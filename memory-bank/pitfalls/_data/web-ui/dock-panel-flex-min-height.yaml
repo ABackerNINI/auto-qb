@@ -12,7 +12,7 @@ tags:
 trigger: "2026-10-04 让流量图高度跟随抽屉高度(`.drawer-body.is-traffic { display:flex; flex-direction:column }`\n  + `.qb-chart { flex:1 }` + `.qb-chart-host { height:100% }`)。"
 diagnose: "flex 的 `flex:1` 只在容器高度**确定**时才有解。抽屉默认是内容自适应(只有 CSS `max-height: 42vh`),\n  高度由内容撑出来 —— 此时\"图撑满余量\"是循环定义, 实测图会塌到 `min-height`。"
 fix: "流量形态由 `drawer.js::drawerPanelStyle()` 给**确定高度**(`drawerHeightPx` 有值就用它,\n  没有则回落 42vh = 与 CSS 默认上限同值), 高度因此也与种子详情**共用同一 drawerHeightPx**;\n  建图侧 `_qbChartBuild` 量 `host.clientHeight` 当图高, ResizeObserver 宽高**双观察**才能跟着拖拽实时长。"
-guard: "`tests/unit/test_webui_static_dom_panel_traffic.py::test_frontend_qb_traffic_chart_wiring`(三皮肤 `.drawer-body.is-traffic`\n  撑满段成对 + RO 宽高双观察) + `tests/unit/test_web_shortcuts_drawer.py::test_drawer_height_w3`(面板高度单点)。"
+guard: "`tests/unit/test_webui_static_dom_panel_traffic_wiring.py::test_frontend_qb_traffic_chart_wiring`(三皮肤 `.drawer-body.is-traffic`\n  撑满段成对 + RO 宽高双观察) + `tests/unit/test_web_shortcuts_drawer.py::test_drawer_height_w3`(面板高度单点)。"
 recurrence_log: []
 notes: '[文件头]
 

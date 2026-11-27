@@ -15,7 +15,7 @@ tags:
 trigger: "2026-10-06 给面板加页面守卫后派生出来的两条 —— 面板 DOM 由 `drawerVisible` 的 `v-if` 拆装,\n  Vue 拆了再装时**装回来的宿主是新节点**: uPlot 的 root/canvas 挂在被拆走的旧 `.qb-chart-host` 上, 既不可见\n  也不自愈(下一次 `setData` 快路还会以为\"图还活着\", 而要到下一次轮询落袋才重画 —— 间隔可能夹到 600s),\n  症状是「回主内容页后面板里有文字没图」; 同时 `drawer.open` 还留在 Esc 名单(`escBusy` + lifecycle\n  退栈链)里, 看不见的面板会把设置页那次 Esc 吃掉(用户按一次 Esc 毫无反应)。"
 diagnose: "凡「画布 / ResizeObserver / 第三方实例挂在模板节点上」的组件, **宿主身份**是它的生命周期边界 ——\n  不能用\"数据还在 / 状态位还开着\"代替\"实例还活着\"; Esc 名单同理, 判据必须与屏幕上能看见的东西同名。"
 fix: "① 在 `state.js` 加 `watch(drawerVisible)`: 退场 `_qbChartDestroy(scope)`(连 ResizeObserver 一起断),\n  进场 `_qbReloadOnEnter(scope)` 补拉一发(`_qbLoad` 内含 `$nextTick` 建图), 并对在途 `loading` 让路\n  (打开路径本就先发一发, 否则首次打开的请求翻倍); ② Esc 两处名单改判 `drawerVisible`。"
-guard: "`tests/unit/test_webui_static_dom_panel_traffic.py::test_frontend_qb_traffic_drawer_page_guard`(可见性单点 / 三挂点 active 同宽 /\n  入口页面归一 / watcher 退场销毁 + 进场补拉)。\n\n> 已外迁: 列表变短致 sticky 吸底脱锚、面板跳动的几何守阵 → [attachments/26-11-22-1617-dock-sticky-detach.md](attachments/26-11-22-1617-dock-sticky-detach.md)(26-11-22 cap 清零)"
+guard: "`tests/unit/test_webui_static_dom_panel_traffic_guards.py::test_frontend_qb_traffic_drawer_page_guard`(可见性单点 / 三挂点 active 同宽 /\n  入口页面归一 / watcher 退场销毁 + 进场补拉)。\n\n> 已外迁: 列表变短致 sticky 吸底脱锚、面板跳动的几何守阵 → [attachments/26-11-22-1617-dock-sticky-detach.md](attachments/26-11-22-1617-dock-sticky-detach.md)(26-11-22 cap 清零)"
 recurrence_log: []
 notes: '[文件头]
 
