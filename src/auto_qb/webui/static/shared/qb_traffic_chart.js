@@ -102,8 +102,9 @@
  * 时由 _qbStreamOnLoad 历史保留合并回填(旧 store 列 < 新列头且 ≥ 余量线的真值点并入)。消灭
  * G-B「左缺口瞬移」不再靠显示层补点/摆回(26-11-21-1704 数据面剪 + F5 显示层补的双层结构合成
  * 单层数据不变量), 视口左缘滑动期恒有真实历史可裁。伴随判定换代(_qbAnchorJudge 单点): 跨窗
- * 换档 = 组距标称/名义窗长变化 或 锚位移 > 2 组距滚动域(防假 morph 语义承袭) —— 其余位移拍
- * 一律锚滑动(打断续滑同路, 旧「roll 伪真继承」特判退役); instant/reduce 档的恒定压缩变体
+ * 换档 = 组距标称/名义窗长变化 或 积压 > 4 格(INV-2 拍门 F4: 积压 2~4 格拆步追平每拍一格,
+ * 旧「锚位移 > 2 组距滚动域」判据退役 —— 防假 morph 语义承袭) —— 其余位移拍一律锚滑动
+ * (打断续滑同路, 旧「roll 伪真继承」特判退役); instant/reduce 档的恒定压缩变体
  * (补点永不摘)随补点退役自然消失(上档案 26-11-22-0626 D4 就此收口)。
  *
  * 面板接线(S3, plan §05.3/§05.4/§06 S3 行 + D21): cfg.ease 消费端 —— 数值插值曲线选择单点
@@ -161,8 +162,8 @@ const _QB_POLL_FALLBACK_MS = 30000;
  *     重试一次流, 成功即回 SSE 主路径(轮询退役); 页面重开抽屉(重入 _qbStreamStart)亦可;
  *   事件尾点预算(_QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM): 事件样本点是「未折叠」的
  *     瞬态粒度(显示列 = GET 组点列 + 事件尾点), 正常态 30s 对账折叠归位(30s/si <= 20 点,
- *     远触不到); 双通道同故障(GET 死而流活)时从头截断防无界增长(防御面, 窗口大幅滑动走
- *     _qbAnchorJudge 的滚动域外 rewin 瞬时落地, 无动画假象);
+ *     远触不到); 双通道同故障(GET 死而流活)时从头截断防无界增长(防御面, 大幅积压走
+ *     _qbAnchorJudge 的 INV-2 拍门(积压 > 4 格)rewin 瞬时落地, 无动画假象);
  *   watchdog 1s 步进(_QB_STREAM_WATCHDOG_MS): 徽标文案秒级刷新 + 静默沿判定(经骨架
  *     startPoll, document.hidden 恒等守卫兜隐藏期零更新)。 */
 const _QB_STREAM_RECONCILE_MS = 30000;
@@ -726,30 +727,49 @@ function _qbFxCellPx(plotCssWidth, nPoints) {
 function _qbFxShouldShift(cellPx) {
   return cellPx >= _QB_FX_CELL_MIN_PX;
 }
-/* 锚视口判定单点(尾锚显式视口重构, 计划 26-11-22-0858; 模块级纯函数供 node 电池)。
+/* 锚视口判定单点(尾锚显式视口重构, 计划 26-11-22-0858; INV-2 拍门 F4, plan 26-11-26-2333
+ * §01 INV-2 / §03 F4 / §04 S3; 模块级纯函数供 node 电池)。
  * 三不变量: (1)视口恒等式 viewport = [anchor − span, anchor](anchor = 末样本时刻, 单调递增;
  * auto x range 全窗退役 —— 视口跨度恒等名义窗, 压缩在结构上不可表达); (2)单列恒等(store 列 ==
  * 显示列, 列 = [anchor − (span + margin), anchor], margin = 2 组距; 修剪线视口锚优先、
- * 尾点回落); (3)取数有效性(_qbLoad stale 判据窗口分量)。本 judge 把「数据位移判定」收敛为
- * **锚位移**: 组距标称或名义窗长变化(换窗/采样档变更/重定标)或锚位移超出 2 组距滚动域(缺口
- * 折叠多格补拍/停摆补齐) -> rewin 瞬时落地(防假 morph 语义承袭); 其余位移拍 slide(锚滑动
- * 动画候选 —— 是否真滑再由 cellPx/shift 档决定, 见 _qbFxShiftGate)。
+ * 尾点回落); (3)取数有效性(_qbLoad stale 判据窗口分量)。
+ * 本 judge 是**判定帧进门单点**(_qbBeatStart 进门前统一裁决, 数据到达侧无第二条起拍路径):
+ * 积压格数 cells = ceil(积压 / 组距), 积压 = 新尾 − **实际显示视口锚**(在途滑动拍取打断捕获位
+ * anchorHold —— 用户正看到的位置; 静止拍取上拍记账锚, 收敛后视口 == 记账锚; 首拍无记账积压
+ * 恒 0)。三态裁决(D4 拍板口径):
+ *   cells <= 1        正常起拍: 视口目标 = 单调数据锚 max(st.anchor, tail);
+ *   2 <= cells <= 4   拆步追平: 本拍视口目标钳一格(from + step), 剩余积压由后续拍连续消化
+ *                    (每拍一格; _qbBeatStart 拆步挂面拍末自触发下一判定帧; 追平期间新到达在
+ *                    下一判定帧重算剩余格数 —— 目标动态延展; 恰 2 格从「单拍滑两段」变
+ *                    「两拍各滑一段」, S3-1 根除);
+ *   cells > 4 或 step/span 名义变化 -> rewin 瞬时落地(旧「锚位移 > 2 组距滚动域」判据退役
+ *                    —— 隐藏期积压/停摆补齐的诚实瞬时落地保留, 不劣化)。
  * 入参 st = 图记录 _qbBeat(anchor/step/span 跨拍记账), tail = 新列末样本 t, stepNom/spanNom =
- * meta 组距标称/名义窗长(缺/非法回落 st 记账 —— 防御, meta 恒在场时不达)。
- * 输出: anchor = max(st.anchor, tail)(单调 —— 旧窗响应晚到不回拖视口, 与取数窗口分量互为
- * 双防线) / delta = anchor − st.anchor / rewin / slide = !rewin && delta > 0。 */
-function _qbAnchorJudge(st, tail, stepNom, spanNom) {
+ * meta 组距标称/名义窗长(缺/非法回落 st 记账 —— 防御, meta 恒在场时不达), anchorHold =
+ * 打断捕获的在途锚位(无在途滑动传 null —— 由调用方 _qbBeatStart 捕获)。
+ * 输出: anchor = **本拍视口目标锚**(拆步拍钳一格, 记账滞后于尾 —— 剩余积压下一判定帧按显示
+ * 位重算; 单调性保持: 拆步目标 >= 上拍记账锚, 在途位恒在 [上拍锚, 目标] 滑动) / delta =
+ * anchor − st.anchor(拆步拍 = 恰一格) / cells / cap(本拍是否拆步) / from(实际显示视口锚) /
+ * rewin / slide = !rewin && delta > 0(是否真滑再由 cellPx/shift 档决定, 见 _qbFxShiftGate)。 */
+function _qbAnchorJudge(st, tail, stepNom, spanNom, anchorHold) {
   const step = Number(stepNom) > 0 ? Number(stepNom)
     : (st && st.step > 0 ? st.step : 0);
   const span = Number(spanNom) > 0 ? Number(spanNom)
     : (st && st.span > 0 ? st.span : 0);
-  const anchor = st && st.anchor > 0 ? Math.max(st.anchor, tail) : tail;
-  const delta = st && st.anchor > 0 ? anchor - st.anchor : 0;
+  const dataAnchor = st && st.anchor > 0 ? Math.max(st.anchor, tail) : tail;
+  const from = anchorHold != null && anchorHold > 0 ? anchorHold
+    : (st && st.anchor > 0 ? st.anchor : tail);
+  const backlog = st && st.anchor > 0 ? Math.max(0, tail - from) : 0;
+  const cells = step > 0 && backlog > 0 ? Math.ceil(backlog / step) : 0;
   const rewin = !!(st && st.anchor > 0
     && ((st.step > 0 && step > 0 && st.step !== step)
       || (st.span > 0 && span > 0 && st.span !== span)
-      || (step > 0 && delta > step * 2)));
-  return { anchor, delta, step, span, rewin, slide: !rewin && delta > 0 };
+      || (step > 0 && cells > 4)));
+  const cap = !rewin && cells >= 2 && step > 0;
+  const anchor = cap ? Math.min(from + step, dataAnchor) : dataAnchor;
+  const delta = st && st.anchor > 0 ? anchor - st.anchor : 0;
+  return { anchor, delta, step, span, rewin, slide: !rewin && delta > 0,
+    cells, cap, from };
 }
 /* 在途锚现值单点(打断续滑; 模块级纯函数供 node 电池): 滑动拍在 anim.clock 时刻的锚位 =
  * anchorFrom + easeOut(clock/shiftMs) × 位移, 末帧 ulp 吸附钳(rem < 阈值精确落锚 ——
@@ -3945,14 +3965,17 @@ window.AQB_QB_TRAFFIC = {
       const anchorHold = animPrev && animPrev.needsShift && animPrev.preview === undefined
         ? _qbAnimAnchorAt(animPrev) : null;
       this._qbBeatCancel(u);
-      // 锚视口判定单点: 锚 = max(上拍锚, 新尾)(单调 —— 旧窗响应晚到不回拖), 组距/窗长变化
-      // 或锚位移 > 2 组距 -> rewin 瞬时落地(防假 morph 语义承袭); step/span 取 meta
-      // (interval_s/span_s —— schema=2 = k×si / 名义窗长), 缺席回落 st 记账(防御)。
+      // 锚视口判定单点(INV-2 拍门 F4): 积压格数 = ceil(积压/组距), 积压从**实际显示视口锚**
+      // 起算(在途滑动拍取 anchorHold, 静止拍取上拍记账锚); <=1 正常起拍 / 2~4 拆步追平(本拍
+      // 目标钳一格 —— j.anchor 即钳后目标, 记账滞后于尾) / >4 格或组距/窗长名义变化 -> rewin
+      // 瞬时落地(旧「锚位移 > 2 组距」判据退役 —— 恰 2 格拆两拍, S3-1 根除)。step/span 取
+      // meta(interval_s/span_s —— schema=2 = k×si / 名义窗长), 缺席回落 st 记账(防御)。
       const dSrc = this[_QB_SCOPES[scope].data];
       const j = _qbAnchorJudge(st, xs[n - 1],
         Number(dSrc && dSrc.meta && dSrc.meta.interval_s),
-        Number(dSrc && dSrc.meta && dSrc.meta.span_s));
-      // 跨拍记账先行(单调锚 / 组距 / 窗长) —— 收敛帧与本拍所有消费面同源。
+        Number(dSrc && dSrc.meta && dSrc.meta.span_s), anchorHold);
+      // 跨拍记账先行(本拍视口目标锚 = j.anchor(拆步拍钳一格, 滞后于尾) / 组距 / 窗长) ——
+      // 收敛帧与本拍所有消费面同源; 拆步拍的剩余积压由下一判定帧按显示位重算(目标动态延展)。
       st.anchor = j.anchor;
       st.step = j.step;
       st.span = j.span;
@@ -3977,17 +4000,35 @@ window.AQB_QB_TRAFFIC = {
       const floor = yMax * _QB_FX_VIS_FLOOR_RATIO;
       const tr = st.tracks;
       const tl = _qbBeatTimeline(this._qbPollMs(scope), cfg ? cfg.shiftRatio : undefined);
+      // INV-2 拆步自触发挂面(F4): 本拍目标被钳一格(积压 2~4 格)且尾仍领先记账锚 —— 拍末
+      // 自触发下一判定帧连续播(每拍一格; 无新数据到达也追平)。延迟 = beat(一拍一格的拍长
+      // 口径); 单柄 st.catchT 防堆叠(任意新判定帧/预览接管/销毁路径先经 _qbBeatCancel 清柄,
+      // 新判定帧按最新积压重挂)。回调带追平守卫: 尾不领先记账锚(已追平/已被数据拍接管)即
+      // 空转返回 —— 不起空拍(空拍会重放 fx 冲击窗); 追平期间新到达的判定帧照常打断续滑
+      // (anchorHold), 剩余格数在那一帧重算 —— 目标动态延展。
+      if (j.cap && xs[n - 1] > j.anchor) {
+        st.catchT = setTimeout(() => {
+          st.catchT = 0;
+          const uC = this._qbCharts && this._qbCharts[scope];
+          if (!uC || !uC.root || !uC.root.isConnected || !uC.data || !uC.data.length) return;
+          const stC = uC._qbBeat;
+          const xsC = uC.data[0];
+          if (!stC || !(stC.anchor > 0) || !(xsC[xsC.length - 1] > stC.anchor + 1e-6)) return;
+          this._qbBeatStart(scope, uC);
+        }, tl.beat);
+      }
       tr.up = _qbFxTrackNext(tr.up, u.data[1] ? u.data[1][n - 1] : null, floor);
       tr.dl = _qbFxTrackNext(tr.dl, u.data[2] ? u.data[2][n - 1] : null, floor);
       // F2 常驻菱形锚 · 同步点 1/4(判定帧): 轨道推进后同帧写锚位 —— 摆在 reduce/零变化早退
       // 之前, 早退拍(瞬时落地)锚位也跟新值/新档走, 不落旧值(显示面 —— I4/I8, 真值面零触碰)。
       this._qbFxAnchorSync(u);
       // 视口锚三态(尾锚显式视口核心):
-      //   anchorTo = j.anchor(本拍目标 —— 单调); anchorPrev = 本帧视口锚 = 打断在途位
-      //   (anchorHold)或上一收敛锚(j.anchor − delta); disp = anchorTo − anchorPrev(恒 ≥ 0
-      //   —— j.anchor ≥ 上拍锚 ≥ 在途锚)。滑动(slide) = 非换窗且有剩余位移 —— 全新位移拍
-      //   与打断续滑拍(零 delta 打断: 剩余位移照滑)统一走同一条路, 旧「roll 伪真继承」
-      //   特判随统一语义退役; rewin 或零位移 -> 视口一次落笔到目标(瞬时/静止)。
+      //   anchorTo = j.anchor(本拍目标 —— 单调; 拆步拍 = 钳一格目标); anchorPrev = 本帧视口锚
+      //   = 打断在途位(anchorHold)或上一收敛锚(j.anchor − delta); disp = anchorTo − anchorPrev
+      //   (恒 ≥ 0 —— j.anchor ≥ 上拍锚 ≥ 在途锚; 拆步拍 disp = 恰一格)。滑动(slide) = 非换窗且
+      //   有剩余位移 —— 全新位移拍与打断续滑拍(零 delta 打断: 剩余位移照滑)统一走同一条路,
+      //   旧「roll 伪真继承」特判随统一语义退役; rewin 或零位移 -> 视口一次落笔到目标(瞬时/
+      //   静止)。INV-2 口径: 拆步拍/正常拍 disp ≤ 1 格, > 4 格只出现在 rewin(瞬时落地豁免)。
       //   gate 拒绝(instant 档/亚可见长窗)同落瞬时: 显式目标视口(方向A的 auto 落地面退役
       //   —— instant/reduce 档恒定压缩变体随补点退役自然消失, 上档案 D4 就此收口)。
       const haveVp = j.span > 0;
@@ -4313,6 +4354,10 @@ window.AQB_QB_TRAFFIC = {
         cancelAnimationFrame(st.raf);
         st.raf = 0;
       }
+      if (st.catchT) {
+        clearTimeout(st.catchT);   // F4 拆步自触发柄随拍清(新判定帧按最新积压重挂/销毁不留柄)
+        st.catchT = 0;
+      }
       if (st.anim && st.anim.preview !== undefined) this.fxPreviewing = false;
       st.anim = null;
     },
@@ -4603,6 +4648,7 @@ window.AQB_QB_TRAFFIC = {
       u._qbBeat = {
         raf: 0,
         anim: null,
+        catchT: 0,   // F4 拆步自触发柄(INV-2: 积压 2~4 格拍末自触发下一判定帧, 单柄防堆叠)
         anchor: anchor0,
         step: stepNom0 > 0 ? stepNom0 : (data.xs.length >= 2 ? data.xs[1] - data.xs[0] : 0),
         span: spanNom0 > 0 ? spanNom0
