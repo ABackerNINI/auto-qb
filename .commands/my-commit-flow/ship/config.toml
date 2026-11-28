@@ -10,6 +10,9 @@ confirmed = true
 [tasks."ship.commit"]
 script = "commit.py"
 pin    = true
+# timeout 600→1200(2026-11-29 用户授权): 环境负载下 test.quick 实测 365~480s(此前批次约 230s),
+# 闸门总耗时 606.8s 两次压过默认 600 被截; 仓库状态验证无损, 本任务体量已非 600s 甜点。
+timeout = 1200
 when   = "用户显式说「提交」：闸门 + 暂存 + 提交 + 内部同步(提交先行, 树净 rebase 恒可自动) + 核 ref + 内联推送，全程静默"
 note   = "零参数 = 全量提交本次改动(红线照拦); 结果行「提交成功 <hash>」, 上面是本次真发生的 HEAD 改写步骤行(同步 rebase / 闸门 amend, 带 旧hash→新hash); 推送未完成(含提交后同步冲突/断网)不改退出码, 补跑 ship.push; 消息缺省读 <root>/.git/COMMIT_MSG_AI.txt(消费即删; 与 HEAD 消息一致的残留入口即删并拒跑); 拒 -A / . / *"
 doc    = "references/pipeline.md"
@@ -22,6 +25,8 @@ doc    = "references/pipeline.md"
 
 [tasks."ship.gate"]
 script = "gate.py"
+# timeout 600→1200(2026-11-29 用户授权): 同 ship.commit, 闸门实测 606.8s 被默认 600 截。
+timeout = 1200
 when   = "评审批次 pack 前置(code-review skill): sync 之后、pack 之前跑一次 —— 让 review 评到的树已是闸门绿(计划 26-11-11-0408); 红必修完重跑绿才 pack; 凡 pack 必前置(复评轮/接缝终审不豁免)。非评审提交(纯生成物/记账)可选, commit 闸门兜底"
 note   = "结果行: 「闸门全绿: 命中 G 条...」(贴进评审记录) / 「树净, 无闸门可跑」 / 失败一行+逐条明细(预跑是诊断面, 一次看全一轮修完); 清单单点 .my-commit-flow.toml 照搬全部 auto 闸门, commit 闸门照旧双跑兜底(拍板 D3, 不缓存); review.trace 仅消息文件存在才跑否则略过行(when_message), 跑出 rc=3(待评审: 消息尚无任何评审主张)降级待办行不拦 —— 评审后闭合, commit 照拦(2026-11-19 鸡生蛋收口); 红线/warn 只打 WARN 不拦"
 doc    = "references/pipeline.md"

@@ -69,15 +69,15 @@ HARD_CAPS: dict[str, int] = {
 SKILL_CAPS: dict[str, int] = {
     ".agents/skills/agent-docs/SKILL.md": 4000,
     ".agents/skills/code-review/SKILL.md": 11100,
-    ".agents/skills/commands/SKILL.md": 5200,
+    ".agents/skills/commands/SKILL.md": 3000,
     ".agents/skills/create-issue/SKILL.md": 6200,
-    ".agents/skills/deps-upgrade/SKILL.md": 4000,
+    ".agents/skills/deps-upgrade/SKILL.md": 3700,
     ".agents/skills/docs-sync-audit/SKILL.md": 15200,
     ".agents/skills/gitmoji/SKILL.md": 2300,
     ".agents/skills/memory-bank/SKILL.md": 11500,
     ".agents/skills/mutation-testing/SKILL.md": 23100,
     ".agents/skills/pytest-coverage/SKILL.md": 1300,
-    ".agents/skills/release/SKILL.md": 3400,
+    ".agents/skills/release/SKILL.md": 3300,
     ".agents/skills/scope-guard/SKILL.md": 1700,
     ".agents/skills/test-gap-audit/SKILL.md": 15600,
 }
