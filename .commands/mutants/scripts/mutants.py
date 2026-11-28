@@ -68,7 +68,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -940,8 +939,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         if args.cmd != "gremlins" and not _DRY:
-            if shutil.which("docker") is None:
-                raise Fail("没装 docker: testbed 以 Docker 常驻容器为宿主(D1), 没 docker 跑不了")
+            if not linux_env.ensure_docker():
+                raise Fail("docker 未就绪(上方 [STOP]/[FAIL] 行有明细): CLI 缺席或本机/远程宿主机引擎均不可达")
             state = linux_env.container_state()
             if state is None or not state[0]:
                 raise Fail(

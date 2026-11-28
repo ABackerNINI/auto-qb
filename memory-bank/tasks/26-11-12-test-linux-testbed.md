@@ -5,7 +5,7 @@
 **Updated:** 2026-11-13
 **Summary:** Linux 测试端(pytest/e2e/变异)统一迁 Docker 常驻容器 testbed: S1–S6 落盘, Windows 全量绿(基线切片见 Refs); 实测数字单点=本档案「S1–S5 实测」节
 **Topics:** test-linux-testbed
-**Refs:** memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html, memory-bank/issues/26-11-12-0053-chore-linux-ci-timeout-py-download.html, memory-bank/testing/baselines/26-11-13-0122-linux-testbed-docker.md, memory-bank/issues/26-11-13-0212-test-e2e-testbed-timing-sensitive-specs.html, memory-bank/issues/26-11-13-0212-chore-linux-clean-automation.html
+**Refs:** memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html, memory-bank/issues/26-11-12-0053-chore-linux-ci-timeout-py-download.html, memory-bank/testing/baselines/26-11-13-0122-linux-testbed-docker.md, memory-bank/issues/26-11-13-0212-test-e2e-testbed-timing-sensitive-specs.html, memory-bank/issues/26-11-13-0212-chore-linux-clean-automation.html, memory-bank/tasks/26-11-28-test-remote-docker-testbed.md
 
 ## 本篇只回答
 

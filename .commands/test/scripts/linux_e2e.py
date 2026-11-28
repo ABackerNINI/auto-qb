@@ -66,7 +66,6 @@ UV_NO_SYNC / 引擎 timeout / 透传面即红)。
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -186,8 +185,7 @@ def main(argv: list[str]) -> int:
     except ValueError as exc:
         print(f"[STOP] {exc}")
         return 2
-    if shutil.which("docker") is None:
-        print("[STOP] 没装 docker: testbed 以 Docker 常驻容器为宿主(D1), 没 docker 跑不了")
+    if not linux_env.ensure_docker():
         return 1
     state = linux_env.container_state()
     if state is None or not state[0]:

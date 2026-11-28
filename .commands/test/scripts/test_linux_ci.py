@@ -26,16 +26,30 @@ pid 标记 / 双条件清扫 / delta 路线)对应用例即红。容器网络纯
 - test_run_script_copies_template_venv            首建 cp -a 模板 venv, 不全建(S1 拍板 R4)
 - test_sweep_double_condition_and_bounded_root    清扫 = pid 死 + mtime 超龄双条件, 值钉 12h(对齐 _tmp_bootstrap), 只动 /root/auto-qb-tests/
 - test_engine_timeout_pinned_1800                 config.toml 的 test.linux 引擎 timeout 钉 1800(防回退 900)
+- test_ensure_docker_local_engine_ok_leaves_env_alone      本机引擎可达: 不设 DOCKER_HOST, 健康路径零输出
+- test_ensure_docker_falls_back_to_remote_and_prints       未设 DOCKER_HOST + 本机不可达: 自动回落默认宿主机并打回落行
+- test_ensure_docker_fallback_target_env_override          AUTO_QB_TESTBED_DOCKER_HOST 覆盖回落目标
+- test_ensure_docker_default_target_pinned                 默认宿主机钉值 tcp://192.168.1.122:2375(拓扑事实, 改须连 run.md)
+- test_ensure_docker_fallback_unreachable_restores_env     回落也不可达: 还原 DOCKER_HOST + [FAIL] 带 netstat/curl 排查行
+- test_ensure_docker_degrade_mode_passes_when_unreachable  require_engine=False(linux_clean 降级面): 不可达放行且还原 env
+- test_ensure_docker_explicit_host_unreachable_no_refallback  DOCKER_HOST 已设但不可达: 不二次回落, env 不改写, [FAIL] 带目标值
+- test_ensure_docker_cli_missing_stops                     CLI 缺席: [STOP] 带安装与 DOCKER_HOST 指引
+- test_docker_cli_discovered_from_winget_layout            winget 安装树真实找回: 目录前插 PATH(跨平台双文件名)
+- test_engine_reachable_subprocess_contract                探针契约: docker version + timeout 兜悬挂 + rc!=0/超时判不可达
+- test_target_port_parses_and_defaults                     诊断行端口从目标解析(评审 nit: netstat/curl 指向同一目标), 缺省/解析失败回 2375
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
+import shutil
 import tomllib
 from pathlib import Path
 
 import linux_ci
+import linux_env
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 ENGINE_TIMEOUT_LIMIT = 1800  # .commands/test/config.toml 里 test.linux 的引擎包装超时
@@ -233,3 +247,144 @@ def test_engine_timeout_pinned_1800() -> None:
     assert timeout == ENGINE_TIMEOUT_LIMIT, \
         f"引擎包装超时钉 {ENGINE_TIMEOUT_LIMIT}(900s 旧值连推送带全量必超, issue 26-11-12-0053)"
     assert linux_ci.INNER_PYTEST_TIMEOUT < timeout, "内层必须先于引擎包装到点, 否则分层失效"
+
+
+# ---- docker 就绪回落面(linux_env.ensure_docker, 客户机形态) ----
+# 全部走桩: 不探真 docker、不依赖本机 docker 状态 —— 拓扑事实钉在常量与消息文本上。
+# 常量与桩的环境面(DOCKER_HOST / AUTO_QB_TESTBED_DOCKER_HOST)逐用例清场, 防本机用户级
+# 环境变量(客户机常态)串味。
+
+
+def _stub_engine(monkeypatch, ok_without_host: bool, ok_with_host: bool) -> None:
+    """_engine_reachable 打桩: 未设 DOCKER_HOST(本机探测)与已设(回落/显式目标)分别给真假。"""
+    def fake(timeout_s: int = 10) -> bool:
+        if os.environ.get("DOCKER_HOST"):
+            return ok_with_host
+        return ok_without_host
+
+    monkeypatch.setattr(linux_env, "_engine_reachable", fake)
+
+
+def _clean_env(monkeypatch) -> None:
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.delenv(linux_env.REMOTE_DOCKER_HOST_ENV, raising=False)
+    monkeypatch.setattr(linux_env, "_docker_cli_available", lambda: True)
+
+
+def test_ensure_docker_local_engine_ok_leaves_env_alone(monkeypatch, capsys) -> None:
+    _clean_env(monkeypatch)
+    _stub_engine(monkeypatch, ok_without_host=True, ok_with_host=False)
+    assert linux_env.ensure_docker() is True
+    assert "DOCKER_HOST" not in os.environ, "本机引擎可达: 不许设 DOCKER_HOST"
+    assert capsys.readouterr().out == "", "健康路径零输出"
+
+
+def test_ensure_docker_falls_back_to_remote_and_prints(monkeypatch, capsys) -> None:
+    _clean_env(monkeypatch)
+    _stub_engine(monkeypatch, ok_without_host=False, ok_with_host=True)
+    assert linux_env.ensure_docker() is True
+    assert os.environ["DOCKER_HOST"] == linux_env.REMOTE_DOCKER_HOST_DEFAULT, "回落即钉默认宿主机"
+    out = capsys.readouterr().out
+    assert "[docker]" in out and linux_env.REMOTE_DOCKER_HOST_DEFAULT in out, "回落行带目标"
+    assert linux_env.REMOTE_DOCKER_HOST_ENV in out, "回落行带覆盖变量指引"
+
+
+def test_ensure_docker_fallback_target_env_override(monkeypatch) -> None:
+    _clean_env(monkeypatch)
+    monkeypatch.setenv(linux_env.REMOTE_DOCKER_HOST_ENV, "tcp://other-host:2375")
+    _stub_engine(monkeypatch, ok_without_host=False, ok_with_host=True)
+    assert linux_env.ensure_docker() is True
+    assert os.environ["DOCKER_HOST"] == "tcp://other-host:2375", "覆盖变量优先于默认钉值"
+
+
+def test_ensure_docker_default_target_pinned() -> None:
+    assert linux_env.REMOTE_DOCKER_HOST_DEFAULT == "tcp://192.168.1.122:2375", \
+        "默认宿主机钉值(拓扑事实; 改宿主机须连 memory-bank/testing/run.md「客户机形态」一起改)"
+
+
+def test_ensure_docker_fallback_unreachable_restores_env(monkeypatch, capsys) -> None:
+    _clean_env(monkeypatch)
+    _stub_engine(monkeypatch, ok_without_host=False, ok_with_host=False)
+    assert linux_env.ensure_docker() is False
+    assert "DOCKER_HOST" not in os.environ, "回落失败不残留半成品 DOCKER_HOST"
+    out = capsys.readouterr().out
+    assert "[FAIL]" in out and "netstat" in out and "curl" in out, "失败行带宿主机侧排查指引"
+
+
+def test_ensure_docker_degrade_mode_passes_when_unreachable(monkeypatch, capsys) -> None:
+    _clean_env(monkeypatch)
+    _stub_engine(monkeypatch, ok_without_host=False, ok_with_host=False)
+    assert linux_env.ensure_docker(require_engine=False) is True, \
+        "linux_clean 降级面: 引擎不可达不挡路(daemon 未起也要出盘点报告, 旧行为)"
+    assert "DOCKER_HOST" not in os.environ, "降级面同样还原环境变量"
+    assert capsys.readouterr().out == "", "降级面成功路径不打 [FAIL](报告面自行降级)"
+
+
+def test_ensure_docker_explicit_host_unreachable_no_refallback(monkeypatch, capsys) -> None:
+    monkeypatch.delenv(linux_env.REMOTE_DOCKER_HOST_ENV, raising=False)
+    monkeypatch.setenv("DOCKER_HOST", "tcp://down-host:2375")
+    monkeypatch.setattr(linux_env, "_docker_cli_available", lambda: True)
+    _stub_engine(monkeypatch, ok_without_host=False, ok_with_host=False)
+    assert linux_env.ensure_docker() is False
+    assert os.environ["DOCKER_HOST"] == "tcp://down-host:2375", "用户显式钉的目标不许被改写/清除"
+    assert "tcp://down-host:2375" in capsys.readouterr().out, "[FAIL] 行带用户钉的目标值"
+
+
+def test_ensure_docker_cli_missing_stops(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(linux_env, "_docker_cli_available", lambda: False)
+    assert linux_env.ensure_docker() is False
+    out = capsys.readouterr().out
+    assert "[STOP]" in out and "DOCKER_HOST" in out, "STOP 行带 CLI 安装与 DOCKER_HOST 指引"
+
+
+def test_docker_cli_discovered_from_winget_layout(monkeypatch, tmp_path) -> None:
+    # 真实 which + 伪造 winget 安装树: PATH 清空使 CLI 缺席, 再证目录前插找回(跨平台双文件名)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    bindir = tmp_path / "Microsoft" / "WinGet" / "Packages" / "Docker.DockerCLI_test" / "docker"
+    bindir.mkdir(parents=True)
+    (bindir / "docker.exe").write_bytes(b"")
+    if os.name != "nt":
+        posix_cli = bindir / "docker"
+        posix_cli.write_bytes(b"")
+        posix_cli.chmod(0o755)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert linux_env._docker_cli_available() is True
+    assert os.environ["PATH"].split(os.pathsep)[0] == str(bindir), "winget 目录前插进 PATH"
+    assert shutil.which("docker") is not None, "前插后真实 which 找回"
+
+
+def test_engine_reachable_subprocess_contract(monkeypatch) -> None:
+    calls: list[tuple] = []
+
+    class OkProc:
+        returncode = 0
+
+    def fake_run_ok(cmd, **kwargs):
+        calls.append((cmd, kwargs.get("timeout")))
+        return OkProc()
+
+    monkeypatch.setattr(linux_env.subprocess, "run", fake_run_ok)
+    assert linux_env._engine_reachable() is True
+    assert calls[0][0][:2] == ["docker", "version"], "引擎探针 = docker version(Server 段)"
+    assert calls[0][1] == linux_env.DOCKER_PROBE_TIMEOUT_SECONDS, \
+        "探针必须带 timeout(防火墙静默丢包时连接悬挂, 无限等会卡死整个 task)"
+
+    class FailProc:
+        returncode = 1
+
+    monkeypatch.setattr(linux_env.subprocess, "run", lambda *a, **k: FailProc())
+    assert linux_env._engine_reachable() is False, "rc!=0 -> 不可达"
+
+    def boom(*a, **k):
+        raise linux_env.subprocess.TimeoutExpired(cmd="docker", timeout=10)
+
+    monkeypatch.setattr(linux_env.subprocess, "run", boom)
+    assert linux_env._engine_reachable() is False, "探针悬挂 -> 判不可达, 不许抛穿"
+
+
+def test_target_port_parses_and_defaults() -> None:
+    assert linux_env._target_port("tcp://192.168.1.122:2375") == 2375
+    assert linux_env._target_port("tcp://other-host:12399") == 12399, "覆盖端口须进诊断行(评审 nit: netstat/curl 指向同一目标)"
+    assert linux_env._target_port("tcp://bare-host") == 2375, "目标缺端口回默认"
+    assert linux_env._target_port("nonsense") == 2375, "解析失败回默认, 诊断行不许比连接先挂"

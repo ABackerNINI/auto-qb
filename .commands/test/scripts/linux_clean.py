@@ -33,7 +33,6 @@ prune` / `volume prune` / `image prune` 等在本脚本任何路径都不出现,
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -247,8 +246,7 @@ def main(argv: list[str]) -> int:
     except ValueError as exc:
         print(f"[STOP] {exc}")
         return 2
-    if shutil.which("docker") is None:
-        print("[STOP] 没装 docker: testbed 以 Docker 常驻容器为宿主(D1), 没 docker 跑不了")
+    if not linux_env.ensure_docker(require_engine=False):
         return 1
     root = Path(__file__).resolve().parents[3]  # <root>/.commands/test/scripts/linux_clean.py
     missing = linux_env.missing_manifest(root)

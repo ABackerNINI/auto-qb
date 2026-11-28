@@ -16,6 +16,11 @@
     **生成物冲突由 sync 自动化解** (2026-10-03 起, 计划 `26-10-03-1544`; 机制 / 边界单点见 `.commands/my-commit-flow/references/pipeline.md`「生成物冲突自动化解」)。
   - 多 AI 并行可能改到同一文件: 提交前在自己 clone 内跑全量测试保证自身改动自洽; 合并冲突交用户主导解决, 不擅自丢弃或覆盖他人改动。
   - 未被要求时**不主动 commit**: 改完留在工作区由用户逐项审核; 被要求"提交"时按 `AGENTS.md`「提交 / PR」一次走完 (含推送), 不再把 commit 与 push 当成两次指令。
+- **客户机/宿主机 docker 拓扑** (2026-11-28 用户定): 宿主机 192.168.1.122 是唯一 docker 引擎面
+  (Docker Desktop + `auto-qb-testbed` 常驻容器), 经 2375 portproxy + 防火墙限源对客户机开放;
+  客户机 clone 只装 docker CLI, `DOCKER_HOST` 用户级环境变量钉远程, **不装本地引擎** ——
+  testbed 测试三面(pytest / e2e / 变异)在客户机 clone 上原样可跑(tar 推模式, 代码面来自运行方
+  工作树, 不依赖宿主路径)。配方与自动回落机制单点: [testing/run.md](../testing/run.md)「客户机形态」。
 - **会话滚动状态按专题切片, 不写单文件** (2026-09-23 起): 状态写进
   `memory-bank/active-context/YY-MM-DD-HHMM-<slug>.md` —— **每个 clone 只写 / 更新自己的切片**
   (同一专题跨会话沿用同一个 slug, 换专题才新建文件); 切片**只写 `active-context/` 目录** ——

@@ -27,6 +27,11 @@ uv sync --frozen 的下载源按 uv.lock 记录的 files.pythonhosted.org
 绝对 URL 直连, 镜像索引对它无效(计划 §10 R4); ENV 已烘 UV_DEFAULT_INDEX/UV_INDEX_URL,
 只覆盖 export/pip 面(Dockerfile 层 4/5 头注是单点)。
 
+客户机形态(2026-11-28): 本机 clone 可不装 docker 引擎, docker 面统一远程宿主机 —— ensure_docker()
+是五个 testbed task(test.linux / -env / -e2e / -clean / mutants)的 docker 就绪单点: CLI 缺席先探
+winget 已知位置(旧会话 PATH 未刷新也认), 本机引擎不可达且未设 DOCKER_HOST 时自动回落远程宿主机
+(AUTO_QB_TESTBED_DOCKER_HOST 覆盖目标)。拓扑与配方单点: memory-bank/testing/run.md「客户机形态」。
+
 守阵: S2 随 test.linux 后端切换一并补(scripts/test_linux_ci.py 届时重写); 本脚本纯函数
 (lock_hash8 / hub_mirror_candidates)已按可单测形态写。
 """
@@ -40,6 +45,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 IMAGE_REPO = "auto-qb-testbed"
 CONTAINER_NAME = "auto-qb-testbed"
@@ -54,6 +60,14 @@ DEFAULT_HUB_MIRRORS = (
 # Dockerfile 烘焙层 COPY 的四份清单文件(仓库根); 构建脚本逐份拷进临时 context
 BUILD_MANIFESTS = ("pyproject.toml", "uv.lock", "package.json", "package-lock.json")
 DOCKERFILE = Path(__file__).resolve().parents[1] / "docker" / "Dockerfile"
+
+# 客户机形态(2026-11-28, 拓扑与配方单点: memory-bank/testing/run.md「客户机形态」):
+# 本机 clone 不装 docker 引擎, docker 面统一远程宿主机 —— 未设 DOCKER_HOST 且本机引擎
+# 不可达时按默认值回落; 换宿主机用环境变量覆盖, 不动代码。
+REMOTE_DOCKER_HOST_ENV = "AUTO_QB_TESTBED_DOCKER_HOST"
+REMOTE_DOCKER_HOST_DEFAULT = "tcp://192.168.1.122:2375"
+WINGET_CLI_GLOB = "Microsoft/WinGet/Packages/Docker.DockerCLI_*/docker/docker.exe"
+DOCKER_PROBE_TIMEOUT_SECONDS = 10
 
 D8_BASE_FAIL = (
     "[FAIL] 基底镜像拉取失败: 镜像源候选全灭且 docker.io 直连不通(D8)。按拍板停手: 请手动开启代理"
@@ -97,7 +111,11 @@ def inspect_image(ref: str) -> str | None:
     """本地镜像 ID(sha256:...), 不存在返回 None。"""
     proc = subprocess.run(
         ["docker", "image", "inspect", "--format", "{{.Id}}", ref],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     if proc.returncode != 0:
         return None
@@ -107,9 +125,12 @@ def inspect_image(ref: str) -> str | None:
 def container_state() -> tuple[bool, str] | None:
     """常驻容器状态 (running, 镜像 ID); 容器不存在返回 None。"""
     proc = subprocess.run(
-        ["docker", "container", "inspect", "--format", "{{.State.Running}} {{.Image}}",
-         CONTAINER_NAME],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        ["docker", "container", "inspect", "--format", "{{.State.Running}} {{.Image}}", CONTAINER_NAME],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     if proc.returncode != 0:
         return None
@@ -117,6 +138,94 @@ def container_state() -> tuple[bool, str] | None:
     if len(fields) != 2:
         return None
     return fields[0] == "true", fields[1]
+
+
+def _target_port(target: str) -> int:
+    """DOCKER_HOST 目标的端口(缺省 2375); 解析失败也回默认 —— 诊断行不许比连接先挂。"""
+    try:
+        return urlparse(target).port or 2375
+    except ValueError:
+        return 2375
+
+
+def _engine_reachable(timeout_s: int = DOCKER_PROBE_TIMEOUT_SECONDS) -> bool:
+    """`docker version` 的 Server 段可达(rc==0 即真); 连接悬挂(防火墙静默丢包)由 timeout 兜住。"""
+    try:
+        proc = subprocess.run(
+            ["docker", "version", "--format", "{{.Server.Version}}"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=timeout_s,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0
+
+
+def _docker_cli_available() -> bool:
+    """PATH 里找 docker CLI; 缺席再探 winget 静态安装的已知位置(装了 CLI 但旧会话 PATH
+    未刷新的形态), 命中就把该目录前插进 os.environ["PATH"], 后续 docker 子进程跟着可见。"""
+    if shutil.which("docker") is not None:
+        return True
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        return False
+    for exe in sorted(Path(local).glob(WINGET_CLI_GLOB)):
+        os.environ["PATH"] = str(exe.parent) + os.pathsep + os.environ.get("PATH", "")
+        return shutil.which("docker") is not None
+    return False
+
+
+def ensure_docker(require_engine: bool = True) -> bool:
+    """docker 就绪单点(五个 testbed task 共用): CLI 可用 + 引擎可达; 本机无引擎按客户机形态回落远程宿主机。
+
+    - CLI: PATH 缺席时探 winget 已知位置(_docker_cli_available); 真没有 -> [STOP], rc 语义交调用方。
+    - 引擎: 已设 DOCKER_HOST 即用户显式钉的目标(客户机常态), 不可达不二次回落, 直接 [FAIL] 带排查行;
+      未设且本机引擎不可达 -> 自动回落 REMOTE_DOCKER_HOST_DEFAULT(AUTO_QB_TESTBED_DOCKER_HOST 覆盖),
+      成功打印回落行; 仍不可达还原环境变量后再 [FAIL]。
+    - require_engine=False(test.linux-clean 的降级面): 引擎不可达不挡路 —— 还原环境变量按 True 放行,
+      由调用方按既有降级报告继续(daemon 未起时枚举 rc!=0 走报告, 旧行为)。
+    """
+    if not _docker_cli_available():
+        print(
+            "[STOP] 没装 docker: testbed 以 Docker 常驻容器为宿主(D1), 没 docker 跑不了"
+            "(装 CLI: winget install Docker.DockerCLI; 远程引擎以 DOCKER_HOST 指向, "
+            "配方见 memory-bank/testing/run.md「客户机形态」)"
+        )
+        return False
+    if _engine_reachable():
+        return True
+    if os.environ.get("DOCKER_HOST"):
+        # 用户显式钉的目标不可达: 不做二次回落, 直接给结论(env 是用户自己的, 不改写)
+        if not require_engine:
+            return True
+        host = os.environ["DOCKER_HOST"]
+        port = _target_port(host)
+        print(
+            f"[FAIL] DOCKER_HOST={host} 不可达 —— 宿主机 docker 引擎/{port} 端口没开(portproxy/"
+            "防火墙配方见 memory-bank/testing/run.md「客户机形态」)或网络不通。NEXT: 宿主机 "
+            f"netstat -ano | findstr :{port}, 本机 curl {host.replace('tcp://', 'http://')}/_ping。"
+        )
+        return False
+    target = os.environ.get(REMOTE_DOCKER_HOST_ENV) or REMOTE_DOCKER_HOST_DEFAULT
+    os.environ["DOCKER_HOST"] = target
+    if _engine_reachable():
+        print(f"[docker] 本机 docker 引擎不可达, 回落远程宿主机: DOCKER_HOST={target}"
+              f"(换宿主机: 环境变量 {REMOTE_DOCKER_HOST_ENV})")
+        return True
+    del os.environ["DOCKER_HOST"]  # 回落失败不残留半成品环境变量
+    if not require_engine:
+        return True  # 降级面(linux_clean): 枚举 rc!=0 走报告, 与 daemon 未起的旧行为一致
+    port = _target_port(target)
+    print(
+        f"[FAIL] 本机 docker 引擎不可达, 回落远程宿主机({target})也不可达 —— {port} 端口没开"
+        "(portproxy/防火墙配方见 memory-bank/testing/run.md「客户机形态」)或网络不通。NEXT: "
+        f"宿主机 netstat -ano | findstr :{port}, 本机 curl {target.replace('tcp://', 'http://')}/_ping。"
+    )
+    return False
 
 
 def ensure_base_image() -> tuple[str | None, str]:
@@ -149,11 +258,16 @@ def build_image(root: Path, base_ref: str, tag: str) -> tuple[bool, int]:
         for name in BUILD_MANIFESTS:
             shutil.copy2(root / name, ctx / name)
         cmd = [
-            "docker", "build",
-            "-f", str(DOCKERFILE),
-            "--build-arg", f"BASE_IMAGE={base_ref}",
-            "-t", tag,
-            "-t", f"{IMAGE_REPO}:latest",
+            "docker",
+            "build",
+            "-f",
+            str(DOCKERFILE),
+            "--build-arg",
+            f"BASE_IMAGE={base_ref}",
+            "-t",
+            tag,
+            "-t",
+            f"{IMAGE_REPO}:latest",
             str(ctx),
         ]
         print(f"[linux-env] docker build -> {tag}(context 仅含清单文件, 非整棵工作树)")
@@ -168,8 +282,7 @@ def ensure_container(tag: str) -> int:
     if state is None:
         print(f"[linux-env] 创建常驻容器 {CONTAINER_NAME}({tag}; --restart unless-stopped)")
         return subprocess.run(
-            ["docker", "run", "-d", "--name", CONTAINER_NAME,
-             "--restart", "unless-stopped", tag],
+            ["docker", "run", "-d", "--name", CONTAINER_NAME, "--restart", "unless-stopped", tag],
             check=False,
         ).returncode
     running, cimg = state
@@ -200,15 +313,16 @@ def main(argv: list[str]) -> int:
     if argv:
         print(f"[STOP] 未知参数: {' '.join(argv)}(本 task 幂等, 无参即跑; 不接参数)")
         return 2
-    if shutil.which("docker") is None:
-        print("[STOP] 没装 docker: testbed 以 Docker 常驻容器为宿主(D1), 没 docker 跑不了")
+    if not ensure_docker():
         return 1
     root = Path(__file__).resolve().parents[3]  # <root>/.commands/test/scripts/linux_env.py
     # 清单存在性先于 hash 计算(uv.lock 缺失时 lock_hash8 会抛裸 FileNotFoundError)
     missing = missing_manifest(root)
     if missing:
-        print(f"[FAIL] 构建清单缺失: {root / missing} —— Dockerfile 烘焙层 COPY 需要 "
-              "pyproject/uv.lock/package*.json, 先检查仓库状态(别在残缺工作树上构建)")
+        print(
+            f"[FAIL] 构建清单缺失: {root / missing} —— Dockerfile 烘焙层 COPY 需要 "
+            "pyproject/uv.lock/package*.json, 先检查仓库状态(别在残缺工作树上构建)"
+        )
         return 2
     hash8 = lock_hash8(root)
     tag = f"{IMAGE_REPO}:{hash8}"
