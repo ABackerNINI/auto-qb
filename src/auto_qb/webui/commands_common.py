@@ -167,6 +167,9 @@ DEFERRED_RECEIPT_COMMANDS = frozenset(
         # 种子转移(计划 26-10-31-0306 W3): 逐种子结果/版本信息经 truth 带出, handler 自写回执
         "transfer_run",
         "transfer_test",
+        # 打开目标文件夹(S1.1 批次2): handler 只投递 daemon 隔离入口, 终态回执由命令线
+        # 尾部的结果队列 drain 写 —— 介于"投递"与"终态"之间无 ok, 故列延迟回执族。
+        "open_path",
     }
 )
 

@@ -29,8 +29,6 @@ from pathlib import Path
 
 from types import SimpleNamespace
 
-from unittest import mock
-
 import pytest
 
 from auto_qb.infra import file_access
@@ -72,7 +70,12 @@ def test_api_paths_endpoint(web_env):
 
 
 def test_api_open_path_endpoint(web_env, tmp_path):
-    """POST /api/open-path (FX-14 + R10-10 + 2026-10-11 解析口径): 服务端派生目录/文件后打开
+    """POST /api/open-path (FX-14 + R10-10 + 2026-10-11 解析口径): 服务端派生目录/文件后 enqueue
+
+    S1.1 批次2: 端点只做解析/校验后 enqueue `open_path` 命令并立即返回 {queued, cmd_id};
+    真正的系统打开链路在 daemon 线程跑, 终态回执由命令线尾部的结果队列 drain 写。每条成功
+    用例都钉三件事: 投递的命令带正确 (path, select)、响应是 {queued, cmd_id}、daemon 完成
+    后回执 truth 形态 {opened, select}(不提前 ok)。
 
     解析顺序 **文件(单文件种子) > root_path > content_path > save_path** 逐层覆盖:
     目录型 content_path 打开该目录 / **文件型 content_path(单文件种子)取文件本身并带 select=True
@@ -81,8 +84,9 @@ def test_api_open_path_endpoint(web_env, tmp_path):
     不因"未完成"而 404 / content 与 save_path 都不存在 404。
     组(kind=group)按**单个种子**处理的条件: 组内只含一个种子, 或成员 content_path / root_path
     **任一**归一后全同(辅种组常态) —— 走同一套解析; 内容确不一致则退回组 key 首元(save_path)。
-    另覆盖: 未知组/未知 hash/不存在目录 404 / kind 非法 400 /
-    **客户端额外传入的 path 被忽略**(安全红线: 否则等于把"任意文件执行"暴露给 WEB 端点) / 鉴权 401。
+    另覆盖: 未知组/未知 hash/不存在目录 404 / kind 非法 400 / 容器不支持 501(纯查询即时返回,
+    不入队) / **客户端额外传入的 path 被忽略**(安全红线: 否则等于把"任意文件执行"暴露给 WEB
+    端点) / 鉴权 401。
     """
     mgr, client = web_env
     auth = {_AUTH_HEADER_KEY: f"Bearer {mgr.web.token}"}
@@ -132,77 +136,88 @@ def test_api_open_path_endpoint(web_env, tmp_path):
     }
     # web_env 的 store 是轻量 namespace(get 恒 None), 这里按真实 Store.get 语义接上 by_hash
     mgr.store.get = lambda h: mgr.store.by_hash.get(h)
-    post = lambda body: client.post("/api/open-path", json=body, headers=auth)  # noqa: E731
-    # patch 地址 = auto_qb.web.common.open_path(web.py 拆 web/ 包后模块地址稳定化;
-    # 原地址 auto_qb.web.open_path 随模块拆分失效 —— 管线性改动, plan 26-09-22-1857 W1)
-    with mock.patch("auto_qb.webui.server.common.open_path") as spy:
-        # 1. 目录型 content_path -> 打开该目录(进入语义, 不选中)
-        r = post({"kind": "torrent", "hash": "HA"})
-        assert r.status_code == 200 and r.json() == {"opened": norm(d_content), "select": False}, r.text
-        spy.assert_called_once_with(norm(d_content), select=False)
-        # 2. 文件型 content_path(单文件种子) -> 打开该文件并**定位选中**(R10-10)
-        spy.reset_mock()
-        assert post({"kind": "torrent", "hash": "HB"}).json() == {"opened": norm(f_file), "select": True}
-        spy.assert_called_once_with(norm(f_file), select=True)
-        # 2b. content_path 缺失但 root_path 是内容目录 -> root_path 层级接住
-        spy.reset_mock()
-        assert post({"kind": "torrent", "hash": "HC"}).json() == {"opened": norm(d_content), "select": False}
-        spy.assert_called_once_with(norm(d_content), select=False)
-        # 3. content_path 未落盘(下载中既非目录也非文件) -> 回退 save_path, 不 404
-        spy.reset_mock()
-        assert post({"kind": "torrent", "hash": "HD"}).json() == {"opened": norm(d_seed), "select": False}
-        spy.assert_called_once_with(norm(d_seed), select=False)
-        # 3b. 多文件且 content_path/root_path 都未落盘 -> 同样回退 save_path
-        spy.reset_mock()
-        assert post({"kind": "torrent", "hash": "HF"}).json() == {"opened": norm(d_seed), "select": False}
-        spy.assert_called_once_with(norm(d_seed), select=False)
-        # 4. 组只含一个种子 -> 按单个种子解析(内容目录)
-        spy.reset_mock()
-        assert post({
+
+    # S1.1 批次2: 端点只 enqueue + 立即返回 {queued, cmd_id}; 模拟 daemon 完成回调把终态
+    # 投进结果队列, 再由 drain 写回执 —— 每条成功用例都钉: 命令 path/select 正确 + 回执
+    # truth 形态 {opened, select}。回调从"daemon 线程"入队, 不直接 set_result(不提前 ok)。
+    def post_open(body):
+        r = client.post("/api/open-path", json=body, headers=auth)
+        assert r.status_code == 200, r.text
+        out = r.json()
+        assert set(out) == {"queued", "cmd_id"} and out["queued"] is True and out["cmd_id"]
+        queued = mgr.web.commands.get_nowait()
+        assert queued[0] == "open_path" and queued[1]["cmd_id"] == out["cmd_id"]
+        assert set(queued[1]) == {"cmd_id", "_queued_ts", "path", "select"}
+        mgr.web.open_path_results.put(
+            (out["cmd_id"], {
+                "ok": True,
+                "truth": {
+                    "opened": queued[1]["path"],
+                    "select": queued[1]["select"]
+                },
+            })
+        )
+        mgr.web._drain_open_path_results()
+        receipt = mgr.web.results[out["cmd_id"]]
+        assert receipt["status"] == "ok"
+        return out, receipt
+
+    # 1. 目录型 content_path -> 投递该目录(进入语义, 不选中)
+    _, receipt = post_open({"kind": "torrent", "hash": "HA"})
+    assert receipt["truth"] == {"opened": norm(d_content), "select": False}
+    # 2. 文件型 content_path(单文件种子) -> 投递该文件并**定位选中**(R10-10)
+    _, receipt = post_open({"kind": "torrent", "hash": "HB"})
+    assert receipt["truth"] == {"opened": norm(f_file), "select": True}
+    # 2b. content_path 缺失但 root_path 是内容目录 -> root_path 层级接住
+    _, receipt = post_open({"kind": "torrent", "hash": "HC"})
+    assert receipt["truth"] == {"opened": norm(d_content), "select": False}
+    # 3. content_path 未落盘(下载中既非目录也非文件) -> 回退 save_path, 不 404
+    _, receipt = post_open({"kind": "torrent", "hash": "HD"})
+    assert receipt["truth"] == {"opened": norm(d_seed), "select": False}
+    # 3b. 多文件且 content_path/root_path 都未落盘 -> 同样回退 save_path
+    _, receipt = post_open({"kind": "torrent", "hash": "HF"})
+    assert receipt["truth"] == {"opened": norm(d_seed), "select": False}
+    # 4. 组只含一个种子 -> 按单个种子解析(内容目录)
+    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_a)})
+    assert receipt["truth"] == {"opened": norm(d_content), "select": False}
+    # 4b. 组多成员但 content_path 全同(辅种组) -> 按单个种子解析(单文件 -> 定位选中)
+    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_b)})
+    assert receipt["truth"] == {"opened": norm(f_file), "select": True}
+    # 4c. 组 content_path 各异但 root_path 全同(任一相同即可) -> 仍按单个种子解析
+    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_d)})
+    assert receipt["truth"] == {"opened": norm(d_content), "select": False}
+    # 4d. 组内容确不一致 -> 退回组 key 首元(规范化 save_path)
+    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_c)})
+    assert receipt["truth"] == {"opened": norm(d_seed), "select": False}
+    # 5. 安全: 客户端多传的 path 被忽略 —— 投递的是服务端派生的目录, 不是它
+    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_a), "path": "C:/Windows/System32"})
+    assert receipt["truth"] == {"opened": norm(d_content), "select": False}
+    # 6. 未知组 / 未知 hash / 不存在目录 -> 404; kind 非法 -> 400; 均不入队
+    assert client.post(
+        "/api/open-path", json={
             "kind": "group",
-            "key": encode_group_key(k_a)
-        }).json() == {
-            "opened": norm(d_content),
-            "select": False
-        }
-        spy.assert_called_once_with(norm(d_content), select=False)
-        # 4b. 组多成员但 content_path 全同(辅种组) -> 按单个种子解析(单文件 -> 定位选中)
-        spy.reset_mock()
-        assert post({"kind": "group", "key": encode_group_key(k_b)}).json() == {"opened": norm(f_file), "select": True}
-        spy.assert_called_once_with(norm(f_file), select=True)
-        # 4c. 组 content_path 各异但 root_path 全同(任一相同即可) -> 仍按单个种子解析
-        spy.reset_mock()
-        assert post({
+            "key": encode_group_key(("D:/nope", ("z", )))
+        }, headers=auth
+    ).status_code == 404
+    assert client.post("/api/open-path", json={"kind": "torrent", "hash": "NOPE"}, headers=auth).status_code == 404
+    assert client.post(
+        "/api/open-path", json={
+            "kind": "torrent",
+            "hash": "HE"
+        }, headers=auth
+    ).status_code == 404  # content 未落盘 + save_path 也不存在 -> 终检兜底 404
+    assert client.post(
+        "/api/open-path",
+        json={
             "kind": "group",
-            "key": encode_group_key(k_d)
-        }).json() == {
-            "opened": norm(d_content),
-            "select": False
-        }
-        spy.assert_called_once_with(norm(d_content), select=False)
-        # 4d. 组内容确不一致 -> 退回组 key 首元(规范化 save_path)
-        spy.reset_mock()
-        assert post({"kind": "group", "key": encode_group_key(k_c)}).json() == {"opened": norm(d_seed), "select": False}
-        spy.assert_called_once_with(norm(d_seed), select=False)
-        # 5. 安全: 客户端多传的 path 被忽略 —— 打开的是服务端派生的目录, 不是它
-        spy.reset_mock()
-        post({"kind": "group", "key": encode_group_key(k_a), "path": "C:/Windows/System32"})
-        spy.assert_called_once_with(norm(d_content), select=False)
-        # 6. 未知组 / 未知 hash / 不存在目录 -> 404; kind 非法 -> 400; 均不调用系统打开
-        spy.reset_mock()
-        assert post({"kind": "group", "key": encode_group_key(("D:/nope", ("z", )))}).status_code == 404
-        assert post({"kind": "torrent", "hash": "NOPE"}).status_code == 404
-        assert post({"kind": "torrent", "hash": "HE"}).status_code == 404  # content 未落盘 + save_path 也不存在 -> 终检兜底 404
-        assert post(
-            {
-                "kind": "group",
-                "key": encode_group_key((norm(tmp_path / "missing"), ("a.mkv", )))
-            }
-        ).status_code == 404
-        assert post({"kind": "wat"}).status_code == 400
-        spy.assert_not_called()
-    # 只读无副作用: 不入命令队列
+            "key": encode_group_key((norm(tmp_path / "missing"), ("a.mkv", )))
+        },
+        headers=auth
+    ).status_code == 404
+    assert client.post("/api/open-path", json={"kind": "wat"}, headers=auth).status_code == 400
     assert mgr.web.commands.empty()
+    # 10 条成功投递均已写终态回执(不提前 ok、也不漏写); 拒绝路径不入队
+    assert len(mgr.web.results) == 10
     # 鉴权: 无密钥 401
     assert client.post("/api/open-path", json={"kind": "wat"}).status_code == 401
 
@@ -370,11 +385,13 @@ def test_fs_endpoints_route_fs_calls_through_long_path_prefix(web_env, tmp_path,
     calls.clear()
     assert client.post("/api/fs/mkdir", json={"path": norm(root), "name": "new"}, headers=auth).status_code == 200
     assert norm(root) in calls, f"fs/mkdir 的文件系统调用未过前缀 helper: {calls}"
-    # 3. 打开目标文件夹(open_path 必须 mock —— 真调会弹资源管理器, 守阵判越界)
+    # 3. 打开目标文件夹(S1.1 deferred: 端点只 enqueue、不真调系统打开; 路径探针仍过前缀 helper)
     calls.clear()
-    with mock.patch("auto_qb.webui.server.common.open_path"):
-        assert client.post("/api/open-path", json={"kind": "torrent", "hash": "HA"}, headers=auth).status_code == 200
+    r = client.post("/api/open-path", json={"kind": "torrent", "hash": "HA"}, headers=auth)
+    assert r.status_code == 200 and r.json()["queued"] is True and r.json()["cmd_id"]
     assert norm(root) in calls, f"open-path 的文件系统调用未过前缀 helper: {calls}"
+    queued = mgr.web.commands.get_nowait()
+    assert queued[0] == "open_path" and queued[1]["path"] == norm(root) and queued[1]["select"] is False
 
 
 def test_fs_endpoints_unmapped_root_semantic_404(web_env, tmp_path):

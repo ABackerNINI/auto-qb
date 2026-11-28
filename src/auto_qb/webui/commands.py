@@ -18,7 +18,12 @@ from qbittorrentapi import HTTP401Error, HTTP4XXError
 
 from ..config import Config
 from ..core.traffic_source import paths as traffic_paths
-from ..infra.utils import VIRTUAL_TRACKER_PREFIXES, mask_tracker_url, sanitize_tracker_url
+from ..infra.utils import (
+    VIRTUAL_TRACKER_PREFIXES,
+    mask_tracker_url,
+    open_path_isolated,
+    sanitize_tracker_url,
+)
 from ..transfer import (
     TorrentTransferResult,
     TransferOrchestrator,
@@ -114,7 +119,30 @@ class WebCommandsMixin(TorrentsMixin, ConfigMixin, LimitMixin, LogsMixin):
             "reload_config": self._cmd_reload_config,
             "build_search_index": self._cmd_build_search_index,
             "refresh_traffic": self._cmd_refresh_traffic,
+            # S1.1 批次2: 打开目标文件夹 —— daemon 隔离执行 + deferred 终态回执
+            "open_path": self._cmd_open_path,
         }
+
+    def _cmd_open_path(self, path: str = "", select: bool = False, cmd_id: str = ""):
+        """WEB UI 命令: 用系统默认方式打开目标文件夹(S1.1 批次2, daemon 隔离 + deferred 终态)
+
+        本 handler 在主循环线程**只投递**: 调 `open_path_isolated` 立即返回(不 join), 完整
+        Shell + 置前链路在 daemon 工作线程跑。完成回调`on_done`把 (cmd_id, result) 投进
+        `web.open_path_results` 结果队列, 由 `consume_commands` 尾部 drain 在主循环线程写
+        终态回执 —— 回调可能来自 daemon 工作线程或计时线程(跨线程), 绝不在这里 set_result
+        (写回执是主循环唯一写者, 黄金法则 5)。
+
+        `open_path` 在 `DEFERRED_RECEIPT_COMMANDS`: 分发层(drain)执行完 handler 不补写 ok,
+        终态只由结果队列 drain 写。success/error 二值语义见 runtime_commands 的 drain 段。
+        """
+        if not cmd_id:
+            return
+        results = self.web.open_path_results
+
+        def _enqueue_result(res: dict) -> None:
+            results.put((cmd_id, res))
+
+        open_path_isolated(path, select=bool(select), on_done=_enqueue_result)
 
     def _set_web_result(
         self,

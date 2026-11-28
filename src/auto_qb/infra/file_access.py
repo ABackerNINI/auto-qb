@@ -187,6 +187,15 @@ class FileAccess:
         """用系统默认方式打开文件/目录(容器实现显式不支持, 见 NotSupported)"""
         raise NotImplementedError
 
+    def open_path_supported(self) -> bool:
+        """能力查询: 本实现能否用系统默认方式打开路径(纯查询, 零副作用)
+
+        WEB 端点已改为 enqueue + deferred 终态, 不能在请求线程真调 open_path 靠抛
+        NotSupported 判 501 —— 路由层改调本方法即时返回不支持语义。Local 继承 True,
+        Mapped 覆盖恒 False(与 MappedFileAccess.open_path 恒抛 NotSupported 同口径)。
+        """
+        return True
+
 
 class LocalFileAccess(FileAccess):
     """宿主直跑实现: 直通 syscall + Windows 长路径前缀单点收编(行为与收编前等价)
@@ -346,6 +355,9 @@ class MappedFileAccess(FileAccess):
 
     def open_path(self, path: str, select: bool = False) -> None:
         raise NotSupported("容器环境不支持打开文件夹(无桌面会话与文件管理器), 请使用「复制路径」")
+
+    def open_path_supported(self) -> bool:
+        return False  # 容器无桌面会话/文件管理器, 恒不支持(与 open_path 恒抛 NotSupported 同口径)
 
 
 # ---------------------------------------------------------------- 单例

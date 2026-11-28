@@ -107,7 +107,31 @@ class CommandsMixin:
         # qB 种子状态, 与 RESYNC_COMMANDS 同判据。
         if self.transfer_center.drain():
             changed = True
+        # 打开目标文件夹(S1.1 批次2): 排空 daemon 入口回灌的终态并写回执。与 transfer 同款
+        # "命令线尾部 drain" —— 跨线程回调只入队, set_result 仍在主循环线程唯一写。
+        self._drain_open_path_results()
         return changed
+
+    def _drain_open_path_results(self) -> None:
+        """消费 open_path 的终态结果队列, 在主循环线程写回执(单一写者)
+
+        daemon 工作线程/计时线程经 `_cmd_open_path` 的 on_done 把 (cmd_id, result) put 进
+        `open_path_results`; 这里逐条转 set_result: ok 为真写 ok + truth, 为假写 error。
+        status 只用 ok/error 二值(不用 warn)。open_path 属 DEFERRED_RECEIPT_COMMANDS,
+        分发层不补写 ok, 终态只经本 drain 落盘 —— 跨线程回调绝不直接 set_result。
+        """
+        while True:
+            try:
+                cmd_id, res = self.open_path_results.get_nowait()
+            except queue.Empty:
+                break
+            cmd_id = str(cmd_id or "")
+            if not cmd_id or not isinstance(res, dict):
+                continue
+            if res.get("ok"):
+                self.set_result(cmd_id, "ok", truth=res.get("truth"))
+            else:
+                self.set_result(cmd_id, "error", str(res.get("error") or "打开目标文件夹失败"))
 
     def _judge_reannounce(self, h: str, baseline: dict, *, t0: float, now: float) -> tuple:
         """读一次 trackers 并出结论(判定处置单点) -> (state, reason)

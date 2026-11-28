@@ -483,17 +483,19 @@ def test_api_fs_error_semantics(web_env, tmp_path, monkeypatch):
 
     monkeypatch.setattr(file_access, "get_file_access", lambda: _NoFA())
     assert client.post("/api/fs/mkdir", json={"name": "nd", "path": norm(root)}, headers=auth).status_code == 501
-    # open-path: 打开动作不支持 -> 501 引导「复制路径」(patch 地址 = common.open_path, 与既有守阵一致)
-    import auto_qb.webui.server.common as fs_common
 
-    def _unsupported(path, select=False):
-        raise fa_mod.NotSupported("nope")
+    # open-path: 不支持能力纯查询 -> 501 引导「复制路径」(S1.1: 端点不再真调 common.open_path,
+    # 也不 arm 看门狗; 用 FileAccess.open_path_supported 判据即时返回, 不入队)
+    class _NoOpenFA(_FakeFA):
+        def open_path_supported(self):
+            return False
 
-    monkeypatch.setattr(fs_common, "open_path", _unsupported)
+    monkeypatch.setattr(file_access, "get_file_access", lambda: _NoOpenFA())
     mgr.store.groups = {(norm(root), ("a.mkv", )): ["HA"]}
     encoded = encode_group_key((norm(root), ("a.mkv", )))
     resp = client.post("/api/open-path", json={"kind": "group", "key": encoded}, headers=auth)
     assert resp.status_code == 501 and "复制路径" in resp.json()["detail"]
+    assert mgr.web.commands.empty(), "501 即时返回不应 enqueue"
 
 
 def test_api_open_path_file_gone_after_probe_404(web_env, monkeypatch):

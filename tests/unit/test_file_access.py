@@ -27,6 +27,7 @@
 - test_mapped_mount_root_via_symlink: 挂载根本身经符号链接到达 -> 按解析后的真实根比较不误伤
   (同上, 宿主无建链能力时 skip)
 - test_mapped_open_path_not_supported: 容器 open_path 恒 NotSupported(B/C 类根因, 优雅降级)
+- test_open_path_supported_pure_query: 能力查询纯查询零副作用 —— Local 恒 True / Mapped 恒 False(S1.1 端点即时 501 判据)
 - test_init_file_access_by_config: 空表 -> Local; 非空 -> Mapped(单例构建, R 级热重载不切换)
 - test_selfcheck_mount_missing_and_readonly: 挂载点不存在 WARNING; 只读探测 INFO; 命中率 0% WARNING; Local 空转
 - test_check_filelist_undetermined: 跳检前置映射 miss -> 「路径不可判定」(不误报文件缺失)
@@ -471,6 +472,21 @@ def test_mapped_open_path_not_supported(tmp_path):
         _mapped(tmp_path).open_path("D:/Downloads")
     with pytest.raises(NotSupported):
         _mapped(tmp_path).open_path("D:/Downloads/a.bin", select=True)
+
+
+def test_open_path_supported_pure_query(tmp_path):
+    """能力查询口(S1.1 批次2): 纯查询零副作用, Local 恒 True / Mapped 恒 False
+
+    与 open_path 恒抛 NotSupported 同口径 —— 端点据此即时 501, 不再靠真调打开动作抛异常(端点
+    已改 enqueue + deferred 终态, 请求线程不能再碰 Shell 链路)。
+    """
+    local = LocalFileAccess()
+    mapped = _mapped(tmp_path)
+    assert local.open_path_supported() is True
+    assert mapped.open_path_supported() is False
+    # 纯查询: 反复调用不改变映射/挂载状态, 也不触发任何打开动作
+    assert [local.open_path_supported() for _ in range(2)] == [True, True]
+    assert [mapped.open_path_supported() for _ in range(2)] == [False, False]
 
 
 # ---------------------------------------------------------------- 单例与自检

@@ -78,6 +78,10 @@ class WebUIRuntime(ViewsMixin, CommandsMixin, StreamMixin):
         self._clock = SYSTEM_CLOCK if clock is None else clock
         # 控制命令队列: Web 线程投递, 主循环线程消费(写操作只在主循环线程)
         self.commands: "queue.Queue" = queue.Queue()
+        # 打开目标文件夹的完成回执队列(S1.1 批次2): daemon 入口/计时线程跨线程 put,
+        # 主循环线程在 consume_commands 尾部排空并 set_result(单一写者)。与 transfer 的
+        # 结果端口同形态 —— handler 不写回执, 终态只经本队列回灌。
+        self.open_path_results: "queue.Queue" = queue.Queue()
         # 写命令序号: 任何一条非自投递命令执行成功即自增 —— Web 线程的只读端点短缓存据此失效,
         # 避免改完立刻重取还拿到缓存里的旧值
         self.write_seq: int = 0

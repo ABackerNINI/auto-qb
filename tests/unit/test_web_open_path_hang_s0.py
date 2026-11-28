@@ -1,12 +1,15 @@
-"""S0.1 看门狗 + S0.2 确定性复现: Shell 挂死占住 open-path 请求线程, WEBUI 请求无响应
+"""S0.1 看门狗 + S0.2 确定性复现 -> S1.1 修复守阵: Shell 挂死不再占住 open-path 请求线程
 
 ## 测试计划(每个测试函数一条)
-- test_open_path_request_thread_blocked_by_shell_hang: 把 _win_shell_open 换成 Event.wait 挂起,
-  独立线程 POST /api/open-path -> 触达挂起点后线程仍被占死、请求无响应; finally 放闸并 join
-- test_open_path_endpoint_watchdog_arms_and_cancels_in_diag_mode: 诊断模式下端点请求 arm
-  15s 看门狗、正常完成 cancel(启动看门狗不被误 cancel、陈旧 token 无效), DEBUG 日志落盘
+- test_open_path_enqueue_returns_immediately_under_shell_hang: 把 _win_shell_open 换成
+  Event.wait 挂起 -> POST 立即返回 {queued, cmd_id}、GET /api/state 仍响应、daemon 未完成
+  不提前写 ok; 放闸后 daemon 完成, 命令线 drain 才写终态(ok + truth)
+- test_open_path_endpoint_diag_mode_watchdog_only_at_daemon_entry: 诊断模式下端点不再 arm/
+  cancel 看门狗(已迁到 daemon 入口); 启动看门狗保持持有, WEBUI 读端点仍响应
 - test_open_path_endpoint_watchdog_default_mode_zero_footprint: 默认模式零增量(无 arm/cancel、
   无 dump 文件、无诊断日志)
+- test_open_path_error_terminal_written_by_drain_only: daemon 失败回调只入队不写回执, 主循环
+  drain 才写 error 终态(status 只用 ok/error 二值, 不走 warn)
 """
 import faulthandler
 import logging
@@ -17,7 +20,6 @@ from types import SimpleNamespace
 
 from auto_qb.infra import open_path_diag as _diag
 from auto_qb.infra import utils as aq_utils
-from auto_qb.webui.server import common as _web_common
 from web_hr_support import _AUTH_HEADER_KEY
 
 # 兜底自放闸秒数: 正常路径由 finally 立即 set, 不会真等这么久(防 worker 被拖死)
@@ -91,23 +93,29 @@ def _prepare_one_torrent(web_env, tmp_path):
     return mgr, client, auth
 
 
-def test_open_path_request_thread_blocked_by_shell_hang(web_env, tmp_path, monkeypatch):
-    """S0.2 验收: 故障注入 Shell 挂起后, open-path 请求线程被占死且 WEBUI 请求无响应。
+def test_open_path_enqueue_returns_immediately_under_shell_hang(web_env, tmp_path, monkeypatch):
+    """S1.1 验收: 故障注入 Shell 挂起后, enqueue 立即返回 cmd_id 且 WEBUI 不停摆。
 
-    用 sidefx.py:339-361 的两个 Shell patch 点(_win_shell_open / _win_shell_enter)做确定性注入;
-    is_windows / _exists_dir / _win_explorer_hwnds 等替身让 Windows 分支在 POSIX 也可复现。
-    !这里刻意**不**断言「GET /api/state 仍响应」——那是 S1.1 修复后的判据, 不是 S0.2 判据。
+    旧 S0.2 判据(请求线程被占死、请求无响应)已被本批修复: 请求线程只 enqueue, 真正的 Shell
+    链路在主循环投递的 daemon 线程跑。证明链: POST 立即返回 {queued, cmd_id} -> GET /api/state
+    仍响应、touch 心跳刷新 -> daemon 未完成时回执不提前 ok -> 放闸后 daemon 完成, 命令线 drain
+    才写终态(ok + truth)。用 sidefx.py 的两个 Shell patch 点做确定性注入, Windows 分支替身让
+    POSIX 也可复现。
     """
+    from clock import wait_until
+
+    from auto_qb.webui.commands import WebCommandsMixin
+
     mgr, client = web_env
     auth = {_AUTH_HEADER_KEY: f"Bearer {mgr.web.token}"}
     target = tmp_path / "target"
     target.mkdir()
+    target_norm = str(target).replace("\\", "/")
     mgr.store.by_hash = {"HA": SimpleNamespace(hash="HA", save_path=str(target), content_path="", root_path="")}
     mgr.store.get = lambda h: mgr.store.by_hash.get(h)
 
     entered = threading.Event()
     release = threading.Event()
-    outcome = {}
 
     def _hang(path, *a, **kw):
         entered.set()
@@ -123,70 +131,124 @@ def test_open_path_request_thread_blocked_by_shell_hang(web_env, tmp_path, monke
     monkeypatch.setattr(aq_utils, "_win_string_open", lambda *a, **kw: None)
     monkeypatch.setattr(aq_utils, "_win_shell_open", _hang)
 
-    def _post():
-        try:
-            outcome["response"] = client.post("/api/open-path", json={"kind": "torrent", "hash": "HA"}, headers=auth)
-        except BaseException as exc:  # 线程体自吞异常, 主线程靠 outcome 取证
-            outcome["error"] = repr(exc)
+    # 轻量 manager 替身挂上真实 handler: 主循环消费时投递 open_path_isolated(daemon)
+    host = SimpleNamespace(web=mgr.web)
+    handler = WebCommandsMixin._cmd_open_path.__get__(host, WebCommandsMixin)
+    monkeypatch.setattr(mgr, "_web_command_handlers", lambda: {"open_path": handler}, raising=False)
 
-    thread = threading.Thread(target=_post, name="s0-open-path-request", daemon=True)
-    thread.start()
     try:
-        assert entered.wait(3.0), "请求未触达 _win_shell_open 挂起点(测试装配失败)"
-        thread.join(timeout=0.5)
-        assert thread.is_alive(), "Shell 挂起期间请求线程不应返回"
-        assert "response" not in outcome and "error" not in outcome, "Shell 挂起期间 WEBUI 请求不该有响应"
+        t0 = mgr.web.last_seen
+        response = client.post("/api/open-path", json={"kind": "torrent", "hash": "HA"}, headers=auth)
+        assert response.status_code == 200
+        body = response.json()
+        assert body["queued"] is True and body["cmd_id"], "enqueue 应立即返回 cmd_id"
+        cmd_id = body["cmd_id"]
+        assert cmd_id not in mgr.web.results, "enqueue 后不得提前写 ok"
+        # 心跳刷新(state mtime 继续推进的前提)+ WEBUI 读端点仍响应
+        assert mgr.web.last_seen >= t0 and mgr.web.is_active()
+        assert client.get("/api/state", headers=auth).status_code == 200
+
+        # 主循环消费: handler 只投递 daemon, 立即返回; Shell 卡在 _hang
+        mgr.web.consume_commands()
+        assert entered.wait(3.0), "daemon 工作线程应触达 Shell 挂起点"
+        assert cmd_id not in mgr.web.results, "Shell 未完成 -> 不得提前写终态"
+        assert client.get("/api/state", headers=auth).status_code == 200
+
+        release.set()
+        # 跨线程回调只入结果队列; 下一轮主循环 drain 才写终态
+        assert wait_until(lambda: not mgr.web.open_path_results.empty(), timeout=3.0)
+        mgr.web.consume_commands()
+        receipt = mgr.web.results[cmd_id]
+        assert receipt["status"] == "ok"
+        assert receipt["truth"] == {"opened": target_norm, "select": False}
     finally:
         release.set()  # 无论断言成败都放闸, 防拖死 test.quick -n 8 worker
-        thread.join(timeout=_HANG_FALLBACK_S + 2.0)
-
-    assert not thread.is_alive(), "放闸后请求线程应结束"
-    assert "error" not in outcome, outcome.get("error")
-    assert outcome["response"].status_code == 200
 
 
-def test_open_path_endpoint_watchdog_arms_and_cancels_in_diag_mode(web_env, tmp_path, monkeypatch):
-    """S0.1 判据: 诊断模式下点击那一刻 arm 15s 看门狗、正常完成 cancel, 栈/日志双落盘。
+def test_open_path_endpoint_diag_mode_watchdog_only_at_daemon_entry(web_env, tmp_path, monkeypatch):
+    """S1.1 判据: 诊断模式下端点不再 arm/cancel 看门狗 —— 已迁到 daemon 入口(S1.0 守阵覆盖)。
 
-    启动早期看门狗仍在(arm 两次), 端点 cancel 只作用于自己的那次 —— 启动 dump 占位文件
-    仍在、端点 dump 占位文件已清; 陈旧 token 也不触发额外 cancel。
+    启动早期看门狗仍持有(arm 一次), 端点 POST 只 enqueue: arm/cancel 计数不变、启动 dump
+    占位仍在且仍被当前持有; daemon 入口自己的 arm/cancel 由 test_utils_open_path_isolated
+    逐条钉死, 本守阵只证明端点这一侧不再重复 arm、也不误 cancel 启动看门狗。
     """
     _, client, auth = _prepare_one_torrent(web_env, tmp_path)
-    monkeypatch.setattr(_web_common, "open_path", lambda *a, **kw: None)  # 不真弹资源管理器
 
     with _diag_probe(tmp_path, monkeypatch, enabled=True) as (calls, startup_token):
         response = client.post("/api/open-path", json={"kind": "torrent", "hash": "HA"}, headers=auth)
 
         assert response.status_code == 200
-        assert len(calls["arm"]) == 2, "启动早期 arm + 端点 arm 各一次"
-        assert [timeout for timeout, _ in calls["arm"]] == [15, 15]
-        assert len(calls["cancel"]) == 1, "只有端点正常完成时 cancel"
-        assert _diag._ACTIVE_WATCHDOG is None, "端点 cancel 清掉自己那次 arm"
-
-        # 端点 cancel 不误伤启动看门狗: 启动 dump 占位仍在, 端点 dump 占位已清
-        assert len(calls["dump_names"]) == 2
+        assert response.json()["queued"] is True and response.json()["cmd_id"]
+        # 端点零 arm/cancel: 只有启动早期那一次 arm, 且仍被当前持有
+        assert len(calls["arm"]) == 1 and calls["arm"][0][0] == 15, "端点不应再 arm 看门狗"
+        assert calls["cancel"] == [], "端点不应 cancel 看门狗(未 arm 自然未 cancel)"
+        assert _diag._ACTIVE_WATCHDOG is startup_token, "启动看门狗应仍被持有, 未被端点替换"
+        assert len(calls["dump_names"]) == 1
         assert os.path.exists(calls["dump_names"][0]), "启动看门狗的 dump 句柄应仍被持住"
-        assert not os.path.exists(calls["dump_names"][1]), "端点 dump 空占位应在 cancel 时清理"
-
-        # 陈旧 token 不触发额外 cancel(也不会打断更新的一次 arm)
-        _diag.cancel_open_path_watchdog(startup_token)
-        assert len(calls["cancel"]) == 1, "陈旧 token 应被 generation 守卫忽略"
-
         logs = list((tmp_path / "logs").glob("open_path_diag_*.log"))
         assert logs, "诊断模式应落 DEBUG 日志"
-        assert "WEB 打开目标文件夹" in logs[0].read_text(encoding="utf-8"), "最后一步日志应落盘"
+        assert "WEB 打开目标文件夹" in logs[0].read_text(encoding="utf-8"), "入口 INFO 日志应落盘"
 
 
 def test_open_path_endpoint_watchdog_default_mode_zero_footprint(web_env, tmp_path, monkeypatch):
-    """默认模式零增量: 不 arm/cancel、无 dump、无诊断日志(开关关闭时零副作用)。"""
+    """默认模式零增量: 端点只 enqueue, 不 arm/cancel、无 dump、无诊断日志。"""
     _, client, auth = _prepare_one_torrent(web_env, tmp_path)
-    monkeypatch.setattr(_web_common, "open_path", lambda *a, **kw: None)
 
     with _diag_probe(tmp_path, monkeypatch, enabled=False) as (calls, startup_token):
         response = client.post("/api/open-path", json={"kind": "torrent", "hash": "HA"}, headers=auth)
 
         assert response.status_code == 200
-        assert calls["arm"] == [] and calls["cancel"] == [], "默认模式不应触碰 faulthandler"
+        assert response.json()["queued"] is True and response.json()["cmd_id"]
+        assert client.get("/api/state", headers=auth).status_code == 200
+        assert calls["arm"] == [] and calls["cancel"] == [], "端点不应触碰 faulthandler"
         assert startup_token in (None, _diag._NO_WATCHDOG), "默认模式无启动 arm"
         log_dir = tmp_path / "logs"
         assert not log_dir.exists() or not list(log_dir.iterdir()), "默认模式零 dump/零诊断日志增量"
+
+
+def test_open_path_error_terminal_written_by_drain_only(web_env, tmp_path, monkeypatch):
+    """S1.1 判据: daemon 失败回调只入队不写回执, 主循环 drain 才写 error 终态。
+
+    status 只用 ok/error 二值 —— 超时/系统失败不走 warn。回调从"daemon 线程"触发, 绝不
+    直接 set_result; 回执里不带 truth(失败无可打开目标)。
+    """
+    from auto_qb.webui import commands as commands_mod
+    from auto_qb.webui.commands import WebCommandsMixin
+
+    mgr, client = web_env
+    auth = {_AUTH_HEADER_KEY: f"Bearer {mgr.web.token}"}
+    target = tmp_path / "target"
+    target.mkdir()
+    target_norm = str(target).replace("\\", "/")
+    mgr.store.by_hash = {"HA": SimpleNamespace(hash="HA", save_path=str(target), content_path="", root_path="")}
+    mgr.store.get = lambda h: mgr.store.by_hash.get(h)
+
+    captured = {}
+
+    def _fake_isolated(path, select=False, *, on_done=None, **kw):
+        captured["on_done"] = on_done
+        captured["args"] = (path, select)
+
+    monkeypatch.setattr(commands_mod, "open_path_isolated", _fake_isolated)
+    host = SimpleNamespace(web=mgr.web)
+    handler = WebCommandsMixin._cmd_open_path.__get__(host, WebCommandsMixin)
+    monkeypatch.setattr(mgr, "_web_command_handlers", lambda: {"open_path": handler}, raising=False)
+
+    r = client.post("/api/open-path", json={"kind": "torrent", "hash": "HA"}, headers=auth)
+    assert r.status_code == 200
+    cmd_id = r.json()["cmd_id"]
+    assert cmd_id not in mgr.web.results, "enqueue 后不得提前写终态"
+
+    # 主循环消费: handler 只投递(on_done 尚未触发) -> 无终态
+    mgr.web.consume_commands()
+    assert captured["args"] == (target_norm, False)
+    assert cmd_id not in mgr.web.results
+    # 模拟 daemon 失败回调(跨线程): 只入结果队列, 不直接 set_result
+    captured["on_done"]({"ok": False, "error": "打开目标文件夹超时: Shell 段超过 8 秒"})
+    assert cmd_id not in mgr.web.results, "回调不得直接写回执"
+    # 下一轮主循环 drain -> error 终态
+    mgr.web.consume_commands()
+    receipt = mgr.web.results[cmd_id]
+    assert receipt["status"] == "error" and receipt["status"] != "warn"
+    assert receipt["error"] == "打开目标文件夹超时: Shell 段超过 8 秒"
+    assert "truth" not in receipt
