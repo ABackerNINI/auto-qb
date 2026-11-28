@@ -9,7 +9,7 @@ code-review skill 的配套脚本(八节规程见 .agents/skills/code-review/SKI
          --no-renames 与实算同口径: rename 拆 D 旧路径 + A 新路径两行, 另出「改名对」提示行供对账;
          记账类/生成物列进排除面行, 不进清单) / 红线与安全敏感面预警(全量路径, 排除面文件命中也
          必须亮出来) / 修复增量回显(每轮把工作树拍成快照落 .review-cache/, 现算自本批首轮快照累计的增量
-         行数并结合批级敏感面/红线, 输出「自查通道: 允许/关闭」—— 计划 26-11-29-0135 ⑤ 修复循环
+         行数并结合批级敏感面/红线, 输出「自查通道: 允许/关闭」—— 计划 26-11-29-0135 第 5 节修复循环
          扳机比例化; 判据实现在 review_snapshot.py, 提交闸门读同一份缓存机检 trailer 的
          `· 自查 <N> 行`)。红线清单与 my-commit-flow 闸门同源(读
          .commands/my-commit-flow/.my-commit-flow.toml 的 red_lines / warn_lines),

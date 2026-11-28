@@ -72,7 +72,7 @@ BOOKKEEPING_PREFIXES = (
 )
 
 # 安全敏感面判定(路径标记词 / 新增行关键词): review.pack 的预警面与提交闸门"不论行数必须评"面
-# 共用(2026-11-29 收编; 闸门仍持同值抄本 —— 跨包维持双抄先例, 下次动词表须两处同改, 否则两个
+# 共用(2026-11-29 收编; 闸门仍持同值抄本 —— 跨包维持双抄先例, 下次改标记词表须两处同改, 否则两个
 # 面会静默漂移)。
 SENSITIVE_LINE_RE = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_-]?key)")
 SENSITIVE_PATH_MARKERS = ("state", "credential", "auth", "token", "secret", "password")

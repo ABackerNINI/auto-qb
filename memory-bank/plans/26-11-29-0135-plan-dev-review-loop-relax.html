@@ -7,9 +7,9 @@
 <title>评审修复循环比例化: 复评扳机限额自查+修查分离+闸门机检</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="dev-review-loop-relax">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-29-0135">
-<meta name="doc-updated" content="26-11-29-0536">
+<meta name="doc-updated" content="26-11-29-0605">
 <meta name="doc-refs" content="">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>评审修复循环比例化: 复评扳机限额自查+修查分离+闸门机检</h1>
 <p class="lede">本篇只回答: 怎么把「修一点必重评一轮」的修复循环改为按修复增量比例触发 —— 小额修复走自查闭合, 超线或 blocker 修复才重派复评, 并把自查执行人(修查分离)与阈值判定(快照机检)一并钉死。</p>
 <div class="meta">
-  <b>doc-added</b> 26-11-29-0135 · <b>doc-updated</b> 26-11-29-0536 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-11-29-0135 · <b>doc-updated</b> 26-11-29-0605 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling(2026-11-29), 用户逐项拍板 Q1-Q14
 </div>
 
@@ -160,6 +160,7 @@
   <li><span class="tag">R1 · 26-11-29-0223</span> R1: 首轮评审 4 发现全修(1 major: 92% 系幸存者偏差, 40 批全窗实为 24 批 60%, 轮 4~5 为 2 笔; 3 minor: 修均 2.4 口径/D 引注错位/B4 落点补 SKILL.md 铁律与①)</li>
   <li><span class="tag">R2 · 26-11-29-0358</span> R2: 评审三轮收敛改判——增量口径改为自本批首轮评审快照累计(防补小行洗基线, D2/§07 R2 同步); 批级敏感面/红线一票否决; 缓存损坏基线永久失效到换锚点</li>
   <li><span class="tag">R3 · 26-11-29</span> R3: B3/B4 落地后口径回写 —— 「本轮」改「本批」(闸门读全轮累计 blocker), 计划与 SKILL ⑤/⑦ 对齐。</li>
+  <li><span class="tag">R4 · 26-11-29-0605</span> R4: B2/B3/B4 三批落地并收口 —— 快照机检、闸门八条判据、SKILL 比例化规程; 收尾 test.full 全绿(见 kb.baseline), 接缝终审 4 缝已修。</li>
 </ul>
 
 </div>

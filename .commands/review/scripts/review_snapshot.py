@@ -1,4 +1,4 @@
-"""评审修复循环的增量快照 —— 自查通道的唯一机械判据(计划 26-11-29-0135, code-review skill ⑤).
+"""评审修复循环的增量快照 —— 自查通道的唯一机械判据(计划 26-11-29-0135, code-review skill 第 5 节(产出与裁决)).
 
 pack 每轮把当前工作树拍成快照(tree hash: 临时 index `read-tree HEAD` + `add -A` + `write-tree`,
 不碰真实 index, 尊重 .gitignore), 落 clone 本地 gitignored 缓存 `.review-cache/snapshot.json`;
@@ -148,6 +148,22 @@ def last_entry(root: Path, anchor: str) -> dict | None:
     return None
 
 
+def _record(**overrides) -> dict:
+    """快照记录的统一构造器 —— 字段表集中此处(record_pack / corrupt_record 都从这里出发)。"""
+    rec: dict = {
+        "anchor": None, "base_hash": None, "tree": None, "increment": None,
+        "first_round": False, "corrupt": False, "baseline_invalid": False,
+        "sensitive": [], "red": [],
+    }
+    rec.update(overrides)
+    return rec
+
+
+def corrupt_record() -> dict:
+    """缓存不可读/损坏时的标准记录(闸门 fail-closed 用; 与 record_pack 同 schema)。"""
+    return _record(corrupt=True)
+
+
 def record_pack(root: Path, anchor: str, base_hash: str, sensitive_hits: list[str],
                 red_hits: list[str]) -> dict:
     """pack 收尾调用: 拍快照 + 现算增量, 追加缓存并返回判据字典。
@@ -172,17 +188,17 @@ def record_pack(root: Path, anchor: str, base_hash: str, sensitive_hits: list[st
     baseline_invalid = corrupt or any(e.get("corrupt") for e in same_anchor)
     baseline = None if baseline_invalid else next((e for e in same_anchor if e.get("tree")), None)
     tree = None if baseline_invalid else worktree_tree(root)
-    info: dict = {
-        "anchor": anchor,
-        "base_hash": base_hash,
-        "tree": tree,
-        "increment": None,
-        "first_round": (not same_anchor) and not corrupt,
-        "corrupt": corrupt,
-        "baseline_invalid": baseline_invalid,
-        "sensitive": sorted(sensitive_hits),
-        "red": sorted(red_hits),
-    }
+    info = _record(
+        anchor=anchor,
+        base_hash=base_hash,
+        tree=tree,
+        increment=None,
+        first_round=(not same_anchor) and not corrupt,
+        corrupt=corrupt,
+        baseline_invalid=baseline_invalid,
+        sensitive=sorted(sensitive_hits),
+        red=sorted(red_hits),
+    )
     if tree and baseline is not None:
         info["increment"] = _numstat_between(root, baseline["tree"], tree, gen)
     _append_entry(root, info)

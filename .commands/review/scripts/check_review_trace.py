@@ -66,7 +66,7 @@ trailer 剔除(剔除不依赖 `·`, 漏分隔符的 `自查 120 行` 同样剔�
 自查凭据(`increment` / `sensitive` / `red` / `base_hash`)取自 clone 本地、gitignored 的
 `.review-cache/snapshot.json`, 与 trailer 自报**同权**: 本闸门是**记账闸门**不是质量闸门 —— 验的是
 「声明与 pack 现算记录一致」, 不是「记录本身可信」。有意伪造只需本地写盘, 等价于直接改 trailer /
-改闸门脚本本身, 不在本闸门防御面内(code-review skill ⑦)。评审 blocker「缓存可伪造」按此信任模型
+改闸门脚本本身, 不在本闸门防御面内(code-review skill 第 7 节(留痕))。评审 blocker「缓存可伪造」按此信任模型
 关闭(refute); 本轮只补 `base_hash` 漂移比对与 `increment` 类型守卫, 闭合**非伪造态**下的漂移/坏
 数据通路。缓存读取侧仅做健壮性守卫(resolve 后仍在仓库根内、≤8 MiB、坏结构判 corrupt), 不防伪。
 
@@ -125,7 +125,13 @@ from review_content import (  # noqa: E402
     untracked_batch,
 )
 # 自查通道单点: 阈值常量、缓存路径与末条筛选复用 review_snapshot(pack 的写入方), 闸门不抄口径
-from review_snapshot import SELFCHECK_LINE_LIMIT, SNAPSHOT_REL, _read_entries, last_entry  # noqa: E402
+from review_snapshot import (  # noqa: E402
+    SELFCHECK_LINE_LIMIT,
+    SNAPSHOT_REL,
+    _read_entries,
+    corrupt_record,
+    last_entry,
+)
 
 CEILING = 400  # 建议上限: 超过先拆批; 确实不可拆的残余批须 `· 派发 <K>` 且 K ≥ 2(计划 26-11-07-0441 D1)
 
@@ -155,7 +161,8 @@ ROUND_PRESENT_RE = re.compile(r"·\s*轮")
 BASE_RE = re.compile(r"·\s*基\s+([0-9a-f]{12})(?![0-9a-f])")
 BASE_PRESENT_RE = re.compile(r"·\s*基")
 
-# 安全敏感面路径标记词 —— 与 .commands/review/scripts/review_pack.py 同源(改一处要改两处, 见该文件同名常量)
+# 安全敏感面路径标记词 —— review_content.SENSITIVE_PATH_MARKERS 的同值抄本(跨包维持双抄先例);
+# 与 review_content 同口径: 下次改标记词表须两处同改(改一处要改两处), 否则两个面会静默漂移。
 SENSITIVE_PATH_MARKERS = ("state", "credential", "auth", "token", "secret", "password")
 
 GATE_CONFIG_REL = ".commands/my-commit-flow/.my-commit-flow.toml"
@@ -189,6 +196,7 @@ SELFCHECK_PRESENT_RE = re.compile(r"自查\s*(?:\d|\?|行|[^\s·]+\s*行)")
 SELFCHECK_FIELD_RE = re.compile(r"自查\s*\d+\s*行")
 
 # 自查失败的统一出路(计划 26-11-29-0135 D8): 声明与 pack 现算对不上时只能重取新基 + 重派复评。
+# 与 pack 判据行文案(review_snapshot.selfcheck_line 的「必须重派复评」)同源: 改文案两处一起改。
 SELFCHECK_NEXT_STEPS = "出路: 重跑 commands run review.pack 取新基 + 重派复评(自查通道已关闭)"
 
 # 缓存读取上限(2026-11-29 评审): 闸门只读 clone 本地缓存, 但该目录可被 junction/符号链接指向
@@ -284,13 +292,6 @@ def _snapshot_unsafe(root: Path) -> bool:
         return resolved.stat().st_size > SNAPSHOT_MAX_BYTES
     except OSError:
         return True
-
-
-def _corrupt_selfcheck_record() -> dict:
-    """缓存不可读/损坏时的包装记录(与 review_snapshot 正常记录同形状, 只置 corrupt)。"""
-    return {"anchor": None, "base_hash": None, "tree": None, "increment": None,
-            "first_round": False, "corrupt": True, "baseline_invalid": False,
-            "sensitive": [], "red": []}
 
 
 def _selfcheck_fail(line: str, blocker: int, record: dict | None,
@@ -552,10 +553,10 @@ def main(argv: list[str] | None = None) -> int:
     selfcheck = None
     if "自查" in msg:
         if _snapshot_unsafe(root):
-            selfcheck = _corrupt_selfcheck_record()
+            selfcheck = corrupt_record()
         else:
             _, corrupt = _read_entries(root)
-            selfcheck = _corrupt_selfcheck_record() if corrupt else last_entry(root, base)
+            selfcheck = corrupt_record() if corrupt else last_entry(root, base)
     ok, why = decide(count, sensitive, msg, base_hash=batch_hash, selfcheck=selfcheck)
     warn = flush_field_warn(msg)
     if warn:
