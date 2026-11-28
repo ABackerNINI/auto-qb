@@ -355,7 +355,7 @@ def test_skill_caps_values_are_locked() -> None:
         ".agents/skills/pytest-coverage/SKILL.md": 1300,
         ".agents/skills/release/SKILL.md": 3300,
         ".agents/skills/scope-guard/SKILL.md": 1700,
-        ".agents/skills/test-gap-audit/SKILL.md": 15600,
+        ".agents/skills/test-gap-audit/SKILL.md": 13900,
     }
     assert module.SKILL_CAPS == expected, (
         "SKILL_CAPS 与锁定值漂移 (计划 R5: 瘦后 cap 只紧不松; 下调 cap 须随批更新本用例):\n"

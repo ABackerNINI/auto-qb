@@ -9,20 +9,16 @@ Generate a coverage report with:
 
 pytest --cov --cov-report=annotate:cov_annotate
 
-If you are checking for coverage of a specific module, you can specify it like this:
+To scope to one module:
 
 pytest --cov=your_module_name --cov-report=annotate:cov_annotate
 
-You can also specify specific tests to run, for example:
+To scope to specific tests:
 
 pytest tests/test_your_module.py --cov=your_module_name --cov-report=annotate:cov_annotate
 
-Open the cov_annotate directory to view the annotated source code.
-There will be one file per source file. If a file has 100% source coverage, it means all lines are covered by tests, so you do not need to open the file.
+Open the cov_annotate directory: one annotated file per source file; a file at 100% needs no review. A leading ! marks a line not covered by tests -- add tests for the uncovered lines and keep running until all lines are covered.
 
-For each file that has less than 100% test coverage, find the matching file in cov_annotate and review the file.
+In this repository, coverage runs go through `commands run test.full` (command single point `.commands/test/`; gate threshold single point `tests/unit/conftest.py::pytest_configure`); the bare pytest forms above are generic mechanics.
 
-If a line starts with a ! (exclamation mark), it means that the line is not covered by tests.
-Add tests to cover the missing lines.
-
-Keep running the tests and improving coverage until all lines are covered.
+Line coverage is not behavior coverage; for behavior-gap analysis use the `test-gap-audit` skill.
