@@ -80,8 +80,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
   `collect()` 的扫描面与「台账件」定义 (`kb.check` 与 `kb.nav` 共用该单点)。
   判据与 `kb.check` 的 `check_claim_chain` 对齐: ref 是**仓库根相对**路径; 归档回退只对
   `memory-bank/testing/baselines/` 开头的 ref 生效 (否则台账件被删而同名基线切片还在时, 会把真死链说成可打开)。
-  实测 1215 件 / 1856 条 ref: `ok` 1267 · `ext` 299 · `basename` 253 · `repo` 2 · `dead` **35**
-  (全为历史件指向 26-11-08 已删路径, 计划 §07 R1 明示预期, 非机检故障) ——
+  `dead` 计数含历史件指向已删路径的预期死链 (26-11-08 实测 35 条, 计划 §07 R1 明示预期, 非机检故障) ——
   页面上的「未入库」从来不是丢了件。
 - **机检单点**: `gen_doc_map.py --check` (挂提交闸门 `memory-bank/` 与 kb 包 `kb.docmap`; 2026-11-17 计划 26-11-17-0010 S2 起摘出 `kb.check` 默认链 —— fail-closed 空库判红; 2026-10-03 自 tests/unit/test_docs_forms.py 下沉, 该测试同函数复验), 声明方 = 四形态全量。
 

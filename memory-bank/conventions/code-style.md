@@ -7,7 +7,7 @@
 
 **代码 / 配置不用装饰性图形符号, 一律 ASCII 表达; 文档 (`.md` / 交付 `*.html`) 不受限。**
 
-> 口径 (D1, 2026-11-08): 本节管**装饰性 / 状态性象形字符**(终端 / shell / 日志 / TTY 下显示成方框、乱码或不可见, 破坏对齐), **不管中文行文里的语义标点**。项目注释全中文, "一律 ASCII" 从来不是字面意义。此前只给示例清单 + "等" 字兜底, 导致 legacy-review4 评审按宽口径把 `→ ⇒ ≠` 也判违规、issue 26-11-08-0044 长期挂 Open。下表把判据写成机检可读的三张表, 消除自由裁量; **改判据必须同步改闸门**, 二者同源。
+> 口径 (D1, 2026-11-08): 本节管**装饰性 / 状态性象形字符**(终端 / shell / 日志 / TTY 下显示成方框、乱码或不可见, 破坏对齐), **不管中文行文里的语义标点**。项目注释全中文, "一律 ASCII" 从来不是字面意义。下表把判据写成机检可读的三张表, 消除自由裁量; **改判据必须同步改闸门**, 二者同源。
 
 - **表 A · 禁用类 (闸门判红; 码位区间是判据单点, 示例按码位归行)**
   - 带圈 / 括号码 `U+2460-24FF` `U+2776-2793`: `①`-`⑳` `⓪` `❶`
@@ -17,13 +17,13 @@
   - 几何块 `U+25A0-25FF`: `■` `●` `▲`
   - emoji / pictograph `U+1F000-1FAFF`: `📌` `🚧` `🔍` `🐛` `🔄`
   - 不可见 / 已损坏 `U+FE0F` `U+FFFD` `U+FEFF`: 变体选择符 / 替换字符 / BOM
-- **表 B · 豁免类 (闸门不判红, D1 拍板)**: 箭头 `U+2190-21FF` (`→` `⇒` `←` `↑` `↓` `↔`); 章节符 `U+00A7` (`§`); 数学 / 逻辑 `U+2200-22FF` (`≠` `≈` `∈` `≤`)。理由: docstring 靠 `→`(数据流 / 映射) 与 `⇒`(推导 / 蕴含) 分层, 机械换成 `->` 会合并两类语义; `§` 是对**放行文档**的章节引用。**几何块 `U+25A0-25FF` 归表 A 不豁免** —— 它是装饰性状态灯而非数学符, 实测扫描面内零命中, 归位不改动存量。**代价已认**: 0229 批按宽口径清掉的 `.js` 注释箭头不回滚 (既成事实), legacy-review4 宽口径评审结论作废。
+- **表 B · 豁免类 (闸门不判红, D1 拍板)**: 箭头 `U+2190-21FF` (`→` `⇒` `←` `↑` `↓` `↔`); 章节符 `U+00A7` (`§`); 数学 / 逻辑 `U+2200-22FF` (`≠` `≈` `∈` `≤`)。理由: docstring 靠 `→`(数据流 / 映射) 与 `⇒`(推导 / 蕴含) 分层, 机械换成 `->` 会合并两类语义; `§` 是对**放行文档**的章节引用。**几何块 `U+25A0-25FF` 归表 A 不豁免** —— 它是装饰性状态灯而非数学符。
 - **表 C · ASCII 替代参考 (只适用表 A; 是「参考」不是强制, 语境化变体同样合规)**: ❗→`!` ｜ ⚠→`WARN:` ｜ ✅→`[OK]` ｜ 🔴→`[!]` ｜ ❌→`[X]` ｜ ★→`*` ｜ ✓→`[x]` ｜ ✕→`x` ｜ ✗→`x` ｜ ⬜→`[ ]` ｜ ①→`1.` ｜ 🚧→`[WIP]` ｜ 📌→`*` ｜ 🚀→`*` ｜ 🔍→`*` ｜ 📦→`*` ｜ ✨→**直接删除** (`U+2728`, 实测 25 处全是测试夹具的装饰前缀, 去符号留文本)。
   - 圈号语境变体: `①` 除 `1.` 外, 语境允许 `1)` (如「顺序: 1) … 2) …」) 或裸数字 (CSS 注释里的 `⑩` → `10`; `// ---- ⑪` → `11.`)。13 批实清里 `1.` / `1)` 两种形态并存, 故本表按参考而非强制理解。
 
 - **覆盖文件**: `.py` `.js` `.cjs` `.mjs` `.ts` `.yml` `.yaml` `.html` `.css` `.json` `.toml` `.ini` `.cfg` `.sh` 等源码与配置; 含注释、字符串字面量、日志模板、CSS 内容。
 - **文档放行**: `.md` 与交付用 `*.html` (计划 / 报告 / issue) 是富文本展示层, 不在终端渲染, **可自由使用这些符号**; 本项目 AGENTS.md / memory-bank 即如此。
-- **排除面 (闸门 `EXCLUDE_*` / `EXEMPT_CELLS` 表逐条带理由)**: 功能性数据 (gitmoji 映射表 / 被断言数据 / 判定字典键)、逐字镜像与历史快照、第三方设计骨架与参考资源、WebUI 可见文案 (`✕` 关闭图标, 延续 0229 先例)。数据 / 测试夹具 (`.pyc`) 与已 gitignore 的运行数据按内容需要保留。**订正 2026-11-08**: 旧稿「编码守阵字面量 U+FFFD / U+FE0F」在 `tests/unit/test_commands_engine.py` 已以 `\ufffd` 转义存在 (本身合规), 该类撤下; 仅 `.agents/skills/commands/scripts/run.py` 描述 GBK 乱码的逐字引文按局部豁免保留。
+- **排除面 (闸门 `EXCLUDE_*` / `EXEMPT_CELLS` 表逐条带理由)**: 功能性数据 (gitmoji 映射表 / 被断言数据 / 判定字典键)、逐字镜像与历史快照、第三方设计骨架与参考资源、WebUI 可见文案 (`✕` 关闭图标, 延续 0229 先例)、`.agents/skills/commands/scripts/run.py` 描述 GBK 乱码的逐字引文(局部豁免)。数据 / 测试夹具 (`.pyc`) 与已 gitignore 的运行数据按内容需要保留。
 - **机械闸门 (D2/D3)**: `tests/unit/test_ascii_symbol_guard.py` 从表 A 派生判据, 冻结清单 + 递减不红机制**保留**(未来若确有一整批既有符号需要登记, 仍走同一入口); 冻结数据在 `tests/_ascii_symbol_frozen.py`。**2026-11-09 存量已清零, 冻结清单为空, 闸门实际形态是纯只拦新增**(未登记的 key 冻结值视为 0, 实测 > 0 即红; 递减机制留作将来登记既有整批时复用)。守阵现 13 条用例对 13 条 `## 测试计划`。`test_code_style_table_is_single_source` 双向校验本节表 A 与闸门常量, 只改一侧当场红。
 
 ## 函数设计原则 (用户明示)
@@ -36,7 +36,7 @@
 
 ## 可测试性原则 (用户明示)
 
-- **可以设计易测试的代码, 但不能为测试专门留通道** (2026-09-06): 依赖注入/必传参数等"易测试设计"必须由生产路径真实使用, 不得为测试保留生产不可达的可选形态。实例: QbApi 的 `store=None` 透明透传 —— 生产 QbManager 恒持有 store, 该形态只为让测试免建数据层而存在, 已移除 (store 改必传, 15 处 `if self.store is not None` 守卫删除, "无 store"系列测试删除, 测试改走生产同路径如 `make_manager` 的真实 store)。判别: 某分支/默认值在生产调用图中不可达、仅服务于测试绕过构建成本 → 删。
+- **可以设计易测试的代码, 但不能为测试专门留通道** (2026-09-06): 依赖注入/必传参数等"易测试设计"必须由生产路径真实使用, 不得为测试保留生产不可达的可选形态。实例: QbApi 的 `store=None` 透明透传已移除 (store 改必传, 测试改走生产同路径如 `make_manager` 的真实 store)。判别: 某分支/默认值在生产调用图中不可达、仅服务于测试绕过构建成本 → 删。
 - **不要为了测试通过而修改生产代码!!** (2026-09-07): 测试失败时, 先判断是测试期望有误还是代码有 bug。若代码是有意为之 (如禁用某匹配模式), 则改测试适应代码, 而非改代码迁就测试。实例: `episodes.py` 的 bare number 匹配曾被有意注释禁用("可能会导致误判"), AI 为让测试通过而取消注释 —— 这是错误方向, 应改测试期望或与用户确认需求后再动代码。判别: 代码注释/docstring 说明了意图, 而测试期望与之冲突 → 改测试, 不改代码。
 
 ## 模块职责约定 (用户明示)
@@ -54,7 +54,7 @@
 
 其它惯用: `tq` = task_queue, `conf` = 配置对象, `ctx` = RuleContext, `task`/`origin` = 队列任务 (origin 指触发校验的规则任务), `tors` = TorrentDictionary 列表, `rec` = TorrentRecord, `handled`/`stop` = process 返回值, `_` 前缀 = 内部方法 (内核与各功能模块的私有方法约定)。
 
-**计划外问题报告文件名** (create-issue skill, 2026-09-20): `<YY-MM-DD-HHMM>-<type>-<slug>.html` —— type 在文件名第二段, 取值 `bug` / `perf` / `docs` / `test` / `refactor` / `feat` / `chore` / `question`(枚举单点定义在 `.agents/skills/memory-bank/scripts/_common.py` 的 `TYPES`)。档位由类型定: 便签档 `light`(docs / refactor / chore / question / test 缺口)只写现象+位置, 标准档 `standard`(bug / perf / feat / test 失败)才取证; 根因与建议修法一律可选, 默认"待查"。
+**计划外问题报告文件名** (create-issue skill, 2026-09-20): `<YY-MM-DD-HHMM>-<type>-<slug>.html` —— type 在文件名第二段, 取值 `bug` / `perf` / `docs` / `test` / `refactor` / `feat` / `chore` / `question`(枚举单点定义在 `.agents/skills/memory-bank/scripts/_common.py` 的 `TYPES`)。档位由类型定 (便签 `light` / 标准 `standard` 两档, 语义单点见 create-issue skill)。
 
 ## 类型注解 (来自 .github/instructions/py-type-lint.instructions.md)
 
@@ -86,6 +86,6 @@
 ## 其它工程约定
 
 - pyproject `[tool.pytest.ini_options]` 的 addopts 自带 `--cov=src --cov-report=term-missing --cov-branch`: 直接 `pytest` 即带覆盖率。
-- `.gitignore` 覆盖: config 类 (test.yml/torrents.txt)、覆盖率 (`.coverage` / `.coverage.*`); 运行时数据整目录 `auto-qb-data/` 忽略 (内含 `state.json` 状态、`state.lock`/`state.lock.meta.json` 单实例锁、`logs/auto-qb.log` 日志、`skip-check-backup/` 跳检备份)。**注意 `config.yml`/`examples/minimal.yml` 受 git 跟踪且未忽略** —— config.yml 含真实站点凭据, 靠"勿改勿提交"约定保护 (见 08), 不是 gitignore。
+- `.gitignore` 覆盖: config 类 (test.yml/torrents.txt)、覆盖率 (`.coverage` / `.coverage.*`); 运行时数据整目录 `auto-qb-data/` 忽略 (内含 `state.json` 状态、`state.lock`/`state.lock.meta.json` 单实例锁、`logs/auto-qb.log` 日志、`skip-check-backup/` 跳检备份)。**注意 `config.yml`/`examples/minimal.yml` 受 git 跟踪且未忽略** —— config.yml 含真实站点凭据, 靠"勿改勿提交"约定保护, 不是 gitignore。
 - 日志模块单点在 `infra/logging.py` (已不与 stdlib 同名遮蔽): 包内使用处一律相对导入 `from ..infra.logging import setup_logging` (点数按所在包深度); stdlib 照常绝对 `import logging`。
 - Windows 兼容: 文件操作过 `utils.add_long_path_prefix_for_win` (支持 >260 字符路径); 路径正斜杠化。

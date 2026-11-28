@@ -13,7 +13,7 @@
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Open">
 <meta name="issue-title" content="瘦身施工中发现的存量文档漂移清单">
-<meta name="issue-summary" content="agent-docs-slim 施工(B1-a~B3-b)盘面与评审中撞见的既有漂移 8 处+存量守卫缺口 2 处,按 scope-guard 入池不修,汇总一处待认领;另 1 处施工伴生已随计划修正">
+<meta name="issue-summary" content="agent-docs-slim 施工(B1-a~B4-a)盘面/抽样核对/评审中撞见的既有漂移 12 处+存量守卫缺口 2 处,按 scope-guard 入池不修,汇总一处待认领;另 1 处施工伴生已随计划修正">
 <style>
   :root {
     --bg: #10151a;
@@ -86,7 +86,7 @@
 
 <div class="kicker">计划外问题（便签）· docs</div>
 <h1>瘦身施工中发现的存量文档漂移清单</h1>
-<p class="lede">agent-docs-slim 施工(B1-a~B3-b)盘面与评审中撞见的既有漂移 8 处+存量守卫缺口 2 处(另 1 处施工伴生已随计划修正),按 scope-guard 入池不修,汇总一处待认领</p>
+<p class="lede">agent-docs-slim 施工(B1-a~B4-a)盘面/抽样核对/评审中撞见的既有漂移 12 处+存量守卫缺口 2 处(另 1 处施工伴生已随计划修正),按 scope-guard 入池不修,汇总一处待认领</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-11-28-2317-docs-doc-drift-slimming-found</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-11-28 23:17</div></div>
@@ -97,7 +97,7 @@
 
 <section id="s1">
   <h2><span class="no">§01</span>现象</h2>
-  <p>计划 26-11-28-2037(全库 agent 文档瘦身)施工盘面与评审批次中撞见 8 处<b>既有</b>漂移与 2 处存量守卫缺口,按 scope-guard「入池不修」汇总于此。均与瘦身施工无关(施工前已存在),逐项可独立认领修复。另:施工伴生的 1 处(见 §01 尾注)不计入本清单,已随计划内修正。</p>
+  <p>计划 26-11-28-2037(全库 agent 文档瘦身)施工盘面/抽样核对/评审批次中撞见 12 处<b>既有</b>漂移与 2 处存量守卫缺口,按 scope-guard「入池不修」汇总于此。均与瘦身施工无关(施工前已存在),逐项可独立认领修复。另:施工伴生的 1 处(见 §01 尾注)不计入本清单,已随计划内修正。</p>
   <ol>
     <li><b>code-review checklist 条目 14 守卫锚路径失真</b>:引 <code>tests/test_ascii_symbol_guard.py</code>,实际文件在 <code>tests/unit/test_ascii_symbol_guard.py</code>(conventions/code-style.md 与 pitfalls 引的都是带 unit/ 的正确路径)。</li>
     <li><b>code-review SKILL.md ④ 行号锚漂移</b>:引「<code>sync.py:78</code> 同款哲学」,「取不到 ≠ 不一致」docstring 因代码演进现居 <code>.commands/my-commit-flow/scripts/sync.py:106</code>。</li>
@@ -109,6 +109,10 @@
     <li><b>conventions/release.md 缺失(断链漂移)</b>:release SKILL.md(frontmatter 与口径面行)及 release/references/PORTING.md 共 5 处点名 <code>memory-bank/conventions/release.md</code>,该文件不存在;版本语义/major 判据/分支模型口径现仅存于冻结计划 26-09-22-2318。引用为纯文本提及(非 md 链接)故 doc.links 不报(B2-b 盘面记出)。</li>
     <li><b>check_mutation_anchor.py 注释锚点漂移</b>:<code>.agents/skills/memory-bank/scripts/check_mutation_anchor.py:9</code> 注释称口径单点为「mutation-testing skill 硬约束 12 与『四段职责』」,但该 skill 从无「四段职责」字样(实际节名「这套流程怎么运转 (优化后的四段)」),且硬约束编号经 B3-a 瘦身后仍逐条保持——注释级锚点漂移,瘦前既有(B3-a 盘面记出)。</li>
     <li><b>doc.links 扫描盲区: .agents/skills 不在 SCAN_DIRS(存量守卫缺口)</b>:<code>.agents/skills/memory-bank/scripts/check_doc_links.py:51</code> SCAN_DIRS 只扫 memory-bank/.github,skill 文件的相对链接(如 SKILL.md→references/)改名/删件后全库机检恒绿(B3-b 评审发现;扩扫描面前需先清点存量坏链,宜单独小批)。</li>
+    <li><b>modules.md 主循环 hooks 漏列第 4 个</b>:主循环 hooks 清单缺 <code>on_micro_line(dry_run)</code>(module.py:130/429、ops_skip.py:271 实存)(B4-a 抽样核对记出)。</li>
+    <li><b>modules.md 行号锚漂移</b>:<code>relocate_lifecycle.py:166</code> 实为 <code>:172</code>(B4-a 抽样核对记出)。</li>
+    <li><b>process.md 用例计数漂移</b>:「test_pipeline.py(34 用例)」实测 85 个 def test_(B4-a 抽样核对记出;计数描述改「全量守阵」类措辞更稳)。</li>
+    <li><b>webui-scope.md 模板结构漂移</b>:「与 tpl/ctx-menus.html 四支一一对应」——模板已改单条 <code>ctxItems(ctxMenuKind())</code> v-for 骨架(legacy-review4 S6-233 曾报,B4-a 抽样核对记出)。</li>
   </ol>
   <p class="hint">尾注(伴生,非存量):<code>scripts/check_context_caps.py</code> 债务组显示标签「两份 SKILL.md / …」系 B1-a 入册(13 件)伴生过时,不入池,已随 B1-c 修正为去数词形态「SKILL.md 与包内阅读预算 (债务)」。</p>
 </section>
@@ -125,13 +129,16 @@
     <li><code>.agents/skills/release/SKILL.md</code>(取证 2026-11-29)· grep「conventions/release.md」;实存性 <code>ls memory-bank/conventions/</code></li>
     <li><code>.agents/skills/memory-bank/scripts/check_mutation_anchor.py:9</code>(取证 2026-11-29)· grep「四段职责」</li>
     <li><code>.agents/skills/memory-bank/scripts/check_doc_links.py:51</code>(取证 2026-11-29)· grep「SCAN_DIRS」</li>
+    <li><code>memory-bank/conventions/modules.md:23</code> 与 <code>:46</code>(取证 2026-11-29)· grep「on_micro_line」「relocate_lifecycle.py:166」</li>
+    <li><code>memory-bank/conventions/process.md</code>(取证 2026-11-29, 行号为 B4-a 前树)· grep「34 用例」</li>
+    <li><code>memory-bank/conventions/webui-scope.md</code>(取证 2026-11-29, 行号为 B4-a 前树)· grep「四支一一对应」</li>
     <li>项目提交语料(git log 全库)· gitmoji SKILL.md 挑 emoji 节(取证 2026-11-29)· grep「📈」</li>
   </ul>
 </section>
 
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
-  <p>条 1-4 都是一行级修正(改路径 / 改行号锚或改「同款哲学」去行号形态 / 5 步改 8 步 / 计数描述去数值);条 5 改锚文或改节标题(改谁需先 rg 定谁是单点);条 6 需用户先拍板语义口径再动;条 7 照 cap 表守卫先例补一条测试断言;条 8 从冻结计划 26-09-22-2318 萃取建文件或把 5 处引用改指该计划;条 9 改注释字样为实际节名(或去节名只留硬约束号);条 10 扩 SCAN_DIRS 前先全量清点存量坏链再小批收口。适合认领后一小批带过,或并入下一轮文档巡检。§01 尾注那处伴生已随计划修正,不在认领面。</p>
+  <p>条 1-4 都是一行级修正(改路径 / 改行号锚或改「同款哲学」去行号形态 / 5 步改 8 步 / 计数描述去数值);条 5 改锚文或改节标题(改谁需先 rg 定谁是单点);条 6 需用户先拍板语义口径再动;条 7 照 cap 表守卫先例补一条测试断言;条 8 从冻结计划 26-09-22-2318 萃取建文件或把 5 处引用改指该计划;条 9 改注释字样为实际节名(或去节名只留硬约束号);条 10 扩 SCAN_DIRS 前先全量清点存量坏链再小批收口;条 11-14 各一行级事实订正(补 hook/改行号/去计数/改模板描述),适合与条 1-4 一小批带过。适合认领后一小批带过,或并入下一轮文档巡检。§01 尾注那处伴生已随计划修正,不在认领面。</p>
 </section>
 
 <section id="s4">
