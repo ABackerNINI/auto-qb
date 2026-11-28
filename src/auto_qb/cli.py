@@ -6,11 +6,86 @@ import signal
 import sys
 
 from .config import DEFAULT_CONFIG_FILE, ConfigError, load_config
+from .infra.clock import SYSTEM_CLOCK
 from .infra.errors import AutoQbError
 from .core.exporter import export_yaml_template
 from .infra.locking import SingleInstanceLockError
 from .infra.notify import notify_fatal
 from .core.qbmanager import QbManager
+
+# S0.1 诊断: faulthandler 文件对象必须模块级持住(GC 关掉文件句柄栈就落不下去)
+_OPEN_PATH_DIAG_DUMP = None
+
+
+def _cleanup_empty_open_path_diag_dump() -> None:
+    """看门狗未 fire 的正常退出只留 0 字节占位 -> 删掉, 保持「文件存在 == 栈真落过盘」语义。"""
+    global _OPEN_PATH_DIAG_DUMP
+    try:
+        if _OPEN_PATH_DIAG_DUMP is not None:
+            _OPEN_PATH_DIAG_DUMP.close()
+            name = _OPEN_PATH_DIAG_DUMP.name
+            if os.path.exists(name) and os.path.getsize(name) == 0:
+                os.unlink(name)
+    except OSError:
+        pass
+
+
+def _diag_data_dir() -> str:
+    """轻量读 config.data_dir(只读 YAML, 不走 load_config): 失败回落 models 默认。
+
+    诊断必须在 cli.main 主体之前 arm, 那时还没有 args/config 对象 —— 这里只读一个键取落盘根,
+    不触发全量校验/迁移, 也不碰 config.yml 的红线语义。
+    """
+    default = "auto-qb-data"
+    path = DEFAULT_CONFIG_FILE
+    for tok in sys.argv[1:]:
+        # 只认 .yml/.yaml 实参, 避免把 --export-yaml 的输出文件等误当配置(取错 data_dir)
+        if tok.lower().endswith((".yml", ".yaml")) and os.path.isfile(tok):
+            path = tok
+            break
+    try:
+        import yaml
+
+        with open(path, encoding="utf-8") as f:
+            raw = yaml.safe_load(f) or {}
+        return str((raw.get("config") or {}).get("data_dir") or default)
+    except Exception:
+        return default
+
+
+def _maybe_arm_open_path_diag() -> None:
+    """AQB_OPEN_PATH_DIAG=1 时 arm S0.1 取证: 15s 全线程栈 dump + auto_qb DEBUG 专门落盘。
+
+    只在 cli.main() 最前面调用 —— 启动早期挂死也必须有栈证据。开关走环境变量(D12), 不改
+    config 默认值、不新增 config 键; 关闭时零副作用。
+    """
+    if os.environ.get("AQB_OPEN_PATH_DIAG") != "1":
+        return
+    import atexit
+    import faulthandler
+
+    global _OPEN_PATH_DIAG_DUMP
+    dump_dir = os.path.join(_diag_data_dir(), "logs")
+    stamp = f"{int(SYSTEM_CLOCK.now() * 1000)}_{os.getpid()}"
+    try:
+        os.makedirs(dump_dir, exist_ok=True)
+        _OPEN_PATH_DIAG_DUMP = open(os.path.join(dump_dir, f"open_path_diag_{stamp}.txt"), "wb")
+        atexit.register(_cleanup_empty_open_path_diag_dump)
+        faulthandler.dump_traceback_later(15, file=_OPEN_PATH_DIAG_DUMP)
+    except Exception as exc:
+        print(f"[AQB_OPEN_PATH_DIAG] faulthandler arm failed: {exc!r}", file=sys.stderr, flush=True)
+
+    # logger 提到 DEBUG; 普通 config log.level=INFO 的 handler 会滤掉 DEBUG, 故在 auto_qb
+    # 自己身上挂一个 DEBUG handler, 保证 Shell 段进/出与耗时真落盘(不碰 config 默认等级)。
+    for name in ("auto_qb", "auto_qb.infra.utils", "auto_qb.web", "auto_qb.webui.server.routes.fs"):
+        logging.getLogger(name).setLevel(logging.DEBUG)
+    try:
+        handler = logging.FileHandler(os.path.join(dump_dir, f"open_path_diag_{stamp}.log"), encoding="utf-8")
+        handler.setLevel(logging.DEBUG)
+        handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+        logging.getLogger("auto_qb").addHandler(handler)
+    except Exception as exc:
+        print(f"[AQB_OPEN_PATH_DIAG] debug log arm failed: {exc!r}", file=sys.stderr, flush=True)
 
 
 def _cli_version_string() -> str:
@@ -114,6 +189,7 @@ def _install_sigterm_handler() -> None:
 
 
 def main():
+    _maybe_arm_open_path_diag()  # S0.1: 必须早于下面全部主体, 否则启动早期挂死抓不到栈
     parser = argparse.ArgumentParser(description="PT Seed Manager for qBittorrent")
     parser.add_argument(
         "--version",

@@ -258,6 +258,7 @@ def build_router(ctx: WebContext) -> APIRouter:
         b = body or {}
         kind = str(b.get("kind") or "").strip()
         select = False
+        diag_id = ""  # S0.1: 只取可诊断的标识(save_path / 40 位 hash), 不记组内文件列表
         fa = file_access.get_file_access()
 
         def _probe(rec) -> Tuple[str, bool]:
@@ -292,6 +293,7 @@ def build_router(ctx: WebContext) -> APIRouter:
 
         if kind == "group":
             key = _group_key_param(str(b.get("key") or ""))
+            diag_id = f"group:{key[0]}"
             members = manager.store.groups.get(key)
             if members is None:
                 raise HTTPException(status_code=404, detail="辅种不存在")
@@ -301,7 +303,9 @@ def build_router(ctx: WebContext) -> APIRouter:
             else:
                 target = key[0] or ""  # 确有多份不同内容 / 成员索引缺失: 退回组 save_path
         elif kind == "torrent":
-            target, select = _probe(_require_torrent(str(b.get("hash") or "").strip()))
+            hash_value = str(b.get("hash") or "").strip()
+            diag_id = f"torrent:{hash_value}"
+            target, select = _probe(_require_torrent(hash_value))
         else:
             raise HTTPException(status_code=400, detail="kind 必须是 group 或 torrent")
         target = path_normalize(target)
@@ -310,6 +314,7 @@ def build_router(ctx: WebContext) -> APIRouter:
                 raise HTTPException(status_code=404, detail="目标文件不存在或不可访问")
         elif not target or not _determinable(fa.isdir(target), "目录不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"):
             raise HTTPException(status_code=404, detail="目标目录不存在或不可访问")
+        logger.info(f"WEB 打开目标文件夹: kind={kind} id={diag_id} target={target} select={select}")
         try:
             common.open_path(target, select=select)
         except file_access.NotSupported:

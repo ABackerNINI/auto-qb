@@ -900,9 +900,12 @@ def _win_foreground_explorer_async(before: set, target: str) -> None:
     open_path 的调用方是 WebUI 端点 / 托盘菜单 —— 找窗口最多轮询 `_EXPLORER_FG_TIMEOUT`,
     不能挂住它们。
     """
+    t0 = SYSTEM_CLOCK.monotonic()
+    logger.debug(f"打开目标文件夹: 置前 daemon 启动 | hwnd快照={len(before)} {target}")
     threading.Thread(
         target=_win_foreground_new_explorer, args=(before, target), name="open-path-foreground", daemon=True
     ).start()
+    logger.debug(f"打开目标文件夹: 置前 daemon 已启动(耗时 {SYSTEM_CLOCK.monotonic() - t0:.3f}s) | {target}")
 
 
 def open_path(path: str, select: bool = False) -> None:
@@ -936,21 +939,44 @@ def open_path(path: str, select: bool = False) -> None:
     抬到顶层(见 `_win_foreground_new_explorer`; 置前属锦上添花, 任何失败静默, 不影响打开本体)。
     """
     if is_windows():
+        t0 = SYSTEM_CLOCK.monotonic()
+        logger.debug(f"打开目标文件夹: Shell 段进入 | select={select} path={path}")
         before = _win_explorer_hwnds()
         try:
             if select and _exists_file(path):
+                t_step = SYSTEM_CLOCK.monotonic()
+                logger.debug(f"打开目标文件夹: 调用 _win_shell_open(SHParseDisplayName+SHOpenFolderAndSelectItems) | {path}")
                 if _win_shell_open(path):  # 文件 pidl -> 打开父目录并选中该文件
+                    logger.debug(f"打开目标文件夹: _win_shell_open 成功(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
                     return
-                _win_string_open(path, select=True)
+                logger.debug(f"打开目标文件夹: _win_shell_open 失败(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
+                t_step = SYSTEM_CLOCK.monotonic()
+                _win_string_open(path, select=True)  # subprocess.run(explorer /select,)
+                logger.debug(f"打开目标文件夹: _win_string_open 返回(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
                 return
             if _exists_dir(path):
                 # 目录 = 多条内容条目: **进入**该目录; enter 不可用时退"定位选中"(至少把用户
                 # 带到该目录所在处), 两者都不行才落字符串路线
-                if _win_shell_enter(path) or _win_shell_open(path):
+                t_step = SYSTEM_CLOCK.monotonic()
+                logger.debug(f"打开目标文件夹: 调用 _win_shell_enter(SHParseDisplayName+ShellExecuteExW) | {path}")
+                entered = _win_shell_enter(path)
+                logger.debug(
+                    f"打开目标文件夹: _win_shell_enter 返回 {entered}(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}"
+                )
+                if entered:
                     return
-            _win_string_open(path, select=False)
+                t_step = SYSTEM_CLOCK.monotonic()
+                logger.debug(f"打开目标文件夹: 调用 _win_shell_open(SHParseDisplayName+SHOpenFolderAndSelectItems) | {path}")
+                if _win_shell_open(path):
+                    logger.debug(f"打开目标文件夹: _win_shell_open 成功(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
+                    return
+                logger.debug(f"打开目标文件夹: _win_shell_open 失败(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
+            t_step = SYSTEM_CLOCK.monotonic()
+            _win_string_open(path, select=False)  # os.startfile / explorer
+            logger.debug(f"打开目标文件夹: _win_string_open 返回(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
             return
         finally:
+            logger.debug(f"打开目标文件夹: Shell 段退出(耗时 {SYSTEM_CLOCK.monotonic() - t0:.3f}s) | {path}")
             _win_foreground_explorer_async(before, path)
     # ---- macOS / Linux: 以下与改动前逐字一致 ----
     if select and os.path.isfile(path):
