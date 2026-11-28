@@ -12,5 +12,5 @@
 
 | 卷 | 主题范围 | 条数 |
 |---|---|---|
-| [1](_index-1.md) | `artifact-secret-write-guard.md` … `rebase-conflict-resolve.md` | 16 |
+| [1](_index-1.md) | `artifact-secret-write-guard.md` … `rebase-conflict-resolve.md` | 17 |
 | [2](_index-2.md) | `refs-rename.md` … `wrap-did-test-numbers.md` | 16 |
