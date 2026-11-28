@@ -39,6 +39,12 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 
 - test_static_map_serves_file_and_api: GET / 与 /api/data 200 (壳文本 / JSON 契约), 正常 memory-bank 文件 200 且 .md 给 text/plain
 - test_static_map_blocks_traversal: ../ / %2e%2e / ..%2f / %5c 反斜杠变体一律 403/404 且不泄漏目标内容; 未知文件 404
+- test_response_write_client_disconnect_is_non_fatal: 响应写入遇 10053 静默关链并单行提示, 不冒 traceback
+- test_pull_body_read_client_disconnect_is_non_fatal: 请求体读取遇连接重置静默关链, 不进入拉取动作
+- test_response_write_reraises_non_network_oserror: 响应写入的非网络 OSError 原样上抛, 不记断连日志
+- test_pull_body_read_reraises_non_network_oserror: 请求体读取的非网络 OSError 原样上抛, 不进入拉取动作
+- test_server_handle_error_filters_network_noise: 请求头读取等未捕获连接异常由服务层降级为单行提示
+- test_server_handle_error_preserves_programming_errors: 非网络异常仍交默认 handle_error, 不被吞
 - test_classify_pull_cases: 仅快进分类 (up-to-date / fast-forward / ahead-only / diverged) 纯逻辑钉死
 - test_pull_ff_only_rejects_non_repo: 非 git 工作树 → 失败 + kind=error
 - test_pull_ff_only_rejects_detached_head: 游离 HEAD → 失败 + kind=error
@@ -66,6 +72,7 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 
 from __future__ import annotations
 
+import errno
 import http.client
 
 import json
@@ -75,6 +82,8 @@ import os
 import re
 
 import shutil
+
+import socketserver
 
 import subprocess
 
@@ -138,6 +147,112 @@ def test_static_map_blocks_traversal(nav_port: int) -> None:
 
     code, _body = _get(nav_port, "/memory-bank/no-such-file.html")
     assert code == 404, "库内不存在的文件应 404 (不是 403 —— 区分越界与缺失)"
+
+
+def test_response_write_client_disconnect_is_non_fatal(monkeypatch, capsys) -> None:
+    class _AbortedWriter:
+        def write(self, _body: bytes) -> None:
+            raise ConnectionAbortedError(10053, "你的主机中的软件中止了一个已建立的连接。")
+
+    handler = object.__new__(nav_server.NavHandler)
+    handler.client_address = ("127.0.0.1", 1)
+    handler.close_connection = False
+    handler.wfile = _AbortedWriter()
+    monkeypatch.setattr(handler, "send_response", lambda _code: None)
+    monkeypatch.setattr(handler, "send_header", lambda _key, _value: None)
+    monkeypatch.setattr(handler, "end_headers", lambda: None)
+
+    handler._send_bytes(200, b"ok", "text/plain; charset=utf-8")
+
+    assert handler.close_connection is True
+    err = capsys.readouterr().err
+    assert "client disconnected" in err
+    assert "Traceback" not in err
+
+
+def test_response_write_reraises_non_network_oserror(monkeypatch, capsys) -> None:
+    class _FailedWriter:
+        def write(self, _body: bytes) -> None:
+            raise OSError(errno.EIO, "disk I/O error")
+
+    handler = object.__new__(nav_server.NavHandler)
+    handler.client_address = ("127.0.0.1", 1)
+    handler.close_connection = False
+    handler.wfile = _FailedWriter()
+    monkeypatch.setattr(handler, "send_response", lambda _code: None)
+    monkeypatch.setattr(handler, "send_header", lambda _key, _value: None)
+    monkeypatch.setattr(handler, "end_headers", lambda: None)
+
+    with pytest.raises(OSError) as caught:
+        handler._send_bytes(200, b"ok", "text/plain; charset=utf-8")
+
+    assert caught.value.errno == errno.EIO
+    assert handler.close_connection is False
+    assert capsys.readouterr().err == ""
+
+
+def test_pull_body_read_client_disconnect_is_non_fatal(capsys) -> None:
+    class _ResetReader:
+        def read(self, _length: int) -> bytes:
+            raise ConnectionResetError(10054, "远程主机强迫关闭了一个现有的连接。")
+
+    handler = object.__new__(nav_server.NavHandler)
+    handler.client_address = ("127.0.0.1", 1)
+    handler.close_connection = False
+    handler.headers = {nav_server.PULL_HEADER: nav_server.PULL_HEADER_VALUE, "Content-Length": "4"}
+    handler.rfile = _ResetReader()
+
+    handler._handle_pull()
+
+    assert handler.close_connection is True
+    err = capsys.readouterr().err
+    assert "client disconnected" in err
+    assert "Traceback" not in err
+
+
+def test_pull_body_read_reraises_non_network_oserror(capsys) -> None:
+    class _FailedReader:
+        def read(self, _length: int) -> bytes:
+            raise OSError(errno.EIO, "disk I/O error")
+
+    handler = object.__new__(nav_server.NavHandler)
+    handler.client_address = ("127.0.0.1", 1)
+    handler.close_connection = False
+    handler.headers = {nav_server.PULL_HEADER: nav_server.PULL_HEADER_VALUE, "Content-Length": "4"}
+    handler.rfile = _FailedReader()
+
+    with pytest.raises(OSError) as caught:
+        handler._handle_pull()
+
+    assert caught.value.errno == errno.EIO
+    assert handler.close_connection is False
+    assert capsys.readouterr().err == ""
+
+
+def test_server_handle_error_filters_network_noise(capsys) -> None:
+    server = object.__new__(nav_server.NavServer)
+    try:
+        raise ConnectionResetError(10054, "远程主机强迫关闭了一个现有的连接。")
+    except ConnectionResetError:
+        server.handle_error(None, ("127.0.0.1", 1))
+
+    err = capsys.readouterr().err
+    assert "client disconnected" in err
+    assert "Traceback" not in err
+
+
+def test_server_handle_error_preserves_programming_errors(monkeypatch) -> None:
+    seen = []
+    monkeypatch.setattr(
+        socketserver.BaseServer, "handle_error", lambda self, request, address: seen.append(sys.exc_info()[1])
+    )
+    server = object.__new__(nav_server.NavServer)
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        server.handle_error(None, ("127.0.0.1", 1))
+
+    assert len(seen) == 1 and isinstance(seen[0], ValueError)
 
 
 def _proc(rc: int = 0, out: str = "", err: str = "") -> subprocess.CompletedProcess:

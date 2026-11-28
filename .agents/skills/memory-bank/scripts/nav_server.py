@@ -34,6 +34,7 @@ Windows 上 SO_REUSEADDR 会让同端口双绑静默成功, 「端口被占」�
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import subprocess
@@ -217,6 +218,44 @@ def _utf8_stdout() -> None:
 class NavServer(ThreadingHTTPServer):
     allow_reuse_address = False  # Windows 上 REUSEADDR 会让同端口双绑静默成功, 占用检测失效
     daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:  # noqa: A003
+        exc = sys.exc_info()[1]
+        if _is_client_disconnect(exc):
+            _log_client_disconnect(exc, client_address)
+            return
+        super().handle_error(request, client_address)
+
+
+_NETWORK_EXCEPTIONS = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)
+_NETWORK_ERRNOS = frozenset(
+    {
+        errno.ECONNRESET,
+        errno.ECONNABORTED,
+        errno.EPIPE,
+        errno.ESHUTDOWN,
+        errno.ENOTCONN,
+        errno.EHOSTDOWN,
+        errno.EHOSTUNREACH,
+        errno.ENETUNREACH,
+        errno.ENETDOWN,
+        errno.ETIMEDOUT,
+    }
+)
+_NETWORK_WINERRORS = frozenset({10051, 10053, 10054, 10057, 10058, 10060, 10064, 10065})
+
+
+def _is_client_disconnect(exc: BaseException | None) -> bool:
+    if not isinstance(exc, OSError):
+        return False
+    if isinstance(exc, _NETWORK_EXCEPTIONS):
+        return True
+    return getattr(exc, "winerror", None) in _NETWORK_WINERRORS or exc.errno in _NETWORK_ERRNOS
+
+
+def _log_client_disconnect(exc: BaseException, client_address) -> None:
+    peer = " from %s:%s" % client_address if client_address else ""
+    sys.stderr.write("[nav] client disconnected (non-fault)%s: %s\n" % (peer, exc))
 
 
 # --------------------------------------------------------------------------- 仅快进拉取
@@ -481,18 +520,31 @@ class NavHandler(BaseHTTPRequestHandler):
                 return
         length = int(self.headers.get("Content-Length") or 0)
         if length:  # 消费请求体, 免得连接上残留字节
-            self.rfile.read(length)
+            try:
+                self.rfile.read(length)
+            except OSError as exc:
+                if not _is_client_disconnect(exc):
+                    raise
+                self.close_connection = True
+                _log_client_disconnect(exc, self.client_address)
+                return
         with _PULL_LOCK:
             ok, message, kind = pull_ff_only(self.root)
         self._send_json(200, {"ok": ok, "message": message, "kind": kind})
 
     def _send_bytes(self, code: int, body: bytes, ctype: str) -> None:
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except OSError as exc:
+            if not _is_client_disconnect(exc):
+                raise
+            self.close_connection = True
+            _log_client_disconnect(exc, self.client_address)
 
     def _send_text(self, code: int, text: str) -> None:
         self._send_bytes(code, text.encode("utf-8"), "text/plain; charset=utf-8")
