@@ -21,7 +21,10 @@ silent_success = true
 
 [tasks."test.quick"]
 run     = ['uv run pytest tests -q --no-cov -n 8']
-timeout = 900
+# timeout 900→1200(2026-11-29 用户授权链路: 同 ship.commit/gate 1200;四 clone 并发机载下
+# 实测 365~480s、单跑 729s+ 逼近旧限 900,600s 截断×2 见坑档 multi-clone-gate-load;
+# test.full 26-11-02 有 900→1800 同款先例 b8f7e870)
+timeout = 1200
 when    = "只要结论、不要覆盖率报表（提交闸门用这条）"
 note    = "TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 memory-bank/pitfalls/testing/parallel-run.md。silent_success: 成功只出结论行"
 silent_success = true

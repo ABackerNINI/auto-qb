@@ -1,7 +1,7 @@
-# testing — 测试 / 冒烟 / 仿真纪律 · 卷 1/9
+# testing — 测试 / 冒烟 / 仿真纪律 · 卷 1/10
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `annotations-lazy-eval.md` … `commands-wrapper-from-python.md`(共 16 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `annotations-lazy-eval.md` … `commands-e2e-arg-passthrough-three-dashes.md`(共 15 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
@@ -23,4 +23,3 @@
 | [ci-only-guard.md](ci-only-guard.md) | 多类守阵/用例**只在与开发机不同的那一侧 CI job 上现形**, 本机单平台绿不构成"守阵成立"的证据 —— ①跨平台断言把**前缀切片长度写死**(`args[:2]`), nt 侧凑巧成立而 POSIX 侧恒红; ②并发守阵的**活性阈值绑机器速度**("写者写满 300 次…读者必读 >50 次"), 写耗时跨平台差一个量级 ⇒ 快机器上读者根本没读几轮就撞活性断言; ③断言引用**仅一侧存在的模块常量**(POSIX 无 `subprocess.CREATE_NO_WINDOW`); ④测试自起子进程 `print` 中文, **中文 Windows 本机 cp936 绿 / 英文 runner cp1252 红**(`UnicodeEncodeError` 把子进程退出码变成 1); ⑤收 node 探针输出时 `text=True` 让 cp1252 猜 UTF-8 字节(`UnicodeDecodeError` 打死 `_readerthread`, 见 [../ops/console-encoding.md])。五条都不是被测行为破了, 是**守阵/用例自身的平台/速度/码页依赖**。2026-10-22 gtm 子项目 (`tools/global-traffic-monitor`) 双平台 job 实证。 | CI 红本机绿, 跨平台断言, os.name, sys.platform, 写死切片长度, 前缀长度, 仅一侧存在的模块常量, CREATE_NO_WINDOW, 活性阈值, 并发守阵, 读次数, flaky, gtm, atomic_write, 双平台 job, cp1252, cp936, 码页, PYTHONIOENCODING, 子进程 print 中文, UnicodeEncodeError, UnicodeDecodeError, charmap, 英文 Windows runner, PytestUnhandledThreadExceptionWarning, proc.stdout None, json.loads NoneType, TimeoutExpired, node 探针, text=True, errors=replace, PYTHONUTF8=0 |
 | [cmd-guard-real-fake-count.md](cmd-guard-real-fake-count.md) | 真机开工自检 `real.guard`(runner.cmd_guard 路径)调 qB API 时没传 skip_tags 过滤, 我方 real-fake 假种子被计入「真实种子 N 个」并被暂停 —— guard 输出形似「现场被别人污染」, 实为自家种子; real.seed 内部那次 guard 调用传了 skip_tags 所以显示 0, 两处输出互相矛盾是本坑最快判别。 | cmd_guard, skip_tags, real-fake, 真实种子, guard 计数, guard 暂停, 真机开工, real.guard |
 | [commands-e2e-arg-passthrough-three-dashes.md](commands-e2e-arg-passthrough-three-dashes.md) | `commands run test.linux-e2e` 想只跑单个 spec / 加 playwright 过滤参数时, 一层 `--` 不够 —— 三个 `--` 由引擎 argparse(REMAINDER)、引擎 `_extra` 前导剥离、任务脚本 `_parse_args` 手写拆分各吃一个, playwright 一层不吃; 且 `--grep` 值含 `\|` 在引擎 `shell=True` 拼串处(任务脚本之前)就被 /bin/sh 当管道解析。 | commands run 透传, 三连 --, test.linux-e2e 单 spec, e2e 单用例重跑, playwright 透传参数, --grep 不生效, grep 竖线, -- -- --, --full 透传, 任务自有旗标 |
-| [commands-wrapper-from-python.md](commands-wrapper-from-python.md) | python 脚本里 `subprocess.run(["commands", "run", ...])` 必 FileNotFoundError(WinError 2) —— commands wrapper 是 bash 侧脚本, 不在 Windows CreateProcess 的可执行体解析范围内; 命令行能跑 ≠ 子进程能跑。 | subprocess, commands wrapper, WinError 2, FileNotFoundError, 造种脚本 |

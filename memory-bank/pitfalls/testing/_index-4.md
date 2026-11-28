@@ -1,13 +1,16 @@
-# testing — 测试 / 冒烟 / 仿真纪律 · 卷 4/9
+# testing — 测试 / 冒烟 / 仿真纪律 · 卷 4/10
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `guard-dead-branch.md` … `inproc-server-conn-abort.md`(共 16 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `ghost-pkg-residue.md` … `hot-reload-section-choice-side-effects.md`(共 15 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
 
 | 主题 | 一句话 | 触发词 |
 |---|---|---|
+| [ghost-pkg-residue.md](ghost-pkg-residue.md) | 包源码迁走后, 旧目录在 git 里已删但磁盘残留只含 `__pycache__` 的空壳目录 (gitignored 未跟踪, 检出/同步不清掉), 被幽灵包守阵 (test_no_ghost_pkg_dirs) 判红 —— 是环境残留不是代码缺陷, 整目录删除即绿。 | 跑 pytest 时 test_src_has_no_ghost_pkg_dirs 红, 报 src/ 下某目录; 或排障时发现某包「还在」但 import 不到。 |
+| [global-open-probe-pollution.md](global-open-probe-pollution.md) | 测试用 monkeypatch 替换**进程级**单点(`builtins.open`/`subprocess.Popen` 等)当探针记录被测行为时, 记录面默认是「全进程」; -n 8 并行下同 worker 进程里**前序测试遗留的守护线程**(tests/ 有 20+ 文件起线程, xdist 每 worker 是独立进程但进程内测试按序复用)可能在被测窗口内并发触发同类调用 —— 它们打开的是**别的 tmp_path** 下的文件, 只按「路径含某子串」收录就会把残账记进本用例的期望集 ⇒ 断言假红(单跑恒绿, 并行偶发, 无法稳定复现取证)。对策: 探针收录面按**本用例的目标根目录前缀**收窄(被测代码只可能触碰自己的根目录, 收窄不放松断言语义); 守阵双向红验(跨根打开不入探针 + 自家根打开入探针)。 | builtins.open 探针, open 计数, 进程级 monkeypatch, 探针污染, xdist 遗留线程, 守护线程, tmp_path, 读集假红, 探针收窄, data_dir 前缀, global-open-probe-pollution |
+| [group-relocate-restart-free.md](group-relocate-restart-free.md) | 写迁移执行体测试时两处「看起来对、其实恒真/恒假」的断言形态 —— `ActionResult.ok` 是 classmethod 不是属性; 同卷硬链接下删目标路径不会造出悬空链接。 | ActionResult,is_ok,硬链接,悬空,迁移执行体,jar |
 | [guard-dead-branch.md](guard-dead-branch.md) | 扫描型守阵的「没扫到」与「扫了没有违规」输出完全一样 —— 正则后来为 `\1` 回引用补了捕获组, 消费处组号没跟着挪, 整个分支从此恒扫引号字符, 检出能力归零而 pytest 照样全绿(issue 26-10-11-2030 实证: 保留前缀守阵的指令表达式分支死了很久, docstring 宣称的两类形态覆盖实际只覆盖一类, 连白名单回退式红验都被骗过)。防死单点 = 扫描逻辑抽函数 + 守阵内**恒久活性探针**(已知违规样本必须命中); 红验必须「注入已知违规」, 不能只「收紧白名单」。 | 守阵, 死分支, 捕获组, group(1), group(2), 正则改形, 回引用, 假绿, 红绿双验, 活性探针, 扫描型守阵, 静态守卫, 检出能力, docstring 宣称, 白名单回退 |
 | [guard-literal-comment-trip.md](guard-literal-comment-trip.md) | 「X 已移除/退役, 不得回潮」类守阵按 `assert "标识符" not in 源码` 扫描**整份源文本**(含注释与 docstring) —— 在同一份源码里写退役说明注释时把标识符原文写进去, 守阵立刻判红, 且报错信息极具迷惑性(明明只是注释)。写退役说明要么换措辞避开标识符, 要么守阵侧排除注释。 | 移除功能, 反回潮守阵, 退役注释, assert not in, 判红, 注释, 文档字符串, 源码扫描 |
 | [gz-plaintext-assertion.md](gz-plaintext-assertion.md) | 对 .gz 原始字节做子串断言恒真, 必须解压后扫文本再验内容 | gz,压缩产物,脱敏断言,假绿,no_credentials |
@@ -20,7 +23,3 @@
 | [hold-run-ephemeral-frontier.md](hold-run-ephemeral-frontier.md) | 连号段占位若经 `bind(0)` 取基址, 基址恰落在 OS 动态端口**分配前沿**上(探针实证: 连续 20 次 bind(0) 得 55011→55030 顺沿连号), 随后要绑的 base+1..+N 正是前沿即将发给其他并行 worker 的端口 —— `-n 8` 全量下毫秒级建段窗口被抢一位即 WinError 10048, 整段丢弃换基址也还是撞同一拥挤前沿, RETRIES=3 三连败(issue 26-11-20-0320, 两度偶红)。修法: 基址改**私用段随机数**(21000-31000, 两个平台默认动态段 Windows 49152-65535 / Linux 32768-60999 之下, 邻居 bind(0) 结构性够不着), 整段真绑自验+失败重画结构保留。判别要点: **10048(占用)≠ 10013(排除段)** —— 排除段假设(Hyper-V 预留)与事发留痕不符时, 先用探针验分配行为再定根因, 别把「环境性」当结论。 | bind(0), ephemeral, 分配前沿, 动态端口, 连号段, hold_run, 私用段, WinError 10048, 并行抢口, -n 8, 全量偶红, 排除段误判, ip_local_port_range |
 | [hot-reload-mock-sections.md](hot-reload-mock-sections.md) | apply_new_config 的守阵惯用 `mock.MagicMock()` 当新配置(替身区只钉住自己关心的段)。内核化 | 改 apply_new_config / 新增模块 apply / 热重载守阵, 见到 MagicMock 配置 + 新模块段短路判据 |
 | [hot-reload-section-choice-side-effects.md](hot-reload-section-choice-side-effects.md) | 驱动 apply_new_config 的测试(段认领兜底/回执/级别语义类)如果改的是 notify 这类「apply 有 | 写热重载/兜底类测试选驱动段时; 见「单跑绿全量红」且红在 logging 全局面断言 |
-| [hr-registry-pollution.md](hr-registry-pollution.md) | 测试期 `hr.runtime` 的注册表路径必须被 conftest 重定向到临时目录 —— 用例的 `data_dir` 是每例唯一的 `tmp_path`, 不隔离就是**每个用例往用户真实 `%LOCALAPPDATA%/auto-qb-hr/instances.json` 追加一条死条目**(实测跑一次 `test_hr_runtime.py` 净增 24 条), 累积后被扩展「立即发现」在 TTL 窗口内整批采纳成无关实例。 | 加 hr runtime 测试, 发现端点测试, 扩展发现列表出现无关实例, 主实例连不上 Failed to fetch, instances.json 无界增长, 写 app-data, 注册表条目堆积, 测试污染用户数据 |
-| [iab-click-rerender-flake.md](iab-click-rerender-flake.md) | 用 IAB 浏览器 (Playwright surface) 对 kb.nav 这类「动作即整段重渲染 innerHTML」的单文件页做冒烟时, 多个 locator 动作挤在一个 cell 里连打 (间隔 ≤150ms), 后继动作可能报 `Timeout waiting for locator` —— 事后独立观测页面状态全是正确值, 埋点 (捕获阶段 click 日志 + 全局状态变量采样) 也复现不出。是自动化侧竞态, 不是被测功能坏了。 | 冒烟中 locator click 超时; 想断定「功能有 bug」之前; 冒烟脚本连续动作 (右键菜单 → 开关按钮 → 专区内按钮) 后继点击超时。 |
-| [importlib-sys-modules-dataclass.md](importlib-sys-modules-dataclass.md) | importlib 就地加载 future-annotations dataclass 模块, 不先注册 sys.modules 会在 3.13 上炸 NoneType | importlib, spec_from_file_location, exec_module, sys.modules, dataclass, NoneType, 3.13, 就地加载, 守阵加载引擎, find_skill_dir |
-| [inproc-server-conn-abort.md](inproc-server-conn-abort.md) | 测试自起 `http.server.ThreadingHTTPServer(("127.0.0.1", 0))` 当假服, test.full(并行 + 覆盖率插桩)高载下, **真客户端打真本地服**的段偶发 `ProtocolError: Connection aborted, ConnectionAbortedError(10053, '你的主机中的软件中止了一个已建立的连接')` —— 0 端口无抢号问题(fixed-port / free-port TOCTOU 两族都不沾), 是**已建立的连接被本机中止**。被测行为的主断言往往此时已全过, 红在末段"机制自证/红验"的对照组; 单跑绿 + 复跑全量绿即定性偶发, 别当回归去修测试。 | 10053, ConnectionAbortedError, Connection aborted, 你的主机中的软件中止了一个已建立的连接, ProtocolError, ThreadingHTTPServer, 进程内假服, 本地假服, 真客户端, 对照组, 红验回放, 机制自证, xdist, 并行高载, 偶发红, 单跑绿, urlopen, urllib3 |

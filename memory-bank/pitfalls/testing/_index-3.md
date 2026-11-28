@@ -1,13 +1,15 @@
-# testing — 测试 / 冒烟 / 仿真纪律 · 卷 3/9
+# testing — 测试 / 冒烟 / 仿真纪律 · 卷 3/10
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `fake-config-shared-mutables.md` … `group-relocate-restart-free.md`(共 16 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `env3-test-run-prereqs.md` … `gate-probe-must-not-run-action.md`(共 15 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
 
 | 主题 | 一句话 | 触发词 |
 |---|---|---|
+| [env3-test-run-prereqs.md](env3-test-run-prereqs.md) | env3 Ubuntu 24.04 上跑 test.quick/test.full/ship.gate, 不带 `PATH=$HOME/.local/node/bin:$PATH` 则 r4 node 电池族大面积假红(_run_probe 的 shutil.which("node") 落空 -> 「无 node」断言拦下), 是**环境态**红与改动面无关, 别当回归排障。存量第二条前置「TZ=Asia/Shanghai 前置」已随 issue 26-11-12-2347 根治(2026-11-13: 用例模块内自钉 TZ, POSIX 侧任何时区宿主恒绿; Windows 无 tzset 维持宿主时区, 限无 DST 时区恒绿 —— 现有 Windows=Asia/Shanghai / CI=UTC), 前缀里的 TZ= 可撤。 | env3, 原生 Linux, node 电池, 无 node, r4 batteries, node PATH, TZ, 时区, window_start_on, ship.gate 红, test.quick 红, 闸门预跑红, 环境态红 |
+| [event-handler-mock.md](event-handler-mock.md) | `mock.patch.object(模块实例, "_on_xxx")` 拦不住 EventBus 已注册的相位 handler —— 注册期捕获的是绑定方法对象, patch 换的是实例属性, 总线里的引用不变; 守相位接线用「订阅计数 + emit 返回值」, 守行为直调真 handler。 | EventBus, 相位, subscribe, mock.patch.object, handler 断言, assert_called_once, P5 守阵 |
 | [fake-config-shared-mutables.md](fake-config-shared-mutables.md) | helpers 的 `FakeConfig` 段对象是类属性(dataclass/dict/list), 任一测试原地改 | FakeConfig, 类属性, 测试隔离, xdist 分布, 偶发失败, make_manager, 原地改配置 |
 | [fake-seed-injection.md](fake-seed-injection.md) | 大批量注入 qB 假种子(压测/测量库形)三坑合档 —— ①qB 默认入库逐种子校验 ~1s/种, 3000 种 = 45 分钟, 必须 skip_checking; ②手搓注入变体「配方漂移」三处全坏(漏 payload 数据文件 = 全组 missingFiles + 漏 announce = 永不归组 + leech 等不到 seeder)而脚本不报错(rc 只看成员数); ③首同步风暴丢归组的根因是「成员缺 announce 永不自愈」, 风暴只是放大器 —— 全员自带 announce 后风暴不丢归组。 | 批量注入, 假种子, 测量库形, skip_checking, missingFiles, 永不归组, 首同步风暴, 归组, tracker 匹配, 注入配方, inject.py, 压测库, 真机轨, stalledUP |
 | [fake-server-reuse-bind.md](fake-server-reuse-bind.md) | 测试里自起回环 HTTP 假服若用裸 `ThreadingHTTPServer`, 它继承 `HTTPServer.allow_reuse_address = 1`(SO_REUSEADDR) —— Windows 上允许抢绑已监听端口, `-n 8` 并行下两把假服可能 bind(0) 到同一端口, 连接被递给别人的假服/已关闭的 socket ⇒ 客户端 ConnectionError(被中止) 假红。修法单点: `tests/unit/_test_ports.py::http_server`(独占 bind, 对齐生产 `_EndpointServer` 口径), tests/ 下禁裸实例化。 | ThreadingHTTPServer, 假服, 双绑, SO_REUSEADDR, allow_reuse_address, ConnectionError, 回环 HTTP, 并发假红, http_server 单点, 独占 bind |
@@ -21,6 +23,3 @@
 | [frozen-allowlist-baseline-drift.md](frozen-allowlist-baseline-drift.md) | 「带病上岗」冻结清单守阵(ASCII 图形符号闸门)假设树 == 清单基线, 只拦新增; 清单生成与闸门执行之间存在提交窗, 期间其它提交引入的新符号未登记, 会让与本批无关的提交闸门预存判红(干净基线同样复现)。 | 冻结清单, ASCII 守阵, 图形符号, test_ascii_symbol_guard, 预存判红, 提交闸门, 基线漂移, 带病上岗 |
 | [gate-concurrency-memory-timeout.md](gate-concurrency-memory-timeout.md) | 提交闸门 `ship.commit` 把闸门命令放进 4 线程池并发, 而 pytest 类闸门自身又用 `-n 8` —— 峰值 4×8 = 32 worker 打满内存, 表现为 **`timekit --check` 超时 / node battery flake** 这类资源型红, 内容本身零问题; 处置是**运行时降并发**, 一个文件都不用改。 | 提交闸门超时, timekit --check 超时, 闸门红, 假红, node battery flake, 内存打满, 换页, GATE_WORKERS, ship.commit 五连红 |
 | [gate-probe-must-not-run-action.md](gate-probe-must-not-run-action.md) | `parse_args(argv or [])` 在 CLI 直跑时把真实 `sys.argv` 整个丢掉 —— 冒烟闸门加的 `--help` 被当"无参", 于是 `sync.py --help` **真跑一次同步**、`push.py --help` **真推一次推送**; 修法是 `None` 才回退 `sys.argv`(显式 `[]` 仍是测试的动作入口), 并在 `_pipeline` 展开侧加 `\|--with-safety` 让无参即真动作的脚本不参与 `--help` 冒烟。 | 冒烟闸门, --help, --safety, parse_args, argv or [], 陌生参数被当无参, 闸门真跑动作, 真推送, sync.py --help, push.py --help, 探测与动作同形, `<each:>` 展开侧过滤, action-without-args |
-| [ghost-pkg-residue.md](ghost-pkg-residue.md) | 包源码迁走后, 旧目录在 git 里已删但磁盘残留只含 `__pycache__` 的空壳目录 (gitignored 未跟踪, 检出/同步不清掉), 被幽灵包守阵 (test_no_ghost_pkg_dirs) 判红 —— 是环境残留不是代码缺陷, 整目录删除即绿。 | 跑 pytest 时 test_src_has_no_ghost_pkg_dirs 红, 报 src/ 下某目录; 或排障时发现某包「还在」但 import 不到。 |
-| [global-open-probe-pollution.md](global-open-probe-pollution.md) | 测试用 monkeypatch 替换**进程级**单点(`builtins.open`/`subprocess.Popen` 等)当探针记录被测行为时, 记录面默认是「全进程」; -n 8 并行下同 worker 进程里**前序测试遗留的守护线程**(tests/ 有 20+ 文件起线程, xdist 每 worker 是独立进程但进程内测试按序复用)可能在被测窗口内并发触发同类调用 —— 它们打开的是**别的 tmp_path** 下的文件, 只按「路径含某子串」收录就会把残账记进本用例的期望集 ⇒ 断言假红(单跑恒绿, 并行偶发, 无法稳定复现取证)。对策: 探针收录面按**本用例的目标根目录前缀**收窄(被测代码只可能触碰自己的根目录, 收窄不放松断言语义); 守阵双向红验(跨根打开不入探针 + 自家根打开入探针)。 | builtins.open 探针, open 计数, 进程级 monkeypatch, 探针污染, xdist 遗留线程, 守护线程, tmp_path, 读集假红, 探针收窄, data_dir 前缀, global-open-probe-pollution |
-| [group-relocate-restart-free.md](group-relocate-restart-free.md) | 写迁移执行体测试时两处「看起来对、其实恒真/恒假」的断言形态 —— `ActionResult.ok` 是 classmethod 不是属性; 同卷硬链接下删目标路径不会造出悬空链接。 | ActionResult,is_ok,硬链接,悬空,迁移执行体,jar |
