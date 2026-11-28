@@ -254,71 +254,83 @@ def build_router(ctx: WebContext) -> APIRouter:
         容器(Mapped)实现 open_path 恒 NotSupported —— 优雅降级为 501 + 引导「复制路径」
         (把原先 404/500 两层根因收敛成一句话, 报告 §05)。
         """
-        manager.web.touch()
-        b = body or {}
-        kind = str(b.get("kind") or "").strip()
-        select = False
-        diag_id = ""  # S0.1: 只取可诊断的标识(save_path / 40 位 hash), 不记组内文件列表
-        fa = file_access.get_file_access()
+        # S0.1: 用户点「打开目标文件夹」那一刻起就 arm 15s 看门狗, 正常返回/异常都在 finally
+        # cancel —— 否则运行期卡死不在 cli.main 启动早期窗口内, 抓不到栈。复用 cli 的 token
+        # 化 helper: generation 保证本次 cancel 不误伤启动早期看门狗/别的在途请求。S1.1 改为
+        # enqueue 后, 本 arm 必须迁到 daemon 执行入口(异步执行段才有栈), helper 可直接调用。
+        from ....cli import arm_open_path_watchdog, cancel_open_path_watchdog
 
-        def _probe(rec) -> Tuple[str, bool]:
-            """打开目标解析单点: (target, select)。文件(单文件种子) > root_path > content_path > save_path
-
-            UNDET 细节串沿用既有口径: 候选路径**不可判定**(Mapped 下白名单内但未命中 fs.path_map)
-            即语义化 404 并停手 —— 「不可判定」不冒充「不存在」, 也不静默跳过当它没出现。
-            """
-            content = path_normalize(rec.content_path or "")
-            root = path_normalize(rec.root_path or "")
-            for cand in (content, root):  # 单文件种子(文件已落盘): 定位选中, 不降级成"只打开父目录"
-                if cand and _determinable(fa.isfile(cand), "路径不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"):
-                    return cand, True
-            for cand in (root, content):  # 多文件种子: root_path 是精确的 torrent 根目录, 优先
-                if cand and _determinable(fa.isdir(cand), "目录不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"):
-                    return cand, False
-            return path_normalize(rec.save_path or ""), False  # 未落盘(下载中) -> 回退保存路径
-
-        def _paths_consistent(recs) -> bool:
-            """组成员"路径一致"判定: content_path / root_path **任一**归一后同一取值(空值不参与)
-
-            成立即"组内都指向同一份内容"(辅种组常态) ⇒ 按单个种子处理。组 key 已保证 save_path
-            与文件列表一致, 本判定只补内容路径维度: qB 报回的 content_path/root_path 仍可能逐成员
-            有差异(老版本 qB 无 root_path / torrent 名称变动), 任一字段全同即可放心按单个处理。
-            """
-            for attr in ("content_path", "root_path"):
-                values = {path_normalize(getattr(rec, attr) or "") for rec in recs}
-                values.discard("")
-                if len(values) == 1:
-                    return True
-            return False
-
-        if kind == "group":
-            key = _group_key_param(str(b.get("key") or ""))
-            diag_id = f"group:{key[0]}"
-            members = manager.store.groups.get(key)
-            if members is None:
-                raise HTTPException(status_code=404, detail="辅种不存在")
-            recs = [manager.store.by_hash[h] for h in tuple(members) if h in manager.store.by_hash]
-            if recs and (len(recs) == 1 or _paths_consistent(recs)):
-                target, select = _probe(recs[0])  # 组内同一份内容: 按单个种子解析
-            else:
-                target = key[0] or ""  # 确有多份不同内容 / 成员索引缺失: 退回组 save_path
-        elif kind == "torrent":
-            hash_value = str(b.get("hash") or "").strip()
-            diag_id = f"torrent:{hash_value}"
-            target, select = _probe(_require_torrent(hash_value))
-        else:
-            raise HTTPException(status_code=400, detail="kind 必须是 group 或 torrent")
-        target = path_normalize(target)
-        if select:
-            if not _determinable(fa.isfile(target), "路径不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"):
-                raise HTTPException(status_code=404, detail="目标文件不存在或不可访问")
-        elif not target or not _determinable(fa.isdir(target), "目录不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"):
-            raise HTTPException(status_code=404, detail="目标目录不存在或不可访问")
-        logger.info(f"WEB 打开目标文件夹: kind={kind} id={diag_id} target={target} select={select}")
+        watchdog = arm_open_path_watchdog()
         try:
-            common.open_path(target, select=select)
-        except file_access.NotSupported:
-            raise HTTPException(status_code=501, detail="容器环境不支持打开文件夹, 请使用「复制路径」")
-        return {"opened": target, "select": select}
+            manager.web.touch()
+            b = body or {}
+            kind = str(b.get("kind") or "").strip()
+            select = False
+            diag_id = ""  # S0.1: 只取可诊断的标识(save_path / 40 位 hash), 不记组内文件列表
+            fa = file_access.get_file_access()
+
+            def _probe(rec) -> Tuple[str, bool]:
+                """打开目标解析单点: (target, select)。文件(单文件种子) > root_path > content_path > save_path
+
+                UNDET 细节串沿用既有口径: 候选路径**不可判定**(Mapped 下白名单内但未命中 fs.path_map)
+                即语义化 404 并停手 —— 「不可判定」不冒充「不存在」, 也不静默跳过当它没出现。
+                """
+                content = path_normalize(rec.content_path or "")
+                root = path_normalize(rec.root_path or "")
+                for cand in (content, root):  # 单文件种子(文件已落盘): 定位选中, 不降级成"只打开父目录"
+                    if cand and _determinable(fa.isfile(cand), "路径不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"):
+                        return cand, True
+                for cand in (root, content):  # 多文件种子: root_path 是精确的 torrent 根目录, 优先
+                    if cand and _determinable(fa.isdir(cand), "目录不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"):
+                        return cand, False
+                return path_normalize(rec.save_path or ""), False  # 未落盘(下载中) -> 回退保存路径
+
+            def _paths_consistent(recs) -> bool:
+                """组成员"路径一致"判定: content_path / root_path **任一**归一后同一取值(空值不参与)
+
+                成立即"组内都指向同一份内容"(辅种组常态) ⇒ 按单个种子处理。组 key 已保证 save_path
+                与文件列表一致, 本判定只补内容路径维度: qB 报回的 content_path/root_path 仍可能逐成员
+                有差异(老版本 qB 无 root_path / torrent 名称变动), 任一字段全同即可放心按单个处理。
+                """
+                for attr in ("content_path", "root_path"):
+                    values = {path_normalize(getattr(rec, attr) or "") for rec in recs}
+                    values.discard("")
+                    if len(values) == 1:
+                        return True
+                return False
+
+            if kind == "group":
+                key = _group_key_param(str(b.get("key") or ""))
+                diag_id = f"group:{key[0]}"
+                members = manager.store.groups.get(key)
+                if members is None:
+                    raise HTTPException(status_code=404, detail="辅种不存在")
+                recs = [manager.store.by_hash[h] for h in tuple(members) if h in manager.store.by_hash]
+                if recs and (len(recs) == 1 or _paths_consistent(recs)):
+                    target, select = _probe(recs[0])  # 组内同一份内容: 按单个种子解析
+                else:
+                    target = key[0] or ""  # 确有多份不同内容 / 成员索引缺失: 退回组 save_path
+            elif kind == "torrent":
+                hash_value = str(b.get("hash") or "").strip()
+                diag_id = f"torrent:{hash_value}"
+                target, select = _probe(_require_torrent(hash_value))
+            else:
+                raise HTTPException(status_code=400, detail="kind 必须是 group 或 torrent")
+            target = path_normalize(target)
+            if select:
+                if not _determinable(fa.isfile(target), "路径不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"):
+                    raise HTTPException(status_code=404, detail="目标文件不存在或不可访问")
+            elif not target or not _determinable(
+                fa.isdir(target), "目录不可判定(未命中 fs.path_map 映射, 请检查 config.fs.path_map)"
+            ):
+                raise HTTPException(status_code=404, detail="目标目录不存在或不可访问")
+            logger.info(f"WEB 打开目标文件夹: kind={kind} id={diag_id} target={target} select={select}")
+            try:
+                common.open_path(target, select=select)
+            except file_access.NotSupported:
+                raise HTTPException(status_code=501, detail="容器环境不支持打开文件夹, 请使用「复制路径」")
+            return {"opened": target, "select": select}
+        finally:
+            cancel_open_path_watchdog(watchdog)
 
     return router
