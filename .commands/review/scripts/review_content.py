@@ -58,13 +58,24 @@ from pathlib import Path
 # 与 review.lane.verify 的「树净仅该目录内允许落盘」同源; reports/attachments/ 其余件仍是事实性文档, 照旧计行。
 # real-baselines/ 真机复验切片与 baselines/ 同款记账(数字誊写 + 三态记账), 照旧计行只会给评审面加噪声
 # (26-11-21-0639); 增补后同步 commit.py 同源抄本 —— 改一处要改两处(26-11-07-0826 基线 D3/0201 R2 契约)。
+# 修复循环增量快照缓存目录(review_snapshot.py): clone 本地机械缓存, 它自己的写入永不计入评审内容
+# —— 否则每轮 pack 写一条快照就把「下一轮增量」污染成非零(计划 26-11-29-0135)。
+SNAPSHOT_CACHE_PREFIX = ".review-cache/"
+
 BOOKKEEPING_PREFIXES = (
     "memory-bank/tasks/",
     "memory-bank/active-context/",
     "memory-bank/testing/baselines/",
     "memory-bank/testing/real-baselines/",
     "memory-bank/reports/attachments/legacy-review4/",
+    SNAPSHOT_CACHE_PREFIX,
 )
+
+# 安全敏感面判定(路径标记词 / 新增行关键词): review.pack 的预警面与提交闸门"不论行数必须评"面
+# 共用(2026-11-29 收编; 闸门仍持同值抄本 —— 跨包维持双抄先例, 下次动词表须两处同改, 否则两个
+# 面会静默漂移)。
+SENSITIVE_LINE_RE = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_-]?key)")
+SENSITIVE_PATH_MARKERS = ("state", "credential", "auth", "token", "secret", "password")
 
 # pathspec 一律加 :(literal) 前缀(评审二轮 nit): 裸字符串按 git glob 语义解释, 文件名里的
 # [ ] * ? 会被当通配符误匹配别的路径 —— 分块下被误匹配路径的 diff 段会跨块重复吐出; literal

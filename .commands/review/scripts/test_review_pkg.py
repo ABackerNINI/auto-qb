@@ -23,6 +23,7 @@
 - PackTest            敏感 fixture: 基线/HEAD 后缀; 敏感面 -> 分面档; 文件清单精确行(rename 拆删增两行与实算同口径: 旧路径带 [已删除]、新路径单独一行; 改名对提示行含两侧路径与相似度码, 不动实算行数); 红线命中行含"出现即停"; 警告清单; 敏感面按元素归因(新增行/已跟踪路径标记/未跟踪内容/未跟踪路径/+++ 头归因, 且无幻影键); 评审规模=闸门逐笔实算口径(15 行金值 + 多笔提交逐笔和≠树差 7/6 + 记账类/生成物排除面不计行不入清单 + 二进制 0 行 + --base≠锚点可见警告 + repo excludesFile 不改写未跟踪集合, 2026-11-11 统计口径对齐闸门); 尾斜杠目录规则; +++ 头不算内容; 空文件 0 行; 默认 root; 大 diff 用独立无敏感仓库证明分面来自行数
 - BenignPackTest      无敏感内容的小 diff -> 全能档(纯行数路径); 红线/警告清单仍命中
 - CleanPackTest      干净树 -> 评审规模 0 行(闸门实算口径)且全能; 缺/坏闸门配置 -> 可见降级 + 红线预警"无"; 坏 --base / 非 git --root / 非仓库 cwd -> rc=2; 提交后 HEAD!=base 无后缀且已提交改动仍在范围内; 裸跑(缺省)自动现算锚点并回显(2026-11-19)+ 零提交仓库裸跑 rc=2
+- SnapshotTest        修复循环增量快照(review_snapshot, 计划 26-11-29-0135): 首轮无上轮快照 -> 自查通道不适用 + 缓存记录结构(anchor/tree 40hex/increment None/first_round) + 快照树不含 .review-cache/(ls-tree 负例); 第二轮现算修复增量 1 行 -> 允许自查; 缓存自身不计入评审规模(.review-cache/ 排除面) + .gitignore 排除层(缓存不进规模/未跟踪面, git status 无缓存条目; 中性被忽略路径 ignored-dir/x.py 不计行不入清单, 钉 git --exclude-standard); 增量 40 行 -> 关闭(超 30 行) + 阈值边界(30 行允许/31 行关闭); 批级敏感面(password 行)-> 关闭并点名文件; 批级红线(config.yml)-> 关闭; 累计口径防洗(blocker 钉面: 40 行判关闭后重跑仍 40、补 1 行 -> 41 仍关闭); 无改动重跑 -> 增量 0 允许; 缓存损坏 -> fail-closed 且本批基线永久失效到换锚点(连续重跑仍关闭, 换锚点回首轮: 首轮/不适用 + first_round=True/baseline_invalid=False); 捕获失败条目不毒化链(基线取首条有效树) + 基线树对象失效 -> 增量真实不可判定(不可用/关闭); 换锚点 -> 首轮; 记账类/生成物(gen_all --list 清单面)补写不产生增量
 - CheckTest           PASS(rc=0); 幻觉引文/超窗/缺字段/坏枚举/过短引文/非字符串字段/缺文件 REFUTE(rc=1); 窗口边界与 --window; stdin; 根外与穿越 REFUTE; 快照 root(无 .git)放行; 非 UTF-8 兜底; 行注入单行化; 非 JSON/非数组/非 UTF-8 输入 rc=2; 空数组 rc=0; 元素非对象 rc=1
 - BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值; generated_paths 优先 gen_all --list 清单(反斜杠归一)
 - TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基复评」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过)
@@ -1495,6 +1496,315 @@ class BatchBaseHashTest(unittest.TestCase):
 
 
 TRACE_SCRIPT = Path(__file__).with_name("check_review_trace.py")
+
+
+class SnapshotTest(unittest.TestCase):
+    """修复循环增量快照(review_snapshot.py, 计划 26-11-29-0135)。
+
+    fixture 用 with_gate=False(无红线清单)隔离增量判据 —— 默认 fixture 的 config.yml 是红线,
+    会让「自查通道: 允许」路径永远不可达; 红线否决单独一例。
+    钉面: 首轮无上轮快照 -> 不适用; 修复增量按首轮评审树累计(单调, 补小行洗不白大修);
+    超 30 行/批级敏感面 -> 关闭; 缓存损坏 fail-closed 且本批基线永久失效到换锚点; 换锚点回首轮;
+    缓存不计入评审内容。
+    """
+    def setUp(self):
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmpdir.name)
+        self.base = _make_repo(self.tmp, with_gate=False, sensitive=False)
+
+    def tearDown(self):
+        self._tmpdir.cleanup()
+
+    def _pack(self) -> str:
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout
+
+    def _snapshot(self) -> dict:
+        path = self.tmp / ".review-cache" / "snapshot.json"
+        self.assertTrue(path.exists(), "pack 未落增量快照缓存")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_first_pack_has_no_increment(self):
+        line = _line_of(self._pack(), "增量:")
+        self.assertIn("首轮", line)
+        self.assertIn("自查通道: 不适用", line)
+        entries = self._snapshot()["entries"]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["anchor"], self.base)
+        self.assertIsNone(entries[0]["increment"])
+        self.assertTrue(entries[0]["first_round"])
+        self.assertRegex(entries[0]["tree"], r"^[0-9a-f]{40}$")
+
+    def test_snapshot_tree_excludes_review_cache_dir(self):
+        """快照树不得含 .review-cache/(机件目录): 取缓存已落盘那一轮的树跑 ls-tree 验负例 ——
+        否则缓存自身随内容漂移会污染基线比较。"""
+        self._pack()
+        self._pack()  # 第二轮时缓存文件确已在工作树里, 负例才有意义
+        tree = self._snapshot()["entries"][1]["tree"]
+        self.assertTrue((self.tmp / ".review-cache" / "snapshot.json").exists())
+        proc = subprocess.run(
+            ["git", "ls-tree", "-r", "--name-only", tree],
+            cwd=self.tmp, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        paths = proc.stdout.splitlines()
+        self.assertIn("app.py", paths)  # 树非空, 空树上的「无前缀」是假绿
+        self.assertEqual([p for p in paths if p.startswith(".review-cache/")], [])
+
+    def test_second_pack_computes_fix_increment(self):
+        first = self._pack()
+        self.assertIn("评审规模: 12 行", _line_of(first, "评审规模:"))  # 无敏感 fixture 金值(敏感版是 15)
+        # 修复轮: app.py 追加 1 行(未跟踪文件不变) -> 增量 1 行, 自查通道允许
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nextra six\n", encoding="utf-8")
+        out = self._pack()
+        line = _line_of(out, "增量:")
+        self.assertIn("增量: 1 行", line)
+        self.assertIn("自查通道: 允许", line)
+        entries = self._snapshot()["entries"]
+        self.assertIsNone(entries[0]["increment"])  # 首轮无增量
+        self.assertEqual(entries[1]["increment"], 1)
+        self.assertEqual(entries[1]["sensitive"], [])
+        self.assertFalse(entries[1]["first_round"])
+        # 快照缓存自身不计入评审内容(.review-cache/ 在排除面): 12 + 1, 不是 12 + 缓存行数
+        self.assertIn("评审规模: 13 行", _line_of(out, "评审规模:"))
+
+    def test_over_limit_disables_selfcheck(self):
+        self._pack()
+        extra = "".join(f"extra line {i}\n" for i in range(40))
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\n" + extra, encoding="utf-8")
+        line = _line_of(self._pack(), "增量:")
+        self.assertIn("增量: 40 行", line)
+        self.assertIn("自查通道: 关闭", line)
+        self.assertIn("超 30 行", line)
+
+    def test_threshold_boundary_allows_30_blocks_31(self):
+        """阈值边界(D2「≤30 允许」): 恰好 30 行放行, 31 行关闭 —— 边界差一行不能模糊。"""
+        self._pack()
+        head = APP_V1 + "line four\nline five\n"
+        (self.tmp / "app.py").write_text(
+            head + "".join(f"fix line {i}\n" for i in range(30)), encoding="utf-8"
+        )
+        line = _line_of(self._pack(), "增量:")
+        self.assertIn("增量: 30 行", line)
+        self.assertIn("自查通道: 允许", line)
+        (self.tmp / "app.py").write_text(
+            head + "".join(f"fix line {i}\n" for i in range(31)), encoding="utf-8"
+        )
+        line = _line_of(self._pack(), "增量:")
+        self.assertIn("增量: 31 行", line)
+        self.assertIn("自查通道: 关闭", line)
+        self.assertIn("超 30 行", line)
+
+    def test_sensitive_batch_disables_selfcheck(self):
+        """批级敏感面(本批新增 password 行)一票否决自查通道 —— 增量再小也关闭(计划 D8)。"""
+        self._pack()
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\npassword = 'x'\n", encoding="utf-8")
+        line = _line_of(self._pack(), "增量:")
+        self.assertIn("自查通道: 关闭", line)
+        self.assertIn("本批触安全敏感面", line)
+        self.assertIn("app.py", line)
+
+    def test_repeated_pack_does_not_reset_baseline(self):
+        """评审 blocker 钉面: 增量按「首轮评审树」累计 —— 已判关闭的大额修复再跑 pack 仍是 40 行,
+        补 1 行再跑仍是 41 行累计(洗不成「增量 1 -> 允许」)。"""
+        self._pack()
+        extra = "".join(f"extra line {i}\n" for i in range(40))
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\n" + extra, encoding="utf-8")
+        first = _line_of(self._pack(), "增量:")
+        self.assertIn("增量: 40 行", first)
+        self.assertIn("关闭", first)
+        second = _line_of(self._pack(), "增量:")
+        self.assertIn("增量: 40 行", second)  # 累计基线不变, 不是 0
+        self.assertIn("关闭", second)
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\n" + extra + "one more\n", encoding="utf-8")
+        third = _line_of(self._pack(), "增量:")
+        self.assertIn("增量: 41 行", third)  # 单调累计, 补 1 行不会把大修洗小
+        self.assertIn("关闭", third)
+
+    def test_repeated_pack_without_changes_reports_zero_increment(self):
+        """首次 pack 之后树未变: 增量 0(累计口径), 不是「首轮」—— 0 行自查是诚实的空闭合。"""
+        self._pack()
+        out = self._pack()
+        line = _line_of(out, "增量:")
+        self.assertIn("增量: 0 行", line)
+        self.assertIn("允许", line)
+
+    def test_corrupt_cache_fails_closed(self):
+        """缓存损坏 ≠ 首批: 不得退化成「不适用」; 损坏重建也不得把当前树立成基线(否则写坏缓存
+        -> 重跑 -> 增量 0 允许, 与洗基线同型) —— 本批自查通道保持关闭, 直到换锚点。"""
+        self._pack()
+        (self.tmp / ".review-cache" / "snapshot.json").write_text("{broken", encoding="utf-8")
+        line = _line_of(self._pack(), "增量:")
+        self.assertIn("缓存损坏", line)
+        self.assertIn("关闭", line)
+        again = _line_of(self._pack(), "增量:")
+        self.assertNotIn("缓存损坏", again)  # 损坏标志不粘滞(记录层面)
+        self.assertIn("不可用", again)       # 但基线未被重建 -> 仍关闭, 洗不成 0
+        self.assertIn("关闭", again)
+        third = _line_of(self._pack(), "增量:")
+        self.assertIn("不可用", third)       # 健康重建也不重新立基线: 本批失效到换锚点
+        self.assertIn("关闭", third)
+        # 换锚点(新批次)后腐蚀历史不再牵连: 新批次自身按首轮处理, 不继承失效基线
+        def git(*args: str) -> str:
+            proc = subprocess.run(
+                ["git", *args], cwd=self.tmp, capture_output=True, text=True, encoding="utf-8", errors="replace"
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return proc.stdout.strip()
+
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\n", encoding="utf-8")
+        # commit -a 只带已跟踪改动: 未跟踪的 .review-cache/ 不进提交(新批次基线仍由 pack 首轮现拍)
+        git("commit", "-a", "-m",
+            "batch two\n\nReview: x · 1 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 deadbeefcafe")
+        new_anchor = git("rev-parse", "HEAD")
+        self.assertNotEqual(new_anchor, self.base)
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\nB = 2\n", encoding="utf-8")
+        proc = _run_script("pack", "--root", str(self.tmp))  # 缺省自动锚点 = 新 trailer 提交
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        new_line = _line_of(proc.stdout, "增量:")
+        self.assertIn("首轮", new_line)
+        self.assertIn("不适用", new_line)
+        entry = next(e for e in self._snapshot()["entries"] if e.get("anchor") == new_anchor)
+        self.assertTrue(entry["first_round"])
+        self.assertFalse(entry["baseline_invalid"])
+
+    def test_new_anchor_starts_first_round(self):
+        """换锚点(新批次)后没有上轮快照 -> 首轮: 自查通道不适用。"""
+        self._pack()
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", *args], cwd=self.tmp, check=True, capture_output=True)
+
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\n", encoding="utf-8")
+        git("add", "-A")
+        git(
+            "commit", "-m",
+            "batch one\n\nReview: x · 1 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 deadbeefcafe"
+        )
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\nB = 2\n", encoding="utf-8")
+        proc = _run_script("pack", "--root", str(self.tmp))  # 缺省自动锚点 = 带 trailer 的新提交
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("首轮", _line_of(proc.stdout, "增量:"))
+
+    def test_red_line_batch_disables_selfcheck(self):
+        """批级红线(默认 fixture 的 config.yml)一票否决自查通道 —— 与敏感面同权(修复轮才判)。"""
+        other = self.tmp / "red_repo"
+        other.mkdir()
+        base = _make_repo(other, sensitive=False)  # with_gate=True: 红线清单在场
+        first = _run_script("pack", "--base", base, "--root", str(other))
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn("不适用", _line_of(first.stdout, "增量:"))  # 首轮无自查可言
+        (other / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\n", encoding="utf-8")
+        proc = _run_script("pack", "--base", base, "--root", str(other))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        line = _line_of(proc.stdout, "增量:")
+        self.assertIn("自查通道: 关闭", line)
+        self.assertIn("本批触红线", line)
+        self.assertIn("config.yml", line)
+
+    def test_failed_capture_entry_does_not_poison_chain(self):
+        """中间轮快照捕获失败(tree=null)不得毒化增量链: 基线取首条有效树, 同树增量为 0。"""
+        self._pack()
+        data = self._snapshot()
+        data["entries"].append(
+            {
+                "anchor": self.base,
+                "base_hash": "poison",
+                "tree": None,
+                "increment": None,
+                "first_round": False,
+                "corrupt": False,
+                "sensitive": [],
+                "red": [],
+            }
+        )
+        (self.tmp / ".review-cache" / "snapshot.json").write_text(json.dumps(data), encoding="utf-8")
+        out = self._pack()  # 树未变 -> 基线仍取首条有效树, 增量 0
+        self.assertIn("增量: 0 行", _line_of(out, "增量:"))
+
+    def test_broken_baseline_tree_makes_increment_unavailable(self):
+        """真实不可判定(非手工 tree=None): 基线树指向不存在的对象 -> git diff 失败 -> 增量 None,
+        走「快照捕获失败或上轮快照缺失」分支并关闭自查(不让损坏基线洗成增量 0 -> 允许)。"""
+        self._pack()
+        data = self._snapshot()
+        data["entries"][0]["tree"] = "0" * 40  # 全 0 对象必不存在: numstat 直接 fatal
+        (self.tmp / ".review-cache" / "snapshot.json").write_text(json.dumps(data), encoding="utf-8")
+        out = self._pack()
+        line = _line_of(out, "增量:")
+        self.assertIn("不可用", line)
+        self.assertIn("快照捕获失败或上轮快照缺失", line)  # 钉住 diff 失败分支, 不是 corrupt/baseline_invalid
+        self.assertIn("自查通道: 关闭", line)
+        self.assertNotIn("缓存损坏", line)
+        entry = self._snapshot()["entries"][-1]
+        self.assertIsNone(entry["increment"])
+        self.assertFalse(entry["corrupt"])
+        self.assertFalse(entry["baseline_invalid"])
+
+    def test_increment_ignores_bookkeeping_and_generated(self):
+        """记账类/生成物在修复轮的补写不产生增量(与闸门行数同源过滤), 自查通道不受噪声影响。"""
+        self._pack()
+        tasks = self.tmp / "memory-bank" / "tasks"
+        tasks.mkdir(parents=True)
+        (tasks / "t.md").write_text("l1\nl2\nl3\nl4\nl5\n", encoding="utf-8")
+        line = _line_of(self._pack(), "增量:")
+        self.assertIn("增量: 0 行", line)
+        self.assertIn("自查通道: 允许", line)
+
+    def test_increment_ignores_generated_paths_from_gen_list(self):
+        """生成物清单面(generated_paths = gen_all.py --list)在修复轮补写不产生增量。
+
+        该名不以 `_index` 开头, 只能靠 gen 集合命中 —— 覆盖 `path in gen` 分支(`_is_generated` 的
+        `_index` 兜底规则不参与); fixture 无该脚本时 generated_paths 为空集, 这里现场落一个。
+        """
+        gen_dir = self.tmp / ".agents" / "skills" / "memory-bank" / "scripts"
+        gen_dir.mkdir(parents=True)
+        (gen_dir / "gen_all.py").write_text(
+            'print("memory-bank/reports/summary.md")\n', encoding="utf-8"
+        )
+        self._pack()  # 生成脚本本身进首轮快照树, 之后不再动
+        report = self.tmp / "memory-bank" / "reports" / "summary.md"
+        report.parent.mkdir(parents=True)
+        report.write_text("r1\nr2\nr3\nr4\nr5\n", encoding="utf-8")
+        line = _line_of(self._pack(), "增量:")
+        self.assertIn("增量: 0 行", line)
+        self.assertIn("自查通道: 允许", line)
+
+    def test_gitignore_layer_keeps_cache_out_of_review_surface(self):
+        """`.gitignore` 排除层(git 的 `--exclude-standard`): 缓存既不进评审规模/未跟踪面,
+        `git status --porcelain` 也不见缓存条目(无 .gitignore 的 clone 由代码兜住, 这层同样须成立)。
+
+        `.review-cache/` 另有两层代码兜底(BOOKKEEPING_PREFIXES + SNAPSHOT_CACHE_PREFIX), 单看它
+        这层不可观测 —— 故另落**代码不做特殊处理**的中性被忽略路径 `ignored-dir/x.py` 钉住 git 忽略
+        本身: 它进不了规模/清单只能归因于 git, `--exclude-standard` 缺失时规模数字当场 +7 行。
+        """
+        (self.tmp / ".gitignore").write_text("/.review-cache/\n/ignored-dir/\n", encoding="utf-8")
+        before = _line_of(self._pack(), "评审规模:")  # 被忽略文件落盘前的口径基准
+        self.assertTrue((self.tmp / ".review-cache" / "snapshot.json").exists())
+        ignored_dir = self.tmp / "ignored-dir"
+        ignored_dir.mkdir()
+        (ignored_dir / "x.py").write_text("".join(f"x{i}\n" for i in range(7)), encoding="utf-8")
+        out = self._pack()
+        # 中性被忽略文件: 7 行不入评审规模(数字须与落盘前一字不差), 也不进文件清单/未跟踪面
+        self.assertEqual(before, _line_of(out, "评审规模:"))
+        self.assertNotIn("ignored-dir", out)
+        check = subprocess.run(
+            ["git", "check-ignore", "ignored-dir/x.py"],
+            cwd=self.tmp, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)  # 辅证: git 确实忽略它
+        self.assertIn("ignored-dir/x.py", check.stdout)
+        # 缓存自身: 三层排除的并集仍须成立(规模不变 + 输出/status 无缓存条目)
+        self.assertEqual(before, _line_of(out, "评审规模:"))
+        self.assertNotIn(".review-cache", out)
+        status = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=self.tmp, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertNotIn(".review-cache", status.stdout)
+        self.assertIn("增量: 0 行", _line_of(out, "增量:"))
+        self.assertIn("自查通道: 允许", _line_of(out, "增量:"))
 
 
 def _load_trace():

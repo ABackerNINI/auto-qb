@@ -106,3 +106,6 @@ tests/real/.work/
 
 # 本机工具缓存(vnu.jar 等, 首跑自动下载; 不进仓库)
 /.tools/
+
+# 评审修复循环的增量快照缓存(review_snapshot.py; clone 本地机械缓存, 不进仓库)
+/.review-cache/

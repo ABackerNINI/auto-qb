@@ -97,6 +97,7 @@ BOOKKEEPING_PREFIXES = (
     "memory-bank/testing/baselines/",
     "memory-bank/testing/real-baselines/",
     "memory-bank/reports/attachments/legacy-review4/",
+    ".review-cache/",  # 修复循环增量快照缓存(review_snapshot, 26-11-29-0135); 仅影响边界提示行
 )
 
 

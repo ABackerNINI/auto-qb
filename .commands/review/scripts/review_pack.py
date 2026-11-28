@@ -8,7 +8,10 @@ code-review skill 的配套脚本(八节规程见 .agents/skills/code-review/SKI
          基哈希(「base -> 工作树」过滤后 diff 的确定性哈希, 与闸门同源) / 可评文件清单(树差口径,
          --no-renames 与实算同口径: rename 拆 D 旧路径 + A 新路径两行, 另出「改名对」提示行供对账;
          记账类/生成物列进排除面行, 不进清单) / 红线与安全敏感面预警(全量路径, 排除面文件命中也
-         必须亮出来)。红线清单与 my-commit-flow 闸门同源(读
+         必须亮出来) / 修复增量回显(每轮把工作树拍成快照落 .review-cache/, 现算自本批首轮快照累计的增量
+         行数并结合批级敏感面/红线, 输出「自查通道: 允许/关闭」—— 计划 26-11-29-0135 ⑤ 修复循环
+         扳机比例化; 判据实现在 review_snapshot.py, 提交闸门读同一份缓存机检 trailer 的
+         `· 自查 <N> 行`)。红线清单与 my-commit-flow 闸门同源(读
          .commands/my-commit-flow/.my-commit-flow.toml 的 red_lines / warn_lines),
          这里只做提示, 拦截仍归提交闸门; 闸门配置读不到/解析失败给可见警告并降级。
 - check: 对 reviewer 产出的 findings JSON 逐条校验 —— 字段齐全、severity/relevance 枚举、
@@ -30,7 +33,6 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
-import re
 import subprocess
 import sys
 import tomllib
@@ -39,6 +41,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # 同目录共享模块: 锚点/可评路径判定/逐笔行数实算/基哈希, 与提交闸门单点同源
 from review_content import (  # noqa: E402
+    SENSITIVE_LINE_RE,
+    SENSITIVE_PATH_MARKERS,
+    SNAPSHOT_CACHE_PREFIX,
     _counted,
     anchor_commit,
     batch_base_hash,
@@ -46,6 +51,8 @@ from review_content import (  # noqa: E402
     numstat_batch,
     untracked_batch,
 )
+# 修复循环增量快照(计划 26-11-29-0135): 自查通道阈值的机械判据, 与提交闸门读同一份缓存
+from review_snapshot import record_pack, selfcheck_line  # noqa: E402
 
 SEVERITIES = ("blocker", "major", "minor", "nit")
 RELEVANCES = ("相关", "不相关")
@@ -58,9 +65,8 @@ DEFAULT_WINDOW = 3  # quote 实际行与声称行允许的邻近偏差
 
 GATE_CONFIG = ".commands/my-commit-flow/.my-commit-flow.toml"
 
-# 安全敏感面提示词(凭据/网络/状态写入): 新增行命中正则, 或路径含标记词 —— 是提示不是闸门
-SENSITIVE_LINE_RE = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_-]?key)")
-SENSITIVE_PATH_MARKERS = ("state", "credential", "auth", "token", "secret", "password")
+# 安全敏感面判定词(凭据/网络/状态写入)收编到 review_content 单点(2026-11-29): 新增行命中正则,
+# 或路径含标记词 —— 是提示不是闸门; 与提交闸门的"不论行数必须评"面同源(闸门持同值抄本)。
 
 
 def _die(msg: str) -> None:
@@ -182,16 +188,23 @@ def cmd_pack(args: argparse.Namespace) -> int:
     # 与实算面 untracked_batch 同钉 core.excludesFile(评审一轮 minor): 否则被 repo/global 额外
     # 忽略清单排除的可评未跟踪文件会被计行, 却不进文件清单/排除面/敏感面扫描 —— reviewer 的
     # 窗口看不到 pack 自己计了行的文件。
+    # 快照缓存目录(review_snapshot 机件)一并剔除: 它的记录里含 sensitive/red 路径字符串, 无
+    # .gitignore 的 clone 里被全文扫描会把它自己算成敏感面, 下一轮自查通道永久关闭。
     untracked_all = [
         p
-        for p in _git(root, "-c", "core.excludesFile=", "ls-files", "--others", "--exclude-standard").splitlines() if p
+        for p in _git(root, "-c", "core.excludesFile=", "ls-files", "--others", "--exclude-standard").splitlines()
+        if p and not p.startswith(SNAPSHOT_CACHE_PREFIX)
     ]
 
     changed, changed_excluded = [], []
     for p in changed_all:
         (changed if _counted(p, gen) else changed_excluded).append(p)
     untracked_disp = {p: untracked_counts.get(p, 0) for p in untracked_all if _counted(p, gen)}
-    excluded = changed_excluded + [p for p in untracked_all if not _counted(p, gen)]
+    excluded = changed_excluded + [
+        p for p in untracked_all if not _counted(p, gen) and not p.startswith(SNAPSHOT_CACHE_PREFIX)
+    ]
+    # 增量快照缓存(review_snapshot)是本工具的机件, 不计行也不进排除面清单 —— 生产面通常已被
+    # .gitignore 排除, 这里兜住无 .gitignore 的 clone/测试仓, 免得每轮 pack 输出多一条噪声。
     deleted = [p for p in deleted_all if _counted(p, gen)]
 
     # 改名对提示(仅提示面): name-status + rename 检测, 把被实算拆成 D+A 的移动对亮出来供对账;
@@ -253,9 +266,14 @@ def cmd_pack(args: argparse.Namespace) -> int:
     print(f"评审规模: {total} 行(闸门实算口径, 与 trailer `<N> 行` 同源) -> 分档: {tier}")
     # 基哈希(计划 26-11-08-1240 §03 3.3): 「base -> 工作树」过滤后 diff 的确定性哈希 —— 过滤判定与
     # 提交闸门共用 review_content 单点, 末轮评审后补写记账类/生成物不影响它(不误红, D6/R4)。
-    print(f"基哈希: {batch_base_hash(root, base)}")
+    base_hash = batch_base_hash(root, base)
+    print(f"基哈希: {base_hash}")
     print(f"安全敏感面: {'; '.join(sensitive_hits) if sensitive_hits else '无'}")
     print(f"红线预警: {'; '.join(red_hits) if red_hits else '无'}" + ("  <-- 出现即停, 移出评审范围并回滚" if red_hits else ""))
+    # 修复循环增量快照(计划 26-11-29-0135): 拍工作树快照 + 现算自本批首轮累计的增量, 回显自查通道判据 ——
+    # ≤30 行且批级敏感面/红线为空才允许自查闭合; 超线/触面/不可判定一律"必须重派复评"。
+    # 放在预警行之后: 快照捕获失败也先让两条必看预警输出, 且判据行与敏感面行相邻可对账。
+    print(selfcheck_line(record_pack(root, base, base_hash, sensitive_hits, red_hits)))
     if warn_hits:
         print(f"警告清单: {'; '.join(warn_hits)}")
     if excluded:
