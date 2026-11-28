@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>AGENTS.md 瘦身施工计划(7984→≤5000)</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="agents-md-slim">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-11-28-1705">
+<meta name="doc-updated" content="26-11-28-1932">
+<meta name="doc-refs" content="memory-bank/issues/26-11-28-1931-test-caps-agent-docs-skill.html, memory-bank/tasks/26-11-28-docs-agents-md-slim.md">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: agents-md-slim</div>
+<h1>AGENTS.md 瘦身施工计划(7984→≤5000)</h1>
+<p class="lede">本篇只回答: 怎么把 AGENTS.md 从 7984 字符瘦到 ≤5000 —— 每节删什么/留什么/为什么, 哪些引用要同步回写, 验收过哪几道闸。新稿全文在附件, 施工 = 整文件替换 + 4 处锚点回写。</p>
+<div class="meta">
+  <b>doc-added</b> 26-11-28-1705 · <b>doc-updated</b> 26-11-28-1932 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-11-28 会话, 用户指令「AGENTS.md 瘦身」; grilling 三轮收敛, 决策记录在 §06。附件新稿: <code>plans/attachments/26-11-28-1705-agents-md-slim-draft.md</code>
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<h3>目标</h3>
+<ul>
+  <li>AGENTS.md <b>7984 → ≤5000 字符</b>(doc.caps 口径: UTF-8 解码后 <code>len()</code>)。新稿已实测 <b>4568</b>, 达标。</li>
+  <li>做到什么程度算成: 新稿整文件替换落地 + 4 处锚点回写 + 双向回验全绿 + <code>doc.caps</code>/<code>test.full</code> 通过。</li>
+</ul>
+<h3>设计底线(不变量)</h3>
+<ol>
+  <li><b>定位不变</b>: AGENTS.md 仍是路由与硬约束的 always-on 入口, 不变成知识库本体。</li>
+  <li><b>高频高价值可重复</b>(拍板 D3): 项目定位、检索纪律、基线口径、红线、黄金法则 —— 即使 README/projectbrief 已有, AGENTS.md 也保留(压缩后), 不做强行去重; 防「agent 没读到对应文档就出错」。</li>
+  <li><b>低频低价值逐件归位</b>(拍板 D3): 叙事归 pitfalls、协作细则归 collaboration.md、命令细节归 commands skill —— 且本次<b>零新增搬迁</b>: 被删内容的单点全部已存在, AGENTS.md 只删不加、留指针。</li>
+  <li><b>冷启动自含</b>(拍板 D8): AGENTS.md 由 harness 自动注入, 注入时 agent 尚未读过其他文件, 阅读途中也不会跳读其他文档 —— 行为性硬规则必须自含在本文, 指针只承载延伸阅读, 不承载当下必知的规则; commands 引擎原则因此前置到会话协议之前(开工第一步 sync 就是跑 task id, commands skill 开工即必读)。</li>
+  <li><b>标题锚点纪律</b>(拍板 D6): 节标题只删 emoji, 其余文字逐字不动; 所有逐字回指处全量回写并双向回验(纪律单点: <code>pitfalls/docs/anchor-quote.md</code>)。</li>
+  <li><b>历史叙事直接删</b>(拍板 D4): git 历史即归档; 拍板日期/事故经过/「已修复」经过的完整版都在 pitfalls 对应件。</li>
+  <li><b>硬性保留面</b>: 黄金法则编号 1-7 顺序不变(code-review skill 按编号引用); 守卫字样「立档阈值」与 <code>.agents/skills/memory-bank/SKILL.md</code> 路径(结构守卫测试断言); HARD_CAPS 8000 不动(拍板 D1); 跨仓库四条红线必须留在 AGENTS.md(<code>collaboration.md:47</code> 声明其单点在此)。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+  <li>现稿 <b>7984 字符 / 107 行 / 12 个 H2 节</b>, 距 8000 上限仅 <b>16 字符</b> —— 已顶死, 任何新增规则都会被 IDE 注入静默截断。</li>
+  <li>痛点(瘦身空间实证):
+    <ol>
+      <li><b>历史叙事复述 6 处</b>: 计划号 26-11-12-0152、taskkill 豁免拍板日期、「3 次事故/已修复」、refs 不可信由来、「stash 舞蹈退役」、提交口径单点兜底句 —— pitfalls 对应件均有完整单点。</li>
+      <li><b>命令节与 commands skill 重复</b>: 每条命令的环境细节、testbed 配方、TMPDIR 判据在包内与坑档都有。</li>
+      <li><b>装饰符号</b>: 4 个节标题 emoji(🔴×3、⚠×1)+正文加粗强调, 纯人读导向。</li>
+      <li><b>机械复述</b>: sync/ship 的脚本自动行为细节(fetch+快进形态、真改写 HEAD 留行等) —— 命令自己做, 失败行自带处置。</li>
+    </ol>
+  </li>
+  <li>引用面事实(断链风险盘): memory-bank 18 份非冻结件 + <code>.commands</code> 若干 toml <b>逐字回指</b> AGENTS.md 的节标题/字样; 测试守卫 3 处硬断言(≤8000、「立档阈值」在文本、skill 路径在文本)。</li>
+  <li><span class="wr">附带发现(不在本次范围)</span>: <code>process.md:22</code> 引 AGENTS.md「提交 / PR」带空格, 实际标题是「提交/PR」无空格 —— 既有锚点漂移, 按 scope-guard 入池不修(风险 R5)。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>逐节处置表</h3>
+<table>
+  <tr><th>原节(现稿行号)</th><th>处置</th><th>说明/去向</th></tr>
+  <tr><td>头部(L1-4)</td><td>留, 压缩</td><td>保留 8000 上限自述+doc.caps 自查; 新增「自限预算 5000」一句</td></tr>
+  <tr><td>知识库路由(L6-8)</td><td>留, 压缩; 标题改写</td><td>检索纪律保留(D3 高频高价值, 与 README 重复是拍板允许的); 节标题去箭头并重述(「细路由单点在…」, D9 口径, 该标题无外部引用)</td></tr>
+  <tr><td>会话协议(L10-19)</td><td>留, 压缩</td><td>五步全留; 删 sync/收尾的脚本机械行为复述; 守卫字样原位保留</td></tr>
+  <tr><td>产出口径(L20-25)</td><td>留, 压缩</td><td>四条全留; 项目定位加 projectbrief 指针; dark 主题引文「HTML 文档一律 dark 主题」逐字保留(webui.md 锚点)</td></tr>
+  <tr><td>编码约束(L27-28)</td><td>留</td><td>独立节保留(保锚点, 单行)</td></tr>
+  <tr><td>黄金法则(L31-42)</td><td>逐条单行化</td><td>7 条全留, 编号顺序不变; 法则 7 子项并入单行</td></tr>
+  <tr><td>红线(L44-46)</td><td>留</td><td>生产文件两行+明细指针, 基本原样</td></tr>
+  <tr><td>命令(L50-69)</td><td>前移+瘦身(最大单节)</td><td>整节前移至会话协议之前(D8); 删 8 条常用命令复述块 —— 高频命令已在各节内联点名, 全量清单走 skill 的 <code>list</code>; 引擎原则与 testbed/TMPDIR/docstring 三条防坑自含保留(冷启动); 删计划号叙事</td></tr>
+  <tr><td>进程安全(L71-73)</td><td>留, 压缩</td><td>三脚本豁免名单保留(守卫面本体); 删拍板日期与「对策面」叙事</td></tr>
+  <tr><td>Skill 代码禁读(L76-78)</td><td>留, 压缩</td><td>三句压两句</td></tr>
+  <tr><td>Git操作(L81-87)</td><td>留, 压缩</td><td>删「3 次事故/已修复」叙事(pitfalls/git/history-integration.md 单点); 备份建议/树脏配方/refs 不可信结论保留</td></tr>
+  <tr><td>跨仓库(L89-96)</td><td>留, 压缩</td><td><b>四条红线全留</b>(collaboration.md 声明 AGENTS.md 为单点); 删展开复述, 完整定义指向 collaboration.md</td></tr>
+  <tr><td>提交/PR(L98-107)</td><td>留, 压缩</td><td>ship.commit 流程/触发词口径(单点定义)/gitmoji 规则保留; 推送顺序与回写合流压成单行; 删「闸门清单外置」行(toml 自含)</td></tr>
+</table>
+<h3>字符账</h3>
+<p>7984 → <b>4568</b>(实测, doc.caps 同口径), 压缩率 43%。压缩顺位(超预算时按此回退): 机械复述 → 命令注释 → 脚本描述 → 会话协议细节; 红线/法则/守卫字样永不回退。</p>
+<div class="aside">与 D3 的对应关系: 本次没有向 commands SKILL.md / pitfalls 新写入任何内容 —— 所有被删细节的单点本来就存在, 「归位」在本轮表现为删除+指针, 避免触碰 skill 债务 cap。</div>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>#</th><th>动作</th><th>验收判据</th></tr>
+  <tr><td>1</td><td>整文件替换 AGENTS.md ← 附件新稿 <code>plans/attachments/26-11-28-1705-agents-md-slim-draft.md</code></td><td><code>python</code> 实测 <code>len()</code> == 4568; 三守卫字样 grep 各 ≥1 命中</td></tr>
+  <tr><td>2</td><td>锚点回写 4 处: ①<code>collaboration.md:14,47,49</code>(:14 引的是 collaboration.md 自身节标题, 同批 replace_all 波及) 「🔴 跨仓库操作」→「跨仓库操作」; ②<code>.agents/skills/memory-bank/SKILL.md:14</code> 「⚠环境硬约束:Git操作」→「环境硬约束:Git操作」; ③<code>pitfalls/docs/anchor-quote.md:24-25</code> 处置示例更新为新锚点并注明 2026-11-28 起 AGENTS.md 标题去 emoji(L13-19 事故实证段是历史记录, 不动); ④<code>memory-bank/README.md:19</code> 「黄金法则与常用命令:单点在根 AGENTS.md」→ 拆为「黄金法则单点在根 AGENTS.md; 常用命令单点在 commands skill」(常用清单已从 AGENTS.md 移除, D8)</td><td>每处 rg 复验新引文 ≥1 命中</td></tr>
+  <tr><td>3</td><td>双向回验(一律用 rg, MSYS grep 对 emoji 匹配不可靠 —— anchor-quote.md:26 的教训): 引用侧→AGENTS.md 新标题命中; AGENTS.md 内 🔴/⚠ 0 残留; 全库旧标题字样残留仅允许出现在冻结件(tasks/plans/reports/active-context 切片/baselines 切片)与坑档历史段</td><td>五条 rg 检查全过(含 README.md:19 新表述回验)</td></tr>
+  <tr><td>4</td><td><code>commands run doc.caps</code></td><td>AGENTS.md 不超 8000, 无新增债务</td></tr>
+  <tr><td>5</td><td><code>commands run test.full</code></td><td>全绿(守卫: ≤8000 断言、「立档阈值」、skill 路径)</td></tr>
+  <tr><td>6</td><td>收尾: code-review 批次评审 → <code>kb.wrap</code> → 立档阈值判定(本轮产出计划件, 命中则 <code>kb.new task</code>)</td><td>评审零 actionable</td></tr>
+</table>
+<p>分期: 单批完成, 无分期。commit/push 等用户显式说「提交」(拍板 D7)。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无待拍板项 —— 全部决策已拍板(§06, 含审核修订 D8)。下一步动作: 用户审核修订版计划与新稿, 通过后按 §04 施工。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>#</th><th>结论</th><th>来源(2026-11-28 grilling)</th></tr>
+  <tr><td>D1</td><td>预算 ≤5000 字符; HARD_CAPS 8000 与相关测试<b>不动</b></td><td>用户选 b, 理由「AGENTS.md 本身修改并不频繁」</td></tr>
+  <tr><td>D2</td><td>装饰符号<b>纯删除</b>, 不做文字替代</td><td>用户纠正: 🔴 换成「红线:」反而增加字符, 与瘦身目标相悖</td></tr>
+  <tr><td>D3</td><td>低频低价值信息逐件归位(README 路由/pitfalls/projectbrief/commands SKILL.md 等); <b>高频高价值信息可重复</b>, 避免 agent 没读到对应文档出错</td><td>用户原话纠正 Q3 与补充原则</td></tr>
+  <tr><td>D4</td><td>过时内容直接删, 不留墓碑(git 历史即归档)</td><td>按推荐</td></tr>
+  <tr><td>D5</td><td>黄金法则 7 条逐条保留、单行化, 编号顺序不变</td><td>按推荐 + code-review skill 按编号引用的约束</td></tr>
+  <tr><td>D6</td><td>节标题 emoji 删、其余文字逐字不动、逐字回指面全量回写</td><td>按推荐(锚点纪律单点 anchor-quote.md)</td></tr>
+  <tr><td>D7</td><td>先出计划件 → 用户审核通过才施工; 施工后不自动 commit, 等显式「提交」</td><td>用户: 「grilling后先写计划方便后续瘦身可以参考」「等我审核计划」</td></tr>
+  <tr><td>D8</td><td>commands 引擎原则前置到会话协议之前 + 删 8 条常用命令复述清单; 成文「冷启动自含」底线: AGENTS.md 是 harness 注入的冷启动上下文, 行为硬规则必须自含, 指针不承载当下必知规则</td><td>用户审核意见 2026-11-28: 「开工第一步是 sync, commands SKILL 必读需提前」「命令节复述 test 命令需斟酌」「AGENTS.md 注入时 agent 还没读到其他文件」; 斟酌结论 = 删复述(高频命令各节已内联, 全量走 list)</td></tr>
+  <tr><td>D9</td><td>装饰清理三分类: 加粗/箭头/行文与触发词引号全清; 锚点引文保留 4 处(「HTML 文档一律 dark 主题」「创建/更新方式」「跨仓库操作」「测试计划」——跨文件检索的功能字符); 结果行字样(`已同步 &lt;hash&gt;`/`提交成功 &lt;hash&gt;`)改行内代码标记; 中英邻接排版空格/表格垫空/标点后空格一并清(markdown 语法空格除外)。口径沉淀于 agent-docs skill 铁律 4/5</td><td>用户审核意见 2026-11-28「按此办」; 延伸产出: 通用 skill <code>.agents/skills/agent-docs/SKILL.md</code>(2915 字符, 已注册可用)</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>R1 锚点断链</td><td>回写漏一处, 或验证用错工具</td><td>§04 步骤 2/3 机械执行; emoji 检索一律 rg; 历史教训见 anchor-quote.md</td></tr>
+  <tr><td>R2 预算回弹</td><td>未来往 AGENTS.md 加新规则</td><td>头部已写「自限预算 5000」; 新内容先归位 memory-bank, AGENTS.md 只留指针; 超了按本计划口径再瘦身</td></tr>
+  <tr><td>R3 守卫断言失败</td><td>误删「立档阈值」/skill 路径, 或超 8000</td><td>步骤 1 后立即 grep 三字样 + doc.caps, 再跑 test.full</td></tr>
+  <tr><td>R4 高频信息误删</td><td>硬约束行被当低频删掉</td><td>§03 处置表「留」逐条对照原稿; 评审以红线/法则/守卫字样齐全为验收项</td></tr>
+  <tr><td>R5 既有锚点漂移(process.md「提交 / PR」带空格)</td><td>本次不修</td><td>入池 issue, 走 scope-guard</td></tr>
+  <tr><td>R6 冷启动断供</td><td>行为硬规则被降级成纯指针, 注入时刻拿不到规则本体</td><td>§01 底线「冷启动自含」逐条自查; 评审把「硬规则自含性」列为验收项</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-11-28-1705</span> 初版: grilling 三轮收敛(D1-D7); 新稿 4998 字符实测达标(附件); 逐节处置表 + 3 处锚点回写 + 五步验收; 发现既有漂移一处(process.md「提交 / PR」带空格)按范围守恒入池不修。</li>
+  <li><span class="tag">R1 · 26-11-28-1737</span> 审核修订(D8): 命令节前移至会话协议之前(commands skill 开工即必读); 删8条常用命令复述块(全量清单走 skill list); 冷启动自含原则成文; 回写清单3→4处(+README.md:19); 新稿重测 4998→4677 字符</li>
+  <li><span class="tag">R2 · 26-11-28-1844</span> 审核修订二(D9): 新稿装饰三分类清理(加粗/箭头/行文与触发词引号全清; 锚点引文4处与结果行字样保留, 后者改行内代码标记; 中英邻接空格/表格垫空/标点后空格清); 重测 4677→4568 字符(压缩率43%); 口径沉淀入新建通用skill .agents/skills/agent-docs/SKILL.md</li>
+  <li><span class="tag">R3 · 26-11-28-1932</span> 评审修订三: 第一轮评审 9 条发现处置——当场修 7(§01 完成判据 3→4 处、§03 知识库路由行补记标题改写、§02 108→107 行、§03 提交/PR 行号 L98-107、§04 回写清单补 collaboration.md:14、§04 步骤3 允许面扩为冻结件与坑档历史段、坑档守卫路径补 unit/)+入池 1(issue 26-11-28-1931 SKILL_CAPS 缺 agent-docs 条目)+本 bump 闭合时间戳失真一条; 含此前结果行占位符写法的 HTML 转义修复(闸门 v.Nu 红)</li>
+</ul>
+
+</div>
+</body>
+</html>

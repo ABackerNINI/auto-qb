@@ -11,7 +11,7 @@ user-invocable: true
 
 ## 会话开始 (5 步)
 
-1. **先同步分支(硬性, 无豁免 —— 问答/只读分析轮次也必须先同步)**: `commands run my-commit-flow.sync`。结果行形态、失败处置与子代理豁免(只读评审豁免 · 可写子代理不豁免)的单点在 `AGENTS.md`「会话协议 · 开始」①; Git 环境约束(多 clone、rebase 解禁、ref 三处核对)的单点在 `AGENTS.md`「⚠环境硬约束:Git操作」; 完整步骤见 [my-commit-flow 包](../../.commands/my-commit-flow/README.md)。**只读轮次遇同步失败不自作主张 stash**(那是写操作) —— 贴失败行并停下, 不在陈旧基线上作答。
+1. **先同步分支(硬性, 无豁免 —— 问答/只读分析轮次也必须先同步)**: `commands run my-commit-flow.sync`。结果行形态、失败处置与子代理豁免(只读评审豁免 · 可写子代理不豁免)的单点在 `AGENTS.md`「会话协议 · 开始」①; Git 环境约束(多 clone、rebase 解禁、ref 三处核对)的单点在 `AGENTS.md`「环境硬约束:Git操作」; 完整步骤见 [my-commit-flow 包](../../.commands/my-commit-flow/README.md)。**只读轮次遇同步失败不自作主张 stash**(那是写操作) —— 贴失败行并停下, 不在陈旧基线上作答。
 2. 看会话滚动状态: `commands run kb.active` —— 扫 `memory-bank/active-context/` 的时间戳切片, 按「最后活动」倒序输出一行摘要 + 陈旧标记。
    - ⚠ **active-context 不含长青职能**: 「下一步」与定案口径都走 `memory-bank/README.md` 细路由, 别在这里找。
 3. 按任务深入主题文档 —— **路由单点是 `memory-bank/README.md` 细路由表**(根 `AGENTS.md` 只做粗路由); 动代码前必读 `pitfalls/_index.md`(全库唯一幸存索引)。

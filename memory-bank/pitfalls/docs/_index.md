@@ -17,3 +17,4 @@
 | [html-endtag-missing-gt.md](html-endtag-missing-gt.md) | HTML 闭合标签缺右尖括号静默吞正文 | 手编生成物 HTML(issue/report)时闭合标签漏 >; 或正文出现未转义 < |
 | [md-edit.md](md-edit.md) | 在 Markdown 文档(尤其 `memory-bank/tasks/*.md` / `activeContext/*.md` 的头部元数据块)上做字符串替换时, 把**下一行的字段标签**一起卷进 `old` 会静默删掉它 —— md 没有闭合标签, 删了不报错, 渲染出来只是"少了一个字段"。 | 改任务档案, 改 activeContext 切片, 头部元数据, Status/Updated/Summary 字段, 字符串替换, 替换片段吞掉整行, Markdown 静默丢失 |
 | [pack-readme-entry.md](pack-readme-entry.md) | 决策点文档(如 `AGENTS.md`)若把某条流程的"唯一去处"写成**包内 README 的链接**, 执行者只能整读它 —— 分层省下的 token 从另一头漏回来; 指针要写 task id, 细节外置到包内 `references/` 按需读。 | 提交流程要读文档, 包内 README, 整读 README, references, 深读指针, doc 键, 阅读预算, 命令漂移豁免 |
+| [write-tool-crlf-char-cap.md](write-tool-crlf-char-cap.md) | Write工具落盘CRLF+read_text归一化: 字符自测口径漂移 | 字符数, 字符口径, doc.caps, cap, read_text, CRLF, Write工具, 行结束符, 归一化, 字节数 |
