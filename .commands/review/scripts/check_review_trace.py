@@ -35,6 +35,41 @@ agent 不用填 hash(填错就是假账), 且天然"连坐": 谁漏评, 那笔�
 > 下限(50 行)已随 26-11-08-1240 D9 退役: 「5 行小改正文写一句 Review: 见报告」不再是无 trailer 义务
 > 的通路 —— 可评行数 >0 就得写全字段 trailer(小提交与修复增量两条政策缝一并闭合, 2026-11-08 拍板)。
 
+## 自查判据(`· 自查 <N> 行`, 计划 26-11-29-0135 D2/D8)
+
+`Review:` 行出现 `· 自查 <N> 行` 时, 在判据 2 全链(行数 ±0 / 字段齐 / 检 P/T / 派发 / 轮 / 基)都
+通过之后**追加**机检: N 是修复轮自查声称的增量, 必须与 `review.pack` 现算(本批首轮评审快照树 →
+当前工作树, 单点 review_snapshot)一致 —— 声明不是判据, pack 记录才是。字段**缺省时完全不影响**
+既有判定(老 trailer 向后兼容); 字段出现但形状不对(`· 自查 ?` / `· 自查 30` 缺「行」/ 漏 `·`
+分隔符)直接判红, 不许按缺省静默通过。在场判定只认「自查」后紧跟数字 / `?` / 以「行」收尾的字段
+尝试(范围描述里的 `自查判据` / `自查通道` 不算在场, 不误红)。`· 自查` 必须写在 `Review:` 同一行;
+写到正文其它行不参与机检、也不判红(不是合法声明)。逐条(任一命中即红, 顺序即优先级):
+
+1. trailer 的 `blocker N` ≥ 1 → 红: blocker 修复必须重派复评, 自查无效(D4);
+2. 无缓存记录(缓存文件不存在 / 本批无 pack 记录) → 红(fail-closed, 不猜「疑似首轮」);
+3. 缓存不可读/损坏(`corrupt`) / 本批基线失效(`baseline_invalid`) / 首轮(`first_round`) → 红;
+4. 记录的 `base_hash` ≠ 闸门现算 `batch_hash` → 红: 该记录描述的不是当前树状态(评审后又有改动),
+   pack 记录的增量对不上当前批, 重跑 pack 取新基;
+5. 记录里批级敏感面或红线非空 → 红(触安全敏感面/红线的批自查无效);
+6. 记录 `increment` 不可判定: None(快照捕获失败 / 上轮快照缺失)或非整数(bool/float/字符串等
+   缓存变体) → 红(不猜、不抛 TypeError);
+7. `increment > review_snapshot.SELFCHECK_LINE_LIMIT`(30 行, 取单点常量不抄字面量) → 红;
+8. 声明 N ≠ 记录 increment → 红(多报少报同罪: 声明必须等于实算)。
+
+全过放行, 通过说明带「自查 N 行」。失败行出路恒为: 重跑 `commands run review.pack` 取新基 +
+重派一轮复评。另有一条采集面防护: `· 自查 <N> 行` 本身形如 `<N> 行`, 采批行数前先把自查字段从
+trailer 剔除(剔除不依赖 `·`, 漏分隔符的 `自查 120 行` 同样剔除) —— 否则「没写批 `<N> 行`、只写了
+`自查 120 行`」会被冒名顶替成本批行数声明。
+
+## 信任模型(2026-11-29 评审裁决: 既定设计, 不修)
+
+自查凭据(`increment` / `sensitive` / `red` / `base_hash`)取自 clone 本地、gitignored 的
+`.review-cache/snapshot.json`, 与 trailer 自报**同权**: 本闸门是**记账闸门**不是质量闸门 —— 验的是
+「声明与 pack 现算记录一致」, 不是「记录本身可信」。有意伪造只需本地写盘, 等价于直接改 trailer /
+改闸门脚本本身, 不在本闸门防御面内(code-review skill ⑦)。评审 blocker「缓存可伪造」按此信任模型
+关闭(refute); 本轮只补 `base_hash` 漂移比对与 `increment` 类型守卫, 闭合**非伪造态**下的漂移/坏
+数据通路。缓存读取侧仅做健壮性守卫(resolve 后仍在仓库根内、≤8 MiB、坏结构判 corrupt), 不防伪。
+
 ## rc=3 待评审(2026-11-19, 预跑鸡生蛋收口)
 
 评审批次时序 = gate 预跑 → pack → 评审 → 写 trailer → commit: 预跑时刻评审**必然尚未发生**, trailer
@@ -89,6 +124,8 @@ from review_content import (  # noqa: E402
     numstat_batch,
     untracked_batch,
 )
+# 自查通道单点: 阈值常量、缓存路径与末条筛选复用 review_snapshot(pack 的写入方), 闸门不抄口径
+from review_snapshot import SELFCHECK_LINE_LIMIT, SNAPSHOT_REL, _read_entries, last_entry  # noqa: E402
 
 CEILING = 400  # 建议上限: 超过先拆批; 确实不可拆的残余批须 `· 派发 <K>` 且 K ≥ 2(计划 26-11-07-0441 D1)
 
@@ -137,6 +174,27 @@ PENDING_TRACE_PREFIX = "评审留痕[待评审]:"
 # [warn] 但 rc=0 放行, 绝不因它判红; 与「行数 ±0」的强校验刻意区分。
 FLUSH_PRESENT_RE = re.compile(r"·\s*齐平")
 FLUSH_RE = re.compile(r"·\s*齐平\s+([0-9a-f]{8})(?![0-9a-f])")
+
+# 自查字段(计划 26-11-29-0135 D2/D8): `· 自查 <N> 行`, N = 修复轮声称的自查增量。值正则 + 在场正则
+# 同 检/派发 风格 —— 出现但形状不对(骨架直贴 `自查 ?` / 漏「行」/ 漏 `·`)判红, 不按缺省静默通过。
+SELFCHECK_RE = re.compile(r"·\s*自查\s*(\d+)\s*行")
+# 在场判定收窄(2026-11-29 复评): 只认「自查」后紧跟数字 / `?` / 以「行」收尾的字段尝试。
+# 只认 `· 自查` 会漏掉漏分隔符的形态(`自查 120 行` 还会被 LINES_RE 当成批行数); 无条件认
+# 「自查」则会把范围描述(`Review: 自查通道修复 · …`)拉进机检误判形状红。`自查判据`/`自查通道`
+# 不在场, `自查 12 行`(漏 `·`)与中文数字变体 `自查 三十 行` 仍在场, 由 _selfcheck_fail 首个分支判红。
+SELFCHECK_PRESENT_RE = re.compile(r"自查\s*(?:\d|\?|行|[^\s·]+\s*行)")
+# 采集面防护: 采批 `<N> 行` 之前把自查字段整段剔除 —— `· 自查 30 行` 自身也匹配 LINES_RE, 不剔除
+# 则「没写批行数、只写了自查」会被冒名顶替成本批行数声明。剔除不依赖 `·`: 漏分隔符的
+# `自查 120 行` 同样要被剔除, 否则会以批行数身份漏过形状校验。
+SELFCHECK_FIELD_RE = re.compile(r"自查\s*\d+\s*行")
+
+# 自查失败的统一出路(计划 26-11-29-0135 D8): 声明与 pack 现算对不上时只能重取新基 + 重派复评。
+SELFCHECK_NEXT_STEPS = "出路: 重跑 commands run review.pack 取新基 + 重派复评(自查通道已关闭)"
+
+# 缓存读取上限(2026-11-29 评审): 闸门只读 clone 本地缓存, 但该目录可被 junction/符号链接指向
+# 仓库外或塞入超大文件 —— 读前 resolve 并确认仍在仓库根内, 再按大小设上限; 越界/超限按 corrupt
+# 走既有红行, 不把提交闸门卡在读入/解析上。只改闸门读侧, 不动 review_snapshot 的写入面。
+SNAPSHOT_MAX_BYTES = 8 * 1024 * 1024
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
@@ -208,7 +266,95 @@ def _skeleton(count: int) -> str:
             "入池 ? · 检 ?/? · 基 ? · 派发 ?")
 
 
-def decide(count: int, sensitive: list[str], message: str, base_hash: str | None = None) -> tuple[bool, str]:
+def _snapshot_unsafe(root: Path) -> bool:
+    """缓存读取守卫(2026-11-29 评审): resolve 后须仍在仓库根内, 且大小 ≤ SNAPSHOT_MAX_BYTES。
+
+    命中返回 True(调用方按 corrupt 走既有红行); 文件不存在返回 False —— 那是「本批无 pack 记录」,
+    交给 _read_entries/last_entry 的缺省语义, 不冒充损坏。不做内容解析, 不动 review_snapshot 的
+    写入面。OSError 一律按不安全(fail-closed), 不把提交闸门卡在读入/解析上。
+    """
+    path = root / SNAPSHOT_REL
+    try:
+        if not path.exists():
+            return False
+        resolved = path.resolve()
+        root_resolved = root.resolve()
+        if resolved != root_resolved and root_resolved not in resolved.parents:
+            return True
+        return resolved.stat().st_size > SNAPSHOT_MAX_BYTES
+    except OSError:
+        return True
+
+
+def _corrupt_selfcheck_record() -> dict:
+    """缓存不可读/损坏时的包装记录(与 review_snapshot 正常记录同形状, 只置 corrupt)。"""
+    return {"anchor": None, "base_hash": None, "tree": None, "increment": None,
+            "first_round": False, "corrupt": True, "baseline_invalid": False,
+            "sensitive": [], "red": []}
+
+
+def _selfcheck_fail(line: str, blocker: int, record: dict | None,
+                    base_hash: str | None = None) -> str | None:
+    """`· 自查 <N> 行` 的机检(计划 26-11-29-0135 D2/D8) —— 返回失败原因或 None(通过)。
+
+    只在原有判据全过之后调用。record 来自 review_snapshot 的本批末条快照(pack 现算事实), None =
+    无缓存记录; 缓存文件层面损坏时 main 传一个带 corrupt 标志的包装。base_hash = 闸门重算的当前批
+    哈希(与 trailer `· 基` 比对用的是同一个值), 记录里的 `base_hash` 必须与它一致, 否则该记录描述的
+    不是当前树状态(评审后又有改动) —— fail-closed 判红。顺序即优先级(模块头「自查判据」节): 形状 →
+    blocker → 无记录 → 损坏/失效/首轮 → 记录基哈希 → 敏感面/红线 → 增量不可判定(含类型守卫) →
+    超阈值 → 声明≠实算。任何一条都不存在「猜一个放行」的分支: 判不了就红。
+    """
+    field = SELFCHECK_RE.search(line)
+    if field is None:
+        return ("`· 自查` 字段形状不对(应为 `· 自查 <N> 行`, N 为数字) —— " + SELFCHECK_NEXT_STEPS)
+    declared = int(field.group(1))
+    if blocker >= 1:
+        return (f"本批有 blocker 修复({blocker} 条), `· 自查` 无效 —— blocker 修复必须重派复评; "
+                + SELFCHECK_NEXT_STEPS)
+    if record is None:
+        return ("`· 自查` 无 pack 快照记录(缓存不存在/不可读, 或本批没有 pack 记录) —— "
+                "fail-closed 判红, 不猜增量; " + SELFCHECK_NEXT_STEPS)
+    if record.get("corrupt"):
+        return ("快照缓存损坏, `· 自查` 无法机检 —— fail-closed 判红; " + SELFCHECK_NEXT_STEPS)
+    if record.get("baseline_invalid"):
+        return ("本批增量基线已失效(缓存曾损坏, 换锚点前不重建), `· 自查` 无效 —— "
+                + SELFCHECK_NEXT_STEPS)
+    if record.get("first_round"):
+        return ("本批只有首轮快照(修复后无增量可核对), 自查通道不适用 —— " + SELFCHECK_NEXT_STEPS)
+    if base_hash is not None and record.get("base_hash") != base_hash:
+        # 记录里的基哈希 ≠ 闸门现算的当前批哈希 = 该记录描述的不是当前树(评审后又有改动) ——
+        # 它的 increment 不可用于核对当前 trailer; fail-closed, 出路是重跑 pack。
+        return ("记录对应的树不是当前批(评审后有新改动), `· 自查` 无效 —— "
+                + SELFCHECK_NEXT_STEPS)
+    sens = record.get("sensitive") or []
+    red = record.get("red") or []
+    if sens or red:
+        parts = []
+        if red:
+            parts.append(f"触红线: {'、'.join(red[:3])}")
+        if sens:
+            parts.append(f"触安全敏感面: {'、'.join(sens[:3])}")
+        return ("; ".join(parts) + " —— 该批 `· 自查` 无效, 必须重派复评; " + SELFCHECK_NEXT_STEPS)
+    increment = record.get("increment")
+    if increment is None:
+        return ("增量不可判定(pack 快照捕获失败或上轮快照缺失), `· 自查` 无法核对 —— "
+                + SELFCHECK_NEXT_STEPS)
+    # 类型守卫(2026-11-29 评审): bool 是 int 子类(True > 30 为 False 且 1 != True 为 False), 字符串
+    # 比较会抛 TypeError 直穿顶层 —— 非「整数且非 bool」一律按增量不可判定走既有红行, 不崩栈。
+    if not isinstance(increment, int) or isinstance(increment, bool):
+        return (f"增量不可判定(pack 记录增量类型非法: {type(increment).__name__}), `· 自查` 无法核对 —— "
+                + SELFCHECK_NEXT_STEPS)
+    if increment > SELFCHECK_LINE_LIMIT:
+        return (f"pack 现算增量 {increment} 行 > 自查阈值 {SELFCHECK_LINE_LIMIT} 行 —— "
+                "超线不得自查; " + SELFCHECK_NEXT_STEPS)
+    if declared != increment:
+        return (f"`· 自查 {declared} 行` ≠ pack 现算增量 {increment} 行 —— 声明必须等于实算"
+                "(多报少报同罪); " + SELFCHECK_NEXT_STEPS)
+    return None
+
+
+def decide(count: int, sensitive: list[str], message: str, base_hash: str | None = None,
+           selfcheck: dict | None = None) -> tuple[bool, str]:
     """纯判定: (是否通过, 失败原因/通过说明)。顺序即优先级, 见模块头「判据」。
 
     全轮累计口径(计划 26-11-08-1240 D7): trailer 里的 修/入池/检 P/T 申报的是**本批修复循环所有
@@ -219,6 +365,10 @@ def decide(count: int, sensitive: list[str], message: str, base_hash: str | None
     哈希; 消息带 `Review:` trailer 时 main 恒传入, trailer 的 `· 基` 与它比对, 不一致判红(D6: 评审
     后有新改动)。None = 不比对(消息无 trailer 的调用面; 单测直调 decide 时不传即跳过比对, 生产
     面不存在 —— batch_base_hash 算不了会直接 SystemExit(2), 不会静默变 None)。
+    selfcheck: `· 自查 <N> 行` 的机检输入(review_snapshot 本批末条记录; None = 无缓存记录)。仅在
+    消息里真的写了自查字段时才被使用(未写 = 老 trailer, 判定完全不变); 生产面由 main 在消息含
+    「自查」时读缓存传入, 单测直调可注入任意记录。记录里的 `base_hash` 与传入的 base_hash 比对
+    (不一致 = 记录不是当前树的, 判红; base_hash=None 时跳过, 单测面兼顾旧调用习惯)。
     50 行下限已退役(D9): 可评行数 >0 即须 trailer, 实算恒 0(纯记账类/生成物, 及 0 行二进制改动
     —— numstat 对二进制计 0)且消息无 `Review:` trailer 才静默; 带 trailer 的 0 行批不短路, 照走
     全链校验, `· 基` 比对可达(issue 26-11-08-1701: 二进制改动的实算恒 0, 基比对是它唯一的机检面)。
@@ -232,6 +382,9 @@ def decide(count: int, sensitive: list[str], message: str, base_hash: str | None
     review = REVIEW_LINE_RE.search(message)
     if review:
         line = review.group(1)
+        # 采批行数用剔除自查字段后的副本(模块头「自查判据」末段): `· 自查 30 行` 也匹配 LINES_RE,
+        # 不剔除的话「没写批 `<N> 行`、只写了自查」会被当成批声明放行(采集污染), 其余字段仍读原行。
+        batch_line = SELFCHECK_FIELD_RE.sub("", line)
         if count > CEILING:
             # 超限判据只认派发(0441 D1): `· 分面` 降级为信息字段(D8), 不再是合法通路 —— 原「分面」条件已删。
             dispatch = DISPATCH_RE.search(line)
@@ -241,7 +394,7 @@ def decide(count: int, sensitive: list[str], message: str, base_hash: str | None
                     "确实不可拆的残余批须多派一轮: trailer 记 `· 派发 <K>`(要求 派发 ≥ 2; `· 分面` 只是"
                     "信息字段) —— " + _skeleton(count)
                 )
-        declared = LINES_RE.search(line)
+        declared = LINES_RE.search(batch_line)
         if not declared:
             return False, (
                 f"`Review:` 行缺 `<N> 行` 声明(实算 {count} 行) —— 按 code-review skill 第 7 步的格式补齐"
@@ -301,6 +454,14 @@ def decide(count: int, sensitive: list[str], message: str, base_hash: str | None
                 f"`· 基 {declared_base.group(1)}` ≠ 闸门重算的整批过滤 diff 哈希 {base_hash} —— "
                 "评审后有新改动 —— 重跑 commands run review.pack 取新基并补一轮复评"
             )
+        if SELFCHECK_PRESENT_RE.search(line):
+            # 自查机检(计划 26-11-29-0135 D2/D8): 原有判据全过之后才判 —— 声明与 pack 现算的修复
+            # 增量必须一致, 且失败行一律给出路。字段缺省不进这里(老 trailer 判定不变)。在场判定已
+            # 收窄(见常量注释): 有字段尝试但非合法字段 → _selfcheck_fail 首分支给形状红。
+            verdict = _selfcheck_fail(line, fixed["blocker"], selfcheck, base_hash)
+            if verdict is not None:
+                return False, verdict
+            return True, f"已评审 {count} 行(自查 {int(SELFCHECK_RE.search(line).group(1))} 行)"
         return True, f"已评审 {count} 行"
 
     skip = SKIP_LINE_RE.search(message)
@@ -385,7 +546,17 @@ def main(argv: list[str] | None = None) -> int:
     # git diff) —— 无 trailer 的 0 行静默短路与 Skip/未留痕分支用不到它; 0 行带 trailer 的批仍要
     # 算(issue 26-11-08-1701: 此类批不走短路, 基比对必须可达)。
     batch_hash = batch_base_hash(root, base) if REVIEW_LINE_RE.search(msg) else None
-    ok, why = decide(count, sensitive, msg, base_hash=batch_hash)
+    # 自查机检(计划 26-11-29-0135 D8): 只在消息真写了「自查」时才读缓存(老 trailer 零成本、零行为变化)。
+    # 读取先过健壮性守卫(resolve 在仓库根内 + 8 MiB 上限, 2026-11-29 评审), 越界/超限按 corrupt 判红;
+    # 非损坏分支直接调 review_snapshot.last_entry(本批末条口径单点, 不自行复写筛选)。
+    selfcheck = None
+    if "自查" in msg:
+        if _snapshot_unsafe(root):
+            selfcheck = _corrupt_selfcheck_record()
+        else:
+            _, corrupt = _read_entries(root)
+            selfcheck = _corrupt_selfcheck_record() if corrupt else last_entry(root, base)
+    ok, why = decide(count, sensitive, msg, base_hash=batch_hash, selfcheck=selfcheck)
     warn = flush_field_warn(msg)
     if warn:
         # 弱校验的让步输出(计划 26-11-07-0201 落点 3): 不改判定, 只提醒字段写坏了 —— 判定仍由 decide 独立给

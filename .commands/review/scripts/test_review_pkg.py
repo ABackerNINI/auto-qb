@@ -26,8 +26,8 @@
 - SnapshotTest        修复循环增量快照(review_snapshot, 计划 26-11-29-0135): 首轮无上轮快照 -> 自查通道不适用 + 缓存记录结构(anchor/tree 40hex/increment None/first_round) + 快照树不含 .review-cache/(ls-tree 负例); 第二轮现算修复增量 1 行 -> 允许自查; 缓存自身不计入评审规模(.review-cache/ 排除面) + .gitignore 排除层(缓存不进规模/未跟踪面, git status 无缓存条目; 中性被忽略路径 ignored-dir/x.py 不计行不入清单, 钉 git --exclude-standard); 增量 40 行 -> 关闭(超 30 行) + 阈值边界(30 行允许/31 行关闭); 批级敏感面(password 行)-> 关闭并点名文件; 批级红线(config.yml)-> 关闭; 累计口径防洗(blocker 钉面: 40 行判关闭后重跑仍 40、补 1 行 -> 41 仍关闭); 无改动重跑 -> 增量 0 允许; 缓存损坏 -> fail-closed 且本批基线永久失效到换锚点(连续重跑仍关闭, 换锚点回首轮: 首轮/不适用 + first_round=True/baseline_invalid=False); 捕获失败条目不毒化链(基线取首条有效树) + 基线树对象失效 -> 增量真实不可判定(不可用/关闭); 换锚点 -> 首轮; 记账类/生成物(gen_all --list 清单面)补写不产生增量
 - CheckTest           PASS(rc=0); 幻觉引文/超窗/缺字段/坏枚举/过短引文/非字符串字段/缺文件 REFUTE(rc=1); 窗口边界与 --window; stdin; 根外与穿越 REFUTE; 快照 root(无 .git)放行; 非 UTF-8 兜底; 行注入单行化; 非 JSON/非数组/非 UTF-8 输入 rc=2; 空数组 rc=0; 元素非对象 rc=1
 - BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值; generated_paths 优先 gen_all --list 清单(反斜杠归一)
-- TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基复评」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过)
-- TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过)
+- TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基复评」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 30 过 31 红/触安全敏感面红/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与 `· 轮`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截)
+- TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录)
 """
 
 from __future__ import annotations
@@ -1836,8 +1836,9 @@ class TraceDecideTest(unittest.TestCase):
     def setUpClass(cls):
         cls.mod = _load_trace()
 
-    def _decide(self, count: int, msg: str, sensitive=(), base_hash: str | None = None):
-        return self.mod.decide(count, list(sensitive), msg, base_hash=base_hash)
+    def _decide(self, count: int, msg: str, sensitive=(), base_hash: str | None = None,
+                selfcheck: dict | None = None):
+        return self.mod.decide(count, list(sensitive), msg, base_hash=base_hash, selfcheck=selfcheck)
 
     def test_no_pending_change_passes(self):
         self.assertTrue(self._decide(0, "")[0])
@@ -2090,6 +2091,241 @@ class TraceDecideTest(unittest.TestCase):
         """`· 轮` 与 `· 派发` 同现且值均合法 -> 放行(形状组合: 轮=修复轮数与派发=首轮派遣正交, D7/F4)。"""
         ok, _ = self._decide(800, "Review: S3 · 800 行 · blocker 0 · 修 1 · 入池 1 · 检 2/2 · 基 a1b2c3d4e5f6 · 派发 2 · 轮 2\n")
         self.assertTrue(ok)
+
+    # ---- `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8) ----
+    # record = review_snapshot 本批末条快照(pack 现算事实); 直调 decide 注入, 顺序与模块头「自查判据」同。
+
+    SC_BASE = "Review: S3 · 120 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · 基 a1b2c3d4e5f6"
+
+    def _rec(self, **kw) -> dict:
+        rec = {
+            "anchor": "a" * 40, "base_hash": "a1b2c3d4e5f6", "tree": "b" * 40,
+            "increment": 12, "first_round": False, "corrupt": False,
+            "baseline_invalid": False, "sensitive": [], "red": [],
+        }
+        rec.update(kw)
+        return rec
+
+    def test_selfcheck_all_green_passes(self):
+        """声明 == pack 现算增量且批未触面、无 blocker → 放行, 通过说明带「自查 N 行」。"""
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec())
+        self.assertTrue(ok, why)
+        self.assertIn("自查 12 行", why)
+
+    def test_selfcheck_limit_boundary(self):
+        """阈值边界取 review_snapshot.SELFCHECK_LINE_LIMIT(30): 30 行允许, 31 行判红并给出路。"""
+        ok, _ = self._decide(120, self.SC_BASE + " · 自查 30 行\n", selfcheck=self._rec(increment=30))
+        self.assertTrue(ok)
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 31 行\n", selfcheck=self._rec(increment=31))
+        self.assertFalse(ok)
+        self.assertIn("30 行", why)
+        self.assertIn("重派复评", why)
+
+    def test_selfcheck_sensitive_batch_red(self):
+        """批级敏感面非空 → 自查无效(与 pack 判定行同源: 触面批必须重派复评)。"""
+        ok, why = self._decide(
+            120, self.SC_BASE + " · 自查 3 行\n",
+            selfcheck=self._rec(increment=3, sensitive=["src/auth_token.py"]),
+        )
+        self.assertFalse(ok)
+        self.assertIn("安全敏感面", why)
+        self.assertIn("src/auth_token.py", why)
+        self.assertIn("重跑 commands run review.pack", why)
+
+    def test_selfcheck_red_line_batch_red(self):
+        """批级红线非空 → 自查无效(一票否决)。"""
+        ok, why = self._decide(
+            120, self.SC_BASE + " · 自查 3 行\n", selfcheck=self._rec(increment=3, red=["config.yml"])
+        )
+        self.assertFalse(ok)
+        self.assertIn("红线", why)
+        self.assertIn("config.yml", why)
+
+    def test_selfcheck_blocker_fix_red(self):
+        """trailer 的 blocker ≥ 1 → 自查无效(blocker 修复必须复评, D4), 即使增量很小。"""
+        msg = "Review: S3 · 120 行 · blocker 1 · 修 1 · 入池 0 · 检 1/1 · 基 a1b2c3d4e5f6 · 自查 12 行\n"
+        ok, why = self._decide(120, msg, selfcheck=self._rec())
+        self.assertFalse(ok)
+        self.assertIn("blocker", why)
+        self.assertIn("重派复评", why)
+
+    def test_selfcheck_without_cache_red(self):
+        """selfcheck=None(缓存缺失/不可读/本批无 pack 记录) → fail-closed 判红, 不猜增量。"""
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n")
+        self.assertFalse(ok)
+        self.assertIn("fail-closed", why)
+        self.assertIn("重跑 commands run review.pack", why)
+
+    def test_selfcheck_malformed_shape_red(self):
+        """字段在场但形状不对(`自查 ?` / 漏「行」) → 判红, 不按缺省静默通过。"""
+        for bad in ("自查 ?", "自查 30", "自查 三十 行"):
+            ok, why = self._decide(120, self.SC_BASE + f" · {bad}\n", selfcheck=self._rec())
+            self.assertFalse(ok, bad)
+            self.assertIn("形状不对", why)
+
+    def test_selfcheck_declared_mismatch_red(self):
+        """声明 N ≠ pack 现算增量 → 判红(多报少报同罪, 两个方向都钉)。"""
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 20 行\n", selfcheck=self._rec(increment=12))
+        self.assertFalse(ok)
+        self.assertIn("≠ pack 现算增量 12 行", why)
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 5 行\n", selfcheck=self._rec(increment=12))
+        self.assertFalse(ok)
+        self.assertIn("≠ pack 现算增量 12 行", why)
+
+    def test_selfcheck_first_round_red(self):
+        """本批无首轮评审快照(first_round) → 自查不适用, 判红。"""
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec(first_round=True))
+        self.assertFalse(ok)
+        self.assertIn("首轮", why)
+
+    def test_selfcheck_corrupt_cache_red(self):
+        """缓存损坏 → 判红(不把「读不出」当成「没记录所以放行」)。"""
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec(corrupt=True))
+        self.assertFalse(ok)
+        self.assertIn("损坏", why)
+
+    def test_selfcheck_baseline_invalid_red(self):
+        """本批基线永久失效(baseline_invalid) → 判红(重跑 pack 不恢复, 只能复评)。"""
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n",
+                               selfcheck=self._rec(baseline_invalid=True))
+        self.assertFalse(ok)
+        self.assertIn("基线", why)
+
+    def test_selfcheck_increment_none_red(self):
+        """增量不可判定(increment=None) → 判红。"""
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec(increment=None))
+        self.assertFalse(ok)
+        self.assertIn("增量不可判定", why)
+
+    def test_selfcheck_absent_keeps_legacy_verdict(self):
+        """字段缺省 → 完全不参与判定(老 trailer 向后兼容), 即使 record 是坏的也不影响。"""
+        ok, why = self._decide(120, self.SC_BASE + "\n", selfcheck=self._rec(corrupt=True))
+        self.assertTrue(ok, why)
+        self.assertNotIn("自查", why)
+
+    def test_selfcheck_field_does_not_pollute_line_count(self):
+        """采集面防护: `· 自查 120 行` 不得冒名顶替批 `<N> 行` 声明, 也不得改写真行数比对。
+
+        没有这条防护时 LINES_RE(re.search 取首个 `<N> 行`)会把 `自查 120 行` 当成批声明: 第一例
+        (没写批行数、只写自查 120, 实算 120)会被放行成假绿; 第三例(实算 100)失败文案会报成 120。
+        """
+        no_decl = "Review: S3 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 a1b2c3d4e5f6 · 自查 120 行\n"
+        ok, why = self._decide(120, no_decl, selfcheck=self._rec(increment=120))
+        self.assertFalse(ok)
+        self.assertIn("缺 `<N> 行`", why)
+        # 真行数在场: 取的是 120(不是自查的 12), 声明与实算都按真行数判
+        ok, why = self._decide(100, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec())
+        self.assertFalse(ok)
+        self.assertIn("声明 120 行 ≠ 实算 100 行", why)
+        ok, _ = self._decide(120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec())
+        self.assertTrue(ok)
+
+    # ---- 2026-11-29 评审补: base_hash 漂移 / 类型守卫 / 在场收窄 / 离行不判红 / 优先级 / 共存 / 缓存守卫 ----
+
+    def test_selfcheck_record_base_hash_mismatch_red(self):
+        """记录 base_hash ≠ 闸门现算 batch_hash: 记录描述的不是当前树(评审后又有改动) → 判红。
+
+        判据落在 decide/_selfcheck_fail 内, 直调即钉; 文案须含「记录对应的树不是当前批」与重跑出路。
+        """
+        ok, why = self._decide(
+            120, self.SC_BASE + " · 自查 12 行\n", base_hash="a1b2c3d4e5f6",
+            selfcheck=self._rec(base_hash="ffffffffffff"),
+        )
+        self.assertFalse(ok)
+        self.assertIn("记录对应的树不是当前批", why)
+        self.assertIn("重跑 commands run review.pack", why)
+        # 记录基哈希与闸门一致时照常放行(正面: 比对不是无条件拒绝)
+        ok, why = self._decide(
+            120, self.SC_BASE + " · 自查 12 行\n", base_hash="a1b2c3d4e5f6", selfcheck=self._rec()
+        )
+        self.assertTrue(ok, why)
+
+    def test_selfcheck_increment_non_int_type_red_without_crash(self):
+        """increment 类型守卫: bool(True 是 int 子类)/float/字符串 → 增量不可判定红, 不抛 TypeError。"""
+        for bad in (True, False, "5", 1.5, {"n": 12}):
+            ok, why = self._decide(
+                120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec(increment=bad)
+            )
+            self.assertFalse(ok, f"{bad!r} 应判红")
+            self.assertIn("增量不可判定", why)
+            self.assertIn("重跑 commands run review.pack", why)
+
+    def test_selfcheck_missing_dot_shape_red(self):
+        """漏 `·` 分隔符的 `自查 12 行` → 形状红(在场判定放宽到行内含 `自查`)。"""
+        ok, why = self._decide(120, self.SC_BASE + " 自查 12 行\n", selfcheck=self._rec())
+        self.assertFalse(ok)
+        self.assertIn("形状不对", why)
+        # 采集面同口径: 只有 `自查 120 行`(无批 `<N> 行`)时它被剔除, 不得冒名顶替批行数
+        no_decl = "Review: S3 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 a1b2c3d4e5f6 自查 120 行\n"
+        ok, why = self._decide(120, no_decl, selfcheck=self._rec(increment=120))
+        self.assertFalse(ok)
+        self.assertIn("缺 `<N> 行`", why)
+
+    def test_selfcheck_scope_word_not_misread(self):
+        """范围描述里的「自查」不是字段: `自查判据` / `自查通道修复` 不拉进机检, 不误判形状红。
+
+        传 corrupt 记录: 若在场判定过宽(只要行内含 `自查`), 会进 _selfcheck_fail 判红 —— 本用例
+        即锁住收窄后的在场正则(自查后须紧跟数字/`?`/以「行」收尾)。
+        """
+        for body in (
+            "Review: 自查判据 · 120 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · 基 a1b2c3d4e5f6\n",
+            "Review: 自查通道修复 · 120 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · 基 a1b2c3d4e5f6\n",
+        ):
+            ok, why = self._decide(120, body, selfcheck=self._rec(corrupt=True))
+            self.assertTrue(ok, why)
+            self.assertNotIn("自查", why)  # 通过说明不带自查, 证明未进自查通道
+
+    def test_selfcheck_offline_line_ignored(self):
+        """写到 Review 行之外的 `· 自查 12 行` 不参与机检、也不判红(不是合法声明, 机检无收益)。"""
+        ok, why = self._decide(120, self.SC_BASE + "\n· 自查 12 行\n", selfcheck=self._rec(corrupt=True))
+        self.assertTrue(ok, why)
+
+    def test_selfcheck_blocker_priority_over_missing_or_corrupt_record(self):
+        """blocker 判据先于记录检查: blocker 1 + 无记录 / corrupt 记录, 文案都必须落在 blocker。"""
+        msg = "Review: S3 · 120 行 · blocker 1 · 修 1 · 入池 0 · 检 1/1 · 基 a1b2c3d4e5f6 · 自查 12 行\n"
+        for rec in (None, self._rec(corrupt=True)):
+            ok, why = self._decide(120, msg, selfcheck=rec)
+            self.assertFalse(ok)
+            self.assertIn("blocker", why)
+            self.assertNotIn("无 pack 快照记录", why)
+            self.assertNotIn("损坏", why)
+
+    def test_selfcheck_zero_increment_passes(self):
+        """0/0 边界: 声明 0 行且 pack 现算增量 0 → 放行(不是「假字段」)。"""
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 0 行\n", selfcheck=self._rec(increment=0))
+        self.assertTrue(ok, why)
+        self.assertIn("自查 0 行", why)
+
+    def test_selfcheck_coexists_with_round_and_flush(self):
+        """共存形态: `· 轮 2 · 自查 12 行 · 齐平 abcdef12` 与自查在 `· 轮` 之前, 均放行且无 [warn]。"""
+        for msg in (
+            self.SC_BASE + " · 轮 2 · 自查 12 行 · 齐平 abcdef12\n",
+            self.SC_BASE + " · 自查 12 行 · 轮 2\n",
+        ):
+            ok, why = self._decide(120, msg, selfcheck=self._rec())
+            self.assertTrue(ok, why)
+            self.assertIsNone(self.mod.flush_field_warn(msg))
+
+    def test_snapshot_guard_small_cache_ok(self):
+        """缓存守卫正面: 仓库内正常小缓存 → 不拦截(False), 允许后续正常解析。"""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            cache = root / ".review-cache"
+            cache.mkdir()
+            (cache / "snapshot.json").write_text('{"entries": []}', encoding="utf-8")
+            self.assertFalse(self.mod._snapshot_unsafe(root))
+            # 文件不存在是「无记录」不是「损坏」: 守卫同样放行
+            self.assertFalse(self.mod._snapshot_unsafe(root / "absent"))
+
+    def test_snapshot_guard_oversize_blocks(self):
+        """缓存守卫负面: 同路径写成 > 8 MiB(字面量, 不跟常量走) → True; 把上限改大即会红。"""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            cache = root / ".review-cache"
+            cache.mkdir()
+            with open(cache / "snapshot.json", "wb") as fh:
+                fh.truncate(8 * 1024 * 1024 + 1)  # 8 MiB 上限的字面量钉面: 常量改大时本用例必须红
+            self.assertTrue(self.mod._snapshot_unsafe(root))
 
     def test_generated_and_bookkeeping_are_not_counted(self):
         self.assertFalse(self._counted("memory-bank/pitfalls/_index.md", set()))
@@ -2430,6 +2666,59 @@ class TraceGateTest(unittest.TestCase):
         msg = f"记账\n\nReview: 记账批 · 0 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 {base_hash}\n"
         proc = _run_trace(self.tmp, self._msg(msg))
         self.assertEqual(proc.returncode, 0, proc.stdout)
+
+    # ---- `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8): 闸门读 pack 写下的快照现算事实 ----
+
+    def test_selfcheck_trailer_accepted_with_pack_increment(self):
+        """两轮 pack(首轮立基线 → 追加 5 行)取到「允许」后, trailer 写 `· 自查 5 行` → rc=0。
+
+        端到端钉住 main 的读缓存面与 decide 的自查判据同源: 若 main 不读快照(selfcheck 恒 None)
+        或 anchor 取错(读不到本批记录), 这条合法自查会被 fail-closed 判红; 若声明与实算脱钩,
+        改口径(如拿本轮 pack 的增量冒充)也会红。
+        """
+        self._append(10)
+        first = _run_script("pack", "--root", str(self.tmp))
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self._append(5)
+        second = _run_script("pack", "--root", str(self.tmp))
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("自查通道: 允许", _line_of(second.stdout, "增量:"))
+        msg = (f"修\n\nReview: 本批 · 15 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · "
+               f"基 {self._batch_hash()} · 自查 5 行\n")
+        proc = _run_trace(self.tmp, self._msg(msg))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "")  # 通过仍静默(v3 契约不变)
+
+    def test_selfcheck_without_cache_blocks(self):
+        """删掉 .review-cache 后同一份 `· 自查 5 行` trailer → rc=1(fail-closed, 不猜增量)。"""
+        self._append(10)
+        self.assertEqual(_run_script("pack", "--root", str(self.tmp)).returncode, 0)
+        self._append(5)
+        self.assertEqual(_run_script("pack", "--root", str(self.tmp)).returncode, 0)
+        shutil.rmtree(self.tmp / ".review-cache")
+        msg = (f"修\n\nReview: 本批 · 15 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · "
+               f"基 {self._batch_hash()} · 自查 5 行\n")
+        proc = _run_trace(self.tmp, self._msg(msg))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("fail-closed", proc.stdout)
+        self.assertIn("review.pack", proc.stdout)
+
+    def test_selfcheck_stale_anchor_record_not_reused(self):
+        """锚点过滤负例(2026-11-29 评审 major): 记录落在锚点 A, 带 `Review:` 的提交把锚点推进到 B。
+
+        新批 `· 自查` 必须按 B 找记录 —— A 的记录不得被当成当前批事实(否则重取 entries[-1] 而
+        last_entry 失效时本用例仍绿)。断言文案是「无 pack 快照记录」, 且不是 A 记录的「首轮」红。
+        """
+        self.assertEqual(_run_script("pack", "--root", str(self.tmp)).returncode, 0)  # A 落首轮记录
+        self._append(1)
+        self._commit("推进锚点\n\nReview: 推进 · 1 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 0123456789ab\n")
+        self._append(5)
+        msg = (f"修\n\nReview: 本批 · 5 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · "
+               f"基 {self._batch_hash()} · 自查 5 行\n")
+        proc = _run_trace(self.tmp, self._msg(msg))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("无 pack 快照记录", proc.stdout)
+        self.assertNotIn("首轮", proc.stdout)  # 不是误用 A 的记录(那会报「只有首轮快照」)
 
     # ---- 齐平字段弱校验(计划 26-11-07-0201 落点 3): 不强制存在、不验真值, 只查格式; 异常仅 [warn] 不判红
 
