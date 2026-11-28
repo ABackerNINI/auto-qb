@@ -11,6 +11,10 @@
  * 与 --dur 无关 —— 太长会有"移开了还挂着"的粘滞感, 太短会进不去子面板。 */
 const SUB_CLOSE_DELAY_MS = 180;
 
+/* 打开目标文件夹: 超过这个时长还没拿到终态才亮 busy 条(<2s 完成全程零 toast)。
+ * 与后端 shell_timeout(8s)无关 —— 这里只是"点了没反应"的用户感知阈值。 */
+const OPEN_PATH_BUSY_AFTER_MS = 2000;
+
 /* 列风格五维的中文标签表(计划 26-11-20-0009 S2): 只服务写链 headMenuStyle<Dim> 的 toast 回执
  * —— 菜单项可见文案与色样的单点在 ctx-menus.html(逐项手写, 不数据驱动), 值域单点 =
  * app.js COLSTYLE_ENUMS; 这里只是 dim/value -> 文案的查表, 不得长出第二份枚举或第二份菜单项集。 */
@@ -474,23 +478,87 @@ window.AQB_MENU = {
       }
       this.openSub(name, ev, hostRef);
     },
-    /* FX-14: 打开目标文件夹 —— 路径由**服务端**从自己的快照派生(web.py /api/open-path),
+    /* FX-14 / S1.2: 打开目标文件夹 —— 路径由**服务端**从自己的快照派生(/api/open-path),
      * 前端只传 kind + 标识: 后端绝不接受客户端传路径(防"任意文件执行"), 且只允许目录/单文件种子的文件。
      * R10-10: 单文件种子返回 `select: true`(打开所在目录并**定位选中**该文件) —— 文案随之区分,
-     * 否则用户会以为"只是打开了文件夹"。 */
+     * 否则用户会以为"只是打开了文件夹"。
+     * S1.2 两段式三态: POST 即时回 {queued, cmd_id} -> waitCmd 等 deferred 终态;
+     *   <2s 完成全程零 toast; >2s 亮 busy 条; 终态先清定时器再归档 busy 另起结果条。
+     * 按 kind+id 幂等闸: 过闸即占闸, 唯一复位点在最外层 finally —— POST 慢 / 2s timer /
+     *   错误结算的空窗里连点都直接返回, 不新起第二条命令(dialogs_meta.js:7-15 纪律)。 */
     async openTargetPath(kind, id) {
       this.menu.visible = false;
       if (!id) return;
+      const gate = `${kind}:${id}`;
+      if (!this._openPathInflight) this._openPathInflight = new Set();
+      if (this._openPathInflight.has(gate)) return;
+      this._openPathInflight.add(gate);
+
+      let busyTimer = 0;
+      let busyRef = null;
+      /* 两段式收口: 先清 2s 定时器(<2s 完成时绝不让 busy 冒出来), 再归档 busy 另起结果条 */
+      const settle = async (toastKind, text, ms = null) => {
+        if (busyTimer) { clearTimeout(busyTimer); busyTimer = 0; }
+        if (busyRef) {
+          await this._settleRunningToast(busyRef, toastKind, text, ms);
+          busyRef = null;
+        } else if (text) {
+          this.toast(text, toastKind, ms);
+        }
+      };
+      const fail = async (msg) => {
+        await settle("error", `打开目标文件夹失败: ${msg}`);
+        /* 兜底在 busy 结算**之后**: copyText 自带 toast, 先发会叠在结果条前面 */
+        const path = this._openPathCandidate(kind, id);
+        if (path) this.copyText(path, "目标路径");
+      };
       try {
-        const r = await this.api("/api/open-path", {
-          method: "POST",
-          body: JSON.stringify(kind === "group" ? { kind: "group", key: id } : { kind: "torrent", hash: id }),
-        });
-        const how = r.select ? "已在文件夹中选中该文件" : "已打开目标文件夹";
-        this.toast(`${how}: ${r.opened}`, "ok", 3000);
-      } catch (e) {
-        if (!e.auth) this.toast("打开目标文件夹失败: " + e.message, "error", 8000);
+        busyTimer = setTimeout(() => {
+          busyTimer = 0;
+          if (!busyRef) busyRef = this._runningToast("打开目标文件夹…");
+        }, OPEN_PATH_BUSY_AFTER_MS);
+        try {
+          const r = await this.api("/api/open-path", {
+            method: "POST",
+            body: JSON.stringify(kind === "group" ? { kind: "group", key: id } : { kind: "torrent", hash: id }),
+          });
+          if (!r || !r.cmd_id) throw new Error("受理回执缺少 cmd_id");
+          const res = await this.waitCmd(r.cmd_id);
+          if (res.ok) {
+            const truth = res.truth || {};
+            const how = truth.select ? "已在文件夹中选中该文件" : "已打开目标文件夹";
+            await settle("ok", `${how}: ${truth.opened}`, 3000);
+          } else {
+            await fail(res.error || "执行失败");
+          }
+        } catch (e) {
+          if (e.auth) {
+            // 鉴权由统一收口处理(回登录): 不留假 busy, 也不叠第二条错误
+            if (busyTimer) { clearTimeout(busyTimer); busyTimer = 0; }
+            if (busyRef) await this._settleRunningToast(busyRef, "info", "");
+          } else {
+            await fail(e.message || "网络异常");
+          }
+        }
+      } finally {
+        if (busyTimer) clearTimeout(busyTimer);
+        this._openPathInflight.delete(gate);  // 唯一复位点
       }
+    },
+    /* 失败兜底复制的候选路径: 后端出于安全只收 kind+id, 目标路径取本地快照里与后端
+     * 同款优先级(content_path > root_path > save_path), 复制不触执行链路故安全。 */
+    _openPathCandidate(kind, id) {
+      const pick = (m) => m && (m.content_path || m.root_path || m.save_path || m.download_path || "");
+      if (kind === "group") {
+        const g = this._findGroup ? this._findGroup(id) : null;
+        const hashes = g ? (g.members || []).map((m) => m.hash) : [];
+        for (const h of hashes) {
+          const p = pick(this.memberByHash && this.memberByHash.get(h));
+          if (p) return p;
+        }
+        return (g && (g.save_path || g.key)) || "";
+      }
+      return pick(this.memberByHash && this.memberByHash.get(id));
     },
   },
 };
