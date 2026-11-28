@@ -5,144 +5,67 @@ license: MIT
 user-invocable: true
 ---
 
-# Gitmoji
+# Gitmoji 提交信息
 
-Generates commit messages that follow the [gitmoji](https://gitmoji.dev/) convention: every commit starts with an emoji that identifies the intent of the change at a glance. Given a diff, a list of staged files, or a plain description of a change, this skill picks the single most appropriate gitmoji and writes a concise, well-formed commit message around it.
+为提交挑 gitmoji 并按本项目口径成文。只产出消息文本,不执行任何 git 命令——消息由调用方写进`.git/COMMIT_MSG_AI.txt`,经`ship.commit`走闸门+提交+推送。提交信息格式单点=AGENTS.md「提交/PR」,本 skill 是挑 emoji 的单点。
 
-This skill **only generates the message** — it never runs `git commit` or any other git command. The output is a copyable message for the user to use.
+## 挑 emoji
 
-## When to Use This Skill
+从改动意图挑恰好一个:先查下表常见意图,命中不了再查[全集](references/gitmoji-reference.md)(官方 75 个)——更贴切的常在全集里(笔误 ✏️、非紧急小修 🩹、文件搬移 🚚)。全集也没有贴切的,回最接近的泛化意图(✨/🐛/♻️)。
 
-- User says "write a gitmoji commit", "gitmoji this change", or "add an emoji to my commit message"
-- User asks "which gitmoji should I use for this?"
-- User pastes a git diff or describes a change in a project that uses gitmoji-style commit history
-- User wants an expressive, scannable commit history using emojis
+|Emoji|意图|
+|---|---|
+|✨|新功能|
+|🐛|修 bug|
+|🚑️|生产紧急热修|
+|📝|文档增改|
+|♻️|重构(行为不变)|
+|✅|测试增改/通过|
+|⚡️|性能提升|
+|🎨|代码结构/格式|
+|🔥|删代码或文件|
+|🔒️|安全/隐私修复|
+|⬆️|升级依赖|
+|🔧|配置文件增改|
+|💄|UI/样式文件|
+|💥|破坏性变更|
+|🚨|修编译/linter 警告|
+|🌐|国际化/本地化|
+|⏪️|回退改动|
 
-**When not to use:** if the project follows plain [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, ...) without emojis, use the `conventional-commit` or `commit-message-storyteller` skill instead. If unsure which convention the project uses, ask the user to provide recent commit history (for example, the output of `git log --oneline -10`).
+细则:
 
-## Message Format
+- 具体压倒泛化:笔误 ✏️ 非 🐛,文件搬移 🚚 非 ♻️,非紧急小修 🩹 非 🐛。
+- 安全/隐私问题 🔒️ 压过 🐛;生产紧急才 🚑️,日常 bug 用 🐛。
+- 测试:✅ 增改/通过测试;🧪 仅故意失败的测试(如 TDD 红步)。
+- 结构/格式 🎨;UI/样式文件才 💄。
+- 回退 ⏪️ 概述点明被回退的提交;破坏性变更 💥 正文写明破坏面。
+- 一次提交一个 emoji,不叠用;两个意图并重取主导意图,关注点无关建议拆成多笔提交。
+- 意图真拿不准(同一改动可读作修复/重构/新功能)先问一句,不猜。
 
-The gitmoji specification:
+## 消息格式(项目口径)
 
-```
-<intention> [scope?][:?] <message>
-```
+首行`<gitmoji> <中文一句话概述>`,空行后正文写动机/取舍/影响/实测数字(提交那一刻实测);小改只写首行。
 
-- **intention** — exactly one gitmoji expressing the goal of the commit
-- **scope** *(optional)* — the section of the codebase affected, in parentheses
-- **message** — a brief imperative explanation of the change
+- gitmoji 用 Unicode 字符,不用 `:shortcode:`——消息机检按 Unicode emoji 比对,shortcode 首行直接判红。
+- gitmoji 与概述之间恰好一个半角空格(机检会归一,原样写对省一轮修正);正文与首行之间空一行。
 
-Examples:
+## 示例
 
-```
-✨ add multi-tenant support to the billing service
-🐛 (auth) prevent token refresh loop on expired sessions
-♻️ (api): extract pagination logic into shared helper
-```
-
-### Emoji Style: Unicode vs Shortcode
-
-Gitmoji supports two equivalent notations:
-
-| Style | Example | When to prefer |
-|-------|---------|----------------|
-| Unicode | `✨ add dark mode` | Default — renders everywhere, shorter subject line |
-| Shortcode | `:sparkles: add dark mode` | Platforms that render shortcodes (GitHub, GitLab) or teams that grep commit logs by code |
-
-**Match the repository's existing history.** If recent commits use `:sparkles:`-style shortcodes, generate shortcodes; otherwise default to unicode emojis.
-
-## How It Works
-
-### Step 1: Understand the Change
-
-Work from whatever the user provides:
-
-1. **A git diff** — read it and identify what changed and why
-2. **A list of staged/modified files** — infer intent from file names and paths
-3. **A plain description** — use it directly
-
-If the intent is genuinely ambiguous (e.g. "updated auth.js" could be a fix, a feature, or a refactor), ask one short clarifying question rather than guessing.
-
-### Step 2: Identify the Dominant Intent
-
-Determine the primary purpose of the change. Common intents and their gitmojis:
-
-| Emoji | Shortcode | Intent |
-|-------|-----------|--------|
-| ✨ | `:sparkles:` | Introduce new features |
-| 🐛 | `:bug:` | Fix a bug |
-| 🚑️ | `:ambulance:` | Critical hotfix |
-| 📝 | `:memo:` | Add or update documentation |
-| ♻️ | `:recycle:` | Refactor code (no behavior change) |
-| ✅ | `:white_check_mark:` | Add, update, or pass tests |
-| ⚡️ | `:zap:` | Improve performance |
-| 🎨 | `:art:` | Improve structure / format of the code |
-| 🔥 | `:fire:` | Remove code or files |
-| 🔒️ | `:lock:` | Fix security or privacy issues |
-| ⬆️ | `:arrow_up:` | Upgrade dependencies |
-| 🔧 | `:wrench:` | Add or update configuration files |
-| 💄 | `:lipstick:` | Add or update the UI and style files |
-| 💥 | `:boom:` | Introduce breaking changes |
-| 🚨 | `:rotating_light:` | Fix compiler / linter warnings |
-| 🌐 | `:globe_with_meridians:` | Internationalization and localization |
-
-This is only the most common subset — **always consult [`references/gitmoji-reference.md`](references/gitmoji-reference.md) for the full official list of 75 gitmojis** before settling on one; a more specific emoji often exists (e.g. 🩹 for a trivial fix, ✏️ for a typo, 🚚 for a file move).
-
-### Step 3: Pick Exactly One Emoji
-
-Rules for ambiguous cases:
-
-- **Specific beats generic** — a typo fix is ✏️, not 🐛; moving files is 🚚, not ♻️; a trivial non-critical fix is 🩹, not 🐛
-- **Tests:** ✅ for adding/updating passing tests; 🧪 only for intentionally failing tests (e.g. TDD red step)
-- **Fix vs hotfix:** 🚑️ only for urgent production fixes; everyday bug fixes are 🐛
-- **Security fix:** 🔒️ wins over 🐛 when the bug is a security issue
-- **Formatting-only changes:** 🎨 for code structure/formatting; 💄 only for UI/style files (CSS, themes)
-- **One emoji per commit** — never stack emojis; if two intents feel equally dominant, see mixed changes below
-
-### Step 4: Write the Message
-
-- Imperative mood: "add", "fix", "remove" — not "added" or "fixes"
-- Keep the subject line under 72 characters including the emoji
-- Lowercase start, no trailing period
-- Add a scope in parentheses when the project's history uses scopes
-- Add a body (separated by a blank line) only when the *why* is not obvious from the subject
-
-### Step 5: Output
-
-Produce the commit message in a copyable code block, followed by one line explaining why that gitmoji was chosen. Do **not** execute `git commit`.
-
-**Example output:**
+首行(本项目真实提交):
 
 ```
-🐛 (auth) prevent token refresh loop on expired sessions
-
-Expired sessions triggered a refresh that failed validation and
-re-triggered itself, crashing the app. A recursion guard now aborts
-the cycle and returns a clean 401.
+✨ 客户机无本地 docker 引擎时 testbed 自动回落远程宿主机
+🔧 机检硬化:SKILL_CAPS 13 件入册锁值 + issue 1931 认领 Done
+✅ 补 Web 鉴权分支契约守阵
 ```
 
-> **Why 🐛:** the change corrects incorrect runtime behavior — a bug fix, not urgent enough for 🚑️.
+带正文(动机/取舍/影响/实测;2b04f983 正文节选改写):
 
-## Edge Cases
-
-| Situation | How to Handle |
-|-----------|---------------|
-| Mixed changes (e.g. feature + refactor in one diff) | Pick the emoji for the *dominant* intent, and suggest splitting into separate commits if the concerns are unrelated |
-| Breaking change | Use 💥 as the intention and describe the break in the body |
-| Revert | ⏪️ with a subject referencing the reverted commit |
-| Merge commit | 🔀 `merge branch '<name>' into <target>` |
-| Initial commit | 🎉 `begin project` |
-| Work in progress | 🚧 with a clear note of what remains |
-| No matching emoji feels right | Re-scan the [full reference](references/gitmoji-reference.md); if still nothing fits, fall back to the closest generic intent (✨, 🐛, or ♻️) |
-
-## Quick Reference
-
-```bash
-# Get your staged diff to paste into Copilot
-git diff --staged
-
-# Check which emoji style the repo already uses
-git log --oneline -10
 ```
+📝 memory-bank skill 瘦身:11,093→9,993 字符,cap 15000→11500
 
-See [`references/gitmoji-reference.md`](references/gitmoji-reference.md) for the complete official gitmoji list.
+动机: 每会话开工+收尾整读,加载税 T0,先瘦它。
+影响: T0 加载税降 10.1%;cap 下调至瘦后实测+15.3%(取整到百,只紧不松)。
+实测: doc.caps PASS 余量 1507;test_memory_bank_docs 47 passed。
+```

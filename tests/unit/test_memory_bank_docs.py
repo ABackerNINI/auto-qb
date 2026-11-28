@@ -349,7 +349,7 @@ def test_skill_caps_values_are_locked() -> None:
         ".agents/skills/create-issue/SKILL.md": 7400,
         ".agents/skills/deps-upgrade/SKILL.md": 4000,
         ".agents/skills/docs-sync-audit/SKILL.md": 15200,
-        ".agents/skills/gitmoji/SKILL.md": 8200,
+        ".agents/skills/gitmoji/SKILL.md": 2300,
         ".agents/skills/memory-bank/SKILL.md": 11500,
         ".agents/skills/mutation-testing/SKILL.md": 23100,
         ".agents/skills/pytest-coverage/SKILL.md": 1300,

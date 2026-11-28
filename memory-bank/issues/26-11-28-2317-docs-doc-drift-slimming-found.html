@@ -13,7 +13,7 @@
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Open">
 <meta name="issue-title" content="瘦身施工中发现的存量文档漂移清单">
-<meta name="issue-summary" content="agent-docs-slim 施工(B1-a/B1-b/B1-c)盘面与评审中撞见的既有漂移 4 处,按 scope-guard 入池不修,汇总一处待认领;另 1 处施工伴生已随计划修正">
+<meta name="issue-summary" content="agent-docs-slim 施工(B1-a~B1-d)盘面与评审中撞见的既有漂移 6 处,按 scope-guard 入池不修,汇总一处待认领;另 1 处施工伴生已随计划修正">
 <style>
   :root {
     --bg: #10151a;
@@ -86,7 +86,7 @@
 
 <div class="kicker">计划外问题（便签）· docs</div>
 <h1>瘦身施工中发现的存量文档漂移清单</h1>
-<p class="lede">agent-docs-slim 施工(B1-a/B1-b/B1-c)盘面与评审中撞见的既有漂移 4 处(另 1 处施工伴生已随计划修正),按 scope-guard 入池不修,汇总一处待认领</p>
+<p class="lede">agent-docs-slim 施工(B1-a/B1-b/B1-c/B1-d)盘面与评审中撞见的既有漂移 6 处(另 1 处施工伴生已随计划修正),按 scope-guard 入池不修,汇总一处待认领</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-11-28-2317-docs-doc-drift-slimming-found</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-11-28 23:17</div></div>
@@ -97,12 +97,14 @@
 
 <section id="s1">
   <h2><span class="no">§01</span>现象</h2>
-  <p>计划 26-11-28-2037(全库 agent 文档瘦身)施工盘面与评审批次中撞见 4 处<b>既有</b>漂移,按 scope-guard「入池不修」汇总于此。均与瘦身施工无关(施工前已存在),逐项可独立认领修复。另:施工伴生的 1 处(见 §01 尾注)不计入本清单,已随计划内修正。</p>
+  <p>计划 26-11-28-2037(全库 agent 文档瘦身)施工盘面与评审批次中撞见 6 处<b>既有</b>漂移,按 scope-guard「入池不修」汇总于此。均与瘦身施工无关(施工前已存在),逐项可独立认领修复。另:施工伴生的 1 处(见 §01 尾注)不计入本清单,已随计划内修正。</p>
   <ol>
     <li><b>code-review checklist 条目 14 守卫锚路径失真</b>:引 <code>tests/test_ascii_symbol_guard.py</code>,实际文件在 <code>tests/unit/test_ascii_symbol_guard.py</code>(conventions/code-style.md 与 pitfalls 引的都是带 unit/ 的正确路径)。</li>
     <li><b>code-review SKILL.md ④ 行号锚漂移</b>:引「<code>sync.py:78</code> 同款哲学」,「取不到 ≠ 不一致」docstring 因代码演进现居 <code>.commands/my-commit-flow/scripts/sync.py:106</code>。</li>
     <li><b>deps-upgrade SKILL.md DoD 计数漂移</b>:「收尾按 memory-bank skill 5 步 DoD」——memory-bank 收尾 DoD 实为 0-7 共 8 步。</li>
     <li><b>memory-bank SKILL.md 计数描述会漂移</b>:回写措辞豁免①「38 处存量按此保留」的计数随日志增长必然过期,建议改「存量按此保留」。</li>
+    <li><b>process.md 锚文与 AGENTS.md 节标题不逐字一致</b>:process.md 引「提交 / PR」(带空格),AGENTS.md 实际节标题是「## 提交/PR」(无空格)——按 anchor-quote 纪律属断锚形态,rg「提交 / PR」可复现。</li>
+    <li><b>gitmoji 挑选依据与官方语义待拍板(语料偏移)</b>:项目提交语料 📈 用作「阶段增量」语义(如 269abc7f/25413edb),官方语义是「Add or update analytics or track code」——emoji 语义属外部事实,gitmoji skill 瘦身时未为其造义;是引入项目内约定表还是纠正用法,待用户拍板。</li>
   </ol>
   <p class="hint">尾注(伴生,非存量):<code>scripts/check_context_caps.py</code> 债务组显示标签「两份 SKILL.md / …」系 B1-a 入册(13 件)伴生过时,不入池,已随 B1-c 修正为去数词形态「SKILL.md 与包内阅读预算 (债务)」。</p>
 </section>
@@ -114,12 +116,14 @@
     <li><code>.agents/skills/code-review/SKILL.md</code> ④ 节(取证 2026-11-28 23:17)· grep「sync.py:78」;目标 docstring grep「取不到 ≠ 不一致」</li>
     <li><code>.agents/skills/deps-upgrade/SKILL.md</code>(取证 2026-11-28 23:17)· grep「5 步 DoD」</li>
     <li><code>.agents/skills/memory-bank/SKILL.md</code> 回写措辞节(取证 2026-11-28 23:17)· grep「38 处」</li>
+    <li><code>memory-bank/conventions/process.md:24</code>(取证 2026-11-29)· grep「提交 / PR」</li>
+    <li>项目提交语料(git log 全库)· gitmoji SKILL.md 挑 emoji 节(取证 2026-11-29)· grep「📈」</li>
   </ul>
 </section>
 
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
-  <p>逐项都是一行级修正(改路径 / 改行号锚或改「同款哲学」去行号形态 / 5 步改 8 步 / 计数描述去数值);适合认领后一小批带过,或并入下一轮文档巡检。§01 尾注那处伴生已随计划修正,不在认领面。</p>
+  <p>条 1-4 都是一行级修正(改路径 / 改行号锚或改「同款哲学」去行号形态 / 5 步改 8 步 / 计数描述去数值);条 5 改锚文或改节标题(改谁需先 rg 定谁是单点);条 6 需用户先拍板语义口径再动。适合认领后一小批带过,或并入下一轮文档巡检。§01 尾注那处伴生已随计划修正,不在认领面。</p>
 </section>
 
 <section id="s4">
