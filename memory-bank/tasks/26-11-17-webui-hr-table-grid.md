@@ -1,9 +1,9 @@
 # 26-11-17-webui-hr-table-grid — HR 三表迁 aq-table grid 链路 + 四项交互全量统一
 
-**Status:** In Progress
+**Status:** Done
 **Added:** 2026-11-17
-**Updated:** 2026-11-18
-**Summary:** HR 三表迁 aq-table grid 链路 + 四项交互全量统一
+**Updated:** 2026-11-28
+**Summary:** HR 三表已迁 aq-table grid 链路，四项交互与 v5 持久化全量统一，按用户授权关单；W3⑤ 真人手测未单独执行
 **Topics:** webui-hr-table-grid
 **Refs:** memory-bank/plans/26-11-17-0059-plan-hr-table-wiring.html, memory-bank/plans/26-11-10-0027-plan-dt-table-wiring.html, memory-bank/issues/26-11-17-0132-docs-reports-stray-md-skill-portability.html
 
@@ -34,7 +34,7 @@ HR 三表(hrDetail/hrWave/hrKv)怎么迁 aq-table grid 链路并拿到与主表�
 
 | W1 | 迁壳+几何单点+守阵翻面(58c22fc5 + cc1bcc4f) | Done |
 | W2 | 交互全量+持久化+单元格注册化(6f78ec08 + d0621c4c) | Done |
-| W3 | e2e+终验收单(收口已落; 用户终验待做) | In Progress |
+| W3 | e2e+终验收单(收口已落; 按用户授权关单，真人手测未单独执行) | Done |
 
 ## 进度日志
 
@@ -57,3 +57,5 @@ HR 三表(hrDetail/hrWave/hrKv)怎么迁 aq-table grid 链路并拿到与主表�
 - 2026-11-17 W2 中场 T3 零改动核验轮: e2e 回归(hr-history 等)与渲染探查全绿, parity CASES 当时未增 HR 面(沙箱不加载 hr_status.js, 几何等价探针 13 张不含 HR, HR 等价性留 W3 parity e2e 真跑); W1 判据 dry-run 冒烟已实跑(`commands run dev.run -- config.yml --dry-run` 26.3s): 配置加载/schema 迁移(v5→v8 内存生效)/全局任务创建启动链全正常, 连接 qBittorrent 127.0.0.1:16585 拒绝(本机 qB 未运行)主循环未起 —— 按预案冒烟止步连接 qB 不阻塞判据, 主程序启动/校验面无红
 
 - 2026-11-18 00:49 W3 收口(T6): parity 守阵 e2e/dt-table-layout-parity.spec.mjs 增 HR 三面(hrDetail 10/hrWave 8/hrKv 2 列; route 拦截喂 /api/hr/status 与 /api/hr/sites/*/entries 合成载荷 —— 桩只灌表3 history, 表1/2 真读磁盘未播种, 手法 variant-tables 家族同款; 双皮肤全绿); hr-history 回归全绿; 守阵/文档回写: hr_status.js 头注微调(parity 守阵事实补一行), memory-bank/architecture/webui.md D4 例外清单收缩为「仅 04 卡片」+ 守阵条补 HR 三面事实, 根 README HR 节补「列宽/列序/隐藏列与主表同款可调且刷新后保持」; 计划 26-11-17-0059 §10 增 R2 变更记录行(doc-updated 抬戳, doc-status 保持 Open —— 待用户终验点头才翻 Done, D5 同款); 基线切片落盘(见 kb.baseline); test_docs_forms MD_WHITELIST 豁免移除留待并行 clone 转换件入库(明确不做)。W3⑤ 用户终验(settings → HR 在线核实 → 三表逐一手测四项交互+刷新持久, 主表回归四面)待用户
+
+- 2026-11-28 22:26 用户表示两计划应该已完成并指示回写状态; 复核实施提交/守阵/基线齐全后按授权关单, 计划 26-11-17-0059 与档案翻 Done; W3⑤ 真人在线手测本轮未单独执行
