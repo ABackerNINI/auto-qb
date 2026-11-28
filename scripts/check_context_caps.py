@@ -64,9 +64,22 @@ HARD_CAPS: dict[str, int] = {
 # 这些文件**不被 IDE 注入截断**, 超限只是多花加载 / 阅读 token => 2026-09-30 起降级为债务。
 # 2026-09-29 用户定调过一次翻倍: 旧值频繁触顶, 每次触顶都逼出一轮"压文案"返工,
 # 返工轮次的 token 成本远大于文件变长; 2026-09-30 再往前一步 —— 连"必须当场返工"都取消。
+# 2026-11-28 起自建 skill 全量入册(计划 26-11-28-2037 B1): 锁值=现值+15% 取整到百, 瘦身后只紧不松;
+# agent-docs 4000 档是新件迭代期余量放宽(issue 26-11-28-1931)。
 SKILL_CAPS: dict[str, int] = {
+    ".agents/skills/agent-docs/SKILL.md": 4000,
+    ".agents/skills/code-review/SKILL.md": 13400,
     ".agents/skills/commands/SKILL.md": 5200,
+    ".agents/skills/create-issue/SKILL.md": 7400,
+    ".agents/skills/deps-upgrade/SKILL.md": 4000,
+    ".agents/skills/docs-sync-audit/SKILL.md": 15200,
+    ".agents/skills/gitmoji/SKILL.md": 8200,
     ".agents/skills/memory-bank/SKILL.md": 15000,
+    ".agents/skills/mutation-testing/SKILL.md": 23100,
+    ".agents/skills/pytest-coverage/SKILL.md": 1300,
+    ".agents/skills/release/SKILL.md": 3400,
+    ".agents/skills/scope-guard/SKILL.md": 1800,
+    ".agents/skills/test-gap-audit/SKILL.md": 15600,
 }
 
 # 阅读预算 —— 与"注入上限"不是一回事: 这些文件不被 IDE 注入, 但**指针一旦指向它们就只能整读**。
