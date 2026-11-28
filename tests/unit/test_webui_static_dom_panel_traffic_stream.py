@@ -3,7 +3,7 @@
 原 test_webui_static_dom_panel_traffic.py 按域拆分(move-only, 2026-11-27); 测试 ID/名称/断言零变化。
 
 ## 测试计划(每个测试函数一条)
-- test_frontend_qb_stream_merge_degrade_and_badge_battery: SSE 主路径 node 电池 + 生命周期静态钉(T4a, plan 26-11-18-0037 阶段 3 子波 2; D7/D9/E1/E4/E7) —— 判定帧节拍源换轴后的前端事件驱动面, 行为级真跑(真骨架 polling.js + 真图方法 + EventSource/票据桩): 合并语义纯函数 _qbStreamAppend(t > 列末追加「最新测量」尾点=步进 / t == 列末尾点替代 / 同值重发 false / t < 列末丢弃(GET 竞态不得回退) / 显式空值点透传 / 超预算 500+64 从头截断) + wiring(换票 POST /api/events/ticket -> EventSource ?scope=&ticket= 建流 / 对账 30s + watchdog 两张骨架定时器 / hello+onopen 双源 live) + 数据帧(首帧基线=后端「断档检测在基线之后」契约 / seq 连续推进 / 断档立即 GET 重拉 + 3s 节流防断档风暴 / GET 快照晚于事件按 ts 归并: t > GET 列末保留其余折叠) + 徽标 D3(两文案两态: 滞后 Ns = 末样本 ts vs 墙钟超 3 x si / 已断连 = retry/degraded/pullFail 叠加静默 / connecting 不惊扰; 恢复自动消显; 位置 = 判定线 x/绘图区顶沿, 变值才写; ensure 幂等) + 降级 E7(票据 503 计失败轮, 连续 3 轮 3s/轮失败 -> GET 轮询 qb:<scope> 接管 + 对账停摆 + 60s 保守重试; 恢复 = 流回来撤销降级 + 轮询退役 + 立即对账) + 清理面(_qbStreamStop 收 ES/重试定时器/三张定时器/状态缓冲, 幂等; 重开先停后起不泄漏; 目标未就绪不开流; 落票后复查= polling.js #7 同款竞态窗口); 静态钉: E4 常量五件(对账 30000/静默 3/重连 3000/失败上限 3/降级恢复 60000)+ 尾点预算(500+64)+ _QB_SCOPES stream 构建器三形态(与后端 _parse_scope 同语法)+ 生命周期挂钩(openDrawerTraffic _qbStreamStart / drawer_store 页签 _qbStreamStart("torrent") / _stopDrawerPoll 与 _qbTeardown 收流 / _qbReloadOnEnter _qbStreamResume / 换窗不动流)+ 徽标接线(build ensure + _qbFxAnchorSync 顶部搭车(anc 早退之前, 不受 FX 门控)+ destroy 清记录)+ CSS 单点(transform 右收/pointer-events:none/z-index 2 照 tooltip 惯例, --warn 断连色)+ 会话代际三件(_qbStreamStop 翻代 gen / _qbStreamConnect 两处 await 后核验 / onopen/hello/帧/onerror 四监听器来连核验 st.es === es)+ 失败计数单点(onopen 不清 —— 握手成功 ≠ 可用 / _qbStreamFrame 来帧清); 行为面含 watchdog 静默沿(>3 x si)三检查点: 静默沿立即 GET 重拉一次(D6)+ silentPull 记账防同段静默重复重拉(D6b)+ 新帧到复位(下一次静默重新判, D6c) + A7 名义窗头部修剪真跑(2026-11-21, 修「左移时左边曲线不出窗口而是整列 x 向压缩」): _qbStreamFrame 数据入口面按保留窗剪: 修剪线 = 视口锚 − (span_s + margin=2×组距)(锚缺/无效回落尾点) 剪除头部陈旧点(schema=2 + span_s 门) —— store 列与显示列恒对齐(悬停取值/缺口区段索引零错位面) + 建图触发; 无 span_s 门关不剪(旧后端/agg 回落)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
+- test_frontend_qb_stream_merge_degrade_and_badge_battery: SSE 主路径 node 电池 + 生命周期静态钉(T4a, plan 26-11-18-0037 阶段 3 子波 2; D7/D9/E1/E4/E7) —— 判定帧节拍源换轴后的前端事件驱动面, 行为级真跑(真骨架 polling.js + 真图方法 + EventSource/票据桩): 合并语义纯函数 _qbStreamAppend(t > 列末追加「最新测量」尾点=步进 / t == 列末尾点替代 / 同值重发 false / t < 列末丢弃(GET 竞态不得回退) / 显式空值点透传 / 超预算 500+64 从头截断) + wiring(换票 POST /api/events/ticket -> EventSource ?scope=&ticket= 建流 / 对账 30s + watchdog 两张骨架定时器 / hello+onopen 双源 live) + 数据帧(首帧基线=后端「断档检测在基线之后」契约 / seq 连续推进 / 断档立即 GET 重拉 + 3s 节流防断档风暴 / GET 快照晚于事件按 ts 归并: t > GET 列末保留其余折叠) + 徽标 D3(两文案两态: 滞后 Ns = 末样本 ts vs 墙钟超 3 x si / 已断连 = retry/degraded/pullFail 叠加静默 / connecting 不惊扰; 恢复自动消显; 位置 = 判定线 x/绘图区顶沿, 变值才写; ensure 幂等) + 降级 E7(票据 503 计失败轮, 连续 3 轮 3s/轮失败 -> GET 轮询 qb:<scope> 接管 + 对账停摆 + 60s 保守重试; 恢复 = 流回来撤销降级 + 轮询退役 + 立即对账) + 清理面(_qbStreamStop 收 ES/重试定时器/三张定时器/状态缓冲, 幂等; 重开先停后起不泄漏; 目标未就绪不开流; 落票后复查= polling.js #7 同款竞态窗口); 静态钉: E4 常量五件(对账 30000/静默 3/重连 3000/失败上限 3/降级恢复 60000)+ 尾点预算(500+64)+ _QB_SCOPES stream 构建器三形态(与后端 _parse_scope 同语法)+ 生命周期挂钩(openDrawerTraffic _qbStreamStart / drawer_store 页签 _qbStreamStart("torrent") / _stopDrawerPoll 与 _qbTeardown 收流 / _qbReloadOnEnter _qbStreamResume / 换窗不动流)+ 徽标接线(build ensure + _qbFxAnchorSync 顶部搭车(anc 早退之前, 不受 FX 门控)+ destroy 清记录)+ CSS 单点(transform 右收/pointer-events:none/z-index 2 照 tooltip 惯例, --warn 断连色)+ 会话代际三件(_qbStreamStop 翻代 gen / _qbStreamConnect 两处 await 后核验 / onopen/hello/帧/onerror 四监听器来连核验 st.es === es)+ 失败计数单点(onopen 不清 —— 握手成功 ≠ 可用 / _qbStreamFrame 来帧清); 行为面含 watchdog 静默沿(>3 x si)三检查点: 静默沿立即 GET 重拉一次(D6)+ silentPull 记账防同段静默重复重拉(D6b)+ 新帧到复位(下一次静默重新判, D6c) + A7 名义窗头部修剪真跑(2026-11-21, 修「左移时左边曲线不出窗口而是整列 x 向压缩」): _qbStreamFrame 数据入口面按保留窗剪: 修剪线 = 视口锚 − (span_s + margin=2×组距)(锚缺/无效回落尾点) 剪除头部陈旧点(schema=2 + span_s 门) —— store 列与显示列恒对齐(悬停取值/缺口区段索引零错位面) + 建图触发; 无 span_s 门关不剪(旧后端/agg 回落) + F2 修正帧中段同 t 改写(plan 26-11-26-2333 §03 F2, INV-3): _qbStreamAppend 第四分支(t < 列末且 allowMid -> 倒扫同位点原位改写 + tail 同位同步 / 无同位点丢弃不回退不插入 / 同值幂等零变化; allowMid 缺省 false 回落丢弃) + allowMid = meta.schema===2 门(_qbStreamFrame 传门: 旧 schema/agg 段窗回落现行为, 尾位替代分支不受门控) + 帧级单帧多点全落位(修正点中段/尾位改写 + 新点追加, seq 照常推进不跳号)。k>1 列尾位同 t 门(评审轮3#2: 首分支同受 provenance 门 —— GET 活尾组点 t=cut 居列末, 修正点 t==cut 覆写 k 样本聚合; 尾缓冲有同位 entry 照常改写+tail 同步)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
 """
 import json
 
@@ -134,6 +134,99 @@ const COL = (tEnd, n) => {
     for (let i = 0; i < 600; i++) adv = _qbStreamAppend(big, tbig, { t: i * 10, dl: i, up: i }, 564) || adv;
     ok("A6 超预算(MAN_RAW 500 + 余量 64)从头截断(防御双通道同故障的无界增长)",
       big.length === 564 && big[0].t === 360 && tbig.length === 564);
+    // —— A8: F2 修正帧中段同 t 原位改写(plan 26-11-26-2333 §03 F2; allowMid = schema=2 门)——
+    {
+      const src8 = [{ t: 100, dl: 1, up: 2 }, { t: 120, dl: 3, up: 4 }, { t: 140, dl: 5, up: 6 }];
+      const pts8 = []; const tail8 = [];
+      for (const p of src8) _qbStreamAppend(pts8, tail8, p, 564);   // 先建列 + tail 记账(独立列)
+      ok("A8 中段同 t 改写(allowMid): t=120 修正点原位改写 + tail 同位同步(不插入不回退)",
+        _qbStreamAppend(pts8, tail8, { t: 120, dl: 30, up: 40 }, 564, true, true) === true
+        && pts8.length === 3 && pts8[1].dl === 30 && tail8[1].dl === 30);
+      ok("A8b 无同位点(t=110 介于列内无匹配) -> 丢弃(不得回退不得插入)",
+        _qbStreamAppend(pts8, tail8, { t: 110, dl: 9, up: 9 }, 564, true, true) === false
+        && pts8.length === 3 && pts8[0].t === 100 && pts8[1].t === 120 && pts8[2].t === 140);
+      ok("A8c 同值修正(重复到达) -> false 幂等(绝对值原位改写一次, 不叠加)",
+        _qbStreamAppend(pts8, tail8, { t: 120, dl: 30, up: 40 }, 564, true, true) === false
+        && pts8[1].dl === 30);
+      ok("A8d allowMid 缺省 false(旧 schema/agg 段窗回落): 中段同 t 照旧丢弃(现行为)",
+        _qbStreamAppend(pts8, tail8, { t: 120, dl: 99, up: 99 }, 564, true) === false
+        && pts8[1].dl === 30);
+      ok("A8e 尾位同 t 改写不经 allowMid(既有分支): 末点照常替代",
+        _qbStreamAppend(pts8, tail8, { t: 140, dl: 50, up: 6 }, 564) === true && pts8[2].dl === 50);
+      // 帧级: _qbStreamFrame 单帧多点(修正点 + 新点)在 schema=2 列全落位 + seq 照常推进
+      const col8 = COL(1030, 5);   // t = 910..1030 步进 30
+      col8.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 1, span_s: 300 };
+      const v8 = mkVm({ qbHistData: col8, _qbStreams: { global: { want: true, tail: [], seq: null, lastT: 0 } } });
+      let build8 = 0;
+      v8._qbChartBuild = () => { build8 += 1; };
+      v8._qbStreamFrame("global", { seq: 7, points: [
+        { t: 970, dl: 70, up: 1 }, { t: 1030, dl: 80, up: 2 }, { t: 1060, dl: 9, up: 9 }] });
+      ok("A8f 帧级单帧多点全落位: 中段 970 改写 + 尾位 1030 改写 + 1060 追加 + seq 推进 + 建图一拍",
+        v8.qbHistData.points.length === 6 && v8.qbHistData.points[2].t === 970
+        && v8.qbHistData.points[2].dl === 70 && v8.qbHistData.points[4].dl === 80
+        && v8.qbHistData.points[5].t === 1060 && v8._qbStreams.global.seq === 7 && build8 === 1);
+      // 旧 schema(无 schema 键)回落: 中段修正点丢弃, 尾位替代(既有分支)与新点追加照常
+      const col9 = COL(1030, 5);
+      col9.meta = { interval_s: 30, sample_interval_s: 1.5, stride: 1 };
+      const v9 = mkVm({ qbHistData: col9, _qbStreams: { global: { want: true, tail: [], seq: null, lastT: 0 } } });
+      v9._qbChartBuild = () => {};
+      v9._qbStreamFrame("global", { seq: 8, points: [
+        { t: 970, dl: 70, up: 1 }, { t: 1030, dl: 80, up: 2 }, { t: 1060, dl: 9, up: 9 }] });
+      ok("A8g 旧 schema 回落(兼容守阵): 中段修正点丢弃(现行为), 尾位替代/新点追加照常",
+        v9.qbHistData.points.length === 6 && v9.qbHistData.points[2].dl === 3
+        && v9.qbHistData.points[4].dl === 80 && v9.qbHistData.points[5].t === 1060);
+    }
+      // —— A8h: k>1 列落点 provenance 门(评审 r1#5): GET 组点 = k 样本聚合, 修正点同 t
+      //    命中会覆写聚合 —— 只准改写尾缓冲有同位 entry 的点(事件派发面); k=1 不设此门 ——
+      {
+        const colK = COL(1030, 5);   // GET 组点面 t = 910..1030 步进 30, meta stride=3
+        colK.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 3, span_s: 300 };
+        const tailK = [];
+        // 尾缓冲与列 lockstep 建面(事件派发点 t > GET cut, 追加入列 + 记账)
+        _qbStreamAppend(colK.points, tailK, { t: 1060, dl: 1, up: 1 }, 564);
+        _qbStreamAppend(colK.points, tailK, { t: 1090, dl: 2, up: 2 }, 564);
+        const vK = mkVm({ qbHistData: colK, _qbStreams: { global: { want: true, tail: tailK, seq: null, lastT: 0 } } });
+        let buildK = 0;
+        vK._qbChartBuild = () => { buildK += 1; };
+        // 修正帧: 1000/970 = GET 组点面(尾缓冲无同位)-> 丢弃; 1060 = 尾缓冲同位 -> 原位改写
+        vK._qbStreamFrame("global", { seq: 9, points: [
+          { t: 1000, dl: 70, up: 1 }, { t: 970, dl: 60, up: 1 }, { t: 1060, dl: 80, up: 2 }] });
+        ok("A8h k>1 落点 provenance 门: GET 组点面(1000/970, 尾缓冲无同位)修正点丢弃(聚合不覆写),"
+          + " 尾缓冲同位点(1060)原位改写 + tail 同步 + 建图触发",
+          vK.qbHistData.points.length === 7 && vK.qbHistData.points[3].dl === 4
+          && vK.qbHistData.points[2].dl === 3 && vK.qbHistData.points[5].dl === 80
+          && tailK[0].dl === 80 && buildK === 1);
+        // k=1 同形不设门: 列内同位点(GET 逐样本透传面)照常改写(对照)
+        const colK1 = COL(1030, 5);
+        colK1.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 1, span_s: 300 };
+        const vK1 = mkVm({ qbHistData: colK1, _qbStreams: { global: { want: true, tail: [], seq: null, lastT: 0 } } });
+        vK1._qbChartBuild = () => {};
+        vK1._qbStreamFrame("global", { seq: 10, points: [{ t: 1000, dl: 70, up: 1 }] });
+        ok("A8h 对照(k=1 不设 provenance 门): 列内同位点照常改写",
+          vK1.qbHistData.points[3].dl === 70);
+      }
+      // —— A8i: k>1 列尾位同 t 门(评审轮3#2): 首分支(t === 列末 t)同受 provenance 门 ——
+      //    GET 活尾组点(t = cut)居列末时, 修正点 t == cut 会覆写 k 样本聚合(尾缓冲无同位
+      //    entry -> 丢弃); 尾缓冲有同位 entry(列末 = 事件派发点)照常改写 + tail 同步 ——
+      {
+        const colL = COL(1030, 5);   // GET 组点面, 列末 1030 = 活尾组点(t = cut), 尾缓冲空
+        colL.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 3, span_s: 300 };
+        const vL = mkVm({ qbHistData: colL, _qbStreams: { global: { want: true, tail: [], seq: null, lastT: 0 } } });
+        vL._qbChartBuild = () => {};
+        vL._qbStreamFrame("global", { seq: 11, points: [{ t: 1030, dl: 70, up: 1 }] });
+        ok("A8i k>1 尾位同 t 门: GET 活尾组点(尾缓冲无同位)修正点丢弃(聚合不覆写)",
+          vL.qbHistData.points.length === 5 && vL.qbHistData.points[4].dl === 5);
+        const colM = COL(1030, 5);
+        colM.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 3, span_s: 300 };
+        const tailM = [];
+        _qbStreamAppend(colM.points, tailM, { t: 1060, dl: 1, up: 1 }, 564);  // 列末 = 事件派发点
+        const vM = mkVm({ qbHistData: colM, _qbStreams: { global: { want: true, tail: tailM, seq: null, lastT: 0 } } });
+        vM._qbChartBuild = () => {};
+        vM._qbStreamFrame("global", { seq: 12, points: [{ t: 1060, dl: 80, up: 2 }] });
+        ok("A8i 对照: 列末 = 事件派发点(尾缓冲有同位)修正点照常改写 + tail 同步",
+          vM.qbHistData.points.length === 6 && vM.qbHistData.points[5].dl === 80
+          && tailM[0].dl === 80);
+      }
     // —— A7: 保留窗头部修剪(计划 26-11-22-0858 换代, _qbStreamFrame 数据入口面): 修剪线 =
     //          视口锚 − (span_s + margin)(margin = 2×组距), 锚缺/无效回落尾点 ——
     //          视口左缘滑动期余量列, store 列与显示列恒对齐(单列恒等)——

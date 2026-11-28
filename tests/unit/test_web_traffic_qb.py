@@ -1183,7 +1183,7 @@ def test_api_traffic_qb_global_chatter_sse_get_consistency(tmp_path, monkeypatch
     # SSE/GET 同基: 事件帧与 GET 点列逐点同值(同 t 同 dl/up) —— 用户观测的「跳变」两面
     by_t = {p["t"]: p for p in pts}
     assert len(events) == 120
-    for batch in events:  # 全量 120 帧逐点比对(含链首 z 帧, 确定性场景无跳变容忍)
-        p = batch["global"]
-        got = by_t.get(p["t"])
-        assert got is not None and got["dl"] == p["dl"] and got["up"] == p["up"]
+    for batch in events:  # 全量 120 帧逐点比对(含链首 z 帧, 确定性场景无跳变容忍; F2 点列形)
+        for p in batch["global"]:
+            got = by_t.get(p["t"])
+            assert got is not None and got["dl"] == p["dl"] and got["up"] == p["up"]

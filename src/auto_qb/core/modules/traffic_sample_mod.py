@@ -334,9 +334,9 @@ class TrafficSampleModule(_SampleAggMixin, _SampleBlocksMixin, _SampleEventsMixi
         # 本 tick 观测捕获(系列键 -> (kind, ts, dl_total, up_total, closed_run)): 捕获点在
         # 采样调用链(sample_series / _advance_run), 派发点(handler 收尾)整体消费清空;
         # 事件差分链的观测游标(系列键 -> (ts, dl_total, up_total); r/z 推进, n 不推进 ——
-        # 与读侧 fold prev_slot 同构); z 游程摊配链锚(系列键 -> (anchor_ts, dl_total,
-        # up_total), 读侧 fold run.anchor_ts 等价物 —— 跨封口段持续, r 收口消费清除,
-        # 见 traffic_sample_events._ev_note_z_open)。三者主循环线程独占, 无锁(黄金法则 5)。
+        # 与读侧 fold prev_slot 同构); 摊配链(系列键 -> _EvChain, 双向游程状态机 —— 读侧
+        # fold dl_run/up_run 镜像, 详见 traffic_sample_events)。三者主循环线程独占, 无锁
+        #(黄金法则 5)。
         self._ev_tick_obs: dict = {}
         self._ev_prev_obs: dict = {}
         self._ev_z_chain: dict = {}
@@ -541,7 +541,7 @@ class TrafficSampleModule(_SampleAggMixin, _SampleBlocksMixin, _SampleEventsMixi
         totals = 显式读数, 缺省取游程开启快照(游程内 totals 恒定 —— 被动零样本不重读
         字段); n 型无观测无 totals。捕获在真实出口(开启拒绝早退不留观测); 本 tick 若同时
         封口旧游程(换型/跨天/保险闸), 旧游程的槽在其开放期已逐 tick 派发过, closed 恒
-        None 不重发(事件流每系列每 tick 恰一点)。
+        None 不重发(事件流每系列每 tick 至多一帧, 帧内可多点: 修正点 + 新点, F2)。
         """
         run = self._open_runs.get(key)
         ev_dl = dl_total if dl_total is not None else (run.dl_total if run is not None else None)
@@ -564,10 +564,8 @@ class TrafficSampleModule(_SampleAggMixin, _SampleBlocksMixin, _SampleEventsMixi
                 last_dl_total=int(dl_total) if dl_total is not None else 0,
                 last_up_total=int(up_total) if up_total is not None else 0,
             )
-            if kind == "z":
-                # 事件摊配链锚登记(_ev_z_chain): 新段开启不换既有锚(折叠 run 跨封口段连续,
-                # 评审 #1)—— 链缺位才立锚, totals 断链由收口侧匹配校验兜底
-                self._ev_note_z_open(key, ts, ev_dl, ev_up)
+            # (事件摊配链锚登记已随 F2 逐向镜像退役 —— 链状态机在派发点 _ev_process_obs
+            # 自洽演进, 写侧游程开启不再登记)
             self._ev_capture_zn(key, kind, ts, ev_dl, ev_up)
             return
         run.last_seen = ts

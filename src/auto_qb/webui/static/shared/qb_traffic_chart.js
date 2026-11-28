@@ -1236,12 +1236,17 @@ function _qbFxComb(n, yLo, yHi, powD, bi, mode, tTop, tBot) {
  * 数据合并语义(D9/任务钉面): 事件点 = per-tick 样本真值 -> 显示列**尾点更新/追加** ——
  * 显示列 = GET 组点列 + 事件样本点作为「最新测量」尾点; 每 tick 尾点被新事件点替代推进
  * (这就是「步进」); 事件点不折叠组, 由 30s 对账 GET 与断档重拉把列折叠归位到组粒度。
- * _qbStreamAppend 的三条分支:
+ * _qbStreamAppend 的四条分支:
  *   t === 列末 t  -> 尾点替代(同 tick 重发/尾组刷新); 同值重发 = 零变化(返回 false, 不触发重画);
  *   t >  列末 t   -> 追加「最新测量」尾点(步进); 超预算从头截断(见常量注 —— 防御面);
- *   t <  列末 t   -> 丢弃(GET 竞态纪律: 快照晚于事件时按 ts 归并, 不得回退)。
+ *   t <  列末 t   -> allowMid(schema=2 流)时**中段同 t 原位改写**(F2 修正帧, plan
+ *                    26-11-26-2333: 修正点 = 后端对已派发点的追溯改写, 同 t 异值 —— 无同
+ *                    位点(GET 已折叠区间/列头外)仍丢弃, 不回退不插入); 否则丢弃(GET
+ *                    竞态纪律: 快照晚于事件时按 ts 归并, 不得回退)。
  * tail = 未折叠事件尾点缓冲(GET 落袋时按 t > GET 列末 t 归并回显示列, 其余视为已被
  * GET 组粒度列折叠); 缓冲与显示列同容量界。空值点(dl/up = null)照事件原样透传(缺口真值)。
+ * 修正帧幂等面(F2): 修正点携绝对值(非增量), 重复到达的同 t 修正点原位改写一次 —— 同值
+ * 即零变化返回 false, 不叠加不重画。
  * !本函数只增尾不剪头 —— 头部陈旧点由调用面(_qbStreamFrame)按保留窗剪(修剪线 = 视口锚 −
  * (span_s + 2×组距), 锚缺/无效回落尾点, _qbTrimStaleHead 单点 —— 尾锚显式视口不变量(2):
  * 余量由数据层承担, GET 落地经 _qbStreamOnLoad 历史保留合并回填); 降级 GET 轮询/对账落袋
@@ -1251,7 +1256,7 @@ function _qbPointEq(a, b) {
     && (a.dl == null ? b.dl == null : a.dl === b.dl)
     && (a.up == null ? b.up == null : a.up === b.up);
 }
-function _qbStreamAppend(points, tail, p, cap, book) {
+function _qbStreamAppend(points, tail, p, cap, book, allowMid, stride) {
   const q = {
     t: Number(p && p.t),
     dl: p && p.dl == null ? null : Number(p.dl),
@@ -1260,18 +1265,55 @@ function _qbStreamAppend(points, tail, p, cap, book) {
   if (!(q.t > 0)) return false;
   const n = points.length;
   const last = n ? points[n - 1] : null;
+  // k>1 落点 provenance 门(评审轮3#2): 列末同 t 分支同受门 —— GET 活尾组点 t = cut,
+  // 「GET 后 si 内步进收口/短断连重连帧」的修正点 t 恰 == cut 时会把 k 样本聚合覆写成
+  // 单槽值; 只准改写尾缓冲有同位 entry 的点(事件派发面)。新样本 t 恒 > cut(同 tick
+  // 重发面尾缓冲必有同位项, 不误伤既有尾组刷新); k=1 列每点恒单样本, 不设门。
+  let tailSame = -1;
+  if (stride > 1) {
+    let j = tail.length - 1;
+    while (j >= 0 && tail[j].t > q.t) j--;
+    if (j >= 0 && tail[j].t === q.t) tailSame = j;
+  }
   if (last && q.t === last.t) {
+    if (stride > 1 && tailSame < 0) return false;
     if (_qbPointEq(last, q)) return false;
     points[n - 1] = q;
   } else if (!last || q.t > last.t) {
     points.push(q);
     if (points.length > cap) points.splice(0, points.length - cap);  // 预算防御(常量注)
+  } else if (allowMid) {
+    // F2 修正帧中段同 t 原位改写(降序倒扫: 修正点目标恒在近期尾部区域, 扫描有界);
+    // 无同位点(GET 已折叠区间/列头外)丢弃 —— 不得回退不得插入, 同值幂等零变化。
+    let i = n - 1;
+    while (i >= 0 && points[i].t > q.t) i--;
+    if (i < 0 || points[i].t < q.t) return false;
+    if (stride > 1) {
+      // k>1 列落点 provenance 门(评审 r1#5): GET 组点是 k 样本聚合组点, 修正点同 t
+      // 命中会把聚合覆写成单槽值 —— 只准改写尾缓冲有同位 entry 的点(事件派发面,
+      // t > GET cut 的未折叠尾点); 无同位 entry = GET 组点/已折叠面: 丢弃走 GET 对账。
+      // k=1 列每点恒单样本(GET 逐样本透传同形), 同 t 改写恒单槽面安全, 不设此门。
+      let j = tail.length - 1;
+      while (j >= 0 && tail[j].t > q.t) j--;
+      if (j < 0 || tail[j].t < q.t) return false;
+    }
+    if (_qbPointEq(points[i], q)) return false;
+    points[i] = q;
+    if (book !== false) {
+      // 尾缓冲同位改写(未折叠事件真值随改写同步 —— GET 落袋归并取缓冲值); 无同位
+      // entry(t <= GET cut 已折叠 / 缓冲已截断)不入 —— 修正点不外溢缓冲界。
+      let j = tail.length - 1;
+      while (j >= 0 && tail[j].t > q.t) j--;
+      if (j >= 0 && tail[j].t === q.t) tail[j] = q;
+    }
+    return true;
   } else {
-    return false;  // 乱序旧点: 不得回退
+    return false;  // 乱序旧点: 不得回退(旧 schema/agg 段窗 allowMid 缺省 false 回落现行为)
   }
   if (book !== false) {
     const lt = tail.length ? tail[tail.length - 1] : null;
     if (lt && q.t === lt.t) tail[tail.length - 1] = q;
+    else if (tailSame >= 0) tail[tailSame] = q;  // k>1 门面: 同位 entry 未必居末
     else if (!lt || q.t > lt.t) {
       tail.push(q);
       if (tail.length > cap) tail.splice(0, tail.length - cap);
@@ -2499,7 +2541,13 @@ window.AQB_QB_TRAFFIC = {
       const live = !document.hidden;
       if (d && Array.isArray(d.points)) {
         const cap = _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM;
-        for (const p of pts) advanced = _qbStreamAppend(d.points, st.tail, p, cap) || advanced;
+        // F2 修正帧中段改写门 = meta.schema === 2(raw 段窗唯一点列每点带 t 的契约, 修剪
+        // 门同判): 修正点同 t 落点只有在此契约下可判定; 旧 schema/agg 段窗回落现行为
+        //(中段丢弃, 尾位同 t 替代分支不受门控 —— 既有行为)。k>1 列的组点覆写防由
+        // 尾缓冲 provenance(_qbStreamAppend 内, 评审 r1#5), stride 随门传入。
+        const allowMid = !!(d.meta && d.meta.schema === 2);
+        const stride = (d.meta && Number(d.meta.stride)) || 1;
+        for (const p of pts) advanced = _qbStreamAppend(d.points, st.tail, p, cap, true, allowMid, stride) || advanced;
         // 保留窗头部修剪(详 _qbTrimStaleHead 节注): 列不变量 = [anchor − (span+margin), anchor]
         // (修剪线视口锚优先、尾点回落; margin = 2×组距 —— 视口左缘滑动期恒有真实历史可裁,
         // G-B 防回潮; 26-11-21-1704 的名义窗剪把余量一并剪掉, 左缺口只能靠显示层补点回补 ——

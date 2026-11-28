@@ -62,11 +62,13 @@ def build_router(ctx: WebContext) -> APIRouter:
         """流量步进 SSE 事件流(§03 (2), D7/E1): per-scope 差分小真值推送
 
         载荷帧 = {seq, scope, points:[{t, dl, up}]}(event: traffic): points = 本 tick
-        该 scope 的聚合显示点(全局/单种 = 系列差分点; 组 = 成员 Σ, _group_merge_points
-        口径), per-tick 样本粒度真值(对计划 §03(2) k>1「尾组更新点+组闭合时新组点」措辞的
-        有意偏离, 增量语义: 摊回份额/漂移由 GET 对账校准) —— 前端不按 stride 折组: 事件
-        样本点直显为尾点, 组粒度归位 = 30s 对账 GET + seq 断档重拉; meta.stride 仅契约
-        标注, 前端不消费。seq 每 scope 单调递增(队列满丢弃留断档, 消费端据此重拉 +
+        该 scope 的聚合显示点(全局/单种 = 系列差分点 + 摊配修正点; 组 = 成员 Σ + 驻留
+        组值合成的修正点, _group_merge_points 口径), per-tick 样本粒度真值(对计划 §03(2)
+        k>1「尾组更新点+组闭合时新组点」措辞的有意偏离, 增量语义: 摊回份额经修正帧重发
+        (F2), 漂移由 GET 对账校准) —— 前端不按 stride 折组: 事件
+        样本点直显为尾点, 组粒度归位 = 30s 对账 GET + seq 断档重拉; meta.stride 供前端
+        修正帧落点 provenance 门消费(F2 轮3), 前端不按 stride 折组。seq 每 scope 单调
+        递增(队列满丢弃留断档, 消费端据此重拉 +
         低频 GET 对账, D9)。票据: ?ticket= 一次性短时票据(POST /api/events/ticket 换取,
         满额 503 ->
         前端退 GET 轮询兜底, E7), 无效/缺参 401(全局鉴权闸 _TICKET_STREAM_PATHS,

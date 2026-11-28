@@ -268,6 +268,9 @@ class WebUIRuntime(ViewsMixin, CommandsMixin, StreamMixin):
         self._traffic_subs: dict = {}
         self._traffic_group_keys: dict = {}
         self._traffic_seq: dict = {}
+        # 组尾值驻留(scope -> {t: [dl, up]}): 组修正帧合成基准(F2 评审 r1#2, 绝对值语义
+        # —— 前端中段改写是绝对值替换, 组帧修正点必须携带该 t 完整修正后组值)。
+        self._traffic_group_tail: dict = {}
         self._traffic_sub_lock = threading.Lock()
         self.traffic_notify_dropped: int = 0
         # SSE 一次性票据(ticket -> 签发时刻): Web 线程签发/消费, 锁保护(端点跑在线程池)

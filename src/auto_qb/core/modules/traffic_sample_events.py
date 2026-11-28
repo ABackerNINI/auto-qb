@@ -1,22 +1,32 @@
-"""traffic_sample_events 拆分件: 流量步进 SSE 事件源(plan 26-11-18-0037 阶段 2, §03 传输面表(2))
+"""traffic_sample_events 拆分件: 流量步进 SSE 事件源(plan 26-11-18-0037 阶段 2, §03 传输面表(2);
+修正帧重发 plan 26-11-26-2333 §03 F2, INV-3「对账只补精度不改形状」)
 
 事件源 = 采样 handler 每轮(主循环线程)随活尾快照发布点派发 per-scope 增量: 本 tick 新样本
-差分点, 载荷 = 小真值 {seq, scope, points:[{t, dl, up}]}(points 形态与新 GET 契约一致, §03 契约表(1));
-全局 scope 每 tick 恰 1 帧(qB 在线且有字段时), 几十字节。seq 每 scope 单调递增(hub 侧)。
+差分点 + 摊配修正点, batch = {系列键: 点列 [{t, dl, up}...]}(升序: 修正点在前新点在末),
+hub 按 scope 折成单帧多点 {seq, scope, points:[...]}(points 形态与新 GET 契约一致, §03 契约
+表(1)); 全局 scope 每 tick 恰 1 帧(qB 在线且有字段时), 稳态几十字节。seq 每 scope 单调
+递增(hub 侧)—— 修正点随新点同帧派发, 不占额外帧不跳号(F2: seq 连续守阵)。
 
 层级方向(依赖倒置): 本模块不 import webui —— 发布经 ctx.web 上注入的 hub 对象鸭型方法
 (publish_traffic_batch / traffic_stream_active, 与活尾快照 set_traffic_view 同款发布形态:
-core 调用注入对象的服务方法, 不反向依赖表现层)。hub 缺席(web 未启用/替身缺方法)= 事件源
-静默关断, 零副作用(黄金法则 2: 保守默认)。
+core 调用注入对象的服务方法, 不反向依赖表现层)。hub 缺席(web 未启用/替身缺方法)= 修正
+帧不派发(链状态机/派发值台账照常演进 —— 修正合成的前向基准面), 其余零副作用(黄金法则
+2: 保守默认)。
 
 每 tick 派发语义(§03 传输面表(2) + 任务契约):
 - 每系列每 tick 恰一个新观测(r / z / n 三型; 捕获点见 _ev_capture_obs 的调用面), r/z 产
   一个差分真值点, n(null/断连)不产数据点 —— 显式空值点由 GET 读侧 _slot_null_marks 承载,
   事件流如实静默(断连分支无新样本 -> 不推数据点), 恢复后 seq 续上(帧只在有真值点时派发)。
 - 载荷 points 是 per-tick 样本粒度真值 —— 对计划 §03(2) k>1「尾组更新点+组闭合时新组点」
-  措辞的**有意偏离**(增量语义: 摊回份额/漂移由 GET 对账校准); 前端不按 stride 折组 ——
-  事件样本点直显为尾点, 组粒度归位 = 30s 对账 GET + seq 断档重拉; meta.stride 仅契约
-  标注, 前端不消费 —— 本模块不做 stride/k 分组(与读侧 V4SeriesGroupCache 的窗内分组正交)。
+  措辞的**有意偏离**(增量语义: 漂移由 GET 对账校准); 前端不按 stride 折组 —— 事件样本点
+  直显为尾点, 组粒度归位 = 30s 对账 GET + seq 断档重拉; meta.stride 供前端修正帧落点
+  provenance 门消费(F2 轮3: k>1 列修正点只准改写尾缓冲同位点), 前端不按 stride 折组
+  —— 本模块不做 stride/k 分组(与读侧 V4SeriesGroupCache 的窗内分组正交)。
+- 修正帧(F2, INV-3): 摊配是对已派发点的追溯改写, 改写必须经事件流重发(同 t 异值),
+  不允许「只在 GET 里变」—— 收口摊配(任意型步进观测收口)的逐槽份额经链双向游程项面
+  (_EvDirRun.items)对齐到已派发槽位, 修正点 {t: 槽位 ts, dl/up: 份额速率} 与收口点同帧
+  发射(升序单帧多点); 项面截断于 _EV_CORRECTION_SLOT_CAP(溢出槽不重发, 由 30s 对账
+  校准 —— F2 前现行为, 有界载荷)。
 - 聚合(scope Σ)不在本模块: batch = {系列键: 点} 交 hub, global/torrent scope 直取,
   group scope 由 hub 按 _group_merge_points 口径现查 store.groups 合并(成员集 = 派发
   时刻成员, 与 GET 读侧同口径; R3: 载荷 = scope 聚合显示点, 绝不 per-torrent 逐成员推)。
@@ -32,170 +42,314 @@ core 调用注入对象的服务方法, 不反向依赖表现层)。hub 缺席(w
   缝或断连标记)则两向 None、无缝链则 0(fold 立点 c=0 的 broke 判据同形: unobs > 0 或
   marked -> 断链未知不造 0 值孤点); 观测缝超停机洞阈值(_V4_SEAM_NULL_S)-> 两向 None。
 - 摊配判定/份额复用 traffic_grid._seam_spread_delta 原样提取件(调用形态与读侧折叠
-  feed 逐字同构): z 游程被 r 收口时空闲期字节按覆盖份额摊回 z 槽 —— 事件流取收口样本的
-  **自身份额**(与 GET 该样本现值一致), 摊回 z 槽的份额是对已派发点的追溯改写, 事件流
-  不重发(增量语义), 由 GET 对账(D9: 30s 低频 + seq 断档重拉)校准。
-  摊配项面经 **事件摊配链锚**(_ev_z_chain, 见 _ev_note_z_open)重建: 锚 = 折叠 run 的
-  run.anchor_ts 等价物(等值接续 = 前观测槽 ts / 首槽台阶形态 = 首零样本 ts), 链跨封口段
-  (00:00 硬切 / 保险闸 / 换型进 n 后回 z)持续 —— 收口摊配的 span/cov 因此覆盖**整段空闲
-  链**(与读侧 fold 跨封口边界连续的 run 同分母), 游程项以单一合成项(覆盖 = 链末 - 锚)
-  入参: _seam_spread_delta 的收口返回值只依赖项覆盖**合计**(acc = step_w x 合计 // cov_ms),
-  逐项分布不影响返回值 —— 等节拍清洁链下与读侧逐位等价(电池钉住), 漂移链差异 ≤ si,
-  对账面吸收。链锚年龄受读侧回看界约束(锚早于 ts - _V4_SEAM_LOOKBACK_S 即回退单段锚:
-  >24h 空闲链读侧装配在消费下界 group_null_lo 内重立锚, 单段锚 = 同一重立形态的一致
-  口径, 见「已知有界偏差」)。
+  feed 逐字同构): 等值游程被步进观测收口时(r 型或 z 型 —— 读侧 per-direction run 对
+  任意型步进槽收口, 见 _ev_process_obs), 空闲期字节按覆盖份额摊回游程槽 —— 事件流取
+  收口样本的**自身份额**(与 GET 该样本现值一致), 摊回游程槽的份额是对已派发点的追溯
+  改写, 经修正帧重发(F2: 逐槽修正点与收口点同帧)。
+  摊配项面经 **事件摊配链**(_ev_z_chain, 见 _EvChain / _ev_process_obs)重建: 双向独立
+  游程(读侧 fold 的 dl_run/up_run 镜像), 游程项 = 等值槽逐槽项(键 = 槽位 ts, 覆盖 =
+  派发时覆盖)—— **r 型等值槽同样入项**(is_zero=False 破坏 all_z, 与读侧 all(z) 同判:
+  「下载活跃期 up 等值槽」污染面不摊配), 锚 = 游程立点槽 ts, 跨封口段(00:00 硬切 /
+  保险闸 / 换型进 n 后回 z)持续 —— 收口摊配的 span/cov 因此覆盖**整段游程**(与读侧
+  fold 跨封口边界连续的 run 同分母)。溢出槽覆盖累计进 prefix 经虚拟首项(键 None, 份额
+  弃入)计入合计不再入桶, 截断不改份额数学。锚龄超读侧回看界(_V4_SEAM_LOOKBACK_S, 与
+  装配消费下界 group_null_lo 同源 —— 超界游程读侧在窗内重立锚, 分母不可复现)回退单段
+  合成项(游程起点前一个引导间隔 —— 写侧 dt 链定约「相邻游程之间的一次采样间隔并入后
+  一游程 dt」): 份额无槽位身份不入修正帧(见「已知有界偏差」)。
 
 已知有界偏差(全部落在 D9 对账机制的设计容差内, 不另造状态机):
-- 摊回 z 槽的份额(含 z 首槽台阶形态的归账)是对已派发点的追溯改写, 事件流不重发;
-- 空闲链 > 24h(_V4_SEAM_LOOKBACK_S): 事件收口走单段锚回退(摊配只覆盖末段), 读侧
-  装配同样在消费下界内重立锚 —— 两源同一「窗内重立」形态, 收口值仍同口径;
+- 游程项面截断(_EV_CORRECTION_SLOT_CAP): 溢出槽的摊配份额计入合计(份额数学逐位不变)
+  但不重发修正点 —— 超界槽已超出前端可落地区(列尾未对账区 + k=1 短窗逐样本列), 显示
+  面由 30s 对账 GET 校准(F2 前全量不重发的现行为, 只对最新槽位收窄);
+- 游程 > 24h(_V4_SEAM_LOOKBACK_S): 事件收口走单段合成项回退(份额无槽位身份, 无修正
+  帧), 读侧装配在消费下界 group_null_lo 内重立锚 —— 两源分母不可复现(读侧分母随请求窗
+  变化), 收口值/份额均有界差, GET 对账校准; 回看界内的游程两源同锚同项面, 逐位等价由
+  电池钉住;
 - 空闲期主循环停顿(样本缝 > 停机洞阈值且无 n 观测)时事件出 None 而读侧活尾槽把游程
   跨缝均摊(分母被缝拉大不出洞)—— 两源值型分歧, GET 对账校准;
+- 真空标记面(读侧 slot 声称覆盖接不住链终 -> marked 摊配触发)事件侧不镜像: 事件无写侧
+  dt 链, 以 min(对跨, si) 为覆盖的 unobs 推断会把常规漂移误判成缝(读侧 dt 链已吸收漂移
+  不出缝)—— 事件 marked 只取 n 型换型面(与读侧 n 槽标记同判), 漂移链的触发差异 ≤ si
+  量级, 对账面吸收(清洁链 unobs=0 两源同判, 逐位等价由电池钉住);
+- 漂移链(样本缝非整节拍)下游程槽覆盖 = 派发时覆盖(min(对跨, si)), 与读侧槽位覆盖
+  min(对跨, 声称 dt)同式 —— 声称 dt 与 si 的写侧漂移差 ≤ si, 份额/收口值差异同量级,
+  对账面吸收(清洁链逐位等价由电池钉住);
 - 事件点 t = 实测样本 ts(§03 契约表(1)「真实样本 ts」), 读侧槽位 ts = dt 链游标: 漂移
   容差内相差 ≤ 250ms; 跨天封口的次段槽位均摊把游标锚留在前日链终(段内槽位与实测 ts
   偏差可达段跨度)—— 前端合并两源以 GET 对账校准。
 
 线程模型(黄金法则 5): 捕获点(_ev_capture_obs)与派发点(_publish_traffic_events)全部在
-采样调用链 = 主循环线程; _ev_tick_obs / _ev_prev_obs 仅该线程读写, 无锁; hub 的订阅表
-由 hub 自身锁保护(Web 线程 subscribe/unsubscribe), 派发侧只经其方法调用。
+采样调用链 = 主循环线程; _ev_tick_obs / _ev_prev_obs / _ev_z_chain(双向游程状态机)仅该线程
+读写, 无锁; hub 的订阅表由 hub 自身锁保护(Web 线程 subscribe/unsubscribe), 派发侧只经
+其方法调用。修正帧发射不引入任何新线程/新锁 —— 摊配与重发都在既有采样调用链单点内
+(单一写线程假设原样保持)。
 """
 import logging
+from collections import deque
 from typing import Optional
 
 from ...core.traffic_grid import (
     _V4_SEAM_LOOKBACK_S,
     _V4_SEAM_NULL_S,
-    _bucket_delta,
     _seam_spread_delta,
 )
 from .traffic_sample_common import GLOBAL_SERIES_KEY, _TORRENT_KEY_PREFIX
 
 logger = logging.getLogger("auto_qb.core.modules.traffic_sample_mod")
 
+#: 修正帧槽位跟踪上限(个, plan 26-11-26-2333 §03 F2): 游程项表截断于本值, 溢出项覆盖
+#: 累计进 _EvDirRun.prefix_cov(份额数学经虚拟首项守恒, 截断只收窄修正发射面)。
+#: 依据: 修正点可落地面 = 前端列尾未对账区(GET 对账 30s 节拍 ≈ 20-40 槽)与 k=1 短窗
+#: 逐样本列(1m/5m ≈ 40-200 槽 @si=1.5s); 256 覆盖两者并留裕量, 单帧修正载荷有界
+#:(≤ 256 点), 超界槽不重发由 30s 对账校准(F2 前全量不重发的现行为)。模块常量非配置键。
+_EV_CORRECTION_SLOT_CAP = 256
+
+
+class _EvDirRun:
+    """单方向事件游程(读侧 fold per-direction run 的镜像, F2 修正帧发射目标面)。
+
+    value = 游程值(该向最近 totals); anchor_ts = 立点槽 ts; items = 等值槽项 (ts,
+    cov_ms) 升序 deque(截断于 _EV_CORRECTION_SLOT_CAP, 溢出项覆盖累计进 prefix_cov);
+    all_z = 项面 z 形签名(滚动单调: 任一非 z 项即 False 且游程代内不复位 —— 与读侧
+    all(z) 同判, r 型等值槽入项即污染; 截断不回滚污染旗, 与读侧全量项面一致)。生命周期
+    与读侧 run 同构: 立点(链首/停机洞/计数器重置)清项重锚, 等值槽入项, 步进槽收口摊配
+    后重立。主循环线程独占(随 _ev_z_chain 表), 无锁(黄金法则 5)。"""
+
+    __slots__ = ("value", "anchor_ts", "items", "prefix_cov", "all_z")
+
+    def __init__(self) -> None:
+        self.value = None
+        self.anchor_ts = 0.0
+        self.items: deque = deque()
+        self.prefix_cov = 0
+        self.all_z = True
+
+    def reset(self, value, ts: float) -> None:
+        """立点(链首/停机洞/计数器重置/收口重立): 值与锚换代, 项面清空(读侧
+        run[0..3] = cur, s.ts, [], 0 同判)。"""
+        self.value = value
+        self.anchor_ts = ts
+        self.items.clear()
+        self.prefix_cov = 0
+        self.all_z = True
+
+    def push_item(self, ts: float, cov_ms: int, is_zero: bool) -> None:
+        """等值槽入项(溢出截断: 最老项覆盖转入 prefix_cov —— 覆盖合计守恒, 份额数学与
+        全量项面逐位一致, 仅超界项不再收修正点)。is_zero = 该槽是否 z 型观测(r 型等值
+        槽同样入项 —— 污染 all_z, 与读侧 run_list.append((g, cov, is_z, ts)) 同判)。"""
+        if not is_zero:
+            self.all_z = False
+        if len(self.items) >= _EV_CORRECTION_SLOT_CAP:
+            self.prefix_cov += self.items.popleft()[1]
+        self.items.append((ts, cov_ms))
+
+
+class _EvChain:
+    """事件摊配链(F2): 双向独立游程(_EvDirRun)—— 读侧 fold 的 dl_run/up_run 镜像,
+    摊配触发/项面/份额分配逐方向对齐; 修正点 t = 游程项槽位 ts(同 t 异值重发)。
+    marked = n 型换型标记存活面(读侧 n 槽置位、下一观测槽消费复位同判)。
+    ledger = 系列派发值台账({ts: [dl, up]} —— 该槽当前已派发/已修正真值, 评审轮3#1):
+    两向台阶不同拍收口时, 后波修正点的前向分量取台账值(先波修正份额或收口点派发余额
+    —— 修正目标槽的当前真值可能来自任一面), 保证任意拍序下修正点各向分量 == 事件侧该
+    槽当前真值(无擦除; 清洁链域与 GET 逐位一致 —— n 段封口面的写侧 dt 漂移差 ≤si 量级
+    由对账承载, 见「已知有界偏差」); 台账无条件入账(非活跃面照记 —— 缺位即订阅沿前槽
+    位 [0,0] 误合成, 评审轮4); 每槽至多一向一次份额贡献(槽 ts 单调, 一游程代至多一项),
+    台账单点即全量; 截断于 _EV_CORRECTION_SLOT_CAP x 2(淘汰最老 ts)。"""
+
+    __slots__ = ("dl", "up", "marked", "ledger")
+
+    def __init__(self) -> None:
+        self.dl = _EvDirRun()
+        self.up = _EvDirRun()
+        self.marked = False
+        self.ledger: dict = {}
+
+
+def _ev_slot_cov_ms(cov_close_s: float) -> int:
+    """覆盖秒 -> 覆盖毫秒换算单点: 派发点 cov_close_ms 与链槽位跟踪 cov 同式同源(漂移即
+    修正点速率分母与摊配份额权重失准)—— 两处必须共用本单点。"""
+    return int(round(cov_close_s * 1000))
+
+
+def _ev_share_recorder(rec: dict):
+    """_seam_spread_delta 的份额记录回调工厂(F2 修正帧): 份额按槽位 ts 归集(双向累计),
+    收口两向算毕统一折成修正点。share 0 不记录(与 noop 面同 —— 无值变化不占载荷);
+    键 = 项面槽位 ts(见 _ev_series_point 匹配路径的 items 构造); None 键 = 已裁前缀虚拟
+    首项(溢出截断面)—— 份额弃入(与读侧冷算 g=None 项 bucket_add 弃入同判), 只借其
+    acc 推进位(函数内 acc 随 target 推进, 与记录无关)。"""
+    def _add(key, d, share) -> None:
+        if share and key is not None:
+            e = rec.get(key)
+            if e is None:
+                rec[key] = e = [0, 0]
+            e[d] += share
+
+    return _add
+
 
 def _ev_noop_share(_key, _d, _share) -> None:
-    """_seam_spread_delta 的份额入桶回调: 摊回游程项的份额是对已派发点的追溯改写, 事件流
-    不重发(增量语义, GET 对账校准)—— 只取返回值(收口样本自身份额), 份额落地为空操作。"""
+    """_seam_spread_delta 的份额入桶回调(单段锚回退路径): 回退面份额无槽位身份(合成项
+    覆盖整段), 修正帧无同 t 落点 —— 只取返回值(收口样本自身份额), 份额落地为空操作,
+    显示面由 GET 对账校准(「已知有界偏差」首条)。"""
 
 
-def _ev_series_point(
-    pre: Optional[tuple],
+def _ev_process_obs(
+    chain: _EvChain,
     kind: str,
     ts: float,
     dl_total: int,
     up_total: int,
-    closed: Optional[tuple],
+    pre: Optional[tuple],
     si: float,
-    z_chain: Optional[tuple],
-) -> dict:
-    """单系列单 tick 差分真值点(口径见模块 docstring「差分点口径」; 纯函数)
+    closed: Optional[tuple],
+    corrections: Optional[list],
+) -> Optional[dict]:
+    """单观测处理(链状态机单点, 读侧 fold per-direction 游程的镜像 —— 立点/等值入项/
+    步进收口摊配三态与 traffic_group_assembly 槽循环逐字同构)
 
-    pre = 该系列上一观测 (ts, dl_total, up_total)(None = 进程链首); kind = "r"|"z";
-    closed = 本观测封口的游程快照 (kind, start, last_seen, samples) 或 None; si = 生效
-    采样间隔(秒, >0); z_chain = 事件摊配链锚 (anchor_ts, dl_total, up_total) 或 None
-    (r 观测消费后清除, 见 _ev_note_z_open)。返回 {t, dl, up}(值形态与 GET 契约一致:
-    int | None)。
+    chain = 该系列摊配链(双向游程状态机, 本函数原地推进); kind = "r"|"z"; pre = 上一
+    r/z 观测 (ts, dl_total, up_total)(None = 进程链首, 只用于对跨); closed = 本观测封口
+    的写侧游程快照或 None(只用于 marked 面); corrections = 修正点收集列表(活跃面传非
+    None —— 收口摊配份额折成修正点 {t: 槽位 ts, dl, up, abs} 升序追加; None = 非活跃面:
+    照常算点/摊配/记账(派发值台账 = 修正合成的前向基准, 缺席即订阅沿前槽位 [0,0] 误合
+    成 —— 评审轮4), 只是不收集修正点不派发 —— 订阅面零**派发**开销)。
+
+    返回 {t, dl, up}(值形态与 GET 契约一致: int | None)。
     """
-    if pre is None:
-        # 进程链首(重启后首个观测): 读侧 fold 首样本无差分对 -> c=0 非 broke -> 0 线
-        return {"t": ts, "dl": 0, "up": 0}
-    elapsed = ts - pre[0]
+    pre_ts = pre[0] if pre is not None else None
+    elapsed = (ts - pre_ts) if pre_ts is not None else 0.0
     cov_close_s = min(elapsed, si) if elapsed > 0 else 0.0
-    cov_close_ms = int(round(cov_close_s * 1000))
-    if elapsed - cov_close_s > _V4_SEAM_NULL_S:
-        # 观测缝 > 停机洞阈值(断连跨缝): fold 立点 + broke -> 断链未知, 不造 0 值孤点
-        return {"t": ts, "dl": None, "up": None}
-    broke = marked = False
-    span_ms = int(round(elapsed * 1000))
-    cov_ms = cov_close_ms
-    items: list = []
-    if closed is not None and closed[0] == "z":
-        # 等值游程(z)被本观测收口: 摊配项面经事件摊配链锚重建 —— 链锚 = 折叠 run 的
-        # run.anchor_ts 等价物, 链跨封口段(00:00 硬切/保险闸/换型回 z)持续, span/cov
-        # 因此覆盖整段空闲链(与读侧 fold 跨封口边界连续的 run 同分母); 链缺位、totals
-        # 不匹配(重置/跳变断链)或锚龄超读侧回看界(_V4_SEAM_LOOKBACK_S, 与装配消费下界
-        # group_null_lo 同源 —— 超界空闲链读侧在窗内重立锚)回退单段锚(首零样本前一个
-        # 引导间隔 —— 写侧 dt 链定约「相邻游程之间的一次采样间隔并入后一游程 dt」)。
-        # 游程项以单一合成项入参: 收口返回值只依赖项覆盖合计
-        # (acc = step_w x 合计 // cov_ms), 逐项分布不影响。
+    cov_close_ms = _ev_slot_cov_ms(cov_close_s)
+    hole = pre_ts is not None and (elapsed - cov_close_s) > _V4_SEAM_NULL_S
+    # marked: n 型换型标记存活面(链状态机持有, n 观测置位 / 本观测消费复位 —— 与读侧
+    # n 槽标记同判; 真空标记面不镜像, 见模块 docstring「已知有界偏差」)
+    marked = chain.marked
+    chain.marked = False
+    # broke = fold 立点 c=0 形态的 broke 判据(unobs > 0 或 marked)
+    broke = marked or (pre_ts is not None and elapsed > cov_close_s)
+    rec: dict = {}
+    sink = _ev_share_recorder(rec)  # 份额记录无条件(非活跃面只入台账不发修正, 评审轮4)
+    cov_by_ts: dict = {}
+    dl_v = up_v = None
+    for d, cur, run in ((0, dl_total, chain.dl), (1, up_total, chain.up)):
+        if run.value is None or hole or cur < run.value:
+            # 立点(链首 / 停机洞 / 计数器重置): 读侧 run 重立同判 —— delta None 不入账,
+            # 项面清空重锚; 槽自身值 = None if broke else 0(fold 立点 c=0 非 broke -> 0 线)
+            run.reset(cur, ts)
+            v = None if broke else 0
+        elif cur == run.value:
+            # 等值槽: 入项(r 型同入 —— is_zero=False 污染 all_z, 与读侧同判), 无摊配
+            run.push_item(ts, cov_close_ms, kind == "z")
+            v = 0
+        else:
+            # 步进收口(任意型观测): 摊配 + 修正帧 + 游程重立
+            v = _ev_close_run(
+                run,
+                d,
+                cur,
+                ts,
+                pre_ts,
+                si,
+                closed,
+                cov_close_ms,
+                marked,
+                broke,
+                sink,
+                cov_by_ts,
+            )
+        if d == 0:
+            dl_v = v
+        else:
+            up_v = v
+    if rec:
+        # 修正帧(F2): 逐槽份额 -> 修正点(同 t 异值)。dl/up = 本波分量(本 tick 收口向的
+        # 份额速率, 未收口向 0 —— 组 scope 按 Σ 波增量合成); "abs" = 双向绝对真值
+        #[dl_abs, up_abs](torrent/global 直取面组装: 未收口向取台账 —— 两向台阶不同拍
+        # 收口时后波携先波已改写份额, 前端绝对值改写不互相擦除, 评审轮3#1)。值 =
+        # round(份额 x 1000 / 槽位覆盖)(与 GET 该槽现值同式 —— k=1 逐位一致); abs 与
+        # 台账前值同值 = 无变化不占载荷(幂等面)。升序追加, 收口点由调用方追加在末。
+        for slot_ts in sorted(rec):
+            cov = cov_by_ts.get(slot_ts)
+            if not cov:
+                continue  # 防御: 份额槽不在项面(不可达 —— 项键即槽位 ts)
+            dl_share, up_share = rec[slot_ts]
+            dl_wave = int(round(dl_share * 1000 / cov))
+            up_wave = int(round(up_share * 1000 / cov))
+            prior = chain.ledger.get(slot_ts, [0, 0])
+            dl_abs = dl_wave if dl_wave else prior[0]
+            up_abs = up_wave if up_wave else prior[1]
+            if dl_abs != prior[0] or up_abs != prior[1]:
+                chain.ledger[slot_ts] = [dl_abs, up_abs]
+                if len(chain.ledger) > _EV_CORRECTION_SLOT_CAP * 2:
+                    del chain.ledger[next(iter(chain.ledger))]
+                if corrections is not None:
+                    corrections.append({"t": slot_ts, "dl": dl_wave, "up": up_wave, "abs": [dl_abs, up_abs]})
+    return {"t": ts, "dl": dl_v, "up": up_v}
+
+
+def _ev_close_run(
+    run: _EvDirRun,
+    d: int,
+    cur: int,
+    ts: float,
+    pre_ts: Optional[float],
+    si: float,
+    closed: Optional[tuple],
+    cov_close_ms: int,
+    marked: bool,
+    broke: bool,
+    sink,
+    cov_by_ts: dict,
+) -> Optional[int]:
+    """步进收口(读侧 fold 步进分支镜像): 摊配判定 + 份额分配(链在回看界内 = 逐槽项面
+    + 修正帧; 锚龄超界 = 单段合成项回退, 份额无槽位身份) -> 返回本槽差分值 -> 游程重立。
+
+    - 匹配路径项面 = 游程逐槽项 + 已裁前缀虚拟首项(键 None, 份额弃入 —— 读侧冷算
+      g=None 项 bucket_add 弃入同判; 仅 run_prefix 入参的写法会把被裁项份额质量错落到
+      首保留项组, traffic_group_cache 评审 #6 同款结论);
+    - 回退路径 = 旧单段锚形(z 型收口: 游程起点前一个引导间隔; 其余: span=实测对跨,
+      cov=收口覆盖, 空项面)—— 超界游程读侧在窗内重立锚分母不可复现, 有界差由对账吸收。
+    """
+    step = cur - run.value
+    if run.anchor_ts >= ts - _V4_SEAM_LOOKBACK_S:
+        anchor_ts = run.anchor_ts
+        span_ms = int(round((ts - anchor_ts) * 1000))
+        # 项面 z 形签名 = run.all_z(滚动污染旗 ≡ 读侧全量项面 all(z) —— r 型等值槽入项
+        # 即 False 且游程代内不复位; 逐项传旗而非 True, 否则无前缀时污染面漏检)
+        items = ([(None, run.prefix_cov, run.all_z, 0.0)] if run.prefix_cov else []) + [
+            (slot_ts, cov, run.all_z, slot_ts) for slot_ts, cov in run.items
+        ]
+        cov_ms = run.prefix_cov + sum(cov for _, cov in run.items) + cov_close_ms
+        for slot_ts, cov in run.items:
+            cov_by_ts[slot_ts] = cov
+        share_sink = sink
+    elif closed is not None and closed[0] == "z":
+        # 超界回退(旧单段锚形): 合成项覆盖整段写侧 z 游程(+引导间隔), 份额无槽位身份
         anchor = closed[1] - si
-        # 链 totals 匹配基准 = 前观测(pre = 末 z 槽, 空闲链 totals 恒定)—— 收口 r 自身的
-        # totals 恒大于链 totals(空闲期字节随收口样本入账), 不得作匹配基准
-        if (
-            z_chain is not None and z_chain[1] == pre[1] and z_chain[2] == pre[2] and
-            closed[1] >= z_chain[0] >= ts - _V4_SEAM_LOOKBACK_S
-        ):
-            anchor = z_chain[0]
         span_ms = int(round((ts - anchor) * 1000))
         z_cov_ms = int(round((closed[2] - anchor) * 1000))
         items = [(0, z_cov_ms, True, 0.0)] if z_cov_ms > 0 else []
         cov_ms = z_cov_ms + cov_close_ms
-    elif closed is not None and closed[0] == "n":
-        # null 游程被本观测收口(短缝恢复): marked 断连标记面 —— 摊配基准按覆盖缩放
-        # (span 含 null 段, 分母只取声称覆盖; fold marked + 全 z 游程项同判); 缝超阈值
-        # 已在上方洞分支出 None。链在(z 游程未断链进 null, 折叠 run 跨 n 槽持续)时摊配
-        # 项面含前置 z 槽(覆盖到末 z 槽), 与读侧 run 项面同构; 锚龄超回看界同 z 收口
-        # 回退(与读侧窗内重立锚一致口径)。
-        marked = True
-        if (
-            z_chain is not None and z_chain[1] == pre[1] and z_chain[2] == pre[2] and
-            pre[0] >= z_chain[0] >= ts - _V4_SEAM_LOOKBACK_S
-        ):
-            anchor = z_chain[0]
-            span_ms = int(round((ts - anchor) * 1000))
-            z_cov_ms = int(round((pre[0] - anchor) * 1000))
-            items = [(0, z_cov_ms, True, 0.0)] if z_cov_ms > 0 else []
-            cov_ms = z_cov_ms + cov_close_ms
-    # broke = fold 立点 c=0 形态的 broke 判据(unobs > 0 或 marked): 有未覆盖观测秒
-    #(elapsed > 声称覆盖)或断连标记 —— 重置(delta None)时与读侧同判出 None
-    broke = marked or elapsed > cov_close_s
-    dl_v = _ev_direction_value(
-        cur_total=dl_total,
-        pre_total=pre[1],
-        si=si,
-        span_ms=span_ms,
-        cov_ms=cov_ms,
-        cov_close_ms=cov_close_ms,
-        items=items,
-        marked=marked,
-        broke=broke,
-    )
-    up_v = _ev_direction_value(
-        cur_total=up_total,
-        pre_total=pre[2],
-        si=si,
-        span_ms=span_ms,
-        cov_ms=cov_ms,
-        cov_close_ms=cov_close_ms,
-        items=items,
-        marked=marked,
-        broke=broke,
-    )
-    return {"t": ts, "dl": dl_v, "up": up_v}
+        share_sink = _ev_noop_share
+    else:
+        # 超界回退(缺省面): span = 实测对跨, cov = 收口覆盖, 空项面按覆盖缩放
+        span_ms = int(round(((ts - pre_ts) if pre_ts is not None else 0.0) * 1000))
+        items = []
+        cov_ms = cov_close_ms
+        share_sink = _ev_noop_share
+    delta = _seam_spread_delta(d, step, span_ms, cov_ms, cov_close_ms, si, marked, items, 0, share_sink)
+    run.reset(cur, ts)
+    return _ev_fix_value(delta, cov_close_ms, broke)
 
 
-def _ev_direction_value(
-    cur_total: int,
-    pre_total: int,
-    si: float,
-    span_ms: int,
-    cov_ms: int,
-    cov_close_ms: int,
-    items: list,
-    marked: bool,
-    broke: bool,
-) -> Optional[int]:
-    """单方向差分值(纯函数): 台阶差分(_bucket_delta 三层同判)+ 摊配判定复用
-    (_seam_spread_delta 与读侧折叠 feed 同调用形态: 普通观测/无项游程 = 不触发摊配
-    原样全步, 等值游程收口/断连标记面按覆盖份额定影)。broke = fold 立点 c=0 形态的
-    broke 判据(有观测缝 unobs > 0 或断连标记)—— 增量 None(重置)时对齐读侧值型。"""
-    step = _bucket_delta(cur_total, pre_total)
-    if step is None:
-        # 计数器重置: fold 立点 c=0 -> broke 则断链未知(不造 0 值孤点), 无缝链 0 线
+def _ev_fix_value(delta: Optional[int], cov_close_ms: int, broke: bool) -> Optional[int]:
+    """收口/立点槽自身值定影: delta None(重置/断链) -> broke 则 None 否则 0(读侧立点
+    c=0 非 broke -> 0 线同判); 覆盖 0(同刻病理面)= 不归因 -> 0; 其余 = 份额余额速率
+    (round(delta x 1000 / 覆盖毫秒), 与 GET 同式)。"""
+    if delta is None:
         return None if broke else 0
-    delta = _seam_spread_delta(0, step, span_ms, cov_ms, cov_close_ms, si, marked, items, 0, _ev_noop_share)
     if cov_close_ms <= 0:
-        return 0  # 覆盖 0(同刻病理面)= 不归因, fold c=0 非 broke -> 0 同判
+        return 0
     return int(round(delta * 1000 / cov_close_ms))
 
 
@@ -216,31 +370,22 @@ class _SampleEventsMixin:
         else:
             self._ev_capture_obs(key, "n", ts, None, None, None)
 
-    def _ev_note_z_open(self, key: str, ts: float, dl_total, up_total) -> None:
-        """z 游程开启登记事件摊配链锚(_ev_z_chain[key] = (anchor_ts, dl_total, up_total)):
-        anchor = 读侧折叠 run.anchor_ts 的等价物 —— 等值接续(totals == 前观测)时锚 =
-        前观测槽 ts, 首槽台阶形态(z1 已在派发面出过台阶)锚 = 本槽 ts。链跨封口段持续
-        (00:00 硬切 / 保险闸 / 换型进 n 后回 z 的续开段不换锚 —— 折叠 run 跨封口边界
-        连续, 评审 #1: 收口摊配 span/cov 须覆盖整段空闲链); 链只在 r 收口消费时清除,
-        totals 断链(重置/跳变)由收口侧匹配校验兜底回退单段锚。"""
-        if key in self._ev_z_chain:
-            return
-        pre = self._ev_prev_obs.get(key)
-        if pre is not None and pre[1] == dl_total and pre[2] == up_total:
-            self._ev_z_chain[key] = (pre[0], dl_total, up_total)
-        else:
-            self._ev_z_chain[key] = (ts, dl_total, up_total)
-
     # ---------- 派发(采样 handler 收尾, 与 _publish_live_tail 同点) ----------
+    # (!事件摊配链生命周期说明: _ev_note_z_open 已随 F2 逐向镜像重设计退役 —— 链在
+    #  _publish_traffic_events 的首个 r/z 观测惰性建立, 游程立点/等值入项/步进收口全部
+    #  在 _ev_process_obs 链状态机内演进, 不再依赖写侧 z 游程开启登记。)
 
     def _publish_traffic_events(self) -> None:
-        """per-scope 增量派发(主循环线程): 本 tick 捕获的观测 -> 系列差分点 batch ->
-        hub.publish_traffic_batch(hub 侧按订阅 scope 扇出: global/torrent 直取, group Σ)。
+        """per-scope 增量派发(主循环线程): 本 tick 捕获的观测 -> 系列点列 batch(差分点
+        + 摊配修正点, 升序单帧多点) -> hub.publish_traffic_batch(hub 侧按订阅 scope 扇出:
+        global/torrent 直取, group 驻留组值+份额合成绝对修正值, 见 runtime_stream)。
 
         - 无捕获(该 tick 无任何观测 —— 防御面, 全局恒采常态不发生)直接返回;
-        - hub 缺席(ctx.web None / 替身无方法)或无订阅者: 只推进观测链不计算不派发
-          (订阅面零开销 + 链连续性: 订阅者中途加入时 prev_obs 已在位, 首帧即真值);
-        - n 型观测跳过(无数据点, 断连语义); r/z 型推进 prev_obs 并(活跃时)计算点。
+        - hub 缺席(ctx.web None / 替身无方法)或无订阅者: 照常算点/摊配/记账(派发值台账
+          = 修正合成的前向基准, 评审轮4 —— 零**派发**开销, 非零计算), 只不派发 + 链连续
+          性: 订阅者中途加入时 prev_obs 与游程状态/台账已在位, 首帧即真值, 修正帧照常;
+        - n 型观测: 置链 marked 标记(读侧 n 槽标记同判)后跳过(无数据点, 断连语义);
+          r/z 型推进 prev_obs 并交链状态机(_ev_process_obs), 活跃时算点+收修正帧。
         派发异常不上抛(事件是加速手段, 丢失退化 GET 轮询, 与 notify 同纪律)。"""
         obs, self._ev_tick_obs = self._ev_tick_obs, {}
         if not obs:
@@ -254,17 +399,34 @@ class _SampleEventsMixin:
         batch: dict = {}
         prev = self._ev_prev_obs
         for key, (kind, ts, dl_total, up_total, closed) in obs.items():
+            chain = self._ev_z_chain.get(key)
+            if chain is None:
+                chain = self._ev_z_chain[key] = _EvChain()  # 首观测惰性建立(双向游程立点态)
             if kind == "n":
-                continue  # null/断连观测: 无数据点(显式空值点由 GET 读侧承载, 事件流如实静默)
+                # null/断连观测: 无数据点, 置 marked 标记(下一 r/z 观测消费 —— 读侧 n 槽
+                # 置位同判), 观测链/游程状态机不动(读侧 n 槽不入 run 循环同判)
+                chain.marked = True
+                continue
             pre = prev.get(key)
             prev[key] = (ts, dl_total, up_total)  # 观测链推进(r/z 同; 链首/重置形态由点函数判)
-            # 摊配链锚: r 收口消费即清除(无论封口型 —— 折叠 run 被本观测收口); z/n 保留
-            z_chain = self._ev_z_chain.pop(key, None) if kind == "r" else None
-            if active:
-                try:
-                    batch[key] = _ev_series_point(pre, kind, ts, dl_total, up_total, closed, si, z_chain)
-                except Exception:  # 单系列点计算异常不阻断其余系列(事件面非数据面)
-                    logger.exception(f"流量事件 | {key} 步进点计算失败, 本 tick 该系列缺帧")
+            corrections = [] if active else None
+            try:
+                point = _ev_process_obs(chain, kind, ts, dl_total, up_total, pre, si, closed, corrections)
+            except Exception:  # 单系列点计算异常不阻断其余系列(事件面非数据面)
+                logger.exception(f"流量事件 | {key} 步进点计算失败, 本 tick 该系列缺帧")
+            else:
+                # 派发值台账无条件入账(含 None 分量; 非活跃面照记 —— 订阅沿之前的槽位
+                # 真值基准, 缺位即 [0,0] 误合成擦掉 GET 另一向真值, 评审轮4): 修正点 abs
+                # 合成的前向基准面(收口点派发余额等非修正面真值; None 分量原样透传 —— 半
+                # None 槽可达为另一向收口的修正目标, abs 携 None 发为空值改写, 良性)
+                chain.ledger[ts] = [point["dl"], point["up"]]
+                if len(chain.ledger) > _EV_CORRECTION_SLOT_CAP * 2:
+                    del chain.ledger[next(iter(chain.ledger))]
+                if active:
+                    # batch 值 = 点列(升序): 修正点在前新点在末(F2 单帧多点), 无修正 = 单点
+                    pts = corrections if corrections else []
+                    pts.append(point)
+                    batch[key] = pts
         self._ev_prune_stale_keys()
         if not batch:
             return

@@ -19,6 +19,12 @@ from .runtime_common import (
 if TYPE_CHECKING:
     from .server.lifecycle import WebServerHandle
 
+#: 组 scope 修正驻留容量(个 t, F2 评审 r1#2): 组尾值缓冲(_traffic_group_tail[scope],
+#: t -> [dl, up] 组当前已知值)按 t 驻留, 淘汰最老 —— 修正点合成基准面。修正目标 = 成员
+#: 游程项槽位(成员侧同类截断 256 + tick 点余量), 512 覆盖并留裕量; 超界修正点弃发走
+#: 30s GET 对账(宁可少发不可发错)。模块常量非配置键。
+_TRAFFIC_GROUP_TAIL_CAP = 512
+
 
 class StreamMixin:
     # ------------------------------------------------------------------ 事件推送
@@ -151,7 +157,7 @@ class StreamMixin:
 
     def unsubscribe_traffic_stream(self, scope: str, q) -> None:
         """退订 per-scope 流量步进订阅(Web 线程调用): 队列摘除, 空 scope 连同其组键缓存
-        一并清理(订阅表无死键 —— torrent scope 随浏览面无界增长的内存卫生)。"""
+        与组尾值驻留一并清理(订阅表无死键 —— torrent scope 随浏览面无界增长的内存卫生)。"""
         with self._traffic_sub_lock:
             lst = self._traffic_subs.get(scope)
             if lst is not None and q in lst:
@@ -163,6 +169,7 @@ class StreamMixin:
                     # 内存卫生)。seq 是每连接游标 —— 清零后新连接首帧 seq=1, 语义一致
                     #(消费端以首帧为基线, 断档检测在基线之后)。
                     self._traffic_seq.pop(scope, None)
+                    self._traffic_group_tail.pop(scope, None)
                     logger.debug(f"WEB 流量步进订阅归零 scope={scope}")
 
     def traffic_stream_subscriber_count(self) -> int:
@@ -180,16 +187,20 @@ class StreamMixin:
     def publish_traffic_batch(self, batch: dict) -> int:
         """流量步进事件 per-scope 派发(主循环线程, 采样 handler 收尾调用); 返回送达队列数
 
-        batch = {系列键: 差分点 {t, dl, up}}(采样模块本 tick 的新观测; 系列键与 torrent
-        scope 语法同构)。扇出: global / torrent:<hash> 直取 batch(本 tick 无观测的 scope
-        不派帧 —— 静默是停流信号, seq 不虚增); group:<key> 按 _group_merge_points 口径
-        Σ 现查成员(成员此 tick 无点按 0 计不设观测, 全员无观测不派帧 —— R3: 载荷 =
-        scope 聚合显示点, 每 tick 每 scope 恰 1 帧, 绝不 per-torrent 逐成员推)。
+        batch = {系列键: 点列 [{t, dl, up}...]}(采样模块本 tick 的新观测, 升序 —— 摊配
+        修正点在前新点在末, F2 单帧多点; 修正点另携 "abs" 双向绝对真值(评审轮3#1);
+        系列键与 torrent scope 语法同构)。扇出: global / torrent:<hash> 直取该系列点列,
+        修正点按 "abs" 重组为绝对分量(本 tick 无观测的 scope 不派帧 —— 静默是停流信号,
+        seq 不虚增); group:<key> 新点按 _group_merge_points 口径 Σ 现查成员 + 修正点
+        (dl/up = 本波增量)按驻留组值合成完整修正后组值(绝对值语义, 见
+        _traffic_scope_points; 全员无观测不派帧 —— R3: 载荷 = scope 聚合显示点, 每 tick
+        每 scope 恰 1 帧, 绝不 per-torrent 逐成员推)。
 
         seq 每 scope 单调递增: **派发即占号**(含队列满丢弃)—— 消费端按 seq 断档检测
-        兜底重拉(计划 D9), 丢弃必须留下断档痕迹; 丢弃计数 traffic_notify_dropped 可观测
-        (notify_dropped 同款)。非阻塞(put_nowait), 慢消费者丢事件不 backpressure 主循环
-        (黄金法则 5)。帧对象逐队列新建(隔离面: 各订阅者各得一份拷贝, 点 dict 只读共享)。
+        兜底重拉(计划 D9), 丢弃必须留下断档痕迹; 修正点随本 tick 帧派发不占额外号(F2:
+        seq 连续守阵)。丢弃计数 traffic_notify_dropped 可观测(notify_dropped 同款)。
+        非阻塞(put_nowait), 慢消费者丢事件不 backpressure 主循环(黄金法则 5)。帧对象
+        逐队列新建(隔离面: 各订阅者各得一份拷贝, 点 dict 只读共享)。
         """
         hit = 0
         with self._traffic_sub_lock:
@@ -212,46 +223,101 @@ class StreamMixin:
                         self.traffic_notify_dropped += 1
         return hit
 
+    @staticmethod
+    def _abs_points(pts):
+        """系列点列 -> 前端组装面(global/torrent): 修正点的 dl/up 换成 "abs" 双向绝对
+        真值(事件侧台账合成, 评审轮3#1), 新点原样 —— 前端中段/尾位改写是绝对值替换,
+        修正点必须携该槽全量分量。"""
+        if not pts:
+            return pts
+        out = []
+        for p in pts:
+            ab = p.get("abs")
+            out.append(p if ab is None else {"t": p["t"], "dl": ab[0], "up": ab[1]})
+        return out
+
     def _traffic_scope_points(self, scope: str, batch: dict, group_key) -> Optional[list]:
-        """scope -> 本 tick 该 scope 的显示点列(无真值点回 None); group Σ 口径 =
-        traffic_qb._group_merge_points 的单 tick 形态(成员此 t 无点按 0 计不设观测 /
-        已知向求和未知向按 0 计 / 有观测而全成员该向皆未知 -> 该向 None / 全 None 真值点
-        不设观测)。主循环线程调用(成员查表现取 store.groups, 与 GET 读侧同口径)。"""
+        """scope -> 本 tick 该 scope 的显示点列(升序, 无真值点回 None); batch 值 = 点列
+        [{t, dl, up}...](升序 —— 修正点在前新点在末, F2; 修正点另携 "abs" 双向绝对真值,
+        评审轮3#1)。global / torrent 直取该系列点列, 修正点按 "abs" 重组为绝对分量(两向
+        台阶不同拍收口的后波直发本波分量会把先波已改写的另一向擦回 0 —— 前端绝对值改写
+        必须携全量分量, 见 _abs_points); group Σ 口径分两面(修正帧绝对值语义, 评审
+        r1#2 —— 前端中段改写是绝对值替换, 组帧修正点必须携带该 t 完整修正后组值):
+
+        - 新点(t = tick ts): _group_merge_points 单 tick 形态按 t Σ(已知向求和未知向按
+          0 计 / 全 None 真值点不设观测 / 该向全未知 -> None), 并**驻留**进组尾值缓冲
+          (_traffic_group_tail[scope], 组在该 t 的当前已知值 —— 后续修正的合成基准);
+        - 修正点(t < tick ts, 历史槽位): 修正成员的份额值(其已派发槽面恒 0 值点, 绝对
+          值 == 增量), 按 t Σ 后**叠加驻留组值**合成完整修正后组值再发射 —— 不驻留该 t
+          (订阅晚于派发 / 已按界淘汰 / 基线含未知向)的修正点弃发(30s GET 对账承载,
+          宁可少发不可发错)。组员链状态各异, 修正点 t 随成员历史走, 驻留界 = 组尾值
+          缓冲容量(_TRAFFIC_GROUP_TAIL_CAP, 淘汰最老 t)。
+
+        全员无观测不派帧; 组解散不派帧。主循环线程调用(成员查表现取 store.groups +
+        尾值缓冲读写, 与 GET 读侧同口径; _traffic_sub_lock 内)。"""
         if scope == "global":
-            p = batch.get("global")
-            return None if p is None else [p]
+            return self._abs_points(batch.get("global"))
         if scope.startswith("torrent:"):
-            p = batch.get(scope)
-            return None if p is None else [p]
+            return self._abs_points(batch.get(scope))
         if scope.startswith("group:") and group_key is not None:
             members = getattr(getattr(self._host, "store", None), "groups", {}).get(group_key)
             if not members:
                 return None  # 组解散/清空: 不派帧(静默 -> 前端 GET 重拉得空态, 同 §08)
-            dl = up = 0
-            dl_known = up_known = False
-            has_obs = False
-            t = None
+            tick_ts = None
             for h in tuple(members):
-                p = batch.get("torrent:" + h)
-                if p is None:
-                    continue  # 该成员此 t 无点: 按 0 计, 不设观测(_group_merge_points 同判)
-                if t is None:
-                    t = p["t"]  # 同 tick 采样成员 t 恒同(单点 now), 取首个成员的真值 t
-                if p["dl"] is None and p["up"] is None:
-                    # 全 None 真值点不设观测 —— 事件 batch 无 totals 面(读侧
-                    # _group_merge_points 的同位剔除判据含 totals 面): 单点语义同向
-                    #(无观测), 已知差异由 GET 重拉承载
-                    continue
-                has_obs = True
-                if p["dl"] is not None:
-                    dl += p["dl"]
-                    dl_known = True
-                if p["up"] is not None:
-                    up += p["up"]
-                    up_known = True
-            if not has_obs:
+                pts = batch.get("torrent:" + h)
+                if pts:
+                    t = pts[-1]["t"]
+                    if tick_ts is None or t > tick_ts:
+                        tick_ts = t  # 新点 t = tick ts(各成员同 tick 单 now 恒同); 修正点恒更老
+            if tick_ts is None:
                 return None
-            return [{"t": t, "dl": dl if dl_known else None, "up": up if up_known else None}]
+            acc: dict = {}
+            fixes: dict = {}
+            for h in tuple(members):
+                pts = batch.get("torrent:" + h)
+                if not pts:
+                    continue  # 该成员本 tick 无点: 不设观测(_group_merge_points 同判)
+                for p in pts:
+                    if p["t"] < tick_ts:
+                        # 修正点(历史槽位): 份额按 t 归集(修正目标槽派发面恒 0 值点,
+                        # 绝对值 == 增量); 值恒 int(份额取整面, 无 None 分量)
+                        f = fixes.setdefault(p["t"], [0, 0])
+                        f[0] += p["dl"] or 0
+                        f[1] += p["up"] or 0
+                        continue
+                    a = acc.get(p["t"])
+                    if a is None:
+                        a = acc[p["t"]] = [0, False, 0, False, False]  # [dl, dl_known, up, up_known, has_obs]
+                    if p["dl"] is None and p["up"] is None:
+                        # 全 None 真值点不设观测 —— 事件 batch 无 totals 面(读侧
+                        # _group_merge_points 的同位剔除判据含 totals 面): 单点语义同向
+                        #(无观测), 已知差异由 GET 重拉承载
+                        continue
+                    a[4] = True
+                    if p["dl"] is not None:
+                        a[0] += p["dl"]
+                        a[1] = True
+                    if p["up"] is not None:
+                        a[2] += p["up"]
+                        a[3] = True
+            tail = self._traffic_group_tail.setdefault(scope, {})
+            out: list = []
+            for t in sorted(fixes):
+                base = tail.get(t)
+                if base is None or base[0] is None or base[1] is None:
+                    continue  # 无驻留基线(订阅晚于派发/已淘汰/基线含未知向): 弃发走 GET 对账
+                f = fixes[t]
+                out.append({"t": t, "dl": base[0] + f[0], "up": base[1] + f[1]})
+                tail[t] = [base[0] + f[0], base[1] + f[1]]  # 驻留随修正推进(后续修正在其上合成)
+            for t, a in sorted(acc.items()):
+                if not a[4]:
+                    continue  # 该 t 全员无观测(全 None 真值点)弃点
+                out.append({"t": t, "dl": a[0] if a[1] else None, "up": a[2] if a[3] else None})
+                tail[t] = [a[0] if a[1] else None, a[2] if a[3] else None]  # 新点驻留
+            while len(tail) > _TRAFFIC_GROUP_TAIL_CAP:
+                del tail[next(iter(tail))]  # 淘汰最老 t(dict 插入序 = t 升序; 修正在原位更新)
+            return out or None  # 全员无观测不派帧(静默 = 停流信号)
         return None  # 未知 scope 形态(端点已校验, 防御面): 不派帧
 
     # ------------------------------------------------------------------ 活跃门控
