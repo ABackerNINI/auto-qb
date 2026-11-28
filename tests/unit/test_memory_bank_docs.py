@@ -27,6 +27,7 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_kb_slice_cap_and_count_are_debt_not_blocking: 切片尺寸 / 条数 → warns(债务); 命名 / 三行头仍判红
 - test_kb_slice_count_limit_warns_at_120_and_targets_band: 到 120 只告警(--check rc 0)、119 静默; 文案含上限 120 与处置目标区间「60<=目标<=80」
 - test_context_caps_hard_and_debt_split: `check_context_caps.py` 的 AGENTS.md 只在 `HARD_CAPS`、不进债务组
+- test_skill_caps_values_are_locked: `SKILL_CAPS` 13 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值)
 - test_context_caps_files_mode_wiring: `check_context_caps.py` 认 `--files`(闸门收窄方案 D) —— 非帽点传入时空组不打印、rc 0
 - test_check_caps_only_scopes_kb_walk: `check_caps(only=)` 只算传入文件(方案 D) —— 集内报债务、集外不读不报, None=全量不变
 - test_doc_links_are_not_broken: 全库相对链接存在性 (检查器 memory-bank skill 的 `scripts/check_doc_links.py`, 2026-10-06 从根 `scripts/` 迁入)
@@ -321,6 +322,44 @@ def test_context_caps_hard_and_debt_split() -> None:
     assert module.HARD_CAPS["AGENTS.md"] == 8000, "AGENTS.md 的 8000 是 IDE 注入常量, 不是可调预算"
     assert "AGENTS.md" not in module.SKILL_CAPS and "AGENTS.md" not in module.READ_BUDGET_CAPS, (
         "AGENTS.md 不得出现在债务组 —— 它没有挂账通道"
+    )
+
+
+def test_skill_caps_values_are_locked() -> None:
+    """`SKILL_CAPS` 的 13 条键值**逐条钉死** —— cap 值被调大时全库机检恒绿, 没有第二道守卫。
+
+    为什么值得单独钉 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」): cap 是上限, 调大从不报错
+    (`doc.caps` 只判超限方向), 上面的分档/接线测试盯的是结构不是数值 —— 随手把 11,500 改回
+    15,000, test.full 依旧全绿, 瘦身成果静默回吐。本用例把期望值写死: 后续批次每下调一条
+    cap 必须**随批更新本用例期望值** ("改动必过守卫", 与 cap 表守卫同款意图)。
+    红验: 临时改错任一条期望值, 本用例即红。
+    """
+    import importlib.util
+
+    path = ROOT / "scripts" / "check_context_caps.py"
+    spec = importlib.util.spec_from_file_location("check_context_caps_values", path)
+    assert spec and spec.loader, "缺少 scripts/check_context_caps.py"
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    expected = {
+        ".agents/skills/agent-docs/SKILL.md": 4000,
+        ".agents/skills/code-review/SKILL.md": 13400,
+        ".agents/skills/commands/SKILL.md": 5200,
+        ".agents/skills/create-issue/SKILL.md": 7400,
+        ".agents/skills/deps-upgrade/SKILL.md": 4000,
+        ".agents/skills/docs-sync-audit/SKILL.md": 15200,
+        ".agents/skills/gitmoji/SKILL.md": 8200,
+        ".agents/skills/memory-bank/SKILL.md": 11500,
+        ".agents/skills/mutation-testing/SKILL.md": 23100,
+        ".agents/skills/pytest-coverage/SKILL.md": 1300,
+        ".agents/skills/release/SKILL.md": 3400,
+        ".agents/skills/scope-guard/SKILL.md": 1800,
+        ".agents/skills/test-gap-audit/SKILL.md": 15600,
+    }
+    assert module.SKILL_CAPS == expected, (
+        "SKILL_CAPS 与锁定值漂移 (计划 R5: 瘦后 cap 只紧不松; 下调 cap 须随批更新本用例):\n"
+        f"  期望: {expected}\n  实际: {module.SKILL_CAPS}"
     )
 
 
