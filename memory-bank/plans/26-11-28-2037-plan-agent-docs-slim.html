@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>全库 agent 文档瘦身施工计划(skill 12 件+常青文档 27 件)</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="agent-docs-slim">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-11-28-2037">
+<meta name="doc-updated" content="26-11-28-2104">
+<meta name="doc-refs" content="memory-bank/issues/26-11-28-1931-test-caps-agent-docs-skill.html, memory-bank/tasks/26-11-28-docs-agent-docs-slim.md">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: agent-docs-slim</div>
+<h1>全库 agent 文档瘦身施工计划(skill 12 件+常青文档 27 件)</h1>
+<p class="lede">本篇只回答: 全库其余 agent 文档<b>怎么瘦、怎么锁</b> —— 项目自建 skill 12 件(逐次整读的加载税面)+ memory-bank 常青文档 27 件(巡检式瘦身), 分四批施工, 每批独立过闸; 外来装配件/pitfalls/HANDOFF/人类面全出局(拍板 §06)。</p>
+<div class="meta">
+  <b>doc-added</b> 26-11-28-2037 · <b>doc-updated</b> 26-11-28-2104 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-11-28 会话, 用户指令「用 agent-docs skill 对现存文档瘦身」; 盘面实测 + grilling 一轮九问拍板(§06 D1-D9)。前序: 计划 26-11-28-1705(AGENTS.md 瘦身, 已收口)。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<h3>背景与度量口径</h3>
+<ul>
+  <li>上一轮(计划 26-11-28-1705)完成 AGENTS.md 7984→4568 并沉淀 agent-docs skill; <code>doc.caps</code> 现状<b>全绿零债务</b>。本轮把同一方法论铺到其余 agent 文档。</li>
+  <li>度量(拍板 D1): <b>skill 加载税为主</b> —— SKILL.md 每次调用整读, 乘数=每会话调用次数(memory-bank 开工+收尾、code-review 每批评审、gitmoji 每次提交); 常青文档按需读取本就低频, 只做巡检顺带减字符, 不为减而减。</li>
+</ul>
+<h3>目标</h3>
+<ul>
+  <li>12 件项目自建 skill 瘦身: 低频低价值细节外置 <code>references/</code>(SKILL_CAPS 单点理由的既定口径)+装饰纯删+过时直接删; 瘦后全量入册 <code>SKILL_CAPS</code> 锁住。</li>
+  <li>常青文档 27 件巡检式瘦身: 过时删/叙事归档/装饰纯删/冗余按铁律3 分级裁决; 字符顺带降, 不设激进指标。</li>
+  <li>完成判据: 四批全部落地 + 改动件全量入册 + <code>doc.caps</code>/<code>kb.check</code>/<code>doc.links</code>/<code>test.full</code> 全绿 + 收口 <code>doc.caps --strict</code> 零债务 + 各批评审零 actionable。</li>
+</ul>
+<h3>设计底线(不变量)</h3>
+<ol>
+  <li><b>角色边界</b>(D2/D3): 只动「项目自建+项目高频」件; 外来装配件 18 件(17 vendored+grilling)零触碰; agent-docs 上轮刚产免瘦、只入册 cap。</li>
+  <li><b>手法边界</b>: 触发词、硬规则、守卫字样、必读前置顺序(agent-docs 铁律2)不动; 外置只承载延伸阅读, 调用时刻当下必知的规则留正文(铁律1/3)。</li>
+  <li><b>常青不重组</b>(D4): 不合并文件、不改族结构与路由习惯; 高声明件(architecture/*)对代码做抽样核对, 全量核对另立专项(docs-sync-audit)。</li>
+  <li><b>先图后工</b>(铁律8): 每件施工前出逐节处置表(删/留/移三态+理由), 守卫字样在表上列死; 表外零改动, 撞见既有漂移入池不修(scope-guard)。</li>
+  <li><b>锚点纪律</b>(铁律5): 改任何标题/字样前 rg 盘引用面, 改后双向回验; MSYS grep 对特殊字符不可靠, 一律 rg(纪律单点 <code>pitfalls/docs/anchor-quote.md</code>)。</li>
+  <li><b>机检先行</b>(D8): B1 先把 13 件(12+agent-docs)入册锁值(现值+15%; agent-docs 采纳 issue 建议 4000 档), 每件瘦完 cap 随批下调至瘦后实测+15~25% —— 先锁后瘦, 瘦完即锁。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<h3>机检现状</h3>
+<ul>
+  <li><code>doc.caps</code> 全绿: 硬规定仅 AGENTS.md 4568/8000(上轮完成, 不在本轮); KB 角色 cap 单点 <code>_common.py</code> CAP_POLICY(evergreen 8000 已罩常青文档, 无需新增角色)。</li>
+  <li><code>SKILL_CAPS</code> 现仅 2 件(commands 5200、memory-bank 15000)+<code>READ_BUDGET_CAPS</code> 1 件(my-commit-flow README 6000) —— 其余 10 件自建 skill 的增长对机检<b>静默</b>; issue <code>26-11-28-1931</code>(Open)点名 agent-docs 2915 未入册。</li>
+  <li>守卫面已核: <code>tests/unit/test_memory_bank_docs.py:306-322</code> 只钉 HARD_CAPS(=AGENTS.md 8000 且不进债务组), 扩 SKILL_CAPS 无断言冲突。</li>
+</ul>
+<h3>体量盘点(实测 800fbb21, unicode 字符口径)</h3>
+<p>自建 skill 12 件合计 <b>94,894</b>(另 agent-docs 2,915 上轮已产, 只入册):</p>
+<table>
+  <tr><th>skill</th><th>字符</th><th>现册 cap</th><th>频次档</th><th>references/</th></tr>
+  <tr><td>mutation-testing</td><td>20,061</td><td>未册</td><td>T2 按需</td><td>1 件</td></tr>
+  <tr><td>code-review</td><td>11,657</td><td>未册</td><td>T0 每批评审</td><td>1 件</td></tr>
+  <tr><td>memory-bank</td><td>11,093</td><td>15,000</td><td>T0 每会话开工+收尾</td><td>2 件</td></tr>
+  <tr><td>test-gap-audit</td><td>13,585</td><td>未册</td><td>T2</td><td class="bad">0 件</td></tr>
+  <tr><td>docs-sync-audit</td><td>13,243</td><td>未册</td><td>T2</td><td class="bad">0 件</td></tr>
+  <tr><td>gitmoji</td><td>7,094</td><td>未册</td><td>T0 每次提交</td><td>1 件</td></tr>
+  <tr><td>create-issue</td><td>6,406</td><td>未册</td><td>T1 高频</td><td>1 件</td></tr>
+  <tr><td>deps-upgrade</td><td>3,488</td><td>未册</td><td>T1</td><td>1 件</td></tr>
+  <tr><td>release</td><td>2,940</td><td>未册</td><td>T1</td><td>1 件</td></tr>
+  <tr><td>commands</td><td>2,635</td><td>5,200</td><td>T1 高频</td><td>3 件</td></tr>
+  <tr><td>scope-guard</td><td>1,566</td><td>未册</td><td>T1</td><td>1 件</td></tr>
+  <tr><td>pytest-coverage</td><td>1,126</td><td>未册</td><td>T2</td><td class="bad">0 件</td></tr>
+</table>
+<p>常青文档 27 件合计 <b>141,310</b>: conventions 8 件 40,609(code-style 7856、doc-forms 7758、webui 6911、modules 5855、collaboration 5297、webui-scope 3632、process 3147、_about 153); testing 12 件 63,991(real-machine 7997、guards 7965、smoke 7863、flaky-ledger 7785、file-conventions 7268、run 6815、browser-env 4751、helpers 4397、baseline 3327、sim-5000 3107、root-cause-taxonomy 2546、_about 170); architecture 6 件 32,241(webui 6795、hr-groups 6122、data-state 5996、rule-engine 5306、main-loop-queue 4955、overview 3067); projectbrief 4,469。</p>
+<h3>痛点(瘦身空间实证)</h3>
+<ol>
+  <li><b>references/ 覆盖不均</b>: T2 三件(test-gap-audit/docs-sync-audit/pytest-coverage)references/ 为 0, 大件细节全挤在 SKILL.md; mutation-testing 20,061 为全库最大自建件。</li>
+  <li><b>gitmoji 残留外来基因</b>: 英文叙事骨架(When to Use/How It Works/Edge Cases)与「paste into Copilot」类示例, 与本项目中文行文+ship 链口径错位。</li>
+  <li><b>memory-bank</b>: 「cap 分级人读镜像」表与机器单点 CAP_POLICY 并存(声明性重复 —— 压缩承载, 不是删除); 各节日期戳叙事可降档; 守卫字样「立档阈值」被测试断言, 原位保留。</li>
+  <li><b>code-review</b>: ⑥ checklist 20 条占大头, 与 references/ 现有单件的分工要重裁(按使用现场: 派遣 prompt 是否逐字内嵌 checklist)。</li>
+  <li><b>常青文档</b>: 无 cap 债务但存在叙事残留/装饰字符/与姊妹文档重复段; architecture/* 的代码事实从未全量核对(本轮抽样, 全量另立)。</li>
+</ol>
+<p class="aside">引用面事实: AGENTS.md 逐字回指 memory-bank skill 路径与「立档阈值」; conventions/testing/architecture 节标题被 README/AGENTS.md/相互回指 —— 每批盘面时 rg 实测, 不靠本表记忆。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>处置总表(池级)</h3>
+<table>
+  <tr><th>池</th><th>件数/字符</th><th>处置</th><th>拍板</th></tr>
+  <tr><td>项目自建 skill</td><td>12 件 / 94,894</td><td>瘦(外置 references/+纯删)+全量入册 SKILL_CAPS</td><td>D1/D2</td></tr>
+  <tr><td>agent-docs</td><td>1 件 / 2,915</td><td>只入册不瘦(上轮已产)</td><td>D2</td></tr>
+  <tr><td>外来装配件</td><td>18 件 / 213,812</td><td>不动(零维护历史, 拆坏无上游可对照; 判据「纯英文=外来」)</td><td>D2/D3</td></tr>
+  <tr><td>常青文档</td><td>27 件 / 141,310</td><td>巡检式瘦身(轻量, 抽样核对)</td><td>D4</td></tr>
+  <tr><td>pitfalls</td><td>498 件 / 1,270,231</td><td>不动(叙事归档接收方, 瘦它与角色相悖)</td><td>D5</td></tr>
+  <tr><td>HANDOFF-webui-traffic-anchor-viewport</td><td>1 件 / 7,166</td><td>暂不动</td><td>D6</td></tr>
+  <tr><td>人类面与其余</td><td>根 README/docs/*/context7/C 冻结/active-context/cmdpkg references</td><td>不动</td><td>D7</td></tr>
+</table>
+<h3>分批</h3>
+<table>
+  <tr><th>批</th><th>内容</th><th>关键动作</th></tr>
+  <tr><td>B1</td><td>机检硬化+T0</td><td>认领 issue 1931; 13 件入册锁值(现值+15%); 瘦 memory-bank/code-review/gitmoji; cap 下调瘦后值; 开工立任务档案</td></tr>
+  <tr><td>B2</td><td>T1 五件</td><td>create-issue/commands/release/scope-guard/deps-upgrade</td></tr>
+  <tr><td>B3</td><td>T2 四件</td><td>mutation-testing/docs-sync-audit/test-gap-audit/pytest-coverage; references/ 为 0 的三件补骨架</td></tr>
+  <tr><td>B4</td><td>常青逐族</td><td>B4a conventions 8 → B4b testing 12 → B4c architecture 6+projectbrief(memory-bank/README.md 顺带巡检); 收口 doc.caps --strict</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<h3>每批统一流程(六步)</h3>
+<ol>
+  <li><b>盘面</b>: 逐件字符数、引用面(rg 逐字回指)、被引面、守卫断言清单。</li>
+  <li><b>施工图</b>: 逐节处置表(删/留/移三态+理由), 守卫字样单独列死。</li>
+  <li><b>施工</b>: 按表替换; 表外零改动。</li>
+  <li><b>回写回验</b>: rg 双向回验全部锚点。</li>
+  <li><b>机检</b>: <code>doc.caps</code>+<code>kb.check</code>+<code>doc.links</code>+相关守卫测试; SKILL_CAPS 下调至瘦后实测+15~25%。</li>
+  <li><b>收尾</b>: code-review skill 批评 → <code>kb.wrap</code>; 开工前 <code>my-commit-flow.sync</code>。</li>
+</ol>
+<h3>B1 细节(机检硬化先行)</h3>
+<ul>
+  <li>认领 issue <code>26-11-28-1931</code>: SKILL_CAPS 增 <code>.agents/skills/agent-docs/SKILL.md</code> 4000 档(新件迭代期余量放宽, 其余按 +15%)。</li>
+  <li>12 件锁值(现值+15% 取整到百): mutation-testing 23,100、code-review 13,400、test-gap-audit 15,600、docs-sync-audit 15,200、gitmoji 8,200、create-issue 7,400、deps-upgrade 4,000、release 3,400、scope-guard 1,800、pytest-coverage 1,300; memory-bank 15,000 与 commands 5,200 维持不动。</li>
+  <li>T0 三件施工(memory-bank/code-review/gitmoji), 完成后 cap 随批下调。</li>
+  <li>立档阈值命中(跨批跨会话专题) → <code>kb.new task</code> 立任务档案。</li>
+</ul>
+<h3>收口(B4 尾)</h3>
+<ul>
+  <li><code>commands run doc.caps -- --strict</code> 零债务; <code>test.full</code> 全绿, 基线切片数字实测誊写。</li>
+  <li>最终 cap 表与瘦后字符数回写任务档案; 新坑写入 pitfalls 并 <code>kb.index</code>。</li>
+</ul>
+<p><span class="wr">commit/push</span>: 全程等用户显式触发(拍板 D9); 批间跨会话执行, 每批开工先 sync。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无 —— 全部拍板完毕(§06)。下一步: 用户审核本计划, 批准后按 B1 开工。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>2026-11-28 grilling 一轮九问, 全部拍板:</p>
+<table>
+  <tr><th>#</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>目标口径=① skill 加载税为主, 常青巡检顺带减字符</td><td>用户选①</td></tr>
+  <tr><td>D2</td><td>入围清单修正: grilling 出局(外来件)、agent-docs 免瘦(上轮已产); 其余 12 件按推荐分 T0/T1/T2</td><td>用户修正</td></tr>
+  <tr><td>D3</td><td>外来装配件 17 件不动, 也不登记 cap; 判据「纯英文=外来」</td><td>用户口径</td></tr>
+  <tr><td>D4</td><td>常青轻量巡检: 过时删/叙事归档/装饰纯删/冗余分级, 抽样核对代码, 不跨文件合并重组</td><td>按推荐</td></tr>
+  <tr><td>D5</td><td>pitfalls 498 件不动(叙事归档接收方)</td><td>按推荐</td></tr>
+  <tr><td>D6</td><td>HANDOFF-webui-traffic-anchor-viewport.md 暂不动</td><td>用户: 暂不用管</td></tr>
+  <tr><td>D7</td><td>范围外确认: 根 README/docs/*/context7/C 冻结/active-context/cmdpkg references 全出局</td><td>按推荐</td></tr>
+  <tr><td>D8</td><td>机检硬化: 认领 issue 1931+改动件全量入册 SKILL_CAPS, cap=实测+15~25% 逐件手工定; 常青已有 evergreen 8000 罩住</td><td>按推荐</td></tr>
+  <tr><td>D9</td><td>交付: plans 单文件 HTML+四批施工+计划批准后开工+commit/push 等显式触发</td><td>按推荐</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>#</th><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>R1</td><td>锚点断链</td><td>改节标题/字样</td><td>改前 rg 盘引用面, 改后双向回验; 一律 rg 不用 MSYS grep</td></tr>
+  <tr><td>R2</td><td>守卫字样破坏</td><td>动 memory-bank SKILL.md 等被断言件</td><td>施工图列守卫断言清单(「立档阈值」等), 批尾 test.full 验证</td></tr>
+  <tr><td>R3</td><td>外置后断供</td><td>当下必知规则被移进 references/</td><td>外置只承载延伸阅读; 调用时刻必知的执行面留正文(铁律1/3)</td></tr>
+  <tr><td>R4</td><td>重复误删</td><td>跨文档重复段被无脑去重</td><td>铁律3/6 分级裁决: 高频高价值重复保留并声明「与 X 重复是故意的」</td></tr>
+  <tr><td>R5</td><td>cap 锁值即触顶</td><td>B1 入册值低于现值</td><td>锁值=现值+15%, 入册即 PASS; 瘦后下调只紧不松</td></tr>
+  <tr><td>R6</td><td>范围外诱惑</td><td>施工撞见相邻缺陷/漂移</td><td>scope-guard 入池, 处置表外零改动</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-11-28-2037</span> 初版: 盘面实测(800fbb21, 12 件 94,894+常青 27 件 141,310)+grilling 一轮九问拍板 D1-D9; 四批施工, B1 机检硬化先行, SKILL_CAPS 锁值表见 §04。</li>
+  <li><span class="tag">R1 · 26-11-28-2104</span> 评审轮1 检 4/4 全修(docs-sync-audit 锁值 15,300→15,200 就近取整; 外来行拍板列补 D2; R3/R4 铁律引文对齐为 1/3 与 3/6); 轮 2 复评零发现防回退 4/4; 轮 3 立档补链行核验零发现; doc-refs 并入任务档案反向声明</li>
+</ul>
+
+</div>
+</body>
+</html>
