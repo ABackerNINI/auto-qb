@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>评审交接机械化: findings 台账 + 派遣单 + 三钉机检</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="dev-review-handoff-mech">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-11-29-0639">
+<meta name="doc-updated" content="26-11-29-0719">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-29-dev-review-handoff-mech.md">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: dev-review-handoff-mech</div>
+<h1>评审交接机械化: findings 台账 + 派遣单 + 三钉机检</h1>
+<p class="lede">本篇只回答: 怎么把「评审产出在 agent 之间搬几次」变成「落一次盘、全程引用路径、判据机检」—— reviewer 直写 inbox, 主 agent 零抄 JSON, 修复与核验子智能体收包只收路径, 开工三钉与只读契约由派遣单加一条 verify 命令机检。</p>
+<div class="meta">
+  <b>doc-added</b> 26-11-29-0639 · <b>doc-updated</b> 26-11-29-0719 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling（2026-11-29）, 用户逐项拍板 Q1-Q9（第一轮五问 + 第二轮四问, 全部按推荐）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景</b>: 分批评审每轮都要把同一份 findings JSON 搬好几处(§02 逐条列)。搬运是纯机械动作, 却压在 agent 的判断面上 —— 搬错<em>不报错</em>: 引文校验抓的是"引文是否在源码里", 不抓"条数是否等于 reviewer 真报的条数", 于是"少一条发现"能一路带进收尾且无人发现。同型问题还有两处契约文本: ④ 的三件套派遣词与三钉 hash, 每批照抄一遍。</p>
+<p><b>目标(验收口径, 三条都可判定)</b>:</p>
+<ol>
+  <li>一轮评审中主 agent 的 findings JSON <b>抄写次数 = 0</b>: 派遣词、修复词、核验词里不再出现 findings 正文, 只出现路径; 评审记录亦然。</li>
+  <li>派遣三钉(base / head / tip) <b>不经人眼比对</b>: 值由派遣单携带, 一致性由 <code>verify</code> 输出一行 PASS/STOP, 该行贴进评审记录。</li>
+  <li>trailer 的 <code>修 / 入池 / 检 P/T / 轮</code> <b>逐字取自 counts 输出</b> —— 不手算; 四个计数由 counts 从台账全轮求和, <code>轮</code> 是 run 计数(派生规则单点在 §03 机件一)。</li>
+</ol>
+<p><b>设计不变量</b>:</p>
+<ul>
+  <li>一批一评 / blocker 清零 / 400 行容量 / 26-11-29-0135 的比例化复评扳机 —— 全不动; 本单只改交接方式, 不改评审强度。</li>
+  <li>判断仍归 agent: 相关性裁决、severity 定级、修还是入池都是判断; 机械只接管"搬、比、加"。</li>
+  <li>台账只落 <code>.review-cache/</code> —— 它已在 <code>review_content.BOOKKEEPING_PREFIXES</code> 里(不计行、不进快照树、<code>.gitignore</code> 已忽略), 提交面零污染。</li>
+  <li>fail-closed: 台账缺失 / 损坏 / 锚点歧义一律停手, <b>不降级回"手抄 JSON"</b> —— 降级通道一开, 前面两条目标立刻失效。</li>
+  <li>闸门契约不动: 本单不做 L2(闸门交叉校验 修/入池), 只把数字来源换成脚本输出, 提交闸门判据一条不改。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>一轮评审里, 同一份 findings 要经过<b>四次人工搬运 + 两处人工手抄 + 一处人工累加</b>:</p>
+<table>
+  <tr><th>#</th><th>环节</th><th>今天怎么做</th><th>失效模式</th><th>有机检吗</th></tr>
+  <tr><td>1</td><td>reviewer → 主 agent</td><td>子代理正文返回 JSON</td><td>完整性靠人眼</td><td class="bad">无 —— <code>review.check</code> 只验字段/枚举/引文逐字(≥4 字符、行号 ±3), 不验条数</td></tr>
+  <tr><td>2</td><td>主 agent → <code>review.check</code></td><td>抄进内联参数, 或手写一个临时文件</td><td>内联被引擎占位符拦(坑档实证二次); 临时文件在仓库外、随手起名、跨轮不可寻</td><td class="bad">只抓引文, 抓不到漏条</td></tr>
+  <tr><td>3</td><td>主 agent → 修复子智能体</td><td>待修清单再抄进 prompt</td><td>改一个字、丢一条、severity 写错</td><td class="bad">无</td></tr>
+  <tr><td>4</td><td>主 agent → 定点核验</td><td>上轮清单 + 增量 diff 抄进 prompt</td><td>同上</td><td class="bad">无</td></tr>
+  <tr><td>5</td><td>主 agent → 档案 <code>review:</code> 行</td><td>发现×修复对照表手写</td><td>与原始发现漂移</td><td class="bad">无</td></tr>
+  <tr><td>6</td><td>派遣词: 三件套 + 三钉 hash</td><td>每批照抄模板与三个 hash</td><td>hash 抄错/过期; reviewer 用眼睛比字符串</td><td class="bad">无 —— 且 reviewer 手里没有 pack 时点基线</td></tr>
+  <tr><td>7</td><td>trailer <code>修 / 入池</code></td><td>全轮累加手算</td><td>少算多算</td><td class="wr">只查算术下界 <code>P ≥ 修+入池</code></td></tr>
+</table>
+<p><b>为什么"重述 JSON"比想象中危险</b>: agent 从 reviewer 正文里重排一份 JSON(缩进/引号/逗号全要重打), 而 <code>review.check</code> 的报错粒度是逐条引文 —— 重排导致的丢条<em>不触发任何报错</em>。reviewer 正文那行"条数按严重度分布"的摘要理论上能与 <code>review.check</code> 汇总行对比出缺条, 但<b>它没有被落盘、没有比对环节</b>, 属潜力不是机检; 引文全 PASS 的「6/6」与真实的「7 条」在现有流程里就是无法区分。</p>
+<p><b>三钉为什么现在不算机械</b>: ④ 要求主 agent 把 base/head/tip 抄进派遣词, reviewer 再跑 <code>git rev-parse HEAD</code> 用眼睛跟字符串比; 而"pack 之后到派遣之前树被谁动过"没有基线可比 —— reviewer 手里没有任何 pack 时点的哈希。事实上 pack 已经把 <code>tree</code> 与 <code>base_hash</code> 写进 <code>.review-cache/snapshot.json</code>(<code>review_snapshot.record_pack</code>), 这两个值本来就是现成基线, 只是没人用。</p>
+<p><b>三条已核实的事实(决定方案可行)</b>: ① <code>review.check --findings</code> 本来就接受文件路径(<code>review_pack.py</code> <code>cmd_check</code>), 内联形态已被坑档禁用; ② <code>.review-cache/</code> 自 2026-11-29 起在排除面里(<code>review_content.BOOKKEEPING_PREFIXES</code>), 坑档当时「放仓库外临时文件」的理由已失效, 仓库内有了合规落点; ③ 坑档 <code>reviewer-subagent-hang-on-long-commands.md</code> 明说 ④ 三件套缺防挂死纪律、要固化得另走流程 —— 派遣单化就是那个流程。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线: 一次落盘 + 全程引用路径 + 判据机检</b>。findings 只由 reviewer 写一次, 之后所有消费方(引文校验 / 修复 / 定点核验 / 档案对照表 / trailer 数字)都从同一个台账文件读, 谁也不重述。</p>
+
+<h3>机件一: findings 台账</h3>
+<p>落点 <code>.review-cache/findings/&lt;anchor12&gt;/</code> —— 批目录, 由 <code>snapshot.json</code> 末条记录的 anchor 机械派生, 不由 agent 起名; 这就是"文件名也由机械传递": 下游命令省略参数时按当前批解析, 显式指定才用 <code>--batch</code>。批目录内<b>控制面与收件面分开</b>, 这条分开是本案的安全边界:</p>
+<pre><code>.review-cache/findings/&lt;anchor12&gt;/
+  control/
+    dispatch.md     # 派遣单(契约/三钉/纪律), 分面时共享一张
+    manifest.txt    # 控制面清单: 逐文件 sha256 + 存在性集合(条件2 的基线)
+    status.txt      # 工作树基线: 路径清单 + 可评脏文件内容指纹
+    cache.txt       # 缓存基线: .review-cache 全树快照(排除本批 control/、本 run inbox/ 与本 run 的 brief-*.md), 条件4 的基线
+    ledger.json     # 单一累积台账, 唯一权威
+  r1/inbox/
+    findings-&lt;face&gt;.json   # reviewer 唯一可写面
+    pre-&lt;face&gt;.txt         # reviewer 写的 pre 判据行, 每面一份
+  r2/inbox/ ...            # 每次派遣新开一轮, 不复用旧目录</code></pre>
+<p><b>控制面 reviewer 不可写</b>: 若把三钉与台账放进 reviewer 可写目录, 它改掉 <code>dispatch.md</code> 后 post 仍按改过的单比对 —— 只读机检会静默 PASS。契约因此写成「仅可写 <code>r&lt;N&gt;/inbox/</code> 内的文件」, control 面任何变化由 post 判红。<b>每次派遣新开 <code>r&lt;N&gt;/</code>, 不复用</b>: 复用会把上一轮(可能已作废)的 findings 收进来。</p>
+<p><b>光"不可写"不够, 判"变了"还需要外部锚</b>: 基线若只存在 <code>control/manifest.txt</code> 里, 改完 <code>dispatch.md</code> 再改 manifest 就自洽了。所以 <code>dispatch</code> 另外打印<b>一行 manifest 摘要</b>(<code>CONTROL-MANIFEST &lt;anchor12&gt;/r&lt;N&gt; &lt;sha256&gt;</code>), 交主 agent 持有并贴进评审记录; <code>verify post --control-manifest &lt;sha256&gt;</code> 只用这个<b>外部锚</b>比对, 未传锚即 STOP(fail-closed)。主 agent 抄的是<b>一行哈希</b>, 不是任何 JSON。</p>
+<pre><code>{
+  "anchor": "&lt;40 hex&gt;", "base_hash": "&lt;12 hex&gt;",
+  "runs": { "r1": { "kind": "review", "faces": ["正确性", "安全"], "void": false,
+                 "verify": { "pre": "PASS 26-11-29-0712", "post": "PASS 26-11-29-0740" } } },
+  "findings": [
+    { "id": "F1", "run": "r1", "face": "正确性", "merged": 1,
+      "file": "src/auto_qb/x.py", "line": 42, "quote": "单行内连续引文",
+      "severity": "major", "claims": ["问题一句话"], "relevance": "相关", "fix": "修法一句话",
+      "verdict": { "state": "pass", "reason": "实际行 41", "at": "26-11-29-0713" },
+      "disposition": { "state": "fix", "note": "", "at": "26-11-29-0715" } }
+  ]
+}</code></pre>
+<p>口径: 台账是<b>单一累积件</b>(跨轮不分裂), 每条 finding 用 <code>run</code> 归属轮次, 每个 run 带 <code>kind</code>(<code>review</code> 首轮评审 / <code>rereview</code> 复评 / <code>verify</code> 定点核验)与 <code>void</code> 作废标 —— 「整轮作废」由此有机械落点, 不是一句口号。原始件沿用 ⑤ schema 的单值 <code>claim</code>, 入账归一成 <code>claims</code> 数组(<code>merged=N</code> 记并列条数)。<code>verdict.state</code> 只有 <code>pass</code>/<code>refute</code>(引文校验写, agent 不填), <code>disposition.state</code> 只有 <code>fix</code>/<code>issue</code>/<code>drop</code>/<code>nit</code>(裁决写), 都带 <code>at</code> 时间戳。<b>五个值的派生规则</b>(一律现算不落盘, 落了就是第二个口径): <code>检 T</code> = 入账条数(含 REFUTE); <code>检 P</code> = <code>verdict=pass</code> 条数; <code>修</code> = <code>disposition=fix</code> 且 <code>verdict=pass</code> 的条数; <code>入池</code> = <code>disposition=issue</code> 且 <code>verdict=pass</code> 的条数; 四者都只数<b>非 void</b> run。这样 <code>修+入池 ≤ P ≤ T</code> 恒成立(把四值写成同一条"findings 计数"会让 修+入池 等于 2T, 与闸门 <code>P ≥ 修+入池</code> 结构性冲突)。<code>轮</code> = 非 void 的 <code>review</code>+<code>rereview</code> run 数(<code>verify</code> 与作废重派不计) —— 轮是<b>计数</b>不是求和量。<b>分面合并键 = <code>(file, quote)</code> 精确全等</b>, 刻意不带 <code>line</code>: 引文校验允许 ±3 行漂移, 两面报同一处时行号可能差 1–3, 带上 line 会漏合并并重复计数; 命中即合一条, severity 取高、<code>claims</code> 并列、<code>line</code> 取较小者。代价(极少见)是同一行同一引文的两个真不同问题会并成一条 —— 由 <code>claims</code> 并列 + 裁决可见承担, 不靠拆条表达。</p>
+
+<h3>机件二: 派遣单(取代 ④ 三件套)</h3>
+<p><code>review.dispatch</code> 一次成文, 内容包括: 只读契约(含 inbox 例外)、三钉值、<b>脚本判定的分支态三态</b>(远端/本地/离线, 取代 reviewer 自己判)、安全敏感面与红线、可评文件清单、diff 取法、不报清单、findings schema、<b>inbox 目录的绝对路径</b>、指路四件、<b>可直接复制的裸 <code>python</code> 自检命令行</b>, 外加坑档要求"另走流程"才能固化的防挂死纪律(纯静态审读、禁 pytest/uv、任何命令预期 ≤2 分钟)。它同时干四件机械活:</p>
+<ul>
+  <li><b>建两面目录</b>: <code>control/</code> 与 <code>r&lt;N&gt;/inbox/</code> —— 目录必须由命令建好, 否则 reviewer 得自己 <code>mkdir</code>, 那就写到了契约之外。</li>
+  <li><b>落派遣时点基线</b> <code>status.txt</code>: 路径清单(<code>git status --porcelain</code>, 剔除 <code>.review-cache/</code>)+ <b>可评脏文件的内容指纹</b>(逐文件 blob 哈希)。只记路径不够 —— 派遣时就已是 <code>M</code> 的文件被 reviewer 再改一次不会冒出新路径, 只记路径则增量清单为空, 越界就定位不到。</li>
+  <li><b>声明零发现必须交件</b>: 单里写死「零发现交 <code>[]</code>」—— 否则"没写文件"与"零发现"无法区分, 会变成无限重派。</li>
+  <li><b>裁剪</b>: 建新批目录时按 mtime 裁到最近 20 个批目录(本批恒保留) —— 生命周期规则要落在唯一会创建目录的命令里, 否则不可执行也不可验。</li>
+  <li><b>打印 manifest 外部锚</b>: 落完 <code>control/</code> 后打印 <code>CONTROL-MANIFEST &lt;anchor12&gt;/r&lt;N&gt; &lt;sha256&gt;</code> 一行 —— post 判定"控制面被改过没有"只认这一行(主 agent 持有并贴评审记录), 不认 control 里的自证清单。</li>
+</ul>
+<p>主 agent 的派遣词缩到两行: 读这张单 + 交回时正文只给一行摘要(条数按严重度分布)。<b>自检命令行用裸 <code>python</code> 直调脚本, 不走 <code>commands</code> wrapper</b> —— wrapper 在 pyproject + uv 的仓库里恒走 <code>uv run</code>, 而单上又写着"禁 uv", 两条会自相矛盾(本仓有 uv trampoline 坏掉的先例, <code>review.trace</code> 已是裸 python 先例)。</p>
+
+<h3>机件三: verify(三钉机检)</h3>
+<table>
+  <tr><th>相位</th><th>谁跑</th><th>判据</th></tr>
+  <tr><td><code>pre</code></td><td>reviewer 开工第一件事(主 agent 派遣前也可跑)</td><td><code>HEAD == dispatch.head</code>; <code>base_hash == dispatch.base_hash</code>(评审对象未变); <b>现查</b> <code>git ls-remote</code> 取 tip(单上的 tip 只作派遣记录), 远端态且 <code>HEAD..tip &gt; 0</code> → STOP; 探针三态与单上记录不一致 → STOP(态翻转); <b>离线不算态翻转</b>(探针本身失败) → 打「无法核实」放行; 本地态只验 ref <b>不存在</b>(用于态翻转检测), 不比对 tip</td></tr>
+  <tr><td><code>post</code></td><td>reviewer 交回后主 agent;<b>并负责建账</b>(首轮把 <code>pre-&lt;face&gt;.txt</code> 读成 <code>verify.pre</code>、自己写 <code>verify.post</code>)</td><td>同 pre 的 HEAD 与 <code>base_hash</code>; <b>控制面清单与外部锚 <code>--control-manifest</code> 逐文件比对</b>(未传锚即 STOP); <b>只读证明四条</b>(见下); <b>态翻转检测</b>: 探针三态与单上记录不一致 → 打异常行交人工(不按翻转后路径走 sync); 远端<b>正常推进只报告、不判红</b>(④ 要求的是重新 sync)</td></tr>
+</table>
+<p>输出<b>三态一行</b>: <code>PASS</code> / <code>STOP &lt;原因&gt; + &lt;下一步&gt;</code> / <code>无法核实 &lt;探针失败原因&gt;</code>(探针本身失败时用, <b>rc=0 放行</b>, 与 ④ 的"无法核实 ≠ 不一致"同哲学); <b>rc</b> 只两档: 0 通过(含"无法核实") / 1 STOP; 用法与环境错误 2 —— 刻意不设 <code>review.trace</code> 的 rc=3(那是"待评审"专用态), 该行进评审记录。<code>pre</code> 的判据行由 reviewer 写进 <code>r&lt;N&gt;/inbox/pre-&lt;face&gt;.txt</code>(派遣词只回一行摘要, 这个文件是契约允许的写面; 分面时每面一份, 不会互相覆盖); 主 agent 预跑 pre 时由它自己落同名文件并注明来源。<b><code>pre-&lt;face&gt;.txt</code> 缺失 = post fail-closed STOP</b>(不猜"大概跑过")。写入序列写死: dispatch 先建空 <code>ledger.json</code> 并纳入 manifest → post <b>先比对 manifest、通过后</b>才写 <code>verify.post</code> → <code>ingest / disp / brief</code> 只在 post PASS 后写(brief 因此在 post 之后才生成, 不在本轮比对范围; 下一轮 dispatch 会把它计入新基线)。<b>post 必须幂等</b>: 比对前先剥掉<b>本 run</b> 的 <code>verify.*</code> 字段再算控制面哈希, 重跑同一相位不判红(分面串行或输出丢失重跑时不能把合法轮判死); 已 PASS 的相位直接返回 PASS 不再写。<code>verify</code> 状态枚举 <code>pass</code>/<code>unverified</code>/<code>anomaly</code> 落进 <code>runs.&lt;N&gt;.verify.*</code>: <code>counts</code> 的闸只认 <code>pass</code> 与 <code>unverified</code>(两者 rc 都是 0), <code>anomaly</code>(态翻转)拒出 —— 否则离线场景下 post 已放行而 counts 恒拒出, fail-closed 变成死结。同批命令由主 agent 依次调用, 不并发(台账不做锁)。</p>
+<p><b>只读证明 = 四条判红条件, 任一命中即红</b>:</p>
+<ol>
+  <li><code>base_hash</code> 变了(评审对象变了 —— 用 <code>base_hash</code> 不用工作树 tree hash, 因为 tree 会把主 agent 在等评审期间补写的档案/切片算成改动, 属误杀)。</li>
+  <li><code>control/</code> 与外部锚 <code>--control-manifest</code> 不符(派遣单/基线/台账任一文件被改或增删)。</li>
+  <li>相对 <code>status.txt</code> 出现<b>可评面</b>新路径, 或既有可评脏文件的内容指纹变了(判红并列出路径)。</li>
+  <li>相对 <code>cache.txt</code>(<b>派遣时点全树快照</b>)出现变化, 作用域是 <code>.review-cache/</code> 整棵, <b>排除面 = 本批 <code>control/</code> + 本 run <code>inbox/</code> + 本 run 根下的 <code>brief-*.md</code></b>(三处与 <code>cache.txt</code> 自身的定义逐字一致) —— 含 <code>snapshot.json</code>、旧批目录、旧轮目录; 派遣前就存在的东西(旧批的 brief、旧 run 的 inbox)在基线内, 不算变化。<b><code>brief-*.md</code> 必须在排除面里</b>: 复评/定点核验轮按顺序是先 <code>dispatch</code> 再 <code>brief</code> 再派遣, 那份 brief 在 post 之前就已落在 run 根下, 不排除则每一轮复评都恒判红。</li>
+</ol>
+<p>记账/生成物面的变化<b>不算越界</b>(不改变评审对象), 但一律打印出来供人扫一眼 —— 与 §07 的残余窗口口径一致。<b>口径说明</b>: 判据用"<b>白名单 + 可评面 + 缓存全树</b>"而不是单纯复用 <code>_counted</code> 过滤面 —— <code>.review-cache/</code> 整个被 <code>_counted</code> 排除, 只用过滤面会把 inbox 之外的缓存写入一并放行。条件2 与条件4 分工: 2 管 <code>control/</code>(锚来自主 agent 手里的哈希), 4 管缓存其余部分(锚来自 <code>cache.txt</code>), 两条基线不重叠、不会给出相反结论。</p>
+<p><b>越界写入的处置 = 停手 + 作废该轮, 不自动回退</b>: post 判红时<b>由 verify 自己原子写</b> <code>runs.&lt;N&gt;.void = true</code>(与判红同一动作, 唯一允许的判红后写入; 禁止主 agent 手改台账), 主 agent 停手、打印相对 <code>status.txt</code> 的增量路径清单交用户裁决, 然后 dispatch 开新 <code>r&lt;N+1&gt;/</code> 重派。agent <b>不自动</b> <code>git checkout</code>/删除 —— 本批本来就有未提交改动, 自动回退误删用户工作的概率远高于越界写本身。</p>
+<p><b>只读契约的新表述</b>(单点从 ④ 正文改为派遣单文本): 「禁止一切写操作; <b>唯一例外</b> = 写 <code>r&lt;N&gt;/inbox/</code> 内的文件(<code>findings-&lt;face&gt;.json</code> 与 <code>pre-&lt;face&gt;.txt</code>)。<b>零发现也必须交 <code>[]</code></b>。<code>control/</code> 与缓存其余路径一律不可写; 越界由 <code>verify post</code> 判红, 该轮作废重派。」</p>
+<p><b>残余窗口(两层, 都声明)</b>: ① 机检是<b>事后</b>的 —— 越界那一段在判红之前真实存在, 方案不假装能事前阻止; ② <code>.git/</code> 内部是<b>哈希盲区</b> —— <code>.git/info/exclude</code> 与 <code>.git/info/attributes</code> 没有可掐的配置开关(<code>review_content</code> 自承), 内容注入下 reviewer 可先改它们再写源码, <code>base_hash</code> 与 <code>ls-files --exclude-standard</code> 都看不见。这一层不做机检, 只作已知边界登记; 要收口得给 verify 加 <code>.git/info/*</code> 与 <code>git status --ignored</code> 校验, 属后续可选项。</p>
+
+<h3>机件四: 下游收包(修复 / 核验)</h3>
+<p><code>review.findings.brief --for fix|verify|rereview</code> 生成下游 prompt 文件 <code>r&lt;N&gt;/brief-&lt;for&gt;.md</code>(<b>落 run 目录, 不落 <code>control/</code></b>; 生成时机在 post PASS 之后, 因此不参与本轮只读证明, 下一轮 dispatch 会把它计入新基线), 派遣词同样两行, 正文只回一行摘要。<b>三种形态分开, 不混用</b>(⑤ 里复评与定点核验是两件事):</p>
+<ul>
+  <li><code>fix</code>: 待修清单(<code>disposition=fix</code>)+ 修法 + 纪律 + 回报格式。</li>
+  <li><code>rereview</code>: <b>整批</b>过滤 diff 取法 + 只报新增改动 + 校验上轮发现未被回退 + 上轮清单路径 —— 对应 ⑤ 的复评形态。</li>
+  <li><code>verify</code>: 上轮存活发现 + 增量 diff, 只答"闭合与否 + 增量新问题", 不重开全批清单 —— 对应 ⑤ 的<b>定点核验</b>。</li>
+</ul>
+<p><b>子智能体读文件, 不在 prompt 里看 JSON</b> —— 1–3 KB 的 JSON 走 Read 比走 prompt 更省输入, 且零漂移。<b>复评与定点核验也是"一次派遣"</b>, 同样要先跑 <code>review.dispatch</code> 开新 <code>r&lt;N&gt;/</code>(<code>kind=rereview|verify</code>, 带自己的 inbox 与 status 基线), <code>brief</code> 只负责往那个 run 里追加读路径 —— 否则复评轮的子智能体没有 inbox, findings 只能回正文, 主 agent 又被逼回手抄 JSON(目标 1 当场失效), 且这轮 findings 无处归属、无 post 判红。</p>
+
+<h3>命令面</h3>
+<table>
+  <tr><th>task id</th><th>作用</th><th>调用者</th></tr>
+  <tr><td><code>review.dispatch</code></td><td>生成派遣单(建两面目录 + 落三份基线 + 三态判定 + 裸 python 自检行 + 裁剪), 打印单路径与 <code>CONTROL-MANIFEST</code> 外部锚行</td><td>主 agent, <code>review.pack</code> 之后; 复评/核验轮也先跑</td></tr>
+  <tr><td><code>review.dispatch.verify</code></td><td><code>--phase pre|post</code>; post 需 <code>--control-manifest &lt;sha256&gt;</code>, 判红时自行写 <code>void</code>; 派遣单给裸 <code>python</code> 直调命令行(不走 wrapper 的 uv 通道)</td><td>reviewer(pre) / 主 agent(post, 兼建账)</td></tr>
+  <tr><td><code>review.findings.ingest</code></td><td>收件: 读 reviewer 写的 JSON(零发现收 <code>[]</code>), 校验+赋 id+分面合并去重+引文校验回写 <code>verdict</code>, 打印 PASS/REFUTE 与汇总行</td><td>主 agent, post 之后</td></tr>
+  <tr><td><code>review.findings.disp</code></td><td>裁决回写: <code>--set F3=fix F5=issue</code>, 可带 <code>--note</code>; 未知 id rc=2</td><td>主 agent(判断之后)</td></tr>
+  <tr><td><code>review.findings.brief</code></td><td>生成下游 prompt 文件 <code>r&lt;N&gt;/brief-&lt;for&gt;.md</code>(<code>--for fix|verify|rereview</code>)</td><td>主 agent, post PASS 之后</td></tr>
+  <tr><td><code>review.findings.counts</code></td><td>输出 trailer 五个值(派生规则见机件一: T=入账数 / P=pass 数 / 修=fix∩pass / 入池=issue∩pass / 轮=review+rereview run 数); <b>台账里本批无 <code>verify.post</code> 的 <code>pass|unverified</code> 时拒出</b>(fail-closed)</td><td>主 agent, 写 trailer 前</td></tr>
+</table>
+<p>既有 <code>review.check</code> 保留不动: 它服务存量评审 lane(快照目录 + <code>route-*-findings.json</code>)与降级自查, 新链路内部复用同一份 <code>_verify</code> 实现, 不造第二个引文校验器。</p>
+
+<h3>一轮的完整顺序(改造后)</h3>
+<ol>
+  <li><code>review.pack</code>(不变) → 2. <code>review.dispatch</code> → 3. 派遣 reviewer(两行词) → 4. reviewer 跑 <code>verify pre</code> → 读代码 → 写 inbox → 正文回一行摘要</li>
+  <li>主 agent 跑 <code>verify post</code>(建账 + 写 <code>verify.post</code>) → <code>review.findings.ingest</code>(引文校验 + 赋号) → <b>读台账做裁决</b>(相关/无关、修/入池) → <code>findings.disp</code> 回写</li>
+  <li><code>findings.brief --for fix</code> → 修复子智能体(或主会话亲修) → 按 ⑤ 扳机判自查/复评; 复评 = <code>review.dispatch</code>(kind=rereview) → <code>brief --for rereview</code>; 定点核验 = <code>review.dispatch</code>(kind=verify) → <code>brief --for verify</code></li>
+  <li><code>findings.counts</code> 取五个值 → 写 trailer → 档案 <code>review:</code> 行引用台账路径, 不重抄清单</li>
+</ol>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>批</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>B1</td><td>台账内核: <code>.commands/review/scripts/review_handoff.py</code> 的 findings 面(<code>ingest / disp / brief / counts</code>); 批次键解析(读 <code>snapshot.json</code> 末条 anchor, 缺失/多候选 rc=2 并给下一步); 分面合并去重(键 <code>(file, quote)</code>); <code>counts</code> 按机件一的五值派生规则计数(前四按非 void run 求和、<code>轮</code> 按 run 计数)+ post-verify 闸; <code>.commands/review/config.toml</code> 收录四个 findings task id</td><td>单测覆盖全分支: 首次建账 / 键命中合并取高 severity 且 <code>claims</code> 并列 / 同引文异 <code>line</code>(±3 漂移)也合并 / 异引文各自保留 / REFUTE 回写与计数 / 无 post PASS 时 counts 拒出 / 锚点歧义 rc=2 / 空数组收件合法 / void 轮不进计数 / <b><code>检 P</code> 与 <code>检 T</code> 可不等(含 REFUTE 时 P&lt;T)且 <code>修+入池 ≤ P</code></b> / <code>轮</code> 只数 review+rereview 且不数作废重派 / <code>disp</code> 正常回写与未知 id rc=2 与 <code>--note</code> 落盘 / <code>brief</code> 三形态各生成一次并断言含上轮清单路径、增量 diff 取法、回报格式; <code>test_review_pkg.py</code> 全绿</td></tr>
+  <tr><td>B2</td><td>派遣单与 verify: <code>dispatch</code> 生成(建 <code>control/</code> 与 <code>r&lt;N&gt;/inbox/</code> 两面目录 + 落 <code>manifest.txt</code>/<code>status.txt</code>(含指纹)/<code>cache.txt</code> 三基线 + 打印 <code>CONTROL-MANIFEST</code> 外部锚 + 三态探针判定与 ④ 同源 + 裸 python 自检行 + 按 mtime 裁到 20 个批目录) + <code>verify --phase pre|post</code>; <code>config.toml</code> 收录 <code>review.dispatch</code> / <code>review.dispatch.verify</code></td><td>pre: 远端未推进放行 / 落后 STOP / 离线「无法核实」(rc=0, 不算态翻转) / 本地态验 ref 不存在 / 态翻转 STOP / <b>HEAD≠派遣锚 STOP</b> / <b>base_hash≠单上值 STOP</b>。post: <code>base_hash</code> 变判红 / <b>未传 <code>--control-manifest</code> STOP</b> / <b>同时改 dispatch.md 与 manifest.txt 必红</b> / 首轮新建 ledger 不自红 / 可评面新路径或指纹变判红并列路径 / <b>改 snapshot.json 与往旧批目录写文件必红</b> / 仅记账·生成物面变化放行但打印 / HEAD≠派遣锚判红 / 态翻转打异常行 / 判红时 <code>void</code> 被原子写入; <b>正例: 本 run inbox 里预置 <code>findings-*.json</code> 与 <code>pre-*.txt</code> 后 post 仍 PASS</b>(反向实现把它算进条件4 就会自红); <b>幂等: post 连跑两次第二次不判红</b>(已 PASS 相位直接返回); <b>fail-closed: 删掉 <code>pre-&lt;face&gt;.txt</code> 后 post STOP 且不写 <code>void</code></b>(停手不是越界); <b>复评轮: r1 已 PASS 后 dispatch <code>kind=rereview</code> 开新目录与新 status 基线, r1 的 inbox 不被复用且其 post 判红独立成例; 且该轮 <code>brief-rereview.md</code> 在 post 前已落在 run 根下时 post 仍 PASS</b>; <b><code>counts</code> 两例: post 为 <code>unverified</code> 放行、<code>anomaly</code> 拒出</b>; 预置 21 个批目录后跑 dispatch, 最旧一个被删、本批必在, 且被裁目录的 ledger 不再被任何命令解析; 单条命令超时 ≤2 分钟</td></tr>
+  <tr><td>B3</td><td>SKILL 改写: ③(指路四件 → 派遣单生成)、④(三件套 → 两行派遣词; 收尾复核改 post 机检; 只读契约收窄为"仅可写 inbox 目录"; 防挂死纪律入单)、⑤(schema 保留, 收包走路径, 裁决回写台账, 修/入池改口径, <code>rereview</code> 与 <code>verify</code> 两种 brief 分开, 复评/核验轮也走 dispatch 开新 run)、⑦(五值取 counts)、反模式补两条(手抄 JSON 入词 / 越界写)</td><td>frontmatter description 同步; 全文无「照抄三件套」残留; SKILL_CAPS 预算内; 新增/改写的每条判据都能指到本计划某节</td></tr>
+  <tr><td>B4</td><td>坑档与口径回写: <code>pitfalls/kb/review-check-findings-placeholder.md</code> 补「仓库内 <code>.review-cache</code> 落点已合规」; 按实际问题新增坑档(如越界写、<code>base_hash</code> 与 tree hash 的口径差); 引用旧口径的约定文档同改</td><td><code>kb.index</code> 重建; <code>kb.check</code> / <code>doc.links</code> 全绿; 坑档三必填齐全</td></tr>
+  <tr><td>B5</td><td>收尾: <code>test.full</code> + 基线切片 + <code>kb.wrap</code> + 档案回写 + 接缝终审(批数 ≥2)</td><td>基线数字实测誊写(见 <code>kb.baseline</code>); 每批 <code>Review:</code> 留痕; 接缝终审零 actionable</td></tr>
+</table>
+<p><b>不改清单</b>: 提交闸门 <code>check_review_trace.py</code> 零改动; <code>review.pack</code> / <code>review_snapshot</code> 只读消费(新增不改); 存量 lane 链(<code>review.lane.*</code>)与 <code>review.check</code> 原样; 400 行容量与复评扳机不动。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无 —— grilling 两轮九问全部收敛, 结论见 §06。<b>明确不做</b>(避免范围扩张): L2「提交闸门拿台账交叉校验 <code>修/入池</code>」—— L1 跑若干批确认台账口径稳定后再议; 存量 lane 链的 findings 机制不动。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>D</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>findings 由 <b>reviewer 直写 inbox</b>(不是主 agent 代抄); 只读契约收窄为「仅准写 inbox」, 越界由 <code>verify post</code> 判红</td><td rowspan="9">26-11-29</td></tr>
+  <tr><td>D2</td><td>落点 <code>.review-cache/findings/&lt;anchor12&gt;/</code>, 批目录内<b>控制面(<code>control/</code>: 派遣单 + manifest + status + cache 三基线 + 单一累积台账)与收件面(<code>r&lt;N&gt;/inbox/</code>)分开</b>, 控制面对 reviewer 不可写; 控制面的"变没变"由 <code>dispatch</code> 打印、主 agent 持有的 <b><code>CONTROL-MANIFEST</code> 外部锚</b>判定; 键由 <code>snapshot.json</code> 派生 —— 取代坑档旧口径「仓库外临时文件」</td></tr>
+  <tr><td>D3</td><td>文件名机械传递: 下游命令缺省解析当前批, 不手打路径; 显式 <code>--batch</code> 才指别批</td></tr>
+  <tr><td>D4</td><td>机械化深度 <b>L1</b>: 搬运 + 裁决回写 + 计数派生; L2(闸门交叉校验)本单不做</td></tr>
+  <tr><td>D5</td><td>修复/核验子智能体收包 = 路径 + <code>brief</code> 生成件, prompt 零 JSON</td></tr>
+  <tr><td>D6</td><td>派遣单取代 ④ 三件套; 防挂死纪律(纯静态 / 禁 pytest·uv / 命令 ≤2 分钟)随之入单</td></tr>
+  <tr><td>D7</td><td>post 只读证明 = <b>四条判红条件</b>(<code>base_hash</code> 变 / 控制面与 <code>--control-manifest</code> 外部锚不符 / 相对 <code>status.txt</code> 的可评面新路径或指纹变 / 相对 <code>cache.txt</code> 的 <code>.review-cache</code> 全树变化) + HEAD 硬判 + 态翻转打异常行; 记账·生成物面变化放行但打印; <b>不用工作树 tree hash</b>(会误杀主 agent 记账写入); 越界判红时 <b>verify 自己原子写 <code>void</code></b>、主 agent 停手交用户裁决回退, agent 不自动回退; 远端正常推进只报告不判红; 输出三态(PASS / STOP / 无法核实 rc=0)</td></tr>
+  <tr><td>D8</td><td>inbox 生命周期: 每次派遣新开 <code>r&lt;N&gt;/</code>(不复用), <b>由 <code>dispatch</code> 建新批目录时按 mtime 裁到最近 20 个批目录</b>(执行点唯一); <code>snapshot.json</code> 的 <code>KEEP_ENTRIES=20</code> 数的是记录条数、不是批数, 两者不同口径不互引; 本批永不删</td></tr>
+  <tr><td>D9</td><td>分面档共享一张 <code>dispatch.md</code> 加面清单; findings 落 <code>findings-&lt;face&gt;.json</code>; 合并键 <b><code>(file, quote)</code></b> 精确全等(刻意不含 <code>line</code>: ±3 行漂移会让同一条漏合并), 取高 severity、<code>claims</code> 并列、<code>merged</code> 记数</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>reviewer 没写文件 / 写了坏 JSON</td><td>派遣词没读到 / 模型没遵守 / 写到别处</td><td><code>ingest</code> 找不到文件或 JSON 非法即 rc=2 停手并打印期望路径, <b>整轮重派</b>; 不开「主 agent 代抄」降级通道(开了目标就落空)</td></tr>
+  <tr><td>reviewer 越界写(改源码 / 改派遣单或台账)</td><td>内容注入 / 误解契约</td><td><code>verify post</code> 四条判红条件命中即红 → verify 原子写 <code>void</code>、重派新 <code>r&lt;N+1&gt;/</code>; 主 agent <b>停手</b>并打印相对 <code>status.txt</code> 的增量路径清单, 由<b>用户</b>裁决回退(agent 不自动 <code>checkout</code>/删除: 本批本就有未提交改动, 自动回退误删用户工作的概率高于越界写本身)。<b>改派遣单/台账这条路径靠外部锚堵</b>: 控制面基线的哈希由主 agent 持有(<code>--control-manifest</code>), 改完文件再改 control 内的清单也不自洽; 未传锚即 STOP。残余窗口两层: 机检是<b>事后</b>的; <code>.git/info/exclude</code> 与 <code>.git/info/attributes</code> 是<b>哈希盲区</b>(<code>review_content</code> 自承无配置可掐), 本单不机检, 只登记为已知边界</td></tr>
+  <tr><td>主 agent 跳步, 忘跑 post</td><td>赶进度</td><td><code>counts</code> 无 <code>verify.post</code> PASS 行拒出 → trailer 五个值写不出来 → 流程被迫回到 post</td></tr>
+  <tr><td>台账与当前锚点错配</td><td>锚点推进后仍在旧目录里翻</td><td>目录由 <code>snapshot.json</code> 末条 anchor 派生; 解析不到即 rc=2 并提示「先跑 <code>review.pack</code>」; 不做"猜最近目录"</td></tr>
+  <tr><td>缓存跨 clone 不存在</td><td>多 clone 并行</td><td>按首批处理(与 <code>snapshot</code> 同口径), 各 clone 各自 <code>pack</code> 建账; 台账不进提交面、不跨 clone 传递</td></tr>
+  <tr><td>分面合并吞掉真发现</td><td>两条不同问题落在同一行、引文恰相同</td><td>合并键 <code>(file, quote)</code> 全等才合并; 命中也<b>不丢主张</b> —— <code>claims</code> 数组并列 + <code>merged</code> 记数, 裁决时看得到全部主张; 代价(极少见)是两条被并成一条, 靠 claims 并列承担</td></tr>
+  <tr><td>记账面被写却放行(残余窗口)</td><td>reviewer 往 <code>memory-bank/tasks/</code> 之类记账面写</td><td>记账/生成物面不在"可评面"判定内, 判红四条不覆盖它; <code>post</code> 把该写入打印出来供人扫一眼。<b>只有结构/状态类错误</b>会被 <code>kb.check</code> 与文档守卫抓, 往档案正文插一段任意文本不会被拦 —— 这一层不做机检</td></tr>
+  <tr><td>台账膨胀 / 长期不可读</td><td>数月积累</td><td>保留最近 <b>20 个批目录</b>(独立规则, 与 <code>snapshot.json</code> 的 20 条记录不是同口径), 每批 &lt;10 KB; 本批目录永不删</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-11-29-0639</span> 初版: 会话 grilling 两轮九问收敛(Q1-Q9 全按推荐, D1-D9 见 §06), 立档即全量结论, 无待拍板项; 明确不做 L2 闸门交叉校验。</li>
+  <li><span class="tag">R1 · 26-11-29-0654</span> R1: 首轮分面评审 20 发现全修(2 blocker: post 排除面两套口径、去重键与 B1 验收自相矛盾; 8 major: verify.post 无写入方致 counts 必然拒出、inbox 目录无创建方、落盘布局两套、零发现无限重派、越界回退连带删用户工作、.git 内部哈希盲区、复评与定点核验混用、verify 走 wrapper 的 uv 冲突; 5 minor)</li>
+  <li><span class="tag">R2 · 26-11-29-0704</span> R2: 复评 13 发现全修(1 blocker: inbox 与派遣单/台账同目录可被改写致机检静默 PASS, 改为 control 面/收件面分离; 5 major: 缓存面越界漏判改白名单四条、status 基线补内容指纹、作废轮补 void 落点、台账累积口径收为单一累积件、tip 取现查值且远端推进不判红; 7 minor)</li>
+  <li><span class="tag">R3 · 26-11-29-0712</span> R3: 三轮复评 12 发现全修(1 blocker: 控制面基线若只存在 control 内则改完文件再改清单即自洽, 补 CONTROL-MANIFEST 外部锚由主 agent 持有; 5 major: ledger 写入序列写死、条件4 作用域收为缓存全树、void 由 verify 原子写、复评与核验也走 dispatch 开新 run、B2 补 HEAD 与 base_hash 用例; 6 minor: 裁剪用例、五值统一、三态输出、post 承接态翻转、pre 按面分文件、disp 与 brief 用例)</li>
+  <li><span class="tag">R4 · 26-11-29-0716</span> R4: 四轮复评 9 发现全修(1 blocker: brief 落点撞条件4 判红面, 统一落 run 目录并在 post 后生成; 5 major: 五值派生规则把 修+入池=2T 的算术矛盾拆开、counts 闸认 unverified 免死结、post 幂等剥离本 run verify 字段、cache.txt 排除面与条件4 逐字对齐、B2 补 inbox 正例与幂等与缺失与复评轮用例; 3 minor)</li>
+  <li><span class="tag">R5 · 26-11-29-0719</span> R5: 五轮复评 1 blocker 已修 —— 复评与定点核验的 brief 必然在 post 之前落在 run 根下, 原排除面只含 inbox 会让每轮复评恒判红; 排除面扩为 control/ + 本 run inbox/ + 本 run brief-*.md 三处, 与 cache.txt 定义逐字对齐, B2 补该正例</li>
+</ul>
+
+</div>
+</body>
+</html>
