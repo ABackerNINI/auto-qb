@@ -68,7 +68,7 @@ HARD_CAPS: dict[str, int] = {
 # agent-docs 4000 档是新件迭代期余量放宽(issue 26-11-28-1931)。
 SKILL_CAPS: dict[str, int] = {
     ".agents/skills/agent-docs/SKILL.md": 4000,
-    ".agents/skills/code-review/SKILL.md": 13400,
+    ".agents/skills/code-review/SKILL.md": 11100,
     ".agents/skills/commands/SKILL.md": 5200,
     ".agents/skills/create-issue/SKILL.md": 7400,
     ".agents/skills/deps-upgrade/SKILL.md": 4000,
@@ -276,7 +276,7 @@ def main() -> int:
                          f" 但{_why(rel)}"))
 
     # ---- 2. SKILL / 阅读预算: 债务 (不拦提交) ----
-    rows.append((GROUP, "两份 SKILL.md / 包内阅读预算 (债务)", ""))
+    rows.append((GROUP, "SKILL.md 与包内阅读预算 (债务)", ""))
     for rel, limit in sorted({**SKILL_CAPS, **READ_BUDGET_CAPS}.items()):
         if scope is not None and rel not in scope:
             continue  # 收窄: 债务只算本次改动的文件(D5)

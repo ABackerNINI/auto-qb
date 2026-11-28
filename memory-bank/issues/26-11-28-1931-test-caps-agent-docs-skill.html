@@ -111,6 +111,9 @@
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
   <p>SKILL_CAPS 增加 <code>".agents/skills/agent-docs/SKILL.md": 4000</code> 档（现值 2915，留余量）；动手前核对 <code>tests/unit/test_memory_bank_docs.py</code> 的 cap 断言是否钉死 SKILL_CAPS 全量（HARD_CAPS 断言独立，不受影响）。</p>
+  <h3>实际修法 / 验证方式</h3>
+  <p><b>实际修法</b>：随计划 26-11-28-2037 B1-a 机检硬化一次性落地 —— SKILL_CAPS 由 2 件扩至 13 件（12 件自建 skill 锁值=现值+15% 取整到百，agent-docs 采本件建议 4000 档；commands 5200 与 memory-bank 15000 维持〔B1-a 时点值；memory-bank 一条 B1-b 起随瘦下调，现 11500〕），见 <code>scripts/check_context_caps.py</code> SKILL_CAPS。</p>
+  <p><b>验证方式</b>：<code>commands run doc.caps</code> 13 条全 PASS 零债务；守卫 <code>tests/unit/test_memory_bank_docs.py</code> 46 passed（B1-a 时点，HARD_CAPS 断言独立，与预判一致）；B1-b 已补值级守卫 <code>test_skill_caps_values_are_locked</code>（精确钉 13 条，cap 随瘦下调随批更新期望；入列后该文件 47 passed）。</p>
 </section>
 
 <section id="s4">

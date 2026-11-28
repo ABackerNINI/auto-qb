@@ -5,7 +5,7 @@
 **Updated:** 2026-11-28
 **Summary:** 全库 agent 文档瘦身: skill 12 件+常青文档 27 件
 **Topics:** docs-agent-docs-slim
-**Refs:** memory-bank/plans/26-11-28-2037-plan-agent-docs-slim.html, memory-bank/issues/26-11-28-1931-test-caps-agent-docs-skill.html
+**Refs:** memory-bank/plans/26-11-28-2037-plan-agent-docs-slim.html, memory-bank/issues/26-11-28-1931-test-caps-agent-docs-skill.html, memory-bank/issues/26-11-28-2317-docs-doc-drift-slimming-found.html
 
 ## 本篇只回答
 

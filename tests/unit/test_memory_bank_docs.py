@@ -344,7 +344,7 @@ def test_skill_caps_values_are_locked() -> None:
 
     expected = {
         ".agents/skills/agent-docs/SKILL.md": 4000,
-        ".agents/skills/code-review/SKILL.md": 13400,
+        ".agents/skills/code-review/SKILL.md": 11100,
         ".agents/skills/commands/SKILL.md": 5200,
         ".agents/skills/create-issue/SKILL.md": 7400,
         ".agents/skills/deps-upgrade/SKILL.md": 4000,
