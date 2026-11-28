@@ -28,6 +28,7 @@ from urllib.parse import quote, unquote, urlparse
 from typing import Callable, List, Optional, Tuple
 
 from .clock import SYSTEM_CLOCK
+from .open_path_diag import arm_open_path_watchdog, cancel_open_path_watchdog
 
 logger = logging.getLogger(__name__)
 
@@ -832,7 +833,7 @@ def _win_match_reused_explorer(hwnds: set, before: set, names: set):
     return None
 
 
-def _win_wait_explorer(before: set, target: str):
+def _win_wait_explorer(before: set, target: str, deadline=None):
     """等本次打开的资源管理器窗口出现并返回 HWND(超时 None)
 
     两条策略**每轮都试**(命中就停): 1. 快照差集 = 本次新建的 Explorer 窗口(最常见);
@@ -841,11 +842,14 @@ def _win_wait_explorer(before: set, target: str):
     复用导航整个漏掉, 表现为"有概率不置前"。
     两条都不中有两种可能: Shell 还在慢慢建窗(继续轮询到 `_EXPLORER_FG_TIMEOUT`), 或本次
     打开压根没出窗口(PIDL/字符串路线都失败) —— 两者都静默处理, 返回 None 让调用方跳过置前。
+
+    `deadline` 是单调秒绝对时刻: open_path_isolated 传入以把「等待 + 重试」整体压在
+    fg_timeout 内; None 时沿用模块级 `_EXPLORER_FG_TIMEOUT`, 原同步 open_path 行为不变。
     """
     before = set(before)
     names = _win_reuse_title_candidates(target)
     # 等待预算只做时长测量: 单调钟语义走取时单点(S2 时钟注入收编); sleep 节拍不属取时, 原样保留
-    deadline = SYSTEM_CLOCK.monotonic() + _EXPLORER_FG_TIMEOUT
+    deadline = SYSTEM_CLOCK.monotonic() + _EXPLORER_FG_TIMEOUT if deadline is None else deadline
     while True:
         hwnds = _win_explorer_hwnds()
         new = sorted(hwnds - before)
@@ -855,26 +859,41 @@ def _win_wait_explorer(before: set, target: str):
             reused = _win_match_reused_explorer(hwnds, before, names)
             if reused is not None:
                 return reused
-        if SYSTEM_CLOCK.monotonic() >= deadline:
+        remaining = deadline - SYSTEM_CLOCK.monotonic()
+        if remaining <= 0:
             return None
-        time.sleep(_EXPLORER_FG_POLL)
+        time.sleep(min(_EXPLORER_FG_POLL, remaining))  # 不越过 deadline(隔离入口的 5s 总预算)
 
 
-def _win_foreground_new_explorer(before: set, target: str) -> bool:
+def _win_foreground_new_explorer(before: set, target: str, deadline=None) -> bool:
     """找到本次打开的资源管理器窗口并把它抬到顶层; 返回是否成功拿到前台焦点。
 
     只解决"用户看得见"(Z 序): 焦点靠 `_win_force_foreground` 尽力争取, 争不到也**不再有任何
     后果** —— 窗口已压在所有普通窗口之上, 用户点一下即可。失败一律静默(debug 留痕),
     绝不影响打开本体 —— 置前是锦上添花。
+
+    `deadline`(单调秒绝对时刻)由隔离入口传入时, 等待与重试共用一个预算(不越过 fg_timeout);
+    四层置前链路 `_win_force_foreground` 逐层照跑、失败静默语义不变。
     """
-    hwnd = _win_wait_explorer(before, target)
+    # deadline=None 时保持两参数调用形态(既有测试/托盘调用点按此签名打桩)。
+    hwnd = _win_wait_explorer(before, target) if deadline is None else _win_wait_explorer(before, target, deadline)
     if hwnd is None:
         logger.debug(f"打开目标文件夹: 未定位到本次的资源管理器窗口, 跳过置前 | {target}")
         return False
     for i in range(_EXPLORER_FG_RETRY):
+        if deadline is not None and SYSTEM_CLOCK.monotonic() >= deadline:
+            logger.debug(f"打开目标文件夹: 置前重试超出总时限, 停止 | hwnd={hwnd} {target}")
+            break
         if _win_force_foreground(hwnd):
             return True
-        time.sleep(_EXPLORER_FG_RETRY_GAP * (i + 1))  # 渐进间隔: 等 Shell 建窗动画落地再争取焦点
+        gap = _EXPLORER_FG_RETRY_GAP * (i + 1)  # 渐进间隔: 等 Shell 建窗动画落地再争取焦点
+        if deadline is None:
+            time.sleep(gap)
+        else:
+            remaining = deadline - SYSTEM_CLOCK.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(gap, remaining))
     logger.debug(f"打开目标文件夹: 窗口已抬到顶层但未取得前台焦点(前台锁) | hwnd={hwnd} {target}")
     return False
 
@@ -894,16 +913,22 @@ def _win_window_text(hwnd) -> str:
         return ""
 
 
-def _win_foreground_explorer_async(before: set, target: str) -> None:
+def _win_foreground_explorer_async(before: set, target: str, deadline=None) -> None:
     """后台线程执行 `_win_foreground_new_explorer`(不阻塞调用线程, daemon 随进程退场)。
 
     open_path 的调用方是 WebUI 端点 / 托盘菜单 —— 找窗口最多轮询 `_EXPLORER_FG_TIMEOUT`,
-    不能挂住它们。
+    不能挂住它们。隔离入口传入 `deadline` 时等待+重试共用这一预算; None 时给后台函数只传
+    两个位置参数, 保持原同步 open_path 的调用形态不变。
     """
     t0 = SYSTEM_CLOCK.monotonic()
     logger.debug(f"打开目标文件夹: 置前 daemon 启动 | hwnd快照={len(before)} {target}")
+    kwargs = {"deadline": deadline} if deadline is not None else {}
     threading.Thread(
-        target=_win_foreground_new_explorer, args=(before, target), name="open-path-foreground", daemon=True
+        target=_win_foreground_new_explorer,
+        args=(before, target),
+        kwargs=kwargs,
+        name="open-path-foreground",
+        daemon=True,
     ).start()
     logger.debug(f"打开目标文件夹: 置前 daemon 已启动(耗时 {SYSTEM_CLOCK.monotonic() - t0:.3f}s) | {target}")
 
@@ -938,27 +963,49 @@ def open_path(path: str, select: bool = False) -> None:
     留在浏览器后面(不弹到顶层) —— 打开前快照 Explorer 窗口集合, 打开后后台线程找本次窗口
     抬到顶层(见 `_win_foreground_new_explorer`; 置前属锦上添花, 任何失败静默, 不影响打开本体)。
     """
+    _open_path(path, select)
+
+
+class _OpenPathShellTimeout(Exception):
+    """Shell 段已过硬时限: 隔离入口内部用它在关键点停步, 不抛给上层调用方。"""
+
+
+def _check_shell_deadline(deadline) -> None:
+    """关键点检查 Shell 段预算; deadline=None(同步 open_path)时零开销、行为不变。"""
+    if deadline is not None and SYSTEM_CLOCK.monotonic() >= deadline:
+        raise _OpenPathShellTimeout("Shell 段超时")
+
+
+def _open_path(path, select, *, shell_deadline=None, fg_timeout=None):
+    """与 open_path 同链路的内部执行体; 仅隔离入口注入 Shell/置前硬时限, 默认行为逐字不变。"""
+    _check_shell_deadline(shell_deadline)
     if is_windows():
         t0 = SYSTEM_CLOCK.monotonic()
         logger.debug(f"打开目标文件夹: Shell 段进入 | select={select} path={path}")
+        _check_shell_deadline(shell_deadline)
         before = _win_explorer_hwnds()
         try:
+            _check_shell_deadline(shell_deadline)
             if select and _exists_file(path):
                 t_step = SYSTEM_CLOCK.monotonic()
                 logger.debug(f"打开目标文件夹: 调用 _win_shell_open(SHParseDisplayName+SHOpenFolderAndSelectItems) | {path}")
+                _check_shell_deadline(shell_deadline)
                 if _win_shell_open(path):  # 文件 pidl -> 打开父目录并选中该文件
                     logger.debug(f"打开目标文件夹: _win_shell_open 成功(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
                     return
                 logger.debug(f"打开目标文件夹: _win_shell_open 失败(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
                 t_step = SYSTEM_CLOCK.monotonic()
+                _check_shell_deadline(shell_deadline)
                 _win_string_open(path, select=True)  # subprocess.run(explorer /select,)
                 logger.debug(f"打开目标文件夹: _win_string_open 返回(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
                 return
+            _check_shell_deadline(shell_deadline)
             if _exists_dir(path):
                 # 目录 = 多条内容条目: **进入**该目录; enter 不可用时退"定位选中"(至少把用户
                 # 带到该目录所在处), 两者都不行才落字符串路线
                 t_step = SYSTEM_CLOCK.monotonic()
                 logger.debug(f"打开目标文件夹: 调用 _win_shell_enter(SHParseDisplayName+ShellExecuteExW) | {path}")
+                _check_shell_deadline(shell_deadline)
                 entered = _win_shell_enter(path)
                 logger.debug(
                     f"打开目标文件夹: _win_shell_enter 返回 {entered}(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}"
@@ -967,24 +1014,95 @@ def open_path(path: str, select: bool = False) -> None:
                     return
                 t_step = SYSTEM_CLOCK.monotonic()
                 logger.debug(f"打开目标文件夹: 调用 _win_shell_open(SHParseDisplayName+SHOpenFolderAndSelectItems) | {path}")
+                _check_shell_deadline(shell_deadline)
                 if _win_shell_open(path):
                     logger.debug(f"打开目标文件夹: _win_shell_open 成功(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
                     return
                 logger.debug(f"打开目标文件夹: _win_shell_open 失败(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
             t_step = SYSTEM_CLOCK.monotonic()
+            _check_shell_deadline(shell_deadline)
             _win_string_open(path, select=False)  # os.startfile / explorer
             logger.debug(f"打开目标文件夹: _win_string_open 返回(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
             return
         finally:
             logger.debug(f"打开目标文件夹: Shell 段退出(耗时 {SYSTEM_CLOCK.monotonic() - t0:.3f}s) | {path}")
-            _win_foreground_explorer_async(before, path)
-    # ---- macOS / Linux: 以下与改动前逐字一致 ----
+            # 超时未开成不做无谓置前; 正常路径维持原来的两参数调用形态(同步 open_path 行为不变)。
+            if shell_deadline is None or SYSTEM_CLOCK.monotonic() < shell_deadline:
+                if fg_timeout is None:
+                    _win_foreground_explorer_async(before, path)
+                else:
+                    _win_foreground_explorer_async(before, path, SYSTEM_CLOCK.monotonic() + fg_timeout)
+    # ---- macOS / Linux: 以下与改动前逐字一致(仅多零开销的 deadline 检查) ----
     if select and os.path.isfile(path):
         if is_mac():
+            _check_shell_deadline(shell_deadline)
             subprocess.run(["open", "-R", path], check=False)
             return
         path = os.path.dirname(path)  # Linux: 退化到父目录
+    _check_shell_deadline(shell_deadline)
     if is_mac():
         subprocess.run(["open", path], check=False)
     else:
         subprocess.run(["xdg-open", path], check=False)
+
+
+def open_path_isolated(
+    path: str,
+    select: bool = False,
+    *,
+    shell_timeout: float = 8.0,
+    fg_timeout: float = 5.0,
+    on_done=None,
+) -> None:
+    """在 daemon 线程执行 open_path 的完整 Shell + 置前链路, 主线程立即返回。
+
+    批次2(WEB 端点)对接契约: `on_done(result)` 是完成回调, result 恒为 dict ——
+    成功 `{"ok": True, "truth": {"opened": <path>, "select": <bool>}}`;
+    失败 `{"ok": False, "error": <中文错误信息>}`。回调最多触发一次, 由上层据此 set_result。
+
+    硬超时: Shell 段总时限 `shell_timeout` 秒(默认 8), 置前段总时限 `fg_timeout` 秒(默认 5,
+    沿用 `_EXPLORER_FG_TIMEOUT`/轮询步长/4 次重试, 等待与重试共用同一 deadline 不超支)。
+    ctypes/Shell 调用无法被 Python 超时中断, 也不靠杀线程实现: 超时由独立 daemon 计时线程
+    回调失败, 工作线程在关键点检查 deadline 后自然结束(卡在 Shell 内的线程 daemon 随进程退场)。
+    调用方不 join 这两个线程。
+
+    S0.1 看门狗: 入口处 arm, 工作线程完成/异常时 cancel(generation 守卫防误 cancel 别的 arm)。
+    """
+    done = threading.Event()
+    lock = threading.Lock()
+    fired = False
+
+    def _finish(result):
+        nonlocal fired
+        with lock:
+            if fired:
+                return
+            fired = True
+        done.set()
+        if on_done is not None:
+            try:
+                on_done(result)
+            except Exception:
+                logger.debug("打开目标文件夹: on_done 回调异常(不影响打开链路)", exc_info=True)
+
+    def _timeout_guard():
+        if done.wait(max(shell_timeout, 0.0)):
+            return
+        _finish({"ok": False, "error": f"打开目标文件夹超时: Shell 段超过 {shell_timeout:g} 秒"})
+
+    token = arm_open_path_watchdog()
+
+    def _run():
+        try:
+            deadline = SYSTEM_CLOCK.monotonic() + shell_timeout
+            _open_path(path, select, shell_deadline=deadline, fg_timeout=fg_timeout)
+            _finish({"ok": True, "truth": {"opened": path, "select": bool(select)}})
+        except _OpenPathShellTimeout:
+            _finish({"ok": False, "error": f"打开目标文件夹超时: Shell 段超过 {shell_timeout:g} 秒"})
+        except Exception as exc:
+            _finish({"ok": False, "error": f"打开目标文件夹失败: {exc}"})
+        finally:
+            cancel_open_path_watchdog(token)
+
+    threading.Thread(target=_run, name="open-path-isolated", daemon=True).start()
+    threading.Thread(target=_timeout_guard, name="open-path-isolated-timeout", daemon=True).start()

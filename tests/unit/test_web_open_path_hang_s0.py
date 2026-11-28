@@ -15,7 +15,7 @@ import threading
 from contextlib import contextmanager
 from types import SimpleNamespace
 
-from auto_qb import cli as _cli
+from auto_qb.infra import open_path_diag as _diag
 from auto_qb.infra import utils as aq_utils
 from auto_qb.webui.server import common as _web_common
 from web_hr_support import _AUTH_HEADER_KEY
@@ -23,8 +23,9 @@ from web_hr_support import _AUTH_HEADER_KEY
 # 兜底自放闸秒数: 正常路径由 finally 立即 set, 不会真等这么久(防 worker 被拖死)
 _HANG_FALLBACK_S = 8.0
 
-# _maybe_arm_open_path_diag 提级的 logger 名(测试退出时逐个还原, 防跨用例串味)
-_DIAG_LOG_NAMES = ("auto_qb", "auto_qb.infra.utils", "auto_qb.web", "auto_qb.webui.server.routes.fs")
+# S0.1 helper 已下沉 infra/open_path_diag.py(供 daemon 入口复用), 测试一律 patch 该单点;
+# _DIAG_LOG_NAMES 与源码同口径(测试退出时逐个还原, 防跨用例串味)。
+_DIAG_LOG_NAMES = _diag.DIAG_LOG_NAMES
 
 
 @contextmanager
@@ -37,10 +38,10 @@ def _diag_probe(tmp_path, monkeypatch, enabled):
     root = logging.getLogger("auto_qb")
     old_handlers = tuple(root.handlers)
     old_levels = tuple((logging.getLogger(n), logging.getLogger(n).level) for n in _DIAG_LOG_NAMES)
-    monkeypatch.setattr(_cli, "_ACTIVE_WATCHDOG", None)
-    monkeypatch.setattr(_cli, "_WATCHDOG_GENERATION", 0)
-    monkeypatch.setattr(_cli, "_STARTUP_WATCHDOG_TOKEN", None)
-    monkeypatch.setattr(_cli, "_diag_data_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(_diag, "_ACTIVE_WATCHDOG", None)
+    monkeypatch.setattr(_diag, "_WATCHDOG_GENERATION", 0)
+    monkeypatch.setattr(_diag, "_STARTUP_WATCHDOG_TOKEN", None)
+    monkeypatch.setattr(_diag, "_diag_data_dir", lambda: str(tmp_path))
 
     calls = {"arm": [], "cancel": [], "dump_names": []}
 
@@ -60,17 +61,17 @@ def _diag_probe(tmp_path, monkeypatch, enabled):
     else:
         monkeypatch.delenv("AQB_OPEN_PATH_DIAG", raising=False)
 
-    _cli._maybe_arm_open_path_diag()  # 启动早期 arm(诊断关闭时 no-op) + DEBUG 日志 handler
-    startup_token = _cli._STARTUP_WATCHDOG_TOKEN
+    _diag._maybe_arm_open_path_diag()  # 启动早期 arm(诊断关闭时 no-op) + DEBUG 日志 handler
+    startup_token = _diag._STARTUP_WATCHDOG_TOKEN
     try:
         yield calls, startup_token
     finally:
-        for tok in (_cli._ACTIVE_WATCHDOG, startup_token):
-            if tok is not None and tok is not _cli._NO_WATCHDOG:
-                _cli._cleanup_empty_dump(tok.dump)
-        _cli._ACTIVE_WATCHDOG = None
-        _cli._WATCHDOG_GENERATION = 0
-        _cli._STARTUP_WATCHDOG_TOKEN = None
+        for tok in (_diag._ACTIVE_WATCHDOG, startup_token):
+            if tok is not None and tok is not _diag._NO_WATCHDOG:
+                _diag._cleanup_empty_dump(tok.dump)
+        _diag._ACTIVE_WATCHDOG = None
+        _diag._WATCHDOG_GENERATION = 0
+        _diag._STARTUP_WATCHDOG_TOKEN = None
         for logger_obj, level in old_levels:
             logger_obj.setLevel(level)
         for h in tuple(root.handlers):
@@ -160,7 +161,7 @@ def test_open_path_endpoint_watchdog_arms_and_cancels_in_diag_mode(web_env, tmp_
         assert len(calls["arm"]) == 2, "启动早期 arm + 端点 arm 各一次"
         assert [timeout for timeout, _ in calls["arm"]] == [15, 15]
         assert len(calls["cancel"]) == 1, "只有端点正常完成时 cancel"
-        assert _cli._ACTIVE_WATCHDOG is None, "端点 cancel 清掉自己那次 arm"
+        assert _diag._ACTIVE_WATCHDOG is None, "端点 cancel 清掉自己那次 arm"
 
         # 端点 cancel 不误伤启动看门狗: 启动 dump 占位仍在, 端点 dump 占位已清
         assert len(calls["dump_names"]) == 2
@@ -168,7 +169,7 @@ def test_open_path_endpoint_watchdog_arms_and_cancels_in_diag_mode(web_env, tmp_
         assert not os.path.exists(calls["dump_names"][1]), "端点 dump 空占位应在 cancel 时清理"
 
         # 陈旧 token 不触发额外 cancel(也不会打断更新的一次 arm)
-        _cli.cancel_open_path_watchdog(startup_token)
+        _diag.cancel_open_path_watchdog(startup_token)
         assert len(calls["cancel"]) == 1, "陈旧 token 应被 generation 守卫忽略"
 
         logs = list((tmp_path / "logs").glob("open_path_diag_*.log"))
@@ -186,6 +187,6 @@ def test_open_path_endpoint_watchdog_default_mode_zero_footprint(web_env, tmp_pa
 
         assert response.status_code == 200
         assert calls["arm"] == [] and calls["cancel"] == [], "默认模式不应触碰 faulthandler"
-        assert startup_token in (None, _cli._NO_WATCHDOG), "默认模式无启动 arm"
+        assert startup_token in (None, _diag._NO_WATCHDOG), "默认模式无启动 arm"
         log_dir = tmp_path / "logs"
         assert not log_dir.exists() or not list(log_dir.iterdir()), "默认模式零 dump/零诊断日志增量"

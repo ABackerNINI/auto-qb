@@ -1,0 +1,301 @@
+"""S1.1 批次1: open_path_isolated daemon 隔离执行入口 + 硬超时
+
+## 测试计划(每个测试函数一条)
+- test_open_path_isolated_hung_shell_times_out_without_blocking_caller: _win_shell_open 挂起时 on_done 在 shell_timeout 内收到失败回执, 调用线程不阻塞(try/finally 放闸 + join)
+- test_open_path_isolated_success_truth_shape: 成功路径 truth = {opened: <target>, select: <bool>}, 置前照常调度
+- test_open_path_isolated_foreground_four_layers_preserved: 隔离入口的置前仍逐层走 TOPMOST/AttachThreadInput/ALT 解锁/SwitchToThisWindow, 失败静默
+- test_open_path_isolated_foreground_deadline_caps_wait_and_retry: 置前等待+重试共用 deadline, 总时长不超 fg_timeout(直接调用与入口接线两侧)
+- test_open_path_isolated_watchdog_arm_cancel_on_success_and_exception: daemon 入口 arm, 完成/异常都 cancel 同一 token
+- test_open_path_isolated_deadline_stops_fallback_chain: Shell 关键点检查 deadline, 超时后不再起下一段字符串路线
+"""
+import sys
+import threading
+import time
+from types import SimpleNamespace
+
+from auto_qb.infra import utils as aq_utils
+
+_THREAD_NAMES = ("open-path-isolated", "open-path-isolated-timeout", "open-path-foreground")
+_JOIN_BUDGET_S = 3.0
+
+
+def _join_isolated_threads(timeout=_JOIN_BUDGET_S):
+    """等本模块起的 daemon 线程自然收尾; 调用方必须已放闸, 不 hand-set TMPDIR。"""
+    end = time.monotonic() + timeout
+    while True:
+        mine = [t for t in threading.enumerate() if t.name in _THREAD_NAMES and t is not threading.current_thread()]
+        if not mine or time.monotonic() >= end:
+            return
+        for t in mine:
+            t.join(timeout=0.02)
+
+
+def _patch_win_target(
+    monkeypatch, tmp_path, *, shell_open=None, shell_enter=None, string_open=None, hwnds=None, fg_async=None
+):
+    """把 Windows Shell 全链路钉成替身, 避免测试期真弹资源管理器。"""
+    target = str(tmp_path / "target")
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(aq_utils, "add_long_path_prefix_for_win", lambda p: p)
+    monkeypatch.setattr(aq_utils, "is_windows", lambda: True)
+    monkeypatch.setattr(aq_utils, "_exists_dir", lambda p: True)
+    monkeypatch.setattr(aq_utils, "_exists_file", lambda p: True)
+    monkeypatch.setattr(aq_utils, "_win_explorer_hwnds", lambda: set() if hwnds is None else hwnds)
+    monkeypatch.setattr(aq_utils, "_win_shell_open", shell_open or (lambda path: True))
+    monkeypatch.setattr(aq_utils, "_win_shell_enter", shell_enter or (lambda path: False))
+    monkeypatch.setattr(aq_utils, "_win_string_open", string_open or (lambda *a, **kw: None))
+    monkeypatch.setattr(aq_utils, "_win_foreground_explorer_async", fg_async or (lambda *a, **kw: None))
+    monkeypatch.delenv("AQB_OPEN_PATH_DIAG", raising=False)
+    return target
+
+
+class _FakeUser32:
+    """置前四层的调用台账; 前台锁恒拒绝, 逼出 ALT 解锁与硬切兜底。"""
+    def __init__(self):
+        self.fg = 7  # 假前台是别的窗口, 且 SetForegroundWindow 恒被拒
+        self.calls = []
+
+    def IsWindow(self, h):
+        return True
+
+    def IsIconic(self, h):
+        return False
+
+    def IsWindowVisible(self, h):
+        return True
+
+    def ShowWindow(self, h, cmd):
+        self.calls.append(("ShowWindow", h, cmd))
+
+    def SetWindowPos(self, h, insert, x, y, w, hh, flags):
+        self.calls.append(("SetWindowPos", insert, flags))
+
+    def GetForegroundWindow(self):
+        return self.fg
+
+    def GetWindowThreadProcessId(self, h, _lp):
+        return 100
+
+    def AttachThreadInput(self, a, b, on):
+        self.calls.append(("AttachThreadInput", a, b, on))
+        return True
+
+    def SetForegroundWindow(self, h):
+        self.calls.append(("SetForegroundWindow", h))
+
+    def keybd_event(self, vk, scan, flags, extra):
+        self.calls.append(("keybd_event", vk, flags))
+
+    def SwitchToThisWindow(self, h, alt):
+        self.calls.append(("SwitchToThisWindow", h, alt))
+
+    def BringWindowToTop(self, h):
+        self.calls.append(("BringWindowToTop", h))
+
+
+def test_open_path_isolated_hung_shell_times_out_without_blocking_caller(monkeypatch, tmp_path):
+    """Shell 挂死时 on_done 必须在 shell_timeout 内报失败, 且入口立即返回(不 join 线程)。"""
+    entered = threading.Event()
+    release = threading.Event()
+    done = threading.Event()
+    results = []
+
+    def _hang(path):
+        entered.set()
+        release.wait(_JOIN_BUDGET_S)  # 兜底自放闸, 防拖死 worker
+        return False
+
+    def _on_done(result):
+        results.append(result)
+        done.set()
+
+    target = _patch_win_target(
+        monkeypatch,
+        tmp_path,
+        shell_open=_hang,
+        shell_enter=lambda path: False,
+    )
+    try:
+        t0 = time.monotonic()
+        aq_utils.open_path_isolated(target, shell_timeout=0.15, fg_timeout=0.1, on_done=_on_done)
+        assert time.monotonic() - t0 < 0.1, "入口必须立即返回, 不阻塞调用线程"
+        assert entered.wait(1.0), "未触达挂起点(测试装配失败)"
+        assert done.wait(0.5), "shell_timeout 内必须回调 on_done"
+        assert len(results) == 1, "回调至多一次"
+        assert results[0]["ok"] is False and "超时" in results[0]["error"], results
+    finally:
+        release.set()
+        _join_isolated_threads()
+
+    assert not results[0]["ok"], "放闸后也不该补发成功回执(once 语义)"
+
+
+def test_open_path_isolated_success_truth_shape(monkeypatch, tmp_path):
+    """成功回执 truth = {opened, select}; 置前照常调度且带 deadline。"""
+    done = threading.Event()
+    results = []
+    fg_calls = []
+
+    def _on_done(result):
+        results.append(result)
+        done.set()
+
+    def _fg(before, target, deadline):
+        fg_calls.append((before, target, deadline))
+
+    target = _patch_win_target(
+        monkeypatch,
+        tmp_path,
+        shell_open=lambda path: True,
+        fg_async=_fg,
+    )
+    aq_utils.open_path_isolated(target, select=True, shell_timeout=1.0, fg_timeout=0.5, on_done=_on_done)
+    try:
+        assert done.wait(1.0), "成功路径未回调"
+        assert results == [{"ok": True, "truth": {"opened": target, "select": True}}], results
+        assert len(fg_calls) == 1 and isinstance(fg_calls[0][2], float), fg_calls
+        assert fg_calls[0][2] > time.monotonic(), "置前 deadline 应是未来时刻"
+    finally:
+        _join_isolated_threads()
+
+
+def test_open_path_isolated_foreground_four_layers_preserved(monkeypatch, tmp_path):
+    """置前四层逐层保留: TOPMOST 开关 / AttachThreadInput 借权限 / 裸 ALT 解锁 / SwitchToThisWindow。"""
+    u32 = _FakeUser32()
+    seq = iter([set(), {42}])  # 快照空 -> 本次新窗口 42
+
+    monkeypatch.setattr(aq_utils, "_win_user32", lambda: u32)
+    monkeypatch.setattr(aq_utils, "_win_kernel32", lambda: SimpleNamespace(GetCurrentThreadId=lambda: 999))
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(aq_utils, "add_long_path_prefix_for_win", lambda p: p)
+    monkeypatch.setattr(aq_utils, "is_windows", lambda: True)
+    monkeypatch.setattr(aq_utils, "_exists_dir", lambda p: True)
+    monkeypatch.setattr(aq_utils, "_exists_file", lambda p: True)
+    monkeypatch.setattr(aq_utils, "_win_explorer_hwnds", lambda: next(seq, {42}))
+    monkeypatch.setattr(aq_utils, "_win_shell_enter", lambda path: False)
+    monkeypatch.setattr(aq_utils, "_win_shell_open", lambda path: True)
+    monkeypatch.setattr(aq_utils, "_win_string_open", lambda *a, **kw: None)
+    monkeypatch.setattr(aq_utils, "_EXPLORER_FG_RETRY", 1)
+    monkeypatch.delenv("AQB_OPEN_PATH_DIAG", raising=False)
+    last = threading.Event()
+    orig_btt = u32.BringWindowToTop
+
+    def _btt(h):
+        orig_btt(h)
+        last.set()
+
+    u32.BringWindowToTop = _btt
+
+    done = threading.Event()
+    aq_utils.open_path_isolated(
+        str(tmp_path / "target"),
+        shell_timeout=1.0,
+        fg_timeout=0.5,
+        on_done=lambda result: done.set(),
+    )
+    try:
+        assert done.wait(1.0), "成功路径未回调"
+        assert last.wait(1.0), "置前线程未走完四层"
+        names = [c[0] for c in u32.calls]
+        assert names.count("SetWindowPos") == 2, "TOPMOST 挂一下立刻摘"
+        assert ("AttachThreadInput", 999, 100, True) in u32.calls
+        assert ("AttachThreadInput", 999, 100, False) in u32.calls, "借权限后必须拆开"
+        assert names.count("keybd_event") == 2, "裸 ALT 按下-抬起成对"
+        assert ("SwitchToThisWindow", 42, True) in u32.calls, "硬切兜底不能被吞"
+        assert ("BringWindowToTop", 42) in u32.calls
+    finally:
+        _join_isolated_threads()
+
+
+def test_open_path_isolated_foreground_deadline_caps_wait_and_retry(monkeypatch, tmp_path):
+    """置前等待+重试共用 deadline: 直接调用不越过预算, 隔离入口把 deadline 接到置前线程。"""
+    monkeypatch.setattr(aq_utils, "_EXPLORER_FG_POLL", 0.01)
+    monkeypatch.setattr(aq_utils, "_EXPLORER_FG_RETRY_GAP", 0.5)  # 无 deadline 时 4 次要 5s
+    monkeypatch.setattr(aq_utils, "_EXPLORER_FG_RETRY", 4)
+    monkeypatch.setattr(aq_utils, "_win_wait_explorer", lambda before, target, deadline=None: 42)
+    monkeypatch.setattr(aq_utils, "_win_force_foreground", lambda hwnd: False)
+
+    deadline = time.monotonic() + 0.08
+    t0 = time.monotonic()
+    assert aq_utils._win_foreground_new_explorer(set(), "dir", deadline) is False
+    assert time.monotonic() - t0 < 0.25, "等待+重试必须受 deadline 总预算约束"
+
+    seen = []
+    target = _patch_win_target(
+        monkeypatch,
+        tmp_path,
+        shell_open=lambda path: True,
+        fg_async=lambda before, tgt, deadline: seen.append(deadline),
+    )
+    done = threading.Event()
+    aq_utils.open_path_isolated(target, shell_timeout=1.0, fg_timeout=0.3, on_done=lambda r: done.set())
+    try:
+        assert done.wait(1.0)
+        assert len(seen) == 1 and isinstance(seen[0], float), "隔离入口必须把 fg deadline 传下去"
+    finally:
+        _join_isolated_threads()
+
+
+def test_open_path_isolated_watchdog_arm_cancel_on_success_and_exception(monkeypatch, tmp_path):
+    """daemon 入口 arm 看门狗, 完成/异常都 cancel 同一 token(异步段能落栈)。"""
+    token = object()
+    armed = []
+    canceled = []
+    monkeypatch.setattr(aq_utils, "arm_open_path_watchdog", lambda: (armed.append(True), token)[1])
+    monkeypatch.setattr(aq_utils, "cancel_open_path_watchdog", lambda tok: canceled.append(tok))
+
+    target = _patch_win_target(monkeypatch, tmp_path, shell_open=lambda path: True)
+    done = threading.Event()
+    aq_utils.open_path_isolated(target, shell_timeout=1.0, on_done=lambda r: done.set())
+    assert done.wait(1.0)
+    _join_isolated_threads()
+    assert armed == [True] and canceled == [token], "成功路径 arm/cancel 配对"
+
+    def _boom(path):
+        raise RuntimeError("shell boom")
+
+    target = _patch_win_target(monkeypatch, tmp_path, shell_open=_boom, shell_enter=lambda p: False)
+    done = threading.Event()
+    results = []
+    aq_utils.open_path_isolated(
+        target,
+        shell_timeout=1.0,
+        on_done=lambda r: (results.append(r), done.set()),
+    )
+    try:
+        assert done.wait(1.0)
+        assert results[0]["ok"] is False and "shell boom" in results[0]["error"], results
+        assert canceled == [token, token], "异常路径也必须 cancel"
+    finally:
+        _join_isolated_threads()
+
+
+def test_open_path_isolated_deadline_stops_fallback_chain(monkeypatch, tmp_path):
+    """Shell 关键点检查 deadline: 超时后不再起下一段字符串路线, 线程自然结束。"""
+    release = threading.Event()
+    string_calls = []
+
+    def _slow_false(path):
+        release.wait(_JOIN_BUDGET_S)
+        return False
+
+    target = _patch_win_target(
+        monkeypatch,
+        tmp_path,
+        shell_open=_slow_false,
+        shell_enter=lambda p: False,
+        string_open=lambda *a, **kw: string_calls.append(a),
+    )
+    done = threading.Event()
+    results = []
+    aq_utils.open_path_isolated(
+        target,
+        shell_timeout=0.01,
+        on_done=lambda r: (results.append(r), done.set()),
+    )
+    try:
+        assert done.wait(0.5) and results[0]["ok"] is False, results
+    finally:
+        release.set()
+        _join_isolated_threads()
+    assert not string_calls, "deadline 已过, 不该再起字符串路线"
