@@ -17,7 +17,7 @@
 | [3](_index-3.md) | `ctx-menu-item-state-tip.md` … `drawer-switch-flicker.md` | 14 |
 | [4](_index-4.md) | `dur-cell-padding-rowheight.md` … `head-response-rebuild-content-length.md` | 14 |
 | [5](_index-5.md) | `header-cell-gutter.md` … `kbd-row-kind-dispatch.md` | 14 |
-| [6](_index-6.md) | `kbd-tab-set-sync.md` … `reannounce-inactive-gate.md` | 14 |
-| [7](_index-7.md) | `row-shadow-zeroed-by-rowlang.md` … `surface-color-family-single-point.md` | 14 |
-| [8](_index-8.md) | `svg-chart-mapping.md` … `unsaved-guard-reload-keys.md` | 14 |
-| [9](_index-9.md) | `variant-singleton-shadow.md` … `wording-audit-surface.md` | 9 |
+| [6](_index-6.md) | `kbd-tab-set-sync.md` … `progress-bar.md` | 14 |
+| [7](_index-7.md) | `reannounce-inactive-gate.md` … `sticky-scrollpad-inset.md` | 14 |
+| [8](_index-8.md) | `surface-color-family-single-point.md` … `ui-location-persist.md` | 14 |
+| [9](_index-9.md) | `unsaved-guard-reload-keys.md` … `wording-audit-surface.md` | 10 |

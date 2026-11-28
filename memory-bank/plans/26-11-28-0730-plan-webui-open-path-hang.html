@@ -7,9 +7,9 @@
 <title>WEBUI 打开目标文件夹偶发卡死：取证先行的异步隔离修复计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-open-path-hang">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-28-0730">
-<meta name="doc-updated" content="26-11-28-0730">
+<meta name="doc-updated" content="26-11-28-2000">
 <meta name="doc-refs" content="memory-bank/tasks/26-11-28-webui-open-path-hang.md, memory-bank/issues/26-11-28-0731-bug-webui-open-path-hang.html">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>WEBUI 打开目标文件夹偶发卡死：取证先行的异步隔离修复计划</h1>
 <p class="lede">本篇只回答一件事：先稳定复现并抓到「打开目标文件夹偶发卡死」的根因，再据此判断是否适用「命令队列 deferred 回执 + 后台隔离 + 前端三态」这套修复；抓不到现场时如何诚实降级为加固。</p>
 <div class="meta">
-  <b>doc-added</b> 26-11-28-0730 · <b>doc-updated</b> 26-11-28-0730 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-11-28-0730 · <b>doc-updated</b> 26-11-28-2000 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-11-28 会话四轮 grilling(Q1-Q12) + 三份只读事实清单(命令队列/日志/真机基建、诊断工具、异步回执) + 用户逐项拍板
 </div>
 
@@ -106,7 +106,7 @@
 <h2><span class="no">§03</span>方案总览</h2>
 <p><b>分期：S0 取证 gate → S1 修复（仅在 gate 判适用时）→ S2 验收。gate 不通过走 S1' 加固分支。</b></p>
 <p><b>S0 取证 gate</b>：① 打开 DEBUG/端点 INFO + <code>faulthandler</code> 看门狗（现成范式 <code>tests/real/tools/run_s0_boot.py:57,89</code>）；② 故障注入确定性复现链（<code>sidefx.py:339-361</code> 钉住的 <code>_win_shell_open</code>/<code>_win_shell_enter</code> 注入点，319-337 是 stdlib LAUNCH patch 不是 Shell 段 + <code>ui_harness.py:997-1021</code> 的 Event.wait 挂起模式）；③ 真机用 CDP 专用 profile 浏览器（<code>hr_fetch_experiment.py:562-580</code>）重复按 o/右键叠加前台条件；④ 按 §06 D14 判决。schtasks 冷后台法被会话安全策略禁（<code>plans/26-10-16-0541:277</code>），不纳入。</p>
-<p><b>S1 修复主线</b>（拍板 D1/Q8a/Q8b/Q8c/D2/D3）：端点改 <code>ctx.enqueue</code> 投递新 <code>open_path</code> 命令（<code>commands.py:68-117</code> 加 handler；<code>commands_common.py:152-171</code> 加 <code>DEFERRED_RECEIPT_COMMANDS</code>），handler 只投递 daemon 线程、Shell 隔离硬超时 8s、置前总时限 5s；daemon 完成经结果队列回灌，主循环 <code>set_result</code> 写终态。前端 <code>POST</code> 拿 cmd_id → <code>waitCmd</code>（<code>commands.js:192-220</code>）→ 2s 后仍 pending 才显示 sticky busy toast（<code>ui_feedback.js:42-61</code>），终态用 <code>_finishToast</code>(:62-75) 原位改文案；按目标键 inflight Set 在 await 前占闸、finally 清理（<code>dialogs_meta.js:7-15</code> 纪律）。失败回执带复制路径兜底。</p>
+<p><b>S1 修复主线</b>（拍板 D1/Q8a/Q8b/Q8c/D2/D3）：端点改 <code>ctx.enqueue</code> 投递新 <code>open_path</code> 命令（<code>commands.py:68-117</code> 加 handler；<code>commands_common.py:152-171</code> 加 <code>DEFERRED_RECEIPT_COMMANDS</code>），handler 只投递 daemon 线程、Shell 隔离硬超时 8s、置前总时限 5s；daemon 完成经结果队列回灌，主循环 <code>set_result</code> 写终态。前端 <code>POST</code> 拿 cmd_id → <code>waitCmd</code>（<code>commands.js:192-220</code>）→ 2s 后仍 pending 才由 <code>_runningToast</code> 显示 sticky busy（<code>ui_feedback.js:42-61</code>），终态先清 2s 定时器、再 <code>_settleRunningToast</code> 归档 busy 条并另起结果条（<code>commands.js:432-441</code>）——此两段式为 2026-11-28 用户拍板更正，原「<code>_finishToast</code>(:62-75) 原位改文案」已废弃（与静态守阵冲突，见 §07）；按目标键 inflight Set 在 await 前占闸、finally 清理（<code>dialogs_meta.js:7-15</code> 纪律）。失败回执带复制路径兜底。</p>
 <p><b>S1' 加固分支</b>：gate 拿不到现场时，只做「已知无超时点全部隔离+超时」（即 S1 的后端部分），文档明确标注「根因未确证，属加固非修复」。</p>
 
 <h2><span class="no">§04</span>实施步骤</h2>
@@ -119,7 +119,7 @@
 <tr><td>S0.4</td><td>按 D14 判决适用性</td><td>判决写进任务档案 §思考过程与决策</td></tr>
 <tr><td>S1.1</td><td>后端：新命令 + deferred 回执 + Shell/置前 daemon 隔离与超时</td><td>故障注入下请求 ≤8s 返回明确错误；<code>GET /api/state</code> 仍响应，state mtime 继续推进</td></tr>
 <tr><td>S1.2</td><td>前端：cmd_id 等待 + 2s 延迟 busy toast + 按目标 inflight 闸 + 复制路径兜底</td><td>&lt;2s 完成无 toast；&gt;2s 出现「正在执行」；同目标连点只起一个任务</td></tr>
-<tr><td>S2</td><td>守阵同步（<code>test_web_hr_fs.py</code> 等 ~12 处同步断言改 deferred 口径）+ 新增超时/幂等用例；真机 CDP 按 o 20 次 + 右键 20 次</td><td>全量绿（见 kb.baseline）；真机无卡死；若 S0 抓到现场则同场景复测不再卡</td></tr>
+<tr><td>S2</td><td>守阵同步（<code>test_web_hr_fs.py</code> 等 ~12 处同步断言改 deferred 口径）+ 新增超时/幂等用例；真机 CDP 按 o 20 次 + 右键 20 次（<b>未实跑：环境缺 qB/前台条件</b>）</td><td>全量绿（见 kb.baseline）；前端 e2e open-path-three-state 4 passed 为桩真跑；真机 20+20 未实跑（环境缺 qB/前台条件），不得记通过；若 S0 抓到现场则同场景复测不再卡</td></tr>
 </tbody>
 </table>
 
@@ -139,7 +139,7 @@
 <tr><td>D7 / Q7</td><td>gate 不通过</td><td>转「未确证加固」并诚实标注；用户可选挂起等待现场</td></tr>
 <tr><td>D8 / Q8</td><td>时延约束</td><td>常规 &lt;2s 无感；慢 Shell 有「正在执行」；避免用户再点一次</td></tr>
 <tr><td>D9 / Q8a</td><td>回执通道</td><td>走现有命令队列 deferred 通道（transfer 先例），同步改守阵</td></tr>
-<tr><td>D10 / Q8b</td><td>busy 时机</td><td>延迟 2s 再显示 sticky busy toast，终态原位改文案</td></tr>
+<tr><td>D10 / Q8b</td><td>busy 时机</td><td>改采两段式（用户 2026-11-28 拍板更正）：2s 到点由 <code>_runningToast</code> 显示 sticky busy，终态 <code>_settleRunningToast</code> 归档 busy 条并另起结果条；原「<code>_finishToast</code> 原位改文案」与现行静态守阵 <code>webui_static_scan_js.py:608-660</code> 冲突，已废弃</td></tr>
 <tr><td>D11 / Q8c</td><td>防重复</td><td>按 kind+id 建 inflight Set，await 前占闸、finally 清理</td></tr>
 <tr><td>D12 / Q9</td><td>埋点开关</td><td>环境变量 <code>AQB_OPEN_PATH_DIAG</code>，不进 config schema</td></tr>
 <tr><td>D13 / Q10</td><td>验收判据</td><td>故障注入 + 真机 20+20 次 + 现场复测三判据</td></tr>
@@ -153,13 +153,15 @@
   <li><b>守阵大面积改口径</b>（触发：S1.1 改端点为 enqueue）：<code>test_web_hr_fs.py:141-207</code> 等约 12 处钉同步 HTTP 响应的断言全部失效——逐条改为 deferred 口径，不删断言；401/404/501 可在路由即时返回的部分保留。</li>
   <li><b>deferred 通道误用</b>（触发：把 <code>defer_receipt</code> 当延后终态）：它不是——必须照 transfer 走结果队列回灌 + 主循环 <code>set_result</code>，否则回执会提前写 ok。</li>
   <li><b>置前体验倒退</b>（触发：搬线程时静默吞掉四层置前）：逐层保留并用现有守阵（<code>test_utils_windows.py</code> 置前系列）钉住，失败仍静默。</li>
-  <li><b>2s 定时器与终态竞态</b>（触发：&lt;2s 完成时定时器仍触发 busy toast）：终态路径先清 timer 再 <code>_finishToast</code>；幂等闸只在 finally 清，避免早放。</li>
+  <li><b>2s 定时器与终态竞态</b>（触发：&lt;2s 完成时定时器仍触发 busy toast）：终态路径先清 timer 再 <code>_settleRunningToast</code>；幂等闸只在 finally 清，避免早放。</li>
+  <li><b>拍板方案与现行静态守阵冲突</b>（触发：计划 D10 原定「<code>_finishToast</code> 原位改文案」，而 <code>webui_static_scan_js.py:608-660</code> 强制进行中→结果两段式——sticky 只能由 <code>_runningToast</code> 建、结算必须走 <code>_settleRunningToast</code>，全栈调用点下限 10）：照旧文案落地会被守阵判红（回执快时用户读作「第一个窗口被第二个顶掉」）；用户 2026-11-28 拍板更正为两段式，本计划 §03 / §06 D10 与实现同步改口径，原「原位改文案」废弃。坑档见 <code>web-ui/plan-decision-vs-static-guard</code>。</li>
   <li><b>根因未确证即宣称修复</b>（触发：gate 空手）：强制走 S1' 标注「加固」，不得写「已修复」。</li>
 </ul>
 
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-11-28-0730</span> 初版：四轮 grilling 拍板 Q1-Q12 + Q8a/b/c；取证 gate 先行，deferred 回执 + 三态前端修复方案，附根因分支判决与加固降级路径。</li>
+  <li><span class="tag">R1 · 26-11-28-2000</span> 实施完成：五批本地提交落地（S0 埋点 / 看门狗修正 / S1.1 daemon 隔离 / S1.1 enqueue 回执 / S1.2 前端两段式）。按 D7/S1' 走未确证加固分支——根因未确证，属加固非修复，不写已修复；S0.3 未复现（qB 离线/无前台条件）、S2 真机 CDP 20+20 未实跑；全量测试全绿（实测数字见 kb.baseline）。</li>
 </ul>
 
 </div>

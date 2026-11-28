@@ -1,13 +1,14 @@
 # web-ui — 前端 / WEB UI 纪律 · 卷 7/9
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `row-shadow-zeroed-by-rowlang.md` … `surface-color-family-single-point.md`(共 14 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `reannounce-inactive-gate.md` … `sticky-scrollpad-inset.md`(共 14 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
 
 | 主题 | 一句话 | 触发词 |
 |---|---|---|
+| [reannounce-inactive-gate.md](reannounce-inactive-gate.md) | 「非活跃种子不允许强制汇报」这条 qB 对齐规则, 三处最容易做错 —— ①**判定读 `kind` 而不读 qB 原始 `state`**: `kind` 现 7 档(error/checking/paused/downloading/seeding/**moving**/other; moving 于 2026-10-29 补), 而 qbittorrent-api 把 `queuedDL`/`queuedUP` 归进 is_downloading/is_uploading ⇒ 其 kind 落成 downloading/seeding, 单看 kind 会把**排队**种子当活跃放行(而 qB 自己正是拿 `isQueued` 置灰的); **同一个坑的反向版本**: 补了 moving 档之后它虽然"看 kind 判得出来", 但后端 `state_enum` 的谓词**依然不包含它**, 所以后端那张表照样得按 `state` 串写 —— 前后端判据必须同表, 只改一边必立刻报红; ②**只接一个入口**: 强制汇报有四条入口(右键菜单四支 / 键盘 Shift+A / 详情面板 tracker 重报钮 / 程序化 `torrentCmd`), 只改右键 = 键盘与详情面板绕得过去, "不允许"就不成立; ③**置灰样式压不住 base**: 菜单项图标另有 `.ico-sync`(0,2,0), 变体动作钮 hover 是 (0,3,0), 05 失败区更有 (0,4,0) —— 不显式抬特异性就会出现"文字灰、图标仍蓝"或"置灰了还能 hover 亮起"的半灰态。 | 强制汇报, reannounce, 非活跃, 暂停种子, 排队种子, 搬迁中, moving, queuedDL, stoppedUP, checkingResumeData, is-gated, 置灰, 按钮变灰, 右键置灰, qB 口径, aa189a7, issue 12080, kind 判不出排队, state 原文, isPaused isChecking isQueued |
 | [row-shadow-zeroed-by-rowlang.md](row-shadow-zeroed-by-rowlang.md) | 皮肤 CSS 给行加 box-shadow 会被 row_lang flat 归零 | 行高亮不生效, box-shadow 无效, 右键目标不可见, row_lang, ctx-src |
 | [rowh-sig-and-transition-geometry.md](rowh-sig-and-transition-geometry.md) | 行高签名混入视图态因子 + 容器过渡期几何不可采信: 千级下切页/关抽屉秒级卡死 | 切标签页卡死, 关抽屉卡死, 能滚不能点, 行高签名, viewMode, ResizeObserver, _winCtnSync, 假 bump, 全量量齐 |
 | [rowwin-reprobe-sig-top-drift.md](rowwin-reprobe-sig-top-drift.md) | rowwin reprobe 去重签名嵌布局读数(表顶) = 抖动假失配 | gBCR 超量, reprobe 重探, 皮肤相关探测数, 重开窗 |
@@ -21,4 +22,3 @@
 | [sse-payload-view-agnostic.md](sse-payload-view-agnostic.md) | per-scope 广播通道(每 tick 每 scope 一帧, 流量 SSE /api/traffic/qb/stream 先例)不能按订阅者窗口折叠载荷 —— 事件源不知道订阅者的窗宽/k 分组, 按视图折叠 = 生产者追踪订阅者 UI 状态(fan-out 随订阅者视图组合爆炸 + 双向耦合)。自洽解 = 事件推自然粒度(per-tick 样本差分点), 消费者直显为尾点, 组粒度归位交给低频 GET 对账(30s)+ seq 断档重拉 —— 折叠逻辑只在读侧 GET 一处, 事件流与 GET 两源永远有单一权威对齐点。反面教材: 初版两处 docstring 把「前端现算」写进传输面 —— traffic_sample_events.py「组闭合/尾组更新语义属前端按其 stride 现算」/ traffic_stream.py「组闭合/尾组更新语义由前端按 GET meta.stride 现算」—— 那会在前端复制一套分组机器与读侧漂移; 计划 §03(2) 原文本是组粒度措辞「k>1 每 tick 尾组更新点 + 组闭合时新组点」(per-tick 实现对它的有意偏离见计划 §10 R1), 接缝终审发现两处 docstring 失实后修正(webui-traffic-beat.md 换代收口节同口径)。 | SSE, 推送通道, 载荷粒度, per-scope, 广播, 订阅者窗口, 折叠, 对账, 增量语义, 显示粒度, 单一权威 |
 | [stale-predicate-inverted.md](stale-predicate-inverted.md) | 同一对象上成对出现的 `active`(本图此刻该不该显示/拉)与 `stale`(在途响应是否**已过期**→丢弃)是**互为反义**的两个谓词; 机械改名/整行重写时把 `stale` 的 `!(...)` 敲成 `!!(...)`, 语义整个翻面 —— 恰在「本图正在被看」时判「已过期」。静态字符串守阵对此天然失明(`!` 与 `!!` 的差别只在运行时语义), 症状是**卡在加载态**: 无报错、无红、控制台干净, 只有用户看得见。 | 改 stale 谓词, 机械改名, 双重取反, 图加载不出来, 一直显示正在加载, loading 不复位, 谓词极性, _qbLoad, _QB_SCOPES, active 与 stale |
 | [sticky-scrollpad-inset.md](sticky-scrollpad-inset.md) | sticky 的视矩形被**滚动容器自身的 padding 内缩** —— top:0 实际停在 padding-top 之下、bottom:0 实际停在 padding-bottom 之上, 中途滚动时数据行文字从这两条缝里漏出来; 行级 grid 表格的吸顶列头与吸底汇总条会同时中招(两档极端不露缝, 只有中途露)。修法 = 负 inset 抵消 padding(top:-14px / bottom:-20px), 或把 padding 移出滚动容器(结构性大改, 一般不值)。守阵量「吸顶条顶缘 == 滚动容器可视顶缘」的几何齐平。 | 吸顶, 吸底, sticky, 滚动容器 padding, drawer-body, 表头吸顶, 统计条吸底, 漏出文字, 行文字漏出, 顶部漏字, 底部漏字, 中途滚动, 未到顶, 没到底, dt11, 树表批量, drawer_tpl, 负 inset, sticky 缝隙 |
-| [surface-color-family-single-point.md](surface-color-family-single-point.md) | 同一个视觉区域(面板 / 表区)的各层表面(列头底、行板底、悬停、落影)若被多处各写一遍——表头 `--bg-card`、行板 skin 卡底 `--bg-row`、行板透明露面板、页面级吸顶列头的 `--shadow-1` 落影——就会在主题切换时露出肉眼可见的色带 / 横条, 工具与截图都不易定位, 只有像素采样能实锤。修法是把该区域的表面色收口成**一个令牌族单点**(shared/dt_table.css: 表头 `--tbl-head-bg`、行板 `--tbl-face-bg` 默认 `var(--bg)`, 落影 `box-shadow:none`), 变体只声明密度/几何令牌; 页面级组件的观感语义(吸顶列头=「第二根导航」)被嵌入面复用时, 页面观感(box-shadow/sticky top)必须显式剥离。 | 表头异色, 异色背景, 色带, 横条, 表头下方颜色不一样, 背景不一致, 主题下表头发白, 抽屉表格底色, --bg-card, --bg-row, box-shadow 落影, 吸顶列头阴影, 三皮肤观感分叉 |

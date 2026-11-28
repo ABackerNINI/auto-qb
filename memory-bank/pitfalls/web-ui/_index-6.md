@@ -1,7 +1,7 @@
 # web-ui — 前端 / WEB UI 纪律 · 卷 6/9
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `kbd-tab-set-sync.md` … `reannounce-inactive-gate.md`(共 14 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `kbd-tab-set-sync.md` … `progress-bar.md`(共 14 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
@@ -19,6 +19,6 @@
 | [overlays.md](overlays.md) | 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。 | 浮层, 弹层, 右键菜单, 遮罩, 点了没反应, 多选, 命令回执, 强制汇报, 起点, anchor, Shift 连选, 落起点, selAnchor, 视口钳位, 菜单高度, 溢出视口, 菜单项点不到, outside of the viewport, ESC 退栈, 退栈顺序, Esc 关错层, 两图同开, 层叠顺序, 透出正文, 背景透明, 毛玻璃, 半透明底, 浮层底, --bg-pop |
 | [password-autofill-dirty.md](password-autofill-dirty.md) | 密码框的浏览器自动填充会凭空写脏配置树 | 有改动还没保存, 一进设置就脏, 自动填充, autofill, 密码框, 密码管理器, autocomplete, new-password, 脏标记凭空变真, 配置树被写 |
 | [perf-cadence.md](perf-cadence.md) | 主循环节拍、缓存边界、埋点与相对时间 —— 改热路径 / 改节拍 / 加埋点前必读。 | 性能, 热路径, jsonable_encoder, 节拍, 刷新, 轮询, 缓存, 埋点, 相对时间, 时间列, yapf |
+| [plan-decision-vs-static-guard.md](plan-decision-vs-static-guard.md) | 计划/拍板阶段定的方案可能与现行静态守阵冲突——拍板前不读守阵，落地即判红；实证：计划 D10 拍板「`_finishToast` 原位改文案」与 `webui_static_scan_js.py:608-660` 强制的两段式（`_runningToast` 建 / `_settleRunningToast` 结算）冲突，用户 2026-11-28 拍板更正为两段式后计划与实现同改口径。 | 拍板方案, 静态守阵, 原位改文案, 两段式, 计划改版, 守阵判红, busy toast |
 | [poll-reseed-filter.md](poll-reseed-filter.md) | 数据是轮询/增量刷新、某一组筛选的**候选值从数据派生**(不是定长常量数组)时, 若在每次数据到达的派生函数里直接 `选中集.add(候选)`, 每轮刷新都会把用户刚取消的勾选加回来 —— 表现是「这一组筛选器每隔 N 秒自动重置」; 而候选是定长常量的那几组(形态 / issue 类型)完全正常, 因为它们的候选压根不进派生。**只中一组、且按刷新节奏复发**就是本坑的指纹。修复 = 给自动入选加「只补一次」的记账(statusSeeded): 派生仍补数据里新冒出来的候选(否则带新值的条目会静默消失), 但已入选过的值不再碰。**同族坑 (本文末节)**: 给筛选器加 localStorage 持久化后, 还原时若不同时把已知候选计入该台账, 刷新后首轮派生又把用户取舍盖回 —— 症状与不落盘时一样, 看着像"持久化没生效"。 | 筛选器自动重置, 过滤器自己复位, 每隔一会儿又全选, 勾选取消了又回来, 轮询后筛选失效, 派生候选 vs 常量候选, 只有某一组筛选出问题, 状态筛选器重置, poll reseed, auto-reselect, 筛选器刷新重置, 筛选器不保存, 刷新后筛选丢失, 筛选持久化, localStorage 筛选, 持久化后又被重播种, 还原后筛选失效, 取消的筛选刷新又回来 |
 | [progress-bar.md](progress-bar.md) | `.m-progress` 是 flex 行 —— 条 `flex: 1 1 auto` 吃剩余空间, 右侧百分比 `.val` 只占自身文本宽, 「100.0%」比「5.2%」宽 ⇒ 同列各行条的长度/起点随文本宽逐行漂移。处置 = **数值盒** `min-width: 4em` + `text-align: right`(不是把条定宽), 条长即与文本解耦。 | 改进度条, 进度条长度不一致, 条宽漂移, 条长不一致, m-progress, 进度列, 数值盒, flex 条宽, 百分比文本 |
-| [reannounce-inactive-gate.md](reannounce-inactive-gate.md) | 「非活跃种子不允许强制汇报」这条 qB 对齐规则, 三处最容易做错 —— ①**判定读 `kind` 而不读 qB 原始 `state`**: `kind` 现 7 档(error/checking/paused/downloading/seeding/**moving**/other; moving 于 2026-10-29 补), 而 qbittorrent-api 把 `queuedDL`/`queuedUP` 归进 is_downloading/is_uploading ⇒ 其 kind 落成 downloading/seeding, 单看 kind 会把**排队**种子当活跃放行(而 qB 自己正是拿 `isQueued` 置灰的); **同一个坑的反向版本**: 补了 moving 档之后它虽然"看 kind 判得出来", 但后端 `state_enum` 的谓词**依然不包含它**, 所以后端那张表照样得按 `state` 串写 —— 前后端判据必须同表, 只改一边必立刻报红; ②**只接一个入口**: 强制汇报有四条入口(右键菜单四支 / 键盘 Shift+A / 详情面板 tracker 重报钮 / 程序化 `torrentCmd`), 只改右键 = 键盘与详情面板绕得过去, "不允许"就不成立; ③**置灰样式压不住 base**: 菜单项图标另有 `.ico-sync`(0,2,0), 变体动作钮 hover 是 (0,3,0), 05 失败区更有 (0,4,0) —— 不显式抬特异性就会出现"文字灰、图标仍蓝"或"置灰了还能 hover 亮起"的半灰态。 | 强制汇报, reannounce, 非活跃, 暂停种子, 排队种子, 搬迁中, moving, queuedDL, stoppedUP, checkingResumeData, is-gated, 置灰, 按钮变灰, 右键置灰, qB 口径, aa189a7, issue 12080, kind 判不出排队, state 原文, isPaused isChecking isQueued |
