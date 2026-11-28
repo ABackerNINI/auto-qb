@@ -4,11 +4,9 @@ description: '范围守卫: 协作开发下不跨计划修复无关模块(代码
 user-invocable: true
 ---
 
-# 范围守卫 (Scope Guard)
+# 范围守卫
 
-多个 AI agent / 多个工作区 / 多个计划并行时, **"顺手修一下"是最贵的动作**: 它让同一次提交里混进两条互不相关的意图, 另一个计划的编辑会与之撞车, 出事后无法判定是哪条改动引入的。
-
-本 skill 只做一件事: **决定现在该不该动它**。该记不修的, 交给 [create-issue skill](../create-issue/SKILL.md) 入池。
+多个 AI agent / 多个工作区 / 多个计划并行时, **"顺手修一下"是最贵的动作**: 同一次提交混进两条互不相关的意图、与别的计划的编辑撞车, 出事后无法判定是哪条改动引入的。本 skill 只做一件事: **决定现在该不该动它**。该记不修的, 交给 [create-issue skill](../create-issue/SKILL.md) 入池。
 
 ## 铁律
 
@@ -35,7 +33,7 @@ user-invocable: true
 ## 判定之后
 
 - **要修** → 照常实施, 无需本 skill 其余内容。
-- **不修** → 按 [create-issue skill](../create-issue/SKILL.md) 入池: `commands run kb.new issue <slug> --type <8 类之一> --title ".." --summary ".."` 建报告(时间戳/命名/索引全派生)→ **按档位填正文**(便签档 L1 ≤ 2 分钟: 现象一句话 + 位置; 标准档 L2 ≤ 10 分钟: 现象 / 证据 / 影响面 / 定位锚点; 根因与修法一律可选, 默认"待查")→ **回到主线**。不为填单做代码分析(结论会过期)。
+- **不修** → 按 [create-issue skill](../create-issue/SKILL.md) 入池: `commands run kb.new issue` 建报告(时间戳/命名全派生)→ **按档位填正文**(便签档 ≤ 2 分钟 / 标准档 ≤ 10 分钟, 根因与修法默认"待查")→ **回到主线**。不为填单做代码分析(结论会过期)。
 - 收尾时向用户一句话点名: "发现 N 个计划外问题, 已入池: <slug>(未修)。"
 
 ## 反模式

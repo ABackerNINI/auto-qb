@@ -2,7 +2,7 @@
 
 **Status:** In Progress
 **Added:** 2026-11-28
-**Updated:** 2026-11-28
+**Updated:** 2026-11-29
 **Summary:** 全库 agent 文档瘦身: skill 12 件+常青文档 27 件
 **Topics:** docs-agent-docs-slim
 **Refs:** memory-bank/plans/26-11-28-2037-plan-agent-docs-slim.html, memory-bank/issues/26-11-28-1931-test-caps-agent-docs-skill.html, memory-bank/issues/26-11-28-2317-docs-doc-drift-slimming-found.html
@@ -21,6 +21,7 @@
 - 盘面(800fbb21 实测): doc.caps 全绿零债务, 本轮瘦的不是债, 是 skill 每次调用整读的加载税; SKILL_CAPS 仅罩 2 件, 其余 10 件增长对机检静默(issue 26-11-28-1931)。
 - grilling 一轮九问, 拍板 D1-D9 全记录在计划 §06。要点: 目标=①skill 加载税为主(D1); grilling 归外来件、agent-docs 上轮已产免瘦(D2); 外来装配件不动, 判据「纯英文=外来」(D3); 常青轻量巡检不重组(D4); pitfalls/HANDOFF/人类面全出局(D5-D7); 机检硬化先锁后瘦(D8); 四批施工+批准后开工(D9)。
 - 计划: memory-bank/plans/26-11-28-2037-plan-agent-docs-slim.html(评审 2 轮 4 发现全修零 actionable, 见进度日志)。
+- 执行流(2026-11-29 用户改定, 细化 D9 提交口径): 主会话只委派与总结, 施工全部派子智能体; 全程本地分支 docs-agent-docs-slim(无远端, 子智能体免 sync), 每件完成后只读评审+`ship.commit --no-push` 本地提交, 全部完成后 rebase 回本地 develop; 推送由用户显式触发后执行(触发词口径单点 AGENTS.md「提交/PR」节)。
 
 ## 实现计划
 
@@ -36,7 +37,7 @@
 | 步 | 内容 | 状态 |
 |---|---|---|
 | S0 | 立项轮: 盘面+grilling+计划入库 Open+评审收口 | Done(2026-11-28) |
-| S1 | B1 机检硬化+T0 三件(memory-bank/code-review/gitmoji) | Open |
+| S1 | B1 机检硬化+T0 三件(memory-bank/code-review/gitmoji) | Done(2026-11-29) |
 | S2 | B2 T1 五件(create-issue/commands/release/scope-guard/deps-upgrade) | Open |
 | S3 | B3 T2 四件(mutation-testing/docs-sync-audit/test-gap-audit/pytest-coverage) | Open |
 | S4 | B4 常青逐族+doc.caps --strict 收口 | Open |
@@ -48,3 +49,5 @@
 立项轮: agent-docs 巡检+瘦身六步盘面实测(12 件 94,894+常青 27 件 141,310, caps 全绿零债务)+grilling 一轮九问拍板 D1-D9+计划 26-11-28-2037 入库 Open(含 B1 SKILL_CAPS 锁值表 13 件)+issue 26-11-28-1931 认领链双向补链; 评审 2 轮(轮 1 检 4/4: 1 minor 锁值算术+3 nit 铁律引文, 全修; 轮 2 复评零发现防回退 4/4), 零 actionable; 零代码改动; 纯文档立项轮无功能落地, 真机轨不适用。
 
 - 2026-11-28 21:02 立项轮: 盘面实测(自建 skill 12 件 94,894+常青 27 件 141,310, caps 全绿零债务)+grilling 一轮九问拍板 D1-D9+计划 26-11-28-2037 入库 Open(B1 SKILL_CAPS 锁值表+四批施工)+issue 26-11-28-1931 认领链双向补链; 评审 2 轮(4 发现全修, 复评零发现)零 actionable; 零代码改动
+
+- 2026-11-29 00:37 B1 批四件落地: 机检硬化 13 件入册 SKILL_CAPS 锁值(issue 1931 Done)+T0 三件瘦身(memory-bank 11093→9993 / code-review 11657→9586 checklist 外置 CHECKLIST.md / gitmoji 7094→1935 去外来基因), cap 随瘦下调(11500/11100/2300)+新增值级守卫 test_skill_caps_values_are_locked 钉全表; 每件评审至零 actionable(全能/分面 2-4 轮); 存量漂移 6 处入池 issue 26-11-28-2317, B1-a 伴生标签随批修正; 局部提交 2eb4e949/2b04f983/6c1809b2/ab611294 随本专题入库

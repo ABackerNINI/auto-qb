@@ -8,17 +8,13 @@ user-invocable: true
 
 把"暂时不修的问题"变成一份**别人不用重新调查就能开工**的记录。
 
-- 什么该入池、什么该当场修 → 见 [scope-guard skill](../scope-guard/SKILL.md)。
-- 本 skill 只负责**记录与状态流转**, 不负责判断修不修。
+- 什么该入池、什么该当场修 → 见 [scope-guard skill](../scope-guard/SKILL.md); 本 skill 只负责**记录与状态流转**, 不负责判断修不修。
 - **核心原则: 入池成本与问题重量成正比** —— 文档漂移写三行就够, 复杂缺陷才值得停下来取证。
-- **机械面已收编进 kb 命令包** (2026-11-07, 计划 26-11-07-0549): 建件 `commands run kb.new issue` ·
-  翻状态 `commands run kb.status`。本 skill 保留**流程语义**
-  (类型 / 档位 / 防过期 / 认领链 / 反模式), 脚本与模板已并入 memory-bank skill。
+- **机械面已收编进 kb 命令包**: 建件 `commands run kb.new issue` · 翻状态 `commands run kb.status`; 脚本与模板已并入 memory-bank skill。本 skill 保留**流程语义**(类型 / 档位 / 防过期 / 认领链 / 反模式)。
 
 ## 类型(8 类, 进文件名第二段)
 
-类型 token 直接进文件名, 是**唯一**的强制分类维度(不加优先级 / 模块 —— 加了就又变成大单)。
-枚举单点定义在 memory-bank skill `scripts/_common.py` 的 `TYPES`, 增删类型只改那一处。
+类型 token 直接进文件名, 是**唯一**的强制分类维度(不加优先级 / 模块 —— 加了就又变成大单)。枚举单点定义在 memory-bank skill `scripts/_common.py` 的 `TYPES`, 增删类型只改那一处。
 
 | token | 含义 | 什么时候用它 | 默认档位 |
 |---|---|---|---|
@@ -57,27 +53,16 @@ commands run kb.new issue <slug> --type docs --title "中文标题" --summary "�
 
 - `<slug>`: 小写英文短横线, 建议 `<领域>-<专题>`(只是建议, 分类职责已交给 type); 兼作 `doc-topic` 默认主键。
 - `--type` / `--summary`: **必填**, type 不在 8 类枚举里直接报错; summary 进封面摘要 meta。
-- `--tier`: 默认由类型推导, 显式覆盖(如 test 失败用例用 standard)。
-- `--topic`: `doc-topic` 跨形态串联主键(默认 = slug)。**多条 issue 属于同一专题时显式指定同一个值**
-  (如 `webui-optimistic-ui` 下挂 3 条), 这样 `commands run kb.nav` 台账的专题视图才把它们串成一条线。
-  不传 = 一题一专题。**该 meta 不可省** —— 缺了该 issue 会从专题视图里静默漏掉
-  (守卫 `tests/test_docs_forms.py::test_issue_topics_present` 判红)。
-- 模板同时带空的 `doc-refs` meta(认领链声明位): 与既有计划/档案相关时创建即可填(`--refs`);
-  被 tasks 档案认领时**必须填**, 见「修一条 issue 时」第 3 步。
-- 时间戳 / 命名 / 头部字段 / 封面徽标全由命令派生 ——
-  **不再需要先跑 `commands run kb.time stamp` 取时确认**(那是手写建件时代的步骤): `kb.new` 经 timekit
-  单点取时(UTC+8 钉死, 与机器时区无关), 值不对只可能是系统时钟问题; `kb.time` 只剩手写带日期文件时的用途。
-- 产出 `memory-bank/issues/<时间戳>-<类型>-<slug>.html`, 例 `26-09-19-2359-docs-memory-bank-push-rule-drift.html`;
-  目标已存在即 rc=1 不覆盖(slug 查重是档案族专属, issue 靠时间戳前缀天然区分)。
-- 旧 `--dir` / `--root` / `--project` 可移植性参数已随 new_issue.py 退役(2026-11-07, D2): issues 目录固定
-  `memory-bank/issues`, 移植口径见下方「可移植性」。
+- `--tier`: 默认由类型推导(见类型表"默认档位"列), 可显式覆盖。
+- `--topic`: `doc-topic` 跨形态串联主键(默认 = slug)。**多条 issue 属于同一专题时显式指定同一个值**, `commands run kb.nav` 台账的专题视图才把它们串成一条线; 缺了该 meta 会从专题视图里静默漏掉(守卫 `tests/unit/test_docs_forms.py::test_issue_topics_present` 判红)。
+- 模板同时带空的 `doc-refs` meta(认领链声明位): 与既有计划/档案相关时创建即可填(`--refs`); 被 tasks 档案认领时**必须填**, 见「修一条 issue 时」第 3 步。
+- 时间戳 / 命名 / 头部字段 / 封面徽标全由命令派生 —— `kb.new` 经 timekit 单点取时(UTC+8 钉死, 与机器时区无关); `kb.time` 只剩手写带日期文件时的用途。
+- 产出 `memory-bank/issues/<时间戳>-<类型>-<slug>.html`; 目标已存在即 rc=1 不覆盖(issue 靠时间戳前缀天然区分)。
+- 查重靠时间戳 slug 与 `grep -rn "<词>" memory-bank/issues/`; 人找 issue 走 `commands run kb.nav`(台账现算)。
 
 ### 2. 填正文(按档位, 这是入池的价值所在)
 
-命令只填封面(模板零 SLOT)。接着按档位补齐 —— **只为"别人能直接开工"而写, 不为填满字段而写**:
-
-- **L1**: 一句话现象 + 位置(grep 锚点) + 可选一句建议。
-- **L2**: 现象与场景 · 证据原文 · 影响面三行 · 定位锚点(符号名 + grep 词 + 当时行号)。
+命令只填封面(模板零 SLOT), 接着按上方档位表补齐必填段 —— **只为"别人能直接开工"而写, 不为填满字段而写**。
 
 ## 防过期原则(5 条)
 
@@ -91,7 +76,7 @@ commands run kb.new issue <slug> --type docs --title "中文标题" --summary "�
 
 ## 状态机
 
-状态写在报告 HTML 的**封面状态徽标**(`<span class="badge">`)与 `<head>` 的 `<meta name="issue-status">`(**两处一起改**), 取值仅五种(2026-09-23 起与四形态统一 5 词表, 见 [doc-forms 约定](../../../memory-bank/conventions/doc-forms.md)):
+状态写在报告 HTML 的**封面状态徽标**(`<span class="badge">`)与 `<head>` 的 `<meta name="issue-status">`(**两处一起改**), 取值仅五种(词表与四形态统一, 见 [doc-forms 约定](../../../memory-bank/conventions/doc-forms.md)):
 
 | 状态 | 含义 |
 |---|---|
@@ -101,44 +86,29 @@ commands run kb.new issue <slug> --type docs --title "中文标题" --summary "�
 | `Dropped` | 决定不修(必须写明理由) —— 旧词 `WontFix` |
 | `Superseded` | 与他件重复 / 被取代(写明指向哪一条) —— 旧词 `Duplicate` |
 
-改状态的唯一入口: `commands run kb.status <件> <新状态>`(2026-11-07 W4 收编) —— 两处状态一起改、
-追加一行状态变更日志全由命令派生; 幂等(同状态翻转不抬时间戳),
-翻进终态(`Done` / `Dropped` / `Superseded`)带提醒, 词表校验单点 import(表外值直接拒绝)。
-
-issues 的 `_index.md` 已随 2026-11-08 重构退役(开放池无 agent 消费者): 查重靠时间戳 slug 与
-`grep -rn "<词>" memory-bank/issues/`, 人找 issue 走 `commands run kb.nav`(台账现算, 与索引零耦合)。
-文件名合规(含合法 type)由 `kb.new` 守卫、状态取值由 `kb.status` 词表校验, 不合规直接报错退出。
+改状态的唯一入口: `commands run kb.status <件> <新状态>` —— 两处状态一起改、追加一行状态变更日志全由命令派生; 幂等(同状态翻转不抬时间戳), 翻进终态(`Done` / `Dropped` / `Superseded`)带提醒, 词表校验单点 import(表外值直接拒绝)。
 
 ## 修一条 issue 时
 
-1. 确认它已成为某次计划的一部分(**用户指派**, 或用户已批准的计划认领)。❗**Agent 不得自行认领**
-   "我提议认领 → 用户说继续"不算指派, 那样入池和认领都是越界;
-   没认领就改代码 = 越界, 没认领就置 `In Progress` 同样是越界。用户没指派时, 正确动作是把
-   issue 留在 `Open`, 在回复里说明"要不要认领 / 什么时候修", 等一句明确的话。
+1. 确认它已成为某次计划的一部分(**用户指派**, 或用户已批准的计划认领)。❗**Agent 不得自行认领** ——
+   "我提议认领 → 用户说继续"不算指派; 没认领就改代码 = 越界, 没认领就置 `In Progress` 同样是越界。
+   用户没指派时, 正确动作是把 issue 留在 `Open`, 在回复里说明"要不要认领 / 什么时候修", 等一句明确的话。
 2. 开工置 `In Progress`(`commands run kb.status <件> "In Progress"`), 先**复验**(防过期原则第 5 条)。
 3. **填认领链反向声明**: 认领方(任务档案/计划)会在它的 `Refs` 里列本 issue —— 本件同步把 head 的
-   `doc-refs` meta 填上认领方路径(仓库根相对路径, 多目标英文逗号)。缺了就是单向链, 提交闸门
-   `gen_doc_map --check` 判红; 协议单点见 [doc-forms「认领链」](../../../memory-bank/conventions/doc-forms.md)。
+   `doc-refs` meta 填上认领方路径(仓库根相对路径, 多目标英文逗号)。机械面按认领方分两路:
+   任务档案/切片等可写件走 `commands run kb.ref <件> --add <认领方>`; 计划/报告属冻结件,
+   `kb.ref` 拒写属预期 —— 由计划侧建件时的 `kb.new --refs` 反向补链, 或手工原位填其 `doc-refs` meta。
+   缺了就是单向链, 提交闸门 `gen_doc_map --check` 判红; 协议单点见 [doc-forms「认领链」](../../../memory-bank/conventions/doc-forms.md)。
 4. 修完置 `Done`(`commands run kb.status <件> "Done"`), 在报告里补"实际修法 / 验证方式 / 测试数字"; 与"建议修法"不同则保留建议原文并说明改道原因。
 5. 按 `memory-bank` skill 的收尾 DoD 跑测试、回写 `memory-bank/` 主题文档; 需要时同步更新报告正文。
-6. 无索引可重建(26-11-08 退役); 人找 issue 走 `commands run kb.nav`(现算), agent 走 grep。
 
 ## 可移植性(换项目怎么用)
 
-**随整套 memory bank 搬走**(2026-11-07 D2 拍板, 不再单飞): 本 skill 的脚本 / 常量 / 模板已并入
-memory-bank skill, 换项目时把 `.agents/skills/memory-bank/`(连带本 skill)与 `memory-bank/` 库一起带走,
-步骤见 [memory-bank skill references/PORTING.md](../memory-bank/references/PORTING.md)。
-issues 目录固定 `memory-bank/issues`, 独立 `--dir` / `--root` / `--project` 参数随 new_issue.py 退役;
-类型枚举等常量单点在 memory-bank skill `scripts/_common.py`。
+随整套 memory bank 搬走(脚本 / 常量 / 模板已并入 memory-bank skill, 不单飞), 依赖面与步骤见 [references/PORTING.md](references/PORTING.md)。
 
 ## 反模式
 
 - ❌ 报告只写"XX 有问题" —— 没有证据和位置等于没记, 下次还得重查。
-- ❌ 把猜测当根因写死 —— 后续会沿着错误结论修。
-- ❌ 为填满字段去读代码 —— 分析会过期(见防过期原则), 且违背"入池不改码"的初衷。
 - ❌ 轻问题走标准档 —— 文档漂移写 7 段是纯浪费。
 - ❌ 文件名 / 时间戳凭记忆编 —— 必然与真实时间不符, 且与别的文件撞序(走 `kb.new issue` 由命令派生)。
-- ❌ 手工改状态(只改 meta 不改封面徽标, 或反之) —— 两处漂移, 人读的和脚本读的不一致;
-  翻状态一律 `commands run kb.status`, 两处 + 日志行一条命令跑齐。
-- ❌ 认领 issue 后不填 `doc-refs` —— 认领方的 `Refs` 列了本件就是单向链, 提交闸门判红(见「修一条 issue 时」第 3 步)。
-- ❌ 把大改造塞进 issues —— 那该是 `tasks/` 档案或 `memory-bank/plans/` 计划。
+- ❌ 手工改状态(只改 meta 不改封面徽标, 或反之) —— 两处漂移, 人读的和脚本读的不一致; 翻状态一律 `commands run kb.status`。
