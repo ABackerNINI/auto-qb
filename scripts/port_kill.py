@@ -1,4 +1,4 @@
-"""按端口强杀监听进程(桩/e2e 残留清理) — dev-only
+r"""按端口强杀监听进程(桩/e2e 残留清理) — dev-only
 
 为什么是脚本而不是一行 shell: exec 会话 kill 掉的是 `uv run` 包装进程, python 子进程
 不死仍占端口(判据见 memory-bank/pitfalls/testing/harness-save-flow.md); PowerShell
