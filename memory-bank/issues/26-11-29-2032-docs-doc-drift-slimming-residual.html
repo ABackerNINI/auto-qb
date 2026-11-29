@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>瘦身漂移修复轮中再发现的存量漂移与机检盲区汇总 · docs · 计划外问题（便签）</title>
+<meta name="issue-slug" content="doc-drift-slimming-residual">
+<meta name="issue-stamp" content="26-11-29-2032">
+<meta name="issue-type" content="docs">
+<meta name="doc-topic" content="agent-docs-slim">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-29-docs-doc-drift-slimming-fix.md">
+<meta name="issue-tier" content="light">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="瘦身漂移修复轮中再发现的存量漂移与机检盲区汇总">
+<meta name="issue-summary" content="认领修复 issue 2317 的五批施工与评审中撞见的存量漂移/守卫盲区 7 项(裸 e2e/ 简称 71 处、collaboration 断锚、overview 行号、release config 死引用、hr 文档 62 坏链、doc.links --all 双扫、reannounce 疑似 flake),按 scope-guard 入池不修汇总一处待认领">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（便签）· docs</div>
+<h1>瘦身漂移修复轮中再发现的存量漂移与机检盲区汇总</h1>
+<p class="lede">认领修复 issue 2317 的五批施工与评审中撞见的存量漂移/守卫盲区 7 项(裸 e2e/ 简称 71 处、collaboration 断锚、overview 行号、release config 死引用、hr 文档 62 坏链、doc.links --all 双扫、reannounce 疑似 flake),按 scope-guard 入池不修汇总一处待认领</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-11-29-2032-docs-doc-drift-slimming-residual</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-11-29 20:32</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">docs</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象</h2>
+  <p>认领修复 issue 26-11-28-2317 的五批施工(7557c805/29f0359a/6db7f27f/27739c4e/2f634dd7)与评审中撞见的 7 项存量漂移与机检盲区,按 scope-guard「入池不修」汇总于此,逐项可独立认领。均与修复施工本身无关(施工前已存在)或属工具/守卫面缺口。</p>
+  <ol>
+    <li><b>全库裸「e2e/」旧简称残留 71 处</b>:e2e 整树已迁 <code>tests/e2e</code>(4e732a0e, 2026-11-27),文档面仍以旧顶层 <code>e2e/</code> 简称指路(批3 盘点,取证 2026-11-29)。集中在 pitfalls/web-ui/ 约35处、pitfalls/testing/ 约13处、testing/flaky-ledger.md(约10处,含已外迁存档 attachments/flaky-ledger-cases-archive.md)、testing/real-machine.md:12 §00 分工表、memory-bank/HANDOFF-webui-traffic-anchor-viewport.md、architecture attachments 等。另 5 处命中<b>非残留</b>应排除:AGENTS.md:14 能力列举、<code>.commands/e2e/node.exe</code> 包路径、<code>.work/*-e2e/</code> 工作目录。</li>
+    <li><b>collaboration.md 4 处「提交 / PR」带空格断锚</b>:引 AGENTS.md 节标题写成「提交 / PR」(带空格),实际节标题是「## 提交/PR」(无空格)——issue 2317 条 5 同类漂移,批2 评审时发现(条 5 只修了 process.md 侧 3 处,本件漏网)。</li>
+    <li><b>overview.md:15 行号锚漂移(validate_config)</b>:引「<code>config/validation/core.py:280</code>」,实况 <code>:287</code>(批2 评审 F1;同类漂移在 data-state.md 侧即条 22 已随批2 修,overview.md 这处漏网)。</li>
+    <li><b>.commands/release/config.toml:3 死引用 conventions/release.md</b>:<code>when</code> 行仍写「口径见 conventions/release.md」,该文件不存在(批1 评审附注;条 8 拍板「改引用指冻结计划 26-09-22-2318」时只覆盖 issue 点名的 5 处引用面,config.toml 这第 6 处不在其内)。</li>
+    <li><b>docs/hr-online-verify-docs.md 62 处存量坏链</b>:check_doc_links <code>--all</code> 扩展面(默认闸门与守卫测试只扫 memory-bank/.github/.agents/skills,不覆盖 docs/),批5 扩围实测时发现(--all 输出 62 处,取证 2026-11-29)。</li>
+    <li><b>check_doc_links.py --all 模式 docs/ 被扫两遍(守卫缺口)</b>:<code>collect_files</code> 的 <code>EXTRA_DIRS=("docs",)</code> 与 <code>all_dirs</code> 分支的 <code>(root/"docs").rglob</code> 重复收集,docs/ 下坏链成对输出(批5 发现,取证 2026-11-29 20:32)。</li>
+    <li><b>tests/unit/test_web_commands_reannounce.py::test_reannounce_register_immediate_verdicts_and_deadline 疑似 flake</b>:批5 闸门(test.full)红 1 次,单跑 2 绿,复跑闸门全绿(2026-11-29);根因类目待采样归因,已按 flaky 台账口径登记留观察(flaky-ledger.md)。</li>
+  </ol>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>位置</h2>
+  <p class="hint">文件 + grep 关键词（比行号稳）；行号要标取证时间。</p>
+  <ul>
+    <li>条 1: rg「e2e/」全库文档面(排除 <code>tests/e2e/</code> 前缀与上列非残留)· 主要落点 <code>memory-bank/pitfalls/web-ui/</code>、<code>memory-bank/pitfalls/testing/</code>、<code>memory-bank/testing/flaky-ledger.md</code>、<code>memory-bank/testing/real-machine.md:12</code>、<code>memory-bank/HANDOFF-webui-traffic-anchor-viewport.md</code>(取证 2026-11-29, 批3 盘点)</li>
+    <li>条 2: <code>memory-bank/conventions/collaboration.md</code> · grep「提交 / PR」(4 命中,取证 2026-11-29 20:32);对照 AGENTS.md「提交/PR」节标题</li>
+    <li>条 3: <code>memory-bank/architecture/overview.md:15</code> · grep「core.py:280」;实况 grep「def validate_config」<code>src/auto_qb/config/validation/core.py</code>(:287,取证 2026-11-29 20:32)</li>
+    <li>条 4: <code>.commands/release/config.toml:3</code> · grep「conventions/release.md」;实存性 <code>ls memory-bank/conventions/</code>(取证 2026-11-29 20:32)</li>
+    <li>条 5: <code>docs/hr-online-verify-docs.md</code> · <code>check_doc_links.py --all</code> 输出(取证 2026-11-29, 批5)</li>
+    <li>条 6: <code>.agents/skills/memory-bank/scripts/check_doc_links.py</code> · grep「EXTRA_DIRS」与「all_dirs」(collect_files 内两路重复收集,取证 2026-11-29 20:32)</li>
+    <li>条 7: <code>tests/unit/test_web_commands_reannounce.py</code> · grep「test_reannounce_register_immediate_verdicts_and_deadline」;flaky 台账 <code>memory-bank/testing/flaky-ledger.md</code>(取证 2026-11-29)</li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
+  <p>条 1 批量替换成 <code>tests/e2e/</code> 或改「e2e 测试」措辞(台账/存档历史行可豁免,按「历史快照不回写」先例逐处判断);条 2 改锚文去空格;条 3 行号改 <code>:287</code> 或改 grep 字样形态;条 4 把 <code>when</code> 行口径指到冻结计划 26-09-22-2318(与条 8 拍板同向);条 5 待认领时先清点再小批修(与条 10 扩围先例同形);条 6 <code>collect_files</code> 去掉两路重复(docs/ 只留一路收集);条 7 按 flaky 台账巡检口径采样归因后再处置。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>状态变更日志</h2>
+  <ul>
+    <li>2026-11-29 20:32 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+</section>
+
+<footer>
+  26-11-29-2032-docs-doc-drift-slimming-residual.html · 便签档（light）· 由 create-issue skill 入池；入池不等于已修，改动状态在上面的「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

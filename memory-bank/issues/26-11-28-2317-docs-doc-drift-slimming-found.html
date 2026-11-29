@@ -9,9 +9,9 @@
 <meta name="issue-stamp" content="26-11-28-2317">
 <meta name="issue-type" content="docs">
 <meta name="doc-topic" content="agent-docs-slim">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-28-docs-agent-docs-slim.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-28-docs-agent-docs-slim.md, memory-bank/tasks/26-11-29-docs-doc-drift-slimming-fix.md">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="瘦身施工中发现的存量文档漂移清单">
 <meta name="issue-summary" content="agent-docs-slim 施工(B1-a~B4-d)盘面/抽样核对/评审中撞见的既有漂移 25 处+存量守卫缺口 2 处+代码侧过时 1 处,按 scope-guard 入池不修,汇总一处待认领;另 1 处施工伴生已随计划修正">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-11-28-2317-docs-doc-drift-slimming-found</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-11-28 23:17</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">docs</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -154,6 +154,7 @@
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
   <p>条 1-4 都是一行级修正(改路径 / 改行号锚或改「同款哲学」去行号形态 / 5 步改 8 步 / 计数描述去数值);条 5 改锚文或改节标题(改谁需先 rg 定谁是单点);条 6 需用户先拍板语义口径再动;条 7 照 cap 表守卫先例补一条测试断言;条 8 从冻结计划 26-09-22-2318 萃取建文件或把 5 处引用改指该计划;条 9 改注释字样为实际节名(或去节名只留硬约束号);条 10 扩 SCAN_DIRS 前先全量清点存量坏链再小批收口;条 11-14 各一行级事实订正(补 hook/改行号/去计数/改模板描述);条 15-19 断锚/旧引文/漏列/悬空指针/笔误各一行级修;条 20 路径简称批量替换;条 21-25 行号/名单订正(行号锚建议改 grep 字样形态);条 26 是代码侧 docstring,修代码不走文档批;条 27 是文档行改引用(函数实存 infra/utils_parse.py);条 28 枚举补否留用户裁决(与前文条 6 需用户拍板同形);适合与条 1-4 一小批带过。适合认领后一小批带过,或并入下一轮文档巡检。§01 尾注那处伴生已随计划修正,不在认领面。</p>
+  <p class="hint">收口注记(2026-11-29):本件 28 项已全部处置(26 修/1 跳过/1 随条 8 收口面覆盖),实际修法与验证方式见 §04 末条日志;修复轮评审新撞见的面外缺陷不在本件范围,入池 26-11-29-2032-docs-doc-drift-slimming-residual 续跟踪。</p>
 </section>
 
 <section id="s4">
@@ -161,7 +162,8 @@
   <ul>
     <li>2026-11-28 23:17 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-11-29 — 用户拍板留痕：条 6=纠正用法（📈 按官方语义执行，历史提交不动，今后阶段增量/立项类另选）、条 8=改引用（5 处指冻结计划 26-09-22-2318，不建 conventions/release.md）、条 10=完整收口（清点存量坏链→扩 SCAN_DIRS→修复）、条 28=补上（依赖枚举补 requests）。</li>
-  </ul>
+    <li>2026-11-29 — 状态 Open → Done（kb.status）：认领修复五批落地——批1 7557c805（skill 面条 1/3/4/6/8/9；条 2 远端 develop 已先行修掉，跳过）、批2 29f0359a（memory-bank 面条 5/11-14/21-25/27/28）、批3 6db7f27f（testing 面条 15-20）、批4 27739c4e（条 7 create-issue 类型表守卫断言红绿三验+条 26 taskqueue 类 docstring kind 五种真值）、批5 2f634dd7（条 10 完整收口：doc.links 扩围 .agents/skills+第三方移植语料 FROZEN_SKILL_SUBTREES 冻结排除+首方坏链 2 处实修）；用户拍板 4 项（条 6=纠正用法、条 8=改引用、条 10=完整收口、条 28=补上）均留痕执行；评审逐批收口：批1 检 2/2 修 2（cap 锁值违规回滚+拍板留痕）复评零发现、批2 检 1/1 入池 1（overview.md:15 同类漂移）、批3/批4 检 0/0 零发现、批5 检 1/1（1 nit 留痕不修）；评审撞见的面外缺陷 7 项按 scope-guard 入池新汇总件 26-11-29-2032-docs-doc-drift-slimming-residual（双向补链）；验证：分支机检电池（kb.check/doc.caps/doc.links/kb.docmap/kb.anchor）全绿+test.full 全绿（数字见 kb.baseline 最新切片）。</li>
+</ul>
 </section>
 
 <footer>

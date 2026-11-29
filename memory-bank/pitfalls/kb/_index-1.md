@@ -1,7 +1,7 @@
 # kb — 知识库与协作纪律 · 卷 1/2
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `artifact-secret-write-guard.md` … `rebase-conflict-resolve.md`(共 17 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `artifact-secret-write-guard.md` … `refs-rename.md`(共 18 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
@@ -25,3 +25,4 @@
 | [kb-subagent-concurrency.md](kb-subagent-concurrency.md) | 同一轮并发派遣多个子代理(或后台代理未收割时再派)会被宿主并发上限拒收, 失败形态是 `user concurrency limit exceeded` —— 逐个重派即恢复, 不是派遣机制坏了 | 派子代理, 并发派遣, review 分面, user concurrency limit exceeded, 后台代理, 调研代理 |
 | [nav-ref-guard-mismatch.md](nav-ref-guard-mismatch.md) | 认领链「未入库」多半不是丢件: 导航层判据必须与 kb.check 对齐 | 未入库,认领链死链,关系图悬空,ref 判据不一致,归档回退,仓库根相对 |
 | [rebase-conflict-resolve.md](rebase-conflict-resolve.md) | 与远端分叉后 `git rebase origin/develop`, 冲突几乎全落在「双方各追加一行」的档案进度日志、切片 R 行与生成物索引上 —— 追加行要**两边都留**(不是二选一), 撞号的 R 要**顺延**, 生成物**取一侧 + 重跑生成器**, 而用字符串替换解冲突时切记 `>>>>>>> <hash>` 后面还跟着**提交主题**, 只匹配到 hash 会把主题留在行尾变成脏值。 | rebase 冲突, 解冲突, R 编号撞车, 同号 R12, 最后活动 格式坏, 冲突标记残留, 追加行冲突, 生成物取一侧, 提交主题残留在行尾, git rebase --continue |
+| [refs-rename.md](refs-rename.md) | 改文件名或移动文档后必须全仓查引用(坏链不会让任何测试失败); 生成型脚本写路径有两个必踩的坑; 认领链 `doc-refs` 是仓库根相对口径, 且双向是**对等义务**(报告/计划不进 doc-refs, 但基线切片/坑档/档案会被扫); 认领方件必须先落盘再回填 doc-refs, 新切片与新 `**Refs:**` 要同一笔写, 悬空/单向窗口都会被全量闸门扫红。 | 改名, 移动文档, 重命名, 生成索引, 写链接, 新写切片, 新写基线切片, 相对深度, relative_to, relpath, 认领链, doc-refs, Refs, 单向链, 双向闭环 |

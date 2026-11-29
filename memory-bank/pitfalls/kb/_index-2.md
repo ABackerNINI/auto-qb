@@ -1,14 +1,13 @@
 # kb — 知识库与协作纪律 · 卷 2/2
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `refs-rename.md` … `wrap-did-test-numbers.md`(共 17 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `request-boundary.md` … `wrap-did-test-numbers.md`(共 17 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
 
 | 主题 | 一句话 | 触发词 |
 |---|---|---|
-| [refs-rename.md](refs-rename.md) | 改文件名或移动文档后必须全仓查引用(坏链不会让任何测试失败); 生成型脚本写路径有两个必踩的坑; 认领链 `doc-refs` 是仓库根相对口径, 且双向是**对等义务**(报告/计划不进 doc-refs, 但基线切片/坑档/档案会被扫); 认领方件必须先落盘再回填 doc-refs, 新切片与新 `**Refs:**` 要同一笔写, 悬空/单向窗口都会被全量闸门扫红。 | 改名, 移动文档, 重命名, 生成索引, 写链接, 新写切片, 新写基线切片, 相对深度, relative_to, relpath, 认领链, doc-refs, Refs, 单向链, 双向闭环 |
 | [request-boundary.md](request-boundary.md) | 开工先判这一轮是"问答 / 只读"还是"执行任务" —— 把问答当执行任务去做, 是本仓库的**红线**。 | 用户提问, 想延伸排查, 想顺手入池 issue, 想顺手立档, 想 commit |
 | [review-check-after-fix.md](review-check-after-fix.md) | 评审发现先修后验: 引文校验大面积失配, 修掉的条目拿不到凭证 | review.check, 先修后验, 引文 REFUTE, 修数, 评审入账, findings 台账, 校验时机 |
 | [review-check-findings-placeholder.md](review-check-findings-placeholder.md) | review.check findings 内联 JSON 里的尖括号片段被命令引擎当占位符拒收 | review.check, findings, 内联 JSON, 占位符, 尖括号, STOP 残留, HTML 标签, 评审入账 |
@@ -16,6 +15,7 @@
 | [review-pack-count-vs-gate-count.md](review-pack-count-vs-gate-count.md) | review.pack 的 diff 统计与 review.trace 闸门实算口径不同(后者排除生成物/记账面), 批内混有生成物时声明行数必不等 —— 2026-11-11 起已根治: 锚点与逐笔实算收编 review_content 单点, pack「评审规模」= 闸门实算恒同源, trailer 行数照 pack 抄即可 | review.pack, review.trace, Review trailer, 声明行数, 实算, 生成物排除 |
 | [review-pack-rename-double-count.md](review-pack-rename-double-count.md) | 行数实算单点(`review_content.py` 全部 numstat 调用)恒钉 `--no-renames`,批内大文件移动被计成删+增双份全文 —— 这是刻意取舍(开 rename 检测会打开 0 行改名假绿漏算 + 排除面被合成路径绕开 + 相似度阈值跨 clone 漂移),不是「rename 未被检测」的 bug。 | 批内有大 HTML/大文件移动(如收尾回写挪件), pack 报出远超实质改动的规模(2026-11-17 实测: 13 行实质 + 移动 1172 行 HTML → 2357 行,另一会话误判成脚本缺陷并来复验)。 |
 | [review-trace-booking-sensitive-deadlock.md](review-trace-booking-sensitive-deadlock.md) | 旧闸门(count<FLOOR 先于 trailer 解析)下, 记账类不计行 + 文件名含敏感词(state/auth/token/credential/secret/password 子串)的 <50 行批无论写 Review: 还是 Review-Skip: 都被前置硬拦, 收尾批无法提交 —— 2026-11-08 大重构 D9 退役 50 行下限后死结消失; 本档留作事故档案与命名警觉 | review.trace 触碰安全敏感面, 不论行数都要评, 收尾批过不了闸, 记账类不计行, 敏感词文件名, Review-Skip 也被拦 |
+| [review-void-before-redispatch.md](review-void-before-redispatch.md) | 要作废一轮评审重派(空轮/派遣即死/交回不可用)时, 必须趁它还是台账最新轮时先跑 `review.dispatch.verify post` 把它落 void, 再 `review.dispatch` 开新轮 —— verify(pre/post)一律锚台账最新轮, 没有指旧轮的形参; 先重派后清僵尸会让 post 锚到新轮、控制面比对判红, 想保的新轮被误 void, 该废的旧轮留成「非 void 且无 post」僵尸, `review.findings.counts` 恒拒出。 | 评审重派, 空轮, 僵尸轮, void, review.dispatch, review.dispatch.verify, counts 拒出, 台账最新轮, 重派顺序, 误 void |
 | [reviewer-subagent-hang-on-long-commands.md](reviewer-subagent-hang-on-long-commands.md) | 评审/实现子代理在可跑长命令的派遣上挂死: 纯静态+短命令纪律防免 | 子代理挂死, 600s 无活动, TaskStop 拒绝, SendMessage 续跑, 纯静态评审 |
 | [scope-qualifier-parenthetical.md](scope-qualifier-parenthetical.md) | 复合命题里的限定括注(如「仅写入计划」「仅记录」「先不实施」)被默认读成只修饰紧邻子句, 其余子句照常实施 —— 拆解出的实施步骤含了用户明确排除的项, 派工被用户当场纠正。括注的修饰范围是**逐项拍板的事实, 不是语法可推断的默认**。 | 括注, 仅写入计划, 仅记录, 先不实施, 拆解任务, 派工范围, 超范围实施, 复合命题, 限定语, 实施计划 |
 | [scripts.md](scripts.md) | 脚本类改动里最容易漏的五件事 —— 冷门分支上的未定义名、STOP 级别一刀切、对固定列宽输出整段 strip、给调用方的输出做过有损摘要(只取末 N 行 / 略过提示都错, 终点是全文透传 + 声明式静默)、**正则匹配 markdown 粗体时用 `[^*]*` 横跨相邻粗体段而误报**。 | 改脚本, 改检查脚本, 预检, 解析 git 输出, 解析命令输出, 改名, 输出摘要, 截断, 略过 N 行, 信息预算, 全文透传, silent_success, token 税, 挑行, 守卫脚本, 正则, 粗体, markdown 解析, 误报 |
