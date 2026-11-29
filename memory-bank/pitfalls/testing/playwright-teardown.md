@@ -11,9 +11,9 @@
 - **判别**: 报错栈里出现 `_npx\<hash>\node_modules\playwright\...` ⇒ 走的是 npx 下载的 playwright 壳, 项目自己的
   `node_modules/@playwright/test` 不存在。一秒核对: `ls node_modules/@playwright` 报 No such file。
 - **处置**: 仓库根 `npm install`(2026-10-08 实测: 补 5 包 / 948ms, 之后 dev.e2e 正常跑完 94 passed)。
-  前端侧的依赖**不在** `commands run env.sync` 的覆盖范围里, 换机器时 e2e/`test:e2e:fast` 都要先过这一步。
+  前端侧的依赖**不在** `commands run env.sync` 的覆盖范围里, 换机器时 tests/e2e/`test:e2e:fast` 都要先过这一步。
 
-### 用例全 PASS 但不打印汇总行、命令永不退出 [已修: `e2e/global-teardown.mjs`]
+### 用例全 PASS 但不打印汇总行、命令永不退出 [已修: `tests/e2e/global-teardown.mjs`]
 
 - **触发**: 跑 `commands run dev.e2e`(桩服务由 `playwright.config.mjs` 的 `webServer` 托管), 用例逐条打了 `ok`,
   但没有 `N passed (Xs)` 那行, 命令一直挂着; 另开终端 `netstat -ano | grep <端口>` 见桩服务仍 `LISTENING`
@@ -36,7 +36,7 @@
   另: webServer 的 `attemptToGracefullyClose` 在 win32 上**直接抛** `"Graceful shutdown is not supported on
   Windows"`, 被 `.catch(() => killProcess())` 接住 —— 所以 `webServer.gracefulShutdown` 选项在 Windows 上
   根本走不到, **不能**指望它绕开这条路。
-- **处置**: 已修 —— 新增 `e2e/global-teardown.mjs` 并在 `playwright.config.mjs` 挂 `globalTeardown`:
+- **处置**: 已修 —— 新增 `tests/e2e/global-teardown.mjs` 并在 `playwright.config.mjs` 挂 `globalTeardown`:
   用**异步** `exec`(走 spawn, 不受管道 stdio 限制)对 `netstat -ano` 里监听该端口的 PID 执行
   `taskkill /PID <pid> /T /F`, 再轮询到端口真正释放。执行顺序由 Playwright 的 task runner 保证:
   `createGlobalSetupTasks` 把全局 teardown 任务注册在 plugin setup **之后**, 而 teardown 按注册的**逆序**

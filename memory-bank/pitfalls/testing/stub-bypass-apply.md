@@ -17,7 +17,7 @@
   生产增量响应同形, 只含变化种子的变化字段), 不再手工预写任何 store 增量字段;
   **回弹(_restore_state)同款** —— 否则回弹版推不出脏行, 前端行永久停在陈旧增量上
   (旧全量前端每轮整表替换, 天然掩盖这类失真)。守阵: 冒烟断言 delta 轮 `full===false`
-  (e2e/delta-sync.spec.mjs 已有)。
+  (tests/e2e/delta-sync.spec.mjs 已有)。
 
 ### 桩替身的快照字段集与真记录**不同源**(FakeTorrent._SNAPSHOT_FIELDS 缺速度/调度字段)
 

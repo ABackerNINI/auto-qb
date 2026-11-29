@@ -28,4 +28,4 @@
   (右钉几何), 进度条例钉的是**条长解耦**(左行布局), 定宽数值/对齐方向各按场景取。
 - **守阵**: 静态 `_scan_statusbar_speed_width`(shared 层分层钉值 —— 同选择器两条落在顶层与
   @media 两层, **不能照 `_scan_progress_val_parity` 平铺计数**, 否则恒红) + 真浏览器逐帧几何
-  `e2e/statusbar-speed-geometry.spec.mjs`(rAF + 4ms 双路, 容差 1px 含 flux 补间中间帧)。
+  `tests/e2e/statusbar-speed-geometry.spec.mjs`(rAF + 4ms 双路, 容差 1px 含 flux 补间中间帧)。

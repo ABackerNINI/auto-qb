@@ -26,7 +26,7 @@
   - 行悬停 `--bg-hover` 收编; 表头 `box-shadow: none`(页面级落影不进抽屉);
   - 密度令牌 `--tbl-head-minh / --tbl-row-minh` 由变体声明值, 未声明 min-height:0 不生效。
 - 变体只留个性(吸顶 top 补偿 / 字号 / 状态行底色), 不再手写任何表面底色。
-- **守阵**: `e2e/dt-table-face-bg.spec.mjs`(四面×双皮肤: 表头背景==页面底 + 行板==表头 + 表头零落影)+ `test_drawer_tpl_table_face_bg_single_point`(--bg-card 禁回潮 / 令牌在位 / 挂载恰一次)。
+- **守阵**: `tests/e2e/dt-table-face-bg.spec.mjs`(四面×双皮肤: 表头背景==页面底 + 行板==表头 + 表头零落影)+ `test_drawer_tpl_table_face_bg_single_point`(--bg-card 禁回潮 / 令牌在位 / 挂载恰一次)。
 
 ## 方法论: 这类问题为什么总修不死
 

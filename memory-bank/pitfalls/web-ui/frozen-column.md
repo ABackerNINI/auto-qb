@@ -47,7 +47,7 @@
   ⑥ 的族面惯例取了抽屉卡底 `--bg-card`。两令牌差: frost `#f7fafd` vs `#fdfeff` ⇒ 经 12%
   透明 tint 合成后逐通道差 5/4/2。**处置**: `shared/dt_table.css` 该条合成基色改
   `var(--bg-row)`(承光底跟随实际承载者, 不跟随族面惯例); 量具新增到
-  `e2e/dt-table-face-bg.spec.mjs` 的 `STATE_CASES['08']`(补测位), 静态守阵
+  `tests/e2e/dt-table-face-bg.spec.mjs` 的 `STATE_CASES['08']`(补测位), 静态守阵
   `test_frontend_pinned_first_cell_bg_per_face` 的 08 条改为「必含 --bg-row / 禁 --bg-card」
   —— 两侧都红绿双验过(修前首格 rgb(245,232,231) vs 行板 rgb(240,228,229))。
   **推广**: 合成基色必须按**实际承光层**定(逐层量: 自元素向上第一个不透明层), 不能按
@@ -70,7 +70,7 @@
   跳变; 入场毕摘 stamp: animationend 名+目标双守卫主路 + 280ms 兜底 —— **stamp 永驻的次生
   缺陷**: forwards 填充把行高钉死在缺省 44px 裁高 H&R 双行、[data-fx~="row-in"] 的
   overflow:hidden 改写吸左首格 sticky 的滚动宿主, 横滚冻结列失灵)。
-  **守阵**: e2e/main-table-pinned-matrix.spec.mjs stamped 行用例两段式(生命周期: 真 stamp 出现
+  **守阵**: tests/e2e/main-table-pinned-matrix.spec.mjs stamped 行用例两段式(生命周期: 真 stamp 出现
   -> 摘除 -> max-height/overflow 回自然 + stampSeen 硬断言宁红勿假绿; 缺陷面: 合成 stamp 确定性
   复现, 逐帧行板 vs 首格 <=2 + 稳态像素 —— 逐帧比较前把 Chromium 过渡中间值的 **oklab 表示归一
   到 srgb**, 裸取前三个数字是 L/a/b 对 r/g/b 的错比, 探针期实测假低差 0.2); parity 守阵钉 5(fx 层
@@ -84,21 +84,21 @@
   且全文件禁 46%: 只钉皮肤层等于钉休眠面, row_lang 特异性恒压皮肤规则);
   `test_frontend_pinned_first_cell_hover_transition_parity`(静态钉三皮肤首格
   `transition: background-color var(--dur)` 与行板时长同源、悬停镜像规则在位) 与
-  `e2e/main-table-pinned-hover.spec.mjs`(三主表 × 双皮肤, 滑入/移出各逐帧采样 —— 首格 vs 行板差
+  `tests/e2e/main-table-pinned-hover.spec.mjs`(三主表 × 双皮肤, 滑入/移出各逐帧采样 —— 首格 vs 行板差
   ≤ 2 + 稳态同色且确实变过色; **在过渡窗口内测**, 不是等 400ms 后测稳态 —— 后者正是这个缺陷
   能活到今天的原因);
   `test_frontend_pinned_first_cell_selected_row_keeps_base`(静态钉三皮肤 `.group-row.selected` /
   `.partial` 的 background 末层是 `var(--bg-row)`(裸半透明令牌即红)、行板与首格 tint 同字面、
-  `.member-row.selected` 拆分后仍在) 与 `e2e/main-table-pinned-selected.spec.mjs`(三主表 × 双皮肤,
+  `.member-row.selected` 拆分后仍在) 与 `tests/e2e/main-table-pinned-selected.spec.mjs`(三主表 × 双皮肤,
   真手势 Ctrl+click 选中后 —— 行板 backgroundColor 不透明 + 行板与首格 backgroundColor/
   backgroundImage **逐字相等**, 含选中行被指针压住时; 修复前首格 rgb(17,23,34) vs 行板
   rgba(129,140,248,.18));
   `test_frontend_pinned_first_cell_expanded_row_keeps_base`(静态钉三皮肤 `.group-row.expanded` 末层
   `var(--bg-row)`、首格镜像同基色、console 的 `.group-row.expanded:hover` 不得跌回裸 `--bg-sunken`)
   与同一 spec 里的展开行用例(辅种表/追剧表 × 双皮肤: 展开行板不透明 + 与首格逐字相等, 含悬停);
-  几何/可见底色静态判不出, 验证 = 桩服务真浏览器量具 `e2e/dt-table-face-bg.spec.mjs`
+  几何/可见底色静态判不出, 验证 = 桩服务真浏览器量具 `tests/e2e/dt-table-face-bg.spec.mjs`
   (首格可见底 == 行板可见底, 含悬停与 err/bad/is-chk/sel 状态行; 主表 search-hit 首格渐层镜像)
-  与 `e2e/main-table-pinned-matrix.spec.mjs`(2026-11-11 行为守阵全矩阵: 四皮肤 flat +
+  与 `tests/e2e/main-table-pinned-matrix.spec.mjs`(2026-11-11 行为守阵全矩阵: 四皮肤 flat +
   prism/flux wave × 状态行滑入移出逐帧 + 稳态截图像素地面真值 × 组合态(选中真手势/
   search-hit 斑马+非斑马双条/展开行); 首跑抓出 46% 残留 Δ20-28; 钉 colorScheme=dark 必要:
   theme.js 无存储时跟随系统, prism 上下文会落 frost 亮主题令 row_lang 整体排除, wave 假覆盖)。

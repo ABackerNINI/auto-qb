@@ -18,4 +18,4 @@
   (30ms 延迟 < 500/800ms 窗)。别用 evaluate 直跑忙等判"新口径放行" —— 它什么都没注入。
 - **相关**: 计数口径本身(为什么 count==0 在负载态假红)见
   [timing-tolerance.md](timing-tolerance.md) 复发④; 量具本体
-  `e2e/dt-live-update.spec.mjs`(`LT_REGRESSION_MS` 注释)。
+  `tests/e2e/dt-live-update.spec.mjs`(`LT_REGRESSION_MS` 注释)。

@@ -17,10 +17,10 @@
   ① 上界 `shortcuts.js::_kbViewTop()` = `_headH` + 吸顶列头高(读 `.group-head` 的 `getBoundingClientRect().height`, **不用当前 rect.bottom** —— 吸顶前后 rect 在两态间跳, 只有高度恒定; 列头不在 DOM(成员明细 `.detail-head` 是 `position: relative`)或计算样式非 sticky 时回落纯顶栏高);
   ② 下界 `_kbViewBottom()` 开头补状态栏: `.statusbar` 实测 `position: fixed` 且高 > 0 时取 `min(bot, 状态栏顶缘)`, 再走原有的停靠面板让位(两者取更紧者 —— 面板本就吸在状态栏之上, 面板开着时它更紧);
   ③ 消费点三处: `_kbScrollRowIntoView` 的**渲染行 rect 路径**与**窗口化前缀和路径**、无光标回落 `_kbViewportRow`。渲染行那个 `scrollIntoView` 禁令照旧(见 `hover-keynav-fight`)。
-- **守阵**: `tests/unit/test_web_shortcuts_cursor.py::test_kb_view_band_single_points`(静态: 两个单点在且被三处消费、上界不得再裸写 `_headH`/下界不得裸用 `innerHeight`)+ `e2e/kbd-scroll-band.spec.mjs`(真浏览器 @fast, 双皮肤: `End` 落末行不被状态栏盖 / `Home` 落首行不被列头盖, 且断言光标确实落在极值行 —— 否则"没被遮"可能只是光标没走到极值, 断言退化成恒真)。红验: 把 `shortcuts.js` 临时退回 HEAD 版, 新 e2e 双皮肤双双转红(已还原)。
+- **守阵**: `tests/unit/test_web_shortcuts_cursor.py::test_kb_view_band_single_points`(静态: 两个单点在且被三处消费、上界不得再裸写 `_headH`/下界不得裸用 `innerHeight`)+ `tests/e2e/kbd-scroll-band.spec.mjs`(真浏览器 @fast, 双皮肤: `End` 落末行不被状态栏盖 / `Home` 落首行不被列头盖, 且断言光标确实落在极值行 —— 否则"没被遮"可能只是光标没走到极值, 断言退化成恒真)。红验: 把 `shortcuts.js` 临时退回 HEAD 版, 新 e2e 双皮肤双双转红(已还原)。
 - **家族关系**: 本坑与 `dock-panel.md`(下界漏面板)、`hover-keynav-fight.md`(跟随禁用 scrollIntoView)是同一族 —— **凡"这个元素看得见吗"都要问"它上面/下面压着什么"**。新增消费点时先 grep `_kbViewTop|_kbViewBottom`, 别再手写边界算式。
 - **复发**: 1
-  - ① 2026-11-10 GitHub CI 双皮肤稳定红: `e2e/kbd-scroll-band.spec.mjs:102` 的 `End` 落末行,
+  - ① 2026-11-10 GitHub CI 双皮肤稳定红: `tests/e2e/kbd-scroll-band.spec.mjs:102` 的 `End` 落末行,
     CI 报「光标行=838~891(h53), 状态栏顶=866, 被遮 25~31px」, 本地 Windows 隔离跑与
     整片 `shard 2/3`(102 例)全绿 —— 排除顺序污染, 是 Linux runner 字体/时序差异。
     **新形态**: 边界单点本身没错, 错在 `_kbScrollRowIntoView` 的**落定时机** —— 它在
@@ -40,7 +40,7 @@
 - **触发**: 用户翻页(PageUp/PageDown)发现"有行没看见就过去了"; 或任何用"视口高 / 行高"估算"一屏有几行"的写法。上面那条收的是**单行落点**, 这条收的是**一次移动几行** —— 同一个"可见带"概念的另一面。
 - **判别**: 症状是**跳行**(屏幕上从未出现过的行被跨过), 与上一条的"半行被遮"不同形。真机一眼看出(桩 300 种子, 1440x900): 数屏内**实际可见行数**(矩形与 `_kbViewTop`~`_kbViewBottom` 相交的行数), 再量按一次 PageDown 光标前进几行(行号差)。修复前实测: 面板关 可见带 739px / 屏内 10~11 行 / **前进 12 行**(每屏跳 1); **面板开 可见带只剩 353px / 屏内 6 行 / 仍前进 12 行 ⇒ 每屏跳 6 行**。根因 = `per = floor(window.innerHeight / 行高)`, 而 `innerHeight` 里有一大半被顶栏、吸顶列头、状态栏、停靠面板吃掉 —— **面板一开就吃掉近一半, 越界量也翻几倍**。
 - **处置**: 一屏 = **可见带 ÷ 行高**(`floor((_kbViewBottom() - _kbViewTop()) / est)`, 下限 1), `est` 沿用行窗口化那条既有链(`_rowH` 实测均值 → `ROW_WIN_EST_H` → 44)。判据写成**不跳行不变式**: 前进量 ≤ 屏内可见行数 +1(取整余量) —— 它同时兼容"行高估计偏保守"(前进少于屏内可见行 = 有重叠, 属翻页常态)。
-- **守阵**: `e2e/kbd-scroll-band.spec.mjs` 第 2 条(双皮肤: Home 起算 → PageDown → 前进量 ≤ 屏内可见行数 +1, **面板关 / 面板开两档**; 面板开那档在修复前恰是越界最重的一档) + 静态 `test_kb_view_band_single_points` 扩写(一屏算式必须由可见带得出, 禁 `_winViewH` / `innerHeight`)。红验: 把 `per` 退回旧算式 → 静态红 + 双皮肤 e2e 红(报「面板关: 一屏前进 12 行 > 屏内可见 10 行 ⇒ 这一屏跳过了看不见的行」)。
+- **守阵**: `tests/e2e/kbd-scroll-band.spec.mjs` 第 2 条(双皮肤: Home 起算 → PageDown → 前进量 ≤ 屏内可见行数 +1, **面板关 / 面板开两档**; 面板开那档在修复前恰是越界最重的一档) + 静态 `test_kb_view_band_single_points` 扩写(一屏算式必须由可见带得出, 禁 `_winViewH` / `innerHeight`)。红验: 把 `per` 退回旧算式 → 静态红 + 双皮肤 e2e 红(报「面板关: 一屏前进 12 行 > 屏内可见 10 行 ⇒ 这一屏跳过了看不见的行」)。
 - **未收**: `_kbViewportRow` 的渲染行扫描把**文档坐标** `vTop/vBot` 与**视口坐标** `rect` 直接比较(仅 scrollY=0 成立; 滚动后全行判"看不见" ⇒ 非窗口化视图上无光标回落退化成「跳极值行」)。属同族的第三个成员, 本轮按范围守恒未动, 待定夺。
 - **已收**(2026-10-09 第三轮): 见下条「同族第三处: 可见性判定的坐标系混用」。
 
@@ -49,6 +49,6 @@
 - **触发**: 无光标回落(点过别的视图/行后按 ↑↓)在**滚动后**跳到极值行(↓ 回顶, ↑ 落底); 或任何拿几何矩形与"可见带"比较的写法 —— 先问一句"这两边是同一套坐标吗"。上两条收的是**边界值**与**一屏量**, 这条收的是**坐标系**。
 - **判别**: 症状是**只在滚动后出现, 且退化成跳极值行**(不是"差几行", 是"瞬移到列表顶/底")。真机一眼看出(桩 300 种子, 1440x900, 追剧页展开一剧一集 = 39 行非窗口化视图): 滚到 `scrollY=1500` 后按 ↓, 期望落屏内首行(idx 6)实落 **row 0 且 scrollY 跳回 8**; 按 ↑ 期望落屏内末行(idx 10)实落**最末行(scrollY 冲到 2203)**。根因 = `_kbViewportRow` 渲染行扫描里 `vTop/vBot = window.scrollY + _kbViewTop() + 4`(**文档坐标**)直接与 `rect.bottom/rect.top`(**视口坐标**, `getBoundingClientRect`)**同框比较** —— 只在 `scrollY=0` 时两者相等; 一旦滚过一屏, 所有渲染行都满足 `rect.bottom <= vTop`, 全被判"出视口", `first/last` 恒为 -1 ⇒ 兜底 `delta > 0 ? 0 : rows.length - 1`(跳极值行)。
 - **处置**: 两套坐标各归各的, 单点仍只出**视口坐标**、由消费方按需换算 —— 这正是 `_kbViewTop()` 注释早就写明的口径(「返回视口坐标, 消费方自行加 `window.scrollY`」), 旧码只是没照做。`vTop/vBot` 去 `scrollY`(渲染行 rect 直接比, 余量落成 `vTopM = vTop + 4` / `vBotM = vBot - 4`); 新增 `sy = window.scrollY`, **只**在窗口化前缀和那支(它的 y 是文档坐标)比较时加回。前缀和分支行为与旧码逐字等价, 只修渲染行分支。
-- **守阵**: `e2e/kbd-scroll-band.spec.mjs` 第 3 条(双皮肤 @fast: 追剧页展开一剧一集 → 滚过一屏 → ↑/↓ 各测一遍, 判据 = **光标必须落在按键前就在可见带内的行上** —— 正是"视口就近行"的语义, 跳极值行必违反) + 静态 `test_kb_view_band_single_points` 扩写(`vTop`/`vBot` 必须是单点裸值、`window.scrollY` 只经 `sy` 取一次、前缀和分支必须 `sy + vTop + 4`、渲染行 rect 必须比 `vTopM/vBotM`)。红验: 退回 HEAD 版 → 静态红 + 双皮肤 e2e 双双红(报「↓ 落到了按键前看不见的行(idx=0); 按压前屏内可见行 = [31,32,33,34], scrollY 2371->8」)。
+- **守阵**: `tests/e2e/kbd-scroll-band.spec.mjs` 第 3 条(双皮肤 @fast: 追剧页展开一剧一集 → 滚过一屏 → ↑/↓ 各测一遍, 判据 = **光标必须落在按键前就在可见带内的行上** —— 正是"视口就近行"的语义, 跳极值行必违反) + 静态 `test_kb_view_band_single_points` 扩写(`vTop`/`vBot` 必须是单点裸值、`window.scrollY` 只经 `sy` 取一次、前缀和分支必须 `sy + vTop + 4`、渲染行 rect 必须比 `vTopM/vBotM`)。红验: 退回 HEAD 版 → 静态红 + 双皮肤 e2e 双双红(报「↓ 落到了按键前看不见的行(idx=0); 按压前屏内可见行 = [31,32,33,34], scrollY 2371->8」)。
 - **家族关系**: 与前两条同族, 但**病灶在坐标系而非边界算式** —— 边界单点用对了, 消费方换算错了照样废。**新写"可见性"判定时先确认: 手上的矩形是哪套坐标, 比较的另一边又是哪套。**
 - **复发**: 0

@@ -20,5 +20,5 @@
   候选没重播种)。
 - **守阵**: `tests/unit/test_webui_static_skins_widget.py::test_frontend_search_uncovered_deduped`(按语义**位置**
   断言闸 < facet < push / 判据源 = 未过滤 `this.groups` / 消费点恰一处 / `filteredTorrents` 不得引入)
-  + `e2e/search-uncovered-no-duplicate.spec.mjs`(三皮肤 × 4 场景, 含跨视图 stale groups 与删除时效)。
+  + `tests/e2e/search-uncovered-no-duplicate.spec.mjs`(三皮肤 × 4 场景, 含跨视图 stale groups 与删除时效)。
 - **复发**: 0

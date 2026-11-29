@@ -1,6 +1,6 @@
 [pack]
 name      = "release"
-when      = "发版管线：触发词「发版」后的机械化执行（规程与判断点见 release skill；口径见 conventions/release.md）"
+when      = "发版管线：触发词「发版」后的机械化执行（规程与判断点见 release skill；口径见冻结计划 memory-bank/plans/26-09-22-2318-version-management-plan.html）"
 confirmed = true
 
 # 1. 提案：gitmoji 决策器人读输出（agent 改判留痕的输入）

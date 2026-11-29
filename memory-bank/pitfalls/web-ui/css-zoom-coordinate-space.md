@@ -18,6 +18,6 @@
 
 **修法契约(已修, 2026-11-14)**
 
-`columns_grid.js`: `_winZoomOf(kind, refName)` 单点实测有效缩放; `_rowWindow` 两个 pad 出口按 `pre[start]/z - gap` 换算(gap 本就是布局空间, 放在除法之后同单位相减); `_winSigExtra` 加根缩放令牌(zoom 切换后 `_winTop` 重量, 否则 rel 偏 (1-z)×表顶、窗口选行错约一行)。zoom=1 时 z 数值等价 1(至多浮点重结合 1ulp 差), 逐位零差异。验证: e2e/row-window-zoom.spec.mjs(三皮肤贴底可见行) + node 语义电池 23/23。
+`columns_grid.js`: `_winZoomOf(kind, refName)` 单点实测有效缩放; `_rowWindow` 两个 pad 出口按 `pre[start]/z - gap` 换算(gap 本就是布局空间, 放在除法之后同单位相减); `_winSigExtra` 加根缩放令牌(zoom 切换后 `_winTop` 重量, 否则 rel 偏 (1-z)×表顶、窗口选行错约一行)。zoom=1 时 z 数值等价 1(至多浮点重结合 1ulp 差), 逐位零差异。验证: tests/e2e/row-window-zoom.spec.mjs(三皮肤贴底可见行) + node 语义电池 23/23。
 
 **已知权衡(勿"补全")**: `_measureRowH` 的行高签名(`_winResize|列集合`)**有意不含根缩放** —— 那会踩回 viewMode 曾踩过的「每次切页作废三 kind 行高全表 + 3000 行 5.8s 全量重渲长任务」坑(见 `test_frontend_row_window_sig_and_ctn_sync_guard` 守阵)。签名不含 zoom 造成的「缩放后基准陈旧」洞已由**比例重标**另路补上(issue 26-11-16-0716, 2026-11-16 修): `_measureRowH` 开头比对 `_rootZoomOf()`(body gBR 宽/offsetWidth 比值单点, 量不到返回 null 不回落 1)与上次校准基线 `_rowHZoom`, 变了全表乘 `zNew/zOld` 原地平移 `_rowHs`+`_rowH`(不删键不翻量齐态), `_rowHVer` bump 一次; 出窗最后一探有过渡拍让路守卫(系统性差值不得当行高真变, 否则双重缩放)。e2e 判据注意: `scrollHeight` 属视觉空间(随 zoom 缩), 运行时缩放后正确总高 = 0.9×缩放前, 不是前后相等 —— 别把判据写成「前后差小」。守阵: `test_frontend_rowh_zoom_rescale_guard`(静态) + `test_r4_rowh_zoom_rescale_follows_root_zoom`(node 电池 13 项: 含携带x重标共存——跨拍配对优先读 `_rowHs` 重标现值、快照只兜底——与携带回落两断言) + `row-window-zoom.spec.mjs` 运行时缩放用例。机制细节与判别见 `rowwin-stale-rowh-pad-jump.md` 缩放重标段。

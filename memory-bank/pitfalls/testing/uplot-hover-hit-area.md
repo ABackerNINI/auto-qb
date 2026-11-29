@@ -6,7 +6,7 @@
 
 ### 宿主盒 ≠ 画布的可悬停面: 纵轴槽与 x 轴槽都不接收 mousemove
 
-- **触发**: `e2e/traffic-gap-zones.spec.mjs` 首跑(2026-10-30 缺口分区段文案守阵)—— 参考盒取
+- **触发**: `tests/e2e/traffic-gap-zones.spec.mjs` 首跑(2026-10-30 缺口分区段文案守阵)—— 参考盒取
   `.qb-chart-host`, 右探头用 `box.x + box.width - 4`, 结果 `hoverIdx = -1`, 双皮肤四条例全红在
   同一条标定断言上。
 - **判别**: uPlot 的鼠标监听挂在 `.u-over` 上, 而这个元素**不是**宿主满幅 —— 实测它自带内联样式

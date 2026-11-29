@@ -20,7 +20,7 @@
   再 fulfill 两形态都试过)被 playwright **静默吞掉不归账**; in-flight 跨界窗 = 服务端往返毫秒级、
   由服务端控速 ⇒ **运行期差分守阵不可构造**(构造守阵三次尝试全不可靠, 别再试), 差分证据只能走
   修复轮复验: 修前红(真实复现) ↔ 修后绿。
-- **处置**: `e2e/lib/route-cleanup.mjs` 的 `installRouteCleanup(test)`(file 级 afterEach
+- **处置**: `tests/e2e/lib/route-cleanup.mjs` 的 `installRouteCleanup(test)`(file 级 afterEach
   `page.unrouteAll({ behavior: 'ignoreErrors' })`), 文件顶层调一次, 全文件用例受益; 桩回调体内含
   await 的 spec 一律装。`ignoreErrors` 只消收尾竞态, 不吞运行期内的真实路由错误(运行期错误照常红)。
   纯同步 `route.fulfill` 桩窗口与单次协议往返同阶, 未实证假红可暂不装(装了也无害)。
@@ -33,7 +33,7 @@
   判行首无缩进的调用形态**(import 单独在场不算接线, 只注释调用行 = 临时关闸照样红, describe 内缩进调用
   ≠ 顶层); 兜底单点本体另有静态钉(lib 剥注释后必须含 unrouteAll + ignoreErrors 字面); 活性探针钉
   「未接线/已接线/两行全注释/只注释调用行/describe 作用域调用/注释提及/分离 await/纯 fulfill 放行」八形态。
-  扫描面边界: 只扫 `*.spec.mjs`, 桩助手收敛进 `e2e/lib/` 时须同步扩面。台账行见
+  扫描面边界: 只扫 `*.spec.mjs`, 桩助手收敛进 `tests/e2e/lib/` 时须同步扩面。台账行见
   `memory-bank/testing/flaky-ledger.md`(2026-11-13)。
 
-**Refs:** memory-bank/issues/26-11-13-0234-test-e2e-stubdisk-teardown-race.html · memory-bank/issues/26-11-13-0212-test-e2e-testbed-timing-sensitive-specs.html · e2e/lib/route-cleanup.mjs
+**Refs:** memory-bank/issues/26-11-13-0234-test-e2e-stubdisk-teardown-race.html · memory-bank/issues/26-11-13-0212-test-e2e-testbed-timing-sensitive-specs.html · tests/e2e/lib/route-cleanup.mjs
