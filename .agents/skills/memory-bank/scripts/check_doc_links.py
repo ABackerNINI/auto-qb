@@ -171,7 +171,7 @@ def collect_files(root: pathlib.Path, all_dirs: bool = False) -> list[pathlib.Pa
             files.extend(p for p in sorted(base.rglob("*.md")) if not is_frozen(p))
     if all_dirs:
         files.extend(p for p in sorted(root.glob("*.md")))
-        files.extend(p for p in sorted((root / "docs").rglob("*.md")) if not is_frozen(p))
+        # docs/ 已由 EXTRA_DIRS 在上面收过一次 (条 6, issue 26-11-29-2032); 此处再 rglob 会成对输出坏链。
     return files
 
 

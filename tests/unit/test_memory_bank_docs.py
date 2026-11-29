@@ -34,6 +34,7 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_doc_links_rejects_windows_normalized_targets: 存在性按 Linux 口径判 —— 结尾点(`kb/...`) / 大小写不符 判坏链, 本机 Windows 的路径归一化不得让它恒绿 (2026-10-11 CI 单条红的根因)
 - test_doc_links_scan_covers_agents_skills: `.agents/skills/` 在默认扫描面 —— skill 文件的相对链接改名/删件后机检不再恒绿 (issue 26-11-28-2317 条 10)
 - test_doc_links_freezes_transplanted_skill_subtrees: 第三方移植语料子树冻结排除 (`FROZEN_SKILL_SUBTREES` 三前缀钉死), 排除面外的新 skill 照常入扫 (issue 26-11-28-2317 条 10)
+- test_doc_links_all_mode_collects_docs_once: `--all` 下 docs/ 只收一遍 (`EXTRA_DIRS` 与 all_dirs 分支去重), 坏链不成对; 默认面仍不含 docs/ (issue 26-11-29-2032 条 6)
 
 文档族注册表与 kb.new / kb.wrap (2026-10-17 P1, 计划 26-10-17-0527; 实现与检查器在
 memory-bank skill 的 `scripts/new_doc.py` / `wrap_session.py` / `check_doc_templates.py`,
@@ -603,6 +604,40 @@ def test_doc_links_freezes_transplanted_skill_subtrees(tmp_path: Path) -> None:
     first_party.write_text("- 坏链 [x](NOPE.md)\n", encoding="utf-8")
     assert not m.is_frozen(first_party), "排除面外的新 skill 不冻结"
     assert [(n, t) for _, n, t in m.scan_all(tmp_path)] == [(1, "NOPE.md")], "排除面外照常入扫"
+
+
+def test_doc_links_all_mode_collects_docs_once(tmp_path: Path) -> None:
+    """`--all` 下 docs/ 只收一遍 —— `EXTRA_DIRS` 与 all_dirs 分支的两路收集不得叠加。
+
+    条 6(2026-11-29 issue 26-11-29-2032): `collect_files` 先前在 all_dirs 分支里
+    `dirs = SCAN_DIRS + EXTRA_DIRS("docs",)` 已收过 docs/, 末尾又补了一路
+    `(root / "docs").rglob("*.md")` —— 同一文档的坏链成对输出(实测
+    docs/hr-online-verify-docs.md 31 条 x2 = 62)。修复只留一路: 默认面仍是
+    memory-bank/ · .github/ · .agents/skills/, `--all` 额外覆盖 docs/ 与根级 md。
+    红验: 把重复的那路 rglob 加回 ⇒ 本用例立刻红(坏链数量翻倍)。
+    """
+    m = _doc_links_module()
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "guide.md").write_text("- 坏链 [x](NOPE.md)\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("- 根级坏链 [x](GONE.md)\n", encoding="utf-8")
+    mb = tmp_path / "memory-bank"
+    mb.mkdir()
+    (mb / "kb.md").write_text("# ok\n", encoding="utf-8")
+
+    default_files = [p.relative_to(tmp_path).as_posix() for p in m.collect_files(tmp_path)]
+    assert default_files == ["memory-bank/kb.md"], f"默认面不该含 docs/ 与根级 md: {default_files}"
+
+    all_files = [p.relative_to(tmp_path).as_posix() for p in m.collect_files(tmp_path, all_dirs=True)]
+    assert all_files.count("docs/guide.md") == 1, f"docs/ 被收了多次: {all_files}"
+    assert all_files.count("README.md") == 1, f"根级 md 被收了多次: {all_files}"
+
+    broken = [(p.replace("\\", "/"), n, t) for p, n, t in m.scan_all(tmp_path, all_dirs=True)]
+    assert broken == [
+        ("docs/guide.md", 1, "NOPE.md"),
+        ("README.md", 1, "GONE.md"),
+    ], f"--all 下坏链不成对: {broken}"
+    assert m.scan_all(tmp_path) == [], "默认面不扫 docs/ 与根级 md"
 
 
 def test_timekit_now_is_utc_plus_8_naive() -> None:
