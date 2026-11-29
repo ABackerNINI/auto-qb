@@ -63,7 +63,7 @@
 - test_msg_check_*                        提交消息机检纯函数面(计划 26-11-06-0124; 收口评审轮补 200 笔语料回测):
                                           BOM 剥离/非 UTF-8(a2)/乱码签名(a3)/gitmoji 三态(b1 缺/b2 非标准/
                                           VS16 通过/假名谚文走 b1)/旗类不被自动修拆坏/首行无中文(b4+明细截断)/
-                                          标签口径(c2 警告+词前缀+第二段/a5 全角警告/c5 实测无数字)/
+                                          标签口径(裸段落不催促(c2 已移除)/a5 全角警告/c5 实测无数字)/
                                           占位符(d1 强+行首 SLOT/句中引用放行/d1w 词面)/
                                           traceback+diff+空(d2/d3/d7)/d6 剪裁线/自动修(承接空格归一+补空行)/
                                           前导空行按入库形态/不可见字符与 # 行警告(a4w/d5)/白名单放行
@@ -292,29 +292,24 @@ def test_msg_check_b4_detail_truncated():
     assert len(detail) < 200 and "…" in detail
 
 
-def test_msg_check_body_labels_warn_c2():
-    # 拍板 D3 修正(2026-11-06 语料回测证伪硬拦前提): c2 降为警告 —— 裸段落提醒不拦
+def test_msg_check_bare_paragraph_no_label_nag():
+    # 2026-11-29 用户裁决: 裸段落标签催促(c2 警告)整体移除 —— 降警告后仍每笔带噪, 起不到引导作用
     w = msg_check_mod.review_text("✨ 中文概述\n\n这一段没有标签直接开写")
-    assert not w.violations and any("c2" in x for x in w.warnings)
-    # 词前缀口径(矩阵原义): 复合标签头(实测数字: 类)都认, 不出 c2
-    ok = msg_check_mod.review_text("✨ 中文概述\n\n动机: 说明缘由\n\n实测数字(取证 2026-11-05): 全绿")
-    assert not ok.violations and not [x for x in ok.warnings if "c2" in x]
-    # 循环退化防护: 第二段起同样要查(收口评审 minor)
-    w2 = msg_check_mod.review_text("✨ 中文概述\n\n动机: ok\n\n裸段落没标签")
-    assert sum("c2" in x for x in w2.warnings) == 1
+    assert not w.violations and not w.warnings
+    w2 = msg_check_mod.review_text("✨ 中文概述\n\n动机: ok\n\n裸段落没标签")  # 第二段起同样不催
+    assert not w2.violations and not w2.warnings
     assert not msg_check_mod.review_text("✨ 单行小改").violations  # 无正文 → 无标签义务
 
 
 def test_msg_check_review_trailer_is_a_known_label():
     """`Review:` / `Review-Skip:` 是合法段落(计划 26-11-06-0759 D6)。
 
-    不认它, 每笔合规的分批评审提交都会带一条 c2 噪音 —— 而噪音一多, 真警告就没人看了。
     数字约束与 c5 同口径: 只提醒不拦(Review-Skip 是自由文本, 不要求数字)。
     """
     r = msg_check_mod.review_text("✨ 中文概述\n\n动机: 说明\n\nReview: 本批 · 366 行 · blocker 0 · 修 3 · 入池 1")
-    assert not r.violations and not [x for x in r.warnings if "c2" in x]
+    assert not r.violations and not r.warnings
     skip = msg_check_mod.review_text("✨ 中文概述\n\n动机: 说明\n\nReview-Skip: 只改了文档措辞, 无行为变化")
-    assert not skip.violations and not [x for x in skip.warnings if "c2" in x]
+    assert not skip.violations and not skip.warnings
     bare = msg_check_mod.review_text("✨ 中文概述\n\n动机: 说明\n\nReview: 本批评过了")
     assert not bare.violations and any("Review 段" in w for w in bare.warnings)
 
@@ -342,7 +337,7 @@ def test_msg_check_placeholder_strong_blocks_todo_warns():
 
 
 def test_msg_check_traceback_diff_empty_blocked():
-    # 正文同段续行: d2/d3 单独命中, 不连坐 c2(段落首行仍带标签)
+    # 正文同段续行: d2/d3 单独命中, 不连坐 a5/c5(段落首行仍带标签)
     assert any(
         vid == "d2"
         for vid, _ in msg_check_mod.review_text("✨ 中文概述\n\n动机: x\nTraceback (most recent call last):").violations

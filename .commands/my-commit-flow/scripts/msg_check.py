@@ -13,7 +13,8 @@
   - CRLF / 行尾空白被 `cleanup=whitespace` 自动剥离 → 不查;
   - `#` 开头行在 `-F` 下**原样保留**(注释剥离只发生在编辑器流程)→ 查(d5);
   - 反引号是既有用法(语料 21/200 行),`-F` 路径无 bash 替换风险 → 不查;
-  - 段落标签硬拦会误伤真实写作形态(复合标签头/项目符号子项/叙述段, 见 c2 注)→ c2 降警告(拍板 D3 修正)。
+  - 段落标签催促(c2)先硬拦后降警告, 2026-11-29 整体移除 —— 降警告后仍每笔带噪, 警告起不到
+    引导作用(用户裁决); 标签词表只剩 a5 全角冒号与 c5 数字检查两个用途。
 
 判定顺序 = **修先于检**:剥 BOM → 归一 gitmoji 承接空格 → 补首行后空行,之后的硬拦/警告全部基于
 修后文本 —— 否则修了还报、报的又是修前形态,输出自相矛盾。本模块不 import 本包其它模块、除
@@ -39,7 +40,8 @@ GITMOJIS = frozenset(
 
 # 硬拦条目 id —— `msg_check_allow` 白名单的合法词表(拍板 D5: 只放行硬拦档)。
 # c2 曾在硬拦档(拍板 D3a), 2026-11-06 收口评审的语料回测(严格 120/200、词前缀 103/200、近 20 笔
-# 7/20)证伪了「语料 100% 合规」的前提(当时仅抽查 3 笔), 用户改拍降为警告 —— 词表随之收窄。
+# 7/20)证伪了「语料 100% 合规」的前提(当时仅抽查 3 笔), 用户改拍降为警告 —— 词表随之收窄;
+# 2026-11-29 c2 警告整体移除(见 _LABEL_WORDS 注)。
 VIOLATION_IDS = frozenset({"a2", "a3", "b1", "b2", "b4", "d1", "d2", "d3", "d7"})
 
 # 乱码签名(a3, 保守显式子串): 二次损伤不可逆, 只能重写消息。⚠ 双次 mojibake 的产物**是**合法
@@ -72,13 +74,12 @@ PLACEHOLDER_STRONG = ("<动机>", "<影响面>", "<取舍>", "<实测>", "<中�
 _SLOT_LINE_RE = re.compile(r"^SLOT\b", re.M)
 PLACEHOLDER_SOFT = ("TODO", "XXX", "FIXME")
 
-# 正文标签(c2 警告/a5): 拍板 D3 于 2026-11-06 依语料回测改拍降为警告(见 VIOLATION_IDS 注)。
-# 口径 = 词前缀(矩阵原义, 不要求冒号紧邻): 复合标签头(实测数字:/取舍与要点:/动机/取舍:)都认,
-# 项目符号子项(「- 复验:」)与叙述段只提醒不拦。冒号形态: 全角冒号 = a5 警告(拍板 D4: 标点不代改)。
-# 2026-11-06 加 Review / Review-Skip: 分批评审的 trailer 是**合法段落**, 不认它就会让每笔合规提交
-# 都带一条 c2 噪音(计划 26-11-06-0759 D6)。Review-Skip 必须排在 Review 前面, 否则被前缀吃掉。
+# 正文标签词表(a5/c5): 裸段落标签催促(c2)曾硬拦后降警告, 2026-11-29 整体移除 —— 降警告后仍
+# 每笔带噪, 警告起不到引导作用(用户裁决; 历史见 VIOLATION_IDS 注)。词表只剩两个用途: a5 全角
+# 冒号警告(拍板 D4: 标点不代改, 段落真带标签才可能触发)与 c5 实测/Review 段数字检查(_LABEL_RE
+# 剥标签本体再查数字)。口径 = 词前缀(矩阵原义, 不要求冒号紧邻): 复合标签头都认。
+# Review-Skip 必须排在 Review 前面, 否则被前缀吃掉(计划 26-11-06-0759 D6)。
 _LABEL_WORDS = r"(动机|取舍|影响面|实测|Review-Skip|Review)"
-_LABEL_HEAD_RE = re.compile(rf"^{_LABEL_WORDS}")
 _LABEL_RE = re.compile(rf"^{_LABEL_WORDS}(?:\([^)]*\))?:\s?")
 _LABEL_FULLWIDTH_RE = re.compile(rf"^{_LABEL_WORDS}(?:[（(][^）)]*[）)])?：")
 
@@ -214,7 +215,7 @@ def review_text(text: str, allow: frozenset[str] = frozenset()) -> MsgReport:
         disp = subj_strip[:40] + ("…" if len(subj_strip) > 40 else "")
         _v("b4", f"首行无中文: {disp!r} —— 口径要求中文一句话概述(技术 token 混排不受影响)")
 
-    # ---- c2(警告)/a5/c5 段落(基于修后文本; C1 已保证首行后有分隔) ----
+    # ---- a5/c5 段落(基于修后文本; C1 已保证首行后有分隔) ----
     paras: list[list[str]] = []
     cur: list[str] = []
     for ln in lines[si + 1:]:
@@ -227,14 +228,8 @@ def review_text(text: str, allow: frozenset[str] = frozenset()) -> MsgReport:
         paras.append(cur)
     for idx, para in enumerate(paras, 1):
         head = para[0].lstrip()
-        if _LABEL_HEAD_RE.match(head):
-            if _LABEL_FULLWIDTH_RE.match(head):
-                warnings.append(f"第 {idx} 段标签用了全角冒号: {head[:14]!r} —— 语料口径是半角(a5, 标点不代改)")
-        else:
-            warnings.append(
-                f"第 {idx} 段不以已知标签词(动机/取舍/影响面/实测/Review)开头: {head[:20]!r} —— "
-                "建议正文段落带标签(c2, 警告不拦 —— 语料回测后降档, 见计划 §06)"
-            )
+        if _LABEL_FULLWIDTH_RE.match(head):
+            warnings.append(f"第 {idx} 段标签用了全角冒号: {head[:14]!r} —— 语料口径是半角(a5, 标点不代改)")
         if head.startswith("实测"):
             # 数字检测必须剥掉标签本体再查 —— 标签自带时间戳「实测(26-11-06):」, 整段扫日期会永远命中
             rest = "\n".join([_LABEL_RE.sub("", head)] + para[1:])

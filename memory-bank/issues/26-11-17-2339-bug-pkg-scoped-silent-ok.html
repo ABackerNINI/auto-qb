@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-11-17-2339">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="pkg-scoped-silent-ok">
-<meta name="doc-refs" content="memory-bank/issues/26-11-18-0611-chore-doc-refs-empty-unclaimed-reminder.html">
+<meta name="doc-refs" content="memory-bank/issues/26-11-18-0611-chore-doc-refs-empty-unclaimed-reminder.html,memory-bank/tasks/26-11-29-dev-commit-msg-gate-silence.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="test.pkg.scoped 零包时静默报 ok 不实跑">
@@ -149,6 +149,7 @@ $ grep -n "if not pkgs" .commands/test/scripts/pkg_scoped.py
   <ul>
     <li>2026-11-17 23:39 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-11-18 — 状态 Open → Done（kb.status）；修法: 零包路径 return 0 前打一行可区分提示（rc 语义不变）</li>
+    <li>2026-11-29 — 反转注记: 同批次给 <code>run_gates</code>（<code>.commands/my-commit-flow/scripts/_pipeline.py</code>）加的闸门「跳过: 无匹配文件」可见提示, 经用户裁决回退为静默 —— 沉默即成功契约覆盖闸门跳过（空匹配是环境性空跑, 非显式调用假绿）; 本 issue 修的 <code>pkg_scoped</code> 零包兜底提示是显式调用场景, <strong>不受影响, 保留</strong>。见该文件 <code>run_gates</code> docstring 与 <code>test_pipeline.py</code> 静默契约用例。</li>
 </ul>
   <h3>复验</h3>
   <p>2026-11-17 23:39（入池前, HEAD <code>eff52f0a</code>）: 仍复现 —— 裸调实测 <code>[ok] test.pkg.scoped (0.0s)</code> rc 0 未跑 pytest, 见 §02。</p>
