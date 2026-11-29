@@ -1,0 +1,875 @@
+"""评审交接机械面: findings 台账内核(计划 26-11-29-0639 机件一 / B1)。
+
+一份台账、全程引用路径 -- reviewer 只写一次 findings JSON, 之后所有消费方(引文校验 / 修复 /
+定点核验 / 档案 / trailer 计数)都从同一份 `control/ledger.json` 读, 谁也不重述。
+
+落点(机械派生, 不由 agent 起名):
+  .review-cache/findings/<anchor12>/            <- anchor12 = snapshot.json 末条记录 anchor 前 12 位
+    control/ledger.json                        <- 单一累积台账, 唯一权威
+    r<N>/inbox/findings-<face>.json            <- reviewer 交件面(本文件只读)
+    r<N>/brief-<for>.md                        <- 下游 prompt(brief 生成)
+
+子命令:
+  ingest  [--file F] [--batch B] [--root DIR] [--window N] [--strict]
+          收件 -> 校验字段/枚举 -> 赋 id F1..Fn -> 按 (run, file, quote) 合并去重 ->
+          合并键只在同一轮内生效(claims 并列, severity 取高, line 取较小者);
+          跨轮同 (file, quote) 各成一条, 由复评核对闭合而不重报(重报记 dup_of 旧 id) ->
+          复用 review_pack._verify 做引文校验并回写 verdict -> 打印逐条 PASS/REFUTE 与汇总。
+          无 --file 时读当前轮 <批>/r<N>/inbox/findings-*.json; N = 台账编号最大的 run
+          (runs 为空退 r1); 同一轮分面多次 ingest 都落这一轮, 不另开轮。
+          台账不存在时建账(runs 为空), 但绝不伪造 runs.<N>.verify.*(B2 的 verify 写入)。
+  disp    --set F3=fix F5=issue [F7=drop] [--note TEXT] [--batch B] [--root DIR]
+          回写 disposition(state 取 fix|issue|drop|nit); 未知 id / 非法枚举 rc=2。
+  brief   --for fix|verify|rereview [--batch B] [--root DIR]
+          生成 <批>/r<N>/brief-<for>.md(清单路径 + 增量 diff 取法 + 纪律 + 回报格式)。
+  counts  [--batch B] [--root DIR]
+          输出 trailer 五个值: 修 / 入池 / 检 P/T / 轮。派生规则(单点在计划 §03 机件一):
+          检T = 入账条数(含 REFUTE); 检P = verdict=pass 条数; 修 = disposition=fix 且 pass;
+          入池 = disposition=issue 且 pass; 前四只数非 void run; 轮 = 非 void 的 review+rereview
+          run 计数(verify 与作废重派不计)。
+          fail-closed: 本批任一非 void run 没有 verify.post 的 pass|unverified -> rc=1 拒出。
+
+退出码: 0 成功 / 1 判据不通过(counts 拒出, 或 ingest --strict 遇 REFUTE) / 2 用法或环境错误。
+用法错误一律多打一行「下一步」。台账写入一律 .tmp + replace 原子落盘; 写失败不静默。
+
+本文件只做 B1 的 findings 面; dispatch / verify 属 B2, 台账 schema 已留好
+runs.<N>.verify.* 与 runs.<N>.void 的位置。零改动面: review_pack.py / review_snapshot.py /
+review_content.py / check_review_trace.py。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# 共享判定面: 批目录落在 .review-cache/ 下(该前缀已在可评排除面里); 引文校验复用同一份 _verify,
+# 不造第二个校验器(计划 §03 命令面末段)。
+from review_content import SNAPSHOT_CACHE_PREFIX  # noqa: E402
+from review_pack import (  # noqa: E402
+    DEFAULT_WINDOW,
+    RELEVANCES,
+    SEVERITIES,
+    _resolve_root,
+    _verify,
+)
+
+FINDINGS_ROOT_REL = f"{SNAPSHOT_CACHE_PREFIX}findings"
+SNAPSHOT_REL = f"{SNAPSHOT_CACHE_PREFIX}snapshot.json"
+KEEP_BATCHES = 20  # 建新批目录时按 mtime 保留最近 N 个(本批恒保留)
+DISPOSITIONS = ("fix", "issue", "drop", "nit")
+VERIFY_PASS_STATES = ("pass", "unverified")  # counts 闸只认这两态(anomaly 态翻转拒出)
+ROUND_KINDS = ("review", "rereview")  # 轮 = 非 void 的这两类 run 计数
+BRIEF_FORMS = ("fix", "verify", "rereview")
+MAX_WINDOW = 100  # --window 上界: 再大就等于放弃行号定位, 只留引文全等
+_SEV_RANK = {name: idx for idx, name in enumerate(SEVERITIES)}  # blocker=0 最高
+
+
+def _die(msg: str, nxt: str) -> None:
+    """用法/环境错误: rc=2, 并给一行下一步(项目约定)。"""
+    print(f"[FAIL] {msg}", file=sys.stderr)
+    print(f"下一步: {nxt}", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def _flat(value: object) -> str:
+    """不受信字段进输出前单行化, 堵输出行注入。"""
+    return "".join(ch if ch.isprintable() else " " for ch in str(value))
+
+
+def _now() -> str:
+    return datetime.now().strftime("%y-%m-%d-%H%M")
+
+
+def _window_arg(value: str) -> int:
+    """--window 正整数范围校验; 非法值走 argparse 的 rc=2 + 下一步通路。"""
+    try:
+        window = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"必须是整数: {value!r}") from None
+    if not 1 <= window <= MAX_WINDOW:
+        raise argparse.ArgumentTypeError(f"必须在 1..{MAX_WINDOW} 之间: {window}")
+    return window
+
+
+def _read_json(path: Path, what: str) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        _die(f"{what} 不存在: {path}", "先跑 commands run review.pack / review.findings.ingest")
+    except (UnicodeDecodeError, OSError) as exc:
+        _die(f"{what} 读取失败(需 UTF-8): {exc}", "检查文件编码后重试")
+    except (json.JSONDecodeError, RecursionError, ValueError) as exc:
+        _die(f"{what} 不是合法 JSON: {exc}", "修正 JSON 后重试")
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """写 .tmp 再 replace: 台账/brief 不留半截文件。失败清掉 .tmp 并抛 OSError。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _write_ledger(path: Path, ledger: dict) -> None:
+    try:
+        _atomic_write_text(path, json.dumps(ledger, ensure_ascii=False, indent=1) + "\n")
+    except OSError as exc:
+        _die(f"台账写入失败: {exc}", "检查 .review-cache/findings 目录权限后重试")
+
+
+# --------------------------------------------------------------------------- 批次键
+
+
+def _findings_root(root: Path) -> Path:
+    return root / FINDINGS_ROOT_REL
+
+
+def _snapshot_entry_soft(root: Path) -> dict | None:
+    """snapshot.json 末条记录(取不到/坏/空一律 None); 用于「批键是否合法」的旁路判定。"""
+    path = root / SNAPSHOT_REL
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError):
+        return None
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, list) or not entries or not isinstance(entries[-1], dict):
+        return None
+    return entries[-1]
+
+
+def _snapshot_anchor12(root: Path) -> str | None:
+    entry = _snapshot_entry_soft(root)
+    if entry is None:
+        return None
+    anchor = entry.get("anchor")
+    if isinstance(anchor, str) and re.fullmatch(r"[0-9a-fA-F]{12,40}", anchor.strip()):
+        return anchor.strip().lower()[:12]
+    return None
+
+
+def _snapshot_last_entry(root: Path) -> dict:
+    """snapshot.json 末条记录; 缺失/不可解析/空记录一律 rc=2(不降级回手抄)。"""
+    path = root / SNAPSHOT_REL
+    if not path.is_file():
+        _die(f"找不到 {SNAPSHOT_REL}(没有可派生的批次键)", "先跑 commands run review.pack")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
+        _die(f"snapshot.json 不可解析: {exc}", "先跑 commands run review.pack 重写缓存")
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, list) or not entries:
+        _die("snapshot.json 没有记录(entries 为空)", "先跑 commands run review.pack")
+    entry = entries[-1]
+    if not isinstance(entry, dict):
+        _die("snapshot.json 末条记录不是对象", "先跑 commands run review.pack 重写缓存")
+    return entry
+
+
+def _resolve_batch(root: Path, batch_arg: str | None) -> tuple[str, dict | None]:
+    """返回 (anchor12, snapshot 末条记录或 None)。
+
+    --batch 显式指定: 12 位 hex 直接用; 其余按前缀在已有批目录里消歧(命中多/零 -> rc=2)。
+    省略 --batch: 读 snapshot.json 末条 anchor 前 12 位; anchor 缺失/形状非法 -> 「锚点歧义」rc=2。
+    """
+    if batch_arg:
+        raw = batch_arg.strip().lower()
+        if not raw:
+            _die("--batch 不能为空", "传 12 位 anchor 或省略以按 snapshot.json 派生")
+        if re.fullmatch(r"[0-9a-f]{12}", raw):
+            # 只认两种合法来源: 批目录已存在, 或与 snapshot 末条 anchor 前 12 位吻合。
+            # 拼错 12 位 hex 时静默新建批目录会把一批 findings 分裂到孤儿目录, 必须拒。
+            if _batch_dir(root, raw).is_dir() or _snapshot_anchor12(root) == raw:
+                return raw, None
+            _die(f"批键不存在: {raw}", "先跑 commands run review.pack 或检查批键")
+        base = _findings_root(root)
+        matches = (
+            sorted(p.name for p in base.iterdir() if p.is_dir() and p.name.lower().startswith(raw))
+            if base.is_dir()
+            else []
+        )
+        if len(matches) > 1:
+            _die(
+                f"锚点歧义: --batch {batch_arg} 匹配多个批目录: {', '.join(matches)}",
+                "改用 12 位 anchor 全值重试",
+            )
+        if not matches:
+            _die(f"--batch {batch_arg} 未匹配任何批目录", "先跑 commands run review.pack 再重试")
+        return matches[0], None
+
+    entry = _snapshot_last_entry(root)
+    anchor = entry.get("anchor")
+    if not isinstance(anchor, str) or not re.fullmatch(r"[0-9a-fA-F]{12,40}", anchor.strip()):
+        _die(
+            "锚点歧义: snapshot.json 末条记录的 anchor 缺失或形状非法",
+            "先跑 commands run review.pack 重写当前批缓存",
+        )
+    return anchor.strip().lower()[:12], entry
+
+
+def _snapshot_meta(root: Path, anchor12: str) -> tuple[str, str]:
+    """建账时的 anchor / base_hash 取自末条快照(仅当 anchor 前 12 位吻合); 取不到就留空。"""
+    entry = _snapshot_entry_soft(root)
+    if entry is None:
+        return anchor12, ""
+    anchor = entry.get("anchor")
+    if isinstance(anchor, str) and anchor.strip().lower()[:12] == anchor12:
+        return anchor.strip().lower(), str(entry.get("base_hash") or "")
+    return anchor12, ""
+
+
+def _batch_dir(root: Path, anchor12: str) -> Path:
+    return _findings_root(root) / anchor12
+
+
+def _ledger_path(root: Path, anchor12: str) -> Path:
+    return _batch_dir(root, anchor12) / "control" / "ledger.json"
+
+
+def _prune_batches(findings_root: Path, keep_name: str) -> None:
+    """按 mtime 保留最近 KEEP_BATCHES 个批目录, 本批恒保留; 删失败只警告不静默。"""
+    if not findings_root.is_dir():
+        return
+    dirs = [p for p in findings_root.iterdir() if p.is_dir()]
+    try:
+        dirs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        return
+    others = [p for p in dirs if p.name != keep_name]
+    for stale in others[KEEP_BATCHES - 1:]:
+        try:
+            shutil.rmtree(stale)
+        except OSError as exc:
+            print(f"[warn] 旧批目录清理失败(不影响本批): {stale}: {exc}", file=sys.stderr)
+
+
+# --------------------------------------------------------------------------- 台账
+
+
+def _new_ledger(anchor: str, base_hash: str) -> dict:
+    # runs 为空: ingest 自己登记本轮; verify.* 只由 B2 的 verify 写, 这里绝不伪造。
+    return {"anchor": anchor, "base_hash": base_hash, "runs": {}, "findings": []}
+
+
+def _load_ledger(path: Path, *, create: bool, anchor: str = "", base_hash: str = "") -> dict:
+    if not path.is_file():
+        if not create:
+            _die(f"台账不存在: {path}", "先跑 commands run review.findings.ingest 建账")
+        return _new_ledger(anchor, base_hash)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError) as exc:
+        _die(f"台账结构损坏(读取失败): {exc}", "检查台账文件编码/权限后重试")
+    # 与 B2 dispatch 的契约: dispatch 先建空台账(0 字节或 {})并纳入 control manifest,
+    # 初始化由首个 ingest 完成; 空壳不是损坏, 补缺省键后照常走。
+    if create and not raw.strip():
+        return _new_ledger(anchor, base_hash)
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, RecursionError, ValueError) as exc:
+        _die(f"台账结构损坏(不是合法 JSON): {exc}", "检查台账 JSON 后重试; 不自动重建, 避免吞掉已有裁决")
+    if not isinstance(data, dict):
+        _die("台账结构损坏(顶层不是对象)", "检查台账 JSON 后重试; 不自动重建, 避免吞掉已有裁决")
+    has_findings = isinstance(data.get("findings"), list) and bool(data["findings"])
+    if create and not has_findings:
+        # 空壳: 只补缺失键, 不覆盖已有值(exit 前不写盘)
+        data.setdefault("anchor", anchor)
+        data.setdefault("base_hash", base_hash)
+        data.setdefault("runs", {})
+        data.setdefault("findings", [])
+    if not isinstance(data.get("runs"), dict) or not isinstance(data.get("findings"), list):
+        _die(
+            f"台账结构损坏(runs/findings 形态非法): {path}",
+            "检查台账 JSON 后重试; 不自动重建, 避免吞掉已有裁决",
+        )
+    for key, run in data["runs"].items():
+        if not isinstance(run, dict):
+            _die(f"台账结构损坏: runs.{key} 不是对象: {path}", "修正台账后重试; 不自动重建, 避免吞掉已有裁决")
+    for finding in data["findings"]:
+        if not isinstance(finding, dict):
+            _die(f"台账结构损坏: findings 含非对象条目: {path}", "修正台账后重试; 不自动重建, 避免吞掉已有裁决")
+    return data
+
+
+def _run_no(key: str) -> int:
+    m = re.fullmatch(r"r(\d+)", key)
+    return int(m.group(1)) if m else -1
+
+
+def _current_run_no(runs: dict) -> int:
+    """当前轮 = 台账编号最大的 run; runs 为空(刚建账)才退 r1, 不预开下一轮。"""
+    nums = [n for n in (_run_no(k) for k in runs) if n >= 0]
+    return max(nums, default=1)
+
+
+def _run_of_file(path: Path, batch_dir: Path) -> int | None:
+    """--file 落在 <批>/r<N>/inbox/ 下时按路径定轮(重试不另开轮); 否则 None。"""
+    try:
+        rel = path.resolve().relative_to(batch_dir.resolve())
+    except (ValueError, OSError):
+        return None
+    parts = rel.parts
+    if len(parts) >= 3 and re.fullmatch(r"r\d+", parts[0]) and parts[1] == "inbox":
+        return int(parts[0][1:])
+    return None
+
+
+def _state_of(bucket: object, key: str = "state") -> str:
+    if isinstance(bucket, dict):
+        value = bucket.get(key)
+        if isinstance(value, str):
+            return value.strip().lower()
+    return ""
+
+
+def _verify_post_state(run: object) -> str:
+    """runs.<N>.verify.post 归一: 支持 "pass" / "PASS 26-11-29-0740" / {"state": "pass"}。"""
+    if not isinstance(run, dict):
+        return ""
+    verify = run.get("verify")
+    if not isinstance(verify, dict):
+        return ""
+    post = verify.get("post")
+    if isinstance(post, dict):
+        post = post.get("state")
+    if not isinstance(post, str):
+        return ""
+    token = post.strip().split()
+    return token[0].lower() if token else ""
+
+
+# --------------------------------------------------------------------------- ingest
+
+
+def _normalize(item: object, source: Path, index: int, face: str) -> dict:
+    """收件归一: 契约错误(缺字段/坏枚举/坏类型)一律 rc=2, 不写半条。"""
+    if not isinstance(item, dict):
+        _die(f"{source.name} 第 {index} 条不是 JSON 对象", "按 skill 第 4 步 findings schema 重写该条")
+    missing = [k for k in ("file", "line", "quote", "severity", "relevance", "fix") if k not in item]
+    if "claim" not in item and "claims" not in item:
+        missing.append("claim")
+    if missing:
+        _die(f"{source.name} 第 {index} 条缺字段: {', '.join(missing)}", "补齐字段后重新交件")
+    if item["severity"] not in SEVERITIES:
+        _die(
+            f"{source.name} 第 {index} 条 severity 非法: {item['severity']!r}",
+            f"改用 {'|'.join(SEVERITIES)} 之一",
+        )
+    if item["relevance"] not in RELEVANCES:
+        _die(
+            f"{source.name} 第 {index} 条 relevance 非法: {item['relevance']!r}",
+            f"改用 {'|'.join(RELEVANCES)} 之一",
+        )
+    if not isinstance(item["file"], str) or not item["file"]:
+        _die(f"{source.name} 第 {index} 条 file 必须是非空字符串", "填仓库相对路径后重新交件")
+    if not isinstance(item["line"], int) or isinstance(item["line"], bool) or item["line"] < 1:
+        _die(f"{source.name} 第 {index} 条 line 必须是正整数", "填 1 起的行号后重新交件")
+    if not isinstance(item["quote"], str):
+        _die(f"{source.name} 第 {index} 条 quote 必须是字符串", "填源码单行连续片段后重新交件")
+    if not isinstance(item["fix"], str):
+        _die(f"{source.name} 第 {index} 条 fix 必须是字符串", "填修法后重新交件")
+    raw_claims = item["claims"] if "claims" in item else [item["claim"]]
+    if not isinstance(raw_claims, list) or not raw_claims:
+        _die(f"{source.name} 第 {index} 条 claims 必须是非空数组", "至少给一条问题描述")
+    claims = []
+    for claim in raw_claims:
+        if not isinstance(claim, str) or not claim.strip():
+            _die(f"{source.name} 第 {index} 条 claims 含空值/非字符串", "claims 逐条给非空问题描述")
+        if claim not in claims:
+            claims.append(claim)
+    return {
+        "file": item["file"],
+        "line": item["line"],
+        "quote": item["quote"],
+        "severity": item["severity"],
+        "claims": claims,
+        "relevance": item["relevance"],
+        "fix": item["fix"],
+        "face": face,
+    }
+
+
+def _face_of(path: Path) -> str:
+    m = re.fullmatch(r"findings-(.+)\.json", path.name)
+    return m.group(1) if m else path.stem
+
+
+def _merge_claims(dst: list, extra: list) -> None:
+    for claim in extra:
+        if claim not in dst:
+            dst.append(claim)
+
+
+def _verify_finding(finding: dict, root: Path, window: int) -> tuple[bool, str]:
+    probe = {
+        "file": finding["file"],
+        "line": finding["line"],
+        "quote": finding["quote"],
+        "severity": finding["severity"],
+        "claim": (finding.get("claims") or [""])[0],
+        "relevance": finding["relevance"],
+        "fix": finding.get("fix", ""),
+    }
+    return _verify(probe, root, window)
+
+
+def cmd_ingest(args: argparse.Namespace) -> int:
+    root = _resolve_root(args.root, require_git=False)
+    anchor12, _ = _resolve_batch(root, args.batch)
+    batch_dir = _batch_dir(root, anchor12)
+    ledger_path = _ledger_path(root, anchor12)
+    new_batch = not ledger_path.is_file()  # 首次建账 = 新批; 即使 dispatch 已预建 inbox 目录也要裁剪
+    anchor, base_hash = _snapshot_meta(root, anchor12)
+    ledger = _load_ledger(ledger_path, create=True, anchor=anchor, base_hash=base_hash)
+
+    run_source = "台账当前轮"
+    if args.file:
+        files = [Path(p) for p in args.file]
+        missing = [str(p) for p in files if not p.is_file()]
+        if missing:
+            _die(f"--file 不存在: {', '.join(missing)}", "检查路径后重试, 或不带 --file 读本轮 inbox")
+        path_run = _run_of_file(files[0], batch_dir)
+        if path_run is None:
+            run_no = _current_run_no(ledger["runs"])
+        else:
+            run_no = path_run
+            run_source = "--file 路径"
+    else:
+        run_no = _current_run_no(ledger["runs"])
+
+    run_key = f"r{run_no}"
+    existing_run = ledger["runs"].get(run_key)
+    if isinstance(existing_run, dict) and existing_run.get("void"):
+        _die(f"{run_key} 本轮已作废, 不得再收件", "先跑 review.dispatch 开新轮")
+    print(f"轮次: {run_key} (来源: {run_source})")
+    if not args.file:
+        inbox = batch_dir / run_key / "inbox"
+        files = sorted(inbox.glob("findings-*.json"))
+        if not files:
+            _die(
+                f"未找到收件: {inbox}/findings-<face>.json",
+                "让 reviewer 写收件文件(零发现也必须交 []), 或先跑 review.dispatch 建本轮目录",
+            )
+    inbox_dir = batch_dir / run_key / "inbox"
+    try:
+        (batch_dir / "control").mkdir(parents=True, exist_ok=True)
+        inbox_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        _die(f"批目录创建失败: {exc}", "检查 .review-cache/findings 权限后重试")
+
+    incoming: list[dict] = []
+    faces: list[str] = []
+    for path in files:
+        data = _read_json(path, f"收件 {path.name}")
+        if not isinstance(data, list):
+            _die(f"收件 {path.name} 必须是 JSON 数组(零发现交 [])", "按 skill 第 4 步 schema 重写收件")
+        face = _flat(_face_of(path))  # 文件名不可信: 写 runs.faces 与打印前先单行化
+        if face not in faces:
+            faces.append(face)
+        for idx, item in enumerate(data, 1):
+            incoming.append(_normalize(item, path, idx, face))
+
+    run = ledger["runs"].setdefault(run_key, {"kind": "review", "faces": [], "void": False})
+    if not isinstance(run.get("faces"), list):
+        run["faces"] = []
+    for face in faces:
+        if face not in run["faces"]:
+            run["faces"].append(face)
+    run.setdefault("void", False)
+
+    working: list[dict] = ledger["findings"]
+    touched: list[dict] = []
+    merges = new_count = 0
+    for rec in incoming:
+        # 合并键 = (run, file, quote) 精确全等: 只在同一轮内合并(分面档 2-3 个面看同一棵树,
+        # 行号本就一致); 跨轮各成一条 —— 复评应核对闭合而不重报, 真重报则记 dup_of 并照实计数。
+        hit = next(
+            (
+                f
+                for f in working
+                if f.get("run") == run_key
+                and f.get("file") == rec["file"]
+                and f.get("quote") == rec["quote"]
+            ),
+            None,
+        )
+        if hit is not None:
+            # merged 记"并列条数": 只在新信息进来时 +1, 同件重放(重试)不虚增
+            changed = False
+            if _SEV_RANK.get(rec["severity"], 99) < _SEV_RANK.get(str(hit.get("severity")), 99):
+                hit["severity"] = rec["severity"]
+                changed = True
+            if rec["line"] < int(hit.get("line", rec["line"])):
+                hit["line"] = rec["line"]
+                changed = True
+            before = len(hit.get("claims") or [])
+            _merge_claims(hit.setdefault("claims", []), rec["claims"])
+            if len(hit["claims"]) > before:
+                changed = True
+            if not hit.get("fix") and rec["fix"]:
+                hit["fix"] = rec["fix"]
+                changed = True
+            if hit.get("relevance") != "相关" and rec["relevance"] == "相关":
+                hit["relevance"] = "相关"
+                changed = True
+            merged_faces = str(hit.get("face", "")).split("|")
+            if rec["face"] not in merged_faces:
+                hit["face"] = f"{hit.get('face')}|{rec['face']}" if hit.get("face") else rec["face"]
+                changed = True
+            if changed:
+                hit["merged"] = int(hit.get("merged", 1)) + 1
+            merges += 1
+            if hit not in touched:
+                touched.append(hit)
+        else:
+            # 跨轮同 (file, quote) 不合并: 新条目入当前 run, 用 dup_of 留一条追溯线索
+            # (不参与任何计数), 避免把活轮重报并回已作废的旧轮后被永久排除。
+            dup = next(
+                (
+                    f
+                    for f in working
+                    if f.get("file") == rec["file"] and f.get("quote") == rec["quote"] and f.get("id")
+                ),
+                None,
+            )
+            new = {
+                "id": None,
+                "run": run_key,
+                "face": rec["face"],
+                "merged": 1,
+                "file": rec["file"],
+                "line": rec["line"],
+                "quote": rec["quote"],
+                "severity": rec["severity"],
+                "claims": list(rec["claims"]),
+                "relevance": rec["relevance"],
+                "fix": rec["fix"],
+            }
+            if dup is not None:
+                new["dup_of"] = dup["id"]
+            working.append(new)
+            touched.append(new)
+            new_count += 1
+
+    ids = [
+        int(m.group(1))
+        for f in working
+        if isinstance(f.get("id"), str)
+        for m in [re.fullmatch(r"F(\d+)", f["id"])]
+        if m
+    ]
+    next_id = 1 + max(ids, default=0)
+    for finding in working:
+        if not finding.get("id"):
+            finding["id"] = f"F{next_id}"
+            next_id += 1
+
+    passed = refuted = 0
+    for finding in touched:
+        ok, reason = _verify_finding(finding, root, args.window)
+        finding["verdict"] = {
+            "state": "pass" if ok else "refute",
+            "reason": reason,
+            "at": _now(),
+        }
+        label = (
+            f"{finding['id']} {_flat(finding['file'])}:{_flat(finding['line'])} "
+            f"[{_flat(finding['severity'])}]"
+        )
+        print(f"[{'PASS' if ok else 'REFUTE'}] {label} {_flat(reason)}")
+        if ok:
+            passed += 1
+        else:
+            refuted += 1
+
+    _write_ledger(ledger_path, ledger)
+    # 裁剪放在台账写盘成功之后: 契约错误/引文校验前失败的 rc=2 路径不得删任何旧批目录。
+    if new_batch:
+        _prune_batches(_findings_root(root), anchor12)
+    print(
+        f"汇总: 收件 {len(incoming)} 条 / 新增 {new_count} 条 / 合并 {merges} 次 / "
+        f"通过 {passed} / 弃 {refuted}(轮 {run_key}, 面 {'+'.join(faces) if faces else '无'})"
+    )
+    print(f"台账: {_flat(ledger_path)}")
+    if refuted:
+        print("被弃条目仍入账(verdict=refute), 不进入 修/入池 计数; 加 --strict 可让本命令 rc=1")
+    return 1 if refuted and args.strict else 0
+
+
+# --------------------------------------------------------------------------- disp
+
+
+def cmd_disp(args: argparse.Namespace) -> int:
+    root = _resolve_root(args.root, require_git=False)
+    anchor12, _ = _resolve_batch(root, args.batch)
+    ledger_path = _ledger_path(root, anchor12)
+    ledger = _load_ledger(ledger_path, create=False)
+    by_id = {f.get("id"): f for f in ledger["findings"] if f.get("id")}
+
+    updates: list[tuple[dict, str]] = []
+    for spec in args.set:
+        if "=" not in spec:
+            _die(f"--set 条目缺 '=': {spec}", "按 --set F3=fix F5=issue 的形式传")
+        fid, state = (part.strip() for part in spec.split("=", 1))
+        if state not in DISPOSITIONS:
+            _die(
+                f"--set {fid} 的 disposition 非法: {state!r}",
+                f"改用 {'|'.join(DISPOSITIONS)} 之一",
+            )
+        finding = by_id.get(fid)
+        if finding is None:
+            _die(f"未知 finding id: {fid}", "先跑 commands run review.findings.ingest, 并按台账里的 id 裁决")
+        updates.append((finding, state))
+
+    at = _now()
+    for finding, state in updates:
+        finding["disposition"] = {"state": state, "note": args.note or "", "at": at}
+        note = f" note={_flat(args.note)}" if args.note else ""
+        print(f"{finding['id']} disposition={state}{note}")
+
+    _write_ledger(ledger_path, ledger)
+    print(f"汇总: 回写 {len(updates)} 条裁决(台账 {_flat(ledger_path)})")
+    return 0
+
+
+# --------------------------------------------------------------------------- brief
+
+
+def _rel(root: Path, path: Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _finding_bullet(finding: dict) -> str:
+    claims = " | ".join(_flat(c) for c in (finding.get("claims") or []))
+    return (
+        f"- {finding.get('id')} {_flat(finding.get('file'))}:{_flat(finding.get('line'))} "
+        f"[{_flat(finding.get('severity'))}] {claims} | 修法: {_flat(finding.get('fix') or '')}"
+    )
+
+
+def _brief_text(
+    form: str,
+    root: Path,
+    anchor12: str,
+    ledger_path: Path,
+    run_dir: Path,
+    ledger: dict,
+    run_no: int,
+) -> str:
+    anchor_rev = ledger.get("anchor") if re.fullmatch(r"[0-9a-f]{40}", str(ledger.get("anchor") or "")) else "HEAD"
+    # 作废轮的发现不进入任何下游清单(与 counts 只数非 void run 同口径)
+    live = {
+        key for key, run in ledger.get("runs", {}).items()
+        if isinstance(run, dict) and not run.get("void")
+    }
+    findings = [
+        f for f in ledger["findings"] if isinstance(f, dict) and f.get("run") in live
+    ]
+    passed = [f for f in findings if _state_of(f.get("verdict")) == "pass"]
+    if form == "fix":
+        selected = [f for f in passed if _state_of(f.get("disposition")) == "fix"]
+        scope = "只修 disposition=fix 且 verdict=pass 的条目; 不扩面, 不改无关文件。"
+    elif form == "verify":
+        # 存活 = 未被显式 drop 的 pass 条目(未裁决也算存活, 不替 agent 猜)
+        selected = [f for f in passed if _state_of(f.get("disposition")) != "drop"]
+        scope = "只答上轮存活发现是否闭合 + 增量 diff 里的新问题; 不重开全批清单。"
+    else:
+        selected = passed
+        scope = "只报新增改动里的新问题, 并校验上轮发现未被回退; 不重抄上轮清单正文。"
+
+    lines = [
+        f"# 评审下游单: {form} (批 {anchor12} / r{run_no})",
+        "",
+        "## 读这些文件",
+        f"- 台账(唯一权威, 不要手抄 JSON): {_rel(root, ledger_path)}",
+        f"- 本轮收件面: {_rel(root, run_dir / 'inbox')}/",
+        f"- 本单: {_rel(root, run_dir / f'brief-{form}.md')}",
+        "",
+        "## 清单",
+        scope,
+        "",
+    ]
+    lines.extend([_finding_bullet(f) for f in selected] or ["(清单为空)"])
+    lines += [
+        "",
+        "## diff 取法",
+        f"- 全批: git -c core.quotepath=off diff {anchor_rev} -- .",
+        "- 增量 diff: 先 git status --porcelain 取本轮改动路径, 再 "
+        f"git -c core.quotepath=off diff {anchor_rev} -- <改动路径>",
+        "",
+        "## 纪律",
+    ]
+    if form == "fix":
+        lines += [
+            "- 只改清单内文件; 不提交, 不跑 pytest/uv; 单条命令预期 <= 2 分钟。",
+            "- 不碰 config.yml / auto-qb-data/(红线); 不重命名或删除清单外文件。",
+        ]
+    else:
+        lines += [
+            f"- 只读: 除 {_rel(root, run_dir / 'inbox')}/ 内文件外不得写任何文件; 零发现也必须交 []。",
+            "- 不提交; 不跑 pytest/uv; 单条命令预期 <= 2 分钟; 不碰 config.yml / auto-qb-data/。",
+            f"- findings 交件: {_rel(root, run_dir / 'inbox')}/findings-<face>.json",
+        ]
+    lines += [
+        "",
+        "## 回报格式",
+        "- 正文只回一行摘要; findings 正文只落收件文件, 不贴进回报。",
+    ]
+    if form == "fix":
+        lines.append("- 例: 修复 3 条 / 仍存 0 条 / 新增 0 条")
+    else:
+        lines.append("- 例: 闭合 2 / 未闭合 1 / 新增 0")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_brief(args: argparse.Namespace) -> int:
+    root = _resolve_root(args.root, require_git=False)
+    anchor12, _ = _resolve_batch(root, args.batch)
+    batch_dir = _batch_dir(root, anchor12)
+    ledger_path = _ledger_path(root, anchor12)
+    ledger = _load_ledger(ledger_path, create=False)
+    run_no = _current_run_no(ledger["runs"])  # 落当前轮, 不预开 r<N+1>
+    run_key = f"r{run_no}"
+    current_run = ledger["runs"].get(run_key)
+    if isinstance(current_run, dict) and current_run.get("void"):
+        _die(f"{run_key} 本轮已作废, 不得写入 brief", "先跑 review.dispatch 开新轮")
+    run_dir = batch_dir / run_key
+    text = _brief_text(args.for_, root, anchor12, ledger_path, run_dir, ledger, run_no)
+    out = run_dir / f"brief-{args.for_}.md"
+    try:
+        _atomic_write_text(out, text)
+    except OSError as exc:
+        _die(f"brief 写入失败: {exc}", "检查批目录权限后重试")
+    print(_flat(out))
+    return 0
+
+
+# --------------------------------------------------------------------------- counts
+
+
+def cmd_counts(args: argparse.Namespace) -> int:
+    root = _resolve_root(args.root, require_git=False)
+    anchor12, _ = _resolve_batch(root, args.batch)
+    ledger = _load_ledger(_ledger_path(root, anchor12), create=False)
+
+    runs = ledger["runs"]
+    live = {
+        key: run
+        for key, run in runs.items()
+        if _run_no(key) >= 0 and isinstance(run, dict) and not run.get("void")
+    }
+    if not live:
+        print("[FAIL] 本批没有有效的 review/rereview run, 拒出计数", file=sys.stderr)
+        print("下一步: 先跑 review.dispatch 与 review.findings.ingest 建出非 void 轮", file=sys.stderr)
+        return 1
+    # fail-closed: 任一非 void 轮的 post 不是 pass|unverified 就拒出(含缺失与 anomaly 态翻转);
+    # 只放行"整批都验过"的台账, 不猜某一轮可以跳过。
+    bad_posts = [
+        (key, _verify_post_state(live[key]))
+        for key in sorted(live, key=_run_no)
+        if _verify_post_state(live[key]) not in VERIFY_PASS_STATES
+    ]
+    if bad_posts:
+        shown = ", ".join(f"{key}({state or '缺失'})" for key, state in bad_posts)
+        print(
+            f"[FAIL] 本批非 void 轮的 verify.post 不是 pass|unverified: {shown}, 拒出计数",
+            file=sys.stderr,
+        )
+        print(
+            "下一步: 先跑 commands run review.dispatch.verify --phase post 取得 PASS/unverified 后重试",
+            file=sys.stderr,
+        )
+        return 1
+
+    findings = [f for f in ledger["findings"] if f.get("run") in live]
+    total = len(findings)
+    passed = sum(1 for f in findings if _state_of(f.get("verdict")) == "pass")
+    fixing = sum(
+        1
+        for f in findings
+        if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "fix"
+    )
+    pooled = sum(
+        1
+        for f in findings
+        if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "issue"
+    )
+    rounds = sum(1 for run in live.values() if run.get("kind") in ROUND_KINDS)
+
+    if not (fixing + pooled <= passed <= total):
+        print(
+            f"[FAIL] 计数自洽性不成立: 修 {fixing} + 入池 {pooled} <= 检P {passed} <= 检T {total}",
+            file=sys.stderr,
+        )
+        print("下一步: 检查台账 verdict/disposition 是否被手改后重试", file=sys.stderr)
+        return 1
+    print(f"修 {fixing} / 入池 {pooled} / 检 {passed}/{total} / 轮 {rounds}")
+    return 0
+
+
+# --------------------------------------------------------------------------- main
+
+
+def main(argv: list[str] | None = None) -> int:
+    class _Parser(argparse.ArgumentParser):
+        # 用法错误一律给一行下一步(与 _die 口径一致); 子解析器默认继承本类。
+        def error(self, message: str) -> None:
+            self.print_usage(sys.stderr)
+            print(f"[FAIL] {message}", file=sys.stderr)
+            print("下一步: 用 --help 查看 ingest / disp / brief / counts 的用法", file=sys.stderr)
+            raise SystemExit(2)
+
+    parser = _Parser(description="评审交接 findings 台账: ingest / disp / brief / counts")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_ingest = sub.add_parser("ingest", help="收 reviewer 交件: 校验+赋号+合并去重+引文校验回写 verdict")
+    p_ingest.add_argument("--file", action="append", metavar="JSON", help="收件路径(可重复); 缺省读 r<N>/inbox/findings-*.json")
+    p_ingest.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
+    p_ingest.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
+    p_ingest.add_argument(
+        "--window", type=_window_arg, default=DEFAULT_WINDOW,
+        help=f"引文行号邻近窗口(1..{MAX_WINDOW}, 默认 {DEFAULT_WINDOW})",
+    )
+    p_ingest.add_argument("--strict", action="store_true", help="存在 REFUTE 时 rc=1")
+
+    p_disp = sub.add_parser("disp", help="裁决回写 disposition")
+    p_disp.add_argument(
+        "--set", nargs="+", action="extend", required=True, metavar="ID=STATE", help="F3=fix F5=issue [F7=drop]"
+    )
+    p_disp.add_argument("--note", default="", help="本次裁决备注(落 disposition.note)")
+    p_disp.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
+    p_disp.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
+
+    p_brief = sub.add_parser("brief", help="生成下游 prompt 文件 r<N>/brief-<for>.md")
+    p_brief.add_argument("--for", dest="for_", choices=BRIEF_FORMS, required=True, help="fix / verify / rereview")
+    p_brief.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
+    p_brief.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
+
+    p_counts = sub.add_parser("counts", help="输出 trailer 五个值(修/入池/检P-T/轮)")
+    p_counts.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
+    p_counts.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
+
+    args = parser.parse_args(argv)
+    handlers = {"ingest": cmd_ingest, "disp": cmd_disp, "brief": cmd_brief, "counts": cmd_counts}
+    return handlers[args.cmd](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

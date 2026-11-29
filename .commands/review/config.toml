@@ -15,6 +15,30 @@ timeout = 120
 when    = "code-review skill 第 5 步 产出裁决：reviewer 交回 findings JSON 后、采信任何一条之前"
 note    = "--findings <json文件|-> 必填（- 指 stdin），--root 可指定仓库根（默认 cwd）。逐条校验：字段齐全（file/line/quote/severity/claim/relevance/fix）、severity/relevance 枚举合法、quote 与源码逐字比对（单行内连续片段 ≥4 字符，行号允许 ±3 邻近，--window 可调）。REFUTE 的发现直接弃、不复核；rc=0 全部通过 / rc=1 存在被弃条目 / rc=2 用法或环境错误。存量评审 R4 用法：--root <快照目录>（路线会话的 review.lane.start 产物），引文对快照逐字比对"
 
+[tasks."review.findings.ingest"]
+run     = ["uv run python .commands/review/scripts/review_handoff.py ingest <args>"]
+timeout = 120
+when    = "code-review 交接链第 6 步：verify post 通过后，收 reviewer 写在 r<N>/inbox/ 的 findings"
+note    = "批键机械派生：.review-cache/snapshot.json 末条记录的 anchor 前 12 位（缺失/不可解析/空记录 rc=2 并提示先跑 review.pack；--batch 可显式指定 12 位或唯一前缀，多匹配按锚点歧义 rc=2）。缺省读 <批>/r<N>/inbox/findings-*.json，N = 台账 runs 里的当前轮（最大编号，不新建；runs 为空时建 r1）—— 分面档同轮多次交件都落同一轮，--file 落在 r<N>/inbox/ 下时按路径定轮并回显。收件零发现也必须交 []。处理：校验字段/枚举（rc=2）-> 赋 id F1..Fn -> 按 (run, file, quote) 合并去重（同轮分面才合并；跨轮同引文各成一条并记 dup_of）-> 复用 review_pack._verify 做引文校验并回写 verdict（pass/refute 带 at）-> 打印逐条 PASS/REFUTE 与汇总。台账不存在时建账（runs 为空，不伪造 verify）。REFUTE 仍入账但不进 修/入池；--strict 时存在 REFUTE 则 rc=1"
+
+[tasks."review.findings.disp"]
+run     = ["uv run python .commands/review/scripts/review_handoff.py disp <args>"]
+timeout = 120
+when    = "code-review 交接链第 7 步：主 agent 读完台账做相关性/severity 裁决之后"
+note    = "--set F3=fix F5=issue [F7=drop] 必填（多个值一次给），disposition.state 只认 fix|issue|drop|nit；--note 写进同批每条 disposition.note；--batch 省略时按 snapshot.json 派生。未知 finding id 或非法枚举 rc=2（并给下一步）。回写原子落盘（.tmp + replace），不改 verdict"
+
+[tasks."review.findings.brief"]
+run     = ["uv run python .commands/review/scripts/review_handoff.py brief <args>"]
+timeout = 120
+when    = "code-review 交接链：post PASS 且裁决完成后，给修复/定点核验/复评子智能体生成 prompt 文件"
+note    = "--for fix|verify|rereview 必填，生成 <批>/r<N>/brief-<for>.md（N = 台账 runs 里的当前轮，与 ingest 同源，不另开轮），打印生成路径。三种形态分开：fix=待修清单+修法+纪律；verify=上轮存活发现+增量 diff，只答闭合与新问题；rereview=整批过滤 diff+只报新增+校验上轮未回退。内容含台账清单路径、增量 diff 取法、纪律、回报格式；子智能体读文件，不在 prompt 里看 JSON 正文"
+
+[tasks."review.findings.counts"]
+run     = ["uv run python .commands/review/scripts/review_handoff.py counts <args>"]
+timeout = 120
+when    = "写 Review: trailer 之前：取 修/入池/检P-T/轮 五个值，逐字粘贴不手算"
+note    = "输出一行 `修 N / 入池 N / 检 P/T / 轮 R`。派生规则单点在计划 26-11-29-0639 机件一：检T=入账条数（含 REFUTE），检P=verdict=pass 条数，修=disposition=fix 且 pass，入池=disposition=issue 且 pass，前四只数非 void run；轮=非 void 的 review+rereview run 计数（verify 与作废重派不计）。fail-closed：本批任一非 void run 的 verify.post 不是 pass|unverified（如缺失或 anomaly 态翻转）时 rc=1 拒出并给下一步，不降级手算；自洽性 修+入池 <= 检P <= 检T 不成立也 rc=1"
+
 [tasks."review.trace"]
 run     = ["python .commands/review/scripts/check_review_trace.py <args>"]
 timeout = 60

@@ -35,7 +35,7 @@ grilling 两轮九问收敛, 拍板 D1-D9 单点在计划 [26-11-29-0639](plans/
 
 | 步 | 内容 | 状态 |
 |---|---|---|
-| B1 | findings 台账(`ingest/disp/brief/counts`)+ 批次键解析 + 分面合并 + `counts` 五值派生与 post 闸 + 守阵 | Open |
+| B1 | findings 台账(`ingest/disp/brief/counts`)+ 批次键解析 + 分面合并 + `counts` 五值派生与 post 闸 + 守阵 | Done (2026-11-29) |
 | B2 | 派遣单生成(两面目录 + 三基线 + 外部锚 + 三态判定)+ `verify --phase pre\|post` 四条判红条件 | Open |
 | B3 | SKILL 改写: ③④⑤⑦ + 只读契约收窄到 inbox + 防挂死纪律入单 + 反模式两条 | Open |
 | B4 | 坑档与口径回写(placeholder 坑补仓库内落点 / 新增「先修后验」坑 / 旧口径同改) | Open |
@@ -60,3 +60,14 @@ grilling 两轮九问收敛, 拍板 D1-D9 单点在计划 [26-11-29-0639](plans/
 - post 幂等(比对前剥离本 run 的 `verify.*`), 否则重跑把合法轮判死。
 
 **流程偏差自记(重要)**: 前两轮是「先修后验」—— 拿到发现直接改文档, 之后再跑 `review.check`, 于是 r1 与 r2 的引文 19/20 与 13/13 全部 REFUTE(不是幻觉引文, 是引文所在文本已被改掉)。按 ⑤ 口径这些条目不进 `修` 数, 因此实际处置 45 条而 trailer 只能报 13 —— 这条偏差正是本单要机械化掉的失效模式(收到即校验, 不给"先修"留窗口)。
+
+### R2 · B1 台账内核 (2026-11-29)
+
+委派实现子智能体落地 `.commands/review/scripts/review_handoff.py`(约 880 行, ingest/disp/brief/counts 四子命令)+ `.commands/review/config.toml` 四个 task + `test_review_pkg.py` 守阵; 包内测试实测全绿(见 kb.baseline)。
+
+评审三轮: 分面 2 个代理(主逻辑面 8 条 / 测试与配置面 5 条, 13/13 引文过检) -> 复评 2 major -> 二次复评零发现。改出的三处实质修正:
+- void 轮拒收: 当前轮已作废时 ingest/brief 一律 rc=2, 否则收件静默消失在计数外。
+- `--batch` 12 位 hex 不再静默建目录(拼错一位曾可触发裁剪删旧批), prune 移到写账之后, 失败路径零副作用。
+- 合并键由 `(file, quote)` 改判 `(run, file, quote)`(计划 R6 同步): 跨轮合并会把活轮重报并入已 void 旧轮, 且"line 取较小者"与 ±3 窗口在跨轮场景直接冲突; 跨轮同引文改各成一条并记 `dup_of`。
+
+自记第二个偏差(**同一坑复发**): 复评那 2 条 major 又是先修后验, 未取得引文凭证 —— 与 R1 同因同果, 说明"收到发现立刻跑 check"这条纪律靠自觉守不住, 正是 B1 造的工具要接管的事。

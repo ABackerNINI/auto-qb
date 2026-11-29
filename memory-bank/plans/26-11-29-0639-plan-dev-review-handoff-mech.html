@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="dev-review-handoff-mech">
 <meta name="doc-status" content="Open">
 <meta name="doc-added" content="26-11-29-0639">
-<meta name="doc-updated" content="26-11-29-0719">
+<meta name="doc-updated" content="26-11-29-0817">
 <meta name="doc-refs" content="memory-bank/tasks/26-11-29-dev-review-handoff-mech.md">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>评审交接机械化: findings 台账 + 派遣单 + 三钉机检</h1>
 <p class="lede">本篇只回答: 怎么把「评审产出在 agent 之间搬几次」变成「落一次盘、全程引用路径、判据机检」—— reviewer 直写 inbox, 主 agent 零抄 JSON, 修复与核验子智能体收包只收路径, 开工三钉与只读契约由派遣单加一条 verify 命令机检。</p>
 <div class="meta">
-  <b>doc-added</b> 26-11-29-0639 · <b>doc-updated</b> 26-11-29-0719 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-11-29-0639 · <b>doc-updated</b> 26-11-29-0817 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling（2026-11-29）, 用户逐项拍板 Q1-Q9（第一轮五问 + 第二轮四问, 全部按推荐）
 </div>
 
@@ -142,7 +142,7 @@
       "disposition": { "state": "fix", "note": "", "at": "26-11-29-0715" } }
   ]
 }</code></pre>
-<p>口径: 台账是<b>单一累积件</b>(跨轮不分裂), 每条 finding 用 <code>run</code> 归属轮次, 每个 run 带 <code>kind</code>(<code>review</code> 首轮评审 / <code>rereview</code> 复评 / <code>verify</code> 定点核验)与 <code>void</code> 作废标 —— 「整轮作废」由此有机械落点, 不是一句口号。原始件沿用 ⑤ schema 的单值 <code>claim</code>, 入账归一成 <code>claims</code> 数组(<code>merged=N</code> 记并列条数)。<code>verdict.state</code> 只有 <code>pass</code>/<code>refute</code>(引文校验写, agent 不填), <code>disposition.state</code> 只有 <code>fix</code>/<code>issue</code>/<code>drop</code>/<code>nit</code>(裁决写), 都带 <code>at</code> 时间戳。<b>五个值的派生规则</b>(一律现算不落盘, 落了就是第二个口径): <code>检 T</code> = 入账条数(含 REFUTE); <code>检 P</code> = <code>verdict=pass</code> 条数; <code>修</code> = <code>disposition=fix</code> 且 <code>verdict=pass</code> 的条数; <code>入池</code> = <code>disposition=issue</code> 且 <code>verdict=pass</code> 的条数; 四者都只数<b>非 void</b> run。这样 <code>修+入池 ≤ P ≤ T</code> 恒成立(把四值写成同一条"findings 计数"会让 修+入池 等于 2T, 与闸门 <code>P ≥ 修+入池</code> 结构性冲突)。<code>轮</code> = 非 void 的 <code>review</code>+<code>rereview</code> run 数(<code>verify</code> 与作废重派不计) —— 轮是<b>计数</b>不是求和量。<b>分面合并键 = <code>(file, quote)</code> 精确全等</b>, 刻意不带 <code>line</code>: 引文校验允许 ±3 行漂移, 两面报同一处时行号可能差 1–3, 带上 line 会漏合并并重复计数; 命中即合一条, severity 取高、<code>claims</code> 并列、<code>line</code> 取较小者。代价(极少见)是同一行同一引文的两个真不同问题会并成一条 —— 由 <code>claims</code> 并列 + 裁决可见承担, 不靠拆条表达。</p>
+<p>口径: 台账是<b>单一累积件</b>(跨轮不分裂), 每条 finding 用 <code>run</code> 归属轮次, 每个 run 带 <code>kind</code>(<code>review</code> 首轮评审 / <code>rereview</code> 复评 / <code>verify</code> 定点核验)与 <code>void</code> 作废标 —— 「整轮作废」由此有机械落点, 不是一句口号。原始件沿用 ⑤ schema 的单值 <code>claim</code>, 入账归一成 <code>claims</code> 数组(<code>merged=N</code> 记并列条数)。<code>verdict.state</code> 只有 <code>pass</code>/<code>refute</code>(引文校验写, agent 不填), <code>disposition.state</code> 只有 <code>fix</code>/<code>issue</code>/<code>drop</code>/<code>nit</code>(裁决写), 都带 <code>at</code> 时间戳。<b>五个值的派生规则</b>(一律现算不落盘, 落了就是第二个口径): <code>检 T</code> = 入账条数(含 REFUTE); <code>检 P</code> = <code>verdict=pass</code> 条数; <code>修</code> = <code>disposition=fix</code> 且 <code>verdict=pass</code> 的条数; <code>入池</code> = <code>disposition=issue</code> 且 <code>verdict=pass</code> 的条数; 四者都只数<b>非 void</b> run。这样 <code>修+入池 ≤ P ≤ T</code> 恒成立(把四值写成同一条"findings 计数"会让 修+入池 等于 2T, 与闸门 <code>P ≥ 修+入池</code> 结构性冲突)。<code>轮</code> = 非 void 的 <code>review</code>+<code>rereview</code> run 数(<code>verify</code> 与作废重派不计) —— 轮是<b>计数</b>不是求和量。<b>分面合并键 = <code>(run, file, quote)</code> 精确全等</b>, 刻意不带 <code>line</code>: 引文校验允许 ±3 行漂移, 两面报同一处时行号可能差 1–3, 带上 line 会漏合并并重复计数; 命中即合一条, severity 取高、<code>claims</code> 并列、<code>line</code> 取较小者。<b>带 <code>run</code> 是 B1 实现轮实测改判</b>(原文只写 <code>(file, quote)</code>): 跨轮合并会把活轮重报的条目并回已被 <code>void</code> 的旧轮而永久不进计数, 且"line 取较小者"与 ±3 窗口在跨轮场景直接冲突(修复把引文推到 +N 后重报会被旧行号判 REFUTE); 同轮内(分面 2–3 个面看同一棵树)行号一致, 不存在这两个问题。跨轮同引文各成一条并记 <code>dup_of</code>, 由复评核对闭合而不是重报。代价(极少见)是同一行同一引文的两个真不同问题会并成一条 —— 由 <code>claims</code> 并列 + 裁决可见承担, 不靠拆条表达。</p>
 
 <h3>机件二: 派遣单(取代 ④ 三件套)</h3>
 <p><code>review.dispatch</code> 一次成文, 内容包括: 只读契约(含 inbox 例外)、三钉值、<b>脚本判定的分支态三态</b>(远端/本地/离线, 取代 reviewer 自己判)、安全敏感面与红线、可评文件清单、diff 取法、不报清单、findings schema、<b>inbox 目录的绝对路径</b>、指路四件、<b>可直接复制的裸 <code>python</code> 自检命令行</b>, 外加坑档要求"另走流程"才能固化的防挂死纪律(纯静态审读、禁 pytest/uv、任何命令预期 ≤2 分钟)。它同时干四件机械活:</p>
@@ -228,7 +228,7 @@
   <tr><td>D6</td><td>派遣单取代 ④ 三件套; 防挂死纪律(纯静态 / 禁 pytest·uv / 命令 ≤2 分钟)随之入单</td></tr>
   <tr><td>D7</td><td>post 只读证明 = <b>四条判红条件</b>(<code>base_hash</code> 变 / 控制面与 <code>--control-manifest</code> 外部锚不符 / 相对 <code>status.txt</code> 的可评面新路径或指纹变 / 相对 <code>cache.txt</code> 的 <code>.review-cache</code> 全树变化) + HEAD 硬判 + 态翻转打异常行; 记账·生成物面变化放行但打印; <b>不用工作树 tree hash</b>(会误杀主 agent 记账写入); 越界判红时 <b>verify 自己原子写 <code>void</code></b>、主 agent 停手交用户裁决回退, agent 不自动回退; 远端正常推进只报告不判红; 输出三态(PASS / STOP / 无法核实 rc=0)</td></tr>
   <tr><td>D8</td><td>inbox 生命周期: 每次派遣新开 <code>r&lt;N&gt;/</code>(不复用), <b>由 <code>dispatch</code> 建新批目录时按 mtime 裁到最近 20 个批目录</b>(执行点唯一); <code>snapshot.json</code> 的 <code>KEEP_ENTRIES=20</code> 数的是记录条数、不是批数, 两者不同口径不互引; 本批永不删</td></tr>
-  <tr><td>D9</td><td>分面档共享一张 <code>dispatch.md</code> 加面清单; findings 落 <code>findings-&lt;face&gt;.json</code>; 合并键 <b><code>(file, quote)</code></b> 精确全等(刻意不含 <code>line</code>: ±3 行漂移会让同一条漏合并), 取高 severity、<code>claims</code> 并列、<code>merged</code> 记数</td></tr>
+  <tr><td>D9</td><td>分面档共享一张 <code>dispatch.md</code> 加面清单; findings 落 <code>findings-&lt;face&gt;.json</code>; 合并键 <b><code>(run, file, quote)</code></b> 精确全等(不带 <code>line</code>: ±3 行漂移会让同一条漏合并; 带 <code>run</code>: 跨轮合并会与 void 轮和行号漂移冲突, R6 改判), 取高 severity、<code>claims</code> 并列、<code>merged</code> 记数, 跨轮同引文记 <code>dup_of</code></td></tr>
 </table>
 
 <h2><span class="no">§07</span>风险与对策</h2>
@@ -252,6 +252,7 @@
   <li><span class="tag">R3 · 26-11-29-0712</span> R3: 三轮复评 12 发现全修(1 blocker: 控制面基线若只存在 control 内则改完文件再改清单即自洽, 补 CONTROL-MANIFEST 外部锚由主 agent 持有; 5 major: ledger 写入序列写死、条件4 作用域收为缓存全树、void 由 verify 原子写、复评与核验也走 dispatch 开新 run、B2 补 HEAD 与 base_hash 用例; 6 minor: 裁剪用例、五值统一、三态输出、post 承接态翻转、pre 按面分文件、disp 与 brief 用例)</li>
   <li><span class="tag">R4 · 26-11-29-0716</span> R4: 四轮复评 9 发现全修(1 blocker: brief 落点撞条件4 判红面, 统一落 run 目录并在 post 后生成; 5 major: 五值派生规则把 修+入池=2T 的算术矛盾拆开、counts 闸认 unverified 免死结、post 幂等剥离本 run verify 字段、cache.txt 排除面与条件4 逐字对齐、B2 补 inbox 正例与幂等与缺失与复评轮用例; 3 minor)</li>
   <li><span class="tag">R5 · 26-11-29-0719</span> R5: 五轮复评 1 blocker 已修 —— 复评与定点核验的 brief 必然在 post 之前落在 run 根下, 原排除面只含 inbox 会让每轮复评恒判红; 排除面扩为 control/ + 本 run inbox/ + 本 run brief-*.md 三处, 与 cache.txt 定义逐字对齐, B2 补该正例</li>
+  <li><span class="tag">R6 · 26-11-29-0817</span> R6: B1 实现轮改判一条设计 —— 分面合并键由 (file, quote) 改为 (run, file, quote)(§03 机件一与 D9 同步): 跨轮合并会把活轮重报并入已 void 的旧轮而永久不计入, 且 line 取较小者与 ±3 窗口在跨轮场景冲突; 跨轮同引文改各成一条并记 dup_of</li>
 </ul>
 
 </div>

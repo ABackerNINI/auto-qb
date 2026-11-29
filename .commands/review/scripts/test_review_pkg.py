@@ -9,7 +9,7 @@
   一旦加载, 会把这里的 git 子进程记成越界 POPEN, 整卷红(那是执行方式错, 不是代码缺陷)。
 
 ## 测试计划
-- ConfigTomlTest      config.toml 可解析 + [pack].name == "review" + 十 task(review.pack/check/trace + review.lane 七子命令)必备键 + run 指向对应包内脚本(lane 系含子命令 token, trace 系裸 python) + 带 <args>
+- ConfigTomlTest      config.toml 可解析 + [pack].name == "review" + 十四 task(review.pack/check/trace + review.lane 七子命令 + review.findings 四子命令)必备键 + run 指向对应包内脚本(lane 系含子命令 token, trace 系裸 python, findings 系 review_handoff.py 含子命令 token) + 带 <args>
 - LaneManifestTest    提交在库的 manifest.json 结构守阵: coverage.ok=true + 批次 id 唯一且前缀==route + routes 映射一致 + 文件跨批不重 + 批内不重 + 全部路径在分层范围内(src 代码文件/scripts py, 无 vendor/test_*) + registry 键齐
 - LaneScriptTest      review_lane.py 无参 rc=2(无参无动作) + --help rc=0
 - LaneConfigTest      lane.toml 数据外置守阵(S7): 本仓真实配置可加载(路线/批次数钉值+depth 词表+批次前缀+路径形态仓库相对) + 指纹与在库 manifest 同源(矩阵搬家零漂移钉, 改矩阵须显式重生成 manifest) + 分层范围行为(伪树上 src/scripts 收、vendor/tests/根散件排除) + 引导性报错守阵表(rc=2 含指路文案): 缺文件/缺矩阵/TODO 占位/坏 depth + 坏 TOML/缺节/缺必填字段/scope 形态/矩阵形态(路线缺 id、id 重复、路线无批、批次前缀、批次 id 重复、exact/globs 全空或类型错) + 路径形态(lane_dir 绝对或含 ../././/尾斜杠等非常规段原串逐段拒/snapshot_root 含 / 或绝对)
@@ -28,6 +28,7 @@
 - BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值; generated_paths 优先 gen_all --list 清单(反斜杠归一)
 - TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基复评」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 30 过 31 红/触安全敏感面红/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与 `· 轮`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截)
 - TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 判红落在敏感面; 损坏缓存 → 闸门经 corrupt_record() 判「损坏」)
+- HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(verify 与作废重派不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / brief 三形态各生成一次并断言含台账清单路径、增量 diff 取法、回报格式(落当前轮) / brief 三形态按 disposition 分化(fix 只含 fix / verify 含 fix+未裁决不含 drop / rereview 含全部)且带「修法:」 / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪)
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ PKG = Path(__file__).resolve().parents[1]  # .commands/review/scripts/ -> .comma
 ROOT = PKG.parents[1]  # -> 仓库根
 SCRIPT = Path(__file__).with_name("review_pack.py")
 LANE_SCRIPT = Path(__file__).with_name("review_lane.py")
+HANDOFF_SCRIPT = Path(__file__).with_name("review_handoff.py")
 
 APP_V1 = "line one\nline two\nline three\n"
 # 基哈希测试 fixture: 14 行含一个空行(第 3 行), 供 config 漂移测试构造对 context / interHunkContext /
@@ -71,6 +73,17 @@ def _run_script(*args: str, cwd: Path | None = None, input: str | None = None) -
         errors="replace",
         cwd=cwd,
         input=input,
+    )
+
+
+def _run_handoff(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(HANDOFF_SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=cwd,
     )
 
 
@@ -152,6 +165,10 @@ class ConfigTomlTest(unittest.TestCase):
                 "review.lane.batch",
                 "review.lane.done",
                 "review.lane.smoke",
+                "review.findings.ingest",
+                "review.findings.disp",
+                "review.findings.brief",
+                "review.findings.counts",
             }
         )
         for tid, task in self.cfg["tasks"].items():
@@ -166,6 +183,10 @@ class ConfigTomlTest(unittest.TestCase):
                 # 提交闸门上的命令: 纯 stdlib, 必须用裸 python(uv/console-script 有 trampoline 坏掉的先例)
                 self.assertIn("check_review_trace.py", run_cmd, f"{tid} 应指向 check_review_trace.py: {run_cmd}")
                 self.assertTrue(run_cmd.startswith("python "), f"{tid} 应用裸 python: {run_cmd}")
+            elif tid.startswith("review.findings."):
+                self.assertIn("review_handoff.py", run_cmd, f"{tid} 应指向 review_handoff.py: {run_cmd}")
+                seg = tid.rsplit(".", 1)[-1]
+                self.assertIn(seg, run_cmd.split(), f"{tid} 的 run 应含子命令 {seg}: {run_cmd}")
             else:
                 self.assertIn("review_pack.py", run_cmd, f"{tid} 应指向 review_pack.py: {run_cmd}")
             self.assertIn("<args>", run_cmd)  # 引擎要求占位符才接参
@@ -2795,6 +2816,673 @@ class TraceGateTest(unittest.TestCase):
         proc = _run_trace(self.tmp, self._msg(msg))
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("[warn]", proc.stdout)
+
+
+class HandoffFindingsTest(unittest.TestCase):
+    """findings 台账内核(计划 26-11-29-0639 B1): 批键派生 / 合并去重 / 引文校验 / 裁决 / 计数。"""
+
+    ANCHOR = "0123456789abcdef0123456789abcdef01234567"
+    A12 = ANCHOR[:12]
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.app = self.root / "src" / "app.py"
+        self.app.parent.mkdir(parents=True)
+        self.app.write_text(
+            "line one\nline two\nline three\nline four\nline five\nline six\nline seven\nline eight\n",
+            encoding="utf-8",
+        )
+        self.batch = self.root / ".review-cache" / "findings" / self.A12
+        self.ledger_path = self.batch / "control" / "ledger.json"
+        self._write_snapshot(self.ANCHOR)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    # ---- fixture helpers
+
+    def _write_snapshot(self, anchor: str) -> None:
+        path = self.root / ".review-cache" / "snapshot.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({"entries": [{"anchor": anchor, "base_hash": "abc123abc123"}]}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    def _write_inbox(self, run: int, face: str, findings: list) -> Path:
+        inbox = self.batch / f"r{run}" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        path = inbox / f"findings-{face}.json"
+        path.write_text(json.dumps(findings, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def _finding(self, quote: str = "line two", line: int = 2, severity: str = "major",
+                 claim: str = "问题一句话", relevance: str = "相关", fix: str = "修法一句话") -> dict:
+        return {
+            "file": "src/app.py",
+            "line": line,
+            "quote": quote,
+            "severity": severity,
+            "claim": claim,
+            "relevance": relevance,
+            "fix": fix,
+        }
+
+    def _handoff(self, *args: str) -> subprocess.CompletedProcess:
+        return _run_handoff(*args, "--root", str(self.root))
+
+    def _ledger(self) -> dict:
+        return json.loads(self.ledger_path.read_text(encoding="utf-8"))
+
+    def _write_ledger(self, ledger: dict) -> None:
+        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def _set_post(self, run: str, state: str) -> None:
+        ledger = self._ledger()
+        ledger["runs"].setdefault(run, {"kind": "review", "faces": [], "void": False})
+        ledger["runs"][run]["verify"] = {"post": state}
+        self._write_ledger(ledger)
+
+    # ---- ingest
+
+    def test_first_ingest_creates_ledger_and_assigns_ids(self):
+        self._write_inbox(1, "正确性", [self._finding()])
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[PASS] F1 src/app.py:2 [major]", proc.stdout)
+        self.assertIn("汇总:", proc.stdout)
+
+        ledger = self._ledger()
+        self.assertEqual(ledger["anchor"], self.ANCHOR)
+        self.assertEqual(ledger["base_hash"], "abc123abc123")
+        run = ledger["runs"]["r1"]
+        self.assertEqual(run["kind"], "review")
+        self.assertEqual(run["faces"], ["正确性"])
+        self.assertFalse(run["void"])
+        self.assertNotIn("verify", run, "ingest 不得伪造 verify 字段(B2 才写)")
+
+        finding = ledger["findings"][0]
+        self.assertEqual(finding["id"], "F1")
+        self.assertEqual(finding["run"], "r1")
+        self.assertEqual(finding["merged"], 1)
+        self.assertEqual(finding["claims"], ["问题一句话"])
+        self.assertEqual(finding["verdict"]["state"], "pass")
+        self.assertTrue(finding["verdict"]["at"])
+        self.assertNotIn("disposition", finding)
+
+    def test_ingest_initializes_dispatch_shell_ledger(self):
+        # B2 dispatch 契约: 先建空台账(0 字节 / {} / 只写 findings=[])纳入 manifest,
+        # 初始化由首个 ingest 完成; 空壳不是损坏。
+        for content in ("", "{}", '{"findings": []}'):
+            with self.subTest(content=content):
+                shutil.rmtree(self.batch, ignore_errors=True)
+                self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+                self.ledger_path.write_text(content, encoding="utf-8")
+                self._write_inbox(1, "正确性", [self._finding()])
+                proc = self._handoff("ingest")
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                ledger = self._ledger()
+                self.assertEqual(ledger["anchor"], self.ANCHOR)
+                self.assertEqual(ledger["base_hash"], "abc123abc123")
+                self.assertIn("r1", ledger["runs"])
+                self.assertEqual(len(ledger["findings"]), 1)
+
+    def test_face_merge_keeps_higher_severity_and_parallel_claims(self):
+        # 同引文异 line(2 vs 5, 实际行 2 -> 漂移 3, 仍在 +-3 窗口)也必须合并成一条
+        self._write_inbox(1, "正确性", [self._finding(line=2, severity="minor", claim="A 视角")])
+        self._write_inbox(1, "安全", [self._finding(line=5, severity="blocker", claim="B 视角")])
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(proc.stdout.count("[PASS]"), 1, proc.stdout)
+
+        findings = self._ledger()["findings"]
+        self.assertEqual(len(findings), 1)
+        merged = findings[0]
+        self.assertEqual(merged["merged"], 2)
+        self.assertEqual(merged["severity"], "blocker")
+        self.assertCountEqual(merged["claims"], ["A 视角", "B 视角"])
+        self.assertEqual(merged["line"], 2)
+        self.assertEqual(merged["verdict"]["state"], "pass")
+
+    def test_distinct_quotes_are_kept_apart(self):
+        self._write_inbox(1, "正确性", [self._finding(), self._finding(quote="line six", line=6)])
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        findings = self._ledger()["findings"]
+        self.assertEqual([f["id"] for f in findings], ["F1", "F2"])
+        self.assertEqual(len({f["quote"] for f in findings}), 2)
+
+    def test_refute_is_recorded_and_counted(self):
+        bad = self._finding(quote="no such quote in app", claim="幻觉引文")
+        self._write_inbox(1, "正确性", [self._finding(), bad])
+        default = self._handoff("ingest")
+        self.assertEqual(default.returncode, 0, default.stdout + default.stderr)
+        self.assertIn("[REFUTE] F2", default.stdout)
+
+        strict = self._handoff("ingest", "--strict")
+        self.assertEqual(strict.returncode, 1, strict.stdout + strict.stderr)
+        ledger = self._ledger()
+        self.assertEqual([f["verdict"]["state"] for f in ledger["findings"]], ["pass", "refute"])
+
+        self._set_post("r1", "pass")
+        counted = self._handoff("counts")
+        self.assertEqual(counted.returncode, 0, counted.stderr)
+        # 检T 含 REFUTE, 检P 只数 pass: 两值可不等(P < T)
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 1/2 / 轮 1")
+
+    def test_empty_array_is_legal(self):
+        self._write_inbox(1, "正确性", [])
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("收件 0 条", proc.stdout)
+        self.assertEqual(self._ledger()["findings"], [])
+        self.assertIn("r1", self._ledger()["runs"])
+
+    def test_ingest_refuses_void_current_run(self):
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {"r1": {"kind": "review", "faces": [], "void": True}},
+            "findings": [],
+        })
+        before = self.ledger_path.read_bytes()
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("本轮已作废, 不得再收件", proc.stderr)
+        self.assertIn("先跑 review.dispatch 开新轮", proc.stderr)
+        self.assertEqual(self.ledger_path.read_bytes(), before, "拒绝路径不得改写台账")
+
+    def test_rejects_bad_fields_and_enums(self):
+        bad_enum = self._finding()
+        bad_enum["severity"] = "critical"
+        cases = [
+            ([bad_enum], "severity 非法"),
+            ({"file": "src/app.py"}, "必须是 JSON 数组"),
+            (["not-an-object"], "不是 JSON 对象"),
+            ([{"file": "src/app.py"}], "缺字段"),
+        ]
+        for payload, fragment in cases:
+            with self.subTest(fragment=fragment):
+                self._write_inbox(1, "正确性", payload)
+                proc = self._handoff("ingest")
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn(fragment, proc.stderr)
+                self.assertIn("下一步:", proc.stderr)
+                self.assertFalse(self.ledger_path.exists(), "契约错误不得写半条台账")
+
+    def test_explicit_file_ingest(self):
+        incoming = self.root / "incoming.json"
+        incoming.write_text(json.dumps([self._finding()], ensure_ascii=False), encoding="utf-8")
+        proc = self._handoff("ingest", "--file", str(incoming))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        ledger = self._ledger()
+        self.assertIn("r1", ledger["runs"])
+        self.assertEqual(ledger["findings"][0]["face"], "incoming")
+
+    def test_new_batch_prunes_to_20_and_keeps_itself(self):
+        findings_root = self.root / ".review-cache" / "findings"
+        findings_root.mkdir(parents=True, exist_ok=True)
+        for i in range(20):
+            stale = findings_root / f"old{i:02d}0000000"
+            stale.mkdir()
+            os.utime(stale, (1_000_000 + i, 1_000_000 + i))
+        self._write_inbox(1, "正确性", [self._finding()])
+        os.utime(self.batch, (1, 1))  # 本批 mtime 最旧也必须保留
+
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        dirs = sorted(p.name for p in findings_root.iterdir() if p.is_dir())
+        self.assertEqual(len(dirs), 20)
+        self.assertIn(self.A12, dirs)
+        self.assertNotIn("old000000000", dirs)  # 第二旧的 old01 保留, 最旧的 old00 被裁
+        self.assertIn("old010000000", dirs)
+
+    def test_failed_ingest_does_not_prune_old_batches(self):
+        findings_root = self.root / ".review-cache" / "findings"
+        findings_root.mkdir(parents=True, exist_ok=True)
+        for i in range(20):
+            (findings_root / f"old{i:02d}0000000").mkdir()
+        bad = self._finding()
+        bad["severity"] = "critical"  # 契约错误 -> _normalize 前失败, 不得裁剪
+        self._write_inbox(1, "正确性", [bad])
+        before = {p.name for p in findings_root.iterdir() if p.is_dir()}
+
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        after = {p.name for p in findings_root.iterdir() if p.is_dir()}
+        self.assertEqual(after, before, "rc=2 路径不得删任何旧批目录")
+        self.assertFalse(self.ledger_path.exists(), "rc=2 路径不得写台账")
+
+    def test_reingest_same_inbox_file_does_not_duplicate(self):
+        path = self._write_inbox(1, "正确性", [self._finding()])
+        self.assertEqual(self._handoff("ingest", "--file", str(path)).returncode, 0)
+        self.assertEqual(self._handoff("ingest", "--file", str(path)).returncode, 0)
+        findings = self._ledger()["findings"]
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["merged"], 1, "同件重放不虚增并列条数")
+
+    def test_two_face_ingests_share_current_run(self):
+        self._write_inbox(1, "正确性", [self._finding(quote="line two", claim="A 视角")])
+        first = self._handoff("ingest")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertIn("轮次: r1", first.stdout)
+
+        self._write_inbox(1, "安全", [self._finding(quote="line six", line=6, claim="B 视角")])
+        second = self._handoff("ingest")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn("轮次: r1", second.stdout, "分面第二次 ingest 必须落同一轮")
+
+        ledger = self._ledger()
+        self.assertEqual(sorted(ledger["runs"]), ["r1"], "同一轮不得拆成两条 run")
+        self.assertEqual(len(ledger["findings"]), 2)
+        self.assertEqual([f["id"] for f in ledger["findings"]], ["F1", "F2"])
+        self.assertEqual([f["merged"] for f in ledger["findings"]], [1, 1])
+
+        self._set_post("r1", "pass")
+        counted = self._handoff("counts")
+        self.assertEqual(counted.returncode, 0, counted.stderr)
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 2/2 / 轮 1")
+
+    def test_ingest_defaults_to_latest_existing_run_without_new_run(self):
+        self._write_inbox(1, "正确性", [self._finding()])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        # 模拟 B2 dispatch 先登记复评轮 r2(带 kind/verify); ingest 必须复用, 不新建 r3
+        ledger = self._ledger()
+        ledger["runs"]["r2"] = {"kind": "rereview", "faces": ["安全"], "void": False, "verify": {"post": "pass"}}
+        self._write_ledger(ledger)
+        self._write_inbox(2, "安全", [self._finding(quote="line six", line=6, claim="复评新发现")])
+
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("轮次: r2", proc.stdout)
+        ledger = self._ledger()
+        self.assertEqual(sorted(ledger["runs"]), ["r1", "r2"], "当前轮语义不得预开 r3")
+        self.assertEqual(ledger["runs"]["r2"]["kind"], "rereview", "已存在 run 的字段不被覆盖")
+        self.assertEqual(ledger["runs"]["r2"]["verify"]["post"], "pass")
+        self.assertEqual(ledger["findings"][-1]["run"], "r2")
+
+    def test_cross_round_same_quote_creates_second_entry_and_counts_both(self):
+        self._write_inbox(
+            1, "正确性", [self._finding(quote="line two", line=2, severity="minor", claim="R1 视角")]
+        )
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        ledger = self._ledger()
+        ledger["runs"]["r2"] = {"kind": "rereview", "faces": [], "void": False}
+        self._write_ledger(ledger)
+        self._write_inbox(
+            2, "安全", [self._finding(quote="line two", line=4, severity="major", claim="R2 视角")]
+        )
+
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        findings = self._ledger()["findings"]
+        self.assertEqual(len(findings), 2, "跨轮同 (file, quote) 各成一条, 不得合并")
+        first, second = findings
+        self.assertEqual((first["id"], first["run"], first["merged"]), ("F1", "r1", 1))
+        self.assertEqual((second["id"], second["run"], second["merged"]), ("F2", "r2", 1))
+        self.assertEqual(second["dup_of"], "F1", "跨轮重报只留追溯线索, 不并条目")
+        self.assertEqual(second["line"], 4, "新条目保留本轮行号, 不被旧行号取小")
+        self.assertEqual([f["verdict"]["state"] for f in findings], ["pass", "pass"])
+
+        self._set_post("r1", "pass")
+        self._set_post("r2", "pass")
+        counted = self._handoff("counts")
+        self.assertEqual(counted.returncode, 0, counted.stderr)
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 2/2 / 轮 2")
+
+    def test_live_re_report_is_not_merged_into_void_run(self):
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {
+                "r1": {"kind": "review", "void": True},
+                "r2": {"kind": "rereview", "void": False, "verify": {"post": "pass"}},
+            },
+            "findings": [
+                {
+                    "id": "F1", "run": "r1", "file": "src/app.py", "line": 2, "quote": "line two",
+                    "severity": "minor", "claims": ["旧轮条目"], "fix": "旧修法",
+                    "verdict": {"state": "pass"},
+                },
+            ],
+        })
+        self._write_inbox(
+            2, "安全", [self._finding(quote="line two", line=4, claim="活轮重报")]
+        )
+
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        findings = self._ledger()["findings"]
+        self.assertEqual(len(findings), 2)
+        live = findings[1]
+        self.assertEqual((live["id"], live["run"]), ("F2", "r2"))
+        self.assertEqual(live["dup_of"], "F1")
+
+        counted = self._handoff("counts")
+        self.assertEqual(counted.returncode, 0, counted.stderr)
+        # void 轮条目被排除, 活轮重报照实计数
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 1/1 / 轮 1")
+
+    def test_explicit_file_under_r2_lands_r2_and_brief_stays_current(self):
+        self._write_inbox(1, "正确性", [self._finding()])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        path = self._write_inbox(2, "安全", [self._finding(quote="line six", line=6, claim="R2 视角")])
+
+        proc = self._handoff("ingest", "--file", str(path))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("轮次: r2 (来源: --file 路径)", proc.stdout)
+        ledger = self._ledger()
+        self.assertEqual(sorted(ledger["runs"]), ["r1", "r2"])
+        self.assertEqual(ledger["findings"][-1]["run"], "r2")
+
+        # brief 落当前轮 r2, 不再预开到 r3
+        brief = self._handoff("brief", "--for", "verify")
+        self.assertEqual(brief.returncode, 0, brief.stdout + brief.stderr)
+        out = Path(brief.stdout.strip())
+        self.assertEqual(out.parent.name, "r2")
+        self.assertTrue(out.is_file())
+
+    # ---- counts 闸
+
+    def test_corrupted_ledger_stops_without_rewrite(self):
+        cases = [
+            ("not json", ("counts",), "不是合法 JSON"),
+            ('{"runs": {}, "findings": "oops"}', ("disp", "--set", "F1=fix"), "runs/findings 形态非法"),
+            ('{"runs": {"r1": "oops"}, "findings": []}', ("counts",), "runs.r1 不是对象"),
+        ]
+        for content, args, fragment in cases:
+            with self.subTest(fragment=fragment):
+                self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+                self.ledger_path.write_text(content, encoding="utf-8")
+                before = self.ledger_path.read_bytes()
+                proc = self._handoff(*args)
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("结构损坏", proc.stderr)
+                self.assertIn(fragment, proc.stderr)
+                self.assertEqual(self.ledger_path.read_bytes(), before, "损坏台账不得被改写")
+
+    def test_counts_refuses_when_only_run_is_void(self):
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {"r1": {"kind": "review", "void": True, "verify": {"post": "pass"}}},
+            "findings": [
+                {"id": "F1", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
+            ],
+        })
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "", "拒出时不得输出全 0 计数")
+        self.assertIn("没有有效的 review/rereview run", proc.stderr)
+
+    def test_counts_refuses_without_post_verdict(self):
+        self._write_inbox(1, "正确性", [self._finding()])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "")
+        self.assertIn("verify.post", proc.stderr)
+        self.assertIn("下一步:", proc.stderr)
+
+    def test_counts_refuses_if_any_live_run_lacks_post(self):
+        # 整批 fail-closed: 即使 r1 已 PASS, 新一轮 r2 尚无 post 也不得提前出数
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {
+                "r1": {"kind": "review", "void": False, "verify": {"post": "pass"}},
+                "r2": {"kind": "rereview", "void": False},
+            },
+            "findings": [
+                {"id": "F1", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
+            ],
+        })
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "")
+        self.assertIn("r2(缺失)", proc.stderr)
+
+    def test_counts_accepts_unverified_and_rejects_anomaly(self):
+        self._write_inbox(1, "正确性", [self._finding()])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        self._set_post("r1", "unverified")
+        self.assertEqual(self._handoff("counts").returncode, 0)
+        self._set_post("r1", "anomaly")
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+
+    def test_counts_requires_existing_ledger(self):
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("台账不存在", proc.stderr)
+        self.assertIn("ingest", proc.stderr)
+
+    def test_void_runs_do_not_enter_counts(self):
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {
+                "r1": {"kind": "review", "void": False, "verify": {"post": "pass"}},
+                # 作废轮既不进计数, 也不参与 post 闸(缺 verify 也不拦)
+                "r2": {"kind": "rereview", "void": True},
+            },
+            "findings": [
+                {"id": "F1", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
+                {"id": "F2", "run": "r2", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
+            ],
+        })
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "修 1 / 入池 0 / 检 1/1 / 轮 1")
+
+    def test_rounds_count_only_review_and_rereview(self):
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {
+                "r1": {"kind": "review", "void": False, "verify": {"post": "pass"}},
+                "r2": {"kind": "rereview", "void": True, "verify": {"post": "pass"}},
+                "r3": {"kind": "verify", "void": False, "verify": {"post": "pass"}},
+                "r4": {"kind": "rereview", "void": False, "verify": {"post": "PASS 26-11-29-0740"}},
+            },
+            "findings": [
+                {"id": "F1", "run": "r4", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
+            ],
+        })
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        # verify 轮与作废重派都不计; 只数 r1(rereview r4) 两轮
+        self.assertEqual(proc.stdout.strip(), "修 1 / 入池 0 / 检 1/1 / 轮 2")
+
+    def test_p_may_differ_from_t_and_fix_plus_pool_le_p(self):
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {"r1": {"kind": "review", "void": False, "verify": {"post": "pass"}}},
+            "findings": [
+                {"id": "F1", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
+                {"id": "F2", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "issue"}},
+                {"id": "F3", "run": "r1", "verdict": {"state": "refute"}, "disposition": {"state": "fix"}},
+            ],
+        })
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "修 1 / 入池 1 / 检 2/3 / 轮 1")
+
+    # ---- 批键
+
+    def test_anchor_ambiguity_is_rc2(self):
+        # 快照缺失 -> 提示先跑 review.pack
+        (self.root / ".review-cache" / "snapshot.json").unlink()
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("review.pack", proc.stderr)
+
+        # 记录为空 / 不可解析 -> 同样 rc=2 且提示先跑 review.pack
+        snapshot = self.root / ".review-cache" / "snapshot.json"
+        snapshot.write_text(json.dumps({"entries": []}), encoding="utf-8")
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("entries 为空", proc.stderr)
+        self.assertIn("review.pack", proc.stderr)
+
+        snapshot.write_text("not json", encoding="utf-8")
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("不可解析", proc.stderr)
+        self.assertIn("review.pack", proc.stderr)
+
+        # 末条 anchor 形状非法 -> 锚点歧义
+        self._write_snapshot("not-a-hex-anchor")
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("锚点歧义", proc.stderr)
+
+        # --batch 前缀多候选 -> 锚点歧义
+        findings_root = self.root / ".review-cache" / "findings"
+        (findings_root / "ab1111111111").mkdir(parents=True)
+        (findings_root / "ab2222222222").mkdir(parents=True)
+        proc = self._handoff("ingest", "--batch", "ab")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("锚点歧义", proc.stderr)
+
+    def test_batch_12hex_typo_is_refused_and_no_dir_created(self):
+        proc = self._handoff("ingest", "--batch", "deadbeefdead")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("批键不存在", proc.stderr)
+        self.assertIn("检查批键", proc.stderr)
+        bad_dir = self.root / ".review-cache" / "findings" / "deadbeefdead"
+        self.assertFalse(bad_dir.exists(), "拼错的 12 位批键不得静默新建批目录")
+
+        # 合法来源 (a): 批目录已存在(dispatch 预建) -> 放行
+        inbox = bad_dir / "r1" / "inbox"
+        inbox.mkdir(parents=True)
+        (inbox / "findings-x.json").write_text(
+            json.dumps([self._finding()], ensure_ascii=False), encoding="utf-8"
+        )
+        ok = self._handoff("ingest", "--batch", "deadbeefdead")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+    def test_batch_prefix_with_no_match_is_rc2(self):
+        proc = self._handoff("ingest", "--batch", "deadbeef")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("未匹配任何批目录", proc.stderr)
+
+    # ---- disp
+
+    def test_disp_writes_disposition_and_note(self):
+        self._write_inbox(1, "正确性", [self._finding(), self._finding(quote="line six", line=6)])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        proc = self._handoff("disp", "--set", "F1=fix", "F2=issue", "--note", "复核后裁决")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+        findings = {f["id"]: f for f in self._ledger()["findings"]}
+        self.assertEqual(findings["F1"]["disposition"]["state"], "fix")
+        self.assertEqual(findings["F2"]["disposition"]["state"], "issue")
+        for fid in ("F1", "F2"):
+            self.assertEqual(findings[fid]["disposition"]["note"], "复核后裁决")
+            self.assertTrue(findings[fid]["disposition"]["at"])
+
+        # 未知 id -> rc=2, 且不落任何新裁决
+        before = self._ledger()
+        proc = self._handoff("disp", "--set", "F99=fix")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("未知 finding id", proc.stderr)
+        self.assertEqual(self._ledger(), before)
+
+        # 非法枚举 -> rc=2
+        proc = self._handoff("disp", "--set", "F1=maybe")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("disposition 非法", proc.stderr)
+
+    def test_usage_errors_give_next_step(self):
+        for args in (
+            (),
+            ("disp",),
+            ("brief", "--for", "bogus"),
+            ("ingest", "--window", "0"),
+            ("ingest", "--window", "101"),
+            ("ingest", "--window", "x"),
+        ):
+            with self.subTest(args=args):
+                proc = self._handoff(*args)
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("下一步:", proc.stderr)
+        self.assertEqual(self._handoff("--help").returncode, 0)
+
+    # ---- brief
+
+    def test_brief_three_forms(self):
+        self._write_inbox(1, "正确性", [self._finding()])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        self.assertEqual(self._handoff("disp", "--set", "F1=fix").returncode, 0)
+
+        for form in ("fix", "verify", "rereview"):
+            with self.subTest(form=form):
+                proc = self._handoff("brief", "--for", form)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                out = Path(proc.stdout.strip())
+                self.assertTrue(out.is_file(), proc.stdout)
+                self.assertEqual(out.name, f"brief-{form}.md")
+                self.assertEqual(out.parent.name, "r1", "brief 落当前轮, 不预开下一轮")
+                text = out.read_text(encoding="utf-8")
+                self.assertIn(".review-cache/findings", text)  # 台账清单路径
+                self.assertIn("control/ledger.json", text)
+                self.assertIn("增量 diff", text)  # 增量 diff 取法
+                self.assertIn("回报格式", text)  # 回报格式
+                self.assertIn("F1", text)
+
+    def test_brief_forms_split_by_disposition(self):
+        def finding(fid: str, disposition: str | None) -> dict:
+            item = {
+                "id": fid,
+                "run": "r1",
+                "file": "src/app.py",
+                "line": 2,
+                "quote": "line two",
+                "severity": "major",
+                "claims": [f"{fid} claim"],
+                "fix": f"{fid} 修法",
+                "verdict": {"state": "pass"},
+            }
+            if disposition is not None:
+                item["disposition"] = {"state": disposition, "note": "", "at": "26-11-29-0700"}
+            return item
+
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {"r1": {"kind": "review", "void": False, "verify": {"post": "pass"}}},
+            "findings": [finding("F1", "fix"), finding("F2", None), finding("F3", "drop")],
+        })
+        texts = {}
+        for form in ("fix", "verify", "rereview"):
+            proc = self._handoff("brief", "--for", form)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            texts[form] = Path(proc.stdout.strip()).read_text(encoding="utf-8")
+
+        def listed(text: str) -> set[str]:
+            return {fid for fid in ("F1", "F2", "F3") if f"- {fid} " in text}
+
+        self.assertEqual(listed(texts["fix"]), {"F1"}, texts["fix"])
+        self.assertEqual(listed(texts["verify"]), {"F1", "F2"}, texts["verify"])
+        self.assertEqual(listed(texts["rereview"]), {"F1", "F2", "F3"}, texts["rereview"])
+        self.assertIn("修法: F1 修法", texts["fix"])
+
+    def test_brief_refuses_void_current_run(self):
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "",
+            "runs": {"r1": {"kind": "review", "void": True}},
+            "findings": [],
+        })
+        proc = self._handoff("brief", "--for", "fix")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("本轮已作废, 不得写入 brief", proc.stderr)
+        self.assertIn("先跑 review.dispatch 开新轮", proc.stderr)
+        self.assertFalse((self.batch / "r1" / "brief-fix.md").exists())
 
 
 if __name__ == "__main__":
