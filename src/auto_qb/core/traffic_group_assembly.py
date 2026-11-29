@@ -12,7 +12,10 @@ v4 样本槽流(V4Slot 序列, 由 traffic_store_codec.v4_block_slots / v4_block
   dropped~407-410 即此根因, 报告 26-11-27-0526 症状3)。窗首跨界桶只收窗内成员
   (窗外样本弃入同旧面 g=None), 桶值随窗沿左移单点重写一次后随桶整体出窗 —— 有界,
   不再整列改写。stride 翻 k(缺口标记数变化)时桶宽整体重对齐 = 真换窗语义(前端 rewin,
-  计划 F4 step 名义变化); 同 tick 采样的成员系列槽 ts 序列恒同 -> 逐成员分组点列同构
+  计划 F4 step 名义变化); 翻 k 走迟滞带(F5-1, 计划 26-11-26-2333): 新 k 需连续 2 次
+  对账一致才切换(判定单点 stride_hysteresis_next, 状态在对账轮次间经结果面续传)——
+  单个缺口标记增减不翻 k(S2-2: 1 个新缺口标记就翻 k, meta interval_s 变 -> 前端 step
+  变化即 rewin); 同 tick 采样的成员系列槽 ts 序列恒同 -> 逐成员分组点列同构
   保留(桶界同式同源), 组端点 Sigma 现算可用。
 - 差分链 / 接缝摊配 / null 标记判定承袭旧面单点, 不重写: 摊配 = traffic_grid.
   _seam_spread_delta(原样提取件); 重置/基线缺失三层口径 = traffic_grid._bucket_delta;
@@ -37,6 +40,9 @@ v4 样本槽流(V4Slot 序列, 由 traffic_store_codec.v4_block_slots / v4_block
   空值语义不弃。k=1 逐样本(1m/5m); k>1 组内均值 = Sigma delta / Sigma dt(与现行桶均值
   同口径: 端点归属 + 覆盖毫秒分母 + round 取整, 组键换时间桶); 组距标称 = k x si =
   时间桶宽(meta.interval_s 同源积, 前端活尾组折叠 S2/F1 与对账等价电池消费同式)。
+  对账轮次间 k 变化走迟滞带(StrideHysteresis / stride_hysteresis_next 单点): 纯预算
+  选取的自然 k 连续 2 轮一致才应用, 单轮波动保持现 k —— meta.interval_s 随应用 k,
+  不随单轮波动(前端 step 名义变化即 rewin 的放大端, S2-2)。
 - 尾组: 末组可不满 k(进行中), t = 最新样本 ts, 值 = 组内已落样本真实均值 —— 恒真值
   无克隆无持有(持有面随桶面退役; 每 tick 随样本更新由重装配自然承载)。
 - 字节守恒: 差分链/totals 语义不变 —— 漏采区间字节含在后继样本快照差分里(短缝摊配
@@ -67,6 +73,50 @@ from .traffic_store import V4Slot
 #: 与旧面 MAX_RAW_BUCKETS 同值的读侧预算口径换代(挂钟桶 -> 样本分组)。
 MAX_RAW_POINTS = 500
 
+#: stride 迟滞确认轮数(F5-1, 计划 26-11-26-2333 §03): 新 k 需连续 2 次对账一致才
+#: 切换, 单轮波动保持现 k(缺口标记数滞回带)。模块常量非配置键(黄金法则 4, 与
+#: MAX_RAW_POINTS 同族); over_budget 角(缺口标记数 >= 500)旁路迟滞 —— 诚实标注
+#: 不延迟。滞回保持拍组点数可超预算(软预算取舍, 评审 r1#2 注释精度): 超幅 = 采纳
+#: 口径以来标记增量, 通常 1-数点; natural 持续漂移期间(标记数逼近预算, 每拍自然 k
+#: 都取新值)无确认拍, 超幅可持续增长至 over_budget 角(m >= 500 旁路)或自然 k 回归
+#: 现 k 为止 —— over_budget 标注只跟不可达角, 不因保持拍失真。
+STRIDE_HYST_CONFIRMATIONS = 2
+
+
+@dataclass(frozen=True)
+class StrideHysteresis:
+    """stride 迟滞带状态(F5-1, 计划 26-11-26-2333): 跨对账轮次记忆的不可变值对象,
+    每轮经 stride_hysteresis_next 演进出新态。applied = 现行 k(上一轮对账实际应用的
+    分组口径, 组界/meta.interval_s 均随它); cand = 待确认候选 k(与 applied 不一致的
+    自然 k, None = 无待确认); count = 候选连续一致轮数。存储位置归消费面(分组点列
+    缓存条目 _GroupFoldState.stride_hyst, 缓存单锁串行同既有线程模型); 冷算直连同式
+    经显式入参续传(纯函数无时钟无隐藏态, 幂等性黄金法则)。"""
+
+    applied: int
+    cand: Optional[int] = None
+    count: int = 0
+
+
+def stride_hysteresis_next(state: Optional[StrideHysteresis], natural: int, over_budget: bool) -> tuple:
+    """stride 迟滞带判定单点(F5-1, 计划 26-11-26-2333「新 k 需连续 2 次对账一致才切换
+    (缺口标记数滞回带)」): natural = 本轮 _pick_stride 的纯预算选取值(缺口标记数 +
+    窗内样本数的函数); 返回 (应用 k, 新状态)。
+
+    - 无态首轮(冷重建/首拉): 直接采纳 natural —— 无对账历史即无滞回带可言;
+    - natural == applied: 回归稳态清候选(单次波动消失不记痕);
+    - natural == cand: 候选连续计数 +1, 达 STRIDE_HYST_CONFIRMATIONS(2)才切换
+      (首见记 1, 次见切)—— 单个缺口标记的增减(1 轮不一致)保持现 k;
+    - 其余(新候选/候选漂移): 重计 1 轮保持现 k —— 候选反复振荡不切(滞回带);
+    - over_budget=True 旁路: 立即采纳并清态(诚实角 >= 500 标记数学不可达, 标注
+      不延迟; 保持拍会以非超预算 k 交付超预算点列, 两头不诚实)。
+    纯函数: 状态显式入参显式出参, 不读时钟不落全局(幂等性黄金法则)。"""
+    if over_budget or state is None or natural == state.applied:
+        return natural, StrideHysteresis(applied=natural, cand=None, count=0)
+    count = state.count + 1 if natural == state.cand else 1
+    if count >= STRIDE_HYST_CONFIRMATIONS:
+        return natural, StrideHysteresis(applied=natural, cand=None, count=0)
+    return state.applied, StrideHysteresis(applied=state.applied, cand=natural, count=count)
+
 
 @dataclass(frozen=True)
 class GroupAssemblyResult:
@@ -89,12 +139,17 @@ class GroupAssemblyResult:
     不影响判定(组点身份不看 totals)。k=1 直通窗(尾点恒定不折叠)与无组点窗(纯缺口/
     空列)恒 False。脊柱点跨请求逐位不动(k>1 组键 = 时间桶, 与窗位置无关)是对账零形状
     改写(INV-3)的装配面保证。
+    stride_hysteresis(F5-1, 计划 26-11-26-2333 S4 本批): 本轮对账应用 k 判定后的迟滞带新态
+    (StrideHysteresis 不可变值对象)—— 消费面跨对账轮次续传(缓存条目持久态 / 冷算
+    直连显式入参), 逐位等价电池据此对账状态演进两路一致。必填(每个装配都经迟滞判定
+    单点, 无「未走迟滞」形态 —— 漏传构造即 TypeError)。
     """
 
     points: tuple
     totals: tuple
     stride: int
     over_budget: bool
+    stride_hysteresis: StrideHysteresis
     tail_open: bool = False
 
 
@@ -201,14 +256,23 @@ def group_null_lo(t0: float, sample_interval_s: float) -> float:
     return t0 - sample_interval_s - _V4_SEAM_LOOKBACK_S
 
 
-def assemble_group_points(slots, t0: float, t1: float, sample_interval_s: float) -> GroupAssemblyResult:
+def assemble_group_points(
+    slots,
+    t0: float,
+    t1: float,
+    sample_interval_s: float,
+    stride_hysteresis: Optional[StrideHysteresis] = None
+) -> GroupAssemblyResult:
     """样本槽流 -> 样本分组点列(§03 读侧契约核心装配; 纯函数, 无时钟)
 
     slots = V4Slot 升序序列(单系列的槽流前缀/全量皆可; 消费下界 = t0 - si - 回看界,
     与旧面 _v4_null_lo 同式 —— 窗首种子 D3: 窗外前缀只作差分基线, 不产组点, 窗内首样本
     对窗外基线的差分落在窗首组); t0/t1 = 响应窗 [t0, t1); sample_interval_s = 标称采样
-    间隔(k 初值与消费下界用)。两遍结构: 轻扫描(标记集 + 窗内样本数 -> 选 k)与装配折叠
-    (差分链 + 组累加), 标记判定两遍共用 _slot_null_marks 单点。
+    间隔(k 初值与消费下界用); stride_hysteresis = 迟滞带前态(F5-1, 缺省 None = 无态
+    首轮直接采纳自然 k)—— 跨对账轮次消费面续传上一轮结果面的 stride_hysteresis,
+    应用 k(组界/meta.interval_s 随它)只有自然 k 连续 2 轮一致才切换。两遍结构: 轻扫描
+    (标记集 + 窗内样本数 -> 选 k)与装配折叠(差分链 + 组累加), 标记判定两遍共用
+    _slot_null_marks 单点。
 
     消费规则(承袭 fold): obs 槽 ts >= t1 窗尾外不消费; ts < 消费下界不进差分链;
     n 槽不分界全走标记判定(旧面同构); prev_chain_end 逐槽推进(含未消费槽 —— 旧面
@@ -236,7 +300,9 @@ def assemble_group_points(slots, t0: float, t1: float, sample_interval_s: float)
         prev_chain_end = s.ts
         if s.obs is not None and t0 <= s.ts < t1:
             n_samples += 1
-    stride, over_budget = _pick_stride(n_samples, len(marks), (t1 - t0) / si)
+    stride_natural, over_budget = _pick_stride(n_samples, len(marks), (t1 - t0) / si)
+    # 应用 k 迟滞判定(F5-1 单点): 组界与 meta.interval_s 随应用 k, 不随单轮波动
+    stride, stride_hyst = stride_hysteresis_next(stride_hysteresis, stride_natural, over_budget)
     # 第二遍(装配折叠): 差分链 + 摊配(共用 _seam_spread_delta 提取件) + 组累加
     emit_marks: list = []  # 装配遍标记集(与扫描遍同判定单点重推, 发射合并序用)
     # 组累加器: [dl_sum, dl_cov_ms, up_sum, up_cov_ms, broke, end_ts, end_dl_snap, end_up_snap,
@@ -374,12 +440,22 @@ def assemble_group_points(slots, t0: float, t1: float, sample_interval_s: float)
         totals=tuple(totals),
         stride=stride,
         over_budget=over_budget,
+        stride_hysteresis=stride_hyst,
         tail_open=tail_open,
     )
 
 
-def assemble_group_points_from_blocks(blocks, t0: float, t1: float, sample_interval_s: float) -> GroupAssemblyResult:
+def assemble_group_points_from_blocks(
+    blocks,
+    t0: float,
+    t1: float,
+    sample_interval_s: float,
+    stride_hysteresis: Optional[StrideHysteresis] = None
+) -> GroupAssemblyResult:
     """块序列便捷入口: 聚合接缝平展(v4_series_slots 复用, 块按 start_epoch 稳定排序逐块
     v4_block_slots 展开)后走 assemble_group_points —— 调用面亦可自行经 v4_block_slots_from
-    游标续展喂槽流(增量装配, 阶段 1 后续任务接入)。"""
-    return assemble_group_points(v4_series_slots(tuple(blocks)), t0, t1, sample_interval_s)
+    游标续展喂槽流(增量装配, 阶段 1 后续任务接入)。stride_hysteresis = 迟滞带前态
+    透传(F5-1)。"""
+    return assemble_group_points(
+        v4_series_slots(tuple(blocks)), t0, t1, sample_interval_s, stride_hysteresis=stride_hysteresis
+    )

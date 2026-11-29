@@ -25,6 +25,7 @@
 - test_api_traffic_qb_group_member_only_zruns_not_empty: (T1b 改判)组空态判据观测面 —— 成员只剩 z 块不算「从未产过流量」, 出 0 线而非空态(z 槽 @start+30)
 - test_api_traffic_qb_group_merge_null_faces: (T1b 新增)组 Σ 合并的空值面 —— 成员显式空值点在同 t 真值点处剔除 / 全 None 真值点剔除同判 / 全员无真值点 -> 组显式空值点 + totals None(E3 缺口进组端点)/ 成员速率面单方向 None 分支(26-11-18-0037 评审 #4: HB 短缝 <= 停机洞阈 + dl 回落 + up 步进 -> 组点 dl None up 真值, 与成员系列对账)
 - test_api_traffic_qb_meta_interval_fractional_stride_si: (T1b 新增)meta.interval_s = k x si 组距标称非整值保持浮点(半秒值惯例)
+- test_api_traffic_qb_stride_hysteresis_meta_rounds: (F5-1 新增)stride 迟滞端到端 —— 同一 3h 窗连续 3 次 GET 对账: R1 全观测窗 k=k_init; R2 窗内新增 1 枚缺口标记 -> 自然 k 上调但仅 1 次不一致 -> meta.stride/interval_s 保持(修前此处即翻, S2-2「单缺口标记翻 k -> 前端 step 变化即 rewin」复现面); R3 连续第 2 次一致 -> 切换且 interval_s = 新 k x si 正确传导 —— 状态存分组点列缓存条目(_GroupFoldState, 缓存锁串行同既有线程模型), 端点实例跨 GET 存活即对账轮次记忆
 - test_api_traffic_qb_meta_over_budget_flag: (26-11-18-0037 评审 #1)over_budget 只真值携带 —— 装配超预算(§03 缺口标记数 >= 500 按 k 上限交付)经 _respond 落 meta.over_budget=true, 缺省形无该键(D6 meta 只增不改)
 - test_service_defensive_paths
 
@@ -1027,6 +1028,58 @@ def test_api_traffic_qb_meta_interval_fractional_stride_si(web_env):
     body = client.get("/api/traffic/qb/global", headers=auth, params={"window": "1m"}).json()
     assert body["meta"]["schema"] == 2 and body["meta"]["stride"] == 1
     assert body["meta"]["interval_s"] == 2.5
+
+
+def test_api_traffic_qb_stride_hysteresis_meta_rounds(web_env, monkeypatch):
+    """(F5-1, 计划 26-11-26-2333)stride 迟滞端到端: 同一 3h 窗连续 3 次 GET 对账, meta
+    只随「连续 2 次对账一致」的 k 切换 —— si = 1 x main_tick 2.16 = 2.16, 窗容量恰
+    5000 槽 -> k_init = 10, 4999 样本 + 新增 1 枚缺口标记 -> 自然 k = ceil(4999/499)
+    = 11(预算条件越过 k_init, 与 S2-2 触发条件「24h 窗 si=1s 时 k=173, 新增 1 个缺口
+    标记即 174」同构的测试尺度复现): R2 仅 1 次不一致 -> 保持 10/21.6(修前此处即翻
+    11/23.76 = 复现面); R3 连续第 2 次一致 -> 切换 11/23.76(interval_s = k x si 传导)。
+    状态存分组点列缓存条目(_GroupFoldState.stride_hyst), 端点实例跨 GET 存活即对账
+    轮次记忆; 单一写面 = 分组缓存单锁串行(同既有线程模型, 模块 docstring 线程节)。"""
+    from auto_qb.core.traffic_store import V4NullRun, V4Sample, v4_day_epoch, v4_epoch_date_str
+
+    mgr, client = web_env
+    auth = _auth(mgr)
+    _enable_qb_traffic(mgr, sample_interval_multiplier=1)
+    mgr.config.main_tick = 2.16  # si = 2.16: 窗容量 10800/2.16 = 5000 槽 -> k_init = 10
+    store = _qb_v4(mgr)
+    now = v4_day_epoch(time.time()) + 43200.0  # 本地当日 12:00 -> 3h 窗 [09:00, 12:00) 单日
+    _freeze_traffic_endpoint_clock(monkeypatch, now)
+    si = 2.16
+    t0 = now - 10800.0
+    start = t0  # 块首槽位 = t0: 4999 槽 x 2.16s = 10797.84s, 窗尾留 2.16s 给标记槽
+    date = v4_epoch_date_str(start)
+    store.append_records(
+        "global",
+        date,
+        (start, si),
+        tuple(V4Sample(40_000, 20_000, 40_000 * (j + 1), 20_000 * (j + 1), dt_ms=int(si * 1000)) for j in range(4999)),
+        (40_000, 20_000),
+    )
+
+    def _get():
+        r = client.get("/api/traffic/qb/global", headers=auth, params={"window": "3h"})
+        assert r.status_code == 200
+        return r.json()["meta"]
+
+    m1 = _get()
+    assert m1["stride"] == 10 and m1["interval_s"] == 10 * si  # k_init = ceil(5000/500)
+    assert "over_budget" not in m1
+    # R2: 窗尾空档追加 1 枚 n 槽(孤立 n 游程 = 1 标记, t = floor(t0+10797.84) 在窗内)
+    store.append_records(
+        "global",
+        v4_epoch_date_str(start + 4999 * si),
+        (start + 4999 * si, si),
+        (V4NullRun(1, dt_ms=int(si * 1000)), ),
+        (40_000, 20_000),
+    )
+    m2 = _get()
+    assert m2["stride"] == 10 and m2["interval_s"] == 10 * si  # 仅 1 次不一致 -> 保持(修前 = 11 红)
+    m3 = _get()
+    assert m3["stride"] == 11 and m3["interval_s"] == 11 * si  # 连续 2 次一致 -> 切换 + meta 传导
 
 
 def test_api_traffic_qb_meta_over_budget_flag(web_env):

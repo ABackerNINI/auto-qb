@@ -14,8 +14,11 @@
   高频掉样本 + 多天文件游标面, 逐拍逐位等价
 - test_tail_group_true_value_updates_each_tick: 尾组恒真值且每 tick 更新 —— 追加样本后
   末组点 t/值随样本推进(无克隆无持有), 逐拍与冷算逐位等价
-- test_stride_raises_on_new_marks: 缺口标记新增 -> k 上调组界整体重排(桶宽重对齐,
-  前缀差分现推), 与冷算逐位等价(k 上调不是降级路径, 是真换窗语义的常态形态)
+- test_stride_hysteresis_on_new_marks: stride 迟滞(F5-1, 计划 26-11-26-2333)—— 缺口
+  标记逐拍新增逼近预算(组点 + 空值点 > 500)-> 自然 k 逐级上调, 应用 k 滞后: 单拍
+  不一致保持现 k, 连续 2 拍一致才切换(单调自然 k 流下精确形态: 自然 k 持平拍应用 k
+  追平/上调拍保持); 带迟滞态续传的冷算逐位等价(状态演进两路一致); 未达 500 标记
+  over_budget 恒 False
 - test_over_budget_propagation: 缺口标记数 >= 500(预算数学不可达)-> over_budget=True
   如实标注 + stride = 窗内样本数(k 上限)+ 空值点一个不弃, 与冷算逐位等价
 - test_tail_snapshot_handoff: 活尾快照整体替换面 —— 未落盘槽走活尾 -> 下一拍落盘磁盘
@@ -36,9 +39,18 @@
   下 base 前移(数组对齐点推进)后逐拍仍与冷算逐位等价(基线和嵌入的尾差分不变式)
 - test_lru_eviction_and_multi_key: LRU 上限逐出(超限最久未用先逐出)后重查冷算仍等价;
   多系列键(组图 M 成员键面)同实例互不串扰; 同输入重查恒等(幂等)
-- test_over_budget_rise_and_fall_whitebox: over_budget 真回落跨拍(评审 #9)—— r/n 交替
-  流(>=500 枚窗内标记)首拍 over_budget=True(stride = 窗内样本数), 窗推进过半标记滑出
-  窗沿后回落 False/stride 回落 k_init, 两拍均与冷算逐位等价(白盒: marks 存活面计数)
+- test_over_budget_rise_and_fall_whitebox: over_budget 真回落跨拍(评审 #9)+ 迟滞回落
+  拍(F5-1)—— r/n 交替流(>=500 枚窗内标记)首拍 over_budget=True(stride = 窗内样本数,
+  诚实角旁路迟滞立即交付), 窗推进过半标记滑出窗沿后 natural 回落 —— over_budget 即时
+  转 False(诚实标注不随迟滞延迟), stride 滞回保持一拍(仅 1 次不一致), 连续 2 拍一致
+  才切回 k_init; 拍 2 白盒强制 c2(first_date 改假值, 时区无关确定性触发)迟滞态携带,
+  保持拍前提由设计保证(评审 r1#1/r2#3); 三拍均与带态冷算逐位等价(白盒: marks 存活
+  面计数)
+- test_stride_hysteresis_carried_across_rebuild: 迟滞态跨冷重建携带(F5-1 评审 r1#1)
+  —— 重建对前端不可见, 折叠史归零不等价于响应史归零: OB 立上限 -> 候选拍(cand
+  count=1)跨白盒强制 c2 重建保持 -> 天文件裁剪(b 面)重建拍 natural 异于 applied/cand
+  仍保持 -> 第 2 次确认拍才切换 -> si 变更(c 面)不携带 fresh 采纳(k 语义随 si 变,
+  评审 fix 明示除外面); 全程带态冷算逐位等价
 - test_tail_eps_band_boundaries: eps 带边界两面(评审 #10)—— 活尾槽 ts = 磁盘末槽 +
   _V4_VACUUM_EPS_S 恰丢弃 / + 2 x _V4_VACUUM_EPS_S 保留, 各与冷算对账; guard_batch
   容差带内回退槽(s.ts = last - eps/2)不 raise
@@ -71,6 +83,9 @@
 活尾为直接构造的 LiveTail 快照(不触采样模块宿主); 代码/断言零 emoji 零图形符号;
 writer 一律 interval_s=si(块标称间隔须与栅格采样间隔同源: 缺省时块首游程按标称间隔
 摊槽, 读侧 dt 链与写侧名义链漂移会触发槽组时序守卫)。
+stride 迟滞(F5-1)后逐拍等价对账须续传迟滞态: _cold_reference 的 stride_hysteresis
+参数喂上一拍 res.stride_hysteresis(状态演进两路一致才逐位等价); k 恒定的窗可省
+(状态恒 (k, None, 0) 无演进)。
 """
 import os
 import random
@@ -85,7 +100,7 @@ from auto_qb.core.traffic_grid import (
     build_grid,
     v4_series_slots,
 )
-from auto_qb.core.traffic_group_assembly import assemble_group_points, group_null_lo
+from auto_qb.core.traffic_group_assembly import StrideHysteresis, assemble_group_points, group_null_lo
 from auto_qb.core.traffic_store import (
     V4DayCache,
     V4Sample,
@@ -103,16 +118,19 @@ _BASE = 1_800_000_000 + 86_400  # 仿真锚点(固定 epoch, 仅作数据起点)
 # ---------- 参照面与对账单点 ----------
 
 
-def _cold_reference(days, grid, tail_slots, si):
+def _cold_reference(days, grid, tail_slots, si, stride_hysteresis=None):
     """冷算参照(traffic_qb T1b 冷算直连同式): 全部块平展 + 活尾槽按 ts 去重并入
     (同 ts 槽 = 已落盘恒等形态, 保留严格更晚后缀 —— 与端点面 _tail_slots_plain 同判)
-    -> 分组装配"""
+    -> 分组装配。stride_hysteresis = 迟滞带前态(F5-1, 缺省 None = 无态采纳自然 k):
+    逐拍对账须喂上一拍结果面的演进态(k 恒定窗可省), 否则应用 k 与缓存路径分叉。"""
     blocks = tuple(b for _d, p in days if p for b in p.blocks)
     slots = v4_series_slots(blocks)
     if tail_slots and slots:
         end = slots[-1].ts
         tail_slots = tuple(s for s in tail_slots if s.ts > end + _V4_VACUUM_EPS_S)
-    return assemble_group_points(slots + tuple(tail_slots), grid.t0, grid.t1, si)
+    if stride_hysteresis is None:
+        return assemble_group_points(slots + tuple(tail_slots), grid.t0, grid.t1, si)
+    return assemble_group_points(slots + tuple(tail_slots), grid.t0, grid.t1, si, stride_hysteresis=stride_hysteresis)
 
 
 def _assert_bitwise(got, want, tag):
@@ -129,6 +147,9 @@ def _assert_bitwise(got, want, tag):
     assert got.stride == want.stride, f"{tag}: stride {got.stride} != {want.stride}"
     assert got.over_budget == want.over_budget, f"{tag}: over_budget {got.over_budget} != {want.over_budget}"
     assert got.tail_open == want.tail_open, f"{tag}: tail_open {got.tail_open} != {want.tail_open}"
+    assert got.stride_hysteresis == want.stride_hysteresis, (
+        f"{tag}: stride_hysteresis {got.stride_hysteresis} != {want.stride_hysteresis}"
+    )
 
 
 def _polling(tmp_path, key, window, polls, *, seed=2026_11_18, compact_min_dead=None):
@@ -147,6 +168,7 @@ def _polling(tmp_path, key, window, polls, *, seed=2026_11_18, compact_min_dead=
         rng = random.Random(seed)
         bad = 0
         st = None
+        hyst = None  # 迟滞态续传(F5-1): 上一拍结果面演进态喂本拍冷算参照
         for poll in range(polls):
             ts = t + 0.5  # 记录 ts 取半秒偏移(相位漂移常态)
             phase = poll % 30
@@ -181,12 +203,13 @@ def _polling(tmp_path, key, window, polls, *, seed=2026_11_18, compact_min_dead=
             days = daycache.read_window(key, grid.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid.t1)
             res, _blocks, tail_slots = cache.series_result(key, days, grid, (), _SI)
             try:
-                _assert_bitwise(res, _cold_reference(days, grid, tail_slots, _SI), f"poll={poll} phase={phase}")
+                _assert_bitwise(res, _cold_reference(days, grid, tail_slots, _SI, hyst), f"poll={poll} phase={phase}")
             except AssertionError as e:
                 bad += 1
                 print(f"[polling anomaly] {e}")
                 if bad > 3:
                     break
+            hyst = res.stride_hysteresis
             st = cache._entries.get((key, window)).st
             assert st.N == len(st.ts) + st.base  # 白盒: 样本计数与数组对齐恒等
             assert all(a < b for a, b in zip(st.marks, st.marks[1:]))  # marks 严格升序(同秒去重)
@@ -261,17 +284,20 @@ def test_tail_group_true_value_updates_each_tick(tmp_path):
     assert res.points[-1]["dl"] is not None  # 尾组有值(非空态非断链)
 
 
-def test_stride_raises_on_new_marks(tmp_path):
-    """缺口标记新增 -> k 上调组界整体重排(前缀差分现推), 与冷算逐位等价: r/n 交替流
-    逐拍新增标记逼近预算(组点 + 空值点 > 500)-> k 从 k_init 连续上调, 未达 500 标记
-    前 over_budget 恒 False(k 上调不是降级路径, 是组界平移的常态形态)"""
+def test_stride_hysteresis_on_new_marks(tmp_path):
+    """stride 迟滞(F5-1, 计划 26-11-26-2333): r/n 交替流逐拍新增标记逼近预算(组点 +
+    空值点 > 500)-> 自然 k 逐级上调, 应用 k 滞后 —— 单拍不一致保持现 k, 连续 2 拍一致
+    才切换。3h 窗(si=2, 预期 5400 样本 -> k_init=11)全数据面窗内标记只增不减 -> 自然 k
+    单调不减, 滞回带下应用 k 的精确形态: 自然 k 持平拍应用 k 追平, 上调拍应用 k 保持。
+    带迟滞态续传的冷算逐位等价(状态演进两路一致); 未达 500 标记 over_budget 恒 False"""
     key = "global"
     writer = _SeriesWriter(str(tmp_path), key, interval_s=_SI)
     cache = V4SeriesGroupCache()
     daycache = V4DayCache(str(tmp_path))
     t = _BASE
     stride_seq = []
-    ob_seq = []
+    natural_seq = []
+    rounds = []
     for i in range(990):
         ts = t + 0.5 + i * _SI
         if i % 2:
@@ -283,13 +309,31 @@ def test_stride_raises_on_new_marks(tmp_path):
         grid = build_grid("3h", now, _SI)
         days = daycache.read_window(key, grid.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid.t1)
         res, _blocks, tail_slots = cache.series_result(key, days, grid, (), _SI)
-        _assert_bitwise(res, _cold_reference(days, grid, tail_slots, _SI), f"stride tick={i}")
+        rounds.append((res, days, grid, tail_slots))
         stride_seq.append(res.stride)
-        ob_seq.append(res.over_budget)
-    assert all(not ob for ob in ob_seq)  # 全程未达不可达角(over_budget 恒 False)
-    assert stride_seq[40] == stride_seq[100]  # 标记未顶破预算段 k 恒定(k_init)
-    assert stride_seq[-1] > stride_seq[100]  # 标记逼近预算 -> k 上调(组界整体重排)
-    assert stride_seq == sorted(stride_seq)  # k 单调不减(预算条件随标记数收紧)
+        # 无态参照 = 自然 k(纯预算选取, 无迟滞): 应用 k 与它的差即滞回带
+        natural_seq.append(_cold_reference(days, grid, tail_slots, _SI).stride)
+    # --- 语义断言(单缺口标记不翻 k 是本守阵主钉面, 先于等价对账) ---
+    assert all(not r[0].over_budget for r in rounds)  # 全程未达不可达角(over_budget 恒 False)
+    assert stride_seq[40] == stride_seq[100] == 11  # 标记未顶破预算段 k 恒定(k_init)
+    assert stride_seq[-1] > stride_seq[100]  # 标记逼近预算 -> k 上调(滞回后仍切换)
+    assert stride_seq == sorted(stride_seq)  # 单调自然 k 流下应用 k 单调不减
+    assert stride_seq[0] == natural_seq[0]  # 无态首拍直接采纳
+    for i in range(1, len(stride_seq)):
+        if natural_seq[i] == natural_seq[i - 1]:
+            assert stride_seq[i] == natural_seq[i], f"tick={i} 自然 k 持平拍应用 k 须追平"
+        else:
+            assert stride_seq[i] == stride_seq[i - 1], f"tick={i} 单拍不一致必须保持现 k(滞回带)"
+    # 首个缺口标记驱动的上调拍(自然 k 首次越过 k_init=11): 修前此处应用 k 已翻
+    # (S2-2「1 个新缺口标记就翻 k」), 修后该拍保持、次拍(连续第 2 次一致)切换
+    f = next(i for i in range(1, len(natural_seq)) if natural_seq[i] > natural_seq[i - 1] and natural_seq[i] > 11)
+    assert natural_seq[f] == 12 and stride_seq[f] == 11 and stride_seq[f - 1] == 11, f"first rise tick={f}"
+    assert stride_seq[f + 1] == 12, f"tick={f + 1} 连续第 2 次一致须切换"
+    # --- 带迟滞态续传的冷算逐位等价(状态演进两路一致): 冷算喂上一拍演进态(本轮判定
+    # 的前态), 首拍无态 ---
+    for i, (res, days, grid, tail_slots) in enumerate(rounds):
+        prev = None if i == 0 else rounds[i - 1][0].stride_hysteresis
+        _assert_bitwise(res, _cold_reference(days, grid, tail_slots, _SI, prev), f"hyst tick={i}")
 
 
 def test_over_budget_propagation(tmp_path):
@@ -698,10 +742,16 @@ def test_sanitize_n_only_stream_continue(tmp_path):
 
 
 def test_over_budget_rise_and_fall_whitebox(tmp_path):
-    """over_budget 真回落跨拍(评审 #9, 白盒)—— r/n 交替流(600 枚窗内标记 >= 500)首拍
-    over_budget=True(stride = 窗内样本数 k 上限), 窗推进过半标记滑出窗沿后回落
-    False/stride 回落 k_init, 两拍均与冷算逐位等价(回落是滑出窗沿的真语义, 非断言
-    恒真前提)"""
+    """over_budget 真回落跨拍(评审 #9, 白盒)+ 迟滞回落拍(F5-1): r/n 交替流(600 枚
+    窗内标记 >= 500)首拍 over_budget=True(stride = 窗内样本数 k 上限 —— 诚实角旁路
+    迟滞立即交付), 窗推进过半标记滑出窗沿后 natural 回落: over_budget 即时转 False
+    (诚实标注不随迟滞延迟), stride 滞回保持一拍(仅 1 次不一致 -> 保持 k 上限),
+    连续 2 拍一致才切回 k_init; 三拍均与带态冷算逐位等价(回落/保持是滑出窗沿与
+    滞回带的真语义, 非断言恒真前提)。拍 2 白盒强制 c2(条目 first_date 改假值,
+    days[0][0] 确定性更替 —— 时区无关: 几何巧合的日期更替在 UTC testbed 不成立,
+    评审 r2#3)—— 迟滞态跨重建携带(F5-1 评审 r1#1: 重建对前端不可见, 响应面 k
+    连续性不随缓存折叠史归零), 保持拍前提由设计保证, 修前该拍无态直接采纳 natural
+    即红(滞回闸门被重建绕过)"""
     key = "global"
     writer = _SeriesWriter(str(tmp_path), key, interval_s=_SI)
     daycache = V4DayCache(str(tmp_path))
@@ -715,26 +765,116 @@ def test_over_budget_rise_and_fall_whitebox(tmp_path):
             writer.r(ts, 40_000, 20_000)
     writer.write()
     data_end = t + 0.5 + 1199 * _SI
-    # 拍 1: 3h 窗全罩数据面 -> 窗内标记 600 >= 500 -> over_budget=True
+    # 拍 1: 3h 窗全罩数据面 -> 窗内标记 600 >= 500 -> over_budget=True(旁路迟滞)
     now1 = data_end + 2.0
     grid1 = build_grid("3h", now1, _SI)
     days1 = daycache.read_window(key, grid1.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid1.t1)
     res1, _b1, tail1 = cache.series_result(key, days1, grid1, (), _SI)
-    _assert_bitwise(res1, _cold_reference(days1, grid1, tail1, _SI), "ob-rise")
+    _assert_bitwise(res1, _cold_reference(days1, grid1, tail1, _SI, None), "ob-rise")
     assert res1.over_budget is True
     assert res1.stride == 600  # k 上限 = 窗内样本数
     st = cache._entries.get((key, "3h")).st
     assert len(st.marks) >= 500  # 白盒: 窗内标记存活面
-    # 拍 2: 窗推进至数据中段 -> 过半标记滑出窗沿 -> 回落 False/stride 回落
+    # 拍 2: 窗推进至数据中段 -> 过半标记滑出窗沿 -> over_budget 回落 False(即时),
+    # stride 滞回保持; 白盒强制 c2(条目 first_date 改假值 -> days[0][0] 必然更替,
+    # 时区无关确定性触发, 评审 r2#3)—— 迟滞态携带进新折叠态, (600, None, 0) 照常
+    # 滞回(修前: 重建归零 -> 该拍直接采纳 11 即红)
+    cache._entries[(key, "3h")].first_date = "1999-01-01"
     now2 = t + 12_000.0  # t0_2 = t + 1200: 标记存活面 ~300 < 500
     grid2 = build_grid("3h", now2, _SI)
     days2 = daycache.read_window(key, grid2.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid2.t1)
     res2, _b2, tail2 = cache.series_result(key, days2, grid2, (), _SI)
-    _assert_bitwise(res2, _cold_reference(days2, grid2, tail2, _SI), "ob-fall")
-    assert res2.over_budget is False
-    assert res2.stride < res1.stride  # k 上限(600)回落 k_init(11)
+    _assert_bitwise(res2, _cold_reference(days2, grid2, tail2, _SI, res1.stride_hysteresis), "ob-fall-hold")
+    assert res2.over_budget is False  # 诚实标注即时回落(不随迟滞延迟)
+    assert res2.stride == 600  # 滞回保持拍: 仅 1 次不一致(修后; 修前此处已回落 11)
+    assert res2.stride_hysteresis == StrideHysteresis(applied=600, cand=11, count=1)
     st2 = cache._entries.get((key, "3h")).st
     assert len(st2.marks) < 500  # 白盒: 过半标记已滑出(裁到存活面)
+    # 拍 3: 窗再推进(标记存活面 275 仍 < 500)-> natural 连续第 2 拍回落 -> 切回 k_init
+    now3 = t + 12_100.0
+    grid3 = build_grid("3h", now3, _SI)
+    days3 = daycache.read_window(key, grid3.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid3.t1)
+    res3, _b3, tail3 = cache.series_result(key, days3, grid3, (), _SI)
+    _assert_bitwise(res3, _cold_reference(days3, grid3, tail3, _SI, res2.stride_hysteresis), "ob-fall-switch")
+    assert res3.over_budget is False and res3.stride == 11  # 连续 2 拍一致 -> 切回 k_init
+    assert res3.stride < res1.stride
+
+
+def test_stride_hysteresis_carried_across_rebuild(tmp_path):
+    """迟滞态跨冷重建携带(F5-1 评审 r1#1): 重建对前端不可见, 滞回闸门保护的是响应面
+    k 连续性, 缓存折叠史归零不等价于响应史归零 —— 待确认候选拍(cand count=1)恰逢
+    重建不得绕过「连续 2 次对账一致才切换」:
+    - 拍 1 OB 旁路立 k 上限 600; 拍 2 窗推进 natural 回落 11 -> 滞回保持, 本拍白盒
+      强制 c2(条目 first_date 改假值, days[0][0] 确定性更替 —— 时区无关: 几何巧合的
+      日期更替在 UTC testbed 不成立, 评审 r2#3)-> (600, cand=11, count=1) 携带入新
+      折叠态(修前: 重建归零 -> 该拍直接采纳 11 即红);
+    - 拍 3 前裁剪天文件(结构性变化 -> 失效面 b 冷重建)使窗内数据清空(natural=1,
+      异于 applied/cand)-> 仍保持 600(修前: b 面重建归零 -> 直接采纳 1 即红);
+    - 拍 4 natural=1 连续第 2 拍 -> 确认切换 1(第 2 次对账一致才放行);
+    - 拍 5 si 变更(失效面 c)-> k 语义随 si 变, 迟滞态不携带归零(评审 fix 明示除外
+      面): 新 si 下 fresh 采纳 natural=6(误携带则保持 1 即红)
+    全程与带态冷算逐位等价(c 面拍冷算无态同构)"""
+    key = "global"
+    writer = _SeriesWriter(str(tmp_path), key, interval_s=_SI)
+    daycache = V4DayCache(str(tmp_path))
+    cache = V4SeriesGroupCache()
+    t = _BASE
+    for i in range(1200):
+        ts = t + 0.5 + i * _SI
+        if i % 2:
+            writer.n(ts, 1)  # 600 枚 n 槽(标记)
+        else:
+            writer.r(ts, 40_000, 20_000)
+    writer.write()
+    data_end = t + 0.5 + 1199 * _SI
+    # 拍 1: 3h 窗全罩数据面 -> OB 旁路立 k 上限 600(诚实角)
+    now1 = data_end + 2.0
+    grid1 = build_grid("3h", now1, _SI)
+    days1 = daycache.read_window(key, grid1.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid1.t1)
+    res1, _b1, _t1 = cache.series_result(key, days1, grid1, (), _SI)
+    assert res1.over_budget is True and res1.stride == 600
+    assert res1.stride_hysteresis == StrideHysteresis(applied=600, cand=None, count=0)
+    # 拍 2: 窗推进 -> natural 回落 11 -> 滞回保持; 白盒强制 c2(条目 first_date 改假
+    # 值 -> days[0][0] 必然更替, 时区无关确定性触发 —— 几何巧合的日期更替在 UTC
+    # testbed 不成立, 评审 r2#3)
+    cache._entries[(key, "3h")].first_date = "1999-01-01"
+    now2 = t + 12_000.0
+    grid2 = build_grid("3h", now2, _SI)
+    days2 = daycache.read_window(key, grid2.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid2.t1)
+    res2, _b2, _t2 = cache.series_result(key, days2, grid2, (), _SI)
+    _assert_bitwise(res2, _cold_reference(days2, grid2, _t2, _SI, res1.stride_hysteresis), "carry-c2")
+    assert res2.stride == 600  # 候选拍跨 c2 重建仍滞回保持(修前: 归零直接采纳 11)
+    assert res2.stride_hysteresis == StrideHysteresis(applied=600, cand=11, count=1)
+    # 拍 3 前置: 天文件裁剪重写(只留前 598 记录: 单 write 落盘 1203 行 = v4 头 + key
+    # + B + 1200 记录, lines[:601] 实留 598) -> 失效面 b; 裁后槽位全在拍 3 窗沿前
+    path = v4_day_file_path(str(tmp_path), key, v4_epoch_date_str(t + 0.5))
+    lines = open(path, encoding="utf-8").read().splitlines()
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(lines[:601]) + "\n")
+    # 拍 3: 同窗重查 -> b 面冷重建(游标校验不过), 窗内 0 样本 0 标记 -> natural=1
+    # (异于 applied=600 与 cand=11)-> 迟滞态携带仍保持 600(修前: 归零直接采纳 1)
+    grid3 = build_grid("3h", now2, _SI)
+    days3 = daycache.read_window(key, grid3.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid3.t1)
+    res3, _b3, _t3 = cache.series_result(key, days3, grid3, (), _SI)
+    _assert_bitwise(res3, _cold_reference(days3, grid3, _t3, _SI, res2.stride_hysteresis), "carry-b")
+    assert res3.points == () and res3.over_budget is False  # 裁剪生效: 窗内数据清空
+    assert res3.stride == 600  # 候选拍跨 b 面重建仍滞回保持(修前: 归零直接采纳 1)
+    assert res3.stride_hysteresis == StrideHysteresis(applied=600, cand=1, count=1)
+    # 拍 4: natural=1 连续第 2 拍 -> 确认切换(第 2 次对账一致才放行)
+    grid4 = build_grid("3h", t + 12_100.0, _SI)
+    days4 = daycache.read_window(key, grid4.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid4.t1)
+    res4, _b4, _t4 = cache.series_result(key, days4, grid4, (), _SI)
+    _assert_bitwise(res4, _cold_reference(days4, grid4, _t4, _SI, res3.stride_hysteresis), "carry-confirm")
+    assert res4.stride == 1 and res4.stride_hysteresis == StrideHysteresis(applied=1, cand=None, count=0)
+    # 拍 5: si 变更(失效面 c)-> 迟滞态不携带: 新 si 窗罩住裁后数据面(实留 598 记录
+    # = 299 r + 299 n -> n_win=299/marks=299, k_need=ceil(299/201)=2, k_init=
+    # ceil(2700/500)=6 主导)-> fresh 采纳 6; 误携带则保持 1 即红
+    si2 = 4.0
+    grid5 = build_grid("3h", t + 1_200.0, si2)
+    days5 = daycache.read_window(key, grid5.t0 - si2 - _V4_SEAM_LOOKBACK_S, grid5.t1)
+    res5, _b5, _t5 = cache.series_result(key, days5, grid5, (), si2)
+    _assert_bitwise(res5, _cold_reference(days5, grid5, _t5, si2, None), "carry-c-excluded")
+    assert res5.stride == 6  # c 面 fresh 采纳(k 语义随 si 变, 迟滞态归零正确)
+    assert res5.stride_hysteresis == StrideHysteresis(applied=6, cand=None, count=0)
 
 
 def test_tail_eps_band_boundaries(tmp_path):
@@ -908,7 +1048,9 @@ def test_dips_eps_band_regression_whitebox():
     # 旁路全桶取 max 实际触发 —— 窗内末桶 = 样本对 [1002.0, 1002.0 - eps/2](绝对序号
     # 53, 54, 破例位 54 = 段末位; 两样本同桶: 桶界 1000/1004), 旁路缺席时 ts[ib-1] 即
     # 回退值, 组末 t 应为桶内 ts 最晚者 1002.0(非回退样本; 冷算 e[5] 判据同, 对账见
-    # _assert_bitwise)
+    # _assert_bitwise)。两段是独立白盒推导场景(非对账轮次序列): 迟滞态先归零(F5-1
+    # state = None 首轮采纳自然 k), 否则 k=1 -> k=2 会被滞回带按单轮波动按住
+    st.stride_hyst = None
     slots2 = tuple(
         V4Slot(
             ts=1002.0 - _V4_VACUUM_EPS_S / 2 if j == 51 else (1002.0 if j == 50 else 900.0 + 2.0 * j),

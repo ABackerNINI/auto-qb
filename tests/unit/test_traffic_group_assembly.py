@@ -29,6 +29,15 @@
   Sigma(totals) = 遥差(摊配面不得污染 totals 面)
 - test_budget_raises_stride_on_marks: k 上调路径 —— 缺口标记顶破预算(组点 + 空值点 > 500)
   时 k 从初值上调至最小达标值, 总点数钉实测 343(333 桶点 + 10 空值, 时间桶锚下纯 ts 确定)
+- test_stride_hysteresis_decision_faces: stride 迟滞判定单点(F5-1, 计划 26-11-26-2333)
+  —— 无态首拍直接采纳自然 k / 自然 k 回归现行 k 清候选 / 单拍不一致保持现 k(候选记 1)
+  / 连续 2 拍一致切换 / 候选漂移(174->175)重计不切换 / over_budget 角(>= 500 标记)
+  旁路迟滞立即切换(诚实标注不延迟)
+- test_stride_hysteresis_assembly_rounds: 迟滞端到端跨 3 轮对账(状态经结果面续传)——
+  R1 无标记自然 k=2 采纳; R2 新增 1 枚缺口标记 -> 自然 k=3 仅 1 次不一致 -> 保持 k=2
+  (单缺口标记不翻 k, S2-2 根因钉面; 组界按保持的 k 现推, 保持拍预算 501 点, 超幅 =
+  采纳口径以来标记增量 +1, R3 确认切换后回预算内); R3 自然 k 连续第 2 拍 = 3 ->
+  切换, 组界按 3 重对齐
 - test_over_budget_honest_delivery: 不可达角(缺口标记数 >= 500)—— 按 k 上限(窗内样本数)
   交付, over_budget=True 如实标注, 空值点一个不弃(诚实优先于预算)
 - test_stride_capped_at_window_samples: k 上限 = 窗内实际样本数(k 初值超样本数时夹取)
@@ -74,8 +83,10 @@ import pytest
 
 from auto_qb.core.traffic_group_assembly import (
     GroupAssemblyResult,
+    StrideHysteresis,
     assemble_group_points,
     assemble_group_points_from_blocks,
+    stride_hysteresis_next,
 )
 from auto_qb.core.traffic_grid import _seam_spread_delta, v4_series_slots
 from auto_qb.core.traffic_store import (
@@ -319,6 +330,66 @@ def test_stride_capped_at_window_samples():
     res = assemble_group_points_from_blocks((blk, ), 1000, 13000, 1.5)
     assert res.stride == 3 and len(res.points) == 1
     assert res.points[0] == {"t": 1003.0, "dl": 40, "up": 0}  # (60+60) bytes / 3s
+
+
+def test_stride_hysteresis_decision_faces():
+    """stride 迟滞判定单点(F5-1, 计划 26-11-26-2333「新 k 需连续 2 次对账一致才切换,
+    缺口标记数滞回带」): 纯函数无时钟 —— 状态显式入参显式出参(幂等性黄金法则);
+    over_budget 角旁路(诚实标注不延迟, >= 500 标记数学不可达非波动面)"""
+    # 无态首拍: 直接采纳自然 k(无对账历史, 无滞回带可言)
+    k, st = stride_hysteresis_next(None, 173, False)
+    assert k == 173 and st == StrideHysteresis(applied=173, cand=None, count=0)
+    # 自然 k 回归现行 k: 清候选回稳态(单次波动消失)
+    k, st = stride_hysteresis_next(StrideHysteresis(applied=173, cand=174, count=1), 173, False)
+    assert k == 173 and st == StrideHysteresis(applied=173, cand=None, count=0)
+    # 单拍不一致: 保持现 k, 记候选(第 1 次一致)
+    k, st = stride_hysteresis_next(StrideHysteresis(applied=173), 174, False)
+    assert k == 173 and st == StrideHysteresis(applied=173, cand=174, count=1)
+    # 连续第 2 拍一致: 切换并清态
+    k, st = stride_hysteresis_next(st, 174, False)
+    assert k == 174 and st == StrideHysteresis(applied=174, cand=None, count=0)
+    # 候选漂移(174 -> 175): 轮数重计, 仍保持现 k(振荡不切)
+    _k, st1 = stride_hysteresis_next(StrideHysteresis(applied=173), 174, False)
+    k, st2 = stride_hysteresis_next(st1, 175, False)
+    assert k == 173 and st2 == StrideHysteresis(applied=173, cand=175, count=1)
+    # over_budget 旁路: 立即切换并清态(诚实角, 有待确认候选同样弃置)
+    k, st = stride_hysteresis_next(StrideHysteresis(applied=173, cand=174, count=1), 501, True)
+    assert k == 501 and st == StrideHysteresis(applied=501, cand=None, count=0)
+
+
+def test_stride_hysteresis_assembly_rounds():
+    """stride 迟滞端到端(F5-1): 同一 1000 样本窗跨 3 轮对账, 状态经结果面
+    stride_hysteresis 续传 —— R1 无标记自然 k=2 采纳; R2 插入 1 枚独立 n 槽(1 标记)
+    自然 k = ceil(1000/499) = 3 仅 1 次不一致 -> 保持 k=2(修前此处即翻 3 = S2-2
+    「1 个新缺口标记就翻 k」), 组界按保持的 k=2 现推(500 组点 + 1 空值 = 501 点,
+    保持拍超幅 = 采纳口径以来标记增量 +1, R3 确认切换后回预算内); R3 再插 1 枚 ->
+    自然 k 连续第 2 拍 = 3 -> 切换, 组界按 k=3 重对齐(334 桶点 + 2 空值 = 336 点)"""
+    si = 1.1
+    t0, t1 = 0.0, 1100.0  # 预期样本 = 1100/1.1 = 1000 -> k_init = 2
+
+    def _slots():
+        # 差分链连续(ts - dt_s 恰接前槽), totals 单调递增(无重置无真空面)
+        return tuple(
+            V4Slot(ts=0.5 + j * si, dt_s=si, obs=(100 + j, 50 + j, 100_000 + 100 * j, 50_000 + 50 * j), is_zero=False)
+            for j in range(1000)
+        )
+
+    base = _slots()
+    res1 = assemble_group_points(base, t0, t1, si)
+    assert res1.stride == 2 and len(res1.points) == 500  # 桶宽 2.2s: 桶 0..499 全占
+    assert res1.stride_hysteresis == StrideHysteresis(applied=2, cand=None, count=0)
+    # R2: n 槽插在 505.4 与 506.5 之间(孤立 n 游程 = 1 标记, t = floor(505.5) = 505)
+    r2 = base[:460] + (V4Slot(ts=505.5, dt_s=si, obs=None, is_zero=False), ) + base[460:]
+    res2 = assemble_group_points(r2, t0, t1, si, stride_hysteresis=res1.stride_hysteresis)
+    assert res2.stride == 2  # 1 次不一致保持现 k(修前 = 3)
+    assert len(res2.points) == 501  # 组界按保持的 k=2 现推 + 1 空值点
+    assert res2.stride_hysteresis == StrideHysteresis(applied=2, cand=3, count=1)
+    # R3: 第二枚 n 槽(t = floor(705.5) = 705) -> 自然 k 连续第 2 拍 = 3 -> 切换
+    r3 = r2[:642] + (V4Slot(ts=705.5, dt_s=si, obs=None, is_zero=False), ) + r2[642:]
+    res3 = assemble_group_points(r3, t0, t1, si, stride_hysteresis=res2.stride_hysteresis)
+    assert res3.stride == 3  # 连续 2 次一致才切换
+    assert len(res3.points) == 336  # 桶宽 3.3s: 桶 0..333 全占 + 2 空值点
+    assert res3.stride_hysteresis == StrideHysteresis(applied=3, cand=None, count=0)
 
 
 def test_reset_and_hole_semantics():

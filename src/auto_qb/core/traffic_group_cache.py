@@ -7,7 +7,11 @@ _V4BucketDayCursor 的「消费集 = 槽流前缀、只展新增槽」游标模�
 桶累加器换成样本分组前缀和 —— 分组锚(k>1)是时间桶(组键 = floor(ts/(k*si)), 纯 ts 函数,
 26-11-27 S1a F3 换代: 旧「窗内第 i 个样本」锚随窗沿平移整列换格, S0 症状3 根因),
 响应窗 [t0, t1) 随 now 平移只改发射集(出窗桶点丢弃/新桶点入列), 已闭合桶点跨请求
-逐位不动(INV-3 对账零形状改写); stride 翻 k 时桶宽整体重对齐 = 真换窗语义。本缓存
+逐位不动(INV-3 对账零形状改写); stride 翻 k 时桶宽整体重对齐 = 真换窗语义, 翻 k 走
+迟滞带(F5-1, 计划 26-11-26-2333): 新 k 需连续 2 次对账一致才切换 —— 迟滞态
+(_GroupFoldState.stride_hyst, 条目持久标量)随每轮 respond 演进, 活尾快照回滚不弃置
+(对账轮次决策随响应生效), 冷重建(b/sanitize/c2)携带不归零(si 变更面 c 除外,
+k 语义随 si 变); 单个缺口标记增减不翻 k(S2-2)。本缓存
 仍不做组粒度封口(摊配回写面天然限制在等值游程 pending 后缀, 组界推导是响应期纯函数),
 增量仍做在**样本粒度**:
 
@@ -68,11 +72,13 @@ from .traffic_grid import (
 )
 from .traffic_group_assembly import (
     GroupAssemblyResult,
+    StrideHysteresis,
     _check_window,
     _pick_stride,
     _slot_null_marks,
     group_bucket,
     group_null_lo,
+    stride_hysteresis_next,
 )
 from .traffic_store_codec import v4_block_slots_from
 
@@ -115,6 +121,7 @@ class _GroupFoldState:
         "prev_chain_end",
         "last_was_null",
         "marked_ts",
+        "stride_hyst",
         "dl",
         "up",
         "ts",
@@ -134,6 +141,13 @@ class _GroupFoldState:
         self.prev_chain_end: Optional[float] = None  # 末已见槽 ts(真空判定/活尾去重基准, 全槽推进)
         self.last_was_null = False  # n 游程折叠去重旗(全槽推进, 与窗界无关, 冷算同构)
         self.marked_ts: Optional[float] = None  # 自上一消费观测槽以来末个已判标记位置
+        # stride 迟滞带状态(F5-1, 不可变值对象或 None=首轮): 每轮 respond 演进一次。
+        # !刻意不进 snapshot/rollback —— 对账轮次 = 一次 series_result(响应已交付),
+        # 迟滞决策随响应生效, 活尾回滚只弃样本面不入响应面。冷重建(_rebuild 失效面
+        # b/sanitize 与 series_result c2 换条目)携带本态(F5-1 评审 r1#1: 重建对前端
+        # 不可见, 响应面 k 连续性不随折叠史归零, 闸门不得被重建绕过); 唯 si 变更
+        # (失效面 c)归零不携带 —— k 语义随 si 变, 首轮直接采纳自然 k。
+        self.stride_hyst: Optional[StrideHysteresis] = None
         self.dl = _DirRun()
         self.up = _DirRun()
         self.ts = array("d")  # 样本 ts([base, N), 升序 —— 消费序 = 槽时序)
@@ -354,7 +368,10 @@ class _GroupFoldState:
 
     def respond(self, t0: float, t1: float, si: float) -> GroupAssemblyResult:
         """当前窗 [t0, t1) 的分组点列推导(与冷算逐位等价的响应面):
-        k 选取 = _pick_stride(窗内样本数, 窗内标记数, 预期样本数); 组界(26-11-27 S1a F3):
+        k 选取 = _pick_stride(窗内样本数, 窗内标记数, 预期样本数)的自然 k 经迟滞带
+        (stride_hysteresis_next 单点, F5-1: 新 k 需连续 2 次对账一致才切换, 状态
+        self.stride_hyst 跨轮演进 —— 与冷算直连同判据同单点, 前态显式入参时两路逐位
+        等价含状态演进); 组界(26-11-27 S1a F3):
         k=1 = 窗内序号逐样本(每组恰 1 样本); k>1 = 时间桶(单点 group_bucket 同式, 桶宽
         w = stride*si): 桶 g 的样本区间 = [bisect(g*w), bisect((g+1)*w)) ∩ 窗内 [i_lo, N)
         —— 与冷算「窗内样本按自身 ts 归桶」逐位同成员集(桶界纯 ts 函数, 窗沿平移不移
@@ -376,7 +393,10 @@ class _GroupFoldState:
         n_win = self.N - i_lo
         marks = self.marks
         dips = self.dips
-        stride, over_budget = _pick_stride(n_win, len(marks), (t1 - t0) / si)
+        stride_natural, over_budget = _pick_stride(n_win, len(marks), (t1 - t0) / si)
+        # 应用 k 迟滞判定(F5-1 单点, 与冷算直连同判据): 组界与 meta.interval_s 随应用 k,
+        # 不随单轮波动; 新态落 self.stride_hyst(条目持久标量, 活尾回滚不弃置)
+        stride, self.stride_hyst = stride_hysteresis_next(self.stride_hyst, stride_natural, over_budget)
         n_group = -(-n_win // stride) if n_win else 0
         # 组界 -> 桶 -> 连续样本区间段(26-11-27 S1a F3): k=1 逐样本(每组恰一段 1 样本);
         # k>1 = 时间桶(单点 group_bucket 同式, 桶宽 w = stride*si): 桶 g 的窗内样本区间 =
@@ -509,6 +529,7 @@ class _GroupFoldState:
             totals=tuple(totals),
             stride=stride,
             over_budget=over_budget,
+            stride_hysteresis=self.stride_hyst,
             tail_open=tail_open,
         )
 
@@ -604,7 +625,8 @@ class V4SeriesGroupCache:
     - LRU 上限 = 128 条目(承袭旧桶缓存口径: 组图 M(可达 30) x 3 窗位 + 全局/单种余量;
       命中移队尾, 最久未用先逐出)。内存账见模块 docstring 与 entry_stats。
     - 逐位等价根基: 折叠面语义与 assemble_group_points 共用同一批判读单点(_slot_null_marks
-      / _bucket_delta / _seam_spread_delta / _pick_stride), 持久状态 = 槽流前缀的纯函数
+      / _bucket_delta / _seam_spread_delta / _pick_stride / stride_hysteresis_next),
+      持久状态 = 槽流前缀的纯函数
       (消费集恒为前缀: null_lo/t1 两界单调不减 —— null_lo 平移由 sanitize 对齐链基,
       锚点滑出回看界即冷重建); 活尾折在快照点上响应后回滚。同窗同输入 -> 同
       points/totals/stride/over_budget(新电池主断言逐拍对账)。
@@ -641,12 +663,19 @@ class V4SeriesGroupCache:
         with self._lock:
             ck = (key, grid.name)
             ent = self._entries.get(ck)
+            carry_hyst = None  # 跨冷重建携带的迟滞态(F5-1, 评审 r1#1): 见 c2 分支注
             if ent is not None and ent.si != si:
                 ent = None  # 配置面失效: 消费下界/预期样本数/k 整体改变, 冷重建(失效面 c)
+                # 迟滞态不携带(k 语义随 si 变, 归零正确 —— 评审 r1#1 fix 明示除外面)
             if ent is not None and (days[0][0] if days else None) != ent.first_date:
-                ent = None  # 读集前沿变化: 差分链起点重锚, 冷重建(失效面 c2)
+                # c2 读集前沿变化: 差分链起点重锚, 冷重建(失效面 c2)。重建对前端不可见,
+                # 滞回闸门保护的是响应面 k 连续性, 折叠史归零不等价于响应史归零 ——
+                # 待确认候选拍不得因重建绕过「连续 2 次对账一致才切换」, 迟滞态携带
+                carry_hyst = ent.st.stride_hyst
+                ent = None
             if ent is None:
                 ent = _GroupCacheEntry(si, days[0][0] if days else None)
+                ent.st.stride_hyst = carry_hyst  # c2 携带; c 面/首拉 = None(无态采纳)
                 self._cold_seed(ent, days, t0, t1, null_lo)
             else:
                 self._advance(ent, days, t0, t1, null_lo)
@@ -786,7 +815,12 @@ class V4SeriesGroupCache:
         return False
 
     def _rebuild(self, ent: _GroupCacheEntry, days: tuple, t0: float, t1: float, null_lo: float) -> None:
-        """整条目冷重建(失效面 b 兜底): 清游标与折叠态, 同输入重算恒等。"""
+        """整条目冷重建(失效面 b 兜底): 清游标与折叠态, 同输入重算恒等。迟滞态携带
+        (F5-1, 评审 r1#1): 重建对前端不可见, 响应面 k 连续性不随折叠史归零 —— 待确认
+        候选拍不得绕过「连续 2 次对账一致才切换」(si 变更面 c 不走本路径, 其归零语义
+        在 series_result 的 c 分支)。"""
+        old_hyst = ent.st.stride_hyst
         ent.day_cursors = {}
         ent.st = _GroupFoldState()
+        ent.st.stride_hyst = old_hyst
         self._cold_seed(ent, days, t0, t1, null_lo)
