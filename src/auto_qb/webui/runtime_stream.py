@@ -244,14 +244,21 @@ class StreamMixin:
         必须携全量分量, 见 _abs_points); group Σ 口径分两面(修正帧绝对值语义, 评审
         r1#2 —— 前端中段改写是绝对值替换, 组帧修正点必须携带该 t 完整修正后组值):
 
-        - 新点(t = tick ts): _group_merge_points 单 tick 形态按 t Σ(已知向求和未知向按
-          0 计 / 全 None 真值点不设观测 / 该向全未知 -> None), 并**驻留**进组尾值缓冲
-          (_traffic_group_tail[scope], 组在该 t 的当前已知值 —— 后续修正的合成基准);
-        - 修正点(t < tick ts, 历史槽位): 修正成员的份额值(其已派发槽面恒 0 值点, 绝对
-          值 == 增量), 按 t Σ 后**叠加驻留组值**合成完整修正后组值再发射 —— 不驻留该 t
-          (订阅晚于派发 / 已按界淘汰 / 基线含未知向)的修正点弃发(30s GET 对账承载,
-          宁可少发不可发错)。组员链状态各异, 修正点 t 随成员历史走, 驻留界 = 组尾值
-          缓冲容量(_TRAFFIC_GROUP_TAIL_CAP, 淘汰最老 t)。
+        - 新点(t = 成员真值点 t, S4-4 槽位基准): _group_merge_points 单 tick 形态按 t Σ
+          (已知向求和未知向按 0 计 / 全 None 真值点不设观测 / 该向全未知 -> None), 并
+          **驻留**进组尾值缓冲(_traffic_group_tail[scope], 组在该 t 的当前已知值 —— 后续
+          修正的合成基准); 驻留面已有同 t 值(槽位基准下成员游标相位可异, 同一槽位可由
+          不同成员在不同 tick 各贡献一次)时**叠加合成**(已知向求和未知向按 0 计, 全 None
+          才空值 —— GET 组列 t 并集语义, 旧实测基准下 t 恒新槽本合成退化为直取);
+        - 修正点(t < 该成员新点 t, 历史槽位; 分类界按成员自身 pts[:-1]/pts[-1] —— 槽位
+          基准下成员游标相位可异, 全局界会把相位落后成员的新点误判成修正点弃发): 修正
+          成员的份额值(其已派发槽面恒 0 值点, 绝对值 == 增量), 按 t Σ 后**叠加驻留组值**
+          合成完整修正后组值再发射 —— 不驻留该 t(订阅晚于派发 / 已按界淘汰 / 基线含未知
+          向)的修正点弃发(30s GET 对账承载, 宁可少发不可发错)。组员链状态各异, 修正点
+          t 随成员历史走, 驻留界 = 组尾值缓冲容量(_TRAFFIC_GROUP_TAIL_CAP, 淘汰最老 t)。
+        发射列 = 修正点/新点按 t 归并升序(同刻修正点在前)—— 旧「修正段拼接 + 新点段」
+        两段拼接在槽位基准下可逆序(相位落后成员的修正点 t 可能大于相位领先成员的新点
+        t), 逆序点被前端按乱序旧点丢弃。
 
         全员无观测不派帧; 组解散不派帧。主循环线程调用(成员查表现取 store.groups +
         尾值缓冲读写, 与 GET 读侧同口径; _traffic_sub_lock 内)。"""
@@ -263,60 +270,90 @@ class StreamMixin:
             members = getattr(getattr(self._host, "store", None), "groups", {}).get(group_key)
             if not members:
                 return None  # 组解散/清空: 不派帧(静默 -> 前端 GET 重拉得空态, 同 §08)
-            tick_ts = None
-            for h in tuple(members):
-                pts = batch.get("torrent:" + h)
-                if pts:
-                    t = pts[-1]["t"]
-                    if tick_ts is None or t > tick_ts:
-                        tick_ts = t  # 新点 t = tick ts(各成员同 tick 单 now 恒同); 修正点恒更老
-            if tick_ts is None:
-                return None
             acc: dict = {}
             fixes: dict = {}
+            has_pts = False
             for h in tuple(members):
                 pts = batch.get("torrent:" + h)
                 if not pts:
                     continue  # 该成员本 tick 无点: 不设观测(_group_merge_points 同判)
-                for p in pts:
-                    if p["t"] < tick_ts:
-                        # 修正点(历史槽位): 份额按 t 归集(修正目标槽派发面恒 0 值点,
-                        # 绝对值 == 增量); 值恒 int(份额取整面, 无 None 分量)
-                        f = fixes.setdefault(p["t"], [0, 0])
-                        f[0] += p["dl"] or 0
-                        f[1] += p["up"] or 0
-                        continue
-                    a = acc.get(p["t"])
-                    if a is None:
-                        a = acc[p["t"]] = [0, False, 0, False, False]  # [dl, dl_known, up, up_known, has_obs]
-                    if p["dl"] is None and p["up"] is None:
-                        # 全 None 真值点不设观测 —— 事件 batch 无 totals 面(读侧
-                        # _group_merge_points 的同位剔除判据含 totals 面): 单点语义同向
-                        #(无观测), 已知差异由 GET 重拉承载
-                        continue
-                    a[4] = True
-                    if p["dl"] is not None:
-                        a[0] += p["dl"]
-                        a[1] = True
-                    if p["up"] is not None:
-                        a[2] += p["up"]
-                        a[3] = True
+                has_pts = True
+                # S4-4(plan 26-11-26-2333 §02, S5 收编修复): 成员点 t = 写侧槽位 ts(dt 链
+                # 游标)—— 成员游标相位可异(块首锚截断/漂移吸附进度各成员不同), 修正点/
+                # 新点的分类界**按成员自身**取(pts 升序、新点恒居末: pts[:-1] = 修正点,
+                # pts[-1] = 新点)。旧实测基准下各成员同 tick 单 now 恒同, 全局 tick ts 划界
+                # 与按成员界逐位同形; 槽位基准下全局界会把相位落后成员的新点误判成修正点
+                #(t < max(成员新点 t))-> 无驻留基线弃发 = 新观测丢失, 故按成员界划。
+                for p in pts[:-1]:
+                    # 修正点(历史槽位): 份额按 t 归集(修正目标槽派发面恒 0 值点,
+                    # 绝对值 == 增量); 值恒 int(份额取整面, 无 None 分量)
+                    f = fixes.setdefault(p["t"], [0, 0])
+                    f[0] += p["dl"] or 0
+                    f[1] += p["up"] or 0
+                p = pts[-1]
+                a = acc.get(p["t"])
+                if a is None:
+                    a = acc[p["t"]] = [0, False, 0, False, False]  # [dl, dl_known, up, up_known, has_obs]
+                if p["dl"] is None and p["up"] is None:
+                    # 全 None 真值点不设观测 —— 事件 batch 无 totals 面(读侧
+                    # _group_merge_points 的同位剔除判据含 totals 面): 单点语义同向
+                    #(无观测), 已知差异由 GET 重拉承载
+                    continue
+                a[4] = True
+                if p["dl"] is not None:
+                    a[0] += p["dl"]
+                    a[1] = True
+                if p["up"] is not None:
+                    a[2] += p["up"]
+                    a[3] = True
+            if not has_pts:
+                return None
             tail = self._traffic_group_tail.setdefault(scope, {})
             out: list = []
-            for t in sorted(fixes):
-                base = tail.get(t)
-                if base is None or base[0] is None or base[1] is None:
-                    continue  # 无驻留基线(订阅晚于派发/已淘汰/基线含未知向): 弃发走 GET 对账
-                f = fixes[t]
-                out.append({"t": t, "dl": base[0] + f[0], "up": base[1] + f[1]})
-                tail[t] = [base[0] + f[0], base[1] + f[1]]  # 驻留随修正推进(后续修正在其上合成)
-            for t, a in sorted(acc.items()):
-                if not a[4]:
-                    continue  # 该 t 全员无观测(全 None 真值点)弃点
-                out.append({"t": t, "dl": a[0] if a[1] else None, "up": a[2] if a[3] else None})
-                tail[t] = [a[0] if a[1] else None, a[2] if a[3] else None]  # 新点驻留
+            # 发射 = 修正点/新点按 t 归并升序(同刻修正点在前 —— 帧契约「升序, 修正点在前
+            # 新点在末」; 旧两段拼接在槽位基准下可逆序: 相位落后成员的修正点 t 可能大于
+            # 相位领先成员的新点 t, 逆序点被前端按乱序旧点丢弃 = 改写/新观测双双丢失)
+            fx_ts = sorted(fixes)
+            ac_ts = sorted(acc)
+            i = j = 0
+            while i < len(fx_ts) or j < len(ac_ts):
+                if j >= len(ac_ts) or (i < len(fx_ts) and fx_ts[i] <= ac_ts[j]):
+                    t = fx_ts[i]
+                    i += 1
+                    base = tail.get(t)
+                    if base is None or base[0] is None or base[1] is None:
+                        continue  # 无驻留基线(订阅晚于派发/已淘汰/基线含未知向): 弃发走 GET 对账
+                    f = fixes[t]
+                    out.append({"t": t, "dl": base[0] + f[0], "up": base[1] + f[1]})
+                    tail[t] = [base[0] + f[0], base[1] + f[1]]  # 驻留随修正推进(后续修正在其上合成)
+                else:
+                    t = ac_ts[j]
+                    j += 1
+                    a = acc[t]
+                    if not a[4]:
+                        continue  # 该 t 全员无观测(全 None 真值点)弃点
+                    dl = a[0] if a[1] else None
+                    up = a[2] if a[3] else None
+                    prev = tail.get(t)
+                    if prev is not None:
+                        # S4-4 槽位基准下的跨拍同槽合成: 同一槽位 t 可由不同成员在不同
+                        # tick 各贡献一次(成员游标在块重开截断边界外单调 -> 每 t 至多一次
+                        # 新贡献; 截断边界 = 计数器重置/跨天/n 前缀拆块的新块首锚 int(实测 ts)
+                        # 截断, 游标可回退 ≤ 前槽 t —— 极限形态同槽双贡献, 有界(单槽一拍级)
+                        # 30s GET 对账吸收; 旧实测基准下该点按修正点弃发, 非回归), 组值 =
+                        # 已派发面 + 新贡献(GET 组列 t 并集语义: 已知向求和未知向按 0 计,
+                        # 全 None 才空值)。旧实测基准下 acc t 恒新槽(prev 恒 None, 本合成
+                        # 退化为直取新 Σ —— 零漂移电池逐位不变); 同刻修正点在前先行驻留,
+                        # 本合成叠加其份额(= 修复合成 + 新观测, 与 GET 并集值同形)。
+                        dl = prev[0] if dl is None else (prev[0] + dl if prev[0] is not None else dl)
+                        up = prev[1] if up is None else (prev[1] + up if prev[1] is not None else up)
+                    out.append({"t": t, "dl": dl, "up": up})
+                    tail[t] = [dl, up]  # 新点驻留
             while len(tail) > _TRAFFIC_GROUP_TAIL_CAP:
-                del tail[next(iter(tail))]  # 淘汰最老 t(dict 插入序 = t 升序; 修正在原位更新)
+                # 淘汰按真最老 t(min, 插入序无关 —— 槽位基准+按成员界下相位落后成员的
+                # 新点 t 可小于 tail 已有最大 t, 乱序插入属常态, 插入序淘汰会偏离「最新 t」
+                # 保留集基线, 评审 r2-F7; O(cap) 淘汰面可忽略; 修正在原位更新)
+                del tail[min(tail)]
             return out or None  # 全员无观测不派帧(静默 = 停流信号)
         return None  # 未知 scope 形态(端点已校验, 防御面): 不派帧
 

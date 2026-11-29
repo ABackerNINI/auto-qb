@@ -66,6 +66,30 @@
   触发)修正帧仍不发射(无 t=0 伪点), 对照未超界游程逐槽项面修正帧照常发射(两路径可分)
 - test_publish_stale_keys_pruned_when_torrent_gone: 轮2 #3 —— 种子移出采样面后观测
   游标/摊配链差集清除(churn 回收), 全局恒在
+- test_publish_drift_slot_ts_matches_get: S4-4 守阵(S5 收编修复, plan 26-11-26-2333 §02
+  S4-4)—— 时钟漂移场景(每拍 +0.25s, 值全 0.25 倍数二进制精确)下 r 观测事件点 t = 写侧
+  槽位 ts(dt 链游标, 与 GET 装配槽位同源同值): global/torrent/组三面帧点 t 全部命中对应
+  GET 列 t 集(前端对账按 t 归并零 dropped 的装配面前提, S2-4 两源 t 基准差根除面), 末帧
+  t 逐位 == GET 列末槽位 ts; 组帧 t 随成员真值 t 同基准(组合并按成员界 pts[:-1]=修正点
+  分类, 槽位基准下成员游标相位可异不再共用全局 tick ts 边界)
+- test_publish_group_member_phase_offset_bound: S4-4 成员界面守阵(评审 r1-F3; r2-F6 按
+  实证 dt 链行为改口径)—— 相位差成员(采样时钟 0.25s 步进; 生效间隔 = max(1.0, ·) =
+  1.0s 结构下限; A 逐拍显式 dt 吸附(每拍漂移 -0.75 超容差), C 块首截断后 tick12 名义分支对齐(无 dt 行, 截断+标称推进恰合实测栅), tick13 起逐拍吸附)下按成员界分类与跨拍同槽 prev 合成
+  两面: C 起采块首锚 int(2.75)=2.0 落 A tick8 已派发槽(prev 合成, 组值不回退, 叠加值 ==
+  GET 并集值); A/C n 游程占槽造组尾 5.0 洞, B 起采块首锚 int(5.5)=5.0 落洞 -> 落后成员
+  新点不被弃发(变异红已证: 分类界回退全局 max, B 首点被误判修正点且无驻留基线弃发);
+  B 第二拍槽 = 块首锚 + 1.0 = 6.0(漂移 -0.25 恰在容差边界不含 -> 名义分支 dt_ms 缺省,
+  游标超前实测), 值面与 GET 装配逐位对账; prev 合成面只声明 C 面; 吸附槽值面为已知有界
+  偏差不在断言内
+- test_traffic_group_tail_evicts_min_t_under_out_of_order_insert: S4-4 组尾值缓冲淘汰面
+  (评审 r2-F7)—— 槽位基准+按成员界下乱序插入属常态, 淘汰按真最老 t(min(tail), 插入序
+  无关): 双成员错相驱动(A 高栅 1000+k / B 低栅 500+k)cap 512 压力, 断言 min t 流先淘汰
+  且 A 流最早槽保留(变异红已证: min 回退 next(iter) 插入序淘汰, 第二笔即删 1000 较新 t)
+- test_traffic_group_frame_merged_emission_order: S4-4 发射列归并序守阵(评审 r4-F9)——
+  相位落后成员(B 新点 t=11.0 小于领先成员 A 修正点 t=11.5)与修正点同帧: 断言帧内点 t
+  严格升序 [11.0, 11.5, 12.0](修正在前仅限同刻), 修正点 = 驻留基线+份额合成完整组值,
+  B 新观测不被逆序丢弃, 驻留面随归并发射同步(变异红已证: 回退两段拼接, 帧序
+  [11.5, 11.0, 12.0] 逆序, 前端按乱序旧点丢弃 = 改写/新观测双双丢失)
 - test_publish_prune_store_without_by_hash: store 替身缺 by_hash 判定面 -> 清除静默跳过
 - test_traffic_stream_keepalive_ttl_invariant: 静态守阵(评审 #7)—— SSE_KEEPALIVE_S <
   WEB_VIEW_TTL 且两端点共用同一常量
@@ -74,7 +98,9 @@
 - test_publish_hub_absent_silent: hub 缺席(ctx.web None)静默关断, 零异常零派发
 - test_publish_reset_point_zero: 计数器重置 -> 差分 None -> 点值 0(三层同判, 绝不产负增量)
 - test_publish_long_gap_null_point: 断连跨停机洞(缝 > 60s)恢复 -> 两向 None(断链未知不造 0 值)
-- test_publish_same_tick_zero_cov: 同刻病理面(对跨 0) -> 覆盖 0 不归因 -> 0
+- test_publish_same_tick_zero_cov: 同刻病理面(S4-4 槽位基准契约适配: 时钟不推进 -> 写侧
+  回拨钳制 dt_ms=1, 事件观测 t = 该槽位 ts)—— 事件帧与 GET 装配同槽位逐位同形(对账等价;
+  旧「对跨 0 -> 0 线」形态随槽位基准化被 dt 钳制取代, 两源分歧同根除)
 - test_publish_point_error_isolated: 单系列点计算异常不阻断其余系列, 留痕不上抛
 - test_publish_hub_publish_error_swallowed: hub 派发异常不上抛(与 notify 同纪律)
 - test_traffic_stream_put_error_counts_dropped: put 非 Full 异常同样计丢弃 + 丢弃帧占号不回收
@@ -93,6 +119,7 @@ from auto_qb.config import QbTraffic
 from auto_qb.core.traffic_group_assembly import assemble_group_points, assemble_group_points_from_blocks
 from auto_qb.core.traffic_store import GLOBAL_KEY, V4Block, parse_v4_day_text, v4_day_file_path, v4_epoch_date_str, v4_live_tail_slots
 from auto_qb.infra.utils_paths import group_key_fingerprint
+from auto_qb.webui.server.traffic_qb import _group_merge_points
 
 from clock import FakeClock
 from helpers import FakeClient, active_torrent, capture_logs, make_manager, seed_store, server_state
@@ -735,16 +762,24 @@ def test_publish_long_gap_null_point(tmp_path):
 
 
 def test_publish_same_tick_zero_cov(tmp_path):
-    """同刻病理面(对跨 0) -> 覆盖 0 不归因 -> 0(fold c=0 非 broke 同判)"""
+    """同刻病理面(S4-4 槽位基准契约适配: 时钟不推进 -> 写侧回拨钳制 dt_ms=1, 事件观测
+    t = 该槽位 ts, 对跨 = 槽距 1ms 而非旧实测口径的 0): 事件帧与 GET 装配同槽位逐位同形
+    (值面 = 槽距覆盖下的差分速率, 两源同值由对账等价钉住 —— 旧「对跨 0 -> 覆盖 0 不归因
+    0 线」形态随事件 t 槽位基准化被写侧 dt 钳制取代, 旧帧 {t0, 0, 0} 与 GET {t0+0.001,
+    9e6} 两源分歧同根除)"""
     clk = FakeClock()
     mgr = _mgr(tmp_path, clock=clk)
     q = mgr.web.subscribe_traffic_stream("global")
     mgr.store.server_state = server_state(alltime_dl=10_000_000, alltime_ul=20_000_000)
     _run(mgr)
     mgr.store.server_state = server_state(alltime_dl=10_009_000, alltime_ul=20_000_000)
-    _run(mgr)  # 时钟不推进: 对跨 0
+    _run(mgr)  # 时钟不推进: 写侧回拨钳制 dt_ms=1(槽位 t0+0.001)
     frames = [q.get_nowait() for _ in range(2)]
-    assert frames[1]["points"] == [{"t": 1_700_000_000.0, "dl": 0, "up": 0}], "覆盖 0 不归因, 0 线"
+    tail = mgr.host.get("qb_traffic").live_tail[GLOBAL_KEY]
+    res = assemble_group_points(v4_live_tail_slots(tail), 1_700_000_000.0, 1_700_000_001.0, SI)
+    get_by_t = {p["t"]: dict(p) for p in res.points}
+    assert frames[1]["points"] == [get_by_t[1_700_000_000.001]], \
+        "同刻病理面: 事件帧 == GET 装配同槽位(对账等价, 槽距覆盖面两源同值)"
 
 
 def test_publish_point_error_isolated(tmp_path, monkeypatch):
@@ -1430,3 +1465,268 @@ def test_publish_prune_store_without_by_hash(tmp_path):
     mod._ctx.store = type("S", (), {})()  # 无 by_hash 属性
     mod._ev_prune_stale_keys()  # 零异常
     assert mod._ev_prev_obs == {GLOBAL_KEY: (1.0, 10, 20)}, "缺判定面 -> 保留不动"
+
+
+def test_publish_drift_slot_ts_matches_get(tmp_path):
+    """S4-4 守阵(plan 26-11-26-2333 §02 S4-4, S5 收编修复): 时钟漂移场景下事件点 t 与 GET
+    槽位 t 对齐 —— r 观测事件 t = 写侧槽位 ts(dt 链游标, _append_record 推进后的
+    projected_ts, 与 GET 装配槽位同源同值), 组帧 t 随成员真值 t 同基准; 全部帧点 t 落在
+    GET 列 t 集内 = 前端对账按 t 归并零 dropped(S2-4 两源 t 基准差根除面)。
+    漂移链: 每拍 +0.25s(值全为 0.25 倍数 -> 二进制精确, 槽位倒推重建逐位无损);
+    游标标称推进 + 每 2 拍显式 dt 吸附(漂移 0.5 > DRIFT_TOL_MS 250ms)。红(修前):
+    帧点 t = 实测样本 ts, 非吸附拍与槽位 ts 错位 -> 同 t 不命中。"""
+    clk = FakeClock()
+    mgr = _mgr(tmp_path, clock=clk)
+    mod = mgr.host.get("qb_traffic")
+    seed_store(mgr, [active_torrent(hash="DRFTA"), active_torrent(hash="DRFTB")])
+    gk = ("剧名", ("d.mkv", ))
+    scope = "group:" + group_key_fingerprint(gk)
+    mgr.store.groups[gk] = ["DRFTA", "DRFTB"]
+    qg = mgr.web.subscribe_traffic_stream(scope, gk)
+    qt = mgr.web.subscribe_traffic_stream("torrent:DRFTA")
+    qall = mgr.web.subscribe_traffic_stream("global")
+    v0 = 10_000_000
+    mgr.store.server_state = server_state(dl_info_speed=5000, up_info_speed=2000, alltime_dl=v0, alltime_ul=20_000_000)
+    _run(mgr)  # 首轮立基线(t0, 帧点 t = 当前时钟)
+    rounds = 8
+    for k in range(rounds):
+        clk.advance(SI + 0.25)  # 漂移链: 实测节拍 2.25s, 写侧游标标称 2.0 + 周期吸附
+        mgr.store.server_state = server_state(
+            dl_info_speed=5000,
+            up_info_speed=2000,
+            alltime_dl=v0 + 9000 * (k + 1),
+            alltime_ul=20_000_000,
+        )
+        _run(mgr)
+    frame_t = {}
+    for name, q in (("group", qg), ("torrent", qt), ("global", qall)):
+        pts = []
+        while True:
+            try:
+                pts.extend(q.get_nowait()["points"])
+            except _queue.Empty:
+                break
+        assert len(pts) == rounds + 1, f"{name} 每拍恰 1 真值点帧(清洁链无修正点)"
+        frame_t[name] = [p["t"] for p in pts]
+    # GET 面: 各系列活尾槽位装配(k=1 清洁链) -> 槽位 t 集; 组列 = _group_merge_points t 并集
+    slots_ts = {}
+    member_res = []
+    for key in (GLOBAL_KEY, "torrent:DRFTA", "torrent:DRFTB"):
+        res = assemble_group_points(v4_live_tail_slots(mod.live_tail[key]), 1_700_000_000.0, 1_700_000_000.0 + 30.0, SI)
+        assert res.stride == 1
+        slots_ts[key] = {p["t"] for p in res.points}
+        if key != GLOBAL_KEY:
+            member_res.append(res)
+    g_pts, g_tots = _group_merge_points([list(r.points) for r in member_res], [list(r.totals) for r in member_res])
+    # 对齐断言: 三面帧点 t 全部落在对应 GET 列 t 集内(对账零 dropped 的装配面前提);
+    # 末帧 t 逐位 == GET 列末槽位 ts(游标同源同值 —— S4-4 消错位的正脸)
+    assert all(t in slots_ts[GLOBAL_KEY] for t in frame_t["global"]), \
+        f"global 帧点 t 全部命中 GET 槽位集: {frame_t['global']} vs {sorted(slots_ts[GLOBAL_KEY])}"
+    assert all(t in slots_ts["torrent:DRFTA"] for t in frame_t["torrent"]), \
+        f"torrent 帧点 t 全部命中 GET 槽位集: {frame_t['torrent']} vs {sorted(slots_ts['torrent:DRFTA'])}"
+    assert all(t in {p["t"] for p in g_pts} for t in frame_t["group"]), \
+        f"组帧 t 全部命中 GET 组列 t 并集: {frame_t['group']} vs {sorted(p['t'] for p in g_pts)}"
+    assert frame_t["global"][-1] == max(slots_ts[GLOBAL_KEY]), "末帧 t == GET 列末槽位 ts(逐位)"
+
+
+def test_publish_group_member_phase_offset_bound(tmp_path):
+    """S4-4 成员界面守阵(评审 r1-F3; F6 按实证 dt 链行为改口径): 相位差成员下组合并
+    「按成员界分类」与「跨拍同槽 prev 合成」两面。采样时钟 0.25s 步进; 生效采样间隔 =
+    max(1.0, multiplier x main_tick) = 1.0s(结构下限, traffic_sample_blocks._apply_interval
+    —— 0.25 请求落空, 实证: B 游标投影 t0+6.0 且 dt_ms 缺省); A 逐拍显式 dt 吸附(每拍
+    漂移 -0.75 超容差), C 块首截断后 tick12 名义分支对齐(无 dt 行, 截断+标称推进恰合实测栅),
+    tick13 起逐拍吸附, 槽位/断言值全二进制精确:
+    - C 第 12 拍(t0+2.75)起采: 块首锚 int(2.75)=t0+2.0 恰落 A tick8 已派发槽(游标滞后)
+      -> prev 合成分支: C 链首点叠加 A 已派发组值, 组值不回退, 叠加值 == GET 组列并集值;
+    - tick 20(t0+5.0): A/C 字段缺失 -> n 游程(n 记录占槽 t0+5.0 但无事件点 -> 组尾洞);
+    - B 第 23 拍(t0+5.5)起采: 块首锚 int(5.5)=t0+5.0 恰落洞 -> 落后成员新点不被弃发
+      (成员界分类; 旧全局 max 界下该点 t < tick_ts 被误判修正点且无驻留基线弃发 = 新观测
+      丢失 —— 变异红已证: 分类界回退全局 max 跑本测试, tick22 帧缺 B 首点红);
+    - B 第 24 拍(t0+5.75)槽 = 块首锚 + 1.0 = t0+6.0(名义推进 = 生效间隔下限; 漂移 =
+      实测 - (游标+1.0) = -0.25 恰在容差边界不含 -> 名义分支 dt_ms 缺省, 游标超前实测
+      0.25)—— 该槽为 B 领先实测的新槽, 值面(差分 400/覆盖 1.0s = 400)与 GET 装配逐位
+      对账; prev 合成面只声明 C 面(B 第二拍不落已派发槽 —— r2-F6 实证口径);
+    - 全部组帧点 t 命中 GET 组列 t 并集, 非吸附槽值面逐位对账。吸附槽(A/C 逐拍显式 dt 面)
+      值面 = 「已知有界偏差」(事件覆盖=min(对跨, si) vs 读侧 min(对跨, 声称 dt)), 不在
+      本守阵值面断言内。"""
+    clk = FakeClock()
+    mgr = make_manager(str(tmp_path / "state.json"), bare=True, main_tick=0.25, client=FakeClient(), clock=clk)
+    mgr.config.data_dir = str(tmp_path)
+    mgr.config.qb_traffic = QbTraffic(enabled=True, sample_interval_multiplier=1)
+    mod = mgr.host.get("qb_traffic")
+    t0 = 1_700_000_000.0
+    SIQ = 0.25
+    t_a = active_torrent(hash="GOFA", downloaded=1_000_000, uploaded=2_000_000)
+    t_b = active_torrent(hash="GOFB", dlspeed=0, upspeed=0, downloaded=5_000_000, uploaded=6_000_000)
+    t_c = active_torrent(hash="GOFC", dlspeed=0, upspeed=0, downloaded=9_000_000, uploaded=8_000_000)
+    seed_store(mgr, [t_a, t_b, t_c])
+    gk = ("相膜", ("p.mkv", ))
+    scope = "group:" + group_key_fingerprint(gk)
+    mgr.store.groups[gk] = ["GOFA", "GOFB", "GOFC"]
+    q = mgr.web.subscribe_traffic_stream(scope, gk)
+    frames: list = []
+
+    def _collect():
+        while True:
+            try:
+                f = q.get_nowait()
+            except _queue.Empty:
+                return
+            frames.append(f["points"])
+
+    def _by_t(pts):
+        return {p["t"]: p for p in pts}
+
+    # ticks 0-10: A 活跃 totals 每拍 +500(slots t0+0.0 .. t0+2.5, 非零差分值面)
+    for k in range(11):
+        if k:
+            clk.advance(SIQ)
+        t_a.downloaded = 1_000_000 + 500 * k
+        _run(mgr)
+        _collect()
+    a_prev = _by_t(frames[8])  # tick8 帧(A 独点 t0+2.0 —— C 块首锚的碰撞目标)
+    assert len(frames) == 11 and list(_by_t(frames[-1])) == [t0 + 2.5], "前 11 拍 A 单成员逐拍一帧"
+    # tick 11 (t0+2.75): C 起采 —— 块首锚 int(2.75)=2.0 落 A tick8 已派发槽 -> prev 合成
+    clk.advance(SIQ)
+    t_a.downloaded = 1_000_000 + 500 * 11
+    t_c.dlspeed = 512
+    _run(mgr)
+    _collect()
+    f11 = _by_t(frames[-1])
+    assert sorted(f11) == [t0 + 2.0, t0 + 2.75], f"C 滞后首点与 A 新点同帧升序: {sorted(f11)}"
+    assert f11[t0 + 2.0] == a_prev[t0 + 2.0], \
+        "prev 合成: C 链首点(0 向)叠加 A 已派发组值 = 组值不回退(t0+2.0 保持 A tick8 派发值)"
+    # ticks 12-19: A/C 推进(C 滞后 0.75 = t0+2.75 - 块首锚 2.0; tick12 名义分支对齐无 dt 行, tick13 起吸附); totals 持续增长
+    for k in range(12, 20):
+        clk.advance(SIQ)
+        t_a.downloaded = 1_000_000 + 500 * k
+        t_c.downloaded = 9_000_000 + 300 * (k - 11)
+        _run(mgr)
+        _collect()
+    # tick 20 (t0+5.0): A/C 字段缺失 -> n 游程占槽(无事件点 -> 组尾 t0+5.0 洞)
+    clk.advance(SIQ)
+    t_a.downloaded = None
+    t_c.downloaded = None
+    _run(mgr)
+    _collect()
+    # tick 21 (t0+5.25): A/C 恢复(totals 冻结 -> 等值 0 线)
+    clk.advance(SIQ)
+    t_a.downloaded = 1_000_000 + 500 * 19
+    t_c.downloaded = 9_000_000 + 300 * 8
+    _run(mgr)
+    _collect()
+    # tick 22 (t0+5.5): B 起采 —— 块首锚 int(5.5)=5.0 落洞(落后成员新点面)
+    clk.advance(SIQ)
+    t_b.dlspeed = 512
+    _run(mgr)
+    _collect()
+    f22 = _by_t(frames[-1])
+    assert sorted(f22) == [t0 + 5.0, t0 + 5.5], f"B 滞后首点(t0+5.0)不弃发, 与 A/C 恢复点同帧: {sorted(f22)}"
+    assert f22[t0 + 5.0] == {"t": t0 + 5.0, "dl": 0, "up": 0}, "B 链首点真值落帧(洞不吞新观测)"
+    # tick 23 (t0+5.75): B 第二拍槽 = 块首锚 + 生效间隔 1.0 = t0+6.0(漂移 -0.25 恰在容差
+    # 边界不含 -> 名义分支 dt_ms 缺省, r2-F6 实证口径)
+    clk.advance(SIQ)
+    t_b.downloaded = 5_000_000 + 400
+    _run(mgr)
+    _collect()
+
+    # GET 面: 三成员活尾槽位装配 -> 组列并集, 非吸附槽值面逐位对账
+    member_res = []
+    for key in ("torrent:GOFA", "torrent:GOFB", "torrent:GOFC"):
+        res = assemble_group_points(v4_live_tail_slots(mod.live_tail[key]), t0, t0 + 8.0, SIQ)
+        assert res.stride == 1
+        member_res.append(res)
+    g_pts, _g_tots = _group_merge_points([list(r.points) for r in member_res], [list(r.totals) for r in member_res])
+    get_by_t = {p["t"]: dict(p) for p in g_pts}
+    flat_by_t = _by_t([p for pts in frames for p in pts])
+    assert all(p["t"] in get_by_t for p in (p for pts in frames for p in pts)), \
+        f"组帧点 t 全部命中 GET 组列并集: {sorted(flat_by_t)} vs {sorted(get_by_t)}"
+    for t in (t0 + 2.0, t0 + 5.0, t0 + 6.0):
+        assert get_by_t[t] == flat_by_t[t], \
+            f"槽位值面 == GET 并集值(t={t - t0}): 帧 {flat_by_t[t]} vs GET {get_by_t[t]}"
+
+
+def test_traffic_group_tail_evicts_min_t_under_out_of_order_insert(web_env):
+    """S4-4 组尾值缓冲淘汰面(评审 r2-F7): 槽位基准+按成员界下乱序插入属常态(相位落后
+    成员的新点 t 可小于 tail 已有最大 t), dict 插入序 != t 升序 —— 淘汰按真最老 t(min),
+    保留集 = 最新 t 基线面, 插入序无关。红绿构造: 双成员错相驱动(A 高栅 t=1000+k /
+    B 低栅 t=500+k, 每 tick 各一新点 -> 插入序 [500,1000,501,1001..] 而 t 序
+    500<501<...<1000<1001), cap 512 压力(260 拍 x 2 点 = 520 插入 -> 淘汰 8 笔):
+    断言被淘汰者 = min t 流(B 500..507 先出)且 A 流最早槽(1000/1001)保留 —— 修前实现
+    按插入序淘汰(第二笔即淘汰 1000 较新 t)红(变异已证: min 回退 next(iter) 跑本测试)。"""
+    mgr, _client = web_env
+    gk = ("淘汰", ("e.mkv", ))
+    scope = "group:" + group_key_fingerprint(gk)
+    mgr.store.groups[gk] = ["EVA", "EVB"]
+    q = mgr.web.subscribe_traffic_stream(scope, gk)
+    for k in range(260):
+        mgr.web.publish_traffic_batch(
+            {
+                "torrent:EVA": [{
+                    "t": 1000.0 + k,
+                    "dl": 1,
+                    "up": 1
+                }],
+                "torrent:EVB": [{
+                    "t": 500.0 + k,
+                    "dl": 2,
+                    "up": 2
+                }],
+            }
+        )
+        while True:
+            try:
+                q.get_nowait()
+            except _queue.Empty:
+                break
+    tail = mgr.web._traffic_group_tail[scope]
+    assert len(tail) == 512, f"cap 压力到位(520 插入 - 8 淘汰 = 512): {len(tail)}"
+    assert 500.0 not in tail and 501.0 not in tail, "min t 流(B 低栅)按真最老 t 先淘汰"
+    assert 1000.0 in tail and 1001.0 in tail, \
+        "A 高栅最早槽保留(非最老插入)—— 插入序淘汰会把 1000/1001 当最老插入先删(修前红面)"
+
+
+def test_traffic_group_frame_merged_emission_order(web_env):
+    """S4-4 发射列归并序守阵(评审 r4-F9): 槽位基准+按成员界下, 相位落后成员(其新点 t
+    小于领先成员修正点 t)的新观测与领先成员修正点在同帧相遇 —— 旧「修正段拼接+新点段」
+    两段拼接发射 [修正 11.5, 新点 11.0, 新点 12.0] 逆序, 逆序点被前端按乱序旧点丢弃 =
+    改写/新观测双双丢失; 单循环按 t 归并升序(修正在前仅限同刻)为修复动机面。红绿:
+    变异回退两段拼接跑本测试, 帧序 [11.5, 11.0, 12.0] 违严格升序红。"""
+    mgr, _client = web_env
+    gk = ("归并", ("m.mkv", ))
+    scope = "group:" + group_key_fingerprint(gk)
+    mgr.store.groups[gk] = ["MGA", "MGB"]
+    q = mgr.web.subscribe_traffic_stream(scope, gk)
+    # 拍 1: A 真值点 t=11.5 落帧驻留(修正合成基线)
+    mgr.web.publish_traffic_batch({"torrent:MGA": [{"t": 11.5, "dl": 5, "up": 5}]})
+    assert q.get_nowait()["points"] == [{"t": 11.5, "dl": 5, "up": 5}], "A 基线点落帧驻留"
+    # 拍 2: A 修正点(t=11.5, t < 其新点 12.0)+ B 新点(t=11.0, 小于 A 修正点 t)同帧
+    mgr.web.publish_traffic_batch(
+        {
+            "torrent:MGA": [{
+                "t": 11.5,
+                "dl": 6,
+                "up": 6
+            }, {
+                "t": 12.0,
+                "dl": 7,
+                "up": 7
+            }],
+            "torrent:MGB": [{
+                "t": 11.0,
+                "dl": 3,
+                "up": 3
+            }],
+        }
+    )
+    frame = q.get_nowait()["points"]
+    assert [p["t"] for p in frame] == [11.0, 11.5, 12.0], \
+        f"帧内点 t 严格升序(修正在前仅限同刻; 两段拼接逆序面): {[p['t'] for p in frame]}"
+    assert frame[0] == {"t": 11.0, "dl": 3, "up": 3}, \
+        "相位落后成员(B, 新点 t 小于 A 修正点 t)新观测不被逆序丢弃"
+    assert frame[1] == {"t": 11.5, "dl": 11, "up": 11}, \
+        "A 修正点 = 驻留基线(5)+份额(6)合成完整修正后组值"
+    assert frame[2] == {"t": 12.0, "dl": 7, "up": 7}, "A 新点照常发射"
+    tail = mgr.web._traffic_group_tail[scope]
+    assert tail[11.5] == [11, 11] and tail[11.0] == [3, 3] and tail[12.0] == [7, 7], \
+        "驻留面随归并发射同步(修正在原位推进, 新点各槽驻留)"

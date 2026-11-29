@@ -130,13 +130,13 @@
 <table>
   <tr><th>#</th><th>嫌疑点</th><th>证据位</th></tr>
   <tr><td>1</td><td>GET 换列后 t=0 把旧显示值写进新列尾, 末段端点一帧错位(靠收敛帧纠正)</td><td><code>qb_traffic_chart.js:3796</code></td></tr>
-  <tr><td>2</td><td>cap 从头部剪 + 隐藏期不剪 → 长隐藏回场余量列被剪穿, 短暂左缺口(与 Open issue 26-11-22-1401 同族)</td><td><code>:1267-1268</code> + <code>:2499</code></td></tr>
+  <tr><td>2</td><td>cap 从头部剪 + 隐藏期不剪 → 长隐藏回场余量列被剪穿, 短暂左缺口(与 Open issue 26-11-22-1401 同族) —— 终态: 挂起(S6 复核)</td><td><code>:1267-1268</code> + <code>:2499</code></td></tr>
   <tr><td>3</td><td>静默判据 si 下限夹取 1.5s → si&lt;1.5s 配置下徽标/重拉迟钝</td><td><code>:2575-2580</code></td></tr>
-  <tr><td>4</td><td>组帧 t 取首个成员真值 t, 时钟漂移下组帧与 GET 组点错位</td><td><code>runtime_stream.py:230</code></td></tr>
-  <tr><td>5</td><td>零变化拍也起 fx-only rAF 循环(纯帧成本, 非症状源)</td><td><code>:3770-3782</code></td></tr>
+  <tr><td>4</td><td>组帧 t 取首个成员真值 t, 时钟漂移下组帧与 GET 组点错位 —— 终态: <b>修复</b>(S5/B5, 用户改判)</td><td><code>runtime_stream.py:230</code></td></tr>
+  <tr><td>5</td><td>零变化拍也起 fx-only rAF 循环(纯帧成本, 非症状源) —— 终态: <b>修复</b>(S5/B5, 用户改判; D7 动效保留)</td><td><code>:3770-3782</code></td></tr>
   <tr><td>6</td><td>修剪线锚用目标锚(在途滑动时领先视口), delta=2 时左缘恰好压线、边界无余量</td><td><code>:2513-2516</code>(调用位, 取 <code>u._qbBeat.anchor</code> 目标锚; 定义 <code>:1306</code>)</td></tr>
-  <tr><td>7</td><td>cellPx 按名义窗点数计、与实际列长(含余量)解耦, 短窗真滑/长窗恒瞬时无中间态</td><td><code>:766-776</code></td></tr>
-  <tr><td>8</td><td>1m 窗无前端特判, k=1 稳定 → 1m 的折线只能来自积压合并/停顿恢复(S3-1/S3-2)</td><td>排除项(归窗用)</td></tr>
+  <tr><td>7</td><td>cellPx 按名义窗点数计、与实际列长(含余量)解耦, 短窗真滑/长窗恒瞬时无中间态 —— 终态: 挂起(S6 对照)</td><td><code>:766-776</code></td></tr>
+  <tr><td>8</td><td>1m 窗无前端特判, k=1 稳定 → 1m 的折线只能来自积压合并/停顿恢复(S3-1/S3-2) —— 终态: <b>销案</b>(修复面已由 F4/B3 拍门落地)</td><td>排除项(归窗用)</td></tr>
 </table>
 
 <div class="aside"><b>历史判定史与本轮边界</b>: 「x 轴抖动」历史上有四层已判根因(1313 G4 栅格 ceil / 1104 G-B auto range / 0936 snap-rem 钳零 / 0858 隐式视口), 均已修; 其中 0936 的取证在旧挂钟几何下完成, 0858 换代后 L0 ulp 吸附(<code>:694-711</code>)仍在生效路径但无新取证。「尾段失真/跳变」历史根因(holding 相位碰撞 / 尾桶克隆 / qB 字段口径混杂 / ctx.scale 泄漏)已随各轮修掉。issue 26-11-22-1401(瞬态左缺口)仍 Open, 与 S4-2 同族, 本轮 S6 一并复核(不在本计划认领, 修复落地面确认后再翻状态)。0037 档案步 9/10(Docker testbed e2e + 真机冒烟)欠账未还 —— 本轮 S0 补。</div>
@@ -152,16 +152,16 @@
 <table>
   <tr><th>#</th><th>裁决</th><th>依据</th><th>去向</th></tr>
   <tr><td>1</td><td>未取证</td><td>机制代码面成立(L1 prev=旧 shown 跨换列收敛); 前提面实证(尖峰改写 2-3 点), 伪象帧未逐帧采到; 稳态值恒等不可见(accChanged=0)</td><td>收编候选 F5③(已列 §03)</td></tr>
-  <tr><td>2</td><td>未取证</td><td>触发需尾点超 cap≈564 点, 本次隐藏 30s 仅 +20 点未达; 机制代码面成立(cap 头剪 + 隐藏期不剪均在)</td><td>与 Open issue 26-11-22-1401 同族, S6 复核</td></tr>
+  <tr><td>2</td><td>未取证 —— 终态: 挂起(S6 复核)</td><td>触发需尾点超 cap≈564 点, 本次隐藏 30s 仅 +20 点未达; 机制代码面成立(cap 头剪 + 隐藏期不剪均在)</td><td>与 Open issue 26-11-22-1401 同族, S6 复核</td></tr>
   <tr><td>3</td><td>未取证</td><td>夹取确认存在(<code>_QB_POLL_MIN_MS=1500</code>); 触发需 si&lt;1.5s 配置, 本轮 si=1.5s 生产对齐未触发</td><td>挂起, 不收编</td></tr>
-  <tr><td>4</td><td><b>属实</b>(复现过)</td><td>k=1 窗每 30s 对账 dropped 20-39 点 = 组帧 t(实测 ts) vs GET 槽位 t 错位常态实证; 漂移分量未单独标定</td><td>F3 对账等价电池覆盖</td></tr>
-  <tr><td>5</td><td><b>属实</b>(代码直读确证)</td><td>零变化拍 fx-only rAF 路径代码确证(!slide 且 !needsTail 分支 fx 非空即起 rAF); 触发 = 活跃轨值&gt;0 的拍(常态); 帧成本幅度未量化</td><td>非症状源, 不收编(D7 已拍板动效层为产品功能)</td></tr>
+  <tr><td>4</td><td><b>属实</b>(复现过)—— 终态: <b>修复</b>(S5/B5 落地, 用户改判)</td><td>k=1 窗每 30s 对账 dropped 20-39 点 = 组帧 t(实测 ts) vs GET 槽位 t 错位常态实证; 漂移分量未单独标定</td><td>修复面 = 事件点 t 取写侧槽位 ts(dt 链游标, 与 GET 装配同源)+ 组合并按成员界; 守阵 test_publish_drift_slot_ts_matches_get(漂移链三面帧点 t 全命中 GET 槽位集) + test_publish_group_member_phase_offset_bound(相位差成员界面 + 跨拍同槽 prev 合成, 变异红) + test_traffic_group_frame_merged_emission_order(发射列归并升序, 变异红) + test_traffic_group_tail_evicts_min_t_under_out_of_order_insert(组尾淘汰按真最老 t, 变异红)</td></tr>
+  <tr><td>5</td><td><b>属实</b>(代码直读确证)—— 终态: <b>修复</b>(S5/B5 落地, 用户改判)</td><td>零变化拍 fx-only rAF 路径代码确证(!slide 且 !needsTail 分支 fx 非空即起 rAF); 触发 = 活跃轨值&gt;0 的拍(常态); 帧成本幅度未量化</td><td>D7 已拍板动效层为产品功能 —— 修复 = 空转消除不动效: fx-only 拍循环止于动画活动窗(beat×0.55, _qbFxBurstAnimated 保守判据), 静态 fx 首帧即收敛; 守阵 beat_kernel S12c/S12d/S12e/S12f</td></tr>
   <tr><td>6</td><td>未取证</td><td>触发点 delta=2 格稳态 0 次(四窗 backlog (2,3] 桶全零); 机制代码面成立(修剪线用目标锚); 伪象未采到</td><td>收编候选 F5④(已列 §03)</td></tr>
-  <tr><td>7</td><td>未取证</td><td>渲染参数面(cellPx)未探针; 行为面旁证: 四窗稳态 rewin=0、积压恒 ≤2 格, 无反例也无实证</td><td>挂起, S6 对照</td></tr>
-  <tr><td>8</td><td><b>属实</b>(复现过)</td><td>w8@1m 稳态干净(0 rewin / 0 值改写 / dropped 纯密度); 位移异常全部来自停顿恢复(3.08 格 rewin)与隐藏回场(20 格 rewin)</td><td>归窗排除项成立</td></tr>
+  <tr><td>7</td><td>未取证 —— 终态: 挂起(S6 对照)</td><td>渲染参数面(cellPx)未探针; 行为面旁证: 四窗稳态 rewin=0、积压恒 ≤2 格, 无反例也无实证</td><td>挂起, S6 对照</td></tr>
+  <tr><td>8</td><td><b>属实</b>(复现过)—— 终态: <b>销案</b>(修复面已由 F4/B3 拍门落地)</td><td>w8@1m 稳态干净(0 rewin / 0 值改写 / dropped 纯密度); 位移异常全部来自停顿恢复(3.08 格 rewin)与隐藏回场(20 格 rewin)</td><td>归窗排除项成立</td></tr>
 </table>
 <p><b>F2 按需化裁决: 实施</b>。阈值出处 = <code>qb_traffic_chart.js:805 _QB_FX_DELTA_SILENT = 0.005</code>(还原后现行行号; 探针期为 :934; 既有代码唯一以值变化幅度定义的静默阈值, INV-2「幅度在静默阈值内的对账差值直接吸收」以此为基准); 实测摊配改写幅度 = 非零流量期单点改写达列峰 58%(w8@30m maxRel=0.5807)至 100%(w6@24h maxRel=1.0), 超阈值两个数量级以上 → S1-F2 批应派。D7 三证据(降级触发率: 稳态 0, 注入面才可达, degradedMs=60010 实测吻合 / rewin 频度: 稳态 0, 全程 10 次全归因 / 摊配改写幅度: 稳态 0, 尖峰期 58%-100% 列峰)均支持取向 A 维持; 探针基线计数留档见报告(供 S6 对照)。</p>
-<p><b>计划外嫌疑(本批不修, 待 S5 处置)</b>: 落盘面 04:55:53 起两系列日文件停写(flush_interval=60s 到点未落盘), GET 内存面样本连续(30m 窗 26.6 分钟无 &gt;6s 空洞)、应用日志无异常 —— 采样/GET 面与落盘面脱节, 原因未查。</p>
+<p><b>计划外嫌疑 —— 终态: 销案(非缺陷, S5/B5 裁决; 取证 s0b-probe-26-11-27.md §7-6, 26-11-29)</b>: 落盘面 04:55:53 起两系列日文件停写(flush_interval=60s 到点未落盘), GET 内存面样本连续(30m 窗 26.6 分钟无 &gt;6s 空洞)、应用日志无异常。根因摘要: 04:55:53 后采样进入纯空闲期, 开放 z 游程按「空闲封口」设计跨 flush 开放不封口不落盘(空闲段盘上恰 1 条长 z 行、空闲期主文件零写入 —— z 游程写放大防护, <code>traffic_store.py</code>「空闲封口」节明文), GET 面由活尾快照补齐故样本连续无空洞; 崩溃窗口口径随本批统一(纯空闲期例外 + ZRUN_FLUSH_S 锚, 同批 docstring 三处一致化)。</p>
 
 <h2><span class="no">§03</span>方案总览</h2>
 
@@ -174,7 +174,7 @@
   <tr><td><b>F3</b> GET 装配形状对齐</td><td>GET 装配输出形状 = 脊柱 + 活尾组(尾组恒真值语义本就在, 补「进行中组点」输出); 保证 GET 列与事件折叠列逐位等价。</td><td><code>traffic_group_assembly.py</code> + <code>traffic_qb.py</code></td><td>INV-3</td></tr>
   <tr><td><b>F4</b> 拍门与拆步</td><td>判定帧进门单点: 积压格数 = ceil(delta/step); ≤1 正常起拍; 2~4 拆步追平(每拍一格连续播, 追平期间新到达在下一判定帧重算剩余格数, 目标动态延展); &gt;4 格或 step/span 名义变化 → rewin。恰 2 格从「单拍滑两段」变「两拍各滑一段」(S3-1 根除)。</td><td><code>qb_traffic_chart.js</code> <code>_qbBeatStart</code> 进门前 gate</td><td>INV-2</td></tr>
   <tr><td><b>F5</b> 点修束</td><td>① stride 迟滞: 新 k 需连续 2 次对账一致才切换(缺口标记数滞回带); ② 纵轴过渡: y 重定挪到收敛帧或加 0.12×beat 过渡窗, 与「纯数值收敛帧先钉 y」既有口径合流; ③ GET 换列后 prev 取新列尾同 t 点(S4-1); ④ 修剪线锚改用显示锚, delta=2 时左缘留余量(S4-6)。</td><td><code>traffic_group_assembly.py</code> / <code>qb_traffic_chart.js</code></td><td>—</td></tr>
-  <tr><td><b>F6</b> S0 裁决收编</td><td>S4 嫌疑清单 8 条按真机/桩面证据逐条裁决: 属实的收编进 F5 或入池 issue, 不属实的记档销案。</td><td>—</td><td>—</td></tr>
+  <tr><td><b>F6</b> S0 裁决收编</td><td>S4 嫌疑清单 8 条按真机/桩面证据逐条裁决: 属实的收编进 F5 或入池 issue, 不属实的记档销案。<b>落地终态(B5, 26-11-29)</b>: #4 修复(事件点 t 取写侧槽位 ts + 组合并按成员界, 用户改判)/ #5 修复(fx-only 拍止于动画活动窗 + 静态首帧收敛, D7 保留, 用户改判)/ #8 销案(修复面已由 F4/B3 拍门落地)/ #1 #6 收编候选 F5③④ 已随 B4b 落地/ #2 #7 挂起 S6 复核·对照/ #3 挂起不收编; 计划外嫌疑(落盘面停写)销案(纯空闲期零写入 = z 游程设计行为, docstring 口径随批统一)。</td><td>—</td><td>—</td></tr>
 </table>
 
 <div class="aside"><b>为什么 F1 选前端折叠而不是后端按窗发组粒度</b>(D3 拍板): SSE 流是 per-scope 订阅、与窗口无关 —— 后端不知道前端在看哪个窗, 组粒度增量要求传输面改成 per-window(换窗重订阅、服务端每观察者×窗维护状态), 动了 0037 有意解耦的设计。前端折叠只多一个小型活组公式(Σdelta/Σdt), 用 fixture 电池钉住与 Python 装配同源, 传输面零改动。</div>
@@ -188,7 +188,7 @@
   <tr><td><b>S2</b> 前端活尾组折叠</td><td>F1; JS/Python parity fixture 电池: 同一批样本喂两侧, 断言脊柱列与活尾组值逐位一致; 显示列单一粒度静态钉(入列口之后无原始点第二形态)。</td><td>parity 电池绿; INV-1 静态钉绿; 现有前端 node 电池/e2e 零回归(除按契约适配的断言改写)。</td></tr>
   <tr><td><b>S3</b> 拍门与拆步追平</td><td>F4; 行为级不变量电池(红绿双验), 确定性场景: 稳态单帧 / 恰停 2 拍 / 积压 3 格 / 积压 5 格 / 隐藏 30s 回场 / 断档帧+对账 GET 同拍 / 重连积压连发 / stride 翻动。</td><td>任意场景下单拍视口位移 ≤1 格或 rewin; 单拍新增线段 ≤1 或 rewin; 无回跳; 「恰 2 格拆两拍」断言在阵。</td></tr>
   <tr><td><b>S4</b> 点修束</td><td>F5 四件, 各带守阵(stride 迟滞电池 / y 过渡帧序断言 / 换列尾点对齐断言 / 修剪线余量断言)。</td><td>四守阵绿; 对应 S1/S2 症状复现桩转绿。</td></tr>
-  <tr><td><b>S5</b> S0 裁决收编</td><td>F6: S0 裁决为属实的嫌疑点修复(收编进 F5 或单列小批)或入池 issue; 不属实记档销案。</td><td>8 条嫌疑全部有终态(修/入池/销案)。</td></tr>
+  <tr><td><b>S5</b> S0 裁决收编</td><td>F6: S0 裁决为属实的嫌疑点修复(收编进 F5 或单列小批)或入池 issue; 不属实记档销案。<b>B5 批(26-11-29)落地</b>: S4-4 修复(事件点 t 槽位基准 + 组合并按成员界, 守阵 test_publish_drift_slot_ts_matches_get + test_publish_group_member_phase_offset_bound + test_traffic_group_frame_merged_emission_order + test_traffic_group_tail_evicts_min_t_under_out_of_order_insert 红绿双验)+ S4-5 修复(fx-only 拍动画活动判据 + 及时退出, 守阵 beat_kernel S12c/S12d/S12e/S12f, D7 保留)+ S4-8 与计划外嫌疑销案记档 + traffic_store 崩溃窗口口径三处统一。</td><td>8 条嫌疑全部有终态(修/入池/销案)。</td></tr>
   <tr><td><b>S6</b> 收口</td><td>全量 + e2e + 真机冒烟三判据: ①1m/5m 稳态 ≥10 分钟无双跳无折线; ②30m+ 稳态 ≥10 分钟检查点间无折线、对账时无塌直跳变; ③探针计数(同拍双判定/积压&gt;4/对账改写&gt;静默阈值)恒 0; issue 1401 场景复核。基线切片 + 计划翻 Done。</td><td>三判据全过 + 全量绿(数字走 kb.baseline); 1401 复核有结论。</td></tr>
 </table>
 

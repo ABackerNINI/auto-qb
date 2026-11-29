@@ -76,9 +76,13 @@ gap = 新块 B.start - 上一块末槽; gap <= interval_s + DRIFT_TOL -> 连续,
   天文件已删, 缺失跳过不标注(图上真空, 与块间 gap 语义一致)。
 
 写路径(§03, 仅主循环线程 —— 黄金法则 5, 本层无锁): 每系列每 flush_interval 单次
-open("a") 批量追加 + flush + fsync(正常期崩溃窗口 <= flush_interval); 尾字节查补每 flush
-一次; agg 行随 flush 时点水位封口合并追加(piggyback, 至多 +1 次 open); 唯一原子重写点 =
-hour 裁剪(tmp+fsync+os.replace); stop() 优雅退出全量落盘(封游程 + flush + 聚合封口)。
+open("a") 批量追加 + flush + fsync(崩溃窗口两口径单点: 正常期(块内有 r 行) <=
+flush_interval; 纯空闲期开放 z 游程跨 flush 开放不落盘、主文件零写入(「空闲封口」节
+z 游程写放大防护, 取证 s0b-probe-26-11-27.md §7-6)—— 崩溃窗口 <= 当天已过时长, 上界
+24h = ZRUN_FLUSH_S 保险闸锚(traffic_sample_common.OpenRun 同口径), 丢失形态 = 真空);
+尾字节查补每 flush 一次; agg 行随 flush 时点水位封口合并追加(piggyback, 至多 +1 次 open);
+唯一原子重写点 = hour 裁剪(tmp+fsync+os.replace); stop() 优雅退出全量落盘(封游程 + flush
++ 聚合封口)。
 OSError 上抛(调用方按落盘失败口径处理)。
 
 读路径(§05, Web 线程只读): 按窗口日期集合只读涉及天文件(24h 窗至多 2 个), V4DayCache

@@ -1023,6 +1023,32 @@ function _qbFxPartCap(level, particles) {
   return Math.min(_QB_FX_PART_MAX, Math.round(base * Math.min(1, d)));
 }
 
+/* S4-5 冲击窗「动画活动」判据(plan 26-11-26-2333 §02 S4-5, S5 收编修复; 纯函数 node 电池
+ * 真跑): fx-only 拍(零变化早退门)是否该起 rAF 循环 = 冲击窗内是否有至少一个**可见动画
+ * 元素**的绘制门成立 —— 判据与 _qbDrawFx/_qbDrawFxScan/_qbDrawFxAnchor 的逐帧门同源镜像:
+ *   - 冲击闪光/几何环/N 判定线段/小菱形(门 = imp>0 或 neon —— 闪光与环不挂配色/层门,
+ *     calm 档亦显, D7/I11 例外注记; NaN impact(Number(undefined))视同 0);
+ *   - 撕裂切片(门 = 非 calm 且 (glitch || lv>=2), 独立窗 0.25xbeat);
+ *   - 粒子(门 = layers.particles + 非 calm + partCap>0, 窗 0.55xbeat);
+ *   - 扫描束/回声(门 = layers.scan + 非 calm, 窗 <=0.7xbeat, 提交面受装饰帧保障窗约束);
+ *   - 锚钩子 lead 从属轨末段加亮(_qbDrawFxAnchor, 门 = dual==="lead" 且从属轨 act ——
+ *     alpha 0.45xens 随 t 衰减至 0.55xbeat, 时变可见且不挂 imp/neon/配色门, 评审 r1-F1)。
+ * 静态元素(Lv 徽标/梳齿/切片几何冻结面/常驻菱形锚本体)不构成动画活动 —— 它们经 t=0
+ * 显式视口提交与收敛帧落墨, 不依赖循环。**保守方向(D7)**: 拿不准即算活动(误判 true 只
+ * 多跑循环, 误判 false 会砍动效) —— 门镜像随绘制侧演进同步维护, 两处漂移只允许朝 true 侧。 */
+function _qbFxBurstAnimated(cfg, fx) {
+  if (!cfg || cfg.on !== true || !fx) return false;
+  const imp = Math.min(1, Math.max(0, Number(cfg.impact) || 0));
+  const calm = cfg.palette === "calm";
+  if (imp > 0 || cfg.neon === true) return true;
+  if (!calm && (cfg.palette === "glitch" || fx.lv >= 2)) return true;
+  const layers = cfg.layers || {};
+  if (!calm && layers.particles === true && _qbFxPartCap(fx.lv, cfg.particles) > 0) return true;
+  if (!calm && layers.scan === true) return true;
+  if (cfg.dual === "lead" && fx.act[fx.lead === "up" ? "dl" : "up"]) return true;
+  return false;
+}
+
 /* D3 三策略粒子分配(both 各轨 ≤16; lead 单轨全套 ≤32; 合计恒 ≤32): both = 双轨各发半套
  * (默认) / lead = 主导轨全套从属轨零粒子(只描边加亮 + 小锚点) / merge = 两轨 y 中点一次
  * (色取 lead Lv 色 —— D3-c)。未知策略回落 both(保守默认 —— D3-b)。 */
@@ -4106,9 +4132,17 @@ window.AQB_QB_TRAFFIC = {
         // 档以此为准(fx-only 拍正常收口到 animEndMs 照走收敛帧换账, 不靠此笔)
         const fx = this._qbFxSpawn(u, tl, disp, false, yMaxBeat);
         if (fx) {
+          // S4-5(plan 26-11-26-2333 §02 S4-5, S5 收编修复): fx-only 拍循环止于动画活动窗
+          // —— 本形态 L0/L1 双关, 装饰帧保障窗(beatMs x _QB_FX_PART_RATIO)是唯一提交源,
+          // 窗尽即无帧可做, animEndMs 尾段 = 纯空转帧(逐帧提交守卫下零提交零绘制);
+          // 静态 fx(冲击窗内无可见动画元素, _qbFxBurstAnimated)首帧即收敛(循环即退,
+          // 静态元素经 t=0 显式视口提交与收敛帧落墨)。D7: 判据保守方向(拿不准即算活动),
+          // 活动拍循环照常跑满冲击窗; 收敛帧次区衔接(tail 光点)不受影响(自持循环)。
           st.anim = { anchorFrom: anchorTo, anchorTo, span: j.span, needsShift: false,
             needsTail: false, n, tl, yMax: yMaxBeat, yMaxNext: yMax, clock: 0, lastT: 0,
             lastAnchor: null, fx, phase: "impact",
+            fxEndMs: _qbFxBurstAnimated(cfg, fx)
+              ? Math.min(tl.animEndMs, tl.beat * _QB_FX_PART_RATIO) : 0,
             easeF: _qbFxCurve(cfg ? cfg.ease : undefined) };
           st.raf = requestAnimationFrame(() => this._qbBeatFrame(scope));
         }
@@ -4202,7 +4236,11 @@ window.AQB_QB_TRAFFIC = {
         st.raf = requestAnimationFrame(() => this._qbBeatFrame(scope));
         return;
       }
-      if (a.clock >= tl.animEndMs) {
+      // 拍末判据(S4-5): fx-only 拍(needsShift/needsTail 双关)止于动画活动窗 fxEndMs
+      // (起拍时定影 —— 活动 = 冲击窗 beat x PART_RATIO, 静态 = 0 首帧即收敛), 其余形态
+      // (主路/预览/旧 anim 形态)照旧 animEndMs —— 空转尾段只存在于 fx-only 形态(L0/L1
+      // 双关下装饰帧保障窗尽后零提交, 详见零变化早退门 S4-5 注)。
+      if (a.clock >= (a.fxEndMs != null ? a.fxEndMs : tl.animEndMs)) {
         if (a.preview !== undefined) {
           this._qbPreviewEnd(scope, u);  // 预览拍末帧: 还原真值显示面(假值不落任何真值面 —— §05.4)
           return;

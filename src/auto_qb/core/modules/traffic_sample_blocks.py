@@ -237,7 +237,16 @@ class _SampleBlocksMixin:
             ts,
             ts,
         )
-        self._ev_capture_obs(key, "r", ts, dl_total, up_total, closed_snap)
+        # S4-4(plan 26-11-26-2333 §02 S4-4, S5 收编修复): 事件观测 t 取写侧槽位 ts =
+        # _append_record 推进后的 projected_ts(dt 链游标, 该记录的槽位身份)—— 与 GET 装配
+        # 槽位同源同值, 消「事件点 t=实测 ts vs GET 槽位 ts」两源基准差(S2-4: 漂移下同 t
+        # 不命中 -> 每 30s 对账整段 dropped)。零漂移下游标 == 实测(既有电池逐位不变);
+        # 事件点 t 与 GET 槽位 t 的对齐面从零漂移链扩展到漂移链; 值面吸附拍(写 dt 行)有界差
+        # 由对账吸收(事件覆盖 = min(对跨, si) 与读侧 min(对跨, 声称 dt) 分母不同, 口径见
+        # traffic_sample_events「已知有界偏差」)。z/n 观测(开放游程)无独立槽位身份
+        # (游程槽 = 封口形态的均摊, 末槽 = last_seen 实测), t 保持实测 —— 有界偏差口径
+        # 见 traffic_sample_events「已知有界偏差」。
+        self._ev_capture_obs(key, "r", self._buffers[key].projected_ts, dl_total, up_total, closed_snap)
         return point
 
     def _touch_null_run(self, key: str, ts: float) -> None:
