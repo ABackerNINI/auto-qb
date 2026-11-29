@@ -58,4 +58,4 @@
 
 ### 外部旧路径种子处置 (core/modules/relocate_foreign.py ForeignMixin, 计划 plans/26-11-20-0434-plan-backend-relocate-foreign-torrent.html)
 
-> 已外迁: 外部旧路径种子处置(ForeignMixin 场景 A 纳入 / 场景 B 通知全链路) → [attachments/relocate-foreign-torrent.md](attachments/relocate-foreign-torrent.md)(2026-11-22 cap 清零)
+> 已外迁: 外部旧路径种子处置(ForeignMixin 场景 A 纳入 / 场景 B 通知全链路) → [attachments/relocate-foreign-torrent.md](attachments/relocate-foreign-torrent.md)
