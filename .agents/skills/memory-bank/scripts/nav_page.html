@@ -2124,7 +2124,14 @@ function wire() {
     try { links = JSON.parse($("ctxMenu").dataset.links || "[]"); } catch (err) { /* 畸形快照: 放弃本动作 */ }
     if (links.length) {
       if (it.dataset.act === "pin") togglePinBatch(links);
-      else if (it.dataset.act === "working") toggleWorkingBatch(links);
+      else if (it.dataset.act === "working") {
+        /* 加入正在处理顺带复制仓库路径: 全达态菜单是「移出」, 那一方向不复制。
+           复用 copyPaths 单点 —— 与独立「复制仓库路径」项同形态 (单条一行 / 批量按可见序每行一个),
+           目标仍是 openCtx 冻结的 links 快照。 */
+        const adding = !links.every(isWorking);
+        toggleWorkingBatch(links);
+        if (adding) copyPaths(links);
+      }
       else if (it.dataset.act === "hide") toggleHideBatch(links);
       else if (it.dataset.act === "open") openLinks(links);
       else if (it.dataset.act === "copy") copyPaths(links);

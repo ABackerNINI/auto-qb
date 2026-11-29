@@ -55,6 +55,7 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_pin_row_click_opens_drawer_via_shared_path: 置顶区条目单击与主表共用同一 openRowDetail 单点 (同 renderDrawer / 同 sel 高亮), 不再单开原文
 - test_working_zone_collapse_toggle: 工作专区折叠按钮 (原生 button / aria-expanded + aria-controls / 折叠箭头) 切换主体可见性并持久化 (mb-nav-working-collapsed), 折叠不重建 innerHTML 保焦点 (node 回放真实 JS)
 - test_ctx_menu_working_batch: 右键「加入/移出正在处理」data-act=working + 冻结 links 快照 + 批量文案带 N + toggleWorkingBatch 幂等 + saveWorking 落盘 + 移出按钮早退不误开抽屉 (node 回放真实 JS)
+- test_ctx_working_add_copies_paths: 右键「加入正在处理」顺带复制仓库路径 —— 仅加入方向复制 (全达态「移出」不复制), 复用 copyPaths 快照全量, 其他动作零副作用 (node 回放真实分发体)
 - test_do_pull_three_states_distinct: 拉取成功三态按 kind 切不同短文案 (up-to-date/fast-forward/ahead-only) + 3000ms 复位 + 连点清旧 timer, 失败仍 showError (node 回放真实 doPull)
 """
 
@@ -890,6 +891,73 @@ def test_ctx_menu_working_batch(tmp_path) -> None:
     assert got.get("remove") == "", f"全达态再触发 -> 批量移出: {got}"
     assert got.get("mixed") == "c.md,b.md", f"混合加入过滤已达态、只加未达态且保持序 (幂等): {got}"
     assert got.get("remove2") == "", f"再次全达态 -> 批量移出: {got}"
+
+
+def test_ctx_working_add_copies_paths(tmp_path) -> None:
+    """右键「加入正在处理」顺带复制仓库路径 (用户 2026-11-29 要求): 方向判据与 openCtx 的
+    动态文案同源 (links.every(isWorking) = 全达态「移出」), 只在加入方向复制 —— 移出不复制,
+    其他动作零副作用。复制复用 copyPaths 单点 (冻结 links 快照全量, 与独立复制项同形态),
+    先加入再复制; node 回放真实 ctxMenu click 分发体。"""
+    text = SHELL.read_text(encoding="utf-8")
+    menu = re.search(r'\$\("ctxMenu"\)\.addEventListener\("click", e => \{(.*?)\n  \}\);', text, re.S)
+    assert menu, "右键菜单分发不见了"
+    d = menu.group(1)
+    work_at = d.index('it.dataset.act === "working"')
+    work_branch = d[work_at:d.index('else if (it.dataset.act === "hide"', work_at)]
+    assert "const adding = !links.every(isWorking)" in work_branch, ("方向判据须与 openCtx 动态文案同源 (全达态即移出, 不复制)")
+    assert "copyPaths(links)" in work_branch, "缺顺带复制调用 (右键加入正在处理不改剪贴板)"
+    assert work_branch.index("toggleWorkingBatch(links)") < work_branch.index("copyPaths(links)"), ("先加入正在处理再复制, 顺序钉死")
+    assert "if (adding) copyPaths(links)" in work_branch, "复制必须限定在加入方向 (移出不复制)"
+    assert "copyPaths(links)" not in d[:work_at], "pin 等其他动作不得顺带触发复制"
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 不在 PATH (与仓库其余 JS 守阵同口径)")
+    probe = tmp_path / "working_copy_probe.js"
+    probe.write_text(
+        "const calls = [];\n"
+        "const S = { working: [] };\n"
+        "const isWorking = link => S.working.includes(link);\n"
+        "const ctxMenu = { dataset: { links: '[]' } };\n"
+        "const els = { ctxMenu };\n"
+        "function $(id) { return els[id]; }\n"
+        "function closeCtx() { calls.push('close'); }\n"
+        "function togglePinBatch(links) { calls.push('pin:' + links.join(',')); }\n"
+        "function toggleHideBatch(links) { calls.push('hide:' + links.join(',')); }\n"
+        "function openLinks(links) { calls.push('open:' + links.join(',')); }\n"
+        "function copyPaths(links) { calls.push('copy:' + links.join(',')); }\n"
+        "function toggleWorkingBatch(links) {\n"
+        "  calls.push('work:' + links.join(','));\n"
+        "  if (links.every(isWorking)) S.working = S.working.filter(l => !links.includes(l));\n"
+        "  else for (const l of links) if (!isWorking(l)) S.working.push(l);\n"
+        "}\n"
+        "const handler = e => {" + d + "\n};\n"
+        "const run = (tag, working, links) => {\n"
+        "  calls.length = 0; S.working = working.slice();\n"
+        "  ctxMenu.dataset.links = JSON.stringify(links);\n"
+        "  handler({ target: { closest: sel => sel === '.ctxitem' ? { dataset: { act: tag } } : null } });\n"
+        "  console.log(tag + '/' + working.join('+') + '=' + calls.join('|'));\n"
+        "};\n"
+        "run('working', [], ['a.md','b.md']);\n"
+        "run('working', ['a.md','b.md'], ['a.md','b.md']);\n"
+        "run('working', ['a.md'], ['a.md','b.md']);\n"
+        "run('pin', [], ['a.md']);\n",
+        encoding="utf-8",
+    )
+    out = subprocess.run(
+        [node, str(probe)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=NODE_PROBE_TIMEOUT,
+    )
+    assert out.returncode == 0, out.stderr
+    got = dict(line.split("=", 1) for line in out.stdout.strip().splitlines())
+    assert got.get("working/") == "work:a.md,b.md|copy:a.md,b.md|close", f"加入方向须顺带复制: {got}"
+    assert got.get("working/a.md+b.md") == "work:a.md,b.md|close", f"移出方向不得复制: {got}"
+    assert got.get("working/a.md") == "work:a.md,b.md|copy:a.md,b.md|close", (f"混合态菜单是加入: 复制整份快照, 不筛掉已达态成员: {got}")
+    assert got.get("pin/") == "pin:a.md|close", f"其他动作零副作用: {got}"
 
 
 # --------------------------------------------------------------------------- 拉取三态反馈 (26-11-26)
