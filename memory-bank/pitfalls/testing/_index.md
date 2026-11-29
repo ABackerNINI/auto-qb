@@ -19,6 +19,6 @@
 | [5](_index-5.md) | `hr-registry-pollution.md` … `mutation-pool-artifact.md` | 15 |
 | [6](_index-6.md) | `mutation-revert-git-checkout.md` … `playwright-testignore-negation.md` | 15 |
 | [7](_index-7.md) | `poll-last-round-race.md` … `restart-transient-and-offline-cmd-window.md` | 15 |
-| [8](_index-8.md) | `route-callback-teardown-race.md` … `smoke.md` | 15 |
-| [9](_index-9.md) | `stale-repo-copy-scan-red.md` … `tmpdir.md` | 15 |
-| [10](_index-10.md) | `tool-mode-coverage.md` … `xdist-worker-global-snapshot.md` | 10 |
+| [8](_index-8.md) | `route-callback-teardown-race.md` … `single-file-xdist-hang.md` | 15 |
+| [9](_index-9.md) | `smoke.md` … `timing-tolerance.md` | 15 |
+| [10](_index-10.md) | `tmpdir.md` … `xdist-worker-global-snapshot.md` | 11 |
