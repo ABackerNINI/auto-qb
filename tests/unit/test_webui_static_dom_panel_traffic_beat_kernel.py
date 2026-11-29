@@ -3,7 +3,7 @@
 原 test_webui_static_dom_panel_traffic.py 按域拆分(move-only, 2026-11-27); 测试 ID/名称/断言零变化。
 
 ## 测试计划(每个测试函数一条)
-- test_frontend_qb_beat_kernel_battery: 节拍内核 S1 电池 + 接缝静态钉(plan 26-11-12-1139 §03 节奏模型/L0/L1, §06 S1 行; 尾锚显式视口换代 26-11-22-0858; INV-2 拍门 F4 26-11-26-2333) —— node 电池双发(new Function 取出口径): 节奏公式四组(multiplier 1/2/8 与 600s 长窗 -> beat 600/夹顶 1000, 下限 320 与非法 period 防御) + 每拍时间线(impact 0.12/shift=shiftRatio×beat 防御夹取/converge [0,0.6](t=0 起步; impact 窗 shown 已移动 + ease 越界夹取 + I4 单调无 overshoot 全域扫 + 装饰帧保障零 Δ 兜底)/tail=min(period-beat,2000) 封顶非常驻, animEnd<=beat<=1000 全域扫 = I1) + easeOut 三次多项式单调无 overshoot(D9) + 0.75px 最小可见位移规则(短窗播平移/长窗瞬时/0.75 边界/量不到宽瞬时) + L1 双轨独立(上传 Δ=0 恒 Lv.1 下限(F1) + 下载 Lv.3/Δ 分档端点归属 0.005/0.05/0.30/真 0 与缺口轨恒静默/缺参向后兼容/复活轨直落真值/分母可视下限防爆炸/0->0 守卫) + 以显示值接续不回跳(I3) + 锚视口纯函数面 _qbAnchorJudge(J1-J10: 单调锚数据锚 = max(st.anchor,tail) 旧窗响应晚到不回拖/组距标称与名义窗长变化 rewin/INV-2 拍门: 积压格数 cells=ceil(积压/组距) 从实际显示视口锚(anchorHold 优先)起算, <=1 正常 / 2~4 拆步 cap 本拍目标钳一格 / >4 rewin(J7b 恰 4 格含界 / J7c 跨 4 格不含, 变异面)/J7d 在途积压按显示位/J8 首拍锚起步/J9-J10 meta 缺席防御)+ _qbAnimAnchorAt(L1-L4: 在途锚现值单点 帧循环与打断续滑共用/clock=0=anchorFrom/clock>=shiftMs 钳 anchorTo/末帧 ulp 吸附/easeOut 特征值 0.875/零 mutate)+ _qbRetainHistory(L5-L7: t<新列头恰等不并入 与 keepLine 含界对称/keepLine 外弃/引用共享/防御空列与新头无 t)+ _qbTrimStaleHead 余量线(L8-L9c: 保留窗 span+margin=2 组距/尾点无 t 不剪/keepS 非法不剪/锚=视口锚优先 领先尾按锚修剪列仍覆盖视口左缘 无锚回落尾/摘要窗内桶数 余量列不计 缺 span_s/旧契约回落全列长) + 调度器面 S0-S20b(S0/S0b 桩忠实性含 redraw(false,true) 不重写 x pending —— 尾锚显式视口依赖此语义/S1-S2 平移全生命周期: 视口落滑动起点=上一收敛视口 左右缘双连续 + 逐帧锚单调不减两缘同步跨度恒名义窗 + 收敛帧 setData 后显式重申覆盖列全宽 auto + 锚记账落位/S3 打断接续 L1 值面 + 积压从在途位重算拆步钳一格 + 拆步柄拍末自触发追平(F4)/S4 隐藏暂停恢复/S5 reduce 显式视口一次落笔(旧零 setScale 交 auto 随换代退役)/S6 enabled=false 不短路/S7 零变化拍 fx 在场 + 显式视口照常落笔/S7a 真 0 静默 + 显式视口照常/S7b 尾值不变滚窗平移照播尾点零改写/S8 长窗 gate 拒绝瞬时落地目标锚视口 恰一次 x+y —— 旧 auto 落地面退役 instant/长窗恒定压缩变体随补点退役消失/S9-S9c 换档瞬时(组距标称+名义窗长变化)/积压 7 格 rewin/恰 2 格拆两拍(拍 1 钳一格 + 自触发拍 2 放行, 视口连续零回跳 —— S3-1 根除钉面)/S10 销毁终止/S11 rescale 显式视口重申锚不动/S12-S12b 零变化连拍显式视口每拍同值落笔/S13-S13b 悬停读数面/S14 零位移打断续滑全链(在途锚直读 零回跳 —— 旧 _qbInheritedViewport 公式重建退役)/S15 真滚动打断积压从在途位重算拆步 + 自触发追平到新尾/S16 rewin 打断瞬时落地新窗长锚视口/S17 单调锚尾回退不回拖/S18 instant 档瞬时落地目标锚视口 恒定压缩变体随补点退役消失/S19 建图拍底座 anchor=列尾真值 step=meta 组距标称 span=meta 名义窗长 + 建图初始视口播种 [锚-span,锚] 免首绘 auto 全列宽闪帧/S20b 余量列变异盲区封堵: 列含余量点 setData 的列全宽 auto 必须被收敛帧显式重申覆盖 重申行删除即红 —— 其余场景列恒真值无余量 auto 与锚视口同形拦不住/S20c 余量持峰: 余量列含真实峰值点 收敛帧 y 成对钉 终态 y == 全列钉值且动画期零泵动(y 钉行删除即红); 拆步柄桩 = 手动触发定时器队列, 挂起不触发即无副作用) + 接缝静态钉 a-k(a 快路纯 setData 三列原样落袋->同帧 _qbBeatStart 补点构造/继承捕获退役/b 判定帧显式视口无条件落笔 vAnchor-j.span + y 成对钉 + 帧循环 anchor=a-_qbAnimAnchorAt(a) 单锚位守卫 + min=anchor-a.span max=anchor + y 成对 + 纯数值收敛帧先钉 y 再 redraw + yMax 全列扫描 + 收敛帧 setData+显式重申+y 成对钉+redraw(false,true)/c 右缘刻位过滤+标签逐帧现算+tick freeze 退役/d reduce 读有效值单点/e destroy 先 cancel/f beat 展示值复用单点/g BOM 纪律/h I3 反向钉/i tooltip 读数面接缝/j rescale 收口 setData 后 x 重申 + y 成对钉(y 紧跟 x, 按新 cap 全列重算 yMax, 钉 b 同款成对形态)/k 尾锚反向钉: 退役件 _qbRollJudge/_qbPadTailColumns/_qbInheritedViewport/_qbBeatVpRem/_qbPad 剥注释全文件零残留 + _qbAnchorJudge 单点消费 + st.anchor/step/span 记账 + 悬停索引直通 + yMax 全列 + anchorPrev/disp 单点 + 历史保留合并单点; 取数窗口分量钉在 wiring 电池; INV-2 场景行为电池(红绿双验)单列 beat_gate 电池 —— 场景枚举/检查点计数/红绿口径单点 = 该文件 docstring 测试计划, 此处不枚举免两处维护)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
+- test_frontend_qb_beat_kernel_battery: 节拍内核 S1 电池 + 接缝静态钉(plan 26-11-12-1139 §03 节奏模型/L0/L1, §06 S1 行; 尾锚显式视口换代 26-11-22-0858; INV-2 拍门 F4 26-11-26-2333) —— node 电池双发(new Function 取出口径): 节奏公式四组(multiplier 1/2/8 与 600s 长窗 -> beat 600/夹顶 1000, 下限 320 与非法 period 防御) + 每拍时间线(impact 0.12/shift=shiftRatio×beat 防御夹取/converge [0,0.6](t=0 起步; impact 窗 shown 已移动 + ease 越界夹取 + I4 单调无 overshoot 全域扫 + 装饰帧保障零 Δ 兜底)/tail=min(period-beat,2000) 封顶非常驻, animEnd<=beat<=1000 全域扫 = I1) + easeOut 三次多项式单调无 overshoot(D9) + 0.75px 最小可见位移规则(短窗播平移/长窗瞬时/0.75 边界/量不到宽瞬时) + L1 双轨独立(上传 Δ=0 恒 Lv.1 下限(F1) + 下载 Lv.3/Δ 分档端点归属 0.005/0.05/0.30/真 0 与缺口轨恒静默/缺参向后兼容/复活轨直落真值/分母可视下限防爆炸/0->0 守卫) + 以显示值接续不回跳(I3) + 锚视口纯函数面 _qbAnchorJudge(J1-J10: 单调锚数据锚 = max(st.anchor,tail) 旧窗响应晚到不回拖/组距标称与名义窗长变化 rewin/INV-2 拍门: 积压格数 cells=ceil(积压/组距) 从实际显示视口锚(anchorHold 优先)起算, <=1 正常 / 2~4 拆步 cap 本拍目标钳一格 / >4 rewin(J7b 恰 4 格含界 / J7c 跨 4 格不含, 变异面)/J7d 在途积压按显示位/J8 首拍锚起步/J9-J10 meta 缺席防御)+ _qbAnimAnchorAt(L1-L4: 在途锚现值单点 帧循环与打断续滑共用/clock=0=anchorFrom/clock>=shiftMs 钳 anchorTo/末帧 ulp 吸附/easeOut 特征值 0.875/零 mutate)+ _qbRetainHistory(L5-L7: t<新列头恰等不并入 与 keepLine 含界对称/keepLine 外弃/引用共享/防御空列与新头无 t)+ _qbTrimStaleHead 余量线(L8-L9c: 保留窗 span+margin=2 组距/尾点无 t 不剪/keepS 非法不剪/锚=视口锚优先 领先尾按锚修剪列仍覆盖视口左缘 无锚回落尾/摘要窗内桶数 余量列不计 缺 span_s/旧契约回落全列长) + 调度器面 S0-S20b(S0/S0b 桩忠实性含 redraw(false,true) 不重写 x pending —— 尾锚显式视口依赖此语义/S1-S2 平移全生命周期: 视口落滑动起点=上一收敛视口 左右缘双连续 + 逐帧锚单调不减两缘同步跨度恒名义窗 + 收敛帧 setData 后显式重申覆盖列全宽 auto + 锚记账落位/S3 打断接续 L1 值面 + 积压从在途位重算拆步钳一格 + 拆步柄拍末自触发追平(F4)/S4 隐藏暂停恢复/S5 reduce 显式视口一次落笔(旧零 setScale 交 auto 随换代退役)/S6 enabled=false 不短路/S7 零变化拍 fx 在场 + 显式视口照常落笔/S7a 真 0 静默 + 显式视口照常/S7b 尾值不变滚窗平移照播尾点零改写/S8 长窗 gate 拒绝瞬时落地目标锚视口 恰一次 x+y —— 旧 auto 落地面退役 instant/长窗恒定压缩变体随补点退役消失/S9-S9c 换档瞬时(组距标称+名义窗长变化)/积压 7 格 rewin/恰 2 格拆两拍(拍 1 钳一格 + 自触发拍 2 放行, 视口连续零回跳 —— S3-1 根除钉面)/S10 销毁终止/S11 rescale 显式视口重申锚不动/S12-S12b 零变化连拍显式视口每拍同值落笔/S13-S13b 悬停读数面/S14 零位移打断续滑全链(在途锚直读 零回跳 —— 旧 _qbInheritedViewport 公式重建退役)/S15 真滚动打断积压从在途位重算拆步 + 自触发追平到新尾/S16 rewin 打断瞬时落地新窗长锚视口/S17 单调锚尾回退不回拖/S18 instant 档瞬时落地目标锚视口 恒定压缩变体随补点退役消失/S19 建图拍底座 anchor=列尾真值 step=meta 组距标称 span=meta 名义窗长 + 建图初始视口播种 [锚-span,锚] 免首绘 auto 全列宽闪帧/S20b 余量列变异盲区封堵: 列含余量点 setData 的列全宽 auto 必须被收敛帧显式重申覆盖 重申行删除即红 —— 其余场景列恒真值无余量 auto 与锚视口同形拦不住/S20c 余量持峰: 余量列含真实峰值点 收敛帧 y 成对钉 终态 y == 全列钉值且动画期零泵动(y 钉行删除即红); 拆步柄桩 = 手动触发定时器队列, 挂起不触发即无副作用) + 接缝静态钉 a-k(a 快路纯 setData 三列原样落袋->同帧 _qbBeatStart 补点构造/继承捕获退役/b 判定帧显式视口无条件落笔 vAnchor-j.span + y 成对钉(F5-2 契约适配 26-11-29: 判定帧钉值 = 本拍显示档 yMaxBeat —— L1 收敛在途拍保持上拍显示档 st.yMax 记账不与值改写同拍抢跑, 真值判定帧即落拍钉真值档; 行为面 = gate 电池 G13)+ 帧循环 anchor=a-_qbAnimAnchorAt(a) 单锚位守卫 + min=anchor-a.span max=anchor + y 成对 + 纯数值收敛帧先钉 y 再 redraw + yMax 全列扫描 + 收敛帧 setData+显式重申+y 成对钉(钉值 = 真值档 yMaxEnd = a.yMaxNext)+redraw(false,true)/c 右缘刻位过滤+标签逐帧现算+tick freeze 退役/d reduce 读有效值单点/d2 F5-3 GET 换列重基单柄(判定帧双轨推进 _qbFxTrackNext(swapped ? null : ...) + swap 标记消费即清 stQ.swap=false + 置位面 _qbStreamOnLoad st.swap=true —— 旧 shown 不跨换列写进新列尾, S4-1; 行为面 = gate 电池 G14)/e destroy 先 cancel/f beat 展示值复用单点/g BOM 纪律/h I3 反向钉/i tooltip 读数面接缝/j rescale 收口 setData 后 x 重申 + y 成对钉(y 紧跟 x, 按新 cap 全列重算 yMax, 钉 b 同款成对形态; F5-2: 重排显式换档 st.yMax 记账同步)/k 尾锚反向钉: 退役件 _qbRollJudge/_qbPadTailColumns/_qbInheritedViewport/_qbBeatVpRem/_qbPad 剥注释全文件零残留 + _qbAnchorJudge 单点消费 + st.anchor/step/span 记账 + 悬停索引直通 + yMax 全列 + anchorPrev/disp 单点 + 历史保留合并单点; 取数窗口分量钉在 wiring 电池; INV-2 场景行为电池(红绿双验)单列 beat_gate 电池 —— 场景枚举/检查点计数/红绿口径单点 = 该文件 docstring 测试计划, 此处不枚举免两处维护)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
 """
 import json
 
@@ -1265,12 +1265,17 @@ def test_frontend_qb_beat_kernel_battery():
     assert "const _QB_FX_L0_SNAP_REM = 1e-3;" in js, \
         "L0 末帧 ulp 吸附阈值常量 _QB_FX_L0_SNAP_REM 缺位或未按第五次取证上调到 1e-3" \
         "(1e-4 不足: 真机 rem=1.71e-4 帧未钳零令 splits 首刻位单帧换格)"
-    for name, blk in (("_qbBeatStart", start_blk.group(1)), ("_qbBeatFrame", frame_blk.group(1))):
-        assert 'u.setScale("y", { min: 0, max: yMax });' in blk or 'u.setScale("y", { min: 0, max: a.yMax });' in blk, \
+    # F5-2 契约适配(26-11-29): 判定帧钉值换本拍显示档 yMaxBeat(L1 收敛在途拍保持上拍显示档,
+    # 新档 defer 到收敛帧真值落袋同帧落地 —— S1-3 双跳根除), 帧循环钉值面 a.yMax 不变。
+    for name, blk, ypin in (
+        ("_qbBeatStart", start_blk.group(1), 'u.setScale("y", { min: 0, max: yMaxBeat });'),
+        ("_qbBeatFrame", frame_blk.group(1), 'u.setScale("y", { min: 0, max: a.yMax });')
+    ):
+        assert ypin in blk, \
             f"{name} 缺 y 钉成对(x 提交不配 y 钉 = 动画期纵轴按偏置可视窗重推, I4 纵轴瞬时定档被破)"
     sb, fb = start_blk.group(1), frame_blk.group(1)
     assert sb.index('u.setScale("x", { min: vAnchor - j.span') \
-        < sb.index('u.setScale("y", { min: 0, max: yMax });'), \
+        < sb.index('u.setScale("y", { min: 0, max: yMaxBeat });'), \
         "_qbBeatStart 的 y 钉必须紧跟 x 显式视口(同一提交批, 缺 y = 该提交按可视窗重推 y)"
     assert fb.index('u.setScale("x", { min: anchor - a.span') \
         < fb.index('u.setScale("y", { min: 0, max: a.yMax });'), \
@@ -1291,12 +1296,29 @@ def test_frontend_qb_beat_kernel_battery():
         "收敛帧必须 setData 真值写回 + 显式锚视口重申(尾锚显式视口: setData 的 resetScales 交还" \
         "列全宽 auto 恒偏宽非真值, 必须重申 [st.anchor - st.span, st.anchor] —— 旧 dropPad slice" \
         " 摘补点随单列恒等退役)"
-    assert 'u.setScale("y", { min: 0, max: a.yMax });' in conv_blk.group(1) \
+    # F5-2 契约适配(26-11-29): 收敛帧钉值换真值档 yMaxEnd = a.yMaxNext(y 重定随真值落袋,
+    # 与「纯数值收敛帧先钉 y」既有口径合流) + 显示档记账 st.yMax 同帧换档。
+    assert 'const yMaxEnd = a.yMaxNext != null ? a.yMaxNext : a.yMax;' in conv_blk.group(1) \
+        and 'u.setScale("y", { min: 0, max: yMaxEnd });' in conv_blk.group(1) \
         and conv_blk.group(1).index('u.setScale("x", { min: st.anchor - st.span, max: st.anchor });') \
-        < conv_blk.group(1).index('u.setScale("y", { min: 0, max: a.yMax });'), \
-        "收敛帧必须成对钉 y(setData 后 x 重申的 pending 被 redraw(false,true) 消费时 vendor qn 按" \
-        "锚窗可视数据重推 y —— 余量列持峰即纵轴泵动两次, 峰值滑出余量才止; 成对钉 a.yMax 终态与" \
-        "判定帧全列钉值同尺, 行为面 = S20c 余量持峰用例)"
+        < conv_blk.group(1).index('u.setScale("y", { min: 0, max: yMaxEnd });') \
+        and "st.yMax = yMaxEnd;" in conv_blk.group(1), \
+        "收敛帧必须成对钉 y 且钉值取真值档 yMaxEnd = a.yMaxNext(F5-2 纵轴过渡: y 重定不与值改写" \
+        "同拍抢跑 —— 判定帧钉上拍显示档 st.yMax, 新档随收敛帧落真值同帧落地, S1-3 双跳根除; " \
+        "setData 后 x 重申的 pending 被 redraw(false,true) 消费时 vendor qn 按锚窗可视数据重推 y " \
+        "—— 余量列持峰即纵轴泵动两次, 峰值滑出余量才止; 成对钉终态与判定帧同尺, 行为面 = G13 " \
+        "过渡帧序用例 + S20c 余量持峰用例)"
+    # d2. F5-3 GET 换列重基(plan 26-11-26-2333 §03 F5-3, S4-1): 判定帧双轨推进必须过换列
+    #     重基单柄(swap 标记消费即清, prev 取新列尾同 t 点 —— 旧 shown 不跨换列写进新列尾);
+    #     换列标记置位面在 _qbStreamOnLoad(GET 落袋 = 对账基准单点)。行为面 = gate 电池 G14。
+    assert "_qbFxTrackNext(swapped ? null : tr.up" in sb \
+        and "_qbFxTrackNext(swapped ? null : tr.dl" in sb \
+        and "stQ.swap = false;" in sb, \
+        "判定帧缺 GET 换列重基单柄(旧 shown 跨换列收敛 = t=0 把旧显示值写进新列尾, 末段端点" \
+        "错位一拍靠收敛帧纠正, S4-1)"
+    assert "st.swap = true;" in js \
+        and js.index("st.swap = true;") > js.index("_qbStreamOnLoad(scope, data, oldPoints) {"), \
+        "GET 落袋缺换列标记置位(F5-3: 显示列按对账基准重建后 L1 显示连续性断点, 下一判定帧重基)"
     # c. x 轴右缘刻位过滤 + 标签逐帧现算(issue 26-11-17-0936 第三次纠正): 模块级包装单点
     conv_body = conv_blk.group(1)
     #    建图后挂 axes[0].splits, 丢掉 >= vMax - eps 的右缘刻位; tick freeze 整体退役。

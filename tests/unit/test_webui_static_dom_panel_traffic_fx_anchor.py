@@ -534,7 +534,10 @@ def test_frontend_qb_fx_anchor_battery():
     bsb = re.search(r"_qbBeatStart\(scope, u\) \{\n(.*?)\n    \},", js, re.S)
     assert bsb and "this._qbFxAnchorSync(u);" in bsb.group(1), \
         "缺判定帧同步点(_qbBeatStart: 轨道推进后同帧写 —— 覆盖零变化/早退拍)"
-    assert bsb.group(1).index("_qbFxTrackNext(tr.dl") < bsb.group(1).index("this._qbFxAnchorSync(u);"), \
+    # F5-3 契约适配(26-11-29): 双轨推进过换列重基单柄(_qbFxTrackNext(swapped ? null : ...),
+    # plan 26-11-26-2333 §03 F5-3 —— prev 取新列尾同 t 点, 旧 shown 不跨换列写进新列尾)
+    assert bsb.group(1).index("_qbFxTrackNext(swapped ? null : tr.dl") \
+        < bsb.group(1).index("this._qbFxAnchorSync(u);"), \
         "判定帧同步必须在双轨推进之后(锚位读推进后的显示面)"
     conv_blk = re.search(r"_qbBeatConverge\(scope, u\) \{\n(.*?)\n    \},", js, re.S)
     assert conv_blk and conv_blk.group(1).index("u.setData([u.data[0], u.data[1], u.data[2]]);") \

@@ -3,7 +3,7 @@
 原 test_webui_static_dom_panel_traffic.py 按域拆分(move-only, 2026-11-27); 测试 ID/名称/断言零变化。
 
 ## 测试计划(每个测试函数一条)
-- test_frontend_qb_stream_merge_degrade_and_badge_battery: SSE 主路径 node 电池 + 生命周期静态钉(T4a, plan 26-11-18-0037 阶段 3 子波 2; D7/D9/E1/E4/E7) —— 判定帧节拍源换轴后的前端事件驱动面, 行为级真跑(真骨架 polling.js + 真图方法 + EventSource/票据桩): 合并语义纯函数 _qbStreamAppend(t > 列末追加「最新测量」尾点=步进 / t == 列末尾点替代 / 同值重发 false / t < 列末丢弃(GET 竞态不得回退) / 显式空值点透传 / 超预算 500+64 从头截断) + wiring(换票 POST /api/events/ticket -> EventSource ?scope=&ticket= 建流 / 对账 30s + watchdog 两张骨架定时器 / hello+onopen 双源 live) + 数据帧(首帧基线=后端「断档检测在基线之后」契约 / seq 连续推进 / 断档立即 GET 重拉 + 3s 节流防断档风暴 / GET 快照晚于事件按 ts 归并: t > GET 列末保留其余折叠) + 徽标 D3(两文案两态: 滞后 Ns = 末样本 ts vs 墙钟超 3 x si / 已断连 = retry/degraded/pullFail 叠加静默 / connecting 不惊扰; 恢复自动消显; 位置 = 判定线 x/绘图区顶沿, 变值才写; ensure 幂等) + 降级 E7(票据 503 计失败轮, 连续 3 轮 3s/轮失败 -> GET 轮询 qb:<scope> 接管 + 对账停摆 + 60s 保守重试; 恢复 = 流回来撤销降级 + 轮询退役 + 立即对账) + 清理面(_qbStreamStop 收 ES/重试定时器/三张定时器/状态缓冲, 幂等; 重开先停后起不泄漏; 目标未就绪不开流; 落票后复查= polling.js #7 同款竞态窗口); 静态钉: E4 常量五件(对账 30000/静默 3/重连 3000/失败上限 3/降级恢复 60000)+ 尾点预算(500+64)+ _QB_SCOPES stream 构建器三形态(与后端 _parse_scope 同语法)+ 生命周期挂钩(openDrawerTraffic _qbStreamStart / drawer_store 页签 _qbStreamStart("torrent") / _stopDrawerPoll 与 _qbTeardown 收流 / _qbReloadOnEnter _qbStreamResume / 换窗不动流)+ 徽标接线(build ensure + _qbFxAnchorSync 顶部搭车(anc 早退之前, 不受 FX 门控)+ destroy 清记录)+ CSS 单点(transform 右收/pointer-events:none/z-index 2 照 tooltip 惯例, --warn 断连色)+ 会话代际三件(_qbStreamStop 翻代 gen / _qbStreamConnect 两处 await 后核验 / onopen/hello/帧/onerror 四监听器来连核验 st.es === es)+ 失败计数单点(onopen 不清 —— 握手成功 ≠ 可用 / _qbStreamFrame 来帧清); 行为面含 watchdog 静默沿(>3 x si)三检查点: 静默沿立即 GET 重拉一次(D6)+ silentPull 记账防同段静默重复重拉(D6b)+ 新帧到复位(下一次静默重新判, D6c) + A7 名义窗头部修剪真跑(2026-11-21, 修「左移时左边曲线不出窗口而是整列 x 向压缩」): _qbStreamFrame 数据入口面按保留窗剪: 修剪线 = 视口锚 − (span_s + margin=2×组距)(锚缺/无效回落尾点) 剪除头部陈旧点(schema=2 + span_s 门) —— store 列与显示列恒对齐(悬停取值/缺口区段索引零错位面) + 建图触发; 无 span_s 门关不剪(旧后端/agg 回落) + F2 修正帧中段同 t 改写(plan 26-11-26-2333 §03 F2, INV-3): _qbStreamAppend 第四分支(t < 列末且 allowMid -> 倒扫同位点原位改写 + tail 同位同步 / 无同位点丢弃不回退不插入 / 同值幂等零变化; allowMid 缺省 false 回落丢弃) + allowMid = meta.schema===2 门(_qbStreamFrame 传门: 旧 schema/agg 段窗回落现行为, 尾位替代分支不受门控) + 帧级单帧多点全落位(修正点中段/尾位改写 + 新点追加, seq 照常推进不跳号)。k>1 列尾位同 t 门(评审轮3#2: 首分支同受 provenance 门 —— GET 活尾组点 t=cut 居列末, 修正点 t==cut 覆写 k 样本聚合; 尾缓冲有同位 entry 照常改写+tail 同步)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)。F1 活尾组折叠批次契约适配(2026-11-28, plan §03 F1/S2): k>1(schema=2 + stride>1)显示列由折叠派生重建(_qbFoldColumn, INV-1 单一形状), _qbStreamAppend 的 k>1 分支换尾缓冲面 —— 中段修正 = 尾缓冲同位 entry 才改写(provenance 门语义保留, 显示列由折叠重建拾取, 不触显示列)/列末同 t 同门; A8h/A8i 两用例按 F1 契约改写(尾缓冲摄取 + getPoints 基线 + 折叠重建断言, 门语义不变), k=1 用例与断言零变化; 折叠单点的行为/parity/静态钉面在 test_traffic_seam_s2_fold_parity.py(S2 批次电池)。
+- test_frontend_qb_stream_merge_degrade_and_badge_battery: SSE 主路径 node 电池 + 生命周期静态钉(T4a, plan 26-11-18-0037 阶段 3 子波 2; D7/D9/E1/E4/E7) —— 判定帧节拍源换轴后的前端事件驱动面, 行为级真跑(真骨架 polling.js + 真图方法 + EventSource/票据桩): 合并语义纯函数 _qbStreamAppend(t > 列末追加「最新测量」尾点=步进 / t == 列末尾点替代 / 同值重发 false / t < 列末丢弃(GET 竞态不得回退) / 显式空值点透传 / 超预算 500+64 从头截断) + wiring(换票 POST /api/events/ticket -> EventSource ?scope=&ticket= 建流 / 对账 30s + watchdog 两张骨架定时器 / hello+onopen 双源 live) + 数据帧(首帧基线=后端「断档检测在基线之后」契约 / seq 连续推进 / 断档立即 GET 重拉 + 3s 节流防断档风暴 / GET 快照晚于事件按 ts 归并: t > GET 列末保留其余折叠) + 徽标 D3(两文案两态: 滞后 Ns = 末样本 ts vs 墙钟超 3 x si / 已断连 = retry/degraded/pullFail 叠加静默 / connecting 不惊扰; 恢复自动消显; 位置 = 判定线 x/绘图区顶沿, 变值才写; ensure 幂等) + 降级 E7(票据 503 计失败轮, 连续 3 轮 3s/轮失败 -> GET 轮询 qb:<scope> 接管 + 对账停摆 + 60s 保守重试; 恢复 = 流回来撤销降级 + 轮询退役 + 立即对账) + 清理面(_qbStreamStop 收 ES/重试定时器/三张定时器/状态缓冲, 幂等; 重开先停后起不泄漏; 目标未就绪不开流; 落票后复查= polling.js #7 同款竞态窗口); 静态钉: E4 常量五件(对账 30000/静默 3/重连 3000/失败上限 3/降级恢复 60000)+ 尾点预算(500+64)+ _QB_SCOPES stream 构建器三形态(与后端 _parse_scope 同语法)+ 生命周期挂钩(openDrawerTraffic _qbStreamStart / drawer_store 页签 _qbStreamStart("torrent") / _stopDrawerPoll 与 _qbTeardown 收流 / _qbReloadOnEnter _qbStreamResume / 换窗不动流)+ 徽标接线(build ensure + _qbFxAnchorSync 顶部搭车(anc 早退之前, 不受 FX 门控)+ destroy 清记录)+ CSS 单点(transform 右收/pointer-events:none/z-index 2 照 tooltip 惯例, --warn 断连色)+ 会话代际三件(_qbStreamStop 翻代 gen / _qbStreamConnect 两处 await 后核验 / onopen/hello/帧/onerror 四监听器来连核验 st.es === es)+ 失败计数单点(onopen 不清 —— 握手成功 ≠ 可用 / _qbStreamFrame 来帧清); 行为面含 watchdog 静默沿(>3 x si)三检查点: 静默沿立即 GET 重拉一次(D6)+ silentPull 记账防同段静默重复重拉(D6b)+ 新帧到复位(下一次静默重新判, D6c) + A7 名义窗头部修剪真跑(2026-11-21, 修「左移时左边曲线不出窗口而是整列 x 向压缩」): _qbStreamFrame 数据入口面按保留窗剪: 修剪线 = 视口锚 − (span_s + margin=2×组距)(锚缺/无效回落尾点) 剪除头部陈旧点(schema=2 + span_s 门) —— store 列与显示列恒对齐(悬停取值/缺口区段索引零错位面) + 建图触发; 无 span_s 门关不剪(旧后端/agg 回落); F5-4 锚语义换代(plan 26-11-26-2333 §03 F5-4, S4-6): 修剪线锚 = 显示视口锚(在途滑动拍取 _qbAnimAnchorAt 在途位 —— B3 anchorHold 同款捕获, 预览/静止回落记账锚), 拆步期间左缘余量 2 组距不被目标锚吃掉(A7c 余量断言, 红绿双验) + F2 修正帧中段同 t 改写(plan 26-11-26-2333 §03 F2, INV-3): _qbStreamAppend 第四分支(t < 列末且 allowMid -> 倒扫同位点原位改写 + tail 同位同步 / 无同位点丢弃不回退不插入 / 同值幂等零变化; allowMid 缺省 false 回落丢弃) + allowMid = meta.schema===2 门(_qbStreamFrame 传门: 旧 schema/agg 段窗回落现行为, 尾位替代分支不受门控) + 帧级单帧多点全落位(修正点中段/尾位改写 + 新点追加, seq 照常推进不跳号)。k>1 列尾位同 t 门(评审轮3#2: 首分支同受 provenance 门 —— GET 活尾组点 t=cut 居列末, 修正点 t==cut 覆写 k 样本聚合; 尾缓冲有同位 entry 照常改写+tail 同步)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)。F1 活尾组折叠批次契约适配(2026-11-28, plan §03 F1/S2): k>1(schema=2 + stride>1)显示列由折叠派生重建(_qbFoldColumn, INV-1 单一形状), _qbStreamAppend 的 k>1 分支换尾缓冲面 —— 中段修正 = 尾缓冲同位 entry 才改写(provenance 门语义保留, 显示列由折叠重建拾取, 不触显示列)/列末同 t 同门; A8h/A8i 两用例按 F1 契约改写(尾缓冲摄取 + getPoints 基线 + 折叠重建断言, 门语义不变), k=1 用例与断言零变化; 折叠单点的行为/parity/静态钉面在 test_traffic_seam_s2_fold_parity.py(S2 批次电池)。
 """
 import json
 
@@ -293,6 +293,49 @@ const COL = (tEnd, n) => {
         ok("A7b 正样本: 旧列余量区点(700/715 >= 线 700)并入列头, 线外(670)弃, 升序不破",
           kept4.length === 3 && kept4[0].t === 700 && kept4[2].t === 1060
           && kept4.every((p, i) => i === 0 || p.t > kept4[i - 1].t));
+      }
+      // —— A7c F5-4 修剪线锚 = 显示视口锚(plan 26-11-26-2333 §03 F5-4, S4-6): 修剪线余量
+      //          断言(拆步期间左缘不被裁) —— 在途滑动拍取 _qbAnimAnchorAt 在途位(B3 anchorHold
+      //          同款捕获), 不取目标记账锚: 目标锚在在途滑动时领先显示位, 位移吃掉左缘余量
+      //          (delta=2 形态下恰好压线、边界无余量); 显示锚恒给视口左缘留足 2 组距真实历史。
+      //          场景: 拆步拍 2 形态(记账锚 1180 = 滑动起点 1150 + 一格, 恰 2 格拆两拍的第二
+      //          拍), 在途锚 ≈1167(clock 150/shift 600, easeOut 0.578), 显示线 = 1167-360
+      //          ≈807; 目标线 = 1180-360 = 820 —— t=810 点在 [显示线, 目标线) 带内: 目标锚
+      //          误剪 / 显示锚保留。红绿双验: 现行代码(修剪线取 st.anchor 目标锚)红 1 项
+      //          (A7c 带内点保留); 修复后绿。 ——
+      {
+        const col5 = COL(1180, 12);   // t = 850..1180 步进 30
+        col5.points = [{ t: 760, dl: 1, up: 2 }, { t: 810, dl: 1, up: 2 }].concat(col5.points);
+        col5.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 1, span_s: 300 };
+        const v5 = mkVm({ qbHistData: col5, _qbStreams: { global: { want: true, tail: [], seq: null, lastT: 0 } } });
+        v5._qbChartBuild = () => {};
+        // 拆步拍 2 在途滑动: 记账锚 1180(本拍目标), 在途锚 = 1150 + 30 x easeOut(150/600)
+        // = 1167.34(显示视口锚 —— 用户正看到的位置)
+        v5._qbCharts = { global: { root: { isConnected: true }, data: col5.points.slice(),
+          _qbBeat: { raf: 0, catchT: 0, anchor: 1180, step: 30, span: 300, tracks: {},
+            anim: { anchorFrom: 1150, anchorTo: 1180, span: 300, needsShift: true,
+              preview: undefined, clock: 150, lastT: 1, lastAnchor: null,
+              tl: { shiftMs: 600 }, phase: "impact", fx: null } } } };
+        v5._qbStreamFrame("global", { seq: 5, points: [{ t: 1180, dl: 9, up: 9 }] });
+        // 显示线 807.34: 810 保留(带内点 —— 目标锚 820 线误剪), 760 照剪(线外 —— 修剪语义本身不变)
+        ok("A7c 修剪线锚 = 显示锚: 拆步在途滑动期左缘余量 2 组距完整(显示线 ~807 内的 810 保留,"
+          + " 目标锚线 820 会误剪)+ 线外点(760)照常修剪 + 尾点推进",
+          v5.qbHistData.points.some((p) => p.t === 810)
+          && !v5.qbHistData.points.some((p) => p.t === 760)
+          && v5.qbHistData.points[v5.qbHistData.points.length - 1].t === 1180);
+        // 对照: 静止拍(anim 缺席)回落记账锚 —— 修剪线语义与旧行为同形(线 = 1180-360 = 820)
+        const col6 = COL(1180, 12);
+        col6.points = [{ t: 760, dl: 1, up: 2 }, { t: 810, dl: 1, up: 2 }].concat(col6.points);
+        col6.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 1, span_s: 300 };
+        const v6 = mkVm({ qbHistData: col6, _qbStreams: { global: { want: true, tail: [], seq: null, lastT: 0 } } });
+        v6._qbChartBuild = () => {};
+        v6._qbCharts = { global: { root: { isConnected: true }, data: col6.points.slice(),
+          _qbBeat: { raf: 0, catchT: 0, anchor: 1180, step: 30, span: 300, tracks: {}, anim: null } } };
+        v6._qbStreamFrame("global", { seq: 6, points: [{ t: 1180, dl: 9, up: 9 }] });
+        ok("A7c 对照(静止拍): 记账锚回落同形(线 820 —— 810/760 皆线外照剪), 显示锚不放松静止面",
+          !v6.qbHistData.points.some((p) => p.t === 810)
+          && !v6.qbHistData.points.some((p) => p.t === 760)
+          && v6.qbHistData.points[0].t === 850);
       }
     }
   }
@@ -752,6 +795,10 @@ def test_frontend_qb_stream_merge_degrade_and_badge_battery():
     z-index 2 照 tooltip 惯例, --warn 断连色)+ 会话代际三件(stop 翻代 / connect 两处 await 后
     核验 / 四监听器来连核验)+ 失败计数单点(onopen 不清 / _qbStreamFrame 清)。无 node 静默跳过
     (同 _NODE_QB_TRAFFIC 口径)。
+    A7c(F5-4 修剪线锚 = 显示视口锚, plan 26-11-26-2333 §03 F5-4 / S4-6 修剪线余量断言): 拆步
+    在途滑动期修剪线取 _qbAnimAnchorAt 在途位(左缘余量 2 组距完整, 带内点不被目标锚误剪)+
+    线外点照常修剪 + 静止拍回落记账锚同形(对照); 红绿双验: 现行代码(修剪线取 st.anchor 目标
+    锚)红 1 项(A7c 带内点保留), 修复后绿。
     """
     shared = os.path.join(STATIC_ROOT, "shared")
     poll_path = os.path.join(shared, "polling.js")
