@@ -50,7 +50,7 @@ uv run python .agents/skills/deps-upgrade/scripts/check_updates.py --quick   # �
 - 🟢 bump:一次只动一个包(uv 锁粘性,diff 最小,回滚=revert 一个变更单元);升级后新基线数字走 `kb.baseline` 切片口径。
 - 记录与矩阵回写:分析完成的新 stable/rc 版本补进 `deps.toml` `[[support]]`(带报告锚点);`impact-map.md` 的事实层变化(新调用点/新坑)一并回写。
 - 支持矩阵口径:**alpha/beta 只跟踪不承诺,rc+stable 才入矩阵**。最终目的=支持 qB v5.2.3 及之后所有版本 → 新能力=加探测项(字段存在性/响应双形态),**不是抬版本下界**。
-- 收尾按 memory-bank skill 5 步 DoD。
+- 收尾按 memory-bank skill 8 步 DoD。
 
 ## project/ 目录(移植边界)
 

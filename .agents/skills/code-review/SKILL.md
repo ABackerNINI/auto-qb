@@ -25,7 +25,7 @@ user-invocable: true
 | 任务**收口**: 另加一次接缝终审 —— 仅**批数 ≥2**(单批无接缝可看, D11; 计划 `26-11-29-0135`) | |
 
 - **取消按任务类型/立档阈值的豁免**: 有没有档案、是不是"小修", 都不再决定要不要评。判据只看**改动面与可评行数**。
-- **Review-Skip 已退役**(计划 `26-11-08-1240` D8): 新提交写 `Review-Skip:` 闸门判红, 理由长短不再看; 历史 trailer 不追溯 —— 锚点 walk 照旧识别、不重判。
+- **Review-Skip 已退役**(计划 `26-11-08-1240` D8): 新提交写 `Review-Skip:` 闸门判红, 历史 trailer 不追溯 —— 判据见 ⑦。
 - **取消"中途提交不触发"**: 中途提交正是批次边界 —— 每批收尾都要评, 不是留到收口一次评。
 - **纯文档任务也要评**(文档错误会直接误导后续会话), 但只评**事实性文档**(计划/报告/约定/坑档/README/AGENTS.md); 档案与切片是记账, 已有 `check_doc_templates` / `check_status_drift` / `gen_active_recent` 三道守卫。
 - **收口判定**仍由 agent 判("本次收尾是否该任务最后一次"), 拿不准就问用户一句。收口那次**不重评代码**, 只做 ②的接缝终审。
@@ -80,7 +80,7 @@ user-invocable: true
 ```
 
 - reviewer **写进 `r<N>/inbox/findings-<face>.json`**(不是回正文), 零发现也交 `[]`; 主 agent 用 `commands run review.findings.ingest` 收件 —— 它逐条校验(引文与源码逐字比对, 行号 ±3 邻近、字段齐、severity 枚举)、赋 `F1..Fn`、同轮合并(`(run, file, quote)` 全等: severity 取高、claims 并列)、把 verdict 回写台账后打印 PASS/REFUTE 与汇总。**refute 的条目直接弃, 不复核** —— 幻觉引文是 LLM 评审的头号失效模式。
-- **收到即校验, 不许先修后验**, 但顺序是**先 post 再 ingest**: reviewer 交回后主 agent 先 `review.dispatch.verify --phase post`(证明评审期间树没被动过; 提前 ingest 会改台账, 让 post 的控制面比对失败) → 过了再 `ingest` 拿 verdict → 然后才动手改。反过来做(先改再校验)会让引文大面积 REFUTE, 修掉的条目不进 `修` 数 —— 本项目实测两轮里 32 条就这么丢了凭证。
+- **收到即校验, 不许先修后验**, 但顺序是**先 post 再 ingest**: reviewer 交回后主 agent 先 `review.dispatch.verify --phase post`(证明评审期间树没被动过) → 过了再 `ingest` 拿 verdict → 然后才动手改; 顺序颠倒的失效机理(REFUTE 大面积失配/丢 32 条凭证)见 反模式。
 - reviewer 指令里显式写"**不报清单**": 理论风险(说不出具体失败场景)/ 未改动代码 / 风格偏好 / 库推荐, 一律不报。
 - **相关性裁决**(主 agent, reviewer 初判仅参考): 相关 = 属于本批计划目标之内, **或**由本批改动直接引入/直接暴露; 其余一律按 create-issue skill 入池。拿不准 → 默认入池(与 scope-guard 同口径)。裁决用 `commands run review.findings.disp --set F3=fix F5=issue` 回写台账, **不另抄一份清单**。
 - **分级处置**: blocker(真缺陷/违反黄金法则/碰红线风险)**必修完才可收尾**(硬门槛); major/minor 裁量当场修或入池; nit 通常忽略。test.full 照常兜底。
@@ -107,7 +107,7 @@ user-invocable: true
 11. 保守默认: 高风险动作默认关, 只对显式配置范围生效 → 法则 2。
 12. 红线: diff 未触碰 `config.yml` / `auto-qb-data/` → AGENTS.md 红线节 + `pitfalls/ops/prod-files.md`。
 13. 范围守恒: diff 无计划外文件与"顺手改" → 法则 6 + scope-guard skill。
-14. 非ASCII图形符号: 代码/配置无 emoji 与图形符号 → `conventions/code-style.md`(提交闸门 test.quick 已拦表 A 新增 —— 冻结表纯只拦新增, `tests/test_ascii_symbol_guard.py`; 评审查语义面: 豁免理由/冻结递减/表 B 边界)。
+14. 非ASCII图形符号: 代码/配置无 emoji 与图形符号 → `conventions/code-style.md`(提交闸门 test.quick 已拦表 A 新增 —— 冻结表纯只拦新增, `tests/unit/test_ascii_symbol_guard.py`; 评审查语义面: 豁免理由/冻结递减/表 B 边界)。
 15. 测试基建: 新增测试同步 docstring"测试计划"清单; TMPDIR 约束未破坏 → AGENTS.md 测试节 + `pitfalls/testing/tmpdir.md`。
 16. 真机准入: 完工功能落入真机轨两类准入 → 真机验收已做或理由已明示 → `testing/real-machine.md` §00/§06。
 

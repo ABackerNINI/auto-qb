@@ -1,6 +1,6 @@
 ---
 name: release
-description: '机械化发版管线: 触发词「发版」起跑的八步流水(提案→bump→提交→快进合并→CI门→tag→Release页), 机器算号+agent 改判留痕, major 永不自动, 版本号锚发布分支, tag/Release 页双远端。USE FOR: 用户说「发版」/「发布新版本」/「打 tag」时; 发版管线任一步的执行与排障。DO NOT USE FOR: 版本方案本身的问题(看 conventions/release.md 与计划 26-09-22-2318)、日常提交(那是 ship)、依赖版本巡检(那是 deps-upgrade)。'
+description: '机械化发版管线: 触发词「发版」起跑的八步流水(提案→bump→提交→快进合并→CI门→tag→Release页), 机器算号+agent 改判留痕, major 永不自动, 版本号锚发布分支, tag/Release 页双远端。USE FOR: 用户说「发版」/「发布新版本」/「打 tag」时; 发版管线任一步的执行与排障。DO NOT USE FOR: 版本方案本身的问题(看冻结计划 26-09-22-2318)、日常提交(那是 ship)、依赖版本巡检(那是 deps-upgrade)。'
 user-invocable: true
 ---
 
@@ -9,7 +9,7 @@ user-invocable: true
 三层载体(通用性契约:脚本零项目事实):
 - **规程面**(本文件):顺序/判断点/停手规则/降级路径/留痕要求;
 - **机械面**:`.commands/release/` 包 task id 族, 薄引用 `scripts/` 本体;
-- **口径面**:版本语义/major 判据/分支模型在 `<项目>/conventions/release.md`(项目侧单点)。
+- **口径面**:版本语义/major 判据/分支模型在冻结计划 `memory-bank/plans/26-09-22-2318-version-management-plan.html`(项目侧单点)。
 
 ## 触发与边界
 
