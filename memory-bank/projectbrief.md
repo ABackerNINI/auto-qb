@@ -40,7 +40,7 @@
 ## 技术栈与运行依赖
 
 - **Python 3.12+** (类型注解, dataclass; CI 矩阵 3.12/3.13)。
-- **核心依赖全 `==` 精确锁定** (升级: 改 pyproject 再 `uv lock --upgrade`): `qbittorrent-api` (qB WebUI 客户端), `PyYAML` (`yaml.BaseLoader` 全字符串解析), `ruamel.yaml` (配置往返保留注释), `filelock` (单实例锁), `fastapi`+`uvicorn` (WebUI server), `httpx`; `--tray` 分支另加载 `customtkinter`+`pystray`+`Pillow`。桌面通知零第三方依赖 (win=PowerShell WinRT toast / linux=notify-send / darwin=osascript)。
+- **核心依赖全 `==` 精确锁定** (升级: 改 pyproject 再 `uv lock --upgrade`): `qbittorrent-api` (qB WebUI 客户端), `PyYAML` (`yaml.BaseLoader` 全字符串解析), `ruamel.yaml` (配置往返保留注释), `filelock` (单实例锁), `fastapi`+`uvicorn` (WebUI server), `httpx`, `requests` (生产 scripts/tests 直接 import); `--tray` 分支另加载 `customtkinter`+`pystray`+`Pillow`。桌面通知零第三方依赖 (win=PowerShell WinRT toast / linux=notify-send / darwin=osascript)。
 - **配置键权威**: `src/auto_qb/config/schema/` 与 `config.validation` 的 `validate_config` (fail-fast 聚合报错) — 键语义问 schema/代码, 不问文档。
 
 ## 环境约束
@@ -49,7 +49,7 @@
 - 入口 `python src/auto-qb.py [CONFIG]` (兼容入口) / `python -m auto_qb` / `uv run auto-qb`; 运行模式: 正常 tick 循环 / `--dry-run` (写操作只打日志) / `--tray` (主循环入后台线程, UI 线程轮询只读快照, 单实例锁 + localhost IPC 双开唤起) / `--export-yaml` (从现有种子生成配置模板, `--only-missing` 只导未配置站点, 不进主循环)。
 - 项目命令 (测试/格式化/真机跑/提交) 一律走 commands 引擎按 task id, 单点见根 [AGENTS.md](../AGENTS.md)「命令」节; 测试口径与基线数字 → [testing/baseline.md](testing/baseline.md) (勿手抄)。
 - 一切"用完就扔"的临时产物放 `R:/Temp/auto-qb/<用途>/`(环境2 经共享挂载 `Z:/R/Temp/auto-qb/<用途>/`, 同一物理内存盘); 跑测试的 TMPDIR 有自举守卫与判据 (见 [pitfalls/testing/tmpdir.md](pitfalls/testing/tmpdir.md)); 长期归档走 `D:/Projects/_archive/`; R 盘不支持符号链接, 且 Z:\R 共享挂载上 junction 不可建(需本地 NTFS 卷) —— 依赖重解析点的工具别放内存盘。
-- Windows 磁盘文件检查走 `\\?\` 长路径前缀 (`utils.add_long_path_prefix_for_win`); 平台相关测试必须 monkeypatch 固定 `sys.platform`。
+- Windows 磁盘文件检查走 `\\?\` 长路径前缀 (`src/auto_qb/infra/utils_parse.py` `add_long_path_prefix_for_win`); 平台相关测试必须 monkeypatch 固定 `sys.platform`。
 - 已实测 qB: 5.2.3 (qB 5.0+ Web API 语义变化见 [pitfalls/backend/qb-api.md](pitfalls/backend/qb-api.md))。
 
 ## 当前阶段

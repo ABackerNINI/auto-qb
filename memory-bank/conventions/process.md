@@ -18,10 +18,10 @@
 
 ## Git 约定 (观察自 git log)
 
-- **开工前先同步分支 (2026-09-19 用户指定)**: **无论只读分析还是改文件**, 会话开工第一步必为 `commands run my-commit-flow.sync` (自动 fetch + 快进 / 分叉自动 rebase; 判据与核验内联在脚本里, 不手工做); **禁止在落后的分支上工作**。**唯一例外 (2026-11-04): 派生的只读评审子代理** —— 同步是主会话开工动作, 其 git 状态不动, 自检锚取任务提示给的 head; 可写子代理不豁免。细则见 `AGENTS.md`「会话协议 · 开始」与「提交 / PR」—— 该规则仍是**多处入口** (`AGENTS.md` / `.agents/skills/memory-bank/SKILL.md` / `.github/instructions/ai-lib.md` / `memory-bank/conventions/collaboration.md` / `memory-bank/pitfalls/git/sync-pull.md` / `memory-bank/pitfalls/kb/request-boundary.md` / `.agents/skills/deps-upgrade/SKILL.md`; `.github/copilot-instructions.md` 2026-10-06 起为纯指针), **改规则必须一次改全**, 本文件只留指针不复述。
-- **push 口径单点定义在 `AGENTS.md`「提交 / PR」** (2026-09-19 起: "提交" = commit + 推送)。本文件不复述, 免得第三次漂移。
+- **开工前先同步分支 (2026-09-19 用户指定)**: **无论只读分析还是改文件**, 会话开工第一步必为 `commands run my-commit-flow.sync` (自动 fetch + 快进 / 分叉自动 rebase; 判据与核验内联在脚本里, 不手工做); **禁止在落后的分支上工作**。**唯一例外 (2026-11-04): 派生的只读评审子代理** —— 同步是主会话开工动作, 其 git 状态不动, 自检锚取任务提示给的 head; 可写子代理不豁免。细则见 `AGENTS.md`「会话协议 · 开始」与「提交/PR」—— 该规则仍是**多处入口** (`AGENTS.md` / `.agents/skills/memory-bank/SKILL.md` / `.github/instructions/ai-lib.md` / `memory-bank/conventions/collaboration.md` / `memory-bank/pitfalls/git/sync-pull.md` / `memory-bank/pitfalls/kb/request-boundary.md` / `.agents/skills/deps-upgrade/SKILL.md`; `.github/copilot-instructions.md` 2026-10-06 起为纯指针), **改规则必须一次改全**, 本文件只留指针不复述。
+- **push 口径单点定义在 `AGENTS.md`「提交/PR」** (2026-09-19 起: "提交" = commit + 推送)。本文件不复述, 免得第三次漂移。
 - 分支: `develop` 开发 (协作主线, 统一以 Gitee 的 `develop` 为准), `master` 主干。
-- 提交信息: **格式单点定义在 `AGENTS.md`「提交 / PR」**(gitmoji + 中文); 本文件不复述。选 emoji 走 [gitmoji skill](../../.agents/skills/gitmoji/SKILL.md)。
+- 提交信息: **格式单点定义在 `AGENTS.md`「提交/PR」**(gitmoji + 中文); 本文件不复述。选 emoji 走 [gitmoji skill](../../.agents/skills/gitmoji/SKILL.md)。
 - 格式化可单独成提交 ("格式化代码"/"格式化测试代码")。
 
 ## 提交闸门自动执行 (2026-09-22 实施)
@@ -32,4 +32,4 @@
 - **未知键 / `timeout` 非法 → STOP**: 闸门很贵, 拼错键让它静默失效比报错坏得多。代价: 新增配置键必须先加进 `KEY_DEFAULTS` / `GATE_KEYS`。
 - **测试跑两次, 不是一次**: ① 改完代码、**回写知识库之前** ② `commit.py` 内部提交前。第一次必须在回写之前 —— 测试带文档守卫(会读 `memory-bank/`), 回写后跑会分不清红的是代码还是文档。S6 推送前由 `push.py` 内嵌 `--no-auto` 只核状态(脏 / 上游 / 红线 / 镜像), 不跑闸门。
 - **格式化类闸门必须在逐路径暂存之前**: 格式化会让已 staged 文件与 index 不一致, 必须重新 `add`。
-- 字段与占位符的**机制**见 `.commands/my-commit-flow/references/config.md` 与其 `scripts/test_pipeline.py`(34 用例); 本仓库的**取值**在 `.commands/my-commit-flow/.my-commit-flow.toml`; 设计取舍见 `memory-bank/plans/26-09-22-0812-commit-gate-auto-run-plan.html`。(包内 `README.md` 只是索引 —— 日常走 task id, 别整读。)
+- 字段与占位符的**机制**见 `.commands/my-commit-flow/references/config.md` 与其 `scripts/test_pipeline.py`(全量守阵); 本仓库的**取值**在 `.commands/my-commit-flow/.my-commit-flow.toml`; 设计取舍见 `memory-bank/plans/26-09-22-0812-commit-gate-auto-run-plan.html`。(包内 `README.md` 只是索引 —— 日常走 task id, 别整读。)

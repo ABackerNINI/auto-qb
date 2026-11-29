@@ -29,8 +29,8 @@ qB `/api/v2/sync/maindata`: rid 与上次一致时只回**变化种子的变化�
 
 ## 配置: 加载与 fail-fast 校验 (config/)
 
-- **加载**(`config/loaders.py:646` `load_config`): `yaml.BaseLoader` —— 标量**全为字符串**, 不自动转型。动机: 配置既被强类型消费端读取, 又要被 writer 按"读出来再写回去"完整保留用户格式(`config/writer.py` 同用 BaseLoader 保证 round-trip 无格式漂移); 类型转换只在加载层显式做(`_parse_*` 家族), 拒绝 YAML 隐式转型(版本号丢前导零/布尔意外等)。
-- **校验单点**(`config/validation/core.py:280` `validate_config`): 全量校验并聚合返回错误列表, CLI 一次报完。**fail-fast 契约**: 校验之后的代码假定配置正确, 不再散布防御分支; **新配置键必须进 `validate_config` 并同步 `config/schema/`**(守卫测试强制)。配置键权威 = `config/schema/` + validate_config, 不存在第二份键清单。
+- **加载**(`config/loaders.py` `load_config`): `yaml.BaseLoader` —— 标量**全为字符串**, 不自动转型。动机: 配置既被强类型消费端读取, 又要被 writer 按"读出来再写回去"完整保留用户格式(`config/writer.py` 同用 BaseLoader 保证 round-trip 无格式漂移); 类型转换只在加载层显式做(`_parse_*` 家族), 拒绝 YAML 隐式转型(版本号丢前导零/布尔意外等)。
+- **校验单点**(`config/validation/core.py` `validate_config`): 全量校验并聚合返回错误列表, CLI 一次报完。**fail-fast 契约**: 校验之后的代码假定配置正确, 不再散布防御分支; **新配置键必须进 `validate_config` 并同步 `config/schema/`**(守卫测试强制)。配置键权威 = `config/schema/` + validate_config, 不存在第二份键清单。
 - **schema 版本迁移**: 结构化落盘文件(config.yml/state.json/hr/<site>.json)统一带 `schema_version`, 框架单点 `infra/versioning.py`(CURRENT_VERSIONS + MIGRATIONS 相邻版本链, 每级恰好 +1, 纯函数; state 当前 v3)。口径: 字段缺失 = v1; 落后沿链迁移; 比程序新 fail-fast(**不算损坏**, 不触发 .bak 回退)。config 在 run() 开头由 writer 启动物化(磁盘落后才写, dry-run 只探测), 见 plans/26-09-27-2252-plan-config-migration-materialize.html。
 
 ## state_file: 结构与持久化 (core/state.py)

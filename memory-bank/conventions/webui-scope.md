@@ -50,7 +50,7 @@
 
 两张表:
 
-- `ui` —— **触发点**: `{id, ui, variant, entry, scope, dispatch}`。`ui ∈ ctx-menu | kbd | drawer`; `variant` 仅 `ctx-menu` 有(与 `tpl/ctx-menus.html` 四支一一对应)。
+- `ui` —— **触发点**: `{id, ui, variant, entry, scope, dispatch}`。`ui ∈ ctx-menu | kbd | drawer`; `variant` 仅 `ctx-menu` 有(与 `menu.js::ctxMenuKind()` 的四个返回值一一对应; 模板 `tpl/ctx-menus.html` 为四支共用一条渲染骨架)。
 - `calls` —— **投递调用点**: `{file, fn, ep, scope, why}`。覆盖 `shared/*.js` 里**每一个** `method: "POST"` 出现点(含 `scope: "none"` 的豁免项 —— 豁免也登记, 白名单不复存在)。
 
 **新增触发点/新增投递点的唯一动作 = 在 `TRIGGER_DEFS` 加一行。** 不登记会被守阵直接判红(见下)。

@@ -46,7 +46,7 @@ transfer 批次的目标侧整段(add→验证→pause)不在主循环等: `_cmd
 
 ## 落盘时机 (state_file)
 
-- **周期**: 主循环每轮 `ctx.state.maybe_flush(now, interval)`(`core/state.py:264`), 间隔 `state_save_interval`(默认 120s / 配置端下限 30s / 0=关闭, `config/models.py:563`)—— 非优雅终止的状态丢失窗口 ≤ 间隔。
+- **周期**: 主循环每轮 `ctx.state.maybe_flush(now, interval)`(`core/state.py`), 间隔 `state_save_interval`(默认 120s / 配置端下限 30s / 0=关闭, `config/models.py`)—— 非优雅终止的状态丢失窗口 ≤ 间隔。
 - **优雅退出**: run() 的 finally 里 `ctx.state.save()`(启动成功才落, 见上)。
 - **写点即时落盘例外**: `skip_check_day`(跳检完成标记)与 `recheck_fails`(失败冷却)在动作写点直接 save —— 这两键重放代价最高; 其余键靠周期兜底, 新增写点无需插桩。
 - 决策档案: issues/26-09-21-1347-bug-backend-state-save-only-on-exit.html(推翻「仅退出落盘」旧取舍)。
