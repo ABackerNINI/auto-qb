@@ -28,10 +28,11 @@
 - BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值; generated_paths 优先 gen_all --list 清单(反斜杠归一)
 - TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基复评」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 30 过 31 红/触安全敏感面红/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与 `· 轮`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截)
 - TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 判红落在敏感面; 损坏缓存 → 闸门经 corrupt_record() 判「损坏」)
-- HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(verify 与作废重派不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / brief 三形态各生成一次并断言含台账清单路径、增量 diff 取法、回报格式(落当前轮) / brief 三形态按 disposition 分化(fix 只含 fix / verify 含 fix+未裁决不含 drop / rereview 含全部)且带「修法:」 / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪)
+- HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(verify 与作废重派不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / brief 三形态各生成一次并断言含台账清单路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; verify/rereview 带 pre 首行纪律且离线 unverified 放行, fix 带复评另开新 run 纪律) / brief 三形态按 disposition 分化(fix 只含 fix / verify 含 fix+未裁决不含 drop / rereview 含全部)且带「修法:」 / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪)
 - ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(第二次 dispatch 建 r2, r1 inbox 原样) / kind 写入(review/rereview) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步
 - ReviewDispatchPreTest verify pre(临时真仓 + 本地 bare 当远端, 零网络): 远端未推进 PASS 且 verify.pre=pass / 落后远端 STOP / offline「无法核实」rc=0 且文案为「离线不算态翻转」不见「分支态翻转」并记 unverified / 派遣 offline -> 现在 remote 只打 note 不判翻转 / 本地态 ref 不存在 PASS / 态翻转(派遣 local -> 现在 remote) STOP / HEAD≠单上 head STOP / base_hash≠单上值 STOP; HEAD 与 base_hash 两个 STOP 用例断言 verify 仍为空、void 为 false
 - ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / 开工自检证据只认首行 PASS(pre-<face>.txt 首行 STOP / 空 / 读不出 按无效作废; 首行 无法核实 = 按 unverified 放行且 counts 能出数) / 缺 pre-<face>.txt = 该轮作废(void) 后 STOP 且文案含「作废」/ 判红优先于缺 pre 证据闸(越界+缺 pre 同时出现仍打印越界路径) / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
+- CrossBatchIntegrationTest B1×B2 端到端接缝(不手捏 runs/verify): 真 dispatch --faces 正确性 -> pre 首行 PASS -> verify post(外部锚) -> inbox 写两条引用真实源码行的 findings -> review_handoff ingest -> 断言 runs.r1 的 kind/faces/verify.post 原样保留、findings 带 verdict -> counts 输出真实条数(检 2/2 / 轮 1); 负向: ingest 后手改 verify.post=anomaly -> counts rc=1(证明 counts 真读 B2 写的状态)
 """
 
 from __future__ import annotations
@@ -3450,6 +3451,13 @@ class HandoffFindingsTest(unittest.TestCase):
                 self.assertIn("增量 diff", text)  # 增量 diff 取法
                 self.assertIn("回报格式", text)  # 回报格式
                 self.assertIn("F1", text)
+                self.assertIn("control/dispatch.md", text)  # 派遣单互认(B2 的 pre 自检/契约入口)
+                if form == "fix":
+                    self.assertIn("另跑 review.dispatch 开新 run", text)
+                else:
+                    self.assertIn("pre-<face>.txt", text)
+                    self.assertIn("首行", text)
+                    self.assertIn("unverified", text)  # 离线首行按 unverified 放行, 不与作废混写
 
     def test_brief_forms_split_by_disposition(self):
         def finding(fid: str, disposition: str | None) -> dict:
@@ -4186,6 +4194,69 @@ class ReviewDispatchPostTest(_DispatchFixture):
         self.assertIn("PASS", proc.stdout)
         self.assertIn("远端", proc.stdout)
         self.assertFalse(self.ledger()["runs"]["r1"]["void"])
+
+
+class CrossBatchIntegrationTest(_DispatchFixture):
+    """B1 台账 × B2 派遣/核验的真实状态链(不手捏 runs/verify): dispatch -> post -> ingest -> counts。
+
+    这条用例专门盯跨批接缝: B2 写进 runs.<N> 的 kind/faces/verify.post 必须被 B1 的 ingest 原样保留,
+    counts 必须读到真实条数与真实验证态。任一方改 run 形状或 ingest 覆盖 verify 字段, 这里会红。
+    """
+
+    def _round(self) -> None:
+        dispatched = self.dispatch("--faces", "正确性")
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        inbox = self.batch / "r1" / "inbox"
+        (inbox / "pre-正确性.txt").write_text("PASS 三钉一致\n", encoding="utf-8")
+        post = self.verify("post", "--control-manifest", self.anchor(dispatched))
+        self.assertEqual(post.returncode, 0, post.stdout + post.stderr)
+        self.assertIn("PASS", post.stdout)
+
+        findings = [
+            {
+                "file": "src/app.py", "line": 1, "quote": "line one", "severity": "major",
+                "claim": "示例问题一", "relevance": "相关", "fix": "示例修法一",
+            },
+            {
+                "file": "src/app.py", "line": 2, "quote": "line two", "severity": "minor",
+                "claim": "示例问题二", "relevance": "相关", "fix": "示例修法二",
+            },
+        ]
+        (inbox / "findings-正确性.json").write_text(
+            json.dumps(findings, ensure_ascii=False), encoding="utf-8"
+        )
+        ingested = _run_handoff("ingest", "--root", str(self.root))
+        self.assertEqual(ingested.returncode, 0, ingested.stdout + ingested.stderr)
+        self.assertEqual(ingested.stdout.count("[PASS]"), 2, ingested.stdout)
+
+    def test_dispatch_post_ingest_counts_keeps_b2_state(self):
+        self._round()
+
+        ledger = self.ledger()
+        run = ledger["runs"]["r1"]
+        self.assertEqual(run["kind"], "review", "ingest 不得覆盖 B2 写的 kind")
+        self.assertEqual(run["faces"], ["正确性"], "ingest 不得覆盖 B2 写的 faces")
+        self.assertTrue(run["verify"]["post"].startswith("pass"), "ingest 不得清掉 B2 写的 verify.post")
+        self.assertEqual(len(ledger["findings"]), 2)
+        for finding in ledger["findings"]:
+            self.assertEqual(finding["run"], "r1")
+            self.assertEqual(finding["verdict"]["state"], "pass")
+
+        counted = _run_handoff("counts", "--root", str(self.root))
+        self.assertEqual(counted.returncode, 0, counted.stdout + counted.stderr)
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 2/2 / 轮 1")
+
+    def test_counts_reads_b2_verify_state(self):
+        self._round()
+        ledger = self.ledger()
+        ledger["runs"]["r1"]["verify"]["post"] = "anomaly"
+        self.ledger_path.write_text(
+            json.dumps(ledger, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
+        counted = _run_handoff("counts", "--root", str(self.root))
+        self.assertEqual(counted.returncode, 1, counted.stdout + counted.stderr)
+        self.assertIn("anomaly", counted.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

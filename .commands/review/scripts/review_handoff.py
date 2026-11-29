@@ -694,6 +694,7 @@ def _brief_text(
         selected = passed
         scope = "只报新增改动里的新问题, 并校验上轮发现未被回退; 不重抄上轮清单正文。"
 
+    dispatch_rel = _rel(root, run_dir.parent / "control" / "dispatch.md")
     lines = [
         f"# 评审下游单: {form} (批 {anchor12} / r{run_no})",
         "",
@@ -701,6 +702,7 @@ def _brief_text(
         f"- 台账(唯一权威, 不要手抄 JSON): {_rel(root, ledger_path)}",
         f"- 本轮收件面: {_rel(root, run_dir / 'inbox')}/",
         f"- 本单: {_rel(root, run_dir / f'brief-{form}.md')}",
+        f"- 派遣单(契约/三钉/pre 自检命令): {dispatch_rel}",
         "",
         "## 清单",
         scope,
@@ -720,11 +722,15 @@ def _brief_text(
         lines += [
             "- 只改清单内文件; 不提交, 不跑 pytest/uv; 单条命令预期 <= 2 分钟。",
             "- 不碰 config.yml / auto-qb-data/(红线); 不重命名或删除清单外文件。",
+            "- 改完按 code-review skill 的修复循环扳机判是否复评; 需要复评/定点核验时另跑 review.dispatch 开新 run(不复用本轮)。",
         ]
     else:
         lines += [
             f"- 只读: 除 {_rel(root, run_dir / 'inbox')}/ 内文件外不得写任何文件; 零发现也必须交 []。",
             "- 不提交; 不跑 pytest/uv; 单条命令预期 <= 2 分钟; 不碰 config.yml / auto-qb-data/。",
+            "- 先按派遣单跑 pre 自检, **首行**(PASS/STOP/无法核实)写进 "
+            f"{_rel(root, run_dir / 'inbox')}/pre-<face>.txt —— 缺文件/STOP/空文件会让 "
+            "post 判该轮无效并作废; 首行「无法核实」按 unverified 放行, 照常交件。",
             f"- findings 交件: {_rel(root, run_dir / 'inbox')}/findings-<face>.json",
         ]
     lines += [

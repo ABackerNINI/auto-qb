@@ -1,11 +1,11 @@
 # 26-11-29-dev-review-handoff-mech — 评审交接机械化改造
 
-**Status:** In Progress
+**Status:** Done
 **Added:** 2026-11-29
 **Updated:** 2026-11-29
-**Summary:** 评审交接机械化: findings 台账 + 派遣单 + 三钉机检; 立项与六轮评审已收口, B1-B5 施工待开工
+**Summary:** 评审交接机械化: findings 台账 + 派遣单 + 三钉机检; B1-B5 全部入库, test.full 全绿(见 kb.baseline)
 **Topics:** dev-review-handoff-mech
-**Refs:** memory-bank/plans/26-11-29-0639-plan-dev-review-handoff-mech.html
+**Refs:** memory-bank/plans/26-11-29-0639-plan-dev-review-handoff-mech.html, memory-bank/testing/baselines/26-11-29-1638-dev-review-handoff-mech.md
 
 ## 本篇只回答
 
@@ -36,10 +36,10 @@ grilling 两轮九问收敛, 拍板 D1-D9 单点在计划 [26-11-29-0639](plans/
 | 步 | 内容 | 状态 |
 |---|---|---|
 | B1 | findings 台账(`ingest/disp/brief/counts`)+ 批次键解析 + 分面合并 + `counts` 五值派生与 post 闸 + 守阵 | Done (2026-11-29) |
-| B2 | 派遣单生成(两面目录 + 三基线 + 外部锚 + 三态判定)+ `verify --phase pre\|post` 四条判红条件 | Open |
-| B3 | SKILL 改写: ③④⑤⑦ + 只读契约收窄到 inbox + 防挂死纪律入单 + 反模式两条 | Open |
-| B4 | 坑档与口径回写(placeholder 坑补仓库内落点 / 新增「先修后验」坑 / 旧口径同改) | Open |
-| B5 | 收尾: test.full + 基线切片 + kb.wrap + 档案回写 + 接缝终审 | Open |
+| B2 | 派遣单生成(两面目录 + 三基线 + 外部锚 + 三态判定)+ `verify --phase pre\|post` 四条判红条件 | Done (2026-11-29) |
+| B3 | SKILL 改写: ③④⑤⑦ + 只读契约收窄到 inbox + 防挂死纪律入单 + 反模式两条 | Done (2026-11-29) |
+| B4 | 坑档与口径回写(placeholder 坑补仓库内落点 / 新增「先修后验」坑 / 旧口径同改) | Done (2026-11-29) |
+| B5 | 收尾: test.full + 基线切片 + kb.wrap + 档案回写 + 接缝终审 | Done (2026-11-29) |
 
 ## 进度日志
 
@@ -71,3 +71,26 @@ grilling 两轮九问收敛, 拍板 D1-D9 单点在计划 [26-11-29-0639](plans/
 - 合并键由 `(file, quote)` 改判 `(run, file, quote)`(计划 R6 同步): 跨轮合并会把活轮重报并入已 void 旧轮, 且"line 取较小者"与 ±3 窗口在跨轮场景直接冲突; 跨轮同引文改各成一条并记 `dup_of`。
 
 自记第二个偏差(**同一坑复发**): 复评那 2 条 major 又是先修后验, 未取得引文凭证 —— 与 R1 同因同果, 说明"收到发现立刻跑 check"这条纪律靠自觉守不住, 正是 B1 造的工具要接管的事。
+
+### R3 · B2 派遣单与 verify (2026-11-29)
+
+委派落地 `.commands/review/scripts/review_dispatch.py`(约 1072 行)与两个 task; 评审三轮(首评 15 条: 1 blocker / 5 major, 复评 1 major, 收口零发现), 15/15 引文过检。改出的实质修正:
+- 裁剪必须先于 `cache.txt` 基线: 顺序反了条件4 会把"自己刚删的旧批"判成缓存被删, 每轮 dispatch 后 post 必红并 void。
+- 条件3 遍历 baseline 与 current 的并集: 既有脏文件被 `checkout` 还原或删除也算越界(只查新路径会漏回滚)。
+- 判红优先于 pre 证据闸, 且缺 pre 证据/STOP 一律 void: 否则留下"非 void 且无 post"的僵尸轮, `counts` 恒拒出。
+- 离线首行 `无法核实` 按 `unverified` 放行而非作废: 与 `counts` 接受 unverified 同径, 否则离线场景评完即作废成死循环。
+
+### R4 · B3 规程 + B4 坑档 (2026-11-29)
+
+SKILL ③④⑤⑦⑧ 整段改写: 三件套换成派遣单路径, 手抄三钉/三态判定/手抄 JSON 全部退场; 只读契约收窄为 `r<N>/inbox/` 两个文件, 零发现必须交 `[]`; 新增坑档「先修后验」, 占位符坑补仓库内落点。评审四轮(首评 10 -> 2 major -> 1 major -> 终局零发现), 10/10 引文过检。
+两处同批改判: 缺 pre 证据由"停手不写 void"改为"写 void"(防僵尸轮); post 判有效性改看 pre 文件**首行**, 但离线单独按 unverified 放行。
+
+### R5 · B5 收尾 (2026-11-29)
+
+接缝终审(跨批唯一一次)抓出两处 major 并修正: ① `brief` 生成的下游单不指认 `control/dispatch.md`, verify/rereview 子智能体不知道要把 pre 首行写进 inbox, post 会误判该轮无效 —— 补派遣单路径与首行纪律; ② B1×B2 的真实状态链没有端到端用例 —— 新增 `CrossBatchIntegrationTest`, 真跑 dispatch -> pre -> post -> ingest -> counts 并断言 B2 写的 `kind/faces/verify.post` 不被 ingest 覆盖, 负向改 `anomaly` 后 counts 拒出。
+
+`test.full` 首跑红在符号守卫: 新文案里用圈号引用 skill 章节号, 提交闸门不覆盖 `tests/unit`, 与既有坑档 `pitfalls/ops/comments-circled-number-guard.md` 同因; 改 ASCII 写法后全绿(见 kb.baseline)。收尾机械件(基线切片 / kb.wrap / 状态翻转)随批落盘。
+
+流程自记(第三次复发): 接缝这 2 条 major 未先跑 `review.check` 就动手改, 引文凭证拿不到, 按 ⑤ 口径不进 `修` 数 —— 本专题交付的机械化链正是为消灭这个窗口; 收尾终审另抓 1 major(brief 把离线首行「无法核实」误归入作废), 这次先过引文校验(1/1 PASS)再改, 计入 `修` 数。
+
+- 2026-11-29 16:38 B1 台账 + B2 派遣单/verify + B3 规程 + B4 坑档 + B5 收尾全部落地: 评审交接零抄 JSON, 三钉与只读由派遣单机检; 接缝两缺口已修, test.full 全绿见 kb.baseline
