@@ -40,11 +40,11 @@
 替换加载)。每轮头部打印 `--randomly-seed=<N>` 可复现; 红灯固定 seed 复现归因后登记本台账,
 reruns 不是修复(`-- --samples N` 多轮统计采样)。
 
-周巡检(pytest-randomly 随机序采样)除随机序本身外, **顺带过两遍清单**, 偏离即红/登记:
+周巡检除随机序本身外, **顺带过两遍清单**, 偏离即红/登记:
 
 1. **skip 清单**: 全库 `skip` 必须**带 reason + issue**(入池链接); 裸 skip(无 reason 或无 issue)按
-   D5 口径当场补或当场修 —— 扫法: `grep -rn "test.skip\|pytest.skip\|skipif" tests/ e2e/` 对本台账与
-   `issues/_index.md` 核对。
+   D5 口径当场补或当场修 —— 扫法: `grep -rn "test.skip\|pytest.skip\|skipif" tests/ e2e/` 对本台账核对
+   (issue 链接逐条可 grep `issues/` 验存在)。
 2. **本台账条目**: 逐条核状态 —— `Open` 超两周未动升优先级或显式 Dropped(写明理由);
    `Done` 的抽查一遍去向链接(基线切片/issue)未断; CI 探测器(retries:1)报出的 flaky 标记
    当场登记进台账并当场修(见上口径)。
