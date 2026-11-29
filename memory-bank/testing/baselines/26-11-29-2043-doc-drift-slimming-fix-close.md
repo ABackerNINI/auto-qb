@@ -14,7 +14,7 @@
 
 ## 本改动面
 
-- 认领修复 issue 26-11-28-2317 五批(7557c805/29f0359a/6db7f27f/27739c4e/2f634dd7): 28 项存量漂移处置,
+- 认领修复 issue 26-11-28-2317 五批(e46fcb26/6a5ff965/15533400/09db7866/61f30cc7): 28 项存量漂移处置,
   含守卫扩围(条 7 类型表断言)与代码侧 docstring(条 26 taskqueue kind 五种)与 doc.links 扩围(条 10)
 - 本批收尾零代码改动: KB 回写(issue 翻 Done/汇总件入池/坑档/flaky 台账/基线/切片), test.full 为全绿背书跑
 - 疑似 flake 留观察: `tests/unit/test_web_commands_reannounce.py::test_reannounce_register_immediate_verdicts_and_deadline`

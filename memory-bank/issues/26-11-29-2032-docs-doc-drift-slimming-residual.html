@@ -97,7 +97,7 @@
 
 <section id="s1">
   <h2><span class="no">§01</span>现象</h2>
-  <p>认领修复 issue 26-11-28-2317 的五批施工(7557c805/29f0359a/6db7f27f/27739c4e/2f634dd7)与评审中撞见的 7 项存量漂移与机检盲区,按 scope-guard「入池不修」汇总于此,逐项可独立认领。均与修复施工本身无关(施工前已存在)或属工具/守卫面缺口。</p>
+  <p>认领修复 issue 26-11-28-2317 的五批施工(e46fcb26/6a5ff965/15533400/09db7866/61f30cc7)与评审中撞见的 7 项存量漂移与机检盲区,按 scope-guard「入池不修」汇总于此,逐项可独立认领。均与修复施工本身无关(施工前已存在)或属工具/守卫面缺口。</p>
   <ol>
     <li><b>全库裸「e2e/」旧简称残留 71 处</b>:e2e 整树已迁 <code>tests/e2e</code>(4e732a0e, 2026-11-27),文档面仍以旧顶层 <code>e2e/</code> 简称指路(批3 盘点,取证 2026-11-29)。集中在 pitfalls/web-ui/ 约35处、pitfalls/testing/ 约13处、testing/flaky-ledger.md(约10处,含已外迁存档 attachments/flaky-ledger-cases-archive.md)、testing/real-machine.md:12 §00 分工表、memory-bank/HANDOFF-webui-traffic-anchor-viewport.md、architecture attachments 等。另 5 处命中<b>非残留</b>应排除:AGENTS.md:14 能力列举、<code>.commands/e2e/node.exe</code> 包路径、<code>.work/*-e2e/</code> 工作目录。</li>
     <li><b>collaboration.md 4 处「提交 / PR」带空格断锚</b>:引 AGENTS.md 节标题写成「提交 / PR」(带空格),实际节标题是「## 提交/PR」(无空格)——issue 2317 条 5 同类漂移,批2 评审时发现(条 5 只修了 process.md 侧 3 处,本件漏网)。</li>
