@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="dev-review-handoff-mech">
 <meta name="doc-status" content="Open">
 <meta name="doc-added" content="26-11-29-0639">
-<meta name="doc-updated" content="26-11-29-0817">
+<meta name="doc-updated" content="26-11-29-0929">
 <meta name="doc-refs" content="memory-bank/tasks/26-11-29-dev-review-handoff-mech.md">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>评审交接机械化: findings 台账 + 派遣单 + 三钉机检</h1>
 <p class="lede">本篇只回答: 怎么把「评审产出在 agent 之间搬几次」变成「落一次盘、全程引用路径、判据机检」—— reviewer 直写 inbox, 主 agent 零抄 JSON, 修复与核验子智能体收包只收路径, 开工三钉与只读契约由派遣单加一条 verify 命令机检。</p>
 <div class="meta">
-  <b>doc-added</b> 26-11-29-0639 · <b>doc-updated</b> 26-11-29-0817 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-11-29-0639 · <b>doc-updated</b> 26-11-29-0929 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling（2026-11-29）, 用户逐项拍板 Q1-Q9（第一轮五问 + 第二轮四问, 全部按推荐）
 </div>
 
@@ -241,7 +241,8 @@
   <tr><td>缓存跨 clone 不存在</td><td>多 clone 并行</td><td>按首批处理(与 <code>snapshot</code> 同口径), 各 clone 各自 <code>pack</code> 建账; 台账不进提交面、不跨 clone 传递</td></tr>
   <tr><td>分面合并吞掉真发现</td><td>两条不同问题落在同一行、引文恰相同</td><td>合并键 <code>(file, quote)</code> 全等才合并; 命中也<b>不丢主张</b> —— <code>claims</code> 数组并列 + <code>merged</code> 记数, 裁决时看得到全部主张; 代价(极少见)是两条被并成一条, 靠 claims 并列承担</td></tr>
   <tr><td>记账面被写却放行(残余窗口)</td><td>reviewer 往 <code>memory-bank/tasks/</code> 之类记账面写</td><td>记账/生成物面不在"可评面"判定内, 判红四条不覆盖它; <code>post</code> 把该写入打印出来供人扫一眼。<b>只有结构/状态类错误</b>会被 <code>kb.check</code> 与文档守卫抓, 往档案正文插一段任意文本不会被拦 —— 这一层不做机检</td></tr>
-  <tr><td>台账膨胀 / 长期不可读</td><td>数月积累</td><td>保留最近 <b>20 个批目录</b>(独立规则, 与 <code>snapshot.json</code> 的 20 条记录不是同口径), 每批 &lt;10 KB; 本批目录永不删</td></tr>
+  <tr><td>台账膨胀 / 长期不可读</td><td>数月积累</td><td>保留最近 <b>20 个批目录</b>(独立规则, 与 <code>snapshot.json</code> 的 20 条记录不是同口径), 每批 &lt;10 KB; 本批目录永不删。裁剪由 <code>dispatch</code> 在建目录后、<b>拍 cache 基线之前</b>执行(顺序反了会让条件4 把"自己刚删的旧批"判成缓存被删, B2 实现轮实测)</td></tr>
+  <tr><td><code>.git/</code> 与 gitignore 路径被写(残余窗口)</td><td>reviewer 写 <code>.git/config</code>/<code>.git/hooks</code>, 或用 assume-unchanged / skip-worktree 隐藏改动, 或写任一被忽略路径</td><td>四条判红条件的基线都来自 <code>git status</code> + <code>.review-cache</code> 快照, 这三类写入一个都不进基线 —— 与 <code>.git/info/*</code> 同属<b>已知哈希盲区</b>, 代码里以注释登记, 不做机检(要堵得加 <code>git status --ignored</code> 与 <code>.git/index</code>/<code>config</code> 基线比对, 属后续可选项)</td></tr>
 </table>
 
 <h2><span class="no">§10</span>变更记录</h2>
@@ -253,6 +254,7 @@
   <li><span class="tag">R4 · 26-11-29-0716</span> R4: 四轮复评 9 发现全修(1 blocker: brief 落点撞条件4 判红面, 统一落 run 目录并在 post 后生成; 5 major: 五值派生规则把 修+入池=2T 的算术矛盾拆开、counts 闸认 unverified 免死结、post 幂等剥离本 run verify 字段、cache.txt 排除面与条件4 逐字对齐、B2 补 inbox 正例与幂等与缺失与复评轮用例; 3 minor)</li>
   <li><span class="tag">R5 · 26-11-29-0719</span> R5: 五轮复评 1 blocker 已修 —— 复评与定点核验的 brief 必然在 post 之前落在 run 根下, 原排除面只含 inbox 会让每轮复评恒判红; 排除面扩为 control/ + 本 run inbox/ + 本 run brief-*.md 三处, 与 cache.txt 定义逐字对齐, B2 补该正例</li>
   <li><span class="tag">R6 · 26-11-29-0817</span> R6: B1 实现轮改判一条设计 —— 分面合并键由 (file, quote) 改为 (run, file, quote)(§03 机件一与 D9 同步): 跨轮合并会把活轮重报并入已 void 的旧轮而永久不计入, 且 line 取较小者与 ±3 窗口在跨轮场景冲突; 跨轮同引文改各成一条并记 dup_of</li>
+  <li><span class="tag">R7 · 26-11-29-0929</span> R7: B2 实现轮两条回写 —— §07 补「.git/ 与 gitignore 路径被写」为已知哈希盲区(四条件基线都不覆盖), 并在台账膨胀行写明裁剪必须先于 cache 基线(顺序反了会把自删的旧批判成缓存被删)</li>
 </ul>
 
 </div>

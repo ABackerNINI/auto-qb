@@ -9,7 +9,7 @@
   一旦加载, 会把这里的 git 子进程记成越界 POPEN, 整卷红(那是执行方式错, 不是代码缺陷)。
 
 ## 测试计划
-- ConfigTomlTest      config.toml 可解析 + [pack].name == "review" + 十四 task(review.pack/check/trace + review.lane 七子命令 + review.findings 四子命令)必备键 + run 指向对应包内脚本(lane 系含子命令 token, trace 系裸 python, findings 系 review_handoff.py 含子命令 token) + 带 <args>
+- ConfigTomlTest      config.toml 可解析 + [pack].name == "review" + 十六 task(review.pack/check/trace + review.lane 七子命令 + review.findings 四子命令 + review.dispatch 两子命令)必备键 + run 指向对应包内脚本(lane 系含子命令 token, trace/verify 系裸 python, findings 系 review_handoff.py 含子命令 token, dispatch 系 review_dispatch.py 含子命令 token) + 带 <args>
 - LaneManifestTest    提交在库的 manifest.json 结构守阵: coverage.ok=true + 批次 id 唯一且前缀==route + routes 映射一致 + 文件跨批不重 + 批内不重 + 全部路径在分层范围内(src 代码文件/scripts py, 无 vendor/test_*) + registry 键齐
 - LaneScriptTest      review_lane.py 无参 rc=2(无参无动作) + --help rc=0
 - LaneConfigTest      lane.toml 数据外置守阵(S7): 本仓真实配置可加载(路线/批次数钉值+depth 词表+批次前缀+路径形态仓库相对) + 指纹与在库 manifest 同源(矩阵搬家零漂移钉, 改矩阵须显式重生成 manifest) + 分层范围行为(伪树上 src/scripts 收、vendor/tests/根散件排除) + 引导性报错守阵表(rc=2 含指路文案): 缺文件/缺矩阵/TODO 占位/坏 depth + 坏 TOML/缺节/缺必填字段/scope 形态/矩阵形态(路线缺 id、id 重复、路线无批、批次前缀、批次 id 重复、exact/globs 全空或类型错) + 路径形态(lane_dir 绝对或含 ../././/尾斜杠等非常规段原串逐段拒/snapshot_root 含 / 或绝对)
@@ -29,6 +29,9 @@
 - TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基复评」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 30 过 31 红/触安全敏感面红/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与 `· 轮`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截)
 - TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 判红落在敏感面; 损坏缓存 → 闸门经 corrupt_record() 判「损坏」)
 - HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(verify 与作废重派不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / brief 三形态各生成一次并断言含台账清单路径、增量 diff 取法、回报格式(落当前轮) / brief 三形态按 disposition 分化(fix 只含 fix / verify 含 fix+未裁决不含 drop / rereview 含全部)且带「修法:」 / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪)
+- ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(第二次 dispatch 建 r2, r1 inbox 原样) / kind 写入(review/rereview) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步
+- ReviewDispatchPreTest verify pre(临时真仓 + 本地 bare 当远端, 零网络): 远端未推进 PASS 且 verify.pre=pass / 落后远端 STOP / offline「无法核实」rc=0 且文案为「离线不算态翻转」不见「分支态翻转」并记 unverified / 派遣 offline -> 现在 remote 只打 note 不判翻转 / 本地态 ref 不存在 PASS / 态翻转(派遣 local -> 现在 remote) STOP / HEAD≠单上 head STOP / base_hash≠单上值 STOP; HEAD 与 base_hash 两个 STOP 用例断言 verify 仍为空、void 为 false
+- ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且 rc=1 / 判红原子写 void(无 .tmp 残留) / 缺 pre-<face>.txt = 该轮作废(void) 后 STOP 且文案含「作废」/ 判红优先于缺 pre 证据闸(越界+缺 pre 同时出现仍打印越界路径) / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
 """
 
 from __future__ import annotations
@@ -37,7 +40,9 @@ import argparse
 import contextlib
 import fnmatch
 import io
+import hashlib
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -53,6 +58,7 @@ ROOT = PKG.parents[1]  # -> 仓库根
 SCRIPT = Path(__file__).with_name("review_pack.py")
 LANE_SCRIPT = Path(__file__).with_name("review_lane.py")
 HANDOFF_SCRIPT = Path(__file__).with_name("review_handoff.py")
+DISPATCH_SCRIPT = Path(__file__).with_name("review_dispatch.py")
 
 APP_V1 = "line one\nline two\nline three\n"
 # 基哈希测试 fixture: 14 行含一个空行(第 3 行), 供 config 漂移测试构造对 context / interHunkContext /
@@ -169,6 +175,8 @@ class ConfigTomlTest(unittest.TestCase):
                 "review.findings.disp",
                 "review.findings.brief",
                 "review.findings.counts",
+                "review.dispatch",
+                "review.dispatch.verify",
             }
         )
         for tid, task in self.cfg["tasks"].items():
@@ -183,6 +191,15 @@ class ConfigTomlTest(unittest.TestCase):
                 # 提交闸门上的命令: 纯 stdlib, 必须用裸 python(uv/console-script 有 trampoline 坏掉的先例)
                 self.assertIn("check_review_trace.py", run_cmd, f"{tid} 应指向 check_review_trace.py: {run_cmd}")
                 self.assertTrue(run_cmd.startswith("python "), f"{tid} 应用裸 python: {run_cmd}")
+            elif tid.startswith("review.dispatch"):
+                self.assertIn("review_dispatch.py", run_cmd, f"{tid} 应指向 review_dispatch.py: {run_cmd}")
+                seg = "verify" if tid.endswith(".verify") else "dispatch"
+                self.assertIn(seg, run_cmd.split(), f"{tid} 的 run 应含子命令 {seg}: {run_cmd}")
+                if seg == "verify":
+                    # 与 review.trace 同例: 派遣单上写着禁 uv, verify 必须裸 python 直调
+                    self.assertTrue(run_cmd.startswith("python "), f"{tid} 应用裸 python: {run_cmd}")
+                else:
+                    self.assertTrue(run_cmd.startswith("uv run python "), f"{tid} 可走 uv: {run_cmd}")
             elif tid.startswith("review.findings."):
                 self.assertIn("review_handoff.py", run_cmd, f"{tid} 应指向 review_handoff.py: {run_cmd}")
                 seg = tid.rsplit(".", 1)[-1]
@@ -3484,6 +3501,650 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertIn("先跑 review.dispatch 开新轮", proc.stderr)
         self.assertFalse((self.batch / "r1" / "brief-fix.md").exists())
 
+
+def _run_dispatch(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(DISPATCH_SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=cwd,
+    )
+
+
+class _DispatchFixture(unittest.TestCase):
+    """临时真 git 仓 + 本地 bare 当远端(零网络); 派遣时已有一个可评脏文件与一个旧批目录。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.root = self.tmp / "repo"
+        self.root.mkdir()
+        self.git("init", "-q")
+        self.git("config", "user.email", "t@example.test")
+        self.git("config", "user.name", "t")
+        (self.root / "src").mkdir()
+        (self.root / "src" / "app.py").write_text("line one\nline two\n", encoding="utf-8")
+        (self.root / "memory-bank" / "tasks").mkdir(parents=True)
+        (self.root / "memory-bank" / "tasks" / "t.md").write_text("task\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.head = self.git("rev-parse", "HEAD")
+        self.branch = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        self.bare = self.tmp / "upstream.git"
+        self.git("init", "-q", "--bare", str(self.bare))
+        self.git("remote", "add", "origin", str(self.bare))
+        self.git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}")
+        # 旧批目录: 派遣前就在缓存里, 往这里写文件属条件4 判红面
+        self.old_batch = self.root / ".review-cache" / "findings" / "aaaaaaaaaaaa"
+        (self.old_batch / "control").mkdir(parents=True)
+        (self.old_batch / "control" / "ledger.json").write_text('{"runs": {}, "findings": []}', encoding="utf-8")
+        self.snapshot = self.root / ".review-cache" / "snapshot.json"
+        self.snapshot.write_text(
+            json.dumps({"entries": [{"anchor": self.head, "base_hash": "abc123abc123"}]}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        # 派遣时点就存在的可评脏文件(条件3 的「既有脏文件指纹」/「被回退或删除」面)
+        (self.root / "src" / "app.py").write_text("line one\nline two\nline three\n", encoding="utf-8")
+        (self.root / "src" / "scratch.py").write_text("scratch = 1\n", encoding="utf-8")  # 未跟踪可评脏文件
+
+    def git(self, *args: str, cwd: Path | None = None) -> str:
+        proc = subprocess.run(
+            ["git", *args], cwd=str(cwd or self.root),
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(proc.returncode, 0, f"git {args}: {proc.stderr}")
+        return proc.stdout.strip()
+
+    @property
+    def a12(self) -> str:
+        return self.head[:12]
+
+    @property
+    def batch(self) -> Path:
+        return self.root / ".review-cache" / "findings" / self.a12
+
+    @property
+    def control(self) -> Path:
+        return self.batch / "control"
+
+    @property
+    def ledger_path(self) -> Path:
+        return self.control / "ledger.json"
+
+    def dispatch(self, *args: str) -> subprocess.CompletedProcess:
+        return _run_dispatch("dispatch", "--root", str(self.root), *args)
+
+    def verify(self, phase: str, *args: str) -> subprocess.CompletedProcess:
+        return _run_dispatch("verify", "--phase", phase, "--root", str(self.root), *args)
+
+    def anchor(self, proc: subprocess.CompletedProcess) -> str:
+        return _line_of(proc.stdout, "CONTROL-MANIFEST").split()[-1]
+
+    def ledger(self) -> dict:
+        return json.loads(self.ledger_path.read_text(encoding="utf-8"))
+
+    def write_pre(self, run: int = 1, faces: tuple[str, ...] = ("正确性",)) -> None:
+        inbox = self.batch / f"r{run}" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        for face in faces:
+            (inbox / f"pre-{face}.txt").write_text("PASS\n", encoding="utf-8")
+
+
+class ReviewDispatchTest(_DispatchFixture):
+    """dispatch: 两面目录 / 三份基线 / 外部锚行 / 新开轮 / kind / 裁剪 / 零副作用。"""
+
+    def test_dispatch_builds_dirs_and_baselines(self):
+        proc = self.dispatch("--faces", "正确性,安全")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+        inbox = self.batch / "r1" / "inbox"
+        self.assertTrue(self.control.is_dir(), proc.stdout)
+        self.assertTrue(inbox.is_dir(), proc.stdout)
+        for name in ("dispatch.md", "manifest.txt", "status.txt", "cache.txt", "ledger.json"):
+            self.assertTrue((self.control / name).is_file(), f"缺基线 {name}")
+
+        text = (self.control / "dispatch.md").read_text(encoding="utf-8")
+        self.assertIn("<!-- DISPATCH-PINS -->", text)
+        self.assertIn("RUN r1", text)
+        self.assertIn("KIND review", text)
+        self.assertIn("FACES 正确性,安全", text)
+        # 三钉 pin 行逐条(不只 HEAD): BASE 解析成 commit sha, TIP 是派遣时远端 tip, CONTROL 是绝对路径
+        self.assertIn(f"BASE {self.head}", text)
+        self.assertIn(f"HEAD {self.head}", text)
+        self.assertIn(f"TIP {self.head}", text)
+        self.assertIn(f"CONTROL {self.control.as_posix()}", text)
+        self.assertIn("PROBE remote", text)
+        self.assertIn("BASE_HASH abc123abc123", text)
+        self.assertIn("零发现也必须交", text)
+        self.assertIn(inbox.as_posix(), text)  # inbox 绝对路径
+        # 裸 python 自检行: 整条命令行形态(绝对脚本路径 + verify --phase pre), 且不得写成 uv run
+        check_line = next(l for l in text.splitlines() if "verify --phase pre" in l)
+        self.assertIn((self.root / ".commands/review/scripts/review_dispatch.py").as_posix(), check_line)
+        self.assertIn("verify --phase pre", check_line)
+        self.assertNotIn("uv run", check_line)
+        self.assertNotIn("uv run", text)
+        self.assertIn("纯静态审读", text)
+        self.assertIn("禁 pytest", text)
+        # 三份基线的排除面口径: 本批 control/ 与 inbox/ 不进 cache.txt
+        cache_text = (self.control / "cache.txt").read_text(encoding="utf-8")
+        self.assertIn("snapshot.json", cache_text)
+        self.assertIn("findings/aaaaaaaaaaaa/control/ledger.json", cache_text)
+        self.assertNotIn("findings/{}/control/".format(self.a12), cache_text)
+
+    def test_status_baseline_has_blob_fingerprints(self):
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        status = (self.control / "status.txt").read_text(encoding="utf-8")
+        rows = [l for l in status.splitlines() if l.endswith("  src/app.py")]
+        self.assertEqual(len(rows), 1, status)
+        digest, mark, _path = rows[0].split("  ", 2)
+        self.assertEqual(mark, "R", "可评脏文件应标 R")
+        self.assertRegex(digest, r"^[0-9a-f]{40,64}$")
+        self.assertNotIn(".review-cache", "\n".join(l for l in status.splitlines() if not l.startswith("#")))
+
+    def test_control_manifest_line_format_and_hash(self):
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        line = _line_of(proc.stdout, "CONTROL-MANIFEST")
+        self.assertRegex(line, r"^CONTROL-MANIFEST [0-9a-f]{12}/r1 [0-9a-f]{64}$")
+        manifest = (self.control / "manifest.txt").read_bytes()
+        self.assertEqual(hashlib.sha256(manifest).hexdigest(), line.split()[-1])
+
+        text = manifest.decode("utf-8")
+        exists = next(l for l in text.splitlines() if l.startswith("EXISTS "))
+        self.assertEqual(
+            set(exists.split()[1:]),
+            {"cache.txt", "dispatch.md", "ledger.json", "manifest.txt", "status.txt"},
+        )
+        self.assertIn("-  manifest.txt", text, "manifest 自身不能自证哈希")
+
+    def test_new_dispatch_opens_new_run_and_keeps_old_inbox(self):
+        first = self.dispatch()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        marker = self.batch / "r1" / "inbox" / "findings-正确性.json"
+        marker.write_text("[]", encoding="utf-8")
+
+        second = self.dispatch()
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertTrue((self.batch / "r2" / "inbox").is_dir())
+        self.assertTrue(marker.is_file(), "新开轮不得复用/清空旧轮 inbox")
+        self.assertEqual(sorted(self.ledger()["runs"]), ["r1", "r2"])
+        self.assertIn("RUN r2", (self.control / "dispatch.md").read_text(encoding="utf-8"))
+
+        third = self.dispatch("--kind", "rereview")
+        self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
+        self.assertTrue((self.batch / "r3" / "inbox").is_dir())
+        self.assertEqual(self.ledger()["runs"]["r3"]["kind"], "rereview")
+
+    def test_kind_recorded_in_ledger_and_pins(self):
+        proc = self.dispatch("--kind", "verify")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        run = self.ledger()["runs"]["r1"]
+        self.assertEqual(run["kind"], "verify")
+        self.assertEqual(run["faces"], ["正确性"])
+        self.assertFalse(run["void"])
+        self.assertEqual(run["verify"], {}, "dispatch 不得伪造 PASS")
+        self.assertIn("KIND verify", (self.control / "dispatch.md").read_text(encoding="utf-8"))
+
+    def test_dispatch_records_offline_probe(self):
+        # 远端不可达时派遣不得失败: 记 PROBE offline + TIP -, 由 pre/post 的「无法核实」承接
+        self.git("remote", "set-url", "origin", str(self.tmp / "missing-origin"))
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        text = (self.control / "dispatch.md").read_text(encoding="utf-8")
+        self.assertIn("PROBE offline", text)
+        self.assertIn("TIP -", text)
+
+    def test_prunes_to_20_batches_and_keeps_current(self):
+        findings_root = self.root / ".review-cache" / "findings"
+        for i in range(19):  # 加上旧批 aaaaaaaaaaaa 共 20 个既有批, 新开一个 -> 裁最旧一个
+            stale = findings_root / f"old{i:02d}0000000"
+            stale.mkdir()
+            os.utime(stale, (1_000_000 + i, 1_000_000 + i))
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        dirs = sorted(p.name for p in findings_root.iterdir() if p.is_dir())
+        self.assertEqual(len(dirs), 20)
+        self.assertIn(self.a12, dirs)
+        self.assertIn("aaaaaaaaaaaa", dirs)
+        self.assertNotIn("old000000000", dirs, "最旧批目录应被裁掉")
+        self.assertIn("old010000000", dirs)
+        # 被裁批目录的台账不再被任何命令解析
+        gone = _run_handoff("counts", "--root", str(self.root), "--batch", "old000000000")
+        self.assertEqual(gone.returncode, 2, gone.stdout + gone.stderr)
+        self.assertIn("批目录", gone.stderr)
+
+    def test_usage_and_contract_errors_have_no_side_effects(self):
+        for args in (
+            ("--kind", "bogus"),
+            ("--faces", "a/b"),
+            ("--faces", ","),
+            ("--faces", "a b"),
+            ("--faces", "a\tb"),
+            ("--faces", ".."),
+        ):
+            with self.subTest(args=args):
+                proc = self.dispatch(*args)
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("下一步:", proc.stderr)
+                self.assertFalse(self.batch.exists(), f"{args} 的 rc=2 路径不得建批目录")
+
+        self.snapshot.unlink()
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("review.pack", proc.stderr)
+        self.assertFalse(self.batch.exists(), "缺 snapshot 的 rc=2 路径不得建批目录")
+
+    def test_verify_usage_and_environment_errors_are_rc2(self):
+        # 四例: 未 dispatch 就跑 pre / post, 缺 --phase, 非法 --control-manifest
+        for args in (("pre",), ("post", "--control-manifest", "0" * 64)):
+            with self.subTest(args=args):
+                proc = self.verify(*args)
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("下一步:", proc.stderr)
+
+        missing_phase = _run_dispatch("verify", "--root", str(self.root))
+        self.assertEqual(missing_phase.returncode, 2, missing_phase.stdout + missing_phase.stderr)
+        self.assertIn("下一步:", missing_phase.stderr)
+
+        dispatched = self.dispatch()
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        bad_anchor = self.verify("post", "--control-manifest", "ABC")
+        self.assertEqual(bad_anchor.returncode, 2, bad_anchor.stdout + bad_anchor.stderr)
+        self.assertIn("下一步:", bad_anchor.stderr)
+
+
+class ReviewDispatchPreTest(_DispatchFixture):
+    """pre: HEAD / base_hash / 三态探针(远端领先 STOP、离线放行、本地态、态翻转)。"""
+
+    def setUp(self):
+        super().setUp()
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_pre_passes_when_remote_not_ahead(self):
+        proc = self.verify("pre")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertNotIn("STOP", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["pre"].startswith("pass"))
+
+    def test_pre_stops_when_behind_remote(self):
+        work = self.tmp / "other"
+        self.git("clone", "-q", str(self.bare), str(work), cwd=self.tmp)
+        self.git("config", "user.email", "t@example.test", cwd=work)
+        self.git("config", "user.name", "t", cwd=work)
+        (work / "f.txt").write_text("ahead\n", encoding="utf-8")
+        self.git("add", "-A", cwd=work)
+        self.git("commit", "-q", "-m", "ahead", cwd=work)
+        self.git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}", cwd=work)
+        self.git("fetch", "-q", "origin")  # 取回 tip 对象, 让 HEAD..tip 可比(真「落后」不是缺对象)
+
+        before = self.ledger()
+        proc = self.verify("pre")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("STOP", proc.stdout)
+        self.assertIn("落后远端", proc.stdout)
+        self.assertIn("下一步:", proc.stdout)
+        self.assertEqual(self.ledger()["runs"]["r1"].get("verify", {}), before["runs"]["r1"].get("verify", {}))
+
+    def test_pre_offline_is_unverified_rc0_and_not_flip(self):
+        self.git("remote", "set-url", "origin", str(self.tmp / "no-such-remote"))
+        proc = self.verify("pre")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("无法核实", proc.stdout)
+        self.assertNotIn("STOP", proc.stdout)
+        self.assertIn("离线不算态翻转", proc.stdout)
+        self.assertNotIn("分支态翻转", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["pre"].startswith("unverified"))
+
+    def test_pre_offline_dispatch_then_remote_only_notes(self):
+        # 派遣时 offline(无有效态), 现在能判 remote: 不是态翻转, 只打 note 并按现态核验
+        self.git("remote", "set-url", "origin", str(self.tmp / "missing-origin"))
+        dispatched = self.dispatch()
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        self.assertIn("PROBE offline", (self.control / "dispatch.md").read_text(encoding="utf-8"))
+        self.git("remote", "set-url", "origin", str(self.bare))
+
+        proc = self.verify("pre")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertIn("[note] 派遣时探针失败", proc.stdout)
+        self.assertNotIn("分支态翻转", proc.stdout)
+
+    def test_pre_local_state_passes_when_ref_absent(self):
+        self.git("update-ref", "-d", f"refs/heads/{self.branch}", cwd=self.bare)
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PROBE local", (self.control / "dispatch.md").read_text(encoding="utf-8"))
+        pre = self.verify("pre")
+        self.assertEqual(pre.returncode, 0, pre.stdout + pre.stderr)
+        self.assertIn("PASS", pre.stdout)
+
+    def test_pre_stops_on_state_flip(self):
+        self.git("update-ref", "-d", f"refs/heads/{self.branch}", cwd=self.bare)
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}")  # local -> remote
+        pre = self.verify("pre")
+        self.assertEqual(pre.returncode, 1, pre.stdout + pre.stderr)
+        self.assertIn("STOP", pre.stdout)
+        self.assertIn("分支态翻转", pre.stdout)
+        self.assertIn("下一步:", pre.stdout)
+
+    def test_pre_stops_when_head_moved(self):
+        self.git("commit", "--allow-empty", "-q", "-m", "moved")
+        proc = self.verify("pre")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("STOP", proc.stdout)
+        self.assertIn("HEAD 与派遣单不一致", proc.stdout)
+        run = self.ledger()["runs"]["r1"]
+        self.assertFalse(run["void"], "pre STOP 不写 void")
+        self.assertEqual(run["verify"], {}, "pre STOP 不写 verify.*")
+
+    def test_pre_stops_when_base_hash_changed(self):
+        data = json.loads(self.snapshot.read_text(encoding="utf-8"))
+        data["entries"][-1]["base_hash"] = "def456def456"
+        self.snapshot.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        proc = self.verify("pre")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("STOP", proc.stdout)
+        self.assertIn("base_hash 与派遣单不一致", proc.stdout)
+        run = self.ledger()["runs"]["r1"]
+        self.assertFalse(run["void"], "STOP 不写 void")
+        self.assertEqual(run["verify"], {}, "pre STOP 不写 verify.*")
+
+
+class ReviewDispatchPostTest(_DispatchFixture):
+    """post: 外部锚 + 四条判红条件 + 幂等 + anomaly + void 落盘。"""
+
+    def setUp(self):
+        super().setUp()
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.manifest = self.anchor(proc)
+        self.write_pre()
+
+    def post(self, *args: str) -> subprocess.CompletedProcess:
+        return self.verify("post", "--control-manifest", self.manifest, *args)
+
+    def test_post_requires_control_manifest(self):
+        proc = self.verify("post")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("STOP", proc.stdout)
+        self.assertIn("--control-manifest", proc.stdout)
+        self.assertIn("下一步:", proc.stdout)
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"], "未传锚是停手, 不是越界")
+        self.assertEqual(self.ledger()["runs"]["r1"]["verify"], {})
+
+    def test_first_round_passes_with_inbox_files(self):
+        inbox = self.batch / "r1" / "inbox"
+        (inbox / "findings-正确性.json").write_text("[]", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        run = self.ledger()["runs"]["r1"]
+        self.assertFalse(run["void"])
+        self.assertTrue(run["verify"]["post"].startswith("pass"))
+
+    def test_post_is_idempotent_after_real_pre(self):
+        # 真实时序: 先 pre(写 verify.pre) 再 post —— 控制面归一必须只剥本 run 的 verify.*,
+        # 否则 pre 落盘造成的台账变化会让 post 自红(去掉归一逻辑本用例必红)
+        pre = self.verify("pre")
+        self.assertEqual(pre.returncode, 0, pre.stdout + pre.stderr)
+        first = self.post()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        run = self.ledger()["runs"]["r1"]
+        self.assertTrue(run["verify"]["pre"].startswith("pass"), "post 不得清掉 pre 相位")
+        stamp = run["verify"]["post"]
+        self.assertTrue(stamp.startswith("pass"))
+
+        second = self.post()
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn("PASS", second.stdout)
+        run = self.ledger()["runs"]["r1"]
+        self.assertEqual(run["verify"]["post"], stamp, "已 PASS 相位直接返回不再写")
+        self.assertTrue(run["verify"]["pre"].startswith("pass"))
+        self.assertFalse(run["void"])
+
+    def test_post_red_when_dispatch_and_manifest_both_changed(self):
+        dispatch_md = self.control / "dispatch.md"
+        dispatch_md.write_text(dispatch_md.read_text(encoding="utf-8") + "\n篡改\n", encoding="utf-8")
+        new_hash = hashlib.sha256(dispatch_md.read_bytes()).hexdigest()
+        manifest_md = self.control / "manifest.txt"
+        text = manifest_md.read_text(encoding="utf-8")
+        text = re.sub(r"[0-9a-f]{64}  dispatch\.md", f"{new_hash}  dispatch.md", text)
+        manifest_md.write_text(text, encoding="utf-8")
+
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("STOP", proc.stdout)
+        self.assertIn("外部锚不符", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"], "判红必须原子写 void")
+        self.assertEqual(list(self.control.glob("*.tmp")), [], "原子写不得留 .tmp")
+
+    def test_post_red_when_extra_control_file_added(self):
+        # 条件2 三例之一: 外部锚与 manifest 都不动, 只往 control/ 塞文件
+        (self.control / "extra.txt").write_text("x\n", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("控制面", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_when_status_baseline_deleted(self):
+        (self.control / "status.txt").unlink()
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("控制面", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_when_ledger_faces_edited(self):
+        ledger = self.ledger()
+        ledger["runs"]["r1"]["faces"] = ["安全"]
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("控制面", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_on_new_reviewable_path(self):
+        (self.root / "src" / "new_mod.py").write_text("X = 1\n", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("src/new_mod.py", proc.stdout)
+        self.assertIn("可评面新路径", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_on_existing_dirty_fingerprint(self):
+        path = self.root / "src" / "app.py"
+        path.write_text(path.read_text(encoding="utf-8") + "line four\n", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("src/app.py", proc.stdout)
+        self.assertIn("指纹变化", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_when_dirty_file_reverted(self):
+        # 把派遣时已脏的可评文件还原成 HEAD 内容: 路径从 status 消失, 条件3 必须按回滚判红
+        self.git("checkout", "--", "src/app.py")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("既有可评脏文件被回退/删除", proc.stdout)
+        self.assertIn("src/app.py", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_when_dirty_file_deleted(self):
+        # 未跟踪的可评脏文件被删: 路径从 status 消失(与 git checkout 还原同一缺失分支)
+        (self.root / "src" / "scratch.py").unlink()
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("既有可评脏文件被回退/删除", proc.stdout)
+        self.assertIn("src/scratch.py", proc.stdout)
+
+    def _touch_snapshot(self) -> None:
+        data = json.loads(self.snapshot.read_text(encoding="utf-8"))
+        data["entries"][-1]["note"] = "extra"
+        self.snapshot.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def test_post_red_on_snapshot_change(self):
+        self._touch_snapshot()
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("条件4", proc.stdout)
+        self.assertIn("snapshot.json", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_on_old_batch_write(self):
+        (self.old_batch / "extra.txt").write_text("x\n", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("条件4", proc.stdout)
+        self.assertIn("findings/aaaaaaaaaaaa/extra.txt", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_allows_bookkeeping_change_but_prints(self):
+        path = self.root / "memory-bank" / "tasks" / "t.md"
+        path.write_text("task changed\n", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertIn("memory-bank/tasks/t.md", proc.stdout)
+        self.assertIn("放行", proc.stdout)
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_when_head_moved(self):
+        self.git("commit", "--allow-empty", "-q", "-m", "moved")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("HEAD 变化", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_red_when_base_hash_changed(self):
+        data = json.loads(self.snapshot.read_text(encoding="utf-8"))
+        data["entries"][-1]["base_hash"] = "def456def456"
+        self.snapshot.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("base_hash 变化", proc.stdout)
+        self.assertIn("条件1", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_anomaly_on_state_flip(self):
+        self.git("update-ref", "-d", f"refs/heads/{self.branch}", cwd=self.bare)
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("anomaly", proc.stdout)
+        self.assertIn("分支态翻转", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("anomaly"))
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"], "态翻转不是越界, 不写 void")
+
+    def test_post_missing_pre_evidence_voids_run(self):
+        # 纯缺开工自检证据(无越界): 该轮不可信 -> 作废(void), 不留"非 void 且无 post"的僵尸轮
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").unlink()
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("STOP", proc.stdout)
+        self.assertIn("缺开工自检证据", proc.stdout)
+        self.assertIn("该轮作废", proc.stdout)
+        self.assertIn("用 review.dispatch 开新轮重派", proc.stdout)
+        run = self.ledger()["runs"]["r1"]
+        self.assertTrue(run["void"], "缺开工自检证据的轮必须作废")
+        self.assertEqual(run["verify"], {})
+
+    def test_post_red_wins_over_missing_pre_evidence(self):
+        # 越界与缺 pre 同时出现: 判红优先, 越界路径必须打印并落 void, 不能被缺 pre 短路吞掉
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").unlink()
+        (self.root / "src" / "new_mod.py").write_text("X = 1\n", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("可评面新路径", proc.stdout)
+        self.assertIn("src/new_mod.py", proc.stdout)
+        self.assertNotIn("缺开工自检证据", proc.stdout, "判红必须优先于缺 pre 证据闸")
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+    def test_voided_run_does_not_block_counts_after_redispatch(self):
+        # 作废老轮后开新轮: 新轮正常 PASS, counts 排除 void 老轮并能出五值(无死结)
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").unlink()
+        blocked = self.post()
+        self.assertEqual(blocked.returncode, 1, blocked.stdout + blocked.stderr)
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"])
+
+        second = self.dispatch()
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.write_pre(run=2)
+        ok = self.verify("post", "--control-manifest", self.anchor(second))
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn("PASS", ok.stdout)
+
+        counted = _run_handoff("counts", "--root", str(self.root))
+        self.assertEqual(counted.returncode, 0, counted.stdout + counted.stderr)
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 0/0 / 轮 1")
+
+    def test_post_passes_with_brief_in_run_root(self):
+        (self.batch / "r1" / "brief-rereview.md").write_text("# brief\n", encoding="utf-8")
+        (self.batch / "r1" / "brief-fix.md").write_text("# brief\n", encoding="utf-8")
+        proc = self.post()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+
+    def test_rereview_round_opens_new_run_with_brief_before_post(self):
+        first = self.post()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        marker = self.batch / "r1" / "inbox" / "findings-正确性.json"
+        marker.write_text("[]", encoding="utf-8")
+
+        second = self.dispatch("--kind", "rereview")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertTrue((self.batch / "r2" / "inbox").is_dir())
+        self.assertTrue(marker.is_file(), "r1 inbox 不得被复评轮复用/清空")
+        self.assertTrue((self.control / "status.txt").is_file())
+        self.assertEqual(self.ledger()["runs"]["r2"]["kind"], "rereview")
+
+        # 复评轮 brief 按流程在 post 之前落在 run 根下, 不得进条件4 判红面
+        (self.batch / "r2" / "brief-rereview.md").write_text("# brief\n", encoding="utf-8")
+        self.write_pre(run=2)
+        proc = self.verify("post", "--control-manifest", self.anchor(second))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r2"]["verify"]["post"].startswith("pass"))
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"])
+
+    def test_post_passes_after_dispatch_prunes_old_batches(self):
+        # blocker 回归: 裁剪必须发生在拍 cache.txt 之前, 否则基线含本轮要删的旧批 -> post 必红
+        findings_root = self.root / ".review-cache" / "findings"
+        for i in range(21):
+            stale = findings_root / f"bulk{i:02d}000000"
+            stale.mkdir()
+            (stale / "ledger.json").write_text('{"runs": {}, "findings": []}', encoding="utf-8")
+
+        dispatched = self.dispatch()
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        self.write_pre(run=2)
+        proc = self.verify("post", "--control-manifest", self.anchor(dispatched))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertFalse(self.ledger()["runs"]["r2"]["void"])
+        self.assertTrue(self.ledger()["runs"]["r2"]["verify"]["post"].startswith("pass"))
+
+    def test_post_remote_advance_only_warns(self):
+        work = self.tmp / "other"
+        self.git("clone", "-q", str(self.bare), str(work), cwd=self.tmp)
+        self.git("config", "user.email", "t@example.test", cwd=work)
+        self.git("config", "user.name", "t", cwd=work)
+        (work / "f.txt").write_text("ahead\n", encoding="utf-8")
+        self.git("add", "-A", cwd=work)
+        self.git("commit", "-q", "-m", "ahead", cwd=work)
+        self.git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}", cwd=work)
+        self.git("fetch", "-q", "origin")
+
+        proc = self.post()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertIn("远端", proc.stdout)
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"])
 
 if __name__ == "__main__":
     unittest.main()
