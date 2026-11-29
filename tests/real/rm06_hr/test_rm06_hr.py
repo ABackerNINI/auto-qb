@@ -26,7 +26,7 @@ HR 排除表动态开关(RM06-07)· 站点状态读面+HR 关闭守卫(RM06-08)�
   request_timeout 5S-3600S —— 测试配置全部按各自用例配小但不越界。
 - 判定输出观测面: /api/hr/status(sites[0].lane_counts/quota/lanes)· /api/hr/sites/<site>/entries
   (条目明细 local_present)· /api/hr/history(波次/defer 行)· data/hr/<site>.json(index/verified)
-  · qB API 回读 tags(一律 strip, §2.9 26-10-31-1215 用例侧防御)。
+  · qB API 回读 tags(一律 strip, qb-tags-multi-split-strip 坑档 / 26-10-31-1215 用例侧防御)。
 
 跑法: `commands run real.suite -- --slice RM06 --yes`(不要裸 pytest)。真实种子全程非活跃;
 八条全部 L1 假种子(announce 本机死端口, 零外连), 一律 real-fake 标签; 标签/排除模式全部收紧
@@ -81,7 +81,7 @@ SETTLED = {
     "stalledUP", "stalledDL", "pausedUP", "pausedDL", "stoppedUP", "stoppedDL", "missingFiles", "error", "moving"
 }
 
-# 假种子 announce 指本机死端口(零外连, §2.9 第 1 条); 匹配按 hostname 不含端口。
+# 假种子 announce 指本机死端口(零外连, slice-traps 附件 RM04 条); 匹配按 hostname 不含端口。
 FAKE_HOST = local_host()
 ANNOUNCE_IP = f"http://{FAKE_HOST}:1/announce"
 
@@ -95,12 +95,12 @@ def qbfake():
 
 
 def _tags_of(t) -> set[str]:
-    """qB tags 字段容错解析: 多标签以「, 」连接, 一律 strip 后判成员(§2.9 / 26-10-31-1215 用例侧防御)。"""
+    """qB tags 字段容错解析: 多标签以「, 」连接, 一律 strip 后判成员(qb-tags-multi-split-strip 坑档 / 26-10-31-1215 用例侧防御)。"""
     return {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
 
 
 def _add_retry(qb, raw: bytes, savepath: str, ih: str) -> None:
-    """加种子, 409 双义处理(qB 5.2 重复 infohash 返回 409 Conflict; §2.9 第 2 条: 绝不收养)。"""
+    """加种子, 409 双义处理(qB 5.2 重复 infohash 返回 409 Conflict; slice-traps 附件 RM04 条: 绝不收养)。"""
     from lib.qb import QbError
     for _attempt in range(4):
         try:

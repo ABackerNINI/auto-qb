@@ -1,6 +1,6 @@
 # WEB UI 浏览器断言 (e2e)
 
-> 摘要: 前端渲染逻辑只能靠真浏览器验 —— `e2e/`(@playwright/test, 全量单点)的用法、断言清单、以及断言设计的全部已知坑。
+> 摘要: 前端渲染逻辑只能靠真浏览器验 —— `tests/e2e/`(@playwright/test, 全量单点)的用法、断言清单、以及断言设计的全部已知坑。
 > 触发: 冒烟, 浏览器, 前端改动, ui_harness, e2e, Playwright, agent-browser, 双 UI, 乐观 UI 断言, 红绿双验
 
 ## 为什么必须做
@@ -11,7 +11,7 @@
 
 ## 断言轨道(环境与安装见 [browser-env.md](browser-env.md))
 
-> **断言轨道只有一条**: `e2e/`(@playwright/test)是 WEB UI 浏览器断言的**全量单点**。
+> **断言轨道只有一条**: `tests/e2e/`(@playwright/test)是 WEB UI 浏览器断言的**全量单点**。
 > `agent-browser` 只作人工开页 / 快速看渲染的辅助, 不承载断言。
 
 ## 怎么跑
@@ -22,7 +22,7 @@
   `playwright.config.mjs` 的 `webServer` **自动起停**(桩 `--port 0` 由 OS 分配, `webServer.wait`
   从启动行捕获实绑端口并经 `UI_HARNESS_PORT` 回传给 spec; `reuseExistingServer: false`),
   不需要人工先起, 也无需预知或指定端口。
-- `commands run dev.e2e` —— 跑 `e2e/` **全量集**(@playwright/test, chromium, prism/atlas 双皮肤循环)。
+- `commands run dev.e2e` —— 跑 `tests/e2e/` **全量集**(@playwright/test, chromium, prism/atlas 双皮肤循环)。
   双皮肤是**冒烟运行时预算**口径(`harness.mjs` 的 `SKINS`), 不是能力限制(桩服务静态挂载通用, 四皮肤都能访问);
   跨皮肤**只读测量**类断言(如 `views.spec` 的做种时间格行高守阵)走 `SKINS_ALL`(四皮肤, 数据驱动同一份断言体)。
   spec 分工: `views.spec`(渲染健康/视图/筛选器/轮询分档) ·
@@ -40,7 +40,7 @@
 
 ## 断言清单要点
 
-> 以下断言语义现由 `e2e/` 各 spec 承载(逐条红绿双验过的历史记录, 判据对新轨同样成立);
+> 以下断言语义现由 `tests/e2e/` 各 spec 承载(逐条红绿双验过的历史记录, 判据对新轨同样成立);
 > 旧断言名 → 新 test 名的对账映射表在各 spec 文件头注释。
 
 - "轮询间隔按种子量分档"、"滚动到底不塌陷"。
@@ -126,7 +126,7 @@
 
 ## 跑之前的两个环境硬要求
 
-- ⚠ `--basetemp` 必须仓外且**不存在**, `COVERAGE_FILE` 必须仓外 —— 四条机制与处置见 [../pitfalls/testing/tmpdir.md](../pitfalls/testing/tmpdir.md)「测试基线的临时目录与覆盖率文件必须落在仓库外」。
+- ⚠ `--basetemp` 必须仓外且**不存在**, `COVERAGE_FILE` 必须仓外 —— 四条机制与处置见 [../pitfalls/testing/attachments/tmpdir-baseline-coverage.md](../pitfalls/testing/attachments/tmpdir-baseline-coverage.md)「测试基线的临时目录与覆盖率文件必须落在仓库外」(自 tmpdir.md 外迁的单点)。
 - **写 e2e 用例的硬约束**: ①依赖走 `package.json` devDependency(`@playwright/test`), spec 用 ESM `.mjs`
   显式扩展名(根 `type: commonjs` 不改 —— 会连带把 `extensions/*.js` 按 ESM 解析, 见任务档案
   26-10-06-test-playwright-e2e 的决策表); ②Vue 根实例走 `#app._vnode.component.proxy`

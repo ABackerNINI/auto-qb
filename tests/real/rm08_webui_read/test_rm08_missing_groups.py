@@ -7,7 +7,7 @@ plans/26-11-03-2337-plan-missing-site-tracker-merge.html(M3/M4 已入库): group
 
 造场(复用 RM10 附加轮配方, tests/real/rm10_notify/test_rm10_export_merge.py build_scene):
 副实例(空库草稿本, bypass_local_auth 空凭据直连 —— 产品配置零 token 落盘, D2)造 paused 假种子
-(lib/torrent.build_stream + real-fake 标签, 409 删旧重加 §2.9), 逐枚 /torrents/addTrackers
+(lib/torrent.build_stream + real-fake 标签, 409 删旧重加, slice-traps 附件 RM04 条), 逐枚 /torrents/addTrackers
 追加设计 announce。announce 全部互异 127.x IP 字面量 + 死端口 :1(RM10 实测:
 extract_tracker_hostnames 取 urlparse().hostname 不含端口, 同 IP 异端口塌缩成一域, 故用互异
 IP), 零 DNS 零外连; 种子全程 paused 不 announce。

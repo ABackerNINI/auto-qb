@@ -77,7 +77,7 @@ pytestmark = [
 WORK = Path(__file__).resolve().parents[1] / ".work" / "rm07"
 TAG = "real-fake"
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 绕 HTTP_PROXY(127.0.0.1 不走代理)
-ANNOUNCE_IP = f"http://{local_host()}:1/announce"  # 本机死端口: 连接即 RST, 零外连(§2.9)
+ANNOUNCE_IP = f"http://{local_host()}:1/announce"  # 本机死端口: 连接即 RST, 零外连(slice-traps 附件 RM04 条)
 TODAY = date.today()
 
 LIMIT_PREF_KEYS = ("dl_limit", "up_limit", "alt_dl_limit", "alt_up_limit", "use_alt_speed_limits")

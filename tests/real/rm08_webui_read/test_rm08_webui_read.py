@@ -340,7 +340,7 @@ def wait_in_store(port: int, *hashes: str, timeout: float = 30.0) -> None:
 
 
 def wait_in_store_state(port: int, ih: str, state: str, timeout: float = 30.0) -> None:
-    """等产品快照把该种子的状态同步到 state(快照滞后 qB 1-2 个同步拍, §2.9)。"""
+    """等产品快照把该种子的状态同步到 state(快照滞后 qB 1-2 个同步拍, real-machine.md §2.4)。"""
     def probe():
         for t in flat_rows(port):
             if t["hash"] == ih and t.get("state") == state:
@@ -358,12 +358,12 @@ def qbfake():
 
 
 def _tags_of(t) -> set[str]:
-    """qB 多标签以「, 」连接, 裸 split 对双标签失明(§2.9), 一律 strip。"""
+    """qB 多标签以「, 」连接, 裸 split 对双标签失明(qb-tags-multi-split-strip 坑档), 一律 strip。"""
     return {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
 
 
 def _add_retry(qb, raw: bytes, savepath: str, ih: str, *, paused: bool = False) -> None:
-    """加种子, 409 双义处理(§2.9: 同 infohash 旧副本一律删掉重加, 绝不收养)。"""
+    """加种子, 409 双义处理(slice-traps 附件 RM04 条: 同 infohash 旧副本一律删掉重加, 绝不收养)。"""
     from lib.qb import QbError
 
     for _attempt in range(4):
@@ -1033,7 +1033,7 @@ def test_rm08_08_error_reason_missing_files(clean_fakes):
         h = fake_one(qb, case, "rm08h.bin", size=256 * 1024, sub="src")
         settle(qb, h)
         wait_state(qb, h, "stalledUP", desc="健康态基线")
-        wait_in_store_state(port, h, "stalledUP", timeout=30)  # 快照状态到位(滞后 1-2 拍, §2.9)
+        wait_in_store_state(port, h, "stalledUP", timeout=30)  # 快照状态到位(滞后 1-2 拍, real-machine.md §2.4)
 
         # 健康态: 行载荷 error_reason == ""(空串口径)
         row = {t["hash"]: t for t in flat_rows(port)}[h]
@@ -1104,7 +1104,7 @@ def test_rm08_04_large_library_first_frame(clean_fakes):
         savepath = case / "bulk"
         savepath.mkdir(parents=True, exist_ok=True)
 
-        # 注入(预期分钟级; 409 时按 §2.9 删旧重加, 绝不收养; paused 入列免 hint 复核双请求)
+        # 注入(预期分钟级; 409 时按 slice-traps 附件 RM04 条删旧重加, 绝不收养; paused 入列免 hint 复核双请求)
         t0 = time.perf_counter()
         for i in range(n):
             raw, ih = torrent.build_stream(f"rm08n_{i:04d}.bin", 64 * 1024, "random", f"rm08-bulk-{i}", piece_len=32768)

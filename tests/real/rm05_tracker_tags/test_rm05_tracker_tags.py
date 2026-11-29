@@ -6,7 +6,7 @@ tracker 匹配三分流(RM05-01)· 热重载重绑(RM05-02)· tracker 单种限�
 delete_tags_if_has_no_torrents 使用中对照(RM05-06)· 站点档案派生装载期正负向(RM05-07)。
 
 代码实况落刀点(计划给意图, 这里按 src 实况):
-- 假种子 announce 指本机死端口 http://<本机IP>:1/announce(§2.9 第 1 条), 匹配按 hostname
+- 假种子 announce 指本机死端口 http://<本机IP>:1/announce(slice-traps 附件 RM04 条), 匹配按 hostname
   不含端口(utils.match_tracker_confs, config dict 书写顺序返回, 不排序); 负向种子用
   127.0.0.1 hostname(本机死端口, 零 DNS 零外连); conf=None 的种子整条 added 管线跳过是预期;
 - 多匹配「第一个」= match_tracker_confs 按 config dict 顺序取 confs[0](tracker_mod.py:92
@@ -21,7 +21,7 @@ delete_tags_if_has_no_torrents 使用中对照(RM05-06)· 站点档案派生装�
   两键), 断言走消费点效果(删掉的标签定义集合), 不咬展开实现;
 - 限速断言只认 qB API 回读(torrents/info 的 dl_limit/up_limit); 偶数 KiB = 程序下发口径,
   奇数 KiB(2001)= is_manual_speed_limit 项目约定, added 管线必须 skip 不覆盖;
-- tag 解析一律 strip(§2.9: qB 多标签以「, 」连接, 已入池 26-10-31-1215 的用例侧防御);
+- tag 解析一律 strip(qb-tags-multi-split-strip 坑档: qB 多标签以「, 」连接, 已入池 26-10-31-1215 的用例侧防御);
 - qB 全局标签定义独立于种子存活(种子删除不带走), GET /torrents/tags 列定义、
   POST /torrents/createTags|deleteTags 造/删(逗号分隔多值, 副实例 实测可用);
 - RM05-07 是纯装载期面: 正向起产品进程等「启动 qB 管理器」; 负向走 run_cli --dry-run
@@ -79,14 +79,14 @@ def qbfake():
 
 def _tags_of(t) -> set[str]:
     """qB tags 字段的容错解析: qB 多标签用「, 」连接, 一律 strip 后判成员
-    (§2.9 / 已入池 26-10-31-1215 的用例侧防御)。"""
+    (qb-tags-multi-split-strip 坑档 / 已入池 26-10-31-1215 的用例侧防御)。"""
     return {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
 
 
 def _add_retry(qb, raw: bytes, savepath: str, ih: str) -> None:
     """加种子, 409 双义处理(qB 5.2 重复 infohash 返回 409 Conflict)。
 
-    同 infohash 旧副本在场时**一律删掉重加, 绝不收养**(§2.9 第 2 条: 收养把上轮预打标/
+    同 infohash 旧副本在场时**一律删掉重加, 绝不收养**(slice-traps 附件 RM04 条: 收养把上轮预打标/
     预暂停状态带进本跑, 触发源永不触发 → 假 FAIL 自续)。预打标用例(RM05-04/05/06)尤其如此。"""
     from lib.qb import QbError
     for attempt in range(4):
@@ -304,7 +304,7 @@ def test_rm05_01_match_three_way_split():
 
     前置: 测试配置 trackers 双条目同域(书写序 zz-hit 在前、aa-second 在后 —— 故意让字母序
           与书写序相反, 若实现按名字序取「第一个」会立刻红); 3 枚假种子在产品启动前入库:
-          A/C announce=本机IP(双匹配), B announce=127.0.0.1(零匹配, §2.9 第 1 条预期负向)。
+          A/C announce=本机IP(双匹配), B announce=127.0.0.1(零匹配, slice-traps 附件 RM04 条预期负向)。
     副作用: 副实例 加 3 假种子; A/C 被打 rm05-hit。
     回滚: real.seed.rm --all + 清 rm05-* 标签定义 + 删用例目录; 收尾核 副实例 无残留。
     失败判据: A 未被打标(匹配语义分叉); B 也被打 rm05-*(死门失效, 负向必须能红);

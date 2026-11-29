@@ -3,7 +3,7 @@
 > 摘要: 浏览器断言走哪条轨道、浏览器装在哪、版本怎么对齐、换机器怎么一条命令自检 —— 环境侧的全部事实。
 > 触发: 浏览器, 冒烟环境, agent-browser, Playwright, e2e, chromium, npm ci, 浏览器版本, 换机器自检
 
-> **轨道政策: WEB UI 浏览器断言只有一条轨道 —— `e2e/`(@playwright/test), 见「轨道二」;**
+> **轨道政策: WEB UI 浏览器断言只有一条轨道 —— `tests/e2e/`(@playwright/test), 见「轨道二」;**
 > `agent-browser` 降级为**人工开页 / 快速看渲染**的辅助工具, 不承载断言。
 > 两条轨道的浏览器**各自独立**(agent-browser 用自己下的 Chrome 153, e2e 轨道用 ms-playwright 的
 > `chromium-1243` = **Chrome 153.0.8010.12**), 互不干扰; **轨道一本机当前不可用, 要用得先重装**(见轨道一)。
@@ -36,9 +36,9 @@
    `wait --load load` 实测也不返回 ⇒ **`open` 之后直接 `snapshot`, 不要等**。
 3. 若 daemon 静默崩(无任何输出), 先查头号嫌疑: PATH 上的 node 是否真能执行。
 
-## 轨道二(断言单点): Playwright e2e `e2e/`(@playwright/test)
+## 轨道二(断言单点): Playwright e2e `tests/e2e/`(@playwright/test)
 
-- **何时用**: 一切 WEB UI 浏览器断言 —— `e2e/` 是唯一轨道(spec 按断言块拆分, 双皮肤, 模式矩阵 env 参数化)。
+- **何时用**: 一切 WEB UI 浏览器断言 —— `tests/e2e/` 是唯一轨道(spec 按断言块拆分, 双皮肤, 模式矩阵 env 参数化)。
 - **命令**: 桩服务(`scripts/ui_harness.py`)由 `playwright.config.mjs` 的 `webServer` **自动起停**
   (桩 `--port 0` 由 OS 分配, `webServer.wait` 从启动行捕获实绑端口并经 `UI_HARNESS_PORT` 回传;
   `reuseExistingServer: false`), 不需要人工先起、也不需要人工关, 无需预知或指定端口:
@@ -52,7 +52,7 @@
 - **桩的数据面**: 除合成种子外还按需灌 peers / trackers 响应、HR 站点与拉取历史、
   **添加种子窗口的分类/标签候选**(`_inject_add_options`), 并给合成种子**每对独立 `save_path`**、
   组键改用真机口径 `(save_path, ())` —— 都属"默认桩恒空/失真 ⇒ 某条渲染路径永远测不到"那一类;
-  改桩的合成数据面要同步 `e2e/` 里**按同源公式算期望值**的 spec(如 `add-options-recent-order.spec.mjs`),
+  改桩的合成数据面要同步 `tests/e2e/` 里**按同源公式算期望值**的 spec(如 `add-options-recent-order.spec.mjs`),
   否则那些 spec 会红(这是特性: 数据面与断言同源才有意义)。
 - **环境**: 依赖 = `package.json` devDependency `@playwright/test@^1.63.0`,
   clone 后 `npm ci`(有 lock)或 `npm i` 一次即可。

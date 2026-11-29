@@ -111,7 +111,7 @@ def case_dir(name: str) -> Path:
 
 
 def _tags_of(t) -> set[str]:
-    """qB 多标签「, 」连接的 strip 防御(§2.9 / 26-10-31-1215)。"""
+    """qB 多标签「, 」连接的 strip 防御(qb-tags-multi-split-strip 坑档 / 26-10-31-1215)。"""
     return {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
 
 
@@ -157,7 +157,7 @@ def settle(qb, ih: str, timeout: float = 30.0) -> dict:
 
 
 def _add_retry(qb, raw: bytes, savepath: str, ih: str) -> None:
-    """加种子, 409 双义处理(§2.9: 同 infohash 一律删旧重加, 绝不收养)。"""
+    """加种子, 409 双义处理(slice-traps 附件 RM04 条: 同 infohash 一律删旧重加, 绝不收养)。"""
     from lib.qb import QbError
 
     for attempt in range(4):
@@ -372,7 +372,7 @@ def test_rm10_11_only_missing_merge_positive():
     out_dry = d / "export-dry.yml"
     out = d / "export-missing.yml"
     try:
-        # 1. dry-run: 日志照打「已导出」但输出文件必须不存在(§2.9 同款零写判据)
+        # 1. dry-run: 日志照打「已导出」但输出文件必须不存在(零副作用判据, 同 slice-traps 附件 RM03 条)
         r = app.run_cli([str(cfg), "--export-yaml", str(out_dry), "--only-missing", "--dry-run"], timeout=120)
         assert r.returncode == 0, f"dry-run 导出非 0: rc={r.returncode}\nstdout={r.stdout[-600:]}\nstderr={r.stderr[-600:]}"
         assert "已导出" in (r.stdout + r.stderr), "dry-run 轮缺「已导出」日志"
@@ -503,7 +503,7 @@ def test_rm10_13_split_trackers_red():
 
 
 def test_rm10_14_double_run_idempotent():
-    """[RM10-14] 双跑幂等: 同参数连跑两次输出逐字节一致(§2.7/§2.9 幂等口径)
+    """[RM10-14] 双跑幂等: 同参数连跑两次输出逐字节一致(判据单点: 冻结增补计划 plans/26-11-04-0115-plan-real-rm10-addendum-missing-merge.html)
 
     前置: 同 RM10-11 场景(独立造场)。
     副作用: 同 RM10-11(两模式各双跑一轮)。

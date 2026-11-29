@@ -1,6 +1,6 @@
 """[RM00] 基建用例: 守卫三层 + 假种子 L1 + 双实例互传 L2。
 
-对应规程 `memory-bank/testing/real-machine.md` §03 的验收三条; 计划 26-10-31-0705 §04 的 S2/S4/S5。
+验收三条: 1) L1 正向 2) L1 反向 3) L2 —— 单点在冻结计划 plans/26-10-31-0705-plan-real-machine-test.html(规程 real-machine.md §03 现为外迁指针); 同计划 §04 的 S2/S4/S5。
 每条用例的四行(前置 / 副作用 / 回滚 / 失败判据)写在 docstring 里 —— 这是本轨的固定体例。
 """
 from __future__ import annotations

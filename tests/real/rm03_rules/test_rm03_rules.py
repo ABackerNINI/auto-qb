@@ -8,7 +8,7 @@ W1-A 两键退场(stop_following_rules_if / ignore_next_action_error 载入转�
 代码实况落刀点(计划给意图, 这里按 src 实况):
 - 规则集 = config 段下**以 `_rules` 结尾的顶层键**(loaders.py:629), tracker 条目
   `rules: ["@rm03_rules"]` 引用; tracker 绑定是规则面的前置死门 —— 假种子必须带本机死端口
-  announce(http://<本机IP>:1/announce, §2.9 第 1 条), 匹配按 hostname 不含端口(utils.match_tracker_confs);
+  announce(http://<本机IP>:1/announce, slice-traps 附件 RM04 条), 匹配按 hostname 不含端口(utils.match_tracker_confs);
 - 规则动作日志锚点: 「规则[名] <log_repr> | 动作[名] 成功/失败」(base.py:654/676);
   条件求值出错 = ERROR「本条规则本轮跳过(条件求值出错)」(base.py:718, 同因 300s 节流;
   旧话术「停止后续规则」已随 W1 退役 —— per-rule 任务模型里不存在「后续规则」链);
@@ -22,7 +22,7 @@ W1-A 两键退场(stop_following_rules_if / ignore_next_action_error 载入转�
 - 运行期负向表达式用 `(1 / 0) > 0`(eval.py 对除零显式抛 ExprError, 确定性不依赖盘符);
 - 去重断言走**规则层**: exec_history(state.json)的 ts 只在执行时写 —— 去重失效会被每轮刷新,
   而动作级幂等(add_tags skip)在 INFO 日志不可见, 只数成功行数分不出来(计划 §08 风险 5);
-- tag 解析一律 strip(§2.9: qB 多标签以「, 」连接, RM04 已入池的基建缺陷用例侧防御);
+- tag 解析一律 strip(qb-tags-multi-split-strip 坑档: qB 多标签以「, 」连接, RM04 已入池的基建缺陷用例侧防御);
 - 产品日志追加式, 断言计数前先等新行; state.json 的 exec_history 只在优雅退出/周期落盘时刷盘
   (配置端下限 30S), RM03-08 用 graceful_after 走优雅退出拿权威账。
 
@@ -78,14 +78,14 @@ def qbfake():
 
 def _tags_of(t) -> set[str]:
     """qB tags 字段的容错解析: qB 多标签用「, 」连接, 一律 strip 后判成员
-    (§2.9 / 已入池 26-10-31-1215 的用例侧防御)。"""
+    (qb-tags-multi-split-strip 坑档 / 已入池 26-10-31-1215 的用例侧防御)。"""
     return {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
 
 
 def _add_retry(qb, raw: bytes, savepath: str, ih: str) -> None:
     """加种子, 409 双义处理(qB 5.2 重复 infohash 返回 409 Conflict)。
 
-    同 infohash 旧副本在场时**一律删掉重加, 绝不收养**(§2.9 第 2 条: 收养把上轮预打标/
+    同 infohash 旧副本在场时**一律删掉重加, 绝不收养**(slice-traps 附件 RM04 条: 收养把上轮预打标/
     预暂停状态带进本跑, 触发源永不触发 → 假 FAIL 自续)。"""
     from lib.qb import QbError
     for attempt in range(4):

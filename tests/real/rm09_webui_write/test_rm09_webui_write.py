@@ -21,7 +21,7 @@ choose 编辑器保存通道 PUT /api/config 服务端规范形语义(RM09-11, �
   同编码(common.group_key_param 解码); 混合模式 = hashes + keys 合并去重, 缺失计数进 error 回执
   文案「N/M 个种子不存在或已被删除」(部分成功也报错口径)。
 - 组命令的组 = 辅种组(store.groups, key=(规范化 save_path, 文件列表)): 假种子必须带 announce 且
-  测试配置 trackers 有 domains 条目(§2.9), 同内容异 piece_len 两枚同 save_path 才成一个双成员组。
+  测试配置 trackers 有 domains 条目(slice-traps 附件 RM04 条), 同内容异 piece_len 两枚同 save_path 才成一个双成员组。
 - fs 白名单根 = store 里已知 save_path 派生(fs._browse_roots), mkdir 的 path=父目录 name=单层名;
   越界 403(:116 _within_roots 前缀闸)。
 - keys 存储单点 <data_dir>/webui-keys.json(state_dir 口径), 结构校验 fail-fast 422 且不触碰磁盘。
@@ -87,7 +87,7 @@ TAG = "real-fake"
 SETTLED = {
     "stalledUP", "stalledDL", "pausedUP", "pausedDL", "stoppedUP", "stoppedDL", "missingFiles", "error", "moving"
 }
-# 假种子 announce 指本机死端口(零外连, §2.9): 产品对「未匹配 tracker 配置」的种子跳过整条
+# 假种子 announce 指本机死端口(零外连, slice-traps 附件 RM04 条): 产品对「未匹配 tracker 配置」的种子跳过整条
 # matched 管线 ⇒ 组命令用例(RM09-03/06)必须配 announce + trackers domains 条目。
 FAKE_TRACKER_HOST = local_host()
 ANNOUNCE = f"http://{FAKE_TRACKER_HOST}:1/announce"
@@ -268,7 +268,7 @@ def wait_in_store(port: int, *hashes: str, timeout: float = 30.0) -> None:
 
 
 def wait_in_store_state(port: int, ih: str, state: str, timeout: float = 30.0) -> None:
-    """等产品快照把该种子的状态同步到 state(快照滞后 qB 1-2 个同步拍, §2.9)。
+    """等产品快照把该种子的状态同步到 state(快照滞后 qB 1-2 个同步拍, real-machine.md §2.4)。
 
     reannounce 的非活跃前置闸读的是快照 state —— 只等 hash 进快照就发命令, 会读到
     checkingUP(检查中 ∈ REANNOUNCE_BLOCKED_STATES)而误落「非活跃忽略」。
@@ -310,12 +310,12 @@ def qbfake() -> "object":
 
 
 def _tags_of(t) -> set[str]:
-    """qB 多标签以「, 」连接, 裸 split 对双标签失明(§2.9), 一律 strip。"""
+    """qB 多标签以「, 」连接, 裸 split 对双标签失明(qb-tags-multi-split-strip 坑档), 一律 strip。"""
     return {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
 
 
 def _add_retry(qb, raw: bytes, savepath: str, ih: str) -> None:
-    """加种子, 409 双义处理(§2.9: 同 infohash 旧副本一律删掉重加, 绝不收养)。"""
+    """加种子, 409 双义处理(slice-traps 附件 RM04 条: 同 infohash 旧副本一律删掉重加, 绝不收养)。"""
     from lib.qb import QbError
 
     for _attempt in range(4):
@@ -657,7 +657,7 @@ def test_rm09_04_reannounce_three_states(clean_fakes):
 def test_rm09_05_move_rename_renamefs(clean_fakes):
     """[RM09-05] 移动与重命名: location 真搬文件 + rename 改名 + rename-fs 改文件名(qB 回读三连)
 
-    前置: 基座 + 1 枚多文件假种子(子目录布局); 目标目录预建(GATE_SPACE fail-closed, §2.9)。
+    前置: 基座 + 1 枚多文件假种子(子目录布局); 目标目录预建(GATE_SPACE fail-closed, slice-traps 附件 跨卷小容量前置条)。
     副作用: 数据文件被 qB 跨目录搬一次; 名称/文件名改两次。
     回滚: real-fake 种子删净(连数据) + 新旧目录随用例目录清场。
     失败判据: save_path 回读没变(移动链路断, 高优); 旧文件残留新目录为空(qB 没真搬);

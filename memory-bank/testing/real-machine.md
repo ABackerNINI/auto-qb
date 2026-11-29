@@ -121,4 +121,4 @@ qB 5.2 API 差异已封装在 `lib/qb.py`; 诊断入口 `tests/real/tools/diag_l
 
 ## 10 产物落位
 
-规程=本文件; 排期锚+片表+进度=常驻锚 issue; 每轮计划=`plans/<stamp>-plan-real-<片>.html`(拍板即冻结); 实测数字=`testing/real-baselines/`(全量基线单点见 kb.baseline); 用例=`tests/real/`; 诊断工具=`tests/real/tools/`; 命令=`.commands/real/`(`real.guard/run/env/up/down/seed*/list/suite`); 缺陷=各自 bug/perf issue。
+规程=本文件; 排期锚+片表+进度=常驻锚 issue; 每轮计划=`plans/<stamp>-plan-real-<片>.html`(拍板即冻结); 实测数字=`testing/real-baselines/`(全量基线单点见 kb.baseline); 用例=`tests/real/`; 诊断工具=`tests/real/tools/`; 命令=`.commands/real/`(`real.guard/run/pause-all/env/up/down/seed*/list/suite`); 缺陷=各自 bug/perf issue。
