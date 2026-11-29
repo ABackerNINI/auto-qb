@@ -72,6 +72,7 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
 - test_number_guard_collect_reports_true_new_with_head_baseline: 接线 —— collect_violations 有 HEAD 基线时报真新增而非末 N 条 (monkeypatch 基线, 不起子进程)
 - test_memory_bank_instructions_match_current_structure: `memory-bank.instructions.md` 与当前结构一致 (2026-09-23 瘦身后针列表同步换过)
 - test_skill_cap_table_matches_cap_policy: SKILL.md 的 cap 表数值集合 == `_common.CAP_POLICY` (防手抄表漂移)
+- test_create_issue_type_table_matches_types: create-issue SKILL.md 类型表(slug+中文名 8 对) == `_common.TYPES` (防手抄表漂移; 中英对应钉死在本用例, 改名须随批更新期望)
 
 常驻锚防流水守卫 (检查器 memory-bank skill 的 `scripts/check_mutation_anchor.py`, 2026-10-31 加):
 
@@ -474,6 +475,51 @@ def test_skill_cap_table_matches_cap_policy() -> None:
     assert sorted(nums) == sorted(
         _common.CAP_POLICY.values()
     ), (f"SKILL.md cap 表与 `_common.CAP_POLICY` 漂移:\n  表: {sorted(nums)}\n  源: {sorted(_common.CAP_POLICY.values())}")
+
+
+def test_create_issue_type_table_matches_types() -> None:
+    """create-issue SKILL.md 的类型表(slug+中文名)必须与 `_common.TYPES` 一致 —— 手抄表会静默漂移。
+
+    2026-11-29 加这条的现场: 漂移清单条 7 —— 表在 create-issue/SKILL.md 手抄, 枚举单点在
+    memory-bank skill `scripts/_common.py` 的 `TYPES`(SKILL.md 自己声明"增删类型只改那一处"),
+    两间无任何机检, 任一侧单方改名后守卫恒绿。照 `test_skill_cap_table_matches_cap_policy` 先例
+    解析文档表并比对源头(同一 `import _common` 形态)。
+
+    WARN: 只守 **slug 集合 + 每项中英对应**(中文名钉死在本用例期望值里, 改名须随批更新);
+    表的"什么时候用它"与"默认档位"两列文案漂移不守。
+    """
+    if str(SKILL_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SKILL_SCRIPTS))
+    import _common
+
+    skill_md = ROOT / ".agents" / "skills" / "create-issue" / "SKILL.md"
+    text = skill_md.read_text(encoding="utf-8")
+    # 只取「## 类型(」到下一个「## 」小节, 别的表格同构行不进解析面
+    section = text.split("## 类型(", 1)[-1].split("\n## ", 1)[0]
+    rows = re.findall(r"^\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|", section, re.MULTILINE)
+
+    # 中文名与 slug 的对应唯一真值就在这张表里, 守卫只能把它钉死在期望值(与 cap 数值钉法同款)
+    expected = {
+        "bug": "缺陷",
+        "perf": "性能",
+        "docs": "文档",
+        "test": "测试",
+        "refactor": "技术债",
+        "feat": "功能",
+        "chore": "杂项",
+        "question": "待拍板",
+    }
+
+    assert rows, "create-issue SKILL.md 里找不到类型表 —— 改结构时把这张表弄丢了?"
+    slugs = [slug for slug, _ in rows]
+    assert len(slugs) == len(set(slugs)), f"create-issue 类型表 slug 重复: {slugs}"
+    assert len(rows) == len(_common.TYPES
+                           ), (f"create-issue 类型表 {len(rows)} 行 != `_common.TYPES` {len(_common.TYPES)} 条")
+    only_table, only_src = set(slugs) - set(_common.TYPES), set(_common.TYPES) - set(slugs)
+    assert not only_table and not only_src, (
+        f"create-issue 类型表与 `_common.TYPES` 漂移:\n  仅表: {sorted(only_table)}\n  仅源: {sorted(only_src)}"
+    )
+    assert dict(rows) == expected, (f"create-issue 类型表中英对应漂移(改名须随批更新本用例期望):\n  表: {dict(rows)}\n  期望: {expected}")
 
 
 def test_doc_links_are_not_broken() -> None:
