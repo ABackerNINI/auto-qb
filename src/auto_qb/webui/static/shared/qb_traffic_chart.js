@@ -749,8 +749,10 @@ function _qbFxShouldShift(cellPx) {
  * 打断捕获的在途锚位(无在途滑动传 null —— 由调用方 _qbBeatStart 捕获)。
  * 输出: anchor = **本拍视口目标锚**(拆步拍钳一格, 记账滞后于尾 —— 剩余积压下一判定帧按显示
  * 位重算; 单调性保持: 拆步目标 >= 上拍记账锚, 在途位恒在 [上拍锚, 目标] 滑动) / delta =
- * anchor − st.anchor(拆步拍 = 恰一格) / cells / cap(本拍是否拆步) / from(实际显示视口锚) /
- * rewin / slide = !rewin && delta > 0(是否真滑再由 cellPx/shift 档决定, 见 _qbFxShiftGate)。 */
+ * anchor − st.anchor(拆步拍 ≤ 一格 —— 在途打断续滑拍记账锚已被上拍钳到前位, delta < 一格;
+ * 恰一格的是拆步拍 disp = anchorTo − anchorPrev 本拍实际视口位移) / cells / cap(本拍是否
+ * 拆步) / from(实际显示视口锚) / rewin / slide = !rewin && delta > 0(是否真滑再由 cellPx/
+ * shift 档决定, 见 _qbFxShiftGate)。 */
 function _qbAnchorJudge(st, tail, stepNom, spanNom, anchorHold) {
   const step = Number(stepNom) > 0 ? Number(stepNom)
     : (st && st.step > 0 ? st.step : 0);
@@ -2278,6 +2280,10 @@ window.AQB_QB_TRAFFIC = {
         u.setScale("x", { min: stR.anchor - stR.span, max: stR.anchor });
         u.setScale("y", { min: 0, max: yMax });  // 与 x 成对: 该提交不得按锚窗可视数据重推 y
       }
+      // 拆步柄重挂(评审 r1#2 同面): 重排经 _qbBeatCancel 清柄, 在途拍终止即落真值后积压仍在
+      // (尾领先记账锚)时单点重挂 —— 否则拆步追平停摆至下一笔数据; 到期遇守卫两态(在途预览/
+      // 未收敛值)由回调前置守卫推迟重挂。
+      this._qbCatchArm(scope, u);
     },
     /* 窗口前后切换(快捷键落点, 见 shortcuts.js traffic-win-prev/next): 按 QB_WINDOW_NAMES
      * 声明序步进, 端点夹取(不环绕 —— 从"全部"跳到"1分"是惊扰); 无流量形态(qbCurScope 空)时
@@ -3934,7 +3940,7 @@ window.AQB_QB_TRAFFIC = {
      *   L0 视口平移(I8, 数据刷新语义): 真值已 setData 落袋(data / _qbAnchors / tooltip 全部
      *     真值), 绘制视口从滑动起点([anchorPrev − span, anchorPrev] —— 上一收敛视口或打断在途
      *     位)按 easeOut 平移到 [anchorTo − span, anchorTo]; 过渡期不重建 xs、不改 up/dl、
-     *     不碰 _qbAnchors; rewin(换窗/重定标/滚动域外)瞬时落地不播动画。
+     *     不碰 _qbAnchors; rewin(换窗/重定标/积压 > 4 格)瞬时落地不播动画。
      *   L1 双轨数值收敛(纯数据语义, 非装饰): 两列独立 {prev,target,shown,delta,level,live},
      *     尾点 n-1 在收敛窗(0-0.6 beat, t=0 起步 —— B5/D1)内按 easeOut 从 prev 收敛到 target(u.data 绘制面,
      *     tooltip/悬停锚仍读 Vue points 真值 —— I4, 读数面与本插值面零交集), 收敛帧写回真值。
@@ -4002,21 +4008,10 @@ window.AQB_QB_TRAFFIC = {
       const tl = _qbBeatTimeline(this._qbPollMs(scope), cfg ? cfg.shiftRatio : undefined);
       // INV-2 拆步自触发挂面(F4): 本拍目标被钳一格(积压 2~4 格)且尾仍领先记账锚 —— 拍末
       // 自触发下一判定帧连续播(每拍一格; 无新数据到达也追平)。延迟 = beat(一拍一格的拍长
-      // 口径); 单柄 st.catchT 防堆叠(任意新判定帧/预览接管/销毁路径先经 _qbBeatCancel 清柄,
-      // 新判定帧按最新积压重挂)。回调带追平守卫: 尾不领先记账锚(已追平/已被数据拍接管)即
-      // 空转返回 —— 不起空拍(空拍会重放 fx 冲击窗); 追平期间新到达的判定帧照常打断续滑
-      // (anchorHold), 剩余格数在那一帧重算 —— 目标动态延展。
-      if (j.cap && xs[n - 1] > j.anchor) {
-        st.catchT = setTimeout(() => {
-          st.catchT = 0;
-          const uC = this._qbCharts && this._qbCharts[scope];
-          if (!uC || !uC.root || !uC.root.isConnected || !uC.data || !uC.data.length) return;
-          const stC = uC._qbBeat;
-          const xsC = uC.data[0];
-          if (!stC || !(stC.anchor > 0) || !(xsC[xsC.length - 1] > stC.anchor + 1e-6)) return;
-          this._qbBeatStart(scope, uC);
-        }, tl.beat);
-      }
+      // 口径); 挂面收进 _qbCatchArm 单点(判定帧拆步挂面 / 预览接管次区相位清柄后重挂 /
+      // rescale 清柄后重挂 / 回调守卫推迟重挂四路共用 —— 评审 r1#1/#2/#3 修复, 详该方法节
+      // 注; 回调带在途预览/未收敛值前置守卫与追平空转守卫)。
+      if (j.cap && xs[n - 1] > j.anchor) this._qbCatchArm(scope, u);
       tr.up = _qbFxTrackNext(tr.up, u.data[1] ? u.data[1][n - 1] : null, floor);
       tr.dl = _qbFxTrackNext(tr.dl, u.data[2] ? u.data[2][n - 1] : null, floor);
       // F2 常驻菱形锚 · 同步点 1/4(判定帧): 轨道推进后同帧写锚位 —— 摆在 reduce/零变化早退
@@ -4361,6 +4356,48 @@ window.AQB_QB_TRAFFIC = {
       if (st.anim && st.anim.preview !== undefined) this.fxPreviewing = false;
       st.anim = null;
     },
+    /* 拆步自触发柄单点挂面(F4 + B3 评审 r1#1/#2/#3 修复): 积压仍在(尾领先记账锚)时挂
+     * beat 时长(一拍一格的拍长口径)的自触发柄, 到期起判定帧按最新积压重算三态(拆步/正常/
+     * rewin 再裁决)。四路共用本单点: 判定帧拆步拍挂面 / 预览接管次区相位清柄后重挂(r1#2) /
+     * rescale 清柄后重挂(r1#2) / 回调前置守卫推迟重挂(r1#1/#3)。单柄幂等(已挂不叠);
+     * 销毁/换肤路径不经此处(_qbBeatCancel 清柄后无重挂 —— 整图重建自带判定帧)。
+     * 回调前置守卫(评审 r1#1 major + r1#3): 本回调是全文件唯一**没有先行真值 setData** 的
+     * _qbBeatStart 入口 —— §05.4 第 4 条「真值抢占 = 新真值已落袋」的前提在定时器路不成立,
+     * 两态不起拍、推迟重挂柄等真值面自愈后再追平:
+     *   在途预览 —— 起拍会取消预览而假值仍上屏(预览还原核心只挂在预览自身收口路径), 追平
+     *     拍把显示尾假值当真值样本推进双轨(prev==target 收敛死掉), 收敛帧 setData 提交假值
+     *     进显示列(评审探针实测: 真值被替换为假值并提交) —— 推迟一拍, 等预览还原真值;
+     *   值收敛未完成 —— 隐藏页 setTimeout 照跑而 rAF 冻结, 半程插值还在途; 起拍会拿半程值
+     *     当目标收敛死掉(真值不展示直到下一笔数据, 旧形态在途拍恢复可见后从显示值续播 ——
+     *     回归面) —— 等收敛帧落真值后再起拍。
+     * 追平空转守卫保留: 尾不领先记账锚(已追平/已被数据拍接管)即空转返回 —— 不起空拍(空拍
+     * 会重放 fx 冲击窗); 追平期间新到达的判定帧照常打断续滑(anchorHold), 剩余格数在那一帧
+     * 重算 —— 目标动态延展。 */
+    _qbCatchArm(scope, u) {
+      const st = u && u._qbBeat;
+      const xs = u && u.data && u.data[0];
+      if (!st || st.catchT || !(st.anchor > 0) || !xs || !xs.length
+        || !(xs[xs.length - 1] > st.anchor + 1e-6)) return;
+      const cfg = window.AQB_FX_CFG;
+      const tl = _qbBeatTimeline(this._qbPollMs(scope), cfg ? cfg.shiftRatio : undefined);
+      st.catchT = setTimeout(() => {
+        st.catchT = 0;
+        const uC = this._qbCharts && this._qbCharts[scope];
+        if (!uC || !uC.root || !uC.root.isConnected || !uC.data || !uC.data.length) return;
+        const stC = uC._qbBeat;
+        const xsC = uC.data[0];
+        if (!stC || !(stC.anchor > 0) || !(xsC[xsC.length - 1] > stC.anchor + 1e-6)) return;
+        const aC = stC.anim;
+        const trC = stC.tracks;
+        if ((aC && aC.preview !== undefined)
+          || (trC.up.live && trC.up.shown !== trC.up.target)
+          || (trC.dl.live && trC.dl.shown !== trC.dl.target)) {
+          this._qbCatchArm(scope, uC);   // 推迟起拍重挂柄(在途预览/未收敛值 —— 节注两态)
+          return;
+        }
+        this._qbBeatStart(scope, uC);
+      }, tl.beat);
+    },
     /* ================= 预览一拍(S3, plan 26-11-12-1139 §05.4 六条语义 + D21) =================
      * 与真实拍同构但去掉窗口搬运: 不 shift、不 push、dx ≡ 0(xs / u.scales.x 零变化), 只跑
      * 尾部插值 + 装饰。语义逐条落位:
@@ -4392,6 +4429,11 @@ window.AQB_QB_TRAFFIC = {
       if (st.anim && st.anim.preview === undefined && st.anim.phase !== "tail") return;
       const old = st.anim;
       if (old) this._qbBeatCancel(u);  // 连点重启(作废当前预览)/接管次区相位: 装饰性在途态
+      // 拆步柄重挂(评审 r1#2): 接管次区相位路径经 _qbBeatCancel 清了拆步自触发柄, 而本路
+      // 没有新真值 setData 不会立刻有判定帧重挂 —— 积压仍在(尾领先记账锚)时单点重挂, 否则
+      // 追平停摆至下一笔数据(≤1 采样周期); 柄到期遇在途预览由回调前置守卫推迟重挂(不与
+      // 预览抢显示面)。old=null 且柄存活的空窗连点(r1#1 前提)此处幂等不叠柄。
+      this._qbCatchArm(s, u);
       const xs = u.data[0];
       const n = xs.length;
       if (!n) {

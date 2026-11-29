@@ -3,7 +3,7 @@
 原 test_webui_static_dom_panel_traffic.py 按域拆分(move-only, 2026-11-27); 测试 ID/名称/断言零变化。
 
 ## 测试计划(每个测试函数一条)
-- test_frontend_qb_beat_kernel_battery: 节拍内核 S1 电池 + 接缝静态钉(plan 26-11-12-1139 §03 节奏模型/L0/L1, §06 S1 行; 尾锚显式视口换代 26-11-22-0858; INV-2 拍门 F4 26-11-26-2333) —— node 电池双发(new Function 取出口径): 节奏公式四组(multiplier 1/2/8 与 600s 长窗 -> beat 600/夹顶 1000, 下限 320 与非法 period 防御) + 每拍时间线(impact 0.12/shift=shiftRatio×beat 防御夹取/converge [0,0.6](t=0 起步; impact 窗 shown 已移动 + ease 越界夹取 + I4 单调无 overshoot 全域扫 + 装饰帧保障零 Δ 兜底)/tail=min(period-beat,2000) 封顶非常驻, animEnd<=beat<=1000 全域扫 = I1) + easeOut 三次多项式单调无 overshoot(D9) + 0.75px 最小可见位移规则(短窗播平移/长窗瞬时/0.75 边界/量不到宽瞬时) + L1 双轨独立(上传 Δ=0 恒 Lv.1 下限(F1) + 下载 Lv.3/Δ 分档端点归属 0.005/0.05/0.30/真 0 与缺口轨恒静默/缺参向后兼容/复活轨直落真值/分母可视下限防爆炸/0->0 守卫) + 以显示值接续不回跳(I3) + 锚视口纯函数面 _qbAnchorJudge(J1-J10: 单调锚数据锚 = max(st.anchor,tail) 旧窗响应晚到不回拖/组距标称与名义窗长变化 rewin/INV-2 拍门: 积压格数 cells=ceil(积压/组距) 从实际显示视口锚(anchorHold 优先)起算, <=1 正常 / 2~4 拆步 cap 本拍目标钳一格 / >4 rewin(J7b 恰 4 格含界 / J7c 跨 4 格不含, 变异面)/J7d 在途积压按显示位/J8 首拍锚起步/J9-J10 meta 缺席防御)+ _qbAnimAnchorAt(L1-L4: 在途锚现值单点 帧循环与打断续滑共用/clock=0=anchorFrom/clock>=shiftMs 钳 anchorTo/末帧 ulp 吸附/easeOut 特征值 0.875/零 mutate)+ _qbRetainHistory(L5-L7: t<新列头恰等不并入 与 keepLine 含界对称/keepLine 外弃/引用共享/防御空列与新头无 t)+ _qbTrimStaleHead 余量线(L8-L9c: 保留窗 span+margin=2 组距/尾点无 t 不剪/keepS 非法不剪/锚=视口锚优先 领先尾按锚修剪列仍覆盖视口左缘 无锚回落尾/摘要窗内桶数 余量列不计 缺 span_s/旧契约回落全列长) + 调度器面 S0-S20b(S0/S0b 桩忠实性含 redraw(false,true) 不重写 x pending —— 尾锚显式视口依赖此语义/S1-S2 平移全生命周期: 视口落滑动起点=上一收敛视口 左右缘双连续 + 逐帧锚单调不减两缘同步跨度恒名义窗 + 收敛帧 setData 后显式重申覆盖列全宽 auto + 锚记账落位/S3 打断接续 L1 值面 + 积压从在途位重算拆步钳一格 + 拆步柄拍末自触发追平(F4)/S4 隐藏暂停恢复/S5 reduce 显式视口一次落笔(旧零 setScale 交 auto 随换代退役)/S6 enabled=false 不短路/S7 零变化拍 fx 在场 + 显式视口照常落笔/S7a 真 0 静默 + 显式视口照常/S7b 尾值不变滚窗平移照播尾点零改写/S8 长窗 gate 拒绝瞬时落地目标锚视口 恰一次 x+y —— 旧 auto 落地面退役 instant/长窗恒定压缩变体随补点退役消失/S9-S9c 换档瞬时(组距标称+名义窗长变化)/积压 7 格 rewin/恰 2 格拆两拍(拍 1 钳一格 + 自触发拍 2 放行, 视口连续零回跳 —— S3-1 根除钉面)/S10 销毁终止/S11 rescale 显式视口重申锚不动/S12-S12b 零变化连拍显式视口每拍同值落笔/S13-S13b 悬停读数面/S14 零位移打断续滑全链(在途锚直读 零回跳 —— 旧 _qbInheritedViewport 公式重建退役)/S15 真滚动打断积压从在途位重算拆步 + 自触发追平到新尾/S16 rewin 打断瞬时落地新窗长锚视口/S17 单调锚尾回退不回拖/S18 instant 档瞬时落地目标锚视口 恒定压缩变体随补点退役消失/S19 建图拍底座 anchor=列尾真值 step=meta 组距标称 span=meta 名义窗长 + 建图初始视口播种 [锚-span,锚] 免首绘 auto 全列宽闪帧/S20b 余量列变异盲区封堵: 列含余量点 setData 的列全宽 auto 必须被收敛帧显式重申覆盖 重申行删除即红 —— 其余场景列恒真值无余量 auto 与锚视口同形拦不住/S20c 余量持峰: 余量列含真实峰值点 收敛帧 y 成对钉 终态 y == 全列钉值且动画期零泵动(y 钉行删除即红); 拆步柄桩 = 手动触发定时器队列, 挂起不触发即无副作用) + 接缝静态钉 a-k(a 快路纯 setData 三列原样落袋->同帧 _qbBeatStart 补点构造/继承捕获退役/b 判定帧显式视口无条件落笔 vAnchor-j.span + y 成对钉 + 帧循环 anchor=a-_qbAnimAnchorAt(a) 单锚位守卫 + min=anchor-a.span max=anchor + y 成对 + 纯数值收敛帧先钉 y 再 redraw + yMax 全列扫描 + 收敛帧 setData+显式重申+y 成对钉+redraw(false,true)/c 右缘刻位过滤+标签逐帧现算+tick freeze 退役/d reduce 读有效值单点/e destroy 先 cancel/f beat 展示值复用单点/g BOM 纪律/h I3 反向钉/i tooltip 读数面接缝/j rescale 收口 setData 后 x 重申 + y 成对钉(y 紧跟 x, 按新 cap 全列重算 yMax, 钉 b 同款成对形态)/k 尾锚反向钉: 退役件 _qbRollJudge/_qbPadTailColumns/_qbInheritedViewport/_qbBeatVpRem/_qbPad 剥注释全文件零残留 + _qbAnchorJudge 单点消费 + st.anchor/step/span 记账 + 悬停索引直通 + yMax 全列 + anchorPrev/disp 单点 + 历史保留合并单点; 取数窗口分量钉在 wiring 电池; INV-2 场景行为电池(8 场景红绿双验)单列 beat_gate 电池)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
+- test_frontend_qb_beat_kernel_battery: 节拍内核 S1 电池 + 接缝静态钉(plan 26-11-12-1139 §03 节奏模型/L0/L1, §06 S1 行; 尾锚显式视口换代 26-11-22-0858; INV-2 拍门 F4 26-11-26-2333) —— node 电池双发(new Function 取出口径): 节奏公式四组(multiplier 1/2/8 与 600s 长窗 -> beat 600/夹顶 1000, 下限 320 与非法 period 防御) + 每拍时间线(impact 0.12/shift=shiftRatio×beat 防御夹取/converge [0,0.6](t=0 起步; impact 窗 shown 已移动 + ease 越界夹取 + I4 单调无 overshoot 全域扫 + 装饰帧保障零 Δ 兜底)/tail=min(period-beat,2000) 封顶非常驻, animEnd<=beat<=1000 全域扫 = I1) + easeOut 三次多项式单调无 overshoot(D9) + 0.75px 最小可见位移规则(短窗播平移/长窗瞬时/0.75 边界/量不到宽瞬时) + L1 双轨独立(上传 Δ=0 恒 Lv.1 下限(F1) + 下载 Lv.3/Δ 分档端点归属 0.005/0.05/0.30/真 0 与缺口轨恒静默/缺参向后兼容/复活轨直落真值/分母可视下限防爆炸/0->0 守卫) + 以显示值接续不回跳(I3) + 锚视口纯函数面 _qbAnchorJudge(J1-J10: 单调锚数据锚 = max(st.anchor,tail) 旧窗响应晚到不回拖/组距标称与名义窗长变化 rewin/INV-2 拍门: 积压格数 cells=ceil(积压/组距) 从实际显示视口锚(anchorHold 优先)起算, <=1 正常 / 2~4 拆步 cap 本拍目标钳一格 / >4 rewin(J7b 恰 4 格含界 / J7c 跨 4 格不含, 变异面)/J7d 在途积压按显示位/J8 首拍锚起步/J9-J10 meta 缺席防御)+ _qbAnimAnchorAt(L1-L4: 在途锚现值单点 帧循环与打断续滑共用/clock=0=anchorFrom/clock>=shiftMs 钳 anchorTo/末帧 ulp 吸附/easeOut 特征值 0.875/零 mutate)+ _qbRetainHistory(L5-L7: t<新列头恰等不并入 与 keepLine 含界对称/keepLine 外弃/引用共享/防御空列与新头无 t)+ _qbTrimStaleHead 余量线(L8-L9c: 保留窗 span+margin=2 组距/尾点无 t 不剪/keepS 非法不剪/锚=视口锚优先 领先尾按锚修剪列仍覆盖视口左缘 无锚回落尾/摘要窗内桶数 余量列不计 缺 span_s/旧契约回落全列长) + 调度器面 S0-S20b(S0/S0b 桩忠实性含 redraw(false,true) 不重写 x pending —— 尾锚显式视口依赖此语义/S1-S2 平移全生命周期: 视口落滑动起点=上一收敛视口 左右缘双连续 + 逐帧锚单调不减两缘同步跨度恒名义窗 + 收敛帧 setData 后显式重申覆盖列全宽 auto + 锚记账落位/S3 打断接续 L1 值面 + 积压从在途位重算拆步钳一格 + 拆步柄拍末自触发追平(F4)/S4 隐藏暂停恢复/S5 reduce 显式视口一次落笔(旧零 setScale 交 auto 随换代退役)/S6 enabled=false 不短路/S7 零变化拍 fx 在场 + 显式视口照常落笔/S7a 真 0 静默 + 显式视口照常/S7b 尾值不变滚窗平移照播尾点零改写/S8 长窗 gate 拒绝瞬时落地目标锚视口 恰一次 x+y —— 旧 auto 落地面退役 instant/长窗恒定压缩变体随补点退役消失/S9-S9c 换档瞬时(组距标称+名义窗长变化)/积压 7 格 rewin/恰 2 格拆两拍(拍 1 钳一格 + 自触发拍 2 放行, 视口连续零回跳 —— S3-1 根除钉面)/S10 销毁终止/S11 rescale 显式视口重申锚不动/S12-S12b 零变化连拍显式视口每拍同值落笔/S13-S13b 悬停读数面/S14 零位移打断续滑全链(在途锚直读 零回跳 —— 旧 _qbInheritedViewport 公式重建退役)/S15 真滚动打断积压从在途位重算拆步 + 自触发追平到新尾/S16 rewin 打断瞬时落地新窗长锚视口/S17 单调锚尾回退不回拖/S18 instant 档瞬时落地目标锚视口 恒定压缩变体随补点退役消失/S19 建图拍底座 anchor=列尾真值 step=meta 组距标称 span=meta 名义窗长 + 建图初始视口播种 [锚-span,锚] 免首绘 auto 全列宽闪帧/S20b 余量列变异盲区封堵: 列含余量点 setData 的列全宽 auto 必须被收敛帧显式重申覆盖 重申行删除即红 —— 其余场景列恒真值无余量 auto 与锚视口同形拦不住/S20c 余量持峰: 余量列含真实峰值点 收敛帧 y 成对钉 终态 y == 全列钉值且动画期零泵动(y 钉行删除即红); 拆步柄桩 = 手动触发定时器队列, 挂起不触发即无副作用) + 接缝静态钉 a-k(a 快路纯 setData 三列原样落袋->同帧 _qbBeatStart 补点构造/继承捕获退役/b 判定帧显式视口无条件落笔 vAnchor-j.span + y 成对钉 + 帧循环 anchor=a-_qbAnimAnchorAt(a) 单锚位守卫 + min=anchor-a.span max=anchor + y 成对 + 纯数值收敛帧先钉 y 再 redraw + yMax 全列扫描 + 收敛帧 setData+显式重申+y 成对钉+redraw(false,true)/c 右缘刻位过滤+标签逐帧现算+tick freeze 退役/d reduce 读有效值单点/e destroy 先 cancel/f beat 展示值复用单点/g BOM 纪律/h I3 反向钉/i tooltip 读数面接缝/j rescale 收口 setData 后 x 重申 + y 成对钉(y 紧跟 x, 按新 cap 全列重算 yMax, 钉 b 同款成对形态)/k 尾锚反向钉: 退役件 _qbRollJudge/_qbPadTailColumns/_qbInheritedViewport/_qbBeatVpRem/_qbPad 剥注释全文件零残留 + _qbAnchorJudge 单点消费 + st.anchor/step/span 记账 + 悬停索引直通 + yMax 全列 + anchorPrev/disp 单点 + 历史保留合并单点; 取数窗口分量钉在 wiring 电池; INV-2 场景行为电池(红绿双验)单列 beat_gate 电池 —— 场景枚举/检查点计数/红绿口径单点 = 该文件 docstring 测试计划, 此处不枚举免两处维护)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
 """
 import json
 
@@ -702,8 +702,9 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
     && u.redrawCount > 3 && u.setScaleLog.every((r) => r[0] !== "x" || (r[1] === 970 && r[2] === 87370))
     && ySeen.length > 3 && ySeen.every((v) => v === 31.5));
 }
-// —— S9/S9b/S9c: 跨窗换档瞬时(组距标称/名义窗长变化 -> rewin)/滚动域外(delta > 2x step)瞬时/
-//            恰 2 组距边界仍平移 ——
+// —— S9/S9b/S9c: 跨窗换档瞬时(组距标称/名义窗长变化 -> rewin)/积压 > 4 格(cells > 4)rewin
+//            瞬时/恰 2 格拆两拍(F4 拆步追平) —— 旧「恰 2 组距仍平移/滚动域外(delta > 2x step)」
+//            判据随 INV-2 拍门退役(:218 退役表述) ——
 {
   // 真换档: 组距标称 30 -> 60 + 名义窗长 120 -> 240(meta 显式传入 —— 生产 meta 恒在场,
   // 场景经 qbHistData 提供)。数据/视口面瞬时落地到新窗长锚视口(不造假 morph), fx 照常在场。
@@ -723,12 +724,13 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   self.qbHistData = undefined;
 }
 {
-  // 滚动域外: delta = 210 > 2x step(60) -> rewin 瞬时(停摆多拍补齐不假 morph)
+  // 积压 > 4 格: delta = 210 -> cells = ceil(210/30) = 7 > 4 -> rewin 瞬时(停摆多拍补齐不假
+  // morph; INV-2 cells 口径, 旧「滚动域外 > 2x step」判据退役 —— 场景判定结果不变)
   const u = mkU([1090, 1120, 1150, 1180, 1210], [0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
   u._qbBeat = mkBeat(1000, 30, SPAN1, 30, 60);
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("S9b 滚动域外(delta=210 > 2x step): 瞬时落地目标锚视口 [1090,1210] + fx 照常在场",
+  ok("S9b 积压 7 格(cells = 7 > 4)rewin: 瞬时落地目标锚视口 [1090,1210] + fx 照常在场",
     rafMap.size === 1 && u.setScaleLog.length === 2 && u.setScaleLog[0][1] === 1090
     && u.setScaleLog[0][2] === 1210 && u._qbBeat.tracks.up.shown === 30
     && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false);
@@ -1159,8 +1161,9 @@ def test_frontend_qb_beat_kernel_battery():
       隐藏暂停(时钟冻结零变化)与恢复接续(不吞隐藏时长不重播)/reduce 短路(零 rAF 零 setScale
       真值面) vs enabled=false 不短路(L0/L1 照常)/零变化拍 F6 环境层解绑(只跑 fx 的 impact
       窗, 数据面零 x 提交零改写; 真 0 全静默归 S7a)/长窗 0.75px(零 setScale 但尾点
-      真变化仍收敛)/跨窗换档瞬时(数据/视口面 —— fx 照常在场, F6)/多桶滚动(roll 上界
-      dx0>2x step)瞬时(同 F6 口径)/_qbChartDestroy 先摘 rAF
+      真变化仍收敛)/跨窗换档瞬时(数据/视口面 —— fx 照常在场, F6)/积压 > 4 格(cells > 4)
+      rewin 瞬时(同 F6 口径; INV-2 cells 口径, 旧「roll 上界 dx0>2x step」判据退役)/
+      _qbChartDestroy 先摘 rAF
       后销毁无残余帧;
     8. I4 纵轴定档电池级(评审 #1 回归钉): 起拍与每个 shift 帧 setScale("x") 成对补 setScale("y",
       全窗真值档位 yMax = _qbYRange x _qbYCapOf 口径) —— 动画全程 y 恒定零漂移(桩忠实复刻下,
@@ -1188,8 +1191,8 @@ def test_frontend_qb_beat_kernel_battery():
       (单调锚不回拖)/S18(instant 档瞬时落地目标锚视口 —— 方向A恒定压缩变体随补点退役消失)/
       S19(建图拍底座: anchor/step/span 初值 + 建图初始视口播种)/S20b(余量列盲区封堵 —— 收敛帧
       显式重申行删除即红)/S20c(余量持峰 —— 收敛帧 y 成对钉行删除即红, 终态 y == 全列钉值);
-      INV-2 场景行为电池(稳态单帧/恰停 2 拍/积压 3 格/积压 5 格/隐藏 30s 回场/断档帧+对账 GET
-      同拍/重连积压连发/stride 翻动, 红绿双验)单列 beat_gate 电池文件。
+      INV-2 场景行为电池(红绿双验)单列 beat_gate 电池文件 —— 场景枚举/检查点计数/红绿口径
+      单点 = 该文件 docstring 测试计划, 此处不枚举免两处维护。
     接缝面(静态钉):
     a. 续拉快路逐字序(尾锚显式视口): 纯 setData 落袋三列原样 -> 同帧 _qbBeatStart(补点构造/
       继承捕获退役 —— 打断续滑由判定帧读自身在途锚, 锚不依赖列形状, 无捕获时序约束);
