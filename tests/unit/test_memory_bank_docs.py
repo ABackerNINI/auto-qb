@@ -32,6 +32,8 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_check_caps_only_scopes_kb_walk: `check_caps(only=)` 只算传入文件(方案 D) —— 集内报债务、集外不读不报, None=全量不变
 - test_doc_links_are_not_broken: 全库相对链接存在性 (检查器 memory-bank skill 的 `scripts/check_doc_links.py`, 2026-10-06 从根 `scripts/` 迁入)
 - test_doc_links_rejects_windows_normalized_targets: 存在性按 Linux 口径判 —— 结尾点(`kb/...`) / 大小写不符 判坏链, 本机 Windows 的路径归一化不得让它恒绿 (2026-10-11 CI 单条红的根因)
+- test_doc_links_scan_covers_agents_skills: `.agents/skills/` 在默认扫描面 —— skill 文件的相对链接改名/删件后机检不再恒绿 (issue 26-11-28-2317 条 10)
+- test_doc_links_freezes_transplanted_skill_subtrees: 第三方移植语料子树冻结排除 (`FROZEN_SKILL_SUBTREES` 三前缀钉死), 排除面外的新 skill 照常入扫 (issue 26-11-28-2317 条 10)
 
 文档族注册表与 kb.new / kb.wrap (2026-10-17 P1, 计划 26-10-17-0527; 实现与检查器在
 memory-bank skill 的 `scripts/new_doc.py` / `wrap_session.py` / `check_doc_templates.py`,
@@ -559,6 +561,48 @@ def test_doc_links_rejects_windows_normalized_targets(tmp_path: Path) -> None:
 
     broken = _doc_links_module().scan_all(tmp_path)
     assert [(n, t) for _, n, t in broken] == [(4, "kb/..."), (5, "kb/x."), (6, "kb/Cap.md")], broken
+
+
+def test_doc_links_scan_covers_agents_skills(tmp_path: Path) -> None:
+    """`.agents/skills/` 必须在**默认扫描面**内 —— skill 文件的相对链接改名 / 删件后机检不再恒绿。
+
+    条 10(2026-11-29): SCAN_DIRS 此前只扫 `memory-bank/` 与 `.github/`, skill 语料里的坏链
+    无人守; 扩围后默认面 = `memory-bank/` · `.github/` · `.agents/skills/`。
+    红验: 把 SCAN_DIRS 里的 ".agents/skills" 摘掉 ⇒ 本用例立刻红(坏链扫不到, broken 为空)。
+    """
+    skill = tmp_path / ".agents" / "skills" / "demo-skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("- 坏链 [x](../no-such-file.md)\n", encoding="utf-8")
+
+    broken = _doc_links_module().scan_all(tmp_path)
+    assert [(n, t) for _, n, t in broken] == [(1, "../no-such-file.md")], broken
+
+
+def test_doc_links_freezes_transplanted_skill_subtrees(tmp_path: Path) -> None:
+    """第三方移植语料子树**冻结排除** —— 上游相对链接指向上游包内文件, 不改写第三方内容、死链不修。
+
+    条 10(2026-11-29): `FROZEN_SKILL_SUBTREES` 单点钉住三个子树前缀(与「历史留档例外」同一哲学);
+    排除面之外的新 skill 照常入扫 —— 排除只兜第三方语料, 不是给首方 skill 开豁免口子。
+    红验: 从 FROZEN_SKILL_SUBTREES 摘掉任一前缀 ⇒ 本用例立刻红(该子树重新入扫, 上游死链暴露)。
+    """
+    m = _doc_links_module()
+    assert set(m.FROZEN_SKILL_SUBTREES) == {
+        ("autoclaw-design-capability", "审美相关skill"),
+        ("skill-creator", ),
+        ("delivery-artifact", "references", "huashu-design"),
+    }, m.FROZEN_SKILL_SUBTREES
+
+    third_party = tmp_path / ".agents" / "skills" / "skill-creator" / "SKILL.md"
+    third_party.parent.mkdir(parents=True)
+    third_party.write_text("- 上游包内文件 [x](FORMS.md)\n", encoding="utf-8")
+    assert m.is_frozen(third_party), "skill-creator/ 整目录应冻结排除"
+    assert m.scan_all(tmp_path) == [], "冻结子树不入扫描 —— 上游死链不报"
+
+    first_party = tmp_path / ".agents" / "skills" / "fresh-skill" / "SKILL.md"
+    first_party.parent.mkdir(parents=True)
+    first_party.write_text("- 坏链 [x](NOPE.md)\n", encoding="utf-8")
+    assert not m.is_frozen(first_party), "排除面外的新 skill 不冻结"
+    assert [(n, t) for _, n, t in m.scan_all(tmp_path)] == [(1, "NOPE.md")], "排除面外照常入扫"
 
 
 def test_timekit_now_is_utc_plus_8_naive() -> None:
