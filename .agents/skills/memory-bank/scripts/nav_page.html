@@ -264,10 +264,19 @@
   #v-ledger tbody td { padding: 7px 10px; border-bottom: 1px solid var(--hair); vertical-align: top; }
   #v-ledger tbody tr { cursor: pointer; }
   #v-ledger tbody tr:hover { background: var(--paper-2); }
-  /* 正在处理行 (wip, 计划 26-11-22-1742 D5/D6): 整行左侧色条, 暖橙 --amber 族 (壳内真实令牌,
-     没有 --warn —— 别编)。必须写在 tr.sel / tr.msel **之前**: 同特异性靠源序, 让交互态盖过
-     工作色条; 组合态 sel.msel 由更高特异性的既有规则胜出。只加色条, 不加第二个行内图标。 */
-  #v-ledger tbody tr.wip { box-shadow: inset 2px 0 0 var(--amber); }
+  /* 正在处理行 (wip, 2026-11-29 实测反馈改版): 原方案整行左侧 amber 色条 (计划 26-11-22-1742
+     D5/D6) 与 sel/msel 的左条**同通道相撞** —— 三条同特异性靠源序让位, 交互态一挂工作态整个
+     消失。现改走**文字颜色**通道: 整行文字 (序号 / 时间戳 / 标题 / 摘要 / 专题 / 链) 染暖橙
+     --amber (壳内真实令牌, 没有 --warn —— 别编), sel/msel 只占左条 + 底色, 两通道不相交,
+     选中后工作态仍可见, 不再需要源序让位规则。形态 / 状态 / 类型 chip 保留语义色 (状态列整列
+     靠色相区分, 染 amber 就糊了), 图钉按钮保留自身交互色。刻意不加背景 tint —— 那会被
+     sel/msel 底色盖掉, 等于换个通道再撞一次。 */
+  #v-ledger tbody tr.wip td.idx,
+  #v-ledger tbody tr.wip td.stamp,
+  #v-ledger tbody tr.wip .title-cell b,
+  #v-ledger tbody tr.wip .title-cell .sm,
+  #v-ledger tbody tr.wip td.topic code,
+  #v-ledger tbody tr.wip .chain { color: var(--amber); }
   #v-ledger tbody tr.sel { background: var(--cyan-soft); box-shadow: inset 2px 0 0 var(--cyan); }
   td.idx { font-family: var(--mono); font-size: 10.5px; color: var(--faint); text-align: right; width: 34px; padding-top: 9px; }
   td.stamp { font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap; width: 96px; }
@@ -1303,7 +1312,7 @@ function derive() {
   }
   /* 终态自动退出 (S3/D4): 末尾只调 prune, 绝不 loadWorking / 不新增成员 —— 30s 轮询只读数据,
      不能把用户主动加入的件洗掉。prune 自身不重绘; applyData() 在 derive() 之后 renderCurrent()
-     (ledger 视图 = renderLedger, 同时重画专区与主表 wip 色条), 故此处不再重复重绘以免抖动/丢焦。 */
+     (ledger 视图 = renderLedger, 同时重画专区与主表 wip 染色), 故此处不再重复重绘以免抖动/丢焦。 */
   pruneTerminalWorking();
 }
 function liveOf(key) { const t = topicInfo.get(key); return t ? !!t.live : false; }
@@ -1545,8 +1554,8 @@ function renderLedger() {
   $("aCount").innerHTML = "<b>" + list.length + "</b> / " + (DATA.items.length - nHid) + " 件" +
     (nHid ? " · 已隐藏 " + nHid : "");
   /* 多选行挂 msel (拍板 D13): 状态在 S.multi, DOM 重建时重挂 —— 30s 轮询 re-render 选区天然存活。
-     工作成员挂 wip (计划 D5/D6): 与 sel/msel 同框时两态都挂, 由 CSS 源序 wip < sel < msel 让位;
-     隐藏件挡在 wip 之外 (与 workingZoneItems 同款) */
+     工作成员挂 wip (2026-11-29 改版): sel/msel 占左条 + 底色、wip 占文字色, 通道不相交,
+     同框各态并存无需源序让位; 隐藏件挡在 wip 之外 (与 workingZoneItems 同款) */
   const ms = multiSet();
   const rowCls = i => {
     const c = [];

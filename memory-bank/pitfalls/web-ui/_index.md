@@ -18,6 +18,6 @@
 | [4](_index-4.md) | `dur-cell-padding-rowheight.md` … `head-response-rebuild-content-length.md` | 14 |
 | [5](_index-5.md) | `header-cell-gutter.md` … `kbd-row-kind-dispatch.md` | 14 |
 | [6](_index-6.md) | `kbd-tab-set-sync.md` … `progress-bar.md` | 14 |
-| [7](_index-7.md) | `reannounce-inactive-gate.md` … `sticky-scrollpad-inset.md` | 14 |
-| [8](_index-8.md) | `surface-color-family-single-point.md` … `ui-location-persist.md` | 14 |
-| [9](_index-9.md) | `unsaved-guard-reload-keys.md` … `wording-audit-surface.md` | 10 |
+| [7](_index-7.md) | `reannounce-inactive-gate.md` … `stale-predicate-inverted.md` | 14 |
+| [8](_index-8.md) | `sticky-scrollpad-inset.md` … `ui-entry-tradeoff-unreported.md` | 14 |
+| [9](_index-9.md) | `ui-location-persist.md` … `wording-audit-surface.md` | 11 |

@@ -70,7 +70,7 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_terminal_working_pruned_strictly: pruneTerminalWorking 仅对 Done/Dropped/Superseded 三词严格删除并落盘, 无状态 (NO_ST) 与其他状态不删, 以 link 为键, 状态改回不回区 (node 回放真实 JS)
 - test_pin_and_working_zones_independent: pin 与 working 两份状态独立 (同件可同时在两区, 取消一处不影响另一处; node 回放真实 JS)
 - test_hidden_items_excluded_from_working_zone: 隐藏件被 workingZoneItems() 与主表 wip 标识双重挡掉 (隐藏 = 从所有内容视图退场)
-- test_working_bar_specificity_below_selection: 主表左色条选择器特异性 wip < sel < msel, 源序 sel.msel 胜出; wip 走暖橙 --amber (无 --warn), 不抢交互态
+- test_working_text_color_whole_row: 主表 wip 行走文字色通道 (整行文字 --amber), 不占 sel/msel 的左条 + 底色通道, 选中后工作态仍可见; 语义 chip / 图钉按钮不染; 无 --warn
 """
 
 from __future__ import annotations
@@ -864,27 +864,35 @@ def test_pin_and_working_zones_independent(tmp_path) -> None:
 def test_hidden_items_excluded_from_working_zone() -> None:
     """「隐藏」= 从所有内容视图退场: 加入工作区后又隐藏的件, 既要从工作专区 (workingZoneItems)
     退场, 也要被主表 wip 标识挡掉 (同 test_hidden_items_excluded_from_views 扩面) —— 少挡一处
-    = 隐藏件仍以左侧色条形式「藏在明处」。恢复隐藏后 working 关系原样回来 (只挡显示, 不删数据)。"""
+    = 隐藏件仍以 amber 文字染色形式「藏在明处」。恢复隐藏后 working 关系原样回来 (只挡显示, 不删数据)。"""
     text = SHELL.read_text(encoding="utf-8")
     wz = re.search(r"function workingZoneItems\(\) \{(.*?)\n\}", text, re.S)
     assert wz and "isHidden(" in wz.group(1), "workingZoneItems() 未挡隐藏条目"
     ledger = re.search(r"function renderLedger\(\) \{(.*?)\n\}", text, re.S)
-    assert ledger and "isWorking(i.link) && !isHidden(i.link)" in ledger.group(1), ("主表 wip 标识未挡隐藏条目 (隐藏件仍挂工作色条)")
+    assert ledger and "isWorking(i.link) && !isHidden(i.link)" in ledger.group(1), ("主表 wip 标识未挡隐藏条目 (隐藏件仍挂工作染色)")
 
 
-def test_working_bar_specificity_below_selection() -> None:
-    """主表左色条层级 (计划 D5/D6, 风险 §07): wip < sel < msel —— 三个选择器同特异性 (#v-ledger
-    tbody tr.类), 靠**源序**让交互态盖过工作条; 组合态 sel.msel 以更高特异性胜出 (多选优先)。
-    wip 走暖橙 --amber (壳内无 --warn), 只加左侧 inset 色条, 不加第二个行内图标。"""
+def test_working_text_color_whole_row() -> None:
+    """主表 wip 行标识走**文字颜色**通道 (2026-11-29 实测反馈改版: 原左侧 amber 色条与 sel/msel
+    左条同通道相撞 —— 同特异性靠源序让位, 交互态一挂工作态整个消失)。整行文字 (序号 / 时间戳 /
+    标题 / 摘要 / 专题 / 链) 染 --amber, sel/msel 只占左条 + 底色, 通道不相交故不再需要源序
+    让位; 形态 / 状态 / 类型 chip 保留语义色, 图钉按钮保留交互色; 刻意不加背景 tint (会被
+    sel/msel 底色盖掉)。壳内没有 --warn (别编)。"""
     css = _shell_css()
-    wip = "#v-ledger tbody tr.wip"
-    sel = "#v-ledger tbody tr.sel"
-    msel = "#v-ledger tbody tr.msel"
-    sel_msel = "#v-ledger tbody tr.sel.msel"
-    for s in (wip, sel, msel, sel_msel):
-        assert s in css, f"缺色条层级选择器: {s}"
-    assert css.index(wip) < css.index(sel) < css.index(msel), ("同特异性靠源序: wip 必须写在 sel 之前、sel 写在 msel 之前, 交互态才能盖住工作色条")
-    wip_rule = re.search(r"#v-ledger tbody tr\.wip \{[^}]*\}", css)
-    assert wip_rule and "var(--amber)" in wip_rule.group(0), "wip 色条须走暖橙 --amber 令牌"
-    assert "--warn" not in css, "壳内没有 --warn 令牌 (别编), 工作色条用 --amber"
-    assert "box-shadow: inset 2px 0 0 var(--amber)" in wip_rule.group(0), "wip 只加左侧色条, 不加行内图标"
+    for sel in (
+        "#v-ledger tbody tr.wip td.idx",
+        "#v-ledger tbody tr.wip td.stamp",
+        "#v-ledger tbody tr.wip .title-cell b",
+        "#v-ledger tbody tr.wip .title-cell .sm",
+        "#v-ledger tbody tr.wip td.topic code",
+        "#v-ledger tbody tr.wip .chain",
+    ):
+        assert sel in css, f"wip 行文字染色缺选择器: {sel}"
+    wip_rule = re.search(r"#v-ledger tbody tr\.wip[^{}]*\{[^}]*\}", css)
+    assert wip_rule and "color: var(--amber)" in wip_rule.group(0), "wip 文字色须走暖橙 --amber 令牌"
+    assert "--warn" not in css, "壳内没有 --warn 令牌 (别编), 工作文字色用 --amber"
+    assert "box-shadow: inset 2px 0 0 var(--amber)" not in css, ("wip 左色条已废 (与 sel/msel 同通道相撞), 改文字色通道后别写回")
+    assert "box-shadow: inset 2px 0 0 var(--cyan)" in css, "sel 左条保留 (交互态继续独占左条 + 底色通道)"
+    assert "box-shadow: inset 2px 0 0 var(--msel-bar)" in css, "msel 左条保留"
+    assert not re.search(r"#v-ledger tbody tr\.wip[^{]*\.(?:chip|fbadge|pinbtn)[^{]*\{",
+                         css), ("语义 chip 与图钉按钮不染 amber (状态列整列靠色相区分)")
