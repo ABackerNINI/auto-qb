@@ -1,6 +1,6 @@
 # 测试文件约定
 
-> 摘要: 十条逐条约定 —— 从 docstring 清单、命名、平台固定, 到"不得产生真实系统副作用"与"不得依赖宿主环境能力"。
+> 摘要: 逐条约定 —— 从 docstring 清单、命名、平台固定, 到"不得产生真实系统副作用"与"不得依赖宿主环境能力"。
 > 触发: 写测试, 加测试文件, 测试命名, 平台相关测试, monkeypatch, 副作用, 环境能力, 测试计划清单
 
 ### 每个测试文件头部 docstring 维护 "## 测试计划" 清单
@@ -24,8 +24,7 @@
   - **文件仍留在 `tests/` 下**: 基于 `__file__` 推导仓库根 / `ROOT` 常量的用例不受目录深度变化影响。
   - 拆分后仍超千行的桶**不在同一轮继续下拆**, 登记到计划「新桶超阈值 · 后续排期」留待后续排期
     (R2 起口径; 下拆仍按同一 move-only 机制, 只搬不改)。
-- **实证**: 2026-11-03 R1 拆了 10 个大型测试文件, R2 拆了其余 25 个(90 个分桶 + 20 个 support);
-  2 个超千行新桶按上条口径排期。档案 `memory-bank/tasks/26-11-03-test-big-file-split.md`,
+- **实证**: 2026-11-03 两轮拆分(90 个分桶 + 20 个 support)。档案 `memory-bank/tasks/26-11-03-test-big-file-split.md`,
   计划 `memory-bank/plans/26-11-02-2342-plan-big-file-split.html`。
 
 ### 文件名与被测模块对应
@@ -45,8 +44,8 @@
 
 - **触发**: 写任何涉及平台分支的测试。
 - **判别**: GitHub Actions 跑在 **Linux**, 而本项目以 **Windows** 为运行环境。
-  ❗**判据是"本地全量绿"不算数**: 2026-09-19 Linux CI 一次红了 3 条, 全是"Windows 全绿 / Linux 全红"型 ——
-  ①`shutil.rmtree` 在 POSIX 走 **fd 版实现**(传纯文件名 + `dir_fd`), 副作用记账器记到裸名字被判越界(76 条假阳性);
+  ❗**判据是"本地全量绿"不算数**(实测三例 "Windows 全绿 / Linux 红"型):
+  ①`shutil.rmtree` 在 POSIX 走 **fd 版实现**(`dir_fd`), 副作用记账器记到裸名字被判越界;
   ②`PlatformChannel("win32")` 里 `import winreg` 在 Linux 抛 `ModuleNotFoundError`, 而调用方只 catch `OSError`;
   ③`connect()` 真实连 `127.0.0.1:16585`, 是否抛异常取决于机器环境。
 - **处置**: 测试主体行为的是"**平台逻辑**"而非"当前真实平台", 一律**显式 monkeypatch**, 不要依赖运行环境。
@@ -120,10 +119,10 @@
   **档案 slug 唯一 + 索引同一 ID 只登记一次**(并行工作区各自立档会产出重复档案与重复条目, 而 dict 式解析会**静默覆盖**)/
   **`activeContext.md` 不得出现 `^- 2026-` 流水账纪要行** / skill 载体存在且 `AGENTS.md` 与
   `copilot-instructions.md` 均声明立档阈值并指向 skill;
-  另有 2026-09-22 起的一组**知识库目录化守卫**(索引 == 生成结果 / 索引↔目录双向一致 / 三行头元数据 / cap 策略 /
+  另有一组**知识库目录化守卫**(索引 == 生成结果 / 索引↔目录双向一致 / 三行头元数据 / cap 策略 /
   类名与文件名 / 无孤儿索引 / 存根合法 / pitfalls 条目三字段 / skill 脚本可 import), 检查器在
   `.agents/skills/memory-bank/scripts/check_kb_structure.py`, **进程内 import**(本项目测试禁止起子进程)。
-- **处置**: 改结构**必须同步这组文件**(红绿验证过: 幽灵任务与纪要回流两类违例都会失败)。
+- **处置**: 改结构**必须同步这组文件**。
 
 ### 测试期禁止真实系统副作用(会话级守卫 + 常驻 sidefx)
 
@@ -139,8 +138,7 @@
   却落成**真实目录**(实测 `islink=False`), 此时不存在"逃逸链接", 断言无意义;
   ③`test_file_access._dir_symlink_or_skip` 建链后补 `os.path.islink()` 复核(issue 26-09-29-2031) ——
   旧实现只 catch `OSError`, 本机 `os.symlink` 是**假成功**: 不抛异常但 `os.path.lexists(link)` 为 False
-  (**连普通目录都没建出来**, 比 ② 的"落成真实目录"更彻底), 两条端到端用例因此 **failed 而非 skip**,
-  直接卡死 `ship.commit` 的 `test.quick` 闸门。
+  (**连普通目录都没建出来**), 两条端到端用例因此 **failed 而非 skip**。
   ⚠ **建链类 helper 的通用形态**: `try: os.symlink(...) except OSError: skip` **不够** ——
   异常路径之外必须再判 `os.path.islink(link)`; 该 skip 的必须 skip, 不能落成断言红。
 - **处置**: **判据: 单跑通过 + 全量失败, 或本机失败但逻辑上看不出问题 ⇒ 先查环境能力,

@@ -13,8 +13,8 @@
   `files_map` 按 hash 返回文件列表(分组测试); `files_calls` 计数(断言不再全量拉文件列表); `add_error` 模拟重加失败。
 - **`sync_maindata(rid)` 忠实模拟 qB 增量语义**(内部 `_sync_rid` / `_sync_snapshot`, 返回 diff 字段 /
   `torrents_removed` / `full_update`; 用 `sync_calls` 计数而**不写 `calls`** —— 避免破坏既有调用序列断言)。
-- **种子控制方法齐全**(2026-09-13 补 `pause` / `resume`): 缺方法时 Web 命令执行路径会直接 `AttributeError` 暴露 ——
-  此前 Fake 缺这两个方法, 导致组级 / 单种子暂停开始命令在 Fake 环境不可端到端验证(只能测到路由与入队)。
+- **种子控制方法齐全**(`pause` / `resume`): 缺方法时 Web 命令执行路径会直接 `AttributeError` 暴露 ——
+  Fake 缺方法会导致组级 / 单种子暂停开始命令在 Fake 环境不可端到端验证(只能测到路由与入队)。
 - **记法约定**: `start` / `stop` / `recheck` / `reannounce` 记 `None`(**历史断言依赖, 勿改**),
   新增的 `pause` / `resume` 记 hash 列表(便于断言"整组 / 单种"作用范围)。
 
@@ -30,12 +30,12 @@
 - `FakeConfig`: 类属性默认**全关**(`grouping.enabled=False`, `add_episode_tags=AddEpisodeTagsConfig()` 等);
   测试按需覆盖实例属性。
 
-## 本地假 qB 服务(`FakeQbServer`, 2026-09-14 新增)
+## 本地假 qB 服务(`FakeQbServer`)
 
 - **`FakeQbServer(client=None, abort=False)`**: 标准库 `ThreadingHTTPServer`(线程)+ 随机回环端口,
   `with` 进入 / 退出保证回收; 数据来源是内部 `FakeClient`(**单一口径**), 服务端只做 HTTP 适配。
 - **用途**: 让测试用**真实** `qbittorrent-api` Client 走完整 HTTP 往返 —— 专门覆盖替身永远暴露不了的行为
-  (session / `trust_env` / 库内部重建 Session / rid 增量语义)。典型: `test_local_qb_service.py`(6 测)与
+  (session / `trust_env` / 库内部重建 Session / rid 增量语义)。典型: `test_local_qb_service.py` 与
   `test_ui.py::test_connect_failure_throttles_logging`。
 - **端点**: POST `auth/login`; HEAD 任意路径(库会先探测协议); GET `app/webapiVersion` / `app/version`;
   **路由分派不按方法区分读端点**(库对 `info` / `files` / `trackers` / `maindata` 用 POST,
