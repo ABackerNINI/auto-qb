@@ -31,7 +31,7 @@
 - HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(verify 与作废重派不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / brief 三形态各生成一次并断言含台账清单路径、增量 diff 取法、回报格式(落当前轮) / brief 三形态按 disposition 分化(fix 只含 fix / verify 含 fix+未裁决不含 drop / rereview 含全部)且带「修法:」 / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪)
 - ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(第二次 dispatch 建 r2, r1 inbox 原样) / kind 写入(review/rereview) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步
 - ReviewDispatchPreTest verify pre(临时真仓 + 本地 bare 当远端, 零网络): 远端未推进 PASS 且 verify.pre=pass / 落后远端 STOP / offline「无法核实」rc=0 且文案为「离线不算态翻转」不见「分支态翻转」并记 unverified / 派遣 offline -> 现在 remote 只打 note 不判翻转 / 本地态 ref 不存在 PASS / 态翻转(派遣 local -> 现在 remote) STOP / HEAD≠单上 head STOP / base_hash≠单上值 STOP; HEAD 与 base_hash 两个 STOP 用例断言 verify 仍为空、void 为 false
-- ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且 rc=1 / 判红原子写 void(无 .tmp 残留) / 缺 pre-<face>.txt = 该轮作废(void) 后 STOP 且文案含「作废」/ 判红优先于缺 pre 证据闸(越界+缺 pre 同时出现仍打印越界路径) / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
+- ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / 开工自检证据只认首行 PASS(pre-<face>.txt 首行 STOP / 空 / 读不出 按无效作废; 首行 无法核实 = 按 unverified 放行且 counts 能出数) / 缺 pre-<face>.txt = 该轮作废(void) 后 STOP 且文案含「作废」/ 判红优先于缺 pre 证据闸(越界+缺 pre 同时出现仍打印越界路径) / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
 """
 
 from __future__ import annotations
@@ -4039,7 +4039,8 @@ class ReviewDispatchPostTest(_DispatchFixture):
         self.assertIn("anomaly", proc.stdout)
         self.assertIn("分支态翻转", proc.stdout)
         self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("anomaly"))
-        self.assertFalse(self.ledger()["runs"]["r1"]["void"], "态翻转不是越界, 不写 void")
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"], "态翻转的轮不可信, 必须作废")
+        self.assertIn("已记 anomaly 并作废该轮", proc.stdout)
 
     def test_post_missing_pre_evidence_voids_run(self):
         # 纯缺开工自检证据(无越界): 该轮不可信 -> 作废(void), 不留"非 void 且无 post"的僵尸轮
@@ -4053,6 +4054,46 @@ class ReviewDispatchPostTest(_DispatchFixture):
         run = self.ledger()["runs"]["r1"]
         self.assertTrue(run["void"], "缺开工自检证据的轮必须作废")
         self.assertEqual(run["verify"], {})
+
+    def test_post_pre_evidence_stop_voids_run(self):
+        # reviewer 开工自检就 STOP: 首行 STOP 不是有效证据, 该轮作废(不能当有效轮计进 轮)
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text(
+            "STOP 落后远端 2 个提交\n", encoding="utf-8"
+        )
+        proc = self.post()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("开工自检为 STOP", proc.stdout)
+        self.assertIn("该轮作废", proc.stdout)
+        run = self.ledger()["runs"]["r1"]
+        self.assertTrue(run["void"])
+        self.assertEqual(run["verify"], {})
+
+    def test_post_pre_evidence_unverified_passes_as_unverified(self):
+        # 离线不算无效: 首行 无法核实 -> rc=0, 记 verify.post=unverified, 不 void; counts 能出数
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text(
+            "无法核实 ls-remote 失败\n", encoding="utf-8"
+        )
+        proc = self.post()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("离线未核实, 记 unverified", proc.stdout)
+        self.assertIn("无法核实", proc.stdout)
+        run = self.ledger()["runs"]["r1"]
+        self.assertFalse(run["void"], "离线不是无效轮, 不得作废")
+        self.assertTrue(run["verify"]["post"].startswith("unverified"))
+
+        counted = _run_handoff("counts", "--root", str(self.root))
+        self.assertEqual(counted.returncode, 0, counted.stdout + counted.stderr)
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 0/0 / 轮 1")
+
+    def test_post_pre_evidence_pass_first_line(self):
+        # 正例: 首行 PASS(后可跟说明)仍是有效证据
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text(
+            "PASS 三钉一致\n补充说明\n", encoding="utf-8"
+        )
+        proc = self.post()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"])
 
     def test_post_red_wins_over_missing_pre_evidence(self):
         # 越界与缺 pre 同时出现: 判红优先, 越界路径必须打印并落 void, 不能被缺 pre 短路吞掉

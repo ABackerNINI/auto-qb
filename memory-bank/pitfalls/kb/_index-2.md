@@ -1,7 +1,7 @@
 # kb — 知识库与协作纪律 · 卷 2/2
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `refs-rename.md` … `wrap-did-test-numbers.md`(共 16 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `refs-rename.md` … `wrap-did-test-numbers.md`(共 17 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
@@ -10,6 +10,7 @@
 |---|---|---|
 | [refs-rename.md](refs-rename.md) | 改文件名或移动文档后必须全仓查引用(坏链不会让任何测试失败); 生成型脚本写路径有两个必踩的坑; 认领链 `doc-refs` 是仓库根相对口径, 且双向是**对等义务**(报告/计划不进 doc-refs, 但基线切片/坑档/档案会被扫); 认领方件必须先落盘再回填 doc-refs, 新切片与新 `**Refs:**` 要同一笔写, 悬空/单向窗口都会被全量闸门扫红。 | 改名, 移动文档, 重命名, 生成索引, 写链接, 新写切片, 新写基线切片, 相对深度, relative_to, relpath, 认领链, doc-refs, Refs, 单向链, 双向闭环 |
 | [request-boundary.md](request-boundary.md) | 开工先判这一轮是"问答 / 只读"还是"执行任务" —— 把问答当执行任务去做, 是本仓库的**红线**。 | 用户提问, 想延伸排查, 想顺手入池 issue, 想顺手立档, 想 commit |
+| [review-check-after-fix.md](review-check-after-fix.md) | 评审发现先修后验: 引文校验大面积失配, 修掉的条目拿不到凭证 | review.check, 先修后验, 引文 REFUTE, 修数, 评审入账, findings 台账, 校验时机 |
 | [review-check-findings-placeholder.md](review-check-findings-placeholder.md) | review.check findings 内联 JSON 里的尖括号片段被命令引擎当占位符拒收 | review.check, findings, 内联 JSON, 占位符, 尖括号, STOP 残留, HTML 标签, 评审入账 |
 | [review-finding-claim-verify.md](review-finding-claim-verify.md) | review.check 只验「引文与源文件逐字一致」(±3 行邻近), 不验 claim 的事实性 —— reviewer 报「某行号失实」这类发现时, 引文合法但方向可能反了; 主会话采纳前必须实测目标行, 否则错向修复会被后续轮的回退校验连环背书, 三轮才纠出 | 评审发现行号, 引文过检, claim 事实性, 行号漂移修复, 回退校验背书, 评审发现采纳 |
 | [review-pack-count-vs-gate-count.md](review-pack-count-vs-gate-count.md) | review.pack 的 diff 统计与 review.trace 闸门实算口径不同(后者排除生成物/记账面), 批内混有生成物时声明行数必不等 —— 2026-11-11 起已根治: 锚点与逐笔实算收编 review_content 单点, pack「评审规模」= 闸门实算恒同源, trailer 行数照 pack 抄即可 | review.pack, review.trace, Review trailer, 声明行数, 实算, 生成物排除 |

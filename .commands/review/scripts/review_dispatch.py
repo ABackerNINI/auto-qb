@@ -24,8 +24,8 @@
       post: 同 pre 的 HEAD / base_hash; 必须传 --control-manifest(未传 STOP);
             控制面哈希比对前先剥掉本 run 的 verify.*(幂等); 四条判红条件任一命中即红 ->
             原子写 runs.<N>.void = true(判红后唯一允许的写入); 判红优先于开工自检证据闸
-            (越界清单不得被"缺 pre"短路吞掉); 缺 pre-<face>.txt = 该轮不可信, 同样作废(void)
-            后 STOP, 不留"非 void 且无 post"的僵尸轮;
+            (越界清单不得被"缺 pre"短路吞掉); 开工自检首行 STOP / 缺失 = 该轮不可信, 作废(void)
+            后 STOP; 首行 无法核实(离线) = 按 unverified 放行(counts 接受该态), 不留僵尸轮;
             探针三态翻转 -> 打 anomaly 交人工; 远端正常推进只打印; 判绿写 verify.<phase>。
       输出三态一行: PASS / STOP <原因> + <下一步> / 无法核实 <原因>。
       退出码: 0 通过(含无法核实) / 1 STOP(含判红与 anomaly) / 2 用法与环境错误。
@@ -592,7 +592,10 @@ def _dispatch_text(
         "```",
         check_cmd,
         "```",
-        "- 先跑它, 把结果写进 `pre-<face>.txt`; 输出 STOP 就停手回报, 不要开始审读。",
+        "- 先跑它, 把结果的**首行**写进 `pre-<face>.txt`: 只有 PASS 开头才算有效开工证据。",
+        "- **STOP / 无法核实 也必须写进该文件首行** —— 它是 post 判定本轮有效性的唯一证据。",
+        "- STOP = 该轮作废重派; 无法核实(离线) = 按 unverified 放行, 仍可交件。",
+        "- 输出 STOP 就停手回报, 不要开始审读。",
     ]
     return "\n".join(lines) + "\n"
 
@@ -750,6 +753,28 @@ def _record_void(ledger: dict, ledger_path: Path, run: dict) -> None:
         return
     run["void"] = True
     _write_ledger(ledger_path, ledger)
+
+
+def _pre_evidence(path: Path) -> tuple[str, str]:
+    """读 pre-<face>.txt 首行: 只有 PASS 开头才算有效开工证据。
+
+    返回 (state, first_line): pass / stop / unverified / missing。
+    STOP、空文件、读不出、其他文本 -> 该轮不可信(missing/stop 由调用方作废);
+    无法核实(离线)单独成态, 调用方按 unverified 放行(全线口径"离线继续评")。
+    """
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            raw = fh.readline()
+    except OSError:
+        return "missing", ""
+    line = raw.strip().lstrip("\ufeff")
+    if line.startswith("PASS"):
+        return "pass", line
+    if line.startswith("STOP"):
+        return "stop", line
+    if line.startswith("无法核实"):
+        return "unverified", line
+    return "missing", line
 
 
 def _post_state(run: dict) -> str:
@@ -969,43 +994,59 @@ def cmd_verify_post(
             "停手并打印增量路径交用户裁决, 再 review.dispatch 开新 r<M+1> 重派",
         )
 
-    # 缺开工自检证据 = 该轮不可信: 同样作废, 不留下"非 void 且无 post"的僵尸轮
-    # (否则 counts 对任一非 void 缺 post 的轮恒拒出, 而 verify 只认最大轮, 本批永久出不了五值)。
+    # 开工自检证据必须"真的 PASS": 只判文件存在会把 reviewer 开工就 STOP 的轮当有效轮。
+    # STOP / 缺文件 / 空文件 / 读不出 -> 该轮不可信, 作废(否则 counts 恒拒出, 本批永久出不了五值)。
+    # 无法核实(离线)不算无效: 全线口径是"离线继续评", 按 unverified 放行(counts 本就接受该态)。
+    pre_unverified = False
     for face in _faces_of(pins or {}):
         evidence = batch_dir / run_key / "inbox" / f"pre-{face}.txt"
-        if not evidence.is_file():
-            _record_void(ledger, ledger_path, run)
-            return _stop(
-                f"缺开工自检证据({evidence.name}), 该轮作废",
-                "用 review.dispatch 开新轮重派",
-            )
+        state, first_line = _pre_evidence(evidence)
+        if state == "pass":
+            continue
+        if state == "unverified":
+            pre_unverified = True
+            continue
+        _record_void(ledger, ledger_path, run)
+        if state == "stop":
+            reason = f"开工自检为 STOP({_flat(first_line)}), 该轮作废"
+        else:
+            reason = f"缺开工自检证据({evidence.name}), 该轮作废"
+        return _stop(reason, "用 review.dispatch 开新轮重派")
 
     probe, tip, reason = _probe(root, pins["BRANCH"])
-    if probe == "offline":
+    if probe != "offline":
+        pinned = pins["PROBE"]
+        if pinned in ("remote", "local") and probe != pinned:
+            _record_state(ledger, ledger_path, run, "post", "anomaly")
+            _record_void(ledger, ledger_path, run)  # 该轮不可信: 不留"非 void 且 post≠pass"的僵尸轮
+            print(f"anomaly: 分支态翻转 派遣时 {pinned} -> 现在 {probe}(交人工, 不按翻转后路径 sync)")
+            return _stop(
+                f"分支态翻转({pinned} -> {probe}), 已记 anomaly 并作废该轮",
+                "人工核对分支/远端后 review.dispatch 开新轮",
+            )
+        if pinned == "offline":
+            print(f"[note] 派遣时探针失败(offline), 现在可判为 {probe}; 按现态核验")
+        if probe == "remote":
+            proc = _git(root, "rev-list", "--count", f"HEAD..{tip}")
+            if proc.returncode == 0:
+                behind = int(proc.stdout.decode("ascii", "replace").strip() or "0")
+                if behind > 0:
+                    print(
+                        f"[warn] 远端正常推进 {behind} 个提交(tip {tip[:12]}): 只报告, 不判红; "
+                        "按旧规程另行 sync"
+                    )
+            else:
+                print(f"[warn] 远端 tip {tip[:12]} 本地缺对象: 只报告不可比, 不判红")
+
+    # 三态对齐: 探针离线 或 开工自检首行为「无法核实」-> 判绿但记 unverified(不是 void)
+    if probe == "offline" or pre_unverified:
         _record_state(ledger, ledger_path, run, "post", "unverified")
-        print(f"无法核实 ls-remote 失败({reason}); 派遣时记录 {pins['PROBE']}, 放行")
-        return 0
-    pinned = pins["PROBE"]
-    if pinned in ("remote", "local") and probe != pinned:
-        _record_state(ledger, ledger_path, run, "post", "anomaly")
-        print(f"anomaly: 分支态翻转 派遣时 {pinned} -> 现在 {probe}(交人工, 不按翻转后路径 sync)")
-        return _stop(
-            f"分支态翻转({pinned} -> {probe}), 已记 anomaly",
-            "人工核对分支/远端后 review.dispatch 开新轮",
-        )
-    if pinned == "offline":
-        print(f"[note] 派遣时探针失败(offline), 现在可判为 {probe}; 按现态核验")
-    if probe == "remote":
-        proc = _git(root, "rev-list", "--count", f"HEAD..{tip}")
-        if proc.returncode == 0:
-            behind = int(proc.stdout.decode("ascii", "replace").strip() or "0")
-            if behind > 0:
-                print(
-                    f"[warn] 远端正常推进 {behind} 个提交(tip {tip[:12]}): 只报告, 不判红; "
-                    "按旧规程另行 sync"
-                )
+        print("[note] 离线未核实, 记 unverified")
+        if probe == "offline":
+            print(f"无法核实 ls-remote 失败({reason}); 派遣时记录 {pins['PROBE']}, 放行")
         else:
-            print(f"[warn] 远端 tip {tip[:12]} 本地缺对象: 只报告不可比, 不判红")
+            print("无法核实 开工自检首行为无法核实(离线), 本相位按 unverified 放行")
+        return 0
 
     _record_state(ledger, ledger_path, run, "post", "pass")
     print("PASS")
