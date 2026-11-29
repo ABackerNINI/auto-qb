@@ -13,7 +13,7 @@
 
 1. **省心保种** — 按 tracker 自动加删站点标签/分类、相似标签清理、自动集数标签; HR 自动打标 (义务了结前含转移种) + 站点清单在线核实。
 2. **辅种安全** — 指向相同文件的种子按 (save_path, 文件列表) 自动归组; 缺文件 / 大小不一致 / 下载冲突时**整组暂停**, 防止误传垃圾数据被站点封号。
-3. **灵活自动化** — 规则引擎: 5 种触发时机 × 13 种筛选条件 × 12 种动作 (2026-11-08 实测), 去重/冷却/断点续跑/错误控制齐备。
+3. **灵活自动化** — 规则引擎: 5 种触发时机 × 13 种筛选条件 × 12 种动作, 去重/冷却/断点续跑/错误控制齐备。
 4. **智能限速** — tracker 级单种限速 + 规则动作限速 + 基于流量历史 (Traffic Monitor 数据源, 可配) 的全局限速曲线, 到量自动降速。
 5. **可视可控** — 内置 Web UI (辅种分组视图、组级控制、搜索、H&R 栏、图形化配置编辑) + `--tray` 托盘常驻 + 桌面通知。
 6. **安全第一** — 高风险动作 (跳检/强制汇报/移动) 默认关闭; `--dry-run` 试运行; 启动全量配置校验。
@@ -40,7 +40,7 @@
 ## 技术栈与运行依赖
 
 - **Python 3.12+** (类型注解, dataclass; CI 矩阵 3.12/3.13)。
-- **核心依赖 10 个, 全 `==` 精确锁定** (升级: 改 pyproject 再 `uv lock --upgrade`): `qbittorrent-api` (qB WebUI 客户端), `PyYAML` (`yaml.BaseLoader` 全字符串解析), `ruamel.yaml` (配置往返保留注释), `filelock` (单实例锁), `fastapi`+`uvicorn` (WebUI server), `httpx`; `--tray` 分支另加载 `customtkinter`+`pystray`+`Pillow`。桌面通知零第三方依赖 (win=PowerShell WinRT toast / linux=notify-send / darwin=osascript)。
+- **核心依赖全 `==` 精确锁定** (升级: 改 pyproject 再 `uv lock --upgrade`): `qbittorrent-api` (qB WebUI 客户端), `PyYAML` (`yaml.BaseLoader` 全字符串解析), `ruamel.yaml` (配置往返保留注释), `filelock` (单实例锁), `fastapi`+`uvicorn` (WebUI server), `httpx`; `--tray` 分支另加载 `customtkinter`+`pystray`+`Pillow`。桌面通知零第三方依赖 (win=PowerShell WinRT toast / linux=notify-send / darwin=osascript)。
 - **配置键权威**: `src/auto_qb/config/schema/` 与 `config.validation` 的 `validate_config` (fail-fast 聚合报错) — 键语义问 schema/代码, 不问文档。
 
 ## 环境约束
@@ -48,7 +48,7 @@
 - 依赖管理统一 **uv** (pyproject.toml PEP 621 + uv.lock 全量锁); 依赖变更后 `commands run env.sync` 重建 .venv 并 editable 安装。
 - 入口 `python src/auto-qb.py [CONFIG]` (兼容入口) / `python -m auto_qb` / `uv run auto-qb`; 运行模式: 正常 tick 循环 / `--dry-run` (写操作只打日志) / `--tray` (主循环入后台线程, UI 线程轮询只读快照, 单实例锁 + localhost IPC 双开唤起) / `--export-yaml` (从现有种子生成配置模板, `--only-missing` 只导未配置站点, 不进主循环)。
 - 项目命令 (测试/格式化/真机跑/提交) 一律走 commands 引擎按 task id, 单点见根 [AGENTS.md](../AGENTS.md)「命令」节; 测试口径与基线数字 → [testing/baseline.md](testing/baseline.md) (勿手抄)。
-- 一切"用完就扔"的临时产物放 `R:/Temp/auto-qb/<用途>/`(环境2 经共享挂载 `Z:/R/Temp/auto-qb/<用途>/`, 同一物理内存盘, 26-11-28); 跑测试的 TMPDIR 有自举守卫与判据 (见 [pitfalls/testing/tmpdir.md](pitfalls/testing/tmpdir.md)); 长期归档走 `D:/Projects/_archive/`; R 盘不支持符号链接, 且 Z:\R 共享挂载上 junction 不可建(需本地 NTFS 卷, 26-11-28 探针实证) —— 依赖重解析点的工具别放内存盘。
+- 一切"用完就扔"的临时产物放 `R:/Temp/auto-qb/<用途>/`(环境2 经共享挂载 `Z:/R/Temp/auto-qb/<用途>/`, 同一物理内存盘); 跑测试的 TMPDIR 有自举守卫与判据 (见 [pitfalls/testing/tmpdir.md](pitfalls/testing/tmpdir.md)); 长期归档走 `D:/Projects/_archive/`; R 盘不支持符号链接, 且 Z:\R 共享挂载上 junction 不可建(需本地 NTFS 卷) —— 依赖重解析点的工具别放内存盘。
 - Windows 磁盘文件检查走 `\\?\` 长路径前缀 (`utils.add_long_path_prefix_for_win`); 平台相关测试必须 monkeypatch 固定 `sys.platform`。
 - 已实测 qB: 5.2.3 (qB 5.0+ Web API 语义变化见 [pitfalls/backend/qb-api.md](pitfalls/backend/qb-api.md))。
 

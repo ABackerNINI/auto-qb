@@ -17,4 +17,4 @@
 | **建件 / 翻状态 / 改版 / 收尾** | 命令化: `kb.new <族>` · `kb.status` · `kb.bump` · `kb.wrap` —— 口径见 [conventions/doc-forms.md](conventions/doc-forms.md)「创建/更新方式」 |
 
 > 黄金法则: 单点在根 [AGENTS.md](../AGENTS.md); 常用命令: 单点在 commands skill(`.agents/skills/commands/SKILL.md`), 本文件不复述。
-> 生成索引只剩 pitfalls 一族(`commands run kb.index` 重建, 不要手改); 新增坑档后重跑 `commands run kb.index`。
+> 生成索引只剩 pitfalls 一族(`commands run kb.index` 重建, 新增坑档后重跑, 不要手改)。
