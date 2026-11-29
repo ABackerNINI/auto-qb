@@ -2,7 +2,7 @@
 
 **Status:** Done
 **Added:** 2026-11-28
-**Updated:** 2026-11-28
+**Updated:** 2026-11-29
 **Summary:** AGENTS.md 7984→4568 字符(-43%)落地; 瘦身口径沉淀为通用 skill agent-docs; 4 处锚点回写+双向回验; 评审两轮 9 发现 8 修 1 入池
 **Topics:** docs-agents-md-slim
 **Refs:** memory-bank/plans/26-11-28-1705-plan-agents-md-slim.html
@@ -50,3 +50,6 @@ AGENTS.md 瘦身这一轮怎么做的(计划/施工/评审/收尾全链路), 以
 ### R0 · 立档 (2026-11-28)
 
 grilling 三轮出计划件与新稿附件; 用户四轮审核意见(commands 前移/删复述清单/冷启动自含/装饰三分类)全部吸收; 批准后施工: AGENTS.md 7984→4568(LF 归一), 4 处锚点回写全验绿, doc.caps 全项 PASS, test.full 全绿(见 kb.baseline); 评审两轮 T9/P9/修8/入池1 零 actionable; 新坑档 write-tool-crlf-char-cap(Write 工具 CRLF+read_text 口径漂移); 新 skill agent-docs(2915 字符, 已注册); issue 26-11-28-1931(SKILL_CAPS 缺 agent-docs 条目)入池待裁决。踩已记坑一处(wrap-did-test-numbers 复发+1: 档案/切片手抄测试数字, WARN 在眼前未当约束执行), 已改「全绿(见 kb.baseline)」。交付动作走 AGENTS.md「提交/PR」触发词口径。
+
+- 2026-11-29 19:02 复核瘦身计划验收证据后将 26-11-28-1705 翻 Done: AGENTS.md 与附件逐字一致(4568/8000), 施工提交 800fbb21 与全量测试基线 26-11-28-2000 在盘
+- review: 计划状态批首轮 F1(minor, §05 下一步文案与 Done 矛盾)已修; 引文校验通过; kb.check/doc.links/ship.gate 全绿; 增量自查闭合
