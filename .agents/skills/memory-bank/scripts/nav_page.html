@@ -479,6 +479,18 @@
   /* 批量菜单计数后缀 (拍板 D12): 「动词 + 灰色 N」—— 用户点动作前就能看到作用面是 N 件 (防误伤) */
   .ctxitem .n { color: var(--faint); font-size: 11px; margin-left: 7px; }
 
+  /* 复制反馈 toast (2026-11-29): 非模态, 不抢焦点 / 不吃点击; z 序压右键菜单但让错误遮罩仍盖住;
+     连发靠 showToast 先清旧 timer, 防旧复位提前收掉新反馈。 */
+  .toast[hidden] { display: none; }
+  .toast {
+    position: fixed; right: 18px; bottom: 18px; z-index: 45;
+    max-width: calc(100vw - 36px);
+    background: var(--paper-3); border: 1px solid rgba(86,200,215,.45); border-left: 3px solid var(--cyan);
+    border-radius: 6px; padding: 8px 12px; font: 12px var(--sans); color: var(--ink);
+    box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none;
+  }
+  .toast.err { border-color: rgba(226,165,90,.55); border-left-color: var(--amber); color: var(--amber); }
+
   /* ============ 视图 A: 详情抽屉 ============ */
   .drawer {
     position: fixed; top: 0; right: -430px; width: 420px; height: 100%; z-index: 30;
@@ -869,6 +881,9 @@
 
 <!-- 右键菜单 (台账行): 跟随光标, 点空白 / Esc / 滚动 / 切视图即收 -->
 <div class="ctxmenu" id="ctxMenu" hidden></div>
+
+<!-- 复制反馈 toast: showToast 单点写文案 / 2s 自动收, role=status 让读屏播报 -->
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <!-- 全屏关系图层: 抽屉 420px 放不下全库泳道, 展开后同一组件换大画布 (Esc / 关闭按钮退出) -->
 <div class="gstage" id="gStage" hidden>
@@ -1779,29 +1794,51 @@ function closeCtx() {
   const m = $("ctxMenu");
   if (m && !m.hidden) { m.hidden = true; m.innerHTML = ""; }
 }
-/* 剪贴板低层: navigator.clipboard 优先, 非安全上下文 / file:// 降级 execCommand (静默) */
+/* 剪贴板低层: navigator.clipboard 优先, 非安全上下文 / file:// 降级 execCommand。
+   返回 Promise<boolean> —— 调用方据此给真反馈, 失败不谎报成功 (原静默版无此信息)。 */
 function copyText(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).catch(() => { /* 非安全上下文 / 无权限: 静默 */ });
-    return;
+    return navigator.clipboard.writeText(text).then(() => true).catch(() => false);
   }
   try {
     const ta = document.createElement("textarea");
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand("copy");
+    const ok = document.execCommand("copy");
     document.body.removeChild(ta);
-  } catch (e) { /* 静默降级 */ }
+    return Promise.resolve(!!ok);
+  } catch (e) { return Promise.resolve(false); }
+}
+/* 复制反馈 toast (2026-11-29): 非模态, 2s 自动收; 连发先清旧 timer, 免得旧复位盖掉新反馈 */
+const TOAST_MS = 2000;
+function showToast(msg, isErr) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.toggle("err", !!isErr);
+  t.hidden = false;
+  if (t._timer) { clearTimeout(t._timer); t._timer = null; }
+  t._timer = setTimeout(() => {
+    t.hidden = true;
+    t.textContent = "";
+    t.classList.remove("err");
+    t._timer = null;
+  }, TOAST_MS);
 }
 /* 复制仓库路径: 单条一行; 批量 (拍板 D8) 每行一个, 顺序 = 主表当前可见序,
-   被筛选掉但仍在选区的行按 DATA.items 全量序追加在后 */
+   被筛选掉但仍在选区的行按 DATA.items 全量序追加在后。复制结果统一由 toast 反馈。 */
 function copyPaths(links) {
-  if (links.length === 1) return copyText("memory-bank/" + links[0]);
-  const visSet = new Set(aFiltered().map(i => i.link));
-  const order = aFiltered().map(i => i.link).concat(DATA.items.map(i => i.link).filter(l => !visSet.has(l)));
-  const want = new Set(links);
-  copyText(order.filter(l => want.has(l)).map(l => "memory-bank/" + l).join("\n"));
+  let text;
+  if (links.length === 1) {
+    text = "memory-bank/" + links[0];
+  } else {
+    const visSet = new Set(aFiltered().map(i => i.link));
+    const order = aFiltered().map(i => i.link).concat(DATA.items.map(i => i.link).filter(l => !visSet.has(l)));
+    const want = new Set(links);
+    text = order.filter(l => want.has(l)).map(l => "memory-bank/" + l).join("\n");
+  }
+  copyText(text).then(ok => showToast(
+    ok ? "已复制 " + links.length + " 条仓库路径" : "复制失败, 请检查剪贴板权限", !ok));
 }
 /* 打开原文: 逐个 window.open; 批量 >5 先原生 confirm 二次确认 (拍板 D7/D14, 取消则不动)。
    被浏览器弹窗拦截的 open 返回 null (2026-10-31 验收反馈: 静默失效用户无从知晓) ——

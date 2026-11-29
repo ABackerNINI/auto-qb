@@ -56,6 +56,7 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_working_zone_collapse_toggle: 工作专区折叠按钮 (原生 button / aria-expanded + aria-controls / 折叠箭头) 切换主体可见性并持久化 (mb-nav-working-collapsed), 折叠不重建 innerHTML 保焦点 (node 回放真实 JS)
 - test_ctx_menu_working_batch: 右键「加入/移出正在处理」data-act=working + 冻结 links 快照 + 批量文案带 N + toggleWorkingBatch 幂等 + saveWorking 落盘 + 移出按钮早退不误开抽屉 (node 回放真实 JS)
 - test_ctx_working_add_copies_paths: 右键「加入正在处理」顺带复制仓库路径 —— 仅加入方向复制 (全达态「移出」不复制), 复用 copyPaths 快照全量, 其他动作零副作用 (node 回放真实分发体)
+- test_copy_path_toast: 复制仓库路径给非模态 toast 反馈 —— 成功/剪贴板拒绝双态真实文案, 低层 copyText 返 Promise<boolean> 不谎报, 连发清旧 timer + 2s 自动收 (node 回放真实三函数体)
 - test_do_pull_three_states_distinct: 拉取成功三态按 kind 切不同短文案 (up-to-date/fast-forward/ahead-only) + 3000ms 复位 + 连点清旧 timer, 失败仍 showError (node 回放真实 doPull)
 """
 
@@ -958,6 +959,116 @@ def test_ctx_working_add_copies_paths(tmp_path) -> None:
     assert got.get("working/a.md+b.md") == "work:a.md,b.md|close", f"移出方向不得复制: {got}"
     assert got.get("working/a.md") == "work:a.md,b.md|copy:a.md,b.md|close", (f"混合态菜单是加入: 复制整份快照, 不筛掉已达态成员: {got}")
     assert got.get("pin/") == "pin:a.md|close", f"其他动作零副作用: {got}"
+
+
+def test_copy_path_toast(tmp_path) -> None:
+    """复制反馈 toast (用户 2026-11-29): 右键加入正在处理 / 独立「复制仓库路径」两条入口都走
+    copyPaths 单点, 成功给「已复制 N 条仓库路径」, 剪贴板拒绝给失败提示 —— 低层 copyText 返
+    Promise<boolean>, 不再静默却谎报成功; 连发先清旧 timer, 2s 自动收; node 回放真实函数体。"""
+    text = SHELL.read_text(encoding="utf-8")
+    elem = re.search(r'<div class="toast" id="toast"[^>]*>', text)
+    assert elem, "壳里缺 #toast 反馈节点"
+    assert 'role="status"' in elem.group(0) and 'aria-live="polite"' in elem.group(0), "读屏播报属性缺失"
+    assert "hidden" in elem.group(0), "toast 出厂须隐藏"
+    css = _shell_css()
+    assert ".toast[hidden] { display: none; }" in css, "缺 [hidden] 兜底 (display 会盖 UA 隐藏)"
+    toast_rule = re.search(r"\.toast\s*\{([^}]*)\}", css)
+    assert toast_rule and "pointer-events: none" in toast_rule.group(1), "toast 不得吃点击"
+    z = {
+        ".ctxmenu": int(re.search(r"z-index:\s*(\d+)", _rule(css, ".ctxmenu")).group(1)),
+        ".toast": int(re.search(r"z-index:\s*(\d+)", toast_rule.group(1)).group(1)),
+        ".overlay": int(re.search(r"z-index:\s*(\d+)", _rule(css, ".overlay")).group(1)),
+    }
+    assert z[".ctxmenu"] < z[".toast"] < z[".overlay"], f"toast 须压右键菜单且让错误遮罩盖住: {z}"
+    ms = re.search(r"const TOAST_MS = (\d+);", text)
+    assert ms and int(ms.group(1)) > 0, "缺 toast 自动收时长常量"
+    ct = _shell_fn(text, "copyText")
+    assert "return navigator.clipboard.writeText(text).then" in ct and "return Promise.resolve(" in ct, (
+        "copyText 须双链路都返 Promise<boolean> (否则 toast 无从判真成功)"
+    )
+    assert "document.execCommand" in ct, "execCommand 降级链路被摘了"
+    st = _shell_fn(text, "showToast")
+    assert "clearTimeout(t._timer)" in st and "setTimeout(" in st and "TOAST_MS" in st, "连发清旧 timer / 自动收缺一"
+    cp = _shell_fn(text, "copyPaths")
+    assert "copyText(text).then(" in cp and "showToast(" in cp, "复制结果未接 toast"
+    assert '"已复制 " + links.length + " 条仓库路径"' in cp and "复制失败" in cp, "成功/失败文案锚点漂移"
+    dispatch = re.search(r'\$\("ctxMenu"\)\.addEventListener\("click", e => \{(.*?)\n  \}\);', text, re.S)
+    assert dispatch and dispatch.group(1).count("copyPaths(links)") == 2, (
+        "两条入口 (加入正在处理 / 独立复制项) 都必须走 copyPaths 单点才有反馈"
+    )
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 不在 PATH (与仓库其余 JS 守阵同口径)")
+    probe = tmp_path / "copy_toast_probe.js"
+    probe.write_text(
+        "const logs = [];\n"
+        "const timers = [];\n"
+        "let seq = 0;\n"
+        "function setTimeout(fn, ms) { const id = ++seq; timers.push({ id, fn, ms }); logs.push('set:' + ms); return id; }\n"
+        "function clearTimeout(id) { logs.push('clear:' + id); const i = timers.findIndex(t => t.id === id); "
+        "if (i >= 0) timers.splice(i, 1); }\n"
+        "function fire() { const t = timers.shift(); if (t) t.fn(); }\n"
+        "const cls = new Set();\n"
+        "const toast = { textContent: '', hidden: true, _timer: null, classList: {\n"
+        "  toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); },\n"
+        "  remove: n => cls.delete(n), contains: n => cls.has(n) } };\n"
+        "const els = { toast };\n"
+        "function $(id) { return els[id]; }\n"
+        "let clipMode = 'ok';\n"
+        "let clipText = '';\n"
+        "let clipboard = null;\n"
+        "const navigator = { get clipboard() { return clipboard; } };\n"
+        "const ta = { value: '', select() {} };\n"
+        "const document = { createElement: () => ta, body: { appendChild() {}, removeChild() {} }, "
+        "execCommand: () => clipMode === 'exec-ok' };\n"
+        "const DATA = { items: [{ link: 'a.md' }, { link: 'b.md' }, { link: 'c.md' }] };\n"
+        "function aFiltered() { return DATA.items.map(i => ({ link: i.link })); }\n"
+        "function copyText(text) {" + _shell_fn(text, "copyText") + "\n}\n"
+        "const TOAST_MS = " + ms.group(1) + ";\n"
+        "function showToast(msg, isErr) {" + _shell_fn(text, "showToast") + "\n}\n"
+        "function copyPaths(links) {" + _shell_fn(text, "copyPaths") + "\n}\n"
+        "const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };\n"
+        "(async () => {\n"
+        "  clipboard = { writeText: t => { clipText = t; return clipMode === 'ok' "
+        "? Promise.resolve() : Promise.reject(new Error('denied')); } };\n"
+        "  copyPaths(['a.md']); await flush();\n"
+        "  console.log('single=' + [toast.hidden, toast.textContent, cls.has('err'), clipText].join('|'));\n"
+        "  copyPaths(['b.md', 'a.md']); await flush();\n"
+        "  console.log('batch=' + [toast.hidden, toast.textContent, cls.has('err'), JSON.stringify(clipText)].join('|'));\n"
+        "  clipMode = 'fail';\n"
+        "  copyPaths(['c.md']); await flush();\n"
+        "  console.log('fail=' + [toast.hidden, toast.textContent, cls.has('err')].join('|'));\n"
+        "  clipMode = 'ok';\n"
+        "  copyPaths(['a.md']); await flush();\n"
+        "  copyPaths(['b.md']); await flush();\n"
+        "  console.log('repeat=' + [logs.filter(x => x.startsWith('clear:')).length, timers.length, "
+        "toast.textContent].join('|'));\n"
+        "  fire();\n"
+        "  console.log('expire=' + [toast.hidden, JSON.stringify(toast.textContent), cls.has('err')].join('|'));\n"
+        "  clipboard = null; clipMode = 'exec-ok';\n"
+        "  copyPaths(['a.md']); await flush();\n"
+        "  console.log('exec=' + [toast.textContent, cls.has('err')].join('|'));\n"
+        "})();\n",
+        encoding="utf-8",
+    )
+    out = subprocess.run(
+        [node, str(probe)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=NODE_PROBE_TIMEOUT,
+    )
+    assert out.returncode == 0, out.stderr
+    got = dict(line.split("=", 1) for line in out.stdout.strip().splitlines())
+    assert got.get("single") == "false|已复制 1 条仓库路径|false|memory-bank/a.md", f"单条成功: {got}"
+    assert got.get("batch"
+                  ) == ("false|已复制 2 条仓库路径|false|\"memory-bank/a.md\\nmemory-bank/b.md\""), f"批量按可见序 + 每行一个: {got}"
+    assert got.get("fail") == "false|复制失败, 请检查剪贴板权限|true", f"拒绝不得谎报成功: {got}"
+    assert got.get("repeat") == "4|1|已复制 1 条仓库路径", f"连发须清旧 timer: {got}"
+    assert got.get("expire") == "true|\"\"|false", f"2s 后须收干净: {got}"
+    assert got.get("exec") == "已复制 1 条仓库路径|false", f"execCommand 降级也须给成功反馈: {got}"
 
 
 # --------------------------------------------------------------------------- 拉取三态反馈 (26-11-26)
