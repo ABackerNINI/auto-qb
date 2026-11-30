@@ -4,6 +4,13 @@
 > 触发: 输出乱码, 乱码, 中文变问号, U+FFFD, 子进程 stdout, cp936, GBK, PYTHONIOENCODING, 引擎打印外部输出, 包装脚本, 命令行工具输出, UnicodeDecodeError, subprocess text=True, node 输出, encoding, 引擎自身 stdout, run.py 打印, 管道输出, 部分终端乱码, reconfigure, _utf8_self_stdio, PowerShell 捕获, Console.OutputEncoding, -NoProfile, AI 工具终端乱码, chcp 无效, 鍒涘缓, ConPTY, 大输出落盘, persisted output, 预览乱码, outputLimit, 截断点, 30KB, 块缓冲, line_buffering, flush, 输出滞留, 常驻服务无输出, 看不到 log, 无输出, netstat, 表头本地化, 解析恒 0, 探针假 0, 外部命令表头, 测量脚本零值自检, 重定向, UTF-16, Out-File, cmd 转发, FF FE
 **Refs:** memory-bank/tasks/26-11-07-test-legacy-review4-scripts-fix.md, memory-bank/tasks/26-11-12-backend-stale-ref-utf8-pin.md, memory-bank/issues/26-11-23-0012-bug-port-kill-gbk-mojibake.html
 
+## 测试探针变体: 判红证据用中文 → 裸跑恒红(2026-12-01 补)
+
+- **触发**: `test_commit.py::test_post_rebase_rerun_scans_remote_merged_kb` 裸 `uv run pytest` 必红, 走 `commands run test.one` 全绿 —— 后者给子进程环境注入 UTF-8, 前者没有。
+- **机制**: 闸门探针按 cp936 输出 `日期在未来`, `_pipeline.run_capture` 固定 `encoding="utf-8", errors="replace"` 解码 → U+FFFD; 闸门判红路径与退出码都正常, 坏的只是断言要读的那行证据。
+- **处置**: 探针判红标记改 ASCII(`FUTURE_DATE`), 断言同步; `run_capture` 的 UTF-8 契约与真实闸门的中文输出不在本批范围。
+- **复发**: +1; 最近 (2026-12-01, 该用例): 为什么没命中 —— 坑档早记了「按码页出 / 按 UTF-8 解」, 但写测试时只看 `commands run` 的绿环境, 没把裸跑/CI 纳入判据, 把环境依赖写进了中文断言。
+
 ## 反向: 非 Python 子进程输出是 UTF-8, 别用 `text=True` 让 locale 去猜
 
 - **触发**: 在测试或工具里 `subprocess.run(["node", ...], capture_output=True, text=True)`(2026-09-24 实测:

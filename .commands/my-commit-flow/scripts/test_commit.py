@@ -727,7 +727,7 @@ def test_post_rebase_rerun_scans_remote_merged_kb(repo, tmp_path, monkeypatch, c
         "with open('.git/gate_args.txt', 'a', encoding='utf-8') as fh:\n"  # .git 下不弄脏工作树
         "    fh.write(' '.join(args) + '\\n')\n"
         "if target in args:\n"
-        "    print(f'{target}: 日期在未来')\n"
+        "    print(f'{target}: FUTURE_DATE')\n"  # ASCII 标记: 子进程 stdout 编码随环境变, 中文判据会假红
         "    sys.exit(2)\n",
         encoding="utf-8",
     )
@@ -762,7 +762,7 @@ def test_post_rebase_rerun_scans_remote_merged_kb(repo, tmp_path, monkeypatch, c
     assert "26-11-09-0700-plan-x.html" in rounds[1]  # 复跑扩面: 不产生本地 diff 的远部件也在展开面里
     assert "26-11-09-0650-local.html" in rounds[1]  # 本批改动没被挤掉
     assert "推送未完成: 闸门「kb 闸门」未过(合并远端后复跑" in out
-    assert "日期在未来" in out  # 判红证据(复跑那一轮真的扫到了远端文件)
+    assert "FUTURE_DATE" in out  # 判红证据(复跑那一轮真的扫到了远端文件)
 
 
 def test_post_rebase_rerun_scans_non_kb_html(repo, tmp_path, monkeypatch, capsys):
