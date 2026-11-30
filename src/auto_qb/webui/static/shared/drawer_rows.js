@@ -254,7 +254,8 @@ Object.assign(window.AQB_DRAWER.methods, {
         addr: `${x.ip || "?"}${x.port ? ":" + x.port : ""}`,
         client: x.client || "—",
         flags: x.flags || "—",
-        progress: Math.round((x.progress || 0) * 100),
+        /* 与 07/08/09 同取 reg.peers 的 qB 截断口径(0.998 -> 99.8, 不四舍五入成 100) */
+        progress: window.AQB_DRAWER_TPL_REG.peers.progressPct(x.progress),
         dlspeed: this.fmtSpeedOrDash(x.dlspeed || 0) || "—",  // 抽屉 peers 表保留"—"
         upspeed: this.fmtSpeedOrDash(x.upspeed || 0) || "—",
         downloaded: this.fmtSizeOrDash(x.downloaded || 0) || "—",

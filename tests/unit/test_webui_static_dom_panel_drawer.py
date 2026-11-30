@@ -21,6 +21,7 @@
 - test_frontend_drawer_groups_shows_views: 辅种页/追剧页支持种子详情面板守阵(计划 26-10-08-1217) —— 可见性单点 drawerVisible 与打开单点 openTorrentDrawer 一律只挡主内容页(形态/视图分叉收归页面级, 此前辅种/追剧页调用 openTorrentDrawer 静默失效: 右键菜单项早已渲染且 hash 正确却点了没反应)+ 两处成员行(辅种明细/追剧集明细)必须有 @dblclick 打开入口(与种子页同款)+ 键盘光标链 _kbRows 纳入展开的成员行(辅种的组下成员/追剧的集下成员, 兑现原注释「成员行 vNext」—— 不在链上则 ↑↓ 走不到、Alt+1~5 解析不出目标)+ 跟随 _kbFollowDrawer / 5s 轮询 tick / 单种流量图 active 三处守卫一律只挡主内容页(换视图即停会让这两页的页签数据停在打开那一刻)
 - test_frontend_drawer_open_switch_no_empty_flash: 详情面板显式换目标不闪空态守阵(2026-10-07 报障「切换种子时用户页闪'暂无已连接用户'」) —— openTorrentDrawer 已开(种子形态)重入分支先于重建副作用(同目标短路零副作用, 与 openDrawerTraffic 同口径 -> 换目标交棒 _switchDrawerTarget 软切换: 保留旧数据 + 160ms 延迟遮罩, 与键盘跟随同链路) + 冷启动重建(面板关着/流量形态换形)初值页签 loading 与空列表同帧置位(trackers/files/peers 三 flag 按 initialTab 落真, 详情在途窗口渲染加载态而非空态, 经典链与变体同免), 任一锚被拆或次序倒置即红
 - test_drawer_peers_speed_keys_normalized: 抽屉 peers 速度键名适配守阵(2026-10-10 用户报障「种子详情用户页上下行始终为 0」) —— 真 qB sync/torrentPeers 的对端速度字段是 dl_speed / up_speed(与列表侧 torrents/info 的 dlspeed / upspeed 不同名), 前端全部 peers 消费点(经典表 drawerPeerRows + 变体 07/08/09 的 peerList 直读原始对端对象)统一按 dlspeed / upspeed 取名 ⇒ 落袋单点 _fetchDrawerPeers 必须过 _drawerNormPeers 补键(否则取不到值 → 上下行恒 0); 双形态(dict/数组)同归一; 桩服务 scripts/ui_harness.py 合成对端速度键名也必须与真 qB 同形(否则冒烟「看得见速度」而真机恒 0, 测假)
+- test_drawer_peers_progress_qb_truncation: 抽屉 peers 进度百分比 qB 口径守阵(2026-12-01 用户报障「WEBUI 100% / qB 99.8%」) —— qB 自身用户页对 p*100 取一位小数截断不进位, auto-qb 四处行装配此前 Math.round 取整把 0.998 抬成 100; 守阵 = 核心 reg.peers.progressPct 单点(截断/钳上界/空值归零) + 经典 drawerPeerRows 与变体 07/08/09 四处全接线 + 旧 Math.round 形态零残留(边界语义由 node 电池真跑)
 - test_drawer_tpl_trackers_card_uniform_height: 04「状态卡片栅格」卡片同排等高 + 虚拟合并卡去描述守阵(2026-10-10 用户报障「虚拟条目卡片高度与其它的不一致」) —— 口径(用户拍板「同排等高」)= 栅格 .dt04-grid 走 align-items:stretch(同排卡片自动齐平, 虚拟卡与同排实体卡恒等高) + 虚拟合并卡移除设计稿 footer 长描述只留 head + chips; 静态钉 .dt04-grid 必 stretch 且 align-items:start 不得回潮 + 描述文案(私有 tracker 种子…)不得回潮 + virtualCardHtml 内不得再现 dt04-vnote(实体『未启用』卡的短注仍用该类, 禁连类一起删)+ 卡片必须填满栅格格(width:auto 必配, 2026-10-12 用户报障「真实 tracker 卡与虚拟卡之间/虚拟卡后方有长空隙」根治: 引擎行容器继承三皮肤经典表 width:fit-content, grid 下不参与 stretch ⇒ 卡片收缩到内容宽, 两列卡片间 ~700px 永久空洞 + 卡宽随内容漂移)
 - test_drawer_list_switch_no_loading_flash_wiring: 抽屉三列表(peers/trackers/files)软切换「不闪」守阵(2026-10-13 用户报障「种子详情用户页切换种子时『暂无已连接用户』闪烁」) —— 真根因(逐帧实测, 探针序列 `E→L→E`): 软切换保留的是**上一个目标的已落袋结果**, 而**空列表(没有对端/没有 tracker)是种子的常态**, 但三列表 fetcher 一律置 loading, 模板门 `loading && 无行` 把这份既有空态顶掉一帧换成「正在加载…」再换回 ⇒ 看起来就是空态在闪。修法 = 换目标窗口(`_drawerSoftSwitch`)内**不置**列表 loading 门(`_drawerListLoadingOn` = `!silent && !this._drawerSoftSwitch`), 保留旧结果直到被新结果取代。!**不得**改成「空响应视为未就绪→延迟渲染/重拉」—— 那会把常态的空推迟(首版固定 1s 重拉被用户否掉:「种子的常态就是没有对端」; 后端对空响应还有 1s 短缓存, 重拉只拿回空包)。本守阵钉静态接线与关键次序(行为回归由 tests/e2e/drawer-switch-no-flash.spec.mjs 逐帧采样: 空态全程在 + 无「正在加载…」+ 无重试请求): 1. 门抑制单点判据; 2. 三 fetcher 的 loading 置位都经该单点(直写即回潮); 3. 标记须在 _loadDrawerTab **之前**置位(三 fetcher 在其内 await 前同步读); 4. _stopDrawerPoll **不得**清标记(它在 `_loadDrawerTab→_startDrawerPoll` 途中被调用, 清了等于置前失效); 5. _drawerSwitchEnd 必须清标记(否则粘住); 6. 旧「延迟重拉」机制(_drawerGraceHold/_DRAWER_GRACE_DELAYS/_drawerPeerCount)不得回潮
 - test_dt_table_kernel_single_point: 详情面板表格内核守阵(计划 26-10-13-0811 W1; 用户 2026-10-13 报八项表格症状, 归三个根因簇, 本守阵解簇 A「几何与列被多处各算一遍且零校验」) —— 1. 三份 manifest 都登记 shared/dt_table.js 且文件在盘上; 2. window.DT_TABLE 六口子齐全(layout/assertLayout/checkLabels/registerCell/cellOf/hasArrow); 3. 几何单一出口: 轨道串/对齐/列键同一个返回值里出来且 gridTemplate 恒等于 tracks.join(" ")(调用方再拼一次就是新事实源, 即红) + 固化宽度覆盖生效; 4. L3 列名守卫: 列定义的 label 字段零方向符(扫 app.js 列定义单点 + drawer_tpl 全部变体), 「↑ 占用」不得回潮(密度雷达表头多箭头的出处) + 方向符号只能由排序态单点渲染(表壳 .arrow); 5. 渲染即自查: assertLayout 三处计数(网格轨道/列头格/数据行子格)必须相等, 不相等即报(视觉表现正是「速度列下方异常横带」与「多列内容挤在一起」), 未挂载/未渲染不算不一致(面板没开不得满屏报错); 6. L2 落点: 单元格渲染器未登记即抛(不许渲染空白); 7. 真实列定义增喂(计划 26-11-10-0027 W1(3),
@@ -36,7 +37,7 @@ DT_TABLE.assertLayout; node 电池增钉 assertLayout 第 4 参 tableId 的摘�
 per-metric 明细不动(旧正则继续钉); 轨道数按**括号深度**计数(挂载首日 parity e2e 实证:
 display:none 表头的 computed 是指定形, 裸空白切分把一个 minmax 数成两轨 —— 08 分组空组
 10 轨数成 17/V10 三轨数成 4), 指定形与 px 形都计准。node 电池真跑 3./5./6./7./8.
-- test_drawer_variant_skeleton_single_point: 抽屉变体渲染器族三族重复收敛守阵(issue 26-10-20-2231) —— 1. 三态空帧单点 H.emptyFrame 在核心 HELPERS(has 闸 + loading→err→empty 优先级 + err 进 title 走 esc)且 04-12 九件桥变体各 1 处接线(槽类名/空态文案逐件对账), 内联三态块零残留(「正在加载…」态帧不得回潮; 01/02/03 裸空态形状不同刻意不收编, 接线数钉 0); 2. peers 判据单点 reg.peers 五件(FLAG_META/flagTokens/isBad/bucketOf/isLanIp)在核心 + TPL_REG 挂载 + 07/08/09 经 const P 消费, 本地副本零残留(反向断言); 3. dt 值格模板合一: 单一 tpl-aq-dt-peer-cells(类名经 pfx prop 计算, 渲染结果与旧逐字同; dt09 密度雷达特化经 occ prop) + table.js 三组件同名不变共享模板且 pfx/occ 默认值各表自己 + 旧三模板 id 零残留(双模板副本回潮即红)
+- test_drawer_variant_skeleton_single_point: 抽屉变体渲染器族三族重复收敛守阵(issue 26-10-20-2231) —— 1. 三态空帧单点 H.emptyFrame 在核心 HELPERS(has 闸 + loading→err→empty 优先级 + err 进 title 走 esc)且 04-12 九件桥变体各 1 处接线(槽类名/空态文案逐件对账), 内联三态块零残留(「正在加载…」态帧不得回潮; 01/02/03 裸空态形状不同刻意不收编, 接线数钉 0); 2. peers 判据单点 reg.peers 六件(FLAG_META/flagTokens/isBad/bucketOf/isLanIp/progressPct)在核心 + TPL_REG 挂载 + 07/08/09 经 const P 消费, 本地副本零残留(反向断言); 3. dt 值格模板合一: 单一 tpl-aq-dt-peer-cells(类名经 pfx prop 计算, 渲染结果与旧逐字同; dt09 密度雷达特化经 occ prop) + table.js 三组件同名不变共享模板且 pfx/occ 默认值各表自己 + 旧三模板 id 零残留(双模板副本回潮即红)
 - test_drawer_prio_text_single_point: 文件优先级码 -> 中文文案表单点守阵(issue 26-10-29-1340) —— 五份内联表(4 份含 legacy 4 档 + setFilePriority 那份缺 4 回退 String(p))收口成核心层 HELPERS.PRIO_TEXT 全键表 + 带回退取文 prioText(p, dash) 挂 reg.helpers; 守阵 = shared/ 递归扫五键表字面仅 1 处(全仓唯一硬约束) + drawer.js 两处(setFilePriority 回执 String(p) 兜底 / drawerFileRows 显示「正常」兜底, 方法内经 window.AQB_DRAWER_TPL_REG 取别名)与 10/11/12(H.prioText 消费)接线 + PRIO_LABEL/本地字面零残留 + node 真跑可达域 p∈{0,1,6,7} 新旧逐字同与 4 档补测 prioText(4, "4")==="高"(ctx-menus.html 静态菜单项文案属自身呈现不在表内, issue 范围外不改; 行为等价 e2e 盯 drawer-content-variant-tables)
 - test_drawer_tracker_bucket_text_single_point: tracker 五桶文案表单点守阵(issue 26-10-29-1343) —— 04/05/06 三变体各持一份的桶文案(04/06 BUCKET{text,sev} 两份 + 05 GROUPS{text,cnt} 一份 + 04 PILLS 与 05 计数条内联字面, 共 5 处两形状)收口成核心层 TRACKERS(TRACKER_BUCKETS 全列 text/sev/order/cnt + TRACKER_BUCKET_ORDER 处理序数组, 05 分区顺序与 04/06 sev 升序同源写一次)挂 reg.trackers(reg.peers 同类判据命名空间); 守阵 = 核心表全列逐字钉住 + 桶文案词「未联系」drawer_tpl/ 零命中且核心层恰 1 处 + 三变体 TK 接线与本地 BUCKET/GROUPS/胶囊 text/tip 桶名字面零残留(cls/tip/色族/各版式桶序是呈现语义留各自文件) + node 真跑 text/sev/cnt 与旧表逐字对账(sev 0/1/2/3/9 不动 = 排序权值等价; 变体私有 bucketOf 三份属 R21-B-05/C-05 不在本项; 行为等价 e2e 盯 drawer-trackers-variant-tables / drawer-trackers-reannounce)
 - test_drawer_content_file_tree_single_point: content 目录树构建/聚合单点守阵(issue 26-10-29-1343) —— 10/12 各持一份的 newDir/buildTree/aggregate/findNode 四件收口成核心 CONTENT(buildFileTree/findNode)挂 reg.content(reg.peers/reg.trackers 同类「按页签判据命名空间」, 不落 helpers —— 那里只住跨页签骨架机制); 统一节点模型「dirs + 标量 av」(目录 = 子树最低可用性, undefined/null 同为无值 —— 旧 12 把 null 当值聚合、旧 10 的 Infinity 哨兵会渲染出 "Infinity", 均属无判据漂移, 以单点为准); 守阵 = drawer_tpl/ 四函数定义零命中 + 10/12 FT 接线数逐件对账(10: buildFileTree 4 处/findNode 2 处; 12: 各 1 处) + 旧模型字面零残留(minAv/布尔对/裸 availability 叶子字段; 11 的 derive 扁平表第三算法不在本项, 自有模型不查) + 11 头注声明口径以 buildFileTree 为准 + node 真跑语义电池: 新旧三实现(新单点/旧 10/旧 12)对 fixture 组(嵌套两层/根单文件/size 缺失/availability null·负数·小数·零/空目录段/空名回退)逐节点归一化 JSON 全等(旧 10 布尔对 -> av、旧 12 null -> 无值、dirs 统一现算), 另钉 findNode 四态与新节点键集纯净; 行为等价 e2e 盯 drawer-content-variant-tables / drawer-content-dt11-sticky
@@ -1556,6 +1557,37 @@ def test_drawer_peers_speed_keys_normalized():
         "ui_harness 合成 peer 残留错误的速度键名(dlspeed/upspeed) —— 与真 qB 不同形, 冒烟测假"
 
 
+def test_drawer_peers_progress_qb_truncation():
+    """抽屉 peers 进度百分比 qB 口径守阵(2026-12-01 用户报障「WEBUI 100% / qB 99.8%」)。
+
+    qB 自身用户页 TorrentPeersTable.progress 走 toFixedPointString(p * 100, 1) —— 一位小数
+    **截断不进位**; auto-qb 四处行装配此前一律 Math.round(... * 100) 取整数, 0.998 被抬成
+    100, 且 [0.995, 1) 整段都假 100。守阵钉三件事: 核心 reg.peers 提供 progressPct 单点
+    (截断/上界钳 100/空值归零); 经典 drawerPeerRows 与变体 07/08/09 四处全走该单点; 旧的
+    Math.round 行内形态零残留(数值边界语义由 node 电池真跑)。
+    """
+    shared = os.path.join(STATIC_ROOT, "shared")
+    core = open(os.path.join(shared, "drawer_templates.js"), encoding="utf-8").read()
+    fn = re.search(r"progressPct: function \(v\) \{(.*?)\n    \},", core, re.S)
+    assert fn, "drawer_templates.js 缺 reg.peers.progressPct 单点(改名或挪走了? 同步本守阵)"
+    assert "Number(v)" in fn.group(1) and 'Math.trunc(String(pct) + "e1") / 10' in fn.group(1), \
+        "progressPct 必须按 qB 字符串指数移位截断(0.998 -> 99.8)且钳上界/空值归零"
+    assert "peers: PEERS," in core, "TPL_REG 未挂 peers 命名空间(progressPct 单点无从消费)"
+
+    for name in ("07-peers-dashboard-tall.js", "08-peers-groups-low.js", "09-peers-density-collapsed.js"):
+        text = open(os.path.join(shared, "drawer_tpl", name), encoding="utf-8").read()
+        assert "progress: P.progressPct(p.progress)," in text, \
+            f"drawer_tpl/{name}: 对端进度未走 reg.peers.progressPct(0.998 仍会显示 100%)"
+        assert "Math.round((p.progress || 0) * 100)" not in text, \
+            f"drawer_tpl/{name}: 残留旧 Math.round 取整(与 qB 一位小数截断不一致)"
+
+    rows = read_shared("drawer_rows.js")
+    assert "progress: window.AQB_DRAWER_TPL_REG.peers.progressPct(x.progress)," in rows, \
+        "经典 drawerPeerRows 未走 progressPct 单点(经典档 0.998 仍会显示 100%)"
+    assert "Math.round((x.progress || 0) * 100)" not in rows, \
+        "drawer_rows.js 残留旧 Math.round 取整(经典档与变体档口径漂移)"
+
+
 def test_drawer_list_switch_no_loading_flash_wiring():
     """抽屉三列表软切换「不闪」守阵(2026-10-13 用户报障「切换种子时用户页闪『暂无已连接用户』」)。
 
@@ -2107,8 +2139,9 @@ def test_drawer_variant_skeleton_single_point():
        优先级 + err 进 title 走 esc)+ 04-12 九件桥变体各 1 处接线(槽类名/空态文案
        逐件对账)+ 内联三态块零残留(「正在加载…」态帧回潮即红); general 三件的裸空态
        (无槽无文案 + lastSig 记账)形状不同, 刻意不收编(接线数钉 0);
-    2. peers 判据单点 reg.peers: 五件(FLAG_META/flagTokens/isBad/bucketOf/isLanIp)
-       在核心 + TPL_REG 挂载 + 07/08/09 经 const P 消费 + 本地副本零残留;
+    2. peers 判据单点 reg.peers: 六件(FLAG_META/flagTokens/isBad/bucketOf/isLanIp,
+       外加进度百分比 progressPct)在核心 + TPL_REG 挂载 + 07/08/09 经 const P 消费
+       + 本地副本零残留;
     3. dt 值格模板合一: 单一 tpl-aq-dt-peer-cells(类名经 pfx prop 计算, 渲染结果与
        旧逐字同; dt09 密度雷达特化经 occ prop) + table.js 三组件同名不变共享模板且
        pfx/occ 默认值各表自己 + 旧三模板 id 零残留。
@@ -2155,6 +2188,7 @@ def test_drawer_variant_skeleton_single_point():
         "isBad: function (p)",
         "bucketOf: function (p)",
         "isLanIp: function (ip)",
+        "progressPct: function (v)",
     ):
         assert token in core, f"drawer_templates.js 缺 peers 判据单点 {token}"
     assert "peers: PEERS," in core, "TPL_REG 未挂 peers 命名空间(变体经 reg.peers 消费)"
@@ -2167,6 +2201,7 @@ def test_drawer_variant_skeleton_single_point():
             "function isLanIp(",
             "function flagTokens(",
             "const FLAG_META = {",
+            "function progressPct(",
         ):
             assert gone not in v, f"{name} 又出现 peers 判据本地副本 {gone}(应走 reg.peers 单点)"
 

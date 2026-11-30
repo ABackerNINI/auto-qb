@@ -15,6 +15,7 @@
 - test_r4_sort_domain: R5#54 —— AQB_SORT 真跑: setSort 三态循环(经典 gk/gd 与 dyn dtSortState 两形态) + 默认升序非空键默认列首击切降序(用户表 addr/1、Tracker sev/1 缺陷修复; 修复前三击全 no-op)与非默认列/空键三态零误伤 + _dtStrCompare(IPv4 逐段数值序/端口数值/等值/非 IP localeCompare 回落) + sortedDrawer 空值两方向恒末位与 IPv4 数值序
 - test_r4_format_ladder_family: R5#55 —— format 函数族档位边界: _fmtLadder 梯顶回落(top 命中/缺省/档名写错回落整梯)与字节/速度两族、fmtEta 8640000 哨兵与非正值、fmtDuration 三段进位边界、fmtPeersQb 缺省只显已连接
 - test_r4_prog_band_boundaries: S3(计划 26-11-20-0009) —— 进度分档纯函数 progBand/progBandClass(format.js 新增)边界: 编码 0=空端点档/1..5=五档(左开右闭, 20/40/60/80 右闭整点归当档)/6=终点档; 0/0.1/20/20.01/40/40.01/60/60.01/80/80.01/99.9/100 逐点 + 负值/NaN/undefined 归空端点不抛错 + >100 归终点 + 类装配 csb-0/csb-1..csb-5/csb-t 逐档互证 + progPct 钳制联动(>1 比例钳 100 落终点档)
+- test_r4_peer_progress_qb_truncation: 2026-12-01 用户报障「WEBUI 100% / qB 99.8%」 —— reg.peers.progressPct node 真跑 qB 字符串指数移位一位小数截断: 0.998->99.8/0.9985->99.8(非 toFixed 进位)/0.995/0.999/0.29 浮点形态/0.009->0.8 与 0.018->1.7(直接乘 10 会错进)/1->100/空值负 NaN 归 0/>1 钳 100
 - test_r4_speed_band_and_num_scale: S4(计划 26-11-20-0009) —— 速度分档 speedBand/speedBandClass(format.js 新增)全边界: 编码 0=无档(bytes<=0 / 分母 0=不限/null=undefined=未知, 归 0 不产类)/1..5=五档(左开右闭, 20/40/60/80% 右闭整点归当档)/6=over(>100% 严格大于, 恰 100%=分母 仍第 5 档); 20% 端点双侧/40/60/80 同构/99.9/over 双侧逐点 + 类装配 ''/csp-1..csp-5/csp-over 逐档互证 + **75% 旧档不受扰**(numTone 0.75 阈值双侧原样且与新档互不干扰, 两套类链由 cellSpeedTone 三态互斥派发: current 逐值 == numTone / off 恒空串 / 选谱 == speedBandClass)+ 数值列三判定(numScaleRatio/numScaleAvail/numScaleEta)翻转端点双侧各一例(ratio=1.0 / availability=1.0 不着色 / eta=60s / eta=8640000 哨兵与 <=0、-1 未知面)+ 消费面经 ctx 真跑(colStyle 状态桩 + hrRatioClass 伴值桩): cellNumScaleRatio 空白格不染(progress=0)与 HR 伴值共存形态(伴值行 pending/reached 不产 cst-*, D10 让位; 无伴值行正常; 组行无 HR 字段自然落判定)+ cellNumScaleAvail numeric 开关互斥(off == numTone(v,1) 原样 / on = D10 完整语义, 0.75 档让位)
 - test_r4_unit_parts_family: S5(计划 26-11-20-0009) —— 单位拆分 parts 家族(fmtSizeParts/fmtSpeedParts, format.js 新增)与拆分单点 _fmtLadderParts: **parts ≡ fmt 串逐字一致**(非 null 时 v+u == fmtSize/fmtSpeed 输出; 大小族全梯 B~PiB: 档下原值/1024 进制恰端点命中/档内中值/2^60 超大值封 PiB/负数不进档; 速度族 B/s~GiB/s 同构 + 超 GiB 封顶) + 零值 dash null 形态(0/null/undefined/NaN -> null, 与 fmtSizeOrDash/fmtSpeedOrDash 空串口径逐值互证) + u 前导空格归属(拼串含空格, 文本总宽不变)与字段形态恰 {v, u, c} + 档类/族标记(大小族 csu-B/csu-KiB..csu-PiB, 速度族 csu-Bs/csu-KiBs..csu-GiBs, 类名 's' 尾即速度族, 与单位串含 /s 互证) + 小数位 toFixed(2)/负数/超大值边界 + 上下限列消费面(fmtLimitBytes 空串门与 parts null 门逐值等价, 非零串形态逐字同) + 拆分单点回归(_fmtLadder == parts 拼接投影, top 档名回落/取整兜底语义原样)
 - test_r4_colstyle_engine_semantics: S6(计划 26-11-20-0009) —— 列风格引擎 colstyle.js 真跑电池
@@ -1725,6 +1726,56 @@ def test_r4_prog_band_boundaries():
     逐档互证 + progPct 钳制联动(>1 比例钳 100 落终点档)"""
     report = _run_probe(_NODE_PROG_BAND_PROBE, os.path.join(STATIC_ROOT, "shared", "format.js"))
     _assert_battery(report, "进度分档电池")
+
+
+# 2026-12-01 用户报障「WEBUI 100% / qB 99.8%」: 对端进度百分比必须按 qB 口径截断 ----
+# 沙箱口径与 dt05 rowsFn 电池同式(drawer_templates.js 在无 DOM 下自发布 reg), 取
+# reg.peers.progressPct 真跑 —— qB TorrentPeersTable.progress 一位小数截断不进位。
+_NODE_PEER_PROGRESS_PCT_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+const src = fs.readFileSync(process.argv[1], "utf8");
+eval(src + "\n;globalThis.__W2__ = window.AQB_DRAWER_TPL_REG;");
+const P = globalThis.__W2__.peers;
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+ok("reg.peers.progressPct 已发布", !!P && typeof P.progressPct === "function");
+if (P && typeof P.progressPct === "function") {
+  const cases = [
+    [0.998, 99.8, "报障原值: 不四舍五入成 100"],
+    [0.9985, 99.8, "一位小数截断, 不是 toFixed 进位"],
+    [0.995, 99.5, "整位边界截断"],
+    [0.999, 99.9, "逼近 100 仍不进位"],
+    [0.5, 50, "整数百分比原样"],
+    [0.29, 28.9, "浮点乘法截断形态与 qB 一致"],
+    [0.009, 0.8, "字符串指数移位截断: 0.009*100 = 0.8999999999999999 -> 0.8"],
+    [0.018, 1.7, "同上: 直接乘 10 取整会错进 1.8"],
+    [1, 100, "完整副本恰好 100"],
+    [0, 0, "零进度归零"],
+  ];
+  for (const [v, want, why] of cases) ok(why, P.progressPct(v) === want);
+  ok("空值/负值/NaN 归零", P.progressPct(undefined) === 0 && P.progressPct(null) === 0
+     && P.progressPct(-1) === 0 && P.progressPct(NaN) === 0);
+  ok(">1 脏值钳 100(条宽不溢出)", P.progressPct(1.2) === 100 && P.progressPct(2) === 100);
+}
+console.log(JSON.stringify({
+  ok: checks.filter((c) => c[1]).length, total: checks.length,
+  failed: checks.filter((c) => !c[1]).map((c) => c[0]),
+}));
+"""
+
+
+def test_r4_peer_progress_qb_truncation():
+    """2026-12-01: 对端进度 qB 一位小数截断电池 —— 0.998 -> 99.8(报障原值)/0.9985 -> 99.8
+    (截断非进位)/0.995/0.999/0.29 浮点形态/0.009 -> 0.8 与 0.018 -> 1.7(字符串指数移位形态,
+    直接乘 10 会错进)/完整 1 -> 100/空值负 NaN -> 0/>1 钳 100, node 真跑 reg.peers.progressPct
+    不经字符串锚。无 node 静默跳过。
+    """
+    report = _run_probe(
+        _NODE_PEER_PROGRESS_PCT_PROBE,
+        os.path.join(STATIC_ROOT, "shared", "drawer_templates.js"),
+    )
+    _assert_battery(report, "对端进度 qB 截断电池")
 
 
 # S4(计划 26-11-20-0009): 速度分档 speedBand/speedBandClass + 数值列色阶判定三件

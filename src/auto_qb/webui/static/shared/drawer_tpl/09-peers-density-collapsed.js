@@ -170,7 +170,7 @@
         const m = P.FLAG_META[x];
         return { ch: x, cls: m ? m.c : "fl-h", tip: m ? m.t : "" };
       }),
-      progress: Math.round((p.progress || 0) * 100),
+      progress: P.progressPct(p.progress),
       upspeed: up > 0 ? ctx.fmtSpeed(up) : "0",
       dlspeed: down > 0 ? ctx.fmtSpeed(down) : "0",
       uploaded: num(p.uploaded) > 0 ? ctx.fmtSize(num(p.uploaded)) : "0",

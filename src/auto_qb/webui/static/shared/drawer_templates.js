@@ -456,6 +456,18 @@
       var a = +m[1], b = +m[2];
       return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
     },
+    /* 对端进度百分比显示口径与 qB 自身用户页一致(qB src/webui/www/private/scripts/dynamicTable.js
+     * 的 TorrentPeersTable.progress 走 Misc.toFixedPointString(p * 100, 1), 截断不进位):
+     * 0.998 -> 99.8, 不能四舍五入成 100(用户报障「WEBUI 100% / qB 99.8%」)。按 qB 同款
+     * 「字符串指数移位 + trunc」落一位小数 —— 直接 Math.floor(p * 10) 在 0.009/0.018 等
+     * 浮点形态上会比 qB 多进 0.1; 上界钳 100 防 >1 脏值溢出, 空值/负值/极小值归 0。 */
+    progressPct: function (v) {
+      var n = Number(v);
+      if (!(n > 0)) return 0;
+      var pct = Math.min(1, n) * 100;
+      if (pct < 0.1) return 0;
+      return Math.trunc(String(pct) + "e1") / 10;
+    },
   };
 
   /* ---------------- trackers 五桶判据表(reg.trackers, issue 26-10-29-1343) ----------------
