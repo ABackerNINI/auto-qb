@@ -73,7 +73,7 @@ pyyaml / filelock / pystray / pillow / customtkinter / fastapi / uvicorn / ruame
 
 | 场景 | task id |
 |---|---|
-| 全量测试(green 档硬前提) | `commands run test.full` |
+| 全量测试(green 档硬前提) | `commands run test.full -- --reason "依赖升级后全量复核"` |
 | 快速迭代 | `commands run test.quick` |
 | 真机跑主程序(一律先 `--dry-run`) | `commands run dev.run -- config.yml --dry-run` |
 | 格式化改动的 .py | `commands run dev.fmt -- <file>` |

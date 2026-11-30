@@ -40,7 +40,7 @@ uv run python .agents/skills/deps-upgrade/scripts/check_updates.py --quick   # �
 
 | 档 | 条件 | 动作 |
 |---|---|---|
-| **🟢 零码改动,直接 bump** | 四条件全绿:①`commands run test.full` 绿 ②更新类型在白名单(`deps.toml` `bump_whitelist`) ③非 0.x / 非 major(0.x 的 minor 当 major,major 一律降档) ④无 deprecated 警告恶化 | 改 `pyproject.toml` pin → `commands run env.sync` → 复跑 `test.full`;测试红→**回滚 bump** 转人工。**commit/push 等用户显式指令**。零码 bump 不建进展件,收尾 `kb.wrap` 切片 R 行记录 |
+| **🟢 零码改动,直接 bump** | 四条件全绿:①`commands run test.full -- --reason "依赖升级后全量复核"` 绿 ②更新类型在白名单(`deps.toml` `bump_whitelist`) ③非 0.x / 非 major(0.x 的 minor 当 major,major 一律降档) ④无 deprecated 警告恶化 | 改 `pyproject.toml` pin → `commands run env.sync` → 复跑 `test.full -- --reason "依赖升级后全量复核"`;测试红→**回滚 bump** 转人工。**commit/push 等用户显式指令**。零码 bump 不建进展件,收尾 `kb.wrap` 切片 R 行记录 |
 | **🟡 涉码改动** | 任一绿条件不满足 / 升级需要改本项目代码 | 入池 issue(create-issue skill)等人工确认认领;不自行 bump |
 | **🔵 新能力/优化可利用** | 升级带来可选改进(如新端点合并请求、性能修正) | 巡检结果里报告,可入便签 issue;**特性检测优先于抬版本下界** |
 | **watch 型** | 外部程序有更新 | 只产出分析:轻量=切片 R 行;**跨大版本首次适配=正式报告**(`kb.new report`,口径见 `project/impact-map.md` §5) |

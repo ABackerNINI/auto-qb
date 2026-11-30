@@ -30,6 +30,9 @@ import time
 
 import pytest
 
+# 测试提速改造(26-11-30): 限速族属 slow, 移出 quick; 改 hr.ratelimit / hr.model 时重跑。
+pytestmark = pytest.mark.slow
+
 from auto_qb.hr.model import HrSiteData
 from auto_qb.hr.ratelimit import (
     HrLimits,

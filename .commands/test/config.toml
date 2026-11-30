@@ -12,22 +12,37 @@ scripts_dir = "scripts"
 #   (R 盘不存在, gettempdir 静默回落 %TEMP%)——教训：禁止静默降级。坑档 memory-bank/pitfalls/testing/tmpdir.md。
 
 [tasks."test.full"]
-run     = ['uv run pytest tests -q']
+run     = ['uv run python .commands/test/scripts/test_full_reason.py <args>']
 timeout = 1800
 pin     = true
-when    = "改完代码要验一遍（带覆盖率；提交闸门跑的是 test.quick）"
-note    = "TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起, 理由见本文件顶部); timeout 900→1800(2026-11-02: B 环境四 clone 并发机载实测全量 1519s); silent_success: 成功只出结论行(TOTAL/passed), 覆盖率明细按需 show"
+when    = "改完代码要验一遍（带覆盖率；提交闸门跑的是 test.quick）—— 必须带 --reason <说明> 才跑"
+note    = "**--reason 必填(26-11-30 测试提速改造, D5)**: 重测试已移出 quick, full 是低频显式全量兜底, 无 reason 直接 rc=1 拒跑(用法见 wrapper 自述); 传法 `commands run test.full -- --reason \"改了流量聚合, 全量复核\"`。CI 不走本 task(CI 直接 `uv run pytest tests -q`), 本次零改动; 覆盖率闸仍只在全量收集面生效(Windows 99.5 / 其余 99.0, conftest.py::pytest_configure)。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起, 理由见本文件顶部); timeout 900→1800(2026-11-02: B 环境四 clone 并发机载实测全量 1519s); silent_success: 成功只出结论行(TOTAL/passed), 覆盖率明细按需 show"
 silent_success = true
 
 [tasks."test.quick"]
-run     = ['uv run pytest tests -q --no-cov -n 8']
+run     = ['uv run pytest tests -q --no-cov -n 8 -m "not real_machine and not slow and not perf"']
 # timeout 900→1200(2026-11-29 用户授权链路: 同 ship.commit/gate 1200;四 clone 并发机载下
 # 实测 365~480s、单跑 729s+ 逼近旧限 900,600s 截断×2 见坑档 multi-clone-gate-load;
 # test.full 26-11-02 有 900→1800 同款先例 b8f7e870)
 timeout = 1200
 when    = "只要结论、不要覆盖率报表（提交闸门用这条）"
-note    = "TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 memory-bank/pitfalls/testing/parallel-run.md。silent_success: 成功只出结论行"
+note    = "**-m 表达式必须合并写全(26-11-30 测试提速改造, 评审 F1)**: `-m \"not real_machine and not slow and not perf\"` —— pytest 命令行 -m **覆盖** pyproject addopts 里的 `-m \"not real_machine\"`, 只写 `not slow and not perf` 会让 real_machine 用例重新进闸门, 故三者合并; 分模块重跑 slow/perf 族见 my-commit-flow 闸门映射表。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 memory-bank/pitfalls/testing/parallel-run.md。silent_success: 成功只出结论行"
 silent_success = true
+
+# 非 ASCII 图形符号闸门(26-11-30 测试提速改造): 原 pytest 真仓对账测试(36s)迁到这里。
+# 判据单点在 tests/unit/_ascii_symbol_frozen.py + test_ascii_symbol_guard.py 的 _count_text/_findings,
+# 本包脚本只换「扫哪些文件」; 增量闸门 + 低频全库兜底共同覆盖, 不再有 P1 阶段的兜底空窗。
+[tasks."test.ascii"]
+script  = "check_ascii.py"
+timeout = 60
+when    = "提交闸门增量面: 只扫本次改动文件里的表 A 禁用符号, 发现新增即拦(无匹配改动闸门整条跳过)"
+note    = "由 my-commit-flow 闸门 `<changed:**/*>` 喂文件清单; 脚本内部按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 三张排除表收面, 与全库对账同一口径; 分片(shard 默认 true)逐片独立判, 互不影响。自测 scripts/test_check_ascii.py; 判据与扫描面单点见 tests/unit/_ascii_symbol_frozen.py"
+
+[tasks."test.ascii-full"]
+script  = "check_ascii.py"
+timeout = 300
+when    = "低频全库兜底: 扫 SCAN_ROOTS 全部源文件的表 A 禁用符号(显式触发或周期巡检)"
+note    = "**无参 = 全库模式**: P1 移除 3 条真仓对账 pytest 测试后由本命令闭合兜底(评审 F2 定案); 提交闸门只跑增量 test.ascii, 全库这条按需/周期跑。低频理由: 全库扫描与旧 test_repo_matches_frozen 同量级(空载约 36s), 不进每次提交闸门; 与增量闸门共同覆盖, 任何新增表 A 符号都可达。timeout 300 给单机全量留余量"
 
 [tasks."test.pkg"]
 run     = ['uv run pytest .commands .agents/skills/commands -q --no-cov -n 8']

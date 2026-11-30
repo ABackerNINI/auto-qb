@@ -19,6 +19,6 @@ pytest tests/test_your_module.py --cov=your_module_name --cov-report=annotate:co
 
 Open the cov_annotate directory: one annotated file per source file; a file at 100% needs no review. A leading ! marks a line not covered by tests -- add tests for the uncovered lines and keep running until all lines are covered.
 
-In this repository, coverage runs go through `commands run test.full` (command single point `.commands/test/`; gate threshold single point `tests/unit/conftest.py::pytest_configure`); the bare pytest forms above are generic mechanics.
+In this repository, coverage runs go through `commands run test.full -- --reason "覆盖率全量复核"` (command single point `.commands/test/`; gate threshold single point `tests/unit/conftest.py::pytest_configure`); the bare pytest forms above are generic mechanics.
 
 Line coverage is not behavior coverage; for behavior-gap analysis use the `test-gap-audit` skill.

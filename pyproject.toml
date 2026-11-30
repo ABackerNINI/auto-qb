@@ -97,7 +97,13 @@ filterwarnings = [
     "ignore:Using `httpx` with `starlette.testclient`:",
     "ignore:The anyio.abc.BlockingPortal alias is deprecated:",
 ]
-markers = ["real_machine: 真机实测轨用例(默认 deselect, 走 real.run/real.suite)"]
+markers = [
+    "real_machine: 真机实测轨用例(默认 deselect, 走 real.run/real.suite)",
+    # 测试提速改造(26-11-30-test-speedup): 重测试移出 quick, 按改动命中 / 显式 --reason / CI 三路兜底。
+    # 打标只改调度, 不缩样本、不松判据; 分模块重跑见 .commands/my-commit-flow/.my-commit-flow.toml 闸门。
+    "slow: 重测试(等价性对拍 / 限速): 默认 deselect, 改动命中对应模块族或 test.full --reason 时跑",
+    "perf: 性能基准(A4 计时): 整文件 skipif(_COV_MEASURING), 分模块重跑必须 --no-cov",
+]
 
 # 版本号单源接线: 构建时从 __init__.py 的 __version__ 行提取(计划 26-09-22-2318 v2 §4.2/§05)。
 [tool.hatch.version]

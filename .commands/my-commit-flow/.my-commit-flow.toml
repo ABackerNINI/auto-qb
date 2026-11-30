@@ -86,7 +86,59 @@ match = ["src/*", "tests/*"]
 run   = ["python <skill-dir:commands>/scripts/run.py run test.quick"]
 auto  = true
 timeout = 900
-note  = "全量测试(跳覆盖率报表): 经 commands 引擎跑 test.quick, 红了即 STOP"
+note  = "全量测试(跳覆盖率报表): 经 commands 引擎跑 test.quick, 红了即 STOP; 26-11-30 起 quick 的 -m 合并排除 real_machine/slow/perf(命令行 -m 覆盖 addopts, 不能只写后两个), 重测试由下面 P2 映射闸门按改动触发"
+
+[[gates]]
+# 26-11-30 测试提速改造: 非 ASCII 图形符号(表 A)增量闸门。原 pytest 真仓对账(36s)已移除,
+# 改由本闸门 + 低频全库 `commands run test.ascii-full` 共同覆盖(评审 F2 定案); P1 阶段不得声称兜底。
+# 判据与扫描面单点在 tests/unit/_ascii_symbol_frozen.py + test_ascii_symbol_guard.py, 这里不抄。
+match = ["src/*", "tests/*", ".commands/*", ".agents/*", "scripts/*", "tools/*", "e2e/*",
+         "extensions/*", "docker/*", ".github/*", ".vscode/*", "*.*"]
+run   = ["python <skill-dir:commands>/scripts/run.py run test.ascii -- <changed:**/*>"]
+auto  = true
+timeout = 60
+note  = "ASCII 增量: 只扫本次改动文件里的表 A 禁用符号, 新增即 STOP; 脚本按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 收面(与全库对账同口径), docs/memory-bank 等非扫描面文件不误判; <changed:> 超长自动分片(默认 shard=true), 逐片独立判。全库兜底命令 test.ascii-full 按需/周期跑"
+
+# ---- P2 显式模块→测试文件映射闸门(26-11-30) ---------------------------------------------------
+# 改哪族跑哪族: 重测试已打 slow/perf marker 移出 quick, 改动命中下列模块时单独重跑对应族。
+# 映射表单点在 memory-bank/tasks/26-11-30-test-speedup.md「模块→测试文件映射表」节; 改 src 目录结构必须同步复核(计划 §07 风险「模块映射漂移」)。
+# 统一走 test.one(内置 --no-cov, -n 0): A4 整文件 skipif(_COV_MEASURING), 分模块重跑该族必须 --no-cov。
+[[gates]]
+match = ["src/auto_qb/core/modules/traffic_sample_agg.py",
+         "src/auto_qb/core/modules/traffic_sample_mod.py",
+         "src/auto_qb/core/traffic_store.py"]
+run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_traffic_recovery_equivalence.py"]
+auto  = true
+timeout = 900
+note  = "流量恢复等价性族(slow): 三模块任一改动 → 重跑 test_traffic_recovery_equivalence.py; 样本与判据不动"
+
+[[gates]]
+match = ["src/auto_qb/webui/server/traffic_qb.py"]
+run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_traffic_qb_bucket_cache_perf.py"]
+auto  = true
+timeout = 900
+note  = "A4 性能基准族(perf): webui.server.traffic_qb 改动 → 重跑 test_traffic_qb_bucket_cache_perf.py; 走 test.one(内置 --no-cov)满足整文件 skipif(_COV_MEASURING) 的标定环境要求"
+
+[[gates]]
+match = ["src/auto_qb/hr/ratelimit.py", "src/auto_qb/hr/model.py"]
+run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_hr_ratelimit.py"]
+auto  = true
+timeout = 900
+note  = "限速族(slow): hr.ratelimit / hr.model 改动 → 重跑 test_hr_ratelimit.py"
+
+[[gates]]
+match = ["tests/unit/test_sidefx.py", "tests/unit/sidefx.py", "tests/unit/conftest.py"]
+run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_sidefx.py"]
+auto  = true
+timeout = 900
+note  = "recorder 族(slow)按测试文件命中: 改 test_sidefx.py / 实现 sidefx.py / 夹具 conftest.py(sidefx_recorder 在 conftest.py) → 重跑 test_sidefx.py(含 2 条 @pytest.mark.slow 的 recorder 用例); conftest.py 命中面广但已属其它 tests/* 闸门覆盖面, 此处只多一条本族重跑, 不新增跨闸门误触发"
+
+[[gates]]
+match = ["tests/unit/test_ascii_symbol_guard.py", "tests/unit/_ascii_symbol_frozen.py"]
+run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_ascii_symbol_guard.py"]
+auto  = true
+timeout = 300
+note  = "ASCII 守阵按测试文件命中: 改守阵或冻结数据模块 → 重跑本文件(10 条合成红验全绿); 真仓对账已迁 test.ascii / test.ascii-full"
 
 [[gates]]
 # ! 这些脚本测试**不在 pytest 的 testpaths(tests/) 里** —— 不挂这条就永远没人跑,

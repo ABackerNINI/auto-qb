@@ -67,6 +67,9 @@ from time import perf_counter
 
 import pytest
 
+# 测试提速改造(26-11-30): 等价性对拍属 slow 族, 移出 quick; 改动 traffic 三模块或 test.full --reason 时重跑。
+pytestmark = pytest.mark.slow
+
 from clock import FakeClock
 
 from auto_qb.config import QbTraffic

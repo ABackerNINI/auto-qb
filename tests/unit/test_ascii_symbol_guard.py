@@ -11,8 +11,9 @@ D1 把「图形符号」收窄为装饰性 / 状态性象形字符 (表 A), 中�
 - 实测 > 冻结 -> 红 (新引入 / 超量); 部分递减 (0 < 实测 < 冻结) 不红;
 - 某类清光后**必须同步撤下冻结条目**, 否则回加会被放过 —— 撤下后回加当场红, 递减不可逆;
 - 冻结条目目标文件消失即红 (死条目); 排除面三张表每条带理由且目标须真实存在。
-三条判据 (新增/超量判红、目标失效判红、已归零须撤下) 继续有效。空清单下 test_repo_matches_frozen 是承重项:
-任何新表 A 字符 count > 0 即红。
+三条判据 (新增/超量判红、目标失效判红、已归零须撤下) 继续有效。空清单下真仓对账原由
+test_repo_matches_frozen 承重 (任何新表 A 字符 count > 0 即红); 26-11-30 测试提速改造把该真仓
+对账迁到 check_ascii 增量闸门 + 低频全库兜底 (见 .commands/test/config.toml), 本文件只留合成红验。
 与 tests/test_mypy_allowlist_guard.py 同一口径: 摩擦是有意的, 逼每条新豁免留下理由。
 
 排除面: 整目录 (第三方设计骨架 / 参考资源)、整文件 (功能性数据: gitmoji 映射表与断言数据;
@@ -34,11 +35,8 @@ D1 把「图形符号」收窄为装饰性 / 状态性象形字符 (表 A), 中�
 - test_findings_require_removal_of_zeroed_entry: 冻结条目已归零却未撤下 -> 判红并提示撤下
 - test_findings_reject_dead_frozen_target: 冻结条目目标文件不存在 -> 判红
 - test_exclusions_have_reasons_and_live_targets: 三张排除表每条理由非空、类名合法、目标真实存在
-- test_scan_excludes_exempt_paths: 真仓扫描结果不含任何被排除的目录 / 文件 / 局部单元
-- test_scan_surface_covers_declared_scope: 规范覆盖文件后缀全在扫描面, 根级与 .github/.vscode 候选不漏扫, 红线配置显式排除
 - test_code_style_table_is_single_source: code-style.md 表 A 的码位 token 集合与闸门常量双向相等
 - test_guard_sources_have_no_literal_ban_symbols: 守阵与冻结数据模块自身零表 A 字面字符 (防自指)
-- test_repo_matches_frozen: 真仓实测对冻结清单零 finding (空清单下任何新增即红, 承重项)
 """
 
 from __future__ import annotations
@@ -47,7 +45,6 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Callable
-from functools import lru_cache
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -56,15 +53,7 @@ if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
 from _ascii_symbol_frozen import (  # noqa: E402
-    BAN_CLASSES,
-    EXCLUDE_DIRS,
-    EXCLUDE_FILES,
-    EXEMPT_CELLS,
-    FROZEN,
-    SCAN_ROOTS,
-    collect_files,
-    SCAN_SUFFIXES,
-    SKIP_PARTS,
+    BAN_CLASSES, EXCLUDE_DIRS, EXCLUDE_FILES, EXEMPT_CELLS,
 )
 
 CODE_STYLE = REPO_ROOT / "memory-bank" / "conventions" / "code-style.md"
@@ -88,17 +77,6 @@ def _count_text(rel: str, text: str, exempt: dict[Cell, str] | None = None) -> C
     return out
 
 
-def _scan() -> Counter[Cell]:
-    """全库只读扫描, 候选文件与冻结清单共用 collect_files 同一份口径。"""
-    out: Counter[Cell] = Counter()
-    for path in collect_files(REPO_ROOT):
-        rel = path.relative_to(REPO_ROOT).as_posix()
-        if any(rel.startswith(d) for d in EXCLUDE_DIRS) or rel in EXCLUDE_FILES:
-            continue
-        out.update(_count_text(rel, path.read_text(encoding="utf-8", errors="ignore")))
-    return out
-
-
 def _findings(actual: dict[Cell, int], frozen: dict[Cell, int], exists: Callable[[str], bool]) -> list[str]:
     """三类 finding: 新增/超量、目标失效、已归零未撤下。递减 (仍非零) 不产生 finding。"""
     findings: list[str] = []
@@ -112,15 +90,6 @@ def _findings(actual: dict[Cell, int], frozen: dict[Cell, int], exists: Callable
         elif actual.get((path, name), 0) == 0:
             findings.append(f"冻结条目已归零须撤下(否则回加会被放过): {path} [{name}] 冻结 {allowed}")
     return findings
-
-
-@lru_cache(maxsize=1)
-def _repo_actual() -> tuple[tuple[Cell, int], ...]:
-    return tuple(sorted(_scan().items()))
-
-
-def _exists(rel: str) -> bool:
-    return (REPO_ROOT / rel).exists()
 
 
 def _synthetic_exists(_rel: str) -> bool:
@@ -203,36 +172,6 @@ def test_exclusions_have_reasons_and_live_targets() -> None:
         assert (REPO_ROOT / path).is_file(), f"局部豁免目标已失效: {path}"
 
 
-def test_scan_excludes_exempt_paths() -> None:
-    actual = dict(_repo_actual())
-    for path, _ in actual:
-        assert not any(path.startswith(d) for d in EXCLUDE_DIRS), f"排除目录漏过: {path}"
-        assert path not in EXCLUDE_FILES, f"排除文件漏过: {path}"
-    for key in EXEMPT_CELLS:
-        assert key not in actual, f"局部豁免单元漏过: {key}"
-
-
-def test_scan_surface_covers_declared_scope() -> None:
-    """规范「覆盖文件」声明与闸门扫描面一致: 防根级 / 配置目录白名单漂移。"""
-    text = CODE_STYLE.read_text(encoding="utf-8")
-    match = re.search(r"\*\*覆盖文件\*\*[：:]([^\n]+)", text)
-    assert match, "code-style.md 缺覆盖文件声明"
-    declared = set(re.findall(r"`\.([\w]+)`", match.group(1)))
-    assert len(declared) >= 10, f"覆盖文件声明解析异常: {sorted(declared)}"
-    suffixes = {suffix.lstrip(".") for suffix in SCAN_SUFFIXES}
-    assert declared <= suffixes, f"规范声明的后缀未纳入闸门: {sorted(declared - suffixes)}"
-    candidates = {path.relative_to(REPO_ROOT).as_posix() for path in collect_files(REPO_ROOT)}
-    for path in REPO_ROOT.iterdir():
-        if path.is_file() and path.suffix.lower() in SCAN_SUFFIXES and path.name not in EXCLUDE_FILES:
-            assert path.name in candidates, f"根级文件漏扫: {path.name}"
-    for directory in (".github", ".vscode"):
-        if (REPO_ROOT / directory).is_dir():
-            assert directory in SCAN_ROOTS, f"配置目录 {directory} 不在 SCAN_ROOTS"
-            assert any(c.startswith(directory + "/") for c in candidates), f"配置目录 {directory} 未进入扫描面"
-    assert "config.yml" in EXCLUDE_FILES, "红线产品配置未显式排除"
-    assert all(path != "config.yml" for path, _ in _repo_actual()), "红线产品配置被闸门纳管"
-
-
 def test_code_style_table_is_single_source() -> None:
     def token(low: int, high: int) -> str:
         return f"U+{low:04X}" if low == high else f"U+{low:04X}-{high:04X}"
@@ -251,8 +190,3 @@ def test_guard_sources_have_no_literal_ban_symbols() -> None:
     for name in GUARD_SOURCES:
         text = (TESTS_DIR / name).read_text(encoding="utf-8")
         assert not _count_text("tests/" + name, text), f"守阵源码自含表 A 字面字符: {name}"
-
-
-def test_repo_matches_frozen() -> None:
-    findings = _findings(dict(_repo_actual()), FROZEN, _exists)
-    assert not findings, "非 ASCII 图形符号闸门判红:\n  " + "\n  ".join(findings)

@@ -121,10 +121,15 @@ try:
 except ImportError:  # pragma: no cover - coverage 是 pytest-cov 的强制依赖, 此分支不可达
     _COV_MEASURING = False
 
-pytestmark = pytest.mark.skipif(
-    _COV_MEASURING,
-    reason="A4 基准标定环境 = 无插桩(--no-cov): pytest-cov 追踪使冷路径膨胀 ~4.6x, 插桩环境数字无意义(见模块 docstring)",
-)  # owner: abacker
+# 测试提速改造(26-11-30): A4 基准属 perf 族, 移出 quick; 改 webui.server.traffic_qb 时 --no-cov 重跑。
+# 与原有 skipif 合并为 list —— 单独再写一行 pytestmark 会把前一个整文件标覆盖掉(实测踩过)。
+pytestmark = [
+    pytest.mark.perf,
+    pytest.mark.skipif(
+        _COV_MEASURING,
+        reason="A4 基准标定环境 = 无插桩(--no-cov): pytest-cov 追踪使冷路径膨胀 ~4.6x, 插桩环境数字无意义(见模块 docstring)",
+    ),  # owner: abacker
+]
 
 _SI = 1.5  # 生产采样间隔(main_tick 1.5s)
 _DAY = 86_400.0

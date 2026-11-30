@@ -90,6 +90,7 @@ def test_sidefx_policy_flags_unknown_effects():
     assert sidefx.is_violation(("LAUNCH", "http://localhost:12200")), "webbrowser.open 开浏览器"
 
 
+@pytest.mark.slow  # 测试提速改造(26-11-30): recorder 装卸属 slow 族, 移出 quick
 def test_sidefx_recorder_installed_and_records(sidefx_recorder, tmp_path):
     """会话夹具已安装且真的在记账: 删一个临时文件应留下 FSDEL 记录(且不判越界)"""
     assert sidefx_recorder.installed
@@ -176,6 +177,7 @@ def test_sidefx_connect_entry_points_wrapped():
     assert socket.socket.connect is original_connect, "uninstall 必须还原"
 
 
+@pytest.mark.slow  # 测试提速改造(26-11-30): recorder 装卸属 slow 族, 移出 quick
 def test_sidefx_recorder_install_uninstall_restores():
     """装卸安全: uninstall 后各入口还原(会话记账器之外再装一层也不留痕)"""
     original_remove = os.remove

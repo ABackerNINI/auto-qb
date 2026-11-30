@@ -258,7 +258,7 @@ auto-qb 是**微内核 + 插件式模块**结构(2026-09 内核化重构落地):
 ```text
 commands run env.sync                              # 同步依赖(含开发/测试依赖)
 
-commands run test.full                             # 全量测试
+commands run test.full -- --reason "改完代码全量复核"      # 全量测试
 commands run test.quick                            # 快速迭代时跳过覆盖率报表
 commands run test.one -- tests/unit/test_grouping_scan.py    # 只跑单个测试文件
 ```

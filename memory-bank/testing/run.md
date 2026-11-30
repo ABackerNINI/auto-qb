@@ -7,11 +7,13 @@
 
 ```bash
 commands run env.sync                       # 依赖统一 uv 管理 (pyproject.toml + uv.lock); 首次 / 依赖变更后
-commands run test.full                      # 全量 (pyproject [tool.pytest.ini_options] 已带 --cov=src --cov-report=term-missing --cov-branch)
+commands run test.full -- --reason "日常全量验收"   # 全量 (pyproject [tool.pytest.ini_options] 已带 --cov=src --cov-report=term-missing --cov-branch); --reason 必填
 commands run test.quick                     # 快速迭代; 提交闸门 (auto = true) 跑的就是这一档, 覆盖率基线另算
 commands run test.one -- tests/unit/test_grouping_state.py      # 单文件
 commands run test.one -- -k skip                          # 按关键词
 ```
+
+- ⚠ **`test.full` 的 `--reason` 必填**: 26-11-30 测试提速改造(task 包 `.commands/test/config.toml:19` note)起 full 是低频显式全量兜底, 无 reason 直接 rc=1 拒跑; 传法见上例与 `commands show test.full`。
 
 - **当前基线数字** → [baseline.md](baseline.md)(口径段; 看数字 `commands run kb.baseline`); **逐次增量流水** → `testing/baselines/` 切片。
 - `pyproject [tool.pytest.ini_options]`: `pythonpath = src`(env.sync 也会把项目 editable 装入 venv, 双保险), `testpaths = tests`, addopts 含覆盖率。
@@ -55,7 +57,7 @@ commands run test.one -- -k skip                          # 按关键词
   `error: failed to remove directory .venv/Lib: Input/output error (os error 5)`,
   而且可能把 Windows 侧的 venv 弄坏。
 - **解法**: 给 WSL **单独指定环境目录** —— 先 `export UV_PROJECT_ENVIRONMENT=/tmp/aqb-venv`,
-  再 `commands run env.sync` 与 `commands run test.full`
+  再 `commands run env.sync` 与 `commands run test.full -- --reason "WSL 环境重建后全量验收"`
   (首次同步约几十秒, 之后 `/tmp` 里的环境可复用)。
 - ⚠ **仓库副本要 `cp -r` 到 `~/` 下**(不要放 `/tmp`): 副本落在临时目录里会让 `test_sidefx.py` 的两条
   `is_temp_path` 类用例**假红**(实测 /tmp 副本 2 failed, 同代码挪到 `~/` 即 0 failed —— **不是回归**)。
