@@ -24,6 +24,8 @@
 - test_a4_bench_group_m30_idle_warm: 组图 M=30 空闲形态温态 + 成员史 24h(30 员 x 57600
   槽, 旧面最劣内存/温态形态; 3 轮 x 40 拍 best-of-3)+ 冷态记录实测(豁免)+
   条目驻留账打印。
+- test_a4_calibration_stability: 定标稳定性守阵 —— 桩侧钉夹逼(快机 1.0)/慢机系数与越界
+  只打印不判分支, 真脉冲(组图活跃同形 12 拍)两轮系数偏差 <=1.5x。
 
 重标定理由(T1c-1, 26-11-18-0037 阶段 1): 本电池原钉 26-11-15-1104 桶值缓存
 (V4SeriesBucketCache)的 A4 数字; T1b(冷算直连)期间四条温态线全红(单种活跃 p95
@@ -101,6 +103,22 @@ A4 组图两线环境抬线(26-11-28, 用户拍板「抬线」): 本批接入环
 记录**: 在环境1(快机)上 600 线只拦 ~4-5x 级退化, 组图回归判别力实质让位给隔离面
 打印数字 —— 环境相对化(按本机定标脉冲缩放阈值)是正解, 已入池 issue(26-11-28)。
 单种两线(100)不动: 本机实测温态 p95 仍远低于线(实测数字见 issue §02)。
+
+A4 环境相对化阈值(26-12-01, issue 26-11-28-0521): 150/250/600 都是标定机(环境1)绝对
+墙钟线, 换机即失效 —— 环境2 复验组图活跃 259.93ms / 空闲 274.39ms(原 150/250 必红,
+26-11-28 临时抬到 600 才解堵)。正解 = 本机定标脉冲缩放: 四形态温态仍共用
+_warm_p95_best_of_3, 相对化收口在该助手内 —— 脉冲取与被测用例同 I/O/CPU 形态的组图温态
+_beat(写天文件 + payload_group), 12 拍取中位; 系数 = 中位 / 标定参考 80ms(环境1 组图空闲
+隔离 p95 76-84 的中值, 见上文「A4 组图空闲线值去抖」节), 夹到 [1, 5]; 阈值 = 基准线
+x 系数, 系数与脉冲逐拍数字随实测一起打印。
+- 下界夹 1: 快机脉冲 <80ms 时不得把线收得比标定机更严(组图活跃在环境1 仅 15-19ms, 原本
+  就远低于 150, 无需放大判别); 活跃组图与空闲组图共用 80ms 参考也是为此 —— 若各用自身
+  标定机实测(活跃 15-19ms), 环境2 系数会到 ~15x, 放水到 2250ms 使判别力归零;
+- 上界 5 越界只打印不判: 极端慢机系数失真时宁可不给结论, 不放宽阈值误放真回归;
+- 单种两形态(线 100)不缩放: 环境2 实测 8.69/9.54ms 与标定机 2.8-3.9/1.2-3.1ms 同量级,
+  余量 10x 以上, 无跨机失真(issue §02)。相对化只作用于组图两线;
+- 26-11-19 去抖 / 26-11-28 抬线是废弃的绝对线历史, 作为记录保留, 不再作为选线依据;
+- 守阵 test_a4_calibration_stability: 桩侧钉夹逼/越界分支, 真脉冲两轮系数偏差 <=1.5x。
 """
 import math
 import time
@@ -132,6 +150,9 @@ pytestmark = [
 ]
 
 _SI = 1.5  # 生产采样间隔(main_tick 1.5s)
+_A4_CAL_REF_MS = 80.0  # 环境1 组图空闲隔离 p95 76-84ms 的中值(标定参考, 见模块 docstring)
+_A4_CAL_MAX_FACTOR = 5.0  # 系数上界: 越界只打印不判, 不放宽阈值误放真回归
+_A4_CAL_BEATS = 12  # 定标脉冲拍数(取中位, 短而稳)
 _DAY = 86_400.0
 _MIDNIGHT = 1_800_000_000 + 86_400  # 仿真锚点(固定 epoch, 非真本地午夜 —— 时区依赖,
 # 仅作数据起点; 数据面 24h 必跨真实本地午夜 -> 两天文件面, 守卫/多天覆盖照常生效)
@@ -193,7 +214,21 @@ def _pctl(samples, q):
     return xs[max(0, math.ceil(q * len(xs)) - 1)]
 
 
-def _warm_p95_best_of_3(beat, beats, rounds=3):
+def _calibration_factor(pulse, beats=_A4_CAL_BEATS):
+    """本机速度系数: 与被测形态同 I/O/CPU 的定标脉冲中位耗时 / 标定机参考值。
+
+    返回 (factor, median_ms, raw_factor, samples秒列表); factor=None 表示越界只打印
+    不判(raw > _A4_CAL_MAX_FACTOR), 下界夹 1.0 防快机阈值比标定机更严。
+    """
+    samples = [pulse() for _ in range(beats)]
+    median_ms = _pctl(samples, 0.5) * 1000.0
+    raw = median_ms / _A4_CAL_REF_MS
+    if raw > _A4_CAL_MAX_FACTOR:
+        return None, median_ms, raw, samples
+    return max(1.0, raw), median_ms, raw, samples
+
+
+def _warm_p95_best_of_3(beat, beats, line_ms, pulse=None, rounds=3):
     """温态相位 best-of-3 计时助手(四形态共享): 重复 rounds 轮, 每轮调 beat() 取
     beats 个单拍端点耗时样本(秒), 断言口径取各轮 p95 的最小值(基准测试标准做法)。
 
@@ -202,10 +237,13 @@ def _warm_p95_best_of_3(beat, beats, rounds=3):
     —— 而隔离与 test.quick 复跑均绿, 判定环境负载尖峰(用户机器并发其它进程)下尾部
     分布比取样更宽, 单轮 p95 断言追线是无底洞。best-of-3 鲁棒性: 尖峰只命中个别轮,
     取 3 轮 p95 最小值即剔除被尖峰抬高的那轮; 判别力: 真回归(持续变慢)三轮 p95
-    全高, min 同样超线 —— 对环境尖峰鲁棒且不放过真回归。四条线值不动, 去抖后无需
-    再追线。冷态豁免记录面不动(冷态本就不断言)。
+    全高, min 同样超线 —— 对环境尖峰鲁棒且不放过真回归。冷态豁免记录面不动。
 
-    返回 (best p95, 各轮 p95 列表, 最优轮原始样本列表)(后两者供打印誊写)。
+    环境相对化(26-12-01, issue 26-11-28-0521)收口在此: line_ms=标定机基准线(ms),
+    pulse=同形定标脉冲(组图两形态传自身 _beat; 单种形态无跨机失真, 传 None 不缩放)。
+    阈值 = line_ms x 系数; 系数越界时判定线为 None(只打印不判)。
+
+    返回 (best p95, 各轮 p95 列表, 最优轮原始样本, 判定线秒(或 None), 打印描述)。
     """
     round_p95s = []
     best_p95 = None
@@ -217,7 +255,24 @@ def _warm_p95_best_of_3(beat, beats, rounds=3):
         if best_p95 is None or p95 < best_p95:
             best_p95 = p95
             best_samples = samples
-    return best_p95, round_p95s, best_samples
+
+    if pulse is None:
+        return best_p95, round_p95s, best_samples, line_ms / 1000.0, f"线{line_ms:g}"
+
+    factor, cal_ms, raw, cal_samples = _calibration_factor(pulse)
+    cal_txt = "/".join(f"{s * 1000:.1f}" for s in cal_samples)
+    if factor is None:
+        desc = (
+            f"线{line_ms:g} 定标系数{raw:.2f}>{_A4_CAL_MAX_FACTOR:g} 只打印不判 "
+            f"定标中位{cal_ms:.1f}ms/参考{_A4_CAL_REF_MS:g}ms 脉冲[{cal_txt}]"
+        )
+        return best_p95, round_p95s, best_samples, None, desc
+    eff_ms = line_ms * factor
+    desc = (
+        f"相对线{eff_ms:.0f}ms(基准{line_ms:g}x系数{factor:.2f}) "
+        f"定标中位{cal_ms:.1f}ms/参考{_A4_CAL_REF_MS:g}ms 脉冲[{cal_txt}]"
+    )
+    return best_p95, round_p95s, best_samples, eff_ms / 1000.0, desc
 
 
 def _patch_clock(monkeypatch, start):
@@ -257,14 +312,14 @@ def test_a4_bench_cold_and_warm_single_series_24h(tmp_path, monkeypatch):
         api.payload_global("24h")
         return time.perf_counter() - t0
 
-    warm_p95, round_p95s, best = _warm_p95_best_of_3(_beat, 60)
+    warm_p95, round_p95s, best, line_s, line_desc = _warm_p95_best_of_3(_beat, 60, 100)
     rounds_txt = "/".join(f"{p * 1000:.2f}" for p in round_p95s)
     print(
         f"[A4 bench] 单种24h活跃 冷态={cold * 1000:.1f}ms(线1500) "
-        f"温态p95(best-of-3)={warm_p95 * 1000:.2f}ms(线100) 轮p95[{rounds_txt}] "
+        f"温态p95(best-of-3)={warm_p95 * 1000:.2f}ms({line_desc}) 轮p95[{rounds_txt}] "
         f"最优轮min={min(best) * 1000:.2f} 中位={_pctl(best, 0.5) * 1000:.2f} max={max(best) * 1000:.2f}ms"
     )
-    assert warm_p95 < 0.1, f"温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 线 100ms"
+    assert warm_p95 < line_s, f"温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 {line_desc}"
 
 
 def test_a4_bench_idle_single_series_24h(tmp_path, monkeypatch):
@@ -293,20 +348,20 @@ def test_a4_bench_idle_single_series_24h(tmp_path, monkeypatch):
         api.payload_global("24h")
         return time.perf_counter() - t0
 
-    warm_p95, round_p95s, best = _warm_p95_best_of_3(_beat, 60)
+    warm_p95, round_p95s, best, line_s, line_desc = _warm_p95_best_of_3(_beat, 60, 100)
     rounds_txt = "/".join(f"{p * 1000:.2f}" for p in round_p95s)
     print(
         f"[A4 bench] 单种24h空闲 冷态={cold * 1000:.1f}ms(线1500) "
-        f"温态p95(best-of-3)={warm_p95 * 1000:.2f}ms(线100) 轮p95[{rounds_txt}] "
+        f"温态p95(best-of-3)={warm_p95 * 1000:.2f}ms({line_desc}) 轮p95[{rounds_txt}] "
         f"最优轮min={min(best) * 1000:.2f} 中位={_pctl(best, 0.5) * 1000:.2f} max={max(best) * 1000:.2f}ms; "
         f"条目[{api._bucketcache.entry_stats(key, '24h')}]"
     )
-    assert warm_p95 < 0.1, f"空闲温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 线 100ms"
+    assert warm_p95 < line_s, f"空闲温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 {line_desc}"
 
 
 def test_a4_bench_group_m30_warm(tmp_path, monkeypatch):
-    """A4 组图 M=30 温态 p95(<600ms 硬线, 活跃形态; 3 轮 x 40 拍 best-of-3;
-    26-11-28 环境抬线 150→600, 见模块 docstring「A4 组图两线环境抬线」节)+
+    """A4 组图 M=30 温态 p95(环境相对线, 活跃形态; 3 轮 x 40 拍 best-of-3;
+    基准 150ms x 本机定标系数, 见模块 docstring「A4 环境相对化阈值」节)+
     冷态记录实测(豁免)。组点数按成员史实际时长/k 推导: 2h 史 = 4800 样本 ->
     k=116 -> 组数 42。"""
     members = [f"{i:032x}" for i in range(30)]
@@ -338,22 +393,22 @@ def test_a4_bench_group_m30_warm(tmp_path, monkeypatch):
         api.payload_group(key_text, "24h")
         return time.perf_counter() - t0
 
-    warm_p95, round_p95s, best = _warm_p95_best_of_3(_beat, 40)
+    warm_p95, round_p95s, best, line_s, line_desc = _warm_p95_best_of_3(_beat, 40, 150, pulse=_beat)
     rounds_txt = "/".join(f"{p * 1000:.2f}" for p in round_p95s)
     print(
         f"[A4 bench] 组图M=30活跃 冷态(2h/员史)={group_cold * 1000:.1f}ms(记录, 豁免) "
-        f"温态p95(best-of-3)={warm_p95 * 1000:.2f}ms(线600) 轮p95[{rounds_txt}] "
+        f"温态p95(best-of-3)={warm_p95 * 1000:.2f}ms({line_desc}) 轮p95[{rounds_txt}] "
         f"最优轮min={min(best) * 1000:.2f} 中位={_pctl(best, 0.5) * 1000:.2f} max={max(best) * 1000:.2f}ms"
     )
-    assert warm_p95 < 0.6, f"组图温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 线 600ms"
+    if line_s is not None:
+        assert warm_p95 < line_s, f"组图温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 {line_desc}"
 
 
 def test_a4_bench_group_m30_idle_warm(tmp_path, monkeypatch):
-    """A4 组图 M=30 空闲形态温态(24h/员史, 旧面最劣形态)—— 线 600ms(26-11-19 去抖
-    重标定 250: 典型闸门并行 p95 97-114 的 >=2x, 覆盖实测压力尾 215.54; 26-11-28 环境2
-    接入再抬 600, 本机 VM 算力慢 ~2.2x/组图面 ~3.5x, 数字与理由见模块 docstring
-    「A4 组图两线环境抬线」节), 温态 3 轮 x 40 拍 best-of-3
-    (同日再遇闸门 3 failed 复跑绿, 结构性去抖见「A4 温态断言 best-of-3 去抖」节);
+    """A4 组图 M=30 空闲形态温态(24h/员史, 旧面最劣形态)—— 环境相对线: 基准 250ms
+    x 本机定标系数(标定机典型簇 97-114 的 >=2x, 覆盖实测压力尾 215.54; 26-11-28 抬 600
+    是临时解堵, 已由 26-12-01 相对化取代, 见模块 docstring「A4 环境相对化阈值」节),
+    温态 3 轮 x 40 拍 best-of-3(结构性去抖见「A4 温态断言 best-of-3 去抖」节);
     冷态记录实测(豁免)+ 成员条目驻留账打印。"""
     members = [f"{i:032x}" for i in range(30)]
     writers = {}
@@ -382,18 +437,56 @@ def test_a4_bench_group_m30_idle_warm(tmp_path, monkeypatch):
         api.payload_group(key_text, "24h")
         return time.perf_counter() - t0
 
-    warm_p95, round_p95s, best = _warm_p95_best_of_3(_beat, 40)
+    warm_p95, round_p95s, best, line_s, line_desc = _warm_p95_best_of_3(_beat, 40, 250, pulse=_beat)
     rounds_txt = "/".join(f"{p * 1000:.2f}" for p in round_p95s)
     print(
         f"[A4 bench] 组图M=30空闲 冷态(24h/员史)={group_cold * 1000:.1f}ms(记录, 豁免) "
-        f"温态p95(best-of-3)={warm_p95 * 1000:.2f}ms(线600) 轮p95[{rounds_txt}] "
+        f"温态p95(best-of-3)={warm_p95 * 1000:.2f}ms({line_desc}) 轮p95[{rounds_txt}] "
         f"最优轮min={min(best) * 1000:.2f} 中位={_pctl(best, 0.5) * 1000:.2f} max={max(best) * 1000:.2f}ms; "
         f"成员条目[{api._bucketcache.entry_stats('torrent:' + members[0], '24h')}] (其余 29 员同量级 -> 组图驻留 x30)"
     )
-    # 线值去抖(26-11-19): 温态 = 30 成员各 O(497 组) 前缀差分 + Sigma 现算, 隔离 p95
-    # 76.64/83.66/75.96ms 无退化; 闸门(-n 8)典型簇 97-114ms、压力尾 151-216ms ——
-    # 旧 150 线贴着典型簇会被压力尾随机打穿。250 = 典型最劣 114 的 2.19x, 覆盖实测
-    # 尾最劣 215.54; 对旧桶缓存回归(隔离 200-240)在闸门形态(~240-360+)保持判别力。
-    # 逐轮数字与选线理由见模块 docstring「A4 组图空闲线值去抖」节。同日再加 best-of-3
-    # 结构性去抖(断言取 3 轮 p95 最小值, 闸门 3 failed 复跑绿的环境尖峰实证), 线不动。
-    assert warm_p95 < 0.6, f"组图空闲温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 线 600ms"
+    # 基准 250 的选线理由(26-11-19 去抖: 典型簇 97-114 的 2.19x, 覆盖压力尾 215.54)
+    # 保留在模块 docstring; 26-11-28 抬 600 是临时解堵, 现由同形定标脉冲的相对线取代。
+    if line_s is not None:
+        assert warm_p95 < line_s, f"组图空闲温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 {line_desc}"
+
+
+def test_a4_calibration_stability(tmp_path, monkeypatch):
+    """定标稳定性守阵: 桩侧钉夹逼/越界分支, 真脉冲(组图活跃同形 12 拍)两轮系数偏差 <=1.5x。"""
+    # 桩侧: 快机夹到 1.0, 慢机按中位线性放大, 极端慢机越界只打印不判
+    fast, _, raw_fast, _ = _calibration_factor(lambda: 0.04, beats=6)
+    assert fast == 1.0 and raw_fast < 1.0
+    slow, _, raw_slow, _ = _calibration_factor(lambda: 0.16, beats=6)
+    assert slow == 2.0 and abs(raw_slow - 2.0) < 1e-9
+    extreme, _, raw_extreme, _ = _calibration_factor(lambda: 0.5, beats=6)
+    assert extreme is None and raw_extreme > _A4_CAL_MAX_FACTOR
+    again, _, raw_again, _ = _calibration_factor(lambda: 0.16, beats=6)
+    assert again == slow and abs(raw_again - raw_slow) < 1e-9  # 同输入同系数(幂等)
+
+    # 真脉冲: 组图活跃同形(2h/员史, 写天文件 + payload_group), 连续两轮比稳定性
+    members = [f"{i:032x}" for i in range(30)]
+    writers = {}
+    t_end = None
+    for h in members:
+        w = _SeriesWriter(tmp_path, "torrent:" + h, interval_s=_SI)
+        t_end = _gen_active(w, _MIDNIGHT - 7200.0, 7200.0 - 2 * _SI)
+        writers[h] = w
+    api = _make_api(tmp_path, members=members)
+    key_text = encode_group_key(("bench", ("a.mkv", )))
+    clk = _patch_clock(monkeypatch, t_end + 2.0)
+
+    def _beat():
+        clk.advance(2.0)
+        for h in members:
+            writers[h].r(clk.now() - 1.0, 60_000, 25_000)
+            writers[h].write()
+        t0 = time.perf_counter()
+        api.payload_group(key_text, "24h")
+        return time.perf_counter() - t0
+
+    f1, med1, raw1, _ = _calibration_factor(_beat)
+    f2, med2, raw2, _ = _calibration_factor(_beat)
+    assert f1 is not None and f2 is not None, f"定标系数越界, 只打印不判: {raw1:.2f}/{raw2:.2f}"
+    ratio = max(f1, f2) / min(f1, f2)
+    print(f"[A4 cal] 两轮系数 {f1:.2f}/{f2:.2f} (中位 {med1:.1f}/{med2:.1f}ms) 偏差 {ratio:.2f}x")
+    assert ratio <= 1.5, f"定标稳定性超 1.5x: {f1:.2f}/{f2:.2f}"

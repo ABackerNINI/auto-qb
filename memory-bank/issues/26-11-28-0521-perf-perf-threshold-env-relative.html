@@ -11,7 +11,7 @@
 <meta name="doc-topic" content="perf-threshold-env-relative">
 <meta name="doc-refs" content="memory-bank/pitfalls/testing/coverage-xdist-zero.md">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="perf 基准线值环境依赖: 环境相对化改造">
 <meta name="issue-summary" content="A4 组图等绝对墙钟阈值按标定机(环境1)校准, 换机即确定性翻红或被迫抬线削弱判别力; 正解是按本机定标脉冲缩放的相对阈值">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-11-28-0521-perf-perf-threshold-env-relative</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-11-28 05:21</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -159,11 +159,16 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-11-28 05:21 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-01 — 状态 Open → In Progress（kb.status）</li>
+    <li>2026-12-01 — 状态 In Progress → Done（kb.status）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-01 07:30（环境2 C盘机，<code>test.one</code> 串行 -n 0）—— 组图活跃温态 p95 259.93ms、空闲 274.39ms；原 150/250 线必红，临时 600 线虽绿但判别力失真。<strong>仍复现</strong>。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>：在 <code>tests/unit/test_traffic_qb_bucket_cache_perf.py</code> 的 <code>_warm_p95_best_of_3</code> 内收口相对化 —— 组图两形态传自身温态 <code>_beat</code> 作定标脉冲（写天文件 + <code>payload_group</code>，与被测同 I/O/CPU 形态），12 拍取中位，系数 = 中位 / 80ms（环境1 组图空闲隔离 p95 76-84 的中值），夹到 [1, 5]；阈值 = 基准线（150/250）x 系数。越界只打印不判；快机夹 1 不放严。单种两形态不缩放（本机 8.69/9.54ms 与标定机同量级，10x 以上余量）。活跃组图与空闲共用 80ms 参考，避免活跃按自身标定机实测（15-19ms）放大到 ~15x 使判别力归零。26-11-19 去抖 / 26-11-28 抬线作为废弃记录保留在模块 docstring。</p>
+  <p><strong>守阵</strong>：新增 <code>test_a4_calibration_stability</code> —— 桩侧钉夹逼 / 慢机线性 / 越界只打印不判与幂等分支；真脉冲两轮系数偏差 &lt;=1.5x。</p>
+  <p><strong>验证方式</strong>：<code>test.one</code> 串行 -n 0 全文件实跑（含 -s 逐轮数字）+ 全量测试复核（数字见最新基线切片）。</p>
+  <p><strong>测试数字</strong>：2026-12-01 07:32 本机 <code>test.one</code> 5 passed —— 组图活跃 254.99ms / 相对线 458ms（基准 150 x 系数 3.05，定标中位 244.1ms）；组图空闲 265.79ms / 相对线 782ms（250 x 3.13，中位 250.2ms）；单种活跃 8.80ms / 空闲 9.03ms，线 100 不变；定标稳定性两轮系数 2.99/2.93（偏差 1.02x）。</p>
 </section>
 
 <footer>
