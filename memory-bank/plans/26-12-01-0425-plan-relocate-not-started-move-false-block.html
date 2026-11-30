@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>未开始下载种子整组移动误拦修复计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="relocate-not-started-move-false-block">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-01-0425">
+<meta name="doc-updated" content="26-12-01-0454">
+<meta name="doc-refs" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: relocate-not-started-move-false-block</div>
+<h1>未开始下载种子整组移动误拦修复计划</h1>
+<p class="lede">本篇只回答一件事: 怎么让「未开始下载的种子调整保存目录」不再被整组迁移误拦, 同时不破坏 E2.2 零搬移假成功防护、不制造部分成功部分失败。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-01-0425 · <b>doc-updated</b> 26-12-01-0454 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-01 会话 + grilling 七轮(Q1–Q7) + 用户拍板: 「是误拦 / 未开始下载改目录是常规操作 / 本次组内仅 1 成员 / 要考虑多成员组 / Q7甲但延后到其余搬迁成功后执行 / 单成员组+未开始不误拦 / 本轮先写计划不实施」; P1 候选 fastresume 判据经 real 轨实测排除(§02.4), 用户拍板不采用。设计意图取证见 issue <code>memory-bank/issues/26-11-05-0420-bug-relocate-zero-move.html</code> 与 report <code>memory-bank/reports/26-11-05-0417-report-relocate-zero-move.html</code>
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景</b>: 用户批量移动种子, 组内 1 个未开始下载的种子被 <code>GATE_SOURCE_MISSING</code> 拦下, 回执报「源文件缺失(xxx 等共 225 个)…请先核对数据现场(找回或重种)后再迁」。该种子 progress=0、盘上无文件无 <code>.!qB</code> 孪生, 数据从未存在, 无从找回。</p>
+<p><b>目标</b>: 未开始下载的种子调整目录 = 常规操作, 应成功; 单成员与多成员组都成立; 完成成员仍走整组迁移; 不产生部分成功部分失败。</p>
+<p><b>不变量(设计底线)</b>:</p>
+<ul>
+  <li><b>E2.2 防护不动</b>: 账面完成(progress=1)但声明文件在源盘既不在原名也不在 <code>.!qB</code> 孪生名下 → 仍硬拦(零搬移假成功, <code>storage_utils.cpp:151</code>)。</li>
+  <li><b>黄金法则</b>: 幂等(重复发起零副作用)、保守默认(不可判定一律拒)、状态持久化(延后执行跨轮进 state_file 与 job 账)、单一写线程(命令队列内)、范围守恒(计划外缺陷一行不改)。</li>
+  <li><b>生产标准</b>: 报错文案/默认值/错误处理按上线标准评估; 单成员够用不是降级理由。</li>
+  <li><b>只读承诺</b>: 预检不改 state、不 pop、不写 qB; 本计划不改变这一契约。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<h3>2.1 设计意图(误拦的根源)</h3>
+<p><code>GATE_SOURCE_MISSING</code>(<code>relocate_units.py:1053-1059</code>)来自 E2.2 事故: qB 账面完成但磁盘名错位/数据被挪走, 搬迁逐文件 stat 全 miss 被静默忽略 → qB 报「成功移动」而零搬移。修法 <code>_source_three_states</code>(<code>relocate_plan.py:80-121</code>)逐声明文件全量 stat, 三态判定: 原名在 / <code>.!qB</code> 孪生(→<code>qb_temp</code>) / 都不在(→<code>source_missing</code>) / 不可判定(→<code>source_unknown</code>)。<b>隐含前提: 账面完成 ⇒ 文件必在盘</b>——未开始下载的种子打破这个前提。</p>
+<h3>2.2 误拦机制(事实锚点)</h3>
+<table>
+  <tr><th>环节</th><th>代码位置</th><th>现状</th></tr>
+  <tr><td>三态判定</td><td><code>relocate_plan.py:95-121</code></td><td>逐个声明文件 <code>fa.exists(save_path + 相对名)</code>, 全量非抽检; 225 个缺失 = 225 个声明名逐条 stat miss, 无孪生</td></tr>
+  <tr><td>闸序</td><td><code>relocate_units.py:1053</code> / <code>:1068</code></td><td><code>source_missing</code> 排在 <code>GATE_INCOMPLETE</code>(「尚未完成 progress=0%」)之前</td></tr>
+  <tr><td>回执</td><td><code>commands_torrents.py:481-489</code></td><td>全 blocked 时只取首条 reason 报错 → 用户只看到「源文件缺失/找回重种」, 看不到「尚未完成」</td></tr>
+  <tr><td>检查对象</td><td><code>relocate_plan.py:335-354</code></td><td><code>mover = records[0]</code>; <code>source_missing</code> 只查 mover 的文件, 不查其他成员</td></tr>
+  <tr><td>未完成闸</td><td><code>relocate_units.py:1068-1072</code></td><td><code>for h, p in zip(facts.hashes, facts.progresses)</code> 查全体成员, 任一 progress&lt;1 即拦</td></tr>
+</table>
+<h3>2.3 单靠放行闸不够——执行链的两个陷阱</h3>
+<ul>
+  <li><b>单成员 direct 停滞假失败</b>: 单成员组走 <code>FORM_DIRECT</code>(<code>relocate_units.py:539-541</code>, qB 自搬无别名), 但 <code>_step_move</code>(<code>relocate_exec.py:463-526</code>)仍用 <code>_dst_ready</code> 逐声明文件核对目标侧存在+大小; 未开始种子目标永远没文件 → 不进 moving、dst 不增长 → <code>move_stall_timeout</code>(默认 10 分钟)后 <code>move_stalled</code> 判失败。把秒级误拦换成 10 分钟假失败。</li>
+  <li><b>多成员收尾悬挂</b>: 多成员组只对 mover 下发 <code>setLocation</code>(<code>relocate_exec.py:2613</code>), 其余成员靠别名指向新根; 未开始成员若留在组内, 其 save_path 从未被改到 dst, 而收尾核验(<code>_finalize_verified</code> / finalize gate)要求全员 save_path 对齐 → 悬挂 <code>finalize_wait</code>。</li>
+</ul>
+
+<h3>2.4 P1 取证结果(2026-12-01, real 轨子智能体实测)</h3>
+<p>环境2(C 盘机, 主/副端口 56589/56590), BT_backup = <code>C:\Programs\qBittorrent-testing2\profile\qBittorrent\data\BT_backup</code>。基线 7 文件(<code>.fastresume</code> 0 / <code>.torrent</code> 0)→ 加入自造种子 <code>8ff68af3…ee</code>(<code>--no-data --paused</code>, stoppedDL, 0%)后变 9 文件(<code>&lt;hash&gt;.fastresume</code> + <code>&lt;hash&gt;.torrent</code> 各 1, mtime 04:30:37); +20s / 优雅关闭 / 重启三时点 mtime 不变、仍 0%; 清场后回 7 文件。<b>结论: 从未下载种子在加入瞬间即写 <code>.fastresume</code>, 存在性只代表"已添加/元数据落盘", 无法区分"已开始下载"——P1 候选判据被实测排除。</b>(取证中 <code>real.guard</code> 初次因端口未起失败, <code>real.up</code> 后过; 重启后首次 <code>seed.list</code> 遇 socket disconnected, 重试过; 实例已 <code>real.down</code> 归位)</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线(拍板 D1–D7)</b>: 在<b>分派层</b>把未开始成员从整组迁移中摘出, 完成成员照常走 relocate; 未开始成员走 qB 原生 <code>setLocation</code>, 但<b>延后到其余搬迁成功之后</b>执行; 两路回执合并成一条。既不套用 E2.2 闸, 也不让它参与别名/收尾。</p>
+<table>
+  <tr><th>面</th><th>落点</th><th>做法</th></tr>
+  <tr><td>识别</td><td><code>relocate_units</code> 新纯函数</td><td>「未开始」= progress==0 <b>且</b> 全量声明文件(非 unwanted)在源盘 stat miss(<code>.!qB</code> 孪生也 miss); <b>不采用 fastresume 判据</b>(P1 实测排除, §02.4)</td></tr>
+  <tr><td>摘组</td><td><code>relocate_exec.relocate_execute</code> 的 <code>_buckets</code> 后</td><td>每组 records 拆成「未开始」与「其余」两桶; 全未开始(含<b>单成员组</b>) → 整组只走原生 setLocation<b>立即执行、不挂延后</b>(无"其余搬迁"可等, 挂延后=新误拦); 混合 → 其余走 relocate, 未开始挂延后</td></tr>
+  <tr><td>延后执行</td><td>job 成功终态的副作用钩子 + state_file 持久化</td><td>P2 拍板: 挂 job <b>成功终态</b>(含 direct 的 <code>reason=direct</code> 与 finalized 的 <code>PHASE_DONE</code>); 其余搬迁成功后对未开始成员下发原生 setLocation; 待执行清单跨轮持久化, 幂等去重。<b>删链门豁免(F1)</b>: 未开始成员虽不在 <code>job.hashes</code>, 仍属本组——须把待执行清单并入删链门的成员豁免集合(<code>relocate_exec.py:1808</code> <code>members = set(job.hashes)</code> 扩为 hashes ∪ 待执行), 否则其留在旧 src 的 save_path 被判组外依赖, job 卡 <code>REASON_CHAIN_DEPS</code> 永不进 <code>PHASE_DONE</code>, 延后钩子永不触发</td></tr>
+  <tr><td>回执</td><td>WEB 命令层 <code>_relocate_receipt</code></td><td>两路结果合并成一条回执, 首条原因不再误导</td></tr>
+  <tr><td>三入口</td><td><code>commands_torrents.py:516</code>(单发) / <code>:837</code>(批量) / <code>rules/actions/transfer.py:33</code>(规则)</td><td>都经 <code>relocate_execute</code>, 摘组逻辑集中在该入口一次覆盖</td></tr>
+</table>
+<p><b>分期</b>: S1 识别纯函数 + 守阵 → S2 摘组与两桶分派 → S3 延后执行与持久化 → S4 回执合并 → S5 守阵收尾 + 全量回归 + 基线切片。每期验收判据见 §04。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>S1</td><td>新增「未开始」判定纯函数(progress==0 + 全量声明文件 stat miss, unwanted 除外), 接 <code>GroupFacts</code> 收集面</td><td>未开始种子判 True; 完成但 stat miss 判 False(E2.2 仍走 source_missing); 部分文件在盘判 False; 单测齐</td></tr>
+  <tr><td>S2</td><td><code>relocate_execute</code> 在 <code>_buckets</code> 后拆桶; 全未开始组(含单成员)直接原生 setLocation 并回执<b>立即执行不挂延后</b>; 混合组只把「其余」交 <code>evaluate_group_unit</code>/<code>_start_job</code></td><td><b>单成员+未开始: 秒级改目录成功、零闸门误拦、零 job 账、不进延后队列</b>(P2 约束); 混合组: 未开始成员不出现在 job.hashes</td></tr>
+  <tr><td>S3</td><td>延后执行: 其余 job 成功后对未开始成员下发原生 setLocation; 待执行清单进 state_file, 幂等去重; 失败不回滚已成功部分</td><td>重启后待执行清单不丢; 重复发起零副作用; 其余搬迁失败时未开始成员不被提前挪动(无部分成功)</td></tr>
+  <tr><td>S4</td><td>回执合并: 未开始成员结果并入 <code>relocate_execute</code> 返回 items, 按既有 summary 桶计数</td><td>混合批次回执同时体现两路结果; 首条原因准确; 前端确认门控不受影响。<b>F2 时序修正</b>: 仅全未开始(含单成员)立即执行场景计 started; <b>混合组的延后成员在回执生成时尚未执行, 记「已受理/待执行」(复用 T4 两段回执在终态补发结果), 不计 started</b>——避免报成功而未执行</td></tr>
+  <tr><td>S5</td><td>守阵 + 全量回归 + 基线切片; 真机用例(若有)按现有 real 轨验收</td><td>test.full 全绿、kb.baseline 新切片; E2.2 既有守阵(单测 + RM04)不回退</td></tr>
+</table>
+<p class="aside">收尾(DoD, 不占 S 编号): code-review skill 批次评审 → 新坑档(如有)走 <code>kb.new pitfall</code> + 重跑 <code>kb.index</code> → 事实回写 <code>memory-bank/</code> 与根 README → test.full + 新基线切片(数字实测) → 达阈值 <code>kb.new task</code> 立档(本专题跨会话, 阈值已命中)。</p>
+
+<h2><span class="no">§05</span>待拍板清单 <span class="good">(全部已拍板 2026-12-01, 结论迁 §06 D8)</span></h2>
+<table>
+  <tr><th>编号</th><th>问题</th><th>拍板结论(原推荐)</th><th>状态</th></tr>
+  <tr><td>P1</td><td>fastresume 存在性能否作「是否开始」的判据? <b>已实测(§02.4): 不能</b></td><td>主判据保持 progress==0 + 全量 stat miss; <b>fastresume 不采用</b>(既不必要条件也不旁证)</td><td class="good">已拍板·不采用</td></tr>
+  <tr><td>P2</td><td>「其余搬迁成功」的挂钩相位: job 收尾完成(<code>PHASE_DONE</code>)还是数据落位(<code>PHASE_MOVED</code>)? <b>+ 单成员组+未开始不误拦</b></td><td>挂 job <b>成功终态</b>(含 direct 的 <code>reason=direct</code> 与 finalized 的 <code>PHASE_DONE</code>); <b>单成员组全未开始时立即执行、不挂延后</b>(无"其余搬迁"可等)</td><td class="good">已拍板·按推荐+补充</td></tr>
+  <tr><td>P3</td><td>混合批次回执合并口径: 未开始成员是否计入 summary 的 started 桶</td><td>全未开始立即执行场景计入 started 并附 note「未开始种子: 原生改目录(无搬迁)」; 混合组延后成员回执时未执行, 记「已受理/待执行」终态补发(F2 评审修正)</td><td class="good">已拍板·按推荐+F2 时序修正</td></tr>
+  <tr><td>P4</td><td>守阵范围: 是否加真机用例</td><td>单测覆盖单成员/多成员/E2.2 对照/重启幂等, 真机按现有 RM04 轨补一条未开始种子用例</td><td class="good">已拍板·按推荐</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期/来源</th></tr>
+  <tr><td>D1 (Q1)</td><td>现场定性 = A: 从未下载, progress=0, 盘上无文件无 <code>.!qB</code> 孪生, E2.2 防护被套错对象</td><td>26-12-01 · 用户答 A</td></tr>
+  <tr><td>D2 (Q2)</td><td>是<b>误拦</b>; 未开始下载调整目录是常规操作, 应放行。最初「仍拦但改文案」的推荐撤回</td><td>26-12-01 · 用户纠正</td></tr>
+  <tr><td>D3 (Q3)</td><td>走甲: 分派层绕过 relocate, 未开始成员走原生 setLocation</td><td>26-12-01 · 用户答 Q7甲</td></tr>
+  <tr><td>D4 (Q4/Q5)</td><td>考虑多成员组: 全体 progress==0 成员都豁免, 不限单成员</td><td>26-12-01 · 用户追问后拍板</td></tr>
+  <tr><td>D5 (Q6)</td><td>识别口径 = 甲: progress==0 且全量声明文件在源盘 stat miss(非根目录、非抽检); 用户补充 fastresume 线索待取证(§05 P1)</td><td>26-12-01 · 用户答 Q6甲 + 补充</td></tr>
+  <tr><td>D6 (Q7)</td><td>摘组单独原生 setLocation; <b>延后到其余搬迁成功后执行</b>, 避免部分成功部分失败</td><td>26-12-01 · 用户答 Q7甲+约束</td></tr>
+  <tr><td>D7 (范围)</td><td>本轮只写计划不实施; 未授权改代码、入池 issue、commit/push</td><td>26-12-01 · 用户明示</td></tr>
+  <tr><td>D8 (P1–P4)</td><td><b>P1</b>: 不采用 fastresume(实测排除, §02.4)。<b>P2</b>: 挂 job 成功终态(按推荐); <b>补充约束</b>: 单成员组+未开始下载 = 全未开始特例, 立即原生 setLocation、不挂延后、不误拦。<b>P3</b>: 计入 started 桶 + note(按推荐)。<b>P4</b>: 单测四维 + 真机 RM04 补一条(按推荐)。</td><td>26-12-01 · 用户明示「P1 不采用fastresume; P2/P3/P4 按推荐; P2 注意单成员+未开始不误拦」</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>E2.2 假成功漏过</td><td>识别函数把「账面完成但数据被挪走」误判为未开始(progress 快照滞后为 0)</td><td>双条件 AND(progress==0 + 全量 stat miss) + progress 取自新鲜快照; <b>不靠 fastresume</b>(P1 实测排除); 既有 E2.2 守阵与 RM04 必须不回退</td></tr>
+  <tr><td>部分成功部分失败</td><td>其余搬迁失败时未开始成员已被提前挪动, 组按 save_path 裂开</td><td>延后执行挂在成功终态; 待执行清单进 state_file; 其余失败则清单保留待人工/后续, 不提前下发</td></tr>
+  <tr><td>单成员组新误拦</td><td>单成员+未开始被当成"混合组"挂延后, 但没有"其余搬迁"可等 → 永久悬挂</td><td>P2 补充约束: 全未开始(含单成员)立即原生 setLocation, 不进延后队列; S2 守阵断言单成员零 job 账</td></tr>
+  <tr><td>10 分钟停滞假失败</td><td>未开始成员仍进 relocate 执行链, <code>_dst_ready</code> 永不成立</td><td>摘组后不出现在本 job.hashes; direct/多成员两条路径都不产生针对它的 job</td></tr>
+  <tr><td>收尾悬挂</td><td>未开始成员留在多成员组, save_path 从未改到 dst</td><td>摘组后不参与别名与收尾核验; 其 save_path 由延后原生 setLocation 单独完成。<b>删链门自锁(F1)</b>: 它留在旧 src 会被判组外依赖, 须并入删链门成员豁免集合(待执行清单), 否则 job 卡 <code>REASON_CHAIN_DEPS</code>、延后永不触发</td></tr>
+  <tr><td>重启丢待执行</td><td>其余成功与延后下发之间进程重启</td><td>待执行清单跨轮持久化(state_file + job 账), 恢复路径续跑, 重复执行幂等</td></tr>
+  <tr><td>回执误导</td><td>首条 reason 仍是 source_missing 或缺失计数吞掉真实结果</td><td>摘组后未开始成员不产生 source_missing; 回执合并按 §05 P3 口径</td></tr>
+</table>
+
+<h2><span class="no">§08</span>评审记录(自查闭合)</h2>
+<p>本批 180 行单文件事实性文档, 全能档 1 只读子代理评审(r1), 引文逐字通过 3/3; 修复轮增量 10 行(≤30)且无 blocker 修复、未触敏感面/红线 → 自查通道闭合。发现×修复对照:</p>
+<table>
+  <tr><th>发现</th><th>位置/引文校验</th><th>修法</th></tr>
+  <tr><td>F1 major: 删链门按 <code>job.hashes</code> 豁免, 摘出的未开始成员留旧 src 被判组外依赖 → job 卡 <code>REASON_CHAIN_DEPS</code>、延后钩子永不触发</td><td>§03/§07 · 引文 PASS · <code>relocate_exec.py:1808</code> 已核实</td><td>§03 延后执行 + §07 风险表补: 待执行清单并入删链门成员豁免集合(hashes ∪ 待执行), 消除自锁</td></tr>
+  <tr><td>F2 minor: P3 把延后成员在回执时计 started, 与"尚未执行"不符; 两段合并不成立</td><td>§05 P3 / §04 S4 · 引文 PASS</td><td>§05 P3 + §04 S4 改: 混合组延后成员记「已受理/待执行」终态补发, 仅全未开始立即执行计 started</td></tr>
+  <tr><td>F3 minor: 行号 <code>relocate_exec.py:2611</code> 实为 dry-run notes 行, 下发在 2613</td><td>§02.3 · 引文 PASS · 代码已核实</td><td>行号改为 2613</td></tr>
+</table>
+<p class="aside">零入池(3 条全相关且当场修); 测试行为: 本批纯文档, 无代码改动, 既有守阵不回退。</p>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-01-0425</span> 初版: 七轮 grilling 拍板(D1–D7), 方案=分派层摘组 + 原生 setLocation + 延后到其余搬迁成功后执行; 四项待拍板(P1 fastresume 取证 / P2 挂钩相位 / P3 回执口径 / P4 守阵范围)。本轮只写计划, 零代码改动。</li>
+  <li><span class="tag">R1 · 26-12-01-0433</span> P1 取证回写(子智能体 real 轨实测, §02.4): 从未下载种子加入瞬间即写 <code>.fastresume</code>, 该判据被排除; P1 默认改「不采用 fastresume」, 正式拍板仍留用户。零代码改动。</li>
+  <li><span class="tag">R2 · 26-12-01-0447</span> P1-P4 全部拍板: P1 不采用 fastresume(实测排除), P2/P3/P4 按推荐 + 单成员组+未开始立即执行不挂延后; 计划可进入实施</li>
+  <li><span class="tag">R3 · 26-12-01-0454</span> 评审 r1 自查闭合: F1 删链门自锁/F2 回执时序/F3 行号三修, 引文 3/3 通过, 增量 10 行≤30</li>
+</ul>
+
+</div>
+</body>
+</html>
