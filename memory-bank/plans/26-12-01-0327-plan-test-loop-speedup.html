@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>多轮测试循环提速: 闸门凭据复用 + 失败回路固化</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-loop-speedup">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-01-0327">
+<meta name="doc-updated" content="26-12-01-0327">
+<meta name="doc-refs" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-loop-speedup</div>
+<h1>多轮测试循环提速: 闸门凭据复用 + 失败回路固化</h1>
+<p class="lede">本篇只回答: 上一轮整治了单轮时长, 这一轮怎么让「改代码→跑测试→失败→改→跑→通过→提交再跑」这一整轮累计时长降下来 —— 闸门从「每次全量真跑」改成「按闸门粒度内容指纹复用 + 变化时真跑」, 并给迭代期一个失败优先回路的正门。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-01-0327 · <b>doc-updated</b> 26-12-01-0327 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling(11 项 D 决策已拍板, 含 3 次修订) · 用户指令「调研业界成熟方案, grilling 然后出一个计划」; 前序计划 [26-11-30-2341-plan-test-speedup.html](./26-11-30-2341-plan-test-speedup.html)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>瓶颈转移: 上一轮把 <code>test.quick</code> 从 256.53s 降到约 62s(worksteal + n8), 单轮已不是瓶颈; 本轮瓶颈是<b>多轮累计</b> —— 一份计划分 N 个步骤, 每步「子智能体实施 → ship.gate → pack → 评审 K 轮 → commit」, 26-11-11 D9 的「K 轮 = K+1 次预跑」意味着 gate 跑 <b>N×(K+1)</b> 次, commit 跑 N 次。<b>gate 是大头, 不是 commit</b>。</p>
+<ul>
+  <li><b>不变量(继承上一轮)</b>: D2 禁静默重试(继续台账+显式隔离)、D6 CI 零改动、D12 不用 testmon/TIA、D13 覆盖率口径不变; 不缩样本、不松判据。</li>
+  <li><b>不靠少跑换速度</b>: 复用建立在「同指纹即同内容」的精确判定上, 不是放宽闸门、不是跳过测试; 任何复用都显式标记、可审计。</li>
+  <li><b>零新依赖</b>: 复用现成 <code>worktree_tree()</code> 手法与 <code>gates_for</code> match 语义, 不引 pytest-watch / testmon / TIA / 商业服务。</li>
+  <li><b>主指标</b>: 「改→跑→失败→改→跑→通过」累计墙钟中位数; 副指标 = 平均重跑次数 + 单次反馈延迟; 提交闸门耗时作不变基线记录, 不作本轮主指标。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>项</th><th>现状</th><th>依据</th></tr>
+  <tr><td><code>ship.gate</code> 调用次数</td><td class="bad">N×(K+1) 次, 每轮 2–3 分钟</td><td>26-11-11 plan D9(<code>26-11-11-0408-plan-ship-gate-prerun.html:149</code>): 复评轮每轮、接缝终审不豁免</td></tr>
+  <tr><td>gate 跑什么</td><td>照搬全部 <code>auto=true</code> 闸门, <b>含 test.quick</b></td><td><code>gate.py:90-114</code> → <code>gates_for</code>; <code>.my-commit-flow.toml:81-89</code> quick 闸门 <code>auto=true</code></td></tr>
+  <tr><td><code>ship.commit</code> 闸门</td><td>同一套闸门照旧双跑兜底(D3)</td><td><code>ship/config.toml:31</code>; D3 否决绿结果缓存去重(<code>:143</code>)</td></tr>
+  <tr><td>失败后重跑</td><td class="bad">无 <code>--lf</code> 机制; 手工 <code>test.one</code> 窄化或整条重跑</td><td>全仓未检出 <code>--lf</code>/<code>--ff</code> 封装(只读调研)</td></tr>
+  <tr><td>覆盖率闸</td><td>按全量收集面标定(Win 99.5 / 其他 99.0)</td><td><code>tests/unit/conftest.py::pytest_configure</code>; 局部跑须显式 <code>--no-cov</code></td></tr>
+  <tr><td>命令级强制</td><td>无 hook / 命令观测, 纪律靠文档</td><td><code>.git/hooks/</code>、<code>.claude/</code> 未检出; <code>.my-commit-flow.toml:258</code> 明确不配 hooksPath</td></tr>
+</table>
+<p><b>关键事实</b>: gate 与 commit 跑的是同一套闸门, 但 gate 次数远多于 commit; 只优化 commit 侧省的是小头。评审期间 reviewer 只读不改树, 所以「评审无修复」的轮次里 gate 反复跑的是同一棵树的同一套闸门 —— 这是可以安全复用的部分。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>两条线并行: <b>迭代回路</b>给失败用例一个正门; <b>闸门凭据</b>让 gate/commit 按闸门粒度复用。</p>
+<pre><code>实施 → test.fix(--lf --no-cov -n 0) 红转绿       ← 迭代回路, 零新依赖
+     → ship.gate: 逐闸门算面指纹
+          ├─ 同指纹 + TTL 内 + 上次绿 → 复用(显式标记 + 指纹摘要 + 原结果行)
+          └─ 不同 / 过期 / 上次红 → 该闸门真跑 → 绿则覆写凭据, 红则清除凭据
+     → review.pack → 评审 r1 → 修 → ship.gate(同指纹闸门复用) → r2 ...
+     → ship.commit: 同一判定; --no-gate-reuse 则全闸门强制真跑</code></pre>
+<p>凭据对 gate 与 commit <b>对称读写</b>(D11): gate 不再「永远真跑」, 它是凭据的主要写入方也是复用方; 复用不刷新时间戳(TTL 从最后一次真跑算起, 评审轮次无法续期)。分四期: P1 失败回路 → P2 凭据基础设施 → P3 gate/commit 接入 → P4 实测验收。拍板编号见 §06。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>期</th><th>步骤</th><th>验收判据</th></tr>
+  <tr><td rowspan="2">P1</td><td>1. <code>.commands/test/config.toml</code> 新增 <code>test.fix</code>: <code>uv run pytest &lt;args&gt; -q --no-cov -n 0 --lf</code>, <b>保留默认 <code>--lfnf=all</code></b>(无历史失败时跑全量, 不写 <code>--lfnf=none</code> —— 后者会 0 用例假绿)</td><td>改完先跑失败用例: 第二次仅重跑上次失败集; 上次全绿时 <code>--lf</code> 跑全量不假绿; 内置 <code>--no-cov</code> 避开覆盖率假红; 命令漂移守卫放行 <code>commands run test.fix</code> 骨架</td></tr>
+  <tr><td>2. <code>.agents/skills/commands/SKILL.md</code> 加迭代期纪律一段: 改完先 <code>test.fix</code> 红转绿、绿了再提交; <code>AGENTS.md</code> 一字不动(8000 字符预算)</td><td>文字与 D3/D4/D9 逐字一致; <code>doc.drift --full</code> 零漂移; kb.check 全绿</td></tr>
+  <tr><td rowspan="2">P2</td><td>3. 凭据模块(建议 <code>.commands/my-commit-flow/scripts/</code>): 每个闸门算面 hash = 该闸门 <code>match</code> glob 命中的<b>当前工作区文件内容</b>(复用 <code>_pipeline.py:345-353 hit()</code> 的 <code>fnmatchcase</code> 语义) + 该闸门 <code>run</code> 命令串 + 展开后的 <code>&lt;changed:&gt;</code>/<code>&lt;each:&gt;</code> 清单及其内容(评审 F2: <code>test.ascii</code>/<code>dev.fmt</code> 结果依赖 changed 面, 同内容不同 changed 集合不可复用; 若展开实现成本高, 这类 changed 驱动闸门直接<b>不启用复用</b>) + 共享输入。共享输入 = 版本快照 + env 白名单 + 测试配置白名单 <code>pyproject.toml</code>/<code>conftest.py</code>/<code>uv.lock</code>/<code>.commands/test/**</code> + <b>闸门定义与引擎</b><code>.my-commit-flow.toml</code>/<code>.commands/my-commit-flow/**</code>(评审 F1: 改 run/match 或 <code>hit()</code>/<code>gate.py</code> 必须使凭据失效, 否则复活 26-11-11 D3 的静默红面)。复用 <code>review_snapshot.py:56-80 worktree_tree()</code> 的临时 index 手法, 不碰真实 index; 任一输入不可读 → 返回 <code>None</code> → <b>fail-closed 真跑</b></td><td>单元测覆盖: 新增/修改/删除文件、纯文档追加、配置变化、版本变化、env 变化、不可读回退; 删除文件后面 hash 变化(触发真跑); 纯文档追加不使 quick 面 hash 变化; <b>改闸门 run/match 或引擎脚本、改 changed 展开清单 → 面 hash 变化</b></td></tr>
+  <tr><td>4. 凭据存储: <code>.git/</code> 下专用 JSON, 每闸门一条 <code>{面 hash, 真跑时刻, 结果}</code>; TTL <b>3 小时</b>; 复用不刷新时间戳; 真跑绿则覆写、真跑红则清除该条</td><td>TTL 边界行为正确(2h59m 复用 / 3h01m 真跑); 跑红后下次不误复用; 跨分支不串味</td></tr>
+  <tr><td rowspan="2">P3</td><td>5. <code>ship.gate</code> 接入复用判定与凭据写入; 输出契约 = 显式标记 + 指纹摘要 + 原结果行(如「闸门复用: 3 条同指纹, 指纹 abc123, 真跑于 HH:MM —— 原结果行: 闸门全绿: 命中 G 条…」)</td><td>评审无修复轮次 gate 全部复用且输出可审计; 追加文档改动仅文档闸门真跑、quick 复用; 评审记录贴的是复用标记而非空泛「全绿」</td></tr>
+  <tr><td>6. <code>ship.commit</code> 接入同一判定; <code>--no-gate-reuse</code> <b>两命令都加</b>(gate 与 commit), 强制全闸门真跑</td><td>带参数时无任何闸门复用; 不带时同树闸门全复用; 与 <code>--no-push</code> 等现有参数共存</td></tr>
+  <tr><td>P4</td><td>7. A/B 实测(评审 F5): <b>主指标 D2 不变</b> = 「改→跑→失败→改→跑→通过」累计墙钟中位数; 并列副指标 = 整份计划多轮累计 <code>ship.gate</code> 墙钟(含评审 K 轮)。A/B 两臂<b>固定 K 或按每评审轮归一化</b>并报告 K 分布, 基线取同口径同环境数据; 数字写 <code>testing/baselines/</code> 新切片, 本件不抄裸数字</td><td>主指标下降(阈值按实测基线派生, 不拍脑袋); gate 累计墙钟下降; 两臂 K 可比(固定或已归一化); 覆盖率数字不变; CI 文件零改动</td></tr>
+  <tr><td>P4</td><td>8. flaky 掩盖对账(评审 F4): 定期用 <code>--no-gate-reuse</code> 对已复用样本强制真跑采样, 统计「复用绿但真跑红」不一致率 —— 这是检验「同树不同结果被复用成绿」的机检判据, 不把「flaky 台账无新增」当安全证据(复用跳过真跑会让台账天然假阴性)</td><td>采样不一致率有数字且为 0(或按台账归因); 不一致样本当场登记 flaky-ledger 并修根因, 不静默重试</td></tr>
+</table>
+<p><b>总验收</b>: gate 从 N×(K+1) 次真跑降到「每步骤首次真跑 + 片段变化时相关闸门真跑」; commit 同树全复用; 失败回路可用且不假绿; 强制真跑采样的「复用绿但真跑红」不一致率为 0 或已按台账归因; 零新依赖、CI 零改动、覆盖率口径不变。实测数字只写 <code>testing/baselines/</code> 新切片。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无 —— 11 项决策已全部拍板(见 §06)。若后续要动 CI、引入 watch/TIA 或改 flaky 纪律, 需另起计划件重新 grilling。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>编号</th><th>结论</th></tr>
+  <tr><td>D1</td><td>本轮边界开放: 提交双跑有好方案就改, 为此重 grill</td><td>D7</td><td>复用输出 = 显式标记 + 指纹摘要 + 原结果行, 不静默跳过</td></tr>
+  <tr><td>D2</td><td>主指标 = 迭代回路累计墙钟中位数; 提交闸门耗时作不变基线</td><td>D8</td><td>凭据 TTL 3 小时不删 + <code>--no-gate-reuse</code> 强制参数</td></tr>
+  <tr><td>D3</td><td><code>--lf</code> 只作迭代期反馈; 绿了再提交, 提交闸门仍全量或按指纹复用</td><td>D9</td><td>迭代纪律落点 = <code>test.fix</code> task + commands SKILL.md, AGENTS.md 不动</td></tr>
+  <tr><td>D4</td><td>迭代形态 = 手动按需(<code>test.one</code> + <code>--lf</code>); watch 不引入</td><td>D10</td><td>强制参数名 <code>--no-gate-reuse</code></td></tr>
+  <tr><td>D5</td><td>提交双跑选「精确树指纹短路」候选; 不取消 gate 预跑</td><td>D11</td><td>gate 与 commit 对称读写凭据, 两命令都加强制参数; 复用不刷新时间戳、跑红清凭据(作废旧答案「gate 永远真跑」)</td></tr>
+  <tr><td>D6</td><td>指纹 = 按闸门粒度内容指纹(match 命中文件 + 共享输入), 非整体哈希、非 changed 列表; 按闸门 match 面收窄(评审 F3: quick 只认 <code>src/*</code>/<code>tests/*</code>, 纯文档追加不使其凭据失效)</td><td colspan="2">全部 2026-12-01 会话 grilling 拍板</td></tr>
+</table>
+<p class="aside"><b>已否决的诱惑</b>: xdist <code>--looponfail</code>(3.0.2 弃用、4.0 移除) · testmon / pytest-tia(D12 + Python 3.12 sysmon 假阴性 + 漏检头号大罪) · pytest-picked 单独用(只看测试文件不看 src) · 取消 gate 预跑(回退 26-11-11 D1「评审评到闸门绿的树」) · 绿结果缓存去重(26-11-11 D3 已否决; 本方案以精确内容指纹 + 逐闸门判定规避其静默红面) · watch 常驻(低维护、不做测试选择) · Nx/Bazel/Wallaby(大改或语言不符) · <code>--lfnf=none</code>(0 用例假绿)。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>缓存静默红面(26-11-11 D3 的顾虑)</td><td>指纹口径粗放, 同指纹但结果不同</td><td>按闸门内容 hash + 共享输入逐闸门比对(非启发式 changed_extra); 任一输入不可读 fail-closed 真跑; 输出显式标记可审计; <code>--no-gate-reuse</code> 随时强制真跑</td></tr>
+  <tr><td>TTL 窗口内环境态变化</td><td>3 小时内 flaky / 映射盘可用性变化, 树未变但结果可能变</td><td>D8 拍板接受残余风险; 显式标记让审计可追溯; 命中 flaky 时用强制参数真跑; 不静默重试(D2)</td></tr>
+  <tr><td>评审承诺落空</td><td>gate 复用后评审评到的不是真跑的树</td><td>指纹覆盖闸门相关面内容, 同指纹即同内容; 复用输出带真跑时刻与指纹摘要; 追加改动按面逐闸门真跑</td></tr>
+  <tr><td>指纹计算成本</td><td>每闸门建临时 index 并 <code>add -A</code></td><td>复用 <code>worktree_tree()</code> 现成手法(临时 index 不碰真实 index); 只 add match 命中的当前文件; 实测成本纳入 P4</td></tr>
+  <tr><td>文档改动误使 quick 失效</td><td>全树指纹把纯文档改动也算进 quick</td><td>按闸门 <code>match</code> 面收窄(D6): quick 只认 <code>src/*</code>/<code>tests/*</code>, 纯文档追加不使其凭据失效</td></tr>
+  <tr><td>命令级强制不可达</td><td>无 hook / 命令观测机制</td><td>沿用「流程靠文档、结果靠机检」先例(code-review skill 先例): 纪律写 commands SKILL.md, 凭据与输出靠闸门机检; 不建 hook</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-01-0327</span> 初版: 会话 grilling 11 项 D 决策落地(含 Q6″/Q8′/Q11′ 三次修订), 四期实施表 + 风险对策; 来源为用户指令「调研业界成熟方案, grilling 然后出一个计划」与三份只读调研(业界方案 / 本仓命令约束 / 多轮耗时)。</li>
+</ul>
+
+</div>
+</body>
+</html>
