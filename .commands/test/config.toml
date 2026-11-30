@@ -20,13 +20,13 @@ note    = "**--reason 必填(26-11-30 测试提速改造, D5)**: 重测试已移
 silent_success = true
 
 [tasks."test.quick"]
-run     = ['uv run pytest tests -q --no-cov -n 8 -m "not real_machine and not slow and not perf"']
+run     = ['uv run pytest tests -q --no-cov --dist=worksteal -n 8 -m "not real_machine and not slow and not perf"']
 # timeout 900→1200(2026-11-29 用户授权链路: 同 ship.commit/gate 1200;四 clone 并发机载下
 # 实测 365~480s、单跑 729s+ 逼近旧限 900,600s 截断×2 见坑档 multi-clone-gate-load;
 # test.full 26-11-02 有 900→1800 同款先例 b8f7e870)
 timeout = 1200
 when    = "只要结论、不要覆盖率报表（提交闸门用这条）"
-note    = "**-m 表达式必须合并写全(26-11-30 测试提速改造, 评审 F1)**: `-m \"not real_machine and not slow and not perf\"` —— pytest 命令行 -m **覆盖** pyproject addopts 里的 `-m \"not real_machine\"`, 只写 `not slow and not perf` 会让 real_machine 用例重新进闸门, 故三者合并; 分模块重跑 slow/perf 族见 my-commit-flow 闸门映射表。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 memory-bank/pitfalls/testing/parallel-run.md。silent_success: 成功只出结论行"
+note    = "**--dist=worksteal(26-11-30 P3 A/B 定案)**: 空载同负载两采中位数 —— load -n8 70.6s / worksteal -n8 61.4s(-13%) / worksteal -n12 60.1s / load -n12 66.5s / load -n16 73.8s(更慢); worksteal 下 n8 与 n12 差 1.3s 在噪声内, 取 n8 最小改动且收益近最优; -n auto(32) 已知打满机器挂, 不用。只改本 task 的 run, **不动 pyproject addopts**(full/CI 共用入口, D6 CI 零改动): full 与 CI 仍走默认 load -n8; 回退位 = 删本行 `--dist=worksteal`。**-m 表达式必须合并写全(26-11-30 测试提速改造, 评审 F1)**: `-m \"not real_machine and not slow and not perf\"` —— pytest 命令行 -m **覆盖** pyproject addopts 里的 `-m \"not real_machine\"`, 只写 `not slow and not perf` 会让 real_machine 用例重新进闸门, 故三者合并; 分模块重跑 slow/perf 族见 my-commit-flow 闸门映射表。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 memory-bank/pitfalls/testing/parallel-run.md。silent_success: 成功只出结论行"
 silent_success = true
 
 # 非 ASCII 图形符号闸门(26-11-30 测试提速改造): 原 pytest 真仓对账测试(36s)迁到这里。

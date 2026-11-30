@@ -59,7 +59,7 @@
 | 3 | P1: quick 排除 marker + full --reason | Done(2026-11-30) |
 | 4 | P1: ASCII 增量闸门 + 移除 3 条真仓对账 | Done(2026-11-30) |
 | 5 | P2: 分模块→测试文件映射表 | Done(2026-11-30) |
-| 6 | P3: worksteal / worker 数 A/B 实测 | Open(后续阶段) |
+| 6 | P3: worksteal / worker 数 A/B 实测 | Done(2026-11-30) |
 | 7 | 总验收: quick ≤ 120s、降幅 ≥ 50%、覆盖率不变 | Done(2026-11-30, 主 agent 独立验收) |
 
 <!-- 步 7 之后 P4(CI 提速)属独立立项, 不在本档案跟踪 -->
@@ -86,3 +86,22 @@ P1 四项 + P2 两项全部落地, 未提交(交主 agent 统一走评审+traile
 不轻信实施自报, 独立重跑关键项: ① ASCII 守阵 `10 passed in 0.09s`; ② 两个 wrapper 自测 `17 passed in 0.34s`; ③ `--collect-only` 7031/7241(210 deselected) + `-m "slow or perf"` 单独 72 例 → real_machine/real 轨仍 deselect(F1 真落地); ④ `test.quick` 独立单跑 `7028 passed, 3 skipped in 110.29s`(降幅 57%, 达标 ≤120s 且 ≥50%; 比实施自报 89.05s 高是本机负载波动, 两次都落在区间内); ⑤ `kb.docmap` 全绿。总验收通过(步 7 Done)。
 
 验收中 `ship.gate` 引擎整包(724 例/291s)偶红一次 `test_pipeline.py::test_changed_shards_execute_without_truncation`(出参首字节被吃); 判别: 干净 HEAD 1 passed、当前树单跑 4/4、整包 `-n 8` 85/85 全绿, 非本次改动引入( `_pipeline.py` 未改、测试用构造 gate 不读配置), 属高负载子进程分片 flaky, 已登记 flaky-ledger(Open, 待采样归因)。P3/P4 按下轮推进。
+
+### R3 · P1+P2 评审提交 (2026-11-30)
+
+三面评审(r4)交件 4 条(正确性 1 major + 测试缺口 2 minor + 1 nit), 引文全 PASS, 全部裁决修复: F1 = 前轮明列却漏改的 5 处无参 `commands run test.full` 活指令(README/README 开发段、memory-bank SKILL、pytest-coverage SKILL、mutation-testing SKILL、wrap_session.py), 统一补 `--reason "<理由>"`; F2/F3/F4 = 恢复 collect_files 实收断言 + 补全库兜底分支自测 + 补纯空白理由拒跑自测。修复后增量 60 行 > 30 阈值, 重派 r5 rereview 三面零发现(4 条全闭合、无新增、无回退)。counts = 修 4 / 入池 0 / 检 4/4 / 轮 2。列: r1/r2 为批次重建前遗留的僵尸轮(交件丢失、verify 缺失), 如实标 void; r3 因 pre 首行写成 `[PASS]` 被判红作废。
+提交前 `ship.commit` 两度被闸: ① recorder 族重跑 `test_sidefx.py::test_sidefx_ram_scratch_allowed_and_outside` 偶红 1 次(SYMLINK `Z:/R/qbt-fake/...` 判越界), 判别 = `_norm_path` 的 realpath 依赖 `RAM_SCRATCH_ROOTS` 映射盘存在、盘符不可用时归一无共同前缀, 单跑 1/1 + 整文件 3 次 13/13 全绿、与本次改动无因果(本文件仅加 2 条 slow marker), 登记 flaky-ledger(Open) 后重跑; ② Review 留痕闸要求 >400 行批带 `· 派发 ≥2`, 补 `· 派发 3`。第三次提交成功 `6a98a6c6`(Review: 659 行 · blocker 0 · 修 4 · 入池 0 · 检 4/4 · 轮 2 · 派发 3 · 基 c6374ef47104)。
+
+### R4 · P3 调度 A/B 实测与定案 (2026-11-30)
+
+空载(32 逻辑核 / CPU 2.7% / 可用 5.8GB)同负载, quick 套件 `7030 passed, 3 skipped`, pytest 汇总墙时两~三采中位数:
+
+| 配置 | 采样(s) | 中位(s) | vs load -n8 |
+|---|---|---|---|
+| load -n8(现行) | 70.41 / 70.72 | 70.6 | 基准 |
+| worksteal -n8 | 60.13 / 61.42 / 61.40 | 61.4 | -13% |
+| worksteal -n12 | 59.59 / 60.13 / 60.23 | 60.1 | -15% |
+| load -n12 | 66.41 / 66.49 | 66.5 | -6% |
+| load -n16 | 73.28 / 74.34 | 73.8 | +5%(更慢) |
+
+结论: worksteal 调度显著优于 load(-13%~-15%); worksteal 下 n8 与 n12 差 1.3s 在噪声内, 取 **worksteal + n8**(最小改动、收益近最优、保留回退位)。落地方式 = 只在 `.commands/test/config.toml` 的 test.quick run 行加 `--dist=worksteal`, **不动 pyproject addopts**(full/CI 共用入口, D6 CI 零改动) —— full 与 CI 仍走默认 load -n8; 回退位 = 删该 flag。验证 `commands run test.quick` 经引擎 62.03s / 7030 passed。P4(CI 提速)独立立项, 不在本档案。
