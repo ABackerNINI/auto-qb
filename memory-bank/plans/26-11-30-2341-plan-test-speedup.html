@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试提速改造: 闸门 quick 分层 + 重测试按改动触发</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-speedup">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-11-30-2341">
+<meta name="doc-updated" content="26-11-30-2341">
+<meta name="doc-refs" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-speedup</div>
+<h1>测试提速改造: 闸门 quick 分层 + 重测试按改动触发</h1>
+<p class="lede">本篇只回答: 怎么让测试不再是开发流程瓶颈 —— 把闸门 quick 从「每次全量 7104 例」改成「快速面每次跑 + 重测试按改动/显式/CI 分层触发」。</p>
+<div class="meta">
+  <b>doc-added</b> 26-11-30-2341 · <b>doc-updated</b> 26-11-30-2341 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling(13 项 D 决策已拍板) · 用户指令「写计划」; 档案 [26-11-30-test-speedup.md](../tasks/26-11-30-test-speedup.md)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>瓶颈定位: 不是用例总数、不是并行度, 而是<b>少数重测试 + 每次提交全量重复付账</b>。最慢 40 例自身累计 435s, 集中在流量恢复等价性 / 性能基准 / 限速记录器 / recorder / ASCII 全库扫描。目标是 quick ≤ 120s 且相对降幅 ≥ 50%。</p>
+<ul>
+  <li><b>不变量</b>: 不缩样本、不松判据; 禁静默重试 / muted 隔离池, 继续走 flaky 台账(15 条)+ 显式隔离。</li>
+  <li><b>部分运行必带兜底</b>: 重测试移出 quick 后由「分模块命中 / full --reason / CI 全量」三条路覆盖, 不静默漏测。</li>
+  <li><b>零新依赖</b>: 自研轻量映射(git diff + 显式模块→测试文件表), 不引 testmon / 商业服务。</li>
+  <li><b>CI 本次零改动</b>: 开源项目 GitHub 不限时; 加 xdist 被 commit <code>4b87b9b5</code> 否决, Windows runner 是 <code>a4d7d456</code> 特意加的。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>实测基线(本机 Windows / 空载 / 单次, 权威数字见 <code>commands run kb.baseline</code>):</p>
+<table>
+  <tr><th>项</th><th>数字</th><th>说明</th></tr>
+  <tr><td><code>test.quick</code></td><td class="bad">256.53s</td><td>7104 passed / 2 skipped, <code>-n 8 --no-cov</code>, 提交闸门用</td></tr>
+  <tr><td><code>test.full</code></td><td>281.07s</td><td>带覆盖率闸(Win 99.5 / 其他 99.0, <code>tests/unit/conftest.py::pytest_configure</code>)</td></tr>
+  <tr><td>非测试闸门合计</td><td>约 46s</td><td>含 kb.docmap 17s / drift --full 12s / vnu 6.4s</td></tr>
+  <tr><td>提交闸门体感(机载)</td><td class="bad">606.8～733s</td><td>坑档 <code>multi-clone-gate-load.md</code>, 多 clone 并发翻倍</td></tr>
+</table>
+<p><b>关键事实</b>: full 与 quick 跑同一批用例, 唯一差别是覆盖率插桩(差约 24s / 9%)。所以「慢」不在覆盖率, 而在闸门每次全量跑那批重测试。当前只注册 <code>real_machine</code> 一个 marker(<code>pyproject.toml:100</code>), 无 slow/perf 基础设施。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线 = 分层触发(见下图): 常规提交只付快速闸门; 重测试按「改动命中 / 显式确认 / CI」三路分别兜底。</p>
+<pre><code>改动提交
+   → 闸门 quick:增量检查 + -m "not real_machine and not slow and not perf"
+        ├─ 分模块命中 → 对应 slow/perf 测试文件重跑
+        ├─ test.full --reason &lt;text&gt; → 全量(低频显式)
+        └─ CI push/PR → 全量(不限时, 本次零改动; 不含 ASCII 全库对账)
+   ※ ASCII 全库禁用符号兜底 = P2 补低频全库命令后才闭合, P1 不声称兜底</code></pre>
+<p>分四期: P1 quick 降时(主收益) → P2 分模块重跑映射 + 补 ASCII 低频全库兜底 → P3 调度 A/B 实测 → P4 CI 独立立项(不属本计划)。拍板编号见 §06。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>期</th><th>步骤</th><th>验收判据</th></tr>
+  <tr><td rowspan="4">P1</td><td>1. <code>pyproject.toml</code> 注册 <code>slow</code> / <code>perf</code> marker</td><td>marker 注册可见, 无 PytestUnknownMarkWarning</td></tr>
+  <tr><td>2. 五族重测试打标(见本表步骤 5 的模块→测试映射): 等价性 / A4 基准 / 限速 / recorder / ASCII 真仓对账</td><td>打标后 <code>-m "not real_machine and not slow and not perf"</code> 收集数下降, 样本与判据不变</td></tr>
+  <tr><td>3. <code>test.quick</code> 加排除 marker(合并 <code>not real_machine</code>, 不覆盖 addopts); <code>test.full</code> 加 <code>--reason</code> 参数(无 reason 拒跑)</td><td>quick 空载三次中位数 ≤ 120s; full 无 reason 时 rc≠0; <code>real_machine</code> 仍被 deselect(不得重新进入闸门)</td></tr>
+  <tr><td>4. 新增闸门命令 <code>check_ascii --files &lt;changed:**/*&gt;</code> 只扫改动文件; pytest 侧移除 3 条真仓对账, 保留 10 条合成红验+规范对照+自指</td><td>ASCII 单次由 36.48s 降到毫秒级; 合成红验全绿; <b>全库禁用符号兜底尚未落地</b> —— 须在 P2 补一条低频全库 <code>check_ascii</code> 命令后才算闭合, P1 阶段不得声称 CI 兜底</td></tr>
+  <tr><td>P2</td><td>5. 建显式模块→测试映射表(闸门 <code>&lt;changed:src/auto_qb/.../&gt;</code> 触发): traffic 三模块→等价性; webui.server.traffic_qb→A4; hr.ratelimit/model→限速; recorder/ASCII 按文件命中; 其余不跑。另补一条低频全库 <code>check_ascii</code> 命令闭合 P1 移除真仓对账后的兜底缺口</td><td>改任一模块只重跑对应族; 映射表入 memory-bank 单点维护; 全库 ASCII 兜底可达(显式触发或周期)</td></tr>
+  <tr><td>P3</td><td>6. 空载同负载 A/B 实测 <code>worksteal</code> vs 现行 <code>load</code>, 试 <code>-n 12/16</code>, 用数据定 worker 数</td><td>有对照数字(中位数)再调参; 已知 <code>-n auto(32)</code> 会挂、4→8 是甜点</td></tr>
+  <tr><td>P4</td><td>7. CI 提速独立立项, 沿用计划 <code>26-11-07-0452</code> 范式(shard + 不掩盖红 + 低频全量兜底), 先治 issue <code>26-11-06-0321</code> 的 CI 特有红</td><td>本计划内 CI 文件零改动</td></tr>
+</table>
+<p><b>总验收</b>: quick ≤ 120s 且降幅 ≥ 50%; 覆盖率数字不变; flaky 台账无新增; 合成红验全绿。实测数字只写 <code>testing/baselines/</code> 新切片, 本件不抄裸数字。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无 —— 13 项决策已全部拍板(见 §06)。若后续要动 CI 或引入 testmon, 需另起计划件重新 grilling。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>编号</th><th>结论</th></tr>
+  <tr><td>D1</td><td>本地+闸门双降, CI 随后</td><td>D8</td><td>调度先 A/B 实测再定</td></tr>
+  <tr><td>D2</td><td>禁静默重试, 台账+显式隔离</td><td>D9</td><td>混合映射分模块重跑</td></tr>
+  <tr><td>D3</td><td>可打标+实现级优化, 样本判据不动</td><td>D10</td><td>quick ≤ 120s 且降幅 ≥ 50%</td></tr>
+  <tr><td>D4</td><td>先给方案, 入库另确认(本件即入库)</td><td>D11</td><td>移除 3 条真仓对账, 保留 10 条合成红验</td></tr>
+  <tr><td>D5</td><td>full 全量加 --reason; quick 排除重测试</td><td>D12</td><td>不用 testmon, 自研轻量映射</td></tr>
+  <tr><td>D6</td><td>本次 CI 零改动</td><td>D13</td><td>覆盖率维持现状</td></tr>
+  <tr><td>D7</td><td>ASCII 改增量、存量按文件记</td><td colspan="2">全部 2026-11-30 会话 grilling 拍板</td></tr>
+</table>
+<p class="aside"><b>已否决的诱惑</b>: 砍 Windows runner(<code>a4d7d456</code> 特意加) · 给 CI 加 xdist(<code>4b87b9b5</code> 否决) · 一份全量其余 smoke(与 0452「不靠少跑」冲突) · testmon 通用影响选择(与闸门全量冲突)。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>ASCII 增量漏检</td><td>绕过闸门直接 push, 新增禁用符号无全库兜底; 真仓对账测试已移除, CI 全量不含该扫描</td><td>P2 必须补一条低频全库 <code>check_ascii</code> 命令后才闭合(评审 F2 定案, 不再是「评估」); 在此之前 P1 验收不得声称全库兜底</td></tr>
+  <tr><td>模块映射漂移</td><td>src 目录结构变化, 映射表失效</td><td>映射表纳入 <code>check_command_drift</code> 类自检; 改引擎目录时强制复核</td></tr>
+  <tr><td>A4 与覆盖率互斥</td><td>full 带覆盖率时 A4 整文件 skip(<code>skipif(_COV_MEASURING)</code>)</td><td>分模块重跑该族必须走 <code>--no-cov</code></td></tr>
+  <tr><td>调度调参翻车</td><td><code>-n auto(32)</code> 已知会挂</td><td>P3 用 A/B 数字定, 不拍脑袋; 保留 <code>-n 8</code> 回退位</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-11-30-2341</span> 初版: 会话 grilling 13 项 D 决策落地, 四期实施表 + 风险对策; 来源为本次用户指令「写计划」与实测基线。</li>
+</ul>
+
+</div>
+</body>
+</html>
