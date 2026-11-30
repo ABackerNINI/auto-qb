@@ -10,6 +10,8 @@ user-invocable: true
 
 **缺省规则 —— 先 task id, 后裸命令**: pytest / yapf / git commit / 依赖同步 / 包内脚本, 第一步找 task id; 裸跑会丢包里单点的环境陷阱(TMPDIR / cmd.exe 写法 / 红线拦截); 一次性调试直接跑。
 
+**迭代期纪律(计划 26-12-01-0327 D3/D4/D9)**: 改完代码先 `commands run test.fix -- <args>` 红转绿、绿了再提交 —— `--lf` 只重跑上次失败集(无历史失败回落全量, 绝不写 `--lfnf=none` 以免 0 用例假绿), 形态是手动按需(`test.one` + `--lf`), 不引入 watch; `--no-cov` 避开覆盖率假红。**这是迭代反馈, 不替代提交闸门**: 绿了之后提交仍走 test.quick 全量 / my-commit-flow 闸门按指纹复用判定, `test.fix` 不是闸门。这条纪律只落在 commands SKILL.md, **AGENTS.md 一字不动**(8000 字符预算)。
+
 > `<skill-dir>` = 本 skill 目录(先 Glob 定位 `**/commands/scripts/run.py`); 项目解释器跑: `uv run python <路径> run <task>`。
 
 引擎只认识包:项目事实全在 `<包>/config.toml` —— 加命令只有"放进某个包"这一条路,包外文件引擎扫不到(静默失效)。

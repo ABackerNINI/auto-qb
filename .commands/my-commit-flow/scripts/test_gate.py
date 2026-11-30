@@ -41,19 +41,28 @@
                                                    新键在 GATE_KEYS 白名单 + bool 校验零 STOP
 - test_when_message_type_invalid_stops             bool 校验半边独立钉住: when_message 写成字符串
                                                    → config_problems STOP(删 isinstance 检查即红)(分面 2)
+- test_reuse_skips_gate_and_reports                预置绿凭据同指纹 → 闸门不执行(spy 空)、结果行含复用、rc 0
+- test_no_gate_reuse_forces_execution              --no-gate-reuse 参数透传 → 全闸门照跑
+- test_red_gate_clears_cache                       真跑红 → 该闸门凭据条目被删
+- test_reuse_lines_in_detail                       复用原因串(指纹摘要 + 真跑时刻)逐行进明细区, 可审计
+- test_manual_gate_bypasses_reuse                  auto=False 闸门即使有同指纹绿凭据也不复用:
+                                                   照进 todo 产 manual 提示, 凭据不被改写(F4)
 """
 
 from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import _gate_cache as cache  # noqa: E402
 import gate as gate_mod  # noqa: E402
+from _pipeline import run_capture  # noqa: E402
 from _ship_config import config_problems, load_config  # noqa: E402
 
 PKG = Path(__file__).resolve().parent.parent
@@ -103,12 +112,38 @@ def _gate(name: str, when_message=False):
     return g
 
 
+def _reusable_gate(name: str) -> dict:
+    """可复用闸门: match 用真实 glob(空串哨兵按 F1 禁用复用), 供凭据复用用例钉面。"""
+    return {**_gate(name), "match": ["src/*"]}
+
+
 def _write_msg(repo: Path) -> Path:
     # 内容 gate.py 不读(它只判 exists 并把路径递给 review.trace)—— 不用 gitmoji, 免 ASCII 守卫摩擦
     # (test_commit.py 的 gitmoji 走的是「功能性数据」整文件豁免, 这里没有断言它的必要)。
     msg = repo / ".git" / "COMMIT_MSG_AI.txt"
     msg.write_text("中文测试消息\n", encoding="utf-8")
     return msg
+
+
+def _init_git(repo: Path) -> None:
+    """复用用例需要一个真 HEAD 让 _gate_cache 算面 hash(repo 夹具只建 .git 目录)。"""
+    for args in (["init", "-b", "main"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
+        proc = run_capture(["git", *args], cwd=repo)
+        assert proc.returncode == 0, proc.stderr
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    for args in (["add", "-A"], ["commit", "-m", "base"]):
+        proc = run_capture(["git", *args], cwd=repo)
+        assert proc.returncode == 0, proc.stderr
+
+
+def _seed_green(repo: Path, gate: dict, changed: list[str]) -> tuple[str, float]:
+    """按当前树算指纹并写一条绿凭据; 时基用真实 time.time() 才在 TTL 内。"""
+    fp = cache.gate_fingerprint(repo, gate, changed)
+    assert fp is not None
+    stamp = time.time()
+    cache.mark_result(repo, gate, fp, True, stamp)
+    return fp, stamp
 
 
 # ------------------------------------------------------------------ 入口契约
@@ -391,3 +426,96 @@ def test_when_message_type_invalid_stops(repo, monkeypatch):
     bad = dict(cfg, gates=[{**cfg["gates"][0], "when_message": "false"}])
     stops = [msg for lvl, msg in config_problems(bad, src) if lvl == "STOP"]
     assert any("when_message" in m and "false" in m for m in stops)
+
+
+# ------------------------------------------------------------------ 凭据复用(计划 26-12-01-0327 P3)
+
+
+def test_reuse_skips_gate_and_reports(repo, monkeypatch, capsys):
+    _init_git(repo)
+    gate = _reusable_gate("甲")
+    changed = ["src/a.py"]
+    _patch_changed(monkeypatch, staged=changed)
+    _patch_cfg(monkeypatch, gates=[gate])
+    _seed_green(repo, gate, changed)
+    spy = _GateSpy(ran=1)
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+
+    rc = gate_mod.main([])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert spy.calls == []  # 同指纹绿凭据 → 闸门不真跑
+    assert "闸门全绿" in out and "闸门复用 1 条" in out  # 显式标记, 不静默跳过
+
+
+def test_no_gate_reuse_forces_execution(repo, monkeypatch, capsys):
+    _init_git(repo)
+    gate = _reusable_gate("甲")
+    changed = ["src/a.py"]
+    _patch_changed(monkeypatch, staged=changed)
+    _patch_cfg(monkeypatch, gates=[gate])
+    _seed_green(repo, gate, changed)
+    spy = _GateSpy(ran=1)
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+
+    rc = gate_mod.main(["--no-gate-reuse"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert len(spy.calls) == 1 and [g["note"] for g in spy.calls[0][0]] == ["甲"]  # 强制真跑
+    assert "闸门复用" not in out  # 参数透传后无任何复用
+
+
+def test_red_gate_clears_cache(repo, monkeypatch, capsys):
+    _init_git(repo)
+    gate = _reusable_gate("甲")
+    changed = ["src/a.py"]
+    _patch_changed(monkeypatch, staged=changed)
+    _patch_cfg(monkeypatch, gates=[gate])
+    _seed_green(repo, gate, changed)
+    assert cache.load_cache(repo)
+    spy = _GateSpy(failures=[("甲", "cmd-a", 1, 1.0, "boom-a")])
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+
+    # force=True 绕过刚写入的绿凭据 → 真跑红 → 凭据必须清掉
+    ok, _line, _detail = gate_mod.run_gate_prerun([], force=True)
+    assert not ok
+    assert len(spy.calls) == 1
+    assert cache.load_cache(repo) == {}  # 跑红清凭据, 下次不会误复用
+
+
+def test_reuse_lines_in_detail(repo, monkeypatch, capsys):
+    _init_git(repo)
+    gate = _reusable_gate("甲")
+    changed = ["src/a.py"]
+    _patch_changed(monkeypatch, staged=changed)
+    _patch_cfg(monkeypatch, gates=[gate])
+    fp, _stamp = _seed_green(repo, gate, changed)
+    spy = _GateSpy(ran=1)
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+
+    ok, line, detail = gate_mod.run_gate_prerun([], force=False)
+    text = "\n".join(detail)
+    assert ok and "闸门复用 1 条" in line
+    assert "闸门复用" in text and fp[:8] in text and "真跑于" in text  # 指纹摘要 + 时刻可审计
+
+
+def test_manual_gate_bypasses_reuse(repo, monkeypatch, capsys):
+    # F4: _gate_reuse 对 auto!=True 的闸门直接进 todo, 不查凭据也不记账 —— 否则 manual 提示
+    # 会被复用吞掉。这里预置同指纹绿凭据, 让「删掉该分支」时本用例必红。
+    _init_git(repo)
+    gate = {**_reusable_gate("人工闸门"), "auto": False}
+    changed = ["src/a.py"]
+    _patch_changed(monkeypatch, staged=changed)
+    _patch_cfg(monkeypatch, gates=[gate])
+    _fp, stamp = _seed_green(repo, gate, changed)
+    spy = _GateSpy(manual=["cmd-manual"], ran=0)
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+
+    ok, line, _detail = gate_mod.run_gate_prerun([])
+    out = capsys.readouterr().out
+    assert ok
+    assert "闸门复用" not in line and "闸门复用" not in out  # 未被复用
+    assert spy.calls and [g["note"] for g in spy.calls[0][0]] == ["人工闸门"]  # 照进 todo
+    assert "人工闸门" in out and "cmd-manual" in out  # manual 提示照打
+    stored = cache.load_cache(repo)
+    assert stored[cache._gate_key(gate)]["ran_at"] == stamp  # 未写凭据(时基未变)

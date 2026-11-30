@@ -63,6 +63,14 @@ timeout = 900
 when    = "排查单个文件 / 用 -k 筛一组用例"
 note    = "<args> 填文件路径或 -k 表达式；单文件用 -n 0（并行会慢在 worker 启动上）。**内置 --no-cov**（2026-10-05, issue 26-10-05-0922-chore-pytest-cov-gate-test-one）: 覆盖率闸是对**全量收集面**设的（阈值在 tests/unit/conftest.py::pytest_configure, Windows 99.5 / 其它 99.0）, 单文件/筛选收集面小 ⇒ 覆盖率必然远低于门槛, 会把「用例全绿」打成覆盖率 FAIL（假红, 实测 11 passed + Total 18.52%）；覆盖率闸只归 test.full（及 CI 全量跑）, 要覆盖率报表用 test.full。详见 memory-bank/pitfalls/testing/single-file-coverage-gate.md"
 
+# 失败回路(计划 26-12-01-0327 P1 D3/D4/D9): 迭代期改完代码先重跑上次失败用例, 绿了再提交。
+# 只在迭代期做反馈, 不替代提交闸门(提交仍走 test.quick 全量 / 闸门按指纹复用, 见 my-commit-flow)。
+[tasks."test.fix"]
+run     = ['uv run pytest <args> -q --no-cov -n 0 --lf']
+timeout = 900
+when    = "迭代期失败回路: 改完代码先重跑上次失败用例, 绿了再提交"
+note    = "**--lf 保留默认 --lfnf=all**(无历史失败时 pytest 跑全量, 绝不写 --lfnf=none —— 后者会 0 用例假绿, 见计划 26-12-01-0327 §04/§06 D3)。--lf 只做迭代期红转绿反馈(D3/D4): 上一轮失败集存在则只重跑那批, 上一轮全绿则回落到全量, 不缩样本; 提交闸门仍按全量/按指纹复用判定, 本 task 不是提交闸门的替代品。**内置 --no-cov**(同 test.one: 覆盖率闸只对全量收集面设, 窄化重跑必然假红, 详见 memory-bank/pitfalls/testing/single-file-coverage-gate.md)。-n 0 串行: 失败集小且要稳, 避免并行掩盖竞态; pytest-xdist 是已装 dev 依赖, 零新依赖。<args> 可填文件路径 / -k 表达式 / 直接留空(只靠 .pytest_cache 的 lastfailed)。用法: `commands run test.fix -- <args>`"
+
 [tasks."test.keys-update"]
 run     = ["uv run python scripts/update_config_key_surface.py"]
 when    = "键面守卫(test_config_key_surface)报基线过期后重写 tests/unit/fixtures/config_key_surface.txt"

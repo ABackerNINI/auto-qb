@@ -24,10 +24,12 @@ review 之前原样演一遍, 让 review 评到的树已经是闸门绿的。
   6. 输出: 成功一行(「闸门全绿: ...」, 贴进评审记录); 失败 = 一行结果 + 全量逐条明细
      (预跑是诊断面, 与 commit 取 failures[0] 不同 —— 一次看全, 一轮修完)。
 
-双跑是有意设计(拍板 D3): commit 闸门照旧全跑, 不做绿结果缓存 —— 缓存失效的静默红面
-与「闸门静默失效比报错坏」哲学冲突。
+凭据复用(计划 26-12-01-0327 D11, 拍板 D5 的「不取消 gate 预跑」仍成立): gate 与 commit
+对称读写按闸门粒度的绿凭据 —— 同指纹 + TTL 3h + 上次绿 → 复用, 显式打复用标记 + 指纹摘要
++ 真跑时刻(可审计), 失败语义/全量明细一字不改; 任一输入不可读 fail-closed 真跑;
+`--no-gate-reuse` 强制全闸门真跑(F4 flaky 采样用)。
 
-用法: commands run ship.gate   (无参数; --safety 是冒烟闸门的探针)
+用法: commands run ship.gate [--no-gate-reuse]   (--safety 是冒烟闸门的探针)
 """
 
 from __future__ import annotations
@@ -46,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _pipeline import (  # noqa: E402
     changed_files, config_stops, gates_for, hit, run_gates,
 )
+from _gate_reuse import run_gates_with_reuse  # noqa: E402
 from _ship_config import (  # noqa: E402
     ConfigMissing, find_root, load_config,
 )
@@ -62,12 +65,12 @@ def _is_pending_failure(tail: str) -> bool:
     return any(row.strip().startswith(PENDING_TRACE_PREFIX) for row in tail.splitlines())
 
 
-def run_gate_prerun(steps: list[str]) -> tuple[bool, str, list[str]]:
+def run_gate_prerun(steps: list[str], force: bool = False) -> tuple[bool, str, list[str]]:
     """预跑主体: 返回 (是否全绿, 结果行, 失败明细行)。
 
     明细行由入口打在**结果行之后**(commit.py 同序: 可执行的结论先行, 证据垫底)。
     `steps` 是步骤登记簿位(gate 不改写 HEAD, 现在恒空; 保留入口形状与 sync/commit 一致,
-    以后加可追溯步骤时不必改调用面)。
+    以后加可追溯步骤时不必改调用面)。`force=True` = `--no-gate-reuse`, 全闸门真跑。
     """
     cfg, _src = load_config()
     stops = config_stops(cfg, _src)
@@ -111,8 +114,11 @@ def run_gate_prerun(steps: list[str]) -> tuple[bool, str, list[str]]:
 
     ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99)}
     t0 = time.monotonic()
-    failures, manual, ran = run_gates(hits, ctx)
+    failures, manual, ran, reuse_lines = run_gates_with_reuse(
+        hits, ctx, force=force, runner=run_gates
+    )
     secs = time.monotonic() - t0
+    reuse_note = f"; 闸门复用 {len(reuse_lines)} 条" if reuse_lines else ""
 
     if manual:  # 本仓库配置里没有 auto=false 的闸门, 纯兜底提示(与 commit.py 同款)
         print("人工闸门(未自动执行, 需自行跑): " + " ; ".join(manual))
@@ -125,7 +131,7 @@ def run_gate_prerun(steps: list[str]) -> tuple[bool, str, list[str]]:
     failures = [f for f in failures if not _is_pending_failure(f[4])]
 
     if failures:
-        detail: list[str] = []
+        detail: list[str] = list(reuse_lines)  # 复用也要可审计: 先列凭据命中, 再列真跑失败明细
         for note, cmd, rc, secs_i, tail in failures:
             detail.append(f"  - 「{note}」 (rc={rc}, {secs_i:.1f}s)")
             detail.append(f"    $ {cmd}")
@@ -137,16 +143,16 @@ def run_gate_prerun(steps: list[str]) -> tuple[bool, str, list[str]]:
                 "绿了再 pack/评审")
         return False, line, detail
     if pendings:
-        detail = []
+        detail = list(reuse_lines)
         for _note, _cmd, _rc, _secs, tail in pendings:
             detail.append("  - 待评审(评审后闭合, commit 照拦) —— 按流程继续: review.pack → 评审 → 写 trailer:")
             detail.extend(f"      {row}" for row in tail.splitlines())
         return True, (
             f"闸门全绿: 命中 {len(hits)} 条, 执行 {ran} 条命令, 总耗时 {secs:.1f}s"
-            f"(略过 {len(skipped)} 条); 另: 评审留痕待评审(评审后闭合) —— 结果行贴进评审记录"
+            f"(略过 {len(skipped)} 条){reuse_note}; 另: 评审留痕待评审(评审后闭合) —— 结果行贴进评审记录"
         ), detail
     return True, (f"闸门全绿: 命中 {len(hits)} 条, 执行 {ran} 条命令, 总耗时 {secs:.1f}s"
-                  f"(略过 {len(skipped)} 条) —— 结果行贴进评审记录"), []
+                  f"(略过 {len(skipped)} 条){reuse_note} —— 结果行贴进评审记录"), list(reuse_lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -157,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     #   (fmt 会真改文件)。显式空表([]) = 测试里裸调的动作入口。
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--safety", action="store_true", help="回答「无参跑我是否即真动作」(冒烟安全过滤用)")
+    parser.add_argument("--no-gate-reuse", action="store_true", help="强制全闸门真跑, 不读/不写绿凭据(flaky 采样用)")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if args.safety:  # 冒烟安全过滤的探针: 只答常量, 不碰 git
         # 无参 = 真动作(fmt 真格式化 / test 真跑全套) —— 自认后冒烟闸门摘除本脚本。
@@ -165,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
 
     steps: list[str] = []
     try:
-        ok, line, detail = run_gate_prerun(steps)
+        ok, line, detail = run_gate_prerun(steps, force=args.no_gate_reuse)
     except ConfigMissing as exc:
         ok, line, detail = False, str(exc), []
     print(line)

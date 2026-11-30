@@ -81,6 +81,10 @@
                                           先入 base + tasks/ 前缀) → 不打提示行
 - test_review_boundary_intersection_marked 落点 2 相交标注: 远端两笔、其中 x.txt 与本批同一文件
                                           → N=2 且 M=1, 两条路径都在提示行
+- test_commit_reuses_same_tree_gate        凭据复用(P3): 首跑绿写凭据后树不变再跑 → run_gates 替身零调用
+- test_commit_no_gate_reuse_forces         --no-gate-reuse 参数透传 → 替身照跑(参数解析同测)
+- test_commit_no_gate_reuse_argparse_accepted  静态钉面: 两参都进 argparse(main 直接吃参数)
+- test_post_rebase_rerun_also_reuses       合流后步骤 6 复跑也走同一凭据判定: 树未变不再真跑
 """
 
 from __future__ import annotations
@@ -94,6 +98,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import _gate_cache as cache  # noqa: E402
 import commit as commit_mod  # noqa: E402
 import msg_check as msg_check_mod  # noqa: E402
 import push as push_mod  # noqa: E402
@@ -1213,3 +1218,104 @@ def test_always_gate_hits_even_on_empty_change_list():
     gates = [{"match": [""], "run": ["x"], "note": "always"}, {"match": ["src/*"], "run": ["y"], "note": "src"}]
     assert [g["note"] for g in gates_for([], gates)] == ["always"]
     assert [g["note"] for g in gates_for(["src/a.py"], gates)] == ["always", "src"]
+
+
+# ------------------------------------------------------------------ 凭据复用接线(计划 26-12-01-0327 P3)
+
+
+def _src_gate() -> dict:
+    """无 <changed:> 占位符的 src 面闸门 —— 指纹可算, 才能验凭据复用。"""
+    return {"match": ["src/*"], "run": ["echo gate"], "auto": True, "timeout": 30, "note": "src 闸门"}
+
+
+def _patch_reuse_gate(monkeypatch) -> list[list[str]]:
+    """装 src 闸门 + 计数 run_gates 替身; 返回替身收到的 changed 清单列表。"""
+    cfg = dict(_CFG_ALLOW)
+    cfg["gates"] = [_src_gate()]
+    monkeypatch.setattr(commit_mod, "load_config", lambda: (cfg, PKG / ".my-commit-flow.toml"))
+    calls: list[list[str]] = []
+
+    def _gates(hits, ctx):
+        calls.append(list(ctx["changed"]))
+        return [], [], 0
+
+    monkeypatch.setattr(commit_mod, "run_gates", _gates)
+    return calls
+
+
+def _patch_first_commit_fails(monkeypatch) -> None:
+    """首跑 git commit 失败(消息保留、树不变), 第二跑起真实提交 —— 制造「同树再跑一次」现场。
+
+    不能拿 ref 核对失败来制造: 那发生在提交之后, 树已被提交改写, 第二跑就不是同树了。
+    """
+    real_git_run = commit_mod.git_run
+    commits: list[object] = []
+
+    def _git_run(*args, **kwargs):
+        if args and args[0] == "commit":
+            commits.append(1)
+            if len(commits) == 1:
+                return CompletedProcess(args, 1, "", "hook declined")
+        return real_git_run(*args, **kwargs)
+
+    monkeypatch.setattr(commit_mod, "git_run", _git_run)
+    monkeypatch.setattr(commit_mod, "check_refs", lambda *a, **k: (True, []))
+
+
+def _setup_untouched_tree(repo, monkeypatch) -> list[list[str]]:
+    """src/a.py 留工作区不提交: 首跑写绿凭据 + commit 红停手, 树保持原样供第二跑复用。"""
+    calls = _patch_reuse_gate(monkeypatch)
+    _patch_first_commit_fails(monkeypatch)
+    _write_msg(repo)
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    return calls
+
+
+def test_commit_reuses_same_tree_gate(repo, monkeypatch, capsys):
+    calls = _setup_untouched_tree(repo, monkeypatch)
+    assert commit_mod.main(["--no-push"]) == 1  # 首跑: commit 红停手, 但闸门已真跑并写绿凭据
+    assert len(calls) == 1
+    assert cache.load_cache(repo)  # 凭据落盘
+    capsys.readouterr()
+
+    assert commit_mod.main(["--no-push"]) == 0  # 树不变再跑: 凭据命中
+    out = capsys.readouterr().out
+    assert len(calls) == 1  # 第二次 run_gates 替身未被调用
+    assert "闸门复用 1 条" in out and _result(out).startswith("提交成功 ")  # 结果行仍是末行
+
+
+def test_commit_no_gate_reuse_forces(repo, monkeypatch, capsys):
+    calls = _setup_untouched_tree(repo, monkeypatch)
+    assert commit_mod.main(["--no-push"]) == 1
+    assert len(calls) == 1
+    capsys.readouterr()
+
+    # --no-gate-reuse 与 --no-push 共存, 被 argparse 接受并透传到两处闸门调用
+    assert commit_mod.main(["--no-push", "--no-gate-reuse"]) == 0
+    out = capsys.readouterr().out
+    assert len(calls) == 2  # 强制真跑: 替身照跑
+    assert "闸门复用" not in out
+
+
+def test_commit_no_gate_reuse_argparse_accepted():
+    src = Path(commit_mod.__file__).read_text(encoding="utf-8")
+    assert 'add_argument("--no-gate-reuse"' in src
+    assert "force=args.no_gate_reuse" in src  # 两处闸门调用同一 force(静态钉面)
+
+
+def test_post_rebase_rerun_also_reuses(repo, tmp_path, monkeypatch, capsys):
+    """合流后步骤 6 复跑走同一凭据判定: match 面未变 → 第二轮不再真跑(同一 force)。"""
+    calls = _patch_reuse_gate(monkeypatch)
+    monkeypatch.setattr(commit_mod, "check_refs", lambda *a, **k: (True, []))
+    monkeypatch.setattr(push_mod, "run_push", lambda steps=None: (True, "推送成功 abcdef01"))
+    _write_msg(repo)
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    _push_remote_commit(repo, tmp_path, "b.txt", "b\n")  # 远端改非 match 面, src 面指纹不变
+
+    assert commit_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert len(calls) == 1  # 提交前真跑一轮; 合流后复跑复用, 不再调 run_gates
+    assert calls[0] == ["src/a.py"]
+    assert "闸门复用 1 条" in out and _result(out).startswith("提交成功 ")

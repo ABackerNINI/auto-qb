@@ -28,5 +28,5 @@ script = "gate.py"
 # timeout 600→1200(2026-11-29 用户授权): 同 ship.commit, 闸门实测 606.8s 被默认 600 截。
 timeout = 1200
 when   = "评审批次 pack 前置(code-review skill): sync 之后、pack 之前跑一次 —— 让 review 评到的树已是闸门绿(计划 26-11-11-0408); 红必修完重跑绿才 pack; 凡 pack 必前置(复评轮/接缝终审不豁免)。非评审提交(纯生成物/记账)可选, commit 闸门兜底"
-note   = "结果行: 「闸门全绿: 命中 G 条...」(贴进评审记录) / 「树净, 无闸门可跑」 / 失败一行+逐条明细(预跑是诊断面, 一次看全一轮修完); 清单单点 .my-commit-flow.toml 照搬全部 auto 闸门, commit 闸门照旧双跑兜底(拍板 D3, 不缓存); review.trace 仅消息文件存在才跑否则略过行(when_message), 跑出 rc=3(待评审: 消息尚无任何评审主张)降级待办行不拦 —— 评审后闭合, commit 照拦(2026-11-19 鸡生蛋收口); 红线/warn 只打 WARN 不拦"
+note   = "结果行: 「闸门全绿: 命中 G 条...」(贴进评审记录) / 「树净, 无闸门可跑」 / 失败一行+逐条明细(预跑是诊断面, 一次看全一轮修完); 清单单点 .my-commit-flow.toml 照搬全部 auto 闸门; **闸门凭据复用(26-12-01 计划 D11)**: gate 与 commit 对称读写按闸门粒度内容指纹凭据, 同指纹+TTL 3h+上次绿则复用(显式标记「闸门复用 R 条」), 跑红清凭据, 复用不刷新时间戳; --no-gate-reuse 强制全闸门真跑; 这条取代 26-11-11 D3 的「双跑不缓存」(D3 当时否决的是 changed_extra 启发式缓存的静默红面, 本方案用精确内容指纹+fail-closed 规避); review.trace 仅消息文件存在才跑否则略过行(when_message), 跑出 rc=3(待评审: 消息尚无任何评审主张)降级待办行不拦 —— 评审后闭合, commit 照拦(2026-11-19 鸡生蛋收口); 红线/warn 只打 WARN 不拦"
 doc    = "references/pipeline.md"
