@@ -12,9 +12,11 @@ pitfalls/kb/cap-counting.md「生成式跨形态视图」条的收口注记), �
 数据源 (单点在 collect()):
     plans / reports : `<meta name="doc-topic">` + `doc-status` + `doc-added`
     issues          : `<meta name="doc-topic">` + `issue-status`
-    tasks           : `**Topics:**` + `**Status:**` (时间戳取文件名日期)
-    认领链          : HTML `<meta name="doc-refs">` + md `**Refs:**` 行 (仓库根相对路径, 逗号分隔;
-                      --check 校验双向闭环, 2026-10-03 起 —— 单点自 tests/test_docs_forms.py 下沉)
+    tasks           : 存量 `.md` 读 `**Topics:**` + `**Status:**`; 新 `.yaml` 读 schema 单点
+                      `topic` / `status` (时间戳取文件名日期)
+    认领链          : HTML `<meta name="doc-refs">` + md `**Refs:**` 行 (仓库根相对路径, 逗号分隔);
+                      task YAML 读 `plan` + `issues` 字段 (`task_yaml.refs_of` 单点);
+                      --check 校验双向闭环, 2026-10-03 起; 单点自 tests/test_docs_forms.py 下沉
 
 用法 (从仓库根; `<skill-dir>` = 加载 memory-bank skill 时它实际所在的目录):
     python <skill-dir>/scripts/gen_doc_map.py                   默认: 活跃多件专题全行, 完结/单件专题只列名
@@ -38,7 +40,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _common import DOC_STATUSES, TERMINAL_DOC_STATUSES, find_root, resolve_mb_dir, split_refs  # noqa: E402
+import task_yaml  # noqa: E402  (task YAML 的 schema/认领链读取单点)
+from _common import (  # noqa: E402
+    DOC_STATUSES,
+    TASK_STATUSES,
+    TERMINAL_DOC_STATUSES,
+    find_root,
+    resolve_mb_dir,
+    split_refs,
+)
 
 FORM_ORDER = ("issue", "plan", "report", "task")
 FORM_CN = {"issue": "issue", "plan": "计划", "report": "报告", "task": "档案"}
@@ -106,13 +116,22 @@ def _date_stamp(stamp: str) -> str:
 
 
 def _refs_of(path: Path) -> list[str]:
-    """声明引用 (仓库根相对路径列表): HTML 读 `doc-refs` meta, md (档案 / 会话切片) 读 `**Refs:**` 行。"""
+    """声明引用 (仓库根相对路径列表): HTML 读 `doc-refs` meta, md 读 `**Refs:**`,
+    task YAML 读 `plan` + `issues` (schema 单点 `task_yaml.refs_of`)。"""
+    if path.suffix == ".yaml":
+        # 只读认领链: 坏 YAML 不得崩栈 (F7) —— 宽松读入照常给出声明的出边供双向校验。
+        return task_yaml.refs_of(task_yaml.read_lenient(path))
     text = path.read_text(encoding="utf-8")
     m = HTML_REFS_RE.search(text) if path.suffix == ".html" else TASK_REFS_RE.search(text)
     return split_refs(m.group(1)) if m else []
 
 
-def collect(mb: Path) -> list[dict]:
+def collect(mb: Path, problems: list[str] | None = None) -> list[dict]:
+    """汇总各形态条目; `problems` 若给出, 坏 task YAML 记入其中供 --check 报 rc=1 (F7)。
+
+    只读视图不因手改/损坏的 YAML 崩成 traceback: 宽松读入条目照常参与词表与认领链校验,
+    校验错误单独作为问题行输出。写入侧校验仍单点在 task_yaml.read()/document()。
+    """
     items: list[dict] = []
     for kind, form in (("plans", "plan"), ("reports", "report")):
         for path in sorted((mb / kind).glob("*.html")):
@@ -162,6 +181,27 @@ def collect(mb: Path) -> list[dict]:
                 "title": title.group(2) if title else path.stem,
                 "link": f"tasks/{path.name}",
                 "refs": split_refs(refs.group(1)) if refs else [],
+            }
+        )
+    # P0 机器区档案: 与存量 .md 同专题视图, 但数据源是 task YAML 的 schema 单点。
+    for path in sorted((mb / "tasks").glob("*.yaml")):
+        if path.name.startswith("_"):
+            continue
+        try:
+            data = task_yaml.read(path)
+        except ValueError as exc:
+            if problems is not None:
+                problems.append(f"tasks/{path.name}: task YAML 校验失败: {exc} —— 修好 schema 后重跑 (只读视图按宽松读入, 不写回)")
+            data = task_yaml.read_lenient(path)
+        items.append(
+            {
+                "form": "task",
+                "topic": data["topic"],
+                "status": data["status"],
+                "stamp": _task_stamp(path.name, ""),
+                "title": data["topic"],
+                "link": f"tasks/{path.name}",
+                "refs": task_yaml.refs_of(data),
             }
         )
     return items
@@ -325,15 +365,28 @@ def check_status_vocabulary(items: list[dict]) -> int:
         f"{i['form']}: {i['link']} → status={i['status']!r}"
         for i in items if i["form"] in ("plan", "report", "issue") and i["status"] and i["status"] not in DOC_STATUSES
     ]
-    if bad:
-        sys.stderr.write(
-            f"doc-status / issue-status 不在 5 词表 ({' / '.join(DOC_STATUSES)}) 内 —— "
-            "单点 _common.DOC_STATUSES (见 pitfalls/kb/doc-status-meta.md):\n"
-        )
-        for b in bad:
-            sys.stderr.write(f"  {b}\n")
+    # task YAML 用档案 4 词表 (`_common.TASK_STATUSES`), 与 HTML 5 词表互不套用。
+    bad_task = [
+        f"task: {i['link']} -> status={i['status']!r}" for i in items
+        if i["form"] == "task" and i["link"].endswith(".yaml") and i["status"] and i["status"] not in TASK_STATUSES
+    ]
+    if bad or bad_task:
+        if bad:
+            sys.stderr.write(
+                f"doc-status / issue-status 不在 5 词表 ({' / '.join(DOC_STATUSES)}) 内; "
+                "单点 _common.DOC_STATUSES (见 pitfalls/kb/doc-status-meta.md):\n"
+            )
+            for b in bad:
+                sys.stderr.write(f"  {b}\n")
+        if bad_task:
+            sys.stderr.write(
+                f"task YAML status 不在 4 词表 ({' / '.join(TASK_STATUSES)}) 内; "
+                "档案词表单点 _common.TASK_STATUSES:\n"
+            )
+            for b in bad_task:
+                sys.stderr.write(f"  {b}\n")
         return 1
-    print("状态词表 OK: doc-status / issue-status 全部在 5 词表内")
+    print("状态词表 OK: doc-status / issue-status 在 5 词表内, task YAML 在 4 词表内")
     return 0
 
 
@@ -435,7 +488,8 @@ def main() -> int:
 
     root = Path(args.root).resolve() if args.root else find_root()
     mb = resolve_mb_dir(root, args.mb_dir)
-    items = collect(mb)
+    collect_problems: list[str] = []
+    items = collect(mb, collect_problems)
 
     if args.forks:
         found = find_forks(group_by_topic(items))
@@ -446,6 +500,11 @@ def main() -> int:
 
     if args.check:
         rc = check_topics(items)
+        if collect_problems:
+            sys.stderr.write("task YAML 校验失败 (只读视图按宽松读入, 闸门判红):\n")
+            for p in collect_problems:
+                sys.stderr.write(f"  {p}\n")
+            rc = 1
         if check_topic_key_shape(items):
             rc = 1
         if check_status_vocabulary(items):

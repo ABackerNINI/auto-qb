@@ -304,6 +304,9 @@ TASK_STATUSES = ("In Progress", "Open", "Done", "Dropped")
 PLAN_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-plan-[a-z0-9]+(?:-[a-z0-9]+)*\.html$")
 REPORT_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-report-[a-z0-9]+(?:-[a-z0-9]+)*\.html$")
 TASK_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+# 机器区 task 档案 (P0, 计划 26-12-01-2202): 同目录 .yaml, 命名与 .md 同款日期到天。
+# 存量 .md 冻结只读; 两扩展名各自有正则, 守卫按扩展名分派, 不混写。
+TASK_YAML_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.yaml$")
 
 # 模板里的填空标记 (`new_doc` 建后据此打印 SLOT 清单; `check_doc_templates` 判「无残留」)
 SLOT_RE = re.compile(r"<!--\s*SLOT:\s*(.*?)\s*-->", re.DOTALL)

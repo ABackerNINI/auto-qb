@@ -72,6 +72,11 @@ D12 统一落点 + D13 宽容回落 —— 校验类缺失跳过对应校验并*
   修复后圈面 = 文件名 stamp 前缀, 与文件招供无关)
 - test_family_registry_matches_templates: 模板烤进去的出厂值与 `_common.FAMILIES` 同源
   (设计底线: 不造第二套词表/命名规则)
+
+P0 机器区 task YAML (计划 26-12-01-2202): `kb.new task` 新建默认落 `.yaml`, 本文件里所有
+针对存量 `.md` 模板/认领链/翻转的用例显式带 `--legacy-md` 钉住冻结格式; YAML schema、
+步骤合并、`--no-task` 豁免与 issue 伴随件由 `tests/unit/test_memory_bank_task_yaml.py`
+专项覆盖 (两份夹具互不替代: 旧格式回归 + 新格式机检)。
 - test_new_doc_templates_lead_with_only_answer_slot: 五个文档族模板的第一个 SLOT 必须是
   「本篇只回答」+ 预算/触顶固定动作 (2026-11-05 计划 §07 P1/P2 的写前判定)
 - test_doc_templates_checker_is_wired: 检查器挂在 kb.check 与提交闸门两侧 (不接线 = 没人跑;
@@ -261,6 +266,7 @@ def test_new_doc_creates_valid_plan_and_task(tmp_path: Path) -> None:
                 "--mb-dir",
                 str(mb),
                 "task",
+                "--legacy-md",
                 "--title",
                 "冒烟档案标题",
                 "--topic",
@@ -343,6 +349,7 @@ def test_new_doc_task_domain_is_longest_prefix_match(tmp_path: Path) -> None:
                     "--mb-dir",
                     str(mb),
                     "task",
+                    "--legacy-md",
                     "--title",
                     "领域回归",
                     "--topic",
@@ -394,7 +401,11 @@ def _run_new_doc_task(new_doc, root: Path, mb: Path, topic: str) -> tuple[int, s
 
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
-        rc = new_doc.main(["--root", str(root), "--mb-dir", str(mb), "task", "--title", "S1 配置化", "--topic", topic])
+        rc = new_doc.main(
+            ["--root",
+             str(root), "--mb-dir",
+             str(mb), "task", "--legacy-md", "--title", "S1 配置化", "--topic", topic]
+        )
     return rc, out.getvalue(), err.getvalue()
 
 
@@ -622,6 +633,7 @@ def test_wrap_creates_zero_slot_slice_and_updates(tmp_path: Path) -> None:
                 "--mb-dir",
                 str(mb),
                 "task",
+                "--legacy-md",
                 "--title",
                 "归档专题",
                 "--topic",
@@ -670,6 +682,7 @@ def test_wrap_archive_flag_anchors_umbrella_archive(tmp_path: Path) -> None:
                     "--mb-dir",
                     str(mb),
                     "task",
+                    "--legacy-md",
                     "--title",
                     "伞形档案",
                     "--topic",
@@ -725,6 +738,7 @@ def test_checker_three_mutations_judged_red(tmp_path: Path) -> None:
                 "--mb-dir",
                 str(mb),
                 "task",
+                "--legacy-md",
                 "--title",
                 "突变档案",
                 "--topic",
@@ -1259,9 +1273,15 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
     plan = list((mb / "plans").glob("*-plan-refs-plan.html"))
     assert len(plan) == 1
     ptext = plan[0].read_text(encoding="utf-8")
-    assert '<meta name="doc-refs" content="memory-bank/tasks/26-10-17-backend-p2.md, ' \
-           'memory-bank/pitfalls/git/sync-pull.md, memory-bank/issues/26-10-17-0900-bug-p2.html, ' \
-           'memory-bank/active-context/26-10-17-0900-p2-topic.md">' in ptext, ptext[:600]
+    # P0: plan 除 --refs 的四类目标外, 还自动声明同 topic 的伴随 task YAML。
+    plan_refs = set(re.search(r'<meta name="doc-refs" content="([^"]*)">', ptext).group(1).split(", "))
+    assert {
+        "memory-bank/tasks/26-10-17-backend-p2.md",
+        "memory-bank/pitfalls/git/sync-pull.md",
+        "memory-bank/issues/26-10-17-0900-bug-p2.html",
+        "memory-bank/active-context/26-10-17-0900-p2-topic.md",
+    } <= plan_refs, ptext[:600]
+    assert any(ref.startswith("memory-bank/tasks/") and ref.endswith("-refs-plan.yaml") for ref in plan_refs)
     plan_rel = f"memory-bank/plans/{plan[0].name}"
     assert f"**Refs:** {plan_rel}" in target_task.read_text(encoding="utf-8")
     assert f"**Refs:** {plan_rel}" in target_pit.read_text(encoding="utf-8")
@@ -1271,7 +1291,8 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
 
     # mb 相对形态 + 幂等合并 (同目标再来一件 → 目标已有反向声明, 合并为逗号列表)
     rc, out, err = run(
-        "task", "--title", "引用档案", "--topic", "backend-refs-task", "--refs", "tasks/26-10-17-backend-p2.md"
+        "task", "--legacy-md", "--title", "引用档案", "--topic", "backend-refs-task", "--refs",
+        "tasks/26-10-17-backend-p2.md"
     )
     assert rc == 0, err
     task = list((mb / "tasks").glob("*-backend-refs-task.md"))
@@ -1288,12 +1309,12 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
         assert rc == 1 and why in err, f"{bad_refs} 必须拒绝 ({why}): {err}"
         assert not list((mb / "plans").glob("*-plan-bad-refs.html")), "fail-fast 不得落半文件"
 
-    # 无 --refs → 与 P1 行为一致 (无反向补链行); doc-refs meta 模板自带**空值占位** (2026-10-31 起,
-    # issue 26-10-31-2226-feat-kb-docrefs-bidirectional-automation: 建件即带占位, 回填走原位改值)
+    # 无 --refs -> 无反向补链行; P0 起 doc-refs 非空: 自带同 topic 伴随 task YAML。
     rc, out, err = run("plan", "--title", "无引用", "--topic", "no-refs")
     assert rc == 0, err
     noref = list((mb / "plans").glob("*-plan-no-refs.html"))
-    assert '<meta name="doc-refs" content="">' in noref[0].read_text(encoding="utf-8")
+    noref_refs = re.search(r'<meta name="doc-refs" content="([^"]*)">', noref[0].read_text(encoding="utf-8")).group(1)
+    assert noref_refs.startswith("memory-bank/tasks/") and noref_refs.endswith("-no-refs.yaml"), noref_refs
     assert "已双向补链" not in out
 
 
@@ -1314,7 +1335,7 @@ def test_p2_full_chain_drill(tmp_path: Path) -> None:
         return rc, out.getvalue(), err.getvalue()
 
     # 1. 先建档案, 再建计划并 --refs 档案 (D4 双向补链)
-    rc, _, err = run(new_doc, ["task", "--title", "演练档案", "--topic", "docs-drill"])
+    rc, _, err = run(new_doc, ["task", "--legacy-md", "--title", "演练档案", "--topic", "docs-drill"])
     assert rc == 0, err
     task = list((mb / "tasks").glob("*-docs-drill.md"))
     assert len(task) == 1
@@ -1514,7 +1535,9 @@ def test_new_doc_creates_issue_family_end_to_end(tmp_path: Path, monkeypatch) ->
     assert '<meta name="issue-tier" content="light">' in text, "docs 默认档 = light (TIER_BY_TYPE 推导)"
     assert '<meta name="issue-status" content="Open">' in text, "出厂恒 Open (spec.default_status)"
     assert '<meta name="doc-topic" content="smoke-issue">' in text, "--topic 缺省 = slug (doc-topic 主键不可缺)"
-    assert '<meta name="doc-refs" content="">' in text, "模板自带空 doc-refs meta (--refs 可并值)"
+    # P0: issue 出生即建伴随 task, doc-refs 正向声明它 (模板空占位已被并值)。
+    issue_refs = re.search(r'<meta name="doc-refs" content="([^"]*)">', text).group(1)
+    assert issue_refs.startswith("memory-bank/tasks/") and issue_refs.endswith("-smoke-issue.yaml"), issue_refs
     assert '<span class="badge">Open</span>' in text, "状态 badge 机读形态 (check_status_drift tier B)"
     assert "计划外问题（便签）" in text and "现象与发现场景" not in text, "light 档模板 (三段结构, 非 standard 七段)"
     assert "TODO" in text, "正文留 TODO 待按档位填写"
@@ -1538,7 +1561,7 @@ def test_new_doc_creates_issue_family_end_to_end(tmp_path: Path, monkeypatch) ->
     assert '<meta name="doc-topic" content="custom-topic">' in bug, "--topic 显式覆盖默认 slug"
 
     # 4. --refs D4 双向补链对 issue 件照常生效 (issue 为声明方)
-    assert run("task", "--title", "链目标档案", "--topic", "backend-issue-ref")[0] == 0
+    assert run("task", "--legacy-md", "--title", "链目标档案", "--topic", "backend-issue-ref")[0] == 0
     task = next((mb / "tasks").glob("*-backend-issue-ref.md"))
     rc, out, err = run(
         "issue", "chained-issue", "--type", "feat", "--title", "带链问题", "--summary", "链", "--refs",
@@ -1548,7 +1571,9 @@ def test_new_doc_creates_issue_family_end_to_end(tmp_path: Path, monkeypatch) ->
     assert "已双向补链" in out, f"D4 反向补链输出: {out}"
     chained_path = next((mb / "issues").glob("*-feat-chained-issue.html"))
     chained = chained_path.read_text(encoding="utf-8")
-    assert f'<meta name="doc-refs" content="memory-bank/tasks/{task.name}">' in chained, "issue 正向 doc-refs"
+    chained_refs = set(re.search(r'<meta name="doc-refs" content="([^"]*)">', chained).group(1).split(", "))
+    assert f"memory-bank/tasks/{task.name}" in chained_refs, "issue 正向 doc-refs"
+    assert any(ref.endswith("-chained-issue.yaml") for ref in chained_refs), "P0 伴随 task 也在 doc-refs"
     assert f"memory-bank/issues/{chained_path.name}" in task.read_text(encoding="utf-8"), "目标档案反向声明本 issue"
 
     # 5. 幂等拒绝 (冻结时钟下撞同名 —— 同分钟同 slug 同 type)
@@ -1718,7 +1743,7 @@ def test_pitfall_refs_chain_bidirectionally(tmp_path: Path) -> None:
         assert rc == 0, err.getvalue()
         return rc
 
-    run(["task", "--title", "认领目标档案", "--topic", "backend-refs-tgt"])
+    run(["task", "--legacy-md", "--title", "认领目标档案", "--topic", "backend-refs-tgt"])
     task = next((mb / "tasks").glob("*-backend-refs-tgt.md"))
     run(
         [

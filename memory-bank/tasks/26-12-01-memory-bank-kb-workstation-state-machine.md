@@ -2,7 +2,7 @@
 
 **Status:** In Progress
 **Added:** 2026-12-01
-**Updated:** 2026-12-01
+**Updated:** 2026-12-02
 **Summary:** 工位状态机改造: 计划/issue 同步建 task、机器区驱动步骤与自动翻转、提交门禁保事件、active-context 命令现算无实体文件
 **Topics:** memory-bank-kb-workstation-state-machine
 **Refs:** memory-bank/plans/26-12-01-2202-plan-kb-workstation-state-machine.html
@@ -30,13 +30,13 @@
 
 ## 实现计划
 
-按 P0-P5 六批推进，每批内容/判据见计划 §04；本轮只完成立项与计划入库。
+按 P0-P5 六批推进，每批内容/判据见计划 §04；P0 已完成 schema、同步建档、双格式兼容与四轮评审收口，后续批次按序推进。
 
 ## 子任务状态表
 
 | 步 | 内容 | 状态 |
 |---|---|---|
-| P0 | schema + 模板 + kb.new 同步建档/步骤合并 + 双格式兼容 | Open |
+| P0 | schema + 模板 + kb.new 同步建档/步骤合并 + 双格式兼容 | Done |
 | P1 | kb.step / kb.state + events/checksum + 自动状态级联 + hold/blocked | Open |
 | P2 | 认领链基数守卫 + kb.active 零文件扫描器 + kb.wrap 去切片写入(存量冻结只读) | Open |
 | P3 | 指引改造(AGENTS.md / SKILL / 命令回执 / doc-forms / PORTING) | Open |
@@ -53,3 +53,11 @@
 
 - 2026-12-01 22:04 四轮 grilling D1-D23 收口: 建档/步骤/翻转/门禁一体化改造计划入库 Open + 任务档案立档, 五场景契约与机器区 schema 定稿, 零代码改动
 - 2026-12-01 22:17 追加改判 D24: active-context 去掉实体文件, kb.active 纯命令扫描现算(含存量冻结切片); 计划 §01/§03/§04/§06/§07 与本档同步回写, 本轮切片 26-12-01-2204 删除; 验证见 kb.check / kb.docmap / doc.caps 全绿, test.full 已复跑全绿(数字见 kb.baseline)
+
+### R1 · P0 实施与收口 (2026-12-02 00:26)
+
+- 机器区 task YAML schema 单点 `scripts/task_yaml.py` 落地: 九字段、step id 合并、checksum、宽松只读视图与双向认领链读取；存量 `.md` 只读冻结，新建默认 `.yaml`，`--legacy-md` 保留旧格式回归。
+- `kb.new` 在建 plan 时默认同 topic 原子建/并 task（`--steps` 定义真步骤，`--no-task "理由"` 显式豁免），建 issue 时建带 `verify` 占位步骤的 task；refs 校验、主件落盘、伴随 task 落盘顺序固定，拒绝运行不留孤儿或半状态。
+- `gen_doc_map` 双格式读入 task，`plan`/`issues` 字段进认领链；坏 task YAML 由 rc=1 清晰问题行拦住，不栈崩；task 档案四词表与 HTML 五词表分域校验。
+- 评审四轮: 首轮 10 条、r2 1 条、r3 4 条，共 15 条过检发现全部修完；r4 正确/安全/测试缺口三面零发现。规模 1312 行，`修 15 / 入池 0 / 检 15/15 / 轮 4 / 基 86a7b425b4c6`。
+- 验证: 定向 28 绿、`test.quick` 7075 passed / 2 skipped、`ship.gate` 全绿、`kb.docmap` 全绿、`kb.check` 8/8 且两项存量债务只告警、`doc.caps` 两项存量债务只告警；摩擦与绕路记录见 `tmp-analysis/kb-workstation-friction.md`。
