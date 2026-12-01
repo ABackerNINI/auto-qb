@@ -105,16 +105,25 @@
 <section id="s2">
   <h2><span class="no">§02</span>证据</h2>
   <p class="hint">取证 2026-12-02 06:57，当前工作树（commit db20a182）。</p>
-<pre><code># drawer.js:755-770（前端按文案猜 env）
+<pre><code># drawer.js:755-769（前端按文案猜 env）
 _relocateProbeFailClass(err) {
-  const text = ...;  // 取回执 reason 文案
-  if ([
+  const s = String(err || "");
+  const fsMarks = [
     "read_proof_timeout", "write_mismatch", "write_proof_timeout",
-    ...
-  ].some(k =&gt; text.includes(k))) return "fs";
-  ...
-  return "env";
+    "qB 读不到本机 src", "上次同机探测失败", "FS 不可达方向",
+  ];
+  if (fsMarks.some((m) =&gt; s.indexOf(m) &gt;= 0)) return "fs";
+  const envMarks = [
+    "api_unavailable", "add_rejected", "torrent_invisible", "recheck_rejected",
+    "api_error", "set_location_rejected", "local_write_failed", "runner_crashed",
+    "环境性失败", "同机探测失败",
+  ];
+  if (envMarks.some((m) =&gt; s.indexOf(m) &gt;= 0)) return "env";
+  return "";
 }
+# drawer.js:699-700（未命中白名单 → 空串 → 退化为普通失败 toast）
+if (this._relocateProbeFailClass(err)) this._openRelocateProbeFailModal(err);
+else this.toast(`移动失败: ${err || "未知原因"}`, "error", 8000);
 
 # commands_torrents.py:421-497（后端只给 msg/reason 文案与 summary 桶，无 env 字段）
 def _relocate_receipt(self, cmd_id, items, what, missing_msgs=None):
@@ -152,7 +161,7 @@ def _relocate_receipt(self, cmd_id, items, what, missing_msgs=None):
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>方向：后端 <code>_relocate_receipt</code>（或探测失败项）在回执里带显式 env/失败类别字段（如 item 级 <code>probe_env</code> 或 truth.summary 的分类计数），前端改为读字段；文案只作兜底与展示。代价：需改后端回执面 + 前端消费点 + 静态守阵 + 一条「后端改文案后分类仍正确」的负例。另一档是接受文案耦合、把白名单与守阵收紧为「未命中即退回 env=True 指引」并补失败码枚举守阵，成本更低但仍靠文案。本 issue 未拍板，认领时再定。</p>
+  <p>方向：后端 <code>_relocate_receipt</code>（或探测失败项）在回执里带显式 env/失败类别字段（如 item 级 <code>probe_env</code> 或 truth.summary 的分类计数），前端改为读字段；文案只作兜底与展示。代价：需改后端回执面 + 前端消费点 + 静态守阵 + 一条「后端改文案后分类仍正确」的负例。另一档是接受文案耦合、把白名单与守阵收紧为「未命中不再返回空串，而是退回 env=True 指引」并补失败码枚举守阵，成本更低但仍靠文案。现状未命中返回空串，由 <code>drawer.js:699-700</code> 走普通失败 toast —— 这一档正是要改掉的行为。本 issue 未拍板，认领时再定。</p>
 </section>
 
 <section id="s7">
