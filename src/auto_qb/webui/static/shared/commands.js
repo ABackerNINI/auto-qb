@@ -292,6 +292,12 @@ window.AQB_COMMANDS = {
      * 由 app.js 的 EventSource(/api/events)收 `cmd` 事件后回调这里兑现。
      * !挂在实例上而不是 data 里: Map 不需要响应式, 放进 data 只是白白付代理开销。 */
     _cmdWaiters: null,
+    /* 晚到 cmd_id 待续分派(计划 26-12-02-0054 S3/D8): 探测受理 warn 已兑现 waitCmd 后,
+     * 同 cmd_id 的终态回执由后端 verdict 消费面补发, 那时已无 waiter —— 普通 cmd 事件会被
+     * onCmdEvent 丢弃。这里按 cmd_id 留一条待续通道, 专门给「探测中」模态收口。
+     * !与 _cmdWaiters 分开: waiter 是一次性等待, 命中没有就删; 待续是跨等待存活的业务状态,
+     *   由注册方(探测中模态)显式取消。刷新后不恢复(D8 明示限制), 事件自然丢弃。 */
+    _probeContinuations: null,
     _awaitCmd(cmdId, timeoutMs) {
       if (!this._cmdWaiters) this._cmdWaiters = new Map();
       return new Promise((resolve) => {
@@ -310,6 +316,16 @@ window.AQB_COMMANDS = {
       const w = this._cmdWaiters.get(cmdId);
       if (w) { this._cmdWaiters.delete(cmdId); w(null); }
     },
+    /* 登记晚到终态的收口人(同 cmd_id 只留一个, 后注册覆盖前注册) */
+    _probeContinuationRegister(cmdId, fn) {
+      if (!cmdId || typeof fn !== "function") return;
+      if (!this._probeContinuations) this._probeContinuations = new Map();
+      this._probeContinuations.set(cmdId, fn);
+    },
+    /* 用户取消「探测中」模态: 只撤前端收口人, 不发后端取消请求 —— 后端探测继续(D8) */
+    _probeContinuationCancel(cmdId) {
+      if (this._probeContinuations) this._probeContinuations.delete(cmdId);
+    },
     onCmdEvent(rec) {
       /* 埋点: 记下"事件**到达浏览器**"这一刻。
        * 用途是把回执耗时 split 成两半 —— 真机实测 68ms 里执行只占 2.8ms, 剩下 46ms
@@ -320,8 +336,20 @@ window.AQB_COMMANDS = {
           && rec && rec.cmd_id === this.cmdStats.cmdId) {
         this.cmdStats.eventMs = Math.round(performance.now() - this.cmdStats.t0);
       }
-      const w = this._cmdWaiters && this._cmdWaiters.get(rec && rec.cmd_id);
+      const cid = rec && rec.cmd_id;
+      const w = this._cmdWaiters && this._cmdWaiters.get(cid);
       if (w) w(rec);
+      /* S3 待续分派: waitCmd 早已兑现受理 warn, 这条是 verdict 消费面补发的同 cmd_id 终态。
+       * 只认终态(ok/error), 防止迟到的 warn 把探测中模态提前收掉; 一次性消费即撤 —— 后端按
+       * last-write-wins 对同 cmd_id 二次写, 不再有第三条。无 waiter 的事件也照走这里(D8 的
+       * 「刷新后丢弃」只发生在待续登记也不存在的场景)。 */
+      if ((rec && (rec.status === "ok" || rec.status === "error")) && this._probeContinuations) {
+        const cont = this._probeContinuations.get(cid);
+        if (cont) {
+          this._probeContinuations.delete(cid);
+          cont(rec);
+        }
+      }
     },
     /* D2: 真值事件 —— 服务端确认"命令已生效"后推来(见 WebUIRuntime.flush_truths)。
      * 到这里把真值落到行上, 但**不结束值覆盖** —— 覆盖的终点是"服务端**快照**同意"

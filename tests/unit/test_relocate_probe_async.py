@@ -28,6 +28,8 @@ src, dst, origin, ts}...](FIFO, 只存意图不存快照 D6, 持久化 D7, 补�
 - test_probe_pending_receipt_ids_bad_values_tolerated: receipt_ids 值级容错(R5 评审修复 #2) —— 真身坏值(int/str)读/合并/弹出按空处理不炸; 容器迭代 str 归一+空白丢弃; merge 直读真身顺带修复; 出站面 ids 推导非容器零动作
 - test_probe_receipt_outbox_take_and_drop_oldest: 出站面(T4 补发通道) —— publish 空 ids 零动作; FIFO 排空式 take; 超 PROBE_RECEIPT_OUTBOX_MAX drop-oldest 封顶不破
 - test_probe_pending_max_age_constant_groundwork: 超龄兜底常量位(T3 清扫接线前置): >= 探测预算上界(证读x2+证写+清理)x2, 钉 120.0 文档值
+- test_probe_pending_merge_intent_confirm_evidence: confirm_evidence 合并语义(评审 F2) —— 同意图带新摘要 merge 覆盖旧摘要 / 空摘要不抹旧摘要 / 旧条目无摘要时 merge 不补键
+- test_probe_pending_copy_confirm_evidence_deepcopy: confirm_evidence 副本深拷(评审 F3) —— 改 probe_pending_list() 副本的子字段不穿透 state 真身 / 无键旧条目副本不补键
 """
 
 import queue
@@ -505,3 +507,59 @@ def test_probe_pending_max_age_constant_groundwork():
     budget = PROBE_READ_TIMEOUT_S * 2 + PROBE_WRITE_TIMEOUT_S + PROBE_CLEANUP_TIMEOUT_S  # 证读 + 证读轮询 + 证写 + 清理
     assert PROBE_PENDING_MAX_AGE_S >= budget * 2, "超龄线必须 >= 预算上界的 2 倍(风险表 S1 行裕度)"
     assert PROBE_PENDING_MAX_AGE_S == 120.0
+
+
+def test_probe_pending_merge_intent_confirm_evidence():
+    """confirm_evidence 合并语义(评审 F2): 新摘要覆盖 / 空摘要不抹旧摘要 / 旧无摘要不补键
+
+    _ensure_probe 同意图重复到达时, 后到的非空摘要覆盖旧摘要; 空摘要(规则路径/无证据形态)
+    不得抹掉既有证据(旧证据好过无证据); 两者皆空时键的存在性不变 —— 缺键 = 无确认证据,
+    消费面退 confirm 闸(D9), 绝不裸继承确认。
+    """
+    mod = _mod()
+    old = {"cls": "confirm", "form": "dir_alias", "reason_gates": ["form"]}
+    mod.probe_pending_append("fp1", ["HA"], "R:/src", "R:/dst", "web", confirm_evidence=old)
+    box = mod._ctx.state.data["relocate"]["probe_pending"]
+    assert box[0]["confirm_evidence"] == old, "前提: 入口真身带旧摘要"
+
+    # 新摘要非空: 覆盖写入真身(不是并入旧摘要)
+    fresh = {"cls": "confirm", "form": "file_links", "reason_gates": ["form", "same_fs"]}
+    assert mod.probe_pending_merge_intent("fp1", "R:/src", "R:/dst", ["HB"], confirm_evidence=fresh) is True
+    assert box[0]["confirm_evidence"] == fresh, "带新摘要 merge 覆盖旧摘要"
+
+    # 空摘要(None / 空 dict): 旧摘要保留不被抹掉
+    assert mod.probe_pending_merge_intent("fp1", "R:/src", "R:/dst", ["HC"], confirm_evidence=None) is True
+    assert box[0]["confirm_evidence"] == fresh, "空摘要 merge 不抹旧摘要"
+    assert mod.probe_pending_merge_intent("fp1", "R:/src", "R:/dst", ["HD"], confirm_evidence={}) is True
+    assert box[0]["confirm_evidence"] == fresh, "空 dict 同样不抹旧摘要"
+
+    # 旧条目无摘要: merge 不补键(键存在性 = 有无确认证据的判别面)
+    mod.probe_pending_append("fp2", ["HX"], "R:/src2", "R:/dst2", "rule")
+    assert "confirm_evidence" not in box[1]
+    assert mod.probe_pending_merge_intent("fp2", "R:/src2", "R:/dst2", ["HY"]) is True
+    assert "confirm_evidence" not in box[1], "旧条目无摘要时 merge 不补键"
+    assert mod.probe_pending_merge_intent("fp2", "R:/src2", "R:/dst2", ["HZ"], confirm_evidence={}) is True
+    assert "confirm_evidence" not in box[1], "空摘要同样不补键"
+
+
+def test_probe_pending_copy_confirm_evidence_deepcopy():
+    """confirm_evidence 副本深拷(评审 F3): 改 probe_pending_list() 副本子字段不穿透 state 真身;
+    无键旧条目副本不补键(键的存在性 = 判别面)"""
+    mod = _mod()
+    evidence = {"cls": "confirm", "form": "dir_alias", "reason_gates": ["form"], "hashes": ["HA"]}
+    mod.probe_pending_append("fp1", ["HA"], "R:/src", "R:/dst", "web", confirm_evidence=evidence)
+    box = mod._ctx.state.data["relocate"]["probe_pending"]
+    copied = mod.probe_pending_list()[0]
+    assert copied["confirm_evidence"] == evidence, "副本读到摘要"
+    assert copied["confirm_evidence"] is not box[0]["confirm_evidence"], "深拷: 副本与真身非同一对象"
+    # 改副本的嵌套子字段与标量字段, state 真身与入参真身均不受影响
+    copied["confirm_evidence"]["reason_gates"].append("same_fs")
+    copied["confirm_evidence"]["form"] = "mutated"
+    assert box[0]["confirm_evidence"]["reason_gates"] == ["form"], "改副本子列表不穿透真身"
+    assert box[0]["confirm_evidence"]["form"] == "dir_alias", "改副本标量不穿透真身"
+    assert evidence["reason_gates"] == ["form"] and evidence["form"] == "dir_alias", "入参真身也不被副本改动"
+
+    # 无键旧条目: 副本不无中生有补键
+    mod.probe_pending_append("fp2", ["HB"], "R:/src2", "R:/dst2", "rule")
+    legacy = mod.probe_pending_list()[1]
+    assert "confirm_evidence" not in legacy, "无键旧条目副本不补键"

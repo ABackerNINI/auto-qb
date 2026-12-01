@@ -100,6 +100,8 @@
              (统计清零/未哈希校验/无参考/HR 在管)恒在行首与分流结果并列不互斥, 随后是
              三分流结果(计数/按原因分组/单发全量原因/预检失败降级)。 -->
         <p v-if="modal.busy" class="modal-body">正在检查前置条件…</p>
+        <!-- 探测中反馈(S3/D5): 复用 .relc-state/.relc-spin, probeBusy 缺省零渲染, 确认钮由 okDisabled 禁用 -->
+        <div v-if="modal.probeBusy" class="relc-state" role="status"><span class="relc-spin" aria-hidden="true"></span>{{ modal.probeText || "正在同机探测, 请稍候…" }}</div>
         <!-- 行式明细(issue 26-10-20-2231 两套并一): 跳检预检 verdict 行(固定警示区+三分流, 不出复制钮)
              与删除确认框 details 行(目标信息 + 复制钮)此前两套同构渲染, 现由 state.js::modalDetailRows
              拼成一份行表(verdict 在前 key "v"+i / details 在后 key=label), 此处单一渲染块, 空 = 不渲染。

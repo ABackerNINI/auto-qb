@@ -21,11 +21,18 @@
   failed/warning 不点名; 来源短语去重; 名字最多 3 个 + " 等 N 个" 后缀; 无名回落 hash 前 12)
   与 _deleteDetails(单目标退化名字/多目标计数摘要、站点与路径去重拼接、空集合回落 —、
   实际占用条件行仅 occupy<total 时出现带 hint、组展开含 virtual、keys/hashes 交叠去重)
-- test_r4_relocate_confirm_rows: R5#69 —— _relocateConfirmRows/_relocateConfirmCount 纯函数
+- test_r4_relocate_confirm_rows: R5#69 + 26-12-02-0054 S3 —— _relocateConfirmRows 纯函数
   (目录别名「未来种子」分支/非别名分支/未知 form 回落/reasons 以 "; " 拼接/notes 取首个/
   多项 #n 前缀/cls 过滤/空结果空表) + submitMoveDialog confirm 回路桩驱动(首投递 "confirm" ->
   收设定位置框 -> 确认框 true -> confirm=true 重发; 取消 -> 不重发带原路径重开; 再 confirm 仍
-  "confirm" -> warn + 重开; 一次成功不经确认框; 批量走 _bulkEditPost; 空路径拒发)
+  "confirm" -> warn + 重开; 一次成功不经确认框; 批量走 _bulkEditPost; 空路径拒发) + 探测受理
+  "probing" -> 收框开探测中模态(确认禁用/取消保留/定性文案)、取消撤待续零后端请求、晚到
+  ok 收口、晚到 error 两层失败窗按 reason 文案分流 fs/env 并给三路径; F1(major) 晚到 ok+
+  confirm>0 先读 confirm 桶走确认回路(确认带 confirm=true 重发/取消留提示/闭包丢失用回执
+  hashes+target 兜底 bulk 重发)、confirm=0 才成功 toast + 刷新抽屉
+- test_r4_relocate_probe_continuation_dispatch: 26-12-02-0054 S3 —— commands.js onCmdEvent
+  按 cmd_id 的跨 waitCmd 待续分派: warn 不提前收口/异 id 不误收/终态一次性消费/二次写丢弃/
+  waiter 与待续并存各兑现一次/取消后晚到事件丢弃
 - test_r4_drawer_clamp_height: R5#68 —— _drawerClampHeight 三组边界: 240 下界(px<240 提到
   240)/70vh 上界(px>max 压到 max, max=round(vh*0.7))/极小视口(70vh<240 时 min=max, px 双向
   夹到同一值) + 取整(落盘值不带亚像素尾数)
@@ -535,9 +542,11 @@ const mkMoveCtx = (script) => {
     moveBusy: false, moveOpen: true, movePathInput: "R:/dst",
     moveSingleHash: "H1", moveTargets: { groupKeys: [], memberHashes: ["H1"] }, moveScope: "",
     movePathMenu: false, movePathHi: -1,
-    _pendingRelocateConfirm: null,
     flags: { relocate_enabled: false },
     posts: [], toasts: [], gates: 0,
+    _pendingRelocateConfirm: null, _relocateProbeCmdId: "",
+    _probeContinuations: new Map(), probeModals: [], resolved: 0,
+    modal: { visible: false },
   });
   // S3(计划 26-11-11-0820)起 submitMoveDialog 消费 selection.js 的部分组谓词 + flags 旗标;
   // 本电池不加载 selection.js, 桩空返回 =「无部分组」负例口径(S3 落点真跑集成见
@@ -550,14 +559,24 @@ const mkMoveCtx = (script) => {
   // issue 26-11-11-0633: openMoveDialog 开框时补拉 flags —— 本电池只验确认回路, 计数替身
   c.ensureWebFlags = () => { c.ensures = (c.ensures || 0) + 1; };
   c._relocateConfirmGate = async () => { c.gates += 1; return script.gate; };
-  const postImpl = (via, confirm) => {
-    c.posts.push({ via, confirm, location: c.movePathInput });
+  // 探测中模态: 真 _openModal 的 Promise 只在取消/终态时结算, 桩成永不结算以免 p.then 误当取消
+  c._openModal = (cfg) => { c.probeModals.push(cfg); c.modal = { visible: true }; return new Promise(() => {}); };
+  c.resolveModal = () => { c.resolved += 1; c.modal = { visible: false }; };
+  c._probeContinuationRegister = (cid, fn) => c._probeContinuations.set(cid, fn);
+  c._probeContinuationCancel = (cid) => c._probeContinuations.delete(cid);
+  const postImpl = (via, confirm, body, targets) => {
+    c.posts.push({ via, confirm, location: (body && body.location) || c.movePathInput,
+                   hashes: targets && targets.memberHashes });
     const rv = confirm ? script.second : script.first;
     if (rv === "confirm") c._pendingRelocateConfirm = { truth: { summary: { confirm: 1 } } };
+    if (rv === "probing") {
+      c._relocateProbeCmdId = script.cmdId || "c-probe";
+      c._probeContinuations.set(c._relocateProbeCmdId, (rec) => c._relocateProbeTerminal(rec));
+    }
     return rv;
   };
-  c._editPost = async (hash, action, body) => postImpl("single", !!body.confirm);
-  c._bulkEditPost = async (targets, action, body) => postImpl("bulk", !!body.confirm);
+  c._editPost = async (hash, action, body) => postImpl("single", !!body.confirm, body);
+  c._bulkEditPost = async (targets, action, body) => postImpl("bulk", !!body.confirm, body, targets);
   return c;
 };
 const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
@@ -569,7 +588,8 @@ const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
   ok("回路 1: 两次投递(首发无 confirm, 重发带 confirm=true)",
      c.posts.length === 2 && c.posts[0].confirm === false && c.posts[1].confirm === true &&
      c.posts[1].location === "R:/dst" && c.posts.every((p) => p.via === "single"));
-  ok("回路 1: 确认框只开一次, 成功后框收不再重开", c.gates === 1 && c.moveOpen === false);
+  ok("回路 1: 确认框只开一次, 成功后框收不再重开(confirm 分支非探测中模态)",
+     c.gates === 1 && c.moveOpen === false && c.probeModals.length === 0);
   ok("回路 1: 在途回执被消费清空", c._pendingRelocateConfirm === null && c.moveBusy === false);
 
   // 2. 取消: 确认框 false -> 不重发, 带原路径重开
@@ -582,9 +602,9 @@ const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
   // 3. 再 confirm 仍 "confirm"(后端仍在等确认): warn + 重开, 不误报成功
   c = mkMoveCtx({ first: "confirm", gate: true, second: "confirm" });
   await c.submitMoveDialog();
-  ok("回路 3: 二发仍 confirm -> warn + 重开(两次投递)",
+  ok("回路 3: 二发仍 confirm -> warn + 重开(两次投递, 探测中模态不开)",
      c.posts.length === 2 && c.moveOpen === true && c.ensures === 1 &&
-     /迁移未发起.*仍在等确认/.test(msgs(c)));
+     c.probeModals.length === 0 && /迁移未发起.*仍在等确认/.test(msgs(c)));
 
   // 4. 一次成功不经确认框; 5. 批量路径走 _bulkEditPost
   c = mkMoveCtx({ first: true, gate: true, second: true });
@@ -600,12 +620,159 @@ const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
   c.movePathInput = "   ";
   await c.submitMoveDialog();
   ok("空路径拒发(warn + 零投递)", c.posts.length === 0 && /路径不能为空/.test(msgs(c)));
+
+  // 7. 探测受理: 首发返回 "probing" -> 收设定位置框 + 开探测中模态, 不重开、不弹失败
+  c = mkMoveCtx({ first: "probing", gate: false, second: true, cmdId: "c-probe" });
+  await c.submitMoveDialog();
+  ok("回路 7: 探测受理只投递一次且收设定位置框",
+     c.posts.length === 1 && c.moveOpen === false && c.gates === 0);
+  ok("回路 7: 探测中模态开框(确认禁用/取消保留/定性文案)",
+     c.probeModals.length === 1 && c.probeModals[0].probeBusy === true &&
+     c.probeModals[0].okDisabled === true && c.probeModals[0].cancelText === "取消" &&
+     /探测/.test(c.probeModals[0].body) && !/%/.test(c.probeModals[0].body));
+  ok("回路 7: 不落失败 toast、不重开设定位置框", !/失败/.test(msgs(c)) && !c.ensures);
+  ok("回路 7: cmd_id 待续收口人已登记", c._probeContinuations.has("c-probe") && c._relocateProbingOpen === true);
+
+  // 8. 取消探测中: 只撤前端待续, 零后端请求(桩里没有第二条 POST 出口)
+  const postsBefore = c.posts.length;
+  c._relocateProbeCancel("c-probe");
+  ok("回路 8: 取消只关前端窗、撤待续, 零后端请求",
+     c._probeContinuations.size === 0 && c.posts.length === postsBefore && c._relocateProbingOpen === false);
+
+  // 9. 晚到同 cmd_id 终态(成功): 关探测中模态 + 成功 toast, 不再弹确认框
+  c = mkMoveCtx({ first: "probing", gate: false, second: true, cmdId: "c-ok" });
+  await c.submitMoveDialog();
+  c._probeContinuations.get("c-ok")({ cmd_id: "c-ok", status: "ok", truth: { summary: { started: 1 } } });
+  // 直接调收口人绕开了 commands.js 的一次性撤登记(那条由待续分派电池钉住), 这里只验界面收口
+  ok("回路 9: 晚到 ok 收口 -> 关模态 + 成功 toast",
+     c.resolved === 1 && c.modal.visible === false && /已执行.*已发起 1 项/.test(msgs(c)));
+
+  // 10. 晚到失败(fs 类): 两层失败窗, env 分类 + 三路径, 不复用单行失败 toast
+  c = mkMoveCtx({ first: "probing", gate: false, second: true, cmdId: "c-fail" });
+  await c.submitMoveDialog();
+  c._probeContinuations.get("c-fail")({
+    cmd_id: "c-fail", status: "error",
+    error: "同机探测失败(read_proof_timeout): 自动续跑已终止(环境性失败未缓存), 下次迁移触发重试",
+  });
+  let failCfg = c.probeModals[c.probeModals.length - 1];
+  ok("回路 10: 失败收口开两层窗(分类 + 三路径)",
+     c.resolved === 1 && c.probeModals.length === 2 && failCfg.verdict.length === 2 && failCfg.details.length === 3);
+  ok("回路 10: fs reason 优先判为文件系统不可达", /映射/.test(failCfg.verdict[0].value) &&
+     failCfg.details.some((d) => /fs\.path_map/.test(d.value)));
+  ok("回路 10: 三路径给关闭/assume_shared/修根因, 不代操作",
+     failCfg.details.some((d) => /relocate\.enabled/.test(d.label + d.value)) &&
+     failCfg.details.some((d) => /assume_shared/.test(d.label + d.value)) &&
+     failCfg.details.some((d) => /重新发起/.test(d.value)));
+
+  // 11. 晚到失败(env 类): 新命令 + 重新确认指引, 不复用旧 cmd_id
+  c = mkMoveCtx({ first: "probing", gate: false, second: true, cmdId: "c-env" });
+  await c.submitMoveDialog();
+  c._probeContinuations.get("c-env")({
+    cmd_id: "c-env", status: "error",
+    error: "同机探测失败(api_unavailable): 自动续跑已终止(环境性失败未缓存), 下次迁移触发重试",
+  });
+  failCfg = c.probeModals[c.probeModals.length - 1];
+  ok("回路 11: env 类按未缓存解释 + 新命令重试",
+     /未缓存/.test(failCfg.verdict[0].value) && /新命令/.test(failCfg.details[2].value));
+
+  // F1(major): 后端 D9 退闸 —— 晚到终态 status=ok 但 truth.summary.confirm>0 时零副作用等确认,
+  // 前端必须先读 confirm 桶走二次确认回路(确认后带 confirm=true 重发同一命令), 不谎报「已移动」。
+  const confirmRec = (cmdId, n = 1) => ({
+    cmd_id: cmdId, status: "ok",
+    truth: {
+      summary: { started: 0, confirm: n },
+      results: Array.from({ length: n }, (_, i) => ({
+        cls: "confirm", form: "dir_alias", save_path: "R:/src", target: "R:/dst",
+        hashes: ["H" + (i + 1)], member_count: 1, reasons: [{ text: "别名" }], notes: [],
+      })),
+    },
+  });
+  // 12. confirm>0 + 用户确认: 开二次确认框 -> 带 confirm=true 重发同一 location, 不弹成功 toast
+  c = mkMoveCtx({ first: "probing", gate: true, second: true, cmdId: "c-confirm" });
+  await c.submitMoveDialog();
+  const postsAtProbe = c.posts.length;
+  await c._probeContinuations.get("c-confirm")(confirmRec("c-confirm"));
+  ok("回路 12: 晚到 ok+confirm>0 走确认框(不谎报成功)", c.gates === 1 &&
+     c.posts.length === postsAtProbe + 1 && c.posts[postsAtProbe].confirm === true &&
+     c.posts[postsAtProbe].location === "R:/dst" && c.posts[postsAtProbe].via === "single" &&
+     !/已执行/.test(msgs(c)));
+  ok("回路 12: 重发成功由投递点按真实回执给 toast(收口人不重复报、状态清理)",
+     c.moveBusy === false && c._pendingRelocateConfirm === null && c._relocateProbeRepost === null);
+
+  // 13. confirm>0 取消: 不重发、零副作用、留提示不谎报成功
+  c = mkMoveCtx({ first: "probing", gate: false, second: true, cmdId: "c-confirm-cancel" });
+  await c.submitMoveDialog();
+  const postsBeforeCancel = c.posts.length;
+  await c._probeContinuations.get("c-confirm-cancel")(confirmRec("c-confirm-cancel"));
+  ok("回路 13: 取消不重发、留提示、不谎报成功", c.gates === 1 &&
+     c.posts.length === postsBeforeCancel && /已取消确认/.test(msgs(c)) && !/已执行/.test(msgs(c)));
+
+  // 14. confirm>0 且投递闭包丢失: 用回执 confirm 项的 hashes + target 组最小 bulk 重发
+  c = mkMoveCtx({ first: "probing", gate: true, second: true, cmdId: "c-fallback" });
+  await c.submitMoveDialog();
+  c._relocateProbeRepost = null;  // 模拟晚到时原上下文已不在
+  await c._probeContinuations.get("c-fallback")(confirmRec("c-fallback", 2));
+  ok("回路 14: 兜底重发走 bulk + confirm=true(hashes/target 取回执)", c.posts.length === 2 &&
+     c.posts[1].via === "bulk" && c.posts[1].confirm === true &&
+     c.posts[1].location === "R:/dst" && c.posts[1].hashes.join(",") === "H1,H2");
+
+  // 15. confirm=0: 仍走成功 toast + 刷新抽屉(确认框不开)
+  c = mkMoveCtx({ first: "probing", gate: true, second: true, cmdId: "c-confirm-zero" });
+  c.drawer = { open: true, hash: "H1" };
+  c._fetchDrawerDetail = () => { c.details = (c.details || 0) + 1; };
+  await c.submitMoveDialog();
+  await c._probeContinuations.get("c-confirm-zero")({
+    cmd_id: "c-confirm-zero", status: "ok", truth: { summary: { started: 1, confirm: 0 } },
+  });
+  ok("回路 15: confirm=0 仍走成功 toast + 刷新抽屉(确认框不开)", c.gates === 0 &&
+     /已执行.*已发起 1 项/.test(msgs(c)) && c.details === 1);
 })().then(() => {
   console.log(JSON.stringify({
     ok: checks.filter((x) => x[1]).length, total: checks.length,
     failed: checks.filter((x) => !x[1]).map((x) => x[0]),
   }));
 }).catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+# 26-12-02-0054 S3: 晚到同 cmd_id 终态的待续分派(vm 桩) --------------------------------------
+_NODE_PROBE_CONTINUATION_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+const src = fs.readFileSync(process.argv[1], "utf8");
+eval(src + "\n;globalThis.__C__ = window.AQB_COMMANDS;");
+const C = globalThis.__C__.methods;
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const seen = [];
+const c = Object.assign({}, C, { cmdStats: null, _cmdWaiters: new Map(), _probeContinuations: null });
+
+C._probeContinuationRegister.call(c, "c-1", (rec) => seen.push(rec));
+ok("登记进入 Map", typeof c._probeContinuations.get("c-1") === "function");
+C.onCmdEvent.call(c, { cmd_id: "c-1", status: "warn", error: "已受理" });
+ok("迟到的 warn 不提前收口", seen.length === 0 && c._probeContinuations.has("c-1"));
+C.onCmdEvent.call(c, { cmd_id: "c-other", status: "ok", truth: {} });
+ok("异 cmd_id 不误收", seen.length === 0 && c._probeContinuations.has("c-1"));
+C.onCmdEvent.call(c, { cmd_id: "c-1", status: "ok", truth: { summary: { started: 1 } } });
+ok("终态一次性消费并撤登记", seen.length === 1 && seen[0].status === "ok" && !c._probeContinuations.has("c-1"));
+C.onCmdEvent.call(c, { cmd_id: "c-1", status: "error", error: "迟到第二条" });
+ok("同 cmd_id 二次写丢弃", seen.length === 1);
+
+let waiterGot = null;
+c._cmdWaiters.set("c-2", (rec) => { waiterGot = rec; });
+C._probeContinuationRegister.call(c, "c-2", (rec) => seen.push(rec));
+C.onCmdEvent.call(c, { cmd_id: "c-2", status: "error", error: "失败" });
+ok("waiter 与待续并存: 两边各兑现一次",
+   waiterGot && waiterGot.status === "error" && seen.length === 2 && !c._probeContinuations.has("c-2"));
+
+C._probeContinuationRegister.call(c, "c-3", (rec) => seen.push(rec));
+C._probeContinuationCancel.call(c, "c-3");
+ok("取消即撤待续", !c._probeContinuations.has("c-3"));
+C.onCmdEvent.call(c, { cmd_id: "c-3", status: "ok" });
+ok("取消后晚到事件丢弃(不发后端取消请求)", seen.length === 2);
+console.log(JSON.stringify({
+  ok: checks.filter((x) => x[1]).length, total: checks.length,
+  failed: checks.filter((x) => !x[1]).map((x) => x[0]),
+}));
 """
 
 # R5#68: 抽屉面板高度夹取纯函数 ----------------------------------------------------------------
@@ -799,9 +966,18 @@ def test_r4_delete_details_rows():
 
 
 def test_r4_relocate_confirm_rows():
-    """R5#69: _relocateConfirmRows/_relocateConfirmCount 纯函数 + submitMoveDialog confirm 回路桩驱动"""
+    """R5#69 + 26-12-02-0054 S3: _relocateConfirmRows 纯函数 + confirm 回路 + 探测中模态/
+    取消/晚到终态收口/两层失败窗(env 分类 + 三路径)桩驱动; F1(major) 晚到 ok+confirm>0
+    先读 confirm 桶走确认回路, 不谎报成功(确认重发/取消提示/回执兜底/confirm=0 成功)"""
     report = _run_probe(_NODE_RELOCATE_CONFIRM_PROBE, bundle_file("drawer.js"))
     _assert_battery(report, "迁移确认回路电池")
+
+
+def test_r4_relocate_probe_continuation_dispatch():
+    """26-12-02-0054 S3: 晚到同 cmd_id 终态跨 waitCmd 分派 —— warn 不早收/异 id 不误收/
+    一次性消费/二次写丢弃/waiter 与待续并存/取消后事件丢弃"""
+    report = _run_probe(_NODE_PROBE_CONTINUATION_PROBE, _shared_path("commands.js"))
+    _assert_battery(report, "探测待续分派电池")
 
 
 def test_r4_drawer_clamp_height():

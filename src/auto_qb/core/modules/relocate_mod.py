@@ -252,30 +252,46 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
             return []
 
     def _probe_pending_copy(self, entry: dict) -> dict:
-        """条目副本(hashes/receipt_ids 列表单层深拷) —— 调用方改不动队列真身(与 probe_get 副本口径一致)
+        """条目副本(hashes/receipt_ids 列表与 confirm_evidence 深拷) —— 调用方改不动队列真身(与 probe_get 副本口径一致)
 
         receipt_ids 是 T4 的可选回执提示字段: 副本里经容错单点归一(_probe_receipt_ids_as_list),
         缺省键的条目(规则路径意图)副本同样不带该键 —— 键的存在性本身就是「有无 web 受理
-        回执」的判别面, 副本不得无中生有。
+        回执」的判别面, 副本不得无中生有。confirm_evidence 同理: 有键的条目深拷一份,
+        无键的旧条目不补键(键的存在性 = 「有无确认对象证据」的判别面)。
         """
         copied = dict(entry)
         copied["hashes"] = self._probe_hashes_as_list(entry.get("hashes"))
         if "receipt_ids" in copied:
             copied["receipt_ids"] = self._probe_receipt_ids_as_list(copied.get("receipt_ids"))
+        if "confirm_evidence" in copied:
+            copied["confirm_evidence"] = copy.deepcopy(copied.get("confirm_evidence"))
         return copied
 
     def probe_pending_append(
-        self, fingerprint: str, hashes: Any, src: str, dst: str, origin: str, receipt_id: str = ""
+        self,
+        fingerprint: str,
+        hashes: Any,
+        src: str,
+        dst: str,
+        origin: str,
+        receipt_id: str = "",
+        confirm_evidence: Optional[dict] = None,
     ) -> dict:
         """入队一条迁移意图(队尾; 返回条目副本)
 
-        条目 {fingerprint, hashes, src, dst, origin, ts}: 只存意图不存快照(D6); hashes 去重
+        条目 {fingerprint, hashes, src, dst, origin, ts}: 存轻量确认摘要、不存完整 verdict
+        快照(计划 26-12-02-0054 D4, 取代旧 D6「只存意图不存快照」的口径); hashes 去重
         保序(字符串按单 hash 容错, 空白 hash 丢弃); origin 是触发来源标记("web"/"rule" 形态,
         容器只透传); ts = 入队 epoch 秒(probe_put.at 同钟面, 超龄兜底判据)。
 
         receipt_id(T4 可选): web 命令的回执关联 id(cmd_id), 非空时条目携带 receipt_ids=[id]
         —— verdict 消费面据此向出站面投终态补发; 空(规则路径/未带 id 的调用)则键不出现,
         消费面零补发动作(键的存在性 = 「有无 web 受理回执」的判别面)。
+
+        confirm_evidence(可选): 用户点确认时的 verdict 轻量摘要(cls/form/member_count/
+        save_path/target/hashes/reason_gates), 由执行侧单一构造函数产出。非空时条目携带
+        confirm_evidence 深拷; 空(旧调用/无证据形态)则键不出现 —— 消费面据此判「确认对象
+        摘要是否一致」, 缺键 = 校验不通过退回 confirm 闸(D9), 绝不裸继承确认。
         """
         if isinstance(hashes, str):  # 字符串按单 hash 容错(逐字符拆分是真实 footgun)
             hashes = [hashes]
@@ -290,6 +306,8 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
         rid = str(receipt_id or "").strip()
         if rid:
             entry["receipt_ids"] = [rid]
+        if confirm_evidence:
+            entry["confirm_evidence"] = copy.deepcopy(confirm_evidence)
         self._state_probe_pending().append(entry)
         return self._probe_pending_copy(entry)
 
@@ -330,7 +348,13 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
         return False
 
     def probe_pending_merge_intent(
-        self, fingerprint: str, src: str, dst: str, hashes: Any, receipt_id: str = ""
+        self,
+        fingerprint: str,
+        src: str,
+        dst: str,
+        hashes: Any,
+        receipt_id: str = "",
+        confirm_evidence: Optional[dict] = None,
     ) -> bool:
         """同意图合并(精确三元组): 指纹+源+目标都一致的既有条目并入 hashes(去重保序)
 
@@ -347,6 +371,10 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
         由 webui set_result 覆盖语义收口); 规则路径/空 id 只并 hashes 不动 receipt_ids
         (规则意图被 web 命令合并时, 条目由此获得 web 回执关联 —— 合法: 该意图完成后
         web 用户的命令理应收到终态)。
+
+        confirm_evidence(可选): 新摘要非空则覆盖写入命中条目; 新摘要为空而条目已有摘要时
+        不抹掉(旧证据仍好过无证据); 两者皆空则键的存在性不变。与 append 同口径: 键缺失
+        = 无确认证据, 消费面退 confirm 闸(D9)。
         """
         fp = str(fingerprint or "")
         want_src = ru._norm(str(src or ""), fold_case=False)
@@ -367,6 +395,8 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
                 ids = self._probe_receipt_ids_as_list(entry.get("receipt_ids"))
                 if rid not in ids:
                     entry["receipt_ids"] = [*ids, rid]
+            if confirm_evidence:
+                entry["confirm_evidence"] = copy.deepcopy(confirm_evidence)
             return True
         return False
 

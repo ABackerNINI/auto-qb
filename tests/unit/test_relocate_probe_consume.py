@@ -23,7 +23,16 @@ test_relocate_probe_gate_async 的注入形态(独立 runner: 独立结果队列
   (qsize 2->1->0), 各按 D7 处置缓存(passed 写 / failed 覆盖写); 空队列 tick 零动作
 - test_consume_passed_replays_to_start_job: 重放命中 passed 缓存续跑到 _start_job —— 缓存写
   passed、job 建立(phase=moving, origin/dst 透传)、setLocation 下发、条目清、槽释放、
-  pending 空则不 kick
+  pending 空则不 kick(意图带匹配确认摘要)
+- test_consume_confirm_evidence_match_inherits_confirm_and_auto_completes: 确认摘要一致 ->
+  重放带 confirm=True 越过 confirm 闸 -> 自动建账完成(用户只确认一次, 终态回执 started)
+- test_consume_confirm_evidence_mismatch_falls_back_to_confirm_gate: 探测窗内摘要字段漂移 ->
+  重算不一致 -> 缺省 confirm 不继承 -> 落到 confirm 回执, 条目清 + 槽释放, 零建账
+- test_consume_confirm_evidence_multi_group_fail_closed_each_group_asks_confirm: 探测窗内同
+  hashes 被拆成两组 -> 多组 fail-closed(_replay_confirm_evidence 返回 None) -> 继承位 False,
+  重放各组都停 confirm 闸(2 条 confirm 明细), 零建账零 setLocation; 摘要形状仍严格 7 项不聚合
+- test_consume_missing_confirm_evidence_falls_back_to_confirm_gate: 缺摘要(D9) -> 同样不继承
+  -> 落到 confirm 回执, 条目清 + 槽释放, 零建账
 - test_consume_fs_failure_cached_and_blocked: env=False 失败 verdict -> 缓存写 failed(evidence
   补 reason, 与内联收尾同形)且重放命中 failed 缓存 blocked(零建账零 setLocation), 条目清
 - test_consume_env_failure_terminates_without_loop: 防自环 —— env=True 失败未缓存 -> 重放走
@@ -75,6 +84,8 @@ test_relocate_probe_gate_async 的注入形态(独立 runner: 独立结果队列
   语义: 上一世 web 回执关联不跨进程补发), 出站面零动作; 超龄清扫条目连带 receipt_ids 消失
 - test_recover_dry_run_noop: dry-run 恢复零动手 —— 超龄条目不清、receipt_ids 不剥、零 kick
   零出站(清扫是 state 写、kick 是真起线程), 条目整批原样
+- test_probe_confirm_evidence_pure_function: 单一构造函数(评审 F4) —— 重复 gate 去重排序 /
+  空白 hash 过滤 / facts=None 回落 verdict 取值 / 非 dict verdict 全空回落 / 摘要严格 7 项
 """
 
 import queue
@@ -84,6 +95,8 @@ import threading
 import types
 
 from auto_qb.config.models import Config, RelocateConfig
+
+from auto_qb.core.modules import relocate_exec as rex
 
 from auto_qb.core.modules import relocate_units as ru
 
@@ -129,6 +142,41 @@ def _recording_probe(calls: list, result=None):
     return _probe
 
 
+def _evidence_now(mod: RelocateModule, hashes: list, dst: str) -> dict:
+    """测试夹具: 用当前现场调生产重建函数取摘要(与入队侧同一构造函数, 保证匹配)
+
+    意图重放用例都带匹配摘要 —— 这样「自动建账」是摘要校验通过的结果, 而非 cls=ok 时
+    confirm 位缺省不透传的巧合; 不一致 / 缺摘要负例另设独立用例。
+    """
+    return mod._replay_confirm_evidence({"hashes": hashes, "dst": dst})
+
+
+def _arm_confirm_verdict(monkeypatch, *, form="dir_alias", gate="form"):
+    """把执行侧 evaluate_group_unit 替身成需确认 verdict —— 让 confirm 闸真正参与
+
+    返回 verdict 真身(用例可改字段制造「摘要不一致」); 其余现场(_gate_env)照旧, 探测缓存/
+    入队/重放都走生产路径, 只把确认对象钉成可预测的 confirm 形态。
+    """
+    verdict = {
+        "hashes": ["HA", "HB"],
+        "mover": "HA",
+        "name": "Show",
+        "save_path": "R:/src",
+        "target": "R:/dst",
+        "member_count": 2,
+        "form": form,
+        "cls": "confirm",
+        "reasons": [{
+            "gate": gate,
+            "cls": "confirm",
+            "text": "需用户确认(替身)"
+        }],
+        "notes": [],
+    }
+    monkeypatch.setattr(rex, "evaluate_group_unit", lambda facts: (dict(verdict), None))
+    return verdict
+
+
 # ---------------------------------------------------------------- 消费四步(D9 原序)
 
 
@@ -157,7 +205,14 @@ def test_consume_passed_replays_to_start_job(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
     slot.try_acquire(fp)  # 自然路径: 槽被本指纹在飞探测占着, verdict 是它的结论
     q.put((fp, _passed()))
     mod._consume_probe_verdict()
@@ -171,13 +226,118 @@ def test_consume_passed_replays_to_start_job(monkeypatch):
     assert slot.in_flight() is None and calls == [], "(4) 槽已释放; pending 空 -> 不 kick"
 
 
+def test_consume_confirm_evidence_match_inherits_confirm_and_auto_completes(monkeypatch):
+    """摘要一致 -> 重放带 confirm=True 越过 confirm 闸 -> 自动建账完成(用户只确认一次)"""
+    mod, locs = _gate_env(monkeypatch)
+    calls = []
+    q, slot = _wire_async(mod, _recording_probe(calls))
+    fp = _fp_of(mod)
+    _arm_confirm_verdict(monkeypatch)
+    # 首次确认: verdict=confirm + confirm=True 越闸 -> 探测闸未命中入队(摘要随意图写入)
+    items = mod.relocate_execute(["HA"], "R:/dst", confirm=True, receipt_cmd_id="cmd-match")
+    assert items[0][ru.PROBE_GATE_PROBING_KEY] is True, items
+    head = mod.probe_pending_list()[0]
+    assert head["confirm_evidence"]["cls"] == "confirm", head
+    assert head["confirm_evidence"]["form"] == "dir_alias", head
+    assert head["confirm_evidence"]["reason_gates"] == ["form"], head
+    assert "cmd-match" in head.get("receipt_ids", ()), head
+    assert wait_until(lambda: q.qsize() == 1), "首次探测 verdict 到达注入队列"
+    mod._consume_probe_verdict()
+    jobs = mod.active_jobs()
+    assert len(jobs) == 1 and jobs[0].phase == ru.PHASE_MOVING, "摘要一致: 继承确认自动建账"
+    assert locs and locs[0]["location"] == "R:/dst", "自动完成: setLocation 已下发"
+    out = mod.probe_receipts_take()
+    assert len(out) == 1 and out[0]["cmd_id"] == "cmd-match" and out[0]["error"] == "", out
+    assert out[0]["items"][0]["cls"] == "started", out
+    assert mod.probe_pending_list() == () and slot.in_flight() is None, "条目清 + 槽释放, 无残留"
+
+
+def test_consume_confirm_evidence_mismatch_falls_back_to_confirm_gate(monkeypatch):
+    """摘要不一致 -> 缺省 confirm 不继承 -> 落到 confirm 回执, 条目与槽照常清理"""
+    mod, locs = _gate_env(monkeypatch)
+    calls = []
+    q, slot = _wire_async(mod, _recording_probe(calls))
+    fp = _fp_of(mod)
+    verdict = _arm_confirm_verdict(monkeypatch)
+    items = mod.relocate_execute(["HA"], "R:/dst", confirm=True, receipt_cmd_id="cmd-mismatch")
+    assert items[0][ru.PROBE_GATE_PROBING_KEY] is True, items
+    verdict["form"] = "file_links"  # 探测窗内确认对象漂移 -> 重算摘要不一致
+    assert wait_until(lambda: q.qsize() == 1), "首次探测 verdict 到达注入队列"
+    mod._consume_probe_verdict()
+    out = mod.probe_receipts_take()
+    assert len(out) == 1 and out[0]["cmd_id"] == "cmd-mismatch", out
+    assert out[0]["error"] == "" and out[0]["items"][0]["cls"] == "confirm", out
+    assert mod.active_jobs() == () and locs == [], "不继承确认: 零建账零 setLocation"
+    assert mod.probe_pending_list() == () and slot.in_flight() is None, "条目清 + 槽释放, 不留孤儿"
+
+
+def test_consume_confirm_evidence_multi_group_fail_closed_each_group_asks_confirm(monkeypatch):
+    """探测窗内同 hashes 拆成两组 -> 多组 fail-closed: 继承位 False, 各组都走 confirm 闸
+
+    验收修复: 旧实现 _replay_confirm_evidence 取 groups[0] 重算, confirm=True 会绕过第二组
+    及之后各组的 confirm 闸; 现在 groups!=1 一律返回 None(退 confirm 闸, 绝不继承), 摘要
+    字段仍严格 7 项、只覆盖单组, 不扩成多组聚合。
+    """
+    mod, locs = _gate_env(monkeypatch)
+    calls = []
+    q, slot = _wire_async(mod, _recording_probe(calls))
+    fp = _fp_of(mod)
+    _arm_confirm_verdict(monkeypatch)
+    # 首次确认: 单组(HA+HB 同 R:/src) + confirm=True 越闸 -> 探测闸未命中入队(摘要随意图写入)
+    items = mod.relocate_execute(["HA"], "R:/dst", confirm=True, receipt_cmd_id="cmd-split")
+    assert items[0][ru.PROBE_GATE_PROBING_KEY] is True, items
+    head = mod.probe_pending_list()[0]
+    assert head["confirm_evidence"]["cls"] == "confirm", head
+    assert wait_until(lambda: q.qsize() == 1), "首次探测 verdict 到达注入队列"
+    # 探测窗内: HB 被搬到另一物理位置 -> 同 hashes 按当前 save_path 拆成 [HA]/[HB] 两组
+    store = mod._ctx.store
+    store.by_hash["HB"].save_path = "R:/split"
+    store.groups.clear()  # 清旧组登记, _buckets 干净拆组(不把 HB 又拉回第一组)
+    gone, groups = mod._buckets(["HA", "HB"])
+    assert not gone and len(groups) == 2, (gone, groups)
+    # 多组硬闸: 摘要重建返回 None(绝不继承); 摘要形状仍严格单组 7 项, 不聚合多组
+    assert mod._replay_confirm_evidence(head) is None, "多组 -> 摘要重建 None, 退 confirm 闸"
+    # 消费 verdict: 重放 confirm=False, 两组各自停 confirm 回执, 零建账零 setLocation
+    mod._consume_probe_verdict()
+    out = mod.probe_receipts_take()
+    assert len(out) == 1 and out[0]["cmd_id"] == "cmd-split" and out[0]["error"] == "", out
+    assert [it["cls"] for it in out[0]["items"]] == ["confirm", "confirm"], out
+    assert mod.active_jobs() == () and locs == [], "多组 fail-closed: 继承位 False, 各组都停在 confirm 闸"
+    assert mod.probe_pending_list() == () and slot.in_flight() is None, "条目清 + 槽释放"
+
+
+def test_consume_missing_confirm_evidence_falls_back_to_confirm_gate(monkeypatch):
+    """缺摘要(D9) -> 缺省 confirm 不继承 -> 落到 confirm 回执, 条目与槽照常清理"""
+    mod, locs = _gate_env(monkeypatch)
+    calls = []
+    q, slot = _wire_async(mod, _recording_probe(calls))
+    fp = _fp_of(mod)
+    _arm_confirm_verdict(monkeypatch)
+    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web", receipt_id="cmd-missing")
+    slot.try_acquire(fp)
+    q.put((fp, _passed()))
+    mod._consume_probe_verdict()
+    out = mod.probe_receipts_take()
+    assert len(out) == 1 and out[0]["cmd_id"] == "cmd-missing", out
+    assert out[0]["error"] == "" and out[0]["items"][0]["cls"] == "confirm", out
+    assert mod.active_jobs() == () and locs == [], "缺摘要不代点头: 零建账零 setLocation"
+    assert mod.probe_pending_list() == () and slot.in_flight() is None, "条目清 + 槽释放, 不留孤儿"
+
+
 def test_consume_fs_failure_cached_and_blocked(monkeypatch):
     """env=False 失败: 缓存写 failed(evidence 补 reason) + 重放命中 failed 缓存 blocked(零建账)"""
     mod, locs = _gate_env(monkeypatch)
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
     slot.try_acquire(fp)
     q.put((fp, _fs_failed("read_proof_timeout")))
     mod._consume_probe_verdict()
@@ -194,7 +354,14 @@ def test_consume_env_failure_terminates_without_loop(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
     slot.try_acquire(fp)  # 槽仍被本指纹占(重放未到释放槽) —— try_start 必 False 的天然前提
     q.put((fp, _env_failed("add_rejected")))
     mod._consume_probe_verdict()
@@ -212,8 +379,22 @@ def test_consume_release_then_kick_next_order(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web")
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst2", "web")  # 异意图等位队尾(同指纹)
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst2",
+        "web",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst2"),
+    )  # 异意图等位队尾(同指纹)
     events = []
     real_pop, real_release, real_try = mod.probe_pending_pop, slot.release, mod._probe_runner.try_start
     monkeypatch.setattr(mod, "probe_pending_pop", lambda: events.append("pop") or real_pop())
@@ -263,7 +444,14 @@ def test_consume_rearm_keeps_entry_when_replay_restarts_probe(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
     crash = ProbeResult("failed", PROBE_RUNNER_CRASHED_REASON, True, {"method": "e1", "error": "boom"})
     q.put((fp, crash))  # 线程启动失败形态: 槽空闲(启动失败路径已释放) + 合成 verdict 在队
     mod._consume_probe_verdict()
@@ -285,7 +473,15 @@ def test_consume_publishes_terminal_receipts_for_bound_cmd_ids(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web", receipt_id="cmd-1")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        receipt_id="cmd-1",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
     mod.probe_pending_merge_intent(fp, "R:/src", "R:/dst", ["HA"], receipt_id="cmd-2")  # 连点同款: 双 cmd_id
     slot.try_acquire(fp)
     q.put((fp, _passed()))
@@ -304,7 +500,14 @@ def test_consume_unbound_intent_publishes_zero(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "rule")  # 无 receipt_id
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "rule",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )  # 无 receipt_id
     slot.try_acquire(fp)
     q.put((fp, _passed()))
     mod._consume_probe_verdict()
@@ -318,7 +521,15 @@ def test_consume_env_failure_publishes_error_terminal(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web", receipt_id="cmd-env")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        receipt_id="cmd-env",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
     slot.try_acquire(fp)
     q.put((fp, _env_failed("add_rejected")))
     mod._consume_probe_verdict()
@@ -336,7 +547,15 @@ def test_consume_replay_exception_publishes_error_when_not_rearmed(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web", receipt_id="cmd-exc")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        receipt_id="cmd-exc",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
 
     def _boom(items):
         raise RuntimeError("replay 汇总位故障")
@@ -358,7 +577,15 @@ def test_consume_rearm_does_not_publish_terminal(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web", receipt_id="cmd-rearm")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        receipt_id="cmd-rearm",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
     crash = ProbeResult("failed", PROBE_RUNNER_CRASHED_REASON, True, {"method": "e1", "error": "boom"})
     q.put((fp, crash))  # 槽空闲(线程启动失败形态): 重放重起探测 = 重武装
     mod._consume_probe_verdict()
@@ -380,7 +607,15 @@ def test_consume_fingerprint_drift_reenq_binds_receipt_cmd_id(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp1 = _fp_of(mod)
-    mod.probe_pending_append(fp1, ["HA", "HB"], "R:/src", "R:/dst", "web", receipt_id="cmd-drift")
+    mod.probe_pending_append(
+        fp1,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        receipt_id="cmd-drift",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
     slot.try_acquire(fp1)  # 自然路径: 槽被本指纹在飞探测占着, verdict 是它的结论
     q.put((fp1, _passed()))
     mod._ctx.state.data["relocate"]["probe_salt"] = "salt-drifted"  # apply 热改 qB 配置/换盐形态: 重放重算指纹必漂移
@@ -542,7 +777,14 @@ def test_consume_replay_exception_keeps_rearm_slot(monkeypatch):
     calls = []
     q, slot = _wire_async(mod, _recording_probe(calls))
     fp = _fp_of(mod)
-    mod.probe_pending_append(fp, ["HA", "HB"], "R:/src", "R:/dst", "web")
+    mod.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        "R:/src",
+        "R:/dst",
+        "web",
+        confirm_evidence=_evidence_now(mod, ["HA", "HB"], "R:/dst"),
+    )
 
     def _boom(items):
         raise RuntimeError("replay 中途故障(组2 形态)")
@@ -572,7 +814,14 @@ def test_start_recovers_pending_and_chain_continues(tmp_path, monkeypatch, fake_
     fp = probe_fingerprint(mgr.config.qbittorrent, mod1.probe_salt_ensure())
     mod1.probe_pending_append(fp, ["HA", "HB"], src, dst + "-never", "web")  # 队首: 超龄孤儿
     fake_clock.advance(PROBE_PENDING_MAX_AGE_S + 5.0)
-    mod1.probe_pending_append(fp, ["HA", "HB"], src, dst, "rule")  # 新鲜: 恢复对象
+    mod1.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        src,
+        dst,
+        "rule",
+        confirm_evidence=_evidence_now(mod1, ["HA", "HB"], dst),
+    )  # 新鲜: 恢复对象
     # 进程重启: 全新实例共享 state(结果队列必空、单飞槽必空闲、缓存无本批 verdict)
     mod2 = RelocateModule(mgr.ctx, clock=fake_clock)
     calls = []
@@ -601,7 +850,14 @@ def test_apply_hot_enable_recovers_pending(tmp_path, monkeypatch, fake_clock):
     mgr.config.relocate = RelocateConfig(enabled=False)
     mod1 = mgr.host.get("relocate")
     fp = probe_fingerprint(mgr.config.qbittorrent, mod1.probe_salt_ensure())
-    mod1.probe_pending_append(fp, ["HA", "HB"], src, dst, "web")
+    mod1.probe_pending_append(
+        fp,
+        ["HA", "HB"],
+        src,
+        dst,
+        "web",
+        confirm_evidence=_evidence_now(mod1, ["HA", "HB"], dst),
+    )
     mod2 = RelocateModule(mgr.ctx, clock=fake_clock)
     calls = []
     q, slot = _wire_async(mod2, _recording_probe(calls))
@@ -621,3 +877,74 @@ def test_apply_hot_enable_recovers_pending(tmp_path, monkeypatch, fake_clock):
     jobs = mod2.active_jobs()
     assert len(jobs) == 1 and jobs[0].dst == dst, "verdict 到达: 消费链重放续跑建账"
     assert mod2.probe_pending_list() == () and slot.in_flight() is None
+
+
+def test_probe_confirm_evidence_pure_function():
+    """单一构造函数 probe_confirm_evidence(评审 F4): 重复 gate 去重排序 / 空白 hash 过滤 /
+    facts=None 回落 verdict 取值 / 非 dict verdict 全空回落; 摘要严格 7 项不含非确认对象字段
+
+    入队侧与重放侧都经本函数产出摘要, 形状恒一致才能做一致性比对(一致才继承用户确认)。
+    """
+    verdict = {
+        "cls": "confirm",
+        "form": "dir_alias",
+        "member_count": 2,
+        "save_path": "R:/src",
+        "target": "R:/dst",
+        "hashes": ["HA", "  ", "HB", ""],
+        "reasons":
+            [
+                {
+                    "gate": "same_fs"
+                },
+                {
+                    "gate": "form"
+                },
+                {
+                    "gate": "same_fs"
+                },
+                {
+                    "gate": "  "
+                },
+                {
+                    "text": "no gate"
+                },
+                "junk",
+            ],
+        "cmd_id": "should-not-leak",
+        "receipt_ids": ["should-not-leak"],
+        "notes": ["noise"],
+    }
+    ev = rex.probe_confirm_evidence(verdict)
+    assert list(ev) == ["cls", "form", "member_count", "save_path", "target", "hashes", "reason_gates"], ev
+    assert ev["reason_gates"] == ["form", "same_fs"], "重复 gate 去重 + 排序, 空白 gate 丢弃"
+    assert ev["hashes"] == ["HA", "HB"], "空白 hash 过滤"
+    assert ev["cls"] == "confirm" and ev["form"] == "dir_alias" and ev["member_count"] == 2
+    assert ev["save_path"] == "R:/src" and ev["target"] == "R:/dst", "facts=None 回落 verdict 取值"
+    assert "cmd_id" not in ev and "receipt_ids" not in ev and "notes" not in ev, "非确认对象字段不进摘要"
+
+    # facts 给定时 hashes/save_path/target 取 facts(与 verdict 同源的双侧口径)
+    facts = ru.GroupFacts(
+        hashes=("FH1", "FH2"),
+        mover="FH1",
+        name="N",
+        save_path="R:/facts",
+        target="H:/facts",
+        files=(),
+    )
+    from_facts = rex.probe_confirm_evidence(verdict, facts)
+    assert from_facts["hashes"] == ["FH1", "FH2"], "facts 给定时 hashes 取 facts"
+    assert from_facts["save_path"] == "R:/facts" and from_facts["target"] == "H:/facts", "save_path/target 取 facts"
+
+    # 非 dict verdict(含 None/str): 全字段空回落, 不炸
+    empty = {
+        "cls": "",
+        "form": "",
+        "member_count": 0,
+        "save_path": "",
+        "target": "",
+        "hashes": [],
+        "reason_gates": [],
+    }
+    assert rex.probe_confirm_evidence(None) == empty, "None verdict 全空回落"
+    assert rex.probe_confirm_evidence("not-a-dict") == empty, "str verdict 同样全空回落"

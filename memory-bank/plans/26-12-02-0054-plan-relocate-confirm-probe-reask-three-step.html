@@ -7,10 +7,10 @@
 <title>整组移动探测结论自动完成与失败分流改造</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="relocate-confirm-probe-reask-three-step">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-02-0054">
-<meta name="doc-updated" content="26-12-02-0112">
-<meta name="doc-refs" content="memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html, memory-bank/tasks/26-12-02-webui-relocate-probe-autocomplete.md">
+<meta name="doc-updated" content="26-12-02-0603">
+<meta name="doc-refs" content="memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html, memory-bank/tasks/26-12-02-webui-relocate-probe-autocomplete.md, memory-bank/testing/baselines/26-12-02-0554-relocate-probe-autocomplete.md, memory-bank/testing/baselines/26-12-02-0628-relocate-probe-autocomplete-final.md">
 <style>
   :root {
     --bg: #10151a;
@@ -75,7 +75,7 @@
 <h1>整组移动探测结论自动完成与失败分流改造</h1>
 <p class="lede">本篇只回答: 保留异步探测，如何让「选路径并确认 → 异步同机探测 → 结论到达后自动完成迁移」取代二次确认，并把探测中状态与失败处置呈现清楚。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-02-0054 · <b>doc-updated</b> 26-12-02-0112 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-02-0054 · <b>doc-updated</b> 26-12-02-0603 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 本会话 grilling（Q1–Q12 逐轮拍板，用户 2026-12-02「按推荐」收口） · 来源问题 <a href="../issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html">issue 26-11-24-2150</a> · 实施档案 <a href="../tasks/26-12-02-webui-relocate-probe-autocomplete.md">task 26-12-02-webui-relocate-probe-autocomplete</a>
 </div>
 
@@ -166,6 +166,7 @@
 <ul>
   <li><span class="tag">R0 · 26-12-02-0054</span> 初版：由本会话 grilling（Q1–Q12）收口成稿；确定 P2 形态、轻量摘要一致性校验、探测中呈现、失败窗两层分流、验证与改判留痕口径；issue 保持 Open。</li>
   <li><span class="tag">R1 · 26-12-02-0112</span> 评审修复 F1/F2: 指纹漂移与回执清空风险拆行，纠正摘要校验的适用边界</li>
+  <li><span class="tag">R2 · 26-12-02-0554</span> 实施收尾：S1–S5/S7 落地（确认摘要 + 一致性校验 + 前端探测中模态与两层失败窗 + 守阵），定向与全量自动化全绿见 <code>memory-bank/testing/baselines/</code> 最新切片；S6 真机复验 BLOCKED（旧 S4④ 证据切片冻结不改，另建新判据留待上机专场）。</li>
 </ul>
 
 </div>

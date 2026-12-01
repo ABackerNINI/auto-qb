@@ -5,6 +5,7 @@
 - test_removed_redundant_tooltips_stay_removed: 复述型 tooltip 不得复活守阵(报告 26-10-04-0815 + 详情面板二轮清理) —— 模板已移除的复述型原生 title 文案(statusbar「点击修改」「数据状态」/ topbar 页签「按分组展示」「全部种子一行一条」/ drawer「关闭(Esc)」/ dialogs 族 title="关闭" / settings-detail·xtpl「点击收起」/ columns.js H1 横幅「点击关闭」/ drawer_tpl 二轮: 05 图例五色与条级顺序说明·06 等待响应与仅看异常说明·07-09 求和口径/客户端 Top 复述/qB flags 前缀/会话累计/对端整行复述·10-11 展开折叠全部目录与全选与目录文件数·12 优先级跳过与占比细条·13-15 kpis 容器派生口径与窗口累计复述)不得写回, 悬浮提示一律走 shared/ui_feedback.js 拦截层
 - test_recheck_confirm_wired_all_mouse_entries: 重新校验确认框三入口接线守阵(T13, 计划 26-10-05-0314 S3) —— commands.js _recheckConfirm 单点(helper 存在 + 文案与 okText 调用形态沿键盘路径原样)+ bulkAct 批量通道 / drawer.js torrentCmd 单选通道各含 recheck 确认分支 + shortcuts.js _kbAct 改调共用 helper 不再内联 confirmDialog 文案 + 共用文案字符串全仓只此一份, 任一接入点被重构摘除即红
 - test_skip_check_dialog_precheck_wired: 跳检预检对话框接线守阵(T23, 计划 26-10-05-0314 S4) —— ui_feedback.js _modalInit 声明 okDisabled/busy/verdict 三字段 + popovers.html 确认钮 :disabled="modal.okDisabled" 绑定 / busy 行 / verdict 行式渲染区(强制钮复用 extraText 第三钮 danger-solid) + drawer.js 两入口(skipCheckTorrent/skipCheckMulti, 后者带可选 targets 供单组入口 skipCheckGroup 复用)均交棒 _skipCheckDialog 且不再自带 _openModal + _skipCheckDialog 进框即禁用(busy + 固定警示区)并发预检(_skipPrecheck), 任一被重构摘除即红
+- test_relocate_probe_modal_wiring: 探测中反馈与两层失败窗接线守阵(计划 26-12-02-0054 S3/S4) —— popovers.html 既有 busy 行零变化 + 新增 probeBusy 行复用 .relc-state/.relc-spin + role=status + modal.probeText, 确认钮仍只认 modal.okDisabled 单点且取消钮恒在; drawer.js _openRelocateProbeModal 进框 okDisabled/probeBusy/取消文案且无 sticky toast 或原位改字, _openRelocateProbeFailModal verdict+details 两层给 relocate.enabled / assume_shared / fs.path_map / 清 probes 四条指引且无一键写调用
 - test_skip_check_dialog_verdict_render: 跳检预检三分流渲染逻辑守阵(T24, 计划 26-10-05-0314 S4) —— _skipPrecheck 状态机分支(预检失败降级=启用普通确认且无强制钮 / 含 blocked=确认强制双钮全收 / ok+force 混合=确认钮文案「跳检 N 个可跳检的」+ 强制钮「强制跳检全部」/ force-only=确认保持禁用 / 全 ok=只启用确认)+ ok 子集派生(cls==="ok" 过滤)+ 确认路径送 ok 子集而强制路径送全量+force(_skipExec 单发 body 仅 force 时带 force 键, 批量确认只走 hashes 通道)+ 降级文案「后端闸门仍会在执行时拦截」+ _skipVerdictRows 计数行与分组上限截断(slice(0,5)+等 X 个), 任一分支被改写即红
 - test_modal_identity_stamp_landing_guard: 模态身份戳落袋守卫单点(F1-01, issue 26-10-06-0028) —— ui_feedback.js _openModal 每框发自增 mid + _modalIsCurrent 单点(visible + mid 双比对) + drawer.js _skipCheckDialog 把 this.modal.mid 交棒 _skipPrecheck 且落袋守卫为 seq + 身份戳双条件(取消跳检框后开无关 modal, 只有身份戳拦得住迟到回执)
 - test_frontend_ctx_menu_multi_select_targets_selection: 多选右键菜单守阵 —— 四个 open*Menu 必须写 menu.multi、三套 UI 的行菜单必须消费注册表 ctxItems(ctxMenuKind()) 且段内无逐项直写(批量支走 ctxAct/ctxDelete)、ctxAct/ctxDelete 必须复用 bulkAct/bulkDelete
@@ -303,6 +304,44 @@ def test_skip_check_dialog_precheck_wired():
     assert "busy: true" in dlg, "_skipCheckDialog 进框未置 busy(预检在途无反馈)"
     assert "verdict: warnRows" in dlg, "_skipCheckDialog 进框未挂固定警示区(case 3 不代表没有代价)"
     assert "this._skipPrecheck(seq" in dlg, "_skipCheckDialog 未触发预检投递"
+
+
+def test_relocate_probe_modal_wiring():
+    """探测中反馈与两层失败窗接线守阵(计划 26-12-02-0054 S3/S4)
+
+    1. popovers.html: 既有 busy 行原样保留(跳检预检零变化), 新增 probeBusy 行复用
+       .relc-state/.relc-spin 环形 spinner + role=status, 文案走 modal.probeText;
+       确认钮仍只认 modal.okDisabled 单点, 取消钮恒在(退出通道)。
+    2. drawer.js: 探测中模态 okDisabled/probeBusy/取消文案, 无 sticky toast、无原位改字;
+       两层失败窗 verdict(分类解释)+details(三路径), 不写一键改配置/清缓存调用。
+    """
+    tpl = open(os.path.join(STATIC_ROOT, "shared", "tpl", "popovers.html"), encoding="utf-8").read()
+    drawer = read_shared("drawer.js")
+    # 1. 既有 busy 行零变化(跳检预检守阵的锚, 不为本需求改它)
+    assert '<p v-if="modal.busy" class="modal-body">正在检查前置条件…</p>' in tpl
+    m = re.search(r'<div v-if="modal\.probeBusy"[^>]*>(.*?)</div>', tpl, re.S)
+    assert m, "popovers.html 缺探测中 spinner 行(probeBusy)"
+    assert 'class="relc-state"' in m.group(0) and 'class="relc-spin"' in m.group(0)
+    assert 'role="status"' in m.group(0) and "modal.probeText" in m.group(0)
+    # 确认钮禁用仍是单点, 取消钮恒渲染(退出通道)
+    m_ok = re.search(r'<button ref="modalOk"[\s\S]*?</button>', tpl)
+    assert m_ok and ':disabled="modal.okDisabled"' in m_ok.group(0)
+    assert '<button class="bt ghost" @click="resolveModal(false)">{{ modal.cancelText }}</button>' in tpl
+    # 2. drawer.js 探测中模态与两层失败窗
+    m_probe = re.search(r"_openRelocateProbeModal\(cmdId\) \{(.*?)\n    \},", drawer, re.S)
+    assert m_probe, "drawer.js 缺 _openRelocateProbeModal"
+    p = m_probe.group(1)
+    assert "probeBusy: true" in p and "okDisabled: true" in p
+    assert 'cancelText: "取消"' in p and "sticky" not in p
+    assert "_finishToast" not in p, "探测反馈不得原位改 toast 字"
+    m_fail = re.search(r"_openRelocateProbeFailModal\(err\) \{(.*?)\n    \},", drawer, re.S)
+    assert m_fail, "drawer.js 缺两层失败窗"
+    f = m_fail.group(1)
+    assert "verdict: [" in f and "details: [" in f
+    for token in ("relocate.enabled", "relocate.assume_shared", "fs.path_map", "state.relocate.probes"):
+        assert token in f, f"失败窗缺 {token} 指引"
+    # 只给指引: 不出现一键改配置 / 清缓存的写调用
+    assert "api(" not in f and "post(" not in f
 
 
 def test_skip_check_dialog_verdict_render():

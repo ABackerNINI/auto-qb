@@ -9,9 +9,9 @@
 <meta name="issue-stamp" content="26-11-24-2150">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="relocate-confirm-probe-reask-three-step">
-<meta name="doc-refs" content="memory-bank/issues/26-11-22-0905-question-relocate-confirm-probe-reask-three-step.html, memory-bank/tasks/26-11-24-backend-relocate-foreign-notified-cleanup.md, memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/tasks/26-12-02-webui-relocate-probe-autocomplete.md">
+<meta name="doc-refs" content="memory-bank/issues/26-11-22-0905-question-relocate-confirm-probe-reask-three-step.html, memory-bank/tasks/26-11-24-backend-relocate-foreign-notified-cleanup.md, memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/tasks/26-12-02-webui-relocate-probe-autocomplete.md, memory-bank/testing/baselines/26-12-02-0554-relocate-probe-autocomplete.md, memory-bank/testing/baselines/26-12-02-0628-relocate-probe-autocomplete-final.md">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="整组移动二次确认后回到设定位置框、无移动反馈">
 <meta name="issue-summary" content="真机首次确认被同机探测闸消费, 续跑再次等确认时前端回到设定位置框且看不到受理提示, 用户误判为无法移动">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-11-24-2150-bug-relocate-probe-reask-ui-loop</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-11-24 21:50</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -156,11 +156,14 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-11-24 21:50 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-02 — 状态 Open → Done（kb.status）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>2026-12-02 — 已消失：按 §04 四锚点复核，探测中回执经前端 <code>probing</code> 哨兵进探测中模态而非失败 toast；探测结论到达后按 cmd_id 一次性分派收口，摘要一致时后端自动建账完成、不再问第二次；原「点确认 → 回设定位置框 → 没动」的回路在静态守阵与全链行为上均不再成立。</p>
   <h3>修复后补充</h3>
-  <p class="todo">修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法（2026-12-02）：</strong>改道为 §06 建议之外的第四条路（计划 <a href="../plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html">26-12-02-0054</a> D1–D11）：保留异步探测，以「轻量摘要 + 一致性校验」代替 §06 第 3 条的裸继承 —— pending 存 <code>cls / form / member_count / save_path / target / hashes / reasons[].gate</code>，重放时用同一构造函数重算比对，一致才继承 confirm 自动完成；缺摘要、不一致、探测窗内拆成多组一律退 confirm 闸，守住「无证据不代点头」。前端以 probing 哨兵开环形 spinner + 禁用确认钮 + 保留取消的探测中模态，晚到同 cmd_id 终态一次性消费；失败窗按 env 分类解释原因并给「现在能否搬」三路径，只给指引不代改配置。§06 三条建议原文保留：第 1/2 条仍是更小的呈现层方案但无法消除二次确认，第 3 条推翻 D8 且缺确认对象证据，故未取。</p>
+  <p><strong>验证：</strong>定向测试（后端 33 条 / 前端 73 条）由主会话独立复跑全绿，含摘要一致 / 不一致 / 缺摘要 / 多组 fail-closed 四个负例；实施后全量闸门全绿，实测数字与覆盖率见 <code>memory-bank/testing/baselines/</code> 最新切片。只读评审与提交留痕见本批提交信息。</p>
+  <p><strong>真机轨：</strong>BLOCKED —— 计划 §04 S6 要求的真机新切片（替代 <code>26-11-26-2344</code> S4④ 旧判据）本轮未执行；旧判据切片作为证据快照冻结不改。功能需 qB 真执行才完全成立，真机复验留待后续专场上机，本轮结论以自动化全链 + 静态守阵为界，不宣称真机判据已过。</p>
 </section>
 
 <footer>

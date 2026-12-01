@@ -20,10 +20,11 @@
   R1#24 的 MOVING 期硬拒撤随搬回能力退役, 半途撤销照常停手)
 - test_web_relocate_precheck_drain: drain 级回执 truth={results, summary} 结构 + gone verdict +
 - test_relocate_add_gate_wired_in_add_dialog
-- test_relocate_confirm_loop_wired_in_move_dialog: 前端静态守阵(issue 26-11-04-0734): _editPost /
-  _bulkEditPost 在 r.ok 且 truth.summary.confirm > 0 时返回 "confirm" 且不弹成功; submitMoveDialog
-  先收设定位置框 -> _relocateConfirmGate 展示形态/来源/目标/未来种子/原因 -> 带 confirm=true 重发;
-  confirm = 0 仍走原成功路径; 整组语义披露(计划 26-11-07-1300 R6): R6a move-dialog 常驻提示
+- test_relocate_confirm_loop_wired_in_move_dialog: 前端静态守阵(issue 26-11-04-0734 / 计划
+  26-12-02-0054 S3): _editPost / _bulkEditPost 在 r.ok 且 truth.summary.confirm > 0 时返回
+  "confirm" 且不弹成功; warn + truth.summary.probing>0 返回独立哨兵 "probing" 并登记 cmd_id
+  待续收口人; submitMoveDialog 先收设定位置框 -> confirm 框 / 探测中模态二选一; confirm = 0
+  仍走原成功路径; 晚到终态经 commands.js _probeContinuations 分派 + 两层失败窗; 整组语义披露(计划 26-11-07-1300 R6): R6a move-dialog 常驻提示
   (relocate_enabled 旗标门控, flags 通路 fail-closed) + R6b 来源行接 member_count(>1 披露整组 N 个成员)
 - test_web_relocate_confirm_passthrough_routes: 路由 confirm 透传契约 —— 缺省/False 载荷无 confirm
   键(历史形状不变), confirm=true 才附加(单种子 set_torrent_location + 批量 bulk_torrents)
@@ -1050,11 +1051,16 @@ def _drawer_body(src: str, start: str, end: str) -> str:
 
 
 def test_relocate_confirm_loop_wired_in_move_dialog():
-    """confirm 回路前端静态守阵(issue 26-11-04-0734)
+    """confirm 回路 + 探测受理前端静态守阵(issue 26-11-04-0734 / 计划 26-12-02-0054 S3)
 
     后端 confirm 仍回 status=ok(只在 truth.summary.confirm 计数), 前端必须在 r.ok 之上消费 summary:
     命中时不得先弹「已执行」, 由设定位置提交点收框 -> 二次确认框 -> 带 confirm=true 重发。
     confirm=0 仍走原成功路径(成功 toast + 关框)。
+    探测受理是另一条分支: warn + truth.summary.probing>0 -> 返回独立哨兵 "probing" ->
+    收设定位置框 -> 开探测中模态(不再重开设定位置框 / 不弹失败 toast), 晚到同 cmd_id 终态
+    经 commands.js 待续分派收口。F1(major): 晚到终态 ok 必须先读 confirm 桶 —— confirm>0 =
+    后端按 D9 退闸零副作用等确认, 走二次确认回路(确认后带 confirm=true 重发同一命令,
+    取消留提示不谎报成功); confirm=0 才走成功 toast + 刷新抽屉。
     整组语义披露两披露点(计划 26-11-07-1300 R6, 拍板 D5/D8): R6a = move-dialog.html 常驻提示
     (relocate_enabled 旗标门控, shared 单点 + flags 通路 fail-closed); R6b = 确认框「来源」行
     接 member_count(>1 才后缀披露, 旧回执/单成员形状不变, 不新增行不改触发条件)。
@@ -1069,10 +1075,21 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
     assert 'return "confirm"' in edit, "confirm 命中必须交回调用方, 不能当成功"
     assert edit.index('return "confirm"') < edit.index("this._relocateDoneText(r, okText)"), \
         "confirm 命中不得先弹「已执行」"
+    # 探测受理哨兵(S3): 单种子路径在失败 toast 之前识别 probing 并返回独立 sentinel
+    assert "this._relocateProbingCount(r) > 0" in edit, "单种子路径缺 probing 判别"
+    assert 'return "probing"' in edit, "单种子路径缺 probing 哨兵"
+    assert edit.index('return "probing"') < edit.index("`${okText}失败"), \
+        "probing 不得落「失败」toast"
+    assert "this._probeContinuationRegister(resp.cmd_id" in edit, \
+        "单种子路径未登记晚到 cmd_id 收口人"
     bulk = _drawer_body(drawer, "async _bulkEditPost(", "/* 重命名")
     assert 'action === "location"' in bulk and "this._relocateConfirmCount(r) > 0" in bulk
     assert 'return "confirm"' in bulk
     assert bulk.index('return "confirm"') < bulk.index("this._relocateDoneText(r,")
+    assert "this._relocateProbingCount(r) > 0" in bulk and 'return "probing"' in bulk
+    assert bulk.index('return "probing"') < bulk.index("`${okText}失败"), \
+        "批量 probing 不得落「失败」toast"
+    assert "this._probeContinuationRegister(resp.cmd_id" in bulk
     # 回执读取单点: truth.summary.confirm
     count = _drawer_body(drawer, "_relocateConfirmCount(r) {", "/* 确认框行表")
     assert "truth.summary.confirm" in count
@@ -1099,6 +1116,47 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
     # 取消/失败回到设定位置框; confirm=0 仍走原成功关框路径
     assert "reopen()" in sub
     assert "if (ok) this.moveOpen = false;" in sub
+    # 探测受理分支: 收设定位置框 -> 探测中模态, 不重开框、不发失败 toast
+    assert 'if (ok === "probing") {' in sub
+    assert "this._openRelocateProbeModal(cmdId)" in sub
+    assert "this._relocateProbeCmdId = \"\"" in sub
+    assert sub.index("this.moveOpen = false") < sub.index("this._openRelocateProbeModal(cmdId)"), \
+        "探测中模态开框前必须先收设定位置框(两层遮罩同 z-index)"
+    # 探测中模态 + 晚到终态收口 + 两层失败窗: 方法体在位且复用既有骨架
+    probe_modal = _drawer_body(drawer, "_openRelocateProbeModal(cmdId) {", "    _relocateProbeCancel(cmdId) {")
+    assert "this._openModal({" in probe_modal and "probeBusy: true" in probe_modal
+    assert "okDisabled: true" in probe_modal and 'cancelText: "取消"' in probe_modal
+    assert "relc-spin" not in probe_modal, "spinner 在模板里复用, 不在 JS 内联样式"
+    terminal = _drawer_body(drawer, "_relocateProbeTerminal(rec) {", "    _relocateProbeFailClass(err) {")
+    assert "this.resolveModal(false)" in terminal and "this._relocateDoneText(" in terminal
+    # F1(major): 晚到终态 status=ok 但 truth.summary.confirm>0 = 后端 D9 退闸零副作用等确认 ——
+    # 前端必须先读 confirm 桶走确认回路(确认后带 confirm=true 重发), 不能报「已移动」成功。
+    assert "this._relocateConfirmCount(rec) > 0" in terminal, \
+        "晚到终态成功分支必须先读 confirm 桶(D9 退闸零副作用等确认)"
+    assert terminal.index("this._relocateConfirmCount(rec) > 0") < terminal.index("this._relocateDoneText("), \
+        "confirm 判别必须先于成功 toast, 否则后端退闸等确认时前端谎报已移动"
+    assert "await this._relocateProbeConfirm(rec, repost)" in terminal, \
+        "confirm>0 必须走二次确认回路而非成功 toast"
+    # 确认回路与提交点同构: 复用 _pendingRelocateConfirm + _relocateConfirmGate + confirm=true 重发;
+    # 取消留提示不谎报成功; 上下文已不在时从回执 confirm 项的 hashes + target 组最小 bulk 重发。
+    confirm2 = _drawer_body(
+        drawer, "async _relocateProbeConfirm(rec, repost) {", "    _relocateProbeRepostFromReceipt(rec) {"
+    )
+    assert "this._pendingRelocateConfirm" in confirm2 and "await this._relocateConfirmGate(receipt)" in confirm2
+    assert "await repost(true)" in confirm2 and "已取消确认" in confirm2
+    fallback = _drawer_body(drawer, "_relocateProbeRepostFromReceipt(rec) {", "    _relocateProbeFailClass(err) {")
+    assert 'it.cls === "confirm"' in fallback and "it.hashes" in fallback and "it.target" in fallback
+    # 探测受理时锁存投递闭包, 晚到 confirm 才能用同一 location/targets/hash 重发
+    sub2 = _drawer_body(drawer, "async submitMoveDialog() {", "/* ---------------- 批量编辑")
+    assert "this._relocateProbeRepost = post" in sub2, \
+        "探测受理时未锁存投递闭包, 晚到 confirm 无法重发同一命令"
+    failwin = _drawer_body(drawer, "_openRelocateProbeFailModal(err) {", "/* 部分组迁移关确认框")
+    assert "verdict: [" in failwin and "details: [" in failwin, "两层失败窗须同时给分类解释与三路径"
+    for token in ("relocate.enabled", "relocate.assume_shared", "fs.path_map", "state.relocate.probes"):
+        assert token in failwin, f"失败窗缺出路指引 {token}"
+    cmds = (shared / "commands.js").read_text(encoding="utf-8")
+    assert "_probeContinuationRegister(cmdId, fn)" in cmds and "_probeContinuationCancel(cmdId)" in cmds
+    assert "this._probeContinuations.get(cid)" in cmds, "晚到 cmd_id 终态分派落点缺失"
     done = _drawer_body(drawer, "_relocateDoneText(r, okText) {", "/* 编辑类命令统一投递")
     assert "if (!s) return `已执行: ${okText}`;" in done, "无 summary 的动作文案与历史一致"
     # R6a(计划 26-11-07-1300, D5): 设定位置对话框常驻提示在 shared 单点模板(五主题共用, 不碰

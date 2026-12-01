@@ -40,6 +40,35 @@ def _probe_call(ctx: Any, src: str, dst: str) -> ProbeResult:
     return run_probe(ctx, src, dst)
 
 
+def probe_confirm_evidence(verdict: Any, facts: Optional[GroupFacts] = None) -> dict:
+    """用户确认对象的轻量摘要 —— 入队写入与重放比对的单一构造函数(计划 26-12-02-0054 D4)
+
+    字段严格限定 cls / form / member_count / save_path / target / hashes / reason_gates:
+    - reason_gates = reasons[].gate 去重排序(只看 gate 名, 不存 reasons 文本/notes/verdict 全量);
+    - 不含 cmd_id / receipt_ids(非确认对象字段, 评审 F2);
+    - facts 给定时 hashes/save_path/target 取 facts(与 verdict 同源), 否则取 verdict;
+      重放侧只传重算的 verdict, 两侧都经本函数, 摘要形状恒一致。
+    """
+    v = verdict if isinstance(verdict, dict) else {}
+    hashes = tuple(facts.hashes) if facts is not None else tuple(v.get("hashes") or ())
+    gates = sorted(
+        {
+            gate
+            for r in (v.get("reasons") or ()) if isinstance(r, dict)
+            for gate in [str(r.get("gate") or "").strip()] if gate
+        }
+    )
+    return {
+        "cls": str(v.get("cls") or ""),
+        "form": str(v.get("form") or ""),
+        "member_count": int(v.get("member_count") or 0),
+        "save_path": str((facts.save_path if facts is not None else v.get("save_path")) or ""),
+        "target": str((facts.target if facts is not None else v.get("target")) or ""),
+        "hashes": [str(h) for h in hashes if str(h or "").strip()],
+        "reason_gates": gates,
+    }
+
+
 # 生产 runner(S2, 计划 26-11-10-2350 §03 落点段): 缺省协作面全走 relocate_probe 模块单例
 # (PROBE_SLOT 全局单飞槽 / PROBE_VERDICT_QUEUE 结果队列 / probe_thread_ctx 线程侧独立连接),
 # 探测在 daemon 线程跑、结论经队列回主循环(T3 消费) —— 主循环零阻塞。
@@ -125,15 +154,54 @@ class ExecMixin:
             return self._probe_runner
         return PROBE_RUNNER_INLINE if self._probe_inline else PROBE_RUNNER
 
+    def _replay_confirm_evidence(self, head: dict) -> Optional[dict]:
+        """用队首条目的 hashes/src/dst 重建当前现场, 重算确认摘要(重放一致性校验的输入)
+
+        现场重建走与 relocate_execute 同款路径: 按 hashes 取组记录 -> _group_facts ->
+        evaluate_group_unit -> 模块级单一构造函数(probe_confirm_evidence)。重建失败
+        (上下文不可用/记录已消失/事实收集异常)返回 None, 消费面按「摘要缺失」退 confirm
+        闸, 绝不裸继承确认。head.src 不直接进摘要 —— 当前 save_path 由重建出的 facts 取,
+        探测窗内组成员/路径改动会体现在重算摘要里并被一致性校验拦下。
+
+        多组 fail-closed(26-12-02 验收): 摘要字段严格 7 项、只覆盖单一组, 不扩成多组
+        聚合。重放 relocate_execute 会按 _buckets 逐组过 confirm 闸; 若探测窗内同 hashes
+        被拆成多组, 用 groups[0] 重算只能覆盖第一组, inherit_confirm=True 会绕过第二组
+        及之后各组的 confirm 闸 —— 故 groups 数量 != 1 一律返回 None(退 confirm 闸, 绝不
+        继承), 让各组都走自己的 confirm 闸。
+        """
+        ctx = self._ctx
+        if ctx is None or ctx.store is None or ctx.api is None or ctx.api.client is None:
+            return None
+        req = [str(h) for h in (head.get("hashes") or ()) if str(h or "").strip()]
+        if not req:
+            return None
+        try:
+            _gone, groups = self._buckets(req)
+            if not groups:
+                return None
+            # 多组 fail-closed: 摘要只覆盖单一组(严格 7 项, 不聚合多组)。重放按 _buckets
+            # 逐组过 confirm 闸, groups[0] 摘要无法覆盖第二组及之后各组 —— 一律退 confirm
+            # 闸, 绝不继承(否则 confirm=True 会绕过其余组的 confirm 闸)。
+            if len(groups) != 1:
+                return None
+            records = groups[0]
+            facts = self._group_facts(records, str(head.get("dst") or "").strip(), ctx.api.client)
+            verdict, _unit = evaluate_group_unit(facts)
+            return probe_confirm_evidence(verdict, facts)
+        except Exception as e:  # noqa: BLE001 - 重建失败按无证据处理, 退 confirm 闸(不代点头)
+            logger.warning(f"relocate | probe verdict 确认摘要重建失败({e}) —— 退 confirm 闸, 不继承确认")
+            return None
+
     def _consume_probe_verdict(self) -> None:
         """verdict 消费(拍板 D9): 每 tick 至多一条, 空队列 O(1) 返回(单步预算面)
 
         消费四步(D9 原序, S3 落点段):
         (1) probe_put 按闸门 D7 原语义写/不写缓存: passed 写; failed env=False 写(evidence
            补 reason, 与 _ensure_probe 内联收尾同形); failed env=True 不写(下次真实触发重试);
-        (2) 重放队首条目 —— re-invoke relocate_execute 幂等面全新鲜(D6 只存意图不存快照;
-           confirm 面按 relocate_execute 缺省 False: 意图入队本就以「确认已过/不需要」为前提,
-           重放重新过全闸链, 探测窗口内新出现的需确认态停在 confirm 回执, 绝不代用户点头);
+        (2) 重放队首条目 —— re-invoke relocate_execute 幂等面全新鲜(26-12-02-0054 D4: pending
+           存轻量确认摘要、不存完整 verdict 快照; confirm 面按摘要一致性继承 —— 一致才传
+           confirm=True 自动完成, 摘要缺失或重算不一致保持缺省 False, 现场 confirm 闸自然
+           再问一次, 探测窗口内新出现的需确认态停在 confirm 回执, 绝不裸继承确认);
            receipt_cmd_id 透传队首条目 receipt_ids 首个(T4 接缝, 评审终审修复): 重放重过探测闸
            若因指纹漂移(apply 热改 qB 配置/换盐)未命中重新入队, 新条目 receipt_ids 绑定随
            意图延续 —— 新 verdict 消费时终态补发仍到达原 cmd_id; 多 cmd_id 条目退化面: 只有
@@ -192,10 +260,27 @@ class ExecMixin:
             # 幂等不叠加。多 cmd_id 退化面(docstring (2) 段): 只首个精确延续, 其余由旧条目
             # 出站面兜底。
             head_rids = [str(r) for r in (head.get("receipt_ids") or []) if str(r or "").strip()]
+            # 确认对象摘要一致性(26-12-02-0054 S2/D4/D9): 只有队首带摘要且重算一致才继承
+            # 用户确认(confirm=True); 缺摘要或摘要不一致保持缺省 False, 让现场 confirm 闸
+            # 自然再问一次, 绝不裸继承确认。指纹漂移/防自环/rearm 判定与本节解耦, 不受影响。
+            inherit_confirm = False
+            evidence = head.get("confirm_evidence")
+            if isinstance(evidence, dict) and evidence:
+                current = self._replay_confirm_evidence(head)
+                inherit_confirm = current is not None and current == evidence
+                if not inherit_confirm:
+                    logger.info(
+                        "relocate | probe verdict 确认摘要重算不一致 —— 退 confirm 闸重新询问, "
+                        f"不继承确认(指纹 {fingerprint[:8]})"
+                    )
+            else:
+                logger.info("relocate | probe verdict 条目无确认摘要(D9) —— 退 confirm 闸重新询问, "
+                            f"不继承确认(指纹 {fingerprint[:8]})")
             try:
                 items = self.relocate_execute(
                     list(head.get("hashes") or ()),
                     location=str(head.get("dst") or ""),
+                    confirm=inherit_confirm,
                     origin=str(head.get("origin") or "") or "unknown",
                     receipt_cmd_id=head_rids[0] if head_rids else "",
                 )
@@ -2539,14 +2624,23 @@ class ExecMixin:
         # 兑现(起 daemon 线程探测); 槽被占返回 False 即等位(verdict 消费后由 T3 kick 下一条),
         # 两种情形回执同形, 不以 kick 结果区分(T3/T4 只按 PROBE_GATE_PROBING_KEY 分流)。
         member_hashes = [r.hash for r in records]
+        # 确认对象摘要(26-12-02-0054 S1/D4): 取自越过 confirm 闸的当前 verdict, 随意图
+        # 入队/合并; 消费面用同一构造函数重算比对, 一致才继承用户确认。
+        evidence = probe_confirm_evidence(verdict, facts)
         # receipt_cmd_id(T4): web 命令的回执关联 id 随意图入队(可选 receipt_ids 字段, 空串
         # = 规则路径不绑不补发); 消费面据此向出站面投终态, webui 命令线取走后向同 cmd_id
         # 补发(D8 两段回执的补发段)。
         if not self.probe_pending_merge_intent(
-            fp, facts.save_path, facts.target, member_hashes, receipt_id=receipt_cmd_id
+            fp, facts.save_path, facts.target, member_hashes, receipt_id=receipt_cmd_id, confirm_evidence=evidence
         ):
             self.probe_pending_append(
-                fp, member_hashes, facts.save_path, facts.target, origin, receipt_id=receipt_cmd_id
+                fp,
+                member_hashes,
+                facts.save_path,
+                facts.target,
+                origin,
+                receipt_id=receipt_cmd_id,
+                confirm_evidence=evidence
             )
         runner.try_start(self._ctx, fp, facts.save_path, facts.target)
         return {
@@ -2560,17 +2654,17 @@ class ExecMixin:
                     {
                         "gate": ru.GATE_SAME_FS,
                         "cls": ru.CLS_BLOCKED,
-                        # F5(计划 26-11-22-1714 D8): 补预告「续跑重新过全闸链, 需确认态会再问」
-                        # —— 重放不带 confirm 位是安全设计(relocate_execute confirm 缺省 False,
-                        # 「绝不代用户点头」), 行为不改只改回执文案, 免得第二次询问像凭空冒出。
+                        # D8 口径校正: 摘要一致分支重放继承 confirm、结论到达后自动续跑(不再问);
+                        # 缺摘要/不一致/多组拆组时保持缺省 confirm=False, 现场再问(不代用户点头)。
+                        # 文案按两种分支据实预告, 不再承诺「必然再问」。
                         "text": "同机探测已入队(探测进行中或等位): 结论到达后自动续跑, 本轮未建账未下发 setLocation; "
-                                "续跑重新过全闸链, 出现需确认态会再次询问(不代用户点头)",
+                                "若确认对象在探测窗内发生变化, 仍会再次询问(不代用户点头)",
                     }
                 ],
             "notes":
                 list(verdict.get("notes") or []) +
                 ["同机探测已入队: 同机强探测进行中, 迁移将在探测结论到达后自动续跑"
-                 "(续跑重新过全闸链, 出现需确认态会再次询问, 不代用户点头)"],
+                 "(若确认对象在探测窗内发生变化, 仍会再次询问, 不代用户点头)"],
         }
 
     def _carry_prev_state(self, job_id: str, job: RelocateJob) -> RelocateJob:

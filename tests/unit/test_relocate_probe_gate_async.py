@@ -10,16 +10,17 @@
 「探测中」回执形态(S2 钉死, 2350 §05 实现细节非用户决策面): cls 仍 "blocked"(与
 evaluate_group blocked item 同形, 走 blocked 通道 —— 本轮零建账零 setLocation, D5 位置
 契约不破), item[PROBE_GATE_PROBING_KEY] is True 为机器判别键(reasons 元素 gate/cls/text
-同形, gate=same_fs), notes 追加「同机探测已入队」。F5(计划 26-11-22-1714 D8)起 blocked
-text 与 note 各补预告「续跑重新过全闸链, 出现需确认态会再次询问(不代用户点头)」—— 重放
-不带 confirm 位是安全设计, 行为不改只改回执文案。T3 重放防自环/T4 web 两段回执按
-该键分流; 与闸内其余 blocked(缓存 failed / env=True 失败 / qb_conf 缺失, 均无此键)可区分。
+同形, gate=same_fs), notes 追加「同机探测已入队」。D8 口径校正后 blocked text 与 note
+各补预告「结论到达后自动续跑; 若确认对象在探测窗内发生变化, 仍会再次询问(不代用户点头)」
+——摘要一致分支自动完成不再问, 仅确认对象漂移才再问(重放仍不带 confirm 位是安全设计)。
+T3 重放防自环/T4 web 两段回执按该键分流; 与闸内其余 blocked(缓存 failed / env=True 失败
+/ qb_conf 缺失, 均无此键)可区分。
 
 ## 测试计划(每个测试函数一条)
 - test_probe_miss_enqueues_intent_and_kicks_delivers_verdict: 未命中 => 意图条目落 state
-  (六键/全组成员/origin 透传)+ kick(槽受理 in_flight=指纹 + 探测线程恰 1 个)+「探测中」
-  回执且零建账零 setLocation(D5); 释放替身后 verdict (指纹, 结论) 原样进注入队列
-  (生产由 T3 消费, 此处只验交付面), 线程 daemon 自然退场
+  (六键 + confirm_evidence 确认摘要/全组成员/origin 透传)+ kick(槽受理 in_flight=指纹 +
+  探测线程恰 1 个)+「探测中」回执且零建账零 setLocation(D5); 释放替身后 verdict (指纹,
+  结论) 原样进注入队列(生产由 T3 消费, 此处只验交付面), 线程 daemon 自然退场
 - test_probe_miss_same_intent_merges_hashes_without_second_kick: 同指纹同源同目标的再次
   到达(组扩员后重发) => hashes 去重并入既有条目(队列仍 1 条, 不重复入队), 槽仍被首个
   在飞请求持有(无第二线程不抢槽), 再发一次纯重复也零增量
@@ -152,23 +153,31 @@ def test_probe_miss_enqueues_intent_and_kicks_delivers_verdict(monkeypatch):
     assert it[ru.PROBE_GATE_PROBING_KEY] is True, it
     assert it["reasons"][-1]["gate"] == "same_fs" and it["reasons"][-1]["cls"] == "blocked", it["reasons"]
     assert "同机探测已入队" in it["reasons"][-1]["text"], it["reasons"]
-    # F5(计划 26-11-22-1714 D8): 回执补预告 —— 重放重新过全闸链, 需确认态会再次询问
-    # (重放不带 confirm 位是安全设计, 行为不改只改文案; blocked text 与 note 两处都在)
-    assert "续跑重新过全闸链" in it["reasons"][-1]["text"] and "不代用户点头" in it["reasons"][-1]["text"], it["reasons"]
+    # D8 口径校正: 结论到达后自动续跑(摘要一致分支自动完成不再问); 仅确认对象在探测窗内
+    # 变化才再次询问(不代用户点头)。blocked text 与 note 两处都在, 旧「必然再问」预告不再出现。
+    assert "若确认对象在探测窗内发生变化" in it["reasons"][-1]["text"] and "不代用户点头" in it["reasons"][-1]["text"], it["reasons"]
+    assert "续跑重新过全闸链" not in it["reasons"][-1]["text"], it["reasons"]
     assert any("同机探测已入队" in n for n in it["notes"]), it["notes"]
-    assert any("续跑重新过全闸链" in n and "不代用户点头" in n for n in it["notes"]), it["notes"]
+    assert any("若确认对象在探测窗内发生变化" in n and "不代用户点头" in n for n in it["notes"]), it["notes"]
+    assert not any("续跑重新过全闸链" in n for n in it["notes"]), it["notes"]
     assert it["target"] == "R:/dst" and it["hashes"] == ["HA", "HB"], f"verdict 形态随散展开带出: {it}"
     # D5 位置契约: 「探测中」回执走 blocked 通道, 本轮零建账零 setLocation
     assert "job_id" not in it, it
     assert not mod.active_jobs() and locs == [], (mod.active_jobs(), locs)
-    # 意图入队: 条目六键面 + 全组成员 + src/dst/origin 透传
+    # 意图入队: 条目六键 + confirm_evidence 摘要 + 全组成员 + src/dst/origin 透传
     fp = probe_fingerprint(mod._ctx.config.qbittorrent, mod.probe_salt())
     entries = mod.probe_pending_list()
     assert len(entries) == 1, entries
     e = entries[0]
-    assert list(e) == ["fingerprint", "hashes", "src", "dst", "origin", "ts"], e
+    assert list(e) == ["fingerprint", "hashes", "src", "dst", "origin", "ts", "confirm_evidence"], e
     assert e["fingerprint"] == fp and e["hashes"] == ["HA", "HB"] and e["origin"] == "web", e
     assert e["src"] == "R:/src" and e["dst"] == "R:/dst", e
+    # 确认摘要: 单一构造函数口径, 字段严格限定且不含 cmd_id/receipt_ids/notes 文本
+    ev = e["confirm_evidence"]
+    assert list(ev) == ["cls", "form", "member_count", "save_path", "target", "hashes", "reason_gates"], ev
+    assert ev["member_count"] == 2 and ev["hashes"] == ["HA", "HB"], ev
+    assert ev["save_path"] == "R:/src" and ev["target"] == "R:/dst", ev
+    assert isinstance(ev["reason_gates"], list) and ev["reason_gates"] == sorted(set(ev["reason_gates"])), ev
     # kick: 单飞槽受理 + 探测线程恰 1 个(替身 probe 经透传 factory 收到原 ctx)
     assert slot.busy() is True and slot.in_flight() == fp, slot.in_flight()
     assert wait_until(lambda: len(_probe_threads(pre)) == 1), "kick 必须起探针线程"

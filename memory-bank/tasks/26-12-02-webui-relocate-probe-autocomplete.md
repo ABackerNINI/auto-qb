@@ -1,11 +1,11 @@
 # 26-12-02-webui-relocate-probe-autocomplete — 整组移动探测结论自动完成与失败分流实施
 
-**Status:** In Progress
+**Status:** Done
 **Added:** 2026-12-02
 **Updated:** 2026-12-02
 **Summary:** 按 26-12-02-0054 计划实施整组移动探测结论自动完成、探测中反馈与两层失败分流
 **Topics:** webui-relocate-probe-autocomplete
-**Refs:** memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html
+**Refs:** memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html, memory-bank/testing/baselines/26-12-02-0554-relocate-probe-autocomplete.md, memory-bank/testing/baselines/26-12-02-0628-relocate-probe-autocomplete-final.md
 
 ## 本篇只回答
 
@@ -43,13 +43,13 @@
 
 | 步 | 内容 | 状态 |
 |---|---|---|
-| S1 | pending 摘要字段与写入点 | Open |
-| S2 | 重放一致性校验与退闸分支 | Open |
-| S3 | 探测中模态与 cmd_id 终态分派 | Open |
-| S4 | 失败窗两层分流 | Open |
-| S5 | 守阵改判与负例补齐 | Open |
-| S6 | 真机新切片与 RM04 复验 | Open |
-| S7 | issue / 档案 / 切片回写 | Open |
+| S1 | pending 摘要字段与写入点 | Done |
+| S2 | 重放一致性校验与退闸分支 | Done |
+| S3 | 探测中模态与 cmd_id 终态分派 | Done |
+| S4 | 失败窗两层分流 | Done |
+| S5 | 守阵改判与负例补齐 | Done |
+| S6 | 真机新切片与 RM04 复验 | BLOCKED（本轮未执行，旧 S4④ 切片冻结；需上机专场） |
+| S7 | issue / 档案 / 切片回写 | Done |
 
 ## 进度日志
 
@@ -59,3 +59,25 @@
 - 计划与档案由命令创建，双向认领链已补齐（issue 的 doc-refs 现含计划与本档案）。
 - 设计树已收口：Q1–Q12 全部落定，无遗留待拍板分叉；实施按计划 §04 S1–S7 推进。
 - review: F1(minor, 引文 PASS) 计划 §07 把「指纹漂移」误列进摘要一致性退闸面 —— 已拆为独立行，按 S2 沿用「队首保留 + 重 kick」；F2(major, 引文 PASS) 进程重启清 receipt_ids 不影响摘要校验 —— 已拆为回执补发面并写明自动完成仍发生、无 cmd_id 不补发终态（T4/D8 语义）。两条均当场修复；无 blocker；自查增量 9 行(阈值 30) → 自查闭合，不重派复评；文档面无可执行测试，kb.check 与 kb.docmap 复核通过。
+
+### R1 · 实施与验收 (2026-12-02)
+
+- 后端 S1/S2 完成：pending 增轻量确认摘要（7 项字段），重放前重算比对，一致继承 confirm 自动完成，缺摘要/不一致/多组拆组退 confirm 闸；探测中回执文案同步校正。
+- 前端 S3/S4 完成：probing 哨兵 + 探测中模态（环形 spinner、确认钮禁用、取消保留）+ 晚到同 cmd_id 一次性分派 + 两层失败窗（env 分类解释 + 三路径）。
+- 验收：后端定向 33 条、前端定向 73 条由主会话独立复跑全绿；实施后全量闸门全绿（数字见本轮基线）。E2E 几何用例未改，真机未在本轮执行。
+- 残余风险：env 分类靠后端 reason 文案标记（无显式字段）；SSE 断线期间终态会丢、探测中模态无超时兜底（刷新后丢弃仍属 D8 明示限制）。两项均未扩入本计划。
+
+### R2 · 收尾回写 (2026-12-02)
+
+- S6 真机 BLOCKED：计划 §04 S6 要求的「新真机切片替代 26-11-26-2344 S4④ 旧判据 + RM04-35/36/37 复验」本轮未执行；旧判据切片原文冻结不改，真机复验留待上机专场（功能需 qB 真执行才完全成立，不以自动化全绿冒充真机判据）。
+- S7 回写：issue 26-11-24-2150 §07 补实际修法 / 验证 / 改道说明 / 真机 BLOCKED 留痕并翻 Done；本档案 S1–S5/S7 收口、S6 标 BLOCKED；基线切片记本轮全量实测（见 kb.baseline 最新）；计划件变更记录 R2 说明实现与真机缺口。
+- 会话切片走 kb.wrap 落 webui-relocate-probe-autocomplete 专题；D6 / D8 原计划件与 26-11-22-0905 冻结不动，改判留痕只在计划 §06。
+
+- 2026-12-02 05:56 整组移动探测自动完成改造 S1-S5/S7 落地：确认摘要+一致性校验、探测中模态与晚到分派、两层失败窗；定向与全量全绿见 kb.baseline；S6 真机 BLOCKED 留上机专场
+
+### R3 · 提交前评审 (2026-12-02)
+
+- r2 三面评审：正确性面 F1(major) —— 晚到 ok+confirm 桶被前端当成功 toast，退闸重问在 UI 层失效；测试缺口面 F2/F3/F4(minor) —— `confirm_evidence` 合并/深拷/单一构造函数三处无直接断言；安全面零发现。四条引文逐字过检、均相关，全部当场修复。
+- 修复：F1 在 `_relocateProbeTerminal` 成功分支先读 confirm 桶，>0 走 `_relocateProbeConfirm` 复用确认框 + `repost(true)` 带 confirm 重发（闭包丢失时以回执 hashes/target 兜底），不谎报成功；F2-F4 补三条纯函数/深拷/合并边界用例。
+- 修复后定向（后端 48 / 前端 51）与最终全量由主会话独立复跑全绿，终版数字见 kb.baseline 最新切片；r3 复评轮检验增量闭合。
+- 一轮曾因派单后翻转计划状态导致 r1 快照失配，按规程作废重开 r2；此后评审期间未再改可评文件。
