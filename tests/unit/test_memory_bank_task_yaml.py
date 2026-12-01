@@ -39,6 +39,8 @@ schema / 步骤合并 / checksum 的单点在 memory-bank skill 的 `scripts/tas
 - test_new_doc_family_flag_guards_fail_fast: --steps/--no-task/--legacy-md/.yaml task --refs 的跨族门禁
   逐条 rc=1 且不落件 (F14)
 - test_new_doc_steps_reject_bad_ids_and_dedupe: 非法 step id 拒, 重复 id 按序去重落地 (F15)
+- test_gen_doc_map_task_cardinality_red_green: P2 基数守卫 —— 一个 plan/issue 最多一个 task YAML ref;
+  多声明 red、两条声明不一致分支 red、main --check rc=1, 豁免件/零 task ref 存量件 green; 还原复绿
 
 P0 评审回归 (F1-F15): --refs 拒绝不留孤儿 task (F1); 后发 issue 对 waived 计划补回
 task 反向声明 (F2/F4); 冻结 .md 同题拒绝造第二机器源 (F3); --no-task 空串与缺省分治 (F5);
@@ -65,7 +67,7 @@ if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
 
 import task_yaml  # noqa: E402
-from _common import TASK_STATUSES  # noqa: E402
+from _common import TASK_STATUSES, html_set_refs  # noqa: E402
 
 
 def _run(mod, root: Path, mb: Path, argv: list[str]) -> tuple[int, str, str]:
@@ -555,3 +557,81 @@ def test_new_doc_steps_reject_bad_ids_and_dedupe(tmp_path: Path) -> None:
     assert rc == 0, err
     task_path = next((mb / "tasks").glob("*-docs-step-dedupe.yaml"))
     assert [step["id"] for step in task_yaml.read(task_path)["steps"]] == ["scan", "verify"]
+
+
+def test_gen_doc_map_task_cardinality_red_green(tmp_path: Path, monkeypatch) -> None:
+    """P2 基数守卫红绿双验: 多 task ref / 两条声明不一致分支 / main --check rc=1; 还原复绿。"""
+    new_doc, docmap = _new_doc(), _gen_doc_map()
+    mb = _p2_fixture(tmp_path)
+
+    def problems() -> list[str]:
+        return docmap.check_task_cardinality(docmap.collect(mb), tmp_path, mb)
+
+    def main_rc() -> tuple[int, str]:
+        monkeypatch.setattr(sys, "argv", ["gen_doc_map.py", "--root", str(tmp_path), "--mb-dir", str(mb), "--check"])
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = docmap.main()
+        return rc, out.getvalue() + err.getvalue()
+
+    assert _run(new_doc, tmp_path, mb,
+                ["plan", "--title", "基数计划", "--topic", "docs-cardinality", "--steps", "scan"])[0] == 0
+    task_path = next((mb / "tasks").glob("*-docs-cardinality.yaml"))
+    original_data = task_yaml.read(task_path)
+    plan_path = next((mb / "plans").glob("*-plan-docs-cardinality.html"))
+    assert problems() == [], f"一 plan 一 task 必须绿: {problems()}"
+
+    # 显式豁免的计划零 task ref: 不算缺声明 (存量 .md ref 同样不在基数面内)。
+    assert _run(
+        new_doc, tmp_path, mb,
+        ["plan", "--title", "豁免", "--topic", "docs-cardinality-waived", "--no-task", "prose only"]
+    )[0] == 0
+    waived_plan = next((mb / "plans").glob("*-plan-docs-cardinality-waived.html"))
+    assert "doc-task-waiver" in waived_plan.read_text(encoding="utf-8")
+    assert problems() == [], f"豁免件零 task ref 必须绿: {problems()}"
+
+    # 红面 1: 给同一 plan 再声明一份 task YAML —— 一个 topic 恰一机器源。
+    assert _run(new_doc, tmp_path, mb, ["task", "--title", "额外 task", "--topic", "docs-cardinality-extra"])[0] == 0
+    extra = next((mb / "tasks").glob("*-docs-cardinality-extra.yaml"))
+    original = plan_path.read_text(encoding="utf-8")
+    plan_path.write_text(html_set_refs(original, f"memory-bank/tasks/{extra.name}"), encoding="utf-8", newline="\n")
+    red = problems()
+    assert any("最多声明一个 task YAML" in p for p in red), f"多 task ref 必须判红: {red}"
+    plan_path.write_text(original, encoding="utf-8", newline="\n")
+    assert problems() == [], f"还原后必须复绿: {problems()}"
+
+    # 红面 2: task YAML 的 plan 回指被抹掉 —— 与 plan 声明不一致 (反向检查)。
+    data = dict(original_data)
+    data["plan"] = ""
+    task_yaml.write(task_path, data)
+    red = problems()
+    assert any("未回指本件" in p for p in red), f"YAML 声明不一致必须判红: {red}"
+    task_yaml.write(task_path, original_data)
+
+    # 红面 3: task 声明了豁免计划, 但该计划没有声明任何 task YAML (declared_task is None 分支)。
+    data = dict(original_data)
+    data["plan"] = f"memory-bank/plans/{waived_plan.name}"
+    task_yaml.write(task_path, data)
+    red = problems()
+    assert any("未声明本 task" in p for p in red), f"零声明计划必须判红: {red}"
+
+    # 红面 4: task 声明的计划绑定到另一个 task (declared_task != task_rel 分支)。
+    assert _run(
+        new_doc, tmp_path, mb, ["plan", "--title", "另一计划", "--topic", "docs-cardinality-two", "--steps", "scan"]
+    )[0] == 0
+    plan2 = next((mb / "plans").glob("*-plan-docs-cardinality-two.html"))
+    data = dict(original_data)
+    data["plan"] = f"memory-bank/plans/{plan2.name}"
+    task_yaml.write(task_path, data)
+    red = problems()
+    assert any("基数冲突" in p for p in red), f"跨 task 声明必须判红: {red}"
+
+    # main --check 必须把基数问题升到 rc=1 (不能只活在函数层)。
+    rc, output = main_rc()
+    assert rc == 1 and "机器区认领链基数不闭环" in output, f"--check 必须判红: {output}"
+
+    # 还原: 函数层与 CLI 层同时复绿。
+    task_yaml.write(task_path, original_data)
+    assert problems() == [], f"还原后必须复绿: {problems()}"
+    rc, output = main_rc()
+    assert rc == 0 and "机器区基数 OK" in output, f"--check 还原后必须复绿: {output}"

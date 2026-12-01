@@ -14,7 +14,8 @@
   形式完成但有意挂起时, 设 hold 重算为 In Progress, 清掉后自动回 Done; `kb.step` 仍不得写 Done
   任务, `Dropped` 任务拒绝一切写入。
 - `kb.state --check [<topic>]`: 只读校验 checksum / 事件形态 / step 词表 / 终态证据 /
-  状态与级联一致性(含关联 HTML), 不写任何文件。
+  状态与级联一致性(含关联 HTML), 不写任何文件。已知记账命令 = `kb.step` / `kb.status` /
+  `kb.state --hold|--clear-hold` / `kb.wrap`; `kb.wrap` 是 P2 加的零写面命令(只追加 bookkeeping 事件)。
 - `kb.state --fix`: **P1 明确未实现**(仅迁移期才允许), 一律 rc=1, 绝不悄悄把手改 "洗白"。
 
 级联与 HTML 写入复用 `flip_status._flip_plan` / `_flip_issue`(它们内部只用 `_common` 的
@@ -60,7 +61,7 @@ STEP_TRANSITIONS = {
     "done": (),  # 步骤终态; 重开属于显式迁移, P1 不提供
 }
 HOLD_EVENTS = frozenset({"kb.state --hold", "kb.state --clear-hold"})
-KNOWN_EVENT_COMMANDS = frozenset({"kb.step", "kb.status"}) | HOLD_EVENTS
+KNOWN_EVENT_COMMANDS = frozenset({"kb.step", "kb.status", "kb.wrap"}) | HOLD_EVENTS
 EXPLICIT_HTML_TERMINALS = frozenset({"Dropped", "Superseded"})
 
 

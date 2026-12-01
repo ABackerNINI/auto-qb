@@ -58,11 +58,12 @@ D12 统一落点 + D13 宽容回落 —— 校验类缺失跳过对应校验并*
 - test_new_doc_task_without_siblings_section_skips_cross_clone_dup_with_hint: 配置在但缺
   [siblings] 节 → 跳过**跨 clone 部分**查重 + 必打提示 (D13); 领域校验不受影响;
   **本 clone 查重照查** (同 clone 同 slug 仍拒, 评审 RB-1)
-- test_wrap_creates_zero_slot_slice_and_updates: 建切片零 SLOT 即合规 (判断剩余 0, 裁定 A6);
-  二次调用抬最后活动 + 追加 R 行; 同专题档案抬 Updated + 进度日志日期行 (A5)
-- test_wrap_archive_flag_anchors_umbrella_archive: `--archive` 显式锚档案 —— 异键 (伞形档案
-  `test-umbrella-audit` vs 切片 `derived-slice`) 时命中并抬 Updated + 进度日志; 不传时
-  提示落空且档案零触碰 (默认行为不变); 坏 kebab 拒
+- test_wrap_appends_task_event_and_freezes_slices: P2 收尾只在 task YAML 追加 kb.wrap bookkeeping
+  事件 (events+checksum 同落, kb.state --check 绿), 同 did 幂等; 存量切片与 .md 档案逐字节冻结, 不建新切片
+- test_wrap_archive_flag_is_accepted_but_writes_nothing: `--archive` 仍接受 (坏 kebab 拒), 兼作
+  task topic 兜底键; 不建切片、绝不改存量 .md 档案; 无 task YAML 时只提示并零写入
+- test_wrap_fail_paths_do_not_write: 手改 task YAML / 空 --did / 注入 write OSError 三条失败路径
+  全部 rc=1, 目标文件逐字节不变且无半文件 (校验失败在读路径 fail-fast)
 - test_checker_three_mutations_judged_red: 红绿双验 —— 填完 = 基准绿; 三类突变 (删状态行 /
   词表外值 / 留 SLOT) 逐类判红, 每类还原后复绿 (证明绿不是恒绿)
 - test_checker_freeze_line_exempts_stock: 冻结线之前 (档案日期 26-10-16 / plan·report 文件名
@@ -175,7 +176,7 @@ new_issue.py 退役, 进程内 import):
 import**, tmp 夹具不碰真实 memory-bank/; B issue badge vs meta / 异常 status-unreadable 两档
 硬拦 rc=1, D 完成断言清单只提示; 2026-11-08 重构 W5: 原 A/C 反链两档随 progress/ 退役删除):
 
-- test_wrap_reports_status_drift_lists: kb.wrap 尾部打印 D 清单(空打「无」), 硬拦非空附「状态漂移硬拦非空…」提示行, wrap 退出码与结果不因此改变
+- test_wrap_reports_status_drift_lists: kb.wrap 尾部打印 D 清单(空打「无」), 硬拦非空附「状态漂移硬拦非空…」提示行, wrap 退出码与结果不因此改变; P2 起机械面不再建切片
 
 HTML 结构守卫 (检查器 memory-bank skill 的 `scripts/check_html.py`, 2026-11-01 加, **进程内
 import**; L1 行级正则 + L2 stdlib 解析器残缺标签名校验双网, script/style 区遮蔽防 JS 字面量
@@ -207,6 +208,7 @@ from kb_test_support import (
     _p2_fixture,
     _p3_family_paths,
     _status_drift,
+    _task_state,
     _wrap,
     _write_issue,
     _write_plan,
@@ -592,128 +594,162 @@ def test_new_doc_task_without_siblings_section_skips_cross_clone_dup_with_hint(t
     assert rc == 1 and "同专题档案已存在" in err, f"缺 siblings 节时本 clone 同 slug 必须照查照拒: {err}"
 
 
-def test_wrap_creates_zero_slot_slice_and_updates(tmp_path: Path) -> None:
-    """建切片零 SLOT 即合规 (§5.3 判断剩余 0, 裁定 A6); 二次调用抬最后活动 + 追加 R 行;
-    同专题档案抬 Updated + 进度日志日期行 (A5: 日期属派生面, 轮内不逐行写)。"""
+def test_wrap_appends_task_event_and_freezes_slices(tmp_path: Path) -> None:
+    """P2: 收尾只给 task YAML 留 kb.wrap 事件 (events+checksum 同落, kb.state --check 绿);
+    同 did 幂等; 存量切片与冻结 .md 档案逐字节零触碰, 也不新建任何切片。"""
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
     wrap = _wrap()
-    checker = _doc_templates()
+    task_state = _task_state()
+    import task_yaml  # helper 已把 SKILL_SCRIPTS 插进 sys.path
+
+    mb = _p2_fixture(tmp_path)
+    task_path = mb / "tasks" / "26-12-02-wrap-topic.yaml"
+    task_yaml.write(
+        task_path, task_yaml.new_document("wrap-topic", steps=task_yaml.make_steps(["verify"]), moment=_kb_clock())
+    )
+    slice_path = _write_slice(mb)
     new_doc = _new_doc()
-    import timekit  # 必须在 helper 之后 —— helper 负责把 SKILL_SCRIPTS 插进 sys.path
-
-    mb = tmp_path / "memory-bank"
-    mb.mkdir()
-
-    def wrap_run(topic: str, did: str) -> int:
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            rc = wrap.main(["--root", str(tmp_path), "--mb-dir", str(mb), "--topic", topic, "--did", did])
-        return rc
-
-    assert wrap_run("wrap-slug", "本轮做了什么") == 0
-    created = list((mb / "active-context").glob("*-wrap-slug.md"))
-    assert len(created) == 1, f"应建出且只建出一张切片: {created}"
-    assert checker.validate_file(
-        created[0], "slice"
-    ) == [], (f"kb.wrap 建的切片必须零 SLOT 即合规 (判断剩余 0): {checker.validate_file(created[0], 'slice')}")
-    text = created[0].read_text(encoding="utf-8")
-    assert "**R0(" in text and "> 最后活动:" in text
-
-    assert wrap_run("wrap-slug", "第二轮") == 0
-    text = created[0].read_text(encoding="utf-8")
-    assert "**R1(" in text, "二次调用应追加 R1 行 (编号 = 现有最大 + 1)"
-
     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
         assert new_doc.main(
             [
                 "--root",
-                str(tmp_path),
-                "--mb-dir",
-                str(mb),
-                "task",
-                "--legacy-md",
-                "--title",
-                "归档专题",
-                "--topic",
-                "backend-wrap-slug",
+                str(tmp_path), "--mb-dir",
+                str(mb), "task", "--legacy-md", "--title", "冻结档案", "--topic", "backend-wrap-slug"
             ]
         ) == 0
     archive = next((mb / "tasks").glob("*-backend-wrap-slug.md"))
-    assert wrap_run("backend-wrap-slug", "收尾一轮") == 0
-    text = archive.read_text(encoding="utf-8")
-    today = timekit.now().strftime("%Y-%m-%d")
-    assert f"**Updated:** {today}" in text, "同专题档案应抬 Updated 到今天"
-    assert any(line.startswith(f"- {today} ") for line in text.split("\n")), ("档案进度日志应追加带日期的一行 (A5)")
+    before = {p: p.read_bytes() for p in (slice_path, archive)}
+    slices_before = sorted((mb / "active-context").glob("*.md"))
+
+    def wrap_run(did: str) -> tuple[int, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = wrap.main(["--root", str(tmp_path), "--mb-dir", str(mb), "--topic", "wrap-topic", "--did", did])
+        return rc, out.getvalue()
+
+    rc, out = wrap_run("本轮做了什么")
+    assert rc == 0 and "已追加 kb.wrap" in out, f"有 task YAML 必须记账: {out}"
+    data = task_yaml.read(task_path)
+    assert len(data["events"]) == 1, f"应追加且只追加一条事件: {data['events']}"
+    event = data["events"][0]
+    assert event["command"] == "kb.wrap" and not event["step"] and event["to"] == "本轮做了什么"
+    assert task_yaml.verify_checksum(data), "append_event 必须重算 checksum"
+    assert task_state._check_one(task_path, tmp_path, mb) == [], "kb.wrap 事件必须被 kb.state --check 接受"
+    assert all(p.read_bytes() == blob for p, blob in before.items()), "存量切片与 .md 档案必须逐字节冻结"
+    assert sorted((mb / "active-context").glob("*.md")) == slices_before, "kb.wrap 不再建/抬切片"
+
+    rc, out = wrap_run("本轮做了什么")
+    assert rc == 0 and "幂等" in out, f"同 did 必须幂等: {out}"
+    assert len(task_yaml.read(task_path)["events"]) == 1, "幂等调用不得追加事件/改 checksum"
+    rc, _ = wrap_run("第二轮")
+    assert rc == 0 and len(task_yaml.read(task_path)["events"]) == 2, "不同 did 才追加新事件"
 
 
-def test_wrap_archive_flag_anchors_umbrella_archive(tmp_path: Path) -> None:
-    """`--archive` 显式锚档案: 伞形档案与派生计划各持不同 key 时一次同时命中两侧。
-
-    不传 `--archive` 时行为不变 (用 `--topic` 匹配档案), 落空提示保留原文案且档案零触碰;
-    传了则档案按 `--archive` 的 `**Topics:**` 键精确匹配, 切片文件名仍由 `--topic` 决定。
-    """
+def test_wrap_archive_flag_is_accepted_but_writes_nothing(tmp_path: Path) -> None:
+    """`--archive` 仍被接受 (坏 kebab 拒), 兼作 task topic 兜底; 不建切片、绝不改存量 .md 档案。"""
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
     wrap = _wrap()
+    task_state = _task_state()
+    import task_yaml  # helper 已把 SKILL_SCRIPTS 插进 sys.path
+
+    mb = _p2_fixture(tmp_path)
     new_doc = _new_doc()
-    import timekit  # 必须在 helper 之后 —— helper 负责把 SKILL_SCRIPTS 插进 sys.path
+    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        assert new_doc.main(
+            [
+                "--root",
+                str(tmp_path), "--mb-dir",
+                str(mb), "task", "--legacy-md", "--title", "伞形档案", "--topic", "test-umbrella-audit"
+            ]
+        ) == 0
+    archive = next((mb / "tasks").glob("*-test-umbrella-audit.md"))
+    before = archive.read_bytes()
 
-    mb = tmp_path / "memory-bank"
-    mb.mkdir()
-
-    def wrap_run(topic: str, did: str, archive: str | None = None) -> tuple[int, str]:
+    def wrap_run(topic: str, did: str, archive_key: str | None = None) -> tuple[int, str]:
         argv = ["--root", str(tmp_path), "--mb-dir", str(mb), "--topic", topic, "--did", did]
-        if archive is not None:
-            argv += ["--archive", archive]
+        if archive_key is not None:
+            argv += ["--archive", archive_key]
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             rc = wrap.main(argv)
         return rc, out.getvalue()
 
-    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-        assert (
-            new_doc.main(
-                [
-                    "--root",
-                    str(tmp_path),
-                    "--mb-dir",
-                    str(mb),
-                    "task",
-                    "--legacy-md",
-                    "--title",
-                    "伞形档案",
-                    "--topic",
-                    "test-umbrella-audit",
-                ]
-            ) == 0
-        )
-    archive = next((mb / "tasks").glob("*-test-umbrella-audit.md"))
-    before = archive.read_text(encoding="utf-8")
-
-    # 不传 --archive: 沿用 --topic 匹配 → 落空 (默认行为不变), 档案零触碰
+    # 无 task YAML: 只提示并零写入 (连存量 .md 档案也不碰)。
     rc, out = wrap_run("derived-slice", "不传锚点")
-    assert rc == 0
-    assert "未找到同专题档案" in out, f"未传 --archive 应保留原文案: {out}"
-    assert archive.read_text(encoding="utf-8") == before, "落空时档案不得被改"
+    assert rc == 0 and "零写入" in out and "未找到 topic" in out, f"缺 task 必须指路且零写入: {out}"
+    assert archive.read_bytes() == before
+    assert not list((mb / "active-context").glob("*-derived-slice.md"))
 
-    # 传 --archive: 异键伞形档案被命中并更新
-    rc, out = wrap_run("derived-slice", "传锚点", archive="test-umbrella-audit")
-    assert rc == 0
-    assert "未找到" not in out, f"--archive 命中时不该有落空提示: {out}"
-    assert "已更新档案" in out, f"应按 --archive 键命中档案: {out}"
-    text = archive.read_text(encoding="utf-8")
-    today = timekit.now().strftime("%Y-%m-%d")
-    assert f"**Updated:** {today}" in text, "命中的档案应抬 Updated 到今天"
-    assert "传锚点" in text, "命中的档案进度日志应追加本轮 did"
-    slice_file = next((mb / "active-context").glob("*-derived-slice.md"))
-    assert "**R1(" in slice_file.read_text(encoding="utf-8"), "切片仍按 --topic 抬活动 + 追加 R 行"
+    # --archive 兼作兜底 topic: 命中 task YAML 后只追加机器区事件, 档案仍冻结。
+    task_path = mb / "tasks" / "26-12-02-test-umbrella-audit.yaml"
+    task_yaml.write(
+        task_path,
+        task_yaml.new_document("test-umbrella-audit", steps=task_yaml.make_steps(["verify"]), moment=_kb_clock())
+    )
+    rc, out = wrap_run("derived-slice", "兜底命中", archive_key="test-umbrella-audit")
+    assert rc == 0 and "已追加 kb.wrap" in out, f"--archive 应作 topic 兜底: {out}"
+    assert archive.read_bytes() == before, "存量 .md 档案不得被 --archive 改写"
+    assert task_yaml.read(task_path)["events"][0]["to"] == "兜底命中"
+    assert task_state._check_one(task_path, tmp_path, mb) == []
 
     # 坏 kebab: 与 --topic 同一 SLUG_RE 校验
-    rc, out = wrap_run("derived-slice", "坏锚点", archive="Bad_Key")
-    assert rc == 1, f"非 kebab 的 --archive 必须拒: {out}"
+    rc, _ = wrap_run("derived-slice", "坏锚点", archive_key="Bad_Key")
+    assert rc == 1, "非 kebab 的 --archive 必须拒"
+
+
+def test_wrap_fail_paths_do_not_write(tmp_path: Path, monkeypatch) -> None:
+    """三条失败路径都不落半文件: 手改 task YAML / 空 --did / 注入 write OSError。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    wrap = _wrap()
+    _task_state()
+    import task_yaml  # helper 已把 SKILL_SCRIPTS 插进 sys.path
+
+    mb = _p2_fixture(tmp_path)
+    task_path = mb / "tasks" / "26-12-02-wrap-fail.yaml"
+    valid = task_yaml.new_document("wrap-fail", steps=task_yaml.make_steps(["verify"]), moment=_kb_clock())
+    task_yaml.write(task_path, valid)
+
+    def wrap_run(did: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = wrap.main(["--root", str(tmp_path), "--mb-dir", str(mb), "--topic", "wrap-fail", "--did", did])
+        return rc, out.getvalue(), err.getvalue()
+
+    # 1. 手改机器区: 读路径 fail-fast, 文件逐字节不变。
+    text = task_path.read_text(encoding="utf-8").replace("status: Open", "status: Doing", 1)
+    task_path.write_text(text, encoding="utf-8", newline="\n")
+    tampered = task_path.read_bytes()
+    rc, _, err = wrap_run("手改后的 did")
+    assert rc == 1 and "校验失败" in err, f"手改必须 rc=1 并给诊断: {err}"
+    assert task_path.read_bytes() == tampered, "拒绝写入时不得碰手改件 (不能洗白 checksum)"
+
+    task_yaml.write(task_path, valid)
+
+    # 2. 空 --did: 参数门禁先拒, 全库零写入。
+    def snapshot() -> dict[str, bytes]:
+        return {p.relative_to(tmp_path).as_posix(): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    before = snapshot()
+    rc, _, err = wrap_run("   ")
+    assert rc == 1 and "非空摘要" in err, f"空 did 必须 rc=1: {err}"
+    assert snapshot() == before, "空 did 不得写任何文件"
+
+    # 3. 写盘 OSError: rc=1 且不留半文件 (原字节保持)。
+    original = task_path.read_bytes()
+
+    def boom(*_args, **_kwargs) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(wrap.task_yaml, "write", boom)
+    rc, _, err = wrap_run("第二轮")
+    assert rc == 1 and "记账失败" in err and "disk full" in err, f"写盘失败必须 rc=1 带原因: {err}"
+    assert task_path.read_bytes() == original, "写盘失败不得留下半文件"
 
 
 def test_checker_three_mutations_judged_red(tmp_path: Path) -> None:
@@ -1842,4 +1878,4 @@ def test_wrap_reports_status_drift_lists(tmp_path: Path) -> None:
     assert rc == 0, "清单与提示只提示不失败"
     assert "状态漂移硬拦非空, 先 commands run kb.status 处理(部分完成翻 In Progress)再收尾" in out
     assert "[D 清单: 完成断言] 无" in out
-    assert len(list((mb2 / "active-context").glob("*-drift-hard.md"))) == 1, "机械面照常完成"
+    assert not list((mb2 / "active-context").glob("*-drift-hard.md")), "P2 wrap 不再建切片"

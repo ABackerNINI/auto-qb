@@ -38,7 +38,7 @@
 |---|---|---|
 | P0 | schema + 模板 + kb.new 同步建档/步骤合并 + 双格式兼容 | Done |
 | P1 | kb.step / kb.state + events/checksum + 自动状态级联 + hold/blocked | Done |
-| P2 | 认领链基数守卫 + kb.active 零文件扫描器 + kb.wrap 去切片写入(存量冻结只读) | Open |
+| P2 | 认领链基数守卫 + kb.active 零文件扫描器 + kb.wrap 去切片写入(存量冻结只读) | Done |
 | P3 | 指引改造(AGENTS.md / SKILL / 命令回执 / doc-forms / PORTING) | Open |
 | P4 | 五场景本地 git 工作场景可复用测试 + 收录 task id | Open |
 | P5 | 闸门接线 / 基线切片 / 评审 / 收尾 | Open |
@@ -70,3 +70,11 @@
 - 终态分域: task YAML 仅 `kb.status ... Dropped` 显式终态（写事件+checksum），`Done/Open/In Progress/Superseded` 全部拒绝；plan/issue HTML 保留 `Superseded`/`Dropped` 终态入口。
 - 评审两轮（远端推进后锚点 d57937a1）: 共 7 条过检发现全修完，终轮正确/安全/测试缺口三面零发现。规模 1369 行，`修 7 / 入池 0 / 检 7/7 / 轮 2 / 基 bd72381155ee`。
 - 验证: 定向 49 绿、`test.quick` 7096 passed / 2 skipped、`ship.gate` / `kb.docmap` / `kb.check` / `doc.caps` 全绿（两项存量债务只告警）；摩擦与绕路续记见 `tmp-analysis/kb-workstation-friction.md`。
+
+### R3 · P2 实施与收口 (2026-12-02 05:10)
+
+- 认领链基数守卫落地: `gen_doc_map.check_task_cardinality()` 用 `_mb_rel()` 统一两侧路径口径，每个 plan/issue 最多一个 task YAML，YAML `plan/issues[]` 与 HTML 双向认领一致；红绿用例覆盖多 ref、缺回指、未声明与基数冲突四支。
+- `kb.active` 改为纯读现算时间流: task 事件 + 当前状态(含 Done)、plan/issue 状态戳、冻结存量切片同源倒序；issue 日志解析兼容真实格式(日期可带时分/任意描述/HTML 标签/多词状态)；`--all`/`-n`/`--check` 全部零写入，陈旧标记只打在切片。
+- `kb.wrap` 去掉切片与 `.md` 写路径: 只追加 task 事件并重算 checksum，存量档案逐字节冻结；手改 checksum、空 did、写盘失败三条拒绝路径 rc=1 且零半文件。
+- 评审三轮共 7 条过检发现全修完(r1 六条 / r2 F7 真实日志正则 / r3 正确·安全·测试缺口三面零发现)。终轮 reviewer 回话因网络中断丢失但磁盘产物已齐，主会话按磁盘补交测试缺口面空集、外部锚 post 复验 PASS 后 ingest，计数 `修 7 / 入池 0 / 检 7/7 / 轮 3`。
+- 验证: 定向 109 绿、`test.full` 全量绿(数字见 kb.baseline 新切片 26-12-02-0510)、`kb.docmap` / `kb.check` / `doc.caps` 全绿(两项存量债务只告警)；摩擦与绕路续记见 `tmp-analysis/kb-workstation-friction.md`。

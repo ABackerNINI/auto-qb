@@ -147,6 +147,29 @@ def new_document(
     )
 
 
+def append_event(data: dict, command: str, moment=None, *, step: str = "", frm: str = "", to: str = "") -> dict:
+    """Append one bookkeeping event and return a full document with a fresh checksum (P2 kb.wrap).
+
+    Single point for "记账命令给机器区留事件": callers must still `write()` the returned document.
+    `moment` is supplied by the caller from `timekit` — this module never reads the wall clock on
+    import, and a caller-supplied moment keeps tests deterministic. `kb.state --check` recognizes
+    any command in `task_state.KNOWN_EVENT_COMMANDS`; bookkeeping events leave `step` empty.
+    """
+    moment = moment or timekit.now()
+    canonical = _validate(data)
+    canonical["events"] = [
+        *canonical["events"],
+        {
+            "time": _stamp(moment),
+            "command": command,
+            "step": step,
+            "from": frm,
+            "to": to
+        },
+    ]
+    return document(canonical)
+
+
 def make_steps(ids, moment=None) -> list[dict]:
     """Render provisional open steps from kebab ids; timestamp from timekit."""
     moment = moment or timekit.now()

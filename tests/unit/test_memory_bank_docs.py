@@ -26,6 +26,10 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_agents_md_cap_is_hard_not_debt: AGENTS.md 超 8,000 仍是 problem(硬规定), 且不出现在债务清单里
 - test_kb_slice_cap_and_count_are_debt_not_blocking: 切片尺寸 / 条数 → warns(债务); 命名 / 三行头仍判红
 - test_kb_slice_count_limit_warns_at_120_and_targets_band: 到 120 只告警(--check rc 0)、119 静默; 文案含上限 120 与处置目标区间「60<=目标<=80」
+- test_kb_active_zero_write_in_all_modes: P2 零写入 —— 默认 / --all / -n / --check 一律不改盘; --check 仍拦坏命名切片
+- test_kb_active_timeline_includes_done_and_sources: P2 时间流 —— task YAML 事件+Done 当前状态、plan 状态戳、冻结切片同源入流并按时间倒序
+- test_kb_active_issue_timeline_uses_last_status_log: 真实 issue 日志 (HH:MM + 描述 + <strong>) 末行给时间, 多词 In Progress → Done 完整捕获; 坏 issue-stamp 不抹掉有效 doc-updated
+- test_kb_active_without_slice_dir_still_renders_machine_zone: 无 active-context/ 目录时默认视图照常现算机器区, --check rc=0 且提示「结构校验跳过」
 - test_context_caps_hard_and_debt_split: `check_context_caps.py` 的 AGENTS.md 只在 `HARD_CAPS`、不进债务组
 - test_skill_caps_values_are_locked: `SKILL_CAPS` 13 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值)
 - test_context_caps_files_mode_wiring: `check_context_caps.py` 认 `--files`(闸门收窄方案 D) —— 非帽点传入时空组不打印、rc 0
@@ -116,6 +120,7 @@ import sys
 
 from collections import Counter
 
+from datetime import datetime
 from pathlib import Path
 
 from kb_test_support import (
@@ -131,9 +136,12 @@ from kb_test_support import (
     _drift_task,
     _kb_checker,
     _mutation_anchor,
+    _p2_fixture,
     _status_drift,
     _timekit,
     _wording,
+    _write_plan,
+    _write_slice,
 )
 
 
@@ -305,6 +313,147 @@ def test_kb_slice_count_limit_warns_at_120_and_targets_band(tmp_path: Path, monk
     )
     assert gen_active_recent.main() == 0, "到上限只告警, --check 退出码必须为 0"
     assert "[债务]" in capsys.readouterr().err, "债务行应出现在 stderr"
+
+
+def test_kb_active_zero_write_in_all_modes(tmp_path: Path, monkeypatch) -> None:
+    """P2: kb.active 在任何模式都不落盘 —— 默认 / --all / -n / --check 全零写入。
+
+    冻结切片只读: 坏命名的切片仍由 --check 判红 (结构可解析性守阵不因「零文件」退化), 但检查
+    本身不改一行。快照覆盖 tmp 根下全部文件, 包含切片、task YAML 与临时输出。
+    """
+    mb = _p2_fixture(tmp_path)
+    _write_slice(mb)
+    bad = mb / "active-context" / "bad-name.md"
+    bad.write_text("# bad\n", encoding="utf-8")
+
+    def snapshot() -> dict[str, bytes]:
+        return {p.relative_to(tmp_path).as_posix(): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    before = snapshot()
+    base = ["--root", str(tmp_path), "--mb-dir", str(mb)]
+    for argv in (base, base + ["--all"], base + ["-n", "1"], base + ["--check"]):
+        rc, out = _run_kb_script(monkeypatch, "gen_active_recent", argv)
+        assert rc in (0, 1)
+        assert "Traceback" not in out
+        assert snapshot() == before, f"kb.active {' '.join(argv)} 不得写盘: {sorted(set(snapshot()) ^ set(before))}"
+
+    rc, out = _run_kb_script(monkeypatch, "gen_active_recent", base + ["--check"])
+    assert rc == 1 and "文件名不合" in out, f"存量切片结构仍需可判红: {out}"
+
+
+def test_kb_active_timeline_includes_done_and_sources(tmp_path: Path, monkeypatch) -> None:
+    """P2: 时间流三源同流 —— task 事件/Done 当前状态、plan 状态戳、冻结切片, 按时间倒序。"""
+    import task_yaml
+
+    mb = _p2_fixture(tmp_path)
+    _write_plan(mb)
+    slice_path = _write_slice(mb)
+    moment = datetime(2026, 12, 2, 2, 0)
+    task_yaml.write(
+        mb / "tasks" / "26-12-02-active-done.yaml",
+        task_yaml.new_document(
+            "active-done",
+            steps=[{
+                "id": "verify",
+                "state": "done",
+                "evidence": "ok",
+                "updated": "2026-12-02 02:00"
+            }],
+            events=[{
+                "time": "2026-12-02 02:00",
+                "command": "kb.step",
+                "step": "verify",
+                "from": "open",
+                "to": "done"
+            }],
+            status="Done",
+            moment=moment,
+        ),
+    )
+
+    rc, out = _run_kb_script(monkeypatch, "gen_active_recent", ["--root", str(tmp_path), "--mb-dir", str(mb), "--all"])
+    assert rc == 0, out
+    assert "active-done" in out and "kb.step" in out, f"task 事件必须入流: {out}"
+    assert "Done" in out and "其中 Done" in out, f"Done 必须可见且计数: {out}"
+    assert "memory-bank/plans/26-10-17-0900-plan-p2.html" in out, f"plan 状态戳必须入流: {out}"
+    assert slice_path.relative_to(tmp_path).as_posix() in out, f"冻结切片必须入流: {out}"
+    assert out.index("active-done") < out.index("plan-p2.html"), "时间流必须按时间倒序 (新事件在前)"
+    stale_lines = [line for line in out.splitlines() if "待归档" in line]
+    assert all(slice_path.name in line for line in stale_lines), f"陈旧标记只属冻结切片: {stale_lines}"
+    assert stale_lines, "本夹具的旧切片应带陈旧标记 (标记逻辑仍活着)"
+
+
+def test_kb_active_issue_timeline_uses_last_status_log(tmp_path: Path, monkeypatch) -> None:
+    """真实 issue 日志行给时间 + 完整状态迁移: 可带 HH:MM、任意描述、<strong> 包裹。"""
+    root = tmp_path
+    mb = root / "memory-bank"
+    (mb / "issues").mkdir(parents=True)
+    issue = mb / "issues" / "26-11-05-2000-bug-issue-timeline.html"
+    body = """<html><head>
+<meta name="issue-status" content="Done">
+<meta name="doc-topic" content="issue-timeline">
+<meta name="doc-updated" content="26-11-05-2000">
+<meta name="issue-stamp" content="not-a-time">
+</head><body>
+<h2>状态变更日志</h2>
+<ul>
+  <li>2026-11-05 21:10 — 用户指派认领，状态 <strong>Open → In Progress</strong>；挂靠计划 S1。</li>
+  <li>2026-11-06 02:43 — 计划 S1-S5 落地完毕，状态 <strong>In Progress → Done</strong>。Done 口径 = 计划 §01 五条：1) mypy 接入；2) RUF013 归零；3) 优先模块注解补全。</li>
+</ul>
+</body></html>
+"""
+    issue.write_text(body, encoding="utf-8", newline="\n")
+
+    rc, out = _run_kb_script(monkeypatch, "gen_active_recent", ["--root", str(root), "--mb-dir", str(mb), "--all"])
+    assert rc == 0, out
+    line = next(line for line in out.splitlines() if issue.name in line)
+    assert "26-11-06 02:43" in line, f"时间必须取末行的 HH:MM 而非 doc-updated: {line}"
+    assert "26-11-05 21:10" not in line, f"不能用上一条日志的时间: {line}"
+    assert "状态 In Progress → Done" in line, f"多词状态必须完整捕获且不被描述/正文吞掉: {line}"
+
+    # F2 回归: issue-stamp 坏值不得把 doc-updated 的合法时间洗成 None (回退文件名日期)。
+    issue.write_text(body.replace("2026-11-06 02:43 — 计划", "2026-11-05 19:00 — 计划"), encoding="utf-8", newline="\n")
+    rc, out = _run_kb_script(monkeypatch, "gen_active_recent", ["--root", str(root), "--mb-dir", str(mb), "--all"])
+    line = next(line for line in out.splitlines() if issue.name in line)
+    assert "26-11-05 20:00" in line, f"坏 issue-stamp 下应保留 doc-updated: {line}"
+
+
+def test_kb_active_without_slice_dir_still_renders_machine_zone(tmp_path: Path, monkeypatch) -> None:
+    """无 active-context/ 目录: 默认视图仍从机器区现算 (含 Done), --check 只提示跳过结构校验。"""
+    import task_yaml
+
+    root = tmp_path
+    mb = root / "memory-bank"
+    for sub in ("plans", "tasks", "issues"):
+        (mb / sub).mkdir(parents=True)
+    assert not (mb / "active-context").exists()
+    task_yaml.write(
+        mb / "tasks" / "26-12-02-no-slice-dir.yaml",
+        task_yaml.new_document(
+            "no-slice-dir",
+            status="Done",
+            steps=[{
+                "id": "verify",
+                "state": "done",
+                "evidence": "ok",
+                "updated": "2026-12-02 02:00"
+            }],
+            events=[{
+                "time": "2026-12-02 02:00",
+                "command": "kb.step",
+                "step": "verify",
+                "from": "open",
+                "to": "done"
+            }],
+            moment=datetime(2026, 12, 2, 2, 0),
+        ),
+    )
+
+    rc, out = _run_kb_script(monkeypatch, "gen_active_recent", ["--root", str(root), "--mb-dir", str(mb)])
+    assert rc == 0 and "no-slice-dir" in out and "Done" in out, f"机器区必须照常入流: {out}"
+    assert "共 2 条变更" in out, f"事件 + 当前状态共两条: {out}"
+    rc, out = _run_kb_script(monkeypatch, "gen_active_recent", ["--root", str(root), "--mb-dir", str(mb), "--check"])
+    assert rc == 0 and "结构校验跳过" in out, f"--check 必须 rc=0 且给提示: {out}"
 
 
 def test_context_caps_hard_and_debt_split() -> None:

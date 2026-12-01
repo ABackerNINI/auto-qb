@@ -16,7 +16,9 @@ pitfalls/kb/cap-counting.md「生成式跨形态视图」条的收口注记), �
                       `topic` / `status` (时间戳取文件名日期)
     认领链          : HTML `<meta name="doc-refs">` + md `**Refs:**` 行 (仓库根相对路径, 逗号分隔);
                       task YAML 读 `plan` + `issues` 字段 (`task_yaml.refs_of` 单点);
-                      --check 校验双向闭环, 2026-10-03 起; 单点自 tests/test_docs_forms.py 下沉
+                      --check 校验双向闭环, 2026-10-03 起; 单点自 tests/test_docs_forms.py 下沉;
+                      P2 基数守卫: 机器区 plan/issue 最多一个 task YAML ref, YAML 的 plan/issues
+                      必须与该声明一致 (豁免/存量零 ref 不算错)
 
 用法 (从仓库根; `<skill-dir>` = 加载 memory-bank skill 时它实际所在的目录):
     python <skill-dir>/scripts/gen_doc_map.py                   默认: 活跃多件专题全行, 完结/单件专题只列名
@@ -469,6 +471,94 @@ def check_claim_chain(items: list[dict], root: Path, mb: Path) -> list[str]:
     return problems
 
 
+def _mb_rel(ref: str, mb_rel: str) -> str:
+    """仓库根相对 ref → memory-bank 相对 (P0 的 task YAML 声明都是仓库根相对)。"""
+    prefix = f"{mb_rel}/"
+    return ref[len(prefix):] if ref.startswith(prefix) else ref
+
+
+def _task_yaml_ref(ref: str, mb_rel: str) -> str | None:
+    """只认 `tasks/` 直属的 `.yaml` (机器区 task); 存量 `.md` 与库外 yaml 不算基数对象。"""
+    rel = _mb_rel(ref, mb_rel)
+    if not rel.startswith("tasks/") or not rel.endswith(".yaml"):
+        return None
+    name = rel[len("tasks/"):]
+    if "/" in name or name.startswith("_") or not name:
+        return None
+    return rel
+
+
+def check_task_cardinality(items: list[dict], root: Path, mb: Path) -> list[str]:
+    """机器区认领链基数 (P2, 计划 26-12-01-2202 I2): 一个 plan/issue 最多声明一个 task YAML。
+
+    双向一致性同守: plan/issue 的 doc-refs 指向的 task YAML, 其 `plan` / `issues[]` 必须回指该件;
+    反过来 task YAML 声明的 plan/issue 也只能声明这一份 task。零声明不算错——显式豁免
+    (`doc-task-waiver`) 的计划与声明存量 `.md` 档案的历史件照常放行, 存量语料不因此变红。
+    """
+    mb_rel = mb.relative_to(root).as_posix()
+    problems: list[str] = []
+    declarations: dict[str, str] = {}  # HTML mb-relative link → task YAML mb-relative link
+    html_forms: dict[str, str] = {}
+    for item in items:
+        if item["form"] not in ("plan", "issue"):
+            continue
+        link = item["link"]
+        html_forms[link] = item["form"]
+        yaml_refs = [ref for ref in item["refs"] if _task_yaml_ref(ref, mb_rel)]
+        if len(yaml_refs) > 1:
+            problems.append(
+                f"{mb_rel}/{link}: 声明了 {len(yaml_refs)} 个 task YAML ref ({', '.join(yaml_refs)}) —— "
+                f"一个 {item['form']} 最多声明一个 task YAML (一个 topic 恰一机器源; 多 issue 同题共用同一份 task)"
+            )
+        if yaml_refs:
+            # 即使基数已红, 仍登记首个声明: 避免再报一条「未声明本 task」的假矛盾。
+            declarations[link] = _task_yaml_ref(yaml_refs[0], mb_rel) or ""
+
+    cache: dict[str, dict] = {}
+
+    def task_doc(rel: str) -> dict:
+        if rel not in cache:
+            cache[rel] = task_yaml.read_lenient(mb / rel)
+        return cache[rel]
+
+    for item in items:
+        if item["form"] != "task" or not item["link"].endswith(".yaml"):
+            continue
+        task_rel = item["link"]
+        data = task_doc(task_rel)
+        declared: list[tuple[str, str]] = []
+        if data["plan"]:
+            declared.append(("plan", data["plan"]))
+        declared.extend(("issues[]", ref) for ref in data["issues"])
+        for field, ref in declared:
+            ref_rel = _mb_rel(ref, mb_rel)
+            if ref_rel not in html_forms:
+                continue  # 目标缺失由 check_claim_chain 报, 这里不重复记账
+            declared_task = declarations.get(ref_rel)
+            if declared_task is None:
+                problems.append(
+                    f"{mb_rel}/{task_rel}: task YAML {field} 声明 {mb_rel}/{ref_rel}, 但该件未声明本 task —— "
+                    "机器区与 plan/issue 的 task 声明不一致"
+                )
+            elif declared_task != task_rel:
+                problems.append(
+                    f"{mb_rel}/{task_rel}: task YAML {field} 声明 {mb_rel}/{ref_rel}, 但该件声明的是 {declared_task} —— "
+                    f"一个 {html_forms[ref_rel]} 最多一个 task YAML (基数冲突)"
+                )
+
+    for html_rel, task_rel in declarations.items():
+        if not task_rel:
+            continue
+        data = task_doc(task_rel)
+        back_refs = [_mb_rel(ref, mb_rel) for ref in [data["plan"], *data["issues"]] if ref]
+        if html_rel not in back_refs:
+            problems.append(
+                f"{mb_rel}/{html_rel}: 声明 task YAML {task_rel}, 但它的 plan/issues[] 未回指本件 —— "
+                "机器区与 plan/issue 的 task 声明不一致"
+            )
+    return problems
+
+
 def find_forks(groups: dict[str, list[dict]]) -> list[str]:
     """近似主键 (子串包含, 如 webui-hr-popup 与 -t1/t2/t3): 疑似分叉, 只提示不判红。"""
     names = [t for t in groups if t != NO_KEY]
@@ -480,7 +570,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--topic", help="只看一个专题的全行 (未知键退码 1 并列出现有键)")
     parser.add_argument("--all", action="store_true", help="全量全行 (等价退役的 _doc-map.md)")
-    parser.add_argument("--check", action="store_true", help="主键纪律 + 认领链双向: 缺 doc-topic/Topics 或单向链即退码 1 (闸门/守卫用)")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="主键纪律 + 认领链双向 + 机器区基数: 缺 doc-topic/Topics、单向链或一个 plan/issue 多个 task YAML 即退码 1 (闸门/守卫用)"
+    )
     parser.add_argument("--forks", action="store_true", help="近似主键提示 (stderr), 只提示不判红")
     parser.add_argument("--root", help="仓库根 (默认向上找 .git)")
     parser.add_argument("--mb-dir", help="memory-bank 目录 (默认 <root>/memory-bank)")
@@ -520,6 +614,17 @@ def main() -> int:
             rc = 1
         else:
             print("认领链 OK: 声明引用的件全部双向闭环")
+        cardinality = check_task_cardinality(items, root, mb)
+        if cardinality:
+            sys.stderr.write(
+                "机器区认领链基数不闭环 (一个 plan/issue 最多一个 task YAML, 且 YAML 的 plan/issues[] 必须与声明一致; "
+                "豁免件与零 task ref 的存量件放行):\n"
+            )
+            for p in cardinality:
+                sys.stderr.write(f"  {p}\n")
+            rc = 1
+        elif rc == 0:
+            print("机器区基数 OK: 每个 plan/issue 最多一个 task YAML, YAML plan/issues[] 一致")
         dups = check_duplicate_declarations(mb)
         if dups:
             sys.stderr.write("重复声明 (解析器只读第一个声明, 多余行静默塌缩 —— 复发 8 形态):\n")
