@@ -7,9 +7,9 @@
 <title>未开始下载种子整组移动误拦修复计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="relocate-not-started-move-false-block">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-01-0425">
-<meta name="doc-updated" content="26-12-01-0454">
+<meta name="doc-updated" content="26-12-01-0752">
 <meta name="doc-refs" content="">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>未开始下载种子整组移动误拦修复计划</h1>
 <p class="lede">本篇只回答一件事: 怎么让「未开始下载的种子调整保存目录」不再被整组迁移误拦, 同时不破坏 E2.2 零搬移假成功防护、不制造部分成功部分失败。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-01-0425 · <b>doc-updated</b> 26-12-01-0454 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-01-0425 · <b>doc-updated</b> 26-12-01-0752 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-01 会话 + grilling 七轮(Q1–Q7) + 用户拍板: 「是误拦 / 未开始下载改目录是常规操作 / 本次组内仅 1 成员 / 要考虑多成员组 / Q7甲但延后到其余搬迁成功后执行 / 单成员组+未开始不误拦 / 本轮先写计划不实施」; P1 候选 fastresume 判据经 real 轨实测排除(§02.4), 用户拍板不采用。设计意图取证见 issue <code>memory-bank/issues/26-11-05-0420-bug-relocate-zero-move.html</code> 与 report <code>memory-bank/reports/26-11-05-0417-report-relocate-zero-move.html</code>
 </div>
 
@@ -140,7 +140,7 @@
   <tr><td>P1</td><td>fastresume 存在性能否作「是否开始」的判据? <b>已实测(§02.4): 不能</b></td><td>主判据保持 progress==0 + 全量 stat miss; <b>fastresume 不采用</b>(既不必要条件也不旁证)</td><td class="good">已拍板·不采用</td></tr>
   <tr><td>P2</td><td>「其余搬迁成功」的挂钩相位: job 收尾完成(<code>PHASE_DONE</code>)还是数据落位(<code>PHASE_MOVED</code>)? <b>+ 单成员组+未开始不误拦</b></td><td>挂 job <b>成功终态</b>(含 direct 的 <code>reason=direct</code> 与 finalized 的 <code>PHASE_DONE</code>); <b>单成员组全未开始时立即执行、不挂延后</b>(无"其余搬迁"可等)</td><td class="good">已拍板·按推荐+补充</td></tr>
   <tr><td>P3</td><td>混合批次回执合并口径: 未开始成员是否计入 summary 的 started 桶</td><td>全未开始立即执行场景计入 started 并附 note「未开始种子: 原生改目录(无搬迁)」; 混合组延后成员回执时未执行, 记「已受理/待执行」终态补发(F2 评审修正)</td><td class="good">已拍板·按推荐+F2 时序修正</td></tr>
-  <tr><td>P4</td><td>守阵范围: 是否加真机用例</td><td>单测覆盖单成员/多成员/E2.2 对照/重启幂等, 真机按现有 RM04 轨补一条未开始种子用例</td><td class="good">已拍板·按推荐</td></tr>
+  <tr><td>P4</td><td>守阵范围: 是否加真机用例</td><td>单测覆盖单成员/多成员/E2.2 对照/重启幂等, 真机按现有 RM04 轨补一条未开始种子用例</td><td class="good">已拍板·按推荐; RM04-39 真机 2 PASS(26-12-01 0729, 修复后)</td></tr>
 </table>
 
 <h2><span class="no">§06</span>拍板记录</h2>
@@ -166,6 +166,7 @@
   <tr><td>收尾悬挂</td><td>未开始成员留在多成员组, save_path 从未改到 dst</td><td>摘组后不参与别名与收尾核验; 其 save_path 由延后原生 setLocation 单独完成。<b>删链门自锁(F1)</b>: 它留在旧 src 会被判组外依赖, 须并入删链门成员豁免集合(待执行清单), 否则 job 卡 <code>REASON_CHAIN_DEPS</code>、延后永不触发</td></tr>
   <tr><td>重启丢待执行</td><td>其余成功与延后下发之间进程重启</td><td>待执行清单跨轮持久化(state_file + job 账), 恢复路径续跑, 重复执行幂等</td></tr>
   <tr><td>回执误导</td><td>首条 reason 仍是 source_missing 或缺失计数吞掉真实结果</td><td>摘组后未开始成员不产生 source_missing; 回执合并按 §05 P3 口径</td></tr>
+  <tr><td>快照滞后重复下发</td><td>原生 setLocation 后 qB 现场已到 dst, 但产品 store 还留 src, 紧接着复投同一 hash+target</td><td>即时路径加 qB 现场 <code>torrents_info</code> save_path 第二道幂等门; 现场读失败/读不全保守回落原判定, 不伪装成功(RM04-39 耐久轮实证并修复)</td></tr>
 </table>
 
 <h2><span class="no">§08</span>评审记录(自查闭合)</h2>
@@ -178,12 +179,22 @@
 </table>
 <p class="aside">零入池(3 条全相关且当场修); 测试行为: 本批纯文档, 无代码改动, 既有守阵不回退。</p>
 
+<h3>实现批自查闭合(锚点 <code>6f2c4569</code>)</h3>
+<p>实现批 1392 行, 分面 2 只读子代理评审(r1), 引文逐字通过 2/2; 两条 minor 当场修, 修复增量 6 行(≤30)且无 blocker 修复、未触敏感面/红线 → 自查通道闭合。发现×修复对照:</p>
+<table>
+  <tr><th>发现</th><th>位置/引文校验</th><th>修法</th><th>测试行为</th></tr>
+  <tr><td>F1 minor: <code>_flush_deferred</code> 补发明细用内层推导 <code>[e["hash"] for e in fresh]</code>, 多成员时每条 item 都带全组 hash, <code>truth.results</code> 成员重复</td><td><code>relocate_exec.py:1047</code> · 引文 PASS</td><td>改为 <code>"hashes": [e["hash"]]</code>, 每条明细只含自身 hash</td><td>多成员守阵逐条断言 <code>[["HB"], ["HC"]]</code>, 84 条目标测试绿</td></tr>
+  <tr><td>F2 minor: 多成员延后补发守阵只做跨 item 集合断言, 不能发现重复明细</td><td><code>test_relocate_never_started.py:541</code> · 引文 PASS</td><td>改为逐条精确断言 + 每条 <code>len(hashes)==1</code></td><td>同 bug 注入时该用例当场红, 修复后绿; 全量 7123 passed / 7 skipped</td></tr>
+</table>
+<p class="aside">零入池(2 条全相关且当场修); 同步远端独立提交后新锚点重新评审, 引文校验累计 2/2, 修 2 / 入池 0。</p>
+
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-01-0425</span> 初版: 七轮 grilling 拍板(D1–D7), 方案=分派层摘组 + 原生 setLocation + 延后到其余搬迁成功后执行; 四项待拍板(P1 fastresume 取证 / P2 挂钩相位 / P3 回执口径 / P4 守阵范围)。本轮只写计划, 零代码改动。</li>
   <li><span class="tag">R1 · 26-12-01-0433</span> P1 取证回写(子智能体 real 轨实测, §02.4): 从未下载种子加入瞬间即写 <code>.fastresume</code>, 该判据被排除; P1 默认改「不采用 fastresume」, 正式拍板仍留用户。零代码改动。</li>
   <li><span class="tag">R2 · 26-12-01-0447</span> P1-P4 全部拍板: P1 不采用 fastresume(实测排除), P2/P3/P4 按推荐 + 单成员组+未开始立即执行不挂延后; 计划可进入实施</li>
   <li><span class="tag">R3 · 26-12-01-0454</span> 评审 r1 自查闭合: F1 删链门自锁/F2 回执时序/F3 行号三修, 引文 3/3 通过, 增量 10 行≤30</li>
+  <li><span class="tag">R4 · 26-12-01-0729</span> P4 真机 RM04-39 补齐: 2 PASS + 快照滞后幂等缺口修复; 风险表新增一项</li>
 </ul>
 
 </div>

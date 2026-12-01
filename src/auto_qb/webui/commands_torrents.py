@@ -421,9 +421,11 @@ class TorrentsMixin:
     def _relocate_receipt(self, cmd_id: str, items: list, what: str, missing_msgs: List[str] | None = None) -> None:
         """整组迁移执行回执(三入口共用): 判定数据经 truth 带出, 形态同迁移预检
 
-        cls: started=已发起(qB 在搬) / skip=已在目标位置(幂等) / confirm=需二次确认
-        (目录别名「以后新增也落新位置」)/ blocked=闸门拒绝。blocked 给 error 回执并带
-        首条自解释原因, confirm 给 ok + truth(由前端据 summary 开确认框)。
+        cls: started=已发起(qB 在搬, 含未开始种子即时原生改目录) / skip=已在目标位置(幂等)
+        / confirm=需二次确认(目录别名「以后新增也落新位置」)/ blocked=闸门拒绝 /
+        accepted=未开始种子已受理待执行(混合组延后成员, 回执时尚未执行, 不计 started;
+        其余搬迁成功后经两段回执补发结果, 计划 26-12-01-0425 F2)。blocked 给 error 回执
+        并带首条自解释原因, confirm 给 ok + truth(由前端据 summary 开确认框)。
 
         probing 桶(T4 受理段, 计划 26-11-10-2350 D8): item[PROBE_GATE_PROBING_KEY]=True
         的「探测中」gate(T2 异步化, cls 仍是 blocked)单独计数、不计入 blocked —— 它是
@@ -442,7 +444,7 @@ class TorrentsMixin:
         (待确认/已发起/幂等跳过/被拒)按 summary 以「; 另有 N 项待确认 / 已发起 M 项」形态
         追加进文案(批C评审), 用户可见层不丢事实。
         """
-        summary = {"started": 0, "skip": 0, "confirm": 0, "blocked": 0, "probing": 0}
+        summary = {"started": 0, "skip": 0, "confirm": 0, "blocked": 0, "probing": 0, "accepted": 0}
         for it in items:
             # 「探测中」gate 单独成桶(T4): 键判别单点 relocate_units.PROBE_GATE_PROBING_KEY
             if isinstance(it, dict) and it.get(PROBE_GATE_PROBING_KEY) is True:
@@ -461,6 +463,8 @@ class TorrentsMixin:
                 counts.append(f"幂等跳过 {summary['skip']} 项")
             if summary["probing"]:
                 counts.append(f"另有 {summary['probing']} 项同机探测进行中")
+            if summary["accepted"]:
+                counts.append(f"另有 {summary['accepted']} 项未开始种子待执行")
             if summary["blocked"]:
                 counts.append(f"另有 {summary['blocked']} 项被闸门拒绝")
             msg = "; ".join(missing_msgs)
@@ -473,6 +477,8 @@ class TorrentsMixin:
             # 受理段(D8, T4): 仅探测中(可混真实 blocked)回 warn「已受理」—— 迁移意图已
             # 受理排队, 结论到达后自动续跑(T3), 终态补发段覆盖本回执
             msg = f"已受理: 同机探测进行中 {summary['probing']} 项, 探测结论到达后自动续跑"
+            if summary["accepted"]:
+                msg += f"; 另有 {summary['accepted']} 项未开始种子待其余搬迁成功后执行"
             if summary["blocked"]:
                 msg += f"; 另有 {summary['blocked']} 项被闸门拒绝"
             self._set_web_result(cmd_id, "warn", msg, truth={"results": items, "summary": summary})
@@ -491,8 +497,9 @@ class TorrentsMixin:
         self._set_web_result(cmd_id, "ok", truth={"results": items, "summary": summary})
         # 探测中段(T4): 混合形态(部分组已发起 + 部分组探测中)日志不吞受理事实
         probing_seg = f" / 探测中 {summary['probing']}" if summary["probing"] else ""
+        accepted_seg = f" / 待执行 {summary['accepted']}" if summary["accepted"] else ""
         logger.info(
-            f"WEB UI | {what}: 已发起 {summary['started']} / 幂等跳过 {summary['skip']} / 需确认 {summary['confirm']} / 拒绝 {summary['blocked']}{probing_seg}"
+            f"WEB UI | {what}: 已发起 {summary['started']} / 幂等跳过 {summary['skip']} / 需确认 {summary['confirm']} / 拒绝 {summary['blocked']}{probing_seg}{accepted_seg}"
         )
 
     def _relocate_armed(self) -> bool:

@@ -914,6 +914,159 @@ class ExecMixin:
         done = self._set_job(replace(job, phase=ru.PHASE_DONE, reason="direct"))
         self._resume_members(done)
         logger.info(f"relocate | job {job.job_id}: 单成员组迁移完成(qB 自搬, 无需别名)")
+        self._flush_deferred(done)
+
+    # ---------- 未开始种子摘组(计划 26-12-01-0425 S2/S3/F1/F2) ----------
+
+    @staticmethod
+    def _live_at_dst(client: Any, records: List[TorrentRecord], target: str) -> bool:
+        """qB 现场 save_path 已在目标(幂等快照滞后兜底, 黄金法则 1)
+
+        原生 setLocation 下 qB 立刻改自己的 save_path, 但产品 store 要等下一拍同步;
+        紧接着复投同一 hash+target 时只看 rec.save_path 会漏判已到位, 重复下发。
+        这里现取 torrents_info 补一道幂等门; 读不到/读不全一律 False 保守回落既有路径,
+        不让探测失败伪装成功。
+        """
+        try:
+            infos = client.torrents_info(torrent_hashes=[r.hash for r in records]) or []
+        except Exception:  # noqa: BLE001 - 现场读失败不猜到位, 回落 store 快照判定
+            return False
+        if not infos:
+            return False
+        paths: dict = {}
+        for info in infos:
+            h = getattr(info, "hash", None) if not isinstance(info, dict) else info.get("hash")
+            sp = getattr(info, "save_path", None) if not isinstance(info, dict) else info.get("save_path")
+            if h:
+                paths[str(h)] = str(sp or "")
+        if not paths:
+            return False
+        return all(ru.at_dst(paths.get(r.hash, ""), target, fold_case=False) for r in records)
+
+    def _native_move_item(self, records: List[TorrentRecord], target: str, client: Any) -> dict:
+        """全未开始组(含单成员)即时原生 setLocation 的回执 item(S2 立即执行, 不挂延后)
+
+        零 job 账 / 零探测闸 / 零别名收尾 —— 只有 qB 原生 setLocation 一次。已到位按
+        幂等 skip(产品 store 快照 + qB 现场双读, 快照滞后不重复下发); dry-run 零写
+        API 调用(只读现场查询仍可能发生); 下发失败给 blocked 回执(不建账, 可重试)。
+        """
+        hashes = [r.hash for r in records]
+        head = records[0]
+        note = (f"未开始种子: 原生改目录(无搬迁) —— {len(records)} 个成员 progress=0 且声明文件"
+                "原名与 .!qB 孪生全量 stat miss, 未套用整组迁移闸门")
+        base = {
+            "hashes": hashes,
+            "mover": head.hash,
+            "name": head.name,
+            "save_path": head.save_path,
+            "target": target,
+            "job_id": "",
+            "phase": "",
+            "reasons": [],
+            "notes": [note],
+        }
+        if ru.all_at_dst([getattr(r, "save_path", "") or ""
+                          for r in records], target, fold_case=False) or self._live_at_dst(client, records, target):
+            return {
+                **base,
+                "cls": "skip",
+                "notes": list(base["notes"]) + ["全组已在目标位置(幂等): 未重复改目录"],
+            }
+        if self._dry_run():
+            return {**base, "cls": "ok", "notes": list(base["notes"]) + ["dry-run: 未下发 setLocation"]}
+        try:
+            client.torrents_set_location(torrent_hashes=hashes, location=target)
+        except Exception as e:  # noqa: BLE001 - 下发失败即回执拒绝, 零 job 账可重试
+            return {
+                **base,
+                "cls": "blocked",
+                "reasons": [{
+                    "gate": "set_location_failed",
+                    "text": f"未开始种子原生改目录下发失败: {e}"
+                }],
+            }
+        logger.info(f"relocate | 未开始种子 {len(hashes)} 个: 原生 setLocation -> {target}(无搬迁, 无 job 账)")
+        return {**base, "cls": "started"}
+
+    def _flush_deferred(self, job: RelocateJob) -> int:
+        """其余搬迁成功终态后对延后成员下发原生 setLocation(S3/P2/F2)
+
+        只对 PHASE_DONE 调用(direct 的 reason=direct 与 finalized 的 PHASE_DONE 两支),
+        失败/撤销/接管终态一律不推进延后成员 —— 不制造部分成功部分失败。清单在 job.plan
+        上随 state_file 持久, 每次成功下发即摘除对应条目, 重复调用零副作用(黄金法则 1)。
+        客户端缺席/下发失败时清单原样留账, 下拍 _recover_deferred 续跑(黄金法则 3)。
+        """
+        entries = ru.deferred_entries_of(job.plan)
+        if not entries:
+            return 0
+        api = getattr(self._ctx, "api", None)
+        client = getattr(api, "client", None)
+        if client is None:
+            return 0
+        store = getattr(self._ctx, "store", None)
+        pending: List[dict] = []
+        moved: List[dict] = []
+        for entry in entries:
+            rec = getattr(store, "by_hash", {}).get(entry["hash"]) if store is not None else None
+            if rec is None:
+                continue  # 种子已删除: 幂等摘除, 不重复下发
+            # 评审 F2: 与即时路径同口径 —— 产品快照或 qB 现场任一已在目标即摘除。
+            # 现场读失败/读不全时 _live_at_dst 保守回落, 仍按 store 快照判定, 不猜到位。
+            if ru.at_dst(getattr(rec, "save_path", "") or "", entry["target"],
+                         fold_case=False) or self._live_at_dst(client, [rec], entry["target"]):
+                continue
+            try:
+                client.torrents_set_location(torrent_hashes=[entry["hash"]], location=entry["target"])
+            except Exception as e:  # noqa: BLE001 - 留账待重试, 不把已成功的一部分判失败
+                logger.warning(f"relocate | job {job.job_id}: 延后成员 {entry['hash'][:8]} 原生改目录失败: {e}")
+                pending.append(entry)
+                continue
+            moved.append(entry)
+        if not moved and len(pending) == len(entries):
+            return 0
+        plan = dict(job.plan or {})
+        # 先取回执关联 id: 清单清空时会一并摘掉该键, 补发必须读摘除前的值
+        receipt_ids = self._probe_receipt_ids_as_list(plan.get("deferred_receipt_ids"))
+        if pending:
+            plan["deferred"] = pending
+        else:
+            plan.pop("deferred", None)
+        if not pending:
+            plan.pop("deferred_receipt_ids", None)
+        # F2 两段回执: 终态补发「延后成员已执行」结果, 只报尚未报过的一批(幂等去重)
+        reported = {str(h) for h in (plan.get("deferred_reported") or ())}
+        fresh = [e for e in moved if e["hash"] not in reported]
+        if fresh:
+            plan["deferred_reported"] = [str(h) for h in (reported | {e["hash"] for e in fresh})]
+        self._set_job(replace(job, plan=plan))
+        logger.info(f"relocate | job {job.job_id}: 延后原生改目录 {len(moved)} 个成员完成, 余 {len(pending)} 待重试")
+        if fresh:
+            items = [
+                {
+                    "cls": "started",
+                    "hashes": [e["hash"]],  # 逐成员一条明细; 不用内层遍历再包一遍全组
+                    "target": e["target"],
+                    "reasons": [],
+                    "notes": ["未开始种子(延后执行): 原生改目录(无搬迁) —— 其余成员搬迁成功后执行"],
+                } for e in fresh
+            ]
+            # r2 F12: 同 cmd_id 多个混合组各自终态补发时走增量合并, 不互相覆盖。
+            self._probe_receipt_publish(receipt_ids, items, merge=True)
+        return len(moved)
+
+    def _recover_deferred(self) -> None:
+        """重启/断连续跑: 成功终态账上残留的延后清单(黄金法则 3)
+
+        只扫 PHASE_DONE 账(失败/撤销/接管的账保留清单待人工, 不提前挪动); 主循环单写
+        线程调用, dry-run 闸在 on_task_line 入口已挡。
+        """
+        for job in list(self._jobs.values()):
+            if job.phase != ru.PHASE_DONE or not ru.deferred_entries_of(job.plan):
+                continue
+            try:
+                self._flush_deferred(job)
+            except Exception as e:  # noqa: BLE001 - 单账异常不得拖垮任务线
+                logger.exception(f"relocate | job {job.job_id}: 延后清单恢复异常: {e}")
 
     def _scope_rel(self, job: RelocateJob) -> str:
         """内容根相对 src 的段(目录别名的链接位置; 平铺 = "")
@@ -1804,7 +1957,10 @@ class ExecMixin:
         扫一遍(前任收官为历史后不再有自己的门)—— 旧根上的组外种子/未改写成员账面
         同样是依赖, 依赖清零前移交别名不删(前任的门由活任务承接)。
         """
-        members = set(job.hashes)
+        # F1(计划 26-12-01-0425 §08): 摘出的未开始成员不在 job.hashes 里, 但其 save_path
+        # 仍留在旧 src —— 只按 hashes 豁免会被判组外依赖, job 卡 REASON_CHAIN_DEPS 永不进
+        # PHASE_DONE, 延后钩子也就永不触发。待执行清单并入成员豁免集合消自锁。
+        members = set(job.hashes) | set(ru.deferred_hashes_of(job.plan))
         records = list(self._ctx.store.by_hash.values())
         save_paths = [getattr(r, "save_path", "") or "" for r in records]
         # direct 自有面短路(0711b): 自有面只在确有别名形态时开门; 继承条目同滤
@@ -1898,12 +2054,15 @@ class ExecMixin:
         targets = [p for p in (job.alias_paths or ()) if p]
         targets += [p for entry in job.inherited for p in entry.alias_paths if p]
         removed = self._remove_links(targets)
-        self._set_job(replace(job, phase=ru.PHASE_DONE, reason=ru.REASON_FINALIZED, last_error="", alias_paths=()))
+        done = self._set_job(
+            replace(job, phase=ru.PHASE_DONE, reason=ru.REASON_FINALIZED, last_error="", alias_paths=())
+        )
         relocate_journal.write_journal(self._data_dir(), job.job_id, {"phase": ru.PHASE_DONE, "ts": self._clock.now()})
         logger.info(
             f"relocate | job {job.job_id}: 收尾完成(全员核验通过, 删链门依赖清零, 已在线删除别名 "
             f"{removed} 条, 含移交别名) —— 成员直读新位置 {job.dst}"
         )
+        self._flush_deferred(done)
 
     # ---------- S1b 整链清理单元(D5, 计划 26-11-15-2340 §03.2/D5) ----------
 
@@ -2170,6 +2329,40 @@ class ExecMixin:
                     }
                 )
                 continue
+            # S2 摘组(计划 26-12-01-0425): 三入口共用本执行入口, 未开始成员的识别与分派
+            # 只落这一处。全未开始(含单成员) => 即时原生 setLocation, 零 job/零闸门/零延后
+            # 队列, 免得无「其余搬迁」可等却挂延后造成永久悬挂; 混合组 => 其余成员照常走
+            # evaluate_group_unit/_start_job, 未开始成员不进 job.hashes、只挂成功终态延后。
+            # 放在在途/到位幂等 skip 之后: 同组同目标的在途账仍整组 skip, 不拆半组。
+            facts = self._group_facts(records, target, client)
+            never = set(facts.never_started_hashes)
+            deferred: List[TorrentRecord] = []
+            accepted_item: Optional[dict] = None
+            if never:
+                if len(never) == len(records):
+                    items.append(self._native_move_item(records, target, client))
+                    continue
+                deferred = [r for r in records if r.hash in never]
+                records = [r for r in records if r.hash not in never]
+                hashes = [r.hash for r in records]
+                facts = self._group_facts(records, target, client)
+                # F2 时序: 延后成员回执时**尚未执行**, 记「已受理/待执行」而非 started;
+                # 其余搬迁成功后经两段回执补发终态结果(_flush_deferred)。
+                # 评审 F1: 本项只在「其余成员」真正建账后才入回执 —— 下游闸门拒绝时
+                # deferred 从未持久化, 提前报「已受理」等于给用户一张永远无人兑现的票。
+                accepted_item = {
+                    "hashes": [r.hash for r in deferred],
+                    "mover": deferred[0].hash,
+                    "name": deferred[0].name,
+                    "save_path": deferred[0].save_path,
+                    "target": target,
+                    "cls": "accepted",
+                    "job_id": "",
+                    "phase": "",
+                    "reasons": [],
+                    "notes": [f"未开始种子({len(deferred)} 个): 已受理/待执行 —— 其余成员搬迁成功后"
+                              "原生改目录(无搬迁), 不参与本次闸门与搬迁"],
+                }
             # 部署维闸门(S1 D/E 格)在执行路径同样 fail-fast: 预检(relocate_precheck)不是
             # 唯一入口, web 按钮/规则 move_to 都经本执行体 —— SQLite 后端/bt_backup 不可达
             # 时收尾链整体不可用(D2), 新发起必须拒绝, 不得只靠用户先跑预检。
@@ -2178,7 +2371,6 @@ class ExecMixin:
             if deployment is not None:
                 items.append(deployment)
                 continue
-            facts = self._group_facts(records, target, client)
             verdict, unit = evaluate_group_unit(facts)
             if verdict["cls"] == ru.CLS_BLOCKED:
                 items.append({**verdict, "cls": "blocked"})
@@ -2193,7 +2385,23 @@ class ExecMixin:
             if gate is not None:
                 items.append(gate)
                 continue
-            items.append(self._start_job(records, target, facts, verdict, client, origin, unit=unit))
+            job_item = self._start_job(
+                records,
+                target,
+                facts,
+                verdict,
+                client,
+                origin,
+                unit=unit,
+                deferred=deferred,
+                receipt_cmd_id=receipt_cmd_id,
+            )
+            # 评审 F1: accepted 与 job 同步落回执 —— 建账失败时不下发「已受理」承诺,
+            # 保持既有「accepted 在前、started 在后」的回执顺序(M4 单元断言口径)。
+            accepted_pos = len(items)
+            items.append(job_item)
+            if accepted_item is not None and job_item.get("cls") == "started":
+                items.insert(accepted_pos, accepted_item)
         logger.info(f"relocate | 迁移执行({len(req)} 个 hash -> {len(items)} 项): {self._summ(items)}")
         return items
 
@@ -2423,9 +2631,15 @@ class ExecMixin:
         verdict: dict,
         client: Any,
         origin: str = "unknown",
-        unit: Optional[ru.RelocateUnitPlan] = None
+        unit: Optional[ru.RelocateUnitPlan] = None,
+        deferred: Optional[List[TorrentRecord]] = None,
+        receipt_cmd_id: str = "",
     ) -> dict:
         """建账 + 暂停 + 下发搬迁(一步到位, 后续相位交任务线)
+
+        deferred(S2/S3): 同组摘出的未开始成员, 只落 job.plan[\"deferred\"] 随 state_file
+        持久, 不进 job.hashes; 本 job 成功终态时由 _flush_deferred 补发原生 setLocation。
+        receipt_cmd_id(F2): web 受理段 cmd_id 同捆进 plan, 终态补发沿 T4 两段回执出站面。
 
         S5 链式再迁移(D15): src 取**搬迁锚点根**(mover 账面经活跃 job 作用域解析到
         物理根, _physical_anchor), mover 优先选账面已在锚点根的成员(免经别名搬迁留下
@@ -2583,6 +2797,17 @@ class ExecMixin:
                 "link_kind": unit.link_kind,
                 "scope": scope,
                 "files": [[n, s] for n, s in facts.files],
+                # S3/F1/F2: 摘出的未开始成员随账持久; 不在 hashes 里但仍是本组成员
+                # (删链门豁免 union 与成功终态延后执行都读这一份)。
+                "deferred":
+                    [
+                        {
+                            "hash": r.hash,
+                            "target": target,
+                            "src": getattr(r, "save_path", "") or ""
+                        } for r in (deferred or ())
+                    ],
+                "deferred_receipt_ids": [str(receipt_cmd_id)] if str(receipt_cmd_id) else [],
             },
         )
         # ---- S1a 续迁即收官(D4/I1): 旧任务立即落只读历史, 链接工作整体移交本 job

@@ -3,6 +3,7 @@
 move-only 自 runtime.py 切出(计划 26-11-02-2342 §07 R5), 未改语义; 由根 runtime.py 组合进 WebUIRuntime。
 """
 import queue
+import re
 import secrets
 from typing import List, Optional
 
@@ -359,6 +360,57 @@ class CommandsMixin:
             "ts": self._clock.now(),
         }
 
+    def _merge_relocate_receipt_items(self, cmd_id: str, items: list) -> list:
+        """延后补发的增量合并(r2 F12): 同 cmd_id 旧明细按 hash 让位给新明细
+
+        只服务 `_probe_receipt_publish(merge=True)` 的延后成员两段补发 —— 同一 web 命令
+        含多个混合组时, 各组终态各自投一条, 消费侧必须把已落 truth.results 的其它组
+        明细带上, 且同 hash 的 accepted/probing 旧明细由 started 新明细替换。默认补发
+        不走本方法, T4 探测终态的 last-write-wins 语义不变。
+        """
+        prior = ((self.results.get(cmd_id) or {}).get("truth") or {})
+        prior_items = prior.get("results") if isinstance(prior, dict) else None
+        if not isinstance(prior_items, list) or not prior_items:
+            return list(items or [])
+
+        def hashes_of(it):
+            if not isinstance(it, dict):
+                return set()
+            return {str(h) for h in (it.get("hashes") or ())}
+
+        incoming = list(items or [])
+        incoming_hashes = set()
+        for it in incoming:
+            incoming_hashes.update(hashes_of(it))
+
+        def with_hashes(it, hashes):
+            """按 hash 粒度重建旧明细: 部分成功时仍 pending 的兄弟成员不能凭空消失"""
+            out = dict(it)
+            out["hashes"] = hashes
+            if out.get("cls") == "accepted":
+                out["notes"] = [
+                    re.sub(r"未开始种子\(\d+\s*个\)", f"未开始种子({len(hashes)} 个)", str(n)) for n in (out.get("notes") or ())
+                ]
+            return out
+
+        merged = []
+        for it in prior_items:
+            if not isinstance(it, dict):
+                merged.append(it)
+                continue
+            old = [str(h) for h in (it.get("hashes") or ())]
+            if not old:
+                merged.append(it)
+                continue
+            remaining = [h for h in old if h not in incoming_hashes]
+            if len(remaining) == len(old):
+                merged.append(it)
+            elif remaining:  # r3 F13: 混入一条 accepted 多 hash 时只摘已补发的, 留未完成的兄弟
+                merged.append(with_hashes(it, remaining))
+            # remaining 为空 = 整条旧明细已被本次补发取代, 不再保留
+        merged.extend(incoming)
+        return merged
+
     def drain_probe_receipts(self) -> None:
         """消费 relocate 出站面的探测终态补发(T4 补发段, 计划 26-11-10-2350 D8; 每轮排空一次)
 
@@ -395,7 +447,10 @@ class CommandsMixin:
                 self.set_result(cmd_id, "error", error)
                 logger.warning(f"WEB UI | relocate 探测终态补发(失败): {cmd_id}: {error}")
             else:
-                receipt(cmd_id, rec.get("items") or [], "整组迁移(探测结论自动续跑)")
+                items = list(rec.get("items") or [])
+                if rec.get("merge") is True:
+                    items = self._merge_relocate_receipt_items(cmd_id, items)
+                receipt(cmd_id, items, "整组迁移(探测结论自动续跑)")
 
     @staticmethod
     def _truth_landed(cmd: str, args: dict, truth: Optional[dict]) -> bool:

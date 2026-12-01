@@ -578,6 +578,9 @@ class LifecycleMixin:
         # 恢复确认账核对(issue 26-11-14-1744 (2)): 快照回流后核对 resume 成员回运行态,
         # 未回去的按退避补发(有界) —— 终态 job 也在扫, 四出口确认语义不漏口
         self._reconcile_resume_pending()
+        # 未开始种子延后清单续跑(计划 26-12-01-0425 S3): 成功终态账上残留的 deferred
+        # 跨轮补发原生 setLocation; 失败/撤销/接管账不扫(不制造部分成功部分失败)
+        self._recover_deferred()
 
     def _advance(self, job: RelocateJob) -> None:
         """按相位分派一步(S4 相位模型: 前段 moving/watching/moved + 收尾窗 armed/rewritten)"""

@@ -411,7 +411,10 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
     # 内部状态(interface guard P4 精神); defer_receipt 不复用(其 truth_pending 机制绑死
     # RESYNC_COMMANDS 的 cmd/args 真值查询面, 探测终态没有对应查询面), 真正复用的是
     # set_result 的同 id 覆盖语义(计划 §07 风险表「无通道则加最小补发通道(按命令 id 更新)」)。
-    # 出站面条目形状: {"cmd_id": str, "items": list(重放回执明细, 失败形态为空), "error": str}。
+    # 出站面条目形状: {"cmd_id": str, "items": list(重放回执明细, 失败形态为空),
+    # "error": str, "merge": bool}。merge=True 只给延后成员两段回执: 同 cmd_id 多组各自
+    # 补发时消费侧做增量合并(旧明细按 hash 让位给新明细), 不再 last-write-wins 丢组;
+    # 默认 False 保留 T4 探测终态既有覆盖语义。
 
     def probe_receipts_take(self) -> list:
         """排空式取走出站面全部待补发终态(webui 命令线消费单点); FIFO 序, 空面返回 []
@@ -424,19 +427,23 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
         self._probe_receipt_outbox.clear()
         return out
 
-    def _probe_receipt_publish(self, receipt_ids: Any, items: list, error: str = "") -> int:
+    def _probe_receipt_publish(self, receipt_ids: Any, items: list, error: str = "", merge: bool = False) -> int:
         """向出站面投递终态补发(verdict 消费面单点; 返回投递条数)
 
         receipt_ids 为空 = 规则路径/未绑 cmd_id 的意图: 零动作(规则路径回执形态不变)。
         items/error 由调用方定形: 正常重放带 items 且 error 空(表现层按明细出受理同款
         回执); 重放异常/防自环终止带 error 文案且 items 空(无明细可带, 不让「探测中」
-        回执冒充终态)。drop-oldest 由 deque(maxlen) 自带 —— 消费面缺失的病态堆积封顶
-        PROBE_RECEIPT_OUTBOX_MAX(64)。
+        回执冒充终态)。merge=True = 延后成员补发: 消费侧对同 cmd_id 既有 truth.results
+        做增量合并(同 hash 旧明细让位), 防同命令多组逐条补发互相覆盖(r2 F12); 默认
+        False 保留 T4 探测终态 last-write-wins 既有语义。drop-oldest 由 deque(maxlen)
+        自带 —— 消费面缺失的病态堆积封顶 PROBE_RECEIPT_OUTBOX_MAX(64)。
         """
         ids = self._probe_receipt_ids_as_list(receipt_ids)
         if not ids:
             return 0
         payload = {"items": list(items or []), "error": str(error or "")}
+        if merge:  # 只在增量合并补发时多带标记, 默认出站面形状不变(兼容性守阵)
+            payload["merge"] = True
         for rid in ids:
             self._probe_receipt_outbox.append({"cmd_id": rid, **payload})
         return len(ids)

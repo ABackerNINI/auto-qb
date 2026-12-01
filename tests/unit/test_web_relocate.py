@@ -60,6 +60,10 @@
 - test_web_relocate_probe_two_phase_full_chain: 两段回执全链 —— web 命令受理(warn + cmd_id
   绑进 pending 条目 receipt_ids) -> verdict 消费重放建账 -> 出站面 -> WebUIModule
   on_command_line 排空补发(同 cmd_id 二次写覆盖 warn 为 ok + notify 推两次 cmd 事件)
+- test_web_relocate_deferred_receipts_same_cmd_id_merge: r2 F12 —— 同 cmd_id 多组延后
+  补发逐批 drain 走增量合并, accepted 旧明细由 started 按 hash 替换, 各组不互相覆盖
+- test_web_relocate_deferred_partial_success_keeps_pending_sibling: r3 F13/F14 —— 一条
+  accepted 含多枚延后 hash 且仅部分补发时, 未成功兄弟按 hash 粒度保留, 不整条丢弃
 - test_web_relocate_probe_terminal_drain_error_and_defense: 补发段 error 形态与防御面 ——
   重放异常/防自环终止的 error 回执(items 空不冒充终态); 无 cmd_id 条目跳过; relocate
   缺位/无 probe_receipts_take 时零动作
@@ -1196,7 +1200,14 @@ def test_relocate_receipt_probing_acceptance_not_error(tmp_path, monkeypatch):
     rec = mgr.web.results["c-accept"]
     assert rec["status"] == "warn", rec
     assert "已受理" in rec["error"] and "同机探测进行中 1 项" in rec["error"], rec["error"]
-    assert rec["truth"]["summary"] == {"started": 0, "skip": 0, "confirm": 0, "blocked": 0, "probing": 1}, rec["truth"]
+    assert rec["truth"]["summary"] == {
+        "started": 0,
+        "skip": 0,
+        "confirm": 0,
+        "blocked": 0,
+        "probing": 1,
+        "accepted": 0
+    }, rec["truth"]
     # 探测中 + 真实闸门拒绝: 仍 warn 受理(受理是主事实), 文案带拒绝计数, 明细在 truth
     mgr._relocate_receipt("c-accept-mixed", [_probing_item(), blocked], "测试受理混合")
     rec2 = mgr.web.results["c-accept-mixed"]
@@ -1289,6 +1300,9 @@ def test_web_relocate_probe_two_phase_full_chain(tmp_path, monkeypatch):
     jobs = mod.active_jobs()
     assert len(jobs) == 1 and jobs[0].phase == PHASE_MOVING, "重放命中 passed 缓存续跑建账"
     assert mgr.web.results["c-full"]["status"] == "warn", "补发前回执仍是受理态"
+    # r3 F15 对照: T4 探测终态补发不带 merge 键, 保持 last-write-wins 出站面形状
+    raw = list(mod._probe_receipt_outbox)
+    assert raw and raw[0]["cmd_id"] == "c-full" and "merge" not in raw[0], raw
     # 补发段: 生产挂点 = WebUIModule.on_command_line(排空出站面 -> 同 cmd_id 二次写)
     mgr.host.get("webui").on_command_line()
     rec2 = mgr.web.results["c-full"]
@@ -1299,6 +1313,90 @@ def test_web_relocate_probe_two_phase_full_chain(tmp_path, monkeypatch):
     cmd_evs = [e for e in evs if e["type"] == "cmd" and e["payload"].get("cmd_id") == "c-full"]
     assert len(cmd_evs) >= 2, f"受理段与终态各推一次 cmd 事件(set_result notify): {len(cmd_evs)}"
     assert mod.probe_receipts_take() == [], "出站面已排空(不重复补发)"
+
+
+def test_web_relocate_deferred_receipts_same_cmd_id_merge(tmp_path, monkeypatch):
+    """r2 F12: 同 cmd_id 多组延后补发逐批 drain 走增量合并, accepted 由 started 按 hash 替换"""
+    pin_disk_usage(monkeypatch)
+    _stub_bprime_unavailable(monkeypatch)
+    mgr, _client, _src, _dst, _content, _files = relocate_env(tmp_path, file_count=2, data_dir=False)
+    mod = mgr.host.get("relocate")
+    cid = "c-deferred-multi"
+    # 受理态: HB 还停在 accepted(待其余成员搬迁成功)
+    mgr._relocate_receipt(
+        cid,
+        [{
+            "cls": "accepted",
+            "hashes": ["HB"],
+            "reasons": [],
+            "notes": ["待执行"]
+        }],
+        "批量受理",
+    )
+    assert mgr.web.results[cid]["truth"]["results"][0]["cls"] == "accepted"
+    # 两组先后终态补发, 各自 drain(模拟落在不同 tick): 旧组明细不得被后组覆盖
+    for h in ("HB", "HA"):
+        mod._probe_receipt_publish(
+            [cid],
+            [{
+                "cls": "started",
+                "hashes": [h],
+                "target": "R:/dst",
+                "reasons": [],
+                "notes": ["延后执行"]
+            }],
+            merge=True,
+        )
+        mgr.web.drain_probe_receipts()
+    rec = mgr.web.results[cid]
+    results = rec["truth"]["results"]
+    assert rec["status"] == "ok" and rec["truth"]["summary"]["started"] == 2, rec
+    assert {h for it in results for h in it.get("hashes", [])} == {"HA", "HB"}, results
+    assert all(it["cls"] == "started" for it in results), "accepted 旧明细必须让位, 不重复展示"
+    assert mod.probe_receipts_take() == []
+
+
+def test_web_relocate_deferred_partial_success_keeps_pending_sibling(tmp_path, monkeypatch):
+    """r3 F13/F14: 多 hash accepted 部分补发时, 未成功兄弟按 hash 粒度保留不整条丢"""
+    pin_disk_usage(monkeypatch)
+    _stub_bprime_unavailable(monkeypatch)
+    mgr, _client, _src, _dst, _content, _files = relocate_env(tmp_path, file_count=2, data_dir=False)
+    mod = mgr.host.get("relocate")
+    cid = "c-deferred-partial"
+    mgr._relocate_receipt(
+        cid,
+        [
+            {
+                "cls": "accepted",
+                "hashes": ["HB", "HC"],
+                "target": "R:/dst",
+                "reasons": [],
+                "notes": ["未开始种子(2 个): 已受理/待执行 —— 其余成员搬迁成功后原生改目录(无搬迁)"],
+            }
+        ],
+        "批量受理",
+    )
+    mod._probe_receipt_publish(
+        [cid],
+        [{
+            "cls": "started",
+            "hashes": ["HB"],
+            "target": "R:/dst",
+            "reasons": [],
+            "notes": ["延后执行"]
+        }],
+        merge=True,
+    )
+    mgr.web.drain_probe_receipts()
+    rec = mgr.web.results[cid]
+    results = rec["truth"]["results"]
+    pending = [it for it in results if it.get("cls") == "accepted"]
+    started = [it for it in results if it.get("cls") == "started"]
+    assert len(pending) == 1 and pending[0]["hashes"] == ["HC"], results
+    assert "未开始种子(1 个)" in " ".join(pending[0]["notes"]), pending
+    assert len(started) == 1 and started[0]["hashes"] == ["HB"], results
+    assert rec["truth"]["summary"]["accepted"] == 1, rec
+    assert rec["truth"]["summary"]["started"] == 1, rec
 
 
 def test_web_relocate_probe_terminal_drain_error_and_defense(tmp_path, monkeypatch):
@@ -1377,7 +1475,14 @@ def test_web_relocate_probe_split_group_terminal_maps_ok(tmp_path, monkeypatch):
     mgr.host.get("webui").on_command_line()
     rec = mgr.web.results["c-split"]
     assert rec["status"] == "ok", rec
-    assert rec["truth"]["summary"] == {"started": 1, "skip": 0, "confirm": 0, "blocked": 0, "probing": 1}, rec["truth"]
+    assert rec["truth"]["summary"] == {
+        "started": 1,
+        "skip": 0,
+        "confirm": 0,
+        "blocked": 0,
+        "probing": 1,
+        "accepted": 0
+    }, rec["truth"]
     assert "同机探测失败" not in rec["error"], "passed verdict 不得被折成探测失败文案"
 
 

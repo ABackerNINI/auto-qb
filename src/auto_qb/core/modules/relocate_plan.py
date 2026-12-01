@@ -321,11 +321,59 @@ class PlanMixin:
         return {ru._norm(f.name, fold_case=False): f.size for f in files}
 
     @staticmethod
+    def _progress_of(rec: Any) -> Optional[float]:
+        """进度读取单点: 缺失/空串/不可解析一律 None(不可判定), 不借默认 0.0
+
+        r3 F16 守阵暴露: 组内另一处 `float(... or 0.0)` 会对坏值抛 ValueError, 也把不可
+        判定误当 0。统一收口后 `_never_started_hashes` 保守不判未开始, GroupFacts 的
+        GATE_INCOMPLETE 循环按既有 `p is not None` 口径跳过不可判定成员。
+        """
+        raw = getattr(rec, "progress", None)
+        if raw is None or raw == "":
+            return None
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
     def _summ(items: List[dict]) -> str:
         counts = {"ok": 0, "confirm": 0, "blocked": 0}
         for it in items:
             counts[it.get("cls", "blocked")] = counts.get(it.get("cls", "blocked"), 0) + 1
         return f"ok {counts['ok']} / confirm {counts['confirm']} / blocked {counts['blocked']}"
+
+    def _never_started_hashes(self, records: List[TorrentRecord], client: Any, fa: FileAccess) -> Tuple[str, ...]:
+        """逐成员收集「从未开始下载」hash(计划 26-12-01-0425 S1; 只读, 不读 fastresume)
+
+        只对 progress==0 的成员付逐文件 stat 代价(进度缺失/不可判定、非 0 的完成/下载中
+        成员一律不判未开始, E2.2「账面完成但数据被挪走」照走 GATE_SOURCE_MISSING)。
+        判定本体收编于 ru.never_started_of 单点, 三态收集复用 _source_three_states
+        (原名 + .!qB 孪生全量 stat, unwanted 除外); 文件表读不到时保守不判。
+        """
+        out: List[str] = []
+        for rec in records:
+            progress = self._progress_of(rec)
+            if progress is None or progress != 0:
+                continue  # 不可判定/非 0: 不借默认值 0.0 绕过保守门(r2 F11)
+            fmap = self._file_map(rec, client)
+            names = [n for n in fmap if str(n or "")]
+            if not names:
+                continue
+            try:
+                unwanted = {
+                    ru._norm(str(f.name), fold_case=False)
+                    for f in rec.files(client) if getattr(f, "priority", 1) == 0
+                }
+            except Exception:  # noqa: BLE001 - 文件表读不到: 保守不判(与 _file_map 同口径)
+                unwanted = set()
+            declared = [n for n in names if n not in unwanted]
+            if not declared:
+                continue
+            missing, unknown, twins = _source_three_states(str(rec.save_path or ""), declared, unwanted, fa)
+            if ru.never_started_of(progress, declared, missing, unknown, twins):
+                out.append(rec.hash)
+        return tuple(out)
 
     def _group_facts(self, records: List[TorrentRecord], target: str, client: Any) -> GroupFacts:
         """收集一个组的只读事实(内容根归属/目标冲突/空间/同卷证明/能力/链接识别)"""
@@ -516,7 +564,7 @@ class PlanMixin:
             save_path=save_path,
             target=target,
             files=files,
-            progresses=tuple(float(getattr(r, "progress", 0.0) or 0.0) for r in records),
+            progresses=tuple(self._progress_of(r) for r in records),
             states=tuple(str(getattr(r, "state", "") or "") for r in records),
             content_root_exclusive=exclusive,
             misc_entries=tuple(misc),
@@ -546,6 +594,7 @@ class PlanMixin:
             auto_tmm_hashes=tuple(r.hash for r in records if bool(getattr(r, "auto_tmm", False))),
             source_missing_files=tuple(source_missing),
             source_unknown_files=tuple(source_unknown),
+            never_started_hashes=self._never_started_hashes(records, client, fa),
         )
 
     def _own_alias_hardlink(self, st: os.stat_result) -> bool:

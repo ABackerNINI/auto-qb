@@ -41,6 +41,12 @@ class MoveToAction(BaseAction):
                 return ActionResult.skip("已在目标位置(幂等)")
             if cls == "confirm":
                 return ActionResult.skip("目录别名需显式确认(该目录以后新增的种子也会落到新位置): 请走 WebUI 移动位置")
+            if cls == "accepted":
+                # 混合组摘出的未开始成员(计划 26-12-01-0425 S4/F2): 回执时只是已受理,
+                # 成功终态后才原生改目录。规则侧无交互/无两段回执绑定, 按「已受理」成功
+                # 口径返回, 不误报「被闸门拒绝」也不冒充 started。
+                return ActionResult.ok(f"未开始种子已受理/待执行({len(item.get('hashes') or ())} 个): "
+                                       "其余成员搬迁成功后原生改目录(无搬迁)")
             reason = ""
             for r in item.get("reasons") or []:
                 reason = r.get("text") or reason

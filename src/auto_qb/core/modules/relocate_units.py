@@ -109,6 +109,9 @@ __all__ = [
     # 路径纯函数与到位判定
     "at_dst",
     "all_at_dst",
+    "never_started_of",
+    "deferred_entries_of",
+    "deferred_hashes_of",
     "layout_of",
     # 别名单元计划与组闸门判定
     "RelocateUnitPlan",
@@ -410,6 +413,60 @@ def at_dst(save_path: str, dst: str, *, fold_case: bool = False) -> bool:
 def all_at_dst(save_paths: Iterable[str], dst: str, *, fold_case: bool = False) -> bool:
     """全组「到位判定」单点(逐成员 at_dst; 空集通过 —— 与执行侧 _all_at_dst 空转语义一致)"""
     return all(at_dst(sp, dst, fold_case=fold_case) for sp in (save_paths or ()))
+
+
+def never_started_of(
+    progress: Any,
+    declared_files: Iterable[str],
+    missing_files: Iterable[str],
+    unknown_files: Iterable[str] = (),
+    qb_temp_files: Iterable[str] = (),
+) -> bool:
+    """「从未开始下载」纯判定(计划 26-12-01-0425 S1, P1 实测排除 fastresume 判据)
+
+    判据 = progress 恰为 0 **且** 非 unwanted 的声明文件全量在源盘 stat miss —— 原名与
+    ``.!qB`` 孪生两条名字都不在(三态收集由 relocate_plan._source_three_states 单点完成,
+    本函数不触盘、不读 qB、不读 fastresume)。任一文件在盘 / 处于 .!qB 态 / 不可判定
+    ⇒ 不是未开始, 回落到整组迁移既有闸门(E2.2 账面完成但文件全 miss 仍走 GATE_SOURCE_MISSING)。
+    空声明文件表按 False 保守处理(读不到文件表不是「未开始」的证据)。
+    """
+    try:
+        p = float(progress)
+    except (TypeError, ValueError):
+        return False
+    if p != 0:
+        return False
+    declared = {str(n) for n in (declared_files or ()) if str(n or "")}
+    if not declared or unknown_files or qb_temp_files:
+        return False
+    return {str(n) for n in (missing_files or ())} == declared
+
+
+def deferred_entries_of(plan: Optional[dict]) -> tuple:
+    """job.plan[\"deferred\"] 的归一视图(延后执行清单, 计划 26-12-01-0425 S3)
+
+    形状: ({\"hash\": str, \"target\": str, \"src\": str}, ...) —— 坏条目逐条跳过。
+    随 job.plan 经 job_to_dict/job_from_dict 走 state.json, 跨轮持久; 不在 job.hashes
+    里但仍是本组成员(删链门豁免 F1 与终态补发 F2 都消费本视图)。
+    """
+    raw = (plan or {}).get("deferred")
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    out = []
+    for e in raw:
+        if not isinstance(e, dict):
+            continue
+        h = str(e.get("hash") or "").strip()
+        target = str(e.get("target") or "").strip()
+        if not h or not target:
+            continue
+        out.append({"hash": h, "target": target, "src": str(e.get("src") or "")})
+    return tuple(out)
+
+
+def deferred_hashes_of(plan: Optional[dict]) -> frozenset:
+    """延后执行成员的 hash 集(删链门成员豁免集合的 union 面, F1)"""
+    return frozenset(e["hash"] for e in deferred_entries_of(plan))
 
 
 def _join(save_path: str, rel: str) -> str:
@@ -875,6 +932,9 @@ class GroupFacts:
     # 「不可判定」两态; .!qB 孪生态并入 qb_temp_entries(复用既有 GATE_QB_TEMP, 不另造闸)
     source_missing_files: Tuple[str, ...] = ()  # 原名与 .!qB 孪生都不在(数据藏走 -> 零搬移假成功, E2.2)
     source_unknown_files: Tuple[str, ...] = ()  # exists 不可判定(容器映射 miss, D2 按 target_unknown 同款保守拒)
+    # 从未开始下载的成员 hash(计划 26-12-01-0425 S1): progress==0 且该成员全量声明文件
+    # 原名与 .!qB 孪生都 stat miss; 由 _group_facts 逐成员收集, 执行侧据此摘组。
+    never_started_hashes: Tuple[str, ...] = ()
 
 
 def _reason(gate: str, cls: str, text: str) -> dict:
