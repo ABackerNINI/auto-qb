@@ -13,11 +13,17 @@ r"""_tmp_bootstrap 自举的回归阵(计划 26-11-02-0657)。
 - test_idempotent_bootstrap_value_accepted: 继承的自举值幂等复用, 不重探测
 - test_lock_zombie_dual_condition: 僵尸判定 —— pid 死 / pid 活但 CreateTime 不符
 - test_retarget_cov_data_file: coverage 改 _filename 保后缀, combining 改 data_file, 未自举时 no-op
+- test_clean_stale_skips_entry_removed_between_is_dir_and_stat: is_dir 后 stat 前目录被并发删除, 跳过不抛
+- test_clean_stale_overlapping_cleaners_do_not_break_collection: 两个清理调用重叠, 后到者不抛异常
+- test_clean_stale_propagates_other_stat_errors: 权限等非 FileNotFoundError 仍上抛, 异常收口不过宽
 """
 from __future__ import annotations
 
 import os
 import re
+import shutil
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -147,3 +153,111 @@ def test_retarget_cov_data_file(tmp_path, monkeypatch):
     # 无覆盖率插件 / 未自举: 静默 no-op(不炸)
     monkeypatch.setattr(tb, "_INSTANCE_ROOT", None)
     tb.retarget_cov_data_file(_Config())
+
+
+def _stale_instance_dir(base: Path) -> Path:
+    """造一个符合清扫双条件的实例根: mtime 超阈值 + 名字内嵌已死 pid。"""
+    d = base / "deadbeef-99999999-abc123"
+    d.mkdir()
+    old = time.time() - (tb.CLEAN_AGE_HOURS + 1) * 3600
+    os.utime(d, (old, old))
+    return d
+
+
+def test_clean_stale_skips_entry_removed_between_is_dir_and_stat(tmp_path, monkeypatch):
+    """确定性竞态: is_dir 返回 True 后另一清理者删目录, stat 抛 FileNotFoundError 应被跳过。"""
+    base = tmp_path / "auto-qb-tests"
+    base.mkdir()
+    stale = _stale_instance_dir(base)
+    monkeypatch.setattr(tb, "_pid_alive", lambda pid: False)
+
+    real_is_dir, real_stat = Path.is_dir, Path.stat
+
+    def is_dir_before_race(self):
+        if self == stale:
+            return True  # 钉住 is_dir 的结果, 模拟检查已完成
+        return real_is_dir(self)
+
+    def stat_after_removal(self, *args, **kwargs):
+        if self == stale:
+            shutil.rmtree(self, ignore_errors=True)  # 另一清理者在窗口内删真实目录
+        return real_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir_before_race)
+    monkeypatch.setattr(Path, "stat", stat_after_removal)
+
+    assert tb._clean_stale(base) == []
+
+
+def test_clean_stale_overlapping_cleaners_do_not_break_collection(tmp_path, monkeypatch):
+    """两次并发清扫重叠: 先到者停在 stat 前, 后到者删掉同目录, 先到者恢复后不得抛异常。"""
+    base = tmp_path / "auto-qb-tests"
+    base.mkdir()
+    stale = _stale_instance_dir(base)
+    monkeypatch.setattr(tb, "_pid_alive", lambda pid: False)
+
+    at_stat = threading.Event()
+    let_go = threading.Event()
+    real_is_dir, real_stat = Path.is_dir, Path.stat
+    outcome: dict[str, object] = {}
+
+    def is_dir_stays_true(self):
+        if self == stale and not at_stat.is_set():
+            return True
+        return real_is_dir(self)
+
+    def stat_pauses_first_cleaner(self, *args, **kwargs):
+        if self == stale and threading.current_thread() is first:
+            at_stat.set()
+            assert let_go.wait(5), "first cleaner was never released"
+        return real_stat(self, *args, **kwargs)
+
+    def run_cleaner(key):
+        try:
+            outcome[key] = tb._clean_stale(base)
+        except BaseException as exc:  # 线程内异常不会自动让 pytest 失败, 显式带出来
+            outcome[key] = exc
+
+    monkeypatch.setattr(Path, "is_dir", is_dir_stays_true)
+    monkeypatch.setattr(Path, "stat", stat_pauses_first_cleaner)
+
+    first = threading.Thread(target=run_cleaner, args=("first", ))
+    first.start()
+    assert at_stat.wait(5), "first cleaner never reached stat"
+    second = threading.Thread(target=run_cleaner, args=("second", ))
+    second.start()
+    second.join(timeout=5)
+    assert not second.is_alive(), "second cleaner hung"
+    let_go.set()
+    first.join(timeout=5)
+    assert not first.is_alive(), "first cleaner hung"
+
+    assert not isinstance(outcome.get("first"), BaseException), outcome
+    assert outcome["first"] == []
+    assert outcome["second"] == [stale.name]
+
+
+def test_clean_stale_propagates_other_stat_errors(tmp_path, monkeypatch):
+    """异常收口只覆盖竞态: 权限等真实 OSError 仍上抛, 不被静默跳过。"""
+    base = tmp_path / "auto-qb-tests"
+    base.mkdir()
+    stale = _stale_instance_dir(base)
+    monkeypatch.setattr(tb, "_pid_alive", lambda pid: False)
+
+    real_is_dir, real_stat = Path.is_dir, Path.stat
+
+    def is_dir_before_error(self):
+        if self == stale:
+            return True
+        return real_is_dir(self)
+
+    def stat_denied(self, *args, **kwargs):
+        if self == stale:
+            raise PermissionError(f"denied: {self}")
+        return real_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir_before_error)
+    monkeypatch.setattr(Path, "stat", stat_denied)
+
+    with pytest.raises(PermissionError):
+        tb._clean_stale(base)

@@ -9,9 +9,9 @@
 <meta name="issue-stamp" content="26-11-29-1707">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="test-tmp-bootstrap-clean-stale-race">
-<meta name="doc-refs" content="memory-bank/testing/baselines/26-11-29-1722-tmp-bootstrap-clean-stale-race.md">
+<meta name="doc-refs" content="memory-bank/testing/baselines/26-11-29-1722-tmp-bootstrap-clean-stale-race.md, memory-bank/testing/baselines/26-12-01-2223-test-tmp-bootstrap-clean-stale-race.md">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="_clean_stale 并发清理过期实例目录可中断 pytest 收集">
 <meta name="issue-summary" content="is_dir 与 stat 之间存在未收口的 TOCTOU；多个 pytest 启动并发清理同一过期实例目录时，后到者可抛 FileNotFoundError 并导致收集失败。">
 <style>
@@ -84,14 +84,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· test</div>
+<div class="kicker">计划外问题（已修）· test</div>
 <h1>_clean_stale 并发清理过期实例目录可中断 pytest 收集</h1>
 <p class="lede">is_dir 与 stat 之间存在未收口的 TOCTOU；多个 pytest 启动并发清理同一过期实例目录时，后到者可抛 FileNotFoundError 并导致收集失败。</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-11-29-1707-test-tmp-bootstrap-clean-stale-race</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-11-29 17:07</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -152,11 +152,15 @@ WINDOW: _clean_stale is_dir returned True, concurrent remover deleted directory,
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-11-29 17:07 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-01 — 状态 Open → Done（kb.status）</li>
+</ul>
   <h3>复验</h3>
-  <p>2026-11-29 17:09 — 认领前确定性复验：仍复现 <code>FileNotFoundError</code>，证据见 §02。认领后应先重跑锚点，确认代码与现象仍在。</p>
+  <p>2026-11-29 17:09 — 认领前确定性复验：仍复现 <code>FileNotFoundError</code>，证据见 §02。</p>
+  <p>2026-12-01 22:23 — 修复前重跑新守阵：两条新用例红（目录在 <code>is_dir()</code> 与 <code>stat()</code> 之间被删后抛 <code>FileNotFoundError</code>），确认代码与现象仍在；修复后同文件全绿。</p>
   <h3>修复后补充</h3>
-  <p>尚未修复；本 issue 只入池，不含代码改动。修复后在此补充实际修法、验证方式与测试基线引用。</p>
+  <p><strong>实际修法（2026-12-01）：</strong><code>_clean_stale</code> 将逐条 <code>is_dir()</code> 与 <code>stat()</code> 放进按条目的 <code>try</code>，只捕获 <code>FileNotFoundError</code> 并跳过该实例根；权限等其它 <code>OSError</code> 不上收，仍按原样上抛。<code>shutil.rmtree(ignore_errors=True)</code> 与清扫双条件保持不变。</p>
+  <p><strong>守阵：</strong>新增三条确定性用例——窗口内删除、两次清理调用重叠（先到者恢复后不抛）、非竞态 <code>PermissionError</code> 仍上抛；同步测试文件头部「测试计划」清单。</p>
+  <p><strong>验证：</strong>修复前红验 2 failed / 8 passed；修复后 <code>test.full</code> 全绿，实测数字与覆盖率见 <code>memory-bank/testing/baselines/26-12-01-2223-test-tmp-bootstrap-clean-stale-race.md</code>。只读评审零发现，评审前置闸门绿。真机轨不适用：缺陷在测试基建的临时目录清扫，纯桩可验，不触碰 qB 真机或生产文件。</p>
 </section>
 
 <footer>

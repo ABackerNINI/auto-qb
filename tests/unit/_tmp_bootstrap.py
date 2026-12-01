@@ -172,9 +172,16 @@ def _clean_stale(base: Path) -> list[str]:
         return removed
     for d in entries:
         m = pat.match(d.name)
-        if not m or not d.is_dir():
+        if not m:
             continue
-        age_h = (now - d.stat().st_mtime) / 3600
+        try:
+            if not d.is_dir():
+                continue
+            age_h = (now - d.stat().st_mtime) / 3600
+        except FileNotFoundError:
+            # 并发清扫者已在 is_dir 与 stat 之间删掉该实例根; 跳过这一条目。
+            # 只收口竞态: 权限等其它 OSError 仍上抛, 不掩盖真实故障。
+            continue
         pid = int(m.group(1))
         if age_h >= CLEAN_AGE_HOURS and not _pid_alive(pid):
             shutil.rmtree(d, ignore_errors=True)
