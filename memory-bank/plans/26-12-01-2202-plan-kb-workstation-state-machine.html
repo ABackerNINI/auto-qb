@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>工位状态机改造: 建档/步骤/翻转/门禁一体化</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="kb-workstation-state-machine">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-01-2202">
+<meta name="doc-updated" content="26-12-01-2219">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-01-memory-bank-kb-workstation-state-machine.md">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: kb-workstation-state-machine</div>
+<h1>工位状态机改造: 建档/步骤/翻转/门禁一体化</h1>
+<p class="lede">本篇只回答: 如何把 plan / issue / task 的协作与 active-context 现算视图改成机器驱动的状态机，从结构上消灭「完成不翻 Done」与「漏建 task」，并覆盖五类典型工作流。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-01-2202 · <b>doc-updated</b> 26-12-01-2219 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令 + 四轮 grilling (D1-D23) + 本机取证(46 份档案/漂移守卫/五场景)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 新件只靠机器事实驱动状态，agent 无需记住「还要补建 task」「还要翻 Done」「还要写切片」。完成判据 = 机器区全部步骤 done + 终态证据 + 无 hold。</p>
+<ul>
+  <li><b>I1 同步建档</b>: <code>kb.new plan</code> / <code>kb.new issue</code> 原子生成同 topic 的 task 机器档案；计划可用 <code>--no-task "理由"</code> 显式豁免，理由进 meta。</li>
+  <li><b>I2 强关联</b>: 复用 <code>doc-topic</code> 单主键 + <code>doc-refs</code>/<code>Refs</code> 双向链；守卫强制一个 plan 恰一 task、一个 issue 恰一 task。</li>
+  <li><b>I3 机器唯一事实源</b>: 新 task 用 <code>.yaml</code>，存量 <code>.md</code> 冻结不迁；进度状态由 <code>kb.step</code> 写，写时追加 <code>events[]</code> 与 <code>checksum</code>，手改必红；非进度终态按词表域分口径: task 档案(四词表)只有 <code>Dropped</code> 走 <code>kb.status</code>，plan/issue HTML(五词表)的 <code>Dropped</code>/<code>Superseded</code> 仍走 <code>kb.status</code>。</li>
+  <li><b>I4 自动状态机</b>: 首步离开 open → plan/task/issue 自动 In Progress；全 done + 终态证据 → 自动 Done；hold 或 blocked 保持 In Progress。无显式 Done close 命令；非进度终态按 I3 的词表域走 <code>kb.status</code>，task 档案不写 <code>Superseded</code>。</li>
+  <li><b>I5 每次提交有事件</b>: 无记账类豁免；记账命令自身写 bookkeeping 事件。手工改动追不到事件即闸门红。</li>
+  <li><b>I6 开局视图零文件</b>: 不再建 active-context 实体切片；<code>kb.active</code> 每次扫描 task YAML / plan / issue 机器区与存量冻结切片，当场现算最近 N 天改动时间流(含 Done)，零写入。</li>
+</ul>
+<p class="aside">工位职责: issue = 要不要修/何时修(池) · plan = 怎么修/为什么(拍板后冻结) · task = 做到哪了(唯一滚动机器源) · report = 当时现场(出厂冻结) · active-context = 命令现算视图(无新实体文件，存量冻结只读)。文档主要给 agent 读，机器区优先于叙事。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+  <li><b>漏翻是结构问题</b>: 本机统计 46 份任务档案「子任务表全 Done、头部仍 In Progress」；例: <code>tasks/26-10-31-memory-bank-recurrence-tooling.md:3,38-44</code> 七步全 Done 状态仍 In Progress。</li>
+  <li><b>前次治理效果有限</b>: 10-16 词表守卫(<code>pitfalls/kb/doc-status-meta.md</code>)只拦非法值，不拦该翻没翻；11-01 状态漂移守卫把 D 档 46 条判成误报并默认折叠(<code>tasks/26-11-01-memory-bank-status-drift-guard.md:34,47</code>)。</li>
+  <li><b>计划与执行漂移</b>: <code>plans/26-11-17-0636</code> doc-status 仍 Open，但 R3 已写五项真机验收全达成；对应 task <code>26-11-15-backend-relocate-refactor.md:3,6</code> Summary 写「全专题闭合」状态仍 In Progress。</li>
+  <li><b>建档靠人记</b>: <code>kb.new plan</code> 与 <code>kb.new task</code> 是两条独立命令，立档阈值 #4 写在 skill 里但无机检；近期计划存在无对应档案的实例。</li>
+  <li><b>看板也靠人写</b>: active-context 切片四个手写 SLOT，<code>kb.wrap</code> 只机械追加 R 行；新会话开局要拼三四处才能知道最近状态。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>机器区 schema (新 task YAML)</h3>
+<p><code>topic</code> · <code>plan</code> · <code>issues[]</code> · <code>status</code> · <code>steps_provisional</code> · <code>steps[{id,state,evidence,updated}]</code> · <code>events[{time,command,step,from,to}]</code> · <code>hold</code> · <code>checksum</code>。step 状态词表: <code>open</code> / <code>done</code> / <code>blocked</code>(必带 reason)；档案状态沿用四词表。</p>
+<h3>关键机制</h3>
+<ul>
+  <li><b>建计划</b>: <code>kb.new plan --steps ...</code> 按 topic 复用已有 issue 的 task，按 step id 合并(保留已完成状态、追加新步骤)；issue 阶段 task 只有 verify 占位 + <code>steps_provisional: true</code>。</li>
+  <li><b>建 issue</b>: <code>kb.new issue</code> 同步建 task(占位步骤)；issue 保持 Open 直到 task 首步启动才自动翻 In Progress，取代「agent 不得自行认领」旧口径。</li>
+  <li><b>翻转</b>: <code>kb.step &lt;topic&gt; &lt;id&gt; &lt;state&gt;</code> 原子写 step + events + checksum，并级联 plan/issue 状态；<code>kb.state --check</code> 只读校验，<code>--fix</code> 仅供迁移期。</li>
+  <li><b>门禁</b>: <code>kb.state</code> 进 <code>kb.check</code> 与 <code>ship.commit</code>；本批改动必须追到至少一条 step/bookkeeping 事件，否则红。</li>
+  <li><b>派生视图</b>: <code>kb.active</code> 无实体文件，每次命令扫机器区 + 存量冻结切片现算时间流，状态标签齐全，Done 可见(新 bug 常从刚关闭的改动里发现)；<code>kb.wrap</code> 去掉切片写入，只更新 task 事件。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>批</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>P0</td><td>schema + 模板 + <code>kb.new plan/issue/task</code> 同步建档与步骤合并；存量 md 双格式读取兼容</td><td>新件零 SLOT 残留；旧件不受影响；kb.check 绿</td></tr>
+  <tr><td>P1</td><td><code>kb.step</code> / <code>kb.state</code> 命令、events/checksum、自动状态级联、hold/blocked；<code>kb.status</code> 保留终态入口(按词表域分口径)</td><td>手改机器区必红；自动翻转一条红绿双验；显式终态两条: task 档案 Dropped(四词表) 与 plan/issue HTML Superseded(五词表)</td></tr>
+  <tr><td>P2</td><td>认领链基数守卫 + <code>kb.active</code> 零文件扫描器；<code>kb.wrap</code> 去切片写入，存量切片冻结只读</td><td>kb.active 零写入；五场景事件流可从机器区重建；kb.docmap 绿</td></tr>
+  <tr><td>P3</td><td>指引改造: AGENTS.md(DoD 改为「只要有修改就 DoD」+ 黄金法则 7 认领口径 + 收尾 kb.wrap 切片句)、memory-bank/create-issue/code-review SKILL、commands 回执、doc-forms、PORTING.md</td><td>用 <code>rg 'Agent 不得自行认领|kb\.wrap.{0,4}切片'</code> 扫 AGENTS.md / create-issue SKILL / memory-bank SKILL / code-review SKILL / commands 回执 / doc-forms / PORTING.md 零命中(不用裸 grep 空结果当通过)；doc.drift / doc.caps / kb.check 绿</td></tr>
+  <tr><td>P4</td><td>可复用本地 git 工作场景测试(五场景) + 收录 task id</td><td>五场景全绿；负例(手改/漏事件/漏建档)全红</td></tr>
+  <tr><td>P5</td><td>rollout: 闸门接线、基线切片、评审与收尾；存量仅出清单不批量改</td><td>test.full 全绿(数字走 kb.baseline)；评审零 actionable</td></tr>
+</table>
+<p class="aside">五场景契约(P4 测试夹具逐条覆盖): ①计划→实施→提交 ②issue→计划→实施→提交(same topic 复用 task) ③issue→实施无计划→提交 ④无 issue/计划直接修→提交(闸门拦到先建 task) ⑤计划→实施→计划外 issue→提交(新 task 标 <code>hold: out-of-scope</code>，主 flow 不受影响)。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。D1-D23 已由四轮 grilling 拍板；实施中若出现新取舍，按范围守恒入池 issue 或另起计划，不在本件偷改。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论(摘要)</th></tr>
+  <tr><td>D1-D2</td><td>漏的是任务档案没建；前次治理 = 10-16 词表守卫 + 11-01 漂移守卫 D 档折叠</td></tr>
+  <tr><td>D3-D4</td><td>机器结构优先，不为「人读」妥协；自动翻 Done，不做显式 close 命令</td></tr>
+  <tr><td>D5-D8</td><td>新 task 用 .yaml 存量不动；步骤写状态即级联；终态 evidence 必填；hold/blocked 阻止误翻</td></tr>
+  <tr><td>D9-D12</td><td>新格式同目录 .yaml；issue 出生即建 task(改判)；issue 也自动管 In Progress(改认领口径)；active-context 改为命令现算(追加改判 D24)</td></tr>
+  <tr><td>D13-D16</td><td>认领 = 首步启动；步骤由计划定义；无档案提交由闸门硬拦；派生视图按最近事件时间流含 Done(改判)</td></tr>
+  <tr><td>D17-D20</td><td>完整 DoD(Review-Skip 已退役，无逃生)；步骤由计划直接写入 task YAML；无豁免每次提交有事件；events+checksum 防手改</td></tr>
+  <tr><td>D21-D23</td><td>步骤合并按 id 幂等；bookkeeping 事件替代纯文档豁免；checksum 与 events/状态一致性为机检单点</td></tr>
+  <tr><td>D24</td><td>追加改判(2026-12-01): active-context 不落实体文件，kb.active 纯命令扫描现算；存量切片冻结只读，本轮新建切片删除</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>双格式漂移</b>: 存量 md 冻结只读兼容；守卫按文件扩展名分派，不混写。</li>
+  <li><b>合并冲掉进度</b>: 按 step id 合并，已 done 步骤不被计划新定义覆盖；删除步骤需显式参数。</li>
+  <li><b>闸门写盘窗口</b>: 提交闸门保持只读；写盘只在 <code>kb.step</code>/记账命令内完成，避免暂存清单先算导致的漏提交。</li>
+  <li><b>issue 池膨胀</b>: 出生即建 task 会增加 Open 档案；派生视图只按事件时间流呈现，Open 建池是一次性事件。</li>
+  <li><b>存量切片兼容</b>: 新扫描器同时读冻结的旧切片与机器区；只读不写，避免遗留文件在迁移期成为第二个写点。</li>
+  <li><b>成本</b>: 完整 DoD 无免评通道；极小改动也走评审，接受该代价并以自动化减轻手工步骤。</li>
+  <li><b>存量债务</b>: <code>memory-bank/testing/flaky-ledger.md</code> 超 cap 9,144/8,000，本轮不动，另开会话清理。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-01-2202</span> 立版: 四轮 grilling D1-D23 收口 + 46 份档案取证 + 五场景契约 + 机器区 schema + 指引与测试计划。</li>
+  <li><span class="tag">R1 · 26-12-01-2219</span> R1(26-12-01-2217): 追加改判 D24——active-context 不落实体文件, kb.active 纯命令扫描现算, kb.wrap 去切片写入, 存量冻结只读; 同步 P2 验收判据与风险条目</li>
+</ul>
+
+</div>
+</body>
+</html>
