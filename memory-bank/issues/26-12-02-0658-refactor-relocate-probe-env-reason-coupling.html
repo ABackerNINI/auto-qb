@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>探测失败窗 env 分类依赖后端 reason 文案标记 · refactor · 计划外问题</title>
+<meta name="issue-slug" content="relocate-probe-env-reason-coupling">
+<meta name="issue-stamp" content="26-12-02-0658">
+<meta name="issue-type" content="refactor">
+<meta name="doc-topic" content="relocate-probe-env-reason-coupling">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-02-webui-relocate-probe-autocomplete.md, memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/tasks/26-12-02-relocate-probe-env-reason-coupling.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="探测失败窗 env 分类依赖后端 reason 文案标记">
+<meta name="issue-summary" content="前端按 reason 文案子串猜 env 分类, 后端改文案或 reason 码会静默退化成普通失败提示, 两层失败窗失效">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· refactor</div>
+<h1>探测失败窗 env 分类依赖后端 reason 文案标记</h1>
+<p class="lede">前端按 reason 文案子串猜 env 分类, 后端改文案或 reason 码会静默退化成普通失败提示, 两层失败窗失效</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-02-0658-refactor-relocate-probe-env-reason-coupling</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-02 06:58</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-02 实施 26-12-02-0054 计划 S4「失败窗两层分流」时定下的已知缺口：后端 <code>_relocate_receipt</code> 回执没有显式 env 字段，前端 <code>_relocateProbeFailClass(err)</code> 只能拿 reason 文案做子串匹配来分「部署/路径映射问题（env=False）」与「临时环境故障（env=True）」。当时按令未改后端文件，把这条记为未扩入本计划的残余风险（任务档案 26-12-02 R1）。</p>
+  <p>触发条件：任一探测失败终态到达前端、且后端 reason 文案或 reason 码发生变化（改字、换码、新增未覆盖的 reason）时；不依赖平台或特定配置。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">取证 2026-12-02 06:57，当前工作树（commit db20a182）。</p>
+<pre><code># drawer.js:755-770（前端按文案猜 env）
+_relocateProbeFailClass(err) {
+  const text = ...;  // 取回执 reason 文案
+  if ([
+    "read_proof_timeout", "write_mismatch", "write_proof_timeout",
+    ...
+  ].some(k =&gt; text.includes(k))) return "fs";
+  ...
+  return "env";
+}
+
+# commands_torrents.py:421-497（后端只给 msg/reason 文案与 summary 桶，无 env 字段）
+def _relocate_receipt(self, cmd_id, items, what, missing_msgs=None):
+    summary = {"started":0,"skip":0,"confirm":0,"blocked":0,"probing":0,"accepted":0}
+    ...
+    self._set_web_result(cmd_id, "warn", msg, truth={"results": items, "summary": summary})</code></pre>
+  <p>任务档案原文（26-12-02 R1）：「残余风险：env 分类靠后端 reason 文案标记（无显式字段）；SSE 断线期间终态会丢、探测中模态无超时兜底（刷新后丢弃仍属 D8 明示限制）。两项均未扩入本计划。」</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>后端改 reason 文案 / reason 码，或新增前端白名单未覆盖的失败 reason；文案未变时不触发。</td></tr>
+    <tr><td>影响范围</td><td>整组移动探测失败窗：两层信息架构（env 分类解释 + 「现在能否搬」三路径）静默退化为普通失败 toast，用户拿到的是泛化提示而非按 env 分流的可执行指引；不影响成功路径与自动完成。</td></tr>
+    <tr><td>严重度</td><td>中（指引退化、非数据损失；静默发生、静态守阵钉的是当前文案白名单，改文案后仍绿）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词 + 当时行号（取证 2026-12-02 06:57, commit db20a182）。</p>
+  <ul>
+    <li><code>src/auto_qb/webui/static/shared/drawer.js:755</code> · <code>_relocateProbeFailClass</code> · grep <code>read_proof_timeout</code> / <code>write_proof_timeout</code>（env 分类白名单）</li>
+    <li><code>src/auto_qb/webui/static/shared/drawer.js:772</code> · <code>_openRelocateProbeFailModal</code> · grep <code>relocate.assume_shared</code>（两路径指引渲染）</li>
+    <li><code>src/auto_qb/webui/commands_torrents.py:421</code> · <code>_relocate_receipt</code> · grep <code>summary["probing"]</code>（回执 truth 字段集，无 env）</li>
+    <li><code>tests/unit/test_webui_static_r4_drawer.py</code> · 静态守阵 · grep <code>_relocateProbeFailClass</code>（钉的是文案白名单，不钉字段契约）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">已定位：回执契约缺显式 env 字段，前端用文案子串代替结构化分类。任何后端文案/码变动都会破坏这个隐式契约，且静态守阵只钉白名单本身，不会在契约破裂时判红。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>方向：后端 <code>_relocate_receipt</code>（或探测失败项）在回执里带显式 env/失败类别字段（如 item 级 <code>probe_env</code> 或 truth.summary 的分类计数），前端改为读字段；文案只作兜底与展示。代价：需改后端回执面 + 前端消费点 + 静态守阵 + 一条「后端改文案后分类仍正确」的负例。另一档是接受文案耦合、把白名单与守阵收紧为「未命中即退回 env=True 指引」并补失败码枚举守阵，成本更低但仍靠文案。本 issue 未拍板，认领时再定。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-02 06:58 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-02-0658-refactor-relocate-probe-env-reason-coupling.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

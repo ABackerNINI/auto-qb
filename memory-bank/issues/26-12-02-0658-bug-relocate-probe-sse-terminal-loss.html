@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>SSE 断线期间探测中模态收不到终态且无超时兜底 · bug · 计划外问题</title>
+<meta name="issue-slug" content="relocate-probe-sse-terminal-loss">
+<meta name="issue-stamp" content="26-12-02-0658">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="relocate-probe-sse-terminal-loss">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-02-webui-relocate-probe-autocomplete.md, memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/tasks/26-12-02-relocate-probe-sse-terminal-loss.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="SSE 断线期间探测中模态收不到终态且无超时兜底">
+<meta name="issue-summary" content="探测中模态只消费 SSE cmd 事件的一次性分派, 断线期间终态丢失后前端停在探测中、无超时自救; 刷新后丢弃属 D8 已知限制不重复记">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>SSE 断线期间探测中模态收不到终态且无超时兜底</h1>
+<p class="lede">探测中模态只消费 SSE cmd 事件的一次性分派, 断线期间终态丢失后前端停在探测中、无超时自救; 刷新后丢弃属 D8 已知限制不重复记</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-02-0658-bug-relocate-probe-sse-terminal-loss</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-02 06:58</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-02 实施 26-12-02-0054 计划 S3「探测中模态 + cmd_id 晚到终态分派」后的已知缺口：前端探测中模态只靠 SSE <code>cmd</code> 事件的一次性待续分派收口，断线期间到达的终态回执没有消费者，模态无超时也没有轮询兜底，会一直停在「探测中」（spinner 转、确认钮禁用、只可取消）。按令未扩入本计划，记为残余风险（任务档案 26-12-02 R1）。</p>
+  <p>触发条件：探测受理后、终态到达前，SSE 连接断开（网络抖动 / 反代缓冲 / 浏览器暂停），且用户未刷新页面。刷新后丢弃属 26-11-22-1714 D8 明示限制，<b>不在本 issue 范围</b>。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">取证 2026-12-02 06:57，当前工作树（commit db20a182）。</p>
+<pre><code># commands.js:322-351（只认 SSE cmd 事件，一次性消费）
+if (!this._probeContinuations) this._probeContinuations = new Map();
+this._probeContinuations.set(cmdId, fn);
+...
+onCmdEvent(rec) {
+  if ((rec &amp;&amp; (rec.status === "ok" || rec.status === "error")) &amp;&amp; this._probeContinuations) {
+    const cont = this._probeContinuations.get(cid);
+    if (cont) { this._probeContinuations.delete(cid); ... }
+  }
+}
+
+# polling.js:82（唯一入口是 SSE 的 message 回调）
+try { this.onCmdEvent(JSON.parse((e &amp;&amp; e.data) || "{}")); } catch (_) { /* 坏帧忽略 */ }</code></pre>
+  <p>任务档案原文（26-12-02 R1）：「残余风险：env 分类靠后端 reason 文案标记（无显式字段）；SSE 断线期间终态会丢、探测中模态无超时兜底（刷新后丢弃仍属 D8 明示限制）。两项均未扩入本计划。」</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>探测在途期间 SSE 断线（未刷新页面）；探测耗时常态 ~1.3s、最坏 ~35s，窗口越小越不易撞上。</td></tr>
+    <tr><td>影响范围</td><td>整组移动探测中模态：停在 spinner、确认钮禁用、只能取消；用户看不到的终态包括建账成功和退 confirm 闸两种，可能误判为卡死。后端探测线程仍继续、终态按 D8 广播给所有端，数据面不受影响。</td></tr>
+    <tr><td>严重度</td><td>中（观感和可操作性受损；用户可取消或刷新后重新发起，无数据损失）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词 + 当时行号（取证 2026-12-02 06:57, commit db20a182）。</p>
+  <ul>
+    <li><code>src/auto_qb/webui/static/shared/commands.js:300</code> · <code>_probeContinuations</code> Map · grep <code>_probeContinuationRegister</code></li>
+    <li><code>src/auto_qb/webui/static/shared/commands.js:329</code> · <code>onCmdEvent</code> · grep <code>rec.status === "ok"</code>（晚到分派唯一入口）</li>
+    <li><code>src/auto_qb/webui/static/shared/polling.js:82</code> · SSE message 回调 · grep <code>this.onCmdEvent(JSON.parse</code></li>
+    <li><code>src/auto_qb/webui/static/shared/drawer.js:684</code> · <code>_relocateProbeTerminal</code> · grep <code>async _relocateProbeTerminal</code>（收口与二次确认回路）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">已定位：待续通道只挂在 SSE <code>cmd</code> 事件上，断线期间事件不达即无消费者；且模态没有超时/轮询兜底。刷新后丢弃是 D8 已拍板限制，本 issue 只针对「未刷新但断线」。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>方向：给待续通道加一条按 cmd_id 的兜底路径—— SSE 断线恢复后补一次同 cmd_id 终态查询，或对探测中模态加超时后提示「状态未知，请刷新或重新发起」并主动撤销待续（避免无限 spinner）。代价：前者要确认后端是否已有按 cmd_id 查回执的只读面（若无则改后端）；后者是纯前端但把「未知」显性化、不保证一定收口。两条都不推翻 D8「刷新后丢弃」。本 issue 未拍板，认领时再定。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-02 06:58 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-02-0658-bug-relocate-probe-sse-terminal-loss.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

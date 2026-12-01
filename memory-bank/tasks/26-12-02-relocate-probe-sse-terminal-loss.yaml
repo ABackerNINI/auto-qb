@@ -1,0 +1,14 @@
+topic: relocate-probe-sse-terminal-loss
+plan: ''
+issues:
+- memory-bank/issues/26-12-02-0658-bug-relocate-probe-sse-terminal-loss.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-02 06:58
+events: []
+hold: ''
+checksum: c069f926262477c90ad5c3d92e052a9e3957e575eef0f61e1614c144e49e5b45

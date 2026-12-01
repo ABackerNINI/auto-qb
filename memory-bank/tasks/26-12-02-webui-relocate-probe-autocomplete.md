@@ -5,7 +5,7 @@
 **Updated:** 2026-12-02
 **Summary:** 按 26-12-02-0054 计划实施整组移动探测结论自动完成、探测中反馈与两层失败分流
 **Topics:** webui-relocate-probe-autocomplete
-**Refs:** memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html, memory-bank/testing/baselines/26-12-02-0554-relocate-probe-autocomplete.md, memory-bank/testing/baselines/26-12-02-0628-relocate-probe-autocomplete-final.md
+**Refs:** memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html, memory-bank/testing/baselines/26-12-02-0554-relocate-probe-autocomplete.md, memory-bank/testing/baselines/26-12-02-0628-relocate-probe-autocomplete-final.md, memory-bank/issues/26-12-02-0658-refactor-relocate-probe-env-reason-coupling.html, memory-bank/issues/26-12-02-0658-bug-relocate-probe-sse-terminal-loss.html
 
 ## 本篇只回答
 
@@ -65,7 +65,7 @@
 - 后端 S1/S2 完成：pending 增轻量确认摘要（7 项字段），重放前重算比对，一致继承 confirm 自动完成，缺摘要/不一致/多组拆组退 confirm 闸；探测中回执文案同步校正。
 - 前端 S3/S4 完成：probing 哨兵 + 探测中模态（环形 spinner、确认钮禁用、取消保留）+ 晚到同 cmd_id 一次性分派 + 两层失败窗（env 分类解释 + 三路径）。
 - 验收：后端定向 33 条、前端定向 73 条由主会话独立复跑全绿；实施后全量闸门全绿（数字见本轮基线）。E2E 几何用例未改，真机未在本轮执行。
-- 残余风险：env 分类靠后端 reason 文案标记（无显式字段）；SSE 断线期间终态会丢、探测中模态无超时兜底（刷新后丢弃仍属 D8 明示限制）。两项均未扩入本计划。
+- 残余风险：env 分类靠后端 reason 文案标记（无显式字段）；SSE 断线期间终态会丢、探测中模态无超时兜底（刷新后丢弃仍属 D8 明示限制）。两项均未扩入本计划，已分别入池为 `26-12-02-0658-refactor-relocate-probe-env-reason-coupling`、`26-12-02-0658-bug-relocate-probe-sse-terminal-loss`（均 Open，待排期；认领链已双向补链）。
 
 ### R2 · 收尾回写 (2026-12-02)
 

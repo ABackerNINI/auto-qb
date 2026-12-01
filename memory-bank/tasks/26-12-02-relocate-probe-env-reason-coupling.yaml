@@ -1,0 +1,14 @@
+topic: relocate-probe-env-reason-coupling
+plan: ''
+issues:
+- memory-bank/issues/26-12-02-0658-refactor-relocate-probe-env-reason-coupling.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-02 06:58
+events: []
+hold: ''
+checksum: 10c55d277f356ca9b4fd973c5028a2800eff65470a97d870e6ec9e7a9bcd2177
