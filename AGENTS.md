@@ -77,7 +77,7 @@
 
 ## 提交/PR
 
-步骤与机检一律走task id。收到提交后:①收尾回写文档(DoD);②消息写进`.git/COMMIT_MSG_AI.txt`;③`ship.commit`:消息机检(误报逃生=msg_check_allow)+闸门+暂存+提交+内部同步(提交先行)+核ref+推Gitee全自动;结果行`提交成功 <hash>`;推送未完成补`ship.push`。`my-commit-flow.sync`只剩会话开工用途。
+步骤与机检一律走task id。收到提交后:①收尾回写文档(DoD);②消息写进`.git/COMMIT_MSG_AI.txt`;③`ship.commit`:消息机检(误报逃生=msg_check_allow)+闸门+暂存+提交+内部同步(提交先行)+核ref+推Gitee全自动;结果行`提交推送成功 <hash>`(提交+内联推送均已核验;未推送各出口仍报`提交成功 <hash>(未推送)`);推送未完成补`ship.push`。`my-commit-flow.sync`只剩会话开工用途。
 
 - 协作主线:日常在`develop`,以Gitee为准,交付与否只看Gitee;GitHub只作镜像、允许滞后,别用它判断进度。
 - 触发词口径:提交=commit+push一次走完;触发词只认提交/入库/推上去,继续/接着做/ok/你看着办不算。本条是提交口径的单点定义,优先于`memory-bank/`历史表述。

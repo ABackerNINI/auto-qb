@@ -16,7 +16,7 @@
   正常流程不会写出这种命令; 见于排障 / 绕行场景)。
 - **判别**: 结束符没被识别, 命令体读到 EOF, **push 被当成 heredoc 内容** ⇒ 提交成功但根本没推。
 - **处置**: 提交与推送**不手拼命令** —— 一律 `commands run ship.commit`; 推没推上只认它的结果行
-  (「提交成功 <hash>」; 带「(未推送)」才补 `ship.push`) —— **不要**提交后用 `git status -sb` 快照
+  (「提交推送成功 <hash>」= 已推; 「提交成功 <hash>(未推送)」才补 `ship.push`) —— **不要**提交后用 `git status -sb` 快照
   或手工 ls-remote 自查(快照本环境不可信, ls-remote 核对已内联进脚本; 见 [push.md](push.md) / [refs.md](refs.md))。
 
 ### 提交消息里的规模数字要在提交那一刻实测

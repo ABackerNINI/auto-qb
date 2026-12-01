@@ -1,6 +1,6 @@
 """零参数全量提交 + 闸门 + 同步 + 推送 —— 编排合一, 承接 v3(计划 26-09-28-0157)「沉默即成功」并升级到 v3.1。
 
-  结果行      → 提交成功 <hash>
+  结果行      → 提交推送成功 <hash>(提交 + 内联推送均已核验)
   步骤行(上面) → 本次"真发生了"的 HEAD 改写, 相邻两步首尾相接 **旧hash→新hash**:
                 同步: 远端领先 1 笔 · 本地领先 1 笔(分叉) → rebase 重放本地 1 笔 aa11bb22→bb22cc33
                 闸门复跑: 合流后闸门改了 2 个文件 → amend bb22cc33→cc33dd44
@@ -725,8 +725,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"推送未完成: {push_line} —— 补推: commands run ship.push")
     else:
         # run_push 内部同步可能又 rebase(竞态) → 以终值为准; 中间那次改写由它自己登记在步骤行里
+        # 只有走到这里的出口才可报「提交推送成功」—— 未推送的各出口仍如实写「提交成功 <hash>(未推送)」
         sha = git_run("rev-parse", "HEAD").stdout.strip()[:8]
-        emit(steps, f"提交成功 {sha}", extra=_reuse_extra())
+        emit(steps, f"提交推送成功 {sha}", extra=_reuse_extra())
     if warn_files:
         print(f"WARN: 已包含: {'、'.join(warn_files)} —— 确认是有意的")
     return 0

@@ -7,7 +7,7 @@
 - test_omitted_note_*                     子集提示按索引状态分组(issue 26-10-16-1523): 已暂存仍随整索引进本笔 / 未暂存不进本笔 / 示例截断且空组不列
 - test_message_default_path               约定消息路径 = <root>/.git/COMMIT_MSG_AI.txt
 - test_message_missing_fails_early        消息缺失 → 提交失败一行, 不碰 git 写操作
-- test_full_commit_push_one_line          全流程无合流 → 零步骤行, 结果独占一行「提交成功 <hash>」; 消息文件消费即删
+- test_full_commit_push_one_line          全流程无合流 → 零步骤行, 结果独占一行「提交推送成功 <hash>」; 消息文件消费即删
 - test_staged_delete_skips_add            已暂存的删除: 逐路径 add 不再撞 pathspec 落空(issue 26-09-28-0128)
 - test_unstaged_delete_uses_rm_cached     未暂存的删除: 工作区无而索引有 → rm --cached 登记删除(issue 26-09-28-0128)
 - test_subset_note_matches_committed_content  真仓: 子集提示与提交面逐条对齐(已暂存组真在 HEAD, 未暂存组真不在; issue 26-10-16-1523)
@@ -467,7 +467,7 @@ def test_message_review_autofix_commits(repo, monkeypatch, capsys):
     msg = _write_msg(repo, "\ufeff✨\u00a0测试")  # BOM + 承接位 NBSP: 两处骨架位自动修
     rc = commit_mod.main([])
     out = capsys.readouterr().out
-    assert rc == 0 and "提交成功" in out
+    assert rc == 0 and "提交推送成功" in out
     assert out.count("已自动修正") == 2  # 修必留痕
     assert not msg.exists()  # 照常消费即删
     assert _git(repo, "log", "-1", "--format=%B") == "✨ 测试"  # HEAD 消息已归一
@@ -480,7 +480,7 @@ def test_message_allow_escape(repo, monkeypatch, capsys):
     monkeypatch.setattr(commit_mod, "load_config", lambda: (dict(_CFG_ALLOW), PKG / ".my-commit-flow.toml"))
     rc = commit_mod.main([])
     out = capsys.readouterr().out
-    assert rc == 0 and "提交成功" in out and "机检" not in out  # 放行 = 静默, 配置文件本身就是记录
+    assert rc == 0 and "提交推送成功" in out and "机检" not in out  # 放行 = 静默, 配置文件本身就是记录
 
 
 # ------------------------------------------------------------------ 真实仓库路径
@@ -509,7 +509,7 @@ def test_full_commit_push_one_line(repo, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert rc == 0
     # 一路无合流 = 没有任何 HEAD 改写 = 零步骤行, 结果独占一行(v3.1 的「没发生的不报」)
-    assert re.fullmatch(r"提交成功 [0-9a-f]{8}\n", out), f"无步骤时必须仍是一行, 实际: {out!r}"
+    assert re.fullmatch(r"提交推送成功 [0-9a-f]{8}\n", out), f"无步骤时必须仍是一行, 实际: {out!r}"
     assert not msg.exists()  # 消费即删: 提交落稳后不残留旧消息
 
 
@@ -521,7 +521,7 @@ def test_staged_delete_skips_add(repo, monkeypatch, capsys):
     msg = _write_msg(repo)
     rc = commit_mod.main([])
     out = capsys.readouterr().out
-    assert rc == 0 and "提交成功" in out
+    assert rc == 0 and "提交推送成功" in out
     assert not msg.exists()
     assert _git(repo, "show", "--stat", "--name-status", "HEAD").count("D") >= 1  # 删除真的进了提交
 
@@ -534,7 +534,7 @@ def test_unstaged_delete_uses_rm_cached(repo, monkeypatch, capsys):
     msg = _write_msg(repo)
     rc = commit_mod.main([])
     out = capsys.readouterr().out
-    assert rc == 0 and "提交成功" in out
+    assert rc == 0 and "提交推送成功" in out
     assert not msg.exists()
     assert _git(repo, "show", "--stat", "--name-status", "HEAD").count("D") >= 1  # 删除经 rm --cached 进了提交
 
@@ -609,8 +609,8 @@ def test_remote_moved_rebases_before_push(repo, tmp_path, monkeypatch, capsys):
     rc = commit_mod.main([])  # run_sync 不替身 —— 真跑(fetch + 提交后 rebase)
     out = capsys.readouterr().out
     assert rc == 0
-    m = re.fullmatch(r"提交成功 ([0-9a-f]{8})", _result(out))
-    assert m, f"结果行必须是「提交成功 <hash>」, 实际: {out!r}"
+    m = re.fullmatch(r"提交推送成功 ([0-9a-f]{8})", _result(out))
+    assert m, f"结果行必须是「提交推送成功 <hash>」, 实际: {out!r}"
     # rebase 改写了 HEAD: 上面必须有一行把旧 hash 接到新 hash 的痕迹 —— 否则结果行就是黑箱
     assert re.search(rf"→ rebase 重放本地 1 笔 [0-9a-f]{{8}}→{m.group(1)}", out), out
     assert _git(repo, "rev-parse", "HEAD").startswith(m.group(1))  # 成功行报的是 rebase 后的真值
@@ -656,7 +656,7 @@ def test_post_rebase_gates_rerun_on_diverge(repo, tmp_path, monkeypatch, capsys)
     _push_remote_commit(repo, tmp_path, "b.txt", "b\n")
     rc = commit_mod.main([])
     out = capsys.readouterr().out
-    assert rc == 0 and _result(out).startswith("提交成功 ")
+    assert rc == 0 and _result(out).startswith("提交推送成功 ")
     assert len(calls) == 2  # 提交前一轮 + 合流后复跑一轮
     assert calls[0] == calls[1] == ["x.txt"]
 
@@ -703,7 +703,7 @@ def test_post_rebase_gate_dirty_amends(repo, tmp_path, monkeypatch, capsys):
     _push_remote_commit(repo, tmp_path, "b.txt", "b\n")
     rc = commit_mod.main([])
     out = capsys.readouterr().out
-    assert rc == 0 and _result(out).startswith("提交成功 ")
+    assert rc == 0 and _result(out).startswith("提交推送成功 ")
     remote_tip = _git(repo, "ls-remote", "origin", "develop").split()[0]
     assert _git(repo, "rev-list", "--count", f"{remote_tip}..HEAD") == "1"  # 仍只有一个本地提交
     assert "formatted" in _git(repo, "show", "HEAD:x.txt")  # 闸门改动折进了 tip
@@ -931,7 +931,7 @@ def test_review_boundary_silent_when_remote_all_bookkeeping(repo, tmp_path, monk
     _push_remote_commit(repo, tmp_path, "memory-bank/tasks/26-11-07-x.md", "note\n")
     assert commit_mod.main([]) == 0
     out = capsys.readouterr().out
-    assert _result(out).startswith("提交成功 ")
+    assert _result(out).startswith("提交推送成功 ")
     assert "评审边界" not in out, out
 
 
@@ -1282,7 +1282,7 @@ def test_commit_reuses_same_tree_gate(repo, monkeypatch, capsys):
     assert commit_mod.main(["--no-push"]) == 0  # 树不变再跑: 凭据命中
     out = capsys.readouterr().out
     assert len(calls) == 1  # 第二次 run_gates 替身未被调用
-    assert "闸门复用 1 条" in out and _result(out).startswith("提交成功 ")  # 结果行仍是末行
+    assert "闸门复用 1 条" in out and _result(out).startswith("提交成功 ")  # --no-push: 结果行仍报未推送
 
 
 def test_commit_no_gate_reuse_forces(repo, monkeypatch, capsys):
@@ -1318,4 +1318,4 @@ def test_post_rebase_rerun_also_reuses(repo, tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert len(calls) == 1  # 提交前真跑一轮; 合流后复跑复用, 不再调 run_gates
     assert calls[0] == ["src/a.py"]
-    assert "闸门复用 1 条" in out and _result(out).startswith("提交成功 ")
+    assert "闸门复用 1 条" in out and _result(out).startswith("提交推送成功 ")
