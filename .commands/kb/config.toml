@@ -1,6 +1,6 @@
 [pack]
 name      = "kb"
-when      = "知识库：索引重建 / 会话切片 / 只校验不写"
+when      = "知识库：索引重建 / 机器区记账 / 零写入现算 / 只校验不写"
 confirmed = true
 
 [tasks."kb.index"]
@@ -69,7 +69,7 @@ note    = "stream 前台长跑: 输出直连终端(timeout 不生效), Ctrl-C �
 
 [tasks."kb.new"]
 run     = ["python <skill-dir:memory-bank>/scripts/new_doc.py <args>"]
-when    = "新建计划/任务档案/issue: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT/索引全派生; issue 零 SLOT, 切片走 kb.wrap)"
+when    = "新建计划/任务档案/issue: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT/索引全派生; issue 零 SLOT, 默认同步建同 topic task YAML)"
 note    = "传参统一(issue 26-11-08-1131): 专题主键位置参数与 --topic 两形态全族等价, 跨族套形态不再 rc=1; 非 issue 族同给异值即拒, issue 缺位置时 --topic 兼作 slug、位置给足时 --topic 仍是 doc-topic 覆盖; 建后必填 SLOT(守卫拦残留); issue 族 2026-11-07 收编(计划 26-11-07-0549 W3, new_issue.py 退役): slug 位置参数 + --type/--title/--summary 必填, --tier/--module/--reporter/--topic 可选, 出厂恒 Open(翻状态走 kb.status), 模板零 SLOT 按档位填正文; --refs 走 D4 双向补链(2026-10-17 P2: 目标件自动反向声明, 只动元数据行, 幂等); 目标已存在即 rc=1; 档案撞名按 slug 查重(.md 与 .yaml 双格式, 跨 clone 范围单点在 skill 配置 config/project.toml 的 [siblings] tasks_dirs, 2026-11-17 S1 配置化); P0 机器区(计划 26-12-01-2202): plan 默认原子建同 topic task YAML(--steps id1,id2 定义步骤; 同 topic 已存在按 step id 合并、保留已完成), --no-task '理由' 把显式豁免写进计划 meta doc-task-waiver; issue 无条件建带 verify 占位步骤的 task YAML(steps_provisional: true); task 新建默认 .yaml --legacy-md 显式走冻结的 .md 模板; schema/合并/checksum 单点在 memory-bank skill scripts/task_yaml.py"
 timeout = 60
 
@@ -94,13 +94,13 @@ timeout = 60
 [tasks."kb.status"]
 run     = ["python <skill-dir:memory-bank>/scripts/flip_status.py <args>"]
 when    = "翻转文档状态 (计划/报告 doc-status 5 词表 · 档案 **Status:** 4 词表 · issue 徽标+meta 两处): 词表校验/抬时间戳全派生, 终态带提醒"
-note    = "词表单点 import(_common), 别凭记忆写 —— 词表纪律的活体校验挂 kb.docmap(gen_doc_map --check, 见 pitfalls/kb/doc-status-meta.md); 切片一律拒绝并指路 kb.wrap; issue 已收编(2026-11-07 W4, 计划 26-11-07-0549): badge+meta 两处一起改+追加状态日志行; 同状态翻转幂等(不抬时间戳不追加日志行); 路径三形态(绝对/仓库根相对/mb 相对)都认; 输出带「机械 0」收录断言; 2026-11-08 重构起不再重建索引(改面四族 _index 已退役, D4/D5)"
+note    = "词表单点 import(_common), 别凭记忆写 —— 词表纪律的活体校验挂 kb.docmap(gen_doc_map --check, 见 pitfalls/kb/doc-status-meta.md); 存量切片冻结只读, 一律拒绝改切片; issue 的 Open/In Progress/Done 由 task 机器区派生, 本命令只走 Dropped/Superseded 终态; issue 已收编(2026-11-07 W4, 计划 26-11-07-0549): badge+meta 两处一起改+追加状态日志行; 同状态翻转幂等(不抬时间戳不追加日志行); 路径三形态(绝对/仓库根相对/mb 相对)都认; 输出带「机械 0」收录断言; 2026-11-08 重构起不再重建索引(改面四族 _index 已退役, D4/D5)"
 timeout = 60
 
 [tasks."kb.bump"]
 run     = ["python <skill-dir:memory-bank>/scripts/bump_doc.py <args>"]
-when    = "文档改版一次落盘: HTML 抬 doc-updated + 变更记录追加 R 行 / 档案抬 Updated / 切片抬最后活动 (note 随参数带入, 不再开一次编辑)"
-note    = "R 行编号 = 段内最大 + 1(只追加, 已有行零触碰; note 自动 HTML 转义); 报告多数无变更记录段 —— 缺段即 fail-fast 指路, 不猜位置硬塞; 进度日志追加仍是 kb.wrap 的活; 输出带「机械 0」收录断言; 2026-11-08 重构起不再重建索引(改面四族 _index 已退役, D4/D5)"
+when    = "文档改版一次落盘: HTML 抬 doc-updated + 变更记录追加 R 行 / 档案抬 Updated (note 随参数带入, 不再开一次编辑); 存量切片冻结, 不用来抬活动"
+note    = "R 行编号 = 段内最大 + 1(只追加, 已有行零触碰; note 自动 HTML 转义); 报告多数无变更记录段 —— 缺段即 fail-fast 指路, 不猜位置硬塞; 进度由 kb.step 写 task 机器区, kb.wrap 只写 task 事件(不改切片/存量档案); 输出带「机械 0」收录断言; 2026-11-08 重构起不再重建索引(改面四族 _index 已退役, D4/D5)"
 timeout = 60
 
 [tasks."kb.wrap"]

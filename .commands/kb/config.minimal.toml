@@ -18,7 +18,7 @@
 
 [pack]
 name      = "kb"
-when      = "知识库: 索引重建 / 会话切片 / 只校验不写"
+when      = "知识库: 索引重建 / 机器区记账 / 零写入现算 / 只校验不写"
 confirmed = true
 
 [tasks."kb.index"]
@@ -44,7 +44,7 @@ note    = "--check 只校验不写; 要在回写代码之后跑, 否则改到一
 [tasks."kb.active"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
 timeout = 60
-when    = "看会话滚动状态(在办专题切片, 按最后活动倒序)"
+when    = "看最近变更时间流(task 事件/状态含 Done + plan/issue 状态戳 + 冻结切片, 零写入现算)"
 note    = "只打印不写文件; <args> 可传 --all / -n N 全量或改条数、--check 只校验(已挂进 kb.check)"
 
 [tasks."kb.baseline"]
@@ -61,25 +61,25 @@ note    = "KB 内任何日期(文件名前缀 / 元数据 / 正文)一律取自�
 
 [tasks."kb.new"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/new_doc.py <args>"]
-when    = "新建计划/任务档案/issue/坑档/基线切片: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT 全派生)"
+when    = "新建计划/任务档案/issue/坑档/基线切片: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT 全派生; 计划/issue 默认同步建同 topic task YAML)"
 note    = "建后必填 SLOT(守卫拦残留); 目标已存在即 rc=1; <args> 形态见 skill SKILL.md 与 doc-forms 数据件的「创建/更新方式」节"
 timeout = 60
 
 [tasks."kb.wrap"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/wrap_session.py <args>"]
-when    = "收尾机械面: 抬切片最后活动 + 追加变更记录行 / 同专题档案 Updated + 进度日志日期行"
-note    = "只做机械面(蒸馏与判断仍是 agent 的活); 切片不存在则按模板建"
+when    = "收尾机器区记账: 给同 topic task YAML 追加事件+checksum(不建/不抬切片, 存量冻结只读)"
+note    = "不建/不抬切片、不改存量 .md; 最近改动看 kb.active(零写入现算); 同 did 幂等"
 timeout = 60
 
 [tasks."kb.status"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/flip_status.py <args>"]
 when    = "翻转文档状态(词表校验 / 抬时间戳全派生, 终态带提醒)"
-note    = "词表单点 import(_common), 别凭记忆写; 切片一律拒绝并指路 kb.wrap; 同状态翻转幂等"
+note    = "词表单点 import(_common), 别凭记忆写; 存量切片冻结只读, 一律拒绝改切片; 进度态机器派生; 同状态翻转幂等"
 timeout = 60
 
 [tasks."kb.bump"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/bump_doc.py <args>"]
-when    = "文档改版一次落盘: HTML 抬 doc-updated + 变更记录追加行 / 档案抬 Updated / 切片抬最后活动"
+when    = "文档改版一次落盘: HTML 抬 doc-updated + 变更记录追加行 / 档案抬 Updated; 存量切片冻结, 不用来抬活动"
 note    = "变更记录编号 = 段内最大 + 1(只追加, 已有行零触碰); 缺变更记录段即 fail-fast 指路, 不猜位置硬塞"
 timeout = 60
 

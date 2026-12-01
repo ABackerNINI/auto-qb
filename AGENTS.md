@@ -21,7 +21,7 @@
 
 - 开始:①先同步(硬性,问答/只读轮次也必须)——`my-commit-flow.sync`,结果行`已同步 <hash>`贴进回复,失败照失败行处置重跑;禁止在落后分支上工作。只读评审子代理豁免,可写子代理不豁免。②`kb.active`看滚动状态。
 - 建件与改版:一律命令化(`kb.new`/`kb.status`/`kb.bump`/`kb.wrap`),派生面零手写;族清单见`memory-bank/conventions/doc-forms.md`「创建/更新方式」。
-- 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD:`kb.wrap`切片;达阈值`kb.new task`立档;事实回写`memory-bank/`与根README;`test.full`+新基线切片(数字实测);新坑写进`pitfalls/<类>/<主题>.md`并重跑`kb.index`;踩到已记坑则该条`复发`+1并写没命中原因。
+- 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD(只要有修改就DoD,Review-Skip已退役无免评通道、无记账豁免):`kb.wrap`只给同topic task YAML追加事件+checksum,不建/不抬切片;达阈值`kb.new task`立档;事实回写`memory-bank/`与根README;`test.full`+新基线切片(数字实测);新坑写进`pitfalls/<类>/<主题>.md`并重跑`kb.index`;踩到已记坑则该条`复发`+1并写没命中原因。最近改动看`kb.active`(纯命令现算时间流,零写入)。
 - 冲突裁决:代码>`memory-bank/`>根`README.md`>`想法.md`;漂移以代码为准并回写。
 - 沟通与报告:把话说直白,少用引用/锚点。
 
@@ -44,7 +44,7 @@
 4. fail-fast:配置在`config.validate_config`全量校验聚合报错,之后代码假定其正确;新配置键必须进validate_config并同步`src/auto_qb/config/schema/`(守卫测试会查)。
 5. 单一写线程:只有主循环线程改任务队列结构与state_file;不引入绕开该假设的并发代码。
 6. 范围守恒:计划外缺陷一行都不改,入池`memory-bank/issues/`(create-issue skill);该不该现在修见scope-guard skill。
-7. 请求边界:先判问答/只读还是执行任务——问答只在回复作答,不入池/立档/出计划/改文件/commit push;继续/你看着办不构成授权,①新建文件②入池issue③认领issue④commit/push逐项显式确认;开工同步不受本条豁免。反面案例见pitfalls/kb/request-boundary.md。
+7. 请求边界:先判问答/只读还是执行任务——问答只在回复作答,不入池/立档/出计划/改文件/commit push;继续/你看着办不构成授权,①新建文件②入池issue③commit/push逐项显式确认;开工同步不受本条豁免。认领口径:issue保持Open不动,task首步启动才机器派生自动In Progress,无需agent认领动作。反面案例见pitfalls/kb/request-boundary.md。
 
 ## 红线(生产文件,禁止改动/提交)
 

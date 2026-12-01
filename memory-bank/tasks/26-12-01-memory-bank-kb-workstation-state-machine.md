@@ -39,7 +39,7 @@
 | P0 | schema + 模板 + kb.new 同步建档/步骤合并 + 双格式兼容 | Done |
 | P1 | kb.step / kb.state + events/checksum + 自动状态级联 + hold/blocked | Done |
 | P2 | 认领链基数守卫 + kb.active 零文件扫描器 + kb.wrap 去切片写入(存量冻结只读) | Done |
-| P3 | 指引改造(AGENTS.md / SKILL / 命令回执 / doc-forms / PORTING) | Open |
+| P3 | 指引改造(AGENTS.md / SKILL / 命令回执 / doc-forms / PORTING) | Done |
 | P4 | 五场景本地 git 工作场景可复用测试 + 收录 task id | Open |
 | P5 | 闸门接线 / 基线切片 / 评审 / 收尾 | Open |
 
@@ -78,3 +78,9 @@
 - `kb.wrap` 去掉切片与 `.md` 写路径: 只追加 task 事件并重算 checksum，存量档案逐字节冻结；手改 checksum、空 did、写盘失败三条拒绝路径 rc=1 且零半文件。
 - 评审三轮共 7 条过检发现全修完(r1 六条 / r2 F7 真实日志正则 / r3 正确·安全·测试缺口三面零发现)。终轮 reviewer 回话因网络中断丢失但磁盘产物已齐，主会话按磁盘补交测试缺口面空集、外部锚 post 复验 PASS 后 ingest，计数 `修 7 / 入池 0 / 检 7/7 / 轮 3`。
 - 验证: 定向 109 绿、`test.full` 全量绿(数字见 kb.baseline 新切片 26-12-02-0510)、`kb.docmap` / `kb.check` / `doc.caps` 全绿(两项存量债务只告警)；摩擦与绕路续记见 `tmp-analysis/kb-workstation-friction.md`。
+
+### R4 · P3 实施与收口 (2026-12-02 05:55)
+
+- 指引口径改造落地 11 份文件: AGENTS.md(DoD「只要有修改就 DoD」+ 机器派生认领 + kb.wrap 只写 task 事件)、create-issue/memory-bank/code-review 三份 SKILL 与 PORTING、kb 包 config.toml 与 minimal 模板、两份 doc-forms；`rg` 扫旧口径零命中。
+- 两轮评审共 3 条过检发现全修完: 主要一条是「无记账豁免」与提交闸门 0 行静默窗的口径冲突 —— 指引改为「流程义务 = 完整 DoD，机械短路 = 0 行无 trailer 静默放行，纯记账 0 行批别写 Review trailer 触发全链」；另两条清掉残留的「可评行数」判据与给新 `.yaml` 误指 `Summary` 字段。终轮三面零发现，计数 `修 3 / 入池 0 / 检 3/3 / 轮 2`。
+- 验证: 定向 91 绿、`test.full` 全量绿(数字见 kb.baseline 新切片 26-12-02-0555)、`ship.gate` / `doc.drift` / `doc.caps` / `kb.docmap` / `kb.check` 全绿(两项存量债务只告警)；摩擦与绕路续记见 `tmp-analysis/kb-workstation-friction.md`。

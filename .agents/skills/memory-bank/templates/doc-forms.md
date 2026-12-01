@@ -19,7 +19,7 @@ TODO: 工位语义固定, 只有「目录」列按本项目实际落位改; 载�
 | issue | 要不要修、什么时候修 | TODO: memory-bank/issues/ | HTML | 终态即冻结 | 优先级与排期 |
 | plan | 怎么修、为什么这么修 | TODO: memory-bank/plans/ | HTML | **拍板后冻结** | 方案与取舍 |
 | report | 当时现场是什么样 | TODO: memory-bank/reports/ | HTML | 出厂即冻结 | 证据快照 |
-| task | 实际怎么修、做到哪了 | TODO: memory-bank/tasks/ | Markdown | **唯一滚动更新** | 执行与验证数字 |
+| task | 实际怎么修、做到哪了 | TODO: memory-bank/tasks/ | Markdown(存量冻结) / YAML(新件) | **唯一滚动更新** | 机器区步骤/事件 + 执行与验证数字 |
 
 (照抄别删)每条事实只在一个工位有权威, 其余件只引用不重写 —— 重写必然漂移。
 
@@ -31,7 +31,7 @@ TODO: 按本项目目录改「放」列; 保留 Form 判定两问(读者在做�
 - 要改动, 需方案与拍板 -> TODO: plans 目录
 - 审计 / 故障取证 / 可行性分析 -> TODO: reports 目录
 - 跨会话推进的专题 -> TODO: tasks 目录与命名(YY-MM-DD-<领域>-<专题>.md)
-- 本次会话做到哪 -> TODO: active-context 目录(切片, 读法 = kb.active)
+- 本次会话做到哪 -> TODO: kb.active 现算时间流(task 事件/状态含 Done + plan/issue 状态戳 + 冻结切片, 零写入)
 - 长期结论 / 已实现事实 -> TODO: 主题文档放哪(conventions/ · architecture/ · projectbrief.md)
 
 ## 命名 (新件强制; 存量豁免)
@@ -51,6 +51,7 @@ TODO 填: 状态词表与主键校验挂在本项目哪个机检入口(kb.check 
 
 TODO: issue 被认领 -> 两侧都记引用(issue 的 doc-refs 与档案的 `**Refs:**` 双向声明);
 值 = 仓库根相对路径, 多目标英文逗号一行写全; 引向无法反向声明的文件 = 单向链, 判红。
+TODO 填认领口径: issue 保持 Open, task 首步启动才机器派生自动 In Progress, 无需 agent 认领动作; 本链只管双向引用。
 TODO 填: 本项目的机检挂载点(可选守卫 kb.docmap, 见 PORTING「项目可选守卫勿默认移植」——
 认领链建起来之前不启用, 启用后挂提交闸门)。
 
@@ -64,5 +65,5 @@ task id, 不抄命令本体(漂移守卫会判红手抄):
 | 新建计划 / 报告 / 任务档案 / issue / 坑档 / 基线切片 | TODO: kb.new ... | 戳 / 命名 / 头部 / SLOT |
 | 翻转状态 | TODO: kb.status | 词表校验 / 抬 doc-updated |
 | 改版落盘 | TODO: kb.bump | 抬时间戳 + 变更记录追加 |
-| 收尾机械面 | TODO: kb.wrap | 切片活动 + 档案进度日志 |
+| 收尾机械面 | TODO: kb.wrap | task 事件+checksum(不建/不抬切片, 存量冻结只读) |
 | 认领链回填 | TODO: kb.ref | 双向声明一次落盘 |

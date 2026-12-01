@@ -10,7 +10,7 @@
 | issue | 要不要修、什么时候修 | `memory-bank/issues/` | HTML | 终态即冻结 | 优先级与排期 |
 | plan | 怎么修、为什么这么修 | `memory-bank/plans/` | HTML | **拍板后冻结** | 方案与取舍 |
 | report | 当时现场是什么样 | `memory-bank/reports/` | HTML | 出厂即冻结 | 证据快照 |
-| task | 实际怎么修、做到哪了 | `memory-bank/tasks/` | Markdown | **唯一滚动更新** | 执行与验证数字 |
+| task | 实际怎么修、做到哪了 | `memory-bank/tasks/` | Markdown(存量 .md 冻结) / YAML(新件) | **唯一滚动更新** | 机器区步骤/事件 |
 
 > 每条事实**只在一个工位有权威** —— 同一件事的其余件只引用、不重写 (重写必然漂移)。
 > 旧路径已废: `docs/plans/` → `memory-bank/plans/` · `docs/*.html`(报告) → `memory-bank/reports/` (2026-09-23 迁入)。
@@ -28,7 +28,7 @@ Form 切**内容形态**, 与四工位(制品用途/寿命)**正交**, 四工位
 | 要改动, 需方案与拍板 | `plans/<stamp>-plan-<topic>.html` | `explanation` |
 | 审计 / 故障取证 / 可行性分析 | `reports/<stamp>-report-<topic>.html` | `explanation` |
 | 跨会话推进的专题 (≥2 会话 / ≥5 轮指令 / 出现波次表述) | `tasks/YY-MM-DD-<领域>-<专题>.md` (memory-bank skill) | `explanation` |
-| 本次会话做到哪 | `active-context/<stamp>-<topic>.md` | `reference` |
+| 本次会话做到哪 | `kb.active` 现算时间流(task 事件/状态 + plan/issue 戳 + 冻结切片, 零写入) | `reference` |
 | 长期结论 / 已实现事实 | 主题文档(`architecture/` · `conventions/` · `projectbrief.md`; 演进叙事在 tasks/plans 原始件) | `explanation`(结论) / `reference`(事实表) |
 
 ## 命名 (新件强制; 存量豁免)
@@ -70,18 +70,11 @@ Form 切**内容形态**, 与四工位(制品用途/寿命)**正交**, 四工位
 
 issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Refs:**`), 生成器校验双向一致, 缺链即闸门红。
 「要修吗 / 什么时候修」的答案永远在 issue 侧; 「修到哪了」在档案侧。
+**认领口径**: issue 保持 `Open`, task 首步启动机器派生 `In Progress`, 无需 agent 认领; 本节只管双向引用。
 
 - **声明方式**: HTML 用 `<meta name="doc-refs">`, md (任务档案 / active-context 切片 / 基线切片 / 坑档) 用正文 `**Refs:**` 行 —— 生成器对任何 md 只认**首个** `**Refs:**` 行; 值 = **仓库根相对路径**, **多目标一律英文逗号、全部目标写在这一行** —— `·`/`、`/`;`/`|` 等视觉分隔符会把整串当成单一路径, 判「目标不存在」。只校验**声明过**的件, 未声明天然豁免。
 - **合法目标**: 任何能反向声明的文件 —— 四形态件、基线切片、坑档、active-context 切片都合法。**反向声明 = 在目标件里写一行 `**Refs:** <引用方的仓库根相对路径>`** (md 建议放三行头/状态行之后); 引向无法反向声明的文件即单向链, 判红。
-- **导航页口径 (2026-11-07)**: `kb.nav` 把每条 ref 解析成五态后渲染 —— `ok`(落在四形态件里, 可下钻) /
-  `ext`(文件在 `memory-bank/` 内但不在台账扫描面, 如坑档 / 基线 / 切片, 可打开) / `repo`(文件在仓库根下,
-  如 `resources/`, 存在但导航页静态路由不代理, 只标示不可点) / `basename`(声明路径失效, 按 basename 在
-  `testing/baselines/attachments/` 找回) / `dead`(真失效)。**解析只在导航层** (`nav_data`), 不改
-  `collect()` 的扫描面与「台账件」定义 (`kb.check` 与 `kb.nav` 共用该单点)。
-  判据与 `kb.check` 的 `check_claim_chain` 对齐: ref 是**仓库根相对**路径; 归档回退只对
-  `memory-bank/testing/baselines/` 开头的 ref 生效 (否则台账件被删而同名基线切片还在时, 会把真死链说成可打开)。
-  `dead` 计数含历史件指向已删路径的预期死链 (26-11-08 实测 35 条, 计划 §07 R1 明示预期, 非机检故障) ——
-  页面上的「未入库」从来不是丢了件。
+- **导航页口径 (2026-11-07)**: `kb.nav` 把每条 ref 解析成五态后渲染 —— `ok`(四形态件内, 可下钻) / `ext`(KB 内非台账件: 坑档/基线/切片, 可打开) / `repo`(仓库根下如 `resources/`, 不可点) / `basename`(路径失效, 按 basename 在 `testing/baselines/attachments/` 找回) / `dead`(真失效; 含历史预期死链 35 条, 计划 §07 R1, 非机检故障)。**解析只在导航层** (`nav_data`), 不改 `collect()` 扫描面与「台账件」定义; 判据对齐 `kb.check` 的 `check_claim_chain` (ref = 仓库根相对; 归档回退只对 `testing/baselines/` 前缀生效), 页面「未入库」≠丢件。
 - **机检单点**: `gen_doc_map.py --check` (挂提交闸门 `memory-bank/` 与 kb 包 `kb.docmap`; 2026-11-17 计划 26-11-17-0010 S2 起摘出 `kb.check` 默认链 —— fail-closed 空库判红; 2026-10-03 自 tests/unit/test_docs_forms.py 下沉, 该测试同函数复验), 声明方 = 四形态全量。
 
 ## 创建/更新方式 (命令化, 2026-10-17)
@@ -93,15 +86,16 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 
 | 动作 | 命令 (task id) | 派生 (零手写) |
 |---|---|---|
-| 新建计划 | `commands run kb.new plan --title ".." --topic <kebab>` | 戳 / 命名 / 头部 / SLOT |
-| 新建任务档案 | `commands run kb.new task --title ".." --topic <领域>-<专题>` | 同上 + Summary 预填 (裁定 A1) + 查重 (含跨 clone) |
+| 新建计划 | `commands run kb.new plan --title ".." --topic <kebab>` | 戳 / 命名 / 头部 / SLOT + 同 topic task YAML (`--steps`; `--no-task "理由"` 豁免) |
+| 新建任务档案 | `commands run kb.new task --title ".." --topic <领域>-<专题>` | 同上 + Summary 预填 (裁定 A1) + 查重 (含跨 clone); 新档 `.yaml`, 存量 `.md` 冻结 |
 | 新建报告 | `commands run kb.new report --title ".." --topic <kebab>` | 同上; **出厂即 Done** (快照终态) |
-| 新建 issue | `commands run kb.new issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier|--module|--reporter|--topic]` | 戳 / 命名 / 头部 / badge; 流程语义见 create-issue skill |
+| 新建 issue | `commands run kb.new issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier|--module|--reporter|--topic]` | 戳 / 命名 / 头部 / badge + 同 topic task YAML (`verify` 占位); 流程语义见 create-issue skill |
 | 新建坑档 | `commands run kb.new pitfall --class <7 类之一> --title ".." --topic <slug> --triggers "词, 词"` | 三行头 (摘要预填; **触发词走参数** —— 路由判断不可派生, 裁定 A7 参数分支) |
 | 新建基线切片 | `commands run kb.new baseline --title ".." --topic <slug> --total "N passed + M skipped"` | 戳 / 基线时间 / 命名; **`--total` 由 test.full 实测誊写** (裁定 A4: 命令不编造数字) |
-| 翻转状态 | `commands run kb.status <path> <to>` | 词表校验 (单点 import) / 抬 doc-updated 或 Updated |
-| 改版落盘 | `commands run kb.bump <path> --note ".."` | 抬 doc-updated + 变更记录追加 R 行 (档案抬 Updated / 切片抬最后活动) |
-| 收尾机械面 | `commands run kb.wrap --topic <slug> --did ".."` | 切片抬活动 + R 行 / 档案 Updated + 进度日志日期行 (D6: 蒸馏与判断仍是 agent 的活) |
+| 翻转状态 | `commands run kb.status <path> <to>` | 词表校验 (单点 import) / 抬 doc-updated 或 Updated; 只走终态 `Dropped`/`Superseded` |
+| 步骤/hold | `kb.step -- <topic> <id> <state>` / `kb.state -- <topic> --hold "理由"` | step+events+checksum; 首步启动自动 In Progress, 全 done+证据无 hold 自动 Done; `--check` 只读 |
+| 改版落盘 | `commands run kb.bump <path> --note ".."` | 抬 doc-updated + 变更记录追加 R 行 / 档案抬 Updated; 切片冻结不改 |
+| 收尾机械面 | `commands run kb.wrap --topic <slug> --did ".."` | task 事件+checksum (切片冻结, 不建/不抬); 最近改动看 `kb.active` |
 
 - **专题主键两形态全族等价** (issue 26-11-08-1131, 2026-11-09): 表内 `--topic` 均可用**位置参数**
   替代 (issue 族位置 = slug, 其余族位置 = 专题主键), 跨族套形态不再 rc=1 —— 非 issue 族同给异值
@@ -110,8 +104,8 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 - 命令建后留 `<!-- SLOT: -->` 填空标记 (判断面), **头部区零 SLOT** (机器字段由命令填); 填完前
   新增面守卫 (冻结线之后新建件) 判红 (坑档 / 进展件命名无时间戳, 不在扫描面, 由既有守卫兜底)。
 - `--refs` 走 D4 双向补链: 目标件自动反向声明, 只动元数据行, 幂等 (见上「认领链」)。
-- **切片不由 `kb.new` 建** (拍板: 统一 `kb.wrap` 收尾处理); issues 已入列 (2026-11-07 翻案 [26-10-17-0527](../plans/26-10-17-0527-plan-memory-bank-doc-pipeline.html) D2): 入池 `commands run kb.new issue` / 翻状态 `commands run kb.status`, 流程语义见 create-issue skill。
-- **伞形档案与派生计划各持不同 key 时用档案锚点**: `kb.wrap --topic <切片 slug> --archive <档案 Topics 键>`
-  一次同时命中两侧 (切片仍由 `--topic` 落, 档案按 `--archive` 精确匹配; 不传时沿用 `--topic` 匹配,
-  行为不变)。**不要为此改档案 Topics** —— 档案键是件自身身份, 不随派生计划变。
+- **存量切片冻结只读** (kb.new 不建、kb.wrap 不写; 看 `kb.active`); issues 已入列 (2026-11-07 翻案 [26-10-17-0527](../plans/26-10-17-0527-plan-memory-bank-doc-pipeline.html) D2): 入池 `commands run kb.new issue` / 终态 `commands run kb.status`, 流程语义见 create-issue skill。
+- **伞形档案与派生计划各持不同 key 时用档案锚点**: `kb.wrap --topic <slug> --archive <档案 Topics 键>`
+  中 `--archive` 仅作 topic 兜底键 (仍按 `doc-topic` 找唯一 task YAML; 不传时沿用 `--topic` 匹配,
+  行为不变); 不再有切片落点。**不要为此改档案 Topics** —— 档案键是件自身身份, 不随派生计划变。
 - 剩余人工步骤的量化口径 (判断 / 条件 / **机械 0**) 与输出契约: 计划 §05。

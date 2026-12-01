@@ -11,7 +11,7 @@ user-invocable: true
 ## 会话开始(5 步)
 
 1. **先同步分支(硬性, 无豁免 —— 问答/只读分析轮次也必须先同步)**: `commands run my-commit-flow.sync`。结果行形态、失败处置与子代理豁免(只读评审豁免 · 可写子代理不豁免)的单点在 `AGENTS.md`「会话协议」(开始①); Git 环境约束(多 clone、rebase 解禁、ref 三处核对)的单点在 `AGENTS.md`「环境硬约束:Git操作」; 完整步骤见 [my-commit-flow 包](../../../.commands/my-commit-flow/README.md)。**只读轮次遇同步失败不自作主张 stash**(那是写操作) —— 贴失败行并停下, 不在陈旧基线上作答。
-2. 看会话滚动状态: `commands run kb.active` —— 扫 `memory-bank/active-context/` 的时间戳切片, 按「最后活动」倒序输出一行摘要 + 陈旧标记。**active-context 不含长青职能**: 「下一步」与定案口径都走 `memory-bank/README.md` 细路由, 别在这里找。
+2. 看会话滚动状态: `commands run kb.active` —— **纯命令扫描现算时间流**(task YAML 事件/状态含 Done + plan/issue 状态戳 + 冻结存量切片), 按时间倒序, 任何模式零写入; 「下一步」与定案口径走 `memory-bank/README.md` 细路由, 别在这里找。
 3. 按任务深入主题文档 —— **路由单点是 `memory-bank/README.md` 细路由表**(根 `AGENTS.md` 只做粗路由); 动代码前必读 `pitfalls/_index.md`(全库唯一幸存索引)。
 4. 判断任务是否**已有 tasks/ 档案**: 有 → 读该档案续作并按"子任务状态表"推进; 无 → 按下方阈值决定是否立档。
 5. **建件前先取时**: 任何带日期的文件(切片/档案/计划/报告/issue)的时间戳一律取自 `commands run kb.time`, **禁用上下文里的日期与手工推算** —— 见下方「时间口径与取时」。(走 `kb.new`/`kb.wrap` 的件时间戳由命令派生, 本步针对手写件。)
@@ -40,18 +40,18 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 | 3 | 出现"计划/方案/波次/第 N 轮/后续阶段"等长周期表述 |
 | 4 | 已产出或需要产出计划文档/报告(`memory-bank/plans/` · `reports/` 的 HTML 制品) |
 
-阈值命中**不得跳过** —— 不可判定的「大任务」措辞 = 没有阈值 = 不执行, 硬阈值才能按表走。不立档(只写/更新一张 `active-context/` 切片): 单文件小修、错字、单轮问答、纯答疑。
+阈值命中**不得跳过** —— 不可判定的「大任务」措辞 = 没有阈值 = 不执行, 硬阈值才能按表走。不立档(不建新切片; 最近改动由 `kb.active` 现算, 零写入): 单文件小修、错字、单轮问答、纯答疑。
 
 ## 收尾 DoD(缺一不可)
 
 > **由「提交」触发时**: 直接按下面各步回写 —— 与远端的合流由 `ship.commit` **提交后 rebase** 完成(各 `_index` 撞车由生成物自动化解兜底, 手写件冲突才停下要人; 单点: my-commit-flow [pipeline.md](../../../.commands/my-commit-flow/references/pipeline.md))。回写件是全体 clone 的最热写点, **随主提交一并暂存**, 不推完再补一笔。
 
-0. **分批评审(每批都做)**: 每批改动收尾前按 [code-review skill](../code-review/SKILL.md) ① 判是否命中(可评内容 >0 行(不论行数) / 触安全面/红线) —— 命中则派**只读**子代理(派遣三件套照抄其 ④)→ 发现过 `commands run review.check` 引文校验 → **blocker 必修完**才可提交; 相关发现当场修, 不相关按 create-issue 入池, 结论进进度日志, 提交信息按其 ⑦ 写 `Review:` trailer(提交闸门强制)。任务收口那次改做**接缝终审**(只看跨批接缝, 不重评已评过的代码); 修复增量照其 ⑤ 的扳机走复评循环。
-1. **active-context 切片(机械面走命令)**: `commands run kb.wrap --topic <slug> --did "一句话"` —— 抬「最后活动」+ 追加 R 行(编号 = 现有最大 + 1); 同专题档案抬 `**Updated:**` + 进度日志追加带日期行。**只做机械面** —— 蒸馏与判断仍是 agent 的活(slug 复用/沉淀后删除/超 14 天蒸馏, 约定与体例见 [references/kb-structure.md](references/kb-structure.md) 与 [collaboration.md](../../../memory-bank/conventions/collaboration.md))。切片不存在时 kb.wrap 按模板建(零 SLOT 即合规)。伞形档案与派生计划各持不同 key 时加 `--archive <档案 Topics 键>` 单独锚定档案(切片仍按 `--topic` 落, 不传则行为不变), 别为此改档案 Topics; 文件名与「最后活动」的时刻由 kb.wrap 派生。
-2. **tasks/**: 命中阈值 → `commands run kb.new task --title ".." --topic <领域>-<专题>` 建档(建后只填 SLOT, 查重含跨 clone), 续作既有档案直接编辑(进度日志日期行由 kb.wrap 追加, 追加时精修 `Summary`)。体例与必备章节见下方「任务档案规范」。
+0. **分批评审(每批都做)**: 每批改动收尾前按 [code-review skill](../code-review/SKILL.md) ① —— **只要有修改就 DoD**(代码/文档/记账/生成物, **无记账豁免**; Review-Skip 已退役, 无免评通道) —— 派**只读**子代理(派遣三件套照抄其 ④)→ 发现过 `commands run review.check` 引文校验 → **blocker 必修完**才可提交; 相关发现当场修, 不相关按 create-issue 入池, 结论进进度日志, 提交信息按其 ⑦ 写 `Review:` trailer(提交闸门强制)。任务收口那次改做**接缝终审**(只看跨批接缝, 不重评已评过的代码); 修复增量照其 ⑤ 的扳机走复评循环。
+1. **task 机器区记账(机械面走命令)**: `commands run kb.wrap --topic <slug> --did "一句话"` —— 只给同 topic task YAML 追加 bookkeeping 事件 + 重算 checksum, **不建/不抬 active-context 切片、不改存量 .md**(存量冻结只读); 最近改动看 `commands run kb.active`(纯命令现算, 零写入)。`--archive <档案 Topics 键>` 仅作 topic 兜底键, 别为此改档案 Topics; 存量切片体例见 [references/kb-structure.md](references/kb-structure.md)。
+2. **tasks/**: 命中阈值 → `commands run kb.new plan/issue` 默认同步建同 topic task YAML(`--steps` 定义步骤; 显式豁免用 `--no-task "理由"`)或 `kb.new task` 单建; 新档 `.yaml`, 存量 `.md` 冻结只读。续作用 `commands run kb.step -- <topic> <step-id> <state>` 写步骤并自动级联状态(首步启动翻 In Progress, 全 done + 证据且无 hold 翻 Done), agent 不再手工认领/翻进度; 存量 `.md` 的 `Summary` 等判断面仍人工精修(体例见下方「任务档案规范」), 新 `.yaml` 只按 task_yaml schema 写机器字段, 别塞 `Summary`。
 3. **事实回写**: 代码事实变更 → 回写对应 `memory-bank/` 主题文档与根 `README.md`; 测试基线数字**只写** `testing/baselines/` 下的新切片(最新一条 = 单点事实源), 命名/体例/逐位对比与守卫口径全在 [testing/baseline.md](../../../memory-bank/testing/baseline.md)。
 4. **闸门**: 跑 `commands run test.full -- --reason "闸门全量复核"`, 新建基线切片记录实测数字(`kb.new baseline --total ..` 从实测输出誊写)。**裸数字只进切片这一处** —— 回复里可报数字, 写进档案/切片的段落一律「全绿(见 kb.baseline)」这类引用措辞; 建档任务的切片补一行 `**Refs:** <档案路径>`(认领链, 见「任务档案规范」)。
-   - **真机自检**: 完工功能落入真机轨两类准入(qB 真执行才成立 / 必须碰真文件系统·进程·注册表; 观感交互归 e2e 轨, 仅桩数据失真足以改变结论才进, 按失真理由) ⇒ **当轮 agent 自跑真机验收**(`real.guard` → `real.run` / `dev.webui`+浏览器自动化 / `dev.run` 指向测试 qB —— 四实例本机免token; 判据与两种触发形态见 `testing/real-machine.md` §00/§06), 没做的须在档案/切片明示理由(环境不可用/纯桩可验/记 BLOCKED)。真机**不挂自动闸门**。
+   - **真机自检**: 完工功能落入真机轨两类准入(qB 真执行才成立 / 必须碰真文件系统·进程·注册表; 观感交互归 e2e 轨, 仅桩数据失真足以改变结论才进, 按失真理由) ⇒ **当轮 agent 自跑真机验收**(`real.guard` → `real.run` / `dev.webui`+浏览器自动化 / `dev.run` 指向测试 qB —— 四实例本机免token; 判据与两种触发形态见 `testing/real-machine.md` §00/§06), 没做的须在档案明示理由(环境不可用/纯桩可验/记 BLOCKED)。真机**不挂自动闸门**。
 5. **收录命令**: 遇到**反复要跑/难拼/有"看起来正常但不生效"写法**的命令 → 自己 `add` 进 `.commands/` 的对应包, 别在文档里抄(手抄会被 `commands run doc.drift` 判红)。判据见 [commands skill](../commands/SKILL.md)「收录协议」。
 6. **新坑**: 非显然的失败/陷阱 → **按动作选类, 写进 `pitfalls/<类>/<主题>.md`**: 补三行头(`# 标题`/`> 摘要:`/`> 触发:`; 建档任务再补一行 `**Refs:** <档案路径>` 反向声明), 条目写 `触发`/`判别`/`处置` **三必填**(`守阵`/`复发` 选填); 没有合适的类**先扩枚举**; 写完 `commands run kb.index`。
    - **复发闭环**: 踩到**已记的坑** → 该条 `复发` **+1**, 并在档案里写一句**为什么没命中**(路由没到/文件没读/读了没照做)。反复重踩于是变成**可排序的数字**, 也是「下沉为守阵」的优先级依据。
@@ -60,7 +60,7 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 
 ## 回写措辞: 禁时点相对的状态断言
 
-回写件(active-context 切片 / tasks 档案)**不写「待提交」这类断言** —— 它必然在提交后过期(提交 hash 由 tree+parent+时间戳共同决定, 写进文件就改变 tree, 自指不可能; 「收尾回扫修正」兜底已由审计 `reports/26-09-27-1547` 实证失败)。而回写件**随主提交一并暂存**, 那句断言写在 hash 逻辑上尚不存在的时点。
+回写件(tasks 档案; 存量切片冻结只读)**不写「待提交」这类断言** —— 它必然在提交后过期(提交 hash 由 tree+parent+时间戳共同决定, 写进文件就改变 tree, 自指不可能; 「收尾回扫修正」兜底已由审计 `reports/26-09-27-1547` 实证失败)。而回写件**随主提交一并暂存**, 那句断言写在 hash 逻辑上尚不存在的时点。
 
 | | 写法 |
 |---|---|
@@ -114,12 +114,12 @@ KB 正文 (`tasks/` + `active-context/`) 不写裸测试数字(`2772 passed` 这
 
 ## 结构 / 索引 / 脚本 → 见 references
 
-拆超标文档的**五步配方**、三行头元数据、cap 与流水轮转、脚本清单、active-context 切片四条约定、检索纪律(kb.active → README 路由 → grep 兜底; 禁止整读)、扩类扩目录三处同步 —— 全在 **[references/kb-structure.md](references/kb-structure.md)**, 要动知识库结构时才读;
+拆超标文档的**五步配方**、三行头元数据、cap 与流水轮转、脚本清单、存量切片四条约定(冻结只读)、检索纪律(kb.active → README 路由 → grep 兜底; 禁止整读)、扩类扩目录三处同步 —— 全在 **[references/kb-structure.md](references/kb-structure.md)**, 要动知识库结构时才读;
 换项目怎么把整套 skill 搬走见 **[references/PORTING.md](references/PORTING.md)**。
 
 ## 反模式
 
-- 在 active-context(单文件或切片)里追加长纪要 → 膨胀成流水账, 跨会话定位不到"任务档案在哪"。
+- 往 active-context 存量切片里追加长纪要(已冻结只读) → 膨胀成流水账, 跨会话定位不到"任务档案在哪"。
 - 规则写成"跨会话的**大**任务要立档"这类不可判定措辞 → 无阈值 = 不执行。
 - 基线数字手抄到 README/AGENTS/档案 → 必然漂移; 只写切片, 正文写「见 kb.baseline」(守卫判据族 B)。
 - 用"全局单调序号"当档案主键(TASKnnn) → 并行 clone 各自发号必然撞号; 同理不要用"精确到分"的时间戳(每次续作都算出新文件名, 且会让"忽略日期前缀的 slug 唯一性"守卫失效)。**此条只针对 tasks/ 档案主键** —— `active-context/` 切片恰恰**故意**带时分(用它避撞名), 两者意图相反, 所以必须分目录。
