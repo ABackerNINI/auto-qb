@@ -36,7 +36,8 @@ run     = ["python <skill-dir:memory-bank>/scripts/gen_all.py --check",
            "python <skill-dir:memory-bank>/scripts/check_doc_templates.py --check",
            "python <skill-dir:memory-bank>/scripts/timekit.py --check",
            "python <skill-dir:memory-bank>/scripts/check_status_drift.py --check",
-           "python <skill-dir:memory-bank>/scripts/check_html.py --check"]
+           "python <skill-dir:memory-bank>/scripts/check_html.py --check",
+           "python <skill-dir:memory-bank>/scripts/task_state.py state --check"]
 timeout = 120
 when    = "改完知识库先自查，或提交前确认索引自洽"
 note    = "--check 只校验不写；要在回写代码**之后**跑，否则改到一半必然红。2026-10-03 起生成物四条收成 `gen_all.py --check`(集合单点, 同 kb.index; 2026-11-08 重构后生成集合收缩为 pitfalls 索引一家); 其余 = active-context/基线切片校验 + 回写措辞守卫(tasks/ 与 active-context/ 不得写「待提交」这类时点相对断言, 2026-10-07 加) + **新增面检查(check_doc_templates: 冻结线之后新建的族文件——命名/头部字段/状态词表/无残留 SLOT, 2026-10-17 P1 加; 存量豁免)** + timekit 日期守卫(文件名/元数据/正文三层, 2026-10-06 加) + 状态漂移守卫(check_status_drift: issue badge vs meta / status-unreadable 硬拦, 完成断言只提示, 2026-10-31 加; 2026-11-08 重构 W5: progress 判据节反链档随 progress/ 目录退役删除) + HTML 结构守卫(check_html: 闭合标签缺右尖括号静默吞正文类 —— 2026-11-01 两起实测事故, L1 行级正则 + L2 stdlib 解析器残缺名校验双网, script/style 区遮蔽防 JS 字面量误报, 全库 645 件 <2s; 更广的规范级伤害归 kb.html-audit 的 v.Nu 巡检)。**默认链成员资格**: 只收「对新空库恒绿」的成员 —— fail-closed 守卫(要求某文件必须存在/守阵有校验对象)属项目层, 不进默认链: 常驻锚防流水守卫(check_mutation_anchor, 2026-10-31 加)与主键+认领链守卫(gen_doc_map, 空库判红「认领链守阵失去校验对象」)2026-11-17 起摘出(计划 26-11-17-0010 S2, 用户拍板 2026-11-16), 本项目侧经下方 kb.anchor / kb.docmap 显式挂载"
@@ -70,6 +71,18 @@ note    = "stream 前台长跑: 输出直连终端(timeout 不生效), Ctrl-C �
 run     = ["python <skill-dir:memory-bank>/scripts/new_doc.py <args>"]
 when    = "新建计划/任务档案/issue: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT/索引全派生; issue 零 SLOT, 切片走 kb.wrap)"
 note    = "传参统一(issue 26-11-08-1131): 专题主键位置参数与 --topic 两形态全族等价, 跨族套形态不再 rc=1; 非 issue 族同给异值即拒, issue 缺位置时 --topic 兼作 slug、位置给足时 --topic 仍是 doc-topic 覆盖; 建后必填 SLOT(守卫拦残留); issue 族 2026-11-07 收编(计划 26-11-07-0549 W3, new_issue.py 退役): slug 位置参数 + --type/--title/--summary 必填, --tier/--module/--reporter/--topic 可选, 出厂恒 Open(翻状态走 kb.status), 模板零 SLOT 按档位填正文; --refs 走 D4 双向补链(2026-10-17 P2: 目标件自动反向声明, 只动元数据行, 幂等); 目标已存在即 rc=1; 档案撞名按 slug 查重(.md 与 .yaml 双格式, 跨 clone 范围单点在 skill 配置 config/project.toml 的 [siblings] tasks_dirs, 2026-11-17 S1 配置化); P0 机器区(计划 26-12-01-2202): plan 默认原子建同 topic task YAML(--steps id1,id2 定义步骤; 同 topic 已存在按 step id 合并、保留已完成), --no-task '理由' 把显式豁免写进计划 meta doc-task-waiver; issue 无条件建带 verify 占位步骤的 task YAML(steps_provisional: true); task 新建默认 .yaml --legacy-md 显式走冻结的 .md 模板; schema/合并/checksum 单点在 memory-bank skill scripts/task_yaml.py"
+timeout = 60
+
+[tasks."kb.step"]
+run     = ["python <skill-dir:memory-bank>/scripts/task_state.py step <args>"]
+when    = "推进 task 机器档案的步骤(首次启动/完成/阻塞/解除): 一次命令原子写 step+events+checksum, 并自动级联 plan/issue 进度"
+note    = "用法 `commands run kb.step -- <topic> <step-id> <state> [--evidence '...'] [--reason '...']`; state 只认 open/done/blocked, done 必带 --evidence, blocked 必带 --reason(存进该 step.evidence); 迁移 open→done/blocked、blocked→open/done, done 为步骤终态; 同状态幂等不写盘。首步离开 open → task/plan/issue 自动 In Progress, 全 done+证据且无 hold → 自动 Done; blocked/hold 保持 In Progress。topic 按 doc-topic 主键找唯一 task YAML, 找不到/步骤不存在/非法迁移 rc=1 且不落半文件(P1 计划 26-12-01-2202)"
+timeout = 60
+
+[tasks."kb.state"]
+run     = ["python <skill-dir:memory-bank>/scripts/task_state.py state <args>"]
+when    = "task 机器档案的 hold 记账与只读体检: 设/清 hold 写 bookkeeping 事件; --check 查手改与级联漂移"
+note    = "`commands run kb.state -- <topic> --hold '理由'` / `--clear-hold` 只改 hold、写自己的事件(command=kb.state --hold|--clear-hold, step 留空, from/to 记 hold 旧新值)并重算 checksum, 同样触发级联;`commands run kb.state -- --check [<topic>]` 只读校验 checksum(手改必红)/事件形态/step 词表/终态证据/status 与关联 HTML 级联一致性, 不写任何文件, 已挂进 kb.check。`--fix` 明确 P1 未实现(仅迁移期), 一律 rc=1 拒绝静默洗白。hold 单独不会认领工作: 无步骤启动时 task 仍 Open; 但 hold 非空会阻止自动 Done, 也允许自动 Done 后的任务设/清 hold(设=回 In Progress, 清=回 Done); kb.step 仍不得写 Done 任务, Dropped 任务拒绝一切写入(P1 计划 26-12-01-2202)"
 timeout = 60
 
 [tasks."kb.ref"]

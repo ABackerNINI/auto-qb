@@ -30,14 +30,14 @@
 
 ## 实现计划
 
-按 P0-P5 六批推进，每批内容/判据见计划 §04；P0 已完成 schema、同步建档、双格式兼容与四轮评审收口，后续批次按序推进。
+按 P0-P5 六批推进，每批内容/判据见计划 §04；P0/P1 已完成并评审收口，后续批次按序推进。
 
 ## 子任务状态表
 
 | 步 | 内容 | 状态 |
 |---|---|---|
 | P0 | schema + 模板 + kb.new 同步建档/步骤合并 + 双格式兼容 | Done |
-| P1 | kb.step / kb.state + events/checksum + 自动状态级联 + hold/blocked | Open |
+| P1 | kb.step / kb.state + events/checksum + 自动状态级联 + hold/blocked | Done |
 | P2 | 认领链基数守卫 + kb.active 零文件扫描器 + kb.wrap 去切片写入(存量冻结只读) | Open |
 | P3 | 指引改造(AGENTS.md / SKILL / 命令回执 / doc-forms / PORTING) | Open |
 | P4 | 五场景本地 git 工作场景可复用测试 + 收录 task id | Open |
@@ -61,3 +61,12 @@
 - `gen_doc_map` 双格式读入 task，`plan`/`issues` 字段进认领链；坏 task YAML 由 rc=1 清晰问题行拦住，不栈崩；task 档案四词表与 HTML 五词表分域校验。
 - 评审四轮: 首轮 10 条、r2 1 条、r3 4 条，共 15 条过检发现全部修完；r4 正确/安全/测试缺口三面零发现。规模 1312 行，`修 15 / 入池 0 / 检 15/15 / 轮 4 / 基 86a7b425b4c6`。
 - 验证: 定向 28 绿、`test.quick` 7075 passed / 2 skipped、`ship.gate` 全绿、`kb.docmap` 全绿、`kb.check` 8/8 且两项存量债务只告警、`doc.caps` 两项存量债务只告警；摩擦与绕路记录见 `tmp-analysis/kb-workstation-friction.md`。
+
+### R2 · P1 实施与收口 (2026-12-02 01:48)
+
+- 新增 `scripts/task_state.py`: `kb.step` 原子写 step/events/checksum 并级联关联 plan/issue；`kb.state --check` 只读体检 checksum、事件形态、终态证据与级联一致性，`--hold/--clear-hold` 写自己的 bookkeeping 事件，`--fix` 明确拒绝洗白手改。进度状态派生单点 `task_yaml.progress_status()`。
+- 自动状态机: 首步离开 open 翻 In Progress；全 step done 且有证据、无 hold 时自动 Done；blocked/hold 保持 In Progress；已 Done 的任务可再设 hold 回到 In Progress，实现「正式完成但有意挂起」的语义。
+- 安全与一致性: 所有写入路径对手改 checksum fail-fast；关联文档路径限制在 memory-bank 的 plans/reports/issues 直属层；issue 日志节预检有界且不落半文件；级联日志按真实命令标注来源。
+- 终态分域: task YAML 仅 `kb.status ... Dropped` 显式终态（写事件+checksum），`Done/Open/In Progress/Superseded` 全部拒绝；plan/issue HTML 保留 `Superseded`/`Dropped` 终态入口。
+- 评审两轮（远端推进后锚点 d57937a1）: 共 7 条过检发现全修完，终轮正确/安全/测试缺口三面零发现。规模 1369 行，`修 7 / 入池 0 / 检 7/7 / 轮 2 / 基 bd72381155ee`。
+- 验证: 定向 49 绿、`test.quick` 7096 passed / 2 skipped、`ship.gate` / `kb.docmap` / `kb.check` / `doc.caps` 全绿（两项存量债务只告警）；摩擦与绕路续记见 `tmp-analysis/kb-workstation-friction.md`。

@@ -1,0 +1,700 @@
+"""test_memory_bank_task_state 测试计划: P1 工位状态机 (计划 26-12-01-2202 §01/§03/§04)。
+
+守什么: task YAML 是唯一机器事实源 —— kb.step 原子写 step/events/checksum 并自动级联
+plan/issue; kb.state --check 只读抓手改与级联漂移; 终态按词表域分口径 (task 只显式 Dropped,
+plan/issue 保留 Superseded/Dropped)。全部进程内 import + 临时 memory-bank 夹具, 不起子进程
+(项目测试纪律); 时间戳一律由实现侧 timekit 派生并冻结同一时刻, 断言不写死日期。
+
+## 测试计划
+
+- test_step_first_transition_cascades_to_in_progress: 首步离开 open → task/plan/issue 同翻 In Progress,
+  events[] 形状与 checksum 自洽, issue 徽标/日志行同步, --check 绿
+- test_step_all_done_automatic_done_with_evidence: 全 step done + 证据 → 三处自动 Done (无显式 close)
+- test_step_blocked_and_hold_prevent_done: blocked 步骤与非空 hold 各挡一次自动 Done, 解除后自动 Done
+- test_issue_task_without_plan_stays_open_until_first_step: issue 出生带 verify 占位 task 且保持 Open,
+  首步后不再 Open (单占位步直接 Done), 无计划也走得通
+- test_kb_status_task_yaml_dropped_allowed_and_others_rejected: task YAML 只许 kb.status 落 Dropped
+  (写 bookkeeping 事件), Done/Open/In Progress/Superseded 全 rc=1 且零写入; Dropped 后 kb.step 拒绝
+- test_kb_status_plan_issue_superseded_allowed: plan/issue HTML 五词表终态入口照旧 (meta/badge/日志),
+  显式终态不参与级联对账, --check 绿
+- test_kb_state_check_detects_hand_edit_and_malformed_state: 手改 step 不改 checksum 判红, 还原复绿;
+  配平 checksum 的非法 step 词表也判红 (红绿双验)
+- test_kb_state_check_detects_bad_events_and_missing_evidence: 坏事件字段 / 缺 done 证据 /
+  status 与级联不一致三种漂移逐条判红
+- test_bad_evidence_reason_state_and_transitions_rejected: 缺证据/缺理由/词表外状态/未知 topic 或
+  步骤/非法迁移 done→open 全 rc=1, 无 traceback 且不落半文件
+- test_idempotency_and_fix_rejected: 同状态重复与重复 hold 幂等不写盘/不追加事件; --fix 明确 P1 未实现
+- test_new_commands_are_wired_into_kb_config: kb.step/kb.state 收录进 .commands/kb (run/when/note/timeout),
+  kb.state --check 挂进 kb.check
+- test_tampered_checksum_refused_by_all_writers: 手改 step 不更新 checksum 时 kb.step / kb.state --hold /
+  kb.status Dropped 全部 rc=1 带 checksum/tamper 诊断, 文件逐字节不变; --check 同因判红
+- test_hold_on_done_task_reopens_to_in_progress_then_done: 自动 Done 后可设 hold 回 In Progress、
+  清除后回 Done (级联同步); Done 仍拒 kb.step, Dropped 仍拒一切写入
+- test_kb_status_rejects_task_yaml_outside_mb_tasks: 绝对路径/.. 越界的 .yaml 在早分支被拒 rc=1,
+  外部文件逐字节不变 (F1 边界)
+- test_preflight_bad_issue_anchor_leaves_no_half_write: 缺徽标/缺 issue-status meta/日志节无 ul 但
+  后节有 ul 三种情况均在写 task YAML 前判红, task 与 issue 逐字节不变 (F2/F5)
+- test_linked_html_drift_detected_by_check: 手改关联 plan/issue 的 status meta (task checksum 不动)
+  被 --check 的级联漂移分支判红, 还原复绿 (F4)
+- test_event_problems_branches_all_red_and_restore_green: 配平 checksum 的未知 command/幽灵 step/
+  坏 from-to/带 step 的 bookkeeping/坏时间五支各自 distinct 判红, 还原复绿 (F6)
+- test_cli_edge_cases_hold_check_and_unblock: 无 topic --hold / 空理由 / --check <topic> 单专题 /
+  blocked→open 解除四件轻量边界 (F7)
+- test_linked_ref_out_of_bound_rejected_without_writes: plan/issues ref 指向 mb 外(绝对/..)HTML 时
+  预检与 --check 均判越界 rc=1, task 与外部 HTML 逐字节不变 (F8)
+- test_missing_associated_doc_rejected_without_writes: 关联 issue 被删或 ref 指向不存在路径时,
+  kb.step 与 --check 同报「关联文档缺失」rc=1, 其余文件逐字节不变 (F9)
+- test_cascade_skips_explicit_terminal_and_already_equal: plan/issue 显式 Superseded 或已等于目标时
+  kb.step 仍更新 task, 但那些 HTML 逐字节不变 (F6)
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import sys
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+import yaml
+
+from kb_test_support import SKILL_SCRIPTS, _flip_status, _new_doc, _p2_fixture, _task_state, _timekit
+
+if str(SKILL_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SKILL_SCRIPTS))
+
+import task_yaml  # noqa: E402
+from _common import html_meta  # noqa: E402
+
+TOPIC = "state-machine-smoke"
+ROOT_KEY = "--root"
+MB_KEY = "--mb-dir"
+
+
+def _build(tmp_path: Path, monkeypatch, topic: str = TOPIC):
+    """plan + issue 同 topic 的 P0 夹具, 冻结 timekit 时钟, 返回 (mb, task path, plan, issue)。"""
+    tk = _timekit()
+    frozen = tk.now()
+    monkeypatch.setattr(tk, "now", lambda: frozen)
+    new_doc = _new_doc()
+    base = [ROOT_KEY, str(tmp_path), MB_KEY]
+    mb = _p2_fixture(tmp_path)
+    assert new_doc.main([*base, str(mb), "plan", "--title", "状态机冒烟", "--topic", topic, "--steps", "scan,verify"]) == 0
+    assert new_doc.main(
+        [
+            *base,
+            str(mb), "issue", "issue-" + topic, "--type", "bug", "--title", "冒烟问题", "--summary", "s", "--topic", topic
+        ]
+    ) == 0
+    task = task_yaml.find_for_topic(mb, topic)
+    assert task is not None, "P0 必须原子建同 topic task YAML"
+    plan = next((mb / "plans").glob(f"*-plan-{topic}.html"))
+    issue = next((mb / "issues").glob(f"*-bug-issue-{topic}.html"))
+    return mb, task, plan, issue, frozen
+
+
+def _run(mod, tmp_path: Path, mb: Path, argv: list[str]) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        # task_state 用子命令, --root/--mb-dir 定义在子解析器上, 必须跟在子命令之后
+        rc = mod.main([*argv, ROOT_KEY, str(tmp_path), MB_KEY, str(mb)])
+    return rc, out.getvalue(), err.getvalue()
+
+
+def _run_step(tmp_path: Path, mb: Path, topic: str, step: str, state: str, *extra: str) -> tuple[int, str, str]:
+    return _run(_task_state(), tmp_path, mb, ["step", topic, step, state, *extra])
+
+
+def _run_state(tmp_path: Path, mb: Path, *argv: str) -> tuple[int, str, str]:
+    return _run(_task_state(), tmp_path, mb, ["state", *argv])
+
+
+def _write_raw(path: Path, data: dict) -> None:
+    """绕过 writer 落一份'配平 checksum 的坏数据' —— 专供 --check 的红面。"""
+    payload = dict(data)
+    payload["checksum"] = task_yaml.compute_checksum(data)
+    path.write_text(
+        yaml.safe_dump(payload, sort_keys=False, allow_unicode=True, default_flow_style=False, width=1000),
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
+def test_step_first_transition_cascades_to_in_progress(tmp_path: Path, monkeypatch) -> None:
+    mb, task, plan, issue, frozen = _build(tmp_path, monkeypatch)
+    ts = _task_state()
+    assert task_yaml.read(task)["status"] == "Open"
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "Open"
+    assert html_meta(issue.read_text(encoding="utf-8"), "issue-status") == "Open"
+
+    rc, out, err = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "扫完")
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    assert data["status"] == "In Progress"
+    assert data["steps"][0]["state"] == "done" and data["steps"][0]["evidence"] == "扫完"
+    assert data["steps"][0]["updated"] == frozen.strftime(_timekit().TIME_FMT)
+    assert data["events"] == [
+        {
+            "time": frozen.strftime(_timekit().TIME_FMT),
+            "command": "kb.step",
+            "step": "scan",
+            "from": "open",
+            "to": "done"
+        }
+    ]
+    assert task_yaml.verify_checksum(data)
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "In Progress"
+    itext = issue.read_text(encoding="utf-8")
+    assert html_meta(itext, "issue-status") == "In Progress"
+    assert '<span class="badge">In Progress</span>' in itext
+    assert f"<li>{frozen.strftime('%Y-%m-%d')} — 状态 Open → In Progress（kb.step）</li>" in itext, \
+        "机器级联的状态日志必须记真实命令 kb.step, 不能误记成 kb.status"
+    assert "机械 0" in out
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 0, err
+
+
+def test_step_all_done_automatic_done_with_evidence(tmp_path: Path, monkeypatch) -> None:
+    mb, task, plan, issue, _ = _build(tmp_path, monkeypatch)
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e1")[0] == 0
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "verify", "done", "--evidence", "e2")
+    assert rc == 0, err
+    assert task_yaml.read(task)["status"] == "Done"
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "Done"
+    itext = issue.read_text(encoding="utf-8")
+    assert html_meta(itext, "issue-status") == "Done"
+    assert '<span class="badge">Done</span>' in itext
+    assert len(task_yaml.read(task)["events"]) == 2
+    assert _run_state(tmp_path, mb, "--check")[0] == 0
+
+
+def test_step_blocked_and_hold_prevent_done(tmp_path: Path, monkeypatch) -> None:
+    mb, task, plan, issue, _ = _build(tmp_path, monkeypatch)
+    # blocked 挡住自动 Done
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "blocked", "--reason", "等外部输入")
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    assert data["status"] == "In Progress" and data["steps"][0]["evidence"] == "等外部输入"
+    assert _run_step(tmp_path, mb, TOPIC, "verify", "done", "--evidence", "v")[0] == 0
+    assert task_yaml.read(task)["status"] == "In Progress", "blocked 步骤存在时不得自动 Done"
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "补上了")
+    assert rc == 0, err
+    assert task_yaml.read(task)["status"] == "Done"
+
+    # hold 挡住自动 Done (且 hold 单独不认领: 无步骤离开 open 时仍 Open)
+    hold_root = tmp_path / "hold-case"
+    mb2, task2, _, _, _ = _build(hold_root, monkeypatch, "hold-topic")
+    assert _run_state(hold_root, mb2, "hold-topic", "--hold", "out-of-scope")[0] == 0
+    assert task_yaml.read(task2)["status"] == "Open", "hold 单独不认领工作"
+    for step in ("scan", "verify"):
+        assert _run_step(hold_root, mb2, "hold-topic", step, "done", "--evidence", "e")[0] == 0
+    assert task_yaml.read(task2)["status"] == "In Progress", "hold 非空时不得自动 Done"
+    rc, _, err = _run_state(hold_root, mb2, "hold-topic", "--clear-hold")
+    assert rc == 0, err
+    assert task_yaml.read(task2)["status"] == "Done"
+
+
+def test_issue_task_without_plan_stays_open_until_first_step(tmp_path: Path, monkeypatch) -> None:
+    tk = _timekit()
+    frozen = tk.now()
+    monkeypatch.setattr(tk, "now", lambda: frozen)
+    mb = _p2_fixture(tmp_path)
+    new_doc = _new_doc()
+    assert new_doc.main(
+        [
+            ROOT_KEY,
+            str(tmp_path), MB_KEY,
+            str(mb), "issue", "solo-issue", "--type", "bug", "--title", "t", "--summary", "s"
+        ]
+    ) == 0
+    task = task_yaml.find_for_topic(mb, "solo-issue")
+    issue = next((mb / "issues").glob("*-bug-solo-issue.html"))
+    assert task is not None
+    assert task_yaml.read(task)["status"] == "Open"
+    assert html_meta(issue.read_text(encoding="utf-8"), "issue-status") == "Open"
+    # 单 verify 占位步: 首步即全部完成 → 自动 Done (无计划也能走完)
+    rc, _, err = _run_step(tmp_path, mb, "solo-issue", "verify", "done", "--evidence", "已验证")
+    assert rc == 0, err
+    assert task_yaml.read(task)["status"] == "Done"
+    assert html_meta(issue.read_text(encoding="utf-8"), "issue-status") == "Done"
+
+
+def test_kb_status_task_yaml_dropped_allowed_and_others_rejected(tmp_path: Path, monkeypatch) -> None:
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    flip = _flip_status()
+    target = f"memory-bank/tasks/{task.name}"
+    before = task.read_text(encoding="utf-8")
+    for to, hint in (
+        ("Open", "kb.step"),
+        ("In Progress", "kb.step"),
+        ("Done", "kb.step"),
+        ("Superseded", "4 词表"),
+        ("Closed", "不在 task 4 词表"),
+    ):
+        rc, _, err = _run(flip, tmp_path, mb, [target, to])
+        assert rc == 1 and hint in err, f"{to} 必须 rc=1 且有指路: {err}"
+        assert task.read_text(encoding="utf-8") == before, "拒绝分支不得落半文件"
+    rc, out, err = _run(flip, tmp_path, mb, [target, "Dropped"])
+    assert rc == 0, err
+    assert "剩余人工 0 项(判断 0 · 条件 0 · 机械 0)" in out, "终态成功也必须打固定收录断言"
+    data = task_yaml.read(task)
+    assert data["status"] == "Dropped"
+    assert data["events"][-1]["command"] == "kb.status" and data["events"][-1]["to"] == "Dropped"
+    assert task_yaml.verify_checksum(data)
+    rc_idem, out_idem, _ = _run(flip, tmp_path, mb, [target, "Dropped"])
+    assert rc_idem == 0 and "幂等" in out_idem, "同状态幂等"
+    assert "剩余人工 0 项(判断 0 · 条件 0 · 机械 0)" in out_idem, "幂等成功路径也要打固定断言"
+    assert len(task_yaml.read(task)["events"]) == len(data["events"]), "幂等不追加事件"
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")
+    assert rc == 1 and "Dropped" in err, err
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "显式 Dropped 不参与级联对账"
+
+
+def test_kb_status_plan_issue_superseded_allowed(tmp_path: Path, monkeypatch) -> None:
+    mb, _, plan, issue, frozen = _build(tmp_path, monkeypatch)
+    flip = _flip_status()
+    rc, _, err = _run(flip, tmp_path, mb, [f"memory-bank/plans/{plan.name}", "Superseded"])
+    assert rc == 0, err
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "Superseded"
+    rc, _, err = _run(flip, tmp_path, mb, [f"memory-bank/issues/{issue.name}", "Superseded"])
+    assert rc == 0, err
+    itext = issue.read_text(encoding="utf-8")
+    assert html_meta(itext, "issue-status") == "Superseded"
+    assert '<span class="badge">Superseded</span>' in itext
+    assert f"<li>{frozen.strftime('%Y-%m-%d')} — 状态 Open → Superseded（kb.status）</li>" in itext
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 0, f"显式终态应被 --check 跳过, 不判级联漂移: {err}"
+
+
+def test_kb_state_check_detects_hand_edit_and_malformed_state(tmp_path: Path, monkeypatch) -> None:
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
+    good = task.read_text(encoding="utf-8")
+    assert _run_state(tmp_path, mb, "--check")[0] == 0
+    data = task_yaml.read(task)
+    tampered = dict(data)
+    tampered["steps"] = [{**s, "state": "done", "evidence": "手改"} if s["id"] == "verify" else s for s in data["steps"]]
+    # 手改 = 只改机器字段、不动 checksum (这正是 --check 要抓的形态)
+    task.write_text(
+        yaml.safe_dump(tampered, sort_keys=False, allow_unicode=True, default_flow_style=False, width=1000),
+        encoding="utf-8",
+        newline="\n",
+    )
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "checksum" in err, err
+    task.write_text(good, encoding="utf-8", newline="\n")
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "还原后必须复绿"
+    bad_state = dict(data)
+    bad_state["steps"] = [{**s, "state": "doing"} if s["id"] == "verify" else s for s in data["steps"]]
+    _write_raw(task, bad_state)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and ("schema" in err or "step state" in err), err
+
+
+def test_kb_state_check_detects_bad_events_and_missing_evidence(tmp_path: Path, monkeypatch) -> None:
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
+    good = task_yaml.read(task)
+    bad_event = dict(good)
+    bad_event["events"] = [{k: v for k, v in good["events"][0].items() if k != "from"}]
+    _write_raw(task, bad_event)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "事件字段" in err, err
+    no_evidence = dict(good)
+    no_evidence["steps"] = [{**s, "evidence": ""} if s["id"] == "scan" else s for s in good["steps"]]
+    _write_raw(task, no_evidence)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "缺证据" in err, err
+    wrong_status = dict(good)
+    wrong_status["status"] = "Open"
+    _write_raw(task, wrong_status)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "级联期望" in err, err
+
+
+def test_bad_evidence_reason_state_and_transitions_rejected(tmp_path: Path, monkeypatch) -> None:
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    before = task.read_text(encoding="utf-8")
+    cases = [
+        (["step", TOPIC, "scan", "done"], "evidence"),
+        (["step", TOPIC, "scan", "blocked"], "reason"),
+        (["step", TOPIC, "scan", "doing", "--evidence", "e"], "词表"),
+        (["step", "no-such-topic", "scan", "done", "--evidence", "e"], "找不到"),
+        (["step", TOPIC, "no-such-step", "done", "--evidence", "e"], "无步骤"),
+    ]
+    for argv, hint in cases:
+        rc, _, err = _run(_task_state(), tmp_path, mb, argv)
+        assert rc == 1 and hint in err and "Traceback" not in err, f"{argv}: {err}"
+        assert task.read_text(encoding="utf-8") == before, "拒绝分支不得落半文件"
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "open")
+    assert rc == 1 and "非法迁移" in err, err
+    assert len(task_yaml.read(task)["events"]) == 1
+
+
+def test_idempotency_and_fix_rejected(tmp_path: Path, monkeypatch) -> None:
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
+    first = task.read_text(encoding="utf-8")
+    rc, out, _ = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")
+    assert rc == 0 and "幂等" in out
+    assert task.read_text(encoding="utf-8") == first
+    assert len(task_yaml.read(task)["events"]) == 1
+    assert _run_state(tmp_path, mb, TOPIC, "--hold", "x")[0] == 0
+    held = task.read_text(encoding="utf-8")
+    rc, out, _ = _run_state(tmp_path, mb, TOPIC, "--hold", "x")
+    assert rc == 0 and "幂等" in out and task.read_text(encoding="utf-8") == held
+    rc, _, err = _run_state(tmp_path, mb, "--fix")
+    assert rc == 1 and "未实现" in err and "迁移期" in err, err
+    assert task.read_text(encoding="utf-8") == held
+
+
+def test_new_commands_are_wired_into_kb_config() -> None:
+    cfg = (Path(__file__).resolve().parents[2] / ".commands" / "kb" / "config.toml").read_text(encoding="utf-8")
+    for task_id in ("kb.step", "kb.state"):
+        body = re.search(r'^\[tasks\."%s"\]\n(.*?)(?=^\[|\Z)' % re.escape(task_id), cfg, re.S | re.M)
+        assert body, f"{task_id} 未收录进 .commands/kb"
+        assert "task_state.py" in body.group(1)
+        for key in ("run", "when", "note", "timeout"):
+            assert re.search(r'^%s\s*=' % key, body.group(1), re.M), f"{task_id} 缺 {key}"
+    check = re.search(r'^\[tasks\."kb\.check"\]\n(.*?)(?=^\[|\Z)', cfg, re.S | re.M)
+    assert check and "task_state.py state --check" in check.group(1), "kb.state --check 未挂进 kb.check"
+
+
+def test_tampered_checksum_refused_by_all_writers(tmp_path: Path, monkeypatch) -> None:
+    """共享 read() 必须拦手改: 三条写路径都 rc=1 带 checksum/tamper 诊断, 文件逐字节不变。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
+    good = task_yaml.read(task)
+    hand_edited = dict(good)
+    hand_edited["steps"] = [
+        {
+            **s, "state": "done",
+            "evidence": "手改"
+        } if s["id"] == "verify" else s for s in good["steps"]
+    ]
+    # 只改 step, 不碰 checksum —— 任何写路径若照旧重算 checksum 就是在洗白手改
+    task.write_text(
+        yaml.safe_dump(hand_edited, sort_keys=False, allow_unicode=True, default_flow_style=False, width=1000),
+        encoding="utf-8",
+        newline="\n",
+    )
+    tampered_bytes = task.read_bytes()
+    flip = _flip_status()
+    attempts = (
+        (lambda: _run_step(tmp_path, mb, TOPIC, "verify", "done", "--evidence", "e"), "kb.step"),
+        (lambda: _run_state(tmp_path, mb, TOPIC, "--hold", "parked"), "kb.state --hold"),
+        (lambda: _run(flip, tmp_path, mb, [f"memory-bank/tasks/{task.name}", "Dropped"]), "kb.status Dropped"),
+    )
+    for run, name in attempts:
+        rc, _, err = run()
+        assert rc == 1, f"{name} 必须拒绝手改件: {err}"
+        assert "checksum" in err and "tamper" in err, f"{name} 缺 checksum/tamper 诊断: {err}"
+        assert task.read_bytes() == tampered_bytes, f"{name} 不得改写手改件(哪怕一字节)"
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "checksum" in err, f"--check 必须同因判红: {err}"
+
+
+def test_hold_on_done_task_reopens_to_in_progress_then_done(tmp_path: Path, monkeypatch) -> None:
+    """自动 Done 后 hold 仍可设/清: 设=In Progress, 清=回 Done; kb.step 与 Dropped 门禁不放松。"""
+    mb, task, plan, issue, frozen = _build(tmp_path, monkeypatch)
+    for step in ("scan", "verify"):
+        assert _run_step(tmp_path, mb, TOPIC, step, "done", "--evidence", "e")[0] == 0
+    assert task_yaml.read(task)["status"] == "Done"
+    # 步骤写入仍被 Done 拒绝
+    before = task.read_text(encoding="utf-8")
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "blocked", "--reason", "x")
+    assert rc == 1 and "Done" in err, err
+    assert task.read_text(encoding="utf-8") == before
+
+    # Done → hold → In Progress (task + plan + issue)
+    rc, _, err = _run_state(tmp_path, mb, TOPIC, "--hold", "parked")
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    assert data["status"] == "In Progress" and data["hold"] == "parked"
+    assert data["events"][-1]["command"] == "kb.state --hold"
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "In Progress"
+    itext = issue.read_text(encoding="utf-8")
+    assert html_meta(itext, "issue-status") == "In Progress"
+    assert f"<li>{frozen.strftime('%Y-%m-%d')} — 状态 Done → In Progress（kb.state --hold）</li>" in itext
+    assert _run_state(tmp_path, mb, "--check")[0] == 0
+
+    # 清除 → 自动回 Done
+    rc, _, err = _run_state(tmp_path, mb, TOPIC, "--clear-hold")
+    assert rc == 0, err
+    assert task_yaml.read(task)["status"] == "Done"
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "Done"
+    itext = issue.read_text(encoding="utf-8")
+    assert html_meta(itext, "issue-status") == "Done"
+    assert f"<li>{frozen.strftime('%Y-%m-%d')} — 状态 In Progress → Done（kb.state --clear-hold）</li>" in itext
+    assert _run_state(tmp_path, mb, "--check")[0] == 0
+
+    # Dropped 仍拒绝一切 hold 写入
+    flip = _flip_status()
+    assert _run(flip, tmp_path, mb, [f"memory-bank/tasks/{task.name}", "Dropped"])[0] == 0
+    dropped = task.read_bytes()
+    rc, _, err = _run_state(tmp_path, mb, TOPIC, "--hold", "x")
+    assert rc == 1 and "Dropped" in err, err
+    assert task.read_bytes() == dropped
+
+
+def test_kb_status_rejects_task_yaml_outside_mb_tasks(tmp_path: Path, monkeypatch) -> None:
+    """F1: task-YAML 早分支必须钉在 <mb>/tasks, 外部/越界路径 rc=1 且不改写文件。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    flip = _flip_status()
+    valid = task_yaml.read(task)
+    outside = mb / "outside.yaml"  # 在 mb 内但不在 tasks 下
+    task_yaml.write(outside, valid)
+    absolute = tmp_path / "absolute-outside.yaml"  # 完全在 mb 外
+    task_yaml.write(absolute, valid)
+    nested_dir = mb / "tasks" / "sub"
+    nested_dir.mkdir()
+    nested = nested_dir / "x.yaml"  # 在 tasks 子目录, 不是直属层
+    task_yaml.write(nested, valid)
+    aux = mb / "tasks" / "_aux.yaml"  # 生成物/辅助件前缀
+    task_yaml.write(aux, valid)
+    cases = (
+        (str(outside), outside, "memory-bank/tasks"),
+        (str(absolute), absolute, "memory-bank/tasks"),
+        ("memory-bank/tasks/../outside.yaml", outside, "memory-bank/tasks"),
+        ("memory-bank/tasks/sub/x.yaml", nested, "直属层"),
+        ("memory-bank/tasks/_aux.yaml", aux, "直属层"),
+    )
+    for raw, target, marker in cases:
+        before = target.read_bytes()
+        rc, _, err = _run(flip, tmp_path, mb, [raw, "Dropped"])
+        assert rc == 1 and marker in err, f"{raw}: {err}"
+        assert target.read_bytes() == before, "越界/非直属层件不得被改写"
+
+
+def test_preflight_bad_issue_anchor_leaves_no_half_write(tmp_path: Path, monkeypatch) -> None:
+    """F2/F5: 关联 issue 的三种坏锚在 task YAML 落盘之前判红, 两件都逐字节不变。"""
+    mb, task, _, issue, _ = _build(tmp_path, monkeypatch)
+    flip_mod = _flip_status()
+    original_issue = issue.read_bytes()
+    original_task = task.read_bytes()
+    itext = original_issue.decode("utf-8")
+
+    # 日志节无 ul, 但**后面的 h2 里有 ul** —— 旧预检扫到 EOF 会假绿, 写 task 后才在 _flip_issue 崩
+    m = flip_mod.ISSUE_LOG_H2_RE.search(itext)
+    assert m, "夹具必须有状态变更日志节"
+    nxt = flip_mod.NEXT_H2_RE.search(itext, m.end())
+    sec_end = nxt.start() if nxt else len(itext)
+    section = itext[m.end():sec_end]
+    ul = re.search(r"<ul>.*?</ul>", section, re.DOTALL)
+    assert ul, "夹具节内必须有 ul"
+    moved = itext[:m.end()] + section[:ul.start()] + section[ul.end():] + itext[sec_end:]
+    moved += "\n<h2>其他节</h2>\n<ul><li>后面的 ul</li></ul>\n"
+    cases = (
+        (itext.replace('<span class="badge">Open</span>', "<span>Open</span>"), "状态徽标"),
+        (itext.replace('<meta name="issue-status" content="Open">', ""), "issue-status"),
+        (moved, "节/ul"),
+    )
+    for broken, hint in cases:
+        issue.write_bytes(broken.encode("utf-8"))
+        rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")
+        assert rc == 1 and hint in err, f"{hint}: {err}"
+        assert task.read_bytes() == original_task, "预检判红时 task YAML 不得落盘"
+        assert issue.read_bytes() == broken.encode("utf-8"), "预检判红时 issue 不得被改写"
+    issue.write_bytes(original_issue)
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0, "还原后复绿"
+
+
+def test_linked_html_drift_detected_by_check(tmp_path: Path, monkeypatch) -> None:
+    """F4: 手改关联 HTML 的 status meta (task checksum 完好) 也必须被 --check 的级联分支判红。"""
+    mb, _, plan, issue, _ = _build(tmp_path, monkeypatch)
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
+    assert _run_state(tmp_path, mb, "--check")[0] == 0
+    cases = (
+        (
+            plan, "doc-status", '<meta name="doc-status" content="In Progress">',
+            '<meta name="doc-status" content="Open">'
+        ),
+        (
+            issue, "issue-status", '<meta name="issue-status" content="In Progress">',
+            '<meta name="issue-status" content="Open">'
+        ),
+    )
+    for path, meta_name, old, new in cases:
+        original = path.read_bytes()
+        assert old in original.decode("utf-8"), f"夹具缺 {meta_name} 的 In Progress meta"
+        path.write_bytes(original.replace(old.encode("utf-8"), new.encode("utf-8")))
+        rc, _, err = _run_state(tmp_path, mb, "--check")
+        assert rc == 1 and "级联期望" in err and path.name in err, f"{meta_name}: {err}"
+        path.write_bytes(original)
+        rc, _, err = _run_state(tmp_path, mb, "--check")
+        assert rc == 0, f"还原后必须复绿: {err}"
+
+
+def test_event_problems_branches_all_red_and_restore_green(tmp_path: Path, monkeypatch) -> None:
+    """F6: 五条事件校验分支各有 distinct 诊断, 配平 checksum 也不能蒙混过关。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
+    good = task_yaml.read(task)
+    event = good["events"][0]
+
+    def mutated(kind: str) -> dict:
+        data = dict(good)
+        if kind == "unknown":
+            data["events"] = [{**event, "command": "mystery"}]
+        elif kind == "ghost-step":
+            data["events"] = [{**event, "step": "ghost"}]
+        elif kind == "bad-from-to":
+            data["events"] = [{**event, "from": "doing"}]
+        elif kind == "bookkeeping-step":
+            data["events"] = [{**event, "command": "kb.state --hold", "step": "scan", "from": "", "to": "x"}]
+        elif kind == "bad-time":
+            data["events"] = [{**event, "time": "not-a-time"}]
+        return data
+
+    diagnostics = {
+        "unknown": "未知 command",
+        "ghost-step": "不在当前步骤表",
+        "bad-from-to": "step 事件 from/to",
+        "bookkeeping-step": "bookkeeping 事件, step 必须留空",
+        "bad-time": "不合 timekit 格式",
+    }
+    for kind, expected in diagnostics.items():
+        _write_raw(task, mutated(kind))
+        rc, _, err = _run_state(tmp_path, mb, "--check")
+        assert rc == 1 and expected in err, f"{kind}: {err}"
+        assert all(other not in err for k, other in diagnostics.items() if k != kind), f"{kind} 诊断不独立: {err}"
+        _write_raw(task, good)
+        assert _run_state(tmp_path, mb, "--check")[0] == 0, f"{kind} 还原后必须复绿"
+
+
+def test_cli_edge_cases_hold_check_and_unblock(tmp_path: Path, monkeypatch) -> None:
+    """F7: 无 topic --hold / 空理由 / --check <topic> / blocked→open 四件轻量边界。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    rc, _, err = _run_state(tmp_path, mb, "--hold", "x")
+    assert rc == 1 and "必须给 topic" in err, err
+    rc, _, err = _run_state(tmp_path, mb, "--hold", "")  # 空串也是写操作, 不能回落成只读 check
+    assert rc == 1 and "必须给 topic" in err, err
+    rc, _, err = _run_state(tmp_path, mb, TOPIC, "--hold", "")
+    assert rc == 1 and "理由不能为空" in err, err
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 0, f"单专题 --check 绿: {err}"
+    rc, _, err = _run_state(tmp_path, mb, "--check", "no-such-topic")
+    assert rc == 1 and "找不到" in err, err
+    good = task_yaml.read(task)
+    stale = dict(good)
+    stale["steps"] = [{**s, "evidence": "手改"} if s["id"] == "verify" else s for s in good["steps"]]
+    task.write_text(
+        yaml.safe_dump(stale, sort_keys=False, allow_unicode=True, default_flow_style=False, width=1000),
+        encoding="utf-8",
+        newline="\n",
+    )
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 1 and "checksum" in err, err
+    task.write_text(
+        yaml.safe_dump(good, sort_keys=False, allow_unicode=True, default_flow_style=False, width=1000),
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    # blocked → open (解除): 证据清空、事件留痕、状态回 Open
+    assert _run_step(tmp_path, mb, TOPIC, "scan", "blocked", "--reason", "等")[0] == 0
+    assert task_yaml.read(task)["status"] == "In Progress"
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "open")
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    scan = next(s for s in data["steps"] if s["id"] == "scan")
+    assert scan["state"] == "open" and scan["evidence"] == ""
+    assert data["events"][-1]["from"] == "blocked" and data["events"][-1]["to"] == "open"
+    assert data["status"] == "Open" and _run_state(tmp_path, mb, "--check")[0] == 0
+
+    # F1/F5: 裸 topic 走只读 check, 不得把已有 hold 静默清掉
+    assert _run_state(tmp_path, mb, TOPIC, "--hold", "parked")[0] == 0
+    held = task.read_bytes()
+    rc, out, err = _run_state(tmp_path, mb, TOPIC)
+    assert rc == 0 and "kb.state --check OK" in out, f"裸 topic 应只读体检: {err}"
+    assert task.read_bytes() == held, "裸 topic 不得改写 task YAML"
+    assert task_yaml.read(task)["hold"] == "parked", "已有 hold 必须存活"
+
+
+def test_cascade_skips_explicit_terminal_and_already_equal(tmp_path: Path, monkeypatch) -> None:
+    """F6: 显式终态/已等于目标的关联 HTML 不参与级联, 但 task YAML 照常更新。"""
+    flip = _flip_status()
+    # 1) plan + issue 显式 Superseded —— 预检跳过锚校验, 级联跳过写盘
+    root1 = tmp_path / "terminal"
+    mb1, task1, plan1, issue1, _ = _build(root1, monkeypatch, "terminal-topic")
+    assert _run(flip, root1, mb1, [f"memory-bank/plans/{plan1.name}", "Superseded"])[0] == 0
+    assert _run(flip, root1, mb1, [f"memory-bank/issues/{issue1.name}", "Superseded"])[0] == 0
+    plan_before, issue_before = plan1.read_bytes(), issue1.read_bytes()
+    rc, _, err = _run_step(root1, mb1, "terminal-topic", "scan", "done", "--evidence", "e")
+    assert rc == 0, err
+    assert task_yaml.read(task1)["status"] == "In Progress", "task 仍须记账/级联自己的状态"
+    assert plan1.read_bytes() == plan_before and issue1.read_bytes() == issue_before, "显式终态 HTML 不得被改写"
+
+    # 2) plan 已等于目标 In Progress —— 幂等跳过, 字节不变
+    root2 = tmp_path / "equal"
+    mb2, task2, plan2, _, _ = _build(root2, monkeypatch, "equal-topic")
+    plan2.write_text(
+        plan2.read_text(
+            encoding="utf-8"
+        ).replace('<meta name="doc-status" content="Open">', '<meta name="doc-status" content="In Progress">'),
+        encoding="utf-8",
+        newline="\n",
+    )
+    before = plan2.read_bytes()
+    rc, _, err = _run_step(root2, mb2, "equal-topic", "scan", "done", "--evidence", "e")
+    assert rc == 0, err
+    assert task_yaml.read(task2)["status"] == "In Progress"
+    assert plan2.read_bytes() == before, "已等于目标的 HTML 不得被改写"
+
+
+def test_linked_ref_out_of_bound_rejected_without_writes(tmp_path: Path, monkeypatch) -> None:
+    """F8/F4: 越界 ref (绝对路径 / .. / 错目录 / 错扩展 / 子目录) 写盘前判红, 文件逐字节不变。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    stub = '<html><head><meta name="doc-status" content="Open"></head><body>x</body></html>\n'
+    evil_dir = tmp_path / "evil" / "plans"
+    evil_dir.mkdir(parents=True)
+    evil = evil_dir / "evil.html"
+    evil.write_text(stub, encoding="utf-8", newline="\n")
+    cases: list[tuple[str, Path]] = [
+        (str(evil), evil),
+        ("memory-bank/../evil/plans/evil.html", evil),
+    ]
+    # 在 mb 内但不在 plans/reports/issues 直属层且非 .html —— 覆盖 _link_target 的每条 in-bounds 拒绝分支
+    for rel in ("tasks/x.html", "plans/x.txt", "plans/sub/x.html", "other/x.html"):
+        target = mb / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(stub, encoding="utf-8", newline="\n")
+        cases.append((f"memory-bank/{rel}", target))
+    good = task_yaml.read(task)
+    for ref, target in cases:
+        oob = dict(good)
+        oob["plan"] = ref
+        _write_raw(task, oob)
+        task_before, target_before = task.read_bytes(), target.read_bytes()
+        rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")
+        assert rc == 1 and "越界" in err, f"{ref}: {err}"
+        assert task.read_bytes() == task_before, "越界 ref 判红时 task YAML 不得落盘"
+        assert target.read_bytes() == target_before, "越界 ref 不得改写目标 HTML"
+        rc, _, err = _run_state(tmp_path, mb, "--check")
+        assert rc == 1 and "越界" in err, f"{ref}: --check 应判红: {err}"
+
+
+def test_missing_associated_doc_rejected_without_writes(tmp_path: Path, monkeypatch) -> None:
+    """F9: 关联 issue 被删或 ref 指向不存在路径时, 写路径与 --check 同报「关联文档缺失」。"""
+    mb, task, plan, issue, _ = _build(tmp_path, monkeypatch)
+    task_before, plan_before, issue_before = task.read_bytes(), plan.read_bytes(), issue.read_bytes()
+
+    issue.unlink()
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")
+    assert rc == 1 and "关联文档缺失" in err, err
+    assert task.read_bytes() == task_before and plan.read_bytes() == plan_before, "不得落半文件"
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "关联文档缺失" in err, err
+    issue.write_bytes(issue_before)
+
+    good = task_yaml.read(task)
+    ghost = dict(good)
+    ghost["issues"] = ["memory-bank/issues/26-12-02-0058-bug-no-such.html"]
+    _write_raw(task, ghost)
+    ghost_before = task.read_bytes()
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")
+    assert rc == 1 and "关联文档缺失" in err, err
+    assert task.read_bytes() == ghost_before and plan.read_bytes() == plan_before
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "关联文档缺失" in err, err

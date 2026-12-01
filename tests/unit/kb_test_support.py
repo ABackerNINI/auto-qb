@@ -122,6 +122,15 @@ def _wrap():
     return wrap_session
 
 
+def _task_state():
+    """P1 的 kb.step / kb.state 实现模块 (进程内 import, 不起子进程)。"""
+    if str(SKILL_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SKILL_SCRIPTS))
+    import task_state
+
+    return task_state
+
+
 def _fill_slots(path: Path) -> None:
     """模拟 agent 的「一次填空」: 把所有 SLOT 标记替换为内容。"""
     if str(SKILL_SCRIPTS) not in sys.path:

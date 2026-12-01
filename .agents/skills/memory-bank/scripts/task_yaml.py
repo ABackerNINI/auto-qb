@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Machine-readable task archive schema (P0 of plan 26-12-01-2202).
+"""Machine-readable task archive schema (P0 + P1 of plan 26-12-01-2202).
 
-One authority for the task YAML field set, step merge and checksum. callers
-(`kb.new plan/issue/task`, `gen_doc_map`) import this module instead of growing a
-second parser or a second status vocabulary.
+One authority for the task YAML field set, step merge, checksum and the derived
+progress status. callers (`kb.new plan/issue/task`, `kb.step`, `kb.state`,
+`gen_doc_map`) import this module instead of growing a second parser or a second
+status vocabulary.
 
 Fields (single point `SCHEMA_FIELDS`):
     topic, plan, issues, status, steps_provisional, steps, events, hold, checksum
@@ -106,7 +107,7 @@ def compute_checksum(data: dict) -> str:
 
 
 def verify_checksum(data: dict) -> bool:
-    """P1 will make a mismatch a hard failure; P0 only exposes the single point."""
+    """Single point for tamper detection; `kb.state --check` makes a mismatch rc=1 (P1)."""
     return str(data.get("checksum", "")) == compute_checksum(data)
 
 
@@ -183,6 +184,26 @@ def merge(
     return document(data)
 
 
+def progress_status(data: dict) -> str:
+    """Derive the machine-driven 4-word status from steps + hold (P1, plan §01 I4).
+
+    Single point shared by `kb.step` (write side) and `kb.state --check` (read side):
+    - no step has left `open` -> `Open` (a `hold` alone never claims work);
+    - a `blocked` step or a non-empty `hold` -> `In Progress` (never auto-`Done`);
+    - every step `done` **with evidence** and no hold -> `Done`;
+    - otherwise -> `In Progress`.
+    """
+    canonical = _canonical(data)
+    steps = canonical["steps"]
+    if not steps or all(step["state"] == "open" for step in steps):
+        return "Open"
+    if canonical["hold"] or any(step["state"] == "blocked" for step in steps):
+        return "In Progress"
+    if all(step["state"] == "done" and step["evidence"] for step in steps):
+        return "Done"
+    return "In Progress"
+
+
 def refs_of(data: dict) -> list[str]:
     """Outgoing claim-chain refs: the plan plus every companion issue."""
     canonical = _canonical(data)
@@ -194,7 +215,15 @@ def refs_of(data: dict) -> list[str]:
 
 
 def read(path: Path) -> dict:
-    """Read and validate a task YAML; an existing checksum is kept verbatim."""
+    """Read, validate **and verify** a task YAML — the shared gate for every writer.
+
+    A stored checksum that does not match the content means the machine zone was
+    hand-edited. Refusing here (instead of letting a writer recompute the
+    checksum) is what prevents `kb.step` / `kb.state --hold` / `kb.status Dropped`
+    / `kb.new` merge from laundering a tampered file. `kb.state --check` catches
+    the same ValueError and stays red. Read-only tolerant views use
+    `read_lenient()` instead and never verify.
+    """
     try:
         loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
@@ -203,6 +232,11 @@ def read(path: Path) -> dict:
         raise ValueError(f"task YAML must be a mapping: {path}")
     data = _validate(loaded)
     data["checksum"] = str(loaded.get("checksum", ""))
+    if not verify_checksum(data):
+        raise ValueError(
+            f"task YAML checksum mismatch (tampered/hand-edited): {path} —— "
+            "refuse to load into a write path; run kb.state --check for details"
+        )
     return data
 
 
