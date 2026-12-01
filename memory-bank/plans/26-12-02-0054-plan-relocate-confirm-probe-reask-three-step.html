@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>整组移动探测结论自动完成与失败分流改造</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="relocate-confirm-probe-reask-three-step">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-02-0054">
+<meta name="doc-updated" content="26-12-02-0112">
+<meta name="doc-refs" content="memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html, memory-bank/tasks/26-12-02-webui-relocate-probe-autocomplete.md">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: relocate-confirm-probe-reask-three-step</div>
+<h1>整组移动探测结论自动完成与失败分流改造</h1>
+<p class="lede">本篇只回答: 保留异步探测，如何让「选路径并确认 → 异步同机探测 → 结论到达后自动完成迁移」取代二次确认，并把探测中状态与失败处置呈现清楚。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-02-0054 · <b>doc-updated</b> 26-12-02-0112 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 本会话 grilling（Q1–Q12 逐轮拍板，用户 2026-12-02「按推荐」收口） · 来源问题 <a href="../issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html">issue 26-11-24-2150</a> · 实施档案 <a href="../tasks/26-12-02-webui-relocate-probe-autocomplete.md">task 26-12-02-webui-relocate-probe-autocomplete</a>
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><strong>目标</strong>：整组移动只需点一次确认；探测在途时前端有明确进度反馈；探测结论一致时自动完成迁移；结论不一致或探测失败时给出能执行的处置路径，不再出现「确认 → 回框 → 没动」。</p>
+<p><strong>不变量</strong>：</p>
+<ul>
+  <li>探测仍异步、仍先于建账与 <code>setLocation</code>；探测失败零数据移动（26-11-10-0638 的 25–35s 主循环阻塞 bug 不重开）。</li>
+  <li><strong>无确认对象证据不得代用户点头</strong>：继承确认必须绑定用户点确认时看到的 verdict 摘要；摘要不一致或缺失一律退回确认闸。</li>
+  <li>不做跨页面刷新恢复；取消只关前端窗口，不向后端发取消请求。</li>
+  <li>配置类出路（<code>relocate.enabled</code> / <code>relocate.assume_shared</code> / <code>fs.path_map</code> / 清 <code>probes</code>）只给指引，不做一键开关、不自动替用户改配置。</li>
+  <li>历史拍板件不翻原文，改判只在新计划 §06 与本 issue §07 留痕（见 §06 改判声明）。</li>
+</ul>
+<p><strong>完成判据</strong>：真机一组 4 hash 首次确认后不再出现第二次确认；探测中有 spinner / 按钮禁用 / 取消通道；摘要一致自动建账完成；摘要不一致或缺失退 confirm；失败窗同时给出错误分类与「现在能否搬」三路径。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p><strong>现象</strong>（issue §02 日志）：<code>21:17:40 confirm 1 → 21:20:22 blocked 1 / 已受理(同机探测进行中) → 21:20:24 verdict passed → 21:20:24 confirm 1</code>。两轮均无硬拒，用户看到的就是「点确认 → 回对话框 → 没动」。</p>
+<p><strong>根因链</strong>：</p>
+<ul>
+  <li><code>src/auto_qb/webui/commands_torrents.py:472-480</code> <code>_relocate_receipt</code>：探测中回执是 warn「已受理(同机探测进行中…)」，前端拿到 <code>r.ok=false</code>。</li>
+  <li><code>src/auto_qb/webui/static/shared/drawer.js:679-705</code> <code>_editPost</code> / <code>_bulkEditPost</code>：只把 <code>confirm</code> 桶译作二次确认，warn 落「移动失败」toast。</li>
+  <li><code>src/auto_qb/webui/static/shared/drawer.js:918-980</code> <code>submitMoveDialog</code>：<code>final === "confirm"</code> 时 toast 后无条件 <code>reopen()</code>，探测中的框本就没收，于是重开设定位置框。</li>
+  <li><code>src/auto_qb/core/modules/relocate_mod.py:267-294</code> <code>probe_pending_append</code>：pending 只有 <code>{fingerprint, hashes, src, dst, origin, ts}</code>（+ 可选 <code>receipt_ids</code>），<code>:272</code> docstring 明写「只存意图不存快照(D6)」。</li>
+  <li><code>src/auto_qb/core/modules/relocate_exec.py:128-275</code> <code>_consume_probe_verdict</code>：重放（约 <code>:195-201</code>）不传 <code>confirm</code>，默认 False，现场 facts 再产出 confirm，形成第二次确认。<code>:2350-2366</code> 探测闸 note 只有预告文案（26-11-22-1714 D8「行为零改」）。</li>
+</ul>
+<p><strong>为什么探测不能省</strong>：<code>run_probe(ctx, src, dst)</code> 必须在 qB 加删临时种子、真读本机写的探针、真 <code>setLocation(location=dst_dir)</code> 并校验 SHA-1；它防的是容器 overlay / 半对齐 / 路径映射错位导致「搬进去才发现 qB 读不了、回退要二次全量写盘」。它<strong>不是</strong>同卷判定，也<strong>不是</strong>整组移动开关。先弹「需要探测」窗再选路径的物理形态不可行（探测需要 <code>dst</code>），故取「选路径并确认后探测」。</p>
+<p><strong>被本计划重开的拍板</strong>：<a href="../plans/26-11-10-2350-plan-relocate-probe-async.html">26-11-10-2350</a> D6「pending 只存意图、拒绝快照续跑」；<a href="../plans/26-11-22-1714-plan-relocate-foreign-gate.html">26-11-22-1714</a> D8「重放不带 confirm 位、绝不代用户点头」。以「轻量摘要 + 一致性校验」取代，见 §06。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>四段主线，后端只动确认绑定与重放判定，前端只动呈现与回执分派：</p>
+<table>
+  <tr><th>段</th><th>落点</th><th>内容</th><th>明确不改</th></tr>
+  <tr><td>1</td><td><code>relocate_mod.py:267-294</code> · <code>relocate_exec.py:2350-2366</code></td><td>pending 写入 <code>confirm_evidence</code> 轻量摘要：<code>cls / form / member_count / save_path / target / hashes</code> + <code>reasons[].gate</code> 集合，取自用户点确认时的那份 verdict</td><td>不存完整 verdict 快照；不改探测触发时机与指纹语义</td></tr>
+  <tr><td>2</td><td><code>relocate_exec.py:128-275</code></td><td>重放前重算 verdict 摘要并比对：一致 → 继承 <code>confirm=True</code> 自动完成；不一致 / 缺摘要 → 退回 confirm 闸重新问</td><td>指纹失配防御、防自环、env 缓存分类不动</td></tr>
+  <tr><td>3</td><td><code>drawer.js:679-705,918-980</code> · <code>commands.js:313-325</code></td><td>warn 受理收设定位置框，弹探测中模态（环形 spinner + 禁用确认钮 + 定性文案 + 保留取消）；跨 <code>waitCmd</code> 按 cmd_id 分派晚到终态</td><td>不新增前置只读字段；不造裸 sticky toast；不原位改 toast 字</td></tr>
+  <tr><td>4</td><td>前端失败窗 · 后端 reason 文案</td><td>失败窗两层：按 env 分类解释原因 + 按「现在能否搬」给三条路径；env=True 重试走新命令 + 重新确认</td><td>不做一键清缓存 / 一键 <code>assume_shared</code> / 自动改配置</td></tr>
+</table>
+<p class="aside">形态取舍：P1「先探测再选路径」不可行（探测需 <code>dst</code>，且无只探测入口）；P3「回执后再问一次但解释清楚」是纯呈现修，已被本次 P2 自动完成取代；同步探测 Same-POST 会重开 25–35s 阻塞 bug，不在本计划内。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>S1</td><td>在 <code>probe_pending_append</code> 增摘要字段，并在探测闸首次入队时传入已算出的 verdict 摘要；docstring 同步改掉「只存意图不存快照(D6)」的现行表述。</td><td>pending 条目含摘要；旧条目无该字段仍可读取；不触发探测的常规路径零变化。</td></tr>
+  <tr><td>S2</td><td><code>_consume_probe_verdict</code> 重放前做一致性校验：摘要一致 → <code>confirm=True</code> 直接过闸执行；不一致 / 缺摘要 → 发 confirm 回执、清条目、释放单飞槽，不重放。指纹失配维持原「队首保留 + 重 kick」防御，env 失败防自环不动。</td><td>一致分支自动建账并完成；不一致 / 缺摘要分支只问一次且不留残条目；防自环与指纹防御断言仍绿。</td></tr>
+  <tr><td>S3</td><td>前端：<code>_editPost</code>/<code>_bulkEditPost</code> 识别 <code>truth.summary.probing</code>，warn 不入失败分支；<code>submitMoveDialog</code> 受理后收框并开探测中模态，复用 <code>ui_feedback::_openModal</code> 与四皮肤已有 <code>.relc-spin</code>（<code>shared/row_lang.css</code>）；<code>okDisabled</code>/<code>moveBusy</code> 禁用确认钮，保留取消；<code>onCmdEvent</code> 增 cmd_id 待续分派消费晚到终态。</td><td>探测中可见 spinner 与说明；确认钮禁用、取消可用；晚到终态不被 waiter 丢弃；刷新后事件丢弃且明示限制。</td></tr>
+  <tr><td>S4</td><td>失败窗两层呈现。上层按 env 分类：env=False（<code>read_proof_timeout / write_mismatch / write_proof_timeout</code>）= qB 读不到本机 src 或写不进 dst，通常是容器挂载 / 路径映射没覆盖；env=True（<code>api_unavailable / add_rejected / torrent_invisible / recheck_rejected / api_error / set_location_rejected / local_write_failed / runner_crashed</code>）= 临时环境故障，未缓存、下次触发自动重试。下层按「现在能否搬」给三条路径：① 关闭 <code>relocate.enabled</code>（热生效）立即普通 <code>setLocation</code>，明示丢失 job / 别名 / 收尾 / foreign / 幂等及多成员共享文件风险；② <code>relocate.assume_shared=true</code>（热生效）保留管理但跳过探测，风险自担；③ 修根因后重试（env=True 新命令重试，env=False 给 <code>fs.path_map</code> 需重启、手工清 <code>probes</code> 无 WebUI 命令的指引）。</td><td>两类文案与三条路径同时可见；路径只给指引不代操作；env=True 重试 = 新 cmd_id + 重新确认，不复用旧摘要。</td></tr>
+  <tr><td>S5</td><td>守阵改造：必改 <code>test_relocate_probe_gate_async.py:169</code>（六键等式）、<code>test_web_relocate.py:1093-1101</code>（静态 confirm 回路）、<code>test_webui_static_r4_drawer.py:572-573,583-587</code>（二发重开 / 收框时点）；必补摘要一致 / 不一致 / 缺摘要三例与前端 spinner / busy / 取消 / 两层失败窗；按 Q10 改判 <code>test_relocate_probe_consume.py:160,167,253,391</code> 的无摘要重放断言。</td><td>新增负例覆盖「不代点头」；防自环、confirm 载荷透传、e2e 六条几何用例、后端 env 文案断言不动。</td></tr>
+  <tr><td>S6</td><td>真机复验：新建 S4 切片替代旧判据 <code>memory-bank/testing/real-baselines/26-11-26-2344-real-relocate-foreign-gate-s4.md:38-42</code>（证据快照原文冻结不改）；重跑 RM04-36 全链 + RM04-35 / RM04-37。</td><td>新判据「首次确认 → 探测受理 → verdict 消费 → 自动完成，无第二次 confirm」成立；失败窗在真机可见。</td></tr>
+  <tr><td>S7</td><td>文档回写：实施完成时在本 issue §07 追加反转注记（不翻 §06 原文）并翻 Done；任务档案进度日志与切片按收尾协议回写；D6 / D8 原计划件保持原文。</td><td>《认领链》双向一致；issue 状态与 §07 日志对齐。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p><strong>无</strong> —— 本计划的所有分叉已在 grilling Q1–Q12 拍板，结论见 §06。</p>
+<p class="aside">明确不在本计划范围：同步探测 Same-POST（会重开 25–35s 阻塞）、跨页面刷新恢复、不带摘要的裸布尔继承（路线 C）。若日后要走这些路，须另开拍板件并同步改判 §06 对应 D 编号。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>本轮只出计划 + 任务档案，不改产品代码；issue 26-11-24-2150 保持 Open，实施完成才回填 §07 并翻 Done。</td><td>Q2</td></tr>
+  <tr><td>D2</td><td>保留异步探测 + 意图重放；25–35s 主循环阻塞是硬约束，不同步化。</td><td>Q3</td></tr>
+  <tr><td>D3</td><td>取形态 P2：用户选好路径并确认后探测，探测结论到达后自动完成迁移、不再问第二次。用户原话即为方向，非呈现层补丁。</td><td>Q3b / Q4</td></tr>
+  <tr><td>D4</td><td>confirm 绑定「轻量摘要」：pending 存 <code>cls / form / member_count / save_path / target / hashes</code> + <code>reasons[].gate</code>，重放时重算比对；一致才继承确认，不存完整 verdict 快照。</td><td>Q5</td></tr>
+  <tr><td>D5</td><td>探测中复用环形 <code>.relc-spin</code> + <code>okDisabled</code>/<code>moveBusy</code> 禁用确认钮 + 定性文案（无 ETA / 百分比）+ 保留取消。</td><td>Q6</td></tr>
+  <tr><td>D6</td><td>失败窗结合两方优点：先按 env 分类解释原因，再按「现在能否搬」给三条路径；只给指引，不做一键改配置 / 清缓存。</td><td>Q7 / Q9</td></tr>
+  <tr><td>D7</td><td>env=True 的「重新发起本次移动」= 新 cmd_id + 重新走 confirm 闸，不复用旧 id / 旧摘要。</td><td>Q7b</td></tr>
+  <tr><td>D8</td><td>不做跨页面刷新恢复：后端探测继续、结论广播，刷新后无 waiter 事件丢弃；取消只关前端窗。</td><td>Q8</td></tr>
+  <tr><td>D9</td><td>缺摘要的 pending 条目 = 一致性校验不通过 → 退回 confirm 闸；不为兼容旧测试做裸继承豁免。</td><td>Q10</td></tr>
+  <tr><td>D10</td><td>验证范围按 §04 S5/S6：必改与必补断言列明，真机 S4 旧判据冻结、另建新切片。</td><td>Q11</td></tr>
+  <tr><td>D11</td><td>改判留痕：历史件冻结不翻原文；新计划 §06 记取代关系，本 issue 实施完成时 §07 补反转注记。</td><td>Q12</td></tr>
+</table>
+<p><strong>改判声明（2026-12-02）</strong>：本计划以 D4「轻量摘要 + 一致性校验继承确认」取代 <code>26-11-10-2350</code> D6 的「pending 只存意图、拒绝快照续跑」，以 D9「缺摘要退确认闸」守住「无证据不代点头」的底线；据此取代 <code>26-11-22-1714</code> D8 的「重放不带 confirm 位、维持行为只改文案」。两份旧计划件原文与状态不动，作为历史拍板依据保留；<code>26-11-22-0905</code> 与 S4④ 基线切片同属冻结证据，不改。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>触发条件</th><th>对策</th></tr>
+  <tr><td>探测窗内组成员变化、hashes 并入、dst 改写（摘要字段被改）</td><td>摘要一致性校验不通过 → 退回 confirm 闸重新问，绝不继承；不允许以「大致同一组」放行。</td></tr>
+  <tr><td>指纹漂移（不在摘要字段内）</td><td>不进摘要校验，按 S2 沿用原「队首保留 + 重 kick」防御；不误判成摘要不一致而退闸。</td></tr>
+  <tr><td>进程重启导致 receipt_ids 清空（摘要仍在）</td><td>摘要校验仍通过并自动完成；无 cmd_id 则不补发终态回执（T4/D8 既有语义），刷新后不恢复。若要把「无回执」纳入拒执行判据须另拍板，本计划不采用。</td></tr>
+  <tr><td>用户刷新 / 关闭页面，晚到终态回执无消费者</td><td>D8 明示限制；用户重新发起。取消只关窗、后端探测继续，不引入无超时的在途锁。</td></tr>
+  <tr><td>等待期 warn 被 <code>waitCmd</code> 兑现为终态、晚到的同 cmd_id 回执被丢</td><td>S3 增 cmd_id 待续分派；同 cmd_id 二次写按 last-write-wins 覆盖为终态。</td></tr>
+  <tr><td>把配置出路做成一键按钮，或误称「关闭整组移动再试无效」</td><td>只给指引；明确关闭整组移动是有效但不同的路径（立即普通 setLocation，丢管理），按用户「现在能否搬」的诉求呈现。</td></tr>
+  <tr><td>S4④ 旧判据「续跑再次 confirm 1」随新行为失效</td><td>切片冻结不改；另建新真机切片记录新判据，并在档案里标明替代关系。</td></tr>
+  <tr><td>探测中出现裸 sticky toast / 原位改字</td><td>遵守 <code>memory-bank/conventions/webui.md:13</code>：用一次性模态与非模态提示，不复用 toast 做进度。</td></tr>
+  <tr><td>新增字段让现有静态守阵与重放断言变红</td><td>按 S5 逐条改判；「不代点头」负例必须补齐后才算绿，不靠放宽断言过闸。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-02-0054</span> 初版：由本会话 grilling（Q1–Q12）收口成稿；确定 P2 形态、轻量摘要一致性校验、探测中呈现、失败窗两层分流、验证与改判留痕口径；issue 保持 Open。</li>
+  <li><span class="tag">R1 · 26-12-02-0112</span> 评审修复 F1/F2: 指纹漂移与回执清空风险拆行，纠正摘要校验的适用边界</li>
+</ul>
+
+</div>
+</body>
+</html>
