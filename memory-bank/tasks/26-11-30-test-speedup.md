@@ -1,10 +1,11 @@
 # 26-11-30-test-speedup — 测试提速改造落地
 
-**Status:** In Progress
+**Status:** Done
 **Added:** 2026-11-30
-**Updated:** 2026-11-30
-**Summary:** 测试提速改造落地: 闸门 quick 分层 + 重测试按改动触发; 13 项 grilling 决策已拍板入库, P1(quick 降时/--reason/ASCII 增量闸门)与 P2(分模块映射/全库兜底)已落地, 待总验收; P3 A/B 与 P4 CI 不在本次
+**Updated:** 2026-12-01
+**Summary:** 测试提速改造落地: quick 分层 + 重测试按改动触发 + 调度 worksteal 定案; 13 项 grilling 决策, P1-P3 全 Done 并经主 agent 独立验收(见 kb.baseline), P4 CI 独立立项不在本计划
 **Topics:** test-speedup
+**Refs:** memory-bank/plans/26-11-30-2341-plan-test-speedup.html
 
 ## 本篇只回答
 
