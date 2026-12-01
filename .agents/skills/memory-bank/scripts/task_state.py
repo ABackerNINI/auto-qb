@@ -13,9 +13,11 @@
   hold 必须配 topic (`kb.state <topic> --hold ...`)。**自动 Done 的任务仍可设/清 hold** —— 工作
   形式完成但有意挂起时, 设 hold 重算为 In Progress, 清掉后自动回 Done; `kb.step` 仍不得写 Done
   任务, `Dropped` 任务拒绝一切写入。
-- `kb.state --check [<topic>]`: 只读校验 checksum / 事件形态 / step 词表 / 终态证据 /
-  状态与级联一致性(含关联 HTML), 不写任何文件。已知记账命令 = `kb.step` / `kb.status` /
-  `kb.state --hold|--clear-hold` / `kb.wrap`; `kb.wrap` 是 P2 加的零写面命令(只追加 bookkeeping 事件)。
+- `kb.state --check [<topic>] [--require-wrap]`: 只读校验 checksum / 事件形态 / step 词表 /
+  终态证据 / 状态与级联一致性(含关联 HTML), 不写任何文件。`--require-wrap` (P4) 额外要求
+  `Done` 的 task 必须有 `kb.wrap` 收尾事件 —— 漏记账从只读绿变成红, P5 提交闸门可直接挂接。
+  已知记账命令 = `kb.step` / `kb.status` / `kb.state --hold|--clear-hold` / `kb.wrap`;
+  `kb.wrap` 是 P2 加的零写面命令(只追加 bookkeeping 事件)。
 - `kb.state --fix`: **P1 明确未实现**(仅迁移期才允许), 一律 rc=1, 绝不悄悄把手改 "洗白"。
 
 级联与 HTML 写入复用 `flip_status._flip_plan` / `_flip_issue`(它们内部只用 `_common` 的
@@ -294,7 +296,7 @@ def do_state(args) -> int:
     # 否则 args.hold=None 会被当成 "" 静默清掉已有 hold (F1/F2)。
     mutation = args.hold is not None or args.clear_hold
     if args.check or not mutation:
-        return _check(root, mb, args.topic)
+        return _check(root, mb, args.topic, args.require_wrap)
 
     if not args.topic:
         return _fail("设置/清除 hold 必须给 topic: `commands run kb.state -- <topic> --hold '理由'`")
@@ -396,7 +398,7 @@ def _event_problems(data: dict) -> list[str]:
     return problems
 
 
-def _check_one(path: Path, root: Path, mb: Path) -> list[str]:
+def _check_one(path: Path, root: Path, mb: Path, require_wrap: bool = False) -> list[str]:
     """单份 task YAML 的只读体检; 返回问题行(空 = 绿)。"""
     problems: list[str] = []
     try:
@@ -416,6 +418,13 @@ def _check_one(path: Path, root: Path, mb: Path) -> list[str]:
     for step in data["steps"]:
         if step["state"] in ("done", "blocked") and not step["evidence"]:
             problems.append(f"{label}: step {step['id']!r} 为 {step['state']} 但缺证据/理由")
+    if require_wrap and data["status"] == "Done" and not any(
+        str(event.get("command", "")) == "kb.wrap" for event in data["events"]
+    ):
+        problems.append(
+            f"{label}: Done 任务缺 kb.wrap 收尾事件 —— "
+            "先 `commands run kb.wrap --topic <topic> --did '一句话'` 补记账 (P4/P5 闸门面)"
+        )
     expected = task_yaml.progress_status(data)
     if data["status"] not in (expected, "Dropped"):
         problems.append(
@@ -442,7 +451,7 @@ def _check_one(path: Path, root: Path, mb: Path) -> list[str]:
     return problems
 
 
-def _check(root: Path, mb: Path, topic: str | None) -> int:
+def _check(root: Path, mb: Path, topic: str | None, require_wrap: bool = False) -> int:
     if topic:
         path, _, err = _task_for_topic(root, mb, topic)
         if err:
@@ -454,7 +463,7 @@ def _check(root: Path, mb: Path, topic: str | None) -> int:
         paths = sorted(p for p in tasks.glob("*.yaml") if not p.name.startswith("_")) if tasks.is_dir() else []
     problems: list[str] = []
     for path in paths:
-        problems.extend(_check_one(path, root, mb))
+        problems.extend(_check_one(path, root, mb, require_wrap))
     if problems:
         sys.stderr.write(f"[STOP] kb.state --check 判红 ({len(problems)} 条):\n")
         for problem in problems:
@@ -484,6 +493,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--fix", action="store_true", help="P1 未实现, 一律 rc=1")
     mode.add_argument("--hold", help="设置 hold 理由 (需给 topic)")
     mode.add_argument("--clear-hold", action="store_true", help="清除 hold (需给 topic)")
+    p_state.add_argument("--require-wrap", action="store_true", help="只读体检加验 Done 任务有 kb.wrap 事件 (P4/P5 闸门面)")
     p_state.add_argument("--root")
     p_state.add_argument("--mb-dir")
 

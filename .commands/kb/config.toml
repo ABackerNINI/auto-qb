@@ -82,7 +82,7 @@ timeout = 60
 [tasks."kb.state"]
 run     = ["python <skill-dir:memory-bank>/scripts/task_state.py state <args>"]
 when    = "task 机器档案的 hold 记账与只读体检: 设/清 hold 写 bookkeeping 事件; --check 查手改与级联漂移"
-note    = "`commands run kb.state -- <topic> --hold '理由'` / `--clear-hold` 只改 hold、写自己的事件(command=kb.state --hold|--clear-hold, step 留空, from/to 记 hold 旧新值)并重算 checksum, 同样触发级联;`commands run kb.state -- --check [<topic>]` 只读校验 checksum(手改必红)/事件形态/step 词表/终态证据/status 与关联 HTML 级联一致性, 不写任何文件, 已挂进 kb.check。`--fix` 明确 P1 未实现(仅迁移期), 一律 rc=1 拒绝静默洗白。hold 单独不会认领工作: 无步骤启动时 task 仍 Open; 但 hold 非空会阻止自动 Done, 也允许自动 Done 后的任务设/清 hold(设=回 In Progress, 清=回 Done); kb.step 仍不得写 Done 任务, Dropped 任务拒绝一切写入(P1 计划 26-12-01-2202)"
+note    = "`commands run kb.state -- <topic> --hold '理由'` / `--clear-hold` 只改 hold、写自己的事件(command=kb.state --hold|--clear-hold, step 留空, from/to 记 hold 旧新值)并重算 checksum, 同样触发级联;`commands run kb.state -- --check [<topic>]` 只读校验 checksum(手改必红)/事件形态/step 词表/终态证据/status 与关联 HTML 级联一致性, 不写任何文件, 已挂进 kb.check;`--check --require-wrap` 额外要求 Done 任务有 kb.wrap 收尾事件(漏记账判红, P4/P5 闸门面)。`--fix` 明确 P1 未实现(仅迁移期), 一律 rc=1 拒绝静默洗白。hold 单独不会认领工作: 无步骤启动时 task 仍 Open; 但 hold 非空会阻止自动 Done, 也允许自动 Done 后的任务设/清 hold(设=回 In Progress, 清=回 Done); kb.step 仍不得写 Done 任务, Dropped 任务拒绝一切写入(P1 计划 26-12-01-2202)"
 timeout = 60
 
 [tasks."kb.ref"]

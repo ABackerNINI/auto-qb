@@ -46,6 +46,8 @@ plan/issue 保留 Superseded/Dropped)。全部进程内 import + 临时 memory-b
   kb.step 与 --check 同报「关联文档缺失」rc=1, 其余文件逐字节不变 (F9)
 - test_cascade_skips_explicit_terminal_and_already_equal: plan/issue 显式 Superseded 或已等于目标时
   kb.step 仍更新 task, 但那些 HTML 逐字节不变 (F6)
+- test_require_wrap_gate_flag_red_until_wrap: P4 闸门面 —— Done 任务缺 kb.wrap 时常规 --check 仍绿,
+  --require-wrap 真红并指路 kb.wrap; 补记账后红绿双验复绿
 """
 
 from __future__ import annotations
@@ -58,7 +60,7 @@ from pathlib import Path
 
 import yaml
 
-from kb_test_support import SKILL_SCRIPTS, _flip_status, _new_doc, _p2_fixture, _task_state, _timekit
+from kb_test_support import SKILL_SCRIPTS, _flip_status, _new_doc, _p2_fixture, _task_state, _timekit, _wrap
 
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
@@ -698,3 +700,22 @@ def test_missing_associated_doc_rejected_without_writes(tmp_path: Path, monkeypa
     assert task.read_bytes() == ghost_before and plan.read_bytes() == plan_before
     rc, _, err = _run_state(tmp_path, mb, "--check")
     assert rc == 1 and "关联文档缺失" in err, err
+
+
+def test_require_wrap_gate_flag_red_until_wrap(tmp_path: Path, monkeypatch) -> None:
+    """P4/P5 闸门面: 漏 kb.wrap 的 Done 任务在 --require-wrap 下真红, 补记账后复绿。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    for step in ("scan", "verify"):
+        rc, _, err = _run_step(tmp_path, mb, TOPIC, step, "done", "--evidence", "完成证据")
+        assert rc == 0, err
+    assert task_yaml.read(task)["status"] == "Done"
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "P1 常规体检语义不变(仍绿)"
+
+    rc, _, err = _run_state(tmp_path, mb, "--check", "--require-wrap")
+    assert rc == 1 and "kb.wrap" in err, f"闸门面必须对漏记账判红并指路: {err}"
+
+    wrap = _wrap()
+    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        assert wrap.main(["--root", str(tmp_path), "--mb-dir", str(mb), "--topic", TOPIC, "--did", "补记账"]) == 0
+    rc, _, err = _run_state(tmp_path, mb, "--check", "--require-wrap")
+    assert rc == 0, f"补记账后红绿双验复绿: {err}"
