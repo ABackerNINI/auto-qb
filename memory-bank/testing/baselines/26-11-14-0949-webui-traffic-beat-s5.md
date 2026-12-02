@@ -2,7 +2,7 @@
 
 > 摘要: 流量图节拍动效 S0-S4 八批 + S5 收口(终树)入库基线
 > 基线时间: 2026-11-14 09:49
-**Refs:** memory-bank/tasks/26-11-14-webui-traffic-beat-motion.md
+**Refs:** memory-bank/tasks/26-11-14-1110-webui-traffic-beat-motion.md
 
 ## 验收数字
 

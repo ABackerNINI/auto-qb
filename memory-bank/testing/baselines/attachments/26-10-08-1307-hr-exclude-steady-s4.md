@@ -1,10 +1,10 @@
 # 2817 —— HR 排除落到取数侧 (方案 B) 实施 S1–S4 (计划 26-10-08-1249)
 
 > 摘要: 方案 B 落码 + 守阵 4 条 + 文档回写后的收尾基线。改动 3 个源文件(`hr/resolve.py` 加 `HrAnchor.excluded` / `torrents/record.py` `hr_anchor()` 透传 / `hr/service.py` `_build_objects` 第四档排除), 新增守阵 4 条(3 条红验确认)。全量套件与文档守卫全绿。
-> 档案: memory-bank/tasks/26-10-08-backend-hr-exclude-steady.md
+> 档案: memory-bank/tasks/26-10-08-1602-backend-hr-exclude-steady.md
 > 基线时间: 2026-10-08 13:07
 
-**Refs:** memory-bank/tasks/26-10-08-backend-hr-exclude-steady.md
+**Refs:** memory-bank/tasks/26-10-08-1602-backend-hr-exclude-steady.md
 
 ## test.full 实测
 

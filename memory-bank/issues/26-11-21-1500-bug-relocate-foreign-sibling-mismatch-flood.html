@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-11-21-1500">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="relocate-foreign-gate">
-<meta name="doc-refs" content="memory-bank/plans/26-11-20-0434-plan-backend-relocate-foreign-torrent.html, memory-bank/plans/26-11-21-1600-plan-relocate-foreign-gate.html, memory-bank/tasks/26-11-22-backend-relocate-foreign-gate.md">
+<meta name="doc-refs" content="memory-bank/plans/26-11-20-0434-plan-backend-relocate-foreign-torrent.html, memory-bank/plans/26-11-21-1600-plan-relocate-foreign-gate.html, memory-bank/tasks/26-11-22-0603-backend-relocate-foreign-gate.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="foreign 侦测面同保存路径兄弟目录种子误标 mismatch 洪泛呈现">
@@ -146,7 +146,7 @@
     <li><strong>D4 mismatch 的产品语义与真实形态错配</strong>：R5 文案「请人工核对是否同目录异内容」预设的假阳性形态是「IYUU 重加同内容根不同版本」；实际主导形态是「同保存根不同内容根、与迁移毫无关系」。mismatch 落账即进面板投影 + WARNING 通知，噪音从判定面直通呈现面。</li>
     <li><strong>条目滞留无出口</strong>：notified 账唯一清理点是种子消失；全量兜底扫对在账 hash 跳过（去重单点）；job 翻终态后既不重评也不降级清理 —— mismatch 条目挂着已终态 job 的 job_id 永久呈现。</li>
   </ol>
-  <div class="callout">同类坑先例：删链门曾因「组外种子停旧根兄弟目录假依赖」从 job.src 重锚 job.scope（T1b/E7 实测，计划 26-11-07-1300 D9）；foreign 面（更晚落地）判定门未吸收同一教训。任务档案 26-11-20-backend-relocate-foreign-torrent.md 全篇无「兄弟目录」形态预判，四件 1326 入池亦未覆盖本形态（1326-refactor-relocate-foreign-notified-cleanup 只涉 kind=A 条目滞留，A 类不进面板投影，与本件 mismatch 呈现无关）。</div>
+  <div class="callout">同类坑先例：删链门曾因「组外种子停旧根兄弟目录假依赖」从 job.src 重锚 job.scope（T1b/E7 实测，计划 26-11-07-1300 D9）；foreign 面（更晚落地）判定门未吸收同一教训。任务档案 26-11-20-0506-backend-relocate-foreign-torrent.md 全篇无「兄弟目录」形态预判，四件 1326 入池亦未覆盖本形态（1326-refactor-relocate-foreign-notified-cleanup 只涉 kind=A 条目滞留，A 类不进面板投影，与本件 mismatch 呈现无关）。</div>
 </section>
 
 <section id="s6">

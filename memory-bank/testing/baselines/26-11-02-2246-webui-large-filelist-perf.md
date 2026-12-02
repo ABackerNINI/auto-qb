@@ -2,7 +2,7 @@
 
 > 摘要: 清理 tmp-analysis 残留后全量 + W6 测量先行(建议 W6b Dropped / W6a 做)
 > 基线时间: 2026-11-02 22:46
-**Refs:** memory-bank/tasks/26-11-02-webui-large-filelist-perf.md, memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html
+**Refs:** memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md, memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html
 
 ## 验收数字
 
@@ -22,5 +22,5 @@ e2e / W6 测量(同一树, 均零 failed; W6 数字明细见计划 §06.1):
 
 - `tmp-analysis/s6_test_discovery.py` — 删除(2026-10-15 一次性生成器残留, gitignored; 其内嵌测试模板含端口实现, 是 `test_free_port_single_source` 的唯一误报源)。`tmp-analysis/` 其余旧草稿未动
 - `memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html` — §06 拍板记录回填 D1/D2/D3 + 新增 §06.1 测量条件/实测数字/代码实况/真机轨待跑清单
-- `memory-bank/tasks/26-11-02-webui-large-filelist-perf.md` — Summary/S9-S11/进度日志/Refs 更新, 状态保持 In Progress
+- `memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md` — Summary/S9-S11/进度日志/Refs 更新, 状态保持 In Progress
 - `e2e/w6-measure.spec.mjs` — 临时测量用, 测完已删除; 生产代码零改动

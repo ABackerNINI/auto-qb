@@ -1,7 +1,7 @@
 # 2686 —— tracker URL 源头脱敏: 方案B 分步实施计划产出轮(纯文档, 未入库)
 
 > 摘要: 把可行性报告 26-09-22-1801 的方案 B(单轨 + 瞬时原文 + mask 形态)转成 S1–S4 分步实施计划
-> (`memory-bank/plans/26-10-07-0055-plan-tracker-url-sanitize-planb.html`), 并立档 `tasks/26-10-07-webui-tracker-url-sanitize.md`
+> (`memory-bank/plans/26-10-07-0055-plan-tracker-url-sanitize-planb.html`), 并立档 `tasks/26-10-07-0144-webui-tracker-url-sanitize.md`
 > + 更新 activeContext 切片 + 旧计划档回写(doc-refs/状态修正)。**本轮零代码改动**, 数字与上一条的
 > 差异全部来自开工前 sync 带入的远端提交(e2e 迁移收尾等)。基线时间: 2026-10-07 01:13。
 

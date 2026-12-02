@@ -11,4 +11,4 @@
 - **守阵**: 无(轨道几何是纯观感面, 静态守阵够不着; 对策 = 观感面改动必配实机截图目检, 见该任务切片 R0)。
 - **复发**: 0
 
-**Refs:** memory-bank/tasks/26-11-11-webui-kb-overlay-layout.md
+**Refs:** memory-bank/tasks/26-11-11-0817-webui-kb-overlay-layout.md

@@ -2,7 +2,7 @@
 
 > 摘要: 3978 passed + 2 skipped —— 对话框外壳三段式收敛(aq-modal 单点)后全量基线
 > 基线时间: 2026-10-21 14:08
-**Refs:** memory-bank/tasks/26-10-21-webui-dialog-shell-single-point.md, memory-bank/pitfalls/kb/artifact-secret-write-guard.md
+**Refs:** memory-bank/tasks/26-10-21-1416-webui-dialog-shell-single-point.md, memory-bank/pitfalls/kb/artifact-secret-write-guard.md
 
 ## 验收数字
 
@@ -36,4 +36,4 @@ TOTAL                                                20719      73   7012      8
 - `test_webui_static_dom_page.py`: 模板保留前缀白名单加 `$slots`(Vue 内建, hist 无动作栏条件渲染所需) + 活性探针同步。
 - `test_web_shortcuts.py`: kbHelp 浮层模板针脚 v-if → :open(同轮改读取面)。
 
-知识库: 任务档案 26-10-21-webui-dialog-shell-single-point.md + 坑档 pitfalls/kb/artifact-secret-write-guard.md(写入守卫整文件扫描误判的处置路径) + 本切片。
+知识库: 任务档案 26-10-21-1416-webui-dialog-shell-single-point.md + 坑档 pitfalls/kb/artifact-secret-write-guard.md(写入守卫整文件扫描误判的处置路径) + 本切片。

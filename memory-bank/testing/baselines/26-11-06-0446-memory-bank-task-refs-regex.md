@@ -2,7 +2,7 @@
 
 > 摘要: TASK_REFS_RE 空行跨行捕获修复收口
 > 基线时间: 2026-11-06 04:46
-**Refs:** memory-bank/tasks/26-11-06-memory-bank-task-refs-regex.md
+**Refs:** memory-bank/tasks/26-11-06-0502-memory-bank-task-refs-regex.md
 
 ## 验收数字
 
@@ -13,7 +13,7 @@
 
 ## 本改动面
 
-- issue 26-11-06-0415 修复(认领档案 `tasks/26-11-06-memory-bank-task-refs-regex.md`):
+- issue 26-11-06-0415 修复(认领档案 `tasks/26-11-06-0502-memory-bank-task-refs-regex.md`):
   - `.agents/skills/memory-bank/scripts/gen_doc_map.py`: `TASK_REFS_RE` 的 `\s*` → `[^\S\n]*`(只吃同行空白, 空 Refs 行视为未声明, 不再吞下一行标题);
   - `.agents/skills/memory-bank/templates/task.md` / `baseline.md`: 删空 `**Refs:**` 行(与存量惯例一致);
   - `.agents/skills/memory-bank/scripts/_common.py`: `md_set_refs` docstring 过时表述同步(模板已不输出空 placeholder);

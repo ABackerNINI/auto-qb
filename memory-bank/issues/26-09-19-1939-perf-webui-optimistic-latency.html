@@ -108,7 +108,7 @@
   <section id="s1">
     <h2><span class="no">01</span>现象与发现场景</h2>
     <p><strong>发现场景</strong>: 2026-09-19 用户真机走查 —— 这正是「WEB UI 操作跟手性优化」三波次
-      (<a href="../tasks/26-09-19-webui-responsiveness.md">tasks/26-09-19-webui-responsiveness.md</a>)
+      (<a href="../tasks/26-09-19-1459-webui-responsiveness.md">tasks/26-09-19-1459-webui-responsiveness.md</a>)
       里唯一剩下的待走查项。用户原话: <em>「目前乐观 UI 已生效, 但反应时间太长, 估计 2-4 秒左右, 远比设计的要长」</em>。</p>
     <p><strong>已生效的部分</strong>: pending 半透明、状态色翻转、失败回滚都正常 —— 说明 P0-3 链路本身是通的,
       BUG-3(组/集行没接乐观)已在复核第 2 批修掉, 本条不是它。</p>
@@ -288,7 +288,7 @@ if (Date.now() - op.ts &gt; 3000) { delete this.pendingOps[hash]; return false; 
         <code>_wait_next(..., _wake_event, main_tick)</code> 348-373</li>
       <li><code>tests/test_web.py</code> —— 若改后端行为需同步(前端为主时不动)</li>
       <li><code>memory-bank/systemPatterns.md</code>(乐观 UI 段, 约 187 行)与
-        <code>memory-bank/tasks/26-09-19-webui-responsiveness.md</code> —— 修完回写</li>
+        <code>memory-bank/tasks/26-09-19-1459-webui-responsiveness.md</code> —— 修完回写</li>
       <li>关联 issue: <a href="26-09-19-1900-webui-poll-cadence-mismatch.html">26-09-19-1900-webui-poll-cadence-mismatch</a>
         (H4/H5 成立时会合流, 那条同样「需先拍板方向」, 一起决策更省事)</li>
     </ul>

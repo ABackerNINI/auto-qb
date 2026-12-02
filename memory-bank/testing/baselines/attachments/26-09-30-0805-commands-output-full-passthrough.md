@@ -8,7 +8,7 @@
 > 引擎守阵两处重写(scripts/test_engine.py 15→17 项 / tests/test_commands_engine.py 摘要守阵 6→4);
 > SKILL.md 与 pitfalls/kb/scripts.md 处置口径反写。单轮直改, 无计划文档。
 > 基线时间: 2026-09-30 08:10
-> 档案: memory-bank/tasks/26-09-28-commands-shipflow-output-contract.md(08:10 条)
+> 档案: memory-bank/tasks/26-09-28-0329-commands-shipflow-output-contract.md(08:10 条)
 
 TOTAL **1827 passed + 3 skipped / 91%**(12760 语句 / 1012 未覆盖 / 4320 分支 / 428 partial,
 test.full 25.74s / 引擎墙钟 26.4s, rc=0) —— 较上基线 26-09-30-1210(1829 passed + 3 skipped)

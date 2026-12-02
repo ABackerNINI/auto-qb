@@ -22,6 +22,7 @@ checksum / --require-wrap 体检照跑。诊断只给仓库相对路径与错误
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -35,6 +36,42 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import task_state  # noqa: E402  (P4 --require-wrap 只读检查面, 不复制第二套判据)
 import task_yaml  # noqa: E402  (机器区 schema / 事件字段单点)
 from _common import find_root, rel_posix, resolve_mb_dir  # noqa: E402
+
+# 合流复跑时 `<changed:>` 专属的 changed_extra 补集(远端 rebase 合入的文件不产生本地 diff,
+# git status 看不到)经此文件注入 --from-git —— 否则第二轮闸门扫不到那批文件。
+# commit.py 写文件 + 设环境变量, 闸门子进程继承; 用完即删。与 COMMIT_FLOW_MSG_FILE 同款通道。
+CHANGED_EXTRA_ENV = "COMMIT_FLOW_CHANGED_EXTRA_FILE"
+CHANGED_EXTRA_MAX_BYTES = 1_000_000
+CHANGED_EXTRA_MAX_LINES = 100_000
+
+
+def _read_changed_extra(root: Path, env: dict[str, str] | None = None) -> list[str]:
+    """读合流补集路径(每行一条); 只认 root/.git 内的普通文件, 越界/符号链接/超大/坏编码 => 空表。
+
+    fail-open 是安全的: 补集只影响「多扫哪些文件」, 拿不到就退回单轮本地清单, 不会放行新改动。
+    """
+    environ = os.environ if env is None else env
+    raw = environ.get(CHANGED_EXTRA_ENV, "").strip()
+    if not raw:
+        return []
+    path = Path(raw)
+    if not path.is_absolute():
+        path = root / path
+    try:
+        if path.is_symlink() or not path.is_file():
+            return []
+        resolved = path.resolve()
+        git_dir = (root / ".git").resolve()
+        if resolved.parent != git_dir:
+            return []
+        if path.stat().st_size > CHANGED_EXTRA_MAX_BYTES:
+            return []
+        data = path.read_bytes().decode("utf-8", errors="replace")
+        lines = [line.strip() for line in data.splitlines() if line.strip()]
+        return lines if len(lines) <= CHANGED_EXTRA_MAX_LINES else []
+    except (OSError, ValueError):
+        return []
+
 
 KNOWN_EVENT_COMMANDS = frozenset(task_state.KNOWN_EVENT_COMMANDS)
 _STATUS_RE = re.compile(r"(?m)^\*\*Status:\*\*\s*(.+)$")
@@ -328,6 +365,15 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="mode", required=True)
     p_check = sub.add_parser("check", help="只读判闸门; 位置参数 = 本次改动文件")
     p_check.add_argument("files", nargs="*")
+    # 全库改名这类大批量提交: `<changed:*>` 展开后超过 cmd.exe 8191 上限, 聚合闸门
+    # (shard=false) 又不能分片 —— 改为让脚本自己从 git 取同一份清单 (changed_files),
+    # 与 gate 引擎 `_pipeline.changed_files` 逐字同源, 判据不变, 只换清单来源。
+    p_check.add_argument(
+        "--from-git",
+        action="store_true",
+        help="本次改动清单改从 `git status --porcelain -uall` 现算 (与 gate 引擎同源); "
+        "供全库改名这类超长清单的聚合闸门使用, 零位置参数场景专用"
+    )
     p_check.add_argument("--root")
     p_check.add_argument("--mb-dir")
     p_inv = sub.add_parser("inventory", help="只读存量清单(条数 + 抽样路径)")
@@ -342,7 +388,60 @@ def main(argv: list[str] | None = None) -> int:
         for line in _inventory_lines(mb, root, None, all_rows=args.all):
             print(line)
         return 0
-    return check(root, mb, list(args.files))
+    files = list(args.files)
+    if args.from_git:
+        if files:
+            sys.stderr.write("--from-git 与位置参数互斥: 二选一。\n")
+            return 2
+        # 与 gate 引擎 changed_files() 同源: porcelain -uall, rename 取新路径,
+        # staged 与 unstaged 合并 (提交前两者都在本批内)。
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=off", "status", "--porcelain", "-uall"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            sys.stderr.write("--from-git: git status 读取失败 (rc 非 0)。\n")
+            return 2
+        seen: set[str] = set()
+        for line in proc.stdout.splitlines():
+            if not line.strip() or len(line) < 4:
+                continue
+            path = line[3:].strip()
+            if " -> " in path:
+                path = path.split(" -> ")[-1].strip()
+            # 与 ctx["changed"] = present 同口径: 已删除的工作树件不入检查面 ——
+            # 否则 _associate 认成 task-yaml 后 read 读不到, 误判「机器区被手改」。
+            if path and path not in seen and (root / path).exists():
+                seen.add(path)
+                files.append(path)
+        # 合流复跑补集: 与 <changed:> 的 changed_for_expand 同源, 补回 git status 看不到的
+        # 远端合入文件(它们不产生本地 diff)。去重保序, 同样过滤已删除件。
+        for path in _read_changed_extra(root):
+            if path not in seen and (root / path).exists():
+                seen.add(path)
+                files.append(path)
+        # 一次性取 HEAD 全路径集合, 注入查表闭包 —— 否则 _git_head_has_file 对每个
+        # 改动文件调一次 git ls-tree, 1793 件就 1793 次进程, 60s 闸门必超时。
+        try:
+            tree = subprocess.run(
+                ["git", "-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", "-z", "HEAD"],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            if tree.returncode == 0:
+                head_paths = {p for p in tree.stdout.split("\0") if p}
+                head_has_file = lambda r, rel: rel in head_paths
+            else:
+                head_has_file = None  # 读失败不注入, check 内部逐文件走 fail-closed 原判据
+        except (OSError, subprocess.SubprocessError):
+            head_has_file = None
+        return check(root, mb, files, head_has_file=head_has_file) if head_has_file else check(root, mb, files)
+    return check(root, mb, files)
 
 
 if __name__ == "__main__":

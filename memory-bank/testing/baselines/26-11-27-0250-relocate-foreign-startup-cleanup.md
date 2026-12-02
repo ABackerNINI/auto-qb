@@ -2,7 +2,7 @@
 
 > 摘要: 启动自愈清理全量测试基线
 > 基线时间: 2026-11-27 02:50
-**Refs:** memory-bank/tasks/26-11-24-backend-relocate-foreign-notified-cleanup.md
+**Refs:** memory-bank/tasks/26-11-24-2227-backend-relocate-foreign-notified-cleanup.md
 
 ## 验收数字
 

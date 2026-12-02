@@ -2,7 +2,7 @@
 
 > 摘要: 全量基线: 提交信息机检收口评审修复后
 > 基线时间: 2026-11-06 02:47
-**Refs:** memory-bank/tasks/26-11-06-rule-commit-msg-review.md
+**Refs:** memory-bank/tasks/26-11-06-0150-rule-commit-msg-review.md
 
 ## 验收数字
 

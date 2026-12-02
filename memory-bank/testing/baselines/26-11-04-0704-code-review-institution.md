@@ -2,7 +2,7 @@
 
 > 摘要: 收口 code review 制度化(code-review skill + review 命令包 + 协议挂钩)入库前全量
 > 基线时间: 2026-11-04 07:04
-**Refs:** memory-bank/tasks/26-11-04-memory-bank-code-review.md
+**Refs:** memory-bank/tasks/26-11-04-0829-memory-bank-code-review.md
 
 ## 验收数字
 
@@ -16,5 +16,5 @@
 - 新增 `.commands/review/` 包: `config.toml`(review.pack / review.check 两 task)+ `scripts/review_pack.py`(评审包生成与发现引文校验, 二轮加固后含根外拒绝/输出单行化/latin-1 兜底等 11 处)+ `scripts/test_review_pkg.py`(27 例)
 - 挂钩: `.agents/skills/memory-bank/SKILL.md`(收尾 DoD 第 0 步收口评审 + 会话开始子代理同步豁免句)、`AGENTS.md`(收尾 bullet 路由句 + 同步条目子代理豁免句 + 守卫指针改 `test_memory_bank_*.py` + 两处「5步」去数字)
 - sync 豁免改全(二轮评审发现治本层未闭环): `memory-bank/pitfalls/git/sync-pull.md`(摘要+判别)、`memory-bank/pitfalls/kb/request-boundary.md`、`memory-bank/conventions/collaboration.md`、`.github/instructions/ai-lib.md`(该文件既有「5步/死守卫路径」漂移一并修正)
-- 计划/档案: `memory-bank/plans/26-11-04-0554-plan-memory-bank-code-review.html`(R1: 二轮指路修正 + doc-refs 修认领链)、`memory-bank/tasks/26-11-04-memory-bank-code-review.md`(R1)
+- 计划/档案: `memory-bank/plans/26-11-04-0554-plan-memory-bank-code-review.html`(R1: 二轮指路修正 + doc-refs 修认领链)、`memory-bank/tasks/26-11-04-0829-memory-bank-code-review.md`(R1)
 - 生成物索引(`tasks/_index.md` 等)由 `kb.index` 重建; `src/` 与 `tests/` 零改动

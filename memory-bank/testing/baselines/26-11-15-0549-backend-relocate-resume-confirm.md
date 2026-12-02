@@ -2,7 +2,7 @@
 
 > 摘要: fuse 让路收窄账窗口与穷尽文案两修批全量绿
 > 基线时间: 2026-11-15 05:49
-> 档案: memory-bank/tasks/26-11-15-backend-relocate-resume-confirm.md
+> 档案: memory-bank/tasks/26-11-15-0446-backend-relocate-resume-confirm.md
 
 ## 验收数字
 

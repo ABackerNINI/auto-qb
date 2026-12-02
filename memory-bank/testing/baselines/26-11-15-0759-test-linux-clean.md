@@ -20,5 +20,5 @@ TOTAL                                                27436     72   9646     77 
 - 新增 `.commands/test/scripts/linux_clean.py`(test.linux-clean 三层清扫自动化主体, 演练/--yes 两态 + 白名单点名式 + PT ban 终闸 + 面杀命令/容器删除 absence 纪律)。
 - 新增 `.commands/test/scripts/test_linux_clean.py`(守阵 18 条: 纯函数/脚本文本/CLI 两态/absence/config 钉面)。
 - `.commands/test/config.toml`: 新增 `test.linux-clean` task 条目。
-- 文档面: 计划 26-11-12-0152(§03 行落地注记 + §10 R9)、issue 26-11-13-0212 翻 Done + 修复后补充段、坑档 `pitfalls/testing/docker-id-truncation.md`、任务档案 `tasks/26-11-15-test-linux-clean.md`、AGENTS.md linux 测试注记一行(余量 350/8000)。
+- 文档面: 计划 26-11-12-0152(§03 行落地注记 + §10 R9)、issue 26-11-13-0212 翻 Done + 修复后补充段、坑档 `pitfalls/testing/docker-id-truncation.md`、任务档案 `tasks/26-11-15-0817-test-linux-clean.md`、AGENTS.md linux 测试注记一行(余量 350/8000)。
 - 产品代码(`src/`)与 `tests/` **零改动** —— 基线数字相对前切片预期不变; 本切片作为本批收尾锚。

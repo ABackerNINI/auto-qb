@@ -2,7 +2,7 @@
 
 > 摘要: issue 26-09-19-2122 认领清偿(ensure_view 消费即清/flush_views 门控注释与 pending_ver 声明补 SSE 口径)后全量基线
 > 基线时间: 2026-11-05 06:20
-**Refs:** memory-bank/issues/26-09-19-2122-perf-webui-poll-gate-no-net-saving.html, memory-bank/tasks/26-10-08-webui-perf-issues-closing.md
+**Refs:** memory-bank/issues/26-09-19-2122-perf-webui-poll-gate-no-net-saving.html, memory-bank/tasks/26-10-08-0440-webui-perf-issues-closing.md
 
 ## 验收数字
 

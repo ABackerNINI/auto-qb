@@ -2,7 +2,7 @@
 
 > 摘要: 程序化跳进设置页时同步设置的分区视图态, 会被 `cfgLoad` 完成后 `hubRestore -> hubGo` 的「进分区复位」路径冲掉 —— 跳转链必须 `.then` 在 `openSettings()` 之后
 > 触发: openSettings, hubRestore, hubGo, 程序化跳转, 跳转后状态被复位, 覆盖层没打开, 自动展开失效, cfgLoad, kbGoSettings, transfer_flow
-**Refs:** memory-bank/tasks/26-11-04-webui-hub-keys-merge.md
+**Refs:** memory-bank/tasks/26-11-04-0144-webui-hub-keys-merge.md
 
 ### 程序化跳转后「进分区复位」把同步先设的视图态冲掉 (2026-11-04 实测)
 

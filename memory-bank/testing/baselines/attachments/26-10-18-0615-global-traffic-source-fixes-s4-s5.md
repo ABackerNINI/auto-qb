@@ -2,7 +2,7 @@
 
 > 摘要: Phase 1 S4–S5 实施完成：「关闭工具」按钮 + 确认框(清单取自 schema affects) + 先停订阅再停进程；去黑框(CREATE_NO_WINDOW + 启动器优先 pythonw)
 > 基线时间: 2026-10-18 06:15
-**Refs:** memory-bank/tasks/26-10-17-webui-traffic-source-fixes.md, memory-bank/plans/26-10-17-1737-plan-global-traffic-source-integration-fixes.html, memory-bank/issues/26-10-18-0608-test-memory-bank-test-hardcoded-today.html
+**Refs:** memory-bank/tasks/26-10-17-1935-webui-traffic-source-fixes.md, memory-bank/plans/26-10-17-1737-plan-global-traffic-source-integration-fixes.html, memory-bank/issues/26-10-18-0608-test-memory-bank-test-hardcoded-today.html
 
 ## 验收数字
 

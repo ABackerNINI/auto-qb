@@ -2,7 +2,7 @@
 
 > 摘要: HR 取数侧强制 fetchable(issue 26-10-05-0922 清偿)后全量基线
 > 基线时间: 2026-11-05 08:34
-**Refs:** memory-bank/tasks/26-11-05-backend-hr-fetch-gating.md
+**Refs:** memory-bank/tasks/26-11-05-0840-backend-hr-fetch-gating.md
 
 ## 验收数字
 

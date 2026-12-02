@@ -8,7 +8,7 @@
 > `.commands/my-commit-flow/` 与 `memory-bank/`(两者都不在 `testpaths`), 故 `test.full` 数字与上一条**逐位相同**。
 > 基线时间: 2026-10-06 18:36
 
-**Refs:** memory-bank/tasks/26-10-06-ship-self-rewrite-imports.md, memory-bank/activeContext/26-10-06-1836-ship-self-rewrite-imports.md
+**Refs:** memory-bank/tasks/26-10-06-1850-ship-self-rewrite-imports.md, memory-bank/activeContext/26-10-06-1836-ship-self-rewrite-imports.md
 
 - 分支: develop @ **9e0b35fc**(测量时工作树含本轮改动未提交)
 - 命令: `commands run test.full`(Windows —— 耗时口径见 [../baseline.md](../baseline.md)「必须带区间」)

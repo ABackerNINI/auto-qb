@@ -3,7 +3,7 @@
 > 摘要: `docker images --format {{.ID}}` 与 `docker ps --format {{.Image}}`(镜像已无 tag 时)默认输出**截短 12 位** ID, 而 `docker container inspect --format {{.Image}}` 给的是 **full `sha256:...`** —— 两个来源直接做相等比对**恒失配**: 白名单「活面保护」把在跑容器的镜像 tag 误判成可删候选, 「引用中不删」判据把被容器引用的悬空 ID 漏筛。修法 = 枚举命令一律 `--no-trunc`, 让两侧都落在 full sha 域; 守阵钉调用形态防回归。
 > 触发: docker images ID, docker ps Image, 截短, 12 位, sha256, --no-trunc, 镜像比对, 活面, 悬空, 误列候选
 
-**Refs:** memory-bank/tasks/26-11-15-test-linux-clean.md
+**Refs:** memory-bank/tasks/26-11-15-0817-test-linux-clean.md
 
 ### 演练把在跑容器的镜像 tag 列成「将删」
 

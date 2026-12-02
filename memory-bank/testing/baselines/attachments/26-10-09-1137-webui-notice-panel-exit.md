@@ -1,10 +1,10 @@
 # 2840 —— 空存储提示改道通知面板 + 面板改名「通知」
 
 > 摘要: 列偏好空存储提示的出口由"运行时注入 body 的 fixed 横幅"改为**通知面板条目**(新单点 `ui_feedback.js::_recordNotice`), 面板可见文案统一改「通知」。改动: `shared/columns.js`(去 DOM 注入, 文案与两层去重标记不动)、`shared/ui_feedback.js`(新增 `_recordNotice`)、`shared/tpl/overlays.html` + `shared/tpl/statusbar.html`(可见文案)、前端 static 注释统一(仅注释)。守阵: 新增 2 个静态测试函数 + 既有入口守阵补 3 条文案断言; 真浏览器 1 皮肤验证 + `dev.e2e` fast 子集。
-> 档案: memory-bank/tasks/26-10-09-webui-notice-panel-exit.md
+> 档案: memory-bank/tasks/26-10-09-1212-webui-notice-panel-exit.md
 > 基线时间: 2026-10-09 11:37
 
-**Refs:** memory-bank/tasks/26-10-09-webui-notice-panel-exit.md
+**Refs:** memory-bank/tasks/26-10-09-1212-webui-notice-panel-exit.md
 
 ## test.full 实测
 

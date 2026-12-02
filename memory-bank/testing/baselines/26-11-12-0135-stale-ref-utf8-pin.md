@@ -2,7 +2,7 @@
 
 > 摘要: src/ 钉码与指路清零两批入库基线
 > 基线时间: 2026-11-12 01:35
-**Refs:** memory-bank/tasks/26-11-12-backend-stale-ref-utf8-pin.md
+**Refs:** memory-bank/tasks/26-11-12-0147-backend-stale-ref-utf8-pin.md
 
 ## 验收数字
 

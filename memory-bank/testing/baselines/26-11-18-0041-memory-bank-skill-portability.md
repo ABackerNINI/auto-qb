@@ -2,7 +2,7 @@
 
 > 摘要: skill 轨道可移植性改造收尾基线(合流后最终树)
 > 基线时间: 2026-11-18 00:41
-**Refs:** memory-bank/tasks/26-11-17-memory-bank-skill-portability.md
+**Refs:** memory-bank/tasks/26-11-17-0046-memory-bank-skill-portability.md
 
 ## 验收数字
 

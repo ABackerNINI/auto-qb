@@ -1,10 +1,10 @@
 # 3205 —— 内容页树表点击跳动: 整帧换滚动位自保(dt10/dt11 缺 withScroll 补齐)
 
-**Refs:** memory-bank/tasks/26-10-14-webui-content-click-jump.md
+**Refs:** memory-bank/tasks/26-10-14-1223-webui-content-click-jump.md
 
 > 摘要: 失修 26-10-14 用户三复查(报告 26-10-14-0136 §02)「点击跳动」—— 内容页树表两变体(10 树+详情 / 11 树表批量)整帧换把宿主子树清, 内容页签滚动容器(.drawer-body, 宿主父)按新内容现算把 scrollTop 先落 0 再回; 徽章小菜单提交这类走 rerender 单点重渲后, 用户滚到中间再点后整列表跳. 修法 = 与 01-09 变体同口径, 把整帧换收进 withScroll 成对恢复单点 helper. 验证 = pytest 全量 + e2e @fast 全量(134 例).
 > 基线时间: 2026-10-14 12:02
-> 档案: memory-bank/tasks/26-10-14-webui-content-click-jump.md
+> 档案: memory-bank/tasks/26-10-14-1223-webui-content-click-jump.md
 
 ## 验收数字
 
@@ -18,7 +18,7 @@
 
 - 源(2 文件): drawer_tpl/10-content-tree-detail-tall.js(整帧换 replaceChildren + anchFill 收进 H.withScroll(host, ...)) · drawer_tpl/11-content-treegrid-batch-low.js(同口径).
 - 测试: 本轮零测试文件改动 —— 既有守阵/e2e 三份 spec 不变(本修不改列集/几何/交互件, 只把整帧换收进既有成对恢复 helper; 既有 dt-live-update #8「check-no-jump」守阵仍绿).
-- 文档: 本切片 · 任务档案 tasks/26-10-14-webui-content-click-jump.md · activeContext 切片 26-10-14-1202-webui-content-click-jump.md · 坑档 pitfalls/web-ui/frame-swap-scroll-reset.md · 报告 26-10-14-0136 doc-refs 追加本档案反声明 · kb.index 生成物重建.
+- 文档: 本切片 · 任务档案 tasks/26-10-14-1223-webui-content-click-jump.md · activeContext 切片 26-10-14-1202-webui-content-click-jump.md · 坑档 pitfalls/web-ui/frame-swap-scroll-reset.md · 报告 26-10-14-0136 doc-refs 追加本档案反声明 · kb.index 生成物重建.
 
 ## 已知偏差 / 移交
 

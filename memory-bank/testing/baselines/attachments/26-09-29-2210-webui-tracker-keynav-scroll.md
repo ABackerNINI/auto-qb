@@ -6,7 +6,7 @@
 > 合成 mousemove 由同日已修 hubTrackerHoverIdx 3px 门限挡掉, 不复发闪烁。守阵
 > test_frontend_tracker_search_wiring 扩 4 断言(②b)。
 > 基线时间: 2026-09-29 22:10 (develop @ 4ecd222b, 开工前 commands run my-commit-flow.sync 已同步)
-> 档案: tasks/26-09-29-webui-tracker-focus-layer.md
+> 档案: tasks/26-09-29-0507-webui-tracker-focus-layer.md
 
 TOTAL 1751 passed + 2 skipped / 91%(12442 语句 / 999 未覆盖, test.full 30.35s, rc=0) —— 0 failed。
 数字与上轮切片 26-09-29-2145 完全一致 —— 本轮 = 1 个新 JS 方法 + keydown 1 行挂接 + 既有守阵函数

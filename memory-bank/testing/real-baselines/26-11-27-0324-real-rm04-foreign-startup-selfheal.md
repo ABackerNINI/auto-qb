@@ -4,7 +4,7 @@
 > 基线时间: 2026-11-27 03:25
 > 基线 commit: c68d7c24b0ad8cb4b5901d0463289a4513c9e7ca（本地分支 feat/relocate-foreign-startup-cleanup，无远端；执行时工作树干净）
 
-**Refs:** memory-bank/tasks/26-11-24-backend-relocate-foreign-notified-cleanup.md
+**Refs:** memory-bank/tasks/26-11-24-2227-backend-relocate-foreign-notified-cleanup.md
 
 ## 01 环境指纹与执行口径
 

@@ -1,10 +1,10 @@
 # 2805 —— config writer 长尾守阵(issue 26-10-08-0903-writer-tail)基线
 
 > 摘要: 认领并实施 `issues/26-10-08-0903-test-config-mutation-writer-tail.html` —— 对 writer.py 的 **74 条 S4 真洞候选**逐条在**全套件**下重做判定。**关键发现**: 首次判定用镜像工作树跑, 74 条**全被判 KILLED**, 一度看似推翻首轮「74 条真洞」的结论 —— 实为**判据污染**: 镜像池含另一工作流未提交改动 + 两条**读源码文本**的措辞/数字守卫在基线就红, 使任意 src 变异都被「杀」。**显式排除两条既有红守卫**后基线转绿, 得**有效判据**: **71 SURVIVED(真洞) / 3 KILLED(假存活)** —— 首轮 S4 结论**成立**(详见坑档 `read-source-static-guard-mutation.md`)。按此逐个函数簇补 **22 个守阵**, 复跑同 74 条 → **51 KILLED / 23 SURVIVED**(存活 **−48**, −68%); 余 **22 条经逐一验证为等价变异**(见下), 1 条真洞(`_validate_tree` finally 守卫 `and`→`or`)已被新守阵杀死。**零 `src/` 改动**(纯补测 + 文档)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-08 11:44
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 变异面实测(本轮 = writer 单文件聚焦, 非包级重跑)
 

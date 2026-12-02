@@ -2,7 +2,7 @@
 
 > 摘要: 流量图名义窗头部修剪收尾基线
 > 基线时间: 2026-11-21 17:04
-**Refs:** memory-bank/tasks/26-11-21-webui-traffic-window-head-trim.md
+**Refs:** memory-bank/tasks/26-11-21-1727-webui-traffic-window-head-trim.md
 
 ## 验收数字
 

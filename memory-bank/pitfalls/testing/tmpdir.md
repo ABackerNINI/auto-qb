@@ -3,7 +3,7 @@
 > 摘要: 临时目录须在 `tempfile.gettempdir()` 之下、覆盖率文件不能留仓库根; 别预设 TMPDIR——外部注入会被 `[WARN]` 警告并吞掉、自举接管, 换根只改单一配置点 `TMP_ROOT_CANDIDATES`, 别手工加前缀。
 > 触发: 跑全量, basetemp, TMPDIR, 临时目录, 覆盖率文件, pytest-current, 耗时, 手工跑子集, R 盘缺席, 回落 TEMP, 快照守阵, 自举, auto-qb-tests, 外部 TMPDIR 警告吞值, 自举接管, rc=3, 测试互斥锁, coverage 落点, Z 盘共享, 宿主机内存盘
 
-**Refs:** memory-bank/plans/26-11-02-0657-plan-testing-tmpdir-bootstrap.html, memory-bank/tasks/26-11-28-test-remote-docker-testbed.md, memory-bank/plans/26-12-03-0106-plan-pitfall-remediation.html
+**Refs:** memory-bank/plans/26-11-02-0657-plan-testing-tmpdir-bootstrap.html, memory-bank/tasks/26-11-28-1618-test-remote-docker-testbed.md, memory-bank/plans/26-12-03-0106-plan-pitfall-remediation.html
 
 ### 测试 TMPDIR 已由 `tests/unit/_tmp_bootstrap.py` 自举接管(2026-11-02); 外部 TMPDIR 警告后忽略并接管(不再 rc=4, 2026-12-03 P0)
 
@@ -62,11 +62,11 @@
 
 - 「直接跑全量 / 不比挑子集」、`| tail -N` 禁用口径的单点在 [../../testing/run.md](../../testing/run.md)「环境纪律」; 并发假耗时见 [perf-measurement.md](perf-measurement.md)。
 
-> 已外迁: 全量 pytest 报 pytest-current 假红(临时目录污染) → [attachments/26-11-22-tmpdir-env-false-red.md](attachments/26-11-22-tmpdir-env-false-red.md)(26-11-22 cap 清零)
+> 已外迁: 全量 pytest 报 pytest-current 假红(临时目录污染) → [attachments/26-11-22-1617-tmpdir-env-false-red.md](attachments/26-11-22-1617-tmpdir-env-false-red.md)(26-11-22 cap 清零)
 
-> 「❗工具 shell 的 `TMPDIR` 指向 `H:\Temp`, pytest 会在**会话结束时**崩」条目(2026-09 自举前时代, 手工固定写法已废止)已外迁: [attachments/26-11-08-tmpdir-tool-shell-crash.md](attachments/26-11-08-tmpdir-tool-shell-crash.md)(26-11-08 cap 清零) —— 含「rename 临时根」治本解与复发 11/12。
+> 「❗工具 shell 的 `TMPDIR` 指向 `H:\Temp`, pytest 会在**会话结束时**崩」条目(2026-09 自举前时代, 手工固定写法已废止)已外迁: [attachments/26-11-08-1954-tmpdir-tool-shell-crash.md](attachments/26-11-08-1954-tmpdir-tool-shell-crash.md)(26-11-08 cap 清零) —— 含「rename 临时根」治本解与复发 11/12。
 
 **❗在工具沙箱内跑全量也会假红**(另案): 沙箱拒写 `R:\Temp` ⇒ `TMPDIR` 等于没设 ⇒ 回落 `H:\Temp` 收尾崩 ——
 点号全过也判红, 关沙箱即消失。已拆至 [sandbox-full-run.md](sandbox-full-run.md)(2026-09-26, 本文件超 cap 拆分)。
 
-> 已外迁: 约定盘缺席/不可见致 TMPDIR 回落、临时目录隔离用例假红 → [attachments/26-11-22-tmpdir-env-false-red.md](attachments/26-11-22-tmpdir-env-false-red.md)(26-11-22 cap 清零)
+> 已外迁: 约定盘缺席/不可见致 TMPDIR 回落、临时目录隔离用例假红 → [attachments/26-11-22-1617-tmpdir-env-false-red.md](attachments/26-11-22-1617-tmpdir-env-false-red.md)(26-11-22 cap 清零)

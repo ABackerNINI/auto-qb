@@ -3,7 +3,7 @@
 > 摘要: 用户「认领并修复 memory-bank/issues/26-10-11-0309-refactor-webui-partial-publish-merge-dup.html」→ webui 重复代码修复轮(26-10-11-1610)按拍板留 Open 的热路径项, 本轮认领修完: `runtime._publish_partial_locked` 四段(groups/singles/flat/shows)「重建脏行/保留未脏/追加」合并骨架抽 `_merge_rows` 静态单点(键名传字符串而非 key_of 可调用 —— 核心热路径, 逐行不多付一次函数调用), 行为逐字不变(引用稳定契约不动, 前端 S7 WeakMap 记忆化不受影响); 双保险守阵: S5 镜子 + S6「局部重算 == 全量重跑」单测(既有)全绿, 另新增 2 条(_merge_rows 合并契约直测 + 静态零重复骨架, 均过红验)。数字相对上基线无回归信号(差值现列 `commands run kb.baseline -n 2`)。
 > 基线时间: 2026-10-15 04:54
 
-**Refs:** memory-bank/tasks/26-10-11-webui-dup-code-fixes.md
+**Refs:** memory-bank/tasks/26-10-11-1628-webui-dup-code-fixes.md
 
 ## test.full 实测
 

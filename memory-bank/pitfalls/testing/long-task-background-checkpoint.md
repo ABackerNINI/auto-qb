@@ -2,7 +2,7 @@
 
 > 摘要: 前台跑 >10min 无输出的长任务(基准矩阵/语料生成/全量回归)会被宿主按「无输出」切断, 模型配额也可能中途夭折 —— 两者都保留已落盘产出但丢未落盘进度; 委派长任务必须后台 + 分批落盘 + 幂等可续跑。
 > 触发: 长任务, 后台, 宿主切断, 无输出超时, 配额耗尽, 中途夭折, 分批落盘, checkpoint, 可续跑, 幂等重跑, 基准矩阵, 语料生成, run_in_background, 子代理, 委派
-**Refs:** memory-bank/tasks/26-11-21-backend-traffic-recovery.md
+**Refs:** memory-bank/tasks/26-11-21-1614-backend-traffic-recovery.md
 
 ## 本篇只回答
 

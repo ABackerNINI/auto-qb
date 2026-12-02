@@ -1,10 +1,10 @@
 # 2877 —— config loaders 键缺省走字段默认守阵(issue 26-10-08-0903-loader-defaults)基线
 
 > 摘要: 认领并修复 `issues/26-10-08-0903-test-config-mutation-loader-defaults.html` —— 首轮 config 变异审计入池的 6 条 `test` issue 之一(`_get(spec, KEY, d.<field>)` 默认值换 None / 关键字实参被删, 全套件杀不掉)。形态复验: 手搓 **40 条**同构变异(脚本 `tmp-analysis/mut_ld.py`, 字节级读写保 CRLF)在补测前 **26 SURVIVED / 11 KILLED**(余 3 条锚点首版写错, 修正后并入), issue 前提成立。补 **7 个守阵**(`tests/test_config.py` 5 + `tests/test_hr_config.py` 2); 红验 **40/40 KILLED**。S6 同目标同池 `--no-refresh` 复跑: 存活 **533 → 476(净 −57, 新增存活 0)**, 杀死率 **88.14% → 89.33%**, **57 条新杀全部落在 `config/loaders`**。**零 `src/` 改动**(纯补测 + 文档)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-10 09:25
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 变异面实测(S6 复跑, 同目标同池)
 

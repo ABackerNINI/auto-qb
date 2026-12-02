@@ -2,7 +2,7 @@
 
 > 摘要: 全量基线: 规则侧跳检dedup前插修复
 > 基线时间: 2026-11-05 02:12
-**Refs:** memory-bank/tasks/26-11-05-backend-rule-skipcheck-dedup.md
+**Refs:** memory-bank/tasks/26-11-05-0231-backend-rule-skipcheck-dedup.md
 
 ## 验收数字
 

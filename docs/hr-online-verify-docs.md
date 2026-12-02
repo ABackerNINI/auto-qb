@@ -16,8 +16,8 @@
 | 时间 | 文档 | 类型 | 一句话内容 | 关联任务 |
 |---|---|---|---|---|
 | 09-22 22:04 | [partial-hr-site-verify-plan.html](../memory-bank/plans/26-09-22-2204-partial-hr-site-verify-plan.html) | 计划 | 可行性分析与实施计划: 浏览器扩展代取 + 后端解析对账 + 三态判定的总体蓝图, M1–M4 里程碑拆解 | backend-partial-hr-verify |
-| 09-22 | [26-09-22-backend-partial-hr-verify.md](../memory-bank/tasks/26-09-22-backend-partial-hr-verify.md) | 任务档案 | **主档案**: M1 核心管道 → M2 取数通道 → M3 判定联动 → M4 多站点 → 七批实报修复 → v2.9/v3.0/v3.5 → M5.1–M5.5(v2) 全过程记录 | backend-partial-hr-verify |
-| 09-22 | [attachments/…-log.md](../memory-bank/tasks/attachments/26-09-22-backend-partial-hr-verify-log.md) | 档案附件 | 主任务的会话滚动日志 | backend-partial-hr-verify |
+| 09-22 | [26-09-22-0025-backend-partial-hr-verify.md](../memory-bank/tasks/26-09-22-0025-backend-partial-hr-verify.md) | 任务档案 | **主档案**: M1 核心管道 → M2 取数通道 → M3 判定联动 → M4 多站点 → 七批实报修复 → v2.9/v3.0/v3.5 → M5.1–M5.5(v2) 全过程记录 | backend-partial-hr-verify |
+| 09-22 | [attachments/…-log.md](../memory-bank/tasks/attachments/26-09-22-0025-backend-partial-hr-verify-log.md) | 档案附件 | 主任务的会话滚动日志 | backend-partial-hr-verify |
 | 09-24 #1 | [hr-m1-core-pipeline.md](../memory-bank/testing/baselines/26-09-24-0000-hr-m1-core-pipeline.md) | 测试基线 | 1233→1375(+142): 新包 `hr/` 全链路(bencode/parse/adapters/model/store/ratelimit/resolve/service/report/fetcher) + 配置接入 | backend-partial-hr-verify |
 | 09-24 #2 | [hr-m2-fetch-channel.md](../memory-bank/testing/baselines/26-09-24-0000-hr-m2-fetch-channel.md) | 测试基线 | 1375→1466(+91): 端点+队列+fetcher+worker+runtime+MV3 扩展; 新键 `channel.extension_id`/`channel.request_timeout` | backend-partial-hr-verify |
 | 09-24 #5 | [hr-alert-tiers-hr-status.md](../memory-bank/testing/baselines/26-09-24-0000-hr-alert-tiers-hr-status.md) | 测试基线 | 1476→1489(+13): HR 告警按被拦根因三档分级去重 + `--hr-status` 只读摊开已落盘数据 | backend-partial-hr-verify |
@@ -30,22 +30,22 @@
 | 09-25 #16 | [hr-v30-source-priority.md](../memory-bank/testing/baselines/26-09-25-0000-hr-v30-source-priority.md) | 测试基线 | 1602(+1): v3.0 达标判定「档位即结论」(`satisfied_verdict` 来源优先级), +2 守阵 | backend-partial-hr-verify |
 | 09-25 18:23 | [plan-webui-hr-safety-display.html](../memory-bank/plans/26-09-25-1823-plan-webui-hr-safety-display.html) | 计划 | HR 在线核实的 WEB UI 呈现: 删除安全档位 × 来源档位(着色/徽标/删除确认点名/筛选/批量统计) | webui-hr-safety-display |
 | 09-25 #17 | [webui-hr-safety-display.md](../memory-bank/testing/baselines/26-09-25-0000-webui-hr-safety-display.md) | 测试基线 | 1607(+1): 安全档位呈现落地; 双 UI 浏览器冒烟 94 项全过 | webui-hr-safety-display |
-| 09-25 19:14 | [任务档案](../memory-bank/tasks/26-09-25-webui-hr-safety-display.md) | 活动切片 | 安全档位呈现收尾切片(已入库 441ffe4) | webui-hr-safety-display |
+| 09-25 19:14 | [任务档案](../memory-bank/tasks/26-09-25-1928-webui-hr-safety-display.md) | 活动切片 | 安全档位呈现收尾切片(已入库 441ffe4) | webui-hr-safety-display |
 | 09-25 20:15 | [progress·白屏修复条目](../memory-bank/progress/implemented-core.md) | 活动切片 | 故障切片: 站点接入后 `hr.js` 三处漏 `this.` 致 Vue 整树白屏, 修复入库 c00fc94 | webui-hr-safety-display |
 | 09-25 20:43 | [plan-webui-hr-popup-t1-spec-card.html](../memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t1-spec-card.html) | 计划 | HR 悬停弹窗模板三选一 · T1 档案卡 | webui-hr-popup |
 | 09-25 20:43 | [plan-webui-hr-popup-t2-verdict-card.html](../memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t2-verdict-card.html) | 计划 | HR 悬停弹窗模板三选一 · T2 结论卡 | webui-hr-popup |
 | 09-25 20:43 | [plan-webui-hr-popup-t3-progress-ledger.html](../memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t3-progress-ledger.html) | 计划 | HR 悬停弹窗模板三选一 · T3 进度仪表(最终定稿) | webui-hr-popup |
-| 09-25 | [26-09-25-webui-hr-safety-display.md](../memory-bank/tasks/26-09-25-webui-hr-safety-display.md) | 任务档案 | WEB UI 安全档位呈现任务档案(实现与验收全部完成) | webui-hr-safety-display |
-| 09-25 | [26-09-25-webui-ext-hr-logging.md](../memory-bank/tasks/26-09-25-webui-ext-hr-logging.md) | 任务档案 | 扩展运行日志任务档案(分级 + 环形上限 + 选项页④区) | webui-ext-hr-logging |
+| 09-25 | [26-09-25-1928-webui-hr-safety-display.md](../memory-bank/tasks/26-09-25-1928-webui-hr-safety-display.md) | 任务档案 | WEB UI 安全档位呈现任务档案(实现与验收全部完成) | webui-hr-safety-display |
+| 09-25 | [26-09-25-0614-webui-ext-hr-logging.md](../memory-bank/tasks/26-09-25-0614-webui-ext-hr-logging.md) | 任务档案 | 扩展运行日志任务档案(分级 + 环形上限 + 选项页④区) | webui-ext-hr-logging |
 | 09-25 #20 | [hr-ext-config-simplify.md](../memory-bank/testing/baselines/26-09-25-0000-hr-ext-config-simplify.md) | 测试基线 | 1615(clone3 旧基座实测): HR 扩展配置简化(端点 `/api/hr/sites` + 站点勾选授权); 已被合流重测覆盖 | backend-partial-hr-verify |
 | 09-25 #22 | [hr-sites-endpoint.md](../memory-bank/testing/baselines/26-09-25-0000-hr-sites-endpoint.md) | 测试基线 | 1618(clone3 中间态): `/api/hr/sites` + 站点勾选授权; 已被合流重测覆盖 | backend-partial-hr-verify |
 | 09-26 00:31 | [plan-hr-ext-options-style.html](../memory-bank/plans/26-09-26-0031-plan-hr-ext-options-style.html) | 计划 | HR 取数代理扩展选项页风格选型(三选一) | backend-partial-hr-verify |
 | 09-26 00:31 | [hr-safety-rework.md](../memory-bank/testing/baselines/26-09-26-0031-hr-safety-rework.md) | 测试基线 | 1629: 两线合流重测——HR 未达标红档语义修正(+0 改 4 处守阵) × 扩展选项页终态(+1) | backend-partial-hr-verify |
 | 09-26 00:31 | [ext-options-terminal.md](../memory-bank/testing/baselines/26-09-26-0031-ext-options-terminal.md) | 测试基线 | 扩展选项页终态基线(与 hr-safety-rework 同点, 次级键定序) | backend-partial-hr-verify |
-| 09-26 02:24 | [任务档案](../memory-bank/tasks/26-09-26-webui-hr-popup.md) | 活动切片 | HR 悬停弹窗 T3 落码收尾切片(随 09-26 提交入库) | webui-hr-popup |
+| 09-26 02:24 | [任务档案](../memory-bank/tasks/26-09-26-0234-webui-hr-popup.md) | 活动切片 | HR 悬停弹窗 T3 落码收尾切片(随 09-26 提交入库) | webui-hr-popup |
 | 09-26 04:25 | [single-line-hr-v34.md](../memory-bank/testing/baselines/26-09-26-0425-single-line-hr-v34.md) | 测试基线 | 1638(+1): v3.4 缺口——HR D 档已免罪来源单列 | backend-partial-hr-verify |
 | 09-26 08:20 | [hr-popup-t3.md](../memory-bank/testing/baselines/26-09-26-0820-hr-popup-t3.md) | 测试基线 | 1666: HR 悬停弹窗 T3 落码(原生 title 换进度仪表浮层, `shared/hr.js` 单点); 合并工作树重测 | webui-hr-popup |
-| 09-26 | [26-09-26-webui-hr-popup.md](../memory-bank/tasks/26-09-26-webui-hr-popup.md) | 任务档案 | HR 悬停弹窗任务档案(做种时长/来源徽标 hover popover, T3 定稿) | webui-hr-popup |
+| 09-26 | [26-09-26-0234-webui-hr-popup.md](../memory-bank/tasks/26-09-26-0234-webui-hr-popup.md) | 任务档案 | HR 悬停弹窗任务档案(做种时长/来源徽标 hover popover, T3 定稿) | webui-hr-popup |
 | 09-26 16:28 | [report-hr-online-verify-audit.html](../memory-bank/reports/26-09-26-1628-report-hr-online-verify-audit.html) | 审计报告 | HR 在线核实设计审查: 触发模型 / 访问节奏 / 安全可靠性(此报告后转化为 09-27-1815 修改计划) | backend-partial-hr-verify |
 | 09-26 16:33 | [hr-audit-report.md](../memory-bank/testing/baselines/26-09-26-1633-hr-audit-report.md) | 测试基线 | 1666(持平): 审查报告落盘纯文档轮, 验证报告通过文档形态守阵 | backend-partial-hr-verify |
 | 09-27 12:35 | [progress·CarPT 条目](../memory-bank/progress/implemented-core.md) | 活动切片 | CarPT 接入收尾: v3.5 经用户样张验证; 挖出「H&R ID 与种子 id 是两个 id 空间」真缺陷已修(`HrEntry.dl_id`) | backend-partial-hr-verify |
@@ -60,10 +60,10 @@
 | 09-27 18:15 | [plan-hr-verify-audit-fixes.html](../memory-bank/plans/26-09-27-1815-plan-hr-verify-audit-fixes.html) | 计划 | **在线核实 v2**: 审计报告转修改计划——M5.1–M5.5 实施拆解 + P1/P2/P3 修复落点 + 10 项待拍板 | backend-partial-hr-verify |
 | 09-27 18:38 | [hr-verify-audit-plan.md](../memory-bank/testing/baselines/26-09-27-1838-hr-verify-audit-plan.md) | 测试基线 | 1742(+3 skipped): 审计报告转修改计划轮(纯文档, 代码零改动) | backend-partial-hr-verify |
 | 09-27 19:30 | [plan-hr-binding-tracker-mapping.html](../memory-bank/plans/26-09-27-1930-plan-hr-binding-tracker-mapping.html) | 计划 | HR 站点绑定改映射制: web 域与 announce 域两命名空间永不互相比对, 双域档案 + 已知映射零配置 + 旧键迁移 v1→v2 | hr-binding-tracker-mapping |
-| 09-27 20:22 | [HR 主档案](../memory-bank/tasks/26-09-22-backend-partial-hr-verify.md) | 活动切片 | 映射制实施完成 + 写回事故修复 + config 迁移物化重构落地 | hr-binding-tracker-mapping |
+| 09-27 20:22 | [HR 主档案](../memory-bank/tasks/26-09-22-0025-backend-partial-hr-verify.md) | 活动切片 | 映射制实施完成 + 写回事故修复 + config 迁移物化重构落地 | hr-binding-tracker-mapping |
 | 09-27 20:22 | [hr-binding-tracker-mapping.md](../memory-bank/testing/baselines/26-09-27-2022-hr-binding-tracker-mapping.md) | 测试基线 | 1752(+3): 映射制轮落地(档案双域硬编码 + 默认映射查表 + 迁移) | hr-binding-tracker-mapping |
 | 09-27 20:35 | [hr-m5-implemented.md](../memory-bank/testing/baselines/26-09-27-2035-hr-m5-implemented.md) | 测试基线 | 1796(+3): **M5.1–M5.5 全部落地, 在线核实 v2 代码侧完成**(判据观测/信号处置与停用/配额拆分双令牌桶等) | backend-partial-hr-verify |
-| 09-27 | [26-09-27-config-hr-binding-mapping.md](../memory-bank/tasks/26-09-27-config-hr-binding-mapping.md) | 任务档案 | HR 绑定映射制任务档案(含旧键迁移 v1→v2) | hr-binding-tracker-mapping |
+| 09-27 | [26-09-27-2055-config-hr-binding-mapping.md](../memory-bank/tasks/26-09-27-2055-config-hr-binding-mapping.md) | 任务档案 | HR 绑定映射制任务档案(含旧键迁移 v1→v2) | hr-binding-tracker-mapping |
 | 09-28 00:30 | [report-hr-verify-v2-impl-audit.html](../memory-bank/reports/26-09-28-0030-report-hr-verify-v2-impl-audit.html) | 审计报告 | **最新**: 在线核实 v2 实施核对 + 安全/稳定性审计——33 项修改全部落地; 新发现 F1–F4 待拍板 | backend-partial-hr-verify |
 | 09-27 22:52 | [plan-config-migration-materialize.html](../memory-bank/plans/26-09-27-2252-plan-config-migration-materialize.html) | 计划(衍生) | config schema 迁移物化重构(加载即迁移 + 版本号备份)——由 HR 绑定映射制的迁移需求衍生 | hr-binding-tracker-mapping |
 | 09-28 19:32 | [plan-hr-verify-rebuild.html](../memory-bank/plans/26-09-28-1932-plan-hr-verify-rebuild.html) | 计划 | **在线核实 v3**: 用户定调推翻 v2 模型(全量翻页/双频控/熔断回落/40 键)——四行判定表+12格矩阵(命中考察中即管束 — 本地达标与否都管; 终态档/未列出放行; 无证据按本地兜底) + 单波型取数(每波全量对账 + A/B/C 轮流 + 三个停翻条件: 完成时间覆盖/remain==0×5 到期段/全集覆盖, 对象集=未对账∪考察中, ≥3× 超额免对账出集, .torrent 下载=身份登记一次(同 tid 永不重下), 已见 A 档行无条件全下载, B/C/D 行=覆盖区间+宽泛名称粗配(D1 已拍板)) + 单频控三键 + 熔断/退避全删(档位截断/证据无时效/排序失效强制早停) + 证据防伪(A 档流转守恒/总量骤降/零行戳 + 失踪观察期: 失踪者一律无证据无豁免), 配置 40→14 键; M1-M5 待批准实施 (doc-status Open) | backend-partial-hr-verify |
@@ -71,7 +71,7 @@
 | 09-29 20:04 | [hr-src-underline.md](../memory-bank/testing/baselines/26-09-29-2004-hr-src-underline.md) | 测试基线 | 1749(+1 skipped): 来源标记非文字化落地轮(3 处模板 + 3 套 CSS + hr.js 换绑 + 守阵随绑改写; 2 条 file_access 失败为 symlink 环境项, 与改动无关) | webui-hr-src-underline |
 | 10-03 15:05 | [report-hr-fetch-verify-forensics.html](../memory-bank/reports/26-10-03-1505-report-hr-fetch-verify-forensics.html) | 取证报告 | HR 波次引擎四现象故障取证(一直在拉取 / 核实「未核实」/ 失踪 0 波), §13 后记附稳态降频可行性 + 所有者拍板(idle_refresh_interval 默认 24H) | backend-partial-hr-verify |
 | 10-04 03:12 | [plan-webui-hr-fetch-history.html](../memory-bank/plans/26-10-04-0312-plan-webui-hr-fetch-history.html) | 计划 | WEBUI HR 在线核实新增「拉取历史详情表」: 站点文件内嵌 `HrSiteData.history` 环形留痕(波次/拦截/对账三类事件, 拍板⑤=2000条/站点+6个月, 不抬版本链) + `GET /api/hr/history` + 全屏弹层表③(参照扩展选项页取数明细表并加细, 波次行展开档位明细); S1-S6 全部落地 | webui-hr-fetch-history |
-| 10-04 | [26-10-04-webui-hr-fetch-history.md](../memory-bank/tasks/26-10-04-webui-hr-fetch-history.md) | 任务档案 | 拉取历史详情表任务档案: S1 数据模型 → S2 三类写入点 → S3 只读口径+API → S4 前端表③ → S5 冒烟桩走查 → S6 收尾, 全部完成(本地分支 `webui-hr-fetch-history`) | webui-hr-fetch-history |
+| 10-04 | [26-10-04-0326-webui-hr-fetch-history.md](../memory-bank/tasks/26-10-04-0326-webui-hr-fetch-history.md) | 任务档案 | 拉取历史详情表任务档案: S1 数据模型 → S2 三类写入点 → S3 只读口径+API → S4 前端表③ → S5 冒烟桩走查 → S6 收尾, 全部完成(本地分支 `webui-hr-fetch-history`) | webui-hr-fetch-history |
 | 10-04 06:32 | [webui-hr-fetch-history.md](../memory-bank/testing/baselines/26-10-04-0632-webui-hr-fetch-history.md) | 测试基线 | 2423→2442(+19): 拉取历史详情表 S1-S5 全链路(数据模型/三类写入点/只读 API/表③/冒烟桩) | webui-hr-fetch-history |
 | 10-05 05:55 | [plan-hr-steady-throttle.html](../memory-bank/plans/26-10-05-0555-plan-hr-steady-throttle.html) | 计划 | HR 稳态降频实施: 拉取间隔闸按「对账对象集是否为空」动态取值(新站点键 idle_refresh_interval, 默认 24H), 六阶段 S1–S6 全部落地(分支 feat/hr-steady-throttle) | backend-hr-steady-throttle |
 
@@ -122,7 +122,7 @@
 
 ## 四、阅读路径建议
 
-- **想了解功能全貌**: 先读 [任务档案](../memory-bank/tasks/26-09-22-backend-partial-hr-verify.md)(主档案, 全程记录), v3 重构后的复审现状见 [审计报告](../memory-bank/reports/26-09-29-0404-report-hr-verify-v3-audit.html)。
+- **想了解功能全貌**: 先读 [任务档案](../memory-bank/tasks/26-09-22-0025-backend-partial-hr-verify.md)(主档案, 全程记录), v3 重构后的复审现状见 [审计报告](../memory-bank/reports/26-09-29-0404-report-hr-verify-v3-audit.html)。
 - **想了解为什么这么设计**: 计划 [26-09-22-2204](../memory-bank/plans/26-09-22-2204-partial-hr-site-verify-plan.html)(初版) → 审计 [26-09-26-1628](../memory-bank/reports/26-09-26-1628-report-hr-online-verify-audit.html) → v2 计划 [26-09-27-1815](../memory-bank/plans/26-09-27-1815-plan-hr-verify-audit-fixes.html)。
 - **想知道 v2 之后还有什么没做**: 最新审计 [26-09-28-0030](../memory-bank/reports/26-09-28-0030-report-hr-verify-v2-impl-audit.html) 的 F1–F4 待拍板项。
 - **想配置/接入新站点**: [docs/configuration.md](configuration.md) 的 `hr_check` 节 + [extensions/hr-fetch-proxy/README.md](../extensions/hr-fetch-proxy/README.md)。

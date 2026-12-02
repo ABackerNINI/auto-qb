@@ -2,7 +2,7 @@
 
 > 摘要: 结档文档禁把未执行的验证写成完成式 (含悬空基线引用)
 > 触发: 结档, 修复后补充, 全量测试全绿, 见 kb.baseline, 完成式断言, 验证依据, 悬空引用
-**Refs:** memory-bank/tasks/26-11-12-webui-guard-ref-css-e2e.md
+**Refs:** memory-bank/tasks/26-11-12-0919-webui-guard-ref-css-e2e.md
 
 ## 本篇只回答
 

@@ -1,10 +1,10 @@
 # 2771 —— WEB UI 后端测试单文件拆分 S7–S8(收官)基线
 
 > 摘要: 专题 test-web-split 的 S7–S8 收口 —— S7 批 5(节 10–15 → 4 平铺模块, 45 fn)落地 + `tests/test_web.py` 删除(拆分收官), 外加 S8 全仓活引用改指新文件(活代码/活文档 0 命中)与 kb 回写。纯机械迁移 ⇒ 相对开工基线 26-10-08-0258(2771+4)逐位持平。本切片即该拆分专题的收官基线。
-> 档案: memory-bank/tasks/26-10-08-backend-test-web-split.md
+> 档案: memory-bank/tasks/26-10-08-0301-backend-test-web-split.md
 > 基线时间: 2026-10-08 05:18
 
-**Refs:** memory-bank/tasks/26-10-08-backend-test-web-split.md
+**Refs:** memory-bank/tasks/26-10-08-0301-backend-test-web-split.md
 
 ## test.full 实测
 

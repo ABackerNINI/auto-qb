@@ -1,10 +1,10 @@
 # 2782 —— config 包变异审计首轮(含补测复跑)基线
 
 > 摘要: 对 `src/auto_qb/config/` 跑首轮 mutmut 变异审计(池 = 6 个定向测试文件)。首轮 **4799 变异 / 杀 3851 / 存活 893 / no tests 55 / 超时 0**(杀死率 **80.25%**); 逐条 S4 手工确认(把候选变异 apply 回源码, 跑**全套件**看红不红)覆盖 **274** 条 → **54 条假存活**(全套件能杀, 池没选到) + **220 条真洞候选**(全套件仍杀不掉)。按确认结果补 10 个守阵(红验 18/18 全红), 同目标同池复跑: **杀 3972 / 存活 772**(杀死率 **82.77%**, 存活 **−121**, 新增存活 **0**)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-08 09:02
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 变异面实测(本轮主体)
 

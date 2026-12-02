@@ -2,9 +2,9 @@
 
 > 摘要: 用户报「通知渠道勾选 platform 后取消仍提示有改动未保存, 取消后保存报 config.notify.channels: 必须是非空列表」→ 根因是 keyed_list 的 toggleKey 清空时写空列表(与"键缺失"不同构 ⇒ 脏标记消不掉; 空列表又被校验层拒); 处置 = 加 schema Field.hidden(键留在配置契约里, 只不进 UI 渲染) + toggleKey 清空改删键(与 cfgItemRemove 同口径)。新增守阵 3 个测试函数。
 > 基线时间: 2026-10-10 09:51
-> 档案: memory-bank/tasks/26-10-10-webui-notify-channels-hidden.md
+> 档案: memory-bank/tasks/26-10-10-1003-webui-notify-channels-hidden.md
 
-**Refs:** memory-bank/tasks/26-10-10-webui-notify-channels-hidden.md,memory-bank/activeContext/26-10-10-0951-webui-notify-channels-hidden.md
+**Refs:** memory-bank/tasks/26-10-10-1003-webui-notify-channels-hidden.md,memory-bank/activeContext/26-10-10-0951-webui-notify-channels-hidden.md
 
 ## test.full 实测
 

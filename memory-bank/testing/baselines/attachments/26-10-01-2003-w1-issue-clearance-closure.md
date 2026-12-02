@@ -29,7 +29,7 @@ test.full 24.3s, rc=0)—— 与 26-10-01-1930 基线**同数持平**(未覆盖/
 Done 分区); kb.check 主键纪律 OK(259 文档 / 160 专题无缺主键; 切片数 81>70 与 cap 债务 1 项为既有
 债务, 不拦提交)。
 
-**Refs:** tasks/26-10-01-commands-shipflow-staged-delete-fix.md ·
-tasks/26-10-01-test-truth-hold-shadowed-guard.md ·
-tasks/26-10-01-test-fakeconfig-shared-state-isolation.md ·
-tasks/26-10-01-test-ui-smoke-clearance.md(Refs 覆盖两条 0602)
+**Refs:** tasks/26-10-01-1849-commands-shipflow-staged-delete-fix.md ·
+tasks/26-10-01-1900-test-truth-hold-shadowed-guard.md ·
+tasks/26-10-01-1916-test-fakeconfig-shared-state-isolation.md ·
+tasks/26-10-01-1948-test-ui-smoke-clearance.md(Refs 覆盖两条 0602)

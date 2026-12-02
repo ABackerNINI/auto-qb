@@ -2,7 +2,7 @@
 
 > 摘要: Chromium/Firefox 的 CSS scroll anchoring 会在滚动容器内容生长时自动补偿 scrollY —— 本意是防视口内容被推走, 但停靠面板 enter 首帧生长也被当成锚事件补跳: scrollY 无任何 JS scrollBy 调用地 +286(== 面板首帧生长量), 把本不该动的行推出视口顶。它不是 JS 滚动竞速族, 滚动写入者登记/竞速排查全扑空; zoom=1 整数布局探针几乎必绿, zoom≠1 分数布局才确定性复现。
 > 触发: scrollY 无故跳变, 没调 scrollBy 却滚动了, 开抽屉行被推出视口顶, 面板打开页面跳动, scroll anchoring, overflow-anchor, 锚补, 锚定补偿, 根滚动器, 分数布局, zoom 0.9, DPR 1.25, 文档底, dock 生长, 首帧缓动
-**Refs:** memory-bank/tasks/26-11-12-webui-drawer-reopen-reveal.md
+**Refs:** memory-bank/tasks/26-11-12-1133-webui-drawer-reopen-reveal.md
 
 ### 面板 enter 首帧生长被根滚动器锚补, 邻近的未覆盖行被推出视口 (2026-11-14, T8, 已修)
 

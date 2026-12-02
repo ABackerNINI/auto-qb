@@ -5,7 +5,7 @@
 > 稳态旗标仅翻转落盘, 锚点三态(None = 采集失败不降频); 计划内测试增量 +14(S1 5 + S3 3 + S4 6)。
 > 基线时间: 2026-10-05 09:05
 
-**Refs:** memory-bank/tasks/26-10-05-backend-hr-steady-throttle.md
+**Refs:** memory-bank/tasks/26-10-05-0909-backend-hr-steady-throttle.md
 
 - 分支: feat/hr-steady-throttle @ 9f096c09 (+ 本轮未提交改动: 收尾回写件 —— docs 两处漂移补齐 /
   计划与报告 HTML / 任务档案 / activeContext 两切片 / 本切片; **src/ 零改动**)

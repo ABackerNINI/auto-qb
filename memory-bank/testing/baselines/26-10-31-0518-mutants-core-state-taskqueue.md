@@ -3,7 +3,7 @@
 > 摘要: core/ 包 W1(R25, 计划 26-10-31-0128): 目标 `**/core/state.py` + `**/core/taskqueue.py`(target 只收单 glob, 分两次跑) · 池 3 文件定向 → 首轮合计 **396 变异 / 杀 307 / 存活 89 / no tests 0**(杀死率 **77.53%**; taskqueue 02:44 首跑有 33 条 no tests 池缺口, 见下注记) → S5 补 9 守阵进池(红验 18/18 全红) → **同目标同池复跑: 杀 333 / 存活 63 / no tests 0 / 超时 0(杀死率 84.09%, 存活 −26, 新增存活 0)**。三分类(复跑后口径): 真洞 24 处置完毕 = 22 条补断言全部实测 KILLED + 2 条 bug 入池(taskqueue dry_run 链 2 条因守阵进池连带 KILLED; state 读 encoding 2 条仍存活属确认型, 处置=bug issue 非补测); 余存活 63 = 等价 55 / 假存活 6。**零 `src/` 改动**(纯补测 + 文档 + 2 条 bug issue)。
 > 基线时间: 2026-10-31 05:18
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -57,6 +57,6 @@
 | `tests/test_taskqueue.py` · `tests/test_module_host.py` · `tests/test_rule_engine.py` | S5 阶段 9 条新守阵(3+2+3/4 处), 头部「## 测试计划」同步 |
 | `memory-bank/issues/26-10-31-0449-bug-taskqueue-dry-run-chain.html` · `26-10-31-0458-bug-state-read-encoding-guard.html` | 2 条 bug 入池(doc-refs 反向声明任务档案) |
 | `memory-bank/testing/baselines/26-10-31-0518-mutants-core-state-taskqueue.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R25 轮次完成行追加 |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R25 轮次完成行追加 |
 
 **未改**: `src/` 零改动(纯补测 + 文档 + bug 入池)。

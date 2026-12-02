@@ -4,7 +4,7 @@
 > 复测时间: 2026-11-19 02:45-03:09(环境2; `real.env` → `real.up` 56590/56589 → `real.guard` 全绿 → `seed_bulk_boot.py` 210 枚 → 验收轮 `--runs 1` → 采样 `--runs 20` → 场终态核验; 非 `real.suite`)
 > 复测 commit: 9a28eebe(plan-26-11-19-0054-sigterm-stall, 含 S0/S1 观测面; 本轮无提交动作)
 
-**Refs:** memory-bank/issues/26-11-18-2350-bug-graceful-stop-sigterm-stall.html, memory-bank/plans/26-11-19-0054-plan-graceful-stop-sigterm-stall.html, memory-bank/tasks/26-11-19-backend-graceful-stop-stall.md
+**Refs:** memory-bank/issues/26-11-18-2350-bug-graceful-stop-sigterm-stall.html, memory-bank/plans/26-11-19-0054-plan-graceful-stop-sigterm-stall.html, memory-bank/tasks/26-11-19-0126-backend-graceful-stop-stall.md
 
 ## 01 目的与判别面(S0/S1 观测面口径)
 

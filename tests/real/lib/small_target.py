@@ -101,7 +101,7 @@ def require_small_target(needed: int) -> tuple[Path, int]:
         f"  imdisk -a -s 96M -t vm -o fix -m Y: -p \"/fs:ntfs /q /y\"\n"
         f"  New-Item -ItemType Directory Y:\\small_target\n"
         f"  设 {SMALL_TARGET_ENV}=Y:\\small_target (容量须 < {needed} 字节, 96M 盘实测 free 约 80MiB)\n"
-        f"详见 memory-bank/testing/attachments/26-11-08-real-machine-slice-traps.md 跨卷小容量前置条; 不提供其它备选路径, "
+        f"详见 memory-bank/testing/attachments/26-11-08-1954-real-machine-slice-traps.md 跨卷小容量前置条; 不提供其它备选路径, "
         f"守卫会硬拒无盘符/系统卷/Recovery-System-EFI 卷标/reparse point 目标。"
     )
     p = assert_safe_target(raw)

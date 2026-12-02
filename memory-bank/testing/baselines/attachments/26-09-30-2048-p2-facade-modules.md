@@ -51,6 +51,6 @@ apply 有差异即置脏 1 / 仅监听身份变化才重启 1 / loop hooks 次�
 
 ## 文档与制品
 
-- tasks/26-09-30-backend-kernel-module-refactor.md: P2 → Done + 进度日志。
+- tasks/26-09-30-1928-backend-kernel-module-refactor.md: P2 → Done + 进度日志。
 - plans/26-09-30-1819: 拍板记录更新(P0-P2 已实施)。
 - activeContext/kernel-module-refactor 新切片(26-09-30-2048)。

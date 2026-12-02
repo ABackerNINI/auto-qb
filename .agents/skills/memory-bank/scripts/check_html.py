@@ -46,6 +46,7 @@ L1+L2 对分片照常跑 —— 结构判据 (闭合标签/标签名) 对模板�
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -238,11 +239,114 @@ def is_test_fixture(path: Path, root: Path) -> bool:
     return tuple(parts[:3]) == FIXTURE_ROOT
 
 
-def run_vnu(files: list[Path], root: Path, strict: bool, java: str) -> int:
+# 只有这些 meta 行被改动时, 正文逐字未动 —— v.Nu 的 document 级 error 与本次改动无关。
+# 时间戳改名会同时改 doc-added/doc-updated (补分) 与 doc-refs (改名后的路径), 均在此列。
+_META_ONLY_LINE_RE = re.compile(r'^\s*<meta\s+name="(?:doc-added|doc-updated|doc-refs)"\s+content="[^"]*"\s*>\s*$')
+# 正文中嵌入的 KB 路径也会随改名平移 (<a href>, 认领链文字等)。把日期戳与时刻
+# 归一后比较, 相同即属纯路径平移, 不算正文实质改动 —— v.Nu 的 error 与它无关。
+# 新旧两侧都要抹平: 旧名 `YY-MM-DD-<slug>` / 新名 `YY-MM-DD-HHMM-<slug>`。
+# 单个正则交替匹配, 且按「长在前」优先, 否则短的先吃掉前半段留下 HHMM 残片。
+_STAMP_IN_PATH_RE = re.compile(r"\d{2}-\d{2}-\d{2}-\d{4}-|\d{2}-\d{2}-\d{2}-")
+_ISO_TIME_RE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}")
+
+
+def _normalize_path_only(line: str) -> str:
+    line = _STAMP_IN_PATH_RE.sub("", line)
+    return _ISO_TIME_RE.sub(lambda m: m.group(0)[:10], line)
+
+
+def _meta_only_changes(files: list[Path], root: Path) -> set[Path]:
+    """本次改动里「只有 meta 行变化、正文逐字未动」的文件集合。
+
+    2026-12-03 全库时间戳改名适配: 490 件改名把大量存量 HTML 首次带进
+    `<changed:**/*.html>` 增量面。实测这些 HTML 的 diff 只改 doc-refs/content 路径
+    (或 doc-added/doc-updated 补分), 正文一字未动, v.Nu 报的 error 在 HEAD 原路径上
+    逐字相同 —— 闸门注释写的「未触动的存量 error 不进闸门」正是此意。
+    判据: 一次 `git diff --unified=0 HEAD -- <files>` 拿全部 +/- 行, 每个文件所有
+    改动行都匹配 `_META_ONLY_LINE_RE` 才豁免; 正文有任何增删都照常进 v.Nu。
+    失败关闭: git 读不到 / 文件名解析不出 => 不豁免, 留在检查面。
+    """
+    if not files:
+        return set()
+    rels: dict[str, Path] = {}
+    for path in files:
+        try:
+            rels[path.resolve().relative_to(root.resolve()).as_posix()] = path
+        except ValueError:
+            continue
+    if not rels:
+        return set()
+    # 合流复跑两轮共用同一基线: commit.py 把提交前 HEAD 钉在 COMMIT_FLOW_GATE_BASE,
+    # 否则第二轮 HEAD 已含本批提交, diff 为空 => 豁免集合空 => 存量 error 全量复红。
+    # 只认 40 位 hex 提交哈希: 非法值(尤其 `-` 开头)不得进 git argv 当选项, 一律回落 HEAD。
+    base = os.environ.get("COMMIT_FLOW_GATE_BASE", "").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", base):
+        base = "HEAD"
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=off", "diff", "--unified=0", base, "--", *sorted(rels)],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if proc.returncode != 0:
+        return set()
+    added: dict[str, list[str]] = {}
+    removed: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in proc.stdout.splitlines():
+        if line.startswith("+++ b/"):
+            current = line[6:].strip()
+            if current not in rels:
+                current = None
+            continue
+        if current is None:
+            continue
+        if line.startswith("+") and not line.startswith("+++"):
+            added.setdefault(current, []).append(line[1:])
+        elif line.startswith("-") and not line.startswith("---"):
+            removed.setdefault(current, []).append(line[1:])
+    safe: set[str] = set()
+    for rel in set(added) | set(removed):
+        new_lines = added.get(rel, [])
+        old_lines = removed.get(rel, [])
+        if not new_lines or not old_lines or len(new_lines) != len(old_lines):
+            continue  # 纯增删行(非配对替换) => 正文实质变化, 不豁免
+        ok = True
+        for old, new in zip(old_lines, new_lines):
+            if _META_ONLY_LINE_RE.match(old) and _META_ONLY_LINE_RE.match(new):
+                continue
+            # 正文行: 只有日期戳/时刻归一后逐字相同才算纯平移
+            if _normalize_path_only(old) != _normalize_path_only(new):
+                ok = False
+                break
+        if ok:
+            safe.add(rel)
+    return {rels[rel] for rel in safe}
+
+
+def run_vnu(files: list[Path], root: Path, strict: bool, java: str, *, skip_meta_only: bool = False) -> int:
     """跑 v.Nu; 输出归一为 `仓库相对路径:行: error: 文案`; --strict 有 error 即 rc=1。"""
     if not files:
         print("[ok] check_html --vnu: 本次无 HTML 改动, 跳过")
         return 0
+    meta_only = _meta_only_changes(files, root) if skip_meta_only else set()
+    if meta_only:
+        files = [p for p in files if p not in meta_only]
+        print(
+            f"[--] check_html --vnu: 跳过 {len(meta_only)} 个「仅 meta 行改动」HTML "
+            "(diff 只有 doc-refs/doc-added/doc-updated, 正文逐字未动; 存量 error 不重新判): " +
+            ", ".join(rel_posix(p, root) for p in sorted(meta_only, key=lambda p: rel_posix(p, root))[:8]) +
+            (" ..." if len(meta_only) > 8 else "")
+        )
+        if not files:
+            print("[ok] check_html --vnu: 本次改动全是 meta 行, 正文零变化, 无需 v.Nu")
+            return 0
     fragments = [p for p in files if is_xtemplate_fragment(p)]
     if fragments:
         files = [p for p in files if p not in fragments]
@@ -301,17 +405,24 @@ def main(argv: list[str] | None = None) -> int:
     # 陌生参数 rc=2 会让整个提交闸门红 (2026-11-01 首次 ship.commit 实测)。
     if "--help" in args or "-h" in args:
         print(__doc__.splitlines()[0].strip("\""))
-        print("用法: check_html.py --check | <files...> | --vnu [--all|--strict] <files...> | --safety")
+        print(
+            "用法: check_html.py --check | <files...> | "
+            "--vnu [--all|--strict] [--skip-meta-only] <files...> | --safety"
+        )
         return 0
 
     vnu = "--vnu" in args
     strict = "--strict" in args
     check_all = "--check" in args or "--all" in args
+    # 全库改名批专用: 跳过「只改 doc-refs/doc-added/doc-updated meta 行」的 HTML。
+    # 默认关闭 —— 脚本自身/单测行为不变, 只有提交闸门显式开启时才走 git diff 判据
+    # (git 子进程在测试期会被 sidefx 台账判越界, 故不能默认跑)。
+    skip_meta_only = "--skip-meta-only" in args
     paths = [p if p.is_absolute() else root / p for p in (Path(a) for a in args if not a.startswith("--"))]
 
     if vnu:
         files = sorted(mb.rglob("*.html")) if "--all" in args else paths
-        return run_vnu(files, root, strict, "java")
+        return run_vnu(files, root, strict, "java", skip_meta_only=skip_meta_only)
     if check_all or paths:
         # `--check` 与显式 paths 共存 (2026-11-09 计划 §04 S2): 带 paths 只扫这些 (闸门增量形态),
         # 无参仍全量 —— 与 timekit 的 `--files` 同一「paths or None」收窄口径。

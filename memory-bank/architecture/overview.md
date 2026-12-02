@@ -38,7 +38,7 @@ auto-qb 是 qBittorrent 的规则驱动管理守护进程: 周期同步 qB 种�
 
 ## 组合根与装配
 
-`QbManager(WebviewMixin, WebCommandsMixin)`(`core/qbmanager.py`)是唯一组合根, 也是内核唯一"知道模块名字"的地方: 十四模块在构造期按装配序注册 —— Logging → Notify → WebUI → Hr → Tracker → TrafficSnapshot → SpeedCurve → Maintenance → Grouping → Ops → Rules → TrafficSample(qb_traffic) → Relocate → Fuse(rules 消费前面模块的服务; fuse 末尾, 细节见 modules.md 装配清单)。装配顺序 = 相位内消费序 = 生命周期序。模块实现 Module 契约(`core/module.py:119`: sections/start/stop/apply/subscribe), 由 ModuleHost 编排生命周期, EventBus 做相位广播。内核化改造经过见 tasks/26-09-30-backend-kernel-module-refactor.md。
+`QbManager(WebviewMixin, WebCommandsMixin)`(`core/qbmanager.py`)是唯一组合根, 也是内核唯一"知道模块名字"的地方: 十四模块在构造期按装配序注册 —— Logging → Notify → WebUI → Hr → Tracker → TrafficSnapshot → SpeedCurve → Maintenance → Grouping → Ops → Rules → TrafficSample(qb_traffic) → Relocate → Fuse(rules 消费前面模块的服务; fuse 末尾, 细节见 modules.md 装配清单)。装配顺序 = 相位内消费序 = 生命周期序。模块实现 Module 契约(`core/module.py:119`: sections/start/stop/apply/subscribe), 由 ModuleHost 编排生命周期, EventBus 做相位广播。内核化改造经过见 tasks/26-09-30-1928-backend-kernel-module-refactor.md。
 
 **实例状态分三层**: 能力服务(`store`/`api`/`state`/`config`/`ops`)挂 `self.ctx`(AppContext, 单一真相), manager 同名属性全是委托(属性面拍板永久保留); 核心域机制(`task_queue`/`_wake_event`/`host`/`events`...)留在 manager `__init__`; WEB 表现层状态全部在 `manager.web`(WebUIRuntime 门面) —— 新旧代码一律写 `manager.web.<字段>`。
 

@@ -2,7 +2,7 @@
 
 > 摘要: webui 快捷键覆盖层行布局重排入库基线
 > 基线时间: 2026-11-11 08:08
-**Refs:** memory-bank/tasks/26-11-11-webui-kb-overlay-layout.md
+**Refs:** memory-bank/tasks/26-11-11-0817-webui-kb-overlay-layout.md
 
 ## 验收数字
 

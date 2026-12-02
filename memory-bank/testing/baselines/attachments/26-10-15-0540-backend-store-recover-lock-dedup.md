@@ -3,7 +3,7 @@
 > 摘要: 用户「认领并修复 memory-bank/issues/26-10-11-0240-refactor-hr-store-recover-lock-family-dup.html」→ dup-code-audit infra 轮(R18)对三轮暂缓跨包件的合并考量收口。改动 4 源文件 + 1 新测试文件: `src/auto_qb/infra/store_recovery.py` 新增「读坏→(挪走)留证→读 `.bak`」编排单点 `recover_corrupt_file`(回调式 `read_backup` + 可选 `quarantine`, 不传 = 原地保留)与 `quarantine_bad_file` 时间戳留证单点, hr/store 的 `_recover` 与 core/state 的 `load()` 损坏分支两处调用(语义差异全留调用方); `infra/locking.py` 新增 `open_file_lock` / `release_file_lock` 构造/释放单点, hr 站点锁与 SingleInstanceLock 同族收口; 消息文案字节同、行为逐位不变; 静态守阵两判据均过红验。
 > 基线时间: 2026-10-15 05:40
 
-**Refs:** memory-bank/tasks/26-10-15-backend-store-recover-lock-dedup.md,memory-bank/activeContext/26-10-15-0540-store-recover-lock-dedup.md,memory-bank/issues/26-10-11-0240-refactor-hr-store-recover-lock-family-dup.html
+**Refs:** memory-bank/tasks/26-10-15-0552-backend-store-recover-lock-dedup.md,memory-bank/activeContext/26-10-15-0540-store-recover-lock-dedup.md,memory-bank/issues/26-10-11-0240-refactor-hr-store-recover-lock-family-dup.html
 
 ## 验收数字
 
@@ -17,4 +17,4 @@
 
 - 源(4 文件): src/auto_qb/infra/store_recovery.py(新增, 编排 + 留证单点) · src/auto_qb/infra/locking.py(`open_file_lock` / `release_file_lock` 单点 + SingleInstanceLock 委托) · src/auto_qb/hr/store.py(锁走单点 / quarantine 委托 / `_recover` 走编排) · src/auto_qb/core/state.py(`load()` 损坏分支走编排 + `_read_backup_dict` 契约); 另 src/auto_qb/infra/__init__.py 模块清单 +1 行; 全部过 dev.fmt。
 - 测试(1 文件): tests/test_store_recovery.py(新增 10 条: 编排顺序 / 不传 quarantine 原地保留 / 挪不动旗标 / 原因透出 / 数据透出 / quarantine_bad_file 三态(含 OSError)/ 静态单点守阵 2 条), 头部「测试计划」清单同步。
-- 文档: 本切片 · issue 报告 26-10-11-0240-refactor-hr-store-recover-lock-family-dup.html(Done, 复验/实际修法/验证方式/测试数字留痕, doc-refs ↔ 档案 Refs 双向) · 任务档案 26-10-15-backend-store-recover-lock-dedup.md · activeContext 切片 26-10-15-0540-store-recover-lock-dedup.md · 主档案 26-10-10-backend-dup-code-audit.md 进度记 R12 · hr 档案 26-10-11-backend-hr-dup-code-fix.md 待办口径更新 · kb.index 重建。
+- 文档: 本切片 · issue 报告 26-10-11-0240-refactor-hr-store-recover-lock-family-dup.html(Done, 复验/实际修法/验证方式/测试数字留痕, doc-refs ↔ 档案 Refs 双向) · 任务档案 26-10-15-0552-backend-store-recover-lock-dedup.md · activeContext 切片 26-10-15-0540-store-recover-lock-dedup.md · 主档案 26-10-10-2359-backend-dup-code-audit.md 进度记 R12 · hr 档案 26-10-11-1607-backend-hr-dup-code-fix.md 待办口径更新 · kb.index 重建。

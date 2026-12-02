@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-08-0903">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="mutation-audit">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-test-mutation-audit.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0711-test-mutation-audit.md">
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="config schema 键面函数缺守阵">
@@ -94,7 +94,7 @@
     <h2><span class="no">04</span>状态变更日志</h2>
     <ul>
       <li>2026-10-08 09:03 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-      <li>2026-10-08 12:29 — 状态 <strong>Done</strong>（已认领并实施；认领方 memory-bank/tasks/26-10-08-test-mutation-audit.md）
+      <li>2026-10-08 12:29 — 状态 <strong>Done</strong>（已认领并实施；认领方 memory-bank/tasks/26-10-08-0711-test-mutation-audit.md）
         <ul>
           <li><b>S4 复验</b>: 27 条候选逐条 <code>mutmut apply</code> → 全套件 → 还原，<b>27/27 SURVIVED</b>（判据干净，无既有红守卫污染 —— 前提成立）。</li>
           <li><b>补测</b>: 新增 <b>6</b> 个守阵（全落 <code>tests/test_config_schema.py</code>）—— readonly 路径集<b>与顺序</b> · 遍历契约<b>合成结构探针</b> · <code>plugins_by_kind</code> 的 condition/action <b>两支</b> + 兜底 · <code>constants</code> 键集合逐位 · 常量取值逐项 · <code>hr_check_site_presets</code> 每条键集合与逐字段取值。</li>

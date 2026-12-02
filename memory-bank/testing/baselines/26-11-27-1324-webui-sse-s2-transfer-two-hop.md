@@ -2,7 +2,7 @@
 
 > 摘要: S2 transfer D5b 两段回执全量测试基线
 > 基线时间: 2026-11-27 13:24
-**Refs:** memory-bank/tasks/26-11-27-webui-sse.md
+**Refs:** memory-bank/tasks/26-11-27-0548-webui-sse.md
 
 ## 验收数字
 

@@ -9,7 +9,7 @@
 > 实测 2542 passed + 4 skipped / 99% / 49.79s。
 > 基线时间: 2026-10-05 03:07
 
-**Refs:** memory-bank/tasks/26-10-05-webui-bulk-bar-retired.md, memory-bank/activeContext/26-10-05-0307-webui-bulk-bar-retired.md
+**Refs:** memory-bank/tasks/26-10-05-0312-webui-bulk-bar-retired.md, memory-bank/activeContext/26-10-05-0307-webui-bulk-bar-retired.md
 
 - 分支: develop @ ff71cf63 (+ 本轮未提交改动: 1 模板 + 6 CSS + 7 JS + 1 冒烟脚本 + tests/test_web.py + 2 文档 + 本切片)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

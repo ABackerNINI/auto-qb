@@ -2,7 +2,7 @@
 
 > 摘要: 计划/拍板阶段定的方案可能与现行静态守阵冲突——拍板前不读守阵，落地即判红；实证：计划 D10 拍板「`_finishToast` 原位改文案」与 `webui_static_scan_js.py:608-660` 强制的两段式（`_runningToast` 建 / `_settleRunningToast` 结算）冲突，用户 2026-11-28 拍板更正为两段式后计划与实现同改口径。
 > 触发: 拍板方案, 静态守阵, 原位改文案, 两段式, 计划改版, 守阵判红, busy toast
-**Refs:** memory-bank/tasks/26-11-28-webui-open-path-hang.md
+**Refs:** memory-bank/tasks/26-11-28-0741-webui-open-path-hang.md
 
 ## 本篇只回答
 

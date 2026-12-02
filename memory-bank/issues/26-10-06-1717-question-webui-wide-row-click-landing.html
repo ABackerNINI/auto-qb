@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-06-1717">
 <meta name="issue-type" content="question">
 <meta name="doc-topic" content="webui-row-menu-click">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-06-webui-frozen-first-column.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-06-1847-webui-frozen-first-column.md">
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="宽行横向滚动致点击落点被拦截: 产品侧落点自愈修不修(待拍板)">
@@ -100,7 +100,7 @@
     <ul>
       <li>2026-10-06 17:17 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-10-06 18:33 — 用户指派「认领并修复」，拍板方向 ②（首列吸左固定），状态 <strong>In Progress</strong>（复验结论见 01 节）。</li>
-      <li>2026-10-06 18:40 — 修复完成，状态 <strong>Done</strong>。<b>实际修法</b>（拍板方向 ②，与建议 ① 不同：复验证明产品侧无 <code>scrollIntoView</code> 调用，① 无现成改动点）：三皮肤 <code>css/views.css</code> 加 <code>.group-row &gt; :first-child { position: sticky; left: 0 }</code>，首格给不透明底（基础态取 <code>--bg-row</code>；半透明状态用同色 <code>linear-gradient</code> 叠 <code>--bg-row</code> 做合成）；表头 <code>.group-head</code> 在滚动容器之外，首格用 <code>translateX(max(0px, calc(var(--head-pin-x) - 14px)))</code> 反向抵消，位移量由三处 <code>sync*HeadScroll</code> 写进 <code>--head-pin-x</code>。<b>验证方式</b>：桩服务（8137）真浏览器 —— 容器左缘 12／宽 1416、行宽 2038，横滚 400 后首格 <code>left</code> 12 == 容器左缘、表头首格同值、首格底不透明；双皮肤（prism 默认主题 frost 为浅色）+ 种子视图均通过；选中态首格 <code>#252c48</code> vs 行 <code>#232840</code>（逐通道差 ≤8，可辨阈 20）。<b>测试数字</b>：<code>test.full</code> <b>2677 passed + 4 skipped / 99%</b>（基线 <a href="../testing/baselines/26-10-06-1840-webui-frozen-first-column.md">26-10-06-1840</a>）。<b>范围边界</b>：展开明细表（<code>.member-row</code>/<code>.detail-head</code>）不冻结；选中态左色条横滚后仍随行滚出 —— 均记入档案 <a href="../tasks/26-10-06-webui-frozen-first-column.md">26-10-06-webui-frozen-first-column</a> 与坑档 <code>pitfalls/web-ui/frozen-column.md</code>。</li>
+      <li>2026-10-06 18:40 — 修复完成，状态 <strong>Done</strong>。<b>实际修法</b>（拍板方向 ②，与建议 ① 不同：复验证明产品侧无 <code>scrollIntoView</code> 调用，① 无现成改动点）：三皮肤 <code>css/views.css</code> 加 <code>.group-row &gt; :first-child { position: sticky; left: 0 }</code>，首格给不透明底（基础态取 <code>--bg-row</code>；半透明状态用同色 <code>linear-gradient</code> 叠 <code>--bg-row</code> 做合成）；表头 <code>.group-head</code> 在滚动容器之外，首格用 <code>translateX(max(0px, calc(var(--head-pin-x) - 14px)))</code> 反向抵消，位移量由三处 <code>sync*HeadScroll</code> 写进 <code>--head-pin-x</code>。<b>验证方式</b>：桩服务（8137）真浏览器 —— 容器左缘 12／宽 1416、行宽 2038，横滚 400 后首格 <code>left</code> 12 == 容器左缘、表头首格同值、首格底不透明；双皮肤（prism 默认主题 frost 为浅色）+ 种子视图均通过；选中态首格 <code>#252c48</code> vs 行 <code>#232840</code>（逐通道差 ≤8，可辨阈 20）。<b>测试数字</b>：<code>test.full</code> <b>2677 passed + 4 skipped / 99%</b>（基线 <a href="../testing/baselines/26-10-06-1840-webui-frozen-first-column.md">26-10-06-1840</a>）。<b>范围边界</b>：展开明细表（<code>.member-row</code>/<code>.detail-head</code>）不冻结；选中态左色条横滚后仍随行滚出 —— 均记入档案 <a href="../tasks/26-10-06-1847-webui-frozen-first-column.md">26-10-06-webui-frozen-first-column</a> 与坑档 <code>pitfalls/web-ui/frozen-column.md</code>。</li>
     </ul>
   </section>
 

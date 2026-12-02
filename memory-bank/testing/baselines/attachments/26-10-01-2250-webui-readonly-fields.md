@@ -1,7 +1,7 @@
 # 基线 · 1929 passed + 3 skipped / 91% —— WEBUI 设置页只读字段(issue 2135 清偿)
 
 > 摘要: issue 26-09-28-2135(Field 只读标志 + 前端禁用渲染 + 写盘防线)实施完成的收官基线。
-> 档案: [tasks/26-10-01-webui-readonly-fields.md](../../tasks/26-10-01-webui-readonly-fields.md)。
+> 档案: [tasks/26-10-01-2259-webui-readonly-fields.md](../../tasks/26-10-01-2259-webui-readonly-fields.md)。
 > 基线时间: 2026-10-01 23:00, develop @ 433f9549 (与远端合流后的新基线上复测; 工作树含本笔改动与收尾回写, 未提交)。
 
 TOTAL **1929 passed + 3 skipped / 91%**(13326 语句 / 1030 未覆盖 / 4432 分支 / 435 partial,

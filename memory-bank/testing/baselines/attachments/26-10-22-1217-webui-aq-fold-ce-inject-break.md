@@ -23,4 +23,4 @@
 - `e2e/traffic-source-switch.spec.mjs`(新) —— 双皮肤 6 例回归守阵(读路径: 磁盘 false 必须显关闭 + 无「默认」徽标 + 与卡头摘要同判 + 刷新后仍关闭; 写路径: 拨动→脏标记→「保存并应用」→PUT 载荷 false; 第二现场: 规则卡「触发与节奏」段 execute_once=daily), 全打 `@fast`; 红验: 摘掉透传 6/6 全红
 - `memory-bank/issues/26-10-22-0435-bug-webui-aq-fold-ce-inject-break.html`(新) + 索引重建
 - `memory-bank/pitfalls/web-ui/mixin-ce-inject-break.md`(新) + 索引重建
-- `memory-bank/tasks/26-10-22-webui-aq-fold-ce-inject-break.md`(新) + 本基线切片 + 索引重建
+- `memory-bank/tasks/26-10-22-1223-webui-aq-fold-ce-inject-break.md`(新) + 本基线切片 + 索引重建

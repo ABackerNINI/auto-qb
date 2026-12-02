@@ -7,7 +7,7 @@
 > `src/` 零改动** ⇒ 覆盖率与语句/分支四项逐位持平, passed +3 来自区间已入库提交。
 > 基线时间: 2026-10-07 04:38
 
-**Refs:** memory-bank/activeContext/26-10-07-0204-webui-delta-sync-feasibility.md, memory-bank/tasks/26-10-07-webui-delta-sync-feasibility.md
+**Refs:** memory-bank/activeContext/26-10-07-0204-webui-delta-sync-feasibility.md, memory-bank/tasks/26-10-07-0228-webui-delta-sync-feasibility.md
 
 - 分支: develop @ **f4430f32**(开工 `commands run my-commit-flow.sync` = 已同步 f4430f32,
   无 HEAD 改写; 本轮尚未提交)

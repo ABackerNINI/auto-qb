@@ -2,7 +2,7 @@
 
 > 摘要: issue 26-10-01-2335 清偿(`_merge_seen` 刷新 last_seen + INDEX_RETENTION 清理复活 + `_prune_index` 合并单点, 测试净增 2 条)的收尾基线;
 > 相对上一基线(26-10-02-0345: 2217+3 / 97.51% @ bc24631b)增量 = 测试用例 +2 / 语句 13,278→13,272(删类内重复 `_prune_index`) / 分支 4,444→4,438 / partial 88→86 / 覆盖率 97.51%→97.53%。
-> 档案: [tasks/26-10-02-hr-entry-last-seen-prune.md](../../tasks/26-10-02-hr-entry-last-seen-prune.md)。
+> 档案: [tasks/26-10-02-0416-hr-entry-last-seen-prune.md](../../tasks/26-10-02-0416-hr-entry-last-seen-prune.md)。
 > 基线时间: 2026-10-02 04:12, develop @ bc24631b; 工作树含本轮改动(未提交)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 

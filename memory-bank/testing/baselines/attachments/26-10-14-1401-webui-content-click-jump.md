@@ -1,10 +1,10 @@
 # 3205 —— 内容页树表点击跳动: CSS 入场动画重播(atlas/console 抽屉作用域 animation:none)
 
-**Refs:** memory-bank/tasks/26-10-14-webui-content-click-jump.md
+**Refs:** memory-bank/tasks/26-10-14-1223-webui-content-click-jump.md
 
 > 摘要: 用户四复查「点击跳动, 持续 0.x 秒后回到原位」—— 前三轮修法(W5 反应式化 / 10-11 补 withScroll)均未命中真机形态: 逐帧采样探针实锤跳动是**瞬态自回位**(参考行 rect +4px, ~0.22s 缓回, scrollTop 不变), 根因 = 抽屉表格体(.group-table/.group-head)是长生命周期元素(桥 Teleport + 锚保活), anchFill 每次整帧换帧把锚**摘下再插回** ⇒ 元素移除再插入 = CSS 动画重启 ⇒ atlas/console 的 page-in 入场动画(translateY(4px) + 淡入, .22s)每次点击重渲(数据回路 POST→补拉→换帧 / 行选中 rerender)都整表跳 4px 再缓回(prism 无该动画规则故探针一直干净). 修法 = 两皮肤 views.css 加 `.drawer .group-head, .drawer .group-table, .drawer .h-cell .arrow { animation: none; }`(主列表表格随视图真重建才播, 不受影响). 验证 = pytest 全量 + e2e @fast 全量(含新增守阵 #9 逐帧采样量具, 双皮肤).
 > 基线时间: 2026-10-14 14:01
-> 档案: memory-bank/tasks/26-10-14-webui-content-click-jump.md
+> 档案: memory-bank/tasks/26-10-14-1223-webui-content-click-jump.md
 
 ## 验收数字
 
@@ -20,7 +20,7 @@
 - 源(2 文件): static/atlas/css/views.css(第 451 行原 `.group-head, .group-table { animation: page-in }` 之上加抽屉作用域覆盖, 含机制长注释) · static/console/css/views.css(同款规则在第 351 行, 同口径覆盖).
 - 测试(1 文件): e2e/dt-live-update.spec.mjs —— 文件头 docstring 补 #9 条目与「瞬态缺陷须逐帧采样」教训; 新增 makeFilesTall(40 文件 6 目录高树, 保证可滚动) fixture; 新增 #9 测试(rAF + 4ms 双路采样器钉两行 rect + scrollTop; POST 走真实端点保 waitCmd 链, GET 在 POST 后翻转 file0 优先级模拟真后端数据变化).
 - 红验: 修后全绿(zz-verify 三皮肤); 把旧规则注回 `.drawer .group-table { animation: page-in }` 后探针立刻抓到 rt=4, rm=4 —— 量具有牙, CSS 修复正是生效关键.
-- 文档: 本切片 · 任务档案 tasks/26-10-14-webui-content-click-jump.md · activeContext 切片 26-10-14-1202-webui-content-click-jump.md · 坑档 pitfalls/web-ui/frame-swap-scroll-reset.md(新增「动画重播同族」条目, 三复查条目记症状复发) · kb.index 生成物重建.
+- 文档: 本切片 · 任务档案 tasks/26-10-14-1223-webui-content-click-jump.md · activeContext 切片 26-10-14-1202-webui-content-click-jump.md · 坑档 pitfalls/web-ui/frame-swap-scroll-reset.md(新增「动画重播同族」条目, 三复查条目记症状复发) · kb.index 生成物重建.
 
 ## 已知偏差 / 移交
 

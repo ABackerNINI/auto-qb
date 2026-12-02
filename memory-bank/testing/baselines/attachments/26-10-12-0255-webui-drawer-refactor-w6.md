@@ -1,6 +1,6 @@
 # 3122 —— WEBUI 抽屉重构 W6 收口与退役(26-10-11-2106 计划, 终态)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-12-0224-webui-drawer-refactor-w5.md
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-12-0224-webui-drawer-refactor-w5.md
 
 > 摘要: 计划 `memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html`(专题 `webui-drawer-refactor`)的 **W6**(最后一波) —— 选择层 `drawer_templates.js` 整文件退役, 四件收进 `shared/drawer.js`(密度档单点 / 读侧归一 / 菜单与显隐判据并入 AQB_DRAWER mixin); 00-core + 00-density CSS 迁三皮肤(规则逐条未改), `dtInjectCss` 退役; W3 停手点兑现(`qb_traffic_chart.js` 谓词改吃 `drawerIsTraffic`/`drawerIsSeed` 单点); 三份坑档加退役注。判据: ① `test.full` 3122 passed + 4 skipped 与 W5 逐位同(本波零测试增删, 唯一测试面变更 = error_history 写入基线合法演化); ② e2e 156 passed + 10 skipped 与 W5 基线一致; ③ 红验两条(RC1 迁移错 → node 电池 / RC2 皮肤 CSS 缺失 → wiring)均注入即红/还原即绿; ④ **终态判据「抽屉只剩一套渲染技术」达成**, 坑档守阵零悬空。
 > 基线时间: 2026-10-12 02:55

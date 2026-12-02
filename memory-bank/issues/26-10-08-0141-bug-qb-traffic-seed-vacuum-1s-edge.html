@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-08-0141">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="qb-traffic-rate-basis">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-webui-qb-traffic-seed-vacuum.md,memory-bank/testing/baselines/26-10-08-0157-webui-qb-traffic-seed-vacuum.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0206-webui-qb-traffic-seed-vacuum.md,memory-bank/testing/baselines/26-10-08-0157-webui-qb-traffic-seed-vacuum.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="流量图窗首种子 1 秒边界带真空断链失效">
@@ -167,7 +167,7 @@ traffic_grid.py:441   if t0 <= t < t1:                    # null 点最终窗过
     <ul>
       <li>2026-10-08 01:41 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-10-08 01:51 — 用户指派认领（「认领并修复」），状态 <strong>In Progress</strong>；开工先复验（见下「复验」，现象仍复现）。</li>
-      <li>2026-10-08 01:57 — 修复并验证完毕，状态 <strong>Done</strong>。认领方 = <code>memory-bank/tasks/26-10-08-webui-qb-traffic-seed-vacuum.md</code>（本件 <code>doc-refs</code> 已回填，认领链双向闭合）。</li>
+      <li>2026-10-08 01:57 — 修复并验证完毕，状态 <strong>Done</strong>。认领方 = <code>memory-bank/tasks/26-10-08-0206-webui-qb-traffic-seed-vacuum.md</code>（本件 <code>doc-refs</code> 已回填，认领链双向闭合）。</li>
     </ul>
     <h3>复验</h3>
     <p>复验 2026-10-08 01:5x（基线 7baeaf10）：按锚点重跑并构造 1s 几何 —— 纯函数脚本实测，种子块末槽 <code>@999.5</code>（<code>∈ (t0-1, t0)</code>，<code>t0 = seed_t0 = 1000</code>）、恢复块首点 <code>@1030</code> 时，<code>v4_series_points</code> 返回流<strong>无 null 点</strong>（种子点 @970 保留），<code>v4_rate_from_totals</code> 恢复首桶 <code>rate = (10600-1600)/30 = 300</code>（假尖峰）。现象 <strong>仍复现</strong>；根因与「待查」推断一致（本轮已证实，非推断）。</p>

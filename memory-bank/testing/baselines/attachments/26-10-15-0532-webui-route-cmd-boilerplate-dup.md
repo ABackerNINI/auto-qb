@@ -3,7 +3,7 @@
 > 摘要: 用户「认领并修复 memory-bank/issues/26-10-11-0309-refactor-webui-route-cmd-boilerplate-dup.html」→ webui 重复代码修复轮(26-10-11-webui-dup-code-fixes)按拍板留 Open 的最后一条延后项, 本轮认领修完(webui 10 条 refactor 清零): ① 跳检 403 门控两处逐字同抽 `_require_skip_check(ctx)` 单点; ② 「路由→命令」透传 mechanics 收敛为 8 个形状 helper(torrent_cmds 四: hash/enable/单字符串字段/字符串列表字段; groups 一: 组 key; torrent_detail 三: 分类/标签/限速值), 21 个端点缩为「路径→命令」一行声明, 差异项(命令名/字段名/空组 400 文案)作参数传入(沿用 R1「文案由调用方给」口径); ③ build_router 头样板复评「已趋薄, 无逻辑重复可再安全收敛」(表驱动注册器评估不改道, 理由见任务档案思考段)。全程**行为逐字不变**: 既有表驱动用例逐端点钉 (cmd, payload) 全绿 + 金清单守阵全绿; 新增静态守阵 1 条(AST, 四类突变红验: 写回载荷构造/删 helper/抄双份 helper/新增端点照抄形状)。数字相对上基线 `26-10-15-0454` 无回归信号(差值现列 `commands run kb.baseline -n 2`)。
 > 基线时间: 2026-10-15 05:38
 
-**Refs:** memory-bank/tasks/26-10-11-webui-dup-code-fixes.md
+**Refs:** memory-bank/tasks/26-10-11-1628-webui-dup-code-fixes.md
 
 ## test.full 实测
 

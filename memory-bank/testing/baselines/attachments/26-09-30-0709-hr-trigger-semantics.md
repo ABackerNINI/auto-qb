@@ -1,6 +1,6 @@
 # 基线 · 1806 passed + 3 skipped / 91% —— HR 触发语义重构 (触发降级展示辅助 / 全量纳入 / 超额跳过)
 
-**Refs:** memory-bank/tasks/26-09-30-backend-hr-trigger-semantics.md
+**Refs:** memory-bank/tasks/26-09-30-0723-backend-hr-trigger-semantics.md
 
 > 摘要: 计划 plans/26-09-30-0559 全量落地 —— 「触发」降级纯展示辅助, 后端管理全量纳入。
 > 判定层 `torrents/record.py` 三方法各管一件事: `check_hr_condition` 简化为纯本地下载触发判据

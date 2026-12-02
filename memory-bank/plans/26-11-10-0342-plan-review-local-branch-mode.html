@@ -77,7 +77,7 @@
 <div class="meta">
   <b>doc-added</b> 26-11-10-0342 · <b>doc-updated</b> 26-11-10-0542 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> grilling 会话 2026-11-10(用户通用委派 prompt 评审被远端推进反复打乱, 两轮十问拍板, 记录见 §06)<br>
-  <b>关联</b> <a href="26-11-07-0201-plan-review-rebase-gap.html">26-11-07-0201</a>(齐平协议本体) · tasks/26-11-07-memory-bank-review-rebase-gap.md
+  <b>关联</b> <a href="26-11-07-0201-plan-review-rebase-gap.html">26-11-07-0201</a>(齐平协议本体) · tasks/26-11-07-0348-memory-bank-review-rebase-gap.md
 </div>
 
 <h2><span class="no">§01</span>目标与设计原则</h2>
@@ -103,7 +103,7 @@
 <ol>
   <li><b>reviewer 必停</b>: 本地分支基于旧 develop 且必有本地提交 → 远端每推一笔, 落后计数恒&gt;0 → 每批评审必停手, 与分支自身改动无关。</li>
   <li><b>出路是死路</b>: sync 跟当前分支(<code>_ship_config.py:203</code>, <code>.my-commit-flow.toml</code> <code>branch=""</code>), 对无远端对应的分支 <code>ls-remote origin &lt;分支&gt;</code> 取不到 ref(<code>sync.py:85-90</code>) → 失败「拿不到远端 origin/&lt;分支&gt; (离线?) —— 联网后重跑」(<code>sync.py:431</code>)。这<b>不是离线</b>, 重跑恒败; ③ 的逃生口不适用, agent 卡死或临场发挥。</li>
-  <li><b>组合树窗口错配</b>: 齐平 = 评审上下文必须含远端全部最新代码(<code>SKILL.md:37</code>), 该口径为「直接在 develop 上干活」设计(先例档案 <code>tasks/26-11-07-memory-bank-review-rebase-gap.md:23</code> D4/D5); 本地分支模式下它把远端推进强行拉进<b>每个</b>评审时点。</li>
+  <li><b>组合树窗口错配</b>: 齐平 = 评审上下文必须含远端全部最新代码(<code>SKILL.md:37</code>), 该口径为「直接在 develop 上干活」设计(先例档案 <code>tasks/26-11-07-0348-memory-bank-review-rebase-gap.md:23</code> D4/D5); 本地分支模式下它把远端推进强行拉进<b>每个</b>评审时点。</li>
 </ol>
 <p class="aside"><b>无辜面(已查证)</b>: <code>ship.commit --no-push</code> 不同步不推送(<code>commit.py:584</code>); <code>review_pack.py</code> 纯本地零网络(grep 实证)。扰动源纯在协议文本, 不在 git、不在机械面。</p>
 

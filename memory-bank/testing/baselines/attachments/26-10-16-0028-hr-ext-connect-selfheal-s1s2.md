@@ -1,10 +1,10 @@
 # 3394 —— HR 扩展连接自愈 S1/S2(合并语义翻转 + 失败即发现 + 徽标四态 + 健康台账)
 
 > 摘要: 实施计划 `26-10-15-2357` 的 S1(`discovery.js` 合并语义翻转: 手动优先 + 发现集整批替换 + 空集不替换 + `isManualEntry`)与 S2(`background.js`: 任一实例失败即发现 + 周期 10→2 分钟 + 徽标四态 + 结构化 `lastDiscovery` + `instanceHealth` 台账)。改动面 = `extensions/hr-fetch-proxy/discovery.js` / `background.js` / `tests/test_extension_proxy.py`(新增 6 条守阵 + 既有合并语义断言随计划翻转)。**S3–S6 未实施**(计划仍 Open)。
-> 档案: memory-bank/tasks/26-10-16-webui-hr-ext-connect-selfheal.md
+> 档案: memory-bank/tasks/26-10-16-0009-webui-hr-ext-connect-selfheal.md
 > 基线时间: 2026-10-16 00:28
 
-**Refs:** memory-bank/tasks/26-10-16-webui-hr-ext-connect-selfheal.md, memory-bank/plans/26-10-15-2357-plan-hr-ext-connect-selfheal.html
+**Refs:** memory-bank/tasks/26-10-16-0009-webui-hr-ext-connect-selfheal.md, memory-bank/plans/26-10-15-2357-plan-hr-ext-connect-selfheal.html
 
 ## TOTAL
 

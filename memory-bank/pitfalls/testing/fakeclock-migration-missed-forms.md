@@ -2,7 +2,7 @@
 
 > 摘要: 把多套旧假钟批量迁到统一假钟(tests/unit/clock.py)时, 按类名/替换表机械改最易漏两类形态 —— 直接调用旧假钟实例的 `clock()` 方法形(新假钟 API 是 `now()`/`monotonic()`, 类名相同但方法名不同), 与绕过属性、位置参数直构旧类的构造位(如 `_FixedClock(t0)`); 漏改位在替换轮里测试照绿(该用例没跑到旧 API), 拖到后续轮才假红。
 > 触发: 假钟迁移, 旧假钟, tests/unit/clock.py, clock() 调用形, 位置参数直构, 直构位, _FixedClock, 迁移漏改, 裸取时残留, 批量替换
-**Refs:** memory-bank/tasks/26-11-06-test-flaky-governance.md, memory-bank/plans/26-11-05-0118-plan-flaky-test-governance.html
+**Refs:** memory-bank/tasks/26-11-06-0305-test-flaky-governance.md, memory-bank/plans/26-11-05-0118-plan-flaky-test-governance.html
 
 ### 批量迁移假钟时漏掉 `clock()` 方法调用形与位置参数直构位 (S3 实踩)
 

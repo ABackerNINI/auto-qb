@@ -13,7 +13,7 @@
 ## 本波改动面
 
 - 改: `.agents/skills/memory-bank/scripts/nav_page.html` (wire() 段: `escRetreat()` 链 + IME guard + overlay/drawer/sel/兜档; 数据层/服务层零改动) · `tests/test_kb_nav.py` (守阵 +4: single_point / ime_guard / overlay_first / closes_drawer + 测试计划 docstring 登记).
-- 回写: `memory-bank/tasks/26-10-13-memory-bank-kb-nav-esc.md` (子任务 2/3/4 推进 + 进度日志) · `memory-bank/plans/26-10-13-0324-plan-kb-nav-esc.html` (拍板落 + 实施记) · 基线切片 (本份) · `kb.index` 生成物重建.
+- 回写: `memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md` (子任务 2/3/4 推进 + 进度日志) · `memory-bank/plans/26-10-13-0324-plan-kb-nav-esc.html` (拍板落 + 实施记) · 基线切片 (本份) · `kb.index` 生成物重建.
 
 ## 已知偏差 / 移交
 

@@ -2,7 +2,7 @@
 
 > 摘要: core 包 W5(R29, 计划 26-10-31-0128): 目标 `**/core/modules/traffic_sample_mod.py`(1,622 行)单文件 **1,805 变异** · 池 3 文件定向 → 首轮 **杀 1,598 / 存活 197 / no tests 0 / 超时 7 / not checked 3**(杀死率 **89.07%**; 主轮 811.3s 至 1624/1805 被截断 + WSL VM 反复被杀, 条目级续跑清尾) → S4 verify 候选 38(SURVIVED 37 / KILLED 1 / 推翻假存活 1)+ S5a 补测 **38 守阵**进池(test_traffic_sample, 红验 **88/88 全红**, commit 1ae96e94)+ 批量入池 2 件(commit eddb7396)→ **同目标同池复跑(全轮实测): 杀 1,695 / 存活 96 / no tests 0 / 超时 14 / not checked 0**(杀死率 **93.91%**, **新增存活 0**); 全轮转超时 5 条经条目级复验: 3 恢复被杀 + 1 复验存活(环境时序假象)+ 1 死循环族稳定超时 → **修正口径 杀 1,698 / 存活 97 / 超时 10(杀死率 94.07%)**。三分类终态(S5a 落账): **真洞 101(高 0 / 中 31 / 低 70; 其中 100 条已被 S5a 38 守阵覆盖)** · 等价 95(修正口径存活面 94: `_append_record_120/122` 被新守阵连带杀)· 假存活 1(`__init___13`, 守阵已在全套件)· 超时盲区 10。bug 面 1(`_publish_live_tail_59`, 反向暴露原码契约 bug, 入池 issue 非补测)+ 未盖 1(`_agg_credit_day_file_9`, 存疑注记 issue)。**零 `src/` 改动**(纯补测 + 入池 + 文档)。
 > 基线时间: 2026-11-01 02:18
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -54,7 +54,7 @@
 | `tests/test_traffic_sample.py` | S5a 阶段 38 守阵(+红验 88/88 全红), commit 1ae96e94(先于本轮 C3) |
 | `memory-bank/issues/26-11-01-0050-bug-traffic-sample-livetail-stale-interval.html` · `memory-bank/issues/26-11-01-0050-test-core-w5-mutation-dayfile-zeroblock-doubt.html` | 批量入池 bug 面 1 + 存疑注记 1, commit eddb7396(先于本轮 C3; 本轮 S7 补档案 Refs 反向声明修 2 条单向认领链) |
 | `memory-bank/testing/baselines/26-11-01-0218-mutation-core-w5-traffic-sample.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R29 轮次完成条目追加 + Refs 反向声明(2 条 issue + 本切片) |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R29 轮次完成条目追加 + Refs 反向声明(2 条 issue + 本切片) |
 | `memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html` | §07 覆盖进度总表 core/ 行更新(W1–W5 口径) |
 
 **未改**: `src/` 零改动(纯补测[先于本轮] + 批量入池[先于本轮] + 文档); `.commands/mutants/scripts/set_conf.py` 零改动(DEFAULT_DESELECT 维持 3 条); 选择池未扩(bug 面/未盖各 1 条按 issue 口径处置, 留后续轮)。

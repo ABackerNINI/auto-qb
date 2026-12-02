@@ -2,7 +2,7 @@
 
 > 摘要: relocate 家族覆盖率补测收口, 覆盖率闸门转绿(99.76% >= 99.5)
 > 基线时间: 2026-11-17 03:36
-> 档案: memory-bank/tasks/26-11-15-backend-relocate-refactor.md
+> 档案: memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md
 
 ## 验收数字
 

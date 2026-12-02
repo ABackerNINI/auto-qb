@@ -2,7 +2,7 @@
 
 > 摘要: clone 连 .venv 复制致 uv trampoline 内嵌路径失效, env.sync 假自愈
 > 触发: uv trampoline failed to canonicalize script path,uv run pytest 报错,console script 起不来,uv sync 后仍坏,uv run python 却正常
-**Refs:** memory-bank/tasks/26-11-08-webui-legacy-review4-webui-py-fix.md
+**Refs:** memory-bank/tasks/26-11-08-0101-webui-legacy-review4-webui-py-fix.md
 
 ### clone 连 .venv 复制后 console-script trampoline 全坏, `uv sync` 假装自愈
 

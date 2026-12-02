@@ -164,7 +164,7 @@
     <ul>
       <li>2026-10-07 01:49 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-10-09 12:43 — 用户指派认领，状态 <strong>In Progress</strong>；实施计划 <code>memory-bank/plans/26-10-09-1243-plan-webui-per-tracker-reannounce.html</code>（Open，待拍板 P-01…P-05）。认领链: 本件 <code>doc-refs</code> ↔ 计划 <code>doc-refs</code> 互指。</li>
-      <li>2026-10-09 12:57 — 用户「按推荐实施」（P-01…P-05 全取推荐案），已实施完成，状态 <strong>Done</strong>。档案 <code>memory-bank/tasks/26-10-09-webui-per-tracker-reannounce.md</code>。</li>
+      <li>2026-10-09 12:57 — 用户「按推荐实施」（P-01…P-05 全取推荐案），已实施完成，状态 <strong>Done</strong>。档案 <code>memory-bank/tasks/26-10-09-1304-webui-per-tracker-reannounce.md</code>。</li>
     </ul>
     <h3>复验</h3>
     <p>2026-10-09 12:43 — <strong>仍复现</strong>（代码锚点）: <code>06-trackers-table-collapsed.js::nextHtml</code> 仍以 <code>detail.reannounce_in</code> 渲染同一全局值 + 「全局」标；后端 <code>torrent_detail.py:44-56</code> 透传未加字段白名单，<code>mask_tracker_entry</code> 只改 url、其余字段原样 —— 即 qB 5.2+ 的 per-tracker <code>next_announce</code> 已随既有透传送达前端（字段存在性待 S0 真机确认，用户侧 qB 需 ≥ 5.2）。<strong>范围修正</strong>: 原「建议修法」假设需后端加端点/字段，实测数据已在透传里 —— 主体工作收窄为纯前端 + 低版本降级 + 守阵（详见计划 §02 取证结论）。</p>

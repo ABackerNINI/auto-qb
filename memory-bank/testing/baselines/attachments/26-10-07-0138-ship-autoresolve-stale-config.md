@@ -9,7 +9,7 @@
 > 改动全在 `.commands/my-commit-flow/` 与 `memory-bank/`(都不在 `testpaths`), 故覆盖四项与上一条
 > **逐位相同**。基线时间: 2026-10-07 01:44
 
-**Refs:** memory-bank/tasks/26-10-06-ship-rerun-stale-config.md
+**Refs:** memory-bank/tasks/26-10-06-0153-ship-rerun-stale-config.md
 
 - 分支: develop @ **20bd2157**(开工 `commands run my-commit-flow.sync` =
   `同步: 远端领先 1 笔 → 快进 b56520ed→20bd2157 · 本地未提交改动原样保留`; 本轮改动测量时尚未提交)

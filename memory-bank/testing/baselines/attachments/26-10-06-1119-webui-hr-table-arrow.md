@@ -9,7 +9,7 @@
 > [26-10-06-1037](26-10-06-1037-webui-column-alignment-fix.md) 的 2676 + 4 逐位持平。
 > 基线时间: 2026-10-06 11:19
 
-**Refs:** memory-bank/tasks/26-09-29-webui-column-alignment.md, memory-bank/plans/26-10-06-1009-plan-webui-column-alignment.html, memory-bank/pitfalls/web-ui/header-cell-gutter.md
+**Refs:** memory-bank/tasks/26-09-29-0242-webui-column-alignment.md, memory-bank/plans/26-10-06-1009-plan-webui-column-alignment.html, memory-bank/pitfalls/web-ui/header-cell-gutter.md
 
 - 分支: develop @ **cdacf51a**(开工 `my-commit-flow.sync` 后; 工作树含本次前端/测试改动未提交)
 - 命令: `commands run test.full`(Windows —— 耗时口径见 [../baseline.md](../baseline.md)「必须带区间」)
@@ -32,4 +32,4 @@
   - `src/auto_qb/webui/static/{atlas/css/dialogs,console/css/dialogs,prism/css/views}.css`
     (`.hr-detail-table th.sortable` 补 `position:relative`; `th .arrow` 改 `position:absolute`, 去 `display:inline-block`)
   - `tests/test_web.py`(`test_frontend_hr_table_sort_filter_reorg_wiring` 内加三主题箭头脱流断言 + 头清单/docstring 同步)
-  - `memory-bank/{pitfalls/web-ui/header-cell-gutter.md, modules/webui-static-contract.md, tasks/26-09-29-webui-column-alignment.md, activeContext/26-10-06-0958-webui-column-alignment.md, plans/26-10-06-1009-plan-webui-column-alignment.html}`
+  - `memory-bank/{pitfalls/web-ui/header-cell-gutter.md, modules/webui-static-contract.md, tasks/26-09-29-0242-webui-column-alignment.md, activeContext/26-10-06-0958-webui-column-alignment.md, plans/26-10-06-1009-plan-webui-column-alignment.html}`

@@ -1,6 +1,6 @@
 # 基线 · 2291 passed + 3 skipped / 99% —— 行尾统一 LF 层1/2/4 落地轮
 
-> 摘要: 仓库新增 .gitattributes(`* text=auto eol=lf`)+ .editorconfig; renormalize 归一 LICENSE / memory-bank/pitfalls.md 两个 CRLF blob; 全局 core.autocrlf 改 input; pitfalls/git 行尾条目标注。档案: [tasks/26-10-02-config-eol-unify-lf.md](../../tasks/26-10-02-config-eol-unify-lf.md)。
+> 摘要: 仓库新增 .gitattributes(`* text=auto eol=lf`)+ .editorconfig; renormalize 归一 LICENSE / memory-bank/pitfalls.md 两个 CRLF blob; 全局 core.autocrlf 改 input; pitfalls/git 行尾条目标注。档案: [tasks/26-10-02-1747-config-eol-unify-lf.md](../../tasks/26-10-02-1747-config-eol-unify-lf.md)。
 > 基线时间: 2026-10-02 17:44, develop @ 0d286cc5(收尾回写未提交工作树, test.full 实测)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 

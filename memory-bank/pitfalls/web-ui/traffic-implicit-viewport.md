@@ -2,7 +2,7 @@
 
 > 摘要: 时间轴图表的视口若从「显示列跨度」隐式现推(uPlot auto range), 而显示列是多源拼接物, 列跨偏离名义窗的任何时刻都会整体压缩曲线 —— 补丁修一层残留一层, 根治要把视口变成显式恒等式
 > 触发: 视口, auto range, 压缩, 补点, 尾锚, 显式视口, 派生态, 换窗竞态, 左移
-**Refs:** memory-bank/tasks/26-11-22-webui-traffic-anchor-viewport.md
+**Refs:** memory-bank/tasks/26-11-22-1612-webui-traffic-anchor-viewport.md
 
 ## 本篇只回答
 

@@ -2,7 +2,7 @@
 
 > 摘要: 代码注释里的圈号图形符号只在 test.full 暴露
 > 触发: 在 .py 注释/文档串里用 ①-⑳ ⑤⑦ 这类圈号引用 skill 章节号
-**Refs:** memory-bank/tasks/26-11-29-dev-review-loop-relax.md
+**Refs:** memory-bank/tasks/26-11-29-0242-dev-review-loop-relax.md
 
 ## 本篇只回答
 

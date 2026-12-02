@@ -2,7 +2,7 @@
 
 > 摘要: 全局空闲判据双条件修复(全局系列 z 分类补 totals 持平)收尾全量基线; 3 新用例 + 6 既有用例语义适配 + 1 端到端一致性钉面, 见 kb.baseline 前后链
 > 基线时间: 2026-11-21 08:29
-**Refs:** memory-bank/tasks/26-11-21-webui-traffic-idle-dual-condition.md
+**Refs:** memory-bank/tasks/26-11-21-0901-webui-traffic-idle-dual-condition.md
 
 ## 验收数字
 

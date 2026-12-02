@@ -2,7 +2,7 @@
 
 > 摘要: 控件本体的 `clip-path` 切角会连绘制层一起裁 —— 同元素上的 box-shadow 外发光(hover 辉光)/filter/drop-shadow 被裁成只显一侧/两侧, 把 clip-path 挪进 `::before` 绘制层、本体 `clip-path: none` 即闭合。
 > 触发: 切角, clip-path, 外发光, 辉光, box-shadow 被裁, glow 只显一侧, glow 缺边, hover 辉光不统一, 状态 chip 切角丢失, 切角丢失, filter, drop-shadow, site-chip, 形状分层
-**Refs:** memory-bank/tasks/26-11-11-webui-flux-chip-hover-glow.md
+**Refs:** memory-bank/tasks/26-11-11-0342-webui-flux-chip-hover-glow.md
 
 ## 本篇只回答
 

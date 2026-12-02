@@ -2,7 +2,7 @@
 
 > 摘要: W8 relocate 遗留两件结清(blindspot/low-residue 守阵, 零 src 改动)
 > 基线时间: 2026-11-02 02:45
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/testing/baselines/26-11-02-0313-gate-writeform-coverage-gap.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/testing/baselines/26-11-02-0313-gate-writeform-coverage-gap.md
 
 ## 验收数字
 
@@ -23,5 +23,5 @@
 - `tests/test_relocate_exec.py`: ①`_stub_lstat` 增 `omit_tag`(可造 POSIX stat 无 `st_reparse_tag` 形态)+ `test_group_facts_gate_inputs_block_gates` 增非零 tag / 缺省 tag 两段; ②`_stub_cap` 增 `hardlink_ok` 并让 `file_alias_kind` 替身忠实回放同卷硬链接兜底 + `test_group_facts_platform_and_unc_faces` 增 same_volume/capability_ok/file_link_kind 断言; ③`test_start_job_pause_issue_args_and_crash_window` 增补发 setLocation 入参(只发 mover)与发起 rt 初值断言; ④文件头「## 测试计划」同步补注。
 - `.commands/mutants/scripts/mutants.py`: `MUTMUT_VERSION = "3.8.1"` + `_ensure_tool` 核版本(修 mutmut 3.8.0 用 pytest 私有 `_nodeid` 与本仓 pytest 9.2 不兼容的 stats 崩溃)。
 - `.commands/mutants/scripts/set_conf.py`: `DEFAULT_DESELECT` 追加 `tests/test_relocate_exec.py::test_spawn_args_pinned`(该守阵依赖 `CREATE_NO_WINDOW`, WSL 恒红; Windows 侧仍跑)。
-- 知识库回写: 两件 issue HTML(状态 Done + 根因/修法/验证/遗留)、`tasks/26-10-08-test-mutation-audit.md` R37 段、本切片、`kb.index` 重建生成物。
+- 知识库回写: 两件 issue HTML(状态 Done + 根因/修法/验证/遗留)、`tasks/26-10-08-0711-test-mutation-audit.md` R37 段、本切片、`kb.index` 重建生成物。
 - **零 `src/` 改动**; `config.yml` / `auto-qb-data/` 红线未触碰。

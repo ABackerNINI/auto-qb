@@ -91,7 +91,7 @@ class HitTest(unittest.TestCase):
 
     旧实现 = 前缀 startswith 或子串 in 双口径; 新口径: 条目一律 fnmatch glob(整路径,
     大小写敏感, `*` 跨 `/`), 裸串 = 精确相等。迁移对照表(零意图漂移)在
-    memory-bank/tasks/26-11-17-memory-bank-skill-portability.md 进度日志。
+    memory-bank/tasks/26-11-17-0046-memory-bank-skill-portability.md 进度日志。
     """
     def test_exact_bare_string_is_no_longer_prefix_or_substring(self) -> None:
         # 裸串只精确相等 —— 旧口径下 "xconfig.yml" 有前缀命中、"a/config.yml.bak" 有子串命中, 现在都不

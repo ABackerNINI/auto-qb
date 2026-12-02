@@ -39,6 +39,6 @@ start 语义 1 / notify apply 重挂 1 / 托盘 API 契约 1 / apply_new_config 
 
 ## 文档与制品
 
-- tasks/26-09-30-backend-kernel-module-refactor.md: P1 → Done + 进度日志。
+- tasks/26-09-30-1928-backend-kernel-module-refactor.md: P1 → Done + 进度日志。
 - plans/26-09-30-1819: 拍板记录与 colophon 更新(P0-P1 已实施)。
 - activeContext/kernel-module-refactor 切片滚动更新。

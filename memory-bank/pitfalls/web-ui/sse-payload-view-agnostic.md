@@ -3,7 +3,7 @@
 > 摘要: per-scope 广播通道(每 tick 每 scope 一帧, 流量 SSE /api/traffic/qb/stream 先例)不能按订阅者窗口折叠载荷 —— 事件源不知道订阅者的窗宽/k 分组, 按视图折叠 = 生产者追踪订阅者 UI 状态(fan-out 随订阅者视图组合爆炸 + 双向耦合)。自洽解 = 事件推自然粒度(per-tick 样本差分点), 消费者直显为尾点, 组粒度归位交给低频 GET 对账(30s)+ seq 断档重拉 —— 折叠逻辑只在读侧 GET 一处, 事件流与 GET 两源永远有单一权威对齐点。反面教材: 初版两处 docstring 把「前端现算」写进传输面 —— traffic_sample_events.py「组闭合/尾组更新语义属前端按其 stride 现算」/ traffic_stream.py「组闭合/尾组更新语义由前端按 GET meta.stride 现算」—— 那会在前端复制一套分组机器与读侧漂移; 计划 §03(2) 原文本是组粒度措辞「k>1 每 tick 尾组更新点 + 组闭合时新组点」(per-tick 实现对它的有意偏离见计划 §10 R1), 接缝终审发现两处 docstring 失实后修正(webui-traffic-beat.md 换代收口节同口径)。
 > 触发: SSE, 推送通道, 载荷粒度, per-scope, 广播, 订阅者窗口, 折叠, 对账, 增量语义, 显示粒度, 单一权威
 
-**Refs:** memory-bank/tasks/26-11-18-webui-traffic-stepwise.md
+**Refs:** memory-bank/tasks/26-11-18-0141-webui-traffic-stepwise.md
 
 ### 广播帧别掺订阅者视图; 折叠逻辑只留一处, 两源对齐靠对账
 

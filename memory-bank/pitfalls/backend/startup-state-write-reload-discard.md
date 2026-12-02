@@ -3,7 +3,7 @@
 > 摘要: `QbManager.run()` 的启动序列里, `_reload_state()` 把 `ctx.state.data` 从磁盘**整体替换**(非合并)。模块启动期(`host.start_all` 阶段)写 state 的突变 —— 迁移器盖章/启动对账回写/prune 滚出这类「接管面」—— 若发生在 reload 之前会被那次替换静默丢弃, 周期刷盘随后把磁盘旧版原样写回; 症状是「启动期写入看似已持久, 盘面却停在旧账, 直到首个运行期写点才收敛」。修法 = 加载/物化/落盘起点整体挪到 `start_all` **之前**(issue 26-11-17-0214); reload 只依赖磁盘与 `ctx.store`(构造期已有), 与 qB 连接无关, 「必须在 connect 之后」从来不是真约束。
 > 触发: 启动期, start_all, 模块 start, 写 state, reload, _reload_state, 整体替换, 丢弃, 落盘, model_version, 盖章, 对账, prune, 启动序列, 摆位
 
-**Refs:** memory-bank/issues/26-11-17-0214-question-qbmanager-startup-reload-state-discard.html,memory-bank/tasks/26-11-15-backend-relocate-refactor.md,memory-bank/tasks/26-11-18-backend-qbmanager-startup-reload-discard.md
+**Refs:** memory-bank/issues/26-11-17-0214-question-qbmanager-startup-reload-state-discard.html,memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md,memory-bank/tasks/26-11-18-0728-backend-qbmanager-startup-reload-discard.md
 
 ### 启动期写点被 reload 整体替换丢弃(2026-11-17 真机实证, 2026-11-18 内核修复)
 

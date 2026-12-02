@@ -2,7 +2,7 @@
 
 > 摘要: 提交闸门 `ship.commit` 把闸门命令放进 4 线程池并发, 而 pytest 类闸门自身又用 `-n 8` —— 峰值 4×8 = 32 worker 打满内存, 表现为 **`timekit --check` 超时 / node battery flake** 这类资源型红, 内容本身零问题; 处置是**运行时降并发**, 一个文件都不用改。
 > 触发: 提交闸门超时, timekit --check 超时, 闸门红, 假红, node battery flake, 内存打满, 换页, GATE_WORKERS, ship.commit 五连红
-**Refs:** memory-bank/tasks/26-11-09-docs-ascii-symbol-cleanup.md
+**Refs:** memory-bank/tasks/26-11-09-2148-docs-ascii-symbol-cleanup.md
 
 ## 本篇只回答
 

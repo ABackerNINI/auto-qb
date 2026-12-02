@@ -2,7 +2,7 @@
 
 > 摘要: webui-move-dialog-pick-geometry 七修: 落点归属(组件根 click.stop)
 > 基线时间: 2026-10-29 03:48
-**Refs:** memory-bank/tasks/26-10-29-webui-move-dialog-pick-geometry.md, memory-bank/pitfalls/web-ui/combobox-focusout-close.md, memory-bank/pitfalls/testing/smoke.md
+**Refs:** memory-bank/tasks/26-10-29-0116-webui-move-dialog-pick-geometry.md, memory-bank/pitfalls/web-ui/combobox-focusout-close.md, memory-bank/pitfalls/testing/smoke.md
 
 ## 验收数字
 

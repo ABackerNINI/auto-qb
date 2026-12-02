@@ -7,7 +7,7 @@
 ## 事故形态(2026-10-16, hr-ext-connect-ui S4–S6 收尾 · 验收桩启动时)
 
 - 起扩展 UI 验收 dev 桩时 18788 绑不上(`WinError 10013`; README 排障表把它归因 Hyper-V 排除段, 实为端口有主), netstat 见陌生 pid **未核实身份**即 `commands run dev.port-kill -- 18788` 强杀 —— 杀掉的是**用户的生产 auto-qb 主程序**(真实取数通道 + 发现端点); 桩随后占用 18788, 扩展轮询实际打在桩上。误杀后已立即停桩释放端口, 生产数据未动, 是否重启生产程序等用户决定。
-- 完整事故经过见任务档案 `memory-bank/tasks/26-10-16-webui-hr-ext-connect-ui.md`; 四条根因全是纪律问题, 已收进下方「判别」。
+- 完整事故经过见任务档案 `memory-bank/tasks/26-10-16-0255-webui-hr-ext-connect-ui.md`; 四条根因全是纪律问题, 已收进下方「判别」。
 
 ## 判别
 

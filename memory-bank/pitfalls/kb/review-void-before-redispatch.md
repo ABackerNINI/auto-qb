@@ -2,7 +2,7 @@
 
 > 摘要: 要作废一轮评审重派(空轮/派遣即死/交回不可用)时, 必须趁它还是台账最新轮时先跑 `review.dispatch.verify post` 把它落 void, 再 `review.dispatch` 开新轮 —— verify(pre/post)一律锚台账最新轮, 没有指旧轮的形参; 先重派后清僵尸会让 post 锚到新轮、控制面比对判红, 想保的新轮被误 void, 该废的旧轮留成「非 void 且无 post」僵尸, `review.findings.counts` 恒拒出。
 > 触发: 评审重派, 空轮, 僵尸轮, void, review.dispatch, review.dispatch.verify, counts 拒出, 台账最新轮, 重派顺序, 误 void
-**Refs:** memory-bank/tasks/26-11-29-docs-doc-drift-slimming-fix.md
+**Refs:** memory-bank/tasks/26-11-29-2112-docs-doc-drift-slimming-fix.md
 
 ### 动作口径: void 先于 dispatch, 顺序不可换
 

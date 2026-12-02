@@ -2,7 +2,7 @@
 
 > 摘要: gtm 工具侧 P2 完成 —— 补 38 例把 TOTAL 由 95.80% 推到 **99.42%**(净清偿 85 单位), 四个容错面档位全部进 98–99%; 阈值按阶梯抬到 **93.5** 并转绿; 变异红验 6 例中 5 杀 1 等价存活(实证一处冗余防御)
 > 基线时间: 2026-10-21 02:24
-**Refs:** memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html, memory-bank/tasks/26-10-21-test-gtm-coverage-gate.md
+**Refs:** memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html, memory-bank/tasks/26-10-21-0128-test-gtm-coverage-gate.md
 
 ## 验收数字
 

@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-01-2140">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="kb-sync-generated-resolve">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-test-mutation-audit.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0711-test-mutation-audit.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="my-commit-flow.sync 生成物自动化解在 rebase 新基引入新生成物路径时失效">
@@ -110,7 +110,7 @@
 
   <section id="s1">
     <h2><span class="no">01</span>现象与发现场景</h2>
-    <p>2026-11-01 收尾一轮任务（core/ W9b 变异审计，档案 <code>memory-bank/tasks/26-10-08-test-mutation-audit.md</code>）后做远端合流：把本地 37 笔提交 rebase 到远端新基 <code>6a390e76</code>。两次跑 <code>commands run my-commit-flow.sync</code> 都失败，且失败行<strong>不含冲突清单</strong>。</p>
+    <p>2026-11-01 收尾一轮任务（core/ W9b 变异审计，档案 <code>memory-bank/tasks/26-10-08-0711-test-mutation-audit.md</code>）后做远端合流：把本地 37 笔提交 rebase 到远端新基 <code>6a390e76</code>。两次跑 <code>commands run my-commit-flow.sync</code> 都失败，且失败行<strong>不含冲突清单</strong>。</p>
     <p>人工用 <code>git merge-tree --write-tree --name-only 6a390e76 1aed1a33</code>（非破坏性探测，不写工作树）查出冲突面只有 3 个文件，<strong>全部在 <code>gen_all.py --list</code> 的生成物白名单内</strong>。随后手动 rebase 逐轮化解 <strong>8 次</strong>，全部成功，<strong>零手写件冲突</strong>。</p>
     <p>平台 Windows Git Bash，git 2.55。第一次失败的直接脏源是当时尚未被 .gitignore 忽略的未跟踪 <code>.tools/</code>（属「.gitignore 还没进本地 HEAD」的阶段性问题，与本次要记的缺陷无关，仅作背景）。</p>
   </section>

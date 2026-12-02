@@ -1,7 +1,7 @@
 # 基线 · 2290 passed + 3 skipped / 99% —— WEBUI Shift 连选起点与键鼠联动统一(方案 B)
 
 > 摘要: 计划 plans/26-10-02-0608 实施收官基线 —— 区间**起点(anchor)**纳入键鼠统一模型: ①起点解析/写入单点 `_selAnchor` / `_selSetAnchor`(兜底链 显式锚点 -> 当前光标 -> [group: 展开的组] -> 列表首行), 四处消费者不再各写一遍 `list[0]`; ②五个点击入口普通/Ctrl 路径落起点(**排除 Shift** —— 法则 2 起点在扩展期间不动); ③键盘 Shift 手势原点 `_selSeedAnchorFromCursor` 在 `_kbMove` **之前**落起点; ④追剧页起点缺失不再退化为单单元切换。纯前端改动(JS/注释/守阵), 无 Python src / 配置键 / 后端改动。
-> 档案: [tasks/26-09-28-webui-keyboard-shortcuts.md](../../tasks/26-09-28-webui-keyboard-shortcuts.md)。
+> 档案: [tasks/26-09-28-0426-webui-keyboard-shortcuts.md](../../tasks/26-09-28-0426-webui-keyboard-shortcuts.md)。
 > 计划: [plans/26-10-02-0608-plan-webui-shift-anchor.html](../../plans/26-10-02-0608-plan-webui-shift-anchor.html)(W1-W5 全落地)。
 > 基线时间: 2026-10-02 07:05, develop @ eae2aede + 本笔工作树(阈值 98 下 test.full 实测; 收尾回写未提交)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。

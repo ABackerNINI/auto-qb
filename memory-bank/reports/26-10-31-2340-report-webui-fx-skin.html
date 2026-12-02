@@ -76,10 +76,10 @@
 
 <div class="kicker">REPORT · memory-bank · doc-topic: webui-fx-skin</div>
 <h1>WEBUI 动效桌面调研报告(fx 库与 flux 皮肤输入)</h1>
-<p class="lede">零依赖(纯 CSS + 原生 JS)约束下的动效桌面调研成文:从 MD3 / Apple HIG / GSAP / Motion One / OpenProps / animate.css / Uiverse 七路来源提炼出 easing 曲线库、时长分级、编排模式与 7 组 P0 组件共 39 条候选动效,直接作为 showcase 页与 fx 库 token 设计的原料。原始笔记见<a href="attachments/26-10-31-fx-research-notes.md">附件 26-10-31-fx-research-notes.md</a>,归属计划 <a href="../plans/26-10-31-2316-plan-webui-fx-skin.html">26-10-31-2316-plan-webui-fx-skin</a>(S1 桌面调研步)。</p>
+<p class="lede">零依赖(纯 CSS + 原生 JS)约束下的动效桌面调研成文:从 MD3 / Apple HIG / GSAP / Motion One / OpenProps / animate.css / Uiverse 七路来源提炼出 easing 曲线库、时长分级、编排模式与 7 组 P0 组件共 39 条候选动效,直接作为 showcase 页与 fx 库 token 设计的原料。原始笔记见<a href="attachments/26-10-31-2346-fx-research-notes.md">附件 26-10-31-2346-fx-research-notes.md</a>,归属计划 <a href="../plans/26-10-31-2316-plan-webui-fx-skin.html">26-10-31-2316-plan-webui-fx-skin</a>(S1 桌面调研步)。</p>
 <div class="meta">
   <b>doc-added</b> 26-10-31-2340 · <b>doc-updated</b> 26-10-31-2340 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
-  <b>来源</b> 计划 <a href="../plans/26-10-31-2316-plan-webui-fx-skin.html">26-10-31-2316-plan-webui-fx-skin</a> S1a 步产出的桌面调研笔记(<a href="attachments/26-10-31-fx-research-notes.md">attachments/26-10-31-fx-research-notes.md</a>),本报告将其成文为正式调研报告
+  <b>来源</b> 计划 <a href="../plans/26-10-31-2316-plan-webui-fx-skin.html">26-10-31-2316-plan-webui-fx-skin</a> S1a 步产出的桌面调研笔记(<a href="attachments/26-10-31-2346-fx-research-notes.md">attachments/26-10-31-2346-fx-research-notes.md</a>),本报告将其成文为正式调研报告
 </div>
 
 <h2><span class="no">§01</span>结论摘要</h2>
@@ -232,7 +232,7 @@
 </ul>
 
 <h2><span class="no">§05</span>每组件候选动效清单(showcase 直接原料)</h2>
-<p class="aside">标注约定:<span class="good">合成器友好</span> = 动 transform/opacity/filter;<span class="wr">paint</span> = 颜色/阴影/背景层(小面积可接受);<span class="bad">layout</span> = 动布局属性(警示);「JS」列 = 纯 CSS 还是要 fx.js 配合;「RM」列 = <code>prefers-reduced-motion</code> 降级。时长均对照计划软约束(hover ≤100ms,入场 ≤400ms)标注——个别候选超出软约束目标但按「只标注不淘汰」口径保留,见 §07 局限。原始逐条笔记(含全部出处 URL)见<a href="attachments/26-10-31-fx-research-notes.md">附件笔记 D 节</a>。</p>
+<p class="aside">标注约定:<span class="good">合成器友好</span> = 动 transform/opacity/filter;<span class="wr">paint</span> = 颜色/阴影/背景层(小面积可接受);<span class="bad">layout</span> = 动布局属性(警示);「JS」列 = 纯 CSS 还是要 fx.js 配合;「RM」列 = <code>prefers-reduced-motion</code> 降级。时长均对照计划软约束(hover ≤100ms,入场 ≤400ms)标注——个别候选超出软约束目标但按「只标注不淘汰」口径保留,见 §07 局限。原始逐条笔记(含全部出处 URL)见<a href="attachments/26-10-31-2346-fx-research-notes.md">附件笔记 D 节</a>。</p>
 
 <h3>D1 · 按钮 <code>.bt</code> 一族(6 条)——适用 primary/ghost/danger/danger-solid/icon/sm</h3>
 <table>

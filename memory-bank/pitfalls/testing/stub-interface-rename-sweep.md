@@ -2,7 +2,7 @@
 
 > 摘要: 给生产模块改名/新增公开查询时, 镜像该接口的手写测试桩(ui_harness 假桩/FakeClient/helpers)不会自动跟随 —— 桩缺方法在「替身缺位回落」护栏下静默, 在无护栏消费点直接炸; 改生产消费点必须 grep 测试桩同步面。
 > 触发: 改名, 接口改名, 派生查询, 测试桩, 假桩, 替身漂移, ui_harness, FakeClient, helpers, 桩缺方法, 无护栏, boot-first, getattr 替身, 同步面, e2e 启动炸
-**Refs:** memory-bank/tasks/26-11-21-backend-traffic-recovery.md
+**Refs:** memory-bank/tasks/26-11-21-1614-backend-traffic-recovery.md
 
 ## 本篇只回答
 

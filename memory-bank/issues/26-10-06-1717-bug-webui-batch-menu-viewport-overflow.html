@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-06-1717">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="webui-row-menu-click">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-06-webui-ctx-menu-viewport.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="批量菜单 _menuPos 常量钳位致视口溢出, 真实点击不可达">
@@ -158,7 +158,7 @@ Playwright 重试日志: element is outside of the viewport 持续 108 次重试
     <ul>
       <li>2026-10-06 17:17 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-10-06 18:0x — 用户指派认领，状态 <strong>In Progress</strong>；开工先复验（见下「复验」）。</li>
-      <li>2026-10-06 18:2x — 修复并验证完毕，状态 <strong>Done</strong>。认领方 = <code>memory-bank/tasks/26-10-06-webui-ctx-menu-viewport.md</code>（本件 <code>doc-refs</code> 已回填，认领链双向闭合）。</li>
+      <li>2026-10-06 18:2x — 修复并验证完毕，状态 <strong>Done</strong>。认领方 = <code>memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md</code>（本件 <code>doc-refs</code> 已回填，认领链双向闭合）。</li>
     </ul>
     <h3>复验</h3>
     <p>复验 2026-10-06 18:2x（桩 300 种子 / 视口 1440×900 / <strong>双皮肤</strong>）：先把回归断言写成红再动手 —— 新增 e2e 用例挑「视口下半带」的行开批量菜单，量得菜单盒 <code>y + height = 1063</code>，限值 <code>900 - 8 = 892</code> ⇒ 底部溢出 <strong>171px</strong>；两套皮肤同值。现象 <strong>仍复现</strong>。（原报告写的 361px 是入池时点的估算；本轮实测批量菜单为 <strong>393px</strong>，双皮肤一致 —— 估值差从 139px 变成 171px，结论方向不变。）</p>

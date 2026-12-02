@@ -3,7 +3,7 @@
 > 摘要: TestClient 缺省 Host=testserver / client=testclient 都不是本机形态, 跨站闸(Host 白名单)开启后必 403; loopback 免鉴权分支**先于** token 校验 —— skip 开启时 loopback 对端连错密钥也 200。
 > 触发: 改 webui 鉴权, 写鉴权测试, skip_local_verify, Host 白名单, 跨站, 403, 错密钥 200, TestClient, client 参数
 
-**Refs:** memory-bank/tasks/26-10-22-test-web-env-param-dup.md
+**Refs:** memory-bank/tasks/26-10-22-1156-test-web-env-param-dup.md
 
 ### TestClient 缺省形态不是 loopback, 跨站闸下必被拒
 

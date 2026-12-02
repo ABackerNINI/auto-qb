@@ -2,7 +2,7 @@
 
 > 摘要: HTML 检测闸门扩面: 全仓改动 HTML 进 v.Nu 增量面
 > 基线时间: 2026-11-01 09:38
-**Refs:** memory-bank/tasks/26-11-01-memory-bank-html-syntax-guard.md
+**Refs:** memory-bank/tasks/26-11-01-0447-memory-bank-html-syntax-guard.md
 
 ## 验收数字
 

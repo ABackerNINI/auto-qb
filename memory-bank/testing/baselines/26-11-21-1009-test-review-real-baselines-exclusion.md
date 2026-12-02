@@ -18,7 +18,7 @@ TOTAL                                                30044     74  10662     77 
 - `.commands/review/scripts/test_review_pkg.py`: `test_generated_and_bookkeeping_are_not_counted` 加真机切片排除断言; 头部「测试计划」TraceDecideTest 行同步
 - `memory-bank/issues/26-11-21-0639-bug-review-bookkeeping-miss-real-baselines.html`: issue 复验/修复后补充回填 + 翻 Done(kb.status); doc-refs 反向声明任务档案(kb.new --refs 双向补链)
 - `memory-bank/pitfalls/kb/review-trace-booking-sensitive-deadlock.md`: 「现口径」节后新增排除面现状补记段(`activeContext/` 经 git 实核为 11-08 取证当时原串, 历史快照不回写)
-- `memory-bank/tasks/26-11-21-test-review-real-baselines-exclusion.md`: 任务档案立档(阈值 2: 改动 4 源文件)
+- `memory-bank/tasks/26-11-21-1021-test-review-real-baselines-exclusion.md`: 任务档案立档(阈值 2: 改动 4 源文件)
 - `memory-bank/active-context/26-11-21-1005-test-review-real-baselines-exclusion.md`: 会话切片(kb.wrap)
 - `memory-bank/testing/baselines/26-11-21-1009-test-review-real-baselines-exclusion.md`: 本切片
 

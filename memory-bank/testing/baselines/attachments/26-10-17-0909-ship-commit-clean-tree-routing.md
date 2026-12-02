@@ -19,4 +19,4 @@
 - `.commands/my-commit-flow/scripts/test_commit.py` —— 新增 3 条用例(`test_clean_tree_ahead_routes_to_push` / `test_clean_tree_in_sync_reports_nothing_to_do` / `test_clean_tree_offline_keeps_both_exits`); 既有 `test_message_consumed_on_verify_fail_when_head_matches` 加严两条断言; 头部「## 测试计划」清单同步。
 - `.commands/my-commit-flow/references/pipeline.md` —— 口径回写(树净拒跑按远端真值分流 + 已落稳时结果行如实标注)。
 - `memory-bank/pitfalls/git/push.md` —— 新增条目「树净别重跑 ship.commit: 提交已落稳只差推送 → 补推走 `ship.push`」+ 反向声明本专题档案。
-- `memory-bank/tasks/26-10-17-ship-commit-clean-tree-routing.md` · `memory-bank/activeContext/26-10-17-0909-ship-commit-clean-tree-routing.md` —— 本专题滚动面。
+- `memory-bank/tasks/26-10-17-0917-ship-commit-clean-tree-routing.md` · `memory-bank/activeContext/26-10-17-0909-ship-commit-clean-tree-routing.md` —— 本专题滚动面。

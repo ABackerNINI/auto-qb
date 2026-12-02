@@ -1,6 +1,6 @@
 # 3144 —— WEBUI 抽屉表格统一重写 U4(26-10-12-0527 计划, 内容树两变体 10/11 接引擎, Q1–Q5 终态 18/18)
 
-**Refs:** memory-bank/tasks/26-10-12-webui-drawer-table-rework.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-0913-webui-drawer-table-rework-u3.md
+**Refs:** memory-bank/tasks/26-10-12-0819-webui-drawer-table-rework.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-0913-webui-drawer-table-rework-u3.md
 
 > 摘要: U4 内容树两变体表格体重写接引擎(D4=A 树缩进格进渲染器)。判据: ① `test.full` **3144 passed + 4 skipped** / `TOTAL 16708 161 5688 140 99%`(U3 基线 3132 → +12 = 远端并入的流量图 W1–W3 波测试, 本波守阵改锚净零——roving/P3-6 两守阵同轮改锚 + skins ⑧⑨⑪ 扩八变体, 无新增 py 用例); ② 全量 e2e **196 passed + 0 failed + 10 skipped**(U3 190 → +6 = 新增 drawer-content-variant-tables 双皮肤三例), 实测 342s; ③ dt11-sticky 吸顶贴边 spec 探针改引擎口径全过(吸顶补偿 CSS 个性不变); ④ 红验两条闭环(anchTouch 空操作 → 10 折叠/11 勾选即红; dtRowAfter 空操作 → roving 锚点缺失即红, ×双皮肤, 还原即绿); ⑤ **Q1–Q5 终态对账(18/18)**。
 > 基线时间: 2026-10-12 10:36

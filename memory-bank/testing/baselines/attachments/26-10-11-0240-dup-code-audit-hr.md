@@ -3,7 +3,7 @@
 > 摘要: 计划 `26-10-10-2333` 的执行轮 R3(用户「做 Phase 1 hr 部分」= Phase 1 后端 hr 包 = 轮 11–14)。**纯审查轮, 零 `src/`、零 `tests/` 改动**: 工具提名在 hr 收 2 组(pylint R0801 =6: 1 组为误报型 ACTION_* 重导出、1 组即展示 DTO 镜像; jscpd python 0 clone); 对 hr 全包(解析面 / 判定与序列化 / 运行面 A service / 运行面 B, ~6.8k 行 / 23 文件)做重复审查; 滚动报告 `26-10-11-0033` 追加 R11–R14(§14–§17)+ 累计计数/候选排序(§18); 入池 hr 9 条 refactor issue。数字与上基线(`26-10-11-0207`)持平 —— 本轮无 `src/`/`tests/` 改动。
 > 基线时间: 2026-10-11 02:40
 
-**Refs:** memory-bank/tasks/26-10-10-backend-dup-code-audit.md
+**Refs:** memory-bank/tasks/26-10-10-2359-backend-dup-code-audit.md
 
 ## test.full 实测
 
@@ -14,7 +14,7 @@
 - 增量明细(本轮真正新增, **全部是文档 / 知识库件, 无 `src/` 与 `tests/` 改动**):
   - `memory-bank/reports/26-10-11-0033-report-dup-code-audit.html`(滚动报告, 追加 §14–§17 + §18 累计计数/候选排序)
   - `memory-bank/issues/26-10-11-0240-refactor-hr-*.html` **9 条** refactor issue(adapter-parse / model-serialize-helper / lane-transition / warn-dedup-throttle / report-cli / store-recover-lock-family / token-persist / site-derive / thread-lifecycle)
-  - `memory-bank/tasks/26-10-10-backend-dup-code-audit.md`(档案回写: 进度日志 R3 + 子任务状态 + Summary/Refs)
+  - `memory-bank/tasks/26-10-10-2359-backend-dup-code-audit.md`(档案回写: 进度日志 R3 + 子任务状态 + Summary/Refs)
   - `memory-bank/activeContext/26-10-11-0240-dup-code-audit.md`(本会话切片)
   - 各 `_index.md`(`kb.index` 重建, 20 生成物)+ 本基线切片
 - 机检(本轮相关): `kb.index` 20 生成物; `kb.check` 主键纪律 / 认领链闭环 / 日期守卫全过; `test_docs_forms.py`(报告 meta / 命名 / 索引自洽 / 认领链)+ `test_memory_bank.py`(--check 绿)全过。

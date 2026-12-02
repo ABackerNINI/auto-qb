@@ -30,4 +30,4 @@
 - `tools/global-traffic-monitor/README.md`(「自启 (S5)」节: 机制表 / 注册内容 / 幂等判据 / 退出码 / Windows 注意)/ `src/gtm/__init__.py` 进度注记
 - 坑档: `memory-bank/pitfalls/ops/session-program-blacklist.md` 新增(程序黑名单拦截 + 「WinError 5 双重误导」判别)
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html

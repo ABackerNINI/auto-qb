@@ -10,7 +10,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-12-1048">
 <meta name="doc-updated" content="26-11-14-0850">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-12-webui-drawer-reopen-reveal.md, memory-bank/issues/26-11-14-0844-bug-webui-zoom-window-misalign.html">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-12-1133-webui-drawer-reopen-reveal.md, memory-bank/issues/26-11-14-0844-bug-webui-zoom-window-misalign.html">
 <style>
   :root {
     --bg: #10151a;
@@ -93,7 +93,7 @@
   <tr><td>下界单点</td><td><code>_kbViewBottom()</code> 只出视口坐标；「凡『元素是否在视口内』判定一律走这个单点，不许现写 <code>innerHeight</code>」</td><td><code>dock-panel.md:13-15</code>；<code>pitfalls/web-ui/scroll-visible-band.md:16-19</code></td></tr>
   <tr><td>三发让位各治一层</td><td>①追赶循环逐帧重登记落定顶缘（修量测）②集合到手在 <code>_drawerDone</code> 兑现挂单（修中途长高）③<code>drawerAfterEnterHook</code> 槽位落定补发（修文档底钳制）；全走 <code>_kbRevealRow</code> 单点</td><td><code>dock-panel.md:71-78</code></td></tr>
   <tr><td>非对称 / 钳制属预期</td><td>「下滚余量是停靠槽位长高才创造的」；「真浏览器逐帧取证：scrollY 全程一字不动」；「中间行不扰滚动(scrollY 不变)」；「top 恒定但背景列表跳 = 滚动钳制（结果确实变短，属预期）」</td><td><code>dock-panel.md:64-66,118</code>；<code>testing/baselines/attachments/26-10-04-0951-webui-drawer-reveal-regression.md:17</code></td></tr>
-  <tr><td><code>_drawerAnimTop</code> 是瞬态量</td><td>「动画期几何登记 <code>_drawerAnimTop</code> …行让位量测不读中间插值」</td><td><code>tasks/26-10-03-webui-drawer-redesign.md:65</code></td></tr>
+  <tr><td><code>_drawerAnimTop</code> 是瞬态量</td><td>「动画期几何登记 <code>_drawerAnimTop</code> …行让位量测不读中间插值」</td><td><code>tasks/26-10-03-0846-webui-drawer-redesign.md:65</code></td></tr>
   <tr><td>几何不变式</td><td>「停靠面板占文档流，高度变化传导给列表 —— 任何『会改高度的内容更新』先问要不要动几何」；「能撑住的就撑住」</td><td><code>plans/26-10-11-2106-plan-webui-drawer-refactor.html</code> §06 L415；<code>pitfalls/web-ui/attachments/drawer-switch-flicker-migrated-26-10-31-1155.md:16-17</code></td></tr>
 </table>
 <p class="aside">全库<b>无任何明文</b>支持「把选中行顶到面板上沿」。上一轮 grilling 的 Q3 表述与「不多不少」均不准确，本计划按上表口径修正（D3）。</p>
@@ -101,7 +101,7 @@
 <h3>口径差异如实注明（D4 / D10）</h3>
 <ul>
   <li>「非对称还原」「不做对称还原」「不主动复位 <code>scrollY</code>」「除非是列表最后几个种子，抽屉下降时列表保持不动」——<b>全库未找到逐字明文</b>；可定位到的最接近表述是「中间行不扰滚动(scrollY 不变)」「几何也不动」「先问要不要动几何，能撑住的就撑住」，以及代码事实：让位仅在打开路径调用、无成对 close 复位。故按<b>本次新拍板</b>记录，不冒充历史设计。</li>
-  <li>档案里「文档变矮 → 滚动钳制」记作「<b>钳回 0 / 整页跳顶</b>」（列表被筛空、文档塌到视口高时，<code>pitfalls/web-ui/search-pending-collapse.md:27</code>、<code>tasks/26-10-07-webui-drawer-search-jump.md:17</code>），与用户「只影响文档底部」措辞不同。二者不是同一现象，实施轮回写时不得混成一条。</li>
+  <li>档案里「文档变矮 → 滚动钳制」记作「<b>钳回 0 / 整页跳顶</b>」（列表被筛空、文档塌到视口高时，<code>pitfalls/web-ui/search-pending-collapse.md:27</code>、<code>tasks/26-10-07-0353-webui-drawer-search-jump.md:17</code>），与用户「只影响文档底部」措辞不同。二者不是同一现象，实施轮回写时不得混成一条。</li>
   <li>对照分界：<code>pitfalls/web-ui/frame-swap-scroll-reset.md:13</code> 的 <code>H.withScroll</code> 成对恢复是<b>抽屉内部表格体</b>滚动容器，与主列表文档滚动两套口径，不能据它推出主列表也该对称还原。</li>
 </ul>
 

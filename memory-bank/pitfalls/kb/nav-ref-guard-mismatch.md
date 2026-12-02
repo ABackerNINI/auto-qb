@@ -2,7 +2,7 @@
 
 > 摘要: 认领链「未入库」多半不是丢件: 导航层判据必须与 kb.check 对齐
 > 触发: 未入库,认领链死链,关系图悬空,ref 判据不一致,归档回退,仓库根相对
-**Refs:** memory-bank/tasks/26-11-07-memory-bank-nav-relation-graph.md
+**Refs:** memory-bank/tasks/26-11-07-0423-memory-bank-nav-relation-graph.md
 
 ## 本篇只回答
 

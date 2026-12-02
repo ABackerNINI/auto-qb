@@ -2,7 +2,7 @@
 
 > 摘要: webui-move-dialog-pick-geometry 六修: 面板非交互区不抢焦点
 > 基线时间: 2026-10-29 03:14
-**Refs:** memory-bank/tasks/26-10-29-webui-move-dialog-pick-geometry.md, memory-bank/pitfalls/web-ui/combobox-focusout-close.md
+**Refs:** memory-bank/tasks/26-10-29-0116-webui-move-dialog-pick-geometry.md, memory-bank/pitfalls/web-ui/combobox-focusout-close.md
 
 ## 验收数字
 

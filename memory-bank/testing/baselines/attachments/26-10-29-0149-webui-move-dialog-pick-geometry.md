@@ -2,7 +2,7 @@
 
 > 摘要: 设定位置对话框三修: 开层增长只朝下
 > 基线时间: 2026-10-29 01:49
-**Refs:** memory-bank/tasks/26-10-29-webui-move-dialog-pick-geometry.md, memory-bank/pitfalls/web-ui/dialog-geometry-jump.md
+**Refs:** memory-bank/tasks/26-10-29-0116-webui-move-dialog-pick-geometry.md, memory-bank/pitfalls/web-ui/dialog-geometry-jump.md
 
 ## 验收数字
 

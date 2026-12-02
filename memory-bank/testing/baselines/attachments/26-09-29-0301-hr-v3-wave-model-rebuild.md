@@ -14,7 +14,7 @@
 > store 17 / runtime 28 / worker 21 / multisite 5); keys.md 回写 + 键面基线
 > `commands run test.keys-update` 重生成; doc-map 第五次收口(单件折行 400→800 + 头部压缩)。
 > 基线时间: 2026-09-29 (develop @ da09e201, 已合流远端 3 提交: WEBUI 列对齐 / 设置页文案核对 / TODO)
-> 档案: tasks/26-09-22-backend-partial-hr-verify.md · plans/26-09-28-1932 (doc-status Done)
+> 档案: tasks/26-09-22-0025-backend-partial-hr-verify.md · plans/26-09-28-1932 (doc-status Done)
 
 - test.full: **1735 passed / 3 skipped**, TOTAL **90%**(12,422 语句 / 1,034 未覆盖 / 4,172 分支 /
   411 partial), 耗时 ~21s。较上一基线(26-09-28-2324, 1830/4)**−95 passed / −1 skipped / −1%**:

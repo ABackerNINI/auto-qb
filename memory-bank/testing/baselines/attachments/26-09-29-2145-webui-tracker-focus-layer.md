@@ -7,7 +7,7 @@
 > transition + 收层单点复位门限坐标; 守阵 4 断言。同轮入池 2 条 bug(命中列表滚动跟随缺口 / 弹窗
 > 分类标签下拉同族隐患) + 新坑 pitfalls/web-ui/hover-keynav-fight。
 > 基线时间: 2026-09-29 21:45 (develop @ e0a8b721, 开工前 commands run my-commit-flow.sync 已同步)
-> 档案: tasks/26-09-29-webui-tracker-focus-layer.md
+> 档案: tasks/26-09-29-0507-webui-tracker-focus-layer.md
 
 TOTAL 1751 passed + 2 skipped / 91%(12442 语句 / 999 未覆盖, test.full 31.32s, rc=0) —— 0 failed。
 数字与远端 fe28dc6 提交时自带记录(1751+2)完全一致; 较上轮切片 26-09-29-2004 第四轮段(1749+3 @

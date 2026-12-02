@@ -2,7 +2,7 @@
 
 > 摘要: 重命名弹窗加宽 860(modal 宽度档位修)后全量基线
 > 基线时间: 2026-10-19 22:56
-**Refs:** memory-bank/tasks/26-10-19-webui-modal-width-tier.md
+**Refs:** memory-bank/tasks/26-10-19-2316-webui-modal-width-tier.md
 
 ## 验收数字
 

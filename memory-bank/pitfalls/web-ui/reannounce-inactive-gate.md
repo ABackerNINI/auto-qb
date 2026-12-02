@@ -4,7 +4,7 @@
 > 触发: 强制汇报, reannounce, 非活跃, 暂停种子, 排队种子, 搬迁中, moving, queuedDL, stoppedUP, checkingResumeData, is-gated, 置灰, 按钮变灰, 右键置灰, qB 口径, aa189a7, issue 12080, kind 判不出排队, state 原文, isPaused isChecking isQueued
 > 更新: 2026-10-29 —— moving 进同张表并升第 7 档 kind(处境: [26-10-29-0308-plan-webui-torrent-moving-state-kind.html](../../plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html))
 
-**Refs:** memory-bank/tasks/26-10-10-webui-reannounce-inactive-gate.md, memory-bank/plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html
+**Refs:** memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md, memory-bank/plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html
 
 ## 判定必须读 qB 原始 `state` 串, 不能只读 `kind`
 

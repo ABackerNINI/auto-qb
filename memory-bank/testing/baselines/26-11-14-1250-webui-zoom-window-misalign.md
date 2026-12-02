@@ -3,7 +3,7 @@
 > 摘要: zoom!=1 行窗口化 pad 缩放换算修复
 > 基线时间: 2026-11-14 12:50
 
-**Refs:** memory-bank/tasks/26-11-14-webui-row-window-zoom.md
+**Refs:** memory-bank/tasks/26-11-14-1400-webui-row-window-zoom.md
 
 ## 验收数字
 

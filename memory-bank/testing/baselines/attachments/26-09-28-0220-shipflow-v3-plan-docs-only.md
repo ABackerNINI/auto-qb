@@ -6,7 +6,7 @@
 > 断言一致、仅超 cap, 已入池 issue 26-09-28-0219 待用户定调, 非本轮引入的缺陷而是本轮合规
 > 回写触发的必然)。known-red 不影响本轮"绿"的判定口径: 除该 cap 项外全绿。
 > 基线时间: 2026-09-28 02:20
-> 档案: memory-bank/tasks/26-09-28-commands-shipflow-output-contract.md
+> 档案: memory-bank/tasks/26-09-28-0329-commands-shipflow-output-contract.md
 
 TOTAL 1814 passed + 3 skipped + 1 failed(doc-map cap, 见上) / 24.3s
 覆盖率 91%(12504 语句 / 914 未覆盖 / 4204 分支 / 387 partial)

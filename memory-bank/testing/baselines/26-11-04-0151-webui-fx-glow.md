@@ -2,7 +2,7 @@
 
 > 摘要: fx 辉光四轮修入库前全量
 > 基线时间: 2026-11-04 01:51
-**Refs:** memory-bank/tasks/26-11-04-webui-fx-glow.md
+**Refs:** memory-bank/tasks/26-11-04-0155-webui-fx-glow.md
 
 ## 验收数字
 
@@ -16,5 +16,5 @@
 - `src/auto_qb/webui/static/shared/fx/fx-presets.css`: neon/glass/crisp/兜底四块改标量供给; glass ink=--accent-hi
 - `src/auto_qb/webui/static/flux/css/fx-mount.css`: .bt 悬停合成改 stack; danger/danger-solid ink 重挂 --error; chip 改 stack
 - `src/auto_qb/webui/static/fx/showcase.html`: 补 --accent-hi; force-glow 改标量; 镜像/ctl.on/hsp-glow/pc-sig-bar 对齐 stack
-- `memory-bank/`: tasks/26-11-04-webui-fx-glow.md 新档; pitfalls/web-ui/css-var-substitution-level.md 新坑; 本切片
+- `memory-bank/`: tasks/26-11-04-0155-webui-fx-glow.md 新档; pitfalls/web-ui/css-var-substitution-level.md 新坑; 本切片
 - 测试面: 零测试改动(静态 CSS/文档轮)

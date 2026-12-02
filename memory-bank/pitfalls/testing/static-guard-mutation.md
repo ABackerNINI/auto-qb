@@ -3,7 +3,7 @@
 > 摘要: 读 JS/模板源码的静态守阵, 若断言只查「字符串在不在」或把多个弱正则串起来, 行为被突变(短路禁用/删语句)后它照样绿 —— 守阵看着活着, 拦不住真突变。升级方向: **整行活性锚定**(匹配带上下文的整行/整块, 摘一个 token 即失配) + **逐分支语句清单**(状态机每个分支的独有语句逐一断言在位); 红验突变必须与被测行为**同构**, 只打「整块删除」等于没验过。
 > 触发: 静态守阵, 静态守卫, 字符串包含, in 断言, 链式正则, 突变盲区, 红验不红, 守阵空转, 短路禁用, 删语句
 
-**Refs:** memory-bank/tasks/26-10-05-webui-danger-guards.md, memory-bank/tasks/26-11-14-webui-traffic-beat-motion.md
+**Refs:** memory-bank/tasks/26-10-05-0416-webui-danger-guards.md, memory-bank/tasks/26-11-14-1110-webui-traffic-beat-motion.md
 
 ### 「字符串包含」拦得住整块删除, 拦不住短路禁用/语句删改 (2026-10-05)
 

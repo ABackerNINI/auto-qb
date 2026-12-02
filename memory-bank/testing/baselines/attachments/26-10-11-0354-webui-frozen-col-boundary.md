@@ -3,7 +3,7 @@
 > 摘要: 用户报「向右滚动时状态列被名称列盖住」。取证确认非 z 序 bug: 吸左首格(26-10-06-1717)横滚时相邻列从其下方滑过是冻结列正确行为, 缺边界视觉线索 —— 未盖满的尾字紧贴首格右缘, 读成渲染错乱。修 = 三个横滚同步单点(`sync*HeadScroll`: shared/menu.js、shared/selection.js、shared/shows.js)在 scrollLeft>0 时给 `.group-table` 与吸顶表头打 `.is-hscrolled`(回 0 摘标), 三皮肤 `css/views.css` 据此给行吸左首格与表头吸左首格成对画右缘落影 + 发丝线。**用户复报「小窗时站点的徽标不会被名称列挡住」**: `.group-row { align-items: center }` 网格项不拉伸, 吸左首格只有单行内容高(22px), 多 chip 格换行撑高行(71px)后徽标上下两段漏出 —— 三皮肤吸左首格补 `align-self: stretch`。新守阵 `test_frontend_frozen_column_boundary_wiring`(钉打标/成对规则/stretch, 红验通过)。机理入坑档 `pitfalls/web-ui/frozen-column.md` 第④⑤条。
 > 基线时间: 2026-10-11 04:07(复报修复后复测)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-frozen-col-boundary.md,memory-bank/pitfalls/web-ui/frozen-column.md
+**Refs:** memory-bank/tasks/26-10-11-0409-webui-frozen-col-boundary.md,memory-bank/pitfalls/web-ui/frozen-column.md
 
 ## test.full 实测
 

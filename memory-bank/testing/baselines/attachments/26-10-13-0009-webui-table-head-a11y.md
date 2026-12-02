@@ -1,6 +1,6 @@
 # 3164 —— 引擎表头 a11y 补课(可排序表头语义与键盘可达, 方案 C)
 
-**Refs:** memory-bank/tasks/26-10-12-webui-table-head-a11y.md
+**Refs:** memory-bank/tasks/26-10-12-0023-webui-table-head-a11y.md
 
 > 摘要: issue 26-10-12-0800。「D3 排序并引擎」后旧手搓表头的 P3-4 件套随载体退役, 而引擎 `aq-table` 表头**从未具备** —— 全域(主视图 5 · 抽屉经典 3 · 桥变体 8 · HR thead 1 = 17 个表头实例)键盘不可达、读屏不知排序态。方案 C: 语义载体用 `role="columnheader"`(**不是** button —— `aria-sort` 只对该 role 生效, 挂 button 上读屏忽略, 那正是 issue 里"读屏不知排序态"半个 bug 的修法); 件套收进 `shared/table.js` 的 `AQ_TABLE_COMPONENT.headAriaSort`/`headActivate` 两方法单点; grid / thead 两模式同轮; 点击与 Enter/Space 同走 `headActivate`。
 > 基线时间: 2026-10-13 00:09

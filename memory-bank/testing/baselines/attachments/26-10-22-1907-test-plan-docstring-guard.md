@@ -2,7 +2,7 @@
 
 > 摘要: 「## 测试计划」docstring 机械守阵(tests/test_test_plan_docstring_guard.py)落地 + 存量全量回填后全量基线
 > 基线时间: 2026-10-22 19:07
-**Refs:** memory-bank/tasks/26-10-22-test-plan-docstring-guard.md
+**Refs:** memory-bank/tasks/26-10-22-0148-test-plan-docstring-guard.md
 
 ## 验收数字
 

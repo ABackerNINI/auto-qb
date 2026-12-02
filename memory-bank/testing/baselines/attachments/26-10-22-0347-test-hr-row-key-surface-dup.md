@@ -3,7 +3,7 @@
 > 摘要: HR 键面单点补全(lane 子键面 + SiteStatus)后全量基线
 > 基线时间: 2026-10-22 03:47
 
-**Refs:** memory-bank/tasks/26-10-22-test-hr-row-key-surface-dup.md
+**Refs:** memory-bank/tasks/26-10-22-0353-test-hr-row-key-surface-dup.md
 
 ## 验收数字
 

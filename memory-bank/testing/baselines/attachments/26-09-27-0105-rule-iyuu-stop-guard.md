@@ -1,7 +1,7 @@
 # 1685 passed + 1 skipped / 0 failed —— 规则系统可行性实验报告落盘 (纯文档轮, 含合流)
 
 > 摘要: 想法.md L298 的可行性实验(禁止 IYUU辅种 分类种子开始下载)结论文档化 —— 落报告
-> `reports/26-09-27-0047-report-rule-iyuu-stop-guard.html` + 档案 `tasks/26-09-27-rule-iyuu-stop-guard.md`
+> `reports/26-09-27-0047-report-rule-iyuu-stop-guard.html` + 档案 `tasks/26-09-27-0106-rule-iyuu-stop-guard.md`
 > + activeContext 切片 + 索引重建; **无 src/ 无 tests/ 改动**(实验全部在内存 Fake 内完成, 未连真实 qB)。
 > 收尾附带: 蒸馏一张最老切片(守 40 上限, 内容并入 `progress/roadmap.md`); 坑 `pitfalls/testing/tmpdir.md`
 > 复发 +1(合并后编号 **12**), 并把最早的九踩流水外迁 `pitfalls/testing/attachments/`(该文件合并后已顶 cap);

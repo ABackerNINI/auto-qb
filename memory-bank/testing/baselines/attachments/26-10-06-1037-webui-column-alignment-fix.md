@@ -9,7 +9,7 @@
 > 的 2676 + 4 逐位持平 —— 实测一致。
 > 基线时间: 2026-10-06 10:37
 
-**Refs:** memory-bank/tasks/26-09-29-webui-column-alignment.md, memory-bank/plans/26-10-06-1009-plan-webui-column-alignment.html, memory-bank/pitfalls/web-ui/header-cell-gutter.md
+**Refs:** memory-bank/tasks/26-09-29-0242-webui-column-alignment.md, memory-bank/plans/26-10-06-1009-plan-webui-column-alignment.html, memory-bank/pitfalls/web-ui/header-cell-gutter.md
 
 - 分支: develop @ **2836e522**(开工 `my-commit-flow.sync` 后; 工作树含本次前端改动未提交)
 - 命令: `commands run test.full`(Windows —— 耗时口径见 [../baseline.md](../baseline.md)「必须带区间」)
@@ -35,4 +35,4 @@
   - `src/auto_qb/webui/static/atlas/css/views.css`(新增 `.h-cell > .h-label` 规则 —— 避 components 700 行 cap)
   - `src/auto_qb/webui/static/shared/columns.js`(`colAlignCss()` 右对齐列 `.arrow{order:-1}` + 注释)
   - `e2e/smoke.spec.mjs`(新增几何守卫用例)
-  - `memory-bank/{pitfalls/web-ui/header-cell-gutter.md, modules/webui-static-contract.md, tasks/26-09-29-webui-column-alignment.md, plans/26-10-06-1009-plan-webui-column-alignment.html}`
+  - `memory-bank/{pitfalls/web-ui/header-cell-gutter.md, modules/webui-static-contract.md, tasks/26-09-29-0242-webui-column-alignment.md, plans/26-10-06-1009-plan-webui-column-alignment.html}`

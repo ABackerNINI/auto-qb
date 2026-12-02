@@ -73,8 +73,9 @@ _ACTIVE_FMT = "%Y-%m-%d %H:%M"
 
 # HTML 状态戳 / 机器区事件时间的解析格式 (都用 timekit 的单点格式, 不另造口径)。
 _STAMP_FORMATS = ("%y-%m-%d-%H%M", timekit.TIME_FMT, "%Y-%m-%d", "%y-%m-%d")
-# task YAML 文件名前缀 `YY-MM-DD-<topic>.yaml` (P0 建档: 日期精度, 无时分)。
-_TASK_DATE_RE = re.compile(r"^(\d{2})-(\d{2})-(\d{2})")
+# task 档案文件名前缀 `YY-MM-DD-HHMM-<topic>.yaml` (26-12-03 D2 起统一到分);
+# 兼容残留的 date-only 旧名 (HHMM 组缺失 → 时分回落 00:00), 排序键不再丢精度。
+_TASK_DATE_RE = re.compile(r"^(\d{2})-(\d{2})-(\d{2})(?:-(\d{2})(\d{2}))?")
 # issue 状态变更日志是自由文本 li: `YYYY-MM-DD [HH:MM] — <任意描述>，状态 <strong>A → B</strong>...`
 # 先按 li 取时间 + 正文, 再剥 HTML 标签, 最后按「状态 ... → ...」取多词状态 (In Progress → Done)。
 _ISSUE_LOG_LI_RE = re.compile(r"<li>\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?\s*[—–-]\s*(.*?)\s*</li>", re.DOTALL)
@@ -202,12 +203,14 @@ def parse_stamp(value: str) -> datetime | None:
 
 
 def _task_stamp(name: str) -> datetime | None:
-    """机器区 task 文件名 `YY-MM-DD-<topic>.yaml` → 日期精度时间戳 (无事件时的排序键)。"""
+    """task 档案名 `YY-MM-DD-HHMM-<topic>` → 到分时间戳 (无事件时的排序键); 旧 date-only 名回落 00:00。"""
     m = _TASK_DATE_RE.match(name)
     if not m:
         return None
     try:
-        return datetime(2000 + int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        return datetime(
+            2000 + int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4) or 0), int(m.group(5) or 0)
+        )
     except ValueError:
         return None
 

@@ -2,7 +2,7 @@
 
 > 摘要: webui 部分组操作预警: S1-S6 实施完成基线
 > 基线时间: 2026-11-12 02:58
-**Refs:** memory-bank/tasks/26-11-11-webui-partial-group-warning.md
+**Refs:** memory-bank/tasks/26-11-11-0858-webui-partial-group-warning.md
 
 ## 验收数字
 

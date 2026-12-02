@@ -7,7 +7,7 @@
 > 收场同步收面板自身高度 + dock 跟随(CSS 退场转 absolute 底缘锚定, closeDrawer 冻结用户可见高);
 > 动画期几何登记 `_drawerAnimTop` 供 `_kbViewBottom` 单点优先消费(行让位不读中间插值),
 > seq 代际闸管快速往返, reduced-motion 与 D3 窄屏全屏态双豁免。守阵 `test_drawer_transition_dock_anim`;
-> 真浏览器探针三皮肤各 9/9。档案 [tasks/26-10-03-webui-drawer-redesign](../../tasks/26-10-03-webui-drawer-redesign.md)。
+> 真浏览器探针三皮肤各 9/9。档案 [tasks/26-10-03-webui-drawer-redesign](../../tasks/26-10-03-0846-webui-drawer-redesign.md)。
 > 基线时间: 2026-10-04 00:15, develop @ 926d1f66 + 工作区(本轮回写件随主提交暂存)。
 
 TOTAL **2418 passed + 3 skipped / 99%**(14,395 语句 / 130 未覆盖 / 4,810 分支 / 104 partial,

@@ -1584,7 +1584,11 @@ class SnapshotTest(unittest.TestCase):
         self.assertTrue((self.tmp / ".review-cache" / "snapshot.json").exists())
         proc = subprocess.run(
             ["git", "ls-tree", "-r", "--name-only", tree],
-            cwd=self.tmp, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=self.tmp,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         paths = proc.stdout.splitlines()
@@ -1621,15 +1625,11 @@ class SnapshotTest(unittest.TestCase):
         """阈值边界(D2「≤30 允许」): 恰好 30 行放行, 31 行关闭 —— 边界差一行不能模糊。"""
         self._pack()
         head = APP_V1 + "line four\nline five\n"
-        (self.tmp / "app.py").write_text(
-            head + "".join(f"fix line {i}\n" for i in range(30)), encoding="utf-8"
-        )
+        (self.tmp / "app.py").write_text(head + "".join(f"fix line {i}\n" for i in range(30)), encoding="utf-8")
         line = _line_of(self._pack(), "增量:")
         self.assertIn("增量: 30 行", line)
         self.assertIn("自查通道: 允许", line)
-        (self.tmp / "app.py").write_text(
-            head + "".join(f"fix line {i}\n" for i in range(31)), encoding="utf-8"
-        )
+        (self.tmp / "app.py").write_text(head + "".join(f"fix line {i}\n" for i in range(31)), encoding="utf-8")
         line = _line_of(self._pack(), "增量:")
         self.assertIn("增量: 31 行", line)
         self.assertIn("自查通道: 关闭", line)
@@ -1679,11 +1679,12 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("关闭", line)
         again = _line_of(self._pack(), "增量:")
         self.assertNotIn("缓存损坏", again)  # 损坏标志不粘滞(记录层面)
-        self.assertIn("不可用", again)       # 但基线未被重建 -> 仍关闭, 洗不成 0
+        self.assertIn("不可用", again)  # 但基线未被重建 -> 仍关闭, 洗不成 0
         self.assertIn("关闭", again)
         third = _line_of(self._pack(), "增量:")
-        self.assertIn("不可用", third)       # 健康重建也不重新立基线: 本批失效到换锚点
+        self.assertIn("不可用", third)  # 健康重建也不重新立基线: 本批失效到换锚点
         self.assertIn("关闭", third)
+
         # 换锚点(新批次)后腐蚀历史不再牵连: 新批次自身按首轮处理, 不继承失效基线
         def git(*args: str) -> str:
             proc = subprocess.run(
@@ -1694,8 +1695,7 @@ class SnapshotTest(unittest.TestCase):
 
         (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\n", encoding="utf-8")
         # commit -a 只带已跟踪改动: 未跟踪的 .review-cache/ 不进提交(新批次基线仍由 pack 首轮现拍)
-        git("commit", "-a", "-m",
-            "batch two\n\nReview: x · 1 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 deadbeefcafe")
+        git("commit", "-a", "-m", "batch two\n\nReview: x · 1 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 deadbeefcafe")
         new_anchor = git("rev-parse", "HEAD")
         self.assertNotEqual(new_anchor, self.base)
         (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\nB = 2\n", encoding="utf-8")
@@ -1717,10 +1717,7 @@ class SnapshotTest(unittest.TestCase):
 
         (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\n", encoding="utf-8")
         git("add", "-A")
-        git(
-            "commit", "-m",
-            "batch one\n\nReview: x · 1 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 deadbeefcafe"
-        )
+        git("commit", "-m", "batch one\n\nReview: x · 1 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 deadbeefcafe")
         (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\nA = 1\nB = 2\n", encoding="utf-8")
         proc = _run_script("pack", "--root", str(self.tmp))  # 缺省自动锚点 = 带 trailer 的新提交
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -1798,9 +1795,7 @@ class SnapshotTest(unittest.TestCase):
         """
         gen_dir = self.tmp / ".agents" / "skills" / "memory-bank" / "scripts"
         gen_dir.mkdir(parents=True)
-        (gen_dir / "gen_all.py").write_text(
-            'print("memory-bank/reports/summary.md")\n', encoding="utf-8"
-        )
+        (gen_dir / "gen_all.py").write_text('print("memory-bank/reports/summary.md")\n', encoding="utf-8")
         self._pack()  # 生成脚本本身进首轮快照树, 之后不再动
         report = self.tmp / "memory-bank" / "reports" / "summary.md"
         report.parent.mkdir(parents=True)
@@ -1829,7 +1824,11 @@ class SnapshotTest(unittest.TestCase):
         self.assertNotIn("ignored-dir", out)
         check = subprocess.run(
             ["git", "check-ignore", "ignored-dir/x.py"],
-            cwd=self.tmp, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=self.tmp,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)  # 辅证: git 确实忽略它
         self.assertIn("ignored-dir/x.py", check.stdout)
@@ -1838,7 +1837,11 @@ class SnapshotTest(unittest.TestCase):
         self.assertNotIn(".review-cache", out)
         status = subprocess.run(
             ["git", "status", "--porcelain"],
-            cwd=self.tmp, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=self.tmp,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(status.returncode, 0, status.stderr)
         self.assertNotIn(".review-cache", status.stdout)
@@ -1875,8 +1878,7 @@ class TraceDecideTest(unittest.TestCase):
     def setUpClass(cls):
         cls.mod = _load_trace()
 
-    def _decide(self, count: int, msg: str, sensitive=(), base_hash: str | None = None,
-                selfcheck: dict | None = None):
+    def _decide(self, count: int, msg: str, sensitive=(), base_hash: str | None = None, selfcheck: dict | None = None):
         return self.mod.decide(count, list(sensitive), msg, base_hash=base_hash, selfcheck=selfcheck)
 
     def test_no_pending_change_passes(self):
@@ -2138,9 +2140,15 @@ class TraceDecideTest(unittest.TestCase):
 
     def _rec(self, **kw) -> dict:
         rec = {
-            "anchor": "a" * 40, "base_hash": "a1b2c3d4e5f6", "tree": "b" * 40,
-            "increment": 12, "first_round": False, "corrupt": False,
-            "baseline_invalid": False, "sensitive": [], "red": [],
+            "anchor": "a" * 40,
+            "base_hash": "a1b2c3d4e5f6",
+            "tree": "b" * 40,
+            "increment": 12,
+            "first_round": False,
+            "corrupt": False,
+            "baseline_invalid": False,
+            "sensitive": [],
+            "red": [],
         }
         rec.update(kw)
         return rec
@@ -2163,7 +2171,8 @@ class TraceDecideTest(unittest.TestCase):
     def test_selfcheck_sensitive_batch_red(self):
         """批级敏感面非空 → 自查无效(与 pack 判定行同源: 触面批必须重派复评)。"""
         ok, why = self._decide(
-            120, self.SC_BASE + " · 自查 3 行\n",
+            120,
+            self.SC_BASE + " · 自查 3 行\n",
             selfcheck=self._rec(increment=3, sensitive=["src/auth_token.py"]),
         )
         self.assertFalse(ok)
@@ -2173,9 +2182,7 @@ class TraceDecideTest(unittest.TestCase):
 
     def test_selfcheck_red_line_batch_red(self):
         """批级红线非空 → 自查无效(一票否决)。"""
-        ok, why = self._decide(
-            120, self.SC_BASE + " · 自查 3 行\n", selfcheck=self._rec(increment=3, red=["config.yml"])
-        )
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 3 行\n", selfcheck=self._rec(increment=3, red=["config.yml"]))
         self.assertFalse(ok)
         self.assertIn("红线", why)
         self.assertIn("config.yml", why)
@@ -2225,8 +2232,7 @@ class TraceDecideTest(unittest.TestCase):
 
     def test_selfcheck_baseline_invalid_red(self):
         """本批基线永久失效(baseline_invalid) → 判红(重跑 pack 不恢复, 只能复评)。"""
-        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n",
-                               selfcheck=self._rec(baseline_invalid=True))
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec(baseline_invalid=True))
         self.assertFalse(ok)
         self.assertIn("基线", why)
 
@@ -2267,24 +2273,22 @@ class TraceDecideTest(unittest.TestCase):
         判据落在 decide/_selfcheck_fail 内, 直调即钉; 文案须含「记录对应的树不是当前批」与重跑出路。
         """
         ok, why = self._decide(
-            120, self.SC_BASE + " · 自查 12 行\n", base_hash="a1b2c3d4e5f6",
+            120,
+            self.SC_BASE + " · 自查 12 行\n",
+            base_hash="a1b2c3d4e5f6",
             selfcheck=self._rec(base_hash="ffffffffffff"),
         )
         self.assertFalse(ok)
         self.assertIn("记录对应的树不是当前批", why)
         self.assertIn("重跑 commands run review.pack", why)
         # 记录基哈希与闸门一致时照常放行(正面: 比对不是无条件拒绝)
-        ok, why = self._decide(
-            120, self.SC_BASE + " · 自查 12 行\n", base_hash="a1b2c3d4e5f6", selfcheck=self._rec()
-        )
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n", base_hash="a1b2c3d4e5f6", selfcheck=self._rec())
         self.assertTrue(ok, why)
 
     def test_selfcheck_increment_non_int_type_red_without_crash(self):
         """increment 类型守卫: bool(True 是 int 子类)/float/字符串 → 增量不可判定红, 不抛 TypeError。"""
         for bad in (True, False, "5", 1.5, {"n": 12}):
-            ok, why = self._decide(
-                120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec(increment=bad)
-            )
+            ok, why = self._decide(120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec(increment=bad))
             self.assertFalse(ok, f"{bad!r} 应判红")
             self.assertIn("增量不可判定", why)
             self.assertIn("重跑 commands run review.pack", why)
@@ -2374,7 +2378,7 @@ class TraceDecideTest(unittest.TestCase):
         self.assertFalse(self._counted("memory-bank/testing/real-baselines/26-11-21-0446-real-rm11-sliceA.md", set()))
         self.assertFalse(self._counted("memory-bank/reports/attachments/legacy-review4/route-R1.json", set()))
         self.assertFalse(self._counted("memory-bank/reports/attachments/legacy-review4/route-R1-notes.md", set()))
-        self.assertTrue(self._counted("memory-bank/reports/attachments/26-10-31-fx-research-notes.md", set()))
+        self.assertTrue(self._counted("memory-bank/reports/attachments/26-10-31-2346-fx-research-notes.md", set()))
         self.assertTrue(self._counted("memory-bank/conventions/collaboration.md", set()))
         self.assertTrue(self._counted("src/auto_qb/core/rules.py", set()))
 
@@ -2864,7 +2868,10 @@ class HandoffFindingsTest(unittest.TestCase):
         path = self.root / ".review-cache" / "snapshot.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            json.dumps({"entries": [{"anchor": anchor, "base_hash": "abc123abc123"}]}, ensure_ascii=False),
+            json.dumps({"entries": [{
+                "anchor": anchor,
+                "base_hash": "abc123abc123"
+            }]}, ensure_ascii=False),
             encoding="utf-8",
         )
 
@@ -2875,8 +2882,15 @@ class HandoffFindingsTest(unittest.TestCase):
         path.write_text(json.dumps(findings, ensure_ascii=False), encoding="utf-8")
         return path
 
-    def _finding(self, quote: str = "line two", line: int = 2, severity: str = "major",
-                 claim: str = "问题一句话", relevance: str = "相关", fix: str = "修法一句话") -> dict:
+    def _finding(
+        self,
+        quote: str = "line two",
+        line: int = 2,
+        severity: str = "major",
+        claim: str = "问题一句话",
+        relevance: str = "相关",
+        fix: str = "修法一句话"
+    ) -> dict:
         return {
             "file": "src/app.py",
             "line": line,
@@ -2999,12 +3013,20 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertIn("r1", self._ledger()["runs"])
 
     def test_ingest_refuses_void_current_run(self):
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {"r1": {"kind": "review", "faces": [], "void": True}},
-            "findings": [],
-        })
+        self._write_ledger(
+            {
+                "anchor": self.ANCHOR,
+                "base_hash": "",
+                "runs": {
+                    "r1": {
+                        "kind": "review",
+                        "faces": [],
+                        "void": True
+                    }
+                },
+                "findings": [],
+            }
+        )
         before = self.ledger_path.read_bytes()
         proc = self._handoff("ingest")
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
@@ -3017,9 +3039,13 @@ class HandoffFindingsTest(unittest.TestCase):
         bad_enum["severity"] = "critical"
         cases = [
             ([bad_enum], "severity 非法"),
-            ({"file": "src/app.py"}, "必须是 JSON 数组"),
+            ({
+                "file": "src/app.py"
+            }, "必须是 JSON 数组"),
             (["not-an-object"], "不是 JSON 对象"),
-            ([{"file": "src/app.py"}], "缺字段"),
+            ([{
+                "file": "src/app.py"
+            }], "缺字段"),
         ]
         for payload, fragment in cases:
             with self.subTest(fragment=fragment):
@@ -3122,16 +3148,12 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertEqual(ledger["findings"][-1]["run"], "r2")
 
     def test_cross_round_same_quote_creates_second_entry_and_counts_both(self):
-        self._write_inbox(
-            1, "正确性", [self._finding(quote="line two", line=2, severity="minor", claim="R1 视角")]
-        )
+        self._write_inbox(1, "正确性", [self._finding(quote="line two", line=2, severity="minor", claim="R1 视角")])
         self.assertEqual(self._handoff("ingest").returncode, 0)
         ledger = self._ledger()
         ledger["runs"]["r2"] = {"kind": "rereview", "faces": [], "void": False}
         self._write_ledger(ledger)
-        self._write_inbox(
-            2, "安全", [self._finding(quote="line two", line=4, severity="major", claim="R2 视角")]
-        )
+        self._write_inbox(2, "安全", [self._finding(quote="line two", line=4, severity="major", claim="R2 视角")])
 
         proc = self._handoff("ingest")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -3151,24 +3173,45 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 2/2 / 轮 2")
 
     def test_live_re_report_is_not_merged_into_void_run(self):
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {
-                "r1": {"kind": "review", "void": True},
-                "r2": {"kind": "rereview", "void": False, "verify": {"post": "pass"}},
-            },
-            "findings": [
-                {
-                    "id": "F1", "run": "r1", "file": "src/app.py", "line": 2, "quote": "line two",
-                    "severity": "minor", "claims": ["旧轮条目"], "fix": "旧修法",
-                    "verdict": {"state": "pass"},
-                },
-            ],
-        })
-        self._write_inbox(
-            2, "安全", [self._finding(quote="line two", line=4, claim="活轮重报")]
+        self._write_ledger(
+            {
+                "anchor":
+                    self.ANCHOR,
+                "base_hash":
+                    "",
+                "runs":
+                    {
+                        "r1": {
+                            "kind": "review",
+                            "void": True
+                        },
+                        "r2": {
+                            "kind": "rereview",
+                            "void": False,
+                            "verify": {
+                                "post": "pass"
+                            }
+                        },
+                    },
+                "findings":
+                    [
+                        {
+                            "id": "F1",
+                            "run": "r1",
+                            "file": "src/app.py",
+                            "line": 2,
+                            "quote": "line two",
+                            "severity": "minor",
+                            "claims": ["旧轮条目"],
+                            "fix": "旧修法",
+                            "verdict": {
+                                "state": "pass"
+                            },
+                        },
+                    ],
+            }
         )
+        self._write_inbox(2, "安全", [self._finding(quote="line two", line=4, claim="活轮重报")])
 
         proc = self._handoff("ingest")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -3206,9 +3249,9 @@ class HandoffFindingsTest(unittest.TestCase):
 
     def test_corrupted_ledger_stops_without_rewrite(self):
         cases = [
-            ("not json", ("counts",), "不是合法 JSON"),
+            ("not json", ("counts", ), "不是合法 JSON"),
             ('{"runs": {}, "findings": "oops"}', ("disp", "--set", "F1=fix"), "runs/findings 形态非法"),
-            ('{"runs": {"r1": "oops"}, "findings": []}', ("counts",), "runs.r1 不是对象"),
+            ('{"runs": {"r1": "oops"}, "findings": []}', ("counts", ), "runs.r1 不是对象"),
         ]
         for content, args, fragment in cases:
             with self.subTest(fragment=fragment):
@@ -3222,14 +3265,35 @@ class HandoffFindingsTest(unittest.TestCase):
                 self.assertEqual(self.ledger_path.read_bytes(), before, "损坏台账不得被改写")
 
     def test_counts_refuses_when_only_run_is_void(self):
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {"r1": {"kind": "review", "void": True, "verify": {"post": "pass"}}},
-            "findings": [
-                {"id": "F1", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
-            ],
-        })
+        self._write_ledger(
+            {
+                "anchor":
+                    self.ANCHOR,
+                "base_hash":
+                    "",
+                "runs": {
+                    "r1": {
+                        "kind": "review",
+                        "void": True,
+                        "verify": {
+                            "post": "pass"
+                        }
+                    }
+                },
+                "findings": [
+                    {
+                        "id": "F1",
+                        "run": "r1",
+                        "verdict": {
+                            "state": "pass"
+                        },
+                        "disposition": {
+                            "state": "fix"
+                        }
+                    },
+                ],
+            }
+        )
         proc = self._handoff("counts")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertEqual(proc.stdout.strip(), "", "拒出时不得输出全 0 计数")
@@ -3246,17 +3310,40 @@ class HandoffFindingsTest(unittest.TestCase):
 
     def test_counts_refuses_if_any_live_run_lacks_post(self):
         # 整批 fail-closed: 即使 r1 已 PASS, 新一轮 r2 尚无 post 也不得提前出数
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {
-                "r1": {"kind": "review", "void": False, "verify": {"post": "pass"}},
-                "r2": {"kind": "rereview", "void": False},
-            },
-            "findings": [
-                {"id": "F1", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
-            ],
-        })
+        self._write_ledger(
+            {
+                "anchor":
+                    self.ANCHOR,
+                "base_hash":
+                    "",
+                "runs":
+                    {
+                        "r1": {
+                            "kind": "review",
+                            "void": False,
+                            "verify": {
+                                "post": "pass"
+                            }
+                        },
+                        "r2": {
+                            "kind": "rereview",
+                            "void": False
+                        },
+                    },
+                "findings": [
+                    {
+                        "id": "F1",
+                        "run": "r1",
+                        "verdict": {
+                            "state": "pass"
+                        },
+                        "disposition": {
+                            "state": "fix"
+                        }
+                    },
+                ],
+            }
+        )
         proc = self._handoff("counts")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertEqual(proc.stdout.strip(), "")
@@ -3278,53 +3365,164 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertIn("ingest", proc.stderr)
 
     def test_void_runs_do_not_enter_counts(self):
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {
-                "r1": {"kind": "review", "void": False, "verify": {"post": "pass"}},
-                # 作废轮既不进计数, 也不参与 post 闸(缺 verify 也不拦)
-                "r2": {"kind": "rereview", "void": True},
-            },
-            "findings": [
-                {"id": "F1", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
-                {"id": "F2", "run": "r2", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
-            ],
-        })
+        self._write_ledger(
+            {
+                "anchor":
+                    self.ANCHOR,
+                "base_hash":
+                    "",
+                "runs":
+                    {
+                        "r1": {
+                            "kind": "review",
+                            "void": False,
+                            "verify": {
+                                "post": "pass"
+                            }
+                        },
+                        # 作废轮既不进计数, 也不参与 post 闸(缺 verify 也不拦)
+                        "r2": {
+                            "kind": "rereview",
+                            "void": True
+                        },
+                    },
+                "findings":
+                    [
+                        {
+                            "id": "F1",
+                            "run": "r1",
+                            "verdict": {
+                                "state": "pass"
+                            },
+                            "disposition": {
+                                "state": "fix"
+                            }
+                        },
+                        {
+                            "id": "F2",
+                            "run": "r2",
+                            "verdict": {
+                                "state": "pass"
+                            },
+                            "disposition": {
+                                "state": "fix"
+                            }
+                        },
+                    ],
+            }
+        )
         proc = self._handoff("counts")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.strip(), "修 1 / 入池 0 / 检 1/1 / 轮 1")
 
     def test_rounds_count_only_review_and_rereview(self):
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {
-                "r1": {"kind": "review", "void": False, "verify": {"post": "pass"}},
-                "r2": {"kind": "rereview", "void": True, "verify": {"post": "pass"}},
-                "r3": {"kind": "verify", "void": False, "verify": {"post": "pass"}},
-                "r4": {"kind": "rereview", "void": False, "verify": {"post": "PASS 26-11-29-0740"}},
-            },
-            "findings": [
-                {"id": "F1", "run": "r4", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
-            ],
-        })
+        self._write_ledger(
+            {
+                "anchor":
+                    self.ANCHOR,
+                "base_hash":
+                    "",
+                "runs":
+                    {
+                        "r1": {
+                            "kind": "review",
+                            "void": False,
+                            "verify": {
+                                "post": "pass"
+                            }
+                        },
+                        "r2": {
+                            "kind": "rereview",
+                            "void": True,
+                            "verify": {
+                                "post": "pass"
+                            }
+                        },
+                        "r3": {
+                            "kind": "verify",
+                            "void": False,
+                            "verify": {
+                                "post": "pass"
+                            }
+                        },
+                        "r4": {
+                            "kind": "rereview",
+                            "void": False,
+                            "verify": {
+                                "post": "PASS 26-11-29-0740"
+                            }
+                        },
+                    },
+                "findings": [
+                    {
+                        "id": "F1",
+                        "run": "r4",
+                        "verdict": {
+                            "state": "pass"
+                        },
+                        "disposition": {
+                            "state": "fix"
+                        }
+                    },
+                ],
+            }
+        )
         proc = self._handoff("counts")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         # verify 轮与作废重派都不计; 只数 r1(rereview r4) 两轮
         self.assertEqual(proc.stdout.strip(), "修 1 / 入池 0 / 检 1/1 / 轮 2")
 
     def test_p_may_differ_from_t_and_fix_plus_pool_le_p(self):
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {"r1": {"kind": "review", "void": False, "verify": {"post": "pass"}}},
-            "findings": [
-                {"id": "F1", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "fix"}},
-                {"id": "F2", "run": "r1", "verdict": {"state": "pass"}, "disposition": {"state": "issue"}},
-                {"id": "F3", "run": "r1", "verdict": {"state": "refute"}, "disposition": {"state": "fix"}},
-            ],
-        })
+        self._write_ledger(
+            {
+                "anchor":
+                    self.ANCHOR,
+                "base_hash":
+                    "",
+                "runs": {
+                    "r1": {
+                        "kind": "review",
+                        "void": False,
+                        "verify": {
+                            "post": "pass"
+                        }
+                    }
+                },
+                "findings":
+                    [
+                        {
+                            "id": "F1",
+                            "run": "r1",
+                            "verdict": {
+                                "state": "pass"
+                            },
+                            "disposition": {
+                                "state": "fix"
+                            }
+                        },
+                        {
+                            "id": "F2",
+                            "run": "r1",
+                            "verdict": {
+                                "state": "pass"
+                            },
+                            "disposition": {
+                                "state": "issue"
+                            }
+                        },
+                        {
+                            "id": "F3",
+                            "run": "r1",
+                            "verdict": {
+                                "state": "refute"
+                            },
+                            "disposition": {
+                                "state": "fix"
+                            }
+                        },
+                    ],
+            }
+        )
         proc = self._handoff("counts")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.strip(), "修 1 / 入池 1 / 检 2/3 / 轮 1")
@@ -3377,9 +3575,7 @@ class HandoffFindingsTest(unittest.TestCase):
         # 合法来源 (a): 批目录已存在(dispatch 预建) -> 放行
         inbox = bad_dir / "r1" / "inbox"
         inbox.mkdir(parents=True)
-        (inbox / "findings-x.json").write_text(
-            json.dumps([self._finding()], ensure_ascii=False), encoding="utf-8"
-        )
+        (inbox / "findings-x.json").write_text(json.dumps([self._finding()], ensure_ascii=False), encoding="utf-8")
         ok = self._handoff("ingest", "--batch", "deadbeefdead")
         self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
 
@@ -3418,7 +3614,7 @@ class HandoffFindingsTest(unittest.TestCase):
     def test_usage_errors_give_next_step(self):
         for args in (
             (),
-            ("disp",),
+            ("disp", ),
             ("brief", "--for", "bogus"),
             ("ingest", "--window", "0"),
             ("ingest", "--window", "101"),
@@ -3470,18 +3666,31 @@ class HandoffFindingsTest(unittest.TestCase):
                 "severity": "major",
                 "claims": [f"{fid} claim"],
                 "fix": f"{fid} 修法",
-                "verdict": {"state": "pass"},
+                "verdict": {
+                    "state": "pass"
+                },
             }
             if disposition is not None:
                 item["disposition"] = {"state": disposition, "note": "", "at": "26-11-29-0700"}
             return item
 
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {"r1": {"kind": "review", "void": False, "verify": {"post": "pass"}}},
-            "findings": [finding("F1", "fix"), finding("F2", None), finding("F3", "drop")],
-        })
+        self._write_ledger(
+            {
+                "anchor": self.ANCHOR,
+                "base_hash": "",
+                "runs": {
+                    "r1": {
+                        "kind": "review",
+                        "void": False,
+                        "verify": {
+                            "post": "pass"
+                        }
+                    }
+                },
+                "findings": [finding("F1", "fix"), finding("F2", None),
+                             finding("F3", "drop")],
+            }
+        )
         texts = {}
         for form in ("fix", "verify", "rereview"):
             proc = self._handoff("brief", "--for", form)
@@ -3497,12 +3706,19 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertIn("修法: F1 修法", texts["fix"])
 
     def test_brief_refuses_void_current_run(self):
-        self._write_ledger({
-            "anchor": self.ANCHOR,
-            "base_hash": "",
-            "runs": {"r1": {"kind": "review", "void": True}},
-            "findings": [],
-        })
+        self._write_ledger(
+            {
+                "anchor": self.ANCHOR,
+                "base_hash": "",
+                "runs": {
+                    "r1": {
+                        "kind": "review",
+                        "void": True
+                    }
+                },
+                "findings": [],
+            }
+        )
         proc = self._handoff("brief", "--for", "fix")
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertIn("本轮已作废, 不得写入 brief", proc.stderr)
@@ -3523,7 +3739,6 @@ def _run_dispatch(*args: str, cwd: Path | None = None) -> subprocess.CompletedPr
 
 class _DispatchFixture(unittest.TestCase):
     """临时真 git 仓 + 本地 bare 当远端(零网络); 派遣时已有一个可评脏文件与一个旧批目录。"""
-
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -3551,7 +3766,10 @@ class _DispatchFixture(unittest.TestCase):
         (self.old_batch / "control" / "ledger.json").write_text('{"runs": {}, "findings": []}', encoding="utf-8")
         self.snapshot = self.root / ".review-cache" / "snapshot.json"
         self.snapshot.write_text(
-            json.dumps({"entries": [{"anchor": self.head, "base_hash": "abc123abc123"}]}, ensure_ascii=False),
+            json.dumps({"entries": [{
+                "anchor": self.head,
+                "base_hash": "abc123abc123"
+            }]}, ensure_ascii=False),
             encoding="utf-8",
         )
         # 派遣时点就存在的可评脏文件(条件3 的「既有脏文件指纹」/「被回退或删除」面)
@@ -3560,8 +3778,12 @@ class _DispatchFixture(unittest.TestCase):
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         proc = subprocess.run(
-            ["git", *args], cwd=str(cwd or self.root),
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            ["git", *args],
+            cwd=str(cwd or self.root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(proc.returncode, 0, f"git {args}: {proc.stderr}")
         return proc.stdout.strip()
@@ -3594,7 +3816,7 @@ class _DispatchFixture(unittest.TestCase):
     def ledger(self) -> dict:
         return json.loads(self.ledger_path.read_text(encoding="utf-8"))
 
-    def write_pre(self, run: int = 1, faces: tuple[str, ...] = ("正确性",)) -> None:
+    def write_pre(self, run: int = 1, faces: tuple[str, ...] = ("正确性", )) -> None:
         inbox = self.batch / f"r{run}" / "inbox"
         inbox.mkdir(parents=True, exist_ok=True)
         for face in faces:
@@ -3603,7 +3825,6 @@ class _DispatchFixture(unittest.TestCase):
 
 class ReviewDispatchTest(_DispatchFixture):
     """dispatch: 两面目录 / 三份基线 / 外部锚行 / 新开轮 / kind / 裁剪 / 零副作用。"""
-
     def test_dispatch_builds_dirs_and_baselines(self):
         proc = self.dispatch("--faces", "正确性,安全")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -3748,7 +3969,7 @@ class ReviewDispatchTest(_DispatchFixture):
 
     def test_verify_usage_and_environment_errors_are_rc2(self):
         # 四例: 未 dispatch 就跑 pre / post, 缺 --phase, 非法 --control-manifest
-        for args in (("pre",), ("post", "--control-manifest", "0" * 64)):
+        for args in (("pre", ), ("post", "--control-manifest", "0" * 64)):
             with self.subTest(args=args):
                 proc = self.verify(*args)
                 self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
@@ -3767,7 +3988,6 @@ class ReviewDispatchTest(_DispatchFixture):
 
 class ReviewDispatchPreTest(_DispatchFixture):
     """pre: HEAD / base_hash / 三态探针(远端领先 STOP、离线放行、本地态、态翻转)。"""
-
     def setUp(self):
         super().setUp()
         proc = self.dispatch()
@@ -3868,7 +4088,6 @@ class ReviewDispatchPreTest(_DispatchFixture):
 
 class ReviewDispatchPostTest(_DispatchFixture):
     """post: 外部锚 + 四条判红条件 + 幂等 + anomaly + void 落盘。"""
-
     def setUp(self):
         super().setUp()
         proc = self.dispatch()
@@ -4065,9 +4284,7 @@ class ReviewDispatchPostTest(_DispatchFixture):
 
     def test_post_pre_evidence_stop_voids_run(self):
         # reviewer 开工自检就 STOP: 首行 STOP 不是有效证据, 该轮作废(不能当有效轮计进 轮)
-        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text(
-            "STOP 落后远端 2 个提交\n", encoding="utf-8"
-        )
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text("STOP 落后远端 2 个提交\n", encoding="utf-8")
         proc = self.post()
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("开工自检为 STOP", proc.stdout)
@@ -4078,9 +4295,7 @@ class ReviewDispatchPostTest(_DispatchFixture):
 
     def test_post_pre_evidence_unverified_passes_as_unverified(self):
         # 离线不算无效: 首行 无法核实 -> rc=0, 记 verify.post=unverified, 不 void; counts 能出数
-        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text(
-            "无法核实 ls-remote 失败\n", encoding="utf-8"
-        )
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text("无法核实 ls-remote 失败\n", encoding="utf-8")
         proc = self.post()
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("离线未核实, 记 unverified", proc.stdout)
@@ -4095,9 +4310,7 @@ class ReviewDispatchPostTest(_DispatchFixture):
 
     def test_post_pre_evidence_pass_first_line(self):
         # 正例: 首行 PASS(后可跟说明)仍是有效证据
-        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text(
-            "PASS 三钉一致\n补充说明\n", encoding="utf-8"
-        )
+        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text("PASS 三钉一致\n补充说明\n", encoding="utf-8")
         proc = self.post()
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("PASS", proc.stdout)
@@ -4202,7 +4415,6 @@ class CrossBatchIntegrationTest(_DispatchFixture):
     这条用例专门盯跨批接缝: B2 写进 runs.<N> 的 kind/faces/verify.post 必须被 B1 的 ingest 原样保留,
     counts 必须读到真实条数与真实验证态。任一方改 run 形状或 ingest 覆盖 verify 字段, 这里会红。
     """
-
     def _round(self) -> None:
         dispatched = self.dispatch("--faces", "正确性")
         self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
@@ -4214,17 +4426,25 @@ class CrossBatchIntegrationTest(_DispatchFixture):
 
         findings = [
             {
-                "file": "src/app.py", "line": 1, "quote": "line one", "severity": "major",
-                "claim": "示例问题一", "relevance": "相关", "fix": "示例修法一",
+                "file": "src/app.py",
+                "line": 1,
+                "quote": "line one",
+                "severity": "major",
+                "claim": "示例问题一",
+                "relevance": "相关",
+                "fix": "示例修法一",
             },
             {
-                "file": "src/app.py", "line": 2, "quote": "line two", "severity": "minor",
-                "claim": "示例问题二", "relevance": "相关", "fix": "示例修法二",
+                "file": "src/app.py",
+                "line": 2,
+                "quote": "line two",
+                "severity": "minor",
+                "claim": "示例问题二",
+                "relevance": "相关",
+                "fix": "示例修法二",
             },
         ]
-        (inbox / "findings-正确性.json").write_text(
-            json.dumps(findings, ensure_ascii=False), encoding="utf-8"
-        )
+        (inbox / "findings-正确性.json").write_text(json.dumps(findings, ensure_ascii=False), encoding="utf-8")
         ingested = _run_handoff("ingest", "--root", str(self.root))
         self.assertEqual(ingested.returncode, 0, ingested.stdout + ingested.stderr)
         self.assertEqual(ingested.stdout.count("[PASS]"), 2, ingested.stdout)
@@ -4250,9 +4470,7 @@ class CrossBatchIntegrationTest(_DispatchFixture):
         self._round()
         ledger = self.ledger()
         ledger["runs"]["r1"]["verify"]["post"] = "anomaly"
-        self.ledger_path.write_text(
-            json.dumps(ledger, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
-        )
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         counted = _run_handoff("counts", "--root", str(self.root))
         self.assertEqual(counted.returncode, 1, counted.stdout + counted.stderr)
         self.assertIn("anomaly", counted.stderr)

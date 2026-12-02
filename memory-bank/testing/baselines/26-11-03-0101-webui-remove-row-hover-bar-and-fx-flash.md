@@ -2,7 +2,7 @@
 
 > 摘要: 四皮肤 hover 左条移除 + flux 右键强调动效退役后全量基线
 > 基线时间: 2026-11-03 01:01
-**Refs:** memory-bank/tasks/26-11-03-webui-remove-row-hover-bar-and-fx-flash.md
+**Refs:** memory-bank/tasks/26-11-03-0138-webui-remove-row-hover-bar-and-fx-flash.md
 
 ## 验收数字
 

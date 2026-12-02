@@ -2,7 +2,7 @@
 
 > 摘要: docs-doc-drift-slimming-residual 收尾: 汇总件 7 项处置+双扫去重 1367→1351(Windows 本机)
 > 基线时间: 2026-11-30 01:07
-> 档案: memory-bank/tasks/26-11-29-docs-doc-drift-slimming-fix.md
+> 档案: memory-bank/tasks/26-11-29-2112-docs-doc-drift-slimming-fix.md
 
 ## 验收数字
 

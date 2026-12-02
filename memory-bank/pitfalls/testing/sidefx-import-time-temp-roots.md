@@ -2,7 +2,7 @@
 
 > 摘要: sidefx 会话守卫的临时根集合不得在模块导入时固化
 > 触发: 串行 -n 0 跑测试出现 sidefx 越界, 临时目录内删除/建链被判越界, TEMP_ROOTS 与 gettempdir 不一致
-**Refs:** memory-bank/issues/26-11-02-2142-test-sidefx-serial-false-positive.html, memory-bank/tasks/26-09-18-test-sidefx-guard.md
+**Refs:** memory-bank/issues/26-11-02-2142-test-sidefx-serial-false-positive.html, memory-bank/tasks/26-09-18-1748-test-sidefx-guard.md
 
 ### 模块导入时固化的临时根集合, 会被之后的自举切换打成全量假阳性
 

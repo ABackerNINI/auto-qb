@@ -2,7 +2,7 @@
 
 > 摘要: 3996 passed —— 测试日志捕获器 7 份实现收敛 capture_logs 单点后全量基线
 > 基线时间: 2026-10-22 04:09
-**Refs:** memory-bank/tasks/26-10-22-test-log-capture-dup.md
+**Refs:** memory-bank/tasks/26-10-22-0429-test-log-capture-dup.md
 
 ## 验收数字
 

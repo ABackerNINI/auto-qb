@@ -4,7 +4,7 @@
 > 状态栏今日统计与速度组图标; 速度组方向图标统一到流量语义色(`.sb-spd` 作用域覆盖), 状态栏限速值改中性灰 `--fg-dim`。
 > 纯 CSS/HTML/JS 令牌与配色改动, 未新增或修改任何 Python 测试。
 > 基线时间: 2026-10-04 17:22
-> 档案: [tasks/26-10-04-webui-traffic-color-swap](../../tasks/26-10-04-webui-traffic-color-swap.md)
+> 档案: [tasks/26-10-04-webui-traffic-color-swap](../../tasks/26-10-04-1728-webui-traffic-color-swap.md)
 
 - 时间: 2026-10-04 17:22 (GMT+8); 基线 = develop @ `bc23748b` + 本轮 14 个未提交前端文件改动(树净, 改动全在 `src/auto_qb/webui/static/`)
 - 分支: develop @ `bc23748b`
@@ -14,4 +14,4 @@
   `bc23748b`(本轮 `my-commit-flow.sync` 带入的其它 clone 合并), **与本轮前端改动无关**(纯 CSS/HTML/JS, pytest-cov 不计)
 - 分支 / partial 两个计数与上基线完全一致(4964 / 112); 语句基数随合并变化, 覆盖率仍 99%
 
-**Refs:** memory-bank/tasks/26-10-04-webui-traffic-color-swap.md
+**Refs:** memory-bank/tasks/26-10-04-1728-webui-traffic-color-swap.md

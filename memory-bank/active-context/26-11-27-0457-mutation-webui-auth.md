@@ -3,7 +3,7 @@
 > 摘要: Web 鉴权变异审计 B7 已收口：组合树全量验证通过（见 kb.baseline），最终基线、常驻锚与计划状态已更新；47 条真洞全部转杀，6 条严格等价残留，无真洞余量，零 src 改动
 > 最后活动: 2026-11-28 03:19
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 **R0(2026-11-27 04:57):** 已完成 auth.py 变异测试计划与收尾校验；本轮未执行变异实跑
 

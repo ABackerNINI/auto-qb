@@ -2,7 +2,7 @@
 
 > 摘要: flaky 治理 S6 收口全量基线(时钟注入+假钟统一+e2e shard=3 验收 10 轮)
 > 基线时间: 2026-11-06 03:02
-**Refs:** memory-bank/tasks/26-11-06-test-flaky-governance.md, memory-bank/plans/26-11-05-0118-plan-flaky-test-governance.html
+**Refs:** memory-bank/tasks/26-11-06-0305-test-flaky-governance.md, memory-bank/plans/26-11-05-0118-plan-flaky-test-governance.html
 
 ## 验收数字
 

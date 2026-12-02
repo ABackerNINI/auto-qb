@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-05-1015">
 <meta name="issue-type" content="feat">
 <meta name="doc-topic" content="qb-traffic-storage-v3">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-04-backend-qb-traffic-storage-v3.md,memory-bank/tasks/26-10-14-webui-qb-traffic-agg-live-tail.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-04-2019-backend-qb-traffic-storage-v3.md,memory-bank/tasks/26-10-14-0533-webui-qb-traffic-agg-live-tail.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="agg 段窗活尾合流: 未完结小时/日/月桶在 3d+/1y/all 图恒缺">
@@ -169,7 +169,7 @@ rows = agg.hours if seg == "hour" else agg.days if seg == "day" else agg.months<
     <h2><span class="no">07</span>状态变更日志</h2>
     <ul>
       <li>2026-10-05 10:15 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-      <li>2026-10-14 05:40 — 用户指派认领（原话「认领该issue」），复验锚点：现象已随 S7 修复落库消失（commit <code>6f2c094e</code>，2026-10-14 入库——修复先于认领），状态 <strong>Open → In Progress</strong>（认领方任务档案：<a href="../tasks/26-10-14-webui-qb-traffic-agg-live-tail.md">tasks/26-10-14-webui-qb-traffic-agg-live-tail.md</a>）</li>
+      <li>2026-10-14 05:40 — 用户指派认领（原话「认领该issue」），复验锚点：现象已随 S7 修复落库消失（commit <code>6f2c094e</code>，2026-10-14 入库——修复先于认领），状态 <strong>Open → In Progress</strong>（认领方任务档案：<a href="../tasks/26-10-14-0533-webui-qb-traffic-agg-live-tail.md">tasks/26-10-14-0533-webui-qb-traffic-agg-live-tail.md</a>）</li>
       <li>2026-10-14 05:40 — 清偿完成，状态 <strong>Done</strong>（实际修法 / 验证方式 / 测试数字见下；修复代码 10-14 已入库，本轮只补认领链与状态，未再动修复代码）</li>
     </ul>
     <h3>复验</h3>

@@ -6,7 +6,7 @@
 > (`FUZZY_NOISE_TOKEN` + `_fuzzy_signal`), 保留「信号串完全相等」这条不受 K 约束的短标题通路。
 > 同批数据复算 159 → 31 对、按行 13 → 4 条、**新增 0**。真机效果待用户拉取后确认(下载次数应显著下降)。
 > 基线时间: 2026-09-29 19:38 (develop @ afe8c50, 本次改动未提交)
-> 档案: tasks/26-09-29-backend-hr-release-deadend.md(第五轮)
+> 档案: tasks/26-09-29-1842-backend-hr-release-deadend.md(第五轮)
 
 - test.full: **1748 passed / 4 skipped**, TOTAL **91%**(12,432 语句 / 999 未覆盖 / 4,178 分支 /
   409 partial; 较上一条基线 26-09-29-1920 多 1 条用例 —— 新增真实数据回归用例)。

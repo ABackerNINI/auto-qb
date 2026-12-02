@@ -1,10 +1,10 @@
 # 2785 —— 变异审计指导 / 命令包 / 排期锚按首轮经验回灌 基线
 
 > 摘要: 按 config 首轮(计划 26-10-08-0720)的实施经验回灌三处 —— ①**命令包**新增 `mutants.report`(存活/未覆盖变异导出成**带 diff 的清单** + 按状态/按模块汇总)与 `mutants.verify`(S4「全套件确认」的机械化: apply → 全套件 → 还原, 可续跑), 配套新脚本 `scripts/mutants_dump.py`; ②**指导 skill** 补「流程约束 9–11」(池覆盖函数面 / S4 收窄候选 / 复跑带新守阵用 `--no-refresh`)与两条记录纪律(切片之外不手抄 `N passed` / 新 issue 填 `doc-refs`); ③**常驻排期锚**标注 config 进度、补 R1/R2 与回灌日志; 证据报告新增 §14。**零 `src/`、零 `tests/` 改动**(新包脚本不以 `test_` 前缀命名, 不进 pytest 收集面)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-08 09:20
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## test.full 实测
 

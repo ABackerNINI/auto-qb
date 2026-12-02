@@ -1,6 +1,6 @@
 # 交接文档: 评审修复循环比例化(计划 26-11-29-0135)
 
-> **状态: 已完成并归档(2026-11-29)** —— 内容已并入任务档案 [26-11-29-dev-review-loop-relax](tasks/26-11-29-dev-review-loop-relax.md); 本文件保留作过程记录, 不再作为工作入口。
+> **状态: 已完成并归档(2026-11-29)** —— 内容已并入任务档案 [26-11-29-dev-review-loop-relax](tasks/26-11-29-0242-dev-review-loop-relax.md); 本文件保留作过程记录, 不再作为工作入口。
 
 > **交接时间**: 2026-11-29(用户指示「只写交接文档不提交」)
 > **分支**: `review-loop-relax`(本地分支, **未推远端**; 基于 develop `8f7468ac`)
@@ -9,7 +9,7 @@
 ## 0. 必读(按序)
 
 1. `memory-bank/plans/26-11-29-0135-plan-dev-review-loop-relax.html` — 方案与拍板 D1-D12(+R2 改判: 累计口径)
-2. `memory-bank/tasks/26-11-29-dev-review-loop-relax.md` — 任务档案(R0 立档; R1/R2 待收尾 `kb.wrap` 追加)
+2. `memory-bank/tasks/26-11-29-0242-dev-review-loop-relax.md` — 任务档案(R0 立档; R1/R2 待收尾 `kb.wrap` 追加)
 3. 本文件
 
 ## 1. 已完成(勿回退)

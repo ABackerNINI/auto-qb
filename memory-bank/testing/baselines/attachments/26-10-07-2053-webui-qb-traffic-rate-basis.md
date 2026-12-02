@@ -1,13 +1,13 @@
 # 2757 —— 流量图速率口径调研收尾基线 (纯文档轮, src 零改动)
 
-> 摘要: 任务档案 [26-10-07-webui-qb-traffic-rate-basis.md](../../tasks/26-10-07-webui-qb-traffic-rate-basis.md)
+> 摘要: 任务档案 [26-10-07-2055-webui-qb-traffic-rate-basis.md](../../tasks/26-10-07-2055-webui-qb-traffic-rate-basis.md)
 > 的收尾基线 —— 本轮产出调研报告 26-10-07-2031(纯 HTML 制品)与档案/切片回写,
 > `src/` 业务代码零改动, pytest 面零新增; 相对上一基线 26-10-07-1336 的 passed/语句增量
 > 来自其间其它会话已入库的守阵, 与本轮无关。
-> 档案: memory-bank/tasks/26-10-07-webui-qb-traffic-rate-basis.md
+> 档案: memory-bank/tasks/26-10-07-2055-webui-qb-traffic-rate-basis.md
 > 基线时间: 2026-10-07 20:53
 
-**Refs:** memory-bank/tasks/26-10-07-webui-qb-traffic-rate-basis.md
+**Refs:** memory-bank/tasks/26-10-07-2055-webui-qb-traffic-rate-basis.md
 
 ## test.full 实测
 

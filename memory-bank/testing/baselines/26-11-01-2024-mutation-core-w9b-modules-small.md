@@ -2,7 +2,7 @@
 
 > 摘要: core 包 W9b(R34, 计划 26-10-31-0128): 目标 6 文件(modules/{rules,maintenance,speed_curve,tracker,notify,logging}_mod.py)· 池 8 文件 → 首轮(S2) **1,442 变异 / 存活 459 + no tests 17(67.79%)** → S3 三分类 真洞 367(高 18/中 237/低 112; 存活侧 351 + no-tests 侧 16)/等价 109 → S5a 补 **44 守阵**(新建 tests/test_modules_w9b_s5.py, 红验 285/285 全红, commit 986b9f2f) → **S6 同目标同池复跑(3 跑): 杀 1,271 / 存活 171 / 超时 0 / no tests 0(88.14%)**; 对差: 新增存活 0(逐 id), 移出 305 = covered 真洞 280(存活侧 265 + no-tests 侧 15)+ 翻案杀 5 + 连带杀等价 15 + 余量兑现 5; 余量 87 批量入池 1 件(26-11-01-2024); **core/ 整包审计收官(W1–W9b)**。**零 `src/` 改动**(纯补测[先于本轮] + 入池 + 文档)。
 > 基线时间: 2026-11-01 20:24
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -42,6 +42,6 @@
 | `tests/test_modules_w9b_s5.py`(44 守阵) | S5a 补测, commit 986b9f2f(先于本轮 C3) |
 | `memory-bank/issues/26-11-01-2024-test-core-w9b-mutation-low-residue.html` | 余量批量入池(本轮) |
 | `memory-bank/testing/baselines/26-11-01-2024-mutation-core-w9b-modules-small.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R34 条目 + Summary/S 步表收口 W9b(core/ 整包收官) |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R34 条目 + Summary/S 步表收口 W9b(core/ 整包收官) |
 | `memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html` | §07 覆盖进度总表 core/ 行更新(W1–W9b 口径, 变异数 15,585)+ §03 core 行改「已做(整包审计收官)」 |
 | `tmp-analysis/w9b-r34/`(gitignore) | classify 收尾落账节 + s6-ledger.py / s6-survivor-diff.py / s6-reconcile-report.txt + 2018 复跑 dump |

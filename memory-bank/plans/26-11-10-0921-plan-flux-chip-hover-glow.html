@@ -10,7 +10,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-10-0921">
 <meta name="doc-updated" content="26-11-11-0310">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-11-webui-flux-chip-hover-glow.md, memory-bank/plans/26-11-12-1012-plan-flux-chip-glow-ancestor-clip.html">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-11-0342-webui-flux-chip-hover-glow.md, memory-bank/plans/26-11-12-1012-plan-flux-chip-glow-ancestor-clip.html">
 <style>
   :root {
     --bg: #10151a;
@@ -87,7 +87,7 @@
   <tr><th>编号</th><th>不变量</th><th>依据 / 判据</th></tr>
   <tr><td>I1</td><td>仅改 flux。atlas / prism / console 一行不碰, 不破 D14 隔离, 不改四皮肤共用模板</td><td>用户 Q5 改写; <code>flux/index.html:27-34</code> 注释「三旧皮肤零引用 = D14 隔离拍板」; <code>test_frontend_fx_wiring</code> 反向钉 <code>test_webui_static_skins_skin.py:548-557</code></td></tr>
   <tr><td>I2</td><td>零新增 CSS 令牌, 只复用 <code>--fx-glow-stack</code> 与既有变量</td><td>N4; 新 <code>--xxx:</code> 写进 <code>flux/style.css</code> 会撞 <code>test_frontend_skin_css_token_parity</code>(<code>:412/:424</code>)</td></tr>
-  <tr><td>I3</td><td>辉光配方单点不动: 消费方一律取整组 <code>var(--fx-glow-stack)</code>, 不得拆层重拼</td><td>Q2; <code>shared/fx/fx.css:127-129, 145-154</code>; 任务档案 <code>memory-bank/tasks/26-11-04-webui-fx-glow.md:21</code></td></tr>
+  <tr><td>I3</td><td>辉光配方单点不动: 消费方一律取整组 <code>var(--fx-glow-stack)</code>, 不得拆层重拼</td><td>Q2; <code>shared/fx/fx.css:127-129, 145-154</code>; 任务档案 <code>memory-bank/tasks/26-11-04-0155-webui-fx-glow.md:21</code></td></tr>
   <tr><td>I4</td><td>站点 chip 的 <code>clip-path</code> 3px 切角视觉逐字保留, 不推翻 R3 回退裁决</td><td>N3; 计划 <code>26-10-31-2316-plan-webui-fx-skin.html:518/:520/:523</code></td></tr>
   <tr><td>I5</td><td>语义单边标记原样保留: <code>.f-on</code> 底边 2px 线、HR 左侧 2px 竖线、<code>sa-no-conf</code> 底边虚线</td><td>Q2 / F2; <code>flux/css/components.css:346-349, 380-383</code>、<code>flux/css/views.css:94-95</code></td></tr>
   <tr><td>I6</td><td>现有静态守阵与 e2e 不得撞红(尤其 700 行上限、chip 样式键集相等)</td><td>AGENTS.md 生产口径; 明细见 §07</td></tr>

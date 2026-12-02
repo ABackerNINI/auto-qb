@@ -1,6 +1,6 @@
 # 3129 —— WEBUI 抽屉重构 W0 冻结基线 + W1 数据层抽离(26-10-11-2106 计划)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html
 
 > 摘要: 计划 `memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html`(专题 `webui-drawer-refactor`)的 **W0 + W1**。用户「按推荐实施」= 拍板点 D1/D2/D3/D4 一律取推荐项 **A**(Vue 3 组件重建 · 收敛为声明式密度变体 · 按页签分波替换 · 三列表注册进 `<aq-table>`)。**W0**(零代码, 冻结契约与验收基线): 记现状 `test.full` 与全量 e2e 数字 + 建「抽屉 DOM dump」临时探针(打开种子详情 → 逐页签 + 回常规, 双皮肤共 10 项, 归一易变位后取 sha256)作后续每一步的 A/B 对照。**W1**(数据层抽离, 零观感变化): 把取数 / 竞态 / 等待集合 / 软切换序号从 `shared/drawer.js` 剥成 `shared/drawer_store.js`(`window.AQB_DRAWER_STORE`, 与渲染无关的一层), **方法体逐字未改、只换落点**。验收: 真浏览器 A/B DOM dump **逐字节等价**(两侧 sha256 相同) + `test.full` 与 e2e 与基线**逐位一致**。
 > 基线时间: 2026-10-11 21:36
@@ -34,7 +34,7 @@
 
 - **源** —— 新增 `webui/static/shared/drawer_store.js`(`window.AQB_DRAWER_STORE.methods`, 收 `_fetchDrawerDetail|Trackers|Files|Peers` · `_drawerLoadSeq`/`_drawerStale` · `_drawerWait`/`_drawerWaitSources`/`_drawerDone` · `_drawerBusyArm|Disarm`/`_drawerSwitchEnd` · `_loadDrawerTab` · `_switchDrawerTarget` · `_startDrawerPoll`/`_stopDrawerPoll` · `_drawerMergeSupply` · `_drawerNormPeers`); `drawer.js` 相应删除这些定义(1435 → 1169 行, 只剩调用点); `app.js` 加 `app.mixin(window.AQB_DRAWER_STORE)`; 三份 `tpl-manifest` 各加一行 `/shared/drawer_store.js`(排在 `drawer.js` 之前; prism/console 贴 210 行硬顶, 压相邻两条 `parts` 项腾行, 解析后清单不变)。
 - **测试** —— `test_web_shortcuts.py` 三处、`test_webui_static_dom_panel.py` 五处用例的读取面从 `drawer.js` 改到 `drawer_store.js`(断言口径一字未改, 只换读哪个文件); 无新增/删除用例。
-- **文档面** —— 计划 `26-10-11-2106-*`(doc-status Open → In Progress + §05 进度行 + §09 拍板结论 + §11 变更记录) + 任务档案 `26-10-11-webui-drawer-refactor.md` + 本切片 + `activeContext/26-10-11-2136-webui-drawer-refactor.md` + `modules/webui-static-contract.md`(抽屉数据层落点回写)。
+- **文档面** —— 计划 `26-10-11-2106-*`(doc-status Open → In Progress + §05 进度行 + §09 拍板结论 + §11 变更记录) + 任务档案 `26-10-11-0305-webui-drawer-refactor.md` + 本切片 + `activeContext/26-10-11-2136-webui-drawer-refactor.md` + `modules/webui-static-contract.md`(抽屉数据层落点回写)。
 
 ## 风险 / 观察
 

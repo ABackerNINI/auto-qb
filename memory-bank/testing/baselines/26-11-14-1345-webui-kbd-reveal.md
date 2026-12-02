@@ -2,7 +2,7 @@
 
 > 摘要: WebUI 键位提示全面改造 实施收尾(显影/常驻/全量落点)
 > 基线时间: 2026-11-14 13:45
-**Refs:** memory-bank/tasks/26-11-14-webui-kbd-reveal.md
+**Refs:** memory-bank/tasks/26-11-14-0135-webui-kbd-reveal.md
 
 ## 验收数字
 

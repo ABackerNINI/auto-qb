@@ -16,8 +16,8 @@
 - `memory-bank/config-reference/keys.md`(「过渡与迁移」注记; 1 行形态等价改写)
 - 根 `README.md`(配置参考清单 +1 条; 2 行形态等价改写)
 - `memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html`(§04 R0 增 S8 行 + 状态行 + 脚注 + doc-updated; 改后跑 HTMLParser 标签平衡机检: 未闭合 0 / 乱序 0)
-- `memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md`(R9 + 子任务表 S7/S8 → Done)
+- `memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md`(R9 + 子任务表 S7/S8 → Done)
 - `memory-bank/pitfalls/ops/agent-write-guard-secret-false-positive.md`(复发 +1: 文档类三文件 + 「整文件级探针」手法)
 - 沙箱脚本为 scratch(`.openclaw/tmp/`, 不入库)
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html

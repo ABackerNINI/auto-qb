@@ -103,4 +103,4 @@ run1 日志锚点(spawn 08:16:54.308; `tests-real/.work/s3boot/data/logs/auto-qb
 - 本轮原始证据(gitignored 工作区, 本文件为其蒸馏): `tests-real/.work/s3boot/`(标准轮 run1·run2: measure.json + logslice.txt + stdout/stderr + s0_summary.json + 派生 config.yml)与 `tests-real/.work/s3boot-race/`(探测轮同件)。S0 产物(`s0boot/`、`s0boot-race/`)原样保留未复用。
 - 测量口径与工具(S0/S3 共用): `tests-real/tools/measure_boot_first_data.py` / `run_s0_boot.py`(标准轮显式 `--interval 0.25 --fetch-timeout 10`) / `seed_bulk_boot.py`(本轮未用 —— 种子沿用 S0)。
 - 喂数字: issue `26-11-18-0259-perf-first-round-grouping-files-serial`(groups 第二跳时刻 + 残差窗 0.538/0.611/0.653s); issue ③(pathmap)无新增面未回写。
-- 计划 HTML 未动(收口统一处理); 档案 `memory-bank/tasks/26-11-18-webui-boot-first-data.md` S3 置 Done。
+- 计划 HTML 未动(收口统一处理); 档案 `memory-bank/tasks/26-11-18-0352-webui-boot-first-data.md` S3 置 Done。

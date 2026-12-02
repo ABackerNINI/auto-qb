@@ -1,10 +1,10 @@
 # 2846 —— WEB UI 命令层捕获 qB 业务拒绝(HTTP 4xx)
 
 > 摘要: 「WEB UI 命令层捕获 qB 业务拒绝」专题收尾基线。改动: `webui/commands.py` 新增 `QB_REJECT_HINTS` + `qb_reject_text`(qB HTTP 4xx 且非 401 -> 可读回执文案 + 已知场景行动建议); `webui/runtime.py::consume_commands` 的兜底 `except` 据此分流 —— 命中业务拒绝走 WARNING 无堆栈, 未命中(网络/鉴权/代码 bug)仍 ERROR + `exc_info=True`。回执文案统一为「qB 拒绝执行: <qB 原文>(<建议>)」。
-> 档案: memory-bank/tasks/26-10-09-webui-qb-command-reject.md
+> 档案: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md
 > 基线时间: 2026-10-09 13:07
 
-**Refs:** memory-bank/tasks/26-10-09-webui-qb-command-reject.md
+**Refs:** memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md
 
 ## test.full 实测
 

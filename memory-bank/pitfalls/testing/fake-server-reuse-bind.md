@@ -2,7 +2,7 @@
 
 > 摘要: 测试里自起回环 HTTP 假服若用裸 `ThreadingHTTPServer`, 它继承 `HTTPServer.allow_reuse_address = 1`(SO_REUSEADDR) —— Windows 上允许抢绑已监听端口, `-n 8` 并行下两把假服可能 bind(0) 到同一端口, 连接被递给别人的假服/已关闭的 socket ⇒ 客户端 ConnectionError(被中止) 假红。修法单点: `tests/unit/_test_ports.py::http_server`(独占 bind, 对齐生产 `_EndpointServer` 口径), tests/ 下禁裸实例化。
 > 触发: ThreadingHTTPServer, 假服, 双绑, SO_REUSEADDR, allow_reuse_address, ConnectionError, 回环 HTTP, 并发假红, http_server 单点, 独占 bind
-**Refs:** memory-bank/issues/26-11-11-0114-test-qb-conn-flake-parallel.html, memory-bank/tasks/26-11-11-test-fake-server-exclusive-bind.md
+**Refs:** memory-bank/issues/26-11-11-0114-test-qb-conn-flake-parallel.html, memory-bank/tasks/26-11-11-0324-test-fake-server-exclusive-bind.md
 
 ## 本篇只回答
 

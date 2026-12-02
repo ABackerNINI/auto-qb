@@ -249,7 +249,7 @@
 <p class="cm">D11 为编号占位：第 1 轮提问 Q11 与 Q3 同议题，结论并入 D3；编号保留以免拍板号断档误读。</p>
 
 <h3>S4 人工挑选结论(26-11-01)</h3>
-<p>用户在 showcase 完成挑选并导出 JSON,原始数据以附件为准:<code>memory-bank/plans/attachments/26-11-01-webui-fx-skin-s4-picks.json</code>(导出自 <code>static/fx/showcase.html</code>,2026-11-01 00:49 UTC)。<b>主 preset = glass</b>;共选定 <b>24 项</b>,按组件分组如下(warn 标注原样保留,空 = 无警示):</p>
+<p>用户在 showcase 完成挑选并导出 JSON,原始数据以附件为准:<code>memory-bank/plans/attachments/26-11-01-0857-webui-fx-skin-s4-picks.json</code>(导出自 <code>static/fx/showcase.html</code>,2026-11-01 00:49 UTC)。<b>主 preset = glass</b>;共选定 <b>24 项</b>,按组件分组如下(warn 标注原样保留,空 = 无警示):</p>
 <table>
   <tr><th>#</th><th>组件</th><th>选定变体</th><th>fx 供给</th><th>warn 标注</th></tr>
   <tr><td>D1-2</td><td rowspan="5">按钮 <code>.bt</code> 一族</td><td>glow 辉光</td><td><code>glow</code>(fx 库)</td><td class="wr">超 hover 100ms 软约束</td></tr>
@@ -643,7 +643,7 @@
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-10-31-2316</span> 初版：会话 grilling 三轮 15 项决策拍板后成文。要点：零依赖 fx 库(shared/fx/ 单点、两层变体) + showcase 挑选流 + fork console 成 flux(只 dark)；S1-S8 八步，S4 人工挑选为里程碑；三皮肤存量隔离是第一不变量。</li>
-  <li><span class="tag">R1 · 26-11-01-0856</span> S4 人工挑选结论回填: 主 preset glass + 24 项选定按组件分组落档(含 warn 原样), S6 待办影响三条(页内自实现提升/glass 开 glow 供给/落选留库不挂载); 原始导出 JSON 落 attachments/26-11-01-webui-fx-skin-s4-picks.json</li>
+  <li><span class="tag">R1 · 26-11-01-0856</span> S4 人工挑选结论回填: 主 preset glass + 24 项选定按组件分组落档(含 warn 原样), S6 待办影响三条(页内自实现提升/glass 开 glow 供给/落选留库不挂载); 原始导出 JSON 落 attachments/26-11-01-0857-webui-fx-skin-s4-picks.json</li>
   <li><span class="tag">R2 · 26-11-01-0925</span> S5 flux fork 执行实录落档(见 §06「S5 执行实录」): fork 落地+令牌取值 glass 化(backdrop-filter 保持 0 处)+ui=== 盘点(补 state.js 两处)+守阵收编(_UI_ALL 四档 + skins 10 处/dom 9 处显式加档)+transition parity 收编定案+Playwright 双皮肤实测零报错; 另修 S4 段一处 ISO-T 日期体例</li>
   <li><span class="tag">R3 · 26-11-01-0954</span> S6 前半执行实录落档(见 §06「S6 执行实录(前半)」): fx 三件挂 flux(shell 静态 script + head 尾 2 link + html preset=glass, 219-&gt;227 行) + S4 选定 24 项页内自实现提升入库(REGISTRY 9-&gt;27 名, ripple 走 fx.js 委托, focus 系拆 focus-ring/focus-float 两效果名, D2-5 拆 danger+headshake 组合, D8-4 走 pop --fx-base-tx 合成不造新原语, rows 系全 data-fx 委托不碰 .group-row) + glass 开 glow 供给(0-&gt;12px accent-ink 系, S4 拍板 flux 定制; sheen 维持) + 守阵三处(fx.js 待接线豁免删/ hscroll 判据 6 fx 豁免/ 新增 test_frontend_fx_wiring) + test.full 4454 全绿 + Playwright 双验(flux audit ok total=0, showcase audit total=21 ok)</li>
   <li><span class="tag">R4 · 26-11-01-1101</span> S6 后半执行实录落档(见 §06「S6 执行实录(后半)」): S4 选定 24 项逐项挂进 flux(flux 专属 fx-mount.css 作用域 CSS + fx-mount.js 状态驱动程序化属性 + 6 个共享 JS ui 门控消费点, 共享模板结构与类名零改动) + 降级/落空清单(D4-6 落空/D5-3 降级/@starting-style 对运行时补属性不触发 → toast rise 落确定性 keyframes) + 守阵三处(shell 帽 227→233/link 序加 fx-mount.css/fx_wiring 扩挂载面与隔离反向) + 实测(test.full 4454 全绿 + Playwright 40/40: flux 全组生效/console 零泄漏/RM 降级/audit ok)</li>

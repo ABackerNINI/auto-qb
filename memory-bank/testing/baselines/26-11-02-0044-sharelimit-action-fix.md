@@ -2,7 +2,7 @@
 
 > 摘要: WebUI shareLimitAction 必填参修复后全量基线 (issue 26-11-01-2102)
 > 基线时间: 2026-11-02 00:44
-**Refs:** memory-bank/issues/26-11-01-2102-bug-webui-set-share-limits-missing-sharelimitaction.html, memory-bank/tasks/26-11-02-backend-webui-seed-cmds.md
+**Refs:** memory-bank/issues/26-11-01-2102-bug-webui-set-share-limits-missing-sharelimitaction.html, memory-bank/tasks/26-11-02-0049-backend-webui-seed-cmds.md
 
 ## 验收数字
 

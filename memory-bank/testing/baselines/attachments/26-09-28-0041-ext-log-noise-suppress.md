@@ -6,7 +6,7 @@
 > 新增守阵 1 条(node VM 真跑 pollAll 五步), README ④区同步。
 > 数字取自实施完成实测(`commands run test.full`, 合并远端 aef2462 后新基线上复跑)。
 > 基线时间: 2026-09-28 00:41
-> 档案: memory-bank/tasks/26-09-28-ext-log-noise-suppress.md
+> 档案: memory-bank/tasks/26-09-28-0119-ext-log-noise-suppress.md
 
 - **测试增量**: 本轮净 +1 —— `test_connection_failure_logs_head_tail_only`(五步场景 + 状态栏降级 +
   计数落盘断言)。远端 26-09-28-0014(sites-page-search)增量已并入。

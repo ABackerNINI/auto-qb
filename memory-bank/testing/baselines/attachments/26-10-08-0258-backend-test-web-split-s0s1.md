@@ -1,10 +1,10 @@
 # 2771 —— test_web.py 拆分 S0–S1(建档 + 勘察映射)基线
 
 > 摘要: 专题 test-web-split 的 S0–S1 收口 —— 纯文档轮(新增任务档案含 329 fn 全量映射表 + P-01/P-02 拍板 + 更新切片/索引), `tests/` 与 `src/` 零改动 ⇒ 相对上基线 26-10-08-0223(2771+4)逐位持平。本切片作为该拆分专题的开工基线(committed HEAD `feat/test-web-split`)。
-> 档案: memory-bank/tasks/26-10-08-backend-test-web-split.md
+> 档案: memory-bank/tasks/26-10-08-0301-backend-test-web-split.md
 > 基线时间: 2026-10-08 02:58
 
-**Refs:** memory-bank/tasks/26-10-08-backend-test-web-split.md
+**Refs:** memory-bank/tasks/26-10-08-0301-backend-test-web-split.md
 
 ## test.full 实测
 
@@ -21,7 +21,7 @@
 
 ## 本专题面要点(非 pytest)
 
-- 纯文档轮: 新增 `memory-bank/tasks/26-10-08-backend-test-web-split.md`(S0–S8 执行档案, 含 329 fn
+- 纯文档轮: 新增 `memory-bank/tasks/26-10-08-0301-backend-test-web-split.md`(S0–S8 执行档案, 含 329 fn
   全覆盖映射表 + 共享件归属 + P-01/P-02 拍板结果); 更新 activeContext 切片与 `tasks/_index.md`。
 - 拆分尚未落码(S2 起才动 `tests/`); 本切片即该专题的**开工基线**。
 - 勘误(本轮实测): 计划口径 323 函数 / 306 docstring 条目 / 基线 2757 均已陈旧 → **329 / 312 / 2771**;

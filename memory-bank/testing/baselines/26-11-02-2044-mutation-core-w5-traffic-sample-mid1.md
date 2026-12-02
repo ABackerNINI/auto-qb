@@ -2,7 +2,7 @@
 
 > 摘要: core W5 traffic_sample_mod 中池单轮复跑(children 1, 1.5 GiB ulimit): 1,804 变异 · 2,843 s · rc=0 · killed 1,703 · survived 97 · timeout 4 · no-tests 0 · 杀死率 94.40%(含 timeout 94.62%) · 峰值 used 3,250 MB / avail 最低 8,711 MB / 单进程峰值 1,340 MB / 零 OOM。97 条 survived 逐 id 对差 W5 终态账本: **真新增 0**(表面 2 条为本轮源码修复后的重编号), 4 条 timeout 单列。
 > 基线时间: 2026-11-02 20:44
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -23,7 +23,7 @@
 | 文件 | 改动 |
 |---|---|
 | `memory-bank/testing/baselines/26-11-02-2044-mutation-core-w5-traffic-sample-mid1.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R41 进度段(编号避让: R40 已被 W8 遗留两件占用) + Refs 反向声明 |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R41 进度段(编号避让: R40 已被 W8 遗留两件占用) + Refs 反向声明 |
 | `memory-bank/activeContext/26-10-08-0642-test-mutation-audit.md` | kb.wrap 追加本轮 R 行 |
 
 **未改**: `src/` / `tests/` 零改动; `.wslconfig` 未改; `mutants` 工具链零改动; 未加 swap、未 shutdown。

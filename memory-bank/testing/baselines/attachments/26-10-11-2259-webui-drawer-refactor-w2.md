@@ -1,6 +1,6 @@
 # 3129 —— WEBUI 抽屉重构 W2 四页签 Vue 重建 + 三列表接壳(26-10-11-2106 计划)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-11-2136-webui-drawer-refactor-w0w1.md
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-11-2136-webui-drawer-refactor-w0w1.md
 
 > 摘要: 计划 `memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html`(专题 `webui-drawer-refactor`)的 **W2** —— 四个页签(general / trackers / peers / content)正文改由全局 Vue 组件承载(`shared/drawer_tabs.js` + `tpl/drawer-tabs.html`), `drawer_pages/*-classic.js` 四件退役; Tracker / 用户 / 文件三张列表从真 `<table class="drawer-table">`(无列模型)换成与主视图**同源**的 `<aq-table>` div 网格, 经**独立注册表** `DRAWER_TABLE_DEFS` 并入合壳 `ALL_TABLE_DEFS`(主视图 `TABLE_DEFS`/`TABLE_PAGES` 语义零改)。与 W0/W1 不同, **这是一波有观感变化的重建**(三列表换 DOM 形态 + 表头在面板内不吸顶), 用户 26-10-11 拍板「以『与主视图一致』为准则, 观感变化整体接受」, 逐项登记在计划 §05 W2「落地」条与 §11 变更记录。故本切片的判据**不是**「A/B DOM dump 逐字节等价」(那是 W1 的判据, 只对零观感变化的纯搬迁成立), 而是: ① `test.full` 与基线**逐位一致**; ② 全量 e2e 通过数 = 基线 + 本轮新增用例数, **零失败**; ③ W2 的四件验收动词(拖宽 / 排序 / 右键隐藏 / 行键盘在面板内可用)各有**真实浏览器手势**断言且逐条红验。
 > 基线时间: 2026-10-11 22:59
@@ -44,7 +44,7 @@
 - **CSS** —— 三皮肤成对追加(抽屉作用域 `position:static` / `.group-row` 指针与态类 / `.mono-cell` / 省略号): `atlas/css/dialogs.css`、`console/css/dialogs.css`、`prism/css/components.css`。
 - **测试** —— 新增 `e2e/drawer-tables.spec.mjs`; `e2e/drawer-peers.spec.mjs` / `e2e/drawer-merge.spec.mjs` 同轮改锚点; 守阵 `tests/test_webui_static_skins.py`(`test_frontend_table_shell_single_point` 组件面 9 项 + xtpl-cells 7 模板 + 抽屉三处调用点; `test_frontend_table_registry_single_point` 新增 W2 块)/ `tests/test_web_shortcuts.py` / `tests/test_webui_static_dom_panel.py` 同轮改(口径不放宽)。
 - **坑档** —— 新增 `pitfalls/web-ui/esc-attr-quote-dead-class.md`(旧实现条件属性整段拼进 `dtHtml` 插值 ⇒ 引号被 `esc` 转义 ⇒ 类名带引号 ⇒ `.virtual/.skipped/.sel` 规则全线静默失效; 迁 Vue 后**首次生效**)。
-- **文档面** —— 计划 `26-10-11-2106-*`(§05 进度注 + W2「落地」条 + §07 落地偏差注 + §11 变更记录) + 任务档案 `26-10-11-webui-drawer-refactor.md` + 本切片 + `activeContext/26-10-11-2259-webui-drawer-refactor.md` + `modules/webui-static-contract.md`(新增「抽屉三列表接入公共表壳」条, 并修正「抽屉 3 表无列模型」的陈旧口径)。
+- **文档面** —— 计划 `26-10-11-2106-*`(§05 进度注 + W2「落地」条 + §07 落地偏差注 + §11 变更记录) + 任务档案 `26-10-11-0305-webui-drawer-refactor.md` + 本切片 + `activeContext/26-10-11-2259-webui-drawer-refactor.md` + `modules/webui-static-contract.md`(新增「抽屉三列表接入公共表壳」条, 并修正「抽屉 3 表无列模型」的陈旧口径)。
 
 ## 风险 / 观察
 

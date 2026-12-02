@@ -1,8 +1,8 @@
 # 3205 —— hr 线程生命周期骨架抽(R3, dup-code-audit 第 9 条)执行基线
 
-**Refs:** memory-bank/tasks/26-10-11-backend-hr-dup-code-fix.md
+**Refs:** memory-bank/tasks/26-10-11-1607-backend-hr-dup-code-fix.md
 
-> 摘要: 任务档案 [26-10-11-backend-hr-dup-code-fix](../../tasks/26-10-11-backend-hr-dup-code-fix.md) R3 段。用户「认领并修复」第 9 条 `hr-thread-lifecycle-boilerplate-dup`(R1/R2 按保守口径暂缓, 用户显式指派 lift)→ 抽 `HrThreadHandle`(`hr/threadlifecycle.py`) 骨架单点(幂等 start + stop/join(timeout) + 退出/未退出日志 + started), 机制差异(Condition vs shutdown)经 request_stop 回调, worker/server 两调用点降为句柄调用, 日志文案字节同**零行为变化**. 改动面: `hr/{threadlifecycle(新),worker,server,__init__}.py` + 2 测试文件(worker 5 用例 `_thread` 钉改 `_handle._thread` · server stub 用例改真句柄假 server+stuck thread).
+> 摘要: 任务档案 [26-10-11-backend-hr-dup-code-fix](../../tasks/26-10-11-1607-backend-hr-dup-code-fix.md) R3 段。用户「认领并修复」第 9 条 `hr-thread-lifecycle-boilerplate-dup`(R1/R2 按保守口径暂缓, 用户显式指派 lift)→ 抽 `HrThreadHandle`(`hr/threadlifecycle.py`) 骨架单点(幂等 start + stop/join(timeout) + 退出/未退出日志 + started), 机制差异(Condition vs shutdown)经 request_stop 回调, worker/server 两调用点降为句柄调用, 日志文案字节同**零行为变化**. 改动面: `hr/{threadlifecycle(新),worker,server,__init__}.py` + 2 测试文件(worker 5 用例 `_thread` 钉改 `_handle._thread` · server stub 用例改真句柄假 server+stuck thread).
 > 基线时间: 2026-10-15 03:16
 
 上一基线: memory-bank/testing/baselines/26-10-14-1615-webui-peers-speed-track-removal.md

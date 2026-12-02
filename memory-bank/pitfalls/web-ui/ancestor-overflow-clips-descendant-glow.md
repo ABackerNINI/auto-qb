@@ -2,7 +2,7 @@
 
 > 摘要: 直接父容器的 `overflow:hidden` 裁剪边界连后代画在盒外的 box-shadow 外发光一起裁 —— hover 辉光只显一侧/两侧、静态值全对; `overflow: clip + overflow-clip-margin` 外扩放行即闭合, 不放弃内容裁剪语义。
 > 触发: 祖先裁剪, overflow hidden 裁辉光, 父容器裁剪, 外发光缺失, 辉光缺边, 辉光只显一侧, overflow-clip-margin, overflow clip, 辉光放行, chip 辉光不统一, box-shadow 被裁, glow 缺边, g-tags, g-cat
-**Refs:** memory-bank/tasks/26-11-14-webui-flux-chip-glow-ancestor-clip.md
+**Refs:** memory-bank/tasks/26-11-14-0506-webui-flux-chip-glow-ancestor-clip.md
 
 ## 本篇只回答
 

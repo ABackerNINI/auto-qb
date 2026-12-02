@@ -6,9 +6,9 @@
 > `tmp_path`)。本切片**首次同时记两侧**(上一条基线记「Linux 侧未重测」)。
 
 > 基线时间: 2026-10-04 05:53
-> 档案: memory-bank/tasks/26-10-04-test-ci-platform.md
+> 档案: memory-bank/tasks/26-10-04-0613-test-ci-platform.md
 
-**Refs:** memory-bank/tasks/26-10-04-test-ci-platform.md
+**Refs:** memory-bank/tasks/26-10-04-0613-test-ci-platform.md
 
 - 分支: develop @ 30b887e9(+ 本轮未提交改动: 4 个测试文件 / `pitfalls/testing/patching.md` / 本切片 / 档案 / 切片)
 - 命令(Windows): `commands run test.full`

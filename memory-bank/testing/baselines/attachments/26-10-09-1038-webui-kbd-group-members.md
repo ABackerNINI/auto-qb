@@ -1,10 +1,10 @@
 # 2838 —— 辅种/追剧页键盘选中分组成员(范围选择随视图解析)
 
 > 摘要: 修「辅种/追剧页成员行键盘 Shift+↑↓ 范围选择静默落空」的收尾基线。范围候选列表收成按上下文解析的单点 `selection.js::_memberRangeList`(种子页平铺 / 辅种页展开组 / 追剧页展开集), 键盘 `_kbExtend` 与鼠标 `shiftMemberSel` 都吃它; 新增静态守阵 + 新 e2e `e2e/kbd-members.spec.mjs`。
-> 档案: memory-bank/tasks/26-10-09-webui-kbd-group-members.md
+> 档案: memory-bank/tasks/26-10-09-1046-webui-kbd-group-members.md
 > 基线时间: 2026-10-09 10:38
 
-**Refs:** memory-bank/tasks/26-10-09-webui-kbd-group-members.md
+**Refs:** memory-bank/tasks/26-10-09-1046-webui-kbd-group-members.md
 
 ## test.full 实测
 

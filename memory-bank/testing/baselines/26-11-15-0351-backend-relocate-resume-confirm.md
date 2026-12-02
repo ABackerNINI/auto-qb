@@ -2,7 +2,7 @@
 
 > 摘要: relocate fuse 让路与恢复确认批全量绿
 > 基线时间: 2026-11-15 03:51
-> 档案: memory-bank/tasks/26-11-15-backend-relocate-resume-confirm.md
+> 档案: memory-bank/tasks/26-11-15-0446-backend-relocate-resume-confirm.md
 
 ## 验收数字
 

@@ -1,6 +1,6 @@
 # 3132 —— WEBUI 抽屉表格统一重写 U3(26-10-12-0527 计划, Tracker 三变体 04/05/06 接引擎)
 
-**Refs:** memory-bank/tasks/26-10-12-webui-drawer-table-rework.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-0806-webui-drawer-table-rework-u2.md
+**Refs:** memory-bank/tasks/26-10-12-0819-webui-drawer-table-rework.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-0806-webui-drawer-table-rework-u2.md
 
 > 摘要: U3 Tracker 三变体表格体重写接引擎。判据: ① `test.full` **3132 passed + 4 skipped**(U2 持平: dom_panel 四守阵改锚 + skins 扩容重排, py 用例总数不变); ② 全量 e2e **190 passed + 0 failed + 10 skipped**(U2 184 → +6 = 新增 drawer-trackers-variant-tables 双皮肤三例), 实测 322s; ③ reannounce spec 探针在分片中存活**零改版全过**(R4 不删只改锚的最优解); ④ 红验两条闭环(dtSortSet 空操作注入 → 分段 active 失效即红; anchTouch 空操作注入 + 04 轮询冻结 → 行数失效即红, 还原即绿); ⑤ Q1–Q5 对账第二步(16/18), Q3 手搓清零记档三条。
 > 基线时间: 2026-10-12 09:13

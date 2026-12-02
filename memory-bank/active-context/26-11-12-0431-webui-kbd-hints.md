@@ -3,7 +3,7 @@
 > 摘要: webui 键帽提示专题全程: 计划入库(grilling D1-D12) → S1-S6 实施完成(五笔提交 3df2c3b9..e544bfd2, 全量全绿见 kb.baseline, 四皮肤真机截图目检过) → 收尾回写/入池 2/坑档 2/计划收口; 档案结档 Done
 > 最后活动: 2026-11-13 04:47
 
-**Refs:** memory-bank/tasks/26-11-12-webui-kbd-hints.md
+**Refs:** memory-bank/tasks/26-11-12-0523-webui-kbd-hints.md
 
 **R0(2026-11-12 04:31):** 快捷键现场提示计划入库: grilling 两轮拍板 D1-D12 + 计划 26-11-12-0344(Open) + 分批评审 3 轮 10 发现全修零 actionable + 坑档 subagent-survey-fact-verify 立档; S1-S6 等显式开工
 

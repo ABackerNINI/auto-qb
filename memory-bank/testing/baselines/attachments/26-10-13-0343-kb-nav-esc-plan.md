@@ -11,7 +11,7 @@
 
 ## 本波改动面
 
-- 新增: `memory-bank/plans/26-10-13-0324-plan-kb-nav-esc.html` (doc-status Open) · `memory-bank/tasks/26-10-13-memory-bank-kb-nav-esc.md` (Open) · 基线切片 (本份).
+- 新增: `memory-bank/plans/26-10-13-0324-plan-kb-nav-esc.html` (doc-status Open) · `memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md` (Open) · 基线切片 (本份).
 - 回写: `memory-bank/activeContext/26-10-04-0952-kb-nav-page.md` (第十六跟进轮) · `memory-bank/pitfalls/web-ui/overlays.md` (全屏遮罩 dismiss 条 + Refs 合并) · `kb.index` 21 生成物重建.
 - 代码零改动 —— 实施 (nav_page.html 链 + 守阵 +4) 待拍板四拍点, 属子任务 3.
 

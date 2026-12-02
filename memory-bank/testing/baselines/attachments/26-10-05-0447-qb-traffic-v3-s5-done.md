@@ -9,9 +9,9 @@
 > 实测数字全部由单测/临时目录构造采集, 未触生产数据目录(auto-qb-data/)与 config.yml。
 
 > 基线时间: 2026-10-05 04:47
-> 档案: memory-bank/tasks/26-10-04-backend-qb-traffic-storage-v3.md (S5)
+> 档案: memory-bank/tasks/26-10-04-2019-backend-qb-traffic-storage-v3.md (S5)
 
-**Refs:** memory-bank/tasks/26-10-04-backend-qb-traffic-storage-v3.md · memory-bank/plans/26-10-04-1957-plan-qb-traffic-storage-v3.html
+**Refs:** memory-bank/tasks/26-10-04-2019-backend-qb-traffic-storage-v3.md · memory-bank/plans/26-10-04-1957-plan-qb-traffic-storage-v3.html
 
 - 分支: feature/qb-traffic-v3 @ c20e51c0 (+ 本轮未提交改动: core/traffic_store.py /
   core/traffic_grid.py / core/modules/traffic_sample_mod.py / tests/test_traffic_store.py /

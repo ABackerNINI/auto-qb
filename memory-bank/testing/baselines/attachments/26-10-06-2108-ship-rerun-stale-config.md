@@ -7,7 +7,7 @@
 > STOP 复检)。零 `src/` 改动 —— 改动全在 `.commands/my-commit-flow/` 与 `memory-bank/`(两者都不在
 > `testpaths`), 故 `test.full` 数字与上一条**逐位相同**。基线时间: 2026-10-06 21:08
 
-**Refs:** memory-bank/tasks/26-10-06-ship-rerun-stale-config.md
+**Refs:** memory-bank/tasks/26-10-06-0153-ship-rerun-stale-config.md
 
 - 分支: develop @ **b56520ed**(开工 `commands run my-commit-flow.sync` = `已同步 b56520ed`;
   本轮改动测量时尚未提交)

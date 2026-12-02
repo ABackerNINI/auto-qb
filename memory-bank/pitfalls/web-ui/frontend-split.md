@@ -3,7 +3,7 @@
 > 摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
 > 触发: 改守阵, 找模板内容, 加断言, 两套 UI 差异, 拆分, 聚合读法, 差异口, ui-diff, 根选项, app.mixin, hub-field, boot.js, 冒烟等价, 搬迁方法体, 拆文件守阵假红, v-if 链跨分片, 新分区, settings.html 上限, 默认值梯, cfgDefaultScalar, cfgDefaultForFields, cfgDefaultForPlugin, 新增条目初值
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md
 
 ### 找模板/CSS/JS 内容: 一律读「聚合」, 别单读拆分前的文件
 
@@ -20,7 +20,7 @@
 ### 三份 shell 内联段(sprite / #app+login) parity 守阵
 
 - **触发**: 改任一 `src/auto_qb/webui/static/<ui>/index.html` 的图标 sprite 段(加/改图标)或登录遮罩段(`#app` + `login-mask`)。
-- **判别**: 三 shell 除 head 资源清单外逐字同约 87.5%(manifest 74 行 / sprite 80 行 / `#app`+login 31 行), 但是**三份物理拷贝** —— 漏改一份的表现是"某皮肤下该图标空白且无任何报错"(登录遮罩则是首屏第一眼、在任何 JS 之前渲染的块)。合并唯一路径是后端渲染时注入, 会让 `index.html` 失去"可直接静态打开"的能力(测试亦直接读盘), 属**能力回退** —— 定案是"不合并, 补齐守阵"(R23-C, 台账 `tasks/26-10-20-frontend-dup-code-audit.md`)。
+- **判别**: 三 shell 除 head 资源清单外逐字同约 87.5%(manifest 74 行 / sprite 80 行 / `#app`+login 31 行), 但是**三份物理拷贝** —— 漏改一份的表现是"某皮肤下该图标空白且无任何报错"(登录遮罩则是首屏第一眼、在任何 JS 之前渲染的块)。合并唯一路径是后端渲染时注入, 会让 `index.html` 失去"可直接静态打开"的能力(测试亦直接读盘), 属**能力回退** —— 定案是"不合并, 补齐守阵"(R23-C, 台账 `tasks/26-10-20-2257-frontend-dup-code-audit.md`)。
 - **处置**: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
 
 ### schema→默认值梯单点(cfgDefaultScalar / cfgDefaultForFields / cfgDefaultForPlugin)

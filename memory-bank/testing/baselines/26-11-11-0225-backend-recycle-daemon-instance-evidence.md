@@ -2,7 +2,7 @@
 
 > 摘要: recycle daemon 实例级证据链四波实装+真机 P7 收口实测: 5939 passed, 2 skipped (173.75s), 覆盖率 99% (26638 stmts / 50 miss)
 > 基线时间: 2026-11-11 02:25
-**Refs:** memory-bank/issues/26-11-07-0528-feat-recycle-daemon-roster-machine-wide.html, memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/tasks/26-11-10-backend-recycle-daemon-instance-evidence.md, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md
+**Refs:** memory-bank/issues/26-11-07-0528-feat-recycle-daemon-roster-machine-wide.html, memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/tasks/26-11-10-0345-backend-recycle-daemon-instance-evidence.md, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md
 
 ## 验收数字
 

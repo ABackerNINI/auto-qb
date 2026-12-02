@@ -29,4 +29,4 @@
 - 文档: `memory-bank/config-reference/keys.md`(新段)+ 计划 HTML(§04 R0 增 S6 行 + 改版记录)
 - 坑档: `memory-bank/pitfalls/testing/single-file-coverage-gate.md` 复发+1(红验 harness 裸跑单文件被覆盖率闸假红)+ `pitfalls/web-ui/frontend-split.md` 新增(设置页 v-if 链跨分片 + settings.html 近 400 行上限)
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html

@@ -1,10 +1,10 @@
 # 2783 —— 修 issue 26-10-08-0758(mutants.status 在 WSL 下恒报 mutmut=no)基线
 
 > 摘要: 修 `mutants.status` 在 WSL 下的失真 —— 本机 WSL 登录壳实为 zsh, `cd` 只改真实 cwd 而 `$PWD` / `$()` 子壳仍按「启动目录」解析相对路径, 四条回显全错(`mutmut` 恒报 no / `mutants` 报空 / `head` 读到主仓而非镜像)。把回显改成 `cd {mq} && <直接命令>` 直连形态(与 `cmd_run` 一致), 并给末行 `only_mutate` 加 fallback。**零 `src/`、零 `tests/` 改动**(只动 `.commands/mutants/scripts/mutants.py` 与文档)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-08 09:58
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## test.full 实测
 

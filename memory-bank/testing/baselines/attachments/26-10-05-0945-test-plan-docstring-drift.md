@@ -4,7 +4,7 @@
 > 逐条裁决后改名/合并 15 条 · 删除 5 条 · 跨文件指针修正 1 条, 另补登 2 条漏登。**只改 docstring, `src/` 与用例体零改动**, 故用例数与本笔无关地只受既有分支影响。
 > 基线时间: 2026-10-05 09:45
 
-**Refs:** memory-bank/tasks/26-10-05-test-plan-docstring-drift.md, memory-bank/activeContext/26-10-05-0945-test-plan-docstring-drift.md
+**Refs:** memory-bank/tasks/26-10-05-0951-test-plan-docstring-drift.md, memory-bank/activeContext/26-10-05-0945-test-plan-docstring-drift.md
 
 - 分支: develop @ ef93db56(工作树含本轮改动: 11 份 tests/*.py 头部 docstring + issue 状态回填 + 切片/档案)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)
@@ -13,7 +13,7 @@
 - 相对上一条基线 (26-10-05-0947: 2589 passed + 4 skipped / 36.73s / 99%): passed **+14** /
   语句 +29 / 分支 +12 / partial +1。**+14 与本笔无关** —— 上基线记于 `86441e54`, 该提交之后
   并入的分支新增 `def test_*` **14 条 / 删除 0 条**(实测 `git diff 86441e54..HEAD -- tests/`),
-  即 HR 稳态降频分支的 S1 5 + S3 3 + S4 6(档案 [26-10-05-backend-hr-steady-throttle](../../tasks/26-10-05-backend-hr-steady-throttle.md))。
+  即 HR 稳态降频分支的 S1 5 + S3 3 + S4 6(档案 [26-10-05-backend-hr-steady-throttle](../../tasks/26-10-05-0909-backend-hr-steady-throttle.md))。
   **本笔只改 11 份测试文件头部 docstring, 零用例增删, 故 passed / skip / 语句 三组对本笔零增量。**
 - 耗时 40.2~45.1s 落在近几条切片 36.7~51.8s 的噪声带内, 非回归。
 - 靶向验证(非计时): 幽灵扫描脚本比对 79 份带清单文件的「清单条目 vs AST `def test_*`」——

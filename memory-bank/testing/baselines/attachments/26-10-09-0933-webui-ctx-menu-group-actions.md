@@ -1,10 +1,10 @@
 # 2825 —— 单组右键菜单补齐(与多选批量菜单同项集)
 
 > 摘要: 辅种页单组右键菜单补齐实施轮收尾基线。单组菜单(`v-else`)此前只有 开始/暂停/汇报 + 打开文件夹/流量图/删除, 而多选批量菜单(`menu.multi`)还有 重新校验/跳检/限速/移动/标签分类/导出 —— 本轮把单组分支按批量菜单同序同图标补齐, 目标 = 该组全部成员, 下游复用多选链路。
-> 档案: memory-bank/tasks/26-10-09-webui-ctx-menu-group-actions.md
+> 档案: memory-bank/tasks/26-10-09-0940-webui-ctx-menu-group-actions.md
 > 基线时间: 2026-10-09 09:33
 
-**Refs:** memory-bank/tasks/26-10-09-webui-ctx-menu-group-actions.md
+**Refs:** memory-bank/tasks/26-10-09-0940-webui-ctx-menu-group-actions.md
 
 ## test.full 实测
 

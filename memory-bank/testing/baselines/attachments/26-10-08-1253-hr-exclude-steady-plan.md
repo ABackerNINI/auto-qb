@@ -1,10 +1,10 @@
 # 2813 —— HR 排除方案 B 实施计划入库 (计划 26-10-08-1249)
 
 > 摘要: 「HR 排除落到取数侧 (方案 B)」实施计划入库轮收尾基线。本轮**零代码改动** —— 新增计划 HTML + 报告 §11 后记 + 认领链三向闭环 (计划 ↔ 报告 ↔ 档案), 全量套件与文档守卫复跑全绿。数字与上一条同 (未动 `src/`/`tests/`)。
-> 档案: memory-bank/tasks/26-10-08-backend-hr-exclude-steady.md
+> 档案: memory-bank/tasks/26-10-08-1602-backend-hr-exclude-steady.md
 > 基线时间: 2026-10-08 12:53
 
-**Refs:** memory-bank/tasks/26-10-08-backend-hr-exclude-steady.md
+**Refs:** memory-bank/tasks/26-10-08-1602-backend-hr-exclude-steady.md
 
 ## test.full 实测
 

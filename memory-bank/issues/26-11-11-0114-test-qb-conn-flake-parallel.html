@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-11-11-0114">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="qb-conn-flake-parallel">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-11-test-fake-server-exclusive-bind.md, memory-bank/pitfalls/testing/fake-server-reuse-bind.md, memory-bank/testing/baselines/26-11-11-0314-bind-guard-fake-server-exclusive.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-11-0324-test-fake-server-exclusive-bind.md, memory-bank/pitfalls/testing/fake-server-reuse-bind.md, memory-bank/testing/baselines/26-11-11-0314-bind-guard-fake-server-exclusive.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="test.quick 并发下偶发回环连接瞬断致用例红">
@@ -152,7 +152,7 @@ FAILED tests/test_legacy_review4_scripts.py::test_qb_capture_dry_true_zero_reque
   <h3>复验</h3>
   <p>复验: 2026-11-11 修复轮 —— 症状 1 的触发面实证成立(tests/ 三处裸 <code>ThreadingHTTPServer</code> 实例化, 全带 SO_REUSEADDR); 症状 2 无报错原文, 未复现(当日两轮全量 + 修复后多轮全量均绿), 见 §05 根因的诚实留痕。</p>
   <h3>修复后补充</h3>
-  <p><strong>实际修法</strong>(2026-11-11, 档案 <a href="../tasks/26-11-11-test-fake-server-exclusive-bind.md">26-11-11-test-fake-server-exclusive-bind</a>): 消触发面而非 retry —— 端口单点 <code>tests/_test_ports.py</code> 新增 <code>http_server()</code>(<code>_ExclusiveHTTPServer</code>: <code>allow_reuse_address=False</code> 独占 bind + <code>server_bind</code> 跳过 getfqdn 启动期零 DNS + <code>request_queue_size=128</code>, 两项口径逐字对齐生产 <code>_EndpointServer</code>); 三处假服改走单点(<code>tests/helpers.py</code> FakeQB / <code>tests/test_tool_client.py</code> / <code>tests/test_legacy_review4_scripts.py</code>); <code>tests/test_free_port.py</code> 加行为守阵 + 散落守卫(tests/ 下禁裸 ThreadingHTTPServer 直建, 豁免 bind 扫描器夹具的字面量测试数据)。领域结论沉淀 <code>pitfalls/testing/fake-server-reuse-bind.md</code>。</p>
+  <p><strong>实际修法</strong>(2026-11-11, 档案 <a href="../tasks/26-11-11-0324-test-fake-server-exclusive-bind.md">26-11-11-test-fake-server-exclusive-bind</a>): 消触发面而非 retry —— 端口单点 <code>tests/_test_ports.py</code> 新增 <code>http_server()</code>(<code>_ExclusiveHTTPServer</code>: <code>allow_reuse_address=False</code> 独占 bind + <code>server_bind</code> 跳过 getfqdn 启动期零 DNS + <code>request_queue_size=128</code>, 两项口径逐字对齐生产 <code>_EndpointServer</code>); 三处假服改走单点(<code>tests/helpers.py</code> FakeQB / <code>tests/test_tool_client.py</code> / <code>tests/test_legacy_review4_scripts.py</code>); <code>tests/test_free_port.py</code> 加行为守阵 + 散落守卫(tests/ 下禁裸 ThreadingHTTPServer 直建, 豁免 bind 扫描器夹具的字面量测试数据)。领域结论沉淀 <code>pitfalls/testing/fake-server-reuse-bind.md</code>。</p>
   <p><strong>验证方式与数字</strong>: 锚点文件单跑全绿(含新守阵 2 条) + <code>test.quick</code> 全量多轮全绿; 数字只写基线切片(随本批入库, 见 <code>commands run kb.baseline</code>), 本报告不手抄。分批评审 3 轮(全能档单派): blocker 1(守卫误伤 bind 扫描器夹具字面量)当场修 + nit 1(守卫自豁免盲区)当场修, 轮 3 零 actionable。</p>
 </section>
 

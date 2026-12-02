@@ -1,10 +1,10 @@
 # 2850 —— 折线断裂专题状态闭合(纯文档轮)
 
-> 摘要: 用户确认 [26-10-04-webui-qb-traffic-line-breaks](../../tasks/26-10-04-webui-qb-traffic-line-breaks.md) 专题「应已完成」, 复核代码与 v3 存储档案后把该档案 Status Open→Done。确认结论: 取证报告 26-10-04-1639 的根因 A1-A4 已由 v3 存储专题 26-10-04-backend-qb-traffic-storage-v3 吸收闭合 —— A1 节拍量化由写侧实测 dt 吸收 / A2 读侧桶宽改按有效 dt 逐记录计算(伪断线根因在格式层面消除) / A3 `_apply_interval` 每轮回写 task.interval(热重载联动) / A4 前端轮询下界 1500ms; S6 另追修 1.5s 小数秒档被整数秒口径静默抬到 2s。**本轮零代码改动** —— 只改 3 份 md(两档案 + activeContext 切片)并重跑 kb.index, 故数字为当前代码态真值。
-> 档案: memory-bank/tasks/26-10-04-webui-qb-traffic-line-breaks.md
+> 摘要: 用户确认 [26-10-04-webui-qb-traffic-line-breaks](../../tasks/26-10-04-1645-webui-qb-traffic-line-breaks.md) 专题「应已完成」, 复核代码与 v3 存储档案后把该档案 Status Open→Done。确认结论: 取证报告 26-10-04-1639 的根因 A1-A4 已由 v3 存储专题 26-10-04-backend-qb-traffic-storage-v3 吸收闭合 —— A1 节拍量化由写侧实测 dt 吸收 / A2 读侧桶宽改按有效 dt 逐记录计算(伪断线根因在格式层面消除) / A3 `_apply_interval` 每轮回写 task.interval(热重载联动) / A4 前端轮询下界 1500ms; S6 另追修 1.5s 小数秒档被整数秒口径静默抬到 2s。**本轮零代码改动** —— 只改 3 份 md(两档案 + activeContext 切片)并重跑 kb.index, 故数字为当前代码态真值。
+> 档案: memory-bank/tasks/26-10-04-1645-webui-qb-traffic-line-breaks.md
 > 基线时间: 2026-10-09 14:57
 
-**Refs:** memory-bank/tasks/26-10-04-webui-qb-traffic-line-breaks.md
+**Refs:** memory-bank/tasks/26-10-04-1645-webui-qb-traffic-line-breaks.md
 
 ## test.full 实测
 

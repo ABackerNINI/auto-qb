@@ -6,7 +6,7 @@
 > 真正被本轮影响的面是包内脚本测试(`testpaths` 之外的 `test.pkg`): 新增 15 条守阵。
 > 基线时间: 2026-10-06 18:18
 
-**Refs:** memory-bank/tasks/26-10-06-commands-git-retry-timeout.md, memory-bank/activeContext/26-10-06-1818-commands-git-retry-timeout.md
+**Refs:** memory-bank/tasks/26-10-06-1823-commands-git-retry-timeout.md, memory-bank/activeContext/26-10-06-1818-commands-git-retry-timeout.md
 
 - 分支: develop @ **779cf088**(开工 `commands run my-commit-flow.sync` 快进 `ec53fda0→779cf088`, 远端领先 12 笔;
   工作树含本轮 `.commands/my-commit-flow/` 与文档改动, **未提交**)
@@ -33,6 +33,6 @@
 - 改动面(全部在 `.commands/my-commit-flow/` 与知识库; 无 `src/` 无 `tests/` 改动):
   `scripts/{_pipeline,_ship_config,push,sync,commit,test_pipeline}.py` · `README.md` ·
   `references/{pipeline,config}.md` · `ship/config.toml` ·
-  `memory-bank/{pitfalls/git/push.md, pitfalls/git/_index.md, tasks/26-10-06-commands-git-retry-timeout.md,
+  `memory-bank/{pitfalls/git/push.md, pitfalls/git/_index.md, tasks/26-10-06-1823-commands-git-retry-timeout.md,
   activeContext/26-10-06-1818-commands-git-retry-timeout.md, testing/baselines/26-10-06-1818-commands-git-retry-timeout.md,
   testing/baseline.md}`。

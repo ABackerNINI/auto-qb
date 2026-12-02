@@ -108,7 +108,7 @@ footer a { color: var(--dim); }
     <div class="item"><div class="k">专题</div><div class="v">hot-reload-simplify</div></div>
     <div class="item"><div class="k">Refs</div><div class="v"><a href="26-09-22-1857-hot-reload-l2-state-rollback-fix-plan.html">L2 回滚修复计划</a></div></div>
   </div>
-  <div class="note"><p><b>已被吸收 (Superseded, 2026-09-30)</b>: 本计划推荐的方向一「统一挂载口」随 26-09-30-1819「QbManager 内核化重构」拍板执行 —— 其模块契约的 apply 语义(每模块无条件 apply + 自判整段短路)整体吸收本方案, W1-W4 波次映射进该计划 P1/P2/P5。执行进度看 tasks/26-09-30-backend-kernel-module-refactor.md, 本件保留作调研依据, 不再单独排期。</p></div>
+  <div class="note"><p><b>已被吸收 (Superseded, 2026-09-30)</b>: 本计划推荐的方向一「统一挂载口」随 26-09-30-1819「QbManager 内核化重构」拍板执行 —— 其模块契约的 apply 语义(每模块无条件 apply + 自判整段短路)整体吸收本方案, W1-W4 波次映射进该计划 P1/P2/P5。执行进度看 tasks/26-09-30-1928-backend-kernel-module-refactor.md, 本件保留作调研依据, 不再单独排期。</p></div>
 </header>
 
 <section id="s1">
@@ -264,7 +264,7 @@ footer a { color: var(--dim); }
 </section>
 
 <footer>
-  <p>依据: 2026-09-30 分析轮 (机制全景与四失效族定位) · 同专题前案 26-09-22-1857 (L2 回滚修复) · 坑档 pitfalls/backend/hot-reload-held-config.md · tasks/26-09-29-backend-hr-hot-apply.md。</p>
+  <p>依据: 2026-09-30 分析轮 (机制全景与四失效族定位) · 同专题前案 26-09-22-1857 (L2 回滚修复) · 坑档 pitfalls/backend/hot-reload-held-config.md · tasks/26-09-29-0712-backend-hr-hot-apply.md。</p>
   <p style="margin-top:8px">调研来源: <a href="https://nginx.org/en/docs/control.html">nginx — Controlling nginx (SIGHUP reload)</a> · <a href="https://docs.spring.io/spring-cloud-config/reference/">Spring Cloud Config Reference (@RefreshScope)</a> · <a href="https://dynaconf.com/advanced/">Dynaconf Advanced Usage</a> · <a href="https://oneuptime.com/blog/post/2026-01-22-config-hot-reload-python/view">OneUptime — Config Hot Reload in Python (2026-01)</a> · <a href="https://softwareengineering.stackexchange.com/questions/456812">SE — Reload configuration without restart</a>。</p>
   <p style="margin-top:8px">doc-topic hot-reload-simplify · 状态 Superseded(2026-09-30 被吸收) · 方向一协议并入 kernel-module-refactor 执行。</p>
 </footer>

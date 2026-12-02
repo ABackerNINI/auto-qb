@@ -16,4 +16,4 @@
 - **判别**: ship.commit 判红「声明 N 行 ≠ 实算 M 行」且 M 远小于 pack 的 diff 统计 —— 锚点偏宽, 把已入库的入池/记账提交也滚进了批次。
 - **处置**: 不手猜 —— review.pack 的基线取最近一条带 `Review:` **或** `Review-Skip:` 的提交(grep 模式写 `'Review-Skip:|^Review:'`), 或直接以闸门实算为准重跑 pack 换基哈希; 派遣评审时把滚入的已评提交在提示里声明清楚。
 
-**Refs:** memory-bank/tasks/26-11-09-rule-issue-fix-batch.md
+**Refs:** memory-bank/tasks/26-11-09-0352-rule-issue-fix-batch.md

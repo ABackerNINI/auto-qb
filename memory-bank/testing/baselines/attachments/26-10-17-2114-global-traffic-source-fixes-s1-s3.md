@@ -2,7 +2,7 @@
 
 > 摘要: Phase 1 S1–S3 实施完成：顶层 traffic_source.enabled 总开关契约 + 取数闸门与 off 快照 + gtm POST /shutdown 与 auto-qb 代理
 > 基线时间: 2026-10-17 21:14
-**Refs:** memory-bank/tasks/26-10-17-webui-traffic-source-fixes.md, memory-bank/plans/26-10-17-1737-plan-global-traffic-source-integration-fixes.html
+**Refs:** memory-bank/tasks/26-10-17-1935-webui-traffic-source-fixes.md, memory-bank/plans/26-10-17-1737-plan-global-traffic-source-integration-fixes.html
 
 ## 验收数字
 

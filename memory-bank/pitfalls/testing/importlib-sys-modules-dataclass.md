@@ -2,7 +2,7 @@
 
 > 摘要: importlib 就地加载 future-annotations dataclass 模块, 不先注册 sys.modules 会在 3.13 上炸 NoneType
 > 触发: importlib, spec_from_file_location, exec_module, sys.modules, dataclass, NoneType, 3.13, 就地加载, 守阵加载引擎, find_skill_dir
-**Refs:** memory-bank/tasks/26-11-01-test-commit-gate.md
+**Refs:** memory-bank/tasks/26-11-01-2015-test-commit-gate.md
 
 ### 守阵用 importlib 就地加载引擎配置模块, 不先注册 sys.modules → 3.13 dataclass 注解求值期炸 NoneType
 

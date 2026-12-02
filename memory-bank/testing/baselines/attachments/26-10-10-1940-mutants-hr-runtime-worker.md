@@ -1,10 +1,10 @@
 # 3016 —— hr/ 运行时与取数线程变异守阵(runtime / worker / fetcher / events / adapters / log)基线
 
 > 摘要: 认领 `issues/26-10-10-1108-test-hr-mutation-runtime-worker.html`(hr 首轮变异审计里 runtime 133 + worker 126 + fetcher 39 + events 41 + adapters 44 + log 3 的存活, 另含 runtime 12 / adapters 2 条 `no tests`)。**六个文件一次做全**: 逐条读带 diff 的存活清单三分类 → 补 **96 新守阵**(含**新建 `tests/test_hr_events.py`**)→ 红验按文件逐条同构变异复验 → S6 同池逐文件复跑。红验 **366/400 KILLED**(余 34 条逐条判等价 + 1 条假存活)。S6 对 R14 **逐文件存活对差 386 → 34**(净 **−352**)。**零 `src/` 改动**; **issue 置 `Done`**(六文件全覆盖)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-10 19:40
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-runtime-worker.html
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-runtime-worker.html
 
 ## 变异面实测(S6 复跑, 逐文件)
 

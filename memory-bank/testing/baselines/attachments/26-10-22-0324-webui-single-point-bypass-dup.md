@@ -3,7 +3,7 @@
 > 摘要: 前端单点已存在但被绕过 7 族收敛(全部改调既有单点)后全量基线
 > 基线时间: 2026-10-22 03:24
 
-**Refs:** memory-bank/tasks/26-10-22-webui-single-point-bypass-dup.md
+**Refs:** memory-bank/tasks/26-10-22-0338-webui-single-point-bypass-dup.md
 
 ## 验收数字
 

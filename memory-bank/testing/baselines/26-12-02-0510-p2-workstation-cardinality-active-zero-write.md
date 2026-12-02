@@ -2,7 +2,7 @@
 
 > 摘要: P2 改造全量复核 —— 机器区 task 与 plan/issue 双向认领基数守卫；kb.active 纯扫描现算时间流（含 Done、零写入、存量切片冻结只读）；kb.wrap 只写 task 事件不再建切片。三轮评审过检 7 条全修，终轮正确/安全/测试缺口三面零发现。
 > 基线时间: 2026-12-02 05:10
-**Refs:** memory-bank/tasks/26-12-01-memory-bank-kb-workstation-state-machine.md
+**Refs:** memory-bank/tasks/26-12-01-2304-memory-bank-kb-workstation-state-machine.md
 
 ## 验收数字
 

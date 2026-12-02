@@ -7,7 +7,7 @@
 > S5 收尾红验抽查(摘 G8→T17 红 / 摘 :disabled 绑定→T23 红)复证守阵活着。
 > 基线时间: 2026-10-05 07:37
 
-**Refs:** memory-bank/tasks/26-10-05-webui-danger-guards.md, memory-bank/issues/26-10-05-0254-feat-webui-recheck-confirm.html, memory-bank/issues/26-10-05-0254-feat-webui-skip-check-preconditions.html
+**Refs:** memory-bank/tasks/26-10-05-0416-webui-danger-guards.md, memory-bank/issues/26-10-05-0254-feat-webui-recheck-confirm.html, memory-bank/issues/26-10-05-0254-feat-webui-skip-check-preconditions.html
 
 - 分支: webui-danger-guards @ bd532d26(六笔实施提交 bcc2bce2/09683720/7d9595a7/0ff19787/51e30393/bd532d26; 树净, 红验探针已全部恢复)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

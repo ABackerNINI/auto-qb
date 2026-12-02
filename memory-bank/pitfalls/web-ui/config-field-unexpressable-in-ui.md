@@ -10,4 +10,4 @@
 - **处置**: 三段走 —— ① `schema/fields.py` 用 `Field.hidden`(键留在契约里, 只是不进渲染; 别拿它表达"改了风险大", 那是 `risk` 的职责); ② 前端单点在 `config_editor.js::cfgFlatten` 的 `if (f.hidden) continue`(两套 UI 同源于此函数, 漏这条 skip = 字段照样渲染); ③ 顺手把容器类控件的"清空 = 删键"补齐(同文件 `toggleKey` 与 `cfgItemRemove` 必须同口径: `list.length ? cfgSetPath : cfgDelPath`)。
 - **守阵**: `tests/unit/test_config_schema.py::test_notify_channels_hidden_from_ui_but_kept_in_contract`(schema 保留该键且打 hidden / hidden 声明面恰好一处 / KNOWN_NOTIFY_KEYS 仍有该键 / 校验仍接受 platform 条目且仍拒绝空列表);`tests/unit/test_webui_static_dom_page_layout.py::test_frontend_flatten_skips_hidden_fields` 与 `::test_frontend_keyed_list_toggle_deletes_key_when_emptied`(后者钉 toggleKey 的 `cfgSetPath` 必须挂长度守卫)。
 
-**Refs:** memory-bank/tasks/26-10-10-webui-notify-channels-hidden.md
+**Refs:** memory-bank/tasks/26-10-10-1003-webui-notify-channels-hidden.md

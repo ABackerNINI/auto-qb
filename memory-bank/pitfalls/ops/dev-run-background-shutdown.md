@@ -2,7 +2,7 @@
 
 > 摘要: 经 `commands run dev.run` 后台(run_in_background)起的 auto-qb 实例, agent 从外部**没有优雅停机路径**: ①CTRL_C_EVENT 广播无效(后台任务链整树继承「忽略 Ctrl+C」旗标); ②组定向 CTRL_C 无效(产品非进程组长, 新组默认禁 CTRL_C); ③CTRL_BREAK 广播可达但默认致命(CPython 对 SIGBREAK 无 handler → 0xC000013A 控制台级硬终止, SIGTERM→KeyboardInterrupt 优雅路径不经过); Windows os.kill(SIGTERM)=TerminateProcess 同样不通。只能硬停(丢 ≤state_save_interval 状态窗口)或前台控制台 Ctrl+C。
 > 触发: dev.run, 后台实例, 优雅停机, CTRL_C_EVENT, CTRL_BREAK, 0xC000013A, GenerateConsoleCtrlEvent, SIGTERM, os.kill, 停机, 硬停, run_in_background, TaskStop
-**Refs:** memory-bank/tasks/26-11-11-webui-group-hash-ref.md (R1 坑4, 2026-11-11)
+**Refs:** memory-bank/tasks/26-11-11-0722-webui-group-hash-ref.md (R1 坑4, 2026-11-11)
 
 - **触发**: agent 经 `commands run dev.run` 挂后台起真机实例, 验证/测量完要从外部停它, 想走产品自己的优雅退出(SIGTERM→KeyboardInterrupt→落盘)。
 - **判别/实测三路(Windows, 各自为什么堵)**: ①`CTRL_C_EVENT` 广播无效 —— 后台任务链(cmd→uv→python)整树继承「忽略 Ctrl+C」旗标(SetConsoleCtrlHandler(NULL,TRUE) 可继承, 只豁免 CTRL_C); ②组定向 CTRL_C(`GenerateConsoleCtrlEvent(0, pid)`)无效 —— 产品非进程组长, 新组 CREATE_NEW_PROCESS_GROUP 默认禁 CTRL_C 同样绕不开; ③`CTRL_BREAK` 广播**可达但默认致命** —— CPython 对 SIGBREAK 无 handler → 0xC000013A 控制台级终止, 产品的优雅路径根本不经过; Windows `os.kill(SIGTERM)`=TerminateProcess 同样不通。实测两次均硬停。

@@ -11,4 +11,4 @@
 - **守阵**: 补两侧一致性守阵 —— 判据命中的对象: ①不出现在 B 侧的产出集里; ②A 侧的既有能力 (命中识别 / 展示) 不被静默削弱; ③判据为空时行为零变化 (零静默变更)。本仓落地(计划 26-10-08-1249 方案 B): `tests/unit/test_hr_service_misc.py::test_build_objects_skips_hr_excluded_anchor`(①) · `::test_hr_excluded_anchor_does_not_break_idle`(①的行为面, 红验) · `::test_excluded_anchor_still_counts_as_local_hit`(②, 设计锁) · `tests/unit/test_torrents_model.py::test_record_hr_anchor_carries_excluded_flag`(判据是否真的带过边界 —— **只断言「判据函数返回 True」等于没测**)。
 - **复发**: 1 (2026-10-08 首记; 用户实报前无路由命中 —— 本坑此前未立档)。
 
-**Refs:** memory-bank/tasks/26-10-08-backend-hr-exclude-steady.md
+**Refs:** memory-bank/tasks/26-10-08-1602-backend-hr-exclude-steady.md

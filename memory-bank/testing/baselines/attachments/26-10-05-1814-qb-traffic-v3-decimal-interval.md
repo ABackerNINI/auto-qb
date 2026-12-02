@@ -8,7 +8,7 @@
 > 兼容性 = 纯放宽(旧整秒文件是小数子集, 零迁移)。
 > 基线时间: 2026-10-05 18:14
 
-**Refs:** memory-bank/tasks/26-10-04-backend-qb-traffic-storage-v3.md
+**Refs:** memory-bank/tasks/26-10-04-2019-backend-qb-traffic-storage-v3.md
 
 - 分支: develop @ c2ba6054 + 工作区改动(未提交, 等提交指令)
 - 命令: `commands run test.full`(Windows)

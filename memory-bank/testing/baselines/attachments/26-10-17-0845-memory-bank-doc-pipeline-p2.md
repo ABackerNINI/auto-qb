@@ -23,7 +23,7 @@
 ## 未动(范围守恒)
 
 - P3(收尾与二期族: pitfall/report/baseline/progress 模板、doc-forms「创建/更新方式」节、根 AGENTS.md 两行路由、README 细路由、SKILL.md DoD 措辞)——计划 §07 后续行, 本轮不动
-- 任务档案 `tasks/2026-10-17-memory-bank-doc-pipeline.md` 仍未建(§08 立档注记: 新建文件待用户显式确认, 确认后随本专题入库)
+- 任务档案 `tasks/2026-10-17-1014-memory-bank-doc-pipeline.md` 仍未建(§08 立档注记: 新建文件待用户显式确认, 确认后随本专题入库)
 - 提交按用户显式指令**只提交本地**(`ship.commit --no-push`; 覆盖「提交=commit+push 一次走完」的默认)——当前特性分支无远端对应 = ship 死锁(见坑档 `pitfalls/git/unpushed-branch-sync.md`), 推送待用户终端 `push -u` 建立对应后另行 `ship.push`
 - cap 债务不变(切片 134>70; 26-10-15-0728 19,412; 26-10-16-0541 13,905): 存量, 不拦提交, 转告用户另开会话清理
 - MSYS2 heredoc 反斜杠吞转(P1 候选坑档, 触发词二期)仍未立档

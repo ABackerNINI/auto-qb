@@ -2,7 +2,7 @@
 
 > 摘要: R2 测试文件 move-only 拆分后全量基线
 > 基线时间: 2026-11-03 01:57
-**Refs:** memory-bank/tasks/26-11-03-test-big-file-split.md, memory-bank/plans/26-11-02-2342-plan-big-file-split.html
+**Refs:** memory-bank/tasks/26-11-03-0052-test-big-file-split.md, memory-bank/plans/26-11-02-2342-plan-big-file-split.html
 
 ## 验收数字
 

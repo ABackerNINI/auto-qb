@@ -2,7 +2,7 @@
 
 > 摘要: 前端 cfgNormalize* 与后端 compat 跨语言对拍守卫(issue 26-11-03-1120 test)
 > 基线时间: 2026-11-04 04:50
-**Refs:** memory-bank/tasks/26-11-04-test-webui-config-normalize-parity.md
+**Refs:** memory-bank/tasks/26-11-04-0644-test-webui-config-normalize-parity.md
 
 ## 验收数字
 

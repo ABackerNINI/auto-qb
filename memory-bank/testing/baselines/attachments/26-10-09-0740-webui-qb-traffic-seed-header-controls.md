@@ -1,10 +1,10 @@
 # 2817 —— 修种子流量图档位/纵轴控件消失 (版式改只接了流量形态头部)
 
 > 摘要: 「种子流量图的时间档位与纵轴控件消失」修复轮收尾基线。改动: `shared/tpl/drawer.html` 种子形态头部补 `.qb-headctl` 控件组(门 = `qbCurScope === 'torrent'`), 三皮肤 `views.css` 补 `.qb-headctl` 版式(整体占满第二行); 守阵侧**只改写既有断言口径**(两头部控件组齐全 + 内层逐字同源 + 三皮肤 CSS 成对), 未新增测试函数。
-> 档案: memory-bank/tasks/26-10-09-webui-qb-traffic-seed-header-controls.md
+> 档案: memory-bank/tasks/26-10-09-0759-webui-qb-traffic-seed-header-controls.md
 > 基线时间: 2026-10-09 07:40
 
-**Refs:** memory-bank/tasks/26-10-09-webui-qb-traffic-seed-header-controls.md
+**Refs:** memory-bank/tasks/26-10-09-0759-webui-qb-traffic-seed-header-controls.md
 
 ## test.full 实测
 

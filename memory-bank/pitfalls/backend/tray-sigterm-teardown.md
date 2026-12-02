@@ -2,7 +2,7 @@
 
 > 摘要: 主线程阻塞在 GUI mainloop 时, 「raise KeyboardInterrupt」版信号 handler 的异常会跳过 mainloop 之后的收尾编排; 只要进程里还有非 daemon 线程(如 pystray run_detached), 进程退出就挂在 threading._shutdown 永不完成
 > 触发: 信号 handler, SIGTERM, KeyboardInterrupt, 托盘, mainloop, Tk, pystray, 非 daemon 线程, threading._shutdown, 进程不退出, 收尾被跳过, 退出挂死
-**Refs:** memory-bank/tasks/26-11-01-backend-tray-sigterm-quit.md
+**Refs:** memory-bank/tasks/26-11-01-0146-backend-tray-sigterm-quit.md
 
 ### 托盘模式 SIGTERM「handler 不生效」的真断点是收尾被异常跳过, 不是异常被吞
 

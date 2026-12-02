@@ -1,10 +1,10 @@
 # 3205 — 用户页速度数值下方多余暗色条: 行级微条 track 退役(07/08, 死字段一并)
 
-**Refs:** memory-bank/tasks/26-10-14-webui-peers-speed-track-removal.md
+**Refs:** memory-bank/tasks/26-10-14-1620-webui-peers-speed-track-removal.md
 
 > 摘要: 用户报「种子详情面板用户页四卡仪表/五区分组表中上传/下载速度数值下方有多余的暗色条, 移除」—— 根cause = 行级速度微条 track(.dt07-spd/.dt08-spd .track, 全宽 3px background --bg-sunken)里的填充 `<i>` 无任何 background(模板只置 inline width, 变体 CSS `.track i` 无 background)⇒ 填充恒透明, track 即全宽暗色条不论速度(对照卡 1 flowbar 里的 i 有 background, 行级微条是失填充形态). 修法按用户字「移除」= 整 track 退役: 四速度格删 track span + 两变体删 `.track` CSS 两规则 + 退役死字段 upBar/downBar 与 rowsFn maxUp/maxDown 满刻度求值(grep 无其它消费点) + 卡 1 tip 文案引用摘. 验证 = 真浏览器 DOM 探针两变体速度格零 track + 两截图 + e2e @fast 全绿 + 静态守阵 targeted 绿 + test.full 全绿.
 > 基线时间: 2026-10-14 16:15
-> 档案: memory-bank/tasks/26-10-14-webui-peers-speed-track-removal.md
+> 档案: memory-bank/tasks/26-10-14-1620-webui-peers-speed-track-removal.md
 
 ## 验收数字
 
@@ -20,7 +20,7 @@
 - 源(3 文件): tpl/xtpl-cells.html(dt07/dt08 upspeed/dlspeed 四格删 `<span class="track">`) · 07-peers-dashboard-tall.js(删 `.track` CSS 两规则 + rowOf 删 upBar/downBar + rowsFn 删 maxUp/maxDown 求值 + card1 tip 文案引用摘) · 08-peers-groups-low.js(同三件).
 - 测试: 零改 —— e2e 断走 `.dt07-spd` textContent(track 删不影响), 守阵 not 钉 track/upBar/downBar(grep 定案), 同轮绿即判据不放宽失.
 - 红验: 桩 harness 起, 真浏览器双击开抽屉→用户页签两变体 DOM 探针 `.dt07-spd .track`/`.dt08-spd .track` 零个 + 两截图(验收件); 失改形态(track 仍出)即探针必红 —— 探针现绿定改生效.
-- 文档: 本切片 · 任务档案 tasks/26-10-14-webui-peers-speed-track-removal.md · activeContext 切片 26-10-14-1615 · kb.index 重建.
+- 文档: 本切片 · 任务档案 tasks/26-10-14-1620-webui-peers-speed-track-removal.md · activeContext 切片 26-10-14-1615 · kb.index 重建.
 
 ## 已知偏差 / 移交
 

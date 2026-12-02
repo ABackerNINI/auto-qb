@@ -3,7 +3,7 @@
 > 摘要: `node -e <整段探针脚本>` 在 Windows 触顶 CreateProcess 32k 命令行上限(WinError 206 文件名或扩展名太长), 探针越长越接近实爆 —— 电池脚本改走 stdin(固定小 `-e` 包装器 + `input=探针`), argv 形状保持不变。
 > 触发: node 探针, node -e, WinError 206, 文件名或扩展名太长, CreateProcess, 命令行上限, node 电池, 测试探针, subprocess.run, 追加用例后突然全 battery 红
 
-**Refs:** memory-bank/tasks/26-11-21-webui-traffic-window-head-trim.md
+**Refs:** memory-bank/tasks/26-11-21-1727-webui-traffic-window-head-trim.md
 
 ### node 探针改走 stdin 包装器形态(2026-11-21)
 

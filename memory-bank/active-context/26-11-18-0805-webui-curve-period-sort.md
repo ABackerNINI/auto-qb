@@ -14,4 +14,4 @@
 - **D10 焦点安全设计**: `@input` 逐键写树不动 / `@change`(失焦/回车)提交时整段重排 / 提交后 blur 收口 —— v-for 下标 key 下逐键重排会让焦点行数据错写, 重排只挂提交时机。
 - **评审实锤教训两条**: ① `String()` 强转与 Python `str()` 不等价 —— 树内 period 为数组(如 `['DAY']`)时 `String(['DAY'])==='DAY'` 会误解析出 day 键, JS 必须 `typeof` 门拒非字符串; ② e2e 注入布局无甄别力(实现不接线也能绿), 首版返工加甄别面(blur 收口 + 非字符串守门子段)。
 
-**Refs:** memory-bank/tasks/26-11-18-webui-curve-period-sort.md
+**Refs:** memory-bank/tasks/26-11-18-0811-webui-curve-period-sort.md

@@ -3,7 +3,7 @@
 > 摘要: 计划 26-10-30-0049 的 rules 包首轮(整包单轮): 目标 `**/rules/*.py` · 16 文件定向池 → mutmut 报 **3400 变异 / 杀 2036 / 存活 1346 / 超时 18**(名义杀死率 **59.9%**)→ 逐条「apply 变异 → 跑池 → 还原」机器复测推翻工具判定: **伪存活 404 / 真存活 942 / 超时 18**, 实测杀死率 **71.8%**(工具低估 12 个点)→ 三分类 **真洞 284 / 等价 658 / 假存活 404** → 归并 **60 簇** → 补 **60 守阵**(A/B/C 三批, 逐簇红验全通过)→ 同目标同池复跑 → **284 条真洞逐条实测 KILLED 284 / 仍存活 0**, 守阵零缺口。**零 `src/` 改动**(纯补测 + 文档)。
 > 基线时间: 2026-10-30 05:49
 
-**Refs:** memory-bank/plans/26-10-30-0049-plan-mutation-audit.html, memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/tasks/attachments/26-10-30-rules-classification/, memory-bank/pitfalls/testing/mutmut-survived-verdict.md
+**Refs:** memory-bank/plans/26-10-30-0049-plan-mutation-audit.html, memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/tasks/attachments/26-10-30-rules-classification/, memory-bank/pitfalls/testing/mutmut-survived-verdict.md
 
 ## 变异面实测(首轮)
 
@@ -95,6 +95,6 @@
 | `memory-bank/tasks/attachments/26-10-30-rules-classification/` | 18 份三分类 md + `_clusters.md`(60 簇)+ 两份复测 tsv |
 | `memory-bank/testing/baselines/26-10-30-0549-mutants-rules.md` | 本切片 |
 | `memory-bank/pitfalls/testing/mutmut-survived-verdict.md` | 新坑档(mutmut 存活判定不可靠 + verify 在 Linux 全量套件上失效) |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | 追加本轮轮次行 |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | 追加本轮轮次行 |
 
 **未改**: `src/` 零改动(纯补测 + 文档)。

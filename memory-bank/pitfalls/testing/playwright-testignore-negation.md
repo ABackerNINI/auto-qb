@@ -3,7 +3,7 @@
 > 摘要: Playwright `testIgnore` 语义是「命中任一模式即忽略」, 负模式 `!xxx` 不是 "all except" 白名单 —— 会把被点名保留的文件一并吃掉(on 模式实测 `--list` = 0); 按维度隔离 spec 子集必须走 `testMatch` 白名单, 并用 `--list` 自证两态 spec 集。
 > 触发: playwright, testIgnore, 负模式, 否定写法, 白名单, all except, testMatch, spec 隔离, e2e 子集, 维度开关, E2E_BOOT_FIRST, boot-first, --list, spec 集自证, 隔离轮
 
-**Refs:** playwright.config.mjs, memory-bank/tasks/26-11-18-webui-boot-first-data.md
+**Refs:** playwright.config.mjs, memory-bank/tasks/26-11-18-0352-webui-boot-first-data.md
 
 ### 按维度隔离 e2e spec 子集时, testIgnore 负模式(`!xxx`)会把被点名保留的文件一并吃掉
 

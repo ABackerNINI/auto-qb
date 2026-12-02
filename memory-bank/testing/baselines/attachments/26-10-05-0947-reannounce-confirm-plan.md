@@ -4,7 +4,7 @@
 > develop @ 86441e54(会话开工同步); 数字与上基线完全一致 —— 零代码改动。
 > 基线时间: 2026-10-05 09:47
 
-**Refs:** memory-bank/tasks/26-10-05-backend-reannounce-confirm.md, memory-bank/plans/26-10-05-0923-plan-reannounce-confirm-rework.html
+**Refs:** memory-bank/tasks/26-10-05-0912-backend-reannounce-confirm.md, memory-bank/plans/26-10-05-0923-plan-reannounce-confirm-rework.html
 
 - 分支: develop @ 86441e54(工作树仅含本轮新增文档: 计划/切片 + 档案 Refs 行, 无 src 与 tests 改动)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

@@ -2,7 +2,7 @@
 
 > 摘要: 全量测试基线: 远端 77 笔并行合流后 + 合流面三条守阵重钉
 > 基线时间: 2026-11-01 22:11
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 

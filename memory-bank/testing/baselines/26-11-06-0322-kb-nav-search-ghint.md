@@ -2,7 +2,7 @@
 
 > 摘要: 5375 passed + 10 skipped —— 全量基线: kb.nav 搜索被排除匹配提示行落地
 > 基线时间: 2026-11-06 03:22
-**Refs:** memory-bank/tasks/26-11-06-memory-bank-kb-nav-search-ghint.md
+**Refs:** memory-bank/tasks/26-11-06-0420-memory-bank-kb-nav-search-ghint.md
 
 ## 验收数字
 

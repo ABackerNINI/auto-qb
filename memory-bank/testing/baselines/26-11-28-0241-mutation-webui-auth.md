@@ -2,7 +2,7 @@
 
 > 摘要: webui/server/auth.py 变异测试审计
 > 基线时间: 2026-11-28 02:41
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -24,7 +24,7 @@ TOTAL                                                31453  31453     0%
 
 - 首轮（dump `26-11-27-0714`）：215 total / 162 killed / 53 survived，杀死率 75.35%；no tests / timeout / suspicious / segfault 均为 0。
 - B4 有效绿基线 suite fingerprint=`7303fae3660e`；47 条候选 47/47 SURVIVED、0 KILLED、0 未判定。分类终态：47 真洞 + 6 严格等价 + 0 假存活。
-- B5a/B5b/B5c 三批分别以 14/15/21 条同构红验证通过，47 条真洞全部覆盖；生产源码 SHA-256 始终保持 `c640b5b2802cee5086c2d263fa24cc913f8f783e2fb7854aa4f9f2f48635fd0a`。真洞均在既有测试文件当场补测，无单独 issue；处置记录见[任务档案 R44](../../tasks/26-10-08-test-mutation-audit.md) 的 B4/B5a/B5b/B5c 段与[冻结计划 S5](../../plans/26-11-27-0321-plan-mutation-webui-auth.html)。
+- B5a/B5b/B5c 三批分别以 14/15/21 条同构红验证通过，47 条真洞全部覆盖；生产源码 SHA-256 始终保持 `c640b5b2802cee5086c2d263fa24cc913f8f783e2fb7854aa4f9f2f48635fd0a`。真洞均在既有测试文件当场补测，无单独 issue；处置记录见[任务档案 R44](../../tasks/26-10-08-0711-test-mutation-audit.md) 的 B4/B5a/B5b/B5c 段与[冻结计划 S5](../../plans/26-11-27-0321-plan-mutation-webui-auth.html)。
 
 ### 同池复跑与最终结论
 

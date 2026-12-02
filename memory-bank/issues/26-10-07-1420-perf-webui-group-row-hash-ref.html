@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-07-1420">
 <meta name="issue-type" content="perf">
 <meta name="doc-topic" content="webui-delta-sync">
-<meta name="doc-refs" content="memory-bank/plans/26-10-07-0414-plan-webui-delta-sync.html, memory-bank/plans/26-11-11-0630-plan-webui-group-hash-ref.html, memory-bank/tasks/26-11-11-webui-group-hash-ref.md">
+<meta name="doc-refs" content="memory-bank/plans/26-10-07-0414-plan-webui-delta-sync.html, memory-bank/plans/26-11-11-0630-plan-webui-group-hash-ref.html, memory-bank/tasks/26-11-11-0722-webui-group-hash-ref.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="组行 hash 引用式响应体二次演进: 组视图增量粒度从「组行」降到「成员」级">
@@ -186,7 +186,7 @@
       <li><strong>前端 ingestion 物化缝(S2, <code>f58b4a05</code>)</strong>: polling.js 三入口(applyStateRows 全量/delta + auth.js bootstrap)经 <code>_materializeGroupRows</code> 对组行 members 做<strong>浅拷贝物化</strong>(非 canonical 行引用 —— 乐观链 prev 采集「同 hash 多命中各为独立对象」语义), 缺项 <code>_rematQueue</code>/<code>_rematDrain</code> 后续轮补; g.members 消费位零 diff。</li>
       <li><strong>version-reload 自愈(S3, <code>de1fe327</code>)</strong>: 协议形状演进不背旧标签页长期共存面(§03 静态 no-cache+ETag「刷新即愈」的补全) —— status 载荷恒带 version, 前端变更沿 reload + 30s 防抖。</li>
     </ul>
-    <h4>验收数字摘要(S0/S5 同口径实测对照, 单点 = 任务档案 <a href="../tasks/26-11-11-webui-group-hash-ref.md">26-11-11-webui-group-hash-ref.md</a>)</h4>
+    <h4>验收数字摘要(S0/S5 同口径实测对照, 单点 = 任务档案 <a href="../tasks/26-11-11-0722-webui-group-hash-ref.md">26-11-11-0722-webui-group-hash-ref.md</a>)</h4>
     <table>
       <tr><th>项</th><th>改造前(S0)</th><th>改造后(S5)</th><th>结论</th></tr>
       <tr><td>全量回包 @3000</td><td>9,592,173 B</td><td>6,206,929 B</td><td><strong>-35.3%</strong>(改造前投影 -35.1%, 偏差 0.2pp 命中)</td></tr>

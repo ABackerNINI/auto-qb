@@ -34,4 +34,4 @@
 5. **设计侧收益**: 这类动作的命令层**本来就应该可 mock**(gtm S5 的 `Runner` 注入), 被拦时才
    不会整步失去验证手段 —— 反过来说, 「真机只此一条路」的动作设计要预先留出 mock 面。
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html, memory-bank/pitfalls/backend/platform-fs.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html, memory-bank/pitfalls/backend/platform-fs.md

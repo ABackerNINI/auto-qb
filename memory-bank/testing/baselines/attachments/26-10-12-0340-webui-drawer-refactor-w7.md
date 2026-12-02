@@ -1,6 +1,6 @@
 # 3131 —— WEBUI 抽屉重构 W7 恢复波(26-10-11-2106 计划, 修正波)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-12-0255-webui-drawer-refactor-w6.md
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-12-0255-webui-drawer-refactor-w6.md
 
 > 摘要: 用户裁定 W5(变体退役)/W6(选择层退役)**计划越权**(计划正主只有 W2「三列表接表壳」, 从未授权动模板), W7 按「全部模板原样找回」执行恢复: 15 个变体(`drawer_tpl/`)自基座 `a05d35da` 原样恢复, `drawer_templates.js` 按基座重建(四条有意适配记头注), 接线面(menu/state/store/app/index/三皮肤 CSS)全部恢复; W2–W4 表格统一成果保留, W5/W6 终态判据作废。判据: ① `test.full` **3131 passed + 4 skipped** / `TOTAL 16517 151 5626 134 99%`(W6 3122 → +9); ② 全量 e2e **166 passed + 10 skipped**(W6 156 → +10); ③ 红验两条(RC1 静态落盘短路 → 三红 / RC2 e2e 变体 id 破坏 → 两红)均注入即红/还原即绿。
 > 基线时间: 2026-10-12 03:40

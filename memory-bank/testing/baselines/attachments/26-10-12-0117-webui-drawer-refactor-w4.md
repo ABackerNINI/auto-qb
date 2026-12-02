@@ -1,6 +1,6 @@
 # 3131 —— WEBUI 抽屉重构 W4 合并双列单一状态源(26-10-11-2106 计划)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-12-0009-webui-drawer-refactor-w3.md
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-12-0009-webui-drawer-refactor-w3.md
 
 > 摘要: 计划 `memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html`(专题 `webui-drawer-refactor`)的 **W4** —— 合并双列与右键模板选择收进新面板**单一状态源**: 合并状态(四判据 + 四方法 + 两条监听)自 `drawer_templates.js`(插件/变体层)整体迁 `drawer.js`(面板核心), 合并对常量改列表形态落 `window.AQB_DRAWER_MERGE` 跨文件单点; 合并页签按钮与双列列组改 `dtMergeTabList`/`dtPairCols` 两渲染单点 `v-for` 驱动, 模板不再硬编码 gc/tp 分支(**删「渲染列组 vs 命中」双份判据**, R2 空列 bug 类永久闭环); `_drawerMenuColByX` 复核后保留(几何根因与渲染技术无关, 注 W4 结论); 新增「门跨越 / 拉宽自动恢复」真手势 e2e。判据: ① `test.full` 对账吻合(W4 零新增 pytest 用例); ② e2e = 基线 + 本轮新增 2(1 用例 × 2 皮肤), 零失败; ③ 验收动词各有守阵/e2e 钉且红验**逐条非退化**。
 > 基线时间: 2026-10-12 01:17

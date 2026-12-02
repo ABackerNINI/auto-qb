@@ -2,7 +2,7 @@
 
 > 摘要: flux 分类/标签 chip 辉光祖先裁剪放行实施完成全量基线(计划 26-11-12-1012 S1–S6 收尾批)
 > 基线时间: 2026-11-14 04:28
-**Refs:** memory-bank/tasks/26-11-14-webui-flux-chip-glow-ancestor-clip.md
+**Refs:** memory-bank/tasks/26-11-14-0506-webui-flux-chip-glow-ancestor-clip.md
 
 ## 验收数字
 

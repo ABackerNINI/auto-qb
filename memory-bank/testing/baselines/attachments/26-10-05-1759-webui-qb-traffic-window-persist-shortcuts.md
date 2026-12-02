@@ -8,7 +8,7 @@
 > 新增守阵 2 条(红验通过)+ 一次性 node 探针 22/22; 种子流量图并入详情面板一项经核对**当前代码已实现**, 非本轮改动。
 > 基线时间: 2026-10-05 17:59
 
-**Refs:** memory-bank/tasks/26-10-05-webui-qb-traffic-window-persist-shortcuts.md
+**Refs:** memory-bank/tasks/26-10-05-1816-webui-qb-traffic-window-persist-shortcuts.md
 
 - 分支: develop @ c2ba6054(会话开工同步 `my-commit-flow.sync`; 工作树含本轮改动: 4 源码 + 2 测试 + 本切片 + activeContext 切片)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

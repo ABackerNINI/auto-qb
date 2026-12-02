@@ -2,7 +2,7 @@
 
 > 摘要: HTML 闭合标签缺右尖括号静默吞正文
 > 触发: 手编生成物 HTML(issue/report)时闭合标签漏 >; 或正文出现未转义 <
-**Refs:** memory-bank/tasks/26-11-01-memory-bank-html-syntax-guard.md
+**Refs:** memory-bank/tasks/26-11-01-0447-memory-bank-html-syntax-guard.md
 
 ### 闭合标签少 `>` 被分词器整段吞进非法尾标签, 元素永不闭合
 

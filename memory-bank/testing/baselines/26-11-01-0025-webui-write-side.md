@@ -2,7 +2,7 @@
 
 > 摘要: reannounce 确认跟踪消解等待模型落地(issue 26-10-31-1740)
 > 基线时间: 2026-11-01 00:25
-**Refs:** memory-bank/tasks/26-10-31-webui-write-side.md
+**Refs:** memory-bank/tasks/26-10-31-0030-webui-write-side.md
 
 ## 验收数字
 

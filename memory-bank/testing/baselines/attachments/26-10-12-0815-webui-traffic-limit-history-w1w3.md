@@ -1,6 +1,6 @@
 # 3144 — WEBUI 流量图限速线按当时值分段(plan 26-10-12-0535 W1-W3 实施)
 
-**Refs:** memory-bank/tasks/26-10-12-webui-traffic-limit-history.md,memory-bank/plans/26-10-12-0535-plan-webui-traffic-limit-history.html
+**Refs:** memory-bank/tasks/26-10-12-0630-webui-traffic-limit-history.md,memory-bank/plans/26-10-12-0535-plan-webui-traffic-limit-history.html
 
 > 摘要: W1 后端(`core/traffic_limits.py` 记录器+读侧 / `traffic_sample_mod` 接线 / `traffic_qb.py` payload 附 limits)+ W2 前端(分段绘制 + 悬停读数 + node 电池)+ W3 收尾(文档回写)。
 > 基线时间: 2026-10-12 08:15

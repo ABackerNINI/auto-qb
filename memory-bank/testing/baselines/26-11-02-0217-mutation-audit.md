@@ -2,7 +2,7 @@
 
 > 摘要: W7 no-tests 与 W5 零块存疑两件闭合(issue 26-11-01-0953 / 26-11-01-0050)
 > 基线时间: 2026-11-02 02:17
-**Refs:** memory-bank/issues/26-11-01-0953-test-core-w7-mutation-run-foreground-notests.html, memory-bank/issues/26-11-01-0050-test-core-w5-mutation-dayfile-zeroblock-doubt.html, memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/issues/26-11-01-0953-test-core-w7-mutation-run-foreground-notests.html, memory-bank/issues/26-11-01-0050-test-core-w5-mutation-dayfile-zeroblock-doubt.html, memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -21,6 +21,6 @@
 
 - `tests/test_traffic_source_agent.py`: 新增 `test_run_foreground_subprocess_contract_with_probe`(issue 26-11-01-0953) —— 注入 `agent.subprocess.run` 记录器探针, 让 `_run_foreground` 函数体在无 node 环境也必然执行, 逐位断言 `args/cwd/stdin/stdout/stderr/text/timeout/close_fds`; 同步头部「测试计划」清单。
 - `tests/test_traffic_sample.py`: 新增 `test_parser_never_emits_zero_slot_block` 与 `test_agg_credit_hours_never_creates_empty_bucket`(issue 26-11-01-0050) —— 实测零槽块与空桶生产点不存在, 为两条等价变异判定提供证据; 同步头部「测试计划」清单。
-- 知识库回写: 两件 issue 各置 `Done`(根因/修法/验证/遗留分别落账, W5 两变异如实标注等价未杀)、任务档案 `26-10-08-test-mutation-audit.md` R37 轮次条目与 Summary 精修、本基线切片、索引重建。
+- 知识库回写: 两件 issue 各置 `Done`(根因/修法/验证/遗留分别落账, W5 两变异如实标注等价未杀)、任务档案 `26-10-08-0711-test-mutation-audit.md` R37 轮次条目与 Summary 精修、本基线切片、索引重建。
 - **零 `src/` 改动**; `config.yml` / `auto-qb-data/` 红线未触碰; 未扩池; 未执行 git commit。
 

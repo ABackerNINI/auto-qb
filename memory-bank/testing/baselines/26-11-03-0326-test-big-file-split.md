@@ -2,7 +2,7 @@
 
 > 摘要: 4914 passed + 2 skipped(根) —— R3 工具/脚本/扩展 move-only 拆分后全量基线
 > 基线时间: 2026-11-03 03:26
-**Refs:** memory-bank/tasks/26-11-03-test-big-file-split.md, memory-bank/plans/26-11-02-2342-plan-big-file-split.html
+**Refs:** memory-bank/tasks/26-11-03-0052-test-big-file-split.md, memory-bank/plans/26-11-02-2342-plan-big-file-split.html
 
 ## 验收数字
 

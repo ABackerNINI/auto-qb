@@ -1,6 +1,6 @@
 # 3122 —— WEBUI 抽屉重构 W5 变体退役与声明式密度档(26-10-11-2106 计划)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-12-0117-webui-drawer-refactor-w4.md
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-12-0117-webui-drawer-refactor-w4.md
 
 > 摘要: 计划 `memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html`(专题 `webui-drawer-refactor`)的 **W5** —— 15 个过程式变体(`shared/drawer_tpl/` 15 文件 5739 行)整体退役, 「换版式」收敛为每页签 2 档的**声明式密度档**(classic / compact, `DRAWER_DENSITY` 一张表驱动; 旧 id 显式迁移 tall→classic / low·collapsed→compact / 脏值→classic); 插件挂载机械(`_dtMount*`/`_dtSync`/`_dtNotify`/`_dtRender`/`dtHtml` 等)全删, 换档走 Vue 响应式; 结构开关(raw/hint)走模板 `v-if` 真隐藏。判据: ① `test.full` 对账吻合(收集清单 diff 逐条闭合); ② e2e = W4 基线 166 − 退役 14 + 新增 4 = 156, 零失败; ③ 红验两条均非退化; ④ 验收动词(档位切换生效并持久化 / 旧 id 不报错有去向)各有守阵 + e2e 钉。
 > 基线时间: 2026-10-12 02:24

@@ -5,7 +5,7 @@
 > 存量清洗 88 处 / 64 文件(84 改 + 4 整行删)。本轮无 src/ 改动(纯 skill / 命令配置 / 测试 / 知识库)。
 > 基线时间: 2026-10-07 04:34
 
-**Refs:** memory-bank/tasks/26-10-07-memory-bank-pending-wording.md
+**Refs:** memory-bank/tasks/26-10-07-0444-memory-bank-pending-wording.md
 
 - 分支: develop @ **d2b2abf8**(开工 `commands run my-commit-flow.sync` 未跑, 本轮问答起手; 改动全在工作树)
 - 命令: `commands run test.full`(Windows)

@@ -11,7 +11,7 @@
 > 再末轮(日志取证): 真凶是 `channel_state` 的 `CHANNEL_OK` 未导入 —— 健康波一到就 NameError ⇒
 > 视图发布崩 + `/api/hr/status` 500; 同族 `List` 一并修, 并补第三道守卫(函数体名字解析)。
 > 基线时间: 2026-09-29 (develop @ 624547a, 本次改动未提交)
-> 档案: tasks/26-09-29-backend-hr-release-deadend.md
+> 档案: tasks/26-09-29-1842-backend-hr-release-deadend.md
 
 - test.full: **1747 passed / 4 skipped**, TOTAL **91%**(12,430 语句 / 1,000 未覆盖 / 4,178 分支 /
   410 partial), 耗时 ~30s。

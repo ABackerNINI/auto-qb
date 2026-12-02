@@ -2,7 +2,7 @@
 
 > 摘要: 右键菜单次级子面板宽度五处耦合 —— 四皮肤 css/components.css 的 .ctx-sub min-width 260(同值互证) + shared/menu.js _subOverflowsRight 首帧估宽 272(=260+12); 改宽度必须五处同步, scan_css _scan_ctx_sub_width 机械拦截
 > 触发: .ctx-sub, 子面板宽度, min-width, 260, 272, 估宽, _subOverflowsRight, _subFitViewport, _scan_ctx_sub_width, 宽度耦合, flip-x, 键帽加宽
-**Refs:** memory-bank/tasks/26-11-12-webui-kbd-hints.md
+**Refs:** memory-bank/tasks/26-11-12-0523-webui-kbd-hints.md
 
 ### 改右键菜单次级子面板宽度时五处数字必须同步 —— 单处改即守阵红或四皮肤静默分叉
 

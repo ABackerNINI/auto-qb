@@ -5,10 +5,10 @@
 > 四个副本。拍板方案 C: 数字只留 `testing/baselines/` 切片一处, 其余一律引用不手抄; 给 `check_wording.py`
 > 加**判据族 B**(裸测试数字), 存量冻结(只拦新增)。切片正文的「逐位对比」也不再写。
 > 相对上基线 26-10-08-0713(2772+4)passed **+3**(本轮新增 3 条守阵), 覆盖率四指标逐位持平。
-> 档案: memory-bank/tasks/26-10-07-memory-bank-pending-wording.md
+> 档案: memory-bank/tasks/26-10-07-0444-memory-bank-pending-wording.md
 > 基线时间: 2026-10-08 08:42
 
-**Refs:** memory-bank/tasks/26-10-07-memory-bank-pending-wording.md
+**Refs:** memory-bank/tasks/26-10-07-0444-memory-bank-pending-wording.md
 
 ## test.full 实测
 

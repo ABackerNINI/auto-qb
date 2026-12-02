@@ -2,7 +2,7 @@
 
 > 摘要: state.json 30S 周期落盘迟滞 + journal armed 相位恒无文件: 过程断言取数面单点
 > 触发: 磁盘账, jobs_on_disk, state.json 迟滞, 30S 落盘, journal 相位, armed 相位恒无, journal_of, 相位断言, 过程断言, 收缩断言, 组账断言, 成员详情端点, relocate.phase, wait_job_phase, 真机相位, maybe_flush, state_save_interval
-**Refs:** memory-bank/testing/real-baselines/26-11-19-0330-real-rm04-sliceF.md, memory-bank/testing/real-baselines/26-11-19-0102-real-rm04-sliceE.md, memory-bank/testing/real-baselines/26-11-18-0648-real-rm04-sliceC.md, memory-bank/tasks/26-11-15-backend-relocate-refactor.md, memory-bank/pitfalls/testing/restart-transient-and-offline-cmd-window.md
+**Refs:** memory-bank/testing/real-baselines/26-11-19-0330-real-rm04-sliceF.md, memory-bank/testing/real-baselines/26-11-19-0102-real-rm04-sliceE.md, memory-bank/testing/real-baselines/26-11-18-0648-real-rm04-sliceC.md, memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md, memory-bank/pitfalls/testing/restart-transient-and-offline-cmd-window.md
 
 ## 本篇只回答
 

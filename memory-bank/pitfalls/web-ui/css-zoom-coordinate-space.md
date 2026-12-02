@@ -3,7 +3,7 @@
 > 摘要: html{zoom!=1}(分数布局)下窗口化几何输入 window.scrollY / scrollHeight / getBoundingClientRect 全按**视觉空间**(缩放后)报数, 而占位件 style.height / getComputedStyle().height / computed rowGap 是**布局空间**(缩放前) —— 前缀和(视觉)直接写进 style 会再被 zoom 缩一遍, pad 恒短 (1-z) 倍, 贴文档底后 padTop 差约 (1-z)×视觉总高(flux 实测 ~1900px), 渲染行整体落在视口上方全不可见。窗口选行与前缀和在视觉空间内自洽, pad 是唯一不闭环出口, 所以错位只在文档底附近爆发、scrollBy ±1 跟随但不自愈。
 > 触发: zoom 0.9, 分数布局, DPR 1.25, 窗口化错位, 行全在视口上方, 贴文档底, pad 短一截, getBoundingClientRect 视觉空间, offsetHeight 取整, computed zoom 不继承, style.height 布局空间, rowGap 布局
 
-**Refs:** memory-bank/issues/26-11-14-0844-bug-webui-zoom-window-misalign.html, memory-bank/issues/26-11-16-0716-bug-webui-rowwin-frozen-est-zoom-drift.html, memory-bank/tasks/26-11-14-webui-row-window-zoom.md, memory-bank/pitfalls/web-ui/rowwin-stale-rowh-pad-jump.md
+**Refs:** memory-bank/issues/26-11-14-0844-bug-webui-zoom-window-misalign.html, memory-bank/issues/26-11-16-0716-bug-webui-rowwin-frozen-est-zoom-drift.html, memory-bank/tasks/26-11-14-1400-webui-row-window-zoom.md, memory-bank/pitfalls/web-ui/rowwin-stale-rowh-pad-jump.md
 
 ### 实测坐标空间模型(Chrome, 2026-11-14, html{zoom:0.9} 探针)
 

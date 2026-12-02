@@ -1,10 +1,10 @@
 # 2958 —— hr/model·store·queue 序列化与持久化变异守阵(issue 26-10-10-1108-serialization)基线
 
 > 摘要: 认领 `issues/26-10-10-1108-test-hr-mutation-serialization.html`(hr 首轮变异审计里 **model 185 + store 45 + queue 41** 的存活, 首轮建议「`model.from_json` 145 条是最大单点; 次为 store 锁有效性 revision 比较与原子写回退」)。本轮**三个文件一次做全**: 逐条读带 diff 的存活清单三分类, 补 **41 个新守阵**(`test_hr_store.py` 24 + `test_hr_queue.py` 15 + `test_hr_status.py` 2)+ **1 处既有用例补断言**; 红验 **245 KILLED / 26 SURVIVED**(dump 驱动同构变异逐条 apply → 定向守阵变红 → 原字节还原, 主仓 `src/` 零残留), 26 条存活**逐条判为等价变异**(理由见下)。S6 复跑(目标逐文件 `**/hr/model.py` / `**/hr/store.py` / `**/hr/queue.py` · 池 = R14 同一份 15 文件 · `--no-refresh`): **model 844 变异 / 杀 843 / 存活 1(99.88%)** · **store 205 / 192 / 13(93.66%)** · **queue 140 / 126 / 12 / 超时 2(90.00%)**; 对 R14 的**逐文件存活对差 271 → 28(净 −243)**(model 185→1 · store 45→13 · queue 39+2超时→12+2超时)。**零 `src/` 改动**(纯补测 + 文档)。**issue 置 `Done`**(三个文件全部覆盖)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-10 14:58
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-serialization.html
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-serialization.html
 
 ## 变异面实测(S6 复跑, 逐文件)
 

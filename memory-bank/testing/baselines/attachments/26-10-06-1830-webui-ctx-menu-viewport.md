@@ -10,7 +10,7 @@
 > e2e 回归 1 条(修复前双皮肤红 / 修复后双皮肤绿)。零 Python 生产代码改动。
 > 基线时间: 2026-10-06 18:30
 
-**Refs:** memory-bank/tasks/26-10-06-webui-ctx-menu-viewport.md, memory-bank/activeContext/26-10-06-1817-webui-ctx-menu-viewport.md
+**Refs:** memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/activeContext/26-10-06-1817-webui-ctx-menu-viewport.md
 
 - 分支: develop @ **779cf088**(工作树含本轮改动未提交)
 - 命令: `commands run test.full`(Windows —— 耗时口径见 [../baseline.md](../baseline.md)「必须带区间」)
@@ -33,7 +33,7 @@
   - `tests/test_web.py` —— 新增 `test_frontend_ctx_menu_refit_by_measured_size` + 头部「测试计划」补登。
   - `e2e/menus.spec.mjs` —— 新增 CTX-fit 回归用例; 头注「计划外发现」段与 W4 arrange 注释同步为"已修"。
   - `memory-bank/` —— issue 26-10-06-1717 置 **Done**(复验 / 实际修法 / 验证方式 / 测试数字) · 新任务档案
-    `tasks/26-10-06-webui-ctx-menu-viewport.md` · `pitfalls/web-ui/overlays.md` 新条目「浮层钳位不能用常量估算高度」
+    `tasks/26-10-06-1825-webui-ctx-menu-viewport.md` · `pitfalls/web-ui/overlays.md` 新条目「浮层钳位不能用常量估算高度」
     (三行头摘要/触发同步扩词) · `testing/guards.md` 前端段登记 · 本切片 · activeContext 切片。
   - 生成物 `_index.md` / `_doc-map.md` 族(20 个重建)。
 - 行尾: 本切片与改动面全为 **LF**(仓库 2026-10-02 起 `text=auto eol=lf`)。

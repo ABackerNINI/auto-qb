@@ -11,7 +11,11 @@
 - test_done_without_wrap_reuses_require_wrap_check: Done 缺 kb.wrap 即使有新事件仍红(P4 检查面复用)
 - test_legacy_md_participation_is_green_with_inventory: 存量 .md 参与 -> 放行并出清单, 存量件零改动
 - test_inventory_counts_drift_and_samples_paths: 只读清单给总数/漂移数/抽样路径, --all 展开
-- test_gate_wiring_uses_commands_task_id_and_aggregate_shard: 闸门走 kb.gate task id, 配置标 shard=false
+- test_gate_wiring_uses_commands_task_id_and_aggregate_shard: 闸门走 kb.gate task id, 配置标 shard=false, 清单钉死 --from-git(超长清单不能回退 <changed:*>)
+- test_from_git_merges_changed_extra_from_env_file: 合流复跑补集经环境变量文件并入 --from-git 清单(去重保序), 越界/符号链接/坏编码 fail-open
+- test_from_git_collects_rename_new_path_dedups_and_injects_head: --from-git 取 rename 新路径/去重/注入 HEAD 查表, 失败与混参 fail-closed
+- test_from_git_merges_extra_in_main_and_skips_deleted: main 级补集合并与已删除件过滤, ls-tree 失败回落原判据
+
 - test_new_md_cannot_impersonate_frozen_legacy: 新建 tasks/*.md 不算存量, 不能绕开无档案硬拦
 - test_unreadable_head_baseline_fails_closed: HEAD 事件基线读不到时不能把旧事件算本次, 判红
 - test_new_task_yaml_with_zero_events_is_green: 新建 task 档案本身即本次机器产物, 不误拦首步前建档
@@ -194,9 +198,150 @@ def test_gate_wiring_uses_commands_task_id_and_aggregate_shard() -> None:
     assert '[tasks."kb.gate"]' in kb_cfg and '[tasks."kb.legacy"]' in kb_cfg
     assert "check_commit_gate.py check <args>" in kb_cfg
     flow = (ROOT / ".commands" / "my-commit-flow" / ".my-commit-flow.toml").read_text(encoding="utf-8")
-    block = flow.split("run   = [\"python <skill-dir:commands>/scripts/run.py run kb.gate -- <changed:*>\"]", 1)
-    assert len(block) == 2, "闸门必须走 commands task id, 不在 toml 抄脚本命令"
+    # 清单来源钉死 --from-git: 全库改名这类提交若回退 <changed:*>, 1793 路径展开 15 万字符
+    # 会撞 cmd.exe 8191 上限让硬闸门 STOP/失效 —— 两种形态都认等于把真值放掉。
+    task_id = "python <skill-dir:commands>/scripts/run.py run kb.gate -- --from-git"
+    block = flow.split('run   = ["' + task_id + '"]', 1)
+    assert len(block) == 2, "闸门必须走 commands task id + --from-git, 不在 toml 抄脚本命令"
     assert "shard = false" in block[1].split("[[gates]]", 1)[0], "聚合语义闸门不可分片"
+
+
+def test_from_git_merges_changed_extra_from_env_file(tmp_path: Path) -> None:
+    """合流复跑补集: 远端 rebase 合入文件不产生本地 diff, 须经补集文件并入闸门清单。
+
+    git status 看不到它们; 若漏掉, 合流后第二轮闸门(唯一能扫到的一轮)形同虚设。
+    """
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir()
+    extra = git_dir / "kb_gate_changed_extra"
+    extra.write_text("memory-bank/tasks/a.yaml\nmemory-bank/plans/b.html\n", encoding="utf-8")
+    env = {gate.CHANGED_EXTRA_ENV: str(extra)}
+    assert gate._read_changed_extra(tmp_path,
+                                    env) == ["memory-bank/tasks/a.yaml", "memory-bank/plans/b.html"], "补集路径逐条读入且保序"
+    assert gate._read_changed_extra(tmp_path, {}) == [], "未设环境变量 => 首轮闸门不注入补集"
+    assert gate._read_changed_extra(tmp_path, {gate.CHANGED_EXTRA_ENV: str(git_dir / "missing")
+                                              }) == [], ("补集文件读不到时 fail-open 为空表, 不打断首轮闸门")
+    # 越界路径 / 符号链接 / 坏编码 / 超大文件都不许注入
+    outside = tmp_path.parent / "outside-extra"
+    outside.write_text("memory-bank/tasks/x.md\n", encoding="utf-8")
+    assert gate._read_changed_extra(tmp_path,
+                                    {gate.CHANGED_EXTRA_ENV: str(outside)}) == [], ("只认 root/.git 内的补集文件, 拒绝仓库外任意路径")
+    link = git_dir / "linked-extra"
+    try:
+        link.symlink_to(outside)
+        assert gate._read_changed_extra(tmp_path, {gate.CHANGED_EXTRA_ENV: str(link)}) == [], ("符号链接不认, 防绕界读")
+    except OSError:  # 平台不支持符号链接时跳过该分支
+        pass
+    extra.write_bytes(b"\xff\xfe\x00bad")
+    assert gate._read_changed_extra(tmp_path, env) == ["\ufffd\ufffd\x00bad"], "坏字节 replace 解码不抛异常"
+    extra.write_text("x" * (gate.CHANGED_EXTRA_MAX_BYTES + 1), encoding="utf-8")
+    assert gate._read_changed_extra(tmp_path, env) == [], "超字节上限的补集文件整份拒绝, 不拖垮闸门"
+
+
+def test_from_git_collects_rename_new_path_dedups_and_injects_head(tmp_path: Path, monkeypatch, capsys) -> None:
+    """--from-git 三处新逻辑都要锁: rename 取新路径 / 去重 / HEAD 查表一次性注入。"""
+    calls: list[list[str]] = []
+    seen_check: dict[str, object] = {}
+    # --from-git 现在与 ctx["changed"]=present 同口径过滤已删除件 —— 夹具须落真文件
+    for rel in ("memory-bank/tasks/new.md", "memory-bank/plans/x.html"):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x", encoding="utf-8")
+
+    class _Proc:
+        def __init__(self, rc: int, out: str) -> None:
+            self.returncode, self.stdout, self.stderr = rc, out, ""
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        if "status" in argv:
+            return _Proc(
+                0,
+                "R  memory-bank/tasks/old.md -> memory-bank/tasks/new.md\n"
+                " M memory-bank/tasks/new.md\n"
+                "?? memory-bank/plans/x.html\n",
+            )
+        return _Proc(0, "memory-bank/tasks/new.md\0memory-bank/tasks/old.md\0")
+
+    def fake_check(root, mb, files, *, head_has_file=None, head_reader=None):
+        seen_check["files"] = files
+        seen_check["head_has_file"] = head_has_file
+        return 0
+
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    monkeypatch.setattr(gate, "check", fake_check)
+    monkeypatch.delenv(gate.CHANGED_EXTRA_ENV, raising=False)
+
+    rc = gate.main(["check", "--from-git", "--root", str(tmp_path)])
+    assert rc == 0, capsys.readouterr()
+    assert seen_check["files"] == ["memory-bank/tasks/new.md", "memory-bank/plans/x.html"], "rename 取新路径, 同一新路径的重复行去重"
+    head = seen_check["head_has_file"]
+    assert callable(head) and head(None, "memory-bank/tasks/new.md") is True
+    assert head(None, "memory-bank/tasks/old.md") is True
+    assert head(None, "memory-bank/tasks/absent.md") is False, "HEAD 路径集合一次性注入, 不逐文件调 git"
+    assert sum(1 for c in calls if "ls-tree" in c) == 1, "HEAD 只取一次"
+
+    # 与位置参数互斥 / status 读失败都要 fail-closed
+    assert gate.main(["check", "--from-git", "a.md", "--root", str(tmp_path)]) == 2
+    monkeypatch.setattr(
+        gate.subprocess,
+        "run",
+        lambda argv, **kw: _Proc(1, ""),
+    )
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 2
+
+
+def test_from_git_merges_extra_in_main_and_skips_deleted(tmp_path: Path, monkeypatch) -> None:
+    """main 级: 补集真并入 check、与 status 重叠去重、已删除件不进清单、ls-tree 失败回落。"""
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir()
+    (tmp_path / "memory-bank").mkdir()
+    live = tmp_path / "memory-bank" / "live.yaml"
+    live.write_text("x", encoding="utf-8")
+    extra = git_dir / "kb_gate_changed_extra"
+    extra.write_text(
+        "memory-bank/live.yaml\nmemory-bank/deleted.yaml\nmemory-bank/only-extra.yaml\n",
+        encoding="utf-8",
+    )  # 第一条与 status 重叠(去重), 第二条已删(过滤), 第三条仅补集有且真在盘
+    only_extra = tmp_path / "memory-bank" / "only-extra.yaml"
+    only_extra.write_text("x", encoding="utf-8")
+    monkeypatch.setenv(gate.CHANGED_EXTRA_ENV, str(extra))
+
+    class _Proc:
+        def __init__(self, rc: int, out: str) -> None:
+            self.returncode, self.stdout, self.stderr = rc, out, ""
+
+    def fake_run(argv, **kwargs):
+        if "status" in argv:
+            return _Proc(
+                0,
+                " M memory-bank/live.yaml\n"
+                " D memory-bank/deleted.yaml\n"
+                " D memory-bank/extra.yaml\n",  # extra 这条在补集里但工作树已删 -> 两条都不得入
+            )
+        return _Proc(0, "memory-bank/live.yaml\0")
+
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        gate,
+        "check",
+        lambda root, mb, files, *, head_has_file=None, head_reader=None:
+        (seen.update(files=files, head_has_file=head_has_file) or 0),
+    )
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 0
+    # 仅补集有的路径必须进来 —— 删掉 main 的合并循环, 这条断言立即变红(不再假绿)
+    assert seen["files"] == ["memory-bank/live.yaml", "memory-bank/only-extra.yaml"], seen
+
+    # ls-tree 读失败 => 不注入查表闭包, 走 check 原 fail-closed 判据
+    def fake_run_ls_fail(argv, **kwargs):
+        if "status" in argv:
+            return _Proc(0, " M memory-bank/live.yaml\n")
+        return _Proc(1, "")
+
+    monkeypatch.setattr(gate.subprocess, "run", fake_run_ls_fail)
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 0
+    assert seen["head_has_file"] is None, "HEAD 集合读失败时不得注入空集合(那会把存量件全判新档)"
 
 
 def test_new_md_cannot_impersonate_frozen_legacy(tmp_path: Path, capsys) -> None:

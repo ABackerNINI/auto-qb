@@ -2,7 +2,7 @@
 
 > 摘要: `real.seed.clean` 真实语义 = **整目录清空 tests/real/.work**(不止种子残留;「已清空」即其正常输出)—— 误判为「只扫种子残留」会把 .work 下全部测量证据(gitignored, shutil 直删不进回收站, git 不可恢复, memory-bank 无副本)连带清掉(2026-11-12 实际发生: S0/S5 原始测量证据与复用脚本全丢; 蒸馏数字因已誊写档案不受影响, 但原始证据自此不可复核)。同族第二坑: 复用既有测量脚本先跑后改, 输出路径指向旧目录会原地覆盖旧证据。
 > 触发: real.seed.clean, seed.clean, .work, 测量证据, 证据丢失, 覆盖, results, 输出路径, 复用脚本, shutil, 清壳, 归档, rmNN, 整扫, 证据保护闸, rmNN 内层, B-严格
-**Refs:** memory-bank/issues/26-11-12-2345-chore-real-seed-clean-evidence-guard.html, memory-bank/tasks/26-11-11-webui-group-hash-ref.md (R3 节, 2026-11-12)
+**Refs:** memory-bank/issues/26-11-12-2345-chore-real-seed-clean-evidence-guard.html, memory-bank/tasks/26-11-11-0722-webui-group-hash-ref.md (R3 节, 2026-11-12)
 
 ### clean 前先确认 .work 无待留证据(整树直删, 不可恢复)
 

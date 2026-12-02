@@ -6,7 +6,7 @@
 > `DEBT_MARK`) 与 `_common` / 两个切片脚本(`collect()` 改三元组)、`tests/test_memory_bank.py`
 > (删 live 尺寸断言, 新增 4 条可发现性守阵)、`doc.caps` 补 `<args>` + 闸门 note/match、SKILL.md 协议回写。
 > 基线时间: 2026-09-30 23:04 (develop @ 8ef82f48, sync 后重测)
-> 档案: tasks/26-09-30-memory-bank-cap-debt.md
+> 档案: tasks/26-09-30-2213-memory-bank-cap-debt.md
 
 TOTAL **1881 passed + 4 skipped / 91%**(13279 语句 / 1055 未覆盖 / 4390 分支 / 428 partial, test.full 36.28s, rc=0)
 —— 本轮用例净 **+3**: 删 `test_kb_task_archives_within_cap`(live 尺寸断言, −1) 与切片条数判红断言,

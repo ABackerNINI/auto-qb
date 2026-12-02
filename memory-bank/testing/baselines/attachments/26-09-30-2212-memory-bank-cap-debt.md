@@ -2,7 +2,7 @@
 
 > 摘要: plan plans/26-09-30-2112-plan-memory-bank-cap-debt (cap 守卫改债务制: **提交时 WARN** +
 > 警告文案自带「提醒用户另开新会话清理」+ 用户自行开清理会话; AGENTS.md = 硬规定, 不入债务体系)
-> 定稿入档, 随附 tasks/26-09-30-memory-bank-cap-debt.md 档案与 activeContext/26-09-30-2112 切片;
+> 定稿入档, 随附 tasks/26-09-30-2213-memory-bank-cap-debt.md 档案与 activeContext/26-09-30-2112 切片;
 > 前序波次切片 26-09-30-0018 (token-budget, 已完结) 按切片计数守卫的处置口径蒸馏删除 (内容全在其
 > 档案内); 切片 26-09-27-1812 待办①「AGENTS.md 削薄」移交本专题。**纯文档轮 +0 用例** —— 无代码 /
 > 脚本 / 测试 / 配置改动。数字在**合并远端 P3 (ed514e30) 之后**实测(先合并远端, 再收尾)。
@@ -15,10 +15,10 @@ test.full 22.27s, rc=0) —— 与上基线 26-09-30-2142(内核化 P3, 1871 pas
 ## 本轮改动面
 
 - 新建 3 文件: memory-bank/plans/26-09-30-2112-plan-memory-bank-cap-debt.html(计划, doc-status Open,
-  doc-updated 26-09-30-2159)、memory-bank/tasks/26-09-30-memory-bank-cap-debt.md(档案, Status Open)、
+  doc-updated 26-09-30-2159)、memory-bank/tasks/26-09-30-2213-memory-bank-cap-debt.md(档案, Status Open)、
   memory-bank/activeContext/26-09-30-2112-memory-bank-cap-debt.md(切片); `kb.index` 重建索引。
 - 删除 1 文件: memory-bank/activeContext/26-09-30-0018-memory-bank-token-budget.md
-  (已完结波次的切片, 内容全在其档案 tasks/26-09-30-memory-bank-token-budget.md 内)。
+  (已完结波次的切片, 内容全在其档案 tasks/26-09-30-0027-memory-bank-token-budget.md 内)。
 - 更新 1 文件: memory-bank/activeContext/26-09-27-1812-commit-msg-consume-delete.md 待办① ——
   「AGENTS.md 削薄」移交专题 memory-bank-cap-debt(「下次收尾时顺手做」被证伪: 收尾是最贵时刻)。
 - 坑档: pitfalls/kb/cap-counting.md 新增「切片计数触顶时, 可蒸馏的是已完结波次切片」条目 +

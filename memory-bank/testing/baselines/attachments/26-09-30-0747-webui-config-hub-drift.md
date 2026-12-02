@@ -1,6 +1,6 @@
 # 基线 · 1829 passed + 3 skipped / 91% —— WEBUI 设置页富说明死条目清理 (config_hub 漂移修复)
 
-**Refs:** memory-bank/tasks/26-09-30-backend-hr-trigger-semantics.md
+**Refs:** memory-bank/tasks/26-09-30-0723-backend-hr-trigger-semantics.md
 
 > 摘要: HR 触发语义重构(87d154c)实施轮发现的范围外漂移, 用户拍板纳入修复:
 > `webui/static/shared/config_hub.js` 的 HUB_HELP 富说明表仍挂着 `hr_check.unknown_policy`

@@ -2,7 +2,7 @@
 
 > 摘要: 客户机远程 docker 回落: testbed 常规测试手段(26-11-28)
 > 基线时间: 2026-11-28 08:27
-**Refs:** memory-bank/tasks/26-11-28-test-remote-docker-testbed.md
+**Refs:** memory-bank/tasks/26-11-28-1618-test-remote-docker-testbed.md
 
 ## 验收数字
 

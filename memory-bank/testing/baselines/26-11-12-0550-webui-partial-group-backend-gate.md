@@ -2,7 +2,7 @@
 
 > 摘要: issue 26-11-11-0823 后端部分组闸门(delete 硬拒+location confirm 闸)+前端放行位+电池 6 条
 > 基线时间: 2026-11-12 05:50
-**Refs:** memory-bank/tasks/26-11-12-webui-partial-group-backend-gate.md, memory-bank/issues/26-11-11-0823-feat-webui-partial-group-backend-gate.html
+**Refs:** memory-bank/tasks/26-11-12-0718-webui-partial-group-backend-gate.md, memory-bank/issues/26-11-11-0823-feat-webui-partial-group-backend-gate.html
 
 ## 验收数字
 

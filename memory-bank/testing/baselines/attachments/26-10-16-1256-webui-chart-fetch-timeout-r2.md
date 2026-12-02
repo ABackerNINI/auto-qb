@@ -2,7 +2,7 @@
 
 > 摘要: 承本专题 `26-10-16-1226` 切片(当时 #2 已落 / #1 待人工应用)。本轮 = **#1 由用户手工应用**(15s 请求级超时: `AbortController` + 外部 signal 链接 + `AbortError` 翻译 + `finally` 清定时器; 落点 `auth.js` 文件头常量 + `_request` 内) + 新增 **#1 守阵**(静态四锚 + node 六型电池) + 红绿双验(三类突变对**副本**注入 —— 真文件写入被工作区「凭据字面量」判据整文件级拦下, 副本逐字节同源于磁盘, 验完删除并比对真文件未触碰)。全量两采样皆绿, 方案 #3(连续失败给用户提示)有意不做(既有错误空态已承担该面)。
 > 基线时间: 2026-10-16 12:56
-> 档案: memory-bank/tasks/26-10-16-webui-chart-fetch-timeout.md
+> 档案: memory-bank/tasks/26-10-16-1308-webui-chart-fetch-timeout.md
 
 - test.full: 3423 passed + 4 skipped / TOTAL 17196 语句 185 未覆盖 5860 分支 160 partial / 98%(闸门过)。耗时 **144.8s / 147.4s**(本片两次采样, 区间 144–148s; 口径见 baseline.md)。
 - 本轮新增 #1 守阵 1 条(`test_frontend_api_request_timeout`): 静态四锚(常量单点 + 秒→毫秒派生 / `signal` 透传 / 裸 fetch 不得回潮 / AbortError 翻译 / `clearTimeout` + 跨文件不变式 `_QB_LOAD_STALL_MS >= AQB_FETCH_TIMEOUT_MS`) + node 六型电池(悬挂→「请求超时(15s)」+ `timeout` 标记 + 定时器已清 / 成功值透传且定时器清 / 401 仍走 auth 分支 / 非 2xx 文案照旧 / 已 abort 的外部 signal →「请求已取消」不冒充超时 / 非 abort 网络错误原样上抛)。
@@ -17,4 +17,4 @@
 - `tests/test_webui_static_dom_panel.py`: 新增 `test_frontend_api_request_timeout` 与探针 `_NODE_API_TIMEOUT_PROBE` + 头部测试计划一行。
 - `memory-bank/`: issue `26-10-16-0954-bug-webui-chart-fetch-no-timeout` 置 `Done`(实际修法 / 验证方式 / 测试数字); 档案收口 + `**Refs:**` 反向声明;**两条新坑档** —— `pitfalls/web-ui/inflight-flag-no-timeout.md`(在用标志 + 无超时请求的链式卡死)与 `pitfalls/ops/agent-write-guard-secret-false-positive.md`; activeContext 切片更新(`26-10-16-1214`, R2 段)。
 
-**Refs:** memory-bank/tasks/26-10-16-webui-chart-fetch-timeout.md
+**Refs:** memory-bank/tasks/26-10-16-1308-webui-chart-fetch-timeout.md

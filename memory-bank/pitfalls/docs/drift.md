@@ -3,7 +3,7 @@
 > 摘要: 文档与代码冲突时的裁决顺序、`🚧` 标注到底是什么意思、示例配置文件自己也会漂移, 以及哪些历史记录不必再查。
 > 触发: 文档与代码不符, 看到 🚧 标注, 回写知识库, 想删"已实现"的标注, 示例配置过时, 抄示例当底子, examples/minimal.yml, 新示例 yml, 退役文件引用清理
 
-**Refs:** memory-bank/tasks/26-10-06-docs-ui-smoke-comment-residue.md, memory-bank/tasks/26-11-12-backend-stale-ref-utf8-pin.md
+**Refs:** memory-bank/tasks/26-10-06-1917-docs-ui-smoke-comment-residue.md, memory-bank/tasks/26-11-12-0147-backend-stale-ref-utf8-pin.md
 
 ## 裁决与标注
 

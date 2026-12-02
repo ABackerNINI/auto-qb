@@ -3,7 +3,7 @@
 > 摘要: 承 20:04 那轮的后续轮。用户追问「多选时"任一可汇报即可用", 目前的方案会不会导致混选时汇报非活跃种子?」—— 查证后**成立**, 但危害不在"汇报"(qB 引擎本来就空转), 而在**我们自己的确认层**: 闸门是集合级全有全无(`_reannounceVerdict` 的 `rows.some(...)`), 混选放行后 `_actCore` 对集合内**全部**目标投递, 非活跃目标进 `_register_reannounce_pending` 后引擎空转 ⇒ tracker 永不前跳 ⇒ 白等到 item deadline(上限 600s)落「未确认」, 前端三桶聚合把一次干净的成功报成 `成功 1, 未确认 3`。qB 的 GUI 没有 per-target 回执, 故 qB 上不会显出这个问题。**用户三项拍板**: ①收敛为活跃子集; ②前后端双保险; ③回执体现跳过数。落点: 前端新单点 `decorate.js::reannouncePlan`(解析面与闸门同源 `_findGroup`/`memberByHash`, 组目标展开为活跃成员 hash; 组/hash 解析不出则原样交回, 不静默丢目标)+ `commands.js::_actCore` 按计划投递(目标计数改用实际投递数, 文案在跳过数非零时缀「跳过 N 个非活跃」; 空投递显式收口, 不再落成功分支报「成功 0 个目标」)+ 后端模块级 `REANNOUNCE_BLOCKED_STATES` 与 `reannounce_blocked()`(`commands.py`, 第二道闸: `_reannounce_active` 过滤 + 全非活跃给显式 warn 回执 + 单种非活跃即回执不发指令)。⚠ 关键坑: 后端**不能**拿 `state_enum` 谓词当判据 —— 实测 `queuedDL/queuedUP` 命中 `is_downloading/is_uploading`(只有 `paused*/stopped*` 是 `is_stopped`、`error/missingFiles` 是 `is_errored`), 必须判 qB 原始 `state` 串。测试桩 `helpers.py` 补 `reannounce_hashes_calls`(同 `recheck_hashes_calls` 模式, `calls` 里 `("reannounce", None)` 旧约定不动)。
 > 基线时间: 2026-10-10 20:32
 
-**Refs:** memory-bank/tasks/26-10-10-webui-reannounce-inactive-gate.md,memory-bank/activeContext/26-10-10-2004-webui-reannounce-inactive-gate.md,memory-bank/pitfalls/web-ui/reannounce-inactive-gate.md
+**Refs:** memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md,memory-bank/activeContext/26-10-10-2004-webui-reannounce-inactive-gate.md,memory-bank/pitfalls/web-ui/reannounce-inactive-gate.md
 
 ## test.full 实测
 

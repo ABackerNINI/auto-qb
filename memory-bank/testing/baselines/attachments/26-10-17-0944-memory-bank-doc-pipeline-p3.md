@@ -25,7 +25,7 @@
 
 ## 未动(范围守恒)
 
-- 任务档案 `tasks/2026-10-17-memory-bank-doc-pipeline.md` 仍未建(§08 立档注记: 新建文件待用户显式确认, 确认后随本专题入库)
+- 任务档案 `tasks/2026-10-17-1014-memory-bank-doc-pipeline.md` 仍未建(§08 立档注记: 新建文件待用户显式确认, 确认后随本专题入库)
 - 提交按用户显式指令另行触发(当前特性分支无远端对应 = ship 死锁, 见坑档 `pitfalls/git/unpushed-branch-sync.md`, 推送待用户终端 `push -u` 建立对应后 `ship.push`)
 - cap 债务 2 项不变(`redverify-anchor-lineendings.md` · `implemented-core.md`): 存量, 不拦提交, 转告用户另开会话清理
 - 冒烟夹具在 `tmp-analysis/p3-smoke/`(gitignored), 验毕即删, 不入库

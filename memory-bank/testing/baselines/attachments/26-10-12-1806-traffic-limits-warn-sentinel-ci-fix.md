@@ -1,6 +1,6 @@
 # 3145 — 修复 CI 红: 限速历史节流哨兵吞掉首次告警(monotonic 起点=开机时刻)
 
-**Refs:** memory-bank/tasks/26-10-12-webui-traffic-limit-history.md,memory-bank/pitfalls/testing/monotonic-warn-sentinel.md
+**Refs:** memory-bank/tasks/26-10-12-0630-webui-traffic-limit-history.md,memory-bank/pitfalls/testing/monotonic-warn-sentinel.md
 
 > 摘要: `core/traffic_limits.py` 两处节流哨兵 `0.0` → `None`(开机不满 1 小时的机器上首次告警不再被吞) + 新增 1 条守阵(monkeypatch 时钟钉在开机 2 分钟)。
 > 基线时间: 2026-10-12 18:07

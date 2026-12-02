@@ -10,7 +10,7 @@
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Dropped">
 <meta name="issue-title" content="渐进灌入期主循环掉拍: 每拍新增种子管线请求预算(复测漂移回升 1.54–2.70s 但环境口径已破; 原「max_tasks_per_tick 自适应」经查非有效旋钮)">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-webui-perf-issues-closing.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0440-webui-perf-issues-closing.md">
 <meta name="issue-summary" content="2026-11-05 复测 P2: 漂移回升(两次 1.54s / 2.70s, 2026-10-08 为 0.801s)但环境口径已破(R盘不可用回退C盘临时目录), 灌入后真稳态干净(1.52s); 成本在 _refresh_torrents 逐种子内联请求而非任务队列 ⇒ 原方案无效; 已拍板 Dropped(不修, 理由见状态变更日志)">
 <title>渐进灌入期主循环掉拍: max_tasks_per_tick 自适应 · perf · 计划外问题</title>
 <style>

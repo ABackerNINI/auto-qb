@@ -1,6 +1,6 @@
 # 3145 —— WEBUI 抽屉表格统一重写 U5 收口(26-10-12-0527 计划, 交互单点守阵定型 + 债务入账 + Q1–Q5 终态对账)
 
-**Refs:** memory-bank/tasks/26-10-12-webui-drawer-table-rework.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-1036-webui-drawer-table-rework-u4.md
+**Refs:** memory-bank/tasks/26-10-12-0819-webui-drawer-table-rework.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-1036-webui-drawer-table-rework-u4.md
 
 > 摘要: U5 收口波(计划 §05 U5①–⑤)。判据: ① `test.full` **3145 passed + 4 skipped** / `TOTAL 16708 161 5688 140 99%`(U4 基线 3144 → +1 = 新增定型守阵 `test_drawer_tpl_variant_interaction_single_point`, 变体文件零改动); ② 全量 e2e **196 passed + 0 failed + 10 skipped**(206 用例, 与 U4 基线逐位一致 —— 本波零代码改动面, 359s); ③ **红验两条闭环**(变体 07 注入 `ui.sort` 状态机 → 定型守阵即红; 变体 11 注入 `.dt11-r` 列宽 grid → 即红; 还原即绿); ④ 债务入账:「变体表格 8 份手搓」在模块文档改「**已清偿 + 新判据**」, 1722 档案 P6 **闭环**(Status → Done, P0–P6 全阶段完成), 2106 档案回引本计划; ⑤ **Q1–Q5 终态对账(18/18)定格**(下表)。
 > 基线时间: 2026-10-12 18:00
@@ -24,8 +24,8 @@
 
 - **守阵**(`tests/test_webui_static_skins.py`): 新增 `test_drawer_tpl_variant_interaction_single_point`(U5① 定型, 声明即受检 + 已知八变体兜底; 文件头注测试计划同步)。
 - **模块文档**(`modules/webui-static-contract.md`): 「已知债务: 变体表格 8 份手搓」→「**已清偿 + 新判据**」(26-10-12-1800 清偿, 终态形态 + 守阵定型判据)。
-- **1722 档案**(`tasks/26-10-11-webui-table-component.md`): P6 已交付 → **Done 闭环**(承接方 0527 U0–U5 全部落地, 18/18 兑现契约承诺); Status In Progress → **Done**(P0–P6 全阶段完成)。
-- **2106 档案**(`tasks/26-10-11-webui-drawer-refactor.md`): 回引本计划(目标函数修正由 0527 承接, U0–U5 全量收口, 18/18); Refs 补 0527 计划。
+- **1722 档案**(`tasks/26-10-11-1814-webui-table-component.md`): P6 已交付 → **Done 闭环**(承接方 0527 U0–U5 全部落地, 18/18 兑现契约承诺); Status In Progress → **Done**(P0–P6 全阶段完成)。
+- **2106 档案**(`tasks/26-10-11-0305-webui-drawer-refactor.md`): 回引本计划(目标函数修正由 0527 承接, U0–U5 全量收口, 18/18); Refs 补 0527 计划。
 - **变体文件与引擎**: 零改动(U5 为收口波, 只加守阵与回写 —— 停手点「不留中间产物」兑现, 红验探针未进仓库)。
 
 ## 验收数字

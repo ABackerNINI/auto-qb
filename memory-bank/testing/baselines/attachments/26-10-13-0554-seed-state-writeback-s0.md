@@ -13,7 +13,7 @@
 ## 本波改动面
 
 - 改: `src/auto_qb/core/qbmanager.py` (P2: 517 局部 `state_changed` → `cmd_changed_state`, 连带 528/534/540/544; 附消歧注释) · `tests/helpers.py` (P3: 新增 `FakeClient._apply_paused_state`, 四方法 start/stop/pause/resume 调用它真实翻转 state; calls 形状逐字不变).
-- 回写: `memory-bank/tasks/26-10-13-backend-seed-state-writeback.md` (S0 进度) · `memory-bank/activeContext/26-10-13-0538-seed-state-writeback.md` · `memory-bank/plans/26-10-13-0540-plan-...html` (变更记录 + S0 状态) · 基线切片 (本份) · `kb.index` 生成物重建.
+- 回写: `memory-bank/tasks/26-10-13-0539-backend-seed-state-writeback.md` (S0 进度) · `memory-bank/activeContext/26-10-13-0538-seed-state-writeback.md` · `memory-bank/plans/26-10-13-0540-plan-...html` (变更记录 + S0 状态) · 基线切片 (本份) · `kb.index` 生成物重建.
 - 未改: 值层 (S1) 与 deferral (S2) 一行未动 —— S0 只做前置, 不改生产行为.
 
 ## 已知偏差 / 移交

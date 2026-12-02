@@ -2,7 +2,7 @@
 
 > 摘要: 行高签名混入视图态因子 + 容器过渡期几何不可采信: 千级下切页/关抽屉秒级卡死
 > 触发: 切标签页卡死, 关抽屉卡死, 能滚不能点, 行高签名, viewMode, ResizeObserver, _winCtnSync, 假 bump, 全量量齐
-**Refs:** memory-bank/tasks/26-11-02-webui-large-filelist-perf.md, memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html
+**Refs:** memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md, memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html
 
 ### 行高签名因子混入「不真正改变行几何」的视图态(如 viewMode), 切页即全表作废退全量量齐
 

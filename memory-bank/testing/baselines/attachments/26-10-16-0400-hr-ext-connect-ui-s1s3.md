@@ -1,10 +1,10 @@
 # 3405 —— HR 扩展「连接后端」区重排 + 实例状态入表 S1–S3(①区重构 / 台账 state + probe-all / 表格化渲染)
 
 > 摘要: 按计划 `plans/26-10-16-0214-plan-hr-ext-connect-ui.html` §04 实施 S1–S3(布局取 §03.1 纵向流基准 = 模板 A 形态, 选型未记录时以计划自身结构规格为准)。S1: options.html ①区重排为「状态卡 → 发现操作行(一句短说明) → 实例表(真 table.swtab + 表头 + 状态列) → 动作行(重测全部/拉取) + 反馈区 → 「说明与排障」折叠区(收编三段机制长文 + 徽标图例改写「浏览器工具栏」+ 四态框式色样) → 手动端点折叠」; ③④两表加色点 + 行 hover(C5 纯展示)。S2: background.js `noteInstanceHealth` 增第四参 state(台账条目补结构化 state ∈ ok/401/403/http/down/bad-endpoint, pollInstanceOnce 全返回路径显式带 state), 新增 `probeInstance`(只读 GET /api/hr/tasks 复用拉清单一步, C3)与 `probeAll`, 消息面增 `probe-all`(probe-one 随 R3 取消); 徽标/发现/自愈逻辑零改动。S3: options.js `renderInstList` 重写为表格渲染(来源徽标「手动/自动」R2 / token 前 32 位指纹+悬停全值+未填标红 R1 / 行级四态色点纯函数 `rowHealthOf` / 最近联系 / 操作列删仅手动、自动留空悬停说明 R3;「载入」「自测端点连通」删除), `testEndpoint` 改「重测全部」(sendMessage probe-all + C4 10s 禁用窗), `renderConnOverview` 拆大状态字+指标(C6 告警描边), `fillForm` 只留空态初始化。既有守阵(接线/跨层/降噪场景)全绿未改一字。
-> 档案: memory-bank/tasks/26-10-16-webui-hr-ext-connect-ui.md
+> 档案: memory-bank/tasks/26-10-16-0255-webui-hr-ext-connect-ui.md
 > 基线时间: 2026-10-16 04:00
 
-**Refs:** memory-bank/tasks/26-10-16-webui-hr-ext-connect-ui.md
+**Refs:** memory-bank/tasks/26-10-16-0255-webui-hr-ext-connect-ui.md
 
 ## TOTAL
 

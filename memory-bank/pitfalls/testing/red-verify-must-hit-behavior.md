@@ -47,4 +47,4 @@
 3. 红因分布必须逐条核对目标断言, 前置步骤红 = 量具未就绪;
 4. 假红(量具口径错)与真红(实现被钉行为破坏)分开记账, 不许混淆修复对象。
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/testing/baselines/26-10-16-1016-global-traffic-monitor-s4.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/testing/baselines/26-10-16-1016-global-traffic-monitor-s4.md

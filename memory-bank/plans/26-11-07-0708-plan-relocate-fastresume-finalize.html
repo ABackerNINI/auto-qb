@@ -126,7 +126,7 @@
   <tr><td>S5 e2e spec</td><td><code>e2e/</code> 新 settings spec(harness 桩自动起): 断言 bt_backup 组件在迁移组内渲染、增行填 host:port + 路径、保存回读、描述含新口径关键词</td><td><code>commands run dev.e2e</code> 过</td></tr>
   <tr><td>S6 真机验收 + 基线</td><td>① 浏览器实测(D8): <code>scripts/ui_harness.py</code> 桩(无 qB 依赖)或 <code>dev_webui.py</code> 连真机 —— 实点组件增删改 + 保存回读 + 两处描述目检; ② <code>commands run test.full</code> 新基线切片(<code>kb.new baseline --total</code> 实测誊写)</td><td>基线数字 ≥ 旧基线; 实测记录进切片</td></tr>
 </table>
-<p><strong>收尾(DoD, 不占 S 编号)</strong>: code-review skill 批次评审 → pitfall 新坑一条(<code>kb.new pitfall</code>, 双因定性见 D5, 引 T8b 前例)+ 重跑 <code>kb.index</code> → 文档回写 <code>keys.md:29</code>(「设置页暂不图形化(hidden), 直接编辑 YAML」→ 组件接管的新口径)→ 立档阈值: 特征任务档案已存在(<code>tasks/26-11-05-backend-relocate-fastresume-finalize.md</code>), <strong>优先在其进度日志补记而非新建档案</strong>(kb.new 的条件项, 收尾时终判)。</p>
+<p><strong>收尾(DoD, 不占 S 编号)</strong>: code-review skill 批次评审 → pitfall 新坑一条(<code>kb.new pitfall</code>, 双因定性见 D5, 引 T8b 前例)+ 重跑 <code>kb.index</code> → 文档回写 <code>keys.md:29</code>(「设置页暂不图形化(hidden), 直接编辑 YAML」→ 组件接管的新口径)→ 立档阈值: 特征任务档案已存在(<code>tasks/26-11-05-0823-backend-relocate-fastresume-finalize.md</code>), <strong>优先在其进度日志补记而非新建档案</strong>(kb.new 的条件项, 收尾时终判)。</p>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
 <p>空 —— 全部决策已在 grilling 轮逐项拍板(2026-11-07), 结论迁 §06。</p>

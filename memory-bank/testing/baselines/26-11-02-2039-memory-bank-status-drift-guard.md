@@ -2,7 +2,7 @@
 
 > 摘要: 状态漂移扫描器低置信输出收敛(C/D 默认仅计数, --verbose 展开)后全量
 > 基线时间: 2026-11-02 20:39
-**Refs:** memory-bank/tasks/26-11-01-memory-bank-status-drift-guard.md
+**Refs:** memory-bank/tasks/26-11-01-0018-memory-bank-status-drift-guard.md
 
 ## 验收数字
 
@@ -27,7 +27,7 @@
   `test_status_drift_gate_c_never_fails` / `test_status_drift_gate_d_exemptions` 默认模式断言
   只出 summary 行且文件名/条目标签不出现、`--verbose` 断言逐条仍可展开;
   `test_wrap_reports_status_drift_lists` 软漂移段改为断言 summary 行且不展开条目。
-- `memory-bank/tasks/26-11-01-memory-bank-status-drift-guard.md`: 子任务表补 T6、进度日志补 R1。
+- `memory-bank/tasks/26-11-01-0018-memory-bank-status-drift-guard.md`: 子任务表补 T6、进度日志补 R1。
 - 真实扫描实测(裸跑): `C list: 1 (--verbose …)` / `D list: 46 (--verbose …)` 两行,硬拦档空;
   旧形态为 47 行逐条展开。
 - **不改产品 src/**、不碰 `config.yml` / `auto-qb-data/`。

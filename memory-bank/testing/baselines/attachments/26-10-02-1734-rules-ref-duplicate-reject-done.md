@@ -1,6 +1,6 @@
 # 基线 · 2291 passed + 3 skipped / 99% —— 站点引用规则判重实施完结轮
 
-> 摘要: rules_ref 判重三波次(W1 `dfcda6f9` 后端校验判重 / W2 `e854801e` WebUI 下拉防呆 / W3 `b30b5c07` 文案四处)全部落地后的收尾基线; W2 浏览器冒烟 8 项断言全过(Playwright + 配置副本 + 免 qB 装配, 含粘贴重复 → 保存 toast 报错端到端)。档案: [tasks/26-10-02-backend-rules-ref-duplicate-reject.md](../../tasks/26-10-02-backend-rules-ref-duplicate-reject.md)。
+> 摘要: rules_ref 判重三波次(W1 `dfcda6f9` 后端校验判重 / W2 `e854801e` WebUI 下拉防呆 / W3 `b30b5c07` 文案四处)全部落地后的收尾基线; W2 浏览器冒烟 8 项断言全过(Playwright + 配置副本 + 免 qB 装配, 含粘贴重复 → 保存 toast 报错端到端)。档案: [tasks/26-10-02-1641-backend-rules-ref-duplicate-reject.md](../../tasks/26-10-02-1641-backend-rules-ref-duplicate-reject.md)。
 > 基线时间: 2026-10-02 17:34, develop @ 0d286cc5(收尾回写未提交工作树, test.full 实测)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 

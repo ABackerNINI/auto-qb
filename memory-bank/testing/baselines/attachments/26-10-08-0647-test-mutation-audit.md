@@ -1,10 +1,10 @@
 # 2772 —— 变异测试审计基建(指导 / mutants 包 / 常驻锚)基线
 
 > 摘要: 把报告 26-10-08-0231 落成可复用流程: 指导 skill `mutation-testing` + 命令包 `.commands/mutants`(setup/run/gremlins/status) + 常驻排期锚 issue + 方法论坑档。本轮**零 Python 产品代码改动**(只加 skill / 命令包 / memory-bank 文档), 但新增的 `.commands/mutants/scripts/*.py` 落进 `test.pkg` 收集面 ⇒ 相对上基线 [26-10-08-0559](26-10-08-0559-webui-qb-traffic-yaxis-annotation.md) 的 pytest 面 passed **±0**(新增的是非 test_ 前缀脚本, 不被收集), 包内脚本测试 **154 passed**(上基线同批 154)。覆盖率口径逐位持平。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-08 06:47
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## test.full 实测
 

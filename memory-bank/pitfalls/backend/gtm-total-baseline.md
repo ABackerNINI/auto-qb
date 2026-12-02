@@ -2,7 +2,7 @@
 
 > 摘要: 合计基线在过滤集收缩时被网卡生命周期累计污染
 > 触发: GTM,采样,合计基线,网卡消失,断连恢复,当日流量虚高
-**Refs:** memory-bank/plans/26-11-03-1102-plan-gtm-day-total-inflation.html, memory-bank/issues/26-11-03-1039-bug-gtm-day-total-inflation.html, memory-bank/tasks/26-11-03-backend-gtm-day-total-inflation.md
+**Refs:** memory-bank/plans/26-11-03-1102-plan-gtm-day-total-inflation.html, memory-bank/issues/26-11-03-1039-bug-gtm-day-total-inflation.html, memory-bank/tasks/26-11-03-2153-backend-gtm-day-total-inflation.md
 
 ### 用「过滤后合计」做流量基线，会把网卡生命周期累计记成一次 delta
 

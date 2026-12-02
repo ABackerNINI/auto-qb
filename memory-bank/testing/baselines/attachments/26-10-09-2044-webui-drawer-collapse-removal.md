@@ -3,7 +3,7 @@
 > 摘要: 用户动议「WEBUI移除种子详情面板的折叠状态」—— 折叠状态(`drawer.collapsed`)全链摘除: 状态字段/收起钮/44px 收起态摘要条/收起态鼠标换目标(peek)/`toggleDrawerCollapse`/各挂点收起守卫/三皮肤 CSS; 收起档专供的核心摘要管线(dtSummaryHtml/_dtDefaultSummary/注册表 summary 槽)与 7 个变体 `summary()` 同撤(全成死代码); 面板行为回归纯「开/关 + 拖拽调高」。20 个源文件(19 代码/测试 + 回写件), 命中立档阈值(≥3 源文件)。
 > 基线时间: 2026-10-09 20:44
 
-**Refs:** memory-bank/tasks/26-10-09-webui-drawer-collapse-removal.md, memory-bank/activeContext/26-10-09-2040-webui-drawer-collapse-removal.md
+**Refs:** memory-bank/tasks/26-10-09-2052-webui-drawer-collapse-removal.md, memory-bank/activeContext/26-10-09-2040-webui-drawer-collapse-removal.md
 
 ## test.full 实测
 

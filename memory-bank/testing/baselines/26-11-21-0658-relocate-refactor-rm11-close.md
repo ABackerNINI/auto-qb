@@ -2,7 +2,7 @@
 
 > 摘要: relocate RM11 真机复验轮收尾全量基线(RM04-35/36/37 三项真机 PASS 收口, 见 kb.baseline 前后链; 本轮代码面 = tests-real 测试侧 + 文档, 产品代码零改动)
 > 基线时间: 2026-11-21 06:58
-**Refs:** memory-bank/tasks/26-11-15-backend-relocate-refactor.md
+**Refs:** memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md
 
 ## 验收数字
 
@@ -25,7 +25,7 @@ TOTAL                                                30030     74  10658     77 
 - `memory-bank/issues/26-11-10-0638-bug-legacy-review4-relocate-probe-blocking.html`: 状态翻 Done(状态日志 26-11-21 条目 + 修复后补充三段)。
 - `memory-bank/plans/26-11-15-2340-plan-relocate-refactor.html`: §03.6 0638 行翻灯已关 / §04-S6 真机复验达成注记 / §10 R8 / doc-status Open → Done(§01 三目标核验后翻)。
 - `memory-bank/plans/26-11-21-0223-plan-real-rm11-s6-probe-verify.html`: §10 R3 执行轮记录 / §3.2「210 个真实种子」误标勘误 / doc-status 翻 Done / doc-refs 补档案反向声明(kb.ref)。
-- `memory-bank/tasks/26-11-15-backend-relocate-refactor.md`: R4 段(RM11 轮) + Refs/Summary/S6 行同步。
+- `memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md`: R4 段(RM11 轮) + Refs/Summary/S6 行同步。
 - `memory-bank/pitfalls/ops/seed-clean-vs-evidence.md`: 复发+1(2026-11-21 收尾 seed.clean 裸跑误删取证)。
 - 新入池 4 份 issue(Open): 26-11-21-0638(seed.clean 保护闸 rmNN 内层盲区) / 26-11-21-0639(guard 种子计数把 real-fake 计入) / 26-11-21-0639(review 记账排除面缺 real-baselines) / 26-11-21-0639(kb.wrap topic 大写拒绝 + guard vv5.2.3 拼印, cosmetic 合并)。
 - 本切片(基线快照)。以上均不触 src/ 运行时代码; tests-real 用例改动只入测试侧执行轨。

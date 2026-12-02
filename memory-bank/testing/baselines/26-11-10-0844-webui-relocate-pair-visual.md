@@ -2,7 +2,7 @@
 
 > 摘要: 双排路径上排删除线替代透明度分层: 全量绿
 > 基线时间: 2026-11-10 08:44
-**Refs:** memory-bank/tasks/26-11-10-webui-relocate-pair-visual.md
+**Refs:** memory-bank/tasks/26-11-10-0928-webui-relocate-pair-visual.md
 
 ## 验收数字
 

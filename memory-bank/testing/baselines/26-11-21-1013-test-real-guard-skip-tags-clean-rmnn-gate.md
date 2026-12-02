@@ -2,7 +2,7 @@
 
 > 摘要: 6665 passed, 6 skipped —— guard 豁免单点与 clean B-严格闸收尾全量基线
 > 基线时间: 2026-11-21 10:13
-**Refs:** memory-bank/tasks/26-11-21-test-real-guard-skip-tags-clean-rmnn-gate.md
+**Refs:** memory-bank/tasks/26-11-21-1023-test-real-guard-skip-tags-clean-rmnn-gate.md
 
 ## 验收数字
 

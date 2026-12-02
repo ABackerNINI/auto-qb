@@ -14,7 +14,7 @@
 
 - `memory-bank/plans/26-11-14-0041-plan-webui-kbd-reveal.html`: 新建, 改造方案(Open)。
 - `memory-bank/plans/26-11-12-0344-plan-webui-kbd-hints.html`: 变更记录追加 R3 指链、抬 doc-updated, 本体保留 Done。
-- `memory-bank/tasks/26-11-14-webui-kbd-reveal.md`: 新建任务档案。
+- `memory-bank/tasks/26-11-14-0135-webui-kbd-reveal.md`: 新建任务档案。
 - `memory-bank/active-context/26-11-14-0107-webui-kbd-reveal.md`: 新建会话切片。
 - 本基线切片自身。
 

@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="webui-polling">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-webui-perf-issues-closing.md, memory-bank/issues/26-10-08-0411-perf-webui-api-state-pagination.html, memory-bank/issues/26-09-21-1408-perf-webui-shows-view-full-rebuild.html">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0440-webui-perf-issues-closing.md, memory-bank/issues/26-10-08-0411-perf-webui-api-state-pagination.html, memory-bank/issues/26-09-21-1408-perf-webui-shows-view-full-rebuild.html">
 <meta name="issue-title" content="/api/state 全量构建拖垮主循环: 增量 rid 用满 + 分页/按需字段(5000 种子实测)">
 <meta name="issue-summary" content="5000 种子下 /api/state 全量单次约 0.6s 抢占同进程主循环; 方向①(rid 增量用满)与③(分页/按需字段)未被现有 issue 覆盖, 方向②已由 shows-view issue 跟踪">
 <title>/api/state 全量构建拖垮主循环: 增量 rid 用满 + 分页/按需字段(5000 种子实测) · perf · 计划外问题</title>
@@ -184,7 +184,7 @@
     <h3>修复后补充</h3>
     <p><b>实际修法</b>：<code>/api/state</code> 在保留「rid 命中即零回传」的基础上补上 qB rid 式的<strong>增量回传半套</strong> —— <code>store.apply_sync</code> 每轮已产出的 <code>delta_fields</code> / added / removed 不再在视图层门口被 <code>consume_view_changed</code> 塌缩成布尔丢弃，而是落成只存键不存值的增量时间线（<code>_delta_timeline</code>），请求带 <code>delta=1</code> 且视图在启用矩阵内时归约 <code>(rid, ver]</code> 窗口为 <code>delta/removed</code>；窗外 / 窗内含 full 代 / 缺行防御回落全量并标 <code>full=true</code>。<b>改道说明</b>：与本条原「建议修法」同向（方向①），但载体从"让前端用满 rid"变成"服务端真的回增量"，是原方向的超集；方向③按范围守恒未做，改由新件跟踪。</p>
     <p><b>验证方式</b>：增量同步计划 S10 收尾的 e2e 分档复测（桩口径）+ 镜像测试 M1-M12 与 220 轮 fuzz（逐轮吃 delta ≡ 全量快照）+ test.full 终态基线。</p>
-    <p><b>测试数字</b>（引自 <code>memory-bank/tasks/26-10-07-webui-delta-sync-feasibility.md</code> 进度日志 2026-10-07 13:36，原文）：delta 载荷 <strong>1,809 B ≈ 同数据全量回包 1/4800</strong>（不随档位增长）；HTTP delta 轮 <strong>~4 ms</strong> / 零回传 <strong>~2 ms</strong>（全量 <strong>93.8 ms @3000</strong>）；前端 delta 轮 <strong>29-43 ms</strong> 与档位无关（全量整表替换 <strong>562-816 ms @3000</strong>）；test.full <strong>2745 passed + 4 skipped / 99%</strong>（35.4s）。</p>
+    <p><b>测试数字</b>（引自 <code>memory-bank/tasks/26-10-07-0228-webui-delta-sync-feasibility.md</code> 进度日志 2026-10-07 13:36，原文）：delta 载荷 <strong>1,809 B ≈ 同数据全量回包 1/4800</strong>（不随档位增长）；HTTP delta 轮 <strong>~4 ms</strong> / 零回传 <strong>~2 ms</strong>（全量 <strong>93.8 ms @3000</strong>）；前端 delta 轮 <strong>29-43 ms</strong> 与档位无关（全量整表替换 <strong>562-816 ms @3000</strong>）；test.full <strong>2745 passed + 4 skipped / 99%</strong>（35.4s）。</p>
   </section>
 
   <footer>

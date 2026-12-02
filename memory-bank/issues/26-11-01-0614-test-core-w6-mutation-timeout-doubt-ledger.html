@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-01-0614">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="mutation-audit">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/testing/baselines/26-11-02-0233-mutation-audit-w6-residue.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/testing/baselines/26-11-02-0233-mutation-audit-w6-residue.md">
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="core/ W6 终态残留记账: 超时盲区 16 条(qbmanager 15 + exporter 1, 含 4 条 TypeError 空转环复跑改判预期)+ 存疑 6 条 §H 清单">
@@ -76,7 +76,7 @@
 
   <section id="s1">
     <h2><span class="no">01</span>现象</h2>
-    <p>W6(R30) core 变异审计（任务档案 <code>memory-bank/tasks/26-10-08-test-mutation-audit.md</code>）S5 守阵覆盖 329/332 真洞后的<strong>残留留账</strong>，检索留档非排期承诺（W2-W5 同款口径）：</p>
+    <p>W6(R30) core 变异审计（任务档案 <code>memory-bank/tasks/26-10-08-0711-test-mutation-audit.md</code>）S5 守阵覆盖 329/332 真洞后的<strong>残留留账</strong>，检索留档非排期承诺（W2-W5 同款口径）：</p>
     <p><strong>超时盲区 16 条</strong>（计划 §07 口径：TIMEOUT=未判定，不算杀也不算活；qbmanager 15 + exporter 1，均为并发面工具盲区——mutmut 对阻塞/忙转/死循环形态无判定能力，复跑修码前预期仍超时）：</p>
     <ul>
       <li>qbmanager 15：_wait_next_2 / _wait_next_12 / run_16 / run_22 / run_197（无限阻塞形态）；_wait_next_8 / run_78 / run_80 / run_81 / run_84（忙转形态）；run_20（or→and 首连重试环机械死循环）；<strong>run_91 / run_92 / run_93 / run_111（4 条 TypeError 异常空转环，与 §07 典型盲区略异——后续轮复跑改判预期走向真洞/崩溃循环面）</strong>。</li>
@@ -112,7 +112,7 @@
     <h2><span class="no">04</span>状态变更日志</h2>
     <ul>
       <li>2026-11-01 06:14 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-      <li>2026-11-02 02:17 — 用户指派认领（与 <code>26-11-01-0614-test-core-w6-mutation-notests-offpool</code> 合并处理），状态 <strong>In Progress</strong>；认领方任务档案 <code>memory-bank/tasks/26-10-08-test-mutation-audit.md</code>（R37）</li>
+      <li>2026-11-02 02:17 — 用户指派认领（与 <code>26-11-01-0614-test-core-w6-mutation-notests-offpool</code> 合并处理），状态 <strong>In Progress</strong>；认领方任务档案 <code>memory-bank/tasks/26-10-08-0711-test-mutation-audit.md</code>（R37）</li>
       <li>2026-11-02 02:28 — 复验完成、修法落地并置 <strong>Done</strong>（4 条 TypeError 变异双池复现真死循环；补齐「轮次参数账本」使 TIMEOUT 的超时口径可复现，不改 <code>src/</code>、不改池，详见 §05/§06）</li>
     </ul>
   </section>

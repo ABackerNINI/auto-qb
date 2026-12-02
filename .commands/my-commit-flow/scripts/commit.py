@@ -53,6 +53,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 # Windows GBK 控制台兑底(与包内其它脚本同根): gitmoji 首行含 emoji, GBK 编不出来会让 print 崩掉。
@@ -429,6 +430,24 @@ def review_boundary_line(
     return f"评审边界: {head_clause}, 评审未覆盖远端 {n} 笔 · 路径 {paths_txt} · 与本批相交 {m} 处"
 
 
+@contextmanager
+def _gate_base(base: str):
+    """把提交前 HEAD 钉在闸门调用的生命周期内 —— 长驻进程/同进程多次 main() 不残留基线。"""
+    key = "COMMIT_FLOW_GATE_BASE"
+    old = os.environ.get(key)
+    if not base:
+        yield
+        return
+    os.environ[key] = base
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = old
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -528,12 +547,17 @@ def main(argv: list[str] | None = None) -> int:
     #   所以把生效路径经环境变量递下去(约定路径与 --message-file 都覆盖)。不设它, 闸门只会去读
     #   .git/COMMIT_MSG_AI.txt —— --message-file 指向别处时就会读到旧文件, 判成"没写 trailer"(假红)。
     os.environ["COMMIT_FLOW_MSG_FILE"] = str(msg_file)
+    # v.Nu 的「仅 meta 平移」豁免要在合流复跑两轮用同一基线: 首轮 HEAD 是提交前树,
+    # 复跑时 HEAD 已前进到本批提交, 逐字 diff 为空会把 490 件存量 error 重新判红。
+    # 钉成提交前的 HEAD, 两轮 diff 同一份; check_html 读不到时回落 HEAD, 行为不变。
+    gate_base = git_run("rev-parse", "HEAD").stdout.strip()
     changed = staged + unstaged
     present = [p for p in changed if (root / p).exists()]
     ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99)}
-    failures, manual, _ran, gate_reuse_lines = run_gates_with_reuse(
-        gates_for(present, cfg["gates"]), ctx, force=args.no_gate_reuse, runner=run_gates
-    )
+    with _gate_base(gate_base):
+        failures, manual, _ran, gate_reuse_lines = run_gates_with_reuse(
+            gates_for(present, cfg["gates"]), ctx, force=args.no_gate_reuse, runner=run_gates
+        )
     if failures:
         note, cmd, rc, secs, tail = failures[0]
         emit(steps, f"提交失败: 闸门「{note}」未过 (rc={rc}, {secs:.1f}s) —— 处理后重跑 commands run ship.commit")
@@ -649,21 +673,33 @@ def main(argv: list[str] | None = None) -> int:
                 f"memory-bank 全量 + 全仓 HTML 参与 <changed:> 展开({len(merged_paths)} 个文件)"
             )
         ctx_rerun = dict(ctx, changed_extra=merged_paths)
+        #    --from-git 的 kb.gate 不能从 git status 看到这批远端合入文件(无本地 diff) ——
+        #    经环境变量指向的补集文件注入, 与 <changed:> 的 changed_for_expand 同源。
+        #    只在本轮复跑期间存在, finally 即删; 首轮闸门读不到环境变量, 行为不变。
+        changed_extra_file = root / ".git" / "kb_gate_changed_extra"
         #    ! 阶段标记: 评审留痕闸门(review.trace)按"锚点→工作树"算行数, 复跑时 rebase 进来的远端
         #    提交会被算进本批 → 假红。**用文件标记, 不用环境变量**: 闸门里会跑 pytest, 子进程继承
         #    env —— 实测 `COMMIT_FLOW_GATE_PHASE` 传下去后, 包里"跑闸门脚本并断言它判红"的自测全部
         #    拿到 0(齐红)。标记在 finally 删; 进程被杀导致残留时, 闸门脚本读到即消费(最多漏检一次)。
         post_marker = root / ".git" / "review_trace_post"
-        post_marker.write_text(sha_full, encoding="utf-8")
+        #    写文件 / 设 env 一并进 try: 中途抛异常时 finally 仍清理, 长驻进程不残留污染后续调用。
         try:
+            changed_extra_file.write_text("\n".join(merged_paths), encoding="utf-8")
+            os.environ["COMMIT_FLOW_CHANGED_EXTRA_FILE"] = str(changed_extra_file)
+            post_marker.write_text(sha_full, encoding="utf-8")
             # 合流后复跑走同一套凭据判定/记账(同一 force) —— 树未变时不再重复真跑。
-            failures_r, _manual_r, _ran_r, reuse_r = run_gates_with_reuse(
-                gates_for(present, cfg["gates"]), ctx_rerun,
-                force=args.no_gate_reuse, runner=run_gates,
-            )
+            with _gate_base(gate_base):
+                failures_r, _manual_r, _ran_r, reuse_r = run_gates_with_reuse(
+                    gates_for(present, cfg["gates"]),
+                    ctx_rerun,
+                    force=args.no_gate_reuse,
+                    runner=run_gates,
+                )
             gate_reuse_lines.extend(reuse_r)
         finally:
             post_marker.unlink(missing_ok=True)
+            changed_extra_file.unlink(missing_ok=True)
+            os.environ.pop("COMMIT_FLOW_CHANGED_EXTRA_FILE", None)
         if failures_r:
             note, cmd, rc, secs, tail = failures_r[0]
             _boundary("组合树测试闸门未过")

@@ -52,8 +52,8 @@ ISSUE_HTML = """<!DOCTYPE html>
 TASK_MD = """# 26-10-31-demo — demo
 
 **Status:** In Progress
-**Added:** 2026-10-31
-**Updated:** 2026-10-31
+**Added:** 2026-10-31 00:17
+**Updated:** 2026-10-31 00:17
 **Summary:** demo
 **Topics:** demo
 **Refs:**

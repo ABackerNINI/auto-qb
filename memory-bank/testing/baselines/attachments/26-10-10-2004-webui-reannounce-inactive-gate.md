@@ -1,9 +1,9 @@
 # 2961 —— WEBUI 非活跃种子禁强制汇报(qB 口径四入口接线)基线
 
-> 摘要: 用户要求「WEBUI 非活跃状态的种子不允许强制汇报, 包括右键/详情面板, 按钮变灰不可点击, 与 qb 的行为保持一致」。口径(用户三项拍板)= ①「非活跃」与 qB 完全一致(qB commit `aa189a7` 关闭 issue #12080: `isPaused` / `isChecking` / `isQueued` 时 `actionForceReannounce->setEnabled(false)`, tooltip 原文 "Can not force reannounce if torrent is Paused/Queued/Errored/Checking" ⇒ 暂停/停止 · 排队 · 校验中 · 错误/文件丢失); ②多选/整组/整集**全部目标都非活跃才置灰**(与 qB `oneCanForceReannounce` 的"任一活跃即可用"同口径); ③键盘快捷键一并拦截。落点: 判定单点 `shared/decorate.js` 新增两张表 + `reannounceBlocked/reannounceTargetsGate/reannounceMenuGate/drawerReannounceGate`; 显示层 `tpl/ctx-menus.html` 四支置灰(`.is-gated` + title 原因)+ `drawer_tpl/04|05|06` 重报钮置灰 + 三处 `.is-gated` CSS; 行为层 `commands.js::_guardReannounce`(接在 `_actCore` 的 reannounce 前置)+ `shortcuts.js::_kbAct`(早于确认框)+ `drawer.js::torrentCmd` 兜底。9 个源文件 + 1 个测试文件(新增守阵 1 个测试函数, 含 node 电池真跑 24 项)。命中立档阈值(改动 ≥3 源文件), 已立档 `tasks/26-10-10-webui-reannounce-inactive-gate.md`。
+> 摘要: 用户要求「WEBUI 非活跃状态的种子不允许强制汇报, 包括右键/详情面板, 按钮变灰不可点击, 与 qb 的行为保持一致」。口径(用户三项拍板)= ①「非活跃」与 qB 完全一致(qB commit `aa189a7` 关闭 issue #12080: `isPaused` / `isChecking` / `isQueued` 时 `actionForceReannounce->setEnabled(false)`, tooltip 原文 "Can not force reannounce if torrent is Paused/Queued/Errored/Checking" ⇒ 暂停/停止 · 排队 · 校验中 · 错误/文件丢失); ②多选/整组/整集**全部目标都非活跃才置灰**(与 qB `oneCanForceReannounce` 的"任一活跃即可用"同口径); ③键盘快捷键一并拦截。落点: 判定单点 `shared/decorate.js` 新增两张表 + `reannounceBlocked/reannounceTargetsGate/reannounceMenuGate/drawerReannounceGate`; 显示层 `tpl/ctx-menus.html` 四支置灰(`.is-gated` + title 原因)+ `drawer_tpl/04|05|06` 重报钮置灰 + 三处 `.is-gated` CSS; 行为层 `commands.js::_guardReannounce`(接在 `_actCore` 的 reannounce 前置)+ `shortcuts.js::_kbAct`(早于确认框)+ `drawer.js::torrentCmd` 兜底。9 个源文件 + 1 个测试文件(新增守阵 1 个测试函数, 含 node 电池真跑 24 项)。命中立档阈值(改动 ≥3 源文件), 已立档 `tasks/26-10-10-2040-webui-reannounce-inactive-gate.md`。
 > 基线时间: 2026-10-10 20:04
 
-**Refs:** memory-bank/tasks/26-10-10-webui-reannounce-inactive-gate.md,memory-bank/activeContext/26-10-10-2004-webui-reannounce-inactive-gate.md,memory-bank/pitfalls/web-ui/reannounce-inactive-gate.md
+**Refs:** memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md,memory-bank/activeContext/26-10-10-2004-webui-reannounce-inactive-gate.md,memory-bank/pitfalls/web-ui/reannounce-inactive-gate.md
 
 ## test.full 实测
 

@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-11-12-0053">
 <meta name="issue-type" content="chore">
 <meta name="doc-topic" content="linux-ci-timeout-py-download">
-<meta name="doc-refs" content="memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html, memory-bank/tasks/26-11-12-test-linux-testbed.md">
+<meta name="doc-refs" content="memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html, memory-bank/tasks/26-11-12-0225-test-linux-testbed.md">
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="test.linux 包装超时 900s 已不够, 且 3.12 镜像 uv 补下载托管 CPython 走 github 容器内不通">
@@ -112,7 +112,7 @@
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
   <p>临时绕法(本次已用, 未入库): 直跑脚本绕开 900s; 传参 <code>ghcr.io/astral-sh/uv:python3.13-bookworm-slim</code> 用 3.13 镜像免下载。正修方向: timeout 抬到 ~1800s、默认镜像改 3.13 或 uv 钉 <code>--python</code>, 孤儿容器按容器名/挂载源核验后回收。</p>
-  <p><strong>实际修法（2026-11-12 认领收口，计划 <a href="../plans/26-11-12-0152-plan-linux-testbed-docker.html">26-11-12-0152</a>；与上方建议不同故保留原文并说明改道：两缺口都不是参数修补，而是把 test.linux 整体迁入 Docker 常驻容器 testbed（<code>auto-qb-testbed</code>），结构性根除）：</strong>①超时——<code>test.linux</code> 重写为 docker exec 形态（计划 §04 S2）：工作树按排除清单 tar 流推送（含 <code>.git</code>；冒烟实测 6.1s，替代 bind 挂载 <code>cp -a</code> 的 ~10 分钟），引擎 timeout 900→1800 并加容器内 <code>timeout 1500s</code> 内层包裹（先到先干净退出），孤儿容器随 <code>docker run --rm</code> 形态退役，exec 客户端被杀的残留由下轮 workdir 级 pid 清扫兜底。②uv 补下载——双解释器（3.12 走 apt / 3.13 托管 CPython）构建期烘焙进镜像 + <code>ENV UV_PYTHON_DOWNLOADS=never</code> 运行期禁取，uv 不再存在补下载路径（「构建期烘焙 + 运行期 never」结构性根除）。<strong>验证（2026-11-12 容器实测，数字单点=任务档案 <a href="../tasks/26-11-12-test-linux-testbed.md">26-11-12-test-linux-testbed</a>）</strong>：3.13 solo 6043 passed / 19 skipped；3.12 solo 6044 passed / 19 skipped；双会话并行各 6046 passed / 19 skipped 全绿互不影响；覆盖率闸（非 Windows <code>COVERAGE_FLOOR_OTHER</code>=99.0）实测 99.08–99.09% 过闸。</p>
+  <p><strong>实际修法（2026-11-12 认领收口，计划 <a href="../plans/26-11-12-0152-plan-linux-testbed-docker.html">26-11-12-0152</a>；与上方建议不同故保留原文并说明改道：两缺口都不是参数修补，而是把 test.linux 整体迁入 Docker 常驻容器 testbed（<code>auto-qb-testbed</code>），结构性根除）：</strong>①超时——<code>test.linux</code> 重写为 docker exec 形态（计划 §04 S2）：工作树按排除清单 tar 流推送（含 <code>.git</code>；冒烟实测 6.1s，替代 bind 挂载 <code>cp -a</code> 的 ~10 分钟），引擎 timeout 900→1800 并加容器内 <code>timeout 1500s</code> 内层包裹（先到先干净退出），孤儿容器随 <code>docker run --rm</code> 形态退役，exec 客户端被杀的残留由下轮 workdir 级 pid 清扫兜底。②uv 补下载——双解释器（3.12 走 apt / 3.13 托管 CPython）构建期烘焙进镜像 + <code>ENV UV_PYTHON_DOWNLOADS=never</code> 运行期禁取，uv 不再存在补下载路径（「构建期烘焙 + 运行期 never」结构性根除）。<strong>验证（2026-11-12 容器实测，数字单点=任务档案 <a href="../tasks/26-11-12-0225-test-linux-testbed.md">26-11-12-test-linux-testbed</a>）</strong>：3.13 solo 6043 passed / 19 skipped；3.12 solo 6044 passed / 19 skipped；双会话并行各 6046 passed / 19 skipped 全绿互不影响；覆盖率闸（非 Windows <code>COVERAGE_FLOOR_OTHER</code>=99.0）实测 99.08–99.09% 过闸。</p>
 </section>
 
 <section id="s4">

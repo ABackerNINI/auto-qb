@@ -9,7 +9,7 @@
 > 原因是本切片当时还没落盘(认领链要求目标文件先存在), 落盘即绿。
 > 基线时间: 2026-10-06 19:0x
 
-**Refs:** memory-bank/tasks/26-10-06-docs-ui-smoke-comment-residue.md, memory-bank/activeContext/26-10-06-0508-playwright-e2e.md
+**Refs:** memory-bank/tasks/26-10-06-1917-docs-ui-smoke-comment-residue.md, memory-bank/activeContext/26-10-06-0508-playwright-e2e.md
 
 - 分支: develop @ **c31f6351**(开工 `commands run my-commit-flow.sync` = `已同步 c31f6351`; 工作树含本轮
   3 个源文件注释 + 知识库改动, **未提交**)
@@ -31,7 +31,7 @@
   src/auto_qb/webui/static/shared/app.js` + `ast.parse(scripts/ui_harness.py)` 过。
 - 改动面: `src/auto_qb/webui/static/shared/{app,polling}.js` · `scripts/ui_harness.py` 注释 ·
   `memory-bank/{issues/26-10-06-1717-docs-docs-ui-smoke-comment-residue.html, issues/_index.md,
-  tasks/26-10-06-docs-ui-smoke-comment-residue.md, tasks/_index.md,
+  tasks/26-10-06-1917-docs-ui-smoke-comment-residue.md, tasks/_index.md,
   activeContext/26-10-06-0508-playwright-e2e.md,
   testing/baselines/26-10-06-1902-docs-ui-smoke-comment-residue.md,
   pitfalls/docs/drift.md, pitfalls/_index.md}`。

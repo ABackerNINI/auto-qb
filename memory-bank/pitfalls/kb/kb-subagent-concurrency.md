@@ -2,7 +2,7 @@
 
 > 摘要: 同一轮并发派遣多个子代理(或后台代理未收割时再派)会被宿主并发上限拒收, 失败形态是 `user concurrency limit exceeded` —— 逐个重派即恢复, 不是派遣机制坏了
 > 触发: 派子代理, 并发派遣, review 分面, user concurrency limit exceeded, 后台代理, 调研代理
-**Refs:** memory-bank/tasks/26-11-04-memory-bank-code-review.md
+**Refs:** memory-bank/tasks/26-11-04-0829-memory-bank-code-review.md
 
 ### 同一轮并发派 ≥2 个子代理(或后台代理未完成时再派)被宿主并发上限拒收
 

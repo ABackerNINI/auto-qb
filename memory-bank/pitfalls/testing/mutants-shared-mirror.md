@@ -3,7 +3,7 @@
 > 摘要: (2026-11-12 起容器口径) 镜像仓默认**按目标派生** `/root/auto-qb-tests/mutation/<pkg>`(`mutants.py` 的 `derive_mirror`, 每目标一份), **换目标互不冲**; 但容器 `auto-qb-testbed` 是**全宿主共享**的(多 clone 的会话都 exec 进同一个容器), **同 target 的并行会话仍互冲** —— `mutants.run` 的 `[4/6]` 步 `rm -rf mutants mutmut-cache.db` 会把正在跑的 `mutants/**/*.meta` 一起删掉, 下一次结果落盘时崩在 `FileNotFoundError: mutants/.../<file>.meta`(WSL 时代实测 hr 首轮在 5125/8027 处崩, 85% 作废)。**同目标并行**时: `--mirror <容器内绝对路径>` 各占一份(`report` / `verify` 带**同一个** `--mirror`), 并存时把 `--children` 降到 2(对方 3); **不同目标**用默认派生仓即天然隔离。
 > 触发: 并行会话, 共享镜像, rm -rf mutants, FileNotFoundError, .meta 被删, mutmut 崩, only_mutate 被改, 专用镜像, --mirror, --children, 同 target 并行, 容器共享, 按目标派生, derive_mirror
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ### 容器形态(2026-11-12 起): 冲突面按目标收窄, 同目标并行未消失
 

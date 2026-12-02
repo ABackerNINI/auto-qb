@@ -3,7 +3,7 @@
 > 摘要: 报告 `26-10-11-0033` 的 core 9 条 refactor issue(`26-10-11-0207-refactor-core-*`)全部认领并实施 —— A/C 类抽单点收敛、B 类按计划口径只加互指注释: ①qbmanager 抽 `_note_conn_failed/_note_conn_ok/_reload_state`(退役名 `_load_state` 被别名冻结守阵拦下后改名, 守阵生效一次); ②state 日键淘汰收敛 `prune_day_keys` 单点(exec_history/speed_curve/ops skip_check_day 三形态归一); ③集数排除集单点 `episodes.RESOLUTION_EXCLUDE`(tvshows._BARE_EXCLUDE 引用), 正则族/季标记加互指注释; ④ModuleHost 抽 `_iter_hooks`, BaseModule 增 `apply_section`(logging/notify 接入, tracker/rules 因短路原因不同保持显式并注明)与 `register_global_tasks`(speed_curve/maintenance/traffic_sample 三处接入); ⑤grouping 抽 `_scan_triggered_groups/_is_active_download`, ops 抽 `_live_recheck`, traffic_sample 抽 `_close_block_and_reopen/_reset_block/_ingest_acc/_catch_up_level`(关块重开三处实际在 traffic_sample, issue 位置笔误已按 grep 事实落点); ⑥maintenance 抽 `_apply_tag_changes/_purge_matched_tags`; ⑦rules 抽 `_make_ctx/_run_rule/_dispatch_trigger_rules`; ⑧速度单位换算单点 curves.`kib_to_bytes/bytes_to_kib/bytes_to_kib_floor`(取整方向显式: 曲线半值向上 / 读回整除向下), qbapi 6 处消费; ⑨traffic_store 抽 `_read_parse/_ensure_file_prefix` + traffic_grid `_floor_buckets`; traffic 解析差分层(B/C)只加互指注释不合并。接线守阵 `test_state_migration_materialize_is_wired_in_run` 同步改为找 `_reload_state()`(意图不变: 物化在加载后)。
 > 基线时间: 2026-10-11 16:30(9 条 issue 全部实施后收口)
 
-**Refs:** memory-bank/tasks/26-10-10-backend-dup-code-audit.md,memory-bank/issues/26-10-11-0207-refactor-core-conn-state-boilerplate-dup.html
+**Refs:** memory-bank/tasks/26-10-10-2359-backend-dup-code-audit.md,memory-bank/issues/26-10-11-0207-refactor-core-conn-state-boilerplate-dup.html
 
 ## test.full 实测
 

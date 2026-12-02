@@ -2,7 +2,7 @@
 
 > 摘要: P2-B 合并卡落地后全量基线
 > 基线时间: 2026-10-18 10:58
-**Refs:** memory-bank/tasks/26-10-18-backend-traffic-snapshot-merge.md, memory-bank/plans/26-10-18-0813-plan-global-traffic-source-phase2.html
+**Refs:** memory-bank/tasks/26-10-18-0820-backend-traffic-snapshot-merge.md, memory-bank/plans/26-10-18-0813-plan-global-traffic-source-phase2.html
 
 ## 验收数字
 

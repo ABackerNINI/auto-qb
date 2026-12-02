@@ -2,7 +2,7 @@
 
 > 摘要: 修复缺失站点扫描批量失败误报(26-11-04-2347)后全量
 > 基线时间: 2026-11-05 01:07
-**Refs:** memory-bank/tasks/26-09-26-webui-sites-import.md,memory-bank/issues/26-11-04-2347-bug-missing-scan-partial-failure.html
+**Refs:** memory-bank/tasks/26-09-26-0253-webui-sites-import.md,memory-bank/issues/26-11-04-2347-bug-missing-scan-partial-failure.html
 
 ## 验收数字
 

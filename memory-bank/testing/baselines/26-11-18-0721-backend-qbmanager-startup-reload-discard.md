@@ -18,4 +18,4 @@ Required test coverage of 99.5% reached. Total coverage: 99.74%
 - src/auto_qb/core/qbmanager.py: run() 启动序列 _reload_state / materialize_migration / next_flush_at 起点整体挪到 host.start_all 之前(issue 26-11-17-0214); _reload_state docstring 补摆位判据。
 - src/auto_qb/core/modules/relocate_mod.py: 接管面写穿两处注释改口「接管即持久」语义面(代码零行为变化)。
 - tests/test_qbmanager_w6.py: 新增守阵 2 条(顺序接线 + 行为), 文件头测试计划清单同步; 回归摆位红验双红后绿验。
-- memory-bank 三面回写: 新坑档 pitfalls/backend/startup-state-write-reload-discard.md + kb.index; 架构 main-loop-queue.md 启动序列行; issue 26-11-17-0214 翻 Done + 复验/修复后补充; 任务档案 26-11-18-backend-qbmanager-startup-reload-discard.md 立档。
+- memory-bank 三面回写: 新坑档 pitfalls/backend/startup-state-write-reload-discard.md + kb.index; 架构 main-loop-queue.md 启动序列行; issue 26-11-17-0214 翻 Done + 复验/修复后补充; 任务档案 26-11-18-0728-backend-qbmanager-startup-reload-discard.md 立档。

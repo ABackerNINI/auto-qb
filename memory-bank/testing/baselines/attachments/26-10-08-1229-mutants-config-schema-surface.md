@@ -1,10 +1,10 @@
 # 2819 —— config schema 键面/分支守阵(issue 26-10-08-0903-schema-surface)基线
 
 > 摘要: 认领并实施 `issues/26-10-08-0903-test-config-mutation-schema-surface.html` —— `src/auto_qb/config/schema/__init__.py` 的 **27 条 S4 真洞候选**(schema_payload 16 / readonly_config_paths 8 / plugins_by_kind 3)。**S4 复验: 27 条全部 SURVIVED**(无既有红守卫污染, issue 前提成立)。补 **6 个守阵**(全部落 `tests/test_config_schema.py`)后**红验 26/27 KILLED**, 余 **1 条判定为等价变异**(`readonly_config_paths__mutmut_17`)。S6 同目标同池 `--no-refresh` 复跑: 存活 **653 → 573(净 −80)**, 其中 **26 条来自本轮补测**(与红验一一对应), 另 **57 条集中在 writer 模块**、系镜像刷新时纳入了 `fcc3cd69`(R7 的 22 守阵, R6 基线时点之后才进 develop)。**零 `src/` 改动**(纯补测 + 文档)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-08 12:29
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 变异面实测(S6 复跑, 同目标同池)
 

@@ -3,7 +3,7 @@
 > 摘要: 用户「实施计划S2:26-10-16-0541-plan-global-traffic-monitor.html」(对 S2 的显式授权, S3–S10 不动)。storage.py 全量实现(~430 行: atomic_write_text 原子写单点[tmp+fsync+os.replace, Windows 读者持句柄 WinError 5/32 退避重试 5×50ms]/DatStore[TM 兼容 lines 头+新日在前+KB 向下取整+坏行跳过]/StateStore[每次采样必写, 丢失窗口 ≤ 采样间隔]/FlushPolicy[Δ≥1MiB 或 ≥30s, 首帧必落盘, 跨天 reset 新日基线]/SingleInstanceLock[filelock 0 超时+meta 持有者 PID, fail-fast]/Storage 编排[record: 跨天封存旧日 -> upsert -> dat 节流 -> state 必写; recover: state 权威、缺失/损坏/降级 -> dat 兜底; dat_text 内存活尾])+ __main__.py run 子命令 + sampler.py _DAT_ROW_RE -> 公共 DAT_ROW_RE(工具内 dat 行格式单点)+ tests/test_storage.py 新文件 27 条守阵 + test_smoke.py CLI 断言更新, 改 4 文件+1 新文件零 auto-qb 触碰。出口判据全过: 工具 60/60; 红验 6 条单行锚点突变全判红字节恒等还原复绿; 并发读守阵(线程+子进程)只见完整文件; curves.py 真解析器 oracle bad==0; 真机冒烟 kill -9 后 state 快照双恢复、双实例 fail-fast 带 PID。本切片为根 test.full 回归闸门数字(工具测试不在根 testpaths 内, 不进本 TOTAL, 与 S0/S1 基线逐位一致)。
 > 基线时间: 2026-10-16 08:55
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/pitfalls/backend/platform-fs.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/pitfalls/backend/platform-fs.md
 
 ## 验收数字
 

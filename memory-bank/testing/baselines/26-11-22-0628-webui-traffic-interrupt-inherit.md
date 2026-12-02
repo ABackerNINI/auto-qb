@@ -2,7 +2,7 @@
 
 > 摘要: 方向B打断继承收口基线: test.full 全绿
 > 基线时间: 2026-11-22 06:28
-**Refs:** memory-bank/tasks/26-11-22-webui-traffic-interrupt-inherit.md
+**Refs:** memory-bank/tasks/26-11-22-0655-webui-traffic-interrupt-inherit.md
 
 ## 验收数字
 

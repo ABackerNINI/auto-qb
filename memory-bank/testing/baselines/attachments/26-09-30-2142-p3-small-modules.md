@@ -77,6 +77,6 @@ ctx.web 服务方法发布 1 / delete_tags 按配置入队 1 / 队列重建重�
 
 ## 文档与制品
 
-- tasks/26-09-30-backend-kernel-module-refactor.md: P3 → Done + 进度日志 + Summary 更新。
+- tasks/26-09-30-1928-backend-kernel-module-refactor.md: P3 → Done + 进度日志 + Summary 更新。
 - plans/26-09-30-1819: 拍板记录更新(P0-P3 已实施)。
 - activeContext/kernel-module-refactor 新切片(26-09-30-2142)。

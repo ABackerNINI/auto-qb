@@ -11,7 +11,7 @@
 > 基线时间: 2026-10-03 22:57, develop @ 7cdf555a + 工作区(本轮回写件未提交)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 
-**Refs:** memory-bank/tasks/26-10-03-webui-password-form-a11y.md
+**Refs:** memory-bank/tasks/26-10-03-2302-webui-password-form-a11y.md
 
 TOTAL **2416 passed + 3 skipped / 99%**(14,395 语句 / 131 未覆盖 / 4,810 分支 / 104 partial,
 test.full 39.3s, rc=0)。

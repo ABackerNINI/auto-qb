@@ -17,6 +17,6 @@ TOTAL                                                23292    187   7948    158 
 
 ## 本改动面
 
-文档面：新建计划 `memory-bank/plans/26-11-03-2212-plan-relocate-same-fs-proof.html`、任务档案 `memory-bank/tasks/26-11-03-backend-relocate-same-fs-proof.md`、切片 `memory-bank/activeContext/26-11-03-2225-relocate-same-fs-proof.md`、本基线切片；`kb.new` 自动补双向链并重建 `plans/_index.md`、`reports/_index.md`、`tasks/_index.md`、`plans/attachments/_archive.md`、`tasks/attachments/_archive.md`。
+文档面：新建计划 `memory-bank/plans/26-11-03-2212-plan-relocate-same-fs-proof.html`、任务档案 `memory-bank/tasks/26-11-03-2227-backend-relocate-same-fs-proof.md`、切片 `memory-bank/activeContext/26-11-03-2225-relocate-same-fs-proof.md`、本基线切片；`kb.new` 自动补双向链并重建 `plans/_index.md`、`reports/_index.md`、`tasks/_index.md`、`plans/attachments/_archive.md`、`tasks/attachments/_archive.md`。
 
 代码面：无改动（`src/`、`tests/`、`config.yml`、`auto-qb-data/` 均未触碰）。

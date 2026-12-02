@@ -24,4 +24,4 @@
 - `README.md` / `src/gtm/__init__.py`: 「通知 (S4)」节 + PUT /config 全量覆盖告警 + 进度注记
 - 坑档: `pitfalls/testing/redverify-anchor-lineendings.md` 复发+1 + 形态十二(设了子进程超时却没接住 `TimeoutExpired` -> 脚本崩、收尾基线复跑被跳过); `pitfalls/testing/red-verify-must-hit-behavior.md` 新增形态「兜底分支掩盖」
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md

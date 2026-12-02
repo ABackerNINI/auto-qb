@@ -2,7 +2,7 @@
 
 > 摘要: 计划 26-11-18-0259 S2 守阵补齐(剩余单测面 + e2e 冷启动两跳形状)收尾基线
 > 基线时间: 2026-11-18 07:24
-> 档案: memory-bank/tasks/26-11-18-webui-boot-first-data.md
+> 档案: memory-bank/tasks/26-11-18-0352-webui-boot-first-data.md
 
 ## 验收数字
 

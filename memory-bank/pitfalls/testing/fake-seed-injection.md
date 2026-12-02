@@ -2,7 +2,7 @@
 
 > 摘要: 大批量注入 qB 假种子(压测/测量库形)三坑合档 —— ①qB 默认入库逐种子校验 ~1s/种, 3000 种 = 45 分钟, 必须 skip_checking; ②手搓注入变体「配方漂移」三处全坏(漏 payload 数据文件 = 全组 missingFiles + 漏 announce = 永不归组 + leech 等不到 seeder)而脚本不报错(rc 只看成员数); ③首同步风暴丢归组的根因是「成员缺 announce 永不自愈」, 风暴只是放大器 —— 全员自带 announce 后风暴不丢归组。
 > 触发: 批量注入, 假种子, 测量库形, skip_checking, missingFiles, 永不归组, 首同步风暴, 归组, tracker 匹配, 注入配方, inject.py, 压测库, 真机轨, stalledUP
-**Refs:** memory-bank/tasks/26-11-11-webui-group-hash-ref.md (R1 节, 2026-11-11)
+**Refs:** memory-bank/tasks/26-11-11-0722-webui-group-hash-ref.md (R1 节, 2026-11-11)
 
 ### qB 默认入库逐种子校验吞吐 ~1s/种
 

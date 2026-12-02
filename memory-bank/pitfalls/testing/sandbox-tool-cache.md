@@ -69,4 +69,4 @@
   之外(如 `MYPY_CACHE_DIR`), 需重新按四步判别走一遍。
 - **复发**: 0(接入期预防性记录, 未实撞)
 
-**Refs:** memory-bank/tasks/26-10-08-deps-sandbox-yapf-hang.md
+**Refs:** memory-bank/tasks/26-10-08-1602-deps-sandbox-yapf-hang.md

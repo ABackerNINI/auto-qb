@@ -2,7 +2,7 @@
 
 > 摘要: `core/fastresume.rewrite_save_paths` 初版「先查新根前缀命中 ⇒ already 跳过」在 new_root 是 old_root 真前缀(父方向嵌套, new<old)时误判: 值命中新根前缀只因它命中旧根(旧根以新根开头), 并非「已在新根」⇒ 旧根键值被跳过永不改写; daemon 记 already 出账后核验永不过 ⇒ journal 永久悬挂(D10 收敛公理违反)。收口评审 #1 blocker(2026-11-07, 修复 commit 4f70190f)。
 > 触发: 写前缀替换, 幂等判定, already 跳过, 嵌套根, 新旧路径包含关系, 改写永不生效, 核验永不过, journal 悬挂
-**Refs:** memory-bank/tasks/26-11-05-backend-relocate-fastresume-finalize.md
+**Refs:** memory-bank/tasks/26-11-05-0823-backend-relocate-fastresume-finalize.md
 
 ### 幂等判定只能认「改写确为无操作」, 不能认「命中目标前缀」
 

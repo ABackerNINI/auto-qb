@@ -53,6 +53,6 @@ T1.3–T1.5 新增 17 例(`agent` 6 / `alias_fs` 6 / `traffic_grid` 4 / `traffic
 | `tests/test_alias_fs.py` | +6 例: `mount_info_for_path` 读 `/proc/mounts`(非注入) / `_remove_tree` 三条容错出口(scandir 失败·子项删不掉·rmdir 残留) / `probe_junction` 非 Windows 早退 / `alias_kind_of` 无 reparse tag 走 `S_ISLNK` 兜底 / `_win_interactive_session` 两条保守出口(ctypes `WinDLL` 桩) / `_win_create_junction` 内核失败清现场(ctypes 桩 + `os.rmdir` 再失败) |
 | `tests/test_traffic_grid.py` | +4 例: `grid_for_now` 包装层 / `_bucket_delta` 两条 None 出口 + 回落判重置 / 组累计逐向独立(上行回落不拖累下行) / `v4_grid_obs` 窗外不消费·越窗尾收口·同桶最晚覆盖胜 |
 | `tests/test_web_traffic_qb.py` | +1 例: `QbTrafficChartApi` 防御面(限速缓存预建单例 / 读失败空注解 / `_live_agg_rows` 按段过滤 / 成员天文件与 agg 读竞态降级 / 单系列 all 窗竞态栅格兜底 / 成员月行并集铺格) |
-| `memory-bank/tasks/26-10-20-test-coverage-uplift-2.md` | R4 进度日志 + 步 2 转 Done |
+| `memory-bank/tasks/26-10-20-2123-test-coverage-uplift-2.md` | R4 进度日志 + 步 2 转 Done |
 
 验收 DoD 对照: `test.full` 全绿 ✓ / 门槛抬 98.5 并转绿 ✓ / TOTAL ≥ 98.7%(99.03%)✓ / 基线切片(Windows 侧, Linux 侧超时待 CI)✓ / 变异红验 6 例全杀 ✓ / watchlist ≤ 6(实测 1)✓ / 豁免行数 8 行零新增 ✓。

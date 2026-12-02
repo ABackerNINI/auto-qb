@@ -19,7 +19,7 @@
     python <skill-dir>/scripts/timekit.py --safety  冒烟探针 (回答「无参跑我是否即真动作」)
 
 守卫三层 (严宽有别, 见计划 plans/26-09-30-0931):
-    文件名   tasks 的 `YY-MM-DD` / 切片与 HTML 制品的 `YY-MM-DD-HHMM` —— 合法日期 + 不晚于当前
+    文件名   全部制品（tasks 档案 / 切片 / HTML / 附件）统一 `YY-MM-DD-HHMM` —— 合法时间 + 不晚于当前
     元数据   Added / Updated / 最后活动 / doc-added / doc-updated —— 合法 + 非未来;
              「最后活动」必须严格 `YYYY-MM-DD HH:MM`
     正文     全部 .md / .html 的日期 token —— 非规范变体 (斜杠 / 不补零 / 中文 / 紧凑 8 位 /
@@ -60,9 +60,11 @@ STAMP_FMT = "%y-%m-%d-%H%M"
 
 ALLOW_MARK = "<!-- time:allow -->"
 
-# 文件名前缀: tasks 用 `YY-MM-DD-`, 切片与 HTML 制品用 `YY-MM-DD-HHMM-`
-TASK_PREFIX_RE = re.compile(r"^(\d{2})-(\d{2})-(\d{2})-")
-STAMP_PREFIX_RE = re.compile(r"^(\d{2})-(\d{2})-(\d{2})-(\d{2})(\d{2})-")
+# 文件名前缀: 全部制品统一 4 位到分 `YY-MM-DD-HHMM-` (D1/D2; 26-12-03 用户拍板)
+TASK_PREFIX_RE = re.compile(r"^(\d{2})-(\d{2})-(\d{2})-(\d{2})(\d{2})-")
+STAMP_PREFIX_RE = TASK_PREFIX_RE  # 同精度: 不再有 date-only 档案族
+# date-only 旧名判据: 命中即判红, 不允许「不匹配前缀就放行」静默漏检 (26-12-03)
+DATE_ONLY_PREFIX_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-")
 
 # 元数据字段
 META_FIELD_RE = re.compile(r"^\*\*(Added|Updated):\*\*\s*(\S.*?)\s*$", re.MULTILINE)
@@ -98,7 +100,8 @@ HTML_BLOCK_TAGS = ("code", "pre", "script", "style")
 
 # 需要做文件名日期校验的目录 → 前缀形态
 TASK_DIR = "tasks"
-STAMP_DIRS = ("active-context", "testing/baselines", "plans", "reports", "issues")
+# pitfalls 纳入递归扫描面: 坑档主件不带时间戳(豁免), 但其 `<类>/attachments/` 附件按 D2 统一到分。
+STAMP_DIRS = ("active-context", "testing/baselines", "plans", "reports", "issues", "pitfalls")
 
 # `<changed:memory-bank/**>` 会把本次改动里各类文件(图片 / 数据 / 无后缀)都带进来 ——
 # 三层守卫只消费文本载体, 传入清单先按后缀收窄 (2026-11-09 计划 §04 S1)。
@@ -213,11 +216,19 @@ def _iter_text_files(mb: Path, paths: list[Path] | None) -> list[Path]:
 # --------------------------------------------------------------------------- 三层守卫(单文件判定同源)
 
 
-def check_filenames(root: Path, mb: Path, paths: list[Path] | None = None) -> list[str]:
-    """文件名层: tasks 的 `YY-MM-DD` / 切片与 HTML 制品的 `YY-MM-DD-HHMM`。
+def _rx_for_dir(rel_dir: str):
+    """受管目录（含其 attachments/ 子目录）→ 前缀正则；非受管目录返回 None。"""
+    for directory, rx in DIR_RX:
+        if rel_dir == directory or rel_dir.startswith(directory + "/"):
+            return rx
+    return None
 
-    paths=None 全量 (按 6 个目录 iterdir, 判据逐字不变); 增量只遍历传入清单、按父目录反查正则 ——
-    不再扫目录, 消除约 0.39s 固定成本 (2026-11-09 计划 §04 S1)。
+
+def check_filenames(root: Path, mb: Path, paths: list[Path] | None = None) -> list[str]:
+    """文件名层: 全部制品统一 `YY-MM-DD-HHMM`（合法时间 + 不晚于当前）。
+
+    paths=None 全量: 按 DIR_RX 各目录**递归**遍历（含 attachments/ 子目录, 26-12-03 补）；
+    增量只遍历传入清单、按父目录反查正则。两条路径共用 `_rx_for_dir` 与 `_filename_problems`。
     """
     problems: list[str] = []
     today = now().date()
@@ -227,8 +238,10 @@ def check_filenames(root: Path, mb: Path, paths: list[Path] | None = None) -> li
             directory = mb / rel_dir
             if not directory.is_dir():
                 continue
-            for path in sorted(directory.iterdir()):
+            for path in sorted(directory.rglob("*")):
                 if path.is_dir() or path.name.startswith("_"):
+                    continue
+                if any(part.startswith("_") for part in path.relative_to(directory).parts):
                     continue
                 problems.extend(_filename_problems(path, rx, root, today, moment))
     else:
@@ -239,30 +252,27 @@ def check_filenames(root: Path, mb: Path, paths: list[Path] | None = None) -> li
                 rel_dir = path.parent.relative_to(mb).as_posix()
             except ValueError:
                 continue
-            rx = RX_BY_DIR.get(rel_dir)
+            rx = _rx_for_dir(rel_dir)
             if rx is not None:
                 problems.extend(_filename_problems(path, rx, root, today, moment))
     return problems
 
 
 def _filename_problems(path: Path, rx, root: Path, today: date, moment: datetime) -> list[str]:
-    """文件名层单文件: 前缀命中才校验值 (合法 + 非未来)。全量 / 增量共用同一判据。"""
+    """文件名层单文件: 命中 HHMM 前缀才校验值; **date-only 旧名显式判红**。全量/增量共用。"""
     m = rx.match(path.name)
-    if not m:
-        return []  # 无日期前缀的命名由别的守卫管, 这里只管值
     rel = rel_posix(path, root)
-    if rx is TASK_PREFIX_RE:
-        d = parse_date(2000 + int(m.group(1)), int(m.group(2)), int(m.group(3)))
-        if d is None:
-            return [f"{rel}: 文件名日期不是合法日期"]
-        if d > today:
-            return [f"{rel}: 文件名日期在未来 ({d.isoformat()}) —— 取时走 `commands run kb.time`"]
-    else:
-        dt = parse_stamp(*(int(g) for g in m.groups()))
-        if dt is None:
-            return [f"{rel}: 文件名时间戳不是合法时间"]
-        if dt > moment:
-            return [f"{rel}: 文件名时间戳在未来 ({dt:%Y-%m-%d %H:%M}) —— 取时走 `commands run kb.time`"]
+    if not m:
+        # 26-12-03: 旧 date-only 名不再「不匹配就放行」—— 制品名必须 4 位到分。
+        if DATE_ONLY_PREFIX_RE.match(path.name):
+            return [f"{rel}: 文件名时间戳必须是 `YY-MM-DD-HHMM` (4 位到分), 现为 date-only —— "
+                    "取时走 `commands run kb.time stamp`"]
+        return []  # 无日期前缀的命名由别的守卫管
+    dt = parse_stamp(*(int(g) for g in m.groups()))
+    if dt is None:
+        return [f"{rel}: 文件名时间戳不是合法时间"]
+    if dt > moment:
+        return [f"{rel}: 文件名时间戳在未来 ({dt:%Y-%m-%d %H:%M}) —— 取时走 `commands run kb.time`"]
     return []
 
 
@@ -421,9 +431,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--check", action="store_true", help="日期守卫 (等价于 `check`)")
     parser.add_argument(
-        "--files", nargs="*", metavar="PATH",
+        "--files",
+        nargs="*",
+        metavar="PATH",
         help="日期守卫只查传入文件 (仓库根相对 POSIX; 提交闸门经 <changed:memory-bank/**> 展开) "
-             "—— 缺省 / 空参仍全量 (兼容 kb.check 与手工全量调用)"
+        "—— 缺省 / 空参仍全量 (兼容 kb.check 与手工全量调用)"
     )
     parser.add_argument("--safety", action="store_true", help="回答「无参跑我是否即真动作」(冒烟过滤用)")
     parser.add_argument("--quiet", action="store_true", help="只打印违规行")

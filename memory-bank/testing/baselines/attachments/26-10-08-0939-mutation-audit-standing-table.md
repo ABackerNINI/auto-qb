@@ -1,10 +1,10 @@
 # 2785 —— 常驻锚「覆盖进度总表」+ 约束进 skill / 相关文档 基线
 
 > 摘要: 给变异测试常驻排期锚 issue 新增 **§07 覆盖进度总表**(列 = 包/模块 · 上次测试日期 · 变异数 · 杀死率 · 编号/轮次 · 状态 · 基线切片/计划/任务档案), 原 §07 轮次台账顺延为 §08、状态日志为 §09; 并把约束「**每次变异测试实施完成后必须同步更新该表**」写成指导 skill 的**硬约束 12** 与专节「覆盖进度总表(收尾必更)」, 同步进证据报告 §14/§15 与命令包深读 `why.md`。**纯文档改动: 零 `src/`、零 `tests/` 改动**。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-08 09:39
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## test.full 实测
 

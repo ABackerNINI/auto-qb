@@ -2,7 +2,7 @@
 
 > 摘要: 选中摘要(个数+合计/实际占用)落地后全量基线
 > 基线时间: 2026-10-18 21:25
-**Refs:** memory-bank/plans/26-10-18-2013-plan-webui-selection-size-summary.html, memory-bank/tasks/26-10-18-webui-selection-size-summary.md
+**Refs:** memory-bank/plans/26-10-18-2013-plan-webui-selection-size-summary.html, memory-bank/tasks/26-10-18-2304-webui-selection-size-summary.md
 
 ## 验收数字
 

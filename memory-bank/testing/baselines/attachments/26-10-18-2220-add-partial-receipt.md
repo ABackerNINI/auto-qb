@@ -3,7 +3,7 @@
 > 摘要: 添加种子部分受理三态回执修复后全量基线
 > 基线时间: 2026-10-18 22:20
 > 档案: webui-add-partial-receipt
-**Refs:** memory-bank/tasks/26-10-18-webui-add-partial-receipt.md
+**Refs:** memory-bank/tasks/26-10-18-2242-webui-add-partial-receipt.md
 
 ## 验收数字
 

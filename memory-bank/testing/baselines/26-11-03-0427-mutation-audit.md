@@ -2,7 +2,7 @@
 
 > 摘要: state 读侧 encoding 守阵(issue 26-10-31-0458)结清后全量
 > 基线时间: 2026-11-03 04:27
-**Refs:** memory-bank/issues/26-10-31-0458-bug-state-read-encoding-guard.html, memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/issues/26-10-31-0458-bug-state-read-encoding-guard.html, memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -20,5 +20,5 @@
 - 生产代码: 零改动 —— issue 的「修」是把守阵立起来(`core/state.py` 读侧本就显式 utf-8)。
 - 守阵: `tests/test_rule_engine.py` 新增 `test_read_state_file_pins_utf8_encoding` —— `builtins.open` 探针把读侧 `encoding` 实参钉成 `"utf-8"`, 覆盖主文件与 `.bak` 两条读取; 中文内容往返与原样返回作正向对照。文件头部「## 测试计划」同步追加条目。
 - 选型: 未走 issue 建议的源码文本守阵(那需要在 mutants 侧挂 `--deselect`); 探针式行为守阵全平台可观测且无需 deselect, 与 `tests/test_exporter.py` 既有 encoding 守阵同法。
-- 知识库回写: 本基线切片 + issue(状态 Done + 状态日志 + 修复后补充 + doc-refs 反向链) + 任务档案 `26-10-08-test-mutation-audit.md` 进度行。
+- 知识库回写: 本基线切片 + issue(状态 Done + 状态日志 + 修复后补充 + doc-refs 反向链) + 任务档案 `26-10-08-0711-test-mutation-audit.md` 进度行。
 - `config.yml` / `auto-qb-data/` 红线未触碰; 未跨仓库; 未扩池。

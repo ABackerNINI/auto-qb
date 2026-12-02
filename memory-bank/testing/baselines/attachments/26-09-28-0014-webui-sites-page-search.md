@@ -6,7 +6,7 @@
 > 运行时零触碰; 守阵 +1(test_frontend_tracker_search_wiring)。
 > 数字取自实施完成实测(`commands run test.full`; 开工已先合并远端 7 笔 6262d3b→c7dfbd2)。
 > 基线时间: 2026-09-28 00:14
-> 档案: memory-bank/tasks/26-09-28-webui-sites-page-search.md
+> 档案: memory-bank/tasks/26-09-28-0026-webui-sites-page-search.md
 
 - **测试增量**: +1(`test_frontend_tracker_search_wiring`: 模板接线 / CJK 安全归一化 / 双清空路径 /
   pill 无键数徽标 / hb-tr-* CSS 成对)。另 `_common.CAP_POLICY["index-auto"]` 12000→12100

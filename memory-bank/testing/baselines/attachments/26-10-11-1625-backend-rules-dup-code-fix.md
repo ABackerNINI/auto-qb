@@ -1,9 +1,9 @@
 # 3115 —— rules 重复代码重构执行基线
 
-> 摘要: 任务档案 [26-10-11-backend-rules-dup-code-fix](../../tasks/26-10-11-backend-rules-dup-code-fix.md)。用户「修复 rules 部分问题: 26-10-11-0033-report-dup-code-audit.html, 相关 issue 一并认领」→ 报告 §20(轮 17 rules)入池 3 条 refactor issue 全部修完并置 `Done`, 保守口径(无行为变化的收口 + 删死件)。改动面: rules 包内 5 个源文件(`expr/{parser,types,env,eval}.py` / `conditions.py`)+ 1 个测试文件(`test_expr_eval.py`)。**数字较上基线(`26-10-11-1555`)增 3 passed**(3112→3115)= 新增 3 个守阵测试(`test_disk_usage_value_single_point` / `test_require_number_single_point` / `test_parser_has_no_dead_op_constants`); 语句数 16562→16542(−20, 删死件 + 收口)。
+> 摘要: 任务档案 [26-10-11-backend-rules-dup-code-fix](../../tasks/26-10-11-1636-backend-rules-dup-code-fix.md)。用户「修复 rules 部分问题: 26-10-11-0033-report-dup-code-audit.html, 相关 issue 一并认领」→ 报告 §20(轮 17 rules)入池 3 条 refactor issue 全部修完并置 `Done`, 保守口径(无行为变化的收口 + 删死件)。改动面: rules 包内 5 个源文件(`expr/{parser,types,env,eval}.py` / `conditions.py`)+ 1 个测试文件(`test_expr_eval.py`)。**数字较上基线(`26-10-11-1555`)增 3 passed**(3112→3115)= 新增 3 个守阵测试(`test_disk_usage_value_single_point` / `test_require_number_single_point` / `test_parser_has_no_dead_op_constants`); 语句数 16562→16542(−20, 删死件 + 收口)。
 > 基线时间: 2026-10-11 16:25
 
-**Refs:** memory-bank/tasks/26-10-11-backend-rules-dup-code-fix.md
+**Refs:** memory-bank/tasks/26-10-11-1636-backend-rules-dup-code-fix.md
 
 ## test.full 实测
 

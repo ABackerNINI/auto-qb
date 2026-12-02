@@ -2,7 +2,7 @@
 
 > 摘要: core 包 W9a(R33, 计划 26-10-31-0128): 目标 2 文件 `**/core/modules/grouping_mod.py` + `**/core/modules/ops_mod.py` · 池 10 文件 → 首轮(S2, 2 文件分跑 + 合并 glob 三跑) **1,958 变异 / 存活 603(grouping 234+2 no tests · 71.32% + ops 369+5 超时+2 no tests · 66.87%)** → S3 三分类(S5a 收尾翻案 pd32/pd34/pr16 改判等价后) 真洞 449(高 12/中 125/低 308/极低 4)/等价 154/超时盲区 5 → S5a 补 **46 守阵**(红验 189/189 全红, commit 8b6f4549) → **S6 同目标同池复跑(2 文件分跑 + 合并 glob): 杀 1,562 / 存活 390 / 超时 6 / no tests 0(79.78%)**; 对差: 移出 222 = 红验 189 + 连带杀 33(等价 5 + 真洞 28), not-killed 对差 6 条经逐条 apply + 全池套件实测做实为**首轮 T17a 污染 stats 假杀纠正**(5 判真洞·低 + 1 超时盲区), 非新真洞; 余量 265 批量入池 1 件(26-11-01-1711); mutmut 3.8 mtime 竞态立坑档。**零 `src/` 改动**(纯补测[先于本轮] + 入池 + 文档)。
 > 基线时间: 2026-11-01 17:34
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -41,5 +41,5 @@
 | `memory-bank/issues/26-11-01-1711-test-core-w9a-mutation-low-residue.html` | 余量批量入池(本轮) |
 | `memory-bank/pitfalls/testing/mutmut-mtime-race-stale-trampoline.md` | 工具坑立档(本轮) |
 | `memory-bank/testing/baselines/26-11-01-1734-mutation-core-w9a-grouping-ops.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R33 条目 + Summary/S 步表收口 W9a |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R33 条目 + Summary/S 步表收口 W9a |
 | `memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html` | §07 覆盖进度总表 core/ 行更新(W1–W9a 口径)+ §03 core 行改「W1–W9a 已做, W9b 待做」 |

@@ -3,7 +3,7 @@
 > 摘要: 工具 shell 是 Git Bash, 发给 native 程序的**参数里凡是含 `/xxx` 绝对路径段**(以 `/` 开头的参数、或参数中段嵌着 `/xxx`, 如 grep 模式 `</code>`)都会被 MSYS 按"POSIX 绝对路径"改写成 Git 安装根形态(`D:/Program Files/Git/xxx`) —— 命令能跑、退出码正常、零报错, 效果是静默污染: 容器里报「找不到文件」, grep **静默 0 命中**(不是没匹配上, 是模式根本变了)。
 > 触发: docker exec, docker run, docker compose run, 容器路径, 找不到文件, 配置文件读取失败, Git Bash, 路径转换, MSYS, web.token, token 文件, 命令参数被改写, 标题斜杠开头, kb.new title, Program Files/Git 前缀, grep 模式, 斜杠, 静默零命中, 闭合标签, 正则含路径, ugrep
 
-**Refs:** memory-bank/tasks/26-11-11-backend-relocate-bt-backup-probe.md
+**Refs:** memory-bank/tasks/26-11-11-0408-backend-relocate-bt-backup-probe.md
 
 ## 现象与判别
 

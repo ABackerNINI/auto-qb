@@ -8,7 +8,7 @@
 > 快照与 flush 竞态不重不漏。新增守阵 7 条(store 3 / grid 1 / sample 1 / web 2)。
 > 基线时间: 2026-10-05 10:07
 
-**Refs:** memory-bank/tasks/26-10-04-backend-qb-traffic-storage-v3.md, memory-bank/activeContext/26-10-05-1005-qb-traffic-v3-s6-live-tail.md
+**Refs:** memory-bank/tasks/26-10-04-2019-backend-qb-traffic-storage-v3.md, memory-bank/activeContext/26-10-05-1005-qb-traffic-v3-s6-live-tail.md
 
 - 分支: develop @ 86441e54 + 工作区改动(未提交, 等提交指令; 树净度量 = stash 往返实测)
 - 命令: `commands run test.full`(Windows, 两次采样)

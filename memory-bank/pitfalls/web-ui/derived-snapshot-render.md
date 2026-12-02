@@ -2,7 +2,7 @@
 
 > 摘要: 派生状态(如"未归组命中")在事件落袋时被存成**快照**, 渲染期却按**当前**数据无条件消费 —— 快照与真值分叉后同一实体画两遍; 修法是渲染期用当前源现算判据 + 双条件闸, 而非在快照里打补丁
 > 触发: 搜索, 虚拟行, 未归组, 重复行, u- 行, searchUncovered, 派生快照, 渲染期判据, filteredGroups, 跨视图, 归组关系变化, search_rev 不变, 同一 hash 两行
-**Refs:** memory-bank/tasks/26-11-03-webui-search-uncovered-dedup.md
+**Refs:** memory-bank/tasks/26-11-03-0506-webui-search-uncovered-dedup.md
 
 ### 事件时快照 + 渲染时无条件追加 = 同一实体两行
 

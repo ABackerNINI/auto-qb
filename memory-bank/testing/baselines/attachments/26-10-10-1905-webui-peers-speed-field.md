@@ -1,10 +1,10 @@
 # 2959 —— 抽屉 peers 速度键名适配(用户页上下行恒 0 修复)基线
 
 > 摘要: 用户报「种子详情用户页中上下行始终为 0」。根因 = qB `sync/torrentPeers` 的对端速度字段是 `dl_speed` / `up_speed`(qB 原始命名), 而前端抽屉全部消费点(经典表经 `drawerPeerRows`、变体 07/08/09 的 `peerList`)统一按 `dlspeed` / `upspeed` 取名 ⇒ 取不到值 → 恒 0。修 = 落袋单点 `drawer.js::_drawerNormPeers` 补键(dict/数组双形态同归一)。配套修 `scripts/ui_harness.py` 桩保真(合成对端速度键名改回真 qB 形状)+ 补 e2e「上下行至少一格含数字」守卫与静态守阵。机理入坑档 `pitfalls/backend/qb-api.md`。
-> 档案: memory-bank/tasks/26-10-10-webui-peers-speed-field.md
+> 档案: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md
 > 基线时间: 2026-10-10 19:05
 
-**Refs:** memory-bank/tasks/26-10-10-webui-peers-speed-field.md
+**Refs:** memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md
 
 ## test.full 实测
 

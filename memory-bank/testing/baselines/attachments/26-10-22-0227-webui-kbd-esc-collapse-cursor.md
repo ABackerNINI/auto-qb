@@ -3,7 +3,7 @@
 > 摘要: Esc 收起展开态后键盘光标归位(辅种/追剧页)全量基线
 > 基线时间: 2026-10-22 02:27
 
-**Refs:** memory-bank/tasks/26-10-22-webui-kbd-esc-collapse-cursor.md
+**Refs:** memory-bank/tasks/26-10-22-0232-webui-kbd-esc-collapse-cursor.md
 
 ## 验收数字
 

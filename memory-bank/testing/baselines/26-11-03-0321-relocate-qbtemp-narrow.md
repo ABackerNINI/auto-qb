@@ -2,7 +2,7 @@
 
 > 摘要: Relocate .!qB 窄域计划收尾(RM04-10 真机用例 + 测试 docstring 修正)后全量基线
 > 基线时间: 2026-11-03 03:21
-**Refs:** memory-bank/plans/26-11-02-0134-plan-relocate-qbtemp-narrow.html, memory-bank/tasks/26-11-02-backend-relocate-qbtemp-narrow.md
+**Refs:** memory-bank/plans/26-11-02-0134-plan-relocate-qbtemp-narrow.html, memory-bank/tasks/26-11-02-0203-backend-relocate-qbtemp-narrow.md
 
 ## 验收数字
 

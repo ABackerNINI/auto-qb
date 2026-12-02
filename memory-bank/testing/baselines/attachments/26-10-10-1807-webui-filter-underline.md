@@ -3,7 +3,7 @@
 > 摘要: 用户要求「筛选器选中强调从框改为下划线, 注意要统一」, 范围 = 列表内 `.f-on`(站点/标签/分类胶囊 + 明细站点格/路径格), 不含下拉弹层/状态图例/筛选按钮; 三皮肤由 inset 描边环统一改为 2px 底线, 再按"笔直横线"复报改用绝对定位 `::after` + 宿主 `overflow:hidden` 由圆角裁边。机理单点: pitfalls/web-ui/f-on-underline-radius.md。
 > 基线时间: 2026-10-10 18:07
 
-**Refs:** memory-bank/tasks/26-10-10-webui-filter-underline.md,memory-bank/pitfalls/web-ui/f-on-underline-radius.md
+**Refs:** memory-bank/tasks/26-10-10-1810-webui-filter-underline.md,memory-bank/pitfalls/web-ui/f-on-underline-radius.md
 
 ## test.full 实测
 

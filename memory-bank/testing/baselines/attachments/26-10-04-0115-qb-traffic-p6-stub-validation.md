@@ -10,6 +10,6 @@
 - 改动面:
   - `scripts/sim_qb.py` (+21/-3): ①假 qB server_state 补真键名 `alltime_dl/alltime_ul` (旧键名 `all_time_*` 与采样器 `_GLOBAL_FIELDS` 不符会让全局系列恒 null; 前任 S6 半成品, 审计规格正确续用); ②alltime 语义: 基值 = 建库时 sum(uploaded/downloaded), 运行期只增不减 (与种子删除解耦), 进程重启回落基值 → 供 §03.4 回落判重置桩验证; ③修复半成品引入的计划内缺陷: 三属性只会在 `_build_torrents`(合成档)初始化, 语料档 pump 首拍 AttributeError 死线程 → 提到 `__init__` 无条件初始化。
   - `tests/test_sim_corpus.py`: 新增 `test_corpus_mode_pump_touches_alltime_accumulators` (变异验证: 还原为仅合成档初始化即红) + 文件头「## 测试计划」清单同步。
-- P6 十条桩验证: **10/10 过 (其中 A5 复述 S5b 结论不重跑; A1 持久分支/A7 指纹换键分支为桩外项, 以单测+设计佐证)** —— 逐条方法/实测数字/结论单点在 [tasks/26-10-03-webui-qb-traffic-charts.md](../../tasks/26-10-03-webui-qb-traffic-charts.md) 验证记录节。
+- P6 十条桩验证: **10/10 过 (其中 A5 复述 S5b 结论不重跑; A1 持久分支/A7 指纹换键分支为桩外项, 以单测+设计佐证)** —— 逐条方法/实测数字/结论单点在 [tasks/26-10-03-0855-webui-qb-traffic-charts.md](../../tasks/26-10-03-0855-webui-qb-traffic-charts.md) 验证记录节。
 - 未做: 真机长期观察 (桩无法替代; 主 issue 保持 Open 待真机)。
 - 未验证面: 真机 fastresume 单种 all-time 持久性 / alltime 回退幅度 (qBittorrent-data.ini 落盘周期) —— 待用户真机走查。

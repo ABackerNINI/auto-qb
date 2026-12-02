@@ -2,9 +2,9 @@
 
 > 摘要: 用户报「WEBUI 规则设置只能设置条件与动作」→ 规则卡新增折叠段, schema.rule_fields 六字段全量图形化(cfgRuleMetaItems + hub-field 通用渲染, interval/watch_fields 挂 grey_if); 桩 _materialize_config 物化带版本章配置打通保存流冒烟(PUT 200 + 落盘 spec 正确 + 刷新回读一致, 零 pageerror)。坑档 ×2(show-if-residual-key / harness-save-flow)。
 > 基线时间: 2026-10-09 22:19
-> 档案: memory-bank/tasks/26-10-09-webui-rule-meta-fields.md
+> 档案: memory-bank/tasks/26-10-09-2229-webui-rule-meta-fields.md
 
-**Refs:** memory-bank/tasks/26-10-09-webui-rule-meta-fields.md,memory-bank/activeContext/26-10-09-2219-webui-rule-meta-fields.md
+**Refs:** memory-bank/tasks/26-10-09-2229-webui-rule-meta-fields.md,memory-bank/activeContext/26-10-09-2219-webui-rule-meta-fields.md
 
 ## test.full 实测
 

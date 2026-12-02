@@ -7,7 +7,7 @@
 > [26-10-06-0619](26-10-06-0619-playwright-e2e-teardown-fix-merged.md) 的 2676 + 4 持平 —— 实测一致。
 > 基线时间: 2026-10-06 07:31
 
-**Refs:** memory-bank/activeContext/26-10-06-0508-playwright-e2e.md, memory-bank/tasks/26-10-06-test-playwright-e2e.md
+**Refs:** memory-bank/activeContext/26-10-06-0508-playwright-e2e.md, memory-bank/tasks/26-10-06-0523-test-playwright-e2e.md
 
 - 分支: develop @ **0e278f12**(开工 sync 后; 工作树含本次文档改动未提交)
 - 命令: `commands run test.full`(Windows —— 耗时口径见 testing/baseline.md「必须带区间」)

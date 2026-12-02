@@ -1,7 +1,7 @@
 # 基线 · 2143 passed + 3 skipped / 96% —— issue 清偿路线图 v2 改版收尾(纯文档)
 
 > 摘要: plans/26-10-01-1758 v2 同文件改版(未决 31→59 条重排九波) + tasks 新档案 + activeContext 切片更新 + 索引重建后的收尾基线; 全程零代码变更。
-> 档案: [tasks/26-10-02-memory-bank-issue-clearance-roadmap.md](../../tasks/26-10-02-memory-bank-issue-clearance-roadmap.md)。
+> 档案: [tasks/26-10-02-0310-memory-bank-issue-clearance-roadmap.md](../../tasks/26-10-02-0310-memory-bank-issue-clearance-roadmap.md)。
 > 基线时间: 2026-10-02 02:54, develop @ 29f1841a; 工作树含本轮文档回写(未提交, 待用户指令)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 
@@ -28,6 +28,6 @@ test.full 28.8s, rc=0; 综合口径 96.46%, 阈值 94%)。相对 P1 基线(26-10
 
 - `plans/26-10-01-1758-plan-issue-clearance-roadmap.html`: v2 改版(doc-updated → 26-10-02-0234,
   变更记录补 v2 行, doc-refs 增挂新档案)。
-- `tasks/26-10-02-memory-bank-issue-clearance-roadmap.md`: 新立滚动档案(v1 会话缺档补上)。
+- `tasks/26-10-02-0310-memory-bank-issue-clearance-roadmap.md`: 新立滚动档案(v1 会话缺档补上)。
 - `activeContext/26-10-01-1758-issue-clearance-roadmap.md`: 同 slug 蒸馏更新。
 - `tasks/_index.md`: kb.index 重生成; plans/issues 索引重生成后无内容变化。

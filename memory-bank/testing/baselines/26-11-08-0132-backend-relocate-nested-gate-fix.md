@@ -13,7 +13,7 @@ TOTAL                                                25530      6   8816     28 
 ```
 
 - 覆盖率门槛 99.5 过 (实测输出 `Total coverage: 99.90%`); 缺口单位 (miss+partial) = 6+28 = 34, 上片 (26-11-07-1248) 为 5+27=32, 净额 +2 (远低于点名线 +15), 差值逐位对比看 `commands run kb.baseline -n 2`。
-- **1 failed = 存量措辞守卫, 非本轮回归**: `tests/test_memory_bank_docs.py::test_wording_guard_is_green_on_current_kb`, 违规点 = 任务档案 `26-11-07-backend-relocate-nested-gate-fix.md` 18/25 行历史表述 ([等…指令] / [待提交] 时点相对措辞), 与任务提示给的已知基线 (test.quick 口径 5651 passed / 2 skipped / 1 failed) 完全一致, 失败集未超出存量 1 条; 按本轮收尾纪律不修, 留 T6 收尾回写改写措辞时自然消除。
+- **1 failed = 存量措辞守卫, 非本轮回归**: `tests/test_memory_bank_docs.py::test_wording_guard_is_green_on_current_kb`, 违规点 = 任务档案 `26-11-07-1319-backend-relocate-nested-gate-fix.md` 18/25 行历史表述 ([等…指令] / [待提交] 时点相对措辞), 与任务提示给的已知基线 (test.quick 口径 5651 passed / 2 skipped / 1 failed) 完全一致, 失败集未超出存量 1 条; 按本轮收尾纪律不修, 留 T6 收尾回写改写措辞时自然消除。
 - 2 skipped 为既有设计性跳过 (与上片同 2-skip 权限面); 副作用台账 9565 条, 越界 0 条。
 
 ## 本改动面

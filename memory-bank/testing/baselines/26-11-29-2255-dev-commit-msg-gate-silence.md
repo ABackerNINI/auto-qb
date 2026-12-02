@@ -3,7 +3,7 @@
 > 摘要: commit-msg-gate-silence 收尾: c2 警告移除+闸门跳过静默(Linux, test.full 全绿背书)
 > 基线时间: 2026-11-29 22:55
 
-**Refs:** memory-bank/tasks/26-11-29-dev-commit-msg-gate-silence.md
+**Refs:** memory-bank/tasks/26-11-29-2258-dev-commit-msg-gate-silence.md
 
 ## 验收数字
 

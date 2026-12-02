@@ -26,4 +26,4 @@
 - **取证(2026-10-07, prism 1280x800, 修复前)**: 逐字输入 GROUP7, docH 18582→800→1141、
   面板 top 430↔416 反复横跳; 滚到 scrollY=8000 再搜 → 钳回 0。
 
-**Refs:** memory-bank/tasks/26-10-07-webui-drawer-search-jump.md
+**Refs:** memory-bank/tasks/26-10-07-0353-webui-drawer-search-jump.md

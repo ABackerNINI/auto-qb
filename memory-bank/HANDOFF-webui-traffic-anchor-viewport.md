@@ -1,6 +1,6 @@
 # 交接文档: 流量图尾锚显式视口重构(计划 26-11-22-0858)
 
-> ⚠ 本档为 2026-11-22 会话中断时点的快照, 任务已收口(计划 26-11-22-0858 翻 Done): 现状以 memory-bank/tasks/26-11-22-webui-traffic-anchor-viewport.md 为准, 交接分支已 rebase 到本地 develop 顶待合流。下文「不要合入 develop」「ship.commit 未执行」「复评轮 4 未派」等表述均已过时, 仅作历史快照保留。
+> ⚠ 本档为 2026-11-22 会话中断时点的快照, 任务已收口(计划 26-11-22-0858 翻 Done): 现状以 memory-bank/tasks/26-11-22-1612-webui-traffic-anchor-viewport.md 为准, 交接分支已 rebase 到本地 develop 顶待合流。下文「不要合入 develop」「ship.commit 未执行」「复评轮 4 未派」等表述均已过时, 仅作历史快照保留。
 
 > **交接时间**: 2026-11-22(会话 token 耗尽中断)
 > **分支**: `webui-traffic-anchor-viewport`(已推远端, commit = WIP 中间态; **不要合入 develop**, 重构验收完成后由用户拍板合流方式)
@@ -10,7 +10,7 @@
 ## 0. 必读(按序)
 
 1. `memory-bank/plans/26-11-22-0858-plan-webui-traffic-anchor-viewport.html` — 重构计划(三不变量/退役清单/分期/风险)
-2. `memory-bank/tasks/26-11-22-webui-traffic-anchor-viewport.md` — 任务档案(R0 立档/R1 实施/R2 评审修复轮, 子任务表)
+2. `memory-bank/tasks/26-11-22-1612-webui-traffic-anchor-viewport.md` — 任务档案(R0 立档/R1 实施/R2 评审修复轮, 子任务表)
 3. `memory-bank/conventions/attachments/webui-traffic-beat.md` 文末「尾锚显式视口换代收口 (2026-11-22)」节 — 现行权威契约
 4. `memory-bank/pitfalls/web-ui/traffic-implicit-viewport.md` — 结构根因坑档(判别三信号/处置口径)
 5. code-review skill(`.agents/skills/code-review/SKILL.md`) — 评审纪律(本轮已走到修复轮 3)

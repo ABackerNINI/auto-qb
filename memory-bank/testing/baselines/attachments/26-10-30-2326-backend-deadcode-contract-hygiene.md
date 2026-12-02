@@ -2,7 +2,7 @@
 
 > 摘要: 第二次全项目评审 P3 合并池位收口: 死码批量清理与契约卫生
 > 基线时间: 2026-10-30 23:26
-**Refs:** memory-bank/tasks/26-10-30-backend-deadcode-contract-hygiene.md
+**Refs:** memory-bank/tasks/26-10-30-2342-backend-deadcode-contract-hygiene.md
 
 ## 验收数字
 
@@ -48,5 +48,5 @@ TOTAL                   1962      8    468      6    99%
 | `tools/global-traffic-monitor/README.md` | T-04: 开头段「重读历史文件」改零读盘直达口径(与「通知 (S4)」段及 notifier 头注取齐) |
 | `memory-bank/issues/26-10-30-0620-chore-dead-code-batch-cleanup-2.html` | 认领: Open → In Progress → Done, 状态日志记复验与修法 |
 | `memory-bank/issues/26-10-30-0620-chore-annotation-comment-contract-hygiene.html` | 认领: Open → In Progress → Done, 状态日志记复验与修法 |
-| `memory-bank/tasks/26-10-30-backend-deadcode-contract-hygiene.md` | 认领档案(本池位收口立档) |
+| `memory-bank/tasks/26-10-30-2342-backend-deadcode-contract-hygiene.md` | 认领档案(本池位收口立档) |
 | `memory-bank/testing/baselines/26-10-30-2326-backend-deadcode-contract-hygiene.md` | 本切片 |

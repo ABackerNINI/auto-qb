@@ -75,7 +75,7 @@ TOTAL                                                20685     75   6998     87 
 | `tests/test_expr_eval.py` | +1 例: 曲线段显式停用时流量变量报「数据源未启用」(与「来源已关闭」文案区分) |
 | `tests/test_rule_base.py` | +1 例: 动作返回未知状态时兜底分支(不记 executed, 后续动作照跑) |
 | `tests/test_traffic_monitor_client.py` | +3 例 + 修 4 例假绿(T2.5): `_ensure_thread` 幂等 / 主循环两条容错 / `_clear_error` 恢复 INFO;并新增 `_ep_with_token` 助手让「不可达 / 缺 id / 注销不可达」分支真正抵达 |
-| `memory-bank/tasks/26-10-20-test-coverage-uplift-2.md` | R5 进度日志 + 步 3/4 状态 + 计划转 Done |
+| `memory-bank/tasks/26-10-20-2123-test-coverage-uplift-2.md` | R5 进度日志 + 步 3/4 状态 + 计划转 Done |
 | `memory-bank/plans/26-10-20-2101-plan-test-coverage-uplift-2.html` | Status → Done(含残留清单) |
 
 验收 DoD 对照: `test.full` 全绿 ✓ / TOTAL ≥ 99.2%(**99.41%**)✓ / watchlist 清零(**0 个 <95%**)✓ / 阈值抬 99 并转绿 ✓ / 基线切片(Windows 侧, Linux 侧超时待 CI)✓ / 变异红验 7 例全杀(19.4%)✓ / 豁免行数 8 行零新增 ✓ / gtm 门禁评估结论 ✓(下节) / 残留硬骨头 162 单位列名留第三轮 ✓。

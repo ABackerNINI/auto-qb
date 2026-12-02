@@ -3,7 +3,7 @@
 > 摘要: AI 代理默认 cwd 与绝对路径指向不同 clone: 修复被落到非工作区 clone
 > 触发: 跨clone, 工作区clone, 绝对路径, 默认cwd, 误改其它clone, 多clone并行
 
-**Refs:** memory-bank/tasks/26-11-10-test-github-ci-e2e-red-fix.md
+**Refs:** memory-bank/tasks/26-11-10-0200-test-github-ci-e2e-red-fix.md
 
 ## 本篇只回答
 

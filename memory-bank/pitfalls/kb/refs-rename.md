@@ -22,7 +22,7 @@
   (「移动文档」触发词) —— 段落搬家 = 引用面搬家, 搬完必须按本条三步扫链接; 文件名一律 `ls` 核对,
   不凭印象拼。
 - **复发**: 2 —— 2026-10-05 (auto-qb-clone5): 新写基线切片
-  `testing/baselines/26-10-05-0945-test-plan-docstring-drift.md` 时, 正文链接 `[档案](../tasks/26-10-05-backend-hr-steady-throttle.md)`
+  `testing/baselines/26-10-05-0945-test-plan-docstring-drift.md` 时, 正文链接 `[档案](../tasks/26-10-05-0909-backend-hr-steady-throttle.md)`
   少一层 —— 从 `baselines/` 到 `tasks/` 需 `../../tasks/`, 全量闸门 `test.full` 红(唯一一条 failed)。
   **为什么没命中**: 本条当时的处置段只谈「改名/搬家后查引用」, 而这次是**新写**链接, 自认为
   "没动老文件就不在触发面内"; 实际触发词早有「写链接」, 且深度必须按**写入文件所在目录**独立算 ——

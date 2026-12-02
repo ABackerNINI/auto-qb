@@ -2,7 +2,7 @@
 
 > 摘要: traffic root revamp S4 回归批全量基线(A4 冷态 cov 插桩红+覆盖率闸 99.40 两阻断在案)
 > 基线时间: 2026-11-17 06:17
-**Refs:** memory-bank/tasks/26-11-15-webui-traffic-root-revamp.md
+**Refs:** memory-bank/tasks/26-11-15-1145-webui-traffic-root-revamp.md
 
 ## 验收数字
 

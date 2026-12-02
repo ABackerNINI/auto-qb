@@ -25,4 +25,4 @@ TOTAL                                                20327    391   6954    262 
 - `src/auto_qb/webui/static/atlas/css/views.css`: 同规则 6px(components.css 的 700 行 cap 已满)
 - `src/auto_qb/webui/static/console/css/components.css`: 同规则 6px
 - `e2e/kbd-scroll-band.spec.mjs`: Home/End 用例内补三视图「首行顶 - 列头底 >= 4px」断言(双皮肤)
-- 知识库: 任务档案 `tasks/26-10-20-webui-kbd-cursor-first-row.md` + 坑档 `pitfalls/web-ui/kbd-cursor-first-row-gap.md`
+- 知识库: 任务档案 `tasks/26-10-20-0034-webui-kbd-cursor-first-row.md` + 坑档 `pitfalls/web-ui/kbd-cursor-first-row-gap.md`

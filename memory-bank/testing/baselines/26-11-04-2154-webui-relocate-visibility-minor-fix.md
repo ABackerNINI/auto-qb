@@ -2,7 +2,7 @@
 
 > 摘要: 5195 passed + 10 skipped —— webui 迁移可见性两条 minor 修复后全量
 > 基线时间: 2026-11-04 21:54
-**Refs:** memory-bank/tasks/26-11-04-webui-relocate-visibility.md
+**Refs:** memory-bank/tasks/26-11-04-1526-webui-relocate-visibility.md
 
 ## 验收数字
 

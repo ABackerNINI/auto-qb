@@ -2,9 +2,9 @@
 
 > 摘要: 用户「认领并修复 memory-bank/issues/26-10-16-0954-bug-traffic-seam-hint-missed-after-first-sample.html」。`webui/static/shared/qb_traffic_chart.js` `_qbSeamHint` 判据左端从「链末桶覆盖端 `t+interval`」放宽到「链末桶前一桶起点 `t-interval`」(两端含): 原口径隐含前提「链末桶晚于重启时刻 ⟹ 链已接续、无误读面」在「重启后首采已入账、随后立即进入开放零游程」形态下不成立 —— 首采(恒落在重启后 <= 一个 main_tick)总归进链末桶, 但尾区仍在(实测帧: 重启 04:45:01 -> 首采桶 04:45:02 -> 04:45:04 起整片斜纹到右沿却零提示)。放宽一桶宽 = 「链在重启处断」与「重启后首个观测桶即链末」在桶粒度上不可分; 反方向链末桶起点晚于重启 + 1 个桶宽以上 = 链确已接续, 不提示。同步面: node 电池 `_qbSeamHint` 用例 11 -> 17 条(含实测帧重建回归) + 静态守阵第 6 节补左端整行活性锚 + drawer.html 注释与测试头 docstring 口径同步; 断线语义零改动(spanGaps ×2 原样)。
 > 基线时间: 2026-10-16 12:04
-> 档案: memory-bank/tasks/26-10-15-webui-qb-traffic-restart-spike-gap.md
+> 档案: memory-bank/tasks/26-10-15-1444-webui-qb-traffic-restart-spike-gap.md
 
-**Refs:** memory-bank/tasks/26-10-15-webui-qb-traffic-restart-spike-gap.md,memory-bank/issues/26-10-16-0954-bug-traffic-seam-hint-missed-after-first-sample.html
+**Refs:** memory-bank/tasks/26-10-15-1444-webui-qb-traffic-restart-spike-gap.md,memory-bank/issues/26-10-16-0954-bug-traffic-seam-hint-missed-after-first-sample.html
 
 ## 验收数字
 

@@ -1,10 +1,10 @@
 # 2916 —— hr/service.py 波次引擎变异守阵(issue 26-10-10-1108-service-engine)基线
 
 > 摘要: 认领 `issues/26-10-10-1108-test-hr-mutation-service-engine.html`(hr 首轮变异审计里 service.py 的 604 条存活, 首轮建议「按函数分批, 先 `_stop_condition` / `_run_downloads` / `_finish_wave`」)。本轮实施**第一批(这三个函数)**: 逐条读带 diff 的存活清单三分类, 补 **30 个新守阵** + **4 处既有用例补断言**; 红验 **85/85 KILLED**(dump 驱动的同构变异逐条 apply → 定向守阵变红 → 原字节还原, 主仓 `src/` 零残留)。S6 复跑(目标 `**/hr/service.py` · 池 = R14 同一份 15 文件 · `--no-refresh`): **2098 变异 / 杀 1596 / 存活 502**(杀死率 **76.07%**); 对 R14 的 service.py 存活清单**逐 id 对差: 604 → 502(净 −102 = 新杀 103 / 新增存活 1)**, 其中 **93 条落在三个目标函数**(`_run_downloads` 43 · `_finish_wave` 38 · `_stop_condition` 12), 另 10 条为守阵触达旁支路径的连带新杀。**零 `src/` 改动**(纯补测 + 文档)。**issue 留 `In Progress`**(604 条中其余 12+ 函数尚未覆盖, 余量清单见下)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-10 14:08
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-service-engine.html
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-service-engine.html
 
 ## 变异面实测(S6 复跑)
 

@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-01-0953">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="mutation-audit">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/testing/baselines/26-11-02-0217-mutation-audit.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/testing/baselines/26-11-02-0217-mutation-audit.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="core W7(R31) no-tests 面: agent._run_foreground 18 条变异池内无直接触达">
@@ -110,7 +110,7 @@
 
   <section id="s1">
     <h2><span class="no">01</span>现象与发现场景</h2>
-    <p>core 包 W7(R31) 变异审计（任务档案 <code>memory-bank/tasks/26-10-08-test-mutation-audit.md</code>，R31=W7）S2 首轮实测：<code>src/auto_qb/core/traffic_source/agent.py</code> 566 变异中 <strong>18 条记 no tests</strong>（其余 杀 428 / 存活 120）。18 条全部落在 <code>_run_foreground</code> 单个函数。</p>
+    <p>core 包 W7(R31) 变异审计（任务档案 <code>memory-bank/tasks/26-10-08-0711-test-mutation-audit.md</code>，R31=W7）S2 首轮实测：<code>src/auto_qb/core/traffic_source/agent.py</code> 566 变异中 <strong>18 条记 no tests</strong>（其余 杀 428 / 存活 120）。18 条全部落在 <code>_run_foreground</code> 单个函数。</p>
     <p>S5 三分类阶段（T9）定性：池（7 文件，含 <code>tests/test_traffic_source_agent.py</code>）<strong>没有让该函数体真正执行的用例</strong> —— 池内 <code>run_claim</code> 的全部用例都把 <code>_run_foreground</code> monkeypatch 成替身（agent 测试 627/634/645/652/1015/1036 行附近），函数体只被 <code>run_claim</code>（agent.py:318）间接调用；唯一的直跑用例 <code>test_run_foreground_real_execution_with_allowed_binary</code> 在无 <code>node</code> 的环境<strong>静默提前 return</strong>（docstring 自述「无 node 的环境静默跳过」），WSL 镜像里没有 node → 函数体在 mutmut 的 stats/覆盖映射阶段从未被追踪 → 整函数记 no tests。本件为检索留档（防后续轮把 no-tests 误读成「零测试」），非排期承诺。</p>
   </section>
 

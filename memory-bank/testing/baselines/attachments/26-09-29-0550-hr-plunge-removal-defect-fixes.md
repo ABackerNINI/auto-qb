@@ -11,7 +11,7 @@
 > (`HrLockSession.version_mismatch`)跳过取数与写盘。测试: FakeFetcher 扩展 login_at/retry_after_at/
 > retry_bytes_at; 骤降用例删除; light-wave 用例重写钉裁决行为(旧用例名不符实); 新增 4 回归。
 > 基线时间: 2026-09-29 (develop @ 55a6b660, 已合流远端 WEBUI 搜索层改造)
-> 档案: tasks/26-09-22-backend-partial-hr-verify.md · 报告 §13.5 实施记录
+> 档案: tasks/26-09-22-0025-backend-partial-hr-verify.md · 报告 §13.5 实施记录
 
 - test.full: **1739 passed / 3 skipped**, TOTAL **90%**(12,299 语句 / 1,005 未覆盖 / 4,168 分支 /
   408 partial), 耗时 ~21s。较上一基线(26-09-29-0301, 1735/3): +4 passed —— 骤降用例 −1,

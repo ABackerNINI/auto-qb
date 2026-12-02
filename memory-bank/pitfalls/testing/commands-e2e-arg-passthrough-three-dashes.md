@@ -2,7 +2,7 @@
 
 > 摘要: `commands run test.linux-e2e` 想只跑单个 spec / 加 playwright 过滤参数时, 一层 `--` 不够 —— 三个 `--` 由引擎 argparse(REMAINDER)、引擎 `_extra` 前导剥离、任务脚本 `_parse_args` 手写拆分各吃一个, playwright 一层不吃; 且 `--grep` 值含 `|` 在引擎 `shell=True` 拼串处(任务脚本之前)就被 /bin/sh 当管道解析。
 > 触发: commands run 透传, 三连 --, test.linux-e2e 单 spec, e2e 单用例重跑, playwright 透传参数, --grep 不生效, grep 竖线, -- -- --, --full 透传, 任务自有旗标
-**Refs:** memory-bank/tasks/26-11-14-webui-flux-chip-glow-ancestor-clip.md
+**Refs:** memory-bank/tasks/26-11-14-0506-webui-flux-chip-glow-ancestor-clip.md
 
 ## 本篇只回答
 

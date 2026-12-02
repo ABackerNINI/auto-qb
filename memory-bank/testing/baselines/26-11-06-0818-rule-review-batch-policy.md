@@ -2,7 +2,7 @@
 
 > 摘要: 分批评审: 闸门 + skill 重写 + 报告/计划
 > 基线时间: 2026-11-06 08:18
-**Refs:** memory-bank/tasks/26-11-06-rule-review-batch-policy.md
+**Refs:** memory-bank/tasks/26-11-06-0935-rule-review-batch-policy.md
 
 ## 验收数字
 

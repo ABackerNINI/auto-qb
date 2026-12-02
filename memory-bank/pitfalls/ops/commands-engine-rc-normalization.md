@@ -3,7 +3,7 @@
 > 摘要: 任务脚本用非 0/1 退出码传细分状态(如待评审 rc=3)时, 经 `commands run` 引擎转发恒变 1 —— rc 信号静默丢失, 消费方按 rc 分级的设计整层失效
 > 触发: run.py 退出码,任务失败码,闸门 rc,rc=3,细分退出码,脚本 rc 语义,FAILED 归一化,经引擎的 rc
 
-**Refs:** memory-bank/tasks/26-11-11-docs-ship-gate-prerun.md
+**Refs:** memory-bank/tasks/26-11-11-0602-docs-ship-gate-prerun.md
 
 ### 事件 (2026-11-19, 闸门待评审降级批)
 

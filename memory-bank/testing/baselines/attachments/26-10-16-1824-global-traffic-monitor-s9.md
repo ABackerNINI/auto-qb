@@ -18,9 +18,9 @@
 - `tests/test_traffic_monitor_dat.py`(新文件 2 条; 工具写者按源码路径进程内加载 —— 根测试副作用守阵的 POPEN 白名单只放行 node 与临时 wrapper, 因此不起子进程跑工具 venv; 只替 `import psutil`, 根环境刻意无它是 S0 的隔离判据)
 - `tests/test_web_traffic_monitor_notify.py`(`test_notify_requires_auth` +2 行: 错 Bearer 也 401; 头文档测试计划清单同步)
 - `memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html`(§04 R0 增 S9 行 + 状态行 + 脚注 + doc-updated; HTMLParser 机检未闭合 0 / 乱序 0)
-- `memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md`(R10 + 子任务表 S9 → Done)
+- `memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md`(R10 + 子任务表 S9 → Done)
 - `memory-bank/activeContext/26-10-16-0541-global-traffic-monitor.md`(R10 + 摘要/待办)
 - `memory-bank/pitfalls/testing/no-uv-fallback.md` / `mutation-pool-artifact.md`(各复发+1)
 - 红验 harness 为 scratch(`.openclaw/tmp/`, 不入库)
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html, memory-bank/testing/baselines/26-10-16-1737-global-traffic-monitor-s8.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html, memory-bank/testing/baselines/26-10-16-1737-global-traffic-monitor-s8.md

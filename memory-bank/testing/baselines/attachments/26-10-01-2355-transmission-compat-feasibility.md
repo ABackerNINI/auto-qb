@@ -2,7 +2,7 @@
 
 > 摘要: issue 26-10-01-2212 认领轮的可行性报告收官基线。**零代码变更** —— 本轮只产出
 > reports/26-10-01-2347 与立档, 故测试计数与上一基线完全相同(这是事实, 不是漏测)。
-> 档案: [tasks/26-10-01-backend-transmission-compat.md](../../tasks/26-10-01-backend-transmission-compat.md)。
+> 档案: [tasks/26-10-01-0006-backend-transmission-compat.md](../../tasks/26-10-01-0006-backend-transmission-compat.md)。
 > 基线时间: 2026-10-01 23:55 起测, 2026-10-02 00:05 **在与远端合流后的新基线 16eb223b 上复测**(远端
 > 并入 16eb223b/964a55ba/f5ce07bd 三笔, 含 HR 明细导出 API 与新增测试, 故计数高于首测)。
 

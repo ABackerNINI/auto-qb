@@ -1,10 +1,10 @@
 # 2815 —— 沙箱内 yapf 挂住取证与兜底 (引擎整树超时杀 + 项目内 yapf)
 
 > 摘要: 「沙箱内 yapf 挂住/刷磁盘」修复轮收尾基线。改动: `run.py` 新增 `_kill_tree` + `_shell` 改 Popen(超时杀整棵树)、`pyproject.toml` dev 组钉 `yapf==0.43.0`、`dev.fmt` 与 fmt gate 的 timeout 收到 60s; 新增守阵 1 条(红验)。全量套件除 2 条**存量、与本件无关**的 KB 守卫外全绿。
-> 档案: memory-bank/tasks/26-10-08-deps-sandbox-yapf-hang.md
+> 档案: memory-bank/tasks/26-10-08-1602-deps-sandbox-yapf-hang.md
 > 基线时间: 2026-10-08 15:43
 
-**Refs:** memory-bank/tasks/26-10-08-deps-sandbox-yapf-hang.md
+**Refs:** memory-bank/tasks/26-10-08-1602-deps-sandbox-yapf-hang.md
 
 ## test.full 实测
 

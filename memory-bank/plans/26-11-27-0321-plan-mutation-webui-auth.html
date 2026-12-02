@@ -10,7 +10,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-27-0321">
 <meta name="doc-updated" content="26-11-28-0244">
-<meta name="doc-refs" content="memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html, memory-bank/tasks/26-10-08-test-mutation-audit.md">
+<meta name="doc-refs" content="memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html, memory-bank/tasks/26-10-08-0711-test-mutation-audit.md">
 <style>
   :root {
     --bg: #10151a;
@@ -148,7 +148,7 @@
   <tr><td>S4 确认</td><td>按 §03.4 从 S3 清单提取候选 id, 写成每行一个 id 的 <code>&lt;候选ids&gt;</code>, 执行 <code>commands run mutants.verify -- --ids-file &lt;候选ids&gt; --target 'src/auto_qb/webui/server/auth.py' --workers 3 --suite-timeout 1200 --no-refresh --recompute-baseline</code>; D3 撞车分支在同一 verify 命令中将 <code>--workers 3</code> 覆盖为 <code>--workers 2</code>, 并追加选定 <code>--mirror &lt;容器内绝对路径&gt;</code>; verify workers 与首轮 children 同数值, mirror 沿用同一专用路径; diff-only 只判明显等价项</td><td><code>KILLED</code> 记假存活; <code>SURVIVED</code> 逐个判真洞/等价; 未判定项复跑或记工具盲区, 不硬归类; 记候选覆盖数与 <code>KILLED</code> 数</td></tr>
   <tr><td>S5 处置</td><td>真洞各自入池或当场补断言; 新守阵做同构变异红验: 锚点 <code>count == 1</code>, 字节级替换前后比对, 原字节恢复并确认 <code>src/</code> 无差异, 再 <code>commands run test.full</code></td><td>红验确实变红; 锚点唯一且替换落地; 还原复绿; <code>src/</code> 零残留; 真洞 100% 有处置</td></tr>
   <tr><td>S6 复跑</td><td>同目标同池同一镜像再跑: 沿用 S2 完整命令与选定 <code>--mirror</code>, 默认保留 <code>--children 3</code>, D3 撞车分支保留覆盖后的 <code>--children 2</code>; 保留 <code>--no-refresh</code>, 新测试先同步进镜像。复跑后立即用同一 target/mirror/children 口径与状态集再执行 <code>commands run mutants.report</code>, 保留首轮与复跑两份 dump; verify 使用与首轮 children 等值的 workers, 并沿用同一选定 mirror</td><td>复跑存活 ≤ 首轮; 新增存活按两份 diff 逐条解释; 池文件集合与镜像不变; children 与 mirror 和首轮一致; verify workers 与首轮 children 等值</td></tr>
-  <tr><td>S7 记录</td><td><code>commands run kb.new baseline mutation-webui-auth --title 'webui/server/auth.py 变异测试审计' --total '&lt;test.full 原始汇总行&gt;' --refs 'memory-bank/tasks/26-10-08-test-mutation-audit.md'</code> 建切片; 写目标/池/计数/杀死率/墙时与 CPU 耗时/版本/children/mirror/超时倍率/机器/S4 候选覆盖数与 KILLED 数/未判定最终状态/首轮与复跑/真洞链接; 任务档案追加 R 号</td><td>字段齐; <code>--total</code> 逐字取自 test.full; 无法取得的墙时/CPU 耗时如实记工具盲区且不估算; 测试数字只在切片; 切片引用任务档案</td></tr>
+  <tr><td>S7 记录</td><td><code>commands run kb.new baseline mutation-webui-auth --title 'webui/server/auth.py 变异测试审计' --total '&lt;test.full 原始汇总行&gt;' --refs 'memory-bank/tasks/26-10-08-0711-test-mutation-audit.md'</code> 建切片; 写目标/池/计数/杀死率/墙时与 CPU 耗时/版本/children/mirror/超时倍率/机器/S4 候选覆盖数与 KILLED 数/未判定最终状态/首轮与复跑/真洞链接; 任务档案追加 R 号</td><td>字段齐; <code>--total</code> 逐字取自 test.full; 无法取得的墙时/CPU 耗时如实记工具盲区且不估算; 测试数字只在切片; 切片引用任务档案</td></tr>
   <tr><td>S8 更锚</td><td>把 S1 登记的 <code>webui/server/auth.py</code> 待做行回填为实测行, 填日期/变异数/杀死率/轮次/切片与计划指针; 状态按复跑终态选择: 无残留标 <code>已做(已清)</code>, 有余量标 <code>已做(余量在池)</code></td><td>只更新该模块行, <code>infra/</code> 与 <code>webui/server/</code> 父包仍标待做; 状态与最终残留一致; 数字与切片逐位一致</td></tr>
 </table>
 

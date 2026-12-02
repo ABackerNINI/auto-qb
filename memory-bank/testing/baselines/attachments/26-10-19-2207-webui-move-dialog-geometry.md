@@ -2,7 +2,7 @@
 
 > 摘要: 设定位置弹窗几何修(加宽860+开层预留)后全量基线
 > 基线时间: 2026-10-19 22:07
-**Refs:** memory-bank/tasks/26-10-19-webui-move-dialog-geometry.md
+**Refs:** memory-bank/tasks/26-10-19-2221-webui-move-dialog-geometry.md
 
 ## 验收数字
 

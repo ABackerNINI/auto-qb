@@ -4,10 +4,10 @@
 > 新发现端点与实例注册表(hr/discovery.py)+ 配对码门; 扩展 normalize 判据放开 + discovery.js + 发现/配对 UI。
 > 新增 tests/test_hr_discovery.py + 扩展守阵扩充(discovery.js 双向协议守阵 / 发现流程 node 实跑)。
 > 开工基线(同一工作树 S0 时点)为 3351 passed / 4 skipped —— 差值不在此抄, `commands run kb.baseline -n 2` 现列。
-> 档案: memory-bank/tasks/26-10-15-backend-hr-channel-portless-remote.md
+> 档案: memory-bank/tasks/26-10-15-1335-backend-hr-channel-portless-remote.md
 > 基线时间: 2026-10-15 13:24
 
-**Refs:** memory-bank/tasks/26-10-15-backend-hr-channel-portless-remote.md, memory-bank/plans/26-10-14-1241-plan-hr-channel-portless-remote.html
+**Refs:** memory-bank/tasks/26-10-15-1335-backend-hr-channel-portless-remote.md, memory-bank/plans/26-10-14-1241-plan-hr-channel-portless-remote.html
 
 ## TOTAL
 

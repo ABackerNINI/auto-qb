@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-11-12-0318">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="testing-parallel-flaky">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-11-webui-partial-group-warning.md, memory-bank/tasks/26-11-12-webui-kbd-hints.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-11-0858-webui-partial-group-warning.md, memory-bank/tasks/26-11-12-0523-webui-kbd-hints.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="并行测试偶发假红: 8 worker 下计时/时间窗敏感用例闪失">
@@ -98,7 +98,7 @@
 
 <section id="s1">
   <h2><span class="no">§01</span>现象与发现场景</h2>
-  <p>在做 <code>memory-bank/tasks/26-11-11-webui-partial-group-warning.md</code> 任务收尾期间，<code>commands run test.quick</code> / <code>test.full</code> <strong>8 worker 并行</strong>下，全量偶见<strong>单个</strong>测试假红；单文件隔离重跑均绿；S2 子代理两轮闪失的不是同一个测试（闸门轮与 S2 首轮闪的是同一用例 <code>test_qb_capture_dry_true_zero_requests</code>）。全程 Windows 本机，平台/配置相关性未系统排查。</p>
+  <p>在做 <code>memory-bank/tasks/26-11-11-0858-webui-partial-group-warning.md</code> 任务收尾期间，<code>commands run test.quick</code> / <code>test.full</code> <strong>8 worker 并行</strong>下，全量偶见<strong>单个</strong>测试假红；单文件隔离重跑均绿；S2 子代理两轮闪失的不是同一个测试（闸门轮与 S2 首轮闪的是同一用例 <code>test_qb_capture_dry_true_zero_requests</code>）。全程 Windows 本机，平台/配置相关性未系统排查。</p>
 </section>
 
 <section id="s2">

@@ -284,7 +284,7 @@ def migrate(kind: str, data: dict) -> tuple[dict, str]:
     <table>
       <tr><th>时间</th><th>变更</th></tr>
       <tr><td>26-09-26-0506</td><td>初版：范围盘点（3 纳入 / 9 豁免）、versioning.py 框架、三类集成点、故障语义、测试与实施步骤。仅落盘方案，暂缓实施。</td></tr>
-      <tr><td>26-09-26-0625</td><td>实施完成（档案 <a href="../tasks/26-09-26-schema-version-chain.md">26-09-26-schema-version-chain</a>）：infra/versioning.py 框架 + SchemaVersionError；state 读写过链盖章 + run() 持锁后物化；hr 旧迁新拒（_write 改动态读版本表）；config 校验前迁移分派 + 六处同步 + writer/exporter 盖章。测试 1664 passed + 1 skipped / 92%（+24 条），baseline 已记。</td></tr>
+      <tr><td>26-09-26-0625</td><td>实施完成（档案 <a href="../tasks/26-09-26-0633-schema-version-chain.md">26-09-26-schema-version-chain</a>）：infra/versioning.py 框架 + SchemaVersionError；state 读写过链盖章 + run() 持锁后物化；hr 旧迁新拒（_write 改动态读版本表）；config 校验前迁移分派 + 六处同步 + writer/exporter 盖章。测试 1664 passed + 1 skipped / 92%（+24 条），baseline 已记。</td></tr>
     </table>
   </section>
 

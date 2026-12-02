@@ -26,5 +26,5 @@
   收编: `store.remove_torrent("HB")` 缩组进放行面(rename_fs c12 参数透传守阵不变)。
 - `tests/test_web_longtail_commands.py` — `test_web_commands_rename_fs_folder_branch`
   同款收编 + 计划行更新。
-- 回写件: issue 26-11-12-0807 翻 Done + 复验行/修复后补充; 档案 26-11-12-webui-partial-group-backend-gate.md
+- 回写件: issue 26-11-12-0807 翻 Done + 复验行/修复后补充; 档案 26-11-12-0718-webui-partial-group-backend-gate.md
   追加 S7 行 + Refs + Summary; architecture/webui.md 部分组段补 rename-fs 端点闸条目。

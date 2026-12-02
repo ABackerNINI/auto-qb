@@ -5,7 +5,7 @@
 > `94013201`/`99fa6eef`, 真浏览器悬浮实测 12/12 PASS。对比上基线 26-10-07-1336(2745+4)。
 > 基线时间: 2026-10-07 23:13
 
-**Refs:** memory-bank/tasks/26-10-04-webui-tooltip-declutter.md
+**Refs:** memory-bank/tasks/26-10-04-0906-webui-tooltip-declutter.md
 
 ## test.full 实测
 

@@ -2,7 +2,7 @@
 
 > 摘要: 6789 passed, 6 skipped —— backend-relocate-foreign-gate(计划 26-11-21-1600)收尾基线
 > 基线时间: 2026-11-22 05:33
-**Refs:** memory-bank/tasks/26-11-22-backend-relocate-foreign-gate.md
+**Refs:** memory-bank/tasks/26-11-22-0603-backend-relocate-foreign-gate.md
 
 ## 验收数字
 

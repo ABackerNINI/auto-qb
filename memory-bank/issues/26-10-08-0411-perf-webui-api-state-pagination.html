@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-08-0411">
 <meta name="issue-type" content="perf">
 <meta name="doc-topic" content="webui-polling">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-webui-perf-issues-closing.md, memory-bank/issues/26-10-01-2218-perf-webui-api-state-full-scan.html, memory-bank/plans/26-11-11-0630-plan-webui-group-hash-ref.html, memory-bank/tasks/26-11-11-webui-group-hash-ref.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0440-webui-perf-issues-closing.md, memory-bank/issues/26-10-01-2218-perf-webui-api-state-full-scan.html, memory-bank/plans/26-11-11-0630-plan-webui-group-hash-ref.html, memory-bank/tasks/26-11-11-0722-webui-group-hash-ref.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="/api/state 分页/按需字段未做: 冷启动与降级轮仍回整表全量(5000 种子首屏峰值残留)">
@@ -122,7 +122,7 @@
 #   轮询 1 线程(≈4 req/s): /api/state 全量 p95 = 609 ms
 #   轮询 4 线程(≈16 req/s): /api/state 全量 p95 = 1279 ms，主循环稳态间隔 8.52 s / 漂移 8.11 s
 
-# 增量落地后的实测（引自 memory-bank/tasks/26-10-07-webui-delta-sync-feasibility.md
+# 增量落地后的实测（引自 memory-bank/tasks/26-10-07-0228-webui-delta-sync-feasibility.md
 #   进度日志 2026-10-07 13:36，桩口径 e2e 分档复测，原文逐字）：
 #   "delta 载荷 1,809 B ≈ 同数据全量回包 1/4800(不随档位增长)、
 #    HTTP delta 轮 ~4ms / 零回传 ~2ms(全量 93.8ms @3000)、
@@ -190,7 +190,7 @@
     <h3>修复后补充</h3>
     <h4>实际修法(提交区间 73b99d09..a139dedd, 联合计划主线 C1)</h4>
     <p>§06 的排序建议(「先做全量轮成本构成实测拆分再选」)按联合计划 <a href="../plans/26-11-11-0630-plan-webui-group-hash-ref.html">26-11-11-0630</a> 执行: S0 实测拆分确认主体 = 组行内嵌 members 明细(36.5% @3000 / 36.9% @5000 全量) → 主线走 C(hash 引用式, 即 <a href="26-10-07-1420-perf-webui-group-row-hash-ref.html">26-10-07-1420</a> 本体), S1-S3 落地(组行 = 聚合字段 + members hash 数组 / VIEW_ARRAYS group 连带 torrents / 前端 ingestion 物化缝 / version-reload 自愈); 实际修法明细与守阵见该 issue 修复后补充段。</p>
-    <h4>验收数字摘要(S0/S5 同口径实测对照, 单点 = 任务档案 <a href="../tasks/26-11-11-webui-group-hash-ref.md">26-11-11-webui-group-hash-ref.md</a>)</h4>
+    <h4>验收数字摘要(S0/S5 同口径实测对照, 单点 = 任务档案 <a href="../tasks/26-11-11-0722-webui-group-hash-ref.md">26-11-11-0722-webui-group-hash-ref.md</a>)</h4>
     <p>全量回包 @3000 9,592,173 → 6,206,929 B(<strong>-35.3%</strong>)、@5000 -5,605,792 B(<strong>-35.5%</strong>), 均与改造前投影命中(@3000 偏差 0.2pp / @5000 逐位)—— <strong>主线诉求「全量轮瘦身」达成</strong>; 抖动轮响应整体 @2000 成员组 -96.2%(median 2,335,213 → 89,744 B); 首屏墙钟 @3000 full 125.4 → 81.8ms。全量测试数字见 kb.baseline(不在此手抄)。</p>
     <h4>收口口径(如实)</h4>
     <p><strong>按 G1/G2 裁决收口, 非全部诉求的实施性达成</strong>: §06 方向 C(主线)已落地且实测达标; 方向 B(按需字段)/A(分页)经 S5 复评实测转条件裁决点(§05 G1/G2)后<strong>均不立项</strong>(2026-11-12 用户拍板) —— G1: 净可裁 @3000 ≈7.4% / @5000 ≈7.7% 全量, 远低 30% 阈值; G2: 改造后首屏整表替换 @3000 76~89ms / @5000 82~110ms/任务, 远低 300ms 阈值, 且 S0 @5000 的超字节线性面(138~175ms)已被 C1 回落。残余面: 若将来实测命中 G1/G2 再议触发条件(计划 §05 表), 由该行重新立项。</p>

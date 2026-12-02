@@ -2,7 +2,7 @@
 
 > 摘要: 评审修复循环比例化收尾
 > 基线时间: 2026-11-29 06:03
-**Refs:** memory-bank/tasks/26-11-29-dev-review-loop-relax.md
+**Refs:** memory-bank/tasks/26-11-29-0242-dev-review-loop-relax.md
 
 ## 验收数字
 

@@ -2,7 +2,7 @@
 
 > 摘要: 6790 passed, 6 skipped —— issue 26-11-20-0404 tone 级联修复收尾基线(webui-column-style)
 > 基线时间: 2026-11-22 11:36
-**Refs:** memory-bank/tasks/26-11-20-webui-column-style.md
+**Refs:** memory-bank/tasks/26-11-20-0126-webui-column-style.md
 
 ## 验收数字
 

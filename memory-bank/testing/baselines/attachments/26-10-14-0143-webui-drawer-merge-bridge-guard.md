@@ -1,9 +1,9 @@
 # 3199 —— 详情面板桥锚: 合并态切换内容消失修复(Teleport 目标判据)执行基线
 
-> 摘要: 任务档案 [26-10-14-webui-drawer-merge-bridge-guard](../../tasks/26-10-14-webui-drawer-merge-bridge-guard.md)。用户报「修复: 种子详情模板合并态切换时内容消失」→ 真浏览器取证定案 = 变体表格体桥的 `<teleport>` 在**目标已离场**那一窗被挂载(Vue 生产版静默不挂子节点, 卸载时对 `null` component 解构抛 `TypeError`, **整次 patch 中断** ⇒ 半渲染态)。修法 = 目标存在性判据 `dtBridgeTargetOn(tab, seg)` 落在**桥组件自己的渲染拍** + 桥模板 teleport `v-if`。改动面: `src/auto_qb/webui/static/shared/drawer_templates.js` + `src/auto_qb/webui/static/shared/tpl/xtpl.html` + `e2e/drawer-merge.spec.mjs`(新 e2e 用例 ×双皮肤) + `tests/test_webui_static_skins.py`(静态守阵两钉)。
+> 摘要: 任务档案 [26-10-14-webui-drawer-merge-bridge-guard](../../tasks/26-10-14-0150-webui-drawer-merge-bridge-guard.md)。用户报「修复: 种子详情模板合并态切换时内容消失」→ 真浏览器取证定案 = 变体表格体桥的 `<teleport>` 在**目标已离场**那一窗被挂载(Vue 生产版静默不挂子节点, 卸载时对 `null` component 解构抛 `TypeError`, **整次 patch 中断** ⇒ 半渲染态)。修法 = 目标存在性判据 `dtBridgeTargetOn(tab, seg)` 落在**桥组件自己的渲染拍** + 桥模板 teleport `v-if`。改动面: `src/auto_qb/webui/static/shared/drawer_templates.js` + `src/auto_qb/webui/static/shared/tpl/xtpl.html` + `e2e/drawer-merge.spec.mjs`(新 e2e 用例 ×双皮肤) + `tests/test_webui_static_skins.py`(静态守阵两钉)。
 > 基线时间: 2026-10-14 01:43
 
-**Refs:** memory-bank/tasks/26-10-14-webui-drawer-merge-bridge-guard.md
+**Refs:** memory-bank/tasks/26-10-14-0150-webui-drawer-merge-bridge-guard.md
 
 上一基线: memory-bank/testing/baselines/26-10-13-2150-backend-hr-dup-code-fix.md
 

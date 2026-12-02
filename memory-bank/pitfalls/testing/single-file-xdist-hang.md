@@ -2,7 +2,7 @@
 
 > 摘要: 只跑**一个**测试文件却用默认的 `-n 8`, 会长时间**零输出**看起来像挂死 (实测 7 分钟无一行, 只有 1 个 worker 存活); 单文件 / 少量用例一律 `-n 0` 串行, 同一批用例 24s 跑完。`test.one` 已内置 `-n 0`。
 > 触发: 单文件 -n 8, 挂死, 零输出, xdist worker 卡住, test.one, 单文件慢, 并行度
-**Refs:** memory-bank/tasks/26-11-09-docs-ascii-symbol-cleanup.md
+**Refs:** memory-bank/tasks/26-11-09-2148-docs-ascii-symbol-cleanup.md
 
 ## 本篇只回答
 

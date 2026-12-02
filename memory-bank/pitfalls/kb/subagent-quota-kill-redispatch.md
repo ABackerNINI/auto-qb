@@ -2,7 +2,7 @@
 
 > 摘要: 子代理可被宿主配额限流终止(exceed quota limit), 两种触发形 —— 中途截断形(长任务跑一半被杀, 交回 PARTIAL 输出)与即时中断形(派遣受理后即死, 仅 2 tool uses); 此时 SendMessage 续跑报「No active local_agent task found」—— 被配额终止的代理实例不可恢复, 唯一恢复路 = 同任务重派全新代理, 任务提示必须自含全部上下文(前任零记忆)。与 `kb-subagent-concurrency`(并发拒收, 逐个重派即恢复)是两类独立故障。
 > 触发: exceed quota limit, No active local_agent task found, 子代理截断, 子代理即时中断, 派遣即死, 配额限流, 重派, 部分输出, SendMessage 失败
-**Refs:** memory-bank/tasks/26-11-20-backend-transfer-verify-async.md
+**Refs:** memory-bank/tasks/26-11-20-0310-backend-transfer-verify-async.md
 
 ### 判别与处置
 

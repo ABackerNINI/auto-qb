@@ -3,7 +3,7 @@
 > 摘要: issue 26-10-01-2151 清偿(hr.channel resolve_token 改走 utils.atomic_write, +3 守阵)的收尾基线;
 > 相对上一基线(26-10-02-0254: 2143+3 / 96.46% @ 29f1841a)增量 = 测试用例 +74(8b7831cd 覆盖率提升 P2-a
 > 与 P1 收尾入库) + 本轮 3 条守阵, 覆盖率 96.46%→97.51%。
-> 档案: [tasks/26-10-02-hr-token-atomic-write.md](../../tasks/26-10-02-hr-token-atomic-write.md)。
+> 档案: [tasks/26-10-02-0349-hr-token-atomic-write.md](../../tasks/26-10-02-0349-hr-token-atomic-write.md)。
 > 基线时间: 2026-10-02 03:45, develop @ 8b7831cd; 工作树含本轮改动(未提交)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 

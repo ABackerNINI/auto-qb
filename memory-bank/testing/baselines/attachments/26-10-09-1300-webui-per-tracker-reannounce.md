@@ -1,10 +1,10 @@
 # 2845 —— 06 变体逐行汇报倒计时真 per-tracker 口径 (计划 26-10-09-1243 / issue 26-10-07-0149)
 
 > 摘要: 06 变体逐行汇报倒计时从「种子级 `detail.reannounce_in` 全局近似」升级为「行级 `next_announce`(qB 5.2+ 随 /trackers 透传, epoch 秒)减 nowSec」后的收尾基线。改动 1 个前端变体(`06-trackers-table-collapsed.js`: `nextHtml` 读行级 `next_announce` + 减 `nowSec` / 去「全局」标 / 去微条; 缺字段回退旧全局近似; `nowSec` 计入 sig) + 1 桩(`scripts/ui_harness.py::_make_trackers_response`) + 新增静态守阵 1 条(红验确认) + e2e 1 条(双皮肤)。后端零改动。
-> 档案: memory-bank/tasks/26-10-09-webui-per-tracker-reannounce.md
+> 档案: memory-bank/tasks/26-10-09-1304-webui-per-tracker-reannounce.md
 > 基线时间: 2026-10-09 13:00
 
-**Refs:** memory-bank/tasks/26-10-09-webui-per-tracker-reannounce.md
+**Refs:** memory-bank/tasks/26-10-09-1304-webui-per-tracker-reannounce.md
 
 ## test.full 实测
 

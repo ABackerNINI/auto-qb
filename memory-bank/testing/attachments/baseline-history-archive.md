@@ -191,7 +191,7 @@
   包内测试 34 → **47 条**(+13: `sync_recipe` 判定矩阵 / `summarize_gates` / `_short`)。
   全量 **1215 passed + 1 skipped** / TOTAL 91%(7768 语句 / 623 未覆盖 / 2646 分支) / sidefx 2036 / 越界 0。
   细节见 [pitfalls/kb/scripts.md](../../pitfalls/kb/scripts.md)(摘要要按异常行挑)与
-  [tasks/26-09-23-commands-unified-surface.md](../../tasks/26-09-23-commands-unified-surface.md) 的 W6。
+  [tasks/26-09-23-2303-commands-unified-surface.md](../../tasks/26-09-23-2303-commands-unified-surface.md) 的 W6。
 - ↑ 收集数 **1203 → 1208**(+5; 2026-09-24 **WEB 事件循环断连噪音降级**):
   用户报障 `ERROR - Exception in callback _ProactorBasePipeTransport._call_connection_lost(None)`
   (`ConnectionResetError [WinError 10054]`) —— 判定为**网络波动**(对端 RST 后 asyncio 仍调
@@ -210,7 +210,7 @@
   做"同一次会话只弹一次"的兜底(清站点数据的环境下 localStorage 里的去重标记也会一起没)。
   全量 **1202 passed + 1 skipped** / TOTAL 91%(7729 语句 / 623 未覆盖 / 2636 分支; 串行实测) / 越界 0。
   取证原文与机理见 [pitfalls/web-ui/columns-persist.md](../../pitfalls/web-ui/columns-persist.md)。
-- ↑ 收集数**不变**(**1192**; 2026-09-23 **全量测试耗时归因与优化**, 见 [tasks/26-09-23-test-suite-perf.md](../../tasks/26-09-23-test-suite-perf.md)):
+- ↑ 收集数**不变**(**1192**; 2026-09-23 **全量测试耗时归因与优化**, 见 [tasks/26-09-23-1825-test-suite-perf.md](../../tasks/26-09-23-1825-test-suite-perf.md)):
   **未增删用例**, 只做三处实测优化 + 补一份坑档 —— ①`tests/sidefx.py` 的 `report()` 把 `violations`
   提到循环外(原写法每种 kind 重算一次 = 8 次 × 约 1600 条路径 × `os.path.realpath`)⇒ 收尾 teardown
   **4.71~8.97s → 1.04~1.20s**; ②`tests/test_web.py` 的前端 JS 语法守阵由"20 次 `node --check` 进程"
@@ -302,7 +302,7 @@
   新增 `test_kb_task_archives_within_cap` —— 本波把 `task` 角色纳入 `check_kb_structure` 默认角色集
   ⇒ **`check_caps` 的全部角色至此都被默认检查**(W1 故意留在门外的 `volatile` 在 W4 纳入, `task` 在本波纳入),
   这是「守卫按波次激活」这条设计的收口。
-  实测: 最大档案 26,871 → **21,881 字符**(cap 24,000); 另把 `26-09-15-webui-qb-replacement.md` 的
+  实测: 最大档案 26,871 → **21,881 字符**(cap 24,000); 另把 `26-09-15-0544-webui-qb-replacement.md` 的
   9,413 字符纪要段(超 8,000 子上限)外迁。全量 1171 passed + 1 skipped, sidefx 越界 0)。
  + `config-reference/` + `rule-system/` 目录化**:
   只动文档, 未增删用例。三文件(15,283 / 11,779 / 15,964 字符)→ **4 + 2 + 3 个主题文件 + 存根**;

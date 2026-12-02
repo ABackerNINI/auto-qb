@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-08-0642">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="mutation-audit">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/plans/26-10-31-0128-plan-mutation-core.html, memory-bank/plans/26-11-27-0321-plan-mutation-webui-auth.html">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/plans/26-10-31-0128-plan-mutation-core.html, memory-bank/plans/26-11-27-0321-plan-mutation-webui-auth.html">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Open">
 <meta name="issue-title" content="变异测试定期审计(常驻排期锚)">
@@ -207,7 +207,7 @@
       <tr><td>方法论坑</td><td><code>memory-bank/pitfalls/testing/mutation-pool-artifact.md</code></td><td>存活数是池的函数</td></tr>
       <tr><td>红验脚本坑</td><td><code>memory-bank/pitfalls/testing/redverify-anchor-lineendings.md</code></td><td>锚点失配(CRLF / 缩进差 1 / 字节层类型 / 重复锚点)⇒ 变异没生效却被判存活</td></tr>
       <tr><td>每轮记录</td><td><code>memory-bank/testing/baselines/&lt;stamp&gt;-mutants-&lt;包&gt;.md</code></td><td>目标 / 池 / 变异数 / 杀死率 / 耗时 / 版本 / 真洞数</td></tr>
-      <tr><td>轮次与决策</td><td>任务档案 <code>memory-bank/tasks/26-10-08-test-mutation-audit.md</code></td><td>做到哪了(唯一滚动)</td></tr>
+      <tr><td>轮次与决策</td><td>任务档案 <code>memory-bank/tasks/26-10-08-0711-test-mutation-audit.md</code></td><td>做到哪了(唯一滚动)</td></tr>
       <tr><td>真洞</td><td>各自的 <code>test</code> / <code>bug</code> issue</td><td>每条独立排期</td></tr>
     </table>
   </section>
@@ -235,7 +235,7 @@
         <td>94.8%(存活 7 + 超时 1)</td>
         <td>R0</td>
         <td><span class="badge">已做(流程跑通)</span></td>
-        <td><code>tasks/26-10-08-test-mutation-audit.md</code>(R0)</td>
+        <td><code>tasks/26-10-08-0711-test-mutation-audit.md</code>(R0)</td>
       </tr>
       <tr>
         <td><code>rules/</code></td>
@@ -289,7 +289,7 @@
         <td>75.35% → 97.21%</td>
         <td>R44(S0–S8)</td>
         <td><span class="badge">已做(已清)</span></td>
-        <td><a href="../testing/baselines/26-11-28-0241-mutation-webui-auth.md"><code>testing/baselines/26-11-28-0241-mutation-webui-auth.md</code></a><br><a href="../plans/26-11-27-0321-plan-mutation-webui-auth.html"><code>plans/26-11-27-0321-plan-mutation-webui-auth.html</code></a><br><a href="../tasks/26-10-08-test-mutation-audit.md"><code>tasks/26-10-08-test-mutation-audit.md</code></a>(R44)<br><span class="hint">6 条残留全部为严格等价，无真洞余量</span></td>
+        <td><a href="../testing/baselines/26-11-28-0241-mutation-webui-auth.md"><code>testing/baselines/26-11-28-0241-mutation-webui-auth.md</code></a><br><a href="../plans/26-11-27-0321-plan-mutation-webui-auth.html"><code>plans/26-11-27-0321-plan-mutation-webui-auth.html</code></a><br><a href="../tasks/26-10-08-0711-test-mutation-audit.md"><code>tasks/26-10-08-0711-test-mutation-audit.md</code></a>(R44)<br><span class="hint">6 条残留全部为严格等价，无真洞余量</span></td>
       </tr>
     </table>
     </div>
@@ -301,7 +301,7 @@
     <h2><span class="no">08</span>状态变更日志</h2>
     <ul>
       <li>2026-10-08 06:42 — 建立, 状态 <strong>Open</strong>(常驻锚: 只要这套审计还在做, 它就停在 Open; 决定停做才置 <code>Dropped</code>)。</li>
-      <li>2026-10-31 — 本件蒸馏改版(状态仍 <strong>Open</strong>): 移除逐轮台账节与逐轮状态日志 —— 轮次明细的事实源是任务档案 <code>tasks/26-10-08-test-mutation-audit.md</code> 与各基线切片, 本件只留 §07 覆盖进度总表一张记录表; 顺带修正 hr 行漏记的 R22(service.py 余量)与 core 行计划指针(26-10-31-0128)。新增守阵 <code>check_mutation_anchor.py</code>(挂 <code>kb.check</code> 与提交闸门)防流水回归。</li>
+      <li>2026-10-31 — 本件蒸馏改版(状态仍 <strong>Open</strong>): 移除逐轮台账节与逐轮状态日志 —— 轮次明细的事实源是任务档案 <code>tasks/26-10-08-0711-test-mutation-audit.md</code> 与各基线切片, 本件只留 §07 覆盖进度总表一张记录表; 顺带修正 hr 行漏记的 R22(service.py 余量)与 core 行计划指针(26-10-31-0128)。新增守阵 <code>check_mutation_anchor.py</code>(挂 <code>kb.check</code> 与提交闸门)防流水回归。</li>
     </ul>
   </section>
 

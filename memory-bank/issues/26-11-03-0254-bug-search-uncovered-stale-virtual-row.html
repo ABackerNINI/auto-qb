@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-03-0254">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="webui-search-auto-refresh">
-<meta name="doc-refs" content="memory-bank/plans/26-11-03-0120-plan-webui-search-auto-refresh.html, memory-bank/tasks/26-11-03-webui-search-uncovered-dedup.md, memory-bank/testing/baselines/26-11-03-0452-webui-search-uncovered-dedup.md">
+<meta name="doc-refs" content="memory-bank/plans/26-11-03-0120-plan-webui-search-auto-refresh.html, memory-bank/tasks/26-11-03-0506-webui-search-uncovered-dedup.md, memory-bank/testing/baselines/26-11-03-0452-webui-search-uncovered-dedup.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="搜索未归组命中转归组后重复展示, 删除命中后虚拟行滞留">
@@ -182,7 +182,7 @@ searchUncovered: [],    // 未归组的命中种子(分组未启用/文件列表
     <ul>
       <li>2026-11-03 02:54 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-11-03 04:16 — 用户指派认领，状态 <strong>In Progress</strong>；认领方 = 计划 <code>26-11-03-0120</code>（本件即该计划「相邻缺陷」的落地跟踪），本轮只做修复计划与 grilling，未改代码、未新建文件</li>
-      <li>2026-11-03 04:52 — 修复完成，状态 <strong>Done</strong>；任务档案 <code>tasks/26-11-03-webui-search-uncovered-dedup.md</code>，基线切片 <code>testing/baselines/26-11-03-0452-webui-search-uncovered-dedup.md</code>，坑档 <code>pitfalls/web-ui/derived-snapshot-render.md</code>（本轮未 commit）</li>
+      <li>2026-11-03 04:52 — 修复完成，状态 <strong>Done</strong>；任务档案 <code>tasks/26-11-03-0506-webui-search-uncovered-dedup.md</code>，基线切片 <code>testing/baselines/26-11-03-0452-webui-search-uncovered-dedup.md</code>，坑档 <code>pitfalls/web-ui/derived-snapshot-render.md</code>（本轮未 commit）</li>
     </ul>
     <h3>复验</h3>
     <p>复验（2026-11-03 04:16，静态锚点复核，未跑动态 e2e）：<code>view.js::doSearch</code> 仍只在落袋时

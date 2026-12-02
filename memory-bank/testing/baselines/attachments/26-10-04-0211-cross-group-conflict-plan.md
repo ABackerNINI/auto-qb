@@ -13,7 +13,7 @@
   docs_forms 守卫, 原因为新档案/切片建后索引未重建 + 制品 meta 缺项, 修复后全绿)
 - 制品 meta 修复三处(守卫驱动): 计划 HTML 补 doc-updated + doc-refs 扩双目标 / issue
   26-09-22-2221 加 doc-refs 反向声明 / tasks 档案 Refs 视觉分隔符 `·` 改英文逗号
-- 改动面(全部 memory-bank/): 计划 HTML(新) / tasks/26-10-04-backend-cross-group-conflict.md(新)
+- 改动面(全部 memory-bank/): 计划 HTML(新) / tasks/26-10-04-0213-backend-cross-group-conflict.md(新)
   / activeContext/26-10-04-0202 切片(新) / 本基线切片(新) / issues/26-09-22-2221(补 doc-refs,
   状态仍 Open 未认领) / pitfalls/git/sync-pull.md(stash pop 生成物冲突处置 + 复发+1) / 各 _index 生成物
 - 未验证面: 无(零代码变更)

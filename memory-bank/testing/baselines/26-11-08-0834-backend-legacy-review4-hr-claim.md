@@ -2,7 +2,7 @@
 
 > 摘要: test.full 5779+2 覆盖率99% — R4 hr 21 条收口合树全绿
 > 基线时间: 2026-11-08 08:34
-**Refs:** memory-bank/tasks/26-11-08-backend-legacy-review4-hr-claim.md
+**Refs:** memory-bank/tasks/26-11-08-0838-backend-legacy-review4-hr-claim.md
 
 ## 验收数字
 

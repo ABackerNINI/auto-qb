@@ -23,8 +23,8 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 | 字段 | 形态 | 取法 |
 |---|---|---|
 | 文件名前缀 (切片 / 计划 / 报告 / issue) | `YY-MM-DD-HHMM` | `commands run kb.time stamp` |
-| 文件名前缀 (任务档案) | `YY-MM-DD` | `commands run kb.time date` |
-| `**Added:**` / `**Updated:**` | `YYYY-MM-DD` | `commands run kb.time date` |
+| 文件名前缀 (任务档案) | `YY-MM-DD-HHMM` | `commands run kb.time stamp`（存量取 git 首次提交时分） |
+| `**Added:**` / `**Updated:**` | `YYYY-MM-DD HH:MM` | `commands run kb.time time` |
 | `> 最后活动:` | `YYYY-MM-DD HH:MM` | `commands run kb.time time` |
 | HTML `doc-added` / `doc-updated` | `YY-MM-DD-HHMM` | `commands run kb.time stamp` |
 | 正文日期 | `YYYY-MM-DD` / `YYYY-MM-DD HH:MM` | `commands run kb.time date` / `time` |
@@ -78,10 +78,10 @@ KB 正文 (`tasks/` + `active-context/`) 不写裸测试数字(`2772 passed` 这
 
 ## 任务档案规范
 
-- 路径 `memory-bank/tasks/YY-MM-DD-<slug>.md` —— **日期到天, 不带时分**; 日期取 `Added:`/`Started:`(创建日), 不是修改日; 日期本身取 `commands run kb.time date`。
+- 路径 `memory-bank/tasks/YY-MM-DD-HHMM-<slug>.md` —— **4 位到分** (26-12-03 D2); 存量时分取 git 首次提交时间 (`--follow`, 无提交回落 `0000`), 新建取 `commands run kb.time stamp`; 日期取 `Added:`/`Started:`(创建日), 不是修改日。
 - `<slug>` 由**专题**决定, 不由序号决定: `<领域>-<专题>`; 领域枚举**单点在** `<skill>/config/project.toml` 的 `[domains]`(不足用先扩枚举再建档 —— 改配置即生效, 不触代码)。
 - **立档第一步是查重, 不是取号**: 本 clone `ls memory-bank/tasks/` **且**跨工作区查重(多 clone 模式: 各工作区平级、各有独立 `.git`), 查重范围**单点在** `<skill>/config/project.toml` 的 `[siblings] tasks_dirs`(空 = 单 clone 不查跨 clone), 按 **slug 部分**比对(忽略日期前缀); 命中同名 → **追加不新建**。
-- **slug 禁止出现**: 轮次(`round9`/`r10`/`第十轮`)、日期(已在文件名前缀)、会话序号、编号、分支名 —— 轮次属于档案内"子任务状态表"的一行, 不属于文件名。不带时分是**特性**: 同一天同一专题必然撞到同一路径, 重复才能当场暴露(显式 add/add 冲突), 而不是静默变成两份。
+- **slug 禁止出现**: 轮次(`round9`/`r10`/`第十轮`)、日期(已在文件名前缀)、会话序号、编号、分支名 —— 轮次属于档案内"子任务状态表"的一行, 不属于文件名。日期时间已在文件名前缀; **同专题重复由 `kb.new task` 按 slug 查重拦住** (D9, 忽略日期时间), 手工重名允许存在、不额外合并。
 - 必备章节: `# <文件名> — 名称`、状态行(`Status`/`Added`/`Updated`/`Summary`)、`## 原始请求`、`## 思考过程与决策`、`## 实现计划`、`## 子任务状态表`、`## 进度日志`。
 - **`**Status:**` 只能取这 4 个英文词**: `In Progress`/`Open`/`Done`/`Dropped` —— 守卫用正则匹配, `kb.status` 翻转与新建件检查(`check_doc_templates`)都按词表校验; 写成中文「完成」或加前缀(`✅ 完成`)会被判**非法状态行**。旧词映射见 [doc-forms 约定](../../../memory-bank/conventions/doc-forms.md)(`Pending`→Open · `Completed`→Done · `Abandoned`→Dropped)。
 - `**Summary:**` 一行摘要, 全文留在档案(消费面 = `kb.nav` 台账与 grep)。
@@ -122,5 +122,5 @@ KB 正文 (`tasks/` + `active-context/`) 不写裸测试数字(`2772 passed` 这
 - 往 active-context 存量切片里追加长纪要(已冻结只读) → 膨胀成流水账, 跨会话定位不到"任务档案在哪"。
 - 规则写成"跨会话的**大**任务要立档"这类不可判定措辞 → 无阈值 = 不执行。
 - 基线数字手抄到 README/AGENTS/档案 → 必然漂移; 只写切片, 正文写「见 kb.baseline」(守卫判据族 B)。
-- 用"全局单调序号"当档案主键(TASKnnn) → 并行 clone 各自发号必然撞号; 同理不要用"精确到分"的时间戳(每次续作都算出新文件名, 且会让"忽略日期前缀的 slug 唯一性"守卫失效)。**此条只针对 tasks/ 档案主键** —— `active-context/` 切片恰恰**故意**带时分(用它避撞名), 两者意图相反, 所以必须分目录。
+- 用"全局单调序号"当档案主键(TASKnnn) → 并行 clone 各自发号必然撞号; 档案主键是 **slug**(查重忽略日期时间, D9), 时间戳只是制品文件名前缀 —— 26-12-03 起档案也统一到分, 续作仍写回**同一 slug 档案**, 不按当前时刻另建文件。`active-context/` 切片同样带时分, 两者靠目录与主键语义区分。
 - 结构类反模式(切片截断 / `_recent.md` 缓存 / clone 标记 / 长青内容 / instructions 错位 / 手改索引)见 [references/kb-structure.md](references/kb-structure.md)。

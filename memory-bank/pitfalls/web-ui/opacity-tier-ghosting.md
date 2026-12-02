@@ -2,7 +2,7 @@
 
 > 摘要: 深色底 + 两排高度相似的路径文本(当前位置/目标位置只差一两级目录)时, 给上排 `opacity:.55` 做「暗/亮」分层, 远看不会被读成层级, 而是被读成下排文字的半透明残影(近视错觉)。层级要靠**形状差异**(删除线/标签), 不能靠亮度差; 尤其别在等宽 11px 路径上用合成斜体(oblique 发虚, 骨架不变, 仍像歪掉的影子)。
 > 触发: 双排显示, 保存路径, 整组迁移, relocate, rel-pair, rel-pa, opacity, 颜色浅, 伪影, 重影, 近视错觉, 淡影, 深色底, 层级, 删除线, 斜体, row_lang.css, D6
-**Refs:** memory-bank/tasks/26-11-10-webui-relocate-pair-visual.md
+**Refs:** memory-bank/tasks/26-11-10-0928-webui-relocate-pair-visual.md
 
 ### 迁移双排路径(.rel-pa)的透明度分层伪影
 

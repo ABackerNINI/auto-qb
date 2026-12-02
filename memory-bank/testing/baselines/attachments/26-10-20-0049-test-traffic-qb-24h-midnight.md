@@ -31,6 +31,6 @@ TOTAL      20328    391   6956    262    98%
 | `tests/test_web_traffic_qb.py` | ① `base` 构造 `((now - 600) // 30) * 30` → `v4_day_epoch(now)`（恒落 involved 末日，`now` 与服务端收边留在真钟）；② 该用例参数化 `frozen_offset = [None, 300]` 两档（真钟 + 假钟本地 00:05）；③ 新增常量 `_FIRST_10MIN_OFFSET`、导入 `pytest` / `v4_day_epoch`；④ 头部测试计划清单同步该条 |
 | `memory-bank/pitfalls/testing/flaky-midnight-daycount.md` | 补「必须留真钟的那类窗口用例 → 锚 base 不锚 now」新分支 + 假钟参数化守阵 + 复发 1（0013 那轮漏扫 `test_web_traffic_qb.py`）+ 头部触发词与 Refs |
 | `memory-bank/issues/26-10-20-0024-…html` | §06 补实际修法与 B 方案门槛订正、§07 状态日志与修复后补充；状态 In Progress → Done |
-| `memory-bank/tasks/26-10-20-test-traffic-qb-24h-midnight.md` | 认领档案（Refs 双向链已由生成器建立）；子任务 5 步全 Done |
+| `memory-bank/tasks/26-10-20-0100-test-traffic-qb-24h-midnight.md` | 认领档案（Refs 双向链已由生成器建立）；子任务 5 步全 Done |
 
 生产代码（src/）零改动。

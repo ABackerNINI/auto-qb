@@ -3,7 +3,7 @@
 > 摘要: 用户复查指出一轮实施漏了种子详情面板与用户页的大批文案。二轮清点面扩到抽屉全部 classic 页插件(`drawer_pages/` 4 文件)与全部 15 变体(`drawer_tpl/`), 基准仍逐词抽本机 qBittorrent zh_CN 译文。落地: 用户页表头族(对端→IP/地址、Flags→标志、正在取→文件、下载/上传→下载速度/上传速度、已发/已收→已下载/已上传、关联/关联度→文件关联、会话已发/收→会话已上传/下载); tracker 状态词(正常→工作、失败/未连接→未工作、警告→未联系、未启用→禁用、添加 tracker→添加 Tracker、下次汇报→下次重新汇报); 文件优先级(跳过→不下载、普通→正常 —— 一轮 §05 标「保持」系误判); general 残留(分块→区块、首末块优先→先下载首尾文件块、用户(下载)→用户、tracker→Tracker 大小写)。shared 17 文件 ~92 处 + `resources/detail-panel-templates/` 12 文件 72 处 + e2e `drawer-peers-columns.spec.mjs` 1 处 + 守阵错误态文案 3 处。刻意不动: 自有概念(吸血嫌疑/内网/闲置同伴/占用/汇报层级/跳过校验胶囊)、qB 未收录词(更新中/分配中)、变体头注释。报告 §11 有全表。
 > 基线时间: 2026-10-11 02:26
 
-**Refs:** memory-bank/tasks/26-10-10-webui-wording-unify.md,memory-bank/reports/26-10-10-2237-report-webui-wording-unify.html
+**Refs:** memory-bank/tasks/26-10-10-2305-webui-wording-unify.md,memory-bank/reports/26-10-10-2237-report-webui-wording-unify.html
 
 ## test.full 实测
 

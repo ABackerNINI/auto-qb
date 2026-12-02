@@ -3,7 +3,7 @@
 > 摘要: 用户「实施计划S1:26-10-16-0541-plan-global-traffic-monitor.html」(对 S1 的显式授权, S2–S10 不动)。sampler.py 全量实现(~430 行: AdapterFilter 固定顺序过滤 + sample_once delta/重置归零/跨天硬切 + restore/restore_from_dat 崩溃恢复 + snapshot 载荷)+ tests/test_sampler.py 新文件 29 条守阵, 改 5 文件零 auto-qb 触碰。出口判据全过: 单测 33/33; 红验 4 条单行锚点突变全判红后字节还原复绿; 真机只读冒烟(loopback 正确排除, 2s 窗 delta 量级吻合, snapshot 字段正确)。本切片为根 test.full 回归闸门数字(工具测试不在根 testpaths 内, 不进本 TOTAL, 与 S0 基线逐位一致)。
 > 基线时间: 2026-10-16 08:15
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md
 
 ## 验收数字
 

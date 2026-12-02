@@ -5,7 +5,7 @@
 > + test_ops.py 改 3 行薄适配 (删本地类, 4 处用例零改动) + test_logging.py 新增守阵 2 条 (含对照组断言 caplog.text 恒空钉死坑存在性)。
 > 基线时间: 2026-10-05 00:58
 
-**Refs:** memory-bank/issues/26-10-04-2311-test-caplog-qbm-setup-logging.html, memory-bank/tasks/26-10-05-test-log-capture-helper.md, memory-bank/pitfalls/testing/log-capture.md, memory-bank/testing/baseline.md
+**Refs:** memory-bank/issues/26-10-04-2311-test-caplog-qbm-setup-logging.html, memory-bank/tasks/26-10-05-0111-test-log-capture-helper.md, memory-bank/pitfalls/testing/log-capture.md, memory-bank/testing/baseline.md
 
 - 分支: develop @ 2223c853 (+ 本轮未提交改动: tests/helpers.py / tests/test_ops.py / tests/test_logging.py / issue HTML / 本切片)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

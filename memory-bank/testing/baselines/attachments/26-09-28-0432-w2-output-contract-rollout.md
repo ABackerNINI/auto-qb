@@ -8,7 +8,7 @@
 > 弃用警告按消息前缀过滤(starlette 类别是 UserWarning 子类, 按类别匹配落空) → warnings 6→0。
 > 其余命令盘点: 动作类成功输出全部 ≤2 行。test.full 可见 = [ok]+TOTAL+passed+位置提示。
 > 基线时间: 2026-09-28 04:32
-> 档案: memory-bank/tasks/26-09-28-commands-shipflow-output-contract.md
+> 档案: memory-bank/tasks/26-09-28-0329-commands-shipflow-output-contract.md
 
 TOTAL 1818 passed + 3 skipped / 0 failed / 17.5s(并行 4 worker) / warnings 0(前基线 6)
 覆盖率 91%(12512 语句 / 914 未覆盖 / 4204 分支 / 388 partial)

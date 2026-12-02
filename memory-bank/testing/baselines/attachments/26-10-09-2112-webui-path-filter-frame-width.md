@@ -3,7 +3,7 @@
 > 摘要: 用户报「点击路径筛选后匹配的路径强调框宽度错误, 跟随保存路径栏宽度而不是文字宽度」—— `.f-cell.f-on` 的 inset 描边挂在 grid 拉满列宽的 `.g-save-path` 单元格 div 上, 框随列宽。修法 = 保存路径文字包 `<span class="sp-body f-cell">` 内联块包裹层, 强调/点击/省略全部挪上去(torrents.html + groups.html), 三皮肤 views.css 各增一条 `.g-save-path .sp-body` 规则; 机理单点: pitfalls/web-ui/cell-frame-vs-text-width.md。
 > 基线时间: 2026-10-09 21:12
 
-**Refs:** memory-bank/tasks/26-10-09-webui-path-filter-frame-width.md,memory-bank/pitfalls/web-ui/cell-frame-vs-text-width.md
+**Refs:** memory-bank/tasks/26-10-09-2117-webui-path-filter-frame-width.md,memory-bank/pitfalls/web-ui/cell-frame-vs-text-width.md
 
 ## test.full 实测
 

@@ -223,8 +223,8 @@ def _write_task(mb: Path, name: str = "26-10-17-backend-p2.md") -> Path:
         """# 26-10-17-backend-p2 — P2 冒烟档案
 
 **Status:** In Progress
-**Added:** 2026-10-17
-**Updated:** 2026-10-17
+**Added:** 2026-10-17 00:52
+**Updated:** 2026-10-17 00:52
 **Summary:** P2 冒烟档案标题
 **Topics:** backend-p2
 

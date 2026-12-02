@@ -7,7 +7,7 @@
 > 本轮**纯 memory-bank 文档, `src/` 零改动** ⇒ 覆盖四项与上一条逐位相同。
 > 基线时间: 2026-10-07 02:10
 
-**Refs:** memory-bank/activeContext/26-10-07-0204-webui-delta-sync-feasibility.md, memory-bank/tasks/26-10-07-webui-delta-sync-feasibility.md
+**Refs:** memory-bank/activeContext/26-10-07-0204-webui-delta-sync-feasibility.md, memory-bank/tasks/26-10-07-0228-webui-delta-sync-feasibility.md
 
 - 分支: develop @ **b736f1a3**(开工 `commands run my-commit-flow.sync` = 快进 9bf42e03→b736f1a3,
   远端领先 1 笔; 本轮尚无本地提交)

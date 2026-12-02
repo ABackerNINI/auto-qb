@@ -2,7 +2,7 @@
 
 > 摘要: issue 26-11-07-2336 相对键解析改写批实测: 5883 passed, 2 skipped (116.38s), 覆盖率 99% (26198 stmts / 45 miss)
 > 基线时间: 2026-11-10 01:32
-**Refs:** memory-bank/issues/26-11-07-2336-bug-relocate-same-drive-finalize.html,memory-bank/tasks/26-11-10-backend-relocate-relpath-finalize.md
+**Refs:** memory-bank/issues/26-11-07-2336-bug-relocate-same-drive-finalize.html,memory-bank/tasks/26-11-10-0134-backend-relocate-relpath-finalize.md
 
 ## 验收数字
 

@@ -76,10 +76,11 @@ CAP_POLICY: dict[str, int] = {
     "agents": 8000,  # 项目引导 (AGENTS.md; IDE 注入硬约束, 不随任何一轮翻倍, 见上)
 }
 
-# 整类豁免 (2026-11-05 用户定调): 文件名前缀日期 < 此值的 task 档案不参与 cap 检查 ——
-# 存量 tasks 只在排障时读, 改造收益低, 一律不动。此值之后新建的 task 必须 ≤ 8,000。
+# 整类豁免 (2026-11-05 用户定调; 26-12-03 D10 收紧): 文件名**完整时间戳** < 此值的 task 档案
+# 不参与 cap 检查 —— 边界 26-11-05-0000, 11-05 当天件(带任意时分)改为参与 cap。
+# 与 check_kb_structure._TASK_STAMP_RE 必须同改: 只改常量而正则仍截前 8 位会把当天件全判成豁免。
 # 个案豁免不写在这里: 必须在文档头写明理由, 并经用户逐件确认(计划里的"待审"才可落地)。
-CAP_TASK_FREEZE = "26-11-05"
+CAP_TASK_FREEZE = "26-11-05-0000"
 
 # 下限建议: **只 WARN** —— 主题文件过小会让「读三个文件」取代「读一节」, 反而更贵
 CAP_MIN_WARN = 1500
@@ -297,16 +298,16 @@ def match_domain(topic: str, domains: tuple[str, ...]) -> str | None:
 TASK_STATUSES = ("In Progress", "Open", "Done", "Dropped")
 
 # 命名正则 (单点: `new_doc` 建件 / `check_doc_templates` 判新增面都 import 这里, 不手抄)。
-# WARN: 切片用的 `SLICE_FILE_RE` 已在上方 (带时分避撞名); 档案用 `TASK_FILE_RE` (不带时分、
-# 同天同专题必撞同路径 = 靠撞名暴露重复)。两者意图相反, 必须分目录, 别混。
-# 基线切片与切片同款命名 (带时分), 所以直接用 `SLICE_FILE_RE` —— 同一份正则两种载体,
-# 目录不同 (testing/baselines/ vs active-context/) 即不混。
+# WARN: 26-12-03 D2 起档案族也统一到分 (`YY-MM-DD-HHMM`), 与切片/基线同精度 ——
+# 档案时分取 git 首次提交时间(存量)或 kb.time stamp(新建), 不再用「不带时分」暴露重复;
+# 同专题重复由 `new_doc._check_duplicate` 按 slug 查重负责(D9), 手工重名不拦。
+# 基线切片与切片同款命名, 所以直接用 `SLICE_FILE_RE` —— 同一份正则三种载体, 目录不同即不混。
 PLAN_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-plan-[a-z0-9]+(?:-[a-z0-9]+)*\.html$")
 REPORT_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-report-[a-z0-9]+(?:-[a-z0-9]+)*\.html$")
-TASK_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
-# 机器区 task 档案 (P0, 计划 26-12-01-2202): 同目录 .yaml, 命名与 .md 同款日期到天。
+TASK_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+# 机器区 task 档案 (P0, 计划 26-12-01-2202): 同目录 .yaml, 命名与 .md 同款到分。
 # 存量 .md 冻结只读; 两扩展名各自有正则, 守卫按扩展名分派, 不混写。
-TASK_YAML_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.yaml$")
+TASK_YAML_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.yaml$")
 
 # 模板里的填空标记 (`new_doc` 建后据此打印 SLOT 清单; `check_doc_templates` 判「无残留」)
 SLOT_RE = re.compile(r"<!--\s*SLOT:\s*(.*?)\s*-->", re.DOTALL)

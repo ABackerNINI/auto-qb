@@ -2,7 +2,7 @@
 
 > 摘要: P4 全量复核 —— 真实本地 git 仓库夹具覆盖计划/issue/无建档/计划外 issue 五场景与手改/漏事件/漏建档三负例，收录独立入口 test.workscenarios；评审两轮共 2 条过检发现全修，终轮正确/安全/测试缺口三面零发现。
 > 基线时间: 2026-12-02 06:53
-**Refs:** memory-bank/tasks/26-12-01-memory-bank-kb-workstation-state-machine.md
+**Refs:** memory-bank/tasks/26-12-01-2304-memory-bank-kb-workstation-state-machine.md
 
 ## 验收数字
 

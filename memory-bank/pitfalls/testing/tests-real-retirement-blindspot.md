@@ -3,7 +3,7 @@
 > 摘要: 当时 tests/real 不在 pytest testpaths, 全量全绿不等于真机用例可收集; 退役/改签名产品组件时 grep 面必须含 tests/real/, 否则同组件的真机用例 import 即炸且全量发现不了。(2026-11-26 迁移后 testpaths 已含 tests/real, 改用 real_machine marker 默认 deselect, 新机制下的盲区面另评)
 > 触发: 退役, 组件退役, 改签名, 删模块, tests/real, testpaths, 全量全绿, 收集不到, import 失败, finalize_watch, acquire_pid, collect-only, 真机片, 同步退役
 
-**Refs:** memory-bank/tasks/26-11-09-test-rm10-guardian-tests-retire.md
+**Refs:** memory-bank/tasks/26-11-09-0007-test-rm10-guardian-tests-retire.md
 
 ## 坑
 

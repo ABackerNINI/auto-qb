@@ -83,7 +83,7 @@ PENDING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 # 粗体状态标记: `**未提交**` / `**本轮代码未提交**` / `**未 commit**` / `**未入库**`。
 # ! 必须是**配对好的粗体段内容**里含它 —— 用 `\*\*[^*\n]*未…[^*\n]*\*\*` 会从上一个粗体的
 # 收尾横跨到下一个粗体的开头 (中间恰好没有 `*`), 把普通行文里的「未入库」误判成状态标记
-# (2026-10-07 首跑实测: 26-09-21-webui-filter-data-and-color-flicker.md:19 误报)。
+# (2026-10-07 首跑实测: 26-09-21-2356-webui-filter-data-and-color-flicker.md:19 误报)。
 BOLD_SPAN_RE = re.compile(r"\*\*([^*\n]+)\*\*")
 BOLD_STATUS_RE = re.compile(r"未\s*(?:提交|commit|入库)")
 

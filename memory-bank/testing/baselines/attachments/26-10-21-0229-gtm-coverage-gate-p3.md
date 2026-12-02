@@ -2,7 +2,7 @@
 
 > 摘要: gtm 工具侧 P3 收尾 —— 阈值按 M1 定档公式(`双平台低侧实测 − 0.8`, 向下取 0.5 的整数倍)落在 **98.5**, 实测 **99.42%** 转绿, 余量 0.92 点; 残余 **14 单位 / 7 条**全部带理由登记完毕, 无一条属「本该测没人测」; 四阶段阶梯 88 → 91 → 93.5 → 98.5 全程绿, 门禁自此转常态
 > 基线时间: 2026-10-21 02:29
-**Refs:** memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html, memory-bank/tasks/26-10-21-test-gtm-coverage-gate.md
+**Refs:** memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html, memory-bank/tasks/26-10-21-0128-test-gtm-coverage-gate.md
 
 ## 验收数字
 
@@ -72,6 +72,6 @@ P3 只动三处, **零产品码改动、零新增用例**:
 | `tools/global-traffic-monitor/pyproject.toml` | `--cov-fail-under` 93.5 → **98.5**(T3.3 定档, 本轮唯一实质变更) |
 | `tools/global-traffic-monitor/README.md` | 阶梯行改 `88 → 91 → 93.5 → 98.5(定档 = Windows 侧实测 − 0.8, 向下取 0.5 的整数倍)`; 新增「### 跨进程契约: 与主仓同轮跑(M6)」小节, 写清改端点/字段/状态码时 `test.one` + `test.gtm` 必须同轮(T3.4) |
 | `memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html` | §07 回填 D1–D5 拍板记录; §10 追加 R1 变更记录(四阶段完成 + 定档算式 + 残余清单); 状态 Open → Done |
-| `memory-bank/tasks/26-10-21-test-gtm-coverage-gate.md` | 子任务表 1–4 步 → Done; 进度日志追加 P1–P3 三节; 残留结论(不追第三轮) |
+| `memory-bank/tasks/26-10-21-0128-test-gtm-coverage-gate.md` | 子任务表 1–4 步 → Done; 进度日志追加 P1–P3 三节; 残留结论(不追第三轮) |
 
 验收 DoD 对照: 阈值落地且两侧绿(**98.5 绿, 余量 0.92**)✓ / 残余清单逐条带理由(**7 条 14 单位, 远低于 80 上限**)✓ / 切片 ×1 含豁免行数 = 1 ✓ / 计划转 Done, 残留明确「**不追**」✓。

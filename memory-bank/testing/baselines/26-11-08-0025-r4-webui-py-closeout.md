@@ -2,7 +2,7 @@
 
 > 摘要: fix/r4-webui-py 收尾验证基线: 批A-批L(webui/qbapi/tests-real)全量绿
 > 基线时间: 2026-11-08 00:25
-**Refs:** memory-bank/tasks/26-11-08-webui-legacy-review4-webui-py-fix.md
+**Refs:** memory-bank/tasks/26-11-08-0101-webui-legacy-review4-webui-py-fix.md
 
 ## 验收数字
 

@@ -6,7 +6,7 @@
 > memory-bank 文档, `src/` 零改动** ⇒ 覆盖四项与上一条逐位相同。
 > 基线时间: 2026-10-07 01:20
 
-**Refs:** memory-bank/activeContext/26-10-07-0115-webui-perf-issues-recheck.md, memory-bank/tasks/26-10-07-webui-perf-issues-recheck.md
+**Refs:** memory-bank/activeContext/26-10-07-0115-webui-perf-issues-recheck.md, memory-bank/tasks/26-10-07-0127-webui-perf-issues-recheck.md
 
 - 分支: develop @ **20bd2157**(开工 `commands run my-commit-flow.sync` = 快进 d96169aa→20bd2157,
   远端领先 7 笔; 本轮尚无本地提交)

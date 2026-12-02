@@ -30,4 +30,4 @@
 - 文档: 计划 HTML(§04 R0 增 S7 行 + 状态行/脚注)· 档案 R8 · 坑档 `pitfalls/ops/agent-write-guard-secret-false-positive.md`(扩写: 判据连带拦下**记录类**文件 + 处置优先级)
 - 经验: 期望态/订阅注销寻址两处按单测反馈收紧(见档案 R8 的「实施期发现」)
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html

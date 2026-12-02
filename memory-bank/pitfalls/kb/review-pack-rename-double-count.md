@@ -7,4 +7,4 @@
 **判别**: ① 算指纹: 总行数 − 实质行是否 = 2×某现存文件行数; ② 读 `review_content.py` 的 `_count_numstat` docstring —— `--no-renames` 删+增双计的取舍与理由(宁可多算不漏算)是原始设计注释(引入提交 0967985a),不是回归; ③ 开 rename 检测的代价面见档案 26-11-17-test-review-pack-rename-display「思考过程与决策」。
 **处置**: 实算面不动(改它 = 闸门假绿方向,禁止「顺手修」)。26-11-17 起展示面已对齐: 文件清单 name-status 同钉 `--no-renames`(旧路径以 `[已删除]` 进清单/删除专用行),另有「改名对(仅提示)」行列出旧→新与相似度码 —— 规模构成在 pack 输出里当场可对账,先对账再定性。若确要降双计成本,只能动展示/分档面,且须重走实算口径论证。
 
-**Refs:** memory-bank/tasks/26-11-17-test-review-pack-rename-display.md
+**Refs:** memory-bank/tasks/26-11-17-0452-test-review-pack-rename-display.md

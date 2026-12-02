@@ -202,11 +202,13 @@ def trim_hint(role: str, cap: int) -> str:
             "禁止压文案)")
 
 
-_TASK_STAMP_RE = re.compile(r"^(\d{2}-\d{2}-\d{2})-")
+# 26-12-03 D10: 必须截**完整时间戳** (与 `_common.CAP_TASK_FREEZE` 同改) ——
+# 只截前 8 位会把 11-05 当天件全判成豁免, 与「当天件参与 cap」相反。
+_TASK_STAMP_RE = re.compile(r"^(\d{2}-\d{2}-\d{2}-\d{4})-")
 
 
 def _is_stock_task(path: Path) -> bool:
-    """存量 task 整类豁免判据: 文件名日期前缀 < `CAP_TASK_FREEZE`。"""
+    """存量 task 整类豁免判据: 文件名完整时间戳 < `CAP_TASK_FREEZE`（边界 26-11-05-0000）。"""
     m = _TASK_STAMP_RE.match(path.name)
     return bool(m) and m.group(1) < CAP_TASK_FREEZE
 

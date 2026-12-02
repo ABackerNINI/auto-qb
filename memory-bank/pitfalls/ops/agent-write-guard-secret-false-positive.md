@@ -3,7 +3,7 @@
 > 摘要: 本工作区的写入判据(`artifact_secret_detected`)对**整文件**扫描「形如凭据赋值的字面量」, 命中即拒绝**整个写入** —— 而命中项可能是**既有行**(不在本次改动里)。实测: `src/auto_qb/webui/static/shared/auth.js` 被判命中(键名归一成 `Token`, 实为「把含 Token 的字段复位为空串」那一行), 报出的行号(55 / 83)与磁盘行号对不上, 于是该文件此后**任何** agent 写入都被拒 —— 包括与该行无关的改动; 判据自带口径要求「如实告知用户由其决定, 不要绕过」。
 > 触发: artifact_secret_detected, 写入被拦, 凭据字面量, 误判, 文件写不进去, edit 失败, 安全判据, 明文密钥, 工作区写入, 不要绕过
 
-**Refs:** memory-bank/tasks/26-10-16-webui-chart-fetch-timeout.md, memory-bank/tasks/26-10-16-webui-raw-fetch-timeout.md, memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md
+**Refs:** memory-bank/tasks/26-10-16-1308-webui-chart-fetch-timeout.md, memory-bank/tasks/26-10-16-1439-webui-raw-fetch-timeout.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md
 
 - **触发**: 用 `edit` / `write` / `apply_patch` 写文件时, 判据报「有一处形如凭据赋值的字面量(键名 …)」并拒写; 典型于鉴权 / 令牌相关文件(`auth.js` 这类), 且**与被改的那段代码无关**。
 - **判别**: ①报出的行号与你给的 `oldText`/`newText` 都对不上 ⇒ 它在**整文件归一化后**扫描(与本次改动无关); ②逐行核过文件里其实没有真实凭据(键名是运行时变量 / 存储键 / 字段复位, 值是变量或空串) ⇒ 误判; ③即使 `oldText` 不含该行、改动只碰别处, 照样被拒 —— 判据是**文件级**的, 不是行级。

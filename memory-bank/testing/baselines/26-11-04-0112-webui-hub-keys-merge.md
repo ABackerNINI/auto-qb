@@ -2,7 +2,7 @@
 
 > 摘要: 快捷键设置并入 WebUI 卡 + 双折叠改版轮全量
 > 基线时间: 2026-11-04 01:12
-**Refs:** memory-bank/tasks/26-11-04-webui-hub-keys-merge.md
+**Refs:** memory-bank/tasks/26-11-04-0144-webui-hub-keys-merge.md
 
 ## 验收数字
 

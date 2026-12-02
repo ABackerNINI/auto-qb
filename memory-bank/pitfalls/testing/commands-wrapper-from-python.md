@@ -2,7 +2,7 @@
 
 > 摘要: python 脚本里 `subprocess.run(["commands", "run", ...])` 必 FileNotFoundError(WinError 2) —— commands wrapper 是 bash 侧脚本, 不在 Windows CreateProcess 的可执行体解析范围内; 命令行能跑 ≠ 子进程能跑。
 > 触发: subprocess, commands wrapper, WinError 2, FileNotFoundError, 造种脚本
-**Refs:** memory-bank/tasks/26-11-05-backend-relocate-fastresume-finalize.md
+**Refs:** memory-bank/tasks/26-11-05-0823-backend-relocate-fastresume-finalize.md
 
 ### 实验脚本里用 python subprocess 调 `commands run real.seed ...` 直接炸
 

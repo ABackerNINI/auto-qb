@@ -3,7 +3,7 @@
 > 摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
 > 触发: 写替身, FakeClient, FakeTorrent, FakeQbServer, sim_qb, 仿真, 判据空壳, 反向对照, 回执判定, FakeConfig, 假配置, 新配置键, 替身漂移, 枚举成员, dev 脚本, ui_harness, 字段名, dl_speed, up_speed, peers, 对端速度, relocate, 迁移状态, 桩恒空, 合成数据面, 数据依赖
 
-**Refs:** memory-bank/tasks/26-10-10-webui-peers-speed-field.md
+**Refs:** memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md
 
 ### `helpers.FakeConfig` 是**手写**桩: 真实 `Config` 新增字段时要同步补, 否则一批用例集体炸
 

@@ -2,7 +2,7 @@
 
 > 摘要: 审计 (reports/26-10-01-0918) 低严重度观察项 L4-L9 四阶段清偿的收官基线。本笔 = Phase 4
 > (L9 计时断言基线化) + 收尾回写; Phase 1-3 数字见各自提交与档案
-> [tasks/26-10-01-test-audit-observation-clearance.md](../../tasks/26-10-01-test-audit-observation-clearance.md)。
+> [tasks/26-10-01-2130-test-audit-observation-clearance.md](../../tasks/26-10-01-2130-test-audit-observation-clearance.md)。
 > 基线时间: 2026-10-01 21:25, develop @ f3564847 (工作树含 L9 改动与本次收尾回写, 未提交)。
 
 TOTAL **1916 passed + 3 skipped / 91%**(13278 语句 / 1030 未覆盖 / 4410 分支 / 435 partial,

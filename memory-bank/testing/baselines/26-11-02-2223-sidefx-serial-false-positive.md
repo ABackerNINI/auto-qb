@@ -2,7 +2,7 @@
 
 > 摘要: sidefx 串行临时根假阳性修复(sidefx 延迟求值+签名缓存)后全量
 > 基线时间: 2026-11-02 22:23
-**Refs:** memory-bank/issues/26-11-02-2142-test-sidefx-serial-false-positive.html, memory-bank/tasks/26-09-18-test-sidefx-guard.md
+**Refs:** memory-bank/issues/26-11-02-2142-test-sidefx-serial-false-positive.html, memory-bank/tasks/26-09-18-1748-test-sidefx-guard.md
 
 ## 验收数字
 
@@ -22,6 +22,6 @@
 - 测试 `tests/test_sidefx.py`: 新增 `test_sidefx_temp_roots_follow_tmpdir_switch`(陈旧快照 + 切 `TMPDIR` 后必须重算),
   头部「## 测试计划」同步追加条目。
 - 知识库回写: 本基线切片 + issue [`26-11-02-2142`](../../issues/26-11-02-2142-test-sidefx-serial-false-positive.html)
-  (`issue-status=Done` + 状态日志 + `doc-refs` 追加本片) + 任务档案 `26-09-18-test-sidefx-guard.md`
+  (`issue-status=Done` + 状态日志 + `doc-refs` 追加本片) + 任务档案 `26-09-18-1748-test-sidefx-guard.md`
   (Refs / 进度日志) + 新坑 `pitfalls/testing/sidefx-import-time-temp-roots.md` + `testing/file-conventions.md` sidefx 段。
 - 生产代码: **零 `src/` 改动**; `config.yml` / `auto-qb-data/` 红线未触碰; 未跨仓库; 未扩池。

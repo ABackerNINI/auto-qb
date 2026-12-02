@@ -2,7 +2,7 @@
 
 > 摘要: gtm 工具侧覆盖率门禁 P0 落地 —— 阈值 **88** 生效即转绿(实测 **90.10%**), CI 新增 `test-gtm` 双 OS job, 本地一条 `commands run test.gtm` 出 TOTAL; 门禁自身红验 3/3 全红, 并实测出「88 阈值可容忍 ≈50 单位未测代码」这一余量事实
 > 基线时间: 2026-10-21 01:54
-**Refs:** memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html, memory-bank/tasks/26-10-21-test-gtm-coverage-gate.md
+**Refs:** memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html, memory-bank/tasks/26-10-21-0128-test-gtm-coverage-gate.md
 
 ## 验收数字
 

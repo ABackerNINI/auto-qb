@@ -6,7 +6,7 @@
 > 改动: view.js + state.js + filters.js + 三皮肤 CSS + test_web.py(新守阵) + e2e 新 spec。
 > 基线时间: 2026-10-07 03:46
 
-**Refs:** memory-bank/tasks/26-10-07-webui-drawer-search-jump.md
+**Refs:** memory-bank/tasks/26-10-07-0353-webui-drawer-search-jump.md
 
 - 分支: develop @ **2e2d6789**(开工 sync 快进 47ce4452→2e2d6789, 本轮尚无本地提交)
 - 命令: `commands run test.full`(Windows)

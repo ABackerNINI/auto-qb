@@ -2,7 +2,7 @@
 
 > 摘要: taskqueue dry_run 契约守阵复验(issue 26-10-31-0449 闭环)
 > 基线时间: 2026-11-03 04:31
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -22,5 +22,5 @@ TOTAL                                                22543    152   7736    134 
 - `src/` 零改动; `tests/test_taskqueue.py::test_run_due_passes_dry_run_to_handler` 已于 R25 S5 在树内, 本轮复验其红/绿(两种变异形态运行时替换全红、还原绿), 未新增/改写测试。
 - `memory-bank/issues/26-10-31-0449-bug-taskqueue-dry-run-chain.html`: 状态 Open → In Progress → Done, 写入复验与修复后结论。
 - `memory-bank/testing/guards.md`: 补登记 dry_run 三环实参链守阵与红验方式。
-- `memory-bank/tasks/26-10-08-test-mutation-audit.md`: 认领链保持双向; 销账措辞更新为已闭环; 新增切片与进度日志(由 `kb.wrap` 生成)。
+- `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md`: 认领链保持双向; 销账措辞更新为已闭环; 新增切片与进度日志(由 `kb.wrap` 生成)。
 - 首跑红按口径处置: `test_gen_all_check_is_green` 报 issue 索引生成物漂移(状态回写后未重建索引), 非代码缺陷; `commands run kb.index` 重建后重跑全绿。

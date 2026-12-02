@@ -5,7 +5,7 @@
 > (tabindex=-1 + 锚点/回焦/方向键移焦/Enter-Space 激活), 新增守阵
 > test_drawer_tpl_content_row_keyboard_roving(test_web.py)。
 > 基线时间: 2026-10-07 10:03
-**Refs:** memory-bank/issues/26-10-07-0846-feat-webui-content-row-keyboard.html,memory-bank/tasks/26-10-07-webui-content-row-keyboard.md,memory-bank/activeContext/26-10-07-1003-webui-content-row-keyboard.md
+**Refs:** memory-bank/issues/26-10-07-0846-feat-webui-content-row-keyboard.html,memory-bank/tasks/26-10-07-1010-webui-content-row-keyboard.md,memory-bank/activeContext/26-10-07-1003-webui-content-row-keyboard.md
 
 - 分支: develop @ `cc30fc76`(工作树含本轮未提交改动)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

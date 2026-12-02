@@ -2,7 +2,7 @@
 
 > 摘要: 玻璃可见度=面板alpha×遮罩alpha叠乘; flux全浮层玻璃化预算16
 > 触发: 毛玻璃不可见, blur看不见, 弹窗玻璃没效果, 遮罩太浓, 半透明底透正文, backdrop-filter预算, _FLUX_BACKDROP_BUDGET
-**Refs:** memory-bank/tasks/26-11-04-webui-flux-glass-popups.md
+**Refs:** memory-bank/tasks/26-11-04-0029-webui-flux-glass-popups.md
 
 ### blur 声明还在、底也半透明, 但玻璃肉眼不可见 —— 先算「面板底 alpha × 遮罩 alpha」的叠乘, 别只盯面板自己的底
 

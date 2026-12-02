@@ -20,4 +20,4 @@ TOTAL  28896     44  10314     61    99%
 - 文档面: code-review SKILL.md 两处(③ pack 调用形态 / pack 前置预跑语义); 坑档 1 条 ops/commands-engine-rc-normalization(不占测试数字)。
 - 真机自检: 纯工具链机械面(提交闸门/评审包), 不落真机轨两类准入(qB 真执行 / 真文件系统·进程·注册表均不涉)。
 
-**Refs:** memory-bank/tasks/26-11-11-docs-ship-gate-prerun.md
+**Refs:** memory-bank/tasks/26-11-11-0602-docs-ship-gate-prerun.md

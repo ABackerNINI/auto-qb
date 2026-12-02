@@ -3,7 +3,7 @@
 > 摘要: (2026-11-12 起容器口径) `mutants.*` 后端已迁 `docker exec auto-qb-testbed bash -c`(计划 26-11-12-0152 S4), 容器 bash **不存在本坑** —— 脚本经 argv 直传容器 bash, 无登录壳、无 zsh, `cd` 与 `$()`/`$PWD` 是同进程常规语义; `mutants.status` 脚本已回归常规 `$(...)` 形态。本坑只剩 **WSL 形态的历史价值**(见下「历史留痕」), 仅当再写 WSL 侧脚本(兜底/迁移/一次性探针)时才需提防。
 > 触发: WSL, wsl.exe, bash -lc, zsh, 命令替换, $(), $PWD, cd 不生效, 相对路径读错, mutants.status, mutmut=no, 镜像目录, 路径漂移, docker exec, bash, 不适用, 容器
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ### 容器形态(2026-11-12 起): 不适用
 

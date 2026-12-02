@@ -22,4 +22,4 @@
   本轮另踩两坑(均已入库): 手工跑子集把 cmd.exe 的 `set "TMPDIR=..."` 照搬进 Git Bash ⇒ TMPDIR 没导出
   (tmpdir.md 复发 2); `test_commands_engine.py` 两条 GBK 守阵在本 shell 恒红 = `PYTHONUTF8=1` 注入
   (patching.md 已有记载), `env -u` 后全绿, 非回归。详见
-  `tasks/26-09-25-webui-log-level-filter.md` 与 `pitfalls/backend/format-driven-parse.md`。
+  `tasks/26-09-25-0121-webui-log-level-filter.md` 与 `pitfalls/backend/format-driven-parse.md`。

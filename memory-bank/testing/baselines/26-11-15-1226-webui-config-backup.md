@@ -23,7 +23,7 @@ FAIL Required test coverage of 99.5% not reached. Total coverage: 99.47%
 - `memory-bank/architecture/webui.md`: 新增「配置备份 bundle 导出/导入」节(bundle 形态/两端点契约/掩码与 resolve 口径/导入管线/错误码语义/双清单登记闸/前端交互流) + 摘要与触发词行同步
 - `README.md`: Web UI 功能清单新增「配置备份一键导出/导入」一行
 - `memory-bank/plans/26-11-14-0624-plan-webui-config-backup.html`: §10 追加 R1 行 + doc-status Open → Done
-- `memory-bank/tasks/26-11-14-webui-config-backup.md`: S1-S5 状态表翻转 Done + R1 进度段 + 范围外列报节
+- `memory-bank/tasks/26-11-14-0733-webui-config-backup.md`: S1-S5 状态表翻转 Done + R1 进度段 + 范围外列报节
 - `memory-bank/pitfalls/backend/ruamel-roundtrip-mask-pitfalls.md`(新): DuplicateKeyError 异常文本泄敏 / CommentedMap 引号形态继承 / alias 爆炸面 三条
 - `memory-bank/pitfalls/web-ui/input-files-filelist-truthy.md`(新): input.files 恒 truthy 一条
 - 零代码改动(收尾轮) —— 覆盖率闸红非本轮引入, 归因见「验收数字」

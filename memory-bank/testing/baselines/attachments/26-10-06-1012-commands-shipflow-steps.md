@@ -5,7 +5,7 @@
 > 耗时 46.28s 亦在同区间。真正被本轮影响的面是包内脚本测试(`testpaths` 之外的 `test.pkg`)。
 > 基线时间: 2026-10-06 10:12
 
-**Refs:** memory-bank/tasks/26-09-28-commands-shipflow-output-contract.md, memory-bank/activeContext/26-10-06-1012-commands-shipflow-steps.md
+**Refs:** memory-bank/tasks/26-09-28-0329-commands-shipflow-output-contract.md, memory-bank/activeContext/26-10-06-1012-commands-shipflow-steps.md
 
 - 分支: develop @ **295bb226**(工作树含本轮 `.commands/my-commit-flow/` 与文档改动, 未提交)
 - 命令: `commands run test.full`(Windows)

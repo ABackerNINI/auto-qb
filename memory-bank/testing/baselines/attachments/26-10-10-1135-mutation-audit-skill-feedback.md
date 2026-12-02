@@ -1,10 +1,10 @@
 # 2886 —— 变异测试回灌(hr 首轮经验进 skill / 报告 / 命令包) + §03 漂移修复基线
 
 > 摘要: 按 hr 首轮(R14)经验回灌变异测试指导面 —— skill 硬约束 **14/15** + 三分类「假存活率是池宽的函数」推论 + 派生计划 §2 墙时口径 / §5 停手点 + 4 条反模式 + 记录口径(轮次撞号); 新坑档 `pitfalls/testing/mutants-shared-mirror.md`; 报告 §14 第六/七/八条修正 + 「hr 包首轮实测」小节; 命令包 `config.toml`(`mutants.run` timeout 3600→7200)/ `references/why.md`(排障表 4 行 + hr 锚点 + 环境事实)。另修常驻锚 §03 `config/` 行漂移(六轮 → 七轮, 补 R13)。**零 `src/` / `tests/` 改动**。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-10 11:35
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## test.full 实测
 

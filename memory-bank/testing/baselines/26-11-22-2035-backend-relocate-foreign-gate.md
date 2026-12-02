@@ -2,7 +2,7 @@
 
 > 摘要: relocate 收尾簇七件修复总收尾全量基线
 > 基线时间: 2026-11-22 20:35
-**Refs:** memory-bank/tasks/26-11-22-backend-relocate-foreign-gate.md
+**Refs:** memory-bank/tasks/26-11-22-0603-backend-relocate-foreign-gate.md
 
 ## 验收数字
 
@@ -27,7 +27,7 @@ Required test coverage of 99.5% reached. Total coverage: 99.50%
 
 本轮 = 计划 26-11-22-1714 总收尾(纯文档 + 测试跑面, 代码树 = 0a88e51a[重放后同一树内容] 未动):
 
-- 档案 memory-bank/tasks/26-11-22-backend-relocate-foreign-gate.md: Summary 精修(修复轮完成态)+ 进度日志追加 R3 修复轮节(三批落地/接缝终审/D3 对 0434 D12 修订留痕/计划外事项/真机 S4 待办)。
+- 档案 memory-bank/tasks/26-11-22-0603-backend-relocate-foreign-gate.md: Summary 精修(修复轮完成态)+ 进度日志追加 R3 修复轮节(三批落地/接缝终审/D3 对 0434 D12 修订留痕/计划外事项/真机 S4 待办)。
 - 架构附件 memory-bank/architecture/attachments/relocate-foreign-torrent.md 侦测(D12)行改写现役口径: 字段 pending_added_diff、语义「累积游标 + take_added_diff 消费即排空」(F2 对 0434 D12「只读不排空」的修订); 历史件(计划 HTML/issue/档案历史轮次/基线快照)一律不改写。
 - pitfalls: backend/save-path-equality-sibling-trap.md 复踩 +1(2026-11-22 第三踩: 2076c889 有意加回的等值面残留, F3 自锁; 触发条改三踩 + 处置/守阵行补 F1 per-file 精判)+ 新立 backend/duplicate-impl-absorb-tolerance-gap.md(F7 副本收编漏搬防御容忍教训); `kb.index` 重跑(33 生成物)。
 - 会话切片 kb.wrap(R3 行 + 档案 Updated)。

@@ -1,10 +1,10 @@
 # 2852 —— 组↔成员选中双向联动 + 成员行站点列去方框/选中视觉对齐
 
-> 摘要: 用户命题(辅种页 + 类推追剧页)三件套落地 —— ①成员行「站点」列去掉代表状态的小方框(只留站点名); ②成员行选中视觉与种子页选中种子同形(柔底 + 左色条, 三皮肤成对); ③组↔成员选中**双向联动**且真改写选中数据(`_selAddGroup`/`_selDropGroup`/`_selSyncGroups` 单点, 取代 FX-11 互斥), 连带 `selectedCount` 走 `selHashSet` 去重、`_bulkTargets` 剔除被选中组覆盖的成员 hash, 补选/降级分治(种子页不补选)。档案 [26-10-09-webui-selection-linkage](../../tasks/26-10-09-webui-selection-linkage.md)。
-> 档案: memory-bank/tasks/26-10-09-webui-selection-linkage.md
+> 摘要: 用户命题(辅种页 + 类推追剧页)三件套落地 —— ①成员行「站点」列去掉代表状态的小方框(只留站点名); ②成员行选中视觉与种子页选中种子同形(柔底 + 左色条, 三皮肤成对); ③组↔成员选中**双向联动**且真改写选中数据(`_selAddGroup`/`_selDropGroup`/`_selSyncGroups` 单点, 取代 FX-11 互斥), 连带 `selectedCount` 走 `selHashSet` 去重、`_bulkTargets` 剔除被选中组覆盖的成员 hash, 补选/降级分治(种子页不补选)。档案 [26-10-09-webui-selection-linkage](../../tasks/26-10-09-1718-webui-selection-linkage.md)。
+> 档案: memory-bank/tasks/26-10-09-1718-webui-selection-linkage.md
 > 基线时间: 2026-10-09 16:34
 
-**Refs:** memory-bank/tasks/26-10-09-webui-selection-linkage.md
+**Refs:** memory-bank/tasks/26-10-09-1718-webui-selection-linkage.md
 
 ## test.full 实测
 

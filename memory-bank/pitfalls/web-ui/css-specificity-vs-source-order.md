@@ -3,7 +3,7 @@
 > 摘要: 数值档位色(`.tone-low`/`.tone-high`)写在状态色规则**之后**并不自动胜出 —— 状态色 `.group-row.s-* .g-stat:not(.zero)` 是 (0,4,0), 裸 tone `.group-row .g-stat.tone-*` 只有 (0,3,0), 低特异度者无论源顺序多靠后都被压住。issue 26-11-20-0404 根因即「注释误判为写后即覆盖」, 种子/组行状态行上 numTone 两档恒不生效; 修法是用单条 `:is()` 举齐状态把 tone 提到 (0,4,0), 保留裸选择器兜无状态行, 写在状态规则之后靠源序胜出(显式档位 (0,4,1) 仍压 tone)。
 > 触发: CSS 级联, 特异度, 源顺序, tone 色阶, numTone, 状态文字色, group-row, 计算色, :is(), 静态守阵
 > 收口: 2026-11-22, issue 26-11-20-0404 四皮肤原位提特异度 + 静态守阵 + e2e 计算色; issue Done
-**Refs:** memory-bank/tasks/26-11-20-webui-column-style.md
+**Refs:** memory-bank/tasks/26-11-20-0126-webui-column-style.md
 
 ## 条目
 

@@ -8,7 +8,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-10-11-0033">
 <meta name="doc-updated" content="26-10-29-0421">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-10-backend-dup-code-audit.md, memory-bank/tasks/26-10-20-frontend-dup-code-audit.md, memory-bank/tasks/26-10-21-test-dup-code-audit.md, memory-bank/plans/26-10-30-0221-plan-full-code-review-2.html">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-10-2359-backend-dup-code-audit.md, memory-bank/tasks/26-10-20-2257-frontend-dup-code-audit.md, memory-bank/tasks/26-10-21-0508-test-dup-code-audit.md, memory-bank/plans/26-10-30-0221-plan-full-code-review-2.html">
 <title>全仓重复代码审查 · 滚动报告 (轮 00–26: 后端 + 前端 + 测试与横切 + 全局汇总, Phase 0–4 全部完成)</title>
 <style>
   :root {
@@ -202,7 +202,7 @@
       <section id="s3">
         <h2><span class="secno">03</span>R00 · 准备(工具与口径就绪)</h2>
         <hr class="sec-rule">
-        <p><b>S5 归档:</b> 工具冒烟通过(pylint 4.1.2 via <code>uv --with</code>; npx/jscpd 可用); 四分类词固化为计划 §02 唯一词表; 建立本滚动报告与任务档案 <a href="../tasks/26-10-10-backend-dup-code-audit.md">tasks/26-10-10-backend-dup-code-audit.md</a>; <b>基线 hash 确认</b> = <code>0d27b69e</code>(会话开工 <code>my-commit-flow.sync</code> 快进所得; 计划立法基线为 <code>f03b5d4a</code>)。</p>
+        <p><b>S5 归档:</b> 工具冒烟通过(pylint 4.1.2 via <code>uv --with</code>; npx/jscpd 可用); 四分类词固化为计划 §02 唯一词表; 建立本滚动报告与任务档案 <a href="../tasks/26-10-10-2359-backend-dup-code-audit.md">tasks/26-10-10-2359-backend-dup-code-audit.md</a>; <b>基线 hash 确认</b> = <code>0d27b69e</code>(会话开工 <code>my-commit-flow.sync</code> 快进所得; 计划立法基线为 <code>f03b5d4a</code>)。</p>
         <p class="small"><b>噪声参数:</b> 见 §2.1。本轮未做源码改动, 基线切片见 §10 待补。</p>
       </section>
 
@@ -1231,7 +1231,7 @@
       <section id="s24">
         <h2><span class="secno">24</span>入池 issue(type=refactor, 专题 dup-code-audit)</h2>
         <hr class="sec-rule">
-        <p>累计 <b>46 条</b>可动项已按 create-issue skill 入池(便签档, 专题 <code>dup-code-audit</code>), 均由 <a href="../tasks/26-10-10-backend-dup-code-audit.md">任务档案</a> 关联: <b>config 7 条</b>(轮 01–04) + <b>core 9 条</b>(轮 05–10) + <b>hr 9 条</b>(轮 11–14) + <b>webui 10 条</b>(轮 15–16) + <b>rules 3 条</b>(轮 17) + <b>infra 5 条</b>(轮 18) + <b>torrents+tray 3 条</b>(轮 19)。</p>
+        <p>累计 <b>46 条</b>可动项已按 create-issue skill 入池(便签档, 专题 <code>dup-code-audit</code>), 均由 <a href="../tasks/26-10-10-2359-backend-dup-code-audit.md">任务档案</a> 关联: <b>config 7 条</b>(轮 01–04) + <b>core 9 条</b>(轮 05–10) + <b>hr 9 条</b>(轮 11–14) + <b>webui 10 条</b>(轮 15–16) + <b>rules 3 条</b>(轮 17) + <b>infra 5 条</b>(轮 18) + <b>torrents+tray 3 条</b>(轮 19)。</p>
         <table>
           <tr><th style="width:30%">issue</th><th>对应发现</th></tr>
           <tr><td class="r"><a href="../issues/26-10-11-0031-refactor-config-schema-validation-enum-dup.html">config-schema-validation-enum-dup</a></td><td>R01-S01/S02 · R02-V04/V05(枚举/常量双份 + 死件 + STATE_ATTRS 三份)</td></tr>

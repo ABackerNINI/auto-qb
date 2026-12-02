@@ -2,7 +2,7 @@
 
 > 摘要: 千级首访改估算开窗后, 占位总高/滚到底的绝对阈值判据必须按行数分档
 > 触发: 估算行高, 渐进量齐, 占位总高, 滚到底, e2e 绝对阈值, ROW_WIN_EST_MIN, 首访长任务, 总高不塌陷
-**Refs:** memory-bank/issues/26-11-02-0902-perf-webui-first-visit-rowh-measure.html, memory-bank/tasks/26-11-02-webui-large-filelist-perf.md
+**Refs:** memory-bank/issues/26-11-02-0902-perf-webui-first-visit-rowh-measure.html, memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md
 
 ### 把「首访占位总高与全量渲染逐像素相等」写成绝对阈值, 引擎一旦改成千级估算开窗就红
 

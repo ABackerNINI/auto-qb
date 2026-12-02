@@ -2,7 +2,7 @@
 
 > 摘要: core/ 包 W4(R28, 计划 26-10-31-0128): 目标 `**/core/traffic_store.py` 单文件 **1,726 变异** · 池 5 文件定向 → 首轮 **杀 1,544 / 存活 180 / no tests 0 / 超时 2**(杀死率 **89.45%**; 过程环境事件: WSL 会话被杀 6 次、分块续跑) → S5 补测 14 守阵进池(test_traffic_store +286 行, 红验 37/37 全红) → **同目标同池复跑: 杀 1,587 / 存活 139 / no tests 0 / 超时 0**(杀死率 **91.94%**, 存活 −41·超时 −2, **新增存活 0**)。三分类(W4 池口径): 确认真洞 **73** 处置闭环 = **中 12 + 低 25 共 37 条 S5 定向补测销账**(复跑实测新杀 39, 含 wtp_42/43 由 wtp_49 守阵连带转杀)+ **低/极低 36 批量入池 2 issue(H 簇观测面 19 + 极低危余量 17)**; **timeout 2(wtp_42/43)S4 形态级实跑裁定死循环**(DoS 形态, 复跑已转被杀); 等价 107(复跑后存活面 106: z_row_39 因新守阵断言消息文案转被杀, 连带销账); 假存活 0(S4 26 条全 SURVIVED 佐证)。**零 `src/` 改动**(纯补测 + 批量入池 + 文档 + 工具 deselect 一条)。
 > 基线时间: 2026-10-31 16:12
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -50,7 +50,7 @@
 | `memory-bank/issues/26-10-31-1539-test-core-w4-mutation-observability-logs.html` · `26-10-31-1539-test-core-w4-mutation-extreme-low-residue.html` · `26-10-31-1539-bug-mutation-tooling-deselect-guards.html` · `26-10-31-1539-bug-mutation-tooling-verify-channel.html` | 批量入池 19+17 条目 + 工具坑 2 件, commit 08ce7f62(先于本轮 C3) |
 | `.commands/mutants/scripts/set_conf.py` | DEFAULT_DESELECT 2→3 条(新增骨架静态守阵 deselect; 按 deselect-guards issue 建议修法; **本轮未提交**) |
 | `memory-bank/testing/baselines/26-10-31-1612-mutants-core-traffic-store.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R28 轮次完成条目追加 |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R28 轮次完成条目追加 |
 | `memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html` | §07 覆盖进度总表 core/ 行更新(W1–W4 口径) |
 
 **未改**: `src/` 零改动(纯补测 + 批量入池 + 文档 + 工具 deselect 一条); 选择池未扩(H 簇 caplog 守阵与极低危余量按 classify 建议记录不补, 留后续轮)。

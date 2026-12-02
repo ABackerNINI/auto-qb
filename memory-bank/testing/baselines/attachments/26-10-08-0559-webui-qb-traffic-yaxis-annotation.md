@@ -1,10 +1,10 @@
 # 2772 —— 流量图纵轴固定模式 + 画布注解层基线
 
 > 摘要: 用户命题「WEBUI 流量图添加纵轴最大值固定模式(可切换; 限速+20% 或手动 MiB/s; 峰值超上限按峰值显示; 覆盖全局/种子/辅种分组三挂点)」+ 一并认领 issue 26-10-07-0149(13 变体限速虚线/缺口斜纹注解层, 用户拍板改为**共享图面**)。纯前端静态层改动(qb_traffic_chart.js / state.js / drawer.html / 三皮肤 views.css)与测试侧守阵, Python 产品代码零改动 ⇒ 相对上基线 26-10-08-0518(2771+4)passed **+1**(本轮新增守阵 `test_frontend_qb_traffic_yaxis_and_annotation`), 覆盖率口径逐位持平。
-> 档案: memory-bank/tasks/26-10-08-webui-qb-traffic-yaxis-annotation.md
+> 档案: memory-bank/tasks/26-10-08-0606-webui-qb-traffic-yaxis-annotation.md
 > 基线时间: 2026-10-08 05:59
 
-**Refs:** memory-bank/tasks/26-10-08-webui-qb-traffic-yaxis-annotation.md,memory-bank/issues/26-10-07-0149-feat-webui-traffic-chart-annotation-layer.html
+**Refs:** memory-bank/tasks/26-10-08-0606-webui-qb-traffic-yaxis-annotation.md,memory-bank/issues/26-10-07-0149-feat-webui-traffic-chart-annotation-layer.html
 
 ## test.full 实测
 

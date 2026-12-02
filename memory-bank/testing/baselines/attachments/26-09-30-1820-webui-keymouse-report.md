@@ -6,7 +6,7 @@
 > 被蒸馏切片的一条引用改指坑档)。数字较上基线的 +3 全部来自上基线之后已入库的远端提交,
 > 与本轮无关。
 > 基线时间: 2026-09-30 18:26 (develop @ fa54f02b + 本轮 KB 文件, 待 ship.commit)
-> 档案: tasks/26-09-28-webui-keyboard-shortcuts.md (子任务 #6)
+> 档案: tasks/26-09-28-0426-webui-keyboard-shortcuts.md (子任务 #6)
 
 TOTAL **1832 passed + 3 skipped / 90%**(12731 语句 / 1042 未覆盖 / 4344 分支 / 432 partial,
 test.full 25.75s, rc=0) —— 较上基线 [26-09-30-1210](26-09-30-1210-dangerous-ops-layer.md)
@@ -23,7 +23,7 @@ test.full 25.75s, rc=0) —— 较上基线 [26-09-30-1210](26-09-30-1210-danger
 ## 本轮改动面(均为知识库文件)
 
 - 新建 reports/26-09-30-1806-report-webui-keymouse-cohesion.html(键鼠割裂调研, 方案 B 推荐);
-- tasks/26-09-28-webui-keyboard-shortcuts.md 追加子任务 #6 + 进度日志 + Refs 反链;
+- tasks/26-09-28-0426-webui-keyboard-shortcuts.md 追加子任务 #6 + 进度日志 + Refs 反链;
 - activeContext 新切片 26-09-30-1808-webui-keymouse-cohesion + 同目录蒸馏删除 5 份已完结切片;
 - 26-09-30-1007-commands-engine-self-stdio.md 一条引用改指 pitfalls/ops/console-encoding.md(被蒸馏切片的断链修复);
 - `commands run kb.index` 重建 16 份索引。

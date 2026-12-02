@@ -2,7 +2,7 @@
 
 > 摘要: 同 clone 并行跑两条 uv 测试任务(如 test.gtm + test.quick)时, 后到者 uv 构建子包失败 os error 32 —— 串行重跑即绿, 不是代码问题
 > 触发: 并行跑测试, os error 32, 文件被占用, Failed to build, uv, test.gtm, test.quick, 另一个程序正在使用此文件
-**Refs:** memory-bank/tasks/26-11-03-backend-gtm-day-total-inflation.md
+**Refs:** memory-bank/tasks/26-11-03-2153-backend-gtm-day-total-inflation.md
 
 ### 同 clone 并行两条 uv 测试命令 → 后到者构建失败「os error 32」
 

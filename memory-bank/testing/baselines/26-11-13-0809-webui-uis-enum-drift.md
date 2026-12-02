@@ -17,4 +17,4 @@ TOTAL                                                27113     219   9480     89
 ## 本改动面
 
 - **`tests/test_web_shortcuts_drawer.py`**: 三处内联硬编码 `for ui in ("atlas", "console", "prism")` 循环(FX-29 switching 遮罩+加载胶囊 / grip touch-action+拖拽期禁选+.drawer relative / D3 窄屏 ≤900px 全屏降级)改 `for ui in _UI_ALL`(单点, issue 26-11-13-0744); 循环周边 docstring×4 / 注释×6 / 断言消息×1「三皮肤」如实改「四皮肤」。`_UI_ALL` import(line 100)为 0443 轮基线已有。
-- **文档面**: issue 26-11-13-0744 翻 Done(kb.status 两处一致 + 正文补实际修法/验证); 任务档案 `memory-bank/tasks/26-11-13-webui-uis-enum-drift.md` 追加进度行(同专题第二笔修复); 本基线切片 + 会话切片(kb.wrap)随批入库。
+- **文档面**: issue 26-11-13-0744 翻 Done(kb.status 两处一致 + 正文补实际修法/验证); 任务档案 `memory-bank/tasks/26-11-13-0736-webui-uis-enum-drift.md` 追加进度行(同专题第二笔修复); 本基线切片 + 会话切片(kb.wrap)随批入库。

@@ -59,6 +59,10 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
 
 - test_timekit_now_is_utc_plus_8_naive: 取时是 UTC+8 naive 墙钟 (与本地时区无关, 无 tzinfo)
 - test_timekit_guards_catch_three_layers: 文件名未来 / 坏「最后活动」/ 斜杠日期三种种子全逮住
+- test_timekit_flags_date_only_filename: date-only 旧名显式判红, HHMM 合法名与无前缀件不误报
+- test_cap_task_freeze_boundary_by_minute: cap 冻结边界按完整时间戳(11-04-2359 豁免, 11-05-0000/0001 参与)
+- test_timekit_flags_illegal_hhmm_value: 非法时分/月日的 HHMM 名仍判红, 合法名绿
+- test_timekit_full_scan_descends_into_pitfalls_attachments: 全量递归扫 attachments 子目录, 下划线目录剪枝
 - test_timekit_body_ignores_code_and_paths: 正文层跳过代码上下文与路径标识符 (不误报)
 - test_timekit_check_is_green_on_current_kb: 存量 KB 零违规 (清洗完成后)
 - test_timekit_check_without_files_scans_full_kb: 无参 `--check` 仍全量扫(深层子目未来日期必逮住; 误退化成空清单增量即红)
@@ -109,6 +113,10 @@ import**; L1 行级正则 + L2 stdlib 解析器残缺标签名校验双网, scri
 - test_html_guard_corpus_zero_hits: 全库 645 件 HTML 存量零命中(冻结线起点)
 - test_check_html_check_with_explicit_paths_scans_only_them: `--check` 与显式 paths 共存 —— 只扫给定文件(坏件判红/干净件绿, 坏件在盘也不波及), 无参仍全量, 非 html 传入在脚本内摘掉 (2026-11-09 计划 §04 S2)
 - test_html_guard_wired_into_kb_check_and_gate: 守卫挂进 kb.check 与提交闸门两侧(同 test_mutation_anchor 钉法), v.Nu 增量闸门行与 kb.html-audit 巡检任务同鍗住
+- test_html_vnu_meta_only_normalization_folds_stamp_and_time: 全库改名适配的路径/时刻归一判据 — 旧/新戳与补分前后归一后同串, 正文实质改动仍留差异(纯函数, 不触发 git 子进程)
+- test_html_vnu_meta_only_skip_is_opt_in: --skip-meta-only 默认关闭, 不带开关不改 run_vnu 行为
+- test_html_vnu_main_wires_skip_flag_and_stable_base: main 传开关到 run_vnu, 合流两轮 diff 基线钉成同一提交
+- test_html_meta_only_changes_pairs_diff_and_fails_closed: meta 行/纯路径平移才豁免, 正文实质改动不豁免, git 失败关闭
 - test_html_vnu_skips_vue_template_fragments: `shared/tpl/` 下的 Vue 模板分片不送 v.Nu(`v-if`/`@click`/`:prop` 是指令, 必然被判 Attribute not allowed; 26-11-02 首次提交改分片实测 22 条); 判据只认路径, 全被摘掉时不碰 java/vnu.jar
 """
 
@@ -808,16 +816,82 @@ def test_timekit_guards_catch_three_layers(tmp_path: Path) -> None:
     (mb / "tasks").mkdir(parents=True)
     (mb / "active-context").mkdir(parents=True)
 
-    (mb / "tasks" / "99-01-01-future-slug.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+    (mb / "tasks" / "99-01-01-0000-future-slug.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
     (mb / "active-context" /
      "26-01-01-0000-bad.md").write_text("# t\n> 摘要: x\n> 最后活动: 2026-01-01 00:0x\n", encoding="utf-8")
-    (mb / "tasks" / "26-01-01-slash.md").write_text("# t\n> 摘要: x\n> 触发: y\n正文 2026/01/01\n", encoding="utf-8")
+    (mb / "tasks" / "26-01-01-0000-slash.md").write_text("# t\n> 摘要: x\n> 触发: y\n正文 2026/01/01\n", encoding="utf-8")
 
     joined = "\n".join(timekit.collect_violations(tmp_path, mb))
 
-    assert "文件名日期在未来" in joined, joined
+    assert "文件名时间戳在未来" in joined, joined
     assert "最后活动" in joined, joined
     assert "斜杠日期" in joined, joined
+
+
+def test_timekit_flags_date_only_filename(tmp_path: Path) -> None:
+    """date-only 旧名必须显式判红 —— 不再「不匹配 HHMM 前缀就放行」, 否则 490 件迁移会静默回潮。"""
+    timekit = _timekit()
+    mb = tmp_path / "memory-bank"
+    (mb / "tasks").mkdir(parents=True)
+    (mb / "active-context").mkdir(parents=True)
+    (mb / "tasks" / "26-10-05-old.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+    (mb / "active-context" / "26-10-05-old.md").write_text("# t\n> 摘要: x\n> 最后活动: 2026-10-05 10:05\n", encoding="utf-8")
+
+    joined = "\n".join(timekit.collect_violations(tmp_path, mb))
+    assert joined.count("现为 date-only") == 2, joined
+
+    # 反向: 合法 HHMM 与无日期前缀的件都不误报
+    (mb / "tasks" / "26-10-05-0416-ok.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+    (mb / "tasks" / "notes.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+    for p in (mb / "tasks" / "26-10-05-old.md", mb / "active-context" / "26-10-05-old.md"):
+        p.rename(p.with_name("tmp"))
+    joined2 = "\n".join(timekit.collect_violations(tmp_path, mb))
+    assert "date-only" not in joined2, joined2
+
+
+def test_timekit_flags_illegal_hhmm_value(tmp_path: Path) -> None:
+    """HHMM 精度提升后, 4 位时分本身必须过 parse_stamp, 不是「形状对就放行」。"""
+    timekit = _timekit()
+    mb = tmp_path / "memory-bank"
+    (mb / "tasks").mkdir(parents=True)
+    (mb / "active-context").mkdir(parents=True)
+    for rel in (
+        "tasks/26-10-05-9999-x.md",
+        "tasks/26-99-99-0416-x.md",
+        "active-context/26-10-05-9999-x.md",
+    ):
+        (mb / rel).write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+    (mb / "tasks" / "26-10-05-0416-ok.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+    joined = "\n".join(timekit.collect_violations(tmp_path, mb))
+    assert joined.count("文件名时间戳不是合法时间") == 3, joined
+
+
+def test_timekit_full_scan_descends_into_pitfalls_attachments(tmp_path: Path) -> None:
+    """全量 rglob 递归覆盖 pitfalls/<类>/attachments/, 但下划线目录剪枝。"""
+    timekit = _timekit()
+    mb = tmp_path / "memory-bank"
+    att = mb / "pitfalls" / "kb" / "attachments"
+    draft = mb / "pitfalls" / "kb" / "_draft"
+    att.mkdir(parents=True)
+    draft.mkdir(parents=True)
+    (att / "26-10-05-old.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+    (draft / "26-10-05-old.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+
+    joined = "\n".join(timekit.collect_violations(tmp_path, mb))
+    assert "attachments/26-10-05-old.md" in joined and "现为 date-only" in joined, joined
+    assert "_draft/26-10-05-old.md" not in joined, joined
+
+
+def test_cap_task_freeze_boundary_by_minute() -> None:
+    """cap 冻结边界按完整时间戳: 11-04-2359 豁免, 11-05-0000 / 0001 参与 cap。"""
+    if str(SKILL_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SKILL_SCRIPTS))
+
+    import check_kb_structure as checker
+
+    assert checker._is_stock_task(Path("26-11-04-2359-x.md")) is True
+    assert checker._is_stock_task(Path("26-11-05-0000-x.md")) is False
+    assert checker._is_stock_task(Path("26-11-05-0001-x.md")) is False
 
 
 def test_timekit_body_ignores_code_and_paths(tmp_path: Path) -> None:
@@ -1467,8 +1541,128 @@ def test_html_guard_wired_into_kb_check_and_gate() -> None:
     assert "check_html.py --check" in kb_cfg, "check_html.py 未挂进 kb.check"
     assert "check_html.py --check" in gate_cfg, "check_html.py 未挂进提交闸门 (静默红)"
     assert 'match = ["*.html"]' in gate_cfg, "v.Nu 闸门触发面未放开到全仓改动 HTML (静默漏; 2026-11-17 S4 起 match 条目为 fnmatch glob, 旧子串写法 .html 已退役)"
-    assert "--vnu --strict <changed:**/*.html>" in gate_cfg, "v.Nu 增量闸门行缺失"
+    # 2026-12-03 全库改名适配: 闸门可带 --skip-meta-only (只改路径/时间戳 meta 行的
+    # HTML 不进 v.Nu); 两种形态都算 v.Nu 增量闸门仍在位。
+    vnu_forms = ("--vnu --strict <changed:**/*.html>", "--vnu --strict --skip-meta-only <changed:**/*.html>")
+    assert any(form in gate_cfg for form in vnu_forms), "v.Nu 增量闸门行缺失"
     assert "kb.html-audit" in kb_cfg, "kb.html-audit 巡检任务缺失"
+
+
+def test_html_vnu_meta_only_normalization_folds_stamp_and_time() -> None:
+    """全库改名适配的归一判据: 旧/新路径与补分前后归一后必须逐字相同。
+
+    这条只测纯函数 (不触发 git 子进程) —— 保证默认调用 check_html 的用例不受
+    sidefx 台账影响; 真正的 git diff 判据只在闸门显式 --skip-meta-only 时跑。
+    """
+    m = _check_html()
+    old = '<meta name="doc-refs" content="memory-bank/tasks/26-10-05-backup.md">'
+    new = '<meta name="doc-refs" content="memory-bank/tasks/26-10-05-0416-backup.md">'
+    assert m._META_ONLY_LINE_RE.match(old) and m._META_ONLY_LINE_RE.match(new)
+    assert m._normalize_path_only(old) == m._normalize_path_only(new)
+
+    body_old = '<p>见 <a href="../tasks/26-10-05-backup.md">tasks · 26-10-05-backup</a></p>'
+    body_new = '<p>见 <a href="../tasks/26-10-05-0416-backup.md">tasks · 26-10-05-backup</a></p>'
+    assert m._normalize_path_only(body_old) == m._normalize_path_only(body_new)
+
+    # 正文实质改动仍必须留下差异 —— 豁免不能放宽到任意正文编辑
+    real_change = '<p>见 <a href="../tasks/26-10-05-0416-backup.md">tasks · 完全不同的说法</a></p>'
+    assert m._normalize_path_only(body_old) != m._normalize_path_only(real_change)
+
+
+def test_html_vnu_meta_only_skip_is_opt_in() -> None:
+    """默认关闭: kb.html-audit / 手工 --vnu 不得静默跳过任何 HTML。"""
+    m = _check_html()
+    import inspect
+
+    sig = inspect.signature(m.run_vnu)
+    assert sig.parameters["skip_meta_only"].default is False, "meta-only 豁免必须显式开启"
+    assert "--skip-meta-only" in (ROOT / ".commands" / "my-commit-flow" /
+                                  ".my-commit-flow.toml").read_text(encoding="utf-8"), "闸门必须显式带该开关才生效"
+
+
+def test_html_vnu_main_wires_skip_flag_and_stable_base(tmp_path, monkeypatch) -> None:
+    """main 解析 --skip-meta-only 必须传到 run_vnu; diff 基线两轮钉成同一提交。"""
+    m = _check_html()
+    seen: dict[str, object] = {}
+
+    def fake_run_vnu(files, root, strict, java, *, skip_meta_only=False):
+        seen["skip"] = skip_meta_only
+        seen["files"] = files
+        return 0
+
+    monkeypatch.setattr(m, "run_vnu", fake_run_vnu)
+    html = tmp_path / "a.html"
+    html.write_text("<html></html>", encoding="utf-8")
+    m.set_root(tmp_path) if hasattr(m, "set_root") else None
+    assert m.main(["--vnu", "--strict", "--skip-meta-only", str(html)]) == 0
+    assert seen["skip"] is True, "闸门带开关时 main 必须传给 run_vnu, 否则豁免空转"
+    assert m.main(["--vnu", "--strict", str(html)]) == 0
+    assert seen["skip"] is False, "不带开关时不得豁免"
+
+    # diff 基线: 环境变量优先, 缺省 HEAD; 非提交哈希形态不认(防注入)
+    monkeypatch.setenv("COMMIT_FLOW_GATE_BASE", "")
+    seen_argv: list[list[str]] = []
+
+    class _Proc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(argv, **kwargs):
+        seen_argv.append(list(argv))
+        return _Proc()
+
+    monkeypatch.setattr(m.subprocess, "run", fake_run)
+    assert m._meta_only_changes([html], tmp_path) == set()
+    assert "HEAD" in seen_argv[-1], "未设基线时回落 HEAD"
+    sha = "a" * 40
+    monkeypatch.setenv("COMMIT_FLOW_GATE_BASE", sha)
+    m._meta_only_changes([html], tmp_path)
+    assert sha in seen_argv[-1], "复跑时钉成提交前基线, 与首轮同一份 diff"
+    monkeypatch.setenv("COMMIT_FLOW_GATE_BASE", "--output=/tmp/pwned")
+    m._meta_only_changes([html], tmp_path)
+    assert "HEAD" in seen_argv[-1], "非法基线(尤其 - 开头)不得进 git argv, 回落 HEAD"
+
+
+def test_html_meta_only_changes_pairs_diff_and_fails_closed(tmp_path, monkeypatch) -> None:
+    """配对判据: 只有 meta / 纯路径平移的行才豁免; 正文实质改动与 git 失败都留在检查面。"""
+    m = _check_html()
+    root = tmp_path / "repo"
+    a = root / "memory-bank" / "a.html"
+    b = root / "memory-bank" / "b.html"
+    a.parent.mkdir(parents=True)
+    a.write_text("<html></html>", encoding="utf-8")
+    b.write_text("<html></html>", encoding="utf-8")
+
+    class _Proc:
+        returncode = 0
+        stderr = ""
+        stdout = (
+            "diff --git a/memory-bank/a.html b/memory-bank/a.html\n"
+            "--- a/memory-bank/a.html\n"
+            "+++ b/memory-bank/a.html\n"
+            "@@ -1 +1 @@\n"
+            "-<meta name=\"doc-refs\" content=\"memory-bank/tasks/26-10-05-x.md\">\n"
+            "+<meta name=\"doc-refs\" content=\"memory-bank/tasks/26-10-05-0416-x.md\">\n"
+            "diff --git a/memory-bank/b.html b/memory-bank/b.html\n"
+            "--- a/memory-bank/b.html\n"
+            "+++ b/memory-bank/b.html\n"
+            "@@ -1 +1 @@\n"
+            "-<p>原文</p>\n"
+            "+<p>改了说法</p>\n"
+        )
+
+    monkeypatch.setattr(m.subprocess, "run", lambda *a, **kw: _Proc())
+    safe = m._meta_only_changes([a, b], root)
+    assert safe == {a}, f"只改 meta 的 HTML 才豁免, 正文改了的必须在检查面: {safe}"
+
+    class _Fail:
+        returncode = 1
+        stderr = "fatal"
+        stdout = ""
+
+    monkeypatch.setattr(m.subprocess, "run", lambda *a, **kw: _Fail())
+    assert m._meta_only_changes([a, b], root) == set(), "git diff 读失败 => 不豁免, fail-closed"
 
 
 def test_html_vnu_skips_vue_template_fragments(tmp_path) -> None:

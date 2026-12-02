@@ -3,7 +3,7 @@
 > 摘要: WEBUI右键菜单文案统一:动词+灰色种子计数
 > 基线时间: 2026-10-20 04:03
 
-**Refs:** memory-bank/tasks/26-10-20-webui-menu-label-unify.md,memory-bank/plans/26-10-20-0145-plan-webui-menu-label-unify.html
+**Refs:** memory-bank/tasks/26-10-20-0331-webui-menu-label-unify.md,memory-bank/plans/26-10-20-0145-plan-webui-menu-label-unify.html
 
 ## 验收数字
 

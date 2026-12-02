@@ -1,6 +1,6 @@
 # 3132 —— WEBUI 抽屉表格重写 U1(计划 26-10-12-0527, 引擎 spike + Teleport 桥四路径闸门)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-0540-webui-drawer-table-rework-u0.md
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-0540-webui-drawer-table-rework-u0.md
 
 > 摘要: U1 = 三件泛化 + Teleport 桥验证(硬闸门)。① 列子集声明: `TABLE_COLUMNS` + 描述符行(stub `drawerStubV0` = `DRAWER_PEER_COLUMNS` 5 列裁剪, D2); ② 排序 dyn 泛化: `sort.js` 四处 dyn 分支 + `dtSortCell` 取数口, 变体表排序状态进 `dtSortState` 映射(按 table-id 通用存取, 不再加 state 字段), 经典表零改动; ③ Teleport 桥: `aq-dt-bridge` 组件 + 挂载机械锚代数(`dtBridge: {gen, on}`, gen **单调自增**) + drawer.html 两挂点(单栏 v-for + 合并列) + stub 变体 90(`?dtstub` 门, 生产零观感) + 列选择器变体过滤。**e2e 实测抓到两缺陷**: 桥行漏套 `sortedDrawer`; 锚代数回落(`:key` 净零 → Vue 原地补丁把内容写进游离旧锚, 软切换后桥"消失")——gen 单调修复, 均入守阵。判据: `test.full` **3132 passed + 4 skipped**(+1 桥守阵); 全量 e2e **176 passed + 10 skipped**(+10 = 桥验证 spec); stub 四路径 **10 passed**; 红验(gen 恒定注入 → 路径C 两皮肤红 → 还原绿)。
 > 基线时间: 2026-10-12 06:41

@@ -2,7 +2,7 @@
 
 > 摘要: `window.AQB_*` mixin 对象的方法嵌在 `.methods` 层下, 跨文件直调写根路径(`AQB_DECORATE.hrExclClass(...)`)时根对象无此键, 调用点每次执行必抛 `is not a function`; 模板绑定走 Vue mixin 不受影响, 只有 window 直调点炸 —— pytest 静态守阵不执行 JS 调用路径, e2e 未跑即静默上线。新跨文件直调点必须同批落静态断言钉扎。
 > 触发: is not a function, hrExclClass, hrExclTip, AQB_DECORATE, methods 层, 根路径直调, 跨文件调用, mixin 全局对象, 每行渲染 TypeError, 判定门单点化, window.AQB_DECORATE
-**Refs:** memory-bank/tasks/26-11-14-webui-hr-excl-tip-methods-layer.md
+**Refs:** memory-bank/tasks/26-11-14-1040-webui-hr-excl-tip-methods-layer.md
 
 ## 本篇只回答
 

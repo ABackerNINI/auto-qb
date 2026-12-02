@@ -6,7 +6,7 @@
 > [26-10-06-0731](26-10-06-0731-plan-playwright-e2e.md) 的 2676 + 4 **+2**(S1 两条新守阵)。
 > 基线时间: 2026-10-06 16:20
 
-**Refs:** memory-bank/tasks/26-10-06-webui-detail-panel.md, memory-bank/plans/26-10-06-0838-plan-webui-detail-panel-redesign.html
+**Refs:** memory-bank/tasks/26-10-06-0821-webui-detail-panel.md, memory-bank/plans/26-10-06-0838-plan-webui-detail-panel-redesign.html
 
 - 分支: feature/webui-drawer-templates @ S1-S7 七笔提交(S6 后 `b2a85edb`, 工作树含 S7 文档改动未提交)
 - 命令: `commands run test.full`(Windows —— 耗时口径见 testing/baseline.md「必须带区间」)

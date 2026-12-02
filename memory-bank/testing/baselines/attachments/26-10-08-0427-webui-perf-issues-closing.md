@@ -1,10 +1,10 @@
 # 2771 —— 三条 perf issue 定案 / 重归因轮基线
 
 > 摘要: 专题 webui-perf-issues-closing 的收口 —— 全轮**只改 `memory-bank/` 文档**（两条 issue 定案 Done + 一条重归因改写 + 一条新件入池 + 本档案与切片），`src/` 与 `tests/` **零改动** ⇒ 相对上基线 26-10-08-0258(2771+4)逐位持平。
-> 档案: memory-bank/tasks/26-10-08-webui-perf-issues-closing.md
+> 档案: memory-bank/tasks/26-10-08-0440-webui-perf-issues-closing.md
 > 基线时间: 2026-10-08 04:27
 
-**Refs:** memory-bank/tasks/26-10-08-webui-perf-issues-closing.md
+**Refs:** memory-bank/tasks/26-10-08-0440-webui-perf-issues-closing.md
 
 ## test.full 实测
 

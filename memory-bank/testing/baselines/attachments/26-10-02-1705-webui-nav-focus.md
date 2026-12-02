@@ -1,6 +1,6 @@
 # 基线 · 2290 passed + 3 skipped / 99% —— WEBUI 导航焦点不变式修复轮
 
-> 摘要: 键盘切页旧页签残留焦点框修复(tpl/topbar.html data-view + view.js::syncNavFocus) + ui_smoke「导航焦点」双断言 + 档案/坑单/切片回写。档案: [tasks/26-10-02-webui-nav-focus.md](../../tasks/26-10-02-webui-nav-focus.md)。
+> 摘要: 键盘切页旧页签残留焦点框修复(tpl/topbar.html data-view + view.js::syncNavFocus) + ui_smoke「导航焦点」双断言 + 档案/坑单/切片回写。档案: [tasks/26-10-02-1708-webui-nav-focus.md](../../tasks/26-10-02-1708-webui-nav-focus.md)。
 > 基线时间: 2026-10-02 17:05, develop @ f83a0db6(收尾回写未提交工作树, test.full 实测)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 

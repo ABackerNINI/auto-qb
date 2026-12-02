@@ -2,7 +2,7 @@
 
 > 摘要: dev.clone-kill 新工具批(scripts/clone_kill.py + 守阵新文件 15 用例 + 收录/豁免/坑档治理链)落地后基线; 产品代码零改动, 增量 +15 用例全为本批新守阵
 > 基线时间: 2026-11-23 00:17
-**Refs:** memory-bank/tasks/26-11-23-dev-clone-kill-tool.md
+**Refs:** memory-bank/tasks/26-11-23-0102-dev-clone-kill-tool.md
 
 ## 验收数字
 

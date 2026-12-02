@@ -2,7 +2,7 @@
 
 > 摘要: 整组移动探测自动完成与失败分流改造（评审修复后终版）
 > 基线时间: 2026-12-02 06:28
-**Refs:** memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/tasks/26-12-02-webui-relocate-probe-autocomplete.md, memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html
+**Refs:** memory-bank/plans/26-12-02-0054-plan-relocate-confirm-probe-reask-three-step.html, memory-bank/tasks/26-12-02-0114-webui-relocate-probe-autocomplete.md, memory-bank/issues/26-11-24-2150-bug-relocate-probe-reask-ui-loop.html
 
 ## 验收数字
 

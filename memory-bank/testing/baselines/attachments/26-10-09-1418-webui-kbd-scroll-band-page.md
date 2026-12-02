@@ -1,10 +1,10 @@
 # 2848 —— PageUp/PageDown 一屏改按可见带算(面板开着不再每屏跳一半行)
 
 > 摘要: 同专题第二轮(用户指令「修复 _kbMovePage 的问题」)收尾基线。旧写法一屏按整窗高算(`floor(window.innerHeight / 行高)`), 而可见带被顶栏/吸顶列头/固定状态栏/停靠面板吃掉一截: 实测 1440x900 桩 300 种子, 面板关 可见带 739px(屏内 10~11 行)而一屏前进 12 行(每屏跳 1 行); **面板开 可见带只剩 353px(屏内 6 行)而一屏仍前进 12 行 ⇒ 每翻一屏静默跳过 6 行**。修法 = `per = max(1, floor((_kbViewBottom() - _kbViewTop()) / est))`(est 沿用 `_rowH` 实测均值 → `ROW_WIN_EST_H` → 44 既有链), 零新增函数、不动 `_kbViewportRow`; 修后前进 10 / 4, 两种情形都不跳行。守阵: 静态扩写既有 `test_kb_view_band_single_points` + e2e `kbd-scroll-band.spec.mjs` 新增第 2 条(双皮肤, 面板关/开两档), 均红验。
-> 档案: memory-bank/tasks/26-10-09-webui-kbd-scroll-band.md
+> 档案: memory-bank/tasks/26-10-09-1345-webui-kbd-scroll-band.md
 > 基线时间: 2026-10-09 14:18
 
-**Refs:** memory-bank/tasks/26-10-09-webui-kbd-scroll-band.md
+**Refs:** memory-bank/tasks/26-10-09-1345-webui-kbd-scroll-band.md
 
 ## test.full 实测
 

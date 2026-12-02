@@ -13,4 +13,4 @@
 ## 本改动面
 
 - 收口批: SKILL_CAPS code-review 11100→15100(用户授权, 适配 rebase 带入的远端新流程文档 13098 字符)+值级守卫期望同步; 删除孤儿件 .agents/skills/code-review/references/CHECKLIST.md(rebase 后被远端新版内联 ⑥ 架空, rg 零活引用); 计划 HTML R2+Done; 本切片
-- 全任务(13 批施工批, 详见 tasks/26-11-28-docs-agent-docs-slim.md 进度日志): skill 12 件瘦身+SKILL_CAPS 13 件入册+值级守卫 test_skill_caps_values_are_locked+闸门链 timeout 守卫 test_gate_timeouts+conventions/testing/architecture/projectbrief/README 巡检; src/ 零改动(纯文档+机检配置面)
+- 全任务(13 批施工批, 详见 tasks/26-11-28-2108-docs-agent-docs-slim.md 进度日志): skill 12 件瘦身+SKILL_CAPS 13 件入册+值级守卫 test_skill_caps_values_are_locked+闸门链 timeout 守卫 test_gate_timeouts+conventions/testing/architecture/projectbrief/README 巡检; src/ 零改动(纯文档+机检配置面)

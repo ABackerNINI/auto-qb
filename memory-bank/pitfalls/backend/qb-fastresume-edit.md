@@ -2,7 +2,7 @@
 
 > 摘要: 改 qB 的 BT_backup fastresume 有四条铁律 —— ①qB 在线时写入必被秒级覆盖(pause/start/标签等 ~20 类操作挂 `deferredRequestResumeData`, 实测 0.5s), 只能写 qB 下线窗口; ②save path 是双键(`save_path` lt 实际 + `qBt-savePath` qB 账面), 只改其一 = 半效编辑; ③坏 bencode = qB 静默丢种(仅 INFO 级日志, 非 missingFiles 链); ④指向旧路径的删链/删种各有门。机制单点 = 计划 26-11-05-0808 §2.2。
 > 触发: fastresume, BT_backup, qBt-savePath, save_path, 改路径, relocate 收尾
-**Refs:** memory-bank/tasks/26-11-05-backend-relocate-fastresume-finalize.md
+**Refs:** memory-bank/tasks/26-11-05-0823-backend-relocate-fastresume-finalize.md
 
 ### fastresume 路径改写(relocate 收尾类操作)
 

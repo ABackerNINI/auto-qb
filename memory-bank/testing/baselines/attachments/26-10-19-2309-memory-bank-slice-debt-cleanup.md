@@ -26,11 +26,11 @@ TOTAL                                                20575    372   6954    257 
 - `memory-bank/activeContext/`: 删除 90 个滚动状态切片(150 → 60; 档案 Done/Dropped 且 ≥12h 的 41 片 +
   无档案且 ≥5 天的 49 片, 后者逐片语义 grep 复核全部已有坑档/同专题档案/报告/计划归宿, 免蒸馏)。
 - `memory-bank/tasks/` ×29: 各档案 `**Refs:**` 行摘除指向已删切片的 token(docmap 声明方强校验目标存在),
-  两个 token 的空行整删; `tasks/26-10-12-webui-column-picker.md` 另剥一条指向已删切片的内链留文本。
+  两个 token 的空行整删; `tasks/26-10-12-1914-webui-column-picker.md` 另剥一条指向已删切片的内链留文本。
 - `memory-bank/activeContext/26-09-30-2112-memory-bank-cap-debt.md`: 本轮状态条目 + 「债务判据速记」补
   2026-10-19 机检判据细化(声明方三分: 冻结 doc-refs/基线与流水真实链接保留 · tasks Refs/可编辑内链清链后删 ·
   纯文本提及容忍); 互链 2 处改指基线 `26-10-11-1745`。
-- `memory-bank/tasks/26-09-30-memory-bank-cap-debt.md`: kb.wrap 进度日志行 + Summary 精编(10-19 轮一句)。
+- `memory-bank/tasks/26-09-30-2213-memory-bank-cap-debt.md`: kb.wrap 进度日志行 + Summary 精编(10-19 轮一句)。
 - `memory-bank/pitfalls/ops/console-encoding.md`: 新增「重定向变体: PowerShell 5.1 `>` 落盘 = UTF-16LE」
   条目(触发/判别/处置 + 头部触发词; 本轮实踩: PS 重定向落盘被 UTF-8 读方判 binary, `cmd /c` 转发绕开)。
 - 生成物: `tasks/_index.md` 随 kb.wrap / kb.index 重建(21 生成物); 其余索引零变化。

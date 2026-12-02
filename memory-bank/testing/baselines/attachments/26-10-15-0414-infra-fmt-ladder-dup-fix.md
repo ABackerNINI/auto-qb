@@ -17,4 +17,4 @@
 
 - 源(1 文件): src/auto_qb/infra/utils.py —— `_SIZE_UNITS` 共享单位表 + `_fmt_ladder` 阶梯骨架单点(判据与格式化行各写一遍, suffix 参数承载 `/s`), `fmt_speed` / `fmt_size` 降为委托; 过 dev.fmt。
 - 测试(1 文件): tests/test_utils.py —— 行为用例 + 静态单点守阵(同 `test_hr_entry_guard_single_point` 体例), 头部「测试计划」清单 +2 行; 过 dev.fmt。
-- 文档: 本切片 · issue 报告 26-10-11-0352-refactor-infra-fmt-ladder-dup.html(Done, 复验/实际修法/验证方式/测试数字留痕, doc-refs ↔ 切片 Refs 双向) · activeContext 切片 26-10-15-0409 · 主档案 26-10-10-backend-dup-code-audit.md 进度记 R10 · kb.index 重建。
+- 文档: 本切片 · issue 报告 26-10-11-0352-refactor-infra-fmt-ladder-dup.html(Done, 复验/实际修法/验证方式/测试数字留痕, doc-refs ↔ 切片 Refs 双向) · activeContext 切片 26-10-15-0409 · 主档案 26-10-10-2359-backend-dup-code-audit.md 进度记 R10 · kb.index 重建。

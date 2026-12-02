@@ -1439,7 +1439,7 @@ def test_rm04_10_qbtemp_narrow_foreign_allowed_own_blocked():
     目标叶子未建(上溯) + 同卷 note; 目标为文件 target_type; 普通条目不受影响。
 
     对应: plans/26-11-02-0134-plan-relocate-qbtemp-narrow.html §07 风险对策 +
-          tasks/26-11-02-backend-relocate-qbtemp-narrow.md S5 真机复验。
+          tasks/26-11-02-0203-backend-relocate-qbtemp-narrow.md S5 真机复验。
     前置: 副实例; grouping+relocate 开; G1 单成员已完成(迁移主体); G2 --no-data 未完成(外部组,
           手造 g2.!qB); G3 单成员已完成(手造 g3.!qB 作本组未落定对照); keep.txt 无主杂项;
           目标 dst 叶子不存在、与 src 同卷、父目录存在(命中 R1 上溯 + R2 #1 同卷)。

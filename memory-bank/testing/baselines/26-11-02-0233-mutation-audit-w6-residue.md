@@ -24,5 +24,5 @@
 - `.commands/mutants/scripts/mutants.py`: `run` 新增 `--timeout-multiplier`(非正值 fail-fast)并透传给 `set_conf`; 新增 `_run_header` / `_write_results` 账本头 —— 非 dry-run 时查镜像 `git rev-parse --short HEAD` 与 `mutmut --version`, 结果文件头写 `target / children / timeout_multiplier / pool 清单 / 镜像 HEAD / 工具版本`。
 - `.commands/mutants/scripts/test_mutants.py`: 新增 `SetConfRenderTest`(4 条: 显式写倍数 / 默认 15.0 / 重写无残留 / 非正值拒绝)与 `RunHeaderTest`(2 条: 账本字段 / `#` 行不与 `@@@` 明细冲突); docstring「## 测试计划」同步。
 - `.commands/mutants/config.toml` / `references/why.md`: 命令说明补 `--timeout-multiplier` 与「轮次参数与账本」口径段(no-tests 是池的函数, TIMEOUT 是超时倍数的函数)。
-- 知识库回写: 两 issue HTML(状态 `Done` + 复验 / 修法 / 验证 / 遗留分别登记)、任务档案 `26-10-08-test-mutation-audit.md` 追加 R37、本切片与索引重建。
+- 知识库回写: 两 issue HTML(状态 `Done` + 复验 / 修法 / 验证 / 遗留分别登记)、任务档案 `26-10-08-0711-test-mutation-audit.md` 追加 R37、本切片与索引重建。
 - 零 `src/` 改动(未改主循环异常吞没、未改池); `config.yml` / `auto-qb-data/` 红线未触碰。

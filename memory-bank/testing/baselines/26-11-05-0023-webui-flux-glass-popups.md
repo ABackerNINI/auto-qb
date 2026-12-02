@@ -2,7 +2,7 @@
 
 > 摘要: flux全浮层玻璃化+遮罩浓度修复入库前全量
 > 基线时间: 2026-11-05 00:23
-**Refs:** memory-bank/tasks/26-11-04-webui-flux-glass-popups.md
+**Refs:** memory-bank/tasks/26-11-04-0029-webui-flux-glass-popups.md
 
 ## 验收数字
 
@@ -19,4 +19,4 @@
 - `tests/webui_static_scan_css.py`: `_scan_flux_modal_frost` ④ 清单反转(玻璃化浮层族双份 blur 钉 + .col-ghost 反向钉 + 共用层覆盖组逐成员锚定)+ ⑥ 遮罩 alpha ≤ .6 三处钉
 - `tests/webui_static_scan_js.py`: 第 22 项 docstring 口径同步
 - `tests/test_webui_relocate_chain.py`: 补 flux 侧 .relc-pop 玻璃化覆盖断言(+import re)
-- `memory-bank/`: tasks/26-11-04-webui-flux-glass-popups.md 新档; pitfalls/web-ui/glass-visibility-mask-stacking.md 新坑; conventions/webui.md 令牌分工段+flux 段口径反转回写; 本切片
+- `memory-bank/`: tasks/26-11-04-0029-webui-flux-glass-popups.md 新档; pitfalls/web-ui/glass-visibility-mask-stacking.md 新坑; conventions/webui.md 令牌分工段+flux 段口径反转回写; 本切片

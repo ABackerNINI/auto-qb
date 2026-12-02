@@ -6,7 +6,7 @@
 > preflight 收编 _pipeline.py(D3); risky 回显移除(E1); 引擎 FAILED 3→1(E2); 顺带修 issue 26-09-28-0128
 > (逐路径 add 撞已暂存删除)。包测试 57 + 引擎 9 全绿; 真机 sync 成功/失败双路径冒烟通过。
 > 基线时间: 2026-09-28 03:21
-> 档案: memory-bank/tasks/26-09-28-commands-shipflow-output-contract.md
+> 档案: memory-bank/tasks/26-09-28-0329-commands-shipflow-output-contract.md
 
 TOTAL 1816 passed + 3 skipped / 0 failed / 19.2s(并行 4 worker; test.full 口径 22.4s)
 覆盖率 91%(12504 语句 / 914 未覆盖 / 4204 分支 / 388 partial)

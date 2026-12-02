@@ -4,9 +4,9 @@
 > 覆盖率 TOTAL 98%。天文件字节对照(代表性负载走 v4 真 format_v4_day_text, v3 按报告推演模型):
 > 满速活跃天 -12.5% / 低速活跃天 -22.3% / 空闲天 -98.9%, 三档全部落在报告 26-10-05-1946 §07 推演区间内。
 > 基线时间: 2026-10-06 01:32
-> 档案: memory-bank/tasks/26-10-05-backend-qb-traffic-v4-delta.md
+> 档案: memory-bank/tasks/26-10-05-2001-backend-qb-traffic-v4-delta.md
 
-**Refs:** memory-bank/tasks/26-10-05-backend-qb-traffic-v4-delta.md,memory-bank/plans/26-10-05-2200-plan-qb-traffic-v4-delta.html
+**Refs:** memory-bank/tasks/26-10-05-2001-backend-qb-traffic-v4-delta.md,memory-bank/plans/26-10-05-2200-plan-qb-traffic-v4-delta.html
 
 - 分支: feature/qb-traffic-v4-delta @ bdbd14b0 + 工作区改动(未提交, 等用户提交指令)
 - 命令: `commands run test.full`(Windows)

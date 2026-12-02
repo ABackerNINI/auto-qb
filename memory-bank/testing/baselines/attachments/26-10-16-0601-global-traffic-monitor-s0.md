@@ -3,7 +3,7 @@
 > 摘要: 用户「实施计划S0:26-10-16-0541-plan-global-traffic-monitor.html」(对 S0 的显式授权, S1–S10 不动)。新建 tools/global-traffic-monitor/ 独立包骨架 11 文件(pyproject[hatchling/src 布局/入口 gtm/依赖仅 psutil+filelock/dev 组 pytest/自带 pytest 配置]、src/gtm/ 八文件[六个模块为 S1–S5 占位]、README、tests/test_smoke.py), 零 auto-qb 文件触碰。出口判据全过: 独立 venv 下 gtm --version=gtm 0.1.0; 根环境 import psutil 仍 ModuleNotFoundError(隔离验证); 工具冒烟 4 条全过。本切片为根 test.full 回归闸门数字(工具测试不在根 testpaths 内, 不进本 TOTAL)。
 > 基线时间: 2026-10-16 06:05
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md
 
 ## 验收数字
 

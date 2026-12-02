@@ -5,9 +5,9 @@
 > (26-10-04-1039)之间隔 5 笔 qB流量存储 v2 代码提交(P1b~P5, 会话开工同步带入), 全绿。
 
 > 基线时间: 2026-10-04 16:44
-> 档案: memory-bank/tasks/26-10-04-webui-qb-traffic-line-breaks.md
+> 档案: memory-bank/tasks/26-10-04-1645-webui-qb-traffic-line-breaks.md
 
-**Refs:** memory-bank/tasks/26-10-04-webui-qb-traffic-line-breaks.md, memory-bank/reports/26-10-04-1639-report-webui-qb-traffic-line-breaks.html
+**Refs:** memory-bank/tasks/26-10-04-1645-webui-qb-traffic-line-breaks.md, memory-bank/reports/26-10-04-1639-report-webui-qb-traffic-line-breaks.html
 
 - 分支: develop @ 3d1e1665 (+ 本轮未提交文档改动)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

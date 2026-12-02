@@ -6,7 +6,7 @@
 > 新 issue、双向 doc-refs 全部放行。
 > 基线时间: 2026-10-05 04:13
 
-**Refs:** memory-bank/tasks/26-10-05-webui-danger-guards.md
+**Refs:** memory-bank/tasks/26-10-05-0416-webui-danger-guards.md
 
 - 分支: develop @ a13af0cb (+ 本轮未提交改动: 计划 HTML / 新 issue HTML / issues `_index.md` /
   tasks 新档案 / activeContext 切片更新 / 本切片)

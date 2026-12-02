@@ -1,6 +1,6 @@
 # 2824 —— memory-bank 三项 cap 债务清理轮 (档案外迁 · tasks/issues 索引压截断)
 
-> 摘要: 用户开清理会话「整理文档doc.caps」—— `doc.caps` 报 3 项 cap 债务一次收口: ①`tasks/26-10-08-backend-test-web-split.md` 62,661 → 6,382(实施记录整段外迁 `tasks/attachments/`) ②`tasks/_index.md` 26,162 → 22,869(`gen_tasks_index.SUMMARY_MAX` 80 → 60) ③`issues/_index.md` 26,576 → 24,298(`gen_issues_index.SUMMARY_MAX` 24 → 12)。两项索引均判「摘要顶爆」(无摘要口径 < cap)故走渲染口径、不外迁条目。`doc.caps -- --strict` 债务清零。
+> 摘要: 用户开清理会话「整理文档doc.caps」—— `doc.caps` 报 3 项 cap 债务一次收口: ①`tasks/26-10-08-0301-backend-test-web-split.md` 62,661 → 6,382(实施记录整段外迁 `tasks/attachments/`) ②`tasks/_index.md` 26,162 → 22,869(`gen_tasks_index.SUMMARY_MAX` 80 → 60) ③`issues/_index.md` 26,576 → 24,298(`gen_issues_index.SUMMARY_MAX` 24 → 12)。两项索引均判「摘要顶爆」(无摘要口径 < cap)故走渲染口径、不外迁条目。`doc.caps -- --strict` 债务清零。
 > 专题: memory-bank-cap-debt
 > 基线时间: 2026-10-09 08:32
 
@@ -15,8 +15,8 @@
 
 ## 改动面(全部为知识库维护)
 
-- `memory-bank/tasks/26-10-08-backend-test-web-split.md` —— 62,661 → 6,382: S1 勘察结论(329 fn 映射表 22,712)+ S2–S8 逐批实施记录 + 进度日志(10,746)原文外迁; 3,713 字流水型 `**Summary:**` 压成 543 字。
-- `memory-bank/tasks/attachments/26-10-08-backend-test-web-split-history.md` —— **新建**(53,791), 原文逐字保留; 随迁的 9 条 `../` 相对链接整体上移一层。
+- `memory-bank/tasks/26-10-08-0301-backend-test-web-split.md` —— 62,661 → 6,382: S1 勘察结论(329 fn 映射表 22,712)+ S2–S8 逐批实施记录 + 进度日志(10,746)原文外迁; 3,713 字流水型 `**Summary:**` 压成 543 字。
+- `memory-bank/tasks/attachments/26-10-08-0301-backend-test-web-split-history.md` —— **新建**(53,791), 原文逐字保留; 随迁的 9 条 `../` 相对链接整体上移一层。
 - `.agents/skills/memory-bank/scripts/gen_tasks_index.py` —— `SUMMARY_MAX` 80 → 60 + 判据注释。
 - `.agents/skills/create-issue/scripts/gen_issues_index.py` —— `SUMMARY_MAX` 24 → 12 + 判据注释。
 - `memory-bank/pitfalls/kb/cap-counting.md` —— 新条目「外迁到 `attachments/` 时相对链接要整体上移一层」(复发 2)+「生成式索引撞 cap」补第三次复撞(无摘要口径已占 cap 85%); 头部摘要/触发词同步。

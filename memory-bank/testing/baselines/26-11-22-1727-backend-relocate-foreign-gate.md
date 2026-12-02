@@ -2,7 +2,7 @@
 
 > 摘要: 七件修复计划立案轮全量基线
 > 基线时间: 2026-11-22 17:27
-**Refs:** memory-bank/tasks/26-11-22-backend-relocate-foreign-gate.md
+**Refs:** memory-bank/tasks/26-11-22-0603-backend-relocate-foreign-gate.md
 
 ## 验收数字
 

@@ -10,7 +10,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-03-0557">
 <meta name="doc-updated" content="26-11-03-2146">
-<meta name="doc-refs" content="memory-bank/plans/26-10-05-0951-plan-full-code-review.html, memory-bank/plans/26-10-06-0103-plan-full-code-review-remediation.html, memory-bank/reports/26-10-30-0237-report-full-code-review-2.html, memory-bank/plans/26-11-02-2342-plan-big-file-split.html, memory-bank/testing/baselines/26-11-03-0534-test-port-zero.md, memory-bank/testing/baselines/26-11-03-1245-code-review-3-s7.md, memory-bank/plans/26-10-30-0221-plan-full-code-review-2.html, memory-bank/reports/26-10-05-1036-report-full-code-review.html, memory-bank/tasks/26-11-03-memory-bank-code-review-3-s0.md, memory-bank/reports/26-11-03-0636-report-memory-bank-full-code-review-3.html, memory-bank/tasks/26-11-03-memory-bank-code-review-3-s1.md, memory-bank/tasks/26-11-03-memory-bank-code-review-3-s2.md, memory-bank/tasks/26-11-03-memory-bank-code-review-3-s3.md, memory-bank/tasks/26-11-03-memory-bank-code-review-3-s4.md, memory-bank/tasks/26-11-03-memory-bank-code-review-3-s5.md, memory-bank/tasks/26-11-03-memory-bank-code-review-3-s6.md, memory-bank/tasks/26-11-03-memory-bank-code-review-3-s7.md">
+<meta name="doc-refs" content="memory-bank/plans/26-10-05-0951-plan-full-code-review.html, memory-bank/plans/26-10-06-0103-plan-full-code-review-remediation.html, memory-bank/reports/26-10-30-0237-report-full-code-review-2.html, memory-bank/plans/26-11-02-2342-plan-big-file-split.html, memory-bank/testing/baselines/26-11-03-0534-test-port-zero.md, memory-bank/testing/baselines/26-11-03-1245-code-review-3-s7.md, memory-bank/plans/26-10-30-0221-plan-full-code-review-2.html, memory-bank/reports/26-10-05-1036-report-full-code-review.html, memory-bank/tasks/26-11-03-0644-memory-bank-code-review-3-s0.md, memory-bank/reports/26-11-03-0636-report-memory-bank-full-code-review-3.html, memory-bank/tasks/26-11-03-0730-memory-bank-code-review-3-s1.md, memory-bank/tasks/26-11-03-0905-memory-bank-code-review-3-s2.md, memory-bank/tasks/26-11-03-1043-memory-bank-code-review-3-s3.md, memory-bank/tasks/26-11-03-1151-memory-bank-code-review-3-s4.md, memory-bank/tasks/26-11-03-1214-memory-bank-code-review-3-s5.md, memory-bank/tasks/26-11-03-1233-memory-bank-code-review-3-s6.md, memory-bank/tasks/26-11-03-1256-memory-bank-code-review-3-s7.md">
 <style>
   :root {
     --bg: #10151a;
@@ -192,13 +192,13 @@
     <td><b>S1</b><br>范围重盘</td>
     <td>底册; <code>git diff --name-status bf9920d3..HEAD</code></td>
     <td>给 479 个代码文件打「新增/实质变更/move-only 拆分/未变」标; 按提交信息与 diff 形状拆出 R1–R4 拆分清单; 生成批次矩阵(文件 × LOC × 变更态 × 关联测试 × 维度); 回填 §03</td>
-    <td>批次矩阵定稿 + 实质/move-only 两套文件全集(<b>Done 26-11-03</b>, 实测与配对见 <code>tasks/26-11-03-memory-bank-code-review-3-s1.md</code>)</td>
+    <td>批次矩阵定稿 + 实质/move-only 两套文件全集(<b>Done 26-11-03</b>, 实测与配对见 <code>tasks/26-11-03-0730-memory-bank-code-review-3-s1.md</code>)</td>
     <td>脚本核对: 各批文件并集 == 区间代码文件全集(479), 0 漏 0 重; move-only 每对「源→目标」可复核; 无归属文件为空</td>
     <td>1–2 轮 · 串行</td>
   </tr>
   <tr>
     <td><b>S2</b><br>后端分批评审</td>
-    <td>B1–B4 文件清单 + 该域文档/坑档索引(<b>Done 26-11-03</b>, 批次记录与发现见 <code>tasks/26-11-03-memory-bank-code-review-3-s2.md</code>)</td>
+    <td>B1–B4 文件清单 + 该域文档/坑档索引(<b>Done 26-11-03</b>, 批次记录与发现见 <code>tasks/26-11-03-0905-memory-bank-code-review-3-s2.md</code>)</td>
     <td>每批五步: 读档 → 坑档对照 → 逐文件读码(R1–R13 勾选) → 工具提示源(TRAE-code-review / TRAE-security-review 限该批 diff; 人工复核) → 登记去重(报告草稿)</td>
     <td>B1–B4 发现表(ID 批字母-序号)</td>
     <td>每批: 全文件过目勾选;「无发现」也是结论; 每条七字段齐全; 撞车字段非空; 收尾 <code>test.quick</code> 绿; 每轮会话 DoD</td>
@@ -206,7 +206,7 @@
   </tr>
   <tr>
     <td><b>S3</b><br>前端分批评审</td>
-    <td>B5 实质清单 + B6 move-only 配对清单（<b>Done 26-11-03</b>，批次记录与发现见 <code>tasks/26-11-03-memory-bank-code-review-3-s3.md</code>）</td>
+    <td>B5 实质清单 + B6 move-only 配对清单（<b>Done 26-11-03</b>，批次记录与发现见 <code>tasks/26-11-03-1043-memory-bank-code-review-3-s3.md</code>）</td>
     <td>B5 全量读码(R8/R9/R13); B6 只做等价核验五件套(搬移零丢失/加载序/挂载名/CSS 层叠序/守阵读法); 用 <code>dev.ui-map</code> 与 node 探针定位</td>
     <td>B5/B6 发现表 + 等价核验记录</td>
     <td>每对拆分有 diff 配对证据; 四皮肤 link 顺序与断言语义不变; 前端冒烟 <code>dev.e2e</code> 绿</td>
@@ -214,7 +214,7 @@
   </tr>
   <tr>
     <td><b>S4</b><br>工具链与真机分批评审</td>
-    <td>B7/B8 清单 + tests-real 环境说明（<b>Done 26-11-03</b>；<code>test.gtm</code> 1 failed 已入池 <code>26-11-03-1144-bug-gtm-auth-body-drain</code>；批次记录与发现见 <code>tasks/26-11-03-memory-bank-code-review-3-s4.md</code>）</td>
+    <td>B7/B8 清单 + tests-real 环境说明（<b>Done 26-11-03</b>；<code>test.gtm</code> 1 failed 已入池 <code>26-11-03-1144-bug-gtm-auth-body-drain</code>；批次记录与发现见 <code>tasks/26-11-03-1151-memory-bank-code-review-3-s4.md</code>）</td>
     <td>B7 全量读码 + R12 拆分等价; B8 变更函数读码; <code>test.gtm</code> 回归; <code>real.env</code>/<code>real.list</code> 只读核对用例清单(不跑真机)</td>
     <td>B7/B8 发现表 + gtm 回归数字</td>
     <td><code>test.gtm</code> 达门槛; tests-real 用例 id 清单与文件一致; 不触碰真实 qB/生产配置</td>
@@ -222,7 +222,7 @@
   </tr>
   <tr>
     <td><b>S5</b><br>遗留测试面与文档漂移</td>
-    <td>B9/B10 清单 + 基线切片 + docs-sync-audit（<b>Done 26-11-03</b>；批次记录与发现见 <code>tasks/26-11-03-memory-bank-code-review-3-s5.md</code>）</td>
+    <td>B9/B10 清单 + 基线切片 + docs-sync-audit（<b>Done 26-11-03</b>；批次记录与发现见 <code>tasks/26-11-03-1214-memory-bank-code-review-3-s5.md</code>）</td>
     <td>B9: test-gap-audit 出覆盖缺口, 抽查拆分桶读法/夹具隔离/端口自举; tests-real 框架守卫静态审; B10: docs-sync-audit + <code>doc.drift</code>/<code>doc.links</code>, 只登记不修</td>
     <td>测试缺口清单 + 文档漂移清单</td>
     <td>缺口条目带「模块/行为/现守阵/风险」四字段; 文档漂移每条带代码侧真值锚; 不重复变异审计已入池条目</td>
@@ -230,7 +230,7 @@
   </tr>
   <tr>
     <td><b>S6</b><br>交叉验证 + 汇总分级</td>
-    <td>全部发现表 + 底册（<b>Done 26-11-03</b>；六对跨批契约与 18 条分级终表见 <code>tasks/26-11-03-memory-bank-code-review-3-s6.md</code>）</td>
+    <td>全部发现表 + 底册（<b>Done 26-11-03</b>；六对跨批契约与 18 条分级终表见 <code>tasks/26-11-03-1233-memory-bank-code-review-3-s6.md</code>）</td>
     <td>跨批契约核对(transfer↔rules↔webui; gtm↔主程序 dat; extension↔backend; 拆分↔守阵); 每条 P 级二次论证(P0 数据破坏/安全 · P1 功能错误 · P2 健壮性 · P3 可维护性); 与 52 Open issue 终验去重</td>
     <td>分级终表 + 去重报告</td>
     <td>每条 P0/P1 在当期 HEAD 复验可达; 无 ID 断号; 降级/升级均写理由; 撞车数与底册逐条对得上</td>

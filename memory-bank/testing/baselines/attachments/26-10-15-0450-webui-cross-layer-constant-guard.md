@@ -1,6 +1,6 @@
 # 3209 — webui 跨层常量守阵补齐(cross-layer-constant 批次)执行基线
 
-**Refs:** memory-bank/tasks/26-10-11-webui-dup-code-fixes.md
+**Refs:** memory-bank/tasks/26-10-11-1628-webui-dup-code-fixes.md
 
 > 摘要: 用户「认领并修复」`26-10-11-0310-refactor-webui-cross-layer-constant-convention-dup`(webui dup-code 轮当期三条延后项之一的跨层常量批次) → 走 issue 建议第一支「保持守阵 + 补全机械比对」(未触前端构建面): 四组常量对中 ② REANNOUNCE 已有逐项守阵不动; ① 补 STATE_RANK_LAST↔_SHOW_STATE_RANK_LAST 比对(views.py 表外兜底秩提为命名常量); ③ 新增 ETA 哨兵全静态树扫描(_ETA_SENTINEL ↔ format.js + 3 处 tpl 比较点, 零命中即红); ④ 新增键位正则跨层逐字比对(_KEYS_SERIAL_RE ↔ KB_DEF_RE), 并消 test_web_shortcuts.py 第三份手抄(改导入后端单点)。三条新守阵全部过红验(值漂移/声明缺失/零命中三类突变)+ 3 个活性探针; 全量 3209 passed + 4 skipped / 99%。
 > 基线时间: 2026-10-15 04:50

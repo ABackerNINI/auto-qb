@@ -7,7 +7,7 @@
 > 数字取自实施完成实测(`commands run test.full`; 提交前已按「先同步后提交」合并远端
 > ui-switch-dropdown 两笔(3d0d1d2 + 5809bdd), 合并后复跑数字不变, 基线 origin/develop @ 5809bddd)。
 > 基线时间: 2026-09-27 21:38 (22:2x 合并远端后复核)
-> 档案: memory-bank/tasks/26-09-27-webui-curve-chart.md
+> 档案: memory-bank/tasks/26-09-27-2216-webui-curve-chart.md
 
 - **测试增量**: 0(无新增 Python 测试; 前端无几何单测, 以浏览器模板实测 + 真实 JS 集成冒烟页
   `resources/curve-chart-smoke.html` 兜住, 压扁容器悬停回归用例在其中)。

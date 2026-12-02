@@ -2,7 +2,7 @@
 
 > 摘要: 生产诊断探针测试副作用修复全量基线(CI 越界 POPEN ss -ltnp 消除)
 > 基线时间: 2026-11-03 21:58
-**Refs:** memory-bank/tasks/26-11-03-webui-bind-fail-fast.md
+**Refs:** memory-bank/tasks/26-11-03-1126-webui-bind-fail-fast.md
 
 ## 验收数字
 

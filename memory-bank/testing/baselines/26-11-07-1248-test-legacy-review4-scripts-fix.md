@@ -26,7 +26,7 @@ scripts/ 测试与守卫工具 + 测试文件, 生产码零改动, 对 POSIX 的
 
 ## 本改动面
 
-- scripts/ 17 工具修复(五批委派, 逐条明细见 issue 26-11-07-0536 与档案 tasks/26-11-07-test-legacy-review4-scripts-fix.md):
+- scripts/ 17 工具修复(五批委派, 逐条明细见 issue 26-11-07-0536 与档案 tasks/26-11-07-1300-test-legacy-review4-scripts-fix.md):
   sim_qb_server / sim_fsmock / sim_baseline / sim_run / sim_qb / sim_qb_cli / sim_qb_core / sim_qb_model /
   ui_harness / e2e_selfcheck / qb_capture / port_kill / hr_ext_stub / hr_fetch_experiment / dev_webui /
   check_command_drift / check_context_caps; 重点改道: qb_capture --dry 提前到 main() Capture 构造前判定

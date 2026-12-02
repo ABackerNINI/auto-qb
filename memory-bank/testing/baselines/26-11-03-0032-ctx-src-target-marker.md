@@ -2,7 +2,7 @@
 
 > 摘要: 右键目标行持续可见标识修复后全量基线
 > 基线时间: 2026-11-03 00:32
-**Refs:** memory-bank/tasks/26-11-03-webui-ctx-src-target-marker.md
+**Refs:** memory-bank/tasks/26-11-03-0037-webui-ctx-src-target-marker.md
 
 ## 验收数字
 

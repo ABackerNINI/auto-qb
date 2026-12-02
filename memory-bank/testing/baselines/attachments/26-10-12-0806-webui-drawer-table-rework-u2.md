@@ -1,6 +1,6 @@
 # 3132 —— WEBUI 抽屉表格统一重写 U2(26-10-12-0527 计划, 用户表三变体 07/08/09 接引擎)
 
-**Refs:** memory-bank/tasks/26-10-12-webui-drawer-table-rework.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-0641-webui-drawer-table-rework-u1.md
+**Refs:** memory-bank/tasks/26-10-12-0819-webui-drawer-table-rework.md,memory-bank/plans/26-10-12-0527-plan-webui-drawer-table-rework.html,memory-bank/testing/baselines/26-10-12-0641-webui-drawer-table-rework-u1.md
 
 > 摘要: U2 用户表三变体表格体重写接引擎。判据: ① `test.full` **3132 passed + 4 skipped** / `TOTAL 16517 151 5626 134 99%`(U1 3132 → 持平: 守阵改版净零——bridge_wiring 扩 U2 十二段 / a11y 守阵随 D3 改版重排, 用例总数不变); ② 全量 e2e **184 passed + 0 failed + 10 skipped**(U1 176 → +8 = 新增 drawer-peers-variant-tables 双皮肤); ③ anchTouch 红验闭环(空操作注入 + peers 端点挂起冻结 → 07/09 × 双皮肤注入即红, 还原即绿)。
 > 基线时间: 2026-10-12 08:06

@@ -1,7 +1,7 @@
 """test.linux-clean: testbed 三层清扫自动化(issue 26-11-13-0212 认领落地; 计划单点
 [memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html](../../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html)
 §03 task 族表承诺行 / §10 R9 落地注记; 手工面先例 = 任务档案
-memory-bank/tasks/26-11-12-test-linux-testbed.md S5 节)。
+memory-bank/tasks/26-11-12-0225-test-linux-testbed.md S5 节)。
 
 **纪律**(继承 S5 手工轮, issue §03): **白名单点名式逐项删**, 绝不许面杀命令(`docker system
 prune` / `volume prune` / `image prune` 等在本脚本任何路径都不出现, 守阵钉 absence); PT 工具

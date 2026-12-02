@@ -5,7 +5,7 @@
 > 前端三主题 sprite + .sb-alt + 弹窗双组; 守阵 +2(路由/命令 + qbapi 换算), 金清单 61→63 条。
 > 数字取自实施完成实测(`commands run test.full`; 提交前已合并远端 aef2462d→e8978704)。
 > 基线时间: 2026-09-28 01:11
-> 档案: memory-bank/tasks/26-09-28-webui-alt-speed-toggle.md
+> 档案: memory-bank/tasks/26-09-28-0126-webui-alt-speed-toggle.md
 
 - **测试增量**: +2(`test_api_speed_alt_and_toggle` / `test_qbapi_alt_speed_limits_normalization`);
   `_GOLDEN_ROUTES` +2(POST /api/speed/alt · /api/speed/alt/toggle); `gen_doc_map.py` 头部收口

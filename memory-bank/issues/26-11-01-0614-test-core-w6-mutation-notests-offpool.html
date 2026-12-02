@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-01-0614">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="mutation-audit">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/testing/baselines/26-11-02-0233-mutation-audit-w6-residue.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/testing/baselines/26-11-02-0233-mutation-audit-w6-residue.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="core/ W6 no-tests 面 157 条登记: 全部为池外触达(webui commands getattr 动态派发/routes/transfer adapters/W8-W9 模块池), 零真正零触达函数">
@@ -110,7 +110,7 @@
 
   <section id="s1">
     <h2><span class="no">01</span>现象与发现场景</h2>
-    <p>W6(R30) core 包宽池轮变异审计（任务档案 <code>memory-bank/tasks/26-10-08-test-mutation-audit.md</code>，R30=W6）S2 实测：qbapi.py 270 变异中 <strong>147 no tests</strong>、qbmanager.py 615 中 <strong>10 no tests</strong>（reconnect ×2 / status_snapshot ×8）。</p>
+    <p>W6(R30) core 包宽池轮变异审计（任务档案 <code>memory-bank/tasks/26-10-08-0711-test-mutation-audit.md</code>，R30=W6）S2 实测：qbapi.py 270 变异中 <strong>147 no tests</strong>、qbmanager.py 615 中 <strong>10 no tests</strong>（reconnect ×2 / status_snapshot ×8）。</p>
     <p>S1 函数面核对（53 def 逐一对照池引用）定性：两条 no-tests 面<strong>全部是「池外触达」</strong>——由本轮池（10 文件）之外的测试/模块触达（webui commands getattr 动态派发 / webui routes / transfer adapters / W8-W9 模块池 / hr·tray·ui 池），<strong>不存在「真正零触达」函数</strong>，不作缺口单追。本件为检索留档（防后续轮把 no-tests 误读成覆盖缺口），非排期承诺。</p>
   </section>
 
@@ -163,7 +163,7 @@
     <h2><span class="no">07</span>状态变更日志</h2>
     <ul>
       <li>2026-11-01 06:14 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-      <li>2026-11-02 02:17 — 用户指派认领（与 <code>26-11-01-0614-test-core-w6-mutation-timeout-doubt-ledger</code> 合并处理），状态 <strong>In Progress</strong>；认领方任务档案 <code>memory-bank/tasks/26-10-08-test-mutation-audit.md</code>（R37）</li>
+      <li>2026-11-02 02:17 — 用户指派认领（与 <code>26-11-01-0614-test-core-w6-mutation-timeout-doubt-ledger</code> 合并处理），状态 <strong>In Progress</strong>；认领方任务档案 <code>memory-bank/tasks/26-10-08-0711-test-mutation-audit.md</code>（R37）</li>
       <li>2026-11-02 02:26 — 复验完成、修法落地并置 <strong>Done</strong>（不扩池、不改 <code>src/</code>；补齐「轮次参数账本」，使 no-tests 的池口径与 timeout 的超时口径可复现可归因，详见下两节）</li>
     </ul>
     <h3>复验</h3>

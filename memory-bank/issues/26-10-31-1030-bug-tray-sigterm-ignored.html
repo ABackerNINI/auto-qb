@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-31-1030">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="real-machine-rm02">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-01-backend-tray-sigterm-quit.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-01-0146-backend-tray-sigterm-quit.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="托盘模式(--tray)进程内 SIGTERM 不生效: KeyboardInterrupt 被 Tk 回调层吞掉, 进程不退出">
@@ -159,12 +159,12 @@ trial 2: still alive 70s after start (SIGTERM@25s 无效)
     <ul>
       <li>2026-10-31 10:30 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-11-01 01:05 — 认领（用户指派「认领并修复」），状态 <strong>Open → In Progress</strong>。复验：`26-11-01 00:58` 仍复现（独立复验: 同 graceful 跑壳 SIGTERM@25s, 进程 70s 不退）。复验<b>修正了根因认知</b>: KeyboardInterrupt 并未被 Tk 回调层吞掉 —— 产品日志已见 `Shutting down...`（cli 捕获处）, 真正断点是 KeyboardInterrupt 把 <code>TrayUi.run()</code> mainloop 之后的收尾编排（停托盘/停 manager/清 IPC）整段跳过, 而 pystray <code>run_detached</code> 线程非 daemon（<code>pystray/_win32.py:130</code>）, 进程退出挂在 threading._shutdown —— 纯 tkinter 最小实验亦证 after 回调里的 KeyboardInterrupt 能从 mainloop 传播出来。</li>
-      <li>2026-11-01 01:23 — 修复完成，状态 <strong>In Progress → Done</strong>（修法/验证见「修复后补充」; 档案 memory-bank/tasks/26-11-01-backend-tray-sigterm-quit.md; 全量与真机数字见 kb.baseline 26-11-01-0119）</li>
+      <li>2026-11-01 01:23 — 修复完成，状态 <strong>In Progress → Done</strong>（修法/验证见「修复后补充」; 档案 memory-bank/tasks/26-11-01-0146-backend-tray-sigterm-quit.md; 全量与真机数字见 kb.baseline 26-11-01-0119）</li>
     </ul>
     <h3>复验</h3>
     <p>复验：<code>26-11-01 00:58</code> 仍复现(独立复验: 同 graceful 跑壳 SIGTERM@25s, 70s 不退; 根因认知修正见状态日志与「修复后补充」)。</p>
     <h3>修复后补充</h3>
-    <p><strong>实际修法</strong>(2026-11-01, 档案 <code>memory-bank/tasks/26-11-01-backend-tray-sigterm-quit.md</code>):</p>
+    <p><strong>实际修法</strong>(2026-11-01, 档案 <code>memory-bank/tasks/26-11-01-0146-backend-tray-sigterm-quit.md</code>):</p>
     <ul>
       <li><strong>根因修正</strong>: KeyboardInterrupt 并未被 Tk 吞 —— 复验日志已见 cli 捕获点 <code>Shutting down...</code>, 纯 tkinter 最小实验亦证 after 回调里的 KeyboardInterrupt 能从 mainloop 传播。真断点: 异常把 <code>TrayUi.run()</code> mainloop 之后的收尾编排(停托盘/停 manager/清 IPC)整段跳过, 而进程退出挂在 pystray <code>run_detached</code> 非 daemon 线程(<code>pystray/_win32.py:130</code>)的 threading._shutdown 上(daemon 的 manager 线程还在继续重试连接)。</li>
       <li><strong>修法</strong>(采纳建议方向 a/b 合流 + 补一档): ①tray 模式 SIGTERM handler 换装为「投递 quit 事件」(<code>TrayUi._sigterm_to_quit</code>/<code>_install_sigterm_quit</code>, <code>run()</code> 开头换装, 首信号后 SIG_IGN) —— 与托盘菜单「退出」同一条停止编排; ②<code>run()</code> 收尾移入 finally —— Ctrl+C 等异常路径也保证收尾后上抛(关的是「异常跳过收尾」这一类)。§05 的根因与 §06 的前提「被吞」描述按复验证据改道, 建议方向本身被采纳。</li>

@@ -6,10 +6,10 @@
 > ④统计栏与状态栏间距减小(10px → 6px)。标题缩短为「qB流量图」。**只改经典 UI**, `shared/drawer_tpl/`
 > 15 个变体零改动。相对上基线 26-10-08-0559(2772+4)passed **±0**(本轮只改断言口径, 未新增测试
 > 函数), 覆盖率口径逐位持平。
-> 档案: memory-bank/tasks/26-10-08-webui-qb-traffic-head-layout.md
+> 档案: memory-bank/tasks/26-10-08-0721-webui-qb-traffic-head-layout.md
 > 基线时间: 2026-10-08 07:13
 
-**Refs:** memory-bank/tasks/26-10-08-webui-qb-traffic-head-layout.md
+**Refs:** memory-bank/tasks/26-10-08-0721-webui-qb-traffic-head-layout.md
 
 ## test.full 实测
 

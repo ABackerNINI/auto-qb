@@ -11,7 +11,7 @@
 > 开工 sync 首跑撞「拿不到远端 tip 的对象」瞬时态, 重跑即 `同步成功 fa5cc5ed`(远端已连推两笔)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 
-**Refs:** memory-bank/tasks/26-10-03-commands-argv-flag-swallowed.md
+**Refs:** memory-bank/tasks/26-10-03-2134-commands-argv-flag-swallowed.md
 
 TOTAL **2415 passed + 3 skipped / 99%**(14,395 语句 / 131 未覆盖 / 4,810 分支 / 104 partial,
 test.full 45.3s, rc=0)。

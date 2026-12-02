@@ -11,4 +11,4 @@
 
 - `src/auto_qb/rules/actions/checking.py`: 决策链 0.5 冷却闸门注释修正(记录路径仅 rule 源失败/清除路径校验成功全来源执行, 对齐 ops_mod SUCCESS 分支)。
 - `tests/test_checking_full.py`: 新增 `test_checking_fail_cooldown_window_from_spec`(spec 配 30M: 窗口内 20min 记录拦截 / 过窗 40min 放行, 钉 make_check_cfg fail_cooldown 参数消费面) + 头部测试计划清单同步。
-- memory-bank 回写: architecture/rule-engine.md(决策链补 0.5 闸门与 custom 超时键/保护按 source 区分表述精化) + architecture/data-state.md(state 主要键补 recheck_cooldowns) + tasks/26-11-09-rule-checking-issue-fixes.md(立档) + pitfalls/testing/frozen-allowlist-baseline-drift.md(新坑档) + 四条 issue doc-refs 反向认领补链。
+- memory-bank 回写: architecture/rule-engine.md(决策链补 0.5 闸门与 custom 超时键/保护按 source 区分表述精化) + architecture/data-state.md(state 主要键补 recheck_cooldowns) + tasks/26-11-09-0552-rule-checking-issue-fixes.md(立档) + pitfalls/testing/frozen-allowlist-baseline-drift.md(新坑档) + 四条 issue doc-refs 反向认领补链。

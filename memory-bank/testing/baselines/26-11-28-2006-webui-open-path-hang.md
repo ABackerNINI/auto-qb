@@ -2,7 +2,7 @@
 
 > 摘要: WEBUI 打开目标文件夹偶发卡死：未确证加固（S0-S2 收口）
 > 基线时间: 2026-11-28 20:06
-**Refs:** memory-bank/tasks/26-11-28-webui-open-path-hang.md
+**Refs:** memory-bank/tasks/26-11-28-0741-webui-open-path-hang.md
 
 ## 验收数字
 

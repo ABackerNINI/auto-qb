@@ -8,7 +8,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-10-05-0555">
 <meta name="doc-updated" content="26-10-05-0855">
-<meta name="doc-refs" content="memory-bank/reports/26-10-03-1505-report-hr-fetch-verify-forensics.html,memory-bank/tasks/26-10-05-backend-hr-steady-throttle.md">
+<meta name="doc-refs" content="memory-bank/reports/26-10-03-1505-report-hr-fetch-verify-forensics.html,memory-bank/tasks/26-10-05-0909-backend-hr-steady-throttle.md">
 <title>HR 稳态降频 (idle_refresh_interval) 分步实施计划 · auto-qb</title>
 <style>
   :root {
@@ -309,7 +309,7 @@ interval = site_conf.idle_refresh_interval if steady else site_conf.refresh_inte
 </section>
 
 <footer>
-  <p>计划工位 · 上游：memory-bank/reports/26-10-03-1505-report-hr-fetch-verify-forensics.html §13（可行性 + 拍板）· 代码基线 develop@ee52e57d（行号为本计划实测重标，实施时若再有提交落入，以符号名定位为准）· 任务档案：memory-bank/tasks/26-10-05-backend-hr-steady-throttle.md，拍板后本计划冻结。</p>
+  <p>计划工位 · 上游：memory-bank/reports/26-10-03-1505-report-hr-fetch-verify-forensics.html §13（可行性 + 拍板）· 代码基线 develop@ee52e57d（行号为本计划实测重标，实施时若再有提交落入，以符号名定位为准）· 任务档案：memory-bank/tasks/26-10-05-0909-backend-hr-steady-throttle.md，拍板后本计划冻结。</p>
   <p>变更记录：26-10-05-0555 初版 —— 核实轮裁定 B1/B2/B3/B4/C1 已实施（9400296a 等），范围收窄为 A1 稳态降频（S1–S6）+ C3 候选（D2）。</p>
   <p>变更记录：26-10-05 实施完成轮（分支 feat/hr-steady-throttle，每阶段一 commit）—— S1 配置键 66696eac · S2 引擎闸 3e4745c2 · S3 展示层（D1 落地）e087aa57 · S4 守阵 22625b49 · S5 文档回写 9f096c09 · S6 收尾回写（全量基线切片 + 任务档案立档 + docs 漂移补齐 + 本计划状态 Open → Done）。C3 未实施（拍板 D2：不同批）；真机走查待做（§07 逐条标注）。</p>
 </footer>

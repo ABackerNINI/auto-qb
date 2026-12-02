@@ -2,7 +2,7 @@
 
 > 摘要: 闸门顺序=语义回归面: 前置闸门与后置闸门同判时, 后置结构性不可达
 > 触发: 闸门顺序, 新增闸门, 插闸门, dedup, 跳检, G3, 遮蔽, 不可达, 前置闸门, 顺序调整
-**Refs:** memory-bank/plans/26-11-04-2357-plan-skip-check-gates.html,memory-bank/tasks/26-11-05-backend-rule-skipcheck-dedup.md
+**Refs:** memory-bank/plans/26-11-04-2357-plan-skip-check-gates.html,memory-bank/tasks/26-11-05-0231-backend-rule-skipcheck-dedup.md
 
 ### 往闸门组里加/挪闸门时, 与既有闸门「谓词恒同时成立」的后置闸门会结构性不可达
 

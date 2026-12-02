@@ -4,7 +4,7 @@
 > 数字相对上基线的增量全部来自并行会话已入库 develop 的用例, 与本轮无关。
 > 基线时间: 2026-10-05 09:07
 
-**Refs:** memory-bank/tasks/26-10-05-backend-reannounce-confirm.md
+**Refs:** memory-bank/tasks/26-10-05-0912-backend-reannounce-confirm.md
 
 - 分支: develop @ 911af7ef(工作树仅含本轮新增文档: 报告/档案/切片, 无 src 与 tests 改动)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

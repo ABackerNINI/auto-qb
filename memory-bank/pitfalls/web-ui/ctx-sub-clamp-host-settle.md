@@ -2,7 +2,7 @@
 
 > 摘要: 嵌套浮层单次钳位会被宿主二次收口搬移失效——子面板钳位必须带同款有界复核, e2e 读盒须等收敛
 > 触发: 嵌套浮层, 子面板, .ctx-sub, 钳位, 二次收口, _menuFitRefit, _subFitRefit, settle, 锚点搬移, vh-8 契约, clampAxis, e2e 读盒时机, subTop 收敛, currentTarget, 复制哈希被裁
-**Refs:** memory-bank/issues/26-11-13-0443-bug-webui-ctx-sub-overflow.html, memory-bank/tasks/26-11-12-webui-kbd-hints.md
+**Refs:** memory-bank/issues/26-11-13-0443-bug-webui-ctx-sub-overflow.html, memory-bank/tasks/26-11-12-0523-webui-kbd-hints.md
 
 ## 本篇只回答
 

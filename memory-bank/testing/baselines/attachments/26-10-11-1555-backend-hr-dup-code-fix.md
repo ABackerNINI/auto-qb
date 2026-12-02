@@ -1,9 +1,9 @@
 # 3112 —— hr 重复代码重构(低风险子集)执行基线
 
-> 摘要: 任务档案 [26-10-11-backend-hr-dup-code-fix](../../tasks/26-10-11-backend-hr-dup-code-fix.md)。用户「修复hr部分问题: 26-10-11-0033-report-dup-code-audit.html, 相关issue一并认领」→ 按拍板**只做低风险高收益子集(5 条 refactor issue)+ 保守口径(无行为变化的收口)**。改动面: hr 包内 9 个源文件(`adapters/{nexusphp,carpt,btschool,__init__}.py` / `fetcher.py` / `report.py` / `channel.py` / `service.py` / `worker.py`)+ 1 个测试文件(`test_hr_report.py`)。**数字较上基线(`26-10-11-0354`)少 1 passed**(3113→3112)= 删掉的死件单测 `test_stamp_text_ts_zero_is_dash`(连同其生产侧零调用的 `stamp_text_ts`); 语句数 16586→16562(−24, 收口 + 删件)。
+> 摘要: 任务档案 [26-10-11-backend-hr-dup-code-fix](../../tasks/26-10-11-1607-backend-hr-dup-code-fix.md)。用户「修复hr部分问题: 26-10-11-0033-report-dup-code-audit.html, 相关issue一并认领」→ 按拍板**只做低风险高收益子集(5 条 refactor issue)+ 保守口径(无行为变化的收口)**。改动面: hr 包内 9 个源文件(`adapters/{nexusphp,carpt,btschool,__init__}.py` / `fetcher.py` / `report.py` / `channel.py` / `service.py` / `worker.py`)+ 1 个测试文件(`test_hr_report.py`)。**数字较上基线(`26-10-11-0354`)少 1 passed**(3113→3112)= 删掉的死件单测 `test_stamp_text_ts_zero_is_dash`(连同其生产侧零调用的 `stamp_text_ts`); 语句数 16586→16562(−24, 收口 + 删件)。
 > 基线时间: 2026-10-11 15:55
 
-**Refs:** memory-bank/tasks/26-10-11-backend-hr-dup-code-fix.md
+**Refs:** memory-bank/tasks/26-10-11-1607-backend-hr-dup-code-fix.md
 
 ## test.full 实测
 

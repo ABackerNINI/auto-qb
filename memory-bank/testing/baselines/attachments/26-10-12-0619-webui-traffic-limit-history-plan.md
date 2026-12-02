@@ -1,6 +1,6 @@
 # 3132 —— WEBUI 流量图限速线按当时值分段(计划 26-10-12-0535 定稿入库)
 
-**Refs:** memory-bank/tasks/26-10-12-webui-traffic-limit-history.md,memory-bank/plans/26-10-12-0535-plan-webui-traffic-limit-history.html
+**Refs:** memory-bank/tasks/26-10-12-0630-webui-traffic-limit-history.md,memory-bank/plans/26-10-12-0535-plan-webui-traffic-limit-history.html
 
 > 摘要: 纯文档轮 —— grilling 七问拍板 + D3 两轮修订(分天保存)后计划定稿(Open), 零代码零测试改动; 数字 = 全量复核 HEAD 基线。
 > 基线时间: 2026-10-12 06:29
@@ -11,7 +11,7 @@
 ## 本波改动面
 
 - 计划 [26-10-12-0535](../../plans/26-10-12-0535-plan-webui-traffic-limit-history.html): 初版 + 26-10-12-0613 修订(分天保存 / 读侧解析缓存 / 缺数据区界定 / 病态翻转护栏), doc-refs 双向认领链。
-- 任务档案 `tasks/26-10-12-webui-traffic-limit-history.md` 新建(立档阈值④: 产出计划文档)。
+- 任务档案 `tasks/26-10-12-0630-webui-traffic-limit-history.md` 新建(立档阈值④: 产出计划文档)。
 - activeContext 切片 `26-10-12-0619-webui-traffic-limit-history.md` 新建。
 - `tasks/_index.md` / `plans/_index.md` 生成物重建。
 

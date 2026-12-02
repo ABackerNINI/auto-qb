@@ -6,7 +6,7 @@
 > 首跑因新档案缺 **Topics:** 主键红 1 条(`test_doc_topics_complete` 抓到), 补声明后全绿。
 > 基线时间: 2026-10-06 20:15
 
-**Refs:** memory-bank/tasks/26-10-06-memory-bank-dangling-hash-refs.md, memory-bank/activeContext/26-10-06-2009-kb-dangling-hash-refs.md
+**Refs:** memory-bank/tasks/26-10-06-2022-memory-bank-dangling-hash-refs.md, memory-bank/activeContext/26-10-06-2009-kb-dangling-hash-refs.md
 
 - 分支: develop @ **b6d0a608**(开工 `commands run my-commit-flow.sync` = 远端领先 5 笔快进; 工作树含本轮
   20 份 memory-bank 文档改动, **未提交**)

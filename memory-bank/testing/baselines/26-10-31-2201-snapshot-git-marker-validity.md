@@ -12,4 +12,4 @@
 
 - `.commands/my-commit-flow/scripts/_snapshot.py`: `_find_repo_root` 判据分形态 —— `.git` 目录必须含 `HEAD`(空壳/半初始化不算仓库根, 26-10-31 家目录空 `.git` + R: 未挂载 TMPDIR 回落事故的根治), `.git` 文件(worktree 指针)保持直接命中; docstring 记事故与判据。
 - `.commands/my-commit-flow/scripts/test_snapshot.py`: walk-up 用例改真标记, 新增 worktree 命中与空壳豁免两例, 头部「## 测试计划」SnapshotUnitTest 行同步。
-- 立档 `tasks/26-10-31-test-snapshot-git-marker-validity.md`(Status Done)。
+- 立档 `tasks/26-10-31-2226-test-snapshot-git-marker-validity.md`(Status Done)。

@@ -1,10 +1,10 @@
 # 9217 —— hr/ 展示导出面变异守阵(status / report)基线
 
 > 摘要: 认领 `issues/26-10-10-1108-test-hr-mutation-display.html`(hr 首轮变异审计里 status 285 + report 276 = 561 条存活; 其中 report 的 21 条已被 R16–R19 轮守阵旁及杀, 本轮起点 540)。**两文件一次做全**: 逐条读带 diff 的存活清单三分类 → 补 **54 新守阵** → 红验按文件逐条同构变异复验 → S6 同池逐文件复跑。红验 **481/540 KILLED**(余 59 条逐条判等价, **0 ANCHOR-MISS**)。S6 对 R14 **逐文件存活对差 540 → 59**(净 **−481**)。**零 `src/` 改动**; **issue 置 `Done`**(两文件全覆盖)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-15 08:46
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-display.html, memory-bank/pitfalls/testing/redverify-pycache-stale-verdict.md, memory-bank/pitfalls/testing/redverify-anchor-lineendings.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-display.html, memory-bank/pitfalls/testing/redverify-pycache-stale-verdict.md, memory-bank/pitfalls/testing/redverify-anchor-lineendings.md
 
 ## 变异面实测(S6 复跑, 逐文件)
 

@@ -8,7 +8,7 @@
 > 真机 `my-commit-flow.sync` 与 `verify-ref` 均经快照重入成功、无残留临时目录。
 > 基线时间: 2026-10-07 02:43
 
-**Refs:** memory-bank/tasks/26-10-07-ship-self-snapshot.md, memory-bank/activeContext/26-10-07-0208-ship-self-snapshot.md
+**Refs:** memory-bank/tasks/26-10-07-0215-ship-self-snapshot.md, memory-bank/activeContext/26-10-07-0208-ship-self-snapshot.md
 
 - 分支: develop @ **f4430f32**(开工 `commands run my-commit-flow.sync` = 快进 0b614153→f4430f32, 远端领先 2 笔;
   本轮尚无本地提交)

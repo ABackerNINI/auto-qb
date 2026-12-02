@@ -2,7 +2,7 @@
 
 > 摘要: 「带病上岗」冻结清单守阵(ASCII 图形符号闸门)假设树 == 清单基线, 只拦新增; 清单生成与闸门执行之间存在提交窗, 期间其它提交引入的新符号未登记, 会让与本批无关的提交闸门预存判红(干净基线同样复现)。
 > 触发: 冻结清单, ASCII 守阵, 图形符号, test_ascii_symbol_guard, 预存判红, 提交闸门, 基线漂移, 带病上岗
-**Refs:** memory-bank/tasks/26-11-09-rule-checking-issue-fixes.md
+**Refs:** memory-bank/tasks/26-11-09-0552-rule-checking-issue-fixes.md
 
 ### 预存符号红拦住无关提交(2026-11-09 实证)
 

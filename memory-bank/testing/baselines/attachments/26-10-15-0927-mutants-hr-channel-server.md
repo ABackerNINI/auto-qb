@@ -1,10 +1,10 @@
 # 3235 —— hr/ 本地通道与端点变异守阵(channel / server)基线
 
 > 摘要: 认领 `issues/26-10-10-1108-test-hr-mutation-channel-server.html`(hr 首轮里 channel 126 + server 210 存活)。**两文件一次做全**: 复跑基线(同池 `--no-refresh`, 未改测试)现值 **channel 121 + server 200** 条存活 → 逐条读带 diff 的存活清单三分类 → 补 **23 新守阵** → 红验按文件逐条同构变异复验 → S6 同池逐文件复跑。红验 **195/321 KILLED**(余 126 条逐 id 判等价)。S6 对复跑基线 **两文件存活 321 → 125**(净 **−196**)。**零 `src/` 改动**; **issue 置 `Done`**(两文件全覆盖)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-15 09:27
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-channel-server.html
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-channel-server.html
 
 ## 变异面实测(S6 复跑, 逐文件)
 

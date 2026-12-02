@@ -1,10 +1,10 @@
 # 2838 —— 种子流量图的档位/纵轴控件改落图下统计栏
 
 > 摘要: 「种子流量图控件落点」第 2 轮(用户更正上一轮: 放种子头部太挤/窄窗变形)收尾基线。改动: `shared/tpl/drawer.html` 删种子头部 `.qb-headctl` 控件组、改在 `.hist-summary`(图下统计栏)「下载累计」之后插 `.qb-statctl`, 统计栏本体的门放宽为 `qbCurSummary || qbCurScope === 'torrent'`; 三皮肤 `views.css` 把原 5 行 `.qb-headctl` 规则换成 4 行 `.hist-summary > .qb-statctl` 规则。守阵侧**只改写既有断言口径**(落点改判统计栏 + 次序单调 + 头部不得再有控件组 + CSS 成对清单换类名), 未新增测试函数。
-> 档案: memory-bank/tasks/26-10-09-webui-qb-traffic-seed-header-controls.md
+> 档案: memory-bank/tasks/26-10-09-0759-webui-qb-traffic-seed-header-controls.md
 > 基线时间: 2026-10-09 11:14
 
-**Refs:** memory-bank/tasks/26-10-09-webui-qb-traffic-seed-header-controls.md
+**Refs:** memory-bank/tasks/26-10-09-0759-webui-qb-traffic-seed-header-controls.md
 
 ## test.full 实测
 

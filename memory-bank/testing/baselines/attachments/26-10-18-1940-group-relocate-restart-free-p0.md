@@ -2,7 +2,7 @@
 
 > 摘要: 免重启整组迁移 P0 能力探测后全量基线
 > 基线时间: 2026-10-18 19:40
-**Refs:** memory-bank/tasks/26-10-18-backend-group-relocate-restart-free.md
+**Refs:** memory-bank/tasks/26-10-18-1958-backend-group-relocate-restart-free.md
 
 ## 验收数字
 

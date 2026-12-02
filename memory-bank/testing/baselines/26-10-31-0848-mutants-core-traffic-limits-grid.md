@@ -3,7 +3,7 @@
 > 摘要: core/ 包 W2(R26, 计划 26-10-31-0128): 目标 `**/core/traffic_limits.py`(312 变异)+ `**/core/traffic_grid.py`(800 变异)(target 只收单 glob, 分两次跑) · 池 4 文件定向 → 首轮合计 **1112 变异 / 杀 933 / 存活 176 / no tests 0 / 超时 3**(杀死率 **83.89%**) → S5 补 22 守阵进池(红验 36/36 全红) → **同目标同池复跑: 杀 985 / 存活 121 / no tests 0 / 超时 6(杀死率 88.58%, 存活 −55, 新增存活 0)**。三分类(W2 池口径): 真洞 98 处置闭环 = **定向补测 36 条销账**(22 守阵)+ **低危 9 簇缩并 8 条批量 test issue 入池(43 条目)** + FLAKY 1(gtp_28 维持真洞已补测); 等价 76; 假存活实证 2(app_36/gtp_29, 复跑均被杀); 超时盲区 3→6(机械死循环形态人工判死)。**零 `src/` 改动**(纯补测 + 批量入池 + 文档)。
 > 基线时间: 2026-10-31 08:48
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -48,7 +48,7 @@
 | `tests/test_traffic_limits.py` · `tests/test_traffic_grid.py` | S5 阶段 22 条新守阵(红验 36/36 全红), commit b8834462 |
 | `memory-bank/issues/26-10-31-0823-test-core-w2-mutation-*.html`(8 条) | 低危批量 test issue 入池(43 条目, doc-refs 反向声明任务档案), commit 72724215 |
 | `memory-bank/testing/baselines/26-10-31-0848-mutants-core-traffic-limits-grid.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R26 轮次完成条目追加 |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R26 轮次完成条目追加 |
 | `memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html` | §07 覆盖进度总表 core/ 行更新(W1+W2 口径) |
 
 **未改**: `src/` 零改动(纯补测 + 批量入池 + 文档)。

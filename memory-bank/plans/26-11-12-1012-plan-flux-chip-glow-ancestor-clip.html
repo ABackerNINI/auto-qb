@@ -10,7 +10,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-12-1012">
 <meta name="doc-updated" content="26-11-14-0431">
-<meta name="doc-refs" content="memory-bank/plans/26-11-10-0921-plan-flux-chip-hover-glow.html, memory-bank/tasks/26-11-14-webui-flux-chip-glow-ancestor-clip.md">
+<meta name="doc-refs" content="memory-bank/plans/26-11-10-0921-plan-flux-chip-hover-glow.html, memory-bank/tasks/26-11-14-0506-webui-flux-chip-glow-ancestor-clip.md">
 <style>
   :root {
     --bg: #10151a;
@@ -77,7 +77,7 @@
 <div class="meta">
   <b>doc-added</b> 26-11-12-1012 · <b>doc-updated</b> 26-11-14-0431 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-11-12 用户「只完成了 site-chip 的改造, 分类/标签 chip 仍未统一, 先核实」→ 只读核实(零改动) → grilling 两轮(Q1–Q4 范围/旧件关系/验收强度/范围外; Q5–Q8 主修法/边线处置/验收落点/机械口径) → 用户「按推荐」, 并对 Q6 提出释义追问、把 Q8 改写为「补双向链接」。全部定案见 §06。<br>
-  <b>交叉引用</b> 旧计划 <code>memory-bank/plans/26-11-10-0921-plan-flux-chip-hover-glow.html</code>(保持 Done) · 任务档案 <code>memory-bank/tasks/26-11-11-webui-flux-chip-hover-glow.md</code> · 坑档 <code>memory-bank/pitfalls/web-ui/clip-path-clips-outer-glow.md</code> · 实施档案 <code>memory-bank/tasks/26-11-14-webui-flux-chip-glow-ancestor-clip.md</code> · 实施坑档 <code>memory-bank/pitfalls/web-ui/ancestor-overflow-clips-descendant-glow.md</code>
+  <b>交叉引用</b> 旧计划 <code>memory-bank/plans/26-11-10-0921-plan-flux-chip-hover-glow.html</code>(保持 Done) · 任务档案 <code>memory-bank/tasks/26-11-11-0342-webui-flux-chip-hover-glow.md</code> · 坑档 <code>memory-bank/pitfalls/web-ui/clip-path-clips-outer-glow.md</code> · 实施档案 <code>memory-bank/tasks/26-11-14-0506-webui-flux-chip-glow-ancestor-clip.md</code> · 实施坑档 <code>memory-bank/pitfalls/web-ui/ancestor-overflow-clips-descendant-glow.md</code>
 </div>
 
 <h2><span class="no">§01</span>目标与设计原则</h2>
@@ -88,7 +88,7 @@
   <tr><th>编号</th><th>不变量</th><th>依据 / 判据</th></tr>
   <tr><td>I1</td><td>仅改 flux。atlas / prism / console 与四皮肤共用 <code>shared/tpl/</code> 一行不碰</td><td>旧计划 D5 / 本轮 Q1-A; <code>test_frontend_fx_wiring</code> 反向钉三旧皮肤零引用(<code>test_webui_static_skins_skin.py:548-558</code>)</td></tr>
   <tr><td>I2</td><td>零新增 CSS 令牌, 辉光配方单点不动(<code>fx-mount.css:296-303</code> 一条规则不拆、不重拼)</td><td>旧计划 I2 / I3; 令牌名集 parity(<code>skin.py:389-429</code>): 新 <code>--xxx:</code> 落 <code>flux/style.css</code> 即红</td></tr>
-  <tr><td>I3</td><td>保留 <code>.g-tags/.g-cat/.m-tags/.m-cat</code> 的<strong>内容裁剪语义</strong>, 不简单改 <code>overflow:visible</code> 放弃裁剪</td><td>标签全量展开换行由逐行实测行高承接(<code>tasks/26-09-30-webui-tags-unfold.md:7</code>), 且吸左首格几何相关(<code>pitfalls/web-ui/attachments/frozen-column-constraints.md:53</code>)</td></tr>
+  <tr><td>I3</td><td>保留 <code>.g-tags/.g-cat/.m-tags/.m-cat</code> 的<strong>内容裁剪语义</strong>, 不简单改 <code>overflow:visible</code> 放弃裁剪</td><td>标签全量展开换行由逐行实测行高承接(<code>tasks/26-09-30-1858-webui-tags-unfold.md:7</code>), 且吸左首格几何相关(<code>pitfalls/web-ui/attachments/frozen-column-constraints.md:53</code>)</td></tr>
   <tr><td>I4</td><td>旧计划 W1 / S4 已落地的 <code>.site-chip</code> 形状分层与状态边线迁层规则不改</td><td><code>test_frontend_fx_site_chip_shape_layering</code>(<code>skin.py:668-748</code>) 逐字钉规则体; 现有 <code>e2e/flux-site-chip-shape-glow.spec.mjs</code> 不动</td></tr>
   <tr><td>I5</td><td>现行静态守阵全绿: <code>flux/css/components.css</code> 恰 700 行禁净增、<code>fx-mount.css</code> 485 行(同吃 700 上限)、四皮肤 chip 键集相等、令牌 parity、fx wiring</td><td><code>skin.py:193-196</code> / <code>widget.py:404-494</code>; 本轮全部新规则落 <code>fx-mount.css</code> 并带 <code>html[data-fx-preset]</code> 前缀(startswith 收集不命中)</td></tr>
   <tr><td>I6</td><td>旧计划保持 <code>Done</code>, §10 正文 / <code>doc-updated</code> / 拍板记录一律不动; 本轮只在元数据层双向补链</td><td>Q2-A + Q8 用户改写; <code>git diff</code> 核实旧件仅 <code>doc-refs</code> 一行变化</td></tr>

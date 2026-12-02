@@ -41,7 +41,7 @@ test.full 26.02s, rc=0, 合流后终树复核) —— 较上基线 26-09-30-1210
   (裸文件名令认领链守阵红, 计划件自身缺陷随本段修复)。
 - plans/26-09-30-1751 Open → Superseded + 被吸收横幅 + 反向声明 1819; 两份被引旧计划
   (26-09-20-0234 / 26-09-15-1124)补 doc-refs 反向声明。
-- 立档 tasks/26-09-30-backend-kernel-module-refactor.md(P0 Done, P1-P6 Open)。
+- 立档 tasks/26-09-30-1928-backend-kernel-module-refactor.md(P0 Done, P1-P6 Open)。
 - 事实回写: systemPatterns/overview.md(实例状态分两层→三层 + ctx)、systemPatterns/client-and-state.md
   (状态持久化章节头改 StateService + 迁移注记)、modules/core-runtime.md(qbmanager 行 + module/state
   两新行)、modules/mixins.md(rule_engine 行)。

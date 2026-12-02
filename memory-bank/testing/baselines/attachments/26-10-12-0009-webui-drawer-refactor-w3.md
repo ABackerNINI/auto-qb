@@ -1,6 +1,6 @@
 # 3130 —— WEBUI 抽屉重构 W3 流量页签与形态收敛(26-10-11-2106 计划)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-11-2259-webui-drawer-refactor-w2.md
+**Refs:** memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md,memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html,memory-bank/testing/baselines/26-10-11-2259-webui-drawer-refactor-w2.md
 
 > 摘要: 计划 `memory-bank/plans/26-10-11-2106-plan-webui-drawer-refactor.html`(专题 `webui-drawer-refactor`)的 **W3** —— seed 五页签(含流量)与 traffic 三挂点(全局 / 分组 / 单种)统一到新面板: 新增 `shared/drawer_head.js` + `tpl/drawer-head.html`(`<aq-drawer-head>` 唯一头部件壳 + `<aq-qb-ctl>` 多根控件组片段), `tpl/drawer.html` 的「两形态各一份头部」byte 级复写收成两行组件调用; 控件组两挂点(traffic 头部 / seed 流量页签 `.qb-statctl`)共用**同一份实现**; `drawer.kind` 形态判据收归 `drawerIsSeed`/`drawerIsTraffic` 两个 computed。**一处与计划文本的有意偏差**: 流量正文留在壳模板、不经组件包装 —— `_qbChartBuild` 经根实例 `$refs` 取挂载点, 子组件模板里的 ref 到不了根实例, 搬进组件图表会静默不画(计划 §05 W3「落地」条与 §11 已登记)。本轮拍板: 用户定「缺陷留到 W5」(`esc-attr-quote-dead-class` 随 W5 退役消失, 不回灌)。W3 的验收口径是**守阵**(计划未给 W3 派 e2e, e2e 归 W4), 故判据 = ① `test.full` = 基线 + 本轮新增守阵用例数, 零失败; ② 全量 e2e 与 W2 基线**逐位一致**(零用例增删, 无锚点漂移); ③ W3 的验收动词(三挂点控件齐全 / 形态判据单点 / `qbCurPending` 语义)各有守阵钉且**逐条红验非退化**。
 > 基线时间: 2026-10-12 00:09

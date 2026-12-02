@@ -2,7 +2,7 @@
 
 > 摘要: S1 补充单游标回捞缺口修复全量测试基线
 > 基线时间: 2026-11-27 12:44
-**Refs:** memory-bank/tasks/26-11-27-webui-sse.md
+**Refs:** memory-bank/tasks/26-11-27-0548-webui-sse.md
 
 ## 验收数字
 

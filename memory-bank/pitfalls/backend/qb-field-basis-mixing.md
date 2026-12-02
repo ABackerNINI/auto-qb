@@ -6,4 +6,4 @@
 > 处置: 空闲/分类判据必须与速率差分基**同源**(totals 持平才判空闲, 不看速率字段); 跨 base 组合前先写一个最小探针(模拟「字段 0 + totals 动」)验证物理性, 再下「不物理」结论 —— 本轮两次分析翻转都源于跳过这一步。qB 流量图自身语义 = DOWN/UP 默认曲线画全部流量 calcRate 差分(payload 是默认关的可选叠层, speedwidget.cpp:134-139 + preferences.cpp:2147), 对齐它 = 每 tick 恒出样本、协议噪底常驻。
 > 守阵: tests/unit/test_traffic_sample_core.py 空闲判据双条件三用例(协议流量逐 tick r / 真静默仍 z / 断连重连重分类 r 封 n)+ tests/unit/test_web_traffic_qb.py 端到端一致性钉面(GET 与 SSE 全量帧逐点同值, 修前整窗全 0)。
 > 复发: 1(2026-11-21: 二手笔记「recvPayloadBytes 等」被当 payload 单一口径引用, 推出「字段 0 ⟺ totals 冻结」的错误物理性结论, 修复方案先错后返 —— 本坑条目即该轮立档)。
-**Refs:** memory-bank/tasks/26-11-21-webui-traffic-idle-dual-condition.md
+**Refs:** memory-bank/tasks/26-11-21-0901-webui-traffic-idle-dual-condition.md

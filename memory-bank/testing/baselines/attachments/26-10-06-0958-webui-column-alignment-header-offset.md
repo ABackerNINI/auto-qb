@@ -3,12 +3,12 @@
 > 摘要: 用户报「右对齐列没有真正对齐标题文字」⇒ 只读取证轮次。产物全为文档 —— 取证报告
 > [reports/26-10-06-0945](../../reports/26-10-06-0945-report-webui-column-alignment.html) ·
 > 坑档 [pitfalls/web-ui/header-cell-gutter.md](../../pitfalls/web-ui/header-cell-gutter.md) ·
-> 专题档案 [tasks/26-09-29-webui-column-alignment.md](../../tasks/26-09-29-webui-column-alignment.md)
+> 专题档案 [tasks/26-09-29-0242-webui-column-alignment.md](../../tasks/26-09-29-0242-webui-column-alignment.md)
 > 追加(Status Done→Open) · activeContext 切片 · 索引重建。**零 Python 与测试改动** ⇒
 > 数字应与上一条 [26-10-06-0731](26-10-06-0731-plan-playwright-e2e.md) 的 2676 + 4 持平 —— 实测一致。
 > 基线时间: 2026-10-06 09:58
 
-**Refs:** memory-bank/tasks/26-09-29-webui-column-alignment.md, memory-bank/activeContext/26-10-06-0958-webui-column-alignment.md
+**Refs:** memory-bank/tasks/26-09-29-0242-webui-column-alignment.md, memory-bank/activeContext/26-10-06-0958-webui-column-alignment.md
 
 - 分支: develop @ **295bb226**(开工 `my-commit-flow.sync` 后; 工作树含本次文档改动未提交)
 - 命令: `commands run test.full`(Windows —— 耗时口径见 testing/baseline.md「必须带区间」)
@@ -29,5 +29,5 @@
 - 提交前复验: `commands run test.full` → **2676 passed + 4 skipped / 0 failed**(认领链闭合)。
 - 旁证: `commands run kb.check` 主键纪律与认领链 OK; `commands run kb.index` 生成 20 个生成物。
 - 改动面(全部为文档, 无 src/ / tests/ 改动): `memory-bank/reports/26-10-06-0945-report-webui-column-alignment.html`(新增)
-  · `memory-bank/pitfalls/web-ui/header-cell-gutter.md`(新增) · `memory-bank/tasks/26-09-29-webui-column-alignment.md`(追加)
+  · `memory-bank/pitfalls/web-ui/header-cell-gutter.md`(新增) · `memory-bank/tasks/26-09-29-0242-webui-column-alignment.md`(追加)
   · `memory-bank/activeContext/26-10-06-0958-webui-column-alignment.md`(新增) · 各 `_index.md`(生成物重建)

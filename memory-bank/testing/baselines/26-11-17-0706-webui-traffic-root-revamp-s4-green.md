@@ -2,7 +2,7 @@
 
 > 摘要: traffic root revamp S4 修复轮全量基线(bench cov-skip 与覆盖率补测两阻断已修, 全绿)
 > 基线时间: 2026-11-17 07:06
-**Refs:** memory-bank/tasks/26-11-15-webui-traffic-root-revamp.md
+**Refs:** memory-bank/tasks/26-11-15-1145-webui-traffic-root-revamp.md
 
 ## 验收数字
 

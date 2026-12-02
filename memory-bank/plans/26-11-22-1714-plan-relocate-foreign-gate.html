@@ -10,7 +10,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-22-1714">
 <meta name="doc-updated" content="26-11-26-2347">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-22-backend-relocate-foreign-gate.md, memory-bank/issues/26-11-22-0906-feat-relocate-daemon-resume-no-log.html, memory-bank/issues/26-11-22-0905-bug-relocate-chain-gate-eq-false-dep-self-lock.html, memory-bank/issues/26-11-22-0905-bug-relocate-foreign-added-diff-race-miss.html, memory-bank/issues/26-11-22-0905-feat-relocate-foreign-accounted-skip-debug-log.html, memory-bank/issues/26-11-22-0905-question-relocate-confirm-probe-reask-three-step.html, memory-bank/issues/26-11-22-0905-refactor-relocate-armed-log-alias-kind-naming.html, memory-bank/issues/26-11-22-0604-refactor-content-root-of-duplicate-join-semantics.html">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-22-0603-backend-relocate-foreign-gate.md, memory-bank/issues/26-11-22-0906-feat-relocate-daemon-resume-no-log.html, memory-bank/issues/26-11-22-0905-bug-relocate-chain-gate-eq-false-dep-self-lock.html, memory-bank/issues/26-11-22-0905-bug-relocate-foreign-added-diff-race-miss.html, memory-bank/issues/26-11-22-0905-feat-relocate-foreign-accounted-skip-debug-log.html, memory-bank/issues/26-11-22-0905-question-relocate-confirm-probe-reask-three-step.html, memory-bank/issues/26-11-22-0905-refactor-relocate-armed-log-alias-kind-naming.html, memory-bank/issues/26-11-22-0604-refactor-content-root-of-duplicate-join-semantics.html">
 <style>
   :root {
     --bg: #10151a;
@@ -87,7 +87,7 @@
   <li>3 批全部 ship(每批独立 code-review + 提交, 批间互不阻塞);</li>
   <li>判定/游标/文案面全部单测钉住, 既有全量无回归;</li>
   <li>真机 S4 复验清单(§04 批3)五项通过(用户跑);</li>
-  <li>7 个 issue 翻转 Closed 并回填实际修法/验证方式/测试数字; 档案 26-11-22-backend-relocate-foreign-gate.md 追加 R3 修复轮节;</li>
+  <li>7 个 issue 翻转 Closed 并回填实际修法/验证方式/测试数字; 档案 26-11-22-0603-backend-relocate-foreign-gate.md 追加 R3 修复轮节;</li>
   <li>收尾按会话协议: test.full + 新基线切片(数字实测誊写)。</li>
 </ul>
 <h3>设计底线/不变量</h3>
@@ -157,7 +157,7 @@
 <h3>每批收尾与总收尾</h3>
 <ul>
   <li>每批: dev.fmt → test.quick → code-review skill → ship.commit(Review: trailer); 开工 flip 对应 issue → In Progress, 完成回填实际修法/验证/数字 → Closed(kb.status);</li>
-  <li>总收尾: 档案 26-11-22-backend-relocate-foreign-gate.md 追加 R3 修复轮节(含 D3 对 0434 D12 的修订留痕); 7 个 issue 全部翻转; pitfalls 评估(等值面「候选面命中即依赖对目录级不精判会自锁」是否立条); <code>commands run test.full</code> → <code>kb.new baseline</code>(数字实测誊写)。</li>
+  <li>总收尾: 档案 26-11-22-0603-backend-relocate-foreign-gate.md 追加 R3 修复轮节(含 D3 对 0434 D12 的修订留痕); 7 个 issue 全部翻转; pitfalls 评估(等值面「候选面命中即依赖对目录级不精判会自锁」是否立条); <code>commands run test.full</code> → <code>kb.new baseline</code>(数字实测誊写)。</li>
 </ul>
 
 <h2><span class="no">§05</span>待拍板清单</h2>

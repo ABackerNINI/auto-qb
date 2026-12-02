@@ -2,7 +2,7 @@
 
 > 摘要: 5,872 passed + 2 skipped —— kb.new 传参统一: 主键位置参数与 --topic 全族等价(issue 26-11-08-1131)
 > 基线时间: 2026-11-09 07:42
-**Refs:** memory-bank/tasks/26-11-09-memory-bank-kb-new-arg-unify.md
+**Refs:** memory-bank/tasks/26-11-09-0858-memory-bank-kb-new-arg-unify.md
 
 ## 验收数字
 

@@ -3,7 +3,7 @@
 > 摘要: HR 行键面收单点(测试侧常量)后全量基线
 > 基线时间: 2026-10-22 03:35
 
-**Refs:** memory-bank/tasks/26-10-22-test-hr-row-key-surface-dup.md
+**Refs:** memory-bank/tasks/26-10-22-0353-test-hr-row-key-surface-dup.md
 
 ## 验收数字
 

@@ -4,10 +4,10 @@
 > 数据 + 新增 `e2e/drawer-peers.spec.mjs`(双皮肤 @fast)。**pytest 侧零改动**(e2e spec 不被 pytest 收集,
 > 本次未新增任何 pytest 用例)⇒ 相对上基线 26-10-08-0157(2771+4)逐位持平; 覆盖增量在 e2e 轨道
 > (全量轮 +2 test)。
-> 档案: memory-bank/tasks/26-10-08-test-webui-peers-harness.md
+> 档案: memory-bank/tasks/26-10-08-0236-test-webui-peers-harness.md
 > 基线时间: 2026-10-08 02:23
 
-**Refs:** memory-bank/issues/26-10-07-2309-test-webui-peers-harness.html,memory-bank/tasks/26-10-08-test-webui-peers-harness.md
+**Refs:** memory-bank/issues/26-10-07-2309-test-webui-peers-harness.html,memory-bank/tasks/26-10-08-0236-test-webui-peers-harness.md
 
 ## test.full 实测
 

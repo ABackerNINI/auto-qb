@@ -7,7 +7,7 @@
 > [26-10-06-0958](26-10-06-0958-webui-column-alignment-header-offset.md) 的 2676 + 4 逐位持平 —— 实测一致。
 > 基线时间: 2026-10-06 10:22
 
-**Refs:** memory-bank/tasks/26-09-29-webui-column-alignment.md, memory-bank/activeContext/26-10-06-0958-webui-column-alignment.md
+**Refs:** memory-bank/tasks/26-09-29-0242-webui-column-alignment.md, memory-bank/activeContext/26-10-06-0958-webui-column-alignment.md
 
 - 分支: develop @ **c2e43cf9**(开工 `my-commit-flow.sync` 后; 工作树含本次文档改动未提交)
 - 命令: `commands run test.full`(Windows —— 耗时口径见 [../baseline.md](../baseline.md)「必须带区间」)
@@ -22,6 +22,6 @@
 - 改动面(全部为文档, 无 `src/` 与 `tests/` 改动):
   - `memory-bank/plans/26-10-06-1009-plan-webui-column-alignment.html`(新增, 专题 `webui-column-alignment`, doc-status Open)
   - `memory-bank/reports/26-10-06-0945-report-webui-column-alignment.html`(`doc-refs` 补本计划反向引用)
-  - `memory-bank/tasks/26-09-29-webui-column-alignment.md`(追加裁决 + 计划; 子任务 #8 待拍板→完成, #9 计划已出)
+  - `memory-bank/tasks/26-09-29-0242-webui-column-alignment.md`(追加裁决 + 计划; 子任务 #8 待拍板→完成, #9 计划已出)
   - `memory-bank/activeContext/26-10-06-0958-webui-column-alignment.md`(更新; 「待拍板」→「已定」)
   - `memory-bank/plans/_index.md`(生成物重建)

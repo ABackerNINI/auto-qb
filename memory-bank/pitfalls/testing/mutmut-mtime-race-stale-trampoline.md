@@ -3,7 +3,7 @@
 > 摘要: mutmut 3.8 跨轮增量 + 预置 src 的 mtime 竞态: 跳过 trampoline 生成致 forced-fail 假轮与 dump 全部无法重放(两形态)
 > 触发: mutmut run 换目标, cp src 进镜像, 镜像 mutants 旧副本, Unable to force test failures, 全 no tests 假判定, dump 重放失败, source_mtime, 无 trampoline 原件, mutate_file_contents, 跨轮增量复用 mutants
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ### mutmut 按 mtime 误判「变异已存/未变」: 跳过 trampoline 生成 → forced-fail 假轮 + 全 no-tests 假判定污染 stats, 或镜像 mutants/ 内目标文件被回写成无 trampoline 原件 → dump 重放全部失败
 

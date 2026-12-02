@@ -9,7 +9,7 @@
 - **消解明细**: `test_claim_chain_is_bidirectional` 红 → 并发会话在其档案删 `**Refs:**`(协议只校验**声明过**
   的件, 不声明即豁免)且各目标无声明 ⇒ 链绿; `test_web.py` 两条红/错 → db0993c(fs 长路径修复 + 139 行
   test_utils/test_web 增量)在途态所致, 提交后绿。
-- **⚠ 遗留(非守阵红, 但须入库)**: 并发会话的任务档案 `memory-bank/tasks/26-09-26-webui-long-path-open.md`
+- **⚠ 遗留(非守阵红, 但须入库)**: 并发会话的任务档案 `memory-bank/tasks/26-09-26-2043-webui-long-path-open.md`
   **未跟踪**(其提交只含 activeContext 切片 / 基线切片 / pitfalls / 代码)—— 磁盘存在所以本机守阵全绿,
   换 clone 即"档案消失"; 待下次提交随车入库。
 - **测试增量**: 本轮 0 条(纯文档轮); 套件总量较 1932 基线 +4 collected 为并发会话 test_utils/test_web 增量。

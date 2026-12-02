@@ -21,7 +21,7 @@
     引擎 `_kbOverlayBusy` 闸门放行分支。
   - `tests/test_web_shortcuts.py`: 新增 `test_shortcut_toggle_semantics`; 更新 3 处旧断言
     (`test_qb_traffic_shortcuts` ① / `test_help_overlay_wiring`)与 docstring「## 测试计划」清单。
-  - 回写 `memory-bank/tasks/26-09-28-webui-keyboard-shortcuts.md`(Status `Done` -> `In Progress`)、
+  - 回写 `memory-bank/tasks/26-09-28-0426-webui-keyboard-shortcuts.md`(Status `Done` -> `In Progress`)、
     `memory-bank/activeContext/26-10-09-1759-webui-shortcuts-toggle-suitability.md`。
 
 ## 对照判据(后续沿用)

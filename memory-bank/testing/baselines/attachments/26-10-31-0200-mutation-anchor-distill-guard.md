@@ -3,7 +3,7 @@
 > 摘要: 常驻锚 26-10-08-0642 蒸馏改版(移除逐轮台账/逐轮状态日志, 只留 §07 覆盖进度总表一张记录表)+ 新守阵 `check_mutation_anchor.py`(挂 kb.check + 提交闸门)+ `tests/test_memory_bank.py` 新增 3 条守阵测试, test.full 全绿
 > 基线时间: 2026-10-31 02:00
 
-**Refs:** memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html, memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/testing/baselines/26-10-31-0029-memory-bank-kb-nav-searchbox.md
+**Refs:** memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html, memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/testing/baselines/26-10-31-0029-memory-bank-kb-nav-searchbox.md
 
 ## 验收数字
 

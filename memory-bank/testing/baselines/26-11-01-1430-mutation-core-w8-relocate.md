@@ -2,7 +2,7 @@
 
 > 摘要: core 包 W8(R32, 计划 26-10-31-0128): 目标 2 文件 `**/core/modules/relocate_mod.py`(1,511 行)+ `**/core/modules/relocate_units.py`(932 行)· 池 6 文件 → 首轮(S2, 2 文件分跑 + 合并 glob 三跑补 meta) **4,185 变异 / 存活 1,521(mod 1,120 · 62.74% + units 401 · 65.99%, 零超时零 no tests)** → S3 三分类 **真洞 1,147(高 0 / 中 280 / 低 795 / 极低 72)/ 等价 372~374(块小结与表行直和 ±2 记账差, 同 R31 ±3 先例)** → S4-S5a 补 **50 守阵**(test_relocate_exec 37 + test_relocate_units 13, 红验 688/688 全红, commit af90d234 / bf7aaefe)+ 余量真洞 461 批量入池 2 件(26-11-01-1357, commit 64974759)→ **S6 同目标同池复跑(2 文件分跑): 杀 3,438 / 存活 747 / 超时 0 / no tests 0(82.15%)**, **新增存活 0**(逐 id 对差: 复跑 747 全部 ⊆ 首轮 1,521)。对差: 移出 774 = 红验清单兑现 673 + **连带杀 101(等价 46 + 真洞余量 54 + 记账差 1)**; 复跑存活构成闭合 = 红验covered存活 17(spawn 簇 14 因 Windows-only 守阵镜像 deselect + `_norm#16/17` 2 条 return 行 replace 变异 POSIX no-op 仅 Windows 可杀 + w5 等价改判 1)+ 余量存活 730。**零 `src/` 改动**(纯补测/入池[均先于本轮] + 文档)。
 > 基线时间: 2026-11-01 14:30
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -43,5 +43,5 @@
 | `tests/test_relocate_exec.py`(37 守阵)· `tests/test_relocate_units.py`(13 守阵) | S5/T15a-T15b 补测, commit bf7aaefe / af90d234(先于本轮 C3) |
 | `memory-bank/issues/26-11-01-1357-*.html`(2 件) | 余量批量入池, commit 64974759(先于本轮 C3) |
 | `memory-bank/testing/baselines/26-11-01-1430-mutation-core-w8-relocate.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R32 条目 + Summary/S 步表收口 W8 |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R32 条目 + Summary/S 步表收口 W8 |
 | `memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html` | §07 覆盖进度总表 core/ 行更新(W1–W8 口径)+ §03 core 行 W8 已做注记同步 |

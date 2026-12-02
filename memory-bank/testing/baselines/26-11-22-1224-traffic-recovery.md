@@ -2,7 +2,7 @@
 
 > 摘要: 6954 passed, 0 failed, 6 skipped —— 流量恢复(计划 26-11-21-1546)S6 收尾全量基线: 恢复换代+acc账本+raw保留窗落地(首跑红旗快照见补绿记录)
 > 基线时间: 2026-11-22 12:24
-**Refs:** memory-bank/tasks/26-11-21-backend-traffic-recovery.md
+**Refs:** memory-bank/tasks/26-11-21-1614-backend-traffic-recovery.md
 
 ## 验收数字
 

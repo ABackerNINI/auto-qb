@@ -2,7 +2,7 @@
 
 > 摘要: 推送时自动 rebase 吸收汇入 19 笔(relocate 收尾簇/kb.nav/cap 债务清理)+ 汇入 1dcf83b2(relocate_foreign 覆盖清偿)+1 后, 观察项修复批(dev.webui data_dir 钉 temp/S2 死逃生分支收紧/S20b 与 chart 注释如实)落地后的 develop 终态基线
 > 基线时间: 2026-11-22 22:52
-> 档案: memory-bank/tasks/26-11-22-webui-traffic-anchor-viewport.md
+> 档案: memory-bank/tasks/26-11-22-1612-webui-traffic-anchor-viewport.md
 
 ## 验收数字
 

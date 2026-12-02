@@ -7,7 +7,7 @@
 > 修复: 要求门只认「已做种非空 + 有要求」; 收起条件只留 `site_released`/`site_exempt`。
 > 现象属"上游修好后才被点亮" —— 判定从空变有值, 此前不可达的渲染分支第一次上线(见坑档)。
 > 基线时间: 2026-09-29 (develop @ be27f3d, 本次改动未提交)
-> 档案: tasks/26-09-29-webui-hr-duration-req.md
+> 档案: tasks/26-09-29-1931-webui-hr-duration-req.md
 
 - test.full: **1747 passed / 4 skipped**, TOTAL **91%**(12,430 语句 / 1,000 未覆盖 / 4,178 分支 /
   410 partial), 耗时 ~30s。

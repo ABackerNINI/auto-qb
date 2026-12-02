@@ -2,7 +2,7 @@
 
 > 摘要: webui-traffic-anchor-viewport 分支 rebase 合入本地 develop(a301314c)后的合流态基线, 含接缝终审修复; 分支五笔(重构/交接/收口/冒烟/回写)+接缝修复共六笔保线性
 > 基线时间: 2026-11-22 22:11
-> 档案: memory-bank/tasks/26-11-22-webui-traffic-anchor-viewport.md
+> 档案: memory-bank/tasks/26-11-22-1612-webui-traffic-anchor-viewport.md
 
 ## 验收数字
 

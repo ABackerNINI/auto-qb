@@ -1,10 +1,10 @@
 # 2845 —— 键盘滚动跟随可见带: 首个/末个种子不再只显示一半
 
 > 摘要: 修「WEBUI 键盘移动光标到第一个/最后一个种子只显示一半」的收尾基线。滚动跟随的上下边界各漏一层随正文滚动的 chrome: 上界只取顶栏高 `_headH`, 漏了吸在顶栏下缘的吸顶列头 `.group-head`; 下界只取 `window.innerHeight`, 漏了底部固定状态栏 `.statusbar`。修法 = 上下各收单点 `_kbViewTop()`(顶栏 + 列头自身高) / `_kbViewBottom()`(补状态栏让位, 与停靠面板取更紧者), `_kbScrollRowIntoView`(渲染行 + 窗口化两路)与 `_kbViewportRow` 三处消费全改走单点。守阵: 新增静态 `test_kb_view_band_single_points` + 新 e2e `e2e/kbd-scroll-band.spec.mjs`(双皮肤 Home/End, @fast), 均红验(退回 HEAD 版双皮肤转红)。
-> 档案: memory-bank/tasks/26-10-09-webui-kbd-scroll-band.md
+> 档案: memory-bank/tasks/26-10-09-1345-webui-kbd-scroll-band.md
 > 基线时间: 2026-10-09 13:39
 
-**Refs:** memory-bank/tasks/26-10-09-webui-kbd-scroll-band.md
+**Refs:** memory-bank/tasks/26-10-09-1345-webui-kbd-scroll-band.md
 
 ## test.full 实测
 

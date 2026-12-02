@@ -1,6 +1,6 @@
 # 3146 —— WEBUI 名称列后"随机阴影"移除(首列吸左边界落影整条删除)
 
-**Refs:** memory-bank/tasks/26-10-11-webui-frozen-col-boundary.md,memory-bank/pitfalls/web-ui/frozen-column.md
+**Refs:** memory-bank/tasks/26-10-11-0409-webui-frozen-col-boundary.md,memory-bank/pitfalls/web-ui/frozen-column.md
 
 > 摘要: 用户报「WEBUI 名称列后随机出现阴影, 移除阴影」并附截图, 自注「可能是上次修右滑名称遮挡问题时引入的, 或者新表格引擎引起的」。取证(截图逐行测像素 + 桩服务真浏览器复现)确认**是 2026-10-11 那条边界提示里的右缘落影**(`16px 0 14px -10px rgba(0,0,0,.55)`), **不是**新表格引擎引起: 落影的可见度是**首格高度的函数** —— `spread: -10px` 先从首格四周内缩 10px 再 `blur: 14px`, 常态行首格仅 22px 高 ⇒ 落影矩形塌成 2px、只剩模糊尾巴(近不可见, 实测该列最暗处只比行底低 Δ≈2.0/255); 站点/标签多 chip 格换行把行撑高时首格 46px+ ⇒ 落影矩形 26px+ 完整显形(Δ≈13.7/255)。同一"横滚"状态逐行深浅差 7 倍, 只在"刚好被撑高的那几行"冒黑块 —— 正是用户描述的"随机"。修 = 三皮肤 `css/views.css` 删掉落影, 只留与高度无关的发丝线(`inset -1px 0 0 var(--border)`); 守阵 `test_frontend_frozen_column_boundary_wiring` 由"必须有落影成分"翻成"**不得**有 `rgba(0, 0, 0`"(红验: 注入回潮即红 / 还原即绿)。机理入坑档 `pitfalls/web-ui/frozen-column.md` 第④b条。
 > 基线时间: 2026-10-12 18:33

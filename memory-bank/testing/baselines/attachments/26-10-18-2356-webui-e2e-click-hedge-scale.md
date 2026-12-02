@@ -24,5 +24,5 @@ TOTAL                                                18691    306   6338    208 
 - `e2e/multiselect-shows.spec.mjs` 文件头新增「第二形态」归因段(高行居中 ⇒ 落点出视口)。
 - `memory-bank/pitfalls/testing/smoke.md` 新增条目「行高于视口时 scrollIntoView(center) 把落点推出视口」+ 三行头触发词补新词。
 - `memory-bank/issues/26-10-18-2226-test-click-hedge-shows-scale-3000.html` 置 Done(复验 / 根因 / 实际修法 / 改道说明 / 测试数字)。
-- 新建: 本切片 + 任务档案 `memory-bank/tasks/26-10-18-webui-e2e-click-hedge-scale.md`。
+- 新建: 本切片 + 任务档案 `memory-bank/tasks/26-10-18-0016-webui-e2e-click-hedge-scale.md`。
 - 排障脚本 `tmp-analysis/clickrow-probe.mjs` / `clickrow-probe2.mjs`(仪器化几何探针)—— 该目录已在 `.gitignore:84`, 不进提交。

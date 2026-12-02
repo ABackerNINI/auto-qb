@@ -3,7 +3,7 @@
 > 摘要: 读 uPlot x 轴刻位(tick 位置)时 `u.axes[0].splits` **不是数组**, 是生成刻位的函数(vendor 1.6.32: 绘制时 `t._splits = t.splits(...)` 回填); 拿它当数组用得到的是函数对象本身(长度/下标全错或 typeof 直接炸), 真·刻位数组在 `u.axes[0]._splits`(每次绘制回填的网格/轴标同源真值)。读 `._splits` 只读运行态回填值, 不碰生产内部, e2e 可用。
 > 触发: uPlot axes, splits, _splits, 刻位真值, tick 位置, split 集, 网格刻度, 生成器函数, vendor 1.6.32, 轴标断言, split 数恒定
 
-**Refs:** memory-bank/plans/26-11-14-1313-plan-webui-traffic-beat-fidelity.html, memory-bank/tasks/26-11-15-webui-traffic-beat-fidelity.md
+**Refs:** memory-bank/plans/26-11-14-1313-plan-webui-traffic-beat-fidelity.html, memory-bank/tasks/26-11-15-0516-webui-traffic-beat-fidelity.md
 
 ### 「split 数/首刻位」断言读 `._splits`, 别读 `.splits`
 

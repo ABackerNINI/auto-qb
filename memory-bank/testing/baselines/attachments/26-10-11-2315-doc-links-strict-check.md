@@ -3,7 +3,7 @@
 > 摘要: 档案 `26-10-11-doc-links-strict-check` 执行轮(CI 单条红 → 判据收紧 → 容器代理透传)。①坏链 `[history](...)` 改回准确字面量并裹行内代码; ②`check_doc_links.link_exists` 改**组件级 `listdir` 精确比对**(区分大小写 + 拒绝结尾点/空格组件名), 新增守阵 `test_doc_links_rejects_windows_normalized_targets`(红验: 旧判据下只报出 3 条中的 1 条); ③`linux_ci.py` 加**代理自动透传**(回环主机改写 `host.docker.internal` + `--add-host` + `no_proxy` 恒并入回环)与守阵 `.commands/test/scripts/test_linux_ci.py`; ④坑与取证写进 `pitfalls/testing/patching.md`(⑥ 新节 + 判别法四类升五类 + 容器网络两坑)。**两侧都重测**(Windows 与容器 Linux, 见下两段)。
 > 基线时间: 2026-10-11 23:15
 
-**Refs:** memory-bank/tasks/26-10-11-doc-links-strict-check.md
+**Refs:** memory-bank/tasks/26-10-11-2332-doc-links-strict-check.md
 
 ## test.full 实测
 

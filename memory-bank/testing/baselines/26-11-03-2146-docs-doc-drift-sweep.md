@@ -2,7 +2,7 @@
 
 > 摘要: 文档漂移 7 条（评审计划 0557 + 端口口径）修复收尾，零源码改动全量基线
 > 基线时间: 2026-11-03 21:46
-**Refs:** memory-bank/tasks/26-11-03-docs-doc-drift-sweep.md, memory-bank/plans/26-11-03-0557-plan-full-code-review-3.html
+**Refs:** memory-bank/tasks/26-11-03-2154-docs-doc-drift-sweep.md, memory-bank/plans/26-11-03-0557-plan-full-code-review-3.html
 
 ## 验收数字
 

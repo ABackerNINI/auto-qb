@@ -3,7 +3,7 @@
 > 摘要: 真机 relocate 收尾实验: daemon 全机名册判据遇生产实例在跑, 离线窗永不开(测试接缝旁路需授权)
 > 触发: 收尾窗, 离线窗, daemon 开窗, 全机名册, _spawn_daemon, 测试接缝, relocate 真机, 生产实例在跑, 旁路授权
 
-**Refs:** memory-bank/tasks/26-11-10-backend-relocate-relpath-finalize.md, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md
+**Refs:** memory-bank/tasks/26-11-10-0134-backend-relocate-relpath-finalize.md, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md
 
 ## 本篇只回答
 

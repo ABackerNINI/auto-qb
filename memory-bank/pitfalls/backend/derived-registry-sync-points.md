@@ -2,7 +2,7 @@
 
 > 摘要: 给 store 加新的派生登记(relocating/resuming 这类纯内存并集)时, 重算挂点若只选在「job 变更的重算漏斗」(_set_job → _sync_relocating), 而账面存在**刻意不走漏斗**的落账单点(_note_resume_state/_note_tag_state 同款: 终态 job 的账面变更不该触发标签镜像重入/反复后移 updated_at), 挂账瞬间登记不更新 ⇒ 消费方(fuse 让路/拦截)窗口错位一拍; 重算必须双挂点: 漏斗末尾兜底 + 绕道落账点直呼, 两点共享同一个全量重算实现。
 > 触发: 新增 store 登记, 派生登记, 重算挂点, 漏斗, _set_job, _sync_relocating, _note_resume_state, _note_tag_state, 不走 _set_job, 登记滞后, 让路窗口, resume_pending, resuming_hashes, relocating_hashes
-**Refs:** memory-bank/tasks/26-11-15-backend-relocate-resume-confirm.md
+**Refs:** memory-bank/tasks/26-11-15-0446-backend-relocate-resume-confirm.md
 
 ### 「重算挂进漏斗一处就全覆盖」在存在绕道写入路径时不成立
 

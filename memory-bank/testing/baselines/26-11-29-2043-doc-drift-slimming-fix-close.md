@@ -2,7 +2,7 @@
 
 > 摘要: doc-drift-slimming-fix 收尾: issue 2317 五批修完+doc.links 扩围(Linux testbed)
 > 基线时间: 2026-11-29 20:43
-> 档案: memory-bank/tasks/26-11-29-docs-doc-drift-slimming-fix.md
+> 档案: memory-bank/tasks/26-11-29-2112-docs-doc-drift-slimming-fix.md
 
 ## 验收数字
 

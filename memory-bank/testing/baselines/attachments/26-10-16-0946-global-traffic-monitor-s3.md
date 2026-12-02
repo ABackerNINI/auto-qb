@@ -24,4 +24,4 @@
 - `README.md` / `src/gtm/__init__.py`: 控制面端点表 + 运行说明 + 进度注记(S3 落地)
 - 坑档: `pitfalls/testing/redverify-anchor-lineendings.md` 复发+1 + 形态十一(红验脚本解释器漂移致假红: 系统 python 无 pytest -> rc!=0 被按"守阵杀变异"判 KILLED; 处置=钉死目标 venv 解释器 + 突变循环前先跑无变异基线)
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md

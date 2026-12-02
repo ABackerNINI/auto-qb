@@ -51,7 +51,7 @@
 > 前缀 / "同一路径两种写法" / 打开层 Shell PIDL / `shutil.rmtree` 前缀, 四处坑 + 复发记录。
 > 一句话底线不变: 磁盘文件检查走 `add_long_path_prefix_for_win`(`\\?\` 前缀), **新文件访问走同一工具**。
 
-NTFS 稀疏文件条目(只有 `FSCTL_SET_SPARSE` → `SetEndOfFile` 才是稀疏的)已外迁: [attachments/26-11-08-platform-fs-sparse-file.md](attachments/26-11-08-platform-fs-sparse-file.md)(26-11-08 cap 清零)。
+NTFS 稀疏文件条目(只有 `FSCTL_SET_SPARSE` → `SetEndOfFile` 才是稀疏的)已外迁: [attachments/26-11-08-1954-platform-fs-sparse-file.md](attachments/26-11-08-1954-platform-fs-sparse-file.md)(26-11-08 cap 清零)。
 
 ### 本机"删除拦截层"只在 D 盘生效, 且 R 盘无回收站
 
@@ -95,7 +95,7 @@ NTFS 稀疏文件条目(只有 `FSCTL_SET_SPARSE` → `SetEndOfFile` 才是稀�
 - **处置**: 行尾事实一律用 python bytes 层 (`read_bytes().count(b"\r\n")`), 不信
   grep 计数; 杀 Windows 进程先拿到真 Windows pid。
 
-> 已外迁: POSIX 目录 st_nlink 恒 ≥2 / Windows=1，「拿目录当代表文件」的探测只在 Linux 炸 → [attachments/26-11-22-platform-fs-nlink-dir-probe.md](attachments/26-11-22-platform-fs-nlink-dir-probe.md)(26-11-22 cap 清零)
+> 已外迁: POSIX 目录 st_nlink 恒 ≥2 / Windows=1，「拿目录当代表文件」的探测只在 Linux 炸 → [attachments/26-11-22-1622-platform-fs-nlink-dir-probe.md](attachments/26-11-22-1622-platform-fs-nlink-dir-probe.md)(26-11-22 cap 清零)
 ### 跨平台分派函数别按「本机那支」写用例
 
 - **触发**: 被测函数内部按 `os.name` / `/proc` 分派(如 `tools/recycle_daemon._qb_process_names`(原 `finalize_watch`, 该文件已删): `nt` → tasklist,
@@ -131,4 +131,4 @@ NTFS 稀疏文件条目(只有 `FSCTL_SET_SPARSE` → `SetEndOfFile` 才是稀�
   `ntpath.isabs`(本次变更未波及, 语义稳定), 根锚定 `/x`、`\x` 交纯字符串判定 `p[:1] in ("/", "\\")`
   (与解释器版本无关); 实测核对面: 8 类形态(相对/盘符相对/POSIX 根锚定/反斜杠根锚定/盘符正反斜杠/UNC 两种写法)。
 
-**Refs:** memory-bank/tasks/26-10-16-backend-global-traffic-monitor.md, memory-bank/testing/baselines/26-10-16-0855-global-traffic-monitor-s2.md
+**Refs:** memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md, memory-bank/testing/baselines/26-10-16-0855-global-traffic-monitor-s2.md

@@ -2,7 +2,7 @@
 
 > 摘要: QbManager 构造单点扩参数 + 86 处内联装配回收 + AST 守阵后全量基线
 > 基线时间: 2026-10-22 04:08
-**Refs:** memory-bank/tasks/26-10-22-test-manager-builder-params-dup.md
+**Refs:** memory-bank/tasks/26-10-22-0415-test-manager-builder-params-dup.md
 
 ## 验收数字
 

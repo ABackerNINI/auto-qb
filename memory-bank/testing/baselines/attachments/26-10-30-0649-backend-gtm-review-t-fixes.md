@@ -1,6 +1,6 @@
 # 4155 passed + 2 skipped(根) —— gtm 批T 三缺陷收口后全量
 
-> 摘要: gtm 批T 三缺陷(T-01 config 写锁 / T-02 http_host 回环约束 / T-03 day_rolled 方向检查, issue 26-10-30-0624 三条)收口后全量基线; 档案 memory-bank/tasks/26-10-30-backend-gtm-review-t-fixes.md
+> 摘要: gtm 批T 三缺陷(T-01 config 写锁 / T-02 http_host 回环约束 / T-03 day_rolled 方向检查, issue 26-10-30-0624 三条)收口后全量基线; 档案 memory-bank/tasks/26-10-30-0724-backend-gtm-review-t-fixes.md
 > 基线时间: 2026-10-30 06:49
 
 ## 验收数字

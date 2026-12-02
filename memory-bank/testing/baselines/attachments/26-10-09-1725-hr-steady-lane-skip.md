@@ -15,7 +15,7 @@
 - **收集面未变**: 本会话**零 `src/` 与 `tests/` 改动**; 会话开工 `my-commit-flow.sync` 从
   `df9bf989` 快进到 `7f263d62` 的提交只动 `webui` 与 `memory-bank`, 未触及测试收集面。
 - 增量明细(本轮真正新增): `memory-bank/reports/26-10-09-1725-report-hr-steady-lane-skip.html`;
-  回写 `memory-bank/tasks/26-10-09-backend-hr-steady-lane-skip.md`、
+  回写 `memory-bank/tasks/26-10-09-1800-backend-hr-steady-lane-skip.md`、
   `memory-bank/activeContext/26-10-09-1725-hr-steady-lane-skip.md`;
   重建 `memory-bank/reports/_index.md` / `memory-bank/tasks/_index.md`。
 

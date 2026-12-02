@@ -1,6 +1,6 @@
 # 3164 —— 流量启动恢复改为按需读取口径(读集下界 = agg 水位所在日, W1+W2 实施)
 
-**Refs:** memory-bank/plans/26-10-12-2010-plan-webui-traffic-startup-recovery-on-demand.html,memory-bank/tasks/26-10-12-webui-traffic-startup-recovery-on-demand.md,memory-bank/issues/26-10-12-2104-docs-traffic-rollup-window-docstring-drift.html,memory-bank/activeContext/26-10-12-2017-webui-traffic-startup-recovery-on-demand.md
+**Refs:** memory-bank/plans/26-10-12-2010-plan-webui-traffic-startup-recovery-on-demand.html,memory-bank/tasks/26-10-12-2020-webui-traffic-startup-recovery-on-demand.md,memory-bank/issues/26-10-12-2104-docs-traffic-rollup-window-docstring-drift.html,memory-bank/activeContext/26-10-12-2017-webui-traffic-startup-recovery-on-demand.md
 
 > 摘要: 实施计划 26-10-12-2010: `_recover_series` 读集下界 `now - rollup_window` → `v4_day_epoch(wm_hour)`(agg 水位所在日), 常态 1 个天文件、跨日界至多 2 个, 与 24h 流量图读侧同阶; `agg.dat` 仍按系列照读(D4); agg 无可用水位时退回保留窗全量兜底 + INFO(D5 诚实兜底)。保留口径 `rollup_window: 1000000D` 不动。新增埋点: 恢复起止 INFO + `recovery_reads`/`recovery_stats` 计数属性(机检「读集有界」)。新增守阵 17 个(读集有界 / fallback 不烂 / 埋点行 / 读侧契约 13 档逐档机检 / 前端轮询门控), 注入红验通过(下界改回 `now - window` ⇒ 读集守阵红, 还原即绿)。
 > 基线时间: 2026-10-12 21:04

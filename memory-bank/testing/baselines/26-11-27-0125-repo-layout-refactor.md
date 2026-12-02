@@ -2,7 +2,7 @@
 
 > 摘要: 仓库目录结构重构落地后的全量基线
 > 基线时间: 2026-11-27 01:25
-> 档案: memory-bank/tasks/26-11-26-dev-repo-layout-refactor.md
+> 档案: memory-bank/tasks/26-11-26-0633-dev-repo-layout-refactor.md
 
 ## 验收数字
 

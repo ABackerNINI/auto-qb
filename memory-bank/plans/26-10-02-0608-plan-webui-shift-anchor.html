@@ -92,7 +92,7 @@
     <p class="lede">现象：<strong>Shift 连选的「起点」与键鼠光标各说各话</strong> —— 鼠标点过第 5 行、按 <kbd>Shift</kbd>+<kbd>↓</kbd>，选中的却是从<strong>列表第一行</strong>到第 6 行的整段；点第 5 行再 <kbd>Shift</kbd>+点击第 20 行，同样从表头开始选。本计划在报告 <a href="../reports/26-09-30-1806-report-webui-keymouse-cohesion.html">26-09-30-1806</a>（方案 B 已落地：点击落光标 + 视口就近回落）的基础上，把<strong>选择起点（anchor）</strong>也纳入键鼠统一模型。<strong>本计划已按方案 B 实施完成（W1–W5 全落地，2026-10-02 06:35）</strong>，正文保留出件时的取证与决策口径。</p>
     <p class="meta"><b>Status:</b> Done（方案 B 已实施）　<b>Added:</b> 2026-10-02 06:08　<b>Updated:</b> 2026-10-02 06:35<br>
     <b>Topic:</b> webui-keyboard-shortcuts　<b>代码事实核对截至:</b> develop @ 2359a3d1(2026-10-02)　<b>实施基线:</b> eae2aede<br>
-    <b>前置件:</b> <a href="../reports/26-09-30-1806-report-webui-keymouse-cohesion.html">报告 26-09-30-1806(方案 B 调研)</a> · <a href="../plans/26-09-28-0354-plan-webui-keyboard-shortcuts.html">计划 26-09-28-0354(快捷键全波)</a> · <a href="../tasks/26-09-28-webui-keyboard-shortcuts.md">档案 26-09-28</a></p>
+    <b>前置件:</b> <a href="../reports/26-09-30-1806-report-webui-keymouse-cohesion.html">报告 26-09-30-1806(方案 B 调研)</a> · <a href="../plans/26-09-28-0354-plan-webui-keyboard-shortcuts.html">计划 26-09-28-0354(快捷键全波)</a> · <a href="../tasks/26-09-28-0426-webui-keyboard-shortcuts.md">档案 26-09-28</a></p>
   </div>
 </header>
 
@@ -392,7 +392,7 @@ _selSetAnchor(kind, id)  // 按 kind 写对应 selAnchor* 字段(单点落起点
 <h2 id="s11">11 · 引用</h2>
 <ul class="src">
   <li>本项目报告：<a href="../reports/26-09-30-1806-report-webui-keymouse-cohesion.html">26-09-30-1806 WEBUI 列表键鼠交互割裂 · 业界成熟方案调研与推荐</a>（§4.4 桌面文件管理器「点击设 selection mark / anchor」；§5 六条法则对照）。</li>
-  <li>本项目计划：<a href="../plans/26-09-28-0354-plan-webui-keyboard-shortcuts.html">26-09-28-0354 WEB UI 键盘快捷键（W1–W7 全波）</a>；档案 <a href="../tasks/26-09-28-webui-keyboard-shortcuts.md">tasks/26-09-28-webui-keyboard-shortcuts.md</a>。</li>
+  <li>本项目计划：<a href="../plans/26-09-28-0354-plan-webui-keyboard-shortcuts.html">26-09-28-0354 WEB UI 键盘快捷键（W1–W7 全波）</a>；档案 <a href="../tasks/26-09-28-0426-webui-keyboard-shortcuts.md">tasks/26-09-28-0426-webui-keyboard-shortcuts.md</a>。</li>
   <li>Plan B 提交：<code>9c68cce9</code>（点击落光标 + 无光标回落改视口就近）；基线 <code>testing/baselines/26-09-30-1953-webui-keymouse-planb.md</code>。</li>
   <li>业界：Windows <a href="https://learn.microsoft.com/en-us/windows/win32/controls/lvm-setselectionmark">LVM_SETSELECTIONMARK</a> · <a href="https://support.apple.com/en-us/102650">Apple 键盘快捷键</a> · WAI-ARIA APG <a href="https://www.w3.org/WAI/ARIA/apg/patterns/listbox/">Listbox Pattern</a>。</li>
 </ul>

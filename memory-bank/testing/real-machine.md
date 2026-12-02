@@ -71,11 +71,11 @@ qB 5.2 API 差异已封装在 `lib/qb.py`; 诊断入口 `tests/real/tools/diag_l
 
 ### 2.7 分片陷阱速查(造法细节看用例 docstring 与切片计划)
 
-→ RM02-RM09 与跨卷小容量前置的逐条速查已外迁: [attachments/26-11-08-real-machine-slice-traps.md](attachments/26-11-08-real-machine-slice-traps.md)(26-11-08 cap 清零)。
+→ RM02-RM09 与跨卷小容量前置的逐条速查已外迁: [attachments/26-11-08-1954-real-machine-slice-traps.md](attachments/26-11-08-1954-real-machine-slice-traps.md)(26-11-08 cap 清零)。
 
 ## 03 种子层: L0/L1/L2
 
-> 已外迁: L0/L1/L2 种子层构造、可测范围与两条铁律 → [attachments/26-11-22-real-machine-seed-layers.md](attachments/26-11-22-real-machine-seed-layers.md)(26-11-22 cap 清零)
+> 已外迁: L0/L1/L2 种子层构造、可测范围与两条铁律 → [attachments/26-11-22-1630-real-machine-seed-layers.md](attachments/26-11-22-1630-real-machine-seed-layers.md)(26-11-22 cap 清零)
 
 ## 04 切片表
 

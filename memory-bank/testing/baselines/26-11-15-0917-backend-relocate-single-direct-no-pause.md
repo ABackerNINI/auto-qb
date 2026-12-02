@@ -2,7 +2,7 @@
 
 > 摘要: relocate 单成员 direct 免暂停批全量基线
 > 基线时间: 2026-11-15 09:17
-**Refs:** memory-bank/tasks/26-11-14-backend-relocate-single-direct-no-pause.md
+**Refs:** memory-bank/tasks/26-11-14-1851-backend-relocate-single-direct-no-pause.md
 
 ## 验收数字
 

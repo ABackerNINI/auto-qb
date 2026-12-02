@@ -10,7 +10,7 @@
 <meta name="doc-status" content="Open">
 <meta name="doc-added" content="26-11-17-0636">
 <meta name="doc-updated" content="26-11-19-0603">
-<meta name="doc-refs" content="memory-bank/plans/26-11-15-2340-plan-relocate-refactor.html, memory-bank/plans/26-11-13-0448-plan-relocate-form-aware-gates.html, memory-bank/tasks/26-11-15-backend-relocate-refactor.md, memory-bank/issues/26-10-31-0641-test-real-machine-test-standing.html, memory-bank/issues/26-11-07-0528-question-relocate-supersede-cancel-semantics.html, memory-bank/issues/26-11-10-0326-feat-relocate-terminal-jobs-no-exit.html, memory-bank/issues/26-11-13-0535-bug-relocate-ancestor-savepath-blindspot.html, memory-bank/issues/26-11-13-0711-bug-relocate-direct-form-deep-add-hole.html, memory-bank/issues/26-11-05-0420-bug-relocate-zero-move.html, memory-bank/issues/26-11-14-0401-bug-relocate-absence-offline-deletion-hole.html, memory-bank/testing/real-machine.md, memory-bank/testing/real-baselines/26-11-14-0635-real-relocate-form-gates-p4.md, memory-bank/testing/real-baselines/26-11-12-0229-real-relocate-bt-backup-retest.md, memory-bank/testing/real-baselines/26-11-11-0042-real-RM04-21.md">
+<meta name="doc-refs" content="memory-bank/plans/26-11-15-2340-plan-relocate-refactor.html, memory-bank/plans/26-11-13-0448-plan-relocate-form-aware-gates.html, memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md, memory-bank/issues/26-10-31-0641-test-real-machine-test-standing.html, memory-bank/issues/26-11-07-0528-question-relocate-supersede-cancel-semantics.html, memory-bank/issues/26-11-10-0326-feat-relocate-terminal-jobs-no-exit.html, memory-bank/issues/26-11-13-0535-bug-relocate-ancestor-savepath-blindspot.html, memory-bank/issues/26-11-13-0711-bug-relocate-direct-form-deep-add-hole.html, memory-bank/issues/26-11-05-0420-bug-relocate-zero-move.html, memory-bank/issues/26-11-14-0401-bug-relocate-absence-offline-deletion-hole.html, memory-bank/testing/real-machine.md, memory-bank/testing/real-baselines/26-11-14-0635-real-relocate-form-gates-p4.md, memory-bank/testing/real-baselines/26-11-12-0229-real-relocate-bt-backup-retest.md, memory-bank/testing/real-baselines/26-11-11-0042-real-RM04-21.md">
 <style>
   :root {
     --bg: #10151a;
@@ -78,7 +78,7 @@
 </div>
 
 <h2><span class="no">§01</span>目标与设计原则</h2>
-<p><b>做到什么程度算成</b>: ①现有 RM04 用例 21 条(RM04-01~21)在重构后 HEAD 上全量复跑, 三态记账(PASS/FAIL/BLOCKED); ②acc1-acc4 四项验收(任务档案 26-11-15-backend-relocate-refactor.md R1 段 + plan 26-11-15-2340 §03.6 本批状态列, 现存单点; 当时的 scratch 证据目录 <code>tmp-analysis/acc-reloc-single/</code> 已清理, 证据面以档案+用例卡为准)沉淀为耐久真机用例并首跑 PASS; ③E1-E9 矩阵(plan 26-11-13-0448 §04-P4)按 D1 拍板(2026-11-17)<b>全沉淀为耐久真机用例</b>(与 RM04-22~27 合并去重后为 7 条新增, 见 §03.2), 逐条首跑 PASS; ④0420/0401 两条欠账 issue 完成真机复验取证; ⑤测试全过后按 §06 映射表翻灯关联 issue。全量口径由用户拍板, 不做抽样。</p>
+<p><b>做到什么程度算成</b>: ①现有 RM04 用例 21 条(RM04-01~21)在重构后 HEAD 上全量复跑, 三态记账(PASS/FAIL/BLOCKED); ②acc1-acc4 四项验收(任务档案 26-11-15-0013-backend-relocate-refactor.md R1 段 + plan 26-11-15-2340 §03.6 本批状态列, 现存单点; 当时的 scratch 证据目录 <code>tmp-analysis/acc-reloc-single/</code> 已清理, 证据面以档案+用例卡为准)沉淀为耐久真机用例并首跑 PASS; ③E1-E9 矩阵(plan 26-11-13-0448 §04-P4)按 D1 拍板(2026-11-17)<b>全沉淀为耐久真机用例</b>(与 RM04-22~27 合并去重后为 7 条新增, 见 §03.2), 逐条首跑 PASS; ④0420/0401 两条欠账 issue 完成真机复验取证; ⑤测试全过后按 §06 映射表翻灯关联 issue。全量口径由用户拍板, 不做抽样。</p>
 <p><b>设计底线</b>(违反即停):</p>
 <ul>
   <li><b>生产零触碰</b>: 生产 qB(16585/26586/webui 38080/38081)与仓库根 <code>config.yml</code> 绝对不碰; 只连白名单双环境 36595/36596 或 56589/56590, 配置由 <code>tests-real/lib/app.py</code> 的 <code>write_config()</code> 渲染派生(case 目录内, data_dir 落 case)。</li>

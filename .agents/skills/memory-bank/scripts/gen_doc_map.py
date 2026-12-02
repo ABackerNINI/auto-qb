@@ -61,7 +61,8 @@ TASK_TITLE_RE = re.compile(r"^#\s+(\S+)\s*[—-]\s*(.+?)\s*$", re.MULTILINE)
 TASK_TOPICS_RE = re.compile(r"^\*\*Topics:\*\*\s*(.+)$", re.MULTILINE)
 TASK_STATUS_RE = re.compile(r"\*\*Status:\*\*\s*(In Progress|Open|Done|Dropped)")
 KEBAB_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-TASK_UPDATED_RE = re.compile(r"\*\*Updated:\*\*\s*(\d{4}-\d{2}-\d{2})")
+# 26-12-03 D12: Updated 统一到 `YYYY-MM-DD HH:MM` —— 截到分, 否则认领链 stamp 精度回退。
+TASK_UPDATED_RE = re.compile(r"\*\*Updated:\*\*\s*(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?)")
 STAMP_RE = re.compile(r"^(\d\d-\d\d-\d\d)-(\d{4})-")
 HTML_REFS_RE = re.compile(r'<meta name="doc-refs" content="([^"]*)">')
 # `\s*` 会跨行: 空 **Refs:** 行(旧模板默认形态)后随的下一行标题被吞成 ref, 认领链机检误红

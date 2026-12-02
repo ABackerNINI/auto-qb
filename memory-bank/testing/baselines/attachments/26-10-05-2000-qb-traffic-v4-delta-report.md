@@ -5,7 +5,7 @@
 > **本轮零 src/tests 改动**, 测试数字与上基线持平。
 > 基线时间: 2026-10-05 20:00
 
-**Refs:** memory-bank/tasks/26-10-05-backend-qb-traffic-v4-delta.md
+**Refs:** memory-bank/tasks/26-10-05-2001-backend-qb-traffic-v4-delta.md
 
 - 分支: develop @ 80f48bc7 + 工作区改动(未提交, 等用户提交指令)
 - 命令: `commands run test.full`(Windows)

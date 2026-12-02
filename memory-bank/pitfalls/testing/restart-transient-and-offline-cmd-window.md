@@ -2,7 +2,7 @@
 
 > 摘要: 重启后合并与 VERIFY 同拍: 账面 rewritten 毫秒瞬态轮询不可观测 + 下线窗命令回执被重连 connect 阻塞 ~29s/次
 > 触发: 账面 rewritten, rewritten 瞬态, 相位瞬态, 轮询不可观测, 合并同拍, ACT_VERIFY 同拍, 下线窗回执, cmd_post_and_wait 超时, 回执 30s 未落, urllib3 重试, connect 阻塞, 断连稳态, 重启瞬态, D13, 镜像合并, wait rewritten 超时
-**Refs:** memory-bank/testing/real-baselines/26-11-19-0102-real-rm04-sliceE.md, memory-bank/tasks/26-11-15-backend-relocate-refactor.md, memory-bank/pitfalls/testing/state-file-lag-and-journal-absence.md
+**Refs:** memory-bank/testing/real-baselines/26-11-19-0102-real-rm04-sliceE.md, memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md, memory-bank/pitfalls/testing/state-file-lag-and-journal-absence.md
 
 ## 本篇只回答
 

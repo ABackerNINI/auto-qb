@@ -2,7 +2,7 @@
 
 > 摘要: 真绑定生命周期用例用 `_free_port()` 探空闲端口当候选表基底, 再连号持段(全占断言要 3 位全空/顺延断言钉精确端口)—— 「探测时空闲 ⇒ 真 bind 时被占」的 TOCTOU 窗在 `-n 8` 并行下关不掉: 另一 worker 同窗选中同段(或其子集), 断言精确端口的用例偶发判红, 单跑/复跑恒绿。计划 26-11-05-0808 实施期 T3/T5/T6/T8c 四轮全量各中一次(`tests/unit/test_hr_discovery.py` 生命周期组), 四次均单跑复绿, 零代码缺陷。
 > 触发: 写真绑定用例, _free_port, 动态端口, 并行偶发红, TOCTOU, 端口被占, xdist 端口冲突, 连号候选表, 全占断言, 单跑恒绿
-**Refs:** memory-bank/tasks/26-11-05-backend-relocate-fastresume-finalize.md
+**Refs:** memory-bank/tasks/26-11-05-0823-backend-relocate-fastresume-finalize.md
 
 ### 动态空闲端口只保「探测那刻」空闲, 不保「真 bind 那刻」空闲
 

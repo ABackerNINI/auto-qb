@@ -1,7 +1,7 @@
 # 基线切片 26-10-04-0647 — qB 流量存储调研轮 (零代码改动)
 
 > 摘要: 调研轮收尾基线。产出 = 报告 [reports/26-10-04-0636](../../reports/26-10-04-0636-report-qb-traffic-storage.html)
-> + 档案 [tasks/26-10-04-webui-qb-traffic-storage](../../tasks/26-10-04-webui-qb-traffic-storage.md) + 切片,
+> + 档案 [tasks/26-10-04-webui-qb-traffic-storage](../../tasks/26-10-04-0658-webui-qb-traffic-storage.md) + 切片,
 > src/ 零改动。首跑 test.full 2 红 = 报告入池未重建索引的生成物守卫(预期顺序), `kb.index` 重建后复跑全绿。
 > 数字与上基线(26-10-04-0533: 2442 passed + 4 skipped)完全持平 —— 符合纯文档轮预期。
 

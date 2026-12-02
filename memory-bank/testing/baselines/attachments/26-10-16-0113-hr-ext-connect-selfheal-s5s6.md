@@ -1,10 +1,10 @@
 # 3403 —— HR 扩展「连接自愈」S5/S6(README 口径同步 + 七条守阵与跨层机械比对)
 
 > 摘要: 计划 `26-10-15-2357` 的 S5/S6 落地 —— S5 把 `extensions/hr-fetch-proxy/README.md` 口径翻到「手动端点 = 优先」(发现只补齐手动没覆盖的端点, 绝不覆盖/删除手动), 布局块同步为 S4 的「① 连接后端」合并形态, 新增「连接自愈 + 不静默」段(徽标四态 / 失败即发现 + 2 分钟周期 / 逐候选结果), 排障表「自动发现未命中」行补逐候选结果 + 徽标, 「怎么确认它在工作」补徽标与顶部总览。S6 在 `tests/test_extension_proxy.py` 补 **5 条新守阵**: 合并语义两条(手动优先 / 发现集整批替换含空集例外 C1) + `未知` 字面量与 reason 中文映射 + `storage.onChanged` 监听连接面 + **跨层机械比对**(徽标态 `background.js::badgeStateOf` 与顶部总览态 `options.js::connStateOf` 切出函数体真跑同一张真值表逐输入一致 + 四态键集同源 + 徽标图例与 `BADGE.label` 同源)。改动面 = 1 个扩展文档 + 1 个测试文件, **零源文件行为改动**(S1–S4 的代码面本轮一行未动)。
-> 档案: memory-bank/tasks/26-10-16-webui-hr-ext-connect-selfheal.md
+> 档案: memory-bank/tasks/26-10-16-0009-webui-hr-ext-connect-selfheal.md
 > 基线时间: 2026-10-16 01:13
 
-**Refs:** memory-bank/tasks/26-10-16-webui-hr-ext-connect-selfheal.md, memory-bank/plans/26-10-15-2357-plan-hr-ext-connect-selfheal.html
+**Refs:** memory-bank/tasks/26-10-16-0009-webui-hr-ext-connect-selfheal.md, memory-bank/plans/26-10-15-2357-plan-hr-ext-connect-selfheal.html
 
 ## TOTAL
 

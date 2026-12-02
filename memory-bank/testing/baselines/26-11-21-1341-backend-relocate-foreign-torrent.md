@@ -2,7 +2,7 @@
 
 > 摘要: 6748 passed, 6 skipped —— backend-relocate-foreign-torrent(计划 26-11-20-0434)收尾基线
 > 基线时间: 2026-11-21 13:41
-**Refs:** memory-bank/tasks/26-11-20-backend-relocate-foreign-torrent.md
+**Refs:** memory-bank/tasks/26-11-20-0506-backend-relocate-foreign-torrent.md
 
 ## 验收数字
 

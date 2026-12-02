@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-17-1455">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="global-traffic-source-integration">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-17-backend-gtm-autostart-hkcu-run.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-17-1616-backend-gtm-autostart-hkcu-run.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="全局流量监视器开机自启注册需管理员权限，非提权下静默失败">
@@ -170,7 +170,7 @@ schtasks /Create /TN global-traffic-monitor-autostart /SC ONLOGON /TR "&lt;venv 
     <ul>
       <li>2026-10-17 14:55 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-10-17 15:20 — 用户指派认领，状态 <strong>In Progress</strong>（修法方向待 grilling 定，未动代码）</li>
-      <li>2026-10-17 15:49 — 修完并验证，状态 <strong>Done</strong>（档案 <code>tasks/26-10-17-backend-gtm-autostart-hkcu-run.md</code>）</li>
+      <li>2026-10-17 15:49 — 修完并验证，状态 <strong>Done</strong>（档案 <code>tasks/26-10-17-1616-backend-gtm-autostart-hkcu-run.md</code>）</li>
     </ul>
     <h3>复验</h3>
     <p>复验 2026-10-17 15:20：<b>代码锚点仍在</b> —— <code>WindowsTaskBackend.register</code> 仍拼 <code>schtasks /Create /SC ONLOGON</code>（<code>installer.py:253</code>/<code>:258</code>，取证 15:20），<code>_maybe_register_autostart</code> 仍只 <code>logger.warning</code> 后 <code>return</code>（<code>__main__.py:236</code>，同上）。</p>

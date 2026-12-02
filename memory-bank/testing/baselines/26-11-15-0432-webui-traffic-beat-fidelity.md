@@ -2,7 +2,7 @@
 
 > 摘要: traffic fx 复刻矫正收口基线
 > 基线时间: 2026-11-15 04:32
-**Refs:** memory-bank/plans/26-11-14-1313-plan-webui-traffic-beat-fidelity.html, memory-bank/tasks/26-11-15-webui-traffic-beat-fidelity.md
+**Refs:** memory-bank/plans/26-11-14-1313-plan-webui-traffic-beat-fidelity.html, memory-bank/tasks/26-11-15-0516-webui-traffic-beat-fidelity.md
 
 ## 验收数字
 

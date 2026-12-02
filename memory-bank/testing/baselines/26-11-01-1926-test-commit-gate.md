@@ -2,7 +2,7 @@
 
 > 摘要: test.full 基线快照: 四包闸门自测落地
 > 基线时间: 2026-11-01 19:26
-**Refs:** memory-bank/tasks/26-11-01-test-commit-gate.md
+**Refs:** memory-bank/tasks/26-11-01-2015-test-commit-gate.md
 
 ## 验收数字
 

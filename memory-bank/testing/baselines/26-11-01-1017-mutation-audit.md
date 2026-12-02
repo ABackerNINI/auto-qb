@@ -2,7 +2,7 @@
 
 > 摘要: core 包 W7(R31, 计划 26-10-31-0128): 目标 4 文件 `**/core/modules/traffic_snapshot_mod.py` + `**/core/traffic_source/{agent,paths,reader}.py`(365/475/115/50 行)· 池 7 文件 → 首轮(S2, 4 文件分跑) **1,110 变异 / 存活 202(snapshot 63 / agent 120 / paths 14 / reader 5)+ no tests 18 / 超时 0(80.18%)** → S3 三分类 **真洞 138(高 0 / 中 29 / 低 100 / 极低 9)/ 等价 62 / 假存活 2** → S4 verify 候选 30(SURVIVED 28 / KILLED 2, 推翻假存活 2)+ S5 补测 **31 守阵**(红验 139/139 全红, commit 4573f9d1; reader 4 守阵基座为 W7 前置 0a6ce48f)+ 批量入池 1 件 → **S6 同目标同池复跑(4 文件分跑一次干净跑完): 杀 1,043 / 存活 49 / 超时 0 / no tests 18(93.96%)**, **新增存活 0**(复跑存活 49 全部 ⊆ 首轮 202)。对差: 移出 153 = 真洞 138 全杀(含 er_39/40 被函数级映射连带杀, S3「无可观测面」判定被复跑推翻)+ 等价连带杀 15(逐 id 实证 12, 同 W6 形态); 复跑存活构成闭合 = 等价 47 + 假存活记账 2。**零 `src/` 改动**(纯补测[先于本轮] + 入池[本轮] + 文档)。
 > 基线时间: 2026-11-01 10:17
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -55,7 +55,7 @@
 | `tests/test_traffic_snapshot.py`(+147)· `tests/test_traffic_source_agent.py`(+414)· `tests/test_traffic_source_paths.py`(+32)· `tests/test_traffic_source_reader.py`(+38) | S5a 31 守阵(红验 139/139 全红), commit 4573f9d1; reader 4 守阵基座为 W7 前置 0a6ce48f(先于本轮 C3) |
 | `memory-bank/issues/26-11-01-0953-test-core-w7-mutation-run-foreground-notests.html` | 批量入池 no-tests 登记 1(standard), 本轮 |
 | `memory-bank/testing/baselines/26-11-01-1017-mutation-audit.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R31 条目 + Summary/S 步表收口 W7 + 新 issue Refs 反向声明 |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R31 条目 + Summary/S 步表收口 W7 + 新 issue Refs 反向声明 |
 | `memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html` | §07 覆盖进度总表 core/ 行更新(W1–W7 口径)+ §03 core 行 W7 已做注记同步 |
 
 **未改**: `src/` 零改动; 选择池未扩(7 文件两轮一致; no-tests 18 按 issue 口径不扩)。

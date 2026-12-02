@@ -8,7 +8,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-10-01-0918">
 <meta name="doc-updated" content="26-10-01-0918">
-<meta name="doc-refs" content="memory-bank/plans/26-09-30-1819-plan-kernel-module-refactor.html,memory-bank/tasks/26-09-30-backend-kernel-module-refactor.md,memory-bank/plans/26-10-01-0350-plan-web-state-alias-disposal.html,memory-bank/testing/baselines/26-10-01-0359-p6-closeout.md,memory-bank/plans/26-10-01-1728-plan-doc-drift-repair.html">
+<meta name="doc-refs" content="memory-bank/plans/26-09-30-1819-plan-kernel-module-refactor.html,memory-bank/tasks/26-09-30-1928-backend-kernel-module-refactor.md,memory-bank/plans/26-10-01-0350-plan-web-state-alias-disposal.html,memory-bank/testing/baselines/26-10-01-0359-p6-closeout.md,memory-bank/plans/26-10-01-1728-plan-doc-drift-repair.html">
 <title>审计报告 · QbManager 内核化重构实施评估</title>
 <style>
   :root {
@@ -219,7 +219,7 @@
 <section id="s01">
   <div class="sec-head"><span class="no">01</span><h2>审计方法与证据面</h2></div>
   <ul>
-    <li><strong>计划与档案</strong>: 通读计划 26-09-30-1819 全文 (§1-§9 含拍板记录) 与任务档案 <code>tasks/26-09-30-backend-kernel-module-refactor.md</code> (P0-P6 滚动日志), 提取全部可核验声明。</li>
+    <li><strong>计划与档案</strong>: 通读计划 26-09-30-1819 全文 (§1-§9 含拍板记录) 与任务档案 <code>tasks/26-09-30-1928-backend-kernel-module-refactor.md</code> (P0-P6 滚动日志), 提取全部可核验声明。</li>
     <li><strong>代码精读</strong>: 审计者逐行读完内核化改造后的全部核心文件, 共 14 个 3,914 行 —— <code>core/qbmanager.py</code> (839) / <code>core/module.py</code> (353) / <code>core/state.py</code> (227) / <code>core/modules/</code> 八模块 (2,348) / <code>webui/module.py</code> (106) / <code>hr/module.py</code> (41)。</li>
     <li><strong>历史比对</strong>: 用 git 提取 P5 前夜 (8ef82f48) 的 <code>_refresh_torrents</code> / <code>apply_new_config</code> / <code>impact.py</code> 原文, 与新实现逐行比对语义等价性 —— 覆盖事件分派参数、逐种子管线次序、L2 重建序列、<code>global_speed_limit_curve</code> 级别归属、未知段默认级别。</li>
     <li><strong>并行核查</strong>: 两个只读探索代理分别做「守阵测试质量评估」(7 个测试文件 62 例) 与「外围耦合清零核查」(8 组 grep / AST 扫描)。</li>

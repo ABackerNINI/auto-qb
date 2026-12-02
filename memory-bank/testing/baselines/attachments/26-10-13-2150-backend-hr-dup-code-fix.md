@@ -1,9 +1,9 @@
 # 3198 —— hr 去重续轮(3 条 issue: 站点派生/token 口径/判定守卫)执行基线
 
-> 摘要: 任务档案 [26-10-11-backend-hr-dup-code-fix](../../tasks/26-10-11-backend-hr-dup-code-fix.md) R2 段。用户「认领并修复hr相关的3个refactor issues」→ 认领 `hr-site-derive-convention-dup`(派生单点上收 `Config.hr_site_confs`, runtime/report 改走单点) / `hr-token-persist-convention-dup`(抽 `infra.utils.resolve_or_create_token`, hr/webui 两端一行委托) / `torrents-hr-entry-guard-dup`(抽 `TorrentRecord._hr_guard`, 三判定入口守卫收口) 三条, 各配 1 条静态守阵; **零行为变化**。改动面: `config/models.py` + `hr/{runtime,report,channel}.py` + `webui/server/common.py` + `infra/utils.py` + `torrents/record.py` + 3 个测试文件(2 条 token 单测 patch 地址随迁 infra.utils)。
+> 摘要: 任务档案 [26-10-11-backend-hr-dup-code-fix](../../tasks/26-10-11-1607-backend-hr-dup-code-fix.md) R2 段。用户「认领并修复hr相关的3个refactor issues」→ 认领 `hr-site-derive-convention-dup`(派生单点上收 `Config.hr_site_confs`, runtime/report 改走单点) / `hr-token-persist-convention-dup`(抽 `infra.utils.resolve_or_create_token`, hr/webui 两端一行委托) / `torrents-hr-entry-guard-dup`(抽 `TorrentRecord._hr_guard`, 三判定入口守卫收口) 三条, 各配 1 条静态守阵; **零行为变化**。改动面: `config/models.py` + `hr/{runtime,report,channel}.py` + `webui/server/common.py` + `infra/utils.py` + `torrents/record.py` + 3 个测试文件(2 条 token 单测 patch 地址随迁 infra.utils)。
 > 基线时间: 2026-10-13 21:50
 
-**Refs:** memory-bank/tasks/26-10-11-backend-hr-dup-code-fix.md
+**Refs:** memory-bank/tasks/26-10-11-1607-backend-hr-dup-code-fix.md
 
 上一基线: memory-bank/testing/baselines/26-10-13-1051-global-traffic-source-lag.md
 

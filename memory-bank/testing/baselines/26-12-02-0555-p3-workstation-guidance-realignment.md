@@ -2,7 +2,7 @@
 
 > 摘要: P3 全量复核 —— AGENTS.md / create-issue·memory-bank·code-review SKILL / kb 命令回执 / doc-forms / PORTING 同步机器状态机口径: issue 出生建 task 且保持 Open、首步启动才自动 In Progress；kb.wrap 只写 task 事件、kb.active 零写入现算；完整 DoD 无 Review-Skip。两轮评审共 3 条过检发现全修，终轮三面零发现。
 > 基线时间: 2026-12-02 05:55
-**Refs:** memory-bank/tasks/26-12-01-memory-bank-kb-workstation-state-machine.md
+**Refs:** memory-bank/tasks/26-12-01-2304-memory-bank-kb-workstation-state-machine.md
 
 ## 验收数字
 

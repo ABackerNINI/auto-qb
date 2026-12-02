@@ -1,10 +1,10 @@
 # 2789 —— config 变异审计: 字符串键名/布尔逻辑守阵补齐(issue 26-10-08-0903 validator-strings)
 
 > 摘要: 认领并实施 issue `26-10-08-0903-test-config-mutation-validator-strings`(config 首轮真洞余量之「键名大小写 + and/or 互换」主题)。对 `src/auto_qb/config/validation/` 的 `_expr_gate` / `_check_rule_refs` / `_validate_trigger_action_compat` / `_validate_checking_action_spec` / `_validate_global_speed_limit_curve` / `_strip_none` / `validate_config` 补 **6** 个守阵测试函数(全部落在池内文件 `tests/test_config.py`); **红验 26/26 KILLED**(本 issue 范围内全部字符串键名 + and/or 互换存活变异)。同目标同池带新守阵复跑(`--no-refresh`): 存活 **772 → 653**(**−119**), `no tests` **55 → 36**, 杀死率 **82.77% → 85.66%**。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-08 10:16
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 变异面实测(本轮主体)
 

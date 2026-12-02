@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-07-0527">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="legacy-review4">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-08-backend-legacy-review4-hr-claim.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-08-0838-backend-legacy-review4-hr-claim.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="存量评审 R4·hr 汇总(major 4/minor 17)">
@@ -181,7 +181,7 @@
     <h3>复验</h3>
     <p>复验：2026-11-08 认领实施时逐条按符号/grep 重定位（明细表行号为 freeze f0883292 当时行号），21 条锚点全部仍可定位；其中 #3 的 guardian 写者面已先期退役（66418c7e），消费者缺口仍复现；其余 20 条均仍复现并当批修复。</p>
     <h3>修复后补充</h3>
-    <p><strong>实际修法</strong>：按文件聚类 7 批认领（档案 <code>memory-bank/tasks/26-11-08-backend-legacy-review4-hr-claim.md</code>），每批只读评审过 review.check 后提交；4 条 major 的拍板：#1 双保险（encode+validate_config 限 ASCII）、#3 对账表消费 failed（入 STOP_PHASES+新鲜度锚点三态+陈旧账清理）、#4 置 view_changed=True、#14 登录分支走 _abort_wave 让位收尾；#7 删除死代码；其余按 fix 列首选。与建议修法的改道仅 #16（用加 not zero_rows 条件替代分支前移，评审确认输出等价）。<strong>验证方式</strong>：每批全量 test.quick 提交闸门 + 收口 test.full；<strong>测试数字</strong>：合树 test.full 5779 passed / 2 skipped、覆盖率 99%（2026-11-08）；接缝终审零发现。develop 提交串 7c896731..415677de（7 笔，+1148/-117）。</p>
+    <p><strong>实际修法</strong>：按文件聚类 7 批认领（档案 <code>memory-bank/tasks/26-11-08-0838-backend-legacy-review4-hr-claim.md</code>），每批只读评审过 review.check 后提交；4 条 major 的拍板：#1 双保险（encode+validate_config 限 ASCII）、#3 对账表消费 failed（入 STOP_PHASES+新鲜度锚点三态+陈旧账清理）、#4 置 view_changed=True、#14 登录分支走 _abort_wave 让位收尾；#7 删除死代码；其余按 fix 列首选。与建议修法的改道仅 #16（用加 not zero_rows 条件替代分支前移，评审确认输出等价）。<strong>验证方式</strong>：每批全量 test.quick 提交闸门 + 收口 test.full；<strong>测试数字</strong>：合树 test.full 5779 passed / 2 skipped、覆盖率 99%（2026-11-08）；接缝终审零发现。develop 提交串 7c896731..415677de（7 笔，+1148/-117）。</p>
   </section>
 
   <footer>

@@ -57,7 +57,7 @@
   守阵只断言「调用了让位」, 探不到这类「调用存在但几何/时机错」的缺陷 —— 静态守阵全绿而真机必红。
   ② 2026-11-13 三度复现(26-11-12 抽屉专题 S-C 红验): prism/atlas 桩探针复现不了 W1 红而真机
   Firefox 复现 —— 探针环境是 Chromium, 贴底钳制同帧恢复掩盖了量测时机错。**为什么没命中**:
-  探针绿被当成了机理否定的证据, 指纹差异必须真机逐帧取证; 见 tasks/26-11-12-webui-drawer-reopen-reveal.md。
+  探针绿被当成了机理否定的证据, 指纹差异必须真机逐帧取证; 见 tasks/26-11-12-1133-webui-drawer-reopen-reveal.md。
 
 ### 让位量测必须读「落定几何」, 文档底打开时下滚余量是槽位长高才创造的
 
@@ -112,7 +112,7 @@
 - **守阵**: `tests/unit/test_webui_static_dom_panel_traffic.py::test_frontend_qb_traffic_drawer_page_guard`(可见性单点 / 三挂点 active 同宽 /
   入口页面归一 / watcher 退场销毁 + 进场补拉)。
 
-> 已外迁: 列表变短致 sticky 吸底脱锚、面板跳动的几何守阵 → [attachments/26-11-22-dock-sticky-detach.md](attachments/26-11-22-dock-sticky-detach.md)(26-11-22 cap 清零)
+> 已外迁: 列表变短致 sticky 吸底脱锚、面板跳动的几何守阵 → [attachments/26-11-22-1617-dock-sticky-detach.md](attachments/26-11-22-1617-dock-sticky-detach.md)(26-11-22 cap 清零)
 
 ### flex 纵列里"撑满可用高"必须配确定高度, 否则图塌到 min-height
 

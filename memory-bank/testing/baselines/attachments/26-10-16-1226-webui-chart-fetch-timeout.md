@@ -2,7 +2,7 @@
 
 > 摘要: 用户「认领并修复 memory-bank/issues/26-10-16-0954-bug-webui-chart-fetch-no-timeout.html」的**半落态**测量。落盘 = 方案 #2(`qb_traffic_chart.js` 轮询 tick 的 `loading` 判据加悬挂兜底: 置位超 `_QB_LOAD_STALL_MS`=30s 视为悬挂、强制续拉 + 一条 `console.warn`; `_qbLoad` 置位处写计时起点且 `finally` 不擦) + 新守阵 1 条(三层静态锚 + node 行为电池; 既有 `test_frontend_qb_traffic_chart_wiring` 的「tick 三判据」断言按被修复语义改钉 —— 原文钉的合体式书写形态正是本次缺陷成因)。方案 #1(`auth.js::_request` 请求级超时)**未落盘**: 两次写盘均被工作区「凭据字面量」判据误判拦下(整文件扫描命中既有行 `this.pendingToken = "";`), 代码备在交接件 `.openclaw/tmp/auth_js_timeout_patch.txt`, 待人工应用。前端静态件 / 配置 / 运行数据零触碰(除本仓两文件)。
 > 基线时间: 2026-10-16 12:26
-> 档案: memory-bank/tasks/26-10-16-webui-chart-fetch-timeout.md
+> 档案: memory-bank/tasks/26-10-16-1308-webui-chart-fetch-timeout.md
 
 - test.full: 3422 passed + 4 skipped / TOTAL 17196 语句 185 未覆盖 5860 分支 160 partial / 98%(`Required test coverage of 98% reached. Total coverage: 98.48%`, 闸门过)。耗时 **185.7s / 205.2s**(本片两次采样, 区间 185–205s; 另有一次较早采样 151.1s, 取改前树仅作参考 —— 本机负载波动大, 单次数字不当基准, 口径见 baseline.md)。
 - 本轮新增 1 条守阵用例(`test_frontend_qb_traffic_load_stall_fallback`); 同轮另有一次改写既有断言(见「本改动面」), 不改数量。相对上基线的差值不在此手抄(`kb.baseline -n 2` 现列)。
@@ -15,6 +15,6 @@
 
 - `src/auto_qb/webui/static/shared/qb_traffic_chart.js`: 新增 `_QB_LOAD_STALL_MS = 30000` 与 `_qbLoadStalled(scope)`; `_qbLoad` 置位 `loading` 处写 `this._qbLoadAt[scope] = Date.now()`(`finally` 不擦, 理由见注释); 轮询 tick 三判据拆开 —— `!def.active(this) || document.hidden` 早退照旧, `this[def.loading]` 单独一段经 `_qbLoadStalled` 判悬挂(未悬挂挡拍 / 悬挂放行 + 一条警告)。
 - `tests/test_webui_static_dom_panel.py`: 新增 `test_frontend_qb_traffic_load_stall_fallback`(静态三层锚 + node 行为电池 8 项)与头部测试计划一行; `test_frontend_qb_traffic_chart_wiring` 的「轮询 tick 三判据」断言改按语义钉(原字符串锚已随修复消失, 语义三判据仍在)。
-- `memory-bank/`: issue `26-10-16-0954-bug-webui-chart-fetch-no-timeout` 认领(Open → In Progress, meta + 徽标 + 状态日志 + 复验小节 + `doc-refs`); 档案 `tasks/26-10-16-webui-chart-fetch-timeout.md` 新建; activeContext 切片 `26-10-16-1214-webui-chart-fetch-timeout.md` 新建; 索引重建(`kb.index` 21 个生成物)。
+- `memory-bank/`: issue `26-10-16-0954-bug-webui-chart-fetch-no-timeout` 认领(Open → In Progress, meta + 徽标 + 状态日志 + 复验小节 + `doc-refs`); 档案 `tasks/26-10-16-1308-webui-chart-fetch-timeout.md` 新建; activeContext 切片 `26-10-16-1214-webui-chart-fetch-timeout.md` 新建; 索引重建(`kb.index` 21 个生成物)。
 
-**Refs:** memory-bank/tasks/26-10-16-webui-chart-fetch-timeout.md
+**Refs:** memory-bank/tasks/26-10-16-1308-webui-chart-fetch-timeout.md

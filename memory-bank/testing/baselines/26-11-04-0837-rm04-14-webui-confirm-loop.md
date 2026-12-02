@@ -2,7 +2,7 @@
 
 > 摘要: Web UI 整组迁移 confirm 回路真机验收(RM04-14)
 > 基线时间: 2026-11-04 08:37
-**Refs:** memory-bank/tasks/26-10-18-backend-group-relocate-restart-free.md
+**Refs:** memory-bank/tasks/26-10-18-1958-backend-group-relocate-restart-free.md
 
 ## 验收数字
 

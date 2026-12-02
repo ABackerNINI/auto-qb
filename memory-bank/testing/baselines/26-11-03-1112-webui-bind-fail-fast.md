@@ -2,7 +2,7 @@
 
 > 摘要: WebUI bind fail-fast 启动期 fail-fast 全量基线
 > 基线时间: 2026-11-03 11:12
-**Refs:** memory-bank/plans/26-11-03-0930-plan-webui-bind-fail-fast.html, memory-bank/testing/real-baselines/26-11-03-1045-real-rm01-webui-bind.md, memory-bank/tasks/26-11-03-webui-bind-fail-fast.md
+**Refs:** memory-bank/plans/26-11-03-0930-plan-webui-bind-fail-fast.html, memory-bank/testing/real-baselines/26-11-03-1045-real-rm01-webui-bind.md, memory-bank/tasks/26-11-03-1126-webui-bind-fail-fast.md
 
 ## 验收数字
 

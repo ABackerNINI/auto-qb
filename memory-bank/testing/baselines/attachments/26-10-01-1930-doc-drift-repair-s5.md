@@ -27,4 +27,4 @@ test.full 31.2s, rc=0)—— 通过数与审计 L1-L3 基线 26-10-01-1835 **持
   core/mixins/__init__.py 已随 L2 删除故实存 3 处)按计划 §6 待用户拍板, 本段未动任何 .py。
 
 **Refs:** memory-bank/plans/26-10-01-1728-plan-doc-drift-repair.html · 滚动档案
-memory-bank/tasks/26-10-01-docs-doc-drift-repair.md
+memory-bank/tasks/26-10-01-1824-docs-doc-drift-repair.md

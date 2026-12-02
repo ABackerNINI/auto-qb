@@ -2,7 +2,7 @@
 
 > 摘要: WEBUI 大文件列表性能优化 W1-W5 收官全量: 4824 过/10 跳/1 认领链待提交红, 覆盖率 99.00%
 > 基线时间: 2026-11-02 07:07
-**Refs:** memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html, memory-bank/tasks/26-11-02-webui-large-filelist-perf.md
+**Refs:** memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html, memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md
 
 ## 验收数字
 

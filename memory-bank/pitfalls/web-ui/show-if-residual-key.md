@@ -10,4 +10,4 @@
 - **处置**: 键残留会非法的, 一律 `grey_if` 而非 `show_if`; show_if 只用于「残留也合法 / 键由后端兜底剥离」的场景(空串会被 _strip_none 剥掉的键属此类)。本轮实证: 规则卡 watch_fields 由 show_if 改 grey_if(`schema/rules.py`)后, 冒烟里「切走触发时机 → 行灰显仍可见 → 清空条目 → 保存 200」全链走通。
 - **守阵**: 后端语义(错 trigger 下 watch_fields 非法)由 `tests/unit/test_trigger_events.py` 守; 前端行为走浏览器冒烟(一次性脚本, 判据记在任务档案)。
 
-**Refs:** memory-bank/tasks/26-10-09-webui-rule-meta-fields.md
+**Refs:** memory-bank/tasks/26-10-09-2229-webui-rule-meta-fields.md

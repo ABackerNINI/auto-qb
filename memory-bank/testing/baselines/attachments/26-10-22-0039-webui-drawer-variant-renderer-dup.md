@@ -2,7 +2,7 @@
 
 > 摘要: 抽屉变体渲染层三族重复收敛(issue 26-10-20-2231 认领修复) —— 27 块三态空帧骨架收敛为 `H.emptyFrame` 单点(9 件桥变体各一处接线), 07/08/09 五件 peers 判据逐字副本收敛为 `reg.peers` 命名空间, dt07/08/09 三份 x-template 合一为 `tpl-aq-dt-peer-cells`(pfx/occ 两 prop, 类名渲染结果与旧逐字同), 行为零变化
 > 基线时间: 2026-10-22 00:39
-**Refs:** memory-bank/issues/26-10-20-2231-refactor-fe-drawer-variant-renderer-dup.html, memory-bank/tasks/26-10-21-webui-drawer-variant-renderer-dup.md
+**Refs:** memory-bank/issues/26-10-20-2231-refactor-fe-drawer-variant-renderer-dup.html, memory-bank/tasks/26-10-21-0100-webui-drawer-variant-renderer-dup.md
 
 ## 验收数字
 

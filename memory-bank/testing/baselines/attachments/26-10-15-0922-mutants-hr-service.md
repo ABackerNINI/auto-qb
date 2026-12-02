@@ -1,10 +1,10 @@
 # 3274 —— hr/service.py 波次引擎余量函数变异守阵(issue 26-10-10-1108-service-engine)基线
 
 > 摘要: 续 R16(第一批三函数, 604→502)认领 `issues/26-10-10-1108-test-hr-mutation-service-engine.html` 的**余量**: 本轮(**R22**)对 service.py 其余 12+ 函数(开工前态 **491 条存活**)逐条读带 diff 清单三分类, 补 **29 个新守阵**(`tests/test_hr_service.py` R22 节, 169→184 用例); 红验 **38/62 KILLED**(余 24 条逐条判等价, 清单见 `tmp-analysis/r20_equiv_reasons.md`), 主仓 `src/` 零残留。S6 复跑(目标 `**/hr/service.py` · 池 = R14 同一份 15 文件 · `--no-refresh`): **2102 变异 / 杀 1794 / 存活 308 / 0 超时 / 0 no tests**(杀死率 **85.35%**); 对开工前态 **逐 id 对差 491 → 308**(净 **−183** = 新杀 187 / 新增存活 4)。**零 `src/` 改动**(纯补测 + 文档)。**issue 置 `Done`**(service.py 余量函数全覆盖; 余 308 条存活按函数分布见下, 属等价面 + 4 条编号漂移新面)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-15 09:22
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-service-engine.html
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/issues/26-10-10-1108-test-hr-mutation-service-engine.html
 
 ## 变异面实测(S6 复跑)
 

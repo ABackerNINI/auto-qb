@@ -2,7 +2,7 @@
 
 > 摘要: 皮肤 CSS 给行加 box-shadow 会被 row_lang flat 归零
 > 触发: 行高亮不生效, box-shadow 无效, 右键目标不可见, row_lang, ctx-src
-**Refs:** memory-bank/tasks/26-11-03-webui-ctx-src-target-marker.md
+**Refs:** memory-bank/tasks/26-11-03-0037-webui-ctx-src-target-marker.md
 
 ### 皮肤里给 `.ctx-src` 行写 `box-shadow` 会静默不生效(atlas 实测恒 `none`)
 

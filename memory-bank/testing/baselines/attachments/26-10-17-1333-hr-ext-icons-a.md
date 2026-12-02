@@ -1,10 +1,10 @@
 # 3526 —— HR 扩展工具栏图标换中继双向箭头(A 版选定并入库)
 
 > 摘要: 任务 `26-10-16-webui-hr-ext-icons` 收口 —— 用户在四版候选样张中拍板 A(中继双向箭头)。`scripts/gen_ext_icons.py` 字形层整体重写: 白色「H」-> 中继双向箭头(箭杆 x 6.5–9.5 居中 + 两端三角尖朝外至 x=4/12), 底形圆角 3 -> 4(squircle, 与候选样张一致), 新增 8x 超采样 + LANCZOS 降采样(原脚本按目标像素直绘矩形, 斜线/三角必须抗锯齿), 色框绘制同步改到超采样画布。重生成 8 个 PNG 覆盖 `extensions/hr-fetch-proxy/icons/`(基础无框 + 绿/橙/红框 × 16/32px), 与用户拍板样张 `plans/26-10-16-0453-plan-hr-ext-icons.html` 内嵌的 A 版**逐像素一致**(8/8 IDENTICAL, PIL `ImageChops.difference` 全空)。状态框体系、BADGE 三色(#2e7d46/#b8802f/#b0453d)、`background.js::badgeIconOf` 换图路径、manifest `action.default_icon` 全部不动 —— 只换字形本体与底形圆角。
-> 档案: memory-bank/tasks/26-10-16-webui-hr-ext-icons.md
+> 档案: memory-bank/tasks/26-10-16-1340-webui-hr-ext-icons.md
 > 基线时间: 2026-10-17 13:33
 
-**Refs:** memory-bank/tasks/26-10-16-webui-hr-ext-icons.md
+**Refs:** memory-bank/tasks/26-10-16-1340-webui-hr-ext-icons.md
 
 ## TOTAL
 

@@ -1,6 +1,6 @@
 # 基线 · 2291 passed + 3 skipped / 99% —— ESC 清筛选兜底收尾轮
 
-> 摘要: 方案 A(退栈链终端兜底)实现 `0d286cc5`(阶段1)+ 桩服务走查 8/8 项 / 34 断言(阶段2)之后的收尾轮: 基线切片 / issue 26-10-01-2108 补收尾行 / 计划 26-10-02-1632 置 Done / 档案置 Done / progress 迁出 / browser-env 回写。档案: [tasks/26-10-02-webui-esc-clear-filters.md](../../tasks/26-10-02-webui-esc-clear-filters.md)。
+> 摘要: 方案 A(退栈链终端兜底)实现 `0d286cc5`(阶段1)+ 桩服务走查 8/8 项 / 34 断言(阶段2)之后的收尾轮: 基线切片 / issue 26-10-01-2108 补收尾行 / 计划 26-10-02-1632 置 Done / 档案置 Done / progress 迁出 / browser-env 回写。档案: [tasks/26-10-02-1654-webui-esc-clear-filters.md](../../tasks/26-10-02-1654-webui-esc-clear-filters.md)。
 > 基线时间: 2026-10-02 18:15, develop @ cfbfa712(干净树, test.full 实测)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 

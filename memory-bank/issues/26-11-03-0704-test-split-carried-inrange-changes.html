@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-03-0704">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="code-review-3-s1">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-03-memory-bank-code-review-3-s1.md, memory-bank/tasks/26-11-05-test-split-inrange-review.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-03-0730-memory-bank-code-review-3-s1.md, memory-bank/tasks/26-11-05-0350-test-split-inrange-review.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="拆分目标承载区间内既有实质改动, move-only 仅做等价核验会漏审">
@@ -139,7 +139,7 @@ R1/R2/R3/R4 的 A 类拆分目标合计 45+101+11+23 = 180 个（按命名前缀
     <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
     <ul>
       <li><code>tests/test_memory_bank.py:1</code>（取证 2026-11-03 07:04，已于 a48ead5c 拆分删除）· grep 关键词 <code>git log bf9920d3..a48ead5c -- tests/test_memory_bank.py</code></li>
-      <li>拆分提交：<code>a48ead5c</code> / <code>63f47598</code> / <code>60ee0bec</code> / <code>20a74274</code>；S1 配对表与「污染源」清单在 <code>memory-bank/tasks/26-11-03-memory-bank-code-review-3-s1.md</code></li>
+      <li>拆分提交：<code>a48ead5c</code> / <code>63f47598</code> / <code>60ee0bec</code> / <code>20a74274</code>；S1 配对表与「污染源」清单在 <code>memory-bank/tasks/26-11-03-0730-memory-bank-code-review-3-s1.md</code></li>
     </ul>
   </section>
 
@@ -164,7 +164,7 @@ R1/R2/R3/R4 的 A 类拆分目标合计 45+101+11+23 = 180 个（按命名前缀
     <h3>复验</h3>
     <p>复验：2026-11-05 仍复现。重跑 <code>git log bf9920d3..&lt;split&gt;^ -- &lt;source&gt;</code> 并排除 4 个拆分提交自身的触达后，四组污染计数与取证完全一致：R1 9/10、R2 18/25、R3 3/9、R4 22/38，逐源笔数亦逐条吻合（如 <code>test_memory_bank.py</code> 14 笔、<code>test_webui_static_skins.py</code> 15 笔）。注意口径：R3/R4 的部分源会被**其它拆分提交**（R1/R2 创建/改动的文件）触达，不复核拆分提交会把 R3 记成 7/9、R4 记成 34/38。</p>
     <h3>修复后补充</h3>
-    <p><strong>状态：Done（2026-11-05）</strong>——任务档案 <code>memory-bank/tasks/26-11-05-test-split-inrange-review.md</code>；4 条评审发现已入池：<code>26-11-05-0343-test-relocate-dryrun-gate-guard-hole</code>（P2）、<code>26-11-05-0343-test-ops-skip-rec-start-dead-code</code>、<code>26-11-05-0344-test-qbmanager-tasks-missing-assert</code>、<code>26-11-05-0344-test-rule-compat-mapping-dup-assert</code>（P3×3，均 test 类，topic <code>split-inrange-review</code>）。</p>
+    <p><strong>状态：Done（2026-11-05）</strong>——任务档案 <code>memory-bank/tasks/26-11-05-0350-test-split-inrange-review.md</code>；4 条评审发现已入池：<code>26-11-05-0343-test-relocate-dryrun-gate-guard-hole</code>（P2）、<code>26-11-05-0343-test-ops-skip-rec-start-dead-code</code>、<code>26-11-05-0344-test-qbmanager-tasks-missing-assert</code>、<code>26-11-05-0344-test-rule-compat-mapping-dup-assert</code>（P3×3，均 test 类，topic <code>split-inrange-review</code>）。</p>
     <p><strong>实际修法</strong>（按建议修法第一分支执行：归属比对 + 对承载区间增量做逐行评审；R4 经归属比对确认全部落入实质目标，已被 B5/B9 覆盖，无需扩大）：</p>
     <ol>
       <li><strong>源→目标内容归属比对</strong>（行多重集法：目标@拆分提交 减 源@bf9920d3 基线，再与源区间新增行集取交集）：承载进 <strong>move-only 目标</strong>的区间行 R1 <strong>2,249</strong> / R2 <strong>4,672</strong> / R3 <strong>146</strong>，合计 <strong>7,067 行 / 45 个目标</strong>。重灾区：R1 <code>test_relocate_exec_*</code> 1,260、<code>test_memory_bank_cli</code> 556、<code>test_grouping_*</code> 341；R2 <code>test_rule_compat_*</code> 1,751、<code>test_qbmanager_*</code> 565、<code>test_traffic_store_*</code> 533、<code>test_ops_*</code> 398。落入实质目标（如 R1 <code>test_webui_static_dom_panel_*</code> 四分片、R2 <code>test_rule_base_rule.py</code>）的区间增量不计缺口——A 类实质目标全文过目已覆盖。</li>

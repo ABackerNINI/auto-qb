@@ -27,7 +27,7 @@ Form 切**内容形态**, 与四工位(制品用途/寿命)**正交**, 四工位
 | 撞见计划外的问题, 暂不修 | `issues/<stamp>-<type>-<slug>.html` (create-issue skill; 入池/翻状态走 `kb.new issue`/`kb.status`) | `how-to`(复现) + `reference`(事实) |
 | 要改动, 需方案与拍板 | `plans/<stamp>-plan-<topic>.html` | `explanation` |
 | 审计 / 故障取证 / 可行性分析 | `reports/<stamp>-report-<topic>.html` | `explanation` |
-| 跨会话推进的专题 (≥2 会话 / ≥5 轮指令 / 出现波次表述) | `tasks/YY-MM-DD-<领域>-<专题>.md` (memory-bank skill) | `explanation` |
+| 跨会话推进的专题 (≥2 会话 / ≥5 轮指令 / 出现波次表述) | `tasks/YY-MM-DD-HHMM-<领域>-<专题>.md` (memory-bank skill; 存量时分取 git 首次提交) | `explanation` |
 | 本次会话做到哪 | `kb.active` 现算时间流(task 事件/状态 + plan/issue 戳 + 冻结切片, 零写入) | `reference` |
 | 长期结论 / 已实现事实 | 主题文档(`architecture/` · `conventions/` · `projectbrief.md`; 演进叙事在 tasks/plans 原始件) | `explanation`(结论) / `reference`(事实表) |
 

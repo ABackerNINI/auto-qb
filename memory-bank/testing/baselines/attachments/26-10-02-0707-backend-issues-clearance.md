@@ -1,6 +1,6 @@
 # 基线 · 2290 passed + 3 skipped / 99% —— 用户指派批 7 issue 清偿收官
 
-> 摘要: 4 阶段 4 提交(2359a3d1 hr 三项 / 4a883385 flaky 时钟对齐 / f89ceada qbmanager StopIteration+pragma / 49d933b5 tray 读回删除)后的会话末基线; 7 条 issue 全部收口(5 Done + 1 Dropped 复验推翻 + 1 已消失)。收尾 sync 并入远端 fa79d526(WebUI Shift 连选起点, 带守阵 +1)后在本基线重测。档案: [tasks/26-10-02-backend-issues-clearance.md](../../tasks/26-10-02-backend-issues-clearance.md)。
+> 摘要: 4 阶段 4 提交(2359a3d1 hr 三项 / 4a883385 flaky 时钟对齐 / f89ceada qbmanager StopIteration+pragma / 49d933b5 tray 读回删除)后的会话末基线; 7 条 issue 全部收口(5 Done + 1 Dropped 复验推翻 + 1 已消失)。收尾 sync 并入远端 fa79d526(WebUI Shift 连选起点, 带守阵 +1)后在本基线重测。档案: [tasks/26-10-02-0723-backend-issues-clearance.md](../../tasks/26-10-02-0723-backend-issues-clearance.md)。
 > 基线时间: 2026-10-02 07:07, develop @ 032a6eec(收尾回写未提交工作树, test.full 实测)。
 > Linux 侧: 待补(仅 Windows 侧重测, 见 baseline.md 常驻警告)。
 

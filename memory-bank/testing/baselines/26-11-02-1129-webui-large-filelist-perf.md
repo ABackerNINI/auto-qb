@@ -2,7 +2,7 @@
 
 > 摘要: WEBUI 首访量齐修复(issue 26-11-02-0902)后全量
 > 基线时间: 2026-11-02 11:29
-**Refs:** memory-bank/tasks/26-11-02-webui-large-filelist-perf.md, memory-bank/issues/26-11-02-0902-perf-webui-first-visit-rowh-measure.html
+**Refs:** memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md, memory-bank/issues/26-11-02-0902-perf-webui-first-visit-rowh-measure.html
 
 ## 验收数字
 

@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-11-09-2128">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="tests-real-acquire-pid-stale-import">
-<meta name="doc-refs" content="memory-bank/tasks/26-11-09-test-rm10-guardian-tests-retire.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-09-0007-test-rm10-guardian-tests-retire.md">
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="tests-real/rm10_notify 过期导入 acquire_pid: 符号已随 S4 退役, import 即失败">
@@ -121,7 +121,7 @@
     <li><code>_ps_pids</code> docstring 指针 <code>finalize_watch._names_from_tasklist</code> → 随迁后的 <code>recycle_daemon._names_from_tasklist</code></li>
     <li>活用例 RM10-01/02/03/04/08 与其 helper 零改动</li>
   </ul>
-  <p><strong>验证方式</strong>: <code>uv run pytest tests-real/rm10_notify/test_rm10_notify.py --collect-only</code> 收集 <strong>5 条</strong>不再 import 失败（修复前该文件模块级 import 即炸, 整文件无法收集）; AST 查无未用导入; <code>dev.fmt</code> 过。档案: <a href="../tasks/26-11-09-test-rm10-guardian-tests-retire.md">26-11-09-test-rm10-guardian-tests-retire</a>。</p>
+  <p><strong>验证方式</strong>: <code>uv run pytest tests-real/rm10_notify/test_rm10_notify.py --collect-only</code> 收集 <strong>5 条</strong>不再 import 失败（修复前该文件模块级 import 即炸, 整文件无法收集）; AST 查无未用导入; <code>dev.fmt</code> 过。档案: <a href="../tasks/26-11-09-0007-test-rm10-guardian-tests-retire.md">26-11-09-test-rm10-guardian-tests-retire</a>。</p>
 </section>
 
 <section id="s4">

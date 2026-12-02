@@ -2,7 +2,7 @@
 
 > 摘要: 模板保真二轮 S1-S5 落地与文档收口全量基线
 > 基线时间: 2026-11-26 01:45
-**Refs:** memory-bank/tasks/26-11-22-webui-traffic-template-fidelity-2.md
+**Refs:** memory-bank/tasks/26-11-22-0048-webui-traffic-template-fidelity-2.md
 
 ## 验收数字
 

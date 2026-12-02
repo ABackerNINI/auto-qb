@@ -14,7 +14,7 @@
   —— 守阵 `test_frontend_template_split_wiring`(分片体量/差异口/聚合配平)、`test_frontend_static_bundle_health`
   (CSS 括号/挂件类)、`_UI_ALL` 成对断言全绿即覆盖本次改动面); test.full 18.52s。
   附: 切片数 49 超 activeContext 上限 48, 按守卫口径蒸馏 `26-09-22-2318-deps-version-management`
-  (纯指针件, 实体在 tasks/26-09-22-deps-version-management.md)后删除, test_memory_bank 24 passed。
+  (纯指针件, 实体在 tasks/26-09-22-2358-deps-version-management.md)后删除, test_memory_bank 24 passed。
 - **改动面**: `shared/tpl/topbar.html`(链接 → 按钮+菜单) / `shared/state.js`(UI_HOME + uiCurrent/uiOptions
   + uiMenuOpen) / `shared/lifecycle.js`(点空白 + Esc 两处挂 uiMenuOpen) / 三套 `css/components.css`
   (.ui-tools 加 position:relative、.ui-link 加 font:inherit 与 .open 态、.pop-item 加 text-decoration:none) /

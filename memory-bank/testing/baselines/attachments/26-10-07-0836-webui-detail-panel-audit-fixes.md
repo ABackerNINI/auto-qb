@@ -5,7 +5,7 @@
 > (P3-8 重复代码重构属重构批次未做)。Python 产品代码零改动(全部改动在 WebUI 静态 JS/CSS
 > 与 test_web.py 守阵)。
 > 基线时间: 2026-10-07 08:36
-**Refs:** memory-bank/tasks/26-10-07-webui-detail-panel-audit-fixes.md
+**Refs:** memory-bank/tasks/26-10-07-0842-webui-detail-panel-audit-fixes.md
 
 - 分支: feat/webui-detail-panel-audit-fixes @ `2367555d`(工作树含本轮收尾回写的未提交改动)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

@@ -2,7 +2,7 @@
 
 > 摘要: 浮层定位几何收敛 overlay_fit 单点(12 处手写 → 四入口)
 > 基线时间: 2026-10-22 06:46
-**Refs:** memory-bank/issues/26-10-20-2231-refactor-fe-overlay-geometry-dup.html, memory-bank/tasks/26-10-22-webui-overlay-fit.md
+**Refs:** memory-bank/issues/26-10-20-2231-refactor-fe-overlay-geometry-dup.html, memory-bank/tasks/26-10-22-1152-webui-overlay-fit.md
 
 ## 验收数字
 

@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-07-0528">
 <meta name="issue-type" content="feat">
 <meta name="doc-topic" content="relocate-fastresume-finalize">
-<meta name="doc-refs" content="memory-bank/plans/26-11-05-0808-plan-relocate-fastresume-finalize.html, memory-bank/tasks/26-11-05-backend-relocate-fastresume-finalize.md, memory-bank/tasks/26-11-10-backend-recycle-daemon-instance-evidence.md, memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md, memory-bank/testing/baselines/26-11-11-0225-backend-recycle-daemon-instance-evidence.md, memory-bank/testing/baselines/26-11-11-0359-recycle-daemon-combine-tree.md">
+<meta name="doc-refs" content="memory-bank/plans/26-11-05-0808-plan-relocate-fastresume-finalize.html, memory-bank/tasks/26-11-05-0823-backend-relocate-fastresume-finalize.md, memory-bank/tasks/26-11-10-0345-backend-recycle-daemon-instance-evidence.md, memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md, memory-bank/testing/baselines/26-11-11-0225-backend-recycle-daemon-instance-evidence.md, memory-bank/testing/baselines/26-11-11-0359-recycle-daemon-combine-tree.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="回收 daemon 进程名册证为全机口径: 同机多 qB 实例时收尾窗可用性让位 N1(取舍记录+增强方向)">
@@ -148,7 +148,7 @@ def _proc_absent(names: tuple, host: str = "", port: int = 0) -> bool:
     <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
     <ul>
       <li><code>src/auto_qb/tools/recycle_daemon.py</code>（取证 2026-11-07 05:28 行 114-139）· <code>_proc_absent</code> · grep <code>全机口径</code>（取舍声明原文）；<code>_window_open</code> 行 145-149（两证合取的窗口判据）；另一调用点行 406</li>
-      <li>计划 <a href="../plans/26-11-05-0808-plan-relocate-fastresume-finalize.html">26-11-05-0808</a> / 档案 <a href="../tasks/26-11-05-backend-relocate-fastresume-finalize.md">26-11-05-backend-relocate-fastresume-finalize.md</a>（Done；R3 切片 26-11-07-0440-code-review-fix-baseline，评审 #6 修复轮）</li>
+      <li>计划 <a href="../plans/26-11-05-0808-plan-relocate-fastresume-finalize.html">26-11-05-0808</a> / 档案 <a href="../tasks/26-11-05-0823-backend-relocate-fastresume-finalize.md">26-11-05-0823-backend-relocate-fastresume-finalize.md</a>（Done；R3 切片 26-11-07-0440-code-review-fix-baseline，评审 #6 修复轮）</li>
       <li>pitfalls 无 P7 多实例形态专档（grep <code>P7</code> 于 <code>memory-bank/pitfalls/</code> 无命中，2026-11-07）——本件兼作该取舍的记录位，互链自此始</li>
     </ul>
   </section>

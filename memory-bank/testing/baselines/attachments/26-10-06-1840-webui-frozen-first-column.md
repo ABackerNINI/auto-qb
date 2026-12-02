@@ -8,7 +8,7 @@
 > `css/views.css` 后过。
 > 基线时间: 2026-10-06 18:40
 
-**Refs:** memory-bank/tasks/26-10-06-webui-frozen-first-column.md, memory-bank/activeContext/26-10-06-1840-webui-frozen-first-column.md
+**Refs:** memory-bank/tasks/26-10-06-1847-webui-frozen-first-column.md, memory-bank/activeContext/26-10-06-1840-webui-frozen-first-column.md
 
 - 分支: develop @ **aaff8b3a**(开工 `commands run my-commit-flow.sync` = `已同步 aaff8b3a`; 工作树含本轮
   `src/auto_qb/webui/static/` 6 个文件与知识库改动, **未提交**)
@@ -28,6 +28,6 @@
 - 改动面: `src/auto_qb/webui/static/{atlas,console,prism}/css/views.css` ·
   `src/auto_qb/webui/static/shared/{menu,selection,shows}.js` ·
   `memory-bank/{issues/26-10-06-1717-question-webui-wide-row-click-landing.html, issues/_index.md,
-  tasks/26-10-06-webui-frozen-first-column.md, activeContext/26-10-06-1840-webui-frozen-first-column.md,
+  tasks/26-10-06-1847-webui-frozen-first-column.md, activeContext/26-10-06-1840-webui-frozen-first-column.md,
   testing/baselines/26-10-06-1840-webui-frozen-first-column.md,
   pitfalls/web-ui/frozen-column.md, pitfalls/web-ui/_index.md}`。

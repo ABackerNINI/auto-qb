@@ -8,7 +8,7 @@
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-09-25-1823">
 <meta name="doc-updated" content="26-09-25-2254">
-<meta name="doc-refs" content="memory-bank/plans/26-09-22-2204-partial-hr-site-verify-plan.html,memory-bank/tasks/26-09-22-backend-partial-hr-verify.md,memory-bank/tasks/26-09-25-webui-hr-safety-display.md,memory-bank/tasks/26-09-26-webui-hr-popup.md,memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t1-spec-card.html,memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t2-verdict-card.html,memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t3-progress-ledger.html">
+<meta name="doc-refs" content="memory-bank/plans/26-09-22-2204-partial-hr-site-verify-plan.html,memory-bank/tasks/26-09-22-0025-backend-partial-hr-verify.md,memory-bank/tasks/26-09-25-1928-webui-hr-safety-display.md,memory-bank/tasks/26-09-26-0234-webui-hr-popup.md,memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t1-spec-card.html,memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t2-verdict-card.html,memory-bank/plans/26-09-25-2043-plan-webui-hr-popup-t3-progress-ledger.html">
 <title>计划 · HR 在线核实的 WEB UI 呈现（删除安全档位 × 来源档位）</title>
 <style>
   :root {
@@ -234,7 +234,7 @@
     <tr><td>修正3</td><td>26-09-25 22:54</td><td>弹窗方向定稿 <b>T3 进度仪表</b>(用户选定), 精修去冗余(用户指令): ①来源章移除 —— 结论短语已含在线/本地/策略前缀; ②「考核中」章移除 —— 考察中短语已含, 生命周期 chip 仅终态标「已结束」; ③站点细轨去数值端点(数值由角标承载); ④角标只在结论没说时出现(还需 X / 考核期已过 / 已超出 X), 已达标不重复出; ⑤数值条仅站点侧值, 本地值不上弹窗(表格行可见), 无站点侧值整条不渲染; ⑥状态徽记只说「无时长要求」, 不与结论重复。</td></tr>
     <tr><td>修正2</td><td>26-09-25 22:43</td><td>措辞与桶名修正(用户三轮反馈定稿): ①「在线·考察中，义务未了」→「在线·考察中」; ②A/B/C 档描述全部撤出界面(弹窗档位章移除, 抽屉 hrSiteLine 去「档位 X」前缀); ③failed 桶由「不能删」更名「考核未通过」并移出删除点名/批量统计(终态已成立, 删除无新增惩罚), HR 筛选扩为四桶(不能删/考核未通过/可删/未核实)。全量 <b>1607 passed + 1 skipped</b>。</td></tr>
     <tr><td>修正1</td><td>26-09-25 22:18</td><td>未达标语义修正落地: ①后端 <code>safety_display</code> 给 C 档新增 <code>failed</code> 红档(终态, 与考察中橙分色), 前端 hr.js 映射 <code>hr-fail</code> + 两套 CSS 同值 + delete_flow「不能删」集合扩为 danger+failed; ②已达标/未达标/免罪按考核期已过的终态呈现(弹窗加「考核中/已结束」生命周期 chip, 终态不再显示还需/剩余倒计时); ③悬停层改弹窗方案(三版模板 T1 档案卡 / T2 结论卡 / T3 进度仪表评选中, 见 doc-refs)。全量 <b>1607 passed + 1 skipped</b>。</td></tr>
-    <tr><td>落地</td><td>26-09-25 19:14</td><td>P1–P4 一次全部落地并验收: 后端 safety_display 单点 + 三字段透出(退役 hr_satisfied_src);前端 6 处单元格换绑+徽标+悬停、删除链点名、筛选四档+来源副筛选、批量统计。全量 <b>1606 passed + 1 skipped</b>(TOTAL 91%), 双 UI 冒烟 94 项 0 失败; 档案 memory-bank/tasks/26-09-25-webui-hr-safety-display.md。</tr>
+    <tr><td>落地</td><td>26-09-25 19:14</td><td>P1–P4 一次全部落地并验收: 后端 safety_display 单点 + 三字段透出(退役 hr_satisfied_src);前端 6 处单元格换绑+徽标+悬停、删除链点名、筛选四档+来源副筛选、批量统计。全量 <b>1606 passed + 1 skipped</b>(TOTAL 91%), 双 UI 冒烟 94 项 0 失败; 档案 memory-bank/tasks/26-09-25-1928-webui-hr-safety-display.md。</tr>
     <tr><td>v2</td><td>26-09-25（讨论）</td><td>用户纠正「做种时长列担任 HR 职责」后，P1 从「新增 HR 列」改为「合入做种时长单元格」；取消 HR 列排序。</td></tr>
     <tr><td>v1</td><td>26-09-25（讨论）</td><td>初版：四档安全档位 + 新增 HR 列 + 删除链点名 + 筛选扩档 + 排序/统计。</td></tr>
   </table>

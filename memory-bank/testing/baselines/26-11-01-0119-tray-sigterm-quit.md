@@ -2,7 +2,7 @@
 
 > 摘要: 托盘模式 SIGTERM 优雅退出落地 —— handler 换装投递 quit 事件与托盘菜单「退出」合流 + run() 收尾挂 finally 兜底; 红绿双验 + 真机 3 连
 > 基线时间: 2026-11-01 01:19
-**Refs:** memory-bank/tasks/26-11-01-backend-tray-sigterm-quit.md
+**Refs:** memory-bank/tasks/26-11-01-0146-backend-tray-sigterm-quit.md
 
 ## 验收数字
 

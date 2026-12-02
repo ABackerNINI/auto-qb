@@ -2,7 +2,7 @@
 
 > 摘要: 性能阈值断言在**非标定环境**下系统性假红 —— pytest 侧: ①覆盖率插桩(pytest-cov 追踪)使冷路径膨胀 ~4.6x, ②xdist 并行负载未留余量使 p95 恰超线 0.7%(流量图 A4 基准同族两例, 修法 = 标定环境声明 + 模块级 skipif + 余量放宽, 不是抬线掩盖); e2e JS 量具侧: ③背景轮询 tick 混进 bench 测量窗(每拍恒回传的 status 触发根重渲+逐行量高)拖穿不含墙钟项的预算, 且引擎演化使累计预算基线悄悄作废(perf.spec A/B 埋点 atlas 两长跑形态红, 修法 = 结构隔离背景轮询 + 分段计数, 判据零放松)。
 > 触发: 基准电池, bench, 阈值断言, tripwire, p95, 性能断言, 插桩, pytest-cov, 覆盖率膨胀, 并行, xdist, 负载因子, 标定环境, 冷态, 温态, 膨胀, 长跑, 负载态, gBCR, 预算, 量具窗口, 背景轮询, 轮询 tick, 分段计数, PerformanceObserver, longtask, A/B bench
-**Refs:** memory-bank/tasks/26-11-15-webui-traffic-root-revamp.md, memory-bank/issues/26-11-18-0308-test-e2e-perf-ab-metrics-load-red.html
+**Refs:** memory-bank/tasks/26-11-15-1145-webui-traffic-root-revamp.md, memory-bank/issues/26-11-18-0308-test-e2e-perf-ab-metrics-load-red.html
 
 ## 本篇只回答
 

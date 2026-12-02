@@ -2,7 +2,7 @@
 
 > 摘要: check_html --vnu 首跑自举: GitHub 直连被墙且本机无 java
 > 触发: vnu, check_html, vnu.jar, java 不可用, SSL CERTIFICATE_VERIFY_FAILED, release-assets 超时, HTML 规范级检查
-**Refs:** memory-bank/tasks/26-11-01-memory-bank-html-syntax-guard.md
+**Refs:** memory-bank/tasks/26-11-01-0447-memory-bank-html-syntax-guard.md
 
 ### check_html --vnu 首跑自举: 本机无 java + GitHub 直连被墙 → 闸门红在环境不在 HTML
 

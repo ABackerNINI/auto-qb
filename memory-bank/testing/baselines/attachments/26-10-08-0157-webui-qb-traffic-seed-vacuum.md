@@ -5,10 +5,10 @@
 > 标记不被丢弃(种子点与恢复首点之间差分链正确断开)。相对上基线 26-10-08-0142(2769+4)
 > passed **+2**(纯函数守阵 1 + 端点守阵 1, 均先红后绿); 生产代码仅 1 处语义改动(1 常量 + 2 过滤点),
 > 语句 +2 全被覆盖。
-> 档案: memory-bank/tasks/26-10-08-webui-qb-traffic-seed-vacuum.md
+> 档案: memory-bank/tasks/26-10-08-0206-webui-qb-traffic-seed-vacuum.md
 > 基线时间: 2026-10-08 01:57
 
-**Refs:** memory-bank/issues/26-10-08-0141-bug-qb-traffic-seed-vacuum-1s-edge.html,memory-bank/tasks/26-10-08-webui-qb-traffic-seed-vacuum.md
+**Refs:** memory-bank/issues/26-10-08-0141-bug-qb-traffic-seed-vacuum-1s-edge.html,memory-bank/tasks/26-10-08-0206-webui-qb-traffic-seed-vacuum.md
 
 ## test.full 实测
 

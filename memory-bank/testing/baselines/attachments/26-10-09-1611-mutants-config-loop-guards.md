@@ -1,10 +1,10 @@
 # 2868 —— config 多条目循环 continue/break 守阵(issue 26-10-08-0903-loop-guards)基线
 
 > 摘要: 认领并实施 `issues/26-10-08-0903-test-config-mutation-loop-guards.html` —— 首轮 config 变异审计入池的 6 条 `test` issue 之一(多条目循环缺 continue/break 守阵)。从首轮 dump 提取全部 **30 条** `continue→break`/`break→return` 候选, `mutants.verify` 复验 **21 SURVIVED / 9 KILLED**(9 条已被 R2/R7/R8 的同型守阵杀死)。补 **18 个守阵**(`tests/test_config.py` 10 + `tests/test_hr_config.py` 8)覆盖 21 条存活候选; 红验 **34/34**(30 条来自 dump + 4 条合成: `_validate_trigger_action_compat`×2 / `_validate_rules`×2)。S6 同目标同池 `--no-refresh` 复跑: 存活 **573 → 533(净 −40, 新增存活 0)**, 杀死率 **87.31% → 88.14%**。**零 `src/` 改动**(纯补测 + 文档)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-09 16:11
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 变异面实测(S6 复跑, 同目标同池)
 

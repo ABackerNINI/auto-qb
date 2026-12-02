@@ -2,7 +2,7 @@
 
 > 摘要: webui/server/auth.py 变异测试计划全量测试基线
 > 基线时间: 2026-11-27 05:02
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 

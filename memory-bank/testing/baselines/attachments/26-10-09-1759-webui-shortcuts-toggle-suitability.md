@@ -14,7 +14,7 @@
 - 与上基线的差值: `commands run kb.baseline -n 2` 现列(切片正文只写自己的 TOTAL, 不抄逐位对比)。
 - **收集面未变**: 本会话**零 `src/` 与 `tests/` 改动**; 会话开工 `my-commit-flow.sync` 已同步 `7f263d62`, 未触及测试收集面 ⇒ 与上基线 [26-10-09-1725](../baselines/26-10-09-1725-hr-steady-lane-skip.md) 同值。
 - 增量明细(本轮真正新增): `memory-bank/reports/26-10-09-1731-report-webui-shortcuts-toggle-suitability.html`;
-  追加 `memory-bank/tasks/26-09-28-webui-keyboard-shortcuts.md`;
+  追加 `memory-bank/tasks/26-09-28-0426-webui-keyboard-shortcuts.md`;
   新增 `memory-bank/activeContext/26-10-09-1759-webui-shortcuts-toggle-suitability.md`;
   重建 `memory-bank/reports/_index.md`。`tests/` 与 `src/` **零改动** ⇒ pytest 收集面不变。
 

@@ -3,7 +3,7 @@
 > 摘要: 用户「修复 webui 部分问题: `26-10-11-0033-report-dup-code-audit.html`, 相关 issue 一并认领」→ 追问拍板「新建修复轮任务档案 + 先做低风险 7 条」。按报告 §18(R15 路由层)/ §19(R16 表现层)认领 webui 10 条 refactor issue 中的 7 条并修完(virtual-tracker-prefix / status-payload / sidecar-dir / hr-route-guard / cmd-pair-handlers / bulk-receipt / seed-view-restate), 另 3 条(partial-publish 热路径 merge / cross-layer 常量 / route-cmd 表驱动)按拍板留 `Open` 只登记。全程**行为逐字不变**(日志文案/状态码/响应字段一字未改), 五条新守阵均过红验。数字相对上基线(`26-10-11-0354`)+5 = 新增守阵条数, 无回归信号。
 > 基线时间: 2026-10-11 16:10
 
-**Refs:** memory-bank/tasks/26-10-11-webui-dup-code-fixes.md
+**Refs:** memory-bank/tasks/26-10-11-1628-webui-dup-code-fixes.md
 
 ## test.full 实测
 

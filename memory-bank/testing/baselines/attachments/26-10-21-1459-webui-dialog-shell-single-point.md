@@ -2,7 +2,7 @@
 
 > 摘要: 3982 passed + 2 skipped —— 合流远端六笔收敛轮后(aq-modal 单点已并入)全量基线
 > 基线时间: 2026-10-21 14:59
-**Refs:** memory-bank/tasks/26-10-21-webui-dialog-shell-single-point.md
+**Refs:** memory-bank/tasks/26-10-21-1416-webui-dialog-shell-single-point.md
 
 ## 验收数字
 

@@ -2,7 +2,7 @@
 
 > 摘要: 5999 passed, 2 skipped (159.46s), 覆盖率 99% (26747 stmts) —— rebase 合流组合树(本分支 7 笔 rebase 后 + 远端 49 笔)两侧测试合计全量绿; 本切片为该组合树的测试数字权威
 > 基线时间: 2026-11-11 03:59
-**Refs:** memory-bank/issues/26-11-07-0528-feat-recycle-daemon-roster-machine-wide.html, memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/tasks/26-11-10-backend-recycle-daemon-instance-evidence.md, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md
+**Refs:** memory-bank/issues/26-11-07-0528-feat-recycle-daemon-roster-machine-wide.html, memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/tasks/26-11-10-0345-backend-recycle-daemon-instance-evidence.md, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md
 
 ## 验收数字
 

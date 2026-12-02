@@ -2,7 +2,7 @@
 
 > 摘要: Phase 1 S6–S7 实施完成：工具相关三块按 provider 条件隐藏 + 「已就绪」状态色 + 只读行同基线 + 删「打开工具设置」；工具参数改「数值+单位下拉+?」并把盘上/契约统一为复合串(解析单点 gtm/units.py + 旧值一次性迁移)
 > 基线时间: 2026-10-18 07:06
-**Refs:** memory-bank/tasks/26-10-17-webui-traffic-source-fixes.md, memory-bank/plans/26-10-17-1737-plan-global-traffic-source-integration-fixes.html
+**Refs:** memory-bank/tasks/26-10-17-1935-webui-traffic-source-fixes.md, memory-bank/plans/26-10-17-1737-plan-global-traffic-source-integration-fixes.html
 
 ## 验收数字
 

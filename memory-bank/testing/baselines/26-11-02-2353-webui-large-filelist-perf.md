@@ -2,7 +2,7 @@
 
 > 摘要: W6a 乐观优先级落地(失败/超时双回滚) + W6b 按拍板 Dropped + 真机 RM08-09 千文件 content 实测
 > 基线时间: 2026-11-02 23:53
-**Refs:** memory-bank/tasks/26-11-02-webui-large-filelist-perf.md, memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html
+**Refs:** memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md, memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html
 
 ## 验收数字
 
@@ -34,4 +34,4 @@ e2e(同一树, 千文件桩, 双皮肤):
 - `e2e/drawer-fileprio-optimistic.spec.mjs` — 新增(3 条 × 双皮肤, 含可见延迟对照实测)
 - `tests-real/rm08_webui_read/test_rm08_webui_read.py` — 新增 RM08-09(千文件假种子 + 数据面/真产品前端量具), 文件头补 RM08-09 说明
 - `memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html` — §06 D1 Dropped/D3 实施回填 + §06.1 落地后/真机数字 + R2 变更记录
-- `memory-bank/tasks/26-11-02-webui-large-filelist-perf.md` — Summary/S9-S11/R1 进度日志
+- `memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md` — Summary/S9-S11/R1 进度日志

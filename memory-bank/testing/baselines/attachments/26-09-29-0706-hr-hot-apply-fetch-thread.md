@@ -7,7 +7,7 @@
 > 修复: apply 移出 L1 分支每次热重载都调; apply 内加「无变化短路」; enabled 时必补启动。
 > 附带反转旧守阵 `test_apply_l0_rebuilds_service_without_worker_running`(钉的是反语义)。
 > 基线时间: 2026-09-29 (develop @ 7351acf5, 本次改动未提交)
-> 档案: tasks/26-09-29-backend-hr-hot-apply.md
+> 档案: tasks/26-09-29-0712-backend-hr-hot-apply.md
 
 - test.full: **1741 passed / 3 skipped**, TOTAL **90%**(12,299 语句 / 1,004 未覆盖 / 4,170 分支 /
   407 partial), 耗时 ~23s。较上一基线(26-09-29-0550, 1739/3): +2 passed —— HR runtime 反转

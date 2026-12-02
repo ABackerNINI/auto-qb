@@ -2,7 +2,7 @@
 
 > 摘要: ref 自愈静默与 COMMAND_FLOW_DEBUG 排障出口
 > 基线时间: 2026-11-05 09:52
-**Refs:** memory-bank/tasks/26-11-05-docs-git-ref-silence.md
+**Refs:** memory-bank/tasks/26-11-05-0955-docs-git-ref-silence.md
 
 ## 验收数字
 
@@ -19,4 +19,4 @@
 - `.commands/my-commit-flow/scripts/commit.py`: 两处 `print(line)` 调用点注释同步。
 - `.commands/my-commit-flow/scripts/test_commit.py`: 成功静默/默认静默/DEBUG 可见断言更新。
 - `.commands/my-commit-flow/references/pipeline.md` 与 `memory-bank/pitfalls/git/refs.md`: ref 输出口径回写。
-- `memory-bank/tasks/26-11-05-docs-git-ref-silence.md`: 本任务档案。
+- `memory-bank/tasks/26-11-05-0955-docs-git-ref-silence.md`: 本任务档案。

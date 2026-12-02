@@ -3,10 +3,10 @@
 > 摘要: 专题 webui-qb-traffic-rate-basis 实施收尾 —— 计划 [26-10-07-2127](../../plans/26-10-07-2127-plan-qb-traffic-rate-basis.html)
 > S1 读侧差分变换 `v4_rate_from_totals`+grid_obs D4 豁免 / S2 三端点接线+窗首种子(D3) / S3 raw 桶数上限
 > `MAX_RAW_BUCKETS=2880` 三步入库, 相对上基线 26-10-07-2313(2757+4) passed **+12**(S1 +6 / S2 +3 / S3 +3)。
-> 档案: memory-bank/tasks/26-10-07-webui-qb-traffic-rate-basis.md
+> 档案: memory-bank/tasks/26-10-07-2055-webui-qb-traffic-rate-basis.md
 > 基线时间: 2026-10-08 01:42
 
-**Refs:** memory-bank/tasks/26-10-07-webui-qb-traffic-rate-basis.md
+**Refs:** memory-bank/tasks/26-10-07-2055-webui-qb-traffic-rate-basis.md
 
 ## test.full 实测
 

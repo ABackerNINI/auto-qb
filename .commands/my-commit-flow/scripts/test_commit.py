@@ -89,6 +89,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -842,6 +843,8 @@ def test_post_rebase_rerun_falls_back_to_full_kb(repo, tmp_path, monkeypatch, ca
     monkeypatch.setattr(commit_mod, "run_gates", _gates)
     monkeypatch.setattr(commit_mod, "_rebase_merged_paths", lambda *a: None)  # 模拟 diff 判据取不到
     monkeypatch.setattr(push_mod, "run_push", lambda steps=None: (True, "推送成功 abcdef01"))
+    # 干净起点: 在 main() 之前删, 断言前不再删 —— 否则 _gate_base 的 finally 被摘掉也必绿
+    monkeypatch.delenv("COMMIT_FLOW_GATE_BASE", raising=False)
     _write_msg(repo)
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
     _push_remote_commit(repo, tmp_path, "b.txt", "b\n")
@@ -850,6 +853,10 @@ def test_post_rebase_rerun_falls_back_to_full_kb(repo, tmp_path, monkeypatch, ca
     assert calls[0] == []  # 第一轮不扩面
     assert calls[1] == ["memory-bank/plans/26-11-09-0800-plan-y.html"]  # 兜底 = 全量跟踪的 KB 文件
     assert "远端合入面取不到" in out and "memory-bank 全量 + 全仓 HTML 参与 <changed:> 展开" in out
+    # 补集文件与环境变量在复跑 finally 里清理干净, 不污染同进程后续调用
+    assert not (repo / ".git" / "kb_gate_changed_extra").exists()
+    assert "COMMIT_FLOW_CHANGED_EXTRA_FILE" not in os.environ
+    assert "COMMIT_FLOW_GATE_BASE" not in os.environ, "闸门基线 env 不得在 main() 返回后残留"
 
 
 def test_post_rebase_pack_changed_leaves_hint(repo, tmp_path, monkeypatch, capsys):

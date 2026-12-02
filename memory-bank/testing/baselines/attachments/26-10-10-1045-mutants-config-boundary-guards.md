@@ -1,10 +1,10 @@
 # 2886 —— config 校验器闭区间端点逐值守阵(issue 26-10-08-0903-boundary-guards)基线
 
 > 摘要: 认领并修复 `issues/26-10-08-0903-test-config-mutation-boundary-guards.html` —— 首轮 config 变异审计入池的 6 条 `test` issue 中**最后一条**(校验器闭区间端点位移类变异全套件杀不掉)。issue 只给变异形态 + grep 锚点、没给 id 清单, 故按 skill 硬约束 13 走**形态级手搓复验**: 脚本 `tmp-analysis/mut_bg.py`(bytes 层读写、锚点命中数 `!= 1` 直接 `ANCHOR-MISS` 停手、每条跑完原字节还原)对校验器里**每一处闭区间**造 **103 条**同构变异, 补测前 **83 KILLED / 20 SURVIVED**(issue 前提成立且已部分失效)。补 **5 个守阵**(`tests/test_config.py` 2 + `tests/test_hr_config.py` 3); 红验 **103/103 KILLED**。S6 同目标同池 `--no-refresh` 复跑: 存活 **476 → 443(净 −33, 新增存活 0)**, 杀死率 **89.33% → 90.02%**, **33 条新杀全部落在 `config/validation`**。**零 `src/` 改动**(纯补测 + 文档)。
-> 档案: memory-bank/tasks/26-10-08-test-mutation-audit.md
+> 档案: memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 > 基线时间: 2026-10-10 10:45
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md, memory-bank/issues/26-10-08-0903-test-config-mutation-boundary-guards.html
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md, memory-bank/issues/26-10-08-0903-test-config-mutation-boundary-guards.html
 
 ## 变异面实测(S6 复跑, 同目标同池)
 

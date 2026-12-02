@@ -284,7 +284,10 @@ def test_new_doc_creates_valid_plan_and_task(tmp_path: Path) -> None:
     assert "**Status:** In Progress" in text
     assert "**Summary:** 冒烟档案标题" in text, "Summary 应由 --title 预填 (裁定 A1)"
     assert "**Topics:** backend-smoke" in text
-    assert re.match(r"^\d{2}-\d{2}-\d{2}-", task[0].name), "档案文件名应是 YY-MM-DD-<slug>.md (日期到天, 不带时分)"
+    assert re.match(r"^\d{2}-\d{2}-\d{2}-\d{4}-", task[0].name), "档案文件名应是 YY-MM-DD-HHMM-<slug>.md (4 位到分)"
+    meta = dict(re.findall(r"^\*\*(Added|Updated):\*\*\s*(\S.*?)\s*$", text, re.M))
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", meta["Added"]), meta
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", meta["Updated"]), meta
     _fill_slots(task[0])
     assert checker.validate_file(task[0], "task") == [], f"填完必须绿: {checker.validate_file(task[0], 'task')}"
 
@@ -527,7 +530,7 @@ def test_new_doc_mixed_type_config_arrays_fall_back_with_hints(tmp_path: Path, m
     # sibling 名单里有混型项, 但回落是整表视作未配置 —— 即便 sib 目录真有同 slug 也不查它
     sib_tasks = tmp_path / "sib" / "memory-bank" / "tasks"
     sib_tasks.mkdir(parents=True)
-    (sib_tasks / "26-09-14-memory-bank-migration.md").write_text("# x\n", encoding="utf-8")
+    (sib_tasks / "26-09-14-0544-memory-bank-migration.md").write_text("# x\n", encoding="utf-8")
 
     rc, _, err = _run_new_doc_task(new_doc, root, mb, "webui-migration")
     assert rc == 0, f"混型配置必须回落放行, 不抛裸栈: {err}"
@@ -556,11 +559,11 @@ def test_new_doc_cross_clone_dup_check_reads_siblings_config(tmp_path: Path, mon
     (mb / "tasks").mkdir(parents=True)
     sib_tasks = tmp_path / "sib" / "memory-bank" / "tasks"  # 显式列表相对 root.parent 解析
     sib_tasks.mkdir(parents=True)
-    (sib_tasks / "26-09-14-memory-bank-migration.md").write_text("# x\n", encoding="utf-8")
+    (sib_tasks / "26-09-14-0544-memory-bank-migration.md").write_text("# x\n", encoding="utf-8")
 
     rc, _, err = _run_new_doc_task(new_doc, root, mb, "memory-bank-migration")
     assert rc == 1 and "同专题档案已存在" in err, f"配置点名的 sibling 同 slug 必须拒: {err}"
-    assert "26-09-14-memory-bank-migration.md" in err, f"拒绝文案必须给出 sibling 里的档案路径: {err}"
+    assert "26-09-14-0544-memory-bank-migration.md" in err, f"拒绝文案必须给出 sibling 里的档案路径: {err}"
     assert "[KB-CONFIG]" not in err, f"配置在场不得打回落提示行: {err}"
 
     rc, _, err = _run_new_doc_task(new_doc, root, mb, "memory-bank-other-slug")
@@ -580,7 +583,7 @@ def test_new_doc_task_without_siblings_section_skips_cross_clone_dup_with_hint(t
     (mb / "tasks").mkdir(parents=True)
     sib_tasks = tmp_path / "sib" / "memory-bank" / "tasks"
     sib_tasks.mkdir(parents=True)
-    (sib_tasks / "26-09-14-memory-bank-migration.md").write_text("# x\n", encoding="utf-8")
+    (sib_tasks / "26-09-14-0544-memory-bank-migration.md").write_text("# x\n", encoding="utf-8")
 
     rc, _, err = _run_new_doc_task(new_doc, root, mb, "memory-bank-migration")
     assert rc == 0, f"缺 [siblings] 节 = 跳过跨 clone 查重放行 (D13 宽容回落): {err}"

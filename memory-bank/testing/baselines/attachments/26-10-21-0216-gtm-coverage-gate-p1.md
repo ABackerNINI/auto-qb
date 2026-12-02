@@ -2,7 +2,7 @@
 
 > 摘要: gtm 工具侧 P1 完成 —— 补 69 例把 TOTAL 由 90.10% 推到 **95.80%**(净清偿 65 单位), `__main__.py` / `notifier.py` / `sampler.py` 三档**满覆盖**, `server.py` 99%; 阈值按阶梯抬到 **91** 并转绿; 7/7 变异红验全杀
 > 基线时间: 2026-10-21 02:16
-**Refs:** memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html, memory-bank/tasks/26-10-21-test-gtm-coverage-gate.md
+**Refs:** memory-bank/plans/26-10-21-0120-plan-gtm-coverage-gate.html, memory-bank/tasks/26-10-21-0128-test-gtm-coverage-gate.md
 
 ## 验收数字
 

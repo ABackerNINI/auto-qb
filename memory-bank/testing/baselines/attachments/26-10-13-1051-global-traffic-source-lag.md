@@ -13,7 +13,7 @@
 
 ## 本波改动面
 
-- **新增**: 报告 `memory-bank/reports/26-10-13-1034-report-global-traffic-source-lag.html` · 任务档案 `memory-bank/tasks/26-10-13-backend-global-traffic-source.md` · activeContext 切片 `memory-bank/activeContext/26-10-13-1037-global-traffic-source.md` · 本基线切片.
+- **新增**: 报告 `memory-bank/reports/26-10-13-1034-report-global-traffic-source-lag.html` · 任务档案 `memory-bank/tasks/26-10-13-1052-backend-global-traffic-source.md` · activeContext 切片 `memory-bank/activeContext/26-10-13-1037-global-traffic-source.md` · 本基线切片.
 - **生成物**: `memory-bank/reports/_index.md` · `memory-bank/tasks/_index.md`（`commands run kb.index` 重建）.
 - **源**: 无（零代码改动）.
 

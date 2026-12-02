@@ -3,7 +3,7 @@
 > 摘要: 本机(Windows 无 testbed)Playwright headless 用软件光栅, rAF 渲染间读画布像素读不到**装饰层墨** —— 读数恒 0, 探针「通过」其实是假阴性(装饰根本没显形也过); 真 0 判据面与像素强度判据面在此环境都不可落地。降级判据: 装饰的**机制面**改运行时记账(包 drawAxes 钩子 + ctx.rect 只读包装), **调度器面**改 anim/fx 在场断言 —— 钉「代码改的那件事本身」而不是「像素结果」。
 > 触发: canvas 像素探针, getImageData, 装饰墨, 软件光栅, headless, 假阴性, 右缘装饰带, 像素量, 帧采样, e2e 画布读数恒 0, traffic fx, A6, 像素强度
 
-**Refs:** memory-bank/plans/26-11-14-1313-plan-webui-traffic-beat-fidelity.html, memory-bank/tasks/26-11-15-webui-traffic-beat-fidelity.md, memory-bank/testing/baselines/26-11-15-0432-webui-traffic-beat-fidelity.md
+**Refs:** memory-bank/plans/26-11-14-1313-plan-webui-traffic-beat-fidelity.html, memory-bank/tasks/26-11-15-0516-webui-traffic-beat-fidelity.md, memory-bank/testing/baselines/26-11-15-0432-webui-traffic-beat-fidelity.md
 
 ### 像素强度/装饰可见性判据在本环境不可落地
 

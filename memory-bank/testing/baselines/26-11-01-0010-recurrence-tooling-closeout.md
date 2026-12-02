@@ -2,7 +2,7 @@
 
 > 摘要: 堆3四件机械化收尾基线 (e2e自检/写盘守卫/doc-refs/ui-map)
 > 基线时间: 2026-11-01 00:10
-**Refs:** memory-bank/tasks/26-10-31-memory-bank-recurrence-tooling.md
+**Refs:** memory-bank/tasks/26-10-31-0017-memory-bank-recurrence-tooling.md
 
 ## 验收数字
 

@@ -2,7 +2,7 @@
 
 > 摘要: R1 测试文件 move-only 拆分后全量基线(已合流 Gitee develop)
 > 基线时间: 2026-11-03 00:48
-**Refs:** memory-bank/tasks/26-11-03-test-big-file-split.md
+**Refs:** memory-bank/tasks/26-11-03-0052-test-big-file-split.md
 
 ## 验收数字
 
@@ -20,7 +20,7 @@ TOTAL                                                22531    134   7732    128 
 ## 本改动面
 
 - `tests/`: 10 个大型测试文件 move-only 拆为 36 个测试文件 + 12 个支撑/扫描模块(清单见档案
-  [`tasks/26-11-03-test-big-file-split.md`](../../tasks/26-11-03-test-big-file-split.md) 子任务表)。
+  [`tasks/26-11-03-0052-test-big-file-split.md`](../../tasks/26-11-03-0052-test-big-file-split.md) 子任务表)。
 - 拆分判据: 模块级界定逐字不变 + 测试函数名集合双向一致; 断言行/夹具原文未改。
 - 拆分后用例集合与拆分前一致; 本轮不涉及 `src/`、`tests/helpers.py`、`tests/_tmp_bootstrap.py`。
 - 收尾合流时远端 `test_webui_static_skins.py` 新增的右键目标行守阵按同一分桶口径并入

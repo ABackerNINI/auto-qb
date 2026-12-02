@@ -6,7 +6,7 @@
 > T4 核验首跑即绿零涟漪。
 > 基线时间: 2026-10-05 12:02
 
-**Refs:** memory-bank/tasks/26-10-05-backend-reannounce-confirm-rework.md, memory-bank/plans/26-10-05-0923-plan-reannounce-confirm-rework.html
+**Refs:** memory-bank/tasks/26-10-05-1033-backend-reannounce-confirm-rework.md, memory-bank/plans/26-10-05-0923-plan-reannounce-confirm-rework.html
 
 - 分支: feat/reannounce-confirm-rework @ 04b5899f(三笔实施提交 f251e301(S0+立档)/8873c889(S1+S2)/
   04b5899f(S3); 工作树仅含 S5 收尾文档, src/tests 无未提交改动)

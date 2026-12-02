@@ -25,5 +25,5 @@ TOTAL                                                25511      5   8802     27 
 - `tests/test_recycle_daemon.py`: `python -m` 入口测试执行前 `monkeypatch.delitem(sys.modules, ...)` 消除 `RuntimeWarning`, 加 `recwarn` 零告警守阵, 头部清单同步。
 - `memory-bank/pitfalls/testing/timing-tolerance.md`: 「挂钟上界 + CI 抢占」复发 1→2, 补双 OS 交集判据与评审补钉指针。
 - `memory-bank/pitfalls/testing/ci-env-var-profile.md`(新): 通用 `CI` 变量判档致假绿的根因、判别与处置单点。
-- 建件: 会话切片 `26-11-07-1400-test-ci-perf-benchmark.md`、任务档案 `26-11-07-test-ci-perf-benchmark.md`(Status Done)、本基线切片; 各 `_index.md` 生成物随 `kb.new` / `kb.index` / `kb.status` 重建。
+- 建件: 会话切片 `26-11-07-1400-test-ci-perf-benchmark.md`、任务档案 `26-11-07-1411-test-ci-perf-benchmark.md`(Status Done)、本基线切片; 各 `_index.md` 生成物随 `kb.new` / `kb.index` / `kb.status` 重建。
 - 评审: `review.pack` base `f7ac0e46`; 1 只读子代理 5 发现(blocker 1 / major 1 / minor 3), `review.check` 引文 5/5, 全部当场修, 入池 0, blocker 清零。

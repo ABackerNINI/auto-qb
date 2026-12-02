@@ -2,7 +2,7 @@
 
 > 摘要: GTM 当日总量虚高修复全量基线
 > 基线时间: 2026-11-03 21:48
-**Refs:** memory-bank/tasks/26-11-03-backend-gtm-day-total-inflation.md, memory-bank/plans/26-11-03-1102-plan-gtm-day-total-inflation.html, memory-bank/issues/26-11-03-1039-bug-gtm-day-total-inflation.html
+**Refs:** memory-bank/tasks/26-11-03-2153-backend-gtm-day-total-inflation.md, memory-bank/plans/26-11-03-1102-plan-gtm-day-total-inflation.html, memory-bank/issues/26-11-03-1039-bug-gtm-day-total-inflation.html
 
 ## 验收数字
 
@@ -33,5 +33,5 @@
 - `tests/test_traffic_source_agent_probe.py`: 修 `fetch_last_spike` 失败矩阵的不可达用例——原前置仍停在空密钥分支, 未真正走到 `ToolUnreachable` catch; 补合法密钥后覆盖该分支(连带上浮覆盖率至门槛)。
 - `memory-bank/issues/26-11-03-1039-bug-gtm-day-total-inflation.html`: 状态 Open→Done, 补修复证据与存量虚高未回写事实。
 - `memory-bank/plans/26-11-03-1102-plan-gtm-day-total-inflation.html`: 实施阶段标完成并附各步 commit; 告警可见面注明确认状态栏常驻横幅为主告知、设置页非唯一入口。
-- `memory-bank/tasks/26-11-03-backend-gtm-day-total-inflation.md`(新增): 本专题档案(原始请求/决策/子任务状态/进度日志)。
+- `memory-bank/tasks/26-11-03-2153-backend-gtm-day-total-inflation.md`(新增): 本专题档案(原始请求/决策/子任务状态/进度日志)。
 - `memory-bank/pitfalls/backend/gtm-total-baseline.md`(新增): 「过滤后合计基线被过滤集收缩污染」坑档。

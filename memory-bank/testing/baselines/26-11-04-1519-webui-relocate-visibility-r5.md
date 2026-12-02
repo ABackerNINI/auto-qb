@@ -2,7 +2,7 @@
 
 > 摘要: WebUI 迁移可见性真机验收(RM04-15..18)完成后全量
 > 基线时间: 2026-11-04 15:19
-**Refs:** memory-bank/plans/26-11-04-1042-plan-webui-relocate-visibility.html, memory-bank/tasks/26-11-04-webui-relocate-visibility.md
+**Refs:** memory-bank/plans/26-11-04-1042-plan-webui-relocate-visibility.html, memory-bank/tasks/26-11-04-1526-webui-relocate-visibility.md
 
 ## 验收数字
 
@@ -18,6 +18,6 @@
 
 ## 文档回写
 
-- 任务档案 `memory-bank/tasks/26-11-04-webui-relocate-visibility.md`(新立档, 阈值命中);
+- 任务档案 `memory-bank/tasks/26-11-04-1526-webui-relocate-visibility.md`(新立档, 阈值命中);
 - 计划 `memory-bank/plans/26-11-04-1042-plan-webui-relocate-visibility.html` §10 追加 R5;
 - 会话切片 `memory-bank/activeContext/26-11-04-1047-webui-relocate-visibility.md` 追加 R5 并收尾。

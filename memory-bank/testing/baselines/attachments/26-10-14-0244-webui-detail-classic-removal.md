@@ -4,7 +4,7 @@
 
 > 摘要: 用户令「移除种子详情面板除『流量』页的 4 个经典 UI, 以及『流量』页的除经典外的 UI, 以及 qb 流量页的除经典外的 UI」全量验证。终态 = 四内容页签(常规/Tracker/用户/内容)**变体独档**(缺省 = 该页签首个变体 01/04/07/10), 流量页签(含 qB 全局/分组挂点)**经典独档**(变体 13/14/15 已删); 「哪些页签还有经典」收成注册表单点 `CLASSIC_TABS`/`defaultSel`/`choices`, 渲染失败兜底由 classic 改为该页签缺省档。删除 5 个文件(3 流量变体 + drawer_tabs.js + drawer-tabs.html)+ 改 27 个源文件; 三皮肤死 CSS 清 144 条; 守阵改 6 个 pytest 函数 + 7 份 e2e spec。**另修一个被本变更暴露的既有潜伏 bug**: 变体表格体桥(Teleport)在「拆桥」与「拆它的锚」同帧发生时 Vue 运行期崩溃(`Cannot destructure property 'bum' of 'e' as it is null`, 合并开关/视口门跨越必现)——合并开关与视口门跨越改为先熄桥、下一拍再翻状态。档案见 Refs。
 
-**Refs:** memory-bank/tasks/26-10-14-webui-detail-classic-removal.md, memory-bank/activeContext/26-10-14-0204-webui-detail-classic-removal.md
+**Refs:** memory-bank/tasks/26-10-14-0528-webui-detail-classic-removal.md, memory-bank/activeContext/26-10-14-0204-webui-detail-classic-removal.md
 
 ## 实测
 

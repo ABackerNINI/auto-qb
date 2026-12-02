@@ -10,4 +10,4 @@
 - **处置**: ①桩已内建物化: `_materialize_config` 写最小合法配置并 boot 期自校验; `reload_config` 在桩上只回执不应用(`_apply_truth` 只认 pause/resume), FakeConfig 不会被真配置顶掉 ⇒ 桩上可以放心走完整 PUT→写盘→热重载回执链; ②杀桩用按端口找 PID 强杀的 task(`commands run dev.port-kill -- <端口>`), 别指望杀 exec 会话; e2e 轨由 playwright teardown 自己兜底强杀, 不用人工。
 - **教训**: 桩文档读面要看「数据从哪来」—— create_app 是真的 ≠ 配置面是真的; 冒烟脚本先做**代码指纹**防陈旧桩(fetch /shared/<js> 断言新方法名), 再做数据面前提(GET 树形状)。
 
-**Refs:** memory-bank/tasks/26-10-09-webui-rule-meta-fields.md
+**Refs:** memory-bank/tasks/26-10-09-2229-webui-rule-meta-fields.md

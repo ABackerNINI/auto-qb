@@ -2,7 +2,7 @@
 
 > 摘要: webui 删除链接入 reannounce-inactive-gate(issue 26-10-17-1703)
 > 基线时间: 2026-10-17 18:16
-**Refs:** memory-bank/tasks/26-10-10-webui-reannounce-inactive-gate.md, memory-bank/issues/26-10-17-1703-bug-webui-delete-reannounce-paused.html
+**Refs:** memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md, memory-bank/issues/26-10-17-1703-bug-webui-delete-reannounce-paused.html
 
 ## 验收数字
 

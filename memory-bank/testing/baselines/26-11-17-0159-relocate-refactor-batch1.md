@@ -2,7 +2,7 @@
 
 > 摘要: relocate 重构第一批(S1-S4)收尾全量基线
 > 基线时间: 2026-11-17 01:59
-> 档案: memory-bank/tasks/26-11-15-backend-relocate-refactor.md
+> 档案: memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md
 
 ## 验收数字
 

@@ -15,4 +15,4 @@
 - **复发**: 3 (2026-11-14): 计划 26-11-14-0001 S3 四皮肤新增 cat-chip HR 规则时, flux/atlas `css/components.css`(700 整)与 prism `css/views.css`(818 冻结)**三份同时卡满**, 只有 console(687)有余量。**为何没命中**: 计划侦查与实施派遣都未路由到本坑档(实施子代理被守阵红拦下后才照压缩式写法处置); 计划立项时应把「CSS 面 700/818 顶格」列为实施前置检查。本次处置(与既往复发不同, 可复用): 新增规则压成紧凑单行 + 已改的长选择器行两两并行(本皮肤既有单行巨长选择器先例) + 原 `.tag-chip.hr-*` 两行规则**纯换行并单行**(声明零改动, 评审逐字核对), 终值 700/700/687/818 全 ≤ 上限。**新事实**: prism 冻结例外下「纯换行重排」是给既有规则腾行数的合法手段, 但必须保证声明零改动并留评审痕迹。
 
 > 该守阵同时钉三件事, 报红时先分辨是哪条分支: 行数超限的措辞是 `<file> NNN 行, 超 700 行`; 顺序问题的措辞是 `CSS 链接顺序漂移`。
-**Refs:** memory-bank/plans/26-10-31-2316-plan-webui-fx-skin.html, memory-bank/tasks/26-11-12-webui-kbd-hints.md
+**Refs:** memory-bank/plans/26-10-31-2316-plan-webui-fx-skin.html, memory-bank/tasks/26-11-12-0523-webui-kbd-hints.md

@@ -2,7 +2,7 @@
 
 > 摘要: 流量快照所有权移交 traffic_snapshot 模块(A1–A5 后端批次) 收口
 > 基线时间: 2026-10-18 10:19
-**Refs:** memory-bank/tasks/26-10-18-backend-traffic-snapshot-merge.md, memory-bank/plans/26-10-18-0813-plan-global-traffic-source-phase2.html
+**Refs:** memory-bank/tasks/26-10-18-0820-backend-traffic-snapshot-merge.md, memory-bank/plans/26-10-18-0813-plan-global-traffic-source-phase2.html
 
 ## 验收数字
 

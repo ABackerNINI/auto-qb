@@ -2,7 +2,7 @@
 
 > 摘要: GTM 虚高修复 review 加固全量基线(评审 3 条修复 + 4 条守阵测试后)
 > 基线时间: 2026-11-03 23:52
-**Refs:** memory-bank/tasks/26-11-03-backend-gtm-day-total-inflation.md, memory-bank/reports/26-11-03-2346-report-gtm-day-total-inflation-review.html, memory-bank/plans/26-11-03-1102-plan-gtm-day-total-inflation.html
+**Refs:** memory-bank/tasks/26-11-03-2153-backend-gtm-day-total-inflation.md, memory-bank/reports/26-11-03-2346-report-gtm-day-total-inflation-review.html, memory-bank/plans/26-11-03-1102-plan-gtm-day-total-inflation.html
 
 ## 验收数字
 

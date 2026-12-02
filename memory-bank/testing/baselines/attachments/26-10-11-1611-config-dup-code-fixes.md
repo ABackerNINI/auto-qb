@@ -3,7 +3,7 @@
 > 摘要: 档案 `26-10-11-config-dup-code-fixes` 执行轮(用户「修复config部分问题 + 相关issue一并认领」)。修复 7 条 refactor issue: 枚举族收敛 schema/fields 单点(validation/rules・sections・rules/expr/env 引用派生, 死件 MAINTENANCE_TAG_MODES 删除, 报错文案常量 join 派生) / loaders 两处统一 _get / models.SiteHrCheckConfig 派生五键默认改空 / validation 抽 _try_port+_try_time_window / writer 抽 _atomic_copy / docs 漂移修正(log.format・hr_check 键数・keys.md adapter 列)+ schema_version 默认派生 CURRENT_VERSIONS。新增守阵 4 条(test_config_schema)。改 `src/` 10 文件 + `scripts/ui_harness.py` + `tests/` 2 文件。
 > 基线时间: 2026-10-11 16:11
 
-**Refs:** memory-bank/tasks/26-10-11-config-dup-code-fixes.md
+**Refs:** memory-bank/tasks/26-10-11-1624-config-dup-code-fixes.md
 
 ## test.full 实测
 

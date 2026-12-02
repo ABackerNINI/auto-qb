@@ -2,7 +2,7 @@
 
 > 摘要: P5 全量复核 —— 无档案提交硬拦、机器区本次事件判据、P4 `require-wrap` 检查面复用与存量 `.md` 只读清单落地；评审两轮共 7 条过检发现全修，终轮正确/安全/测试缺口三面零发现。
 > 基线时间: 2026-12-02 07:58
-**Refs:** memory-bank/tasks/26-12-01-memory-bank-kb-workstation-state-machine.md
+**Refs:** memory-bank/tasks/26-12-01-2304-memory-bank-kb-workstation-state-machine.md
 
 ## 验收数字
 

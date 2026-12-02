@@ -6,7 +6,7 @@
 > 兜底, 一刀切会静默吞内容。真机验收: test.full 可见 = [ok]+TOTAL+passed 三行(零提示), test.quick
 > 两行; 引擎测试 15 项(+4: 旗标解析/提示抑制/无结论兜底/信息类保提示)。
 > 基线时间: 2026-09-28 04:45
-> 档案: memory-bank/tasks/26-09-28-commands-shipflow-output-contract.md
+> 档案: memory-bank/tasks/26-09-28-0329-commands-shipflow-output-contract.md
 
 TOTAL 1818 passed + 3 skipped / 0 failed / 19.8s(并行 4 worker) / warnings 0
 覆盖率 91%(12512 语句 / 914 未覆盖 / 4204 分支 / 387 partial)

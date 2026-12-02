@@ -2,7 +2,7 @@
 
 > 摘要: 修复 GitHub CI Windows 码页六红: 文本子进程显式 UTF-8 + 全仓 AST 守阵
 > 基线时间: 2026-11-06 19:50
-**Refs:** memory-bank/tasks/26-11-06-test-windows-codepage-ci.md
+**Refs:** memory-bank/tasks/26-11-06-2003-test-windows-codepage-ci.md
 
 ## 验收数字
 

@@ -5,7 +5,7 @@
 > 与组 / 集 / 未识别行的 `hit` 死字段。改动全在 `webui/static`(模板类绑定 + JS), 无测试增删。
 > 基线时间: 2026-10-07 03:58
 
-**Refs:** memory-bank/tasks/26-10-07-webui-search-highlight.md
+**Refs:** memory-bank/tasks/26-10-07-0404-webui-search-highlight.md
 
 - 分支: develop @ **2e2d6789**(开工 `commands run my-commit-flow.sync` = 已在最新; 本轮尚无本地提交)
 - 命令: `commands run test.full`(Windows)

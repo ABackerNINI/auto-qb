@@ -97,7 +97,10 @@ from _common import (  # noqa: E402
     split_refs,
 )
 
-TASK_DATE_PREFIX_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-")
+# 档案名 26-12-03 起统一到分: 查重必须吃掉整个 `YY-MM-DD-HHMM-` 段, 否则去前缀后得到
+# `0423-slug`, D9 的按 slug 查重静默失效 (计划 §03 A)。兼容残留 date-only 名, 两种精度都按
+# slug 比对 ("忽略日期时间"), 不因精度差异漏掉同专题档案。
+TASK_DATE_PREFIX_RE = re.compile(r"^\d{2}-\d{2}-\d{2}(?:-\d{4})?-")
 
 
 def _fail(msg: str) -> int:
@@ -138,7 +141,7 @@ def _sibling_tasks_dirs(root: Path, names: tuple[str, ...]) -> list[Path]:
 
 
 def _check_duplicate(topic: str, mb: Path, root: Path, sibling_tasks_dirs: list[Path]) -> str | None:
-    """档案族查重: 本 clone + 跨 clone 按 slug(忽略日期前缀)比对 (.md 与 .yaml 双格式)。
+    """档案族查重: 本 clone + 跨 clone 按 slug(忽略日期时间前缀)比对 (.md 与 .yaml 双格式)。
 
     存量 .md 冻结但仍是同一专题的档案; 新 YAML 不得为它造第二个机器源。
     """
@@ -161,7 +164,7 @@ def _check_duplicate(topic: str, mb: Path, root: Path, sibling_tasks_dirs: list[
 def _legacy_task_for_topic(mb: Path, topic: str) -> Path | None:
     """同 topic 的存量 .md 档案 (冻结、机器不可读) —— 伴随 YAML 不得为它造第二个机器源 (F3)。
 
-    与 `_check_duplicate` 同款 slug 比对 (去日期前缀), 但只读本 clone 的 tasks/: 跨 clone 的
+    与 `_check_duplicate` 同款 slug 比对 (去日期时间前缀), 但只读本 clone 的 tasks/: 跨 clone 的
     兄弟档案不构成障碍 (它们的 YAML/ md 由各自 clone 负责), 这里只守「本库同题双源」。
     """
     tasks = mb / "tasks"
@@ -303,7 +306,7 @@ def _preflight_task_path(mb: Path, topic: str, moment, plan: str = "") -> tuple[
             f"同专题已有存量 .md 档案: {legacy.name} (冻结、机器不可读) —— "
             "伴随 task YAML 不得为它造第二个机器源; 用 --no-task 显式豁免, 或先迁移该档案"
         )
-    return mb / "tasks" / f"{moment.strftime('%y-%m-%d')}-{topic}.yaml", False
+    return mb / "tasks" / f"{moment.strftime(timekit.STAMP_FMT)}-{topic}.yaml", False
 
 
 def _ensure_task_yaml(
@@ -622,11 +625,11 @@ def main(argv: list[str] | None = None) -> int:
                 f"现为 {args.topic.split('-', 1)[0]!r} (位置参数或 --topic 传入均可)"
             )
         # P0: 新建档案默认落 .yaml 机器区; --legacy-md 显式走冻结的 .md 模板。
-        filename = f"{moment.strftime('%y-%m-%d')}-{args.topic}.{'yaml' if yaml_task else 'md'}"
+        filename = f"{moment.strftime(timekit.STAMP_FMT)}-{args.topic}.{'yaml' if yaml_task else 'md'}"
         values = {
             "STEM": Path(filename).stem,
             "TITLE": args.title,
-            "DATE": moment.strftime("%Y-%m-%d"),
+            "DATE": moment.strftime(timekit.TIME_FMT),  # `**Added:**` / `**Updated:**` 到分 (D12)
             "TOPIC": args.topic,
         }
     elif family == "issue":

@@ -6,7 +6,7 @@
 > 提交 + 红验守阵, 真机浏览器实测四项全 PASS、零 console 错误。Python 产品代码零改动
 > (全部改动在 WebUI 静态 JS/CSS 与 test_web.py 守阵)。
 > 基线时间: 2026-10-07 11:42
-**Refs:** memory-bank/tasks/26-10-07-webui-detail-panel-followups.md
+**Refs:** memory-bank/tasks/26-10-07-1146-webui-detail-panel-followups.md
 
 - 分支: fix/webui-detail-panel-followups @ `8677a415`(工作树含本轮收尾回写的未提交改动)
 - 命令: `commands run test.full`(Windows, 单次采样 —— 耗时口径见 testing/baseline.md「必须带区间」)

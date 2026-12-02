@@ -21,4 +21,4 @@ TOTAL                                                31424    108  11198     93 
 - `tests/test_kb_nav_server.py`: 既有拉取测试解包改三元组并钉 kind; 新增齐平态单测; endpoint 契约测试覆盖四 kind。
 - `tests/test_kb_nav_shell.py`: 静态守阵扩三态文案映射、3000ms、clearTimeout、nowrap/min-width。
 - `tests/test_kb_nav_interaction.py`: node 回放真实 doPull 验三态文案 + error 回落 + 连点清旧 timer; 三份测试文件 docstring 清单同步。
-- 计划 `memory-bank/plans/26-11-26-2221-plan-kb-nav-pull-feedback.html` + 档案 `memory-bank/tasks/26-11-26-memory-bank-kb-nav-pull-feedback.md` 立档。
+- 计划 `memory-bank/plans/26-11-26-2221-plan-kb-nav-pull-feedback.html` + 档案 `memory-bank/tasks/26-11-26-2249-memory-bank-kb-nav-pull-feedback.md` 立档。

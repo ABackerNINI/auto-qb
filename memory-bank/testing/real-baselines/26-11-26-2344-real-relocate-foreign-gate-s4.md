@@ -4,7 +4,7 @@
 > 基线时间: 2026-11-26 23:44
 > 基线 commit: 0c2ab2ecbd32a1343cd353d70cff34d9a3b2986f
 
-**Refs:** memory-bank/tasks/26-11-22-backend-relocate-foreign-gate.md
+**Refs:** memory-bank/tasks/26-11-22-0603-backend-relocate-foreign-gate.md
 
 ## 01 环境指纹与执行口径
 

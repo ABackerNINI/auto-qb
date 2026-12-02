@@ -3,7 +3,7 @@
 > 摘要: core/ 包 W3(R27, 计划 26-10-31-0128): 目标 `**/core/tvshows.py`(310 变异)+ `**/core/episodes.py`(115 变异)+ `**/core/curves.py`(151 变异)(target 只收单 glob, 分三次跑) · 池 4 文件定向 → 首轮合计 **576 变异 / 杀 494 / 存活 80 / no tests 0 / 超时 2**(杀死率 **85.8%**) → S5 补测进池(tvshows +91 行 / curves 池文件 +40 行, 红验 14/14 全红) → **同目标同池复跑: 杀 508 / 存活 66 / no tests 0 / 超时 2(杀死率 88.19%, 存活 −14, 新增存活 0)**。三分类(W3 池口径): 确认真洞 46 处置闭环 = **中危 9 条(7 守阵体)+ find_episode_31 由 S5 定向补测销账**(复跑实测 KILLED 14 条: tvshows 10 + curves 4)+ **低危 23 静态判读 8 簇批量 test issue 入池(24 条目)** + **timeout 2**(死循环 DoS 形态实跑裁定, bug 备注随键归一簇 issue)+ 极低危 5 不补; 等价 28; 假存活 1(aggregate_2, 池外 test_expr_eval 杀, 处置=池调整建议, 留后续轮); 待定 3 不追。**零 `src/` 改动**(纯补测 + 批量入池 + 文档)。
 > 基线时间: 2026-10-31 12:27
 
-**Refs:** memory-bank/tasks/26-10-08-test-mutation-audit.md
+**Refs:** memory-bank/tasks/26-10-08-0711-test-mutation-audit.md
 
 ## 验收数字
 
@@ -54,7 +54,7 @@
 | `tests/test_tvshows.py` · `tests/test_speed_curve.py` | S5 阶段 9 守阵(+91 / +40 行, 红验 14/14 全红), commit 0af9e74d(先于本轮) |
 | `memory-bank/issues/26-10-31-1211/1212-test-core-w3-mutation-*.html`(8 条) | 低危批量 test issue 入池(24 条目, doc-refs 反向声明任务档案), commit 43c05be4(先于本轮) |
 | `memory-bank/testing/baselines/26-10-31-1227-mutants-core-tvshows-episodes-curves.md` | 本切片 |
-| `memory-bank/tasks/26-10-08-test-mutation-audit.md` | R27 轮次完成条目追加 |
+| `memory-bank/tasks/26-10-08-0711-test-mutation-audit.md` | R27 轮次完成条目追加 |
 | `memory-bank/issues/26-10-08-0642-test-mutation-audit-standing.html` | §07 覆盖进度总表 core/ 行更新(W1–W3 口径) |
 
 **未改**: `src/` 零改动(纯补测 + 批量入池 + 文档); 选择池未扩(test_expr_eval 入池与 flaky deselect 留后续轮)。

@@ -56,7 +56,7 @@
   footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-size: 12px; }
   a { color: var(--accent-ink); }
 </style>
-<meta name="doc-refs" content="memory-bank/tasks/26-11-01-rule-engine-redesign.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-11-01-0222-rule-engine-redesign.md">
 </head>
 <body>
 <div class="sheet">
@@ -108,7 +108,7 @@
       <li><strong>命名:</strong> <code>stop_following_rules_if</code> 退役（<code>config/schema/rules.py:58-63</code> 标注「已退役」，载入层 <code>rules_mod.py:53-93</code> 转未启用并告警）；<code>ignore_next_action_error</code> 伪动作退役，改由动作级 <code>on_error</code> 三档替代（<code>config/schema/fields.py:183-191</code>，<code>compat.py:36</code> 明确禁止旧键自动映射）。</li>
       <li><strong>默认值:</strong> <code>ON_ERROR_DEFAULTS = {policy: stop, retries: 3, backoff: 60}</code> 单点（<code>schema/fields.py:189-191</code>）；<code>compat.py:169-195</code> 对动作项注入缺省，<code>rules/base.py:424-437</code> 的 <code>_resolve_on_error</code> 回退同源缺省。缺省 <code>stop</code> 与旧行为保守等价。</li>
       <li><strong>组合行为:</strong> 错误策略挂在每个动作项上，作用域=该步失败；<code>choose</code> 块内动作各自生效、块本体无 <code>on_error</code>（<code>rules/base.py:295/302-327</code>、<code>compat.py:44/137</code>），不再有跨规则/跨条目的隐式组合。</li>
-      <li><strong>行为变更另走计划:</strong> 已按本单建议另立计划 <a href="../plans/26-11-01-0106-plan-rule-engine-redesign.html">26-11-01-0106</a>（D1/D2 拍板并实施 W1–W5），任务档案 <a href="../tasks/26-11-01-rule-engine-redesign.md">26-11-01-rule-engine-redesign</a> 为 Done；本单自身未直接改码。</li>
+      <li><strong>行为变更另走计划:</strong> 已按本单建议另立计划 <a href="../plans/26-11-01-0106-plan-rule-engine-redesign.html">26-11-01-0106</a>（D1/D2 拍板并实施 W1–W5），任务档案 <a href="../tasks/26-11-01-0222-rule-engine-redesign.md">26-11-01-rule-engine-redesign</a> 为 Done；本单自身未直接改码。</li>
     </ul>
     <p>验证命令（定向复跑，全绿）:</p>
     <pre><code>$ commands run test.one -- tests/test_rule_base.py tests/test_rules_core.py tests/test_expr_eval.py

@@ -1,10 +1,10 @@
 # 2842 —— HR 排除种子终态行身份下载短路 (计划 26-10-09-1057 / issue 26-10-08-1304)
 
 > 摘要: 名称候选面收窄为「受管集」后的收尾基线。改动 1 个源文件 2 处(`hr/service.py`: `_WaveContext` 名称面派生 `local_names` → `local_names_managed` + `_row_looks_local` 数据源), 新增守阵 4 条 + 调整既有 S3-2 断言 1 处(3 条红验确认)。命中面 `local_hashes` 逐字未动。全量套件与文档守卫全绿。
-> 档案: memory-bank/tasks/26-10-09-backend-hr-exclude-terminal-download.md
+> 档案: memory-bank/tasks/26-10-09-1130-backend-hr-exclude-terminal-download.md
 > 基线时间: 2026-10-09 11:24
 
-**Refs:** memory-bank/tasks/26-10-09-backend-hr-exclude-terminal-download.md
+**Refs:** memory-bank/tasks/26-10-09-1130-backend-hr-exclude-terminal-download.md
 
 ## test.full 实测
 

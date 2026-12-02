@@ -6,7 +6,7 @@
 > test_frontend_dialog_combo_hover_takeover(已红验)。真机 A/B: 改前 ↓×16 两次被拽回、Enter 选错
 > cat-06; 改后轨迹 1→16 纯净、Enter cat-16、零位移合成 mousemove 被门限挡住。
 > 基线时间: 2026-09-29 23:16 (develop @ 2ceb914a + 本轮未提交改动; 开工前 my-commit-flow.sync 已同步)
-> 档案: tasks/26-09-29-webui-dialog-hover-keynav.md
+> 档案: tasks/26-09-29-2326-webui-dialog-hover-keynav.md
 
 TOTAL 1760 passed + 2 skipped / 91%(12480 语句 / 999 未覆盖, test.full 30.90s, rc=0) —— 0 failed。
 较上轮切片 26-09-29-2210(1751 / 12442)+9 passed / +38 语句: 本轮新守阵 1 条(tests/test_web.py),

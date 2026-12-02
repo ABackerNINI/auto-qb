@@ -1,10 +1,10 @@
 # 2813 —— HR 排除/稳态降频失效取证 (报告 26-10-08-1235)
 
 > 摘要: 「HR 排除未落到取数侧 ⇒ 稳态降频失效」取证轮收尾基线。本轮**零代码改动** (纯文档/制品轮: 报告 + 档案 + 切片 + 坑档 + 索引重建), 全量套件与守卫全绿。
-> 档案: memory-bank/tasks/26-10-08-backend-hr-exclude-steady.md
+> 档案: memory-bank/tasks/26-10-08-1602-backend-hr-exclude-steady.md
 > 基线时间: 2026-10-08 12:35
 
-**Refs:** memory-bank/tasks/26-10-08-backend-hr-exclude-steady.md
+**Refs:** memory-bank/tasks/26-10-08-1602-backend-hr-exclude-steady.md
 
 ## test.full 实测
 
