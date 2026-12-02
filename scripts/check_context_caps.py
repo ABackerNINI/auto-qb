@@ -68,7 +68,7 @@ HARD_CAPS: dict[str, int] = {
 # agent-docs 4000 档是新件迭代期余量放宽(issue 26-11-28-1931)。
 SKILL_CAPS: dict[str, int] = {
     ".agents/skills/agent-docs/SKILL.md": 4000,
-    ".agents/skills/code-review/SKILL.md": 15100,
+    ".agents/skills/code-review/SKILL.md": 9200,
     ".agents/skills/commands/SKILL.md": 3000,
     ".agents/skills/create-issue/SKILL.md": 6200,
     ".agents/skills/deps-upgrade/SKILL.md": 3700,

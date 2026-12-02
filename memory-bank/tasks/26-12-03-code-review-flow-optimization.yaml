@@ -4,6 +4,16 @@ issues: []
 status: Open
 steps_provisional: false
 steps: []
-events: []
+events:
+- time: 2026-12-03 02:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B2 复用条款 + B3 瘦身 14992->7994 + B4 锁值 15100->9200 落地
+- time: 2026-12-03 02:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 全能档 186 行, 1 只读 reviewer, 5 发现(minor 2 + nit 3)全过引文校验/全相关/blocker 0/修 5/入池 0; 修复增量 5 行 <=30 且无 blocker 未触面 -> 自查闭合(5 条均瘦身丢失的机械细节, 已补回 mechanics.md 修复循环 + SKILL.md 反模式); test.full 7196 passed + 7 skipped; 基线切片 26-12-03-0227'
 hold: ''
-checksum: 0f855b2c8f2d150a67e456653c3382021235401d6ed4febe8dad65ee6a26f62b
+checksum: ef6a3605b40a01905c2ec7845afb03cca96cd5329786ad18be9d12fde32ee004

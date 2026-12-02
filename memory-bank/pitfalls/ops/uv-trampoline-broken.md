@@ -27,3 +27,4 @@
   实际展开不符, 事前无提醒; 按处置①删 `pytest.exe` / `yapf.exe` 后定点重装两包即愈, 重跑
   `dev.fmt` 恢复、`test.full` 继续全量)。
 - **复发**: 3(2026-11-09, kb 闸门 S1-S5 实施轮)—— 同款 `uv trampoline failed to canonicalize script path` 在实施子代理开工跑测试/闸门时判红, 按处置① `uv sync --reinstall-package <pkg>` 定点重装后恢复。**为什么没命中**: 开工自检未先逐个探 console script, 首个踩坑动作即跑测试/闸门(与上一条同款漏执行)。
+- **复发**: 4(2026-12-03, code-review SKILL 瘦身轮)—— `test.one` 跑 pytest 判红同款 trampoline 错, 且 `ship.gate` 的 dev.fmt 闸门连报 yapf 同错, 两条入口逐个显形; 按处置①删 `pytest.exe`/`yapf.exe` 定点重装两包即愈。**为什么没命中**: 与上两条同款漏执行 —— 开工自检未先逐个探 console script, 首个踩坑动作即跑测试/闸门。
