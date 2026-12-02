@@ -26,5 +26,10 @@ events:
   step: ''
   from: ''
   to: S1 TMPDIR 自愈实施与定向/全量验收完成
+- time: 2026-12-03 02:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 阶段2 坑档外迁与现行口径回写完成
 hold: ''
-checksum: 62d3164ef86fb33d3e75597df366d50b25365c769f09f446ebe972bf1977ee05
+checksum: 88af1edd092ff2c432e067b7ef1aa3c07d0eac21dc4186713960b3c8a27ef51b

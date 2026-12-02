@@ -99,7 +99,7 @@ import sidefx
 from clock import fake_clock  # noqa: F401  (pytest 夹具再导出)
 
 # 临时目录自举 + 写重型互斥锁(计划 26-11-02-0657): 必须在任何插件固化 tempfile 缓存前跑,
-# 模块级调用一次; 外部 TMPDIR 不含自举标记 → rc=4 拒收; 写重型锁被占 → rc=3。
+# 模块级调用一次; 外部 TMPDIR 不含自举标记 → 警告后忽略并自举接管; 写重型锁被占 → rc=3。
 import _tmp_bootstrap
 
 _tmp_bootstrap.bootstrap()
