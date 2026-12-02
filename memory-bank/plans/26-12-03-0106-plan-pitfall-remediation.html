@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>坑档可解决问题修复计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="pitfall-remediation">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-03-0106">
+<meta name="doc-updated" content="26-12-03-0106">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-03-pitfall-remediation.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: pitfall-remediation</div>
+<h1>坑档可解决问题修复计划</h1>
+<p class="lede">本篇只回答: 如何根治坑档中「仍可工程化解决」的问题(高复发坑 + 未闭环缺陷)——按 P0/P1/P2/P3 四波修复、逐项复验、并把已根治条目外迁至 attachments/。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-03-0106 · <b>doc-updated</b> 26-12-03-0106 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 两轮 7 问(全按推荐拍板) + 6 子代理分区扫描坑档 + 用户点名 TMPDIR
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 把靠「人工记忆/手动动作」反复失效的防御, 下沉为「机器自动 / 守阵 / 代码」根治; 把未闭环的明确缺陷闭环。</p>
+<p><b>判据 (D1)</b>: 只纳入 A 类(高复发坑, 复发≥2 且根因靠人工纪律防御失效) + B 类(未闭环缺陷, 有 TODO/治本解未实施); 排除「已修复+守阵的纯教训」与「纯外部约束/平台差异」。</p>
+<p><b>设计底线</b>: 根治而非绕过现象; 每项修复前先核实代码现状(坑档可能滞后于代码); 计划只定方向与粒度, 不写死 diff。</p>
+<p><b>算成标准</b>: 每项修复后复验(针对性测试转绿) → 坑档条目外迁 attachments/ 留指针 → 逐批评审 → 全量闸门绿。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>坑档分 7 类(backend/docs/git/kb/ops/testing/web-ui), 记录历史教训与守阵。多数是「已修复+守阵」, 少数是「仍在复发或未闭环、可工程化根治」的问题:</p>
+<ul>
+<li><b>TMPDIR 外部拒收 rc=4</b>: 复发 <b>12</b> 次(testing/tmpdir.md)。根因 <code>tests/unit/_tmp_bootstrap.py::_acquire_instance_root</code> 对外部 <code>TMPDIR</code> 响亮拒收(rc=4), 靠调用者 <code>env -u TMPDIR</code> 记忆, 反复失效。</li>
+<li><b>复发≥3</b>: web-ui contract-api(4)、log-capture(3)、flaky-midnight-daycount(4)、extension-bridge(3)。</li>
+<li><b>复发=2</b>: combobox-focusout-close、--basetemp。</li>
+<li><b>未闭环 B 类</b>: CheckAction.execute 暂停种子重复校验未彻底、self-rewrite-imports「无法闭环只会复发」。</li>
+<li><b>C 类待核实</b>: smoke、patching、sandbox-full-run、dock-panel、frozen-column(执行前逐条核实, 不满足判据即剔除)。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线</b>: 按复发次数降序 + 复杂度分四波; 每波独立收尾(修复→复验→外迁→评审)。</p>
+<p><b>落点</b>: 每项改对应代码/工程; 复验通过后, 坑档主文件对应条目外迁 attachments/ 留指针(不物理删除)。</p>
+<p><b>TMPDIR 根治方向 (D2)</b>: <code>_acquire_instance_root</code> 从「响亮拒收 rc=4」改为「响亮警告 + 主动清掉外部 TMPDIR 继续自举」——保留「不许静默」原则, 消除「调用者必须记得前缀」这一 12 次复发的根因。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>波次</th><th>范围</th><th>内容</th><th>验收判据</th></tr>
+<tr><td>P0</td><td>TMPDIR</td><td>改 <code>_acquire_instance_root</code> 自愈(警告+吞外部值); 补守阵断言外部 TMPDIR 被吞而非拒收</td><td>外部 TMPDIR 下裸跑 test.full 不再 rc=4; 针对性测试绿; tmpdir.md 条目外迁</td></tr>
+<tr><td>P1</td><td>复发≥3 四项</td><td>contract-api / log-capture / flaky-midnight / extension-bridge 逐项根治</td><td>每项复验绿 + 外迁</td></tr>
+<tr><td>P2</td><td>复发=2 两项</td><td>combobox-focusout-close / --basetemp</td><td>同上</td></tr>
+<tr><td>P3</td><td>未闭环 B + C 核实通过</td><td>CheckAction / self-rewrite-imports + C 类核实通过项</td><td>同上</td></tr>
+</table>
+<p>每波统一流程: 先核实代码现状 → 修复 → 针对性测试转绿 → 外迁条目 → 分批评审。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>本轮已全部拍板(D1–D7)。执行前无需新拍板; 仅 C 类五项需先核实再决定去留(不满足判据即剔除, 不设待拍板)。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>结论</th><th>日期</th></tr>
+<tr><td>D1</td><td>范围判据 = A+B(高复发+未闭环), 排除已修复教训与纯外部约束; C 类逐条核实后按同判据收录</td><td>2026-12-03</td></tr>
+<tr><td>D2</td><td>TMPDIR 独立 P0, 根治方向 = 自举响亮警告 + 吞外部值</td><td>2026-12-03</td></tr>
+<tr><td>D3</td><td>交付形态 = HTML 计划件 + task YAML(kb.new plan)</td><td>2026-12-03</td></tr>
+<tr><td>D4</td><td>「移到附件」= 外迁 attachments/ 留指针, 不物理删除</td><td>2026-12-03</td></tr>
+<tr><td>D5</td><td>波次 = P0 / P1(复发≥3) / P2(复发=2) / P3(未闭环+C核实)</td><td>2026-12-03</td></tr>
+<tr><td>D6</td><td>计划粒度 = 本质/复发/防御/根治方向/复杂度/复验, 不写死 diff</td><td>2026-12-03</td></tr>
+<tr><td>D7</td><td>C 类先纳入待核实区, 执行前逐条核实</td><td>2026-12-03</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>坑档滞后于代码</td><td>某候选实际已修复或防御已充分</td><td>执行前逐条核实, 不满足判据即剔除, 不外迁</td></tr>
+<tr><td>改产品代码引副作用</td><td>根治触到共享路径</td><td>每波独立收尾 + 分批评审 + 全量闸门</td></tr>
+<tr><td>外迁误删</td><td>直接把条目物理删除</td><td>一律外迁 attachments/ 留指针, 不物理删除</td></tr>
+<tr><td>范围漂移</td><td>顺手改无关模块</td><td>scope-guard, 计划外缺陷入池</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-03-0106</span> 初版: grilling 两轮 7 问全按推荐拍板(D1–D7); 6 子代理分区扫描 7 类坑档 + 用户点名 TMPDIR 汇总出候选; 计划件 + task YAML 由 kb.new 派生。</li>
+</ul>
+
+</div>
+</body>
+</html>

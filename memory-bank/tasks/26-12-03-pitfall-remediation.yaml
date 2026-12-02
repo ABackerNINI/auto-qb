@@ -1,0 +1,25 @@
+topic: pitfall-remediation
+plan: memory-bank/plans/26-12-03-0106-plan-pitfall-remediation.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: p0-tmpdir
+  state: open
+  evidence: ''
+  updated: 2026-12-03 01:06
+- id: p1-high-recurrence
+  state: open
+  evidence: ''
+  updated: 2026-12-03 01:06
+- id: p2-mid-recurrence
+  state: open
+  evidence: ''
+  updated: 2026-12-03 01:06
+- id: p3-unclosed
+  state: open
+  evidence: ''
+  updated: 2026-12-03 01:06
+events: []
+hold: ''
+checksum: 1f48d4fa7092912b91d16db840bd1b0691d84547fbcb45c7aa8a11393ebd0beb
