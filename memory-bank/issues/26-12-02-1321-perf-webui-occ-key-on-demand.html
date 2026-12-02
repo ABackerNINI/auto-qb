@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>occ_key 改为选中时按需拉取 · perf · 计划外问题</title>
+<meta name="issue-slug" content="webui-occ-key-on-demand">
+<meta name="issue-stamp" content="26-12-02-1321">
+<meta name="issue-type" content="perf">
+<meta name="doc-topic" content="webui-occ-key-on-demand">
+<meta name="doc-refs" content="memory-bank/plans/26-12-02-1259-plan-webui-occ-key-short-fingerprint.html, memory-bank/tasks/26-12-02-webui-occ-key-on-demand.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="occ_key 改为选中时按需拉取">
+<meta name="issue-summary" content="轮询载荷去掉 occ_key，选中时按需拉取单元标识；接受 Y 异步、失败隐藏、缓存失效处理">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· perf</div>
+<h1>occ_key 改为选中时按需拉取</h1>
+<p class="lede">轮询载荷去掉 occ_key，选中时按需拉取单元标识；接受 Y 异步、失败隐藏、缓存失效处理</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-02-1321-perf-webui-occ-key-on-demand</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-02 13:21</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在做计划 26-12-02-1259（occ_key 短指纹止血）取证时撞见：两份真实 /api/state delta 抓包里，occ_key 一项占响应体约 86%（93,196 / 104,924 B），单行最大 65,396 B；每拍仅 6~7 行因 reannounce / popularity / seeding_time 变化整行重发，occ_key 随之重复传输。</p>
+  <p>短指纹（32 字符）只是止血：occ_key 仍随每次变化的整行重发。前端只在选中时用它对等值去重，而选中是低频事件 —— 更彻底的方向是轮询载荷完全不带 occ_key，选中时按需拉取。</p>
+  <p>触发条件：前端按 1500 ms 级轮询 /api/state，且库内存在大文件辅种组；与平台/配置无关。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">来源：计划 26-12-02-1259 §02（2026-12-02，两份响应体解析后在内存重写 occ_key 变体测量）。</p>
+<pre><code># 真实 delta 抓包（紧凑 JSON）
+拍 1: 107,803 B, 其中 occ_key 93,196 B (86%), 6 行
+拍 2: 121,772 B, 其中 occ_key 104,924 B (86%), 7 行
+单行最大 occ_key: 65,396 B（252 文件，解码 JSON 49,047 B）
+每拍变化字段: reannounce / popularity / seeding_time（任一变化 => 整行 92 字段重发）</code></pre>
+  <p>短指纹上线后单行该字段降到 34 B 量级（键名加 32 字符），但 86% 的重复传输结构没有改变 —— 只有"不带该字段"才能消除。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>任意有辅种组的库 + 前端轮询 /api/state；大文件组（数百文件）时单行最大，必现</td></tr>
+    <tr><td>影响范围</td><td>group / torrent 视图的 delta 载荷；筛选行选中摘要 Y 与删除确认框"实际占用"行的数据来源</td></tr>
+    <tr><td>严重度</td><td>中（带宽与序列化/解析 CPU 浪费，非功能错误；当前约 72~81 KB/s、6.2~7.0 GB/天/标签页）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号 + grep 关键词为主，行号为取证时位置（2026-12-02）。</p>
+  <ul>
+    <li><code>src/auto_qb/webui/views_row.py:98</code> · <code>_member_view</code> 的 <code>occ_key</code> 字段 · grep <code>occ_key|group_key_fingerprint</code></li>
+    <li><code>src/auto_qb/infra/utils_paths.py:365</code> · <code>group_key_fingerprint</code>（短指纹来源）· grep <code>group_key_fingerprint</code></li>
+    <li><code>src/auto_qb/webui/static/shared/selection.js:420</code> · <code>selSizeSummaryOf</code>（<code>m.occ_key || "self:"+m.hash</code> 在 L426）· grep <code>selSizeSummaryOf</code></li>
+    <li><code>src/auto_qb/webui/static/shared/delete_flow.js:124</code> · 删除框调用 <code>selSizeSummaryOf</code> · grep <code>_deleteDetails</code></li>
+    <li><code>src/auto_qb/webui/server/routes/state.py:52</code> · <code>api_state</code>（/api/state 合并端点）· grep <code>api_state</code></li>
+    <li><code>tests/e2e/multiselect-shows.spec.mjs:435</code> 与 <code>:488</code> · e2e 从 <code>vm.memberByHash</code> 的 occ_key 现推期望 · grep <code>occ_key</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">设计取舍把"派生值后端算"落成了每拍随行载荷。计划 26-10-18-2013 的实测样本是 300 种子小库（单行均长 55 B、增量 +1.7%），未覆盖真实大文件组；组键含完整文件列表后，少数变化行就吃掉 86% 载荷。已排除：前端解码消费（只做等值比较）；后端路由依赖（路由用组行 key，occ_key 不参与）。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>方向：轮询载荷去掉 occ_key，选中时按 hash 批量按需拉取短单元标识（如 POST /api/occ）。实施要点：</p>
+  <ul>
+    <li>前端只在选中发生变化时发一次拉取；返回 hash -> 短 id，未归组为 null。</li>
+    <li>Y 异步：合计 X 先出，实际占用 Y 稍后补；拉取失败隐藏 Y（不阻断选择与删除动作）。</li>
+    <li>缓存：按 hash 缓存单元 id；组迁移、成员变动、full 刷新或 rid 换代时失效，避免跨组复用旧单元。</li>
+    <li>删除确认框：打开前 await 拉取，或先渲染 X、拉回后再补 Y；不得用未刷新缓存算 Y。</li>
+  </ul>
+  <p>测试改造点：e2e 现从产品 occ_key 载荷现推期望（<code>multiselect-shows.spec.mjs:435/488</code>），需改数据来源（按需端点或桩数据）；补 Y 异步、失败隐藏、缓存失效三条单测。</p>
+  <p>验收建议：抓包实测去掉 occ_key 后的 delta 体积；上述三条单测 + 双皮肤 e2e 绿；Y 与实际占用语义与现契约一致（同组取 max、Y ≤ X）。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-02 13:21 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>认领后先重跑 §04 锚点，在此补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p>修复完成后在此记录实际修法、验证方式与实测数字；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-02-1321-perf-webui-occ-key-on-demand.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

@@ -415,7 +415,7 @@ window.AQB_SELECTION = {
      * 只选 1 个副本时 X = Y(不显示 Y)。
      * !单点: 删除确认框的"实际占用"条件行(delete_flow.js::_deleteDetails)复用本函数,
      *   不另写一遍求和(两处各自演化是本项目最常犯的口径漂移)。
-     * occ_key 由后端 _member_view 产出(归组种子带组 key, 与组行 key 同键空间; 未归组不带)。
+     * occ_key 由后端 _member_view 产出(组键的稳定短指纹, 仅作等值去重; 未归组不带)。
      * 跨组文件交叉(cross_group_conflict)**不**再去重(D10): 该风险后端另有标记。 */
     selSizeSummaryOf(members) {
       const units = new Map();  // occ_key(或 self:<hash>) -> 该单元选中成员的最大 size

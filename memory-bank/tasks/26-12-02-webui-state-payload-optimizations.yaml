@@ -1,0 +1,14 @@
+topic: webui-state-payload-optimizations
+plan: ''
+issues:
+- memory-bank/issues/26-12-02-1322-perf-webui-state-payload-optimizations.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-02 13:22
+events: []
+hold: ''
+checksum: 7204fb04f14d9ddbdf33546029a2a946c2ff26859109492de1b4b2b284fc1f39

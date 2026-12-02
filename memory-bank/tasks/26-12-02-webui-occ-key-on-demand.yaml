@@ -1,0 +1,14 @@
+topic: webui-occ-key-on-demand
+plan: ''
+issues:
+- memory-bank/issues/26-12-02-1321-perf-webui-occ-key-on-demand.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-02 13:21
+events: []
+hold: ''
+checksum: d2e999101716397548abc48111c34afc409a7fed408c01671e4c79d29e56d5b1

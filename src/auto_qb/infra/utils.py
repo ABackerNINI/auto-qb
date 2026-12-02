@@ -81,6 +81,7 @@ from .utils_paths import (
     fmt_size,
     replace_vars,
     encode_group_key,
+    group_key_fingerprint,
     decode_group_key,
 )
 

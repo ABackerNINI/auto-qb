@@ -362,6 +362,26 @@ def encode_group_key(key: tuple) -> str:
     return base64.urlsafe_b64encode(json.dumps(list(key), ensure_ascii=False).encode("utf-8")).decode("ascii")
 
 
+# occ_key 短指纹长度(字节): 128-bit, hex 输出 32 字符
+_OCC_KEY_FP_BYTES = 16
+
+
+@lru_cache(maxsize=4096)
+def group_key_fingerprint(key: tuple) -> str:
+    """组键 -> occ_key 短指纹(blake2b-128 小写 hex, 32 字符)
+
+    occ_key 只作前端选中摘要(selection.js::selSizeSummaryOf)的等值去重键: 把"同一份文件
+    的多站点副本"并成一个占用单元, 前端从不解码、后端也不拿它做路由(路由仍用组行 key
+    的 encode_group_key 长串)。组键含完整文件列表, 长串直接进 /api/state 会让每拍重发的
+    少数行占据绝大部分载荷(实测单行最大 65,396 B, 两份抓包 occ_key 合计约 86%)。
+
+    对 encode_group_key 的输出取 blake2b-128 指纹: 同组恒相等、跨组不等、跨重启/升级稳定
+    (不掺进程内随机量), 128-bit 碰撞概率可忽略。lru_cache 保证每组只算一次。
+    """
+    encoded = encode_group_key(key)
+    return hashlib.blake2b(encoded.encode("ascii"), digest_size=_OCC_KEY_FP_BYTES).hexdigest()
+
+
 def decode_group_key(text: str) -> tuple:
     """encode_group_key 的逆变换; 内层文件列表保持 tuple(与 store.groups 的 key 结构一致)"""
     arr = json.loads(base64.urlsafe_b64decode(text.encode("ascii")))

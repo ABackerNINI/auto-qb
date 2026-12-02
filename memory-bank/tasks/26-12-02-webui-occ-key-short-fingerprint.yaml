@@ -1,25 +1,50 @@
 topic: webui-occ-key-short-fingerprint
 plan: memory-bank/plans/26-12-02-1259-plan-webui-occ-key-short-fingerprint.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
 steps:
 - id: impl
-  state: open
-  evidence: ''
-  updated: 2026-12-02 12:59
+  state: done
+  evidence: group_key_fingerprint(blake2b-128, lru_cache) 落地; views_row occ_key 改短指纹; test.one 19 passed
+  updated: 2026-12-02 13:27
 - id: contract
-  state: open
-  evidence: ''
-  updated: 2026-12-02 12:59
+  state: done
+  evidence: test_member_view_occ_key 覆盖同组相等/跨组不等/32 hex/稳定/null/种子页继承; conventions 与 selection.js 注释同步; kb.check 绿
+  updated: 2026-12-02 13:27
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-02 12:59
+  state: done
+  evidence: test.full 7196 passed + 7 skipped; 两份抓包重写后 14,659/16,798 B <= 20 KB; review 检 2/2 修 2 无 blocker; baseline 26-12-02-1341
+  updated: 2026-12-02 13:42
 - id: issues
-  state: open
-  evidence: ''
-  updated: 2026-12-02 12:59
-events: []
+  state: done
+  evidence: 已建 issues 26-12-02-1321 与 26-12-02-1322, 均 Open/perf/standard, 未排期
+  updated: 2026-12-02 13:27
+events:
+- time: 2026-12-02 13:27
+  command: kb.step
+  step: impl
+  from: open
+  to: done
+- time: 2026-12-02 13:27
+  command: kb.step
+  step: contract
+  from: open
+  to: done
+- time: 2026-12-02 13:27
+  command: kb.step
+  step: issues
+  from: open
+  to: done
+- time: 2026-12-02 13:42
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-02 13:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: occ_key 短指纹止血实施与验收完成
 hold: ''
-checksum: 24d5ca3b20bb999ac829f2cc6debc5498643da180499cfc04e5803b189354b0d
+checksum: 84fc0281234721639460ea24e03e6d59532c84b859cd7609535024933f4bbc07

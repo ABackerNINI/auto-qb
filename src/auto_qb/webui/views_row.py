@@ -2,7 +2,7 @@
 
 from typing import List
 
-from ..infra.utils import VIRTUAL_TRACKER_PREFIXES, encode_group_key, match_tracker_confs
+from ..infra.utils import VIRTUAL_TRACKER_PREFIXES, group_key_fingerprint, match_tracker_confs
 from ..torrents import view_field_value
 
 
@@ -83,16 +83,18 @@ class RowMixin:
             "num_leechs": r.num_leechs,
             "num_complete": r.num_complete,
             "num_incomplete": r.num_incomplete,
-            # occ_key(2026-10-18, 计划 26-10-18-2013 D8): 内容单元标识 —— 归组种子带其辅种组
-            # key(encode_group_key, 与组行 key 同键空间), 未归组为 null(前端按
-            # m.occ_key || ("self:"+m.hash) 兜成自单元)。前端选中摘要
-            # (selection.js::selSizeSummaryOf)按它把"同一份文件的多站点副本"并成一个占用
-            # 单元(单元值取选中成员最大 size, Y≤X 恒成立)。只回键不回值: 单元值由前端从
-            # 选中成员现算, 后端不对"选中子集"做假设(组行 size/total_size 双口径的选中版)。
-            # 种子页平铺行经 _seed_view 的 {**_member_view(r), ...} 继承本字段(不重述,
+            # occ_key(2026-10-18 引入, 2026-12-02 改短指纹): 组键的 128-bit 稳定短指纹
+            # (blake2b-128 小写 hex, 32 字符) —— 同组恒相等、不可解码; 归组种子带其辅种组
+            # 的指纹, 未归组为 null(前端按 m.occ_key || ("self:"+m.hash) 兜成自单元)。前端
+            # 选中摘要(selection.js::selSizeSummaryOf)只把它当等值去重键, 把"同一份文件的
+            # 多站点副本"并成一个占用单元(单元值取选中成员最大 size, Y≤X 恒成立)。只回键
+            # 不回值: 单元值由前端从选中成员现算, 后端不对"选中子集"做假设(组行 size/
+            # total_size 双口径的选中版)。组行 key 仍是 encode_group_key 长串, 用于路由,
+            # 与 occ_key 不是同键空间。种子页平铺行经 _seed_view 的
+            # {**_member_view(r), ...} 继承本字段(不重述,
             # 守阵 test_seed_view_no_member_view_restatement)。字段恒在/null = 不适用的
             # 契约与 availability 等同族(不搞"有条件缺键")。
-            "occ_key": encode_group_key(gkey) if gkey is not None else None,
+            "occ_key": group_key_fingerprint(gkey) if gkey is not None else None,
         }
 
     def _seed_view(self, r) -> dict:

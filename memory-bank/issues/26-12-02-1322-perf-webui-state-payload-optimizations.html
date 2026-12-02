@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>压缩并量化 /api/state 轮询载荷 · perf · 计划外问题</title>
+<meta name="issue-slug" content="webui-state-payload-optimizations">
+<meta name="issue-stamp" content="26-12-02-1322">
+<meta name="issue-type" content="perf">
+<meta name="doc-topic" content="webui-state-payload-optimizations">
+<meta name="doc-refs" content="memory-bank/plans/26-12-02-1259-plan-webui-occ-key-short-fingerprint.html, memory-bank/tasks/26-12-02-webui-state-payload-optimizations.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="压缩并量化 /api/state 轮询载荷">
+<meta name="issue-summary" content="启用 HTTP gzip，并量化 reannounce/popularity 脏字段以减少无效 delta">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· perf</div>
+<h1>压缩并量化 /api/state 轮询载荷</h1>
+<p class="lede">启用 HTTP gzip，并量化 reannounce/popularity 脏字段以减少无效 delta</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-02-1322-perf-webui-state-payload-optimizations</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-02 13:22</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在做计划 26-12-02-1259（occ_key 短指纹止血）取证时，除 occ_key 外的两块浪费也暴露出来：响应体未走 HTTP 压缩；<code>/api/state</code> 每拍有 6~7 行因 reannounce / popularity / seeding_time 变化整行重发，而量化表只覆盖了后三类时间字段中的 seeding_time 等，reannounce 与 popularity 仍在逐拍抖动。</p>
+  <p>本 issue 只收"压缩 + 脏字段量化"这两项，与 occ_key 短指纹（本计划实施）和按需拉取（另立 issue）解耦。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">来源：计划 26-12-02-1259 §02 取证（2026-12-02）。gzip 数字是内存测量，未上线验证，不能当生产实测。</p>
+<pre><code># 内存测量（未上线验证）
+单份约 120 KB 的 /api/state 响应体经 gzip 后约 15 KB
+# 真实 delta 抓包
+每拍 6~7 行整行重发；变化字段: reannounce / popularity / seeding_time
+量化表现状（view.py::_VIEW_QUANTUM）: seeding_time / eta / time_active / last_activity
+=> reannounce / popularity 不在量化面，逐拍变化即整行置脏</code></pre>
+  <p>full 276 行是 7 行循环复制的合成外推（偏高），真实全量体积与端点耗时需另测，不能引用为生产数字。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>任意库 + 前端轮询 /api/state；大库/大文件组时体积与重发行数更明显</td></tr>
+    <tr><td>影响范围</td><td>group / torrent 视图 delta 载荷、序列化与前端 JSON.parse 成本；不改任何字段语义</td></tr>
+    <tr><td>严重度</td><td>低~中（体验与资源浪费，非功能错误）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号 + grep 关键词为主，行号为取证时位置（2026-12-02）。</p>
+  <ul>
+    <li><code>src/auto_qb/webui/server/factory.py:20</code> · <code>FastAPI(</code> 应用创建；grep <code>GZipMiddleware|add_middleware</code> 当前无命中（未挂压缩中间件）</li>
+    <li><code>src/auto_qb/webui/server/routes/state.py:52</code> · <code>api_state</code>；<code>JSONResponse(content=payload)</code> 在 L107 · grep <code>api_state</code></li>
+    <li><code>src/auto_qb/torrents/view.py:33</code> · <code>_VIEW_QUANTUM</code>（量化步长单点，现缺 reannounce / popularity）· grep <code>_VIEW_QUANTUM</code></li>
+    <li><code>src/auto_qb/torrents/record.py:232</code> · 变化判定走 <code>view_field_value</code> 量化比较 · grep <code>view_field_value</code></li>
+    <li><code>src/auto_qb/webui/views_row.py:143</code> 与 <code>:151</code> · <code>reannounce</code> / <code>popularity</code> 字段透传 · grep <code>reannounce|popularity</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">已确认：服务端未配置 HTTP 压缩（工厂无 gzip 中间件）；<code>_VIEW_QUANTUM</code> 未覆盖 reannounce / popularity，二者逐拍变化让整行（92 字段）置脏重发。未确认：压缩后的实际体积、真实全量响应耗时 —— 内存测量与合成外推都不能当结论。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <ul>
+    <li><strong>gzip</strong>：在 <code>factory.py</code> 挂 <code>GZipMiddleware</code>（设最小体积阈值），实测 /api/state 的 <code>Content-Encoding</code> 与传输字节；注意排除或验证 SSE/事件流路径（压缩缓冲可能影响即时性），并确认前端/反代不重复压缩。</li>
+    <li><strong>脏字段量化</strong>：评估给 <code>reannounce</code>（倒计时秒级递减）与 <code>popularity</code>（浮点逐拍变化）加量化步长，接入 <code>_VIEW_QUANTUM</code>/<code>view_field_value</code>；步长不得低于前端展示精度，避免可见抖动或误导。</li>
+    <li><strong>顺序</strong>：先量化（减少重发行数）再压缩（降低单次体积），或分别独立验证，互不阻塞。</li>
+  </ul>
+  <p>验收建议：用真实全量抓包（非合成外推）记录压缩前后字节与 delta 行数；同库静置时 delta 行数应显著下降；前端展示精度不变；test.full 全绿。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-02 13:22 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>认领后先重跑 §04 锚点，在此补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p>修复完成后在此记录实际修法、验证方式与实测数字；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-02-1322-perf-webui-state-payload-optimizations.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

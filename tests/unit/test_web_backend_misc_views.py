@@ -7,7 +7,7 @@
 - test_build_group_view_member_num_seeds_fields: 成员视图透出 num_seeds/num_leechs/num_complete/num_incomplete(组行 members 只回 hash 引用, 明细经平铺行/singles 外发)
 - test_build_group_view_group_aggregates: 组视图组级聚合(辅种扩列 2026-09-28) —— 进度/可用性 max、eta 最小有效值(哨兵不参与)、剩余量 min、最近活动 max(-1 不参与)、已下载求和、做种时长平均、分享率=总上传÷单份大小; 全组无效值回 0/None
 - test_member_view_extended_fields: 成员视图透出辅种扩列字段(eta/time_active/last_activity 分钟量化 + downloaded/amount_left/completion_on/seen_complete/availability/限速/tracker/infohash_v2)
-- test_member_view_occ_key: occ_key 内容单元标识(计划 26-10-18-2013 D8) —— 归组种子 occ_key == 组行 key(同键空间); 未归组为 null(字段恒在); 种子页平铺行经 _seed_view 继承
+- test_member_view_occ_key: occ_key 内容单元短指纹(计划 26-12-02-1259) —— 同组相等且等于 group_key_fingerprint(组键)、跨组不等、同 save_path 不同文件列表不等、固定键黄金 digest 清缓存重算一致、32 位小写 hex; 组行 key 仍是 encode_group_key 长串; 未归组为 null(字段恒在); 两次构建稳定; 种子页平铺行经 _seed_view 继承
 - test_error_reason_from_tracker_msg: 错误种子的具体原因取 tracker 报错 msg(虚拟条目跳过)+ 视图透出 error_reason(取不到回退"错误"/非错误态为空)
 - test_error_reason_missing_files_without_api: missingFiles 的原因由状态本身给出("文件丢失"), 不发 tracker 请求
 - test_refresh_tracker_health_budget_and_ttl: tracker 健康取数限流(单轮预算条数/TTL 内不重取/过期重取)
@@ -34,7 +34,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from auto_qb.infra.utils import decode_group_key, encode_group_key
+from auto_qb.infra.utils import decode_group_key, encode_group_key, group_key_fingerprint
 
 from webui_helpers import WEB_ENV_CONFIG_TEXT, _make_web_manager, STATIC_ROOT, _UI_ALL, _ui_aggregate
 
@@ -359,13 +359,17 @@ def test_member_view_extended_fields(tmp_path):
 
 
 def test_member_view_occ_key(tmp_path):
-    """occ_key 内容单元标识(2026-10-18, 计划 26-10-18-2013 D8): 选中摘要"实际占用"的去重键
+    """occ_key 内容单元短指纹(2026-10-18 引入, 2026-12-02 改短指纹): 选中摘要"实际占用"的去重键
 
     前端选中摘要(selection.js::selSizeSummaryOf)按 occ_key 把"同一份文件的多站点副本"
-    并成一个占用单元(单元值取选中成员最大 size, Y≤X 恒成立)。契约三条:
-      1. 归组种子 occ_key == 其组行 key(同键空间, 都走 encode_group_key);
-      2. 未归组种子(singles)occ_key 为 null(字段恒在, null = 不适用; 前端兜成自单元);
-      3. 种子页平铺行经 _seed_view 继承(不重述)。
+    并成一个占用单元(单元值取选中成员最大 size, Y≤X 恒成立)。契约:
+      1. occ_key == group_key_fingerprint(组键): 同组恒相等、跨组不等, 32 位小写 hex,
+         不可解码(仅等值去重, 不路由);
+      2. 组行 key 仍是 encode_group_key 长串(路由标识, 与 occ_key 不是同键空间);
+      3. 未归组种子(singles)occ_key 为 null(字段恒在, null = 不适用; 前端兜成自单元);
+      4. 连续两次构建值稳定; 种子页平铺行经 _seed_view 继承(不重述);
+      5. 同 save_path、不同文件列表是不同内容单元, 指纹必须不等;
+      6. 固定组键的黄金 digest 在清缓存重算后仍一致, 钉住输入规范化与哈希(防随机量/只取路径)。
     """
     from helpers import FakeClient, FakeTorrent, make_manager, seed_store
 
@@ -374,25 +378,57 @@ def test_member_view_occ_key(tmp_path):
     t1 = FakeTorrent(hash="HA", name="Show", save_path=r"R:/s", size=100)
     t2 = FakeTorrent(hash="HB", name="Show", save_path=r"R:/s", size=200)
     t3 = FakeTorrent(hash="HC", name="Alone", save_path=r"R:/x", size=300)
-    seed_store(mgr, [t1, t2, t3])
+    t4 = FakeTorrent(hash="HD", name="Other", save_path=r"R:/y", size=400)
+    t5 = FakeTorrent(hash="HE", name="Lone", save_path=r"R:/z", size=500)
+    t6 = FakeTorrent(hash="HF", name="ShowA", save_path=r"R:/s", size=600)
+    seed_store(mgr, [t1, t2, t3, t4, t5, t6])
     key = ("R:/s", ())
     mgr.store.groups[key] = ["HA", "HB"]
     mgr.store.member_to_key["HA"] = key
     mgr.store.member_to_key["HB"] = key
+    key2 = ("R:/y", ("o.mkv", ))
+    mgr.store.groups[key2] = ["HD"]
+    mgr.store.member_to_key["HD"] = key2
+    key3 = ("R:/s", ("剧集 01.mkv", ))
+    mgr.store.groups[key3] = ["HF"]
+    mgr.store.member_to_key["HF"] = key3
 
-    row = mgr._build_group_view()[0]
+    rows = {g["key"]: g for g in mgr._build_group_view()}
+    fp = group_key_fingerprint(key)
     by_hash = {m["hash"]: m for m in mgr._build_flat_view()}  # P-02 二期: 成员明细经平铺行取
-    assert by_hash["HA"]["occ_key"] == row["key"], "归组成员 occ_key == 组行 key(同键空间)"
-    assert by_hash["HB"]["occ_key"] == row["key"]
-    assert row["key"] == encode_group_key(key)
 
-    single = mgr._build_singles_view()
-    assert [s["hash"] for s in single] == ["HC"]
-    assert single[0]["occ_key"] is None, "未归组种子 occ_key = null(字段恒在, 前端兜成自单元)"
-
+    # a) 同组相等, 且等于组键指纹
+    assert by_hash["HA"]["occ_key"] == fp and by_hash["HB"]["occ_key"] == fp
+    # b) 组行 key 仍是 encode_group_key 长串(路由标识; 不是指纹)
+    long_key = encode_group_key(key)
+    assert rows[long_key]["key"] == long_key
+    assert rows[long_key]["key"] != fp
+    # c) 32 位小写 hex
+    assert re.fullmatch(r"[0-9a-f]{32}", by_hash["HA"]["occ_key"])
+    # d) 跨组不等
+    assert by_hash["HD"]["occ_key"] == group_key_fingerprint(key2)
+    assert by_hash["HA"]["occ_key"] != by_hash["HD"]["occ_key"]
+    # d2) 同 save_path、不同文件列表 = 不同内容单元(文件列表必须参与指纹)
+    assert by_hash["HF"]["occ_key"] == group_key_fingerprint(key3)
+    assert by_hash["HF"]["occ_key"] != fp
+    # d3) 黄金 digest + 清缓存重算: 钉住输入规范化与哈希(防进程内随机量/只取 save_path)
+    golden_fp = "6d8efb992e06d5b984c628b7168c6ae9"
+    group_key_fingerprint.cache_clear()
+    assert group_key_fingerprint(key3) == golden_fp
+    group_key_fingerprint.cache_clear()
+    assert group_key_fingerprint(key3) == golden_fp
+    # e) 未归组种子 occ_key 为 null 且字段存在
+    singles = {s["hash"]: s for s in mgr._build_singles_view()}
+    assert set(singles) == {"HC", "HE"}
+    for s in singles.values():
+        assert "occ_key" in s and s["occ_key"] is None, "未归组种子 occ_key = null(字段恒在)"
+    # f) 连续两次构建稳定
+    again = {m["hash"]: m for m in mgr._build_flat_view()}
+    assert again["HA"]["occ_key"] == fp and again["HE"]["occ_key"] is None
+    # g) 种子页平铺行经 _seed_view 继承同一 occ_key
     seed = {s["hash"]: s for s in mgr._build_flat_view()}
-    assert seed["HA"]["occ_key"] == row["key"], "种子页平铺行经 _seed_view 继承 occ_key"
-    assert seed["HC"]["occ_key"] is None
+    assert seed["HA"]["occ_key"] == fp, "种子页平铺行经 _seed_view 继承 occ_key"
+    assert seed["HE"]["occ_key"] is None
 
 
 class _PopBetweenProbeAndIndex(dict):
