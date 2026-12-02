@@ -2,14 +2,14 @@ r"""_tmp_bootstrap 自举的回归阵(计划 26-11-02-0657)。
 
 防两件事:
 1. 候选根字面量散落 —— TMP_ROOT_CANDIDATES 必须全局唯一, 别处不得复制盘符/标记;
-2. 探测/拒收/幂等的核心行为漂移(本进程内只能验幂等口与标记判定;
-   rc=4 拒收与锁的端到端已在本计划实施记录里实测, 这里留进程级用例)。
+2. 探测/外部值自愈/幂等的核心行为漂移(本进程内可验幂等口、标记判定与外部 TMPDIR 吞并;
+   锁的端到端已在本计划实施记录里实测, 这里留进程级用例)。
 
 ## 测试计划
 - test_candidates_single_source: 候选根字面量全仓库唯一, 不得复制到第二处
 - test_candidates_order_is_r_h_system: 固定顺序 R→H→系统 temp 回落(None); 映射盘共享(Z:\R)不得入候选
 - test_bootstrap_mark_recognition: 路径含标记即自举值, 平台绝对外部路径样本不算(Win 盘符路径 / POSIX /var 系)
-- test_external_tmpdir_rejected_rc4: 外部 TMPDIR ⇒ SystemExit(4) + 拒收文案
+- test_external_tmpdir_swallowed_with_warning: 外部 TMPDIR ⇒ 不 rc=4, stderr [WARN] + 原值, 自举接管
 - test_idempotent_bootstrap_value_accepted: 继承的自举值幂等复用, 不重探测
 - test_lock_zombie_dual_condition: 僵尸判定 —— pid 死 / pid 活但 CreateTime 不符
 - test_retarget_cov_data_file: coverage 改 _filename 保后缀, combining 改 data_file, 未自举时 no-op
@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -78,14 +79,33 @@ def test_bootstrap_mark_recognition():
         assert not tb._is_bootstrap_path(sample), sample
 
 
-def test_external_tmpdir_rejected_rc4(monkeypatch, capsys):
-    """外部 TMPDIR(不含标记)→ SystemExit(4) + 拒收文案; 进程级端到端实测见计划实施记录。"""
+def test_external_tmpdir_swallowed_with_warning(tmp_path, monkeypatch, capsys):
+    """外部 TMPDIR(不含标记)→ 不再 SystemExit(4): 响亮警告后清掉外部值, 自举接管(拍板 D2)。
+
+    红→绿: 旧实现在此直接 SystemExit(4), 本用例不包 pytest.raises, 必然红。
+    """
+    external = _external_tmp_samples()[0] + "-not-marked"
+    base = tmp_path / tb.BOOTSTRAP_MARK  # 不复制候选根字面量, 只钉在 tmp_path 下
+    base.mkdir()
     monkeypatch.setattr(tb, "_INSTANCE_ROOT", None)
-    monkeypatch.setenv("TMPDIR", _external_tmp_samples()[0] + "-not-marked")
-    with pytest.raises(SystemExit) as ei:
-        tb._acquire_instance_root()
-    assert ei.value.code == 4
-    assert "外部 TMPDIR 拒收" in capsys.readouterr().err
+    monkeypatch.setenv("TMPDIR", external)
+    monkeypatch.setenv("COVERAGE_FILE", "sentinel-cov")  # setdefault 既有值不改, 也不污染全局
+    monkeypatch.setattr(tb, "_pick_root", lambda: base)
+    monkeypatch.setattr(tempfile, "tempdir", None)  # gettempdir 会缓存, 退出用例后由 monkeypatch 还原
+
+    root = tb._acquire_instance_root()
+
+    assert root.parent == base
+    assert tb._INSTANCE_ROOT == root
+    assert tb._is_bootstrap_path(str(root))  # 实例根含标记(继承自 base)
+    assert os.environ["TMPDIR"] == str(root)
+    assert tb._norm(tempfile.gettempdir()) == tb._norm(root)
+    assert os.environ["COVERAGE_FILE"] == "sentinel-cov"
+
+    err = capsys.readouterr().err
+    assert "[WARN]" in err
+    assert repr(external) in err  # 警告以 {env!r} 打印原值(反斜杠转义)
+    assert "外部值被忽略" in err and "自举接管" in err
 
 
 def test_idempotent_bootstrap_value_accepted(monkeypatch):

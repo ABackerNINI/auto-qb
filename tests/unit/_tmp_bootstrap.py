@@ -5,8 +5,10 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 1. 探测实例唯一临时根: 候选顺序 R: → H: → 系统 temp(单一配置点 TMP_ROOT_CANDIDATES,
    唯一一份, 引用者 import 不得复制字面量 —— 散落守卫见 tests/unit/test_tmp_bootstrap.py;
    映射盘共享(Z:\R)不可入候选, 撤回实证见元组尾注);
-2. 外部 TMPDIR 一律拒收(rc=4): 值不含 BOOTSTRAP_MARK 即视为外部注入, 响亮退出, 不兜底
-   (旧 config 写死 R:/ 自 2026-09-23 引入起在本机静默回落从未生效 —— 教训就是不许静默);
+2. 外部 TMPDIR(值不含 BOOTSTRAP_MARK)不再拒收退出: 响亮警告([WARN] 打印原值/pid/已忽略 +
+   已由自举接管)后清掉外部值, 照常探测接管(R→H→%TEMP%); 保留「不许静默」原则(旧 config
+   写死 R:/ 自 2026-09-23 引入起在本机静默回落从未生效 40 天 —— 教训就是不许静默),
+   但不再要求调用者记得 env -u TMPDIR(12 次复发的根因); 要换根改 TMP_ROOT_CANDIDATES 单一配置点;
 3. 幂等: 已自举(值含标记, 如 xdist worker / 嵌套 pytest 继承 env)则复用, 不重探测;
 4. 残留清扫: mtime 超 CLEAN_AGE_HOURS 且内嵌 pid 已死, 双条件缺一不可, 只删实例根;
 5. 互斥锁(写重型): <系统temp>/auto-qb-locks/<仓库hash> mkdir 原子抢占, 失败 rc=3,
@@ -45,7 +47,6 @@ TMP_ROOT_CANDIDATES = (
 BOOTSTRAP_MARK = "auto-qb-tests"  # 自举值可识别标记(路径段)
 CLEAN_AGE_HOURS = 12.0  # 残留清理阈值(暂定, 可调; 拍板 2026-11-02)
 LOCK_MARK = "auto-qb-locks"
-RC_EXTERNAL_TMPDIR = 4  # 外部 TMPDIR 拒收
 RC_TEST_LOCKED = 3  # 写重型锁被占
 
 _LOCK_HELD: Path | None = None
@@ -198,14 +199,17 @@ def _acquire_instance_root() -> Path:
         if _is_bootstrap_path(env):
             _INSTANCE_ROOT = Path(env)  # 幂等口: 继承自举值(xdist worker / 嵌套 pytest)
             return _INSTANCE_ROOT
+        # 拍板 2026-12-03 D2: 响亮警告 + 清掉外部值继续自举, 不再 rc=4 退出。
+        # 保留「不许静默」(旧 R:/ 配置静默失效 40 天的教训) —— 只是把退出改为 stderr 警告;
+        # 不再让调用者每次都得记得 env -u TMPDIR(12 次复发的根因)。
         print(
-            f"[FATAL] 外部 TMPDIR 拒收: {env!r}(进程 {os.getpid()})。\n"
-            f"测试 TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举探测(R→H→%TEMP%), 不接受外部设置。\n"
-            f"正确做法: 清掉环境变量后重跑(set TMPDIR= 或新 shell); "
+            f"[WARN] 外部 TMPDIR 已忽略: {env!r}(进程 {os.getpid()})。\n"
+            f"外部值被忽略, 已改由本模块自举接管(R→H→系统temp), 无须调用者清环境变量。\n"
             f"要换根, 改 tests/unit/_tmp_bootstrap.py::TMP_ROOT_CANDIDATES 单一配置点。",
             file=sys.stderr,
         )
-        raise SystemExit(RC_EXTERNAL_TMPDIR) from None
+        os.environ.pop("TMPDIR", None)
+        tempfile.tempdir = None  # 清 gettempdir 缓存, 防外部值残留影响后续探测
     base = _pick_root()
     _clean_stale(base)
     for _ in range(8):  # mkdir 原子抢占, 撞名重摇
