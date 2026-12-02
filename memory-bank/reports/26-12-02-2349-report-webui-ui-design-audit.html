@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEB UI 设计排查报告</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="webui-ui-design-audit">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-02-2349">
+<meta name="doc-updated" content="26-12-02-2349">
+<meta name="doc-refs" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: webui-ui-design-audit</div>
+<h1>WEB UI 设计排查报告</h1>
+<p class="lede">本篇只回答：WEB UI（atlas / console / flux / prism 四皮肤 + shared 共享层）在 2026-12-02 一次静态排查中，违背 UI 设计学的可优化项现场快照 —— 配色 / 排版对齐 / 文案 / 交互 / 无障碍五维度共 70 项，按 P1/P2/P3 分级。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-02-2349 · <b>doc-updated</b> 26-12-02-2349 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户要求「使用 UI 设计相关技能，寻找 WEBUI 中的可优化项」，并行派遣子代理逐维度只读排查（不修改、不入池、不出修改案，后续由用户审核定稿）。开工同步 develop @ 464c95d7。
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<p>本次静态排查（只读，未修改任何文件）在 4 套皮肤 + shared 层共发现 <b>70 项</b>违背 UI 设计学的可优化点：P1(高) 10 项、P2(中) 29 项、P3(低) 31 项。多数问题可归因于 3 条跨维度根因，而非零散缺陷。</p>
+
+<h3>总览</h3>
+<table>
+  <thead><tr><th>维度</th><th>P1</th><th>P2</th><th>P3</th><th>小计</th></tr></thead>
+  <tbody>
+    <tr><td>配色 / 主题</td><td>3</td><td>4</td><td>5</td><td>12</td></tr>
+    <tr><td>排版 / 对齐 / 间距</td><td>2</td><td>5</td><td>8</td><td>15</td></tr>
+    <tr><td>文案 / 用语</td><td>4</td><td>4</td><td>7</td><td>15</td></tr>
+    <tr><td>交互 / 反馈 / 状态</td><td>0</td><td>2</td><td>6</td><td>8</td></tr>
+    <tr><td>无障碍 / 语义 / 响应式</td><td>1</td><td>14</td><td>5</td><td>20</td></tr>
+  </tbody>
+</table>
+
+<h3>跨维度根因（3 条）</h3>
+<ol>
+  <li><b>缺 typography / spacing 统一令牌</b>：<code>font-size</code> 散落 12+ 个半像素值（10 / 10.5 / 11 / 11.5 / 12.5 / 13 / 13.5…），间距靠四皮肤各自手写 1px 级差异 —— 排版维度 15 条中 8 条的根源。</li>
+  <li><b>浅色主题（golden / frost）未被全量令牌化</b>：prism 有 <code>color-scheme: light</code> 亮色主题，但部分组件仍硬编码深色值（<code>.service-banner</code> 深红底、<code>.relc-pop</code> 写死 <code>color-scheme: dark</code>）。</li>
+  <li><b>文案词表未全量收口</b>：同一概念跨上下文叫法不统一（moving / H&amp;R·HR / uploaded / 启动·停止），内部 token 直出界面。</li>
+</ol>
+
+<h3>P1 高优先级（10 项，建议先审）</h3>
+<ul>
+  <li><b>配色</b>：<code>--path-src</code> 固定在浅色值 <code>#8f9fc7</code>（<code>tokens.css:24</code>，themes 不覆盖），frost/golden 下「当前位置」文字近不可读（对比度约 2.5:1）。</li>
+  <li><b>配色</b>：Console Hub 开关钮硬编码白色滑块（<code>console_hub.css:234</code>），浅色主题下与浅轨对比度约 1.7:1，滑块隐形。</li>
+  <li><b>配色</b>：共享层弹层写死 <code>color-scheme: dark</code>（<code>row_lang.css:570/:678</code>），浅色主题下原生滚动条/表单控件冲突。</li>
+  <li><b>无障碍</b>：对话框关闭按钮无 <code>aria-label</code>（<code>shared/tpl/dialog-shell.html</code> 关闭钮只有 <code>&lt;use #i-close&gt;</code>），读屏读成「按钮」—— 一处补名覆盖全站。</li>
+  <li><b>文案</b>：<code>moving</code> 三种叫法并存「移动中 / 迁移中 / 搬迁中」（<code>decorate.js</code> 三处）。</li>
+  <li><b>文案</b>：<code>H&amp;R</code> 与 <code>HR</code> 混用，同一删除确认框内前后混用（<code>delete_flow.js:176</code>）。</li>
+  <li><b>文案</b>：<code>uploaded</code> 跨表「总上传 vs 已上传」不一致。</li>
+  <li><b>文案</b>：动作「启动 / 停止」与状态词「暂停 / 已停止」不对齐。</li>
+  <li><b>排版</b>：数字列对齐语义分裂（计数列居中 <code>.g-count</code> vs 统计列右对齐 <code>.g-stat</code>）。</li>
+  <li><b>排版</b>：状态栏「速度值右对齐 / 限速值左对齐」成对反向（<code>.sb-spd .val</code> vs <code>.lim</code>），数字尾缘错开。</li>
+</ul>
+<p class="aside">另有 2 项虽被评 P2 但实际影响大，建议与 P1 同轮审：删除确认框默认焦点落在破坏性按钮（误按 Enter 即删含磁盘文件）、「强制重新检查」无在途反馈（最长 40s 静默）。</p>
+
+<h2><span class="no">§02</span>证据快照</h2>
+<p class="tag">以下位置均为相对 <code>src/auto_qb/webui/static/</code> 的路径；行号以排查时文件为准。</p>
+
+<h3>一、配色 / 主题（12 项）</h3>
+<table>
+  <thead><tr><th>级别</th><th>位置</th><th>问题与建议</th></tr></thead>
+  <tbody>
+    <tr><td>P1</td><td><code>prism/css/tokens.css:24</code>；消费 <code>row_lang.css:705/708</code></td><td><code>--path-src</code> 固定浅色值 <code>#8f9fc7</code> 且 themes 不覆盖，frost/golden 白底上「当前位置」文字对比度约 2.5:1 近不可读。建议移入 themes 分主题声明或改 <code>--fg-soft</code>。</td></tr>
+    <tr><td>P1</td><td><code>shared/console_hub.css:234</code></td><td><code>.hb-switch .hb-sw-track::after</code> 硬编码 <code>#fff</code> 滑块，浅色主题下与浅轨（frost #b3c9de / golden #c9b995）对比度约 1.7:1 滑块隐形。建议改用中性令牌。</td></tr>
+    <tr><td>P1</td><td><code>shared/row_lang.css:570/:678</code></td><td><code>.relc-pop</code> / <code>.relpop</code> 写死 <code>color-scheme: dark</code> + 暗色兜底字面量 <code>#1a2231/#2c3944/#e4eaef</code>，浅色主题下原生控件冲突、漏定义令牌即回退深底浅字。建议删写死、继承主题 <code>color-scheme</code>。</td></tr>
+    <tr><td>P2</td><td><code>prism/css/themes/golden.css:23</code></td><td><code>--accent-hi #b8880f</code> 作激活态小字，对卡片底对比度约 2.9:1（frost #4f80bd 约 3.7:1 同临界）。建议压暗 accent-hi。</td></tr>
+    <tr><td>P2</td><td><code>prism/css/themes/frost.css:19</code>、<code>golden.css:19</code></td><td>浅色主题 <code>--fg-dim</code>（#6f88a0 / #857657）用于小标签，对比度约 3.4:1 / 3.9:1 低于 AA。建议压暗。</td></tr>
+    <tr><td>P2</td><td><code>prism/css/views.css:460-474</code> vs <code>components.css:54/90/156</code> 等</td><td>选中态语义分裂：表格行用 <code>--sel-*</code>（靛蓝），但 tab/theme-item/pop-item/opt-pill/抽屉选中行仍用 <code>--accent</code>，orbit 下 accent=绿与做种绿撞色。建议统一 <code>--sel-*</code>。</td></tr>
+    <tr><td>P2</td><td><code>prism/css/components.css:37-38</code> vs <code>atlas/console/flux</code></td><td><code>.service-banner</code> 硬编码错误色不读 <code>--error</code>，且文字色 prism=#ffe0e0 vs 其余三皮肤=#fecaca 漂移。建议收敛错误令牌、四皮肤同值。</td></tr>
+    <tr><td>P3</td><td><code>tokens.css:24</code> / <code>atlas:40</code> / <code>console:33</code> / <code>flux:36</code></td><td><code>--path-src</code> 四皮肤取值漂移（#8f9fc7/#8fa8c4/#7d97ba/#7d9bc2），注释却称「跨主题同值」。建议统一。</td></tr>
+    <tr><td>P3</td><td><code>prism/css/views.css:404</code> 等四皮肤</td><td><code>.f-cell:hover</code> 散写 <code>rgba(127,127,127,.16)</code> 灰，应改用语义 <code>--surface-2</code>。</td></tr>
+    <tr><td>P3</td><td><code>base.css:34-35</code> 等四皮肤</td><td>方向图标 <code>.ico-up=--green</code> / <code>.ico-down=--blue</code>，与 <code>.sb-spd</code> 的 <code>--today-up/--today-down</code> 两套口径并存。建议统一方向令牌。</td></tr>
+    <tr><td>P3</td><td><code>atlas/css/components.css:73</code></td><td><code>.status-strip background:#111722</code> 硬编码（= <code>--bg-row</code> 字面量副本）。建议改令牌。</td></tr>
+    <tr><td>P3</td><td><code>atlas/flux dialogs.css</code> <code>.sb-today .v-up</code></td><td>兜底 <code>var(--today-up, var(--teal,…))</code> 方向错（--teal 是下行色），--today-up 缺失时上行误染下行色（陈旧兜底）。</td></tr>
+  </tbody>
+</table>
+
+<h3>二、排版 / 对齐 / 间距（15 项）</h3>
+<table>
+  <thead><tr><th>级别</th><th>位置</th><th>问题与建议</th></tr></thead>
+  <tbody>
+    <tr><td>P1</td><td><code>atlas/css/components.css:408</code> vs <code>:300</code></td><td>数字列对齐语义分裂：计数列 <code>.g-count</code> 居中、统计列 <code>.g-stat</code> 右对齐。建议数字一律右对齐。</td></tr>
+    <tr><td>P1</td><td><code>shared/console_hub_panels.css:689-690</code></td><td><code>.sb-spd .val</code>（右）与 <code>.lim</code>（左）同 13ch 反向对齐，数字尾缘错开。建议数值态限速也右对齐。</td></tr>
+    <tr><td>P2</td><td><code>atlas|console|flux/css/components.css</code></td><td><code>.modal</code> 动画重复声明互相覆盖（.16s ease → .2s ease-spring），前者死代码。建议删首处。</td></tr>
+    <tr><td>P2</td><td><code>prism/css/dialogs.css:191</code> vs <code>:556</code></td><td><code>.add-dialog-hint</code> 两处定义，<code>margin-top:7px</code> 被 <code>margin:0</code> 静默覆盖。建议限速弹窗另写作用域。</td></tr>
+    <tr><td>P2</td><td><code>atlas</code> 11.5px vs <code>prism</code> 11px</td><td>表头字号与 letter-spacing 跨皮肤漂移。建议并入共享 typography 令牌。</td></tr>
+    <tr><td>P2</td><td><code>atlas/css/components.css:436</code>、<code>atlas/css/dialogs.css:91</code></td><td>atlas 硬编码 <code>ui-monospace, Consolas</code> 绕过自身 <code>--font-mono</code> 令牌（丢 Cascadia Code）。建议改 <code>var(--font-mono)</code>。</td></tr>
+    <tr><td>P2</td><td><code>atlas/css/components.css:380</code> vs <code>:369/:353</code></td><td>分类芯片 6px 圆角矩形 vs 标签/站点胶囊 999px，同排形状混用。建议统一圆角令牌。</td></tr>
+    <tr><td>P3</td><td><code>atlas/style.css</code> 1.55 vs <code>console/flux</code> 1.6</td><td>正文行高不一致。建议进 <code>--line-height</code> 令牌。</td></tr>
+    <tr><td>P3</td><td>atlas/prism 372px vs console/flux 392px</td><td>登录卡宽度 20px 差。建议共享令牌。</td></tr>
+    <tr><td>P3</td><td><code>atlas/css/components.css:36</code> vs <code>prism:42</code></td><td>顶栏品牌字重 700 vs 600、letter-spacing 单位 px vs em。建议统一。</td></tr>
+    <tr><td>P3</td><td><code>shared/console_hub_controls.css:377</code></td><td><code>.sb-err-badge</code> 字号 9.5px，跌破 10px 最小刻度。建议并入 10 / 10.5px。</td></tr>
+    <tr><td>P3</td><td>多文件（topbar / sb-speed / group-table / tabs）</td><td>吸顶/间距多处 1px 级漂移（如 10px vs 9px、16px vs 14px、6px vs 5px）。建议间距收敛到 4/6/8/12/16 令牌。</td></tr>
+    <tr><td>P3</td><td><code>atlas/css/components.css:72</code> vs <code>prism:102</code></td><td><code>.status-strip</code> min-height 42 vs 41px。建议统一。</td></tr>
+    <tr><td>P3</td><td><code>atlas/css/components.css:521/523/529</code> 等</td><td>atlas 语义描边散写 rgba（如 <code>rgba(52,211,153,.45)</code>），prism 已用令牌。建议 atlas 改令牌。</td></tr>
+    <tr><td>P3</td><td><code>prism/css/dialogs.css:456</code> 与 <code>:559</code></td><td><code>.drawer-close</code> 规则全文重复（第二段少 <code>align-self</code>）。建议合并。</td></tr>
+  </tbody>
+</table>
+
+<h3>三、文案 / 用语（15 项）</h3>
+<table>
+  <thead><tr><th>级别</th><th>位置</th><th>问题与建议</th></tr></thead>
+  <tbody>
+    <tr><td>P1</td><td><code>decorate.js:352/49/150</code></td><td><code>moving</code> 三叫法「移动中 / 迁移中 / 搬迁中」。建议统一「迁移中」。</td></tr>
+    <tr><td>P1</td><td><code>app.js:65/190</code>、<code>delete_flow.js:176</code> 等</td><td><code>H&amp;R</code> 与 <code>HR</code> 混用（同框内前后混用）。建议统一 <code>H&amp;R</code>。</td></tr>
+    <tr><td>P1</td><td><code>app.js:49</code> vs <code>:100/:157/:189</code></td><td><code>uploaded</code> 跨表「总上传 vs 已上传」不一致。建议补 tooltip 说明或统一。</td></tr>
+    <tr><td>P1</td><td><code>ctx_menu.js:71-72</code> vs <code>decorate.js:351</code></td><td>动作「启动 / 停止」与状态词「暂停 / 已停止」不对齐。建议统一动词-状态词族。</td></tr>
+    <tr><td>P2</td><td><code>transfer_flow.js:210</code></td><td>内部 token 直出：「源数据文件已丢失(missingFiles)」。建议去掉英文 token。</td></tr>
+    <tr><td>P2</td><td><code>transfer_flow.js:211-212</code></td><td>state token 直出：「下载管线态(metaDL)」「未知状态(stalledUP)」。建议建 state→中文映射表。</td></tr>
+    <tr><td>P2</td><td><code>app.js:294</code></td><td>列头 <code>tier</code> 未翻译，与同表中文列头断裂。建议译「层级」。</td></tr>
+    <tr><td>P2</td><td><code>app.js:92/149</code></td><td><code>num_leechs</code> 译作「用户」，与「做种数」对仗失衡、与账号用户语义相撞。建议「下载者 / 下载数」。</td></tr>
+    <tr><td>P3</td><td>四套 <code>index.html:125-137</code></td><td>登录页「WEB」全大写 + 半角括号 + 内部路径 <code>data_dir/web.token</code>。建议「访问密钥（见启动日志或 data_dir 下的 web.token 文件）」。</td></tr>
+    <tr><td>P3</td><td><code>tpl/topbar.html:63</code></td><td>搜索帮助半角/全角标点混排（<code>; ,</code> 与 <code>；，</code>）。建议统一全角。</td></tr>
+    <tr><td>P3</td><td><code>tpl/statusbar.html:57</code></td><td>「统计未同步(等待 qB 连接)」半角括号。建议全角。</td></tr>
+    <tr><td>P3</td><td><code>delete_flow.js:300</code></td><td>删除确认选项半角标点混用。建议全角。</td></tr>
+    <tr><td>P3</td><td><code>transfer_flow.js:143</code></td><td>「未配置目标, 去设置」半角逗号 + 指向不清。建议「尚未配置转移目标，点击前往设置」。</td></tr>
+    <tr><td>P3</td><td><code>delete_flow.js:224</code></td><td>回执「已删除: …(含文件)」半角冒号/括号。建议全角。</td></tr>
+    <tr><td>P3</td><td><code>app.js:130/173/293</code> vs <code>delete_flow.js:72</code></td><td><code>Tracker</code> 与 <code>tracker</code> 大小写不统一。建议全量统一。</td></tr>
+  </tbody>
+</table>
+
+<h3>四、交互 / 反馈 / 状态（8 项）</h3>
+<table>
+  <thead><tr><th>级别</th><th>位置</th><th>问题与建议</th></tr></thead>
+  <tbody>
+    <tr><td>P2</td><td><code>commands_send.js:163</code>、<code>drawer.js:305-332</code></td><td>「强制重新检查」确认后无在途反馈（最长 40s 静默）。建议挂 <code>_runningToast</code> 或行内 pending 图标。</td></tr>
+    <tr><td>P2</td><td><code>ui_feedback.js:242-243</code></td><td>删除确认框默认焦点落在破坏性「删除」按钮，误按 Enter 即删（含磁盘文件）。建议焦点落「取消」。</td></tr>
+    <tr><td>P3</td><td><code>prism/css/base.css:9</code> vs 其余三皮肤</td><td>仅 prism 有全局 <code>:focus-visible</code> 兜底，其余三皮肤可点元素靠浏览器默认焦点环。建议三皮肤补兜底。</td></tr>
+    <tr><td>P3</td><td><code>atlas/css/dialogs.css:67/289</code>、<code>components.css:183</code> 等</td><td>关闭/行内/状态栏按钮族只有 <code>:hover</code> 无 <code>:active</code> 按压态。建议补。</td></tr>
+    <tr><td>P3</td><td><code>dialogs.js:237/394</code> vs <code>add_torrent.js</code></td><td>标签输入分隔符口径不一致（管理框认中英文逗号、添加种子框只认半角）。建议统一 <code>[,\uFF0C]</code>。</td></tr>
+    <tr><td>P3</td><td><code>dialogs.js:197-199/308-310</code></td><td>写操作等待期点「关闭」静默 return，无提示。建议轻提示或置 disabled。</td></tr>
+    <tr><td>P3</td><td><code>dialogs.js:337-357</code></td><td>元数据候选拉取失败静默降级为空，无失败说明。建议失败时提示重试。</td></tr>
+    <tr><td>P3</td><td><code>delete_flow.js:146-158</code></td><td>删除框「部分组」警示与「删除文件」勾选无联动，未勾时仍显示红级警示。建议随勾选态联动。</td></tr>
+  </tbody>
+</table>
+
+<h3>五、无障碍 / 语义 / 响应式（20 项）</h3>
+<table>
+  <thead><tr><th>级别</th><th>位置</th><th>问题与建议</th></tr></thead>
+  <tbody>
+    <tr><td>P1</td><td><code>tpl/dialog-shell.html:21-23</code></td><td>对话框关闭按钮无 <code>aria-label</code>/<code>title</code>（读屏读成「按钮」）。建议加 <code>aria-label="关闭"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/overlays.html:28-30</code></td><td>通知面板关闭按钮无名。建议 <code>aria-label="关闭通知"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/overlays.html:41-43</code></td><td>通知复制按钮无名。建议 <code>aria-label="复制通知内容"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/popovers.html:119-122</code></td><td>对话框详情行复制按钮无名。建议 <code>:aria-label="'复制 ' + d.label"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/topbar.html:47-49</code></td><td>搜索清除按钮无名。建议 <code>aria-label="清除搜索"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/statusbar.html:22-25</code></td><td>「今日流量历史」入口无名（对比 <code>.sb-err/.sb-alt</code> 都有 title）。建议加 <code>aria-label="历史流量"</code>。</td></tr>
+    <tr><td>P2</td><td>四套 <code>index.html:129</code></td><td>登录密码输入框只有 placeholder 无 label。建议加 <code>aria-label="访问密钥"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/topbar.html:43-44</code></td><td>种子搜索框无 label，前置图标未 <code>aria-hidden</code>。建议补名 + 图标 <code>aria-hidden="true"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/settings.html:33</code></td><td>配置搜索框无 label。建议 <code>aria-label="搜索配置项"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/settings.html:115-117</code></td><td>站点聚焦搜索框无名（仅 <code>aria-expanded</code>）。建议补名。</td></tr>
+    <tr><td>P2</td><td><code>tpl/popovers.html:26-28</code></td><td>分类/标签「新建字段」输入无 label。建议 <code>:aria-label="f.label"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/popovers.html:76-77</code></td><td>「新标签」输入无 label。建议 <code>aria-label="新标签"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/popovers.html:125-126</code></td><td>通用单行输入（重命名等）无 label。建议 <code>:aria-label="modal.input"</code>。</td></tr>
+    <tr><td>P2</td><td><code>tpl/ctx-menus.html</code> 全文 + <code>menu.js</code></td><td>右键菜单族完全无键盘支持（div 无 tabindex/role/方向键/Esc，项目自认）。建议 <code>role="menuitem"</code> + roving tabindex + 方向键。</td></tr>
+    <tr><td>P2</td><td><code>atlas/css/views.css:377</code> 等四皮肤</td><td>图标钮 22×22px 远小于 44×44 触控目标，且 <code>opacity:0</code> 靠 hover 显形（触屏不可点）。建议扩大命中区。</td></tr>
+    <tr><td>P3</td><td><code>tpl/drawer.html:42</code>、<code>tpl/ctl-bits.html:66-71</code></td><td>抽屉页签缺 <code>role="tab"/aria-selected</code>。建议 <code>aq-seg</code> 输出 tab 角色。</td></tr>
+    <tr><td>P3</td><td><code>tpl/xtpl.html:209-232</code>、<code>tpl/groups.html</code>、<code>tpl/torrents.html</code></td><td>数据表缺 <code>role="grid"/"row"/"cell"</code>，读屏无法按表导航。建议补角色。</td></tr>
+    <tr><td>P3</td><td><code>tpl/settings.html:263-324</code></td><td>规则编辑器 select/数字输入无程序化 label 关联。建议 <code>&lt;label&gt;</code> 包裹。</td></tr>
+    <tr><td>P3</td><td><code>tpl/ctl-bits.html:53-55</code></td><td><code>aq-fold</code> 只响应 Enter 不响应 Space。建议补 <code>@keyup.space.prevent</code>。</td></tr>
+    <tr><td>P3</td><td><code>tpl/drawer-head.html:69-71</code></td><td>纵轴手动值输入框仅靠 <code>title</code> 命名。建议加 <code>aria-label</code>。</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<h3>方法</h3>
+<ul>
+  <li><b>静态代码排查</b>（非运行时）：Read + Grep 遍历 4 套皮肤（atlas/console/flux/prism）的 <code>index.html</code> + <code>css/*.css</code>，以及 <code>shared/</code> 下 ~80 个 JS、共享 CSS、<code>shared/tpl/*.html</code> 片段模板。</li>
+  <li><b>5 个并行子代理</b>逐维度排查（配色 / 排版对齐 / 文案 / 交互 / 无障碍响应式）。</li>
+  <li><b>刻意设计已排除</b>：开工前读 <code>memory-bank/conventions/webui*.md</code>，将 dark 主题、令牌体系（状态色/选中态/流量方向/表面/弹窗宽度）、<code>.bt</code> 按钮族、<code>.aq-tip</code> 悬浮层、busy 骨架、danger 弹窗后果染色、数据表横向滚动策略等**刻意设计**排除在问题之外，仅在其实现有缺陷时上报。</li>
+</ul>
+
+<h3>局限（未覆盖 / 待补）</h3>
+<ul>
+  <li><b>未做真浏览器视觉验证</b>：浅色主题 golden / frost 的实际渲染、移动端窄屏布局、对比度均未实测（为估算）。</li>
+  <li><b>对比度为人工估算</b>，未用 WCAG 工具逐项测。</li>
+  <li><b>运行时交互未覆盖</b>：实际 tab 顺序、键盘导航手感、动态 DOM 生成后的最终属性未在浏览器里验证。</li>
+  <li><b>本报告为排查快照</b>，只列「是什么」，未给修改优先级/排期（后者属于 plan / issue 工位，待用户审核后另立）。</li>
+</ul>
+
+</div>
+</body>
+</html>
