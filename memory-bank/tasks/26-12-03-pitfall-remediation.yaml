@@ -1,13 +1,13 @@
 topic: pitfall-remediation
 plan: memory-bank/plans/26-12-03-0106-plan-pitfall-remediation.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: p0-tmpdir
-  state: open
-  evidence: ''
-  updated: 2026-12-03 01:06
+  state: done
+  evidence: 代码+守阵+坑档外迁+三处现行口径回写完成；定向与外部 TMPDIR 全量均绿(见 kb.baseline)；评审两批零 blocker
+  updated: 2026-12-03 02:36
 - id: p1-high-recurrence
   state: open
   evidence: ''
@@ -31,5 +31,15 @@ events:
   step: ''
   from: ''
   to: 阶段2 坑档外迁与现行口径回写完成
+- time: 2026-12-03 02:36
+  command: kb.step
+  step: p0-tmpdir
+  from: open
+  to: done
+- time: 2026-12-03 02:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 TMPDIR 自愈波次收尾
 hold: ''
-checksum: 88af1edd092ff2c432e067b7ef1aa3c07d0eac21dc4186713960b3c8a27ef51b
+checksum: d0fce1c1124bd13f52692720c429d98976b726490cbc2a6ce0a2ea8adcf9fae7
