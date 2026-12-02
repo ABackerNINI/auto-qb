@@ -251,6 +251,19 @@ note  = "评审留痕: 可评内容 >0 行(代码+事实性文档)或触安全�
 # 单点见 .commands/review/scripts/check_review_trace.py 模块头「rc=3 待评审」节)。
 
 [[gates]]
+# P5 (计划 26-12-01-2202 §04 / D15-D20): 工位档案与记账事件的硬闸门, 只读。
+# match 空串 = 每次提交都判(与 review.trace 同哨兵): 触发条件不是改了哪类文件, 而是
+# "这批改动有没有关联档案", 按路径匹配必然漏掉新增族。
+# shard=false = 聚合语义: 一次要看到完整改动清单才能判关联/本次事件, 分片会让子集各自判红。
+# ! 不抄命令 —— 走 commands 引擎 kb.gate, 判据与诊断文案单点在 check_commit_gate.py。
+match = [""]
+run   = ["python <skill-dir:commands>/scripts/run.py run kb.gate -- <changed:*>"]
+auto  = true
+shard = false
+timeout = 120
+note  = "工位档案闸门: 改了文件却无关联 task 机器 YAML/存量 .md 档案即红(D15), 指路 kb.new; 有机器区改动却无本次记账事件即红, 指路 kb.step/kb.wrap, 复用 P4 的 kb.state --check --require-wrap; 存量 .md 参与只出清单不批量改; 整条闸门只读零写入"
+
+[[gates]]
 # 空串 = 每次提交都命中(哨兵, 由 gates_for 在 glob 匹配前短路 —— 空串不是 glob, 匹配不到任何路径)。
 # 为什么需要"每次"而不是只匹配 .agents/skills/: 从远端 pull 进来的 skill 改动在
 # 本地不产生 diff (HEAD 已经跟着往前走了), 按路径匹配永远命中不了 —— 只能靠每次

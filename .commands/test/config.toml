@@ -36,7 +36,7 @@ silent_success = true
 run     = ['uv run python -m pytest tests_workscenarios -q --no-cov -n 0 -o addopts= <args>']
 timeout = 300
 when    = "P4 五场景可复用本地 git 工作场景测试 + 三负例 (计划 26-12-01-2202 / task 26-12-01-memory-bank-kb-workstation-state-machine); 独立入口, 默认套件不收"
-note    = '用法: `commands run test.workscenarios` 全跑; `commands run test.workscenarios -- -k s1` 只跑场景一, `-- -k neg` 只跑负例, `-- -vv` 看细节; <args> 原样接在 pytest 后。夹具在 tmp_path 建真实本地 git 仓库(git init + 本地 identity + 首提交), 最小挂载本仓 .commands/kb 配置与 commands 引擎 + memory-bank scripts/templates/config, 全部动作走真实 `commands run`, 不用 Python 假实现替代命令行为。-o addopts= 空掉 pyproject 默认 -n 8/覆盖率/默认 marker, 配 -n 0 串行稳跑窄收集面(覆盖率闸只对全量, 窄跑必假红)。场景 4 与漏事件负例都走只读检查面 kb.state --check [<topic>] [--require-wrap] 真红; P5 只负责把该检查面接进提交闸门。'
+note    = '用法: `commands run test.workscenarios` 全跑; `commands run test.workscenarios -- -k s1` 只跑场景一, `-- -k neg` 只跑负例, `-- -vv` 看细节; <args> 原样接在 pytest 后。夹具在 tmp_path 建真实本地 git 仓库(git init + 本地 identity + 首提交), 最小挂载本仓 .commands/kb 配置与 commands 引擎 + memory-bank scripts/templates/config, 全部动作走真实 `commands run`, 不用 Python 假实现替代命令行为。-o addopts= 空掉 pyproject 默认 -n 8/覆盖率/默认 marker, 配 -n 0 串行稳跑窄收集面(覆盖率闸只对全量, 窄跑必假红)。场景 4 与漏事件负例都走只读检查面 kb.state --check [<topic>] [--require-wrap] 真红; P5 已把该检查面接进提交闸门(kb.gate), 并新增两条真仓闸门用例(无档案红 / 存量清单与机器事件放行), 默认套件仍不收本目录。'
 
 # 非 ASCII 图形符号闸门(26-11-30 测试提速改造): 原 pytest 真仓对账测试(36s)迁到这里。
 # 判据单点在 tests/unit/_ascii_symbol_frozen.py + test_ascii_symbol_guard.py 的 _count_text/_findings,

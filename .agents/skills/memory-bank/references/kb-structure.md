@@ -49,6 +49,7 @@ cap 的机器单点是 `_common.CAP_POLICY`, 人读镜像在 [SKILL.md](../SKILL
 | `gen_active_recent.py` | 读 `active-context/` 切片: 按「最后活动」倒序输出一行摘要 + 陈旧标记; **不写任何文件**; `--check` 校验命名 / 元数据 / cap(「最后活动」存在但格式坏也判红) |
 | `timekit.py` | 时间单点 (UTC+8 钉死, 与机器时区无关): `date` / `time` / `stamp` / 无参三行; `check` 是三层日期守卫(文件名 / 元数据 / 正文) |
 | `check_doc_links.py` | 相对链接存在性扫描 —— 改名 / 搬家后的坏链不会让任何测试失败, 只能机检(2026-10-06 从根 `scripts/` 迁入) |
+| `check_commit_gate.py` | P5 只读提交闸门: 改动必须有 task 机器 YAML / 存量 .md 档案与本次记账事件; `check` 判红绿、`inventory` 出存量只读清单, 复用 `kb.state --check --require-wrap` 检查面 |
 
 **「索引目录」是自发现的**: 含 `_about.md` 的目录即纳入 —— 26-11-08 重构后只有 pitfalls 一族仍走生成索引, 其余族的 `_index` 已删(检索 = grep + `kb.nav`(人))。
 生成器都有 `--check`(只比对, 闸门用); 守卫**在进程内 import 检查器**(本项目测试禁止起子进程, `tests/sidefx.py` 会记账越界)。

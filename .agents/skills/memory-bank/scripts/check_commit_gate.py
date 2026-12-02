@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""P5 提交闸门: 改动必须有工位档案与本次记账事件 (计划 26-12-01-2202 §04 / D15-D20)。
+
+只读判据(不写 task YAML / 档案 / 切片, 不补事件):
+
+  1. 本次改动没有任何关联的 task 机器 YAML, 也没有参与本次改动的**冻结存量 .md 档案**
+     (HEAD 里已存在) -> rc=1 指路 kb.new plan/issue/task (D15 无档案提交硬拦)。新建 .md 不算存量。
+  2. 有 task 机器 YAML (自身被改或其 plan/issues 关联件被改), 但相对 HEAD 没有新增
+     已知记账事件 (kb.step / kb.wrap / kb.state --hold|--clear-hold / kb.status)
+     -> rc=1 指路补记账; 同时复用 task_state._check_one 的 --require-wrap 只读体检面。
+     HEAD 中不存在的新建 task YAML 档案本身就是本次机器产物, 即使零事件也不误拦。
+  3. 存量兼容: 本次改动含 HEAD 里已存在的 tasks/*.md 档案 -> 不批量改、不判红, 只列清单;
+     机器 YAML 仍按第 2 条判 (存量通路只豁免「无机器档案」那一红)。
+
+「本次事件」= 当前机器 YAML 的事件 multiset 减 HEAD 中同名文件的事件 multiset; 新增文件
+整份事件都算本次。HEAD 存在性是三态(True 存在 / False 明确不存在 / None 读失败):
+只有明确不存在才算新档并允许零事件建档; 事件基线或存在性读失败都 **fail-closed** 判红。
+checksum / --require-wrap 体检照跑。诊断只给仓库相对路径与错误类别, 不外显原始异常文本。
+
+退出码: 0 通过 / 1 拒绝(诊断与下一步打 stderr, 无 traceback、零写入)。
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path, PurePosixPath
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import task_state  # noqa: E402  (P4 --require-wrap 只读检查面, 不复制第二套判据)
+import task_yaml  # noqa: E402  (机器区 schema / 事件字段单点)
+from _common import find_root, rel_posix, resolve_mb_dir  # noqa: E402
+
+KNOWN_EVENT_COMMANDS = frozenset(task_state.KNOWN_EVENT_COMMANDS)
+_STATUS_RE = re.compile(r"(?m)^\*\*Status:\*\*\s*(.+)$")
+_SUBTASK_ROW_RE = re.compile(r"(?m)^\|\s*\d+\s*\|[^|]*\|\s*([^|]*)\|")
+_SUBTASK_SECTION_RE = re.compile(r"(?ms)^## 子任务状态表\s*\n(.*?)(?=^## |\Z)")
+INVENTORY_SAMPLE = 5
+
+
+def _utf8_stdout() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _rel(root: Path, path: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _task_slot(root: Path, mb: Path, rel: str, head_has_file) -> str:
+    """返回 changed 相对路径在机器区里的角色: task-yaml / legacy-md / 空。"""
+    try:
+        parts = PurePosixPath(rel).parts
+    except (TypeError, ValueError):
+        return ""
+    if len(parts) != 3 or parts[0] != mb.name or parts[1] != "tasks":
+        return ""
+    name = parts[2]
+    if name.startswith("_"):
+        return ""
+    if name.endswith(".yaml"):
+        return "task-yaml"
+    if name.endswith(".md") and head_has_file(root, rel) is True:
+        return "legacy-md"  # 新建 .md / 存在性读失败都不是可放行的冻结存量
+    return ""
+
+
+def _event_keys(data: dict) -> list[tuple[str, ...]]:
+    return [
+        tuple(str(event.get(key, "") or "") for key in task_yaml.EVENT_FIELDS)
+        for event in (data.get("events") or []) if isinstance(event, dict)
+    ]
+
+
+def _git_head_has_file(root: Path, rel: str) -> bool | None:
+    """HEAD 里是否已有该路径: True 存在 / False 明确不存在 / None 读失败(fail-closed)。"""
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", "HEAD^{commit}"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if head.returncode != 0:
+            return None
+        proc = subprocess.run(
+            ["git", "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", rel],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    # HEAD 可读且 ls-tree 成功: 输出为空即明确「无此路径」; 不能用 cat-file 的
+    # 128 —— 它在缺路径和对象库异常之间不作区分。
+    return any(line.strip() == rel for line in proc.stdout.split("\0") if line.strip())
+
+
+def _git_head_events(root: Path, rel: str) -> list[tuple[str, ...]] | None:
+    """HEAD 中同名文件的事件; 仅明确新增 -> 空表; 任何读取异常 -> None。"""
+    exists = _git_head_has_file(root, rel)
+    if exists is None:
+        return None
+    if exists is False:
+        return []
+    try:
+        proc = subprocess.run(
+            ["git", "show", f"HEAD:{rel}"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None  # 已确认路径存在却读不出内容: 不能当新档, 交调用方 fail-closed
+    try:
+        loaded = yaml.safe_load(proc.stdout)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(loaded, dict):
+        return None
+    return _event_keys(loaded)
+
+
+def _error_category(exc: Exception) -> str:
+    """把异常文本压成类别, 避免 stderr/CI 日志泄露绝对路径或对象库细节。"""
+    text = str(exc).lower()
+    if "checksum mismatch" in text:
+        return "checksum 不匹配(疑似手改)"
+    if "cannot read" in text:
+        return "文件不可读/YAML 无法解析"
+    if "unknown field" in text:
+        return "字段不合法"
+    if "missing field" in text:
+        return "字段缺失"
+    if "must be" in text:
+        return "字段值不合法"
+    return "机器区结构校验失败"
+
+
+def _new_known_events(current: list[tuple[str, ...]], baseline: list[tuple[str, ...]] | None) -> list[tuple[str, ...]]:
+    if baseline is None:
+        # HEAD 事件基线不可读: 不能证明事件属于本次, 返回空表让调用方判红(fail-closed)。
+        return []
+    delta = Counter(current) - Counter(baseline)
+    return [key for key in delta.elements() if key[1] in KNOWN_EVENT_COMMANDS]
+
+
+def _associate(
+    root: Path,
+    mb: Path,
+    changed: list[str],
+    head_has_file,
+) -> tuple[list[Path], list[Path]]:
+    """(机器 YAML, 存量 md) —— 按路径槽位 + task YAML 的 plan/issues 反向认领; .md 必须在 HEAD 已存在。"""
+    machine: list[Path] = []
+    legacy: list[Path] = []
+    seen: set[Path] = set()
+    for rel in changed:
+        role = _task_slot(root, mb, rel, head_has_file)
+        if not role:
+            continue
+        path = (root / rel).resolve()
+        bucket = machine if role == "task-yaml" else legacy
+        if path not in seen:
+            seen.add(path)
+            bucket.append(path)
+
+    changed_set = {PurePosixPath(rel) for rel in changed}
+    tasks = mb / "tasks"
+    if tasks.is_dir():
+        for path in sorted(tasks.glob("*.yaml")):
+            if path.name.startswith("_"):
+                continue
+            data = task_yaml.read_lenient(path)
+            refs = [data.get("plan", ""), *(data.get("issues") or [])]
+            linked = any(ref and PurePosixPath(str(ref).replace("\\", "/")) in changed_set for ref in refs)
+            if linked and path not in seen:
+                seen.add(path)
+                machine.append(path)
+    return machine, legacy
+
+
+def _check_machine(path: Path, root: Path, mb: Path, head_reader, head_has_file) -> tuple[list[str], bool]:
+    """返回 (问题行, 本次是否有已知事件)。两个 reader 可注入, 便于确定性单测。"""
+    problems: list[str] = []
+    rel = rel_posix(path, root)
+    try:
+        data = task_yaml.read(path)
+    except ValueError as exc:
+        return [f"{rel}: 机器区不可读/被手改({_error_category(exc)}); "
+                "请跑 commands run kb.state -- --check 查看详情"], False
+    exists = head_has_file(root, rel)
+    if exists is None:
+        return [f"{rel}: HEAD 档案存在性不可读, 无法判定新档/存量 —— fail-closed; "
+                "请确认 HEAD 可读后重试, 不要用本闸门放行"], False
+    is_new = not exists
+    head = head_reader(root, rel)
+    if head is None:
+        problems.append(f"{rel}: HEAD 事件基线不可读, 无法证明事件属于本次提交 —— fail-closed; "
+                        "请确认 HEAD 可读后重试, 不要用本闸门放行")
+    new_events = _new_known_events(_event_keys(data), head)
+    # HEAD 明确无此路径 = 新建档案, 档案本身就是本次机器产物(零事件也不误拦);
+    # 但存在性或事件读失败(None)绝不算新档, 上面的 fail-closed 问题行已判红。
+    has_event = bool(new_events) or (is_new and head is not None)
+    if is_new and head is not None and not new_events:
+        sys.stdout.write(f"[note] {rel}: 新建 task 档案即本次机器产物, 首步再补 kb.step 事件\n")
+    try:
+        problems.extend(task_state._check_one(path, root, mb, require_wrap=True))
+    except Exception as exc:  # noqa: BLE001 —— 体检失败给诊断, 不给 traceback
+        problems.append(f"{rel}: 只读体检异常({_error_category(exc)}); "
+                        "请跑 commands run kb.state -- --check 查看详情")
+    return problems, has_event
+
+
+def _legacy_rows(mb: Path) -> tuple[list[Path], list[Path]]:
+    """(全部存量 .md 档案, 子任务全 Done 仍 In Progress 的档案)。"""
+    tasks = mb / "tasks"
+    if not tasks.is_dir():
+        return [], []
+    all_md = sorted(p for p in tasks.glob("*.md") if not p.name.startswith("_"))
+    drift: list[Path] = []
+    for path in all_md:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        status = _STATUS_RE.search(text)
+        if not status or status.group(1).strip().split()[:2] != ["In", "Progress"]:
+            continue
+        section = _SUBTASK_SECTION_RE.search(text)
+        if not section:
+            continue
+        cells = _SUBTASK_ROW_RE.findall(section.group(1))
+        if cells and all(cell.strip().lower().startswith("done") for cell in cells):
+            drift.append(path)
+    return all_md, drift
+
+
+def _inventory_lines(mb: Path, root: Path, changed_legacy: list[Path] | None, all_rows: bool) -> list[str]:
+    all_md, drift = _legacy_rows(mb)
+    if changed_legacy:
+        rels = [rel_posix(path, root) for path in changed_legacy]
+        head = "、".join(rels[:INVENTORY_SAMPLE])
+        if len(rels) > INVENTORY_SAMPLE:
+            head += f" 等 {len(rels)} 份"
+        return [
+            f"存量清单(档案路径 / 条数): 本次参与 {len(rels)} 份 —— {head}",
+            "存量仅出清单不批量改 —— 下列存量现状只读现算, 不改任何档案/切片",
+            f"  存量 .md 档案总数: {len(all_md)}; 子任务全 Done 仍 In Progress: {len(drift)}",
+        ]
+    lines = [
+        f"存量清单: .md 档案 {len(all_md)} 份(冻结只读, 未迁移); "
+        f"子任务全 Done 仍 In Progress {len(drift)} 份 —— 只读现算, 不批量改",
+    ]
+    rows = drift if all_rows else drift[:INVENTORY_SAMPLE]
+    lines.extend(f"  - {rel_posix(path, root)}" for path in rows)
+    if not all_rows and len(drift) > INVENTORY_SAMPLE:
+        lines.append(f"  ... 其余 {len(drift) - INVENTORY_SAMPLE} 份: commands run kb.legacy -- --all 展开")
+    return lines
+
+
+def check(root: Path, mb: Path, changed: list[str], *, head_reader=None, head_has_file=None) -> int:
+    if head_reader is None:
+        head_reader = _git_head_events  # 运行期解析, 便于测试注入而不改调用面
+    if head_has_file is None:
+        head_has_file = _git_head_has_file  # 同上: 存量/新档判定的单点
+    machine, legacy = _associate(root, mb, changed, head_has_file)
+    if not machine and not legacy:
+        sys.stderr.write(
+            f"[STOP] 提交闸门: 本次改动 {len(changed)} 个文件, 未关联任何 task 机器档案或存量档案\n"
+            "  下一步: 先 `commands run kb.new plan|issue|task ...` 建同 topic 的 task YAML, 再提交\n"
+            "  已有存量 .md 档案可按 `commands run kb.legacy` 查现状(存量仅出清单不批量改)\n"
+        )
+        return 1
+
+    problems: list[str] = []
+    event_count = 0
+    for path in machine:
+        found, has_event = _check_machine(path, root, mb, head_reader, head_has_file)
+        problems.extend(found)
+        event_count += int(has_event)
+        if not has_event:
+            topic = task_yaml.read_lenient(path).get("topic", "<topic>")
+            problems.append(
+                f"{rel_posix(path, root)}: 本次改动了机器区/关联工位件, 但没有新增已知记账事件\n"
+                f"  下一步: `commands run kb.step -- {topic} <step> done --evidence '...'` 或 "
+                f"`commands run kb.wrap --topic {topic} --did '一句话'`\n"
+                "  也可 `commands run kb.state -- --check --require-wrap` 直接看漏记账点"
+            )
+
+    if problems:
+        sys.stderr.write(f"[STOP] 提交闸门判红 ({len(problems)} 条):\n")
+        for problem in problems:
+            sys.stderr.write(f"  {problem}\n")
+        return 1
+
+    print(f"提交闸门 OK: 机器档案 {len(machine)} 份(本次新增事件 {event_count} 份)/"
+          f"存量档案 {len(legacy)} 份, 只读零写入")
+    for line in _inventory_lines(mb, root, legacy, all_rows=False):
+        print(line)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    _utf8_stdout()
+    raw = list(sys.argv[1:] if argv is None else argv)
+    # 冒烟探针先于子命令解析: subparsers required 会因为裸 --safety 直接报错。
+    # 仅限探针本身的精确 argv —— 位置参数里出现同名文件绝不能短路真闸门。
+    if raw == ["--safety"]:
+        print("read-only-default")
+        return 0
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="mode", required=True)
+    p_check = sub.add_parser("check", help="只读判闸门; 位置参数 = 本次改动文件")
+    p_check.add_argument("files", nargs="*")
+    p_check.add_argument("--root")
+    p_check.add_argument("--mb-dir")
+    p_inv = sub.add_parser("inventory", help="只读存量清单(条数 + 抽样路径)")
+    p_inv.add_argument("--all", action="store_true", help="展开全部抽样路径(默认只列前 5 条)")
+    p_inv.add_argument("--root")
+    p_inv.add_argument("--mb-dir")
+    args = parser.parse_args(raw)
+
+    root = Path(args.root).resolve() if args.root else find_root()
+    mb = resolve_mb_dir(root, args.mb_dir)
+    if args.mode == "inventory":
+        for line in _inventory_lines(mb, root, None, all_rows=args.all):
+            print(line)
+        return 0
+    return check(root, mb, list(args.files))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

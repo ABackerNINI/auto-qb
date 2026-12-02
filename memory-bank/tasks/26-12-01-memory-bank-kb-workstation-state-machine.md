@@ -1,6 +1,6 @@
 # 26-12-01-memory-bank-kb-workstation-state-machine — 工位状态机改造立项与实施
 
-**Status:** In Progress
+**Status:** Done
 **Added:** 2026-12-01
 **Updated:** 2026-12-02
 **Summary:** 工位状态机改造: 计划/issue 同步建 task、机器区驱动步骤与自动翻转、提交门禁保事件、active-context 命令现算无实体文件
@@ -41,7 +41,7 @@
 | P2 | 认领链基数守卫 + kb.active 零文件扫描器 + kb.wrap 去切片写入(存量冻结只读) | Done |
 | P3 | 指引改造(AGENTS.md / SKILL / 命令回执 / doc-forms / PORTING) | Done |
 | P4 | 五场景本地 git 工作场景可复用测试 + 收录 task id | Done |
-| P5 | 闸门接线 / 基线切片 / 评审 / 收尾 | Open |
+| P5 | 闸门接线 / 基线切片 / 评审 / 收尾 | Done |
 
 ## 进度日志
 
@@ -90,3 +90,22 @@
 - 五场景本地 git 工作场景测试落地: tmp_path 真 `git init` 工位 + 真实命令引擎与脚本，覆盖建计划→实施→提交、issue→计划→实施同 topic 复用 task、issue 无计划直接修、无建档直改、计划外 issue hold 不误翻主线；收录独立入口 `test.workscenarios`，默认 test.quick/full 不收。
 - 评审两轮共 2 条过检发现全修完: F1 原 strict xfail 走裸 git commit 永不变 XPASS，改为无 task 时 `kb.state --check <topic>` 真红并指路 kb.new；F2 漏事件负例原恒绿，新增只读闸门面 `kb.state --check --require-wrap` 让 Done 缺 kb.wrap 真红、补记账复绿；常规 --check 语义不变。终轮三面零发现，计数 `修 2 / 入池 0 / 检 2/2 / 轮 2`。
 - 验证: 定向 22 绿 + 场景套件 11 绿 / 0 xfailed、`test.full` 全量绿(数字见 kb.baseline 新切片 26-12-02-0653)、`ship.gate` / `dev.fmt` / `kb.docmap` / `kb.check` 全绿(两项存量债务只告警)；摩擦与绕路续记见 `tmp-analysis/kb-workstation-friction.md`。
+
+### R6 · P5 闸门接线与存量清单 (2026-12-02 07:05)
+
+- 新增只读提交闸门 `commands run kb.gate`: 按本次改动清单判「无关联 task 机器 YAML 且无存量 .md 档案」红(D15)、「有机器区改动但无本次新已知事件」红；P4 的 `kb.state --check --require-wrap` 只读检查面直接复用；失败只给下一步指路，零写入。
+- 存量兼容: 存量 `tasks/*.md` 参与即走清单通路、不批量改、不判红；`commands run kb.legacy` 给总数与「子任务全 Done 仍 In Progress」抽样路径，只读现算。以上状态与 P0-P5 步骤表不动。
+- 验证与摩擦续记见 `tmp-analysis/kb-workstation-friction.md` P5 段；测试数字见 kb.baseline 最新切片。
+
+### R7 · P5 r1 评审修正 (2026-12-02 07:50)
+
+- 七条过检发现全修: `--safety` 哨兵收窄为精确裸探针; HEAD 存在性/事件基线改三态 fail-closed(用 `git ls-tree -z` 正向区分缺路径); 手改 YAML 诊断脱敏; 真仓存量用例先把 `.md` 提交进 HEAD 再改工作树; `--all` 清单展开补红绿守阵。另补 6 条回归单测钉住上述分支。
+- 摩擦与绕路: `git cat-file -e` 对缺路径返回 128 而非 1, 初版三态会把新档误判成读失败, 已换 `git ls-tree -z`; ship.gate 首跑因裸 `python` 缺 PyYAML 假红, 置顶 `.venv/Scripts` 后 11 条闸门全绿。未放宽闸门、未给任何写盘路径、未迁存量档案/切片。
+- 当前验证: 定向单测 16/16、场景套件 13/13; ship.gate 全绿。复评、全量测试、基线切片与提交待收口。
+
+### R8 · P5 终轮复评与整体验收 (2026-12-02 07:59)
+
+- r2/r3 复评三面零新增: F1-F7 逐条闭合, 两轮 post 外部锚均校验 PASS, `修 7 / 入池 0 / 检 7/7 / 轮 3`; r3 专门复核最终状态翻转与基线切片, 自检通道因增量 212 行且触安全敏感面关闭, 已走完整复评。
+- 全量复核 `7196 passed, 7 skipped`、覆盖率总量 31914; 场景套件 13/13、闸门单测 16/16、`ship.gate` 11 条闸门全绿; `kb.check` / `doc.caps` / `doc.drift` / `dev.fmt` 全绿(切片 126/120 与 flaky-ledger 9144/8000 两项存量债务照旧只告警)。
+- 基线切片 `memory-bank/testing/baselines/26-12-02-0758-p5-commit-gate-and-fail-closed.md` 已入库并认领本档; 计划与任务档案状态同步翻 Done, P0-P5 全部完成。
+- 未做存量批量迁移: 446 份 `.md` 档案与 126 份冻结切片仍只读, `kb.legacy` 只出清单; 两项 cap 债务另开会话清理。

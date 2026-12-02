@@ -85,6 +85,18 @@ when    = "task 机器档案的 hold 记账与只读体检: 设/清 hold 写 boo
 note    = "`commands run kb.state -- <topic> --hold '理由'` / `--clear-hold` 只改 hold、写自己的事件(command=kb.state --hold|--clear-hold, step 留空, from/to 记 hold 旧新值)并重算 checksum, 同样触发级联;`commands run kb.state -- --check [<topic>]` 只读校验 checksum(手改必红)/事件形态/step 词表/终态证据/status 与关联 HTML 级联一致性, 不写任何文件, 已挂进 kb.check;`--check --require-wrap` 额外要求 Done 任务有 kb.wrap 收尾事件(漏记账判红, P4/P5 闸门面)。`--fix` 明确 P1 未实现(仅迁移期), 一律 rc=1 拒绝静默洗白。hold 单独不会认领工作: 无步骤启动时 task 仍 Open; 但 hold 非空会阻止自动 Done, 也允许自动 Done 后的任务设/清 hold(设=回 In Progress, 清=回 Done); kb.step 仍不得写 Done 任务, Dropped 任务拒绝一切写入(P1 计划 26-12-01-2202)"
 timeout = 60
 
+[tasks."kb.gate"]
+run     = ["python <skill-dir:memory-bank>/scripts/check_commit_gate.py check <args>"]
+timeout = 60
+when    = "提交前只读判改动是否有工位档案与本次记账事件（闸门挂 ship.commit/ship.gate，位置参数 = 本次改动文件）"
+note    = "P5 D15-D20: 无关联 task 机器 YAML 且无存量 .md 档案 -> rc=1 指路 kb.new; 有机器区改动但无新已知事件 -> rc=1 指路补记账; P4 的 kb.state --check --require-wrap 检查面直接复用; 存量档案参与只出清单不改、不判红; 全程零写入"
+
+[tasks."kb.legacy"]
+run     = ["python <skill-dir:memory-bank>/scripts/check_commit_gate.py inventory <args>"]
+timeout = 60
+when    = "看存量 .md 档案只读清单（总数 / 子任务全 Done 仍 In Progress 条数与抽样路径）；--all 展开全量"
+note    = "P5 存量兼容: 只读现算, 不改冻结档案/切片; 默认只列前 5 条抽样, --all 展开; kb.gate 的存量清单输出与本命令同口径"
+
 [tasks."kb.ref"]
 run     = ["python <skill-dir:memory-bank>/scripts/set_doc_refs.py <args>"]
 when    = "认领链回填一条命令: 声明方原位并值 + 目标自动反向声明 (双向义务机器保证, 人只给值)"

@@ -17,6 +17,8 @@
 - test_neg_missing_event_readonly_check_is_red_until_wrap: 负例二; 漏 kb.wrap 时 --require-wrap 真红, 补记账后复绿且时间流可见
 - test_neg_missing_task_wrap_zero_write: 负例三; 无 task YAML 时 kb.wrap 拒建档且零写入
 - test_command_entry_registered_and_showable: test.workscenarios 入口在 .commands/test/config.toml 注册且 commands show 可见
+- test_p5_gate_no_archive_is_red: P5 闸门在真实 git 仓库里对无档案改动真红并指路 kb.new
+- test_p5_gate_legacy_md_and_machine_events: P5 闸门对存量 .md 参与放行出清单, 对机器区新事件放行
 """
 
 from __future__ import annotations
@@ -243,6 +245,49 @@ def test_neg_missing_task_wrap_zero_write(ws: Workstation) -> None:
     assert ws.git("status", "--porcelain").stdout == clean
     assert not list((ws.mb / "active-context").iterdir())
     assert not list((ws.mb / "tasks").glob("*.yaml"))
+
+
+def test_p5_gate_no_archive_is_red(ws: Workstation) -> None:
+    """P5 闸门: 真仓里只改代码、无关联档案 -> rc=1 并指路 kb.new。"""
+    changed = ws.touch_change("gate-no-archive")
+    rel = changed.relative_to(ws.repo).as_posix()
+    before = ws.snapshot()
+    result = ws.cmd("kb.gate", rel, expect=None)
+    assert result.returncode == 1 and "kb.new" in _text(result)
+    assert ws.snapshot() == before, "闸门只读, 红也不写盘"
+
+
+def test_p5_gate_legacy_md_and_machine_events(ws: Workstation) -> None:
+    """P5 闸门两条放行: 存量 .md 档案出清单; 机器区本次有事件绿。"""
+    legacy = ws.mb / "tasks" / "26-10-31-memory-bank-legacy.md"
+    legacy.write_text(
+        "# 存量档案\n\n**Status:** In Progress\n\n## 子任务状态表\n\n"
+        "| 步 | 内容 | 状态 |\n|---|---|---|\n| 1 | 旧工位 | Done(2026-10-31) |\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    rel = legacy.relative_to(ws.repo).as_posix()
+    # 真正的「存量」= HEAD 里已冻结; 先提交基线, 再在工作树改动它作为本次参与件。
+    ws.git("add", rel)
+    ws.git("commit", "-q", "-m", "chore: seed frozen legacy archive")
+    with legacy.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n## 进度日志\n\n本次只读核对\n")
+    out = ws.cmd("kb.gate", rel).stdout
+    assert "存量清单" in out and "不批量改" in out and "仍 In Progress: 1" in out
+    assert "**Status:** In Progress" in legacy.read_text(encoding="utf-8")
+
+    ws.cmd("kb.new", "plan", "--title", "P5 闸门计划", "--topic", "gate-flow", "--steps", "scan")
+    ws.cmd("kb.step", "gate-flow", "scan", "done", "--evidence", "已扫描")
+    ws.cmd("kb.wrap", "--topic", "gate-flow", "--did", "闸门收尾")
+    paths = [
+        p.relative_to(ws.repo).as_posix()
+        for p in [ws.task_path("gate-flow"),
+                  ws.plan_path("gate-flow"),
+                  ws.touch_change("gate-green")]
+    ]
+    green = ws.cmd("kb.gate", *paths, expect=None)
+    assert green.returncode == 0, f"{green.stdout}\n{green.stderr}"
+    assert "机器档案 1 份" in green.stdout and "本次新增事件" in green.stdout
 
 
 def test_command_entry_registered_and_showable() -> None:
