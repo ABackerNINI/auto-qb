@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Memory Bank 时间戳统一到分：存量补齐 + 全库引用链迁移</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="memory-bank-timestamp-minute-unify">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-03-0423">
+<meta name="doc-updated" content="26-12-03-0450">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-03-memory-bank-timestamp-minute-unify.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: memory-bank-timestamp-minute-unify</div>
+<h1>Memory Bank 时间戳统一到分：存量补齐 + 全库引用链迁移</h1>
+<p class="lede">本篇只回答：怎么把 memory-bank 制品时间戳的两种精度（date-only 与 HHMM）统一成 4 位到分，并把存量更名与全库引用链一次性迁完；秒级精度与正文历史日期都不在范围内。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-03-0423 · <b>doc-updated</b> 26-12-03-0450 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-03 grilling 会话三轮共 12 问（Q1–Q12），用户拍板结论见 §06
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景</b>：用户要求「所有文档时间戳一致」，示例 <code>26-11-27-0530</code> 是现行的 4 位到分格式；「到秒」经确认为口误（D1）。库内长期并存 date-only 与 HHMM 两种精度，任务档案还刻意用 date-only 承担撞名去重。</p>
+<p><b>做到什么算成</b>：</p>
+<ul>
+  <li>全部制品文件名前缀统一 <code>YY-MM-DD-HHMM-</code>，含 <code>tasks/</code>（D2）；HTML 的 <code>doc-added</code> / <code>doc-updated</code> 与切片 <code>最后活动</code> 本已合规，保持不动。</li>
+  <li>档案 <code>**Added:**</code> / <code>**Updated:**</code> 统一 <code>YYYY-MM-DD HH:MM</code>；date-only 的 793 处（789 处纯日期 + 4 处带 <code>(附注)</code> 后缀的 date-only）按 git 首次提交时分补齐（D3、D12）。带附注的后缀必须原样保留。</li>
+  <li>全库旧路径引用清零——旧路径 = 488 个待改名文件的旧仓库根相对路径与 basename；广义扫描面为仓库内所有含日期 KB 路径的 73 个文件（其中 memory-bank 之外 19 个文件 / 37 处是 date-only 路径引用）。改名后的双向 <code>Refs:</code> / <code>doc-refs</code> 认领链完整；<code>kb.check</code> / <code>kb.docmap</code> / <code>doc.links</code> 全绿。</li>
+</ul>
+<p><b>设计底线（不变量）</b>：</p>
+<ol>
+  <li>正文日期 16,634 + 6,937 处一律不动——那是历史事实，不是制品时间戳（D4）。</li>
+  <li>不引入秒；不落旧→新映射表，历史路径靠 git 追溯（D1、D6）。</li>
+  <li><code>kb.new task</code> 的按 slug 查重（忽略日期时间）保留，命令不制造同专题重复档案（D9）。</li>
+  <li>幂等、fail-fast、单一写线程三条黄金法则延续；迁移脚本重复执行不得产生二次改名。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>2026-12-03 递归盘面实测（含本计划 HTML 与伴随 task YAML 两件新产物；<code>commands run kb.time stamp</code> 取时，禁手工推算）：</p>
+<table>
+  <tr><th>面</th><th>HHMM（已合规）</th><th>date-only（待补）</th><th>处置</th></tr>
+  <tr><td><code>active-context/</code></td><td>126</td><td>0</td><td>不动</td></tr>
+  <tr><td><code>plans/</code></td><td>317</td><td>1</td><td>补时分（该 date-only 在 <code>attachments/</code>）</td></tr>
+  <tr><td><code>reports/</code></td><td>86</td><td>1</td><td>补时分（在 <code>attachments/</code>）</td></tr>
+  <tr><td><code>issues/</code></td><td>720</td><td>0</td><td>不动</td></tr>
+  <tr><td><code>tasks/</code></td><td>0</td><td>471</td><td>补时分（D2；其中 14 件在 <code>attachments/</code>）</td></tr>
+  <tr><td><code>testing/baselines/</code></td><td>1,198</td><td>10</td><td>补时分（均在 <code>attachments/</code>）</td></tr>
+  <tr><td><code>pitfalls/</code></td><td>0</td><td>5</td><td>补时分；均为 <code>&lt;类&gt;/attachments/</code> 附件，需新增递归扫描面</td></tr>
+  <tr><td><b>待改名合计</b></td><td colspan="3"><b>488 个文件</b>（471 + 1 + 1 + 10 + 5；其中 31 件在各目录 <code>attachments/</code> 子目录）</td></tr>
+</table>
+<ul>
+  <li>元数据：<code>Added/Updated</code> 793 处 date-only（789 处纯日期 + 4 处带附注）+ 74 处已带 HH:MM；<code>最后活动</code> 126 处已合规；HTML <code>doc-added/updated</code> 798 处已合规。</li>
+  <li>正文：建件前实测 16,634 处 <code>YYYY-MM-DD</code> 与 6,937 处 <code>YYYY-MM-DD HH:MM</code>，分布在 3,351 个文件（本计划件生成后另有少量增量）；D4 明确一律不动，无需逐处精确计数。</li>
+  <li>库外引用：源码注释、测试、<code>.commands/</code> 配置、<code>docs/</code>、README、CHANGELOG 等，广义 73 文件 / 197 处含日期 KB 路径，其中 date-only 旧路径 19 文件 / 37 处；按 D8 以 488 个旧路径的精确串为替换判据，不用「机检抓到才算」的收敛。</li>
+  <li>存量秒级时间戳 0 个——补分只能借 git 首次提交时间（D3）。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>一次性迁移，<b>先改口径、再迁存量、最后闸门</b>；三段主线：</p>
+<ul>
+  <li><b>A 口径改造（必改落点，逐处钉死）</b>：
+    <ul>
+      <li><code>timekit.py</code>：<code>TASK_PREFIX_RE</code> 切到 HHMM；<b>另加显式拒绝 date-only task 名的判据</b>——现 <code>_filename_problems</code> 对「不匹配前缀」直接放行，只换 regex 会让旧名静默漏检。</li>
+      <li><code>check_doc_templates.py</code>：<code>TASK_FILE_RE</code> 收紧到只认 HHMM 前缀（现会把 <code>0423-slug</code> 当成普通 slug 放行）。</li>
+      <li><code>_common.py</code> 的 <code>CAP_TASK_FREEZE</code> 与 <code>check_kb_structure.py</code> 的 <code>_TASK_STAMP_RE</code> <b>必须同改</b>：现正则只截前 8 位，仅改常量会把 11-05 当天件全判成豁免，与 D10 相反。</li>
+      <li><code>new_doc.py</code> 的 <code>TASK_DATE_PREFIX_RE</code> 需吃掉 HHMM 段，否则去前缀后得到 <code>0423-slug</code>，D9 的按 slug 查重静默失效。</li>
+      <li>生成器 <code>gen_active_recent.py</code> 的 <code>_TASK_DATE_RE</code> / <code>_task_stamp()</code> 与 <code>gen_doc_map.py</code> 的 <code>TASK_UPDATED_RE</code> 需保留到分，否则排序键与认领链 stamp 精度回退。</li>
+      <li><code>pitfalls/&lt;类&gt;/attachments/</code> 5 件需新增递归扫描面（现 <code>STAMP_DIRS</code> 不含 pitfalls，坑档附件按约定不带时间戳）。</li>
+      <li>同步回写代码注释 / docstring 与文档规程：<code>_common.py</code>、<code>check_kb_structure.py</code>、<code>check_doc_templates.py</code>、<code>AGENTS.md</code>、<code>memory-bank/README.md</code>、<code>conventions/doc-forms.md</code>、memory-bank SKILL.md，以及依赖旧路径的 <code>.commands/</code> 包配置。</li>
+    </ul>
+  </li>
+  <li><b>B 存量迁移</b>：一次性脚本按「git 首次提交时分 + 原文件名日期」生成新名并 <code>git mv</code>；793 处元数据补 HH:MM（带附注的后缀原样保留）；按内存中的旧→新映射全库精确替换 488 个旧路径与双向引用链，脚本结束即丢弃映射（D6）。</li>
+  <li><b>C 闸门收口</b>：机检电池全绿 → <code>test.full</code> + <code>test.pkg</code> → 新基线切片 → 分批评审 → <code>kb.wrap</code> 与档案回写。</li>
+</ul>
+<p>决策编号 D1–D12 见 §06；本计划<b>只出方案不改存量</b>，迁移在拍板后另轮执行。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>批</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><b>B1 盘点</b></td><td>生成 488 条待改名清单（含各目录 <code>attachments/</code> 下 31 件，以及本计划的伴随 task YAML 这 1 件新产物；本计划 HTML 自身已是 HHMM 合规名、不在清单内），逐条取 git 首次提交时分（rename 用 <code>--follow</code>；无提交回落 <code>0000</code>）；验证目标名无撞车</td><td>清单条数 = 届时盘面 date-only 文件数（当前 488）；无目标重名；无未来时间戳</td></tr>
+  <tr><td><b>B2 口径改造</b></td><td>按 §03 A 的逐处落点改守卫 / 生成器 / 查重正则 / cap 比较 / pitfalls 递归面 / 代码注释与文档规程</td><td>构造旧名样例验证 timekit 与 check_doc_templates <b>显式判红</b>（不能靠「不匹配就放行」）；新名判绿；<code>kb.time stamp</code> 仍为 4 位；11-05 当天档案参与 cap；<code>doc.caps</code> 无新增超标</td></tr>
+  <tr><td><b>B3 全量迁移</b></td><td><code>git mv</code> 488 文件；补 793 处 Added/Updated 到分（4 处附注保留）；按 488 个旧路径精确串全库替换双向 <code>Refs:</code> / <code>doc-refs</code> / 相对链接 / 库外 19 文件 37 处；映射不落盘</td><td>旧路径 grep 零命中（git 历史除外）；广义 73 文件扫描面复核无漏改；双向认领链完整；脚本重跑零副作用</td></tr>
+  <tr><td><b>B4 机检</b></td><td><code>kb.check</code> / <code>kb.docmap</code> / <code>doc.links</code> / <code>doc.drift</code> / <code>kb.anchor</code> / <code>kb.active</code> / <code>kb.index</code></td><td>全绿；cap 债务如实转告，不在本会话清理</td></tr>
+  <tr><td><b>B5 闸门收尾</b></td><td><code>test.full</code> + <code>test.pkg</code> + 实测基线切片 + 分批评审 + <code>kb.wrap</code> + 档案回写</td><td>全绿（数字见 <code>kb.baseline</code>）；评审零 actionable；随本专题入库</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无——12 问已全部收敛，结论见 §06。实施中若出现 D3 未覆盖的边界（无 git 提交记录 / 目标名撞车），按 §07 默认处置，不再回问。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>D</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>精度 = <b>4 位到分</b>（<code>YY-MM-DD-HHMM</code>）；「到秒」是口误，不引秒</td><td>2026-12-03</td></tr>
+  <tr><td>D2</td><td><code>tasks/</code> 档案（建件前 470 份，现含本计划伴随 YAML 共 471 份）<b>也补时分</b>，接受同日同专题可重复</td><td>2026-12-03</td></tr>
+  <tr><td>D3</td><td>存量补分取 <b>git 首次提交时间</b>；日期仍以原文件名为准，不借 commit 日期</td><td>2026-12-03</td></tr>
+  <tr><td>D4</td><td><b>正文日期不动</b>（16,634 + 6,937 处），只改制品时间戳与元数据</td><td>2026-12-03</td></tr>
+  <tr><td>D5</td><td>冻结历史件（issues / plans / reports / tasks / 旧切片）<b>全量迁移</b></td><td>2026-12-03</td></tr>
+  <tr><td>D6</td><td><b>不建映射表</b>，旧→新路径靠 git 历史追溯；映射只在迁移脚本内存中存在</td><td>2026-12-03</td></tr>
+  <tr><td>D7</td><td>显式授权本次任务<b>读取并修改</b> memory-bank skill 脚本与 <code>.commands/</code> 包脚本</td><td>2026-12-03</td></tr>
+  <tr><td>D8</td><td>库外旧 KB 路径<b>全库一起改</b>，不做「只改机检抓到的」收敛；判据 = 488 个旧路径精确串，广义扫描面 73 文件 / 197 处</td><td>2026-12-03</td></tr>
+  <tr><td>D9</td><td><code>kb.new task</code> <b>保留按 slug 查重</b>（忽略日期时间）；手工重名文件不拦</td><td>2026-12-03</td></tr>
+  <tr><td>D10</td><td><code>CAP_TASK_FREEZE</code> <b>按完整时间戳比较</b>（边界 <code>26-11-05-0000</code>），11-05 当天件改为参与 cap；<code>check_kb_structure.py</code> 的正则必须同步截全戳</td><td>2026-12-03</td></tr>
+  <tr><td>D11</td><td>计划以 <code>kb.new</code> HTML 件交付，并同步建伴随 task YAML</td><td>2026-12-03</td></tr>
+  <tr><td>D12</td><td><code>Added/Updated</code> 统一 <code>YYYY-MM-DD HH:MM</code>；已带 HH:MM 的 74 处不改</td><td>2026-12-03</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>补分无真值</td><td>文件无 git 提交记录 / rename 链断</td><td>先 <code>--follow</code> 取首次提交；仍无则落 <code>0000</code> 并在实施日志注明，不落映射表</td></tr>
+  <tr><td>旧名静默漏检</td><td>只换 timekit 前缀正则 / 只改 cap 常量，下游仍按旧正则解析</td><td>按 §03 A 逐处落点改齐；B2 用旧名样例构造判红断言，不接受「不匹配就放行」的假绿</td></tr>
+  <tr><td>带附注元数据漏改</td><td>只匹配严格 <code>YYYY-MM-DD</code>，跳过 4 处 <code>YYYY-MM-DD (附注)</code></td><td>B3 匹配器覆盖「日期 + 可选附注」，补分后原样保留附注文本</td></tr>
+  <tr><td>同日同专题撞名</td><td>补时分后两档案 slug 相同</td><td>命令层 D9 slug 查重保留；手工重名允许存在，不额外合并</td></tr>
+  <tr><td>冻结件被解冻改写</td><td>全量迁移触碰 issues / plans / reports / tasks / 切片</td><td>一次性批量随主提交入库；不逐件翻 <code>kb.status</code>，避免状态漂移</td></tr>
+  <tr><td>认领链断链</td><td>改名后 <code>Refs:</code> / <code>doc-refs</code> 只改了一侧</td><td><code>kb.docmap</code> 双向守卫判红即修；不手工绕开</td></tr>
+  <tr><td>库外源码 / 测试引用漏改</td><td>只扫 memory-bank 目录</td><td>D8 全库替换后跑 <code>test.full</code> 与 <code>test.pkg</code></td></tr>
+  <tr><td>CAP 债务上升</td><td>D10 后 11-05 当天档案首次参与 cap</td><td>只告警不拦提交，按收尾 DoD 在回复里转告用户，不在本会话清理</td></tr>
+  <tr><td>多 clone 旧路径残留</td><td>其它工作 clone 仍持旧文件名</td><td>本 clone 完成迁移后跨 clone 同步走 Gitee develop；未经授权不碰其它 clone</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-03-0423</span> 初版：grilling 三轮 12 问收敛，D1–D12 落档；只出计划，迁移待拍板后另轮执行。</li>
+  <li><span class="tag">R1 · 26-12-03-0439</span> 只读评审补齐必改落点与盘面数字</li>
+  <li><span class="tag">R2 · 26-12-03-0450</span> 评审闭环: F1 minor(B1 计数口径: 计划 HTML 已 HHMM 合规, 仅伴随 YAML 需改名)已修; 引文 1/1 通过, 自查 2 行闭合</li>
+</ul>
+
+</div>
+</body>
+</html>

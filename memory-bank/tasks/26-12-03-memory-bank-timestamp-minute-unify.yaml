@@ -1,0 +1,39 @@
+topic: memory-bank-timestamp-minute-unify
+plan: memory-bank/plans/26-12-03-0423-plan-memory-bank-timestamp-minute-unify.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: inventory
+  state: open
+  evidence: ''
+  updated: 2026-12-03 04:23
+- id: migration
+  state: open
+  evidence: ''
+  updated: 2026-12-03 04:23
+- id: scripts
+  state: open
+  evidence: ''
+  updated: 2026-12-03 04:23
+- id: checks
+  state: open
+  evidence: ''
+  updated: 2026-12-03 04:23
+- id: gate
+  state: open
+  evidence: ''
+  updated: 2026-12-03 04:23
+events:
+- time: 2026-12-03 04:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 立项：grilling 12 问拍板，计划件与五步档案入库
+- time: 2026-12-03 04:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭环: 只读评审 1 发现(F1 minor/B1 计数口径)全修, 引文 1/1 通过, 自查 2 行闭合; 计划件入库'
+hold: ''
+checksum: 749b745ac23f1667ee91c17c55d0b13e38829cfed4b64b9179705c0a62d7018e
