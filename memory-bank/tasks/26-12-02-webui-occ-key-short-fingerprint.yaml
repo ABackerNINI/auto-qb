@@ -1,0 +1,25 @@
+topic: webui-occ-key-short-fingerprint
+plan: memory-bank/plans/26-12-02-1259-plan-webui-occ-key-short-fingerprint.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: impl
+  state: open
+  evidence: ''
+  updated: 2026-12-02 12:59
+- id: contract
+  state: open
+  evidence: ''
+  updated: 2026-12-02 12:59
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-02 12:59
+- id: issues
+  state: open
+  evidence: ''
+  updated: 2026-12-02 12:59
+events: []
+hold: ''
+checksum: 24d5ca3b20bb999ac829f2cc6debc5498643da180499cfc04e5803b189354b0d

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 轮询载荷 occ_key 短指纹止血</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-occ-key-short-fingerprint">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-02-1259">
+<meta name="doc-updated" content="26-12-02-1259">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-02-webui-occ-key-short-fingerprint.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-occ-key-short-fingerprint</div>
+<h1>WEBUI 轮询载荷 occ_key 短指纹止血</h1>
+<p class="lede">本篇只回答：如何把 <code>/api/state</code> 中 <code>occ_key</code> 从组键长串改为稳定短指纹，用最小改动止血；按需拉取（C）与其余优化只入池，不在本计划实施。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-02-1259 · <b>doc-updated</b> 26-12-02-1259 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令 + 会话 grilling（2026-12-02，基于 <code>Z:\R\Download\数据</code> 两份真实 delta 抓包）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<h3>目标</h3>
+<ul>
+<li>同场景 1.5s delta 拍紧凑载荷从 107.8 / 121.8 KB 降到 ≤ 20 KB（预期约 14.8 / 17.0 KB）。</li>
+<li>前端选中摘要 X/Y 的语义与同步性不变；删除确认框的磁盘占用判断不变。</li>
+<li>全量拍、gzip、脏字段量化不在本计划验收内。</li>
+</ul>
+<h3>不变量</h3>
+<ul>
+<li>组行 <code>key</code>、组路由、<code>state.json</code> 的组键结构不动；<code>occ_key</code> 仍只作前端等值去重键，不解码、不路由。</li>
+<li>同组成员 <code>occ_key</code> 恒相等；跨组不等；跨重启/升级稳定；未归组为 <code>null</code>；字段恒在。</li>
+<li>种子页平铺行继续从 <code>_member_view</code> 继承 <code>occ_key</code>，不新增字段。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+<tr><th>项目</th><th>文件 1</th><th>文件 2</th></tr>
+<tr><td>rid / full</td><td>341 / <code>false</code></td><td>342 / <code>false</code></td></tr>
+<tr><td>delta 行数</td><td>6</td><td>7</td></tr>
+<tr><td>紧凑 JSON</td><td>107,803 B</td><td>121,772 B</td></tr>
+<tr><td><code>occ_key</code> 合计</td><td>93,196 B（<b>86%</b>）</td><td>104,924 B（<b>86%</b>）</td></tr>
+<tr><td>去掉 <code>occ_key</code></td><td>14,529 B</td><td>16,757 B</td></tr>
+<tr><td>单行最大 <code>occ_key</code></td><td colspan="2">65,396 B（252 文件，解码 JSON 49,047 B）</td></tr>
+</table>
+<p>每拍变化字段为 <code>reannounce</code> / <code>popularity</code> / <code>seeding_time</code>；任意一个变化都会让整行 92 个字段连同 <code>occ_key</code> 重发。前端 276 种子走 1500 ms 轮询档，现状约 72~81 KB/s、6.2~7.0 GB/天（单标签页）。</p>
+<p>锚点：编码在 <code>src/auto_qb/infra/utils_paths.py</code> 的 <code>encode_group_key</code>（当时 L356-362）；字段注入在 <code>src/auto_qb/webui/views_row.py</code> 的 <code>_member_view</code>（当时 L86-95）；前端等值去重在 <code>static/shared/selection.js</code> 的 <code>selSizeSummaryOf</code>（当时 L420-433）与 <code>delete_flow.js</code>（当时 L124）。</p>
+<p class="aside">测量方法：两份响应体解析后在内存重写 <code>occ_key</code> 变体；服务端 Python <code>json.dumps</code>、前端 Node <code>JSON.parse</code> 取中位数。full 276 行是 7 行循环复制的合成值（偏高），端点耗时未实测；不要把 4.9 MB 当真实全量数字。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<table>
+<tr><th>期</th><th>内容</th><th>状态</th></tr>
+<tr><td>P0</td><td>方案 A：<code>occ_key</code> 改为组键的 <code>blake2b-128</code> 小写 hex（32 字符），按组键 <code>lru_cache</code>；组行 key 与路由不动。</td><td>本计划实施</td></tr>
+<tr><td>P1</td><td>方案 C：轮询完全不带 <code>occ_key</code>，选中时按需拉取；接受 Y 异步、失败隐藏、缓存失效处理。</td><td>入池，不排期</td></tr>
+<tr><td>P2</td><td>其余优化：HTTP gzip；<code>reannounce</code>/<code>popularity</code> 置脏量化。</td><td>入池，不排期</td></tr>
+</table>
+<p>落点只有三处：<code>infra/utils_paths.py</code> 新增指纹函数、<code>infra/utils.py</code> 转出、<code>webui/views_row.py</code> 改取值；前端与 e2e 不动。拍板编号见 §06。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>#</th><th>step id</th><th>内容</th><th>验收判据</th></tr>
+<tr><td>1</td><td><code>impl</code></td><td><code>utils_paths.py</code> 增 <code>group_key_fingerprint(key)</code>：对 <code>encode_group_key(key)</code> 做 <code>blake2b(digest_size=16).hexdigest()</code>，加 <code>lru_cache(maxsize=4096)</code>；<code>infra/utils.py</code> 转出；<code>views_row.py</code> 改用它。</td><td>返回 32 位小写 hex；同组相等；组行 <code>key</code> 仍是 <code>encode_group_key</code> 长串。</td></tr>
+<tr><td>2</td><td><code>contract</code></td><td>改 <code>test_member_view_occ_key</code>：同组相等、跨组不等、两次构建稳定、未归组 null、种子页继承；同步 <code>conventions/attachments/webui-interaction.md</code> 与前端/后端注释。</td><td>定向单测绿；全仓 grep 不再出现“occ_key 与组行 key 同键空间”的旧契约。</td></tr>
+<tr><td>3</td><td><code>verify</code></td><td>跑定向与 <code>test.full</code>；用两份抓包同法重写后测紧凑载荷；收尾建基线切片。</td><td>delta 拍 ≤ 20 KB；全量测试全绿；数字只进基线切片。</td></tr>
+<tr><td>4</td><td><code>issues</code></td><td>建 P1、P2 两条 issue（<code>perf</code> / <code>standard</code> / <code>Open</code>），填写事实与已拍板结论，不做排期。</td><td>两条 issue 均可直接开工；与本计划双向认领链完整。</td></tr>
+</table>
+<p>收尾按 code-review skill 做只读评审（有修改就 DoD）；本批不自动 commit/push，提交需另行发话。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无新增待拍板。Q1~Q7 已全部拍板（见 §06）；P1/P2 的排期明确不在本计划内。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>结论</th><th>日期</th></tr>
+<tr><td>D1</td><td>本计划只治 <code>occ_key</code>；gzip 与脏字段量化另立 issue（P2）。</td><td>26-12-02</td></tr>
+<tr><td>D2</td><td><code>occ_key</code> 改不可解码短指纹；组行 <code>key</code>、组路由、<code>state.json</code> 不动；守阵与契约同步改。</td><td>26-12-02</td></tr>
+<tr><td>D3</td><td>直接替换语义，不做新旧双字段/过渡期。</td><td>26-12-02</td></tr>
+<tr><td>D4</td><td>规格：<code>blake2b-128</code> 小写 hex（32 字符），基于 <code>encode_group_key</code> 输出，按组键 <code>lru_cache</code>。</td><td>26-12-02</td></tr>
+<tr><td>D5</td><td>验收：delta 拍 ≤ 20 KB；新增长度/等值/稳定性守阵；收尾 <code>test.full</code> 全绿。</td><td>26-12-02</td></tr>
+<tr><td>D6</td><td>方案 C 入池：<code>perf</code> / <code>standard</code> / <code>Open</code>，记录异步 Y、失败隐藏、缓存失效；不排期。</td><td>26-12-02</td></tr>
+<tr><td>D7</td><td>计划件放 <code>memory-bank/plans/</code> 单文件 HTML；本批不自动 commit/push。</td><td>26-12-02</td></tr>
+<tr><td>D8</td><td>其余优化（gzip + <code>reannounce</code>/<code>popularity</code> 量化）单独立一条 issue，不排期。</td><td>26-12-02</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>存在未发现的 <code>occ_key</code> 解码消费面</td><td>外部脚本或后加代码按组键解 <code>occ_key</code></td><td>已检索全仓无消费面；未来需要时新增独立字段，不回退长键。</td></tr>
+<tr><td>指纹碰撞</td><td>两个不同组得到同一 128-bit 值</td><td>概率可忽略；守阵覆盖同组相等/跨组不等。</td></tr>
+<tr><td>缓存淘汰</td><td>组数超过 4096 触发 <code>lru_cache</code> 淘汰</td><td>只影响 CPU，不影响指纹值；必要时调大 maxsize。</td></tr>
+<tr><td>e2e 期望来源</td><td>用 <code>occ_key</code> 现推期望</td><td>等值语义不变，预期无需改；若失败按新契约修。</td></tr>
+<tr><td>合成全量数字误用</td><td>把 4.9 MB 当真实 full 拍</td><td>本计划已标注为合成外推；真实 full 拍另测。</td></tr>
+<tr><td>契约漂移</td><td>只改代码不改文档/守阵</td><td>同批更新契约与测试；grep 旧表述作验收项。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-02-1259</span> 初版：基于两份真实 delta 抓包与 grilling 拍板；方案 A 止血，P1/P2 入池。</li>
+</ul>
+
+</div>
+</body>
+</html>
