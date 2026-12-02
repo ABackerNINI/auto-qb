@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Code Review 流程合理性评估：对照业界成熟做法</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="code-review-flow-audit">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-03-0018">
+<meta name="doc-updated" content="26-12-03-0131">
+<meta name="doc-refs" content="memory-bank/plans/26-12-03-0114-plan-code-review-flow-optimization.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+  a { color: var(--accent-ink); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: code-review-flow-audit</div>
+<h1>Code Review 流程合理性评估：对照业界成熟做法</h1>
+<p class="lede">本篇只回答：这套「分批评审」流程（<code>.agents/skills/code-review/SKILL.md</code>）在 <b>token 成本 / 时间成本 / 准确性</b> 三个维度下，哪里是自洽且经过实证打磨的、哪里是真正的短板。初版（R0）误用「业界 lightweight 共识」当标尺，本版（R1）按三维框架 + 历史事实重写。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-03-0018 · <b>doc-updated</b> 26-12-03-0045 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户请求「分析当前 code review 流程是否合理，参考业界成熟做法」→ 用户反馈纠正评估框架（成本分级走过 / 机械层为保证正确执行 / 异模型做不到 / 按 token·时间·准确性三维重新考量）
+</div>
+
+<h2><span class="no">§01</span>结论（重新考量后）</h2>
+
+<p>这是一套为「<b>AI 自评 + 机械闸门</b>」定制的、在三维度下<b>自洽且经过实证打磨</b>的流程。它已经把「成本」和「准确性」都考虑进去了：成本优化落在「修复循环比例化」（≤30 行自查闭合，而非恢复免评），准确性保险落在「引文逐字校验 + 基哈希闸门 + 机械层」。每个看似「重」的设计都有实证依据，不是拍脑袋。</p>
+
+<p>真正的短板只有一处：<b>「准确性」这一维没有被持续度量</b>——流程度量了「过程合规」（引文对得上、计数自洽、哈希一致），却没有度量「评审是否真召回缺陷」；<code>26-11-29</code> 实测 40 批 blocker 全 0，无法区分「代码质量极高」还是「评审没抓到」。</p>
+
+<p>相对初版（R0）的四点判断，本版修正如下：</p>
+
+<table>
+  <tr><th>初版判断</th><th>修正</th><th>定性</th></tr>
+  <tr><td>P1 成本无分级不合理</td><td>历史证明「豁免 = 漏检一半」，一刀切是实证过的必然；成本优化已正确落在修复循环（≤30 行自查）</td><td class="bad">撤回</td></tr>
+  <tr><td>P2 机械复杂度自噬</td><td>机械层是「准确性保险」（防手抄/防跳过/防伪造），不是流程仪式；要评估的是「review 实际流程是否复杂」，答案是<b>不复杂</b></td><td class="wr">重新定位</td></tr>
+  <tr><td>P3 记账闸门度量幻觉</td><td>保留但深化：真问题不是「trailer 字段多」，而是<b>没度量召回</b>（blocker 全 0 无解读）</td><td class="good">保留+深化</td></tr>
+  <tr><td>P4 换异模型提高独立性</td><td>harness 不支持子代理异模型（继承主会话模型），硬约束做不到</td><td class="bad">撤回</td></tr>
+</table>
+
+<h2><span class="no">§02</span>评估框架：为什么不用业界「lightweight」当标尺</h2>
+
+<p>业界共识（SmartBear「Lightweight Code Review」、Google「small CLs 是优化」「一个工作日内响应」「独立 reviewer」）是为<b>人类评审</b>设计的，其三条前提在这里都不成立：</p>
+
+<table>
+  <tr><th>业界前提</th><th>人类评审的成立条件</th><th>本场景的实际情况</th></tr>
+  <tr><td>200–400 LOC 上限</td><td>人类注意力/疲劳的生理约束</td><td>agent 无此约束——<code>26-11-06-0723</code> 实验：1313 行单块照读、<b>零幻觉</b>；400 行保留理由已改为「产出密度」而非生理上限</td></tr>
+  <tr><td>流程要「轻」</td><td>降低人类情绪摩擦/评审拖延</td><td>无人类情绪成本；机械链是脚本，每次执行便宜</td></tr>
+  <tr><td>独立 reviewer（第二个人）</td><td>不同的人补不同知识/盲区</td><td>harness 不支持子代理异模型（继承主会话模型），独立性只能靠 checklist 分面 + 引文校验兜底</td></tr>
+</table>
+
+<p class="aside">因此正确的标尺不是「业界说应该轻」，而是用户给定的三维：<b>token 成本 / 时间成本 / 准确性</b>——每一处设计都要问「这笔投入换来的是哪个维度的收益，值不值」。</p>
+
+<h2><span class="no">§03</span>历史事实：为什么现在是这个形态</h2>
+
+<p>三条实证链，说明每个「重」的设计都有来由：</p>
+
+<h3>3.1 成本分级走过，且被实证否掉了</h3>
+<ul>
+  <li><a href="../plans/26-11-06-0759-plan-review-batch-policy.html">26-11-06-0759</a> 落地「50 行下限 + <code>Review-Skip:</code> 豁免」——判据是判断题（累计 ≥50 行 / 触敏感面）。</li>
+  <li>实测逃逸：<b>20 份档案 8 份零提及评审（其中 4 份已 Done）；62 份切片 95 条 R 行只有 23 条含评审</b>。被否方案 C 明写「按任务类型豁免（纯文档/小修）——判据是判断题，且『小修』可以无限累加」。</li>
+  <li><a href="../plans/26-11-08-1240-plan-review-no-exemption-loop.html">26-11-08-1240</a> 据此一刀切：50 行下限退役、<code>Review-Skip:</code> 判红、<b>可评行数 &gt;0 即必评</b>（D9 下限退役、D11 不加轻量档）。根因是「豁免是裁量口，靠 agent 自觉，实测漏检约一半」。</li>
+</ul>
+
+<h3>3.2 成本优化发生在「修复循环」，而非「恢复免评」</h3>
+<ul>
+  <li><a href="../plans/26-11-29-0135-plan-dev-review-loop-relax.html">26-11-29-0135</a> 实测：40 批中 24 批 ≥2 轮（60%），blocker 全 0，修复均 2.4 个/批——拖沓的是「修一点必重评一轮」的固定成本×轮数。</li>
+  <li>解法是<b>比例化扳机</b>：修复增量 ≤30 行且不触敏感面 → 自查闭合不重派；修查分离；阈值机检（非荣誉制）。同时 <b>D10 明确「不恢复免评」</b>——团队清楚知道「免评」是雷区，只从复评扳机拿收益。</li>
+</ul>
+
+<h3>3.3 机械层是为「确定性」，不是为「仪式」</h3>
+<ul>
+  <li>SKILL.md 设计主轴即「<b>判断与机械分离</b>」：批次判定/相关性裁决/severity 定级是 agent 判断；引文校验/规模分档/锚点推进是脚本机械。</li>
+  <li>26-11-29-0639「派遣单取代手抄」：三钉值、分支态、findings schema、指路四件由 <code>review.dispatch</code> 一次成文，<b>主 agent 派遣词只剩两行</b>——本质是把「易手抄出错、易随心发挥」的环节机器化。</li>
+</ul>
+
+<h2><span class="no">§04</span>三维度重新评估</h2>
+
+<h3>维度一：准确性 —— 度量了「过程合规」，没度量「召回」</h3>
+<p><b>已度量的（都是过程合规）</b>：引文逐字对得上（防幻觉）、计数自洽 <code>P ≥ 修+入池</code>（防伪造）、基哈希一致（防快照后改动）。</p>
+<p><b>未度量的（真正的质量信号）</b>：评审是否真召回缺陷。<code>26-11-29-0135</code> 实测 <b>40 批 blocker 全 0</b>——这个数字无法区分「代码质量确实高」还是「评审没抓到」。唯一真正度量准确性的指标是<b>「评审漏检率」</b>（逃逸到生产的缺陷里，有多少是评审本该看到却漏掉的）。</p>
+<p class="aside">值得注意：这个指标<b>其实已经定义过了</b>——<code>26-11-29-0135</code> D12 的验收口径就是「入池 issue 中标注『评审漏检』的数量不上升」。缺的不是定义，是<b>把它从「4 周一次性观察」升级为「持续跟踪」</b>。</p>
+
+<h3>维度二：成本 —— 大头是子代理冷启动，不是「评审本身」</h3>
+<p>每批 token/时间成本构成：<code>sync</code> + <code>ship.gate</code> 预跑 + <code>review.pack</code> + <b>子代理冷启动派遣</b> + 引文校验 + 裁决。其中<b>子代理冷启动</b>（每次重新读上下文）是 token 大头。</p>
+<p>历史已做的正确降本：修复循环比例化（≤30 行自查）；派遣单压缩（派遣词两行）；复用既有子代理实例（<code>26-11-29-0135</code> D9）。</p>
+<p class="aside">降本的正确方向是<b>继续在「复评/定点核验复用子代理上下文」上挖</b>，而不是「减少评审」——后者已被历史证明漏检一半。</p>
+
+<h3>维度三：准确性保险 —— 机械层的正确价值定位</h3>
+<p>机械层（<code>pack / dispatch / pre / post / ingest</code>）的本质是「把易手抄、易跳过、易伪造的环节机器化」，换取<b>执行确定性（准确性）</b>。它的成本不是「每批多几条命令」（脚本，便宜），而是「维护脚本 + 理解 SKILL.md 的认知负担」。</p>
+<p>所以「复杂」是伪命题：agent 每批的<b>实际动作</b> = 跑 10 来条机械命令 + 派 1 个子代理 + 裁决，每步都有输出契约，<b>不算复杂</b>。真正可优化的是<b>认知负担</b>（157 行 SKILL.md 的理解成本），可通过合并命令（如 <code>pre/post</code> 本属同一生命周期）、精简 dispatch 字段做微优化，而非推倒重来。</p>
+
+<h2><span class="no">§05</span>重新考量后的建议（收敛）</h2>
+
+<ol>
+  <li><b class="good">（准确性，唯一真短板）把「评审漏检率」升级为持续跟踪指标</b>：<code>26-11-29-0135</code> D12 已定义口径，缺的是「持续」而非「定义」。这是唯一真正度量 review 有效性的数字，也是判断「40 批 blocker 全 0」到底是「质量高」还是「没抓到」的唯一手段。</li>
+  <li><b class="good">（成本）在复评/定点核验上复用子代理上下文</b>：token 大头是冷启动，不是评审本身。方向已由 D9 埋下，可继续深化，而非恢复任何形式的免评。</li>
+  <li><b class="wr">（成本/认知，微优化）机械层做认知减负</b>：合并 <code>pre/post</code>、精简 dispatch 字段、给 SKILL.md 自身设 cap——保留确定性，降低理解成本。这是微优化，不是重构。</li>
+</ol>
+
+<p class="aside">总体判断：这套流程在三维度下是<b>自洽且经过实证打磨的</b>。它没有「明显不合理」的地方——每个被质疑的设计（一刀切、机械层）背后都是一次踩坑后的修正。唯一值得投入的是把「准确性」这一维从「过程合规度量」补上「召回度量」，并继续在子代理冷启动上降本。</p>
+
+<h2><span class="no">§06</span>方法与局限</h2>
+
+<p><b>方法</b>：静态审读 <code>.agents/skills/code-review/SKILL.md</code> + 关联的历史计划/报告（<code>26-11-06-0759</code> / <code>26-11-08-1240</code> / <code>26-11-29-0135</code> 等），抽取「为什么是现在这个形态」的实证链，再用 token/时间/准确性三维重新评估。全程只读，未改动任何代码或流程。</p>
+
+<p><b>局限</b>：</p>
+<ul>
+  <li>「召回未被度量」是<b>静态推断</b>——从「40 批 blocker 全 0」反推「无法区分没抓到 vs 没有」，未经独立复测。</li>
+  <li>未定量估算「子代理冷启动」在总 token/时间中的占比——「冷启动是大头」是经验判断，缺一次实测。</li>
+  <li>异模型约束（harness 不支持）来自用户反馈，未在代码/配置层面核验；若未来 harness 支持，P4 的「异视角评审」可重新提上议程。</li>
+</ul>
+
+<h2><span class="no">§07</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-03-0018</span> 初版：以「业界 lightweight 共识」为标尺，得出四点「不合理」（成本无分级 / 机械复杂度自噬 / 记账闸门度量幻觉 / 同模型独立性未论证）。</li>
+  <li><span class="tag">R1 · 26-12-03-0045</span> 改版：用户反馈纠正框架——①成本分级之前走过、因漏检一半而一刀切；②机械层是为保证正确执行（减少随心发挥），复杂本身不是问题，要看 review 实际流程是否复杂；③异模型 harness 做不到；④应按 token/时间/准确性三维考量。据此重写：撤回 P1/P4，重定位 P2，保留并深化 P3（真短板 = 召回未被持续度量）。</li>
+  <li><span class="tag">R2 · 26-12-03-0131</span> 评审修订：纠正 D9/D11 编号归属（D9 下限退役、D11 不加轻量档）。</li>
+</ul>
+
+</div>
+</body>
+</html>

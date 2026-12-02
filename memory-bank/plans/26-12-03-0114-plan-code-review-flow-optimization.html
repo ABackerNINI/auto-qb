@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>code-review 流程优化：复评轮子代理复用 + SKILL 瘦身</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="code-review-flow-optimization">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-03-0114">
+<meta name="doc-updated" content="26-12-03-0114">
+<meta name="doc-refs" content="memory-bank/reports/26-12-03-0018-report-code-review-flow-audit.html,memory-bank/tasks/26-12-03-code-review-flow-optimization.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+  a { color: var(--accent-ink); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: code-review-flow-optimization</div>
+<h1>code-review 流程优化：复评轮子代理复用 + SKILL 瘦身</h1>
+<p class="lede">本篇只回答：怎么把评估报告（<a href="../reports/26-12-03-0018-report-code-review-flow-audit.html">26-12-03-0018</a>）的三条建议收敛成的两件事落地——②复评轮复用首轮 reviewer 子代理（省 token/时间）、③ code-review SKILL.md 瘦身 14992→8000（降 T0 高频加载税）。① review-miss 漏检率不做（D1）。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-03-0114 · <b>doc-updated</b> 26-12-03-0114 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> grilling 会话（26-12-03）：评估报告三条建议 → 7 问收敛（Q1–Q7），结论见 §06
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景</b>：评估报告（R1）在 token/时间/准确性三维下判定流程自洽，唯一真短板是「准确性未被持续度量」，另有两个可优化点——子代理冷启动成本、SKILL 认知负担。经 grilling，①（漏检率）判定价值撑不起机制、不做；②③ 做。</p>
+<p><b>目标（做到什么算成）</b>：</p>
+<ul>
+  <li>②：复评轮派发子代理时，若宿主支持向既有实例续跑，则复用首轮 reviewer（带 agentId）；落地成 SKILL.md 明确条款 + dispatch 台账记录 agentId。</li>
+  <li>③：code-review SKILL.md 从 14,992 字符瘦到 ≤8,000（对齐 T0 高频 skill 的通用档），并按 agent-docs-slim 方式入册 SKILL_CAPS 锁值。</li>
+</ul>
+<p><b>设计底线（不变量）</b>：</p>
+<ol>
+  <li>每批必评铁律、400 行批次容量、blocker 硬门槛、Review-Skip 退役现状一律不动（26-11-29-0135 D10 口径）。</li>
+  <li>「判断与机械分离」主轴不动；复用只动「子代理实例」（LLM 上下文），<b>不动台账 run</b>——复评仍开新 run（每轮 inbox/verify 记录独立）。</li>
+  <li>复用保持「能力分支」措辞，不钉死具体 API 名（沿用 SKILL.md ④ 既有「只写能力」口径，D3）。</li>
+  <li>瘦身触发词/硬规则/守卫字样/必读前置顺序不动；外置只承载延伸阅读（agent-docs-slim 铁律 1/2/3）。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<h3>② 子代理复用</h3>
+<ul>
+  <li>现状：SKILL.md ④ 有「宿主支持续跑则复用；不支持则新派 + 清单随包——只写能力，不钉死 API」的泛泛措辞；但机械层 <code>review_handoff.py:725</code> 只写「复评/定点核验开新 run（不复用本轮）」，dispatch 派遣单与 brief prompt 均无 resume 指令。</li>
+  <li>痛点：复评轮子代理冷启动（重读整批 diff + 上轮清单）是 token/时间大头；<code>26-11-29-0135</code> 实测 40 批中 60% ≥2 轮，修复循环固定成本×轮数是拖沓主因。复用停留在「能力声明」未落成「机械默认」。</li>
+</ul>
+<h3>③ SKILL 瘦身</h3>
+<ul>
+  <li>现状：SKILL.md <b>14,992 字符 / 157 行</b>（26-11-28 盘面 11,657，施工期涨 3,335）；T0 高频（每批评审整读），加载税乘数最高，但未入册 SKILL_CAPS，增长对机检静默。</li>
+  <li>痛点：⑥ checklist 20 条 + ③④⑤⑦ 机械细节挤在正文；与 references/ 现有单件的分工待重裁。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>两条主线，<b>先②后③</b>（先加复用条款，瘦身时「触发词/硬规则/守卫字样/铁律不动」的边界正好保护刚加的条款，避免误删；合成一个 plan 避免两次改同一文件的锚点冲突）。</p>
+<h3>主线一：复评轮复用首轮 reviewer（②）</h3>
+<ul>
+  <li>SKILL.md ⑤「复评轮形态」把「宿主支持则复用」从泛泛措辞改为<b>具体意图</b>：「复评轮优先用 resume + 首轮 reviewer 的 agentId；宿主不支持续跑 / agentId 缺失则全新派遣 + 上轮发现清单随包」。</li>
+  <li>dispatch 台账（<code>control/</code>）记录首轮 reviewer 的 agentId（主 agent 派发首轮后回填）；复评轮派发时作为 resume 目标传入。</li>
+  <li>兜底 = 新派 + 上轮清单随包（SKILL.md ⑤ 已有载体机制，天然兜底）。</li>
+</ul>
+<h3>主线二：code-review SKILL 瘦身（③）</h3>
+<ul>
+  <li>按 <a href="26-11-28-2037-plan-agent-docs-slim.html">26-11-28-2037 agent-docs-slim</a> 方式：外置低频细节到 <code>references/</code> + 装饰纯删 + 过时直接删。</li>
+  <li>外置主候选：⑥ checklist 20 条（下沉 references/，由派遣 prompt 按需加载）、③④⑤⑦ 的机械细节（已有 references/ 单件 <code>PORTING.md</code>，按现场重裁）。</li>
+  <li>目标 8,000；先图后工（逐节处置表，删/留/移三态+理由）；锚点纪律（改标题前 rg 盘引用面）；机检先行（入册 SKILL_CAPS 锁值）。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>批</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><b>B1 立项</b></td><td>本 plan + 伴随 task YAML（已建）</td><td>SLOT 清零；kb.index 自洽</td></tr>
+  <tr><td><b>B2 复用条款</b></td><td>SKILL.md ⑤ 复评轮形态改「复用首轮 reviewer」具体意图；dispatch 台账记首轮 agentId；SKILL.md ④「子代理续跑」泛泛措辞同步对齐</td><td>条款明确「复评轮优先 resume + agentId，能力分支兜底」；与 ④ 不矛盾</td></tr>
+  <tr><td><b>B3 瘦身施工</b></td><td>先图后工出逐节处置表（删/留/移三态）→ 外置 ⑥ checklist 与机械细节到 references/ → 纯删装饰/过时</td><td>处置表外零改动；触发词/硬规则/守卫字样/铁律逐条在表列死且未动</td></tr>
+  <tr><td><b>B4 锁值与机检</b></td><td>SKILL.md 入册 SKILL_CAPS（瘦后实测 + 余量）；doc.caps / kb.check / doc.links 绿</td><td>字符 ≤8,000；机检全绿</td></tr>
+  <tr><td><b>B5 收尾</b></td><td>test.full + 基线切片 + kb.wrap + 档案回写 + 分批评审</td><td>基线实测誊写；评审零 actionable</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无——grilling 已全部收敛，结论见 §06。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>D</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>建议①（review-miss 漏检率）<b>不做</b>——判定主观 + 同模型自判，只能做低频趋势信号，价值撑不起机制</td><td>26-12-03</td></tr>
+  <tr><td>D2</td><td>建议②做，落点 = <b>复评轮复用首轮 reviewer</b>（resume + agentId）；定点核验/修复仍新派</td><td>26-12-03</td></tr>
+  <tr><td>D3</td><td>复用<b>留 harness 余量</b>：保持「能力分支」措辞，不钉死具体 API 名（沿用 SKILL.md ④「只写能力」口径）</td><td>26-12-03</td></tr>
+  <tr><td>D4</td><td>复用兜底 = 新派 + 上轮发现清单随包（已有载体机制）</td><td>26-12-03</td></tr>
+  <tr><td>D5</td><td>建议③做，目标 <b>8,000</b>（现 14,992，砍 47%），按 agent-docs-slim 方式</td><td>26-12-03</td></tr>
+  <tr><td>D6</td><td>方案组织 = 合成一个 plan，<b>先②后③</b>（先加复用条款，瘦身边界保护之，避免误删）</td><td>26-12-03</td></tr>
+  <tr><td>D7</td><td>建议③三子项只做「给 SKILL.md 设 cap（瘦身）」；「合并 pre/post」「精简 dispatch 字段」延后，本计划不落地</td><td>26-12-03</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>resume 失败 / 上下文已丢 / 宿主不支持</td><td>复评轮 resume 首轮 reviewer 时</td><td>兜底 = 全新派遣 + 上轮清单随包（SKILL.md ⑤ 已有机制）；agentId 缺失同样走兜底</td></tr>
+  <tr><td>瘦身误删触发词/硬规则/守卫字样</td><td>施工时未按处置表</td><td>先图后工逐节处置表 + 守卫字样在表列死；锚点纪律 rg 盘引用面；表外零改动</td></tr>
+  <tr><td>SKILL.md 与 SKILL_CAPS 不一致</td><td>瘦身后未入册 / 后续回涨</td><td>机检先行入册锁值；doc.caps 现算兜底</td></tr>
+  <tr><td>复用条款与 ④ 泛泛措辞自相矛盾</td><td>只改 ⑤ 不改 ④</td><td>B2 明确「④ 同步对齐」，两处口径一致后才收尾</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-03-0114</span> 初版：grilling 7 问（Q1–Q7）收敛，评估报告三条建议 → 做②③、不做①；D1–D7 拍板落档。</li>
+</ul>
+
+</div>
+</body>
+</html>
