@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEB UI P1 改案</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-ui-design-p1-fix">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-03-0041">
+<meta name="doc-updated" content="26-12-03-0041">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-03-webui-ui-design-p1-fix.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-ui-design-p1-fix</div>
+<h1>WEB UI P1 改案</h1>
+<p class="lede">本篇只回答：如何修复 WEB UI 设计排查报告（26-12-02-2349）的 P1 项与用户点名的交互两项 —— 配色/无障碍按推荐修、文案对齐 qB 桌面 GUI（非 WebUI）、排版两项核验后撤销。共 10 项改案，分 4 步实施。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-03-0041 · <b>doc-updated</b> 26-12-03-0041 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令「拆分 P1 改案」+ grilling 四轮拍板（Q1 排版撤销 / Q2 moving 方案 A / Q3 uploaded 已上传 / Q4' 状态词已停止）。排查报告 memory-bank/reports/26-12-02-2349-report-webui-ui-design-audit.html。qB 桌面 GUI 中文口径取自 Else/qBittorrent/src/lang/qbittorrent_zh_CN.ts。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>排查报告发现 WEB UI 有 70 项可优化点（P1×10 / P2×29 / P3×31）。本次只改 P1 项 + 用户点名的交互两项，其余 P2/P3 与计划外缺陷不碰（范围守恒）。</p>
+<h3>设计底线（不变量）</h3>
+<ul>
+  <li><b>不破坏令牌纪律</b>：颜色一律走 <code>--xxx</code> 令牌，不新增散写字面量；新令牌进 <code>prism/css/themes/*.css</code> 按主题声明。</li>
+  <li><b>不破坏守阵</b>：状态栏速度/限速对齐、三类列对齐口径是有意设计（已核验），本次不动。</li>
+  <li><b>改动最小</b>：每项只改必要文件与行，不做顺手重构。</li>
+  <li><b>对齐 qB 桌面 GUI</b>：文案以 <code>qbittorrent_zh_CN.ts</code>（非 webui_zh_CN.ts）为准。</li>
+</ul>
+<p>做到「4 步改完 + 每步有验收判据 + 全量测试绿」即算成。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>现状与痛点按类（行号与对比度值来自排查报告）：</p>
+<table>
+  <thead><tr><th>类</th><th>项</th><th>痛点（现状态）</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="3">配色</td><td><code>--path-src</code></td><td>tokens.css:24 固定 #8f9fc7，frost/golden 白底上「当前位置」文字对比度 ~2.5:1 近不可读</td></tr>
+    <tr><td>开关钮</td><td>console_hub.css:234 滑块硬编码 #fff，浅色主题与浅轨对比度 ~1.7:1 隐形</td></tr>
+    <tr><td>弹层</td><td>row_lang.css:570/678 写死 color-scheme: dark，浅色主题原生控件冲突</td></tr>
+    <tr><td rowspan="4">文案</td><td>moving</td><td>「移动中/迁移中/搬迁中」三叫法（实为 qB Moving 与项目迁移两概念混用）</td></tr>
+    <tr><td>H&amp;R</td><td>H&amp;R 与 HR 混用（delete_flow.js:176 同框混用）</td></tr>
+    <tr><td>uploaded</td><td>GROUP 用「总上传」、其余用「已上传」</td></tr>
+    <tr><td>状态词</td><td>动作「停止」后状态列显示「暂停」（paused），qB 桌面 GUI 为「已停止」</td></tr>
+    <tr><td>无障碍</td><td>对话框关闭</td><td>dialog-shell.html 关闭钮无 aria-label，读屏读成「按钮」</td></tr>
+    <tr><td rowspan="2">交互</td><td>删除焦点</td><td>ui_feedback.js:242-243 统一 ok.focus()，误按 Enter 即删含磁盘文件</td></tr>
+    <tr><td>重检反馈</td><td>commands_send.js:163 recheck 无在途反馈，最长 40s 静默</td></tr>
+  </tbody>
+</table>
+<p class="aside">排版 P1 两项（计数居中 vs 数值右对齐、状态栏速度右/限速左反向）经核验均为有意设计（app.js:42-43 三类对齐口径；console_hub_panels.css:673-690 防抖动注释 + 守阵 + e2e），本次撤销不修。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线 4 步，按「配色浅色主题适配 → 无障碍 → 交互 → 文案对齐 qB」推进，每步独立可验证。拍板结论见 §06。</p>
+<table>
+  <thead><tr><th>Step</th><th>范围</th><th>项数</th><th>要点</th></tr></thead>
+  <tbody>
+    <tr><td>S1</td><td>配色浅色主题适配</td><td>3</td><td>--path-src 分主题、开关钮令牌、弹层 color-scheme</td></tr>
+    <tr><td>S2</td><td>无障碍</td><td>1</td><td>对话框关闭按钮 aria-label</td></tr>
+    <tr><td>S3</td><td>交互</td><td>2</td><td>删除焦点落取消、重检挂反馈</td></tr>
+    <tr><td>S4</td><td>文案对齐 qB</td><td>4</td><td>moving / H&amp;R / uploaded / 状态词</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<h3>S1 · 配色浅色主题适配（3 处，均指向「深色专用字面量不泄漏到浅色主题」）</h3>
+<ol>
+  <li><code>prism/css/tokens.css:24</code>：删 <code>--path-src: #8f9fc7</code> 结构层声明；在 <code>themes/{orbit,galaxy,ocean}.css</code> 补 <code>--path-src: #8f9fc7</code>，在 <code>themes/{frost,golden}.css</code> 补深色字值（如 <code>#5061d6</code>，对齐浅色主题 <code>--fg-soft</code> 族）。<b>此为修订 D15</b>（原拍板「取值固定在结构层、themes 不各自覆盖、跨主题同值」——浅色主题下 #8f9fc7 对比度仅 ~2.5:1，需分主题覆盖），实施时同步更新 tokens.css:22-24 注释。消费点 row_lang.css:705/708 不变。</li>
+  <li><code>shared/console_hub.css:234</code>：<code>.hb-switch .hb-sw-track::after</code> 的 <code>background: #fff</code> 改中性令牌（优先新增 <code>--knob</code> 令牌按主题声明，或复用 <code>--bg-elev</code>）。</li>
+  <li><code>shared/row_lang.css:570/:678</code>：删 <code>color-scheme: dark</code>（继承 <code>html[data-theme]</code>）；暗色兜底字面量 <code>#1a2231/#2c3944/#e4eaef</code> 改对应令牌（--bg-pop/--border-strong/--fg）。</li>
+</ol>
+<p><b>验收</b>：切 frost/golden 主题，「当前位置」文字可读、开关滑块可见、弹层滚动条/控件随浅色主题；深色三主题视觉无回归；test.full 绿。</p>
+
+<h3>S2 · 无障碍对话框关闭（1 处）</h3>
+<ol>
+  <li><code>shared/tpl/dialog-shell.html:21-23</code>：关闭按钮补 <code>aria-label="关闭"</code>（可加 <code>title="关闭"</code>）。</li>
+</ol>
+<p><b>验收</b>：读屏（或 aria 检查）读出「关闭」而非「按钮」；全站对话框单点覆盖。</p>
+
+<h3>S3 · 交互反馈与焦点（2 处）</h3>
+<ol>
+  <li><code>shared/ui_feedback.js:242-243</code>：<code>_openModal</code> 默认 <code>ok.focus()</code> 改为「破坏性确认（删除类）焦点落取消、非破坏性仍落确认」，复用弹窗现有 danger 语义区分。</li>
+  <li><code>shared/commands_send.js:163</code>：recheck 不在乐观白名单 → 补在途反馈（挂 <code>_runningToast</code> 或行内 pending 图标，与其它长耗时动作一致）。</li>
+</ol>
+<p><b>验收</b>：删除确认框打开时 Enter 不触发删除；强制重检后立即有反馈、完成/失败有结果提示；test.full 绿。</p>
+
+<h3>S4 · 文案对齐 qB 桌面 GUI（4 处）</h3>
+<ol>
+  <li>moving（方案 A）：<code>decorate.js:150</code> REANNOUNCE <code>moving: "种子搬迁中"</code> → <code>"种子移动中"</code>；kindText「移动中」与 RELOCATE「迁移中」保持（两概念）。</li>
+  <li>H&amp;R：全文 H&amp;R / HR 混用统一为 <code>H&amp;R</code>（含 delete_flow.js 等）。</li>
+  <li>uploaded：<code>app.js:49</code> GROUP_COLUMNS <code>uploaded: "总上传"</code> → <code>"已上传"</code>。</li>
+  <li>状态词：<code>decorate.js:351</code> kindText <code>paused: "暂停"</code> → <code>"已停止"</code>；<code>decorate.js:143</code> REANNOUNCE <code>pausedDL/pausedUP: "种子暂停"</code> → <code>"种子已停止"</code>；<code>decorate.js:152</code> <code>REANNOUNCE_BLOCKED_KINDS.paused</code> → <code>"种子已停止"</code>（paused/stopped 统一为 qB 4.x 的 Stopped 语义）。</li>
+</ol>
+<p><b>验收</b>：界面无「搬迁中/HR/总上传/暂停」残留（除 RELOCATE「迁移中」这一项目概念保留）；grep 核对无遗漏；test.full 绿。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>已全部拍板（见 §06），无待拍板项。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <thead><tr><th>编号</th><th>结论</th><th>日期</th></tr></thead>
+  <tbody>
+    <tr><td>D1</td><td>排版 P1 两项（计数居中/状态栏反向对齐）核验为有意设计，撤销不修</td><td>26-12-03</td></tr>
+    <tr><td>D2</td><td>moving 方案 A：qB Moving 统一「移动中」，项目迁移保持「迁移中」</td><td>26-12-03</td></tr>
+    <tr><td>D3</td><td>uploaded 统一「已上传」（对齐 qB）</td><td>26-12-03</td></tr>
+    <tr><td>D4</td><td>状态词「暂停」→「已停止」（对齐 qB 桌面 GUI Stopped），REANNOUNCE paused/stopped 统一；动作「停止」保持</td><td>26-12-03</td></tr>
+    <tr><td>D5</td><td>专有文案 H&amp;R 统一为「H&amp;R」</td><td>26-12-03</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <thead><tr><th>风险</th><th>触发</th><th>处置</th></tr></thead>
+  <tbody>
+    <tr><td>浅色主题令牌取值不当（--path-src 深色字、--knob）对比度仍不足</td><td>切 frost/golden 实测对比度 &lt;4.5:1</td><td>按 WCAG 重调令牌值，直到实测达标</td></tr>
+    <tr><td>文案改动破坏守阵（状态词、moving 有守阵钉值）</td><td>test.full 出现文案断言失败</td><td>先看断言是否钉旧词，属预期内则同步更新守阵断言并记录</td></tr>
+    <tr><td>删除焦点区分破坏性/非破坏性引入复杂度</td><td>改动面超出 ui_feedback.js 单点</td><td>回退到最小实现（仅对 danger 弹窗落取消），不扩展通用机制</td></tr>
+    <tr><td>paused/stopped 统一后与后端 stopped 状态枚举语义冲突</td><td>界面出现两个「已停止」仍无法区分</td><td>确认 qB 4.x 仅 stoppedDL/UP（无 paused），合并安全；若后端另有 paused 来源再回看</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-03-0041</span> 初版：拆分排查报告 P1 改案 + 用户点名交互两项；grilling 四轮拍板（D1-D5）；排版两项核验后撤销。</li>
+</ul>
+
+</div>
+</body>
+</html>
