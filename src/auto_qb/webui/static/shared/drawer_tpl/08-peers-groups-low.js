@@ -52,7 +52,7 @@
 
   /* 分区定义: 顺序即设计稿五区; quiet = 「只看在传数据」过滤的目标外分区 */
   const GROUPS = [
-    { key: "take", text: "上传中", color: "--today-up", tip: "对端正在从我方下载数据(U flag); HR 做种时间的来源", quiet: false },
+    { key: "take", text: "上传中", color: "--today-up", tip: "对端正在从我方下载数据(U flag); H&R 做种时间的来源", quiet: false },
     { key: "feed", text: "下载中", color: "--today-down", tip: "对端正在向我方供数(D flag), 补齐我缺失的数据", quiet: false },
     { key: "idle", text: "闲置同伴", color: "--border-strong", tip: "完整副本且当前无流量的同伴", quiet: true },
     { key: "choke", text: "被我方限流", color: "--warn", tip: "对方有意下载, 但我方已将其限流(u flag)", quiet: false },

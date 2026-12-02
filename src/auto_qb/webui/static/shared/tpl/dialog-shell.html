@@ -18,7 +18,7 @@
     <svg class="ico ico-sm" :class="iconClass" viewBox="0 0 16 16"><use :href="icon"></use></svg>
     <slot name="title"><span>{{ title }}</span></slot>
     <slot name="extra"></slot>
-    <button v-if="x" class="bt icon add-dialog-x" @click="close()">
+    <button v-if="x" class="bt icon add-dialog-x" @click="close()" aria-label="关闭">
       <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-close"></use></svg>
     </button>
   </div>

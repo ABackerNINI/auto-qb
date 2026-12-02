@@ -81,7 +81,7 @@
               <!-- @mousedown.prevent + @click.stop 同保存路径 label -->
               <label class="add-dialog-label" for="ad-tags" @mousedown.prevent @click.stop>标签(逗号分隔, 可空)</label>
               <aq-combo-input input-id="ad-tags" v-model="addTags"
-                              placeholder="如 HR, Keep(可从下拉挑选)"
+                              placeholder="如 H&R, Keep(可从下拉挑选)"
                               :menu="addTagMenu" :hi="addTagHi" :options="addTagFiltered()"
                               :on-pick="pickAddTag" combo-key="tag" icon="#i-tag"
                               empty-text="无匹配标签, 可直接自由输入"

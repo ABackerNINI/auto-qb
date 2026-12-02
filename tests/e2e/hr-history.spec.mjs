@@ -54,7 +54,7 @@ import { collectRuntimeErrors, installRuntimeErrorGuard } from './lib/errors.mjs
  *
  * ── D4 断言翻译守则落地说明(计划 §3.5) ──
  *  · 交互全部真实手势(对旧块 vm 直调的升级, 均有真实 UI 路径): 进 HR 分区 = 点设置页 hub 的
- *    「HR 在线核实」卡片(旧 vm.hubGo("hr_check")); 站点状态全屏弹层 = 点分区头部「展开」钮
+ *    「H&R 在线核实」卡片(旧 vm.hubGo("hr_check")); 站点状态全屏弹层 = 点分区头部「展开」钮
  *    (旧 vm.hrsToggle()); 表 3 首次展开 = 点「拉取历史」summary(旧点 details 元素本体, 收敛到
  *    summary —— 原生 details 只有 summary 命中才触发 @toggle); 仅看异常 = 点 chip(旧同款真实
  *    点击, 只是取元素方式从 evaluate 换成 locator); 行展开 = 点首行(旧同款)。
@@ -78,7 +78,7 @@ async function openHrHistoryTable(page, skin) {
   await page.locator('nav.tabs-right button').click(); // 顶栏右侧「设置」(旧同款真实手势)
   await expect(page.locator('.hb-grid .hb-card').first()).toBeVisible({ timeout: 20_000 });
   // 进 HR 分区: 点 hub 卡片(旧 vm.hubGo("hr_check") 的真实手势等价)
-  await page.locator('.hb-card', { hasText: 'HR 在线核实' }).click();
+  await page.locator('.hb-card', { hasText: 'H&R 在线核实' }).click();
 
   // 站点状态全屏弹层: 分区块头部唯一展开钮(旧 vm.hrsToggle() 的真实手势等价; scope 到
   // 「站点状态」块头, 排除顶栏/其它分区的 aria-expanded 同名钮)

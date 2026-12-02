@@ -397,7 +397,7 @@
   var GENERAL = {
     /* HR 触达徽章文案(hr_triggered 分支内; 未触发/已排除的整行省略语义留各变体) */
     hrBadge: function (satisfied) {
-      return satisfied ? "HR 已触发 · 已达标" : "HR 已触发 · 未达标";
+      return satisfied ? "H&R 已触发 · 已达标" : "H&R 已触发 · 未达标";
     },
     /* 要求做种/要求分享率 的有值件(先时长序): k=标签 v=格式化值 —— 01/03 拼行内 span,
      * 02 拼 " · " 单行; hr_req_time 为 0/缺失与 hr_req_ratio<=0 恒不进件(与旧三份判据逐位同) */

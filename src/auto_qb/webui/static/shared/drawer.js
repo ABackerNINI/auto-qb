@@ -375,7 +375,7 @@ window.AQB_DRAWER = {
         { icon: "#i-warn", tone: "warn", label: "统计清零", value: "本地统计(上传/下载量、做种时间)将被清空", wide: true },
         { icon: "#i-warn", tone: "warn", label: "未哈希校验", value: "数据未经哈希校验", wide: true },
         { icon: "#i-warn", tone: "warn", label: "无参考", value: "无参考对照的跳检属高风险操作", wide: true },
-        { icon: "#i-warn", tone: "warn", label: "HR 在管", value: "未放行的 HR 种子: 做种时间锚点会倒退、超额线(3×)推迟", wide: true },
+        { icon: "#i-warn", tone: "warn", label: "H&R 在管", value: "未放行的 H&R 种子: 做种时间锚点会倒退、超额线(3×)推迟", wide: true },
       ];
       const p = this._openModal({
         title: n > 1 ? "批量跳检(跳过校验重加)" : "跳检(跳过校验重加)",

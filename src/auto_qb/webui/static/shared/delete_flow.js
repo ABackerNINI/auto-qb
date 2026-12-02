@@ -172,8 +172,8 @@ window.AQB_DELETE = {
         details.push({
           // tone(计划 26-10-19-2341): HR 风险行是最后一道防误删闸门, 行级标 error ——
           // 此前与"目标/成员/站点"等中性行共用同一个灰, 点名被视觉抹平
-          icon: "#i-warn", label: "HR 风险", wide: true, tone: "error",
-          value: `${risk.count} 个仍在 HR 管束(${risk.srcs}): ${risk.names}${risk.more}，删除可能导致站点 H&R 惩罚`,
+          icon: "#i-warn", label: "H&R 风险", wide: true, tone: "error",
+          value: `${risk.count} 个仍在 H&R 管束(${risk.srcs}): ${risk.names}${risk.more}，删除可能导致站点 H&R 惩罚`,
         });
       }
       /* reannounce-inactive-gate 闸门层(issue 26-10-17-1703): 删除链是「非活跃禁强制汇报」
@@ -284,7 +284,7 @@ window.AQB_DELETE = {
       if (!rows.length) return { disabled: false, title: "", note: "" };
       const blocked = rows.filter((m) => this.reannounceBlocked(m));
       if (blocked.length === rows.length) {
-        return { disabled: true, title: "目标均非活跃(暂停/停止/排队/校验中/错误), 无法强制重新汇报", note: "" };
+        return { disabled: true, title: "目标均非活跃(已停止/排队/校验中/错误), 无法强制重新汇报", note: "" };
       }
       if (blocked.length) {
         return { disabled: false, title: "", note: `${blocked.length} 个非活跃目标将跳过` };

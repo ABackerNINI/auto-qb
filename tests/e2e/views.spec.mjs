@@ -383,12 +383,12 @@ for (const skin of SKINS) {
       await expect(actbar).toContainText('有改动还没保存');
     });
 
-    /* 2026-10-20 用户连报「HR 在线核实设置页也有同样的问题」: 该页唯一的密码框是
+    /* 2026-10-20 用户连报「H&R 在线核实设置页也有同样的问题」: 该页唯一的密码框是
      * config.hr_check.channel.token(扩展端点密钥), 与常规页共用**同一个** hub-field 密码分支。
      * 桩配置里没有 hr_check 段(整块默认关闭, 行不渲染), 故按仓库既有手法(page.route 注入桩态)
      * 现补一份带 channel.token 的配置树 —— 钉住「同一守卫对 HR 页也生效」; 以后若给 HR 换专用
      * 控件/专用写回, 这条会直接红。 */
-    test('设置-HR 在线核实: 端点密钥同样不被自动填充写脏', async ({ page, request }) => {
+    test('设置-H&R 在线核实: 端点密钥同样不被自动填充写脏', async ({ page, request }) => {
       collectRuntimeErrors(page);
       const conf = await (await request.get(`${baseUrl()}/api/config`)).json();
       const tree = conf.tree;
@@ -403,7 +403,7 @@ for (const skin of SKINS) {
       await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 30_000 });
       await page.locator('nav.tabs-right button').first().click(); // 顶栏右侧「设置」
       await expect(page.locator('.hb-grid .hb-card').first()).toBeVisible({ timeout: 20_000 });
-      await page.locator('.hb-card', { hasText: 'HR 在线核实' }).first().click();
+      await page.locator('.hb-card', { hasText: 'H&R 在线核实' }).first().click();
       const actbar = page.locator('.hb-actbar');
       await expect(actbar).toContainText('已与磁盘同步', { timeout: 20_000 });
 

@@ -46,7 +46,7 @@ const GROUP_COLUMNS = [
   { key: "name", label: "名称", tpl: "minmax(210px, 2.4fr)", sortable: true, locked: true, align: "left" },
   { key: "dlspeed", label: "下载", tpl: "minmax(88px, 1fr)", sortable: true, align: "right" },
   { key: "upspeed", label: "上传", tpl: "minmax(88px, 1fr)", sortable: true, align: "right" },
-  { key: "uploaded", label: "总上传", tpl: "minmax(96px, 1fr)", sortable: true, align: "right" },
+  { key: "uploaded", label: "已上传", tpl: "minmax(96px, 1fr)", sortable: true, align: "right" },
   { key: "size", label: "大小", tpl: "minmax(92px, 1fr)", sortable: true, align: "right" },
   { key: "total_size", label: "总大小", tpl: "minmax(100px, 1fr)", sortable: true, align: "right" },
   // ---- 辅种扩列(2026-09-28): 组级聚合一律后端 _build_group_view 算好(派生值后端算约定) ----

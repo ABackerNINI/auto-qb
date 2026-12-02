@@ -238,7 +238,7 @@
                             <span class="hrs-tag">解析器 {{ p.adapter }}</span>
                             <span class="hrs-tag" :class="hrSiteBinding(p).cls">{{ hrSiteBinding(p).text }}</span>
                           </div>
-                          <p class="hrs-line">HR 页 https://{{ p.web_domain }}{{ p.page_path }} · 种子下载 {{ p.download_path }} · 翻页参数 ?{{ p.page_param }}=N(档案内置, 无需填写)</p>
+                          <p class="hrs-line">H&R 页 https://{{ p.web_domain }}{{ p.page_path }} · 种子下载 {{ p.download_path }} · 翻页参数 ?{{ p.page_param }}=N(档案内置, 无需填写)</p>
                           <div class="hrs-line" style="display:flex;align-items:center;gap:10px">
                             <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
                               <input type="checkbox" :checked="hrSiteEnabled(p.id)" @change="hrSiteSetEnabled(p.id, $event.target.checked)">
@@ -291,7 +291,7 @@
                       <p v-if="hrs.loading && !hrs.loaded" class="hb-hp">正在读取站点状态…</p>
                       <p v-else-if="hrs.error" class="hb-hp error">{{ hrs.error }}</p>
                       <p v-else-if="!hrs.sites.length" class="hb-hp">
-                        {{ hrs.enabled ? '还没有站点配置 hr_check 或取数线程未启动' : 'HR 在线核实未启用(配置里打开后这里会显示各站点现状)' }}
+                        {{ hrs.enabled ? '还没有站点配置 hr_check 或取数线程未启动' : 'H&R 在线核实未启用(配置里打开后这里会显示各站点现状)' }}
                       </p>
                       <div v-else class="hrs-list">
                         <article v-for="s in hrs.sites" :key="s.site" class="hrs-site">
@@ -417,7 +417,7 @@
                       <!-- aqb:hr-history:begin (守阵 test_frontend_hr_history_wiring 的扫描锚) -->
                       <details class="hrs-diag" @toggle="hrsHistOnToggle($event)">
                         <summary>拉取历史 · 最近取数与波次明细</summary>
-                        <p v-if="!hrs.enabled" class="hb-hp">HR 在线核实未启用(启用后这里会显示最近取数与波次明细)</p>
+                        <p v-if="!hrs.enabled" class="hb-hp">H&R 在线核实未启用(启用后这里会显示最近取数与波次明细)</p>
                         <template v-else>
                           <div v-if="hrsHist.loaded && !hrsHist.error" class="hr-detail-table-bar">
                             <span v-for="c in hrsHistSiteChips()" :key="'hrh-chip-' + c[0]" class="hrs-tag hr-chip"

@@ -55,9 +55,13 @@ Object.assign(window.AQB_COMMANDS.methods, {
       /* 强制汇报投递条的句柄(九轮: 投递与回执是**两条**消息, 见 reannounce 分支注解)。
        * 提到 try 外是为了 catch 里也能把它收掉 —— sticky 条不结账会永远挂在屏上。 */
       let reToast = null;
+      /* recheck(强制重新检查)长耗时且不在乐观白名单: 挂在途条, 完成/失败用结果条收口
+       * (与强制汇报/导出/批量跳检同口径)。同样提到 try 外, catch 里也能把它收掉。 */
+      let recheckRun = null;
       if (!isRe) {
         this.applyOptimistic(optHashes, action);  // P0-3: 补丁先于 POST(失败会回滚), 见 26-09-19-1939
         this._markCmdPatch(t0);
+        if (action === "recheck") recheckRun = this._runningToast(`强制重新检查已提交: ${countSuffix}`);
       }
       try {
         if (isRe) {
@@ -163,13 +167,20 @@ Object.assign(window.AQB_COMMANDS.methods, {
         const r = await this.waitCmd(resp.cmd_id);
         this.resolveOptimistic(optHashes, r.ok);
         /* D2: 真值由 `truth` 事件推送(onTruthEvent), 回执不带 truth —— 各入口原注释合并于此 */
-        if (r.ok) this.toast(`已执行: ${label}${countSuffix}`, "ok", 2500);
-        else this.toast(`${label}失败: ${r.error}`, "error", 8000);
+        if (recheckRun) {
+          await this._settleRunningToast(recheckRun, r.ok ? "ok" : "error",
+            r.ok ? `已执行: ${label}${countSuffix}` : `${label}失败: ${r.error}`, r.ok ? 2500 : 8000);
+        } else if (r.ok) {
+          this.toast(`已执行: ${label}${countSuffix}`, "ok", 2500);
+        } else {
+          this.toast(`${label}失败: ${r.error}`, "error", 8000);
+        }
       } catch (e) {
         if (!isRe) this.resolveOptimistic(optHashes, false);  // 发送失败: 回滚, 不留假状态
         /* 投递条必须收口: sticky 条不结账会永远挂在屏上(发送抛错时尤其明显)。
          * auth 失效不弹 —— 会话断了, 屏幕上留条"命令未能送达"毫无用处。 */
         if (reToast && !e.auth) this._finishToast(reToast.tid, "error", "强制重新汇报失败: 命令未能送达", 6000);
+        if (recheckRun && !e.auth) this._finishToast(recheckRun.tid, "error", "强制重新检查失败: 命令未能送达", 6000);
         if (!e.auth) this.toast("命令发送失败: " + e.message, "error");
       }
     },

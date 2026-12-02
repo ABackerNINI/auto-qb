@@ -230,7 +230,8 @@ window.AQB_FEEDBACK = {
           if (this.modal.extraStyle === "ghost") this._applyExtraBtnGhost();
           // 多字段形态聚焦第一个输入框(fields), 单输入形态聚焦 modalInput;
           // 确认类(计划 26-09-28-0354 §08): 默认焦点在「确定」钮 —— Enter 即确认(按钮原生行为),
-          // Esc 取消走 lifecycle 退栈链。删除类确认框(危险钮)同此, 与计划"默认确定 / Enter 确认"一致。
+          // Esc 取消走 lifecycle 退栈链。破坏性确认框(删除类, modal.danger)例外: 焦点落「取消」钮,
+          // 避免 Enter 误触发不可逆删除; 非破坏性仍落「确定」。
           const el = (this.modal.fields && this.$refs.modalFields)
             ? this.$refs.modalFields.querySelector("input")
             : this.$refs.modalInput;
@@ -240,7 +241,14 @@ window.AQB_FEEDBACK = {
             return;
           }
           const ok = this.$refs.modalOk;
-          if (ok) ok.focus();
+          if (!ok) return;
+          if (this.modal.danger) {
+            // 破坏性确认框: 默认焦点落「取消」钮(取消钮 = ok 同住 .modal-actions 的 .bt.ghost)。
+            const cancel = ok.parentElement ? ok.parentElement.querySelector(".bt.ghost") : null;
+            if (cancel) cancel.focus();
+            return;
+          }
+          ok.focus();
         });
       });
     },

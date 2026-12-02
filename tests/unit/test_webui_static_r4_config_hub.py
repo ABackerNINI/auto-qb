@@ -170,7 +170,7 @@ ok("rows: 布尔跳过(无可读文本)", !rScal.some((r) => r.raw === "true"));
 ok("rows: 数字 String() 化", rScal.some((r) => r.grp === "上传限速" && r.raw === "42" && r.n === "42"));
 ok("rows: 空串项跳过(不出空 chip), 非空项保留",
    rScal.filter((r) => r.grp === "分组").length === 1 && rScal.some((r) => r.raw === "g"));
-ok("rows: dict 递归到叶子(组标签跟随所在键)", rScal.some((r) => r.grp === "HR" && r.raw === "deep"));
+ok("rows: dict 递归到叶子(组标签跟随所在键)", rScal.some((r) => r.grp === "H&R" && r.raw === "deep"));
 
 // ---- hubTrackerHits: 负词整站排除 / 正词 AND / chip 组序与上限 ----
 ok("hits: 空词不激活", hits("").active === false && hits("").total === 4);

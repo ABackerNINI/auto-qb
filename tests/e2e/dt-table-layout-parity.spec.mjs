@@ -164,7 +164,7 @@ function hrEntriesPayload() {
   return { entries, now, read_error: '' };
 }
 
-/* HR 三面共同导航: 设置页 hub → HR 在线核实 → 站点状态全屏弹层(手势链与 hr-history.spec
+/* HR 三面共同导航: 设置页 hub → H&R 在线核实 → 站点状态全屏弹层(手势链与 hr-history.spec
  * openHrHistoryTable 同族; route 拦截须在 goto 前挂, 弹层打开即触发 /api/hr/status 首拉)。 */
 async function openHrModal(page, skin) {
   await page.route('**/api/hr/status', (route) =>
@@ -175,7 +175,7 @@ async function openHrModal(page, skin) {
   await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 30_000 });
   await page.locator('nav.tabs-right button').click(); // 顶栏右侧「设置」(hr-history 同款手势)
   await expect(page.locator('.hb-grid .hb-card').first()).toBeVisible({ timeout: 20_000 });
-  await page.locator('.hb-card', { hasText: 'HR 在线核实' }).click();
+  await page.locator('.hb-card', { hasText: 'H&R 在线核实' }).click();
   await page
     .locator('.hb-blk-hd', { hasText: '站点状态' })
     .locator('button[aria-expanded="false"]', { hasText: '展开' })

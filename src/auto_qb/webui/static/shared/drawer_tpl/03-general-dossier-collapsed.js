@@ -27,7 +27,7 @@
   const STATE_TEXT = {
     uploading: "做种", stalledUP: "做种", forcedUP: "强制做种",
     downloading: "下载", stalledDL: "等待", forcedDL: "强制下载", metaDL: "下载元数据",
-    pausedUP: "已完成", pausedDL: "暂停",
+    pausedUP: "已完成", pausedDL: "已停止",
     queuedUP: "排队", queuedDL: "排队",
     checkingUP: "校验", checkingDL: "校验", checkingResumeData: "校验恢复数据",
     allocating: "分配中", moving: "移动中", errored: "错误",
@@ -216,7 +216,7 @@
     const bits = [];
     let tone = "is-info";
     if (d.hr_excluded) {
-      bits.push(T`<span>已排除出 HR 管理</span>`);
+      bits.push(T`<span>已排除出 H&R 管理</span>`);
       if (d.hr_safety_text) bits.push(T`<span>${d.hr_safety_text}</span>`);
     } else if (d.hr_triggered) {
       tone = d.hr_satisfied ? "is-done" : "";

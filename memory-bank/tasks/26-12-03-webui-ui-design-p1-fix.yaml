@@ -1,25 +1,50 @@
 topic: webui-ui-design-p1-fix
 plan: memory-bank/plans/26-12-03-0041-plan-webui-ui-design-p1-fix.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
 steps:
 - id: color-light-theme
-  state: open
-  evidence: ''
-  updated: 2026-12-03 00:41
+  state: done
+  evidence: 'S1 配色浅色主题适配: tokens.css 分主题 --path-src、新增 --knob 令牌五主题+三皮肤、console_hub.css 滑块改令牌、row_lang.css 删 color-scheme:dark 改令牌'
+  updated: 2026-12-03 02:06
 - id: a11y-dialog-aria
-  state: open
-  evidence: ''
-  updated: 2026-12-03 00:41
+  state: done
+  evidence: 'S2 无障碍: dialog-shell.html 关闭按钮补 aria-label=关闭'
+  updated: 2026-12-03 02:06
 - id: interaction-focus-feedback
-  state: open
-  evidence: ''
-  updated: 2026-12-03 00:41
+  state: done
+  evidence: 'S3 交互: ui_feedback.js 破坏性确认框焦点落取消; commands_send.js recheck 挂在途反馈'
+  updated: 2026-12-03 02:06
 - id: wording-qb-align
-  state: open
-  evidence: ''
-  updated: 2026-12-03 00:41
-events: []
+  state: done
+  evidence: 'S4 文案对齐 qB: moving 移动中/H&R 统一/uploaded 已上传/状态词 已停止(含 drawer_tpl/decorate/delete_flow 补漏)'
+  updated: 2026-12-03 02:06
+events:
+- time: 2026-12-03 02:06
+  command: kb.step
+  step: color-light-theme
+  from: open
+  to: done
+- time: 2026-12-03 02:06
+  command: kb.step
+  step: a11y-dialog-aria
+  from: open
+  to: done
+- time: 2026-12-03 02:06
+  command: kb.step
+  step: interaction-focus-feedback
+  from: open
+  to: done
+- time: 2026-12-03 02:06
+  command: kb.step
+  step: wording-qb-align
+  from: open
+  to: done
+- time: 2026-12-03 02:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 实施 WEB UI P1 改案 S1-S4(配色浅色适配/无障碍 aria/交互焦点与在途反馈/文案对齐 qB), pytest 7128 绿 + e2e 558 绿
 hold: ''
-checksum: b7cddbae00faae5023b9f0c7cc540162bd03e7143e1b00ae7a13de2d0b812ac3
+checksum: 5532241b5d926015f1785fcdf7ae1a2eaff5c9e98641bc77ef3af73edd7f0323

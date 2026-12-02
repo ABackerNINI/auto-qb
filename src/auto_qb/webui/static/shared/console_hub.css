@@ -231,7 +231,7 @@
   width: 15px;
   height: 15px;
   border-radius: 0;
-  background: #fff;
+  background: var(--knob);
   transition: transform .2s var(--ease);
 }
 .hb-switch input:checked + .hb-sw-track::after { transform: translateX(17px); }

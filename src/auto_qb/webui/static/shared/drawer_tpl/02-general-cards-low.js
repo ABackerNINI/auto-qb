@@ -25,7 +25,7 @@
   const STATE_TEXT = {
     uploading: "做种", stalledUP: "做种", forcedUP: "强制做种",
     downloading: "下载", stalledDL: "等待", forcedDL: "强制下载", metaDL: "下载元数据",
-    pausedUP: "已完成", pausedDL: "暂停",
+    pausedUP: "已完成", pausedDL: "已停止",
     queuedUP: "排队", queuedDL: "排队",
     checkingUP: "校验", checkingDL: "校验", checkingResumeData: "校验恢复数据",
     allocating: "分配中", moving: "移动中", errored: "错误",
@@ -199,7 +199,7 @@
     let tone = "";
     const bits = [];
     if (d.hr_excluded) {
-      bits.push(T`<div class="dt02-hr-line"><span class="dt02-hr-badge">已排除出 HR 管理</span></div>`);
+      bits.push(T`<div class="dt02-hr-line"><span class="dt02-hr-badge">已排除出 H&R 管理</span></div>`);
       if (d.hr_safety_text) bits.push(T`<div class="dt02-hr-req">${d.hr_safety_text}</div>`);
     } else if (d.hr_triggered) {
       tone = d.hr_satisfied ? "is-done" : "is-hr";
@@ -285,7 +285,7 @@
     const hr = hrBody(ctx, d);
     const cols = [
       [
-        hr.html ? card("hr", "做种要求 (HR)", "HR", hr.html, hr.tone) : "",
+        hr.html ? card("hr", "做种要求 (H&R)", "H&R", hr.html, hr.tone) : "",
         secs["基础"] ? card("base", "基础", secs["基础"].rows.length + " 项", secRows(secs["基础"], ["信息哈希值 v1", "信息哈希值 v2", "区块"])) : "",
         secs["时间"] ? card("time", "时间", secs["时间"].rows.length + " 项", secRows(secs["时间"])) : "",
       ],

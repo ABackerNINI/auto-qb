@@ -134,7 +134,7 @@ function hrsHistIsBad(r) {
  * 表头渲染: 三表全走表壳组件 grid 模式(thead 借壳模式已随迁移退役, shared/table.js)。 */
 const HR_TABLE_DEFS = {
   hrDetail: {
-    label: "HR 明细表", features: { sort: true },
+    label: "H&R 明细表", features: { sort: true },
     grid: "hrDetailGrid", cols: "visibleHrDetailCols", headRef: null, tableRef: null, window: null,
     stickyHead: false,
     /* headDom(W2(3), 计划 26-11-17-0059): assertLayout 挂载锚 —— 表头/行同在根模板(设置页),
@@ -157,7 +157,7 @@ const HR_TABLE_DEFS = {
     ],
   },
   hrWave: {
-    label: "HR 波次表", features: {},
+    label: "H&R 波次表", features: {},
     grid: "hrWaveGrid", cols: "visibleHrWaveCols", headRef: null, tableRef: null, window: null,
     stickyHead: false,
     headDom: true,  /* W2(3): 同 hrDetail(headDom 分支注释在彼处) */
@@ -174,7 +174,7 @@ const HR_TABLE_DEFS = {
     ],
   },
   hrKv: {
-    label: "HR 诊断表", features: {},
+    label: "H&R 诊断表", features: {},
     grid: "hrKvGrid", cols: "visibleHrKvCols", headRef: null, tableRef: null, window: null,
     stickyHead: false,
     headDom: true,  /* W2(3): 同 hrDetail(headDom 分支注释在彼处) */
@@ -243,7 +243,7 @@ const HR_CELL_RENDERERS = {
 window.AQB_HR_CELLS_REGISTER = function () {
   const DT = window.DT_TABLE;
   if (!DT || typeof DT.registerCell !== "function") {
-    throw new Error("HR 值格渲染器注册失败: DT_TABLE 不在场(装载序: dt_table.js 必须先于 app.js)");
+    throw new Error("H&R 值格渲染器注册失败: DT_TABLE 不在场(装载序: dt_table.js 必须先于 app.js)");
   }
   for (const name of Object.keys(HR_CELL_RENDERERS)) DT.registerCell(name, HR_CELL_RENDERERS[name]);
 };
@@ -411,13 +411,13 @@ window.AQB_HR_STATUS = {
       if (cell.key) rows = [...rows].sort((a, b) => hrsCompareRows(a, b, cell.key, cell.dir));
       return rows;
     },
-    /* 过滤后空态文案(计划 §3.3): 区分「该站点本地没有 HR 种子」(本地仍在列视图全空)与
+    /* 过滤后空态文案(计划 §3.3): 区分「该站点本地没有 H&R 种子」(本地仍在列视图全空)与
      * 「该档位暂无」(chips 过滤后空); 已删除视图空集单独说, 不与本地仍在列口径混。 */
     hrsEmptyText(site) {
       const rows = (this.hrs.details[site] && this.hrs.details[site].entries) || [];
       if (this.hrsLaneSelOf(site)) return "该档位暂无";
       if (!this.hrsOldOnOf(site)) {
-        return rows.some((e) => e.local_present) ? "该档位暂无" : "该站点本地没有 HR 种子";
+        return rows.some((e) => e.local_present) ? "该档位暂无" : "该站点本地没有 H&R 种子";
       }
       return rows.length ? "该档位暂无" : "该站点没有已删除的种子";
     },
@@ -606,7 +606,7 @@ window.AQB_HR_STATUS = {
     /* 人工对账戳(§5.3): 零行波默认不签发放行, 确认账号清单确实为空后写一次性戳 */
     async hrsConfirmEmpty(site) {
       if (this.hrs.confirming) return;
-      if (!confirm(`确认站点 ${site} 的 HR 清单确实为空?
+      if (!confirm(`确认站点 ${site} 的 H&R 清单确实为空?
 确认后零行波可正常签发放行; 清单再现非零行时确认戳自动失效。
 页头计数可自证空集的站点(各档声明全为 0)无需此人工确认。`)) return;
       this.hrs.confirming = true;

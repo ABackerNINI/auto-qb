@@ -948,7 +948,7 @@ def test_frontend_hr_detail_table_wiring():
         ("/api/hr/sites/${encodeURIComponent(site)}/entries", "明细端点拼接"),
         ("hrsLaneSelOf", "档位筛选读取"),
         ("hrsDetailRows", "本地过筛行集(不回后端)"),
-        ("该站点本地没有 HR 种子", "空站点空态文案(阶段3: 做种中视图全空)"),
+        ("该站点本地没有 H&R 种子", "空站点空态文案(阶段3: 做种中视图全空)"),
         ("该档位暂无", "档位过滤空态文案(阶段3)"),
         ('label: "核实结论"', "拍板 4 重组列名(口径钉在列名)"),
         ('label: "在列"', "拍板 4 重组列名(口径钉在列名)"),

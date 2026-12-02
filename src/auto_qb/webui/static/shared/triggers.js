@@ -294,11 +294,11 @@ const TRIGGER_DEFS = {
     },
     {
       "file": "hr_status.js", "fn": "hrsConfirmEmpty", "ep": "/api/hr/confirm-empty",
-      "scope": "none", "why": "HR 站点级操作: 按 site 而非种子目标"
+      "scope": "none", "why": "H&R 站点级操作: 按 site 而非种子目标"
     },
     {
       "file": "hr_status.js", "fn": "hrsRefresh", "ep": "/api/hr/refresh",
-      "scope": "none", "why": "HR 站点级刷新"
+      "scope": "none", "why": "H&R 站点级刷新"
     },
     {
       "file": "polling.js", "fn": "startEvents", "ep": "/api/events/ticket",

@@ -168,7 +168,7 @@ window.AQB_FILTERS = {
         { kind: "hr", label: "H&R", icon: "i-hr", options: this.hrOptions, selected: this.hrFilter, field: "hrFilter" },
         // HR 来源副筛选(在线核实/本地兜底/策略): 结论来自优先级链哪一档 —— "只看本地兜底"
         // 正是最需要等在线核实结果的一批种子(计划 webui-hr-safety-display §5 P3)
-        { kind: "hr-src", label: "HR 来源", icon: "i-hr", options: this.hrSrcOptions, selected: this.hrSrcFilter, field: "hrSrcFilter" },
+        { kind: "hr-src", label: "H&R 来源", icon: "i-hr", options: this.hrSrcOptions, selected: this.hrSrcFilter, field: "hrSrcFilter" },
         // 迁移状态(plan 26-11-04-1042 P1): 与路径筛**维度独立** —— 路径筛的匹配面已并入
         // 进行中迁移 src/dst(位置集单点 decorate.js::_pathPositions, plan 26-11-07-2344 R3 D17)
         { kind: "relocate", label: "迁移状态", icon: "i-refresh", options: this.relocateOptions, selected: this.relocateFilter, field: "relocateFilter" },

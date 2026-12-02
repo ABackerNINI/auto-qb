@@ -140,16 +140,16 @@ function _decoFpHit(g, fp) {
  *   moving 是反向的一例: 它自成第 7 档, **看 kind 判得出来**, 但它同样不在后端任何 state_enum
  *   谓词集合里 => 后端仍必须按 state 串判(见 commands.py 同名表)。 */
 const REANNOUNCE_BLOCKED_STATES = {
-  pausedDL: "种子暂停", pausedUP: "种子暂停",
+  pausedDL: "种子已停止", pausedUP: "种子已停止",
   stoppedDL: "种子已停止", stoppedUP: "种子已停止",
   queuedDL: "种子排队", queuedUP: "种子排队",
   checkingDL: "种子校验", checkingUP: "种子校验", checkingResumeData: "种子校验",
   error: "种子错误", missingFiles: "丢失文件",
   // 搬迁中: qB 处在 moving 期间所有 peer 传输都会让位给磁盘搬运(libtorrent 行为), 汇报出去
   // 也换不回 peer; 且项目自己的搬迁模块把 moving 成员当禁区(relocate_units.py GATE_MOVING)。
-  moving: "种子搬迁中",
+  moving: "种子移动中",
 };
-const REANNOUNCE_BLOCKED_KINDS = { paused: "种子暂停", checking: "种子校验", error: "种子错误", moving: "种子搬迁中" };
+const REANNOUNCE_BLOCKED_KINDS = { paused: "种子已停止", checking: "种子校验", error: "种子错误", moving: "种子移动中" };
 
 window.AQB_DECORATE = {
   methods: {
@@ -348,7 +348,7 @@ window.AQB_DECORATE = {
     kindText(kind) {
       // moving = 搬迁中(qB 原始 state "moving"); allocating 与它合流见 views.py::state_kind
       return {
-        seeding: "做种", downloading: "下载", checking: "校验", paused: "暂停",
+        seeding: "做种", downloading: "下载", checking: "校验", paused: "已停止",
         error: "错误", moving: "移动中", other: "其他",
       }[kind] || kind;
     },
@@ -434,7 +434,7 @@ window.AQB_DECORATE = {
         ok: false,
         title: rows.length === 1
           ? `${this.reannounceBlockText(rows[0])}，无法强制重新汇报`
-          : `全部 ${rows.length} 个目标均非活跃(暂停/停止/排队/校验/错误)，无法强制重新汇报`,
+          : `全部 ${rows.length} 个目标均非活跃(已停止/排队/校验/错误)，无法强制重新汇报`,
       };
     },
     reannounceTargetsGate(t) {

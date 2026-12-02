@@ -327,7 +327,7 @@ def test_frontend_hr_history_wiring():
         ("hrsHistResCls(r)", "结果徽章色档映射"),
         ("正在读取拉取历史", "加载态文案"),
         ("最近还没有拉取记录", "空态文案"),
-        ("HR 在线核实未启用", "未启用态文案"),
+        ("H&R 在线核实未启用", "未启用态文案"),
         ("文件读取失败", "read_errors 点名行(坏站点文件不静默)"),
     ):
         assert needle in frag, f"表 3 模板缺 {what}(应有 `{needle}`)"

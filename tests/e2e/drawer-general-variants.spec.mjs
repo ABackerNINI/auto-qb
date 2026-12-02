@@ -152,7 +152,7 @@ for (const skin of SKINS) {
       // ---- R5#79: HR 徽章单源文案 + 先时长字段序(01 侧; 修前是「H&R 已达标」)
       const hr = wrap.locator('.dt01-hr');
       await expect(hr).toHaveClass(/is-done/);
-      await expect(hr.locator('.dt01-hr-badge')).toHaveText('HR 已触发 · 已达标');
+      await expect(hr.locator('.dt01-hr-badge')).toHaveText('H&R 已触发 · 已达标');
       const hrText = await hr.innerText();
       expect(hrText.indexOf('要求做种'), '要求做种(时长)必须在要求分享率之前(01/03 多数派口径)')
         .toBeGreaterThanOrEqual(0);
@@ -213,7 +213,7 @@ for (const skin of SKINS) {
         .not.toContainText('magnet');
 
       // ---- R5#79: HR 达标徽章单源文案(修前 02 渲染「已触发 · 已达标」= 红)
-      await expect(drawer.locator('.dt02-hr-badge')).toHaveText('HR 已触发 · 已达标');
+      await expect(drawer.locator('.dt02-hr-badge')).toHaveText('H&R 已触发 · 已达标');
       const reqText = await drawer.locator('.dt02-hr-req').innerText();
       expect(reqText.indexOf('要求做种'), '02 字段序对齐先时长(修前先比率)').toBeGreaterThanOrEqual(0);
       expect(reqText.indexOf('要求做种')).toBeLessThan(reqText.indexOf('要求分享率'));

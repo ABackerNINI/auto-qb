@@ -1,0 +1,14 @@
+topic: webui-p1-fix-behavior-tests
+plan: ''
+issues:
+- memory-bank/issues/26-12-03-0235-test-webui-p1-fix-behavior-tests.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-03 02:54
+events: []
+hold: ''
+checksum: 1f8a6aeb6492fa2870e73853629c86a7fb00613c37c728de8b3dd7967f66a9e3

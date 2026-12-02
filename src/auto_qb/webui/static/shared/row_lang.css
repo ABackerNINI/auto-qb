@@ -567,7 +567,7 @@ html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .
   display: flex; flex-direction: column; gap: 10px; padding: 12px 13px 11px;
   color: var(--fg); background: var(--bg-pop); border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm); box-shadow: var(--shadow-3);
-  color-scheme: dark; overflow: auto; animation: relc-in var(--dur, .16s) var(--ease, ease-out);
+  overflow: auto; animation: relc-in var(--dur, .16s) var(--ease, ease-out);
 }
 @keyframes relc-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .relc-pop:focus { outline: none; }
@@ -672,10 +672,9 @@ html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .
 .relpop {
   position: fixed; left: 0; top: 0; z-index: 140; box-sizing: border-box;
   width: max-content; max-width: min(94%, 680px); padding: 10px 12px 9px;
-  font-size: 12px; line-height: 1.55; color: var(--fg, #e4eaef);
-  background: var(--bg-pop, #1a2231); border: 1px solid var(--border-strong, #2c3944);
+  font-size: 12px; line-height: 1.55; color: var(--fg);
+  background: var(--bg-pop); border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm, 4px); box-shadow: var(--shadow-2, 0 6px 18px rgba(0, 0, 0, .22));
-  color-scheme: dark;
 }
 .relpop .rel-tone-moving { color: var(--accent, #3aa6a6); }
 .relpop .rel-tone-pending { color: var(--warn, #f5bb42); }
@@ -686,14 +685,14 @@ html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .
  * 常态文字色, 不出状态结论(「不出已完成结论」的行内边界不动, D11) —— 四皮肤同一份令牌
  * (--fg), 不写皮肤分支。行内 .rl-scope 域不给: RELOCATE_TONE/行内着色零触碰, 终态行内
  * 仍单排正常色。 */
-.relpop .rel-tone-neutral { color: var(--fg, #e4eaef); }
+.relpop .rel-tone-neutral { color: var(--fg); }
 /* 指向箭头: 照 .hr-pop 的 .hp-arrow 形态(8px 旋转方块, 上下翻两态换边), 不抽公共类 */
 .rp-arrow { position: absolute; width: 8px; height: 8px; display: none; transform: rotate(45deg);
-  background: var(--bg-pop, #1a2231);
-  border-left: 1px solid var(--border-strong, #2c3944); border-top: 1px solid var(--border-strong, #2c3944); }
+  background: var(--bg-pop);
+  border-left: 1px solid var(--border-strong); border-top: 1px solid var(--border-strong); }
 .relpop.below .rp-arrow { display: block; top: -4.5px; }
 .relpop.above .rp-arrow { display: block; bottom: -4.5px; border: 0;
-  border-right: 1px solid var(--border-strong, #2c3944); border-bottom: 1px solid var(--border-strong, #2c3944); }
+  border-right: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); }
 .rp-head { display: flex; align-items: center; gap: 7px; font-weight: 600; }
 .rp-dot { width: 8px; height: 8px; flex: none; background: currentColor;
   border-radius: calc(var(--radius-sm, 4px) / 2); }
@@ -709,7 +708,7 @@ html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .
 .rp-pv.rp-em { color: currentColor; }
 .rp-kv { display: flex; gap: 8px; padding: 1.5px 0; min-width: 0; }
 .rp-k { flex: none; width: 44px; color: var(--fg-dim, #a2b0bd); }
-.rp-v { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--fg, #e4eaef);
+.rp-v { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--fg);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rp-reason { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border-soft, rgba(255, 255, 255, .07));
   color: var(--error, #f3766f); }
@@ -719,6 +718,6 @@ html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .
   display: flex; justify-content: flex-end; }
 .rp-clear { font: inherit; font-size: 11px; padding: 2px 9px; cursor: pointer;
   color: var(--error, #f3766f); background: transparent;
-  border: 1px solid var(--border-strong, #2c3944); border-radius: var(--radius-sm, 4px); }
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm, 4px); }
 .rp-clear:hover { border-color: var(--error, #f3766f); }
 .rp-clear:disabled { opacity: .55; cursor: default; }

@@ -67,7 +67,7 @@ import { readInst } from './lib/vm.mjs';
  *    这是 D4 明言的独立 context 红利(干净, 不带上一块的现场)。
  *  · 交互全部真实手势: 隐藏/显示列走 col-menu 真点击(旧脚本守阵 2/3/4 直调 vm.toggleColumn,
  *    有真实 UI 路径 ⇒ 一律换手势); 菜单项定位用「分区标题 + 项文案」(旧脚本按全菜单
- *    .col-menu-item 全局下标取项 —— 空存储下 items[3]=总上传 / items[5]=总大小 / 种子页段
+ *    .col-menu-item 全局下标取项 —— 空存储下 items[3]=已上传 / items[5]=总大小 / 种子页段
  *    items=大小, 新轨定位语义相同且不随分区内容漂移)。拖宽手势 mouse.move/down/up **逐字照搬**
  *    (含 +5 起手 / +60px 步进 6)。
  *  · evaluate 保留处(均为 D4 允许的两类): 1) 守阵 1 的 F3 visibilitychange 模拟 —— 标签冻结/恢复
@@ -104,7 +104,7 @@ async function openColMenu(pg) {
  *
  * @param {import('@playwright/test').Page} pg
  * @param {string} section 分区标题(辅种表 / 明细表 / 种子页 / 追剧视图)
- * @param {string} label 列文案(如 总上传)
+ * @param {string} label 列文案(如 已上传)
  * @param {boolean} toHidden true=隐藏该列, false=重新显示
  */
 async function colToggle(pg, section, label, toHidden) {
@@ -156,7 +156,7 @@ for (const skin of SKINS) {
       await tab2.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await rowsReady(tab2);
 
-      await colToggle(page, '辅种表', '总上传', true);   // 标签 1 先改(旧 items[3] = uploaded)
+      await colToggle(page, '辅种表', '已上传', true);   // 标签 1 先改(旧 items[3] = uploaded)
       /* 旧 600ms 睡等「等 storage 事件把改动推给标签 2」→ poll 显式等标签 2 采纳。 */
       await expect.poll(
         () => readInst(tab2, `(vm.colHidden.group || []).includes('uploaded')`),
@@ -200,7 +200,7 @@ for (const skin of SKINS) {
       const okMerge = Object.keys(ra.w.group || {}).length > 0 && (ra.h.group || []).length >= 1;
       expect(okMerge, `A 采纳 B 后意图态(条件逐字保留): ${JSON.stringify(ra)}`).toBe(true);
 
-      await colToggle(page, '辅种表', '总上传', true);   // A 再改一次(旧 items[3] = uploaded)
+      await colToggle(page, '辅种表', '已上传', true);   // A 再改一次(旧 items[3] = uploaded)
 
       /* F3 补漏: 模拟 B 被冻结后恢复可见(hidden -> visible 各派发一次) —— evaluate 保留:
        * 标签冻结/恢复是浏览器行为, 无真实 UI 路径(旧脚本同款, D4 第1类桩态注入)。 */

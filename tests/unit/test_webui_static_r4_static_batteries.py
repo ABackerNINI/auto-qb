@@ -315,10 +315,10 @@ let c = mkCtx();
 // excluded 两态(唯一不进档位也必弹的行)
 let d = c.hrPopData({ hr_excluded: true, hr_excluded_by: "tag" });
 ok("excluded: lane/verdict/gauge/badge/kv 全按排除口径",
-   d.lane === "excluded" && d.verdict === "已排除出 HR 管理" && d.gauge === null && d.badge === "" && J(d.kv) === "[]" && d.ended === false && d.lag === false);
-ok("excluded: 依据按 hr_excluded_by 映射", d.reason === "命中 HR 排除表的标签规则");
+   d.lane === "excluded" && d.verdict === "已排除出 H&R 管理" && d.gauge === null && d.badge === "" && J(d.kv) === "[]" && d.ended === false && d.lag === false);
+ok("excluded: 依据按 hr_excluded_by 映射", d.reason === "命中 H&R 排除表的标签规则");
 d = c.hrPopData({ hr_excluded: true, hr_excluded_by: "zzz" });
-ok("excluded: 未知来源回落通用短语", d.reason === "命中 HR 排除表");
+ok("excluded: 未知来源回落通用短语", d.reason === "命中 H&R 排除表");
 // 未接入 / none = 不弹
 ok("未接入(hr_safety 空)-> null", c.hrPopData({ hr_safety: "" }) === null);
 ok("hr_safety=none -> null", c.hrPopData({ hr_safety: "none" }) === null);

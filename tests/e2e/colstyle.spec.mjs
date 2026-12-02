@@ -578,7 +578,7 @@ for (const skin of SKINS_ALL) {
           .map((el) => el.textContent.trim());
         const colOf = {
           dlspeed: headLabels.indexOf('下载'), upspeed: headLabels.indexOf('上传'),
-          uploaded: headLabels.indexOf('总上传'), size: headLabels.indexOf('大小'),
+          uploaded: headLabels.indexOf('已上传'), size: headLabels.indexOf('大小'),
           total_size: headLabels.indexOf('总大小'), downloaded: headLabels.indexOf('已下载'),
         };
         for (const [key, ci] of Object.entries(colOf)) {
