@@ -47,6 +47,7 @@ import pytest
 from auto_qb.infra.utils import mask_tracker_url
 from auto_qb.webui.runtime import CMD_SLOW_MS, WebUIRuntime
 
+from helpers import capture_logs
 from webui_helpers import read_shared, STATIC_ROOT, _iter_api_routes
 
 # ---------- 种子中心视图(WEB UI 替代 qB 界面: 种子页/详情抽屉/全局统计) ----------
@@ -714,7 +715,7 @@ def test_api_enqueue_wakes_main_loop(web_env):
                          "遗漏会让主循环自激打满 CPU 并冲垮 qB")
 
 
-def test_cmd_timing_is_logged_without_browser(caplog):
+def test_cmd_timing_is_logged_without_browser():
     """命令耗时必须落到**日志**(不是只在回执里回传) —— 真机排查"点了要等几秒"的主出口
 
     2026-09-20: 用户连报四次「乐观 UI 生效但要 2-4s 才恢复正常」, 四轮修复全在前端找, 因为
@@ -736,33 +737,29 @@ def test_cmd_timing_is_logged_without_browser(caplog):
 
     t = _T()
     # 1. 慢 -> WARNING, 且带归因提示(排队/执行各自指向不同的后端原因)
-    with caplog.at_level(logging.DEBUG):
-        caplog.clear()
+    with capture_logs("auto_qb.webui.runtime", level=logging.DEBUG) as cap:
         t._log_cmd_timing("pause_torrent", {"wait_ms": 1800.0, "exec_ms": 2.0})
-    recs = [r for r in caplog.records if "[cmd]" in r.getMessage()]
+    recs = [r for r in cap.records if "[cmd]" in r.getMessage()]
     assert recs, "慢命令没有落日志 —— 真机无法排查"
     assert recs[-1].levelno == logging.WARNING, f"慢命令应为 WARNING, 实际 {recs[-1].levelname}"
     assert "1800" in recs[-1].getMessage()
 
     # 2. 快 -> DEBUG(2026-09-21 改: 原本是 INFO, 但每条命令都打会把日志刷满;
     #    常态耗时改由前端 `[perf]` 那一行承载, 服务端只在**异常慢**时升 WARNING)
-    with caplog.at_level(logging.DEBUG):
-        caplog.clear()
+    with capture_logs("auto_qb.webui.runtime", level=logging.DEBUG) as cap:
         t._log_cmd_timing("pause_torrent", {"wait_ms": 1.0, "exec_ms": 3.0})
-    recs = [r for r in caplog.records if "[cmd]" in r.getMessage()]
+    recs = [r for r in cap.records if "[cmd]" in r.getMessage()]
     assert recs, "快命令也要有记录(否则排查时连 DEBUG 都捞不出来)"
     assert recs[-1].levelno == logging.DEBUG, f"快命令应为 DEBUG(不占 INFO), 实际 {recs[-1].levelname}"
     # 反过来钉住: 快命令**不得**是 INFO 及以上(否则又回到刷屏)
-    with caplog.at_level(logging.INFO):
-        caplog.clear()
+    with capture_logs("auto_qb.webui.runtime", level=logging.INFO) as cap:
         t._log_cmd_timing("pause_torrent", {"wait_ms": 1.0, "exec_ms": 3.0})
-    assert not [r for r in caplog.records if "[cmd]" in r.getMessage()], "快命令不得进 INFO —— 每条命令都打会刷屏"
+    assert not [r for r in cap.records if "[cmd]" in r.getMessage()], "快命令不得进 INFO —— 每条命令都打会刷屏"
 
     # 3. 自投递命令(建索引等)频次高 -> 压到 DEBUG, 不许进常规日志
-    with caplog.at_level(logging.DEBUG):
-        caplog.clear()
+    with capture_logs("auto_qb.webui.runtime", level=logging.DEBUG) as cap:
         t._log_cmd_timing("build_search_index", {"wait_ms": 900.0, "exec_ms": 900.0})
-    recs = [r for r in caplog.records if "[cmd]" in r.getMessage()]
+    recs = [r for r in cap.records if "[cmd]" in r.getMessage()]
     assert recs and recs[-1].levelno == logging.DEBUG, "自投递命令会刷屏, 必须压到 DEBUG"
 
     assert CMD_SLOW_MS > 0
@@ -930,7 +927,7 @@ def test_optimistic_rollback_and_settle_use_truth_not_stale_prev():
         "_snapshotTruth 应顺带让 op.prev 保鲜(prev 的语义 = 最后已知服务端真值)"
 
 
-def test_cmd_trackers_log_sanitized(caplog):
+def test_cmd_trackers_log_sanitized():
     """tracker 移除的日志只写脱敏主地址, 不含凭据全文(issue 26-09-21-1408; 编辑功能已下线)
 
     S3(plan 26-10-07-0055)后入参是 mask 值: 日志行 sanitize_tracker_url(mask) 仍是主地址
@@ -952,10 +949,9 @@ def test_cmd_trackers_log_sanitized(caplog):
     m = _Cmds()
     secret = "https://pt.example.com/announce?passkey=SUPERSECRET123"
     m.api.trackers_map["HA"] = [{"url": secret, "status": 2}]
-    caplog.set_level(logging.INFO, logger="auto_qb.webui.commands")
-    caplog.clear()
-    m._cmd_remove_tracker(hash="HA", url=mask_tracker_url(secret))
-    text = "\n".join(r.getMessage() for r in caplog.records if r.name == "auto_qb.webui.commands")
+    with capture_logs("auto_qb.webui.commands", level=logging.INFO) as cap:
+        m._cmd_remove_tracker(hash="HA", url=mask_tracker_url(secret))
+    text = "\n".join(r.getMessage() for r in cap.records if r.name == "auto_qb.webui.commands")
     assert "SUPERSECRET123" not in text, "passkey 全文进了日志"
     assert "passkey" not in text, "query 整段都应丢弃, 不该残留参数名"
     assert "pt.example.com" in text, "主地址要保留(否则没法排查是哪个站)"

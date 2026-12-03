@@ -1,8 +1,10 @@
 """pytest 全局夹具: 测试期禁止**真实系统副作用**。
 
-覆盖四件事, 都是会话级 autouse 夹具 —— 拦在"真实副作用入口"之前:
+覆盖五类 autouse 夹具(前四类会话级) —— 拦在"真实副作用入口"之前:
 1. 系统通知: 通知器进程不启动; 2. AUMID 注册表键: 不落盘; 3. 全程记账: 越界副作用直接让本次运行失败;
-4. HR 实例注册表: 不写用户真实 app-data(测试的 `data_dir` 每例唯一 ⇒ 不隔离就是每例一条死条目)。
+4. HR 实例注册表: 不写用户真实 app-data(测试的 `data_dir` 每例唯一 ⇒ 不隔离就是每例一条死条目);
+5. 全局流量监视器只读探活: 不连真实 GTM 控制面。
+另外在 collection 期机械禁 `caplog` 签名与裸 `getLogger(...).addHandler(...)`(见 pytest_collection_modifyitems)。
 
 ## 1. 真实系统通知 (2026-09-18 实测)
 
@@ -83,11 +85,25 @@ win32 = PowerShell 调 WinRT toast / linux = `notify-send` / darwin = `osascript
 自行再 `monkeypatch.setattr` 覆盖本夹具。
 
 **不拦什么**: 回环 HTTP 仍在 `sidefx` 放行面内(真需要连本机假服务时照旧); 本夹具只钉 GTM 取数这一个入口。
+
+## 6. 日志采集的 collection 禁令 (2026-12-03, 计划 26-12-03-1310 S2)
+
+**背景**: caplog 依赖 root 传播, 而 `setup_logging` 清 root handlers / root 出厂 level=WARNING /
+xdist 邻居改全局日志状态三层伤害面叠加, 日志断言会偶发落空或恒空(坑档复发 3 次)。
+统一出口 `helpers.capture_logs` 直挂模块 logger 并显式设级, 已全量迁移完毕。
+
+**处置**: collection 期扫每个用例的签名与源码, 发现 `caplog` 参数或裸
+`getLogger(...).addHandler(...)` 即让收集失败 —— 只查静态形态, 不碰 logging 状态;
+白名单单点 = `test_logging.py::test_capture_logs_survives_qbmanager_setup_logging`
+(它是坑存在性的对照守阵, 故意保留 caplog)。既有 `lg = getLogger(...); lg.addHandler(...)`
+那些模块 logger 自建捕获器是另一语义, 不在本禁令内。
 """
+import inspect
 import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -154,6 +170,51 @@ def pytest_configure(config):
     if getattr(plugin.options, "cov_fail_under", 0):
         return  # 命令行已显式给了非零阈值 —— 让路
     plugin.options.cov_fail_under = COVERAGE_FLOOR_WIN if sys.platform == "win32" else COVERAGE_FLOOR_OTHER
+
+
+# 日志采集的 collection 禁令(计划 26-12-03-1310 §04 S2): 单点白名单 + 静态形态正则。
+# 路径相对 tests/unit, 保证从仓库根跑全量或从子目录定向跑时 nodeid 形态一致。
+_LOG_CAPTURE_ALLOWLIST = frozenset({"test_logging.py::test_capture_logs_survives_qbmanager_setup_logging"})
+_RAW_LOGGER_HANDLER = re.compile(r"getLogger\s*\([^)]*\)\s*\.\s*addHandler\s*\(", re.S)
+
+
+def pytest_collection_modifyitems(items):
+    """collection 期禁 `caplog` 签名与裸 `getLogger(...).addHandler(...)`, 不改 logging 状态。
+
+    只扫 tests/unit 下的用例(本 conftest 对全量收集的每个 item 都会被调用); 对照守阵
+    `test_capture_logs_survives_qbmanager_setup_logging` 是唯一白名单 —— 它靠 caplog 恒空
+    证明"别用 caplog"的前提仍成立。既有模块 logger 自建捕获器写成两行
+    (`lg = getLogger(...); lg.addHandler(...)`), 不命中本正则, 语义已安全。
+    """
+    unit_root = Path(__file__).resolve().parent
+    violations = []
+    for item in items:
+        path = Path(str(getattr(item, "path", None) or item.fspath)).resolve()
+        if unit_root not in path.parents:
+            continue
+        name = getattr(item, "originalname", item.name)
+        rel = path.relative_to(unit_root).as_posix()
+        if f"{rel}::{name}" in _LOG_CAPTURE_ALLOWLIST:
+            continue
+        obj = getattr(item, "obj", None)
+        if obj is None:
+            continue
+        try:
+            params = inspect.signature(obj).parameters
+        except (TypeError, ValueError):
+            params = ()
+        if "caplog" in params:
+            violations.append(f"{rel}::{name}: 签名含 caplog(改用 helpers.capture_logs)")
+        try:
+            src = inspect.getsource(obj)
+        except (OSError, TypeError):
+            src = ""
+        if _RAW_LOGGER_HANDLER.search(src):
+            violations.append(f"{rel}::{name}: 源码含 getLogger(...).addHandler(...)(改用 helpers.capture_logs)")
+    if violations:
+        # 用 UsageError 而非 pytest.fail: collection hook 里 fail 会被 pluggy 当 INTERNALERROR,
+        # 看不出是守阵拦下的; UsageError 是干净的 ERROR 行 + 非零退出码, 且不会跑任何用例。
+        raise pytest.UsageError("日志采集机械禁令: 发现 " + str(len(violations)) + " 处违例:\n  " + "\n  ".join(violations))
 
 
 def _is_notifier_cmd(cmd) -> bool:

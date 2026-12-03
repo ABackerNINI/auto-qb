@@ -42,6 +42,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers import capture_logs
 from webui_helpers import STATIC_ROOT, _iter_api_routes
 
 # 等价形态常量单点(2026-10-16): 请求头名 / 旧查询串传参名字面量不直接连写赋值符 ——
@@ -51,7 +52,7 @@ _AUTH_HEADER = "Authorization"
 _LEGACY_QS_PARAM = "token"
 
 
-def test_api_requires_token(web_env, caplog):
+def test_api_requires_token(web_env):
     """无/畸形/错密钥访问 /api/* -> 401
 
     缺省/畸形凭证(无头、裸 Bearer、错 scheme)静默 401 不记 WARNING(历史误报: 前端空 token
@@ -66,22 +67,24 @@ def test_api_requires_token(web_env, caplog):
         "Bearer ",  # scheme 后仅空白(未经 OWS 裁剪的原始形态)
         "Token xyz",  # 错 scheme
     )
-    caplog.set_level(logging.WARNING, logger=web_logger)
-    for header in malformed:
-        caplog.clear()
-        kwargs = {} if header is None else {"headers": {_AUTH_HEADER: header}}
-        assert client.get("/api/status", **kwargs).status_code == 401
-        assert not [r for r in caplog.records if r.name == web_logger and r.levelno >= logging.WARNING
-                   ], (f"畸形凭证 {header!r} 不应记 WARNING")
-    # 携带了但错误的密钥: 401 + 恰好一条不含密钥内容的 WARNING
-    caplog.clear()
-    assert client.get("/api/status", headers={_AUTH_HEADER: "Bearer wrong"}).status_code == 401
-    warns = [r for r in caplog.records if r.name == web_logger and r.levelno == logging.WARNING]
-    assert len(warns) == 1
-    assert mgr.web.token not in warns[0].getMessage()
-    assert mgr.web.token[:8] not in warns[0].getMessage()
-    # 正确密钥放行
-    assert client.get("/api/status", headers={_AUTH_HEADER: f"Bearer {mgr.web.token}"}).status_code == 200
+    with capture_logs(web_logger, level=logging.WARNING) as cap:
+        for header in malformed:
+            cap.records.clear()
+            cap.messages.clear()
+            kwargs = {} if header is None else {"headers": {_AUTH_HEADER: header}}
+            assert client.get("/api/status", **kwargs).status_code == 401
+            assert not [r for r in cap.records if r.name == web_logger and r.levelno >= logging.WARNING
+                       ], (f"畸形凭证 {header!r} 不应记 WARNING")
+        # 携带了但错误的密钥: 401 + 恰好一条不含密钥内容的 WARNING
+        cap.records.clear()
+        cap.messages.clear()
+        assert client.get("/api/status", headers={_AUTH_HEADER: "Bearer wrong"}).status_code == 401
+        warns = [r for r in cap.records if r.name == web_logger and r.levelno == logging.WARNING]
+        assert len(warns) == 1
+        assert mgr.web.token not in warns[0].getMessage()
+        assert mgr.web.token[:8] not in warns[0].getMessage()
+        # 正确密钥放行
+        assert client.get("/api/status", headers={_AUTH_HEADER: f"Bearer {mgr.web.token}"}).status_code == 200
 
 
 def test_non_ascii_token_encodes_both_sides(web_env):
@@ -170,7 +173,7 @@ def test_config_public_endpoint_no_auth(web_env):
 
 
 @pytest.mark.parametrize("web_env", [{"client_addr": ("127.0.0.1", 50000)}], indirect=True)
-def test_skip_local_verify_loopback_bypass(web_env, caplog):
+def test_skip_local_verify_loopback_bypass(web_env):
     """web.skip_local_verify=true 时: 本机(loopback)连接免密钥放行, 直接进入
 
     默认 false(保守): 本机连接仍强制鉴权; 开启后仅 loopback 放行 —— 对外/远端连接
@@ -190,22 +193,26 @@ def test_skip_local_verify_loopback_bypass(web_env, caplog):
     host_hdr = {"Host": "127.0.0.1:8080"}
     remote = TestClient(loopback.app, client=("192.168.1.50", 50000))
 
-    caplog.set_level(logging.INFO, logger="auto_qb.web")
-    caplog.clear()
-    # 本机: 无密钥/错密钥均放行(直接进入)
-    assert loopback.get("/api/status", headers=host_hdr).status_code == 200
-    infos = [r for r in caplog.records if r.name == "auto_qb.web" and r.levelno == logging.INFO]
-    assert infos and "skip_local_verify" in infos[-1].getMessage()
-    assert not [r for r in caplog.records if r.name == "auto_qb.web" and r.levelno >= logging.WARNING], \
-        "免鉴权是显式配置而非异常: 不得记 WARNING 及以上(否则经 notify 推送扰民)"
-    # 只记一次: 其余免密钥请求不再刷日志
-    caplog.clear()
-    assert loopback.get("/api/status", headers=host_hdr).status_code == 200
-    assert loopback.get("/api/status", headers={**host_hdr, _AUTH_HEADER: "Bearer wrong"}).status_code == 200
-    assert not [r for r in caplog.records if r.name == "auto_qb.web" and "skip_local_verify" in r.getMessage()]
-    # 对外/远端连接: 仍强制鉴权(Host 头合法 —— 白名单不关心对端地址; 凭证面语义不变)
-    assert remote.get("/api/status", headers=host_hdr).status_code == 401
-    assert remote.get("/api/status", headers={**host_hdr, _AUTH_HEADER: f"Bearer {mgr.web.token}"}).status_code == 200
+    with capture_logs("auto_qb.web", level=logging.INFO) as cap:
+        # 本机: 无密钥/错密钥均放行(直接进入)
+        assert loopback.get("/api/status", headers=host_hdr).status_code == 200
+        infos = [r for r in cap.records if r.name == "auto_qb.web" and r.levelno == logging.INFO]
+        assert infos and "skip_local_verify" in infos[-1].getMessage()
+        assert not [r for r in cap.records if r.name == "auto_qb.web" and r.levelno >= logging.WARNING], \
+            "免鉴权是显式配置而非异常: 不得记 WARNING 及以上(否则经 notify 推送扰民)"
+        # 只记一次: 其余免密钥请求不再刷日志
+        cap.records.clear()
+        cap.messages.clear()
+        assert loopback.get("/api/status", headers=host_hdr).status_code == 200
+        assert loopback.get("/api/status", headers={**host_hdr, _AUTH_HEADER: "Bearer wrong"}).status_code == 200
+        assert not [r for r in cap.records if r.name == "auto_qb.web" and "skip_local_verify" in r.getMessage()]
+        # 对外/远端连接: 仍强制鉴权(Host 头合法 —— 白名单不关心对端地址; 凭证面语义不变)
+        assert remote.get("/api/status", headers=host_hdr).status_code == 401
+        assert remote.get(
+            "/api/status", headers={
+                **host_hdr, _AUTH_HEADER: f"Bearer {mgr.web.token}"
+            }
+        ).status_code == 200
 
 
 @pytest.mark.parametrize("web_env", [{"client_addr": ("127.0.0.2", 50000)}], indirect=True)
@@ -240,7 +247,7 @@ def test_skip_local_verify_loopback_127_subnet(web_env):
 
 
 @pytest.mark.parametrize("web_env", [{"client_addr": ("127.0.0.1", 50000)}], indirect=True)
-def test_skip_local_verify_cross_site_guard_host_whitelist(web_env, caplog):
+def test_skip_local_verify_cross_site_guard_host_whitelist(web_env):
     """skip_local_verify 开启时 Host 白名单(DNS rebinding 防护, issue 26-09-21-1408)
 
     attacker.com 指向本机时浏览器带来的 Host 头是外部域名 —— 不在白名单一律 **403 明确
@@ -251,13 +258,13 @@ def test_skip_local_verify_cross_site_guard_host_whitelist(web_env, caplog):
     """
     mgr, client = web_env
     mgr.config.web.skip_local_verify = True
-    caplog.set_level(logging.WARNING, logger="auto_qb.web")
-    # 外部域名(rebinding 面): API 与静态页一律 403, 不静默(WARNING 留痕)
-    assert client.get("/api/status", headers={"Host": "attacker.com"}).status_code == 403
-    assert client.get("/", headers={"Host": "attacker.com:8080"}).status_code == 403
-    warns = [r for r in caplog.records if r.name == "auto_qb.web" and r.levelno == logging.WARNING]
-    assert warns and "Host" in warns[0].getMessage()
-    assert mgr.web.token not in warns[0].getMessage(), "拒绝日志不得含密钥内容"
+    with capture_logs("auto_qb.web", level=logging.WARNING) as cap:
+        # 外部域名(rebinding 面): API 与静态页一律 403, 不静默(WARNING 留痕)
+        assert client.get("/api/status", headers={"Host": "attacker.com"}).status_code == 403
+        assert client.get("/", headers={"Host": "attacker.com:8080"}).status_code == 403
+        warns = [r for r in cap.records if r.name == "auto_qb.web" and r.levelno == logging.WARNING]
+        assert warns and "Host" in warns[0].getMessage()
+        assert mgr.web.token not in warns[0].getMessage(), "拒绝日志不得含密钥内容"
     # 合法变体放行: host:port / 裸 host / [::1]:port 全形态 + *.localhost 子域(2026-10-16)
     for host in (
         "127.0.0.1:8080", "localhost:8080", "[::1]:8080", "127.0.0.1", "localhost", "api.localhost:8080", "qb.localhost"
@@ -356,40 +363,41 @@ def test_skip_local_verify_cross_site_guard_credentials_bypass(web_env):
     assert remote.get("/api/status", headers=bad).status_code == 401
 
 
-def test_cross_site_host_rejection_contract(caplog):
+def test_cross_site_host_rejection_contract():
     """缺 Host / attacker.com: 直调跨站闸, 403 detail 与单条 WARNING 逐字钉死"""
     from fastapi import HTTPException
 
     from auto_qb.webui.server.auth import _reject_cross_site
 
-    caplog.set_level(logging.WARNING, logger="auto_qb.web")
-    for host in (None, "attacker.com"):
-        caplog.clear()
-        request = _auth_request(host=host, include_host=host is not None)
-        with pytest.raises(HTTPException) as ei:
-            _reject_cross_site(request, "127.0.0.1")
-        assert ei.value.status_code == 403
-        assert ei.value.detail == "host not allowed (cross-site protection)"
-        warns = [r for r in caplog.records if r.name == "auto_qb.web" and r.levelno == logging.WARNING]
-        assert len(warns) == 1
-        assert warns[0].getMessage() == f"WEB 跨站防护拒绝(Host 不在白名单): {host or ''}"
+    with capture_logs("auto_qb.web", level=logging.WARNING) as cap:
+        for host in (None, "attacker.com"):
+            cap.records.clear()
+            cap.messages.clear()
+            request = _auth_request(host=host, include_host=host is not None)
+            with pytest.raises(HTTPException) as ei:
+                _reject_cross_site(request, "127.0.0.1")
+            assert ei.value.status_code == 403
+            assert ei.value.detail == "host not allowed (cross-site protection)"
+            warns = [r for r in cap.records if r.name == "auto_qb.web" and r.levelno == logging.WARNING]
+            assert len(warns) == 1
+            assert warns[0].getMessage() == f"WEB 跨站防护拒绝(Host 不在白名单): {host or ''}"
 
 
-def test_cross_site_origin_rejection_contract(caplog):
+def test_cross_site_origin_rejection_contract():
     """合法 Host + POST + 跨站 Origin: 直调跨站闸, 403 detail 与生产日志层脱敏后的单条 WARNING 逐字钉死"""
     from fastapi import HTTPException
 
     from auto_qb.webui.server.auth import _reject_cross_site
 
-    caplog.set_level(logging.WARNING, logger="auto_qb.web")
-    request = _auth_request(method="POST", origin="http://evil.com")
-    with pytest.raises(HTTPException) as ei:
-        _reject_cross_site(request, "127.0.0.1")
-    assert ei.value.status_code == 403
-    assert ei.value.detail == "origin not allowed (cross-site protection)"
-    warns = [r for r in caplog.records if r.name == "auto_qb.web" and r.levelno == logging.WARNING]
-    assert len(warns) == 1
-    assert warns[0].getMessage() == "WEB 跨站防护拒绝(Origin 跨站): http:??evil.com"
+    with capture_logs("auto_qb.web", level=logging.WARNING) as cap:
+        request = _auth_request(method="POST", origin="http://evil.com")
+        with pytest.raises(HTTPException) as ei:
+            _reject_cross_site(request, "127.0.0.1")
+        assert ei.value.status_code == 403
+        assert ei.value.detail == "origin not allowed (cross-site protection)"
+        warns = [r for r in cap.records if r.name == "auto_qb.web" and r.levelno == logging.WARNING]
+        assert len(warns) == 1
+        assert warns[0].getMessage() == "WEB 跨站防护拒绝(Origin 跨站): http:??evil.com"
 
 
 @pytest.mark.parametrize("web_env", [{"client_addr": ("127.0.0.1", 50000)}], indirect=True)
@@ -457,7 +465,7 @@ def test_require_token_missing_client_fails_closed(web_env):
     assert captured.detail == "invalid token"
 
 
-def test_require_token_invalid_token_detail_contract(web_env, caplog):
+def test_require_token_invalid_token_detail_contract(web_env):
     """远端 + skip=false: 空/畸形/错 token 的 401 detail 与 WARNING 逐字契约"""
     from fastapi import HTTPException
 
@@ -468,28 +476,29 @@ def test_require_token_invalid_token_detail_contract(web_env, caplog):
     require_token = make_require_token(mgr)
     request = _auth_request(path="/api/status", client=("203.0.113.9", 50000))
     web_logger = "auto_qb.web"
-    caplog.set_level(logging.WARNING, logger=web_logger)
+    with capture_logs(web_logger, level=logging.WARNING) as cap:
+        for authorization in ("", "Token xyz", "Bearer", "Bearer "):
+            cap.records.clear()
+            cap.messages.clear()
+            with pytest.raises(HTTPException) as ei:
+                require_token(request, authorization)
+            assert ei.value.status_code == 401, authorization
+            assert ei.value.detail == "invalid token", authorization
+            warns = [r for r in cap.records if r.name == web_logger and r.levelno == logging.WARNING]
+            assert warns == [], f"畸形/空 token {authorization!r} 不应记 WARNING"
 
-    for authorization in ("", "Token xyz", "Bearer", "Bearer "):
-        caplog.clear()
+        cap.records.clear()
+        cap.messages.clear()
         with pytest.raises(HTTPException) as ei:
-            require_token(request, authorization)
-        assert ei.value.status_code == 401, authorization
-        assert ei.value.detail == "invalid token", authorization
-        warns = [r for r in caplog.records if r.name == web_logger and r.levelno == logging.WARNING]
-        assert warns == [], f"畸形/空 token {authorization!r} 不应记 WARNING"
-
-    caplog.clear()
-    with pytest.raises(HTTPException) as ei:
-        require_token(request, "Bearer wrong")
-    assert ei.value.status_code == 401
-    assert ei.value.detail == "invalid token"
-    warns = [r for r in caplog.records if r.name == web_logger and r.levelno == logging.WARNING]
-    assert len(warns) == 1
-    assert warns[0].getMessage() == "WEB 鉴权失败: 密钥不匹配"
+            require_token(request, "Bearer wrong")
+        assert ei.value.status_code == 401
+        assert ei.value.detail == "invalid token"
+        warns = [r for r in cap.records if r.name == web_logger and r.levelno == logging.WARNING]
+        assert len(warns) == 1
+        assert warns[0].getMessage() == "WEB 鉴权失败: 密钥不匹配"
 
 
-def test_skip_local_verify_info_contract_once_after_bearer(web_env, caplog):
+def test_skip_local_verify_info_contract_once_after_bearer(web_env):
     """新 factory 的 skip-local INFO: 正确 Bearer 不记, 首次无凭证恰一条, 后续不新增"""
     from auto_qb.webui.server.auth import make_require_token
 
@@ -498,22 +507,21 @@ def test_skip_local_verify_info_contract_once_after_bearer(web_env, caplog):
     require_token = make_require_token(mgr)
     request = _auth_request(path="/api/status", client=("127.0.0.1", 50000), host="127.0.0.1:8080")
     web_logger = "auto_qb.web"
-    caplog.set_level(logging.INFO, logger=web_logger)
+    with capture_logs(web_logger, level=logging.INFO) as cap:
+        assert require_token(request, f"Bearer {mgr.web.token}") is None
+        infos = [r for r in cap.records if r.name == web_logger and r.levelno == logging.INFO]
+        assert infos == [], "正确 Bearer 已显式携带凭证, 不应记 skip-local INFO"
 
-    caplog.clear()
-    assert require_token(request, f"Bearer {mgr.web.token}") is None
-    infos = [r for r in caplog.records if r.name == web_logger and r.levelno == logging.INFO]
-    assert infos == [], "正确 Bearer 已显式携带凭证, 不应记 skip-local INFO"
+        cap.records.clear()
+        cap.messages.clear()
+        assert require_token(request, "") is None
+        infos = [r for r in cap.records if r.name == web_logger and r.levelno == logging.INFO]
+        assert len(infos) == 1
+        assert infos[0].getMessage() == "WEB 跳过本地验证: 本机连接免密钥放行(web.skip_local_verify=true)"
 
-    caplog.clear()
-    assert require_token(request, "") is None
-    infos = [r for r in caplog.records if r.name == web_logger and r.levelno == logging.INFO]
-    assert len(infos) == 1
-    assert infos[0].getMessage() == "WEB 跳过本地验证: 本机连接免密钥放行(web.skip_local_verify=true)"
-
-    assert require_token(request, "") is None
-    infos = [r for r in caplog.records if r.name == web_logger and r.levelno == logging.INFO]
-    assert len(infos) == 1, "同一 factory 的 skip-local INFO 只能记一次"
+        assert require_token(request, "") is None
+        infos = [r for r in cap.records if r.name == web_logger and r.levelno == logging.INFO]
+        assert len(infos) == 1, "同一 factory 的 skip-local INFO 只能记一次"
 
 
 @pytest.mark.parametrize("web_env", [{"client_addr": ("127.0.0.1", 50000)}], indirect=True)
@@ -597,7 +605,7 @@ def test_allowed_hostnames_normalizes_configured_host():
     assert "xhostx" in xhost and "host" not in xhost
 
 
-def test_log_reject_sanitization_and_truncation_contract(caplog):
+def test_log_reject_sanitization_and_truncation_contract():
     """拒绝日志逐字钉死: 显式字符契约表、单条 WARNING、危险字符逐个变 ?、值截 100 字符"""
     from auto_qb.webui.server.auth import _log_reject
 
@@ -642,23 +650,25 @@ def test_log_reject_sanitization_and_truncation_contract(caplog):
     ]
     cases.extend(punctuation_expected.items())
 
-    caplog.set_level(logging.WARNING, logger="auto_qb.web")
-    for value, expected in cases:
-        caplog.clear()
-        _log_reject("字符契约", value)
-        assert len(caplog.records) == 1
-        record = caplog.records[0]
+    with capture_logs("auto_qb.web", level=logging.WARNING) as cap:
+        for value, expected in cases:
+            cap.records.clear()
+            cap.messages.clear()
+            _log_reject("字符契约", value)
+            assert len(cap.records) == 1
+            record = cap.records[0]
+            assert record.name == "auto_qb.web"
+            assert record.levelno == logging.WARNING
+            assert record.getMessage() == f"WEB 跨站防护拒绝(字符契约): {expected}"
+
+        cap.records.clear()
+        cap.messages.clear()
+        _log_reject("截断", "x" * 150)
+        assert len(cap.records) == 1
+        record = cap.records[0]
         assert record.name == "auto_qb.web"
         assert record.levelno == logging.WARNING
-        assert record.getMessage() == f"WEB 跨站防护拒绝(字符契约): {expected}"
-
-    caplog.clear()
-    _log_reject("截断", "x" * 150)
-    assert len(caplog.records) == 1
-    record = caplog.records[0]
-    assert record.name == "auto_qb.web"
-    assert record.levelno == logging.WARNING
-    assert record.getMessage() == "WEB 跨站防护拒绝(截断): " + "x" * 100
+        assert record.getMessage() == "WEB 跨站防护拒绝(截断): " + "x" * 100
 
 
 def test_auth_default_port_host_matrix():

@@ -221,47 +221,47 @@ def test_prune_deletes_only_over_window_day_files(tmp_path):
     assert os.path.exists(os.path.join(str(tmp_path), "qb-traffic-v4", "acc.dat"))  # 根级不碰
 
 
-def test_prune_oserror_skip_warn_throttle_and_recover(tmp_path, monkeypatch, caplog):
+def test_prune_oserror_skip_warn_throttle_and_recover(tmp_path, monkeypatch):
     """OSError/PermissionError 跳过该文件下轮重试(R4); 告警节流同系列恢复前只一次
     (_agg_warned 先例): 连续失败只一条, 恢复(成功删除)后再失败重新告警一次"""
-    caplog.set_level(logging.WARNING)
-    _mk_day(tmp_path, KEY_T, "2026-11-16")  # 超窗
-    _mk_day(tmp_path, KEY_T, FLOOR_24H)  # 边界日(不参与删除)
-    real_remove = os.remove  # 打桩前捕获真函数(桩内放行走真 remove)
-    state = {"locked": True}
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
+        _mk_day(tmp_path, KEY_T, "2026-11-16")  # 超窗
+        _mk_day(tmp_path, KEY_T, FLOOR_24H)  # 边界日(不参与删除)
+        real_remove = os.remove  # 打桩前捕获真函数(桩内放行走真 remove)
+        state = {"locked": True}
 
-    def _stub(path):
-        if state["locked"]:
-            raise PermissionError(13, "locked")
-        real_remove(path)
+        def _stub(path):
+            if state["locked"]:
+                raise PermissionError(13, "locked")
+            real_remove(path)
 
-    monkeypatch.setattr("auto_qb.core.traffic_store.os.remove", _stub)
-    st = TrafficV4Store(str(tmp_path))
-    assert st.prune_raw_window_days(NOON, 86400.0) == (0, 1)  # 跳过下轮重试
-    assert _exists(tmp_path, KEY_T, "2026-11-16")
-    warns = [r for r in caplog.records if "删除失败" in r.getMessage()]
-    assert len(warns) == 1
-    assert st.prune_raw_window_days(NOON, 86400.0) == (0, 1)  # 二轮仍失败
-    assert len([r for r in caplog.records if "删除失败" in r.getMessage()]) == 1  # 节流: 不再告警
-    state["locked"] = False
-    assert st.prune_raw_window_days(NOON, 86400.0) == (1, 0)  # 恢复: 删除成功
-    assert not _exists(tmp_path, KEY_T, "2026-11-16") and _exists(tmp_path, KEY_T, FLOOR_24H)
-    _mk_day(tmp_path, KEY_T, "2026-11-16")
-    state["locked"] = True
-    assert st.prune_raw_window_days(NOON, 86400.0) == (0, 1)  # 恢复后再失败
-    assert len([r for r in caplog.records if "删除失败" in r.getMessage()]) == 2  # 重新告警一次
+        monkeypatch.setattr("auto_qb.core.traffic_store.os.remove", _stub)
+        st = TrafficV4Store(str(tmp_path))
+        assert st.prune_raw_window_days(NOON, 86400.0) == (0, 1)  # 跳过下轮重试
+        assert _exists(tmp_path, KEY_T, "2026-11-16")
+        warns = [r for r in cap.records if "删除失败" in r.getMessage()]
+        assert len(warns) == 1
+        assert st.prune_raw_window_days(NOON, 86400.0) == (0, 1)  # 二轮仍失败
+        assert len([r for r in cap.records if "删除失败" in r.getMessage()]) == 1  # 节流: 不再告警
+        state["locked"] = False
+        assert st.prune_raw_window_days(NOON, 86400.0) == (1, 0)  # 恢复: 删除成功
+        assert not _exists(tmp_path, KEY_T, "2026-11-16") and _exists(tmp_path, KEY_T, FLOOR_24H)
+        _mk_day(tmp_path, KEY_T, "2026-11-16")
+        state["locked"] = True
+        assert st.prune_raw_window_days(NOON, 86400.0) == (0, 1)  # 恢复后再失败
+        assert len([r for r in cap.records if "删除失败" in r.getMessage()]) == 2  # 重新告警一次
 
 
-def test_prune_filenotfound_counts_as_deleted(tmp_path, monkeypatch, caplog):
+def test_prune_filenotfound_counts_as_deleted(tmp_path, monkeypatch):
     """FileNotFoundError(并发双闸窄角重复删/evict 已删)计入删除(目标态达成, 幂等)且零告警"""
-    caplog.set_level(logging.WARNING)
-    _mk_day(tmp_path, KEY_T, "2026-11-16")
-    monkeypatch.setattr(
-        "auto_qb.core.traffic_store.os.remove", lambda path: (_ for _ in ()).throw(FileNotFoundError(2, "gone"))
-    )
-    st = TrafficV4Store(str(tmp_path))
-    assert st.prune_raw_window_days(NOON, 86400.0) == (1, 0)
-    assert not [r for r in caplog.records if "删除失败" in r.getMessage()]
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
+        _mk_day(tmp_path, KEY_T, "2026-11-16")
+        monkeypatch.setattr(
+            "auto_qb.core.traffic_store.os.remove", lambda path: (_ for _ in ()).throw(FileNotFoundError(2, "gone"))
+        )
+        st = TrafficV4Store(str(tmp_path))
+        assert st.prune_raw_window_days(NOON, 86400.0) == (1, 0)
+        assert not [r for r in cap.records if "删除失败" in r.getMessage()]
 
 
 def test_prune_skips_vanished_series_dir(tmp_path, monkeypatch):
@@ -363,11 +363,9 @@ def test_daily_gate_once_per_day(tmp_path):
     assert calls[1] == t0 + 86400 + 3600  # gate 的 now 原样下传
 
 
-def test_spawn_failure_keeps_gate_open(tmp_path, monkeypatch, caplog):
+def test_spawn_failure_keeps_gate_open(tmp_path, monkeypatch):
     """线程启动失败: 告警返回 False 且标记不置位(未启动 = 未清理, 同日下轮可重试;
     relocate-probe 同款口径: 不收 BaseException 由调用线程面兜底)"""
-    caplog.set_level(logging.WARNING)
-
     class _BoomThread:
         def __init__(self, **kw):
             pass
@@ -402,10 +400,9 @@ def test_flush_hook_gate_and_stop_never_spawns(tmp_path):
     assert calls == [NOON + 600]
 
 
-def test_worker_end_to_end_via_fake_thread(tmp_path, monkeypatch, caplog):
+def test_worker_end_to_end_via_fake_thread(tmp_path, monkeypatch):
     """假线程同步执行钉线程名/daemon/实参 + 端到端删除面; worker 用 spawn 时刻的 now 计算
     下界(时钟已跨 2 日, 边界日仍保留); 删除计数 INFO 埋点"""
-    caplog.set_level(logging.INFO)
     for d in ("2026-11-15", FLOOR_24H, D):
         _mk_day(tmp_path, KEY_T, d)
     _mk_day(tmp_path, GLOBAL_KEY, "2026-11-15")
@@ -424,26 +421,27 @@ def test_worker_end_to_end_via_fake_thread(tmp_path, monkeypatch, caplog):
             self.target(*self.args)  # 同步执行(零真线程, 无 flaky 面)
 
     monkeypatch.setattr("auto_qb.core.modules.traffic_sample_mod.threading.Thread", _FakeThread)
-    assert mod._maybe_spawn_raw_prune(NOON) is True
-    assert started == [("traffic-raw-prune", True, (NOON, ))]
-    assert not _exists(tmp_path, KEY_T, "2026-11-15") and not _exists(tmp_path, GLOBAL_KEY, "2026-11-15")
-    assert _exists(tmp_path, KEY_T, FLOOR_24H) and _exists(tmp_path, KEY_T, D)  # 边界日/今日保留
-    assert _exists(tmp_path, GLOBAL_KEY, D)
-    assert any("raw 保留窗清理: 删除超窗天文件 2 个" in r.getMessage() for r in caplog.records)
-    n_info = len([r for r in caplog.records if "raw 保留窗清理" in r.getMessage()])
-    mod._raw_prune_worker(NOON)  # 空闲二跑(零删零跳): 静默无 INFO(黄金法则 1 幂等)
-    assert len([r for r in caplog.records if "raw 保留窗清理" in r.getMessage()]) == n_info
+    with capture_logs("auto_qb.core.modules.traffic_sample_mod", level=logging.INFO) as cap:
+        assert mod._maybe_spawn_raw_prune(NOON) is True
+        assert started == [("traffic-raw-prune", True, (NOON, ))]
+        assert not _exists(tmp_path, KEY_T, "2026-11-15") and not _exists(tmp_path, GLOBAL_KEY, "2026-11-15")
+        assert _exists(tmp_path, KEY_T, FLOOR_24H) and _exists(tmp_path, KEY_T, D)  # 边界日/今日保留
+        assert _exists(tmp_path, GLOBAL_KEY, D)
+        assert any("raw 保留窗清理: 删除超窗天文件 2 个" in r.getMessage() for r in cap.records)
+        n_info = len([r for r in cap.records if "raw 保留窗清理" in r.getMessage()])
+        mod._raw_prune_worker(NOON)  # 空闲二跑(零删零跳): 静默无 INFO(黄金法则 1 幂等)
+        assert len([r for r in cap.records if "raw 保留窗清理" in r.getMessage()]) == n_info
 
 
-def test_worker_full_catch_and_disabled_zero_touch(tmp_path, monkeypatch, caplog):
+def test_worker_full_catch_and_disabled_zero_touch(tmp_path, monkeypatch):
     """daemon 线程体全 catch(异常告警不上抛 —— 异常不带进程); 未启用时零触 store"""
-    caplog.set_level(logging.WARNING)
     mod, ctx = _make_mod(tmp_path)
     monkeypatch.setattr(
         TrafficV4Store, "prune_raw_window_days", lambda self, now, w: (_ for _ in ()).throw(RuntimeError("x"))
     )
-    mod._raw_prune_worker(NOON)  # 不上抛
-    assert any("清理线程异常" in r.getMessage() and "RuntimeError" in r.getMessage() for r in caplog.records)
+    with capture_logs("auto_qb.core.modules.traffic_sample_mod", level=logging.WARNING) as cap:
+        mod._raw_prune_worker(NOON)  # 不上抛
+        assert any("清理线程异常" in r.getMessage() and "RuntimeError" in r.getMessage() for r in cap.records)
     mod2, ctx2 = _make_mod(tmp_path, conf=QbTraffic(enabled=False))
 
     def _no_store():

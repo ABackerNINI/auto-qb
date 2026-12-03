@@ -147,6 +147,7 @@ from helpers import (
     FakeClient,
     FakeTorrent,
     active_torrent,
+    capture_logs,
     make_manager,
     seed_store,
     server_state,
@@ -755,7 +756,7 @@ def test_v4_store_evict_rmtree_failure_continues_remaining(tmp_path, monkeypatch
     assert not os.path.exists(v4_series_dir(str(tmp_path), "torrent:BBB"))  # 不阻断后续淘汰
 
 
-def test_v4_evict_and_rewrite_failure_warning_message_content(tmp_path, caplog, monkeypatch):
+def test_v4_evict_and_rewrite_failure_warning_message_content(tmp_path, monkeypatch):
     """失败告警消息内容(W4 evict_36 + wtp_46): 淘汰删除失败与裁剪重写放弃的 WARNING 须带
     语义文案与对象标识(非 None/空消息)"""
     st = TrafficV4Store(str(tmp_path))
@@ -768,12 +769,13 @@ def test_v4_evict_and_rewrite_failure_warning_message_content(tmp_path, caplog, 
         raise OSError(16, "locked")
 
     monkeypatch.setattr("auto_qb.core.traffic_store.shutil.rmtree", _boom_rmtree)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
         assert st.evict_expired_series(now, window) == []
-    evict_warns = [r.getMessage() for r in caplog.records if "淘汰删除失败" in r.getMessage()]
+    evict_warns = [r.getMessage() for r in cap.records if "淘汰删除失败" in r.getMessage()]
     assert len(evict_warns) == 1 and "AAA" in evict_warns[0]
     # 裁剪重写被占用退避耗尽: 放弃本轮告警含文案与文件名, 原文件完好
-    caplog.clear()
+    cap.records.clear()
+    cap.messages.clear()
 
     def _boom_replace(src, dst):  # 退避真实发生(S3 收敛后不桩 sleep, 3 x 0.05s)
         raise PermissionError(13, "locked")
@@ -781,8 +783,8 @@ def test_v4_evict_and_rewrite_failure_warning_message_content(tmp_path, caplog, 
     monkeypatch.setattr("auto_qb.core.traffic_store.os.replace", _boom_replace)
     target = tmp_path / "agg.dat"
     target.write_text("old\n", encoding="utf-8")
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
         assert traffic_store_module._write_text_payload(str(target), "new\n") is False
-    wtp_warns = [r.getMessage() for r in caplog.records if "放弃本轮" in r.getMessage()]
+    wtp_warns = [r.getMessage() for r in cap.records if "放弃本轮" in r.getMessage()]
     assert len(wtp_warns) == 1 and "agg.dat" in wtp_warns[0]
     assert target.read_text(encoding="utf-8") == "old\n"

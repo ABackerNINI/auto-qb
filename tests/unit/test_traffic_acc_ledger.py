@@ -46,6 +46,8 @@ import random
 
 import pytest
 
+from helpers import capture_logs
+
 from auto_qb.core import traffic_store_acc_ledger as acc_ledger_mod
 from auto_qb.core.modules.traffic_sample_common import HourFold, SeriesAgg
 from auto_qb.core.traffic_store import HEADER_LINE_V4
@@ -247,12 +249,12 @@ def test_acc_ledger_last_wins(tmp_path):
 # ---------- 回退矩阵 ----------
 
 
-def test_acc_ledger_read_missing_and_empty(tmp_path, caplog):
+def test_acc_ledger_read_missing_and_empty(tmp_path):
     data_dir = str(tmp_path)
-    with caplog.at_level(logging.INFO, logger=_LEDGER_LOGGER):
+    with capture_logs(_LEDGER_LOGGER, level=logging.INFO) as cap:
         res = read_acc_ledger(data_dir)
     assert res.header_ok is False and res.snapshots == {} and res.bad_lines == 0
-    assert any("账本缺失" in r.message for r in caplog.records)  # 升级首启常态留痕
+    assert any("账本缺失" in r.getMessage() for r in cap.records)  # 升级首启常态留痕
     _write_raw(v4_acc_ledger_path(data_dir), "")  # 空文件同判
     res = read_acc_ledger(data_dir)
     assert res.header_ok is False and res.snapshots == {}
@@ -471,30 +473,32 @@ def test_acc_ledger_state_field_parity_static():
     assert os.path.dirname(v4_acc_ledger_path("d")) == v4_root_dir("d")
 
 
-def test_acc_ledger_read_logging_honest(tmp_path, caplog):
+def test_acc_ledger_read_logging_honest(tmp_path):
     data_dir = str(tmp_path)
     path = v4_acc_ledger_path(data_dir)
-    with caplog.at_level(logging.DEBUG, logger=_LEDGER_LOGGER):
-        caplog.clear()
+    with capture_logs(_LEDGER_LOGGER, level=logging.DEBUG) as cap:
         read_acc_ledger(data_dir)  # 缺失 -> INFO
-        assert any(r.levelno == logging.INFO and "账本缺失" in r.message for r in caplog.records)
-        caplog.clear()
+        assert any(r.levelno == logging.INFO and "账本缺失" in r.getMessage() for r in cap.records)
+        cap.records.clear()
+        cap.messages.clear()
         _write_raw(path, "# auto-qb qb-traffic-acc v2\nA,global,1\n")
         read_acc_ledger(data_dir)  # 门闩失守 -> INFO
-        assert any(r.levelno == logging.INFO and "门闩失守" in r.message for r in caplog.records)
-        caplog.clear()
+        assert any(r.levelno == logging.INFO and "门闩失守" in r.getMessage() for r in cap.records)
+        cap.records.clear()
+        cap.messages.clear()
         good = format_acc_row(_snap("global", 100.0))
         _write_raw(path, ACC_LEDGER_HEADER_V1 + "\nA,global,badfloat\n" + good + "\n")
         read_acc_ledger(data_dir)  # 非撕裂坏行 -> INFO
-        assert any(r.levelno == logging.INFO and "损坏行" in r.message for r in caplog.records)
-        caplog.clear()
+        assert any(r.levelno == logging.INFO and "损坏行" in r.getMessage() for r in cap.records)
+        cap.records.clear()
+        cap.messages.clear()
         _write_raw(path, ACC_LEDGER_HEADER_V1 + "\n" + good + "\nA,global,17")  # 纯撕裂尾
         read_acc_ledger(data_dir)  # 撕裂尾只 DEBUG(不产坏行 INFO 噪音)
-        assert any(r.levelno == logging.DEBUG and "撕裂尾" in r.message for r in caplog.records)
-        assert not any(r.levelno == logging.INFO and "损坏行" in r.message for r in caplog.records)
+        assert any(r.levelno == logging.DEBUG and "撕裂尾" in r.getMessage() for r in cap.records)
+        assert not any(r.levelno == logging.INFO and "损坏行" in r.getMessage() for r in cap.records)
 
 
-def test_acc_ledger_parse_defensive_branches_and_compact_bad_line_log(tmp_path, monkeypatch, caplog):
+def test_acc_ledger_parse_defensive_branches_and_compact_bad_line_log(tmp_path, monkeypatch):
     """解析/压实防御分支定向钉面(P2b 覆盖率闸回补 —— 本批新增代码吃掉闸门余量后对既有
     防御分支补测, 详见交付报告): 非有限浮点列 / cov_s 下限 / epoch 空列段带行(解析侧) /
     未知行型 / 压实折叠损坏行的 INFO 留痕。"""
@@ -526,7 +530,7 @@ def test_acc_ledger_parse_defensive_branches_and_compact_bad_line_log(tmp_path, 
     with open(v4_acc_ledger_path(data_dir), "a", encoding="utf-8", newline="\n") as f:
         f.write("A,global,notafloat,1,2\n")  # 损坏行
     monkeypatch.setattr(acc_ledger_mod, "ACC_LEDGER_COMPACT_BYTES", 10)
-    with caplog.at_level(logging.INFO, logger=_LEDGER_LOGGER):
+    with capture_logs(_LEDGER_LOGGER, level=logging.INFO) as cap:
         assert compact_acc_ledger(data_dir) is True
-    assert any("压实折叠损坏" in r.message for r in caplog.records)
+    assert any("压实折叠损坏" in r.getMessage() for r in cap.records)
     assert read_acc_ledger(data_dir).snapshots["global"].cursor == 100.0  # last-wins 折叠后内容等价

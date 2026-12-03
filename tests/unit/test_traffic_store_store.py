@@ -138,6 +138,7 @@ from helpers import (
     FakeClient,
     FakeTorrent,
     active_torrent,
+    capture_logs,
     make_manager,
     seed_store,
     server_state,
@@ -425,7 +426,7 @@ def test_v4_store_trim_agg_hours_replace_locked(tmp_path, monkeypatch):
     assert st.read_agg(key).hours == ()
 
 
-def test_v4_store_read_day_open_segment_b1(tmp_path, caplog):
+def test_v4_store_read_day_open_segment_b1(tmp_path):
     """B1 开放段读取(read_day_open_segment, plan 26-11-21-1546 S1): 字节级块定位后只
     解析开放段 —— 段块与整文件解析 blocks[j-1:] 逐位相等(V4Block dataclass 等值, 段
     解析状态机在有效块头切点与整文件解析等价); 全封口文件只解析末块(tail 接力上下文,
@@ -476,20 +477,19 @@ def test_v4_store_read_day_open_segment_b1(tmp_path, caplog):
     bad_date = "2026-06-05"
     with open(st.series_day_path(key, bad_date), "w", encoding="utf-8", newline="\n") as f:
         f.write("# auto-qb qb-traffic v3\nkey,global\nB,1000,30\nr,1,1,0,0\n")
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
         seg_bad = st.read_day_open_segment(key, bad_date, d0 + 10 * HOUR_SECONDS)
         assert seg_bad.key is None and seg_bad.blocks == ()
         assert seg_bad == st.read_day(key, bad_date)  # V4ParsedDay 逐字段相等(全文件记坏)
-    # 无有效块头(垃圾行)同口径: 整文件解析结果逐字段相等 + 超阈告警(每损坏文件恰
-    # 一条 —— 水位路径先读, read_day 复读被节流, 观测口径两路一致)
-    junk_date = "2026-06-10"
-    with open(st.series_day_path(key, junk_date), "w", encoding="utf-8", newline="\n") as f:
-        f.write(f"{HEADER_LINE_V4}\nkey,global\nx,1\ny,2\nz,3\n")
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        # 无有效块头(垃圾行)同口径: 整文件解析结果逐字段相等 + 超阈告警(每损坏文件恰
+        # 一条 —— 水位路径先读, read_day 复读被节流, 观测口径两路一致)
+        junk_date = "2026-06-10"
+        with open(st.series_day_path(key, junk_date), "w", encoding="utf-8", newline="\n") as f:
+            f.write(f"{HEADER_LINE_V4}\nkey,global\nx,1\ny,2\nz,3\n")
         seg_junk = st.read_day_open_segment(key, junk_date, d0 + 10 * HOUR_SECONDS)
         assert seg_junk == st.read_day(key, junk_date)
     assert seg_junk.blocks == () and seg_junk.bad_lines == 3 and seg_junk.data_lines == 4
-    warns = [r.getMessage() for r in caplog.records if "坏行" in r.getMessage()]
+    warns = [r.getMessage() for r in cap.records if "坏行" in r.getMessage()]
     assert len(warns) == 2  # 损坏头行 + 垃圾行各一条(节流内), 水位路径不再静默
     # 只头部行(无 B) = 空解析, key 行照读
     head_date = "2026-06-06"

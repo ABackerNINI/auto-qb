@@ -61,5 +61,10 @@ events:
   step: ''
   from: ''
   to: 'S2a log-capture 迁移: QbManager/core 与 HR 18 个测试文件 caplog -> capture_logs, 定向 730 passed'
+- time: 2026-12-03 15:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2b log-capture 收尾: 15 文件 caplog 全量迁 capture_logs + collection 机械禁令 + INFO 守阵; 定向 464 passed, 全量 7216 passed'
 hold: ''
-checksum: b574ed4558d4004e7cede765cecd5038d09b8df98e5938c381417d4f82895a08
+checksum: 7bd24e4cef37edf313aa6a8f25ecb047ef7d726b23ef3f93f3c9e590c03b91af

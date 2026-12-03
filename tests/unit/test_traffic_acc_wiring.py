@@ -59,6 +59,7 @@ from types import SimpleNamespace
 import pytest
 
 from clock import FakeClock
+from helpers import capture_logs
 
 from auto_qb.config import QbTraffic
 from auto_qb.core.module import AppContext
@@ -524,7 +525,7 @@ def test_acc_wiring_adopt_with_stubs_and_null_cursor(tmp_path):
         _tail_block_cursor(V4Block(DAY0, 30.0, 1, 2, (object(), )))
 
 
-def test_acc_wiring_acc_append_failure_paths(tmp_path, monkeypatch, caplog):
+def test_acc_wiring_acc_append_failure_paths(tmp_path, monkeypatch):
     """acc 落盘失败面: flush 追加 OSError(首失败 WARNING + 保持 dirty, 持续失败 DEBUG)/
     游标 None 变化系列(行 cursor 空列)/ stop 硬序跳过与全跳过(snaps 空 return)/ stop
     终态行追加 OSError / 账本整读 OSError(恢复入口全体 fallback)/ 游标记忆捕获对零游标
@@ -589,10 +590,10 @@ def test_acc_wiring_acc_append_failure_paths(tmp_path, monkeypatch, caplog):
     mod2._acc_append_failed.clear()
     mod2._acc_stop_done = False
     monkeypatch.setattr(_agg_mod, "append_acc_snapshots", _boom)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.modules.traffic_sample_mod"):
+    with capture_logs("auto_qb.core.modules.traffic_sample_mod", level=logging.WARNING) as cap:
         mod2._acc_stop_rows()
     assert calls["n"] == 3
-    assert any("stop 终态行追加失败" in r.message for r in caplog.records)
+    assert any("stop 终态行追加失败" in r.getMessage() for r in cap.records)
     monkeypatch.undo()
     # 账本整读 OSError(恢复入口): 全体 fallback, 不上抛
     root3 = tmp_path / "oserr"
@@ -657,7 +658,7 @@ def test_acc_wiring_z_run_collapsed_slots_direct():
     assert isinstance(samples2, dict)
 
 
-def test_acc_wiring_compact_oserror_swallowed(tmp_path, monkeypatch, caplog):
+def test_acc_wiring_compact_oserror_swallowed(tmp_path, monkeypatch):
     """压实调用 OSError 护栏(评审 major): compact_acc_ledger 读侧/重写侧可上抛 OSError ——
     flush 与 stop 两处调用都告警不上抛(flush 不穿透采样轮; stop 不跳过 host.stop_all()
     的 state.save/锁释放), 行已追加成功、tmp+os.replace 纪律下原文件完好下轮自愈。"""
@@ -672,19 +673,19 @@ def test_acc_wiring_compact_oserror_swallowed(tmp_path, monkeypatch, caplog):
     mod, _c = _make_mod(tmp_path, clock)
     mod.start(ctx, dry_run=False)
     monkeypatch.setattr(_agg_mod, "compact_acc_ledger", _compact_boom)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.modules.traffic_sample_mod"):
+    with capture_logs("auto_qb.core.modules.traffic_sample_mod", level=logging.WARNING) as cap:
         mod._append_record(KEY_A, V4Sample(200, 80, 2_500_000, 3_500_000), DAY0 + 9900.0, DAY0 + 9900.0)
         mod._flush_all_series()  # append 成功 + 压实 OSError -> 吞掉, 采样轮不受影响
     assert _parse_ledger(tmp_path).snapshots[KEY_A].cursor == DAY0 + 9900.0  # 行已落账(不牵连)
-    assert any("压实检查失败" in r.message for r in caplog.records)
+    assert any("压实检查失败" in r.getMessage() for r in cap.records)
     # stop 路径同样不上抛(终态行落账 + 压实失败吞掉, stop 流程照常走完)
     mod2, _c2 = _make_mod(tmp_path, FakeClock(start=NOW))
     mod2.start(ctx, dry_run=False)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.modules.traffic_sample_mod"):
+    with capture_logs("auto_qb.core.modules.traffic_sample_mod", level=logging.WARNING) as cap:
         mod2.stop()
     # mod2 直采账本末行(cursor 9900)-> 终态行同值 last-wins; 关键 = stop 走完未上抛
     assert read_acc_ledger(str(tmp_path)).snapshots[KEY_A].cursor == DAY0 + 9900.0
-    assert any("stop 压实检查失败" in r.message for r in caplog.records)
+    assert any("stop 压实检查失败" in r.getMessage() for r in cap.records)
 
 
 def test_acc_wiring_dt1_boundary_replays(tmp_path):

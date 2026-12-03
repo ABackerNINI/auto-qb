@@ -24,10 +24,11 @@ import pytest
 
 from auto_qb.infra.utils import decode_group_key, encode_group_key
 
+from helpers import capture_logs
 from webui_helpers import WEB_ENV_CONFIG_TEXT, _make_web_manager, STATIC_ROOT, _UI_ALL, _ui_aggregate
 
 
-def test_web_token_not_printed_in_logs(tmp_path, caplog):
+def test_web_token_not_printed_in_logs(tmp_path):
     """生成的访问密钥不得出现在任何日志里
 
     原实现用 `logger.warning(f"WEB UI 访问密钥: {token}")`: notify 处理器的级别取
@@ -37,11 +38,11 @@ def test_web_token_not_printed_in_logs(tmp_path, caplog):
     from auto_qb.webui import ensure_web_token
 
     mgr = _make_web_manager(tmp_path, WEB_ENV_CONFIG_TEXT)
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.web"):
+    with capture_logs("auto_qb.web", level=logging.DEBUG) as cap:
         token = ensure_web_token(mgr)
     assert token, "前置: 应生成随机密钥"
-    assert any(r.name == "auto_qb.web" for r in caplog.records), "前置: 应有生成提示日志"
-    for r in caplog.records:
+    assert any(r.name == "auto_qb.web" for r in cap.records), "前置: 应有生成提示日志"
+    for r in cap.records:
         assert token not in r.getMessage(), f"密钥不得出现在日志: {r.getMessage()}"
         assert token[:8] not in r.getMessage(), f"密钥前缀也不得出现: {r.getMessage()}"
 

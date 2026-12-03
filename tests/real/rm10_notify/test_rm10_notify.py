@@ -38,8 +38,10 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "unit"))
 
 from lib import app, instances  # noqa: E402
+from helpers import capture_logs  # noqa: E402
 
 pytestmark = [
     pytest.mark.skipif(
@@ -422,7 +424,7 @@ def _make_probe_lnk(path: str) -> None:
     assert r.returncode == 0 and os.path.exists(path), f"探针 .lnk 造法失败: {r.stderr[-300:]}"
 
 
-def test_rm10_03_aumid_registry(monkeypatch, caplog):
+def test_rm10_03_aumid_registry(monkeypatch):
     """[RM10-03] AUMID 注册表面: 键值逐字 / 幂等 / legacy .lnk 清理 / 回退路径
 
     前置: 记录 AUMID 键开跑前存在性快照(HKCU\\Software\\Classes\\AppUserModelId\\AutoQB.UI);
@@ -464,11 +466,11 @@ def test_rm10_03_aumid_registry(monkeypatch, caplog):
             raise OSError("rm10 probe: registry refuse")
 
         monkeypatch.setattr(notify.PlatformChannel, "_register_appid_registry", staticmethod(_refuse))
-        with caplog.at_level(logging.DEBUG, logger="auto_qb.infra.notify"):
+        with capture_logs("auto_qb.infra.notify", level=logging.DEBUG) as cap:
             ch3 = notify.PlatformChannel()
         assert ch3._appid == notify.WINDOWS_TOAST_APPID_FALLBACK, \
             f"拒写场景应回退 {notify.WINDOWS_TOAST_APPID_FALLBACK!r}, 实际 {ch3._appid!r}"
-        assert any("回退" in rec.getMessage() for rec in caplog.records), "回退路径缺 DEBUG 日志"
+        assert any("回退" in rec.getMessage() for rec in cap.records), "回退路径缺 DEBUG 日志"
         metric(f"RM10-03 键开跑前存在={existed_before} 键值逐字=ok 幂等=ok 探针清理=ok 回退=ok")
     finally:
         for p in probes:  # 探针 .lnk 残留兜底清理(已删不补)

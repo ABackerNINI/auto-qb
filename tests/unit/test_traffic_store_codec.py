@@ -178,6 +178,7 @@ from helpers import (
     FakeClient,
     FakeTorrent,
     active_torrent,
+    capture_logs,
     make_manager,
     seed_store,
     server_state,
@@ -323,7 +324,7 @@ def test_v4_parse_bad_line_family_cursor_not_advanced():
         assert old.key is None and old.blocks == () and old.bad_lines == 4 and old.data_lines == 4
 
 
-def test_v4_bad_line_ratio_warning_once_throttled(tmp_path, caplog, monkeypatch):
+def test_v4_bad_line_ratio_warning_once_throttled(tmp_path, monkeypatch):
     """守阵(26-10-06-0028 C-04, P-05 最小消费方): 坏行占比超阈(>=2 行且 >5%, 撕裂尾豁免)
     读侧 WARNING 一次(按文件节流); 正常文件零告警; 超阈单行/撕裂尾不告"""
     monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", {})
@@ -338,37 +339,37 @@ def test_v4_bad_line_ratio_warning_once_throttled(tmp_path, caplog, monkeypatch)
             f.write(text)
         return path
 
-    _write("2026-10-06", _v4_day_text(good + ["garbage1", "garbage2"]))
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
+        _write("2026-10-06", _v4_day_text(good + ["garbage1", "garbage2"]))
         parsed = store.read_day("global", "2026-10-06")
-    assert parsed.bad_lines == 2 and parsed.data_lines == 38
-    assert len([r for r in caplog.records if "坏行" in r.getMessage()]) == 1, "超阈告警恰好一次"
-    # 节流: 同文件再读(缓存命中路径)不重复告警
-    caplog.clear()
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert parsed.bad_lines == 2 and parsed.data_lines == 38
+        assert len([r for r in cap.records if "坏行" in r.getMessage()]) == 1, "超阈告警恰好一次"
+        # 节流: 同文件再读(缓存命中路径)不重复告警
+        cap.records.clear()
+        cap.messages.clear()
         store.read_day("global", "2026-10-06")
-    assert not [r for r in caplog.records if "坏行" in r.getMessage()]
-    # 节流表上界保险: 塞满 256+ 条后告警路径整体重置不崩(clear 分支)
-    full = {f"f{i}": 0.0 for i in range(300)}
-    monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", full)
-    caplog.clear()
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert not [r for r in cap.records if "坏行" in r.getMessage()]
+        # 节流表上界保险: 塞满 256+ 条后告警路径整体重置不崩(clear 分支)
+        full = {f"f{i}": 0.0 for i in range(300)}
+        monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", full)
+        cap.records.clear()
+        cap.messages.clear()
         store.read_day("global", "2026-10-06")
-    assert len([r for r in caplog.records if "坏行" in r.getMessage()]) == 1
-    assert len(traffic_store_module._bad_line_warn_ts) <= 256, "上界保险: 节流表整体重置"
-    # 正常文件零告警
-    caplog.clear()
-    _write("2026-10-05", _v4_day_text(good))
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert len([r for r in cap.records if "坏行" in r.getMessage()]) == 1
+        assert len(traffic_store_module._bad_line_warn_ts) <= 256, "上界保险: 节流表整体重置"
+        # 正常文件零告警
+        cap.records.clear()
+        cap.messages.clear()
+        _write("2026-10-05", _v4_day_text(good))
         store.read_day("global", "2026-10-05")
-    assert not [r for r in caplog.records if "坏行" in r.getMessage()]
-    # 撕裂尾豁免: 尾部半行(1 坏行)豁免占比口径 → 有效坏行 0 < 2, 不告警
-    caplog.clear()
-    _write("2026-10-04", _v4_day_text(good + ["garbage"])[:-1])
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert not [r for r in cap.records if "坏行" in r.getMessage()]
+        # 撕裂尾豁免: 尾部半行(1 坏行)豁免占比口径 → 有效坏行 0 < 2, 不告警
+        cap.records.clear()
+        cap.messages.clear()
+        _write("2026-10-04", _v4_day_text(good + ["garbage"])[:-1])
         torn = store.read_day("global", "2026-10-04")
-    assert torn.bad_lines == 1 and torn.torn_tail is True
-    assert not [r for r in caplog.records if "坏行" in r.getMessage()], "撕裂尾豁免后不超阈"
+        assert torn.bad_lines == 1 and torn.torn_tail is True
+        assert not [r for r in cap.records if "坏行" in r.getMessage()], "撕裂尾豁免后不超阈"
 
 
 def test_v4_decimal_interval_roundtrip_and_bad_parse():
@@ -913,7 +914,7 @@ def test_v4_z_row_negative_delta_each_direction_fail_fast():
     assert ok == "z,2,5,8,9,12"
 
 
-def test_v4_bad_line_warn_torn_exemption_and_gate_boundaries(tmp_path, caplog, monkeypatch):
+def test_v4_bad_line_warn_torn_exemption_and_gate_boundaries(tmp_path, monkeypatch):
     """坏行告警豁免与闸门(W4 _wbl_4/6/9/13/14 + _wblp_4/8/12/18/19): 撕裂尾恰豁免 1 行
     (失效则临界误告, 加倍则临界被吞); 单行坏行(占比再高)不告; 占比 <= 5%(含恰等)不告"""
     monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", {})
@@ -927,44 +928,45 @@ def test_v4_bad_line_warn_torn_exemption_and_gate_boundaries(tmp_path, caplog, m
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text if trailing_newline else text[:-1])
 
-    def _warns() -> list:
-        return [r for r in caplog.records if "坏行" in r.getMessage()]
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
 
-    # 1. 撕裂尾恰豁免 1 行: 中段 1 坏行 + 尾部半行(豁免) -> 有效坏行 1 < 2, 不告
-    _write("2026-10-01", head + ["r,1,1,1,1"] * 34 + ["garbage", "torn_half"], trailing_newline=False)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        def _warns() -> list:
+            return [r for r in cap.records if "坏行" in r.getMessage()]
+
+        # 1. 撕裂尾恰豁免 1 行: 中段 1 坏行 + 尾部半行(豁免) -> 有效坏行 1 < 2, 不告
+        _write("2026-10-01", head + ["r,1,1,1,1"] * 34 + ["garbage", "torn_half"], trailing_newline=False)
         parsed = store.read_day("global", "2026-10-01")
-    assert parsed.bad_lines == 2 and parsed.torn_tail is True
-    assert not _warns(), "撕裂尾豁免后有效坏行 1 < 2(豁免不得失效)"
-    # 2. 豁免不加倍: 中段 2 坏行 + 尾部半行 -> 有效坏行 2 且 2/39 > 5% -> 告警恰一次
-    caplog.clear()
-    _write("2026-10-02", head + ["r,1,1,1,1"] * 34 + ["garbage1", "garbage2", "torn_half"], trailing_newline=False)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert parsed.bad_lines == 2 and parsed.torn_tail is True
+        assert not _warns(), "撕裂尾豁免后有效坏行 1 < 2(豁免不得失效)"
+        # 2. 豁免不加倍: 中段 2 坏行 + 尾部半行 -> 有效坏行 2 且 2/39 > 5% -> 告警恰一次
+        cap.records.clear()
+        cap.messages.clear()
+        _write("2026-10-02", head + ["r,1,1,1,1"] * 34 + ["garbage1", "garbage2", "torn_half"], trailing_newline=False)
         parsed2 = store.read_day("global", "2026-10-02")
-    assert parsed2.bad_lines == 3 and parsed2.torn_tail is True
-    assert len(_warns()) == 1, "豁免后有效坏行 2 超阈告警(豁免不得加倍)"
-    # 3. 单行坏行(1/10 = 10% > 5%): 行数闸拦下不告
-    caplog.clear()
-    _write("2026-10-03", head + ["r,1,1,1,1"] * 7 + ["garbage"])
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert parsed2.bad_lines == 3 and parsed2.torn_tail is True
+        assert len(_warns()) == 1, "豁免后有效坏行 2 超阈告警(豁免不得加倍)"
+        # 3. 单行坏行(1/10 = 10% > 5%): 行数闸拦下不告
+        cap.records.clear()
+        cap.messages.clear()
+        _write("2026-10-03", head + ["r,1,1,1,1"] * 7 + ["garbage"])
         parsed3 = store.read_day("global", "2026-10-03")
-    assert parsed3.bad_lines == 1 and parsed3.data_lines == 10
-    assert not _warns(), "单行坏行不告(行数闸)"
-    # 4. 占比闸: 2/100 = 2% <= 5% 不告
-    caplog.clear()
-    _write("2026-10-04", head + ["r,1,1,1,1"] * 96 + ["garbage1", "garbage2"])
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert parsed3.bad_lines == 1 and parsed3.data_lines == 10
+        assert not _warns(), "单行坏行不告(行数闸)"
+        # 4. 占比闸: 2/100 = 2% <= 5% 不告
+        cap.records.clear()
+        cap.messages.clear()
+        _write("2026-10-04", head + ["r,1,1,1,1"] * 96 + ["garbage1", "garbage2"])
         store.read_day("global", "2026-10-04")
-    assert not _warns(), "占比 2% <= 5% 不告"
-    # 5. 占比恰等边界: 2/40 = 5.0% 恰压线不告(超阈为严格大于)
-    caplog.clear()
-    _write("2026-10-05", head + ["r,1,1,1,1"] * 36 + ["garbage1", "garbage2"])
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert not _warns(), "占比 2% <= 5% 不告"
+        # 5. 占比恰等边界: 2/40 = 5.0% 恰压线不告(超阈为严格大于)
+        cap.records.clear()
+        cap.messages.clear()
+        _write("2026-10-05", head + ["r,1,1,1,1"] * 36 + ["garbage1", "garbage2"])
         store.read_day("global", "2026-10-05")
-    assert not _warns(), "占比恰等 5% 不告(严格大于才告)"
+        assert not _warns(), "占比恰等 5% 不告(严格大于才告)"
 
 
-def test_v4_bad_line_warn_throttle_table_clear_boundary(tmp_path, caplog, monkeypatch):
+def test_v4_bad_line_warn_throttle_table_clear_boundary(tmp_path, monkeypatch):
     """节流表清空边界(W4 _wbl_21/23/24): 含本条恰 256 条不清空; 第 257 条触发整体清空"""
     monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", {})
     store = TrafficV4Store(str(tmp_path))
@@ -975,20 +977,20 @@ def test_v4_bad_line_warn_throttle_table_clear_boundary(tmp_path, caplog, monkey
         f.write(_v4_day_text(good + ["garbage1", "garbage2"]))
     # 预填 255 条 + 本次告警 = 256: 未越上界不清空
     monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", {f"f{i}": 0.0 for i in range(255)})
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
         store.read_day("global", "2026-10-06")
-    assert len([r for r in caplog.records if "坏行" in r.getMessage()]) == 1
-    assert len(traffic_store_module._bad_line_warn_ts) == 256, "含本条恰 256 条不清空"
-    # 预填 256 条 + 本次告警 = 257: 越上界整体清空
-    caplog.clear()
-    monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", {f"f{i}": 0.0 for i in range(256)})
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        assert len([r for r in cap.records if "坏行" in r.getMessage()]) == 1
+        assert len(traffic_store_module._bad_line_warn_ts) == 256, "含本条恰 256 条不清空"
+        # 预填 256 条 + 本次告警 = 257: 越上界整体清空
+        cap.records.clear()
+        cap.messages.clear()
+        monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", {f"f{i}": 0.0 for i in range(256)})
         store.read_day("global", "2026-10-06")
-    assert len([r for r in caplog.records if "坏行" in r.getMessage()]) == 1
-    assert len(traffic_store_module._bad_line_warn_ts) == 0, "第 257 条触发整体清空"
+        assert len([r for r in cap.records if "坏行" in r.getMessage()]) == 1
+        assert len(traffic_store_module._bad_line_warn_ts) == 0, "第 257 条触发整体清空"
 
 
-def test_v4_bad_line_warn_message_fields_and_source_identity(tmp_path, caplog, monkeypatch):
+def test_v4_bad_line_warn_message_fields_and_source_identity(tmp_path, monkeypatch):
     """告警消息字段与来源标识(W4 _wbl_26/27 + _wblp_1): 消息含文件标识(系列目录名/文件名)、
     有效坏行数/受检行数与占比字段; 不同文件按来源分槽各自告警不互吞"""
     monkeypatch.setattr(traffic_store_module, "_bad_line_warn_ts", {})
@@ -999,23 +1001,23 @@ def test_v4_bad_line_warn_message_fields_and_source_identity(tmp_path, caplog, m
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(_v4_day_text(good + ["garbage1", "garbage2"]))
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+    with capture_logs("auto_qb.core.traffic_store", level=logging.WARNING) as cap:
         store.read_day("global", "2026-10-06")
         store.read_day("global", "2026-10-05")
-    warns = [r.getMessage() for r in caplog.records if "坏行" in r.getMessage()]
-    assert len(warns) == 2, "不同文件按来源分槽各自告警(不互吞)"
-    assert any("global/2026-10-06.dat" in m and "坏行 2/38 行" in m and "占比 5.3%" in m for m in warns)
-    assert any("global/2026-10-05.dat" in m for m in warns)
-    # 撕裂尾场景消息中的有效坏行数 = 豁免后计数(3 非 4)
-    caplog.clear()
-    torn = good + ["garbage1", "garbage2", "garbage3", "torn_half"]
-    path = v4_day_file_path(str(tmp_path), "global", "2026-10-04")
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(_v4_day_text(torn)[:-1])
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_store"):
+        warns = [r.getMessage() for r in cap.records if "坏行" in r.getMessage()]
+        assert len(warns) == 2, "不同文件按来源分槽各自告警(不互吞)"
+        assert any("global/2026-10-06.dat" in m and "坏行 2/38 行" in m and "占比 5.3%" in m for m in warns)
+        assert any("global/2026-10-05.dat" in m for m in warns)
+        # 撕裂尾场景消息中的有效坏行数 = 豁免后计数(3 非 4)
+        cap.records.clear()
+        cap.messages.clear()
+        torn = good + ["garbage1", "garbage2", "garbage3", "torn_half"]
+        path = v4_day_file_path(str(tmp_path), "global", "2026-10-04")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(_v4_day_text(torn)[:-1])
         store.read_day("global", "2026-10-04")
-    warns2 = [r.getMessage() for r in caplog.records if "坏行" in r.getMessage()]
-    assert len(warns2) == 1 and "坏行 3/40 行" in warns2[0]
+        warns2 = [r.getMessage() for r in cap.records if "坏行" in r.getMessage()]
+        assert len(warns2) == 1 and "坏行 3/40 行" in warns2[0]
 
 
 # ======================================================================

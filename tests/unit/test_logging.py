@@ -11,6 +11,7 @@
 - test_filter_log_lines_unfilterable_returns_note: 格式无等级字段 / 已存行与格式不符 -> 回全部行 + note, 不静默给空
 - test_filter_log_lines_custom_field_specs: 字段宽度/数字/字面量 %% 等格式变体不影响等级定位
 - test_capture_logs_survives_qbmanager_setup_logging: QbManager 构造链清 root 后 helpers.capture_logs 仍有效(issue 26-10-04-2311 守阵); 对照断言 caplog.text 恒空钉死坑存在性
+- test_capture_logs_collects_info_with_root_warning: root=WARNING 时 capture_logs 仍采到 INFO(显式 setLevel 顶住全局级别)
 - test_capture_logs_restores_logger_state: capture_logs 退出恢复目标 logger 的 level/propagate/handlers
 - test_record_domain_reads_domain_attr: record_domain 读归属层标注(未打标 / 打了标 / 值为 None 三档)
 
@@ -230,6 +231,22 @@ def test_capture_logs_survives_qbmanager_setup_logging(tmp_path, caplog):
     assert cap.messages == ["capture-probe-2311"], f"QbManager 构造后捕获仍应有效: {cap.messages}"
     assert "capture-probe-2311" in cap.text
     _restore_root()  # 本文件纪律: setup_logging 留下的 root handler 不跨测试泄漏
+
+
+def test_capture_logs_collects_info_with_root_warning():
+    """坑档第二层伤害面: root 出厂 level=WARNING 会拦掉未显式设级的 INFO —— capture_logs
+    给目标 logger 显式 setLevel(INFO), 因此 root 仍在 WARNING 时照样采到 INFO"""
+    root = logging.getLogger()
+    old_level = root.level
+    root.setLevel(logging.WARNING)
+    try:
+        assert root.level == logging.WARNING
+        with capture_logs("auto_qb.test.info_guard", level=logging.INFO) as cap:
+            logging.getLogger("auto_qb.test.info_guard").info("info-guard-probe")
+        assert cap.messages == ["info-guard-probe"]
+        assert cap.records[0].levelno == logging.INFO
+    finally:
+        root.setLevel(old_level)  # 只动 level, 不碰 root handlers; 退出即还原
 
 
 def test_capture_logs_restores_logger_state():

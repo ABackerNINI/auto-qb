@@ -140,7 +140,7 @@ def test_api_keys_put_trailing_newline_rejected(web_env):
     assert r2.status_code == 200 and r2.json() == good
 
 
-def test_api_keys_read_corrupt_fallback(web_env, caplog):
+def test_api_keys_read_corrupt_fallback(web_env):
     """读时兜底链: 主文件坏 JSON -> WARN + 默认表; .bak 完好 -> 回备份(§4.4)"""
     import json as _json
     import logging as _logging
@@ -151,11 +151,11 @@ def test_api_keys_read_corrupt_fallback(web_env, caplog):
     path = Path(keys_file_path(mgr))
     # 主文件坏 + 无备份 -> 默认表 + WARN
     path.write_text("{oops", encoding="utf-8")
-    with caplog.at_level(_logging.WARNING, logger="auto_qb.web"):
+    with capture_logs("auto_qb.web", level=_logging.WARNING) as cap:
         r = client.get("/api/keys", headers=_keys_headers(mgr))
     assert r.status_code == 200
     assert r.json() == {"schema_version": 1, "template": "aqb-default", "overrides": {}}
-    assert any("快捷键配置" in rec.message for rec in caplog.records), "损坏必须 WARN(失效模式可测可查)"
+    assert any("快捷键配置" in rec.getMessage() for rec in cap.records), "损坏必须 WARN(失效模式可测可查)"
     # .bak 完好 -> 回备份
     bak = {"schema_version": 1, "template": "aqb-default", "overrides": {"act-pause": "KeyP"}}
     (path.parent / (path.name + ".bak")).write_text(_json.dumps(bak), encoding="utf-8")
@@ -163,7 +163,7 @@ def test_api_keys_read_corrupt_fallback(web_env, caplog):
     assert r2.json() == bak
 
 
-def test_api_keys_unknown_schema_version_fallback(web_env, caplog):
+def test_api_keys_unknown_schema_version_fallback(web_env):
     """schema_version 不识别(未来版本) -> 回默认表 + WARN(宁可回默认, 不带病生效)"""
     import json as _json
     import logging as _logging
@@ -177,10 +177,10 @@ def test_api_keys_unknown_schema_version_fallback(web_env, caplog):
             "template": "x",
             "overrides": {}
         }), encoding="utf-8")
-    with caplog.at_level(_logging.WARNING, logger="auto_qb.web"):
+    with capture_logs("auto_qb.web", level=_logging.WARNING) as cap:
         r = client.get("/api/keys", headers=_keys_headers(mgr))
     assert r.json() == {"schema_version": 1, "template": "aqb-default", "overrides": {}}
-    assert any("结构不符" in rec.message for rec in caplog.records)
+    assert any("结构不符" in rec.getMessage() for rec in cap.records)
 
 
 def test_api_keys_put_non_dict_body_guard(web_env):

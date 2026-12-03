@@ -47,6 +47,7 @@ import time
 import pytest
 
 from clock import FakeClock
+from helpers import capture_logs
 
 from auto_qb.core.traffic_limits import (
     LIMITS_DIR_NAME,
@@ -180,7 +181,7 @@ def test_recorder_restart_dedup(tmp_path):
     assert _read_day(data_dir, date).splitlines()[-1] == f"{ts + 90},8192,4096"
 
 
-def test_recorder_oserror_degrade(tmp_path, caplog):
+def test_recorder_oserror_degrade(tmp_path):
     """失败降级: 追加 OSError WARNING 节流不上抛; 基线不推进, 恢复后事件补上"""
     data_dir = str(tmp_path)
     rec = SpeedLimitRecorder(data_dir)
@@ -189,7 +190,7 @@ def test_recorder_oserror_degrade(tmp_path, caplog):
     rec.observe(_state(1024, 2048), ts)
     # 破坏目录: 让追加失败(makedirs 复现用文件占位)
     path = limits_day_path(data_dir, date)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_limits"):
+    with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         import builtins
 
         real_open = builtins.open
@@ -199,7 +200,7 @@ def test_recorder_oserror_degrade(tmp_path, caplog):
         finally:
             builtins.open = real_open
         rec.observe(_state(0, 0), ts + 60)  # 恢复: 补上事件(值没丢)
-    assert any("追加失败" in r.message for r in caplog.records)
+        assert any("追加失败" in r.getMessage() for r in cap.records)
     lines = _read_day(data_dir, date).splitlines()
     assert lines[-1] == f"{ts + 60},0,0"  # 失败轮 30s 的变化在 60s 恢复轮补上
 
@@ -213,7 +214,7 @@ def test_recorder_dry_run_silent(tmp_path):
     assert not os.path.exists(os.path.join(str(tmp_path), "qb-traffic-v4", LIMITS_DIR_NAME))
 
 
-def test_recorder_patological_flip_guard(tmp_path, caplog):
+def test_recorder_patological_flip_guard(tmp_path):
     """病态翻转护栏: 单天事件超阈值只告警照记(节流 1h), 数据不删"""
     data_dir = str(tmp_path)
     rec = SpeedLimitRecorder(data_dir)
@@ -223,14 +224,14 @@ def test_recorder_patological_flip_guard(tmp_path, caplog):
     date = v4_epoch_date_str(ts)
     from auto_qb.core import traffic_limits as tl
 
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_limits"):
+    with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         for i in range(tl._LIMITS_DAILY_EVENT_WARN + 30):
             rec.observe(_state(1024 + (i % 2), 2048), ts + i)
-    assert any("超常" in r.message for r in caplog.records)
+        assert any("超常" in r.getMessage() for r in cap.records)
     assert _read_day(data_dir, date).count("\n") == tl._LIMITS_DAILY_EVENT_WARN + 30  # 照记
 
 
-def test_recorder_warn_first_fire_on_fresh_boot(tmp_path, caplog, monkeypatch):
+def test_recorder_warn_first_fire_on_fresh_boot(tmp_path, monkeypatch):
     """节流哨兵回归: monotonic() 起点 = 机器开机时刻(Linux CLOCK_MONOTONIC), 刚开机的
     机器上 monotonic() 可小于节流间隔(3600s) —— 此时两处**首次**告警仍必须发出。
 
@@ -244,7 +245,7 @@ def test_recorder_warn_first_fire_on_fresh_boot(tmp_path, caplog, monkeypatch):
     data_dir = str(tmp_path)
     # 固定同一天内(场景 B 病态翻转循环 ts+i 跨零点即把 _day_events 清零, 2000 阈值永不达)
     ts = _anchored_ts()  # 同一自然日内(_anchored_ts)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_limits"):
+    with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         # 场景 A: 追加失败告警
         rec = tl.SpeedLimitRecorder(data_dir, clock=boot_clock)
         rec.observe(_state(1024, 2048), ts)
@@ -260,9 +261,9 @@ def test_recorder_warn_first_fire_on_fresh_boot(tmp_path, caplog, monkeypatch):
         rec2 = tl.SpeedLimitRecorder(str(tmp_path / "guard"), clock=boot_clock)
         for i in range(tl._LIMITS_DAILY_EVENT_WARN + 5):
             rec2.observe(_state(1024 + (i % 2), 2048), ts + i)
-    msgs = [r.message for r in caplog.records]
-    assert any("追加失败" in m for m in msgs)
-    assert any("超常" in m for m in msgs)
+        msgs = [r.getMessage() for r in cap.records]
+        assert any("追加失败" in m for m in msgs)
+        assert any("超常" in m for m in msgs)
 
 
 def test_limits_cache_stat_keyed(tmp_path, monkeypatch):
@@ -501,7 +502,7 @@ def test_recorder_append_fail_arcs_bootstrap_and_throttle(tmp_path):
     2. 首轮失败后 `_last` 仍为 None, 跨日判定走「无 carry」假弧(首个可得值按普通事件写);
     3. 同一告警窗口(3600s)内第二次失败**不再刷 WARNING**(节流, 否则磁盘故障会每秒刷屏)。
 
-    用自建 handler 挂模块 logger 收 record(不用 caplog: QbManager 构造会清 root handlers)。
+    用自建 handler 挂模块 logger 收 record(不用 root 采集器: QbManager 构造会清 root handlers)。
     """
     data_dir = str(tmp_path)
     ts = _anchored_ts()
@@ -700,7 +701,7 @@ def test_recorder_bad_byte_day_file_tolerated(tmp_path):
     assert len(lines) == 2  # 去重命中: 不追加(坏字节行原样留在文件里, 不删数据)
 
 
-def test_recorder_guard_count_exact_threshold(tmp_path, caplog):
+def test_recorder_guard_count_exact_threshold(tmp_path):
     """(guard_7)护栏计数精确性: 恰 2000 条(阈值)不告警, 第 2001 条才告警 —— 计数步长/
     按天重置/比较符的 off-by-one 都在此显形(此前池守阵只断言 any(), 撞不出步长变异)"""
     from auto_qb.core import traffic_limits as tl
@@ -708,41 +709,42 @@ def test_recorder_guard_count_exact_threshold(tmp_path, caplog):
     data_dir = str(tmp_path)
     rec = SpeedLimitRecorder(data_dir)
     ts = _anchored_ts()  # 2001s 跨度落在同一自然日(锚点见 _anchored_ts)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_limits"):
+    with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         for i in range(tl._LIMITS_DAILY_EVENT_WARN):
             rec.observe(_state(1024 + (i % 2), 2048), ts + i)
-        assert not any("超常" in r.message for r in caplog.records)  # 恰达阈值: 静默
+        assert not any("超常" in r.getMessage() for r in cap.records)  # 恰达阈值: 静默
         rec.observe(_state(1024, 2048), ts + tl._LIMITS_DAILY_EVENT_WARN)
-        assert any("超常" in r.message for r in caplog.records)  # 超过阈值: 告警
+        assert any("超常" in r.getMessage() for r in cap.records)  # 超过阈值: 告警
 
 
-def test_recorder_guard_day_reset_after_warn(tmp_path, caplog, monkeypatch):
+def test_recorder_guard_day_reset_after_warn(tmp_path, monkeypatch):
     """(mut-core W2 guard_1)按天重置: 首日超阈告警后, 次日首条必须重新静默 —— 重置判定
     反写(!= -> ==)会让计数变生命周期累计, 次日旧计数再跨过节流窗即误报"""
     from auto_qb.core import traffic_limits as tl
 
     clock = FakeClock(start=1000.0)  # 构造期注入(S3 收敛: 不再经模块 time 名 patch stdlib)
     rec = SpeedLimitRecorder(str(tmp_path), clock=clock)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_limits"):
+    with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         for _ in range(tl._LIMITS_DAILY_EVENT_WARN + 1):
             rec._guard_count("2026-10-20")
-        assert sum("超常" in r.message for r in caplog.records) == 1
+        assert sum("超常" in r.getMessage() for r in cap.records) == 1
         clock.advance(tl._LIMITS_GUARD_WARN_GAP_S + 60)  # 越过节流窗: 旧计数若未清零必刷
-        caplog.clear()
+        cap.records.clear()
+        cap.messages.clear()
         rec._guard_count("2026-10-21")
-        assert not any("超常" in r.message for r in caplog.records)
+        assert not any("超常" in r.getMessage() for r in cap.records)
 
 
-def test_recorder_guard_throttled_single_warning(tmp_path, caplog, monkeypatch):
+def test_recorder_guard_throttled_single_warning(tmp_path, monkeypatch):
     """(mut-core W2 guard_9/guard_14)同天超阈后的告警节流: monotonic 钉常量时恰 1 条 ——
     时间戳取不到(now=None)或存不进(_guard_ts=None)都会让每轮都刷 WARNING"""
     from auto_qb.core import traffic_limits as tl
 
     rec = SpeedLimitRecorder(str(tmp_path), clock=FakeClock(start=5000.0))  # S3 收敛: 构造期注入取代 time 名 patch
-    with caplog.at_level(logging.WARNING, logger="auto_qb.core.traffic_limits"):
+    with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         for _ in range(tl._LIMITS_DAILY_EVENT_WARN + 5):
             rec._guard_count("2026-10-20")
-    assert sum("超常" in r.message for r in caplog.records) == 1
+    assert sum("超常" in r.getMessage() for r in cap.records) == 1
 
 
 def test_events_for_window_boundary_events_at_t0_and_t1(tmp_path):

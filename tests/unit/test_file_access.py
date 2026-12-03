@@ -503,46 +503,45 @@ def test_init_file_access_by_config(fa):
     assert isinstance(get_file_access(), LocalFileAccess)
 
 
-def test_selfcheck_mount_missing_and_readonly(tmp_path, fa, caplog):
+def test_selfcheck_mount_missing_and_readonly(tmp_path, fa):
     """自检: 挂载点不存在 WARNING; 命中率 0% WARNING; 只读探测 INFO; Local 空转"""
     import logging
 
-    # Local: 直接返回, 不发任何日志
-    init_file_access(SimpleNamespace(fs=SimpleNamespace(path_map=())))
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.infra.file_access"):
+    with helpers.capture_logs("auto_qb.infra.file_access", level=logging.DEBUG) as cap:
+        # Local: 直接返回, 不发任何日志
+        init_file_access(SimpleNamespace(fs=SimpleNamespace(path_map=())))
         path_map_selfcheck(["D:/Downloads"])
-    assert caplog.text == ""
+        assert cap.text == ""
 
-    # Mapped: 挂载点不存在 -> WARNING
-    missing = MappedFileAccess((PathMapEntry(src="D:/Downloads", dst="/mnt/definitely-not-here"), ))
-    file_access._instance = missing
-    with caplog.at_level(logging.WARNING, logger="auto_qb.infra.file_access"):
+        # Mapped: 挂载点不存在 -> WARNING
+        missing = MappedFileAccess((PathMapEntry(src="D:/Downloads", dst="/mnt/definitely-not-here"), ))
+        file_access._instance = missing
         path_map_selfcheck(["D:/Downloads"])
-    assert "挂载点不存在" in caplog.text
+        assert "挂载点不存在" in cap.text
 
-    # 命中率 0%: save_path 全部 miss -> WARNING(映射表可能写错)
-    good = _mapped(tmp_path)
-    file_access._instance = good
-    caplog.clear()
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.infra.file_access"):
+        # 命中率 0%: save_path 全部 miss -> WARNING(映射表可能写错)
+        good = _mapped(tmp_path)
+        file_access._instance = good
+        cap.records.clear()
+        cap.messages.clear()
         path_map_selfcheck(["E:/Elsewhere", "F:/Other"])
-    assert "无一命中" in caplog.text
-    # 有命中(或无种子) -> 不报
-    caplog.clear()
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.infra.file_access"):
+        assert "无一命中" in cap.text
+        # 有命中(或无种子) -> 不报
+        cap.records.clear()
+        cap.messages.clear()
         path_map_selfcheck(["D:/Downloads"])
-    assert "无一命中" not in caplog.text
-    caplog.clear()
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.infra.file_access"):
+        assert "无一命中" not in cap.text
+        cap.records.clear()
+        cap.messages.clear()
         path_map_selfcheck([])
-    assert "无一命中" not in caplog.text
+        assert "无一命中" not in cap.text
 
-    # 只读探测: 建探针目录抛 EACCES -> INFO「只读」(预告 mkdir 不可用, 不阻塞)
-    def ro_mkdir(p):
-        raise OSError(13, "Permission denied")
+        # 只读探测: 建探针目录抛 EACCES -> INFO「只读」(预告 mkdir 不可用, 不阻塞)
+        def ro_mkdir(p):
+            raise OSError(13, "Permission denied")
 
-    caplog.clear()
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.infra.file_access"):
+        cap.records.clear()
+        cap.messages.clear()
         monkey_ro = ro_mkdir
         real_mkdir = os.mkdir
         os.mkdir = ro_mkdir
@@ -550,7 +549,7 @@ def test_selfcheck_mount_missing_and_readonly(tmp_path, fa, caplog):
             path_map_selfcheck(["D:/Downloads"])
         finally:
             os.mkdir = real_mkdir
-    assert "挂载点只读" in caplog.text
+        assert "挂载点只读" in cap.text
 
 
 # ---------------------------------------------------------------- 消费方三态语义

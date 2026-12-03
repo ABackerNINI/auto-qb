@@ -61,7 +61,7 @@ import yaml
 
 from auto_qb.core import exporter
 from auto_qb.config import TrackerConfig
-from helpers import FakeClient, FakeConfig, FakeTorrent
+from helpers import FakeClient, FakeConfig, FakeTorrent, capture_logs
 
 
 def _make_config_with_trackers(*trackers):
@@ -669,28 +669,28 @@ def test_export_yaml_template_default_append_mode():
         assert any("hdchina.org" in str(v["domains"]) for v in data["config"]["trackers"].values())
 
 
-def test_export_yaml_template_scan_audit_logs(caplog):
+def test_export_yaml_template_scan_audit_logs():
     """守阵(变异审计 W6, 低危): 扫描/发现/导出 INFO 审计日志逐条在位(丢真即红)"""
     import logging
 
-    caplog.set_level(logging.INFO, logger="auto_qb.core.exporter")
-    with tempfile.TemporaryDirectory() as td:
-        cfg_path = os.path.join(td, "config.yml")
-        out_path = os.path.join(td, "out.yml")
-        with open(cfg_path, "w", encoding="utf-8") as f:
-            yaml.dump({"config": {"trackers": {}}}, f, allow_unicode=True)
-        client = FakeClient()
-        client.torrents["H1"] = FakeTorrent(hash="H1", name="T1")
-        client.torrents_trackers = lambda h: [{"url": "https://hdchina.org/announce.php"}]
-        cfg = _make_config_with_trackers()
+    with capture_logs("auto_qb.core.exporter", level=logging.INFO) as cap:
+        with tempfile.TemporaryDirectory() as td:
+            cfg_path = os.path.join(td, "config.yml")
+            out_path = os.path.join(td, "out.yml")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                yaml.dump({"config": {"trackers": {}}}, f, allow_unicode=True)
+            client = FakeClient()
+            client.torrents["H1"] = FakeTorrent(hash="H1", name="T1")
+            client.torrents_trackers = lambda h: [{"url": "https://hdchina.org/announce.php"}]
+            cfg = _make_config_with_trackers()
 
-        exporter.export_yaml_template(client, cfg, cfg_path, out_path, dry_run=True)
-        msgs = [r.getMessage() for r in caplog.records]
-        assert any("扫描 1 个种子" in m for m in msgs), msgs
-        assert any("发现 1 个去重" in m for m in msgs), msgs
-        assert any("发现 1 个未配置域名" in m for m in msgs), msgs
-        assert any("未配置域名" in m and "hdchina.org" in m for m in msgs), msgs
-        assert any("已导出 YAML 模板" in m for m in msgs), msgs
+            exporter.export_yaml_template(client, cfg, cfg_path, out_path, dry_run=True)
+            msgs = [r.getMessage() for r in cap.records]
+            assert any("扫描 1 个种子" in m for m in msgs), msgs
+            assert any("发现 1 个去重" in m for m in msgs), msgs
+            assert any("发现 1 个未配置域名" in m for m in msgs), msgs
+            assert any("未配置域名" in m and "hdchina.org" in m for m in msgs), msgs
+            assert any("已导出 YAML 模板" in m for m in msgs), msgs
 
 
 def test_export_yaml_template_only_missing_output_keys():

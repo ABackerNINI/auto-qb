@@ -481,7 +481,7 @@ def test_check_missing_files_transitional_skip_limit_reaches_missing():
 
     每次调用前清轮内去重集合模拟跨轮独立触发事件(事件驱动扫描, 同组同轮只扫一次)。
     日志断言用临时 handler 直挂模块 logger: QbManager 构造链会执行 setup_logging 清空
-    root handlers, pytest 的 caplog 挂在 root 上会一并被清(实测 caplog.text 恒空)。
+    root handlers, pytest 挂在 root 上的采集 handler 会一并被清(实测 root 采集恒空)。
     """
     with tempfile.TemporaryDirectory() as td:
         state_file = os.path.join(td, "state.json")
