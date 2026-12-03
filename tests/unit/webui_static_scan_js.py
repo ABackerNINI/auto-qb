@@ -51,6 +51,198 @@ from webui_static_scan_css import (
     _scan_typography_literal_ratchet,
 )
 
+# 禁英文 token 直出守阵(方案 26-12-04 §04 S4 / 守阵 #28): qB 内部 state token 只能作
+# 内部标识(键名/常量/守卫/CSS/data-*), 不得直接出现在用户可见文案里 —— 词值单点见
+# shared/wording.js 的 STATE_CN。internal code 映射不到时消费点保留原值兜底是合法的。
+_WORDING_BARE_TOKENS = (
+    "missingFiles",
+    "checkingResumeData",
+    "stalledUP",
+    "stalledDL",
+    "queuedUP",
+    "queuedDL",
+    "forcedUP",
+    "forcedDL",
+    "pausedUP",
+    "pausedDL",
+    "stoppedUP",
+    "stoppedDL",
+    "checkingUP",
+    "checkingDL",
+    "metaDL",
+    "downloading",
+    "uploading",
+    "allocating",
+    "errored",
+    "error",
+    "moving",
+)
+_WORDING_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(t) for t in sorted(_WORDING_BARE_TOKENS, key=len, reverse=True)) +
+    r")(?![A-Za-z0-9_])"
+)
+_WORDING_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+# 字符串/模板字面量(含转义) —— 只在这些位置的**文案体**里查 token; 模板 ${...} 是代码, 剥离后查。
+_WORDING_LITERAL_RE = re.compile(r'"((?:[^"\\]|\\.)*)"|' + r"'((?:[^'\\]|\\.)*)'" + r"|`((?:[^`\\]|\\.)*)`", re.S)
+# 裸 state 直出回潮的两类形态(插值/拼接): 文案里直接漏 ${state} / "+"+state+"+" 而不走
+# STATE_CN/TR_STATE_CN 映射。只认 state(含 d.state 这类成员访问) + 可选 || 字面量兜底; 映射
+# 索引 [..] / 函数调用 (..) / 其它业务变量(cnt、targets.countText) 一律放行, 避免误报。
+_WORDING_BARE_STATE = r"(?:[A-Za-z_$][\w$]*\.)?state"
+_WORDING_BARE_STATE_INTERP_RE = re.compile(
+    r"^\s*" + _WORDING_BARE_STATE + r"(?:\s*\|\|\s*(?:'[^']*'|\"[^\"]*\"|\d+))*\s*$"
+)
+_WORDING_BARE_STATE_CONCAT_RE = re.compile(r"\+\s*" + _WORDING_BARE_STATE + r"\s*\+")
+_WORDING_INTERP_RE = re.compile(r"\$\{([^}]*)\}")
+
+
+def _wording_comment_spans(text, html=False):
+    """JS/HTML 注释区间 —— 用区间而非剥除, 保留原始偏移以报准确行号(语义同 _strip_js_comments)"""
+    spans = [(m.start(), m.end()) for m in re.finditer(r"/\*[\s\S]*?\*/" if not html else r"<!--[\s\S]*?-->", text)]
+    if not html:
+        spans.extend((m.start(), m.end()) for m in re.finditer(r"(?<!:)//[^\n]*", text))
+    return spans
+
+
+def _wording_in_spans(pos, spans):
+    return any(start <= pos < end for start, end in spans)
+
+
+def _wording_token_allowed(chunk, pos, token):
+    """白名单: 解释 qB 字段名的文字(如 `…(qB uploaded)`)是技术注记, 不是给用户看的伪中文"""
+    before = chunk[max(0, pos - 20):pos]
+    after = chunk[pos + len(token):pos + len(token) + 12]
+    if re.search(r"(?:qB|qBittorrent|字段名|字段)\s*(?:原始\s*)?$", before, re.I):
+        return True
+    if re.match(r"\s*(?:字段|的含义|这个字段)", after):
+        return True
+    return False
+
+
+def _scan_wording_no_bare_token(problems):
+    """禁英文 token 直出守阵 #28(方案 26-12-04 §04 S4): 界面文案不得裸写 qB 内部 state token
+
+    背景: transfer_flow 的预检原因曾写成 `源数据文件已丢失(missingFiles), 不可转移` /
+    `下载管线态(${state}), 不可转移` / `未知状态(${state})` —— 弹窗里直接漏出英文状态 code,
+    用户读不懂, 且同一 state 在徽章上有中文词、在转移弹窗里却是裸 token(同一概念两种呈现)。
+
+    判据: 扫 _app_bundle_files() 整包 + shared/tpl/*.html, 只在**界面文案位置**查 token:
+      JS = 字符串/模板字面量体(模板 ${...} 剥离, 那是代码); HTML = 文本节点 + title/
+      placeholder/aria-label 属性值。非文案位置(常量/键名/守卫/CSS class/data-* 属性/
+      注释)全部合法 —— 所以要求字面量体含中文(CJK)才算文案, 再叠字段名解释白名单。
+    除字面量 token 外, 含 CJK 的文案里还钉两类裸 state 回潮(原 bug 正是插值形态, 不能一刀剥掉):
+      (1) 模板插值 `${state}` / `${state || "空"}` / `${d.state}` → 红; 映射包装
+        `${TR_STATE_CN[state] || state}` / `${STATE_CN[state]}` 与业务变量/函数 `${cnt}` /
+        `${size(d.uploaded)}` / `${targets.countText}` 放行。
+      (2) 同一行 CJK 字符串字面量与裸 `+ state +` 共现 → 红; 行级口径只认 state 变量名,
+        不认 st/cnt/d.name 等其它业务变量(见 _WORDING_BARE_STATE 注释), 注释尾随的示例代码
+        已剥掉, 但仍可能漏掉跨行拼接 —— 这是本条静态扫描的已知覆盖边界。
+    反空转: bundle 与 tpl 文件集均非空; 文案字面量样本数 >0; check_copy 实际扫到的 CJK 文案
+    chunk 内 token 命中 >=5(整段 raw 命中仅作信息 —— 代码面常量/守卫也能凑够, 不许作唯一
+    依据); 外加隔离探针喂 5 个不同 token 确认 check_copy 真能产出 finding —— 3 处修复后真仓
+    文案面已无裸 token, 命中数由探针兜底(检出逻辑/命中记账被删即红)。
+    红验: 字面量 token 回退、插值形态 `${state}`、拼接形态 `+ state +` 各自报 文件:行 + 形态
+    + 修法(用 STATE_CN/TR_STATE_CN 映射包装), 映射包装不报。
+    """
+    bundle = [(p, rel) for p, rel in _app_bundle_files() if p.endswith(".js")]
+    tpl_dir = os.path.join(STATIC_ROOT, "shared", "tpl")
+    tpl_files = (
+        [os.path.join(tpl_dir, n)
+         for n in sorted(os.listdir(tpl_dir)) if n.endswith(".html")] if os.path.isdir(tpl_dir) else []
+    )
+    if not bundle or not tpl_files:
+        problems.append("禁英文 token 直出守阵扫描文件集为空(bundle %d / tpl %d) —— 判据空转, 不许绿" % (len(bundle), len(tpl_files)))
+        return
+
+    copy_samples = 0
+    token_in_source = set()  # 整段 raw 命中, 仅作信息(代码面常量/守卫也能凑够, 不作反空转依据)
+    token_in_copy = []  # check_copy 真扫到的 CJK 文案 chunk 内命中 —— 检出能力只认这个
+    reported_bare_state = set()
+
+    def report_bare_state(rel, line, expr, shape):
+        key = (rel, line, shape, expr)
+        if key in reported_bare_state:
+            return
+        reported_bare_state.add(key)
+        problems.append(
+            f"{rel}:{line} 界面文案里裸写 state「{expr}」({shape}) —— 内部 state code 不得直出, "
+            "用 shared/wording.js 的 STATE_CN / TR_STATE_CN 映射包装(如 ${TR_STATE_CN[state] || state})"
+        )
+
+    def check_copy(chunk, line, rel, out=None):
+        nonlocal copy_samples
+        out = problems if out is None else out
+        # 模板插值/Vue 插值都是代码面(标识符/守卫), 不是渲染给用户的文案 —— 与 JS 侧 ${...} 同理
+        chunk = re.sub(r"\{\{[\s\S]*?\}\}", "", chunk)
+        if not _WORDING_CJK_RE.search(chunk):
+            return  # 纯 token 常量/键名/内部标识, 合法
+        copy_samples += 1
+        for m in _WORDING_TOKEN_RE.finditer(chunk):
+            token_in_copy.append(m.group(0))  # 命中记账只在文案 chunk 内, 检出逻辑退化时统计会掉
+            if _wording_token_allowed(chunk, m.start(), m.group(0)):
+                continue
+            out.append(
+                f"{rel}:{line} 界面文案里裸写 qB 内部 token「{m.group(0)}」: {chunk[:48]!r}"
+                " —— 用 shared/wording.js 的 STATE_CN 中文映射, 内部 code 只在 ${...}/键/守卫里出现"
+            )
+
+    for path, rel in bundle:
+        raw = open(path, encoding="utf-8").read()
+        lines = raw.splitlines()
+        for token in _WORDING_BARE_TOKENS:
+            if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(token), raw):
+                token_in_source.add(token)
+        spans = _wording_comment_spans(raw)
+        for m in _WORDING_LITERAL_RE.finditer(raw):
+            if _wording_in_spans(m.start(), spans):
+                continue
+            body = next((g for g in m.groups() if g is not None), "")
+            line = raw[:m.start()].count("\n") + 1
+            if _WORDING_CJK_RE.search(body):
+                # 插值形态: 剥 ${...} 之前先查表达式本体, 裸 state 直出即红; 映射包装/业务变量放行。
+                for im in _WORDING_INTERP_RE.finditer(body):
+                    expr = im.group(1).strip()
+                    if _WORDING_BARE_STATE_INTERP_RE.match(expr):
+                        report_bare_state(rel, line, expr, "模板插值")
+                # 拼接形态: 同一行 CJK 字符串字面量与裸 `+ state +` 共现即红(行级口径)。
+                if m.group(3) is None and _WORDING_BARE_STATE_CONCAT_RE.search(
+                    re.sub(r"(?<!:)//.*$", "", lines[line - 1])
+                ):
+                    report_bare_state(rel, line, "+ state +", "字符串拼接")
+            body = re.sub(r"\$\{[^}]*\}", "", body)  # 模板插值 = 代码面, 不是文案
+            check_copy(body, line, rel)
+
+    for path in tpl_files:
+        text = open(path, encoding="utf-8").read()
+        rel = os.path.relpath(path, STATIC_ROOT).replace(os.sep, "/")
+        for token in _WORDING_BARE_TOKENS:
+            if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(token), text):
+                token_in_source.add(token)
+        spans = _wording_comment_spans(text, html=True)
+        # 文案面 = 标签间文本节点 + 可见文案属性(标签内的 class/data-*/v-if 是内部标识, 不入)
+        chunks = [(m.group(1), m.start(1)) for m in re.finditer(r">([^<>]+)<", text)]
+        chunks += [
+            (m.group(1), m.start(1)) for m in re.finditer(r'\b(?:title|placeholder|aria-label)\s*=\s*"([^"]*)"', text)
+        ]
+        for chunk, pos in sorted(chunks, key=lambda c: c[1]):
+            if not _wording_in_spans(pos, spans):
+                check_copy(chunk, text[:pos].count("\n") + 1, rel)
+
+    # 检出能力探针: 隔离缓冲喂一段已知违规 CJK 文案(5 个不同 token), 同时核对两件事 ——
+    # (1) check_copy 真能产出 finding(problems.append 被删/退化即红); (2) 文案 chunk 内 token 命中
+    # 累计 >=5(命中记账被删即红)。真仓 3 处修复后文案面已无裸 token, 靠探针保证判据不空转。
+    probe_problems = []
+    check_copy("探针(missingFiles/stalledUP/queuedDL/forcedDL/metaDL)文案", 0, "<探针>", out=probe_problems)
+    if not any("missingFiles" in p for p in probe_problems):
+        problems.append("禁英文 token 直出守阵检出能力空转: 合成文案「中文(missingFiles)中文」未产出 finding —— check_copy 判据退化")
+
+    if not copy_samples:
+        problems.append("禁英文 token 直出守阵文案样本数为 0 —— 判据空转(扫描面无中文文案)")
+    if len(token_in_copy) < 5:
+        problems.append(
+            f"禁英文 token 直出守阵检出能力空转: check_copy 扫到的 CJK 文案 chunk 内 token 命中仅 {len(token_in_copy)} 个(<5) —— "
+            f"判据被改名/删空, 不许恒绿(整段 raw 命中 {len(token_in_source)} 个仅作信息, 代码面也能凑够)"
+        )
+
 
 def _scan_template_transitions(path, rel, problems):
     """模板 `<transition>` 结构守阵: 必须配对, 且弹窗不得落在 `<transition>` 内
@@ -851,6 +1043,13 @@ def _scan_frontend_assets():
        大字 3:1 档本批无明确令牌对, 不为凑数引入本就不过的断言。公式复用
        tests/unit/test_kb_nav_shell.py:137-149 的 _rel_lum/_contrast 口径(等价纯函数, 不 import 测试模块)。
 
+    28. 禁英文 token 直出(见 _scan_wording_no_bare_token, 26-12-04 方案 §04 S4):
+       qB 内部 state token(missingFiles/metaDL/stalledUP/...)只允许出现在界面文案以外的
+       内部标识面(常量/键/守卫/CSS/data-*), 中文文案里裸写 = 用户读不懂 + 同一状态徽章有
+       中文词而转移弹窗漏英文。扫整包 JS 的字符串/模板字面量体 + tpl/*.html 的文本节点与
+       title/placeholder/aria-label; 字段名解释白名单放行; 文件集/文案样本/token 命中数
+       三重反空转。词值单点见 shared/wording.js 的 STATE_CN。
+
     WARN: 7/8/9/11/18 五项按 **app.js 整包**(HTML 加载顺序拼接 app.js + 各片段)扫描, 不按单文件 ——
       拆分后同一条不变量的代码可能分处两个文件, 只看一个文件必然漏(2026-09-20 实测);
       17 按**全静态树**(含模板分片, 哨兵比较点在 tpl 里也有)扫描, 同样不按单文件。
@@ -915,6 +1114,7 @@ def _scan_frontend_assets():
     _scan_typography_literal_ratchet(problems)
     _scan_status_strip_height_lock(problems)
     _scan_light_theme_wcag(problems)
+    _scan_wording_no_bare_token(problems)
     return problems
 
 

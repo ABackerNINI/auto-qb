@@ -56,11 +56,11 @@
               <transition name="pop">
               <div v-if="searchHelpOpen" class="search-help-pop" @click.stop>
                 <div class="shp-head"><span>搜索语法</span><span class="shp-hint">点示例直接填入</span></div>
-                <button class="shp-row" @click="searchHelpFill('4k hdr')"><code>词1 词2</code><span>空格分词, 全部包含(且)</span><i>4k hdr</i></button>
+                <button class="shp-row" @click="searchHelpFill('4k hdr')"><code>词1 词2</code><span>空格分词，全部包含（且）</span><i>4k hdr</i></button>
                 <button class="shp-row" @click="searchHelpFill('webdl -cam')"><code>-词</code><span>排除含该词的结果</span><i>webdl -cam</i></button>
-                <button class="shp-row" @click="searchHelpFill('&quot;web dl&quot;')"><code>"短语"</code><span>整段按连续子串匹配(可含空格)</span><i>"web dl"</i></button>
+                <button class="shp-row" @click="searchHelpFill('&quot;web dl&quot;')"><code>"短语"</code><span>整段按连续子串匹配（可含空格）</span><i>"web dl"</i></button>
                 <button class="shp-row" @click="searchHelpFill('-&quot;内部组&quot;')"><code>-"短语"</code><span>排除该短语</span><i>-"内部组"</i></button>
-                <p class="shp-tip">不区分大小写; - . _ 等分隔符折叠后匹配(Web-DL 与 web dl 等价, 中文可搜); 引号未闭合按到行尾处理, 宽容不报错。</p>
+                <p class="shp-tip">不区分大小写； - . _ 等分隔符折叠后匹配（Web-DL 与 web dl 等价，中文可搜）； 引号未闭合按到行尾处理，宽容不报错。</p>
               </div>
               </transition>
             </div>

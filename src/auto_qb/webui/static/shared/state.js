@@ -564,7 +564,7 @@ window.AQB_STATE = {
             key: t, name: t, sub: null, subDim: false,
             acts: [{ label: "删除", cls: "danger sm", go: () => this.mgrDeleteTag(t) }],
           })),
-          fields: [{ key: "tags", ph: "新标签(逗号分隔可批量, 如 H&R, Keep)" }],
+          fields: [{ key: "tags", ph: "新标签（逗号分隔可批量，如 H&R，Keep）" }],
           addDisabled: !this.mgrNew.tags.trim() || this.mgrBusy,
           hint: "H&R / 集数 / MISSING 等标签由自动规则管理, 手动删除后可能被重新打上",
         };

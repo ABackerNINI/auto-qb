@@ -21,16 +21,9 @@
   const R = reg.dtRaw;
   const H = reg.helpers; /* 公共骨架单点(报告 26-10-07-0845): 工具/sig 比对/滚动自保/事件挂摘 */
 
-  /* qB 原始 state -> 展示文案(徽章用; 与经典链 stateText 的成员视图口径独立, 只覆盖常见值) */
-  const STATE_TEXT = {
-    uploading: "做种", stalledUP: "做种", forcedUP: "强制做种",
-    downloading: "下载", stalledDL: "等待", forcedDL: "强制下载", metaDL: "下载元数据",
-    pausedUP: "已完成", pausedDL: "已停止",
-    queuedUP: "排队", queuedDL: "排队",
-    checkingUP: "校验", checkingDL: "校验", checkingResumeData: "校验恢复数据",
-    allocating: "分配中", moving: "移动中", errored: "错误",
-  };
-  const SEEDING_STATES = ["uploading", "stalledUP", "forcedUP"];
+  /* qB 原始 state -> 展示文案: 词值收口 shared/wording.js(方案 §04 S4); 变量名保留, 消费点零改 */
+  const STATE_TEXT = window.AQB_WORDING.STATE_TEXT;
+  const SEEDING_STATES = window.AQB_WORDING.SEEDING_STATES;
 
   /* 视图偏好(跨重渲染与换种子保持): 分组折叠 / 原始键值展开; lastSig 供数据未变跳过重建 */
   const ui = { folded: {}, rawOpen: false, lastSig: "" };
@@ -233,7 +226,7 @@
     }
     if (present(d.site)) out.push(T`<span class="dt01-chip is-accent is-mono">${d.site}</span>`);
     if (present(d.category) && d.category !== "") out.push(T`<span class="dt01-chip is-blue">${d.category}</span>`);
-    for (const tag of String(d.tags || "").split(",")) {
+    for (const tag of String(d.tags || "").split(/[,\uFF0C]/)) {
       const t = tag.trim();
       if (t) out.push(T`<span class="dt01-chip">${t}</span>`);
     }

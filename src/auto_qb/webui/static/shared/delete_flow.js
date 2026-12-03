@@ -221,7 +221,7 @@ window.AQB_DELETE = {
         });
         const r = await this.waitCmd(resp.cmd_id);
         ok = !!(r && r.ok);
-        if (ok) this.toast(`已删除: ${targets.countText}${deleteFiles ? "(含文件)" : ""}`, "ok", 3000);
+        if (ok) this.toast(`已删除: ${targets.countText}${deleteFiles ? "（含文件）" : ""}`, "ok", 3000);
         else this.toast(`删除未完全成功: ${r.error}`, "error", 8000);
       } catch (e) {
         if (!e.auth) this.toast("删除命令发送失败: " + e.message, "error");
@@ -297,7 +297,7 @@ window.AQB_DELETE = {
        * 取消勾选(模板 tpl/popovers.html 的 opt-pill.is-gated 样式层真禁点击), 混选时
        * 勾选状态不变, 只在标签上带跳过说明。 */
       const gate = opts.reannounceGate || {};
-      const reLabel = "删除前先强制重新汇报(等待 tracker 确认, 失败或未确认则不删除)";
+      const reLabel = "删除前先强制重新汇报（等待 tracker 确认，失败或未确认则不删除）";
       return this._openModal({
         title: opts.title,
         body: opts.body,

@@ -234,7 +234,7 @@ window.AQB_DIALOGS = {
     },
     async submitMgrTags() {
       if (this.mgrBusy) return;  // 回执等待期防重复投递
-      // 支持中英文逗号分隔批量创建(空段剔除; 添加种子对话框的标签输入仍仅按半角逗号拆分, 口径未对齐)
+      // 支持中英文逗号分隔批量创建(空段剔除; 与添加种子对话框/详情抽屉的标签拆分口径一致)
       const tags = this.mgrNew.tags.split(/[,\uFF0C]/).map((t) => t.trim()).filter(Boolean);
       if (!tags.length) { this.toast("标签不能为空: 请至少输入一个标签", "warn"); return; }
       await this._mgrRun(async () => {

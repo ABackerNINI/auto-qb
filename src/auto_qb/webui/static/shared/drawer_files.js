@@ -9,7 +9,7 @@ Object.assign(window.AQB_DRAWER.methods, {
       const hash = this.drawer.hash;
       if (!hash) return;
       const raw = await this.promptDialog("添加 Tracker", "", {
-        placeholder: "announce URL(多条用换行/逗号分隔)", okText: "添加",
+        placeholder: "announce URL（多条用换行/逗号分隔）", okText: "添加",
       });
       if (raw === null) return;
       const urls = raw.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);

@@ -60,6 +60,9 @@ const TR_GATE_ALLOWED_STATES = [
   "uploading", "stalledUP", "pausedUP", "stoppedUP", "queuedUP", "forcedUP", "checkingUP",
   "pausedDL", "stoppedDL", "error",
 ];
+/* 状态 token -> 中文显示词(文案单点 shared/wording.js; 隔离载入缺表时映射不到保留原 code 兜底)。
+ * 门集合常量仍是内部标识, 不因文案收敛改名。 */
+const TR_STATE_CN = (window.AQB_WORDING && window.AQB_WORDING.STATE_CN) || {};
 
 /* 分隔符归一(比对口径单点, 与后端 orchestrator._path_sep_norm 同语义): 反斜杠归一为
  * 正斜杠, 单字符换单字符保长 —— 折叠空间命中位置/长度回原串仍成立(见 pitfalls/backend/
@@ -140,7 +143,7 @@ window.AQB_TRANSFER_FLOW = {
         items.push({
           id: "transfer-empty",
           kind: "item",
-          label: "未配置目标, 去设置",
+          label: "未配置目标，去设置",
           note: "",
           icon: { cls: "", use: "#i-settings" },
           cls: "",
@@ -207,9 +210,9 @@ window.AQB_TRANSFER_FLOW = {
      * orchestrator.gate_verdict 逐位一致(守阵用后端真值对账), 差别只在结果消费方向:
      * 后端落「跳过」回执, 前端在弹窗里先给「将跳过及原因」且不投递。 */
     _transferGateText(state) {
-      if (state === TR_GATE_MISSING_FILES) return "源数据文件已丢失(missingFiles), 不可转移";
-      if (TR_GATE_PIPELINE_STATES.includes(state)) return `下载管线态(${state}), 不可转移`;
-      if (!TR_GATE_ALLOWED_STATES.includes(state)) return `未知状态(${state || "空"}), 保守拦截`;
+      if (state === TR_GATE_MISSING_FILES) return "源数据文件已丢失, 不可转移";
+      if (TR_GATE_PIPELINE_STATES.includes(state)) return `下载管线态(${TR_STATE_CN[state] || state}), 不可转移`;
+      if (!TR_GATE_ALLOWED_STATES.includes(state)) return `未知状态(${TR_STATE_CN[state] || state || "空"}), 保守拦截`;
       return "";
     },
     /* 字段清单文案: 按 target.fields 开关(window.AQB_TRANSFER_FIELDS 单点, 键序=展示序;

@@ -18,9 +18,9 @@ steps:
   evidence: P2 ratchet 守阵落地：webui_static_scan_css.py 新增判据+webui_static_scan_js.py 注册项25+基线快照3524条+guards.md登记；编排者独立红验注入19px守阵红、SHA256复原；test_frontend_static_bundle_health绿/test_test_plan_docstring_guard 6 passed/test.quick绿
   updated: 2026-12-03 14:44
 - id: light-theme
-  state: open
-  evidence: ''
-  updated: 2026-12-03 13:06
+  state: done
+  evidence: 'S3 浅色主题 9 项收口（S3a+S3b）本地提交 736ba7964：frost/golden 四令牌压暗至 WCAG AA 最不利 4.60:1（--ring 同步）；service-banner/f-cell:hover 硬编码改语义令牌；守阵 #27 编排者独立红验 SHA256 复原；选中态 --sel-* 56 规则、--path-src 同值 #8f9fc7、方向令牌并轨 --today-*、status-strip 令牌化、陈旧兜底纠正；三面评审 + r2 复评零发现；test.full 7210 passed 8 skipped；深色三主题零改动'
+  updated: 2026-12-04 02:41
 - id: wording
   state: open
   evidence: ''
@@ -100,5 +100,10 @@ events:
   step: ''
   from: ''
   to: 'S3 浅色主题 9 项收口（S3a+S3b）：frost/golden 四令牌压暗至 WCAG AA 最不利 4.60:1（--ring RGB 同步）；四皮肤 service-banner/f-cell:hover 硬编码改语义令牌；新增 WCAG 守阵 #27（编排者独立红验 SHA256 复原）；选中态统一 --sel-* 56 规则、--path-src 跨皮肤同值 #8f9fc7、方向令牌并轨 --today-*、atlas status-strip 底色令牌化、陈旧兜底纠正；基线 1303/1006/130 未动；test.full 7210 passed 8 skipped；三面评审零发现；深色三主题零改动'
+- time: 2026-12-04 02:41
+  command: kb.step
+  step: light-theme
+  from: open
+  to: done
 hold: acceptance 步骤 15:42 被误标 done（实为 P3a atlas codemod，非终验）；本任务远未收口，hold 置回 In Progress 待 S5 终验后 clear-hold
-checksum: 5074a4e0b14a7d8ed3557c11b4a399a039a0e34407a3400e135b8d3159b0d44e
+checksum: 3b455bc49962b38bf800eb0b9ec811dd2b1edba0929f6d6b59fa6ad5f5a1bb29

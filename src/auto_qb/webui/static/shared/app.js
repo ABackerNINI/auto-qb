@@ -724,7 +724,10 @@ const ROW_WIN_GAP_FALLBACK = 0;
  * 只改文案 —— 代码标识(变量 / 后端键 / API 路径 / CSS 类)一律不动, 否则会牵动后端契约
  * 与列宽存储键; 集中成常量便于下次口径统一时单点替换, 也让"哪些是业务名词"在代码里可检索。
  * 设置页里的"配置分组"是 schema 分组(无关语义), 不适用本常量。 */
-const L10N_GROUP = "辅种";
+/* 业务名词单点在 shared/wording.js: BIZ_NOUNS.SEED_GROUP; 隔离 node 电池只截 app.js 头
+ * (无清单/无 window.AQB_WORDING), 同值兜底避免沙箱崩, 生产恒走词表那一份。 */
+const L10N_GROUP = (window.AQB_WORDING && window.AQB_WORDING.BIZ_NOUNS
+  && window.AQB_WORDING.BIZ_NOUNS.SEED_GROUP) || "辅种";
 
 /* 表页清单由注册表派生(顺序即定义序) —— 旧字面量 ["group","detail","torrent","show"] 的唯一来源 */
 const TABLE_PAGES = Object.keys(TABLE_DEFS);

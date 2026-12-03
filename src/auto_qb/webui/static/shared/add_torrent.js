@@ -160,7 +160,7 @@ window.AQB_ADD = {
         const ts = r.added_on || 0;
         bump(cat, r.category, ts);
         bump(path, _addNormPath(r.save_path), ts);
-        const tlist = Array.isArray(r.tags) ? r.tags : String(r.tags || "").split(",");
+        const tlist = Array.isArray(r.tags) ? r.tags : String(r.tags || "").split(/[,\uFF0C]/);
         for (const t of tlist) bump(tag, String(t).trim(), ts);
       }
       return { cat, tag, path };
