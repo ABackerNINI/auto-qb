@@ -7,8 +7,8 @@
 ## 写 WebUI 前必读(硬规则)
 
 - **菜单项是数据不是模板**: 项集注册在 `shared/ctx_menu.js` 的 `CTX_ITEM_DEFS` / `CTX_SUB_ITEM_DEFS`, 模板只 `v-for` 消费; 支名由 `menu.js::ctxMenuKind()` 单点给出; 次级菜单入口由注册表 `kind: "submenu"` 声明(现状「更多操作」+「转移到」两个, 口径见 `attachments/webui-menu-components.md`); 多选与单组两条入口的项集必须一致。
-- **动作文案 = 动词 + 灰色种子数 N**: N = 实际受作用的种子总数, 计数单点 `selection.js::_seedCountOf`; scope 词(批量/该种子/整组/整剧/整集)不进可见文案。
-- **令牌纪律**: 同名语义只允许一个令牌族; 令牌名集四皮肤(atlas/prism/console/flux)必须相等; 新增令牌 = 四皮肤同轮补名; 新增弹窗只选 `--modal-w-*` 档位, 不写新数字。
+- **动作文案 = 动词 + 灰色种子数 N**: N = 实际受作用的种子总数, 计数单点 `selection.js::_seedCountOf`; scope 词(批量/该种子/整组/整剧/整集)不进可见文案; 概念词值单点 `shared/wording.js`, 禁英文 token 直出(守阵 #28)。
+- **令牌纪律**: 同名语义只允许一个令牌族; 令牌名集四皮肤(atlas/prism/console/flux)必须相等; 新增令牌 = 四皮肤同轮补名; 新增弹窗只选 `--modal-w-*` 档位, 不写新数字; 字号 `--fs-*` / 行高 `--lh-*` / 间距 `--sp-*` / 字距 `--ls-*` 成族, 散写字面量由 ratchet 守阵 #25 冻结基线, 只拦新增; FX-09 守阵 #26 钉住 status-strip 高度算式。
 - **按钮与弹窗**: 动作按钮一律 `.bt` 族, `<button>` 显式 `color`; 弹窗按后果等级染色走 `_openModal` 派生 tone, 新对话框不要自己判 danger。
 - **busy 骨架**: 只走 `shared/dialogs.js` 的 `_mgrRun` / `_panelLoad` / `_postWaitCmd`, 不手抄; 禁止裸 `toast(..., {sticky: true})` 或用 `_finishToast` 原位改字顶掉进行中条。
 - **悬浮提示**: 新元素继续写原生 `title`, 由 `.aq-tip` 委托层接管; 不新造浮层。例外(计划 26-11-12-0344 D10/I4): 键位提示不走 title/.aq-tip —— 键帽是常驻 DOM、取数链现算(口径见 `memory-bank/architecture/webui.md`「键位现场提示」节), 仅限键帽面。边界(D11): 控件自身功能说明不属键位提示(如状态栏开关钮的原生 `title`「按住 ` 显影 / 点此常驻」), 仍按惯例写 `title`。边界(2026-11-15 用户报障): 层级高于 `.aq-tip`(z90) 的浮层内部**不写** `title` —— 右键菜单 `.ctx-menu`(z100) 会把自绘提示整个盖住。
@@ -24,6 +24,9 @@
 
 - 菜单/入口分层原则 → [attachments/webui-menu-components.md](attachments/webui-menu-components.md) 「WEB UI 菜单/入口分层原则」
 - 令牌分工 → [attachments/webui-theme-tokens.md](attachments/webui-theme-tokens.md) 「WEB UI 令牌分工」
+- 排版令牌族 → [attachments/webui-theme-tokens.md](attachments/webui-theme-tokens.md) 「排版令牌族(2026-12-04 S1-S4)」
+- 浅色主题对比度令牌 → [attachments/webui-theme-tokens.md](attachments/webui-theme-tokens.md) 「浅色主题对比度令牌(S3)」
+- 文案词表单点 → [attachments/webui-theme-tokens.md](attachments/webui-theme-tokens.md) 「文案词表单点(S4)」
 - 按钮体系 .bt → [attachments/webui-menu-components.md](attachments/webui-menu-components.md) 「WEB UI 按钮体系 .bt」
 - 弹窗语义配色分级 → [attachments/webui-menu-components.md](attachments/webui-menu-components.md) 「WEB UI 弹窗语义配色分级」
 - 四皮肤共用规则族 → [attachments/webui-menu-components.md](attachments/webui-menu-components.md) 「WEB UI 三皮肤共用规则族」(附件成文时三套, 冻结不追改)
@@ -42,6 +45,6 @@
 - **路径筛选 = 位置集匹配(R3 D17)**: 匹配与选项计数同一单点 `decorate.js::_pathPositions(r)` —— save_path 恒参与, 进行中三态(moving/pending_finalize/failed)的迁移 src/dst 并入「保存位置」; done/cancelled 历史位置不参与(迁移完成即退出匹配, 既定推论)。消费点四处(filters.js _facetPick/组级谓词/虚拟行谓词 + hr.js _memberPass)禁止各写 save_path 判断。
 - **悬停浮窗**: 详情走 `shared/relocate_pop.js`(调度与 hrPop 同参: enter 120ms / leave 160ms / 移入浮窗不关 / teleport body / ESC 退栈); 数据全来自行载荷, 零新请求。
 - **待恢复余量展示(2026-11-15)**: 恢复确认账的展示面三处消费同一份后端投影(`member_relocate` 四字段 resume_pending_count/hashes/retries/exhausted, 空账零噪音)与同一文案单点 `decorate.js::relocateResumeText`(在途「恢复确认中」/穷尽「不再补发」, 区分位只认后端 resume_exhausted, 前端不重算; 穷尽文案不作时点承诺——成员仍可能自行回流, 该行随后消失, 真穷尽由机制侧穷尽告警兜底): 抽屉两条件行(drawer_rows.js, 哈希行 mono+copy)+ 浮窗 kv 行(relocate_pop.js, 仅种子行); 浮窗受既有触发边界约束——done/cancelled 行 relocateView 恒 null 不弹, 抽屉不受限(终态账的浮窗入口缺口入池记账)。穷尽上界借机制侧私有常数不复制数值(改值由 test_webui_relocate_visibility 钉扎兜住)。
-- **行高恒等(2026-11-19)**: **双排不得使行高变化** —— pair 块 30.59px 超主表行内容盒 8.9px 会让该行较邻居独高、终态回落再缩回。修法单点 = `.has-relpair` 单元格 `margin: -5px 0` 吃进上下 padding(margin-box 20.59px ≤ 内容盒 ≥21.69px, 组行/种子行两分支同规则); 组行/种子行四皮肤实测逐行相等, e2e `relocate-pair-row-height.spec.mjs` 同行 A/B 逐行差分钉扎, 静态面 `test_p1_pair_cell_margin_keeps_row_height_constant`。动双排字号/行距/单元格布局前先想这 invariant。
-- **皮肤自适应单点**: 状态圆点/端点圆角 = `calc(var(--radius-sm) / 2)` 一条规则四皮肤自适应, 不写皮肤分支; 浮窗「当前位置」行用 `--path-src` 固定色令牌(四皮肤令牌表各定值), 不随状态色。
+- **行高恒等(2026-11-19)**: **双排不得使行高变化** —— pair 块 30.59px 超主表行内容盒 8.9px 会让该行较邻居独高、终态回落再缩回。修法单点 = `.has-relpair` 单元格 `margin: -5px 0` 吃进上下 padding(margin-box 20.59px ≤ 内容盒 ≥21.69px, 组行/种子行两分支同规则); 组行/种子行四皮肤实测逐行相等, e2e `relocate-pair-row-height.spec.mjs` 同行 A/B 逐行差分钉扎, 静态面 `test_p1_pair_cell_margin_keeps_row_height_constant`。动双排字号/行距/单元格布局前先想这 invariant。字号/行高走成对的 `--fs-*` / `--lh-*` 令牌, 散写基线见 `typography_ratchet_baseline.json`。
+- **皮肤自适应单点**: 状态圆点/端点圆角 = `calc(var(--radius-sm) / 2)` 一条规则四皮肤自适应, 不写皮肤分支; 浮窗「当前位置」行用 `--path-src` 固定色令牌(不随状态色): 深色主题跨皮肤同值 `#8f9fc7`, 浅色 frost/golden 为对比度例外取 `#5061d6`(S3 统一后口径)。
 - **视觉规格单点**: `memory-bank/plans/attachments/relocate-status-display-v2-mockup.html`(四皮肤可切换、交互可点)。

@@ -7,9 +7,9 @@
 <title>WEB UI 跨维度根因治理方案</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-design-root-cause">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-03-1306">
-<meta name="doc-updated" content="26-12-03-1423">
+<meta name="doc-updated" content="26-12-04-0442">
 <meta name="doc-refs" content="memory-bank/reports/26-12-02-2349-report-webui-ui-design-audit.html, memory-bank/issues/26-12-03-1305-docs-webui-audit-false-positives.html, memory-bank/issues/26-12-03-1305-docs-webui-hr-term-source.html, memory-bank/issues/26-12-03-1305-docs-config-paused-state-drift.html, memory-bank/tasks/26-12-03-1305-webui-design-root-cause.yaml">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>WEB UI 跨维度根因治理方案</h1>
 <p class="lede">本篇只回答：如何按「跨维度根因」治理 WEB UI（atlas / console / flux / prism 四皮肤 + shared 共享层）在 26-12-02 审计中暴露的三条系统性根因——排版/间距无令牌、浅色主题令牌纪律残留、文案词表未收口——用 bridge 别名 + 分批 codemod + 分级守阵落地，且视觉可控可回退。P1 单项修复已在计划 26-12-03-0041 完成，本篇不重复。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-03-1306 · <b>doc-updated</b> 26-12-03-1423 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-03-1306 · <b>doc-updated</b> 26-12-04-0442 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令「报告 26-12-02-2349 · 本轮目标：跨维度根因 · 使用 grilling 技能，然后出一个方案」，grilling 五轮拍板 D1–D10；权威词条取自用户补入的 qB 源码 <code>C:/Projects/Else/qBittorrent</code>（v5.4.0-alpha1）。前序：P1 改案计划 26-12-03-0041。
 </div>
 

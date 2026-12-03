@@ -1,16 +1,16 @@
 # WEB UI 令牌分工与 HTML dark 主题
 
 > 摘要: `conventions/webui.md` 的令牌分工与 HTML 文档 dark 主题规范 —— 整段逐字外迁, 本节是该主题的现行权威。
-> 触发: 令牌, token, 状态色, 选中态, 流量色, 三皮肤, 主题, dark, color-scheme, HTML 产出
+> 触发: 令牌, token, 状态色, 选中态, 流量色, 四皮肤, 主题, dark, color-scheme, HTML 产出
 
 ## WEB UI 令牌分工 (2026-09-17 第十轮)
 
 同名语义只允许有一个令牌族, 新增值先找族再考虑加令牌:
 
-- **令牌名集三皮肤必须相等**(issue 26-10-20-2231, 守阵 `test_frontend_skin_css_token_parity`): 取值按各自设计语言各写各的
+- **令牌名集四皮肤必须相等**(issue 26-10-20-2231, 守阵 `test_frontend_skin_css_token_parity`): 取值按各自设计语言各写各的
   (如 `--font-display` 星图 = 单一无衬线族、控制台/棱镜 = Bahnschrift), 但**名字一个都不能少** —— 少声明一个,
   该皮肤下 `var(--x)` 的那条声明会在计算值阶段**整条作废且无任何报错**(星图此前少 3 个字体令牌, 自己 4 处
-  `var(--font-mono)` 裸引用全程失效、共用层只能按"该皮肤没有令牌"各写兜底链)。新增令牌 = 三皮肤同轮补名。
+  `var(--font-mono)` 裸引用全程失效、共用层只能按"该皮肤没有令牌"各写兜底链)。新增令牌 = 四皮肤同轮补名。
 - **浮层底色 `--bg-pop` 与玻璃化**(2026-11-02 立, 2026-11-04 反转, 见下): flux 是唯一把
   `--bg-card: rgba(...,.82)` / `--bg-elev: rgba(...,.92)` 写成半透明的皮肤(另三皮肤两 token 均为不透明 hex)。
   `--bg-pop` = `--bg-elev(.92)` 覆在页底 `--bg` 上的**不透明等效色**(flux `#1c2a3f`), **只给无毛玻璃的浮层**,
@@ -28,9 +28,9 @@
   shared 层浮层(`console_hub.css` 的 `.hb-pop`/`.hb-tr-drop`/`.search-help-pop`/`.aq-tip`/`.err-panel`、
   `row_lang.css` 的 `.rowlang-menu`/`.relc-pop`)本体**不动**(shared 基线仍不透明 --bg-pop, 三旧皮肤无毛玻璃),
   只在 flux 侧用 `html[data-fx-preset]` 前缀覆盖为半透明底+blur(见 flux 段)。
-- **CSS 分层三皮肤同构**(2026-10-21): 星图/控制台 = `style.css → css/components → css/views → css/dialogs`;
+- **CSS 分层四皮肤同构**(2026-10-21): 星图/控制台/flux = `style.css → css/components → css/views → css/dialogs`;
   棱镜 = `css/tokens → css/themes/*(五主题) → css/base → css/components → css/views → css/dialogs`;
-  三皮肤最后都接共用层 `shared/console_hub.css` + `shared/dt_table.css`。**弹窗层恒排最后**(抽屉/确认框/对话框/
+  四皮肤最后都接共用层 `shared/console_hub.css` + `shared/dt_table.css`。**弹窗层恒排最后**(抽屉/确认框/对话框/
   全屏覆盖层/悬停弹窗/抽屉内表), 排在页面级规则之前会被反压 —— 棱镜此前正是这种变形结构(issue 26-10-20-2231)。
   链接序由 `test_frontend_template_split_wiring` 钉死, 别按"就近贴语义最近的文件"改。
 - **状态色族**(`--green/--blue/--error/--warn` + `--paused-*`): 表达**种子/行状态**。只染有语义的状态; 0 值/
@@ -47,6 +47,7 @@
   (用户报障原症状), 拆开后由 `test_frontend_static_bundle_health` 第 19 项钉死值。
 - **选中态族**(`--sel-bg/--sel-line/--sel-bar`, 五主题均取**非绿**的靖蓝族): 只用于"用户选中"语义; **不得**再引用
   `--accent`/`--accent-soft` —— 品牌主题(orbit)下 `--accent` 与做种 `--green` 同族且明度接近, 用户分不出"选中"与"做种"。
+  四皮肤统一由 `--sel-*` 承载(S3 56 条规则收敛), 守阵 #27 同批改浅色主题 WCAG 检查。
 - **流量方向色族**(`--today-up/--today-down`, 星图 `:root` 一处 + 棱镜五主题各一处, 改值必须全处同改):
   表达**上下行流量方向**, 消费面 = 历史流量图 SVG / qB 流量图(uPlot 经 `_qbChartTokens()` 现读令牌;
   2026-10-08 起同源还喂**画布注解层**: 限速虚线随方向取 `up/down`, 缺口斜纹取 `grid` 令牌) /
@@ -59,7 +60,8 @@
   从同一令牌现算, 或照直方图 `.hist-area.up|down` 的 `fill: var(--today-*)` + `opacity` 写法。
   ⚠ 速度组图标**不要**改全局 `.ico-up/.ico-down`(绿/蓝, 还喂顶栏「种子」等
   非流量位置), 只能按 `.sb-spd` 作用域覆盖。状态栏限速值(`.sb-spd .lim`)是**参考值**, 用中性灰 `--fg-dim`
-  (与做种要求值 `.m-pair .req` 同款), 不随方向染色。
+  (与做种要求值 `.m-pair .req` 同款), 不随方向染色。⚠ frost/golden 浅色主题的 `--fg-dim` 已压暗至 WCAG AA ≥4.5:1,
+  见下方「浅色主题对比度令牌」节。
 - **画布注解层限速线(plan 26-10-12-0535)**: qB 流量图的限速虚线自 2026-10-12 起按**当时值分段**——
   后端主循环采样点把 qB 全局限速生效值(上/下行分开, 0 = 不限速)按「有变化才记」落
   `<data_dir>/qb-traffic-v4/limits/<日期>.dat`(分天, 00:00 硬切 + 新天首行基线 carry, 不淘汰对齐
@@ -72,6 +74,22 @@
   改它会连带改顶栏。
 - **尺寸族**: 弹窗宽度取 `--modal-w-narrow/base/form/add`/`--modal-wide-w`(各套 UI 同值同族); 新增弹窗只选档,
   不写新数字(这正是此前"第 N 次调大"的成因)。
+- **排版令牌族(2026-12-04 S1-S4)**: 四皮肤同集(守阵 `test_frontend_skin_css_token_parity` 同样要求名字一个不少),
+  字号/行高/间距/字距成族, 散写字面量不再新增:
+  - 字号 7 档 `--fs-10/11/12/13/14/17/24`; 行高 7 档 `--lh-*` 与字号逐档成对(行高 = 字号 × 1.55)。
+  - 间距 8 档 `--sp-4/8/12/16/20/24/32/48`; 字距 3 档 `--ls-tight/normal/wide`。
+  - bridge 6 档 `--old-fs-95/105/115/125/135/145` → 半像素收敛到 `--fs-10/10/11/12/13/14`
+    (95→10 / 105→10 / 115→11 / 125→12 / 135→13 / 145→14; 用户裁决接受半像素收敛, 不再各写裸值)。
+  - **落点**: atlas/console/flux 在 `style.css`、prism 在 `css/tokens.css`; 四皮肤同名令牌集相等。
+  - **守阵**: 散写字面量由 ratchet 守阵 #25 冻结基线 `tests/unit/fixtures/typography_ratchet_baseline.json`
+    —— 只拦新增, 存量散写不追改; FX-09 守阵 #26 钉住 status-strip `padding: 7px` + `min-height` 的注释算式
+    (算式硬钉, 不可机械 codemod 迁 `--sp-*`)。
+- **浅色主题对比度令牌(S3)**: frost/golden 两套浅色主题的 `--fg-dim`/`--accent-hi` 已压暗至对
+  `--bg-card`/`--bg-row` 最不利 **4.60:1**(`--ring` 同步), 达 WCAG AA ≥4.5:1;
+  守阵 #27 按最不利背景逐一断言 ≥4.5:1, **不钉具体色值**(只钉对比度下界, 设计侧在达标区间内仍可调色)。
+- **文案词表单点(S4)**: 12 类概念词值收口到 `shared/wording.js` 单点, 三份 `drawer_tpl` 的 `STATE_TEXT`
+  收敛到该单点; 禁英文 token 直出守阵 #28 —— qB 内部 state token 只在内部标识面出现, **中文文案里裸写即红**,
+  插值/拼接形态同样红, 经 `shared/wording.js` 映射包装放行。
 - **单点口径原则(通用)**: 同一数据/口径在两个以上地方出现时, 收成 computed/method 单点(如 `speedLimitBytes`
   限速取数、`cellSeedingTime/cellRatio/cellPeers/cellAvailability/cellTime` 单元格口径、`_deleteDetails` 删除详情行、
   `selSizeSummaryOf` 选中摘要大小、`colAlignCss` 列对齐), 模板里只引用不重算。新增展示口径时先问"它是否已被别处实现"。

@@ -2,13 +2,13 @@ topic: webui-design-root-cause
 plan: memory-bank/plans/26-12-03-1306-plan-webui-design-root-cause.html
 issues:
 - memory-bank/issues/26-12-03-1305-docs-webui-hr-term-source.html
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-03 13:05
+  state: done
+  evidence: S5 终验：test.full 7210 passed 8 skipped（208.64s）；test.quick 7142/3；全量 e2e 742 例 9 failed 经三重验证判定存量 flaky 已登记 flaky-ledger；认领链双向核验 1586 文档/869 专题全闭环；kb.state --check 15 份 YAML 自洽；文档回写三文件（webui.md/webui-theme-tokens.md/wording-audit-surface.md）补齐排版令牌族/浅色对比度/文案词表单点口径；四皮肤 token parity 与 ratchet/codemod 守阵沿用不变
+  updated: 2026-12-04 04:42
 - id: typography-tokens
   state: done
   evidence: P1 令牌层落地：四皮肤各新增 31 个同名令牌（字号7/行高7/间距8/字距3/bridge6），parity 守阵绿、wiring 守阵绿、test.quick 7142 passed 3 skipped，零视觉变化
@@ -22,9 +22,9 @@ steps:
   evidence: 'S3 浅色主题 9 项收口（S3a+S3b）本地提交 736ba7964：frost/golden 四令牌压暗至 WCAG AA 最不利 4.60:1（--ring 同步）；service-banner/f-cell:hover 硬编码改语义令牌；守阵 #27 编排者独立红验 SHA256 复原；选中态 --sel-* 56 规则、--path-src 同值 #8f9fc7、方向令牌并轨 --today-*、status-strip 令牌化、陈旧兜底纠正；三面评审 + r2 复评零发现；test.full 7210 passed 8 skipped；深色三主题零改动'
   updated: 2026-12-04 02:41
 - id: wording
-  state: open
-  evidence: ''
-  updated: 2026-12-03 13:06
+  state: done
+  evidence: 'S4 本地提交 4af6d1dc：shared/wording.js 12 类词表单点 + 三份 drawer_tpl STATE_TEXT 收敛 + transfer_flow 三处英文 token 直出改中文映射；守阵 #28 三类形态（字面量/插值/拼接）+ 四重反空转，编排者独立红验 12/12 全过；三面评审发现 4 条全修复 + r2/r3 复评零发现；test.quick 7142/3、test.full 7210/8；全量 e2e 9 failed 经三重验证判定存量 flaky 已登记台账'
+  updated: 2026-12-04 04:37
 - id: acceptance
   state: done
   evidence: P3a atlas 间距 codemod：432 处迁 --sp-* 令牌；pair 行高 e2e 4 passed；基线 files 段只 atlas 下调 432、_meta 同步 3092/2276（守阵同口径复核 MATCH）
@@ -105,5 +105,20 @@ events:
   step: light-theme
   from: open
   to: done
-hold: acceptance 步骤 15:42 被误标 done（实为 P3a atlas codemod，非终验）；本任务远未收口，hold 置回 In Progress 待 S5 终验后 clear-hold
-checksum: 3b455bc49962b38bf800eb0b9ec811dd2b1edba0929f6d6b59fa6ad5f5a1bb29
+- time: 2026-12-04 04:37
+  command: kb.step
+  step: wording
+  from: open
+  to: done
+- time: 2026-12-04 04:42
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-04 04:42
+  command: kb.state --clear-hold
+  step: ''
+  from: acceptance 步骤 15:42 被误标 done（实为 P3a atlas codemod，非终验）；本任务远未收口，hold 置回 In Progress 待 S5 终验后 clear-hold
+  to: ''
+hold: ''
+checksum: 15a39da821d15bd0651a51dab6d6cc2995c56e8be8e4bac950aefa1c4b312c56
