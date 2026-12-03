@@ -7,7 +7,7 @@ confirmed = true
 run     = ["uv run python .commands/review/scripts/review_pack.py pack <args>"]
 timeout = 120
 when    = "code-review skill 第 3 步 评审包：每批收尾、派遣评审子代理之前"
-note    = "--base 可选：缺省自动现算闸门锚点（最近一条 Review:/Review-Skip: 提交，冷启动退 HEAD）并回显——与 review.trace 的锚点法同哲学（手填 hash 填错就是假账）；显式给值 ≠ 锚点仍打可见警告（改用锚点重跑）。输出基线与 HEAD hash、评审规模与 400 行分档提示、文件清单、改名对提示（rename 在实算里按删+增展开：清单旧路径带 [已删除]、提示行列旧→新，规模构成当场可对账）、红线/安全敏感面预警 —— 红线清单与 my-commit-flow 闸门同源（读 .commands/my-commit-flow/.my-commit-flow.toml 的 red_lines/warn_lines，缺文件给可见警告不静默降级）。输出含基哈希（=整批过滤 diff 哈希，提交闸门据此与 trailer 的 `· 基` 比对，评审后有新改动会判红）。分档与预警是提示不是闸门，拦截仍归提交闸门"
+note    = "--base 可选：缺省自动现算闸门锚点（最近一条 Review:/Review-Skip: 提交，冷启动退 HEAD）并回显——与 review.trace 的锚点法同哲学（手填 hash 填错就是假账）；显式给值 ≠ 锚点仍打可见警告（改用锚点重跑）。输出基线与 HEAD hash、评审规模与 400 行分档提示、文件清单、改名对提示（rename 在实算里按删+增展开：清单旧路径带 [已删除]、提示行列旧→新，规模构成当场可对账）、红线/安全敏感面预警 —— 红线清单与 my-commit-flow 闸门同源（读 .commands/my-commit-flow/.my-commit-flow.toml 的 red_lines/warn_lines，缺文件给可见警告不静默降级）。输出含基哈希（=整批过滤 diff 哈希，提交闸门据此与 trailer 的 `· 基` 比对，评审后有新改动会判红）。分档与预警是提示不是闸门，拦截仍归提交闸门。pack 前应先完成一切会改可评面的自查（ASCII 符号修正、数字核对、文档回写等）；pack 之后再改可评面必然触发基哈希判红与补轮，这是设计使然的代价，不是 bug"
 
 [tasks."review.check"]
 run     = ["uv run python .commands/review/scripts/review_pack.py check <args>"]
@@ -43,13 +43,19 @@ note    = "输出一行 `修 N / 入池 N / 检 P/T / 轮 R`。派生规则单�
 run     = ["uv run python .commands/review/scripts/review_dispatch.py dispatch <args>"]
 timeout = 120
 when    = "code-review 交接链第 2 步：review.pack 之后、派遣 reviewer 之前；复评/定点核验轮同样先跑它开新轮"
-note    = "--kind review|rereview|verify（缺省 review）、--faces 逗号分隔面名（缺省 正确性）、--base 评审基准（缺省 snapshot 末条 anchor）、--batch/--root 同上。建 control/ 与 r<N>/inbox/（N = 台账最大轮 + 1，台账不存在建 r1，绝不复用旧轮）；落三份基线：manifest.txt（control/ 逐文件 sha256 + 存在性集合）、status.txt（git status --porcelain 剔除 .review-cache/ + 每个脏文件 blob 指纹，R=可评面/B=记账面）、cache.txt（.review-cache 全树快照，排除本批 control/ + 本 run inbox/ + 本 run brief-*.md）；台账写 runs.<N>={kind,faces,void:false,verify:{}}（不伪造 PASS）；按 mtime 裁剪批目录到最近 20 个（本批恒保留）；stdout 打印派遣单路径、inbox 绝对路径与 `CONTROL-MANIFEST <anchor12>/r<N> <sha256>` 一行（该 sha256 = manifest 全表内容哈希，主 agent 持有作外部锚，不落 control/）。分支态三态由脚本现查 git ls-remote origin refs/heads/<分支> 判定（成功有该 ref=remote / 成功无该 ref=local / 命令失败=offline），单内给裸 python 的 pre 自检命令行。失败（rc=2）不留半成品目录、不改台账"
+note    = "--kind review|rereview|verify（缺省 review）、--faces 逗号分隔面名（缺省 正确性）、--base 评审基准（缺省 snapshot 末条 anchor）、--batch/--root 同上。建 control/ 与 r<N>/inbox/（N = 台账最大轮 + 1，台账不存在建 r1，绝不复用旧轮）；落三份基线：manifest.txt（control/ 逐文件 sha256 + 存在性集合）、status.txt（git status --porcelain 剔除 .review-cache/ + 每个脏文件 blob 指纹，R=可评面/B=记账面）、cache.txt（.review-cache 全树快照，排除本批 control/ + 本 run inbox/ + 本 run brief-*.md）；台账写 runs.<N>={kind,faces,void:false,verify:{}}（不伪造 PASS）；按 mtime 裁剪批目录到最近 20 个（本批恒保留）；stdout 打印派遣单路径、inbox 绝对路径与 `CONTROL-MANIFEST <anchor12>/r<N> <sha256>` 一行（该 sha256 = manifest 全表内容哈希，主 agent 持有作外部锚，不落 control/）。分支态三态由脚本现查 git ls-remote origin refs/heads/<分支> 判定（成功有该 ref=remote / 成功无该 ref=local / 命令失败=offline），单内给裸 python 的 pre 自检命令行。失败（rc=2）不留半成品目录、不改台账。pack 前应先完成一切会改可评面的自查（ASCII 符号修正、数字核对、文档回写等）；pack 之后再改可评面必然触发基哈希判红与补轮，这是设计使然的代价，不是 bug"
 
 [tasks."review.dispatch.verify"]
 run     = ["python .commands/review/scripts/review_dispatch.py verify <args>"]
 timeout = 60
 when    = "reviewer 开工第一件事（pre）与交回后（post，主 agent 兼建账）；post 需外部锚"
 note    = "--phase pre|post 必填。pre：HEAD == 单上 head；base_hash == 单上值；现查 ls-remote 得 tip（单上 tip 只作派遣记录）—— 远端态且 HEAD..tip > 0 STOP、三态与单上记录不符（态翻转）STOP、离线打「无法核实」rc=0（不算态翻转）、本地态只验该 ref 不存在。post：必须传 --control-manifest <dispatch 打印的 sha256>（未传即 STOP，fail-closed）；同 pre 的 HEAD/base_hash；控制面哈希比对前先剥掉本 run 的 verify.*（幂等，已 PASS 相位直接返回）；四条判红条件任一命中即红 —— base_hash 变 / 控制面与外部锚不符 / 相对 status.txt 出现可评面新路径或既有可评脏文件指纹变 / 相对 cache.txt 的 .review-cache 全树变化（排除三处）—— 判红时自行原子写 runs.<N>.void=true（判红后唯一允许写入，不自动回退）；记账/生成物面变化放行但打印；HEAD 变判红；探针三态翻转记 anomaly 交人工；远端正常推进只打印不判红；pre 证据按 pre-<face>.txt 首行判：PASS 继续、无法核实（离线）按 unverified 放行、STOP 或缺失或空文件一律原子写 void 再 STOP（不留“非 void 且无 post”的僵尸轮，否则 counts 恒拒出）。输出三态一行 PASS / STOP <原因>+<下一步> / 无法核实 <原因>；rc 0 通过（含无法核实）/ 1 STOP / 2 用法与环境错误。WARN: 用裸 python 不用 uv run（与 review.trace 同例：本仓有 uv trampoline 坏掉的先例，且派遣单上写着禁 uv，wrapper 与单自相矛盾）"
+
+[tasks."review.finalize"]
+run     = ["python .commands/review/scripts/review_dispatch.py finalize <args>"]
+timeout = 60
+when    = "code-review 交接链收尾编排：把 verify post → ingest → counts 三个机械动作按序一次调用；post 判红整链止步不写台账；disp 裁决留链外，agent 读台账裁决后须重跑 counts 取最终五值写 trailer"
+note    = "--control-manifest <dispatch 打印的 sha256，64 位 hex> 必填（外部锚，缺失即 STOP，fail-closed）；--batch/--root 可选。按序一次调用 verify post → ingest → counts 三个机械动作，复用现成 cmd 不复制逻辑；post 判红整链止步、不写台账；disp 裁决留链外（agent 读台账裁决后须重跑 counts 取最终五值写 trailer），故 finalize 输出的 counts 是裁决前快照。三原子命令（review.dispatch.verify / review.findings.ingest / review.findings.counts）保留供单步排障。WARN: 用裸 python 不用 uv run（与 review.dispatch.verify 同例：本仓有 uv trampoline 坏掉的先例）"
 
 [tasks."review.trace"]
 run     = ["python .commands/review/scripts/check_review_trace.py <args>"]

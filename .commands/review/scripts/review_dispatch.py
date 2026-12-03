@@ -72,19 +72,31 @@ from review_handoff import (  # noqa: E402
     _snapshot_entry_soft,
     _snapshot_meta,
     _write_ledger,
+    cmd_counts,
+    cmd_ingest,
 )
-from review_pack import _load_gate_lines, _match_rule, _resolve_root  # noqa: E402
+from review_pack import DEFAULT_WINDOW, _load_gate_lines, _match_rule, _resolve_root  # noqa: E402
 
 KINDS = ("review", "rereview", "verify")
 PROBE_STATES = ("remote", "local", "offline")
-DEFAULT_FACES = ("正确性",)  # 单面缺省; 分面档由调用方显式 --faces 正确性,安全
+DEFAULT_FACES = ("正确性", )  # 单面缺省; 分面档由调用方显式 --faces 正确性,安全
 PASS_STATES = ("pass", "unverified")  # counts 闸同款: anomaly 不在此列
 PLAN_REL = "memory-bank/plans/26-11-29-0639-plan-dev-review-handoff-mech.html"
 DISPATCH_REL = ".commands/review/scripts/review_dispatch.py"
 PINS_OPEN = "<!-- DISPATCH-PINS -->"
 PINS_CLOSE = "<!-- /DISPATCH-PINS -->"
 PIN_KEYS = (
-    "RUN", "KIND", "FACES", "BASE", "BASE_HASH", "HEAD", "TIP", "BRANCH", "PROBE", "CONTROL", "INBOX",
+    "RUN",
+    "KIND",
+    "FACES",
+    "BASE",
+    "BASE_HASH",
+    "HEAD",
+    "TIP",
+    "BRANCH",
+    "PROBE",
+    "CONTROL",
+    "INBOX",
 )
 MANIFEST_NAME = "manifest.txt"
 PRINT_LIMIT = 10  # 判红/放行清单最多逐行打印条数(其余给总数)
@@ -101,7 +113,6 @@ class _GitTimeout(RuntimeError):
 # 已知残余窗口(不做机检, 计划 §07 登记): `.git/info/exclude` / `.git/info/attributes` 等 `.git/`
 # 内部是哈希盲区 —— status/cache 两条基线都看不见这类注入; 本命令只按已声明面判红, 不假装能拦。
 # 同理, 被 gitignore 忽略的路径不进 status 的可评面(与 review_content 的假源一致), 属同一层边界。
-
 
 # --------------------------------------------------------------------------- 小工具
 
@@ -456,10 +467,8 @@ def _sensitive_hits(root: Path, files: list[str], red_lines: list[str]) -> tuple
                 for lineno, line in enumerate(fh, 1):
                     consumed += len(line.encode("utf-8", "replace"))
                     if consumed > SCAN_BYTES_LIMIT:
-                        print(
-                            f"[note] 敏感面扫描截断: {_flat(rel)}"
-                            f"(> {SCAN_BYTES_LIMIT // (1024 * 1024)} MiB, 只扫前段)"
-                        )
+                        print(f"[note] 敏感面扫描截断: {_flat(rel)}"
+                              f"(> {SCAN_BYTES_LIMIT // (1024 * 1024)} MiB, 只扫前段)")
                         break
                     if SENSITIVE_LINE_RE.search(line):
                         hits.append(f"{rel}:{lineno}")
@@ -692,8 +701,22 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     inbox = batch_dir / run_key / "inbox"
     dispatch_path = control_dir / "dispatch.md"
     dispatch_text = _dispatch_text(
-        root, anchor12, run_no, kind, faces, base_rev, base_hash, head, branch,
-        probe, tip, inbox, files, sensitive, red, generated,
+        root,
+        anchor12,
+        run_no,
+        kind,
+        faces,
+        base_rev,
+        base_hash,
+        head,
+        branch,
+        probe,
+        tip,
+        inbox,
+        files,
+        sensitive,
+        red,
+        generated,
     )
     status_text = _status_text(root, anchor12, run_no, entries)
 
@@ -799,8 +822,14 @@ def _red_print(lines: list[str]) -> None:
 
 
 def cmd_verify_pre(
-    root: Path, anchor12: str, run_key: str, run_no: int, pins: dict[str, str] | None,
-    ledger: dict, ledger_path: Path, run: dict,
+    root: Path,
+    anchor12: str,
+    run_key: str,
+    run_no: int,
+    pins: dict[str, str] | None,
+    ledger: dict,
+    ledger_path: Path,
+    run: dict,
 ) -> int:
     if pins is None:
         return _stop("派遣单缺失或不可解析(控制面不可用)", "重跑 commands run review.dispatch 开新轮")
@@ -859,7 +888,8 @@ def cmd_verify_pre(
 
 
 def _status_delta(
-    baseline: dict[str, tuple[str, str]], current: dict[str, tuple[str, str]],
+    baseline: dict[str, tuple[str, str]],
+    current: dict[str, tuple[str, str]],
 ) -> tuple[list[str], list[str]]:
     """遍历 baseline ∪ current: 新可评路径/指纹变/既有可评脏文件被还原或删除 都判红。
 
@@ -902,8 +932,15 @@ def _cache_delta(baseline: dict[str, str], current: dict[str, str]) -> list[str]
 
 
 def cmd_verify_post(
-    root: Path, args: argparse.Namespace, anchor12: str, run_key: str, run_no: int,
-    pins: dict[str, str] | None, ledger: dict, ledger_path: Path, run: dict,
+    root: Path,
+    args: argparse.Namespace,
+    anchor12: str,
+    run_key: str,
+    run_no: int,
+    pins: dict[str, str] | None,
+    ledger: dict,
+    ledger_path: Path,
+    run: dict,
 ) -> int:
     anchor = args.control_manifest
     if not anchor:
@@ -936,9 +973,7 @@ def cmd_verify_post(
             red.append(f"HEAD 变化: {pins['HEAD'][:12]} -> {head[:12]}")
         current_base_hash = _snapshot_meta(root, anchor12)[1]
         if current_base_hash != pins["BASE_HASH"]:
-            red.append(
-                f"base_hash 变化: {pins['BASE_HASH']} -> {current_base_hash or '(缺失)'}(条件1)"
-            )
+            red.append(f"base_hash 变化: {pins['BASE_HASH']} -> {current_base_hash or '(缺失)'}(条件1)")
 
         # 条件2: 控制面 vs 外部锚; 先剥本 run 的 verify.* 保证幂等
         manifest_path = control_dir / MANIFEST_NAME
@@ -949,9 +984,7 @@ def cmd_verify_post(
             if disk_text is None:
                 red.append("control/manifest.txt 不可读(条件2)")
             else:
-                recomputed = _manifest_text(
-                    control_dir, {"ledger.json": _ledger_without_run_verify(ledger, run_key)}
-                )
+                recomputed = _manifest_text(control_dir, {"ledger.json": _ledger_without_run_verify(ledger, run_key)})
                 if _sha256_bytes(disk_text.encode("utf-8", "surrogateescape")) != anchor:
                     red.append("控制面与外部锚不符(manifest.txt 哈希 != --control-manifest, 条件2)")
                 elif disk_text != recomputed:
@@ -963,9 +996,7 @@ def cmd_verify_post(
         if status_text is None:
             red.append("control/status.txt 缺失或不可读(条件3 无基线)")
         else:
-            status_red, status_allowed = _status_delta(
-                _parse_status_text(status_text), _current_status(root)
-            )
+            status_red, status_allowed = _status_delta(_parse_status_text(status_text), _current_status(root))
             red.extend(status_red)
             allowed.extend(status_allowed)
 
@@ -1031,10 +1062,8 @@ def cmd_verify_post(
             if proc.returncode == 0:
                 behind = int(proc.stdout.decode("ascii", "replace").strip() or "0")
                 if behind > 0:
-                    print(
-                        f"[warn] 远端正常推进 {behind} 个提交(tip {tip[:12]}): 只报告, 不判红; "
-                        "按旧规程另行 sync"
-                    )
+                    print(f"[warn] 远端正常推进 {behind} 个提交(tip {tip[:12]}): 只报告, 不判红; "
+                          "按旧规程另行 sync")
             else:
                 print(f"[warn] 远端 tip {tip[:12]} 本地缺对象: 只报告不可比, 不判红")
 
@@ -1082,6 +1111,36 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return cmd_verify_post(root, args, anchor12, run_key, run_no, pins, ledger, ledger_path, run)
 
 
+def cmd_finalize(args: argparse.Namespace) -> int:
+    """机械动作编排: verify.post -> ingest -> counts; 任一非 0 立即止步。
+
+    disp 是 agent 判断面, 留在链外。post 判红时 verify 自己原子写 void 并 return 1,
+    本层不写任何台账; ingest 失败时 _die() 抛 SystemExit, 原样透传不吞; counts 的返回码原样透传。
+    """
+    verify_args = argparse.Namespace(
+        phase="post",
+        control_manifest=args.control_manifest,
+        batch=args.batch,
+        root=args.root,
+    )
+    rc = cmd_verify(verify_args)
+    if rc != 0:
+        return rc
+
+    ingest_args = argparse.Namespace(file=None, strict=False, batch=args.batch, root=args.root, window=DEFAULT_WINDOW)
+    rc = cmd_ingest(ingest_args)
+    if rc != 0:
+        return rc
+
+    counts_args = argparse.Namespace(batch=args.batch, root=args.root)
+    rc = cmd_counts(counts_args)
+    if rc != 0:
+        return rc
+
+    print("提示: 以上是裁决前快照，disp 后须重跑 review.findings.counts 取最终五值写 trailer")
+    return 0
+
+
 # --------------------------------------------------------------------------- main
 
 
@@ -1090,10 +1149,10 @@ def main(argv: list[str] | None = None) -> int:
         def error(self, message: str) -> None:
             self.print_usage(sys.stderr)
             print(f"[FAIL] {message}", file=sys.stderr)
-            print("下一步: 用 --help 查看 dispatch / verify 的用法", file=sys.stderr)
+            print("下一步: 用 --help 查看 dispatch / verify / finalize 的用法", file=sys.stderr)
             raise SystemExit(2)
 
-    parser = _Parser(description="评审派遣单与三钉机检: dispatch / verify")
+    parser = _Parser(description="评审派遣单与三钉机检: dispatch / verify / finalize")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_dispatch = sub.add_parser("dispatch", help="生成派遣单: 建两面目录 + 三份基线 + 三态判定 + 外部锚")
@@ -1109,8 +1168,13 @@ def main(argv: list[str] | None = None) -> int:
     p_verify.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_verify.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
 
+    p_finalize = sub.add_parser("finalize", help="机械链: verify.post -> ingest -> counts (disp 由 agent 裁决, 在链外)")
+    p_finalize.add_argument("--control-manifest", required=True, help="dispatch 打印的外部锚(64 位 sha256); 交 verify.post")
+    p_finalize.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
+    p_finalize.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
+
     args = parser.parse_args(argv)
-    handlers = {"dispatch": cmd_dispatch, "verify": cmd_verify}
+    handlers = {"dispatch": cmd_dispatch, "verify": cmd_verify, "finalize": cmd_finalize}
     return handlers[args.cmd](args)
 
 

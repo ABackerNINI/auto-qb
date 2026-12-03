@@ -9,7 +9,7 @@
   一旦加载, 会把这里的 git 子进程记成越界 POPEN, 整卷红(那是执行方式错, 不是代码缺陷)。
 
 ## 测试计划
-- ConfigTomlTest      config.toml 可解析 + [pack].name == "review" + 十六 task(review.pack/check/trace + review.lane 七子命令 + review.findings 四子命令 + review.dispatch 两子命令)必备键 + run 指向对应包内脚本(lane 系含子命令 token, trace/verify 系裸 python, findings 系 review_handoff.py 含子命令 token, dispatch 系 review_dispatch.py 含子命令 token) + 带 <args>
+- ConfigTomlTest      config.toml 可解析 + [pack].name == "review" + 十七 task(review.pack/check/trace + review.lane 七子命令 + review.findings 四子命令 + review.dispatch 两子命令 + review.finalize 一子命令)必备键 + run 指向对应包内脚本(lane 系含子命令 token, trace/verify 系裸 python, findings 系 review_handoff.py 含子命令 token, dispatch 系 review_dispatch.py 含子命令 token) + 带 <args>
 - LaneManifestTest    提交在库的 manifest.json 结构守阵: coverage.ok=true + 批次 id 唯一且前缀==route + routes 映射一致 + 文件跨批不重 + 批内不重 + 全部路径在分层范围内(src 代码文件/scripts py, 无 vendor/test_*) + registry 键齐
 - LaneScriptTest      review_lane.py 无参 rc=2(无参无动作) + --help rc=0
 - LaneConfigTest      lane.toml 数据外置守阵(S7): 本仓真实配置可加载(路线/批次数钉值+depth 词表+批次前缀+路径形态仓库相对) + 指纹与在库 manifest 同源(矩阵搬家零漂移钉, 改矩阵须显式重生成 manifest) + 分层范围行为(伪树上 src/scripts 收、vendor/tests/根散件排除) + 引导性报错守阵表(rc=2 含指路文案): 缺文件/缺矩阵/TODO 占位/坏 depth + 坏 TOML/缺节/缺必填字段/scope 形态/矩阵形态(路线缺 id、id 重复、路线无批、批次前缀、批次 id 重复、exact/globs 全空或类型错) + 路径形态(lane_dir 绝对或含 ../././/尾斜杠等非常规段原串逐段拒/snapshot_root 含 / 或绝对)
@@ -178,6 +178,7 @@ class ConfigTomlTest(unittest.TestCase):
                 "review.findings.counts",
                 "review.dispatch",
                 "review.dispatch.verify",
+                "review.finalize",
             }
         )
         for tid, task in self.cfg["tasks"].items():
@@ -192,11 +193,11 @@ class ConfigTomlTest(unittest.TestCase):
                 # 提交闸门上的命令: 纯 stdlib, 必须用裸 python(uv/console-script 有 trampoline 坏掉的先例)
                 self.assertIn("check_review_trace.py", run_cmd, f"{tid} 应指向 check_review_trace.py: {run_cmd}")
                 self.assertTrue(run_cmd.startswith("python "), f"{tid} 应用裸 python: {run_cmd}")
-            elif tid.startswith("review.dispatch"):
+            elif tid.startswith("review.dispatch") or tid == "review.finalize":
                 self.assertIn("review_dispatch.py", run_cmd, f"{tid} 应指向 review_dispatch.py: {run_cmd}")
-                seg = "verify" if tid.endswith(".verify") else "dispatch"
+                seg = "verify" if tid.endswith(".verify") else ("finalize" if tid == "review.finalize" else "dispatch")
                 self.assertIn(seg, run_cmd.split(), f"{tid} 的 run 应含子命令 {seg}: {run_cmd}")
-                if seg == "verify":
+                if seg in ("verify", "finalize"):
                     # 与 review.trace 同例: 派遣单上写着禁 uv, verify 必须裸 python 直调
                     self.assertTrue(run_cmd.startswith("python "), f"{tid} 应用裸 python: {run_cmd}")
                 else:

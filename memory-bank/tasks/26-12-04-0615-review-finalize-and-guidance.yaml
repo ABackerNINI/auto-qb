@@ -1,25 +1,25 @@
 topic: review-finalize-and-guidance
 plan: memory-bank/plans/26-12-04-0615-plan-review-finalize-and-guidance.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: finalize
-  state: open
-  evidence: ''
-  updated: 2026-12-04 06:15
+  state: done
+  evidence: 'B2: review_dispatch.py 新增 finalize 子命令，post→ingest→counts 按序编排、post 判红整链止步、disp 留链外、复用现成 cmd、本层不写台账；原子命令零改动'
+  updated: 2026-12-04 07:13
 - id: tests
-  state: open
-  evidence: ''
-  updated: 2026-12-04 06:15
+  state: done
+  evidence: 'B3: tests/unit/test_review_finalize.py 新建，7 用例全绿，实现前 6 failed 红验有效；含 window 透传用例'
+  updated: 2026-12-04 07:13
 - id: guidance
-  state: open
-  evidence: ''
-  updated: 2026-12-04 06:15
+  state: done
+  evidence: 'B4: config.toml pack/dispatch 自查引导 + finalize 命令条目；SKILL.md ③④⑤⑦ 四处，8353/9200 字符；doc.caps/kb.check 绿'
+  updated: 2026-12-04 07:13
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-04 06:15
+  state: done
+  evidence: 'B5: 独立实跑单测 7 passed、finalize --help 签名、TOML 语法、ASCII 闸门、改动面核验全过；验收修复 args.window 漏传缺陷'
+  updated: 2026-12-04 07:13
 - id: review
   state: open
   evidence: ''
@@ -34,5 +34,25 @@ events:
   step: ''
   from: ''
   to: d73d6292f 立项：新增 plan 26-12-04-0615 与 task YAML，finalize/tests/guidance/verify/review/ship 六步开账，补机器区记账事件
+- time: 2026-12-04 07:13
+  command: kb.step
+  step: finalize
+  from: open
+  to: done
+- time: 2026-12-04 07:13
+  command: kb.step
+  step: tests
+  from: open
+  to: done
+- time: 2026-12-04 07:13
+  command: kb.step
+  step: guidance
+  from: open
+  to: done
+- time: 2026-12-04 07:13
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: 6b50c76f38124fa1a08e41f2da9bbedb55628fc4415552c4f5b3b9660dd63b50
+checksum: 8ebd7dd249f025287765397466389eaef72a614f2aee4e5ea84a96672364895c
