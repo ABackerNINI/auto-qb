@@ -4,7 +4,7 @@
 * { box-sizing: border-box; }
 [v-cloak] { display: none; }
 html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg);
-  font: 14px/1.55 var(--font-ui); -webkit-font-smoothing: antialiased; }
+  font: var(--fs-14)/1.55 var(--font-ui); -webkit-font-smoothing: antialiased; }
 ::selection { background: var(--accent-soft); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button { font-family: inherit; }

@@ -6,8 +6,8 @@
     "scope": "四皮肤 CSS (_ui_css_files, link 序) + 各 shell head 挂的 shared CSS (与 _ui_css_effective 同源), 按绝对路径去重; 共 32 个文件扫描, 其中 23 个命中字面量。未被任何 shell 挂的游离 CSS 不在生效面, 不入基线。",
     "structure": "files: 文件相对 STATIC_ROOT 路径 -> 属性名 -> 字面量字符串 -> 出现次数。判红: 实测次数 > 基线次数(新值基线次数为 0)。基线只许在 codemod 迁移后下调, 不放宽。",
     "totals": {
-      "all_literals": 1563,
-      "font_size": 390,
+      "all_literals": 1303,
+      "font_size": 130,
       "letter_spacing": 82,
       "line_height": 85,
       "spacing_families": 1006
@@ -240,17 +240,6 @@
       }
     },
     "flux/css/components.css": {
-      "font-size": {
-        "10px": 2,
-        "11.5px": 6,
-        "11px": 5,
-        "12.5px": 4,
-        "12px": 10,
-        "13.5px": 2,
-        "13px": 6,
-        "14.5px": 1,
-        "14px": 1
-      },
       "gap": {
         "1px": 1,
         "9px": 1
@@ -296,15 +285,6 @@
     },
     "flux/css/dialogs.css": {
       "font-size": {
-        "10.5px": 7,
-        "10px": 1,
-        "11.5px": 8,
-        "11px": 5,
-        "12.5px": 10,
-        "12px": 14,
-        "13.5px": 2,
-        "13px": 4,
-        "14px": 1,
         "15px": 1
       },
       "letter-spacing": {
@@ -353,11 +333,7 @@
     },
     "flux/css/views.css": {
       "font-size": {
-        "10px": 1,
-        "11.5px": 5,
-        "12.5px": 5,
-        "12px": 13,
-        "13px": 2
+        "12px": 1
       },
       "gap": {
         "1px": 1
@@ -402,17 +378,7 @@
     },
     "prism/css/components.css": {
       "font-size": {
-        ".86em": 1,
-        "10.5px": 2,
-        "10px": 1,
-        "11.5px": 5,
-        "11px": 4,
-        "12.5px": 4,
-        "12px": 5,
-        "13px": 7,
-        "14px": 1,
-        "17px": 1,
-        "24px": 1
+        ".86em": 1
       },
       "gap": {
         "9px": 1
@@ -441,17 +407,7 @@
     },
     "prism/css/dialogs.css": {
       "font-size": {
-        "10.5px": 10,
-        "10px": 1,
-        "11.5px": 10,
-        "11px": 4,
-        "12.5px": 12,
-        "12px": 17,
-        "13.5px": 4,
-        "13px": 4,
-        "14px": 1,
-        "15px": 2,
-        "17px": 1
+        "15px": 2
       },
       "letter-spacing": {
         ".01em": 1,
@@ -491,15 +447,6 @@
       }
     },
     "prism/css/views.css": {
-      "font-size": {
-        "10.5px": 1,
-        "10px": 3,
-        "11.5px": 14,
-        "11px": 8,
-        "12.5px": 6,
-        "12px": 17,
-        "13px": 2
-      },
       "gap": {
         "1px": 2
       },

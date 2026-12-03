@@ -914,11 +914,11 @@ _TYPO_DECL_RE = re.compile(r"(^|[;{])\s*([-\w]+)\s*:\s*([^;{}]+)", re.M)
 _TYPO_VAR_RE = re.compile(r"var\([^)]*\)")
 # 带单位 / 无单位数值(支持 .5px / -2px / 1.5 / 0 / 50%)。
 _TYPO_LITERAL_RE = re.compile(r"-?\d*\.?\d+(?:[a-zA-Z%]+)?")
-# P3c-a(26-12-03)只把 atlas/console 两处全局根字号从 font: 14px/... 迁到 var(--fs-14)/...,
-# 这两处的 font: 简写字号不在上面 _TYPO_PROP_RE 白名单内, 回退成字面量无人拦。本扫描只钉
-# 这两处已迁移落点 —— flux/prism 同构根字号仍是 14px 字面量(未在 P3c-a 迁移面), 一并纳入
-# 会让基线凭空多出条目并污染 totals(1563/1006/390), 与本批"数字不变"的 ratchet 口径冲突。
-_TYPO_FONT_SHORTHAND_ROOTS = frozenset(("atlas/style.css", "console/style.css"))
+# P3c-a/P3c-b(26-12-03)把四皮肤全局根字号从 font: 14px/... 迁到 var(--fs-14)/...;
+# font: 简写字号不在上面 _TYPO_PROP_RE 白名单内, 回退成字面量无人拦。本扫描只钉
+# 已迁移落点(四文件), 不扫全仓其它 font: 简写 —— 那些散写值留在各自 ratchet 基线里,
+# 一并纳入会让基线凭空多出条目并污染 totals, 与"每批只收紧已迁移面"的 ratchet 口径冲突。
+_TYPO_FONT_SHORTHAND_ROOTS = frozenset(("atlas/style.css", "console/style.css", "flux/style.css", "prism/css/base.css"))
 # font: <weight?> <size>/<line-height> <family> —— 只取带 px 单位的 size 字面量(var() 已在
 # 值预处理里整体剔除); 行高(无单位/令牌)与 family(非数值)不扫, 前者已有独立 line-height 扫描。
 _TYPO_FONT_SIZE_LITERAL_RE = re.compile(r"(?:^|\s)(-?\d*\.?\d+px)(?=\s|/|$)")
