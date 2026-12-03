@@ -237,7 +237,7 @@
 .row-btn:hover { background: var(--bg-hover); color: var(--fg); }
 .row-btn.danger:hover { background: var(--error-soft); color: var(--error); }
 .drawer-table td.clickable { cursor: pointer; }
-.drawer-table tr.sel td { background: var(--accent-soft); }
+.drawer-table tr.sel td { background: var(--sel-bg, var(--accent-soft)); }
 /* HR 明细表1 表头过滤栏(.hr-detail-table-bar / .hr-chip / -fresh)三皮肤逐条同 ⇒
  * 在 shared/console_hub.css(单点)。本文件只持有表1/2/3 的**棱镜差异件**(徽章底形 / 排障 kv /
  * 拉取历史徽章), 徽章段与排障段在 issue 26-10-20-2231 前分居 views.css 与 components.css 两处。 */
@@ -367,7 +367,7 @@
 .drawer-body .group-row { cursor: default; }
 .drawer-body .group-row.virtual > * { color: var(--fg-muted); }
 .drawer-body .group-row.skipped > * { color: var(--fg-muted); }
-.drawer-body .group-row.sel { background: var(--accent-soft); border-color: var(--accent-line); }
+.drawer-body .group-row.sel { background: var(--sel-bg, var(--accent-soft)); border-color: var(--sel-line, var(--accent-line)); }
 .drawer-body .mono-cell { font-family: var(--font-mono); font-size: var(--fs-12); }
 
 /* 详情抽屉 · 合并双列(计划 26-10-11-2106 W2/W4 规则; W6 自 drawer_templates.js 的 <style data-dt>
@@ -460,7 +460,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 /* 页签并入头部行(stretch 撑满头高): 活动页签下划线正好压在头部底边线上。
  * 容器与按钮底形在 shared/console_hub.css(三皮肤逐条同); 激活态留这里 —— 三皮肤取值不同:
  * atlas/console 取 --accent, prism 取 --accent-hi/--accent-line(棱镜激活页签文字更亮) */
-.drawer-tabs button.active { color: var(--accent-hi); border-bottom-color: var(--accent-line); }
+.drawer-tabs button.active { color: var(--sel-bar, var(--accent-hi)); border-bottom-color: var(--sel-line, var(--accent-line)); }
 .drawer-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--sp-16) var(--sp-16) var(--sp-20); position: relative; }
 /* 流量形态正文(2026-10-04 三挂点并入抽屉): 图高撑满抽屉可用高 —— 正文转 flex 纵列,
    图容器 flex:1 吸收余量, 宿主 height:100% 给 uPlot 量高(qb_traffic_chart.js 建图量 clientHeight

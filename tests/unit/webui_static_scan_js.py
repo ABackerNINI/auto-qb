@@ -43,6 +43,7 @@ from webui_static_scan_css import (
     _scan_ctx_kbd_slot,
     _scan_ctx_sub_width,
     _scan_flux_modal_frost,
+    _scan_light_theme_wcag,
     _scan_progress_val_parity,
     _scan_state_color_tokens,
     _scan_status_strip_height_lock,
@@ -844,6 +845,12 @@ def _scan_frontend_assets():
        迁到 var(--sp-8)(8px) 会把元素撑高 2px 推动下方表格, 破坏 FX-09「锁定筛选行高度」,
        而 ratchet 不管算式、pair 行高 e2e 不覆盖本条, 故独立钉死。报错带文件:行号/实测/期望。
 
+    27. 亮色主题小字令牌 WCAG AA(见 _scan_light_theme_wcag, 26-12-04 方案 §04 S3a):
+       frost/golden 的 --accent-hi / --fg-dim 对 --bg-card 与 --bg-row 逐一 >= 4.5:1
+       (取最不利背景, 不钉具体色值); 解析不到主题块/令牌或值不是十六进制一律红(反空转)。
+       大字 3:1 档本批无明确令牌对, 不为凑数引入本就不过的断言。公式复用
+       tests/unit/test_kb_nav_shell.py:137-149 的 _rel_lum/_contrast 口径(等价纯函数, 不 import 测试模块)。
+
     WARN: 7/8/9/11/18 五项按 **app.js 整包**(HTML 加载顺序拼接 app.js + 各片段)扫描, 不按单文件 ——
       拆分后同一条不变量的代码可能分处两个文件, 只看一个文件必然漏(2026-09-20 实测);
       17 按**全静态树**(含模板分片, 哨兵比较点在 tpl 里也有)扫描, 同样不按单文件。
@@ -907,6 +914,7 @@ def _scan_frontend_assets():
     _scan_statusbar_speed_width(problems)
     _scan_typography_literal_ratchet(problems)
     _scan_status_strip_height_lock(problems)
+    _scan_light_theme_wcag(problems)
     return problems
 
 

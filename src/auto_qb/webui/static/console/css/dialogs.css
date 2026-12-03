@@ -63,7 +63,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 /* 页签并入头部行(stretch 撑满头高): 活动页签下划线正好压在头部底边线上。
  * 容器与按钮底形在 shared/console_hub.css(三皮肤逐条同); 激活态留这里 —— 三皮肤取值不同:
  * atlas/console 取 --accent, prism 取 --accent-hi/--accent-line(棱镜激活页签文字更亮) */
-.drawer-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.drawer-tabs button.active { color: var(--sel-bar, var(--accent)); border-bottom-color: var(--sel-line, var(--accent)); }
 .drawer-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--sp-16) var(--sp-20) var(--sp-20); position: relative; }
 /* 流量形态正文(2026-10-04 三挂点并入抽屉): 图高撑满抽屉可用高 —— 正文转 flex 纵列,
    图容器 flex:1 吸收余量, 宿主 height:100% 给 uPlot 量高(qb_traffic_chart.js 建图量 clientHeight
@@ -281,7 +281,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .row-btn:hover { background: var(--bg-hover); color: var(--fg); }
 .row-btn.danger:hover { background: var(--error-soft); color: var(--error); }
 .drawer-table td.clickable { cursor: pointer; }
-.drawer-table tr.sel td { background: var(--accent-soft); }
+.drawer-table tr.sel td { background: var(--sel-bg, var(--accent-soft)); }
 
 /* ================= 统计面板对话框(460 窄档): 键值行 mono 读数 ================= */
 .modal.stats-dialog { width: var(--modal-w-narrow); }
@@ -438,7 +438,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .sb-alt.on:hover { color: var(--green); filter: brightness(1.12); }
 
 .sb-item.sb-today .v-down { color: var(--today-down, var(--blue)); }
-.sb-item.sb-today .v-up { color: var(--today-up, var(--teal, var(--accent))); }
+.sb-item.sb-today .v-up { color: var(--today-up); }
 .sb-today .val { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .sb-hist { display: inline-flex; align-items: center; gap: var(--sp-4); margin-left: var(--sp-4); padding: 1px var(--sp-8);
   border: 1px solid var(--border-soft); background: var(--surface-1);
@@ -577,7 +577,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .drawer-body .group-row { cursor: default; }
 .drawer-body .group-row.virtual > * { color: var(--fg-dim); }
 .drawer-body .group-row.skipped > * { color: var(--fg-dim); }
-.drawer-body .group-row.sel { background: var(--accent-soft); border-color: var(--accent-line); }
+.drawer-body .group-row.sel { background: var(--sel-bg, var(--accent-soft)); border-color: var(--sel-line, var(--accent-line)); }
 .drawer-body .mono-cell { font-family: var(--font-mono); font-size: var(--fs-12); }
 
 /* ================= 动效数值面板(R8, plan 26-11-12-1139 §05.1): 图区右键非模态锚定浮层 =================

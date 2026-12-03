@@ -665,7 +665,7 @@ html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .
  * z-index 140 同 .hr-pop 实际值(单点在四皮肤 dialogs.css)。
  * 宽度 max-content 随最长元素, 上限 min(94%, 680px)(D11); 状态圆点圆角 =
  * calc(var(--radius-sm)/2) 单点自适应四皮肤(atlas 3.5 圆感 / flux·console 0 方 / prism 2)(D12);
- * 「当前位置」行(标签+值)固定色 --path-src 不随状态(D15, 四皮肤令牌表各定值),
+ * 「当前位置」行(标签+值)固定色 --path-src 不随状态(D15: 深色皮肤跨皮肤同值 #8f9fc7, 与 prism 深色三主题一致; 浅色 frost/golden #5061d6 为对比度例外),
  * 「目标位置」行 currentColor = 状态色强调(D13); 分隔条 3px 负边距全出血(D10)。
  * tone 色类在浮窗内另给一份(.relpop 域): teleport 后行内 S2 段的 .rl-scope .rel-tone-* 不命中,
  * 圆点/分隔条/目标位置行的 currentColor 全靠这四条着色。 */
@@ -701,10 +701,10 @@ html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .
 .rp-sep { height: 3px; margin: 6px -12px 8px; background: currentColor; }
 .rp-paths { display: flex; flex-direction: column; gap: 4px; margin: 0 0 9px; min-width: 0; }
 .rp-pr { display: flex; gap: 7px; align-items: baseline; min-width: 0; }
-.rp-pl { flex: none; width: 46px; font-size: 10px; color: var(--path-src, #7d9bc2); }
+.rp-pl { flex: none; width: 46px; font-size: 10px; color: var(--path-src, #8f9fc7); }
 .rp-pv { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; line-height: 1.4;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
-  color: var(--path-src, #7d9bc2); }
+  color: var(--path-src, #8f9fc7); }
 .rp-pv.rp-em { color: currentColor; }
 .rp-kv { display: flex; gap: 8px; padding: 1.5px 0; min-width: 0; }
 .rp-k { flex: none; width: 44px; color: var(--fg-dim, #a2b0bd); }

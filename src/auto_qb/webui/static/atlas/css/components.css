@@ -24,8 +24,8 @@
 /* 服务不可达横幅: 用**不透明**实色底(半透明底在滚动内容上会透出文字, 可读性差); 图标 + 文案居中 */
 .service-banner { display: flex; align-items: center; justify-content: center; gap: var(--sp-8);
   padding: var(--sp-8) var(--sp-20); text-align: center; font-weight: 600; font-size: var(--fs-13);
-  color: #fecaca; background: #6b1f22; border-bottom: 1px solid #a33a3f; }
-.service-banner .ico { color: #fecaca; flex: 0 0 auto; }
+  color: var(--on-error); background: var(--error); border-bottom: 1px solid var(--error-line); }
+.service-banner .ico { color: var(--on-error); flex: 0 0 auto; }
 /* z-index 说明: 顶栏内的列选择器弹层必须能盖住下方的同级吸顶条(.status-strip)。因此必须在
  * "吸顶兄弟层"里把顶栏排到状态条之后 —— **两者都必须 position+z-index, 只加之一无效**
  * (position + z-index != auto 即建立层叠上下文, 弹层的 z-index 无法跨越父级)。
@@ -49,8 +49,8 @@
   border-radius: 999px; background: transparent; color: var(--fg-muted);
   font-size: var(--fs-13); cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
 .tabs button:hover { color: var(--fg); }
-.tabs button.active { background: var(--accent-soft); color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent-line); }
+.tabs button.active { background: var(--sel-bg, var(--accent-soft)); color: var(--sel-bar, var(--accent-hi));
+  box-shadow: inset 0 0 0 1px var(--sel-line, var(--accent-line)); }
 /* W4 导航 IA: 右侧页面组(设置) —— 结构/hover/active 复用 .tabs, 仅位置靠右(margin-left:auto 与 .spacer 双保险) */
 .tabs-right { margin-left: auto; }
 .spacer { flex: 1; }
@@ -70,7 +70,7 @@
  * 边框计入 min-height, 少写会在有批量段时被内容撑高 1px, 与 prism 侧实测口径一致) */
 .status-strip { position: relative; z-index: 30; display: flex; flex-wrap: wrap; align-items: center;
   gap: var(--sp-12) var(--sp-12); padding: 7px var(--sp-20); min-height: 42px;
-  background: #111722; border-bottom: 1px solid var(--border); }
+  background: var(--bg-row); border-bottom: 1px solid var(--border); }
 .dist-bar { display: flex; flex: 0 1 240px; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-2); }
 .dist-bar > span { height: 100%; background: currentColor; transition: width .35s var(--ease); }
 .dist-legend { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
@@ -99,7 +99,7 @@
   font-size: var(--old-fs-115); cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .filter-btn:hover { background: var(--surface-2); color: var(--fg); }
-.filter-btn.active { border-color: var(--accent); color: var(--accent-hi); background: var(--accent-soft); }
+.filter-btn.active { border-color: var(--sel-line, var(--accent)); color: var(--sel-bar, var(--accent-hi)); background: var(--sel-bg, var(--accent-soft)); }
 .filter-caret { opacity: .55; }
 .filter-btn.active .filter-caret { opacity: 1; }
 /* 浮层弹层(列选择器 / 筛选器共用同一套浮层令牌, 观感一致)
@@ -166,8 +166,8 @@
 .sb-empty { color: var(--fg-dim); font-size: var(--old-fs-115); }
 .sb-item { display: inline-flex; align-items: center; gap: var(--sp-8); }
 .sb-item .val { color: var(--fg); font-weight: 600; font-size: var(--old-fs-125); font-variant-numeric: tabular-nums; }
-.sb-item .ico-down { color: var(--blue); }
-.sb-item .ico-up { color: var(--green); }
+.sb-item .ico-down { color: var(--today-down); }
+.sb-item .ico-up { color: var(--today-up); }
 /* 摘要项图标按语义着色(与右键菜单彩色图标同一语言) */
 .sb-item .ico-flow { color: var(--blue); }
 .sb-item .ico-alltime { color: var(--violet, var(--accent)); }
@@ -193,7 +193,7 @@
   font-size: var(--fs-12); cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .table-tool:hover { background: var(--surface-2); color: var(--fg); }
-.table-tool.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hi); }
+.table-tool.active { border-color: var(--sel-line, var(--accent)); background: var(--sel-bg, var(--accent-soft)); color: var(--sel-bar, var(--accent-hi)); }
 /* 列选择器弹层内容: 与筛选器弹层**同构** —— 选项行复用 .pop-item(整行可点 / 无勾选框 /
  * 左侧色条 + 亮字表达选中), 此处只补"表名分隔标题"与锁定列标记, 不再自造一套选中视觉。 */
 .col-menu-title { padding: var(--sp-8) var(--sp-8) var(--sp-4); font-size: var(--fs-11); font-weight: 600; letter-spacing: .05em;
@@ -684,8 +684,8 @@
 .opt-pill .opt-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 2px;
   border: 1px solid var(--border-strong); background: transparent;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
-.opt-pill.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--fg); font-weight: 600; }
-.opt-pill.on .opt-dot { background: var(--accent); border-color: var(--accent); }
+.opt-pill.on { background: var(--sel-bg, var(--accent-soft)); border-color: var(--sel-line, var(--accent-line)); color: var(--fg); font-weight: 600; }
+.opt-pill.on .opt-dot { background: var(--sel-bar, var(--accent)); border-color: var(--sel-bar, var(--accent)); }
 /* 危险项(如"同时删除磁盘文件"): 选中时走错误色, 与普通选中的 accent 语义区分 */
 .opt-pill.danger.on { background: var(--error-soft); border-color: var(--error-line); }
 .opt-pill.danger.on .opt-dot { background: var(--error); border-color: var(--error); }

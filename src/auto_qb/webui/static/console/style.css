@@ -30,7 +30,7 @@
   --accent: #3aa6a6;
   --accent-hi: #5cc3c3;
   --accent-soft: rgba(58, 166, 166, .15);
-  --path-src: #7d97ba; /* 迁移浮窗当前位置行固定色(不随状态, D15) */
+  --path-src: #8f9fc7; /* 迁移浮窗当前位置行固定色(不随状态, D15): 深色皮肤跨皮肤同值, 与 prism 深色三主题一致; 浅色 frost/golden #5061d6 为对比度例外 */
   --knob: #fff; /* 开关滑块色(深色主题亮色) */
   --ring: rgba(58, 166, 166, .45);
   /* 按钮体系派生令牌(与 atlas/prism 成对声明): 实心 accent / 实心 error 底上的前景色。
@@ -210,8 +210,8 @@ button { font-family: inherit; }
 .icon-sprite { display: none; }
 
 /* 图标语义着色(单一来源, 与 atlas 同一张映射表) */
-.ico-up { color: var(--green); }
-.ico-down { color: var(--blue); }
+.ico-up { color: var(--today-up); }
+.ico-down { color: var(--today-down); }
 .ico-group { color: var(--violet); }
 .ico-store { color: var(--teal); }
 .ico-limit { color: var(--limit-hit); }

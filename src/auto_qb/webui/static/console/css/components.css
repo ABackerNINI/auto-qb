@@ -41,8 +41,8 @@
 /* 服务不可达横幅: 不透明实色底 */
 .service-banner { display: flex; align-items: center; justify-content: center; gap: var(--sp-8);
   padding: var(--sp-8) var(--sp-20); text-align: center; font-weight: 600; font-size: var(--fs-13);
-  color: #fecaca; background: #6b1f22; border-bottom: 1px solid #a33a3f; }
-.service-banner .ico { color: #fecaca; flex: 0 0 auto; }
+  color: var(--on-error); background: var(--error); border-bottom: 1px solid var(--error-line); }
+.service-banner .ico { color: var(--on-error); flex: 0 0 auto; }
 /* z-index 说明: 顶栏内的列选择器弹层必须能盖住下方的同级吸顶条 —— 顶栏与状态条都须 position+z-index */
 .topbar { position: relative; z-index: 31; display: flex; align-items: center; gap: var(--sp-16); padding: var(--sp-12) var(--sp-20);
   background: var(--glass); border-bottom: 1px solid var(--border-soft); }
@@ -63,8 +63,8 @@
   background: transparent; color: var(--fg-muted); font-size: var(--fs-13); cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
 .tabs button:hover { color: var(--fg); box-shadow: inset 0 0 0 1px var(--border-strong); }
-.tabs button.active { background: var(--accent-soft); color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent-line); }
+.tabs button.active { background: var(--sel-bg, var(--accent-soft)); color: var(--sel-bar, var(--accent-hi));
+  box-shadow: inset 0 0 0 1px var(--sel-line, var(--accent-line)); }
 .tabs-right { margin-left: auto; }
 .spacer { flex: 1; }
 .badge { display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-12);
@@ -109,7 +109,7 @@
     box-shadow var(--dur) var(--ease); }
 .filter-btn:hover { border-color: var(--accent); color: var(--fg);
   box-shadow: 0 0 16px -8px color-mix(in srgb, var(--accent) 60%, transparent); }
-.filter-btn.active { border-color: var(--accent); color: var(--accent-hi); background: var(--accent-soft); }
+.filter-btn.active { border-color: var(--sel-line, var(--accent)); color: var(--sel-bar, var(--accent-hi)); background: var(--sel-bg, var(--accent-soft)); }
 .filter-caret { opacity: .55; }
 .filter-btn.active .filter-caret { opacity: 1; }
 /* 浮层弹层(列选择器/筛选器共用): 方角 + 顶亮渐变 + 大阴影 */
@@ -169,8 +169,8 @@
 .sb-empty { color: var(--fg-dim); font-size: var(--old-fs-115); }
 .sb-item { display: inline-flex; align-items: center; gap: var(--sp-8); }
 .sb-item .val { color: var(--fg-muted); font-weight: 500; font-size: var(--fs-12); }
-.sb-item .ico-down { color: var(--blue); }
-.sb-item .ico-up { color: var(--green); }
+.sb-item .ico-down { color: var(--today-down); }
+.sb-item .ico-up { color: var(--today-up); }
 .sb-item .ico-flow { color: var(--blue); }
 .sb-item .ico-alltime { color: var(--violet, var(--accent)); }
 .sb-item .ico-peers { color: var(--teal, var(--accent)); }
@@ -195,7 +195,7 @@
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease); }
 .table-tool:hover { border-color: var(--border-strong); color: var(--fg); }
-.table-tool.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hi); }
+.table-tool.active { border-color: var(--sel-line, var(--accent)); background: var(--sel-bg, var(--accent-soft)); color: var(--sel-bar, var(--accent-hi)); }
 .col-menu-title { padding: var(--sp-8) var(--sp-8) var(--sp-4); font: 600 var(--fs-11)/1.4 var(--font-mono); letter-spacing: .06em;
   text-transform: uppercase; color: var(--fg-dim); }
 .col-menu-title:not(:first-child) { margin-top: var(--sp-4); padding-top: var(--sp-12); border-top: 1px solid var(--border-soft); }
@@ -382,7 +382,7 @@
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
   background: currentColor; pointer-events: none; }
 .f-cell { cursor: pointer; border-radius: var(--radius-sm, 4px); }
-.f-cell:hover { background-image: linear-gradient(rgba(127, 127, 127, .16), rgba(127, 127, 127, .16)); }
+.f-cell:hover { background: var(--surface-2); }
 .f-cell.f-on { font-weight: 600; }
 
 /* ± / 多分类 = 组内该字段不一致: 中性低调 */
@@ -672,8 +672,8 @@
 .opt-pill .opt-dot { width: 8px; height: 8px; flex: 0 0 auto;
   border: 1px solid var(--border-strong); background: transparent;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
-.opt-pill.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--fg); font-weight: 600; }
-.opt-pill.on .opt-dot { background: var(--accent); border-color: var(--accent); }
+.opt-pill.on { background: var(--sel-bg, var(--accent-soft)); border-color: var(--sel-line, var(--accent-line)); color: var(--fg); font-weight: 600; }
+.opt-pill.on .opt-dot { background: var(--sel-bar, var(--accent)); border-color: var(--sel-bar, var(--accent)); }
 /* 危险项: 选中走错误色 */
 .opt-pill.danger.on { background: var(--error-soft); border-color: var(--error-line); }
 .opt-pill.danger.on .opt-dot { background: var(--error); border-color: var(--error); }

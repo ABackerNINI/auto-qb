@@ -1143,3 +1143,97 @@ def _scan_status_strip_height_lock(problems):
                         )
             if not anchored:
                 problems.append(f"{rel}:0 找不到带 padding 的 .status-strip 规则块 —— 守阵空转, FX-09 高度锁定失效")
+
+
+# WCAG 静态守阵 #27(26-12-04, 方案 §04 S3a): 亮色主题小字令牌对比度。
+# 相对亮度/对比度公式来源锚点 = tests/unit/test_kb_nav_shell.py:137-149 的 _rel_lum/_contrast
+# (WCAG 2.x: 逐通道线性化 -> 0.2126R+0.7152G+0.0722B -> (L亮+0.05)/(L暗+0.05))。
+# 这里实现等价纯函数而非 import 测试模块(扫描模块不许反向依赖 tests)。
+_LIGHT_WCAG_MIN_SMALL = 4.5
+_LIGHT_WCAG_FG = ("accent-hi", "fg-dim")
+_LIGHT_WCAG_BG = ("bg-card", "bg-row")
+
+
+def _wcag_rel_lum(c):
+    """WCAG 2.x 相对亮度, c = (r, g, b) 各 0-255; 等价 test_kb_nav_shell._rel_lum。"""
+    def f(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055)**2.4
+
+    r, g, b = (f(x) for x in c)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _wcag_contrast(a, b):
+    """两色对比度; 等价 test_kb_nav_shell._contrast(高亮/低亮 + 0.05 之比)。"""
+    la, lb = _wcag_rel_lum(a), _wcag_rel_lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _wcag_hex_rgb(value):
+    """#rgb / #rrggbb -> (r, g, b); 非十六进制返回 None(守阵按红处理)。"""
+    text = value.strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{3}", text):
+        return tuple(int(ch * 2, 16) for ch in text[1:])
+    m = re.fullmatch(r"#([0-9a-fA-F]{6})", text)
+    if m:
+        return tuple(int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4))
+    return None
+
+
+def _scan_light_theme_wcag(problems):
+    """亮色主题小字令牌 WCAG AA 守阵(26-12-04, 方案 §04 S3a): frost/golden 的
+    `--accent-hi` / `--fg-dim` 对 `--bg-card` 与 `--bg-row` 都必须 >= 4.5:1。
+
+    背景(审计报告 26-12-02-2349): `--accent-hi` 作激活态小字(b8880f 约 2.9:1 /
+    4f80bd 约 3.7:1), `--fg-dim` 作小标签(3.4:1 / 3.9:1)均低于 AA, 人眼只觉得"字偏淡",
+    无任何报错。修复 = 压暗两个令牌(保持色相、最小必要幅度)并同步 --ring 的 RGB 派生关系。
+    本守阵钉判据本身(对比度), 不钉具体色值 —— 任意未来调色只要仍达 4.5:1 即放行。
+
+    判据(缺一即红):
+    1. frost/golden 主题块与四个令牌(--bg-card/--bg-row/--accent-hi/--fg-dim)都要能解析;
+       缺失/不是十六进制一律红 —— 不把"看不懂"当绿;
+    2. 两个前景令牌各对两个背景逐一算对比度, 任一 < 4.5:1 即红; 取最不利背景
+       (bg-row 比 bg-card 深, 两主题皆然)分别断言, 不只钉最宽松的一面;
+    3. 大字 3:1 档不引入: 当前无明确"激活态大标题"令牌对被本批改动覆盖, 不为凑数
+       添加本就不过的断言(只钉方案 §04 S3a 明确列出的 4.5:1 小字面)。
+    红验: 把 frost 的 --fg-dim 临时改回旧值 #6f88a0 -> 本项红并报令牌/背景/实测比值;
+    还原 -> 绿(26-12-04 实测, 注入点 prism/css/themes/frost.css:19)。
+    """
+    for theme in ("frost", "golden"):
+        rel = f"prism/css/themes/{theme}.css"
+        path = os.path.join(STATIC_ROOT, "prism", "css", "themes", f"{theme}.css")
+        if not os.path.isfile(path):
+            problems.append(f"{rel} 不存在 —— 亮色主题 WCAG 守阵无处落(守阵空转)")
+            continue
+        text = re.sub(r"/\*.*?\*/", "", open(path, encoding="utf-8").read(), flags=re.S)
+        block = re.search(r':root\[data-theme="%s"\]\s*\{([^{}]*)\}' % re.escape(theme), text)
+        if not block:
+            problems.append(f"{rel} 找不到 :root[data-theme=\"{theme}\"] 块 —— 守阵空转, 对比度判据失去锚点")
+            continue
+        tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*([^;]+);", block.group(1)))
+        bgs = {}
+        for name in _LIGHT_WCAG_BG:
+            token = "--" + name
+            raw = tokens.get(token, "(缺失)").strip()
+            rgb = _wcag_hex_rgb(raw)
+            if rgb is None:
+                problems.append(f"{rel} {token} = {raw} 不是十六进制色 —— 守阵无从判定, 不把看不懂当绿")
+            else:
+                bgs[name] = (raw, rgb)
+        for name in _LIGHT_WCAG_FG:
+            token = "--" + name
+            raw = tokens.get(token, "(缺失)").strip()
+            rgb = _wcag_hex_rgb(raw)
+            if rgb is None:
+                problems.append(f"{rel} {token} = {raw} 不是十六进制色 —— 守阵无从判定, 不把看不懂当绿")
+                continue
+            for bg_name, (bg_raw, bg_rgb) in bgs.items():
+                ratio = _wcag_contrast(rgb, bg_rgb)
+                if ratio < _LIGHT_WCAG_MIN_SMALL:
+                    problems.append(
+                        f"{rel} {token}({raw}) 对 --{bg_name}({bg_raw}) 对比度 = {ratio:.2f}:1 "
+                        f"< {_LIGHT_WCAG_MIN_SMALL:.1f}:1 —— 亮色主题小字令牌须达 WCAG AA 小字门槛; "
+                        "按最不利背景逐一钉(压暗须保色相并同步 --ring RGB)"
+                    )

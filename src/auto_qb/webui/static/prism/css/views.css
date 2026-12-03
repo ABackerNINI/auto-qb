@@ -130,8 +130,8 @@
 .sb-empty { color: var(--fg-dim); font-size: var(--old-fs-115); }
 .sb-item { display: inline-flex; align-items: center; gap: var(--sp-8); }
 .sb-item .val { color: var(--fg); font-weight: 600; font-size: var(--old-fs-125); font-family: var(--font-mono); }
-.sb-item .ico-down { color: var(--blue); }
-.sb-item .ico-up { color: var(--green); }
+.sb-item .ico-down { color: var(--today-down); }
+.sb-item .ico-up { color: var(--today-up); }
 .sb-item .ico-flow { color: var(--blue); }
 .sb-item .ico-alltime { color: var(--accent-hi); }
 .sb-item .ico-peers { color: var(--green); }
@@ -401,7 +401,7 @@
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
   background: currentColor; pointer-events: none; }
 .f-cell { cursor: pointer; border-radius: var(--radius-sm, 4px); }
-.f-cell:hover { background-image: linear-gradient(rgba(127, 127, 127, .16), rgba(127, 127, 127, .16)); }
+.f-cell:hover { background: var(--surface-2); }
 .f-cell.f-on { font-weight: 600; }
 
 .diff-mark { flex: 0 0 auto; padding: 0 var(--sp-4); border-radius: var(--radius-sm); background: var(--surface-2);
@@ -591,8 +591,8 @@
   color: var(--fg-muted); font-size: var(--fs-12); cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
 .hist-tabs button:hover { color: var(--fg); }
-.hist-tabs button.active { background: var(--accent-soft); color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent-line); }
+.hist-tabs button.active { background: var(--sel-bg, var(--accent-soft)); color: var(--sel-bar, var(--accent-hi));
+  box-shadow: inset 0 0 0 1px var(--sel-line, var(--accent-line)); }
 .hist-loading, .hist-empty { padding: var(--sp-48) 0; text-align: center; color: var(--fg-dim); font-size: var(--fs-13); }
 .hist-chart { position: relative; }
 .hist-svg { display: block; width: 100%; height: auto; aspect-ratio: 920 / 380; }
@@ -661,8 +661,8 @@
   color: var(--fg-muted); font-size: var(--fs-12); cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
 .qb-seg button:hover { color: var(--fg); }
-.qb-seg button.active { background: var(--accent-soft); color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent-line); }
+.qb-seg button.active { background: var(--sel-bg, var(--accent-soft)); color: var(--sel-bar, var(--accent-hi));
+  box-shadow: inset 0 0 0 1px var(--sel-line, var(--accent-line)); }
 .qb-yaxis-input { width: 84px; padding: var(--sp-4) var(--sp-8); border: 1px solid var(--border); border-radius: 6px;
   background: var(--bg-sunken); color: var(--fg); font: 500 var(--fs-12) var(--font-mono, ui-monospace, monospace); }
 .qb-yaxis-input:focus { outline: none; border-color: var(--accent-line); }

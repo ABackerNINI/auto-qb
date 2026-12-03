@@ -68,7 +68,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 /* 页签并入头部行(stretch 撑满头高): 活动页签下划线正好压在头部底边线上。
  * 容器与按钮底形在 shared/console_hub.css(三皮肤逐条同); 激活态留这里 —— 三皮肤取值不同:
  * atlas/console 取 --accent, prism 取 --accent-hi/--accent-line(棱镜激活页签文字更亮) */
-.drawer-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.drawer-tabs button.active { color: var(--sel-bar, var(--accent)); border-bottom-color: var(--sel-line, var(--accent)); }
 .drawer-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--sp-16) var(--sp-20) var(--sp-20); position: relative; }
 /* 流量形态正文(2026-10-04 三挂点并入抽屉): 图高撑满抽屉可用高 —— 正文转 flex 纵列,
    图容器 flex:1 吸收余量, 宿主 height:100% 给 uPlot 量高(qb_traffic_chart.js 建图量 clientHeight
@@ -289,7 +289,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .row-btn:hover { background: var(--bg-hover); color: var(--fg); }
 .row-btn.danger:hover { background: var(--error-soft); color: var(--error); }
 .drawer-table td.clickable { cursor: pointer; }
-.drawer-table tr.sel td { background: var(--accent-soft); }
+.drawer-table tr.sel td { background: var(--sel-bg, var(--accent-soft)); }
 
 /* ================= 统计面板对话框(FE-2C) —— 复用 .modal/.add-dialog 视觉语言 =================
  * server_state 字段直取, 缺失显示 —; 键值行斑马纹, 右对齐等宽值(数字/容量可读性)。
@@ -397,8 +397,8 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .opt-pill .opt-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 2px;
   border: 1px solid var(--border-strong); background: transparent;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
-.opt-pill.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--fg); font-weight: 600; }
-.opt-pill.on .opt-dot { background: var(--accent); border-color: var(--accent); }
+.opt-pill.on { background: var(--sel-bg, var(--accent-soft)); border-color: var(--sel-line, var(--accent-line)); color: var(--fg); font-weight: 600; }
+.opt-pill.on .opt-dot { background: var(--sel-bar, var(--accent)); border-color: var(--sel-bar, var(--accent)); }
 .opt-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* 禁用语态(全非活跃目标的「删除前强制重新汇报」, issue 26-10-17-1703): 置灰 + 默认 cursor。
    !本文件在 atlas 的 link 序里**后于** components.css, 其中的 .opt-pill:hover(0,2,0)会盖掉
@@ -494,7 +494,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 正好在两者之间, 读作"两个不相干的块"(用户: "中间有隔断")。 */
 /* 2026-09-20: 抬高特异性, 不被后面的 `.sb-item .val` 靠顺序压制(棱镜侧就是这么变白的) */
 .sb-item.sb-today .v-down { color: var(--today-down, var(--blue)); }
-.sb-item.sb-today .v-up { color: var(--today-up, var(--teal, var(--accent))); }
+.sb-item.sb-today .v-up { color: var(--today-up); }
 /* 2026-09-20: 数值自带方向箭头图标(取代字面量 ↓/↑) —— 图标继承 .val 的字色, 与数值同族 */
 .sb-today .val { display: inline-flex; align-items: center; gap: var(--sp-4); }
 /* R10-05: 历史入口(今日流量组的子元素) —— 轻量按钮, 与块内数值同排只留图标间距 */
@@ -651,7 +651,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 把这两个类名当整段属性插值拼进 dtHtml, 引号被转义成类名的一部分, 见坑档 esc-attr-quote-dead-class) */
 .drawer-body .group-row.virtual > * { color: var(--fg-dim); }
 .drawer-body .group-row.skipped > * { color: var(--fg-dim); }
-.drawer-body .group-row.sel { background: var(--accent-soft); border-color: var(--accent-line); }
+.drawer-body .group-row.sel { background: var(--sel-bg, var(--accent-soft)); border-color: var(--sel-line, var(--accent-line)); }
 .drawer-body .mono-cell { font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-12); }
 
 /* ================= 动效数值面板(R8, plan 26-11-12-1139 §05.1): 图区右键非模态锚定浮层 =================

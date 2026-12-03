@@ -16,14 +16,14 @@
 
   --fg: #1b2a3a;
   --fg-muted: #52708c;
-  --fg-dim: #6f88a0;
+  --fg-dim: #5f7489;
   --fg-soft: #3a5470;
 
   --accent: #3d6aa3;
-  --accent-hi: #4f80bd;
+  --accent-hi: #4774ab;
   --accent-soft: rgba(61, 106, 163, .1);
   --accent-line: rgba(61, 106, 163, .35);
-  --ring: rgba(79, 128, 189, .4);
+  --ring: rgba(71, 116, 171, .4);
 
   --green: #178a5c;
   --green-soft: rgba(23, 138, 92, .12);

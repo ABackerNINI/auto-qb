@@ -31,8 +31,8 @@ h1, h2, h3 { font-family: var(--font-display); }
 .icon-sprite { display: none; }
 
 /* 图标语义着色(单一来源: 颜色一律取令牌) */
-.ico-up { color: var(--green); }
-.ico-down { color: var(--blue); }
+.ico-up { color: var(--today-up); }
+.ico-down { color: var(--today-down); }
 .ico-group { color: var(--violet); }
 .ico-store { color: var(--teal); }
 .ico-limit { color: var(--limit-hit); }
