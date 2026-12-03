@@ -914,6 +914,14 @@ _TYPO_DECL_RE = re.compile(r"(^|[;{])\s*([-\w]+)\s*:\s*([^;{}]+)", re.M)
 _TYPO_VAR_RE = re.compile(r"var\([^)]*\)")
 # 带单位 / 无单位数值(支持 .5px / -2px / 1.5 / 0 / 50%)。
 _TYPO_LITERAL_RE = re.compile(r"-?\d*\.?\d+(?:[a-zA-Z%]+)?")
+# P3c-a(26-12-03)只把 atlas/console 两处全局根字号从 font: 14px/... 迁到 var(--fs-14)/...,
+# 这两处的 font: 简写字号不在上面 _TYPO_PROP_RE 白名单内, 回退成字面量无人拦。本扫描只钉
+# 这两处已迁移落点 —— flux/prism 同构根字号仍是 14px 字面量(未在 P3c-a 迁移面), 一并纳入
+# 会让基线凭空多出条目并污染 totals(1563/1006/390), 与本批"数字不变"的 ratchet 口径冲突。
+_TYPO_FONT_SHORTHAND_ROOTS = frozenset(("atlas/style.css", "console/style.css"))
+# font: <weight?> <size>/<line-height> <family> —— 只取带 px 单位的 size 字面量(var() 已在
+# 值预处理里整体剔除); 行高(无单位/令牌)与 family(非数值)不扫, 前者已有独立 line-height 扫描。
+_TYPO_FONT_SIZE_LITERAL_RE = re.compile(r"(?:^|\s)(-?\d*\.?\d+px)(?=\s|/|$)")
 _TYPO_BASELINE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fixtures", "typography_ratchet_baseline.json"
 )
@@ -946,6 +954,9 @@ def _typography_literal_occurrences():
     每行保留换行数的注释置空(不当行号错位), 所以注释里的示例数值不计入; var(...) 连 fallback
     一起剔除, 故 P1 新增的 --fs-*/--lh-*/--sp-*/--ls-* 令牌声明本身不进基线(属性名不匹配),
     令牌消费点也不进基线(值里没有裸数值)。同一声明里多个数值(如 margin: 4px 8px)各计一次。
+    另: P3c-a 迁移的两处全局根字号用 font: 简写承载, 不在 _TYPO_PROP_RE 白名单内, 故对
+    _TYPO_FONT_SHORTHAND_ROOTS 单独扫简写里的 Npx 字号, 以独立键 font-size(shorthand) 计数
+    (不并入 font-size, 也不进 spacing_families); 行高部分不扫。
     """
     out = {}
     for path in _typography_css_files():
@@ -969,6 +980,17 @@ def _typography_literal_occurrences():
             bucket = per_file.setdefault(prop, {})
             for literal in literals:
                 bucket.setdefault(literal, []).append(line)
+        # font: 简写字号独立扫描(属性名仍走 _TYPO_DECL_RE 的行首/;/ { 锚定与注释置空纪律)。
+        if rel in _TYPO_FONT_SHORTHAND_ROOTS:
+            for m in _TYPO_DECL_RE.finditer(text):
+                if m.group(2) != "font":
+                    continue
+                values = _TYPO_VAR_RE.sub(" ", m.group(3))
+                size = _TYPO_FONT_SIZE_LITERAL_RE.search(values)
+                if not size:
+                    continue
+                line = text.count("\n", 0, m.start(2)) + 1
+                per_file.setdefault("font-size(shorthand)", {}).setdefault(size.group(1), []).append(line)
         if per_file:
             out[rel] = per_file
     return out

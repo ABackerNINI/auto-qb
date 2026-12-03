@@ -28,7 +28,7 @@
 .g-hr .ico { opacity: .85; }
 /* 做种时长 / 分享率: mono 读数 + 专属色系; 要求值统一中性灰 */
 .m-pair { display: inline-flex; align-items: baseline; gap: var(--sp-4); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.m-pair .req { color: var(--fg-dim); font-size: 11.5px; }
+.m-pair .req { color: var(--fg-dim); font-size: var(--old-fs-115); }
 .m-pair.m-dur { color: var(--teal); }
 .m-pair.m-ratio { color: var(--violet); }
 .m-pair.pending { color: var(--hr-pending); }
@@ -64,7 +64,7 @@
 .filter-btn .filter-count { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px;
   display: inline-grid; place-items: center; padding: 0 var(--sp-4);
   background: var(--accent); color: var(--on-accent, #0d1724);
-  font: 700 10.5px/1 var(--font-mono); box-shadow: 0 0 0 2px var(--bg-row); }
+  font: 700 var(--old-fs-105)/1 var(--font-mono); box-shadow: 0 0 0 2px var(--bg-row); }
 .filter-caret { transition: transform var(--dur) var(--ease); }
 .filter-btn.active .filter-caret { transform: rotate(180deg); }
 
@@ -239,16 +239,16 @@ select option { background: var(--bg-elev); color: var(--fg); }
 /* 确认框目标信息区: 等宽读数块(mono 键值) */
 .modal-details { display: flex; flex-direction: column; gap: var(--sp-4); margin: -4px 0 var(--sp-16);
   padding: var(--sp-12) var(--sp-12); border: 1px solid var(--border-soft); background: var(--surface-1); user-select: text; }
-.modal-detail-row { display: flex; align-items: baseline; gap: var(--sp-8); font-size: 12.5px; min-width: 0; }
+.modal-detail-row { display: flex; align-items: baseline; gap: var(--sp-8); font-size: var(--old-fs-125); min-width: 0; }
 .modal-detail-row .ico { color: var(--fg-dim); flex: 0 0 auto; align-self: center; }
-.modal-detail-row .d-label { flex: 0 0 62px; color: var(--fg-dim); font: 500 11px/1.6 var(--font-mono);
+.modal-detail-row .d-label { flex: 0 0 62px; color: var(--fg-dim); font: 500 var(--fs-11)/1.6 var(--font-mono);
   letter-spacing: .05em; text-transform: uppercase; }
 /* 弹窗语义配色分级(计划 26-10-19-2341)整组在 shared/console_hub.css —— 三皮肤逐条同,
  * 1. 2. 3. 4. 四级层次连注释一起搬过去了(拆散后各自的特异性论证读不懂)。
  * 基线规则组 .modal-title / .modal.danger .modal-title .ico 仍在本套 components.css。 */
 
 .modal-detail-row .d-value { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; color: var(--fg-soft); font-weight: 500; font-family: var(--font-mono); font-size: 12px; }
+  text-overflow: ellipsis; color: var(--fg-soft); font-weight: 500; font-family: var(--font-mono); font-size: var(--fs-12); }
 .modal-detail-row.wide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas: "ico label copy" "value value value"; align-items: center; row-gap: var(--sp-4);
   margin-bottom: var(--sp-4); }
@@ -266,12 +266,12 @@ select option { background: var(--bg-elev); color: var(--fg); }
 .db-bar > .bt { flex: 0 0 auto; white-space: nowrap; }
 .db-path { flex: 1; min-width: 0; padding: var(--sp-4) var(--sp-8); background: var(--bg-sunken);
   border: 1px solid var(--border-soft); color: var(--fg-soft);
-  font-family: var(--font-mono); font-size: 12px; line-height: 1.55; word-break: break-all; }
+  font-family: var(--font-mono); font-size: var(--fs-12); line-height: 1.55; word-break: break-all; }
 .db-list { max-height: 380px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-4);
   padding: var(--sp-4); background: var(--surface-1); border: 1px solid var(--border-soft);
   overscroll-behavior: contain; }
 .db-row { display: flex; align-items: center; gap: var(--sp-8); width: 100%; padding: var(--sp-8) var(--sp-8); border: 0;
-  background: transparent; color: var(--fg-muted); font: inherit; font-size: 12.5px; text-align: left;
+  background: transparent; color: var(--fg-muted); font: inherit; font-size: var(--old-fs-125); text-align: left;
   cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
 .db-row:hover { background: var(--surface-2); color: var(--fg); }
 .db-row .ico { color: var(--accent); flex: 0 0 auto; }
@@ -286,16 +286,16 @@ select option { background: var(--bg-elev); color: var(--fg); }
 .hist-tabs { display: inline-flex; gap: var(--sp-4); padding: var(--sp-4);
   background: var(--bg-sunken); border: 1px solid var(--border-soft); }
 .hist-tabs button { padding: var(--sp-4) var(--sp-12); border: 0; background: transparent;
-  color: var(--fg-muted); font-size: 12px; cursor: pointer;
+  color: var(--fg-muted); font-size: var(--fs-12); cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
 .hist-tabs button:hover { color: var(--fg); }
 .hist-tabs button.active { background: var(--accent-soft); color: var(--accent-hi);
   box-shadow: inset 0 0 0 1px var(--accent-line); }
-.hist-loading, .hist-empty { padding: var(--sp-48) 0; text-align: center; color: var(--fg-dim); font-size: 13px; }
+.hist-loading, .hist-empty { padding: var(--sp-48) 0; text-align: center; color: var(--fg-dim); font-size: var(--fs-13); }
 .hist-chart { position: relative; }
 .hist-svg { display: block; width: 100%; height: auto; aspect-ratio: 920 / 380; }
 .hist-grid line { stroke: var(--hairline); }
-.hist-axis text { fill: var(--fg-dim); font-size: 10px; font-family: var(--font-mono); }
+.hist-axis text { fill: var(--fg-dim); font-size: var(--fs-10); font-family: var(--font-mono); }
 .hist-area.up { fill: var(--today-up); opacity: .08; }
 .hist-area.down { fill: var(--today-down); opacity: .08; }
 .hist-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
@@ -312,13 +312,13 @@ select option { background: var(--bg-elev); color: var(--fg); }
 .hist-tip { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; gap: 1px;
   padding: var(--sp-8) var(--sp-12); border: 1px solid var(--border-strong);
   background: var(--bg-elev); box-shadow: var(--shadow-2);
-  font: 500 11.5px/1.5 var(--font-mono); color: var(--fg-muted);
+  font: 500 var(--old-fs-115)/1.5 var(--font-mono); color: var(--fg-muted);
   pointer-events: none; white-space: nowrap; z-index: 2; }
 .hist-tip.flip { transform: translateX(-100%); }
-.hist-tip b { color: var(--fg); font-size: 12px; }
+.hist-tip b { color: var(--fg); font-size: var(--fs-12); }
 .hist-tip .h-up { color: var(--today-up); }
 .hist-tip .h-down { color: var(--today-down); }
-.hist-legend { display: flex; align-items: center; gap: var(--sp-16); margin-top: var(--sp-8); font-size: 12px; color: var(--fg-muted); }
+.hist-legend { display: flex; align-items: center; gap: var(--sp-16); margin-top: var(--sp-8); font-size: var(--fs-12); color: var(--fg-muted); }
 .hist-legend .sw { display: inline-block; width: 9px; height: 9px; margin-right: var(--sp-8); }
 .hist-legend .sw.up { background: var(--today-up); }
 .hist-legend .sw.down { background: var(--today-down); }
@@ -328,13 +328,13 @@ select option { background: var(--bg-elev); color: var(--fg); }
 .hs-leg .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: var(--sp-8); }
 .hs-leg .sw.up { background: var(--today-up); }
 .hs-leg .sw.down { background: var(--today-down); }
-.hist-hint { margin-left: auto; color: var(--fg-dim); font-size: 11.5px; }
+.hist-hint { margin-left: auto; color: var(--fg-dim); font-size: var(--old-fs-115); }
 /* 2026-10-16 版式改(用户动议「统计栏未对齐」): 各子项**垂直居中**对齐 —— flex 默认
  * align-items:stretch 把纯文本读数拉到与控件组同高、文字贴顶(实测文字比中线高 3.7px),
  * 而图例(.hs-leg)与控件组(.qb-statctl)自带 align-items:center 使内容居中, 两族文字因此
  * 错开成两条线; 统一 center 后文本项收缩为内容高, 与图例/档位/纵轴控件同中线。 */
 .hist-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-20); margin-top: var(--sp-8); padding-top: var(--sp-8);
-  border-top: 1px solid var(--border-soft); font: 500 12px/1.5 var(--font-mono); color: var(--fg-dim); }
+  border-top: 1px solid var(--border-soft); font: 500 var(--fs-12)/1.5 var(--font-mono); color: var(--fg-dim); }
 .hist-summary b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .hist-summary .h-up { color: var(--today-up); }
 .hist-summary .h-down { color: var(--today-down); }
@@ -346,25 +346,25 @@ select option { background: var(--bg-elev); color: var(--fg); }
 /* .qb-tabs 组件本体(容器 + 按钮 + 激活态)在 shared/console_hub.css —— 三皮肤逐条同,
  * 单点维护; 这里只剩下面「挂点胶水」(统计栏内的不收缩与紧凑档) */
 
-.qb-note, .qb-stale { padding: var(--sp-48) 0; text-align: center; color: var(--fg-dim); font-size: 13px; }
-.qb-stale { padding: 0 0 var(--sp-12); font-size: 12px; }
+.qb-note, .qb-stale { padding: var(--sp-48) 0; text-align: center; color: var(--fg-dim); font-size: var(--fs-13); }
+.qb-stale { padding: 0 0 var(--sp-12); font-size: var(--fs-12); }
 .qb-chart { position: relative; }
 .qb-chart-host { width: 100%; }
 
 /* 纵轴固定模式控件(2026-10-08; 2026-10-16 上限读数 .qb-tools-hint 随 UI 移除): 分段器 + 手动值
  * 输入 —— 与 .qb-tabs 同令牌链, 纯结构性规则(色值走令牌), 三皮肤成对改 */
-.qb-tools { display: flex; align-items: center; gap: var(--sp-8); margin: 0 0 var(--sp-8); font-size: 12px; }
-.qb-tools-label { color: var(--fg-dim); font-size: 11.5px; }
+.qb-tools { display: flex; align-items: center; gap: var(--sp-8); margin: 0 0 var(--sp-8); font-size: var(--fs-12); }
+.qb-tools-label { color: var(--fg-dim); font-size: var(--old-fs-115); }
 .qb-seg { display: inline-flex; gap: var(--sp-4); padding: var(--sp-4); border-radius: 999px;
   background: var(--bg-sunken); border: 1px solid var(--border); }
 .qb-seg button { padding: var(--sp-4) var(--sp-12); border: 0; border-radius: 999px; background: transparent;
-  color: var(--fg-muted); font-size: 12px; cursor: pointer;
+  color: var(--fg-muted); font-size: var(--fs-12); cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
 .qb-seg button:hover { color: var(--fg); }
 .qb-seg button.active { background: var(--accent-soft); color: var(--accent-hi);
   box-shadow: inset 0 0 0 1px var(--accent-line); }
 .qb-yaxis-input { width: 84px; padding: var(--sp-4) var(--sp-8); border: 1px solid var(--border); border-radius: 6px;
-  background: var(--bg-sunken); color: var(--fg); font: 500 12px var(--font-mono, ui-monospace, monospace); }
+  background: var(--bg-sunken); color: var(--fg); font: 500 var(--fs-12) var(--font-mono, ui-monospace, monospace); }
 .qb-yaxis-input:focus { outline: none; border-color: var(--accent-line); }
 /* 2026-10-16 版式改: 控件组唯一挂点 = 图下统计栏(.qb-statctl), 流量形态头部不再挂控件 ——
  * 原「流量形态头部并入控件」四条(.drawer-head:has(> .qb-tabs) 族)随挂点退役删除。 */
@@ -383,7 +383,7 @@ select option { background: var(--bg-elev); color: var(--fg); }
   gap: var(--sp-24); max-width: 2400px; margin-left:auto; margin-right:auto; align-items: start; }
 .drawer .dt-col { min-width: 0; }
 .drawer .dt-col-head { display:flex; align-items:center; height:26px; margin-bottom:var(--sp-8);
-  font-size:12px; font-weight:600; color:var(--fg-muted, inherit); border-bottom:1px solid var(--border-soft, transparent); }
+  font-size:var(--fs-12); font-weight:600; color:var(--fg-muted, inherit); border-bottom:1px solid var(--border-soft, transparent); }
 .drawer .dt-traffic-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 
 /* 档位/纵轴控件组(2026-10-09 第 2 轮落图下统计栏; 2026-10-16 起三挂点统一, 流量形态头部挂点退役)
@@ -397,8 +397,8 @@ select option { background: var(--bg-elev); color: var(--fg); }
 
 /* ============ 单种子视图 / 状态文字 ============ */
 .state-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.torrent-row .state-text { font-size: 12px; color: var(--fg-muted); }
-.g-save-path { color: var(--fg-muted); font-size: 12px; overflow: hidden;
+.torrent-row .state-text { font-size: var(--fs-12); color: var(--fg-muted); }
+.g-save-path { color: var(--fg-muted); font-size: var(--fs-12); overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
 
 /* 路径筛选选中底线(f-on 的 ::after)必须落 .sp-body 文字包裹层 —— 落单元格 div 上
@@ -422,38 +422,38 @@ select option { background: var(--bg-elev); color: var(--fg); }
 .season-head { display: flex; align-items: center; gap: var(--sp-12);
   padding: var(--sp-8) var(--sp-16) var(--sp-8); margin-top: var(--sp-4);
   border-bottom: 1px solid var(--border-soft);
-  font: 600 12px/1.5 var(--font-mono); letter-spacing: .06em;
+  font: 600 var(--fs-12)/1.5 var(--font-mono); letter-spacing: .06em;
   color: var(--fg-muted); position: sticky; top: 0; background: var(--bg-sunken); }
 .season-name { font-family: var(--font-mono); }
 .gap-badge { display: inline-flex; align-items: center; gap: var(--sp-4);
   padding: 1px var(--sp-8); background: var(--warn-soft); color: var(--warn);
-  font: 600 11.5px/1.5 var(--font-mono); cursor: help; }
+  font: 600 var(--old-fs-115)/1.5 var(--font-mono); cursor: help; }
 .ep-row .g-name .caret { opacity: .55; }
 .ep-row.expanded .caret { opacity: 1; }
-.ep-key { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600;
+.ep-key { font-family: var(--font-mono); font-size: var(--old-fs-125); font-weight: 600;
   padding: 1px var(--sp-8); background: var(--surface-1); border: 1px solid var(--border-soft); }
-.ep-pack { font: 500 10.5px/1.6 var(--font-mono); padding: 0 var(--sp-4);
+.ep-pack { font: 500 var(--old-fs-105)/1.6 var(--font-mono); padding: 0 var(--sp-4);
   background: var(--surface-1); color: var(--fg-muted); border: 1px solid var(--border-soft); }
-.ep-site-count { font-size: 11.5px; color: var(--fg-dim); }
-.ep-row .state-text { font-size: 12px; color: var(--fg-muted); }
+.ep-site-count { font-size: var(--old-fs-115); color: var(--fg-dim); }
+.ep-row .state-text { font-size: var(--fs-12); color: var(--fg-muted); }
 
 .unrecognized { margin-top: var(--sp-16); border-top: 1px dashed var(--border); padding-top: var(--sp-8); }
 .unrecognized-head { display: flex; align-items: center; gap: var(--sp-8); width: 100%;
   padding: var(--sp-8) var(--sp-16); border: 0; background: none; cursor: pointer;
-  color: var(--fg-muted); font-size: 12.5px; font-weight: 600;
+  color: var(--fg-muted); font-size: var(--old-fs-125); font-weight: 600;
   font-family: inherit; text-align: left; }
 .unrecognized-head:hover { color: var(--accent); }
 .unrecognized-head .caret { transition: transform var(--dur) var(--ease); }
 .unrecognized-head .caret.open { transform: rotate(90deg); }
-.unrecognized-hint { font-weight: 400; font-size: 11.5px; color: var(--fg-dim); }
+.unrecognized-hint { font-weight: 400; font-size: var(--old-fs-115); color: var(--fg-dim); }
 .unrecognized-body { padding: var(--sp-4) 0 var(--sp-8); }
 .unrecognized-row { display: grid; grid-template-columns: 110px minmax(200px, 2.2fr) 76px 92px 92px;
   gap: var(--sp-12); align-items: center; padding: var(--sp-4) var(--sp-16); }
 .unrecognized-row .m-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--fg); font-size: 12.5px; }
+  color: var(--fg); font-size: var(--old-fs-125); }
 
 /* ---------------- 列头拖动虚影(FX-25) ---------------- */
 .col-ghost { position: fixed; z-index: 120; pointer-events: none; transform: translate(10px, 12px);
   padding: var(--sp-4) var(--sp-12); background: var(--bg-elev); border: 1px solid var(--accent-line);
   box-shadow: var(--shadow-2); color: var(--fg);
-  font: 600 11.5px/1.5 var(--font-mono); white-space: nowrap; }
+  font: 600 var(--old-fs-115)/1.5 var(--font-mono); white-space: nowrap; }
