@@ -6,11 +6,11 @@
     "scope": "四皮肤 CSS (_ui_css_files, link 序) + 各 shell head 挂的 shared CSS (与 _ui_css_effective 同源), 按绝对路径去重; 共 32 个文件扫描, 其中 23 个命中字面量。未被任何 shell 挂的游离 CSS 不在生效面, 不入基线。",
     "structure": "files: 文件相对 STATIC_ROOT 路径 -> 属性名 -> 字面量字符串 -> 出现次数。判红: 实测次数 > 基线次数(新值基线次数为 0)。基线只许在 codemod 迁移后下调, 不放宽。",
     "totals": {
-      "all_literals": 2245,
+      "all_literals": 1822,
       "font_size": 649,
       "letter_spacing": 82,
       "line_height": 85,
-      "spacing_families": 1429
+      "spacing_families": 1006
     }
   },
   "files": {
@@ -60,7 +60,7 @@
         "33px": 1,
         "52px": 1,
         "6px": 1,
-        "7px": 4
+        "7px": 5
       },
       "padding-right": {
         "0": 1
@@ -143,7 +143,8 @@
       "padding": {
         "0": 7,
         "1px": 2,
-        "24px": 1
+        "24px": 1,
+        "7px": 1
       }
     },
     "atlas/style.css": {
@@ -199,7 +200,7 @@
         "33px": 1,
         "52px": 1,
         "6px": 1,
-        "7px": 4
+        "7px": 5
       },
       "padding-right": {
         "0": 1
@@ -282,7 +283,8 @@
       "padding": {
         "0": 7,
         "1px": 2,
-        "24px": 1
+        "24px": 1,
+        "7px": 1
       }
     },
     "console/style.css": {
@@ -341,7 +343,7 @@
         "33px": 1,
         "52px": 1,
         "6px": 1,
-        "7px": 4,
+        "7px": 5,
         "8px": 1
       },
       "padding-right": {
@@ -434,7 +436,8 @@
       "padding": {
         "0": 7,
         "1px": 2,
-        "24px": 1
+        "24px": 1,
+        "7px": 1
       }
     },
     "flux/style.css": {
@@ -468,15 +471,7 @@
         "24px": 1
       },
       "gap": {
-        "10px": 3,
-        "12px": 2,
-        "16px": 1,
-        "2px": 1,
-        "5px": 4,
-        "6px": 4,
-        "7px": 2,
-        "8px": 9,
-        "9px": 3
+        "9px": 1
       },
       "letter-spacing": {
         ".02em": 3,
@@ -485,53 +480,18 @@
       },
       "margin": {
         "-6px": 1,
-        "0": 5,
-        "10px": 1,
-        "12px": 1,
-        "16px": 2,
-        "4px": 1,
-        "5px": 1,
-        "8px": 2
+        "0": 5
       },
       "margin-left": {
         "0": 1
       },
-      "margin-top": {
-        "4px": 1,
-        "8px": 2
-      },
       "padding": {
         "0": 6,
-        "10px": 2,
-        "11px": 4,
-        "12px": 2,
-        "13px": 1,
-        "14px": 2,
-        "16px": 1,
-        "18px": 2,
+        "11px": 1,
         "1px": 1,
-        "20px": 2,
-        "26px": 1,
-        "28px": 1,
-        "2px": 1,
-        "30px": 1,
-        "32px": 2,
         "33px": 1,
-        "34px": 1,
-        "3px": 2,
-        "4px": 8,
         "52px": 1,
-        "56px": 1,
-        "6px": 7,
-        "7px": 6,
-        "8px": 7,
-        "9px": 5
-      },
-      "padding-left": {
-        "12px": 1
-      },
-      "padding-top": {
-        "10px": 1,
+        "7px": 3,
         "8px": 1
       }
     },
@@ -549,18 +509,6 @@
         "15px": 2,
         "17px": 1
       },
-      "gap": {
-        "10px": 3,
-        "12px": 7,
-        "24px": 1,
-        "2px": 3,
-        "3px": 1,
-        "5px": 6,
-        "6px": 9,
-        "7px": 3,
-        "8px": 18,
-        "9px": 2
-      },
       "letter-spacing": {
         ".01em": 1,
         ".03em": 1,
@@ -577,86 +525,28 @@
       "margin": {
         "-4px": 2,
         "-8px": 2,
-        "0": 28,
-        "10px": 5,
-        "12px": 3,
-        "14px": 2,
-        "18px": 2,
-        "2px": 2,
-        "4px": 2,
-        "6px": 3,
-        "8px": 1
-      },
-      "margin-bottom": {
-        "10px": 1,
-        "18px": 1,
-        "2px": 1,
-        "6px": 3,
-        "8px": 1
+        "0": 28
       },
       "margin-top": {
         "0": 1,
         "0px": 1,
         "100vh": 2,
-        "10px": 4,
-        "11px": 2,
-        "16px": 2,
-        "18px": 2,
         "1px": 1,
         "2": 1,
         "20px": 1,
-        "2px": 2,
         "360px": 1,
         "560px": 1,
-        "6px": 4,
-        "7px": 2,
-        "8px": 5
+        "8px": 1
       },
       "padding": {
         "0": 19,
-        "10px": 9,
-        "11px": 3,
-        "12px": 10,
-        "13px": 2,
-        "14px": 1,
-        "16px": 3,
-        "1px": 2,
-        "2.5px": 1,
-        "20px": 3,
-        "22px": 1,
-        "2px": 4,
-        "34px": 1,
-        "3px": 3,
-        "4px": 7,
-        "52px": 1,
-        "5px": 2,
-        "6px": 9,
-        "7px": 3,
-        "8px": 13,
-        "9px": 8
+        "1px": 2
       },
       "padding-bottom": {
-        "16px": 1,
-        "272px": 1,
-        "6px": 1,
-        "8px": 1
-      },
-      "padding-right": {
-        "30px": 1
-      },
-      "padding-top": {
-        "16px": 1,
-        "4px": 1,
-        "8px": 1
-      },
-      "row-gap": {
-        "3px": 1
+        "272px": 1
       }
     },
     "prism/css/views.css": {
-      "column-gap": {
-        "7px": 1
-      },
       "font-size": {
         "10.5px": 1,
         "10px": 3,
@@ -667,19 +557,7 @@
         "13px": 2
       },
       "gap": {
-        "10px": 8,
-        "12px": 3,
-        "14px": 2,
-        "16px": 2,
-        "18px": 1,
-        "1px": 2,
-        "2px": 2,
-        "3px": 3,
-        "4px": 8,
-        "5px": 4,
-        "6px": 5,
-        "7px": 3,
-        "8px": 2
+        "1px": 2
       },
       "letter-spacing": {
         ".04em": 1,
@@ -691,61 +569,21 @@
       },
       "margin": {
         "-2px": 1,
-        "0": 4,
-        "4px": 1,
-        "6px": 1,
-        "8px": 1
-      },
-      "margin-bottom": {
-        "12px": 1
-      },
-      "margin-left": {
-        "2px": 2
-      },
-      "margin-right": {
-        "5px": 1,
-        "6px": 3
+        "0": 4
       },
       "margin-top": {
-        "-6px": 1,
-        "14px": 1,
-        "2px": 1,
-        "6px": 2,
-        "8px": 1
+        "-6px": 1
       },
       "padding": {
         "0": 13,
-        "10px": 7,
-        "11px": 3,
-        "12px": 14,
-        "14px": 5,
-        "16px": 3,
-        "18px": 1,
         "1px": 7,
-        "20px": 1,
-        "24px": 4,
+        "24px": 3,
         "28px": 1,
-        "2px": 8,
-        "3px": 2,
-        "44px": 2,
-        "4px": 4,
-        "56px": 1,
-        "5px": 3,
-        "6px": 6,
-        "7px": 10,
-        "8px": 6,
-        "9px": 3
-      },
-      "padding-bottom": {
-        "2px": 1
+        "6px": 1,
+        "7px": 3
       },
       "padding-right": {
         "0": 1
-      },
-      "padding-top": {
-        "5px": 1,
-        "6px": 1,
-        "8px": 1
       }
     },
     "shared/console_hub.css": {

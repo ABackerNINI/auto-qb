@@ -79,7 +79,7 @@
 /* 状态分布条: 分段 LED 段光带(每段 5px 亮 + 3px 隙, 纯 CSS 替换不动数据结构)
  * FX-09: 锁定筛选行高度 —— 批量段出现/消失不得推动表格与吸顶表头 */
 .status-strip { position: relative; z-index: 30; display: flex; flex-wrap: wrap; align-items: center;
-  gap: var(--sp-12) var(--sp-12); padding: var(--sp-8) var(--sp-20); min-height: 42px;
+  gap: var(--sp-12) var(--sp-12); padding: 7px var(--sp-20); min-height: 42px;
   background: var(--bg); border-bottom: 1px solid var(--border-soft); }
 .dist-bar { display: flex; flex: 0 1 240px; height: 7px; background: var(--surface-2); }
 .dist-bar > span { height: 100%; transition: width .35s var(--ease);

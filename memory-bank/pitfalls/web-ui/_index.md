@@ -13,11 +13,11 @@
 | 卷 | 主题范围 | 条数 |
 |---|---|---|
 | [1](_index-1.md) | `add-partial-receipt.md` … `clip-path-clips-outer-glow.md` | 14 |
-| [2](_index-2.md) | `color-mix-alpha-weight.md` … `ctx-menu-edge-clamp.md` | 14 |
-| [3](_index-3.md) | `ctx-menu-item-state-tip.md` … `drawer-switch-flicker.md` | 14 |
-| [4](_index-4.md) | `dur-cell-padding-rowheight.md` … `head-response-rebuild-content-length.md` | 14 |
-| [5](_index-5.md) | `header-cell-gutter.md` … `kbd-row-kind-dispatch.md` | 14 |
-| [6](_index-6.md) | `kbd-tab-set-sync.md` … `progress-bar.md` | 14 |
-| [7](_index-7.md) | `reannounce-inactive-gate.md` … `stale-predicate-inverted.md` | 14 |
-| [8](_index-8.md) | `sticky-scrollpad-inset.md` … `ui-entry-tradeoff-unreported.md` | 14 |
-| [9](_index-9.md) | `ui-location-persist.md` … `wording-audit-surface.md` | 11 |
+| [2](_index-2.md) | `codemod-breaks-comment-pinned-geometry.md` … `ctx-menu-branch-parity.md` | 14 |
+| [3](_index-3.md) | `ctx-menu-edge-clamp.md` … `drawer-open-vs-kind.md` | 14 |
+| [4](_index-4.md) | `drawer-switch-flicker.md` … `grid-span-item-track-inflation.md` | 14 |
+| [5](_index-5.md) | `head-response-rebuild-content-length.md` … `kbd-range-view-scope.md` | 14 |
+| [6](_index-6.md) | `kbd-row-kind-dispatch.md` … `poll-reseed-filter.md` | 14 |
+| [7](_index-7.md) | `progress-bar.md` … `sse-payload-view-agnostic.md` | 14 |
+| [8](_index-8.md) | `stale-predicate-inverted.md` … `traffic-implicit-viewport.md` | 14 |
+| [9](_index-9.md) | `ui-entry-tradeoff-unreported.md` … `wording-audit-surface.md` | 12 |

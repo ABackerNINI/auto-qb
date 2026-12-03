@@ -6,47 +6,47 @@
 /* ---------------- 登录遮罩 ---------------- */
 .login-mask { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
   background: radial-gradient(900px 480px at 50% -8%, var(--accent-soft), transparent 62%), var(--bg-sunken), var(--bg); }
-.login-card { width: 372px; max-width: calc(100vw - 32px); padding: 30px 32px 26px; text-align: center;
+.login-card { width: 372px; max-width: calc(100vw - 32px); padding: var(--sp-32) var(--sp-32) var(--sp-24); text-align: center;
   background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-3); }
-.login-card .brand { display: flex; align-items: center; justify-content: center; gap: 10px;
+.login-card .brand { display: flex; align-items: center; justify-content: center; gap: var(--sp-12);
   font-family: var(--font-display); font-size: 24px; font-weight: 600; letter-spacing: .02em; }
 .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; flex: 0 0 auto;
   border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
 .brand-img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.login-card p { margin: 10px 0 16px; font-size: 12.5px; }
-.login-card input { width: 100%; margin: 0 0 12px; padding: 10px 13px; border-radius: var(--radius-sm);
+.login-card p { margin: var(--sp-12) 0 var(--sp-16); font-size: 12.5px; }
+.login-card input { width: 100%; margin: 0 0 var(--sp-12); padding: var(--sp-12) var(--sp-12); border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--bg-row); color: var(--fg); font-size: 14px;
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
 .login-card input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 /* 登录卡按钮走统一 .bt 体系(C 方案): 这里只管铺满一行的布局, 外观全由 .bt 提供 */
 .login-card .bt { width: 100%; }
-.login-card .bt.ghost { margin-top: 8px; }
+.login-card .bt.ghost { margin-top: var(--sp-8); }
 /* FX-01 配套: 加载卡与密钥表单等高(表单实测约 218px) —— 否则\"加载卡 -> 表单\"这一步
  * 本身还会跳一次高度, 只是把闪现换成了跳动。 */
 .login-loading { display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 12px; min-height: 218px; padding: 34px 32px 28px; }
+  gap: var(--sp-12); min-height: 218px; padding: var(--sp-32) var(--sp-32) var(--sp-32); }
 .login-loading .ico { width: 26px; height: 26px; color: var(--accent); }
 .login-loading p { margin: 0; }
 
 /* ---------------- 吸顶层: 顶栏 + 状态条 ---------------- */
 .sticky-head { position: sticky; top: 0; z-index: 30; }
 /* 服务不可达横幅: 不透明实色底(半透明底在滚动内容上会透字) */
-.service-banner { display: flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 9px 20px; text-align: center; font-weight: 600; font-size: 13px;
+.service-banner { display: flex; align-items: center; justify-content: center; gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-20); text-align: center; font-weight: 600; font-size: 13px;
   color: #ffe0e0; background: #6b1f22; border-bottom: 1px solid #a33a3f; }
 .service-banner .ico { color: #ffe0e0; flex: 0 0 auto; }
 /* 层叠说明: 顶栏内的弹层要盖过同级吸顶状态条, 顶栏 z-index 必须更高(两吸顶层各自建立层叠上下文) */
-.topbar { position: relative; z-index: 31; display: flex; align-items: center; gap: 16px; padding: 9px 18px;
+.topbar { position: relative; z-index: 31; display: flex; align-items: center; gap: var(--sp-16); padding: var(--sp-8) var(--sp-20);
   background: var(--glass); border-bottom: 1px solid var(--border-soft); }
-.topbar .brand { display: flex; align-items: center; gap: 9px;
+.topbar .brand { display: flex; align-items: center; gap: var(--sp-8);
   font-family: var(--font-display); font-size: 17px; font-weight: 600; letter-spacing: .02em; }
-.topbar .ver { padding: 1px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border-soft);
+.topbar .ver { padding: 1px var(--sp-8); border-radius: var(--radius-sm); border: 1px solid var(--border-soft);
   background: var(--surface-1); color: var(--fg-dim); font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
 /* 页签: 方形分段(工程感), 激活 = accent 柔底 + 内描边 */
-.tabs { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm);
+.tabs { display: flex; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--radius-sm);
   background: var(--bg-sunken); border: 1px solid var(--border-soft); }
-.tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 0;
+.tabs button { display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-16); border: 0;
   border-radius: var(--radius-sm); background: transparent; color: var(--fg-muted);
   font-size: 13px; cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -54,7 +54,7 @@
 .tabs button.active { background: var(--accent-soft); color: var(--accent-hi);
   box-shadow: inset 0 0 0 1px var(--accent-line); }
 .spacer { flex: 1; }
-.badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+.badge { display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-12); border-radius: 999px;
   font-size: 12px; font-weight: 600; }
 .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .badge.ok { background: var(--green-soft); color: var(--green); }
@@ -64,24 +64,24 @@
 
 /* 顶栏右侧操作区: .ui-tools/.ui-link = 界面切换下拉(按钮 + 复用 .pop-menu 面板, state.js UI_HOME 单点);
  * 主题切换器为棱镜专属(纯 DOM, 由 theme.js 绑定, 不进 Vue 状态) */
-.ui-tools { position: relative; display: flex; align-items: center; gap: 8px; }
-.ui-link { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: var(--radius-sm);
+.ui-tools { position: relative; display: flex; align-items: center; gap: var(--sp-8); }
+.ui-link { display: inline-flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-12); border-radius: var(--radius-sm);
   border: 1px solid var(--border-soft); background: var(--surface-1); color: var(--fg-muted);
   font: inherit; font-size: 12px; text-decoration: none; cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .ui-link:hover, .ui-link.open { background: var(--surface-2); color: var(--fg); border-color: var(--border-strong); }
 .theme-pop { position: relative; }
 .theme-btn .ico { color: var(--fg-muted); }
-.theme-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 190px; padding: 6px;
+.theme-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 190px; padding: var(--sp-8);
   border-radius: var(--radius); background: var(--bg-elev); border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-3); animation: drop-in .12s var(--ease-out); }
 .theme-menu[hidden] { display: none; }
-.theme-menu-title { padding: 4px 8px 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em;
+.theme-menu-title { padding: var(--sp-4) var(--sp-8) var(--sp-8); font-size: 11px; font-weight: 600; letter-spacing: .06em;
   color: var(--fg-dim); }
 /* 主表行语言条目(shared/rowlang.js 引擎, topbar.html #theme-menu 内 .rowlang-group)与
  * 主题条目同款外观 —— 直接并选择器复用规则; frost/golden 亮主题下整组隐藏(行语言仅服务暗主题) */
 html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-group { display: none; }
-.theme-item, .rowlang-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 9px;
+.theme-item, .rowlang-item { display: flex; align-items: center; gap: var(--sp-8); width: 100%; padding: var(--sp-8) var(--sp-8);
   border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-soft);
   font-size: 12.5px; text-align: left; cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -99,12 +99,12 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
  * min-height = 7px*2 内边距 + 26px 内容高(批量段) + 1px 下边框(box-sizing: border-box 下
  * 边框计入 min-height, 只写 40 会在有批量段时被内容撑到 41 —— 实测差 1px) */
 .status-strip { position: relative; z-index: 30; display: flex; flex-wrap: wrap; align-items: center;
-  gap: 10px 12px; padding: 7px 18px; min-height: 41px; background: var(--bg);
+  gap: var(--sp-12) var(--sp-12); padding: 7px var(--sp-20); min-height: 41px; background: var(--bg);
   border-bottom: 1px solid var(--border-soft); }
 .dist-bar { display: flex; flex: 0 1 240px; height: 6px; border-radius: 2px; overflow: hidden; background: var(--surface-2); }
 .dist-bar > span { height: 100%; background: currentColor; transition: width .35s var(--ease); }
-.dist-legend { display: flex; flex-wrap: wrap; gap: 5px; }
-.dist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: var(--radius-sm);
+.dist-legend { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.dist-chip { display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-sm);
   border: 1px solid var(--border-soft); background: transparent; color: var(--fg-muted); font-size: 11.5px;
   cursor: pointer; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
 .dist-chip:hover { background: var(--surface-2); }
@@ -118,11 +118,11 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
 .dist-chip.clear.is-off { opacity: .32; }
 .dist-chip.clear:disabled { cursor: default; }
 .dist-chip.clear.is-off:hover { background: transparent; }
-.strip-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.strip-tools { display: flex; align-items: center; gap: var(--sp-8); margin-left: auto; }
 .strip-note, .ctx-note { font-size: 11.5px; color: var(--fg-muted); }  /* .ctx-note = 右键菜单项的行内灰色后缀(计划 26-10-20-0145 D12: 启动/停止/删除 后面跟「N 个种子」): 与 .strip-note 同规格, 故共用同一条声明(改这里 = 同时改两处, 别给它单开一份); 标签与后缀由模板里的 .ctx-text 圈成同一个 flex 项, 否则会被 .ctx-item 的 9px gap 拉开 */
 .strip-note > b { color: var(--fg); }
 .filter-pop { position: relative; }
-.filter-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--radius-sm);
+.filter-btn { display: inline-flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-sm);
   border: 1px solid var(--border-soft); background: var(--surface-1); color: var(--fg-muted);
   font-size: 11.5px; cursor: pointer; position: relative; min-width: 92px; justify-content: center;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -131,27 +131,27 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
 .filter-caret { opacity: .55; transition: transform var(--dur) var(--ease); }
 .filter-btn.active .filter-caret { opacity: 1; transform: rotate(180deg); }
 .filter-btn .filter-count { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px;
-  display: inline-grid; place-items: center; padding: 0 4px; border-radius: 999px;
+  display: inline-grid; place-items: center; padding: 0 var(--sp-4); border-radius: 999px;
   background: var(--accent); color: var(--bg); font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
   box-shadow: 0 0 0 2px var(--bg-row); }
 
 /* 浮层弹层(列选择器 / 筛选器 / 主题菜单共用视觉): 左对齐 + 固定宽度(选中数变化不位移) */
-.col-menu, .pop-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; padding: 8px;
+.col-menu, .pop-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; padding: var(--sp-8);
   border-radius: var(--radius); background: var(--bg-elev); border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-3); animation: drop-in .12s var(--ease-out); }
 .col-menu { width: 300px; }
 .pop-menu { width: 260px; max-height: 330px; overflow-y: auto; }
 .col-menu.flip-x, .pop-menu.flip-x { left: auto; right: 0; }
-.pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 4px 8px 6px; font-size: 11.5px; font-weight: 600; color: var(--fg-dim); }
+.pop-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8);
+  padding: var(--sp-4) var(--sp-8) var(--sp-8); font-size: 11.5px; font-weight: 600; color: var(--fg-dim); }
 .pop-clear { border: 0; background: transparent; color: var(--accent-hi); font-size: 11.5px; cursor: pointer; }
-.pop-item { display: flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: var(--radius-sm);
-  font-size: 12.5px; color: var(--fg-soft); cursor: pointer; position: relative; padding-left: 12px; text-decoration: none; }
+.pop-item { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-sm);
+  font-size: 12.5px; color: var(--fg-soft); cursor: pointer; position: relative; padding-left: var(--sp-12); text-decoration: none; }
 .pop-item:hover { background: var(--surface-2); color: var(--fg); }
 .pop-item input { accent-color: var(--accent); width: 14px; height: 14px; flex: 0 0 auto; }
 .pop-value { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop-count { color: var(--fg-dim); font-family: var(--font-mono); font-size: 11px; }
-.pop-empty { margin: 4px 8px; color: var(--fg-dim); font-size: 12px; }
+.pop-empty { margin: var(--sp-4) var(--sp-8); color: var(--fg-dim); font-size: 12px; }
 /* 多选行选中: 左侧色条 + 柔底 + 亮字; 焦点用 :focus-visible(键盘才画框, 点击不画) */
 .pop-item.on { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
 .pop-item.on::before { content: ""; position: absolute; left: 0; top: 3px; bottom: 3px; width: 3px;
@@ -187,25 +187,25 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
 
 /* 表格工具按钮(列选择器入口) */
 .col-picker { position: relative; }
-.table-tool { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: var(--radius-sm);
+.table-tool { display: inline-flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-12); border-radius: var(--radius-sm);
   border: 1px solid var(--border-soft); background: var(--surface-1); color: var(--fg-muted);
   font-size: 12px; cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .table-tool:hover { background: var(--surface-2); color: var(--fg); }
 .table-tool.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hi); }
-.col-menu-title { padding: 8px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: .05em;
+.col-menu-title { padding: var(--sp-8) var(--sp-8) var(--sp-4); font-size: 11px; font-weight: 600; letter-spacing: .05em;
   color: var(--fg-dim); }
-.col-menu-title:not(:first-child) { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.col-menu-title:not(:first-child) { margin-top: var(--sp-4); padding-top: var(--sp-12); border-top: 1px solid var(--border-soft); }
 .col-menu-item.locked { color: var(--fg-dim); cursor: default; }
 .col-menu-item.locked:hover { background: transparent; }
-.col-lock { flex: 0 0 auto; padding: 0 6px; border-radius: var(--radius-sm); background: var(--surface-2);
+.col-lock { flex: 0 0 auto; padding: 0 var(--sp-8); border-radius: var(--radius-sm); background: var(--surface-2);
   color: var(--fg-dim); font-size: 10px; }
 .col-tick { flex: 0 0 auto; color: var(--accent-hi); stroke-width: 2.2; }
-.col-menu-actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px;
+.col-menu-actions { display: flex; gap: var(--sp-8); margin-top: var(--sp-8); padding-top: var(--sp-8);
   border-top: 1px solid var(--border-soft); }
 
 /* ---------------- 右键菜单 ---------------- */
-.ctx-menu { position: fixed; z-index: 100; min-width: 196px; padding: 6px; border-radius: var(--radius);
+.ctx-menu { position: fixed; z-index: 100; min-width: 196px; padding: var(--sp-8); border-radius: var(--radius);
   background: var(--bg-card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-3);
   animation: drop-in .12s var(--ease); }
 .ctx-item { display: flex; align-items: center; gap: 9px; padding: 8px 11px; border-radius: var(--radius-sm);
@@ -226,17 +226,17 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
 .ctx-item.danger { color: var(--error); }
 .ctx-item.danger .ico { color: currentColor; }
 .ctx-item.danger:hover { background: var(--error-soft); }
-.ctx-sep { height: 1px; background: var(--border-soft); margin: 5px 8px; }
+.ctx-sep { height: 1px; background: var(--border-soft); margin: var(--sp-4) var(--sp-8); }
 
 /* ---------------- 空态 ---------------- */
-.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 20px;
+.empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-12); padding: var(--sp-48) var(--sp-20);
   text-align: center; color: var(--fg-dim); font-size: 13px; }
 .empty .ico { width: 28px; height: 28px; opacity: .6; color: var(--accent); }
 
 /* ---------------- toast ---------------- */
 .toast-wrap { position: fixed; right: 20px; bottom: 20px; z-index: 120; display: flex; flex-direction: column;
-  gap: 8px; align-items: flex-end; pointer-events: none; }
-.toast { display: flex; align-items: center; gap: 9px; max-width: 380px; padding: 10px 14px;
+  gap: var(--sp-8); align-items: flex-end; pointer-events: none; }
+.toast { display: flex; align-items: center; gap: var(--sp-8); max-width: 380px; padding: var(--sp-12) var(--sp-16);
   border-radius: var(--radius); background: var(--bg-card); border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-2); font-size: 13px; pointer-events: auto; animation: toast-in .18s var(--ease); }
 .toast .ico { color: var(--accent); }
@@ -253,7 +253,7 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
  * 勾选框从本项目的交互语汇中退役: 选项一律是"无勾选框的整行切换胶囊" ——
  * 左侧色块 + 柔底 + 亮字即为已选(与筛选弹层 .pop-item.on 同构, 只是横排)。
  * 添加种子窗口的 5 个选项与删除确认框的 2 个选项共用这一份。 */
-.opt-pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px;
+.opt-pill { display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12);
   border-radius: var(--radius-sm); border: 1px solid var(--border-soft); background: var(--surface-1);
   color: var(--fg-muted); font: inherit; font-size: 12.5px; cursor: pointer; user-select: none;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -273,7 +273,7 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
 .opt-pill.is-gated, .opt-pill.is-gated:hover { border-color: var(--border-soft); color: var(--fg-muted);
   background: var(--surface-1); cursor: default; opacity: .55; font-weight: 400; }
 .opt-pill.is-gated .opt-dot { border-color: var(--border-soft); background: transparent; }
-.modal-opts { display: flex; flex-direction: column; gap: 8px; margin: -6px 0 16px; }
+.modal-opts { display: flex; flex-direction: column; gap: var(--sp-8); margin: -6px 0 var(--sp-16); }
 
 /* ================= 按钮体系(C 方案 · 强声明双色, 2026-09-26) =================
  * 全部动作按钮收敛一族 .bt: 语义变体 = primary(实心 accent + 深色字) / 默认(次钮) /
@@ -283,8 +283,8 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
  * 方案定案与全状态陈列见 memory-bank/plans/26-09-26-0538-webui-button-3-proposals.html;
  * 星图侧为 B 方案(胶囊统一)配方, 两套 UI 语义类名一致、外观各按其设计语言。
  * WARN: <button> 一律显式声明 color(UA 默认色跟随系统配色, 见 pitfalls/web-ui/layout-css.md)。 */
-.bt { display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  height: 34px; padding: 0 16px; border-radius: 5px; border: 1px solid var(--border-strong);
+.bt { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8);
+  height: 34px; padding: 0 var(--sp-16); border-radius: 5px; border: 1px solid var(--border-strong);
   background: transparent; color: var(--fg); font-size: 13px; font-weight: 600; cursor: pointer;
   user-select: none; white-space: nowrap; flex: 0 0 auto;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
@@ -294,7 +294,7 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
 .bt:active:not(:disabled) { transform: scale(.98); }
 .bt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .bt:disabled { opacity: .45; cursor: not-allowed; }
-.bt.sm { height: 28px; padding: 0 12px; font-size: 12px; }
+.bt.sm { height: 28px; padding: 0 var(--sp-12); font-size: 12px; }
 .bt.primary { background: var(--accent); border-color: transparent; color: var(--on-accent-ink); }
 .bt.primary:hover:not(:disabled) { background: var(--accent-hi); border-color: transparent; box-shadow: var(--shadow-2); }
 .bt.primary:active:not(:disabled) { transform: scale(.98); box-shadow: none; }
@@ -314,7 +314,7 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
 .ce-spacer { flex: 1; }
 
 /* 顶栏搜索框 */
-.top-search { display: flex; align-items: center; gap: 8px; }
+.top-search { display: flex; align-items: center; gap: var(--sp-8); }
 .search-box { position: relative; display: flex; align-items: center; }
 .search-box > .ico { position: absolute; left: 11px; color: var(--cyan); pointer-events: none; opacity: .85; }
 .top-search input { width: 240px; padding: 7px 52px 7px 33px; border-radius: var(--radius-sm);
@@ -370,7 +370,7 @@ select option { background: var(--bg-elev); color: var(--fg); }
 /* top 的内联覆盖见 menu.js _subFitViewport: 父项靠视口下部时子面板实测上移收进视口, 内联 top 恒 -6px(改默认值两处同步);
  * min-width 260 是生效下限: W4 定案 B(槽宽 88 / 槽距 0)后 Chromium 实测菜单宽 259(atlas/console/flux) / 257(prism 主题边框口径), 最长行内容需求 246~248 ≤ 260, 故子面板宽由 min-width 回落到 260 —— 即「子面板 260 / 菜单 259」; 较 A 档 279 正好少 20(= 槽宽 -8 + 槽距 -12); menu.js 272 属保守估宽(实测重判在 _subFitViewport 兜底), 259 ≤ 260 ≤ 272 三层对账不冲突 —— 四皮肤 components.css 同值 */
 .ctx-sub { position: absolute; left: calc(100% + 4px); top: -6px; z-index: 1;
-  min-width: 260px; padding: 6px; border-radius: var(--radius);
+  min-width: 260px; padding: var(--sp-8); border-radius: var(--radius);
   background: var(--bg-card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-3);
   animation: drop-in .12s var(--ease); }
 .ctx-sub.flip-x { left: auto; right: calc(100% + 4px); }

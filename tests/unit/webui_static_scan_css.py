@@ -1027,3 +1027,97 @@ def _scan_typography_literal_ratchet(problems):
                         f" {allowed} 处(行 {where}) —— 新增/回潮散写值, 本轮须改走令牌(或 codemod 迁移后"
                         " 再下调基线); 计划 26-12-03-1306 S2/D10' 只拦新增, 不升全树硬禁"
                     )
+
+
+# FX-09 筛选行高度锁定守阵(26-12-03, P4b 评审 minor): status-strip 上下 padding 被 codemod
+# 从 7px 迁到 var(--sp-8)(=8px) 时, 注释算式(min-height = 7px*2 + 内容高 + 1px 边框)与
+# min-height 都不动 -> 元素被撑高 2px 推动下方表格。ratchet 只拦字面量新增, 不校验 padding
+# 与 min-height 的算式关系, pair 行高 e2e 也不覆盖 status-strip, 故另设静态守阵钉死 8 锚点。
+_STATUS_STRIP_VPAD_EXPECT = 7.0
+_STATUS_STRIP_MINH_EXPECT = {"atlas": 42.0, "console": 42.0, "flux": 42.0, "prism": 41.0}
+
+
+def _status_strip_px(value):
+    """把 padding / min-height 的值折算成 px: 认 Npx 字面量与 var(--sp-N)(令牌 = Npx)。
+
+    返回 None 表示解析不出 —— 守阵按红处理, 不把"看不懂"当成绿。spacing 令牌定义在四皮肤
+    style.css: --sp-4=4px / --sp-8=8px / --sp-12=12px / --sp-20=20px, 无 7px 档, 所以
+    FX-09 的 7px 必须保留字面量。
+    """
+    text = value.strip()
+    m = re.fullmatch(r"(-?\d*\.?\d+)px", text)
+    if m:
+        return float(m.group(1))
+    m = re.fullmatch(r"var\(\s*--sp-(\d+)\s*\)", text)
+    if m:
+        return float(m.group(1))
+    return None
+
+
+def _scan_status_strip_height_lock(problems):
+    """FX-09「锁定筛选行高度」几何守阵: 四皮肤 x components/views 共 8 个 status-strip 锚点
+
+    故障链(2026-12-03 P4b 连抓两处同类回归): prism/css/components.css:99 注释逐字
+    "min-height = 7px*2 内边距 + 26px 内容高(批量段) + 1px 下边框" = 41px, views.css:686
+    窄屏同构(原 7px 12px); codemod 把上下 padding 7px 迁到 var(--sp-8)(8px) 后算式与
+    min-height 不变, 元素被撑高 2px 推动下方表格。ratchet 不管注释算式, 行高 e2e 只测
+    pair 行 —— 这类"注释算式硬钉的几何不变量"此前没有任何自动守阵, 后续 codemod(尤其
+    字号批 P3c)会静默重犯。atlas/console/flux 同构六处(三皮肤 x components/views)也被前批
+    codemod 破坏, 本批一并回退为 7px 字面量。
+
+    判据(逐文件逐规则块, 缺一即红):
+    1. atlas/console/flux/prism 的 components.css / views.css 必须各存在带 padding 的
+       `.status-strip` 规则块(注释先置空保行号); 找不到 = 守阵空转, 红;
+    2. 每块的 padding 第一个值(上下值)折算 px 必须 = 7px; var(--sp-8)/8px 等一律红;
+    3. components.css 同块的 min-height 折算 px 必须 = 该皮肤原值(atlas/console/flux=42px,
+       prism=41px) —— 与上下 padding 一起钉住注释算式;
+    4. 值解析不出(Npx / var(--sp-N) 之外)按红处理, 不静默放行。
+    报错含 文件:行号 + 实测值 + 期望值 + 为何红(FX-09 算式), 便于直接定位注入点。
+    红验: 把任一皮肤 status-strip 的 7px 临时改回 var(--sp-8)(或 8px) -> 本项红并报该处
+    文件:行号; 还原 -> 绿(2026-12-03 实测, 注入点 atlas/css/components.css:72)。
+    """
+    for ui in _UI_ALL:
+        expect_minh = _STATUS_STRIP_MINH_EXPECT[ui]
+        for name in ("components.css", "views.css"):
+            rel = f"{ui}/css/{name}"
+            path = os.path.join(STATIC_ROOT, ui, "css", name)
+            if not os.path.isfile(path):
+                problems.append(f"{rel}:0 .status-strip 高度锁定守阵找不到文件 —— 守阵空转, FX-09 高度锁定失效")
+                continue
+            text = re.sub(
+                r"/\*.*?\*/",
+                lambda m: "\n" * m.group(0).count("\n"),
+                open(path, encoding="utf-8").read(),
+                flags=re.S,
+            )
+            why = ("FX-09 高度锁定算式: min-height = 7px*2 上下 padding + 内容高 + 1px 下边框; "
+                   "8px 会把元素撑高 2px 推动下方表格与吸顶表头")
+            anchored = False
+            for m in re.finditer(r"\.status-strip\s*\{([^{}]*)\}", text, re.S):
+                body = m.group(1)
+                base = m.start(1)
+                pad = re.search(r"(?:^|;)\s*padding\s*:\s*([^;]+)", body)
+                if not pad:
+                    continue
+                anchored = True
+                values = pad.group(1).split()
+                first = values[0] if values else ""
+                pad_line = text.count("\n", 0, base + pad.start(1)) + 1
+                vpad = _status_strip_px(first)
+                if vpad is None or vpad != _STATUS_STRIP_VPAD_EXPECT:
+                    got = f"{first} ({vpad:g}px)" if vpad is not None else first
+                    problems.append(f"{rel}:{pad_line} .status-strip 上下 padding = {got}, 期望 7px —— {why}")
+                if name == "components.css":
+                    mh = re.search(r"(?:^|;)\s*min-height\s*:\s*([^;]+)", body)
+                    raw_mh = mh.group(1).strip() if mh else "(缺失)"
+                    mh_line = text.count("\n", 0, base + mh.start(1)) + 1 if mh else pad_line
+                    got_mh = _status_strip_px(raw_mh)
+                    if got_mh != expect_minh:
+                        expect_txt = f"{expect_minh:g}px"
+                        got_txt = f"{raw_mh} ({got_mh:g}px)" if got_mh is not None else raw_mh
+                        problems.append(
+                            f"{rel}:{mh_line} .status-strip min-height = {got_txt}, 期望 {expect_txt}"
+                            f" —— {why}; min-height 与上下 padding 算式一并钉死, 不得单独改"
+                        )
+            if not anchored:
+                problems.append(f"{rel}:0 找不到带 padding 的 .status-strip 规则块 —— 守阵空转, FX-09 高度锁定失效")

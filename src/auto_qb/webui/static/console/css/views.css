@@ -136,7 +136,7 @@ select option { background: var(--bg-elev); color: var(--fg); }
   .topbar .spacer { display: none; }
   /* .ce-page 窄屏 padding 不在这里写(issue 26-11-03-1120): dialogs.css 的无条件 .ce-page 后加载,
    * 同特异性恒胜, 写这边必成死规则 —— 已并入 dialogs.css 基础规则后的媒体覆盖 */
-  .status-strip { padding: var(--sp-8) var(--sp-12); overflow-x: auto; }
+  .status-strip { padding: 7px var(--sp-12); overflow-x: auto; }
   .dist-bar { flex-basis: 120px; }
   .group-head, .group-row { min-width: 1180px; }
   .status-strip { align-items: flex-start; }

@@ -69,7 +69,7 @@
  * min-height = 7px*2 内边距 + 27px 内容高(批量段) + 1px 下边框(box-sizing: border-box 下
  * 边框计入 min-height, 少写会在有批量段时被内容撑高 1px, 与 prism 侧实测口径一致) */
 .status-strip { position: relative; z-index: 30; display: flex; flex-wrap: wrap; align-items: center;
-  gap: var(--sp-12) var(--sp-12); padding: var(--sp-8) var(--sp-20); min-height: 42px;
+  gap: var(--sp-12) var(--sp-12); padding: 7px var(--sp-20); min-height: 42px;
   background: #111722; border-bottom: 1px solid var(--border); }
 .dist-bar { display: flex; flex: 0 1 240px; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-2); }
 .dist-bar > span { height: 100%; background: currentColor; transition: width .35s var(--ease); }

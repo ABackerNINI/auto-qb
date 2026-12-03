@@ -1,13 +1,14 @@
 # web-ui — 前端 / WEB UI 纪律 · 卷 4/9
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `dur-cell-padding-rowheight.md` … `head-response-rebuild-content-length.md`(共 14 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `drawer-switch-flicker.md` … `grid-span-item-track-inflation.md`(共 14 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
 
 | 主题 | 一句话 | 触发词 |
 |---|---|---|
+| [drawer-switch-flicker.md](drawer-switch-flicker.md) | 上下键跟随换种子时抽屉闪烁的四处成因 —— 换目标清空数据 -> body 落加载空态 -> 未记忆高度的面板抽成一条再撑回(列表与面板连锁跳动); 头部标题等详情, 中间一帧显示 40 字符 hash; general 的详情空态压在所有页签之前; 以及「快的中间态」本身也是一种闪。处置 = 软切换(保留旧数据撑几何 + switching 遮罩防串显 + 按 tab 登记待到集合, 全到手才落定)。**同族第五处(2026-10-05, 流量图)**: loading 空态接管的判据写窄成「无点」—— 空态文案与错误文案也是既有状态, 续拉同样不许接管。**同族第六处(2026-10-07, 流量图入口重入)**: 打开类入口缺同目标幂等短路, 重按 Ctrl+\ 把收图+重建+首拉各闪一遍 —— 已开着的东西再"打开"一次应当是零副作用。**同族第七处(2026-10-07, 详情面板显式换种子)**: 已开面板下换目标同样走入口整体重建路径 —— 交棒软切换, 不重建。**同族第九处(2026-10-13, 软切换列表 loading 门)**: 软切换保留的是**上一个目标的已落袋结果**, 而**空列表(没有对端/没有 tracker)是种子的常态** —— 但三个列表 fetcher 一律置 `loading`, 模板门 `loading && 无行` 把这份既有的空态顶掉一帧换成「正在加载…」, 数据(空)回来再换回 = 用户所报「切换种子时『暂无已连接用户』闪烁」(逐帧实测 `E→L→E`); 处置 = 换目标窗口(`_drawerSoftSwitch`)内**不置**列表 loading 门(`_drawerListLoadingOn`)。与**同族第五处**(流量图 `qbCurLoading && !qbCurPoints.length`)是同一判据缺陷: 加载门的判据不得把「空」当「未加载」。!首版曾误判为"空响应=未就绪"并加延迟重拉, 被用户否掉(「种子的常态就是没有对端」/「切换后亮 1-2s 加载」)。 | 抽屉闪烁, 上下键切换种子, 面板塌一下, 标题变 hash, 正在加载详情, 串显, 防串显, 清空数据, drawer.switching, _switchDrawerTarget, switching 遮罩, 高度塌陷, 42vh, 空态闪烁, 暂无 qB 口径流量数据, 从未有传输记录, 每个轮询周期闪一次, loading 空态接管, qbCurPending, 错误文案闪, 重按快捷键, 重复打开, 入口重入, Ctrl+\, openTorrentDrawer, 换种子闪空态, 切换种子闪空态, 首个空 peers 响应, 空响应落袋, _drawerPeerGrace, _drawerPeerRetry, 软切换宽限, 空态闪现, 切换后亮加载, 加载中 1-2s, 毫秒级响应, 空响应缓存, keep 判据, _DRAWER_GRACE_DELAYS, _drawerGraceRetry, 列表 loading 门, _drawerSoftSwitch, _drawerListLoadingOn, 空列表是常态, 没有对端是常态, 正在加载顶掉空态 |
 | [dur-cell-padding-rowheight.md](dur-cell-padding-rowheight.md) | 做种时间格的 6px 底线占位 padding 会把有文案的行撑高 | 行高变高, 行高变大, 做种时间, 完成后行高, padding-bottom, dur-pad, 单元格撑高, grid 行高 |
 | [esc-attr-quote-dead-class.md](esc-attr-quote-dead-class.md) | 用 `dtHtml`(esc 单点)拼标签时, 属性名与引号必须写在**字面量部分**, 插值只能是「属性值」—— 把整段属性文本(`' class="virtual"'` / `' class="' + cls + '"'`)当插值传进去, esc 会把引号转成 `&quot;`, HTML 解析时再还原成类名里的引号字符: 元素 `class` 的实际值是 `"virtual"`(含引号)而不是 `virtual`, 于是 `.drawer-table tr.virtual` / `tr.skipped` / `tr.sel` 这类规则一条都不命中, 且没有任何报错 —— 只有把渲染结果 dump 出来逐字节比才看得见。 | 字符串拼 DOM, dtHtml 属性, esc 引号, 类名带引号, 条件类名, classList 不生效, 跳过态没变灰, 选中行没高亮, 属性拼进插值, A/B dump 逐字节比 |
 | [est-cold-start-vs-absolute-threshold.md](est-cold-start-vs-absolute-threshold.md) | 千级首访改估算开窗后, 占位总高/滚到底的绝对阈值判据必须按行数分档 | 估算行高, 渐进量齐, 占位总高, 滚到底, e2e 绝对阈值, ROW_WIN_EST_MIN, 首访长任务, 总高不塌陷 |
@@ -21,4 +22,3 @@
 | [glass-visibility-mask-stacking.md](glass-visibility-mask-stacking.md) | 玻璃可见度=面板alpha×遮罩alpha叠乘; flux全浮层玻璃化预算16 | 毛玻璃不可见, blur看不见, 弹窗玻璃没效果, 遮罩太浓, 半透明底透正文, backdrop-filter预算, _FLUX_BACKDROP_BUDGET |
 | [global-mixin-basetransition-watch.md](global-mixin-basetransition-watch.md) | `app.mixin()` 全局注入的对象若带 `watch: { someState() {} }`, Vue 会把该 watcher 注册进**一切**组件实例 —— 包括内置 `<transition>` 在内部渲染时创建的 BaseTransition **假实例**(无 data 面)。这些假实例上求值 watch getter(如 `this.qbCurData`)即抛 TypeError, 且**每个 transition 抛一条**(实测 13 个 `<transition>` = 13 条报错), 页面功能不受影响但控制台刷屏、pageerror 巡检全红。全局 mixin 需要响应某状态的场合, 改在根实例 `mounted()` 里 `$watch` 单发注册(带数据面守卫 `if (!this.drawer) return` 跳过假实例), `beforeUnmount` 摘除。 | 全局 mixin, app.mixin, watch 选项, transition, BaseTransition, TypeError, drawerTpl, 变体, 根实例 $watch |
 | [grid-span-item-track-inflation.md](grid-span-item-track-inflation.md) | CSS Grid 里跨全部列的项(说明段/横幅类)参与轨道尺寸计算 —— 它的 max-content 贡献会摊进 spanned 的 auto/minmax(auto,...) 轨道, 把「按内容取宽」的列撑远超设计底线; 守阵(类存在性/行数/DOM 断言)全绿也测不出, 只有实机截图/目检可见。 | 把「说明段落/提示条/横幅」等与数据行同容器、又给了 `grid-column: 1 / -1` 的元素留在网格内; 或容器既是 padding 壳又是 grid(为省行数/文件行数上限时容易这么干)。 |
-| [head-response-rebuild-content-length.md](head-response-rebuild-content-length.md) | 响应层收齐 body_iterator 重建 Response 会把 HEAD 空体重建成 Content-Length: 0 | HEAD, Content-Length, body_iterator, Response 重建, 中间件, 缓存分流, no-cache, 空体 |

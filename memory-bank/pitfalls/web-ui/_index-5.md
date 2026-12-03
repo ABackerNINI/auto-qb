@@ -1,13 +1,14 @@
 # web-ui — 前端 / WEB UI 纪律 · 卷 5/9
 
 > **本文件是生成物, 不要手改** —— 由 `commands run kb.index` 生成; 主索引 [_index.md](_index.md) 是分卷路由。
-> 本卷主题: `header-cell-gutter.md` … `kbd-row-kind-dispatch.md`(共 14 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
+> 本卷主题: `head-response-rebuild-content-length.md` … `kbd-range-view-scope.md`(共 14 条); 主题越多时索引按文件名分卷, 每卷 ≤ 8,000 字符。
 > **检索纪律**: 先读本索引定位, 再按需打开单个主题文件 —— **不要整读本目录**。
 
 ## 主题
 
 | 主题 | 一句话 | 触发词 |
 |---|---|---|
+| [head-response-rebuild-content-length.md](head-response-rebuild-content-length.md) | 响应层收齐 body_iterator 重建 Response 会把 HEAD 空体重建成 Content-Length: 0 | HEAD, Content-Length, body_iterator, Response 重建, 中间件, 缓存分流, no-cache, 空体 |
 | [header-cell-gutter.md](header-cell-gutter.md) | `.h-cell` 带 `padding-right: 10px` —— 这是给 `.resizer`(拖拽调宽把手)留的命中区, 因为 `.h-cell` 自身有 `overflow: hidden`(给列名省略号用), 把手伸到格子外会被裁掉、点不到(星图主题里有一条注释专门记着这个动机)。而值单元格 `.g-stat` / `.m-stat` 的 `padding-right` 是 **0**。右对齐时两边各自贴「自己内容盒的右缘」⇒ **表头文字恒比数值左偏 10px**(数据行有 1px 侧边框时 11px, 明细行无侧边框则恰好 10px)。左对齐列完全不受影响(两边都贴左缘, 表头左内边距为 0)—— 所以这个坑**只在右对齐列露头**, 且三套主题(atlas/console/prism)同源同错、错得一样多。同族第二个来源: 排序箭头若写成「恒在 DOM、只用 `opacity: 0` 隐藏」, 布局上仍占宽 —— 右对齐表头再被顶 11px(HR 明细表① 实测 14px = 箭头 11px + `margin-left: 3px`; **2026-10-06 已归正** —— 表① 该箭头改绝对定位不占流, 实测 14px -> 0px, 三主题一致)。 | 右对齐, 列对齐, 表头没对齐, 标题文字对不齐, 数值列, text-align right, h-cell, padding-right, resizer, 拖拽把手, 列宽拖拽, colAlignCss, nth-child, 排序箭头, arrow, opacity 0 占位, HR 在线核实表, num 列, 抽屉表, 表头与值同源 |
 | [hover-keynav-fight.md](hover-keynav-fight.md) | 下拉/列表组件把悬停(@mouseenter 直写高亮状态 + CSS :hover 与活动项同款样式)与键盘活动项(↑↓)接到同一个高亮状态上 —— 静止光标钉住旧高亮, 且浏览器在行动画/滚动/DOM 变更后给静止光标补发合成 hover 事件把活动项拽回光标行, 上下键时选中项交替闪烁。处置 = 悬停接管走 mousemove + 位移门限(3px), CSS 只留活动项类一条高亮路。**滚动跟随禁用 scrollIntoView**(它逐层滚动所有可滚祖先): 手动差值调 `scrollTop`, 且**以菜单/列表根为界**, 否则会连弹窗自己的 `.add-dialog-body` 一起滚 —— 症状是「弹窗内容从上往下滑一次」(2026-10-29 复发 1, 见条目 2)。 | 改下拉列表键盘导航, 加悬停高亮, 上下键选中项闪烁乱跳, mouseenter, 双高亮, 合成 hover 事件, scrollIntoView, combobox, 活动项, 弹窗内容滑动, 文案从上往下滑, 选中候选后再点下拉, _hiScroll, 高亮滚动跟随, 逐级滚动祖先, 祖先滚动容器 |
 | [hr-tooltip-overlap.md](hr-tooltip-overlap.md) | 做种时长列已用 HR 在线核实悬停弹窗(@mouseenter/@mouseleave 触发)承载来源/安全档位结论; 若再在单元格挂原生 `:title="hrDurHint(m)"`, 浏览器原生 title 与自定义弹窗在同一 hover 上叠出, 原生 title 还常被弹窗 DOM 盖住, 表现为「被遮挡的提示」+「来源:未核实」等多余气泡。状态/站点/分类/标签等短文本列本就无需 :title, 挂上只增噪音。处置 = 做种时长列只保留 HR 弹窗触发, 摘掉原生 :title; 短文本列一律不挂 :title。 | 做种时长, HR 在线核实, hrDurHint, 来源:未核实, 被遮挡的 tooltip, 弹窗叠出, 列 tooltip, 状态列, 站点列, 分类列, 标签列, seeding_time, hrPopEnter, hrSrcClass |
@@ -21,4 +22,3 @@
 | [kbd-cursor-collapse-dangling.md](kbd-cursor-collapse-dangling.md) | 收起展开态只复位展开态、不动 `kbCursor` ⇒ 光标仍指着已随收起卸载的明细行, 虚线框被宿主连坐带走, 观感是"锚点被清了" | Esc 收起, 展开态收起, 光标消失, kb-cursor 悬空, 明细行卸载 |
 | [kbd-cursor-first-row-gap.md](kbd-cursor-first-row-gap.md) | 键盘光标首行虚线贴住吸顶列头: 行间有 gap 但首行与列头 0 间隙 | 光标虚线上边缘被遮挡, 第一个种子虚线, kb-cursor 上边被压, 首行贴着列头, 虚线缺一半, 键盘光标上边看不见, 三主表首行, torrents-dock group-table, padding-top |
 | [kbd-range-view-scope.md](kbd-range-view-scope.md) | 成员行的 Shift+↑↓ 范围选择, `_kbExtend` 曾**一律**调 `shiftTorrentSel` —— 它的候选是**种子页平铺列表** `filteredTorrents`。在辅种页/追剧页该列表要么为空(懒加载, 未进过种子页)、要么与屏幕上的行无关, 于是范围选择**静默落空**(不报错、不提示, 只是"选不中"), 而同一功能在种子页完全正常 —— 只在跨视图时露头。鼠标路径同族: `shiftMemberSel` 硬编码查 `expandedKey`(辅种页字段), 追剧页 `expandedKey` 恒空 ⇒ 集明细行 Shift+点击也选不中。 | 键盘 Shift+↑↓ 选不中, 范围选中没反应, 辅种页/追剧页范围选择失效, shiftMemberSel, shiftTorrentSel, _kbExtend, filteredTorrents, 成员行范围, 选中集合不增长, 选中数不涨 |
-| [kbd-row-kind-dispatch.md](kbd-row-kind-dispatch.md) | `shortcuts.js` 的键盘动作大量按 `c.kind` 分派(group / show / ep / torrent)。把一种新行种纳入 `_kbRows()` 光标链时, 只在**新增那一条链**上接线(如"成员行能 ↓ 走到""成员行能 Shift 扩选"), 而同族的**其它分派**若没同步, 症状全是**静默无反应**(不报错、无 toast, 只是"按了没动静")。2026-10-09 实证: 成员行(展开组/展开集的成员, kind=torrent)入链后, ← 收起当前行(`_kbCollapseRow`)只认 group/show/ep, 光标按 ↓ 进组后 ← 收不起任何东西 —— 用户报「收起当前行快捷键无法在键盘光标进入分组后收起分组」。 | 新增行种/成员行入光标链, 改 `_kbRows` 或任一 `_kb*` 动作, 快捷键按了没反应, 收起当前行不生效, 光标进组后 ← 无效, kind 分派漏分支 |

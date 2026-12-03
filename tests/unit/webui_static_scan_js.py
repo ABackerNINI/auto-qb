@@ -45,6 +45,7 @@ from webui_static_scan_css import (
     _scan_flux_modal_frost,
     _scan_progress_val_parity,
     _scan_state_color_tokens,
+    _scan_status_strip_height_lock,
     _scan_statusbar_speed_width,
     _scan_typography_literal_ratchet,
 )
@@ -836,6 +837,12 @@ def _scan_frontend_assets():
        值与次数放行 —— P3-P5 codemod 把字面量换成令牌后计数自然下降, 每批再下调基线单调收紧,
        覆盖率达标前不升全树硬禁。拦的是 codemod 期间反向加回散写值(整页排版分家无人察觉)。
 
+    26. status-strip 高度锁定(见 _scan_status_strip_height_lock, 2026-12-03 P4b 评审 minor):
+       四皮肤 x components/views 共 8 个 `.status-strip` 锚点 —— 上下 padding 必须 = 7px
+       字面量, components.css 的 min-height 必须 = 该皮肤原值(atlas/console/flux=42px,
+       prism=41px), 与注释算式 "min-height = 7px*2 + 内容高 + 1px 边框" 一致; 被 codemod
+       迁到 var(--sp-8)(8px) 会把元素撑高 2px 推动下方表格, 破坏 FX-09「锁定筛选行高度」,
+       而 ratchet 不管算式、pair 行高 e2e 不覆盖本条, 故独立钉死。报错带文件:行号/实测/期望。
 
     WARN: 7/8/9/11/18 五项按 **app.js 整包**(HTML 加载顺序拼接 app.js + 各片段)扫描, 不按单文件 ——
       拆分后同一条不变量的代码可能分处两个文件, 只看一个文件必然漏(2026-09-20 实测);
@@ -899,6 +906,7 @@ def _scan_frontend_assets():
     _scan_toast_copy_two_part(problems)
     _scan_statusbar_speed_width(problems)
     _scan_typography_literal_ratchet(problems)
+    _scan_status_strip_height_lock(problems)
     return problems
 
 

@@ -75,5 +75,10 @@ events:
   step: ''
   from: ''
   to: P4a flux 间距 codemod：424 处字面量迁 --sp-*；chip 盒尺寸守恒三处逐字未动（P3b F1 教训已覆盖）；基线 files 段只 flux 下调、_meta 同步 2245/1429 自洽；三面评审零发现；编排者独立复核守阵绿/diff 零越界
+- time: 2026-12-03 19:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P4b prism 间距 codemod + FX-09 守阵：431 处迁 --sp-*；两处 status-strip padding 回归修复 + 新增 8 锚点静态守阵（编排者独立红验 SHA256 复原）；追溯修复 atlas/console/flux 六处同类；基线 1822/1006 自洽；r4 三面零发现
 hold: acceptance 步骤 15:42 被误标 done（实为 P3a atlas codemod，非终验）；本任务远未收口，hold 置回 In Progress 待 S5 终验后 clear-hold
-checksum: 04984d48b41e3d16e38ec7874b4dbd27c9601c98a6d98dd76574174fa1be16d3
+checksum: 361c6982069236f1f8bb635e43d87dc158ab0a2f66620e901cadc951c3f75e76
