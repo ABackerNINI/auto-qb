@@ -28,6 +28,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-04 06:15
-events: []
+events:
+- time: 2026-12-04 07:04
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: d73d6292f 立项：新增 plan 26-12-04-0615 与 task YAML，finalize/tests/guidance/verify/review/ship 六步开账，补机器区记账事件
 hold: ''
-checksum: 6fc121a17f4efd9395f952982815294492bc8f45eaef67c5400eaebf3a06896f
+checksum: 6b50c76f38124fa1a08e41f2da9bbedb55628fc4415552c4f5b3b9660dd63b50
