@@ -6,18 +6,15 @@
     "scope": "四皮肤 CSS (_ui_css_files, link 序) + 各 shell head 挂的 shared CSS (与 _ui_css_effective 同源), 按绝对路径去重; 共 32 个文件扫描, 其中 23 个命中字面量。未被任何 shell 挂的游离 CSS 不在生效面, 不入基线。",
     "structure": "files: 文件相对 STATIC_ROOT 路径 -> 属性名 -> 字面量字符串 -> 出现次数。判红: 实测次数 > 基线次数(新值基线次数为 0)。基线只许在 codemod 迁移后下调, 不放宽。",
     "totals": {
-      "all_literals": 3524,
+      "all_literals": 3093,
       "font_size": 649,
       "letter_spacing": 82,
       "line_height": 85,
-      "spacing_families": 2708
+      "spacing_families": 2277
     }
   },
   "files": {
     "atlas/css/components.css": {
-      "column-gap": {
-        "7px": 1
-      },
       "font-size": {
         "10px": 2,
         "11.5px": 10,
@@ -33,18 +30,8 @@
         "24px": 1
       },
       "gap": {
-        "10px": 5,
-        "12px": 3,
-        "14px": 1,
-        "16px": 3,
         "1px": 1,
-        "3px": 1,
-        "4px": 5,
-        "5px": 5,
-        "6px": 8,
-        "7px": 4,
-        "8px": 8,
-        "9px": 5
+        "9px": 1
       },
       "letter-spacing": {
         ".04em": 2,
@@ -58,67 +45,25 @@
       "margin": {
         "-2px": 1,
         "-6px": 1,
-        "0": 7,
-        "10px": 2,
-        "12px": 1,
-        "16px": 2,
-        "18px": 1,
-        "4px": 2,
-        "5px": 1,
-        "6px": 1,
-        "8px": 2
-      },
-      "margin-bottom": {
-        "18px": 1
+        "0": 7
       },
       "margin-left": {
         "0": 1
       },
       "margin-top": {
-        "-6px": 1,
-        "16px": 1,
-        "4px": 1,
-        "6px": 1,
-        "8px": 2
+        "-6px": 1
       },
       "padding": {
         "0": 9,
-        "10px": 6,
-        "11px": 4,
-        "12px": 5,
-        "13px": 1,
-        "14px": 2,
-        "15px": 1,
-        "16px": 1,
-        "18px": 4,
         "1px": 3,
-        "20px": 5,
-        "22px": 1,
-        "26px": 1,
         "28px": 1,
-        "2px": 3,
-        "30px": 1,
-        "32px": 1,
         "33px": 1,
-        "3px": 3,
-        "4px": 10,
         "52px": 1,
-        "56px": 2,
-        "5px": 1,
-        "6px": 8,
-        "7px": 10,
-        "8px": 8,
-        "9px": 5
-      },
-      "padding-bottom": {
-        "2px": 1
+        "6px": 1,
+        "7px": 2
       },
       "padding-right": {
         "0": 1
-      },
-      "padding-top": {
-        "10px": 1,
-        "8px": 1
       }
     },
     "atlas/css/dialogs.css": {
@@ -134,17 +79,6 @@
         "14px": 1,
         "15px": 1,
         "17px": 1
-      },
-      "gap": {
-        "10px": 5,
-        "12px": 5,
-        "2px": 1,
-        "3px": 2,
-        "4px": 2,
-        "5px": 7,
-        "6px": 10,
-        "7px": 2,
-        "8px": 17
       },
       "letter-spacing": {
         ".01em": 1,
@@ -162,77 +96,26 @@
       "margin": {
         "-4px": 1,
         "-8px": 2,
-        "0": 29,
-        "10px": 4,
-        "12px": 4,
-        "14px": 1,
-        "18px": 1,
-        "2px": 3,
-        "4px": 3,
-        "6px": 3,
-        "8px": 1
-      },
-      "margin-bottom": {
-        "6px": 3
-      },
-      "margin-left": {
-        "2px": 2
+        "0": 29
       },
       "margin-top": {
         "0": 1,
         "0px": 1,
         "100vh": 2,
-        "10px": 3,
-        "11px": 2,
-        "16px": 1,
-        "18px": 2,
         "1px": 1,
         "2": 1,
         "20px": 1,
-        "2px": 3,
         "360px": 1,
         "560px": 1,
-        "6px": 4,
-        "7px": 2,
-        "8px": 5
+        "8px": 1
       },
       "padding": {
         "0": 20,
-        "10px": 8,
-        "11px": 6,
-        "12px": 13,
-        "13px": 2,
-        "14px": 2,
-        "16px": 4,
-        "18px": 1,
         "1px": 5,
-        "2.5px": 1,
-        "20px": 1,
-        "24px": 2,
-        "2px": 3,
-        "34px": 1,
-        "3px": 3,
-        "4px": 6,
-        "52px": 1,
-        "5px": 1,
-        "6px": 10,
-        "7px": 5,
-        "8px": 14,
-        "9px": 6
+        "24px": 1
       },
       "padding-bottom": {
-        "16px": 1,
-        "272px": 1,
-        "6px": 1,
-        "8px": 1
-      },
-      "padding-right": {
-        "30px": 1
-      },
-      "padding-top": {
-        "16px": 1,
-        "4px": 1,
-        "8px": 1
+        "272px": 1
       }
     },
     "atlas/css/views.css": {
@@ -245,19 +128,7 @@
         "13px": 2
       },
       "gap": {
-        "10px": 3,
-        "12px": 2,
-        "16px": 1,
-        "18px": 1,
-        "1px": 1,
-        "24px": 1,
-        "2px": 4,
-        "3px": 2,
-        "4px": 1,
-        "5px": 1,
-        "6px": 1,
-        "7px": 1,
-        "8px": 5
+        "1px": 1
       },
       "letter-spacing": {
         ".06em": 1
@@ -267,57 +138,12 @@
       },
       "margin": {
         "-4px": 1,
-        "0": 5,
-        "14px": 1,
-        "8px": 1
-      },
-      "margin-bottom": {
-        "10px": 1,
-        "12px": 1,
-        "2px": 1,
-        "8px": 1
-      },
-      "margin-right": {
-        "5px": 1,
-        "6px": 3
-      },
-      "margin-top": {
-        "10px": 1,
-        "14px": 1,
-        "2px": 1,
-        "6px": 1,
-        "8px": 1
+        "0": 5
       },
       "padding": {
         "0": 7,
-        "10px": 5,
-        "11px": 1,
-        "12px": 6,
-        "14px": 3,
         "1px": 2,
-        "24px": 1,
-        "28px": 1,
-        "2px": 6,
-        "32px": 1,
-        "34px": 1,
-        "3px": 2,
-        "44px": 2,
-        "4px": 2,
-        "5px": 3,
-        "6px": 3,
-        "7px": 4,
-        "8px": 3,
-        "9px": 3
-      },
-      "padding-left": {
-        "12px": 1
-      },
-      "padding-top": {
-        "6px": 2,
-        "8px": 1
-      },
-      "row-gap": {
-        "3px": 1
+        "24px": 1
       }
     },
     "atlas/style.css": {

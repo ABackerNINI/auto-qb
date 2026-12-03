@@ -20,7 +20,7 @@
  * #8/#9 族钉该面不受波及。 */
 html { overflow-anchor: none; }
 .drawer-dock { position: sticky; bottom: var(--statusbar-h, 34px); z-index: 40; margin-top: 8px;
-  padding: 0 12px; }
+  padding: 0 var(--sp-12); }
 /* 种子视图停靠模式(groups.html 按 viewMode 挂类): 父容器 flex column —— 列表区弹性占满、
  * 面板 auto。整页滚动模型下 flex:1 不改变现状, 是 W3 高度治理(压缩列表视口)的几何钩子 */
 .torrents-dock { display: flex; flex-direction: column; }
@@ -58,8 +58,8 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .drawer-enter-from, .drawer-leave-to { opacity: 0; }
 .drawer-enter-from { transform: translateY(-16px); }
 .drawer-leave-to { transform: translateY(8px); }
-.drawer-head { display: flex; align-items: stretch; gap: 12px; min-height: 44px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border-soft); }
-.drawer-title { flex: 1 1 auto; min-width: 0; display: flex; gap: 8px; align-items: center; }
+.drawer-head { display: flex; align-items: stretch; gap: var(--sp-12); min-height: 44px; padding: 0 var(--sp-12) 0 var(--sp-16); border-bottom: 1px solid var(--border-soft); }
+.drawer-title { flex: 1 1 auto; min-width: 0; display: flex; gap: var(--sp-8); align-items: center; }
 .drawer-title strong { font-size: 14px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-close { align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0;
   border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-dim); cursor: pointer;
@@ -69,13 +69,13 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 容器与按钮底形在 shared/console_hub.css(三皮肤逐条同); 激活态留这里 —— 三皮肤取值不同:
  * atlas/console 取 --accent, prism 取 --accent-hi/--accent-line(棱镜激活页签文字更亮) */
 .drawer-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
-.drawer-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 18px 20px; position: relative; }
+.drawer-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--sp-16) var(--sp-20) var(--sp-20); position: relative; }
 /* 流量形态正文(2026-10-04 三挂点并入抽屉): 图高撑满抽屉可用高 —— 正文转 flex 纵列,
    图容器 flex:1 吸收余量, 宿主 height:100% 给 uPlot 量高(qb_traffic_chart.js 建图量 clientHeight
    + ResizeObserver 宽高双观察); 抽屉顶缘拖拽调高 -> 宿主高变 -> 图实时跟着长。
    2026-10-16(用户动议): 底部内边距 20 -> 8px —— 收紧统计栏(上传/下载图例那栏)与下方元素
    (抽屉底缘/状态栏方向)的间隔, 统计栏更贴底。 */
-.drawer-body.is-traffic { display: flex; flex-direction: column; padding-bottom: 8px; }
+.drawer-body.is-traffic { display: flex; flex-direction: column; padding-bottom: var(--sp-8); }
 .drawer-body.is-traffic .qb-chart { flex: 1 1 auto; min-height: 100px; }
 .drawer-body.is-traffic .qb-chart-host { height: 100%; }
 /* FX-29 软切换遮罩: 换目标时旧数据不清空(撑住面板几何, 免"内容消失 -> 面板抽成一条 -> 撑回"的
@@ -84,13 +84,13 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
    的是"内容直接换成新的", 中间一帧都不淡; 只有真的慢下来才滑出加载胶囊。 */
 .drawer-body > * { transition: opacity .12s linear; }
 .drawer-body.switching > *:not(.drawer-busy) { opacity: .12; pointer-events: none; }
-.drawer-busy { position: absolute; top: 8px; right: 14px; z-index: 3; padding: 2px 9px; pointer-events: none;
+.drawer-busy { position: absolute; top: 8px; right: 14px; z-index: 3; padding: var(--sp-4) var(--sp-8); pointer-events: none;
   border: 1px solid var(--border); border-radius: 999px; background: var(--bg-hover);
   color: var(--fg-muted); font-size: 11.5px; line-height: 1.6; }
 .drawer-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .drawer-table th { text-align: left; font: 600 11px/1.4 ui-monospace, Consolas, monospace; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--fg-dim); padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.drawer-table td { padding: 6px 8px; border-bottom: 1px solid var(--hairline); vertical-align: top; line-height: 1.5;
+  text-transform: uppercase; color: var(--fg-dim); padding: var(--sp-8) var(--sp-8); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.drawer-table td { padding: var(--sp-8) var(--sp-8); border-bottom: 1px solid var(--hairline); vertical-align: top; line-height: 1.5;
   font-variant-numeric: tabular-nums; }
 /* 数值列右对齐(2026-09-29 列对齐审计 P2): 抽屉表无列模型, 对齐挂模板 th/td 的 .num 类 */
 .drawer-table th.num, .drawer-table td.num { text-align: right; }
@@ -106,7 +106,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 色值全取 :root 既有令牌, 不写死 hex。 */
 /* 表头过滤栏(chips + 「数据截至」)在 shared/console_hub.css —— 三皮肤逐条同 */
 
-.hr-detail-table .hr-vsrc { display: inline-block; padding: 0 6px; border: 1px solid var(--border);
+.hr-detail-table .hr-vsrc { display: inline-block; padding: 0 var(--sp-8); border: 1px solid var(--border);
   border-radius: 999px; color: var(--fg-dim); font-size: 10.5px; white-space: nowrap; }
 .hr-detail-table .hr-vsrc.hr-vsrc-b { border-color: var(--green-line); color: var(--green); }
 .hr-detail-table .hr-vsrc.hr-vsrc-d { border-color: var(--blue-line); color: var(--blue); }
@@ -116,8 +116,8 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 徽章**底形族**三皮肤取值不同, 故整族留本文件: prism 描边取 --border-soft、副行走 --font-mono,
  * atlas/console 描边取 --border、副行写字面等宽栈 —— 差异是事实, 不搬到共用层抹平。
  * 排序头/箭头(含三态 hover/激活语义)三皮肤逐条同, 在 shared/console_hub.css。 */
-.hr-detail-table .hr-sub { display: block; margin-top: 2px; font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: var(--fg-dim); white-space: nowrap; }
-.hr-detail-table .hr-pres { display: inline-block; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--fg-dim); font-size: 10.5px; white-space: nowrap; }
+.hr-detail-table .hr-sub { display: block; margin-top: var(--sp-4); font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: var(--fg-dim); white-space: nowrap; }
+.hr-detail-table .hr-pres { display: inline-block; padding: 0 var(--sp-8); border-radius: 999px; border: 1px solid var(--border); color: var(--fg-dim); font-size: 10.5px; white-space: nowrap; }
 .hr-detail-table .hr-pres.hr-pres-on { border-color: var(--green-line); color: var(--green); }
 .hr-detail-table .hr-pres.hr-pres-out { border-color: var(--blue-line); color: var(--blue); }
 /* 排序头 / 排序箭头 / 名称列限宽钩子 在 shared/console_hub.css —— 三皮肤逐条同 */
@@ -126,25 +126,25 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * <details> 默认收起(展开态不持久化); 骨架复用 .drawer-table, 波次明细表同挂 .hr-detail-table
  * 继承上面的徽章色义; kv 表键列不换行弱化色, 值列 mono 走模板 .mono-cell;
  * warn/error 值取既有令牌, 不写死 hex。 */
-.hrs-diag { margin-top: 8px; }
+.hrs-diag { margin-top: var(--sp-8); }
 .hrs-diag summary { cursor: pointer; user-select: none; color: var(--fg-muted); font-size: 12px; }
 .hrs-diag summary:hover { color: var(--fg); }
 .hrs-diag .warn { color: var(--warn); }
 .hrs-diag .error { color: var(--error); }
-.hr-diag-kv { margin-top: 6px; }
+.hr-diag-kv { margin-top: var(--sp-8); }
 .hr-diag-kv .kv-k { white-space: nowrap; color: var(--fg-dim); }
-.hr-wave-table { margin-top: 8px; }
+.hr-wave-table { margin-top: var(--sp-8); }
 /* ---------------- HR 表3 拉取历史(计划 26-10-04-0312 §3.5) ----------------
  * 骨架复用 .drawer-table + .hr-detail-table(徽章底形/mono/num 列对齐全继承), chips 行与
  * 「数据截至」复用 shared/console_hub.css 的 .hr-detail-table-bar/.hr-chip/-fresh; 新增件只有: 结果徽章
  * 色档(后端 result_tone 直接映射 .hr-hres-<tone>, ok/warn/dim/err/blue 五档)+ 行点击展开
  * 明细子行 .hr-hist-sub(mono 小字弱化色)。色值全取既有令牌, 不写死 hex;
  * 三套 UI 成对改(atlas/console dialogs.css, prism components.css + views.css)。 */
-.hr-hist-table { margin-top: 6px; }
+.hr-hist-table { margin-top: var(--sp-8); }
 .hr-hist-table .hr-hist-row { cursor: pointer; }
 .hr-hist-table .hr-hist-row:hover td { background: var(--bg-hover); }
 .hr-hist-table .hr-hist-sub td { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--fg-dim); white-space: normal; overflow-wrap: anywhere; }
-.hr-hres { display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; color: var(--fg-dim); font-size: 10.5px; white-space: nowrap; }
+.hr-hres { display: inline-block; padding: 0 var(--sp-8); border: 1px solid var(--border); border-radius: 999px; color: var(--fg-dim); font-size: 10.5px; white-space: nowrap; }
 .hr-hres.hr-hres-ok { border-color: var(--green-line); color: var(--green); }
 .hr-hres.hr-hres-warn { border-color: var(--warn-line); color: var(--warn); }
 .hr-hres.hr-hres-dim { border-color: var(--border); color: var(--fg-dim); }
@@ -162,7 +162,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
   z-index: 129; display: flex; flex-direction: column; background: var(--bg);
   border-top: 1px solid var(--border-strong); box-shadow: var(--shadow-3); animation: modal-in .2s var(--ease-spring); }
 .ctx-menu.above-full-modal, .col-menu.above-full-modal { z-index: 135; } /* 26-11-17-0059 W2(1) shell: HR 全屏模态(z129)开着时右键/列选择器浮层让位 —— 基础 z100/40 压不过 129, 挂载见 ctx-menus.html 四座菜单根与 topbar.html 弹层的 hrsOpen 类; 主页面无此类层级梯逐位不变 */
-.hr-full-modal-hd { display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+.hr-full-modal-hd { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-12) var(--sp-16);
   background: var(--bg-card); border-bottom: 1px solid var(--border); }
 .hr-full-modal-t { font-size: 15px; font-weight: 600; }
 .hr-full-modal-sub { color: var(--fg-dim); font-size: 12px; }
@@ -173,39 +173,39 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 复用 .modal-mask/.modal/.modal-title/.modal-actions 视觉语言; 仅对话框内部表单为新增样式。
  * 预览区为静态说明(D4 接管语义) + 已有辅种组前缀计数(纯前端比对, 不发请求)。
  */
-.modal.add-dialog { width: var(--modal-w-add); max-height: calc(100vh - 120px); display: flex; flex-direction: column; padding-bottom: 16px; }
+.modal.add-dialog { width: var(--modal-w-add); max-height: calc(100vh - 120px); display: flex; flex-direction: column; padding-bottom: var(--sp-16); }
 .add-dialog-x { margin-left: auto; }
-.add-dialog-body { overflow-y: auto; margin: 0 -4px; padding: 0 4px; overscroll-behavior: contain; }
-.add-dialog-field { margin-top: 18px; }
-.add-dialog-field:first-child { margin-top: 6px; }
-.add-dialog-label { display: block; margin-bottom: 6px; color: var(--fg-dim); font-size: 11.5px; font-weight: 600;
+.add-dialog-body { overflow-y: auto; margin: 0 -4px; padding: 0 var(--sp-4); overscroll-behavior: contain; }
+.add-dialog-field { margin-top: var(--sp-20); }
+.add-dialog-field:first-child { margin-top: var(--sp-8); }
+.add-dialog-label { display: block; margin-bottom: var(--sp-8); color: var(--fg-dim); font-size: 11.5px; font-weight: 600;
   letter-spacing: .04em; }
-.add-dialog-input, .add-dialog-textarea { width: 100%; padding: 8px 11px; border-radius: var(--radius-sm);
+.add-dialog-input, .add-dialog-textarea { width: 100%; padding: var(--sp-8) var(--sp-12); border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 13px; }
 .add-dialog-input:focus, .add-dialog-textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 .add-dialog-textarea { resize: vertical; min-height: 72px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.55; }
-.add-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.add-dialog-grid .add-dialog-field { margin-top: 18px; }
+.add-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-12); }
+.add-dialog-grid .add-dialog-field { margin-top: var(--sp-20); }
 /* 保存路径独占一整行(R10-11 修订): 路径是最长的输入(绝对路径 + 盘符 + 中文目录),
  * 原先与分类/标签并成 3 列时只剩 ~300px(星图窗口更窄), 输入框里只能看到开头一截。 */
 .add-dialog-grid .add-dialog-pathfield { grid-column: 1 / -1; }
 /* W2-FE-1(DLG-03/04): 来源行(文件选择 + 添加链接按钮) / 分类标签 combobox / 选择位置面板(复用 .pop-menu 视觉) */
-.add-dialog-source { display: flex; flex-wrap: wrap; gap: 8px; }
+.add-dialog-source { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 .add-dialog-source .add-dialog-filepick { flex: 1 1 auto; min-width: 0; }
 .add-dialog-linkbtn { flex: 0 0 auto; }
 .add-dialog-combo { position: relative; }
 /* FX-18 根因修复: 绝对定位浮层的容器必须有定位祖先。.add-dialog-combo 有 relative, 但包着
  * 路径输入框与"选择位置"按钮的 .add-dialog-pathrow **没有** —— 最近的定位祖先是
  * .modal-mask(position: fixed; inset: 0), top: 100% 换算到视口下沿之外, 面板渲染到屏幕外。 */
-.add-dialog-pathrow { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
+.add-dialog-pathrow { position: relative; display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 .add-dialog-pathrow .add-dialog-input { flex: 1 1 auto; min-width: 0; }
 /* FX-18: 浮层锚点从"整个 field 盒"下沉到"输入行"(.add-dialog-field 是 grid 项会被拉伸) */
-.add-input-row { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.add-input-row { position: relative; display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .add-input-row > .add-dialog-input { flex: 1 1 auto; min-width: 0; }
 /* 输入框内嵌清空(x, 2026-10-03 报障: 保存路径/分类/标签无清除入口)。用 absolute 钉在输入行
  * 右内侧 + 输入框**常驻**右内边距让位, 而不是做成 flex 项 —— 后者在按钮出现/消失时会把输入框
  * 挤窄(打第一个字时抖一下), 也让下拉(.add-pop 左右贴行)宽度跟着按钮有无变。 */
-.add-input-row.has-clear > .add-dialog-input { padding-right: 30px; }
+.add-input-row.has-clear > .add-dialog-input { padding-right: var(--sp-32); }
 .add-pop-clear { position: absolute; right: 6px; width: 20px; height: 20px; display: grid; place-items: center;
   border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted); cursor: pointer; padding: 0; }
 .add-pop-clear:hover { background: var(--surface-2); color: var(--fg); }
@@ -223,14 +223,14 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * color 与 .pop-item 基础色一致(中性化到无悬停观感), :not(.on) 保证活动项自身不被中和 */
 .pop-item[data-hi]:not(.on):hover { background: transparent; color: var(--fg-soft); }
 /* 文件选择按钮(隐藏原生 input, label 即按钮)与已选文件 chips */
-.add-dialog-filepick { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: var(--radius-sm);
+.add-dialog-filepick { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--radius-sm);
   border: 1px dashed var(--border-strong); background: var(--surface-1); color: var(--fg-muted); font-size: 13px;
   cursor: pointer; user-select: none; }
 .add-dialog-filepick:hover { border-color: var(--accent); color: var(--fg); }
 .add-dialog-filepick .ico { color: var(--accent); }
 .add-dialog-filepick input[type="file"] { display: none; }
-.add-dialog-filelist { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.add-dialog-filechip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 4px 3px 9px;
+.add-dialog-filelist { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin-top: var(--sp-8); }
+.add-dialog-filechip { display: inline-flex; align-items: center; gap: var(--sp-4); max-width: 100%; padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-8);
   border-radius: 999px; background: var(--surface-1); border: 1px solid var(--border-soft); font-size: 12px;
   color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .add-dialog-chipx { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
@@ -238,13 +238,13 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .add-dialog-chipx:hover { background: var(--error-soft); color: var(--error); }
 .add-dialog-chipx .ico { width: 10px; height: 10px; }
 /* 选项区: FX-20 起改 .opt-pill 胶囊横排流式布局(统一件, 见 components.css 移植块; 勾选框族已退役) */
-.add-dialog-opts { display: flex; flex-wrap: wrap; gap: 8px; }
-.add-dialog-hint { margin-top: 7px; color: var(--fg-dim); font-size: 11.5px; }
+.add-dialog-opts { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.add-dialog-hint { margin-top: var(--sp-8); color: var(--fg-dim); font-size: 11.5px; }
 /* FX-21(2026-09-28 改口径): 警告行不再常驻占位 —— 未勾选时整行塌缩(max-height/margin-top 归零 + 透明),
  * 勾选"跳过校验"后展开, 下方内容随过渡动画平滑下移。节点仍常驻: 高度过渡用真实文本量高, 不人工估高。 */
 .add-dialog-hint.add-dialog-hint-warn { color: var(--error); max-height: 0; opacity: 0; margin-top: 0; overflow: hidden;
   transition: max-height .22s var(--ease), opacity .18s var(--ease), margin-top .22s var(--ease); }
-.add-dialog-hint.add-dialog-hint-warn.on { max-height: 4.5em; opacity: 1; margin-top: 7px; }
+.add-dialog-hint.add-dialog-hint-warn.on { max-height: 4.5em; opacity: 1; margin-top: var(--sp-8); }
 
 /* ---------------- DND-01 全局拖拽落点提示(遮罩在 index.html 尾部) ----------------
  * 只做"这里是落点"的视觉提示: pointer-events:none 不接事件(dragenter/over/leave/drop
@@ -252,18 +252,18 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * z-index 132: 盖过 modal(130)。 */
 .add-drop-mask { position: fixed; inset: 0; z-index: 132; display: flex; align-items: center; justify-content: center;
   background: rgba(4, 10, 22, .62); pointer-events: none; animation: fade-in .14s var(--ease); }
-.add-drop-box { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 34px 52px;
+.add-drop-box { display: flex; flex-direction: column; align-items: center; gap: var(--sp-8); padding: var(--sp-32) var(--sp-48);
   border-radius: var(--radius-lg); border: 2px dashed var(--accent); background: var(--surface-1);
   box-shadow: var(--shadow-3); }
 .add-drop-box .ico { width: 30px; height: 30px; color: var(--accent); }
 .add-drop-box p { margin: 0; font-size: 17px; font-weight: 600; color: var(--fg); }
 .add-drop-box span { color: var(--fg-dim); font-size: 12px; }
 /* D4 接管预览(静态说明区): 弱化底色 + 当前配置语义文案 */
-.add-dialog-preview { margin-top: 16px; padding: 11px 13px; border-radius: var(--radius-sm);
+.add-dialog-preview { margin-top: var(--sp-16); padding: var(--sp-12) var(--sp-12); border-radius: var(--radius-sm);
   background: var(--surface-1); border: 1px solid var(--border-soft); }
-.add-dialog-preview-title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600;
+.add-dialog-preview-title { display: flex; align-items: center; gap: var(--sp-8); font-size: 12px; font-weight: 600;
   color: var(--accent); letter-spacing: .03em; }
-.add-dialog-preview-line { margin: 8px 0 0; color: var(--fg-muted); font-size: 12.5px; line-height: 1.6; }
+.add-dialog-preview-line { margin: var(--sp-8) 0 0; color: var(--fg-muted); font-size: 12.5px; line-height: 1.6; }
 .add-dialog-preview-line b { color: var(--fg); font-weight: 600; }
 .add-dialog-preview-line.dim { color: var(--fg-dim); }
 @media (max-width: 900px) {
@@ -275,14 +275,14 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 多字段对话框复用 .modal 视觉语言(与 .modal-input 同源), 仅新增纵何字段堆叠;
  * 抽屉工具栏与行内按钮供 Tracker/内容页签使用; 颜色全部走令牌。 */
 .modal-body { overflow-wrap: anywhere; }  /* 长路径/URL(如删除 tracker 确认)在确认框内可断行 */
-.modal-fields { display: flex; flex-direction: column; gap: 12px; margin: 10px 0 18px; }
-.modal-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.modal-fields { display: flex; flex-direction: column; gap: var(--sp-12); margin: var(--sp-12) 0 var(--sp-20); }
+.modal-field { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .modal-field-label { font-size: 12px; font-weight: 600; color: var(--fg-muted); }
-.modal-field input { width: 100%; padding: 9px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+.modal-field input { width: 100%; padding: var(--sp-8) var(--sp-12); border-radius: var(--radius-sm); border: 1px solid var(--border);
   background: var(--bg); color: var(--fg); font-size: 13.5px; }
 .modal-field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 .drawer-table th.th-act { width: 1%; }
-.drawer-table td.cell-act { white-space: nowrap; text-align: right; padding-top: 4px; }
+.drawer-table td.cell-act { white-space: nowrap; text-align: right; padding-top: var(--sp-4); }
 .row-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
   border: 0; border-radius: 999px; background: transparent; color: var(--fg-dim); cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -295,9 +295,9 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * server_state 字段直取, 缺失显示 —; 键值行斑马纹, 右对齐等宽值(数字/容量可读性)。
  */
 .modal.stats-dialog { width: var(--modal-w-narrow); }
-.stats-grid { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
-.stats-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  padding: 7px 9px; border-radius: var(--radius-sm); }
+.stats-grid { display: flex; flex-direction: column; gap: var(--sp-4); margin-top: var(--sp-8); }
+.stats-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12);
+  padding: var(--sp-8) var(--sp-8); border-radius: var(--radius-sm); }
 .stats-row:nth-child(odd) { background: var(--bg-row); }
 .stats-row .lbl { flex: 0 0 auto; color: var(--fg-dim); font-size: 12px; }
 .stats-row .val { color: var(--fg); font-weight: 600; font-size: 12.5px; text-align: right;
@@ -307,22 +307,22 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 列表行(名字 + 保存路径 + 行级操作) / 新建行 / 底部提示; 全部只引用既有 tokens。
  */
 .modal.mgr-dialog { width: var(--modal-w-form); }
-.mgr-list { display: flex; flex-direction: column; margin: 4px 0 14px; max-height: 300px; overflow-y: auto;
+.mgr-list { display: flex; flex-direction: column; margin: var(--sp-4) 0 var(--sp-16); max-height: 300px; overflow-y: auto;
   overscroll-behavior: contain; }
-.mgr-row { display: flex; align-items: center; gap: 10px; padding: 7px 2px; }
+.mgr-row { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-8) var(--sp-4); }
 .mgr-row + .mgr-row { border-top: 1px solid var(--border-soft); }
 .mgr-name { flex: 0 1 auto; min-width: 80px; max-width: 40%; font-weight: 600; font-size: 13px; color: var(--fg);
   overflow-wrap: anywhere; }
 .mgr-sub { flex: 1 1 auto; min-width: 0; color: var(--fg-dim); font-size: 11.5px;
   font-family: ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mgr-sub.dim { font-style: italic; }
-.mgr-acts { flex: 0 0 auto; display: flex; gap: 6px; }
-.mgr-empty { margin: 10px 0; color: var(--fg-dim); font-size: 12.5px; }
-.mgr-new { display: flex; gap: 8px; }
+.mgr-acts { flex: 0 0 auto; display: flex; gap: var(--sp-8); }
+.mgr-empty { margin: var(--sp-12) 0; color: var(--fg-dim); font-size: 12.5px; }
+.mgr-new { display: flex; gap: var(--sp-8); }
 .mgr-new .add-dialog-input { flex: 1 1 auto; width: auto; min-width: 0; }
 .mgr-new .add-dialog-input + .add-dialog-input { flex: 1.4 1 auto; }
 .mgr-new .bt { flex: 0 0 auto; }
-.mgr-hint { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 11px;
+.mgr-hint { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-12); padding: var(--sp-8) var(--sp-12);
   border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid var(--warn);
   color: var(--warn); font-size: 11.5px; line-height: 1.5; }
 .mgr-hint .ico { flex: 0 0 auto; }
@@ -331,7 +331,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
    .opt-pill 是两套 UI 共用的切换胶囊语汇(static-contract 口径), atlas 此前无使用场景,
    此处照 prism/components.css 同源搬入(令牌两套同值), 供标签胶囊切换用 */
 .modal.meta-dialog { width: var(--modal-w-form); }
-.meta-targets { margin: 0 0 12px; color: var(--fg-dim); font-size: 12.5px; }
+.meta-targets { margin: 0 0 var(--sp-12); color: var(--fg-dim); font-size: 12.5px; }
 .meta-targets b { color: var(--fg); }
 /* 设定位置对话框(2026-10-13): 复用 .add-dialog-combo/.add-input-row/.add-pop/.pop-* 视觉(与添加种子
  * 三下拉 + meta 分类同套); 目标/注意行为为新增。成对定义见 console/prism(css-perf-parity)。
@@ -364,7 +364,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
   width: var(--modal-w-add); min-height: min(360px, calc(100vh - 120px));
   margin-top: clamp(0px, calc((100vh - 360px) / 2 - 20px), calc(100vh - 560px));
 }
-.modal.move-dialog .modal-actions { margin-top: auto; padding-top: 16px; }
+.modal.move-dialog .modal-actions { margin-top: auto; padding-top: var(--sp-16); }
 .modal.move-dialog .add-dialog-body { transition: padding-bottom 200ms var(--ease); }
 .modal.move-dialog.pop-open .add-dialog-body { padding-bottom: 272px; }
 /* 五修(2026-10-29 用户报「下拉框消失时弹窗仍会有一瞬间出现滚动条」): 收层时面板**并不立刻离场**
@@ -382,14 +382,14 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * (与设定位置/添加种子同档, ctx 菜单相邻两编辑框同宽); 类名经 _openModal cls 选项挂上
  * (popovers.html 类绑定), ui_feedback.js _modalInit 单点。成对定义见 console/prism。 */
 .modal.rename-dialog { width: var(--modal-w-add); }
-.move-targets { margin: 0 0 10px; color: var(--fg-dim); font-size: 12.5px; }
+.move-targets { margin: 0 0 var(--sp-12); color: var(--fg-dim); font-size: 12.5px; }
 .move-targets b { color: var(--fg); }
-.move-note { margin: 0 0 12px; color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
+.move-note { margin: 0 0 var(--sp-12); color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
 /* 部分组扩张披露条(计划 26-11-11-0820 S4, 拍板 D4): 迁移开 x 部分组开框即见的 warn 档, 色取主题令牌 */
 .move-note.move-note-warn { color: var(--warn); }
-.meta-tags { display: flex; flex-wrap: wrap; gap: 8px; max-height: 220px; overflow-y: auto; margin: 2px 0 12px;
+.meta-tags { display: flex; flex-wrap: wrap; gap: var(--sp-8); max-height: 220px; overflow-y: auto; margin: var(--sp-4) 0 var(--sp-12);
   overscroll-behavior: contain; }
-.opt-pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px;
+.opt-pill { display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12);
   border-radius: var(--radius-sm); border: 1px solid var(--border-soft); background: var(--surface-1);
   color: var(--fg-muted); font: inherit; font-size: 12.5px; cursor: pointer; user-select: none;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -412,8 +412,8 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .ctx-item .ico-tag { color: var(--indigo); }
 
 /* 筛选弹层底部管理入口(FE-2C2): sticky 吸底(长列表滚动时管理入口不滚走), 顶部细线与列表区分隔 */
-.pop-mgr-btn { position: sticky; bottom: -8px; display: flex; align-items: center; gap: 6px;
-  margin: 6px -8px -8px; padding: 8px 8px 8px 10px; border: 0; border-top: 1px solid var(--border-soft);
+.pop-mgr-btn { position: sticky; bottom: -8px; display: flex; align-items: center; gap: var(--sp-8);
+  margin: var(--sp-8) -8px -8px; padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-12); border: 0; border-top: 1px solid var(--border-soft);
   background: var(--bg-elev); color: var(--accent-hi); font: inherit; font-size: 12px; cursor: pointer;
   border-radius: 0 0 var(--radius) var(--radius); }
 /* hover 底色必须不透明: --surface-2 是半透明高光, 直接当背景会让吸底按钮透出滚过的
@@ -421,17 +421,17 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .pop-mgr-btn:hover { color: var(--fg); background: linear-gradient(var(--surface-2), var(--surface-2)), var(--bg-elev); }
 
 /* M4: HR 站点状态(2026-09-25 起并入 Console Hub「HR 在线核实」分区页尾) —— 这里只管内容排版 */
-.hrs-channel { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+.hrs-channel { margin: 0 0 var(--sp-12); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--bg-card); color: var(--fg-muted); font-size: 12.5px; }
-.hrs-list { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
-.hrs-site { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); padding: 10px 12px; }
-.hrs-site-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.hrs-list { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-12) var(--sp-12); display: flex; flex-direction: column; gap: var(--sp-12); }
+.hrs-site { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); padding: var(--sp-12) var(--sp-12); }
+.hrs-site-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); margin-bottom: var(--sp-8); }
 .hrs-site-name { font-weight: 600; font-size: 13.5px; color: var(--fg); }
-.hrs-tag { padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--fg-dim); font-size: 11.5px; }
+.hrs-tag { padding: 1px var(--sp-8); border-radius: 999px; border: 1px solid var(--border); color: var(--fg-dim); font-size: 11.5px; }
 .hrs-tag.ok { border-color: var(--accent-line); color: var(--accent); }
 .hrs-tag.warn { border-color: var(--warn-line); color: var(--warn); background: var(--warn-soft); }
 .hrs-tag.error { border-color: var(--error-line); color: var(--error); background: var(--error-soft); }
-.hrs-line { margin: 2px 0 0; color: var(--fg-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.hrs-line { margin: var(--sp-4) 0 0; color: var(--fg-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .hrs-line.warn { color: var(--warn); }
 .hrs-line.error { color: var(--error); }
 
@@ -441,18 +441,18 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * qB 式「点击限速 → 弹窗修改」: 信息栏只留入口按钮, 表单与曲线启用提示收进弹窗
  * (复用 .modal/.add-dialog 视觉语言, .speed-dialog 仅调窄)。两方向都必填(0 = 不限)。
  */
-.rail-speed-open { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  margin-top: 2px; padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--accent-line);
+.rail-speed-open { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8);
+  margin-top: var(--sp-4); padding: var(--sp-8) var(--sp-12); border-radius: var(--radius-sm); border: 1px solid var(--accent-line);
   background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 11.5px;
   font-weight: 600; cursor: pointer; transition: filter var(--dur-fast) var(--ease); }
 .rail-speed-open:hover { filter: brightness(1.1); }
 /* R10-042.: 走 modal 的限速弹窗已删(与 .speed-pop 共用 speedOpen -> 点一次开两窗),
  * 这里同步删掉它的死样式 .modal.speed-dialog; .speed-dialog-grid 仍被 .speed-pop 使用, 保留。 */
-.speed-mode-line { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; padding: 8px 11px;
+.speed-mode-line { display: flex; align-items: center; gap: var(--sp-8); margin: var(--sp-4) 0 var(--sp-12); padding: var(--sp-8) var(--sp-12);
   border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--fg-muted); font-size: 12px;
   min-width: 0; overflow-wrap: anywhere; }
 .speed-mode-line .ico { flex: 0 0 auto; color: var(--accent); }
-.speed-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 4px; }
+.speed-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-12); margin: 0 0 var(--sp-4); }
 
 /* ================= (FX-07/08) 状态栏重排: 今日流量 / 速度·限速配对 / 就近限速浮层 =================
  * 与棱镜同设计语言、同令牌族(颜色只引用令牌, 不散写色值)。
@@ -463,7 +463,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .sb-sep { width: 1px; height: 14px; background: var(--border); flex: 0 0 auto; }
 /* 2026-09-20: 「[方向图标] 速度 / 限速」合成按钮 —— 整组可点(点图标 / 速度 / 限速任一处都就近弹出限速浮层);
  * 不再单独给限速配图标(仪表盘 i-gauge 退役); "不限"只弱化限速值, 方向图标保持语义色 */
-.sb-spd { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px;
+.sb-spd { display: inline-flex; align-items: center; gap: var(--sp-4); padding: 1px var(--sp-8);
   border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent;
   color: var(--fg-muted); font: inherit; font-size: 11.5px; cursor: pointer; flex: 0 0 auto;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -496,9 +496,9 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .sb-item.sb-today .v-down { color: var(--today-down, var(--blue)); }
 .sb-item.sb-today .v-up { color: var(--today-up, var(--teal, var(--accent))); }
 /* 2026-09-20: 数值自带方向箭头图标(取代字面量 ↓/↑) —— 图标继承 .val 的字色, 与数值同族 */
-.sb-today .val { display: inline-flex; align-items: center; gap: 3px; }
+.sb-today .val { display: inline-flex; align-items: center; gap: var(--sp-4); }
 /* R10-05: 历史入口(今日流量组的子元素) —— 轻量按钮, 与块内数值同排只留图标间距 */
-.sb-hist { display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; padding: 1px 8px;
+.sb-hist { display: inline-flex; align-items: center; gap: var(--sp-4); margin-left: var(--sp-4); padding: 1px var(--sp-8);
   border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--surface-1);
   color: var(--fg-muted); font: inherit; font-size: 11.5px; cursor: pointer; flex: 0 0 auto;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -507,31 +507,31 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .sb-hist .ico { color: var(--today-ico, var(--lime)); }
 .sb-hist:hover .ico { color: var(--accent-hi); }
 /* qB 口径流量图入口(P5a, plan 26-10-03-0946 §07): 与 .sb-hist 同族同排, 图标色区分 */
-.sb-qb { display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; padding: 1px 8px;
+.sb-qb { display: inline-flex; align-items: center; gap: var(--sp-4); margin-left: var(--sp-4); padding: 1px var(--sp-8);
   border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--surface-1);
   color: var(--fg-muted); font: inherit; font-size: 11.5px; cursor: pointer; flex: 0 0 auto;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .sb-qb:hover { background: var(--surface-2); border-color: var(--border); color: var(--fg); }
 .sb-qb .ico { color: var(--today-ico, var(--lime)); }
 .sb-qb:hover .ico { color: var(--accent-hi); }
-.speed-pop { position: fixed; z-index: 131; width: 380px; padding: 14px 16px 12px;
+.speed-pop { position: fixed; z-index: 131; width: 380px; padding: var(--sp-16) var(--sp-16) var(--sp-12);
   bottom: calc(var(--statusbar-h, 34px) + 8px);
-  display: flex; flex-direction: column; gap: 10px;
+  display: flex; flex-direction: column; gap: var(--sp-12);
   background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-3); animation: drop-in .12s var(--ease-out); }
-.speed-pop .add-dialog-body { display: flex; flex-direction: column; gap: 10px; overflow: visible; }
+.speed-pop .add-dialog-body { display: flex; flex-direction: column; gap: var(--sp-12); overflow: visible; }
 .speed-pop .speed-dialog-grid { grid-template-columns: 1fr 1fr; margin: 0; }
 .speed-pop .modal-field input { width: 100%; }
 .speed-pop .speed-mode-line { margin: 0; }
 /* ALT-01: 限速浮层主/备同窗双组(TPL-C) —— 生效中的一组 ring 描边; 组头小盖 + "生效中"角标 */
-.speed-pop .pop-grp { display: flex; flex-direction: column; gap: 8px; padding: 9px 11px 11px;
+.speed-pop .pop-grp { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12) var(--sp-12);
   border: 1px solid var(--border-soft); border-radius: var(--radius-sm); }
 .speed-pop .pop-grp.live { border-color: var(--ring); }
-.speed-pop .grp-head { display: flex; align-items: center; gap: 6px;
+.speed-pop .grp-head { display: flex; align-items: center; gap: var(--sp-8);
   font-size: 11px; font-weight: 600; letter-spacing: .07em; color: var(--fg-dim); }
 .speed-pop .grp-head .ico { color: var(--accent); }
 .speed-pop .grp-head .ico-turtle { color: var(--green); }
-.speed-pop .grp-head .grp-live { margin-left: auto; padding: 0 6px;
+.speed-pop .grp-head .grp-live { margin-left: auto; padding: 0 var(--sp-8);
   border: 1px solid var(--green-line, var(--border)); border-radius: var(--radius-sm);
   color: var(--green); font-size: 10px; letter-spacing: .04em; }
 .speed-pop .speed-mode-line.alt .ico { color: var(--green); }
@@ -539,21 +539,21 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 /* 设置页: 页面骨架。2026-09-25 起设置页只有 Console Hub 一套版式(经典页已移除), 字段行栅格
  * 令牌(label 宽 / 列间距 / 行内边距)随之退役 —— 它们只被已删的 `.ce-field` 行用;
  * `--ce-input-max` 保留, 仍被 `.ce-note`(统一注记)引用。 */
-.ce-page { padding: 16px 12px calc(24px + var(--statusbar-h)); display: flex; flex-direction: column;
+.ce-page { padding: var(--sp-16) var(--sp-12) calc(24px + var(--statusbar-h)); display: flex; flex-direction: column;
   --ce-input-max: 720px;  /* 输入控件/说明文字的最大宽度(页面利用率) */
 }
 /* 窄屏紧凑内边距(issue 26-11-03-1120): 原写在 views.css 的 @media(max-width:900px), 但本文件
  * 无条件 .ce-page 后加载、同特异性恒胜, 那边成了死规则。挪到基础规则之后, 同文件内媒体覆盖
  * 不再赌跨文件加载序。 */
 @media (max-width: 900px) {
-  .ce-page { padding: 12px 12px 24px; }
+  .ce-page { padding: var(--sp-12) var(--sp-12) var(--sp-24); }
 }
 
 /* ============ HR 悬停弹窗(T3 进度仪表; 26-09-26-webui-hr-popup) ============
  * 单例浮层由 Vue teleport 到 body 级(脱离列表容器的 overflow/特异性纠缠), 触发/定位/数据
  * 组装单点在 shared/hr.js(hrPop*)。z-index 140: 高于 ctx-menu(100) 与 speed-pop(131)。
  * 令牌全部取自 :root 真实令牌 —— 颜色不散写, 主题调色只动 :root。 */
-.hr-pop { position: fixed; left: 0; top: 0; z-index: 140; width: 300px; padding: 12px 13px;
+.hr-pop { position: fixed; left: 0; top: 0; z-index: 140; width: 300px; padding: var(--sp-12) var(--sp-12);
   color: var(--fg); background: var(--bg-card); border: 1px solid var(--border-strong);
   border-radius: var(--radius); box-shadow: var(--shadow-3);
   animation: hrpop-in var(--dur) var(--ease); }
@@ -567,7 +567,7 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .hr-pop.below .hp-arrow { display: block; top: -5.5px;
   border-left: 1px solid var(--border-strong); border-top: 1px solid var(--border-strong); }
 /* 1. 结论行: 档位色结论短语 + 生命周期 chip(紧凑, 不占大块; 来源章不渲染 —— 短语已含来源) */
-.hp-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.hp-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); }
 .hp-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
 .hp-dot.danger { background: var(--hr-pending); }
 .hp-dot.failed { background: var(--error); }
@@ -582,12 +582,12 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .hp-dot.excluded { background: var(--fg-muted); }
 .hp-verdict.excluded { color: var(--fg-muted); }
 .hp-cyc { font-size: 10px; line-height: 1.5; border: 1px solid transparent; border-radius: 3px;
-  padding: 0 5px; white-space: nowrap; }
+  padding: 0 var(--sp-4); white-space: nowrap; }
 .hp-cyc.ended { color: var(--fg-muted); background: var(--surface-1); border-color: var(--border-soft); }
 /* 2. 进度轨道: 本地粗轨(6px, 已做种/要求) + 站点细轨(3px, 还需/要求); 已过段 = 档位色, 未达段 = 轨道底色 */
-.hp-gauge { margin-top: 11px; display: grid; gap: 5px; }
-.hg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.hg-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--fg-dim); }
+.hp-gauge { margin-top: var(--sp-12); display: grid; gap: var(--sp-4); }
+.hg-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.hg-legend { display: inline-flex; align-items: center; gap: var(--sp-4); font-size: 10.5px; color: var(--fg-dim); }
 .hg-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
 .hg-dot.danger { background: var(--hr-pending); }
 .hg-dot.failed { background: var(--error); }
@@ -597,11 +597,11 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .hg-dot.hollow.failed { background: transparent; border: 1.5px solid var(--error); }
 .hg-dot.hollow.safe { background: transparent; border: 1.5px solid var(--green); }
 .hg-dot.hollow.warning { background: transparent; border: 1.5px solid var(--warn); }
-.hg-tag { font-size: 10.5px; line-height: 1.5; padding: 1px 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+.hg-tag { font-size: 10.5px; line-height: 1.5; padding: 1px var(--sp-8); border-radius: 999px; font-weight: 600; white-space: nowrap; }
 .hg-tag.danger { color: var(--hr-pending); background: var(--hr-pending-soft); }
 .hg-tag.failed { color: var(--error); background: var(--error-soft); }
 .hg-tag.safe { color: var(--green); background: var(--green-soft); }
-.hg-track { display: flex; align-items: center; gap: 8px; }
+.hg-track { display: flex; align-items: center; gap: var(--sp-8); }
 .hg-end { flex: 0 0 auto; font-family: var(--font-mono); font-variant-numeric: tabular-nums;
   font-size: 11px; color: var(--fg-muted); }
 .hg-rail { position: relative; flex: 1; height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
@@ -612,26 +612,26 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .fill.safe { background: var(--green); }
 .fill.warning { background: var(--warn); }
 .hg-rail.site .fill { opacity: .55; }
-.hg-site { display: flex; align-items: center; gap: 8px; margin-top: 1px; }
+.hg-site { display: flex; align-items: center; gap: var(--sp-8); margin-top: 1px; }
 /* 2.' 档位徽记: 无时间要求(身份层放行/未核实/未配时长)时轨道收起, 不留空轨 */
-.hp-badge { margin-top: 11px; display: flex; width: max-content; align-items: center; gap: 7px;
-  padding: 6px 10px; border-radius: var(--radius-sm); font-size: 11.5px; font-weight: 600; }
+.hp-badge { margin-top: var(--sp-12); display: flex; width: max-content; align-items: center; gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12); border-radius: var(--radius-sm); font-size: 11.5px; font-weight: 600; }
 .hp-badge svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .hp-badge.danger { color: var(--hr-pending); background: var(--hr-pending-soft); border: 1px solid var(--hr-pending-line); }
 .hp-badge.failed { color: var(--error); background: var(--error-soft); border: 1px solid var(--error-line); }
 .hp-badge.safe { color: var(--green); background: var(--green-soft); border: 1px solid var(--green-line); }
 .hp-badge.warning { color: var(--warn); background: var(--warn-soft); border: 1px solid var(--warn-line); }
 /* 3. 数值条: mono 紧排 kv(仅站点侧值 —— 本地值表格行可见, 不上弹窗) */
-.hp-kv { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 5px 6px; }
-.kv { display: inline-flex; align-items: baseline; gap: 5px; padding: 2.5px 8px;
+.hp-kv { margin-top: var(--sp-12); display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); }
+.kv { display: inline-flex; align-items: baseline; gap: var(--sp-4); padding: var(--sp-4) var(--sp-8);
   border-radius: var(--radius-sm); background: var(--surface-1); }
 .kv i { font-style: normal; font-size: 10.5px; color: var(--fg-dim); white-space: nowrap; }
 .kv b { font-family: var(--font-mono); font-variant-numeric: tabular-nums;
   font-weight: 600; font-size: 11.5px; color: var(--fg-soft); white-space: nowrap; }
 /* 4. 底部: 依据原文 + 站点滞后角注 */
-.hp-foot { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-soft); display: grid; gap: 3px; }
-.hp-reason, .hp-lag { display: flex; align-items: flex-start; gap: 6px; }
-.hp-reason svg, .hp-lag svg { width: 12px; height: 12px; flex: 0 0 auto; margin-top: 2px; color: var(--fg-dim); }
+.hp-foot { margin-top: var(--sp-12); padding-top: var(--sp-8); border-top: 1px solid var(--border-soft); display: grid; gap: var(--sp-4); }
+.hp-reason, .hp-lag { display: flex; align-items: flex-start; gap: var(--sp-8); }
+.hp-reason svg, .hp-lag svg { width: 12px; height: 12px; flex: 0 0 auto; margin-top: var(--sp-4); color: var(--fg-dim); }
 .hp-reason { font-size: 11px; line-height: 1.55; color: var(--fg-muted); overflow-wrap: anywhere; }
 .hp-lag { font-size: 10.5px; line-height: 1.5; color: var(--fg-dim); }
 
@@ -662,12 +662,12 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
  * 配色只用中性令牌 + --accent 滑杆; 禁 --today-up/--today-down(上/下载语义色, 冒用到设置件
  * 会让用户误以为滑块调的是某条曲线)。opacity <= .97(§05.9: 不抢图的注意力)。 */
 .fx-panel { position: fixed; z-index: 90; width: 320px; max-height: calc(100vh - 16px);
-  display: flex; flex-direction: column; padding: 10px 12px 8px; border-radius: var(--radius);
+  display: flex; flex-direction: column; padding: var(--sp-12) var(--sp-12) var(--sp-8); border-radius: var(--radius);
   background: var(--bg-card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-3);
   opacity: .97; }
 /* Alt 看穿(§05.1): 按住 Alt 临时透明 + 放行指针, 松开恢复 —— 被盖住的判定线/扫描束的唯一观察通道 */
 .fx-panel.fx-alt { opacity: .22; pointer-events: none; }
-.fx-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.fx-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-8); }
 .fx-title { font-weight: 600; font-size: 13px; color: var(--fg); }
 .fx-x { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
   padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--fg-muted);
@@ -675,25 +675,25 @@ body.drawer-resizing { cursor: ns-resize; user-select: none; }
 .fx-x:hover { background: var(--bg-hover); color: var(--fg); }
 /* 正文内部滚动兜底(§05.1: 面板高于视口时滚动的是 body, 头/底栏常驻) */
 .fx-body { overflow-y: auto; min-height: 0; }
-.fx-status { margin: 0 0 6px; font-size: 11px; color: var(--fg-dim); }
-.fx-master { padding-bottom: 6px; }
-.fx-group { padding: 6px 0 4px; border-top: 1px solid var(--hairline); }
-.fx-group-title { margin: 0 0 4px; font-size: 10.5px; letter-spacing: .04em; color: var(--fg-dim); }
-.fx-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; color: var(--fg);
+.fx-status { margin: 0 0 var(--sp-8); font-size: 11px; color: var(--fg-dim); }
+.fx-master { padding-bottom: var(--sp-8); }
+.fx-group { padding: var(--sp-8) 0 var(--sp-4); border-top: 1px solid var(--hairline); }
+.fx-group-title { margin: 0 0 var(--sp-4); font-size: 10.5px; letter-spacing: .04em; color: var(--fg-dim); }
+.fx-row { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) 0; font-size: 12px; color: var(--fg);
   cursor: default; }
 .fx-name { flex: 1 1 auto; min-width: 0; color: var(--fg-muted); }
 .fx-val { flex: 0 0 auto; min-width: 3ch; text-align: right; color: var(--fg-dim);
   font-family: ui-monospace, Consolas, monospace; }
 /* 滑杆/下拉: accent 只作滑杆色(中性, §05.1); 尺寸对齐 .fx-sel */
 .fx-range { flex: 0 0 118px; accent-color: var(--accent); }
-.fx-sel { flex: 0 0 118px; height: 24px; padding: 0 4px; border-radius: var(--radius);
+.fx-sel { flex: 0 0 118px; height: 24px; padding: 0 var(--sp-4); border-radius: var(--radius);
   background: var(--bg-sunken); border: 1px solid var(--border); color: var(--fg); font-size: 12px; }
-.fx-adv { padding: 6px 0 2px; border-top: 1px solid var(--hairline); }
-.fx-adv-sum { cursor: pointer; padding: 4px 0; font-size: 12px; color: var(--fg-muted); user-select: none; }
+.fx-adv { padding: var(--sp-8) 0 var(--sp-4); border-top: 1px solid var(--hairline); }
+.fx-adv-sum { cursor: pointer; padding: var(--sp-4) 0; font-size: 12px; color: var(--fg-muted); user-select: none; }
 .fx-adv-sum:hover { color: var(--fg); }
-.fx-foot { display: flex; gap: 6px; margin-top: 8px; }
-.fx-foot .bt { flex: 1 1 0; padding: 0 4px; }
-.fx-note { margin: 6px 0 0; font-size: 10.5px; line-height: 1.5; color: var(--fg-dim); }
+.fx-foot { display: flex; gap: var(--sp-8); margin-top: var(--sp-8); }
+.fx-foot .bt { flex: 1 1 0; padding: 0 var(--sp-4); }
+.fx-note { margin: var(--sp-8) 0 0; font-size: 10.5px; line-height: 1.5; color: var(--fg-dim); }
 /* 开合动效(§05.1): 零位移, 仅 120ms opacity; prefers-reduced-motion 下连过渡也去掉 */
 .fx-pop-enter-active, .fx-pop-leave-active { transition: opacity 120ms var(--ease); }
 .fx-pop-enter-from, .fx-pop-leave-to { opacity: 0; }
