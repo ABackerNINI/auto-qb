@@ -1,0 +1,39 @@
+topic: webui-design-root-cause
+plan: memory-bank/plans/26-12-03-1306-plan-webui-design-root-cause.html
+issues:
+- memory-bank/issues/26-12-03-1305-docs-webui-hr-term-source.html
+status: Open
+steps_provisional: false
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-03 13:05
+- id: typography-tokens
+  state: open
+  evidence: ''
+  updated: 2026-12-03 13:06
+- id: typography-migrate
+  state: open
+  evidence: ''
+  updated: 2026-12-03 13:06
+- id: light-theme
+  state: open
+  evidence: ''
+  updated: 2026-12-03 13:06
+- id: wording
+  state: open
+  evidence: ''
+  updated: 2026-12-03 13:06
+- id: acceptance
+  state: open
+  evidence: ''
+  updated: 2026-12-03 13:06
+events:
+- time: 2026-12-03 13:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 五轮拍板 D1-D10 收口，方案 plan 26-12-03-1306 与 3 条入池 issue 落地，双向认领链闭环；评审 4 发现全修（3 事实更正 + 1 守阵同步硬规则），复评零发现
+hold: ''
+checksum: 8b639c63db0ee14ba35d7d05a1cb122be341ab1c89739e433317211808ca8d77

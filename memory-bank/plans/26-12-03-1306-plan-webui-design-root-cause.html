@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEB UI 跨维度根因治理方案</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-design-root-cause">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-03-1306">
+<meta name="doc-updated" content="26-12-03-1306">
+<meta name="doc-refs" content="memory-bank/reports/26-12-02-2349-report-webui-ui-design-audit.html, memory-bank/issues/26-12-03-1305-docs-webui-audit-false-positives.html, memory-bank/issues/26-12-03-1305-docs-webui-hr-term-source.html, memory-bank/issues/26-12-03-1305-docs-config-paused-state-drift.html, memory-bank/tasks/26-12-03-1305-webui-design-root-cause.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-design-root-cause</div>
+<h1>WEB UI 跨维度根因治理方案</h1>
+<p class="lede">本篇只回答：如何按「跨维度根因」治理 WEB UI（atlas / console / flux / prism 四皮肤 + shared 共享层）在 26-12-02 审计中暴露的三条系统性根因——排版/间距无令牌、浅色主题令牌纪律残留、文案词表未收口——用 bridge 别名 + 分批 codemod + 分级守阵落地，且视觉可控可回退。P1 单项修复已在计划 26-12-03-0041 完成，本篇不重复。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-03-1306 · <b>doc-updated</b> 26-12-03-1306 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令「报告 26-12-02-2349 · 本轮目标：跨维度根因 · 使用 grilling 技能，然后出一个方案」，grilling 五轮拍板 D1–D10；权威词条取自用户补入的 qB 源码 <code>C:/Projects/Else/qBittorrent</code>（v5.4.0-alpha1）。前序：P1 改案计划 26-12-03-0041。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>排查报告 70 项（P1×10 / P2×29 / P3×31）多数不是零散缺陷，而是三条跨维度根因的症状。P1 轮已按计划 26-12-03-0041 落地 10 项改案（8 项 P1 + 2 项交互，另 2 项排版 P1 核验为有意设计而撤销）；本轮转攻根因，让后续单项调整变成「改一处令牌/词表」而非「全站搜索替换」。</p>
+<p><b>做到什么程度算成</b>：三条根因各有令牌/词表单点 + 分批迁移落地 + 分级守阵卡口；测试与 e2e 全绿；视觉收敛按批截图确认无意外回归；三处报告误报与两处口径缺口入池留痕。</p>
+<h3>设计底线（不变量）</h3>
+<ul>
+  <li><b>不搞 giant PR</b>（D4″）：按「颜色 → 间距 → 字号」分批 codemod，每批截图对比、可单独回退；一次性全量替换被业界证据否决（merge 不了、出事分不清是定义错还是替换漏）。</li>
+  <li><b>令牌数量收敛</b>：字号 6–8 档、间距 8 档、token 总数约 30（业界预算）；1:1 照抄 50 个令牌只是把散乱换个地方（D4″ 否 A′）。</li>
+  <li><b>保留四皮肤有意密度差异</b>（D3=A）：四皮肤令牌名集相等（parity 守阵钉），取值按各皮肤密度分别定；不改 CSS 链接顺序（wiring 守阵钉）。</li>
+  <li><b>行高不变量</b>：双排 pair 行高恒定，动字号/行距前先验 <code>--dur-pad: 6px</code> + <code>margin:-5px 0</code> 与 <code>relocate-pair-row-height.spec.mjs</code>。</li>
+  <li><b>权威口径</b>（D8）：文案对齐 <b>qB 桌面 GUI</b> 词条，非 WebUI 词条；qB 无词条的项目自有概念（H&R）按项目文档口径。</li>
+  <li><b>分级守阵</b>（D10′）：先 ratchet（只拦新增超基线字面量）+ WCAG 静态守阵，覆盖率达标后再升全树硬禁；不一步硬禁逼出 disable 注释。</li>
+  <li><b>范围守恒</b>：报告 P2/P3 中能归因三条根因的收口，归因不上的（误报 3 处、H&R 词源、config 状态词漂移、i18n 大工程）入池不进本方案。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>三条根因的现场事实（取证 2026-12-03，只读排查；数字为 grep 近似）：</p>
+<table>
+  <thead><tr><th>根因</th><th>今天是什么样</th><th>证据 / 影响</th></tr></thead>
+  <tbody>
+    <tr><td>R1 排版/间距无令牌</td><td>四皮肤<b>没有任何</b> font-size / spacing 令牌；<code>font-size:</code> 约 649 处、其中半像素 289 处（6 族：9.5/10.5/11.5/12.5/13.5/14.5px）；margin/padding/gap 约 1,423 处；line-height 约 85、letter-spacing 约 82。行高基线 atlas/prism=1.55、console/flux=1.6。</td><td>排版维度 15 条中 8 条根源；表头字号跨皮肤漂移、1px 级间距漂移。<code>test_frontend_skin_css_token_parity</code> 只钉令牌名集，新增令牌须四皮肤同轮补名。</td></tr>
+    <tr><td>R2 浅色主题令牌纪律残留</td><td>P1 已修 3 项（<code>--path-src</code> 分主题、开关钮 <code>--knob</code>、弹层 <code>color-scheme</code>）；浅色令牌是暗色超集、覆盖完整。残留 9 项 P2/P3：accent-hi/fg-dim 对比度、选中态语义分裂、<code>.service-banner</code> 硬编码、<code>--path-src</code> 跨皮肤漂移、rgba hover、方向令牌、status-strip 底色、陈旧兜底。</td><td>真正在生效的深色字面量仅 <code>prism/css/components.css:37-38</code> 与 <code>views.css:404</code> 两处；其余多为未激活的 <code>var()</code> 回退分支。WebUI 侧无对比度守阵（全仓仅 <code>test_kb_nav_shell.py:146</code> 一处 WCAG 计算）。</td></tr>
+    <tr><td>R3 文案词表未收口</td><td>无 i18n / 集中词表，全是内联字面量 + 局部 label map（<code>decorate.js</code>、<code>drawer_tpl/01|02|03</code> 各自复制 <code>STATE_TEXT</code>）。报告 15 条文案项中 3 条经 qB 核验为误报（见 §07），余 12 条待收口。</td><td><code>missingFiles</code>/<code>metaDL</code>/<code>stalledUP</code> 英文 token 直出；半角标点 / Tracker 大小写分散在多份 JS + 4 份 skin index.html。<code>wording-audit-surface.md</code> 记载曾因漏改 label 过滤表导致 34 failed/168 回归。</td></tr>
+  </tbody>
+</table>
+<p class="aside">静默排除在问题外：dark 主题本身、令牌体系刻意设计、<code>.bt</code> 按钮族、busy 骨架、danger 弹窗后果染色等（沿用报告的排除口径）。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>三条根因各一条主线，共 5 个实施步骤（S1–S5），按 bridge 别名 → 分批 codemod → 守阵收口的统一节奏推进：</p>
+<table>
+  <thead><tr><th>Step</th><th>对应根因</th><th>要点</th><th>拍板</th></tr></thead>
+  <tbody>
+    <tr><td>S1</td><td>R1 排版/间距</td><td>四皮肤同名令牌 + bridge 别名映射旧值；字号 6–8 档、间距 8 档；先声明后消费</td><td>D2/D3/D4″</td></tr>
+    <tr><td>S2</td><td>R1 排版/间距</td><td>分批 codemod：颜色 → 间距 → 字号；每批截图对比；ratchet 守阵随批收紧基线</td><td>D4″/D10′</td></tr>
+    <tr><td>S3</td><td>R2 浅色主题</td><td>残留 9 项收口 + WCAG 静态对比度守阵 + frost/golden e2e 截图抽查</td><td>D5/D6</td></tr>
+    <tr><td>S4</td><td>R3 文案词表</td><td>建 <code>shared/wording.js</code> 单点，收口 12 类概念；禁英文 token 直出守阵；权威=qB 桌面 GUI</td><td>D7/D8</td></tr>
+    <tr><td>S5</td><td>全局</td><td>待拍板清单清零、风险处置、全量测试 + e2e、文档回写</td><td>D9/D10′</td></tr>
+  </tbody>
+</table>
+<p><b>bridge 机制</b>（D4″ 核心）：新增语义令牌 → 旧字面量/旧别名指向新令牌的 deprecation map → 已迁组件用新令牌、未迁组件照旧解析 → 每批 codemod 后基线收紧 → 全部迁完且 30 天无新增引用后移除 bridge。这样新旧并存、每批可回退，规避 giant PR。</p>
+<p class="aside">非目标（入池不进本方案）：报告 3 处误报、H&R 词源（<code>26-12-03-1305-docs-*</code>）、config 状态词漂移（同上）、i18n 多语言大工程（已有 Open issue 26-10-01-2203）。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<h3>S1 · 令牌层与 bridge（R1）</h3>
+<ol>
+  <li>定标：从现存 649 处 font-size 归并出 6–8 个高频锚点字号、1,423 处 spacing 归并出 8 档（4px base）；字号与行高成对定义，避免同一字号四种行高。</li>
+  <li>四皮肤各自令牌块声明<b>同名</b>令牌（<code>--fs-*</code> / <code>--sp-*</code>），取值按各皮肤密度分别定；<code>test_frontend_skin_css_token_parity</code> 自动要求四皮肤同轮补名，不改 CSS 链接顺序。</li>
+  <li>建 bridge 别名文件（deprecation map）：旧字面量/半像素族 → 新语义令牌，未迁组件继续可用。</li>
+  <li>令牌注释写明「用在哪、不能用在哪」；特例集中到组件内部常量，不新增全局令牌。</li>
+</ol>
+<p><b>验收</b>：四皮肤 token parity 绿；bridge 映射覆盖全部现存字号/间距值；无链接顺序改动；test.full 绿。</p>
+
+<h3>S2 · 分批 codemod + ratchet 守阵（R1）</h3>
+<ol>
+  <li>按「颜色 → 间距 → 字号」顺序分批机械替换（业界经验 60–80% 可 codemod），每批限定文件数、独立可回退。</li>
+  <li>每批截图对比（frost/golden + 暗色三主题），确认只有刻意收敛的小视觉变化，无意外回归。</li>
+  <li>ratchet 守阵：基线记录当前散写字面量清单，只拦「新增超出基线」的字面量；每批迁移后基线单调收紧；覆盖率达标后再评估升全树硬禁（不在本轮强升）。</li>
+  <li>半像素字号族（10.5/11.5/12.5/13.5px）与 9.5px badge 优先纳入首批。</li>
+</ol>
+<p><b>验收</b>：每批截图留档；散写字面量计数持续下降（ratchet 基线对比）；行高不变量守阵 + e2e 绿；改动只落在四类 CSS 属性、无越界重构。</p>
+
+<h3>S3 · 浅色主题残留 9 项收口（R2）</h3>
+<ol>
+  <li>对比度 2 项：<code>--accent-hi</code>（frost #4f80bd / golden #b8880f）、<code>--fg-dim</code>（#6f88a0 / #857657）压暗至 WCAG 4.5:1。</li>
+  <li>真生效硬编码 2 处：<code>prism/css/components.css:37-38</code> <code>.service-banner</code> 改语义错误令牌（四皮肤同值）、<code>views.css:404</code> <code>.f-cell:hover</code> 改 <code>--surface-2</code>。</li>
+  <li>语义/一致性 5 项：选中态统一 <code>--sel-*</code>、<code>--path-src</code> 跨皮肤同值、方向令牌并轨、status-strip 底色改令牌、陈旧兜底 <code>var(--today-up, var(--teal,…))</code> 纠正。</li>
+  <li>WCAG 静态守阵：复用 <code>test_kb_nav_shell.py:146</code> 的对比度公式，对 frost/golden 令牌对算 4.5:1（大字 3:1）；frost/golden e2e 截图抽查。</li>
+</ol>
+<p><b>验收</b>：静态对比度守阵绿；四皮肤 token parity 绿；两主题截图无明显回归；深色三主题无回归。</p>
+
+<h3>S4 · 文案词表单点（R3）</h3>
+<ol>
+  <li>建 <code>shared/wording.js</code> 集中词表，收口 12 类概念：moving / uploaded / 状态词 / Tracker / tier / num_leechs / token 直出（missingFiles·metaDL·stalledUP）/ 半角标点 / H&R 等。权威按 qB 桌面 GUI（D8）。</li>
+  <li>各消费点改引用词表；<code>drawer_tpl/01|02|03</code> 三份 <code>STATE_TEXT</code> 收敛到单点；label 过滤表同步（防 34 failed/168 类回归）。</li>
+  <li>禁英文 token 直出守阵：检测界面文案中的 <code>missingFiles</code>/<code>metaDL</code>/<code>stalledUP</code> 等内部标识；补静态断言。</li>
+  <li>3 处报告误报按 issue 26-12-03-1305 结论<b>不改</b>（num_leechs「用户」、stalledUP「做种」、moving「移动中」维持 qB 原词条）。</li>
+</ol>
+<p><b>验收</b>：词表单点覆盖 12 类；禁 token 直出守阵绿；文案守阵与 e2e 选择器同步更新、全量 e2e 绿；grep 无残留旧词（除 qB 权威词）。</p>
+
+<h3>S5 · 收口与验收</h3>
+<ol>
+  <li>全部 step done + 终态证据，task YAML 级联状态；三处误报等 issue 保持 Open（入池≠已修）。</li>
+  <li>跑 test.full 与全量 e2e；回写 <code>webui.md</code> / <code>webui-theme-tokens.md</code> 等主题文档中新增令牌与词表口径；认领链双向核验。</li>
+  <li>真机自检按判据评估：观感交互归 e2e 轨（截图已覆盖），不触发 qB 真执行轨；如需真机则在档案明示 BLOCKED 理由。</li>
+</ol>
+<p><b>验收</b>：test.full 全绿（数字见 kb.baseline）；e2e 全绿；文档回写完成、认领链双向一致、无 cap 债务新增。</p>
+<p class="aside"><b>守阵同步硬规则</b>（S2/S3/S4 每新增或改动守阵都适用）：新增测试函数必须同步写进该测试文件头部 docstring 的「测试计划」清单（AGENTS.md 硬规则，守阵 <code>test_test_plan_docstring_guard.py</code>）。ratchet 守阵落 <code>webui_static_scan_css.py</code> 并在 <code>webui_static_scan_js.py::_scan_frontend_assets</code> 注册、WCAG 静态守阵新增测试函数、禁 token 直出守阵落 <code>webui_static_scan_js.py</code> 并注册——三处都要补各自文件的「测试计划」清单，并按 <code>guards.md</code> 的守阵登记表加行。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。grilling 五轮已拍板 D1–D10（见 §06），本方案为授权产出，实施需另起执行指令。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>grilling 五轮收口，全部拍板（日期 2026-12-03）：</p>
+<table>
+  <thead><tr><th>编号</th><th>结论</th><th>轮次</th></tr></thead>
+  <tbody>
+    <tr><td>D1</td><td>目标边界：根因主线 + 归因项一并收口，归因不上的入池（Q1=B）</td><td>R1</td></tr>
+    <tr><td>D2</td><td>qB 权威源：用户补入 <code>C:/Projects/Else/qBittorrent</code>（Q2）</td><td>R1</td></tr>
+    <tr><td>D3</td><td>令牌落地：四皮肤各自同名令牌、取值按密度定、固定刻度、不改链接顺序（Q3=A）</td><td>R2</td></tr>
+    <tr><td>D4</td><td>迁移策略：Q4′=A′ 全量 1:1 令牌化<b>已撤回</b>，改 Q4″=A 归并 + bridge + 分批 codemod（用户质疑后经业界调研修正）</td><td>R3/R5</td></tr>
+    <tr><td>D5</td><td>浅色主题残留 9 项全收（Q5=A）</td><td>R2</td></tr>
+    <tr><td>D6</td><td>对比度验证：WCAG 静态守阵 + frost/golden e2e 截图抽查（Q6=A）</td><td>R2</td></tr>
+    <tr><td>D7</td><td>词表形态：建 <code>shared/wording.js</code> 集中词表，不做全量 i18n（Q7=A）</td><td>R2</td></tr>
+    <tr><td>D8</td><td>权威口径：对齐 qB<b>桌面 GUI</b> 词条，非 WebUI 词条；H&R 按项目文档口径（Q8=用户改判）</td><td>R2</td></tr>
+    <tr><td>D9</td><td>交付结构：单一 plan + 一个 task YAML，误报/词源/漂移/大工程入池（Q9=A）</td><td>R3</td></tr>
+    <tr><td>D10</td><td>守阵策略：Q10=A 全树一步硬禁<b>已撤回</b>，改 Q10′=A 分级 ratchet + WCAG/wording 守阵（业界调研修正）</td><td>R4/R5</td></tr>
+  </tbody>
+</table>
+<p class="aside">D4/D10 的撤回是 grilling 的价值体现：用户质疑「会不会矫枉过正」→ 调研业界（designsystems.one token bridge、Material/Carbon 分层、Mozilla stylelint 逐属性 rollout、TrueSight warning→error 三阶段）→ 修正为渐进方案。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <thead><tr><th>风险</th><th>触发</th><th>处置</th></tr></thead>
+  <tbody>
+    <tr><td>分批 codemod 视觉漂移失控</td><td>截图对比出现非预期差异</td><td>该批整体回退（bridge 保证旧值仍解析），缩小批次重来；只有刻意收敛的小变化放行</td></tr>
+    <tr><td>ratchet 基线长期收紧不了</td><td>散写字面量计数停滞</td><td>按「改动频率 × 影响面」重排批次；不为达标强行改低风险区，留档说明</td></tr>
+    <tr><td>四皮肤密度差异被抹平</td><td>令牌取值被写成全皮肤同值</td><td>D3 不变量：名集相等、值按密度定；parity 守阵只钉名不钉值，截图验证密度</td></tr>
+    <tr><td>行高不变量被破坏</td><td>双排 pair 行高变化 / e2e 红</td><td>动字号前先验 <code>--dur-pad</code> 不变量与 <code>relocate-pair-row-height.spec.mjs</code>，红即回退</td></tr>
+    <tr><td>文案改动踩 label 过滤表 / e2e 选择器</td><td>test.full 或 e2e 出现文案断言失败 / 34 failed 类回归</td><td>按 <code>wording-audit-surface.md</code> 全清点面重查：label 过滤表、守阵断言串、e2e 选择器同步</td></tr>
+    <tr><td>权威口径误用 WebUI 词条</td><td>出现「强制重新校验」等 WebUI 译法</td><td>D8 以桌面 GUI 为准 →「强制重新检查」；qB 无词条的 H&R 走项目口径，不自行造词</td></tr>
+    <tr><td>对比度令牌压暗后深色主题回归</td><td>暗三主题截图异常</td><td>对比度调整只落 frost/golden 主题文件，深色三主题不动；静态守阵覆盖两浅色主题</td></tr>
+    <tr><td>报告误报被当真改错</td><td>有人按报告建议把 num_leechs 改「下载者」等</td><td>issue 26-12-03-1305 已留痕三处误报结论，实施前先读该 issue</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-03-1306</span> 初版：grilling 五轮拍板 D1–D10，三条根因治理方案（bridge + 分批 codemod + 分级守阵），5 步实施；3 处误报与 2 处口径缺口入池。</li>
+</ul>
+
+</div>
+</body>
+</html>

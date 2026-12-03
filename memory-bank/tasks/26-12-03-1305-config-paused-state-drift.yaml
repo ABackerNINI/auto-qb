@@ -1,0 +1,14 @@
+topic: config-paused-state-drift
+plan: ''
+issues:
+- memory-bank/issues/26-12-03-1305-docs-config-paused-state-drift.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-03 13:05
+events: []
+hold: ''
+checksum: 13f6834514b9a538a0e57ab2b0dba678fb1e54676a535f971029eb6a9ced925a
