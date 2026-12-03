@@ -1671,8 +1671,8 @@ def test_frontend_add_options_recent_order():
     assert "return { cat, tag, path };" in mb, "_addRecencyMaps 必须回三键 {cat, tag, path}"
 
     # 4. 跨视图取数单点: 添加种子入口是顶栏常驻, 而 /api/state 按 viewMode 裁剪
-    #    (VIEW_ARRAYS: 辅种页只回 groups + singles / 追剧页回 shows + groups + singles /
-    #    种子页只回 torrents) ⇒ 只读 this.torrents 时用户在默认辅种页开窗拿到空表, 排序
+    #    (VIEW_ARRAYS: 辅种页回 groups + singles + torrents / 追剧页回 shows + groups +
+    #    singles + torrents / 种子页只回 torrents) ⇒ 只读 this.torrents 时用户在默认辅种页开窗拿到空表, 排序
     #    静默退化成纯字母序(2026-10-09 e2e 首跑实测)。三支缺一即该视图下排序失效。
     rows = re.search(r"_addRecencyRows\(\) \{(.*?)\n    \},", at, re.S)
     assert rows, "add_torrent.js 找不到 _addRecencyRows(跨视图取数单点, 与 filters.js::facetRows 同族)"
