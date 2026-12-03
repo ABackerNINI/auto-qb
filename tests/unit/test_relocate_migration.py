@@ -66,6 +66,7 @@
 """
 
 import json
+import logging
 import os
 import shutil
 import types
@@ -87,6 +88,7 @@ from auto_qb.core.modules import relocate_units as ru
 
 from test_recycle_daemon import HOST, PORT, _fr_path, _member_fixture, _run, _stub_qb
 
+from helpers import capture_logs
 from relocate_exec_support import _bare_mod
 
 # 平台中立的目录别名形态: junction 仅 Windows(POSIX 上 ctypes.WinDLL 不存在),
@@ -824,7 +826,7 @@ def test_migration_backup_without_journal_dir(tmp_path):
     assert mod._ctx.state.data["relocate"]["jobs"]["jr-1"]["phase"] == ru.PHASE_SUPERSEDED
 
 
-def test_migration_rollback_disk_restore_shapes(tmp_path, monkeypatch, caplog):
+def test_migration_rollback_disk_restore_shapes(tmp_path, monkeypatch):
     """回滚盘面形态: 无内存快照参数只做盘面还原 / 备份缺 state 文件撤走迁移窗口新产物 /
     备份有 relocate 镜像而现目录缺失(重建)/ 备份无镜像而现目录在(整目录撤走)/
     state_file 缺失跳过 state 还原 / 回滚自身异常如实暴露不抛"""
@@ -874,8 +876,9 @@ def test_migration_rollback_disk_restore_shapes(tmp_path, monkeypatch, caplog):
         raise OSError("boom")
 
     monkeypatch.setattr(shutil, "copy2", _boom)
-    mod._migration_rollback(data_dir, backup_dir)
-    assert any("回滚失败" in r.message for r in caplog.records), "回滚异常如实暴露"
+    with capture_logs("auto_qb.core.modules.relocate_mod", level=logging.ERROR) as cap:
+        mod._migration_rollback(data_dir, backup_dir)
+        assert any("回滚失败" in r.getMessage() for r in cap.records), "回滚异常如实暴露"
     assert os.path.isdir(os.path.join(data_dir, "relocate")), "异常后现场原样(不半撤)"
 
 

@@ -546,25 +546,25 @@ def test_fuzzy_name_match_rejects_noise_only_overlap():
     )
 
 
-def test_counter_positive_zero_rows_page_changed(tmp_path, monkeypatch, caplog):
+def test_counter_positive_zero_rows_page_changed(tmp_path, monkeypatch):
     """T51. 计数>0 ∧ 行数=0(tab 形): 整表被吃光/首页即被截的显式信号 → page_changed 硬告警 + 不签发。"""
-    caplog.set_level(logging.WARNING, logger="auto_qb.hr.service")
-    clock = FakeClock()
-    counter_adapter(monkeypatch, {"B": 3})
-    pages = {
-        url_of("A"): myhr_page(five_expired_rows(20)),  # A 有行(避免零行波噪声), 全深度
-        url_of("B"): EMPTY_TABLE_PAGE,  # B 空表但站点声明 3 行
-        url_of("C"): EMPTY_TABLE_PAGE,
-    }
-    fetcher = FakeFetcher(pages=pages)
-    service = make_service(tmp_path, fetcher, clock=clock)
-    anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
-    result = run_wave(service, anchors)
-    data, _ = service.store(SITE).read_unlocked()
-    assert "h1" not in data.verified and data.wave.releases_enabled is False
-    assert data.wave.lanes["B"].count_claim == 3 and data.wave.lanes["B"].count_match is False
-    assert "声明 3 行但实抓 0 行" in caplog.text  # page_changed 硬告警
-    assert "计数对不平" not in caplog.text  # 与 mismatch 节流告警不重复
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        counter_adapter(monkeypatch, {"B": 3})
+        pages = {
+            url_of("A"): myhr_page(five_expired_rows(20)),  # A 有行(避免零行波噪声), 全深度
+            url_of("B"): EMPTY_TABLE_PAGE,  # B 空表但站点声明 3 行
+            url_of("C"): EMPTY_TABLE_PAGE,
+        }
+        fetcher = FakeFetcher(pages=pages)
+        service = make_service(tmp_path, fetcher, clock=clock)
+        anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
+        result = run_wave(service, anchors)
+        data, _ = service.store(SITE).read_unlocked()
+        assert "h1" not in data.verified and data.wave.releases_enabled is False
+        assert data.wave.lanes["B"].count_claim == 3 and data.wave.lanes["B"].count_match is False
+        assert "声明 3 行但实抓 0 行" in cap.text  # page_changed 硬告警
+        assert "计数对不平" not in cap.text  # 与 mismatch 节流告警不重复
 
 
 def test_excluded_anchor_still_counts_as_local_hit(tmp_path):
@@ -847,16 +847,16 @@ def test_finish_wave_not_healthy_when_rows_zero_and_not_full(tmp_path):
     assert data.wave.healthy_ts == 0.0
 
 
-def test_finish_wave_counter_claim_one_zero_rows_hard_error(tmp_path, monkeypatch, caplog):
+def test_finish_wave_counter_claim_one_zero_rows_hard_error(tmp_path, monkeypatch):
     """声明 1 行实抓 0 行也走 page_changed 硬告警(判据是 claim > 0 而非 > 1), 不落到 mismatch 节流告警"""
-    caplog.set_level(logging.WARNING, logger="auto_qb.hr.service")
-    clock = FakeClock()
-    counter_adapter(monkeypatch, {"A": 1, "B": 1, "C": 1})
-    fetcher = FakeFetcher(pages={url_of(l): EMPTY_TABLE_PAGE for l in "ABC"})
-    service = make_service(tmp_path, fetcher, clock=clock)
-    run_wave(service, {"h1": anchor_for("h1", completion_on=T_DONE_NEW)})
-    assert "声明 1 行但实抓 0 行" in caplog.text
-    assert "计数对不平" not in caplog.text
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        counter_adapter(monkeypatch, {"A": 1, "B": 1, "C": 1})
+        fetcher = FakeFetcher(pages={url_of(l): EMPTY_TABLE_PAGE for l in "ABC"})
+        service = make_service(tmp_path, fetcher, clock=clock)
+        run_wave(service, {"h1": anchor_for("h1", completion_on=T_DONE_NEW)})
+        assert "声明 1 行但实抓 0 行" in cap.text
+        assert "计数对不平" not in cap.text
 
 
 def test_run_pages_rows_accumulate_over_pages(tmp_path):

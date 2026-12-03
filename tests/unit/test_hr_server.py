@@ -329,7 +329,7 @@ def test_rejected_contact_recorded_and_kept_out_of_contact():
     assert st.rejected_contacts == 2 and st.last_rejected_ts == 1000.0
 
 
-def test_auth_failure_log_is_throttled(caplog):
+def test_auth_failure_log_is_throttled():
     """鉴权失败按「状态变化报一次 + 长周期提醒」节流, 级别为配置态档(WARNING)
 
     扩展每 60s 敲一次 ⇒ 配错 token 原本是**每分钟一条 ERROR**(直通前端错误历史 + 推系统通知):
@@ -337,18 +337,19 @@ def test_auth_failure_log_is_throttled(caplog):
     """
     clock = [1000.0]
     server = make_server(now_fn=lambda: clock[0])
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.server"):
+    with capture_logs("auto_qb.hr.server", level=logging.WARNING) as cap:
         for i in range(5):  # 同一状态连续敲 5 次
             clock[0] = 1000.0 + i
             server.route("GET", API_TASKS, {TOKEN_HEADER: "wrong"})
-        warns = [r for r in caplog.records if "鉴权失败" in r.getMessage()]
+        warns = [r for r in cap.records if "鉴权失败" in r.getMessage()]
         assert len(warns) == 1, f"持续期不得逐条刷: {[r.getMessage() for r in warns]}"
         assert warns[0].levelno == logging.WARNING, "配置态档, 不是 ERROR"
-        assert not [r for r in caplog.records if r.levelno >= logging.ERROR], "不得用 ERROR 刷屏"
-        caplog.clear()
+        assert not [r for r in cap.records if r.levelno >= logging.ERROR], "不得用 ERROR 刷屏"
+        cap.records.clear()
+        cap.messages.clear()
         clock[0] = 1000.0 + 6 * 3600.0 + 1  # 跨过一个提醒周期
         server.route("GET", API_TASKS, {TOKEN_HEADER: "wrong"})
-        assert [r for r in caplog.records if "鉴权失败" in r.getMessage()], "长周期后要再提醒一次"
+        assert [r for r in cap.records if "鉴权失败" in r.getMessage()], "长周期后要再提醒一次"
 
 
 # ---------- 2. 真 HTTP ----------
@@ -366,16 +367,16 @@ def _http(method: str, port: int, path: str, *, token=None, body=None, origin=No
         return resp.status, resp.read()
 
 
-def test_startup_log_separates_endpoint_url(caplog):
+def test_startup_log_separates_endpoint_url():
     """启动日志: 端点 URL 后必须有空格, 否则 `(仅监听本机回环...)` 会被吞进 URL"""
     server = make_server()
-    caplog.set_level(logging.INFO, logger="auto_qb.hr.server")
-    handle = server.start()
-    try:
-        line = next(r.getMessage() for r in caplog.records if "端点已启动" in r.getMessage())
-    finally:
-        server.stop()
-    assert f"http://127.0.0.1:{handle.port} (仅监听本机回环" in line, line
+    with capture_logs("auto_qb.hr.server", level=logging.INFO) as cap:
+        handle = server.start()
+        try:
+            line = next(r.getMessage() for r in cap.records if "端点已启动" in r.getMessage())
+        finally:
+            server.stop()
+        assert f"http://127.0.0.1:{handle.port} (仅监听本机回环" in line, line
 
 
 def test_http_roundtrip_over_loopback():
@@ -712,23 +713,23 @@ def test_tasks_server_time_rounded_to_ms():
     assert payload["next_poll_s"] == 60.0
 
 
-def test_sites_error_log_carries_traceback(caplog):
+def test_sites_error_log_carries_traceback():
     """sites_fn 抛记带堆栈(exc_info)+ error 文本与 server_time 假时钟钉"""
     def boom():
         raise RuntimeError("热重载窗口")
 
     server = make_server(sites_fn=boom, now_fn=lambda: 55.5)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.server"):
+    with capture_logs("auto_qb.hr.server", level=logging.WARNING) as cap:
         _status, _h, body = server.route("GET", API_SITES, {TOKEN_HEADER: TOKEN})
     payload = json.loads(body)
     assert payload["sites"] == [] and payload["error"] == "站点清单生成失败: 热重载窗口"
     assert payload["server_time"] == 55.5
-    errs = [r for r in caplog.records if "生成站点授权清单失败" in r.getMessage()]
+    errs = [r for r in cap.records if "生成站点授权清单失败" in r.getMessage()]
     assert len(errs) == 1 and errs[0].levelno == logging.ERROR
     assert errs[0].exc_info is not None, "记带堆栈"
 
 
-def test_result_batch_counts_and_bodies(caplog):
+def test_result_batch_counts_and_bodies():
     """2+2 混合批分开计数 / 全拒 400 体逐键 / 畸形 400 记+体原错文本"""
     queue = HrTaskQueue()
     t1 = queue.put("pt.example.com", "page", URL)
@@ -765,10 +766,10 @@ def test_result_batch_counts_and_bodies(caplog):
                 ]
         }
     )
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.server"):
+    with capture_logs("auto_qb.hr.server", level=logging.WARNING) as cap:
         status, _h, body = server.route("POST", API_RESULT, {TOKEN_HEADER: TOKEN}, payload.encode())
     assert status == 200 and json.loads(body) == {"accepted": 2, "rejected": 2}
-    assert [r for r in caplog.records if "不匹配任务" in r.getMessage()], "混合批记条数"
+    assert [r for r in cap.records if "不匹配任务" in r.getMessage()], "混合批记条数"
     all_ghost = json.dumps(
         {"results": [{
             "id": "ghost-3",
@@ -783,14 +784,15 @@ def test_result_batch_counts_and_bodies(caplog):
     status, _h, body = server.route("POST", API_RESULT, {TOKEN_HEADER: TOKEN}, all_ghost.encode())
     assert status == 400
     assert json.loads(body) == {"accepted": 0, "rejected": 2, "error": "no matching task"}
-    caplog.clear()
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.server"):
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs("auto_qb.hr.server", level=logging.WARNING) as cap:
         status, _h, body = server.route("POST", API_RESULT, {TOKEN_HEADER: TOKEN}, b"{oops")
     assert status == 400 and json.loads(body)["error"].startswith("请求体不是合法 JSON")
-    assert [r for r in caplog.records if "回传体无法解析" in r.getMessage()], "畸形记一条"
+    assert [r for r in cap.records if "回传体无法解析" in r.getMessage()], "畸形记一条"
 
 
-def test_refresh_response_full_contract(caplog):
+def test_refresh_response_full_contract():
     """refresh 全契约(自定义 note 原原/缺 note 兜文本/raise 200+error+堆栈/404 体)"""
     server = make_server(force_fn=lambda: {"requested": ["s1", "s2"], "note": "自定义文本"})
     _status, _h, body = server.route("POST", API_REFRESH, {TOKEN_HEADER: TOKEN})
@@ -808,10 +810,10 @@ def test_refresh_response_full_contract(caplog):
         raise RuntimeError("force boom")
 
     server = make_server(force_fn=boom)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.server"):
+    with capture_logs("auto_qb.hr.server", level=logging.WARNING) as cap:
         _status, _h, body = server.route("POST", API_REFRESH, {TOKEN_HEADER: TOKEN})
     assert json.loads(body) == {"requested": [], "error": "受理失败: force boom"}
-    errs = [r for r in caplog.records if "立即拉取受理失败" in r.getMessage()]
+    errs = [r for r in cap.records if "立即拉取受理失败" in r.getMessage()]
     assert len(errs) == 1 and errs[0].levelno == logging.ERROR and errs[0].exc_info is not None
 
     server = make_server()
@@ -819,29 +821,32 @@ def test_refresh_response_full_contract(caplog):
     assert status == 404 and json.loads(body) == {"error": "refresh not available"}
 
 
-def test_reject_throttle_boundaries_and_text(caplog):
+def test_reject_throttle_boundaries_and_text():
     """节流边界(GAP-1 不提醒/现 GAP 提醒)+ 文案逐字 + kind 键现名(origin 另一条)"""
     clock = [1000.0]
     server = make_server(now_fn=lambda: clock[0])
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.server"):
+    with capture_logs("auto_qb.hr.server", level=logging.DEBUG) as cap:
         server.route("GET", API_TASKS, {TOKEN_HEADER: "wrong"})
-        warns = [r for r in caplog.records if "鉴权失败" in r.getMessage()]
+        warns = [r for r in cap.records if "鉴权失败" in r.getMessage()]
         assert len(warns) == 1 and warns[0].levelno == logging.WARNING
         assert warns[0].getMessage() == ("HR 取数通道 | 鉴权失败(GET /api/hr/tasks), 已拒绝(持续期间不再逐条记, 每 6h 提醒一次)")
-        caplog.clear()
+        cap.records.clear()
+        cap.messages.clear()
         clock[0] = 1000.0 + 6 * 3600.0 - 1  # GAP-1: 未到提醒周期
         server.route("GET", API_TASKS, {TOKEN_HEADER: "wrong"})
-        assert not [r for r in caplog.records if "鉴权失败" in r.getMessage() and r.levelno >= logging.WARNING], "GAP-1 不提醒"
-        dbg = [r for r in caplog.records if "已告警过" in r.getMessage()]
+        assert not [r for r in cap.records if "鉴权失败" in r.getMessage() and r.levelno >= logging.WARNING], "GAP-1 不提醒"
+        dbg = [r for r in cap.records if "已告警过" in r.getMessage()]
         assert len(dbg) == 1 and dbg[0].levelno == logging.DEBUG
-        caplog.clear()
+        cap.records.clear()
+        cap.messages.clear()
         clock[0] = 1000.0 + 6 * 3600.0  # 现 GAP: 再提醒
         server.route("GET", API_TASKS, {TOKEN_HEADER: "wrong"})
-        assert [r for r in caplog.records if "鉴权失败" in r.getMessage() and r.levelno >= logging.WARNING], "现 GAP 提醒"
-        caplog.clear()
+        assert [r for r in cap.records if "鉴权失败" in r.getMessage() and r.levelno >= logging.WARNING], "现 GAP 提醒"
+        cap.records.clear()
+        cap.messages.clear()
         clock[0] = 1000.0 + 60.0
         server.route("GET", API_TASKS, {TOKEN_HEADER: TOKEN, "Origin": "https://evil.com"})
-        origin_warns = [r for r in caplog.records if "非白名单 origin" in r.getMessage()]
+        origin_warns = [r for r in cap.records if "非白名单 origin" in r.getMessage()]
         assert len(origin_warns) == 1 and origin_warns[0].levelno == logging.WARNING, "kind 键现名: origin 另一条"
 
 
@@ -864,7 +869,7 @@ def test_http_wire_headers_and_server_banner():
         server.stop()
 
 
-def test_http_dispatch_boundaries_and_500(monkeypatch, caplog):
+def test_http_dispatch_boundaries_and_500(monkeypatch):
     """线 413 体逐字/上限边界不 413/路由异常 500 体+记带堆栈+访问日志"""
     server = make_server()
     handle = server.start()
@@ -883,15 +888,15 @@ def test_http_dispatch_boundaries_and_500(monkeypatch, caplog):
         conn.close()
 
         monkeypatch.setattr(server, "route", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
-        with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.server"):
+        with capture_logs("auto_qb.hr.server", level=logging.DEBUG) as cap:
             conn = HTTPConnection("127.0.0.1", handle.port, timeout=5)
             conn.request("GET", API_TASKS, headers={TOKEN_HEADER: TOKEN})
             resp = conn.getresponse()
             assert resp.status == 500 and resp.read() == b'{"error":"internal error"}'
             conn.close()
-        errs = [r for r in caplog.records if "处理 GET" in r.getMessage()]
+        errs = [r for r in cap.records if "处理 GET" in r.getMessage()]
         assert errs and errs[0].levelno == logging.ERROR and errs[0].exc_info is not None, "记带堆栈"
-        assert [r for r in caplog.records if "HR 端点" in r.getMessage()], "访问日志照常记"
+        assert [r for r in cap.records if "HR 端点" in r.getMessage()], "访问日志照常记"
     finally:
         server.stop()
 

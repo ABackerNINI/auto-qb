@@ -426,20 +426,20 @@ def test_no_fuse_no_suspension(tmp_path):
         assert gone not in raw
 
 
-def test_interval_empty_page_keeps_manual_stamp(tmp_path, monkeypatch, caplog):
+def test_interval_empty_page_keeps_manual_stamp(tmp_path, monkeypatch):
     """T52. 分页区间形空表(无标记 ⇒ claim=None): 自证空不可用 → 维持 zero_listing 人工戳路径。"""
-    caplog.set_level(logging.WARNING, logger="auto_qb.hr.service")
-    clock = FakeClock()
-    counter_adapter(monkeypatch, {})  # 区间形空表无计数标记: 覆写了也拿不到键
-    fetcher = FakeFetcher(pages={url_of(l): EMPTY_TABLE_PAGE for l in "ABC"})
-    service = make_service(tmp_path, fetcher, clock=clock)
-    anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
-    result = run_wave(service, anchors)
-    data, _ = service.store(SITE).read_unlocked()
-    assert "h1" not in data.verified and data.wave.releases_enabled is False
-    assert "清单为 0" in result.reason  # 人工对账戳路径保留(--hr-confirm-empty)
-    assert result.alerted is True  # 零行未确认 = 产生处已告警
-    assert "若确认账号的 HR 清单确实为空" in caplog.text
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        counter_adapter(monkeypatch, {})  # 区间形空表无计数标记: 覆写了也拿不到键
+        fetcher = FakeFetcher(pages={url_of(l): EMPTY_TABLE_PAGE for l in "ABC"})
+        service = make_service(tmp_path, fetcher, clock=clock)
+        anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
+        result = run_wave(service, anchors)
+        data, _ = service.store(SITE).read_unlocked()
+        assert "h1" not in data.verified and data.wave.releases_enabled is False
+        assert "清单为 0" in result.reason  # 人工对账戳路径保留(--hr-confirm-empty)
+        assert result.alerted is True  # 零行未确认 = 产生处已告警
+        assert "若确认账号的 HR 清单确实为空" in cap.text
 
 
 def test_reuse_window_uses_min_of_config_and_interval(tmp_path):
@@ -986,7 +986,7 @@ def test_channel_unavailable_has_own_label():
     assert "不做在线核实" in msg
 
 
-def test_channel_timeout_routes_to_no_channel(tmp_path, caplog):
+def test_channel_timeout_routes_to_no_channel(tmp_path):
     """等扩展超时 ⇒ **通道层**出口: action=no-channel · 不写 wave.notes · 不推进档位失败
 
     此前它抛裸 `HrFetchError` ⇒ 被当「页面取数失败」: 套 `[HR 页面改版]` 标签(进前端错误历史)、
@@ -994,40 +994,40 @@ def test_channel_timeout_routes_to_no_channel(tmp_path, caplog):
     —— 即计划 §03.3 的 P1/P2/P3(用户实报 2026-10-09)。
     """
     service = make_service(tmp_path, _TimeoutFetcher(), clock=FakeClock())
-    with caplog.at_level(logging.WARNING):
+    with capture_logs("auto_qb.hr", level=logging.WARNING) as cap:
         result = service.refresh_site(SITE, {})
     assert result.action == ACTION_NO_CHANNEL
     data, _err = service.store(SITE).read_unlocked()
     assert "取数失败" not in data.wave.notes, f"通道层不得写进 wave.notes: {data.wave.notes!r}"
     assert all(l.fail_streak == 0 for l in data.wave.lanes.values()), "通道层不得推进档位失败"
-    assert not [r for r in caplog.records if "[HR 页面改版]" in r.getMessage()], "不得套「页面改版」标签"
-    assert [r for r in caplog.records if "[HR 通道不可用]" in r.getMessage()], "通道层文案要带自己的标签"
+    assert not [r for r in cap.records if "[HR 页面改版]" in r.getMessage()], "不得套「页面改版」标签"
+    assert [r for r in cap.records if "[HR 通道不可用]" in r.getMessage()], "通道层文案要带自己的标签"
     (ev, ) = _history_from_disk(service)
     assert (ev.kind, ev.action) == ("wave", "no-channel")
 
 
-def test_channel_timeout_never_upgrades_to_page_changed(tmp_path, caplog):
+def test_channel_timeout_never_upgrades_to_page_changed(tmp_path):
     """连续多波通道不可用也**不**升级成「疑似改版」ERROR(§03.3 的 P2 升级路径)"""
     service = make_service(tmp_path, _TimeoutFetcher(), clock=FakeClock())
-    with caplog.at_level(logging.ERROR):
+    with capture_logs("auto_qb.hr", level=logging.ERROR) as cap:
         for _ in range(4):
             assert service.refresh_site(SITE, {}).action == ACTION_NO_CHANNEL
-    assert not [r for r in caplog.records if "疑似改版" in r.getMessage()], "环境态不得升级成站点结论"
+    assert not [r for r in cap.records if "疑似改版" in r.getMessage()], "环境态不得升级成站点结论"
     data, _err = service.store(SITE).read_unlocked()
     assert all(l.fail_streak == 0 for l in data.wave.lanes.values())
 
 
-def test_generic_fetch_error_still_page_failure(tmp_path, caplog):
+def test_generic_fetch_error_still_page_failure(tmp_path):
     """边界回归: 真页面取数失败(HrFetchError)仍按**站点层**处理 —— 收层不得一刀切吞掉真异常"""
     fetcher = FakeFetcher(pages=standard_pages(), fail_text_at={"A": "HTTP 500"})
     service = make_service(tmp_path, fetcher, clock=FakeClock())
-    with caplog.at_level(logging.WARNING):
+    with capture_logs("auto_qb.hr", level=logging.WARNING) as cap:
         result = service.refresh_site(SITE, {})
     data, _err = service.store(SITE).read_unlocked()
     assert data.wave.lanes["A"].fail_streak >= 1, "页面失败仍要推进档位失败计数"
     assert "取数失败" in data.wave.notes, f"页面失败仍要写 wave.notes: {data.wave.notes!r}"
     assert result.action in (ACTION_ERROR, ACTION_PARTIAL)
-    assert [r for r in caplog.records if "[HR 页面改版]" in r.getMessage()], "页面失败仍要带「页面改版」标签"
+    assert [r for r in cap.records if "[HR 页面改版]" in r.getMessage()], "页面失败仍要带「页面改版」标签"
 
 
 def test_run_downloads_continues_after_backfill(tmp_path):
@@ -1083,38 +1083,40 @@ def test_run_downloads_cooldown_gate_boundaries(tmp_path):
     assert fetcher.byte_calls, "恰好到期应放行下载"
 
 
-def test_run_downloads_failure_paths_count_and_continue(tmp_path, caplog):
+def test_run_downloads_failure_paths_count_and_continue(tmp_path):
     """失败路径: HrFetchError 与非法 blob 各计一次失败并 **continue** 到后续 tid;
     torrents_failed / torrents_fetched 均累加(非赋值/自减); 两条告警文案保留"""
-    caplog.set_level(logging.WARNING, logger="auto_qb.hr.service")
-    clock = FakeClock()
-    blob14, _h14 = mk_blob("T14")
-    blob15, _h15 = mk_blob("T15")
-    fetcher = FakeFetcher(
-        pages={}, blobs={
-            13: b"not a torrent",
-            14: blob14,
-            15: blob15
-        }, fail_bytes_at={
-            11: "boom-11",
-            12: "boom-12"
-        }
-    )
-    service = make_service(tmp_path, fetcher, clock=clock)
-    data = HrSiteData()
-    wave = _WaveContext({})
-    wave.local_hashes = set()
-    wave.dl_by_hash = {}
-    wave.pending_downloads = {11, 12, 13, 14, 15}
-    for tid in (11, 12, 13, 14, 15):
-        wave.seen[tid] = HrEntry(tid=tid, name=f"t{tid}")
-    budget = _dl_budget(service, data)
-    result = hr_service.HrRefreshResult(site=SITE, action=ACTION_REFRESHED)
-    with service.store(SITE).hold() as session:
-        service._run_downloads(SITE, _StubAdapter(), data, budget, wave, result, session)
-    assert result.torrents_failed == 3
-    assert result.torrents_fetched == 2
-    assert "取 .torrent 失败" in caplog.text and "不是合法 .torrent" in caplog.text
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        blob14, _h14 = mk_blob("T14")
+        blob15, _h15 = mk_blob("T15")
+        fetcher = FakeFetcher(
+            pages={},
+            blobs={
+                13: b"not a torrent",
+                14: blob14,
+                15: blob15
+            },
+            fail_bytes_at={
+                11: "boom-11",
+                12: "boom-12"
+            }
+        )
+        service = make_service(tmp_path, fetcher, clock=clock)
+        data = HrSiteData()
+        wave = _WaveContext({})
+        wave.local_hashes = set()
+        wave.dl_by_hash = {}
+        wave.pending_downloads = {11, 12, 13, 14, 15}
+        for tid in (11, 12, 13, 14, 15):
+            wave.seen[tid] = HrEntry(tid=tid, name=f"t{tid}")
+        budget = _dl_budget(service, data)
+        result = hr_service.HrRefreshResult(site=SITE, action=ACTION_REFRESHED)
+        with service.store(SITE).hold() as session:
+            service._run_downloads(SITE, _StubAdapter(), data, budget, wave, result, session)
+        assert result.torrents_failed == 3
+        assert result.torrents_fetched == 2
+        assert "取 .torrent 失败" in cap.text and "不是合法 .torrent" in cap.text
 
 
 def test_run_downloads_registers_hash_pending_and_clears_fail(tmp_path):
@@ -1527,23 +1529,24 @@ def test_channel_error_cleared_on_recovery(tmp_path):
     assert service.channel_state(SITE, data) != CHANNEL_NO_PERMISSION
 
 
-def test_page_fetch_failure_escalates_after_streak(tmp_path, caplog):
+def test_page_fetch_failure_escalates_after_streak(tmp_path):
     """页面层连续 3 波同档失效 ⇒ ERROR 升级(计划 D8)
 
     此前只有「结构失效」(_LaneAbort)接了升级告警, 取数失败这条没接 —— 于是 fail_streak 涨到
     58 也没有一句「疑似改版」, 信号全被 `_warn_parse` 节流成 INFO(2026-10-28 实报)。
     """
-    clock = FakeClock()
-    fetcher = FakeFetcher(pages=standard_pages([], [], []), fail_text_at={"A": "HTTP 500"})
-    service = make_service(tmp_path, fetcher, clock=clock)
-    # 推进 25h: 部分成功波会把拉取间隔推到 24h(稳态降频), 13h 不够 —— 不然中间会夹一个
-    # ACTION_WAITING("未到拉取时刻"), streak 永远差一波。
-    for _ in range(3):
-        run_wave(service, {})
-        clock.advance(25 * 3600)
-    data, _ = service.store(SITE).read_unlocked()
-    assert data.wave.lanes["A"].fail_streak == 3
-    assert "已连续 3 波失效" in caplog.text, "页面层取数失败也必须能升到 ERROR"
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        fetcher = FakeFetcher(pages=standard_pages([], [], []), fail_text_at={"A": "HTTP 500"})
+        service = make_service(tmp_path, fetcher, clock=clock)
+        # 推进 25h: 部分成功波会把拉取间隔推到 24h(稳态降频), 13h 不够 —— 不然中间会夹一个
+        # ACTION_WAITING("未到拉取时刻"), streak 永远差一波。
+        for _ in range(3):
+            run_wave(service, {})
+            clock.advance(25 * 3600)
+        data, _ = service.store(SITE).read_unlocked()
+        assert data.wave.lanes["A"].fail_streak == 3
+        assert "已连续 3 波失效" in cap.text, "页面层取数失败也必须能升到 ERROR"
 
 
 def test_fetchable_filter_skips_none_listing_site(tmp_path):

@@ -76,7 +76,7 @@ from hr_worker_support import (
 )
 
 
-def test_pacing_partial_is_info_not_warning_and_not_repeated(tmp_path, caplog):
+def test_pacing_partial_is_info_not_warning_and_not_repeated(tmp_path):
     """被**自己频控**拦下: 只记一条 INFO(绝不 WARNING), 且 partial↔waiting 交替不刷屏
 
     用户实报(2026-09-24): 这两个状态本会持续几小时, 却按分钟级轮询打出 WARNING ⇒ notify 推成
@@ -93,22 +93,22 @@ def test_pacing_partial_is_info_not_warning_and_not_repeated(tmp_path, caplog):
         site="pt.example.com", action=ACTION_WAITING, reason="未到可取时刻(间隔, 还差 51s)", reason_kind=REASON_BUDGET
     )
 
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.DEBUG) as cap:
         worker._note("pt.example.com", pacing)  # partial(根因=间隔)
         worker._note("pt.example.com", waiting)  # waiting(同一根因)
         clock.advance(1.0)
         worker._note("pt.example.com", waiting)  # 倒计时数字变了, 抹掉后同键
 
-    assert not [r for r in caplog.records if r.levelno >= logging.WARNING], \
-        f"频控截断不是故障, 不得 WARNING: {[(r.levelname, r.getMessage()) for r in caplog.records]}"
-    notes = [r for r in caplog.records if r.levelno == logging.INFO and "节流中" in r.getMessage()]
+    assert not [r for r in cap.records if r.levelno >= logging.WARNING], \
+        f"频控截断不是故障, 不得 WARNING: {[(r.levelname, r.getMessage()) for r in cap.records]}"
+    notes = [r for r in cap.records if r.levelno == logging.INFO and "节流中" in r.getMessage()]
     assert len(notes) == 1, f"一整个等间隔时期只说明白一次: {[n.getMessage() for n in notes]}"
     assert "非故障" in notes[0].getMessage()
-    assert any(r.levelno == logging.DEBUG and "节流中" in r.getMessage() for r in caplog.records), \
+    assert any(r.levelno == logging.DEBUG and "节流中" in r.getMessage() for r in cap.records), \
         "被去重的轮次仍要留在 DEBUG(排障时要看得见每轮到底在等什么)"
 
 
-def test_pacing_state_reminds_once_per_window(tmp_path, caplog):
+def test_pacing_state_reminds_once_per_window(tmp_path):
     """节流态持续时按 channel_silence_warn 周期提醒一次(既不满屏也不静默消失)"""
     clock = FakeClock()
     service = _service(tmp_path, FakeFetcher(pages={}, blobs={}), clock=clock)
@@ -117,16 +117,16 @@ def test_pacing_state_reminds_once_per_window(tmp_path, caplog):
         site="pt.example.com", action=ACTION_PARTIAL, reason="配额/间隔受限(间隔: 还差 104s)", reason_kind=REASON_BUDGET
     )
 
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.INFO) as cap:
         worker._note("pt.example.com", pacing)  # 说一次
         clock.advance(6 * 3600 + 1)  # 超过一个提醒窗口(v3 常量 CHANNEL_SILENCE_WARN = 6H)
         worker._note("pt.example.com", pacing)  # 同根因但到点了 => 再提醒一次
 
-    notes = [r for r in caplog.records if "节流中" in r.getMessage()]
+    notes = [r for r in cap.records if "节流中" in r.getMessage()]
     assert len(notes) == 2, f"超过一个提醒窗口后应再记一次: {[n.getMessage() for n in notes]}"
 
 
-def test_silence_reminder_is_throttled(tmp_path, caplog, monkeypatch):
+def test_silence_reminder_is_throttled(tmp_path, monkeypatch):
     clock = FakeClock()
     monkeypatch.setattr(worker_module, "CHANNEL_SILENCE_WARN", 3600.0)
     service = _service(tmp_path, FakeFetcher(pages=_pages(TID_A), blobs=_blobs(TID_A)), clock=clock)
@@ -145,20 +145,20 @@ def test_silence_reminder_is_throttled(tmp_path, caplog, monkeypatch):
         now_fn=clock.now,
         web_active_fn=lambda: True,
     )
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.WARNING) as cap:
         worker.run_once()  # 刚起: 不告警
-        assert not [r for r in caplog.records if "静默" in r.getMessage()]
+        assert not [r for r in cap.records if "静默" in r.getMessage()]
         clock.advance(3601.0)
         worker.run_once()
         clock.advance(10.0)
         worker.run_once()  # 距上次提醒才 10s: 必须被节流
         clock.advance(3601.0)
         worker.run_once()
-    quiet = [r.getMessage() for r in caplog.records if "静默" in r.getMessage()]
+    quiet = [r.getMessage() for r in cap.records if "静默" in r.getMessage()]
     assert len(quiet) == 2, f"每个 warn_gap 只提醒一次: {quiet}"
 
 
-def test_silence_warning_names_affected_sites(tmp_path, caplog, monkeypatch):
+def test_silence_warning_names_affected_sites(tmp_path, monkeypatch):
     """通道静默是**端点级**事件 ⇒ 文案里要列出受影响站点(只有它能判断后果)
 
     只说「通道静默」而不说「哪些站点的数据在变旧」, 用户没法判断该不该管它。
@@ -179,16 +179,16 @@ def test_silence_warning_names_affected_sites(tmp_path, caplog, monkeypatch):
         now_fn=clock.now,
         web_active_fn=lambda: True,
     )
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.WARNING) as cap:
         clock.advance(3601.0)
         worker.run_once()
 
-    warns = [r.getMessage() for r in caplog.records if "[HR 通道静默]" in r.getMessage()]
+    warns = [r.getMessage() for r in cap.records if "[HR 通道静默]" in r.getMessage()]
     assert len(warns) == 1, f"静默告警要用事件标签前缀: {warns}"
     assert "受影响站点: pt.example.com" in warns[0], "端点级事件必须点出谁受影响"
 
 
-def test_silence_is_quiet_when_nobody_watching(tmp_path, caplog, monkeypatch):
+def test_silence_is_quiet_when_nobody_watching(tmp_path, monkeypatch):
     """无人在用 WebUI 且无被拒敲门 ⇒ 「预期离线」: 只进后端 log(hr_silent), 不进前端错误历史
 
     这正是用户实报的那一类(关浏览器过夜) —— 它不该出现在错误历史里(计划 §03.2 / D2 1)。
@@ -209,17 +209,17 @@ def test_silence_is_quiet_when_nobody_watching(tmp_path, caplog, monkeypatch):
         now_fn=clock.now,
         web_active_fn=lambda: False,
     )
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.INFO) as cap:
         clock.advance(3601.0)
         worker.run_once()
-    recs = [r for r in caplog.records if "[HR 通道静默]" in r.getMessage()]
+    recs = [r for r in cap.records if "[HR 通道静默]" in r.getMessage()]
     assert len(recs) == 1
     assert recs[0].levelno == logging.INFO, "没人在用 = 预期离线 ⇒ 只进后端 log"
     assert getattr(recs[0], "hr_silent", False) is True, "必须打 silent 标, 否则出口滤不掉"
     assert "浏览器可能未运行" in recs[0].getMessage()
 
 
-def test_silence_is_visible_when_web_active(tmp_path, caplog, monkeypatch):
+def test_silence_is_visible_when_web_active(tmp_path, monkeypatch):
     """WebUI 活跃但扩展未联系 ⇒ **可见告警, 不静默**(用户口径5)
 
     只陈述「有人在看 WebUI, 而扩展没在联系」; **不**推断「扩展离线」, 也**不**判断是否同机 / 同源。
@@ -240,16 +240,16 @@ def test_silence_is_visible_when_web_active(tmp_path, caplog, monkeypatch):
         now_fn=clock.now,
         web_active_fn=lambda: True,
     )
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.WARNING) as cap:
         clock.advance(3601.0)
         worker.run_once()
-    recs = [r for r in caplog.records if "[HR 通道静默]" in r.getMessage()]
+    recs = [r for r in cap.records if "[HR 通道静默]" in r.getMessage()]
     assert len(recs) == 1 and recs[0].levelno == logging.WARNING
     assert getattr(recs[0], "hr_silent", False) is False, "可见档不得标 silent(否则出口会滤掉)"
     assert "有人在看 WebUI" in recs[0].getMessage()
 
 
-def test_silence_names_rejected_root_cause(tmp_path, caplog, monkeypatch):
+def test_silence_names_rejected_root_cause(tmp_path, monkeypatch):
     """有被拒敲门(401/403) ⇒ 文案**指名根因**(token / origin), 不让人猜「浏览器是否在运行」
 
     「有人在敲门但被拒」是后端唯一能证明「不是浏览器离线」的证据(计划 §03.6 / P4)。
@@ -270,10 +270,10 @@ def test_silence_names_rejected_root_cause(tmp_path, caplog, monkeypatch):
         now_fn=clock.now,
         web_active_fn=lambda: False,
     )
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.WARNING) as cap:
         clock.advance(3601.0)
         worker.run_once()
-    recs = [r for r in caplog.records if "[HR 通道静默]" in r.getMessage()]
+    recs = [r for r in cap.records if "[HR 通道静默]" in r.getMessage()]
     assert len(recs) == 1 and recs[0].levelno == logging.WARNING
     msg = recs[0].getMessage()
     assert "被拒" in msg and "token" in msg, f"被拒敲门要指名根因: {msg}"
@@ -527,7 +527,7 @@ def test_silence_event_tag_sets_domain(tmp_path, monkeypatch):
     assert getattr(recs[0], DOMAIN_ATTR) == events.DOMAIN_CHANNEL
 
 
-def test_anchor_failure_warning_throttled(tmp_path, caplog):
+def test_anchor_failure_warning_throttled(tmp_path):
     """锚点采集失败的 WARNING 节流(issue 26-11-07-0527 #19): 状态变化沿立即报, 持续同态按
     channel_silence_warn 周期提醒, 被去重的轮次落 DEBUG —— 取数线程每 poll 一轮都试一次,
     不节流就是分钟级系统通知(模块 docstring 自述要避免的弹窗轰炸)"""
@@ -540,7 +540,7 @@ def test_anchor_failure_warning_throttled(tmp_path, caplog):
     worker = HrWorker(
         service=service, publisher=HrViewPublisher(), poll_interval=60.0, now_fn=clock.now, anchors_fn=boom
     )
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.DEBUG) as cap:
         worker._collect_anchors()  # 首次失败: 立即 WARNING
         clock.advance(1.0)
         worker._collect_anchors()  # 同态持续: 只落 DEBUG
@@ -548,15 +548,13 @@ def test_anchor_failure_warning_throttled(tmp_path, caplog):
         worker._collect_anchors()  # 周期提醒一次
         clock.advance(1.0)
         worker._collect_anchors()  # 又是同态: DEBUG
-    warns = [r for r in caplog.records if r.levelno == logging.WARNING and "锚点" in r.getMessage()]
-    assert len(warns) == 2, f"变化沿一次 + 周期提醒一次: {[(r.levelname, r.getMessage()) for r in caplog.records]}"
-    debugs = [r for r in caplog.records if r.levelno == logging.DEBUG and "锚点" in r.getMessage()]
-    assert len(
-        debugs
-    ) == 2, f"被去重的轮次仍要留在 DEBUG(排障要看得见每轮在败什么): {[(r.levelname, r.getMessage()) for r in caplog.records]}"
+    warns = [r for r in cap.records if r.levelno == logging.WARNING and "锚点" in r.getMessage()]
+    assert len(warns) == 2, f"变化沿一次 + 周期提醒一次: {[(r.levelname, r.getMessage()) for r in cap.records]}"
+    debugs = [r for r in cap.records if r.levelno == logging.DEBUG and "锚点" in r.getMessage()]
+    assert len(debugs) == 2, f"被去重的轮次仍要留在 DEBUG(排障要看得见每轮在败什么): {[(r.levelname, r.getMessage()) for r in cap.records]}"
 
 
-def test_anchor_warning_rereports_on_state_change_edge(tmp_path, caplog):
+def test_anchor_warning_rereports_on_state_change_edge(tmp_path):
     """恢复后再失败 = 状态变化沿: 立即报(不吃 warn_gap 冷启动); 同态持续中换根因(指纹变化)同样立即报"""
     clock = FakeClock()
     service = _service(tmp_path, FakeFetcher(pages={}, blobs={}), clock=clock)
@@ -574,9 +572,9 @@ def test_anchor_warning_rereports_on_state_change_edge(tmp_path, caplog):
     )
 
     def warns():
-        return [r for r in caplog.records if r.levelno == logging.WARNING and "锚点" in r.getMessage()]
+        return [r for r in cap.records if r.levelno == logging.WARNING and "锚点" in r.getMessage()]
 
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.DEBUG) as cap:
         behavior["on"] = True
         worker._collect_anchors()  # 失败: WARNING 1
         behavior["on"] = False

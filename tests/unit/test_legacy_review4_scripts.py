@@ -91,6 +91,7 @@ import pytest
 import requests
 
 from _test_ports import http_server  # noqa: E402  测试假服单点: 独占 bind, 禁裸 ThreadingHTTPServer 直建(issue 26-11-11-0114)
+from helpers import capture_logs
 
 ROOT = Path(__file__).resolve().parents[2]
 _SPEC = importlib.util.spec_from_file_location("check_context_caps", ROOT / "scripts" / "check_context_caps.py")
@@ -342,7 +343,7 @@ def _capture_with_retry(attempt, attempts: int = _CAPTURE_CTRL_ATTEMPTS):
     raise AssertionError("unreachable: 重试循环必须以 return 或 raise 退出")
 
 
-def test_qb_capture_dry_true_zero_requests(tmp_path, caplog):
+def test_qb_capture_dry_true_zero_requests(tmp_path):
     """P4 表#11: --dry 真零请求 -- 打本地计数假服, 全程 0 请求(不 login / 不握手 / 不计数)。
 
     旧实现 main() 先构造 Capture(4 个 QbClient, 构造即 POST /auth/login), run_capture 里
@@ -391,21 +392,21 @@ def test_qb_capture_dry_true_zero_requests(tmp_path, caplog):
             "p",
         ]
         # 绿面: dry 全程零请求; 缺 --sample 时不预查计数(计划行以"全库"占位)
-        caplog.clear()
-        with caplog.at_level(logging.INFO, logger="qb_capture"):
+        with capture_logs("qb_capture", level=logging.INFO) as cap:
             rc = mod_cap.main(base + ["--port", str(srv.server_port), "--dry"])
         assert rc == 0, "--dry 必须正常退出 0"
         assert hits == [], f"--dry 必须零请求(不 login/不握手/不计数), 实发: {hits}"
-        dry_lines = [r.getMessage() for r in caplog.records if "[DRY]" in r.getMessage()]
+        dry_lines = [r.getMessage() for r in cap.records if "[DRY]" in r.getMessage()]
         assert dry_lines and "0 个" in dry_lines[0], f"dry 输出必须自明零请求: {dry_lines}"
         assert "全库种子数" in dry_lines[0], "缺 --sample 时不得预查计数(计数本身要发请求)"
 
         # 带 --sample: 计划行给出 Nx2, 依旧零请求
-        caplog.clear()
-        with caplog.at_level(logging.INFO, logger="qb_capture"):
+        cap.records.clear()
+        cap.messages.clear()
+        with capture_logs("qb_capture", level=logging.INFO) as cap:
             rc = mod_cap.main(base + ["--port", str(srv.server_port), "--dry", "--sample", "7"])
         assert rc == 0 and hits == [], "带 --sample 的 dry 同样必须零请求"
-        dry2 = [r.getMessage() for r in caplog.records if "[DRY]" in r.getMessage()]
+        dry2 = [r.getMessage() for r in cap.records if "[DRY]" in r.getMessage()]
         assert dry2 and "7x2(files+trackers)" in dry2[0]
 
         # 对照组(机制自证/红验): 真构造 Capture -- 构造即 4 个 QbClient 各 login 一次。

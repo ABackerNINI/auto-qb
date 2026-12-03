@@ -14,7 +14,7 @@
 - test_backup_versioned_relative_backup_dir: 备份目录为空串(相对裸文件名) -> 跳过建目录, 直写 CWD
 - test_migrate_config_3_4_removes_explicit_empty: v3→v4 迁移单测 —— 9 键作用域内显式置空移除 + 逐键 notes(非空值/无关站点不误杀)
 - test_migrate_config_3_4_idempotent: v3→v4 迁移幂等 —— 移除后重放无变更无 notes(崩溃重放安全)
-- test_materialize_v3_removes_explicit_empty_with_warning: v3 文件物化 —— 作用域 '' 移除落盘当前版本(v3→v8) + 每键 WARNING(caplog)
+- test_materialize_v3_removes_explicit_empty_with_warning: v3 文件物化 —— 作用域 '' 移除落盘当前版本(v3→v8) + 每键 WARNING(日志断言)
 - test_materialize_v4_site_empty_untouched: v4 文件站点 '' = 覆盖为空(v4 起的合法语义), v4→v8 迁移不误杀
 - test_materialize_passes_config_path_to_migration: 物化调迁移函数传真实 config_path(不是 None) —— spy 卡实参
 - test_backup_versioned_creates_parent_and_relative_forms: backup_versioned 按 dirname 建父目录(exist_ok=True 幂等), 嵌套目录不存在也落盘
@@ -36,7 +36,7 @@
 - test_migrate_config_7_8_multiple_nonempty_dropped: v7→v8 多条非空删键 + note 提示重配, 不猜(D7), relocate 段不被误写
 - test_migrate_config_7_8_all_empty_or_junk_dropped: v7→v8 全空/无有效值/非字典删键 + note 提示重配
 - test_migrate_config_7_8_idempotent: v7→v8 幂等 —— 搬运后重放零 diff(崩溃重放安全)
-- test_materialize_v7_bt_backup_table_migrates_with_warning: 反证 —— v7 文件物化走迁移后校验绿且 note 落 WARNING(caplog)
+- test_materialize_v7_bt_backup_table_migrates_with_warning: 反证 —— v7 文件物化走迁移后校验绿且 note 落 WARNING(日志断言)
 """
 
 import copy
@@ -52,6 +52,7 @@ from auto_qb.config.loaders import load_config
 from auto_qb.config.writer import materialize_schema_migration, preview_tree, read_tree, write_tree
 
 from helpers import LEGACY_V1
+from helpers import capture_logs
 
 from config_writer_support import (
     BASE,
@@ -382,14 +383,14 @@ def test_migrate_config_3_4_idempotent():
     assert result2 == out1, "第二次应无任何可移除项, 原样返回(裸 dict 形态)"
 
 
-def test_materialize_v3_removes_explicit_empty_with_warning(tmp_path, caplog):
+def test_materialize_v3_removes_explicit_empty_with_warning(tmp_path):
     """v3 文件物化: 作用域内 '' 移除并落盘当前版本(v3→v4→v5→v6→v7→v8), 每个被移除键一条 WARNING(用户拍板: 日志必须可见)"""
     import logging
 
     data_dir = tmp_path / "data"
     path = _make(tmp_path, V3_WITH_EMPTIES)
 
-    with caplog.at_level(logging.WARNING, logger="auto_qb.config.loaders"):
+    with capture_logs("auto_qb.config.loaders", level=logging.WARNING) as cap:
         desc, backup = materialize_schema_migration(path, str(data_dir))
 
     assert desc == "v3→v8"
@@ -402,7 +403,7 @@ def test_materialize_v3_removes_explicit_empty_with_warning(tmp_path, caplog):
     assert "add_category: zCat" in text, "非空值不误杀"
     cfg = load_config(path)
     assert cfg.trackers["A"].hr.add_tag == "" and cfg.hr.add_tag == "", "站点与全局的 '' 都移除 = 双双走默认"
-    warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    warnings = [r.getMessage() for r in cap.records if r.levelno == logging.WARNING]
     assert any("config.trackers.A.hr.add_tag" in m and "显式置空已移除" in m for m in warnings), warnings
     assert any("config.hr.add_tag" in m for m in warnings), warnings
 
@@ -720,7 +721,7 @@ V7_WITH_BT_BACKUP = (
 )
 
 
-def test_materialize_v7_bt_backup_table_migrates_with_warning(tmp_path, caplog):
+def test_materialize_v7_bt_backup_table_migrates_with_warning(tmp_path):
     """反证(计划 §04 S2): v7 树装载走迁移后校验绿且 note 落 WARNING —— 旧表恰一条非空条目收编为
     relocate.bt_backup 标量落盘 v8 章, load_config 真链路回读生效"""
     import logging
@@ -728,7 +729,7 @@ def test_materialize_v7_bt_backup_table_migrates_with_warning(tmp_path, caplog):
     data_dir = tmp_path / "data"
     path = _make(tmp_path, V7_WITH_BT_BACKUP)
 
-    with caplog.at_level(logging.WARNING, logger="auto_qb.config.loaders"):
+    with capture_logs("auto_qb.config.loaders", level=logging.WARNING) as cap:
         desc, backup = materialize_schema_migration(path, str(data_dir))
 
     assert desc == "v7→v8"
@@ -740,5 +741,5 @@ def test_materialize_v7_bt_backup_table_migrates_with_warning(tmp_path, caplog):
     assert tree["config"]["relocate"]["bt_backup"] == "/qb/BT_backup", "值收编为新标量"
     cfg = load_config(path)  # 迁移后的磁盘必须能原样通过加载(校验绿)
     assert cfg.relocate.bt_backup == "/qb/BT_backup"
-    warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    warnings = [r.getMessage() for r in cap.records if r.levelno == logging.WARNING]
     assert any("config.bt_backup" in m and "config.relocate.bt_backup" in m for m in warnings), warnings

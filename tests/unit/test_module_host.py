@@ -53,6 +53,7 @@ from auto_qb.core.module import ApplyResult, BaseModule, EventBus, ModuleHost
 from auto_qb.core.state import StateService
 from auto_qb.infra import versioning
 from helpers import make_manager
+from helpers import capture_logs
 
 STATE_V = versioning.CURRENT_VERSIONS["state"]
 
@@ -659,15 +660,17 @@ def test_register_global_tasks_idempotent_skips_named():
     assert queue.added == []
 
 
-def test_register_global_tasks_logs_created_count(caplog):
+def test_register_global_tasks_logs_created_count():
     """守阵(变异审计 W6, 低危): 入队后记「创建全局任务 N 个」INFO 审计日志(名单丢真即红)"""
     import logging
     from types import SimpleNamespace
 
-    caplog.set_level(logging.INFO, logger="auto_qb.core.module")
-    ctx = SimpleNamespace(task_queue=_RecordingQueue())
-    BaseModule().register_global_tasks(ctx, [("curve_tick", lambda: None, 300.0), ("maint_tick", lambda: None, 60.0)])
-    assert any("创建全局任务 2 个" in r.getMessage() for r in caplog.records), caplog.text
+    with capture_logs("auto_qb.core.module", level=logging.INFO) as cap:
+        ctx = SimpleNamespace(task_queue=_RecordingQueue())
+        BaseModule().register_global_tasks(
+            ctx, [("curve_tick", lambda: None, 300.0), ("maint_tick", lambda: None, 60.0)]
+        )
+        assert any("创建全局任务 2 个" in r.getMessage() for r in cap.records), cap.text
 
 
 def test_eventbus_fresh_bus_state_and_zero_subscriber_emit():

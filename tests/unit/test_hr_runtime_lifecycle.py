@@ -69,6 +69,7 @@ import auto_qb.hr.runtime as rt_module
 from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/test_free_port.py); 取当前空闲端口
 from clock import wait_until  # noqa: E402  条件轮询单点(禁裸 time.sleep 睡等: tests/clock.py)
 
+from helpers import capture_logs
 from hr_runtime_support import (
     _FakeManager,
     _FakeStore,
@@ -146,21 +147,21 @@ def test_port_conflict_is_fail_fast(tmp_path):
         first.stop()
 
 
-def test_start_stop_messages_are_info_not_warning(tmp_path, caplog):
+def test_start_stop_messages_are_info_not_warning(tmp_path):
     """启动 / 关闭 / 热重挂都是程序自己决定要发生的事 ⇒ INFO
 
     本仓 WARNING 以上会被 notify 推成**系统通知** —— 用 WARNING 的后果是每次重启都吃几条通知,
     用户看到的就是「一开就弹 warning」(2026-09-24 实报)。
     """
     runtime = make_runtime(tmp_path, enabled=True, channel=True)
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
         runtime.start()
         runtime.stop()
 
-    noisy = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    noisy = [r.getMessage() for r in cap.records if r.levelno >= logging.WARNING]
     assert not noisy, f"生命周期消息不得用 WARNING: {noisy}"  # extension_id 已填 ⇒ 也不触发纵深提示
-    assert any("已启动" in r.getMessage() and r.levelno == logging.INFO for r in caplog.records)
-    assert any("端点已启动" in r.getMessage() and r.levelno == logging.INFO for r in caplog.records)
+    assert any("已启动" in r.getMessage() and r.levelno == logging.INFO for r in cap.records)
+    assert any("端点已启动" in r.getMessage() and r.levelno == logging.INFO for r in cap.records)
 
 
 def test_stop_releases_endpoint(tmp_path):
@@ -177,52 +178,53 @@ def test_stop_releases_endpoint(tmp_path):
         again.stop()
 
 
-def test_extension_id_empty_warns(tmp_path, caplog):
+def test_extension_id_empty_warns(tmp_path):
     """端点纵深提示(计划 26-09-27-1815 §2 5.2, P3): extension_id 留空 ⇒ 启动 WARNING(不阻断启动)
 
     有意用 WARNING(会推系统通知): 这是**需要用户行动**的安全提示, 配好即不再出现 ——
     与「生命周期动作只记 INFO」的口径不冲突(它不是程序自己决定要发生的事)。
     """
     runtime = make_runtime(tmp_path, enabled=True, channel=True, extension_id="")
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.runtime"):
+    with capture_logs("auto_qb.hr.runtime", level=logging.WARNING) as cap:
         runtime.start()
     try:
-        warns = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+        warns = [r.getMessage() for r in cap.records if r.levelno >= logging.WARNING]
         assert any("extension_id 未配置" in w for w in warns), warns
     finally:
         runtime.stop()
 
-    caplog.clear()  # 清掉第一段的记录, 隔离验证「配了就不再提示」
+    cap.records.clear()
+    cap.messages.clear()  # 清掉第一段的记录, 隔离验证「配了就不再提示」
     filled = make_runtime(tmp_path, enabled=True, channel=True)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.runtime"):
+    with capture_logs("auto_qb.hr.runtime", level=logging.WARNING) as cap:
         filled.start()
     try:
-        warns = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+        warns = [r.getMessage() for r in cap.records if r.levelno >= logging.WARNING]
         assert not any("extension_id" in w for w in warns), "配了 extension_id 就不再提示"
     finally:
         filled.stop()
 
 
-def test_shared_dir_guidance_logged(tmp_path, caplog):
+def test_shared_dir_guidance_logged(tmp_path):
     runtime = make_runtime(tmp_path, enabled=True, channel=False)
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr.runtime"):
+    with capture_logs("auto_qb.hr.runtime", level=logging.INFO) as cap:
         runtime.start()
     try:
-        assert any("shared_dir" in r.getMessage() for r in caplog.records), "留空要给一条引导(不阻断启动)"
+        assert any("shared_dir" in r.getMessage() for r in cap.records), "留空要给一条引导(不阻断启动)"
     finally:
         runtime.stop()
 
 
-def test_shared_dir_used_for_site_files(tmp_path, caplog):
+def test_shared_dir_used_for_site_files(tmp_path):
     shared = tmp_path / "shared"
     shared.mkdir()
     runtime = make_runtime(tmp_path, enabled=True, channel=False, shared_dir=str(shared))
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr.runtime"):
+    with capture_logs("auto_qb.hr.runtime", level=logging.INFO) as cap:
         runtime.start()
     try:
         assert runtime.status().shared_dir is True
         assert runtime.status().sites_dir == str(shared / "hr")
-        assert not [r for r in caplog.records if "未配置" in r.getMessage()], "配了就不再吶叨"
+        assert not [r for r in cap.records if "未配置" in r.getMessage()], "配了就不再吶叨"
     finally:
         runtime.stop()
 
@@ -273,42 +275,42 @@ def test_restart_after_stop_works(tmp_path):
         runtime.stop()
 
 
-def test_start_disabled_logs_debug_message(tmp_path, caplog):
+def test_start_disabled_logs_debug_message(tmp_path):
     runtime = make_runtime(tmp_path, enabled=False)
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.DEBUG) as cap:
         assert runtime.start() is False
-    msgs = [r.getMessage() for r in caplog.records]
+    msgs = [r.getMessage() for r in cap.records]
     assert "HR 在线核实未启用(总开关关或没有站点 enabled), 不启动取数线程" in msgs, msgs
 
 
-def test_startup_message_reports_mode_sites_and_dir(tmp_path, caplog):
+def test_startup_message_reports_mode_sites_and_dir(tmp_path):
     runtime = HrRuntime(_FakeManager(_two_site_config(tmp_path, enabled=True, channel=True)))
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
         runtime.start()
     try:
-        msgs = [r.getMessage() for r in caplog.records]
+        msgs = [r.getMessage() for r in cap.records]
         assert any(m.startswith("HR 在线核实已启动(端点 + 取数): 站点 pt.example.com, pt2.example.com; 站点文件目录 ") for m in msgs), msgs
     finally:
         runtime.stop()
 
 
-def test_startup_message_readonly_mode(tmp_path, caplog):
+def test_startup_message_readonly_mode(tmp_path):
     runtime = make_runtime(tmp_path, enabled=True, channel=False)
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
         runtime.start()
     try:
-        msgs = [r.getMessage() for r in caplog.records]
+        msgs = [r.getMessage() for r in cap.records]
         assert any(m.startswith("HR 在线核实已启动(只读共享(本实例无取数通道)): 站点 pt.example.com; ") for m in msgs), msgs
     finally:
         runtime.stop()
 
 
-def test_extension_id_warning_message_is_precise(tmp_path, caplog):
+def test_extension_id_warning_message_is_precise(tmp_path):
     runtime = make_runtime(tmp_path, enabled=True, channel=True, extension_id="")
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.WARNING) as cap:
         runtime.start()
     try:
-        warns = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+        warns = [r.getMessage() for r in cap.records if r.levelno >= logging.WARNING]
         assert len(warns) == 1, warns
         assert warns[0].startswith("HR 取数端点的 extension_id 未配置: 任意扩展 origin 都能携带正确 token 调用本实例端点")
         assert warns[0].endswith(
@@ -407,9 +409,9 @@ def test_status_snapshot_without_channel(tmp_path):
         runtime.stop()
 
 
-def test_shared_dir_guidance_message_is_precise(tmp_path, caplog):
+def test_shared_dir_guidance_message_is_precise(tmp_path):
     runtime = make_runtime(tmp_path, enabled=True, channel=False)
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
         runtime.start()
     try:
         want = (
@@ -418,7 +420,7 @@ def test_shared_dir_guidance_message_is_precise(tmp_path, caplog):
             "多实例共享时请把它指向所有实例都能看到的同一目录(网络盘可以, 云同步盘不可用 —— "
             "锁与原子替换都不保证), 并让各实例用不同的 hr_check.channel.port"
         )
-        msgs = [r.getMessage() for r in caplog.records]
+        msgs = [r.getMessage() for r in cap.records]
         assert want in msgs, msgs
     finally:
         runtime.stop()

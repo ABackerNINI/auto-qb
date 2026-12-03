@@ -109,6 +109,7 @@ from auto_qb.torrents import REQUIRED_TORRENT_FIELDS, TorrentRecord, TorrentStor
 from auto_qb.torrents.store import _RATE_FRESH_WARN_ROUNDS
 
 from helpers import FakeClient, FakeTorrent, make_manager
+from helpers import capture_logs
 
 
 class _NoSyncClient(FakeClient):
@@ -1204,18 +1205,18 @@ def _force_full_round(store: TorrentStore) -> None:
     store.rid = 0
 
 
-def test_store_rate_keys_absent_rounds_warn_once(caplog):
+def test_store_rate_keys_absent_rounds_warn_once():
     """速率键连续 N 轮无读数(从未上报) -> 恰一次 WARNING; 合并语义不受影响"""
     client = FakeClient()
     store = TorrentStore()
     api = _api(client, store)
     client.server_state = {"alltime_ul": 100}  # 首轮全量即无速率键: 全量快照缺键
     store.apply_sync(api)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.torrents.store"):
+    with capture_logs("auto_qb.torrents.store", level=logging.WARNING) as cap:
         for _ in range(_RATE_FRESH_WARN_ROUNDS + 2):  # 增量轮继续无速率键: 从未收到 -> 无读数
             client.server_state = {"alltime_ul": 200}
             store.apply_sync(api)
-    warns = [r.getMessage() for r in caplog.records if "速率键" in r.getMessage()]
+    warns = [r.getMessage() for r in cap.records if "速率键" in r.getMessage()]
     assert len(warns) == 1, warns
     assert f"连续 {_RATE_FRESH_WARN_ROUNDS} 轮" in warns[0]  # 首次告警 = 达到阈值的当轮
     assert "从未上报 dl_info_speed,up_info_speed" in warns[0]
@@ -1223,27 +1224,27 @@ def test_store_rate_keys_absent_rounds_warn_once(caplog):
     assert store._rate_absent_streak == 6  # 1(全量缺键)+5(增量从未收到); 节流后继续计数
 
 
-def test_store_rate_keys_full_snapshot_missing_warns_keeps_merged(caplog):
+def test_store_rate_keys_full_snapshot_missing_warns_keeps_merged():
     """全量轮快照缺速率键(rid 反复失效形态) -> 计数告警; 合并仍保留旧值(FIX-04a)"""
     client = FakeClient()
     store = TorrentStore()
     api = _api(client, store)
     client.server_state = {"dl_info_speed": 100, "up_info_speed": 50, "dht_nodes": 3}
     store.apply_sync(api)  # 全量轮: 键集完整(基线)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.torrents.store"):
+    with capture_logs("auto_qb.torrents.store", level=logging.WARNING) as cap:
         for _ in range(_RATE_FRESH_WARN_ROUNDS):  # 连续全量轮缺速率键(每次 rid 归零)
             _force_full_round(store)
             client.server_state = {"alltime_ul": 2500}
             store.apply_sync(api)
     assert store.server_state["dl_info_speed"] == 100  # 合并行为不变: 缺席保留旧值
     assert store.server_state["up_info_speed"] == 50
-    warns = [r.getMessage() for r in caplog.records if "速率键" in r.getMessage()]
+    warns = [r.getMessage() for r in cap.records if "速率键" in r.getMessage()]
     assert len(warns) == 1, warns
     assert "全量快照缺 dl_info_speed,up_info_speed" in warns[0]
     assert "dl=100" in warns[0] and "up=50" in warns[0]  # 告警携带当前合并读数
 
 
-def test_store_rate_keys_pure_seeding_no_warning(caplog):
+def test_store_rate_keys_pure_seeding_no_warning():
     """回归(误报根因): 纯做种稳态 dl_info_speed 恒 0 长期缺席 -> 不告警(值未变非陈旧)
 
     26-10-15 P3 原判据「两键同现」下, 每进程启动后第 3 个增量轮必误报一条;
@@ -1254,39 +1255,39 @@ def test_store_rate_keys_pure_seeding_no_warning(caplog):
     api = _api(client, store)
     client.server_state = {"dl_info_speed": 0, "up_info_speed": 538951, "dht_nodes": 3}
     store.apply_sync(api)  # 启动全量轮: 两键齐报(基线)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.torrents.store"):
+    with capture_logs("auto_qb.torrents.store", level=logging.WARNING) as cap:
         for i in range(12):  # 增量轮: 仅 up 变化上报, dl 恒 0 全程缺席
             client.server_state = {"up_info_speed": 500000 + i * 1000}
             store.apply_sync(api)
-    assert not [r for r in caplog.records if "速率键" in r.getMessage()]
+    assert not [r for r in cap.records if "速率键" in r.getMessage()]
     assert store._rate_absent_streak == 0
     assert store.server_state["dl_info_speed"] == 0  # 合并读数保持真值
 
 
-def test_store_rate_keys_missing_server_state_after_seen_no_warning(caplog):
+def test_store_rate_keys_missing_server_state_after_seen_no_warning():
     """回归: 已收过的键 + 增量轮整包缺 server_state(两键值均未变) -> 不告警; 合并保留旧值"""
     client = FakeClient()
     store = TorrentStore()
     api = _api(client, store)
     client.server_state = {"dl_info_speed": 100, "up_info_speed": 50}
     store.apply_sync(api)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.torrents.store"):
+    with capture_logs("auto_qb.torrents.store", level=logging.WARNING) as cap:
         for _ in range(_RATE_FRESH_WARN_ROUNDS * 2):
             client.server_state = None  # 无任何键变化: qB 整键缺席 server_state
             store.apply_sync(api)
-    assert not [r for r in caplog.records if "速率键" in r.getMessage()]
+    assert not [r for r in cap.records if "速率键" in r.getMessage()]
     assert store._rate_absent_streak == 0
     assert store.server_state == {"dl_info_speed": 100, "up_info_speed": 50}
 
 
-def test_store_rate_keys_streak_resets_on_report_then_warns_again(caplog):
+def test_store_rate_keys_streak_resets_on_report_then_warns_again():
     """未达阈值时键恢复上报 -> 计数复位; 新一段无读数(全量缺键)重新计数再告警一次"""
     client = FakeClient()
     store = TorrentStore()
     api = _api(client, store)
     client.server_state = {"alltime_ul": 100}  # 首轮全量即缺速率键: 无读数 1 轮(未达阈值)
     store.apply_sync(api)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.torrents.store"):
+    with capture_logs("auto_qb.torrents.store", level=logging.WARNING) as cap:
         client.server_state = {"dl_info_speed": 100, "up_info_speed": 50}  # 恢复上报
         _force_full_round(store)
         store.apply_sync(api)
@@ -1296,7 +1297,7 @@ def test_store_rate_keys_streak_resets_on_report_then_warns_again(caplog):
             _force_full_round(store)
             client.server_state = {"alltime_ul": 200}
             store.apply_sync(api)
-    warns = [r.getMessage() for r in caplog.records if "速率键" in r.getMessage()]
+    warns = [r.getMessage() for r in cap.records if "速率键" in r.getMessage()]
     assert len(warns) == 1, warns  # 第二段只告警一次
     assert store.server_state["dl_info_speed"] == 100  # 恢复轮的合并读数已被看见
 

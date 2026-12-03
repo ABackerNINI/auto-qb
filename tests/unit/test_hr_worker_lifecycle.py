@@ -207,30 +207,30 @@ def test_run_once_keeps_revision_when_reusing(tmp_path):
     assert len(fetcher.text_calls) == 3, "第二轮零请求"
 
 
-def test_run_once_logs_no_channel_once_per_state(tmp_path, caplog):
+def test_run_once_logs_no_channel_once_per_state(tmp_path):
     service = _service(tmp_path, NullFetcher("没通道"))
     worker = HrWorker(service=service, publisher=HrViewPublisher(), poll_interval=60.0)
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.DEBUG) as cap:
         worker.run_once()
         worker.run_once()
         worker.run_once()
-    warnings = [r for r in caplog.records if r.levelno >= logging.WARNING and "通道" in r.getMessage()]
+    warnings = [r for r in cap.records if r.levelno >= logging.WARNING and "通道" in r.getMessage()]
     assert len(warnings) == 1, f"无通道只报一次(否则每分钟一条系统通知): {[w.getMessage() for w in warnings]}"
     assert [r.action for r in worker.last_results] == [ACTION_NO_CHANNEL]
 
 
-def test_run_once_warns_on_parse_breakdown(tmp_path, caplog):
+def test_run_once_warns_on_parse_breakdown(tmp_path):
     # 三个档位都返回「没有 HR 表」的页面: 全档失效 => error(疑似改版), service 侧已告警一次
     pages = {"A": REVISED_PAGE, "B": REVISED_PAGE, "C": REVISED_PAGE}
     service = _service(tmp_path, FakeFetcher(pages=pages))
     worker = HrWorker(service=service, publisher=HrViewPublisher(), poll_interval=60.0)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.WARNING) as cap:
         worker.run_once()
     assert [r.action for r in worker.last_results] == [ACTION_ERROR]
-    assert any(r.levelno >= logging.WARNING for r in caplog.records), "改版信号必须告警"
+    assert any(r.levelno >= logging.WARNING for r in cap.records), "改版信号必须告警"
 
 
-def test_worker_refresh_forgets_pacing_memory(tmp_path, caplog):
+def test_worker_refresh_forgets_pacing_memory(tmp_path):
     """真有进展(完整刷新)后清掉节流记忆: 下次再卡住要重新说明白, 不能默默吞掉
 
     这一条直接驱 `_note`(日志策略的单测): 端到端很难在同一个小时窗口里既完成完整刷新
@@ -244,30 +244,30 @@ def test_worker_refresh_forgets_pacing_memory(tmp_path, caplog):
     )
     done = HrRefreshResult(site="pt.example.com", action=ACTION_REFRESHED, reason="")
 
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.DEBUG) as cap:
         worker._note("pt.example.com", pacing)  # 说一次
         worker._note("pt.example.com", pacing)  # 同根因 => 不重复(DEBUG)
         worker._note("pt.example.com", done)  # 进展 => 清记忆
         worker._note("pt.example.com", pacing)  # 再卡住 => 重新说一次
 
-    notes = [r for r in caplog.records if r.levelno == logging.INFO and "节流中" in r.getMessage()]
+    notes = [r for r in cap.records if r.levelno == logging.INFO and "节流中" in r.getMessage()]
     assert len(notes) == 2, f"清掉记忆后应重新说明白: {[n.getMessage() for n in notes]}"
 
 
-def test_worker_does_not_repeat_alert_owned_by_producer(tmp_path, caplog):
+def test_worker_does_not_repeat_alert_owned_by_producer(tmp_path):
     """已由产生处告警的事件(取数失败 / 文件读坏): 状态层只记 INFO, 不再打第二条 WARNING"""
     clock = FakeClock()
     service = _service(tmp_path, FakeFetcher({}, {}, fail_text_at={"A": "429 Too Many Requests"}), clock=clock)
     worker = HrWorker(service=service, publisher=HrViewPublisher(), poll_interval=60.0, now_fn=clock.now)
 
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr"):
+    with capture_logs("auto_qb.hr", level=logging.DEBUG) as cap:
         worker.run_once()
 
     assert [r.action for r in worker.last_results] == [ACTION_ERROR]
-    by_level = [(r.levelname, r.getMessage()) for r in caplog.records if r.levelno >= logging.WARNING]
+    by_level = [(r.levelname, r.getMessage()) for r in cap.records if r.levelno >= logging.WARNING]
     assert len([1 for _lv, msg in by_level if "取数失败" in msg]) == 1, \
         f"一次超时只该有一条 WARNING(产生处那条): {by_level}"
-    assert any("已在取数处告警" in r.getMessage() and r.levelno == logging.INFO for r in caplog.records), \
+    assert any("已在取数处告警" in r.getMessage() and r.levelno == logging.INFO for r in cap.records), \
         "状态变化仍要留一条 INFO(排障要看得到它何时开始出错)"
 
 
@@ -298,17 +298,17 @@ def test_start_wake_and_stop(tmp_path):
     assert not worker.started
 
 
-def test_anchors_provider_failure_is_ignored(tmp_path, caplog):
+def test_anchors_provider_failure_is_ignored(tmp_path):
     service = _service(tmp_path, FakeFetcher(pages=_pages(TID_A), blobs=_blobs(TID_A)))
 
     def boom():
         raise RuntimeError("主循环侧取锚点失败")
 
     worker = HrWorker(service=service, publisher=HrViewPublisher(), poll_interval=60.0, anchors_fn=boom)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.WARNING) as cap:
         results = worker.run_once()
     assert results[0].action == ACTION_REFRESHED, "锚点失败不影响刷新"
-    assert any("锚点" in r.getMessage() for r in caplog.records)
+    assert any("锚点" in r.getMessage() for r in cap.records)
 
 
 def test_no_sites_publishes_empty_view(tmp_path):
@@ -320,7 +320,7 @@ def test_no_sites_publishes_empty_view(tmp_path):
     assert publisher.revision == 0
 
 
-def test_loop_survives_round_exception(tmp_path, caplog, monkeypatch):
+def test_loop_survives_round_exception(tmp_path, monkeypatch):
     service = _service(tmp_path, FakeFetcher(pages=_pages(TID_A), blobs=_blobs(TID_A)))
     worker = HrWorker(service=service, publisher=HrViewPublisher(), poll_interval=0.05)
     calls = {"n": 0}
@@ -333,13 +333,13 @@ def test_loop_survives_round_exception(tmp_path, caplog, monkeypatch):
         return original()
 
     monkeypatch.setattr(worker, "run_once", flaky)
-    with caplog.at_level(logging.ERROR, logger="auto_qb.hr.worker"):
+    with capture_logs("auto_qb.hr.worker", level=logging.ERROR) as cap:
         worker.start()
         try:
             assert wait_until(lambda: calls["n"] >= 2), "单轮异常后线程要继续跑下一轮"
         finally:
             worker.stop(timeout=5.0)
-    assert any("单轮异常" in r.getMessage() for r in caplog.records)
+    assert any("单轮异常" in r.getMessage() for r in cap.records)
 
 
 def test_revision_bumps_when_data_changes(tmp_path):

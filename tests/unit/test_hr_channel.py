@@ -58,6 +58,7 @@ from auto_qb.hr.channel import (
     resolve_token,
     token_path,
 )
+from helpers import capture_logs
 from hr_helpers import site_conf
 
 EXT_A = "chrome-extension://" + "a" * 32
@@ -85,10 +86,10 @@ def test_token_generated_then_reused(tmp_path):
     assert resolve_token("", str(tmp_path)) == first, "重启复用同一密钥(否则扩展侧要反复改)"
 
 
-def test_generated_token_not_in_logs(tmp_path, caplog):
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.channel"):
+def test_generated_token_not_in_logs(tmp_path):
+    with capture_logs("auto_qb.hr.channel", level=logging.DEBUG) as cap:
         token = resolve_token("", str(tmp_path))
-    text = "\n".join(r.getMessage() for r in caplog.records)
+    text = "\n".join(r.getMessage() for r in cap.records)
     assert token not in text, "密钥内容绝不能进日志(/api/log 能读回日志)"
     assert "hr.token" in text, "应提示密钥文件路径供用户查看"
     assert describe_token_source("", str(tmp_path)) == "file"

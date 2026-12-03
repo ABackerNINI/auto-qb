@@ -97,6 +97,7 @@ SC = "s" * 48  # 测试用配对密钥(同上; 真生成路径由 runtime 用例
 
 from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/test_free_port.py)
 from _test_ports import hold_run as _hold_run  # noqa: E402  连号候选段单点(整段自验, 见 issue 26-11-06-0330)
+from helpers import capture_logs
 from clock import wait_until  # noqa: E402  条件轮询单点(禁裸 time.sleep 睡等: tests/clock.py)
 
 
@@ -462,17 +463,17 @@ def test_start_binds_first_free_candidate():
             s.close()
 
 
-def test_startup_log_separates_endpoint_url(caplog):
+def test_startup_log_separates_endpoint_url():
     """启动日志: 发现端点 URL 后必须有空格, 否则 `(候选 ..., 实绑 ...)` 会被吞进 URL"""
     base = _free_port()
     srv = make_discovery(port=base)
-    caplog.set_level(logging.INFO, logger="auto_qb.hr.discovery")
-    assert srv.start() is True
-    try:
-        line = next(r.getMessage() for r in caplog.records if "发现端点已启动" in r.getMessage())
-        assert f"http://{srv.host}:{srv.bound_port} (候选" in line, line
-    finally:
-        srv.stop()
+    with capture_logs("auto_qb.hr.discovery", level=logging.INFO) as cap:
+        assert srv.start() is True
+        try:
+            line = next(r.getMessage() for r in cap.records if "发现端点已启动" in r.getMessage())
+            assert f"http://{srv.host}:{srv.bound_port} (候选" in line, line
+        finally:
+            srv.stop()
 
 
 def test_start_all_busy_returns_false_and_retries():
@@ -558,7 +559,7 @@ def test_heartbeat_loop_runs_until_stopped(tmp_path, monkeypatch):
 
 
 def _capture_errors(logger_name):
-    """挂模块 logger 的自建 handler 收集 ERROR 记录(pitfalls/testing/log-capture: 禁 caplog)"""
+    """挂模块 logger 的自建 handler 收集 ERROR 记录(pitfalls/testing/log-capture: 禁 root 采集)"""
     return _ErrorCollector(logger_name)
 
 
@@ -619,18 +620,19 @@ def test_revocation_by_deleting_file(tmp_path):
     assert pairing_display_code(first) != pairing_display_code(second), "旧展示码一并失效"
 
 
-def test_pairing_flood_limit_silences_per_source(caplog):
+def test_pairing_flood_limit_silences_per_source():
     srv = make_discovery()
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.server"):
+    with capture_logs("auto_qb.hr.server", level=logging.DEBUG) as cap:
         for _ in range(8):
             _get(srv, {"Origin": ORIGIN, PAIRING_HEADER: "000000"})
-        warns = [r for r in caplog.records if r.levelno >= logging.WARNING]
+        warns = [r for r in cap.records if r.levelno >= logging.WARNING]
         assert len(warns) == 2, [r.getMessage() for r in warns]
         assert "配对失败" in warns[0].getMessage()
         assert "临时静默" in warns[1].getMessage(), "第 6 次起(60s 窗口 5 次上限)转静默, 只报一次"
-        caplog.clear()
+        cap.records.clear()
+        cap.messages.clear()
         _get(srv, {"Origin": ORIGIN, PAIRING_HEADER: "000000"})
-        warns2 = [r for r in caplog.records if r.levelno >= logging.WARNING]
+        warns2 = [r for r in cap.records if r.levelno >= logging.WARNING]
         assert len(warns2) == 0, "仍在静默窗口内"
 
 
@@ -696,7 +698,7 @@ def test_runtime_identity_covers_new_keys(tmp_path):
     assert HrRuntime._identity(cfg.hr_check) != ident, "pairing 变 = 监听身份变"
 
 
-def test_runtime_non_loopback_pairing_full_flow(tmp_path, caplog, monkeypatch):
+def test_runtime_non_loopback_pairing_full_flow(tmp_path, monkeypatch):
     _isolate_registry(monkeypatch, tmp_path)
     """非回环 + auto: 密钥按需生成 + 展示码 INFO + 发现门全流程
 
@@ -715,9 +717,9 @@ def test_runtime_non_loopback_pairing_full_flow(tmp_path, caplog, monkeypatch):
         assert (tmp_path / "hr.pairing").exists(), "非回环 + auto ⇒ 需要配对, 密钥文件此时才生成"
         sec_val = (tmp_path / "hr.pairing").read_text(encoding="ascii").strip()
         code = pairing_display_code(sec_val)
-        with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+        with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
             runtime._advise_pairing()
-        msgs = [r.getMessage() for r in caplog.records if "配对已生效" in r.getMessage()]
+        msgs = [r.getMessage() for r in cap.records if "配对已生效" in r.getMessage()]
         assert any(code in m for m in msgs), "启动 INFO 带展示码(S3 展示面)"
         # 发现门全流程: 免码 401 pairing_required -> 对码过门(数据端点未监听 ⇒ 聚合为空, 不撒谎)
         assert runtime.discovery.pairing_required is True
@@ -730,19 +732,19 @@ def test_runtime_non_loopback_pairing_full_flow(tmp_path, caplog, monkeypatch):
         runtime.stop()
 
 
-def test_runtime_discovery_bind_failure_keeps_data_endpoint(tmp_path, caplog, monkeypatch):
+def test_runtime_discovery_bind_failure_keeps_data_endpoint(tmp_path, monkeypatch):
     _isolate_registry(monkeypatch, tmp_path)
     base, holds = _hold_run(8)  # 连号八位整段占住(单点自验, +1..+7 落排除段不进这段)
     cfg = make_config(tmp_path, enabled=True, channel=True)
     cfg.hr_check.channel.discovery_port = base
     runtime = HrRuntime(_FakeManager(cfg))
     try:
-        with caplog.at_level(logging.WARNING, logger="auto_qb.hr.discovery"):
+        with capture_logs("auto_qb.hr.discovery", level=logging.WARNING) as cap:
             runtime.start()
         try:
             assert runtime.endpoint is not None and runtime.endpoint.started, "发现全占 ⇒ 数据端点照常"
             assert runtime.discovery is not None and not runtime.discovery.started
-            assert any("全部被占" in r.getMessage() for r in caplog.records), "明确日志(R2)"
+            assert any("全部被占" in r.getMessage() for r in cap.records), "明确日志(R2)"
             assert runtime.status().channel.note.startswith("发现 关 ·"), "note 如实反映发现不可用"
         finally:
             runtime.stop()
@@ -819,8 +821,6 @@ def test_default_registry_path_posix_shape(monkeypatch):
 
 def test_registry_unrecoverable_os_error_is_empty_table(tmp_path, monkeypatch):
     """非拒绝类 OSError(重试救不了) → 按空表处理(R5): 读面不抛, 只记 WARNING"""
-    from helpers import capture_logs
-
     p = tmp_path / "instances.json"
     reg = InstanceRegistry(str(p))
     real_open = builtins.open

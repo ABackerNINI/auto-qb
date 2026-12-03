@@ -57,6 +57,7 @@ import auto_qb.hr.runtime as rt_module
 
 from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/test_free_port.py); 取当前空闲端口
 
+from helpers import capture_logs
 from hr_runtime_support import (
     _FakeManager,
     _FakeStore,
@@ -65,18 +66,18 @@ from hr_runtime_support import (
 )
 
 
-def test_apply_remount_message_is_info(tmp_path, caplog):
+def test_apply_remount_message_is_info(tmp_path):
     """改端口导致重挂端点: 这是热重载的预期动作, 同样只记 INFO"""
     runtime = make_runtime(tmp_path, enabled=True, channel=True)
     runtime.start()
     try:
         old = runtime.global_conf
         runtime.config.hr_check = make_config(tmp_path, enabled=True, channel=True, port=_free_port()).hr_check
-        with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+        with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
             runtime.apply(old)
-        noisy = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+        noisy = [r.getMessage() for r in cap.records if r.levelno >= logging.WARNING]
         assert not noisy, f"热重载消息不得用 WARNING: {noisy}"
-        assert any("重挂" in r.getMessage() for r in caplog.records), "重挂这事该说一声"
+        assert any("重挂" in r.getMessage() for r in cap.records), "重挂这事该说一声"
     finally:
         runtime.stop()
 
@@ -211,7 +212,7 @@ def test_apply_adds_site_while_running(tmp_path):
         runtime.stop()
 
 
-def test_apply_l0_rebuilds_without_remounting_endpoint(tmp_path, caplog):
+def test_apply_l0_rebuilds_without_remounting_endpoint(tmp_path):
     """换一份**全新**的站点配置对象(与 service 持有的不是同一批) -> 短路不成立, 真走 L0 重建路径"""
     runtime = make_runtime(tmp_path, enabled=True, channel=True)
     runtime.start()
@@ -222,18 +223,18 @@ def test_apply_l0_rebuilds_without_remounting_endpoint(tmp_path, caplog):
         fresh.trackers["pt.example.com"].hr_check.refresh_interval = 6 * 3600.0
         runtime.config.hr_check = fresh.hr_check
         runtime.config.trackers = fresh.trackers
-        with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+        with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
             runtime.apply(old)
         assert runtime.endpoint is same, "监听身份未变 -> 不重绑端口"
         assert runtime.service.site_confs["pt.example.com"].refresh_interval == 6 * 3600.0, "服务要用新配置重建"
         assert runtime.worker is not None and runtime.worker.started
-        msgs = [r.getMessage() for r in caplog.records]
+        msgs = [r.getMessage() for r in cap.records]
         assert "HR 在线核实配置已热应用(L0 字段; 端点监听身份未变, 未重绑)" in msgs, msgs
     finally:
         runtime.stop()
 
 
-def test_apply_close_message_precise_when_sites_disabled(tmp_path, caplog):
+def test_apply_close_message_precise_when_sites_disabled(tmp_path):
     """站点全关(总开关仍开): 监听身份不变, 走关停分支 —— 只有线程(无端点)时也要说一声"""
     runtime = make_runtime(tmp_path, enabled=True, channel=False)
     runtime.start()
@@ -241,15 +242,15 @@ def test_apply_close_message_precise_when_sites_disabled(tmp_path, caplog):
         assert runtime.worker is not None and runtime.endpoint is None
         old = runtime.global_conf
         runtime.config.trackers = make_config(tmp_path, enabled=True, channel=False, site_enabled=False).trackers
-        with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+        with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
             runtime.apply(old)
-        msgs = [r.getMessage() for r in caplog.records]
+        msgs = [r.getMessage() for r in cap.records]
         assert "HR 在线核实已关闭: 停止端点与取数线程" in msgs, msgs
     finally:
         runtime.stop()
 
 
-def test_apply_remount_message_is_precise(tmp_path, caplog):
+def test_apply_remount_message_is_precise(tmp_path):
     """重挂端点的 INFO 要报出「旧身份 -> 新身份」与动作
 
     !松匹配会被顶替: service 的节流原因里也带「重挂端点」四个字(等待被叫停的文案),
@@ -260,9 +261,9 @@ def test_apply_remount_message_is_precise(tmp_path, caplog):
     try:
         old = runtime.global_conf
         runtime.config.hr_check = make_config(tmp_path, enabled=True, channel=True, port=_free_port()).hr_check
-        with caplog.at_level(logging.INFO, logger="auto_qb.hr"):
+        with capture_logs("auto_qb.hr", level=logging.INFO) as cap:
             runtime.apply(old)
-        msgs = [r.getMessage() for r in caplog.records]
+        msgs = [r.getMessage() for r in cap.records]
         assert any(m.startswith("HR 取数通道监听身份变化 ") and m.endswith(": 重挂端点与取数线程") for m in msgs), msgs
     finally:
         runtime.stop()

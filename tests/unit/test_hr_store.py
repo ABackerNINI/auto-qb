@@ -125,6 +125,7 @@ from auto_qb.hr.model import (
     prune_history,
 )
 import auto_qb.hr.store as hr_store
+from helpers import capture_logs
 from auto_qb.hr.store import HrLockBusy, HrSiteStore, hr_dir
 
 
@@ -333,12 +334,12 @@ def test_corrupt_file_is_quarantined_and_recovered_from_backup(tmp_path):
     assert (tmp_path / "s.json.bak").read_bytes() == backup_before, "恢复后的写入不得把好备份盖成坏内容"
 
 
-def test_corrupt_file_without_backup_warns_once(tmp_path, caplog):
+def test_corrupt_file_without_backup_warns_once(tmp_path):
     """没有备份时按空数据处理(保守回落未核实), 且**同一坏文件只告警一次**(逐轮重报 = 通知轰炸)"""
     (tmp_path / "s.json").write_text("{ 这不是 json", encoding="utf-8")
     store = HrSiteStore("s", str(tmp_path))
 
-    with caplog.at_level(logging.WARNING, logger="auto_qb.hr.store"):
+    with capture_logs("auto_qb.hr.store", level=logging.WARNING) as cap:
         with store.hold() as session:
             assert "备份不可用(没有备份文件)" in session.read_error
             assert session.data.index == {}
@@ -347,7 +348,7 @@ def test_corrupt_file_without_backup_warns_once(tmp_path, caplog):
         with store.hold() as session:
             assert session.read_error is None, "坏文件已挪走 => 这一轮读到的是新写的完整文档"
 
-    warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    warnings = [r for r in cap.records if r.levelno >= logging.WARNING]
     assert len(warnings) == 1, [w.getMessage() for w in warnings]
     assert "坏文件已挪走" in warnings[0].getMessage()
 
@@ -375,21 +376,21 @@ def test_corrupt_without_backup_rebaselines_and_stays_writable(tmp_path):
         "重建后下一轮正常读写(坏文件带走的索引无备份可回, 从空重建是既定保守语义)"
 
 
-def test_repeated_read_failure_does_not_rewarn(tmp_path, caplog):
+def test_repeated_read_failure_does_not_rewarn(tmp_path):
     """坏文件挪不走时(如被占用), 同一文本只 WARNING 一次, 后续轮次降 DEBUG"""
     (tmp_path / "s.json").write_text("{ 坏", encoding="utf-8")
     store = HrSiteStore("s", str(tmp_path))
     store.quarantine = lambda: ""  # 模拟挪走失败(被别的程序占用)
     alerted: list[bool] = []
 
-    with caplog.at_level(logging.DEBUG, logger="auto_qb.hr.store"):
+    with capture_logs("auto_qb.hr.store", level=logging.DEBUG) as cap:
         for _ in range(3):
             with store.hold() as session:
                 assert "坏文件未能挪走" in session.read_error
                 alerted.append(session.read_alerted)
 
     assert alerted == [True, False, False], "坏文件是持续状态: 只报一次, 其余轮次降 DEBUG"
-    warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    warnings = [r for r in cap.records if r.levelno >= logging.WARNING]
     assert len(warnings) == 1, f"同一坏文件只告警一次: {[w.getMessage() for w in warnings]}"
 
 
@@ -487,18 +488,18 @@ def test_schema_version_old_migrates_and_materializes_on_commit(tmp_path, monkey
     assert json.loads((tmp_path / "old.json").read_text(encoding="utf-8"))["schema_version"] == 2
 
 
-def test_schema_migration_logs_once(tmp_path, monkeypatch, caplog):
+def test_schema_migration_logs_once(tmp_path, monkeypatch):
     """迁移完成 INFO 只报一次 —— 无锁只读路径也会解析旧文件, 逐轮重报等于通知轰炸"""
 
     monkeypatch.setitem(versioning.CURRENT_VERSIONS, "hr_site", 2)
     monkeypatch.setitem(versioning.MIGRATIONS, "hr_site", {1: lambda raw: {**raw, "index": []}})
     (tmp_path / "old.json").write_text(json.dumps({"schema_version": 1, "index": []}), encoding="utf-8")
     store = HrSiteStore("old", str(tmp_path))
-    with caplog.at_level(logging.INFO, logger="auto_qb.hr.store"):
+    with capture_logs("auto_qb.hr.store", level=logging.INFO) as cap:
         for _ in range(3):
             data, err = store.read_unlocked()
             assert err is None
-    infos = [r for r in caplog.records if r.levelno == logging.INFO and "已迁移" in r.getMessage()]
+    infos = [r for r in cap.records if r.levelno == logging.INFO and "已迁移" in r.getMessage()]
     assert len(infos) == 1, f"迁移 INFO 只报一次: {[i.getMessage() for i in infos]}"
 
 

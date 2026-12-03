@@ -21,9 +21,10 @@ import pytest
 
 from auto_qb.infra import store_recovery
 from auto_qb.infra.store_recovery import BadFileRecovery, quarantine_bad_file, recover_corrupt_file
+from helpers import capture_logs
 
 
-def test_recover_quarantines_before_reading_backup(tmp_path, caplog):
+def test_recover_quarantines_before_reading_backup(tmp_path):
     """编排顺序纪律: 先处置坏文件(留证)后读备份 —— 顺序反了会丢现场"""
     order = []
 
@@ -114,7 +115,7 @@ def test_quarantine_bad_file_missing_returns_empty(tmp_path):
     assert quarantine_bad_file(str(tmp_path / "never.json"), logger=logging.getLogger("test"), what="测试") == ""
 
 
-def test_quarantine_bad_file_replace_failure_returns_empty(tmp_path, caplog, monkeypatch):
+def test_quarantine_bad_file_replace_failure_returns_empty(tmp_path, monkeypatch):
     """挪不动(被占用等 OSError) -> 空串 + debug 留痕, 原文件保留现场"""
     path = tmp_path / "s.json"
     path.write_text("{ 坏", encoding="utf-8")
@@ -123,11 +124,11 @@ def test_quarantine_bad_file_replace_failure_returns_empty(tmp_path, caplog, mon
         raise OSError(13, "拒绝访问")
 
     monkeypatch.setattr(store_recovery.os, "replace", boom)
-    with caplog.at_level(logging.DEBUG, logger="test.logger"):
+    with capture_logs("test.logger", level=logging.DEBUG) as cap:
         got = quarantine_bad_file(str(path), logger=logging.getLogger("test.logger"), what="测试")
     assert got == ""
     assert path.exists(), "挪不动时原文件保留现场"
-    assert any("坏文件挪走失败" in r.getMessage() for r in caplog.records), "失败要留痕(debug, 不抛)"
+    assert any("坏文件挪走失败" in r.getMessage() for r in cap.records), "失败要留痕(debug, 不抛)"
     monkeypatch.undo()
 
 

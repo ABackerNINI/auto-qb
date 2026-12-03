@@ -1550,7 +1550,7 @@ def test_qb_process_names_dispatches_non_windows(monkeypatch):
     assert rd._qb_process_names() == ("proc-qbittorrent", )
 
 
-def test_proc_absent_dual_evidence_and_roster_fallback(monkeypatch, caplog):
+def test_proc_absent_dual_evidence_and_roster_fallback(monkeypatch):
     """证一判定(评审 #6): 名册可用时「进程不在 AND 端口拒连」双判合取 —— 端口拒连只证明
     WebUI 不可达, 不证明进程不在; 旧实现端口短路恒 True, qB 存活但 WebUI 不可达时假阳性
     进窗, daemon 在 qB 运行期改写 fastresume(N1 零写入被破)"""
@@ -1567,14 +1567,16 @@ def test_proc_absent_dual_evidence_and_roster_fallback(monkeypatch, caplog):
     port_state["refused"] = True
     assert rd._proc_absent(("chrome.exe", ), "127.0.0.1", 8080) is True
     # 名册不可用(空)+ 端口拒连 => 端口单证 True, 但告警降级留痕(证据链弱化不许静默)
-    with caplog.at_level(logging.WARNING, logger="auto_qb.tools.recycle_daemon"):
+    with capture_logs("auto_qb.tools.recycle_daemon", level=logging.WARNING) as cap:
         assert rd._proc_absent((), "127.0.0.1", 8080) is True
-    assert any("名册不可用" in r.message for r in caplog.records), caplog.text
+    assert any("名册不可用" in r.getMessage() for r in cap.records), cap.text
     # 名册不可用 + 端口可连 => False(端口在服务, 不告警)
-    caplog.clear()
-    port_state["refused"] = False
-    assert rd._proc_absent((), "127.0.0.1", 8080) is False
-    assert not any("名册不可用" in r.message for r in caplog.records)
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs("auto_qb.tools.recycle_daemon", level=logging.WARNING) as cap:
+        port_state["refused"] = False
+        assert rd._proc_absent((), "127.0.0.1", 8080) is False
+        assert not any("名册不可用" in r.getMessage() for r in cap.records)
     # 无端口可判(port=0): 退回名册单证(旧行为, 兼容无端口场景)
     assert rd._proc_absent(("chrome.exe", ), "", 0) is True
     assert rd._proc_absent(("qbittorrent.exe", ), "", 0) is False
@@ -2056,22 +2058,22 @@ def test_owner_pid_from_netstat_zh_en_and_wildcard(monkeypatch):
     assert rd._owner_pid_from_netstat(5353) is None, "UDP 行(4 列)跳过"
 
 
-def test_owner_pid_from_netstat_ambiguous_or_garbage_is_none(monkeypatch, caplog):
+def test_owner_pid_from_netstat_ambiguous_or_garbage_is_none(monkeypatch):
     # 归属不唯一(同端口两个 LISTENING pid)=> None + warning(不猜)
     _stub_stdout(
         monkeypatch,
         "  TCP    0.0.0.0:8080    0.0.0.0:0    LISTENING    100\n"
         "  TCP    10.0.0.2:8080    0.0.0.0:0    LISTENING    200\n",
     )
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._owner_pid_from_netstat(8080) is None
-    assert any("归属不唯一" in r.message for r in caplog.records), caplog.text
+    assert any("归属不唯一" in r.getMessage() for r in cap.records), cap.text
     # 乱码输出(解码失败的等效形态: 数据行全部不成形)=> 无匹配行 => None, 不产假证据
     _stub_stdout(monkeypatch, "\ufffd\ufffd\ufffd \ufffd\ufffd\nrandom garbage line\n")
     assert rd._owner_pid_from_netstat(8080) is None
 
 
-def test_owner_pid_from_procnet_fake_tree(monkeypatch, caplog):
+def test_owner_pid_from_procnet_fake_tree(monkeypatch):
     """Linux LISTENING 归属(假 /proc): st==0A 行端口->inode, /proc/<pid>/fd socket 链接归属;
     tcp6 缺失只当该表无监听; st==01(非监听)行不贡献 inode; 归属不唯一 => None + warning"""
     tcp = (
@@ -2109,12 +2111,12 @@ def test_owner_pid_from_procnet_fake_tree(monkeypatch, caplog):
     assert rd._owner_pid_from_procnet(8082) is None, "表中无该端口监听"
     # 归属不唯一: 两个 pid 链到同一 inode => None + warning(不猜)
     monkeypatch.setattr(rd.os, "readlink", lambda p: "socket:[12345]")
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._owner_pid_from_procnet(8080) is None
-    assert any("归属不唯一" in r.message for r in caplog.records), caplog.text
+    assert any("归属不唯一" in r.getMessage() for r in cap.records), cap.text
 
 
-def test_listening_owner_pid_dispatch_and_exception_is_none(monkeypatch, caplog):
+def test_listening_owner_pid_dispatch_and_exception_is_none(monkeypatch):
     """LISTENING 归属分派(nt -> netstat 支 / 非 nt -> procnet 支); 归属不成功(无监听行/
     归属不唯一)与通道异常 => None + warning(证据语义: None = 观测不可用, 调用方退 L2,
     绝不当 owner 死证)"""
@@ -2126,22 +2128,23 @@ def test_listening_owner_pid_dispatch_and_exception_is_none(monkeypatch, caplog)
     assert rd._listening_owner_pid(8080) == 6666
     # 归属不成功(解析侧无监听行/归属不唯一)=> None + warning「未归属成功」
     monkeypatch.setattr(rd, "_owner_pid_from_procnet", lambda port: None)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._listening_owner_pid(8080) is None
-    assert any("未归属成功" in r.message for r in caplog.records), caplog.text
+    assert any("未归属成功" in r.getMessage() for r in cap.records), cap.text
     # 通道异常 => None + warning(观测不可用)
-    caplog.clear()
+    cap.records.clear()
+    cap.messages.clear()
 
     def _boom(port):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(rd, "_owner_pid_from_procnet", _boom)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._listening_owner_pid(8080) is None
-    assert any("观测不可用" in r.message for r in caplog.records), caplog.text
+    assert any("观测不可用" in r.getMessage() for r in cap.records), cap.text
 
 
-def test_qb_processes_from_powershell_parse_and_conservative_drops(monkeypatch, caplog):
+def test_qb_processes_from_powershell_parse_and_conservative_drops(monkeypatch):
     """PowerShell 枚举解析: 数据行 pid|name|filetime -> {pid: {name, ct}}(映像名小写);
     StartTime 不可读/pid 非数值/映像名空条目剔除且聚合判 None(部分清单不冒充全量); 形制外
     的行/缺健康标记 => None; 标记+零数据 => {}(健康零观测, 非 None); 钉法钉死"""
@@ -2162,33 +2165,40 @@ def test_qb_processes_from_powershell_parse_and_conservative_drops(monkeypatch, 
     assert calls["encoding"] == "utf-8" and calls["errors"] == "replace" and calls["timeout"] == 10, "钉法回归防线"
     # StartTime 不可读(空 filetime): 该条目剔除, 聚合判不可用
     _stub_stdout(monkeypatch, "4212|qbittorrent|\r\n8804|qbittorrent|133000000100000000\r\nqb-obs-end\r\n")
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._qb_processes_from_powershell() is None
-    assert any("StartTime" in r.message for r in caplog.records), caplog.text
+    assert any("StartTime" in r.getMessage() for r in cap.records), cap.text
     # 形制外的行混入(解析器不硬赌输出格式)=> 聚合判不可用
-    caplog.clear()
+    cap.records.clear()
+    cap.messages.clear()
     _stub_stdout(monkeypatch, "Get-Process : error text\r\n4212|qbittorrent|133000000000000000\r\nqb-obs-end\r\n")
     assert rd._qb_processes_from_powershell() is None
     # 第二剔除支: pid 非数值 / 映像名空 —— 条目剔除 + 聚合判不可用
-    caplog.clear()
-    _stub_stdout(monkeypatch, "abc|qbittorrent|133000000000000000\r\nqb-obs-end\r\n")
-    assert rd._qb_processes_from_powershell() is None
-    assert any("pid/映像名" in r.message for r in caplog.records), caplog.text
-    caplog.clear()
-    _stub_stdout(monkeypatch, "4212||133000000000000000\r\nqb-obs-end\r\n")
-    assert rd._qb_processes_from_powershell() is None
-    assert any("pid/映像名" in r.message for r in caplog.records), caplog.text
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
+        _stub_stdout(monkeypatch, "abc|qbittorrent|133000000000000000\r\nqb-obs-end\r\n")
+        assert rd._qb_processes_from_powershell() is None
+        assert any("pid/映像名" in r.getMessage() for r in cap.records), cap.text
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
+        _stub_stdout(monkeypatch, "4212||133000000000000000\r\nqb-obs-end\r\n")
+        assert rd._qb_processes_from_powershell() is None
+        assert any("pid/映像名" in r.getMessage() for r in cap.records), cap.text
     # 缺健康标记(管线半途而废)=> None(区分「通道故障」与「健康零观测」)
-    caplog.clear()
-    _stub_stdout(monkeypatch, "4212|qbittorrent|133000000000000000\r\n")
-    assert rd._qb_processes_from_powershell() is None
-    assert any("健康标记" in r.message for r in caplog.records), caplog.text
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
+        _stub_stdout(monkeypatch, "4212|qbittorrent|133000000000000000\r\n")
+        assert rd._qb_processes_from_powershell() is None
+        assert any("健康标记" in r.getMessage() for r in cap.records), cap.text
     # 通道健康且全机无 qB => {}(有效观测, 不是 None)
     _stub_stdout(monkeypatch, "\r\nqb-obs-end\r\n")
     assert rd._qb_processes_from_powershell() == {}
 
 
-def test_qb_processes_from_proc_fake_tree(monkeypatch, caplog):
+def test_qb_processes_from_proc_fake_tree(monkeypatch):
     """Linux O2(假 /proc 树): comm 含 qbittorrent 收录, ct = btime + starttime/SC_CLK_TCK;
     读时已消失的 pid(FileNotFoundError)整体忽略不算枚举不完整; comm/stat 身份不可得 =>
     聚合判 None(部分清单不冒充全量)"""
@@ -2228,52 +2238,57 @@ def test_qb_processes_from_proc_fake_tree(monkeypatch, caplog):
             200: PermissionError(13, "denied")
         }
     )
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._qb_processes_from_proc() is None
-    assert any("starttime" in r.message.lower() for r in caplog.records), caplog.text
+    assert any("starttime" in r.getMessage().lower() for r in cap.records), cap.text
     # comm 不可读(pid 200 PermissionError): 无法判是否 qB => 同款聚合不可用
-    caplog.clear()
-    _fake(monkeypatch, {100: "qbittorrent\n", 200: PermissionError(13, "denied")}, {100: healthy_stat})
-    assert rd._qb_processes_from_proc() is None
-    assert any("comm" in r.message for r in caplog.records), caplog.text
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
+        _fake(monkeypatch, {100: "qbittorrent\n", 200: PermissionError(13, "denied")}, {100: healthy_stat})
+        assert rd._qb_processes_from_proc() is None
+        assert any("comm" in r.getMessage() for r in cap.records), cap.text
 
 
-def test_qb_processes_from_proc_broken_btime_or_hz_is_none(monkeypatch, caplog):
+def test_qb_processes_from_proc_broken_btime_or_hz_is_none(monkeypatch):
     """病树变体: /proc/stat 读不到(btime OSError)/ btime 行缺失(sysconf 桩抛/返 0 同款)
     => None + warning「枚举不可用」(基线量缺失时 (pid, ct) 换算无从谈起, 观测不可用,
     绝不产假 ct)"""
     monkeypatch.setattr(rd.os, "listdir", lambda p: ["100"])
     # btime 文件 OSError
     _stub_proc_open(monkeypatch, {"/proc/stat": OSError(13, "denied")})
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._qb_processes_from_proc() is None
-    assert any("枚举不可用" in r.message for r in caplog.records), caplog.text
+    assert any("枚举不可用" in r.getMessage() for r in cap.records), cap.text
     # btime 行缺失(StopIteration)
-    caplog.clear()
+    cap.records.clear()
+    cap.messages.clear()
     _stub_proc_open(monkeypatch, {"/proc/stat": "cpu 1 2 3\n"})
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._qb_processes_from_proc() is None
-    assert any("枚举不可用" in r.message for r in caplog.records), caplog.text
+    assert any("枚举不可用" in r.getMessage() for r in cap.records), cap.text
     # sysconf 桩抛(平台无 SC_CLK_TCK 等价物)
-    caplog.clear()
+    cap.records.clear()
+    cap.messages.clear()
     _stub_proc_open(monkeypatch, {"/proc/stat": "btime 1000000000\n"})
 
     def _no_sysconf(name):
         raise AttributeError("no sysconf")
 
     monkeypatch.setattr(rd.os, "sysconf", _no_sysconf, raising=False)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._qb_processes_from_proc() is None
-    assert any("枚举不可用" in r.message for r in caplog.records), caplog.text
+    assert any("枚举不可用" in r.getMessage() for r in cap.records), cap.text
     # HZ <= 0
-    caplog.clear()
+    cap.records.clear()
+    cap.messages.clear()
     monkeypatch.setattr(rd.os, "sysconf", lambda name: 0, raising=False)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._qb_processes_from_proc() is None
-    assert any("枚举不可用" in r.message for r in caplog.records), caplog.text
+    assert any("枚举不可用" in r.getMessage() for r in cap.records), cap.text
 
 
-def test_qb_processes_dispatch_timeout_and_healthy_empty(monkeypatch, caplog):
+def test_qb_processes_dispatch_timeout_and_healthy_empty(monkeypatch):
     """O2 分派: 子进程超时/命令缺失 => None + warning(观测不可用, 调用方退 L2, 绝不产假
     证据); posix 分派透传 proc 支; 健康零观测({})不判不可用"""
     monkeypatch.setattr(rd.os, "name", "nt")
@@ -2284,18 +2299,18 @@ def test_qb_processes_dispatch_timeout_and_healthy_empty(monkeypatch, caplog):
 
         return _run
 
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         monkeypatch.setattr(rd.subprocess, "run", _raise(rd.subprocess.TimeoutExpired(cmd="powershell", timeout=10)))
         assert rd._qb_processes() is None, "超时 => 观测不可用"
         monkeypatch.setattr(rd.subprocess, "run", _raise(FileNotFoundError(2, "no powershell")))
         assert rd._qb_processes() is None, "命令缺失 => 观测不可用"
-    assert caplog.text.count("观测不可用") >= 2, caplog.text
+    assert cap.text.count("观测不可用") >= 2, cap.text
     monkeypatch.setattr(rd.os, "name", "posix")
     monkeypatch.setattr(rd, "_qb_processes_from_proc", lambda: {})
     assert rd._qb_processes() == {}, "健康零观测透传(不判不可用)"
 
 
-def test_observe_owner_cross_check_and_channel_none(monkeypatch, caplog):
+def test_observe_owner_cross_check_and_channel_none(monkeypatch):
     """O1 交叉校验: 归属 pid 的映像名含 qbittorrent(大小写不敏感)才记录 {pid, ct, ts};
     非 qB 服务占端口/名册映像名漂移/枚举通道故障/归属不成功 => None + 不记录(保守面)。
     桩签名带 listen_map 形参(W1b 给 _listening_owner_pid 扩了共用映射注入面, 缺省 None)"""
@@ -2304,9 +2319,9 @@ def test_observe_owner_cross_check_and_channel_none(monkeypatch, caplog):
     assert rd._observe_owner(8080, qb, 500.0) == {"pid": 4242, "ct": 100.0, "ts": 500.0}
     # 非 qB 占端口(全机 qB 名册无此 pid)=> 不记录 + warning
     monkeypatch.setattr(rd, "_listening_owner_pid", lambda port, listen_map=None: 7)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._observe_owner(8080, qb, 500.0) is None
-    assert any("不记录 owner" in r.message for r in caplog.records), caplog.text
+    assert any("不记录 owner" in r.getMessage() for r in cap.records), cap.text
     # 名册成员映像名漂移(不含 qbittorrent)=> 不记录(带与保守)
     monkeypatch.setattr(rd, "_listening_owner_pid", lambda port, listen_map=None: 4242)
     assert rd._observe_owner(8080, {4242: {"name": "chrome", "ct": 100.0}}, 500.0) is None
@@ -2362,14 +2377,14 @@ def _seed_owner(obs, now: float = 500.0, pid: int = 100, ct: float = 100.0):
     obs.tick({pid: _ident(ct)}, {"pid": pid, "ct": ct}, None, now)
 
 
-def test_listening_map_netstat_groups_pid_ports(caplog):
+def test_listening_map_netstat_groups_pid_ports():
     """全机 LISTENING 映射解析: pid 归组(通配/具体/[::] 同算, 同 pid 多端口合并);
     ESTABLISHED/TIME_WAIT/UDP 行与表头不进映射; 健康标记(T2 评审收紧): 零条 LISTENING
     解析成功 —— 空输出/表头孤行/整包乱码/TCP 前缀行在而状态字或列数全不合 => None +
     warning(格式漂移嫌疑, §07 R2「解析不出就退」), 防「乱码 => 人人空监听集 => 假 settle 吸收」"""
     assert rd._listening_map_netstat(NETSTAT_MAP_EN) == {100: frozenset({8080, 8081}), 200: frozenset({8080})}
     assert rd._listening_map_netstat(NETSTAT_MAP_ZH) == {100: frozenset({8080})}, "中文表头样例同解析"
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._listening_map_netstat("") is None
         assert rd._listening_map_netstat("Active Connections\n\n") is None, "表头孤行 => 通道不可用"
         assert rd._listening_map_netstat("\ufffd\ufffd\ufffd \ufffd\ufffd\nrandom garbage\n") is None, "乱码不产假映射"
@@ -2378,10 +2393,10 @@ def test_listening_map_netstat_groups_pid_ports(caplog):
             "  TCP    0.0.0.0:8080    0.0.0.0:0    SYN_SENT    100\n"
             "  TCP    only-three-cols\n"
         ) is None, "TCP 行在而零 LISTENING 解析 => 格式漂移嫌疑"
-    assert any("格式漂移" in r.message for r in caplog.records), caplog.text
+    assert any("格式漂移" in r.getMessage() for r in cap.records), cap.text
 
 
-def test_listening_map_windows_and_dispatch(monkeypatch, caplog):
+def test_listening_map_windows_and_dispatch(monkeypatch):
     """Windows 映射通道: 子进程钉法(encoding=utf-8 + errors=replace + timeout=10 +
     creationflags=CREATE_NO_WINDOW)钉死; dispatch(nt -> windows / posix -> proc);
     通道异常 => None + warning(观测不可用)"""
@@ -2399,12 +2414,12 @@ def test_listening_map_windows_and_dispatch(monkeypatch, caplog):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(rd, "_listening_map_proc", _boom)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._listening_map() is None
-    assert any("观测不可用" in r.message for r in caplog.records), caplog.text
+    assert any("观测不可用" in r.getMessage() for r in cap.records), cap.text
 
 
-def test_listening_map_proc_fake_tree(monkeypatch, caplog):
+def test_listening_map_proc_fake_tree(monkeypatch):
     """Linux 全机映射(假 /proc): 表 st==0A 行端口->inode, /proc/<pid>/fd socket 链接归组
     (同 pid 多监听合并); tcp6 缺失只当该表无监听; tcp 主表不可读 => None + warning(v4
     主表缺席不许把全员判成空集); 表在而零条 LISTENING 解析成功(st 全非 0A)=> None +
@@ -2442,9 +2457,9 @@ def test_listening_map_proc_fake_tree(monkeypatch, caplog):
     assert rd._owner_pid_from_map(rd._listening_map_proc(), 8081) == 6
     # tcp 主表不可读 => None + warning(假证据方向防守)
     _stub_proc_open(monkeypatch, {"/proc/net/tcp": OSError(13, "denied")})
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._listening_map_proc() is None
-    assert any("映射不可用" in r.message for r in caplog.records), caplog.text
+    assert any("映射不可用" in r.getMessage() for r in cap.records), cap.text
     # 表在而零条 LISTENING 解析成功(行在而 st 全非 0A) => None + warning(格式漂移嫌疑)且不再扫 fd
     _stub_proc_open(
         monkeypatch, {
@@ -2458,9 +2473,9 @@ def test_listening_map_proc_fake_tree(monkeypatch, caplog):
         raise AssertionError("零 LISTENING 解析成功时不得扫 /proc/<pid>/fd")
 
     monkeypatch.setattr(rd.os, "listdir", _no_scan)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._listening_map_proc() is None, "零 LISTENING 解析成功 => 格式漂移嫌疑(T2 评审收紧)"
-    assert any("格式漂移" in r.message for r in caplog.records), caplog.text
+    assert any("格式漂移" in r.getMessage() for r in cap.records), cap.text
 
 
 def test_owner_pid_from_map_consistent_with_single_port_fns(monkeypatch):
@@ -2497,7 +2512,7 @@ def test_owner_pid_from_map_consistent_with_single_port_fns(monkeypatch):
         assert rd._owner_pid_from_procnet(port) == rd._owner_pid_from_map(m2, port), f"procnet port {port}"
 
 
-def test_listening_owner_pid_injected_map_no_subprocess(monkeypatch, caplog):
+def test_listening_owner_pid_injected_map_no_subprocess(monkeypatch):
     """注入映射的归属面: 不起子进程(subprocess.run 下毒也不炸); 端口无主/归属不唯一 =>
     None + warning(与自取路径同语义)"""
     def _poison(*a, **kw):
@@ -2507,11 +2522,11 @@ def test_listening_owner_pid_injected_map_no_subprocess(monkeypatch, caplog):
     m = {100: frozenset({8080}), 200: frozenset({8081})}
     assert rd._listening_owner_pid(8080, m) == 100
     assert rd._listening_owner_pid(8081, m) == 200
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert rd._listening_owner_pid(8082, m) is None, "端口无主 => 观测不可用"
         assert rd._listening_owner_pid(8080, {100: frozenset({8080}), 200: frozenset({8080})}) is None
-    assert any("未归属成功" in r.message for r in caplog.records), caplog.text
-    assert any("归属不唯一" in r.message for r in caplog.records), caplog.text
+    assert any("未归属成功" in r.getMessage() for r in cap.records), cap.text
+    assert any("归属不唯一" in r.getMessage() for r in cap.records), cap.text
 
 
 def test_observe_owner_injected_map_matches_self_fetch(monkeypatch):
@@ -2971,7 +2986,7 @@ def test_run_l1_dead_owner_enters_window_without_stable_wait(tmp_path, monkeypat
     assert d[b"qBt-savePath"] == (str(tmp_path / "dst").replace("\\", "/") + "/m-1").encode("utf-8")
 
 
-def test_run_no_owner_record_walks_l2_stable_window_equivalent(tmp_path, monkeypatch, caplog):
+def test_run_no_owner_record_walks_l2_stable_window_equivalent(tmp_path, monkeypatch):
     """等价面(硬要求): 无 owner 记录(obs 缺失)=> verdict False 走 L2 现状三证原样 ——
     30s 稳定期保留, 窗口时序不早于接线前(与 test_run_waits_for_stable_window_before_window
     同形态:
@@ -2982,14 +2997,14 @@ def test_run_no_owner_record_walks_l2_stable_window_equivalent(tmp_path, monkeyp
     before = _fr_path(tmp_path, h1).read_bytes()
     _stub_qb(monkeypatch, {"up": False})
     _stub_obs(monkeypatch, {"roster": {}, "listen_map": None})  # 名册健康但无 owner 记录 => L1 不适用
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=100.0, max_wait=25.0) == "timeout", "L2 30s 稳定期保留(等价面)"
-    assert not [r for r in caplog.records if "退 L2" in r.message], "verdict False 不告警"
+    assert not [r for r in cap.records if "退 L2" in r.getMessage()], "verdict False 不告警"
     assert rj.read_rewrites(data_dir, "job-1") == {} and _fr_path(tmp_path, h1).read_bytes() == before, "零落盘"
     assert rj.read_obs(data_dir, rj.instance_key(HOST, PORT)) is None, "obs 零写(目标未上线不建档)"
 
 
-def test_run_l1_roster_channel_broken_falls_back_l2_throttled(tmp_path, monkeypatch, caplog):
+def test_run_l1_roster_channel_broken_falls_back_l2_throttled(tmp_path, monkeypatch):
     """名册通道故障(qB 身份枚举不可用)=> l1_open None 即便有有效死证也不进窗(通道故障
     绝不冒充通过)⇒ 退 L2 现状判据 + 节流 warning(§03.1 通道纪律): 60s 内多拍只首拍一条;
     跨过 60s 边界的窗口期再计一条(拍点 5s 步进: 140s 窗 28 拍恰 3 条 —— 1015/1075/1135);
@@ -2999,14 +3014,15 @@ def test_run_l1_roster_channel_broken_falls_back_l2_throttled(tmp_path, monkeypa
     _seed_obs(data_dir, {"pid": 4242, "ct": 100.0, "ts": 500.0})
     _stub_qb(monkeypatch, {"up": False})  # S1 并桩: roster/listen_map 恒 None(通道不可用)
     seeded = rj.read_obs(data_dir, rj.instance_key(HOST, PORT))
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=50.0) == "timeout", "有死证但通道故障: 不进窗"
-        n1 = len([r for r in caplog.records if "不可判" in r.message])
+        n1 = len([r for r in cap.records if "不可判" in r.getMessage()])
         assert n1 == 1, f"60s 内多拍只首拍一条, 实得 {n1}"
-    caplog.clear()
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=140.0) == "timeout"
-        n2 = len([r for r in caplog.records if "不可判" in r.message])
+        n2 = len([r for r in cap.records if "不可判" in r.getMessage()])
         assert n2 == 3, f"跨 60s 边界再计(不刷屏), 实得 {n2}"
     assert rj.read_obs(data_dir, rj.instance_key(HOST, PORT)) == seeded, "roster None => tick 整拍不动, obs 零写"
     assert rj.read_rewrites(data_dir, "job-1") == {}, "通道故障零改写"
@@ -3075,7 +3091,7 @@ def test_run_obs_tick_persists_changed_state_only(tmp_path, monkeypatch):
     assert rj.read_rewrites(data_dir, "job-1") == {}, "零改写(未进窗)"
 
 
-def test_run_obs_write_failure_throttled_warning_no_crash(tmp_path, monkeypatch, caplog):
+def test_run_obs_write_failure_throttled_warning_no_crash(tmp_path, monkeypatch):
     """obs 落盘失败(盘故障)=> 节流 warning 留痕不崩, 内存态继续跑(重启丢观测退 L2, 安全
     向): 每 poll 新面孔吸收都触发写尝试, 60s 内多拍只首拍一条; daemon 结论正常产出
     (timeout 收束), obs 文件保持种子原样(无一次覆盖)"""
@@ -3095,9 +3111,9 @@ def test_run_obs_write_failure_throttled_warning_no_crash(tmp_path, monkeypatch,
     monkeypatch.setattr(rd, "_qb_processes", _roster)
     monkeypatch.setattr(rd, "_listening_map", lambda *a, **k: {100: frozenset({PORT})})
     monkeypatch.setattr(rj, "write_obs", lambda *a, **k: False)  # 盘故障: 恒失败
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=50.0) == "timeout", "写失败不崩, daemon 照常收束"
-        n = len([r for r in caplog.records if "落盘失败" in r.message])
+        n = len([r for r in cap.records if "落盘失败" in r.getMessage()])
         assert n == 1, f"60s 内多拍写失败只首拍一条, 实得 {n}"
     assert rj.read_obs(data_dir, rj.instance_key(HOST, PORT)) == seeded, "写恒失败: 种子原样, 无一次覆盖"
 
@@ -3289,7 +3305,7 @@ def test_observation_unclassified_faces_classification_table():
     assert obs.unclassified_faces({}) == [], "名册空 => 无未分类面"
 
 
-def test_run_observe_channel_warnings_throttled_per_class(tmp_path, monkeypatch, caplog):
+def test_run_observe_channel_warnings_throttled_per_class(tmp_path, monkeypatch):
     """[持续故障节流/通道格式漂移+名册通道故障] 通道函数经接线面节流 sink 告警(T3 评审 A1,
     §03.1 通道纪律「每(实例, 类)1 条/60s」): netstat 空输出零 LISTENING 解析成功(格式漂移
     => obs_listen 类)+ PowerShell 名册缺健康标记(obs_roster 类)+ 接线点处置留痕(listen
@@ -3307,18 +3323,19 @@ def test_run_observe_channel_warnings_throttled_per_class(tmp_path, monkeypatch,
     monkeypatch.setattr(rd.os, "name", "nt")  # 钉 Windows 分派: 双通道都走子进程桩(平台无关)
     _stub_stdout(monkeypatch, "")  # 双通道故障: netstat 空输出(格式漂移)+ PS 缺健康标记
     tags = ("格式漂移", "缺健康标记", "本拍不可判", "未决面本拍不 settle")
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=50.0) == "timeout", "L2 现状收束(通道故障不进窗)"
-        counts = {tag: len([r for r in caplog.records if tag in r.message]) for tag in tags}
+        counts = {tag: len([r for r in cap.records if tag in r.getMessage()]) for tag in tags}
         assert counts == {"格式漂移": 1, "缺健康标记": 1, "本拍不可判": 1, "未决面本拍不 settle": 1}, counts
-    caplog.clear()
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=140.0) == "timeout"
-        counts = {tag: len([r for r in caplog.records if tag in r.message]) for tag in tags}
+        counts = {tag: len([r for r in cap.records if tag in r.getMessage()]) for tag in tags}
         assert counts == {"格式漂移": 3, "缺健康标记": 3, "本拍不可判": 3, "未决面本拍不 settle": 3}, counts
 
 
-def test_run_observe_owner_warning_throttled(tmp_path, monkeypatch, caplog):
+def test_run_observe_owner_warning_throttled(tmp_path, monkeypatch):
     """[持续故障节流/占用者告警] 端口可达 + LISTENING 归属唯一 + 占用者非名册 qB =>
     _observe_owner 的占用者告警(非 qB 服务占端口不记录 owner)每 poll 触发, 经 sink
     obs_owner 类节流: 60s 只首拍一条, 跨 60s 边界的窗口期再计一条; 占用者永不建档
@@ -3333,14 +3350,15 @@ def test_run_observe_owner_warning_throttled(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(rd, "_qb_process_names", lambda: ("qbittorrent.exe", ))
     monkeypatch.setattr(rd, "_listening_map", lambda *a, **k: {7777: frozenset({PORT})})  # 非 qB 占用者绑我们端口
     monkeypatch.setattr(rd, "_qb_processes", lambda *a, **k: {100: _ident(100.0)})  # 名册只有无关 qB 实例
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=50.0) == "timeout"
-        n1 = len([r for r in caplog.records if "非全机 qB 名册成员" in r.message])
+        n1 = len([r for r in cap.records if "非全机 qB 名册成员" in r.getMessage()])
         assert n1 == 1, f"占用者告警 60s 内只首拍一条, 实得 {n1}"
-    caplog.clear()
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=140.0) == "timeout"
-        n2 = len([r for r in caplog.records if "非全机 qB 名册成员" in r.message])
+        n2 = len([r for r in cap.records if "非全机 qB 名册成员" in r.getMessage()])
         assert n2 == 3, f"跨 60s 边界再计, 实得 {n2}"
     st = rj.read_obs(data_dir, rj.instance_key(HOST, PORT))
     assert st["owner"] is None, "占用者永不建档"
@@ -3348,7 +3366,7 @@ def test_run_observe_owner_warning_throttled(tmp_path, monkeypatch, caplog):
         "无关 qB 面 settle 吸收照常"
 
 
-def test_run_owner_attribution_and_occupier_warnings_independent_throttled(tmp_path, monkeypatch, caplog):
+def test_run_owner_attribution_and_occupier_warnings_independent_throttled(tmp_path, monkeypatch):
     """[持续故障节流/归属与占用者分键] 归属层告警(端口可达 + LISTENING 映射无我们端口 =>
     「未归属成功」)走 obs_listen 类、占用者告警(归属唯一 + 占用者非名册 qB)走 obs_owner
     类 —— 两类 sink 分键后各自 60s 节流互不顶掉(评审轮 2 N1: 交替故障形态下旧共键实现
@@ -3372,21 +3390,22 @@ def test_run_owner_attribution_and_occupier_warnings_independent_throttled(tmp_p
         return {300: frozenset({8081})}  # 归属失败形态: 映射无我们端口 => 「未归属成功」告警
 
     monkeypatch.setattr(rd, "_listening_map", _lmap)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=50.0) == "timeout"
-        occ = len([r for r in caplog.records if "非全机 qB 名册成员" in r.message])
-        att = len([r for r in caplog.records if "未归属成功" in r.message])
+        occ = len([r for r in cap.records if "非全机 qB 名册成员" in r.getMessage()])
+        att = len([r for r in cap.records if "未归属成功" in r.getMessage()])
         assert occ == 1 and att == 1, f"两类分键: 60s 窗内各自首拍一条互不顶掉, occ={occ} att={att}"
-    caplog.clear()
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=140.0) == "timeout"
-        occ = len([r for r in caplog.records if "非全机 qB 名册成员" in r.message])
-        att = len([r for r in caplog.records if "未归属成功" in r.message])
+        occ = len([r for r in cap.records if "非全机 qB 名册成员" in r.getMessage()])
+        att = len([r for r in cap.records if "未归属成功" in r.getMessage()])
         assert occ == 3 and att == 3, f"跨 60s 边界再计(每类独立 60s 节流), occ={occ} att={att}"
     assert rj.read_obs(data_dir, rj.instance_key(HOST, PORT))["owner"] is None, "占用者/归属失败都永不建档"
 
 
-def test_run_l1_reverify_channel_failure_throttled(tmp_path, monkeypatch, caplog):
+def test_run_l1_reverify_channel_failure_throttled(tmp_path, monkeypatch):
     """[复验拍通道故障节流] L1 窗内复验(_l1_window_open)现读名册通道故障: 通道告警经
     warn sink 节流(复用 obs_roster 类 —— 与主循环读同一条 qB 名册通道, 同根因不刷屏)、
     verdict None 处置留痕走独立 reverify 键(复验不过 = qb_back 中止本轮, 处置事件不被
@@ -3413,16 +3432,17 @@ def test_run_l1_reverify_channel_failure_throttled(tmp_path, monkeypatch, caplog
         raise OSError(10061, "refused")
 
     monkeypatch.setattr(rd.socket, "create_connection", _connect)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=50.0) == "timeout", "复验不过 => qb_back, 无窗可再进"
-        ch = len([r for r in caplog.records if "枚举通道异常" in r.message])
-        rv = len([r for r in caplog.records if "复验" in r.message])
+        ch = len([r for r in cap.records if "枚举通道异常" in r.getMessage()])
+        rv = len([r for r in cap.records if "复验" in r.getMessage()])
         assert ch == 1 and rv == 1, f"60s 窗内多拍复验只首拍各一条(通道/处置分键), ch={ch} rv={rv}"
-    caplog.clear()
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    cap.records.clear()
+    cap.messages.clear()
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=140.0) == "timeout"
-        ch = len([r for r in caplog.records if "枚举通道异常" in r.message])
-        rv = len([r for r in caplog.records if "复验" in r.message])
+        ch = len([r for r in cap.records if "枚举通道异常" in r.getMessage()])
+        rv = len([r for r in cap.records if "复验" in r.getMessage()])
         assert ch == 3 and rv == 3, f"跨 60s 边界再计(两类独立节流), ch={ch} rv={rv}"
     assert rj.read_rewrites(data_dir, "job-1") == {}, "复验中止零改写(通道故障不冒充通过)"
 
@@ -3829,7 +3849,7 @@ def test_scenario_obs_reload_across_restart_rewrites_from_dead_evidence(tmp_path
     assert rec_ts and min(rec_ts) - tick_log[0][0] < rd.NEW_FACE_SETTLE, "第二世首拍即进窗(无 30s 等待)"
 
 
-def test_scenario_channel_outage_falls_to_l2_then_l1_on_recovery(tmp_path, monkeypatch, caplog):
+def test_scenario_channel_outage_falls_to_l2_then_l1_on_recovery(tmp_path, monkeypatch):
     """通道失败退 L2(计划 26-11-10-0318 §03.1 通道纪律 + §07 R5 等价面, 黄金法则 2 保守
     退化): L1 观测通道(名册枚举)持续故障 => 全程退 L2 现状判据(30s 稳定期), warning
     节流留痕, 行为与接线前等价; 恢复后回到 L1。同一 data_dir 连续两世:
@@ -3855,22 +3875,23 @@ def test_scenario_channel_outage_falls_to_l2_then_l1_on_recovery(tmp_path, monke
             }
         }
     )
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=30.0, max_wait=25.0) == "timeout", "通道故障: 30s 稳定期内不进窗(L2 现状)"
-        n = len([r for r in caplog.records if "退 L2 全机口径" in r.message])
+        n = len([r for r in cap.records if "退 L2 全机口径" in r.getMessage()])
         assert n == 1, f"节流留痕 60s 一条, 实得 {n}"
     assert rj.read_rewrites(data_dir, "job-1") == {}, "零改写(通道故障不冒充通过, 等价面)"
     assert rj.read_obs(data_dir, rj.instance_key(HOST, PORT)) == seeded, "roster None => tick 整拍不动, obs 种子原样"
-    caplog.clear()  # 第一世留痕不漏进第二世断言
+    cap.records.clear()
+    cap.messages.clear()  # 第一世留痕不漏进第二世断言
     # 第二世: 通道恢复(健康零观测)=> 回 L1
     _stub_world(monkeypatch, {"phases": {"p0": {"roster": {}, "lmap": {}, "up": False, "names": ("explorer.exe", )}}})
     rec_ts = []
     _capture_record_ts(monkeypatch, rec_ts)
     tick_log = []
     _spy_obs_tick(monkeypatch, tick_log)
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         assert _run(data_dir, stable=1000.0, max_wait=200.0) == "idle"
-        assert not [r for r in caplog.records if "退 L2 全机口径" in r.message], "通道恢复零退 L2 留痕"
+        assert not [r for r in cap.records if "退 L2 全机口径" in r.getMessage()], "通道恢复零退 L2 留痕"
     assert rj.read_rewrites(data_dir, "job-1")[h1]["status"] == "rewritten", "恢复后回到 L1 立即改写"
     assert rec_ts and min(rec_ts) - tick_log[0][0] < rd.NEW_FACE_SETTLE, "恢复后无稳定期(L1 强证据)"
 
@@ -3914,15 +3935,15 @@ def test_owner_dead_identity_incomplete_conservative_false():
     assert obs._owner_dead(roster) is False
 
 
-def test_l1_window_open_roster_channel_down_silent_false(monkeypatch, caplog):
+def test_l1_window_open_roster_channel_down_silent_false(monkeypatch):
     """复验名册通道不可判: 非节流形态(sink None)静默返回 False, 零告警不冒充通过"""
     monkeypatch.setattr(rd, "_qb_processes", lambda **kw: None)
     obs = rd._Observation(HOST, PORT)
     obs.owner = {"pid": 1, "ct": 100.0}
-    with caplog.at_level(logging.DEBUG, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.DEBUG) as cap:
         verdict = rd._l1_window_open(HOST, PORT, obs)
     assert verdict is False
-    assert caplog.records == [], "sink None: 静默不告警"
+    assert cap.records == [], "sink None: 静默不告警"
 
 
 def test_rewrite_member_roots_dedup_blank_and_case_variants(tmp_path, monkeypatch):
@@ -3945,7 +3966,7 @@ def test_rewrite_member_roots_dedup_blank_and_case_variants(tmp_path, monkeypatc
     assert calls == ["R:/a"], f"四变体折叠单根: {calls}"
 
 
-def test_process_window_missing_fastresume_warns_member_gone(tmp_path, monkeypatch, caplog):
+def test_process_window_missing_fastresume_warns_member_gone(tmp_path, monkeypatch):
     """窗口改写: 成员 fastresume 缺失 -> member_gone 收口且 WARNING 落日志(不失败不重试)"""
     data_dir = str(tmp_path / "data")
     os.makedirs(os.path.join(data_dir, "relocate"), exist_ok=True)
@@ -3973,7 +3994,7 @@ def test_process_window_missing_fastresume_warns_member_gone(tmp_path, monkeypat
     assert owner.claim(1000.0, max_age=60.0) == "claimed"
     monkeypatch.setattr(rd, "_window_open", lambda *a, **k: True)  # L2 窗保持开
     times = iter(float(1000.0 + i) for i in range(64))
-    with caplog.at_level(logging.WARNING, logger=LOG_RD):
+    with capture_logs(LOG_RD, level=logging.WARNING) as cap:
         ret = rd._process_window(
             data_dir,
             jobs,
@@ -3989,7 +4010,7 @@ def test_process_window_missing_fastresume_warns_member_gone(tmp_path, monkeypat
     assert ret == "settled", "缺失成员按 member_gone 收口出账"
     assert rj.read_rewrites(data_dir, "j1")["0" * 40]["status"] == rj.REWRITE_MEMBER_GONE
     # R4 留痕: member_gone 收口伴随 WARNING(recycle_daemon.py 窗口段文案钉扎)
-    assert any("fastresume 已缺失" in r.message for r in caplog.records), caplog.text
+    assert any("fastresume 已缺失" in r.getMessage() for r in cap.records), cap.text
 
 
 # ---------------------------------------------------------------------------

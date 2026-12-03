@@ -219,51 +219,51 @@ def test_counter_match_releases(tmp_path, monkeypatch):
     assert data.wave.lanes["B"].count_claim == 5
 
 
-def test_counter_mismatch_freezes_batch(tmp_path, monkeypatch, caplog):
+def test_counter_mismatch_freezes_batch(tmp_path, monkeypatch):
     """T2 不对平冻结: 全深度档 claim≠rows → depth_broken 整波不签发; 连续 3 波 ERROR 升级;
     对平自愈 + streak 清零。不变量: 命中登记 / 管束 / 复用窗照常(门只拦批量「未列出」签发)。"""
-    caplog.set_level(logging.WARNING, logger="auto_qb.hr.service")
-    clock = FakeClock()
-    claims = counter_adapter(monkeypatch, {"B": 50})
-    blob11, h11 = mk_blob("EXAMPLE 11")
-    pages = {
-        url_of("A"): myhr_page([row(11, "EXAMPLE 11")]),  # 命中行(A 档, 全深度)
-        url_of("B"): myhr_page(five_expired_rows(20)),  # 2. 停翻全深度, 实抓 5 行 vs 声明 50
-        url_of("C"): myhr_page([]),
-    }
-    fetcher = FakeFetcher(pages=pages, blobs={11: blob11})
-    service = make_service(tmp_path, fetcher, clock=clock)
-    anchors = {
-        "h1": anchor_for("h1", completion_on=T_DONE_NEW),
-        h11: anchor_for("EXAMPLE 11", completion_on=T_DONE_NEW)
-    }
-    result = run_wave(service, anchors)
-    data, _ = service.store(SITE).read_unlocked()
-    # 冻结: h1 不签发(无计数基线会签), releases_enabled False, streak=1, WARNING 告警
-    assert "h1" not in data.verified and result.releases_signed == 0
-    assert data.wave.releases_enabled is False
-    assert data.wave.lanes["B"].count_claim == 50 and data.wave.lanes["B"].count_match is False
-    assert data.wave.lanes["B"].count_mismatch_streak == 1
-    assert "计数对不平" in caplog.text
-    # 不变量: 命中登记照常(行 11 与本地种子对上) + 复用窗照常(有效波)
-    assert any(e.tid == 11 and e.infohash_v1 == h11 for e in data.index.values())
-    assert data.expires_at > 0
-    # 连续 3 波 → ERROR 升级(只提示人, 行为仍是「不签发」)
-    clock.advance(13 * 3600)
-    run_wave(service, anchors)
-    clock.advance(13 * 3600)
-    run_wave(service, anchors)
-    data, _ = service.store(SITE).read_unlocked()
-    assert data.wave.lanes["B"].count_mismatch_streak == 3
-    assert "已连续 3 波" in caplog.text
-    assert "h1" not in data.verified
-    # 下一波对平 → 自愈签发 + streak 清零
-    claims["B"] = 5
-    clock.advance(13 * 3600)
-    result = run_wave(service, anchors)
-    data, _ = service.store(SITE).read_unlocked()
-    assert "h1" in data.verified and result.releases_signed >= 1
-    assert data.wave.lanes["B"].count_mismatch_streak == 0
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        claims = counter_adapter(monkeypatch, {"B": 50})
+        blob11, h11 = mk_blob("EXAMPLE 11")
+        pages = {
+            url_of("A"): myhr_page([row(11, "EXAMPLE 11")]),  # 命中行(A 档, 全深度)
+            url_of("B"): myhr_page(five_expired_rows(20)),  # 2. 停翻全深度, 实抓 5 行 vs 声明 50
+            url_of("C"): myhr_page([]),
+        }
+        fetcher = FakeFetcher(pages=pages, blobs={11: blob11})
+        service = make_service(tmp_path, fetcher, clock=clock)
+        anchors = {
+            "h1": anchor_for("h1", completion_on=T_DONE_NEW),
+            h11: anchor_for("EXAMPLE 11", completion_on=T_DONE_NEW)
+        }
+        result = run_wave(service, anchors)
+        data, _ = service.store(SITE).read_unlocked()
+        # 冻结: h1 不签发(无计数基线会签), releases_enabled False, streak=1, WARNING 告警
+        assert "h1" not in data.verified and result.releases_signed == 0
+        assert data.wave.releases_enabled is False
+        assert data.wave.lanes["B"].count_claim == 50 and data.wave.lanes["B"].count_match is False
+        assert data.wave.lanes["B"].count_mismatch_streak == 1
+        assert "计数对不平" in cap.text
+        # 不变量: 命中登记照常(行 11 与本地种子对上) + 复用窗照常(有效波)
+        assert any(e.tid == 11 and e.infohash_v1 == h11 for e in data.index.values())
+        assert data.expires_at > 0
+        # 连续 3 波 → ERROR 升级(只提示人, 行为仍是「不签发」)
+        clock.advance(13 * 3600)
+        run_wave(service, anchors)
+        clock.advance(13 * 3600)
+        run_wave(service, anchors)
+        data, _ = service.store(SITE).read_unlocked()
+        assert data.wave.lanes["B"].count_mismatch_streak == 3
+        assert "已连续 3 波" in cap.text
+        assert "h1" not in data.verified
+        # 下一波对平 → 自愈签发 + streak 清零
+        claims["B"] = 5
+        clock.advance(13 * 3600)
+        result = run_wave(service, anchors)
+        data, _ = service.store(SITE).read_unlocked()
+        assert "h1" in data.verified and result.releases_signed >= 1
+        assert data.wave.lanes["B"].count_mismatch_streak == 0
 
 
 def test_counter_absent_degrades_to_legacy(tmp_path):
@@ -288,54 +288,54 @@ def test_counter_absent_degrades_to_legacy(tmp_path):
     assert st2.count_claim == 7 and st2.count_match is False and st2.count_mismatch_streak == 2
 
 
-def test_counter_zero_claims_self_attest_empty(tmp_path, monkeypatch, caplog):
+def test_counter_zero_claims_self_attest_empty(tmp_path, monkeypatch):
     """T4 计数零自证空: 三档 claim=0 ∧ rows=0 → 视同人工确认戳, 签发放行;
     zero_listing 软提示不出现, 无需 --hr-confirm-empty。"""
-    caplog.set_level(logging.WARNING, logger="auto_qb.hr.service")
-    clock = FakeClock()
-    counter_adapter(monkeypatch, {"A": 0, "B": 0, "C": 0})
-    fetcher = FakeFetcher(pages={url_of(l): EMPTY_TABLE_PAGE for l in "ABC"})
-    service = make_service(tmp_path, fetcher, clock=clock)
-    anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
-    result = run_wave(service, anchors)
-    data, _ = service.store(SITE).read_unlocked()
-    assert "h1" in data.verified and data.wave.releases_enabled is True
-    assert "清单为 0" not in result.reason and "零行" not in result.reason
-    assert result.alerted is False  # 计数自证空集 = 已确认, 不告警
-    assert "若确认账号的 HR 清单确实为空" not in caplog.text
-    # M3 展示口径对齐(计划 26-09-29-2036 §2.5): 计数自证空集的站点不再标「零行未确认」/「需人工对账」
-    snap = build_site_statuses(service, clock.now())[0]
-    assert snap.count_attested_empty is True and snap.empty_confirmed is False
-    assert snap.blocking == ""
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        counter_adapter(monkeypatch, {"A": 0, "B": 0, "C": 0})
+        fetcher = FakeFetcher(pages={url_of(l): EMPTY_TABLE_PAGE for l in "ABC"})
+        service = make_service(tmp_path, fetcher, clock=clock)
+        anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
+        result = run_wave(service, anchors)
+        data, _ = service.store(SITE).read_unlocked()
+        assert "h1" in data.verified and data.wave.releases_enabled is True
+        assert "清单为 0" not in result.reason and "零行" not in result.reason
+        assert result.alerted is False  # 计数自证空集 = 已确认, 不告警
+        assert "若确认账号的 HR 清单确实为空" not in cap.text
+        # M3 展示口径对齐(计划 26-09-29-2036 §2.5): 计数自证空集的站点不再标「零行未确认」/「需人工对账」
+        snap = build_site_statuses(service, clock.now())[0]
+        assert snap.count_attested_empty is True and snap.empty_confirmed is False
+        assert snap.blocking == ""
 
 
-def test_counter_truncation_gap_informational(tmp_path, monkeypatch, caplog):
+def test_counter_truncation_gap_informational(tmp_path, monkeypatch):
     """T6 截断差值信息性: 预算截断(非全深度) rows<claim → 不告警不冻结; notes 记差值;
     REASON_BUDGET 语义不变(与解析问题分层)。"""
-    caplog.set_level(logging.WARNING, logger="auto_qb.hr.service")
-    clock = FakeClock()
-    counter_adapter(monkeypatch, {"A": 30, "B": 30, "C": 30})
-    pages = {
-        url_of("A", 1):
-            myhr_page([row(11, "EXAMPLE 11")], has_next=True),
-        url_of("B", 1):
-            myhr_page(five_expired_rows(20)[:1], has_next=True),
-        url_of("C", 1):
-            myhr_page([row(31, "OTHER 31", done=DONE_OLD, remain="0天00:00:00", need="0:00:00")], has_next=True),
-    }
-    fetcher = FakeFetcher(pages=pages, blobs={11: torrent_blob(name="EXAMPLE 11")})
-    gconf = global_conf(max_pages_per_wave=3)
-    service = make_service(tmp_path, fetcher, gconf=gconf, clock=clock)
-    anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
-    result = run_wave(service, anchors)
-    data, _ = service.store(SITE).read_unlocked()
-    assert all(st.ok and not st.full_depth for st in data.wave.lanes.values())  # 各 1 页截断
-    # 不告警不冻结: counter 门开着(签发没发生是位置覆盖不够, 与计数无关)
-    assert "计数对不平" not in caplog.text
-    assert data.wave.releases_enabled is True
-    # 差值写进 notes(走查报告与 WebUI 直接可见缺口)
-    assert "实抓 1/声明 30, 差 29 行" in result.reason
-    assert result.reason_kind == REASON_BUDGET  # 截断波归 budget, 不误报 parse
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        counter_adapter(monkeypatch, {"A": 30, "B": 30, "C": 30})
+        pages = {
+            url_of("A", 1):
+                myhr_page([row(11, "EXAMPLE 11")], has_next=True),
+            url_of("B", 1):
+                myhr_page(five_expired_rows(20)[:1], has_next=True),
+            url_of("C", 1):
+                myhr_page([row(31, "OTHER 31", done=DONE_OLD, remain="0天00:00:00", need="0:00:00")], has_next=True),
+        }
+        fetcher = FakeFetcher(pages=pages, blobs={11: torrent_blob(name="EXAMPLE 11")})
+        gconf = global_conf(max_pages_per_wave=3)
+        service = make_service(tmp_path, fetcher, gconf=gconf, clock=clock)
+        anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
+        result = run_wave(service, anchors)
+        data, _ = service.store(SITE).read_unlocked()
+        assert all(st.ok and not st.full_depth for st in data.wave.lanes.values())  # 各 1 页截断
+        # 不告警不冻结: counter 门开着(签发没发生是位置覆盖不够, 与计数无关)
+        assert "计数对不平" not in cap.text
+        assert data.wave.releases_enabled is True
+        # 差值写进 notes(走查报告与 WebUI 直接可见缺口)
+        assert "实抓 1/声明 30, 差 29 行" in result.reason
+        assert result.reason_kind == REASON_BUDGET  # 截断波归 budget, 不误报 parse
 
 
 def test_persist_false_reports_readonly_mode(tmp_path):
@@ -409,22 +409,22 @@ def test_stop_condition_no_condition_reports_not_full(tmp_path):
     assert service._stop_condition("A", _Parsed([_live(1)]), wave, {}, {}) == (False, False, "")
 
 
-def test_finish_wave_counter_mismatch_error_level_and_text(tmp_path, monkeypatch, caplog):
+def test_finish_wave_counter_mismatch_error_level_and_text(tmp_path, monkeypatch):
     """计数对不平 ERROR 升级: 连续 3 波恰一条 ERROR, 且逐参文案(站点/档位/实抓/声明/波数)完整"""
-    caplog.set_level(logging.WARNING, logger="auto_qb.hr.service")
-    clock = FakeClock()
-    counter_adapter(monkeypatch, {"B": 50})
-    fetcher = FakeFetcher(pages=standard_pages(rows_b=five_expired_rows(20)))
-    service = make_service(tmp_path, fetcher, clock=clock)
-    anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
-    for _ in range(3):
-        run_wave(service, anchors)
-        clock.advance(13 * 3600)
-    errs = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR and "计数对不平" in r.getMessage()]
-    assert len(errs) == 1, errs
-    msg = errs[0]
-    assert "站点 example" in msg and "档位 B" in msg
-    assert "实抓 5 行" in msg and "站点声明 50 行" in msg and "(已连续 3 波)" in msg
+    with capture_logs("auto_qb.hr.service", level=logging.WARNING) as cap:
+        clock = FakeClock()
+        counter_adapter(monkeypatch, {"B": 50})
+        fetcher = FakeFetcher(pages=standard_pages(rows_b=five_expired_rows(20)))
+        service = make_service(tmp_path, fetcher, clock=clock)
+        anchors = {"h1": anchor_for("h1", completion_on=T_DONE_NEW)}
+        for _ in range(3):
+            run_wave(service, anchors)
+            clock.advance(13 * 3600)
+        errs = [r.getMessage() for r in cap.records if r.levelno == logging.ERROR and "计数对不平" in r.getMessage()]
+        assert len(errs) == 1, errs
+        msg = errs[0]
+        assert "站点 example" in msg and "档位 B" in msg
+        assert "实抓 5 行" in msg and "站点声明 50 行" in msg and "(已连续 3 波)" in msg
 
 
 def test_run_pages_counters_receive_page_html(tmp_path, monkeypatch):

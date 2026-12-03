@@ -56,5 +56,10 @@ events:
   step: ''
   from: ''
   to: 'S1 残留 VIEW_ARRAYS 陈旧注释订正: 辅种页回 groups+singles+torrents / 追剧页回 shows+groups+singles+torrents / 种子页只回 torrents, 与 views_common.py 权威对齐; 定向两文件验收全绿; 随本专题入库'
+- time: 2026-12-03 14:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2a log-capture 迁移: QbManager/core 与 HR 18 个测试文件 caplog -> capture_logs, 定向 730 passed'
 hold: ''
-checksum: d8ff699b3dba7aae0c59644f8c7d5a98b041376497ce7b74c8d4c796921ceb8e
+checksum: b574ed4558d4004e7cede765cecd5038d09b8df98e5938c381417d4f82895a08
