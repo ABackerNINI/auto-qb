@@ -65,5 +65,10 @@ events:
   step: ''
   from: ''
   to: '实施闭环: 490 件改名+797 处元数据补分+全库引用替换完成, 5 轮评审 blocker 0, Review trailer 已写, ship.commit 已推送 2d41e30019fed440d7f6a8e59587ad81ab196a3f 到 develop; 本轮补录最终收尾事件, 记账闭环'
+- time: 2026-12-03 12:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'kb.nav 台账戳精度回归修复: gen_doc_map._date_stamp 截日期口径删除, plans/reports 399 件恢复 HHMM; 新增守阵 test_nav_stamp_keeps_minute_precision 红验复现后转绿; kb.check/kb.docmap/test.full 全绿(见 kb.baseline); 随本专题入库'
 hold: ''
-checksum: a2fcb35172c9b25860ef0ea903b15ddb05f2a6492a287ae748bde0eb0a9121a5
+checksum: f0c7a8225a0240c647a2598840fa0939bd74a511cfb39213ef4f5fc5eda9d7b4

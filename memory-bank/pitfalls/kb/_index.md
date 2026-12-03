@@ -13,4 +13,4 @@
 | 卷 | 主题范围 | 条数 |
 |---|---|---|
 | [1](_index-1.md) | `artifact-secret-write-guard.md` … `refs-rename.md` | 18 |
-| [2](_index-2.md) | `request-boundary.md` … `wrap-did-test-numbers.md` | 17 |
+| [2](_index-2.md) | `request-boundary.md` … `wrap-did-test-numbers.md` | 18 |

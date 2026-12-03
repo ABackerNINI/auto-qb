@@ -111,13 +111,6 @@ def _task_stamp(name: str, updated: str) -> str:
     return d.group(1) if d else updated
 
 
-def _date_stamp(stamp: str) -> str:
-    """展示戳截到日期精度 (2026-09-28 口径, 见 pitfalls/kb/cap-counting.md「两个出口」处置 1):
-    与任务档案行本就一致; 时分仍留在链接指向的文件名里, 零信息损失。
-    只在确为 `NN-NN-NN-NNNN` 形态时截断, 异常格式原样保留。"""
-    return stamp[:8] if re.fullmatch(r"\d{2}-\d{2}-\d{2}-\d{4}", stamp or "") else stamp
-
-
 def _refs_of(path: Path) -> list[str]:
     """声明引用 (仓库根相对路径列表): HTML 读 `doc-refs` meta, md 读 `**Refs:**`,
     task YAML 读 `plan` + `issues` (schema 单点 `task_yaml.refs_of`)。"""
@@ -146,7 +139,9 @@ def collect(mb: Path, problems: list[str] | None = None) -> list[dict]:
                     "form": form,
                     "topic": meta.get("doc-topic", ""),
                     "status": meta.get("doc-status", ""),
-                    "stamp": _date_stamp(meta.get("doc-added", "")) or _stamp_of(path.name),
+                    # 26-12-03 时间戳统一到分: 这里曾截成 YY-MM-DD, 导致 kb.nav 的 plans/reports
+                    # 399 件仍只显示日期; doc-added 本已到分, 原样透传 (旧 09-28 展示口径作废)。
+                    "stamp": meta.get("doc-added", "") or _stamp_of(path.name),
                     "title": html.unescape(title.group(1)).strip() if title else path.stem,
                     "link": f"{kind}/{path.name}",
                     "refs": split_refs(meta.get("doc-refs", "")),

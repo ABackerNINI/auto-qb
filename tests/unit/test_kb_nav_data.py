@@ -50,6 +50,7 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_collect_nav_stamp_from_data_not_clock: stamp == 桩数据 doc-updated 最大值, 与当前时钟无关
 - test_collect_nav_stale_hint_respects_frozen_forms: doc-age-days / doc-stale 只提示不拦截; plan/report 冻结不审, 其余按 90 天 (2026-11-05 计划 §07 P4)
 - test_doc_map_collect_keys_unchanged: gen_doc_map.collect() 输出键集合不变 (enrich 不动本体)
+- test_nav_stamp_keeps_minute_precision: 台账戳保留到分 (26-12-03 统一口径); plans/reports 的 doc-added 不再被 _date_stamp 截成 YY-MM-DD, collect 与 nav 两层同时钉住
 - test_titles_and_meta_unescaped_in_data_layer: HTML 源里的实体 (issue-title / issue-summary / <title>) 在数据层反转义, 前端 esc 只转义一次 (否则 nav 显示 "-&gt;", 2026-10-31 用户报)
 - test_repo_deny_reads_project_config: [nav] repo_deny 读配置即生效, 显式列表整体替换通用默认 (批9b 外置)
 - test_repo_deny_fallback_generic_and_hint: 删配置回落通用默认 (.git/.env, 零项目词) + 必打提示行一次
@@ -278,6 +279,24 @@ def test_doc_map_collect_keys_unchanged(tmp_path: Path) -> None:
     expected = {"form", "topic", "status", "stamp", "title", "link", "refs"}
     for item in gen_doc_map.collect(mb):
         assert set(item) == expected, f"collect() 本体键集合变了: {sorted(item)}"
+
+
+def test_nav_stamp_keeps_minute_precision(tmp_path: Path) -> None:
+    """台账戳保留到分 (26-12-03 统一口径): gen_doc_map._date_stamp 曾把 plans/reports 的
+    doc-added 截成 YY-MM-DD, 迁移后 399 件仍只显示日期; collect 与 nav 两层同时钉住,
+    防「只改一层」的假绿。"""
+    mb = _stub_mb(tmp_path)
+    expected = {
+        "plans/p1.html": "26-10-01-1000",
+        "reports/r1.html": "26-10-02-0900",
+        "reports/r2.html": "26-09-30-1111",
+    }
+    raw = {i["link"]: i for i in gen_doc_map.collect(mb)}
+    nav = {i["link"]: i for i in nav_data.collect_nav(mb)["items"]}
+    for link, stamp in expected.items():
+        assert raw[link]["stamp"] == stamp, f"collect 本体截了精度: {link} → {raw[link]['stamp']}"
+        assert nav[link]["stamp"] == stamp, f"nav 层截了精度: {link} → {nav[link]['stamp']}"
+    assert all(len(i["stamp"]) == 13 for i in nav.values()), "全部台账戳必须到分"
 
 
 def test_repo_deny_reads_project_config(tmp_path: Path, monkeypatch) -> None:
