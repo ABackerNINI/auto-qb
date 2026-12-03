@@ -51,8 +51,8 @@
 - **判别**: 四次同一形状 —— ①**状态栏速度**对 `groups` 求和(issue 26-09-20-1646)②**追剧页成员索引**(BUG-8)
   ③**筛选器选项**(标签/分类/站点/路径 + H&R)一律遍历 `groups` ⇒ 种子页四个弹层恒空、只剩"暂无数据"
   (H&R 是固定两档, 表现为 0/0, **更隐蔽**)④**添加种子三候选「最近使用」排序**(2026-10-09)直读
-  `state.torrents` ⇒ 默认辅种页(`VIEW_ARRAYS["group"]` 只回 groups + singles)拿到**空表**, 排序
-  **静默退化**成纯字母序(不报错、不白屏, 只是"排序没生效")。
+  `state.torrents` ⇒ 默认辅种页曾因 `VIEW_ARRAYS["group"]` 只回 groups + singles 拿到**空表**, 排序
+  **静默退化**成纯字母序(不报错、不白屏, 只是"排序没生效"); 现行 group/show 两键已连带 torrents, 由参数化守阵钉住。
 - **处置**: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
 
 ### "真值到达" ≠ "值覆盖结束"
