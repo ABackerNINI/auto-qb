@@ -2,13 +2,23 @@ topic: webui-p1-fix-behavior-tests
 plan: ''
 issues:
 - memory-bank/issues/26-12-03-0235-test-webui-p1-fix-behavior-tests.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-03 02:54
-events: []
+  state: done
+  evidence: 新增三条静态守阵(关闭钮可访问名 / danger 框默认焦点落取消 / recheck 在途反馈与三路收口), 逐条回退目标行为均判红, 定向与全量全绿(见 kb.baseline)
+  updated: 2026-12-03 12:31
+events:
+- time: 2026-12-03 12:31
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-03 12:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补齐 WEB UI P1 改案 S2/S3 三处新增行为的静态守阵并逐条红验, 全量全绿(见 kb.baseline), 关联 issue 翻 Done
 hold: ''
-checksum: 1f8a6aeb6492fa2870e73853629c86a7fb00613c37c728de8b3dd7967f66a9e3
+checksum: 71830dd768705a4105be2f1341c8a0319c4c3bebf65e967a00c1b6201e774b5c
