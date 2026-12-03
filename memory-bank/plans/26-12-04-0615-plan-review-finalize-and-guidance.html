@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>review 流程摩擦修复：finalize 原子收尾 + pack 前自查引导</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="review-finalize-and-guidance">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-04-0615">
+<meta name="doc-updated" content="26-12-04-0615">
+<meta name="doc-refs" content="memory-bank/plans/26-11-29-0639-plan-dev-review-handoff-mech.html, memory-bank/plans/26-11-29-0135-plan-dev-review-loop-relax.html, memory-bank/plans/26-12-03-0245-plan-code-review-flow-optimization.html, memory-bank/testing/review-integrity-retro.md, memory-bank/tasks/26-12-04-0615-review-finalize-and-guidance.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: review-finalize-and-guidance</div>
+<h1>review 流程摩擦修复：finalize 原子收尾 + pack 前自查引导</h1>
+<p class="lede">本篇只回答：WEB UI 治理 S4/S5 收口暴露的摩擦中，经用户四点定调与 grilling Q1–Q5 收敛后确定要做的两件事——(1) pack 前自查引导、(3) 原子收尾命令——落到什么位置、怎么验收。(2) 分档、(4) 提交/合并漏做经判定属编排问题，不落任何流程改动。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-04-0615 · <b>doc-updated</b> 26-12-04-0615 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> grilling 会话（26-12-04）：用户四点定调 + Q1–Q5 逐条推荐，结论见 §06；设计标尺见 §02
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景</b>：S4/S5 共六轮评审，四轮由基哈希漂移逼出补轮——触发点全是「评审开始后还在改可评面文件」（ASCII 符号修正、文档数字核对、口径回写）。另有 S4 r1 事后补 post、检 0/0 解释错误，S5 r3 自评自审两项高危（见 <a href="../testing/review-integrity-retro.md">评审诚信复盘</a>）。推送撞 gitee 401、漏合并 develop 均为绕开项目既定命令所致。</p>
+<p><b>目标（做到什么算成）</b>：</p>
+<ul>
+  <li><b>引导</b>：让编排者在 <code>review.pack</code> 之前跑净一切会改可评面的自查，从源头减少「评审中途改文件 → 基哈希判红 → 补轮」的摩擦；措辞明确告知这是设计使然的代价，不是 bug。</li>
+  <li><b>原子收尾</b>：新增 <code>review.finalize</code> 命令，把 <code>verify post → ingest → counts</code> 三个机械动作打包成一次调用，堵住此前「只有 pre 没 post、findings 没收」的台账断链；严格保持 D1 顺序，不复制任何逻辑。</li>
+</ul>
+<p><b>设计底线（不变量）</b>：</p>
+<ol>
+  <li>D1 顺序铁律 <code>post → ingest → verdict 到手才动手</code> 不动；提前 ingest 会改台账导致 post 控制面比对失败、该轮作废。</li>
+  <li>D7：<code>void</code> 由 verify 原子写，禁止主 agent 手改台账；findings 由 reviewer 直写 inbox，不开代抄通道。</li>
+  <li>一刀切必评、Review-Skip 退役、400 行容量一律不动（26-11-29-0135 D10）；复评扳机沿用 0135 已比例化的口径，本计划不动。</li>
+  <li>基哈希判红是故意的 fail-closed；「评审后又改可评面 → 重跑 pack 补轮」是设计好的出路，不是要修的 bug。</li>
+  <li>不动闸门判据、不动 <code>verdict</code>/<code>disposition</code> 语义；三个原子命令原样保留供单步排障。</li>
+  <li>SKILL.md 净字符数不超 cap 9200（现约 8058，余量 1142）；引导增量控制在 ~150 字符内。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点（原设计意图标尺）</h2>
+<p>动手前先读奠基计划与 skill 本体，四条关键事实决定了「哪些能改、哪些是编排问题」：</p>
+<ul>
+  <li><a href="26-11-29-0639-plan-dev-review-handoff-mech.html">26-11-29-0639</a> D1：findings 由 reviewer 直写 inbox、主 agent 零抄 JSON、不开代抄降级通道；D7：void 由 verify 原子写、禁止主 agent 手改台账。此次手写 inbox、手补 post、手改 void 全部违反——属编排失误，非流程缺陷。</li>
+  <li>同计划反模式 + SKILL.md 反模式节：顺序是 <code>post 先过 → 立刻 ingest → verdict 到手才动手</code>；原建议「ingest 提前到交件时」是错的，作废——提前 ingest 会让 post 的控制面比对失败。</li>
+  <li><a href="26-11-29-0135-plan-dev-review-loop-relax.html">26-11-29-0135</a> D10：成本优化只从「复评扳机比例化」拿，明确不恢复任何免评/轻量档。「分档快评」与既有裁决冲突——用户定的「不做分档」正确。</li>
+  <li>26-11-08-1240 + audit R1：一刀切必评是踩坑后的实证结论（豁免曾漏检一半），机械层是准确性保险不是仪式；基哈希判红是设计使然。</li>
+  <li><a href="26-12-03-0245-plan-code-review-flow-optimization.html">26-12-03-0245</a>：上一轮已把 SKILL.md 瘦到 8058、入册 cap 9200，本轮引导必须在此余量内落笔。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>四点定调逐条裁决</h3>
+<table>
+  <tr><th>用户定调</th><th>归类</th><th>本计划动作</th></tr>
+  <tr><td>一 基哈希漂移：做引导优化，不改流程</td><td>流程可优化</td><td>改文字引导：config.toml note + SKILL.md ③/反模式；不碰基哈希算法与判红规则</td></tr>
+  <tr><td>二 明确不做分档</td><td>编排问题</td><td>不改流程、不加分档、不改派遣协议；零代码/文档改动</td></tr>
+  <tr><td>三 原子收尾可以做</td><td>流程可优化</td><td>新增 <code>review.finalize</code> 命令 + 单测 + config.toml 收录 + SKILL.md 引导；严格在 D1 顺序框架内</td></tr>
+  <tr><td>四 提交/合并漏做</td><td>编排问题</td><td>不改流程、不改命令封装；零改动，收口纪律走 ship.commit 默认内联推送 + ship.push</td></tr>
+</table>
+<h3>主线一：pack 前自查引导（文字，不动判据）</h3>
+<ul>
+  <li><code>config.toml</code> 的 <code>review.pack</code> note 与 <code>review.dispatch</code> note 各补一句：pack 前应完成 ASCII 符号、数字核对、文档回写等一切会改可评面的自查；pack 之后改可评面必然触发基哈希判红与补轮，属设计使然的代价，不是 bug。</li>
+  <li>SKILL.md ③「评审包」段补一行同等提示（~100 字符），反模式节加一条「把自查/数字核对留到 pack 之后」。</li>
+  <li>不新建检查命令、不改基哈希口径、不改补轮机制。</li>
+</ul>
+<h3>主线二：review.finalize 原子命令（新增，复用不复制）</h3>
+<ul>
+  <li><b>落点</b>：<code>.commands/review/scripts/review_dispatch.py</code>。事实依据：<code>review_dispatch.py:61</code> 已单向 <code>from review_handoff import ...</code>，反向 import 会成环；post 在本模块（<code>cmd_verify</code>），ingest/counts 在 handoff，故 finalize 只能落在 dispatch 侧。</li>
+  <li><b>入参</b>：<code>--control-manifest</code>（外部锚，post 必填）+ 可选 <code>--batch</code> / <code>--root</code>。</li>
+  <li><b>内部按序编排</b>：<code>verify post</code> → <code>ingest</code> → <code>counts</code>。post 判红/STOP 即整链 abort，不 ingest、不 counts，不自行写台账；verify 判红时按 D7 由 verify 自己原子写 void。disp 裁决是 agent 判断面，留在链外。</li>
+  <li><b>复用</b>：调 <code>cmd_verify</code> / <code>review_handoff.cmd_ingest</code> / <code>cmd_counts</code>，不复制逻辑、不动三个原子命令；幂等：post 已 PASS 时 verify 自身幂等返回，重跑不判红。</li>
+  <li><b>输出</b>：透传 counts 的五值行，并标注「裁决前快照；disp 后须重跑 <code>review.findings.counts</code> 取最终五值写 trailer」。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>批</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><b>B1 立项</b></td><td>本 plan + 伴随 task YAML 由 <code>kb.new</code> 一次生成（四 refs 双向补链）</td><td>SLOT 清零；kb.index / kb.state --check 自洽</td></tr>
+  <tr><td><b>B2 finalize 命令</b></td><td>review_dispatch.py 新增 <code>finalize</code> 子命令与参数解析；按序编排 post→ingest→counts；复用现成 cmd 不复制逻辑；输出标注裁决前快照</td><td>post 判红整链止步且不写台账；D1 顺序严格；三个原子命令零改动</td></tr>
+  <tr><td><b>B3 单测</b></td><td>新建 <code>tests/unit/test_review_finalize.py</code>，monkeypatch 三步 cmd：post 红不 ingest/counts、调用顺序、ingest 红不 counts、幂等重跑、counts fail-closed 透传</td><td>红验能区分新旧实现（不是恒绿）；全绿</td></tr>
+  <tr><td><b>B4 引导落盘</b></td><td>config.toml 的 pack/dispatch note 补自查引导 + 收录 finalize 条目；SKILL.md ③ 一句 + 反模式一条 + ⑤ 收尾引导改指 finalize + ⑦ counts 裁决前快照标注同步</td><td>SKILL.md 净增 ~150 字符且不超 9200；措辞与 D1/反模式不矛盾</td></tr>
+  <tr><td><b>B5 验证</b></td><td>test.full + doc.caps / kb.check / doc.links；核字符数、工作树改动面；test_review_finalize 独立红验</td><td>机检全绿；改动面只含本计划登记文件</td></tr>
+  <tr><td><b>B6 收尾</b></td><td>照常走完整 code-review（pack → dispatch → reviewer → finalize 首验）→ 写 Review: trailer → ship.commit 默认内联推送 → 检查并合并 develop → ship.push → 档案回写</td><td>评审零 actionable；本地/远端 develop 一致；kb.state --check 自洽</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。Q1–Q5 已在 grilling 中逐条拍板并获用户「按推荐」采纳，结论见 §06；实施期间如出现新问题，另起拍板记录，不在本计划内静默扩面。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>D</th><th>问题</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>finalize 打包范围</td><td>打包 <code>post → ingest → counts</code> 三个机械动作，disp 留链外；post 判红即整链 abort 且不写台账</td><td>26-12-04</td></tr>
+  <tr><td>D2</td><td>finalize 落点文件</td><td>落在 <code>review_dispatch.py</code>（上层，已依赖 handoff），复用 <code>cmd_verify</code> + handoff 的 <code>cmd_ingest</code>/<code>cmd_counts</code>，不复制逻辑</td><td>26-12-04</td></tr>
+  <tr><td>D3</td><td>是否保留原子命令</td><td>保留原样，供单步排障；finalize 只是编排层，不替代它们</td><td>26-12-04</td></tr>
+  <tr><td>D4</td><td>引导写在哪</td><td>两处都写：详细引导进 <code>config.toml</code> note；SKILL.md ③ 一句 + 反模式一条（净增 ~150 字符，不触 cap）</td><td>26-12-04</td></tr>
+  <tr><td>D5</td><td>自指问题</td><td>本批改动照常走完整 code-review（pack → dispatch → reviewer → finalize），不设自指豁免；作为 finalize 首次实机验证</td><td>26-12-04</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>finalize 误改台账致 post 控制面判红</td><td>把 ingest 提前到 post 之前，或 finalize 自行写台账</td><td>严格 post→ingest→counts 顺序；finalize 只编排不写台账；D1 铁律在 B2/B3/B4 三处对齐</td></tr>
+  <tr><td>finalize 复制逻辑导致双份漂移</td><td>命令内部重实现 verify/ingest/counts</td><td>只调现成 cmd 函数；单测钉调用顺序与「不自行写台账」</td></tr>
+  <tr><td>counts 在 disp 前给出误导性五值</td><td>编排者把 finalize 的 counts 输出直接写 trailer</td><td>输出明确标注「裁决前快照；disp 后重跑 counts 取最终五值」；SKILL.md ⑦ 同步</td></tr>
+  <tr><td>SKILL.md 触 cap</td><td>引导文字过长或多处重复</td><td>净增控制在 ~150 字符；⑤ 收尾引导改指 finalize 可回补字符；doc.caps 现算兜底</td></tr>
+  <tr><td>自指评审被认为无意义</td><td>reviewer 评的就是刚改的 review 机制</td><td>用户已拍板走完整流程（D5）；正好作为 finalize 首次实机验证，不改流程</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-04-0615</span> 初版：grilling 会话收敛——用户四点定调（一做引导、二不做分档、三做原子收尾、四是编排问题）+ Q1–Q5 推荐全部采纳，D1–D5 拍板落档；由 <code>kb.new</code> 建骨架并一次填空，伴随 task YAML 六步同步生成。</li>
+</ul>
+
+</div>
+</body>
+</html>

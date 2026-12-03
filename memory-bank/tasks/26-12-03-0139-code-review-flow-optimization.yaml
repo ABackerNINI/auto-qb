@@ -46,5 +46,10 @@ events:
   step: ''
   from: ''
   to: 补齐 task YAML steps 并收尾：正文自 0114 平移至 0245、删除孤儿 0114、report doc-refs 改指 0245、四步翻 done
+- time: 2026-12-04 06:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 本次为 review-finalize-and-guidance 立项做 D4 双向补链，仅改 26-12-03-0245 plan 的 doc-refs 元数据一行（反向声明），非本任务实质改动
 hold: ''
-checksum: c066886bf89ecec60319189f9f7cbdf7c5d8d21f4c6c6ecad18f1533514320a4
+checksum: 43bbcc9699a8f8bb50c95ffee3c63986ebc70e03c3be42a21e6ad3762dbcc93d

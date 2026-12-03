@@ -1,0 +1,33 @@
+topic: review-finalize-and-guidance
+plan: memory-bank/plans/26-12-04-0615-plan-review-finalize-and-guidance.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: finalize
+  state: open
+  evidence: ''
+  updated: 2026-12-04 06:15
+- id: tests
+  state: open
+  evidence: ''
+  updated: 2026-12-04 06:15
+- id: guidance
+  state: open
+  evidence: ''
+  updated: 2026-12-04 06:15
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-04 06:15
+- id: review
+  state: open
+  evidence: ''
+  updated: 2026-12-04 06:15
+- id: ship
+  state: open
+  evidence: ''
+  updated: 2026-12-04 06:15
+events: []
+hold: ''
+checksum: 6fc121a17f4efd9395f952982815294492bc8f45eaef67c5400eaebf3a06896f
