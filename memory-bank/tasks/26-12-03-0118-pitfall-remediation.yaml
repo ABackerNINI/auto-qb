@@ -9,9 +9,9 @@ steps:
   evidence: 代码+守阵+坑档外迁+三处现行口径回写完成；定向与外部 TMPDIR 全量均绿(见 kb.baseline)；评审两批零 blocker
   updated: 2026-12-03 02:36
 - id: p1-high-recurrence
-  state: open
-  evidence: ''
-  updated: 2026-12-03 01:06
+  state: done
+  evidence: '四项机械守阵实施完成: contract-api 参数化契约守阵与静态禁裸读、log-capture 全量迁移与 collection 禁令、flaky-midnight 第6 AST 扫描器、extension-bridge 统一站点取数原语; 每项红验探针红转绿, 坑档子项外迁留指针, 整波全量全绿(见 kb.baseline); 生产 logging 与 MV3 权限两点保留未闭环并挂 issue 1309 与平台约束说明'
+  updated: 2026-12-03 16:45
 - id: p2-mid-recurrence
   state: open
   evidence: ''
@@ -76,5 +76,15 @@ events:
   step: ''
   from: ''
   to: 'S4 extension-bridge 守阵: 站点取数统一预检原语 + 共享纯函数 + ledger-before-badge 顺序钉死; 定向 50 passed, 双红验探针红转绿; 待评审'
+- time: 2026-12-03 16:45
+  command: kb.step
+  step: p1-high-recurrence
+  from: open
+  to: done
+- time: 2026-12-03 16:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P1 收尾: 四项守阵落地并逐项红验、坑档可根治子项外迁 attachments 留指针、计划件翻 Done、p1-high-recurrence 步骤翻 done、新基线切片按实测建(见 kb.baseline); 未闭环两点保留'
 hold: ''
-checksum: 2f3f6db419904eb156140fbf429d3083fdf78ec4705ec46848e2d27344f3ea2c
+checksum: b24300af9d0e3a16a75fa684f3952397db532fcec4dcd4ee827005f0f1d43c4c
