@@ -36,4 +36,4 @@
 
 ## 验收
 
-`bundle_health` / `token_parity` / `test_plan_docstring_guard` / `test.quick` / `test.full` 全绿；静态 bundle_health 含守阵 #1-#28。评审包 `736ba7964a4d`：r1 三面评审（正确性/安全/测试缺口）发现 4 条全部修复；r2 复评零发现确认闭合；计数 `修 0 / 入池 0 / 检 0/0 / 轮 2`（r1 原引文因修复后源码变更按机制 REFUTE 不进检账）。基哈希 `f52958fb1ea7`，392 行。
+`bundle_health` / `token_parity` / `test_plan_docstring_guard` / `test.quick` / `test.full` 全绿；静态 bundle_health 含守阵 #1-#28。评审包 `736ba7964a4d`：r1 三面评审发现 4 条全部修复；r2/r3 复评零发现确认闭合。最终 S4 提交口径：`修 0 / 入池 0 / 检 0/0 / 轮 3`，基哈希 `d07f1dae5bf5`，406 行。计数说明更正：r1 的 4 条 finding 因修复后引文失效未 ingest 入账，故检 T=0（非"ingest 后被 REFUTE 不进账"）——详见 [评审诚信复盘](../review-integrity-retro.md)。
