@@ -71,5 +71,10 @@ events:
   step: ''
   from: ''
   to: 'S3 flaky-midnight 守阵: 第 6 个 AST 扫描器三探测器 + 红验/allowlist + 尾桶残留钉钟; 定向 guard 17 passed, TZ=UTC 173 passed'
+- time: 2026-12-03 15:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4 extension-bridge 守阵: 站点取数统一预检原语 + 共享纯函数 + ledger-before-badge 顺序钉死; 定向 50 passed, 双红验探针红转绿; 待评审'
 hold: ''
-checksum: 1fa46bd8fa35dd310f07500046df6fa51d8ce6bb86341b605ae69c0c1bc866f6
+checksum: 2f3f6db419904eb156140fbf429d3083fdf78ec4705ec46848e2d27344f3ea2c

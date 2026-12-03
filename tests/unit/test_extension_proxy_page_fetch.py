@@ -117,6 +117,12 @@
   (stub 的 fetch 一次都不许被调)且回 `kind:'no-permission'`; 授权后同一任务照常发出
 - test_run_task_marks_network_failure_when_granted: 已授权却 `Failed to fetch` ⇒ `kind:'network'`
   (与缺权限是两个动作: 查代理 vs 去授权; 都不许落到页面层 `HrFetchError`)
+### S4 统一守阵轮(计划 26-12-03-1310 §04 S4)
+- test_site_fetch_is_single_guarded_exit: 静态禁绕过 —— 扩展 JS 里带 `credentials:'include'` 的
+  fetch **全树仅一处**(background-support.js::guardedSiteFetch); 该原语内部先查权限、未授权零请求
+  并回 `kind:'no-permission'`; runTask / pageText / fetchText / fetchBinary 都不得自己 fetch 或预检
+- test_ledger_flushes_before_badge_refresh: 钉住 pollAll 收尾顺序 —— 台账先落盘, 徽标后刷新;
+  两者不得并进同一个 `Promise.all`(否则徽标读到上一轮的冻结台账, 后端恢复仍亮「重连中」)
 ### 多 clone 发现裁决轮 · 选项页接线(计划 26-11-10-0515 S4b/D2): 名称列 + 行级服务开关 + 横幅 + 两处 [0]
 - test_options_fetch_sites_uses_first_served_instance: 真跑 options.js **整页**(mock document/chrome)——
   fetchSites / probeMainInstance 两处 [0] 改取**首个被服务实例**(servedInstancesOf 同一把尺, 与后台
@@ -156,6 +162,8 @@ from auto_qb.hr.discovery import API_DISCOVER, DISCOVERY_DEFAULT_PORT
 
 from extension_proxy_support import (
     BACKGROUND_JS,
+    BACKGROUND_LOG_JS,
+    BACKGROUND_SUPPORT_JS,
     background_bundle,
     background_text,
     CHALLENGE_LIKE,
@@ -166,6 +174,7 @@ from extension_proxy_support import (
     NORMALIZE_JS,
     OPTIONS_HTML,
     OPTIONS_JS,
+    SHARED_JS,
     adjudicate_trace,
     discovery_verdict_trace,
     served_wiring_trace,
@@ -855,7 +864,8 @@ def test_badge_text_is_ascii_only():
     徽标字号极小, 对勾/省略号这类图形符在部分平台渲染成方框; 语义交给颜色 + 悬停标题表达。
     """
     bg = background_text()
-    block = bg[bg.index("const BADGE = {"):bg.index("function badgeStateOf")]
+    # S4: badgeStateOf 已抽到 shared-core.js, 不能再靠「BADGE 到 badgeStateOf」切片定位
+    block = _js_object_block(bg, "const BADGE = {")
     texts = re.findall(r"text: '([^']*)'", block)
     # 26-10-29-0147 D5 起五态(新增 noSitePermission): 改结构时这条一起改
     assert len(texts) == 5, f"徽标五态各有文案(改结构时这条一起改): {texts}"
@@ -1003,15 +1013,24 @@ def test_badge_icon_frame_mapping():
 def test_conn_state_judgement_matches_badge():
     """**跨层机械比对**: 徽标态(background.js)与顶部总览态(options.js)必须逐输入一致
 
-    两者是同一条判据的两个展示面(计划 §3.3/Q4 2), 此前是两份实现、只靠注释互指 —— 一旦分头演化,
-    「徽标报警但页面说正常」这类漂移就没有任何机械拦阻。这里把两个函数体各自从文件里切出来真跑同一张
-    真值表(含 C4 边界: 有应答无可用实例 = 重连中 vs 候选全无应答 = 发现失败), 并把四态键集与徽标图例
-    文案一起钉住(改判据必须三处一起改)。
+    两者是同一条判据的两个展示面(计划 §3.3/Q4 2)。S4 起`badgeStateOf` / `connStateOf` 都委托给
+    shared-core.js::sharedStateOf(同一份真值源), 不再允许两份实现分头演化; 本守阵真跑同一张真值表
+    (含 C4 边界: 有应答无可用实例 = 重连中 vs 候选全无应答 = 发现失败), 并把五态键集与徽标图例
+    文案一起钉住(改判据必须三处一起改)。"两份实现" 不得回潮由
+    test_state_pure_functions_are_shared_not_duplicated 静态守阵钉死。
     """
     node = _node()
     if not node:
         return  # 没装 node: 与其它前端守阵同口径静默跳过
-    proc = _run_node([node, "-e", _NODE_RUN_CROSS_LAYER_STATE, background_bundle(), str(OPTIONS_JS), str(DISCOVERY_JS)])
+    proc = _run_node(
+        [
+            node, "-e", _NODE_RUN_CROSS_LAYER_STATE,
+            background_bundle(),
+            str(OPTIONS_JS),
+            str(DISCOVERY_JS),
+            str(SHARED_JS)
+        ]
+    )
     assert proc.returncode == 0, f"node 跨层比对失败: {proc.stderr.strip()}"
     got = json.loads(proc.stdout)
     assert got["badgeOut"] == got["connOut"], \
@@ -1133,11 +1152,12 @@ def test_options_verdict_banner_by_state():
 
 
 def test_origin_grant_matches_across_layers():
-    """`originGranted` 在 background.js 与 options.js 是成对的两份 —— 同一张真值表必须逐格一致
+    """`originGranted` 的匹配语义真值表: 后台与选项页逐格一致
 
-    (与 connStateOf/badgeStateOf 同一套纪律: 扩展页与 SW 不共享作用域, 允许成对, 不允许漂移)
-    同时钉住匹配语义: scheme 必须一致、`*` 与 `*.父域` 覆盖、通配不覆盖 apex、`<all_urls>` 这种
-    裸模式不被认(本扩展**从不**申请它, 出现即说明权限面被改坏)。
+    S4 起 `splitPattern` / `originGranted` 只有 shared-core.js 一份真值源, 两页都经 script /
+    importScripts 载入(本地副本禁令见 test_state_pure_functions_are_shared_not_duplicated);
+    本守阵真跑该纯函数钉住匹配语义: scheme 必须一致、`*` 与 `*.父域` 覆盖、通配不覆盖 apex、
+    `<all_urls>` 这种裸模式不被认(本扩展**从不**申请它, 出现即说明权限面被改坏)。
     """
     got = site_perm_trace()
     if not got:
@@ -1204,3 +1224,87 @@ def test_background_bundle_is_process_private():
     assert str(os.getpid()) in os.path.basename(path), \
         "background_bundle 落点缺 pid: 同文件多条用例被 xdist 分到不同 worker, 并发写同名脚本会互相截断"
     assert os.path.getsize(path) > 0, "聚合脚本不得为空"
+
+
+def _fetch_calls(text):
+    """扫出全文每个 `fetch(` 调用的实参片段(按括号配平, 跨行也算), 供静态守阵按选项分类"""
+    calls = []
+    for m in re.finditer(r"(?<![\w.])fetch\s*\(", text):
+        start = m.end() - 1
+        depth = 0
+        for j in range(start, len(text)):
+            if text[j] == "(":
+                depth += 1
+            elif text[j] == ")":
+                depth -= 1
+                if depth == 0:
+                    calls.append(text[start:j + 1])
+                    break
+    return calls
+
+
+def test_site_fetch_is_single_guarded_exit():
+    """站点取数**唯一出口**: 带 site-origin 语义的 fetch 全树只许一处(原语内), 调用方一律不得自己发
+
+    2026-10-28 故障的根因是「预检只在 runTask 一处」—— pageText / fetchBinary 绕过后, 缺权限退化成
+    一句 Failed to fetch, 与网络不通无法区分。这里把「先查权限、未授权零请求」从调用方纪律变成
+    静态可查的结构约束: 谁再在别处写 `credentials:'include'` 的 fetch, 或把预检搬回调用方, 当场红。
+    """
+    sources = {
+        "normalize.js": _read(NORMALIZE_JS),
+        "discovery.js": _read(DISCOVERY_JS),
+        "site-caps.js": _read(SITE_CAPS_JS),
+        "shared-core.js": _read(SHARED_JS),
+        "background-log.js": _read(BACKGROUND_LOG_JS),
+        "background-support.js": _read(BACKGROUND_SUPPORT_JS),
+        "background.js": _read(BACKGROUND_JS),
+        "options.js": _read(OPTIONS_JS),
+    }
+    cred_re = re.compile(r"credentials\s*:\s*['\"]include['\"]")
+    site_calls = []
+    for name, text in sources.items():
+        for call in _fetch_calls(text):
+            if cred_re.search(call) or "credentials" in call:
+                site_calls.append((name, call))
+    assert len(site_calls) == 1, \
+        f"带站点凭据的 fetch 必须有且只有一个出口: {[(n, c[:120]) for n, c in site_calls]}"
+    name, call = site_calls[0]
+    assert name == "background-support.js", f"唯一站点 fetch 必须在 shared 支撑层的原语里, 实际在 {name}"
+    assert cred_re.search(call), f"原语必须用 credentials:'include' 带站点 cookie: {call}"
+
+    support = sources["background-support.js"]
+    primitive = _js_func_body(support, "guardedSiteFetch")
+    assert "siteGranted(" in primitive, "原语内部必须自己查站点权限(permissions.getAll 封装)"
+    assert "'no-permission'" in primitive and "kind: 'no-permission'" in primitive, \
+        "未授权必须回带 tag 的 kind:'no-permission' 结果"
+    assert primitive.index("siteGranted(") < primitive.index("fetch("), "权限检查必须发生在 fetch 之前"
+    assert primitive.index("'no-permission'") < primitive.index("fetch("), "未授权分支必须在 fetch 之前返回"
+    assert "requireAllowance(" in primitive, "额度领取也要收进原语(未授权时连额度都不占)"
+
+    bg = sources["background.js"]
+    for fn in ("runTask", "pageText", "fetchText", "fetchBinary"):
+        body = _js_func_body(bg, fn)
+        assert not any("credentials" in c for c in _fetch_calls(body)), \
+            f"{fn} 不得自己发站点 fetch(必须走唯一出口)"
+        assert "siteGranted(" not in body, f"{fn} 不得再做权限预检(那是原语的职责)"
+    assert "guardedSiteFetch(" in _js_func_body(bg, "fetchText"), "页面直取必须走唯一出口"
+    assert "guardedSiteFetch(" in _js_func_body(bg, "fetchBinary"), "种子下载必须走唯一出口"
+    assert "fetchText(" in _js_func_body(bg, "pageText"), "页面取数须经直取函数(它再走唯一出口)"
+    assert "SiteFetchDenied" in _js_func_body(bg, "runTask"), "runTask 要消费原语的 tag 做分类回传"
+
+
+def test_ledger_flushes_before_badge_refresh():
+    """台账落盘 -> 徽标刷新 的顺序必须钉死(见 extension-bridge 坑档): 若并进一个 Promise.all,
+    徽标会从上一轮的 instanceHealth 推导 —— 后端已恢复, 图标还停在「重连中」, 下一轮才对得上。
+    """
+    body = _js_func_body(background_text(), "pollAll")
+    tail = body[body.rindex("} finally {"):]
+    assert "flushInstanceHealth(" in tail and "refreshBadge(" in tail, \
+        f"收尾必须同时落台账与刷徽标: {tail}"
+    assert re.search(r"await\s+flushInstanceHealth\(", tail), "台账必须 await 落盘后再刷新徽标"
+    assert re.search(r"await\s+refreshBadge\(", tail), "徽标刷新必须 await(不能与落盘并发)"
+    assert tail.index("flushInstanceHealth(") < tail.index("refreshBadge("), \
+        f"台账必须先落盘, 徽标才能读到本轮结论: {tail}"
+    alls = [m.start() for m in re.finditer(r"Promise\.all\(", tail)]
+    assert len(alls) == 1, f"收尾只允许日志/事件那一批 Promise.all, 台账与徽标不得并批: {tail}"
+    assert alls[0] < tail.index("flushInstanceHealth("), "Promise.all 只装日志/事件, 不装台账与徽标"

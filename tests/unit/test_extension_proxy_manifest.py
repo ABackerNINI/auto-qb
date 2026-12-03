@@ -30,6 +30,9 @@
 ### 连接区 UI 重排 + 实例状态入表轮(计划 26-10-16-0214 S4-S6)
   + 「自测端点连通」「载入」按钮字面量不得回潮 + 实例表真表头(状态列)
 ### 站点可选权限轮(计划 26-10-29-0147 W1/D5): 未授权即拒发 + 逐站展示
+### S4 统一守阵轮(计划 26-12-03-1310 §04 S4)
+- test_state_pure_functions_are_shared_not_duplicated: 权限匹配 / 徽标态纯函数只有一份(shared-core.js),
+  后台 importScripts 与选项页 script 都载入它, 两处不得再留本地副本
 """
 
 import json
@@ -50,6 +53,7 @@ from auto_qb.hr.discovery import API_DISCOVER, DISCOVERY_DEFAULT_PORT
 
 from extension_proxy_support import (
     BACKGROUND_JS,
+    BACKGROUND_SUPPORT_JS,
     background_text,
     DISCOVERY_JS,
     EXT_DIR,
@@ -59,6 +63,7 @@ from extension_proxy_support import (
     NORMALIZE_JS,
     OPTIONS_HTML,
     OPTIONS_JS,
+    SHARED_JS,
     SITE_CAPS_JS,
     _NODE_RUN_NORMALIZERS,
     _node,
@@ -135,6 +140,28 @@ def test_normalizers_are_shared_not_duplicated():
     assert "importScripts('discovery.js')" in _read(BACKGROUND_JS), "后台要载入发现协议单点(discovery.js)"
     html = _read(OPTIONS_HTML)
     assert html.index("normalize.js") < html.index("discovery.js") < html.index("options.js"), "载入顺序: 归一化/发现在选项页脚本之前"
+
+
+def test_state_pure_functions_are_shared_not_duplicated():
+    """权限匹配 / 连接态判据只有一份(shared-core.js): 后台 importScripts、选项页 script 都载入它
+
+    此前 splitPattern / originGranted / badgeStateOf / connStateOf 在两页各写一份, 只靠真值表守阵
+    拦漂移; S4 把它们抽成单点后, 守阵改钉「不许再有本地副本 + 两页都载入」。
+    """
+    shared = _read(SHARED_JS)
+    for fn in ("splitPattern", "originGranted", "badgeStateOf", "connStateOf", "sharedStateOf"):
+        assert re.search(rf"(?m)^function {fn}\(", shared), f"shared-core.js 应定义纯函数 {fn}"
+    for path in (BACKGROUND_JS, BACKGROUND_SUPPORT_JS, OPTIONS_JS):
+        text = _read(path)
+        for fn in ("splitPattern", "originGranted", "badgeStateOf", "connStateOf"):
+            assert not re.search(rf"(?m)^function {fn}\(", text), \
+                f"{path.name} 又定义了 {fn} 本地副本(真值源只能在 shared-core.js)"
+    assert "importScripts('shared-core.js')" in _read(BACKGROUND_JS), "后台须经 importScripts 载入共享纯函数"
+    html = _read(OPTIONS_HTML)
+    assert "shared-core.js" in html and html.index("shared-core.js") < html.index("options.js"), \
+        "选项页须在 options.js 之前用 script 载入共享纯函数"
+    assert html.index("discovery.js") < html.index("shared-core.js"), \
+        "判据依赖 discovery.js 的 servedInstancesOf, 必须先载入"
 
 
 def test_site_caps_are_shared_single_source():

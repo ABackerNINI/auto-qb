@@ -21,7 +21,7 @@
 //   的 anyOk 对齐服务集口径(与徽标同尺)。
 //
 // 策略与频控判断**不在这里** —— 那唯一权威在后端。
-// 地址归一化共用 normalize.js(与后台同一份, 免得两条路径各自演化)。
+// 地址归一化共用 normalize.js; 连接态 / 站点权限纯函数共用 shared-core.js(都是后台与选项页同一份)。
 
 const $ = (id) => document.getElementById(id);
 
@@ -391,60 +391,11 @@ const CONN_STATE_TEXT = {
   noSitePermission: '站点未授权',
 };
 
-/**
- * 连接态推导(纯函数)。
- * !判据与 background.js 的 badgeStateOf(计划 §3.3)是**同一条**: 徽标与顶部总览是同一条判据的两个
- * 展示面 —— 改判据必须两边一起改, 否则会出现「徽标报警但页面说正常」, 那正是用户最怕的静默。
- * !anyOk 按**服务集**算(26-11-10-0515 S4b, 与 badgeStateOf 评审轮 2 修 2 同尺): needsSelection/
- *   selectedMissing 停服条目的健康台账是冻结的, 按全量算 anyOk 恒真 = 总览谎报「连接正常」, 与
- *   徽标(服务集口径)在同一份存储上结论分叉。servedVerdict 缺失(升级瞬态)退化全量, 行为不变。
- */
-function connStateOf(cfg) {
-  const instances = Array.isArray(cfg.instances) ? cfg.instances : [];
-  const hasDiscovery = Boolean(String(cfg.discoveryAddress || '').trim());
-  if (!instances.length && !hasDiscovery) return 'unconfigured';
-  const served = servedInstancesOf(instances, cfg.servedVerdict);
-  const health = cfg.instanceHealth && typeof cfg.instanceHealth === 'object' ? cfg.instanceHealth : {};
-  const anyOk = served.some((e) => {
-    const h = health[String((e && e.endpoint) || '')];
-    return Boolean(h && h.ok);
-  });
-  const perms = cfg.sitePerms && typeof cfg.sitePerms === 'object' ? cfg.sitePerms : {};
-  const anyDenied = Object.keys(perms).some((k) => perms[k] && perms[k].granted === false);
-  // !anyOk 是前置条件(与 background.js 同序): 端点连不上时不许拿「站点未授权」盖住更严重的连接故障
-  if (anyOk && anyDenied) return 'noSitePermission';
-  if (anyOk) return 'ok';
-  const last = cfg.lastDiscovery;
-  if (hasDiscovery && last && last.ok === false && last.answered === false) return 'discoveryFailed';
-  return 'reconnecting';
-}
+// 连接态推导(connStateOf)/ 站点授权匹配(splitPattern / originGranted)已抽到 shared-core.js:
+// 与后台徽标判据(badgeStateOf)**同一份真值源**, <script> 先于本文件载入。不要再定义本地副本 ——
+// 两份分头演化的症状是「徽标报警但顶部总览说正常」, 用户最怕的静默。
 
 // ---------- 站点授权态(计划 26-10-29-0147 D5): 逐站显示「已授权 / 未授权」 ----------
-//
-// !这两个函数与 background.js 的同名函数是**成对的两份**(扩展页与 SW 不共享作用域), 由
-// `test_extension_proxy.py::test_origin_grant_matches_across_layers` 用同一张真值表机械钉死一致 ——
-// 与 connStateOf / badgeStateOf 同一套纪律: 允许成对, 不允许漂移。
-
-/** 把匹配模式拆成 {scheme, host}; 非法返回 null */
-function splitPattern(pat) {
-  const m = /^(\*|https?|file|ftp):\/\/([^/]+)/i.exec(String(pat || '').trim());
-  if (!m) return null;
-  return { scheme: m[1].toLowerCase(), host: m[2].toLowerCase() };
-}
-
-/** 该 origin 是否已被授予(纯函数; 不用 permissions.contains 判多个 —— 它要求**全部**命中) */
-function originGranted(origin, patterns) {
-  const target = splitPattern(`${String(origin || '').replace(/\/+$/, '')}/*`);
-  if (!target) return false;
-  for (const pat of patterns || []) {
-    const got = splitPattern(pat);
-    if (!got) continue;
-    if (got.scheme !== '*' && got.scheme !== target.scheme) continue;
-    if (got.host === '*' || got.host === target.host) return true;
-    if (got.host.indexOf('*.') === 0 && target.host.slice(-(got.host.length - 1)) === got.host.slice(1)) return true;
-  }
-  return false;
-}
 
 /** origin -> 是否已授权(最近一次 refreshSitePermUI 的判定; grantMissing 同步读它, 保持手势内无 await) */
 let lastPermState = {};

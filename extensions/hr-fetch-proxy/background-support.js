@@ -248,34 +248,8 @@ const BADGE = {
   noSitePermission: { text: '!', color: '#b0453d', label: '站点未授权' },
 };
 
-/**
- * 徽标态推导(纯函数, 守阵直测): 五态判据见计划 §3.3 + 26-10-29-0147 D5 ——
- * 未配置(发现地址空**且**实例清单空) / 连接正常(最近一轮**至少一个实例成功**) /
- * 发现失败(候选表全无应答 **且** 无任何可用实例, C4) / 重连中(其余: 有发现地址但当前无成功实例) /
- * **站点未授权**(有实例成功, 但已判定的站点里有未授权的 —— 排在 ok 之前, 否则「连接正常」是假话)。
- */
-function badgeStateOf(cfg) {
-  const instances = Array.isArray(cfg.instances) ? cfg.instances : [];
-  const hasDiscovery = Boolean(String(cfg.discoveryAddress || '').trim());
-  if (!instances.length && !hasDiscovery) return 'unconfigured';
-  // !anyOk 按**服务集**算(评审轮 2 修 2): 停服条目(如 needsSelection 后被停的原 clone)的健康台账
-  // 是冻结的, 按全量算 anyOk 恒真 = 徽标持续亮「连接正常」, 与裁决态的 P2「显性失败: 亮着等选」
-  // 矛盾(T4 横幅接线前徽标是用户唯一可见面)。servedVerdict 缺失(升级瞬态)时退化全量, 行为不变。
-  const served = servedInstancesOf(instances, cfg.servedVerdict);
-  const health = cfg.instanceHealth && typeof cfg.instanceHealth === 'object' ? cfg.instanceHealth : {};
-  const anyOk = served.some((e) => {
-    const h = health[String((e && e.endpoint) || '')];
-    return Boolean(h && h.ok);
-  });
-  const perms = cfg.sitePerms && typeof cfg.sitePerms === 'object' ? cfg.sitePerms : {};
-  const anyDenied = Object.keys(perms).some((k) => perms[k] && perms[k].granted === false);
-  // !anyOk 是前置条件: 端点本身连不上时, 「站点未授权」会盖掉更严重的连接故障 —— 那才是撒谎
-  if (anyOk && anyDenied) return 'noSitePermission';
-  if (anyOk) return 'ok';
-  const last = cfg.lastDiscovery;
-  if (hasDiscovery && last && last.ok === false && last.answered === false) return 'discoveryFailed';
-  return 'reconnecting';
-}
+// badgeStateOf 已抽到 shared-core.js(与选项页 connStateOf 同一份真值源, importScripts 先行载入)。
+// !不要再在本文件定义本地副本: 两页分头演化会让徽标与顶部总览给出相反结论。
 
 // 四态 -> 图标基础名(R4: 8 个 PNG 入库, 基础无框 = 未配置态与安装初始态共用; 判据仍是 badgeStateOf)
 const BADGE_ICON = {
@@ -458,34 +432,8 @@ function originOf(url) {
 // `TypeError: Failed to fetch`, 事后归因只能猜。而 `chrome.permissions.getAll()` 能**明确**回答
 // 「我到底有没有这个站」, 于是「缺权限」从一句猜谜变成一条可展示、可回传的事实。
 // 生产实证 2026-10-28: 扩展重装后可选站点权限被重置, 三档全失败 12h, 日志却一直写「页面取数失败」。
-
-/** 把匹配模式拆成 {scheme, host}; 非法返回 null(裸域名 / 缺 scheme 的一律不认) */
-function splitPattern(pat) {
-  const m = /^(\*|https?|file|ftp):\/\/([^/]+)/i.exec(String(pat || '').trim());
-  if (!m) return null;
-  return { scheme: m[1].toLowerCase(), host: m[2].toLowerCase() };
-}
-
-/**
- * 该 origin 是否已被授予(纯函数, 守阵直测)
- *
- * !不要用 `chrome.permissions.contains({origins: [...]})` 判多个: 它只在**全部**都授予时返回 true,
- * 于是「一个站没授权」会被读成「全都授权了」(或反过来), 整个逐站展示就失去意义。
- * 这里改成「拿全量已授予模式 + 逐个匹配」。
- */
-function originGranted(origin, patterns) {
-  const target = splitPattern(`${String(origin || '').replace(/\/+$/, '')}/*`);
-  if (!target) return false;
-  for (const pat of patterns || []) {
-    const got = splitPattern(pat);
-    if (!got) continue;
-    if (got.scheme !== '*' && got.scheme !== target.scheme) continue;
-    if (got.host === '*' || got.host === target.host) return true;
-    // `*.example.com` 覆盖子域(Chrome 的匹配模式语义), 但不覆盖 example.com 本身
-    if (got.host.indexOf('*.') === 0 && target.host.slice(-(got.host.length - 1)) === got.host.slice(1)) return true;
-  }
-  return false;
-}
+//
+// splitPattern / originGranted 已抽到 shared-core.js(与选项页同一份真值源, importScripts 先行载入)。
 
 /**
  * 站点授权现状: true=已授权 / false=明确未授权 / null=无法判定(API 不可用或 URL 非法)
@@ -545,6 +493,28 @@ class LoginPageError extends Error {
   }
 }
 
+/** 预检拒绝 / 网络层失败的携带器: 把 guardedSiteFetch 的 tag 从取数函数送回 runTask 统一分类 */
+class SiteFetchDenied extends Error {
+  constructor(got) {
+    super(got.error);
+    this.name = 'SiteFetchDenied';
+    this.kind = got.kind;
+    this.grant = got.grant;
+  }
+}
+
+/**
+ * fetch 拿到应答之后的流消费(res.text / res.arrayBuffer)也可能抛 `Failed to fetch` ——
+ * 那仍是网络层失败, 与 fetch 本身同归因; 别让它在 runTask 里退化成通用 error。
+ */
+function reclassifySiteStreamError(e, grant) {
+  const msg = String(e && e.message ? e.message : e);
+  if (grant === true && msg.indexOf('Failed to fetch') >= 0) {
+    throw new SiteFetchDenied({ kind: 'network', grant: grant, error: msg });
+  }
+  throw e;
+}
+
 /**
  * 领一次额度: 超限返回 {ok:false, reason, retryAfter}; 否则计数 +1 并返回 {ok:true}。
  * 拿不到域名(畸形 URL)时不计数直接放行 —— 后端有 URL 白名单, 正常不会走到这类输入。
@@ -584,6 +554,45 @@ async function requireAllowance(kind, url) {
   );
   log('warn', '配额', `扩展侧硬上限拒发(kind=${kind}): ${got.reason}`, { 站点: got.host, url: url });
   throw new ExtQuotaError(`${got.reason}(host=${got.host})`, got.retryAfter);
+}
+
+// ---------- 站点取数唯一出口(计划 26-12-03-1310 S4) ----------
+//
+// !以前预检只在 runTask 一处, pageText / fetchBinary 可以直接 fetch —— 调用方纪律一旦漏掉,
+// 「站点未授权」就退化成一句 Failed to fetch, 与「网络不通」无法区分(2026-10-28 实报 12h 全站零行)。
+// 现在把「查权限 -> 未授权零请求 -> 领额度 -> 唯一的 fetch」收进一个原语, 所有站点取数路径都必须走它。
+// 静态守阵(test_extension_proxy_*)禁止在本文件之外出现 credentials:'include' 的 fetch。
+
+/**
+ * 站点取数**唯一出口**: 内部完成权限预检与额度领取, 返回带 tag 的结果。
+ *
+ * 结果形态(discriminated union):
+ *   { kind:'no-permission', grant:false, origin, error }  未授权 —— **零请求**, 连额度都不占
+ *   { kind:'network',       grant:true,  origin, error }  已授权但网络层失败(Failed to fetch)
+ *   { kind:'error',         grant,       origin, error }  其它 fetch 失败
+ *   { kind:'fetched',       grant,       origin, res    }  成功拿到应答
+ *
+ * null=判不了(测试桩 / 老环境无 permissions.getAll)时**照旧发请求**, 由 Failed to fetch 兜底归因 ——
+ * 不能把「判不了」当成「没授权」而误拒所有取数。fetch 的 credentials:'include' 只此一处。
+ */
+async function guardedSiteFetch(url, kind) {
+  const origin = originOf(url);
+  const grant = await siteGranted(url); // 每轮重新核对: MV3 重装/重载会静默清空可选权限, 不可缓存跨轮
+  if (grant !== null) await noteSitePerm(origin, grant);
+  if (grant === false) {
+    const msg = `站点未授权(${origin}): 请到扩展选项页「站点权限」勾选该站, 再点「申请勾选站点的权限」`;
+    return { kind: 'no-permission', grant: false, origin: origin, error: msg };
+  }
+  await requireAllowance(kind, url); // 超限抛 ExtQuotaError(原语不吞, 由 runTask 统一记 quota)
+  let res;
+  try {
+    res = await fetch(url, { credentials: 'include' });
+  } catch (e) {
+    const emsg = String(e && e.message ? e.message : e);
+    const isNetFail = grant === true && emsg.indexOf('Failed to fetch') >= 0;
+    return { kind: isNetFail ? 'network' : 'error', grant: grant, origin: origin, error: emsg };
+  }
+  return { kind: 'fetched', grant: grant, origin: origin, res: res };
 }
 
 // ---------- 实例健康台账(计划 26-10-15-2357 S2: 供选项页「疑似失效」标记) ----------

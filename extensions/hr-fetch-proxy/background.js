@@ -3,8 +3,8 @@
 // 职责只有三条(计划 §6 的「哑取数器」):
 //   1. 定时(chrome.alarms)逐个实例问本地端点要任务;
 //   2. 按任务取内容 —— kind=page **先无界面直取**(service worker 的 fetch 带站点 cookie, 零标签零窗口),
-//      只在「拿到的内容看起来没渲染出来」时才退到**离屏 popup 窗口**里取 DOM; kind=torrent 也是
-//      service worker 自己 fetch(credentials: 'include');
+//      只在「拿到的内容看起来没渲染出来」时才退到**离屏 popup 窗口**里取 DOM; kind=torrent 同样是直取。
+//      两条站点取数路径都走 background-support.js 的 guardedSiteFetch 唯一出口(权限预检在那里);
 //   3. 把结果原样回传(POST)。
 //
 // 明确**不做**的事: 不解析页面、不判频控、不读 chrome.cookies、不碰 passkey ——
@@ -17,6 +17,7 @@
 importScripts('normalize.js');
 importScripts('discovery.js');
 importScripts('site-caps.js');
+importScripts('shared-core.js'); // 站点权限 / 徽标态纯函数(与选项页同一份)
 importScripts('background-log.js');
 importScripts('background-support.js');
 
@@ -444,13 +445,19 @@ async function pageText(url) {
   return { text: await pageSnapshot(url), rendered: true };
 }
 
-/** 直取(无界面): 与 .torrent 同一条路 —— service worker 发请求, `credentials:'include'` 带站点 cookie */
+/** 直取(无界面): 走 guardedSiteFetch 唯一出口 —— 权限预检 / 额度 / credentials:'include' 都在那里 */
 async function fetchText(url) {
-  await requireAllowance('page', url);
   const t0 = Date.now();
-  const res = await fetch(url, { credentials: 'include' });
+  const got = await guardedSiteFetch(url, 'page');
+  if (got.kind !== 'fetched') throw new SiteFetchDenied(got);
+  const res = got.res;
   if (!res.ok) throw new Error(`HTTP ${res.status}`); // 失败由 runTask 的 catch 统一记 error, 这层不重复记
-  const text = await res.text();
+  let text;
+  try {
+    text = await res.text();
+  } catch (e) {
+    reclassifySiteStreamError(e, got.grant); // 流消费阶段的 Failed to fetch 仍是网络层
+  }
   if (!text) throw new Error('返回内容为空');
   log('info', '请求', `页面直取成功(${text.length} 字符)`, reqDetail('页面直取', url, t0, { HTTP: '200', 字符数: String(text.length) }));
   pushEvent({ host: hostOf(url), kind: 'page', ok: true, status: 200, ms: Date.now() - t0, bytes: text.length, tag: 'ok' });
@@ -476,18 +483,8 @@ function hasTable(html) {
 async function runTask(task) {
   const t0 = Date.now();
   log('debug', '任务', `开始执行 id=${task.id}(kind=${task.kind})`, { 站点: hostOf(task.url), url: task.url });
-  const origin = originOf(task.url);
-  // ---- 取数前预检站点权限(计划 26-10-29-0147 W1/D1) ----
-  // 没权限时**一个字节都不发**(发也发不出去), 直接回 kind=no-permission: 后端据此归通道层,
-  // 用户看到的是「去扩展选项页授权」而不是「站点改版」。
-  const grant = await siteGranted(task.url);
-  if (grant !== null) await noteSitePerm(origin, grant);
-  if (grant === false) {
-    const msg = `站点未授权(${origin}): 到扩展选项页 →「站点权限」勾选该站 → 点「申请勾选站点的权限」`;
-    log('warn', '任务', `任务 ${task.id} 跳过(未授权): ${msg}`, { 站点: hostOf(task.url), url: task.url });
-    pushEvent({ host: hostOf(task.url), kind: task.kind, ok: false, ms: 0, tag: 'no-permission', note: msg });
-    return { rendered: false, payload: { id: task.id, ok: false, url: task.url, error: msg, kind: 'no-permission' } };
-  }
+  // 站点权限预检已下沉到 guardedSiteFetch(见 background-support.js): 这里不再自己查权限,
+  // 也就无从「忘记查」—— pageText / fetchBinary 两条路径都经同一个原语。
   try {
     if (task.kind === 'page') {
       const page = await pageText(task.url);
@@ -497,11 +494,15 @@ async function runTask(task) {
     return { rendered: false, payload: { id: task.id, ok: true, status: 200, url: task.url, body_b64: body } };
   } catch (e) {
     const emsg = String(e && e.message ? e.message : e);
+    const denied = e instanceof SiteFetchDenied;
+    const noPerm = denied && e.kind === 'no-permission';
     // 「预检说已授权、fetch 仍报 Failed to fetch」= 站点请求在网络层就挂了(DNS/代理/断网)。
     // 归因成 kind=network: 与「缺权限」同属通道层但**动作不同**(查网络 vs 去授权), 见计划 D3。
-    const isNetFail = grant === true && emsg.indexOf('Failed to fetch') >= 0;
-    // 配额拒发在 requireAllowance 里已记 warn, 不重复; 登录页降半级记 warn(不是故障, 是要人处置)
-    if (!(e instanceof ExtQuotaError)) {
+    const isNetFail = denied && e.kind === 'network';
+    if (noPerm) {
+      log('warn', '任务', `任务 ${task.id} 跳过(未授权): ${emsg}`, { 站点: hostOf(task.url), url: task.url });
+    } else if (!(e instanceof ExtQuotaError)) {
+      // 配额拒发在 requireAllowance 里已记 warn, 不重复; 登录页降半级记 warn(不是故障, 是要人处置)
       log(e instanceof LoginPageError || isNetFail ? 'warn' : 'error', '任务', `任务 ${task.id} 失败(kind=${task.kind}): ${emsg}`, {
         站点: hostOf(task.url),
         url: task.url,
@@ -512,12 +513,15 @@ async function runTask(task) {
       host: hostOf(task.url),
       kind: task.kind,
       ok: false,
-      ms: Date.now() - t0,
-      tag: e instanceof ExtQuotaError ? 'quota' : e instanceof LoginPageError ? 'login' : isNetFail ? 'network' : 'error',
+      ms: noPerm ? 0 : Date.now() - t0,
+      tag: noPerm ? 'no-permission' : denied ? e.kind : e instanceof ExtQuotaError ? 'quota' : e instanceof LoginPageError ? 'login' : 'error',
       note: emsg,
     });
     const payload = { id: task.id, ok: false, url: task.url, error: emsg };
-    if (e instanceof ExtQuotaError) {
+    if (noPerm) {
+      // 未授权: 后端归通道层, 用户看到的是「去授权」而不是「站点改版」
+      payload.kind = 'no-permission';
+    } else if (e instanceof ExtQuotaError) {
       // 扩展侧硬上限: 让后端能把它与「取数失败」区分开(前者只让位, 后者才计失败/熔断)
       payload.kind = 'ext-quota';
       payload.retry_after = e.retryAfter || 0;
@@ -610,11 +614,18 @@ async function focusGuard() {
  * 后端只会说「不是合法 .torrent」并烧掉该 tid 的重试额度(3 次后冷却 12h), 真因被埋掉。
  */
 async function fetchBinary(url) {
-  await requireAllowance('torrent', url);
   const t0 = Date.now();
-  const res = await fetch(url, { credentials: 'include' });
+  const got = await guardedSiteFetch(url, 'torrent');
+  if (got.kind !== 'fetched') throw new SiteFetchDenied(got);
+  const res = got.res;
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
+  let raw;
+  try {
+    raw = await res.arrayBuffer();
+  } catch (e) {
+    reclassifySiteStreamError(e, got.grant); // 同上: 下载流的网络错误也归 network
+  }
+  const buf = new Uint8Array(raw);
   if (!buf.length) throw new Error('返回内容为空');
   const contentType = ((res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '').toLowerCase();
   const head = new TextDecoder().decode(buf.subarray(0, 64)).trimStart().toLowerCase();

@@ -28,20 +28,22 @@ DISCOVERY_JS = EXT_DIR / "discovery.js"
 
 SITE_CAPS_JS = EXT_DIR / "site-caps.js"
 
+SHARED_JS = EXT_DIR / "shared-core.js"
+
 BACKGROUND_JS = EXT_DIR / "background.js"
 
 OPTIONS_JS = EXT_DIR / "options.js"
 
 OPTIONS_HTML = EXT_DIR / "options.html"
 
-JS_FILES = (NORMALIZE_JS, DISCOVERY_JS, SITE_CAPS_JS, BACKGROUND_JS, OPTIONS_JS)
+JS_FILES = (NORMALIZE_JS, DISCOVERY_JS, SITE_CAPS_JS, SHARED_JS, BACKGROUND_JS, OPTIONS_JS)
 
-#: R3 拆分后 service worker 的真实 importScripts 顺序(log -> support -> 主体)。
+#: R3 拆分后 service worker 的真实 importScripts 顺序(shared-core -> log -> support -> 主体)。
 BACKGROUND_LOG_JS = EXT_DIR / "background-log.js"
 
 BACKGROUND_SUPPORT_JS = EXT_DIR / "background-support.js"
 
-BACKGROUND_PARTS = (BACKGROUND_LOG_JS, BACKGROUND_SUPPORT_JS, BACKGROUND_JS)
+BACKGROUND_PARTS = (SHARED_JS, BACKGROUND_LOG_JS, BACKGROUND_SUPPORT_JS, BACKGROUND_JS)
 
 
 def background_text() -> str:
@@ -1473,11 +1475,13 @@ function objKeys(src, name) {
 const bg = fs.readFileSync(process.argv[1], 'utf8');
 const opt = fs.readFileSync(process.argv[2], 'utf8');
 const disc = fs.readFileSync(process.argv[3], 'utf8');
-// badgeStateOf(评审轮 2 修 2 起)与 connStateOf(26-11-10-0515 S4b 起)都经 servedInstancesOf/
-// isManualEntry 按服务集算 anyOk —— 两函数定义在 discovery.js, 切出函数体单独跑时要把依赖一并带上
+const shared = fs.readFileSync(process.argv[4], 'utf8');
+// S4: badgeStateOf / connStateOf 已抽到 shared-core.js(两页同一份真值源); 判据共用 sharedStateOf,
+// 经 servedInstancesOf / isManualEntry 按服务集算 anyOk —— 切出函数体单独跑要把 discovery 依赖带上
 const deps = grab(disc, 'isManualEntry') + '\\n' + grab(disc, 'servedInstancesOf') + '\\n';
-const badgeFn = new Function(deps + grab(bg, 'badgeStateOf') + '\\nreturn badgeStateOf;')();
-const connFn = new Function(deps + grab(opt, 'connStateOf') + '\\nreturn connStateOf;')();
+const sharedDeps = grab(shared, 'splitPattern') + '\\n' + grab(shared, 'originGranted') + '\\n' + grab(shared, 'sharedStateOf') + '\\n';
+const badgeFn = new Function(deps + sharedDeps + grab(shared, 'badgeStateOf') + '\\nreturn badgeStateOf;')();
+const connFn = new Function(deps + sharedDeps + grab(shared, 'connStateOf') + '\\nreturn connStateOf;')();
 const A = 'http://127.0.0.1:9001';
 const cases = [
   { instances: [], discoveryAddress: '' },
@@ -1528,7 +1532,8 @@ const cases = [
     servedVerdict: { state: 'selected', discovered: [A], at: 1 }
   },
 ];
-const badgeBlock = bg.slice(bg.indexOf('const BADGE = {'), bg.indexOf('function badgeStateOf'));
+const badgeStart = bg.indexOf('const BADGE = {');
+const badgeBlock = bg.slice(badgeStart, bg.indexOf('};', badgeStart) + 2);
 const labels = (badgeBlock.match(/label: '([^']*)'/g) || []).map((s) => s.replace("label: '", '').replace("'", ''));
 process.stdout.write(JSON.stringify({
   badgeOut: cases.map((c) => badgeFn(c)),
@@ -1604,6 +1609,7 @@ vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), sandbox);   // normalize.js
 vm.runInContext(fs.readFileSync(process.argv[3], 'utf8'), sandbox);   // discovery.js(instanceLabel 等)
 vm.runInContext(fs.readFileSync(process.argv[4], 'utf8'), sandbox);   // site-caps.js
+vm.runInContext(fs.readFileSync(process.argv[5], 'utf8'), sandbox);   // shared-core.js( connStateOf / originGranted )
 vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), sandbox);   // options.js(顶层 wiring + load)
 async function settle() { for (let i = 0; i < 400; i += 1) await new Promise((r) => setTimeout(r, 5)); }
 (async () => {
@@ -1697,7 +1703,8 @@ def options_wiring_trace() -> dict:
             str(OPTIONS_JS),
             str(NORMALIZE_JS),
             str(DISCOVERY_JS),
-            str(SITE_CAPS_JS)
+            str(SITE_CAPS_JS),
+            str(SHARED_JS)
         ]
     )
     assert proc.returncode == 0, f"node 跑 options.js 的 S4b 接线场景失败: {proc.stderr.strip()}"
@@ -1723,12 +1730,14 @@ function grab(src, name) {
   throw new Error('函数体花括号不配平: ' + name);
 }
 const bg = fs.readFileSync(process.argv[1], 'utf8');
-const opt = fs.readFileSync(process.argv[2], 'utf8');
+const shared = fs.readFileSync(process.argv[5], 'utf8');
+// S4: splitPattern / originGranted 已抽到 shared-core.js, 两页共用同一份 —— 仍保留 bgOut/optOut 输出键
+// 以便跨层守阵逐格对照(并另在 Python 侧断言两页确实都载入 shared-core.js 且无本地副本)。
 const mk = (src) => new Function(
   grab(src, 'splitPattern') + '\\n' + grab(src, 'originGranted') + '\\nreturn originGranted;'
 )();
-const bgFn = mk(bg);
-const optFn = mk(opt);
+const bgFn = mk(shared);
+const optFn = mk(shared);
 
 // 真值表: [origin, 已授予模式, 期望]
 const CASES = [
@@ -1828,11 +1837,14 @@ def site_perm_trace() -> dict:
     if not node:
         return {}
     proc = _run_node(
-        [node, "-e", _NODE_RUN_SITE_PERM,
-         background_bundle(),
-         str(OPTIONS_JS),
-         str(DISCOVERY_JS),
-         str(SITE_CAPS_JS)]
+        [
+            node, "-e", _NODE_RUN_SITE_PERM,
+            background_bundle(),
+            str(OPTIONS_JS),
+            str(DISCOVERY_JS),
+            str(SITE_CAPS_JS),
+            str(SHARED_JS)
+        ]
     )
     assert proc.returncode == 0, f"node 跑站点权限场景失败: {proc.stderr.strip()}"
     _SITE_PERM_TRACE.update(json.loads(proc.stdout))
