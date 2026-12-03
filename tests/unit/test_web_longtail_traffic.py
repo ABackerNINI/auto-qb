@@ -239,7 +239,7 @@ def test_api_traffic_qb_global_6mo_live_open_day_fills_tail(web_env, monkeypatch
     assert body["totals"][-1] == {"t": d_open, "dl": 5500, "up": 2600}  # 9000-3500 / 4500-1900
 
 
-def test_api_traffic_qb_global_all_live_current_month_in_grid(web_env):
+def test_api_traffic_qb_global_all_live_current_month_in_grid(web_env, monkeypatch):
     """(S7)all 窗(month 段)活尾合流: 数据面铺格(build_month_grid)计入活尾当月行 ——
     修复前当月桶整个不在栅格里(连 null 都没有); 修复后当月桶出值 + totals 差分"""
     from auto_qb.core.traffic_store import AggRow, LiveTail, v4_month_epoch
@@ -249,6 +249,9 @@ def test_api_traffic_qb_global_all_live_current_month_in_grid(web_env):
     _enable_qb_traffic(mgr)
     store = _qb_v4(mgr)
     now = int(time.time())
+    # 尾桶/全等断言是边界派生量: 端点请求时现读 SYSTEM_CLOCK, 与用例 now 钉成同一时刻,
+    # 否则跨月界(1s/月窗口)使当月桶前移, 断言必红(同 3d/30d/6mo 三条的收口口径)。
+    _freeze_traffic_endpoint_clock(monkeypatch, now)
     m_cur = v4_month_epoch(now)
     m_prev = v4_month_epoch(m_cur - 86400)  # 上一自然月
     store.append_agg_rows("global", (AggRow("month", m_prev, 100, 200, 50, 60, 1000, 500, 3 * 86400), ))

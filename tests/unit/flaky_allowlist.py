@@ -1,10 +1,10 @@
 """flaky 守阵白名单单点: 存量违例集中登记(flaky 治理计划 26-11-05-0118 S1)
 
-四类守阵(tests/test_flaky_timing_guards.py)的存量违例全部收在这里 —— 守阵上线即全绿,
+六类守阵(tests/test_flaky_timing_guards.py)的存量违例全部收在这里 —— 守阵上线即全绿,
 S2/S3/S4 清理时逐条删除收紧。**新增违例不经本表直接红**; 本表只许删除, 新增条目须带理由。
 
 契约(机器可清点, 守阵两侧对账):
-- 键 = 仓库相对路径(POSIX 形式), 值 = {违例行文本(strip 后全等): 允许条数};
+- 键 = 仓库相对路径(POSIX 形式; 第 6 类用 "路径::用例名"), 值 = {违例行文本(strip 后全等): 允许条数};
 - 新增侧: 扫描出的违例行不在表内 / 条数超出 -> 守阵红;
 - 失效侧: 表内行在对应文件已扫不到 / 条数下降 -> 守阵红(清理后必须回来删条目, 白名单只减不涨);
 - 匹配口径: strip 后**全行全等**含行内注释 —— 改注释也判失效+新增, 强制同步本表;
@@ -75,3 +75,23 @@ ALLOW_WAIT_TIMEOUT_E2E: dict[str, dict[str, int]] = {
 # 构造位绑定同样全 port=0(tests/helpers.py:516 / test_tool_client.py:85 / test_legacy_review4_scripts.py:320)。
 # 表语义与上同: 文件 -> {行文本: 条数}; 有新固定口绑定位即红, 进表须带理由。
 ALLOW_BIND_PORT: dict[str, dict[str, int]] = {}
+
+# ---------- 第 6 类(S3): 跨零点/边界秒时刻 flaky 的三张豁免表 ----------
+# 扫描器 6a/6b/6c 的违例都按 "tests/unit/x.py::test_name" 记账, 表语义与上同:
+# 键 = 路径::用例名, 值 = {违例行文本(strip 后全等): 条数}。三表当前均为空 —— 六种已知形态
+# 在 S3 落地前已全部修复(日计数锚 v4_day_epoch / 尾桶与全等断言钉端点钟 / 默认 epoch 改显式正午),
+# 新冒头即红; 确需留真钟的用例两条豁免路径二选一:
+#  1. 进本表并写明理由(跨文件清点, 适合长期豁免); 理由须回答「为什么跨零点/边界秒仍不红」;
+#  2. 源码内就地写 `# S3-FLAKY-EXEMPT: <理由>`(整函数豁免, 理由与代码同处, 适合真钟窗口收边
+#     这类必须留现时刻的用例 —— 如 test_api_payload_limits_shape_and_same_source 的 24h 窗由
+#     服务端按真实 now 收尾, 锚了就与服务端窗分家)。
+# 禁止「因为一直绿所以豁免」: 绿只说明本机时区没撞上边界, 不是跨时区安全证据。
+
+# 6a: int(time.time()) 喂 range 循环且未锚 v4_day_epoch 的日计数阈值用例
+ALLOW_DAYCOUNT_ORIGIN: dict[str, dict[str, int]] = {}
+
+# 6b: 现时刻 + points[-1]/[-2]/totals[-1]/body==live_body 边界断言, 且无钉钟
+ALLOW_BOUNDARY_FREEZE: dict[str, dict[str, int]] = {}
+
+# 6c: 无参 FakeClock()/_Clock() + 同日/小时累计断言, 且起点未显式指定
+ALLOW_DEFAULT_EPOCH_BOUNDARY: dict[str, dict[str, int]] = {}

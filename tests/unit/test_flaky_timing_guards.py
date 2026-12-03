@@ -1,8 +1,9 @@
-r"""flaky 治理五类守阵: 裸 sleep / waitForTimeout / 裸取时 / bind 位固定口 / route.fetch 收尾兜底接线
-(计划 26-11-05-0118 S1; 第 5 类补于 issue 26-11-13-0234 —— 收尾竞态属同族时序 flaky)
+r"""flaky 治理六类守阵: 裸 sleep / waitForTimeout / 裸取时 / bind 位固定口 / route.fetch 收尾兜底接线
+/ 跨零点·边界秒时刻 flaky(计划 26-11-05-0118 S1; 第 5 类补于 issue 26-11-13-0234 收尾竞态;
+第 6 类补于计划 26-12-03-1310 S3 —— 六种已修 midnight/boundary flaky 形态下沉为机械闸)
 
-时序类 flaky 的防回归闸门 —— 前四类违例模式各配一个扫描器, 存量全进白名单单点
-tests/flaky_allowlist.py(带理由, 机器可清点), 守阵做**两侧对账**:
+时序类 flaky 的防回归闸门 —— 前五类违例模式各配一个扫描器, 第 6 类配三个共用 AST 遍历的
+探测器(三种形状), 存量全进白名单单点 tests/flaky_allowlist.py(带理由, 机器可清点), 守阵做**两侧对账**:
 - 新增侧: 扫描出的违例白名单没覆盖 -> 红(新增即红, S2/S3/S4 期间违例只许减不许涨);
 - 失效侧: 白名单条目在对应文件已扫不到 / 条数下降 -> 红(清理后必须回来删条目, 白名单只减不涨)。
 
@@ -33,6 +34,20 @@ tests/flaky_allowlist.py(带理由, 机器可清点), 守阵做**两侧对账**:
   运行期差分守阵经实证不可构造(route 调用「结束后才发起」被 playwright 静默吞掉不归账;
   in-flight 跨界窗 = 服务端往返毫秒级不可控), 差分证据 = 修复轮复验(修前单跑 6 例 2 红(2/6)
   ↔ 修后全绿)。
+- 6. tests/unit/*.py 跨零点/边界秒时刻 flaky(S3; 坑档 testing/flaky-midnight-daycount.md 六种
+  已修形态): 以 test_* 函数为记账单元, 三个探测器共用一套 AST 遍历骨架, 命中按
+  "路径::用例名" 记行文本, 走同一 _reconcile 两侧对账; 白名单只登记**经裁决合法留真钟**的
+  用例, 或源码带 `# S3-FLAKY-EXEMPT: <理由>` 标记整函数豁免(防误伤真钟窗口收边)。
+  6a 未按 v4_day_epoch 锚定日计数喂数: `int(time.time())` 赋值变量喂 range 循环
+  (`ts + i` 等)且函数内无 v4_day_epoch —— 距零点 < 循环跨度秒必红(第一·二次实证);
+  6b 未钉钟的边界派生断言: `points[-1]/[-2]/totals[-1]` 或 `body == live_body` 与
+  `time.time()` 现时刻同函数, 且无 `_freeze_traffic_endpoint_clock` / `SYSTEM_CLOCK`
+  patch / `time` patch 等钉钟 —— 尾桶前移一格/滚窗多一空桶(第六次实证·复发 3/4);
+  6c 默认 epoch 撞日界: 无参 `FakeClock()` / `_Clock()`(默认 1_700_000_000 = UTC 22:13)
+  与同日/小时累计断言(`day_hours` / `day_epoch` / `month_days` 或 v4_day_epoch 派生)
+  同函数, 且未见显式起点 —— 跨本地午夜触发日封口(第五次实证)。
+  **不 ban 全部 time.time()**: 只有上述「现时刻 + 边界派生/跨天喂数 + 无锚定」三元组才红;
+  真钟窗口收边(端点按真实 now 收尾)走 allowlist/marker 豁免。
 
 检出能力由合成源红验内建(同 test_test_plan_docstring_guard 的自证结构): 每个扫描器都有
 "该抓的抓得到 + 不该抓的放得过"断言, 扫描逻辑退化即红(guard-dead-branch / static-guard-mutation
@@ -45,6 +60,9 @@ tests/flaky_allowlist.py(带理由, 机器可清点), 守阵做**两侧对账**:
 - test_repo_no_bare_time_calls_in_src: 3. 全仓对账 —— src/ 裸取时零漂移(clock.py 豁免)
 - test_repo_no_fixed_port_bind_in_tests: 4. 全仓对账 —— bind 位固定端口零漂移
 - test_repo_route_fetch_specs_wired_route_cleanup: 5. 全仓守阵 —— route.fetch spec 接线兜底零漂移
+- test_repo_no_unanchored_daycount_origin: 6a. 全仓对账 —— 未锚定日计数喂数零漂移
+- test_repo_no_unfrozen_boundary_assert: 6b. 全仓对账 —— 未钉钟边界派生断言零漂移
+- test_repo_no_default_epoch_boundary: 6c. 全仓对账 —— 默认 epoch 撞日界零漂移
 - test_reconcile_flags_new_and_stale: 对账函数单测 —— 超额/缺额/缺文件两侧都能报, 行文本全等口径
 - test_sleep_scanner_liveness: 1. 活性探针 —— 实调用抓到, patch 字符串/注释不误伤
 - test_wait_timeout_scanner_liveness: 2. 活性探针 —— waitForTimeout 抓到, toHaveTimeout/同词根不误伤
@@ -53,6 +71,12 @@ tests/flaky_allowlist.py(带理由, 机器可清点), 守阵做**两侧对账**:
   都抓到(双向禁绑: 18788 与 28788 都探), port=0/变量/配置值位/非绑定构造名不误伤
 - test_route_cleanup_wiring_scanner_liveness: 5. 活性探针 —— 未接线/两行全注释/只注释调用行/describe
   作用域调用/注释提及/分离 await 六形态抓到, 已接线/纯 route.fulfill 不误伤
+- test_daycount_origin_scanner_liveness: 6a. 活性探针 —— int(time.time()) 喂 range 循环抓到,
+  v4_day_epoch 锚定/裸 time.time 喂非循环/exempt 标记不误伤
+- test_boundary_assert_scanner_liveness: 6b. 活性探针 —— 尾桶下标/响应全等 + 现时刻无钉钟抓到,
+  钉端点钟/SYSTEM_CLOCK patch/time patch/固定起点 + 尾桶断言/exempt 标记不误伤
+- test_default_epoch_scanner_liveness: 6c. 活性探针 —— 无参 FakeClock/_Clock + 日累计断言抓到,
+  显式起点/无边界断言/exempt 标记不误伤
 """
 from __future__ import annotations
 
@@ -231,6 +255,231 @@ def scan_route_fetch_unwired(sources) -> list[str]:
     return out
 
 
+# ---------- 6. 跨零点/边界秒时刻 flaky(S3): 三个探测器共用一次 AST 遍历 ----------
+
+#: 合法留真钟/默认钟的用例在源码内就地豁免(整函数): 注释或 docstring 带此串即可, 与
+#: flaky_allowlist.py 的表驱动豁免二选一 —— 表用于跨文件清点, 标记用于就地说明理由
+S3_EXEMPT_MARKER = "S3-FLAKY-EXEMPT"
+
+
+def _call_name(node: ast.expr) -> str:
+    """调用的裸名/属性名(不做解引用, 静态形态判据即可)"""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return ""
+
+
+def _time_time_call(node: ast.AST) -> bool:
+    """time.time() 实调用(裸名 time 属性形态, 与 3. 的取时口径一致)"""
+    return (
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+        isinstance(node.func.value, ast.Name) and node.func.value.id == "time" and node.func.attr == "time"
+    )
+
+
+def _int_time_call(node: ast.AST) -> bool:
+    """int(time.time()) / float(time.time()) —— 天/窗原点的整数化现时刻"""
+    return (
+        isinstance(node, ast.Call) and _call_name(node.func) in ("int", "float") and len(node.args) == 1 and
+        _time_time_call(node.args[0])
+    )
+
+
+def _origin_vars(fn: ast.AST) -> dict[str, int]:
+    """int(time.time()) 赋值到的变量名 -> 赋值行号(6a 的喂数起点)"""
+    out: dict[str, int] = {}
+    for node in ast.walk(fn):
+        value = None
+        targets = ()
+        if isinstance(node, ast.Assign):
+            value, targets = node.value, node.targets
+        elif isinstance(node, ast.AnnAssign):
+            value, targets = node.value, (node.target, )
+        if value is None or not _int_time_call(value):
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name):
+                out[target.id] = node.lineno
+    return out
+
+
+def _feeds_range_loop(fn: ast.AST, origin_vars: dict[str, int]) -> bool:
+    """起点变量在 range 循环的循环体内参与加法(ts+i 喂数形态)"""
+    for node in ast.walk(fn):
+        if not (
+            isinstance(node, ast.For) and isinstance(node.iter, ast.Call) and _call_name(node.iter.func) == "range"
+        ):
+            continue
+        for sub in ast.walk(node):
+            if (
+                isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Add) and
+                any(isinstance(x, ast.Name) and x.id in origin_vars for x in ast.walk(sub))
+            ):
+                return True
+    return False
+
+
+def _has_clock_freeze(fn: ast.AST) -> bool:
+    """端点/用例任一侧已钉钟(6b 的放行侧): 专用 helper / clock.freeze /
+    monkeypatch.setattr(..., "time"|"SYSTEM_CLOCK", ...) 或其字符串模块路径形态"""
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Attribute) and node.attr == "freeze":
+            return True
+        if not isinstance(node, ast.Call):
+            continue
+        if _call_name(node.func) in ("_freeze_traffic_endpoint_clock", "freeze"):
+            return True
+        if _call_name(node.func) != "setattr":
+            continue
+        for arg in node.args[:2]:
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                if arg.value in ("time", "SYSTEM_CLOCK"):
+                    return True
+                if arg.value.endswith((".time", ".SYSTEM_CLOCK")):
+                    return True
+    return False
+
+
+def _boundary_subscript(node: ast.AST) -> bool:
+    """points[-1] / [-2] / totals[-1] 的任意承载形态(属性/名字/二级下标)"""
+    if not isinstance(node, ast.Subscript):
+        return False
+    sl = node.slice
+    if not (
+        isinstance(sl, ast.UnaryOp) and isinstance(sl.op, ast.USub) and isinstance(sl.operand, ast.Constant) and
+        sl.operand.value in (1, 2)
+    ):
+        return False
+    base = node.value
+    if isinstance(base, ast.Attribute) and base.attr in ("points", "totals"):
+        return True
+    if isinstance(base, ast.Name) and ("points" in base.id or "totals" in base.id):
+        return True
+    if (
+        isinstance(base, ast.Subscript) and isinstance(base.slice, ast.Constant) and
+        base.slice.value in ("points", "totals")
+    ):
+        return True
+    return False
+
+
+def _live_body_compare(node: ast.AST) -> bool:
+    """body == live_body(或反向) 的跨请求响应全等断言"""
+    if not isinstance(node, ast.Compare):
+        return False
+    parts = [node.left, *node.comparators]
+    return any(
+        (isinstance(p, ast.Name) and "live_body" in p.id) or (isinstance(p, ast.Attribute) and "live_body" in p.attr)
+        for p in parts
+    )
+
+
+def _has_explicit_clock_start(fn: ast.AST) -> bool:
+    """6c 放行侧: 同函数内出现带参 FakeClock/_Clock 或 freeze, 说明起点已显式指定"""
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Attribute) and node.attr == "freeze":
+            return True
+        if isinstance(node, ast.Call) and _call_name(node.func) in ("FakeClock", "_Clock"):
+            if node.args or node.keywords:
+                return True
+    return False
+
+
+def _boundary_dep_signal(fn: ast.AST) -> list[str]:
+    """6c 的「断言依赖同日/小时边界」信号: 日/月累计器字段, 或 v4_day_epoch 配小时取整"""
+    names = set()
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Attribute):
+            names.add(node.attr)
+        elif isinstance(node, ast.Name):
+            names.add(node.id)
+    hit = sorted(names & {"day_hours", "day_epoch", "month_days"})
+    if "v4_day_epoch" in names and any(
+        isinstance(node, ast.BinOp) and isinstance(node.op, ast.FloorDiv) for node in ast.walk(fn)
+    ):
+        hit.append("v4_day_epoch+hour_floor")
+    return hit
+
+
+def _test_functions(tree: ast.AST):
+    """test_* 函数(含 async, 含 Test 类内方法) —— S3 三探测器共用的记账单元。
+
+    不递归进函数体: 内部嵌套 def 不单独记账, 但 ast.walk(该 fn) 仍覆盖其源, 不漏命中。
+    """
+    def walk(nodes):
+        for node in nodes:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name.startswith("test_"):
+                    yield node
+            elif isinstance(node, ast.ClassDef):
+                yield from walk(node.body)
+
+    yield from walk(tree.body)
+
+
+def _scan_s3(sources, detector) -> dict[str, Counter]:
+    """三探测器共用骨架: AST 遍历一次/文件, 命中按 路径::用例名 记行文本, 标记整函数豁免"""
+    out: dict[str, Counter] = {}
+    for rel, src in sources:
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+        lines = src.splitlines()
+        for fn in _test_functions(tree):
+            if S3_EXEMPT_MARKER in (ast.get_source_segment(src, fn) or ""):
+                continue
+            hits = detector(fn, lines)
+            if hits:
+                out[f"{rel}::{fn.name}"] = Counter(hits)
+    return out
+
+
+def scan_daycount_origin(sources) -> dict[str, Counter]:
+    """6a. int(time.time()) 喂 range 循环且未锚 v4_day_epoch 的日计数阈值用例"""
+    def detect(fn, lines):
+        origins = _origin_vars(fn)
+        if not origins or not _feeds_range_loop(fn, origins):
+            return []
+        if any(_call_name(node.func) == "v4_day_epoch" for node in ast.walk(fn) if isinstance(node, ast.Call)):
+            return []
+        return [lines[lineno - 1].strip() for lineno in origins.values()]
+
+    return _scan_s3(sources, detect)
+
+
+def scan_boundary_assert(sources) -> dict[str, Counter]:
+    """6b. 现时刻 + 边界派生断言(尾桶/响应全等)同函数且无钉钟"""
+    def detect(fn, lines):
+        if not any(_time_time_call(node) or _int_time_call(node) for node in ast.walk(fn)):
+            return []
+        if _has_clock_freeze(fn):
+            return []
+        return [
+            lines[node.lineno - 1].strip()
+            for node in ast.walk(fn) if _boundary_subscript(node) or _live_body_compare(node)
+        ]
+
+    return _scan_s3(sources, detect)
+
+
+def scan_default_epoch(sources) -> dict[str, Counter]:
+    """6c. 无参 FakeClock()/_Clock() + 同日/小时累计断言, 且起点未显式指定"""
+    def detect(fn, lines):
+        if _has_explicit_clock_start(fn):
+            return []
+        if not _boundary_dep_signal(fn):
+            return []
+        return [
+            lines[node.lineno - 1].strip() for node in ast.walk(fn) if isinstance(node, ast.Call) and
+            _call_name(node.func) in ("FakeClock", "_Clock") and not node.args and not node.keywords
+        ]
+
+    return _scan_s3(sources, detect)
+
+
 # ---------- 对账(两侧: 新增 / 失效) ----------
 
 
@@ -305,6 +554,21 @@ def test_repo_route_fetch_specs_wired_route_cleanup():
     lib = _strip_mjs_comments((REPO / "tests/e2e/lib/route-cleanup.mjs").read_text(encoding="utf-8"))
     missing = [k for k in ("unrouteAll", "ignoreErrors") if k not in lib]
     assert not missing, f"tests/e2e/lib/route-cleanup.mjs 兜底语义字面缺失({missing}), 收尾竞态兜底已被改坏"
+
+
+# ---------- 全仓守阵(6. S3 三探测器) ----------
+
+
+def test_repo_no_unanchored_daycount_origin():
+    _reconcile(scan_daycount_origin(_py_sources("tests")), allow.ALLOW_DAYCOUNT_ORIGIN)
+
+
+def test_repo_no_unfrozen_boundary_assert():
+    _reconcile(scan_boundary_assert(_py_sources("tests")), allow.ALLOW_BOUNDARY_FREEZE)
+
+
+def test_repo_no_default_epoch_boundary():
+    _reconcile(scan_default_epoch(_py_sources("tests")), allow.ALLOW_DEFAULT_EPOCH_BOUNDARY)
 
 
 # ---------- 对账函数单测(行文本全等 + 条数口径) ----------
@@ -558,3 +822,188 @@ def test_route_cleanup_wiring_scanner_liveness():
         "tests/e2e/scoped_call.spec.mjs",
         "tests/e2e/unwired.spec.mjs",
     ]
+
+
+# ---------- 6. S3 三探测器活性探针(合成源红验: 每种形状该抓抓到/该放放过) ----------
+
+SRC_DAYCOUNT_BAD = """import time
+
+
+def test_feeds_day_threshold():
+    ts = int(time.time())
+    for i in range(2030):
+        observe(ts + i)  # 距零点 < 2030s 必红
+"""
+
+SRC_DAYCOUNT_ANCHORED = """import time
+from auto_qb.core.traffic_store import v4_day_epoch
+
+
+def test_anchored():
+    ts = v4_day_epoch(time.time()) + 60
+    for i in range(2030):
+        observe(ts + i)
+"""
+
+SRC_DAYCOUNT_RAW = """import time
+
+
+def test_raw_not_feed():
+    now = time.time()
+    for p in endpoints:
+        assert p == now  # 裸 time.time 无 int 化, 且非 ts+i 喂数
+"""
+
+SRC_DAYCOUNT_EXEMPT = """import time
+
+
+def test_real_clock_window():
+    # S3-FLAKY-EXEMPT: 端点按真实 now 收边, 循环仅推进假想观测
+    ts = int(time.time())
+    for i in range(2030):
+        observe(ts + i)
+"""
+
+SRC_BOUNDARY_BAD = """import time
+
+
+def test_tail_bucket():
+    now = int(time.time())
+    body = client.get("/api/traffic/qb/global", params={"window": "6mo"}).json()
+    assert body["points"][-1] == {"t": d_open}  # 尾桶, 无钉钟
+    assert body["points"][-2] == {"t": d_open - 3600}  # 前一桶, 同拦
+    assert body["totals"][-1] == {"t": d_open}
+    assert body == live_body
+"""
+
+SRC_BOUNDARY_FROZEN_HELPER = """import time
+from webui_helpers import _freeze_traffic_endpoint_clock
+
+
+def test_frozen_helper(monkeypatch):
+    now = int(time.time())
+    _freeze_traffic_endpoint_clock(monkeypatch, now)
+    body = client.get("/api/traffic/qb/global").json()
+    assert body["points"][-1] == {"t": d_open}
+"""
+
+SRC_BOUNDARY_FROZEN_PATCH = """import time
+
+
+def test_frozen_patch(monkeypatch):
+    now = int(time.time())
+    monkeypatch.setattr(tq, "SYSTEM_CLOCK", FakeClock(start=float(now)))
+    body = client.get("/api/traffic/qb/global").json()
+    assert body["totals"][-1] == {"t": d_open}
+"""
+
+SRC_BOUNDARY_FROZEN_TIME = """import time
+
+
+def test_frozen_time(monkeypatch):
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: float(now))
+    body = client.get("/api/traffic/qb/global").json()
+    assert body == live_body
+"""
+
+SRC_BOUNDARY_STATIC = """def test_static_start():
+    start = 1_700_000_000
+    body = client.get("/api/traffic/qb/global").json()
+    assert body["points"][-2] == {"t": start}  # 静态起点, 无现时刻
+"""
+
+SRC_BOUNDARY_EXEMPT = """import time
+
+
+def test_real_clock_tail():
+    # S3-FLAKY-EXEMPT: 绝对桶键带余量查找, 跨边界无害
+    now = int(time.time())
+    body = client.get("/api/traffic/qb/global").json()
+    assert body["points"][-1] == {"t": d_open}
+"""
+
+SRC_DEFAULT_EPOCH_BAD = """from clock import FakeClock
+
+
+def test_same_day_multi_hour():
+    clock = FakeClock()
+    h1 = int(clock.now()) // 3600 * 3600
+    agg.pending[h1] = 1
+    assert len(agg.day_hours) == 2
+"""
+
+SRC_DEFAULT_EPOCH_EXPLICIT = """from clock import FakeClock
+
+
+def test_explicit_start():
+    clock = FakeClock(start=1_800_000_000)
+    h1 = int(clock.now()) // 3600 * 3600
+    assert len(agg.day_hours) == 2
+"""
+
+SRC_DEFAULT_EPOCH_NO_BOUNDARY = """from clock import FakeClock
+
+
+def test_no_boundary():
+    clock = FakeClock()
+    assert clock.now() == 1_700_000_000.0
+"""
+
+SRC_DEFAULT_EPOCH_EXEMPT = """from clock import FakeClock
+
+
+def test_pinned_elsewhere():
+    # S3-FLAKY-EXEMPT: 起点在夹具里显式冻结, 本函数只读
+    clock = FakeClock()
+    h1 = int(clock.now()) // 3600 * 3600
+    assert len(agg.day_hours) == 2
+"""
+
+
+def test_daycount_origin_scanner_liveness():
+    bad = scan_daycount_origin(
+        [
+            ("tests/s3_bad.py", SRC_DAYCOUNT_BAD),
+            ("tests/s3_anchored.py", SRC_DAYCOUNT_ANCHORED),
+            ("tests/s3_raw.py", SRC_DAYCOUNT_RAW),
+            ("tests/s3_exempt.py", SRC_DAYCOUNT_EXEMPT),
+        ]
+    )
+    assert bad == {"tests/s3_bad.py::test_feeds_day_threshold": Counter({"ts = int(time.time())": 1})}, bad
+
+
+def test_boundary_assert_scanner_liveness():
+    bad = scan_boundary_assert(
+        [
+            ("tests/s3_bad.py", SRC_BOUNDARY_BAD),
+            ("tests/s3_helper.py", SRC_BOUNDARY_FROZEN_HELPER),
+            ("tests/s3_patch.py", SRC_BOUNDARY_FROZEN_PATCH),
+            ("tests/s3_time.py", SRC_BOUNDARY_FROZEN_TIME),
+            ("tests/s3_static.py", SRC_BOUNDARY_STATIC),
+            ("tests/s3_exempt.py", SRC_BOUNDARY_EXEMPT),
+        ]
+    )
+    assert bad == {
+        "tests/s3_bad.py::test_tail_bucket":
+            Counter(
+                {
+                    'assert body["points"][-1] == {"t": d_open}  # 尾桶, 无钉钟': 1,
+                    'assert body["points"][-2] == {"t": d_open - 3600}  # 前一桶, 同拦': 1,
+                    'assert body["totals"][-1] == {"t": d_open}': 1,
+                    "assert body == live_body": 1,
+                }
+            )
+    }, bad
+
+
+def test_default_epoch_scanner_liveness():
+    bad = scan_default_epoch(
+        [
+            ("tests/s3_bad.py", SRC_DEFAULT_EPOCH_BAD),
+            ("tests/s3_explicit.py", SRC_DEFAULT_EPOCH_EXPLICIT),
+            ("tests/s3_noboundary.py", SRC_DEFAULT_EPOCH_NO_BOUNDARY),
+            ("tests/s3_exempt.py", SRC_DEFAULT_EPOCH_EXEMPT),
+        ]
+    )
+    assert bad == {"tests/s3_bad.py::test_same_day_multi_hour": Counter({"clock = FakeClock()": 1})}, bad

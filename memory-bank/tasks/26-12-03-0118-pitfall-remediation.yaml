@@ -66,5 +66,10 @@ events:
   step: ''
   from: ''
   to: 'S2b log-capture 收尾: 15 文件 caplog 全量迁 capture_logs + collection 机械禁令 + INFO 守阵; 定向 464 passed, 全量 7216 passed'
+- time: 2026-12-03 15:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S3 flaky-midnight 守阵: 第 6 个 AST 扫描器三探测器 + 红验/allowlist + 尾桶残留钉钟; 定向 guard 17 passed, TZ=UTC 173 passed'
 hold: ''
-checksum: 7bd24e4cef37edf313aa6a8f25ecb047ef7d726b23ef3f93f3c9e590c03b91af
+checksum: 1fa46bd8fa35dd310f07500046df6fa51d8ce6bb86341b605ae69c0c1bc866f6
