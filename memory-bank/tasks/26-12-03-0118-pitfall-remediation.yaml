@@ -86,5 +86,15 @@ events:
   step: ''
   from: ''
   to: 'P1 收尾: 四项守阵落地并逐项红验、坑档可根治子项外迁 attachments 留指针、计划件翻 Done、p1-high-recurrence 步骤翻 done、新基线切片按实测建(见 kb.baseline); 未闭环两点保留'
+- time: 2026-12-04 04:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P2 修复方案入库: grilling 两轮 10 问拍板 D1-D10, 0448 计划件以 --no-task 沿用 0118 任务; 现场复现 --basetemp 假红(4 failed/9 passed/1 error)后定 S1-S4 守阵方案; 未改代码未提交'
+- time: 2026-12-04 05:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P2 方案评审收口: 6 轮复评(发现 16 条, 修 10, 入池 0), 计划件 0448 定稿; basetemp 登记点改 conftest.pytest_configure, doc-refs 回退为空'
 hold: ''
-checksum: b24300af9d0e3a16a75fa684f3952397db532fcec4dcd4ee827005f0f1d43c4c
+checksum: b90b3f00be63b2003aa3869a5b06757f810b72a8f0dfbef25bcc15413989d126

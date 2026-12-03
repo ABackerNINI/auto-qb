@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>P2 坑档根治方案：按住时序守阵与 basetemp 契约</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="pitfall-remediation">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-04-0448">
+<meta name="doc-updated" content="26-12-04-0524">
+<meta name="doc-task-waiver" content="沿用 26-12-03-0118 pitfall-remediation 任务档案；单 topic 只允许一份带 task 的计划（P1 同款豁免），P2 两项作为 p2-mid-recurrence 步骤下的子项记账">
+<meta name="doc-refs" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: pitfall-remediation</div>
+<h1>P2 坑档根治方案：按住时序守阵与 basetemp 契约</h1>
+<p class="lede">本篇只回答: P2 两项（combobox 收层闪烁 / <code>--basetemp</code> 假红）在代码已修的前提下，如何把「靠人记得」的防御换成机器守阵、清掉残留缺口，并给出逐项复验与坑档外迁口径。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-04-0448 · <b>doc-updated</b> 26-12-04-0524 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 两轮共 10 问（D1–D10 全按推荐）+ 只读核实两项代码现状 + 现场复现 basetemp 假红 + 用户点名 P2 波次（源计划 26-12-03-0106）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 让 P2 两项的复发防御不再依赖人工记忆 —— 新增违例由机器判红或当场告警，已修代码不重做，未闭环点不假装解决。</p>
+<p><b>算成标准</b>: 每项具备红验探针（撤掉新守阵/改回旧写法即红）+ 定向测试绿；两项齐了跑一次整波全量闸门、按实测数字建新基线切片（见 kb.baseline）；守阵覆盖到的坑档子项外迁 <code>attachments/</code>，主档留<b>一行</b>指针。</p>
+<p><b>设计底线</b>:</p>
+<ul>
+<li>不改写用户显式的命令行选择 —— <code>--basetemp</code> 越界只告警，不拒绝也不改道（与 P0 吞外部 <code>TMPDIR</code> 的区别：那是环境变量，这是显式参数）。</li>
+<li>不触产品共享代码：本轮落点全在 <code>tests/</code>、<code>tests/e2e/</code> 与测试自举的告警分支。</li>
+<li>计划只定方向与粒度，不写死 diff；计划外缺陷走 scope-guard 入池。</li>
+</ul>
+<p><b>不变量</b>: ①任意落点的 <code>--basetemp</code> 都不产生假红，越界仍可见；②combobox 家族成员由 DOM 派生，不靠名单维护。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>两项的核心缺陷在现行代码中都已修过，仍在复发的是「防御靠人记得」。以下均为 2026-12-04 04:45 前后只读核实 + 现场实测结果。</p>
+<table>
+<tr><th>项</th><th>复发</th><th>代码现状</th><th>残留缺口</th></tr>
+<tr><td><code>--basetemp</code></td><td>2</td><td>自举层完全没有 basetemp 概念（<code>tests/unit/_tmp_bootstrap.py</code> 内 grep 零命中）；「basetemp 须在 <code>tempfile.gettempdir()</code> 之下」只存在于坑档文字里</td><td>记账器的临时根集只认 <code>gettempdir()</code>/<code>TMPDIR</code>/<code>TEMP</code>/<code>TMP</code>（外加 <code>/tmp</code>、<code>/var/tmp</code>），不含 pytest 的 basetemp；<code>--basetemp</code> 一越界，<code>tmp_path</code> 内的删除与建链全被判越界，会话夹具收尾直接让整轮失败 —— 受影响的不是几条用例，而是所有在 <code>tmp_path</code> 里删/建链的用例（<code>test_file_access.py:630</code>、<code>test_hr_discovery.py:617</code>、<code>test_manager_single_point.py:71</code> 等）。<code>test_sidefx.py</code> 里 4 条只是最先撞上（<code>is_temp_path:33</code> / <code>policy_allows_known_effects</code> / <code>recorder_installed_and_records</code> / <code>rmtree_dir_fd_entries_not_flagged</code>）</td></tr>
+<tr><td>combobox 收层</td><td>2</td><td>五处调用已收敛到单组件 <code>&lt;aq-combo-input&gt;</code>（<code>ad-save-path</code>/<code>ad-category</code>/<code>ad-tags</code>/<code>move-path</code>/<code>meta-category</code>）；收层守卫 <code>_popBlurShouldHold</code> 与 mousedown 记录器是 JS 单点（<code>add_torrent.js:58-67,459-469</code>）；旧页签代际由 version-reload 自愈兜住（<code>polling.js:543</code>）</td><td>①家族输入框 id 名单三处硬编码（<code>add_torrent.js:481</code> / <code>dialogs_meta.js:43</code> / <code>drawer.js:1079</code>）—— 新增第 6 处忘了进名单 = 静默复发；②<code>tests/e2e/</code> 80 个 spec 无一处按 label 做时序按住（<code>move-dialog-fit</code> 已有 <code>gestureHold(150)</code> 的按下/抬起异元素用例，但按的不是 label；<code>add-options-recent-order</code> 全是零延迟 click）—— 唯一稳定复现过闪烁的场景没有行为守阵；③350ms 上界是裸字面量，与 <code>COMBO_BLUR_CLOSE_MS</code> 的常量化口径不一致</td></tr>
+</table>
+<p class="aside"><b>现场复现</b>（假红，非真失败）：<code>test.one -- tests/unit/test_sidefx.py --basetemp C:/Projects/_aqb_bt_probe</code> → <span class="bad">4 failed, 9 passed, 1 error</span>，台账 15 条副作用全判越界（10 FSDEL + 5 SYMLINK）。那 1 个 ERROR 是会话夹具收尾抛的（<code>sidefx_recorder</code> 有越界即让整轮失败），不是第 5 条用例本身出错 —— <code>report_shape</code> 不取 <code>tmp_path</code>，它自己用 <code>gettempdir()</code> 拼样本。探针目录已删；该结果与坑档记载的「4 条 + 1 ERROR」逐条一致。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线</b>: 给已修代码补机械守阵，而不是再修一遍业务行为。两项各自落成「单一来源 + 红验探针」；分期与拍板见 D1–D10。basetemp 侧不逐个用例改写 —— 让「<code>tmp_path</code> 必在临时根内」由构造保证（登记生效落点），用例一行不动。</p>
+<table>
+<tr><th>步</th><th>落点</th><th>形态</th></tr>
+<tr><td>S1 basetemp 契约</td><td><code>tests/unit/conftest.py</code>（登记点）+ <code>tests/unit/sidefx.py</code>（根集读取侧）</td><td>生效 basetemp 登记进临时根集 + 越界一行 <code>[WARN]</code>；用例零改动，<code>_tmp_bootstrap.py</code> 不碰</td></tr>
+<tr><td>S2 combobox 家族派生</td><td><code>add_torrent.js</code>（<code>_popBlurArm</code>/<code>_popBlurShouldHold</code>）+ 两处调用点</td><td>名单改 DOM 派生；350ms 提常量</td></tr>
+<tr><td>S3 按住时序守阵</td><td><code>tests/e2e/combo-label-press-hold.spec.mjs</code> + 静态守阵</td><td>真按住 150ms 的浏览器用例 + 钉住该用例不被删/不被改成零延迟</td></tr>
+<tr><td>S4 坑档外迁</td><td>两份坑档主文件 + <code>attachments/</code></td><td>一行指针：约束句 + 守阵落点 + 附件链接</td></tr>
+</table>
+<p class="aside">建档口径（同 P1 D15）: <code>kb.new plan</code> 的「一 topic 只允许一份带 task 的计划」拒绝了再建 task，故本件以 <code>--no-task</code> 显式豁免，沿用 task 26-12-03-0118；两项作为 <code>p2-mid-recurrence</code> 总揽步骤下的子项记账，不新建 task。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+<tr><td>S1a 根集登记</td><td>登记点 = <code>tests/unit/conftest.py::pytest_configure</code>：读 <code>config.option.basetemp</code>（controller 与 worker 都拿到权威值，worker 的是 <code>&lt;master&gt;/popen-gwN</code>）写进 <code>sidefx</code> 的临时根集 —— 与 <code>sidefx_recorder</code> 夹具同文件、同加载面，登记到谁就护到谁。<b>不放 <code>bootstrap()</code></b>：目录形参（<code>pytest tests -n 8</code>，闸门默认口径）下 controller 不 import 本 conftest，worker 的 <code>sys.argv</code> 只有 <code>['-c']</code>，argv 解析与 env 继承两条路都会空转。不做存在性前置：pytest 首次取 <code>tmp_path</code> 才创建 basetemp（已存在会先 <code>rm_rf</code>），配置期目录必然不存在</td><td>越界 <code>--basetemp</code> 下 <code>tmp_path</code> 内的删除/建链不再判越界；默认路径零告警；登记与判定有单测</td></tr>
+<tr><td>S1b 越界可见</td><td>告警参照系 = <b>自举前取的系统 temp 快照</b>（<code>bootstrap()</code> 改写 <code>TMPDIR</code> 之前取一次；<code>_system_temp()</code> 的末位回落是 <code>gettempdir()</code>，自举后即实例根，POSIX 上 <code>TMP</code>/<code>TEMP</code> 常未设 ⇒ 不能直接拿它当判据），并纳入 <code>/tmp</code>、<code>/var/tmp</code> 与 <code>TMP_ROOT_CANDIDATES</code> 里的系统 temp。落点不在该集合内 → 打一行 <code>[WARN]</code> 说明「已并入临时根集、不再是假红来源」，不拒绝、不改写路径。仓库内落点同样登记（只告警），保证「任意落点不假红」这条不变量没有例外</td><td>显式越界时告警出现在首屏；默认与「系统 temp 内」两种情形零告警</td></tr>
+<tr><td>S1c 守阵与红验</td><td>单测覆盖「登记后 <code>is_temp_path(&lt;basetemp&gt;/x)</code> 为真 + 签名含该来源（缓存会失效）」；定向实跑两档：越界 <code>--basetemp</code> 下 <code>test.one</code>（文件形参，<code>-n 0</code>）与 <b>目录形参</b>（<code>pytest tests -n 2</code>，controller 不 import 本 conftest 的那一路）各跑一次，两档全绿才算成</td><td>红验探针 = 撤掉登记，立刻回到 4 failed + 1 error；只跑文件形参不算验收（照不到 controller 不加载 conftest 的路径）；用例零改动</td></tr>
+<tr><td>S2a 家族派生</td><td><code>_popBlurShouldHold</code> 去掉 <code>ids</code> 参数，家族成员由组件根类名派生（<code>.add-input-row</code> 下的 input）；三处调用点同步删名单</td><td>五处 combobox 行为不变；临时把某处 <code>input-id</code> 改名，守卫仍命中（名单式写法会漏）</td></tr>
+<tr><td>S2b 常量与守阵</td><td>350ms 提为具名常量，与 <code>COMBO_BLUR_CLOSE_MS</code> 并列；静态守阵断言「用常量而非字面量」+「三处调用点不再持有 id 名单」</td><td>撤掉常量改回字面量时静态守阵判红</td></tr>
+<tr><td>S3 按住时序守阵</td><td>新增 <code>combo-label-press-hold.spec.mjs</code>：双皮肤（<code>prism</code>/<code>atlas</code>）标题带 <code>@fast</code>；对 label 做 <code>mousedown</code> → 等 150ms → <code>mouseup</code>，断言面板全程未消失、<code>transitionrun</code> 计数为 0、松手后输入框仍聚焦。按住手势照 <code>move-dialog-fit.spec.mjs:238</code> 的 <code>gestureHold(150)</code> 同款写法（那是文件内 const、未导出，需上移到 <code>tests/e2e/lib/gestures.mjs</code> 或在新 spec 本地重声明）；静态守阵钉住该 spec 存在且按住时长 ≥120ms</td><td>红验探针：<b>同时</b>撤掉两层 —— label 的 <code>@mousedown.prevent</code> 与 <code>_popBlurShouldHold</code> 的 mousedown 分支。只撤一层测不出来：修饰符在时焦点不掉、40ms 定时器根本不武装；守卫在时按住期收层被拦下。该用例守的是两层合取，不是单层</td></tr>
+<tr><td>S4 外迁与指针</td><td>combobox 第 1~4 轮历史与 <code>tmpdir.md</code> 的 <code>--basetemp</code> 条目外迁 <code>attachments/</code>；主档每子项留一行：约束一句话 + 守阵落点（文件:测试名）+ 附件链接，不复述历史结论</td><td>主档对应段落不超一行；附件保留完整流水与「为什么没命中」；不物理删除</td></tr>
+<tr><td>整波闸门</td><td>两项齐了跑 <code>test.full</code>、按实测数字建新基线切片、按 code-review 规程评审；坑档改完重跑 <code>kb.index</code></td><td>全绿（见 kb.baseline）；Linux Docker 面免跑（改动不触产品共享代码），数字漂移时补一次</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>本轮拍板已全部收口（D1–D10），实施前无需新拍板。两项都不留「待重评」入口：<code>--basetemp</code> 的越界行为已定为「登记进临时根集 + 一行告警」（D2），combobox 的家族成员已定为「DOM 派生」（D3），没有需要用户再选的岔路。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>结论</th><th>日期</th></tr>
+<tr><td>P0-D1–P0-D7</td><td>源计划 26-12-03-0106 的七项拍板继续有效：范围 A+B、TMPDIR 独立 P0、HTML+task 载体、外迁留指针、四波、不写死 diff、C 类核实（带 <code>P0-</code> 前缀与本轮 D1–D10 区分）</td><td>2026-12-03</td></tr>
+<tr><td>D1</td><td>本轮范围 = P2 两项（combobox / <code>--basetemp</code>），P3 不顺手带；只出计划件，不改代码、不提交</td><td>2026-12-04</td></tr>
+<tr><td>D2</td><td><code>--basetemp</code> 根治方向 = 让 <code>tmp_path</code> 由构造落在临时根内（生效落点登记进记账器根集）+ 越界一行告警；不拒绝、不重定向（显式参数不替用户改道）</td><td>2026-12-04</td></tr>
+<tr><td>D3</td><td>combobox 家族名单改 DOM 派生，三处硬编码名单删除</td><td>2026-12-04</td></tr>
+<tr><td>D4</td><td>时序守阵 = 真按住 e2e 为主 + 静态守阵钉存在与 ≥120ms</td><td>2026-12-04</td></tr>
+<tr><td>D5</td><td>350ms 上界提具名常量，与 <code>COMBO_BLUR_CLOSE_MS</code> 同口径</td><td>2026-12-04</td></tr>
+<tr><td>D6</td><td>坑档外迁留指针，指针形态 = 一行式（约束 + 守阵落点 + 附件链接），不复述历史</td><td>2026-12-04</td></tr>
+<tr><td>D7</td><td>sidefx 用例零改动：不把「<code>tmp_path</code> 当临时目录样本」的断言改写成自建目录（那只能救 <code>test_sidefx.py</code>，救不了其余在 <code>tmp_path</code> 里删/建链的用例），根因改在根集登记</td><td>2026-12-04</td></tr>
+<tr><td>D8</td><td>登记点 = <code>tests/unit/conftest.py::pytest_configure</code>（与 <code>sidefx_recorder</code> 同加载面），不在 <code>bootstrap()</code> 解析 argv —— 目录形参下 controller 不加载该 conftest、worker 的 <code>argv</code> 只有 <code>-c</code>，bootstrap 路径照不到</td><td>2026-12-04</td></tr>
+<tr><td>D9</td><td>按住时序 e2e 落点 = 独立 spec + <code>@fast</code> 双皮肤，不并入现有 spec</td><td>2026-12-04</td></tr>
+<tr><td>D10</td><td>验收 = 定向 + 红验 + 整波 <code>test.full</code> + 新基线切片 + 评审；Linux Docker 面免跑，数字漂移再补</td><td>2026-12-04</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>登记面过宽</td><td>basetemp 指到仓库内或系统目录，登记后那里也被当成临时根</td><td>仍然登记（不变量①不留例外），只打告警点名该落点；后果有界 —— 那是用户显式指定的临时空间，且 <code>.commands</code> 侧本就拒收仓库内临时根，产品代码路径不受影响</td></tr>
+<tr><td>DOM 派生误纳非本族输入</td><td>选择器过宽，把同容器内别的 input 算进家族</td><td>收窄到组件根类名 <code>.add-input-row</code> 下的 input；守阵断言五处仍各自独立收层（互不串门）</td></tr>
+<tr><td>按住时序用例在慢机上抖动</td><td>CI 负载高，150ms 窗被拉长</td><td>断言只取「面板全程存在 + <code>transitionrun</code> 计数」这类离散量，不取时间差；按住时长落在守卫 350ms 上界内</td></tr>
+<tr><td>静态守阵空转</td><td>spec 改名/挪走，守阵找不到目标</td><td>找不到即判红并提示同步本守阵；配合红验探针，避免「看着绿其实没测」</td></tr>
+<tr><td>告警变噪音</td><td>默认路径也打告警</td><td>只在显式越界时打；单测覆盖「默认零告警」臂</td></tr>
+<tr><td>指针重新膨胀</td><td>外迁时顺手把历史结论抄回主档</td><td>一行式硬约束；评审按「主档段落是否只留约束 + 落点 + 链接」判</td></tr>
+<tr><td>范围漂移</td><td>顺手改无关模块</td><td>scope-guard；计划外缺陷入池</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-04-0448</span> 初版: grilling 两轮 10 问全按推荐（D1–D10）；只读核实两项代码现状 + 现场复现 <code>--basetemp</code> 假红（4 failed / 9 passed / 1 error）；以 <code>--no-task</code> 豁免沿用 task 26-12-03-0118，两项挂 <code>p2-mid-recurrence</code> 步骤。</li>
+  <li><span class="tag">R1 · 26-12-04-0502</span> 评审 r1 六条全修: basetemp 根治改为「生效落点登记进临时根集」(用例零改动, 假不变量由构造保证)、spec 计数订正 80、1 error 归位会话夹具收尾、越界判据改用 _system_temp、源计划拍板加 P0- 前缀、doc-refs 补源计划</li>
+  <li><span class="tag">R2 · 26-12-04-0507</span> 复评 r2 五条按修: 去掉登记的存在性前置(pytest 惰性建 basetemp)、仓库内落点同样登记以保不变量无例外、告警参照系改自举前快照(含 /tmp 与候选系统 temp)、S3 红验改为撤 _popBlurShouldHold 分支并复用既有 gestureHold(150)、combobox 现状描述订正; doc-refs 补 task 一条不修(kb.new 拒收 task YAML, 见台账 note)</li>
+  <li><span class="tag">R3 · 26-12-04-0513</span> 复评 r3 三条按修: 登记载体改环境变量(bootstrap 写/sidefx 读)以覆盖 xdist worker(worker 的 argv 只有 -c, 进程内注册空转)、验收加默认并行档、S3 红验改为同时撤两层(修饰符+守卫分支)、gestureHold 注明需上移或本地重声明</li>
+  <li><span class="tag">R4 · 26-12-04-0519</span> 复评 r4 一条按修: 登记点从 bootstrap() 改到 tests/unit/conftest.py::pytest_configure(读 config.option.basetemp, 与 recorder 同加载面) —— 目录形参下 controller 不加载该 conftest、worker 的 argv 只有 -c, argv/env 两条路都空转; 验收补目录形参档; D8 同步改写</li>
+  <li><span class="tag">R5 · 26-12-04-0524</span> doc-refs 回退为空: plans/reports 不作 refs 目标(kb.ref 硬拒), 源计划关系留在正文拍板记录与来源行; 认领链守卫恢复全绿</li>
+</ul>
+
+</div>
+</body>
+</html>
