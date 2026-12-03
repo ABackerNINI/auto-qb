@@ -22,6 +22,7 @@
 | `test_frontend_computed_not_invoked_as_function` | computed 不得当函数调用(`this.xxx()`); 注释行跳过 | 写 `this.unitParts()` |
 | `test_frontend_member_window_functions_live_in_methods` | 成员行窗口的带参函数必须在 `methods:` 内 | 挪进 `computed:` |
 | `test_frontend_static_bundle_health` | 静态资源健康 **11 项**: 冲突标记残留 / JS 注释孤儿续行 / `node --check` 真语法校验 / CSS 规则块漏闭合 / `<transition>` 吞弹窗 / 模板引用的静态资源存在 / `STATE_RANK` 与后端逐项一致 + `seeding` 严格先于 `paused` / 集成员取 hash 必含 `memberHashesOf(` / 筛选器走 `facetRows`+`_facetOptions` 单点 / 挂件类名在 CSS 有定义 | 注入各类违例(实测 5 种) |
+| `test_frontend_static_bundle_health` #25 排版字面量 ratchet (26-12-03, 计划 26-12-03-1306 S2 / D10') | 四皮肤 CSS + 各 shell 挂的 shared CSS 生效面里 `font-size` / `line-height` / `letter-spacing` / `margin` / `padding` / `gap` 全族属性的散写数值, 冻结在 `tests/unit/fixtures/typography_ratchet_baseline.json`(文件 -> 属性 -> 字面量 -> 次数, 实测 649 处 font-size / 3524 处总字面量); 实测次数 > 基线即红(新值基线为 0), 基线内既有值与次数放行 —— 拦 codemod 期间反向加回散写值, 迁移后计数自然下降、每批下调基线单调收紧, 覆盖率达标前不升全树硬禁 | 临时给某皮肤 CSS 加 `font-size: 19px`(基线外新值) -> 红; 还原 -> 绿(26-12-03 实测, 注入点 `atlas/css/components.css`); 文件集空红验: monkeypatch `_typography_css_files` 返回 `[]` -> 报「扫描文件集为空」红, 还原 -> 绿; 文件集非空但无散写值(迁移完成)不红 |
 | `test_frontend_dist_segments_aggregates_per_view` | 状态分布必须按 `viewMode` 分支取数 | 改回只数 `groups` |
 | `test_frontend_cols_store_single_setitem_site` | 全仓**唯一** `setItem` 漏斗 | 加第二个 `setItem` |
 | `test_frontend_persist_page_takes_intent_only` | 派生值(自适应 px)进不了持久化路径 | 把 `colWidths` 落盘 |

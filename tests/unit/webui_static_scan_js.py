@@ -46,6 +46,7 @@ from webui_static_scan_css import (
     _scan_progress_val_parity,
     _scan_state_color_tokens,
     _scan_statusbar_speed_width,
+    _scan_typography_literal_ratchet,
 )
 
 
@@ -828,6 +829,13 @@ def _scan_frontend_assets():
        速度数值单位串随量级变("0 B/s" 5 字符 -> "1023.99 KiB/s" 13 字符), 定宽槽缺失时整组
        左缘随每次轮询平移。真浏览器逐帧几何面另见 tests/e2e/statusbar-speed-geometry.spec.mjs。
 
+    25. 排版字面量 ratchet(见 _scan_typography_literal_ratchet, 计划 26-12-03-1306 S2 / D10'):
+       四皮肤 CSS + shared 生效面里 font-size / line-height / letter-spacing / margin|padding|
+       gap 四类属性的散写数值, 以 fixtures/typography_ratchet_baseline.json 冻结当前快照
+       (文件 -> 属性 -> 字面量 -> 次数); 实测次数超过基线即红(新值基线次数为 0), 基线内既有
+       值与次数放行 —— P3-P5 codemod 把字面量换成令牌后计数自然下降, 每批再下调基线单调收紧,
+       覆盖率达标前不升全树硬禁。拦的是 codemod 期间反向加回散写值(整页排版分家无人察觉)。
+
 
     WARN: 7/8/9/11/18 五项按 **app.js 整包**(HTML 加载顺序拼接 app.js + 各片段)扫描, 不按单文件 ——
       拆分后同一条不变量的代码可能分处两个文件, 只看一个文件必然漏(2026-09-20 实测);
@@ -890,6 +898,7 @@ def _scan_frontend_assets():
     _scan_flux_modal_frost(problems)
     _scan_toast_copy_two_part(problems)
     _scan_statusbar_speed_width(problems)
+    _scan_typography_literal_ratchet(problems)
     return problems
 
 

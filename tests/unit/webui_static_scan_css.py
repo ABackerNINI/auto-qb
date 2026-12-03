@@ -900,3 +900,130 @@ def _scan_tone_cascade(problems):
                         f"{ui} {face} tone-{tier} 的 :is() 未举齐全部状态({'/'.join(sorted(want_states))})"
                         " —— 漏掉的状态行会重新被状态色压制"
                     )
+
+
+# 排版字面量 ratchet(计划 26-12-03-1306 S2 / D10'): 四类属性的散写数值冻结成基线, 只拦新增。
+# 属性口径: font-size / line-height / letter-spacing / margin|padding 全族 / gap 全族。
+_TYPO_PROP_RE = re.compile(
+    r"^(?:font-size|line-height|letter-spacing|"
+    r"margin(?:-[-\w]+)?|padding(?:-[-\w]+)?|(?:row-|column-)?gap)$"
+)
+# 声明提取: 属性名必须紧跟行首 / `;` / `{`, 避免把 `a:hover` 之类伪类或自定义属性(--fs-*)误收。
+_TYPO_DECL_RE = re.compile(r"(^|[;{])\s*([-\w]+)\s*:\s*([^;{}]+)", re.M)
+# var(...) 整体剔除(含 fallback): 已是令牌消费面, 不算散写字面量。
+_TYPO_VAR_RE = re.compile(r"var\([^)]*\)")
+# 带单位 / 无单位数值(支持 .5px / -2px / 1.5 / 0 / 50%)。
+_TYPO_LITERAL_RE = re.compile(r"-?\d*\.?\d+(?:[a-zA-Z%]+)?")
+_TYPO_BASELINE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "fixtures", "typography_ratchet_baseline.json"
+)
+
+
+def _typography_css_files():
+    """ratchet 扫描文件集 = 四皮肤 CSS + 各 shell 挂的 shared CSS, 去重后按路径排序
+
+    文件来源逐字对齐 _ui_css_files / _ui_css_effective(含 flux 专属 fx.css/fx-presets.css),
+    但每个文件只扫一次 —— shared 被四皮肤共用, 按皮肤重复计会让基线计数虚高 4 倍, 且报行号
+    会重复四份。未被任何 shell 挂的游离 CSS 不属于生效面, 不进基线(与守阵口径一致)。
+    """
+    seen = {}
+    for ui in _UI_ALL:
+        paths = list(_ui_css_files(ui))
+        shell = open(os.path.join(STATIC_ROOT, ui, "index.html"), encoding="utf-8").read()
+        paths.extend(
+            os.path.join(STATIC_ROOT,
+                         *href.lstrip("/").split("/"))
+            for href in re.findall(r'<link rel="stylesheet" href="(/shared/[^"?]+\.css)(?:\?[^"]*)?"', shell)
+        )
+        for path in paths:
+            seen[os.path.normcase(path)] = path
+    return [seen[key] for key in sorted(seen)]
+
+
+def _typography_literal_occurrences():
+    """实测散写字面量 -> {文件相对路径: {属性: {字面量: [行号, ...]}}}
+
+    每行保留换行数的注释置空(不当行号错位), 所以注释里的示例数值不计入; var(...) 连 fallback
+    一起剔除, 故 P1 新增的 --fs-*/--lh-*/--sp-*/--ls-* 令牌声明本身不进基线(属性名不匹配),
+    令牌消费点也不进基线(值里没有裸数值)。同一声明里多个数值(如 margin: 4px 8px)各计一次。
+    """
+    out = {}
+    for path in _typography_css_files():
+        text = re.sub(
+            r"/\*.*?\*/",
+            lambda m: "\n" * m.group(0).count("\n"),
+            open(path, encoding="utf-8").read(),
+            flags=re.S,
+        )
+        rel = os.path.relpath(path, STATIC_ROOT).replace(os.sep, "/")
+        per_file = {}
+        for m in _TYPO_DECL_RE.finditer(text):
+            prop = m.group(2)
+            if not _TYPO_PROP_RE.match(prop):
+                continue
+            values = _TYPO_VAR_RE.sub(" ", m.group(3))
+            literals = _TYPO_LITERAL_RE.findall(values)
+            if not literals:
+                continue
+            line = text.count("\n", 0, m.start(2)) + 1
+            bucket = per_file.setdefault(prop, {})
+            for literal in literals:
+                bucket.setdefault(literal, []).append(line)
+        if per_file:
+            out[rel] = per_file
+    return out
+
+
+def _typography_baseline_counts():
+    """把实测 occurrence 结构压成基线结构(计数), 供生成 / 收紧基线 JSON 复用。"""
+    return {
+        rel: {
+            prop: {
+                lit: len(lines)
+                for lit, lines in props.items()
+            }
+            for prop, props in files.items()
+        }
+        for rel, files in _typography_literal_occurrences().items()
+    }
+
+
+def _scan_typography_literal_ratchet(problems):
+    """排版字面量 ratchet 守阵(计划 26-12-03-1306 S2 / D10'): 只拦新增超出基线的散写值
+
+    基线 = fixtures/typography_ratchet_baseline.json, 结构 = 文件相对路径 -> 属性 -> 字面量 -> 出现次数,
+    由 _typography_baseline_counts() 从当前四皮肤 + shared 生效面快照生成。判据(缺一即红):
+    1. 某 (文件, 属性, 字面量) 的实测次数 > 基线次数 -> 新增或回潮散写值, 红;
+    2. 基线文件读不到 / 结构为空 -> 守阵空转比假绿更危险, 红;
+    3. 扫描文件集为空(_typography_css_files() 返回 []) -> 守阵空转, 红(皮肤 CSS 清单/共享 CSS
+       链接发现失配); 注意区分: 迁移完成确实无散写值是"文件集非空但 occurrences 空", 不红。
+    基线内既有值与既有次数一律放行; P3-P5 codemod 把字面量换成令牌后计数自然下降(不必改基线),
+    每批迁移完再下调基线做单调收紧 —— 覆盖率达标前不升全树硬禁。编辑基线就是显式的收紧动作,
+    走代码评审, 守阵本身不管"基线被放宽"(放宽无法与合法的历史存量区分)。
+    红验: 任一被扫 CSS 注入 font-size: 19px(基线外新值) -> 本项红; 还原 -> 绿。
+    """
+    try:
+        with open(_TYPO_BASELINE, encoding="utf-8") as f:
+            baseline = json.load(f).get("files", {})
+    except (OSError, ValueError, AttributeError) as exc:
+        problems.append(f"排版 ratchet 基线不可读({os.path.basename(_TYPO_BASELINE)}): {exc}")
+        return
+    if not isinstance(baseline, dict) or not baseline:
+        problems.append("排版 ratchet 基线为空 —— 守阵空转, 基线缺失或被清空")
+        return
+    scan_files = _typography_css_files()
+    if not scan_files:
+        problems.append("排版 ratchet 扫描文件集为空 —— 守阵空转, 皮肤 CSS 清单/共享 CSS 链接发现失配")
+        return
+
+    for rel, files in sorted(_typography_literal_occurrences().items()):
+        for prop, literals in sorted(files.items()):
+            for literal, lines in sorted(literals.items()):
+                allowed = baseline.get(rel, {}).get(prop, {}).get(literal, 0)
+                if len(lines) > allowed:
+                    where = ",".join(str(n) for n in lines[:8]) + ("..." if len(lines) > 8 else "")
+                    problems.append(
+                        f"{rel}:{lines[0]} {prop} 散写字面量 {literal} 实测 {len(lines)} 处 > ratchet 基线"
+                        f" {allowed} 处(行 {where}) —— 新增/回潮散写值, 本轮须改走令牌(或 codemod 迁移后"
+                        " 再下调基线); 计划 26-12-03-1306 S2/D10' 只拦新增, 不升全树硬禁"
+                    )

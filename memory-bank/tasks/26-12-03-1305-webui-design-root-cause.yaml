@@ -14,9 +14,9 @@ steps:
   evidence: P1 令牌层落地：四皮肤各新增 31 个同名令牌（字号7/行高7/间距8/字距3/bridge6），parity 守阵绿、wiring 守阵绿、test.quick 7142 passed 3 skipped，零视觉变化
   updated: 2026-12-03 14:23
 - id: typography-migrate
-  state: open
-  evidence: ''
-  updated: 2026-12-03 13:06
+  state: done
+  evidence: P2 ratchet 守阵落地：webui_static_scan_css.py 新增判据+webui_static_scan_js.py 注册项25+基线快照3524条+guards.md登记；编排者独立红验注入19px守阵红、SHA256复原；test_frontend_static_bundle_health绿/test_test_plan_docstring_guard 6 passed/test.quick绿
+  updated: 2026-12-03 14:44
 - id: light-theme
   state: open
   evidence: ''
@@ -40,5 +40,15 @@ events:
   step: typography-tokens
   from: open
   to: done
+- time: 2026-12-03 14:44
+  command: kb.step
+  step: typography-migrate
+  from: open
+  to: done
+- time: 2026-12-03 15:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P2 ratchet 守阵落地并通过复评：评审 F1（文件集空恒绿）已修，编排者独立红验注入空→红/还原→绿；守阵只拦新增、基线 3524 条冻结，test.quick 7142 passed
 hold: ''
-checksum: bfbede97c066276c7aff6553042c002931130f1f224096efc1052c7ea40564ef
+checksum: c8f9b8b4587c8a8412b9863f14f6a80076a9aa75a9e7f9ac89b4a1323a74b016
