@@ -1076,7 +1076,7 @@ window.AQB_DRAWER = {
      * 40ms 合帧守卫是必需的 —— 点字段 label(for= 转发激活)时浏览器先 blur 再把焦点转回输入框,
      * 同步收层 = 关了又开; 焦点真回来由 openMovePathMenu 撤销。收层前问 _popBlurShouldHold(add_torrent.js 单点)。 */
     movePathBlurClose() {
-      this._popBlurArm("_movePopBlurT", ["move-path"], () => {
+      this._popBlurArm("_movePopBlurT", () => {
         clearTimeout(this._movePopSettleT);
         this.movePathMenu = false;
         this.movePathHi = -1;

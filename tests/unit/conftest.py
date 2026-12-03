@@ -103,6 +103,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -117,6 +118,14 @@ from clock import fake_clock  # noqa: F401  (pytest 夹具再导出)
 # 临时目录自举 + 写重型互斥锁(计划 26-11-02-0657): 必须在任何插件固化 tempfile 缓存前跑,
 # 模块级调用一次; 外部 TMPDIR 不含自举标记 → 警告后忽略并自举接管; 写重型锁被占 → rc=3。
 import _tmp_bootstrap
+
+# 自举前的系统 temp 快照: 必须在 `_tmp_bootstrap.bootstrap()` **之前**捕获 —— bootstrap()
+# 会把 `TMPDIR` 改写成实例根(`<系统temp>/auto-qb-tests/<实例>`), 之后 `tempfile.gettempdir()`
+# 返回实例根而不是系统 temp。拿调用期的 gettempdir() 当 `--basetemp` 越界判据, 会把
+# 「系统 temp 内但在实例根外」误判成越界(见 `_system_temp_ref_roots`)。
+_SYSTEM_TEMP_SNAPSHOT = tuple(
+    v for v in (tempfile.gettempdir(), os.environ.get("TMPDIR"), os.environ.get("TEMP"), os.environ.get("TMP")) if v
+)
 
 _tmp_bootstrap.bootstrap()
 
@@ -143,6 +152,61 @@ AUMID_KEY_PREFIX = "Software\\Classes\\AppUserModelId\\"
 _real_run = subprocess.run
 
 
+def _system_temp_ref_roots():
+    """`--basetemp` 越界告警的参照集(已归一): 自举前快照 + `/tmp`、`/var/tmp` + 候选的系统 temp 项。
+
+    不能用调用期的 `tempfile.gettempdir()` 当判据: bootstrap() 已把 TMPDIR 改写成实例根,
+    gettempdir() 返回实例根而非系统 temp。POSIX 上 `TMP`/`TEMP` 常未设, 所以必须靠自举前快照
+    兜住「系统 temp 内但在实例根外」这一情形。
+    """
+    raw = list(_SYSTEM_TEMP_SNAPSHOT) + ["/tmp", "/var/tmp"]
+    for drive, _sub in _tmp_bootstrap.TMP_ROOT_CANDIDATES:
+        if drive is None:  # 系统 temp 候选: 自举前的 gettempdir 即其解析值(快照首位)
+            raw.append(_SYSTEM_TEMP_SNAPSHOT[0])
+    roots = []
+    for value in raw:
+        try:
+            roots.append(sidefx._norm_path(value))
+        except (OSError, ValueError):
+            continue
+    return roots
+
+
+def _path_under_any(path, roots) -> bool:
+    try:
+        target = sidefx._norm_path(path)
+    except (OSError, ValueError):
+        return False
+    for root in roots:
+        if target == root or target.startswith(root.rstrip("\\/") + os.sep):
+            return True
+    return False
+
+
+def _register_basetemp(config) -> None:
+    """把生效的 `--basetemp` 登记进 sidefx 临时根集; 落点越界时打一行 `[WARN]`(S1a/S1b)。
+
+    !登记点必须是这里(pytest_configure): 目录形参(`pytest tests -n 8`, 闸门默认口径)下
+    controller 不加载本 conftest, worker 的 `sys.argv` 只有 `['-c']` —— 在
+    `_tmp_bootstrap.bootstrap()` 里解析 argv 会整个空转; 而 `config.option.basetemp` 在 worker
+    里是权威值(`<master>/popen-gwN`)。与 `sidefx_recorder` 同文件同加载面, 登记到谁就护到谁。
+
+    !不做存在性前置: pytest 首次取 `tmp_path` 才创建 basetemp(已存在会先 `rm_rf`), 配置期
+    该目录必然不存在。越界只告警、不拒绝、不改写路径(显式参数不替用户改道)。
+    """
+    basetemp = getattr(config.option, "basetemp", None)
+    if not basetemp:
+        return
+    sidefx.register_temp_root(basetemp)
+    if _path_under_any(str(basetemp), _system_temp_ref_roots()):
+        return
+    print(
+        f"[WARN] --basetemp 落在系统 temp 之外: {basetemp!r}。"
+        f"已并入临时根集, 不再是假红来源(不拒绝、不改写路径)。",
+        file=sys.stderr,
+    )
+
+
 def pytest_configure(config):
     """覆盖率闸按平台定档 —— 两侧分母天然不同, 单一阈值必有一侧恒红。
 
@@ -163,6 +227,7 @@ def pytest_configure(config):
     只读自己那份 —— 实测改 `config.option` 或 `session.config.option` 都**不生效**(报告期仍视为
     「未设阈值」, 闸门静默失效)。所以这里取插件对象改它的 `options`。
     """
+    _register_basetemp(config)  # --basetemp 登记进 sidefx 临时根集 + 越界一行 [WARN](S1a/S1b)
     _tmp_bootstrap.retarget_cov_data_file(config)  # coverage 数据文件重定向到实例根(机制见该函数 docstring)
     plugin = config.pluginmanager.getplugin("_cov")
     if plugin is None:

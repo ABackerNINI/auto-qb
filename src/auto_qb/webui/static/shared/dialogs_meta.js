@@ -40,7 +40,7 @@ Object.assign(window.AQB_DIALOGS.methods, {
      * 四轮加固(2026-10-04): _popBlurArm 收层前问 _popBlurShouldHold(单点在 add_torrent.js,
      * 记录器挂根实例 mounted) —— 模板 @mousedown.prevent 缺位时由 JS 守卫独立根除按住期收层闪烁。 */
     metaCatBlurClose() {
-      this._popBlurArm("_metaPopBlurT", ["meta-category"], () => {
+      this._popBlurArm("_metaPopBlurT", () => {
         this.metaCatMenu = false;
         this.metaCatHi = -1;
       });

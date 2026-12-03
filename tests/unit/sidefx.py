@@ -130,9 +130,40 @@ def _with_dir_fd(path: Any, kw: dict) -> Any:
         return path
 
 
+# ============================ 临时根登记面 ============================
+
+# 已登记的临时根(归一化后, 唯一一份)。pytest 的 `--basetemp` 由
+# `tests/unit/conftest.py::pytest_configure` 登记进来 —— `tmp_path` 落在 basetemp 下,
+# basetemp 越界时若不入根集, `tmp_path` 里的删除/建链会被判越界, 会话夹具收尾让整轮假红
+# (2026-12-04 现场复现 4 failed + 1 error)。与 `_temp_roots()` / `_roots_signature()`
+# 同源: 两处都只读本表, 不在别处再存一份根集。
+_REGISTERED_TEMP_ROOTS: List[str] = []
+
+
+def register_temp_root(path: Any) -> None:
+    """登记一个临时根(经 `_norm_path` 归一化、幂等、去重)
+
+    登记值同时进入 `_temp_roots()` 的判定面与 `_roots_signature()`; 后者含登记值 ⇒ 新登记
+    必然改变签名, `_ROOTS_CACHE` 随之失效重算(否则登记形同虚设)。不做存在性前置: pytest
+    首次取 `tmp_path` 才创建 basetemp, 配置期该目录必然不存在。
+    """
+    try:
+        norm = _norm_path(path)
+    except (OSError, ValueError):
+        return
+    if norm and norm not in _REGISTERED_TEMP_ROOTS:
+        _REGISTERED_TEMP_ROOTS.append(norm)
+
+
 def _roots_signature() -> Tuple[str, ...]:
-    """临时根来源的**当前**快照: 任一项变化即重算根集合(见 `_temp_roots` 的导入顺序坑)"""
-    return (tempfile.gettempdir(), ) + tuple(os.environ.get(name, "") for name in ("TMPDIR", "TEMP", "TMP"))
+    """临时根来源的**当前**快照: 任一项变化即重算根集合(见 `_temp_roots` 的导入顺序坑)
+
+    !必须含 `_REGISTERED_TEMP_ROOTS`: 登记新根不改签名的话 `_ROOTS_CACHE` 不失效, 登记就白做了。
+    """
+    return (
+        (tempfile.gettempdir(), ) + tuple(os.environ.get(name, "")
+                                          for name in ("TMPDIR", "TEMP", "TMP")) + tuple(_REGISTERED_TEMP_ROOTS)
+    )
 
 
 _ROOTS_CACHE: Optional[Tuple[Tuple[str, ...], List[str]]] = None
@@ -156,6 +187,9 @@ def _temp_roots() -> List[str]:
         value = os.environ.get(name)
         if value:
             candidates.append(value)
+    # 已登记的根(如 pytest 的 --basetemp)与上面**同源**判定; 登记值已归一化, 这里再走一次
+    # `_norm_path` 是幂等的, 保留统一入口便于异常路径被同一段 try 兜住。
+    candidates.extend(_REGISTERED_TEMP_ROOTS)
     roots = []
     for c in candidates:
         try:

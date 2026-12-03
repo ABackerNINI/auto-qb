@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { baseUrl, SKINS } from './harness.mjs';
 import { collectRuntimeErrors, installRuntimeErrorGuard } from './lib/errors.mjs';
-import { clickRow, ctxItem, openApp } from './lib/gestures.mjs';
+import { clickRow, ctxItem, gestureHold, openApp } from './lib/gestures.mjs';
 
 /**
  * 设定位置对话框守阵 —— 几何(2026-10-19 首修) + 提交语义与过渡(2026-10-29 二修)。
@@ -228,14 +228,6 @@ const popMountedFrames = (page, ms) => page.evaluate((dur) => new Promise((res) 
   };
   requestAnimationFrame(tick);
 }), ms);
-
-/**
- * 合成手势的确定性按压节拍(按下/抬起之间隔开固定时长复刻真人手感) —— 不是等条件的睡等:
- * 按住时长本身是被测编排的一部分(面板在按住期间挂载, 换条件等待会改变被测行为), 走 Node 侧
- * setTimeout, 不占页面时钟(e2e setTimeout 审计口径: 业务/编排延迟语义, 保留并注释)。
- * @param {number} ms
- */
-const gestureHold = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 高亮项是否真的落在列表可视区内(证明滚动跟随没被"修死") */
 const hiVisible = (page) => page.evaluate(() => {

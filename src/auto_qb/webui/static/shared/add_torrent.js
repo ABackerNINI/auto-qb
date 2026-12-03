@@ -44,6 +44,10 @@ function _addNormPath(p) {
  * 一个 40(issue 26-10-20-2230 R21-A-05), 改策略要三处同改。 */
 const COMBO_BLUR_CLOSE_MS = 40;
 
+/* label 转发 click「仍在途」的新鲜度上界(毫秒): 与 COMBO_BLUR_CLOSE_MS 并列的具名常量。
+ * 上界防旧记录误挡后续无 mousedown 的失焦(如 Tab) —— 超过该窗的记录不再算作按住中。 */
+const COMBO_LABEL_HOLD_MS = 350;
+
 window.AQB_ADD = {
   /* DND-01: 全局拖拽监听挂 window(照 config_hub 的钩子先例); _dragDepth 非响应式(只驱动
    * addDragOver 布尔, 不进 data 免依赖追踪)。remove 与 add 引用同一 method 实例, 严格对称。 */
@@ -455,22 +459,27 @@ window.AQB_ADD = {
      * WARN: 四轮加固: 收层前问 _popBlurShouldHold(记录器见 mounted 注释) —— 焦点已回本族输入框
      * 或本族 label 转发 click 仍在途时跳过收层; 模板修饰符缺位(旧页签残留模板/未来回归)时
      * 由它独立根除闪烁, 不再依赖模板与 JS 同代到达浏览器。
-     * ids = 本族输入框 id 名单; close = 收层动作(关面板 + 复位高亮)。 */
+     * 家族成员由 DOM 派生(组件根 .add-input-row 下的 input); close = 收层动作(关面板 + 复位高亮)。 */
     /* 失焦收层前的守卫(记录器见 mounted 注释): 在合帧定时器**触发那刻**判定 ——
      * (1)焦点已回本族输入框(转发 click 已落地 / 合成零延迟点击) -> 不收, 开层方法会接手;
-     * (2)本族 label 的 mousedown 落在 350ms 内且焦点不在任何输入框上 = 转发 click 仍在途
-     *   (人手按住中) -> 不收, 等松手后 label 默认动作把焦点转回。350ms 上界防旧记录误挡
-     *   后续无 mousedown 的失焦(如 Tab)。ids = 本族输入框 id(add 三字段 / meta 分类 / move)。 */
-    _popBlurShouldHold(ids) {
+     * (2)本族 label 的 mousedown 落在 COMBO_LABEL_HOLD_MS 内且焦点不在任何输入框上 = 转发 click
+     *   仍在途(人手按住中) -> 不收, 等松手后 label 默认动作把焦点转回。上界防旧记录误挡后续无
+     *   mousedown 的失焦(如 Tab)。家族成员由 DOM 派生(组件根 .add-input-row 下的 input), 不再
+     *   维护 id 名单 —— 新增第 6 处 combobox 自动入族, 不会因漏登记而静默复发。 */
+    _popBlurShouldHold() {
+      const family = new Set();
+      document.querySelectorAll(".add-input-row input").forEach((el) => {
+        if (el.id) family.add(el.id);
+      });
       const ae = document.activeElement;
-      if (ae && ae.id && ids.includes(ae.id)) return true;
+      if (ae && ae.id && family.has(ae.id)) return true;
       const rec = this._popLabelDown;
-      return !!(rec && performance.now() - rec.t <= 350 && ids.includes(rec.forId));
+      return !!(rec && performance.now() - rec.t <= COMBO_LABEL_HOLD_MS && family.has(rec.forId));
     },
-    _popBlurArm(timerKey, ids, close) {
+    _popBlurArm(timerKey, close) {
       clearTimeout(this[timerKey]);
       this[timerKey] = setTimeout(() => {
-        if (this._popBlurShouldHold(ids)) return;
+        if (this._popBlurShouldHold()) return;
         close();
       }, COMBO_BLUR_CLOSE_MS);
     },
@@ -478,7 +487,7 @@ window.AQB_ADD = {
       clearTimeout(this[timerKey]);
     },
     addPopBlurClose() {
-      this._popBlurArm("_addPopBlurT", ["ad-save-path", "ad-category", "ad-tags"], () => {
+      this._popBlurArm("_addPopBlurT", () => {
         this.addCatMenu = false;
         this.addTagMenu = false;
         this.addPathPop = false;

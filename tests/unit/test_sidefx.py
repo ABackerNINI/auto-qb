@@ -7,6 +7,11 @@
 ## 测试计划(每个测试函数一条)
 - test_sidefx_is_temp_path: 临时目录判定, 含 Windows `\\\\?\\` 长路径前缀(普查时 157 条假阳性的根因)
 - test_sidefx_temp_roots_follow_tmpdir_switch: 导入后切 TMPDIR(串行 bootstrap 晚于 import sidefx)按当前根重算, 不沿用导入时快照
+- test_sidefx_register_temp_root_makes_path_temp: 登记根(如越界 --basetemp)后 `is_temp_path(<basetemp>/x)` 为真, 且幂等去重
+- test_sidefx_register_temp_root_invalidates_cache: 登记必须改变 `_roots_signature` ⇒ 已有 `_ROOTS_CACHE` 失效重算
+- test_sidefx_unregistered_root_still_flagged: 未登记时行为不变, 临时根外的删除/建链仍判越界
+- test_register_basetemp_wiring_and_hook_pin: 接线守阵(评审 F1) —— 假 config 验 _register_basetemp 真读 option.basetemp 并登记/越界打 WARN; 静态钉 pytest_configure 保留调用与快照早于 bootstrap(删接线原语单测照旧绿)
+- test_path_under_any_boundaries_and_ref_roots: 参照集边界(评审 F5) —— 根/子路径/同前缀兄弟/尾分隔符 + 参照集合成来源(快照 + /tmp + /var/tmp)
 - test_sidefx_is_loopback: 回环地址判定(放行 127.* / ::1 / localhost, 拒绝 0.0.0.0 与局域网)
 - test_sidefx_policy_allows_known_effects: 放行清单逐条 —— node 子进程 / autostart Run 键 / 临时目录删除与建链 / 回环监听
 - test_sidefx_policy_flags_unknown_effects: 越界判定逐条 —— 通知器进程 / AUMID 键 / 其它值名 / 非临时目录删除与建链 / 非回环监听
@@ -25,6 +30,27 @@ import tempfile
 import pytest
 
 import sidefx
+
+# 临时根外的确定性落点(与 --basetemp 假红同族): 不在系统 temp / /tmp / /var/tmp 任一根下
+_OUTSIDE_TEMP = "C:/aqb-sidefx-probe-outside" if os.name == "nt" else "/aqb-sidefx-probe-outside"
+
+
+@pytest.fixture()
+def _restore_registered_roots():
+    """隔离并还原登记表与根缓存, 避免登记类用例污染同会话其它用例
+
+    setup 先清空: 用 `--basetemp` 跑验收档时 `pytest_configure` 已把真实落点登记进来,
+    不清空会让「未指定 basetemp 时不登记」的断言假红 —— 恰在要验的越界场景下整档失败。
+    teardown 仍还原到会话原值(含那条真实登记), 不影响同会话其它用例。
+    """
+    saved = list(sidefx._REGISTERED_TEMP_ROOTS)
+    sidefx._REGISTERED_TEMP_ROOTS[:] = []
+    sidefx._ROOTS_CACHE = None
+    try:
+        yield
+    finally:
+        sidefx._REGISTERED_TEMP_ROOTS[:] = saved
+        sidefx._ROOTS_CACHE = None
 
 
 def test_sidefx_is_temp_path(tmp_path):
@@ -52,6 +78,104 @@ def test_sidefx_temp_roots_follow_tmpdir_switch(tmp_path, monkeypatch):
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     monkeypatch.setattr(tempfile, "tempdir", None)
     assert sidefx.is_temp_path(tmp_path), "TMPDIR 切换后必须按当前根重算, 不得沿用导入时快照"
+
+
+def test_sidefx_register_temp_root_makes_path_temp(_restore_registered_roots):
+    """登记后的根纳入临时根集: basetemp 越界时 tmp_path 内的路径也必须判为临时(S1a)
+
+    回归点(2026-12-04 复现): `--basetemp` 落在系统 temp 之外时, `tmp_path` 内的删除/建链
+    全被判越界, 会话夹具收尾让整轮假红。登记生效落点后由构造保证「tmp_path 必在临时根内」。
+    """
+    assert not sidefx.is_temp_path(_OUTSIDE_TEMP), "前置: 未登记前该落点不在临时根集内"
+    sidefx.register_temp_root(_OUTSIDE_TEMP)
+    assert sidefx.is_temp_path(_OUTSIDE_TEMP)
+    assert sidefx.is_temp_path(os.path.join(_OUTSIDE_TEMP, "x"))
+    assert not sidefx.is_violation(("FSDEL", os.path.join(_OUTSIDE_TEMP, "x")))
+    # 幂等/去重: 重复登记(含带尾分隔符)只留一份归一化值
+    sidefx.register_temp_root(_OUTSIDE_TEMP)
+    sidefx.register_temp_root(_OUTSIDE_TEMP + os.sep)
+    assert sidefx._REGISTERED_TEMP_ROOTS.count(sidefx._norm_path(_OUTSIDE_TEMP)) == 1
+
+
+def test_sidefx_register_temp_root_invalidates_cache(_restore_registered_roots):
+    """登记必须改变 `_roots_signature` ⇒ 已有 `_ROOTS_CACHE` 失效重算(S1c)
+
+    签名不含登记值时缓存不失效, 先填充过缓存的会话里新登记永远不生效 —— 登记形同虚设。
+    """
+    outside = _OUTSIDE_TEMP + "-cache"
+    assert not sidefx.is_temp_path(outside), "先填充一次缓存(此刻该落点不在根集)"
+    before = sidefx._roots_signature()
+    sidefx.register_temp_root(outside)
+    after = sidefx._roots_signature()
+    assert after != before, "签名必须含登记值, 否则缓存不失效"
+    assert sidefx._norm_path(outside) in after
+    assert sidefx.is_temp_path(outside), "登记后即便已有缓存也必须重算命中"
+
+
+def test_sidefx_unregistered_root_still_flagged(_restore_registered_roots):
+    """未登记时行为不变: 临时根外的删除/建链仍判越界(守卫宁可误报也不漏报)"""
+    outside = _OUTSIDE_TEMP + "-unregistered"
+    assert not sidefx.is_temp_path(outside)
+    assert sidefx.is_violation(("FSDEL", os.path.join(outside, "x")))
+    assert sidefx.is_violation(("SYMLINK", os.path.join(outside, "link")))
+
+
+def test_register_basetemp_wiring_and_hook_pin(_restore_registered_roots, capsys):
+    """接线守阵(评审 F1): 原语单测照不到 conftest 的接线, 这里补上 —— 假 config 走一遍
+    _register_basetemp, 并静态钉住 pytest_configure 必须保留该调用。
+    """
+    import re
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import conftest as unit_conftest
+
+    fake = SimpleNamespace(option=SimpleNamespace(basetemp=None))
+    unit_conftest._register_basetemp(fake)
+    assert not sidefx._REGISTERED_TEMP_ROOTS, "未指定 --basetemp 时不登记"
+    assert "[WARN]" not in capsys.readouterr().err
+
+    outside = _OUTSIDE_TEMP + "-wired"
+    fake.option.basetemp = outside
+    unit_conftest._register_basetemp(fake)
+    assert sidefx.is_temp_path(outside), "假 config 的 basetemp 必须真被登记(接线点生效)"
+    err = capsys.readouterr().err
+    assert "[WARN]" in err and "已并入临时根集" in err, "越界必须留下一行可见告警"
+
+    # 独立来源取系统 temp, 不用生产代码自己的快照自证 —— 快照被挪到 bootstrap 之后时这里必须红
+    independent_system_temp = os.environ.get("TEMP") or os.environ.get("TMP") or "/tmp"
+    inside = os.path.join(independent_system_temp, "bt-inside-independent")
+    fake.option.basetemp = inside
+    unit_conftest._register_basetemp(fake)
+    assert "[WARN]" not in capsys.readouterr().err, "系统 temp 内的落点不该告警"
+
+    src = (Path(__file__).resolve().parent / "conftest.py").read_text(encoding="utf-8")
+    hook = re.search(r"def pytest_configure\(config\):(.*?)(?=\n\ndef |\Z)", src, re.S)
+    assert hook and "_register_basetemp(config)" in hook.group(1), \
+        "pytest_configure 丢了 _register_basetemp 调用(接线一断, 原语单测照旧绿)"
+    snap_at = src.find("_SYSTEM_TEMP_SNAPSHOT =")
+    boot_match = re.search(r"^_tmp_bootstrap\.bootstrap\(\)", src, re.M)  # 行首调用, 不认注释里的同名串
+    assert snap_at != -1 and boot_match and snap_at < boot_match.start(), \
+        "系统 temp 快照必须在 bootstrap() 之前捕获 —— 之后 gettempdir() 已变成实例根, 告警参照系静默退化"
+
+
+def test_path_under_any_boundaries_and_ref_roots():
+    """参照集判定的边界(评审 F5): 根本身/子路径/同前缀兄弟/尾分隔符, 以及参照集的合成来源"""
+    import conftest as unit_conftest
+
+    root = sidefx._norm_path(_OUTSIDE_TEMP + "-bounds")
+    assert unit_conftest._path_under_any(root, [root]), "根本身应命中"
+    assert unit_conftest._path_under_any(os.path.join(root, "child"), [root]), "根下子路径应命中"
+    assert not unit_conftest._path_under_any(root + "-evil", [root]), \
+        "同前缀兄弟目录不得命中(裸 startswith(root) 会退化为误判)"
+    assert unit_conftest._path_under_any(root + os.sep, [root]), "带尾分隔符应归一后命中"
+    assert not unit_conftest._path_under_any(root, [os.path.join(root, "child")]), "根不该被子路径反命中"
+
+    refs = unit_conftest._system_temp_ref_roots()
+    assert sidefx._norm_path("/tmp") in refs and sidefx._norm_path("/var/tmp") in refs, \
+        "参照集必须含 POSIX 兜底根(Windows 上按盘符归一后比对)"
+    assert any(unit_conftest._path_under_any(v, refs) for v in unit_conftest._SYSTEM_TEMP_SNAPSHOT), \
+        "参照集必须含自举前快照里的系统 temp"
 
 
 def test_sidefx_is_loopback():

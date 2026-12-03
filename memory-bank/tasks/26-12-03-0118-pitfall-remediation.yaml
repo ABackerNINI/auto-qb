@@ -13,9 +13,9 @@ steps:
   evidence: '四项机械守阵实施完成: contract-api 参数化契约守阵与静态禁裸读、log-capture 全量迁移与 collection 禁令、flaky-midnight 第6 AST 扫描器、extension-bridge 统一站点取数原语; 每项红验探针红转绿, 坑档子项外迁留指针, 整波全量全绿(见 kb.baseline); 生产 logging 与 MV3 权限两点保留未闭环并挂 issue 1309 与平台约束说明'
   updated: 2026-12-03 16:45
 - id: p2-mid-recurrence
-  state: open
-  evidence: ''
-  updated: 2026-12-03 01:06
+  state: done
+  evidence: S1 basetemp 根集登记(conftest.pytest_configure 读 config.option.basetemp + sidefx 登记面/签名同源) 落地, 越界落点只打一行 WARN 不再假红; S2 combobox 家族改 DOM 派生(三处 id 名单删除) + 350ms 提 COMBO_LABEL_HOLD_MS; S3 新增 combo-label-press-hold 双皮肤 @fast 真按住 150ms 用例 + 静态守阵钉存在与时长; S4 两份坑档历史外迁 attachments 留一行指针; 红验探针逐项红转绿, 定向/全量/e2e fast 全绿(见 kb.baseline)
+  updated: 2026-12-04 06:18
 - id: p3-unclosed
   state: open
   evidence: ''
@@ -96,5 +96,15 @@ events:
   step: ''
   from: ''
   to: 'P2 方案评审收口: 6 轮复评(发现 16 条, 修 10, 入池 0), 计划件 0448 定稿; basetemp 登记点改 conftest.pytest_configure, doc-refs 回退为空'
+- time: 2026-12-04 06:18
+  command: kb.step
+  step: p2-mid-recurrence
+  from: open
+  to: done
+- time: 2026-12-04 06:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P2 实施与验收: 子智能体分两路落地 S1(basetemp 根集登记)/S2-S3(combobox DOM 派生+按住时序守阵), S4 坑档外迁留一行指针; 主会话复核 diff 并跑定向/全量/e2e fast 全绿, 红验探针红转绿'
 hold: ''
-checksum: b90b3f00be63b2003aa3869a5b06757f810b72a8f0dfbef25bcc15413989d126
+checksum: 37db3ec1caa916f4f502af010157bbdba2f5bc1be43867285a93462cbbe886b2

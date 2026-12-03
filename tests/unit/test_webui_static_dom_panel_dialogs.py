@@ -17,12 +17,13 @@
 - test_frontend_add_torrent_partial_receipt_wiring: 添加种子「部分受理关窗」回执分流守阵(2026-10-18 用户报障「部分种子添加失败(已存在)时添加窗口不消失」) —— submitAddTorrent 三态分流(r.status === "warn" 分支在, 只判 r.ok 的二态写法回潮即红)+ warn 分支关窗且 warn 类 toast 带详情(后端文案带成功/失败计数)+ ok 分支保持关窗 + error(全拒)分支不得关窗(文件/链接原样没进 qB, 留窗才能改完重提; 部分成功与全部失败混为一谈是本案病根, 两个方向都钉)。行为面由 tests/e2e/add-partial-receipt.spec.mjs 真浏览器钉
 - test_frontend_add_combo_blur_close_and_fit: 添加种子三下拉「失焦即收 + 限高不出窗」接线守阵(2026-10-03 报障) —— 三输入框 @focusout 收层 + 收层必须 40ms 合帧守卫(label 转发回焦同步收 = 闪烁) + 三开层方法撤销挂起收层 + 开层 watcher 量「输入行→滚动容器可见底沿」净空限高(滚动条留在窗口内) + 候选异步到位重限 + 三浮层互斥双向(closeAddPopsExcept 单点, 三开层各调一次, 26-10-04-0130)
 - test_frontend_ctx_menu_refit_by_measured_size: 浮层菜单开层实测钳位守阵(issue 26-10-06-1717) —— _menuFit 按 offsetWidth/offsetHeight 实测算(退回常量估算即红)且以视口为界、每次复位兜底限高; 三个菜单容器 ref(ctxMenu/headMenuEl/filePrioEl)与三个开层 watcher 的 (stateKey, refName) 一一对上且都在 $nextTick 里量; _menuFitRefit 现读 this[stateKey]/this.$refs[refName] 并守 visible + 二次收口 rAF 复核(计划 26-11-12-0344 S2: 菜单键帽分数字距使首帧实测宽偏小, 单次钳位右缘溢出)
-- test_frontend_add_combo_label_clear_mask_and_refit: 添加种子三下拉「第二轮遗留四项」守阵(2026-10-03, label 闪烁 2026-10-04 三修+四轮 JS 守卫) —— 四个 combo 的字段 label 一律 @mousedown.prevent + @click.stop(mousedown 默认动作 blur 武装的 40ms 合帧定时器在人手按住期间先收层、松手转发回焦再重开 = 闪烁; stop 挡 window click 收层; 缺一即回归)+ 收层 JS 单点守卫 _popBlurShouldHold(收层前判「焦点已回本族输入框 / 本族 label 转发 click 仍在途」→ 不收, 模板修饰符缺位(旧页签残留)时独立根除闪烁, add 三字段 + meta 分类全接)+ 三输入框内嵌清空 x(@mousedown.prevent 保焦点 + @click.stop 挡 window 收层, 缺一即「清完下拉没了」)+ 遮罩关窗改「mousedown 记臂位 + mouseup.self 才关」(全仓 11 处, @click.self 会被"拖选文字终点落在遮罩上抬手"误判成点空白关窗, 零残留)+ 过滤词变化重限高(三个输入值 watcher + meta 侧三处)+ meta 分类下拉补失焦收层与 window click 兜底名单 + 清空钮样式三皮肤成对
+- test_frontend_add_combo_label_clear_mask_and_refit: 添加种子三下拉「第二轮遗留四项」守阵(2026-10-03, label 闪烁 2026-10-04 三修+四轮 JS 守卫) —— 四个 combo 的字段 label 一律 @mousedown.prevent + @click.stop(mousedown 默认动作 blur 武装的 40ms 合帧定时器在人手按住期间先收层、松手转发回焦再重开 = 闪烁; stop 挡 window click 收层; 缺一即回归)+ 收层 JS 单点守卫 _popBlurShouldHold(无参, 家族成员由 DOM 派生锚在 .add-input-row 下的 input(不再维护 id 名单), 收层前判「焦点已回本族输入框 / 本族 label 转发 click 仍在 COMBO_LABEL_HOLD_MS 内」→ 不收, 模板修饰符缺位(旧页签残留)时独立根除闪烁; 350ms 上界提具名常量 COMBO_LABEL_HOLD_MS, 三处调用点不再持 id 数组)+ 三输入框内嵌清空 x(@mousedown.prevent 保焦点 + @click.stop 挡 window 收层, 缺一即「清完下拉没了」)+ 遮罩关窗改「mousedown 记臂位 + mouseup.self 才关」(全仓 11 处, @click.self 会被"拖选文字终点落在遮罩上抬手"误判成点空白关窗, 零残留)+ 过滤词变化重限高(三个输入值 watcher + meta 侧三处)+ meta 分类下拉补失焦收层与 window click 兜底名单 + 清空钮样式三皮肤成对
 - test_frontend_combo_hiscroll_never_scrolls_ancestors: 下拉高亮滚动跟随「只滚菜单内部」守阵(2026-10-29 八修, 用户报「选中新路径后再点下拉框, 弹窗里的文字从上往下滑一次」)—— _hiScroll 禁用 scrollIntoView(它把**所有可滚祖先**一起滚: 开层过渡期 .add-dialog-body 的 scrollHeight 比 clientHeight 大 166px, 于是整段文案被滚走再弹回, 实测 body.scrollTop 0→166→83→18→0; 输入框为空时 hi=-1 无 [data-hi="1"] 故只有"选过路径"才看得见); 必须逐级向上以**菜单根为界**手动差值调 scrollTop(box.contains(n) + 到 box 即 break), 剥注释后不得出现 scrollIntoView 字面量(注释里讲禁令不算违规)。行为面由 tests/e2e/move-dialog-fit.spec.mjs 逐帧采样 body.scrollTop 恒 0 + 文案 top 极差 ≤2px 钉
 - test_frontend_add_options_recent_order: 添加种子三候选「最近使用」排序守阵(2026-10-09 用户动议: 保存路径/分类/标签按最近使用排序) —— 口径 = 由种子记录派生(非本机存储): 「最近使用」= 该值下种子 added_on 最大值, 数据面**跨视图自取数** `_addRecencyRows`(与 filters.js::facetRows 同族; 添加入口是顶栏常驻而 /api/state 按 viewMode 裁剪阵列, 直读 this.torrents 会在默认辅种页拿到空表 ⇒ 排序静默退化成字母序, 2026-10-09 e2e 首跑实测) ⇒ 零新存储; node 真跑 _addOrderByRecent(最近使用降序 -> 未用过落末尾并按字母序 -> 表空/表 null/值未命中一律退化纯字母序 + 纯函数不改入参)与 _addNormPath(与后端 infra/utils.path_normalize 同口径; 两侧不同径则 /api/paths 已归一路径与取数行的 qB 原文 save_path 对不上, 时间表恒不命中 ⇒ 静默退化成纯字母序); 静态钉接线(三候选都过 _addOrderByRecent 单点 + pick 不得再内联 .sort + _addRecencyMaps 经 _addRecencyRows 现算且三键齐全 + 路径键过 _addNormPath + _addRecencyRows 按 viewMode 分支且三来源齐全)
 - test_frontend_busy_skeleton_single_point: busy+try+反馈+finally 骨架单点守阵(issue 26-10-20-2231) —— dialogs.js 三 helper 在册(_mgrRun 管理对话框写操作 / _panelLoad 面板加载与 tm 槽回执 / _postWaitCmd POST+waitCmd 三态 toast)+ 19 处调用点接线数对账(dialogs 14: mgr 5 + 面板加载 5 + POST 4; config_hub 5: tm 族 4 槽 + 一键导入)+ finally 复位保底住在单点内(漏 finally = 面板永久转圈)+ 裸 busy 置位反向断言(再手抄 = 破单点, 回潮即红)
 - test_overlay_fit_single_point: 浮层「贴边留白 + 视口夹取」几何单点守阵(issue 26-10-20-2231) —— 1. 单点模块 shared/overlay_fit.js 四入口(EDGE=8 / clampAxis / probeRight / probeLeft / fitInViewport)在全部皮肤(_UI_ALL)的 tpl-manifest 同点登记且装载序在首个消费方 config_hub.js 之前(漏登记/序错 = 运行时取别名 undefined); 2. 七消费文件接线数逐文件对账(ui_feedback 7 / menu 5 / config_hub 4 / hr 3 / drawer 2 / columns 6(26-11-17-0059 W2(1) 起计 toggleColMenu 按钮盒锚定: EDGE+2 clampAxis+1) / dialogs 1, 全部经 FIT 别名); 3. 手写夹取式零残留(8/12 字面量夹取 / PAD / margin=8 / EDGE=8 回潮即红); 4. 12px 两处(hubAsk / speed-pop)显式命名传参 + 注释在位; 5. 顶层 const/let 跨文件撞名零容忍(实测事故: 经典脚本顶层 let/const 是全局词法环境, 七文件同写顶层 const FIT 致后六文件 SyntaxError、mixin 静默不注册、整页崩而静态守阵全绿; 跨文件别名只许方法内取或包 IIFE); 行为面 node 电池(四入口七型 + 与旧手写式四种书写网格代数等价), 真实浏览器几何由 tests/e2e/menus.spec.mjs CTX-fit 左右缘盯
 - test_frontend_move_dialog_combobox_wiring
+- test_frontend_combo_label_press_hold_spec: 按住 label 收层时序守阵(S3, 计划 26-12-04-0448 D4/D9) —— 钉 tests/e2e/combo-label-press-hold.spec.mjs 存在 + 标题带 @fast + 按住时长 >=120ms(gestureHold) + 双皮肤 SKINS 循环 + 按 label[for=ad-category] 做 mousedown/mouseup 配对; 该 spec 对 label 做 mousedown -> 按住 150ms -> mouseup, 断言按住期与松手后面板均在、面板本体 transitionrun 计数为 0、输入框仍聚焦, 红验须同时撤 @mousedown.prevent 与 _popBlurShouldHold 的 mousedown 分支才红
 - test_frontend_pop_item_a11y_contract: .pop-item 三分类 a11y 契约守阵(issue 26-10-29-1335, R23-A-09) ——
   选择式 combobox(单组件 <aq-combo-input>): 输入框 role=combobox + :aria-expanded + aria-autocomplete=list +
   :aria-controls(仅开层时指面板, 关层面板不在 DOM 防悬空引用) + :aria-activedescendant(带界只指真实候选);
@@ -805,13 +806,13 @@ def test_frontend_add_combo_blur_close_and_fit():
 
     # 2. 失焦收层必须带合帧守卫: 40ms 合帧 + _popBlurShouldHold 收敛在 _popBlurArm 单点
     #    (同步收层会被 label 的焦点转回打断 = 闪烁回潮); addPopBlurClose 是薄封装
-    arm = re.search(r"_popBlurArm\(timerKey, ids, close\) \{(.*?)\n    \},", at, re.S)
+    arm = re.search(r"_popBlurArm\(timerKey, close\) \{(.*?)\n    \},", at, re.S)
     assert arm, "add_torrent.js 找不到 _popBlurArm(失焦收层合帧单点, 改名或挪走了? 同步本守阵)"
     assert "setTimeout" in arm.group(1) and "clearTimeout" in arm.group(1), \
         "_popBlurArm 必须用定时器合帧(同步收层 + label 转发回焦 = 关了又开闪烁); 定时窗内焦点回来由开层方法撤销"
     assert "COMBO_BLUR_CLOSE_MS" in arm.group(1), \
         "_popBlurArm 漏用 COMBO_BLUR_CLOSE_MS 单点常量(合帧窗改数值要三处同改, 收敛后只剩这一处)"
-    assert "_popBlurShouldHold(ids)" in arm.group(
+    assert "_popBlurShouldHold()" in arm.group(
         1
     ), "_popBlurArm 收层前没问守卫(见 test_frontend_add_combo_label_clear_mask_and_refit 第 7 节)"
     body = re.search(r"addPopBlurClose\(\) \{(.*?)\n    \},", at, re.S)
@@ -1215,7 +1216,7 @@ def test_frontend_add_combo_label_clear_mask_and_refit():
     assert m and '@blur="metaCatBlurClose"' in m.group(1), \
         "#meta-category 缺 @blur 收层(点对话框里别的地方下拉悬着不收)"
     blur = re.search(r"metaCatBlurClose\(\) \{(.*?)\n    \},", dg, re.S)
-    assert blur and '_popBlurArm("_metaPopBlurT", ["meta-category"]' in blur.group(1), \
+    assert blur and '_popBlurArm("_metaPopBlurT"' in blur.group(1), \
         "metaCatBlurClose 必须走 _popBlurArm 合帧单点(同步收层会被 label 转发回焦打断 = 闪烁)"
     open_meta = re.search(r"openMetaCatMenu\(\) \{(.*?)\n    \},", dg, re.S)
     assert open_meta and '_popBlurCancel("_metaPopBlurT")' in open_meta.group(1), \
@@ -1233,30 +1234,49 @@ def test_frontend_add_combo_label_clear_mask_and_refit():
         assert ".add-pop-clear" in blob, f"{ui} 缺 .add-pop-clear 样式(清空钮无尺寸/无 hover)"
         assert ".add-input-row.has-clear" in blob, f"{ui} 缺 .has-clear 右内边距(文字会被按钮压住)"
 
-    # 7. 四轮 JS 收层守卫(2026-10-04): 40ms 定时器收层前必须问 _popBlurShouldHold ——
+    # 7. 四轮 JS 收层守卫(2026-10-04, S2a/S2b 去硬编码): 40ms 定时器收层前必须问 _popBlurShouldHold ——
     #    焦点已回本族输入框 / 本族 label 转发 click 仍在途 → 不收。模板修饰符缺位(旧页签
     #    残留模板)时由它独立根除「按住期收层 → 松手回焦重开」, 不依赖模板 JS 同代到达。
     assert "window.addEventListener(\"mousedown\", this._popLabelDownRecorder, { capture: true });" in at, \
         "add_torrent.js mounted 缺 mousedown capture 记录器(守卫没有落点数据 = 形同虚设)"
     assert "removeEventListener(\"mousedown\", this._popLabelDownRecorder" in at, \
         "add_torrent.js unmounted 缺记录器移除(热重载后句柄堆叠, 每次点击记 N 笔)"
-    hold = re.search(r"_popBlurShouldHold\(ids\) \{(.*?)\n    \},", at, re.S)
+    hold = re.search(r"_popBlurShouldHold\(\) \{(.*?)\n    \},", at, re.S)
     assert hold, "add_torrent.js 找不到 _popBlurShouldHold(收层守卫单点)"
-    assert "document.activeElement" in hold.group(1) and "ids.includes(ae.id)" in hold.group(1), \
+    assert "document.activeElement" in hold.group(1) and "family.has(ae.id)" in hold.group(1), \
         "_popBlurShouldHold 必须先判「焦点已回本族输入框」(转发 click 已落地 → 不收)"
-    assert "performance.now() - rec.t <= 350" in hold.group(1), \
-        "_popBlurShouldHold 必须带 350ms 新鲜度上界(防旧记录误挡后续无 mousedown 的失焦, 如 Tab)"
-    # 收敛(issue 26-10-20-2230)后 addPopBlurClose/metaCatBlurClose 是薄封装, 家族 id 名单随
-    # _popBlurArm 实参传入、守卫调用在单点内 —— 断言入口传对名单 + 单点内恒问守卫
-    arm = re.search(r"_popBlurArm\(timerKey, ids, close\) \{(.*?)\n    \},", at, re.S)
-    assert arm and "_popBlurShouldHold(ids)" in arm.group(1), \
+    assert "family.has(rec.forId)" in hold.group(1), (
+        "_popBlurShouldHold 的第二判据必须把 label 的 forId 限定在本族(派生家族)内 —— "
+        "缺了这层限定, 别族 label 的 mousedown 也会挡住本族面板收层; e2e 在修饰符在位时不走该分支, 静态守阵是唯一拦点"
+    )
+    # S2a: 家族成员由 DOM 派生(组件根 .add-input-row 下的 input), 不再维护 id 名单 —— 名单式写法
+    # 新增第 6 处 combobox 忘登记 = 静默复发; 派生只决定「该不该收」, 收层动作仍由各自 close 决定。
+    assert 'querySelectorAll(".add-input-row input")' in hold.group(1), \
+        "_popBlurShouldHold 家族成员必须锚在组件根 .add-input-row 下的 input(DOM 派生, 不靠名单)"
+    assert re.search(r'querySelectorAll\("\.add-input-row input"\)\.forEach\(\(el\) => \{\s*\n'
+                     r'\s*if \(el\.id\) family\.add\(el\.id\);', hold.group(1)), \
+        "家族派生的写端必须真把 DOM 查到的 input.id 填进 family —— 只钉读端, 删掉 forEach 填充体仍全绿"
+    assert not re.search(r'new Set\(\[|\["ad-save-path"|\["meta-category"|\["move-path"', hold.group(1)), \
+        "_popBlurShouldHold 里回潮了硬编码 id 名单 —— 家族派生后名单是死数据, 留着必然诱导漏登记复发"
+    # S2b: 350ms 上界提具名常量, 与 COMBO_BLUR_CLOSE_MS 同口径, 不再用裸字面量
+    assert re.search(r"const COMBO_LABEL_HOLD_MS = 350;", at), \
+        "add_torrent.js 缺 COMBO_LABEL_HOLD_MS 具名常量(350 上界须与 COMBO_BLUR_CLOSE_MS 并列同口径)"
+    assert "performance.now() - rec.t <= COMBO_LABEL_HOLD_MS" in hold.group(1), \
+        "_popBlurShouldHold 必须用 COMBO_LABEL_HOLD_MS 常量做新鲜度上界(防旧记录误挡无 mousedown 的失焦, 如 Tab)"
+    assert "<= 350" not in at, \
+        "add_torrent.js 仍有 350 裸字面量上界(S2b 要求走 COMBO_LABEL_HOLD_MS 常量)"
+    # 收敛(issue 26-10-20-2230)后 addPopBlurClose/metaCatBlurClose 是薄封装, 守卫调用在单点内
+    arm = re.search(r"_popBlurArm\(timerKey, close\) \{(.*?)\n    \},", at, re.S)
+    assert arm and "_popBlurShouldHold()" in arm.group(1), \
         "_popBlurArm 收层前没问守卫(模板修饰符缺位时 JS 守卫独立根除按住期收层闪烁)"
+    # S2a: 三处调用点不再持有 id 数组(家族派生后名单是死数据, 留着会误导入「维护名单」老路)。
+    # 本函数覆盖 add/meta 两处, move 那处在 test_frontend_move_dialog_combobox_wiring 里钉。
     add_close = re.search(r"addPopBlurClose\(\) \{(.*?)\n    \},", at, re.S)
-    assert add_close and '["ad-save-path", "ad-category", "ad-tags"]' in add_close.group(1), \
-        "addPopBlurClose 没传三字段的家族 id 名单(缺一即该字段守卫失效)"
+    assert add_close and '["ad-save-path"' not in add_close.group(1), \
+        "addPopBlurClose 仍持有家族 id 名单(S2a 后家族由 DOM 派生, 名单是死数据且诱导回归)"
     meta_close = re.search(r"metaCatBlurClose\(\) \{(.*?)\n    \},", dg, re.S)
-    assert meta_close and '["meta-category"]' in meta_close.group(1), \
-        "metaCatBlurClose 没传 meta 分类的家族 id(meta 分类下拉与三下拉同族, 缺位同闪)"
+    assert meta_close and '["meta-category"]' not in meta_close.group(1), \
+        "metaCatBlurClose 仍持有家族 id 名单(S2a 后家族由 DOM 派生, 名单是死数据且诱导回归)"
 
 
 def test_frontend_move_dialog_combobox_wiring():
@@ -1317,8 +1337,10 @@ def test_frontend_move_dialog_combobox_wiring():
     # 3. combobox 收层/限高/悬同同套口径(收敛 issue 26-10-20-2230: 合帧+守卫走 add_torrent.js
     #    的 _popBlurArm 单点, 各处只剩定时器键/家族名单/收层动作)
     blur = re.search(r"movePathBlurClose\(\) \{(.*?)\n    \},", dr, re.S)
-    assert blur and '_popBlurArm("_movePopBlurT", ["move-path"]' in blur.group(1), \
+    assert blur and '_popBlurArm("_movePopBlurT"' in blur.group(1), \
         "movePathBlurClose 必须走 _popBlurArm 合帧单点(同步收层会被 label 转发回焦打断 = 闪烁)"
+    assert '["move-path"]' not in blur.group(1), \
+        "movePathBlurClose 仍持有家族 id 名单(S2a 后家族由 DOM 派生, 名单是死数据且诱导回归)"
     open_move = re.search(r"openMovePathMenu\(\) \{(.*?)\n    \},", dr, re.S)
     assert open_move and '_popBlurCancel("_movePopBlurT")' in open_move.group(1), \
         "openMovePathMenu 必须撤销挂起的失焦收层(焦点转回输入框时菜单不闪)"
@@ -1408,6 +1430,44 @@ def test_frontend_move_dialog_combobox_wiring():
     assert "this.moveOpen) this.closeMove()" in lf, "lifecycle.js Esc 退栈链缺 moveOpen→closeMove"
     assert "this.moveOpen" in lf and "movePathMenu = false" in lf, \
         "lifecycle.js window click 兜底名单缺 movePathMenu(与三下拉同层)"
+
+
+def test_frontend_combo_label_press_hold_spec():
+    """按住 label 收层时序守阵(S3, 计划 26-12-04-0448 D4/D9)
+
+    唯一稳定复现过 combobox 收层闪烁的场景 = 对字段 label(for= 转发激活)做「按下 -> 等
+    150ms -> 抬起」的人手长按; 合成零延迟 click 测不出「按住期收层 -> 松手回焦重开」竞态。
+    既有 spec 无一处按 label 做时序按住(move-dialog-fit 的 gestureHold(150) 按的是输入框)。
+    行为面由 tests/e2e/combo-label-press-hold.spec.mjs 真浏览器钉; 本守阵钉它不被删/不被
+    改成零延迟:
+      1. spec 存在且标题带 @fast(不进慢档被漏跑);
+      2. 按住时长 >= 120ms(低于此测不出人手长按; 也须落在守卫 350ms 上界内);
+      3. 双皮肤(SKINS 循环)+ 按 label[for=ad-category] 做 mousedown/mouseup 配对。
+    """
+    import re
+
+    spec = Path(__file__).resolve().parent.parent / "e2e" / "combo-label-press-hold.spec.mjs"
+    assert spec.exists(), (
+        "tests/e2e/combo-label-press-hold.spec.mjs 不存在 —— 按住 label 的时序守阵被删/挪走"
+        "(S3: 唯一稳定复现过 combobox 收层闪烁的场景不能没有行为守阵); 删了就同步本守阵并说明替代覆盖"
+    )
+    src = spec.read_text(encoding="utf-8")
+    assert "@fast" in src, "该 spec 标题缺 @fast(会被漏出快档, 按住时序守阵形同虚设)"
+    # 按住时长 >= 120ms 且必须夹在 mouse.down() 与 mouse.up() 之间 —— 只在文件别处取最大值,
+    # 把 gestureHold(150) 挪出手势区间就退回零延迟 click(本案病根), 守阵会形同虚设。
+    down_at = src.find("mouse.down()")
+    up_at = src.find("mouse.up()")
+    assert 0 <= down_at < up_at, "该 spec 缺 mousedown/mouseup 配对, 或顺序颠倒"
+    holds = [int(m) for m in re.findall(r"gestureHold\((\d+)\)", src[down_at:up_at])]
+    assert holds, "按下与抬起之间没有 gestureHold(N), 按住时序没被真正编排(零延迟 click 测不出竞态)"
+    assert max(holds) >= 120, (f"该 spec 按住时长最大只有 {max(holds)}ms(<120ms) —— 人手长按竞态测不出; "
+                               "零延迟点击正是本案病根, 至少 120ms")
+    assert re.search(r"for \(const skin of SKINS\)", src), \
+        "该 spec 必须双皮肤(SKINS 循环), 单皮肤漏掉另一档的按住时序"
+    assert 'label[for="ad-category"]' in src, \
+        "该 spec 必须按 label[for=\"ad-category\"](闪烁由 label 转发 click 引发, 按输入框测不到)"
+    assert "mousedown" in src and "mouseup" in src, \
+        "该 spec 必须真做 mousedown/mouseup 手势(合成 click 无按住间隔)"
 
 
 def test_frontend_rename_dialog_width_wiring():

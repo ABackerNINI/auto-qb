@@ -1,6 +1,6 @@
 # 临时目录与跑全量
 
-> 摘要: 临时目录须在 `tempfile.gettempdir()` 之下、覆盖率文件不能留仓库根; 别预设 TMPDIR——外部注入会被 `[WARN]` 警告并吞掉、自举接管, 换根只改单一配置点 `TMP_ROOT_CANDIDATES`, 别手工加前缀。
+> 摘要: 别预设 TMPDIR —— 外部注入会被 `[WARN]` 警告并吞掉、自举接管, 换根只改单一配置点 `TMP_ROOT_CANDIDATES`; `--basetemp` 任意落点都不再假红(生效值由 `pytest_configure` 登记进 sidefx 临时根集, 越界只告警); 覆盖率文件不能留仓库根。
 > 触发: 跑全量, basetemp, TMPDIR, 临时目录, 覆盖率文件, pytest-current, 耗时, 手工跑子集, R 盘缺席, 回落 TEMP, 快照守阵, 自举, auto-qb-tests, 外部 TMPDIR 警告吞值, 自举接管, rc=3, 测试互斥锁, coverage 落点, Z 盘共享, 宿主机内存盘
 
 **Refs:** memory-bank/plans/26-11-02-0657-plan-testing-tmpdir-bootstrap.html, memory-bank/tasks/26-11-28-1618-test-remote-docker-testbed.md, memory-bank/plans/26-12-03-0106-plan-pitfall-remediation.html
@@ -28,7 +28,8 @@
     回归阵 `.commands/test_conftest_guard.py`) —— 背景(沙箱 /tmp 不可写 ⇒ tempfile 候选末位静默回落
     CWD=仓库根)与事故链单点在 `issues/26-11-14-0857-…snapshot-anchor.html`。
   · 本文件 2026-09 诸条目里「手工把 TMPDIR 指到某盘」的处置均为**前自举时代**写法;
-    症状机制(basetemp 须在 `gettempdir()` 之下 / 收尾 `pytest-current` 崩溃)仍有效, 处置以本条为准。
+    症状机制(收尾 `pytest-current` 崩溃)仍有效。「basetemp 须在 `gettempdir()` 之下」这条**已作废**
+    (2026-12-04 P2: 任意落点由 `pytest_configure` 登记进 sidefx 临时根集), 处置以本条为准。
   · coverage 落点: pytest-cov 在 `pytest_load_initial_conftests`(tryfirst) 就把 data_file 绑成
     CWD 的 `.coverage`(早于一切 conftest), env `COVERAGE_FILE` 对主进程**无效**;
     conftest `pytest_configure` 调 `_tmp_bootstrap.retarget_cov_data_file()` 改写 `_data._filename`
@@ -42,19 +43,7 @@
 > 已外迁: 外部 TMPDIR 拒收 rc=4 的 12 次复发流水(含各自「为什么没命中」) → [attachments/tmpdir-external-reject-recurrences.md](attachments/tmpdir-external-reject-recurrences.md)(26-12-03 P0 根治后留史, 未物理删除)
 > 根治(2026-12-03 P0): 外部 TMPDIR 改为 `[WARN]` 警告 + 吞掉外部值继续自举, 不再 rc=4; 计划 `plans/26-12-03-0106-plan-pitfall-remediation.html`。
 
-### `--basetemp` 换了目录会让 4 条 sidefx 用例**假红**
-
-- **触发**: 想换临时目录跑全量(2026-09-22)。
-- **判别**: 换 basetemp 时**必须仍在 `tempfile.gettempdir()`(本机 `H:\Temp`)之下** ——
-  `test_sidefx_is_temp_path` 断言 `sidefx.is_temp_path(tmp_path)`,
-  挪到 `C:\Users\...\AppData\Local\Temp` 会挂 4 条
-  (`is_temp_path` / `policy_allows_known_effects` / `recorder_installed_and_records` /
-  `rmtree_dir_fd_entries_not_flagged`)+ 1 条 ERROR, **看着像真失败, 实为临时目录搬家的假红**。
-- **处置**: 正确姿势 `uv run pytest tests -q --no-cov --basetemp "H:/Temp/<新目录>"` → 与基线一致。
-- **复发**: 2 —— `--basetemp` 落在 TMPDIR **之外**(如 `R:/Temp/auto-qb/pa_bt`)跑全量再次同形假红
-  (为什么没命中: 路由到了 [../../testing/run.md](../../testing/run.md) 却没顺着点开本文件)。
-  同日复核: basetemp 落在 `tempfile.gettempdir()` **之内**即不假红
-  (`--basetemp=R:/Temp/auto-qb/tests/bt` 实测越界 0 条、守卫全绿)。
+> **`--basetemp` 任意落点都不再假红(2026-12-04 P2)**: `tests/unit/conftest.py::pytest_configure` 把生效 basetemp 登记进 `sidefx` 临时根集, 越界只打一行 `[WARN]`(不拒绝、不改写路径); 守阵 `tests/unit/test_sidefx.py`。历史症状与复发 2 的「为什么没命中」 → [attachments/basetemp-false-red.md](attachments/basetemp-false-red.md)
 
 > 已外迁: 测试基线临时目录/覆盖率落点(`basetemp` 须在仓库外且目录不存在)四条机制与处置写法 → [attachments/tmpdir-baseline-coverage.md](attachments/tmpdir-baseline-coverage.md)(26-11-28 cap 清零)
 

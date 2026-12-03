@@ -129,6 +129,16 @@ export async function openMenuTexts(page) {
 }
 
 /**
+ * 合成手势的确定性按压节拍(按下/抬起之间隔开固定时长复刻真人手感) —— 不是等条件的睡等:
+ * 按住时长本身是被测编排的一部分(面板在按住期间挂载, 换条件等待会改变被测行为), 走 Node 侧
+ * setTimeout, 不占页面时钟(e2e setTimeout 审计口径: 业务/编排延迟语义, 保留并注释)。
+ * 上移自 move-dialog-fit.spec.mjs 的本地 const(计划 26-12-04-0448 S3), 供
+ * combo-label-press-hold.spec.mjs 复用, 避免两处各留一份同义工具。
+ * @param {number} ms
+ */
+export const gestureHold = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
  * Ctrl+click 选中前 N 个已渲染行(行窗口化 ~26 行, 300 种子下前 N 行恒在窗口内),
  * 返回选中集合权威读数(vm.selMembers, evaluate 第2类)。
  * @param {import('@playwright/test').Page} page
