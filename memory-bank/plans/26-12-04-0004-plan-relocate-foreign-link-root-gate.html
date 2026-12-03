@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>旧路径闸门只认建过链的目录 + WEBUI 显示实际建链位置</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="relocate-foreign-link-root-gate">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-04-0004">
+<meta name="doc-updated" content="26-12-04-0004">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-04-0004-relocate-foreign-link-root-gate.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: relocate-foreign-link-root-gate</div>
+<h1>旧路径闸门只认建过链的目录 + WEBUI 显示实际建链位置</h1>
+<p class="lede">本篇只回答: 怎么把「旧路径外部种子」闸门的身份锚从 save_path 与 job.src 等值改成「这个目录建过链」，并让 WEBUI 迁移确认框显示实际建链位置。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-04-0004 · <b>doc-updated</b> 26-12-04-0004 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-03 会话 grilling 三轮 + 用户纠偏（「建链才算」= 建过链的目录才进闸，不是链当前还在）；Q4 明示只写计划，不写 issue、不改代码。取证: 原始设计计划 26-11-20-0434、issue 26-11-21-1500、计划 26-11-21-1600 与 26-11-24-2204、架构附件 relocate-foreign-torrent、代码 relocate_foreign / relocate_exec / relocate_units / drawer.js。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 旧路径闸门只覆盖真正建过链的目录。从未建链的 job.src（单成员 direct，含平铺）永不成为旧路径；12-03 16:12 那种 mteam 残留零 mismatch、零 B 提醒。WEBUI 迁移确认框从只给两根裸路径改为给出实际建链位置与链目标。</p>
+<p><b>不变量</b>: 0434 原意保留 —— 别名在场（场景 A）零破坏纳入；别名已删（场景 B）仍对 IYUU 按死路径加种做只通知提醒。不动收尾链、删链门、fastresume 改写与 D16 拦截；幂等、单一写线程、零新配置键与 state 键；不碰 <code>config.yml</code> 与 <code>auto-qb-data/</code>。</p>
+<p><b>边界</b>: 判据取账面事实 <code>job.alias_kind</code> / <code>plan.form</code>，表达「建过链」，<b>不要求链此刻仍存在</b>。终态已删链的 job 仍可产 B 通知，这正是原设计要救的形态；收窄只发生在「从未建链」的 direct job。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+  <li><code>relocate_foreign.py:352-386</code> 的 <code>_foreign_closure_edges</code> 只看 <code>phase==DONE and dst</code>，完全不问有没有建过链 —— direct job 的 src 也成旧路径边；<code>:242-294</code> 的 <code>_foreign_classify</code> 同样只做 save_path 恰等。</li>
+  <li>平铺/混合形态 <code>scope=save_path</code>，B1 内容根预筛恒过（<code>relocate_units.py:1797-1821</code>，且 <code>test_relocate_units.py:363-364</code> 把恒过钉成预期），最后全靠 D4「文件清单不等」定身份，落 mismatch 账 + WARNING（<code>relocate_foreign.py:585-599</code>）。issue 26-11-21-1500 的 61 候选 60 误标就是这个形状，B1 修复时 D2 明确接受平铺残留，本轮是同一残口换目录复发。</li>
+  <li>direct 形态从无链接：<code>relocate_units.py:596-599</code> 定 <code>FORM_DIRECT</code>，<code>relocate_exec.py:2883</code> 写 <code>alias_kind=""</code>，<code>:986-1002</code> 直接 done。但它的 src 照样进闸。</li>
+  <li>成员豁免只取活跃 job（<code>relocate_lifecycle.py:172-180</code>）；12-01 新增的 <code>plan.deferred</code> 只接进删链门（<code>relocate_exec.py:2048</code>），foreign 面不知道，自己的延后成员也会被重判成外部种子。</li>
+  <li>WEBUI 迁移确认框 <code>drawer.js:598-628</code> 只渲染 <code>it.save_path</code>（来源）与 <code>it.target</code>（目标）；实际建链位置由 <code>relocate_exec.py:729-731, 1156-1164</code> 的 <code>_scope_rel</code> 算出，建在 <code>src/&lt;内容根段&gt;</code> → <code>dst/&lt;同段&gt;</code>，从未展示给用户。</li>
+</ul>
+<div class="aside">历史核对结论: 0434 原文写的是「别名已删 ⇒ 立即缺文件」，场景 B 的意图本就不是旧路径还在路由。后续 B1/B2/F2/启动自愈都在处理症状层（兄弟目录、账滞留、拍频、孤儿账），没有任何一轮回头核对「这个 job 到底建没建过链」。</div>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线</b>: 换锚，不堆补丁。四处落点分三段实施。</p>
+<table>
+  <tr><th>切片</th><th>落点</th><th>做法</th></tr>
+  <tr><td>S1 建链锚</td><td><code>relocate_units</code> 纯函数 + <code>relocate_foreign</code> 两处接线</td><td>新增「建过链」判据: <code>alias_kind in ("file","dir")</code> 或 <code>plan.form</code> 为 <code>file_links</code>/<code>dir_alias</code>；继承条目同看 <code>entry.alias_kind</code>。用于闭包边集自身边与活跃 job 场景 A 候选门；direct 直接不入闸。</td></tr>
+  <tr><td>S2 成员豁免</td><td><code>relocate_lifecycle</code> / <code>relocate_foreign._foreign_drain</code></td><td>派生「全部 job 的已知成员」= 所有 job（含终态）的 <code>hashes ∪ resume_hashes ∪ plan.extra_members ∪ plan.deferred</code>，加 probe 种子，预算扣减前静默出队。</td></tr>
+  <tr><td>S3 呈现订正</td><td>后端 WARNING 文案 + <code>decorate.js</code> 常量 + popover/drawer</td><td>mismatch 去掉「疑似外部工具重加」断言；B 行的「数据现位置」标注为原数据位置/历史映射，不断言该种子数据在那儿；场景 A 继续表达别名在场。</td></tr>
+  <tr><td>S4 WEBUI 弹窗</td><td>precheck item + <code>drawer.js</code></td><td>item 增 <code>link_path</code> / <code>link_target</code>（算式同 <code>_scope_rel</code>），确认框新增「实际建链位置」行；add 弹窗既有 <code>actual_path</code> 不动。</td></tr>
+</table>
+<p><b>分期</b>: 批 1 = S1+S2（判定面）；批 2 = S3+S4（呈现面）；批 3 = 守阵与基线。拍板结论见 §06 D1–D5。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>S1</td><td>纯函数 + <code>_foreign_closure_edges</code> / <code>_foreign_classify</code> 接线；历史账 form 缺失但 <code>alias_paths</code> 非空时按建过链兜底。</td><td>direct job 的 src 在四时机全量扫零候选、零账；file/dir job 的 A/B 行为不变；删掉判据守阵即红。</td></tr>
+  <tr><td>S2</td><td>新增全 job 成员派生视图，drain 消费前 out；probe 复用 <code>is_probe_torrent</code>。</td><td>终态 job 成员、<code>plan.deferred</code> 成员、probe 均零 mismatch/零 B；真外部异内容种子的 D4 既有语义不回退。</td></tr>
+  <tr><td>S3</td><td>文案常量前后端同步，浮窗/抽屉/筛选计数不变。</td><td>UI 文案与 WARNING 同源，e2e/单测文案断言齐；不再出现「数据现位置」被误读为种子真实路径。</td></tr>
+  <tr><td>S4</td><td>backend item 增两字段并写测试；<code>drawer.js</code> 增行，字段空则不渲染。</td><td>目录别名 job 显示 <code>h:/pt/longseeding/mteam/&lt;段&gt;</code> → <code>I:/PT/LongSeeding/MTeam/&lt;段&gt;</code>；direct 形态无该行且旧两根显示不回退。</td></tr>
+  <tr><td>S5</td><td><code>commands run test.full</code> + 新基线切片；<code>kb.check</code> / <code>kb.docmap</code>。</td><td>全绿、基线数字实测落切片；零 SLOT 残留。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无未决项。D1–D5 已在 grilling 中拍板并迁入 §06；实施读码遇新分叉从 D6 起追加。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>日期</th><th>结论</th></tr>
+  <tr><td>D1</td><td>26-12-03</td><td>判据 =「建过链的目录才进闸」，取账面 <code>alias_kind</code>/<code>plan.form</code>，不要求链当前存在；save_path 与 job.src 本身不再进闸（用户纠偏后定案）。</td></tr>
+  <tr><td>D2</td><td>26-12-03</td><td>场景 B 原意保留（0434: 别名已删后 IYUU 死链提醒），不退役；不引入「终态后新到」时间窗等复杂化判据（用户否掉）。</td></tr>
+  <tr><td>D3</td><td>26-12-03</td><td>本轮只写计划: 不写 issue、不改代码（用户明示）；提交时按工位闸门规则补伴随 task 机器档案。</td></tr>
+  <tr><td>D4</td><td>26-12-03</td><td>WEBUI 迁移确认框显示实际建链位置与链目标，作为同计划独立切片；add 弹窗既有 <code>actual_path</code> 不动。</td></tr>
+  <tr><td>D5</td><td>26-12-03</td><td>26-11-24 D4「终态 mismatch 重落 + 恰重发一次 WARNING」不动；S1 消掉 direct 形态误报，真外部异内容仍按既有语义。</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>旧账字段缺失</b>: form 与 alias_kind 都空但 alias_paths 非空 → 按建过链兜底；三者都空按未建链保守不入闸。守阵覆盖旧账构造。</li>
+  <li><b>收窄过度漏真 B</b>: 只对「从未建链」的 direct job 收窄；file/dir 行为逐字不变；真外部辅种提醒与场景 B 均保留。</li>
+  <li><b>UI 字段缺失</b>: <code>link_path</code>/<code>link_target</code> 为空则不渲染该行，回退到今日两根显示；不因新字段阻塞迁移操作。</li>
+  <li><b>文案双源漂移</b>: 前后端共用常量与守阵，避免再出现「同内容根目录下内容不一致」这类把假设写成断言的文案。</li>
+  <li><b>生产红线</b>: 计划不代跑生产 state 清理，不改 <code>config.yml</code>，不动 <code>auto-qb-data/</code>。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-03-2358</span> 初版: 来自 12-03 会话 grilling 三轮与原始设计/历次修复逐轮核对；锚改为「建过链目录」，场景 B 原意保留，新增 WEBUI 实际建链位置切片；零代码改动。</li>
+</ul>
+
+</div>
+</body>
+</html>
