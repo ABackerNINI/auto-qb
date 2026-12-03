@@ -1,0 +1,14 @@
+topic: docs-grilling-asktool-rule
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-04 04:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'AGENTS.md 会话协议新增 grilling 口径: grilling 特指 grilling 技能, 用该技能时不要用 harness 内置 asktool(工具名随 harness 而异)'
+hold: ''
+checksum: 227d2488b59655e1875524facc525cbf6254838566b86dd5df50c9d8ab3e9ee7

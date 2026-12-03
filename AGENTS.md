@@ -24,6 +24,7 @@
 - 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD(只要有修改就DoD,Review-Skip已退役无免评通道、无记账豁免):`kb.wrap`只给同topic task YAML追加事件+checksum,不建/不抬切片;达阈值`kb.new task`立档;事实回写`memory-bank/`与根README;`test.full`+新基线切片(数字实测);新坑写进`pitfalls/<类>/<主题>.md`并重跑`kb.index`;踩到已记坑则该条`复发`+1并写没命中原因。最近改动看`kb.active`(纯命令现算时间流,零写入)。
 - 冲突裁决:代码>`memory-bank/`>根`README.md`>`想法.md`;漂移以代码为准并回写。
 - 沟通与报告:把话说直白,少用引用/锚点。
+- grilling口径:grilling特指grilling技能,用该技能时不要用harness内置的asktool(工具名随harness而异)。
 
 ## 产出口径
 
