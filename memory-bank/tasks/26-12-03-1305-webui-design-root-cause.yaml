@@ -2,7 +2,7 @@ topic: webui-design-root-cause
 plan: memory-bank/plans/26-12-03-1306-plan-webui-design-root-cause.html
 issues:
 - memory-bank/issues/26-12-03-1305-docs-webui-hr-term-source.html
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: verify
@@ -10,9 +10,9 @@ steps:
   evidence: ''
   updated: 2026-12-03 13:05
 - id: typography-tokens
-  state: open
-  evidence: ''
-  updated: 2026-12-03 13:06
+  state: done
+  evidence: P1 令牌层落地：四皮肤各新增 31 个同名令牌（字号7/行高7/间距8/字距3/bridge6），parity 守阵绿、wiring 守阵绿、test.quick 7142 passed 3 skipped，零视觉变化
+  updated: 2026-12-03 14:23
 - id: typography-migrate
   state: open
   evidence: ''
@@ -35,5 +35,10 @@ events:
   step: ''
   from: ''
   to: grilling 五轮拍板 D1-D10 收口，方案 plan 26-12-03-1306 与 3 条入池 issue 落地，双向认领链闭环；评审 4 发现全修（3 事实更正 + 1 守阵同步硬规则），复评零发现
+- time: 2026-12-03 14:23
+  command: kb.step
+  step: typography-tokens
+  from: open
+  to: done
 hold: ''
-checksum: 8b639c63db0ee14ba35d7d05a1cb122be341ab1c89739e433317211808ca8d77
+checksum: bfbede97c066276c7aff6553042c002931130f1f224096efc1052c7ea40564ef
