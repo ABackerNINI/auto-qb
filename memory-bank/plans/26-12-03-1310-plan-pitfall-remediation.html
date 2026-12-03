@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>P1 坑档根治方案：四项机械守阵与残留缺口</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="pitfall-remediation">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-03-1310">
+<meta name="doc-updated" content="26-12-03-1310">
+<meta name="doc-task-waiver" content="沿用 26-12-03-0118 pitfall-remediation 任务档案；单 topic 只允许一份带 task 的计划，四项作为 p1-high-recurrence 总揽步骤下的子项记账">
+<meta name="doc-refs" content="memory-bank/issues/26-12-03-1309-question-setup-logging-handler-clear-recheck.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: pitfall-remediation</div>
+<h1>P1 坑档根治方案：四项机械守阵与残留缺口</h1>
+<p class="lede">本篇只回答: P1 四项高复发坑在代码已修的前提下，如何把「靠记得」的防御下沉为机器守阵、清掉残留缺口，并给出逐项复验与坑档外迁口径。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-03-1310 · <b>doc-updated</b> 26-12-03-1310 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 两轮共 11 问(Q1–Q10 按推荐、Q11 用户改为本轮建 issue) + 四个只读子代理分区核实代码现状 + 用户点名 P1 波次(源计划 26-12-03-0106)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 让四项 P1 的复发防御不再依赖人工记忆 —— 新增违例由机器判红，已修代码不重做，未闭环点不假装解决。</p>
+<p><b>算成标准</b>: 每项守阵具备红验探针(撤掉新闸即红) + 定向测试绿；四项齐了跑一次整波全量闸门、按实测数字建新基线切片(见 kb.baseline)；守阵覆盖到的坑档子项外迁 <code>attachments/</code> 留指针。</p>
+<p><b>设计底线</b>: 只补机械闸与残留缺口，不重开已修缺陷；不动生产日志语义(见 issue 26-12-03-1309，待拍板)；计划只定方向与粒度，不写死 diff；计划外缺陷走 scope-guard 入池。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>四个 P1 项的核心缺陷在现行代码中均已修复且有守阵；真正仍在复发的是「防御靠人记得」。以下均为 2026-12-03 13:00 前后只读核实结果：</p>
+<table>
+<tr><th>项</th><th>复发</th><th>代码现状</th><th>残留风险</th></tr>
+<tr><td>contract-api</td><td>4</td><td>四类跨视图消费者与真值时序已修：<code>views_common.py:111-127</code>、<code>polling.js:505-523</code>、<code>decorate.js:539-555</code>；守阵 <code>test_web_views_reload.py:88,317,352,381-413</code></td><td><code>VIEW_ARRAYS</code> 在 <code>test_webui_delta_mirror.py:129</code>、<code>webui_helpers.py:171</code>、<code>webui_static_scan_js.py:341</code> 重复编码；三处注释陈旧；<code>distSegments</code> 静态守阵只查 token(<code>test_webui_static_dom_page_layout.py:278-283</code>)</td></tr>
+<tr><td>log-capture</td><td>3</td><td><code>capture_logs</code> 已是单点(<code>helpers.py:1066-1110</code>)，守阵 <code>test_logging.py:221-244</code></td><td>34 文件 / 129 用例仍用 <code>caplog</code>、约 31 处裸 <code>addHandler</code>；无 collection 禁令；INFO 级未被守阵覆盖；生产 <code>logging.py:98</code> 清 handler 已由 issue 2311 裁定维持</td></tr>
+<tr><td>flaky-midnight</td><td>4</td><td>六形态均已修：<code>v4_day_epoch</code>(<code>traffic_store_paths.py:138</code>)、<code>_freeze_traffic_endpoint_clock</code>(<code>webui_helpers.py:593-601</code>，现 patch <code>tq.SYSTEM_CLOCK</code>)</td><td><code>test_flaky_timing_guards.py</code> 五个扫描器不覆盖本类；<code>FakeClock</code> 默认 epoch(<code>clock.py:37</code>)与跨响应全等无自动闸</td></tr>
+<tr><td>extension-bridge</td><td>3</td><td>归一化 / 权限预检 / 徽标态均有守阵：<code>normalize.js</code>、<code>background-support.js:476-507</code>、<code>test_extension_proxy_page_fetch.py:810,852,1003,1135,1151</code></td><td>预检只在 <code>runTask</code>(<code>background.js:483-490</code>)，<code>pageText</code>/<code>fetchBinary</code> 可绕过；权限 / 徽标纯函数两份；ledger→badge 顺序(<code>background.js:265-267</code>)无测试</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线</b>: 给已修代码补机械闸，而不是再修一遍业务行为。每项落点为「唯一出口 + 静态禁令 + 红验探针」三件套；分期与拍板见 D8–D18。</p>
+<table>
+<tr><th>步</th><th>落点</th><th>形态</th></tr>
+<tr><td>S1</td><td><code>tests/unit/</code> + <code>tests/webui_helpers.py</code> + 三处注释</td><td>参数化契约守阵 + 静态禁裸读</td></tr>
+<tr><td>S2</td><td><code>tests/unit/</code> 全树 + <code>conftest.py</code> collection 钩子</td><td>全量迁移 + 机械禁令 + INFO 守阵</td></tr>
+<tr><td>S3</td><td><code>test_flaky_timing_guards.py</code> + <code>flaky_allowlist.py</code></td><td>第 6 个 AST 扫描器 + 红验探针</td></tr>
+<tr><td>S4</td><td><code>extensions/hr-fetch-proxy/</code> + <code>test_extension_proxy_*.py</code></td><td>统一 site-fetch 原语 + 共享纯函数 + 顺序守阵</td></tr>
+</table>
+<p class="aside">建档口径调整(D15): <code>kb.new plan</code> 的「一 topic 只允许一份带 task 的计划」拒绝了原定的步骤合并，故本件以 <code>--no-task</code> 显式豁免，沿用 task 26-12-03-0118；四项作为 <code>p1-high-recurrence</code> 总揽步骤下的子项记账，不新建 task、不删历史步骤。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+<tr><td>S1 contract-api</td><td>导入 <code>VIEW_ARRAYS</code>，按每视图键喂给全部常驻消费者，与全量载荷基线逐项比对；静态禁在消费者内裸读 <code>this.groups/torrents/singles</code>；修正 <code>contract-api.md:54</code>、<code>add_torrent.js:134-135</code>、<code>guards.md:33</code> 三处陈旧注释</td><td>删掉参数化或恢复裸读时守阵即红；定向测试绿；不做共享 manifest 重构</td></tr>
+<tr><td>S2 log-capture</td><td>34 文件 / 129 用例的 <code>caplog</code> 全量迁到 <code>capture_logs</code>；<code>tests/unit/conftest.py</code> 加 <code>pytest_collection_modifyitems</code> 禁 <code>caplog</code> 签名与裸 <code>addHandler</code>，白名单仅 <code>test_capture_logs_survives_qbmanager_setup_logging</code>；补 INFO 级守阵</td><td>钩子自测能拦新违例；全量绿；生产 logging 不改，issue 1309 保持 Open</td></tr>
+<tr><td>S3 flaky-midnight</td><td>在 <code>test_flaky_timing_guards.py</code> 加第 6 个 AST 扫描器，拦未配 <code>v4_day_epoch</code> / 钉钟的跨天喂数、默认 epoch、跨响应全等、尾桶断言；复用 <code>flaky_allowlist.py</code> 保留真钟用例</td><td>合成红验探针证明撤掉冻结即红；<code>TZ=UTC</code> 下全量绿</td></tr>
+<tr><td>S4 extension-bridge</td><td>统一 site-fetch 原语(内部查 <code>siteGranted</code>，未授权零请求并回 <code>no-permission</code>)；静态禁绕过；抽共享权限 / 徽标纯函数；把 ledger→badge 顺序钉进守阵</td><td>node 真跑守阵而非只 <code>--check</code>；MV3 重装清权限作为平台约束留档，只保检测与重授权 UI</td></tr>
+<tr><td>整波闸门</td><td>四项齐了跑 <code>test.full</code>、按实测数字建新基线切片、按 code-review 规程分批评审；守阵覆盖的坑档子项外迁 <code>attachments/</code> 留指针</td><td>全绿(见 kb.baseline)；Linux Docker 面仅当改动触及共享代码时补；外迁不物理删除</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>本轮拍板已全部收口(D1–D18)，实施前无需新拍板。唯一挂起项是 issue <a href="../issues/26-12-03-1309-question-setup-logging-handler-clear-recheck.html">26-12-03-1309</a>：是否推翻 issue 2311 的「维持生产 <code>setup_logging</code> 清 root handlers」裁定。<b>默认</b>维持原裁定、生产侧不改；<b>备选</b>改为只清自身带标记 handler，需新证据与重新拍板，不属 P1。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>结论</th><th>日期</th></tr>
+<tr><td>D1–D7</td><td>源计划 26-12-03-0106 的七项拍板继续有效：范围 A+B、TMPDIR 独立 P0、HTML+task 载体、外迁留指针、四波、不写死 diff、C 类核实</td><td>2026-12-03</td></tr>
+<tr><td>D8</td><td>P1 范围 = 补机械守阵 + 清残留缺口 + 外迁，不重开历史缺陷</td><td>2026-12-03</td></tr>
+<tr><td>D9</td><td>contract-api = 参数化契约守阵 + 静态禁裸读 + 修三处注释；不做共享 manifest</td><td>2026-12-03</td></tr>
+<tr><td>D10</td><td>log-capture = 全量迁移 + collection 禁 <code>caplog</code>/裸 <code>addHandler</code> + INFO 守阵；生产改法另立 issue，不进 P1</td><td>2026-12-03</td></tr>
+<tr><td>D11</td><td>flaky-midnight = 第 6 个 AST 扫描器 + allowlist + 红验探针 + <code>TZ=UTC</code> 验收</td><td>2026-12-03</td></tr>
+<tr><td>D12</td><td>extension-bridge = 统一 site-fetch 原语 + 共享纯函数 + ledger→badge 守阵；MV3 重装清权限属平台约束</td><td>2026-12-03</td></tr>
+<tr><td>D13</td><td>本轮只出计划件与 issue，不改代码、不提交</td><td>2026-12-03</td></tr>
+<tr><td>D14</td><td><code>caplog</code> 全量迁移(34 文件 / 129 用例)后钩子全局生效，不做半禁</td><td>2026-12-03</td></tr>
+<tr><td>D15</td><td>沿用 topic <code>pitfall-remediation</code> 与 task 0118；因一 topic 一计划约束改用 <code>--no-task</code> 豁免，四项不建独立 step</td><td>2026-12-03</td></tr>
+<tr><td>D16</td><td>坑档按子项外迁；未闭环的生产 logging 与 MV3 重装点留主档并挂 issue / 约束说明</td><td>2026-12-03</td></tr>
+<tr><td>D17</td><td>逐项红验 + 整波 <code>test.full</code> + 新基线切片 + 代码评审；Linux Docker 面仅共享代码改动时补</td><td>2026-12-03</td></tr>
+<tr><td>D18</td><td>生产 logging issue 本轮一并建(Q11 用户改)：按 <code>question</code> 待拍板，不重复报 bug，不推翻 issue 2311 裁定</td><td>2026-12-03</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>全量迁移触碰面大</td><td>129 用例机械改写引入语义变化</td><td>批量改 + 分批评审，断言体保持不变，只换采集器</td></tr>
+<tr><td>collection 钩子误伤</td><td>合法对照用例需要 <code>caplog</code></td><td>白名单单点只留 <code>test_capture_logs_survives_qbmanager_setup_logging</code>，并自测钩子</td></tr>
+<tr><td>AST 扫描器误伤真钟用例</td><td>用例故意留真钟做窗口收边</td><td><code>flaky_allowlist.py</code> 显式豁免 + liveness probe 防扫描器失效</td></tr>
+<tr><td>扩展运行期回归</td><td>抽原语后 MV3 行为漂移</td><td>node 真跑守阵，不只看 <code>--check</code>；保留四场景用例</td></tr>
+<tr><td>与前序裁定冲突</td><td>issue 2311 已裁定不改生产 logging</td><td>新 issue 定位 <code>question</code>，只留重评入口，不声称新缺陷</td></tr>
+<tr><td>范围漂移</td><td>顺手改无关模块</td><td>scope-guard；计划外缺陷入池</td></tr>
+<tr><td>外迁误删</td><td>直接物理删除坑档条目</td><td>一律外迁 <code>attachments/</code> 留指针</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-03-1310</span> 初版: grilling 两轮 11 问(Q1–Q10 按推荐、Q11 用户改为本轮建 issue) + 四个只读子代理核实四项代码现状；以 <code>--no-task</code> 豁免沿用 task 0118，并同步建重评 issue 1309。</li>
+</ul>
+
+</div>
+</body>
+</html>

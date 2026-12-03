@@ -1,0 +1,14 @@
+topic: setup-logging-handler-clear-recheck
+plan: ''
+issues:
+- memory-bank/issues/26-12-03-1309-question-setup-logging-handler-clear-recheck.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-03 13:09
+events: []
+hold: ''
+checksum: b9d172af16bffa847b46fcc8b36e840fbf4f3e386b09328865bf4c3b1f744ad5
