@@ -215,7 +215,10 @@ class ForeignMixin:
         """
         store = self._ctx.store
         notified = self._state_foreign_notified()
-        members = self.relocating_hashes()
+        # S2(计划 26-12-04-0004): 成员豁免扩到全部 job(含终态)的 hashes/resume_hashes/
+        # plan.extra_members/plan.deferred —— 自己的延后成员与终态账成员不再被全量扫重判
+        # 成外部种子; 在途成员仍由 relocating_hashes() 同一并集覆盖。
+        members = self.relocating_hashes() | ru.known_member_hashes_of(self._jobs.values())
         enqueued = 0
         for rec in store.all():
             h = rec.hash
@@ -256,9 +259,13 @@ class ForeignMixin:
         if not n_sp:
             return None
         # 场景 A: 活跃 job 旧根(job.src 直连 + plan.inherited 继承根 —— 继承别名改指收敛
-        # 前后都挂在本 job 名下, 与 scope_hit 的继承面同口径)
+        # 前后都挂在本 job 名下, 与 scope_hit 的继承面同口径)。S1/D1(计划 26-12-04-0004):
+        # 闸门身份锚 = 「建过链」而非 save_path 与 job.src 等值 —— 从未建链的 direct job
+        # (单成员平铺, alias_kind="")的 src 永不入闸; file/dir 行为逐字不变。
         for job in self.active_jobs():
-            if ru._norm(job.src) == n_sp:
+            # 建链锚只管 job 自身的 src 根; 继承条目自带独立建链事实, 不能被 direct owner
+            # 整体跳过(单活任务模型中 direct 新 job 也可承接前任别名, 复评 F5)。
+            if ru.linked_job_of(job) and ru._norm(job.src) == n_sp:
                 return ForeignHit(
                     hash=rec.hash,
                     save_path=save_path,
@@ -269,6 +276,9 @@ class ForeignMixin:
                     location=job.dst,
                 )
             for entry in job.inherited:
+                # 继承条目同锚: 只认建过链的条目(alias_kind file/dir 或 alias_paths 非空)
+                if not (entry.alias_kind in ("file", "dir") or entry.alias_paths):
+                    continue
                 if entry.src and ru._norm(entry.src) == n_sp:
                     return ForeignHit(
                         hash=rec.hash,
@@ -365,9 +375,14 @@ class ForeignMixin:
 
         for job in self._jobs.values():
             rank_head = (float(job.updated_at or 0.0), str(job.job_id or ""))
-            if job.phase == ru.PHASE_DONE and job.dst:
+            # S1/D1(计划 26-12-04-0004): 自身边只由建过链的 done job 提供 —— 从未建链的
+            # direct job 的 src 不是旧路径根, 不产边(终态已删链的 dir job 仍产边: D1)。
+            if job.phase == ru.PHASE_DONE and job.dst and ru.linked_job_of(job):
                 _offer(ru._norm(job.src), (*rank_head, 1), job.job_id, job.src, job.dst, job.phase)
             for entry in job.inherited:
+                # 继承条目边同锚: 只认建过链的条目(alias_kind file/dir 或 alias_paths 非空)
+                if not (entry.alias_kind in ("file", "dir") or entry.alias_paths):
+                    continue
                 if entry.src and entry.dst:
                     # 边身份回落(评审 minor 修): 移交条目的 job_id 指向前任, 前任可能已被
                     # purge_terminal_chain 清账/滚出终态账(_jobs 无此 id)—— 悬空 id 会让
@@ -427,6 +442,9 @@ class ForeignMixin:
             return
         store = self._ctx.store
         budget = _FOREIGN_TICK_BUDGET
+        # S2(计划 26-12-04-0004): 全部 job 的已知成员集(含终态/deferred/extra_members),
+        # 每拍现算派生即最新; 在途成员的新增由下方 relocating_hashes() 分支实时兜住。
+        known_members = ru.known_member_hashes_of(self._jobs.values())
         for h in list(pending):  # 插入序快照(= FIFO 序); 处理成功才出队
             if budget <= 0:
                 break  # 预算尽: 余量按原序留池下拍续
@@ -449,6 +467,11 @@ class ForeignMixin:
                 if rec.hash in notified:
                     self._foreign_restore_location(notified[rec.hash], hit)  # R7 回填(见方法注)
                     self._foreign_pop(h)  # 已记录: 去重出队
+                    continue
+                if rec.hash in known_members or ru.is_probe_torrent(rec):
+                    # S2(计划 26-12-04-0004): 自己的已知成员(含终态/deferred)与探测种子
+                    # 静默出队 —— 预算扣减前, 零账零告警(去重/notified 分支顺序不变)。
+                    self._foreign_pop(h)
                     continue
                 budget -= 1
                 if not self._foreign_gate_pass(rec, hit):
@@ -595,7 +618,7 @@ class ForeignMixin:
         }
         logger.warning(
             f"relocate | foreign | 旧路径种子 {rec.hash[:8]} 与 job {hit.job_id} 同内容根目录下内容不一致, "
-            f"疑似外部工具重加了不同版本, 不处置只告警(D4) —— 旧根 {hit.old_root}, 请人工核对(R5)"
+            f"不处置只告警(D4) —— 旧根 {hit.old_root}, 请人工核对(R5)"
         )
 
     def _foreign_on_scenario_a(self, hit: ForeignHit) -> None:

@@ -78,7 +78,7 @@ const RELOCATE_FOREIGN_EXPIRED = "映射已过期(旧路径映射已随终态账
  * (relocate_pop reason 行)与抽屉(drawer_rows 专属行)的说明共用这一份 —— mismatch 与 B 同挂
  * foreign 档(状态词/tone/筛选档词表不扩面), 差异只在说明行; 判据读后端投影 kind 位(与
  * expired 位同纪律: 区分位只认后端, 前端不重推)。 */
-const RELOCATE_FOREIGN_MISMATCH = "同内容根目录下内容不一致, 疑似外部工具重加了不同版本";
+const RELOCATE_FOREIGN_MISMATCH = "同内容根目录下内容不一致, 不处置只告警(D4), 请人工核对(R5)";
 const RELOCATE_ORIGIN_TEXT = { web: "WebUI", rule: "规则", unknown: "未知来源" };
 /* 进行中三态(plan 26-11-07-2344 R3 D17): 位置集匹配(_pathPositions)与行内两排展示
  * (relocateView pair)共用同一 active 边界 —— 行内显示 B 排的行, 其 dst 才参与路径匹配。 */

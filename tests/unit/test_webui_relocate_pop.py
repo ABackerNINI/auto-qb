@@ -366,8 +366,8 @@ def test_relocate_pop_assemble_node():
     fm = out["foreignMismatch"]
     assert fm["verdict"] == "旧路径外部种子" and fm["tone"] == "foreign", \
         "mismatch 同挂 foreign 档: verdict/tone 走同一词表(呈现档位词表不扩面, D3)"
-    assert fm["reason"] == "同内容根目录下内容不一致, 疑似外部工具重加了不同版本", \
-        "mismatch 条目浮窗说明行必须走 foreignMismatchText 单点(同内容根异内容准确语义, B2)"
+    assert fm["reason"] == "同内容根目录下内容不一致, 不处置只告警(D4), 请人工核对(R5)", \
+        "mismatch 条目浮窗说明行必须走 foreignMismatchText 单点(同内容根异内容准确语义, B2; S3 去断言)"
     assert fm["paths"] == fh["paths"] and fm["kv"] == fh["kv"], \
         "mismatch 路径块/首见 kv 与 kind=B 同形(只在说明行分流)"
     fe = out["foreignExpired"]

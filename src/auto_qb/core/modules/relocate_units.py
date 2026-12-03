@@ -106,6 +106,10 @@ __all__ = [
     "is_complete_state",
     "TAG_PROBE",
     "is_probe_torrent",
+    # 旧路径闸门建链锚与成员视图(计划 26-12-04-0004)
+    "linked_job_of",
+    "known_member_hashes_of",
+    "link_position_of",
     # 路径纯函数与到位判定
     "at_dst",
     "all_at_dst",
@@ -858,6 +862,84 @@ class RelocateJob:
         return False
 
 
+# ---------------------------------------------------------------- 建链锚/成员视图/建链位置(计划 26-12-04-0004)
+
+
+def _job_field(job: Any, name: str, default: Any = None) -> Any:
+    """job 字段读取单点: 兼容 RelocateJob 对象与 Mapping(历史账/测试替身同形)"""
+    if isinstance(job, Mapping):
+        return job.get(name, default)
+    return getattr(job, name, default)
+
+
+def _job_form(job: Any) -> str:
+    """job.plan.form 读取单点(plan 为 dict / 带 form 属性的对象 / 缺失均可)"""
+    plan = _job_field(job, "plan", None)
+    if isinstance(plan, Mapping):
+        return str(plan.get("form") or "")
+    return str(getattr(plan, "form", "") or "")
+
+
+def linked_job_of(job: Any) -> bool:
+    """这个 job 是否「建过链」(旧路径闸门身份锚, 计划 26-12-04-0004 S1/D1)
+
+    判据取账面事实、**不要求链此刻仍存在**: alias_kind ∈ {file, dir} 或 plan.form 为
+    FORM_FILE_LINKS / FORM_DIR_ALIAS。历史账两字段都缺但 alias_paths 非空时按建过链
+    兜底; 三者都空 = 从未建链(单成员 direct, 含平铺)返回 False。终态已删链的 job
+    仍判 True —— 场景 B 要救的正是这个形态(D1)。兼容 RelocateJob 对象与 Mapping。
+    """
+    if str(_job_field(job, "alias_kind", "") or "") in ("file", "dir"):
+        return True
+    if _job_form(job) in (FORM_FILE_LINKS, FORM_DIR_ALIAS):
+        return True
+    return any(str(p or "").strip() for p in (_job_field(job, "alias_paths", ()) or ()))
+
+
+def known_member_hashes_of(jobs: Iterable[Any]) -> frozenset:
+    """全部 job(含终态)的已知成员 hash 并集(S2): hashes ∪ resume_hashes ∪
+    plan.extra_members ∪ plan.deferred —— 已记在账上的成员不再被旧路径面重判成外部种子。
+    延后成员取 deferred_hashes_of 单点(extra_members 为 hash 串表, 脏条目跳过)。
+    """
+    out: set = set()
+    for job in jobs or ():
+        for key in ("hashes", "resume_hashes"):
+            for h in (_job_field(job, key, ()) or ()):
+                if str(h or ""):
+                    out.add(str(h))
+        plan = _job_field(job, "plan", None)
+        if not isinstance(plan, Mapping):
+            continue
+        extras = plan.get("extra_members") or ()
+        if isinstance(extras, (list, tuple, set, frozenset)):
+            for h in extras:
+                hv = h.get("hash") if isinstance(h, Mapping) else h
+                if str(hv or ""):
+                    out.add(str(hv))
+        out.update(deferred_hashes_of(plan))
+    return frozenset(out)
+
+
+def link_position_of(job: Any) -> Tuple[str, str]:
+    """目录别名的实际建链位置(S4/D4): (link_path, link_target)
+
+    仅 dir 形态(job.alias_kind == "dir" 或历史账 plan.form = dir_alias)才有实际建链
+    位置: 内容根相对 src 的段 rel = _rel_under(scope, src), link_path = src/rel,
+    link_target = dst/rel —— 与执行侧 _scope_rel 同一算式。rel 为空/None、非 dir
+    形态或关键路径缺失返回 ("", "")(前端据此不渲染该行, direct 两根显示不变)。
+    """
+    if str(_job_field(job, "alias_kind", "") or "") != "dir" and _job_form(job) != FORM_DIR_ALIAS:
+        return "", ""
+    src = str(_job_field(job, "src", "") or "")
+    dst = str(_job_field(job, "dst", "") or "")
+    scope = str(_job_field(job, "scope", "") or "")
+    if not src or not dst or not scope:
+        return "", ""
+    rel = _rel_under(scope, src)
+    if not rel:
+        return "", ""
+    return _join(src, rel), _join(dst, rel)
+
+
 # ---------------------------------------------------------------- 组闸门判定()
 
 
@@ -1022,6 +1104,8 @@ def evaluate_group(facts: GroupFacts) -> dict:
 
     cls 三分流: blocked(硬拒) > confirm(需用户在确认框显式点头: 目录别名/长路径校正
     提议) > ok。reasons 只放未过闸门与需确认项; notes 放告知性事实(不影响 cls)。
+    item 的 link_path/link_target = 实际建链位置与链目标(S4/D4, 算式同 _scope_rel):
+    目录别名 = src/<内容根段> -> dst/<同段>; 其余形态与幂等支为空串(前端不渲染该行)。
     返回值不含 RelocateUnitPlan 对象(回执按纯数据契约过 WEB/序列化面); 执行链需复用
     plan() 第一算结果消除双算时走 evaluate_group_unit(计划 26-11-15-2340 刀2/A0b)。
     """
@@ -1090,6 +1174,9 @@ def evaluate_group_unit(facts: GroupFacts) -> Tuple[dict, Optional[RelocateUnitP
             "form": FORM_DIRECT,
             "alias_kind": None,
             "link_count": 0,
+            # 幂等分支恒 direct(无别名可建): 实际建链位置为空, 前端据此不渲染该行
+            "link_path": "",
+            "link_target": "",
             "needs_confirm": False,
             "cls": cls,
             "reasons": reasons,
@@ -1250,6 +1337,16 @@ def evaluate_group_unit(facts: GroupFacts) -> Tuple[dict, Optional[RelocateUnitP
     if facts.external_entries:
         notes.append("内容根含组外种子的文件(目录别名不可用, 只链路本组文件): " + ", ".join(facts.external_entries[:5]))
 
+    # 实际建链位置(S4/D4, 算式同执行侧 _scope_rel): 目录别名 = src/<内容根段> -> dst/<同段>;
+    # 其余形态 rel 为空/无别名 -> 两字段空串, 前端据此不渲染该行。
+    link_path, link_target = link_position_of(
+        {
+            "alias_kind": "dir" if unit.form == FORM_DIR_ALIAS else "",
+            "src": facts.save_path,
+            "dst": facts.target,
+            "scope": content_root,
+        }
+    )
     return {
         "hashes": list(facts.hashes),
         "mover": facts.mover,
@@ -1261,6 +1358,8 @@ def evaluate_group_unit(facts: GroupFacts) -> Tuple[dict, Optional[RelocateUnitP
         "form": unit.form,
         "alias_kind": unit.link_kind,
         "link_count": unit.link_count,
+        "link_path": link_path,  # 实际建链位置(src/<内容根段>); 空 = 无别名可建
+        "link_target": link_target,  # 链目标(dst/<同段>); 空 = 无别名可建
         "needs_confirm": unit.needs_confirm,
         "cls": cls,
         "reasons": reasons,

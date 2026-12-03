@@ -21,9 +21,10 @@
   failed/warning 不点名; 来源短语去重; 名字最多 3 个 + " 等 N 个" 后缀; 无名回落 hash 前 12)
   与 _deleteDetails(单目标退化名字/多目标计数摘要、站点与路径去重拼接、空集合回落 —、
   实际占用条件行仅 occupy<total 时出现带 hint、组展开含 virtual、keys/hashes 交叠去重)
-- test_r4_relocate_confirm_rows: R5#69 + 26-12-02-0054 S3 —— _relocateConfirmRows 纯函数
-  (目录别名「未来种子」分支/非别名分支/未知 form 回落/reasons 以 "; " 拼接/notes 取首个/
-  多项 #n 前缀/cls 过滤/空结果空表) + submitMoveDialog confirm 回路桩驱动(首投递 "confirm" ->
+- test_r4_relocate_confirm_rows: R5#69 + 26-12-02-0054 S3 + 26-12-04-0004 S4 ——
+  _relocateConfirmRows 纯函数(目录别名「未来种子」分支/非别名分支/未知 form 回落/reasons 以
+  "; " 拼接/notes 取首个/多项 #n 前缀/cls 过滤/空结果空表; link_path 非空才渲染「实际建链
+  位置」行显示 link_path -> link_target, 空则回退两根显示) + submitMoveDialog confirm 回路桩驱动(首投递 "confirm" ->
   收设定位置框 -> 确认框 true -> confirm=true 重发; 取消 -> 不重发带原路径重开; 再 confirm 仍
   "confirm" -> warn + 重开; 一次成功不经确认框; 批量走 _bulkEditPost; 空路径拒发) + 探测受理
   "probing" -> 收框开探测中模态(确认禁用/取消保留/定性文案)、取消撤待续零后端请求、晚到
@@ -512,6 +513,19 @@ ok("目录别名分支: 未来种子=受影响(以后新增也落新位置)",
 ok("reasons 以 '; ' 拼接且空项滤掉", rows.some((r) => r.label === "原因" && r.value === "别名; 长路径"));
 ok("notes 取首个", rows.some((r) => r.label === "提示" && r.value === "note1"));
 ok("别名行 icon 走 warn", rows[3].icon === "#i-warn");
+ok("无 link_path 的项不渲染建链位置行(旧回执/直接搬移不回退)",
+   !rows.some((r) => r.label.indexOf("实际建链位置") >= 0));
+
+// S4/D4(26-12-04-0004): link_path 非空才渲染「实际建链位置」行, 显示 link_path -> link_target
+let linkedRows = DM._relocateConfirmRows.call(ctx, rcpt([item({
+  link_path: "h:/pt/longseeding/mteam/Show", link_target: "I:/PT/LongSeeding/MTeam/Show"
+})]));
+ok("目录别名带 link_path: 渲染实际建链位置行(src -> dst)",
+   linkedRows.some((r) => r.label === "实际建链位置" &&
+     r.value === "h:/pt/longseeding/mteam/Show -> I:/PT/LongSeeding/MTeam/Show" && r.icon === "#i-link"));
+ok("建链位置行不挤掉来源/目标两根",
+   linkedRows.some((r) => r.label === "来源" && r.value === "R:/src") &&
+   linkedRows.some((r) => r.label === "目标" && r.value === "R:/dst"));
 
 // 多项: #n 前缀; 非别名分支; 未知 form 回落
 rows = DM._relocateConfirmRows.call(ctx, rcpt([
@@ -527,6 +541,12 @@ ok("非别名分支: 未来种子=不受影响(只链接现有文件)",
                     /以后新增的种子仍按各自保存路径落盘/.test(r.value)));
 ok("未知 form 回落 String(form)", rows.some((r) => r.label === "#3 迁移形态" && r.value === "mystery"));
 ok("无 reasons/notes 的项不加行", !rows.some((r) => r.label === "#2 原因" || r.label === "#2 提示"));
+ok("多项建链位置行同样带 #n 前缀",
+   DM._relocateConfirmRows.call(ctx, rcpt([
+     item({ link_path: "R:/src/Show", link_target: "R:/dst/Show" }),
+     item({ form: "file_links", reasons: [], notes: [], link_path: "", link_target: "" }),
+   ])).some((r) => r.label === "#1 实际建链位置" &&
+            r.value === "R:/src/Show -> R:/dst/Show"));
 
 // 非 confirm 项过滤 + 空结果
 ok("cls!=confirm 的项被过滤",

@@ -593,7 +593,7 @@ window.AQB_DRAWER = {
     _relocateProbingCount(r) {
       return Number((r && r.truth && r.truth.summary && r.truth.summary.probing) || 0);
     },
-    /* 确认框行表: 形态/来源/目标/未来种子/原因/提示; 目录别名把「以后新增也落新位置」讲透。
+    /* 确认框行表: 形态/来源/目标/[实际建链位置]/未来种子/原因/提示; 目录别名把「以后新增也落新位置」讲透。
      * 多项时加 #n 前缀(verdict 行 key 按序号生成, 同 label 不会撞键)。 */
     _relocateConfirmRows(r) {
       const FORMS = { dir_alias: "目录别名(在目标路径建目录/符号链接)", file_links: "逐文件链接", direct: "直接搬移" };
@@ -611,6 +611,15 @@ window.AQB_DRAWER = {
         const src = String(it.save_path || "") + (members > 1 ? `(整组 ${members} 个成员)` : "");
         rows.push({ icon: "#i-folder", label: p + "来源", value: src });
         rows.push({ icon: "#i-folder", label: p + "目标", value: String(it.target || ""), wide: true });
+        /* S4/D4(计划 26-12-04-0004): 实际建链位置 —— 仅目录别名 item 带 link_path(算式同
+         * 执行侧 _scope_rel); 空则整行不渲染, direct 形态仍只有来源/目标两根。 */
+        const linkPath = String(it.link_path || "");
+        if (linkPath) {
+          rows.push({
+            icon: "#i-link", label: p + "实际建链位置",
+            value: linkPath + " -> " + String(it.link_target || ""), wide: true,
+          });
+        }
         rows.push({
           icon: alias ? "#i-warn" : "#i-info",
           label: p + "未来种子",

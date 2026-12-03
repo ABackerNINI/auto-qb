@@ -144,6 +144,14 @@ issue 26-11-07-0527 批(R1#25/R1#26):
   checkingUP 是 is_complete=True 与排除集的唯一分歧态(仍判未完成, 走暂停); checkingDL 的
   is_complete=False 与排除集方向一致; 真 qbittorrentapi 枚举钉扎(经 FakeTorrent); 防御面
   (state_enum 缺失/None)保守 False
+
+旧路径闸门建链锚 + WEBUI 建链位置(计划 26-12-04-0004 S1/S2/S4):
+- test_linked_job_of_all_shapes: 建链锚全形态 —— direct 空 / file / dir / plan.form 兜底 /
+  旧账 alias_paths 兜底 / Mapping 入参 / 三者全空与脏数据
+- test_known_member_hashes_of_all_jobs: 全 job 成员视图 —— 活跃+终态 hashes/resume_hashes/
+  plan.extra_members/plan.deferred 并集, 空表与脏条目
+- test_link_position_of_dir_alias_only: 实际建链位置 —— dir 形态 src/段 -> dst/段,
+  平铺 rel 空 / direct / 脏数据回 ("", "")
 """
 import dataclasses
 import os
@@ -1607,17 +1615,24 @@ def test_evaluate_group_receipt_contract_keys():
     """回执契约键面: 幂等/主回执/添加预检三张 dict 的键名与取值即前端契约(改名/丢键/值翻转都算断)"""
     keys = {
         "hashes", "mover", "name", "save_path", "target", "file_count", "member_count", "form", "alias_kind",
-        "link_count", "needs_confirm", "cls", "reasons", "notes", "target_free", "same_volume"
+        "link_count", "link_path", "link_target", "needs_confirm", "cls", "reasons", "notes", "target_free",
+        "same_volume"
     }
     item = ru.evaluate_group(_ok_facts(target=S))  # 幂等分支
     assert set(item) == keys, set(item) ^ keys
+    assert item["link_path"] == "" and item["link_target"] == ""  # 幂等恒 direct: 无建链位置
     assert item["file_count"] == 2 and item["link_count"] == 0
     assert item["member_count"] == 2  # 整组语义披露(计划 26-11-07-1300 R6b)
     assert item["needs_confirm"] is False and item["alias_kind"] is None and item["cls"] == ru.CLS_OK
+    item = ru.evaluate_group(_ok_facts())  # 逐文件链接主回执: 无目录建链位置(复评 F4)
+    assert item["form"] == ru.FORM_FILE_LINKS
+    assert item["link_path"] == "" and item["link_target"] == ""
     item = ru.evaluate_group(_ok_facts(files=_files(9), same_volume=False, target_free=1234))
     assert set(item) == keys, set(item) ^ keys
     assert item["form"] == ru.FORM_DIR_ALIAS and item["needs_confirm"] is True
     assert item["alias_kind"] == "junction" and item["link_count"] == 1
+    # 实际建链位置(src/<内容根段> -> dst/<同段>), 算式同执行侧 _scope_rel
+    assert item["link_path"] == S + "/Show" and item["link_target"] == T + "/Show"
     assert item["cls"] == ru.CLS_CONFIRM and item["reasons"][0]["gate"] == "form"
     assert item["reasons"][0]["cls"] == ru.CLS_CONFIRM
     assert "提议目录别名" in item["reasons"][0]["text"]  # confirm 文案不丢
@@ -2099,3 +2114,79 @@ def test_inherited_add_confirm_faces():
     # 多条目扫描: 首条目无命中不挡次条目命中(1331->1329 循环回边)
     r = _run(ESP, "Show", (miss_dir_entry, hit_dir_entry))
     assert r["cls"] == "confirm", "坏条目不挡好条目"
+
+
+# ---------- 旧路径闸门建链锚 + 全 job 成员视图 + 实际建链位置(计划 26-12-04-0004) ----------
+
+
+def test_linked_job_of_all_shapes():
+    """S1/D1: 建链锚全形态 —— direct 空 / file / dir / form 兜底 / 旧账 alias_paths 兜底 /
+    Mapping / 三者全空 / 脏数据。终态已删链仍判 True(场景 B 要救这个形态)。"""
+    assert ru.linked_job_of(_job(alias_kind="", alias_paths=(), plan={"form": ru.FORM_DIRECT})) is False
+    assert ru.linked_job_of(_job(alias_kind="", alias_paths=(), plan={})) is False  # 三者全空 = 从未建链
+    assert ru.linked_job_of(_job(alias_kind="file")) is True
+    assert ru.linked_job_of(_job(alias_kind="dir")) is True
+    assert ru.linked_job_of(_job(phase=ru.PHASE_DONE, alias_kind="dir")) is True  # 终态仍建过链
+    assert ru.linked_job_of(_job(alias_kind="", alias_paths=(), plan={"form": ru.FORM_FILE_LINKS})) is True
+    assert ru.linked_job_of(_job(alias_kind="", alias_paths=(), plan={"form": ru.FORM_DIR_ALIAS})) is True
+    # 历史账: 两字段都缺但 alias_paths 非空 -> 建过链兜底
+    assert ru.linked_job_of(_job(alias_kind="", plan={}, alias_paths=("R:/src/link", ))) is True
+    # Mapping 同形(RelocateJob 对象与 dict 双消费)
+    assert ru.linked_job_of({"alias_kind": "dir"}) is True
+    assert ru.linked_job_of({"alias_kind": "", "plan": {"form": "file_links"}}) is True
+    assert ru.linked_job_of({"alias_kind": "", "plan": {}, "alias_paths": ["x"]}) is True
+    assert ru.linked_job_of({"alias_kind": "", "plan": {}, "alias_paths": []}) is False
+    # 脏数据: 未知形态字段但有链接证据 -> 保守按建过链(宁入闸不漏)
+    assert ru.linked_job_of({"alias_kind": "junction", "plan": {"form": "weird"}, "alias_paths": ("x", )}) is True
+
+
+def test_known_member_hashes_of_all_jobs():
+    """S2: 全部 job(含终态)的 hashes ∪ resume_hashes ∪ plan.extra_members ∪ plan.deferred"""
+    active = _job(
+        hashes=("H1", "H2"),
+        resume_hashes=("H2", "H3"),
+        plan={
+            "form": ru.FORM_DIR_ALIAS,
+            "extra_members": ["H4", "", "H4"],
+            "deferred": [{
+                "hash": "H5",
+                "target": "T"
+            }, {
+                "hash": "",
+                "target": "T"
+            }],
+        },
+    )
+    terminal = _job(
+        job_id="done",
+        phase=ru.PHASE_DONE,
+        hashes=("H6", ),
+        plan={"deferred": [{
+            "hash": "H7",
+            "target": "T"
+        }]},
+    )
+    junk = _job(job_id="junk", hashes=("", ), plan={"extra_members": ["", None]})
+    assert ru.known_member_hashes_of((active, terminal, junk)) == frozenset({"H1", "H2", "H3", "H4", "H5", "H6", "H7"})
+    assert ru.known_member_hashes_of(()) == frozenset()
+    assert ru.known_member_hashes_of((_job(hashes=("H8", )), )) == frozenset({"H8"})
+
+
+def test_link_position_of_dir_alias_only():
+    """S4/D4: 目录别名 = src/<内容根段> -> dst/<同段>; 平铺/direct/file/脏数据回 ("", "")"""
+    job = _job(src="R:/src", dst="R:/dst", scope="R:/src/Show", alias_kind="dir")
+    assert ru.link_position_of(job) == ("R:/src/Show", "R:/dst/Show")
+    # Mapping 与历史账 form 兜底同形
+    assert ru.link_position_of({
+        "alias_kind": "dir",
+        "src": "R:/src",
+        "dst": "R:/dst",
+        "scope": "R:/src/Show"
+    }) == ("R:/src/Show", "R:/dst/Show")
+    legacy = _job(src="R:/src", dst="R:/dst", scope="R:/src/Show", plan={"form": ru.FORM_DIR_ALIAS})
+    assert ru.link_position_of(legacy) == ("R:/src/Show", "R:/dst/Show")
+    # 平铺/根即内容根: rel 为空 -> 空串
+    assert ru.link_position_of(_job(src="R:/src", dst="R:/dst", scope="R:/src", alias_kind="dir")) == ("", "")
+    assert ru.link_position_of(_job(src="R:/src", dst="R:/dst", scope="R:/src", alias_kind="file")) == ("", "")
+    assert ru.link_position_of(_job(src="R:/src", dst="R:/dst", scope="R:/src/Show", alias_kind="")) == ("", "")
+    assert ru.link_position_of({"alias_kind": "dir", "src": "R:/src", "dst": "", "scope": "R:/src/Show"}) == ("", "")

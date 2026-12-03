@@ -213,8 +213,8 @@ job 登记直写 mod._jobs(与 test_relocate_history 同款); on_task_line 驱�
   不经 _set_job(_handover_predecessors 直写), A/mismatch 随收官清理 kind=B 保留, 重复执行
   (前任已终态跳过)零副作用
 - test_foreign_terminal_cleanup_then_rescan_rejudges_scenario_b: 端到面(收尾后正确语义)——
-  收尾窗纳入(kind=A) -> 翻 done(A 条目随终态清理) -> 同根种子重现重扫命中 done 终态账边
-  自然重判场景 B
+  收尾窗纳入(kind=A) -> 翻 done(A 条目随终态清理) -> 同根种子重现重扫: 已纳入成员按 S2
+  零账静默出队, 非成员的真外部种子命中 done 终态账边自然重判场景 B
 - test_foreign_terminal_cleanup_mismatch_rescan_rerecords_and_rewarns: B2 第三形态钉档
   (接缝终审 minor, 用户拍板 a = 接受现状不抑制重发)—— mismatch 条目随终态清理后种子仍在
   旧根: 重连时机扫重判穿过 S1 内容根预筛进 D4 判异, 重落 mismatch 条目(同 job_id,
@@ -247,6 +247,29 @@ job 登记直写 mod._jobs(与 test_relocate_history 同款); on_task_line 驱�
   WARNING; 在账去重位随即恢复(再扫零再发)
 - test_stale_cleanup_keeps_b_and_full_scan_skips_in_account: kind=B 不被启动清理删(即使 job
   终态), 全量扫在账 hash 跳过不入池, 零重复告警, 账条目与 first_seen 原样
+
+建链锚收口与成员豁免(计划 26-12-04-0004 S1/S2/S5):
+- test_foreign_direct_job_src_zero_candidates_zero_account: direct job(src 从未建链)在
+  activation 全量扫 + added_diff 两路零候选/零账/零 WARNING, 同根同清单种子也不命中
+- test_foreign_linked_dir_job_still_yields_a_and_b: 建过链的 dir job A/B 行为不变(活跃 job
+  旧根产 A, done 边产 B)
+- test_foreign_deferred_member_and_probe_zero_account: plan.deferred 成员与 aqb-probe 探测
+  种子静默出队, 零账零告警
+- test_foreign_terminal_job_member_zero_account: 终态 job 成员零账(不再被 done 边重判 B)
+- test_foreign_full_scan_terminal_member_union_zero_candidate: 全量扫直读全 job 成员并集,
+  终态 hashes 成员零候选且 DEBUG 命中 members 跳过(复评 F8)
+- test_foreign_direct_done_job_no_edge_no_b: 从未建链的 done job 不产旧根边, 同根同清单种子
+  零 B(_foreign_resolve_old_root 返 None)
+- test_foreign_unlinked_inherited_entry_not_gate: 活跃 job 的未建链继承条目不入门, 同根
+  同清单种子零 A(建过 chain 的对照条目不影响)
+- test_foreign_unlinked_inherited_entry_no_done_edge: 终态 job 的未建链继承条目不产旧根边,
+  同根同清单种子零 B(复评 F3)
+- test_foreign_direct_owner_linked_inherited_entry_still_gate: direct owner 带建链 inherited
+  条目仍入闸(复评 F5 major: 建链锚只管 job 自身 src, 不整体跳过继承面)
+- test_foreign_inherited_entry_alias_paths_fallback_gate: 继承条目 alias_kind 空但 alias_paths
+  非空的历史账兜底仍入闸(复评 F6)
+- test_foreign_file_links_job_integration_a_and_b / test_foreign_legacy_form_fallback_job_integration_a_and_b:
+  file_links 与历史账 form/alias_paths 兜底的建链锚集成面(活跃 A / done B, 复评 F7)
 """
 import logging
 from dataclasses import replace
@@ -337,9 +360,15 @@ def _seed(match=True, h="HX"):
 
 
 def _done_job(mod, jid="jd", src=OLD, dst=NEW, updated_at=100.0):
-    """终态账 done job(直连边 src->dst + 计划文件清单)"""
+    """终态账 done job(直连边 src->dst + 计划文件清单); alias_kind=dir 明示建过链(S1/D1)"""
     mod._jobs[jid] = _job(
-        jid, phase=ru.PHASE_DONE, src=src, dst=dst, plan={"files": list(PLAN_FILES)}, updated_at=updated_at
+        jid,
+        phase=ru.PHASE_DONE,
+        src=src,
+        dst=dst,
+        plan={"files": list(PLAN_FILES)},
+        updated_at=updated_at,
+        alias_kind="dir"
     )
     return mod._jobs[jid]
 
@@ -405,7 +434,7 @@ def test_foreign_arm_scan():
     seen = _spy_scan(mod)
     mod.on_task_line()  # tick1: activation + 收尾窗集合初始化(首拍只记不比对)
     assert seen == ["activation"]
-    mod._jobs["j1"] = _job("j1", phase=ru.PHASE_ARMED, src=OLD, dst=NEW)
+    mod._jobs["j1"] = _job("j1", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, alias_kind="dir")
     mod.on_task_line()  # tick2: 新进收尾窗 -> arm 扫
     assert seen == ["activation", "arm"]
     mod.on_task_line()  # tick3: 窗集合无新进 -> 不重触发
@@ -445,7 +474,13 @@ def test_foreign_full_scan_accounted_skip_debug_two_reasons(tmp_path):
     mod, store, client = _env(data_dir=str(tmp_path))
     _hold_phase_machine(mod)  # 裸环境同拍推进判失败会清 A 条目(B2), 本测只钉跳过留痕面
     mod._jobs["ja"] = _job(
-        "ja", phase=ru.PHASE_MOVING, src=OLD, dst=NEW, hashes=("MEM", ), plan={"files": list(PLAN_FILES)}
+        "ja",
+        phase=ru.PHASE_MOVING,
+        src=OLD,
+        dst=NEW,
+        hashes=("MEM", ),
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="dir"
     )
     client.files_map["MEM"] = _seed()
     client.files_map["EXT"] = _seed()
@@ -535,11 +570,14 @@ def test_foreign_forms_consistent_list_required():
         assert notified["OK"]["kind"] == "B"
         assert notified["MX"]["kind"] == "mismatch"
         assert _mismatch_n() == 1 and _notice_n() == 1
-        # B2 新口径钉扎(计划 26-11-21-1600 D3): 文案 = 同内容根异内容准确语义
+        # B2 新口径钉扎(计划 26-11-21-1600 D3): 文案 = 同内容根异内容准确语义;
+        # S3(26-12-04-0004): 去掉「外部工具重加不同版本」断言, 保留 D4/旧根/人工核对
         mx_msg = next(
             m.getMessage() for m in cap.records if m.levelno == logging.WARNING and "同内容根目录下内容不一致" in m.getMessage()
         )
-        assert "同内容根目录下内容不一致, 疑似外部工具重加了不同版本" in mx_msg
+        assert "同内容根目录下内容不一致" in mx_msg
+        assert "不处置只告警(D4)" in mx_msg and "请人工核对(R5)" in mx_msg and "旧根" in mx_msg
+        assert "疑似外部工具重加了不同版本" not in mx_msg  # S3: 假设不再写成断言
         assert "同目录异内容" not in mx_msg  # 旧口径字面退役
         mod.on_task_line()  # 游标已排空(F2 消费即排空): 无重入, notified 去重兜底保留, 不重告
         assert _mismatch_n() == 1 and _notice_n() == 1
@@ -574,7 +612,13 @@ def test_foreign_scenario_a_with_phase_and_member_skip(tmp_path):
     mod, store, client = _env(data_dir=str(tmp_path))
     _hold_phase_machine(mod)  # 裸环境同拍推进判失败会清 A 条目(B2), 本测只钉记账面
     mod._jobs["ja"] = _job(
-        "ja", phase=ru.PHASE_MOVING, src=OLD, dst=NEW, hashes=("MEM", ), plan={"files": list(PLAN_FILES)}
+        "ja",
+        phase=ru.PHASE_MOVING,
+        src=OLD,
+        dst=NEW,
+        hashes=("MEM", ),
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="dir"
     )
     client.files_map["MEM"] = _seed()
     client.files_map["EXT"] = _seed()
@@ -590,7 +634,13 @@ def test_foreign_scenario_a_with_phase_and_member_skip(tmp_path):
     assert notified["EXT"]["kind"] == "A" and notified["EXT"]["phase"] == "moving"
     assert notified["EXT"]["location"] == NEW
     mod._jobs["ja"] = _job(
-        "ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, hashes=("MEM", ), plan={"files": list(PLAN_FILES)}
+        "ja",
+        phase=ru.PHASE_ARMED,
+        src=OLD,
+        dst=NEW,
+        hashes=("MEM", ),
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="dir"
     )
     client.files_map["EXT2"] = _seed()
     store.refresh(
@@ -625,7 +675,7 @@ def test_foreign_inherited_root_hits_scenario_a():
                 }
             ],
     }
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_MOVED, src=OLD, dst=NEW, plan=plan)
+    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_MOVED, src=OLD, dst=NEW, plan=plan, alias_kind="dir")
     client.files_map["INH"] = _seed()
     store.refresh([FakeTorrent(hash="INH", name="prev-root", save_path="R:/prev")])
     mod.on_task_line()
@@ -666,7 +716,9 @@ def test_foreign_gate_sibling_dir_seeds_dropped_no_mismatch():
     mod, store, client = _env()
     _hold_phase_machine(mod)  # 裸环境同拍推进判失败会清 A 条目(B2), 本测只钉记账/预筛面
     plan = {"files": [["Show/f.bin", 10]]}
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_MOVING, src=OLD, dst=NEW, scope=OLD + "/Show", plan=plan)
+    mod._jobs["ja"] = _job(
+        "ja", phase=ru.PHASE_MOVING, src=OLD, dst=NEW, scope=OLD + "/Show", plan=plan, alias_kind="dir"
+    )
     client.files_map["HIT"] = [_fake_file("Show/f.bin", 10)]  # 内容根 = OLD/Show == scope
     client.files_map["SIB1"] = [_fake_file("Other1/x.bin", 7)]  # 兄弟目录: 内容根 = OLD/Other1
     client.files_map["SIB2"] = [_fake_file("Other2/y.bin", 9)]  # 兄弟目录: 内容根 = OLD/Other2
@@ -692,7 +744,13 @@ def test_foreign_gate_scenario_b_content_root_gate():
     """B1 预筛(场景 B 直连边): done 边上同内容根种子照常进 D4 记账; 兄弟目录种子静默丢弃"""
     mod, store, client = _env()
     mod._jobs["jd"] = _job(
-        "jd", phase=ru.PHASE_DONE, src=OLD, dst=NEW, scope=OLD + "/Show", plan={"files": [["Show/f.bin", 10]]}
+        "jd",
+        phase=ru.PHASE_DONE,
+        src=OLD,
+        dst=NEW,
+        scope=OLD + "/Show",
+        plan={"files": [["Show/f.bin", 10]]},
+        alias_kind="dir"
     )
     client.files_map["HIT"] = [_fake_file("Show/f.bin", 10)]  # 内容根 = OLD/Show == scope
     client.files_map["SIB"] = [_fake_file("Other/x.bin", 7)]  # 兄弟目录: 内容根 = OLD/Other
@@ -729,7 +787,7 @@ def test_foreign_gate_scenario_b_entry_edge_uses_entry_scope():
             ],
     }
     # owner 终态(done): 场景 A 继承面只扫活跃 job, 该形态必落 B 路(条目边供 B 解析)
-    mod._jobs["j2"] = _job("j2", phase=ru.PHASE_DONE, src="R:/z", dst="R:/w", plan=plan)
+    mod._jobs["j2"] = _job("j2", phase=ru.PHASE_DONE, src="R:/z", dst="R:/w", plan=plan, alias_kind="dir")
     client.files_map["HIT"] = [_fake_file("Show/f.bin", 10)]  # 前任内容结构: 内容根 = OLD/Show == entry.scope
     client.files_map["SIB"] = [_fake_file("Other/x.bin", 7)]  # 兄弟目录: 内容根 = OLD/Other
     store.refresh(
@@ -753,7 +811,7 @@ def test_foreign_gate_helpers_undeterminable_scope_passes():
     )
     assert mod._foreign_hit_scope(hit) is None  # job 账已不在 -> None
     assert mod._foreign_gate_pass(object(), hit) is True  # 不可判定保守放行(回落 D4)
-    mod._jobs["jx"] = _job("jx", src="R:/elsewhere", plan={"files": list(PLAN_FILES)})
+    mod._jobs["jx"] = _job("jx", src="R:/elsewhere", plan={"files": list(PLAN_FILES)}, alias_kind="dir")
     hit2 = rf.ForeignHit(
         hash="HX", save_path=OLD, scenario="B", job_id="jx", phase="moving", old_root=OLD, location=NEW
     )
@@ -782,7 +840,7 @@ def test_foreign_gate_helpers_undeterminable_scope_passes():
                 },  # 无 scope 键
             ],
     }
-    mod._jobs["jy"] = _job("jy", phase=ru.PHASE_DONE, src="R:/z", dst="R:/w", plan=plan)
+    mod._jobs["jy"] = _job("jy", phase=ru.PHASE_DONE, src="R:/z", dst="R:/w", plan=plan, alias_kind="dir")
     for old_root in (OLD, OLD + "2"):
         hit_n = rf.ForeignHit(
             hash="HX",
@@ -820,8 +878,8 @@ def test_foreign_job_terminal_cleans_a_and_mismatch_keeps_b():
     kind=mismatch 条目删除; kind=B 一律保留(含他 job 的 B 条目, job_id 分流); 清理纯
     DEBUG(零 WARNING, 不入告警门槛面); 非 B2 涉面的非终态推进零清理动作"""
     mod, store, _client = _env()
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW)
-    mod._jobs["jd"] = _job("jd", phase=ru.PHASE_DONE, src="R:/o2", dst="R:/n2", updated_at=100.0)
+    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, alias_kind="dir")
+    mod._jobs["jd"] = _job("jd", phase=ru.PHASE_DONE, src="R:/o2", dst="R:/n2", updated_at=100.0, alias_kind="dir")
     notified = mod._state_foreign_notified()
     _plant_entry(notified, "EA", "A", "ja")
     _plant_entry(notified, "EM", "mismatch", "ja")
@@ -837,7 +895,7 @@ def test_foreign_job_terminal_cleans_a_and_mismatch_keeps_b():
     assert any("翻终态" in m.getMessage() for m in cap.records if m.levelno == logging.DEBUG)
     # 非终态推进零清理动作(真钉): 另植 armed job 走 armed->armed 的 _set_job(armed 内账面
     # 更新, 相位不动), 边沿判据只认 非终态->终态 —— 零「翻终态」DEBUG 且条目原样
-    mod._jobs["jw"] = _job("jw", phase=ru.PHASE_ARMED, src="R:/o4", dst="R:/n4")
+    mod._jobs["jw"] = _job("jw", phase=ru.PHASE_ARMED, src="R:/o4", dst="R:/n4", alias_kind="dir")
     _plant_entry(notified, "EW", "A", "jw")
     with capture_logs("auto_qb.core.modules.relocate_mod") as cap2:
         mod._set_job(replace(mod._jobs["jw"], reason="touch"))
@@ -849,7 +907,7 @@ def test_foreign_terminal_cleanup_idempotent():
     """B2 幂等守阵(黄金法则 1): 终态重放(_set_job 以终态相位再落账)不触发边沿、清理单点
     直呼重复执行零副作用 —— 账面零变化, 无重复 DEBUG"""
     mod, _store, _client = _env()
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW)
+    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, alias_kind="dir")
     notified = mod._state_foreign_notified()
     _plant_entry(notified, "EA", "A", "ja")
     _plant_entry(notified, "EB", "B", "ja", phase="done")
@@ -867,8 +925,8 @@ def test_foreign_terminal_transition_off_config_no_materialize():
     """B2 黄金法则 2: foreign 侦测关(foreign_torrent=False, 账不在)时 job 翻终态零建键
     —— state 里不出现 relocate.foreign 空壳键(done/failed 两路终态同钉)"""
     mod, _store, _client = _env(foreign=False)
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW)
-    mod._jobs["jb"] = _job("jb", phase=ru.PHASE_ARMED, src="R:/o3", dst="R:/n3")
+    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, alias_kind="dir")
+    mod._jobs["jb"] = _job("jb", phase=ru.PHASE_ARMED, src="R:/o3", dst="R:/n3", alias_kind="dir")
     mod._set_job(replace(mod._jobs["ja"], phase=ru.PHASE_DONE))
     mod._set_job(replace(mod._jobs["jb"], phase=ru.PHASE_FAILED, reason="x"))
     relocate_box = mod._ctx.state.data.get("relocate")
@@ -881,8 +939,8 @@ def test_foreign_superseded_direct_write_cleans_entries():
     _jobs), 清理在翻相位处同判据触发 —— A/mismatch 条目随收官清理, kind=B 保留; 已终态
     前任(重复执行)跳过不重复进账"""
     mod, _store, _client = _env()
-    mod._jobs["jp"] = _job("jp", phase=ru.PHASE_ARMED, src=OLD, dst=NEW)
-    mod._jobs["j2"] = _job("j2", phase=ru.PHASE_MOVED, src=NEW, dst="R:/c")
+    mod._jobs["jp"] = _job("jp", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, alias_kind="dir")
+    mod._jobs["j2"] = _job("j2", phase=ru.PHASE_MOVED, src=NEW, dst="R:/c", alias_kind="dir")
     notified = mod._state_foreign_notified()
     _plant_entry(notified, "EA", "A", "jp")
     _plant_entry(notified, "EM", "mismatch", "jp")
@@ -899,9 +957,12 @@ def test_foreign_superseded_direct_write_cleans_entries():
 
 def test_foreign_terminal_cleanup_then_rescan_rejudges_scenario_b():
     """B2 端到面(收尾后正确语义): 收尾窗纳入(kind=A) -> job 翻 done(A 条目随终态清理)
-    -> 同根种子重现重扫, 命中 done 终态账边自然重判场景 B(job_id 指向产出 job)"""
+    -> 同根种子重现重扫: 已纳入的终态成员按 S2 零账静默出队; 非成员的真外部种子命中
+    done 终态账边自然重判场景 B(job_id 指向产出 job)"""
     mod, store, client = _env()
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, hashes=(), plan={"files": list(PLAN_FILES)})
+    mod._jobs["ja"] = _job(
+        "ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, hashes=(), plan={"files": list(PLAN_FILES)}, alias_kind="dir"
+    )
     client.files_map["EX"] = _seed()
     store.refresh([FakeTorrent(hash="EX", name="ext", save_path=OLD)])
     mod.on_task_line()  # 场景 A: 记账 + 纳入(收尾窗 spec 双写)
@@ -911,11 +972,20 @@ def test_foreign_terminal_cleanup_then_rescan_rejudges_scenario_b():
     assert "EX" not in mod._state_foreign_notified_view()
     store.refresh([])  # 种子消失一拍(重现 = 重新 first-seen 重处理的既有机制)
     client.files_map["EX"] = _seed()
-    store.refresh([FakeTorrent(hash="EX", name="ext", save_path=OLD)])
-    mod.on_task_line()  # 重现: 差集重入 -> done 终态账边命中 -> 场景 B
+    client.files_map["EX2"] = _seed()  # 非 job 成员的同根外部种子: 仍走 B 重判
+    store.refresh(
+        [
+            FakeTorrent(hash="EX", name="ext", save_path=OLD),
+            FakeTorrent(hash="EX2", name="ext2", save_path=OLD),
+        ]
+    )
+    mod.on_task_line()  # 重现: 差集重入 -> done 终态账边命中
     notified = mod._state_foreign_notified()
-    assert notified["EX"]["kind"] == "B" and notified["EX"]["job_id"] == "ja"
-    assert notified["EX"]["location"] == NEW
+    # S2(26-12-04-0004): EX 已纳入终态 job 成员 -> 静默出队零账(不再重判场景 B)
+    assert "EX" not in notified
+    # 真外部同根种子仍按既有语义重判场景 B(D5: 不抑制真外部异内容语义)
+    assert notified["EX2"]["kind"] == "B" and notified["EX2"]["job_id"] == "ja"
+    assert notified["EX2"]["location"] == NEW
 
 
 def test_foreign_terminal_cleanup_mismatch_rescan_rerecords_and_rewarns():
@@ -926,7 +996,9 @@ def test_foreign_terminal_cleanup_mismatch_rescan_rerecords_and_rewarns():
     重复拍零再发, 条目随后滞留到种子消失"""
     mod, store, client = _env()
     _hold_phase_machine(mod)  # 裸环境同拍推进会把 armed job 快路径收官(边沿即清), 本测显式翻终态
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, hashes=(), plan={"files": list(PLAN_FILES)})
+    mod._jobs["ja"] = _job(
+        "ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, hashes=(), plan={"files": list(PLAN_FILES)}, alias_kind="dir"
+    )
     client.files_map["MX"] = _seed(match=False)
     store.refresh([FakeTorrent(hash="MX", name="diff", save_path=OLD)])
     with capture_logs("auto_qb.core.modules.relocate_mod") as cap1:
@@ -968,7 +1040,9 @@ def test_foreign_terminal_cleanup_failed_no_edge_silent_dismissal():
     零账零告警零重落, 候选出队不重试 —— 呈现静默消失"""
     mod, store, client = _env()
     _hold_phase_machine(mod)  # 相位机让位: 终态翻转走显式 _fail(本测主体), 收官前条目不被同拍清掉
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, hashes=(), plan={"files": list(PLAN_FILES)})
+    mod._jobs["ja"] = _job(
+        "ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, hashes=(), plan={"files": list(PLAN_FILES)}, alias_kind="dir"
+    )
     client.files_map["MX"] = _seed(match=False)
     store.refresh([FakeTorrent(hash="MX", name="diff", save_path=OLD)])
     mod.on_task_line()  # D4 判异 -> mismatch 条目(armed 活跃 job 命中)
@@ -1017,7 +1091,7 @@ def test_stale_cleanup_removes_terminal_job_entries():
         "js": ru.PHASE_SUPERSEDED,
     }
     for jid, phase in phases.items():
-        mod._jobs[jid] = _job(jid, phase=phase, src=f"R:/o-{jid}", dst=f"R:/n-{jid}")
+        mod._jobs[jid] = _job(jid, phase=phase, src=f"R:/o-{jid}", dst=f"R:/n-{jid}", alias_kind="dir")
     notified = mod._state_foreign_notified()
     for jid in phases:
         _plant_entry(notified, f"{jid}A", "A", jid)
@@ -1033,8 +1107,8 @@ def test_stale_cleanup_removes_terminal_job_entries():
 def test_stale_cleanup_keeps_active_job_entries_and_b():
     """活跃 job 的 A/mismatch 保留(前提仍在途); kind=B 全留; 无命中零动作零日志"""
     mod, _store, _client = _env()
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW)
-    mod._jobs["jw"] = _job("jw", phase=ru.PHASE_MOVING, src="R:/o2", dst="R:/n2")
+    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, alias_kind="dir")
+    mod._jobs["jw"] = _job("jw", phase=ru.PHASE_MOVING, src="R:/o2", dst="R:/n2", alias_kind="dir")
     notified = mod._state_foreign_notified()
     _plant_entry(notified, "AA", "A", "ja")
     _plant_entry(notified, "AM", "mismatch", "ja")
@@ -1293,7 +1367,13 @@ def test_scenario_b_expired_location_restored_on_new_edge():
     assert mod._state_foreign_notified()["BX"]["location"] == ""
     # 新 done job 重建同根边(终态账重新收录映射): 重加解析成功
     mod._jobs["jd2"] = _job(
-        "jd2", phase=ru.PHASE_DONE, src=OLD, dst="R:/new2", plan={"files": list(PLAN_FILES)}, updated_at=200.0
+        "jd2",
+        phase=ru.PHASE_DONE,
+        src=OLD,
+        dst="R:/new2",
+        plan={"files": list(PLAN_FILES)},
+        updated_at=200.0,
+        alias_kind="dir"
     )
     store.refresh([])
     store.refresh([t])
@@ -1352,7 +1432,13 @@ def test_foreign_view_published_and_dirty():
     assert dirty == [(True, "relocate_foreign"), (True, "relocate_foreign")]
     # R7 置空 -> 视图同步(呈现层按空 location 显示已过期)
     mod._jobs["jd"] = _job(
-        "jd", phase=ru.PHASE_DONE, src=OLD, dst=NEW, plan={"files": list(PLAN_FILES)}, updated_at=100.0
+        "jd",
+        phase=ru.PHASE_DONE,
+        src=OLD,
+        dst=NEW,
+        plan={"files": list(PLAN_FILES)},
+        updated_at=100.0,
+        alias_kind="dir"
     )
     client.files_map["BX"] = _seed()
     store.refresh([t])
@@ -1375,9 +1461,9 @@ def test_foreign_resolve_old_root_picks_newest_done_edge():
     """旧根反查单点: 同根多条 done 按 updated_at 新->旧取最新; failed 不产边; 未命中 None"""
     mod, _store, _client = _env()
     mod._jobs = {
-        "j1": _job("j1", phase=ru.PHASE_DONE, src=OLD, dst="R:/b1", updated_at=100.0),
-        "j2": _job("j2", phase=ru.PHASE_DONE, src=OLD, dst="R:/b2", updated_at=200.0),
-        "jf": _job("jf", phase=ru.PHASE_FAILED, src=OLD, dst="R:/x"),
+        "j1": _job("j1", phase=ru.PHASE_DONE, src=OLD, dst="R:/b1", updated_at=100.0, alias_kind="dir"),
+        "j2": _job("j2", phase=ru.PHASE_DONE, src=OLD, dst="R:/b2", updated_at=200.0, alias_kind="dir"),
+        "jf": _job("jf", phase=ru.PHASE_FAILED, src=OLD, dst="R:/x", alias_kind="dir"),
     }
     edge = mod._foreign_resolve_old_root(OLD)
     assert (edge.job_id, edge.dst, edge.phase) == ("j2", "R:/b2", "done")
@@ -1392,8 +1478,8 @@ def test_foreign_resolve_closure_chain_two_done_hops():
     """链式 A->B->C: 两代 done 终态账边拼成闭包 —— resolve(A) 报现位置 C(job_id/phase 取末跳)"""
     mod, _store, _client = _env()
     mod._jobs = {
-        "j1": _job("j1", phase=ru.PHASE_DONE, src="R:/a", dst="R:/b", updated_at=100.0),
-        "j2": _job("j2", phase=ru.PHASE_DONE, src="R:/b", dst="R:/c", updated_at=200.0),
+        "j1": _job("j1", phase=ru.PHASE_DONE, src="R:/a", dst="R:/b", updated_at=100.0, alias_kind="dir"),
+        "j2": _job("j2", phase=ru.PHASE_DONE, src="R:/b", dst="R:/c", updated_at=200.0, alias_kind="dir"),
     }
     edge = mod._foreign_resolve_old_root("R:/a")
     assert (edge.src, edge.dst, edge.job_id, edge.phase) == ("R:/a", "R:/c", "j2", "done")
@@ -1423,14 +1509,16 @@ def test_foreign_resolve_closure_via_inherited_entry():
     }
     mod._jobs = {
         # j1 已滚出终态账(不在 _jobs); j2 done 携带其移交条目 + 自身 B->C 边
-        "j2": _job("j2", phase=ru.PHASE_DONE, src="R:/b", dst="R:/c", plan=plan, updated_at=200.0),
+        "j2": _job("j2", phase=ru.PHASE_DONE, src="R:/b", dst="R:/c", plan=plan, updated_at=200.0, alias_kind="dir"),
     }
     edge = mod._foreign_resolve_old_root("R:/a")
     assert (edge.src, edge.dst, edge.job_id, edge.phase) == ("R:/a", "R:/c", "j2", "done")
     # 继承条目作末跳(携带 owner 无自身边, 如 owner 未收官): 边照走, phase 随 owner 现相位;
     # 条目 job_id 指向已滚出的前任(_jobs 无 j1) -> 边身份回落携带 owner(评审 minor 修,
     # 消费面 get_job/files_match 可解析)
-    mod._jobs["j2"] = _job("j2", phase=ru.PHASE_ARMED, src="R:/z", dst="R:/w", plan=plan, updated_at=200.0)
+    mod._jobs["j2"] = _job(
+        "j2", phase=ru.PHASE_ARMED, src="R:/z", dst="R:/w", plan=plan, updated_at=200.0, alias_kind="dir"
+    )
     edge2 = mod._foreign_resolve_old_root("R:/a")
     assert (edge2.src, edge2.dst, edge2.job_id, edge2.phase) == ("R:/a", "R:/b", "j2", "armed")
 
@@ -1439,8 +1527,8 @@ def test_foreign_resolve_closure_cycle_no_hang():
     """环保护: 脏数据 A->B->A 不得死循环 —— 行走到已访根即停, 回报已走到的最后一条真边"""
     mod, _store, _client = _env()
     mod._jobs = {
-        "j1": _job("j1", phase=ru.PHASE_DONE, src="R:/a", dst="R:/b", updated_at=100.0),
-        "j2": _job("j2", phase=ru.PHASE_DONE, src="R:/b", dst="R:/a", updated_at=200.0),
+        "j1": _job("j1", phase=ru.PHASE_DONE, src="R:/a", dst="R:/b", updated_at=100.0, alias_kind="dir"),
+        "j2": _job("j2", phase=ru.PHASE_DONE, src="R:/b", dst="R:/a", updated_at=200.0, alias_kind="dir"),
     }
     edge = mod._foreign_resolve_old_root("R:/a")
     assert (edge.src, edge.dst, edge.job_id) == ("R:/a", "R:/b", "j1")
@@ -1454,9 +1542,9 @@ def test_foreign_resolve_closure_depth_cap_partial(monkeypatch):
     monkeypatch.setattr(rf, "_FOREIGN_CLOSURE_MAX_HOPS", 2)
     mod, _store, _client = _env()
     mod._jobs = {
-        "j1": _job("j1", phase=ru.PHASE_DONE, src="R:/a", dst="R:/b", updated_at=100.0),
-        "j2": _job("j2", phase=ru.PHASE_DONE, src="R:/b", dst="R:/c", updated_at=200.0),
-        "j3": _job("j3", phase=ru.PHASE_DONE, src="R:/c", dst="R:/d", updated_at=300.0),
+        "j1": _job("j1", phase=ru.PHASE_DONE, src="R:/a", dst="R:/b", updated_at=100.0, alias_kind="dir"),
+        "j2": _job("j2", phase=ru.PHASE_DONE, src="R:/b", dst="R:/c", updated_at=200.0, alias_kind="dir"),
+        "j3": _job("j3", phase=ru.PHASE_DONE, src="R:/c", dst="R:/d", updated_at=300.0, alias_kind="dir"),
     }
     edge = mod._foreign_resolve_old_root("R:/a")
     assert (edge.src, edge.dst, edge.job_id) == ("R:/a", "R:/c", "j2"), "上限 2 跳: 走到 C 即停"
@@ -1484,9 +1572,9 @@ def test_foreign_resolve_same_root_rank_owner_newest_and_own_beats_inherited():
     mod._jobs = {
         # 同 owner(j2)自身 done 边与携带的继承条目同根: 自身边优先(自身收官压过继承史);
         # jp 在账(done, 无关根)—— 条目身份可解析时照报条目 job_id(悬空回落是另一支, 专属测钉)
-        "jp": _job("jp", phase=ru.PHASE_DONE, src="R:/unrelated", dst="R:/u", updated_at=50.0),
-        "j2": _job("j2", phase=ru.PHASE_DONE, src=OLD, dst="R:/own", plan=plan_old, updated_at=200.0),
-        "j1": _job("j1", phase=ru.PHASE_DONE, src=OLD, dst="R:/older", updated_at=100.0),
+        "jp": _job("jp", phase=ru.PHASE_DONE, src="R:/unrelated", dst="R:/u", updated_at=50.0, alias_kind="dir"),
+        "j2": _job("j2", phase=ru.PHASE_DONE, src=OLD, dst="R:/own", plan=plan_old, updated_at=200.0, alias_kind="dir"),
+        "j1": _job("j1", phase=ru.PHASE_DONE, src=OLD, dst="R:/older", updated_at=100.0, alias_kind="dir"),
     }
     edge = mod._foreign_resolve_old_root(OLD)
     assert (edge.job_id, edge.dst) == ("j2", "R:/own")
@@ -1508,8 +1596,12 @@ def test_foreign_resolve_same_root_rank_owner_newest_and_own_beats_inherited():
             ]
     }
     # jp2 同样入账(done, 无关根): 条目身份可解析 -> 照报条目 job_id(悬空回落支不在此测)
-    mod._jobs["jp2"] = _job("jp2", phase=ru.PHASE_DONE, src="R:/unrelated2", dst="R:/u2", updated_at=50.0)
-    mod._jobs["j3"] = _job("j3", phase=ru.PHASE_ARMED, src="R:/x", dst="R:/y", plan=plan_new, updated_at=300.0)
+    mod._jobs["jp2"] = _job(
+        "jp2", phase=ru.PHASE_DONE, src="R:/unrelated2", dst="R:/u2", updated_at=50.0, alias_kind="dir"
+    )
+    mod._jobs["j3"] = _job(
+        "j3", phase=ru.PHASE_ARMED, src="R:/x", dst="R:/y", plan=plan_new, updated_at=300.0, alias_kind="dir"
+    )
     edge2 = mod._foreign_resolve_old_root(OLD)
     assert (edge2.job_id, edge2.dst, edge2.phase) == ("jp2", "R:/fresh", "armed")
 
@@ -1518,7 +1610,7 @@ def test_foreign_resolve_expired_mapping_is_none():
     """R7 映射过期语义: 终态账滚动(载体 job 全部滚出)后解析不出 -> None(与「非旧根」同形,
     判据面不加持久账不可区分 —— D2; T5 通知文案按 None 口径降级「映射已过期」)"""
     mod, _store, _client = _env()
-    mod._jobs = {"jx": _job("jx", phase=ru.PHASE_DONE, src="R:/other", dst="R:/z", updated_at=100.0)}
+    mod._jobs = {"jx": _job("jx", phase=ru.PHASE_DONE, src="R:/other", dst="R:/z", updated_at=100.0, alias_kind="dir")}
     assert mod._foreign_resolve_old_root(OLD) is None
     mod._jobs = {}
     assert mod._foreign_resolve_old_root(OLD) is None
@@ -1547,7 +1639,7 @@ def test_foreign_resolve_purged_pred_falls_back_to_owner_and_matchable():
     }
     mod._jobs = {
         # 前任 jp 已被清账/滚出(不在 _jobs); owner j2 未收官(armed), 边来自其移交条目
-        "j2": _job("j2", phase=ru.PHASE_ARMED, src="R:/z", dst="R:/w", plan=plan, updated_at=200.0),
+        "j2": _job("j2", phase=ru.PHASE_ARMED, src="R:/z", dst="R:/w", plan=plan, updated_at=200.0, alias_kind="dir"),
     }
     edge = mod._foreign_resolve_old_root(OLD)
     assert (edge.src, edge.dst, edge.job_id, edge.phase) == (OLD, "R:/mid", "j2", "armed")
@@ -1571,7 +1663,9 @@ def test_foreign_member_of_other_active_job_skipped():
     """命中他 job 旧根但自身是另一活跃 job 成员 -> 幂等跳过(relocating_hashes 并集口径)"""
     mod, store, client = _env()
     _done_job(mod)  # 旧根 OLD
-    mod._jobs["jb"] = _job("jb", phase=ru.PHASE_MOVING, src="R:/elsewhere", dst="R:/x", hashes=("MB", ))
+    mod._jobs["jb"] = _job(
+        "jb", phase=ru.PHASE_MOVING, src="R:/elsewhere", dst="R:/x", hashes=("MB", ), alias_kind="dir"
+    )
     client.files_map["MB"] = _seed()
     store.refresh([FakeTorrent(hash="MB", name="other-job-member", save_path=OLD)])
     mod.on_task_line()
@@ -1685,8 +1779,12 @@ def test_foreign_bad_candidate_isolated_and_retained():
     """
     mod, store, client = _env()
     # 畸形账(大小列非数字)与健康账并存: BAD 命中畸形账, GOOD 命中健康账
-    mod._jobs["jd"] = _job("jd", phase=ru.PHASE_DONE, src=OLD, dst=NEW, plan={"files": [["f.bin", "not-a-number"]]})
-    mod._jobs["jg"] = _job("jg", phase=ru.PHASE_DONE, src="R:/old2", dst="R:/new2", plan={"files": list(PLAN_FILES)})
+    mod._jobs["jd"] = _job(
+        "jd", phase=ru.PHASE_DONE, src=OLD, dst=NEW, plan={"files": [["f.bin", "not-a-number"]]}, alias_kind="dir"
+    )
+    mod._jobs["jg"] = _job(
+        "jg", phase=ru.PHASE_DONE, src="R:/old2", dst="R:/new2", plan={"files": list(PLAN_FILES)}, alias_kind="dir"
+    )
     store.refresh([])  # 空基线
     mod.on_task_line()  # tick1: activation(空命中)
     client.files_map["BAD"] = _seed()
@@ -1751,8 +1849,8 @@ def _hit(h="EXT", job_id="ja", phase=ru.PHASE_ARMED, old_root=OLD, location=NEW)
     )
 
 
-def _armed_job(jid="ja", phase=ru.PHASE_ARMED, hashes=("MEM", ), alias_kind="", alias_paths=(), resume_hashes=()):
-    """收尾窗 job(与命中旧根同根, 计划文件清单与 _seed 一致)"""
+def _armed_job(jid="ja", phase=ru.PHASE_ARMED, hashes=("MEM", ), alias_kind="dir", alias_paths=(), resume_hashes=()):
+    """收尾窗 job(与命中旧根同根, 计划文件清单与 _seed 一致); alias_kind 默认 dir 明示建过链(S1/D1)"""
     return _job(
         jid,
         phase=phase,
@@ -2079,7 +2177,9 @@ def test_foreign_resolve_self_loop_first_hop_rejected_single_edge():
     """脏数据自环(done job src == dst): 首跳即被拒(dst 已在 visited)不挂死,
     单边尽力而为 —— 仍回报该边自身位置, 不得 None"""
     mod, _store, _client = _env()
-    mod._jobs = {"j1": _job("j1", phase=ru.PHASE_DONE, src="R:/loop", dst="R:/loop", updated_at=100.0)}
+    mod._jobs = {
+        "j1": _job("j1", phase=ru.PHASE_DONE, src="R:/loop", dst="R:/loop", updated_at=100.0, alias_kind="dir")
+    }
     edge = mod._foreign_resolve_old_root("R:/loop")
     assert edge is not None, "首跳被拒仍回报单边(尽力而为)"
     assert (edge.src, edge.dst, edge.job_id, edge.phase) == ("R:/loop", "R:/loop", "j1", "done")
@@ -2110,7 +2210,7 @@ def test_foreign_inherited_entries_non_matching_skipped_in_classify():
                 },
             ],
     }
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_MOVED, src="R:/main", dst=NEW, plan=plan)
+    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_MOVED, src="R:/main", dst=NEW, plan=plan, alias_kind="dir")
     client.files_map["IN2"] = _seed()
     store.refresh([FakeTorrent(hash="IN2", name="inh", save_path="R:/old2")])
     mod.on_task_line()
@@ -2132,7 +2232,7 @@ def test_foreign_closure_skips_inherited_entry_without_dst():
             "alias_kind": "dir"
         }],
     }
-    mod._jobs["jd"] = _job("jd", phase=ru.PHASE_DONE, src=OLD, dst=NEW, plan=plan, updated_at=100.0)
+    mod._jobs["jd"] = _job("jd", phase=ru.PHASE_DONE, src=OLD, dst=NEW, plan=plan, updated_at=100.0, alias_kind="dir")
     assert mod._foreign_resolve_old_root("R:/ghost") is None, "空 dst 条目不进边集"
     edge = mod._foreign_resolve_old_root(OLD)
     assert edge is not None and edge.dst == NEW, "自身直连边不受坏条目影响"
@@ -2142,7 +2242,9 @@ def test_foreign_drain_candidate_joined_active_job_pops():
     """排队期间成为活跃 job 成员(相位机接管): 出队不记账 —— 去重面在分类之后仍生效"""
     mod, store, client = _env()
     _done_job(mod)  # 旧根边在场: 分类命中场景 B, 计账被成员门拦下
-    mod._jobs["ja"] = _job("ja", phase=ru.PHASE_ARMED, src="R:/elsewhere", dst="R:/elsewhere2", hashes=("QX", ))
+    mod._jobs["ja"] = _job(
+        "ja", phase=ru.PHASE_ARMED, src="R:/elsewhere", dst="R:/elsewhere2", hashes=("QX", ), alias_kind="dir"
+    )
     client.files_map["QX"] = _seed()
     store.refresh([FakeTorrent(hash="QX", name="late", save_path=OLD)])
     mod._foreign_enqueue("QX")  # 直接入池(模拟「入池后才被纳入」的竞态窗)
@@ -2307,3 +2409,357 @@ def test_state_foreign_readers_tolerate_missing_state():
     mod._ctx.state = SimpleNamespace(data=None)
     assert mod._state_foreign_notified() == {}
     assert mod._state_foreign_notified_view() == {}
+
+
+# ---------- 建链锚收口 + 成员豁免(计划 26-12-04-0004 S1/S2, S5 回归) ----------
+
+
+def test_foreign_direct_job_src_zero_candidates_zero_account():
+    """S1/D1: 从未建链的 direct job(单成员平铺)旧根永不入闸 —— activation 全量扫 +
+    added_diff 两路都零候选/零账/零 WARNING, 同 save_path 同清单种子也不命中。"""
+    mod, store, client = _env()
+    _hold_phase_machine(mod)  # 裸环境相位机不掺入建链告警
+    mod._jobs["jd"] = _job(
+        "jd",
+        phase=ru.PHASE_ARMED,
+        src=OLD,
+        dst=NEW,
+        hashes=(),
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="",  # direct: 从未建链
+    )
+    store.refresh([])  # 空基线
+    mod.on_task_line()  # activation 空扫
+    client.files_map["DX"] = _seed()
+    added, _ = store.refresh([FakeTorrent(hash="DX", name="iyuu-direct", save_path=OLD)])
+    assert added == ["DX"]
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        mod.on_task_line()  # 差集 -> 池 -> 分类: direct 旧根不命中
+    assert mod._foreign_full_scan("check") == 0  # 全量扫同样零候选
+    assert mod._state_foreign_notified() == {}
+    assert _warn_count(cap) == 0
+
+
+def test_foreign_linked_dir_job_still_yields_a_and_b():
+    """S1 守阵: 建过链的 dir job A/B 行为逐字不变 —— 活跃 job 旧根产 A, done job 边产 B"""
+    mod, store, client = _env()
+    _hold_phase_machine(mod)
+    mod._jobs["ja"] = _job(
+        "ja",
+        phase=ru.PHASE_ARMED,
+        src=OLD,
+        dst=NEW,
+        hashes=(),
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="dir",
+    )
+    client.files_map["LA"] = _seed()
+    store.refresh([FakeTorrent(hash="LA", name="scenario-a", save_path=OLD)])
+    mod.on_task_line()
+    assert mod._state_foreign_notified()["LA"]["kind"] == "A"
+
+    mod_b, store_b, client_b = _env()
+    _hold_phase_machine(mod_b)
+    _done_job(mod_b)  # done dir job: OLD -> NEW 边
+    client_b.files_map["LB"] = _seed()
+    store_b.refresh([FakeTorrent(hash="LB", name="scenario-b", save_path=OLD)])
+    mod_b.on_task_line()
+    assert mod_b._state_foreign_notified()["LB"]["kind"] == "B"
+
+
+def test_foreign_deferred_member_and_probe_zero_account():
+    """S2: plan.deferred 成员与探测种子静默出队 —— 零账零告警(全量扫 + 差集两路)"""
+    mod, store, client = _env()
+    _hold_phase_machine(mod)
+    mod._jobs["ja"] = _job(
+        "ja",
+        phase=ru.PHASE_ARMED,
+        src=OLD,
+        dst=NEW,
+        hashes=(),
+        plan={
+            "files": list(PLAN_FILES),
+            "deferred": [{
+                "hash": "DF",
+                "target": "R:/deferred"
+            }],
+        },
+        alias_kind="dir",
+    )
+    client.files_map["DF"] = _seed()
+    client.files_map["PB"] = _seed()
+    store.refresh(
+        [
+            FakeTorrent(hash="DF", name="deferred", save_path=OLD),
+            FakeTorrent(hash="PB", name="probe", save_path=OLD, tags="aqb-probe"),
+        ]
+    )
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        mod.on_task_line()
+    assert mod._state_foreign_notified() == {}
+    assert _warn_count(cap) == 0
+
+
+def test_foreign_terminal_job_member_zero_account():
+    """S2: 终态 job 成员零账 —— 同旧根同清单的 terminal 成员不再被 done 边重判成场景 B"""
+    mod, store, client = _env()
+    mod._jobs["jd"] = _job(
+        "jd",
+        phase=ru.PHASE_DONE,
+        src=OLD,
+        dst=NEW,
+        hashes=("TM", ),
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="dir",
+    )
+    client.files_map["TM"] = _seed()
+    store.refresh([FakeTorrent(hash="TM", name="terminal-member", save_path=OLD)])
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        mod.on_task_line()
+    assert mod._state_foreign_notified() == {}
+    assert _warn_count(cap) == 0
+
+
+def test_foreign_full_scan_terminal_member_union_zero_candidate():
+    """S2/复评 F8: 全量扫直读全 job 成员并集 —— 终态 hashes 成员零候选, DEBUG 命中 members 跳过"""
+    mod, store, client = _env()
+    mod._jobs["jd"] = _job(
+        "jd",
+        phase=ru.PHASE_DONE,
+        src=OLD,
+        dst=NEW,
+        hashes=("FM", ),
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="dir",
+    )
+    client.files_map["FM"] = _seed()
+    store.refresh([FakeTorrent(hash="FM", name="full-member", save_path=OLD)])
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        assert mod._foreign_full_scan("check") == 0
+    dbg = [r.getMessage() for r in cap.records if r.levelno == logging.DEBUG]
+    member_skips = [m for m in dbg if "FM" in m and "相位机在管(members)" in m]
+    assert len(member_skips) == 1, dbg
+    assert mod._state_foreign_notified() == {}
+
+
+def test_foreign_direct_done_job_no_edge_no_b():
+    """S1/D1: 从未建链的 done job 不产旧根边 —— 同根同清单种子零 B(评审 F1 测试缺口)"""
+    mod, store, client = _env()
+    mod._jobs["jd"] = _job(
+        "jd",
+        phase=ru.PHASE_DONE,
+        src=OLD,
+        dst=NEW,
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="",
+        alias_paths=(),
+    )
+    client.files_map["DX"] = _seed()
+    store.refresh([FakeTorrent(hash="DX", name="direct-done", save_path=OLD)])
+    mod.on_task_line()
+    assert mod._foreign_resolve_old_root(OLD) is None
+    assert mod._state_foreign_notified() == {}
+
+
+def test_foreign_unlinked_inherited_entry_no_done_edge():
+    """S1/D1: 终态 job 的未建链继承条目不产边 —— 同根同清单种子零 B(复评 F3 测试缺口)"""
+    mod, store, client = _env()
+    plan = {
+        "files":
+            list(PLAN_FILES),
+        "inherited":
+            [{
+                "job_id": "unlinked",
+                "src": OLD,
+                "dst": NEW,
+                "scope": OLD,
+                "alias_kind": "",
+                "alias_paths": (),
+            }],
+    }
+    mod._jobs["jd"] = _job(
+        "jd",
+        phase=ru.PHASE_DONE,
+        src="R:/elsewhere",
+        dst="R:/elsewhere-new",
+        plan=plan,
+        alias_kind="dir",
+    )
+    client.files_map["UY"] = _seed()
+    store.refresh([FakeTorrent(hash="UY", name="unlinked-done-entry", save_path=OLD)])
+    mod.on_task_line()
+    assert mod._foreign_resolve_old_root(OLD) is None
+    assert mod._state_foreign_notified() == {}
+
+
+def test_foreign_file_links_job_integration_a_and_b():
+    """复评 F7: file_links 建链锚集成面 —— 活跃产 A, done 边产 B(不只纯函数覆盖)"""
+    mod, store, client = _env()
+    _hold_phase_machine(mod)
+    mod._jobs["jf"] = _job(
+        "jf",
+        phase=ru.PHASE_ARMED,
+        src=OLD,
+        dst=NEW,
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="file",
+        alias_paths=("R:/link-e00", ),
+    )
+    client.files_map["FL"] = _seed()
+    store.refresh([FakeTorrent(hash="FL", name="file-links-a", save_path=OLD)])
+    mod.on_task_line()
+    assert mod._state_foreign_notified()["FL"]["kind"] == "A"
+
+    mod_b, store_b, client_b = _env()
+    mod_b._jobs["jf"] = _job(
+        "jf",
+        phase=ru.PHASE_DONE,
+        src=OLD,
+        dst=NEW,
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="file",
+        alias_paths=("R:/link-e00", ),
+    )
+    client_b.files_map["FB2"] = _seed()
+    store_b.refresh([FakeTorrent(hash="FB2", name="file-links-b", save_path=OLD)])
+    mod_b.on_task_line()
+    assert mod_b._state_foreign_notified()["FB2"]["kind"] == "B"
+
+
+def test_foreign_legacy_form_fallback_job_integration_a_and_b():
+    """复评 F7: 历史账 alias_kind 空但 plan.form/alias_paths 兜底建链 —— 活跃 A / done B"""
+    mod, store, client = _env()
+    _hold_phase_machine(mod)
+    plan = {"form": ru.FORM_FILE_LINKS, "files": list(PLAN_FILES)}
+    mod._jobs["jl"] = _job("jl", phase=ru.PHASE_ARMED, src=OLD, dst=NEW, plan=plan, alias_kind="", alias_paths=())
+    client.files_map["LG"] = _seed()
+    store.refresh([FakeTorrent(hash="LG", name="legacy-form-a", save_path=OLD)])
+    mod.on_task_line()
+    assert mod._state_foreign_notified()["LG"]["kind"] == "A"
+
+    mod_b, store_b, client_b = _env()
+    mod_b._jobs["jl"] = _job(
+        "jl",
+        phase=ru.PHASE_DONE,
+        src=OLD,
+        dst=NEW,
+        plan={"files": list(PLAN_FILES)},
+        alias_kind="",
+        alias_paths=("R:/legacy-link", ),
+    )
+    client_b.files_map["LB2"] = _seed()
+    store_b.refresh([FakeTorrent(hash="LB2", name="legacy-paths-b", save_path=OLD)])
+    mod_b.on_task_line()
+    assert mod_b._state_foreign_notified()["LB2"]["kind"] == "B"
+
+
+def test_foreign_direct_owner_linked_inherited_entry_still_gate():
+    """复评 F5: direct owner 带建链 inherited 条目仍入闸 —— 建链锚只管 job 自身 src"""
+    mod, store, client = _env()
+    _hold_phase_machine(mod)
+    plan = {
+        "files":
+            list(PLAN_FILES),
+        "inherited":
+            [
+                {
+                    "job_id": "prev",
+                    "src": OLD,
+                    "dst": NEW,
+                    "scope": OLD,
+                    "alias_kind": "dir",
+                    "alias_paths": ("R:/legacy-link", ),
+                }
+            ],
+    }
+    mod._jobs["ja"] = _job(
+        "ja",
+        phase=ru.PHASE_ARMED,
+        src="R:/direct-owner",
+        dst="R:/direct-new",
+        plan=plan,
+        alias_kind="",
+        alias_paths=(),
+    )
+    client.files_map["DA"] = _seed()
+    store.refresh([FakeTorrent(hash="DA", name="direct-owner-linked-entry", save_path=OLD)])
+    mod.on_task_line()
+    assert mod._state_foreign_notified()["DA"]["kind"] == "A"
+    edge = mod._foreign_resolve_old_root(OLD)
+    assert edge is not None and edge.dst == NEW
+
+
+def test_foreign_inherited_entry_alias_paths_fallback_gate():
+    """复评 F6: 继承条目 alias_kind 空但 alias_paths 非空的历史账兜底仍入闸"""
+    mod, store, client = _env()
+    _hold_phase_machine(mod)
+    plan = {
+        "files":
+            list(PLAN_FILES),
+        "inherited":
+            [
+                {
+                    "job_id": "prev",
+                    "src": OLD,
+                    "dst": NEW,
+                    "scope": OLD,
+                    "alias_kind": "",
+                    "alias_paths": ("R:/legacy-link", ),
+                }
+            ],
+    }
+    mod._jobs["ja"] = _job(
+        "ja",
+        phase=ru.PHASE_ARMED,
+        src="R:/elsewhere",
+        dst="R:/elsewhere-new",
+        plan=plan,
+        alias_kind="dir",
+    )
+    client.files_map["FB"] = _seed()
+    store.refresh([FakeTorrent(hash="FB", name="legacy-inherited-entry", save_path=OLD)])
+    mod.on_task_line()
+    assert mod._state_foreign_notified()["FB"]["kind"] == "A"
+    edge = mod._foreign_resolve_old_root(OLD)
+    assert edge is not None and edge.dst == NEW
+
+
+def test_foreign_unlinked_inherited_entry_not_gate():
+    """S1/D1: 活跃 job 的未建链继承条目不入门 —— 同根同清单种子零 A(评审 F2 测试缺口)"""
+    mod, store, client = _env()
+    _hold_phase_machine(mod)
+    plan = {
+        "files":
+            list(PLAN_FILES),
+        "inherited":
+            [
+                {
+                    "job_id": "unlinked",
+                    "src": OLD,
+                    "dst": NEW,
+                    "scope": OLD,
+                    "alias_kind": "",
+                    "alias_paths": (),
+                },
+                {
+                    "job_id": "linked",
+                    "src": "R:/linked-old",
+                    "dst": "R:/linked-new",
+                    "scope": "R:/linked-old",
+                    "alias_kind": "dir",
+                    "alias_paths": (),
+                },
+            ],
+    }
+    mod._jobs["ja"] = _job(
+        "ja",
+        phase=ru.PHASE_ARMED,
+        src="R:/elsewhere",
+        dst="R:/elsewhere-new",
+        plan=plan,
+        alias_kind="dir",
+    )
+    client.files_map["UX"] = _seed()
+    store.refresh([FakeTorrent(hash="UX", name="unlinked-entry", save_path=OLD)])
+    mod.on_task_line()
+    assert "UX" not in mod._state_foreign_notified()
