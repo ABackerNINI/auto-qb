@@ -1,7 +1,7 @@
 topic: review-finalize-and-guidance
 plan: memory-bank/plans/26-12-04-0615-plan-review-finalize-and-guidance.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: finalize
@@ -21,13 +21,13 @@ steps:
   evidence: 'B5: 独立实跑单测 7 passed、finalize --help 签名、TOML 语法、ASCII 闸门、改动面核验全过；验收修复 args.window 漏传缺陷'
   updated: 2026-12-04 07:13
 - id: review
-  state: open
-  evidence: ''
-  updated: 2026-12-04 06:15
+  state: done
+  evidence: B6 评审：全能档 r1 一发现 F1(nit 注释漏计 finalize)修；触及敏感面按扳机开 r2 复评 F1 闭合零新增；finalize 首次实机验证 r1/r2 两轮完成；检 1/1 修 1 入池 0 轮 2 基 c46b6a63e09e
+  updated: 2026-12-04 07:46
 - id: ship
-  state: open
-  evidence: ''
-  updated: 2026-12-04 06:15
+  state: done
+  evidence: B6 提交：ship.commit 成功 ff24e16e9，本地/远端 develop 一致，工作树干净；ship.gate 全绿，评审留痕 trailer 已写
+  updated: 2026-12-04 07:46
 events:
 - time: 2026-12-04 07:04
   command: kb.wrap
@@ -54,5 +54,20 @@ events:
   step: verify
   from: open
   to: done
+- time: 2026-12-04 07:46
+  command: kb.step
+  step: review
+  from: open
+  to: done
+- time: 2026-12-04 07:46
+  command: kb.step
+  step: ship
+  from: open
+  to: done
+- time: 2026-12-04 07:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: ff24e16e9 收尾：B2-B5 六步全 done，plan 级联 Done，补记本轮工位记账事件
 hold: ''
-checksum: 8ebd7dd249f025287765397466389eaef72a614f2aee4e5ea84a96672364895c
+checksum: a0bd735da51613ddd170ac551b6cece001698347105112e6f6d5db0b83510676
