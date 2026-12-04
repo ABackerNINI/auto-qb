@@ -7,6 +7,8 @@ triggers:
   - '5.1'
 tags:
   - windows
+  - encoding
+  - powershell
 trigger: "在 AI 工具壳(Windows PowerShell 5.1)里把大输出重定向到文件再读, 实测 `python map.py 1> out.txt 2> err.txt` ——\n  想绕 30KB 内联上限落盘排障(同上节动机)。"
 diagnose: "UTF-8 读方报「binary file」/ 读出乱码成对 NUL 字节; `Format-Hex out.txt` 首字节 `FF FE`(BOM)\n  且 ASCII 段每字节跟一个 `00` —— PS 5.1 的 `>` 重定向默认按 **Unicode(UTF-16LE)** 编码, 与控制台码页无关。\n  数据无损: `Get-Content -Encoding Unicode` 能读对, 坏的是「假设落盘 = UTF-8」的消费方。"
 fix: "① 要拿**原样字节**落盘, 绕开 PS 重定向层: `cmd /c 'python x.py > out.txt 2> err.txt'`(cmd 重定向是字节级透传,\n  配合脚本内 `reconfigure(encoding=\"utf-8\")` 即得 UTF-8 文件); ② 或 PS 侧 `| Out-File -Encoding utf8`\n  (PS5.1 仍带 BOM, 严格按字节的读方仍会挑剃); ③ 已产生的 UTF-16 文件不必重跑, `Get-Content -Encoding Unicode`\n  转读即可。与捕获族(上两节)合起来的口径: **PS 5.1 的输出经过自己的哪一层(管道捕获 / 文件重定向)就按哪一层的默认编码改写,**\n  想要字节级原样就别让 PS 碰 —— cmd 转发或显式 `-Encoding`。"

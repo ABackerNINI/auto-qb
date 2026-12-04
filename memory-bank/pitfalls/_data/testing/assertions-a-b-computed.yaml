@@ -7,6 +7,11 @@ triggers:
   - 依赖链
 tags:
   - pytest
+  - css
+  - negative-control
+  - red-verify
+  - flaky
+  - timing
 trigger: 写 A/B 对比断言; 或怀疑"机制没工作"却只读了调用点。
 diagnose: ①A/B 函数收尾会把开关还原 ⇒ 基线读到的是改动后; ②"机制没工作"与"没绑 class"在源码里长得一样。
 fix: 详见 [attachments/assertions-ab-and-computed.md](attachments/assertions-ab-and-computed.md)。

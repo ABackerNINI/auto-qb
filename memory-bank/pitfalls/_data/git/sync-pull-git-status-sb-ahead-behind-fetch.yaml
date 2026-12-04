@@ -7,6 +7,7 @@ triggers:
   - status
 tags:
   - git
+  - line-ending
 trigger: 判断"我是不是落后主线"。
 diagnose: 多 clone / 多 session 并行时几分钟内就可能落后 ⇒ 拿旧快照判断必然出错。
 fix: "判断与同步一律 `commands run my-commit-flow.sync` —— 自动 fetch + 快进 / 分叉自动 rebase,\n  判据是 ls-remote 现查远端真值, 不读快照; 失败行自带原因与步骤。\n  ⚠ 协作主线是 **Gitee 的 `develop`**, **不要用 GitHub 镜像判断进度**。"

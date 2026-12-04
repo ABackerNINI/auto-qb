@@ -7,6 +7,9 @@ triggers:
   - content
 tags:
   - pytest
+  - test-double
+  - drift
+  - false-signal
 trigger: 用 `torrents/info` 的 `content_path` 推内容根 —— 单文件种子且同目录下有多种子时。
 diagnose: '`content_path` 直接指到**文件本身**(带文件名),不是所在目录/内容根。'
 fix: 内容根判定不能盲取 content_path,按 content_root_of 的 layout 口径现算。

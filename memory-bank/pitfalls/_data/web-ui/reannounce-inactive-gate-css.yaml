@@ -6,7 +6,7 @@ triggers:
   - 置灰规则的
   - CSS
 tags:
-  - tbd
+  - webui
 trigger: 用"加个类置灰"的做法做不可用态(`.ctx-item.is-gated` / 变体 `.dt0X-act.is-gated`)。
 diagnose: '置灰是**多条声明**的组合(文字色/背景/cursor/图标色), 而它们各自的 base 规则特异性不同 —— 菜单项图标 `.ctx-item .ico-sync { color: var(--blue) }` 是 (0,2,0), 变体钮 `.drawer .dt04-act:hover` 是 (0,3,0), 05 失败区 `.drawer .dt05-fail .dt05-act:hover` 是 (0,4,0)。只写一条 (0,2,0) 的置灰 ⇒ 文字灰了图标还蓝 / hover 一碰又亮。'
 fix: 置灰选择器按目标 base **逐条抬特异性并集写出**(菜单项把 `> .ico` 并进同一条; 变体把本变体各自最高特异性的 hover 一并列出, 05 带 `.dt05-fail` 前缀), 不靠"写在后面"取胜 —— 顺序只在特异性相同时才管用。

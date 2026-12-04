@@ -12,7 +12,7 @@ triggers:
   - 而 quote 引的是**待修文档自身**的文本 —— review.check 对这类发现永远 PASS(引文确在该文档里)
   - 对 claim 真假零覆盖。
 tags:
-  - tbd
+  - kb-cli
 trigger: reviewer 发现是「行号/计数/路径」类事实修正(非代码缺陷), 而 quote 引的是**待修文档自身**的文本 —— review.check 对这类发现永远 PASS(引文确在该文档里), 对 claim 真假零覆盖。
 diagnose: 发现的 quote 与 claim 指向**不同对象**时(quote=待修文档自身, claim=第三方文件的事实), 引文校验对该 claim 无覆盖 —— 这类发现必须当「未经证实的假设」处理, 与代码缺陷类发现(quote 即证据)不同权。
 fix: 采纳行号/计数类发现前, 主会话先跑读命令实测目标(`sed -n` / `grep -n`), 实测与 claim 一致才动手; 回退校验轮的「已落实」对行号类要**逐行实测**而非目测相符; 修复动作里凡「把 A 行号改成 B」, B 必须来自自己刚跑的实测输出, 不来自 reviewer 转述。

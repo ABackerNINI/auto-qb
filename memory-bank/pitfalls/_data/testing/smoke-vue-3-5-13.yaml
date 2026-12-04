@@ -7,6 +7,13 @@ triggers:
   - 取根实例
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: 想从控制台拿 Vue 实例。
 diagnose: '`#app.__vue_app__._instance` **恒为 `null`**。'
 fix: "用 `document.querySelector('#app')._vnode.component.proxy`。\n  ⚠ 无头页里 Vue 实例**不在 window 上**(模块作用域), 只能操作 DOM。"

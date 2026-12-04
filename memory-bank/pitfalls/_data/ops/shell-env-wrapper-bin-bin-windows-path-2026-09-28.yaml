@@ -7,6 +7,8 @@ triggers:
   - 同类第二坑
 tags:
   - windows
+  - sandbox
+  - shell
 trigger: 用户报「我明明装了 `commands`, 敲 `commands` 还是 not recognized」。
 diagnose: "`Get-Command commands -All` **解析不到**, 而 `C:\\Users\\11059\\bin\\commands.cmd` **确实存在** ——\n  即「装了」为真、「能用」为假。根因在安装脚本的落点判据: PATH 那份只在 `~/bin` / `~/.local/bin`\n  **已在 PATH 上**时才写, 否则打印「都不在 PATH 上 —— 跳过」。而 **Git Bash / MSYS 默认把 `~/bin` 放进 PATH**,\n  Windows 用户级 PATH 里却从来没有 —— 同一个生成器在两种 shell 下结论相反: Git Bash 下「在 PATH 上, 写进去」,\n  PowerShell 下「不在 PATH 上, 跳过」; 而先前已写进去的那份, 因目录不在 PATH 里永远找不到。\n  另一条并列原因: 仓库根那份 wrapper **PowerShell 不搜 cwd**, 必须 `./commands`(只有 cmd.exe 搜 cwd) —— 装成\n  「只装仓库根」也照样 not recognized。"
 fix: "把 `~/bin` 加进**用户级** PATH(先判重, 勿重复追加)后重跑安装脚本:\n\n  ```powershell\n  $bin = \"$env:USERPROFILE\\bin\"\n  New-Item -ItemType Directory -Force -Path $bin | Out-Null\n  $items = @([Environment]::GetEnvironmentVariable('Path','User') -split ';' | Where-Object { $_ })\n  if ($items -notcontains $bin) {\n    [Environment]::SetEnvironmentVariable('Path', (($items + $bin) -join ';'), 'User')\n  }\n  ```\n\n  ❗安装脚本读的是**当前进程的 `PATH`** ⇒ 已开着的会话要先手拼一次 `$env:PATH=\"$env:PATH;$bin\"` 再跑, 否则仍判「跳过」。\n  ❗改完环境变量**必须新开终端 / 重启 VS Code** 才生效 —— 旧终端拿的是旧环境块, 不会回灌。"

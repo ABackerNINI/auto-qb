@@ -9,7 +9,7 @@ triggers:
   - 敏感词文件名
   - Review-Skip 也被拦
 tags:
-  - tbd
+  - kb-cli
 trigger: 'review.trace 旧死结(已解): 记账类不计行 × 文件名敏感词命中 → 小批无法过闸'
 diagnose: 'review.trace 旧死结(已解): 记账类不计行 × 文件名敏感词命中 → 小批无法过闸'
 fix: '见原文「review.trace 旧死结(已解): 记账类不计行 × 文件名敏感词命中 → 小批无法过闸」节: 该档未写独立处置字段，待 migrate 步拆解。'

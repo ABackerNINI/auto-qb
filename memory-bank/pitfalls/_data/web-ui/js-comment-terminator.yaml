@@ -11,7 +11,7 @@ triggers:
   - '`*/` 把注释砍断'
   - 尾巴 `Digit*/Numpad* ...` 被解析成 `Digit * /正则` 的合法表达式序列)。
 tags:
-  - tbd
+  - git
 trigger: '在块注释里写含 `*` 的通配表述后紧跟 `/`(2026-09-30 实测: shortcuts.js 注释写了 `Key*/Digit*/Numpad* 取后缀`, `*/` 把注释砍断, 尾巴 `Digit*/Numpad* ...` 被解析成 `Digit * /正则` 的合法表达式序列)。'
 diagnose: '症状 = `node --check` 全绿 + pytest 静态守阵全绿, 但浏览器 `pageerror: <名字> is not defined` 且整站白屏(boot.js 按清单序加载, 首个炸点即停)。静态查不出是因为尾巴**恰好合法** —— 语法层无错误可报。'
 fix: 注释文字里避开 `*/` 序列(写成 `Key / Digit / Numpad 前缀` 加空格); 浏览器探针(ui_harness + pageerror 监听)是唯一可靠防线, 改完 JS 至少开一次页面。

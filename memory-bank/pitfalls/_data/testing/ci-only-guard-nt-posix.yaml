@@ -35,6 +35,9 @@ triggers:
   - PYTHONUTF8=0
 tags:
   - windows
+  - encoding
+  - flaky
+  - ci
 trigger: 给"拼命令再 spawn"这类动作写守阵, 断言命令**前缀**时按一侧的元组长度写死切片 (`args[:2]`), 而前缀长度本身随平台不同 (Windows `["cmd.exe", "/c"]` 两项 / POSIX `["/bin/sh"]` 一项); 或排查"本机 (Windows) 恒绿、CI ubuntu 恒红, 红因是列表长度不等"。
 diagnose: 失败 diff 显示**左边多一项** (`['/bin/sh', '<launcher>'] == ['/bin/sh']`), 且只在非开发机那一侧出现; 实现里前缀就是按平台分支拼的, 两侧长度天然不同 —— 写死的长度对一侧是巧合, 对另一侧是恒假。**别**当成"实现换了平台分支"去改实现。
 fix: '按前缀**实际长度**切片 —— `prefix = [...] if sys.platform.startswith("win") else [...]`; `assert args[: len(prefix)] == prefix`。平台判据与被测实现**同口径** (实现读 `sys.platform` 就别在测试里用 `os.name`, 两套判据本身也是隐患)。本地验证另一侧: 导入完成后再 `sys.platform = "linux"` 调被测函数 —— 必须在**按平台加载的第三方模块 import 之后**改 (psutil 会据此去 import `resource`, 先改必 `ModuleNotFoundError`), 一次性脚本跑完即删。'

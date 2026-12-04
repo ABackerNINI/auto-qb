@@ -8,7 +8,7 @@ triggers:
   - 但**不校验任何日期值**
   - '`gen_active_recent.parse_last_active` 对格式坏的「最后活动」`strptime` 失败后**静默回退**文件名时间。'
 tags:
-  - tbd
+  - pytest
 trigger: '`tests/test_memory_bank_*.py` 校验文件名的**形状**、章节结构、索引一致性, 但**不校验任何日期值**; `gen_active_recent.parse_last_active` 对格式坏的「最后活动」`strptime` 失败后**静默回退**文件名时间。'
 diagnose: '判据分两层 —— ①**形状**(定宽前缀、三字段) 与 ②**值**(合法日期、不晚于当前、体例统一)。只守①时, 坏值被吞掉: 排序键静默换成创建时间、错体例一路进库, 而守卫全程绿。'
 fix: '`timekit.py check` 三层守卫 —— 文件名(tasks `YY-MM-DD` / 切片与 HTML 制品 `YY-MM-DD-HHMM`)与元数据(`Added` / `Updated` / `最后活动` / `doc-added` / `doc-updated`)查「合法 + 非未来」, 正文只查体例(规范 token 不查未来, 可合法引用未来日程); 挂 `kb.check` 与提交闸门。`gen_active_recent` 区分「缺失」(按设计回退)与「存在但格式坏」(报红)。'

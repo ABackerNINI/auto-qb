@@ -6,7 +6,11 @@ triggers:
   - <transition>
   - JS
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: "给占文档流的元素(停靠面板/折叠区)加出入场动画, 想连布局高度一起平滑(只动\n  transform/opacity 治不了布局一帧跳变), 用 Vue `<transition>` 的 JS 钩子驱动高度插值。"
 diagnose: "三个坑都无报错: ①钩位写成 `@before-enter` —— 同帧元素尚未插入 DOM,\n  `el.parentElement` 为 null, 整段动画静默失效(必须 `@enter`); ②动画期元素的几何量测\n  (滚动跟随/让位/下界类)读到的是插值中间值 —— 必须把\"落定几何\"登记进单点变量供消费方优先读,\n  动画结束/被打断/悬空(元素已卸载)都要清零; ③快速开关往返时, 被打断那拍的 `after-enter`/\n  `after-leave` 钩子**照常点火** —— 迟到的清场会把新拍的动画循环/内联样式杀掉, after 钩子必须\n  按当前状态位(如 `drawer.open`)自弃。另: 重开打断收场时, 被打断面板身上的内联高要**清掉**\n  (压成 0 会把下一拍的自然高量成 0, 整段动画失效)。"
 fix: '详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

@@ -7,6 +7,11 @@ triggers:
   - loop
 tags:
   - pytest
+  - css
+  - negative-control
+  - red-verify
+  - flaky
+  - timing
 trigger: 全量跑出 1 条红。
 diagnose: 墙钟时序断言在覆盖率开启 + 全量负载下偶发超时; 单跑 `test_qbmanager_*` 恒绿、同代码重复全量时红时绿。
 fix: 先换全新临时根重跑再判回归 —— 详细数字与实况见 [attachments/assertions-run-loop-throttle-flaky.md](attachments/assertions-run-loop-throttle-flaky.md)。

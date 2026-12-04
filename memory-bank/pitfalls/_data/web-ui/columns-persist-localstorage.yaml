@@ -6,7 +6,7 @@ triggers:
   - 的三种"重置"要分清
   - columns
 tags:
-  - tbd
+  - webui
 trigger: 用户报"列偏好被重置"。
 diagnose: "①**origin 隔离**(`scheme://host:port`)—— `localhost` 与 `127.0.0.1`、换端口各存一份,\n  **客户端无法消除**(用户明确只存浏览器, 不做服务端化);\n  ②**多标签页整份覆盖** —— 内存是页面加载时读一次的快照而 `saveColState()` 写整份 ⇒ **last-writer-wins**,\n  先改的那个标签的改动被静默吞掉;\n  ③**浏览器站点级\"关闭窗口时清除 Cookie 和站点数据\"** —— 关浏览器时把该 **host 全部端口**的\n  Cookie 与 localStorage **一起**清掉, 表现为\"重启浏览器后偏好全回默认\"(见下条 ❗, 2026-09-24 取证)。"
 fix: "**报\"偏好被重置\"先问\"几个标签页\"**。\n  ②的修法 = 写入改 **read-modify-write**(只覆盖本次涉及的 page)+ 监听 `storage` 事件跨标签 adopt +\n  `visibilitychange` 补一次(**只做 page 级合并不够**, 两个标签通常改同一个表)。\n  ⚠ 换密钥 / 登出只清 `autoqb_token`, **全仓无 `localStorage.clear()`**。\n  ③的处置 = 删掉那条浏览器例外, 或改用 `localhost` 打开 —— 见下条。"

@@ -7,6 +7,10 @@ triggers:
   - fill
 tags:
   - linux
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 给容器加入场动画。
 diagnose: transform 常驻会**创建层叠上下文**, 影响内部 fixed / 浮层定位。
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

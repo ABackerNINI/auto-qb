@@ -24,6 +24,8 @@ triggers:
   - 看着像闸门静默失败。
 tags:
   - windows
+  - truncation
+  - pytest
 trigger: "跑 `test.pkg` / `test_sync.py`(`.commands/my-commit-flow/scripts/`), 尤其**提交时** ——\n  症状是 `ship.commit` **无任何输出即中止**, 看着像闸门静默失败。"
 diagnose: "`.commands/test/config.toml` 的 `test.pkg` 原写 `-n 0`; 串行跑到 `test_sync.py` 第 **15** 个\n  用例后**不再推进**(不报错、不超时退出, 直接挂死; 闸门的 `timeout=300` 把整条提交拖垮)。\n  **是否存量**: 取 `git show HEAD:.../test_sync.py` 原版单跑**同样挂** ⇒ 与当次改动无关。"
 fix: "新增 `run_capture()`\n  统一入口 —— 真正的 `Popen + communicate` 放在**看门狗线程**里, 主线程只等到 deadline;\n  到点用 `taskkill /F /T` 杀**整棵进程树** + 关掉本端管道(不 join), 返回 `rc=-1`。\n  把\"提交无声冻死\"变成**快速可判定的失败**。`git` / `git_rc` / `git_run` / 闸门 `run_gates` /\n  `_safe_files` 探针**全部**改走它; `test_sync.py` / `.commands/my-commit-flow/scripts/test_commit.py` 的 `_git` 也改走它。\n  - ⚠ **超时/非 0 的中间态要显式判**: `run_capture` 把超时收成 `rc=-1`(**不抛**), 而原实现\n    靠 `except subprocess.SubprocessError` / `TimeoutExpired` 接超时 —— 例如 `_safe_files` 探针\n    必须显式看 `rc != 0` 才摘脚本, 漏判会**静默放行**真动作脚本\n    (改的时候被 `test_safety_filter_drops_parameterless_action_scripts` 抓出)。\n  - ⚠ **超时必须真的收尸**: 裸 `Popen` 在 `TimeoutExpired` 分支得自己 `taskkill` + `wait()`,\n    否则子进程活着占 cwd, 调用方 `tearDown` 立刻 `rmtree` 临时目录 → `WinError 32`\n    (改的时候被 `test_timeout_is_failure` / 冒烟用例抓出)。"

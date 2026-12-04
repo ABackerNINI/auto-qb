@@ -13,6 +13,7 @@ triggers:
   - 抓本机 qB 时 `requests` 报 404。
 tags:
   - linux
+  - red-verify
 trigger: 抓本机 qB 时 `requests` 报 404。
 diagnose: "本会话环境设了 `HTTP_PROXY` / `HTTPS_PROXY=http://127.0.0.1:6943` ⇒\n  `requests` 默认把 `http://127.0.0.1:16585` **也送进代理**, 代理对 localhost 返回 **404 Not Found**\n  (连 `app/version` 都是 404, 极易误判成\"路径写错 / qB 没起\")。\n  `curl` 不受影响(它自带 localhost 例外)⇒ **\"curl 通、python 不通\"是这个坑的典型症状**。"
 fix: "**判别法**: `curl` 通而 `requests` 404 ⇒ 先查 `os.environ` 里的 `*_proxy`。\n  **处置**: `Session.trust_env = False`(本机 qB 不需要代理)或把 `127.0.0.1,localhost` 加进 `NO_PROXY`。"

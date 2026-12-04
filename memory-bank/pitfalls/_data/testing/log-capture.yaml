@@ -12,6 +12,7 @@ triggers:
   - setup_logging
 tags:
   - pytest
+  - ci
 trigger: 日志断言的自足采集
 diagnose: 日志断言的自足采集
 fix: '见原文「日志断言的自足采集」节: 该档未写独立处置字段，待 migrate 步拆解。'

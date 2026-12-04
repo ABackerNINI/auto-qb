@@ -8,6 +8,7 @@ triggers:
   - 只有 pytest 看得见)。
 tags:
   - pytest
+  - documentation
 trigger: "收尾跑 test.full, `test_kb_active_context_slices_are_valid` 报 `切片数 71 > 70`\n  (2026-09-30 实测: 本会话新增 1 片恰好顶破; 注意 `kb.check` **不含**切片计数校验, 只有 pytest 看得见)。"
 diagnose: "守卫消息给出处置动作与目标(现口径 = 蒸馏到 60<=目标<=80 保留带), 但**可能一个都没有**(当日切片全部 ≤7 天,\n  无一片可\"等 14 天\")。此时别条件反射「抬 `SLICE_COUNT_LIMIT`」—— 那是治理政策(见\n  [plans/26-09-30-2112](../../plans/26-09-30-2112-plan-memory-bank-cap-debt.html) 决策点 D2), 也不是\n  「删活跃切片」(= 违规归档)。**合法对象 = 内容已被任务档案全量覆盖的完结波次切片**: 判别看该切片\n  「状态」段是否已完结、其档案是否已含全文(如\"已完成, 随档提交\"那类); 次要对象 = 同专题重复片\n  (一个专题一片是约定, 多片是违规产物, 合并即 -N)。"
 fix: 删除前的三个入链机检面与操作顺序见 [attachments/cap-counting-history.md](attachments/cap-counting-history.md)。

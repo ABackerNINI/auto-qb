@@ -7,6 +7,13 @@ triggers:
   - 对照旧代码
 tags:
   - linux
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - windows
+  - encoding
 trigger: 想"改动前 vs 改动后"对照, 又不想改工作区。
 diagnose: "旧版写\"不要用 `git stash`\", 理由是拦截层会顺着 stash 写入删 `.git/objects` —— 该问题\n  2026-09-25 已修复, stash 禁令解除; 但\"对照旧代码不动工作区\"这个需求本身, 下面的方案更直接。"
 fix: "用 `git archive` + `PYTHONPATH` 取旧代码:\n  ```bash\n  git archive HEAD src | tar -x -C .workbuddy-ai/tmp/aqb_old\n  PYTHONPATH=\".../aqb_old/src\" uv run python -c \"import auto_qb.qbmanager as m; print(m.__file__)\"   # 先确认加载的是旧代码\n  ```\n  ❗**必须先验证 `PYTHONPATH` 真的覆盖了 editable install**, 否则是拿新代码比新代码。"

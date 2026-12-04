@@ -7,6 +7,7 @@ triggers:
   - 项目文档里"并行不行"的那条理由是错的
 tags:
   - pytest
+  - truncation
 trigger: 评估并行时会撞到既有说法 —— "本项目有绑定本地端口的 `FakeQbServer` 用例, 所以不能并行"。
 diagnose: "**事实有误** —— `tests/unit/helpers.py:388` 用的是 `ThreadingHTTPServer((\"127.0.0.1\", 0), ...)`,\n  端口 **0 = 由内核分配**, 天然不撞。"
 fix: 别拿这条当挡箭牌。

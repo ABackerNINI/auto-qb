@@ -6,7 +6,7 @@ triggers:
   - 不可见的全屏遮罩会拦掉整页点击
   - 966ef9782e
 tags:
-  - tbd
+  - css
 trigger: 过渡未走完时点不动页面。
 diagnose: Vue 不移除元素, `opacity:0` 的 `position:fixed` 层**吃掉所有点击**。
 fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)

@@ -24,6 +24,7 @@ triggers:
   - 脚本第一步 `schtasks /Query /TN gtm-autostart` 就炸。
 tags:
   - windows
+  - sandbox
 trigger: "写 gtm S5 的真机冒烟(注册 Windows 计划任务 → 拉起来 → `GET /status` → 卸载),\n  脚本第一步 `schtasks /Query /TN gtm-autostart` 就炸。"
 diagnose: '会话内的「程序黑名单」: 系统命令被拦, 真机冒烟做不了 (WinError 5 是双重误导)'
 fix: '见原文「会话内的「程序黑名单」: 系统命令被拦, 真机冒烟做不了 (WinError 5 是双重误导)」节: 该档未写独立处置字段，待 migrate 步拆解。'

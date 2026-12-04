@@ -10,6 +10,7 @@ triggers:
   - xdist worker 一起挂住。
 tags:
   - pytest
+  - red-verify
 trigger: "守阵的 node 电池用 `subprocess.run([node, \"-e\", 探针, ...])` 真跑前端代码, 而突变\n  恰好拆掉了循环的**递增/收摊条件**(如 `n += 1`): 探针里 `ms: () => 0` 的那几型不排定时器,\n  `await` 全部落在微任务队列 ⇒ 事件循环永远轮不到宏任务, node 既不退出也不产出 ⇒\n  `subprocess.run` 无 `timeout` 就一直等, xdist worker 一起挂住。"
 diagnose: "单条守阵平时 0.2s, 突变后跑 2 分钟 / 12 分钟都没输出; `timeout 120 uv run pytest`\n  退出码 124; 日志里只有 `bringing up nodes...` 没有用例结果。"
 fix: "电池一律带 `timeout=`(本仓取 60s)并在 `TimeoutExpired` 里抛**人话断言**\n  (「骨架循环疑似失控 —— 拍数递增 / 收摊条件被拆?」), 让红验的结论是「红」而不是「挂」;\n  排查时先 `taskkill //F //IM node.exe` 清残留进程, 再按上面第一条核对源码是否被突变残留。"

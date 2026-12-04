@@ -13,7 +13,7 @@ triggers:
   - 用户复查
   - 文案统一 / 术语对齐 / 全量文案排查报告 / 批量替换旧词(「全量」类任务)。
 tags:
-  - tbd
+  - webui
 trigger: 文案统一 / 术语对齐 / 全量文案排查报告 / 批量替换旧词(「全量」类任务)。
 diagnose: '清点面若只覆盖主数据链(列模型 + 经典详情行)即违规 —— 抽屉变体(drawer_tpl 15 个)、页插件(drawer_pages 4 个)、模板分片(tpl/)、设计稿母本(resources/detail-panel-templates)里的同词会整批漏掉; 变体还常按**行 label 字符串**过滤消费 drawer.js 的行(label 改名必须连过滤表一起改, 「分块→区块」即再犯例)。实证: 一轮改 ~470 处仍被用户复查指出「种子详情面板/用户页多数没对齐」(26-10-10-2237 报告 §11)。概念词值另收口在 `shared/wording.js` 单点, 禁英文 token 直出守阵 #28(裸写/插值/拼接形态均红)。'
 fix: '①开工先列清点面清单: `shared/*.js` + `shared/tpl/*.html` + `drawer_tpl/` + `drawer_pages/` + `resources/detail-panel-templates/` + 守阵断言串 + e2e 选择器; ②基准词不靠记忆, 逐条按 qB `.ts` 的 `<source>` 抽取(qB WebUI/GUI 两版不一致的词先请用户拍板); ③替换用「精确串 + 命中数断言」脚本(少命中即报, 防误伤防漏改); ④改 label 前 grep 旧词全库, 同步 `r.label === "…"` 等过滤表; ⑤守阵/e2e 钉的文案串是替换面的一部分, 首跑 `test.quick` 让守阵说话(本轮守阵断言「tracker 列表加载失败」3 处首跑红), 别抢在守阵前手工全改; ⑥概念词值单点 `shared/wording.js`, 改词先改单点, 禁英文 token 直出守阵 #28(qB 内部 state token 只在内部标识面出现, 中文文案裸写/插值/拼接均红, 映射包装放行)。'

@@ -6,7 +6,7 @@ triggers:
   - 删除编排在前端而非后端
   - 0a2b4d5a6c
 tags:
-  - tbd
+  - css
 trigger: 改"删除前强制汇报"。
 diagnose: 约定是**前端串行编排**(汇报 → 等回执 → 成功才投递删除), **后端不做复合命令**。
 fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)

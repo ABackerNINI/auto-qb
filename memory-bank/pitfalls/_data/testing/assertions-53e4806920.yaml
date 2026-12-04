@@ -7,6 +7,11 @@ triggers:
   - 余量"拍
 tags:
   - pytest
+  - css
+  - negative-control
+  - red-verify
+  - flaky
+  - timing
 trigger: 新增时间类断言的阈值。
 diagnose: "压暗那条第一版拍了 400ms(rationale: 正常 ~20ms、D2 前退化 ~3s, 400 看着很保守)⇒\n  **退化路径擦线过关**(压暗不结束时 DOM 会挂到值覆盖释放才消失 ≈350ms, 实测 **349/374ms 全绿**)⇒\n  压到 **250 才必红**。"
 fix: "新增时间类断言时**必须把\"坏了会是多少\"也测出来**, 只测\"好了是多少\"等于没定阈值。\n  ⚠ 退化值随库规模浮动(refresh 越慢越大), 换 `--torrents` 档位要**复标**。"

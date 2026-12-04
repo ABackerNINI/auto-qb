@@ -7,6 +7,13 @@ triggers:
   - VS
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: 在隐藏页面上跑交互。
 diagnose: "`document.hidden === true` 时 **rAF 完全不触发** ⇒\n  ①`new Promise(r => requestAnimationFrame(...))` **永不 resolve**(工具报 deferred);\n  ②Playwright `click()` 因拿不到两帧稳定盒模型**全部超时**;\n  ③Vue `<Transition>` 停在 `enter-from`(元素在 DOM 里但 `opacity:0`)。\n  读数也可能停在**旧布局**。"
 fix: "先 `page.bringToFront()`, 等待用 Playwright 侧 `waitForTimeout`,\n  交互一律 `dispatchEvent`; 截图前注入中和过渡类。"

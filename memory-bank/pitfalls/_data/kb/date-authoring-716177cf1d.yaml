@@ -14,7 +14,7 @@ triggers:
   - 但没人真去跑那条命令 —— 去 `.commands/` 全包 grep 取时命令
   - '**0 命中**。'
 tags:
-  - tbd
+  - kb-cli
 trigger: 文档/约定里反复写「时间戳用命令取当前值」, 但没人真去跑那条命令 —— 去 `.commands/` 全包 grep 取时命令, **0 命中**。
 diagnose: '一条约定若**没有可执行的落点**(真命令 / task id), agent 只能回退到"按上下文推算" —— 系统提示里的日期、记忆、推断, 哪个都能写进去, 于是文件名与正文出现未来时间、体例各写各的。判据: 约定里的动词(取/跑/执行)**能不能一字不差地照做**; 不能 ⇒ 这条约定是空话。'
 fix: 把约定落成**真命令** —— `timekit.py`(UTC+8 钉死) + 收录 task `commands run kb.time`(date / time / stamp); 约定文案改写成「一律取自 `commands run kb.time` 的输出」, 并在会话开始 / 收尾 / 档案规范三处挂钩(决策点上触达)。时区必须**与机器无关**(`datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)`, naive UTC+8 墙钟 —— 全库既有解析是 naive, 别混 aware), 否则换台非 +08 的机器就产出错值。

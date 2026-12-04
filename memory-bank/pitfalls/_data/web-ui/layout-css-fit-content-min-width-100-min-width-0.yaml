@@ -32,7 +32,10 @@ triggers:
   - 徽章底色
   - 底色相近
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 表格出现"列没溢出却常驻一条横滚动条"。
 diagnose: "缺 `min-width: 0` 时单元格的自动最小尺寸(= 文本全长)会把行的 min-content 顶到容器之上。\n  **判别口诀: 底色跟内容、滚动条看容器**, 两者同时满足才算对。"
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

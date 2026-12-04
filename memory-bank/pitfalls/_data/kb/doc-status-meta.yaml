@@ -12,7 +12,7 @@ triggers:
   - 新建 `plans/*.html` 或 `reports/*.html`
   - 手写 `<meta name="doc-status">`。
 tags:
-  - tbd
+  - pytest
 trigger: 新建 `plans/*.html` 或 `reports/*.html`, 手写 `<meta name="doc-status">`。
 diagnose: "2026-10-16 实测 —— 新计划写了 `doc-status: Draft`(语义上是\"待实施\", 不在 5 词表),\n  于是:\n  - `kb.index` 报 `[ok] 已生成 21 个生成物`, **但 `plans/_index.md` 里没有这一条**(静默漏收);\n  - `kb.docmap --check` 报「主键纪律 OK: 680 份文档」并**把这个件计入文档数**(它读的是 `doc-topic`, 不是\n    `doc-status`), 认领链也 OK ⇒ **看不出异常**;\n  - `test_docs_index_is_regenerated` 也**不红** —— 生成器跳过该件, 索引 == 生成结果, 自洽;\n  - 修复前唯一能红的闸门是 `tests/unit/test_docs_forms.py::test_status_vocabulary`(直接校验 `doc-status` ∈ 5 词表),\n    但它只在 `test.full` 跑 —— 纯文档轮提交时看不到。\n  对照: md 档案的 `**Status:**` 是 4 词表(`In Progress`/`Open`/`Done`/`Dropped`, 见\n  [tasks-archive.md](tasks-archive.md)), **两张表不同**, 别互相套用。"
 fix: "计划待拍板/待实施一律用 **`Open`**(实施中 = `In Progress`; report 恒 `Done`); 改完**重跑**\n  `commands run kb.index`。**2026-10-16 起已机械守住**, 不再依赖人眼:\n  - **根因侧**: `gen_docs_index.build()` 遇表外值即抛 `StatusVocabularyError`, `kb.index` / `kb.check`\n    两条入口都响亮报错并列出台外件(不再用「已生成 N 个」蒙混) —— 索引从此不再静默漏收。\n  - **闸门侧**: `gen_doc_map --check` 加同源词表校验, 提交闸门 `memory-bank/` 轮次即判红并给出逐件清单\n    (纯文档轮也覆盖, 与 2026-10-03 认领链下沉同款)。\n  - 5 词表单点在 `_common.DOC_STATUSES`(生成器与守卫 import 同源, 不手抄)。"

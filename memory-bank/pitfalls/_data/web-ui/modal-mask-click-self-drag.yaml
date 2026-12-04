@@ -18,7 +18,7 @@ triggers:
   - 鼠标松在窗口外面
   - 整个窗口就没了」「拖动一下弹窗就自己关了」。
 tags:
-  - tbd
+  - webui
 trigger: 给弹窗加"点遮罩空白处关闭"(`@click.self`), 或报障「在输入框里拖选文字, 鼠标松在窗口外面, 整个窗口就没了」「拖动一下弹窗就自己关了」。
 diagnose: click 事件的 target 不是 mouseup 所在的那个元素, 而是 mousedown 与 mouseup 的**公共祖先**(这是规范行为, 与冒泡无关)—— 起点在对话框内、终点在遮罩上 ⇒ target = 遮罩 ⇒ `.self` 命中。所以 `@click.self` 表达的是"这一笔交互的共同祖先是遮罩", 而不是"点在空白处"。拖选普通文本(不在输入框里也一样)同样会误关。静态守阵抓不到(模板语法正确 + 单测全绿), 真机一动鼠标就出。
 fix: 遮罩**成对**挂 `@mousedown="maskDownSelf"`(记 `e.target === e.currentTarget` 到 `_maskArmed`)与 `@mouseup.self="maskCloseIfArmed(closeX)"`(臂位为真才关, 关完复位)。`maskCloseIfArmed(closeFn, ...args)` 支持带参关闭(确认框 `resolveModal(false)`)。全仓 11 处遮罩统一换掉, 零残留 `@click.self`(守阵按 v-if + class="modal-mask" 扫全模板, 注释不算)。

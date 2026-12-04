@@ -6,7 +6,8 @@ triggers:
   - 读到旧值
   - 想"是不是预测猜错了"。
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: 命令后立刻补刷新, 读到旧值, 想"是不是预测猜错了"。
 diagnose: "`torrents/resume` 返回 200 时 **qB 还没翻状态**, 紧跟着的补刷新读到的是**命令前**的旧值 ⇒\n  \"权威值\"其实是**滞后一拍的旧值**。判据: 与本地预测不一致的服务端值**绝大多数是还没落地**。"
 fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

@@ -6,7 +6,7 @@ triggers:
   - 无焦点正常 —— "只在焦点态失灵"即此坑)。
   - 顶栏搜索清除钮
 tags:
-  - tbd
+  - webui
 trigger: "输入框有 `:focus { width: … }` + transition 且清除钮 `position: absolute` 锚右沿\n  (2026-09-26 用户报: 有焦点点 x 清不掉, 无焦点正常 —— \"只在焦点态失灵\"即此坑)。"
 diagnose: "按下清除钮瞬间 input 失焦 ⇒ 宽度过渡回退, 按钮随右沿**移出光标**, mouseup 落在别处,\n  click(mousedown+mouseup 同元素才触发)落空。无焦点时宽度不变所以正常。"
 fix: "清除钮加 `@mousedown.prevent`(按下不夺焦, 宽度不动, click 照常) —— 两主题成对,\n  守阵 `tests/unit/test_webui_static_skins_widget.py::test_frontend_search_syntax_wiring` ①段钉住。"

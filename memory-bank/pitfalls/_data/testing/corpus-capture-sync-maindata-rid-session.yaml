@@ -7,6 +7,7 @@ triggers:
   - 序列是"每
 tags:
   - pytest
+  - red-verify
 trigger: 想同时录制 + 周期全量校验。
 diagnose: "真机 3 轮验证 —— 另一 session 打 `rid=0` **不会**把正在增量消费的 session 打回全量\n  (它的 rid 继续单调、响应仍无 `full_update`)。\n  **同一个 session 内**用一个\"过时的 rid\"才会退化成全量。"
 fix: 录制 + 周期全量校验可以用**两个独立 session 并存**, 不必担心互相干扰。

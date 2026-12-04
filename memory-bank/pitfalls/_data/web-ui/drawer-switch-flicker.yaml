@@ -35,7 +35,7 @@ triggers:
   - _drawerPeerRetry
   - 软切换宽限
 tags:
-  - tbd
+  - webui
 trigger: 抽屉换目标闪烁(软切换 FX-29)
 diagnose: 抽屉换目标闪烁(软切换 FX-29)
 fix: '见原文「抽屉换目标闪烁(软切换 FX-29)」节: 该档未写独立处置字段，待 migrate 步拆解。'

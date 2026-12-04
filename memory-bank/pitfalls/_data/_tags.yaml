@@ -1,22 +1,163 @@
 # Pitfall tag vocabulary (closed set). Single source: memory-bank/pitfalls/_data/_tags.yaml.
 # Each entry carries axis (one of: 栈 / 平台 / 现象 / 工具) and desc (one-line semantic boundary).
-# Seed entries below are placeholders until the tags step finalizes the vocabulary from collisions.
+# Finalized U6 (26-12-04): 53 tags distilled from 1833 collision groups; tbd placeholder removed.
 tags:
-  - name: tbd
-    axis: 现象
-    desc: "占位 tag: kb.new pitfall 骨架默认值, 定稿前须换成词表内真实 tag"
-  - name: config
-    axis: 工具
-    desc: "配置读写与校验相关"
   - name: windows
     axis: 平台
-    desc: "Windows 平台特有行为"
+    desc: Windows 平台特有行为与 API 语义
   - name: linux
     axis: 平台
-    desc: "Linux 平台特有行为"
+    desc: Linux/WSL 平台特有行为
+  - name: git-bash
+    axis: 平台
+    desc: Git Bash / MSYS 仿真层的路径与编码行为
+  - name: webui
+    axis: 平台
+    desc: qB WebUI 前端运行面与热重载
+  - name: ci
+    axis: 平台
+    desc: CI 环境与本机环境差异
+  - name: browser
+    axis: 平台
+    desc: 真实浏览器 / Edge / Chrome 运行面
+  - name: powershell
+    axis: 平台
+    desc: PowerShell 调用约定与输出编码
+  - name: sandbox
+    axis: 平台
+    desc: 沙箱隔离环境的权限与路径差异
+  - name: python
+    axis: 栈
+    desc: Python 语言与标准库行为
+  - name: python-stdlib
+    axis: 栈
+    desc: Python 标准库模块语义（路径/字符串/并发）
+  - name: ruamel
+    axis: 栈
+    desc: ruamel.yaml round-trip 加载与类型保持
+  - name: qb-api
+    axis: 栈
+    desc: qB Web API 契约与同步语义
+  - name: flex
+    axis: 栈
+    desc: CSS flex 布局模型
+  - name: sticky
+    axis: 栈
+    desc: CSS sticky 定位与吸顶
+  - name: vue
+    axis: 栈
+    desc: Vue 响应式与模板分片
+  - name: boot-js
+    axis: 栈
+    desc: boot.js 前端清单聚合与注入
+  - name: css
+    axis: 栈
+    desc: CSS 规则、选择器与计算样式
+  - name: line-ending
+    axis: 现象
+    desc: CRLF/LF 行尾差异与归一化
+  - name: encoding
+    axis: 现象
+    desc: 编码/码页不一致导致的乱码与解码错误
+  - name: long-path
+    axis: 现象
+    desc: Windows 长路径与 MAX_PATH 限制
+  - name: red-verify
+    axis: 现象
+    desc: 守卫写完必须红验，假绿灯不算通过
+  - name: negative-control
+    axis: 现象
+    desc: 反向对照验证断言确实能抓住缺陷
+  - name: flaky
+    axis: 现象
+    desc: 测试偶发红/不稳定
+  - name: false-signal
+    axis: 现象
+    desc: 假绿/假红等错误信号
+  - name: blank-screen
+    axis: 现象
+    desc: 前端整块不渲染/白屏
+  - name: silent-failure
+    axis: 现象
+    desc: 静默失效但没有报错
+  - name: cache
+    axis: 现象
+    desc: 缓存未失效或缓存导致陈旧视图
+  - name: polling
+    axis: 现象
+    desc: 轮询节拍与状态观测时序
+  - name: port-conflict
+    axis: 现象
+    desc: 端口被占用与复用语义
+  - name: drift
+    axis: 现象
+    desc: 替身/端点/字段与真值漂移
+  - name: regression
+    axis: 现象
+    desc: 改动后旧行为回归
+  - name: visual-ambiguity
+    axis: 现象
+    desc: 两态颜色/尺寸相近导致肉眼分不出
+  - name: truncation
+    axis: 现象
+    desc: 文本/数据被截断
+  - name: conflict-409
+    axis: 现象
+    desc: qB API 409 冲突回执
+  - name: access-denied
+    axis: 现象
+    desc: 权限拒绝与访问被拒
+  - name: blocking
+    axis: 现象
+    desc: 阻塞等待与死锁
+  - name: timing
+    axis: 现象
+    desc: 时序/顺序依赖导致的偶发问题
+  - name: performance
+    axis: 现象
+    desc: 性能退化与规模瓶颈
+  - name: atomic-write
+    axis: 现象
+    desc: 原子写与半写状态
+  - name: residue
+    axis: 现象
+    desc: 残留进程/文件/页签
   - name: pytest
     axis: 工具
-    desc: "pytest 测试框架相关"
+    desc: pytest 测试框架与插件
+  - name: playwright
+    axis: 工具
+    desc: Playwright 浏览器自动化
   - name: git
-    axis: 栈
-    desc: "Git 命令与仓库状态相关"
+    axis: 工具
+    desc: Git 命令与仓库状态
+  - name: kb-cli
+    axis: 工具
+    desc: memory-bank kb 命令族
+  - name: ship-commit
+    axis: 工具
+    desc: ship.commit 提交闸门
+  - name: task-stop
+    axis: 工具
+    desc: TaskStop 后台任务停止
+  - name: test-double
+    axis: 工具
+    desc: 替身/桩/仿真服务
+  - name: mutation-testing
+    axis: 工具
+    desc: 变异测试验证断言有效性
+  - name: mechanical-edit
+    axis: 工具
+    desc: 机械替换式文本改写
+  - name: yapf
+    axis: 工具
+    desc: yapf 格式化工具
+  - name: config
+    axis: 工具
+    desc: 配置读写与校验
+  - name: shell
+    axis: 工具
+    desc: shell 命令与脚本环境
+  - name: documentation
+    axis: 工具
+    desc: 文档结构与索引维护

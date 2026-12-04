@@ -18,6 +18,7 @@ triggers:
   - 闸门照跑但没生效
 tags:
   - git
+  - ship-commit
 trigger: 包配置被自己改写后的复跑
 diagnose: 包配置被自己改写后的复跑
 fix: '见原文「包配置被自己改写后的复跑」节: 该档未写独立处置字段，待 migrate 步拆解。'

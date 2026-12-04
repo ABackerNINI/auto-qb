@@ -15,7 +15,7 @@ triggers:
   - 切标签页(torrent/group/member 视图互换)→ 签名失配 → 三 kind 行高全表作废 → 回原视图时退回全量渲染量齐
   - 3000 行下单发 5.8~8.4s longtask。
 tags:
-  - tbd
+  - webui
 trigger: 窗口化引擎的行高签名(`_measureRowH` 的 sig)把 viewMode 这类「不真正改变行几何」的因子算进去; 切标签页(torrent/group/member 视图互换)→ 签名失配 → 三 kind 行高全表作废 → 回原视图时退回全量渲染量齐, 3000 行下单发 5.8~8.4s longtask。
 diagnose: 切页后第一拍出现秒级 longtask, CDP 栈顶全指向 `_measureRowH ← updated (lifecycle.js)`; `getBoundingClientRect` 自耗秒级(布局抖动); `_winMeasured` 被翻 false。
 fix: 签名因子白名单化 —— 只保留**真正改变行几何**的因子(resize 代 `_winResize`、列集合 colcounts); 每加一个新因子先自问「它变时行高会变吗, 有没有别的因子已经盯住它」。

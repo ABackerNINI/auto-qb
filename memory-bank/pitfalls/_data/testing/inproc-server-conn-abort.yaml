@@ -29,6 +29,7 @@ triggers:
   - 紧接复跑全量全绿(5649+2)。
 tags:
   - windows
+  - pytest
 trigger: "`tests/unit/test_legacy_review4_scripts.py::test_qb_capture_dry_true_zero_requests` —— 同进程起\n  ThreadingHTTPServer((\"127.0.0.1\", 0)), 前段跑 --dry 零请求主断言(全过), 末段对照组**真构造 Capture**\n  打 4 个并发 login(机制自证, 证明计数器非空转); test.full 偶发红在对照组的\n  `urllib3.exceptions.ProtocolError: ('Connection aborted.', ConnectionAbortedError(10053, ...))`。\n  同批顶 test.full 曾全绿、单跑该 nodeid 绿、紧接复跑全量全绿(5649+2)。"
 diagnose: "三件齐才定性(与 [parallel-run.md](parallel-run.md)「偶发红」同纪律, 先留 traceback):\n  ①栈落在 urllib3/socket 读响应、错误码 **10053**(本机软件中止**已建连**) —— 不是 ConnectionRefused\n  (抢号/没起服)、不是 Timeout(死循环)、也不是断言值不等; ②红的位置在\"真客户端打真本地服\"的\n  对照/自证段, 与被测行为断言无交集; ③单跑 nodeid 绿 + 全量复跑绿。"
 fix: "复跑一次全量取绿数字, 把首跑红(nodeid + 10053 指纹 + 红在哪一段)写进坑档与收尾切片,\n  **不改测试、不放宽断言、不加无脑重试**; 若同点 ≥2 次复现再立针对性加固(对照组并发改串行 /\n  受控重试), 那是代码改动走正常任务流, 不在收尾轮顺手改。"

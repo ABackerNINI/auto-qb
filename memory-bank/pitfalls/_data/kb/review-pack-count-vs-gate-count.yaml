@@ -9,7 +9,7 @@ triggers:
   - 实算
   - 生成物排除
 tags:
-  - tbd
+  - kb-cli
 trigger: review.pack 行数 ≠ review.trace 闸门实算(生成物排除口径)—— 已根治(2026-11-11)
 diagnose: review.pack 行数 ≠ review.trace 闸门实算(生成物排除口径)—— 已根治(2026-11-11)
 fix: '见原文「review.pack 行数 ≠ review.trace 闸门实算(生成物排除口径)—— 已根治(2026-11-11)」节: 该档未写独立处置字段，待 migrate 步拆解。'

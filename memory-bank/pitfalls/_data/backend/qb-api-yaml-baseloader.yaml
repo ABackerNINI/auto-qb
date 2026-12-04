@@ -7,6 +7,8 @@ triggers:
   - 配置全是字符串
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 读配置段。
 diagnose: 空段(如空 `trackers:`)会解析成 `None` / `str`。
 fix: 新增类似段同样要防; 别用 round-trip loader 的语义去比较(BaseLoader 下 `true` 是字符串)。

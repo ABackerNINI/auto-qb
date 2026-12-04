@@ -7,6 +7,8 @@ triggers:
   - tick
 tags:
   - config
+  - blocking
+  - qb-api
 trigger: 增删/修改任何触发 `torrents_start/stop/pause/resume` 的动作或命令路径。
 diagnose: "A 系删合成回写后, 同 tick 内 `is_stopped` 仍是旧值 ⇒ 第二次同类动作会重发一次请求。\n  qB 侧幂等、无功能错误, 只是重复 HTTP 与日志噪声 —— 但**修法必须是意图标记, 不能是回写假 state 值**\n  (后者正是 R1–R6 值失真的来源: 假值会压平值域、伪造完成位、吞掉真实变化)。"
 fix: "`rules/actions/basic.py` 的 `StartAction`/`StopAction` 在 dry_run 之外先查\n  `store.own_write_pending(ctx.hash, group=False)` ⇒ 命中则 skip(文案同 ops 侧「状态尚未回流」)。"

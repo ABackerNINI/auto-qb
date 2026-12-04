@@ -15,6 +15,7 @@ triggers:
   - 2026-09-24 实测。
 tags:
   - pytest
+  - sandbox
 trigger: 沙箱内跑 `commands run test.full` 等自带 `TMPDIR=R:/Temp/...` 的命令, 2026-09-24 实测。
 diagnose: "点号全打完、**一条都没失败**, 却在收尾 `cleanup_dead_symlinks` 抛\n  `PermissionError [WinError 5] … pytest-current`; 输出另有 `TRAE Sandbox Error: hit restricted` +\n  `Not allow operate files: R:\\Temp\\…`。链路: 沙箱拒写 R 盘 ⇒ `TMPDIR` 也建不了目录 ⇒\n  pytest 回落 `H:\\Temp`(重解析点读不了, 机制见 [tmpdir.md](tmpdir.md))。⚠ 与该文件的成因**不同** ——\n  这是**沙箱拦截**, 关沙箱即消失。"
 fix: "跑全量时**关沙箱**, **不是改命令**(命令是对的, 改了反而失去 TMPDIR 收口)。\n  ⚠ 沙箱内的 `preflight` 命中 pytest 闸门时同样假红 —— 闸门继承调用方的沙箱。"

@@ -6,7 +6,11 @@ triggers:
   - 别给
   - rebuild
 tags:
-  - tbd
+  - cache
+  - performance
+  - polling
+  - yapf
+  - timing
 trigger: 想给视图重建加定时器。
 diagnose: "`ensure_group_state()` 已是\"**请求驱动 + 脏门控**\" ⇒ 视图重建频率天然 = 前端轮询频率,\n  另配定时器只会在\"前端没来取\"时**白建**。"
 fix: "服务端快于客户端时用 **rid 消费情况反向门控**(`_web_pending_ver`), 两个边界 ——\n  **脏标记必须保留**(只是不生产, 不是丢弃变化)与 **`force=True` 必须绕过**(本轮有命令改了状态时真值必须立刻可见)。"

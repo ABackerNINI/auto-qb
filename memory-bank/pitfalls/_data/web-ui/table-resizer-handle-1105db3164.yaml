@@ -6,7 +6,7 @@ triggers:
   - 或改 `.h-cell` 的 `padding-right` / 把手 `right` / `--tbl-gap`。
   - 把手可见线压在列边界上
 tags:
-  - tbd
+  - webui
 trigger: 收到「把手离文字太近 / 盖住文字」; 或改 `.h-cell` 的 `padding-right` / 把手 `right` / `--tbl-gap`。
 diagnose: '量把手可见线左缘与表头**内容右缘**(`.h-label` / `.arrow` 的 `getBoundingClientRect().right`)之差。2026-10-06 起 `.h-cell` 去掉了 `padding-right`(彻底方案, 见 [header-cell-gutter.md](header-cell-gutter.md)), 右对齐列文字紧贴格子右缘, 而线若落列边界(R)上 ⇒ 差为 **−1px**(实测 11 个右对齐数字列全部重叠: 大小/上传/已上传/已下载…)。'
 fix: "**热区仍跨边界(抓握手感不变), 只把可见线移进 grid 列间间隙(gap)中央** —— `right: calc(-1 * var(--tbl-gap, 10px) / 2 - 3px)` + `::after { left: 6px }` ⇒ 线恒落 gap 正中, 距两侧文字各 4px。\n  ⚠ **必须用 `calc` 自适应 `--tbl-gap`, 别写死 `-8px`**: 抽屉 dt11 内容表把 `--tbl-gap` 覆盖成 8px, 写死会在那里偏心。"

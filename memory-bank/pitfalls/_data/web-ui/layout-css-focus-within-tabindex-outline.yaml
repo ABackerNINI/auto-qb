@@ -6,7 +6,10 @@ triggers:
   - within
   - 在带
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 行可聚焦。
 diagnose: 鼠标点击也触发 `:focus-within`。
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

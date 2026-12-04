@@ -7,6 +7,8 @@ triggers:
   - 是唯一数据所有者
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 想给种子数据加一层视图 / 缓存对象。
 diagnose: "现有结构是快照字段存 slots, 非快照字段(`RE_ADD_FIELDS`)存 `_raw` + `__getattr__`,\n  `apply_delta` **只遍历 patch 的键**。"
 fix: 新增字段 —— 快照字段进 `_SNAPSHOT_FIELDS`, 其余进 `_raw` **自动生效**; 别另起投影。

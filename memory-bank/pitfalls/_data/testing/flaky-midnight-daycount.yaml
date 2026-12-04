@@ -35,6 +35,8 @@ triggers:
   - 模块级常量
 tags:
   - pytest
+  - flaky
+  - ci
 trigger: 用例循环 ts+i 跨本地零点把按天计数清零 —— 距零点时段必红 flaky
 diagnose: 用例循环 ts+i 跨本地零点把按天计数清零 —— 距零点时段必红 flaky
 fix: '见原文「用例循环 ts+i 跨本地零点把按天计数清零 —— 距零点时段必红 flaky」节: 该档未写独立处置字段，待 migrate 步拆解。'

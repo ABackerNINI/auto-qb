@@ -6,7 +6,7 @@ triggers:
   - '34'
   - indicator
 tags:
-  - tbd
+  - webui
 trigger: 指示条 `bottom` 与热区判定都要知道状态栏多高。
 diagnose: "状态栏可能整块不渲染(某些布局档), 也可能在窄屏折行变高 —— 写死 34 会让指示条压线或悬空,\n  热区也跟着错位。"
 fix: "三级回落 —— 先量 `.statusbar` 实测 `getBoundingClientRect().height`, 量不到读\n  `--statusbar-h` 令牌, 再回落 34。两处(`bottom` 与热区)读同一来源; 值缓存, `window resize` 时清缓存重算。"

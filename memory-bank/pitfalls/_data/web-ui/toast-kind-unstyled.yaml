@@ -19,7 +19,7 @@ triggers:
   - 没验「提示长什么样」。四套皮肤里 `warn` 就是这样攒到 21 处调用点却**整档没有样式**(只 `.toast.ok/.error/.busy/.timeout` 四档有规则) —— 于是"部分受理/已受理但推迟"这类真需要用户留意的回执
   - '渲染出来与"已导出 .torrent"这种纯告知一模一样: 中性描边 + accent 图标。'
 tags:
-  - tbd
+  - webui
 trigger: '给 `this.toast(文案, "warn")` 这类新 kind 加调用点(或从别处抄一个 kind 名进来), 只验「提示出来了没有」, 没验「提示长什么样」。四套皮肤里 `warn` 就是这样攒到 21 处调用点却**整档没有样式**(只 `.toast.ok/.error/.busy/.timeout` 四档有规则) —— 于是"部分受理/已受理但推迟"这类真需要用户留意的回执, 渲染出来与"已导出 .torrent"这种纯告知一模一样: 中性描边 + accent 图标。'
 diagnose: ① 症状侧 —— 两种不同严重度的提示并排看不出来(用户报「消息弹窗样式没统一」的一半来源); ② 代码侧 —— `grep -n "\.toast\.\w*" <皮肤>/css/components.css` 的 kind 集 ≠ `grep -rho 'toast([^;]\{0,80\}"\(ok\|warn\|error\|info\|busy\|timeout\)"' shared/*.js` 的 kind 集; ③ 浏览器侧 —— `getComputedStyle($0).borderColor` 对 warn 与 info 取到同一个值。
 fix: 'kind → 语义档是一张**声明表**(flux 现状: `.toast.ok/.warn/.timeout/.error/.busy` 各自声明 `--msg-tone` + `--msg-line` 两个变量, 消费点只读变量); 加 kind 就在表里加一行, 没有第二条路。`info` 是**中性基线本身**, 故意不列规则 —— 列了反而与"无等级"的语义自相矛盾。别用"在 `.toast` 上堆一串 `:not(.ok):not(.busy)…`"兜底: 那只会在下一档新增时再静默一次。'

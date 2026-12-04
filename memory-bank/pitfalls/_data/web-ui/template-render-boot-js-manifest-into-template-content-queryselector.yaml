@@ -7,6 +7,11 @@ triggers:
   - 落点在嵌套
 tags:
   - linux
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: "给 tpl-manifest 条目换注入落点(2026-10-03 抽屉重设计: drawer 从 `\"into\": \"app\"` 改指种子视图模板内部的\n  `.drawer-dock`) —— 落点容器写在某个 `<template>` 的 content 里, 外层模板本身又是 boot.js 先注入的。"
 diagnose: "顶层 `root.querySelector(sel)` 查不到报\"落点找不到\"是显性的; 更隐蔽的是\n  `querySelectorAll(\"template\")` **不会下钻** `template.content` 片段, 而模板存在浏览器解析出的**嵌套**\n  (template 套 template), 只展开一层照样漏 —— 症状是\"落点偶发找不到\", 取决于哪个嵌套分支被走到。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

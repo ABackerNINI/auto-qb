@@ -13,7 +13,7 @@ triggers:
   - '改完才想起跑 `commands run review.check`(或新链路的 `review.findings.ingest`)。2026-11-29 本仓连踩两轮: 计划件 r1 20 条里 19 条'
   - r2 13 条里 13 条 REFUTE。
 tags:
-  - tbd
+  - kb-cli
 trigger: '收到 reviewer 的 findings 后直接改代码/改文档, 改完才想起跑 `commands run review.check`(或新链路的 `review.findings.ingest`)。2026-11-29 本仓连踩两轮: 计划件 r1 20 条里 19 条、r2 13 条里 13 条 REFUTE。'
 diagnose: '`review.check` 输出 `引文不在文件中(幻觉引文, 直接弃)` 或 `行号偏移 N 行(>3)`, 而**这些发现本身是真的**(你刚按它们改过)。区别幻觉引文的关键: 引文对应的原文已被你改掉 —— 修哪里, 哪里失效。'
 fix: '①口径上认命: 这些条目不进 `修` 数(⑤: 只数过检且未被 REFUTE 的), trailer 只能报过检的那几条, 别为了数字好看硬凑(那才是假账)。②流程上改序: reviewer 交回后**先 `post`**(证明树没被动过) → 立刻 `ingest`/`check` 拿 verdict → **verdict 到手才开始改**。提前 ingest 会改台账, 让 post 的控制面比对失败并把该轮 void 掉, 所以 post 必须在 ingest 之前。③修复循环里每轮都走这个序, 不是只有首轮。'

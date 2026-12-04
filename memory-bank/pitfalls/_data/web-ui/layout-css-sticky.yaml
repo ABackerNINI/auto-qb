@@ -6,7 +6,10 @@ triggers:
   - layout
   - css
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 改吸顶条高度 / 偏移。
 diagnose: 写死会在字号 / 内容变化时错位。
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

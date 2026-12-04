@@ -6,7 +6,10 @@ triggers:
   - 注入
   - nth
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 改列对齐生成逻辑。
 diagnose: "①**left 列也必须生成规则**(数值列的 `.g-stat`/`.m-stat` 会盖掉默认左对齐);\n  ②选择器必须用 `:where()` 压到 0,1,0 —— 高于 `.g-stat` 才能覆盖, 又必须**低于** `.g-stat.zero` 以保留\"0 值居中\";\n  ③必须**同时**写 `text-align` 与 `justify-content`(值单元格有的是 flex)。"
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

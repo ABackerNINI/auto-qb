@@ -7,6 +7,11 @@ triggers:
   - assertions
 tags:
   - pytest
+  - css
+  - negative-control
+  - red-verify
+  - flaky
+  - timing
 trigger: 新增断言。
 diagnose: "①**恒真断言**(`epRows >= 0`)—— 整页空白照样 PASS; 判据一律写 `> 0` 或等值比较;\n  ②**某种模式下恒红**(error 模式下回执瞬间返回 ⇒ 乐观窗口在采样前就关了)—— 该模式**实际没人跑**。\n  **\"恒红\"和\"恒真\"一样让断言失去意义。**"
 fix: 新增断言时**两条都查**。

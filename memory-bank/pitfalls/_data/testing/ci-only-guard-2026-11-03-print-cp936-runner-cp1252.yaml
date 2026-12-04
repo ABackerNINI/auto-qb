@@ -7,6 +7,9 @@ triggers:
   - print
 tags:
   - windows
+  - encoding
+  - flaky
+  - ci
 trigger: "用例用 `subprocess.run([sys.executable, \"-c\", code], capture_output=True, text=True)` 起子进程,\n  子进程脚本里 `print('BUSY', e)` 打印含中文的异常消息; 开发机 (中文 Windows, cp936) 绿, GitHub\n  `windows-latest` (英文 Windows, cp1252) 红, 失败行是 `assert proc.returncode == 0`。"
 diagnose: "失败 stderr 里被测行为**已经正确发生** (单实例锁抛出 `SingleInstanceLockError`), 挂在\n  `print` 的编码上 —— 子进程 stdout 是管道时 Python 按 locale 码页编码, 本机 cp936 能编码中文所以绿,\n  cp1252 编不了 ⇒ `UnicodeEncodeError: 'charmap' codec can't encode characters` ⇒ 子进程退出码 1。\n  红的是**宿主码页依赖**, 不是被测语义; **别**把 `returncode == 0` 放宽成 `!= 0` 或吞掉错误来\"修\"。"
 fix: "子进程显式 UTF-8 stdio —— `env={**os.environ, \"PYTHONIOENCODING\": \"utf-8\"}`; 捕获端同编码\n  `encoding=\"utf-8\"` 替代 `text=True`(让 locale 猜)。`PYTHONIOENCODING` 只影响 stdio, 不会像\n  `PYTHONUTF8=1` 那样改子进程 `open()` 的默认编码; 与 [../ops/console-encoding.md] 的\"子进程收输出\n  显式编码\"同口径, 方向是**测试自产输出**。断言顺序把「被拒信号」(BUSY + 持有者 PID) 放到退出码之前:\n  只看退出码分不清「编码/导入崩溃」与「锁正常拒绝」。"

@@ -21,7 +21,7 @@ triggers:
   - "直到响应落袋\n  (实测: docH 18582→800(恰视口高)→1141"
   - 每轮搜索两次跳)。
 tags:
-  - tbd
+  - webui
 trigger: "`filteredTorrents`/`filteredGroups` 命中门 `if (q && !hits.has(r.hash)) continue`; 渐进输入\n  (\"G\"→\"GR\")时上一词已落袋、命中集非空, 契约成立; 但**首词**(或 clearSearch/resetSearch 后)没有\n  \"上一查询\", searchHits 是空集 —— 用户看到的输入前列表在防抖武装那一刻起整体消失, 直到响应落袋\n  (实测: docH 18582→800(恰视口高)→1141, 每轮搜索两次跳)。"
 diagnose: "「空命中集」有三种来源: ①待响应未落袋(该显示输入前列表) ②服务端真判 0 命中(该显示\n  空态) ③构建中轮间(building 自动重查窗口, 既有行为)。凡\"命中集为空就过滤\"的派生, 先问空集\n  属于哪一种 —— 与 qb_traffic 「有无落袋结果」判据(2026-10-05)同型: 判据的取值域要穷举。"
 fix: "`searchPending` 状态(view.js: onSearchInput 武装防抖即置位 / doSearch 直达入口补武装 /\n  resetSearch 清除 / 落袋且过代际守卫后清除)+ `_searchGateActive(q)` 单点(filters.js): 待响应且\n  命中集未落袋 → 命中门不生效, 显示输入前列表(命中集非空仍按旧集过滤, 渐进输入不跳)。\n  **单点纪律**: 任何新的搜索命中消费视图必须走 `_searchGateActive`, 绕开单点现写命中门 = 复发。"

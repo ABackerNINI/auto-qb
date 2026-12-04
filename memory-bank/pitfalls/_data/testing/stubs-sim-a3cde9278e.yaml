@@ -7,6 +7,9 @@ triggers:
   - a3cde9278e
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 写仿真配置。
 diagnose: "规则块必须落在 `config:` **之内**且键名**以 `_rules` 结尾**\n  (顶层 `xxx_rules:` 是旧格式, 照抄会报\"根节点: 未知键\"); 规则内**没有** `log_level` 键。"
 fix: 配置校验是 **fail-fast 且聚合报错**的, 一次列全。

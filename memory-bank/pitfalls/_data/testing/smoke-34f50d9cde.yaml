@@ -7,6 +7,13 @@ triggers:
   - 骨架在但某块空
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: 页面白屏 / 某区域空。
 diagnose: "`#app` 带 `v-cloak`, Vue 不 mount 就永远隐藏, 只剩背景;\n  骨架在但某块区域空 = 模板表达式错误, **只能真机看页面**。"
 fix: "定位**无需 node** —— 起静态服务 + 在 `page.addInitScript` 里挂\n  `window.addEventListener('error', ...)` 拿 `filename:lineno`。\n  静态扫描守阵见 `test_frontend_static_bundle_health`。"

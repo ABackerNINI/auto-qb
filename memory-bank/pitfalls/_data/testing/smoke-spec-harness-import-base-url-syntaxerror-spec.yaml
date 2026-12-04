@@ -7,6 +7,13 @@ triggers:
   - harness
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: "跑全量 e2e(`commands run dev.e2e`)在**收集阶段**就崩(一条用例都没跑), 报\n  `SyntaxError: The requested module './harness.mjs' does not provide an export named 'BASE_URL'`。"
 diagnose: "2026-11-03 实证 —— 端口改 0 的机械替换(47a61c7c, 41 个 spec)只覆盖**当时存量**,\n  之后新增的 `tests/e2e/search-uncovered-no-duplicate.spec.mjs`(2a3e22db)照旧\n  `import { BASE_URL } from './harness.mjs'`, 而 `harness.mjs` 早已只导出 `baseUrl()` 函数。\n  ESM 具名导出缺失在**链接期**抛错, 与平台 / 浏览器无关 —— 本机跑同一命令同样必红;\n  本地\"绿\"只是因为没跑全量收集(未执行 `--list`), CI 一收集就现形。"
 fix: "spec 一律 `import { baseUrl }` 并在**使用点**调用(`${baseUrl()}/...`) —— 端口要等\n  webServer.wait 注入 `UI_HARNESS_PORT` 后才可读, 模块级常量恒 undefined。新增 spec 先跑\n  `commands run dev.e2e -- --list` 收口。守阵: `tests/unit/test_port_zero_guards.py::test_e2e_modules_use_lazy_base_url`\n  扫 `tests/e2e/` 全部 `.mjs`(`BASE_URL` 零命中) —— 原守阵只查 harness.mjs 的**定义侧**, 拦不住调用方回潮。"

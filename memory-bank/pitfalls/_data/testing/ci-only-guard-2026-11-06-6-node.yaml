@@ -7,6 +7,9 @@ triggers:
   - 变体
 tags:
   - windows
+  - encoding
+  - flaky
+  - ci
 trigger: "`tests/` 里 `subprocess.run([node, ...], capture_output=True, text=True)` 收 JS 探针输出;\n  中文开发机 (cp936 + `PYTHONUTF8=1`) 绿, GitHub `windows-latest` (cp1252) 一次红 6 条。"
 diagnose: "与上面 ④ **方向相反** —— ④ 是子进程往外 `print` 中文 `UnicodeEncodeError`,\n  本变体是父进程按 locale 解 UTF-8 字节 `UnicodeDecodeError: 'charmap' codec can't decode byte`\n  (警告落在 `subprocess._readerthread`); 症状是 `proc.stdout is None` → `json.loads` 报 `NoneType`、\n  `.strip()` 报 `AttributeError`, 以及严格解码打死读线程后的 `TimeoutExpired`。**别**当成 JS 死循环去调超时。"
 fix: "收端 `encoding=\"utf-8\", errors=\"replace\"` 两项都写(口径单点见 [../ops/console-encoding.md]\n  「反向」节, 本变体的 `复发 +1` 记在那条); node 电池超时统一 60s。"

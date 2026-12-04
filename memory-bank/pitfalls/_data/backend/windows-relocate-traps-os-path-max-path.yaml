@@ -7,6 +7,7 @@ triggers:
   - os.path
 tags:
   - windows
+  - long-path
 trigger: 功能本身就是为了「285 字符长路径」而存在，但校验/收尾环节用 `os.path.isfile` / `os.path.getsize` 裸调用（Windows 上 >259 字符 OSError）。
 diagnose: 短路径组收尾正常（journal → removed），长路径组卡在 `failed(reason=verify_mismatch)` 或 `armed`；错误只在「目标侧路径 >260 字符」时出现。
 fix: 一律走 `file_access.get_file_access()`（`exists`/`getsize` 内部加 `\\?\` 前缀）或 `utils.add_long_path_prefix_for_win`；`os.walk` 同样要用前缀根，否则子目录静默不被遍历（写基线/比对脚本时也会踩）。

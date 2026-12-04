@@ -7,6 +7,9 @@ triggers:
   - stubs
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 想测"动作成功但确认不到"。
 diagnose: '`FakeClient.torrents_add` **无条件登记种子** ⇒ 靠"不预置"造不出该场景。'
 fix: 必须在**替身动作之后**动手脚(子类化 + `super()` 后 `pop`)。

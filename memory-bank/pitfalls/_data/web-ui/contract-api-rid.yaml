@@ -6,7 +6,8 @@ triggers:
   - 门控下"下轮以服务端为准"是不成立的
   - contract
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: 写乐观 UI 的兜底。
 diagnose: "`updated === false` 时前端**不回传数组也不整表替换**, 行对象保持原引用 ⇒\n  任何\"我不再写它了\"的写法都会把值**永久留在行上**。"
 fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

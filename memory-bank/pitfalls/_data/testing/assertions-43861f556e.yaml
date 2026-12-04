@@ -7,6 +7,11 @@ triggers:
   - 延迟型缺陷本地永远测不出来
 tags:
   - pytest
+  - css
+  - negative-control
+  - red-verify
+  - flaky
+  - timing
 trigger: 写"某段代码必须在某次 IO 之前/之后发生"的断言。
 diagnose: 桩瞬时 ⇒ 顺序永远成立。
 fix: "断言必须**人为造慢**才有意义(`page.route` 注入 800ms, 再断言点击 → `.is-pending` < 400ms)。\n  两坑: Playwright 新版路由谓词收到的是 **URL 对象**(先 `String(u)`);\n  点击时刻取**菜单项的 click 事件**(捕获阶段)—— `h.click()` 含鼠标开销, 实测**虚高 ~250ms**。"

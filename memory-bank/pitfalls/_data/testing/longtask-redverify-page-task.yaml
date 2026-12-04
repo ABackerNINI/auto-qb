@@ -8,6 +8,7 @@ triggers:
   - 预算断言
 tags:
   - pytest
+  - red-verify
 trigger: longtask 量具的红验注入必须走页面任务队列
 diagnose: longtask 量具的红验注入必须走页面任务队列
 fix: "红验注入一律写成页面自调度形态 —— `await page.evaluate(() => setTimeout(() => {\n  const t0 = performance.now(); while (performance.now() - t0 < MS); }, 30))`, MS 取量具阈值上方\n  (证必红)或取已知噪声值如 63(证容忍, 复刻假红条件); 注入后观察窗必须覆盖定时器触发点\n  (30ms 延迟 < 500/800ms 窗)。别用 evaluate 直跑忙等判\"新口径放行\" —— 它什么都没注入。"

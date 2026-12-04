@@ -6,7 +6,11 @@ triggers:
   - 已入库但模板从未切换"的两不管缺口
   - template-render-css-3
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: 迁移 / 重放模板提交时。
 diagnose: 静态 class 覆盖检查必须**双向**做 —— "模板用到但 CSS 未定义"**与**"CSS 定义了但模板从不使用"。
 fix: '详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

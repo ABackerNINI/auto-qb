@@ -6,7 +6,7 @@ triggers:
   - 强制汇报的"成功"回执是
   - tracker
 tags:
-  - tbd
+  - css
 trigger: 改 reannounce 的回执判定 / 写它的测试。
 diagnose: "判据 = `status==3`(updating) / `next_announce` 比 baseline 提前 >60 / status 非 2 变 2,\n  `REANNOUNCE_CONFIRM_TIMEOUT=30s` 超时判失败。\n  前提是**替身 trackers 带 `status` / `next_announce`** —— FakeClient 默认只返回 url ⇒ **永远无结论**。"
 fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)

@@ -7,6 +7,12 @@ triggers:
   - python
 tags:
   - windows
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - encoding
 trigger: 在工具 shell(PowerShell)里写 `python -c "print(f"{x}")"` 这类内层双引号代码。
 diagnose: Python 报 SyntaxError 且源码片段里引号消失(如 `rsrc/auto_qb/...` —— `r"..."` 的引号没了), 或**静默无输出退出 0**。
 fix: "单行短代码改用**读文件/写临时文件**绕开(或单引号包外层 + 内层全用双引号且不再嵌套);\n  更稳的做法是把探查脚本写到 `.openclaw/tmp/` 下再 `python <file>`; 多行逻辑禁止硬塞 `python -c`。"

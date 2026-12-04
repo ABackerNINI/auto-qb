@@ -7,6 +7,13 @@ triggers:
   - timeout
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: "`commands run dev.e2e` 报 `[FAIL] dev.e2e 超时(1200s) —— 卡住的全量 playwright 运行`\n  (用例没跑完、也没失败清单), 或 GitHub Playwright job 在 20 分钟处被 canceled。"
 diagnose: "2026-11-03 实证 —— 套件涨到 440 例后全量实测 21.9m(本机 CI=true 会 retry 1 次), 旧\n  `dev.e2e` 预算 1200s 与 CI job `timeout-minutes: 20` 双双不够; 这不是用例挂起, 是预算顶满(看\n  `--list` 能秒过、小范围能跑绿即可区分)。"
 fix: "两处预算**同轮按 ≈2× 实测抬高并保持单点** —— `.commands/dev/config.toml` 的 `timeout`\n  字段是引擎唯一读源(别在引擎/脚本里再写一个数字); 抬完用引擎加载器核对解析值\n  (`_config.load_tree().tasks['dev.e2e'].timeout`) + 跑一次 `commands run dev.e2e -- --list` 证 task 可启动。\n  套件再涨就该拆轮/与 CI 分工, 别再靠调数字顶。"

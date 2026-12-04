@@ -7,6 +7,9 @@ triggers:
   - 替身"恒走默认分支"=
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 给「站点接入后才生效」的前端展示排障, 或给 FakeTorrent 加新消费链路。
 diagnose: "`FakeTorrent.hr_judgement()` **恒 None**(替身没接判定桥)⇒ 浏览器冒烟从头到尾只渲染过\n  `judged=None` 的回落形态, safety_display 的**站点命中分支**(site_*/policy/unverified 的\n  hr_safety_src token、详情抽屉站点侧值行)在前端**从未被真渲染过**。2026-09-25 生产首爆:\n  BTSchool 接入后 `hrDurTitle -> hrSiteLine` 每行必走站点分支, 里面裸调用 `fmtDuration`\n  ReferenceError ⇒ 整树白屏(见 ../web-ui/vue-reactivity.md)—— 而冒烟 96 项全绿。"
 fix: "`scripts/ui_harness.py --hr-site` 注入**真实 HrJudgement** 轮转全分支(含 judged=None 回落),\n  站点接入形态的改动必须在 `--hr-site` 桩上跑冒烟; 新替身方法恒返回默认值时, 要自问\n  \"真对象的非默认形态有没有对应的注入开关\"。"

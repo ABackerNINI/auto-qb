@@ -6,7 +6,11 @@ triggers:
   - Cache
   - Control
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: 升级前端后"界面改了但没变"。
 diagnose: '`StaticFiles` **只给 ETag** ⇒ 浏览器启发式缓存旧前端, 并**误导排查**。'
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

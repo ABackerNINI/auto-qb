@@ -12,7 +12,7 @@ triggers:
   - 清 cap 债务按固定动作外迁 `pitfalls/**` 的 `###` 条目 —— 正文搬进 `attachments/`
   - 主文件保留原标题 + 一行「已外迁 → ...」指针。
 tags:
-  - tbd
+  - documentation
 trigger: 清 cap 债务按固定动作外迁 `pitfalls/**` 的 `###` 条目 —— 正文搬进 `attachments/`，主文件保留原标题 + 一行「已外迁 → ...」指针。
 diagnose: '`commands run test.full` 报 `test_kb_pitfall_entries_have_required_fields` 红，错误形如 `条目「<原标题>」缺字段: 触发 / 判别 / 处置`；`kb.check` 与 `doc.caps -- --strict` 都不报这条，只有 pytest 守阵能抓。2026-11-28 实测：`tmpdir.md` 外迁「测试基线的临时目录与覆盖率文件必须落在仓库外…」后留空标题即中招。'
 fix: '主文件连 `###` 标题一起删，只留 `> 已外迁: <摘要> → [attachments/<文件>.md](attachments/<文件>.md)(YY-MM-DD cap 清零)` 一行；标题与正文原样留在附件（附件头部三行元数据照填）。`##` 级小节不进条目扫描面，保留标题 + 指针合法（`ops/console-encoding.md` 多处既有先例）。'

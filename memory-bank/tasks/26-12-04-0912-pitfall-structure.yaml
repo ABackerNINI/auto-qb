@@ -25,9 +25,9 @@ steps:
   evidence: 'kb.find 落地: pitfall_find.py + commands add 注册; 10 条真实现象句逐条命中正确 id(git2/web-ui2/backend2/testing1/ops1/kb1/docs1), 2 字词卡片/空隙 + ASCII 错拼 tmpdri 命中, 错类 git/psutil 回退全库并打印提示; 单命中打印全文/多命中只给列表不返回正文; 空结果追加 _misses.jsonl(词/类/UTC+8); 四过滤断言 --classes 七类合计 846 / --tag / --guard none / --recur-min 1 边界(0 不进 1 进); 17 条 pytest 全绿, sidefx 越界 0'
   updated: 2026-12-04 13:39
 - id: tags
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: 定稿闭集词表 53 tag(去 tbd; axis 现象23/工具13/栈9/平台8); 1833 撞词组全决策(提tag151/保留+具体化1663/丢弃19); 846 条 tags 重分配; audit untagged=0 orphan=0 撞词=0 词表外=0; 新增 pitfall_tags.py/test_kb_pit_tags.py(7例)/报告 26-12-04-1424; test.one 13绿 test.ascii 0新增 kb.find 检索回归已排除
+  updated: 2026-12-04 14:30
 - id: migrate
   state: open
   evidence: ''
@@ -104,5 +104,15 @@ events:
   step: ''
   from: ''
   to: 'find 步落地: kb.find 单跳检索命令 + pitfall_find.py(内部 API/CLI) + 11 条 pytest; 10 条真实现象句全命中正确条目覆盖 7 类, 查空回退全库与 _misses.jsonl 落盘, 四类过滤断言齐; 未 commit 未跑 test.full 未改 U4 索引/846 条 YAML/计划 HTML'
+- time: 2026-12-04 14:30
+  command: kb.step
+  step: tags
+  from: open
+  to: done
+- time: 2026-12-04 14:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'tags 步落地: 闭集词表 53 tag + 1833 组撞词决策表 + 846 条 tags 重分配, 三指标归零; 未删 md/未改引用/未改计划 HTML/未 commit'
 hold: ''
-checksum: 212fdf1baf999feadf2c4f639a0daa20fb6e77066d27268890f935242b63c79f
+checksum: 9fee6d87c620371cf3b513587d71c4600e7935b2865697dde17223a1aeef6daf

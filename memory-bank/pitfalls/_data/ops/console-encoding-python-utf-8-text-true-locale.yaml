@@ -36,6 +36,8 @@ triggers:
   - outputLimit
 tags:
   - windows
+  - encoding
+  - powershell
 trigger: "在测试或工具里 `subprocess.run([\"node\", ...], capture_output=True, text=True)`(2026-09-24 实测:\n  `tests/test_extension_proxy_*.py` 用 node 跑 JS 归一化用例, 期望值里含中文报错)。"
 diagnose: "抛的是 `UnicodeDecodeError: 'gbk' codec can't decode byte 0xaf ...`(不是 mojibake), 而且**抛出点很怪** ——\n  堆栈落在 `subprocess._readerthread` 的后台线程里, 以 `PytestUnhandledThreadExceptionWarning` 的形式出现;\n  不看警告就会误以为是“断言写错”。"
 fix: "子进程收输出一律**显式指定** `encoding=\"utf-8\"` **且** `errors=\"replace\"`(两项都必填, 不是可选项);\n  两边工具都写 UTF-8 时, 写死比“让 locale 猜”安全。\n  与上一条合起来的口径: **要么收字节自己走兑底链解, 要么显式声明 UTF-8 —— 永远不要依赖 locale。**"

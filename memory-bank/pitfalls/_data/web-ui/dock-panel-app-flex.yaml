@@ -7,6 +7,8 @@ triggers:
   - 见 activeContext 26-10-04-0405)。
 tags:
   - linux
+  - polling
+  - sticky
 trigger: "2026-10-04 把 qB 口径流量图三挂点并入底部抽屉, `.drawer-dock` 自 `tpl/torrents.html`\n  上提到 app 级分片 `tpl/dock.html`(面板要任意页可开, 见 activeContext 26-10-04-0405)。"
 diagnose: "落点原先在 `.layout` / `.ce-page` 内部, 面板宽度靠**父容器的水平内边距**收边(两页都是 12px);\n  上提到 `#app` 直下后父容器没了 ⇒ 面板变全宽贴边。sticky 吸底本身不受影响(仍以文档滚动容器为准),\n  但 `.torrents-dock > .drawer-dock { flex: 0 0 auto }` 这类\"面板是父容器 flex 子项\"的规则**静默失效**\n  (不再有匹配节点), 留着就是骗后来人。"
 fix: "`.drawer-dock` 自己补 `padding: 0 12px`(三皮肤成对改, 值与原父容器内边距对齐);\n  删掉随落点一起失效的父容器子项规则; 落点分片只放一个 `.drawer-dock`(boot.js `findSlot` 只认**第一个**\n  匹配 —— 摆两个等于第二个永远空着)。面板可见性改由 `drawer.js::drawerVisible` 按形态把守, 替代原先\n  \"DOM 随视图 v-if 出入\"的隐式门。"

@@ -6,7 +6,7 @@ triggers:
   - 图标一律走
   - index.html
 tags:
-  - tbd
+  - blank-screen
 trigger: 加图标。
 diagnose: 约定是 `<use href="#i-*">`, **无外部图标库 / 网络依赖**。
 fix: 新增图标只在 sprite 加一个 `<symbol>`; 各 symbol 的 viewBox **可以不同**(按 symbol 自身映射, 使用处不必改)。

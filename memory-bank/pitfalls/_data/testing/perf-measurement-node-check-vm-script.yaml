@@ -7,6 +7,8 @@ triggers:
   - 想合并成一个进程。
 tags:
   - pytest
+  - sandbox
+  - performance
 trigger: 前端静态守阵逐文件起 `node --check` 太慢(20 个文件 = 20 次进程, 7.4s), 想合并成一个进程。
 diagnose: "裸 `new vm.Script(src)` **不等价** —— 它按**经典脚本**解析, 而 `node --check` 按\n  **CommonJS 包装**解析。同一批样本里只有边界项不同: 顶层 `return 1;` 上\n  `node --check` 判 **OK**、裸 `vm.Script` 判 **SYNTAX_ERROR** ⇒ 直接替换会给合法文件报**假红**。"
 fix: "必须 `new vm.Script(Module.wrap(src))`(`require('module').wrap`)——\n  实测 6 个故障样本 + 1 正常 + 1 顶层 `return` 边界共 **8/8 判定与 `node --check` 一致**, 且耗时 7.4s → 0.38s。\n  落地位置: `tests/test_web_*.py` 的 `_NODE_SYNTAX_CHECK`(经 `node -e` 传入, 不落盘)。"

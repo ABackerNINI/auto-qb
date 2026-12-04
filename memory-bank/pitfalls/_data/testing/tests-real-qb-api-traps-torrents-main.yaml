@@ -7,6 +7,9 @@ triggers:
   - main
 tags:
   - pytest
+  - test-double
+  - drift
+  - false-signal
 trigger: 手拼 `/torrents/main` 想拉全库种子列表。
 diagnose: 404 —— 该端点在 qB 5.2.3 不存在。
 fix: 全库种子列表用 `/torrents/info`。

@@ -6,7 +6,8 @@ triggers:
   - 且它兼任染色分母。
   - '"某列'
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: 某列恒显示 `—`, 且它兼任染色分母。
 diagnose: "实测过一次\"恒 undefined ⇒ 显示恒为 — 且兼任染色分母 ⇒ **色阶从未生效**\";\n  全局限速的正确字段是 `server_state` 的 `dl_rate_limit` / `up_rate_limit`\n  (`dl_limit` / `up_limit` 是**单种子级**字段)。\n  **全仓 grep 该键名命中 0 处 = 后端根本没这个键。**"
 fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

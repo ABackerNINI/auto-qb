@@ -27,7 +27,11 @@ triggers:
   - next_announce
   - 时间基准
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: "改 drawer.js 列表 fetcher(trackers/files/peers)或任何被详情面板变体\n  (dt01~dt12)消费的响应式状态(2026-10-07 实测: 用户页空列表停\"正在加载…\"好几秒才翻到\n  空态)。"
 diagnose: "变体不是 Vue 组件 —— **只在收到 `_dtNotify` 时重渲染**(`_dtSync` 挂载时\n  渲染一发, 之后全靠通知)。fetcher 原写法把 `_dtNotify` 放 try 块(数据落袋处), 而\n  `xxLoading = false` 在 finally —— 通知那一刻 loading 还挂着, 空列表变体渲染出\"正在\n  加载…\", 随后 loading 清掉但**没有通知** ⇒ 停在旧态, 要等下一拍 5s 轮询的下一发通知才\n  翻到空态。经典包裹层走 Vue 响应式无此窗口, 所以只在变体皮肤下复现; 后端接口毫秒级,\n  与网络无关。非空列表同样中招的场景: 状态只翻转、数据不变的分支(错误清 toast 后的\n  loading 复位)。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

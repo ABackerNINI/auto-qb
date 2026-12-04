@@ -7,6 +7,9 @@ triggers:
   - 5e46655d35
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 写主判据。
 diagnose: 样本为空时主判据会**静默通过**。
 fix: "加一条 `*_seeded`(`>= 1`)确认样本真的存在;\n  固化阈值时场景候选集要**分级**(稳态池只喂漂移阈值; 灌入期 / 带 WEB 负载记 BASELINE 不判红),\n  且阈值**不要硬编码在调用处**(否则固化值永远用不上)。"

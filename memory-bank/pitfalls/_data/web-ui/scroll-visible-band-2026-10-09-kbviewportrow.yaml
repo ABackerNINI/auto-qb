@@ -6,7 +6,7 @@ triggers:
   - 可见性判定的坐标系混用
   - '2026'
 tags:
-  - tbd
+  - webui
 trigger: 无光标回落(点过别的视图/行后按 ↑↓)在**滚动后**跳到极值行(↓ 回顶, ↑ 落底); 或任何拿几何矩形与"可见带"比较的写法 —— 先问一句"这两边是同一套坐标吗"。上两条收的是**边界值**与**一屏量**, 这条收的是**坐标系**。
 diagnose: '症状是**只在滚动后出现, 且退化成跳极值行**(不是"差几行", 是"瞬移到列表顶/底")。真机一眼看出(桩 300 种子, 1440x900, 追剧页展开一剧一集 = 39 行非窗口化视图): 滚到 `scrollY=1500` 后按 ↓, 期望落屏内首行(idx 6)实落 **row 0 且 scrollY 跳回 8**; 按 ↑ 期望落屏内末行(idx 10)实落**最末行(scrollY 冲到 2203)**。根因 = `_kbViewportRow` 渲染行扫描里 `vTop/vBot = window.scrollY + _kbViewTop() + 4`(**文档坐标**)直接与 `rect.bottom/rect.top`(**视口坐标**, `getBoundingClientRect`)**同框比较** —— 只在 `scrollY=0` 时两者相等; 一旦滚过一屏, 所有渲染行都满足 `rect.bottom <= vTop`, 全被判"出视口", `first/last` 恒为 -1 ⇒ 兜底 `delta > 0 ? 0 : rows.length - 1`(跳极值行)。'
 fix: 两套坐标各归各的, 单点仍只出**视口坐标**、由消费方按需换算 —— 这正是 `_kbViewTop()` 注释早就写明的口径(「返回视口坐标, 消费方自行加 `window.scrollY`」), 旧码只是没照做。`vTop/vBot` 去 `scrollY`(渲染行 rect 直接比, 余量落成 `vTopM = vTop + 4` / `vBotM = vBot - 4`); 新增 `sy = window.scrollY`, **只**在窗口化前缀和那支(它的 y 是文档坐标)比较时加回。前缀和分支行为与旧码逐字等价, 只修渲染行分支。

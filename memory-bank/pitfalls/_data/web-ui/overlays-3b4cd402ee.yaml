@@ -6,7 +6,7 @@ triggers:
   - 浮层"点了没反应"首先查定位祖先
   - overlays
 tags:
-  - tbd
+  - css
 trigger: 浮层点了没反应 / 面板看不见。
 diagnose: "`.pop-menu` 是 `position:absolute` + `top: calc(100% + 4px)`, 容器**必须**有 `position: relative`,\n  否则最近定位祖先变成 `.modal-mask`(`inset:0`)⇒ 面板被渲染到**视口外**。\n  **同类坑已出现两次。**"
 fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)

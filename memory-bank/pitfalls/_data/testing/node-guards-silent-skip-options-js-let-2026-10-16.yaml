@@ -11,6 +11,7 @@ triggers:
   - 脚本内部解析到的仍是自己那份词法绑定)。
 tags:
   - pytest
+  - false-signal
 trigger: "计划 26-10-15-2357 S3/S4 实施期写临时探针(未入库, 落 `/tmp/probe_s3.js`)真跑 `options.js` 验\n  「疑似失效标记 / 顶部总览」时, 最自然的写法 `sandbox.instancesState = [...]` / `sandbox.instanceHealthState = {...}`\n  **读到的仍是空** —— `vm.createContext` 里只有顶层 `function` / `var` 会成为沙箱全局对象的属性; `let` /\n  `const` / `class` 是**词法绑定**, 既不在 `sandbox` 上、也无法从外部赋值(赋值只是给全局对象挂了个同名\n  属性, 脚本内部解析到的仍是自己那份词法绑定)。"
 diagnose: "症状 = 「喂了数据但被测函数读到初始值」, **且不报错** —— 与「函数真有 bug」长得一模一样(假红);\n  反过来, 若断言只查「不崩」就变成假绿。options.js 的 `instancesState` / `instanceHealthState` / `logAll`\n  全是这类状态, 后台 `background.js` 的 `healthBuf` 同款。"
 fix: "驱动内部状态**走被测代码自己的入口** —— 把 `chrome.storage.local.get` 桩喂上数据后调\n  `refreshConnFromStorage()`(本轮回填路径), 不要直接给沙箱对象赋状态名; 只有 `function` 声明\n  (`connStateOf` / `renderConnOverview` / `probeMainInstance` / `discoverNow` 等)能直接 `sandbox.<fn>()` 调。\n  另: options.js 顶层就注册事件与读 DOM, 沙箱必须给 `document.getElementById` 桩(返回可复用元素对象,\n  带 `value/textContent/innerHTML/classList/open/addEventListener`), 否则加载即抛。"

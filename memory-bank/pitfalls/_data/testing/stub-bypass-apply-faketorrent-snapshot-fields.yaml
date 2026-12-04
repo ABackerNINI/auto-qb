@@ -7,6 +7,8 @@ triggers:
   - 桩替身的快照字段集与真记录不同源
 tags:
   - pytest
+  - config
+  - test-double
 trigger: "桩里想模拟「活跃传输种子每拍速度变化」, 给 `FakeTorrent.apply_delta` 喂\n  `dlspeed` / `upspeed` / `eta` / `num_seeds` 等 patch(真 `TorrentRecord` 的合法快照字段)。"
 diagnose: "`FakeTorrent._SNAPSHOT_FIELDS`(tests/unit/helpers.py 手写元组)只含 name/save_path/\n  state/size/tags/category/downloaded/uploaded/seeding_time/ratio/progress 等十几个字段,\n  **不含 dlspeed/upspeed/eta/num_seeds/num_leechs/tracker 等**; apply_delta 对不在集内字段\n  **静默跳过**(返回空 frozenset) ⇒ rounds 前进而 delta_fields 恒空 ⇒ keyed 判定失败 →\n  unkeyed → 恒 full, 且无任何报错。"
 fix: "桩里模拟变化只用**在集字段**(state / uploaded / downloaded / ratio / progress /\n  seeding_time / tags / category 等); 或把替身字段集与真 `compat._SNAPSHOT_FIELDS` 对齐\n  (那是另一个独立改动, 需评估波及面)。给真记录加快照字段时, 记得检查替身元组是否同步\n  (同「替身漂移」家族, 见 stubs-sim.md)。"

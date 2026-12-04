@@ -35,7 +35,7 @@ triggers:
   - fetch
   - credentials include
 tags:
-  - tbd
+  - windows
 trigger: 浏览器扩展 ↔ 本地端点
 diagnose: 浏览器扩展 ↔ 本地端点
 fix: '见原文「浏览器扩展 ↔ 本地端点」节: 该档未写独立处置字段，待 migrate 步拆解。'

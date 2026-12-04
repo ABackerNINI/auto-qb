@@ -9,7 +9,6 @@ triggers:
   - qb-chart-host
   - uPlot 交互面
   - 纵轴槽
-  - 84px
   - 桶 index 转 px
   - 两点标定
   - e2e 点画布

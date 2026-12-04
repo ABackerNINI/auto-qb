@@ -16,7 +16,7 @@ triggers:
   - 用 focusout(或 cancel 事件不可用的老内核)兜底「用户取消选择」路径时
   - 用 `!inp.files` 判「没选文件」。
 tags:
-  - tbd
+  - webui
 trigger: 动态建 `<input type="file">` 收文件, 用 focusout(或 cancel 事件不可用的老内核)兜底「用户取消选择」路径时, 用 `!inp.files` 判「没选文件」。
 diagnose: 用户取消选择后 Promise 悬挂不 resolve、input 节点泄漏留在 body 上 —— 因为取消时 `inp.files` 是**空的 FileList 对象**(恒 truthy), `!inp.files` 永远不成立。
 fix: '判空查 `.length`: `if (!settled && (!inp.files || !inp.files.length)) settle(null)`; 同理取文件用 `inp.files && inp.files[0] ? inp.files[0] : null`。Chromium 113+ 优先挂 `cancel` 事件, focusout + 延迟查 length 只作老内核兜底。'

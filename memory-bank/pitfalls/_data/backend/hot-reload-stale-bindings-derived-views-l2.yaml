@@ -7,6 +7,7 @@ triggers:
   - 重启才恢复」(issue 26-10-01-2147)。
 tags:
   - config
+  - webui
 trigger: "给 L2 结构重建(`RulesModule.rebuild_runtime`)加新的种子级任务创建面(内置任务/interval\n  规则任务), 或排查「热重载后存量种子的维护/规则任务消失、重启才恢复」(issue 26-10-01-2147)。"
 diagnose: "顺着任务的唯一创建触发源走到 L2 重建轮 —— `rebuild_runtime` 换新 `TaskQueue()` 后只有\n  **全局任务**(delete_tags* / speed_limit_curve, `queue_rebuilt` 相位 + `has_named` 幂等重入队)有人管,\n  **种子级任务**(内置 maintenance + interval 规则)的唯一创建点 `_create_torrent_tasks` 挂在\n  `torrents_added` 相位上, 而 `store.reset_runtime()` 保留记录(conf=None)⇒ 下轮全量 `_apply` 对存量\n  记录不走 added 分支 ⇒ 全量轮重匹配兑现后绑定补上了、任务面没人管。旁证: `reset_runtime` 登记的\n  `external_tag_changes`(on_change 模式「首轮全量收敛」的输入)唯一消费方是 `handle_maintenance`,\n  任务不存在则无人消费。"
 fix: "种子级任务创建入口**幂等化**(队列查重 `TaskQueue.has_task(kind, name, hash)`, 以「内置\n  maintenance 任务在队」为任务面整面判据) + rules 模块订阅 `full_round`(装配序在 TrackerModule 之后,\n  emit 契约: 前序订阅者异常即中断本相位)为 conf 已就位的存量记录补建; conf 仍 None(未匹配站点)留待\n  下一全量轮。补建任务 `immediate`(next_run=now)下一 tick 兑现一次维护 —— 消费 `external_tag_changes`\n  的语义与 added 管线的 force_tags 等价, 不阻塞 full_round 相位。**不要**在 `queue_rebuilt` 相位补建\n  (conf 未就位, `_rules_for_torrent` 对 conf=None 刻意早崩溃); **不要**同步直调\n  `handle_maintenance(force_tags)`(逐种子 qB API 批量阻塞相位)。"

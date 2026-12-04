@@ -15,13 +15,10 @@ triggers:
   - 多选失败
   - site-chip
   - 点击落点
-  - 落点验证 5 拍未过
-  - 最后拦截者 (null)
   - elementFromPoint
   - scrollIntoView
   - 行高于视口
   - sticky-head 拦截面
-  - 3000 种子
   - 规模轮
   - 用例超时
   - 冒烟整体执行
@@ -34,6 +31,13 @@ triggers:
   - 皮肤差异
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: '`Cannot find module ''playwright''`, 或版本不匹配报 `Executable doesn''t exist`(2026-09-25 实测)。'
 diagnose: "按优先级找包 —— ①**仓库内** `node_modules/playwright-core`(`require` 从 `scripts/` 向上解析先命中);\n  ②没有 `node_modules` 的 clone(`node_modules/` **已 gitignore**, 不会跟着 clone 走)⇒ `NODE_PATH` 指仓库外一份;\n  ③npx 缓存 `%LOCALAPPDATA%\\npm-cache\\_npx\\<hash>\\node_modules`(可能已空)。"
 fix: 详细装法、`npm i --no-save` 补救与新 clone 报错错位的现场见 [attachments/smoke-playwright-install.md](attachments/smoke-playwright-install.md)。

@@ -6,7 +6,7 @@ triggers:
   - <use>
   - 图标想做双色
 tags:
-  - tbd
+  - blank-screen
 trigger: 想按状态改 `<use>` 内部 path 的颜色(2026-09-20 实测)。
 diagnose: "图标是 sprite `<symbol>` + `<use href=\"#i-*\">`, `.ico-today .down { stroke: ... }` 这类选择器\n  对 use 内部的 path **无效**; 能继承进去的**只有 CSS 自定义属性**。"
 fix: "双色只能写成 symbol 内 path 的**内联** `style=\"stroke: var(--token)\"`, 靠 `var()` 在影子树里解析\n  (令牌定义在 `:root` / 主题上)。同理, 想按状态改图标局部颜色, **别指望加 class**。"

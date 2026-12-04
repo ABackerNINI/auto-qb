@@ -34,6 +34,15 @@ triggers:
   - 拒绝访问
 tags:
   - windows
+  - line-ending
+  - python-stdlib
+  - access-denied
+  - port-conflict
+  - atomic-write
+  - python
+  - long-path
+  - git-bash
+  - shell
 trigger: "用 stdlib `http.server.HTTPServer` / `socketserver` 起监听, 并希望「端口被占就报错」\n  (`src/auto_qb/hr/server.py` 的本地取数端点就是这样, 2026-09-24 M2 实测)。"
 diagnose: "`HTTPServer.allow_reuse_address = 1`(类属性默认值); 它在 Windows 上映射成 `SO_REUSEADDR`,\n  而 Windows 的语义与 POSIX **不同** —— 它允许**第二个进程抢绑已经在监听的同一端口**(不是只绕过 TIME_WAIT)。\n  于是「同机第二个实例配了同一个 port ⇒ 启动即 fail-fast」这条守卫会**静默失效**: 两个进程都“启动成功”,\n  请求随机落到其中一个(实测表现为“扩展拉不到清单/时好时坏”)。"
 fix: "子类里 `allow_reuse_address = False`(**不要**靠 `SO_EXCLUSIVEADDRUSE` 自己折腾)。\n  Windows 上关掉它不会引来 TIME_WAIT 重绑难题 —— 监听端被 TIME_WAIT 阻住的场景实际上不出现在 Windows;\n  为了让重绑更干净, 响应带 `Connection: close`(每请求关连接)即可。"

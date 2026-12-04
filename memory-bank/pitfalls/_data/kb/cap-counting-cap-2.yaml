@@ -10,7 +10,7 @@ triggers:
   - 000 —— 判据不变
   - 数字别照抄)。
 tags:
-  - tbd
+  - documentation
 trigger: "往一个已有文件(pitfalls / 主题文档)追加一段。2026-09-24 实测: 给\n  [testing/tmpdir.md](../testing/tmpdir.md) 补一条新坑, 写完才跑守卫, 报 `6,060 > 6,000 字符 (角色 pitfall)`\n  (当时 pitfall 档 6,000; 现行 8,000 —— 判据不变, 数字别照抄)。"
 diagnose: cap 只看**文件总量**, 不区分"是谁写的那段" —— 老内容占满时, 新坑写得再对也进不去。
 fix: "①追加前先量余量(`len(path.read_bytes().decode(\"utf-8\"))` 与角色 cap 之差);\n  ②余量不够时**先压自己那段**, 别去删别人的判据(那些正是这个文件的价值);\n  ③写完立刻跑 `commands run kb.check`(含 cap 校验), 别留到全量测试才发现。"

@@ -7,6 +7,11 @@ triggers:
   - 必须在
 tags:
   - pytest
+  - css
+  - negative-control
+  - red-verify
+  - flaky
+  - timing
 trigger: 写顺序型断言(2026-09-22 issue 26-09-21-1347)。
 diagnose: "跳检要求\".torrent 备份先于 `torrents_delete` 落盘\", 若只断言最终结果\n  (跳检成功 + 事后备份已清理), 那么\"删除前备份\"与\"重加失败后补一份\"**两种实现对这条断言都绿** ——\n  而后者正是要修的崩溃窗口。"
 fix: "在被调方(这里是客户端的 `torrents_delete`)外面**加一层包装, 在调用瞬间快照备份文件是否存在**。\n  **泛化: 凡是\"X 必须在 Y 之前/之后\"的约束, 断言点必须落在 Y 上, 不能落在流程末尾。**"

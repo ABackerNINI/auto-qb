@@ -6,7 +6,8 @@ triggers:
   - 只在用户显式动作时才需要的字段不要塞进轮询载荷
   - api
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: 想让前端"随时能拿到"某字段(如 `magnet_uri`)。
 diagnose: 每轮响应体加字段在大库上是 **MB 级**。
 fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

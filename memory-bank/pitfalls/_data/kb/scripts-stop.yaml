@@ -6,7 +6,7 @@ triggers:
   - 检查表型脚本的
   - STOP
 tags:
-  - tbd
+  - truncation
 trigger: 给检查脚本加一条新的 STOP 判据。
 diagnose: "一刀切 STOP 会挡住安全动作 —— 例如\"落后主线\"在 commit 阶段只该 WARN, 到 push 阶段才 STOP;\n  判错了会逼执行者用 `--skip-preflight` 绕过 ⇒ **护栏形同虚设**。"
 fix: 每条检查都问一句"这条在当前阶段真的一票否决吗"; 阶段相关项按阶段分流。

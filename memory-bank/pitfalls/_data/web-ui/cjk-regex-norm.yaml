@@ -11,7 +11,7 @@ triggers:
   - 前端实现与 `views.py::_search_norm` 同语义的文本归一化(分隔符折叠 + 小写)
   - 用于搜索 / 过滤 / 高亮。
 tags:
-  - tbd
+  - webui
 trigger: 前端实现与 `views.py::_search_norm` 同语义的文本归一化(分隔符折叠 + 小写), 用于搜索 / 过滤 / 高亮。
 diagnose: "英文与数字能搜到、**中文词搜不到**(或中文整段被折叠后只剩单字) —— 把归一化结果 `console.log` 出来,\n  中文被折成空格即为中招。纯代码审查查不出: `/[\\W_]+/` 语法完全合法、测试英文用例全绿。"
 fix: "`String(s).replace(/[^\\p{L}\\p{N}]+/gu, ' ').toLowerCase().trim()`; **u 标志必带**\n  —— 没有它 `\\p{L}` 直接 SyntaxError(算是好事, 当场暴露)。\n  守住同一语义的对照: Python `\\W` ≈ JS `[^\\p{L}\\p{N}]`(Unicode 语义), JS `\\W` ≈ ASCII `[^^0-9A-Za-z_]`。"

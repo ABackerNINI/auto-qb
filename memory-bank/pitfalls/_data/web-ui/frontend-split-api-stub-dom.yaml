@@ -6,7 +6,9 @@ triggers:
   - 复用方法)。
   - 再拆前端大文件
 tags:
-  - tbd
+  - config
+  - vue
+  - boot-js
 trigger: 拆任何模板/样式/JS 大文件时(W1/W2a/W2b 已各有一套, 复用方法)。
 diagnose: 静态守阵抓不住**载入期**错误 —— 实测 W2b 切分脚本把原 `const app = createApp({` 残留造成双重声明, pytest 全绿而页面不挂载, 是 stub 冒烟的 `data-drv-mounted` 现形的。
 fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)

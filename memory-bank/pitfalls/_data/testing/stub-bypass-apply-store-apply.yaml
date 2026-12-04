@@ -23,6 +23,8 @@ triggers:
   - 当时能过。
 tags:
   - pytest
+  - config
+  - test-double
 trigger: "桩/冒烟需要「状态变化进视图/增量时间线」时, 直接改替身属性或手工预写派生字段\n  (`delta_fields` / `view_changed` / `dirty_groups`) —— S4 期 `_publish_with_delta` 就是这么写的, 当时能过。"
 diagnose: "生产侧存在以生产函数副作用为输入的下游判定(本仓: flush_views 的 keyed 判定要求\n  `rounds_applied` **前进** —— 只有真 `store._apply` 才推进它); 绕过 ⇒ `keyed=False` ⇒\n  `unkeyed_command_source` ⇒ **真值轮恒 full**(增量被静默降级为全量, 违背「增量成为默认路径」)。\n  pytest 全绿(镜子测试走真 _apply, 测不到桩失真), 只有真浏览器冒烟看得到 —— S7 收尾冒烟\n  净树 stash 对照确认非 S7 引入。"
 fix: "桩走生产同一条推导: 目标值作为**增量 patch** 喂给真 `store._apply`(patch 形状与\n  生产增量响应同形, 只含变化种子的变化字段), 不再手工预写任何 store 增量字段;\n  **回弹(_restore_state)同款** —— 否则回弹版推不出脏行, 前端行永久停在陈旧增量上\n  (旧全量前端每轮整表替换, 天然掩盖这类失真)。守阵: 冒烟断言 delta 轮 `full===false`\n  (tests/e2e/delta-sync.spec.mjs 已有)。"

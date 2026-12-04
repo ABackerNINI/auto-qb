@@ -7,6 +7,8 @@ triggers:
   - concurrency
 tags:
   - config
+  - blocking
+  - qb-api
 trigger: 写在途任务 / 事件规则任务。
 diagnose: "种子可能已被删除 ⇒ 在途任务必须**自带 `store.get(hash) is None` 删除守卫**;\n  事件规则任务作 origin 续跑后同样由**首行守卫**判死。"
 fix: 保持首行守卫; 要打印留档走 `RuleContext.snapshot`(`print_torrent_details` 就是这么做的)。

@@ -21,6 +21,8 @@ triggers:
   - 与脚本判定矛盾。
 tags:
   - pytest
+  - red-verify
+  - mutation-testing
 trigger: 本轮红验脚本（dump 驱动同构变异逐条 apply → 跑定向池 → 原字节还原）跑全量 540 条，`_print_site m23/m24` 报 SURVIVED。但这两条的语义差异**肉眼可辨**（m24 把未知通道态的回落值从原文改成 `None`，池内 `test_print_site_lines_exact` 明写 `assert "通道=zzz" in lines[3]`）。手工 apply 该变异 → 跑测试 → **FAILED（KILLED）**，与脚本判定矛盾。
 diagnose: "- **单条 vs 全量判定不一致**（同一条变异单跑 KILLED、落在长链里 SURVIVED）⇒ 先怀疑缓存，不要改守阵。\n  - **相邻条同长**这一特征可作辅助线索（dump diff 里 `-`/`+` 行字符数相同）。\n  - 交叉验证：只跑该文件段（同一条在别的位置/别的顺序下判定是否翻转）。"
 fix: "1. 子进程一律加 `-B`（`python -B -m pytest`）**并且** `env[\"PYTHONDONTWRITEBYTECODE\"]=\"1\"`。**只设环境变量不够** —— 已存在的旧 `.pyc` 仍会被 import 读取，必须配合下一步。\n  2. 开工清缓存：`for d in src/**/__pycache__ tests/**/__pycache__: rmtree(d)`（放在红验脚本的 `check_clean()` 里，与 `git checkout -- src/` 同处）。\n  3. **红验数字须与 S6（mutmut 权威工具）对差**：mutmut 逐条 apply 也会踩同源缓存吗？mutmut 每条变异**重写整个文件并换 mtime**，且其内部按 hook 记录状态，本机未观测到同类偏差；但**红验自建的 applier 必须自证** —— 单条复跑抽查是廉价的自证手段（本轮正是这样抓到）。"

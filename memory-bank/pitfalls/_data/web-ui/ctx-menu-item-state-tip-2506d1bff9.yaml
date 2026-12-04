@@ -17,7 +17,7 @@ triggers:
   - 顺手把同一个判据写到该项的勾上(`<svg v-if="dtMenuMergeOn" class="ctx-tick">`)。开关关闭时勾仍在
   - 用户点开/点关都看不出区别。
 tags:
-  - tbd
+  - webui
 trigger: 菜单项由形态判据条件渲染(`<template v-if="dtMenuMergeOn">`, `dtMenuMergeOn()` 返回 `drawerIsSeed` —— 种子详情形态恒 true), 顺手把同一个判据写到该项的勾上(`<svg v-if="dtMenuMergeOn" class="ctx-tick">`)。开关关闭时勾仍在, 用户点开/点关都看不出区别。
 diagnose: ①勾在「从未操作过开关」的初始态就存在; ②grep 该 `v-if` 的表达式, 计算其定义 —— 若只依赖形态/上下文而不读开关值(`drawerMerge` / `dtMergeOn`)即命中; ③静态守阵若只断言 `.ctx-tick` 存在于模板(不绑状态), 全绿也掩盖不住(2026-11-15 用户报障时正是此态)。
 fix: '勾改读**开关自身的真值** `dtMergeOn`(= `(drawerMerge || "off") !== "off"`), 与 `dtToggleMerge` 写入、`dtMergeTabsOn`/`dtSplitOn` 判据同源; 形态判据只留在 `<template v-if>` 控显隐。宽度门只做 `is-gated` 置灰遮蔽, 不撤销标志 —— 门跨越时勾仍反映用户意图(`drawer-merge.spec.mjs`「门跨越」用例 2026-11-15 评审补钉了窄视口置灰态下 `.ctx-tick` 仍为 1 的真断言; 此前只钉标志未查勾, 属引用未覆盖行为的证据)。守阵加两条: 静态钉 `v-if="dtMergeOn"` 在合并项块内且 `v-if="dtMenuMergeOn"` 不得回潮; e2e 真手势钉关态 0 勾 / 开态 1 勾 / 再关 0 勾。'

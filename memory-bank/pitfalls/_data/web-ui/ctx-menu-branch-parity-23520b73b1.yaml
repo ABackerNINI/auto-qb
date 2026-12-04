@@ -10,7 +10,7 @@ triggers:
   - 菜单缺项
   - 给 `menu.multi`(多选批量)分支加菜单项 / 改其动作集。
 tags:
-  - tbd
+  - webui
 trigger: 给 `menu.multi`(多选批量)分支加菜单项 / 改其动作集。
 diagnose: '四分支里 `menu.multi` 与 `v-else`(单组)覆盖**同一批动作**的两条入口; 只在 `menu.multi` 加项, 单组路径就少那一项 —— 不报错、不白屏, 纯「菜单里没这个选项」。2026-10-09 用户报「辅种页单组右键菜单缺选项」: 计划 `26-10-02-1955` 给多选分支补 限速/移动/跳检/导出(另含 重新校验/标签分类)时, 单组分支停在旧项集(只有 开始/暂停/汇报 + 打开文件夹/流量图/删除)。'
 fix: "1. 给一支加动作, **同步补另一支**(组菜单独有的 打开文件夹/流量图 除外)。\n  2. 组级入口**复用多选链路**(目标 = 该组全部成员, 走 `_groupTargets`, 下游交 `_actCore` / `_skipCheckDialog` / `_exportHashes` / `openMetaDialog`), **不另开旁路** —— 两处口径漂移的根都在\"各写一套\"。\n  3. 目标取**成员 hash** 而非组 key: 组键在 `_bulkTargets` 口径里算 1 个目标, 单组场景会把「N 个目标」显示成「1 个目标」。\n  4. 守阵 `test_frontend_ctx_menu_group_actions_parity`(`tests/test_webui_static_dom_panel_*.py`)钉单组支六入口(读注册表 `group` 支的 id 集)+ 跳检项 `gate` 字段 + 六入口复用多选下游链路 —— 再加/删单组项而不同步守阵即红。"

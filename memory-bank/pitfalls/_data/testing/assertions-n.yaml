@@ -7,6 +7,11 @@ triggers:
   - testing
 tags:
   - pytest
+  - css
+  - negative-control
+  - red-verify
+  - flaky
+  - timing
 trigger: 写冒烟时序断言。
 diagnose: "两种假象**方向相反**: 动作规模大时补丁还没贴完 ⇒ **假失败**;\n  补丁贴在 POST 之前、失败要等回执才回滚 ⇒ **假阳性**。"
 fix: 改成 `waitForFunction` **等条件成立**(成功等目标 class 出现, 失败等 `pendingOps` 归零再断言"不留假状态")。

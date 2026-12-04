@@ -6,7 +6,7 @@ triggers:
   - 每次刷新重置」
   - 于是给筛选器加 localStorage 持久化 (`mb-nav-filters`)。
 tags:
-  - tbd
+  - webui
 trigger: 用户报「筛选器没保存, 每次刷新重置」, 于是给筛选器加 localStorage 持久化 (`mb-nav-filters`)。
 diagnose: '落盘本身不难, 难在**还原后与派生重播种的时序**。若某组候选从数据派生、且靠 `statusSeeded`「只补一次」防重播种 (见上一节), 而 `statusSeeded` 只是**运行期内存态** —— 刷新后它归零, 首轮 `derive()` 会把数据里存在的候选**全部** `add` 回选中集, 把刚从 localStorage 还原的用户取舍又盖掉。表现极具迷惑性: 持久化代码逐字看着没错, 但「取消的已知状态刷新后又回来了」, 与**完全不落盘时症状一模一样** —— 容易误判成"localStorage 没写进去"。'
 fix: 还原时**先把已知候选 (定长常量那部分, 如 `KNOWN_ST`) 计入 `statusSeeded`**, 再把持久化的选中集覆盖进 `S`; 并把 `statusSeeded` 本身一并落盘 / 还原, 让「已入选过」的记账**跨会话延续** —— 这样数据里新冒出的候选仍会补一次, 已入选的永不回填。还原值还须对 schema 校验 (非法值丢弃 / 空集回落默认), 详见 [ui-location-persist.md](ui-location-persist.md)。

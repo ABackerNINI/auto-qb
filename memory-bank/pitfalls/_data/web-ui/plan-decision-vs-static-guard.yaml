@@ -14,7 +14,7 @@ triggers:
   - 全栈调用点下限 10）
   - 方案落地即被守阵判红。
 tags:
-  - tbd
+  - webui
 trigger: 写计划 / grilling 拍板时按记忆或旧惯例定方案（如「终态 `_finishToast` 原位改文案」），未先读现行静态守阵（`tests/unit/webui_static_scan_js.py:608-660` 早已强制「进行中→结果两段式」：sticky 只能由 `_runningToast` 建、结算必须走 `_settleRunningToast`、全栈调用点下限 10），方案落地即被守阵判红。
 diagnose: 守阵报「进行中条的结算没有走 `_settleRunningToast`（定义缺失或全量调用点仅 N 处，下限 10）」或「有 sticky 提示条绕开了统一工厂 `_runningToast`」；用户侧症状是回执快时「第一个窗口被第二个顶掉」（原位改字让进行中条只活几百毫秒）。
 fix: ①拍板前 grep 相关静态守阵（`webui_static_scan_js.py` 等）确认现行口径，别凭记忆写方案；②冲突时**不绕过守阵**，请用户拍板更正方案（本案：D10 改采两段式），计划 §03/§06 与前端实现同改口径，旧方案标注废弃；③计划改版走 `kb.bump` 追加 R 行 + 抬 `doc-updated`（同文件内改版，不堆 `-v2` 新文件）；④记坑档 + `kb.index` 重建索引。

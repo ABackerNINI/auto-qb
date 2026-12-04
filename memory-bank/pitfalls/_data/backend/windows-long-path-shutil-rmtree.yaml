@@ -7,6 +7,7 @@ triggers:
   - …"
 tags:
   - windows
+  - long-path
 trigger: 清理长路径测试树 / 探针目录。
 diagnose: "`shutil.rmtree` 内部会拼出**前缀 + 正斜杠**的混合形态(`\\\\?\\H:\\a\\b/c`), 实测报\n  `OSError(22) 文件名、目录名或卷标语法不正确` —— 传前缀反而删不掉。"
 fix: '`os.walk(prefixed, topdown=False)` + **显式反斜杠**拼 `os.rmdir` / `os.remove`(实测 14 层全删干净)。'

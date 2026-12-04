@@ -6,7 +6,11 @@ triggers:
   - 会静默吞掉其后所有弹窗
   - template-render-transition
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: 加弹窗 / 改过渡。
 diagnose: "`<Transition>` 只渲染**第一个**子节点, 其余全部被丢弃 —— 点击毫无反应、**控制台零报错**、\n  DOM 里**连元素都没有**。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

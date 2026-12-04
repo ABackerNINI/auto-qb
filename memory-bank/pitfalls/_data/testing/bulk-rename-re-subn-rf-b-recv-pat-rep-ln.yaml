@@ -16,6 +16,7 @@ triggers:
   - 替换串只写新名口(如 `.web.token`)而没把接收者拼回去 —— `mgr._web_token` 全被替换成裸 `.web.token`。
 tags:
   - pytest
+  - mechanical-edit
 trigger: 用「接收者限定」正则做旧名 → 新名替换时, 替换串只写新名口(如 `.web.token`)而没把接收者拼回去 —— `mgr._web_token` 全被替换成裸 `.web.token`。
 diagnose: '2026-10-01 实测 5 文件 376 处全毁且此时测试一行没跑, 纯靠 git diff 人工复核发现(plan 风险表「脚本化 sed + 人工复核 diff, 禁止盲替换」兑现); 若先跑全量会得到一片 SyntaxError/NameError, 被当成"新名口写错"浪费一轮归因。程序化判别: 替换后扫裸前导点畸形形态 `(?<![\w"''])\.(?:web\.|host\.|hr\.|ctx\.)`, 命中即整批中止。'
 fix: '接收者进捕获组并在替换串回填 —— `re.subn(rf"\b({RECV})\.{pat}", lambda m: m.group(1) + rep, ln)`; 迁移脚本固定带「畸形形态检查, 命中即 exit(1) 不写盘」尾闸, 让这类毁坏被机检拦住而不依赖人眼(脚本样版见 26-10-01 档案 W2 进度日志)。'

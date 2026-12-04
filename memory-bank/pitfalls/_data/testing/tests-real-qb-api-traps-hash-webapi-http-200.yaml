@@ -26,6 +26,9 @@ triggers:
   - '`/torrents/start` 等 POST 端点(qB 5.2.3)。'
 tags:
   - pytest
+  - test-double
+  - drift
+  - false-signal
 trigger: 用 8 字符短 hash 调 `/torrents/setLocation`、`/torrents/start` 等 POST 端点(qB 5.2.3)。
 diagnose: 回执 200 + 空 body,但种子毫无变化、日志零条目 —— 与「bogus hash 静默 200」同形,极易误判为「下发成功但 qB 没执行」。
 fix: 一律用全 40 位 infohash(`torrents/info` 取回的 `hash` 字段);封装层(`lib/qb.py`)收短 hash 时应拒跑。

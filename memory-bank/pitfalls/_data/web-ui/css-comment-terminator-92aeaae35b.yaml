@@ -12,7 +12,7 @@ triggers:
   - '在 CSS 注释里写含 `*` 的通配表述后紧跟 `/`(2026-09-28 实测: console/css/components.css 进度条注释写了 `(s-*/member-row 族)`'
   - 想表达"两种行类名族")。
 tags:
-  - tbd
+  - webui
 trigger: '在 CSS 注释里写含 `*` 的通配表述后紧跟 `/`(2026-09-28 实测: console/css/components.css 进度条注释写了 `(s-*/member-row 族)`, 想表达"两种行类名族")。'
 diagnose: '症状 = 某条规则"看起来在文件里却不生效"(实测: `.m-progress { display: flex }` 被吞, 三处表格进度条只剩百分比没有条, `.bar` 保持 inline 宽度 0)。**静态看文件永远"没问题"** —— 必须看浏览器实际消费的规则: DevTools Styles 面板缺这条, 或 `document.styleSheets` 遍历 cssRules 找不到该选择器。花括号配平、`_scan_css_blocks` 均查不出(注释态里括号本就不计)。'
 fix: 注释文字里避开 `*/` 序列(写成 `s-* / member-row` 加空格); 同理慎用 `/*` 出现在注释文字里。守阵 `test_frontend_static_bundle_health::_scan_css_comments`(浏览器同款注释语义扫描, 代码态出现孤立 `*/` 即红)。

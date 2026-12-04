@@ -7,6 +7,8 @@ triggers:
   - 业务拒绝
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: '加/改 WEB UI 写命令, 命令被 qB 以 4xx 拒绝(实测: 队列命令遇「必须启用 torrent 队列」)。'
 diagnose: "qbittorrentapi 对 4xx **直接抛异常**, 冒泡到 `WebUIRuntime.consume_commands` 的兜底\n  `except Exception` ⇒ 记 ERROR + 堆栈 + 把库原文原样写进回执, **看着像程序 bug**, 且缺可行动建议。\n  ⚠ **4xx 不是一种东西**: 401(`Unauthorized401Error`)是凭据/环境故障(需人工介入, 弹窗测试 -> ERROR),\n  其余 4xx 才是\"用户这次操作被 qB 拒绝\"; 二者在库里的**共同基类是 `HTTP4XXError`**\n  (401 也是它的子类, **必须显式排除**)。"
 fix: "判据与文案单点在 `webui/commands_common.py::qb_reject_text`(4xx 且非 401 -> 可读文案 + 已知场景\n  行动建议, `QB_REJECT_HINTS` 按 qB 文案子串匹配; qB 文案随其界面语言变, 匹配不到只给通用前缀, 不猜),\n  分发层只分流: 命中 -> **WARNING 无堆栈**, 未命中(网络/鉴权/代码 bug) -> ERROR + `exc_info=True`。\n  守阵 `tests/unit/test_web_commands_bulk.py::test_qb_reject_text_classification` 与\n  `test_queue_torrent_qb_reject_receipt_and_log`。"

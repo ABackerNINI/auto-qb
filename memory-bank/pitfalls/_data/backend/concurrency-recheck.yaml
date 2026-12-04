@@ -7,6 +7,8 @@ triggers:
   - 的顺序
 tags:
   - config
+  - blocking
+  - qb-api
 trigger: 改 `torrents_recheck` 相关流程。
 diagnose: "顺序必须是**先** `add_task(轮询子任务)` 登记在途(已在途则 skip), **再**发 `torrents_recheck`;\n  发送失败返回 `fail`(**不返回 pending**), 成功才返回 pending。"
 fix: 顺序与返回值语义都别改 —— 反了会出现重复校验 / 假 pending。

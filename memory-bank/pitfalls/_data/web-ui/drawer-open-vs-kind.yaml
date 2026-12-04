@@ -23,7 +23,7 @@ triggers:
   - "页签切换)写守卫时只判 `drawer.open`(2026-10-07 实测: 全局流量图开着按 Alt+2/3\n  弹 \"tracker/peer 列表获取失败: Not Found\""
   - Alt+1 无反应)。
 tags:
-  - tbd
+  - webui
 trigger: "抽屉承载多种形态(种子详情 / 全局流量图 / 分组流量图)后, 给\"开面板做某事\"类入口\n  (快捷键双态、页签切换)写守卫时只判 `drawer.open`(2026-10-07 实测: 全局流量图开着按 Alt+2/3\n  弹 \"tracker/peer 列表获取失败: Not Found\", Alt+1 无反应)。"
 diagnose: "问一句\"这个入口操作的是抽屉的**哪个形态**的数据\" —— 流量形态的 `drawer.hash` 恒空、\n  `tab` 恒为 `general`, 任何 hash 定向请求(`/api/torrents/{hash}/...`)或页签语义在该形态下都不成立。\n  守卫写 `drawer.open` 单条件即嫌疑; 排查法: 打开流量形态后把每个抽屉入口快捷键按一遍,\n  盯 network 面板里的 URL 有没有出现 `//`(空段)。"
 fix: "操作抽屉内数据的入口, 开态判据一律写全 `drawer.open && drawer.kind === \"seed\"`\n  (shortcuts.js `_kbDrawerTab` 单点已修); 流量形态开态视同关态落到解析目标 + `openTorrentDrawer(hash)`\n  换形路径, 不要在入口里手工改流量形态抽屉的字段。UI 路径通常天然安全(形态头部模板各自独立),\n  跨形态漏洞几乎只出在快捷键/程序化入口 —— 新增抽屉快捷键时必须覆盖\"三种形态各自开着\"的按键矩阵。"

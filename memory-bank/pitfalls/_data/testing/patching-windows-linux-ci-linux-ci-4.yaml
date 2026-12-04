@@ -24,6 +24,10 @@ triggers:
   - 本机全绿但 CI 红。
 tags:
   - windows
+  - encoding
+  - linux
+  - false-signal
+  - ci
 trigger: 本机全绿但 CI 红。
 diagnose: "三个根因 ——\n  ① **POSIX 的 `shutil.rmtree` 走 fd 版实现**(删目录内条目时传**纯文件名 + `dir_fd`**,\n  而 Windows 不支持 dir_fd 走拼接绝对路径的另一支)⇒ 记账器只记 `path`,\n  同一份临时目录清理在 Linux 记成 `'state.json'`、realpath 落到 CWD ⇒ 判越界。\n  修法: 记账前用 `_with_dir_fd()` 把 `dir_fd` 补成绝对路径(Linux 读 `/proc/self/fd/<fd>`, macOS 用 `fcntl.F_GETPATH`)。\n  ② **`utils.atomic_write(\"\")` 不是\"什么都不写\"** —— `abspath(\"\")` 是 CWD, `dirname` 再取一级就成了\n  **CWD 的父目录** ⇒ 往仓库外丢 `.tmp`(本机长期误判成\"IDE 临时文件\"的越界项就是它);\n  修法是对空路径直接 `raise ValueError`。\n  ③ **平台专属模块导入 / 真实 socket 连接** —— `PlatformChannel(\"win32\")` 内的 `import winreg` 在 Linux 抛\n  `ModuleNotFoundError`(调用方只 catch `OSError`)⇒ 用例改为 `monkeypatch.setitem(sys.modules,\"winreg\",替身)`;\n  patch `qbmanager.Client` **无效**(`connect()` 走的是 `qbclient.new_client`)⇒\n  **patch 真正被调用的名字**, 与网络解耦。"
 fix: "见下条判别法。\n- **复发** +1 —— 新增的 **Windows 分支用例**只在 Windows 侧验收, 推上 `develop` 后 **Linux CI 连红 10 条**\n  (`test_utils` 的 Shell/PIDL/user32 组 5 条 + `test_tray` 的 `_set_windows_appid` 组 3 条 +\n  `test_ui::test_autostart_error_paths` + `test_expr_eval::test_more_getters_and_funcs`)。\n  四类形态: ① `ctypes.windll` / `ctypes.WINFUNCTYPE` 在 POSIX **不存在**(直取属性即 AttributeError);\n  ② `winreg` 是 Windows 专属模块(`import winreg` → ModuleNotFoundError); ③ `os.path` 在 POSIX 是\n  `posixpath`, 反斜杠不当分隔符(`_win_reuse_title_candidates(\"R:\\\\\")` 的盘根断言必红);\n  ④ 真值断言写死 Windows 盘符(`exists(\"C:/\")`)。\n  (为什么没命中: 提覆盖率时只问\"这行覆盖上没有\", 没问\"这条在 Linux 上会怎样\" —— 判别法没被路由到**写测试**这个动作上。)\n  **处置**: ① `ctypes.windll`/`WINFUNCTYPE` 用 `_shim_posix_ctypes`(POSIX 补门面, Windows 不装走真门面);\n  ② `winreg` 用 `setitem(sys.modules, \"winreg\", 替身)`(替身要给 `setattr` 覆盖的入口留占位, 否则撞\n  \"属性必须已存在\"); ③ Windows 路径语义用显式 `ntpath`; ④ 真值改用 `tmp_path` 这类跨平台真实存在的路径。\n  **判据**: 改完必须在 **Linux 容器**里跑全量(见 [attachments/patching-local-linux-repro.md](attachments/patching-local-linux-repro.md)), 与 Windows 侧**两侧都绿**才算完。"

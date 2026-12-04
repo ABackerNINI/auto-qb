@@ -7,6 +7,11 @@ triggers:
   - of
 tags:
   - config
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: 改设置页配置扁平化 / 分组。
 diagnose: "子卡内字段**已归属父字段**, 再参与分组会把它们收进 children 而 **roots 为空** ⇒\n  子卡渲染成**空壳且不报错**。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

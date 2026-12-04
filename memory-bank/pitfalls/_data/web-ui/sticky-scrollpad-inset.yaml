@@ -23,6 +23,7 @@ triggers:
   - 且中途滚动时有内容从它下面滚过。
 tags:
   - linux
+  - sticky
 trigger: '给滚动容器(如 `.drawer-body { padding: 14px … 20px }`)里的元素写 `position:sticky; top:0`(或 `bottom:0`), 且中途滚动时有内容从它下面滚过。'
 diagnose: '吸顶态量吸顶条 `getBoundingClientRect().top` 与滚动容器 rect top 之差 —— 实测**恒等于 padding-top**(14px), 吸底态之差恒等于 padding-bottom(20px); 缝隙带里 `elementFromPoint` 采到的是数据行元素(`.dt11-n` 名字格)。两档极端(scrollTop=0 与滚到底)不露缝, 只有**中途**露 —— 用户报障口径「上滑时未到顶导致顶部漏出文字 / 统计栏没到底也会在底部漏出文字」。注意半透明背景不背锅: 各皮肤 `--bg-card` 全是不透明色, 缝在条**外**不在条内。'
 fix: '负 inset 抵消: `top:-14px` / `bottom:-20px` —— 数值 = 三皮肤 `.drawer-body` 的 padding-top/bottom(atlas|console: 14px 18px 20px / prism: 14px 16px 20px); dt11 变体既有 `margin:8px -16px -20px` 盖缝设计本就写死同一假设, **改皮肤 drawer-body padding 必须连负 inset 一起核**。吸底条负 inset 后贴到可视底缘, 与自身 margin-bottom:-20px 的「滚到底盖过 padding」口径自然衔接(滚到底 = 自然位 = 贴底, 量得 0.2px 子像素差属正常)。结构性替代方案(把 padding 移出滚动容器)牵动全部页签与三皮肤, 除非大重构否则不取。**吸底条自身 8px margin-top 静置间隙**吸底态会露出所滚过行的底部留白(几何上最多扫到约 0.5px 字降部), 实测目检不可辨, 不动。'

@@ -21,6 +21,7 @@ triggers:
   - 解析失败后把异常文本拼进 HTTP detail 或任何会进响应/日志的文案。
 tags:
   - config
+  - ruamel
 trigger: 对不可信 YAML 文本跑 ruamel 解析(配置备份 bundle 导入/导出的解析面), 解析失败后把异常文本拼进 HTTP detail 或任何会进响应/日志的文案。
 diagnose: '响应/日志里出现形如 `found duplicate key "password" with value "b"` 的片段 —— ruamel 的 DuplicateKeyError **逐字回显重复键的键名与明文值**, 掩码还没来得及做就泄了(D2: 机密不出机被异常文本旁路)。'
 fix: 'detail 只留固定文案 + 异常类型名(`f"...: {type(e).__name__}"`), 绝不拼 `{e}`; `from e` 保留原始异常供服务端排障。导出侧(routes/backup.py `_config_yaml_section`)与导入侧(本机坏 YAML 竞态分支)两处同口径。'

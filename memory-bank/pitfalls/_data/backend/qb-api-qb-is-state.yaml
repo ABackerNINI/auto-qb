@@ -7,6 +7,8 @@ triggers:
   - is
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 判断种子状态。
 diagnose: "`pausedUP` / `stoppedUP` **跨版本漂移** ⇒ 用 `qbittorrentapi.TorrentState` 的 `is_*`。\n  ❗ 仿真数据里 `\"errored\"` **不是合法状态名**(解析成 UNKNOWN、**缺文件扫描完全不触发**),\n  合法名是 `\"error\"` / `\"missingFiles\"`。"
 fix: 一律 `is_*`; 写仿真语料时核对状态名。

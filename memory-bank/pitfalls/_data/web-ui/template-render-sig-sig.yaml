@@ -6,7 +6,11 @@ triggers:
   - 随时间变化
   - 的派生值冻帧
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: "给走 `H.skipUnchanged`(sig 比对跳过重建)的变体加一个**随真实时间变化**的显示值\n  (2026-10-09 实测: 06 变体逐行汇报倒计时从种子级相对秒 `detail.reannounce_in` 升级为行级\n  `next_announce`(epoch 绝对秒)减 now, issue 26-10-07-0149)。"
 diagnose: "跳过重建的判据是**数据派生 sig** —— 旧口径 `reannounce_in` 是**相对秒**(每轮询都变),\n  天然进 sig ⇒ 每拍重建; 新口径 `next_announce` 是**绝对 epoch**(一个 announce 周期内恒定),\n  数据未变时 sig 不变 ⇒ `skipUnchanged` 命中, **倒计时冻在上一帧**, 直到下次 announce 改了 epoch\n  才跳一次。表上表现为\"倒计时不走/隔很久才动\", 无任何报错。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

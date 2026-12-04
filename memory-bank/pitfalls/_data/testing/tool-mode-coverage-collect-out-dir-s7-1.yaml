@@ -8,6 +8,8 @@ triggers:
   - 去收集**整个 out-dir**。
 tags:
   - pytest
+  - false-signal
+  - red-verify
 trigger: 同工具的**末批**(全部剩余函数迁完、源文件被删)。`--rewrite-source` 删源后 `rewritten` 仍为 `None`, 而 collect 目标按 `if rewritten:` 判定 ⇒ 落到「未改写源」分支, 去收集**整个 out-dir**。
 diagnose: '演练首跑 `[校验4] collect-only: 2,689 项 / 2,430 函数名 (rc=2) != 源` —— 校验 1–3 与内容/行守恒**全绿**, 只有 collect 面红(假红: 收集面错, 不是漏迁)。前 5 批从未触发: 它们余量非空, 源文件被改写而非删除 ⇒ 这是「同一次运行内源文件被删」这一**第三态**。'
 fix: '判据改看 `args.rewrite_source`(而非 `rewritten`): 批模式恒为「选中文件 + 共享模块 (+ 改写后源文件, 仅当未被删)」; 演练/全量模式才收整个 out-dir。'

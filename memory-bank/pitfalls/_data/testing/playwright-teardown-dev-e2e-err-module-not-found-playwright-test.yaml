@@ -21,6 +21,7 @@ triggers:
   - '**不是**上面那条"用例跑完不退出")。'
 tags:
   - pytest
+  - playwright
 trigger: "新 clone / 换机器 / `node_modules` 被清过之后跑 `commands run dev.e2e` —— 命令 4 秒 `[FAIL]` 退出, 栈里是\n  `Cannot find package '@playwright/test' imported from …\\playwright.config.mjs`(加载配置阶段就炸, **不是**上面那条\"用例跑完不退出\")。"
 diagnose: "报错栈里出现 `_npx\\<hash>\\node_modules\\playwright\\...` ⇒ 走的是 npx 下载的 playwright 壳, 项目自己的\n  `node_modules/@playwright/test` 不存在。一秒核对: `ls node_modules/@playwright` 报 No such file。"
 fix: "仓库根 `npm install`(2026-10-08 实测: 补 5 包 / 948ms, 之后 dev.e2e 正常跑完 94 passed)。\n  前端侧的依赖**不在** `commands run env.sync` 的覆盖范围里, 换机器时 tests/e2e/`test:e2e:fast` 都要先过这一步。"

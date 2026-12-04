@@ -20,6 +20,7 @@ triggers:
   - 想走产品自己的优雅退出(SIGTERM→KeyboardInterrupt→落盘)。
 tags:
   - windows
+  - task-stop
 trigger: agent 经 `commands run dev.run` 挂后台起真机实例, 验证/测量完要从外部停它, 想走产品自己的优雅退出(SIGTERM→KeyboardInterrupt→落盘)。
 diagnose: 后台 dev.run 实例外部优雅停机三路全堵(Windows)
 fix: '经 dev.run 后台起的实例, agent 外部只能控制台事件硬停(丢失 ≤120s state 窗口 = state_save_interval 上限量级; 测试态可弃; 锁由 OS 自动释放); 要优雅停机: **前台控制台直接 Ctrl+C**, 或将来在 cli 装 SIGBREAK handler / webui 停机端点(产品面改动, 另行立项)。清场收尾用 `dev.port-kill` 定点(杀前核监听进程归属, 非 python 监听者须显式 --yes)。'

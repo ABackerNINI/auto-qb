@@ -7,6 +7,9 @@ triggers:
   - 上硬
 tags:
   - windows
+  - test-double
+  - drift
+  - negative-control
 trigger: 想验证优雅退出。
 diagnose: "`terminate()` = TerminateProcess, `finally` **不跑**;\n  `CTRL_BREAK_EVENT` 也只得到 `0xC000013A`。"
 fix: "用 `tools/sim/sim_autoqb.py` 启动包装(子进程装 `SIGBREAK → KeyboardInterrupt`),\n  并加 `graceful_exit` **硬判据**。"

@@ -6,7 +6,10 @@ triggers:
   - 各自建立层叠上下文
   - web
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 浮层被另一个 sticky 条遮挡。
 diagnose: "子元素的 z-index **跨不出去**。判别法: 先看遮挡方是否**也有** `backdrop-filter` / `transform` / `filter`,\n  **不要一味加大 z-index**。"
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

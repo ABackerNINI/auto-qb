@@ -16,7 +16,7 @@ triggers:
   - 把 `check_kb_structure.check_caps` 的尺寸超限从 `problems` 挪进 `warns` 之后
   - 让 `scripts/check_context_caps.py` 去消费这个 warns 当「cap 债务 N 项」。
 tags:
-  - tbd
+  - kb-cli
 trigger: 把 `check_kb_structure.check_caps` 的尺寸超限从 `problems` 挪进 `warns` 之后, 让 `scripts/check_context_caps.py` 去消费这个 warns 当「cap 债务 N 项」。
 diagnose: '`check_caps` 的 warns **本来就有别的成员** —— 下限 `CAP_MIN_WARN` 的「文件过小, 考虑并入邻文件」提示。那是**建议不是欠债**; 直接把 warns 当债务累计, 实测一次就报出 **26 项债务**(全是"过小"), 而真实超限是 **0** ⇒ `doc.caps -- --strict` 永远红、清理会话按它收口必然徒劳(把小文件往外迁是错的动作)。'
 fix: '债务行加**前缀标记** `_common` 侧的 `check_kb_structure.DEBT_MARK = "cap 债务: "`, 消费者只挑带标记的行累计; 非债务提示照旧只在 `check_kb_structure` CLI 里打印, 不进债务数。'

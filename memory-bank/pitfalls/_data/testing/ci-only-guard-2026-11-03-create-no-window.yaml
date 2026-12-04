@@ -7,6 +7,9 @@ triggers:
   - 三次实证
 tags:
   - windows
+  - encoding
+  - flaky
+  - ci
 trigger: "用例 `monkeypatch.setattr(infra_utils, \"is_windows\", lambda: True)` 强制走 Windows 分支后, 断言\n  `kwargs[\"creationflags\"] == subprocess.CREATE_NO_WINDOW`; POSIX 的 `subprocess` 模块**不定义**该常量\n  ⇒ CI ubuntu 恒红, 本机 Windows 绿。"
 diagnose: "失败是 `AttributeError: module 'subprocess' has no attribute 'CREATE_NO_WINDOW'`, 不是断言值不等;\n  强制分支只换了**实现判定**, 常量仍由当前平台的模块提供 —— Windows 专属常量不能照名直接取。"
 fix: "与被测实现同口径兜底取常量 —— `getattr(subprocess, \"CREATE_NO_WINDOW\", 0x08000000)`\n  (`relocate_mod._spawn` 本就是这款写法); **别**整体 skip 掉用例, 否则 Windows 正分支在 Linux 上失去守阵。"

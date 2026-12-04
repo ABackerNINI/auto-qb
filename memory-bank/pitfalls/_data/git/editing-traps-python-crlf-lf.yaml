@@ -7,6 +7,13 @@ triggers:
   - 文本模式改文件会把整份
 tags:
   - linux
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - windows
+  - encoding
 trigger: 用 Python 读写 html / css / md。
 diagnose: "本仓库行尾**不统一**(index.html 等是 CRLF, style.css / views.css 是 LF);\n  `io.open(p).read()` 走通用换行把 `\\r\\n` 读成 `\\n`, 再 `write(newline=\"\")` 落盘就只剩 LF ——\n  `git diff` **仍只显示你改的那几行**(索引存 LF, 归一化后看不出来), 但字节层面整份文件的行尾都被改了。"
 fix: "改 html/css/md 一律**按字节读写**(`open(p,\"rb\")` + `bytes.replace`), 或写回时补\n  `.replace(b\"\\n\", b\"\\r\\n\")`; 复核用 `b.count(b\"\\r\\n\")` ——\n  git bash 里 `grep -c $'\\r' file` 会给**假结果**(实测计数等于总行数), 别信。"

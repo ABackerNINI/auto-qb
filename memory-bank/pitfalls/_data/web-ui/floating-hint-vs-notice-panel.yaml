@@ -15,7 +15,7 @@ triggers:
   - 告知类提示
   - _recordNotice
 tags:
-  - tbd
+  - webui
 trigger: 陈述型提示别做页面浮层 (遮挡自动化测试截图)
 diagnose: 陈述型提示别做页面浮层 (遮挡自动化测试截图)
 fix: '见原文「陈述型提示别做页面浮层 (遮挡自动化测试截图)」节: 该档未写独立处置字段，待 migrate 步拆解。'

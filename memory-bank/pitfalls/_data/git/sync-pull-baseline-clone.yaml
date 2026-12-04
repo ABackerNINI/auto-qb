@@ -7,6 +7,7 @@ triggers:
   - '但会话期间别的 clone 已推进 develop (2026-09-26 用户点名: "baseline 总是撞")。'
 tags:
   - git
+  - line-ending
 trigger: '多 clone 并行下收到「提交」, 直接按收尾 DoD 回写 (基线切片 / activeContext 切片 / 各 _index) 再提交 —— 开工时同步过, 但会话期间别的 clone 已推进 develop (2026-09-26 用户点名: "baseline 总是撞")。'
 diagnose: 齐平与否交给脚本判(内部 ls-remote 现查远端真值, 不信 `status -sb` 快照), **不需要手工对比**; 撞车现场是 push 被拒后已分叉, `apply --3way` 在 baseline.md / 切片上报冲突 (两边都在文件尾追加)。
 fix: '收尾回写直接写在本地基线上, 与远端的合流**交脚本**: `commands run ship.commit` **提交先行**(闸门 → 暂存 → 提交 → 内部同步 rebase 树净恒可自动 → 推送) —— 回写件与远端 `_index` 的撞车由生成物自动化解兜底(重跑发生在含两边切片的树上, 结果天然是并集), 手写件冲突改在 rebase 里合流才停下要人; 独立 `my-commit-flow.sync` 只剩会话开工用途。流程单点: `.commands/my-commit-flow/references/pipeline.md`。'

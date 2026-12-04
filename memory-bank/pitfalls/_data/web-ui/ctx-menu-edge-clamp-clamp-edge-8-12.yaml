@@ -7,6 +7,7 @@ triggers:
   - EDGE=8
 tags:
   - linux
+  - red-verify
 trigger: 想用真实右键手势验"菜单贴视口左缘打开时左缘 ≥ 8"(clamp 咬合需要 clientX < 8)。
 diagnose: 表格滚动容器 `.group-table` 的左缘被 `.layout` 的 12px padding 钉死(实测 x=12, 双皮肤同), 且容器 `overflow-x:auto` 会把伸出部分裁掉 ⇒ 行可点击区恒 ≥12, `clientX<8` 的点落在容器外的 `.layout` 上(行 handler 不触发); 横滚容器也救不了(行左缘可以 <8, 但可点击区仍以容器可见区为界)。没有键盘开菜单路径( shortcuts.js 无 Menu 键绑定), headMenu/filePrio/drawerMenu 的锚点同样 ≥12。
 fix: '派发**合成 contextmenu**(`new MouseEvent(''contextmenu'', {bubbles, cancelable, clientX: 2, clientY})`, dispatch 在真实行元素上)—— 事件仍走真实链路 `@contextmenu → openMenu/openMemberMenu → _menuPos → _menuFit` 实测重钳位, 不借道 vm(D4 守则禁的是 vm 旁路; e2e 里 dispatchEvent 有先例)。配套注释写清"为何真实手势不可达", 否则下一个人会以为是懒惰。'

@@ -6,7 +6,9 @@ triggers:
   - data
   - computed
 tags:
-  - tbd
+  - config
+  - vue
+  - boot-js
 trigger: 给根组件加状态字段 / 侦听器 / 生命周期钩子时。
 diagnose: '`app.mixin` 是**全局** mixin, 波及该 app 下**所有**组件实例(含 hub-field)—— mounted 双份 = 监听器翻倍 + fetch 双发, watch 双份 = 回调双跑; 全部静默, pytest 不可见。'
 fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)

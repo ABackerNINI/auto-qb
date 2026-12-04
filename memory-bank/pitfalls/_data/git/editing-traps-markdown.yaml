@@ -7,6 +7,12 @@ triggers:
   - 表格会被"自动格式化器"改坏
 tags:
   - git
+  - line-ending
+  - mechanical-edit
+  - cache
+  - python
+  - windows
+  - encoding
 trigger: 改文档后 `git diff` 比预期**大一个量级**(2026-09-21 实测 `docs/sim-client-test-howto.md`)。
 diagnose: "有个格式化器在提交后又跑了, 把表格做了列对齐 + 加硬换行(尾随双空格), 顺带**改坏两处**:\n  ①单元格里的 `<br>` 被换成真换行 ⇒ **表格行被劈成两行**(markdown 表格不允许单元格内换行);\n  ②`` `recorded`\\|`p50` `` 这类**转义竖线被还原成 `|`** ⇒ 平白多出几列。\n  (这次 32860 vs 25027 字节, 但 `git diff -w` 只剩 19/9。)"
 fix: "**用 `git diff -w` 分辨\"有没有真的动到文字\"**, 再决定是留还是还原。\n  **表格里要换行只能用 `<br>`, 要写竖线必须 `\\|`。**"

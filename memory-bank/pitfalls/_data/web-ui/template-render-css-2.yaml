@@ -6,7 +6,11 @@ triggers:
   - 变量承载时
   - 后写的直接属性会让变体静默失效
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: 主题里同时写变量与属性。
 diagnose: '`.btn{background:var(--btn-bg)}` + 主题里又写 `.btn{background:#000}` ⇒ 变量声明变**死代码**。'
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

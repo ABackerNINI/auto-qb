@@ -7,6 +7,13 @@ triggers:
   - 恒存在
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: 递归遍历样式表。
 diagnose: 它是**空 CSSRuleList**(真值)。
 fix: 必须按 `rule.type` 判定(MEDIA=4 / SUPPORTS=12)。

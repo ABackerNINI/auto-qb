@@ -7,6 +7,9 @@ triggers:
   - preferences
 tags:
   - pytest
+  - test-double
+  - drift
+  - false-signal
 trigger: 从 `/app/preferences` 的返回里读 `free_space_on_disk`(qB 5.2.3 测试实例,S4 实测)。
 diagnose: 返回 JSON 里**没有这个键**(不是值为 0)—— preferences 不携带盘空间。
 fix: 盘空间走 `/sync/maindata` 的 `server_state`。

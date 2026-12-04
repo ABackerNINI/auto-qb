@@ -7,6 +7,7 @@ triggers:
   - astral
 tags:
   - git
+  - ci
 trigger: 给 workflow 里的第三方 action 升大版本。
 diagnose: '`@v10` **解析不了** —— 该 action 从 v8 起只发固定标签。'
 fix: "固定到 commit SHA 并加版本注释; 升大版本前先查 `refs/tags` 里目标 ref **真的存在** ——\n  \"上一个大版本有浮动标签\"不代表下一个也有。"

@@ -23,6 +23,7 @@ triggers:
   - "全量的 passed 数里混着\n  根本没执行的守阵。"
 tags:
   - windows
+  - false-signal
 trigger: "本轮(扩展日志降噪)为真跑新守阵, 下载便携 node 临时入 PATH 跑 `tests/test_extension_proxy_*.py`,\n  `test_extension_quota_caps_and_refuses` / `test_extension_quota_windows_roll_over` /\n  `test_background_events_ring_dual_write` 三条**同时红** —— 而前一天 `test.full` 一直「全绿」。\n  根因: 三条守阵用 node VM 真跑 background.js + site-caps.js, 断言钉死「本小时访问上限 10 次」\n  「日上限 50」(2026-09-25 立法时的值); 09d4109(26-09-27, 配额双桶)把阈值提到 page 60/600、torrent 50/200\n  却没动守阵。守阵在这台机器上没有 node → `if not node: return` 静默当 pass, 全量的 passed 数里混着\n  根本没执行的守阵。"
 diagnose: "pytest 报告里 node 守阵**无 skip 标记**(函数直接 return, 不是 pytest.skip), 「3 skipped」\n  与 node 守阵无关 —— 从总数上看不出守阵没跑。`node --version` 报 command not found 即坐实本机\n  node 守阵全是假绿; 改过 `site-caps.js` / background.js 数值后必须借真 node 复跑一次。"
 fix: "①守阵阈值改为**从 site-caps.js 现值动态取**(场景与断言不再硬编码魔法数字), 2026-09-28\n  已随用户指令修复, node 真跑全绿; ②node 已按用户指令装进 `C:\\Program Files\\nodejs` 并入系统 PATH,\n  守阵从「跳过绿」回到「真绿」; ③若换无 node 的机器, 便携 zip\n  `https://nodejs.org/dist/v22.14.0/node-v22.14.0-win-x64.zip` 解压后当次命令前\n  `export PATH=\"<目录>:$PATH\"` 即可, 跑完即弃。"

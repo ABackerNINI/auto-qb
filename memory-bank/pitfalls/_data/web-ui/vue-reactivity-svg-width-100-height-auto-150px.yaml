@@ -6,7 +6,7 @@ triggers:
   - 内联
   - 只有
 tags:
-  - tbd
+  - blank-screen
 trigger: 放无固有尺寸的内联 SVG。
 diagnose: 无固有尺寸的替换元素默认 150px。
 fix: 'CSS 显式 `aspect-ratio: <viewBox 宽高比>`。'

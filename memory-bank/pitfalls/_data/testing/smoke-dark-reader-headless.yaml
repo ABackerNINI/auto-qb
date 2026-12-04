@@ -7,6 +7,13 @@ triggers:
   - Reader
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: 颜色断言。
 diagnose: 即使 `--disable-extensions` + 全新 profile **照样注入并改写 CSSOM**。
 fix: "**颜色断言必须读 `:root` 的自定义属性**而非元素 computed 背景;\n  控制台错误过滤 `chrome-extension` 来源。\n  ⚠ CDP 取自定义属性返回**原始书写值(hex)**不是 `rgb()`, 对比度计算要**先解析 hex**。"

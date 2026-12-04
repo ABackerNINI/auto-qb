@@ -18,7 +18,7 @@ triggers:
   - '`border-radius:999px`)上用户报"线不直'
   - 两端翘起"。
 tags:
-  - tbd
+  - linux
 trigger: '给 `.f-on`(筛选选中强调)写 `box-shadow: inset 0 -2px 0 0 currentColor` 当底线; 胶囊类(站点/标签 chip, `border-radius:999px`)上用户报"线不直、两端翘起"。'
 diagnose: 强调元素是**圆角**形状且要"直线"时, 一律查这条。`box-shadow` 的 inset 阴影 = 形状减去自身位移, 它**跟着 border-radius** 走; `background` 同样被圆角裁。凡"线/边不直、随圆角弯"都查这条。
 fix: '用绝对定位 `::after` 画直线(恒水平, 不随圆角): `content:""; position:absolute; left:0; right:0; bottom:0; height:2px; background:currentColor;` 宿主加 `position:relative; overflow:hidden` —— **`border-radius` 单独不裁后代**, 缺 `overflow:hidden` 直线两端会戳出圆角。绝对定位不动流。**别用 `background-image`** 画这条线: `.f-cell:hover` 与 `.site-chip.<状态>` 也写 `background`, 会互相覆盖(故用 `::after`)。详见 `tasks/26-10-10-1810-webui-filter-underline.md`。'

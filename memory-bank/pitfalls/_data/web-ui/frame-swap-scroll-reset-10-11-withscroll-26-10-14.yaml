@@ -14,7 +14,6 @@ triggers:
   - 数据回路重拉后跳
   - rerender 单点重渲后跳
   - 瞬态自回位
-  - 0.x 秒后回位
   - CSS 动画重播
   - 入场动画重播
   - anchFill 摘插锚
@@ -24,7 +23,7 @@ triggers:
   - 用户报「点击跳动(点击引发行位移/重排)」
   - 或任何变体整帧换清宿主子树后滚动位跳.
 tags:
-  - tbd
+  - webui
 trigger: 用户报「点击跳动(点击引发行位移/重排)」; 或任何变体整帧换清宿主子树后滚动位跳.
 diagnose: 症状即整列表 scrollTop 跳后点击走数据回路(setFilePriority 到 _editPost 到 _fetchDrawerFiles 到 _dtNotify 到 rerender 到 replaceChildren). 行身份 ref-stable(_dtMergeRows 写字字段, 不重建) —— 位移即滚动位, 不行重建.
 fix: 整帧换收进 H.withScroll(host, ...) —— 01-09 变体同口径成对恢复单点 helper. withScroll 记 scrollTop/scrollLeft 宿主父(.drawer-body) 帧换前, 恢复后.

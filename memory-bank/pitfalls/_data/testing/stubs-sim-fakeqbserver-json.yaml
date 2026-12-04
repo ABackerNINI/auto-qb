@@ -7,6 +7,9 @@ triggers:
   - JSON
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 加替身端点。
 diagnose: "返回 `SimpleNamespace` ⇒ handler 内 `json.dumps` TypeError ⇒ 连接被**无响应关闭** ⇒\n  客户端报 `APIConnectionError` 被主循环当**断连静默吞掉**(表现为\"辅种分组永远为空\")。"
 fix: "出口只放可序列化类型。\n  另: 桩服务的命令队列是 **2 元组** `(cmd, body)`, `cmd_id` 在 **body** 里。"

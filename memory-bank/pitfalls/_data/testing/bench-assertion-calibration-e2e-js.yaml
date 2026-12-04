@@ -9,6 +9,8 @@ triggers:
   - prism 孪生同轮绿而 atlas 单红(issue 26-11-18-0308
 tags:
   - windows
+  - playwright
+  - pytest
 trigger: 'e2e 渲染量具(perf.spec A/B 埋点: 3 轮全量 + 3 轮窗口化直调 vm.refresh, 量 longtask 和与逐行 gBCR 次数)在**长跑形态**(Windows 全量串行 / 容器 testbed --full, 套件后段)红、shard 与短形态绿、prism 孪生同轮绿而 atlas 单红(issue 26-11-18-0308, 2026-11-18)。'
 diagnose: '两个混淆源叠一起 —— ①**背景轮询 tick 是墙钟敏感的负载源**: 页面轮询 bench 全程照常跑, 而每拍 /api/state 恒回传 status(不受 rid 门控) ⇒ vm.status 赋新对象 ⇒ 根组件重渲 ⇒ updated() 的 _measureRowH 对渲染窗每行发一次 gBCR(签名判定只管作废不管探测) —— 每拍混入 ~tRows 次预算外 gBCR, 预算公式只按渲染轮数计不含墙钟项, 慢机 bench 拉长 ⇒ 拍数变多 ⇒ 拖穿; ②**累计预算基线随引擎演化作废**: 累计口径(6 轮不清零)把「off 侧收尾 rowWin 复原重开窗的迁移探测」也计入, 该项是 26-11-02 后引擎 reprobe 面引入的固定成本(实测 prism ~24 / atlas ~54 次, 与轮数无关、皮肤相关) —— 轮询隔离成纯净窗口后 atlas 仍红(139 > 130)证明预算公式本身已被引擎演化作废, 不是负载毛刺。'
 fix: '①**结构隔离优先于放宽预算** —— bench 前页面内拆轮询(stopPolling + stopEvents)并影子化 scheduleNext 为 no-op(**bench 轮内直调的 vm.refresh() 尾部会续排下一拍, 不影子化拆了也会被重新 arm**; 影子手法同 W5 的 vm.refresh 影子), bench 后赋回原函数复原; 复原**不能 delete 影子** —— Vue 3 公共实例代理 accessCache 按键缓存查找类型, delete 后不回落 mixin 方法表(实测 TypeError), 赋回保存的原函数。②**分段计数治累计基线作废** —— 计数器在每个 benchRun 开头清零, 判据只看被测语义的直接测量面(P1-3 = on 侧窗口化轮次), off 侧的设计固有迁移成本用 run 尾部 2 rAF 落定在 off 侧不进判据; 这不是放松 —— 真回归全部落在 on 侧计数里, 红验(注入每轮全 DOM 行再探 / 页面自调度忙任务)证明判别力保留; 分段收窄的那一侧不裸奔 —— off 侧另设宽松上限反面断言(perf.spec `OFF_GBR_CEILING`, 实测基线 prism 30/atlas 64 vs rowWin 门失效回归信号 900+, 余量 ~7x)守住「非窗口化轮次被逐行量高」模式, 该模式在纯 on 侧判据下无守阵覆盖且 P1-2 方向断言反因 off.lt 暴涨更易过。③**判据与预算公式零放松原样保留** —— 与 pytest 侧三件套同理: 修混淆源与计数口径, 不抬线。'

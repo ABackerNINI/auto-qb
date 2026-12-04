@@ -6,7 +6,8 @@ triggers:
   - HR
   - 标签着色靠"文本逐字相等"
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: 改 HR 标签染色。
 diagnose: "后端用 `replace_vars` 展开模板透出字符串, 前端只做 `tag === member.hr_tag` 比较 ⇒\n  前端改用图案猜测或**再拼一次模板**, 自定义标签格式会**立即失效**。"
 fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

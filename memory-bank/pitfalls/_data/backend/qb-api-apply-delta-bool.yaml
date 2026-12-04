@@ -7,6 +7,8 @@ triggers:
   - 返回变化字段集而非
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 改 `apply_delta` 返回值 / 下游消费。
 diagnose: "下游据此把 O(N) 扫描降为 O(变化数)。变化集对视图字段按 `_VIEW_QUANTUM` 量化后比较 ⇒\n  `seeding_time` 秒级递增**不进**变化集(但仍写入 slot)。"
 fix: 别把它改成 bool; 加视图字段时同步考虑量化。

@@ -15,7 +15,6 @@ triggers:
   - wrapper 不识别
   - ~/bin
   - install_wrapper
-  - Git Bash 与 PowerShell 判据相反
   - 本机 node 在**机器级** PATH 里
   - "而长驻会话拿的是旧 PATH ⇒ 为了跑 `node --check` 在会话里\n  `$env:PATH = $env:PATH + '"
   - ''' + [Environment]::GetEnvironmentVariable(''Path'''
@@ -23,6 +22,8 @@ triggers:
   - 后面又执行了同一条。
 tags:
   - windows
+  - sandbox
+  - shell
 trigger: "本机 node 在**机器级** PATH 里, 而长驻会话拿的是旧 PATH ⇒ 为了跑 `node --check` 在会话里\n  `$env:PATH = $env:PATH + ';' + [Environment]::GetEnvironmentVariable('Path','Machine')`; 后面又执行了同一条。"
 diagnose: "`commands run kb.check` 报 `[FAIL] rc!=0` + `'python' is not recognized as an internal or external command`;\n  同时 `Get-Command python` / `where.exe python` **都能找到** —— 这不是\"没装 Python\", 而是**子进程拿到的 PATH 被截断**\n  (Windows 环境块有上限, 项一多就丢尾巴)。取证一句话: `($env:PATH -split ';').Count` —— 实测被撑到 **246**,\n  归一化后是 **33**。"
 fix: "会话内按项去重重置一次即可(不必重启 IDE):\n\n  ```powershell\n  $env:PATH = ((([Environment]::GetEnvironmentVariable('Path','Machine') + ';' +\n                 [Environment]::GetEnvironmentVariable('Path','User')) -split ';' |\n                 Where-Object { $_ } | Select-Object -Unique) -join ';')\n  ```\n\n  之后 `cmd /c \"python -V\"` 与 `commands run kb.check` 立刻恢复。"

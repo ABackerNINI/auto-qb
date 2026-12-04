@@ -6,7 +6,10 @@ triggers:
   - head
   - 必须移出
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 做 / 改表头吸顶。
 diagnose: '`overflow-x:auto` 会把 `.group-table` 变成**双轴滚动容器** ⇒ sticky 上下文失效。'
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

@@ -7,6 +7,7 @@ triggers:
   - 是有界赌注
 tags:
   - config
+  - webui
 trigger: 问「为什么 30s 不绑我们的端口就敢吸收一个新 qB 进程」。
 diagnose: qB WebUI 监听绑定发生在启动早期(秒级); 真机 P7 实测复活 bind 距窗顶复验仅秒级量级(S2 复活 bind +6.35s), 绑定探测单次 ~250ms。30s = 10 倍量级余量, 有界赌注成立的前提是「WebUI 绑定是启动早期动作」这条外部事实不变。
 fix: 常量独立(`NEW_FACE_SETTLE`, 30s)可调; 若 qB 未来把 WebUI 绑定延后或默认关闭, 本赌注失效——升级判据前先复核这条事实。误吸收代价面见下条残余。

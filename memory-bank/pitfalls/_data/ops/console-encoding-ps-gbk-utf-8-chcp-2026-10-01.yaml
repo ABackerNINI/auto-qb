@@ -7,6 +7,8 @@ triggers:
   - 捕获类按
 tags:
   - linux
+  - encoding
+  - powershell
 trigger: "引擎已锁 UTF-8 后, 用户报「已同步的仓库里, AI 编码工具的终端跑 `commands run kb.active`\n  仍乱码」。乱码形如 `创建` → `鍒涘缓`(合法汉字但全错), 不是 U+FFFD —— 这是「按 GBK 去解 UTF-8 字节」\n  的指纹, 与上节「按 GBK 出、按 UTF-8 解」的 U+FFFD 指纹方向相反。"
 diagnose: "分界线不在引擎, 在**消费端怎么解管道字节**。ConPTY 伪控制台实测(2026-10-01): 交互真控制台\n  (cmd / PS5.1 / pwsh7)直连渲染全干净(WriteConsoleW); 乱的是**捕获后再解**路径 —— PS 的管道 / 赋值 /\n  `-Command` 外壳把原生命令 stdout 接进自己管线, 按 `[Console]::OutputEncoding`(中文 Windows = GBK)\n  去解。AI 编码工具若经 `powershell -NoProfile -Command` 跑命令, 内层 PS 同样按 GBK 解, 工具本身再按\n  UTF-8 读 → 必乱, 与工具自身无关。自检一句话: 乱码终端里跑\n  `powershell -Command \"[Console]::OutputEncoding.WebName\"`, `gb2312` 即中此条, `utf-8` 即已修。"
 fix: "①引擎侧**无可修也不许回退** —— 管道对端按什么码解无法从字节流探测, 引擎回退 GBK 会打碎\n  mintty / AI 工具链(9-30 修复的对象), 别走回头路; ②profile 一行锁解码(用户已授权, PS7+PS5.1 两份\n  均落地): `try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}` —— 覆盖交互\n  PS 与加载 profile 的外壳, 对 git / node 等 UTF-8 工具链同为净收益; ③`-NoProfile` 外壳类(AI 工具\n  常见)profile 不加载: 系统级「区域设置 → Beta: 使用 Unicode UTF-8」(全局生效, 有旧 GBK 程序兼容\n  代价, 需用户自拍板)或把该工具的 shell 换 Git Bash; ④cmd 侧捕获(`for /f`、`| more`)吃的是**实时**\n  控制台码页, wrapper 内 `chcp 65001` 对它们有效 —— 但对 PS 无效(见机制条), 两个结论别混用。"

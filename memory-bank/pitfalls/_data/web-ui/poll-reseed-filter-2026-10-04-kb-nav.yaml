@@ -24,7 +24,7 @@ triggers:
   - '**形态 / issue 类型**筛选器正常」'
   - 页面每 30s 静默重拉 `/api/data` 并重渲染当前视图。
 tags:
-  - tbd
+  - webui
 trigger: 用户报「`kb.nav` 台账的**状态**筛选器每隔一段时间自动重置, **形态 / issue 类型**筛选器正常」; 页面每 30s 静默重拉 `/api/data` 并重渲染当前视图。
 diagnose: '先看**候选值从哪来** —— 形态 `FORM_ORD`、issue 类型 `TYPES` 是写死的字面量常量数组, 派生函数不碰它们, 所以不受影响; 状态是从 `DATA.items` 现算的 `new Set(items.map(stOf))`(还会有「(无状态)」这类只有数据里才出现的值), 派生每轮都要扫一遍补新值。**落在同一个 `derive()` 循环里的那句 `S.aStatuses.add(s)` 就是全部根因**: 本意是「新出现的状态要自动入选, 否则带该状态的条目会静默消失」, 副作用是每轮无条件盖一次用户的选择。判别要点 = 报障只命中**候选从数据派生**的那一组; 若所有筛选器一起重置, 那是另一类问题(整个状态对象被重建 / 持久化被置换, 见 `columns-persist.md`)。'
 fix: "派生里加**自动入选记账** `statusSeeded`(已自动入选过的候选值记一笔, 下轮 skip) —— 新值补一次、老值永不回填。别用「只在首次加载时派生」或「重渲染时不重算候选」来绕: 数据里新出现的候选值会漏掉, 代价变成「某类条目莫名消失」这条更难查的路。最小修法:\n\n  ```js\n  let statusSeeded = new Set();   // 已自动入选过的候选值台账\n  function derive() {\n    /* ... */\n    const seen = new Set(DATA.items.map(i => stOf(i)));\n    for (const s of seen) {\n      if (!statusList.includes(s)) statusList.push(s);   // 候选列表照旧随数据长\n      if (statusSeeded.has(s)) continue;                 // 关键: 已入选过的不再回填\n      statusSeeded.add(s);\n      S.aStatuses.add(s);\n      S.cStatuses.add(s);                                // 卡片墙共用同一份选中集, 一起修\n    }\n  }\n  ```"

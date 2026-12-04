@@ -15,6 +15,7 @@ triggers:
   - 跑预检 / 提交 / 推送。
 tags:
   - linux
+  - ci
 trigger: 跑预检 / 提交 / 推送。
 diagnose: "闸门跑的是 `commands run test.quick`, 而工具 shell 的 `TMPDIR` 默认指向 `H:\\Temp` ⇒\n  **测试本身全过**, 崩在**会话结束**的临时目录清理(`PermissionError [WinError 5] … pytest-current`),\n  退出码非 0 ⇒ 预检判 `rc=1` 给 STOP。\n  **判别法**: 闸门报红但失败输出里只有 `pytest-current` 的 PermissionError、没有任何 `FAILED`/`assert` ⇒ 是环境问题不是回归。"
 fix: "跑预检/提交**前**加 `TMPDIR=\"R:/Temp/auto-qb/tests\"`(与 `testing.md`「运行」那节同一个约定);\n  ❌ 不要为此去改 `.commands/my-commit-flow/.my-commit-flow.toml` 的闸门命令(项目事实该外置, 但 TMPDIR 是环境事实, 换台机器路径就变)。"

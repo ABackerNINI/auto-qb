@@ -16,7 +16,6 @@ triggers:
   - 失联
   - 常驻会话
   - vmIdleTimeout
-  - 91秒回收
   - 客户端被切
   - 在 WSL 侧跑中池目标(`only_mutate = ["**/core/modules/traffic_sample_mod.py"]`
   - 池 = `tests/test_traffic_sample_*.py` / `test_traffic_limits.py` / `test_traffic_store_*.py`
@@ -24,6 +23,8 @@ triggers:
   - 并按核数直觉只把 `--max-children` 从 3 降到 2。
 tags:
   - windows
+  - linux
+  - mutation-testing
 trigger: 在 WSL 侧跑中池目标(`only_mutate = ["**/core/modules/traffic_sample_mod.py"]`, 池 = `tests/test_traffic_sample_*.py` / `test_traffic_limits.py` / `test_traffic_store_*.py`, `timeout_multiplier = 15`), 并按核数直觉只把 `--max-children` 从 3 降到 2。
 diagnose: "①三轮 2 路实测(2026-11-02 06:45 / 07:01 / 07:16, 三种不同启动方式)**全部停在第 80/1804 条**, 每轮只活 52–58 秒;\n  ②采样峰值 `used` 10,587–11,468 MB(MemTotal 11,961 MB)、`avail` 最低 **493 MB**; 单进程 mutmut 峰值 **5,207–5,842 MB**, 进程和 9,050–9,999 MB;\n  ③内存耗尽时**内核不一定留 OOM 记录**: 这几轮 kern.log 只有 `warn_alloc`, 07:19:04 的 Mem-Info 是 `inactive_anon 2,909,454 页 ≈ 11.1 GiB`、`free 19,264 页 ≈ 75 MB`、`Node 0 Normal free 30,296 kB < min 30,540 kB`、`all_unreclaimable? no`、`Free swap=0`; `wsl.exe` 会话本身先以 **rc=1** 断连(guest 控制面失联), 进程树随之消失;\n  ④对照 3 路那轮: `1759/1804`、4638.8s、峰值 ≈10.7 GiB, 最后被内核 OOM 杀掉 `pid 3578 (mutmut)`(total-vm 3.96 GB / anon-rss 3.84 GB)。2 路并不更省, 只是把同样的峰值从「一小时累积」压成「一分钟冲顶」。"
 fix: '①**别再按核数调并发** —— 单 worker 跑完整池套件的峰值就是 5.2–5.8 GB, 2 份 + 系统 ~1.5 GB 已超 11.68 GiB; 要在这台 12 GiB 的 VM 里跑完, 只能 `--children 1`、或**按测试池拆成多轮小池**(每轮只挂 1 份 worker), 或由用户决定抬 `.wslconfig` 的 `memory`(本轮明确禁止); ②停手判据用**采样**而不是 OOM 记录: `used` 逼近 MemTotal、`avail < 1 GB` 就该停, 继续等只会等到 `wsl.exe` rc=1/0x8007274C; ③报结论时必须同时给「单进程峰值」与「进程和峰值」——前者才是决定并发上限的量。'

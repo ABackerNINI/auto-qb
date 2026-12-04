@@ -7,6 +7,8 @@ triggers:
   - info
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 复用 `REQUIRED_TORRENT_FIELDS` 做 sync 校验。
 diagnose: 两者同一 C++ 序列化器 ⇒ 字段齐平可复用; 但**增量响应只含变化字段**, 做存在性校验必误报。
 fix: "校验由 `store.need_validate` 闸门隔离(只在全量轮);\n  `missing_torrent_fields` 必须**同时支持 dict(按键)与对象(`hasattr`)**。"

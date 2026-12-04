@@ -6,7 +6,7 @@ triggers:
   - 144 > 12
   - 100)。
 tags:
-  - tbd
+  - documentation
 trigger: "新增计划/报告/专题后 `test_doc_map_is_regenerated_and_capped` 红\n  (2026-09-28 实测: 新专题入册 `_doc-map.md` 12,144 > 12,100)。"
 diagnose: "先查渲染口径 —— 口径没问题就是**内容真长了**; 四轮触顶(09-27→28 三次上调\n  12,000→12,200, 当时档)说明专题数在稳定增长, 调上限治标。"
 fix: "①**优先收口生成器的固定文案**(head/包装行 —— 两轮收口共压 ~190 字符,\n  12,144→12,118, 零信息损失); ②`CAP_POLICY` 上调是**最后手段**\n  (动 `_common.py` 须同步 SKILL.md cap 表 + `test_skill_cap_table_matches_cap_policy` 守阵,\n  且 cap 放水是单向棘轮)。"

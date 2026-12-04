@@ -7,6 +7,13 @@ triggers:
   - Git
 tags:
   - linux
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - windows
+  - encoding
 trigger: "在工具 shell(Git Bash / MSYS)里用 `sed -i` 做机械替换。本仓库 2026-10-02 起统一 **LF**\n  (`.gitattributes` `* text=auto eol=lf`), 而 HEAD 里是 LF 的文件经 `sed -i` 会被整份写成 **CRLF**。"
 diagnose: "`git diff` / `git status` **完全看不出**(clean filter 把两侧都归一成 LF ⇒ 行尾变化不进 diff),\n  只有按字节量才现形 —— 实测 2026-10-06 一遍 `sed -i` 把 `check_kb_structure.py` 从\n  `LF=392 / CRLF=0` 变成 `LF=414 / CRLF=414`, 而 `git diff --stat` 只显示改的那几行。\n  危害不在 git(blob 被归一, 提交不受影响), 而在**任何按原始字符数算的东西**: `_common.char_count()`\n  在 CRLF 上**每行多算 1** ⇒ 角色 `pitfall` / `slice` 等的 cap 检查可能凭空多出一笔\"债务\",\n  `b.count(b\"\\n\") == b.count(b\"\\r\\n\")` 那类自查断言也会响。**与本轮新记的「拿 KB 比字符数」是同一族**:\n  口径不一致 ⇒ 报出根本不存在的债。"
 fix: "①机械替换优先用 Edit 工具(**但这不是保证** —— 见下方复发条: Edit 同样能把整份写成 CRLF);\n  ②非用 sed 不可时, 改完**立刻按字节归一**\n  (`p.write_bytes(p.read_bytes().replace(b\"\\r\\n\", b\"\\n\"))`), 并核对 `git diff --stat` 的变更行数\n  确实等于你真正改的行数; ③复核别用 `grep -c $'\\r'`(会给假结果), 用 `b.count(b\"\\r\\n\")`。"

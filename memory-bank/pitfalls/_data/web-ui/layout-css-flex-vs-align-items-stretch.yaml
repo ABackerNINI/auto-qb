@@ -6,7 +6,10 @@ triggers:
   - vs
   - 按钮居中
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: "收到「某条统计栏 / 工具条 / 图例那行没对齐」(2026-10-16 实测: 流量图统计栏 `.hist-summary` 里\n  「上传/下载图例」与「窗口 N 桶」错开 **3.7px**, 后面的档位按钮组 / 纵轴按钮组再错 **4px**; 用户口语\n  「后者更高」描述的正是这个)。"
 diagnose: "父 flex **没写** `align-items` ⇒ 默认 `stretch`, 每个子项被拉到**同行最高项**的高度; 于是两类\n  子项分道扬镳 —— ①**纯文本**子项(block container)文字**贴顶**; ②自带 `align-items:center` 的子项\n  (图例 `.hs-leg` 是 inline-flex / 控件组 `.qb-statctl`)内容**居中**。\n  判别法: 真浏览器量每个子项的 `Range` 矩形 y(**文字墨迹盒**), 而不是元素盒 —— 元素盒会全部相等\n  (实测都是 h=26), 看起来\"没问题\", 差的只有文字。⚠ **静态守阵(类名 / CSS 文本 / 模板结构)全绿**,\n  只有真浏览器量布局才现形, 与「控件变形过高」「两态底色相近」同族。"
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

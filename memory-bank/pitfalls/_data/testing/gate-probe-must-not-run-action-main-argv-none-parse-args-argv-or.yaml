@@ -13,7 +13,6 @@ triggers:
   - sync.py --help
   - push.py --help
   - 探测与动作同形
-  - '`<each:>` 展开侧过滤'
   - action-without-args
   - 任何**直跑 CLI** 的脚本(闸门 / 手册都直接 `python <脚本> --help`)
   - "2026-10-03 实测于\n  `.commands/my-commit-flow/scripts/sync.py`。"

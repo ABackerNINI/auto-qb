@@ -6,7 +6,11 @@ triggers:
   - 或选择器头被吞
   - 会让其后规则整段被丢弃
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: CSS 改了没生效。
 diagnose: 全文件花括号可能**仍配平** ⇒ 数括号查不出来。
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

@@ -6,7 +6,8 @@ triggers:
   - 取数单点放后端
   - 前端只展示
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: 前端想按 state 猜原因 / 想自己算阈值。
 diagnose: tracker 错误原因由 `_error_reason()` **一个出口**算好透出; HR 筛选只消费后端算好的组级计数 / 成员布尔。
 fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

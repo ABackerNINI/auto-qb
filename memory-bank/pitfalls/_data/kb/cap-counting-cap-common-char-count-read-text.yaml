@@ -28,7 +28,7 @@ triggers:
   - 或本地跑得绿
   - 守卫却报超。
 tags:
-  - tbd
+  - documentation
 trigger: 自己数一个文件"超没超 cap", 或本地跑得绿、守卫却报超。
 diagnose: "`read_bytes().decode(\"utf-8\")`(守卫口径) 比 `read_text()`(编辑器 / 脚本常用口径)\n  **每行多 1 个字符** —— 后者走 universal newlines 把 CRLF 折成 LF。实测 2026-09-23:\n  `baseline-history.md` 自测 24,151、守卫报 24,466, 差值 315 = 文件行数。**卡在临界值时\n  `read_text()` 会给出\"没超\"的假绿灯**, 于是提交被闸门拦下。"
 fix: 量 cap 一律走 `_common.char_count()`(或等价地 `len(path.read_bytes().decode("utf-8"))`)。

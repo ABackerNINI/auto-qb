@@ -7,6 +7,8 @@ triggers:
   - 而本会话 PATH 里没有 `uv`。
 tags:
   - windows
+  - sandbox
+  - shell
 trigger: 执行 `commands run my-commit-flow.sync`(或任何 task)返回 `[FAIL]` + `'uv' is not recognized as an internal or external command` —— 看着像 wrapper / 引擎坏了, 实际是引擎内部要调 `uv run python`, 而本会话 PATH 里没有 `uv`。
 diagnose: '`Get-Command uv` 解析不到, 而 `$env:USERPROFILE\.local\bin\uv.exe` **存在**(uv 默认安装落点之一); `$env:PATH -split '';''` 里没有 `~/.local/bin`。与「同类第二坑」同族: 工具在用户 bin 目录, 而该目录不在会话 PATH。'
 fix: '会话内先手拼一次(PowerShell): `$env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"` —— 之后再 `commands run <task>` 即恢复; 想跨会话生效按上节把 `~/.local/bin` 写进**用户级** PATH 并新开终端。别误判成「uv 没装」去重装(重装也落在同一目录, 症状不变)。'

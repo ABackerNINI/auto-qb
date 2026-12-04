@@ -7,6 +7,7 @@ triggers:
   - 界面要等别的原因碰巧置脏才更新」。
 tags:
   - config
+  - webui
 trigger: "给 WebUI 视图加「非 store 快照字段」的展示值(HR 判定 / 错误原因一类由其它管线异步刷新的\n  派生值), 或排查「数据明明变了、界面要等别的原因碰巧置脏才更新」。"
 diagnose: "该值的更新走的是独立管线(取数线程发布 / 后台预取)而非主循环同步写 store 快照 ⇒\n  `store.consume_view_changed()`(快照字段变化驱动)与热重载 `WebUIModule.apply` 置脏都覆盖不到它。\n  库内同构先例是「错误原因」: 预取注释明说「该值非快照字段, store.view_changed 覆盖不到, 变化时显式\n  `mark_dirty()`」。HR 判定(`HrViewPublisher.revision` 自增)修复前正是缺这同一个机关 —— 取数刷新后\n  `revision` 自增却无人消费, 界面挂在旧快照, 只能等重启。"
 fix: "仿「错误原因」形态加**新鲜度基线**: 视图重建完成时记基线\n  (`WebUIRuntime._hr_rev_at_build = hr.revision`, 挂 `_publish_locked` 末尾, 判空防御),\n  `flush_views()` 先比对当前 `hr.revision` 与基线, 不等即 `mark_dirty()` —— 下一轮重建后基线自然前移,\n  无循环置脏。全部发生在主循环两条线上, 与 `web.group_view_dirty` 既有跨线程语义一致。"

@@ -6,7 +6,7 @@ triggers:
   - state?rid=
   - 版本门控
 tags:
-  - tbd
+  - webui
 trigger: 改状态端点 / 换密钥 / 重新鉴权。
 diagnose: "版本一致时**只回 `status`**(不回 groups), 前端靠 `updated` 决定是否整表替换;\n  `status` 是**故意恒回传**的标量。"
 fix: 换密钥 / 重新鉴权时须把 `lastRid` 置 **null**, 否则列表残留。

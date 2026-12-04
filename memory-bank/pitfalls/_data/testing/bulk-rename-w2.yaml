@@ -8,6 +8,7 @@ triggers:
   - 但它的某个旧名的替换规则登记在 B 批规则表里 —— 该名字在这批被静默跳过。
 tags:
   - pytest
+  - mechanical-edit
 trigger: 按模块域分批迁移时(名字有名字的批, 文件有文件的批), 一个文件归进 A 批、但它的某个旧名的替换规则登记在 B 批规则表里 —— 该名字在这批被静默跳过。
 diagnose: 2026-10-01 实测三处(`test_trigger_events` 归批次4 但其 `_handle_maintenance` ×6 规则在批次2 表; `test_web` 的 `_assign_new_torrent` ×2; `test_hr` 的 `save_state` ×1), 全部测试绿 —— manager 转发层还在(W3 才删), 漏迁不报任何错; 只有对全部迁移名 × 全部目标目录的整仓验收 grep 才现形。
 fix: 分诊清单(plan 附件 JSON)的 `test_consumers` 既是施工图也是**验收面** —— 所有批次提交之后跑一遍整仓验收 grep(接收者级), 残留清零才算收官; 残留若属守阵/同对象断言类豁免, 必须能指到计划/档案的明确豁免条款(W2 只剩 test_qbmanager 别名守阵 9 行, 计划 §04 明确留 W3 同删)。

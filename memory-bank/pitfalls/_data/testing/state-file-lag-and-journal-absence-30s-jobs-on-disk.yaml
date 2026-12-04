@@ -5,7 +5,6 @@ triggers:
   - 磁盘账
   - jobs_on_disk
   - state.json 迟滞
-  - 30S 落盘
   - journal 相位
   - armed 相位恒无
   - journal_of

@@ -22,6 +22,7 @@ triggers:
   - 用 `_free_port()` 拿基址后自己 `socket().bind(base+1)`。
 tags:
   - pytest
+  - false-signal
 trigger: "写/改任何\"占住候选端口表\"或\"断言顺延到 base+1\"的用例 —— 典型是 HR 发现端点\n  (`discovery_candidates(base)` = base/base+1/base+2), 用 `_free_port()` 拿基址后自己 `socket().bind(base+1)`。"
 diagnose: "- 报错形如 `PermissionError: [WinError 10013] 以一种访问权限不允许的方式做了一个访问套接字的尝试`\n    (端口号通常不是 18788 这类模型默认值, 而是随机高位) —— 10013 是**权限/排除段拒绝**, 不是时序竞态,\n    别往 async-wait/flaky timing 上归因。\n  - 一行确诊: `netsh interface ipv4 show excludedportrange protocol=tcp` —— 报错端口落在任一区间内即命中本坑。\n    区间由 Hyper-V/WSL 开机预留, **每次开机不同**, 所以同一用例今天绿明天红。\n  - ⚠ netsh 输出里带 `*` 的「管理的端口排除」段**不等于拒绑**: 2026-11-06 本机实测 50000-50059\n    (`*` 段)在 `127.0.0.1` / `0.0.0.0` / `::` 三地址上 bind 全部成功, 真正抛 10013 的是不带 `*` 的\n    5357。⇒ 判别以「实测 bind」为准(先试一次), 别只凭 netsh 列表断言某段不可绑。\n  - 注意 `bind(0)` 只会分配**未被排除**的端口, 所以基址永远合法 —— 坑一定出在 `base+1` 及其后。"
 fix: "- 用单点 `tests/unit/_test_ports.py::hold_run(count=3)` 取号: 它整段逐个真绑并**持有**返回的句柄\n    (没有 TOCTOU 窗口), 任一位抛 OSError 就整段关掉换新基址, 连抢 `RETRIES` 次才 `RuntimeError`。\n  - **不要**给 10013 加\"带理由的有限重试\": 重试是遮症状, 整段自验把触发面消掉; 固定候选端口语义\n    (base/+1/+2)也因此完整保留。\n  - 只要\"一个空闲端口\"的用例仍用 `free_port()`; 两个入口都在同一单点, 别在测试文件里复制 bind 逻辑。\n  - **断言也要跟着改形态**: 别写 `bound_port == base` / `== base + 1` —— 基底被并行 worker 抢走、\n    或 base+1 落排除段时, 服务顺延到候选表下一位是**正确行为**。断言落在\n    `bound_port in discovery_candidates(base)`(或 `[1:]`)这种**语义**上; 钉死具体端口号 =\n    把环境噪声写成判据。`_free_port()` 的 TOCTOU 只能压不能消, 别指望它替断言兜底。"

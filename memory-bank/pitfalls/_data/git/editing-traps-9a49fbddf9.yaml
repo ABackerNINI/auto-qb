@@ -7,6 +7,12 @@ triggers:
   - 多行文本替换在"多处同型块"上会错位吞行
 tags:
   - git
+  - line-ending
+  - mechanical-edit
+  - cache
+  - python
+  - windows
+  - encoding
 trigger: 用 oldString/newString 做多行替换, 而目标在多处出现。
 diagnose: 工具**仍返回成功**, 产出 `</p>note warn">` 这类**语法垃圾**。
 fix: "oldString 扩到含前后**不重复**的上下文; 改完做**标签配对计数**;\n  已损坏就 `git checkout -- <file>` 回滚重做, **不要就地缝补**。"

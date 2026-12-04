@@ -7,6 +7,10 @@ triggers:
   - 父容器缺增长因子
 tags:
   - linux
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 改 flex 行布局。
 diagnose: "`input` 的 `flex-basis:auto` 在自动宽度父级里**回退成内容宽**。\n  判别法: 容器宽 / 输入框宽 / 按钮宽三者加起来**远小于**容器宽 = 父级没涨。"
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

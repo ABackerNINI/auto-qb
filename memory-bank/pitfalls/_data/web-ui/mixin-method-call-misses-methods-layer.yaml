@@ -21,7 +21,7 @@ triggers:
   - 连带 dt_table.assertLayout「行格 0」报警(行内格子渲染中断的下游症状
   - 非独立缺陷)。
 tags:
-  - tbd
+  - pytest
 trigger: '跨文件直调 `window.AQB_DECORATE.hrExclClass(face, member)`(hr.js:193, cd14ffe6 引入)—— 方法实际定义在 `window.AQB_DECORATE = { methods: { ... hrExclClass ... } }`(decorate.js:122-123/313)的 **methods 层内**, 根层只有 methods/computed 两键。调用点位于行渲染模板链(hrExclTip 供 4 处 chip :title), 每行渲染必抛 `TypeError: window.AQB_DECORATE.hrExclClass is not a function`; 连带 dt_table.assertLayout「行格 0」报警(行内格子渲染中断的下游症状, 非独立缺陷)。'
 diagnose: '报错信息形态定层 —— 「X is not a function」= 基对象存在但键缺失(层级写错, 本坑形态); 「Cannot read properties of undefined (reading ''X'')」= **链上某一跳 undefined** —— 单跳链是基对象未定义(脚本未加载/未执行), 多跳链(AQB_DECORATE.methods.hrExclClass)则含中间层缺失/改名形态, 按报错列号与链逐跳核对, 不必然是脚本未加载。报错栈列号精确到属性访问点(hr.js:193:34 的列 34 恰是 `.hrExclClass` 起始), 与定义处花括号深度核对(methods 层成员 depth=3)即可当场定位 —— 本例排查在环境侧(强刷/远端部署/304 缓存/双实例/指纹)绕了 8 轮才回到代码, 教训: **报错栈列号 + 定义处结构深度核对是第一动作, 先于一切环境侧假设**。'
 fix: '调用补 `.methods` 层(`window.AQB_DECORATE.methods.hrExclClass(...)`), 不改用 `this.hrExclClass`(维持原「不依赖 this」直调语义)。**新跨文件直调点必须同批落静态断言钉扎**(守阵第 5 组, 经 3 轮评审收敛的四形态): ① 切 AQB_DECORATE 顶层片段(赋值起至 `^  computed: \{` 止, re.M|re.S)锚定层级结构; ② 片段内 `methods: {` 存在性(不锚首键, 前插键不假红); ③ 定义缩进敏感锚定 `^    hrExclClass\(...`(methods 成员 4 空格, 根层键 2 空格, 挪层必红); ④ 调用走 `.methods.` + 根路径直呼归零(双向)。'

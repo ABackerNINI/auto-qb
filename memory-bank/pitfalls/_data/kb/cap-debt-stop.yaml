@@ -6,7 +6,7 @@ triggers:
   - 写 `_kb_checker()` 找不到 skill 就返回 `problems`(抬成 STOP)。
   - 检查器自己不可用
 tags:
-  - tbd
+  - kb-cli
 trigger: 降级改造里给 `doc.caps` 加 KB 角色 cap 组时, 写 `_kb_checker()` 找不到 skill 就返回 `problems`(抬成 STOP)。
 diagnose: '这是**降级不彻底** —— 债务制要取消的正是「一个与本次改动无关的环境状况在最贵时刻(会话尾部)拦住提交」。实测: 把 `REPO_ROOT` 指向一个没有 `.agents/skills/` 的 tmp 目录, 默认模式直接 rc=1, 而那时**没有任何文件真的超限**。'
 fix: '分成三档返回 —— ①真·超限(硬规定角色) → `STOP`; ②找不到 skill / `memory-bank/` 目录 → `WARN`(只报告); ③债务 → `[债务]` 行。判据: **只有"文件确实越过了那条线"才配拦提交**, "没检查到"不配。'

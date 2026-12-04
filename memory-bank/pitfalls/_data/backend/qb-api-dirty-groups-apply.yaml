@@ -7,6 +7,8 @@ triggers:
   - groups
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 改脏标记清理时机。
 diagnose: 轮次外的写操作发生在 `_check_download_conflicts` **之后** ⇒ 清早了会丢脏标记。
 fix: "`store.rounds_applied == 0` 时**退回全量扫描** —— 别删这个兼容分支,\n  否则直接调用该方法的测试会**静默不再暂停**。"

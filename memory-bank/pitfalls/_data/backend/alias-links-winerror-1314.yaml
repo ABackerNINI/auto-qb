@@ -7,6 +7,8 @@ triggers:
   - 直接按「请提权」给用户文案。
 tags:
   - windows
+  - long-path
+  - linux
 trigger: Windows 上建符号链接失败, 拿到 `1314 (ERROR_PRIVILEGE_NOT_HELD)`, 直接按「请提权」给用户文案。
 diagnose: "路径本身已 ≥260 字符时也会报 1314 —— 用户按文案提权后**依然失败**(同一码, 不同分支)。\n  实测: 259 字符可建、260 起一律 1314, 带 `\\\\?\\` 前缀同样失败; 而 ctypes 直调\n  `CreateSymbolicLinkW` 可能返回成功但链接**不可见**。"
 fix: "归因顺序固定 —— **先按路径长度分类**(`len(os.path.abspath(link)) >= 260` 一律判长路径,\n  出路是改用目录别名或缩短路径), **再按错误码分类**(<260 且 1314/EPERM/EACCES 才判需提权)。\n  顺序反了就是把长路径误诊成权限问题。单点: `infra/alias_fs.py::classify_link_failure`。"

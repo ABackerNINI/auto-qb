@@ -6,7 +6,7 @@ triggers:
   - 可给多选项)。
   - 自绘框拦不住真实导航
 tags:
-  - tbd
+  - webui
 trigger: 给"离开页面"加自绘 modal 确认框(可写中文、可给多选项)。
 diagnose: 键盘刷新的路径被拦住了, 但**地址栏回车 / 关标签 / 后退**照样直接走人 —— 自绘 modal 无法取消导航, 唯一能取消导航的钩子是原生 `beforeunload`。只做自绘 = 漏掉一半路径。
 fix: 两条链并存 —— 键盘走自绘(可定制), 其余走原生兜底(`preventDefault()` + `returnValue = ""`, 文案由浏览器给); 已有弹窗打开时不叠自绘框(交给原生兜底), 免得 `_openModal` 把上一个悬空 Promise 静默结算为取消。

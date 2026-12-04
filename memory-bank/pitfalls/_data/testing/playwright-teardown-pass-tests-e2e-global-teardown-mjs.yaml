@@ -10,6 +10,7 @@ triggers:
   - 8137 上 python 仍 LISTENING)。
 tags:
   - windows
+  - playwright
 trigger: "跑 `commands run dev.e2e`(桩服务由 `playwright.config.mjs` 的 `webServer` 托管), 用例逐条打了 `ok`,\n  但没有 `N passed (Xs)` 那行, 命令一直挂着; 另开终端 `netstat -ano | grep <端口>` 见桩服务仍 `LISTENING`\n  (2026-10-06 实测: 4/4 passed 之后挂死 4 分钟以上, 8137 上 python 仍 LISTENING)。"
 diagnose: "先分清两种\"不退出\" —— 1.**卡在收尾**(用例已全 PASS, 只缺汇总行)是本条;\n  2.**卡在起服务**(一条断言都没跑, 报 `waitForFunction Timeout`)见 [smoke.md](smoke.md)「桩服务没起来」条。\n  一条命令定位:\n  ```\n  node -e \"const cp=require('child_process');for(const s of ['pipe','ignore','inherit']){const r=cp.spawnSync(process.execPath,['-e','process.exit(0)'],{stdio:s});console.log(s, r.error?r.error.code:'status='+r.status)}\"\n  ```\n  —— 打出 `pipe EBUSY` / `ignore status=0` / `inherit status=0` 即命中。\n  (**别**再用旧的 `spawnSync('echo hi',{shell:true})` 单点判据: 它只证明\"带管道的 shell 调用失败\", 容易被\n  误读成\"spawnSync 全线坏掉\", 从而错误地推出\"环境限制、只能换真实终端\" —— 2026-10-06 第一版结论就是这么错的。)"
 fix: "已修 —— 新增 `tests/e2e/global-teardown.mjs` 并在 `playwright.config.mjs` 挂 `globalTeardown`:\n  用**异步** `exec`(走 spawn, 不受管道 stdio 限制)对 `netstat -ano` 里监听该端口的 PID 执行\n  `taskkill /PID <pid> /T /F`, 再轮询到端口真正释放。执行顺序由 Playwright 的 task runner 保证:\n  `createGlobalSetupTasks` 把全局 teardown 任务注册在 plugin setup **之后**, 而 teardown 按注册的**逆序**\n  跑 => 本函数先于 webServer plugin 的 teardown; 等轮到它 `killProcess()` 时 `processClosed` 已为 true,\n  整段 force-kill 被跳过。非 Windows 是 no-op。**实测: 修前挂死 4 分钟以上不退出; 修后\n  `commands run dev.e2e` 14.8s / exit 0, 打印 `4 passed (12.3s)`, 8137 无 LISTENING、无残留 ui_harness 进程。**"

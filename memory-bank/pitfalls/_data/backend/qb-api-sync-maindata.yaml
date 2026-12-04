@@ -7,6 +7,8 @@ triggers:
   - maindata
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 改 `TorrentStore._apply` / sync 解析。
 diagnose: "rid 匹配时只回**变化种子的变化字段**; 删除列在 `torrents_removed`; 新增种子回全量;\n  rid 不匹配 / 为 0 时 `full_update=true`(自愈信号, 漏 tick / qB 重启只退化成一次全量)。\n  ⇒ `_apply` 必须区分 **full**(以响应为全集)与 **delta**(只改 `patches`、删除以 `torrents_removed` 为准)。"
 fix: "❗**全量轮不可早退** —— `full=True` 时即使 `patches` 为空也要走完(需检测删除)。\n  ❗**rid 在 POST body**, 只解析 query 恒得 0 ⇒ **永远退化全量**。"

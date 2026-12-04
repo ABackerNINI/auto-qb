@@ -7,6 +7,8 @@ triggers:
   - ship.commit
 tags:
   - git
+  - ci
+  - ship-commit
 trigger: 看 `ship.commit` 的结果行, 要判断提交与推送各自落没落。
 diagnose: "`提交推送成功 <hash>` = 提交落稳 + 主线 `ls-remote` 现查一致(镜像允许滞后, 不参与);\n  `提交成功 <hash>(未推送)` = 提交已落稳但未推(`--no-push` / 同步失败 / 复跑闸门红 / push 失败);\n  `提交失败:` = 提交本身或 ref 核对没过(已落稳但分支 ref 假红那档也保留失败前缀, 直送补推)。"
 fix: "前两档都不重跑 `ship.commit`; 只有带「(未推送)」才补 `commands run ship.push`。\n  2026-12-01 前两档共用「提交成功 <hash>」, 差别只在后面的括号, 容易把没推读成已推 —— 口径已拆开。"

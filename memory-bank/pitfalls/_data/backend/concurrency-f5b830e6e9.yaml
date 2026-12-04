@@ -17,6 +17,8 @@ triggers:
   - 等网络响应。
 tags:
   - config
+  - blocking
+  - qb-api
 trigger: "写「等别的组件回结果」的代码 —— 等扩展回传(`hr/queue.py::HrTaskQueue.wait`)、\n  等子进程、等网络响应。"
 diagnose: "只设了 `timeout` 而**没有**「叫停」通路的等待, 关停时会一路等满超时:\n  `HrRuntime.stop()` → `HrWorker.stop()` → `join(timeout)` 干等, 期间**站点锁不放**、\n  进程退出被拖住(默认 `request_timeout` 180s)。**比\"关停慢\"更贵的是锁被占着** —— 那个站点从此不可刷新。"
 fix: "① 等待表加 `cancel_all(reason)` / `resume()`, 等待方**在循环里检查叫停标记**\n  (注意: 必须覆盖「叫停**之后**才发起的等待」—— 只比对进入时的 epoch 会漏掉这一支);\n  ② 把叫停**内建**在 stop 里(`HrWorker.stop()` 第一件事就是 `queue.cancel_all`),\n  别指望调用方记得; ③ 把「被叫停」与「等超时」**分开上报**(前者不该计入失败/熔断);\n  ④ 守阵写成「测量关停耗时 < N 秒」而不是\"跑通即可\"。"

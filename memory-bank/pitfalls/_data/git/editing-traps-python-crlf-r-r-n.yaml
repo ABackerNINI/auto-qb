@@ -7,6 +7,12 @@ triggers:
   - 文本模式写回已含
 tags:
   - windows
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - encoding
 trigger: 用 `Path.write_text(...)` / `open(p, "w")` 写回**刚从 CRLF 文件读出的内容**(Windows)。
 diagnose: "文本模式默认 `newline=None` ⇒ 每个 `\\n` 再翻一次成 `\\r\\n`, 内容里本就有的 `\\r\\n`\n  于是变 `\\r\\r\\n` —— **每行多一个裸 `\\r`**。编辑器多半吞掉, 肉眼正常, 只有逐字节比对才现形\n  (实测一份 90 行的坑文档写出后 `裸CR = CRLF = 90`)。\n  连带效应很阴: 各 cap 按**原始字符数**算, 虚高的 90 字符会把文件\"顶到 cap\" —— 实测该文件因此报\n  6,084(真值 5,980), 差 104 = 行数, 看着像内容真超限。"
 fix: "写回一律 `Path(p).write_bytes(text.encode(\"utf-8\"))`; 复核\n  `b.count(b\"\\r\\n\")` 与 `b.count(b\"\\r\") - b.count(b\"\\r\\n\")`(后者必须 0); 已写坏的用\n  `text.replace(\"\\r\\r\\n\", \"\\r\\n\")` 修回。"

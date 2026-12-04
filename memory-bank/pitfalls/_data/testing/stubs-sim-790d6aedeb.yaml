@@ -7,6 +7,9 @@ triggers:
   - 790d6aedeb
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 桩服务长驻跨轮。
 diagnose: "不自愈会让第二轮所有行都是 `paused`;\n  **回弹必须是\"真值被 `/api/state` 取走之后\"再等 N ms, 不能是盲定时**\n  (定时回弹会跑到前端观测之前把真值改回去)。"
 fix: 判"已被取走"用 `_web_pending_ver` 被清空; 回弹记**最初**值(不是上次命令后的值)。

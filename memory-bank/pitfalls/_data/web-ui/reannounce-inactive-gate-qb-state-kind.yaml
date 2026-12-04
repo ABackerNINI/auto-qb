@@ -20,11 +20,10 @@ triggers:
   - issue 12080
   - kind 判不出排队
   - state 原文
-  - isPaused isChecking isQueued
   - 给"与种子状态相关"的动作做可用性门控(强制汇报是第一例
   - 同类还有跳检/校验/移动)。
 tags:
-  - tbd
+  - webui
 trigger: 给"与种子状态相关"的动作做可用性门控(强制汇报是第一例, 同类还有跳检/校验/移动)。
 diagnose: '需要区分**同 kind 不同 state** 的场合 —— `/api/state` 各行与详情 `to_dict()` 都带 qB 原文 `state`(`queuedDL` / `stoppedUP` / `checkingResumeData` / `missingFiles` / `moving` …), 而项目派生字段 `kind` 现 **7 档**: `queuedDL` 与 `downloading` 同为 `downloading`(`queuedUP` 与 `uploading` 同为 `seeding`)。'
 fix: '门控读 `state`, 只在 `state` 缺失(老版本/异常行)时**回落** `kind` 的 paused/checking/error 三档兜底(2026-10-29 起 moving 亦然 —— 走 state 主路径, kind 兜底不扩那一档以免本末倒置)。判据单点 = `shared/decorate.js::REANNOUNCE_BLOCKED_STATES`(qB 口径逐项: paused*/stopped*/queued*/checking*/error/missingFiles/**moving**) + `REANNOUNCE_BLOCKED_KINDS`; 后端同名表在 `commands.py`, 与前端逐项同表由守阵钉住。'

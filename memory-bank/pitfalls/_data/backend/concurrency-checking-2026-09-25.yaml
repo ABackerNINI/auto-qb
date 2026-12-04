@@ -7,6 +7,8 @@ triggers:
   - 校验结果判败必须有
 tags:
   - config
+  - blocking
+  - qb-api
 trigger: 改 full-checking 轮询判定(poll)/失败计数/校验启动逻辑, 或给任何异步结果写"失败"判定分支。
 diagnose: "recheck 提交后 qB **异步应用** + 同步快照按 sync_interval 节拍滞后 —— 首个轮询样本常落在\n  「尚未开检」窗口(非 checking + progress=0.0)。判败分支若无 `seen_checking` 前提, 会把快照滞后当\n  校验失败(实证: WARNING「校验未通过(第1次, progress=0.0)」而实际校验成功; 假失败计数经决策链 1.6\n  毒化同组, 且 skip 是 DEBUG 全盲 → 表现为\"一批辅种部分不触发且无日志\")。"
 fix: "判败仅允许两条路: ①曾见 checking 后落回未完成(真失败) ②`CHECK_START_GIVEUP`(600s)宽限\n  耗尽仍未见开检(活锁保险丝); 另有 `submitted` 标记 —— recheck **发送失败**时已登记的轮询子任务下轮\n  直接消亡(原靠失败分支清理, 宽限语义下会滞留 600s, 不得遗留在途登记)。假失败自愈在决策链 1.6\n  (记录指向已完成/已删除成员 → 清除且不参与推断)。**判定/拒绝类 skip(冷却上限/1.6 推断)必须 INFO**\n  —— `Rule.process` 对 skip 一律 DEBUG, 只靠它排障等于盲区。"

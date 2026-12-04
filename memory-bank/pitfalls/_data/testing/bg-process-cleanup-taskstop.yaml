@@ -15,6 +15,7 @@ triggers:
   - '`netstat` 仍见 ESTABLISHED)。'
 tags:
   - pytest
+  - task-stop
 trigger: '`run_in_background` 起 `commands run dev.run -- <cfg>` (或 dev.sim) 做完验证后用 TaskStop 停 (2026-10-04, P6 桩验证实测: 杀完后 `rm state.lock` 报 busy, `netstat` 仍见 ESTABLISHED)。'
 diagnose: '`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name=''python.exe''\" | Where-Object { $_.CommandLine -match ''<特征串>'' } | Select ProcessId, CommandLine"` 还能看到目标进程; 特征串用配置路径或脚本名 (如 `auto-qb.py H:` / `sim_qb` + 端口号), 别只 match `python.exe` —— 会误伤无关进程。'
 fix: '`Stop-Process -Id <pid> -Force` 补杀后再删锁/复用端口; 复跑前顺手清 `state.lock` + `state.lock.meta.json`。⚠ 排查时可能发现**前会话遗留**的孤儿进程 (本机曾见两个连 R: 盘自家 sim 的 auto-qb), 确认它们的连接目标与自己不冲突即可放过, 不必代杀。'

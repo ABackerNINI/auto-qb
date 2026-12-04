@@ -25,7 +25,6 @@ triggers:
   - 挂载即绑
   - overlay 滚动条
   - 条槽高度
-  - offsetHeight clientHeight
   - 安慰剂断言
   - 抽屉横条
   - 状态栏高度

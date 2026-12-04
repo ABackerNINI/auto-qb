@@ -7,6 +7,7 @@ triggers:
   - strip
 tags:
   - git
+  - truncation
 trigger: 解析 `git status --porcelain` 这类固定列宽输出。
 diagnose: "对整段 stdout 做 `.strip()` 会吃掉**首行**的行首空格(`' M x'` → `'M  x'`)⇒ 未暂存被判成已暂存,\n  且 `line[3:]` 连带把路径首字符切掉 ⇒ **红线检查静默放行**。"
 fix: 只用 `rstrip("\n")`; 解析处再兜底 `line[:2].ljust(2)`。

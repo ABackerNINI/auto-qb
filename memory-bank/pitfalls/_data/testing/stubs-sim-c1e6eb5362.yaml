@@ -7,6 +7,9 @@ triggers:
   - sim
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 依赖替身覆盖某条链路。
 diagnose: "`FakeTorrent` 缺 `to_dict()` ⇒ 详情端点**恒 500**, 于是\n  **依赖详情的整条链路(详情抽屉 / 限速 / 分享率 / 移动 / 重命名 / 复制磁力)从未被冒烟覆盖**,\n  且前端 catch 后**只弹 toast**, 断言看不到。"
 fix: 加一条"**无 console.error**"断言, 并至少 GET 一次该链路。

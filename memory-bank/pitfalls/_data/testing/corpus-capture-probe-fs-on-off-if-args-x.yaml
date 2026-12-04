@@ -7,6 +7,7 @@ triggers:
   - fs
 tags:
   - pytest
+  - red-verify
 trigger: 加 / 用布尔风格的字符串参数。
 diagnose: '`"off"` 是**真值** ⇒ 默认档会**静默打开**磁盘探测。'
 fix: 显式比字符串, 别用真值判定。

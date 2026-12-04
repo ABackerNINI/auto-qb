@@ -7,6 +7,9 @@ triggers:
   - qB
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 排查断连后不恢复(供后续任务)。
 diagnose: "重连只在 `except APIConnectionError` 分支里做, 而该分支第一步 `self.client = None`;\n  client 为 None 后 `sync_maindata()` 抛的是 **AttributeError** ⇒ 落进 `except Exception`(只打日志不重连)⇒ **死循环**。\n  **通用教训: 凡是\"异常处理器里改了状态、而这个状态又决定下次抛什么异常\"的结构,\n  都要警惕异常类型漂移导致分支永久失效。**"
 fix: 单测要断言"**断连 N 秒后能自愈**", 而不是只断言"断连期间不崩"。

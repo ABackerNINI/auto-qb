@@ -6,7 +6,11 @@ triggers:
   - 改主循环会静默废掉既有的节流守卫
   - 0375f45328
 tags:
-  - tbd
+  - cache
+  - performance
+  - polling
+  - yapf
+  - timing
 trigger: 改主循环 / 分层节拍。
 diagnose: 靠"每轮一次 sync"假设的用例会在分层后**挂死而不是失败**。
 fix: 改写这类用例时判据要用**真实经过时间**, 不能用 mocked sleep。

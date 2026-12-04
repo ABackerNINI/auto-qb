@@ -7,6 +7,15 @@ triggers:
   - 会顺手查一次
 tags:
   - config
+  - line-ending
+  - python-stdlib
+  - access-denied
+  - port-conflict
+  - atomic-write
+  - python
+  - long-path
+  - git-bash
+  - shell
 trigger: 同上, 起 stdlib HTTP 服务。
 diagnose: "`HTTPServer.server_bind` 除了 `bind` 还调 `socket.getfqdn(host)` 填 `server_name`;\n  127.0.0.1 也不例外 —— 无网/弱网机器上那次反向查询可能抱几秒(启动路径上不必要的等待)。"
 fix: "只服务回环时重写 `server_bind`: 直接调 `socketserver.TCPServer.server_bind(self)`,\n  再手动把 `server_name/server_port` 填成 `server_address` 的值。"

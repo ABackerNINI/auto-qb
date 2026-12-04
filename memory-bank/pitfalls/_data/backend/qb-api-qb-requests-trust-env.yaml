@@ -7,6 +7,8 @@ triggers:
   - 关闭
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 改客户端构造 / 代理相关。
 diagnose: "本地地址经 `qbmanager.new_client()` 构造 `LocalQbClient`(覆盖 `_session` property,\n  每次返回前强制 `trust_env=False`), 跳过每请求代理 / netrc 解析; 远程域名用原生 `Client`。\n  ❗ 旧写法 `client._session.trust_env = False` **从未生效** —— `_session` 是**只读 property**,\n  且 `build_base_url()` / `_initialize_context()` 会**重建 Session**。"
 fix: 本地判定取 `base_url` **解析后的 hostname**; 覆盖点必须落在 property 上。

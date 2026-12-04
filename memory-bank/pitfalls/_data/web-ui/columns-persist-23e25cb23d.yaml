@@ -6,7 +6,7 @@ triggers:
   - plan 26-09-21-1551)。
   - ❗双轨模型铁律
 tags:
-  - tbd
+  - webui
 trigger: 改列状态相关任何代码(2026-09-21 重设计, plan 26-09-21-1551)。
 diagnose: "列状态拆成**意图态**(`colHidden` / `colOrder` / `colW`, 唯一持久化对象, 经唯一漏斗 `persistPage`\n  按 v5 按页子树 RMW 落盘)与**生效态**(`colWidths`, 固化页 = 意图 / 全自动页 = 按当前窗口现算, **永不落盘**)。\n  前几轮\"列宽被重置\"的根因**全是两条轨道混在一个字段里**, 靠 manual 标志在读写两侧做成对过滤, 失配即复发;\n  双轨后\"先存后算 / 先算后存\"的顺序约束**整个消失**(派生不在持久化路径上)。"
 fix: "**守阵**: `test_frontend_cols_store_single_setitem_site`(全仓唯一 setItem)/\n  `test_frontend_persist_page_takes_intent_only`(派生值进不了持久化路径)/\n  `test_frontend_col_manual_flag_not_revived`(标志位不得复活), 冒烟 4 场景\n  (异视口双窗互不吞 / 全自动页不落 px / 隐藏列保宽 / v4→v5 迁移)。\n  ⚠ **跨 origin 指纹比对不可达**: 别的 origin 的 localStorage 根本读不到, 客户端唯一可观测的隔离信号是\n  \"本 origin 空存储\" ⇒ origin 提示按空存储触发一次, **别写成指纹比对**。"

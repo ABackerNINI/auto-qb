@@ -7,6 +7,13 @@ triggers:
   - UTF
 tags:
   - linux
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - windows
+  - encoding
 trigger: 手工合并冲突 / 用脚本重写文件。
 diagnose: "文档乱码且**不可逆**(曾藏 3 天); 特征是**私用区字符与 U+FFFD**。\n  检测: 统计 GBK 误解码高频字密度。"
 fix: "**恢复从 git 取原文**(逐父 `git show <parent>:<file>` 比对取唯一来源那一侧), **不要反解**;\n  写回保持 CRLF 否则整文件 diff 炸开; 顺手做一次全文件链接存在性扫描。\n  **验证编码一律用 Python 显式 UTF-8 读**(`open(p,\"rb\").read().decode(\"utf-8\")` 不抛错且 `\"\\ufffd\" not in text`)——\n  Git Bash 的 `sed/cut` 管道对**完好的** UTF-8 也会打印乱码, 不能据此下结论。"

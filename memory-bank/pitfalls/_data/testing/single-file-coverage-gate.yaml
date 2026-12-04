@@ -15,6 +15,7 @@ triggers:
   - '2026-10-05 前 `commands run test.one -- tests/<file>.py` 同命中 (导航页守阵 `test_kb_nav_*.py` 首跑实测: `9 passed` 与 `FAIL ... Total coverage: 18.41%` 同屏)。'
 tags:
   - pytest
+  - false-signal
 trigger: '改完某个测试文件想快速验证, 裸跑 `uv run pytest tests/<file>.py -q`; 2026-10-05 前 `commands run test.one -- tests/<file>.py` 同命中 (导航页守阵 `test_kb_nav_*.py` 首跑实测: `9 passed` 与 `FAIL ... Total coverage: 18.41%` 同屏)。'
 diagnose: '输出里**同时**有 `N passed`(全绿) 与末尾覆盖率 FAIL —— 根因是覆盖率阈值作用于**本次收集面**的覆盖率: 只收集一个文件时全仓 14k+ 语句只有少数被执行, 总覆盖率必然远低门槛; 这与用例成败无关。真失败看 `FAILED` / `errors` 行, 没有它们就是全过。**阈值位置已迁**: 原 pytest 配置的 `--cov-fail-under=98` 于 2026-10-30 移到 `tests/unit/conftest.py::pytest_configure`(现值 `COVERAGE_FLOOR_WIN = 99.5` / `COVERAGE_FLOOR_OTHER = 99.0`, 见 [coverage-floor-platform.md](coverage-floor-platform.md)), 判据不变 —— 报错行里的百分比只是把 `99.5%` / `99.0%` 换个数字。'
 fix: '`commands run test.one` 已内置 `--no-cov`, 直接用它就没有这行(2026-10-05, issue 26-10-05-0922-chore-pytest-cov-gate-test-one —— 改动只在 task 定义, 闸门原样保留给 `test.full` 与 CI 全量跑); 裸跑 `uv run pytest <file>` 时手工加 `--no-cov`, 或以 `N passed` 为准忽略 FAIL 行。要一个干净的绿灯结论就跑 `commands run test.quick`(全量收集 + `--no-cov`, ~7s)。**不要为消掉这行去调低门槛** —— 门槛是全量基线的守卫, 只属于全量跑。'

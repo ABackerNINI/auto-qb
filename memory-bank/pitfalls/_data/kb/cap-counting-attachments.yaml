@@ -6,7 +6,7 @@ triggers:
   - 外迁文档到
   - 原文的相对链接要整体上移一层
 tags:
-  - tbd
+  - documentation
 trigger: "把某段原文(纪要 / 映射表 / 逐批记录)从 `<目录>/<文件>.md` 切到\n  `<目录>/attachments/<文件>-<段>.md` 以消 cap 债务。"
 diagnose: "原文里的相对链接是**相对原文件位置**写的 —— 外迁后位置深了一层, 原来的\n  `../pitfalls/x.md` 会解析成 `<目录>/pitfalls/x.md`(不存在) ⇒ `commands run doc.links` 红,\n  且**逐条报在新附件上**、不在主档上, 容易被当成\"主档没问题\"而漏看。\n  2026-10-09 实测: 外迁 53,478 字符的 `backend-test-web-split` 实施记录, 9 条 `../` 链接全坏\n  (`../pitfalls/testing/*.md` · `../archive/README.md` · `../testing/baselines/*.md`)。"
 fix: "外迁后对**附件正文**做一次机械重写 —— 每个非绝对链接(`http(s)://` / `#锚` /\n  `/` 开头之外)**统一前缀一层 `../`**; 主档侧新增的「指回附件」链接**不要**跟着改(它本来就对)。\n  改完立刻 `commands run doc.links` 收口, 别留到 ship 闸门。"

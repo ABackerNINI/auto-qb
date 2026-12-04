@@ -33,7 +33,7 @@ triggers:
   - 能看见下面正文」
   - 给浮层排查毛玻璃失效。
 tags:
-  - tbd
+  - css
 trigger: 用户报「弹窗/下拉/右键菜单/悬停卡背景透明, 能看见下面正文」; 给浮层排查毛玻璃失效。
 diagnose: "逐项核对 `backdrop-filter` 是错方向 —— 先看该皮肤 `--bg-card/--bg-elev` 的取值。四皮肤里只有 flux 把这两个\n  写成 `rgba(...,.82)` / `rgba(...,.92)`(另三套是不透明 hex), 而 flux 的毛玻璃预算钉死 4 处(顶栏/状态栏/抽屉/弹窗),\n  **没挂 blur 的浮层读这两个令牌 = 半透明底直接透正文**。判据: 该浮层规则里是否有 `backdrop-filter`; 没有就不该读带 alpha 的表面令牌。"
 fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)

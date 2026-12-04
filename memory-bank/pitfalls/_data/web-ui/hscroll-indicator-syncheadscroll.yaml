@@ -6,7 +6,7 @@ triggers:
   - syncHeadScroll
   - 指示条必须按页白名单挡掉
 tags:
-  - tbd
+  - webui
 trigger: 给主表加「滚动即更新指示条」的尾部调用后, 抽屉里的变体表也跟着跑了。
 diagnose: "`shared/tpl/xtpl.html:360` **也调** `syncHeadScroll`(传的是抽屉表 id)。若指示条判定只写\n  「有溢出就建」, 抽屉每滚一次就在 `body` 里留一个永不使用的胶囊。"
 fix: "判定必须留在**建 DOM 之前**, 且按 `page ∈ {group, torrent, show}` 白名单挡掉其余\n  (抽屉列集窄、横滚罕见, 不配指示条; 且抽屉可多实例同屏, 单例胶囊语义不成立)。\n  顺序反了就是「先建后判」, 节点已落地。"

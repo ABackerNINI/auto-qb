@@ -24,6 +24,7 @@ triggers:
   - 不是每轮现读的服务。
 tags:
   - config
+  - webui
 trigger: "给 `TrackerConfig` 上「派生/配置值」类字段(`hr_check` / `hr` 规则段)加热重载能力, 或排查\n  「热重载某段后存量种子行为没变、重启才变」—— 消费方是**存量记录持有的绑定对象**, 不是每轮现读的服务。"
 diagnose: "打开三条重绑路径逐一对照变更字段: ①L2 结构重建判据 `RulesModule._tracker_bindings_changed`\n  只比较绑定三元组 `(domains, rules, groups)` —— 派生字段变化返回 False; ②full_round 补绑只认\n  `tracker_conf is None` 的记录 —— 存量非 None 永不重绑; ③模块 apply —— `TrackerModule.apply` 修复前\n  恒短路(2026-09-30 内核化时注释原话「apply 无热重载动作」)。三条都不覆盖 ⇒ 热重载对存量记录静默失效。\n  影响面按消费方数: `hr_judgement()`(判「站点未接入」恒走本地兜底) / `HrRuntime._anchors()`(锚点收集\n  为空, 对账管线瘫痪) / `hr` 规则段(改要求做种时长不生效) —— 同一缺陷的三个面。"
 fix: "认领该配置段的模块在 `apply(old, new)` 里**显式收敛绑定结果** —— `old.trackers != new.trackers`\n  (整段按值比较)即遍历 `store.by_hash` 中 `tracker_conf is not None` 的记录执行\n  `rec.tracker_conf = self.match(rec)`, 回执 `tracker:rebound N` 供热重载日志可见; `ctx.api.client is None`\n  (qB 断开)跳过不抛(留给下轮 full_round / L2 兑现), 相等即短路零动作。修一处覆盖全部三个消费面,\n  **不要**改判定端现读(只修一个入口, 修不到另外两个面)也**不要**扩大 L2 判据(把配置值比较塞进\n  「结构语义」单点, 会把开一个 HR 核实放大成全量重建)。"

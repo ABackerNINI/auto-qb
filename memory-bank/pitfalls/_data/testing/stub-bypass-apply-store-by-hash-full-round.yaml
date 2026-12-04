@@ -7,6 +7,8 @@ triggers:
   - 桩直写
 tags:
   - pytest
+  - config
+  - test-double
 trigger: "桩为了保留对象身份用 `seed_store()` 直写 `store.by_hash`(未经 `apply_sync`), 之后又提供\n  `/__harness__/add_torrent|remove_torrent` 这类「走生产路径」的控制端点。"
 diagnose: "`store.rid` 仍为 0 ⇒ 首个探针触发 `_refresh_torrents` → `apply_sync(rid=0)` ⇒ FakeClient\n  回 `full_update=true` ⇒ `need_validate` 真 ⇒ 内核 `emit(\"full_round\")` ⇒\n  `TrackerModule._on_full_round` 把所有 `tracker_conf is None` 的记录按 `client.torrents_trackers`\n  重匹配。桩此前注入的 `tracker_conf=None`(no_site_conf)因此在**第一次 add/remove 后静默变成\n  真实站点配置**, 依赖它的断言全红; `tracker_health_msg` 类注入不经 full_round 而幸存 —— 症状是\n  「只有一半注入态消失」, 且隔离跑绿、全量跑红(取决于哪个 spec 先用了探针)。"
 fix: "启动时在 `seed_store` + client 数据灌入之后、注入派生状态之前补一次真实全量同步\n  (`mgr.store.apply_sync(mgr.api)`) 对齐 `rid`(生产首轮本就是全量轮); 注入必须放在其后, 否则\n  全量 delta 会覆盖注入的 `tracker` 字段。守阵: 用控制端点的 spec 与依赖注入态的 spec 同轮全量\n  跑必须全绿。"

@@ -7,6 +7,11 @@ triggers:
   - 又当
 tags:
   - linux
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: "给只读状态行加样式, 或在 `.hb-*` 家族里复用短类名(2026-10-19 用户报「WEBUI 流量与限速\n  设置中工具状态页排版不正确, 文字自动换行」)。"
 diagnose: "`.hb-ro` 当时有两个含义 —— readonly 列表/对象摘要**容器**\n  (`display:flex;flex-direction:column;max-width:460px`)与只读状态**行修饰**(`.hb-row.hb-ro`)。同名时\n  两条规则都命中行元素: `display` 由后写的 `.hb-row{display:grid}` 赢(同权重、后出现), 但\n  `max-width:460px` **无人重置** ⇒ 整行被压到 460px, 值列只剩 206px(178 标签 + 12 gap + 24 的 `?` 列),\n  一条「端口 · PID · 版本 · 数据目录」被折成四行、右侧留一大片空白。静态读模板读不出来(模板里只是\n  `class=\"hb-row hb-ro\"`, 完全合理); 真浏览器量一次就现形: 行宽 460 vs 块宽 994。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

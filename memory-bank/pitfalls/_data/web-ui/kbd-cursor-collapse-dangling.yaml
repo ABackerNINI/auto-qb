@@ -13,7 +13,7 @@ triggers:
   - 筛选后复位)只复位展开态而不动光标 —— 子行随 `v-if` 一起卸载
   - 光标却仍指向它。
 tags:
-  - tbd
+  - webui
 trigger: 键盘光标(`kbCursor`)落在**展开单元的子行**上(辅种页明细成员行 / 追剧页集版本行 / 集行), 此时任何把该展开态置空的路径(Esc 退栈链三档、切视图复位、筛选后复位)只复位展开态而不动光标 —— 子行随 `v-if` 一起卸载, 光标却仍指向它。
 diagnose: '表面症状是"虚线框没了 / 键盘锚点被清除", 但 `vm.kbCursor` 仍非 null, 且 `kind==="torrent"` 指向一个已不在 `_kbRows()` 链上的 hash。判别式 = 收起后按一次 ↑/↓, 光标**不**落在被收起行的相邻行, 而是走 `_kbViewportRow` 无光标回落(落视口内首/末行) —— 观感即"光标丢了, 下次按键跳到别处"。⚠ 别误判成"Esc 清了光标": `lifecycle.js` 退栈链从不清 `kbCursor`, 清的是 `selAnchor*`(Shift 连选起点, 另一套语义)。'
 fix: '**谁被收起, 光标就退回谁** —— 在复位展开态的同一处就地写 `kbCursor = { kind: <父行 kind>, id: <被收起的 key> }`(辅种页 `expandedKey`→`group` / 追剧集 `expandedShowEp`→`ep` / 追剧剧 `expandedShows`→`show`)。多支同时展开(追剧页 `expandedShows` 是数组)优先退回**光标所在那一支**(走 `_kbParseEpId` 解析 ep id 的 showKey, 不手抄 id 形态), 否则退回首支。就地赋值, 不调快捷键引擎的 `_kbCollapseRow` —— 退栈链自成一体, 不反向依赖引擎。'

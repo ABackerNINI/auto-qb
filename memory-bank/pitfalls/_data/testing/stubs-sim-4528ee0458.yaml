@@ -7,6 +7,9 @@ triggers:
   - 4528ee0458
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 加任何守卫 / 判据。
 diagnose: "不撤掉守卫跑一次, 可能只是装了个**永远不触发的空壳**\n  (如把 `torrents_removed` 抹回 `[]`, `snapshot_drop` 由 20 掉到 0 才能证明该判据有效)。"
 fix: 撤掉守卫 / 还原旧实现跑一次, 确认它**会报**。

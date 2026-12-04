@@ -7,6 +7,9 @@ triggers:
   - hash
 tags:
   - pytest
+  - test-double
+  - drift
+  - false-signal
 trigger: '`/torrents/addTrackers` 用 `hashes=` 传参 → HTTP 400 Bad Request(其余多数端点是 `hashes`)。'
 diagnose: 400 且 body 为空;`urls` 还要求**换行分隔**的 tracker 列表(单个也要带 `\n`)。
 fix: '`{"hash": <40位>, "urls": url + "\n"}`;`lib/qb.py` 未封装该端点,手调时注意。'

@@ -6,7 +6,7 @@ triggers:
   - 持续 0.x 秒后回到原位」—— **瞬态自回位**是关键特征
   - 或任何「长生命周期元素被摘下再插回」后该元素的 CSS 入场动画重播.
 tags:
-  - tbd
+  - webui
 trigger: 用户报「点击跳动, 持续 0.x 秒后回到原位」—— **瞬态自回位**是关键特征; 或任何「长生命周期元素被摘下再插回」后该元素的 CSS 入场动画重播.
 diagnose: '与上条(滚动位现算)的区别 —— 本条的 scrollTop **全程不变**, 参考行 rect 瞬偏 ~4px 后缓回; 且**皮肤相关**(atlas/console 有 `.group-head, .group-table { animation: page-in }`, prism 没有, 所以 prism 探针一直干净). 逐帧采样实锤: 换帧瞬间 `.group-table` 计算 transform = `matrix(1,0,0,1,0,4)`, 随后 4→2.4→1.4→0.8→…→0 缓动回位(.22s ease-out 曲线).'
 fix: '两皮肤 views.css 加 `.drawer .group-head, .drawer .group-table, .drawer .h-cell .arrow { animation: none; }` —— 抽屉里表格体不播入场动画(主列表表格随视图真重建才播, 不受影响); 变体 10/11 全中, 对 peers 可排序变体(07/08/09)的 `.h-cell .arrow` 是防御性同款覆盖.'

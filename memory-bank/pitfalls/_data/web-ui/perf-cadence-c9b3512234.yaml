@@ -6,7 +6,11 @@ triggers:
   - 只读端点短缓存的四个边界
   - perf
 tags:
-  - tbd
+  - cache
+  - performance
+  - polling
+  - yapf
+  - timing
 trigger: 给只读端点加缓存。
 diagnose: "①写入点在 `_require_torrent()` **之后**(否则不存在的 hash 以**攻击者可控的键**进缓存 = **投毒**)\n  ②**断连判定必须在缓存之前**(否则缓存把 503 掩盖成 200)\n  ③失效键用**写序号** `_web_write_seq` 而不是主动失效(把\"忘记调失效\"换成\"键空间增长\", 有上限兜底)\n  ④残留: 锁外调 `fn()` 会**惊群**、超 128 项整表 clear。"
 fix: 四条一起满足。

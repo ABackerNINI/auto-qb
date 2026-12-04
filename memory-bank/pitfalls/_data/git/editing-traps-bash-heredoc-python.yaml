@@ -7,6 +7,13 @@ triggers:
   - heredoc
 tags:
   - linux
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - windows
+  - encoding
 trigger: 用 heredoc 给 Python 写多行内容。
 diagnose: 写 `\n` 进文件, 落盘可能变成 `/n` 或 `//n`, 生成物里就出现**字面量** `\n`(本工具环境实测)。
 fix: "**规避: 多行内容用三引号 + 真实换行**(`f\"\"\"...\"\"\"`), 完全不用转义序列;\n  或用编辑工具逐行改, **别走 heredoc**。"

@@ -6,7 +6,10 @@ triggers:
   - 规则别靠书写顺序赢
   - 同特异性时后者压前者
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 给某处数值 / 图标写例外色(2026-09-20 实测)。
 diagnose: "状态栏今日流量的 `.sb-today .v-down` 与后面的 `.sb-item .val` 特异性同为 (0,2,0), **谁写在后面谁生效** ——\n  棱镜 views.css 里前者在前 ⇒ 数值与数值里的箭头图标掉回白色; 星图 style.css 里前者在后 ⇒ 碰巧正确\n  (**同一份改动只坏一边**, 极易误判成\"棱镜主题缺令牌\")。"
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

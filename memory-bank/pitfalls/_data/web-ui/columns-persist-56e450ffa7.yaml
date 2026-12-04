@@ -6,7 +6,7 @@ triggers:
   - 拖列宽会连带触发排序
   - persist
 tags:
-  - tbd
+  - webui
 trigger: 拖完列宽后表格被排序。
 diagnose: mouseup 后浏览器仍会把按下→移动→释放合成 click 冒泡到 `.h-cell`。
 fix: 在 move 里**累计位移**(阈值 3px), up 时在 `document` 注册**一次性 capture 阶段** click 拦截器。

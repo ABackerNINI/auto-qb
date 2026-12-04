@@ -15,6 +15,7 @@ triggers:
   - 探针为什么还活着
 tags:
   - windows
+  - task-stop
 trigger: 'dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘'
 diagnose: 'dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘'
 fix: '见原文「dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘」节: 该档未写独立处置字段，待 migrate 步拆解。'

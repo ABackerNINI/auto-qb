@@ -23,7 +23,7 @@ triggers:
   - '`search_rev` 不变时自动重查不会救场'
   - 滞留到手动重搜。
 tags:
-  - tbd
+  - webui
 trigger: "把「某实体在某刻属于哪一类」(如 `searchUncovered` = 搜索落袋时未归组的命中)存成事件时快照,\n  渲染期却直接 append 到列表、不与**当前**归组/命中真值复核。归组关系一跨视图变化(种子页首轮\n  `/api/state?view=torrent` 不回 groups ⇒ `this.groups=[]` ⇒ 所有命中被判未归组; 切辅种页后真实组到位),\n  同一 hash 就被画成「真实组行 + `u-<hash>` 虚拟行」两遍; `search_rev` 不变时自动重查不会救场, 滞留到手动重搜。"
 diagnose: "列表里同一 hash 出现两次(真实行 + 虚拟/兜底行); `vm.searchUncovered` 长度与 `vm.groups` 的成员\n  关系不自洽; 只切视图(不改任何数据)就能稳定复现 —— 说明是前端派生面而非后端数据重复\n  (`/api/search` 每 hash 至多一条, 组 key 与虚拟行 key `u-` 不会合并)。"
 fix: "判据在**渲染期**用未过滤真值现算(与落袋时同一口径): `filteredGroups` 用 `this.groups` 全部成员 hash\n  建 `groupedNow`, 虚拟行循环最前过两道闸 —— `if (!hits.has(r.hash)) continue`(已在命中集)与\n  `if (groupedNow.has(r.hash)) continue`(已归组); 两道闸必须排在所有 facet 过滤与 `kept.push` **之前**。\n  惰性构建(仅待兜底快照非空), 无搜索态不加 O(n) 成本。同族: `poll-reseed-filter.md`(反向形态 —— 真值变了\n  候选没重播种)。"

@@ -6,7 +6,7 @@ triggers:
   - methods
   - 三者不能同名
 tags:
-  - tbd
+  - blank-screen
 trigger: 起新名时没查重。
 diagnose: 同名后调用方拿到的是**属性**, 抛错形态同上(整块不渲染)。
 fix: 起名后在三处都 grep 一遍。

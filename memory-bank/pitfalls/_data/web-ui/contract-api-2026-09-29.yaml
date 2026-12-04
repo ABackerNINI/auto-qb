@@ -6,7 +6,8 @@ triggers:
   - 上游从
   - 未接入
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: '上游修好让某字段**从空变有值**(本仓 `hr_safety` 曾恒空: 芯片/弹窗从未上线)。'
 diagnose: '那些分支**从没渲染过**, 口径问题只在点亮那刻暴露 —— 本轮实报: 未核/在线行只剩孤立芯片(`hr_triggered` 门连要求时长一起藏), 弹窗把「未核实」与真放行同类收起成「无时长要求」。'
 fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

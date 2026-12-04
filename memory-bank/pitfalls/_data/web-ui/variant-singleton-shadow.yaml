@@ -18,7 +18,7 @@ triggers:
   - 回落 classic
   - render failed fallback
 tags:
-  - tbd
+  - webui
 trigger: '变体内局部变量遮蔽单点 T/R/H: helpers 调用对数字取属性抛 TypeError, 渲染回落 classic'
 diagnose: '变体内局部变量遮蔽单点 T/R/H: helpers 调用对数字取属性抛 TypeError, 渲染回落 classic'
 fix: '见原文「变体内局部变量遮蔽单点 T/R/H: helpers 调用对数字取属性抛 TypeError, 渲染回落 classic」节: 该档未写独立处置字段，待 migrate 步拆解。'

@@ -7,6 +7,7 @@ triggers:
   - diff
 tags:
   - windows
+  - line-ending
 trigger: 在工具 shell(PowerShell)里用 `>` 重定向导出 git 补丁 / 文本内容。
 diagnose: 'PowerShell 的 `>` 是先解码再编码 —— git 的 UTF-8 字节被按控制台编码(本机 GBK)解码后写 UTF-16: 中文行变 mojibake 且出现 `?` 替换符(**不可逆**), 部分行被并进相邻行; `git apply` 报 `corrupt patch` / `No valid patches in input`。'
 fix: 出仓补丁一律用 git 自带输出参数 `git diff --output=<路径> [<路径>...]`(字节原样, 不经控制台编码); 高风险同步前照例 `cp -a .git` 备份。

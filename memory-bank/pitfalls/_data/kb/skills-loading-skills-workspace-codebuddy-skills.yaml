@@ -6,7 +6,7 @@ triggers:
   - 项目级
   - skills
 tags:
-  - tbd
+  - kb-cli
 trigger: 新增 skill 后"技能列表里没有它"。
 diagnose: "①链接是否在 `.codebuddy/skills` 下 ②是否**重启了会话**(技能列表启动时加载一次)。\n  另: 产品文档里的 `.workbuddy-ai/skills` **内置 CLI 根本不读**。"
 fix: "现状由 `scripts/sync_agent_skills.py` 只挂**顶层** skill(排除设计预设包), 幂等;\n  **在源目录增删 skill 后必须重跑该脚本**。\n  ⚠ 装载器**递归最深 5 层**收集每一个 `SKILL.md` ⇒ 把整棵技能树挂上去会注入数百条、严重挤占上下文, 所以不能整棵挂。"

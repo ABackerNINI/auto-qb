@@ -6,7 +6,11 @@ triggers:
   - 分层节拍的等待必须是
   - 两条线的到期时间
 tags:
-  - tbd
+  - cache
+  - performance
+  - polling
+  - yapf
+  - timing
 trigger: 改分层节拍。
 diagnose: "不能退化成\"单一 cadence + 内部门控\"(任务间隔会被循环粒度量化: 1.5s 粒 + 2s 间隔 ⇒ 实测 **3s**)。\n  **多事件等待顺序不能反**: 阻塞在 `wake_event` 上、分段只是为了让 `stop_event.is_set()` 被检查;\n  反序时命令延迟退化到 ≤0.5s, **恰好抵消收益**。"
 fix: 取 min + 保持等待顺序。

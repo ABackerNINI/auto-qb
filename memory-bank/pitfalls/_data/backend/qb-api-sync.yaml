@@ -7,6 +7,8 @@ triggers:
   - 只捕获两类异常
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 改 `apply_sync` 的异常处理。
 diagnose: "旧 qB 无该端点抛 `NotFound404Error`, 替身缺方法抛 `AttributeError` ——\n  `apply_sync` **只**捕获这两类并降级 `torrents_info()`。"
 fix: 其它异常(网络 / 鉴权)必须 rid 归零后**原样上抛**, 否则掩盖断连。

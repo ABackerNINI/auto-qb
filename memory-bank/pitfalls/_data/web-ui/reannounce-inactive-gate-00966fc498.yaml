@@ -6,7 +6,7 @@ triggers:
   - 一条"不允许"必须接全部入口
   - 少接即形同虚设
 tags:
-  - tbd
+  - webui
 trigger: 给某个已有动作加前置限制(置灰 / 拒绝 / 需确认)。
 diagnose: '先 `grep` 该动作的**全部**调用点 —— 强制汇报的入口: `ctx-menus.html` 四支(`ctxAct`/`actEpisode`/`actTorrent`/`act`)→ `commands.js::_actCore`; 键盘 `shortcuts.js::_kbAct`; 详情面板变体 `drawer_tpl/04|05|06` → `drawer.js::torrentCmd`; **删除确认框的汇报前置 `delete_flow.js::_deleteFlow`(六个删除入口汇入, 2026-10-17 补——见下方复发)**; 以及任何直调 `_actCore` / `torrentCmd` / `_reannounceAll` 的新代码。只堵 UI 层(模板 v-if / class)不改行为层, 键盘与程序化路径原样穿过去。'
 fix: 判据单点(喂目标集合, 返回 `{ok, title}`)+ 行为层**一道总闸**(`_actCore` 里 `action === "reannounce"` 前置、`torrentCmd` 里同款), UI 层只负责"显示置灰 + title 说明原因"。键盘路径在前置闸门**早于**确认框(先问"确定?"再回"不行"是坏体感)。

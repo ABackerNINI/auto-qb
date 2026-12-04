@@ -7,6 +7,10 @@ triggers:
   - 脚本崩在中途
 tags:
   - pytest
+  - line-ending
+  - red-verify
+  - false-signal
+  - mutation-testing
 trigger: 突变体让守阵**挂起**(见下「挂起也是一种红」), `subprocess.run(..., timeout=300)` 抛 `TimeoutExpired` —— 脚本没接, 异常穿透突变循环(还原那步在 `finally` 里执行了)后直接终结进程, **突变循环剩余条目与「还原后基线复跑」全被跳过**。
 diagnose: 输出里出现 traceback 且汇总表缺失/不完整 ⇒ 本轮红验**不可信**(流程没走完); 这是形态五那句「子进程必须设超时」的**第二半 —— 设了超时还必须接住**。
 fix: ①`run_tests` 捕获 `TimeoutExpired` -> 返回哨兵码 + 文案「TIMEOUT(守阵挂起 -> 按未绿计 RED)」; ②超时值按目标用例规模收紧(本轮 300s -> 90s); ③突变循环体内再包一层 `except Exception` 兜 harness 侧异常, 保证「还原 -> 基线复跑」恒被执行。

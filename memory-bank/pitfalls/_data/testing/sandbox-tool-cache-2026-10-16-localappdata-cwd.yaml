@@ -10,6 +10,7 @@ triggers:
   - 且没有任何提示。
 tags:
   - linux
+  - sandbox
 trigger: '在工具 shell 里跑**会自建缓存/托管目录**的命令, 且环境被沙箱裁剪 —— 本会话实测: 该 shell 的 `$env:LOCALAPPDATA` 为**空串**(`TMP` 也为空, `TEMP` 正常), 此时 `uv python list --only-installed`(只想看装了哪些 python)在 120s 超时被杀前, 把 `%LOCALAPPDATA%\Python` 的解析结果落成了 **`<仓库根>\Python\_cache\`**(`BITAC52.tmp` 45MB 部分下载 + `last_welcome.txt` + `pythoncore-3.15-64-*.job` 任务档) —— 未跟踪文件污染工作树, 且没有任何提示。'
 diagnose: '`git status` 出现意料外的 `?? Python/`(或其它单段名目录); 目录 `CreationTime` 就在报错/超时命令的**同一分钟**; 内容 = `_cache` + `*.tmp/.job` 这类下载/托管缓存。`uv run <项目命令>` 本身**不中招**(venv 已存在, 不碰托管 python 目录) —— 中招的是 `uv python` 管理子命令, 以及任何以「已知文件夹」或 `$LOCALAPPDATA` 为根的工具。'
 fix: '①别在工具 shell 里跑 `uv python list/install` 这类托管命令(要看 python 直接读 `.venv\pyvenv.cfg` 与 `AppData\Local\Python\` 目录清单); ②中招后 `Remove-Item -Recurse -Force .\Python` 清掉即可(纯本会话垃圾, 不碰仓库内容); ③对照: 本机 `AppData\Local\Python\` 只有 `pythoncore-3.14-64` 一个版本、五个 clone 的 venv 全是 3.14.7 —— 「只装 3.14」的结论用**读目录**得出, 不需要 `uv python list`。'

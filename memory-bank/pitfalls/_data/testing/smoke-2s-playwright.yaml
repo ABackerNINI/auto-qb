@@ -7,6 +7,13 @@ triggers:
   - 整表重渲染会让
 tags:
   - pytest
+  - regression
+  - playwright
+  - sticky
+  - timing
+  - residue
+  - browser
+  - blank-screen
 trigger: '"another element intercepts pointer events"。'
 diagnose: 整表重渲染抢走点击。
 fix: "`force: true` 或**断言优先取值**;\n  `programmatic btn.click()` **不触发 form submit**(要 `dispatchEvent(new Event(\"submit\"))`);\n  断言即时色值可能取到 **transition 中间值** ⇒ 用**语义断言**。"

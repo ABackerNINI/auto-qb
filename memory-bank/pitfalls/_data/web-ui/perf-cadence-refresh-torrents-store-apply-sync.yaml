@@ -6,7 +6,11 @@ triggers:
   - 补刷新必须调完整的
   - refresh
 tags:
-  - tbd
+  - cache
+  - performance
+  - polling
+  - yapf
+  - timing
 trigger: 写命令后的补刷新。
 diagnose: "`apply_sync()` 只更新 `by_hash` + `server_state`, 分组索引 / 任务 / 事件 / 搜索索引**一概不碰** ⇒\n  新种子不归组、`on_torrent_deleted` 不触发、删除不处理、`store.groups` 残留幽灵、状态快照不推进。"
 fix: "调 `_refresh_torrents()`; 且补刷新放在 `_drain_web_commands()` **整批结束后一次**\n  (不是每条命令后各一次)。"

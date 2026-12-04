@@ -17,7 +17,7 @@ triggers:
   - 一条 sticky 等待条还挂着时又来一条回执。单条场景永远踩不到
   - 所以先自测"推一条"会漏。
 tags:
-  - tbd
+  - webui
 trigger: "任何往右下角提示条栈里推**第二条**的路径 —— 强制重新汇报的回执条推入、连点两个操作、\n  一条 sticky 等待条还挂着时又来一条回执。单条场景永远踩不到, 所以先自测\"推一条\"会漏。"
 diagnose: "逐帧采样两条的 rect(见下面对话里的 `overlap.mjs` 写法), 算 `上条.bottom - 下条.top`:\n  正常应是 **-8**(栈间距 8px), 踩中时会出现若干帧 **+49**(= 旧条整个高度)。\n  两个假线索别被骗: ① 稳定态两条间距是对的(动画只持续 ~200ms, 截稳定图看不出来);\n  ② `getAnimations()` 里**确实有** translate 关键帧 —— FLIP 播了, 可重叠照旧。"
 fix: "让新条**从下方一整格起步**(自身高度 + 栈间距), 与旧条上移同速, 间距全程恒定:\n  ① `flux/fx-mount.js::toastSync` 对\"栈里已有其它条\"的新节点盖 `data-fx-queue`\n  (`if (nodes.length > 1) n.setAttribute(\"data-fx-queue\", \"\")`; 首条不盖 —— 单条没有让位需求);\n  ② `flux/css/fx-mount.css` 给 `[data-fx-queue]` 覆盖入场动画为 `fx-toast-queue-in`\n  (`from { opacity:0; transform: translateY(calc(100% + 8px)) }`) + `90ms` 延迟 + `backwards`\n  (延迟期保持首帧透明, 不闪出实体);\n  ③ danger 队列条要带上 `fx-danger-glow` 双动画, 否则失败回执推入时丢了危险辉光。\n  验证口径: 逐帧 `overlap` 全为负(实测 46 帧全部 -8)。"

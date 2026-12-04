@@ -24,6 +24,8 @@ triggers:
   - 读写全局限速。
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 读写全局限速。
 diagnose: "必须走 `transfer_upload_limit` / `transfer_set_upload_limit`(**bytes/s, 0=不限**);\n  `app.preferences` 的 `upload_limit` / `download_limit` 已失效。\n  另: qbittorrent-api 新版 `app.preferences` 是 **property 不是方法**。"
 fix: 一律走 transfer 端点。

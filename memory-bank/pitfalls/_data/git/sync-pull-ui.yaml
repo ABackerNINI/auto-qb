@@ -7,6 +7,7 @@ triggers:
   - UI
 tags:
   - git
+  - line-ending
 trigger: 两套 UI(星图 atlas / 棱镜 prism)的模板出现分叉, 想合并。
 diagnose: "实测两套模板 **86% 同构**; `keep/*` 孤儿标签是**留档**不是待合并分支。\n  判这类线要不要合: `git merge-base --is-ancestor <关键重构提交> <旧线>` —— 不含关键重构就应**重放**。"
 fix: "以一方为基线重建再回填专有部分; 重建后做**静态 class 覆盖检查**。\n  ⚠ 重放提交时必须**逐文件核验**, 判定\"跳过\"的要写明理由并**登记缺口** ——\n  整文件跳过会造成\"CSS 已入库但模板没切\"的两不管缺口(见 `web-ui/template-render.md`)。"

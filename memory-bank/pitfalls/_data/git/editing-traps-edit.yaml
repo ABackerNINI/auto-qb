@@ -7,6 +7,13 @@ triggers:
   - 会互相覆盖
 tags:
   - linux
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - windows
+  - encoding
 trigger: 一条消息里对同一文件发多个 Edit。
 diagnose: 工具逐个报成功, 实际**只有一部分落盘**。
 fix: "改同一文件时**逐条改、改完 grep 复核**。\n  ⚠ 删 junction 用 Python `os.rmdir()` —— 别用 `cmd /c rmdir`: 本会话 Git Bash 里 `cmd //c` 会被路径转换坑掉\n  且**可能静默不执行**。"

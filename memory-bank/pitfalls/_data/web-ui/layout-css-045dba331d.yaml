@@ -6,7 +6,10 @@ triggers:
   - 045dba331d
   - pitfall
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 加状态提示。
 diagnose: '"组内不一致"是**提示性**信息, 不该占用强对比资源。'
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

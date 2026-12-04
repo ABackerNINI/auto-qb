@@ -7,6 +7,8 @@ triggers:
   - keep
 tags:
   - config
+  - blocking
+  - qb-api
 trigger: 改规则续跑 / `resume_index` 相关逻辑。
 diagnose: "`keep_progress=True` **保留 `resume_index`**(续跑后续动作);\n  默认**重置清空**并重走完整决策链。"
 fix: 两者不可混用; 改之前先确认调用方期望哪一支。

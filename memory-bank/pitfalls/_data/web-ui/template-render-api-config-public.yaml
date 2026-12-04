@@ -7,6 +7,11 @@ triggers:
   - 会被登录遮罩挡死
 tags:
   - config
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: 自建桩挂静态 UI 做浏览器冒烟, 页面只渲染「请输入 WEB 访问密钥」, 主界面 DOM 完全不渲染。
 diagnose: "boot 先读 `/api/config/public`, 响应里 `web.skip_local_verify` 非 true 就走密钥表单分支 ——\n  纯静态桩不带这个端点 ⇒ 遮罩永不放行(`authRequired` 初值 true, 唯一放行点在验证成功/免鉴权标志)。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

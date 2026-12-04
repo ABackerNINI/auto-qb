@@ -21,6 +21,7 @@ triggers:
   - 该路径就不再是 `git add` 的合法目标。
 tags:
   - git
+  - ship-commit
 trigger: "想把某个**不该入库**的目录撤出版本库(本轮是误入库的 `.workbuddy/memory/2026-09-29.md`),\n  于是 `git rm --cached` + 在 `.gitignore` 补一条 —— 然后 `ship.commit`(零参数)报\n  `git add 失败 .workbuddy/memory/2026-09-29.md —— hint: Disable this message with \"git config set\n  advice.addIgnoredFile false\"`: 忽略规则一生效, 该路径就不再是 `git add` 的合法目标。"
 diagnose: "`.gitignore` 新覆盖到**已从索引移除但仍在改动清单里**的路径 ⇒ 必然踩;\n  这跟上面 `D ` 的 pathspec 落空是同一类(路径对 git 而言\"不存在\"), 只是报错文案不同。"
 fix: "**子集提交只传被改的配置文件** —— `commands run ship.commit -- .gitignore`;\n  索引里那个 `D ` 删除条目**不用 add**, 会随 `git commit` 一并落进这一笔\n  (实测: 该笔 = `.gitignore` +3 / 记忆文件 -52, `git ls-files .workbuddy` 之后为空)。\n  ❗别为此去 `git restore --staged`(那会把文件重新加回索引, 等于没撤出), 也别撤 `.gitignore`。"

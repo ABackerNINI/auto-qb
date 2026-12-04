@@ -7,6 +7,15 @@ triggers:
   - call
 tags:
   - windows
+  - line-ending
+  - python-stdlib
+  - access-denied
+  - port-conflict
+  - atomic-write
+  - python
+  - long-path
+  - git-bash
+  - shell
 trigger: "日志里出现 `ERROR - Exception in callback _ProactorBasePipeTransport._call_connection_lost(None)`\n  + 整段 traceback, 末行 `ConnectionResetError: [WinError 10054] 远程主机强迫关闭了一个现有的连接。`\n  (2026-09-24 用户报障, WEB UI 在跑)。"
 diagnose: "Python 3.12 `_ProactorSocketTransport._call_connection_lost` **无条件**调\n  `self._sock.shutdown(socket.SHUT_RDWR)`; 对端已经 RST(浏览器关页面 / SSE 重连 / 断网抖动)时这一句就抛\n  10054, asyncio 默认处理器把它按 **ERROR + traceback** 打出, 看着像崩溃。\n  ❗**参数是 `(None)` = 走的优雅关闭路径**(`_force_close(exc)` 那条会带实参) ⇒ 语义是\n  \"服务端已在关连接, 对端又补了个 RST\" —— **正常断连**。反过来说: 若 traceback 里是**别的异常类型**\n  (ValueError / KeyError…)或参数带实参, **不是噪音**, 得当真查。"
 fix: 降级实现、循环注入与本机复现见 [attachments/platform-fs-long-evidence.md](attachments/platform-fs-long-evidence.md)。

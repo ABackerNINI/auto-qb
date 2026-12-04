@@ -7,6 +7,8 @@ triggers:
   - hash
 tags:
   - config
+  - qb-api
+  - conflict-409
 trigger: 写 sync 的字段校验 / 测试替身。
 diagnose: '直接把 `torrents[h]` 当校验样本会报"缺少字段: [''hash'']"并抛 `QbCompatError`(**启动即退**)。'
 fix: "校验前必须补齐 `{**patch, \"hash\": h}`;\n  ⚠ **测试替身同样不能在值里塞 hash**, 否则掩盖该 bug。"

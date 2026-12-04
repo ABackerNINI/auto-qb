@@ -7,7 +7,6 @@ triggers:
   - pyvenv.cfg 不可读
   - uv run 失败
   - 工具 venv 坏
-  - permission denied os error 5
   - uv trampoline
   - venv 重建无效
   - gtm 测试跑不了

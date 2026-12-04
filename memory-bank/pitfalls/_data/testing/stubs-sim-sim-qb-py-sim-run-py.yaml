@@ -7,6 +7,9 @@ triggers:
   - qb.py
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 写 / 改仿真端。
 diagnose: "四条 ——\n  ①**状态名必须合法**(`\"errored\"` 不是合法状态名, 解析成 UNKNOWN、缺文件扫描完全不触发);\n  ②**辅种组内成员必须共享完全相同的文件相对路径**(只共享 `save_path` **不够** ⇒ 根本没归成组);\n  ③**未配置站点的种子不归组** ⇒ 破坏性场景的\"组内成员\"必须以 **auto-qb 实际归组结果**为准;\n  ④**首轮与稳态的 tick 间隔必须分开统计**(混算每次假红, 反而掩盖真正的稳态劣化)。"
 fix: 四条逐项自查。

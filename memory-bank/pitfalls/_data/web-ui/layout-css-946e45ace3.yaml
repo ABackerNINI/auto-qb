@@ -6,7 +6,10 @@ triggers:
   - 946e45ace3
   - ui
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 加 pill / 加状态槽位。
 diagnose: 某个 `@media` 段里已经把该区域隐藏 / 改版。
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

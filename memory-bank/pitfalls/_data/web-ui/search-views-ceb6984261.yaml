@@ -6,7 +6,7 @@ triggers:
   - 同一份视图脏标记被多条重建路径共享时
   - 重建范围必须完全一致
 tags:
-  - tbd
+  - webui
 trigger: 加 / 改视图重建路径。
 diagnose: "曾出现主循环**只重建 group view 就清标记** ⇒ singles/shows/flat 长期停在旧快照而版本号照常自增 ⇒\n  前端判 `updated=true` 把**陈旧数组整表换上**。"
 fix: "重建收敛为**唯一入口** `WebUIRuntime.rebuild_views`(`webui/runtime.py`, 主循环侧);\n  **断言必须写成\"四份同次重建\"** —— 只 spy 某一个 `_build_*` 会把缺陷**固化成预期行为**。\n  ⚠ 脏标记是**全部** Web 视图的共享状态, 置脏语句**不能写在 `if grouping.enabled` 块内**。"

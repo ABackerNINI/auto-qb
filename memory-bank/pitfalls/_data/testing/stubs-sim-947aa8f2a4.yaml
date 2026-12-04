@@ -7,6 +7,9 @@ triggers:
   - 947aa8f2a4
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 评估批量写请求。
 diagnose: "`qbittorrent-api` **每次写请求前都要再查一次 `app/webapiVersion`**(库内无缓存)⇒\n  **写请求量翻倍**; 叠加\"逐种子打标签\" ⇒ **批量提交可降一到两个数量级**。"
 fix: 改批量路径时利用这条。

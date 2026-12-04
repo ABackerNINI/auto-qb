@@ -7,6 +7,7 @@ triggers:
   - key"
 tags:
   - pytest
+  - red-verify
 trigger: 写"脱敏前后分组不变"的判据。
 diagnose: "归组 key 会被脱敏整体改写(盘符 → `<FSROOT>/dN/`), 所以\"脱敏前 key 集合 == 脱敏后 key 集合\"\n  **永远不等**; 反过来若只比\"分组个数\"又会**放过并组/拆组**。"
 fix: '正确比法是 `{成员: 同组全体}` 的**分区结构**。'

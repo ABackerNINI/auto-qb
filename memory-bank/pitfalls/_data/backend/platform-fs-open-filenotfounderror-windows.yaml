@@ -7,6 +7,15 @@ triggers:
   - 上区分不了
 tags:
   - windows
+  - line-ending
+  - python-stdlib
+  - access-denied
+  - port-conflict
+  - atomic-write
+  - python
+  - long-path
+  - git-bash
+  - shell
 trigger: "读侧降级按「异常类型分流失败形态」时 —— 例: 读发现指针文件, 想把\n  `FileNotFoundError` = 静默(没有对象可操作)、其它 `OSError` = WARNING(2026-10-31 实测,\n  issue 26-10-31-0537 的 patch 失败用例首跑红)。"
 diagnose: "POSIX 上 `open(\"普通文件/子路径\")` 抛 `NotADirectoryError`(ENOTDIR);\n  Windows 的 `CreateFile` 对同形路径返回 `ERROR_PATH_NOT_FOUND` → Python 映射成\n  **`FileNotFoundError`** —— 于是「目标文件不存在」与「父路径是普通文件」在 Windows\n  **同型不可辨**。对照: `os.makedirs` 不吃这套映射, 父路径是文件抛 `FileExistsError`\n  (WinError 183), 别拿一个 API 的实测外推另一个。"
 fix: 降级语义与可区分形态用例见 [attachments/platform-fs-long-evidence.md](attachments/platform-fs-long-evidence.md)。

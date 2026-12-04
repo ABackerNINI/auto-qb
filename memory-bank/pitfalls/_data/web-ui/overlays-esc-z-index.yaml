@@ -6,7 +6,7 @@ triggers:
   - Esc
   - 视觉层叠顺序
 tags:
-  - tbd
+  - css
 trigger: 新增浮层 / 调 `lifecycle.js` 的 Esc 退栈链 / 两个浮层可能同开。
 diagnose: "退栈链是一串 `else if`, **书写顺序即优先级**; 这个顺序必须等于用户看到的层叠\n  (z-index 高的先关), 否则那次 Esc 会**穿过上层去关底下被盖住的那层**。2026-10-06 报障:\n  qB 口径流量图(停靠抽屉, z-index 80)与历史流量图(`.modal-mask` 遮罩, z-index 130)同开时,\n  链上抽屉分支排在历史弹层**之前** ⇒ 第一次 Esc 关了看不见的抽屉, 第二次才关看得见的弹层 ——\n  与视觉层叠正好相反。"
 fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)

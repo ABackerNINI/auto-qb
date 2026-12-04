@@ -10,6 +10,7 @@ triggers:
   - 组裂）。
 tags:
   - config
+  - long-path
 trigger: '`RelocateJob.scope` 对平铺组就是 save_path、对 direct 组就是内容根；`scope_hit` 若一律按「落在 scope 目录内」判定，会把同目录**别的组**的组键解析到 T。job 结束（终态）后 `_buckets` 用 S 键查不到组，退化为「仅本次选中成员」⇒ 多成员组被当单成员 direct 直搬（数据走了却不建链接，组裂）。'
 diagnose: 迁移回执 `form=direct` 但 `hashes` 只有 1 个（组内实际 2 个）；`_finish_direct` 后另一成员的 save_path 仍指 S 而文件已不在。
 fix: '`scope_covers_dir` 谓词 —— 只有**目录别名**（`alias_kind=="dir"`）才按目录覆盖；逐文件链接只认 `landing == scope`；直搬恒不命中；`finalize_members` 同步收窄（否则收尾会把同目录别组一并 setLocation 到 T）。'

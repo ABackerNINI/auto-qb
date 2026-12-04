@@ -7,6 +7,9 @@ triggers:
   - 保真度缺口
 tags:
   - pytest
+  - test-double
+  - drift
+  - negative-control
 trigger: 给写端点的回执 / 结果判定加守卫。
 diagnose: "`FakeClient.torrents_add` 恒回**文本** `\"Ok.\"`, 而真机 qB 5.2+(Web API 2.14.0)回的是\n  **JSON 元数据**(`TorrentsAddedMetadata`)⇒ \"添加成功却报失败\"能一路全绿到线上(2026-09-24 实例,\n  详见 [../backend/qb-api.md](../backend/qb-api.md) 的 `torrents/add` 响应形态一节)。"
 fix: "新形态用**库自己的返回类型**顶替(`from qbittorrentapi.torrents import TorrentsAddedMetadata`),\n  不要图省事用裸 dict —— 裸 dict 会把\"库换了类型\"这类回归一起放过; 替身里要写明它只模拟哪一版。"

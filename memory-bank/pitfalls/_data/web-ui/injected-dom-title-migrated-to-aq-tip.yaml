@@ -15,7 +15,7 @@ triggers:
   - "行\n  `title=\"打开目录\"`)。这些 title 在插入宿主的同一个 MutationObserver 批次里就被\n  `capture()` 迁走(`ui_feedback.js` 的 sweep + capture"
   - 全文档观察)。
 tags:
-  - tbd
+  - webui
 trigger: "详情面板 15 个模板变体(计划 26-10-06-0838)全部走 `dtHtml` 标签模板拼 HTML 再\n  `replaceChildren` 原子换帧, 节点带 `title=\"...\"`(如复制钮 `title=\"复制hash\"`、行\n  `title=\"打开目录\"`)。这些 title 在插入宿主的同一个 MutationObserver 批次里就被\n  `capture()` 迁走(`ui_feedback.js` 的 sweep + capture, 全文档观察)。"
 diagnose: "插入后立刻 `getAttribute(\"title\")` 返回 **null**, `getAttribute(\"data-aq-tip\")`\n  才是原文案; DOM 检查器里看不到任何 title 属性(「title 莫名消失」不是内存泄漏也不是变体\n  bug)。依赖 `[title]` 的 CSS 规则、按 title 统计的守阵断言、Playwright\n  `page.get_attribute(\"title\")` 全部落空 —— 同类断言要改用 `data-aq-tip`。机制细节:\n  capture 对自身 removeAttribute 的回批**幂等直返**(不会误清刚写入的 data-aq-tip);\n  空串 title 视为清除提示(连旧标记一起摘)。"
 fix: "变体 / JS 注入 DOM 想要悬浮提示: **照常写 title**, 不要自建 tooltip 也不要直接写\n  data-aq-tip(写 title 走统一断供管道, 行为与三皮肤模板一致; 直接写 data-aq-tip 也可,\n  但两套并存徒增分叉)。插入后需要回读提示文案: 读 `data-aq-tip`。想以「无提示」表达某状态:\n  写 `title=\"\"`(空串, 观察器把旧 data-aq-tip 一并摘掉)。单点实现:\n  `shared/ui_feedback.js` 的 `capture()` / `sweep()`; 机制前史见\n  aq-tip-nested-title-double.md(断供式定稿)。"

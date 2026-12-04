@@ -6,7 +6,8 @@ triggers:
   - '"真值到达"'
   - '"值覆盖结束"'
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: 用户报「整组暂停后颜色 灰→绿→灰」(2026-09-21)。
 diagnose: "真值走 `torrents/info` **直查**, 比我们自己的 `/sync/maindata` **快照**新 ≤ `sync_interval`(1.5s);\n  真值事件一到就把 `pendingOps[h]` 删掉 = 把\"值覆盖\"的寿命交给了一个**比快照快**的数据源 ⇒\n  这 1.5s 内**任何一次视图发布**(任何种子任何字段变化都会让 rid 前进、整表重发)都会带着**命令前**的 `kind`\n  覆盖行对象 ⇒ 行被打回命令前的颜色(暂停组闪回做种绿), 快照追上再变灰。"
 fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

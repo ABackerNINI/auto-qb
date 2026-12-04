@@ -7,6 +7,9 @@ triggers:
   - add
 tags:
   - pytest
+  - test-double
+  - drift
+  - false-signal
 trigger: 在 rmNN 用例目录里造种子不给 `--out` —— .torrent 落到 `tests/real/.work/seeds/<stem>.torrent`,与用例取证分离。
 diagnose: 用例目录里找不到 .torrent,产物全在 .work/seeds/ 下。
 fix: add 时 `--out` 显式指回用例目录。

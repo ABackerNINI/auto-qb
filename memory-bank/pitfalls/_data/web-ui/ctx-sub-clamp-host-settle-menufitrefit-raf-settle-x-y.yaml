@@ -29,7 +29,7 @@ triggers:
   - 双重钳位全部 engage)
   - 四皮肤一致。
 tags:
-  - tbd
+  - webui
 trigger: 嵌套浮层的钳位锚点挂在宿主浮层内部(子面板锚在父项上、`subTop` 是相对父项的 top 内联值), 且宿主有自己的二次收口(主菜单 `_menuFitRefit` S2 起带 rAF settle)。宿主首钳用的分数像素尺寸未落定(~2px, 键帽 `.aq-kbd` 11px mono 是典型来源), settle 帧按落定尺寸修正 x/y —— 这发生在嵌套层单次钳位**之后**, 锚点(父项)随宿主搬移, 嵌套层的相对位移是按搬移前的锚点算的, 整盒随宿主一起被搬出契约。首行右键 + 悬停「更多操作」必现(菜单贴视口顶, 父项靠视口下部, 双重钳位全部 engage), 四皮肤一致。
 diagnose: '①视觉: 末项贴视口下缘被裁(issue 26-11-13-0443: 末项「复制哈希」行下缘没了); ②数值: 子面板底缘 `getBoundingClientRect().bottom > innerHeight - 8 + 1` 且稳定复现(不是闪帧); ③**instrument 定源**: 页面里包一层 `vm._subFitViewport` 记录钳位时刻的 `want/rect.top/subTop` 与终态 bbox —— 钳位时刻 `want` 精确(892 - offsetHeight)、终态渲染顶却比 `want` 低 ~2px ⇒ 溢出量 == 宿主 settle 的搬移量, 即本坑。别按「首帧量高偏小」假设去查子面板自身尺寸(实测它钳位时刻已是终值 397), 也别怀疑状态栏遮挡(`.ctx-menu` z-index 100 > `.statusbar` 30, 子面板压在状态栏上面画)。'
 fix: '①嵌套层补同款二次收口: `menu.js::_subFitRefit(anchor, name)` —— `$nextTick` 单钳 + `requestAnimationFrame` 有界复核(1+3 帧收敛, 复核幂等不写回, `this.subMenu !== name` 闸防旧循环把新子面板按旧锚点误钳); ②`openSub` 在事件回调里**同步捕获** `ev.currentTarget` 存进局部再传给量测回调(`hr.js::hrPopEnter` 同款纪律 —— 实测 Vue `$nextTick` 微任务里它恰好还活着, 但那是引擎实现顺序的侥幸, 不许再依赖); ③settle 注册顺序天然正确: 宿主 settle 先注册先跑, 嵌套层复核在同帧后跑, 量到的就是宿主搬完的终态。'

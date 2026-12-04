@@ -7,6 +7,7 @@ triggers:
   - '`_proc_absent` 用 `tasklist` 全机名册判「有没有 qbittorrent 进程」⇒ 恒「在」。'
 tags:
   - linux
+  - long-path
 trigger: 机器上同时跑着多个 qB（日常库 + 测试库，或容器内外），`_proc_absent` 用 `tasklist` 全机名册判「有没有 qbittorrent 进程」⇒ 恒「在」。
 diagnose: daemon 心跳正常（现 `daemon.json`；旧 guardian 心跳同理）但 journal 永远 `armed`；端口 36595 已无监听，`tasklist` 里仍有另一个 qbittorrent.exe。
 fix: 实例级判定 —— 端点（host:port）拒连即「该实例已退出」（同机别的 qB 与此无关）；无端口可判时才退回全机名册。

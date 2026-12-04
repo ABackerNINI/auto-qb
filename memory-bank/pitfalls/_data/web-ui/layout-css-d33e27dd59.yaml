@@ -6,7 +6,10 @@ triggers:
   - 两态底色相近
   - 同亮度令牌
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: "加 / 调状态色, 或收到\"两个状态的底色分不出来\"的反馈 (2026-10-05 kb.nav 用户报\n  「open/done 状态底色相近, 需要优化」)。"
 diagnose: "**先量, 别按色相推断**。截徽章元素图, 采内侧填充像素: kb.nav 的 Open / Done 实测\n  `#16272b` / `#1b2624` —— 差 (R+5, G−1, B−7), 肉眼不可分。根因不是色相写错, 而是 cyan `#56c8d7`\n  与 green `#7fc79a` 的**相对亮度几乎相同**(≈177 / ≈180): 低透明度叠在暗底上时色相差异被压没,\n  只剩亮度差 —— 而亮度差本来就是 0。这也解释为什么\"明明换了青/绿两个很不一样的色却还是分不出\"。"
 fix: '详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

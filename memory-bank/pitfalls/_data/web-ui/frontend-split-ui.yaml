@@ -6,7 +6,9 @@ triggers:
   - 模板级
   - UI
 tags:
-  - tbd
+  - config
+  - vue
+  - boot-js
 trigger: 两套 UI 某块要长得/行为不一样时(如棱镜的主题切换器)。
 diagnose: '绕开机制复制一份分片 = 双模板副本回潮 —— 静默恢复「成对改」人肉纪律。守阵三查: 残留 `<ui>/tpl/` 目录、双 shell 清单漂移、`shared/tpl` 孤儿分片。'
 fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)

@@ -15,7 +15,7 @@ triggers:
   - 用户报「A 界面卡
   - B 界面不卡」。
 tags:
-  - tbd
+  - css
 trigger: 用户报「A 界面卡, B 界面不卡」。
 diagnose: "本项目 `shared/app.js` + 15 个域片段是**唯一逻辑层**(两套 UI 共用), `atlas/` 与 `prism/` 只放模板与主题 CSS ⇒\n  **逻辑层的性能问题必然两套同时复现**。既然只有一套卡, 差异**一定**在 CSS 或模板 —— 去 JS 里找等于白找\n  (2026-09-24 实测: 两套 index.html 的差异只有 328 行 diff, 且几乎全是注释与棱镜专属的主题切换器)。"
 fix: "**按属性统计两套 CSS**(backdrop-filter / box-shadow / gradient / animation / transition / will-change / filter),\n  数量对不上的那个就是嫌疑。实测两套在 box-shadow(44:44)、transition(59:58)、animation(22:19) 上全对齐,\n  只有 backdrop-filter **6:2**(各含 1 行注释)—— 一眼定位。"

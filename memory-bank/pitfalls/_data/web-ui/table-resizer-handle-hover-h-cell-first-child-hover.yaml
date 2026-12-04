@@ -6,7 +6,7 @@ triggers:
   - 或给表头加整列 hover 底色。
   - 首列
 tags:
-  - tbd
+  - webui
 trigger: 收到「首列(名称列)hover 没反应 / 不高亮」; 或给表头加整列 hover 底色。
 diagnose: '首列有 `.group-head > .h-cell:first-child { background: var(--bg) }`(特异性 0,3,1; 为吸左遮住滑入的相邻列而**必须不透明**), 它压过 `.h-cell:hover`(0,2,1) ⇒ 首列永不亮, 其它列正常 —— 极易误判成「hover 规则没写对」。该首列规则在**三皮肤各自的 `views.css`**, **不在** `components.css`。'
 fix: "**别动 `background-color`**(保住吸左遮罩), 用一层 `background-image` 叠高亮 —— `.group-head > .h-cell:first-child:hover { background-image: linear-gradient(var(--surface-2), var(--surface-2)); }`(多重背景里 image 层天然叠在 color 层之上)。\n  ⚠ **`background: var(--surface-2), var(--bg)` 是非法语法**: 多层简写里**只有最外层能带颜色**, 非最外层带颜色会让**整条声明被浏览器丢弃**(静默失效、无报错)。要叠一层色请用 `background-image: linear-gradient(<color>,<color>)`, 不是 `background` 简写的多层。\n  ⚠ 三皮肤同步: 改完逐一 grep 三份 `.h-cell:hover` 与首列 `:first-child:hover` 规则都在(曾漏掉 console 的整列高亮, 症状 = 该皮肤**全列** hover 都不亮)。"

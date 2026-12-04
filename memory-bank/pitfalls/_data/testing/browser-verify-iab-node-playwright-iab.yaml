@@ -15,6 +15,7 @@ triggers:
   - plan 26-09-27-1318 M2 验证)。
 tags:
   - pytest
+  - playwright
 trigger: '`node: command not found` 且无 npx 缓存(2026-09-27 实测, plan 26-09-27-1318 M2 验证)。'
 diagnose: '`node`/`npm`/`npx` 全不在 PATH; Playwright 链路连依赖解析都过不了。'
 fix: "起 `dev.harness` 桩服务后, 用 ZCode 浏览器能力(IAB)打开 `http://127.0.0.1:8099/prism/`,\n  `tab.playwright.evaluate` 直调前端方法 + 读 DOM 断言。能覆盖渲染/交互/写树; 截图对重页面\n  可能超时(1500 种子页两次 30s 超时), DOM 级断言够用就别追截图。\n  现状(2026-11-03): 桩端口默认 0 由脚本取号, 请用启动行打印的实绑地址替换上面的 8099(计划 26-11-03-0316)。"

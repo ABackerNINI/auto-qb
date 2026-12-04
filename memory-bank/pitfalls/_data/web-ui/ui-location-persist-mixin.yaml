@@ -6,7 +6,7 @@ triggers:
   - 片段
   - 里的"唯一漏斗"命名要先查重
 tags:
-  - tbd
+  - webui
 trigger: 新增 `persistXxx` 这类"唯一写入口"方法。
 diagnose: "前端逻辑层是**十几个 mixin 注入同一个实例**, Vue 的合并是**后者覆盖前者且不报错**。\n  `persistPage` 已被 `columns.js` 占用(列状态漏斗) —— 新写的同名方法会**静默**盖掉它, 表现为\"列设置又坏了\"。"
 fix: "新方法名先全仓 grep 一遍(机检 = `test_frontend_static_bundle_health` 第 10 项跨片段重名)。\n  本次用 `persistUiPage` 与列状态的 `persistPage` 区分。"

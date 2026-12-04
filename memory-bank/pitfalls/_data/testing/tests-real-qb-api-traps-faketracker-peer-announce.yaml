@@ -7,6 +7,9 @@ triggers:
   - BT监听口)`(36595=26803 / 36596=60539)。
 tags:
   - pytest
+  - test-double
+  - drift
+  - false-signal
 trigger: '`FakeTracker().start()` 后直接给双侧种子用 —— tracker 回给 announce 者的 peer 列表**永远是构造参数 `peers`**,双实例互连必须显式注入对端 `(local_host(), BT监听口)`(36595=26803 / 36596=60539)。'
 diagnose: 双方 tracker status=2(已 announce)但 `num_peers=0`,互传建立不起来,零字节。
 fix: '`FakeTracker(interval=3, peers=[(ip, 对端BT口), ...])`;BT 监听口以 `env_registry.bt_listen`/real.env 为准。'

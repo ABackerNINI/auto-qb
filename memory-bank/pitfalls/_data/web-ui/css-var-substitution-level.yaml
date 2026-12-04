@@ -17,7 +17,7 @@ triggers:
   - 组件配方换色
   - '任何「preset/:root 层定义派生颜色令牌(值里引用别的令牌) + 后代组件想按自己的变体/状态重定义原料令牌来换色」的组合。典型: 皮肤层配方(hover 辉光/focus 环/语义染色)想按按钮变体(primary 青/danger 红)取不同墨色。'
 tags:
-  - tbd
+  - webui
 trigger: '任何「preset/:root 层定义派生颜色令牌(值里引用别的令牌) + 后代组件想按自己的变体/状态重定义原料令牌来换色」的组合。典型: 皮肤层配方(hover 辉光/focus 环/语义染色)想按按钮变体(primary 青/danger 红)取不同墨色。'
 diagnose: '症状 = 元素上 `getComputedStyle(el).getPropertyValue(<原料令牌>)` 已是新值, 但消费它的属性(box-shadow/color/...)仍是旧值; 或 `getPropertyValue(<派生颜色令牌>)` 在该元素上返回的仍是 html 层算死的值。盘查口诀: **var() 在哪声明就在哪代入** —— 派生令牌声明在 :root/preset 块(都落在 <html>), 后代只能继承计算结果。'
 fix: '配色公式下放到 `*` 通用层(fx.css 辉光段体例: 派生令牌声明在 `*`, 每元素用继承来的原料标量现算), 原料(ink/alpha/半径)全部标量化供 preset 声明; 组件层重挂原料即生效。注意配套两点: ①关档判据别依赖颜色(transparent)以外的尺寸 —— 层尺寸须从标量派生使关档时 blur+spread 双 0 不落笔; ②`*` 声明的派生令牌会被更高特异性的同名声明覆盖, preset 块里**不得**再声明派生颜色(半套替换 = 代入层级回退)。'

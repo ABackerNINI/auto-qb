@@ -7,6 +7,15 @@ triggers:
   - 盘无回收站
 tags:
   - windows
+  - line-ending
+  - python-stdlib
+  - access-denied
+  - port-conflict
+  - atomic-write
+  - python
+  - long-path
+  - git-bash
+  - shell
 trigger: 想真释放磁盘空间 / 删大目录(2026-09-21 实测)。
 diagnose: "工具环境删除 **D 盘**大目录会**进回收站而不释放空间**(360sd 在跑) ⇒ `shutil.rmtree` 后 `df` 纹丝不动。\n  但 **R 盘 `$RECYCLE.BIN` 实测 0.00 MB、删除即释放** —— **别套用同一条经验**去 R 盘找回收站。"
 fix: "D 盘要真释放必须按 `$I` 元数据定位自己的条目再删(`$I` 偏移 16-24 是 FILETIME **UTC**、\n  偏移 28 起是 UTF-16LE 原始路径; 同名 `$R` 是载荷 ——\n  ❗**`$R` 若是目录必须 `shutil.rmtree`, 用 `os.remove` 只会报 `WinError 5`**)。"

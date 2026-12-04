@@ -6,7 +6,7 @@ triggers:
   - 弹层"左对齐
   - 固定宽度"在靠右锚点上会伸出视口
 tags:
-  - tbd
+  - css
 trigger: 靠右的锚点弹菜单。
 diagnose: 视口不够宽 ⇒ 菜单右半截在屏幕外。
 fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)

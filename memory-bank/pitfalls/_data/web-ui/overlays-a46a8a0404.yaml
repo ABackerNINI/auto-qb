@@ -6,7 +6,7 @@ triggers:
   - 无遮罩浮层的三个细节
   - a46a8a0404
 tags:
-  - tbd
+  - css
 trigger: 做无遮罩浮层 / 自绘候选面板 / 想用原生 `<datalist>`。
 diagnose: "①不 `@click.stop` ⇒ 点输入框也关; ②自绘候选用 `@click` ⇒ 会**先移走焦点**;\n  ③原生 `<datalist>` 不受主题控制、会自行超时消失。"
 fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)

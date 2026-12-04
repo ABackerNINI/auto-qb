@@ -6,7 +6,11 @@ triggers:
   - 标签模板的结果
   - 裸插值
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: "在详情面板变体(dt01~dt12)里给模板加条件子块(2026-10-10 用户报「种子详情面板出现\n  `<span class=\"dt05-offnote\">虚拟条目由 qBittorrent 合成, 不参与汇报</span>` 原文, 健康分组模板常显」)。"
 diagnose: "`dtHtml`(变体模板的 `T`)对**所有**插值一律 `esc()` —— 只有 `dtRaw`(即 `R()`)包过的才豁免。\n  把内层 `` T`<span...>` `` 的结果**直接当插值**塞进外层模板, 内层已产出的标签会被再转义一次 ⇒ 页面上\n  原样显示 `<span class=\"dt05-offnote\">...</span>` 原文; 该元素独占的 CSS(`.dt05-offnote{...}`)**也从未命中**\n  (无报错, 纯静默)。数组形态同理 —— `dtHtml` 对数组逐元素 `esc`。文件内既有约定一律 `` R(T`...`) ``,\n  漏包的那处就是特例。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

@@ -7,6 +7,7 @@ triggers:
   - 闸门漏挂某条
 tags:
   - git
+  - documentation
 trigger: 往 `kb.check` 加 / 改一条 `--check`, 或改 `my-commit-flow` 的 `[[gates]]` run 清单。
 diagnose: "闸门里的 `--check` 清单与 `kb.check` 的 run 清单是**两份各自手抄的副本**, 一旦分叉,\n  只挂在 `kb.check` 的那条就\"能判红却不在闸门里\" —— 缺陷静默通过所有提交, 只能靠人手动跑\n  `kb.check` 撞见。2026-10-11 实测 (issue `26-10-11-1630-docs-baselines-missing-summary-header`):\n  三份基线切片缺三行头, `kb.check` 第 4 条 (`gen_baseline_recent --check`) 恒红, 而闸门里\n  **既没有它、也没有 `check_wording --check`** —— 两条都漏了。"
 fix: "把缺的 `<脚本> --check` 补进 `.my-commit-flow.toml` 的 `[[gates]]` run 清单; 守阵\n  `tests/unit/test_memory_bank_docs.py::test_commit_gate_covers_kb_check` 钉住「闸门 ⊇ `kb.check`」\n  (取 `kb.check` 的每条 `--check`, `gen_all` 展开成 `GENERATORS`; 改闸门漏同步即红)。\n  与本节上一条是**同一条纪律的两个方向**: 那条管\"判红了修不修得掉\", 这条管\"该判的有没有判\"。"

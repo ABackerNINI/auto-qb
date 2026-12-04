@@ -15,7 +15,7 @@ triggers:
   - 实际每次调用都返回 async 函数自己的**外层 promise**(return 的内层 promise 被 adopt
   - 对象身份不同)。
 tags:
-  - tbd
+  - webui
 trigger: 把单飞方法写成 `async loadWebFlags() { if (this._p) return this._p; this._p = ...; }` —— 看似返回同一个 promise, 实际每次调用都返回 async 函数自己的**外层 promise**(return 的内层 promise 被 adopt, 对象身份不同)。
 diagnose: 电池里 `p1 === p2` 断言红(两次调用返回不同对象); 运行期无症状(语义仍收敛, 只是判等/复用判定失效)。
 fix: '单飞方法**不加 async**, 用普通函数 + 内部 IIFE: `const p = (async () => {...})(); this._p = p; return this._p;` —— 并发方拿到的就是同一个对象。`p.finally(...)` 的派生 promise 若入槽, 槽内与判等基准必须同一个对象。'

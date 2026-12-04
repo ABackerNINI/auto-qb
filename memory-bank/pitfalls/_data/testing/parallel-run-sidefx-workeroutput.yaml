@@ -7,6 +7,7 @@ triggers:
   - 台账在并行下会消失
 tags:
   - pytest
+  - truncation
 trigger: 并行跑时收尾看不到「副作用台账 … 越界 0 条」那行(2026-09-23 实测)。
 diagnose: "**拦截没丢, 丢的是可见性** —— 守卫是**会话级夹具**, xdist 下每个 worker 各跑一个会话、\n  **各自会红**; 用仓库外插件 `R:/Temp/auto-qb/plugins/pa_violate.py` 注入一条越界删除验证:\n  串行与 `-n 4` **都**报 `AssertionError: 测试期出现 1 条越界的真实系统副作用`。\n  真正的问题是 `pytest_terminal_summary` **只在控制器上产出**, 而台账在 worker 上 ⇒ 静默消失。"
 fix: "worker 侧把台账写进 `config.workeroutput`,\n  控制器侧用 xdist 钩子 `pytest_testnodedown` 从 `node.workeroutput` 收, 在终端总结里**汇总成一行**:\n  `副作用台账(4 个并行 worker 汇总): 共 2034 条, 越界 0 条`。\n  **有越界时**额外把该 worker 的全文打出来 —— 比串行**更好**, 能看出是哪个 worker。\n  串行跑时该钩子不被调用, 走原来的 `sidefx.LAST_REPORT` 路径。\n  ⚠ 台账**条数**与串行不逐字相同(并行 2034 vs 串行 2036): 每个 worker 的会话起止各记一笔, 属正常。"

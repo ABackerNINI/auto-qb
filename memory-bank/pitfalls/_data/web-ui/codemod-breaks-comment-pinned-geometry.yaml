@@ -19,7 +19,7 @@ triggers:
   - '32'
   - 48}` 八档就近取值。7px equidistant 取大档 → 8px。
 tags:
-  - tbd
+  - webui
 trigger: WEB UI 跨维度治理 S2 间距 codemod(P3a/P3b/P4a/P4b 四批, 四皮肤 × 数百处), 把 margin/padding/gap 字面量迁到 `--sp-{4,8,12,16,20,24,32,48}` 八档就近取值。7px equidistant 取大档 → 8px。
 diagnose: '`prism/css/components.css` 的 `.status-strip` 注释逐字写 `min-height = 7px*2 内边距 + 26px 内容高(批量段) + 1px 下边框`, 实测 41px。codemod 把上下 padding 7px 换成 `var(--sp-8)`(8px) 后, min-height 与注释都不动 —— 批量段出现时内容高变 8×2+26+1=43px > 41px, 元素被撑高 2px, 推动下方表格与吸顶表头, 违反 FX-09「锁定筛选行高度」。窄屏 `views.css` media 内同构一处。atlas/console/flux 同构六处(算式 7px*2+27px+1px=42px)也被前批 codemod 破坏, 直到最后一批 prism 才被评审抓到。'
 fix: ① 被注释算式/守恒硬钉的间距值一律保留字面量, 作为 codemod 特例(与 0/负值/1px 发丝线/calc 内数值/动画预留同类), 迁移前通读每处附近注释, 凡见「不动/逐字/抵消/守恒/锁定/算式」即跳过; ② 本轮把 prism 两处 + atlas/console/flux 六处回退为 7px 字面量; ③ 补静态守阵 `_scan_status_strip_height_lock`(tests/unit/webui_static_scan_css.py, 注册到 _scan_frontend_assets 编号26), 钉死四皮肤 × components/views 共 8 锚点的上下 padding=7px 与 min-height 原值(42/42/42/41), `var(--sp-N)` 按 Npx 折算、解析不出/缺块按红反空转。

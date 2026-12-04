@@ -7,6 +7,8 @@ triggers:
   - file
 tags:
   - config
+  - blocking
+  - qb-api
 trigger: 想在别处改队列 / 状态 / 分组索引。
 diagnose: 候选写点包括校验回调、信号处理器、新起的线程 —— 这些都是违规写点。
 fix: 一律回到主循环; 需要别的线程参与时**只投递意图**(如 `_drain_web_commands` 的队列模型)。

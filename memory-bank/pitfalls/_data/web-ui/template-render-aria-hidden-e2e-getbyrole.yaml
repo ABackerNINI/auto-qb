@@ -6,7 +6,11 @@ triggers:
   - 整栏可点
   - 里层钮要
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: "给可折叠段头统一可访问性(issue 26-10-20-2231 把 5 处 `hb-sub-toggle` 收进 `<aq-fold>`)。\n  收口前每处自己写 role/tabindex/keyup.enter, 且多数把 `aria-expanded` 挂在**里层那个小钮**上 ——\n  而实际整条段头都能点, 读屏用户会以为只有小钮能展开; 更糟的是内钮留在 tab 链里, Tab 到它按\n  Enter 时「内钮 click」与「段头冒泡的 toggle」各打一次, 净效果是按了没反应。"
 diagnose: "正确形态 = **段头** `role=button + tabindex=0 + aria-expanded`, 里层「收起/展开」钮降级为\n  鼠标用户的重复入口(`aria-hidden=\"true\" tabindex=\"-1\"`)。代价是 Playwright 的 `getByRole('button')`\n  默认**跳过 aria-hidden 子树** ⇒ `headingLocator.getByRole('button').click()` 从「点里层钮」变成\n  「等 30s 超时」, 报错只说 locator 等不到, 看上去像渲染没出来(2026-10-21 实测: 两条 B4 用例红)。"
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

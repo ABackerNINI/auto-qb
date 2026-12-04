@@ -7,6 +7,9 @@ triggers:
   - bencode.decode
 tags:
   - pytest
+  - test-double
+  - drift
+  - false-signal
 trigger: 拿 `decode(raw)` 当纯值用(如 `dict(decode(raw))` 改 .torrent 的 announce 字段)。
 diagnose: '`TypeError: ''tuple'' object does not support item assignment` 或 `dictionary update sequence element #0 has length 1`。'
 fix: 用 `decode_all(raw)`(返回纯值);元数据注入类操作记得外层 dict 是可变的,内层嵌套结构仍是共享引用,改前 deepcopy。

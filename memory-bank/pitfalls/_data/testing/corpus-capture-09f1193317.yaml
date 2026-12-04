@@ -7,6 +7,7 @@ triggers:
   - corpus
 tags:
   - pytest
+  - red-verify
 trigger: 做"改掉一个成员路径的一个字符 ⇒ 判据必须红"的红验。
 diagnose: 若改的是**单成员组**, 分区结构不变 ⇒ 判据**照样绿**, 于是**红验自己成了假证据**。
 fix: "必须改**多成员组**里的成员。\n  (这条与上一条是同一个教训: **判据第一次写出来是空壳, 是红验把它抓出来的** —— 见 [assertions.md](assertions.md) 反向对照那条。)"

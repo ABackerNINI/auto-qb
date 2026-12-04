@@ -6,7 +6,10 @@ triggers:
   - height
   - 是含边框的
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: 想让"有/无某段内容"行高一致。
 diagnose: '`box-sizing: border-box` 下 `min-height` 含边框 ⇒ 必须把 `border-bottom` 算进去。'
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)

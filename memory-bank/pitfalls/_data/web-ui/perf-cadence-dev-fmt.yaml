@@ -7,6 +7,11 @@ triggers:
   - dev.fmt
 tags:
   - git
+  - cache
+  - performance
+  - polling
+  - yapf
+  - timing
 trigger: 格式化改过的文件。
 diagnose: 会让 diff 里多出与本次改动无关的重排。
 fix: 改配置 schema 这类文件时只格式化**自己加的那段**, 或改完先 `git diff --stat` 看行数是否异常。

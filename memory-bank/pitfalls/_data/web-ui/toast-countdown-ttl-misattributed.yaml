@@ -18,7 +18,7 @@ triggers:
   - 肉眼看不出来 —— 所以只在**失败**分支暴露
   - 报障原话「强制重新汇报失败的窗口时间指示条到了但没消失」。
 tags:
-  - tbd
+  - webui
 trigger: "任何**两段式**链路(归档条 + 结果条同一 tick 推入)且两条 TTL 不同: 强制重新汇报失败\n  (归档 4000 / 结果 error floor 12000)、导出部分失败、删除前置汇报失败、转移失败。成功路径两条\n  TTL 通常相同(4000/4000 或 3000/4000), 差得少, 肉眼看不出来 —— 所以只在**失败**分支暴露,\n  报障原话「强制重新汇报失败的窗口时间指示条到了但没消失」。"
 diagnose: "在页面里读失败回执条的 `style.getPropertyValue('--fx-life')` 与 `getAnimations()`\n  里 `scaleX` 那条的 `duration` —— 踩中时两者都是 **4000ms**, 而该条的 `kind=error`\n  (实际退场定时器 12000ms)。用 MutationObserver 记录节点移除时刻, 实测: 动画 `finished` 在\n  t=5106ms, 节点消失 t=13013ms —— **中间 8 秒条挂在屏上, 进度条早已归零**。正常应是\n  `--fx-life` 与退场同时刻(差 ~100ms = View Transitions 退场)。"
 fix: "让 ttl 与\"这一条\"绑死 ——\n  ① `toastSync(ttl, id)`: 循环里先算 `own = data-id === id`(缺 id 时退化为栈尾, 只是兜底),\n  stamp 分支**不再**按 `ttl > 0` 挂条, 与补挂分支合并成唯一一处 `if (own && ttl > 0) { … }`;\n  ② 两个消费点都传本条 id: `toast()` → `toastSync(ttl, id)`(它本来就有 id, 此前漏传),\n  `_finishToast()` → `toastSync(wait, id)`(已有);\n  ③ sticky 条(ttl=0)照旧不挂 —— 归档成终态/「已投递」时才由 `_finishToast` 补上, 语义不变。\n  修后实测: 归档条 4000 / 结果条 12000, 结果条在 11916/12000 时节点消失, 进度条终点 = 退场时刻。"

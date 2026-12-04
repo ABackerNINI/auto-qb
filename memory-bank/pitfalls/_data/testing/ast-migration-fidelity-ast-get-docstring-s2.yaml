@@ -8,7 +8,6 @@ triggers:
   - ast.get_docstring
   - 求值串
   - 转义被吃
-  - '`\\p`'
   - SyntaxWarning
   - 生成模块
   - 自我 import
@@ -27,7 +26,6 @@ triggers:
   - get_source_segment
   - 活值判别
   - 递归深扫
-  - 写 WEB UI 后端测试单文件拆分工具(`memory-bank/archive/split_test_web.py`
   - 已归档)
   - 用 `ast.get_docstring(tree
   - clean=False)` 取模块 docstring 再按函数名把「## 测试计划」条目重分布到新文件。

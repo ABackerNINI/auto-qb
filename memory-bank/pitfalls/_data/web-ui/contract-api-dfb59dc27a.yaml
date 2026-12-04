@@ -15,7 +15,8 @@ triggers:
   - 上游修复后的展示回归
   - 判"前后端字段不一致"(想下"必失效 / 必崩"这类强断言)。
 tags:
-  - tbd
+  - drift
+  - regression
 trigger: 判"前后端字段不一致"(想下"必失效 / 必崩"这类强断言)。
 diagnose: "**必须沿前端 computed 派生链追到实际消费点**(如 `save_path` 由 `decoratedGroups` 派生),\n  只看后端对象与某一行的 `g.xxx` 会**误报**。反向也成立: 后端补字段前先确认前端是不是**已经算了**。"
 fix: '详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)

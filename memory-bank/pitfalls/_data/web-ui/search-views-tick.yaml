@@ -6,7 +6,7 @@ triggers:
   - 搜索索引脏标记只在种子集增删时置脏
   - 不在每
 tags:
-  - tbd
+  - webui
 trigger: 改搜索索引构建。
 diagnose: "构建受 `SEARCH_INDEX_BUILD_BUDGET` 限流 ⇒ `building` **可跨多轮**;\n  qB 断开时**必须中止构建并保持脏**, 不得把空文件列表当\"已建完\"。"
 fix: 两条一起守。

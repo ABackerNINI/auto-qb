@@ -9,6 +9,10 @@ triggers:
   - 或想验某个存在性判据在 stat 失败时的降级。
 tags:
   - windows
+  - encoding
+  - linux
+  - false-signal
+  - ci
 trigger: "用 `monkeypatch.setattr(os, \"stat\", boom)` 造「元数据读不到」, 再指望同一刺激在两侧等价 ——\n  典型是想模拟「B′ 同机证据不可判定」, 或想验某个存在性判据在 stat 失败时的降级。"
 diagnose: "`os.path.exists/isdir/isfile` 在 **Windows 是 C 内建**(`nt._path_exists` 一系, 直接走系统调用,\n  **绕过 Python 层属性补丁**), 在 **POSIX 是 Python 版**(`posixpath.exists` → `os.stat`)。同一份桩于是\n  「本地全绿、Linux CI 全红」: 2026-11-07 两条 relocate 预检用例就这么红的 —— Linux 上桩一装,\n  `FileAccess.exists` 立刻返回 False, 0808 S1 的源侧三态把声明文件判成「缺失」并以 `source_missing` 抢拦,\n  用例想验的 B′ 分支根本走不到; 本机因为补丁对 C 内建无效而照绿。\n  两个同族面: ①桩 `os.stat` 会**顺带打掉别的判据** —— `os.makedirs(..., exist_ok=True)` 里的\n  `path.isdir`(POSIX 上「已存在目录」于是抛 `FileExistsError`, 夹具根本建不出来)、`same_volume` 的\n  `st_dev` 判定(Windows 上会让形态闸门误判「跨卷」而拒绝); ②真实 POSIX 上**不存在**「stat 读不到但文件\n  在盘」这个状态(stat 失败即不存在), 拿它当刺激本身就不忠实。"
 fix: "桩打在**判定层**, 不打 `os.stat` —— 造「B′ 不可判定」就桩\n  `relocate_proof._bprime_evidence` 返回 `_unavailable(...)`\n  (`tests/unit/test_web_relocate.py::_stub_bprime_unavailable`); 建夹具一律在装桩**之前**; 真要桩 `os.stat`,\n  先问一句「`os.path.exists` 这条链在两侧是不是同一个实现」—— 不是就别用这个刺激。"

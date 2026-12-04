@@ -12,6 +12,7 @@ triggers:
   - 这条是「新电池出生即红没人看见」。
 tags:
   - pytest
+  - false-signal
 trigger: '计划 26-11-11-0820 S4(e6f1f73a)新增 `_NODE_MOVE_PARTIAL_DISCLOSURE_PROBE` 电池真跑 `openMoveDialog` —— 而上游 e1fbd849(23:35, 先于 S4)已给 `openMoveDialog` 加 `this.ensureWebFlags()` 惰性补拉挂点, 定义在 `lifecycle.js`, 电池只并 selection+drawer 两 mixin → **入库树出生即红**(TypeError); 该电池三收尾轮(S4-S6)报的 test.quick/full 全绿, 唯一自洽解释是当时跑全量的环境无 node、电池静默跳过 —— 与本坑档 26-09-28 条同机制换了件外套: 那条是「改了阈值没真跑」, 这条是「新电池出生即红没人看见」。'
 diagnose: 新增 node 电池**入库前必须在有 node 的环境真跑一次**(本仓电池全部「无 node 静默跳过」, 没跑过 = 从未验证过); 两会话(部分组闸门轮 04:00 / 键帽提示轮 05:21)在有 node 环境先后撞见同一红, 后者先入库补桩(`0d420c9d`, `async () => {}` 照 loadMoveOptions 范式), 前者撤自己的重复版只留远端版 —— 同坑双修的合流面。
 fix: 同文件同位置双修时 stash pop 可零冲突地叠出双桩(grep 确认后保留先入库一侧、撤另一侧); 电池沙箱补桩照 loadMoveOptions/`$nextTick` 范式给空桩; 新增电池的守阵纪律补进判别面 —— 入库前有 node 环境真跑一次。

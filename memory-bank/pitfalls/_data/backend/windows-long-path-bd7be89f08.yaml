@@ -4,7 +4,6 @@ title: 长路径必须加 \\?\ 前缀, 且新文件访问一律走同一工具
 triggers:
   - MAX_PATH
   - '260'
-  - '`\\?\`'
   - 扩展长度前缀
   - 路径过长
   - 打不开文件夹
@@ -30,6 +29,7 @@ triggers:
   - 种子名长)。
 tags:
   - windows
+  - long-path
 trigger: 访问深路径文件 / 目录(下载目录深、种子名长)。
 diagnose: "超过 MAX_PATH(260) 的裸路径在**未开长路径支持**的机器上失败。实测(本机 `LongPathsEnabled=0`, 319 字符):\n  `os.path.isdir` → **False**; `os.scandir` → **FileNotFoundError / WinError 3**;\n  `os.path.realpath` → **静默退化成 abspath**(不抛错)。**三种失败方式完全不同** ⇒ 同一个根因在不同层\n  伪装成不同症状: 检查层报\"不存在\"、列举层报\"不可读\"、比较层报\"越界\"。与解释器无关(两个解释器实测一致),\n  只取决于注册表开关。"
 fix: 一切真实 syscall 都过 `utils.add_long_path_prefix_for_win`(`\\?\` / `\\?\UNC\`)。

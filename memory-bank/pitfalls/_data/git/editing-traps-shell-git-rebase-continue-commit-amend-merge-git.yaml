@@ -7,6 +7,13 @@ triggers:
   - shell
 tags:
   - linux
+  - line-ending
+  - mechanical-edit
+  - cache
+  - git
+  - python
+  - windows
+  - encoding
 trigger: 跑上面这几条命令。
 diagnose: 本机 `core.editor` 是 `code --wait`, 无可交互窗口 ⇒ **永久等待**(实测挂 6 分钟)。
 fix: "命令前加 `GIT_EDITOR=true`(必要时再加 `GIT_SEQUENCE_EDITOR=:`); 这是编辑器挂死问题,\n  与已解除的 rebase/merge/stash 毁库禁令无关 —— 禁令解除后这些命令可跑, 但本条仍适用。"

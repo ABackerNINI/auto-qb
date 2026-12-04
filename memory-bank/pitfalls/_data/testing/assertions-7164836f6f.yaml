@@ -7,6 +7,11 @@ triggers:
   - 7164836f6f
 tags:
   - pytest
+  - css
+  - negative-control
+  - red-verify
+  - flaky
+  - timing
 trigger: 写"读一次就缓存"的实测值。
 diagnose: 曾把种子页间距**永久缓存成兜底 0px**(占位按 0 算 ⇒ 总高少算 ~14855px)。
 fix: "量不到就返回 `null` 并**不缓存**, 由调用方本轮退回全量渲染。\n  **泛化: 任何\"读一次就缓存\"的实测值, 都要先分清\"值真的是这个\"与\"现在读不到\"。**"

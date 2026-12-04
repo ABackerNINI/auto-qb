@@ -7,6 +7,8 @@ triggers:
   - 组级判定…)。
 tags:
   - config
+  - blocking
+  - qb-api
 trigger: 新增/修改任何**读快照 `state` 或组内下载态**做放行/拒绝决策的消费点(跳检闸门、校验决策链、组级判定…)。
 diagnose: "自有停/起下发后, qB 服务端状态按 `BitTorrent/Session/RefreshInterval`(默认 1.5s)节流,\n  快照**尚未**反映该变化。此时按陈旧快照决策 = 双错: 按陈旧值**放行** ⇒ 脏数据洗白(跳检把正在写入的\n  共享文件标全部块有效, 即 G4/G6); 按陈旧值**拒绝** ⇒ 误拒。"
 fix: "统一判据 `store.own_write_pending(hash)`(目标 hash **或其所在组任一成员** ∈ `own_writes`)。\n  已设三处闸门: **D-1** 队列级 `qbmanager._own_write_defer_gate` → `TaskQueue.run_due(defer_gate=)`\n  (覆盖 task 线全体消费, 命中者重排下一 tick); **D-2** `ops.skip_check` 执行路径(WEB 路径不经 task 线);\n  **D-3** `rules/actions/checking.py` `CheckAction.execute` 决策链入口(事件即时分派等非队列路径)。\n  **新增校验类消费点必须接同一判据并加守阵**, 否则该点对自写裸奔(A3 的「纪律性安全」代价, 见计划 §11)。"

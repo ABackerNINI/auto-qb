@@ -6,7 +6,11 @@ triggers:
   - 星图
   - atlas
 tags:
-  - tbd
+  - silent-failure
+  - css
+  - cache
+  - boot-js
+  - blank-screen
 trigger: 改状态色 / 令牌族 / 修饰符类。
 diagnose: 同一个状态开关(`v-if="xxxOpen"`)在模板里出现**两次以上**基本可断定是遗漏的旧实现(实测"点一次开两窗")。
 fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)

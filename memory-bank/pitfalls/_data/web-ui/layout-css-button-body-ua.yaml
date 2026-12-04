@@ -6,7 +6,10 @@ triggers:
   - 的文字色不继承
   - body
 tags:
-  - tbd
+  - visual-ambiguity
+  - css
+  - flex
+  - sticky
 trigger: '新增 / 改造按钮, 尤其是整块内容当按钮用的卡片、可点行(2026-09-22 实测: 设置页 Console Hub 卡片标题「连接 qBittorrent」暗色下发黑)。'
 diagnose: "按钮只写了 `font: inherit` 没设 `color` ⇒ 文字色走 UA 默认 `buttontext`,\n  它跟随**系统/浏览器 color-scheme** 而非页面主题令牌; 页面又未声明 `color-scheme` ⇒\n  系统浅色时按钮内未显式着色的文字恒为纯黑。同卡片里的描述、徽章都有显式 `color`\n  所以只有标题出事, 极易误判成\"主题缺令牌\"。"
 fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
