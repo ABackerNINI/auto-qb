@@ -120,3 +120,9 @@ run     = ["python <skill-dir:memory-bank>/scripts/wrap_session.py <args>"]
 when    = "收尾机器区记账: 给同 topic task YAML 追加 kb.wrap bookkeeping 事件（events+checksum 同落）"
 note    = "P2 起不建/不抬 active-context 切片、不改存量 .md 档案（存量冻结只读；收尾视图走 kb.active）；--topic 按 doc-topic 找唯一 task YAML, --archive 仅作 topic 兜底键（仍接受且校验 kebab）；无 task YAML 只给建档提示且零写入；同 did 幂等不重复记账；尾部状态漂移清单只提示不拦截；基线数字不自动化(A4)"
 timeout = 60
+
+[tasks."kb.pit"]
+run     = ["python <skill-dir:memory-bank>/scripts/pitfall_cmd.py <args>"]
+when    = "坑档五命令: recur/tag-add/tag-rm/show/check --staged|--all (结构化数据层)"
+note    = "<args> 传子命令; check --staged 只走暂存快照 (git show/grep --cached), 禁读工作树与 _index.db; recur 日期走 kb.time 的 UTC+8 约定"
+timeout = 120

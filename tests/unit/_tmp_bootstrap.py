@@ -16,6 +16,9 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 6. coverage 落实例根, 不再脏仓库根: COVERAGE_FILE env(对 xdist worker/子进程有效)
    + conftest 的 pytest_configure 调 retarget_cov_data_file()(修主进程 pytest-cov
    早于 conftest 的 .coverage 绑定 —— env 对它无效, 实测见该函数 docstring)。
+
+新增测试文件登记 (AGENTS.md: 新增测试同步头部 docstring 清单; 计划 26-12-04-0912 cmd 步):
+- tests/unit/test_kb_pit_cmd.py: kb.pit 五命令 pytest (recur / tag-add / tag-rm / show / check --staged)
 """
 from __future__ import annotations
 

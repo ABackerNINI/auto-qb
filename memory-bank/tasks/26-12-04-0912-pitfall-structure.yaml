@@ -9,9 +9,9 @@ steps:
   evidence: schema 文档+_data 七类目录/axis+desc 词表落地; kb.new pitfall 双分支骨架; L1/L2/L3 校验内核+计数器; 39 CLI/15 结构/4 命名测试全绿
   updated: 2026-12-04 10:29
 - id: cmd
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: 五命令 recur/tag-add/tag-rm/show/check(--staged|--all) 落地并注册 kb.pit; 7 条 pytest 全绿 (recur 日期/长度, tag-rm 引用拒删, check 两计数器 ADD/DELETE 与暂存-工作树反向用例), test.ascii 0 新增
+  updated: 2026-12-04 11:43
 - id: importer
   state: open
   evidence: ''
@@ -64,5 +64,15 @@ events:
   step: ''
   from: ''
   to: 'store 步落地: 一条一 yaml 数据层+schema 单点+校验内核; kb.new pitfall 双分支按守阵口径红转绿'
+- time: 2026-12-04 11:43
+  command: kb.step
+  step: cmd
+  from: open
+  to: done
+- time: 2026-12-04 11:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'cmd 步落地: kb.pit 五命令 + 7 条 pytest; check --staged 只读暂存快照, 两个计数器与反向用例均通过'
 hold: ''
-checksum: b4970e17f09f9c49606254e38dc41555b749865ea7777260d423d09562259859
+checksum: c1e330c2b245dcf55436c8f02d1bb35a14053e1c58b530fd4d0fd750ccc0fe7f
