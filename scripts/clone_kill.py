@@ -3,8 +3,8 @@
 第一用户故事(2026-11-22): `commands run dev.run -- config.yml --dry-run` 是守护循环
 (src/auto_qb/cli.py:305 `manager.run(args.dry_run)` -- dry 只压动作, 循环永续), 后台
 任务被停/会话收尾只杀 bash/uv 包装链, python 子进程孤儿化继续持 state 锁、周期落盘。
-这是 port_kill docstring 记录的「杀包装不死子」形态(pitfalls/testing/harness-save-flow.md)
-在 dev.run 守护循环上的再现(取证与判别见 pitfalls/ops/dev-run-dry-run-daemon-orphan.md)。
+这是 port_kill docstring 记录的「杀包装不死子」形态(kb.pit show harness-save-flow)
+在 dev.run 守护循环上的再现(取证与判别见 kb.pit show dev-run-dry-run-daemon-orphan)。
 此类残留多数不监听端口(干跑探针的 webui/HR 口被占时静默不绑), port_kill 的端口定位
 管不到, 只剩 cmdline 归属一条路 -- 本工具按归属定点, 与 port_kill(按端口定点)互补。
 

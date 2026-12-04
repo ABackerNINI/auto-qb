@@ -411,9 +411,9 @@ def test_api_events_sse_stream_lifecycle(web_env, monkeypatch):
     !不走 TestClient 流式读: starlette 1.6 TestClient 的 handle_request 用 portal.call 把
     整个 app 跑到完成为止, 无限 SSE 流永不完成 -> 挂死(实测 90s) —— 改为直调生产路由端点
     拿 StreamingResponse, anyio 驱动 body_iterator(与真实发送同源, 鉴权是全局依赖另行已测)。
-    keepalive 间隔猴补 0.05s, 挂钟下界留 20ms 余量(pitfalls/testing/timing-tolerance.md)。
+    keepalive 间隔猴补 0.05s, 挂钟下界留 20ms 余量(kb.pit show timing-tolerance)。
     终结退订是**跨线程终态**(生成器由 anyio 工作线程持有到唤醒消费端之后), 故末尾断言按
-    有界等待判据 —— 缘由与实测数字写在断言处注释(同族 pitfalls/testing/timing-tolerance.md)。
+    有界等待判据 —— 缘由与实测数字写在断言处注释(同族 kb.pit show timing-tolerance)。
     """
     import gc
     import time as _time
@@ -461,7 +461,7 @@ def test_api_events_sse_stream_lifecycle(web_env, monkeypatch):
     # 退订仍必须发生, 只是允许它有限时间内发生(实测: 16 核压满 2880 轮竞态率 ~2.1%(60 次),
     # 最长自愈 308ms —— 下面 5s 定时 ≈ 己观测最长值的 16 倍; CI 2026-10-16 windows job 的
     # 单点采样红 `1 == 0` 即此形态, 生产代码语义无误)。
-    # 同族: pitfalls/testing/timing-tolerance.md(时序断言留余量) / poll-last-round-race.md。
+    # 同族: kb.pit show timing-tolerance(时序断言留余量) / poll-last-round-race.md。
     del resp
     gc.collect()
     deadline = _time.monotonic() + 5.0

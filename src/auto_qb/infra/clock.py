@@ -8,12 +8,12 @@ tests/test_flaky_timing_guards.py 扫 src/ 裸取时, 本模块是唯一路径�
 - 叶子纯函数(不便改签名): 直接读 :data:`SYSTEM_CLOCK`(``from auto_qb.infra import clock``),
   或同样加 clock 参数 —— 能注入就注入, 单点是兜底不是常态。
 
-两种读数的语义边界(选错是 flaky 根因, 见 pitfalls/testing/timing-tolerance.md 等):
+两种读数的语义边界(选错是 flaky 根因, 见 kb.pit show timing-tolerance 等):
 - ``now()`` 挂钟 epoch 秒: 落盘时间戳 / 按天切块 / 对外展示 —— 受用户调钟影响, 跨零点、
   跨 DST、同秒重复等语义都挂在这一侧;
 - ``monotonic()`` 单调秒: 时长测量 / 超时预算 / 节流间隔 —— 不受调钟影响; 0 点是机器
   开机时刻不是"很久以前", 拿 0.0 当"从未发生"哨兵是已知坑
-  (pitfalls/testing/monotonic-warn-sentinel.md), 注入 Clock 后哨兵改用 None。
+  (kb.pit show monotonic-warn-sentinel), 注入 Clock 后哨兵改用 None。
 
 依赖纪律: infra 只被依赖 —— 本模块只 import 标准库, 不 import 任何包内模块。
 """

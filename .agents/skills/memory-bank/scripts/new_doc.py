@@ -217,6 +217,8 @@ def _resolve_refs(raw: str, root: Path, mb: Path) -> tuple[list[str], list[Path]
     refs: list[str] = []
     targets: list[Path] = []
     for raw_ref in split_refs(raw):
+        if raw_ref.startswith("kb.pit show "):
+            continue  # 坑档结构化后 doc-refs 可写命令语义; 它不是文件路径, 不参与认领链
         path = resolve_doc_path(raw_ref, root, mb)
         if not path.is_file():
             return f"refs 目标不存在: {raw_ref} (三形态都不命中) —— 先建好目标件再建本件"

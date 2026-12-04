@@ -8,7 +8,7 @@
  *   (不轮询: 站点数据的小时级节奏不需要前端高频拉, 而轮询会给 Web 线程添无谓负载)。
  * !种子明细(表(1), 计划 26-10-01-2216 阶段2): /api/hr/sites/<site>/entries 按站点**按需**
  *   拉一次(打开分区/手动刷新时随 loadHrStatus 触发, 拍板(2)b), 不进 /api/hr/status 全量
- *   响应也不进 /api/state 轮询载荷(pitfalls/web-ui/contract-api.md: 只在用户显式动作时才
+ *   响应也不进 /api/state 轮询载荷(kb.pit show contract-api-dfb59dc27a: 只在用户显式动作时才
  *   需要的字段不塞轮询载荷); 单站点失败只置该站错误态(.empty 错误行), 不阻塞分区其余内容;
  *   无新增定时器。
  * !排障视图(表(2), 计划 26-10-01-2216 阶段3): 站点级 kv 行(hrsKvRows)+ 各档波次明细

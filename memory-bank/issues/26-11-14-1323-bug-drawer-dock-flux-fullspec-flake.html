@@ -159,7 +159,7 @@
   <p>复验：2026-11-15 仍复现且<strong>加重</strong> —— 整 spec 连跑同签名红(T7 偏差 5.8125 / S-A 偏差 5, 与取证逐值一致, 确定性非概率); 且零前置单跑(<code>-g "T7 顶界带"</code> / <code>-g "面板升完.*flux"</code>)也各 1 failed —— 立档时「过滤单跑 3/3 绿」的前提已不成立, 顺序载体假设随之推翻(根因改判见 §05)。</p>
   <h3>修复后补充</h3>
   <p><strong>实际修法</strong>: e2e 测试侧(<code>e2e/drawer-dock-stability.spec.mjs</code>, +27 行, 零产品代码改动) —— 新增 <code>preheatRowWindow(page, dist)</code>(向下滚 dist 再滚回原位, 各等一次列表落定), T7 顶界带在深滚后对齐前、S-A 首开遮挡在两段式停车后各插一处 <code>preheatRowWindow(page, 900)</code>: 途经区间的 <code>_rowHs</code> 陈旧存值被回程逐帧实测替换刷成新鲜值, 窗口滑动恢复等高精确替换, 对齐落点/让位终值重回 ±0.5px 可依赖(机制见 §05/§06)。</p>
-  <p><strong>验证方式与数字</strong>(2026-11-15, Windows 侧 chromium): 修前整 spec 连跑 36 passed/2 failed(签名逐值同取证)、T7 与 S-A(flux) 零前置单跑各 1 failed; 修后 ①整 spec 连跑两轮全绿(38 passed/4 skipped ×2) ②<code>-g "T7 顶界带" --repeat-each 5</code> 5 passed ③<code>-g "面板升完.*flux" --repeat-each 5</code> 5 passed。判据语义零放松(前置带 (0,4] / 公式 ±2 窗原样), Linux 侧由 GitHub CI playwright 轨自然覆盖。沉淀去向: 产品面跳变入池 <a href="26-11-15-0332-bug-webui-rowwin-stale-rowh-scroll-jump.html">26-11-15-0332</a> · 坑档 <a href="../pitfalls/web-ui/rowwin-stale-rowh-pad-jump.md">pitfalls/web-ui/rowwin-stale-rowh-pad-jump.md</a>。</p>
+  <p><strong>验证方式与数字</strong>(2026-11-15, Windows 侧 chromium): 修前整 spec 连跑 36 passed/2 failed(签名逐值同取证)、T7 与 S-A(flux) 零前置单跑各 1 failed; 修后 ①整 spec 连跑两轮全绿(38 passed/4 skipped ×2) ②<code>-g "T7 顶界带" --repeat-each 5</code> 5 passed ③<code>-g "面板升完.*flux" --repeat-each 5</code> 5 passed。判据语义零放松(前置带 (0,4] / 公式 ±2 窗原样), Linux 侧由 GitHub CI playwright 轨自然覆盖。沉淀去向: 产品面跳变入池 <a href="26-11-15-0332-bug-webui-rowwin-stale-rowh-scroll-jump.html">26-11-15-0332</a> · 坑档 <code>kb.pit show rowwin-stale-rowh-pad-jump</code>。</p>
 </section>
 
 <footer>

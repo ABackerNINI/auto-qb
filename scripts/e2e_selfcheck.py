@@ -4,7 +4,7 @@
 当场探测, 不过就打印修复动作(NEXT:)并退非 0 —— commands 引擎对 run 列表逐条执行、
 任一条非 0 即整任务 FAIL, 所以把它挂进 dev.e2e run 列表头部即「自检不过不进 spec」。
 
-三查(判据单点: memory-bank/pitfalls/testing/smoke.md):
+三查(判据单点: kb.pit show smoke-playwright-node-modules-node-path):
 1. node_modules/@playwright/test 在位 —— 多 clone 工作区 node_modules/ 不跟 git 走,
    新 clone 从未 npm i 时 npx 会自作主张装错包(playwright 而非 @playwright/test),
    报错对象与真实病因差一层。
@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             "WHY: E2E_PORT 已取消 —— 测试端口一律由 OS 分配(Playwright webServer.wait 捕获), "
             "固定口在多 clone 下必然互相抢, 撞上残留桩还会验错对象\n"
             "  NEXT: 从环境变量中移除 E2E_PORT 后重跑 (排障占用用 --blocking <端口>, "
-            "判据: memory-bank/pitfalls/testing/smoke.md)"
+            "判据: kb.pit show smoke-playwright-node-modules-node-path)"
         )
         print("RESULT: 环境自检未过 —— 不进 spec, 按 NEXT: 修复后重跑")
         return 1
@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         for p in problems:
             print(f"WHY: {p}")
-        print("RESULT: 环境自检未过 —— 不进 spec, 按 NEXT: 修复后重跑 (判据: memory-bank/pitfalls/testing/smoke.md)")
+        print("RESULT: 环境自检未过 —— 不进 spec, 按 NEXT: 修复后重跑 (判据: kb.pit show smoke-playwright-node-modules-node-path)")
         return 1
     print("RESULT: 环境自检通过 (node_modules 在位; 无拦断面占用; 8099 无残留)")
     return 0

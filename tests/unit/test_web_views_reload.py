@@ -696,7 +696,7 @@ def test_stop_web_server_releases_port_for_restart(tmp_path):
 
 
 def test_start_web_server_started_message_is_info(tmp_path):
-    """「WEB UI 已启动」按 INFO 记(pitfalls/ops/alert-levels.md 契约)
+    """「WEB UI 已启动」按 INFO 记(kb.pit show alert-levels 契约)
 
     启动是程序按配置做的动作, WARNING 会被 notify 推成系统通知 —— 每次启动弹一条,
     即用户实报的「一开就弹 warning」。监听地址在消息文本里, 暴露面信息不丢。

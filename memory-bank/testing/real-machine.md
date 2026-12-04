@@ -62,11 +62,11 @@ qB 5.2 API 差异已封装在 `lib/qb.py`; 诊断入口 `tests/real/tools/diag_l
 ### 2.5 假种子 CLI(`real.seed*`; 参数见 `--help`)
 
 - 默认 256K 够看状态; **>2G 停下等授权**(`--allow-huge --reason` 双写), 只要"大"用 `--no-data`(零落盘; 停 `stalledDL` 不进 `missingFiles`, 测"文件被删"要真删)。
-- ≥32M 落 `R:/qbt-fake`(环境2 经 `Z:/R/qbt-fake` 共享, 重启即清, 无盘退 `.work`); 默认无 announce=纯本地做种, 要 announce 用例里用 `FakeTracker`; 自造种子一律打 **`real-fake`** 标签(单点 `guard.REAL_FAKE_TAG`, snapshot 调用必须显式传 skip_tags 豁免它, 静态守阵会查), list/rm/clean 与守卫只认它; 收尾 `real.seed.clean` —— .work 顶层有 seeds/rmNN 之外的内容(疑似测量证据)会拒跑 rc=1; rmNN 内层有文件同样整单拒跑(issue 26-11-21-0638, 拒跑信息自带内层清单, 零文件空壳照收), 要清哪个子树 `--dir` 显式指名逐处清、指名前先 ls 盘点(见 pitfalls/ops/seed-clean-vs-evidence.md)。
+- ≥32M 落 `R:/qbt-fake`(环境2 经 `Z:/R/qbt-fake` 共享, 重启即清, 无盘退 `.work`); 默认无 announce=纯本地做种, 要 announce 用例里用 `FakeTracker`; 自造种子一律打 **`real-fake`** 标签(单点 `guard.REAL_FAKE_TAG`, snapshot 调用必须显式传 skip_tags 豁免它, 静态守阵会查), list/rm/clean 与守卫只认它; 收尾 `real.seed.clean` —— .work 顶层有 seeds/rmNN 之外的内容(疑似测量证据)会拒跑 rc=1; rmNN 内层有文件同样整单拒跑(issue 26-11-21-0638, 拒跑信息自带内层清单, 零文件空壳照收), 要清哪个子树 `--dir` 显式指名逐处清、指名前先 ls 盘点(见 kb.pit show seed-clean-vs-evidence-clean-work)。
 
 ### 2.6 产品进程(`tests/real/lib/app.py`)
 
-- `--dry-run` **不启 WEB**(WEB 类用例不带 dry-run); Windows 外部 SIGTERM=强杀, 优雅退出只能进程内 `signal.raise_signal` 或 `start(graceful_after=N)`; 配置必写 `schema_version: <产品现行版, 见 infra.versioning.CURRENT_VERSIONS>`(写旧版本/缺失都走启动物化迁移; **非 dry-run** 实例才改写落盘+留版本号备份, dry-run 只内存迁移; 守卫 tests/unit/test_real_schema_version_guard.py 会红, 详见 pitfalls/testing/base-schema-version-staleness.md); 断言真 pid 用 `real_pid()`, 杀产品进程照 §2.2。
+- `--dry-run` **不启 WEB**(WEB 类用例不带 dry-run); Windows 外部 SIGTERM=强杀, 优雅退出只能进程内 `signal.raise_signal` 或 `start(graceful_after=N)`; 配置必写 `schema_version: <产品现行版, 见 infra.versioning.CURRENT_VERSIONS>`(写旧版本/缺失都走启动物化迁移; **非 dry-run** 实例才改写落盘+留版本号备份, dry-run 只内存迁移; 守卫 tests/unit/test_real_schema_version_guard.py 会红, 详见 kb.pit show base-schema-version-staleness); 断言真 pid 用 `real_pid()`, 杀产品进程照 §2.2。
 - GUI 依赖解释器带 Tk(`tkinter` 不在 `uv.lock`, `env.sync` 全绿≠能跑界面): 判据 `python -c "import customtkinter"`。
 
 ### 2.7 分片陷阱速查(造法细节看用例 docstring 与切片计划)

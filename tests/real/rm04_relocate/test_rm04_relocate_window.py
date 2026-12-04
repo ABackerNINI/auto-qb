@@ -18,7 +18,7 @@ memory-bank/testing/real-baselines/26-11-10-0435-real-relocate-rlfn-e2e.md 的 1
 
 【daemon 离线窗旁路 —— 人工闸, 已授权 2026-11-10】
 本机生产 16585/26586 常驻在跑, 全机 qbittorrent.exe 名册判据下离线窗永不开
-(memory-bank/pitfalls/testing/relocate-window-machine-roster.md)。按计划 §03.3 走产品自留测试
+(kb.pit show relocate-window-machine-roster-qb-relocate-daemon)。按计划 §03.3 走产品自留测试
 接缝(用户 2026-11-10 明示授权; 授权面 = 人工闸, 不随用例自动扩大):
 - 产品进程内替换 relocate_exec.ExecMixin._spawn_daemon(产品 docstring 自留测试接缝「测试替换本
   方法」), 让 daemon 经 tests/real/tools/daemon_window_wrapper.py 拉起(收编入库版, 判据/边界见其

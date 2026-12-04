@@ -104,7 +104,7 @@
   <section id="s5">
     <h2><span class="no">05</span>实际修法 / 验证</h2>
     <p><strong>拍板方向</strong>: 采纳建议① —— <code>.commands/test/config.toml</code> 的 <code>test.one</code> run 串尾部加 <code>--no-cov</code>。理由: 与既有 <code>test.quick</code> / <code>test.pkg</code> 同款; <code>pytest.ini</code> addopts 的闸门原样保留 ⇒ <code>test.full</code> 与 CI 两处 <code>uv run pytest tests -q</code> 的覆盖率闸零回归; 改动面最小 (1 处 task 定义)。</p>
-    <p><strong>改动文件</strong>: <code>.commands/test/config.toml</code> (test.one run 串 + when/note 说明) · 事实回写 <code>memory-bank/testing/run.md</code> 与 <code>memory-bank/pitfalls/testing/single-file-coverage-gate.md</code> (该坑条 <code>复发</code> 1→2)。</p>
+    <p><strong>改动文件</strong>: <code>.commands/test/config.toml</code> (test.one run 串 + when/note 说明) · 事实回写 <code>memory-bank/testing/run.md</code> 与 <code>kb.pit show single-file-coverage-gate</code> (该坑条 <code>复发</code> 1→2)。</p>
     <p><strong>验证</strong>: 修复前复验 <code>commands run test.one -- tests/test_docs_forms.py</code> → <code>11 passed in 4.42s</code> 同屏 <code>FAIL Required test coverage of 98% not reached. Total coverage: 18.52%</code> (现象仍在); 修复后同命令 → <code>11 passed in 1.50s</code>, 无覆盖率 FAIL, 且因免去覆盖率插桩而更快。全量数字见 <code>testing/baselines/</code> 本轮切片。</p>
     <p class="hint">注: 裸跑 <code>uv run pytest tests/x.py -q</code> 不经过 task, 仍会撞该假红 (手工加 <code>--no-cov</code>) —— 坑档保留此半边判据。</p>
   </section>

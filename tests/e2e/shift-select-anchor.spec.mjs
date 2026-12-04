@@ -11,7 +11,7 @@ import { readInst } from './lib/vm.mjs';
  * 连选时不会以光标为起点」(2026-10-19 提单, 本轮修)。
  *
  * 根因链(取证与修复见本轮守阵 tests/test_web_shortcuts.py::test_shift_anchor_unified
- * 与坑档 memory-bank/pitfalls/web-ui/overlays.md §起点第 3 项):
+ * 与坑档 kb.pit show overlays-alpha-blur §起点第 3 项):
  *   1. Esc 走退栈链兜底 clearSelection() —— 清 selAnchor* 是**选中状态语义, 不是缺陷**
  *      (锚点与选中集合同属"选择", 一起清合理; 光标 kbCursor **不清**, 故 Esc 后光标
  *      仍指向最后选中的种子 = 用户原话);

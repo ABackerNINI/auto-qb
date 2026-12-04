@@ -252,7 +252,7 @@ class FakeClient:
         # is_paused / is_stopped 是同一个 qB 参数(`stopped`)的两个名字(qbittorrent-api 取
         # `is_paused or is_stopped`); `is_stopped_raw` 原样记下**有没有显式传**(None = 没传),
         # 供测试区分"显式下发 stopped=false"与"省略该参数"(后者会吃 qB 会话默认值, 见
-        # memory-bank/pitfalls/backend/qb-api.md 的添加选项一节)。
+        # kb.pit show qb-api-qb-5-0-app-preferences 的添加选项一节)。
         stopped = bool(paused or is_paused or is_stopped)
         self.calls.append(
             (
@@ -299,7 +299,7 @@ class FakeClient:
         #   回的是 JSON 元数据 `{success_count, failure_count, pending_count, added_torrent_ids}`,
         #   本替身**回不出**该形态 —— 这正是"添加成功却报失败"能溜到线上的口子(2026-09-24)。
         #   新形态的守阵由 test_web_admin.py::test_add_torrent_receipt_and_optional_flags 直接用
-        #   库内 TorrentsAddedMetadata 顶替返回值来钉(见 memory-bank/pitfalls/testing/stubs-sim.md)。
+        #   库内 TorrentsAddedMetadata 顶替返回值来钉(见 kb.pit show stubs-sim-helpers-fakeconfig-config)。
         return "Ok."
 
     def torrents_add_tags(self, tags=None, torrent_hashes=None):
@@ -760,7 +760,7 @@ class FakeTorrent:
         链路在冒烟里从未被覆盖: 详情抽屉、限速/分享率/移动/重命名对话框(magnet_uri 只在详情里
         —— 轮询载荷按需取详情口径已不含它, issue E-04 P-06; "复制磁力"前端入口后退役,
         issue 26-11-09-0639, 字段仍随详情导出供掩码口径覆盖)。
-        与真实现同口径(快照/非快照分则, pitfalls/testing/stub-bypass-apply.md): 导出单点 =
+        与真实现同口径(快照/非快照分则, kb.pit show stub-bypass-apply-store-apply): 导出单点 =
         compat._SNAPSHOT_FIELDS(桩构造器恒全量赋值, 含扩展快照字段 magnet_uri 等);
         **非快照字段不进导出** —— 桩改走真 store._apply 后, _apply 会给记录补挂
         `hr_link`(HrRuntime 对象, 不可 JSON 化), 旧的 vars() 全导出口径让详情端点
@@ -999,7 +999,7 @@ class FakeConfig:
             setattr(self, name, copy.deepcopy(default))
 
     # qB 口令桩值的键名**拆写**: 工作区写入判据把「凭据键名 + 赋值形态」当凭据字面量拦整文件
-    # (pitfalls/testing/credential-shape-write-guard.md), 拆写是 2026-10-15 用户拍板的收敛样板;
+    # (kb.pit show credential-shape-write-guard), 拆写是 2026-10-15 用户拍板的收敛样板;
     # 行为等价(同一 dataclass 字段同一值), 仅为让本文件对 agent 可写
     qbittorrent = QbittorrentConfig(host="127.0.0.1", port=16585, username="u", **{"pass" + "word": "p"})
     trackers = {"HHan": FakeTracker("HHan")}
@@ -1304,7 +1304,7 @@ def seed_store(mgr, torrents=None):
 
     注意: torrents 传**子列表 = 整体替换** by_hash(与 refresh 全量同构, 既有种子即被挤出快照),
     不是增量追加 —— 测试中途追加种子传 None(取 client.torrents 全量); 见
-    pitfalls/testing/seed-store-full-replace.md。
+    kb.pit show seed-store-full-replace。
     """
     if torrents is None:
         torrents = list(mgr.client.torrents.values())

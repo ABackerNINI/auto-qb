@@ -25,7 +25,7 @@ job 记录 + job_from_dict 回读校验, 不手拼字符串)。
 
 【daemon 离线窗旁路 —— 人工闸, 已授权 2026-11-10】
 本机生产 16585/26586 常驻在跑, 全机 qbittorrent.exe 名册判据下离线窗永不开
-(memory-bank/pitfalls/testing/relocate-window-machine-roster.md)。授权面 = 人工闸, 不随用例
+(kb.pit show relocate-window-machine-roster-qb-relocate-daemon)。授权面 = 人工闸, 不随用例
 自动扩大; 本用例**零新增旁路面** —— 旁路接线(start_bypass_app 进程内替换
 relocate_exec.ExecMixin._spawn_daemon 经 tests/real/tools/daemon_window_wrapper.py 拉起)逐字
 沿用 RM04-20(test_rm04_relocate_window.py, 授权记录/判据/边界见其模块 docstring), 本文件只复用。

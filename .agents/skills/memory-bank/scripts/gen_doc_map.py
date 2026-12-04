@@ -6,7 +6,7 @@
 
 一行一专题: 列出该专题名下的 issue / 计划 / 报告 / 档案与各自状态。
 2026-09-29 起 `_doc-map.md` 物化视图退役 (写热点 + `index-auto` cap 反复触顶, 复盘见
-pitfalls/kb/cap-counting.md「生成式跨形态视图」条的收口注记), 改为查询时现算 —— 命名沿用
+kb.pit show cap-counting-index-auto-cap「生成式跨形态视图」条的收口注记), 改为查询时现算 —— 命名沿用
 `gen_*` 前缀与 gen_active_recent.py / gen_baseline_recent.py 对齐, 但**本脚本不写任何文件**。
 
 数据源 (单点在 collect()):
@@ -77,6 +77,9 @@ NAME_WRAP = 4000  # 名录折行宽度, 只影响换行 —— 零信息损失 (
 # 认领链校验按「已知死亡」跳过 —— 不算闸门问题 (计划 §07 R1: kb.nav 对这些 ref 显示 dead 属预期)。
 # 兜底不变: 目标字符串仍在 refs 里, 排障用 grep 文件名 + `git log -- <旧路径>`。
 RETIRED_REF_ROOTS = (
+    # 2026-12-04 坑档结构化: 516 markdown 已由 git rm 删除, 冻结档案的历史 doc-refs 不改,
+    # 按「已知死亡」跳过存在性校验; 活体引用已改写为 kb.pit show <id> (不占文件路径语义)。
+    "pitfalls/",
     "progress/",
     "activeContext/",
     "checklists/",
@@ -327,7 +330,7 @@ def check_topic_key_shape(items: list[dict]) -> int:
 
     存量档案按 `**Refs:**` 的逗号习惯在 `**Topics:**` 行写多专题时, `TASK_TOPICS_RE` 整串捕获为
     单一复合键 —— `--topic <单专题名>` 检索不到、跨形态视图按复合键分组、名录出现异形键
-    (issue 26-10-18-0858; 坑档 pitfalls/kb/doc-topics-comma-composite.md)。2026-10-18 用户拍板
+    (issue 26-10-18-0858; 坑档 kb.pit show doc-topics-comma-composite)。2026-10-18 用户拍板
     **维持单主键口径**(不拆键): doc-forms 明令 Topics/doc-topic 单 kebab, 多对多关系走 `**Refs:**`
     双向链; 存量 8 份同轮回归。本机检把该口径沉到提交闸门 (与认领链 2026-10-03、状态词表 2026-10-16
     同款路径: 校验只活在 pytest 时, 纯文档轮会漏)。tasks 的 `**Topics:**` 与四形态 `doc-topic`
@@ -341,7 +344,7 @@ def check_topic_key_shape(items: list[dict]) -> int:
         sys.stderr.write(
             "专题主键只能是单个 kebab(英文小写+数字+连字符) —— 逗号写多专题会被整串当成单一复合键, "
             "单专题名检索不到(见 memory-bank/conventions/doc-forms.md「主键形态」与 "
-            "pitfalls/kb/doc-topics-comma-composite.md); 多对多关系用 **Refs:** 双向链表达:\n"
+            "kb.pit show doc-topics-comma-composite); 多对多关系用 **Refs:** 双向链表达:\n"
         )
         for b in bad:
             sys.stderr.write(f"  {b}\n")
@@ -353,7 +356,7 @@ def check_topic_key_shape(items: list[dict]) -> int:
 def check_status_vocabulary(items: list[dict]) -> int:
     """状态词表校验: `doc-status` / `issue-status` 不在 5 词表 (`_common.DOC_STATUSES`) 即退码 1。
 
-    2026-10-16 自 pitfalls/kb/doc-status-meta.md 的教训**下沉到提交闸门**: 机检若只活在 pytest,
+    2026-10-16 自 kb.pit show doc-status-meta 的教训**下沉到提交闸门**: 机检若只活在 pytest,
     纯文档轮 (`test.quick` 闸门 match 只盯 `src/` `tests/`) 会一路绿灯入库 (与 2026-10-03 认领链
     下沉同款)。tasks 的 `**Status:**` 是**另一张 4 词表**, 不在此校验范围; 空值 (缺 meta) 由别的
     守卫管, 跳过。(原索引静默漏收之害随 2026-11-08 重构索引退役而消失, 本校验仍在: 词表纪律
@@ -372,7 +375,7 @@ def check_status_vocabulary(items: list[dict]) -> int:
         if bad:
             sys.stderr.write(
                 f"doc-status / issue-status 不在 5 词表 ({' / '.join(DOC_STATUSES)}) 内; "
-                "单点 _common.DOC_STATUSES (见 pitfalls/kb/doc-status-meta.md):\n"
+                "单点 _common.DOC_STATUSES (见 kb.pit show doc-status-meta):\n"
             )
             for b in bad:
                 sys.stderr.write(f"  {b}\n")
@@ -442,6 +445,8 @@ def check_claim_chain(items: list[dict], root: Path, mb: Path) -> list[str]:
         checked += 1
         self_rel = f"{mb_rel}/{item['link']}"
         for ref in refs:
+            if ref.startswith("kb.pit show "):
+                continue  # 命令语义引用: 结构化条目的 id, 不是文件路径
             target = root / ref
             if not target.exists():
                 # 归档回退 (2026-10-31 R3 体积轮, 计划 26-10-31-0534): baselines 老切片外迁进

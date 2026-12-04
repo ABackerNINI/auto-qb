@@ -210,7 +210,7 @@ def test_traffic_stream_sse_lifecycle(web_env, monkeypatch):
         assert len(touches) == 1  # 事件帧先 touch 再发
         t0 = _time.monotonic()
         assert await frames.__anext__() == ": keepalive\n\n"  # 队列空 -> 心跳注释帧
-        assert _time.monotonic() - t0 >= 0.05 - 0.02  # 挂钟下界留余量(pitfalls/testing/timing-tolerance.md)
+        assert _time.monotonic() - t0 >= 0.05 - 0.02  # 挂钟下界留余量(kb.pit show timing-tolerance)
         assert len(touches) == 2
         # 心跳后循环继续(continue): 再派发一条, 事件帧照常送达
         mgr.web.publish_traffic_batch({"global": {"t": 101.0, "dl": 1, "up": 2}})

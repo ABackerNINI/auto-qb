@@ -210,7 +210,7 @@ def clean_tree_route(cfg: dict) -> str:
     - 远端 tip == HEAD → 已同步, 确实无事可做;
     - 取不到远端真值(离线 / 未配主线) → 如实说「无法核实」, 两条出路都摆出来。
     判据只认远端现查真值: 本环境 refs/remotes 的写入会被静默丢弃, `status -sb` 的 ahead/behind 是快照,
-    都不可信(单点 memory-bank/pitfalls/git/refs.md)。attempts=1 —— 这是拒跑路径上的旁证查询, 离线时
+    都不可信(单点 kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose)。attempts=1 —— 这是拒跑路径上的旁证查询, 离线时
     不该像推送那样白等三个退避周期(见 sync.remote_sha 的 attempts)。
     """
     from sync import remote_sha  # noqa: E402  (延后 import: 与 run_sync 同款, 测试替身可覆盖)

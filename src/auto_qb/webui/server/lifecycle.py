@@ -221,7 +221,7 @@ def start_web_server(manager) -> WebServerHandle:
     # 清理 —— 提示写 localhost 用户每次都落同一 origin; 127.0.0.2 等其余回环不折(不可达)
     shown = display_host(manager.config.web.host)
     if _wait_until_started(handle, WEB_START_TIMEOUT):
-        # 生命周期消息按 INFO 记(pitfalls/ops/alert-levels.md: 启动类不许用 WARNING, 否则 notify
+        # 生命周期消息按 INFO 记(kb.pit show alert-levels: 启动类不许用 WARNING, 否则 notify
         # 开启时每次启动都弹通知; 监听地址本身在消息文本里, 0.0.0.0 的暴露面由配置 UI 的 risk 提示兜底)
         logger.info(
             f"WEB UI 已启动: http://{shown}:{manager.config.web.port} "

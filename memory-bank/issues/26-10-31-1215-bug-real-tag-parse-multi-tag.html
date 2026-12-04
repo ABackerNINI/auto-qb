@@ -159,7 +159,7 @@
     <ul>
       <li>2026-10-31 12:15 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-11-01 00:47 — 认领（用户指派），状态 <strong>In Progress</strong>。复验：2026-11-01 00:47 锚点复核 —— <code>tests-real/seed.py</code> 的 <code>_fakes</code> 与 <code>tests-real/lib/guard.py</code> 的 <code>snapshot</code> 两处仍是裸 <code>split(",")</code> 无 strip，其余各片用例均已是 strip 版 <code>_tags_of</code>，与入池取证一致。</li>
-      <li>2026-11-01 00:50 — 修复并真机验证通过，状态 <strong>Done</strong>。修法：新增 <code>lib/guard.py::tag_set</code> 单点，<code>snapshot</code>/<code>seed.py::_fakes</code> 同改；真机复验 list/guard/rm 三面（详见上方「修复后补充」）。坑档：<code>memory-bank/pitfalls/testing/qb-tags-multi-split-strip.md</code>。</li>
+      <li>2026-11-01 00:50 — 修复并真机验证通过，状态 <strong>Done</strong>。修法：新增 <code>lib/guard.py::tag_set</code> 单点，<code>snapshot</code>/<code>seed.py::_fakes</code> 同改；真机复验 list/guard/rm 三面（详见上方「修复后补充」）。坑档：<code>kb.pit show qb-tags-multi-split-strip</code>。</li>
     </ul>
     <h3>复验</h3>
     <p>复验：2026-11-01 00:49 <strong>真机复现</strong>（36596 空库造 256K 假种子，经 qB API 手动加第二标签 <code>MISSING</code>，tags 变 <code>MISSING, real-fake</code>，与取证现场同形）—— 修复前 <code>real.seed.list</code> 报「共 1 个种子，其中自造 0 个」，失明确认。</p>

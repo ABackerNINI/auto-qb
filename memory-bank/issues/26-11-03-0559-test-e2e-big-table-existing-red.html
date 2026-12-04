@@ -163,7 +163,7 @@ HEAD:     12 failed（6 用例 × 双皮肤）
   <section id="s6">
     <h2><span class="no">06</span>建议修法<span class="opt">（可选）</span></h2>
     <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
-    <p><b>原建议（保留）</b>：待定（本轮不修）：①先只跑单条 spec 并打开 trace / <code>error-context.md</code> 采断言原值，再判断是「时序预算」还是「真实行为退化」；②dt11 若与吸顶/吸底几何相关，先看坑档 <code>pitfalls/web-ui/sticky-scrollpad-inset.md</code> 的守阵口径；③在取到原值前不要凭红名猜根因。</p>
+    <p><b>原建议（保留）</b>：待定（本轮不修）：①先只跑单条 spec 并打开 trace / <code>error-context.md</code> 采断言原值，再判断是「时序预算」还是「真实行为退化」；②dt11 若与吸顶/吸底几何相关，先看坑档 <code>kb.pit show sticky-scrollpad-inset</code> 的守阵口径；③在取到原值前不要凭红名猜根因。</p>
     <p><b>实际修法（2026-11-03）</b>：产品侧只改 <code>columns_grid.js</code> 三处（end 用容器 <code>vh</code>；抽屉 gap 首拍逐帧收敛、不借主表且上限 12 帧；行高实测过滤 <code>checkVisibility({contentVisibilityAuto:true})</code> 跳过行 + 收窗后补两拍实测）。spec 侧只改 <code>drawer-content-variant-tables.spec.mjs</code> 的期望 6→0（附乐观写依据注释）；未放宽任一断言、未加 skip、未改超时。计划外发现的 <code>dtRowAfter</code> 死链另入池 <code>26-11-03-0802-bug-drawer-rowafter-dead-hook</code>，本轮未改。</p>
   </section>
 

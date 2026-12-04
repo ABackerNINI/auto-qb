@@ -53,7 +53,7 @@ def _replace_retry(tmp_path: str, path: str) -> None:
     并抛 WinError 5(Python 的 `open()` 正是这种句柄) —— 这类持有时长是「开-读-关」的微秒~毫秒
     窗口, 重试即可穿过; 对手是杀软/索引器/另一进程时同理。2026-10-16 用户实报 HR 注册表心跳
     一次性失败(`instances.json.o7e7o6ed.tmp` -> `instances.json`)即此坑的写侧; 坑档与同款实现在
-    `memory-bank/pitfalls/backend/platform-fs.md` /
+    `kb.pit show platform-fs-windows-httpserver-allow-reuse-address-1` /
     `tools/global-traffic-monitor/src/gtm/storage.py::_replace_retry`(工具独立, 不 import 本模块,
     两处常量必须同值)。
 
@@ -82,7 +82,7 @@ def atomic_write(path: str, write_fn, keep_backup: bool = False) -> None:
 
     最后的换名走 `_replace_retry`(仅 PermissionError 退避重试): Windows 上并发读者/杀软/另一
     进程的瞬时句柄会让 `os.replace` 抛 WinError 5, 那是毫秒级窗口而非持久故障 —— 见坑档
-    `pitfalls/backend/platform-fs.md`「Windows 原子写与并发读者的双向瞬时拒绝」(2026-10-16
+    `kb.pit show platform-fs-windows-httpserver-allow-reuse-address-1`「Windows 原子写与并发读者的双向瞬时拒绝」(2026-10-16
     HR 心跳实报)。重试耗尽仍抛, 由调用方决定容错口径(如心跳下一周期重试)。
 
     keep_backup=True 时先把当前文件复制为 `<path>.bak`(仅在写盘前存在旧文件时), 用于

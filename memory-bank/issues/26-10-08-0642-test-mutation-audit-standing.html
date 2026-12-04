@@ -194,7 +194,7 @@
       <li><b>复跑</b>: 同目标<b>同池</b>(带新守阵时 <code>--no-refresh</code> + 先 cp 测试进镜像), 看存活数是否下降(换池的数字不可比)。</li>
       <li><b>记录</b>: 新建基线切片 + 任务档案追加一行轮次; 同步更新 <a href="#s7">§07 覆盖进度总表</a>该包那一行; 本 issue 其余部分不动(除非改覆盖范围)。</li>
     </ol>
-    <div class="callout warn"><b>别把存活清单当缺口单</b>: 窄池下的存活相当比例是「相关测试不在池里」的假存活 —— 同一文件只换池, 存活数就明显下降; 判据与处置见坑档 <a href="../pitfalls/testing/mutation-pool-artifact.md">mutation-pool-artifact.md</a>。</div>
+    <div class="callout warn"><b>别把存活清单当缺口单</b>: 窄池下的存活相当比例是「相关测试不在池里」的假存活 —— 同一文件只换池, 存活数就明显下降; 判据与处置见坑档 <code>kb.pit show mutation-pool-artifact</code>。</div>
   </section>
 
   <section id="s6">
@@ -204,8 +204,8 @@
       <tr><td>指导(怎么做)</td><td><code>.agents/skills/mutation-testing/SKILL.md</code></td><td>流程 / 硬约束 / 派生计划模板</td></tr>
       <tr><td>命令</td><td><code>.commands/mutants/</code>(+ 包内 <code>references/why.md</code>)</td><td>命令本体与排障</td></tr>
       <tr><td>证据 / 实测数字</td><td><code>memory-bank/reports/26-10-08-0231-…html</code></td><td>框架比对 / 成本模型 / 14 条坑</td></tr>
-      <tr><td>方法论坑</td><td><code>memory-bank/pitfalls/testing/mutation-pool-artifact.md</code></td><td>存活数是池的函数</td></tr>
-      <tr><td>红验脚本坑</td><td><code>memory-bank/pitfalls/testing/redverify-anchor-lineendings.md</code></td><td>锚点失配(CRLF / 缩进差 1 / 字节层类型 / 重复锚点)⇒ 变异没生效却被判存活</td></tr>
+      <tr><td>方法论坑</td><td><code>kb.pit show mutation-pool-artifact</code></td><td>存活数是池的函数</td></tr>
+      <tr><td>红验脚本坑</td><td><code>kb.pit show redverify-anchor-lineendings-global-traffic-monitor-s3</code></td><td>锚点失配(CRLF / 缩进差 1 / 字节层类型 / 重复锚点)⇒ 变异没生效却被判存活</td></tr>
       <tr><td>每轮记录</td><td><code>memory-bank/testing/baselines/&lt;stamp&gt;-mutants-&lt;包&gt;.md</code></td><td>目标 / 池 / 变异数 / 杀死率 / 耗时 / 版本 / 真洞数</td></tr>
       <tr><td>轮次与决策</td><td>任务档案 <code>memory-bank/tasks/26-10-08-0711-test-mutation-audit.md</code></td><td>做到哪了(唯一滚动)</td></tr>
       <tr><td>真洞</td><td>各自的 <code>test</code> / <code>bug</code> issue</td><td>每条独立排期</td></tr>

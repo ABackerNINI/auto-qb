@@ -157,7 +157,7 @@ tests/test_webui_static_r4_drawer.py:69:  assert proc.returncode == 0, f"node �
     <li><code>tests/webui_helpers.py:370</code> · <code>_BUNDLE_FILES</code> 进程内缓存 · grep <code>_BUNDLE_FILES</code> —— 每个 worker 各持一份缓存，因此每个 worker 都会各自去写同一路径。</li>
     <li><code>tests/test_webui_static_r4_static_batteries.py:918</code> · <code>bundle_file("shortcuts.js")</code> · grep <code>bundle_file</code>（第一次红的调用点）。</li>
     <li><code>tests/test_webui_static_r4_drawer.py:57-69</code> · <code>_run_probe</code> / <code>assert proc.returncode == 0</code> · grep <code>node 电池跑挂</code>（第二次红的断言）。</li>
-    <li><code>memory-bank/pitfalls/testing/tmpdir.md</code>「xdist worker 同根」· grep <code>同根</code> —— 实例临时根由 <code>tests/_tmp_bootstrap.py</code> 自举、同一次运行的 worker 共用，是「共享路径」这一事实的口径来源。</li>
+    <li><code>kb.pit show tmpdir</code>「xdist worker 同根」· grep <code>同根</code> —— 实例临时根由 <code>tests/_tmp_bootstrap.py</code> 自举、同一次运行的 worker 共用，是「共享路径」这一事实的口径来源。</li>
   </ul>
 </section>
 
@@ -192,7 +192,7 @@ tests/test_webui_static_r4_drawer.py:69:  assert proc.returncode == 0, f"node �
   <p><strong>实际修法</strong>：取 §06 候选 ①，但标识用 <code>os.getpid()</code> 而非 <code>PYTEST_XDIST_WORKER</code>（后者在非 xdist 串跑时不存在，pid 恒可用）。<code>tests/webui_helpers.py::bundle_file</code> 落点改为 <code>aqb_js_bundle_&lt;pid&gt;_&lt;name&gt;</code>，各 worker 只读写自己的文件，跨进程零争用。</p>
   <p><strong>同类一并收口</strong>：同一形态另有两处（评审发现）—— <code>tests/extension_proxy_support.py::background_bundle</code> 的 <code>aqb_background_bundle.js</code>（经 trace 辅助被 <code>test_extension_proxy_page_fetch.py</code> 的多条用例调用，同文件内用例被 xdist 分到不同 worker，并发面与本次同级）与 <code>test_webui_static_r4_node_batteries.py::test_r4_load_col_state_seeding</code> 的 <code>aqb_app_head_for_probe.js</code>，均已掺 pid；两处 helper 各配守阵（<code>test_bundle_file_is_process_private</code> / <code>test_background_bundle_is_process_private</code>），head 探针在用例内联断言 pid。</p>
   <p><strong>改道说明</strong>：候选 ③（<code>os.replace</code> 原子替换）实测能消掉 Linux 竞态（1600+ 次坏读 → 0），但 Windows 下替换正被别的进程打开的目标会抛 <code>PermissionError</code> —— 只是把一种偶发红换成另一种，故不采用；候选 ②（改 <code>tmp_path</code>）要动签名与多处调用点，收益不抵改动面。</p>
-  <p><strong>验证方式</strong>：新增守阵 <code>test_bundle_file_is_process_private</code>（pid 入文件名 + 内容 == <code>read_shared(name)</code>），摘掉 pid 当场红（红绿双验）；<code>tests/test_webui_static_r4_static_batteries.py</code> 以 <code>-n 8</code> 复跑全绿；全量数字见基线切片（<code>commands run kb.baseline</code>）；<code>doc.caps</code> 与 <code>kb.check</code> 通过。坑档沉淀在 <code>memory-bank/pitfalls/testing/parallel-run.md</code>「共享实例根下的聚合脚本」条。</p>
+  <p><strong>验证方式</strong>：新增守阵 <code>test_bundle_file_is_process_private</code>（pid 入文件名 + 内容 == <code>read_shared(name)</code>），摘掉 pid 当场红（红绿双验）；<code>tests/test_webui_static_r4_static_batteries.py</code> 以 <code>-n 8</code> 复跑全绿；全量数字见基线切片（<code>commands run kb.baseline</code>）；<code>doc.caps</code> 与 <code>kb.check</code> 通过。坑档沉淀在 <code>kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03</code>「共享实例根下的聚合脚本」条。</p>
 </section>
 
 <footer>

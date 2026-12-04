@@ -50,7 +50,7 @@ from .schema import readonly_config_paths
 
 if TYPE_CHECKING:
     # ruamel 仅在函数内延迟导入(写盘路径才用); 返回注解经 TYPE_CHECKING 块导入
-    # (import-all 守卫对 TYPE_CHECKING 名豁免, 见 pitfalls/testing/annotations-lazy-eval.md)
+    # (import-all 守卫对 TYPE_CHECKING 名豁免, 见 kb.pit show annotations-lazy-eval-bug-clone-2026-09-27)
     from ruamel.yaml import YAML
 
 # 树根键(与 validate_config 的"根节点仅允许 config"一致)

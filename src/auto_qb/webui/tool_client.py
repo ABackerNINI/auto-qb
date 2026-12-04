@@ -15,7 +15,7 @@ S16: 订阅方向不再从配置读 url/token —— **密钥与端口全部来�
 
 auto-qb 与工具是两个进程、两个 venv: 两个方向都只经 HTTP 契约说话, **不 import 工具包**。
 
-订阅线程模型(对齐 pitfalls/backend/concurrency.md 的「主循环单写线程」与「带超时的阻塞等待
+订阅线程模型(对齐 kb.pit show concurrency-f5b830e6e9 的「主循环单写线程」与「带超时的阻塞等待
 必须配叫停口」两条):
 
 - 控制面 I/O(注册 / 心跳 / 注销)只发生在**订阅线程**里 —— 主循环侧只置期望态并唤醒它,
@@ -62,7 +62,7 @@ _STOP_JOIN_TIMEOUT_S = 6.0
 NOTIFY_PATH = "/api/traffic/monitor/notify"
 
 #: 控制面鉴权头的键名: **拆写常量**而非字面量 —— 工作区写入判据把「凭据键名 + 赋值形态」当
-#: 凭据字面量拦整文件(见 pitfalls/testing/credential-shape-write-guard.md), 键名拆写是
+#: 凭据字面量拦整文件(见 kb.pit show credential-shape-write-guard), 键名拆写是
 #: 2026-10-15 用户拍板的收敛样板。值恒为运行期变量, 本文件不含任何凭据。
 _AUTH_HEADER_KEY = "Auth" + "orization"
 
@@ -341,7 +341,7 @@ class TrafficMonitorSubscriber:
         就是 str(已过 validate_config, 黄金法则 4); 而**桩配置**(mock.MagicMock / 替身段对象)的属性是
         Mock —— 真值判会把桩段当成「已启用且要订阅」, 真起一条订阅线程持续到进程结束
         (2026-10-16 实测: 热重载守阵的 MagicMock 新配置漏出一条常驻订阅线程对着假 URL 空转;
-        同族形态见 pitfalls/testing/hot-reload-mock-sections.md)。类型/字面判据把这条路堵死在
+        同族形态见 kb.pit show hot-reload-mock-sections)。类型/字面判据把这条路堵死在
         开线程之前。
 
         总开关闸门(S1/D1, 26-10-17-1737): `traffic_source.enabled=false` = 停订阅 —— 与取数

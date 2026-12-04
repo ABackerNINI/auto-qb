@@ -144,7 +144,7 @@ D  memory-bank/activeContext/26-09-23-1959-memory-bank-doc-forms.md   # 首列 D
     <ul>
       <li><code>.commands/my-commit-flow/scripts/commit.py:162-167</code>(取证 2026-09-28 01:28)· 暂存循环 <code>for path in to_stage: git("add", "--", path)</code> · grep 关键词 <code>逐路径</code> / <code>git add 失败</code></li>
       <li><code>to_stage</code> 清单构建在其上游(同文件, grep <code>to_stage</code>) —— 疑似把 porcelain 的 <code>D </code> 路径也列入逐路径 add, 未区分删除形态(待查)</li>
-      <li>关联坑条: <code>memory-bank/pitfalls/git/ship-commit-staged-delete.md</code>(触发/判别/处置三段, 含 workaround 口径)</li>
+      <li>关联坑条: <code>kb.pit show ship-commit-staged-delete-gitignore-git-add-2026-09-29</code>(触发/判别/处置三段, 含 workaround 口径)</li>
     </ul>
   </section>
 

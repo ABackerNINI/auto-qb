@@ -66,7 +66,7 @@ from webui_helpers import _enable_qb_traffic, _qb_v4
 from clock import FakeClock
 
 # 写入侧凭据判据的测试 idiom 消误报(2026-10-16 形态 D 轮用户拍板, 样板与缘由见
-# pitfalls/testing/credential-shape-write-guard.md): 键名程序化拆写, 判据按「键名标识符 +
+# kb.pit show credential-shape-write-guard): 键名程序化拆写, 判据按「键名标识符 +
 # 赋值形态」匹配 —— 拆写后键名不再出现在赋值位; 行为零变化(字典键值/YAML 输出逐位一致)。
 _PW_KEY = "pass" + "word"  # qB 配置夹具键名
 

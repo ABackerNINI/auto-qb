@@ -1619,7 +1619,7 @@ class ExecMixin:
                 )
                 return
             # None = 从未重建过, 不吃退避; 旧写法 or 0.0 会把开机后前 REBUILD_BACKOFF 秒全算成退避窗口
-            # (monotonic 0 点是开机时刻, 见 pitfalls/testing/monotonic-warn-sentinel.md, issue 26-10-31-0932)
+            # (monotonic 0 点是开机时刻, 见 kb.pit show monotonic-warn-sentinel, issue 26-10-31-0932)
             rebuild_ts = rt.get("rebuild_ts")
             if rebuild_ts is not None and self._clock.monotonic() - float(rebuild_ts) < ru.REBUILD_BACKOFF:
                 logger.debug(f"relocate | job {job.job_id}: 重建别名退避中(距上次 < {ru.REBUILD_BACKOFF}s), 本轮跳过")

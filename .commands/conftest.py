@@ -39,7 +39,7 @@ if _root is not None:
             "典型根因: 沙箱把 /tmp 弄成不可写 ⇒ tempfile 候选列表末位静默回落 CWD(= 仓库根),\n"
             "快照副本会落进仓库、删除类操作的爆炸半径对准仓库本身(26-11-13 T4 事故同族面)。\n"
             "处置: 放开 /tmp 写权限, 或显式把 TMPDIR 指到仓库之外再跑;\n"
-            "背景: memory-bank/pitfalls/testing/tmpdir.md 与 issue 26-11-14-0857-bug-my-commit-flow-snapshot-anchor",
+            "背景: kb.pit show tmpdir 与 issue 26-11-14-0857-bug-my-commit-flow-snapshot-anchor",
             file=sys.stderr,
         )
         raise SystemExit(4) from None

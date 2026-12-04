@@ -40,7 +40,7 @@ from _ship_config import CONFIG_NAME, ConfigMissing, config_problems, find_root,
 
 # ------------------------------------------------------------------ 子进程防挂死
 # ! Windows 上 `subprocess.run(capture_output=True)` 会**无限挂住**, 两种入口都实测到过
-#   (2026-10-03 定位, 见 memory-bank/pitfalls/testing/parallel-run.md):
+#   (2026-10-03 定位, 见 kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03):
 #   1. `_winapi.CreateProcess`(即 `Popen.__init__`)在大量 spawn / 高负载下不再返回
 #      —— 本机 4 个 clone 同时跑测试时, 约第 800 次 spawn 起概率性永久阻塞;
 #   2. `communicate()` 里 join 读线程: git 的**孙进程**继承了管道写端且不退出时, 读端永远

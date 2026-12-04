@@ -141,9 +141,9 @@
       this.menu.visible = false;
       if (action === "limits") return this.editLimitsMulti();
       if (action === "location") return this.editMoveMulti();
-      if (action === "skip_check") return this.skipCheckMulti();   // <- 该分支内部有 danger 确认框
+      if (action === "skip_check") return this.skipCheckMulti();   // &lt;- 该分支内部有 danger 确认框
       if (action === "export") return this.exportMulti();
-      return this.bulkAct(action);                                 // <- recheck 落到这里, 无确认
+      return this.bulkAct(action);                                 // &lt;- recheck 落到这里, 无确认
     },</code></pre>
 <pre><code># src/auto_qb/webui/static/shared/drawer.js:281-288 (取证 2026-10-05 02:54) —— skipCheckMulti 的确认框
       const ok = await this._openModal({
@@ -210,7 +210,7 @@ tpl/topbar.html:211      &lt;button class="bulk-btn" @click="bulkAct('recheck')"
     <p>复验：2026-10-05 03:14 仍复现。全部锚点重跑核对 —— <code>ctxAct</code>(commands.js:559)recheck 无分支落 <code>bulkAct</code>(:574)→ <code>_actCore</code> 无对话框前置; 三个鼠标入口行号逐字命中: ctx-menus.html:24(批量右键)/ :103(单选右键经 torrentCmd)/ topbar.html:211(批量浮条); 对照组原样: shortcuts.js:806 <code>_kbAct</code> recheck 确认框(:814)仍在, drawer.js:276 <code>skipCheckMulti</code> danger 确认框仍在。补充事实: 键盘路径无跳检动作(shortcuts.js 全文无 skip_check), 跳检仅鼠标两入口且均已有确认框 —— 本件范围维持「仅重新校验鼠标路径」不变。</p>
     <h3>修复后补充（2026-10-05 07:44 · 计划 26-10-05-0314 S3）</h3>
     <p><strong>实际修法</strong>(提交 51e30393): commands.js 抽共用 helper <code>async _recheckConfirm(what)</code>(内部 confirmDialog, 文案与调用形态逐字抽自 shortcuts.js 键盘路径), 三处接入: ①<code>bulkAct</code> 加 recheck 分支(批量右键经 <code>ctxAct</code> 落此单点, ctxAct 零改动; 取消 = 未发请求未打乐观补丁); ②drawer.js <code>torrentCmd</code> 只拦 <code>action === "recheck"</code>(单选右键 + 抽屉内右键两入口同时覆盖); ③shortcuts.js <code>_kbAct</code> 改调共用 helper(键盘行为与文案零变化)。后端零改动(R1 在途互斥/冷却原样)。<strong>与建议修法差异</strong>: 采纳候选 A(共用 helper), 候选 B(<code>_actCore</code> 加确认)按建议否决(键盘双重确认 + torrentCmd 不走 _actCore 覆盖不全); 「批量浮条 topbar.html:211」入口已于 2026-10-05 退役(计划 §02/§04 已勘误), 实际接入点为「批量右键 + 单选右键/抽屉右键 + 键盘」三通道; 单选也确认(D7 拍板: 防护不看数据量)。</p>
-    <p><strong>验证</strong>: 新增静态守阵 T13(tests/test_web.py <code>test_recheck_confirm_wired_all_mouse_entries</code>), 整行活性正则锚定三接入点 + 文案单点钉死; 红验两种突变(注释整块 / 短路禁用)先红后恢复 —— <strong>首版「字符串包含」断言经红验暴露拦不住短路突变, 已升级为整行活性锚定</strong>(坑档见 <a href="../../memory-bank/pitfalls/testing/static-guard-mutation.md">pitfalls/testing/static-guard-mutation.md</a>)。S5 收尾红验复核与真机走查留待用户(T15: 三入口确认框弹出、取消零副作用)。</p>
+    <p><strong>验证</strong>: 新增静态守阵 T13(tests/test_web.py <code>test_recheck_confirm_wired_all_mouse_entries</code>), 整行活性正则锚定三接入点 + 文案单点钉死; 红验两种突变(注释整块 / 短路禁用)先红后恢复 —— <strong>首版「字符串包含」断言经红验暴露拦不住短路突变, 已升级为整行活性锚定</strong>(坑档见 <code>kb.pit show static-guard-mutation</code>)。S5 收尾红验复核与真机走查留待用户(T15: 三入口确认框弹出、取消零副作用)。</p>
     <p><strong>实测数字</strong>: <code>commands run test.full</code> (Windows, 2026-10-05 07:37) <strong>2576 passed + 4 skipped, 27.48s / 28.13s(两次采样), 覆盖率 TOTAL 99%</strong>(14970 语句 / 152 未覆盖 / 5038 分支 / 114 partial), 相对上基线 passed +22 = 本计划新增守阵总数; 明细见 <a href="../testing/baselines/26-10-05-0737-webui-danger-guards.md">基线切片 26-10-05-0737</a>。认领链: <a href="../plans/26-10-05-0314-plan-webui-danger-guards.html">plan · 26-10-05-0314</a> + <a href="../tasks/26-10-05-0416-webui-danger-guards.md">tasks · 26-10-05-webui-danger-guards</a>。</p>
   </section>
 

@@ -240,7 +240,7 @@ def build_router(ctx: WebContext) -> APIRouter:
            下载目录打开, 不因"未完成"而 404。
         `root_path` = qB 5.0+ 的"torrent 文件树**首个公共子目录**"(多文件种子即 `save_path/<名称>`,
         单文件落在 save_path 或条带根目录模式下为空串), 比 content_path 更贴近"这份内容在哪";
-        为空时自然落到 content_path。判据见 pitfalls/backend/qb-content-path-semantics.md。
+        为空时自然落到 content_path。判据见 kb.pit show qb-content-path-semantics。
 
         组(kind=group)按**单个种子**处理的条件: 组内只含一个种子, **或**组内成员的
         content_path / root_path **任一**归一后全同(即都指向同一份内容 —— 辅种组常态)。条件

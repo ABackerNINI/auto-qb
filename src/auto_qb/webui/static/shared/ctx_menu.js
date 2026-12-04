@@ -1,7 +1,7 @@
 /* auto-qb WEB UI · 行右键菜单注册表 + 用户布局解析(计划 26-10-20-0024 W2)
  *
  * 背景: ctx-menus.html 四支菜单此前是**静态模板直写**(每支一项一行 HTML), 项集奇偶靠人肉
- * (pitfalls/web-ui/ctx-menu-branch-parity.md: 2026-10-09 用户报「辅种页单组右键菜单缺选项」——
+ * (kb.pit show ctx-menu-branch-parity-23520b73b1: 2026-10-09 用户报「辅种页单组右键菜单缺选项」——
  * 给批量支补项漏了单组支, 两条路径静默分叉)。本文件把四支项集收敛到**注册表单点**:
  *   - CTX_ITEM_DEFS / CTX_SUB_ITEM_DEFS: (分支, id) -> 静态描述 + 运行时钩子, 定义序 = 默认布局
  *   - DEFAULT_CTX_LAYOUT: 从定义序生成 —— 与静态模板逐位一致(守阵钉, 见 W2 node 电池)

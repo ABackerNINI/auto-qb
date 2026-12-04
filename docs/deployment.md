@@ -204,7 +204,7 @@ interval: 30s / timeout: 5s / retries: 3 / start_period: 15s
 
 > 本节是「用 Docker 跑之后, 哪些功能跟宿主直跑不一样」的**单点清单**。
 > 除标注外均为 **2026-09-26 在 `auto-qb:latest` 镜像内实测**(python:3.12-slim-bookworm)。
-> 踩坑记录见 [memory-bank/pitfalls/ops/docker-host-features.md](../memory-bank/pitfalls/ops/docker-host-features.md)。
+> 踩坑记录见 `kb.pit show docker-host-features`。
 
 ### 11.1 四类根因
 

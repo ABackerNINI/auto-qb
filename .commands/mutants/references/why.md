@@ -74,7 +74,7 @@ WSL `/mnt/*` 上的文件偶发空读, GNU `patch` 可能读不到内容却返�
 
 1. 按 dump diff 找到目标行;
 2. 在源码里确认该锚点**唯一匹配**(`count != 1` 就停手, 与
-   [redverify-anchor-lineendings](../../../memory-bank/pitfalls/testing/redverify-anchor-lineendings.md) 同一纪律);
+   `kb.pit show redverify-anchor-lineendings-global-traffic-monitor-s3` 同一纪律);
 3. **整文件拷贝 post-image**(把 diff 的 `+` 侧写成完整文件后 `cp` 覆盖), 不拼 hunk;
 4. 以 **post-image 通道的复跑结果**为准 —— 两通道结论不一致时不采信 `patch` 的 rc。
 
@@ -171,7 +171,7 @@ TMPDIR=R:/Temp/auto-qb/tests COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov \
 | 覆盖率闸 `FAIL Required test coverage of 98% not reached` | 子集跑必然不满足全库闸 | 已固定 `--no-cov`(`set_conf.py` 的 `pytest_add_cli_args`) |
 | WSL 整体失去响应(WSL 历史) | WSL 形态专属: 目标太大 / 池太宽 / `--max-children` 拉满 | 当时 `wsl --shutdown` 救回; 回按包 + 定向池 + `--children 3`。**容器现役口径**(2026-11-12 S4 起): `docker restart auto-qb-testbed`(镜像仓在可写层, restart 保留; 容器重建才丢且 setup 可重建) |
 | `exec python: not found`(wrapper 端到端用例)(WSL 历史) | WSL 形态专属: WSL 里通常只有 `python3` | 当时 `mutants.setup` 已补 `~/.local/bin/python` 软链(幂等)。**容器现役口径**(2026-11-12 S4 起): 一律 `.venv/bin/python`, 软链 shim 已删, 不再有此面 |
-| `mutants.status` 恒报 `mutmut=no`(实际已装) | 容器形态(docker exec bash)无壳层 cwd 失真 —— `$()` 现为**正确形态**(2026-11-12 S4 起脚本已回归常规写法); 多半是**版本不匹配**: `_ensure_tool` 按版本核对, 镜像里躺旧版 mutmut(如 3.8.0)会判未就位 | 核镜像内实际版本(`docker exec auto-qb-testbed bash -c 'cd <mirror> && .venv/bin/mutmut --version'`)与 `MUTMUT_VERSION` 是否一致, 不符重跑 `mutants.setup`。历史(WSL 形态, 2026-10-08 曾因 zsh `$PWD`/`$()` 失真把回显改成 `cd {mq} && <直接命令>` 特化形态)见坑档 [memory-bank/pitfalls/testing/mutants-wsl-shell.md](../../../memory-bank/pitfalls/testing/mutants-wsl-shell.md) |
+| `mutants.status` 恒报 `mutmut=no`(实际已装) | 容器形态(docker exec bash)无壳层 cwd 失真 —— `$()` 现为**正确形态**(2026-11-12 S4 起脚本已回归常规写法); 多半是**版本不匹配**: `_ensure_tool` 按版本核对, 镜像里躺旧版 mutmut(如 3.8.0)会判未就位 | 核镜像内实际版本(`docker exec auto-qb-testbed bash -c 'cd <mirror> && .venv/bin/mutmut --version'`)与 `MUTMUT_VERSION` 是否一致, 不符重跑 `mutants.setup`。历史(WSL 形态, 2026-10-08 曾因 zsh `$PWD`/`$()` 失真把回显改成 `cd {mq} && <直接命令>` 特化形态)见坑档 `kb.pit show mutants-wsl-shell` |
 | 复跑时新加的守阵"没生效"(存活数不降) | `mutants.run` 默认 `git checkout -q -f -B develop FETCH_HEAD`, 会把镜像里**未提交的测试改动冲掉** | 先把新测试 `cp` 进镜像 `tests/`, 再 `mutants.run --no-refresh`(跳过刷新) |
 | 想看某条变异的 diff / 想批量三分类 | `mutmut results` 只有 id, 没有 diff | 用 `mutants.report`(带 diff 的清单 + 按状态/按模块汇总); 单条用 `mutmut show <id>` |
 | `verify` 输出**全是** KILLED(尤其「全杀」) | 老口径拿「套件里有 failed」当 KILLED, 而本机 Linux 侧基线本来就红(当时 3 条平台失败) ⇒ 恒真 | **已修(2026-10-30)**: 判据改「本次失败 - 基线失败」差集; 若又见到全杀, 先看输出里 `[baseline] 既有失败 N 条` 是否合理, 并核命令是否被改回带 `-x` 的写法 |
@@ -179,7 +179,7 @@ TMPDIR=R:/Temp/auto-qb/tests COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov \
 | 基线缓存与镜像树对不上 | 用 `--no-refresh` 且手改过镜像 `tests/`(缓存键只有 镜像HEAD+并行度) | `--recompute-baseline` 强制重跑基线 |
 | `verify` 跑得极慢 / 想中断 | 每条候选都要跑一遍**全套件**(实测 ~15s/条), 外加一遍基线 | 先 `mutants.report` 再用 `--only-status` 或手挑把候选缩小; 中断后重跑同一命令自动续(结果文件按输入清单定名, 已判定 id 跳过; `--fresh` 重头) |
 | 想用「本地新守阵」而不是 develop 的测试跑 verify | `verify` 默认刷新镜像(测试 = develop) | 加 `--no-refresh`(镜像里是什么测试就用什么) |
-| 跑到一半崩在 `FileNotFoundError: mutants/.../<file>.meta` | **并行会话**共用同一镜像, 对方的 `mutants.run` 执行了 `rm -rf mutants`, 删掉你正在跑的 `.meta` | 每会话用**专用镜像** `--mirror '~/auto-qb-mut-<pkg>'`(`report` / `verify` 带同一个); 并存时降 `--children`(实测 4+4 会互相拖慢)。判别与处置见坑档 [mutants-shared-mirror](../../../memory-bank/pitfalls/testing/mutants-shared-mirror.md) |
+| 跑到一半崩在 `FileNotFoundError: mutants/.../<file>.meta` | **并行会话**共用同一镜像, 对方的 `mutants.run` 执行了 `rm -rf mutants`, 删掉你正在跑的 `.meta` | 每会话用**专用镜像** `--mirror '~/auto-qb-mut-<pkg>'`(`report` / `verify` 带同一个); 并存时降 `--children`(实测 4+4 会互相拖慢)。判别与处置见坑档 `kb.pit show mutants-shared-mirror` |
 | 大包单轮被 7200s timeout 截断 | `mutants.run` 的 `timeout = 7200`; 大包实测会超(hr: 8,027 变异 ≈96 min) | **别从零重跑**: 在镜像里 `cd <mirror> && .venv/bin/mutmut run --max-children 3` **续跑**(mutmut 对未变函数保留既有 `exit_code`, 跳过已有结果, 与整跑等价); 更稳的是按模块切 |
 | `only_mutate` 不是你设的目标 / `mutants/` 下出现别的包 | 同一个镜像被**另一个会话**改过配置 | 同上: 用专用镜像; 排障时先 `grep -m1 only_mutate <mirror>/pyproject.toml` 核对 |
 | 换目标跑 verify 全是 `APPLY_FAIL` | 上一轮 `mutants.run` 的 `rm -rf mutants` 清掉了该目标的注册表 | 先对目标重跑 `mutants.run`; `cmd_verify` 开跑前预检注册表并直接失败提示(**0 字节空注册表同样拦**, 提示「注册表为空」) |

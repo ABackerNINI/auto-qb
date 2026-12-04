@@ -282,7 +282,7 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
  * 状态纪律: hover 换底色+描边 / 按下 scale(.98) / 键盘聚焦 ring / 禁用 .45 / 加载中用 .spin 图标。
  * 方案定案与全状态陈列见 memory-bank/plans/26-09-26-0538-webui-button-3-proposals.html;
  * 星图侧为 B 方案(胶囊统一)配方, 两套 UI 语义类名一致、外观各按其设计语言。
- * WARN: <button> 一律显式声明 color(UA 默认色跟随系统配色, 见 pitfalls/web-ui/layout-css.md)。 */
+ * WARN: <button> 一律显式声明 color(UA 默认色跟随系统配色, 见 kb.pit show layout-css-fit-content-min-width-100-min-width-0)。 */
 .bt { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8);
   height: 34px; padding: 0 var(--sp-16); border-radius: 5px; border: 1px solid var(--border-strong);
   background: transparent; color: var(--fg); font-size: var(--fs-13); font-weight: 600; cursor: pointer;

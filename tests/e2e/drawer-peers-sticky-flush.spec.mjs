@@ -6,7 +6,7 @@ import { collectRuntimeErrors, installRuntimeErrorGuard } from './lib/errors.mjs
 /**
  * 07「增强仪表盘」/ 09「密度表」(peers 页签)吸顶表头贴边几何守阵(2026-10-10 同族清偿) ——
  *
- * 与 dt11 同一机理(单点: pitfalls/web-ui/sticky-scrollpad-inset.md): sticky 视矩形被滚动
+ * 与 dt11 同一机理(单点: kb.pit show sticky-scrollpad-inset): sticky 视矩形被滚动
  * 容器 `.drawer-body` 自身 padding 内缩 —— 表头写 top:0 时实际停在 padding-top(14px)之下,
  * 中途滚动时 peer 行文字从那条缝里漏出来。修复 = top:-14px 抵消。本阵在两变体 × 双皮肤上
  * 量「吸顶态表头顶缘 == .drawer-body 顶缘(±1px)」; 滚动容器 padding 一变或 inset 被改回 0 即红。

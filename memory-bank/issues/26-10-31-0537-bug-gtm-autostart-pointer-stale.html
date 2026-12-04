@@ -170,7 +170,7 @@ endpoint.json → "autostart_registered": True             # 指针字段 = 旧�
     <p><b>实际修法</b>（采纳建议修法①）：<code>_autostart</code> 成功路径（config 回写之后、响应之前）新增 <code>_patch_endpoint_autostart()</code>：读<b>现有</b>指针，<code>autostart_registered</code> 以现货态探测结果改写（与 <code>start()</code> 同一探测口径），整份原子写回 —— 指针与真值即时一致，UI 开关不再漂移到重启。两点与建议原文的偏差，均已注明理由：</p>
     <ul>
       <li><code>autostart_error</code> 一并清空：控制面操作成功后，启动期失败原因已过时（install 成功 = 已补救；uninstall 成功 = 已无注册可言）。同族过时字段，同一写点顺手一致。</li>
-      <li>指针<b>缺失时静默幂等不补写</b>（patch 不是 create）；读/写失败只 WARNING 不阻断 200 响应（与 §09/S12 同口径）。⚠ Windows 平台事实：<code>open()</code> 对「父路径是文件」也抛 <code>FileNotFoundError</code>（POSIX 是 <code>NotADirectoryError</code>），异常类型区分不了「指针缺失」与「路径组件异常」—— 处置：两种形态一律静默，可观测的读失败（坏 JSON → <code>ValueError</code>）走 WARNING。已记坑档 <code>pitfalls/backend/platform-fs.md</code>。</li>
+      <li>指针<b>缺失时静默幂等不补写</b>（patch 不是 create）；读/写失败只 WARNING 不阻断 200 响应（与 §09/S12 同口径）。⚠ Windows 平台事实：<code>open()</code> 对「父路径是文件」也抛 <code>FileNotFoundError</code>（POSIX 是 <code>NotADirectoryError</code>），异常类型区分不了「指针缺失」与「路径组件异常」—— 处置：两种形态一律静默，可观测的读失败（坏 JSON → <code>ValueError</code>）走 WARNING。已记坑档 <code>kb.pit show platform-fs-windows-httpserver-allow-reuse-address-1</code>。</li>
     </ul>
     <p><b>验证方式</b>：新增回归三案（<code>tools/global-traffic-monitor/tests/test_server.py</code>）：①uninstall 后指针 <code>autostart_registered</code> 即时 false 且其余字段（port/pid）原样保留；②install 后即时 true 且启动期 <code>autostart_error</code> 清空；③指针损坏（坏 JSON）只 WARNING 不阻断 200 + 指针缺失再开关不报错不补写。</p>
     <p><b>测试数字</b>：<code>commands run test.gtm</code> 429 passed / 2 skipped（覆盖率 99%，分区 TOTAL 全绿）；<code>commands run test.full</code> 4303 passed / 2 skipped —— 详见基线切片（<code>commands run kb.baseline</code>）。</p>

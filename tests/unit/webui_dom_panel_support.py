@@ -31,7 +31,7 @@ from webui_helpers import (
 def _tpl_body(tpl_text: str, tpl_id: str) -> str:
     """取出 x-template 片段里某个 `<script type="text/x-template" id="...">` 的模板体。
 
-    无构建链下 `shared/tpl/*.html` 是**裸字符串模板**(见 pitfalls/web-ui/frontend-split.md),
+    无构建链下 `shared/tpl/*.html` 是**裸字符串模板**(见 kb.pit show frontend-split-css-js),
     结构断言只能在源文本上做 —— 本助手提供「拿到片段本体」这一步, 供 _tpl_top_level_tags 判根数。
     """
     m = re.search(r'<script type="text/x-template" id="' + re.escape(tpl_id) + r'">(.*?)</script>', tpl_text, re.S)

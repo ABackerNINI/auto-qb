@@ -2,7 +2,7 @@
 /**
  * Vue 根实例探针封装 —— 从页面拿 Vue vm 的唯一直径(e2e 全部 spec 复用)。
  *
- * 判据锚 memory-bank/pitfalls/testing/smoke.md「Vue 3.5.13 取根实例」条:
+ * 判据锚 kb.pit show smoke-vue-3-5-13「Vue 3.5.13 取根实例」条:
  *   · `#app.__vue_app__._instance` **恒为 null**(键在但没值) —— 别改回去, 踩过一次;
  *   · 只能走 `document.querySelector('#app')._vnode.component.proxy`;
  *   · 无头页里 Vue 实例**不在 window 上**(模块作用域), 只能经 evaluate 操作。

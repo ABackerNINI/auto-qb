@@ -100,7 +100,7 @@
     <h2><span class="no">03b</span>实际修法与验证（2026-10-06）</h2>
     <p>按 §03 建议执行：①<strong>message 考古映射</strong> —— 5 条 feature 分支提交链（hr-fetch-history S0-S5 / hr-steady-throttle S1-S5 / drawer-redesign W1-W4 / reannounce-confirm S0-S3 / webui-danger-guards S1a-S4）与散件共 39 条旧 hash 全部映射到 <code>develop</code> 现存等价 commit，逐条核对 message 与 KB 叙述一致；②重写事件叙事（0811ac5 / f3cfe91 / aac3dcc5 等）旧 hash 转平文、新 hash 作活引用；③孤儿提交 48836d7 无等价 → 去 hash 保留叙述，收口重放产物 21044ac7 登记进其 §0.1；④<strong>026742a 查明为误报</strong> —— apm.lock.yaml 的技能包（gem-team）外部仓库 pin，非本仓库引用，叙述改写为「技能包仓库 @ 026742a」；⑤本报告与认领档案正文的自引用死 hash 平文化。改动 20 份文件。</p>
     <p>验证：提取管线复扫（backtick / <code>&lt;code&gt;</code> / <code>commit </code> 语境 → <code>git cat-file --batch-check</code> 过滤）悬空 <strong>0 条</strong>；全部替换目标 <code>git cat-file -t</code> = commit；全量测试与基线数字见 <code>testing/baselines/</code> 最新切片（<code>commands run kb.baseline</code>）；实施档案 <code>tasks/26-10-06-2022-memory-bank-dangling-hash-refs.md</code>。</p>
-    <p>附带发现（已入坑档 <code>pitfalls/kb/commit-hash-refs.md</code>）：<code>git cat-file --batch-check</code> 只报存在性不报类型，旧 commit 被 GC 后同前缀 blob/tree 顶占前缀造成「时好时坏」假象 —— 批量核对须过滤 <code>type != commit</code>（09683720 实测）。</p>
+    <p>附带发现（已入坑档 <code>kb.pit show commit-hash-refs-kb-feature-hash</code>）：<code>git cat-file --batch-check</code> 只报存在性不报类型，旧 commit 被 GC 后同前缀 blob/tree 顶占前缀造成「时好时坏」假象 —— 批量核对须过滤 <code>type != commit</code>（09683720 实测）。</p>
   </section>
 
   <section id="s4">

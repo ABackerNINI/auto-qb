@@ -29,13 +29,13 @@ steps:
   evidence: 定稿闭集词表 53 tag(去 tbd; axis 现象23/工具13/栈9/平台8); 1833 撞词组全决策(提tag151/保留+具体化1663/丢弃19); 846 条 tags 重分配; audit untagged=0 orphan=0 撞词=0 词表外=0; 新增 pitfall_tags.py/test_kb_pit_tags.py(7例)/报告 26-12-04-1424; test.one 13绿 test.ascii 0新增 kb.find 检索回归已排除
   updated: 2026-12-04 14:30
 - id: migrate
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: 'migrate+refs 同批: 516 md 全部 git rm(415 主档+34 索引+8 about+59 附件, 6 attachments 目录归零); 846 条 YAML 保真; 3 条超长 fix ruamel 压缩 2206->773 / 4476->1289 / 2971->1262, 删段入 notes, check_entry 零问题; pitfall_migrate.py plan/apply/audit/unresolved + 7 条 tmp_path 单测全绿'
+  updated: 2026-12-04 20:50
 - id: refs
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: 可改面旧路径改写 490 refs/280 files(issues155/tests109/src56/.agents45/.commands43/testing36/scripts18/其余28), 49 处不可映射保守保留并逐条登记(memory-bank/reports/data-pitfall-unresolved-refs.jsonl 五列); slug->id 用 importer 复算 415 主档/298 单条/117 多条/846 条, 23 处标题提示命中; 164 指针 JSONL 删153+压11 未标记0; 冻结面残留 1581 refs 如实登记一字未改(含 testing/real-baselines); audit md0/dirs0/fix>2000=0/live0/unmarked0; kb.pit check --all 与 --staged 全绿
+  updated: 2026-12-04 20:50
 - id: convention
   state: open
   evidence: ''
@@ -114,5 +114,30 @@ events:
   step: ''
   from: ''
   to: 'tags 步落地: 闭集词表 53 tag + 1833 组撞词决策表 + 846 条 tags 重分配, 三指标归零; 未删 md/未改引用/未改计划 HTML/未 commit'
+- time: 2026-12-04 20:50
+  command: kb.step
+  step: migrate
+  from: open
+  to: done
+- time: 2026-12-04 20:50
+  command: kb.step
+  step: refs
+  from: open
+  to: done
+- time: 2026-12-04 20:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U7 migrate+refs 同批落地: pitfall_migrate.py(plan/apply/audit, git rm 保可恢复) + 516 md 删除 + 490 refs/280 files 改写 + 3 条 fix 压缩 + 164 指针审计 + 新报告/单测; 冻结层已有档案正文一字未改, 未 commit 未跑 test.full 未起子智能体'
+- time: 2026-12-04 23:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U7 评审 8 条 fix: 冻结 real-baselines 并逐个 restore, 48 处不可映射逐条 JSONL, 删153+压11 记账统一, 测试补真机审计与冻结面断言'
+- time: 2026-12-04 23:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U7 r2 minor: 按 plan 重导 49 处未映射清单, 报告/YAML 计数同步 49, 补 parity 用例'
 hold: ''
-checksum: 9fee6d87c620371cf3b513587d71c4600e7935b2865697dde17223a1aeef6daf
+checksum: 167bb1c5687dd2bfcf6b6ce5d1a3a42f5ef33d56ffa532eefac1775d319c9465

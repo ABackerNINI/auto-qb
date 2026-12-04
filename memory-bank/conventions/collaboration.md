@@ -52,7 +52,7 @@
   典型场景: 发现"改动在那个 clone 上不生效" ⇒ 如实报告并交由用户决定(让用户自己 `pull`, 或等用户说出「授权」); **不能因为"不改就修不好"就自己 `git apply` / 复制文件过去。**
 - **为什么是硬禁止**(2026-09-21 事故实证, 不是推演): 一次未经授权的跨仓库同步, 连带在对方 clone 里跑了
   `git pull --rebase` ⇒ 工具 shell 的 rebase 毁掉它的 `.git`(refs 目录消失 + 对象丢失,
-  详见 [pitfalls/git/history-integration.md](../pitfalls/git/history-integration.md) 事故档案); 又因 rebase 被 SIGTERM 中断、
+  详见 `kb.pit show history-integration-rebase` 事故档案); 又因 rebase 被 SIGTERM 中断、
   工作区被 checkout 到中间状态, 事后留下 **13 个文件 / 648 行的残缺状态**需要清理。
   而同样的修复走 Gitee 只需一次提交。⇒ **代价不对称**: 走 Gitee 是零成本, 越界操作是"修一个问题、制造两个事故"。
 - **配套纪律(越界已发生时的止损)**: rebase 中断后**工作区不可信**, 不要想当然用 `reset --mixed` 保留它 ——

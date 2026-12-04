@@ -10,11 +10,11 @@
 3. **页面壳自足**: 三视图容器与切换控件在位 (壳被误改丢了视图等于丢了用户拍板的三选三)、
    dark 口径 (conventions/webui.md)、零外链资源 (本地工具不得依赖网络)。
 3'. **台账可读性**: 状态列钉在形态右侧、标题左侧 (2026-10-04 用户定调); 状态筛选不得被 30s
-   轮询重播种 (同日用户报「状态筛选器每隔一会儿自动重置」, 根因见 pitfalls/web-ui/poll-reseed-filter.md)。
+   轮询重播种 (同日用户报「状态筛选器每隔一会儿自动重置」, 根因见 kb.pit show poll-reseed-filter-2026-10-04-kb-nav)。
 3''. **筛选器持久化**: 筛选 / 选择类状态 (台账四组 + 排序 + 双搜索 + 卡片三组 + 展开态) 落
    localStorage, 刷新后不丢 (2026-10-05 用户报「每次刷新重置」); 装载点全壳唯一且在 boot, derive()
    绝不读写 —— 否则 30s 轮询会把用户改的筛选洗掉 (与 pin 同源)。还原须对 schema 校验 (见
-   pitfalls/web-ui/ui-location-persist.md), 且已知状态先并入 statusSeeded 台账, 否则刷新后首轮
+   kb.pit show ui-location-persist-e2b53aebab), 且已知状态先并入 statusSeeded 台账, 否则刷新后首轮
    derive() 会把用户取消过的已知状态又加回来 (与 3' 同一根因)。
 3'''''. **列标题行可分辨**: 台账列头 (时间戳 / 形态 / 状态 / 标题 …) 底色必须与数据行**和**工具栏
    两面都拉开可测的明度差 (2026-10-05 用户报「kb.nav 标题栏颜色与其余部分难区分」, 澄清后
@@ -22,7 +22,7 @@
 3''''. **顶栏保持原样**: 顶栏底色必须**留在 `--paper`** —— 用户 2026-10-05 明确撤销了顶栏配色改动
    (排查途中把"标题栏"误认成顶栏、改了一版, 澄清后按范围守恒撤销)。顶栏与侧栏 / 工具栏确实
    逐通道差 0 (同款缺陷), 但用户知情后选择不动, 所以本条**反着守** (改了就是越界, 停下来问)。
-   修法口径仍留在 pitfalls/web-ui/layout-css.md 同名条。
+   修法口径仍留在 kb.pit show layout-css-fit-content-min-width-100-min-width-0 同名条。
 3'''. **状态色可读**: 状态徽章底色 + 文字色必须一眼可分 (2026-10-05 用户报「open/done 状态底色相近」)。
    两个坑: 1. `.chip{color:var(--dim)}` 与 `.chip.st-*` 同特异性且写在更靠后, 会把状态文字色整个盖掉
    (改前实测五个状态 chip 文字全是 --dim 灰); 2. cyan / green 两个令牌亮度几乎相同, 同透明度时底色
@@ -195,7 +195,7 @@ def test_status_badge_colors_distinguishable() -> None:
 
     1. **文字色必须落在 `.chip.st-*` 上**: 它与 `.chip { color: var(--dim) }` 同特异性 (0,1,0),
        而后者在壳里写得更靠后 —— 只靠 `.st-*` 那条会被盖掉 (改前实测五个状态 chip 文字全成
-       --dim 灰, 状态色白给, 与 pitfalls/web-ui/layout-css.md「例外色别靠书写顺序赢」同源)。
+       --dim 灰, 状态色白给, 与 kb.pit show layout-css-fit-content-min-width-100-min-width-0「例外色别靠书写顺序赢」同源)。
     2. **Open 与 Done 的底色不能同透明度**: cyan / green 两个令牌亮度几乎相同, 同样 12% 时实测
        底色 #16272b vs #1b2624, 肉眼不可分 —— 只换色相没用, 必须靠明度 (alpha) 拉开;
        方向固定: Open (待关注) 比 Done (已收口) 实, Done 比出局态 (无底) 实。
@@ -239,12 +239,12 @@ def test_topbar_surface_is_left_at_paper() -> None:
     撤销 ≠ 缺陷消失 —— 实测事实是: 顶栏与台账左侧栏 / 工具栏逐通道差 **0** (三处共用 `--paper`),
     与表格区 `--bg` 只差 **7**, 按判据 (<20 即"分不出") 两条都不合格。用户知情后仍选择保持原样
     (范围守恒), 所以本条**反着守**: 顶栏底色一旦不再是 `--paper`, 就说明有人又"顺手"改了,
-    先停下来问用户, 别自己决定。真要修时的口径见 pitfalls/web-ui/layout-css.md 同名条。
+    先停下来问用户, 别自己决定。真要修时的口径见 kb.pit show layout-css-fit-content-min-width-100-min-width-0 同名条。
     """
     body = _rule(_shell_css(), ".topbar")
     assert _bg_token(body) == "--paper", (
         f"顶栏底色不再是 --paper ({_bg_token(body)}) —— 2026-10-05 用户明确要求撤销顶栏配色改动、"
-        "保持与侧栏 / 工具栏同色的现状。要改先问用户 (口径见 pitfalls/web-ui/layout-css.md)"
+        "保持与侧栏 / 工具栏同色的现状。要改先问用户 (口径见 kb.pit show layout-css-fit-content-min-width-100-min-width-0)"
     )
 
 
@@ -341,7 +341,7 @@ def test_shell_has_filter_persistence() -> None:
 
 
 def test_filter_state_not_reseeded_on_poll() -> None:
-    """与 pin 同源 (坑 pitfalls/web-ui/poll-reseed-filter.md): derive() 每 30s 跑一次, 绝不能读回
+    """与 pin 同源 (坑 kb.pit show poll-reseed-filter-2026-10-04-kb-nav): derive() 每 30s 跑一次, 绝不能读回
     localStorage / 重播筛选器默认 / 回写持久化 —— 否则轮询会把用户刚改的筛选洗掉。"""
     text = SHELL.read_text(encoding="utf-8")
     block = re.search(r"function derive\(\) \{(.*?)\n\}", text, re.S)
@@ -406,7 +406,7 @@ def test_shell_has_pin_zone_and_ctxmenu() -> None:
 
 def test_pin_state_not_reseeded_by_derive() -> None:
     """pin 与「状态筛选器自动重置」同源风险: derive() 每 30s 跑一次, 绝不能碰 S.pins
-    (坑档案 pitfalls/web-ui/poll-reseed-filter.md)。装载点必须全壳唯一, 且只在 boot() 发生。"""
+    (坑档案 kb.pit show poll-reseed-filter-2026-10-04-kb-nav)。装载点必须全壳唯一, 且只在 boot() 发生。"""
     text = SHELL.read_text(encoding="utf-8")
     block = re.search(r"function derive\(\) \{(.*?)\n\}", text, re.S)
     assert block, "derive() 不见了? 数据派生逻辑搬家要同步本守阵"
@@ -480,7 +480,7 @@ def test_shell_has_hidden_zone_and_toggle() -> None:
 
 
 def test_hidden_state_not_reseeded_by_derive() -> None:
-    """与 pin 同源 (坑 pitfalls/web-ui/poll-reseed-filter.md): derive() 每 30s 跑一次, 对隐藏状态
+    """与 pin 同源 (坑 kb.pit show poll-reseed-filter-2026-10-04-kb-nav): derive() 每 30s 跑一次, 对隐藏状态
     只许**读** (isHidden 挡视图), 绝不许写 (saveHidden / 重播 loadHidden) —— 否则轮询会洗掉用户隐藏。
     装载点必须全壳唯一, 且只在 boot() 发生。"""
     text = SHELL.read_text(encoding="utf-8")
@@ -650,7 +650,7 @@ def test_graph_component_is_dependency_free() -> None:
 
 def test_graph_state_survives_poll_remount() -> None:
     """抽屉每 30s 轮询都会重挂组件 (renderLedger → renderDrawer), 档位若只活在组件闭包里必然
-    被洗回「局部 + 1 跳」—— 与 pitfalls/web-ui/poll-reseed-filter.md 同族坑, 而且肉眼极难发现
+    被洗回「局部 + 1 跳」—— 与 kb.pit show poll-reseed-filter-2026-10-04-kb-nav 同族坑, 而且肉眼极难发现
     (切一下档位, 半分钟后自己回去了)。守三处接缝: S.graph 落点 / 挂载时回填 / onState 回存。"""
     text = SHELL.read_text(encoding="utf-8")
     start = text.index("const S = {")
@@ -710,7 +710,7 @@ def test_shell_has_working_zone_and_inline_svg() -> None:
 
 
 def test_working_state_not_reseeded_by_derive() -> None:
-    """working 与「状态筛选器自动重置 / pin 被洗」同源风险 (坑 pitfalls/web-ui/poll-reseed-filter.md):
+    """working 与「状态筛选器自动重置 / pin 被洗」同源风险 (坑 kb.pit show poll-reseed-filter-2026-10-04-kb-nav):
     derive() 每 30s 跑一次, 绝不能 loadWorking / 重播默认值 / 新增成员 —— 否则用户主动加入的件
     被轮询洗掉, 或已被终态剪除的件被重新播种回来。装载点必须全壳唯一且只在 boot, derive() 末尾
     只调 pruneTerminalWorking() (只删不增)。"""

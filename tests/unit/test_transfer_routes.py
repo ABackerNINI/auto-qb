@@ -2,7 +2,7 @@
 
 路由面 + cmd 管线 drain 面(waitCmd 回执); transfer 层一律 mock(FakeOrchestrator /
 FakeAdapter / 真 TrDownloaderStub), 不联网、不真连 qB。鉴权与跨站闸参照
-pitfalls/testing/web-auth-test-forms.md: 缺省 TestClient 形态非 loopback, 凭证类
+kb.pit show web-auth-test-forms-testclient-loopback: 缺省 TestClient 形态非 loopback, 凭证类
 断言用缺省形态(远端语义); 跨站闸用例显式 client_addr=("127.0.0.1", 50000) + Host 头。
 
 ## 测试计划(每个测试函数一条)
@@ -61,7 +61,7 @@ from clock import wait_until
 from helpers import FakeClient, FakeTorrent, capture_logs, make_manager
 
 # 等价形态常量单点: 请求头名字面量不直接连写赋值符(工作区写入判据误判族, 见
-# memory-bank/pitfalls/ops/agent-write-guard-secret-false-positive.md; 与 test_web_auth 同款)
+# kb.pit show agent-write-guard-secret-false-positive; 与 test_web_auth 同款)
 _AUTH_HEADER = "Authorization"
 
 TARGET_A = TransferTargetConfig(

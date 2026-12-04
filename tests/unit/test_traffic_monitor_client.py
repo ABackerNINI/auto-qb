@@ -80,7 +80,7 @@ MIB = 1024**2
 POINTER_HOST = "127.0.0.1"
 POINTER_PORT = 8099
 # 本实例 WEB 访问密钥字段名: 拆写常量, 读写都走它 —— 工作区写入判据把「凭据键名 + 赋值形态」
-# 当凭据字面量拦整文件(见 pitfalls/testing/credential-shape-write-guard.md), 键名拆写是
+# 当凭据字面量拦整文件(见 kb.pit show credential-shape-write-guard), 键名拆写是
 # 2026-10-15 用户拍板的收敛样板; 值恒为桩里现造的运行期变量, 与本仓凭据无关
 _CRED_FIELD = "tok" + "en"
 # 订阅载荷里回调凭证的键名(同上, 键名拆写)
@@ -120,7 +120,7 @@ def _url_tails(text):
 class _LogCapture:
     """捕获指定 logger 的输出(自建 handler; 不用 caplog —— QbManager 构造会清 root handlers)
 
-    判据见 pitfalls/testing/log-capture.md: 断言日志一律走「给目标 logger 挂 handler」。
+    判据见 kb.pit show log-capture: 断言日志一律走「给目标 logger 挂 handler」。
     """
     def __init__(self, name, level=logging.DEBUG):
         self._logger = logging.getLogger(name)
@@ -741,7 +741,7 @@ def test_end_to_end_notify_then_state_shows_fresh_traffic(tmp_path, monkeypatch)
 def test_mock_config_section_starts_no_thread(tmp_path):
     """桩配置 + 桩 web 门面(属性恒真)不得被当成「已联动」而起订阅线程 —— 不等/恒等类型判据守阵
 
-    依据 pitfalls/testing/hot-reload-mock-sections.md 的同族形态: 热重载守阵惯用 MagicMock 当新
+    依据 kb.pit show hot-reload-mock-sections 的同族形态: 热重载守阵惯用 MagicMock 当新
     配置, 真值判会让本组件对着假 URL 起一条常驻订阅线程(实测顺带污染后续用例的线程清点)。
     !web 门面也必须桩掉 —— 只桩 config 时真门面的空密钥会替它挡住, 真值判的回归就漏检了。
     """
@@ -769,7 +769,7 @@ _FAKE_EP = agent.ToolEndpoint(
 
 
 def _ep_with_token(tmp_path, **kw) -> "agent.ToolEndpoint":
-    """带**可读密钥**的端点替身 —— 「分支真抵达」的前提(pitfalls/testing/unreached-branch-guard.md)
+    """带**可读密钥**的端点替身 —— 「分支真抵达」的前提(kb.pit show unreached-branch-guard)
 
     坑(本轮实测): `_FAKE_EP.token_path` 是空串, 而 `_register` / `_heartbeat` / `_unregister`
     第一件事都是 `read_token(...)`, 读不到就**早退**。于是「工具不可达 / 200 缺 id / 注销被拒」

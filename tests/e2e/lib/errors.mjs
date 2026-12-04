@@ -3,7 +3,7 @@
  * 运行时错误采集 + 「无 console.error / pageerror」公共检查 —— 断言单点(e2e 全部 spec 复用)。
  *
  * Dark Reader 这类**企业策略强装**的扩展即使 `--disable-extensions` + 全新 profile 也会注入并报错
- * (memory-bank/pitfalls/testing/smoke.md), 故按来源过滤 chrome-extension —— 否则本断言在本机会恒红。
+ * (kb.pit show smoke-playwright-node-modules-node-path), 故按来源过滤 chrome-extension —— 否则本断言在本机会恒红。
  *
  * D4 断言翻译守则(计划 26-10-06-0708 §3.5, 本 lib 四件统一遵守, 迁移各批照此评审):
  *   · evaluate 只允许两类: 1) 注入/复原桩态 2) vm 内部时序探针; 其余交互一律真实手势(getByRole 优先), 保留处必须注释理由;

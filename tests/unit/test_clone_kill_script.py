@@ -3,7 +3,7 @@
 背景(2026-11-22): `dev.run --dry-run` 是守护循环(cli.py:305), 停后台任务只杀
 bash/uv 包装链, venv python 子进程孤儿化继续持 state 锁、周期落盘 —— port_kill
 的端口定位管不到非监听残留, clone_kill 按 cmdline 归属定点(判别见
-pitfalls/ops/dev-run-dry-run-daemon-orphan.md)。拍板面: 判据/实杀 import 复用
+kb.pit show dev-run-dry-run-daemon-orphan)。拍板面: 判据/实杀 import 复用
 port_kill 单点(不复制); 默认只列, 杀必须 --match + --yes 双闸; 自身 + 祖先链
 硬排除; 目标后代连坐但逐个过闸(后代先杀); nt/posix 双支。
 

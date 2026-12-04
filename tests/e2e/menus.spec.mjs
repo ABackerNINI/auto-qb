@@ -930,7 +930,7 @@ for (const skin of SKINS) {
       /* 混选(1 活跃 + 1 非活跃): 菜单按 qB 口径**放行**(oneCanForceReannounce = 任一活跃即可用),
        * 但投递必须收敛为活跃子集 —— 非活跃目标发出去 qB 引擎(libtorrent)只会静默空转, 而我们的
        * tracker 确认层会为它白等 item deadline(最长 600s)后落「未确认」, 把一次干净的成功报成
-       * 部分失败(2026-10-10 投递收敛, 机理见 pitfalls/web-ui/reannounce-inactive-gate.md)。
+       * 部分失败(2026-10-10 投递收敛, 机理见 kb.pit show reannounce-inactive-gate-qb-state-kind)。
        * 断言按 **hash** 落(不数请求条数): 选中行可能同属一组而被展开为整组成员, 条数会随分组变,
        * 但"非活跃那个没被投递"这条在任何分组形态下都必须成立。 */
       test('混选放行但只汇报活跃目标 @fast', async ({ page }) => {

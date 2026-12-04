@@ -98,7 +98,7 @@
     <p><strong>实际修法：</strong>照建议修法走 —— 只改 <code>src/auto_qb/config/models.py:204-205</code> 两行注释：旧键表述由「兼容接受并等价迁移(计划 26-09-27-1318 §3.4)」改为「已随 schema v2 废除(计划 26-09-27-1930 §3.4), 不再是配置入口: 仅迁移链一次性改写存量配置, 校验层 sections.py 命中该键即报错, 程序内不设常驻兼容层」。与建议措辞略有出入：保留「不再是配置入口」并补上迁移链与校验层的真实行为口径，理由是让注释与 <code>sections.py:802-811</code> 报错原文、<code>config/migrations.py</code> 的一次性改写、<code>loaders.py:319-320</code>「无常驻兼容层」三处事实逐字对齐。行为、校验、schema、测试均未改。</p>
     <p><strong>验证方式：</strong>①锚点重查，旧表述在 <code>src/</code> 无残留，无测试依赖该注释文本；②<code>uv run python -m yapf -d</code> 无格式差异，<code>commands run dev.fmt</code> 通过；③全量 <code>commands run test.full</code> 全绿，现行迁移/校验用例不变。</p>
     <p><strong>测试数字（2026-11-06 实测）：</strong><code>5456 passed, 10 skipped, 1 warning in 154.20s</code>；覆盖率 <code>TOTAL 24538 stmts / 74 miss / 8396 branch / 41 partial / 99%</code>。基线切片见 <code>kb.baseline</code>（26-11-06-0454）。</p>
-    <p class="hint">收尾环境面：本 clone 的 <code>pytest.exe</code> / <code>yapf.exe</code> 入口壳失效命中已记坑档 <code>pitfalls/ops/uv-trampoline-broken.md</code>，按处置删壳定点重装后恢复，复发已 +1 留痕；与本 issue 的注释内容无关。</p>
+    <p class="hint">收尾环境面：本 clone 的 <code>pytest.exe</code> / <code>yapf.exe</code> 入口壳失效命中已记坑档 <code>kb.pit show uv-trampoline-broken</code>，按处置删壳定点重装后恢复，复发已 +1 留痕；与本 issue 的注释内容无关。</p>
   </section>
 
   <section id="s4">

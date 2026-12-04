@@ -16,7 +16,7 @@ r"""flaky 治理六类守阵: 裸 sleep / waitForTimeout / 裸取时 / bind 位�
   `.bind(` 方法位 + 构造位绑定族(socketserver 服务族含 HTTP/Threading 变体 + socket.create_server;
   26-11-11-0114: 只拦 .bind( 时 ThreadingHTTPServer(("h", 18788)) 这类构造位不经 .bind(, 可静默绕过)。
   配置值位的固定端口字面量(断言/构造参数)不拦, 只拦真去 bind 的位(碰撞面, 见
-  pitfalls/testing/fixed-port-test-collision.md; 子类化改名再实例化与关键字实参位(server_address=(...))属
+  kb.pit show fixed-port-test-collision; 子类化改名再实例化与关键字实参位(server_address=(...))属
   静态扫描盲区, 撞上即进白名单带理由)。
   双向禁绑(计划 26-11-10-0515 S5): 生产带 18788 与测试带 28788 都在拦截面内(扫描器拦一切
   非 0 字面, 两带天然同拦; 活性探针两带各探一份, 防「只拦某一侧」的退化), 桩脚本在 scripts/ 不受限。
@@ -24,7 +24,7 @@ r"""flaky 治理六类守阵: 裸 sleep / waitForTimeout / 裸取时 / bind 位�
   (机制: 桩回调内 await(route.fetch 等)是飞行物, 用例结束时仍在飞的回调其 route 调用报
   "Test ended" 被记成用例失败 —— 断言本体全绿的收尾假红; 兜底 = tests/e2e/lib/route-cleanup.mjs
   的 file 级 afterEach `unrouteAll({ behavior: 'ignoreErrors' })`, 见
-  pitfalls/testing/route-callback-teardown-race.md)。文本级扫描(mjs 不进 AST, 同 2. 的口径),
+  kb.pit show route-callback-teardown-race)。文本级扫描(mjs 不进 AST, 同 2. 的口径),
   两侧取噪声方向相反的安全侧: 违例侧看原文按 `route.fetch\s*\(` 调用位判(注释提及也算,
   先取响应再 await 的分离形态同拦)—— 误报只会逼着装兜底; 接线侧剥注释后判**文件顶层**
   (行首无缩进)的调用形态 `installRouteCleanup\s*\(` —— import 单独在场不算接线(把调用注释掉
@@ -546,8 +546,7 @@ def test_repo_route_fetch_specs_wired_route_cleanup():
     unwired = scan_route_fetch_unwired(sources)
     assert not unwired, (
         "含 route.fetch( 调用位的 e2e spec 必须在文件顶层接线 installRouteCleanup(test)"
-        "(tests/e2e/lib/route-cleanup.mjs; 机制与判据见 memory-bank/pitfalls/testing/route-callback-teardown-race.md):\n" +
-        "\n".join(unwired)
+        "(tests/e2e/lib/route-cleanup.mjs; 机制与判据见 kb.pit show route-callback-teardown-race):\n" + "\n".join(unwired)
     )
     # 兜底单点本体也要钉(评审轮 4): 接线守卫只看 spec 文本, lib 被改坏(删 afterEach 体/
     # 丢 ignoreErrors 改默认等待语义)时接线全在场、守阵全绿, 收尾假红静默复活

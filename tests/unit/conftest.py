@@ -476,7 +476,7 @@ def web_env(tmp_path, request):
     - ``client_addr``: TestClient 对端地址, 缺省 None = starlette 缺省 ``testclient``
       (与参数化前逐字等价)。鉴权用例要 loopback 免鉴权/跨站闸分支时显式传
       ``("127.0.0.1", 50000)`` —— 缺省对端非 loopback, 缺省 Host=testserver 也不在
-      白名单(坑档 memory-bank/pitfalls/testing/web-auth-test-forms.md)。
+      白名单(坑档 kb.pit show web-auth-test-forms-testclient-loopback)。
 
     同一 app 上要第二个对端(remote 等)不新建装配: ``TestClient(client.app, client=...)``
     (既有约定, 见 test_web_auth.test_config_public_endpoint_no_auth)。

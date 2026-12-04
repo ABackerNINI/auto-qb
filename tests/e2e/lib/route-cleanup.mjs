@@ -19,7 +19,7 @@
  *
  * 什么时候装: 桩回调体内有 await(真实网络 route.fetch / 人为延时)的 spec 一律装;
  * 纯同步 route.fulfill 回调的窗口与单次协议往返同阶, 未实证到假红可暂不装
- * (机制面与判据: memory-bank/pitfalls/testing/route-callback-teardown-race.md)。
+ * (机制面与判据: kb.pit show route-callback-teardown-race)。
  */
 
 /**

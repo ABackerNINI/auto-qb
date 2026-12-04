@@ -475,7 +475,7 @@ def test_sel_visual_parity_and_site_cell() -> None:
     本守阵钉: 四皮肤里 .member-row.selected 与 .group-row.selected **用同一个 tint 令牌**
     (`var(--sel-bg, var(--accent-soft))`, 各写一份色值会随主题漂移)且同吃左色条规则;
     两条规则自 2026-10-20 起**拆开写**(组行有吸左首格, 底色要合成在不透明 --bg-row 上;
-    成员行没有首格、底由明细面板承光, 保持裸柔底 —— 见 pitfalls/web-ui/frozen-column.md 10),
+    成员行没有首格、底由明细面板承光, 保持裸柔底 —— 见 kb.pit show frozen-column 10),
     故这里不再要求“选择器并列同一条规则”。另钉 .member-row 保持 position: relative(左色条 ::before
     的定位前提)。
     「站点」列: 成员行站点格只剩站点名文本(状态由「状态」列表达), 渲染器与四皮肤都不得再挂
@@ -484,7 +484,7 @@ def test_sel_visual_parity_and_site_cell() -> None:
         views = (STATIC / ui / "css" / "views.css").read_text(encoding="utf-8")
         # 成员行选中与组行/种子行**同一 tint 令牌**(2026-10-20 起两条规则拆开: 组行/种子行有吸左
         # 首格, 底色必须合成在不透明 --bg-row 上(否则选中行名称列成异色竖带, 见
-        # pitfalls/web-ui/frozen-column.md 10); 成员行没有首格、承光底是明细面板 .detail
+        # kb.pit show frozen-column 10); 成员行没有首格、承光底是明细面板 .detail
         # (--bg-sunken), 保持裸柔底。钉的是「同一令牌 + 同一形状」, 不是「同一条规则文本」。)
         row_sel = re.search(r"\.group-row\.selected \{([^}]*)\}", views)
         mem_sel = re.search(r"\.member-row\.selected \{([^}]*)\}", views)

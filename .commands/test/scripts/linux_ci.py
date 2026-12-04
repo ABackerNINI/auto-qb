@@ -44,7 +44,7 @@
 host.docker.internal(Docker Desktop 内建 DNS, 容器内免 --add-host, 2026-11-12 getent 实证),
 `no_proxy` 恒并入回环 —— 注了代理不放行回环时 `tests/unit/test_hr_server.py` 回环端点用例假红
 (实测 6 failed + 2 errors, 2026-10-11)。容器只接收显式 -e, 不透传宿主整张环境表。
-坑档单点: pitfalls/testing/patching.md「容器网络坑」。
+坑档单点: kb.pit show patching-windows-linux-ci-linux-ci-4「容器网络坑」。
 
 **MSYS_NO_PATHCONV 坑(Git Bash)**: 在 Git Bash 里**手工**敲 `docker exec ... bash -c
 'mkdir /root/...'` 时, MSYS 会把容器绝对路径转成 Windows 路径(实测 /opt 被改写成

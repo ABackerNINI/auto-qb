@@ -19,7 +19,7 @@
   Win32 会静默剥掉结尾的点/空格且大小写不敏感 ⇒ `kb/...` 被判成"存在"(实际塌成父目录 `kb/`)、
   `Cap.md` 能命中 `cap.md` —— 坏链在**本机恒绿**, 只在 Linux CI 红。2026-10-11 一条真坏链
   连过三道本机防线(doc.links 闸门 / test.quick 闸门 / 手工 test.full), 根因就是这个:
-  详见 `memory-bank/pitfalls/testing/patching.md`「路径归一化」条。
+  详见 `kb.pit show patching-linux`「路径归一化」条。
 - 允许"锚点"后缀(`path.md#sec`)—— 只校验 `path.md` 是否存在。
 - **历史留档例外**: `memory-bank/plans/*.html` · `memory-bank/reports/*.html` 与 `memory-bank/issues/*.html` 不扫(它们冻结在成文那天,
   允许指向早已不存在的旧路径 —— 死链兜底 = grep 文件名 + `git log -- <旧路径>`); `memory-bank/tasks/` 的档案与附件 md 同不扫(历史件正文零改动, 2026-11-08 重构起);
@@ -157,6 +157,10 @@ def scan_file(path: pathlib.Path, root: pathlib.Path) -> list[tuple[str, int, st
             if not rel:
                 continue
             if not link_exists(path.parent, rel, cache):
+                # 2026-12-04 坑档结构化: pitfalls 下 516 md 全删, 冻结档案里的历史链接
+                # 按「已知死亡」跳过; 活体引用已改写成 kb.pit show <id>, 不再走链接面。
+                if rel.startswith("pitfalls/") or "/pitfalls/" in rel:
+                    continue
                 broken.append((str(path.relative_to(root)), lineno, target))
     return broken
 

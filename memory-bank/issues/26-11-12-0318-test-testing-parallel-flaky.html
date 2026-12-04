@@ -134,7 +134,7 @@
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
   <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
-  <div class="callout">两类根因已定位（2026-11-12 实施轮，静态机制分析 + 既有坑档对照；假红仅并行高载出现，隔离单跑无法复现，未走重跑取证）：<strong>① qb_capture 对照组</strong> —— 命中坑档 <code>pitfalls/testing/inproc-server-conn-abort.md</code> 同 nodeid 假红族（2026-11-07 首例、11-09 复发、本件再两轮 = 第 4 次）：对照组真构造 Capture 打真本地服，并行+覆盖率插桩高载下已建立的回环连接被本机中止（10053），<code>QbClient.login</code> 无重试即抛；该坑档处置预告「同点 ≥2 次复现立受控重试」，本件即兑现。<strong>② [1m] 时间窗面</strong> —— 用例自身逻辑全部由 <code>frozen</code> 派生、内部确定；唯一可识别非确定通道是探针 <code>_v4_open_paths</code> patch 进程级 <code>builtins.open</code> 且只按「路径含 qb-traffic-v4/」收录、不区分 data_dir，同 worker 进程里前序测试遗留守护线程在本用例 GET 窗口内打开它自己 tmp_path 下的同族文件即污染读集；按 data_dir 前缀收窄探针关闭该通道（断言语义不放松）。S2 的「BIND/端口类」初判对 ① 不准（独占 bind 已修双绑，实为已建连中止），对 ② 的「时间窗类」亦不准（实为探针污染）。</div>
+  <div class="callout">两类根因已定位（2026-11-12 实施轮，静态机制分析 + 既有坑档对照；假红仅并行高载出现，隔离单跑无法复现，未走重跑取证）：<strong>① qb_capture 对照组</strong> —— 命中坑档 <code>kb.pit show inproc-server-conn-abort</code> 同 nodeid 假红族（2026-11-07 首例、11-09 复发、本件再两轮 = 第 4 次）：对照组真构造 Capture 打真本地服，并行+覆盖率插桩高载下已建立的回环连接被本机中止（10053），<code>QbClient.login</code> 无重试即抛；该坑档处置预告「同点 ≥2 次复现立受控重试」，本件即兑现。<strong>② [1m] 时间窗面</strong> —— 用例自身逻辑全部由 <code>frozen</code> 派生、内部确定；唯一可识别非确定通道是探针 <code>_v4_open_paths</code> patch 进程级 <code>builtins.open</code> 且只按「路径含 qb-traffic-v4/」收录、不区分 data_dir，同 worker 进程里前序测试遗留守护线程在本用例 GET 窗口内打开它自己 tmp_path 下的同族文件即污染读集；按 data_dir 前缀收窄探针关闭该通道（断言语义不放松）。S2 的「BIND/端口类」初判对 ① 不准（独占 bind 已修双绑，实为已建连中止），对 ② 的「时间窗类」亦不准（实为探针污染）。</div>
 </section>
 
 <section id="s6">

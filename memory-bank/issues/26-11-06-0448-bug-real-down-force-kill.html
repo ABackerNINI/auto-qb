@@ -122,7 +122,7 @@
             "ForEach-Object { Stop-Process -Id $_.Id -Force; $_.Id }"
 # 调用链: .commands/real/config.toml:30 [tasks."real.down"]
 #   run = ["uv run python tests-real/runner.py down &lt;args&gt;"]  → runner.py:114 cmd_down
-# 红线单点: AGENTS.md「🔴 进程安全:禁止一切taskkill」; 事故档案 pitfalls/ops/taskkill-image-name-ban.md</code></pre>
+# 红线单点: AGENTS.md「🔴 进程安全:禁止一切taskkill」; 事故档案 kb.pit show taskkill-image-name-ban</code></pre>
   </section>
 
   <section id="s3">

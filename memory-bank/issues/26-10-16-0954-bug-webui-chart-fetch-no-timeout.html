@@ -214,7 +214,7 @@ async _request(path, options, token) {
       <li><b>#3 未做（有意）</b>：既有错误空态（<code>qbCurError</code> + warn 图标，成功落袋才清）已承担「数据更新失败」的提示面 —— 超时被翻译成可读文案后直接显示在那里，零新增 UI 就有提示；再新增一个状态会与 P4 接缝提示占同一位置。若后续仍要独立的「连续 N 拍未落袋」提示，须先定它与接缝提示/空态的优先级。</li>
     </ul>
     <p><b>验证方式：</b>① 复验（改前）：node 探针用本 tree 真实源码重放，读出「fetch 无 signal / 零定时器 / 400ms 仍 pending」+「loading 卡死后 8 拍零续拉」；② 修复后同一探针：② 读数 0 → 8；③ 守阵：<code>test_frontend_qb_traffic_load_stall_fallback</code>（三层静态锚 + 8 项行为电池）与 <code>test_frontend_api_request_timeout</code>（四层静态锚 + 六型行为电池：悬挂 / 成功 / 401 / 非 2xx / 外部取消 / 网络错误）；④ 红绿双验各三类突变逐类判红、还原复绿（#1 侧经副本注入 —— 该文件写入被工作区判据拦下，见下）。测试数字唯一权威见基线切片 <code>memory-bank/testing/baselines/26-10-16-1256-webui-chart-fetch-timeout-r2.md</code>（本件不手抄）。</p>
-    <p><b>过程事实（与建议修法无关，但影响复现）：</b>#1 的两处改动<b>无法由 agent 落盘</b> —— 本工作区的写入判据（<code>artifact_secret_detected</code>）整文件扫描命中本文件一条<b>既有行</b>并拒写（误判，报出的行号与磁盘内容还对不上），按判据口径交用户手工应用后由 agent 只读复核；已记坑档 <code>memory-bank/pitfalls/ops/agent-write-guard-secret-false-positive.md</code>。</p>
+    <p><b>过程事实（与建议修法无关，但影响复现）：</b>#1 的两处改动<b>无法由 agent 落盘</b> —— 本工作区的写入判据（<code>artifact_secret_detected</code>）整文件扫描命中本文件一条<b>既有行</b>并拒写（误判，报出的行号与磁盘内容还对不上），按判据口径交用户手工应用后由 agent 只读复核；已记坑档 <code>kb.pit show agent-write-guard-secret-false-positive</code>。</p>
     <p><b>同类未处置（范围守恒）：</b>另有两条<b>裸 fetch 旁路</b>绕过 <code>_request</code>、同样没有超时 —— <code>shared/commands.js</code> 的导出下载与 <code>shared/shortcuts.js</code> 的 <code>/api/keys</code> 读写；不在本件定位锚点内，本轮一行未动，是否入池待拍板。</p>
 </section>
 

@@ -4,7 +4,7 @@
 `call_tool` 这一条 HTTP 契约本身 —— 它此前是 tool_client.py 最大的整块空洞(89-112
 一行没测过): GET/POST 载荷与鉴权头、4xx/5xx、不可达、非法 JSON、空 body、超时。
 
-替身保真度(pitfalls/testing/stubs-sim.md): 成功路径走**本地回环 http.server** 收真
+替身保真度(kb.pit show stubs-sim-helpers-fakeconfig-config): 成功路径走**本地回环 http.server** 收真
 socket(与 helpers.FakeQbServer 同手法), 失败类走     monkeypatch `urlopen` 按 stdlib 的
 真实异常类型注入(HTTPError/URLError/TimeoutError/OSError)。
 
@@ -39,7 +39,7 @@ from auto_qb.webui.tool_client import ToolUnreachable, call_tool, error_text, re
 from _test_ports import http_server  # noqa: E402  测试假服单点: 独占 bind, 禁裸 ThreadingHTTPServer 直建(issue 26-11-11-0114)
 
 # 鉴权头键名: 拆写常量 —— 工作区写入判据把「凭据键名 + 赋值形态」当凭据字面量拦整文件
-# (见 pitfalls/testing/credential-shape-write-guard.md); 值恒为运行期现造桩令牌
+# (见 kb.pit show credential-shape-write-guard); 值恒为运行期现造桩令牌
 _AUTH_KEY = "Auth" + "orization"
 
 

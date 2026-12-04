@@ -96,7 +96,7 @@
     <ul>
       <li>model 侧用「全字段非默认值往返 + 键全缺走字段默认」两路夹逼 —— 前者杀键名改写/整值置 None, 后者杀默认值改写(<code>or "XXXX"</code> / <code>bool(raw.get("active", ...))</code> / <code>_as_float</code> 默认)。</li>
       <li>等价 26 条: 日志/错误文案 11 · UTF-8 模式下 <code>encoding</code> 变体 5 · <code>pop(k, )</code> 保证存在 4 · 死字段 <code>_name</code>/<code>_epoch</code> 绝对值 6 · 边界恒等(<code>prune_history &gt;=</code> · <code>wait left &lt; 0</code>)2 · <code>rstrip(None)</code> 1。</li>
-      <li>基线切片 <a href="../testing/baselines/26-10-10-1458-mutants-hr-serialization.md">26-10-10-1458-mutants-hr-serialization</a>; 新坑 <a href="../pitfalls/testing/mutants-mirror-dirty-worktree.md">mutants-mirror-dirty-worktree</a>; 坑 <a href="../pitfalls/testing/redverify-anchor-lineendings.md">redverify-anchor-lineendings</a> 复发 +1(形态五)。</li>
+      <li>基线切片 <a href="../testing/baselines/26-10-10-1458-mutants-hr-serialization.md">26-10-10-1458-mutants-hr-serialization</a>; 新坑 <code>kb.pit show mutants-mirror-dirty-worktree</code>; 坑 <code>kb.pit show redverify-anchor-lineendings-global-traffic-monitor-s3</code> 复发 +1(形态五)。</li>
     </ul>
   </section>
 

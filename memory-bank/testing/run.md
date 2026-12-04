@@ -17,7 +17,7 @@ commands run test.one -- -k skip                          # 按关键词
 
 - **当前基线数字** → [baseline.md](baseline.md)(口径段; 看数字 `commands run kb.baseline`); **逐次增量流水** → `testing/baselines/` 切片。
 - `pyproject [tool.pytest.ini_options]`: `pythonpath = src`(env.sync 也会把项目 editable 装入 venv, 双保险), `testpaths = tests`, addopts 含覆盖率。
-- **覆盖率闸只归全量, 且分平台**: 阈值**不在 `pyproject [tool.pytest.ini_options]` addopts**, 而在 `tests/unit/conftest.py::pytest_configure` —— Windows 99.5 / 其它平台 99.0(`COVERAGE_FLOOR_WIN` / `COVERAGE_FLOOR_OTHER`; **阈值权威 = 该常量**, 本行仅速览)。它是对**全量收集面**设的门槛。`test.one`(单文件/筛选)已**内置 `--no-cov`** —— 部分运行收集面小, 覆盖率必然远低于门槛, 不关闸就会把「用例全绿」打成覆盖率 FAIL(假红); 裸跑 `uv run pytest tests/unit/x.py -q` 仍会撞这条(需手工 `--no-cov`)。判据与处置见 [../pitfalls/testing/single-file-coverage-gate.md](../pitfalls/testing/single-file-coverage-gate.md), 分平台阈值为何必需见 [../pitfalls/testing/coverage-floor-platform.md](../pitfalls/testing/coverage-floor-platform.md)。
+- **覆盖率闸只归全量, 且分平台**: 阈值**不在 `pyproject [tool.pytest.ini_options]` addopts**, 而在 `tests/unit/conftest.py::pytest_configure` —— Windows 99.5 / 其它平台 99.0(`COVERAGE_FLOOR_WIN` / `COVERAGE_FLOOR_OTHER`; **阈值权威 = 该常量**, 本行仅速览)。它是对**全量收集面**设的门槛。`test.one`(单文件/筛选)已**内置 `--no-cov`** —— 部分运行收集面小, 覆盖率必然远低于门槛, 不关闸就会把「用例全绿」打成覆盖率 FAIL(假红); 裸跑 `uv run pytest tests/unit/x.py -q` 仍会撞这条(需手工 `--no-cov`)。判据与处置见 `kb.pit show single-file-coverage-gate`, 分平台阈值为何必需见 `kb.pit show coverage-floor-platform`。
 
 ## ⚠️ `TMPDIR` 已内置在 task 里 —— 不要再手工加前缀
 
@@ -27,12 +27,12 @@ commands run test.one -- -k skip                          # 按关键词
 - **现在**: 前缀写在 `.commands/test/` 这个包里(`test.full` / `test.quick` / `test.one`),
   调用者**看不见也不用管** —— 这正是把命令收进包的价值: 不该靠每个人记得导出。
 - ⚠ 手工加 POSIX 前缀 `TMPDIR=… cmd` 在本 shell **不生效**(实测 rc=1), 别再这么写。
-- 完整判据与"治本解"见 [../pitfalls/testing/tmpdir.md](../pitfalls/testing/tmpdir.md)。
+- 完整判据与"治本解"见 `kb.pit show tmpdir`。
 
 ## 环境纪律
 
 - **并行是默认**(`pyproject [tool.pytest.ini_options]` 的 `addopts = -n 8`, 需 dev 依赖 `pytest-xdist`;
-  上调依据 / sidefx 台账回传 / 覆盖率 partial 与串行差 1 的样本与判据见 [../pitfalls/testing/parallel-run.md](../pitfalls/testing/parallel-run.md)):
+  上调依据 / sidefx 台账回传 / 覆盖率 partial 与串行差 1 的样本与判据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`):
   **单文件排查用 `-n 0`** —— 并行会慢在 worker 启动上。
   ⚠ 既有说法"`FakeQbServer` 绑固定端口所以不能并行"**事实有误**(它用 `("127.0.0.1", 0)`)。
 - 测试**基本全部使用 Fake, 不连真实 qBittorrent**(随时可全量运行)。唯一例外是
@@ -41,7 +41,7 @@ commands run test.one -- -k skip                          # 按关键词
   ⚠ **单次数字没有意义, 报耗时必须带区间** —— 逐次实测集只在 [baseline.md](baseline.md) 里枚举一处。
   ❗耗时曾由"每次文件操作的固定开销"支配(不是 Python / 覆盖率), **已由系统层排除项治好** ——
   若哪天又变慢, **先按操作类型逐项复测**, 并注意白名单**粒度**(只加项目子目录没用, 要按 Temp 目录加)。
-  成因定位三步与探针见 [../pitfalls/testing/perf-measurement.md](../pitfalls/testing/perf-measurement.md)。
+  成因定位三步与探针见 `kb.pit show perf-measurement-61d292d922`。
 - ⚠ **别用 `| tail -N` 接 pytest** —— 会缓冲到进程结束才出输出, 容易误判成卡死。
 - ⚠ **别用"全量总时"判断某处优化省了多少** —— 会被别处抵消(实测: 守卫收尾从 4.7~9.0s 掉到 1.04s,
   总时却没降, 因为同一次跑里另一处冒出 10s)。收益一律看 `--durations` 里**目标条目本身**或 A/B 两次跑。
@@ -85,7 +85,7 @@ commands run test.one -- -k skip                          # 按关键词
 - ⚠ **诊断口径**: 客户机视角 `connection refused` ≈ 引擎没监听外网卡(SYN 到了被 RST);
   timeout ≈ 防火墙丢弃。宿主机侧三件套(expose/portproxy/防火墙)按序核对。
 - ⚠ **客户机 pytest 的实例根不走 Z:\R 映射盘**(2026-11-28 实测撤回, 判据单点
-  [../pitfalls/testing/tmpdir.md](../pitfalls/testing/tmpdir.md)): 映射盘被 realpath 解析成 UNC ⇒
+  `kb.pit show tmpdir`): 映射盘被 realpath 解析成 UNC ⇒
   产品卷语义/搬迁闸门片假红 + junction 不可建, 已从候选撤回并留守卫(Z: 永不入列)——
   实例根回落本地 %TEMP% 即正确; 内存盘共享只喂纯写面(real.seed 大种子 / sim root /
   真机搬迁 junction 探针)。

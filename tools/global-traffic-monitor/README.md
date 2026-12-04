@@ -298,4 +298,4 @@ global-traffic-monitor uninstall-autostart                  # 卸载开机自启
 实施计划: [memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html](../../memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html)
 可行性报告: [memory-bank/reports/26-10-13-1034-report-global-traffic-source-lag.html](../../memory-bank/reports/26-10-13-1034-report-global-traffic-source-lag.html)
 正主注册与让位: [memory-bank/plans/26-10-20-1316-plan-gtm-primary-registration.html](../../memory-bank/plans/26-10-20-1316-plan-gtm-primary-registration.html)
-坑档(指针/锁锚用户级目录): [memory-bank/pitfalls/backend/traffic-source-discovery-pointer.md](../../memory-bank/pitfalls/backend/traffic-source-discovery-pointer.md)
+坑档(指针/锁锚用户级目录): `kb.pit show traffic-source-discovery-pointer`

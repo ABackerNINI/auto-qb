@@ -111,7 +111,7 @@
 
 <section id="s3">
   <h2><span class="no">§03</span>处置<span class="opt">（2026-11-16 已修）</span></h2>
-  <p>取证把「同症」拆成两根因, 同批处置(取证细节与守阵清单见 <code>pitfalls/web-ui/rowwin-stale-rowh-pad-jump.md</code>):</p>
+  <p>取证把「同症」拆成两根因, 同批处置(取证细节与守阵清单见 <code>kb.pit show rowwin-stale-rowh-pad-jump</code>):</p>
   <ul>
     <li><strong>根因一 · 陈旧存值</strong>: 新增 <code>_reprobeRenderedRowH(kind, sig)</code>, 在 <code>_rowWindow</code> 重建 <code>pre[]</code> 之前、所有早退之后调用 —— 此刻 render 尚未 patch, 旧窗口的行仍在 DOM, 量最后一发真值顶掉 <code>_rowHs</code> 陈旧存值, 同一拍前缀和即按真值累加。<strong>只刷已有键</strong>, 不动 <code>_rowH</code> / <code>_winMeasured</code> / <code>_rowHVer</code> / <code>_rowHSig</code> / 签名(不踩全表作废坑), 同拍 sig 去重, 抽屉行过 <code>checkVisibility({contentVisibilityAuto:true})</code> 守卫。</li>
     <li><strong>根因二 · 占位基准漂移</strong>(只修根因一时 flux T7/S-A 仍红 5px 的那一根): 全局均值从前每量到一行就微动 δ, 而 pad 区上百行未渲染行全按它估高 → 被连坐搬 δ×N(取证 106×0.036 = +3.8px)。改为只在「首访量齐那一拍」校准后<strong>冻结</strong>, 门恰两支: <code>!_winMeasured[kind]</code>(首校)与 <code>!(this._rowH[kind] &gt; 0)</code>(存值非正 = 还没校准, 兜住 v-show 收走时 gBR 全报 0 把均值校成 0 的情形), 新量行只把自己那一项换成真值。抽屉内容桥显式不冻结(<code>content-visibility:auto</code> 首拍是 intrinsic 28, 需逐拍收敛到 27)。<strong>已知边界(刻意不做)</strong>: 冻结后基准不随「行集变了 / 数据刷新了」重算 —— 曾试过按行集身份签名重校, 但 <code>_rowHAvgOf</code> 汇总 <code>_rowHs</code> 全部键(只在列/宽签名变时剪枝), 重算出的仍是被上一批 population 稀释的混合值 = 假重校; 真重校得按 kind 剔旧批键, 而这对 member 是灾难(成员列表逐组子集, 换组剔一次 = 每次展开都重新实测)。权衡取稳定: 估偏只影响「从未渲染过的行」的占位与滚动条长度, 而基准一动滚动中的内容就整段跳(本 issue 要修的正病)。</li>

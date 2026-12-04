@@ -418,7 +418,7 @@ class QbManager(
         """连接失败节流(issue A-07): 仅状态转换时记录一次失败, 断开期间静默不刷屏
 
         connect() 的两个 except 分支与 run() 主循环的 APIConnectionError 分支共用 ——
-        同一根因只说明白一次(pitfalls/ops/alert-levels.md 2.), 失败态下再失败静默。
+        同一根因只说明白一次(kb.pit show alert-levels 2.), 失败态下再失败静默。
         """
         if self._last_conn_ok is not False:
             logger.error(f"连接 qBittorrent 失败: {e}")
@@ -820,7 +820,7 @@ class QbManager(
         # qb 重连(原 L1 分支的最后一项): 段变由内核自判, 不经级别表
         if old.qbittorrent != config.qbittorrent:
             self.reconnect()
-        # 生命周期消息按 INFO 记(pitfalls/ops/alert-levels.md: 按配置做的动作不许用 WARNING,
+        # 生命周期消息按 INFO 记(kb.pit show alert-levels: 按配置做的动作不许用 WARNING,
         # 否则 notify 开启时每次保存配置都弹一条通知); "需重启进程"仍保留在消息文本里
         logger.info(
             f"配置热重载完成: 变更 {len(changes)} 项, 动作 {[f'{a.module}:{a.action}' for a in actions if a.action != 'none']}" +

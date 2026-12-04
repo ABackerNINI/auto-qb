@@ -1529,7 +1529,7 @@ def test_frontend_pinned_first_cell_selected_row_keeps_base():
     **报障与根因**: 选中的行里必显列(吸左首格)与其余列底色不同 —— 一条整列高的异色竖带。
     旧规则 `.group-row.selected { background: var(--sel-bg) }` 用**半透明 tint 替换**了行底(而不是叠在
     行底上), 于是行板实际露出的是页底 `--bg`; 而吸左首格的合成基色是 `--bg-row`(坑档
-    pitfalls/web-ui/frozen-column.md 2/6 的按面重锚口径) ⇒ 两侧承光底分家。真浏览器实测(1440×900,
+    kb.pit show frozen-column 2/6 的按面重锚口径) ⇒ 两侧承光底分家。真浏览器实测(1440×900,
     选中首行, 首格与相邻格同相对位置取像素): atlas Δ9/255、prism Δ5/255, 三主表 × 双皮肤全中;
     未选中行 Δ0。修复 = 行底不被状态替换: 同色 `linear-gradient(tint, tint)` 叠 `var(--bg-row)`,
     与首格镜像同一个合成表达式 ⇒ 逐字节相等(修后实测 atlas ≤1 取整、prism 0)。
@@ -1574,7 +1574,7 @@ def test_frontend_pinned_first_cell_expanded_row_keeps_base():
 
     `.group-row.expanded { background: var(--bg-sunken) }` 与选中态是同一类缺陷: 半透明下沉底**替换**
     了行底 ⇒ 行板承光层变成页底 `--bg`, 而吸左首格按 `var(--bg-row)` 合成(坑档
-    pitfalls/web-ui/frozen-column.md 10)。真浏览器逐像素(辅种页展开行, 首格与相邻格同相对位置):
+    kb.pit show frozen-column 10)。真浏览器逐像素(辅种页展开行, 首格与相邻格同相对位置):
     atlas Δ5/255、prism Δ2/255 —— 低于可辨阈(20), 上一轮按「范围守恒」未动, 本轮一并收(修后 Δ0)。
 
     钉三件事:

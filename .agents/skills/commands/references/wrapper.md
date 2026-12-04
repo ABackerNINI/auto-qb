@@ -21,7 +21,7 @@ not recognized」): 生成器判的是**当前进程的 PATH** 里有没有 `~/b
    否则照样判「跳过」。
 3. ❗**必须新开终端 / 重启 VS Code** 才 bare 可用 —— 已开着的终端拿的是旧环境块, 改环境变量不会回灌。
 
-可复制片段与更多判据: `memory-bank/pitfalls/ops/shell-env.md`「同类第二坑」。
+可复制片段与更多判据: `kb.pit show shell-env-wrapper-bin-bin-windows-path-2026-09-28`「同类第二坑」。
 
 ## 为什么需要它(2026-09-24 实测)
 

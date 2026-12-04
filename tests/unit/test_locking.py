@@ -143,7 +143,7 @@ def test_release_file_lock_none_and_failure_logger():
         def release(self):
             raise RuntimeError("句柄已坏")
 
-    # 采集走统一 helper(pitfalls/testing/log-capture.md): 手写局部捕获器必须给 logger
+    # 采集走统一 helper(kb.pit show log-capture): 手写局部捕获器必须给 logger
     # 显式 setLevel —— root 默认 WARNING 时 debug() 在 logger 层就被拦, 自建 handler 恒空,
     # 单跑/净树必挂, 全量只是靠邻居测试泄漏的 root level 才偶发绿(xdist 邻居不定 -> 间歇)。
     with capture_logs("auto_qb.test.locking") as cap:

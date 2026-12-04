@@ -178,7 +178,7 @@ const t = () =&gt; ctx.cfg.tree.config.example_rules;
     <p>方向: 先让这组电池"知道自己有没有跑"(活性), 再谈修断言。候选(未拍板):</p>
     <ol>
       <li><b>红验式参差断言</b>：条 1 改成"先断言输入是扁平列表 → 调归一 → 再断言变树形", 三步分开; 条 5 幂等改成取两次返回值做 <code>J(a) === J(b)</code> 深比较(而不是丢返回值恒 <code>true</code>), 并先用一个<b>非幂等专桩样本</b>证明它红。</li>
-      <li><b>电池结果代替置喙</b>：<code>_NODE_RULE_TREE_PROBE</code> 的 <code>ok/total</code> 在 Python 侧只有失败才打印; 加一条"故意注入一例必红期望, 整体必须红"的活性探针(同 <code>pitfalls/testing/guard-dead-branch.md</code> 手法), 防整组电池因某条语句早退/正常结束而全绿。</li>
+      <li><b>电池结果代替置喙</b>：<code>_NODE_RULE_TREE_PROBE</code> 的 <code>ok/total</code> 在 Python 侧只有失败才打印; 加一条"故意注入一例必红期望, 整体必须红"的活性探针(同 <code>kb.pit show guard-dead-branch-2026-10-12</code> 手法), 防整组电池因某条语句早退/正常结束而全绿。</li>
     </ol>
     <p class="hint">建议修法 <b>不改</b> 生产代码：<code>config_rules.js</code> / <code>config_editor.js</code> 产物在 issue 26-11-03-1120-test-webui-config-normalize-parity-gap 的对拍守卫(src/tests/<code>config_normalize_parity_support.py</code> / <code>test_webui_config_normalize_parity.py</code>)中已被独立对拍; 本条只涉及 DOM 电池自身的有效性和活性。</p>
     <!-- 成员: 归一语义已由新对拍守卫在跨语言层兜住; 本条是测试面守卫自身的活性债, 不与 26-11-03-1120 重复 -->
@@ -197,7 +197,7 @@ const t = () =&gt; ctx.cfg.tree.config.example_rules;
     <ol>
       <li><b>红验式参差断言</b>: 条 1 改三步分开 —— 先钉输入确为扁平列表(fixture 漂成树形则红) → 调归一 → 再钉变树形(归一没真执行则红)。</li>
       <li><b>条 5 幂等改快照深比较</b>: 归一无返回值, 改比整棵 <code>example_rules</code> 归一前后两次快照(<code>J()</code> 深比较); 另附<b>非幂等专桩</b>一条(同比较模式喂逐次追加的样本, 断言必抓出差异), 自证比较模式可红。</li>
-      <li><b>电池结果活性探针</b>(建议 2): <code>_NODE_RULE_TREE_PROBE</code> 支持第三参 <code>liveness</code> 追加一例必红期望; Python 侧二次运行, 断言注入的红真实出现在 <code>failed</code> 且 <code>total == 正常轮 + 1</code> —— 电池早退/结果未真实比对时注入红不出现, 守阵即红(坑档 <code>pitfalls/testing/guard-dead-branch.md</code> 手法)。</li>
+      <li><b>电池结果活性探针</b>(建议 2): <code>_NODE_RULE_TREE_PROBE</code> 支持第三参 <code>liveness</code> 追加一例必红期望; Python 侧二次运行, 断言注入的红真实出现在 <code>failed</code> 且 <code>total == 正常轮 + 1</code> —— 电池早退/结果未真实比对时注入红不出现, 守阵即红(坑档 <code>kb.pit show guard-dead-branch-2026-10-12</code> 手法)。</li>
     </ol>
     <p><b>验证方式与测试数字</b>（2026-11-04 实测）:</p>
     <ul>

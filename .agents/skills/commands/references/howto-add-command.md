@@ -63,7 +63,7 @@ add ... --write          # 核对落点与片段后才落盘; 落盘后自动 sh
 ② 收输出时**按字节收**, 再按 `UTF-8 → 本地码页 → replace` 兜底解 ——
 所以「Windows 上子进程按 cp936 输出中文」这类乱码不会再落到调用方眼里
 (2026-09-24 修: `kb.index` 曾把「已生成 16 个索引」打成 `������ 16 ������`;
-取证与判据见 [pitfalls/ops/console-encoding.md](../../../../memory-bank/pitfalls/ops/console-encoding.md))。
+取证与判据见 `kb.pit show console-encoding-python-utf-8-text-true-locale`)。
 
 ⚠ 因此**不要在包脚本里把 stdout 强制改成别的编码**, 也不要在 task 的 env 里塞 `PYTHONUTF8=1` ——
 后者会连子脚本 `open()` 的默认编码一起改, 比乱码更难查。

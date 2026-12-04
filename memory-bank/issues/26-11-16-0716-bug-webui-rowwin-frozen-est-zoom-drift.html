@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-11-16-0716">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="bug-webui-rowwin-frozen-est-zoom-drift">
-<meta name="doc-refs" content="memory-bank/pitfalls/web-ui/rowwin-stale-rowh-pad-jump.md">
+<meta name="doc-refs" content="kb.pit show rowwin-stale-rowh-pad-jump">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="行窗口化占位基准冻结后, 运行时 zoom 变化不再重校: 未量行估高按旧缩放偏大 ~11%">
@@ -160,7 +160,7 @@ columns_grid.js:433   const sig = `${this._winResize}|${winDefs.map((d) => this[
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
   <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
   <p>两条路, 都在<b>不删 <code>_rowHs</code>、不翻 <code>_winMeasured</code></b> 的前提下做(否则重踩
-  <code>pitfalls/web-ui/rowh-sig-and-transition-geometry.md</code> 的 3000 行全量重渲坑):</p>
+  <code>kb.pit show rowh-sig-and-transition-geometry-viewmode</code> 的 3000 行全量重渲坑):</p>
   <ul>
     <li><b>A · 缩放变化时原地按比例重标(推荐, 改动小)</b>: 记 <code>this._rowHZoom</code>(上次缩放), 在
     <code>_measureRowH</code> 开头比对当前 z; 变了就把 <code>_rowHs</code> 全部值与 <code>_rowH</code> 乘

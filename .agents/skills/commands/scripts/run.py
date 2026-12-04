@@ -12,7 +12,7 @@ EVIDENCE: 协议行收尾(语义单点在脚本), 失败时紧跟 [FAIL] 行转�
 show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请求, 省几行换两轮 token 永远亏。
 省 token 走**声明式静默**: 任务自己在包配置里标 silent_success —— 成功只出结论行, 失败照旧全文。
 编码口径(2026-09-30): 引擎**自身**的 stdout/stderr 在 main() 入口锁 UTF-8 —— 管道下不再按
-本地码页出中文(否则部分终端乱码, 详单在 pitfalls/ops/console-encoding.md)。
+本地码页出中文(否则部分终端乱码, 详单在 kb.pit show console-encoding-python-utf-8-text-true-locale)。
 """
 
 from __future__ import annotations
@@ -222,7 +222,7 @@ def _kill_tree(pid: int) -> None:
       会被留成**孤儿**: 继续 100% CPU 烧着、还占着管道读端, 父进程即便"超时返回"也可能卡在
       communicate 的 join 上(2026-10-08 实报: yapf 在沙箱里挂住, 闸门超时后 yapf 仍在跑且一直
       写磁盘)。与 my-commit-flow `_pipeline._kill_tree` 同款处置, 判据单点见
-      memory-bank/pitfalls/testing/sandbox-tool-cache.md。
+      kb.pit show sandbox-tool-cache-cpu。
     """
     try:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=15)
@@ -294,7 +294,7 @@ def _utf8_self_stdio(*streams: io.TextIOBase | None) -> None:
     CI 日志), 编码就回退本地码页 cp936 —— 实测 `show kb.active` 的 `何时用` 在管道下按
     GBK 出字节, 按 UTF-8 解的对端看到的就是乱码, 且退出码照旧 0; Windows Terminal /
     VS Code 这类真控制台终端正常 —— 这就是"部分终端"的分界线
-    (详单: pitfalls/ops/console-encoding.md)。
+    (详单: kb.pit show console-encoding-python-utf-8-text-true-locale)。
     errors=replace 与 `_decode` 同款: 编不出的字符降级显示, 不让打印本身抛
     UnicodeEncodeError 把整条命令打死。
     """
@@ -318,7 +318,7 @@ def _passthrough(out: str) -> None:
 
     有损摘要 + 「略过 N 行; show 拿命令直接跑」的提示会把调用方逼成 show → 裸跑两步返工:
     会话后期每步都是带全量历史的整轮请求, 省 3 行换两轮 token 永远亏(实测教训, 详见
-    pitfalls/kb/scripts.md)。空行不打印 —— 两格缩进会把空行打成尾随空白; 内容行一个不丢。
+    kb.pit show scripts-796c0a2245)。空行不打印 —— 两格缩进会把空行打成尾随空白; 内容行一个不丢。
     """
     for ln in out.splitlines():
         if ln.strip():

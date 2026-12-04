@@ -59,7 +59,7 @@ user-invocable: true
 11. 复跑要带「新守阵」时用 `--no-refresh` —— `mutants.run` 默认会 `git checkout -f` 把镜像刷成 develop, 未提交的测试改动会被冲掉; 补测后的复跑先把新测试 `cp` 进镜像 `tests/`, 再 `--no-refresh`。S4 要的是 develop 的全套件, 用默认(刷新)即可。
 12. 每轮实施完成后同步更新常驻锚 §07 覆盖进度总表 —— 跑完一轮(出基线切片)就改该包那一行(日期/变异数/杀死率/轮次/状态/切片链接), 新包先插行; 不更视为该轮未收尾。规程见下节「覆盖进度总表(收尾必更)」。
 13. 手上只有「变异形态」没有 id 时, 走形态级手搓复验, 别硬凑 `mutants.verify` —— 真洞 issue 常只写形态给不出 id, 而 `mutants.verify` 是按 id 工作的。做法见下节「形态级手搓复验(无 id 时的第二条路)」。
-14. 并行会话别共用同一份镜像仓 —— 容器是全宿主共享的, 同 target 的并行会话仍互冲: `mutants.run` 每次都 `rm -rf mutants`, 并行会话一开跑就把你正在跑的 `mutants/<pkg>/*.meta` 一起删掉。同目标并行用 `--mirror <容器内绝对路径>` 各占一份(`report`/`verify` 带同一个 `--mirror`), 并存时把 `--children` 降到 2(对方 3); 不同目标用按 `--target` 派生的默认仓即天然隔离。判别与处置见 [pitfalls/testing/mutants-shared-mirror.md](../../../memory-bank/pitfalls/testing/mutants-shared-mirror.md)。
+14. 并行会话别共用同一份镜像仓 —— 容器是全宿主共享的, 同 target 的并行会话仍互冲: `mutants.run` 每次都 `rm -rf mutants`, 并行会话一开跑就把你正在跑的 `mutants/<pkg>/*.meta` 一起删掉。同目标并行用 `--mirror <容器内绝对路径>` 各占一份(`report`/`verify` 带同一个 `--mirror`), 并存时把 `--children` 降到 2(对方 3); 不同目标用按 `--target` 派生的默认仓即天然隔离。判别与处置见 `kb.pit show mutants-shared-mirror`。
 15. 整包单轮可能 >60min, 且被截断后可续跑(`mutants.run` timeout 7200s) —— 撞超时不要从零重跑: mutmut 对未变函数保留既有 `exit_code`, 直接在容器里进镜像仓续跑会跳过已有结果、只补余量, 与整跑等价(配方见包 note)。注意续跑必须绕过 `mutants.run`(它每次都 `rm -rf mutants` 把续跑点删掉); 结果照旧落 `mutants/*.meta`, 之后 `mutants.report` 正常读。更稳的是先按模块切(见「派生计划」§5 停手点)。
 
 1-8 条全部由 `.commands/mutants/` 包的脚本内建(它们是「看着正常但不生效」的写法), 正常路径不需要手工拼; 逐条取证与 14 条坑的完整表在报告 §10。
@@ -103,7 +103,7 @@ user-invocable: true
 | 等价变异 | 变异后行为与原代码在所有输入上等价(如 `@dataclass(frozen=True)` → `False`、离散域上 `a <= b` 与 `a < b` 的某些形态) | 记一笔理由, 不追 |
 | 假存活 | 相关测试不在选择池里 —— 换宽池就死了 | 记一笔; 需要时加进池复跑 |
 
-存活数是「选择池」的函数 —— 实测同一 `utils.py` 只换池, 存活 97 → 70(−27%); 一个被判存活的变异, 拿全套件手工验证其实是被杀死的。这条不先立规矩就投产, 第一份存活清单会被当成缺口单, 人力全浪费在伪洞上。完整判据见坑档 [mutation-pool-artifact.md](../../../memory-bank/pitfalls/testing/mutation-pool-artifact.md)。
+存活数是「选择池」的函数 —— 实测同一 `utils.py` 只换池, 存活 97 → 70(−27%); 一个被判存活的变异, 拿全套件手工验证其实是被杀死的。这条不先立规矩就投产, 第一份存活清单会被当成缺口单, 人力全浪费在伪洞上。完整判据见坑档 `kb.pit show mutation-pool-artifact`。
 
 推论: 假存活率也是池宽的函数, 池宽时 `mutants.verify` 帮不上忙 —— 池宽到覆盖整包时, S4 抽验全是 SURVIVED、零假存活(池内测试碰过几乎所有函数, 没有「池外能杀」的候选可捞); 池窄时同一动作捞到大量假存活。池宽时别指望 `mutants.verify` 缩小候选(它只会把候选原样确认一遍), 工作量落在读 diff 判真洞 vs 等价(机器给不了); 池窄时它才是「捞假存活」的利器。判据是「池内测试有没有碰过这个函数」(实测见包内 why.md)。
 
@@ -128,7 +128,7 @@ user-invocable: true
 边界(别越界):
 
 - 手搓变异不是 mutmut 的编号, 不能拿它的条数报「存活数/杀死率」, 也不与复跑的新杀条目逐 id 对应 —— 量化仍然只认 `mutants.run` 同目标同池复跑。切片里要如实写「手搓 N 条用于形态复验与红验, 量化数字来自 mutmut 复跑」。
-- 锚点纪律(否则「看着在验、其实没验到」): 锚点 `count != 1` 必须报错停手(报 `ANCHOR-MISS` 而不是假绿); 字节层比对时锚点要 `.encode()`(拿 str 锚点比 bytes 行恒不相等); 单行锚点在同文件里出现在两个函数就带上相邻行; 缩进用 `" " * N` 拼, 不手抄。四种失配形态与处置见 [pitfalls/testing/redverify-anchor-lineendings.md](../../../memory-bank/pitfalls/testing/redverify-anchor-lineendings.md)。
+- 锚点纪律(否则「看着在验、其实没验到」): 锚点 `count != 1` 必须报错停手(报 `ANCHOR-MISS` 而不是假绿); 字节层比对时锚点要 `.encode()`(拿 str 锚点比 bytes 行恒不相等); 单行锚点在同文件里出现在两个函数就带上相邻行; 缩进用 `" " * N` 拼, 不手抄。四种失配形态与处置见 `kb.pit show redverify-anchor-lineendings-global-traffic-monitor-s3`。
 
 ## 记录口径 (每轮一条基线切片)
 
@@ -175,10 +175,10 @@ user-invocable: true
 ## 坑
 
 - 全部 14 条实测坑与处置在报告 §10(镜像/池/隔离/配置键名/`mutants/` 补料 227MB/WSL 无 `python`/8 核 …)。
-- 方法论坑(窄池假存活)单点在 [pitfalls/testing/mutation-pool-artifact.md](../../../memory-bank/pitfalls/testing/mutation-pool-artifact.md)。
-- 静态守阵盲区(变异测试补不了文本层守阵的缺陷, 两者各管一层)在 [pitfalls/testing/static-guard-mutation.md](../../../memory-bank/pitfalls/testing/static-guard-mutation.md)。
+- 方法论坑(窄池假存活)单点在 `kb.pit show mutation-pool-artifact`。
+- 静态守阵盲区(变异测试补不了文本层守阵的缺陷, 两者各管一层)在 `kb.pit show static-guard-mutation`。
 - 结果怎么读/状态存在哪(`mutmut results` 只有 id; 状态在 `mutants/<路径>.meta`, `mutmut-cache.db` 是 0 字节的幌子)在包内 [references/why.md](../../../.commands/mutants/references/why.md) —— 排障时才读。
-- 手搓复验脚本的锚点失配 —— 共同后果是变异压根没生效却被判「存活」, 与「守阵真的挡不住」在输出上无法区分; 唯一兜底是「`count != 1` 就报 `ANCHOR-MISS` 停手」。见 [pitfalls/testing/redverify-anchor-lineendings.md](../../../memory-bank/pitfalls/testing/redverify-anchor-lineendings.md)。
-- 壳层 `$PWD`/`$()` 失真 —— 容器形态不适用(`mutants.*` 全走 `docker exec`, 无该坑); 历史留痕(WSL 形态)见 [pitfalls/testing/mutants-wsl-shell.md](../../../memory-bank/pitfalls/testing/mutants-wsl-shell.md)。
-- 并行共用镜像会被对方冲毁 —— 不同 target 用默认镜像仓即天然隔离; 判别与处置见 [pitfalls/testing/mutants-shared-mirror.md](../../../memory-bank/pitfalls/testing/mutants-shared-mirror.md)(硬约束 14)。
+- 手搓复验脚本的锚点失配 —— 共同后果是变异压根没生效却被判「存活」, 与「守阵真的挡不住」在输出上无法区分; 唯一兜底是「`count != 1` 就报 `ANCHOR-MISS` 停手」。见 `kb.pit show redverify-anchor-lineendings-global-traffic-monitor-s3`。
+- 壳层 `$PWD`/`$()` 失真 —— 容器形态不适用(`mutants.*` 全走 `docker exec`, 无该坑); 历史留痕(WSL 形态)见 `kb.pit show mutants-wsl-shell`。
+- 并行共用镜像会被对方冲毁 —— 不同 target 用默认镜像仓即天然隔离; 判别与处置见 `kb.pit show mutants-shared-mirror`(硬约束 14)。
 - S4 手工通道别直 apply 伪 hunk —— dump 的 `@@` 行号会漂移, 直接拿伪 hunk 打 patch 可能空读却 rc=0 假成功; 做法=定位唯一匹配行后整文件 post-image cp, 以 post-image 复跑为准。见包内 references/why.md 的「S4 手工通道」。

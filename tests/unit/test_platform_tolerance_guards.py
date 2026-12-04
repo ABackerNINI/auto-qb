@@ -14,7 +14,7 @@ memory-bank/testing/file-conventions.md「跨平台断言规范」节。本文�
   ``windows-latest`` 是 cp1252 / 中文开发机是 cp936 —— 让 locale 猜会把 ``UnicodeDecodeError``
   抛在 ``subprocess._readerthread`` 后台线程里(表现为 ``proc.stdout is None``, 或 stderr 读线程
   退出后子进程卡在写管道上直到超时)。2026-11-06 CI 一次红了 6 条 node 探针, 12 处调用漏声明。
-  口径单点见 pitfalls/ops/console-encoding.md 与 pitfalls/testing/ci-only-guard.md。
+  口径单点见 kb.pit show console-encoding-python-utf-8-text-true-locale 与 kb.pit show ci-only-guard-nt-posix。
   守阵**同时校验值**: 只查"声明在不在"会把 ``errors="strict"``(正是超时根因)放过去。
 
 检出能力由合成源红验内建(同 test_flaky_timing_guards 的自证结构): 每个判定都有

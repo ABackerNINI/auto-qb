@@ -18,7 +18,7 @@
  *   · 行高/列头高 = var(--tbl-row-minh / --tbl-head-minh) —— 密度令牌, 变体只声明值
  *     (06: 30/38 · 07: -/35 · 09: -/30 · 11: 28/27), 未声明的面 min-height:0 不生效;
  *   · 吸顶个性(07/09/11 的 position:sticky/top:-14px 补偿)仍是变体声明 —— 那是各面
- *     滚动上下文的个性, 不是背景族(机理见 pitfalls/web-ui/sticky-scrollpad-inset.md)。
+ *     滚动上下文的个性, 不是背景族(机理见 kb.pit show sticky-scrollpad-inset)。
  *
  * 级联序: 本文件在三皮肤 dialogs.css 之后加载; 变体注入 CSS 在运行时更晚 ——
  * 变体(0,3,0) > 本文件(0,3,0) > 皮肤(0,1,0/0,2,0), 变体个性(状态行底色等)
@@ -74,7 +74,7 @@
  *   · 族面 06/07/09/11: 与行板同 Token(--tbl-face-bg); 悬停同 --bg-hover;
  *     err(06)/bad(07/09) 行底 --error-soft、is-chk(11) 行底 --sel-bg 都是**半透明**
  *     替换(不是层叠), 行的承光底是抽屉卡底 --bg-card ⇒ 首格用「同色 linear-gradient
- *     叠不透明 --bg-card」合成(同主列表 selected 态法, 见 pitfalls/web-ui/frozen-column.md 2);
+ *     叠不透明 --bg-card」合成(同主列表 selected 态法, 见 kb.pit show frozen-column 2);
  *     empty-row(11 空行)随行透明。
  *   · 04 卡片 / 05 健康分组: 首格不是「列」而是内容根(卡头 .dt04-head / .dt05-rowin),
  *     且两面都不横向滚动(04 group-table overflow:visible; 05 内容根即整行)——

@@ -164,7 +164,7 @@ Command failed with exit code 1
     <code>import { baseUrl }</code>，5 处 <code>${BASE_URL}/...</code> 改为 <code>${baseUrl()}/...</code>；
     新增守阵 <a href="../../tests/test_port_zero_guards.py">test_e2e_modules_use_lazy_base_url</a>
     （扫 <code>e2e/</code> 全部 <code>.mjs</code> 断言 <code>BASE_URL</code> 零命中，补住原守阵只查定义侧的缺口）；
-    坑档见 <a href="../pitfalls/testing/smoke.md">smoke.md「新增 spec 从 harness import BASE_URL」条</a>。
+    坑档见 <code>kb.pit show smoke-spec-harness-import-base-url-syntaxerror-spec</code>。
     未采用次选（harness 保留兼容导出），避免长期保留两套端口 API。</p>
   </section>
 

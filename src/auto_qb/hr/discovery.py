@@ -114,7 +114,7 @@ def _read_registry_text(path: str) -> str:
     """读注册表**原文**: 打开被瞬时拒绝时退避重试, 重试耗尽才把原异常抛给调用方
 
     !为什么单独一层: Windows 的替换事务窗口内, 读者的 `open()` 会被瞬时拒绝(`WinError 5/32`),
-    而 `open()` 失败既不是「内容损坏」也不是「空表」—— 坑档 `pitfalls/backend/platform-fs.md`
+    而 `open()` 失败既不是「内容损坏」也不是「空表」—— 坑档 `kb.pit show platform-fs-windows-httpserver-allow-reuse-address-1`
     的处置是**读侧也要重试**, 「看不到内容 ≠ 看到半截内容」。缺文件(`FileNotFoundError`)不重试:
     它是有明确语义的稳定状态。POSIX 上不会触发。
     """

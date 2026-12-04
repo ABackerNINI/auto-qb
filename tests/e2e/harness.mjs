@@ -24,7 +24,7 @@
  *
  * 不复用外部服务 / 不提供固定口覆盖: `reuseExistingServer=false` 保留作纵深防御;
  * 旧 `E2E_PORT` 覆盖已取消, 环境中若残留该变量直接报错(多 clone 下固定口必然互相抢,
- * 撞上残留桩还会验错对象 —— 见 memory-bank/pitfalls/testing/smoke.md 的假信心事故)。
+ * 撞上残留桩还会验错对象 —— 见 kb.pit show smoke-playwright-node-modules-node-path 的假信心事故)。
  */
 const LEGACY_PORT_ENV = 'E2E_PORT' in process.env;
 if (LEGACY_PORT_ENV) {
@@ -121,7 +121,7 @@ export const SKINS_ALL = ['prism', 'atlas', 'console', 'flux'];
  * (裸 `python` 会缺 qbittorrentapi, 别改成系统 python)。
  * 非默认参数才传: 命令首行即"本轮是什么模式"的可见证据(E2E_CMD_RESULT=error ⇒ 带 `--cmd-result error`)。
  *
- * WARN 收尾依赖(踩过, 见 memory-bank/pitfalls/testing/playwright-teardown.md):
+ * WARN 收尾依赖(踩过, 见 kb.pit show playwright-teardown-dev-e2e-err-module-not-found-playwright-test):
  * Playwright 停 webServer 时等的是子进程的 `'close'` 事件, 而 Node 的 `'close'` 要求**所有
  * stdio 管道都关闭**。Windows 上它用 `spawnSync('taskkill ...')`(带管道 stdio) —— 本机 node 的
  * `spawnSync` 遇管道 stdio 必 EBUSY, 失败被静默吞掉 => 桩服务没死 => 命令永不退出、桩端口残留。

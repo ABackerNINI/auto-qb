@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>坑档迁移与引用改写报告</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="pitfall-structure">
+<meta name="doc-status" content="In Progress">
+<meta name="doc-added" content="26-12-04-2049">
+<meta name="doc-updated" content="26-12-04-2049">
+<style>
+:root { color-scheme: dark; --bg:#10151a; --ink:#e4eaef; --dim:#a2b0bd; --hair:#26313a; --accent:#8fd0e0; }
+body { background:var(--bg); color:var(--ink); font-family:"Segoe UI","Microsoft YaHei",sans-serif; line-height:1.65; }
+.sheet { max-width:1100px; margin:0 auto; padding:40px 32px 72px; }
+h1 { font-size:30px; } h2 { font-size:20px; margin-top:38px; border-top:1px solid var(--hair); padding-top:14px; }
+table { border-collapse:collapse; width:100%; font-size:13px; } th,td { border-bottom:1px solid var(--hair); padding:6px 9px; text-align:left; }
+code { color:var(--accent); } .meta { color:var(--dim); font-size:12px; }
+</style>
+</head>
+<body><div class="sheet">
+<div class="kicker">REPORT · memory-bank · doc-topic: pitfall-structure</div>
+<h1>坑档迁移与引用改写报告</h1>
+<p class="meta"><b>doc-added</b> 26-12-04-2049 · <b>doc-updated</b> 26-12-04-2049 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML (dark)</p>
+<h2>一、三类清单实测</h2>
+<table>
+<tr><th>清单</th><th>实测</th><th>说明</th></tr>
+<tr><td>md 删除</td><td>516</td><td>415 主档 + 34 索引 + 8 about + 59 附件; git rm 保可恢复</td></tr>
+<tr><td>可改面引用改写</td><td>490 refs / 280 files</td><td>旧路径改为 kb.pit show &lt;id&gt;; doc 字段改指 YAML</td></tr>
+<tr><td>附件指针审计</td><td>164</td><td>path/line/pointer/entry_id/disposition/reason 六列 JSONL</td></tr>
+<tr><td>无法映射保守保留</td><td>49</td><td>_index/_about/合成样本, 逐条登记, 不猜 id; 逐条明细见 <code>memory-bank/reports/data-pitfall-unresolved-refs.jsonl</code> (path/line/pointer/entry_id/reason 五列)</td></tr>
+</table>
+<h2>二、冻结层残留(不改)</h2>
+<table><tr><th>目录</th><th>残留 refs</th><th>处置</th></tr><tr><td>memory-bank/active-context</td><td>4</td><td>冻结: 不修改, 残留如实登记</td></tr><tr><td>memory-bank/architecture</td><td>2</td><td>冻结: 不修改, 残留如实登记</td></tr><tr><td>memory-bank/conventions</td><td>13</td><td>冻结: 不修改, 残留如实登记</td></tr><tr><td>memory-bank/plans</td><td>275</td><td>冻结: 不修改, 残留如实登记</td></tr><tr><td>memory-bank/reports</td><td>69</td><td>冻结: 不修改, 残留如实登记</td></tr><tr><td>memory-bank/tasks</td><td>656</td><td>冻结: 不修改, 残留如实登记</td></tr><tr><td>memory-bank/testing</td><td>562</td><td>冻结: 不修改, 残留如实登记</td></tr></table>
+<p>冻结层一行未改: tasks / plans / reports / active-context / testing/baselines / testing/real-baselines 与全部已有档案正文。
+目录级提及 46 处逐区域记于脚本 plan 输出, 不构成 md 路径引用。</p>
+<h2>三、slug 到 id 映射</h2>
+<p>用 pitfall_import.parse_markdown 对 415 主档复算: 298 文件 id 等于文件 slug, 117 文件为多条,
+id 形如 &lt;slug&gt;-&lt;标题slug&gt;, 共 846 条。引用带标题提示时按 title 命中具体条目;
+无提示时取导入顺序首条作文件代表 id, 全部 id 可在 _data 解析, 无悬空 id。</p>
+<h2>四、三条超长 fix 压缩</h2>
+<table><tr><th>id</th><th>前</th><th>后</th><th>处置</th></tr><tr><td>header-cell-gutter</td><td>2206</td><td>773</td><td>删段入 notes, fix &lt;= 1800</td></tr><tr><td>hscroll-indicator-ba3d4f9ed2</td><td>4476</td><td>1289</td><td>删段入 notes, fix &lt;= 1800</td></tr><tr><td>rowwin-stale-rowh-pad-jump</td><td>2971</td><td>1262</td><td>删段入 notes, fix &lt;= 1800</td></tr></table>
+<p>ruamel round-trip 保注释; 被删的历史实测数字、禁用项与守阵落点搬进 notes, 不丢信息。</p>
+<h2>五、附件指针 disposition</h2>
+<p>删 153 / 压 11 / 保留 0。
+纯指针随 md 删除; 正文里的附件说明随删除收敛, 可执行口径已进结构化条目。</p>
+<h2>六、审计口径</h2>
+<p>新造审计报告与本 JSONL 自身是证据面, 不计入“可改面旧路径 = 0”的机械断言;
+每条指针均有 disposition 与 reason, 未标记数为 0。全程未 commit, 未跑 test.full, 未改冻结层已有档案正文。</p>
+</div></body></html>

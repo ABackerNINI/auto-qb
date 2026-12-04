@@ -191,12 +191,12 @@
       <li>2026-10-22 04:35 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
       <li>2026-10-22 04:50 — 根因已由本机浏览器级复现确认（组件树遍历 + 三层 provide 探针，见 §02/§05）；修复（<code>ctl_bits.js</code> aq-fold 补 ce 透传）已落在<strong>本地工作树、未提交</strong>，前后对照验证通过。状态保持 <strong>Open</strong> 直至修复进入仓库历史——按 create-issue 规约，未提交不算 Done</li>
       <li>2026-10-22 05:05 — e2e 回归守阵落地（用户批准三项后续动作之一）：新建 <code>e2e/traffic-source-switch.spec.mjs</code>（读路径 / 写路径 / 规则卡第二现场，双皮肤 6 例）。<strong>摘掉修复后 6 例全红、修复后 6 例全过</strong> —— 双向验证说明判据真的 discriminate（既有 views.spec「三区同屏」那条只断言 schema 缺省 true，与断裂回落值同形，恒真）。守阵详情见 §06。状态保持 <strong>Open</strong>（修复仍未提交）</li>
-      <li>2026-10-22 12:20 — 修复随提交入库（用户授权「提交」= commit+push；档案 <code>tasks/26-10-22-1223-webui-aq-fold-ce-inject-break.md</code>），状态置 <strong>Done</strong>。收尾回写齐：坑档 <code>pitfalls/web-ui/mixin-ce-inject-break.md</code>（触发/判别/处置/守阵/复发五段）、基线切片 <code>26-10-22-1217</code>（test.full 实测誊写）、本档案；<code>e2e:fast</code> 全量 214 passed。修复方式与建议一致（单点透传，未走全局兜底备选）</li>
+      <li>2026-10-22 12:20 — 修复随提交入库（用户授权「提交」= commit+push；档案 <code>tasks/26-10-22-1223-webui-aq-fold-ce-inject-break.md</code>），状态置 <strong>Done</strong>。收尾回写齐：坑档 <code>kb.pit show mixin-ce-inject-break</code>（触发/判别/处置/守阵/复发五段）、基线切片 <code>26-10-22-1217</code>（test.full 实测誊写）、本档案；<code>e2e:fast</code> 全量 214 passed。修复方式与建议一致（单点透传，未走全局兜底备选）</li>
     </ul>
     <h3>复验</h3>
     <p>2026-10-22 04:00~04:30 本机复现（真实 WEBUI + Playwright + 生产形状配置 v5/provider=global_traffic_monitor/enabled=false）：修复前开关 <code>checked=true</code> 文字「启用」、拨动无脏标记、保存钮不出现；修复后开关 <code>checked=false</code> 文字「关闭」、点击后出现「有改动还没保存」与「保存并应用」。全量测试 <code>commands run test.full</code>：<strong>3990 passed / 10 skipped，TOTAL 99%</strong>。</p>
     <h3>修复后补充</h3>
-    <p>实际修法与建议修法一致（单点透传，未走全局兜底备选）。改动仅 <code>src/auto_qb/webui/static/shared/ctl_bits.js</code> 一个文件；5 处 <code>&lt;aq-fold&gt;</code> 使用点（流量卡三区 / xtpl group 段 / 规则 meta 段）全部位于 ce 提供者（根 / aq-traffic-card / hub-field）下游，无孤儿风险。e2e 回归守阵已落地（见 §06 / §07 05:05 行）。收尾回写已完成：坑档 <code>pitfalls/web-ui/mixin-ce-inject-break.md</code>、基线切片 <code>26-10-22-1217</code>、档案 <code>tasks/26-10-22-1223-webui-aq-fold-ce-inject-break.md</code>；修复已于 2026-10-22 12:20 随提交入库（commit+push）。</p>
+    <p>实际修法与建议修法一致（单点透传，未走全局兜底备选）。改动仅 <code>src/auto_qb/webui/static/shared/ctl_bits.js</code> 一个文件；5 处 <code>&lt;aq-fold&gt;</code> 使用点（流量卡三区 / xtpl group 段 / 规则 meta 段）全部位于 ce 提供者（根 / aq-traffic-card / hub-field）下游，无孤儿风险。e2e 回归守阵已落地（见 §06 / §07 05:05 行）。收尾回写已完成：坑档 <code>kb.pit show mixin-ce-inject-break</code>、基线切片 <code>26-10-22-1217</code>、档案 <code>tasks/26-10-22-1223-webui-aq-fold-ce-inject-break.md</code>；修复已于 2026-10-22 12:20 随提交入库（commit+push）。</p>
   </section>
 
   <footer>

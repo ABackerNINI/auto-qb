@@ -266,7 +266,7 @@ class AppProc:
         外部 terminate, 同属非优雅路径。
         孤儿机制已证伪: uv venv trampoline 下 stub 死连带真解释器终止(job-object),
         无孤儿持锁(片B 26-11-18-0425 §03.2-1 + RM04-22 两遍, 见
-        pitfalls/testing/bg-process-cleanup.md); /T 保留无害。
+        kb.pit show bg-process-cleanup-taskstop); /T 保留无害。
         """
         if not self.alive():
             return

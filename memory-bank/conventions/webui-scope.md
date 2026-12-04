@@ -67,7 +67,7 @@
 
 ## 6. 相关坑档与引用
 
-- `pitfalls/web-ui/ctx-menu-branch-parity.md` —— 给菜单一支加动作项漏了另一支(项集静默分叉)。四支动作族奇偶由本口径的守阵钉住。
-- `pitfalls/web-ui/overlays.md` —— 「点了没反应」的固定排查顺序(含多选与命令回执)。
-- `pitfalls/web-ui/kbd-row-kind-dispatch.md` / `kbd-range-view-scope.md` —— 键盘分派与范围选中在跨视图时静默落空。
-- `pitfalls/web-ui/reannounce-inactive-gate.md` —— 上游同域改动(非活跃种子禁汇报): 闸门「允不允许」与计划「发给谁」的分工, 是 C4 出口自检的先例。
+- `kb.pit show ctx-menu-branch-parity-23520b73b1` —— 给菜单一支加动作项漏了另一支(项集静默分叉)。四支动作族奇偶由本口径的守阵钉住。
+- `kb.pit show overlays-3b4cd402ee` —— 「点了没反应」的固定排查顺序(含多选与命令回执)。
+- `kb.pit show kbd-row-kind-dispatch` / `kbd-range-view-scope.md` —— 键盘分派与范围选中在跨视图时静默落空。
+- `kb.pit show reannounce-inactive-gate-2026-10-10` —— 上游同域改动(非活跃种子禁汇报): 闸门「允不允许」与计划「发给谁」的分工, 是 C4 出口自检的先例。

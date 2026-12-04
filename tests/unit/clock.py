@@ -38,7 +38,7 @@ __all__ = ["DEFAULT_CLOCK_START", "FakeClock", "fake_clock", "wait_until"]
 
 #: 假钟默认起点: 一个远离零点/遥远离今的整值 epoch —— 天数/月份/分钟戳都确定,
 #: 且 Windows 上 datetime.timestamp() 安全(负 epoch/1970 附近有 OSError 坑,
-#: 见 pitfalls/testing/win-fake-clock-timestamp-oserror.md)。
+#: 见 kb.pit show win-fake-clock-timestamp-oserror)。
 DEFAULT_CLOCK_START = 1_700_000_000.0
 
 

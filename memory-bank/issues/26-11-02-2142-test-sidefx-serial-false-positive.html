@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-02-2142">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="sidefx-temp-roots-order">
-<meta name="doc-refs" content="memory-bank/tasks/26-09-18-1748-test-sidefx-guard.md, memory-bank/pitfalls/testing/sidefx-import-time-temp-roots.md, memory-bank/testing/baselines/26-11-02-2223-sidefx-serial-false-positive.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-09-18-1748-test-sidefx-guard.md, kb.pit show sidefx-import-time-temp-roots, memory-bank/testing/baselines/26-11-02-2223-sidefx-serial-false-positive.md">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="sidefx 会话守卫在串行单跑时误报越界(TEMP_ROOTS 导入时固化)">
@@ -226,7 +226,7 @@ FAILED tests/test_sidefx.py::test_sidefx_report_shape                     (越�
       <li><code>tests/test_sidefx.py</code>: 新增回归测试 <code>test_sidefx_temp_roots_follow_tmpdir_switch</code>
         （先构造与当前签名一致的陈旧快照，断言不含 <code>tmp_path</code>；再切 <code>TMPDIR</code> 并清
         <code>tempfile.tempdir</code>，断言必须按当前根重算为真）；头部「## 测试计划」同步追加条目</li>
-      <li>知识库回写: 新坑 <code>pitfalls/testing/sidefx-import-time-temp-roots.md</code>；
+      <li>知识库回写: 新坑 <code>kb.pit show sidefx-import-time-temp-roots</code>；
         <code>testing/file-conventions.md</code> sidefx 段补「临时根按调用时重算」事实；基线切片见 <code>commands run kb.baseline</code></li>
     </ul>
     <p><strong>验证</strong>: 修复前 <code>commands run test.one -- tests/test_sidefx.py</code>（串行 <code>-n 0</code>）

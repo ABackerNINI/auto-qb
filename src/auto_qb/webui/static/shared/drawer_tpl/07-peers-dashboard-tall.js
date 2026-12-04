@@ -134,7 +134,7 @@
     ".drawer .dt07-list .group-row.hand { opacity:.55; }",
     /* 吸顶补偿: .drawer-body(滚动容器)的 padding 会内缩 sticky 视矩形 —— top:0 实际停在
      * padding-top(14px)之下, 中途滚动时行文字从那条缝里漏出来; 与 dt11 同族(机理/判据单点
-     * 见 pitfalls/web-ui/sticky-scrollpad-inset.md), -14px 抵消后表头贴到可见上缘。
+     * 见 kb.pit show sticky-scrollpad-inset), -14px 抵消后表头贴到可见上缘。
      * (引擎表头 .group-head 在抽屉内被皮肤置 static —— 变体在此恢复吸顶个性;
      *  底色/边框归 shared/dt_table.css --bg 族, 不在此声明 —— W6 症状1 单点。) */
     ".drawer .dt07-list .group-head { position:sticky; top:-14px; z-index:1; }",

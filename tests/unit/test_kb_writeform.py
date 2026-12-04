@@ -1,6 +1,6 @@
 """Memory Bank 写盘形态守卫 (issue 26-10-31-2226-feat-repo-writeform-guard)。
 
-守什么: 工具 shell 写 md 的多类**静默形态事故**(判据单点 pitfalls/git/editing-traps.md,
+守什么: 工具 shell 写 md 的多类**静默形态事故**(判据单点 kb.pit show editing-traps-2026-10-02-lf,
 此前只有人读过文档才知道判别法) —— 全部按字节检测, 闸门当场红:
 
 1. **裸 CR**(\\r 后面不是 \\n): Python 文本模式双重转换(`\\r\\r\\n`)/编辑器残留控制字符,
@@ -34,11 +34,10 @@ MB = ROOT / "memory-bank"
 CHAR_PER_LINE_MIN_LINES = 300
 CHAR_PER_LINE_MAX_BYTES_PER_LINE = 8
 
-# 存量冻结: {仓库根相对路径: 原因} —— 已知坏形态暂不修, 只拦新增 (check_wording 冻结同款纪律)
-FROZEN_WAIVERS: dict[str, str] = {
-    "memory-bank/pitfalls/web-ui/attachments/drawer-switch-flicker-2026-10-04-07-recurrences.md":
-        "Edit 工具逐字符一行实证件 (18,579B/4,935 行, bytes-per-line=3.8); 行结构无法无损复原, 留作守卫活体样本",
-}
+# 存量冻结: {仓库根相对路径: 原因} —— 已知坏形态暂不修, 只拦新增 (check_wording 冻结同款纪律)。
+# 2026-12-04 坑档结构化把 pitfalls/**/*.md 全量删除, 原逐字符一行实证件随树消失, 豁免条目同步清空;
+# 空表保留以为后续存量坏形态登记入口, 不再挂死链。
+FROZEN_WAIVERS: dict[str, str] = {}
 
 
 def _md_files() -> list[Path]:

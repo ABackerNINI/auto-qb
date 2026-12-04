@@ -121,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # ! newline="\n" 必须显式给: write_text 的 newline 默认 None ⇒ 按 os.linesep 翻换行, Windows 上把
-    #   `\n` 写成 CRLF —— 生成物落进仓库就是一批"纯行尾噪音"的 modified(坑档 pitfalls/git/editing-traps.md)。
+    #   `\n` 写成 CRLF —— 生成物落进仓库就是一批"纯行尾噪音"的 modified(坑档 kb.pit show editing-traps-2026-10-02-lf)。
     #   本脚本的立身前提是"生成器是纯函数、不读环境", 落盘这一下读 os.linesep 就把前提破坏了。
     for path, want in outputs.items():
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -5,7 +5,7 @@
 逐种子结果与版本信息经 truth 字段带出(与跳检/迁移预检同族: drain 不用裸 ok 覆盖)。
 
 目标预检验读实时配置(ctx.manager.config 引用现取, 热重载后立即生效, 不按值持有旧
-Config —— pitfalls/backend/hot-reload-held-config.md); 判据与命令层
+Config —— kb.pit show hot-reload-held-config); 判据与命令层
 commands._resolve_transfer_target 同字段单点(name 存在性 / enabled 开关都取自
 web.transfer.targets[] 条目), 两处各薄查一遍: 路由层即时 400(前端免轮询), 命令层
 兜底「投递-执行之间目标被删/停用」的热重载窗口(写 error 回执, 绝不带残缺目标执行)。

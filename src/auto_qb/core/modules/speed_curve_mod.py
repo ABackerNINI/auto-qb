@@ -20,7 +20,7 @@ dat(工具来源是运行期事实, 不在配置里), 按每条 period 曲线聚
   (每轮重读当前值, 手动取消后自动恢复接管)
 - 手动保护的**日志节流**: 手动值是持续状态(用户不改就一直命中), 故进入该状态(或手动值变了)
   记一条 INFO, 之后同一状态每 `_MANUAL_REMIND_GAP` 才再提醒一次, 被去重的轮次降 DEBUG ——
-  逐轮 INFO 会刷屏(判据见 pitfalls/ops/alert-levels.md 2.4.); 可见性另由 Web UI 的
+  逐轮 INFO 会刷屏(判据见 kb.pit show alert-levels 2.4.); 可见性另由 Web UI 的
   `reasons`(code=manual)承载, 不依赖这行日志
 - 来源路径取不到(dat_path 空串契约) -> 本轮不动限速, limit 段落 stale + source_missing,
   文案走 unavailable_reason(26-11-19-0052): **不读盘**, WARNING 一次性(之后 DEBUG);
@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 _CN_DIGITS = "零一二三四五六七八九"
 
 #: 手动保护命中的**周期提醒**间隔(秒): 同一状态在此期间只说明白一次, 其余轮次降 DEBUG。
-#: 固定常量而非配置键 —— 这是日志节流, 不是行为开关(判据见 pitfalls/ops/alert-levels.md 4.)。
+#: 固定常量而非配置键 —— 这是日志节流, 不是行为开关(判据见 kb.pit show alert-levels 4.)。
 _MANUAL_REMIND_GAP = 3600.0
 
 #: speed_limit_curve 日键的保留天数(issue A-03: 每天新增一日键、从不清 -> state 缓慢无界增长):
@@ -290,7 +290,7 @@ class SpeedCurveModule(BaseModule):
         """手动保护命中时的日志(状态变化 / 周期提醒, 其余轮次降 DEBUG)
 
         手动值是**持续状态** —— 用户不改 qB 里那个奇数限速就会一直命中, 逐轮记 INFO 等于同一行
-        刷屏(实测 `interval: 10M` 下每天上百条, 且永远不停)。判据见 pitfalls/ops/alert-levels.md
+        刷屏(实测 `interval: 10M` 下每天上百条, 且永远不停)。判据见 kb.pit show alert-levels
         2.「同一根因只说明白一次」与 4.「持续状态不静默消失: 按周期再提醒, 被去重的轮次留 DEBUG」:
         进入该状态(或手动值变了)立即记一条 INFO, 之后同一状态每 `_MANUAL_REMIND_GAP` 再提醒一次。
 

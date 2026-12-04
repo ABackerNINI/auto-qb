@@ -1238,7 +1238,7 @@ def test_number_guard_exempts_dated_code_and_reports_only_overflow(tmp_path: Pat
 def test_number_guard_dated_exemption_does_not_cover_continuation_lines(tmp_path: Path) -> None:
     """! 已知边界 (2026-10-08): 日期豁免只认**首行**, 多行流水条目的**续行**照常入判。
 
-    这不是缺陷而是判据的已知形态 (见 `pitfalls/kb/scripts.md`): 处置 = 续行内容回避禁写形态
+    这不是缺陷而是判据的已知形态 (见 `kb.pit show scripts-796c0a2245`): 处置 = 续行内容回避禁写形态
     (流水里写数字改「见 kb.baseline」)。本用例钉住它, 免得有人以为"带日期的整条流水都安全"。
     """
     wording = _wording()

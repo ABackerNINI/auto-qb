@@ -1,7 +1,7 @@
 """tests/clock.py(统一假钟 + wait_until 单点)的行为回归阵(计划 26-11-05-0118 S1/S3)
 
 S2 注入 / S3 收敛全部依赖这两个单点, 语义漂移当场红。计时断言遵守
-pitfalls/testing/timing-tolerance.md: 下界留刻度余量, 上界放宽到不可撞线。
+kb.pit show timing-tolerance: 下界留刻度余量, 上界放宽到不可撞线。
 
 ## 测试计划
 

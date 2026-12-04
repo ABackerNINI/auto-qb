@@ -156,7 +156,7 @@ Received: 1
   <ul>
     <li><strong>A(先采样归因)</strong>: 按台账纪律先登记采样 —— <code>--repeat-each</code> 全量负载态多轮采样,
       确认偶红率与长任务分布再定; 静机单跑恒绿时不盲改。</li>
-    <li><strong>B(预算口径)</strong>: 下界 0 改留 GC/调度余量(参照 <code>pitfalls/testing/timing-tolerance.md</code>
+    <li><strong>B(预算口径)</strong>: 下界 0 改留 GC/调度余量(参照 <code>kb.pit show timing-tolerance</code>
       与 perf.spec W5 的上界归一先例) —— 代价: 量具灵敏度下降, 需先取证长任务分布再定数, 不能拍脑袋放宽。</li>
     <li><strong>C(隔离面)</strong>: 该条移出 fast/并入 perf-serial 口径(同 playwright.config.mjs
       CPU_SENSITIVE_SPECS 的排除思路) —— 代价: fast 门禁对勾选链染色即时性的覆盖变稀。</li>
@@ -189,7 +189,7 @@ Received: 1
   ②注入 63ms(=假红实测值, 旧口径此形态必红) → 双皮绿(诊断行 <code>longtask 63(合 63ms)</code>)——
   假红条件的确定性等价物, 证据硬于概率采样。附带实测: CDP <code>page.evaluate</code> 直跑忙等
   <strong>不产生 longtask 条目</strong>(独立探针 [] vs 页面自调度 [130]), 红验注入必须走页面任务队列
-  —— 新坑档 <code>pitfalls/testing/longtask-redverify-page-task.md</code>。</p>
+  —— 新坑档 <code>kb.pit show longtask-redverify-page-task</code>。</p>
   <p><strong>验证方式与数字</strong>(2026-11-13, clone2 本机): ①红验 130ms 注入双皮红;
   ②噪声容忍 63ms 注入双皮绿; ③静机全 spec <strong>14/14 全绿(1.9m)</strong>, 双皮 longtask 无;
   ④全量 fast 门禁轮复跑(原假红场景) <code>npm run test:e2e:fast</code>

@@ -101,7 +101,7 @@ def unavailable_reason(config: Any) -> str:
     """取不到路径时的人读原因(按 provider 分支) —— 让运行期报错直接指到该改哪里
 
     与 `dat_path` 同源判定: 文案里的分支必须和取数分支一致, 否则用户按文案改完还是不生效
-    (pitfalls/backend/verdict-scope-parity.md 的同族问题)。关源分支优先: 此时 provider 指向
+    (kb.pit show verdict-scope-parity 的同族问题)。关源分支优先: 此时 provider 指向
     谁都不取数, 文案必须指到总开关(S1/D1)。
     """
     if not source_enabled(config):

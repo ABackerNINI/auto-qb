@@ -1309,7 +1309,7 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
     target_task = _write_task(mb)
     pit_dir = mb / "pitfalls" / "git"
     pit_dir.mkdir(parents=True)
-    target_pit = pit_dir / "sync-pull.md"
+    target_pit = pit_dir / "x-sync-pull.md"
     target_pit.write_text("# 坑标题\n\n> 摘要: abc\n> 触发: git, push\n\n### entry\n", encoding="utf-8", newline="\n")
     target_issue = _write_issue(mb)
     target_slice = _write_slice(mb)
@@ -1323,7 +1323,7 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
     # 四类目标 (仓库根相对) —— 本件正向声明 + 目标件反向声明
     rc, out, err = run(
         "plan", "--title", "引用计划", "--topic", "refs-plan", "--refs", "memory-bank/tasks/26-10-17-backend-p2.md,"
-        "memory-bank/pitfalls/git/sync-pull.md,"
+        "memory-bank/pitfalls/git/x-sync-pull.md,"
         "memory-bank/issues/26-10-17-0900-bug-p2.html,"
         "memory-bank/active-context/26-10-17-0900-p2-topic.md"
     )
@@ -1335,7 +1335,7 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
     plan_refs = set(re.search(r'<meta name="doc-refs" content="([^"]*)">', ptext).group(1).split(", "))
     assert {
         "memory-bank/tasks/26-10-17-backend-p2.md",
-        "memory-bank/pitfalls/git/sync-pull.md",
+        "memory-bank/pitfalls/git/x-sync-pull.md",
         "memory-bank/issues/26-10-17-0900-bug-p2.html",
         "memory-bank/active-context/26-10-17-0900-p2-topic.md",
     } <= plan_refs, ptext[:600]

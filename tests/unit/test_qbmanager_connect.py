@@ -426,7 +426,7 @@ def test_w6_connect_error_detail_logged():
 def test_w6_conn_recovery_flag_flip():
     """守阵(W6, 低): 线跑通后连接状态必须翻回已连接(is False 门反转/改 True = UI 永显断开)
 
-    connect 替身与真实现同构(成功即落非 None client, 见 pitfalls/testing/manager-connect-stub.md):
+    connect 替身与真实现同构(成功即落非 None client, 见 kb.pit show manager-connect-stub):
     否则断连稳态守卫(client is None + _last_conn_ok is False)命中, 请求线整段被跳过, 本用例
     测的就不再是「线跑通后翻转」而是守卫轮。
     """

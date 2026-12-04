@@ -293,6 +293,11 @@ def _rebuild(conn: sqlite3.Connection, data_dir: Path, fp: str) -> None:
         """
     )
 
+    # 846 条重建是纯本地派生索引, 崩溃后可由 YAML 全量重建; 关掉 fsync/journal 落盘,
+    # 避免并行闸门下磁盘争用把 1s 级构建拖到 6s+ (2026-12-04 实测)。
+    conn.execute("PRAGMA synchronous = OFF")
+    conn.execute("PRAGMA journal_mode = MEMORY")
+
     entry_rows: list[tuple] = []
     fts_rows: list[tuple] = []
     token_set: set[str] = set()

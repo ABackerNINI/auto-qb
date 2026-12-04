@@ -113,7 +113,7 @@ def test_group_50_members_correct_and_time_bound():
     tests/test_modules_p5.py::test_rebuild_benchmark_5000_seeds + perf_baseline.json)。
     计时口径: CPU 时间(process_time)而非挂钟 —— 断言环境是 `-n 4` 并行 worker + 覆盖率
     插桩, 挂钟上界会被合法负载拉长(同一负载 dev 插桩中位 ~1.26s, windows-latest 实测
-    4.01s 假红; 见 pitfalls/testing/timing-tolerance.md「不要为对称加挂钟上界」),
+    4.01s 假红; 见 kb.pit show timing-tolerance「不要为对称加挂钟上界」),
     CPU 时间只计本进程真烧的核时, 不受 worker 抢占 / 调度放大。余量按被守回归量级定:
     8s ≈ 6.3x dev 插桩中位, 2x 于 CI 实测最坏值, 仍 << 30s 间隔。
     """

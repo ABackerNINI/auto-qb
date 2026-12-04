@@ -3,7 +3,7 @@
 守什么: 闸门链 timeout 2026-11-29 经用户授权抬到 1200(ship.commit / ship.gate 600→1200;
 test.quick 900→1200, test.full 26-11-02 有 900→1800 同款先例 b8f7e870)。此前 tests/ 与
 scripts/ 无任何断言读这些配置 —— 静默回落 1200→900 可全绿过闸(多 clone 并发机载下闸门会
-重新开始假红, 见 memory-bank/pitfalls/testing/multi-clone-gate-load.md)。本守卫把
+重新开始假红, 见 kb.pit show multi-clone-gate-load)。本守卫把
 「改动必过守卫」的意图(B1-b test_skill_caps_values_are_locked 先例)铺到闸门链 timeout:
 后续每次授权调整随批更新本文件期望值, 调整行为在 diff 里可见。
 

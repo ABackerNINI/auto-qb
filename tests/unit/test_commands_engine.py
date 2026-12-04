@@ -205,7 +205,7 @@ def test_decode_falls_back_to_local_codepage(monkeypatch):
 
     码页钉在 `_local_codepage` 接缝上 —— 守阵的主体是"回退链拿到 cp936 时解得动人",
     不是"当前机器恰好是中文 Windows"(平台差异一律 monkeypatch 固定, 见
-    memory-bank/pitfalls/testing/patching.md); 环境免疫由 test_local_codepage_ignores_utf8_mode 单独守。
+    kb.pit show patching-windows-linux-ci-linux-ci-4); 环境免疫由 test_local_codepage_ignores_utf8_mode 单独守。
     """
     mod = _engine()
     monkeypatch.setattr(mod, "_local_codepage", lambda: "cp936")

@@ -11,7 +11,7 @@
 口径 (单点在 skill 的「收尾 DoD」): 回写件**不写时间相对的待提交断言** ——
   x 待提交 / 未提交(状态) / 等用户「提交」指令 / 等显式指令
   [x] 时不变措辞: 「随本专题入库」(提交前=将要, 提交后=已); 或直接省去 —— git 状态自证,
-     hash 需要时用 `git log --grep <专题键>` 找回 (坑档 pitfalls/kb/commit-hash-refs.md 同旨)。
+     hash 需要时用 `git log --grep <专题键>` 找回 (坑档 kb.pit show commit-hash-refs-kb-feature-hash 同旨)。
 
 ━━ 判据族 B: 手抄测试数字 (2026-10-08, 方案 C) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 背景 (数字只有一个事实源): 测试数字的**唯一**权威是 `testing/baselines/` 的切片 —— 每次全量
@@ -35,11 +35,11 @@
     报错定位 (2026-11-17, issue 26-11-17-0852): 超线时对 HEAD 同面清单**现算 diff** 报真新增行
              (git archive 一次拿全, 键 = 路径+分类+行文, 行号漂移不参与匹配) —— 不再拿扫描序
              末 N 条顶「新增」名义 (新增件可能排在扫描序中间, 报出的常是存量件, 坑档
-             `pitfalls/kb/wrap-did-test-numbers.md` 记过 2 次误导向)。git 不可用 (--root 指向
+             `kb.pit show wrap-did-test-numbers-did` 记过 2 次误导向)。git 不可用 (--root 指向
              临时展开目录 / 非 git 环境) 才退回末 N 条启发式, 文案明写「样本非新增定位」;
              坑档判别法 (HEAD/工作区 --list-numbers 清单 diff) 降级为备用。
     ! 已知边界 日期豁免**只认首行**: 多行流水条目的**续行**不以日期开头, 照常入判 (见
-             `pitfalls/kb/scripts.md`) —— 处置 = 续行回避禁写形态 (写数字改「见 kb.baseline」)。
+             `kb.pit show scripts-796c0a2245`) —— 处置 = 续行回避禁写形态 (写数字改「见 kb.baseline」)。
 
 **不扫 `testing/baselines/`**: 它是数字的**唯一事实源**, 当然要写数字。
 **不扫 `plans/` `reports/` `issues/` 的 HTML**: 出厂即冻结的快照 (同 check_doc_links.is_frozen),
@@ -286,7 +286,7 @@ def collect_violations(root: Path, mb: Path) -> list[str]:
             problems.append(
                 f"(手抄测试数字新增 {over} 处 —— 数字只写 testing/baselines/ 切片, 正文改「见 kb.baseline」; "
                 f"上面 {over} 行只是扫描序末 {over} 条样本, **不是**新增定位 (git 不可用, 真新增用 --list-numbers "
-                f"清单对 HEAD diff, 见坑档 pitfalls/kb/wrap-did-test-numbers.md); 存量已冻结 {FROZEN_TEST_NUM_COUNT} 处)"
+                f"清单对 HEAD diff, 见坑档 kb.pit show wrap-did-test-numbers-did); 存量已冻结 {FROZEN_TEST_NUM_COUNT} 处)"
             )
         else:
             new_hits = _diff_new_number_hits(num_hits, head_counter)

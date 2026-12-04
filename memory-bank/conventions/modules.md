@@ -18,7 +18,7 @@
 ## Module 契约(单点: `core/module.py`)
 
 - `name` + 五动词: `sections()` / `start(ctx, dry_run)` / `stop()` / `apply(old, new)` / `subscribe(phases)`。
-- **start/stop 必须幂等**(黄金法则 1); stop 先叫停后 join(pitfalls/backend/concurrency.md 第 1 条)。
+- **start/stop 必须幂等**(黄金法则 1); stop 先叫停后 join(kb.pit show concurrency-f5b830e6e9 第 1 条)。
 - **apply 每次热重载无条件被调**, 相关配置段整段相等才短路返回 —— 「统一挂载口」语义; 级别分派表已退役, 段变动作是模块自判知识, 不许再建中央表。
 - 可选 loop hooks: `on_command_line() -> bool` / `on_sync_line(force)` / `on_task_line(force)` / `on_micro_line(dry_run)` —— 基类刻意不定义; 用 getattr 探测, 有则被宿主按装配序调用, 无则跳过。
 - dry_run 全量透传给 `start`; 模块自判「只观察不落盘」口径。

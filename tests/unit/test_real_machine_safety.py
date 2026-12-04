@@ -421,7 +421,7 @@ def test_real_guard_snapshot_callers_pass_skip_tags():
     """tests/real 里所有 snapshot 调用必须显式传 skip_tags(issue 26-11-21-0639)。
 
     活性探针先行: 注入已知违规必须命中、合规样本与注释行必须放行, 防守阵死分支
-    (pitfalls/testing/guard-dead-branch.md)。
+    (kb.pit show guard-dead-branch-2026-10-12)。
     """
     assert _snapshot_call_violations("hashes = guard.snapshot(qb)\n") == ["1: hashes = guard.snapshot(qb)"]
     assert _snapshot_call_violations("hashes = guard.snapshot(qb, skip_tags=(guard.REAL_FAKE_TAG, ))\n") == []

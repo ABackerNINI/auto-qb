@@ -14,7 +14,7 @@
 
 隔离与清理(报告 §11.4, 拍板 D8/R1/R2):
 - 探针文件写入固定前缀临时子目录(`<src>/aqb-probe-<rand>/`, 不在 dst 根散落);
-- add 参数: is_stopped=True(pitfalls/backend/qb-api.md「添加选项」节: 停止位只能用
+- add 参数: is_stopped=True(kb.pit show qb-api-std-optional-false-qb「添加选项」节: 停止位只能用
   is_stopped= 传, is_paused=False 会被库折成 None)、use_auto_torrent_management=False
   (optional 字段省略 = 回落 qB 会话默认, 恒显式下发)、category 空、tag=TAG_PROBE、
   无 tracker、autoTMM=false —— 避免被用户分类/自动管理规则搬走;
@@ -461,7 +461,7 @@ def run_probe(ctx: Any, src: str, dst: str) -> ProbeResult:
 # (D9, on_task_line 消费 —— T3 接线); 全局单飞(D3); 优雅退出不 join(D4, daemon=True, 残留
 # 交 sweep_probe_residue)。本节是纯基础设施: 接线前不改变任何既有调用行为(_ensure_probe
 # 仍同步调 run_probe, T2 才改造)。
-# 线程纪律(pitfalls/backend/concurrency.md「主循环线程是唯一修改队列/state_file 的线程」):
+# 线程纪律(kb.pit show concurrency-f5b830e6e9「主循环线程是唯一修改队列/state_file 的线程」):
 # 探测线程只做两件事 —— 跑 run_probe 黑盒 + 把 (指纹, verdict) 投递结果队列; 零 state 写、
 # 零建账、零 setLocation、零共享 store 写(线程侧连接自带全新 TorrentStore)。
 

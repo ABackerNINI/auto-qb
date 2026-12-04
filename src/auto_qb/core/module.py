@@ -121,7 +121,7 @@ class Module(Protocol):
 
     - 模块之间不互相 import, 需要别人能力时经 ctx 取服务或经事件相位协作;
     - start/stop 必须幂等(重复调用无副作用, 黄金法则 1); stop 先叫停后 join
-      (pitfalls/backend/concurrency.md 第 1 条);
+      (kb.pit show concurrency-f5b830e6e9 第 1 条);
     - apply 每次热重载**无条件**被调, 相关配置段整段相等才短路返回 —— 「统一挂载口」
       语义(hot-reload-simplify 方向一; hr.apply 已是此形态, 2026-09-29 修复即样板);
     - sections() 声明消费的配置顶层段, 守阵保证每段至少被一个模块认领(P6 上线)。

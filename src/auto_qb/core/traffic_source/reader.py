@@ -3,7 +3,7 @@
 为什么在这里而不是某个模块里: 快照的所有权移交 `traffic_snapshot` 之后, **两个**模块都要读同一份
 dat —— 来源模块发布历史/累计(快照), 曲线模块按曲线聚合查档(限速)。模块之间不许互相 import
 (见 core/module.py 契约), 于是「怎么读、读到什么算失败」必须落在共享的 core 层单点; 谁读谁调,
-判据不许各实现一遍(同族先例 pitfalls/backend/verdict-scope-parity.md)。
+判据不许各实现一遍(同族先例 kb.pit show verdict-scope-parity)。
 
 失败形状(调用方各自决定怎么用):
     {"code": stale 快照 reasons.code, "text": 快照文案, "log": 日志文案}

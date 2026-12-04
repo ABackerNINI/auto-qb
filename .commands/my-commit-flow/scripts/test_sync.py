@@ -1,7 +1,7 @@
 """sync.py 的场景测试 —— **真实临时仓库**(本地 bare 远端), 覆盖 v3 同步行分类与线性历史承诺。
 
 同步是写状态的操作, mock 测不出 git 的真实拒绝/回滚行为 —— 全部场景跑真 git, 仓库建在
-pytest 的 tmp_path 下(不碰任何真实 clone); 判据引用 pitfalls/git/refs.md 的环境约束。
+pytest 的 tmp_path 下(不碰任何真实 clone); 判据引用 kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose 的环境约束。
 
 ## 测试计划
 - test_in_sync_reports_same_hash        齐平 → 已同步 <hash>(HEAD 不变)
@@ -74,7 +74,7 @@ HASH_RE = re.compile(r"^[0-9a-f]{8}$")
 def _git(cwd: Path, *args: str) -> str:
     # 走 run_capture 而非裸 subprocess.run: Windows 上高负载 + 大量 spawn 时
     # `CreateProcess` / `communicate()` 会**无限挂住**(根因见 _pipeline.run_capture 注释),
-    # 裸调会把整条 test_sync / 提交闸门冻死 —— 见 pitfalls/testing/parallel-run.md。
+    # 裸调会把整条 test_sync / 提交闸门冻死 —— 见 kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03。
     proc = run_capture(["git", *args], cwd=cwd)
     assert proc.returncode == 0, f"git {' '.join(args)} 失败: {proc.stderr}"
     return proc.stdout.strip()

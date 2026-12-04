@@ -145,7 +145,7 @@
     <li><code>_pipeline.py:489</code> <code>GATE_WORKERS = 4</code> / <code>run_gates</code>(:492 两阶段: 串行展开 → 4 池并发) / <code>run_capture</code>(:97 看门狗, <code>communicate(timeout=...)</code> 超时分支)(取证 2026-11-09 05:26)</li>
     <li><code>commit.py:477</code> 首轮闸门 / <code>:587</code> 合流后条件复跑 / <code>_snapshot.py:98</code> <code>maybe_respawn</code>(父层 <code>subprocess.call</code> 阻塞, 不进 main)</li>
     <li><code>timekit.py:221</code> <code>check_metadata</code> 与 <code>:285</code> <code>check_body</code> 各一次 <code>mb.rglob("*")</code> 全库读全文</li>
-    <li>本机同族判据: <code>memory-bank/pitfalls/testing/perf-measurement.md</code>(文件操作固定过路费 / 并发污染下 CPU-IO 型任务膨胀) 与 <code>parallel-run.md</code>(CreateProcess 挂死与 run_capture 的由来)</li>
+    <li>本机同族判据: <code>kb.pit show perf-measurement-61d292d922</code>(文件操作固定过路费 / 并发污染下 CPU-IO 型任务膨胀) 与 <code>parallel-run.md</code>(CreateProcess 挂死与 run_capture 的由来)</li>
   </ul>
 </section>
 
@@ -205,7 +205,7 @@
   <h3>修复后补充</h3>
   <p><strong>实际修法</strong>（按 plan 26-11-09-0559 主线 A；<code>GATE_WORKERS=4</code> 与逐 job <code>timeout=60</code> 均未改）：① <code>timekit.py</code> 新增 <code>--files</code>，文件名/元数据/正文三层收窄到传入文件，无参仍全量兜底；顺手合并两轮 <code>rglob</code>、每文件只读一次、无数字行预筛；闸门第 7 条改 <code>timekit.py --check --files &lt;changed:memory-bank/**&gt;</code>。② <code>check_html.py --check</code> 接受显式 paths（无参仍全量 902 件），闸门第 9 条改 <code>check_html.py --check &lt;changed:**/*.html&gt;</code>；两条 run 的 <code>&lt;脚本&gt;.py --check</code> 字面串保留，守阵逐字匹配不破。③ <code>_pipeline.py</code> 新增 <code>changed_extra</code> 只并入 <code>&lt;changed:&gt;</code> 展开（<code>&lt;each:&gt;</code>、命中判定、暂存清单不动），并按 8191 字符上限分片、分片仍超限 <code>ExpandError</code> → rc=-2 STOP；<code>commit.py</code> 复跑阶段把 rebase 合入的 <code>memory-bank/**</code> 并入 <code>changed_extra</code>。与建议修法的差异：未采用分档 timeout / 合并扫描 / 降并发 / 杀树收尸 / 失败重跑，理由见 plan §03 候选拷问与 D1–D3。</p>
   <p><strong>验证方式</strong>：同机热缓存 A/B/A —— 空载全量 → 单件增量 → 4 路并发增量 → 撤负载复测；<code>timekit</code> 由约 3.2~3.4s 降到约 0.13~0.24s、<code>check_html</code> 由约 1.8s 降到约 0.17s，4 路并发放大约 1.4~1.5 倍；真实 <code>run_gates</code> 4 池跑整链 15 条 job 全绿、墙钟约 7~8s，最长 job 为 HTML v.Nu 增量（约 6~7s，<code>timeout=120</code>），<strong>60s 判死与尾部不稳均未复现，P2 未启用</strong>。守阵新增 3 条（无参=全量 / timekit 增量下未来日期仍判红 / check_html 增量只扫给定件），引擎新增 7 条用例（复跑清单扩面、长度守卫与分片、命中/暂存语义不变）。</p>
-  <p><strong>测试数字</strong>：<code>commands run test.full</code> 与 <code>commands run test.quick</code> 均全绿，<code>commands run kb.check</code> 全绿；具体数字见 <code>commands run kb.baseline</code> 最新切片（本轮新建）。<code>test.full</code> 首跑出现已立档偶发红 <code>tests/test_legacy_review4_scripts.py::test_qb_capture_dry_true_zero_requests</code>（进程内假服已建连被中止族），单跑该 nodeid 绿、全量复跑绿，按坑档 <code>pitfalls/testing/inproc-server-conn-abort.md</code> 处置。</p>
+  <p><strong>测试数字</strong>：<code>commands run test.full</code> 与 <code>commands run test.quick</code> 均全绿，<code>commands run kb.check</code> 全绿；具体数字见 <code>commands run kb.baseline</code> 最新切片（本轮新建）。<code>test.full</code> 首跑出现已立档偶发红 <code>tests/test_legacy_review4_scripts.py::test_qb_capture_dry_true_zero_requests</code>（进程内假服已建连被中止族），单跑该 nodeid 绿、全量复跑绿，按坑档 <code>kb.pit show inproc-server-conn-abort</code> 处置。</p>
 </section>
 
 <footer>

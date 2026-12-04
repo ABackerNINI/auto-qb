@@ -116,7 +116,7 @@
   <section id="s2">
     <h2><span class="no">02</span>证据</h2>
     <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
-<pre><code>pitfalls/kb/refs-rename.md 实测（取证 2026-10-31，L0）：
+<pre><code>kb.pit show refs-rename-a4aefa89c0 实测（取证 2026-10-31，L0）：
 - 复发 8 次（2026-09-27 → 10-30）
 - 最近一次（10-30）：模板空值 doc-refs meta 赢过新插行
 - 闸门 gen_doc_map --check 要求双向，单向链提交时才红（事后修）</code></pre>
@@ -136,7 +136,7 @@
     <h2><span class="no">04</span>定位锚点</h2>
     <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
     <ul class="todo">
-      <li>判据单点：<code>memory-bank/pitfalls/kb/refs-rename.md</code>（取证 2026-10-31，L0）</li>
+      <li>判据单点：<code>kb.pit show refs-rename-a4aefa89c0</code>（取证 2026-10-31，L0）</li>
       <li>闸门：gen_doc_map --check（认领链双向校验）</li>
       <li>建件入口：<code>.agents/skills/memory-bank/scripts/</code> new_doc / kb.new 族</li>
     </ul>

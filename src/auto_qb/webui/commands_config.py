@@ -139,7 +139,7 @@ class ConfigMixin:
 
         选项下发口径: **qB 侧 `std::optional` 的两个选项(停止位 / 自动管理)恒显式传布尔**,
         其余普通 `bool` 选项为假时省略(缺省即 false, 省略安全) —— 判据见下方注释与
-        `memory-bank/pitfalls/backend/qb-api.md`。"""
+        `kb.pit show qb-api-qb-5-0-app-preferences`。"""
         kwargs = dict(
             save_path=save_path or None,
             category=category or None,

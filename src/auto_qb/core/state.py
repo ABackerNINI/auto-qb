@@ -5,7 +5,7 @@
 (QbManager 同名属性按处置 D1 永久委托到 ctx, ctx 为单一真相); 旧名兼容层已随别名层
 处置 W3 整体退役(2026-10-01, 守阵 tests/test_qbmanager_alias_freeze.py)。
 
-!单一写线程约束不变(pitfalls/backend/concurrency.md): save / maybe_flush / record_execution
+!单一写线程约束不变(kb.pit show concurrency-f5b830e6e9): save / maybe_flush / record_execution
 只在主循环线程调用; 服务自身无锁、无线程, 不引入绕开该假设的并发代码(黄金法则 5)。
 """
 import json

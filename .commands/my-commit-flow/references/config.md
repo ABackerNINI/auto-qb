@@ -77,7 +77,7 @@ python <包>/scripts/_pipeline.py --config <路径> # 临时用另一份配置
 
 判据**按探针内容而非文件名规则**（文件名规则会在下次改名时静默失效）；新增"无参即真动作"的脚本
 只需在它自己的 `--safety` 分支如实声明。完整判据与守阵见
-`memory-bank/pitfalls/testing/gate-probe-must-not-run-action.md`。
+`kb.pit show gate-probe-must-not-run-action-main-argv-none-parse-args-argv-or`。
 
 ## 运行期自动探测（换项目直接能用）
 
@@ -103,5 +103,5 @@ python <包>/scripts/_pipeline.py --config <路径> # 临时用另一份配置
 `_pipeline.reload_config` / `sync._reload_cfg`（以及同源的 `refresh_package_modules`）已**退役**：
 它们只能在选定的几个点上打补丁，覆盖不全（入口脚本自身无法热刷新、配置重取只覆盖两个点）。
 若上游改动了本包，`ship.commit` 会登记一行 `快照: 上游改动了本包 → 本次仍按启动版本运行, 重跑以采用新版本`
-（不静默）。判据与守阵见 `memory-bank/pitfalls/git/self-rewrite-config.md`；快照机制的守阵是
+（不静默）。判据与守阵见 `kb.pit show self-rewrite-config`；快照机制的守阵是
 `scripts/test_snapshot.py`。

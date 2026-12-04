@@ -197,7 +197,7 @@
       <li><code>src/auto_qb/webui/commands.py:90-96</code>(同上)· <code>reannounce_blocked</code> 判据单点; <code>:531-548</code> <code>_cmd_reannounce_torrent</code> 第二道闸(非活跃 → warn 回执)· grep 关键词 <code>reannounce_blocked</code></li>
       <li>右链两层对照(修复基准): <code>static/shared/decorate.js:177-185 / 199-208 / 223-246</code>(<code>reannounceBlocked</code> / <code>_reannounceVerdict</code> / <code>reannouncePlan</code>); <code>static/shared/commands.js:461-466 / 519-545</code>(<code>_guardReannounce</code> / <code>_actCore</code> 投递)· grep 关键词 <code>reannouncePlan</code></li>
       <li>守阵与 e2e 缺口: <code>tests/test_webui_static_dom_panel.py:2336</code> <code>test_frontend_reannounce_inactive_gate_wiring</code>(明言不含删除框); <code>scripts/ui_harness.py:620-667</code>(命令泵恒 ok); <code>e2e/menus.spec.mjs:394-397</code>(删除框只按 Escape 未提交)</li>
-      <li>同专题既有记录: 坑档 <code>memory-bank/pitfalls/web-ui/reannounce-inactive-gate.md</code>(「一条不允许必须接全部入口」); 任务档案 <code>memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md</code>(两层实现, Done); plan <code>26-10-05-0923</code> v3(warn 不放行的原始口径, 仅覆盖「推迟中」场景)</li>
+      <li>同专题既有记录: 坑档 <code>kb.pit show reannounce-inactive-gate-qb-state-kind</code>(「一条不允许必须接全部入口」); 任务档案 <code>memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md</code>(两层实现, Done); plan <code>26-10-05-0923</code> v3(warn 不放行的原始口径, 仅覆盖「推迟中」场景)</li>
     </ul>
   </section>
 

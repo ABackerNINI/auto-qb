@@ -594,7 +594,7 @@ def _freeze_traffic_endpoint_clock(monkeypatch, now):
     """只替换 qB 流量端点模块(traffic_qb)的取时单点为冻结假钟: 端点 `_grid` 请求时
     现读的 now 与用例算边界(尾桶/全等)用的 now 钉成同一个值, 不冻测试进程其它
     time.time(日志/超时/其它域仍走真钟)。边界派生断言必须走这条, 否则慢机跨边界即红
-    (见 pitfalls/testing/flaky-midnight-daycount.md 第六轮)。
+    (见 kb.pit show flaky-midnight-daycount 第六轮)。
     端点走 SYSTEM_CLOCK 单点(模块名请求时现读), 换上统一假钟(tests/clock.py)即可。"""
     from auto_qb.webui.server import traffic_qb as tq
 

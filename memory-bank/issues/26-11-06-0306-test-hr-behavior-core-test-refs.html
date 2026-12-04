@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-11-06-0306">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="hr-behavior-core-test-refs">
-<meta name="doc-refs" content="memory-bank/pitfalls/backend/behavior-core.md">
+<meta name="doc-refs" content="kb.pit show behavior-core-limit-1024-2-1-bug"> <!-- time:allow -->
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="behavior-core 坑档两条 judge_record 守阵引用无同名测试">
@@ -76,14 +76,14 @@
 
   <section id="s1">
     <h2><span class="no">01</span>现象</h2>
-    <p><code>memory-bank/pitfalls/backend/behavior-core.md</code> 两条「守阵」引用在现行 <code>tests/</code> 中找不到同名测试定义，也没有直接改名线索。</p>
+    <p><code>kb.pit show behavior-core-limit-1024-2-1-bug</code> 两条「守阵」引用在现行 <code>tests/</code> 中找不到同名测试定义，也没有直接改名线索。</p>
     <p class="hint">发现来源：本轮文档压缩 B2 收尾（2026-11-06；B2 已确认引用无落点）。</p>
   </section>
 
   <section id="s2">
     <h2><span class="no">02</span>位置与定位结果</h2>
     <ul>
-      <li>坑档 <code>memory-bank/pitfalls/backend/behavior-core.md:118-122</code>（取证 2026-11-06 03:06）· grep <code>judge_record</code>。引用原文：<code>tests/test_hr_resolve.py::test_judge_record_without_any_lookup_key_falls_back</code> · <code>tests/test_hr_resolve.py::test_judge_record_not_applicable_when_site_off</code></li>
+      <li>坑档 <code>kb.pit show behavior-core-limit-1024-2-1-bug (旧档 L118-122)</code>（取证 2026-11-06 03:06）· grep <code>judge_record</code>。引用原文：<code>tests/test_hr_resolve.py::test_judge_record_without_any_lookup_key_falls_back</code> · <code>tests/test_hr_resolve.py::test_judge_record_not_applicable_when_site_off</code></li>
       <li>定位结果：<code>grep -rn "judge_record" tests/ src/</code> 显示 tests 中只有 <code>judge_record</code> 调用，无 <code>test_judge_record_*</code> 定义；全仓 <code>grep -rn "has_lookup_keys" tests/ src/</code> 也无命中。现行相近断言：<code>test_hr_resolve.py::test_row4_no_evidence</code>（空视图 → <code>NO_EVIDENCE</code>）、<code>::test_none_when_view_missing</code>、<code>::test_none_when_listing_none</code>；Feeder 侧 <code>test_hr_runtime_feeder.py::test_judge_without_published_view_falls_back</code>。</li>
       <li>旁证：坑档提到的 <code>HrSiteView.has_lookup_keys</code> 与 <code>mode: all/off</code> 在现行 <code>src/auto_qb/hr/resolve.py</code> 已不存在（顶部注明 mode 是「被删除的旧概念」，现由 <code>listing=none</code> 表达；空视图以 <code>has_evidence</code> / 行 4 <code>NO_EVIDENCE</code> 表达）。</li>
       <li>复现：<code>grep -rn "judge_record" tests/ src/</code> · <code>grep -rn "has_lookup_keys" tests/ src/</code></li>

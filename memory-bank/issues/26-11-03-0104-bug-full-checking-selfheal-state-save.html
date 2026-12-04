@@ -86,7 +86,7 @@
       <li><code>src/auto_qb/rules/actions/full_checking.py:146</code>（取证 2026-11-03 01:04）· 函数 <code>_skip_on_group_check_failed</code> · grep: <code>recheck_fails</code> / <code>.pop(</code> / <code>state.save()</code></li>
       <li>对照写点: <code>src/auto_qb/rules/actions/checking_meta.py:110-119</code> 的 <code>bump_recheck_fail</code>，同键 <code>recheck_fails</code> 在变更后调用 <code>state.save()</code>。</li>
       <li>原始取证: <a href="../reports/26-10-05-1036-report-full-code-review.html#L739-L745">26-10-05-1036 报告批 G · G-05</a>（P3 / R3）：“recheck_fails 的自愈清除写点不落盘”；定稿处置见 <a href="../reports/26-10-05-1036-report-full-code-review.html#L941">§3.2 并池备注表</a>。</li>
-      <li>纪律依据: <a href="../pitfalls/backend/behavior-core.md#L73-L81">behavior-core · state 写点即时落盘</a>（<code>skip_check_day</code> / <code>recheck_fails</code> 为重放代价最高的键）。</li>
+      <li>纪律依据: <code>kb.pit show behavior-core-limit-1024-2-1-bug</code>（<code>skip_check_day</code> / <code>recheck_fails</code> 为重放代价最高的键）。</li>
     </ul>
   </section>
 

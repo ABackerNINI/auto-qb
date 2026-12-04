@@ -75,7 +75,7 @@
      已知的实测事实 (留着免得下次重新发现, 但**未经用户要求不要动**): 顶栏与侧栏 / 工具栏逐通道差
      **0**, 与表格区 --bg 只差 **7** —— 按本仓判据 (同视图内两两 RGB 最大通道差 <20 即"分不出")
      两条都不合格, 整块 chrome 连成一片、只剩一条 hairline。真要修时的口径见
-     pitfalls/web-ui/layout-css.md「顶栏 / 表头 / 状态栏底色与相邻面同色」条 (专用令牌 + 抬明度)。 */
+     kb.pit show layout-css-fit-content-min-width-100-min-width-0「顶栏 / 表头 / 状态栏底色与相邻面同色」条 (专用令牌 + 抬明度)。 */
   .topbar {
     display: flex; align-items: center; gap: 18px; padding: 0 18px; height: 52px;
     border-bottom: 1px solid var(--hair-2); background: var(--paper);
@@ -973,23 +973,23 @@ const S = {
      轮询会洗掉选区); 切视图即清空 (拍板 D5, setView)。 */
   multi: [], multiAnchor: null,
   /* 置顶 (pin): 纯前端偏好, 数组顺序即置顶序 (最近 pin 的在前)。只在 boot() 装载一次,
-     derive() 永不触碰 —— 否则 30s 轮询会把 pin 洗掉 (坑见 pitfalls/web-ui/poll-reseed-filter.md)。 */
+     derive() 永不触碰 —— 否则 30s 轮询会把 pin 洗掉 (坑见 kb.pit show poll-reseed-filter-2026-10-04-kb-nav)。 */
   pins: [],
   /* 置顶区折叠态: 纯前端偏好, 落 PIN_COLLAPSE_KEY (同 PINS_KEY 口径) —— 只在 boot() 装载一次,
      derive() 不碰; 收起时只藏表格主体, 标题行与展开入口始终可见 (2026-11-03 用户要求)。 */
   pinCollapsed: false,
   /* 正在处理 (working): 纯前端偏好, 数组顺序即加入序 (最近加入的在前)。只在 boot() 装载一次;
      derive() 绝不装载 / 绝不新增 (P2 只在其末尾调 pruneTerminalWorking 做终态只删不增) —— 否则
-     30s 轮询会把用户主动加入的件洗掉 (坑见 pitfalls/web-ui/poll-reseed-filter.md)。 */
+     30s 轮询会把用户主动加入的件洗掉 (坑见 kb.pit show poll-reseed-filter-2026-10-04-kb-nav)。 */
   working: [],
   /* 工作区折叠态: 落 WORKING_COLLAPSE_KEY, 同 pinCollapsed 口径 —— 只在 boot() 装载一次, derive 不碰 */
   workingCollapsed: false,
   /* 隐藏 (hide): 纯前端偏好, 同 pin —— 只在 boot() 装载一次, derive() 只读 (把隐藏条目挡在
-     各视图之外) 绝不写, 否则 30s 轮询会洗掉用户的隐藏 (坑见 pitfalls/web-ui/poll-reseed-filter.md)。
+     各视图之外) 绝不写, 否则 30s 轮询会洗掉用户的隐藏 (坑见 kb.pit show poll-reseed-filter-2026-10-04-kb-nav)。
      showHidden = 隐藏区展开开关, 会话态不落盘 (需求口径: 点按钮才能查看)。 */
   hidden: [], showHidden: false,
   /* 关系图档位 (纯会话态, 不落 localStorage —— 同 sel/multi 口径): 抽屉每 30s 轮询都会重挂组件,
-     状态存在组件闭包里必然被洗回默认, 所以提到壳侧回填 (坑型同 pitfalls/web-ui/poll-reseed-filter.md) */
+     状态存在组件闭包里必然被洗回默认, 所以提到壳侧回填 (坑型同 kb.pit show poll-reseed-filter-2026-10-04-kb-nav) */
   graph: { scope: "local", steps: 1, showFrag: false },
   /* B 控制台 */
   selTopic: null, cq: "", openRows: new Set(),
@@ -1239,7 +1239,7 @@ function toggleHideBatch(links) {
 /* ---- 筛选器持久化 (2026-10-05 用户报「刷新即重置」): 与 VIEW_KEY / PINS_KEY 同款纯前端偏好,
    只存筛选 / 选择类**用户意图**, 不存 DATA 派生物; 读写一律 try/catch 兜底 (file:// 下静默降级为会话内存态)。
    装载点全壳唯一 (boot 里 restoreFilters 一次) —— derive() 绝不碰, 否则 30s 轮询会把用户改的筛选洗掉
-   (与 pin 同源, 见 pitfalls/web-ui/poll-reseed-filter.md)。 */
+   (与 pin 同源, 见 kb.pit show poll-reseed-filter-2026-10-04-kb-nav)。 */
 function pickStrings(v, allow) {
   if (!Array.isArray(v)) return null;
   return v.filter(x => typeof x === "string" && (!allow || allow.includes(x)));
@@ -1262,7 +1262,7 @@ function loadFilters() {
     return o && typeof o === "object" ? o : null;
   } catch (e) { return null; }
 }
-/* 还原必须对 schema 校验 (坑 pitfalls/web-ui/ui-location-persist.md): 集合项只收白名单内的值,
+/* 还原必须对 schema 校验 (坑 kb.pit show ui-location-persist-e2b53aebab): 集合项只收白名单内的值,
    空的选中集回落默认 (UI 不变式: 至少留一项, 否则列表整片空); 状态值是数据派生的动态值, 不做白名单。
    statusSeeded 先并入 KNOWN_ST —— 否则首轮 derive() 会把用户取消过的已知状态又 add 回来。 */
 function restoreFilters() {

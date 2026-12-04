@@ -1144,7 +1144,7 @@ def _win_interactive_session() -> bool:
     """当前进程的窗口站是否可见(WSF_VISIBLE) —— 可见才可能弹 UAC
 
     !ctypes 必须绑死 argtypes/restype: 不绑时句柄按 32 位传, 高 32 位是寄存器残留,
-    表现为「有概率失败且 GetLastError 为 0」(pitfalls/backend/ctypes-x64-argtypes.md)。
+    表现为「有概率失败且 GetLastError 为 0」(kb.pit show ctypes-x64-argtypes-api-argtypes)。
     """
     import ctypes
     from ctypes import wintypes

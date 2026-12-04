@@ -69,7 +69,7 @@ def build_router(ctx: WebContext) -> APIRouter:
         R2(计划 26-10-02-1955 W1): 与 /api/config/public 语义不同 —— 那是登录前 loopback
         免鉴权专用, 本端点走 factory 全局鉴权(登录后才可读), 不扩 public 端点。
         读**实时配置**: manager.config 是引用, 热重载替换对象后这里现取现真
-        (不按值持有旧 Config, 见 pitfalls/backend/hot-reload-held-config.md)。
+        (不按值持有旧 Config, 见 kb.pit show hot-reload-held-config)。
 
         qb_traffic_enabled(plan 26-10-03-0946 §07 P5): qB 口径流量图入口旗标 ——
         enabled=false(含 qb_traffic 段缺省 None)时前端入口不渲染不请求(P5 验收);

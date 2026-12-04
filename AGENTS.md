@@ -11,8 +11,8 @@
 
 想跑测试/格式化/提交/推送/包内脚本,第一步是找task id,不是拼裸命令(裸跑丢包内单点的环境陷阱);task id经引擎跑:`commands run <id>`,写法/全量清单(`list`/`show`)/收录协议见commands skill(`.agents/skills/commands/SKILL.md`),映射在`.commands/`各包`config.toml`。开工第一步sync、收尾test.full、提交ship.commit都是task id。
 
-- Linux测试三面(pytest/e2e/变异)统一跑Docker常驻容器`auto-qb-testbed`(docker exec):容器不在跑先`test.linux-env`,别手拼docker;docker面累积先`test.linux-clean`演练再`--yes`;配方见`pitfalls/testing/patching.md`。
-- 测试TMPDIR由`tests/unit/_tmp_bootstrap.py`自举探测,外部TMPDIR无自举标记→`[WARN]`忽略并接管(不再rc=4),别手工加前缀;换根改`TMP_ROOT_CANDIDATES`;判据见`pitfalls/testing/tmpdir.md`。
+- Linux测试三面(pytest/e2e/变异)统一跑Docker常驻容器`auto-qb-testbed`(docker exec):容器不在跑先`test.linux-env`,别手拼docker;docker面累积先`test.linux-clean`演练再`--yes`;配方见`kb.pit show patching-windows-linux-ci-linux-ci-4`。
+- 测试TMPDIR由`tests/unit/_tmp_bootstrap.py`自举探测,外部TMPDIR无自举标记→`[WARN]`忽略并接管(不再rc=4),别手工加前缀;换根改`TMP_ROOT_CANDIDATES`;判据见`kb.pit show tmpdir`。
 - 新增测试必须同步该文件头部docstring的「测试计划」清单。
 
 ## 会话协议
@@ -45,13 +45,13 @@
 4. fail-fast:配置在`config.validate_config`全量校验聚合报错,之后代码假定其正确;新配置键必须进validate_config并同步`src/auto_qb/config/schema/`(守卫测试会查)。
 5. 单一写线程:只有主循环线程改任务队列结构与state_file;不引入绕开该假设的并发代码。
 6. 范围守恒:计划外缺陷一行都不改,入池`memory-bank/issues/`(create-issue skill);该不该现在修见scope-guard skill。
-7. 请求边界:先判问答/只读还是执行任务——问答只在回复作答,不入池/立档/出计划/改文件/commit push;继续/你看着办不构成授权,①新建文件②入池issue③commit/push逐项显式确认;开工同步不受本条豁免。认领口径:issue保持Open不动,task首步启动才机器派生自动In Progress,无需agent认领动作。反面案例见pitfalls/kb/request-boundary.md。
+7. 请求边界:先判问答/只读还是执行任务——问答只在回复作答,不入池/立档/出计划/改文件/commit push;继续/你看着办不构成授权,①新建文件②入池issue③commit/push逐项显式确认;开工同步不受本条豁免。认领口径:issue保持Open不动,task首步启动才机器派生自动In Progress,无需agent认领动作。反面案例见kb.pit show request-boundary。
 
 ## 红线(生产文件,禁止改动/提交)
 
 - `config.yml`:生产配置(PT域名/tracker规则/qB凭据),非示例,见`examples/minimal.yml`。
 - `auto-qb-data/`:运行时数据(state.json/锁/日志/跳检备份),已gitignore,别顺手格式化或重排。
-- 明细见`pitfalls/ops/prod-files.md`。
+- 明细见`kb.pit show prod-files`。
 
 ## 进程安全:禁止一切taskkill
 
@@ -66,7 +66,7 @@
 工作区模式:多clone并行,每AI实例一份独立克隆,跨clone同步一律走Gitee `develop`(细则`memory-bank/conventions/collaboration.md`;事故档案`pitfalls/git/_index.md`)。
 
 - rebase/merge/stash可用;高风险历史整合前建议`cp -a .git <备份>`。落后/分叉一律`my-commit-flow.sync`(树脏会给失败行,行内自带解锁配方)。
-- ref核验与推送核验已内联进ship脚本,不要手工核验(本shell`refs/remotes/*`写入与`push --dry-run`不可信);排障用`my-commit-flow.verify-ref`,详`pitfalls/git/refs.md`。
+- ref核验与推送核验已内联进ship脚本,不要手工核验(本shell`refs/remotes/*`写入与`push --dry-run`不可信);排障用`my-commit-flow.verify-ref`,详`kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose`。
 - 机检与停手点一律走task id(`list`/`show`看展开)。包内README与`references/`只在排障/迁移时读。
 
 ## 跨仓库操作:绝对禁止(需显式强授权)

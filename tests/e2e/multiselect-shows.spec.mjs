@@ -394,7 +394,7 @@ for (const skin of SKINS) {
       await expect(epRows.first()).toBeVisible({ timeout: 8_000 });
       expect(await epRows.count(), '集行至少 2 行(多选前提)').toBeGreaterThanOrEqual(2);
 
-      // WARN: 存量 flaky 所在位置(计划 §2.4 / pitfalls/testing/smoke.md): 集行 Ctrl+click 的落点
+      // WARN: 存量 flaky 所在位置(计划 §2.4 / kb.pit show smoke-playwright-node-modules-node-path): 集行 Ctrl+click 的落点
       // 被 sticky-head/header.topbar 交替拦截。机理已由本批 trace 归因(宽行居中滚动, 见文件头),
       // 对冲在 clickRow 的 arrange 里 —— 若这里仍红, 是对冲失效的新形态, 带 trace 走 issue。
       await clickRow(page, epRows.nth(0), { modifiers: ['Control'] });

@@ -5,7 +5,7 @@
 骨架(线程起 / join+timeout / 按退出/未退出记日志 / 句柄清或留)只写这里 —— 不各自一遍.
 
 !叫停口纪律不在本骨架里而是在调用方stop里: cancel_all / shutdown要先,再join——否则一次正常关停要白等到满超时,
-期间该站点锁死、进程退出也被拖住(见 pitfalls/backend/concurrency.md).
+期间该站点锁死、进程退出也被拖住(见 kb.pit show concurrency-f5b830e6e9).
 """
 import logging
 import threading

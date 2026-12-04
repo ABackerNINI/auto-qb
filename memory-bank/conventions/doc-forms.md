@@ -49,7 +49,7 @@ Form 切**内容形态**, 与四工位(制品用途/寿命)**正交**, 四工位
 ```
 
 - 档案 (md): `**Status:**` / `**Added:**` / `**Updated:**` / `**Summary:**` 承载同义字段 + `**Topics:** <专题>` 主键, 引用他件写 `**Refs:**`。
-- **主键形态 (单值, 2026-10-18 收紧)**: 档案 `**Topics:**` 与四形态 `doc-topic` 只能是**一个** kebab 主键 (`^[a-z0-9]+(-[a-z0-9]+)*$`)。逗号写多专题(沿袭 `**Refs:**` 的逗号习惯)会把整串当成单一复合键 —— `--topic <单专题名>` 检索不到、跨形态视图按复合键分组、名录出现异形键 (issue 26-10-18-0858; 坑档 [doc-topics-comma-composite](../pitfalls/kb/doc-topics-comma-composite.md))。多对多关系一律走 `**Refs:**` 双向链 (见「认领链」), 不占主键; `gen_doc_map --check` 对逗号 / 非 kebab 判红 (机检单点)。**反例**: `**Topics:** webui-detail-panel-redesign, webui-drawer-templates`。
+- **主键形态 (单值, 2026-10-18 收紧)**: 档案 `**Topics:**` 与四形态 `doc-topic` 只能是**一个** kebab 主键 (`^[a-z0-9]+(-[a-z0-9]+)*$`)。逗号写多专题(沿袭 `**Refs:**` 的逗号习惯)会把整串当成单一复合键 —— `--topic <单专题名>` 检索不到、跨形态视图按复合键分组、名录出现异形键 (issue 26-10-18-0858; 坑档 `kb.pit show doc-topics-comma-composite`)。多对多关系一律走 `**Refs:**` 双向链 (见「认领链」), 不占主键; `gen_doc_map --check` 对逗号 / 非 kebab 判红 (机检单点)。**反例**: `**Topics:** webui-detail-panel-redesign, webui-drawer-templates`。
 - issue: 保留 `issue-*` meta (生成器数据源), 新增 `doc-topic` / `doc-refs`。
 - **不做字段改名** —— 漂移源是状态词, 不是字段名; 生成器里一张映射表 (单点)。
 
@@ -61,7 +61,7 @@ Form 切**内容形态**, 与四工位(制品用途/寿命)**正交**, 四工位
 
 > **单点**: 5 词表定义在 `_common.DOC_STATUSES`(校验器 `gen_doc_map` 与守卫
 > `test_docs_forms` import 同源, 不手抄)。表外值 → `kb.status` 词表校验直接拒绝 +
-> `gen_doc_map --check` 同源校验 (2026-10-16, 见 [pitfalls/kb/doc-status-meta.md](../pitfalls/kb/doc-status-meta.md))。
+> `gen_doc_map --check` 同源校验 (2026-10-16, 见 `kb.pit show doc-status-meta`)。
 > 与档案的 4 词表 (`**Status:**` = In Progress/Open/Done/Dropped) **不同**, 别互相套用。
 
 > 已外迁: 索引与检索(kb.nav / 索引退役 / pitfalls 生成索引 / 机检) → [attachments/doc-forms-index-retrieval.md](attachments/doc-forms-index-retrieval.md)(2026-11-22 cap 清零)

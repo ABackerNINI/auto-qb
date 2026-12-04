@@ -1,7 +1,7 @@
 r"""按端口强杀监听进程(桩/e2e 残留清理) — dev-only
 
 为什么是脚本而不是一行 shell: exec 会话 kill 掉的是 `uv run` 包装进程, python 子进程
-不死仍占端口(判据见 memory-bank/pitfalls/testing/harness-save-flow.md); PowerShell
+不死仍占端口(判据见 kb.pit show harness-save-flow); PowerShell
 一行式经 PS -> cmd 批处理(commands.cmd 包装) -> 引擎多层引号不可靠(实测 2026-10-09),
 落成脚本跨 shell 稳定。
 
@@ -62,7 +62,7 @@ def _decode_console_text(raw) -> str:
     taskkill 按系统 ANSI 码页输出(中文 Windows = cp936/GBK); 旧实现 text=True +
     encoding="utf-8" 把 GBK 字节逐字节换成 U+FFFD, kill-failed 原因行不可读
     (issue 26-11-23-0012)。这里收字节后按 mbcs 解, 与引擎侧「收字节再解」的先例同族
-    (memory-bank/pitfalls/ops/console-encoding.md)。已注入的 str(测试桩)原样返回。
+    (kb.pit show console-encoding-python-utf-8-text-true-locale)。已注入的 str(测试桩)原样返回。
     """
     if isinstance(raw, str):
         return raw
@@ -231,7 +231,7 @@ def in_clone_domain(cmdline, repo_root) -> bool:
     cmdline 不含仓库根路径(相对路径启动/纯短名/查不到 cmdline)一律视为非本 clone
     (fail-closed): 本 clone 进程的真实形态(.venv\\Scripts\\python.exe、uv.exe run、
     .commands 的 node、.venv 下 auto-qb.exe)全部含仓库根路径, 见 2026-11-17 事故档案
-    memory-bank/pitfalls/ops/port-kill-prod-instance.md。
+    kb.pit show port-kill-prod-instance。
     """
     root = _norm_path_text(repo_root).rstrip("\\")
     text = _norm_path_text(cmdline)

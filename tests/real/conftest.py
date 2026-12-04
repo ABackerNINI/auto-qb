@@ -72,7 +72,7 @@ def secondary(env):
 @pytest.fixture()
 def workdir(request):
     """本地工作目录 —— 不用 pytest 的 tmp_path: qB 要真读这些文件, 慢盘/沙箱重定向会让
-    用例假红(同 pitfalls/testing/tmpdir.md 的教训)。TMPDIR 自 2026-11-02 起由
+    用例假红(同 kb.pit show tmpdir 的教训)。TMPDIR 自 2026-11-02 起由
     tests/unit/_tmp_bootstrap.py 探测(R→H→系统temp, 计划 26-11-02-0657), 但 tests/real 需要
     的是仓库本地确定性目录, 与探测无关, 故仍用 .work/。"""
     d = Path(__file__).resolve().parent / ".work" / re.sub(r"\W+", "_", request.node.name)

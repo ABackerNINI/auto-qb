@@ -116,7 +116,7 @@
   <section id="s2">
     <h2><span class="no">02</span>证据</h2>
     <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
-<pre><code>pitfalls/web-ui/frontend-split.md 实测（取证 2026-10-31，处置后 L0，十条判别法条目、复发 0）：
+<pre><code>kb.pit show frontend-split-css-js 实测（取证 2026-10-31，处置后 L0，十条判别法条目、复发 0）：
 - 模板行上限 218（守阵 test_webui_static_skins.py:1772 现值）
 - 聚合读法判据全部是人读规则（哪类内容进 tpl/哪个 css 域/哪个 JS 域）
 - R2 各批实测：枚举数字漂移多发的正是这类聚合件</code></pre>
@@ -136,7 +136,7 @@
     <h2><span class="no">04</span>定位锚点</h2>
     <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
     <ul class="todo">
-      <li>判据单点：<code>memory-bank/pitfalls/web-ui/frontend-split.md</code>（取证 2026-10-31，L0 十条判别法）</li>
+      <li>判据单点：<code>kb.pit show frontend-split-css-js</code>（取证 2026-10-31，L0 十条判别法）</li>
       <li>守阵：<code>tests/test_webui_static_skins.py</code>（shell 218 / settings-detail 560 等 enforcement）</li>
       <li>落地面：<code>src/auto_qb/web/</code>（聚合静态资源）</li>
     </ul>

@@ -689,7 +689,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
      * !调用方必须先调本方法、再动光标: 键盘 _kbExtend(在 _kbMove 之前)与鼠标五入口(在改写
      *  kbCursor 之前, selection.js)都是这个顺序 —— 先落光标再解析, _selAnchor 兜底链的
      *  「当前光标」一环读到的是新位置, 区间塌成单行(2026-10-19 报障: Shift 连选后 Esc 清选择,
-     *  再次 Shift 连选不以光标为起点; 坑档 pitfalls/web-ui/overlays.md §起点)。 */
+     *  再次 Shift 连选不以光标为起点; 坑档 kb.pit show overlays-alpha-blur §起点)。 */
     _selSeedAnchorFromCursor() {
       if (this.page !== "groups") return;  // 仅数据页有选择上下文(设置页无列表)
       const ctxs = [

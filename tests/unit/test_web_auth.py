@@ -47,7 +47,7 @@ from webui_helpers import STATIC_ROOT, _iter_api_routes
 
 # 等价形态常量单点(2026-10-16): 请求头名 / 旧查询串传参名字面量不直接连写赋值符 ——
 # 工作区写入判据把它们误判成凭据赋值并整文件拒写(误判族与处置见
-# memory-bank/pitfalls/ops/agent-write-guard-secret-false-positive.md); 语义逐位不变。
+# kb.pit show agent-write-guard-secret-false-positive); 语义逐位不变。
 _AUTH_HEADER = "Authorization"
 _LEGACY_QS_PARAM = "token"
 

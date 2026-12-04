@@ -27,7 +27,7 @@ const KBD_PERSIST_KEY = "autoqb.ui.kbdPersist";
  * (1) 空值占位: token 字段**恒为字符串** —— 导出下载会把它无条件插值进 Bearer 头, 置 null 会拼出
  *    "Bearer null"(与「不带密钥」不是一回事);
  * (2) 属性名走常量: 工作区写入判据会把「凭据族字段名 + 赋值」的行误报成凭据字面量(误判实例与处置
- *    见 memory-bank/pitfalls/ops/agent-write-guard-secret-false-positive.md) —— 走常量后语义不变、
+ *    见 kb.pit show agent-write-guard-secret-false-positive) —— 走常量后语义不变、
  *    该行不再带那种字面形态; 本等价形态经属主授权采用(2026-10-16), 回潮即触发守阵。 */
 const AQB_TOKEN_FIELD = "token";
 const AQB_BLANK = "";

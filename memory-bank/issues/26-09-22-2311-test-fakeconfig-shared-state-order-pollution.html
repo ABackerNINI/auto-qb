@@ -199,7 +199,7 @@ $ uv run pytest tests/test_qbmanager.py -q --no-cov
          <code>grouping.enabled = True</code> 均可命中。本次只补清偿链，未再动修复代码。</p>
       <h3>修复后补充</h3>
       <p><strong>实际修法（随 commit 54c83ac3 落库，2026-10-01 复验清偿；处置记录见
-         pitfalls/testing/fake-config-shared-mutables.md）</strong>：走了建议的方案①（FakeConfig 改实例级字段）并做得更彻底 ——
+         kb.pit show fake-config-shared-mutables）</strong>：走了建议的方案①（FakeConfig 改实例级字段）并做得更彻底 ——
          <code>__init__</code> 按「非标量」一刀切，grouping / trackers / delete_tags / add_episode_tags / web / hr_check /
          logging / notify / rules_config 等全部可变段每实例 <code>copy.deepcopy</code>（与真实 Config 每次构造独立实例同形），
          标量仍走类属性（不可变，实例上重绑无污染）；影响面表里「其余可变类属性谁先改谁污染」的整类风险一并收掉，

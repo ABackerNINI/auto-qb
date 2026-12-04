@@ -17,7 +17,7 @@ SKILL.md 机械面的逐字段细则, 按节号分块, 需按需定位时搜二�
 
 ## ④ 派遣
 
-> 分面代理**逐个串行派遣**: 宿主并发上限会拒收并发派遣(失败串 `user concurrency limit exceeded`), 逐个重派即恢复 —— 见 `pitfalls/kb/kb-subagent-concurrency.md`。
+> 分面代理**逐个串行派遣**: 宿主并发上限会拒收并发派遣(失败串 `user concurrency limit exceeded`), 逐个重派即恢复 —— 见 `kb.pit show kb-subagent-concurrency`。
 
 **派遣单取代手抄**(计划 `26-11-29-0639`): 每批派遣前主 agent 跑 `commands run review.dispatch`(复评轮加 `--kind rereview`、定点核验加 `--kind verify`, 分面档加 `--faces 正确性,安全`)。它一次成文: 只读契约、三钉值、**脚本判定的分支态三态**(远端/本地/离线)、base_hash、可评清单、敏感面与红线、diff 取法、不报清单、findings schema、inbox 绝对路径、指路四件、**防挂死纪律**(纯静态审读 / 禁 pytest·uv / 任何命令预期 ≤2 分钟 —— 坑档 `reviewer-subagent-hang-on-long-commands.md` 要求固化的那条, 现在在单里), 以及 pre 自检的**裸 python** 命令行; 同时建好 `control/` 与 `r<N>/inbox/`。**主 agent 的派遣词只有两行**: 读那张单 + 交回时正文只给一行摘要(条数按严重度分布)。三钉不再由人抄, 分支态不再由 reviewer 判。
 

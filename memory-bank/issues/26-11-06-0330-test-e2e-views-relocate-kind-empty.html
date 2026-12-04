@@ -166,7 +166,7 @@
     <h3>修复后补充</h3>
     <p><strong>实际修法</strong>（= 建议修法①，裁决后执行）：ui_harness 桩补灌 relocate 态 —— <code>_inject_relocate_jobs</code> 挂模块句柄最小替身 <code>_FakeRelocateJobs</code>（只暴露 WebUI 投影消费的 <code>jobs_snapshot()</code>），返回 <code>RelocateSnapshot</code> 灌 4 个 job 覆盖筛选桶全部取值分支（moving / armed→待收尾 / failed / done→只进「有过迁移」），前两个落同一组对让组级聚合出跨状态多 job 形态；同时 <code>config.relocate.enabled=True</code>。</p>
     <p><strong>验证方式</strong>：复跑锚点 <code>npx playwright test e2e/views.spec.mjs</code>；全量回归 <code>commands run dev.e2e</code> + <code>commands run test.full</code>。</p>
-    <p><strong>测试数字</strong>：views.spec.mjs <strong>36 passed</strong>（双皮肤，含原恒红用例）；全量 e2e 430 passed / 2 failed / 18 skipped（2 failed = gtm-alert 存量恒红，stash 对照 HEAD 同红，与本修复无关）；pytest 全量全绿（数字见 kb.baseline 最新切片）。坑档同族第 4 例已记 <code>pitfalls/testing/stubs-sim.md</code>。</p>
+    <p><strong>测试数字</strong>：views.spec.mjs <strong>36 passed</strong>（双皮肤，含原恒红用例）；全量 e2e 430 passed / 2 failed / 18 skipped（2 failed = gtm-alert 存量恒红，stash 对照 HEAD 同红，与本修复无关）；pytest 全量全绿（数字见 kb.baseline 最新切片）。坑档同族第 4 例已记 <code>kb.pit show stubs-sim-helpers-fakeconfig-config</code>。</p>
   </section>
 
   <footer>

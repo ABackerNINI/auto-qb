@@ -111,7 +111,7 @@
         <code>test_webui_trigger_registry.py::_ctx_menu_branches</code>(T3 改为读 <code>ctxMenuKind()</code> 的四个 return 字面量)、
         <code>test_frontend_ctx_menu_group_actions_parity</code>、<code>test_frontend_ctx_menu_multi_select_targets_selection</code>、
         <code>test_frontend_ctx_submenu_single_entry_and_hover_close</code>(行菜单根块整段即渲染面)。</li>
-      <li>回写: <code>memory-bank/conventions/webui.md</code>(加「渲染骨架也只有一条」条)、<code>memory-bank/pitfalls/web-ui/ctx-menu-branch-parity.md</code>(处置第 2/3 条)。</li>
+      <li>回写: <code>memory-bank/conventions/webui.md</code>(加「渲染骨架也只有一条」条)、<code>kb.pit show ctx-menu-branch-parity-23520b73b1</code>(处置第 2/3 条)。</li>
     </ul>
     <p><b>验证</b>: ① 目标文件三件守阵全绿(<code>test_webui_ctx_menu_registry</code> + <code>test_webui_trigger_registry</code> 12 passed / <code>test_webui_static_dom_panel</code> 52 passed); ② 全量 <code>commands run test.full</code> <b>3994 passed, 2 skipped</b>(另有 1 条存量实时尾随 flake 单跑通过, 与本改动无涉), 覆盖率 <b>99.28%</b>(门槛 99%), 见 kb.baseline; ③ 合并链由 vendored Vue 3.5.13 编译器实测通过(v-if/注释/v-else-if/v-else 在 v-for 内编译为三元链, 注释被丢弃 —— 无「注释打断 else 链」风险); ④ 渲染层真浏览器实测: <code>commands run dev.e2e -- e2e/menus.spec.mjs e2e/trigger-scope.spec.mjs</code> <b>44 passed / 6 skipped</b>(含 CTX-04/05/06 次级菜单、四支菜单 <code>data-kind</code> 与批量/单组目标矩阵), DOM 结构未变故既有断言原样通过。</p>
   </section>

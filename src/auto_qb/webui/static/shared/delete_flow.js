@@ -177,7 +177,7 @@ window.AQB_DELETE = {
         });
       }
       /* reannounce-inactive-gate 闸门层(issue 26-10-17-1703): 删除链是「非活跃禁强制汇报」
-       * 专题(坑档 pitfalls/web-ui/reannounce-inactive-gate.md)入口清单中唯一漏接的入口 ——
+       * 专题(坑档 kb.pit show reannounce-inactive-gate-qb-state-kind)入口清单中唯一漏接的入口 ——
        * 目标全非活跃时「删除前强制汇报」不可能有回执(后端第二道闸必回 warn「种子非活跃」),
        * 旧实现请求照发 -> _reannounceAll 的 warn 不放行 -> 删除被整体中止, 用户须手动取消
        * 勾选才能删。这里在开框前先把复选框禁用+取消勾选(D3); 混选的投递收敛见下方

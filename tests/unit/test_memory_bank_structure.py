@@ -174,7 +174,7 @@ def test_kb_active_context_slices_are_valid() -> None:
 
 
 def test_kb_active_render_respects_byte_budget() -> None:
-    """kb.active 默认按字节预算截取 —— AI 工具壳内联上限 30,000 字节 (pitfalls/ops/console-encoding.md)。
+    """kb.active 默认按字节预算截取 —— AI 工具壳内联上限 30,000 字节 (kb.pit show console-encoding-python-utf-8-text-true-locale)。
 
     切片 90+ 条后全量输出 ~51KB → 落盘 + 截断点切进多字节字符时预览整段乱码, 「全量」反而不可读。
     守四点: 预算内必停(按编码后字节计) / 收紧到只够一行也不许输出空表 / 页脚保留总数与省略数
@@ -220,7 +220,7 @@ def test_kb_active_render_respects_byte_budget() -> None:
 def test_kb_debt_count_excludes_min_size_hints(tmp_path: Path, monkeypatch, capsys) -> None:
     """CLI 汇总行的「cap 债务 N 项」**只数带 `DEBT_MARK` 的行**, 「文件过小」提示不进这个数。
 
-    判据出自 `pitfalls/kb/cap-debt.md` 第 1 条: **债务数必须能清零** —— 一件债务对应一个动作
+    判据出自 `kb.pit show cap-debt-warns` 第 1 条: **债务数必须能清零** —— 一件债务对应一个动作
     (精简 / 外迁), 而「文件过小」没有这样的动作(把它往外迁是错的动作)。旧实现直接 `len(warns)`,
     于是这行恒报常数(2026-10-06 实测 ~40 项)而真实债务 0 ⇒ 清理会话按它收口必然徒劳。
     """
@@ -323,7 +323,7 @@ def test_gen_all_list_matches_outputs(capsys) -> None:
 def test_generated_indexes_are_lf_only() -> None:
     """生成物一律 LF 行尾 (2026-10-04) —— `Path.write_text` 的 `newline` 默认 `None` ⇒ 按 `os.linesep`
     翻换行, Windows 上把 `\n` 写成 CRLF, 于是 `kb.index` 顺带产出一批"纯行尾噪音"的 modified
-    (坑档 pitfalls/git/editing-traps.md; 根因属该条记的"未决改造")。
+    (坑档 kb.pit show editing-traps-2026-10-02-lf; 根因属该条记的"未决改造")。
 
     这里逐**字节**断言无 CR —— 用 `read_text` 会把 CRLF 折成 LF, 正好是这条缺陷能逃过既有
     `test_gen_all_check_is_green` / `kb.check` 的原因(它们对行尾不敏感)。文件集合取

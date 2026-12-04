@@ -601,7 +601,7 @@ def _win_dll(name: str, sigs_of):
     `_WIN_USER32_SIGNATURES()`: 签名表构造会碰 `ctypes.WINFUNCTYPE`(POSIX 上不存在),
     写成实参就在**进入本函数之前**求值, 于是"`ctypes.windll` 取不到 -> 返回 None"这层
     安全网被绕过, POSIX 上直接抛 `AttributeError`(2026-10-13 Linux CI 4 条红即此;
-    见 pitfalls/testing/patching.md)。传工厂把构造推到 windll 探测**成功之后**。
+    见 kb.pit show patching-windows-linux-ci-linux-ci-4)。传工厂把构造推到 windll 探测**成功之后**。
     """
     try:
         import ctypes

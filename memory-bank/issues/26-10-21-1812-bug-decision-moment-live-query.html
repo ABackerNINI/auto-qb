@@ -130,7 +130,7 @@ self._ctx.store.restore_torrent(tor)</code></pre>
     <p><b>B. R1/R2 复核把单点直查当实时（<code>ops_mod.py:546-563</code>，<code>_live_recheck</code>）</b>—— 注释自承
       「快照 &lt;=1.5s 龄，qB 自家 WebUI 刚发起的校验在该窗口内不可见」；<code>recheck</code> 提交前（<code>:201-214</code>）与
       <code>skip_check</code> 动手前（<code>:425-429</code>）都以它的结论决定放行/拒绝。</p>
-    <p><b>C. 纪律来源</b>：<code>memory-bank/pitfalls/backend/effect-confirmation.md</code>（决定性时刻直查真值）与
+    <p><b>C. 纪律来源</b>：<code>kb.pit show effect-confirmation</code>（决定性时刻直查真值）与
       report 26-10-11-2017 §4.1 把它列为必要修复 —— 本件是对该纪律<b>前提</b>的推翻。</p>
     <p><b>D. 源码证据（qBittorrent 5.x，<code>D:\Projects\Else\qBittorrent</code>，取证 2026-10-21 18:32）</b>：</p>
 <pre><code>// torrentimpl.h:333   新建 TorrentImpl 的初始态
@@ -166,7 +166,7 @@ m_refreshInterval(BITTORRENT_SESSION_KEY(u"RefreshInterval"_s), 1500)</code></pr
       <li><code>src/auto_qb/core/modules/ops_mod.py:806-821</code>（取证 2026-10-21 18:13）· <code>_skip_readd</code> 收尾 · grep <code>回写真值再放回</code></li>
       <li><code>src/auto_qb/core/modules/ops_mod.py:546-563</code> · <code>_live_recheck</code> · grep <code>实时复核</code></li>
       <li><code>src/auto_qb/core/modules/ops_mod.py:201-214 / 425-429</code> · 两处消费点（recheck 提交前 / 跳检动手前）</li>
-      <li><code>memory-bank/pitfalls/backend/effect-confirmation.md</code> · 该纪律的单点</li>
+      <li><code>kb.pit show effect-confirmation</code> · 该纪律的单点</li>
     </ul>
   </section>
 

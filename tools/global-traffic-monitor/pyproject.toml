@@ -52,7 +52,7 @@ packages = ["src/gtm"]
 # 自带 pytest 配置: 工具目录内 `uv run pytest` 必须命中本文件而非仓库根 pytest.ini
 # (仓库根 pytest.ini 在父目录, pytest rootdir 上移会拾取它, 其 addopts 含 -n/--cov
 # 在本工具 venv 中不可用 → unrecognized arguments 报错)。更近的配置文件优先, 见
-# memory-bank/pitfalls/testing/nested-pytest-config.md。
+# kb.pit show nested-pytest-config。
 #
 # 覆盖率门槛 (本工具独立口径, 不与主仓 --cov=src 合算):
 #   分母 = gtm 包内语句 + 分支出口; 阈值恒低于当期对应平台实测 0.8-1.0 点。

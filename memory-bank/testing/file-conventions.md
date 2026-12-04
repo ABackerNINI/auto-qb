@@ -52,7 +52,7 @@
   纯 Windows 行为(如长路径 `\\?\` 前缀)若直接断言, 在 Linux CI 上**必失败**(实测 3 例):
   `test_utils_path.py` 的 `test_add_long_path_prefix_for_win/unc/already_prefixed` 用
   `monkeypatch.setattr(sys, "platform", "win32")` 模拟 Windows。
-  修法与判别法见 [../pitfalls/testing/patching.md](../pitfalls/testing/patching.md); 本机复现 Linux 的办法同见该文。
+  修法与判别法见 `kb.pit show patching-windows-linux-ci-linux-ci-4`; 本机复现 Linux 的办法同见该文。
 
 ### 跨平台断言规范(平台容差单点, flaky 治理计划 26-11-05-0118 S6/D6)
 
@@ -64,7 +64,7 @@
 - **下界留余量、上界不加对称余量**: 下界假红来自刻度取整(50ms 等待实测提前到 46.8ms);
   上界假红来自负载/CI 抢占, 加余量治不了 —— 性能上界优先 `time.process_time`
   (CPU 时间), 挂钟上界放宽到不可撞线。判别与实证:
-  [../pitfalls/testing/timing-tolerance.md](../pitfalls/testing/timing-tolerance.md)。
+  `kb.pit show timing-tolerance`。
 - **平台相关 skipif 强制带理由 + 负责人**: reason 写明"该断言依赖的语义在另一侧为何不成立",
   装饰器行范围内加 `# owner: <名>`; skip 的处置(issue 入池)按
   [flaky-ledger.md](flaky-ledger.md)「巡检约定」节。守阵:
@@ -72,7 +72,7 @@
   (缺任一即红, 合成源红验内建)。
 - **禁写死仅一侧成立的形状**: 前缀切片长度 / 路径分隔符 / 大小写折叠语义 / 仅一侧存在的
   模块常量 —— 按平台分支分别断言, 不写"两侧共用的单一期望值"
-  (实证: [../pitfalls/testing/ci-only-guard.md](../pitfalls/testing/ci-only-guard.md))。
+  (实证: `kb.pit show ci-only-guard-nt-posix`)。
 
 ### `test_web_*.py` 不只测 FastAPI 路由
 

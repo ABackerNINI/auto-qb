@@ -295,7 +295,7 @@ _PS_QB_END_MARK = "qb-obs-end"
 # (语句终止/script 终止/-ErrorAction Stop 升级都算 —— PS 语句终止默认只中止当前管线、
 # 脚本会继续走后续语句, 实测 2026-11-10)都被 catch 吞掉且**跳过标记行**, 解析侧见不到
 # 标记一律 None(见 _qb_processes_from_powershell)。输出编码显式钉 UTF-8
-# (pitfalls/ops/console-encoding.md: PS 管道输出按控制台码页编码, 中文 Windows = GBK ——
+# (kb.pit show console-encoding-python-utf-8-text-true-locale: PS 管道输出按控制台码页编码, 中文 Windows = GBK ——
 # 启动后第一句锁 [Console]::OutputEncoding, try/catch 兜无控制台场景; 数据行恒 ASCII
 # (pid|name|filetime), 钉码失败也不损解析, 解码失败/异形输出由「无健康标记 => None」兜底)。
 # StartTime 逐进程容错: 读不到(权限/已退出)该条目输出空 filetime, 由解析侧剔除 ——
@@ -354,7 +354,7 @@ def _listening_map_windows(*, warn: Optional[WarnSink] = None) -> Optional[Dict[
     """Windows: 一次 netstat -ano -p tcp 读取 => 全机 LISTENING 映射(归属与指纹共用底座)。
 
     子进程钉法(encoding=utf-8 + errors=replace + timeout=10 + CREATE_NO_WINDOW)与单端口
-    归属同款(pitfalls/ops/console-encoding.md 的「显式声明不靠 locale」口径: 数据行恒
+    归属同款(kb.pit show console-encoding-python-utf-8-text-true-locale 的「显式声明不靠 locale」口径: 数据行恒
     ASCII, 表头本地化文本按 UTF-8+replace 解出的乱码不影响解析)。子进程异常(超时/命令
     缺失)向上抛, 由 _listening_map dispatch 兜底。warn 透传解析层(_listening_map_netstat)。"""
     out = subprocess.run(

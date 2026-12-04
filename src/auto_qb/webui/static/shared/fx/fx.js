@@ -8,7 +8,7 @@
  * 定位(设计底线, 计划 §01):
  *   - 零依赖: 不引入任何库; classic script + IIFE, 只导出 window.AQB_FX 一域
  *     (顶层不落 let/const -- classic script 全局词法环境撞名会 SyntaxError 白屏,
- *     见 pitfalls/web-ui/classic-script-top-level-const-collision.md)。
+ *     见 kb.pit show classic-script-top-level-const-collision)。
  *   - 挂载面(S6 前半): flux shell 静态 <script>(计划 26-10-31-2316; 不进
  *     tpl-manifest -- 四套清单守阵钉逐项相等, fx 只服务 flux)。本文件不读
  *     任何其它 AQB_* 域, 单独加载亦可独立工作; 初始 scan 早于 boot.js 的

@@ -85,7 +85,7 @@
     <ul>
       <li><code>scripts/ui_smoke.cjs</code>（1978 行, 取证 2026-10-06 04:58）· grep 关键词 <code>const add = (ui, name, ok, detail)</code>（自造断言收集器）、<code>async function smokeUi(browser, ui)</code>（唯一入口, 内含按块划分的断言组）、<code>armPending</code> / <code>readPending</code>（MutationObserver 时序探针, 迁移时最需要 trace 的那部分）</li>
       <li>同批断言的框架版最小集: <code>e2e/smoke.spec.mjs</code>（4 项）、<code>e2e/harness.mjs</code>（桩服务参数单点）、<code>playwright.config.mjs</code>（testDir / projects / webServer）</li>
-      <li>两条轨道的能力边界与回退判据: <code>memory-bank/testing/browser-env.md</code>、<code>memory-bank/pitfalls/testing/smoke.md</code></li>
+      <li>两条轨道的能力边界与回退判据: <code>memory-bank/testing/browser-env.md</code>、<code>kb.pit show smoke-playwright-node-modules-node-path</code></li>
     </ul>
   </section>
 

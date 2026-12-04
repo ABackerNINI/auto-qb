@@ -98,7 +98,7 @@
 
 <section id="s1">
   <h2><span class="no">§01</span>现象与发现场景</h2>
-  <p>2026-11-18 认领修复 issue 26-11-18-0210(sync_agent_skills 路径断言 Windows 盲区)的收尾评审中, 给 <code>memory-bank/pitfalls/backend/platform-fs.md</code> 新增坑档条目时按惯例把新节关键词追加进该文件三行头的「触发」行, 重跑 <code>commands run kb.index</code> 后发现: 追加的关键词在全部生成索引 <code>_index*.md</code> 里零命中 —— 触发行过长的文件, 其尾部关键词进不了生成索引。纯机械追加/前置两种写法各实测一轮, 均由只读评审子代理抓出(追加→零命中; 前置→挤出既有尾部词的零和回退), 属索引生成器层面的机制缺口, 与单条坑档的写法无关。</p>
+  <p>2026-11-18 认领修复 issue 26-11-18-0210(sync_agent_skills 路径断言 Windows 盲区)的收尾评审中, 给 <code>kb.pit show platform-fs-windows-httpserver-allow-reuse-address-1</code> 新增坑档条目时按惯例把新节关键词追加进该文件三行头的「触发」行, 重跑 <code>commands run kb.index</code> 后发现: 追加的关键词在全部生成索引 <code>_index*.md</code> 里零命中 —— 触发行过长的文件, 其尾部关键词进不了生成索引。纯机械追加/前置两种写法各实测一轮, 均由只读评审子代理抓出(追加→零命中; 前置→挤出既有尾部词的零和回退), 属索引生成器层面的机制缺口, 与单条坑档的写法无关。</p>
 </section>
 
 <section id="s2">
@@ -123,7 +123,7 @@
   <ul>
     <li><code>memory-bank/pitfalls/backend/_index-1.md:38</code>(取证 2026-11-18 03:26)· <strong>等位调整后现状</strong>(轮 6 形态): 生成行 platform-fs 触发列止于「批处理, .…」· grep 关键词 <code>platform-fs</code></li>
     <li>生成器: memory-bank skill 的 <code>kb.index</code> task(scripts 在 <code>.agents/skills/memory-bank/scripts/</code>, skill 代码禁读 —— 认领后须用户授权或由用户自行排障)· grep 关键词 <code>触发列截断</code> / <code>_index</code> 分卷</li>
-    <li>实证坑档: <code>memory-bank/pitfalls/backend/platform-fs.md</code> 三行头「触发」行</li>
+    <li>实证坑档: <code>kb.pit show platform-fs-windows-httpserver-allow-reuse-address-1</code> 三行头「触发」行</li>
   </ul>
 </section>
 

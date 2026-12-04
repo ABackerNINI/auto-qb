@@ -41,7 +41,7 @@ pyyaml / filelock / pystray / pillow / customtkinter / fastapi / uvicorn / ruame
 | **唯一 API 出口** = `QbApi` Facade,业务代码不碰 raw client | `src/auto_qb/core/qbapi.py` |
 | 客户端构造(本地地址关 trust_env / api_key Bearer 分支) | `src/auto_qb/core/qbclient.py` |
 | 启动期字段契约(21 必需 + 6 重加;缺失 fail-fast) | `src/auto_qb/torrents/compat.py`(`REQUIRED_TORRENT_FIELDS` / `RE_ADD_FIELDS`) |
-| 版本差异全靠**字段探测**、无版本号解析:`next_announce` epoch / `torrents/add` 双形态响应 | `src/auto_qb/webui/commands.py`(坑档 `memory-bank/pitfalls/backend/qb-api.md`) |
+| 版本差异全靠**字段探测**、无版本号解析:`next_announce` epoch / `torrents/add` 双形态响应 | `src/auto_qb/webui/commands.py`(坑档 `kb.pit show qb-api-qb-5-0-app-preferences`) |
 | 快照对 qB 新字段前向兼容(自动落 `_raw`) | `src/auto_qb/torrents/record.py` |
 | sync 增量逐键 diff、缺失=未变 | `src/auto_qb/torrents/store.py` |
 | 跳检全流程(导出→删除→重加) | `src/auto_qb/core/modules/ops_mod.py` |

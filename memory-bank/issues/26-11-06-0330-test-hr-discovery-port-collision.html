@@ -110,7 +110,7 @@
 
   <section id="s1">
     <h2><span class="no">01</span>现象与发现场景</h2>
-    <p>flaky 治理计划(S3 收尾)跑 test.full(-n 8)时偶发红: test_runtime_builds_and_starts_discovery 断言 bound_port==base 失败; 单跑与整文件复跑恒绿。与坑档 memory-bank/pitfalls/testing/fixed-port-test-collision.md 的已知并行碰撞类同形。</p>
+    <p>flaky 治理计划(S3 收尾)跑 test.full(-n 8)时偶发红: test_runtime_builds_and_starts_discovery 断言 bound_port==base 失败; 单跑与整文件复跑恒绿。与坑档 kb.pit show fixed-port-test-collision 的已知并行碰撞类同形。</p>
   </section>
 
   <section id="s2">
@@ -134,7 +134,7 @@
     <h2><span class="no">04</span>定位锚点</h2>
     <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
     <ul class="todo">
-      <li><code>tests/test_hr_discovery.py</code>(取证 2026-11-05)· test_runtime_builds_and_starts_discovery · grep bound_port</li><li>坑档 <code>memory-bank/pitfalls/testing/fixed-port-test-collision.md</code>(同形先例)</li>
+      <li><code>tests/test_hr_discovery.py</code>(取证 2026-11-05)· test_runtime_builds_and_starts_discovery · grep bound_port</li><li>坑档 <code>kb.pit show fixed-port-test-collision</code>(同形先例)</li>
     </ul>
   </section>
 

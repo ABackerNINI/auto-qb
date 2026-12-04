@@ -111,7 +111,7 @@ SLICE_COUNT_TARGET = 80
 # 计划 / 报告 (`doc-status`) 与 issue (`issue-status`) 共用的 5 词表 —— **单点定义**
 # (gen_doc_map 校验 / flip_status 词表 / check_doc_templates 都 import 这里, 不手抄)。
 # WARN: 表外值 (如 `Draft`) 会让 `gen_doc_map --check` (提交闸门) 判红 —— 校验单点在
-#   `gen_doc_map.check_status_vocabulary` (见 pitfalls/kb/doc-status-meta.md)。
+#   `gen_doc_map.check_status_vocabulary` (见 kb.pit show doc-status-meta)。
 # WARN: 与 tasks/ 档案的 4 词表 (`**Status:**` = In Progress/Open/Done/Dropped) **不同**, 别互相套用。
 DOC_STATUSES = ("In Progress", "Open", "Done", "Dropped", "Superseded")
 

@@ -62,7 +62,7 @@ class TorrentsMixin:
 
         legacy 行(基线行无 next, qB < 5.2)与 epoch 行共用 4'/3", 区别只在无 3. 前跳判据
         (成功难证、失败可证); 超时由轮询侧落「未确认(旧版 qB 无 epoch 字段)」, 不假称成功
-        —— 与 pitfalls/backend/effect-confirmation.md 的证据门控口径一致, 回执语义只承诺
+        —— 与 kb.pit show effect-confirmation 的证据门控口径一致, 回执语义只承诺
         诚实标签。
 
         t0(指令登记时刻)当前判据未直接消费, 为 R1 干扰收窄预案(「前跳距指令 < 一 tick」)保留。
@@ -788,7 +788,7 @@ class TorrentsMixin:
         if action == "skip_check" and not self.ctx.config.web.skip_check_menu:
             # D2=是·fail-closed(计划 26-10-02-1955 W3): 菜单隐藏只是 UX, bulk 分派处同样拒单 ——
             # 读实时配置(ctx.config 引用现取, 热重载后立即生效, 不按值持有旧 Config ——
-            # pitfalls/backend/hot-reload-held-config.md); rule 源跳检不受影响(gate 只在 web 入口)。
+            # kb.pit show hot-reload-held-config); rule 源跳检不受影响(gate 只在 web 入口)。
             if cmd_id:
                 self._set_web_result(cmd_id, "error", "跳检菜单未启用(配置键 web.skip_check_menu)")
             return
@@ -975,7 +975,7 @@ class TorrentsMixin:
 
         与单发同一提交点(ops._skip_begin): R2 实时复核 / 同日去重(skip_check_day 跨来源共享)/
         备份 / 闸门全部在 ops 层原样生效, 批量只是聚合层 —— 逐 hash 串行**提交**是单写线程假设的
-        硬要求(pitfalls/backend/concurrency.md), 禁止并发扇出; 但相位推进不再占用命令 drain:
+        硬要求(kb.pit show concurrency-f5b830e6e9), 禁止并发扇出; 但相位推进不再占用命令 drain:
         每个 hash 只做前置与建 job(毫秒级), 后续由主循环微步调度并行推进(计划 26-10-21-1857 §4/§6)。
         回执在最后一个 job 终态时写入, 前端 waitCmd 拿到的仍是真实结果(只是晚 ~百毫秒), 契约不变。
         force(plan 26-10-05-0314 S2): 逐 hash 透传 —— 仅豁越 cls=force 的未过闸门, blocked 一律硬拒。

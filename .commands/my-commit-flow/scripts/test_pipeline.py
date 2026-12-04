@@ -368,8 +368,11 @@ class RunGatesTest(unittest.TestCase):
     def test_changed_shards_execute_without_truncation(self) -> None:
         """S4-2 执行面: 分片的每条子命令都真的跑到了, 参数一个不少(不是只测展开字符串)。"""
         probe = self.root / "probe.py"
+        # 分片是并发 job; 多个进程 append 同一文件会在 4KB 边界交错(Windows 实测截断首字符)。
+        # 每片写自己的 pid 文件再聚合, 测的是「参数一个不少」而不是文件追加的原子性。
         probe.write_text(
-            "import sys\nwith open('out.txt', 'a', encoding='utf-8') as fh:\n    fh.write(' '.join(sys.argv[1:]) + '\\n')\n",
+            "import os, sys\nwith open(f'out-{os.getpid()}.txt', 'w', encoding='utf-8') as fh:\n"
+            "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n",
             encoding="utf-8",
         )
         files = [f"batch/f{i:03d}-{'y' * 60}.md" for i in range(120)]
@@ -377,7 +380,9 @@ class RunGatesTest(unittest.TestCase):
         failures, _, ran = _pipeline.run_gates([gate], {"root": self.root, "changed": files, "each_limit": 99})
         self.assertEqual(failures, [])
         self.assertGreater(ran, 1, "120 条约 72 字符的路径必须分片执行")
-        got = (self.root / "out.txt").read_text(encoding="utf-8").split()
+        got: list[str] = []
+        for shard_file in self.root.glob("out-*.txt"):
+            got.extend(shard_file.read_text(encoding="utf-8").split())
         self.assertEqual(sorted(got), sorted(files))  # 全部到达, 无截断
 
     def test_over_limit_expand_failure_stops_gate(self) -> None:

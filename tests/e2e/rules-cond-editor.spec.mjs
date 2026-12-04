@@ -12,7 +12,7 @@ import { readInst } from './lib/vm.mjs';
  * 条件树宿主组件 aq-cond-node / aq-choose-block 此前缺 `inject:["ce"]` + provide 透传 —— 内嵌
  * hub-field 注入到中间实例(mixin data 新建的 cfg 副本, tree=null): 条件叶子列表「＋ 添加」抛
  * TypeError 被吞(按钮"无反应")、「?」说明浮窗开不出来、叶子字段读值恒显默认值/编辑写坏副本
- * 全丢。机理与 traffic-card 的 aq-fold 事故同款(pitfalls/web-ui/mixin-ce-inject-break.md)。
+ * 全丢。机理与 traffic-card 的 aq-fold 事故同款(kb.pit show mixin-ce-inject-break)。
  *
  * 断言面(按坑档守阵教训: 必须钉**非缺省态**与**写路径往返**, 默认态断言对注入断裂恒真零鉴别力):
  *   1) 建规则集 + 规则(真实手势, 全程只动客户端草稿树不落盘 —— 不污染桩的临时 config.yml);

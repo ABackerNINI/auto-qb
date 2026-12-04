@@ -46,7 +46,7 @@ MB_PREFIX = "memory-bank/"  # refs 声明的是仓库根相对路径, 台账 lin
 BASELINE_ATTACH = ("testing", "baselines", "attachments")  # 归档回退根 (kb.check 同口径)
 # 仓库根下这些前缀**不配置就**不进导航 —— 项目绑定面外置单点 `<skill>/config/project.toml`
 # `[nav] repo_deny`(计划 26-11-17-0010 S11 批9b, S1 同款模式): 本仓实例 (生产配置 config.yml /
-# 运行数据 auto-qb-data/, 判据见 pitfalls/ops/prod-files.md) 配在配置里; 缺失回落这里的**通用**
+# 运行数据 auto-qb-data/, 判据见 kb.pit show prod-files) 配在配置里; 缺失回落这里的**通用**
 # 默认 + 必打提示 (D13/R-7, 提示每进程一次)。默认零项目词 —— 项目词属于配置, 不属于代码。
 DEFAULT_REPO_DENY = (".git", ".env")
 _repo_deny_hint_done = False

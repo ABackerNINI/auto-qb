@@ -14,7 +14,7 @@ import { withVm } from './lib/vm.mjs';
  * (.val 右对齐 / .lim 左对齐), 窄屏 @media(max-width: 900px)把 .lim 退 4ch。
  *
  * 断言面(静态守阵 _scan_statusbar_speed_width 钉 CSS 事实面, 本 spec 钉真浏览器几何 ——
- * 静态断言兜不住布局, 见 pitfalls/web-ui/progress-bar.md):
+ * 静态断言兜不住布局, 见 kb.pit show progress-bar-6cfee7b91d):
  *   1. 宽视口(1440, 桌面默认): 变异全程(速度四档 + 限速三态 + 未读徽标两位数)逐帧采样
  *      (rAF + 4ms 双路, dt-live-update 同款量具), .sb-speed 与两枚 .sb-spd 的 .val/.lim 及
  *      .sb-sep 左右缘偏移 <=1px —— 含 flux 360ms numRoll 补间中间帧; .sb-err 右缘不动

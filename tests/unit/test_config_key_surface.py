@@ -10,7 +10,7 @@
 - **破坏性变更**(删键 / 改名 / 结构形状变): 抬 CURRENT_VERSIONS["config"](infra/versioning.py)
   → 在 config/migrations.py 注册迁移(import 即注册, 纯函数 dict→dict) → 补迁移回归测试
   (参照 test_hr_config.py 的兼容锚写法) → 重生成基线。口径: versioning.py 模块 docstring /
-  计划 26-09-26-0506 / pitfalls/backend/schema-stamp-writeback.md。
+  计划 26-09-26-0506 / kb.pit show schema-stamp-writeback。
 - **非破坏变更**(纯新增键): 刻意不造版本, 直接重生成基线(commands run test.keys-update)。
   (2026-11-08 重构: 键面参考文档 keys.md 已随 config-reference/ 移除退役, 权威归
   src/auto_qb/config/schema/ + validate_config。)
@@ -174,7 +174,7 @@ def test_config_key_surface_matches_baseline():
             "  2) 在 src/auto_qb/config/migrations.py 注册迁移(import 即注册, 纯函数 dict->dict)\n"
             "  3) 补迁移回归测试(参照 tests/test_hr_config.py 的兼容锚写法)\n"
             "  4) commands run test.keys-update 重生成基线\n"
-            "口径: versioning.py 模块 docstring / 计划 26-09-26-0506 / pitfalls/backend/schema-stamp-writeback.md"
+            "口径: versioning.py 模块 docstring / 计划 26-09-26-0506 / kb.pit show schema-stamp-writeback"
         )
     else:
         routing = ("纯新增键 = 非破坏性变更(刻意不造版本, versioning.py 口径):\n"

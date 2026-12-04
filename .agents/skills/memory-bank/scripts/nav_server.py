@@ -75,7 +75,7 @@ PULL_HEADER_VALUE = "pull"
 # 同构)。缺失回落这里的**单远端通用**默认 + 必打提示 (D13/R-7, 提示每进程一次) —— 默认零项目词,
 # 多远端项目 (Gitee 优先、历史 clone 的 origin 可能是镜像等) 的候选序属于配置不属于代码。
 # 判据纪律同 sync.py —— 只认 ls-remote 现查的远端真值, 不读 refs/remotes
-# (本环境该 ref 的写入会被静默丢弃, 见 pitfalls/git/refs.md)。
+# (本环境该 ref 的写入会被静默丢弃, 见 kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose)。
 DEFAULT_REMOTE_CANDIDATES = ("origin", )
 _remotes_hint_done = False
 

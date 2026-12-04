@@ -59,20 +59,20 @@ EXEMPT = (
     "scripts/",  # 机检脚本自身
     ".workbuddy-ai/",
     # —— 下面几条是**逐文件**豁免, 都得说得出理由 ——
-    "memory-bank/pitfalls/testing/tmpdir.md",  # 该条记的是 TMPDIR 陷阱本身: 哪几种写法不生效
+    "kb.pit show tmpdir",  # 该条记的是 TMPDIR 陷阱本身: 哪几种写法不生效
     #   (POSIX 前缀 / 引号省略 / 换目录)**就是判据**, 把命令换成 task id 这条陷阱就没法读了
-    "memory-bank/pitfalls/testing/patching.md",  # WSL 是另一条执行路径: 命令被 `wsl -- bash -c` 包裹
+    "kb.pit show patching-windows-linux-ci-linux-ci-4",  # WSL 是另一条执行路径: 命令被 `wsl -- bash -c` 包裹
     #   且带 `-p 3.12/3.13` 变体, 不是本项目会话里"照着抄就能跑"的形态
-    "memory-bank/pitfalls/ops/venv-trampoline-clone-copy.md",  # 该条记的是 uv trampoline 损坏本身:
+    "kb.pit show venv-trampoline-clone-copy",  # 该条记的是 uv trampoline 损坏本身:
     #   症状行(canonicalize 报错)与修复命令(--reinstall-package 定点重装)就是判别/处置本体,
     #   且 env.sync 假自愈的对照必须点名 uv sync 原文 —— 换成 task id 这条坑就没法读了
     "memory-bank/pitfalls/testing/attachments/",  # 坑档附件 = 历史复现记录快照(同 reports/ 口径):
     #   记的是"当时怎么跑的", 原样命令就是内容本体(patching-local-linux-repro 等属此)
-    "memory-bank/pitfalls/testing/mypy-config-cwd.md",  # 该条记的是 mypy cwd 陷阱本身:
+    "kb.pit show mypy-config-cwd",  # 该条记的是 mypy cwd 陷阱本身:
     #   命令形态(uv run mypy --config-file 换 cwd)就是判据, 同 tmpdir.md 先例
-    "memory-bank/pitfalls/testing/sandbox-venv-in-workspace.md",  # 修复命令(--reinstall)是处置本体,
+    "kb.pit show sandbox-venv-in-workspace-venv-pyvenv-cfg",  # 修复命令(--reinstall)是处置本体,
     #   同 venv-trampoline-clone-copy 先例(另一战役 S5/S6 所立, 同族不同症)
-    "memory-bank/pitfalls/ops/uv-trampoline-broken.md",  # 同上一族: 另一战役对同症状的坑档,
+    "kb.pit show uv-trampoline-broken",  # 同上一族: 另一战役对同症状的坑档,
     #   修复命令(rm pytest.exe + 定点重装)就是处置本体
 )
 

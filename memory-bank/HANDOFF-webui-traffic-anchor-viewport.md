@@ -12,7 +12,7 @@
 1. `memory-bank/plans/26-11-22-0858-plan-webui-traffic-anchor-viewport.html` — 重构计划(三不变量/退役清单/分期/风险)
 2. `memory-bank/tasks/26-11-22-1612-webui-traffic-anchor-viewport.md` — 任务档案(R0 立档/R1 实施/R2 评审修复轮, 子任务表)
 3. `memory-bank/conventions/attachments/webui-traffic-beat.md` 文末「尾锚显式视口换代收口 (2026-11-22)」节 — 现行权威契约
-4. `memory-bank/pitfalls/web-ui/traffic-implicit-viewport.md` — 结构根因坑档(判别三信号/处置口径)
+4. `kb.pit show traffic-implicit-viewport` — 结构根因坑档(判别三信号/处置口径)
 5. code-review skill(`.agents/skills/code-review/SKILL.md`) — 评审纪律(本轮已走到修复轮 3)
 
 ## 1. 重构内容(已落地, 勿回退)

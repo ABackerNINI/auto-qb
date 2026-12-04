@@ -1,6 +1,6 @@
 """包快照自举: 把本包复制到**仓库之外**的临时目录后再运行 —— 让一次调用只认一个版本。
 
-根因(详见 `memory-bank/pitfalls/git/self-rewrite-imports.md` 与 `self-rewrite-config.md`): 本包脚本与
+根因(详见 `kb.pit show self-rewrite-imports` 与 `self-rewrite-config.md`): 本包脚本与
 配置**就住在被它自己操作的仓库里**(`<仓库根>/.commands/my-commit-flow/`), 而流水线的内部同步
 (`sync.run_sync`)会把远端新版包脚本 / 配置 rebase 进工作区。于是同一次调用里, "提交前"与"提交后"
 跑的**可能不是同一版代码 / 同一份规则**。此前靠"在选定的几个点上重取配置 / 热刷新模块"打补丁,

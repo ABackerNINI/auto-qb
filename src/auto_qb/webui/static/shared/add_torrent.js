@@ -139,7 +139,7 @@ window.AQB_ADD = {
      * groups + singles + torrents、追剧页回 shows + groups + singles + torrents、种子页只回
      * torrents)=> 只读
      * this.torrents 时, 用户在**默认的辅种页**开窗曾拿到空表, 排序**静默退化**成纯字母序
-     * (不报错不白屏, 2026-10-09 e2e 首跑实测抓到)。判据同 pitfalls/web-ui/contract-api.md
+     * (不报错不白屏, 2026-10-09 e2e 首跑实测抓到)。判据同 kb.pit show contract-api-dfb59dc27a
      * 「跨视图的常驻消费者不能依赖按视图裁剪的阵列」。
      * 两分支各自完整: 种子页平铺 / 其余(groups∪singles, 追剧页 VIEW_ARRAYS 亦含 groups)。 */
     _addRecencyRows() {

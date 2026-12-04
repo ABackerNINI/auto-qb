@@ -7,7 +7,7 @@
 
 - **前端渲染逻辑无法靠 pytest 覆盖**: 模板表达式错误(computed 当函数调用等)会让页面整块空白而**测试全绿** ⇒
   改前端必须做浏览器冒烟(假 qB + 临时 data_dir, 完事清理)。
-- **半个例外**: 整包 JS 语法损坏 / 模板引用缺失静态资源属**纯静态可判定**, 已由 `test_frontend_static_bundle_health` 守阵; 模板 / 表达式错误仍只能真机看 —— 白屏判别归坑档, 见 [pitfalls/testing/smoke.md](../pitfalls/testing/smoke.md)「整页白屏」条。
+- **半个例外**: 整包 JS 语法损坏 / 模板引用缺失静态资源属**纯静态可判定**, 已由 `test_frontend_static_bundle_health` 守阵; 模板 / 表达式错误仍只能真机看 —— 白屏判别归坑档, 见 `kb.pit show smoke-34f50d9cde`「整页白屏」条。
 
 ## 断言轨道(环境与安装见 [browser-env.md](browser-env.md))
 
@@ -132,4 +132,4 @@
   26-10-06-test-playwright-e2e 的决策表); ②Vue 根实例走 `#app._vnode.component.proxy`
   (`__vue_app__._instance` 恒空); ③`@playwright/test` 版本须与本机 chromium 缓存对齐
   (环境侧细节见 [browser-env.md](browser-env.md), 取实例与读数时机的坑另见
-  [../pitfalls/testing/smoke.md](../pitfalls/testing/smoke.md))。
+  `kb.pit show smoke-playwright-node-modules-node-path`)。

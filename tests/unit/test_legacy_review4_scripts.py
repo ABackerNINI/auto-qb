@@ -325,7 +325,7 @@ _CAPTURE_CTRL_ATTEMPTS = 3
 
 
 def _capture_with_retry(attempt, attempts: int = _CAPTURE_CTRL_ATTEMPTS):
-    """对照组受控重试(坑档 pitfalls/testing/inproc-server-conn-abort.md 处置兑现, issue 26-11-12-0318)。
+    """对照组受控重试(坑档 kb.pit show inproc-server-conn-abort 处置兑现, issue 26-11-12-0318)。
 
     真客户端打真本地服在并行+覆盖率插桩高载下, 偶发**已建立**的回环连接被本机中止
     (requests.exceptions.ConnectionError 内层 10053)—— 连接已建立才被中止, 不是抢号/拒绝,
@@ -481,7 +481,7 @@ def test_port_kill_decision_matrix():
     Red check: the old implementation had no verification at all -- whatever pid
     listening_pids returned went straight to taskkill, including a wrong port (the
     production discovery endpoint 18788, a qB WebUI port, any other app's listener;
-    pitfalls/ops/port-kill-prod-instance.md records exactly that accident shape).
+    kb.pit show port-kill-prod-instance records exactly that accident shape).
     Replaying the old kill loop verbatim shows it issues taskkill for ANY pid, while
     kill_decision refuses on the same input -- the criterion distinguishes old from
     new, it is not tautologically green.

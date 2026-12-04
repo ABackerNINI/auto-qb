@@ -156,7 +156,7 @@ Error: clickRow: 落点验证 5 拍未过(行左缘 8,8 被拦截, 最后拦截�
       <li><code>e2e/multiselect-shows.spec.mjs:307</code> · test「集行乐观: 展开剧后有集行…」· 失败点 = <code>clickRow(page, ep0, {button:'right'})</code>(ep0 = 展开后首个 .group-row.ep-row)。</li>
       <li><code>e2e/multiselect-shows.spec.mjs:352</code> · test「CTX-03 追剧: Ctrl 选中两集右键 -> 批量菜单(存量 flaky 观测位)」· 失败点 = <code>clickRow(page, epRows.nth(0), {modifiers:['Control']})</code>(L364)。</li>
       <li>对冲失效的机理线索(未定论, 待复验)：两例的 <code>elementFromPoint</code> 均回 <strong>(null)</strong> —— 落点在视口外(不是被别的元素盖住)。3000 下追剧页行总数与窗口化占位高随规模放大, <code>scrollIntoView</code> 后的双 rAF 窗口内若发生重渲染(2s 整表重渲染 / 窗口化重算), 行盒已移走, 量到的 (left+8, top+8) 落在视口外。文件头「存量 flaky 的 trace 归因」节记载的宽行居中滚动是同族机理的 300 档形态。</li>
-      <li>相关既有记载：spec 文件头「存量 flaky 的 trace 归因」与「⚠存量 flaky 所在位置」注释；<code>memory-bank/testing/smoke.md</code>「点击拦截面随布局漂移」条目；<code>memory-bank/pitfalls/testing/smoke.md</code>(排障细则)。</li>
+      <li>相关既有记载：spec 文件头「存量 flaky 的 trace 归因」与「⚠存量 flaky 所在位置」注释；<code>memory-bank/testing/smoke.md</code>「点击拦截面随布局漂移」条目；<code>kb.pit show smoke-playwright-node-modules-node-path</code>(排障细则)。</li>
     </ul>
   </section>
 
@@ -205,7 +205,7 @@ Error: clickRow: 落点验证 5 拍未过(行左缘 8,8 被拦截, 最后拦截�
       <li><strong>高行改对齐方式</strong>：行高 &gt; 可用视口(<code>vh - guard - 16</code>)时，<code>scrollIntoView</code> 由 <code>block:'center'</code> 改为 <code>'start'</code> —— 高行居中正是把行顶推出视口的那一脚。</li>
       <li><strong>落点钳进可落区</strong>：由「行盒 <code>top+8</code>」改为「行盒 ∩ (视口 − 拦截面)」—— <code>lo = max(top+8, guard+8)</code>、<code>hi = min(bottom-8, vh-8)</code>，<code>lo &gt; hi</code> 即本拍作废交给下一拍重排。</li>
       <li><strong>同改齐 4 处同构副本</strong>(不是顺手改无关模块 —— 是同一个 clickRow 对冲的 4 份复制，<code>lib/gestures.mjs</code> 头注自己就写着"复制两份必漂移")：<code>e2e/lib/gestures.mjs</code>(共享件，供 menus/trigger-scope 用) · <code>e2e/multiselect-shows.spec.mjs</code> · <code>e2e/optimistic.spec.mjs</code> · <code>e2e/delta-sync.spec.mjs</code>。</li>
-      <li>新形态已回写两处文档：<code>e2e/multiselect-shows.spec.mjs</code> 文件头「第二形态」段 + <code>memory-bank/pitfalls/testing/smoke.md</code> 新条目(含触发词)。</li>
+      <li>新形态已回写两处文档：<code>e2e/multiselect-shows.spec.mjs</code> 文件头「第二形态」段 + <code>kb.pit show smoke-playwright-node-modules-node-path</code> 新条目(含触发词)。</li>
     </ul>
     <p><strong>验证方式</strong>：①定点 <code>E2E_PORT=8337 E2E_TORRENTS=3000 commands run dev.e2e -- multiselect-shows.spec.mjs</code>(换端口只因 8137 当时被透明代理应 200，非本件成因)；②回归 <code>E2E_PORT=8337 commands run dev.e2e</code>(默认 300 档全套件，动的是共享点击入口故必须全量)；③<code>commands run test.full</code>。</p>
     <p><strong>测试数字</strong>(2026-10-18 23:40~23:51 实测)：3000 档本 spec <strong>修复前 12 passed / 4 failed</strong> → <strong>修复后 16 passed / 0 failed</strong>；默认 300 档全量 e2e <strong>290 passed / 10 skipped / 0 failed</strong>；<code>test.full</code> <strong>3637 passed、10 skipped、覆盖率 98%</strong>。</p>

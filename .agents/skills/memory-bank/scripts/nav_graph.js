@@ -318,7 +318,7 @@
       stack: [],
     };
     /* 档位变更回报给壳: 抽屉每 30s 轮询都会重挂一次, 状态留在闭包里就必然被洗回默认
-       (同 pitfalls/web-ui/poll-reseed-filter.md 的坑型) —— 壳侧存 S.graph, 重挂时回填。 */
+       (同 kb.pit show poll-reseed-filter-2026-10-04-kb-nav 的坑型) —— 壳侧存 S.graph, 重挂时回填。 */
     function notify() {
       if (opts.onState) opts.onState({ scope: state.scope, steps: state.steps, showFrag: state.showFrag });
     }

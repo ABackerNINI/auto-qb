@@ -871,7 +871,7 @@ def test_rule_condition_error_throttled_to_debug():
 
         rule = Rule("g.test", {"actions": []}, mgr)
         rule.condition_tree = ("all", [("leaf", Boom())])  # W3-A: 条件树内存表示
-        # 挂模块 logger 自建 handler(禁 caplog, 见 pitfalls/testing/log-capture.md)
+        # 挂模块 logger 自建 handler(禁 caplog, 见 kb.pit show log-capture)
         logger = logging.getLogger("auto_qb.rules.base")
         records = []
 

@@ -116,7 +116,7 @@
       <code>_copyText(...)</code>；真浏览器点击恒抛错，复制功能不可用。</p>
     <p><strong>触发条件</strong>：抽屉常规页出现 <code>r.act === "copy"</code> 的行，或任意带 <code>modal.details</code>
       的弹窗（删除确认框等）行 —— 点一下复制钮即触发。与平台、配置、数据量无关。</p>
-    <p><strong>同源坑位</strong>：<code>memory-bank/pitfalls/web-ui/vue-reactivity.md</code>「模板里不允许下划线前缀标识符」
+    <p><strong>同源坑位</strong>：<code>kb.pit show vue-reactivity-39a0765384</code>「模板里不允许下划线前缀标识符」
       已把本次记为 <strong>复发 1</strong>（2026-10-03；未命中原因：判别当时只写了插值形态，
       <code>@click="_x()"</code> 这类事件绑定形态对不上没认出来）。<code>drawer.js</code> 侧已注释钉原因。</p>
   </section>
@@ -177,7 +177,7 @@ src/auto_qb/webui/static/shared/boot.js:4
       <li><code>src/auto_qb/webui/static/shared/drawer.js:442</code> · JS 侧调用 <code>this._copyText(value, label)</code>（对照组：JS 可达）</li>
       <li><code>src/auto_qb/webui/static/shared/vendor/vue.global.prod.js</code> 文件头 · <code>vue v3.5.13</code> · grep 关键词 <code>vue v3</code></li>
       <li><code>src/auto_qb/webui/static/shared/boot.js:4</code> · tpl/*.html 由 boot 按清单 fetch 注入（in-DOM 模板路径）· grep 关键词 <code>tpl/</code></li>
-      <li>坑位：<code>memory-bank/pitfalls/web-ui/vue-reactivity.md</code>「模板里不允许下划线前缀标识符」（复发 1）</li>
+      <li>坑位：<code>kb.pit show vue-reactivity-39a0765384</code>「模板里不允许下划线前缀标识符」（复发 1）</li>
     </ul>
     <p>全量扫描命令（认领后重跑一次，确认范围没变）：</p>
 <pre><code>grep -rEn '(@[a-z.]+|:[a-z-]+)="_' src/auto_qb/webui/static --include=*.html   # 期望: 修前 2 处 / 修后 0 处</code></pre>

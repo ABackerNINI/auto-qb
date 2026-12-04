@@ -69,7 +69,7 @@ match = ["src/*", "tests/*"]
 # ! 不在这里抄命令 —— 走 `commands` 引擎的 `dev.fmt`(yapf 只在包里定义一处)。
 #   改动清单由预检算(它才是"本次改了哪些文件"的权威), 经 `<changed:>` 展开后当 `<args>` 传给 task。
 # WARN: 2026-10-08: yapf 的语法缓存目录 `%LOCALAPPDATA%\Google\YAPF\Cache` 不在 agent 沙箱白名单里
-#   —— 每次跑都会刷一批被拒的临时 pickle(判据见 memory-bank/pitfalls/testing/sandbox-tool-cache.md)。
+#   —— 每次跑都会刷一批被拒的临时 pickle(判据见 kb.pit show sandbox-tool-cache-cpu)。
 #   实测**多数时候仍能在 <1s 内正常跑完**, 但当天确实观察到过挂死(100% 单核 + 持续写磁盘):
 #   故 timeout 收到 60s, 且引擎超时点会**杀整棵进程树**(不再是留孤儿继续烧)。
 #   彻底消除: 把该缓存目录加进沙箱白名单(Settings -> Permission & Approval)。
@@ -240,7 +240,7 @@ note  = "脚本冒烟: 改了哪个跑哪个(<each:> 把一条 run 复制成多�
 #   按路径匹配永远命中不了"这一笔含可评增量"这种事(下限已退役, 任何可评增量都需留痕)。
 # ! 不在这里抄命令 —— 走 commands 引擎的 review.trace(单点定义在 .commands/review/config.toml)。
 #   该 task 用裸 python 而非 uv run: 脚本纯 stdlib, 而 uv/console-script 在本仓有 trampoline 坏掉的先例
-#   (pitfalls/ops/venv-trampoline-clone-copy.md), 提交闸门不能押在它上面。
+#   (kb.pit show venv-trampoline-clone-copy), 提交闸门不能押在它上面。
 match = [""]
 run   = ["python <skill-dir:commands>/scripts/run.py run review.trace"]
 auto  = true

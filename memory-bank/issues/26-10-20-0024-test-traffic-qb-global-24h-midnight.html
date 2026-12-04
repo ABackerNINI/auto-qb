@@ -198,7 +198,7 @@ tests\test_web_traffic_qb.py:607: AssertionError
     <p>复验（2026-10-20 00:2x）：入池时本机已在 00:2x，原始锚点（真实 00:00-00:10）不可复现 —— 改用<b>构造复现</b>：临时探针把 <code>time.time</code> 钉在假墙钟上复跑原用例，00:03 / 00:05 两档均复现 <code>AssertionError: assert {...'dl': 0, 'up': 0} == {...'dl': None, 'up': None}</code>（:607），假钟 12:00 与真钟 00:21 下同一条全绿。结论：<b>在假钟下仍复现</b>，与 §01/§02 证据同形。</p>
     <h3>修复后补充</h3>
     <p>已修（2026-10-20 00:4x）。实际修法 / 红验 / 邻域证伪见 §06，测试数字见 <code>commands run kb.baseline</code> 最新切片（裸数字只写基线一处）。未采纳方案 B（全套钉钟）——见 §06 的取舍说明。生产代码<b>零改动</b>，与建议修法 A 一致，故无改道说明。</p>
-    <p>本件于 2026-10-20 00:24 由 WEBUI 首行光标虚线那轮收尾时撞见、按范围守恒当场不改（该轮只动前端 CSS），次日 00:33 用户指派认领后修完。与 26-10-19-0013 同 <code>doc-topic: test-flaky-time</code>：两条合起来把 00:00 前后约 11 分钟都盖住了，同属坑档 <code>pitfalls/testing/flaky-midnight-daycount.md</code>（该档已按本次补上「必须留真钟的那类窗口用例 → 锚 base 不锚 now」这条分支与复发记录）。</p>
+    <p>本件于 2026-10-20 00:24 由 WEBUI 首行光标虚线那轮收尾时撞见、按范围守恒当场不改（该轮只动前端 CSS），次日 00:33 用户指派认领后修完。与 26-10-19-0013 同 <code>doc-topic: test-flaky-time</code>：两条合起来把 00:00 前后约 11 分钟都盖住了，同属坑档 <code>kb.pit show flaky-midnight-daycount</code>（该档已按本次补上「必须留真钟的那类窗口用例 → 锚 base 不锚 now」这条分支与复发记录）。</p>
   </section>
 
   <footer>

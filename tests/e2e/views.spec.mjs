@@ -463,7 +463,7 @@ test.describe('数据契约(桩供数 @fast)', () => {
  * 的近 300 条守阵全是**读文件文本**的静态断言, 原理上看不见盒子模型。故在真浏览器 + 桩服务这层
  * 加一条几何断言(桩服务由 playwright.config.mjs 的 webServer 自动拉起)。
  * 口径: 量**内容盒**右缘之差(盒右缘 − 右内边距), 不量墨迹(值溢出被省略号截断会抖动);
- * 数据行有 1px 侧边框 ⇒ 允许 ±1px。详见 pitfalls/web-ui/header-cell-gutter.md。 */
+ * 数据行有 1px 侧边框 ⇒ 允许 ±1px。详见 kb.pit show header-cell-gutter。 */
 test.describe('几何守卫(右对齐列表头)', () => {
   for (const skin of SKINS) {
     test(`[${skin}] 几何: 右对齐列表头与值右缘对齐(±1px), 且值格不居中`, async ({ page }) => {

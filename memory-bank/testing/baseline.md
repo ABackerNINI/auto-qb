@@ -40,12 +40,12 @@ Linux (WSL 沙箱) 未重测。
 - **单次数字没有意义** —— 报耗时必须带区间。每轮的采样快照随该轮切片存档(见 `baselines/` 各条的"耗时"行),
   不必随每次跑更新; 要更新的是"范围 / 中位"这层结论。
 - **覆盖率口径**: 语句 / 分支 / partial 分母口径每轮随切片存档; 换默认并行后**分支 partial 比串行多 1**
-  (结论不变, 数字不逐轮重采; 样本与判据见 [../pitfalls/testing/parallel-run.md](../pitfalls/testing/parallel-run.md))。
-- **成因(单点: [../pitfalls/testing/perf-measurement.md](../pitfalls/testing/perf-measurement.md))**: 本机每次文件操作
+  (结论不变, 数字不逐轮重采; 样本与判据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`)。
+- **成因(单点: `kb.pit show perf-measurement-61d292d922`)**: 本机每次文件操作
   曾收一笔**固定开销**, **已由系统层排除项治好** ⇒ 这 3.8× 来自**环境**, 不是代码优化;
   若全量又变慢, 先按操作类型逐项复测。
 - **并行**: 已是**默认**(`pyproject [tool.pytest.ini_options]` 的 `addopts = -n 8`, dev 依赖 `pytest-xdist`;
-  上调依据见 [../pitfalls/testing/parallel-run.md](../pitfalls/testing/parallel-run.md));
+  上调依据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`);
   单文件排查用 `-n 0`。
 
 ## 缺口净额台账 (M8, 2026-11-05 定稿)

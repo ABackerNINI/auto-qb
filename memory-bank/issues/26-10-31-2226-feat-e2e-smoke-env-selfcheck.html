@@ -116,7 +116,7 @@
   <section id="s2">
     <h2><span class="no">02</span>证据</h2>
     <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
-<pre><code>pitfalls/testing/smoke.md 实测（取证 2026-10-31，R4 报告）：
+<pre><code>kb.pit show smoke-playwright-node-modules-node-path 实测（取证 2026-10-31，R4 报告）：
 - 提及 10 次；条目级复发 2+4+1+4+1
 - 最近一次 2026-10-29：桩进程死了被当成「回归」
 - 头部注：旧冒烟脚本 2026-10-06 已退役，e2e 是唯一前端渲染覆盖口径
@@ -137,7 +137,7 @@
     <h2><span class="no">04</span>定位锚点</h2>
     <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
     <ul class="todo">
-      <li>判据单点：<code>memory-bank/pitfalls/testing/smoke.md</code>（取证 2026-10-31，处置后 L1）</li>
+      <li>判据单点：<code>kb.pit show smoke-playwright-node-modules-node-path</code>（取证 2026-10-31，处置后 L1）</li>
       <li>入口：dev.e2e / dev.harness 的 task id（<code>.commands/</code> 各包 config.toml）</li>
       <li>端口：8099（qB WebUI 替身）/ 8137（桩服务），以坑档现行记载为准</li>
     </ul>

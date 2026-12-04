@@ -122,8 +122,8 @@
     </ul>
     <h3>修复中踩到的坑</h3>
     <ul>
-      <li><strong>组件内字符串 ref 注册在子组件实例</strong>：<code>_fitAddPop</code>/<code>_hiScroll</code> 是根方法、读根 <code>$refs</code>，字符串 ref 进组件后拿不到 → 改用<strong>方法函数 ref</strong> <code>comboBindMenu/List/Input</code> 显式写 <code>this.$root.$refs[name]</code>（Chromium 实测开层/关层/重渲染全周期）。已立坑档 <code>pitfalls/web-ui/component-ref-ownership.md</code>。</li>
-      <li><strong>块注释被 <code>*/</code> 提前终结</strong>：注释里写 <code>comboOn*/comboBind*</code> 导致 add_torrent.js 语法错误 —— 已被 <code>node --check</code> 守阵抓住（既有坑档 <code>pitfalls/web-ui/js-comment-terminator.md</code> 已覆盖）。</li>
+      <li><strong>组件内字符串 ref 注册在子组件实例</strong>：<code>_fitAddPop</code>/<code>_hiScroll</code> 是根方法、读根 <code>$refs</code>，字符串 ref 进组件后拿不到 → 改用<strong>方法函数 ref</strong> <code>comboBindMenu/List/Input</code> 显式写 <code>this.$root.$refs[name]</code>（Chromium 实测开层/关层/重渲染全周期）。已立坑档 <code>kb.pit show component-ref-ownership</code>。</li>
+      <li><strong>块注释被 <code>*/</code> 提前终结</strong>：注释里写 <code>comboOn*/comboBind*</code> 导致 add_torrent.js 语法错误 —— 已被 <code>node --check</code> 守阵抓住（既有坑档 <code>kb.pit show js-comment-terminator</code> 已覆盖）。</li>
     </ul>
   </section>
 

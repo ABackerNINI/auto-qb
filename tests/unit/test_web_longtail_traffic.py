@@ -170,7 +170,7 @@ def test_api_traffic_qb_global_3d_live_open_hour_fills_tail_vacuum(web_env, monk
     now = int(time.time())
     h_open = tg.build_grid("3d", now).last  # 图尾桶 = 开放小时(floor(t1/3600) 进行中桶, 26-11-14-1313 F3; 用例与端点同源派生, 恰整点时同指刚开始的小时)
     # 端点 _grid 请求时现读 time.time: 与用例的 now 钉成同一时刻, 防止算完 now 到请求之间
-    # 跨整点导致尾桶前移一格(尾桶是边界派生量, 见 pitfalls/testing/flaky-midnight-daycount.md)
+    # 跨整点导致尾桶前移一格(尾桶是边界派生量, 见 kb.pit show flaky-midnight-daycount)
     _freeze_traffic_endpoint_clock(monkeypatch, now)
     rows = []
     t_dl, t_up = 1000, 400

@@ -638,7 +638,7 @@ def _make_peers_response(i: int) -> dict:
     torrents/info 的 dlspeed / upspeed 不同名)—— 曾按 dlspeed / upspeed 造假数据, 前端据此
     「看得见速度」, 真机却恒 0, 测假; 前端在 drawer.js::_drawerNormPeers 落袋单点适配两键。
     对端数与组合按种子序号 i 轮转(1~7 个, 首尾相接地错开), 让不同种子拿到不同的 flags/速度/
-    进度组合 —— 单种全量轮转只覆盖一种形态, 冒烟就会"自以为测过"(见 pitfalls/testing/stubs-sim.md)。
+    进度组合 —— 单种全量轮转只覆盖一种形态, 冒烟就会"自以为测过"(见 kb.pit show stubs-sim-helpers-fakeconfig-config)。
     """
     n = 1 + (i % len(_PEER_SCENES))
     peers = {}
@@ -805,7 +805,7 @@ def _inject_hr_history(mgr, data_dir: str, scene: str):
 
     保真口径: 只灌 HrHistoryEvent **输入**, 22 键人话行(徽章色档/耗时文案/档位人话)
     全部经生产 hr.status.history_rows 现算 —— 桩不复制展示层的映射逻辑(替身漂移 =
-    自以为在测, 见 pitfalls/testing/stubs-sim.md)。HDSky 除进 service 的 site_confs
+    自以为在测, 见 kb.pit show stubs-sim-helpers-fakeconfig-config)。HDSky 除进 service 的 site_confs
     外, 还要在 config.trackers 补一个**绑定壳**(见下方站点绑定段): 表3. 是跨站合并
     时间轴, 站点 chips 需要第二个站才能目检; 种子行的站点匹配不受影响 —— 行 site 取
     rec.tracker_conf(合成种子的 tracker_conf 恒指 HHan 对象), HDSky 壳无任何种子引用。

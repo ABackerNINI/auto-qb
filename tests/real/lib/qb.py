@@ -89,7 +89,7 @@ class Qb:
         """让 qB 自己优雅退出: POST /api/v2/app/shutdown(空体), 由它写回 fastresume/state。
 
         关停测试实例只走这里 —— 任何从外部强制终止进程的形态都禁止(AGENTS.md 进程安全
-        红线, 事故档案见 memory-bank/pitfalls/ops/taskkill-image-name-ban.md)。
+        红线, 事故档案见 kb.pit show taskkill-image-name-ban)。
         N9 实验轮在 qB 5.2.3 上实测该端点返回 HTTP 200。
         """
         self._call("/app/shutdown", b"")

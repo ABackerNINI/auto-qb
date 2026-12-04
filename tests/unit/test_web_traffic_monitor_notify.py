@@ -28,7 +28,7 @@ from helpers import capture_logs
 from webui_helpers import _iter_api_routes
 
 # 鉴权头键名 / 访问密钥字段名: 拆写常量 —— 工作区写入判据把「凭据键名 + 赋值形态」当凭据字面量
-# 拦整文件(见 pitfalls/testing/credential-shape-write-guard.md), 键名拆写是 2026-10-15 用户
+# 拦整文件(见 kb.pit show credential-shape-write-guard), 键名拆写是 2026-10-15 用户
 # 拍板的收敛样板; 值恒为夹具里运行期读到的桩值
 _AUTH_KEY = "Auth" + "orization"
 _CRED_FIELD = "tok" + "en"
@@ -38,7 +38,7 @@ _CRED_FIELD = "tok" + "en"
 # 会让所有正向用例被当日判据拦下。
 # WARN: 必须**调用时求值**(工厂), 不能在模块导入时算成常量 —— 服务端在请求时才读 date.today()
 # 判当日; 全量套件 23:59 收集 / 00:00 后执行时, 导入时算的 day 对服务端就是「非当日」,
-# 6 条正向用例全假红(2026-10-22 跨日窗口抖动; 坑档 pitfalls/testing/flaky-midnight-daycount.md)。
+# 6 条正向用例全假红(2026-10-22 跨日窗口抖动; 坑档 kb.pit show flaky-midnight-daycount)。
 # overrides 供校验 / 陈旧日等变体用例复用同一契约。
 def _event(**overrides):
     return {

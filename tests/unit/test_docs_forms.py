@@ -40,7 +40,7 @@ REPORTS = MB / "reports"
 ISSUES = MB / "issues"
 SKILL_SCRIPTS = ROOT / ".agents" / "skills" / "memory-bank" / "scripts"
 
-# 5 词表单点在 skill 的 `_common.DOC_STATUSES` (生成器与守卫同源, 不手抄) —— 见 pitfalls/kb/doc-status-meta.md
+# 5 词表单点在 skill 的 `_common.DOC_STATUSES` (生成器与守卫同源, 不手抄) —— 见 kb.pit show doc-status-meta
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
 import _common  # noqa: E402

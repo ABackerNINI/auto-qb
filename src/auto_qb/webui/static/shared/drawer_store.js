@@ -448,7 +448,7 @@ window.AQB_DRAWER_STORE = {
       return r;
     },
     /* ---------------- FX-29 软切换: 列表 loading 门抑制(治「切换种子时用户页闪『暂无已连接用户』」) -------
-     * 病根(2026-10-13 用户报障, 坑档 pitfalls/web-ui/drawer-switch-flicker.md 第九次形态): 软切换
+     * 病根(2026-10-13 用户报障, 坑档 kb.pit show drawer-switch-flicker 第九次形态): 软切换
      * 「保留旧数据撑几何 + 遮罩防串显」保留的是**上一个目标的已落袋结果** —— 而**空列表(没有对端/
      * 没有 tracker)是种子的常态**, 这份"已落袋的空"同样在屏上。但三个列表 fetcher 一律 `loading = true`,
      * 模板门 `loading && !行数` 就把这份既有的空态顶掉一帧换成「正在加载…」, 数据(空)回来再换回 ——

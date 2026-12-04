@@ -83,8 +83,8 @@
 | [extensions/hr-fetch-proxy/README.md](../extensions/hr-fetch-proxy/README.md) | 扩展说明 | 取数代理(MV3 扩展)的设计说明: 哑取数器定位、cookie 不出浏览器、无界面直取 + 离屏窗口回退 |
 | `src/auto_qb/config/schema/` + `validate_config` | 配置键权威 | `hr_check.*` 全部配置键的 schema 定义与逐键校验（键面快照: `tests/unit/fixtures/config_key_surface.txt`） |
 | [memory-bank/checklists/manual-walkthrough.md](../memory-bank/checklists/manual-walkthrough.md) | 走查清单 | 真机走查步骤含「HR 站点状态」分区(`--hr-once` 走查口径) |
-| [memory-bank/pitfalls/backend/behavior-core.md](../memory-bank/pitfalls/backend/behavior-core.md) | 坑档(后端) | 含 HR 判定联动相关的行为坑条目 |
-| [memory-bank/pitfalls/ops/alert-levels.md](../memory-bank/pitfalls/ops/alert-levels.md) | 坑档(运维) | 含 HR 告警分档相关条目 |
+| `kb.pit show behavior-core-limit-1024-2-1-bug` | 坑档(后端) | 含 HR 判定联动相关的行为坑条目 |
+| `kb.pit show alert-levels` | 坑档(运维) | 含 HR 告警分档相关条目 |
 | extensions/hr-fetch-proxy/options.html | 扩展选项页 | 选项页 UI 本体(非文档), 站点授权勾选 / 日志④区所在 |
 
 ## 三、稳态降频机制 (idle_refresh_interval · 计划 26-10-05-0555)

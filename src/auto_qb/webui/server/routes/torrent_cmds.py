@@ -128,7 +128,7 @@ def build_router(ctx: WebContext) -> APIRouter:
         R2 gate(计划 26-10-02-1955 W1, D2=是 · fail-closed): 菜单隐藏只是 UX, 直调 API
         必须同样封禁 —— 配置 web.skip_check_menu 关闭时 403(detail 注明键名);
         rule 源跳检(ops 层 skip_check)不受影响。读实时配置(ctx.manager.config 引用现取,
-        热重载后立即生效, 不按值持有旧 Config —— pitfalls/backend/hot-reload-held-config.md)。
+        热重载后立即生效, 不按值持有旧 Config —— kb.pit show hot-reload-held-config)。
 
         force 透传(计划 26-10-05-0314 S2): body.force=true 时进队列载荷, ops 层只豁越
         cls=force 的未过闸门(G5/G7 瞬态), cls=blocked 照旧硬拒 —— 服务端裁决, 前端绕不过;

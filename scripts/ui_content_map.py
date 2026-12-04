@@ -2,7 +2,7 @@
 
 把 frontend-split.md 的十条「聚合读法」人读判别法搬进工具: 给内容关键词, 单点输出它在
 shared/tpl / css / JS 域的落点 —— 拆分后单读 index.html / 单个 css / 单个 js 会假绿或假红,
-改动的正确落点由本命令现算, 文档降为解释 (判据单点: memory-bank/pitfalls/web-ui/frontend-split.md)。
+改动的正确落点由本命令现算, 文档降为解释 (判据单点: kb.pit show frontend-split-css-js)。
 
 四域扫描面 (聚合口径与测试侧 _ui_aggregate/_app_bundle_text 同源):
 - shell   : 三皮肤 index.html (atlas/console/prism) —— 命中按行分类: manifest 清单 / css link /
@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
 
         print(f"小计: {count} 处" if count else "无命中 (查大小写/试 --regex; 关键词也可能确实只在文档)")
         total += count
-    print(f"\n总计 {total} 处命中。判别法解释: memory-bank/pitfalls/web-ui/frontend-split.md (本命令是它的机器索引)")
+    print(f"\n总计 {total} 处命中。判别法解释: kb.pit show frontend-split-css-js (本命令是它的机器索引)")
     print("NEXT: 改模板/加片段的接线清单(三份 manifest + app.mixin + 218 行硬顶)同见该坑档")
     return 0
 

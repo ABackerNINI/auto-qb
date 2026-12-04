@@ -143,7 +143,7 @@ def test_atomic_write_failure_keeps_old_content(tmp_path):
 def test_atomic_write_replace_retries_transient_denial(tmp_path, monkeypatch):
     """换名被**瞬时拒绝**时退避重试 —— Windows 上读者持目标文件即抛 WinError 5
 
-    坑档 `pitfalls/backend/platform-fs.md`「Windows 原子写与并发读者的双向瞬时拒绝」: 读者
+    坑档 `kb.pit show platform-fs-windows-httpserver-allow-reuse-address-1`「Windows 原子写与并发读者的双向瞬时拒绝」: 读者
     (含杀软/索引器/另一进程)开-读-关的微秒~毫秒窗口内 `MoveFileEx` 拒绝替换, 不是持久故障。
     2026-10-16 用户实报 HR 实例注册表心跳一次性失败(`instances.json.o7e7o6ed.tmp` ->
     `instances.json`)即此坑的写侧 —— 主仓当时的 `atomic_write` 没有这层重试(gtm 工具侧已有)。

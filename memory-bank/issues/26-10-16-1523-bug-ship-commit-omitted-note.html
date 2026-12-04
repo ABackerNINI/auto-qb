@@ -110,7 +110,7 @@
 
   <section id="s1">
     <h2><span class="no">01</span>现象与发现场景</h2>
-    <p>2026-10-16 收尾一笔仓库卫生变更时撞见: 该笔要把 <code>.zwork/</code> 与 <code>.zcode-tmp/</code> 补进 <code>.gitignore</code> 并撤出 10 个已入库的临时证据(属既有档 <code>pitfalls/git/ship-commit-staged-delete.md</code> 的「变体」所述形态: 忽略规则一生效, 被撤路径对 <code>git add</code> 不再是合法目标)。于是按那一档的处方走**子集提交**: <code>commands run ship.commit -- .gitignore &lt;两份记忆文件&gt;</code>。</p>
+    <p>2026-10-16 收尾一笔仓库卫生变更时撞见: 该笔要把 <code>.zwork/</code> 与 <code>.zcode-tmp/</code> 补进 <code>.gitignore</code> 并撤出 10 个已入库的临时证据(属既有档 <code>kb.pit show ship-commit-staged-delete-gitignore-git-add-2026-09-29</code> 的「变体」所述形态: 忽略规则一生效, 被撤路径对 <code>git add</code> 不再是合法目标)。于是按那一档的处方走**子集提交**: <code>commands run ship.commit -- .gitignore &lt;两份记忆文件&gt;</code>。</p>
     <p>脚本末行打印: <code>…(子集提交: 另有 10 个改动未纳入(.zcode-tmp/a-04-all.png、… ) —— 确认这是有意的)</code> —— 字面意思是「这 10 个没进本笔」。实际相反: 紧接着的 <code>git show --stat HEAD</code> 里 10 条 <code>Bin … -&gt; 0 bytes</code> 删除项都在, 推完后远端与本地也一致(见 §02)。<strong>触发条件</strong>: 任何子集提交, 且工作区里还有**已暂存**的、未传给脚本的其他改动 —— 此时提示与「实际提交内容」恰好相反。</p>
   </section>
 
@@ -156,7 +156,7 @@ $ git status --porcelain
     <ul>
       <li><code>.commands/my-commit-flow/scripts/commit.py:245-247</code>(取证 2026-10-16 15:23)· <code>omitted</code> 的计算与那行 <code>print(&quot;…(子集提交: 另有 …&quot;)</code> · grep 关键词 <code>子集提交</code> / <code>omitted</code></li>
       <li><code>.commands/my-commit-flow/scripts/commit.py:227-237</code>(同上)· 逐路径暂存三分支(工作区存在 -&gt; <code>git add</code>; 索引有而工作区无 -&gt; <code>git rm --cached</code>; 都不在 -&gt; 跳过) —— 删除项一旦「跳过」, 它仍在索引里, 因而会随 <code>git commit</code> 落进同一笔。</li>
-      <li>同族既有记录: <code>memory-bank/pitfalls/git/ship-commit-staged-delete.md</code>(「变体」节已写「那个 <code>D </code> 删除条目不用 add, 会随 git commit 落进同一笔」)。</li>
+      <li>同族既有记录: <code>kb.pit show ship-commit-staged-delete-gitignore-git-add-2026-09-29</code>(「变体」节已写「那个 <code>D </code> 删除条目不用 add, 会随 git commit 落进同一笔」)。</li>
     </ul>
   </section>
 
@@ -184,7 +184,7 @@ $ git status --porcelain
     <h3>复验</h3>
     <p><b>复验：2026-10-16 15:33 仍复现</b>（先于改动，scratch 探针在临时仓库重放 issue §01 场景：已暂存的删除 <code>D  base.txt</code> + 未暂存新文件 <code>?? loose.txt</code>，只传 <code>x.txt</code> 走子集提交）——脚本打印 <code>…(子集提交: 另有 2 个改动未纳入(base.txt、loose.txt) —— 确认这是有意的)</code>；而同一笔 <code>git show --name-status HEAD</code> = <code>D&nbsp;base.txt</code> + <code>A&nbsp;x.txt</code>：被点名为「未纳入」的 base.txt 确实就在同一笔里，提示与提交面相反，与入池取证逐位吻合 ⇒ 仍复现（探针 <code>.openclaw/tmp/probe_1523_subset_note.py</code>，输出 <code>.openclaw/tmp/probe_1523_out.txt</code>，均未入库）。</p>
     <h3>修复后补充</h3>
-    <p><b>实际修法（2026-10-16 15:51）</b>：走建议修法 <b>方向 A</b>（措辞与语义对齐，不动提交行为）；<b>方向 B 不做</b> —— 真正路径限定提交会推翻「已暂存删除项随整索引落笔」这一被坑档 <code>pitfalls/git/ship-commit-staged-delete.md</code>「变体」与实测依赖的便利，且现状不影响正确性（与 §06 取舍建议一致）。</p>
+    <p><b>实际修法（2026-10-16 15:51）</b>：走建议修法 <b>方向 A</b>（措辞与语义对齐，不动提交行为）；<b>方向 B 不做</b> —— 真正路径限定提交会推翻「已暂存删除项随整索引落笔」这一被坑档 <code>kb.pit show ship-commit-staged-delete-gitignore-git-add-2026-09-29</code>「变体」与实测依赖的便利，且现状不影响正确性（与 §06 取舍建议一致）。</p>
     <ul>
       <li><b>改动面</b>：<code>.commands/my-commit-flow/scripts/commit.py</code> —— 新增 <code>omitted_note(omitted, staged)</code>：打印前按索引状态把「未参与 add」的改动分两组 <code>已暂存 N 个(仍会随整索引进本笔: …)</code> + <code>未暂存 N 个(不会进本笔: …)</code>，各自给计数与示例（空组不列）；打印点由平铺「未纳入」改调它。同笔顺带 <code>omitted</code> 去重（<code>dict.fromkeys</code> —— MM 文件同时在 staged / unstaged 两份清单里，旧口径计数与示例会翻倍）；模块 docstring 与 <code>resolve_stage_plan</code> 文档同步。</li>
       <li><b>验证方式</b>：①<b>复验先于改动</b>（见上「复验」节）：探针在临时仓库重放本报告 §01 场景 —— 修复前提示把已暂存的 <code>D base.txt</code> 列成「未纳入」而它就在同一笔里；修复后同一探针输出 <code>已暂存 1 个(仍会随整索引进本笔: base.txt); 未暂存 1 个(不会进本笔: loose.txt)</code>，与 <code>git show --name-status HEAD</code> 逐条一致（探针 <code>.openclaw/tmp/probe_1523_subset_note.py</code>，未入库）。②守阵 4 条（<code>test_commit.py</code>）：去重 / 分组与计数示例 / 示例截断且空组不列 / 真仓「提示与提交面逐条对齐」。③<b>红绿双验</b> 3 类突变逐类判红后还原：旧文案回潮（打印点回退）→ 真仓对齐用例红；去重回退 → dedup 用例红；分组打反 → 分组用例 + 真仓用例红；还原后 <code>commit.py</code> SHA256 与注入前一致（驱动 <code>.openclaw/tmp/mutate_1523_driver.py</code>，未入库）。</li>

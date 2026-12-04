@@ -10,13 +10,13 @@ D6 拍板: 平台差异**机制化、不做生产抽象层** —— 本文件只
    15.6ms 定时器刻度取整, 50ms 等待实测可提前到 46.8ms(2026-09-22 假红); 余量 >= 2 tick
    覆盖取整方向翻转(Win11 timer coalescing / 其它进程 timeBeginPeriod)。被守回归
    (空转/跳过/归零)是微秒级, 30ms 级余量不损失判别力。判别与实证:
-   memory-bank/pitfalls/testing/timing-tolerance.md。
+   kb.pit show timing-tolerance。
 2. **挂钟"上界"不做对称刻度余量**: 合法负载 / CI 抢占直接撞线(2026-10-05 实测 4.01s 撞
    3.0s 上界)。性能上界优先换 ``time.process_time``(CPU 时间); 非用挂钟不可时放宽到
    不可撞线的量级(如"至少几十倍于被测量")。
 3. **平台分支测试主体用 monkeypatch 固定平台**, 不依赖运行环境; "本地全量绿"不构成
    跨平台成立的证据(本机 Windows, CI 跑 Linux)。判别与实例:
-   memory-bank/pitfalls/testing/patching.md 与 ci-only-guard.md。
+   kb.pit show patching-windows-linux-ci-linux-ci-4 与 ci-only-guard.md。
 4. **平台相关 skipif 强制带理由 + 负责人**: reason 写明平台语义依据(不是"仅 Windows"一句话,
    而是"该断言依赖的语义在另一侧为何不成立"); 装饰器行范围(或其上一行)带 ``# owner: <名>``;
    skip 的处置按 flaky 台账口径(flaky-ledger.md「巡检约定」)留 issue 链接。
@@ -31,7 +31,7 @@ from __future__ import annotations
 __all__ = ["SLEEP_LOWER_MARGIN_S", "WIN_TIMER_TICK_S"]
 
 #: Windows 等待原语(Event.wait / Sleep)的定时器刻度: 15.6ms(64Hz 系统定时器)。
-#: 实测与判别法见 memory-bank/pitfalls/testing/timing-tolerance.md。
+#: 实测与判别法见 kb.pit show timing-tolerance。
 WIN_TIMER_TICK_S: float = 0.0156
 
 #: 挂钟"下界"计时断言的统一余量: >= 2 tick(31.2ms)。

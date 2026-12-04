@@ -170,7 +170,7 @@ memory-bank/plans/_index.md
       <li><code>.commands/my-commit-flow/scripts/sync.py:425</code> · <code>conflict_line</code> —— 失败行模板本身不含冲突清单（无观测面）· grep <code>conflict_line</code></li>
       <li><code>.my-commit-flow.toml:37</code> · <code>generated_list_cmd</code>（值 = <code>gen_all.py --list</code>）· grep <code>generated_list_cmd</code></li>
       <li><code>.agents/skills/memory-bank/scripts/gen_all.py:108</code> · <code>collect</code> —— 白名单与真正写出共用同一实现，集合由树内容决定 · grep <code>def collect</code></li>
-      <li>相邻坑档：<code>memory-bank/pitfalls/git/rebase-continue-needs-clean-index.md</code>（MM 态需全量暂存，本轮复发 +1）</li>
+      <li>相邻坑档：<code>kb.pit show rebase-continue-needs-clean-index</code>（MM 态需全量暂存，本轮复发 +1）</li>
     </ul>
   </section>
 
@@ -189,7 +189,7 @@ memory-bank/plans/_index.md
     <p>重跑生成器时白名单是对<strong>半重放中的树</strong>求值的，因此集合与「rebase 前那次求值」不一致；重跑会写到旧快照以外的路径。<strong>待验证</strong>，因为按代码 <code>_whitelist</code> 是每轮循环重算（<code>sync.py:299</code>）而非 rebase 前求值一次 —— 它更可能以「重跑写出的路径不在 <code>git add</code> 覆盖范围 / 不在 <code>_modified_paths</code> 的 M 过滤里」的形态影响覆盖率，而不是直接触发拒绝。</p>
     <p><strong>验证方法</strong>：合成一个仓（远端新基新增一个生成物路径 + 本地有与生成物重叠的提交），在 <code>_whitelist</code> / <code>_regen</code> / <code>_self_check</code> 三处打点，记录每轮求值的行数与集合差，并采集 <code>git status --short</code>。最小复现步骤：①在镜像 clone 造一个分叉（远端新基多一个生成物路径，如新增一个带 <code>_archive.md</code> 的文档族）；②本地造 1 笔以上会与该生成物重叠的提交；③跑 <code>commands run my-commit-flow.sync</code>，记录失败行与 <code>git status --short</code>。</p>
     <h3>假设 B（主因候选）：重跑后只 add 冲突集</h3>
-    <p><code>_regen</code> 会把其它<strong>干净自动合并</strong>的白名单件改出「已暂存 + 又有未暂存修改」（MM 态），而 <code>sync.py:316</code> 只 <code>git add</code> 冲突集 ⇒ <code>rebase --continue</code> 被 git 拒绝 ⇒ 整体 abort ⇒ 对外仍是同一句「需解决冲突」失败行。机理与已记坑档 <code>pitfalls/git/rebase-continue-needs-clean-index.md</code> 同款，且能解释「第一轮冲突件（<code>issues/attachments/_archive.md</code>，本就在 21 行白名单内）也没被自动化解」。<strong>待验证</strong>：本轮失败时未采集 <code>git status --short</code> 现场，无法区分是 continue 被拒、<code>_regen</code> 非 0、还是 <code>_self_check</code> 未过。</p>
+    <p><code>_regen</code> 会把其它<strong>干净自动合并</strong>的白名单件改出「已暂存 + 又有未暂存修改」（MM 态），而 <code>sync.py:316</code> 只 <code>git add</code> 冲突集 ⇒ <code>rebase --continue</code> 被 git 拒绝 ⇒ 整体 abort ⇒ 对外仍是同一句「需解决冲突」失败行。机理与已记坑档 <code>kb.pit show rebase-continue-needs-clean-index</code> 同款，且能解释「第一轮冲突件（<code>issues/attachments/_archive.md</code>，本就在 21 行白名单内）也没被自动化解」。<strong>待验证</strong>：本轮失败时未采集 <code>git status --short</code> 现场，无法区分是 continue 被拒、<code>_regen</code> 非 0、还是 <code>_self_check</code> 未过。</p>
   </section>
 
   <section id="s6">

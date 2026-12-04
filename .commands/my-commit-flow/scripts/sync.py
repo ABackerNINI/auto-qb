@@ -34,14 +34,14 @@ v3「成功一行, 失败一行(原因 + 下一步)」保留, **结果行逐字�
   rebase 恒可自动, 与远端的冲突改在 rebase 时暴露。「先提交是死锁」的旧论断随 ship.commit 顺序翻转作废。
 
 判据纪律: 判落后只用 ls-remote 现查的远端真值对比本地 HEAD —— refs/remotes/* 的写入在本环境
-会被静默丢弃, `status -sb` 的 ahead/behind 是快照, 都不可信(单点: memory-bank/pitfalls/git/refs.md)。
+会被静默丢弃, `status -sb` 的 ahead/behind 是快照, 都不可信(单点: kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose)。
 合并/变基失败一律自动回滚现场, sync 失败后仓库状态与跑之前一致 —— 写状态的命令必须比只读的更干净地失败。
 
 远端无分支 ≠ 离线(2026-11-23): ls-remote rc=0 但输出里没有 refs/heads/<branch> = 远端**没有这个分支**
 (新建 / 从未推送), 失败行只如实报「远端 <remote>/<branch> 不存在(分支未推送, 非离线)」—— 本地分支大多
 不需要推送(平时走 develop 同步), 不在错误行里塞 `git push -u` 指引; 只有 ls-remote 非 0(网络 / 远端不可达)
 才报「(离线?) —— 联网后重跑」。旧文案把两者混为一谈, 让人去查网络、反复重跑, 而重跑恒败 ——
-死锁见 pitfalls/git/unpushed-branch-sync.md。
+死锁见 kb.pit show unpushed-branch-sync。
 
 网络容错(2026-10-06): 本脚本每条 git 命令都走 `_pipeline.run_git` —— **单次超时 20s + 有界重试**
 (push / fetch / ls-remote 这类网络子命令**失败即重试**, 默认 3 次, 全部失败才判失败; 非幂等的本地写
@@ -87,7 +87,7 @@ def remote_sha_probe(name: str, branch: str, attempts: int = GIT_ATTEMPTS) -> tu
       'absent'      —— ls-remote 成功(rc=0)但输出里没有 refs/heads/<branch>: 远端**没有这个分支**;
       'unreachable' —— ls-remote 非 0: 网络 / 远端不可达。
     必须分开报: 旧实现把两者都写成「(离线?) —— 联网后重跑」, 未推送分支的使用者据此去查网络、
-    反复重跑, 而重跑恒败 —— 死锁见 memory-bank/pitfalls/git/unpushed-branch-sync.md。
+    反复重跑, 而重跑恒败 —— 死锁见 kb.pit show unpushed-branch-sync。
 
     「重试」已下沉到 git 层(`_pipeline.run_git`: 网络子命令失败即重试, 单次超时 20s) ——
     这里**不再套第二层**, 否则 ls-remote 会被重试 9 次, 离线时白等三个退避周期(2026-10-06)。
@@ -349,7 +349,7 @@ def _resolve_rebase(rsha: str, cfg: dict, ahead: int, head: str) -> tuple[bool, 
     出现任何手写冲突 / 白名单取不到 / 超限 → abort。循环上限 = 本地独有提交数 + 1(防死循环)。
     **暂存面(2026-11-01, issue 26-11-01-2140)**: 重跑会把**其它干净自动合并**的白名单件改出未暂存
     修改(MM 态), 新基引入新生成物路径时还会写出未跟踪新文件 —— 只 add 冲突集的话 `rebase --continue`
-    被 git 拒绝(索引不干净, 单点: memory-bank/pitfalls/git/rebase-continue-needs-clean-index.md)。
+    被 git 拒绝(索引不干净, 单点: kb.pit show rebase-continue-needs-clean-index)。
     这里把「白名单 ∩ 全部改动路径」与冲突集一并暂存: add 面与改动面对齐; 交集已过滤, 手写件进不来。
 
     白名单 / 重跑命令取自**本进程启动时那份配置**(快照语义): 中途 rebase 换了上游配置也不换规则 ——

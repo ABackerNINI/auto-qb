@@ -63,7 +63,7 @@
 | `test_platform_tolerance_guards.py::test_platform_tolerance_constants_sane` | 容差常量自洽: 下界余量 >= 2 tick(31.2ms)且 >= 历史最小充分余量 20ms, 刻度常量 15.6ms 不被无意改小 | 改 `WIN_TIMER_TICK_S`/`SLEEP_LOWER_MARGIN_S` 破坏不等式 ⇒ 红 |
 
 > 规范正文: [file-conventions.md](file-conventions.md)「跨平台断言规范」节; 计时余量的判别与实证
-> 见 [../pitfalls/testing/timing-tolerance.md](../pitfalls/testing/timing-tolerance.md)。
+> 见 `kb.pit show timing-tolerance`。
 > 随机序周巡检(pytest-randomly)不是守阵而是巡检入口: `commands run test.random-order`,
 > 约定见 [flaky-ledger.md](flaky-ledger.md)「巡检约定」节。
 
@@ -92,7 +92,7 @@
 | `test_webui_static_r4_static_batteries.py::test_bundle_file_is_process_private` | `bundle_file` 落点掺 `os.getpid()` 且内容 == `read_shared` | 摘 pid ⇒ 红(2026-11-09 实测) |
 | `test_extension_proxy_page_fetch.py::test_background_bundle_is_process_private` | `background_bundle` 落点掺 pid 且非空 | 摘 pid ⇒ 红(2026-11-09 实测) |
 
-> 根因: xdist worker 共用自举实例根, 固定文件名被并发 `open(..., "w")` 截断 → node 读到 0 字节。判据见 [../pitfalls/testing/parallel-run.md](../pitfalls/testing/parallel-run.md)。
+> 根因: xdist worker 共用自举实例根, 固定文件名被并发 `open(..., "w")` 截断 → node 读到 0 字节。判据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`。
 
 ## 通用纪律
 
@@ -100,5 +100,5 @@
 - **一条守阵只钉一个结论**; 想同时钉两侧(过严 / 过松)就写两条断言 —— 只钉一侧会被"更严格"或"更宽松"两头骗过。
 - **静态扫描类守阵必须先剥注释**: `os.path.normcase` / `colManual` 这些串就写在 docstring 与注释里当反例,
   纯文本扫描会被注释骗过(冒烟的 `_scan_filter_facets` 同理, 见 `_strip_js_comments`)。
-- 相关坑的完整判据见 [../pitfalls/testing/assertions.md](../pitfalls/testing/assertions.md) 与
-  [../pitfalls/testing/patching.md](../pitfalls/testing/patching.md)。
+- 相关坑的完整判据见 `kb.pit show assertions-febb0a839e` 与
+  `kb.pit show patching-windows-linux-ci-linux-ci-4`。

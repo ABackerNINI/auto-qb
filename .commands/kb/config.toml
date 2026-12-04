@@ -14,7 +14,7 @@ note    = "生成器的集合单点在 memory-bank skill 的 scripts/gen_all.py(
 run     = ["python <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
 timeout = 60
 when    = "看最近变更时间流（task YAML 事件/状态含 Done + plan/issue 状态戳 + 冻结切片，按时间倒序现算）"
-note    = "P2 零文件视图: 不建/不抬 active-context 切片, 每次现算, 任何模式都不落盘；默认按字节预算取最近 K 条（AI 工具壳 30KB 内联上限, 见 pitfalls/ops/console-encoding.md）；<args> 可传 --all / -n N 只放宽展示（不落盘）、--check 只校验存量切片结构（已挂进 kb.check, 切片数债务只告警不拦）"
+note    = "P2 零文件视图: 不建/不抬 active-context 切片, 每次现算, 任何模式都不落盘；默认按字节预算取最近 K 条（AI 工具壳 30KB 内联上限, 见 kb.pit show console-encoding-python-utf-8-text-true-locale）；<args> 可传 --all / -n N 只放宽展示（不落盘）、--check 只校验存量切片结构（已挂进 kb.check, 切片数债务只告警不拦）"
 
 [tasks."kb.baseline"]
 run     = ["python <skill-dir:memory-bank>/scripts/gen_baseline_recent.py <args>"]
@@ -106,7 +106,7 @@ timeout = 60
 [tasks."kb.status"]
 run     = ["python <skill-dir:memory-bank>/scripts/flip_status.py <args>"]
 when    = "翻转文档状态 (计划/报告 doc-status 5 词表 · 档案 **Status:** 4 词表 · issue 徽标+meta 两处): 词表校验/抬时间戳全派生, 终态带提醒"
-note    = "词表单点 import(_common), 别凭记忆写 —— 词表纪律的活体校验挂 kb.docmap(gen_doc_map --check, 见 pitfalls/kb/doc-status-meta.md); 存量切片冻结只读, 一律拒绝改切片; issue 的 Open/In Progress/Done 由 task 机器区派生, 本命令只走 Dropped/Superseded 终态; issue 已收编(2026-11-07 W4, 计划 26-11-07-0549): badge+meta 两处一起改+追加状态日志行; 同状态翻转幂等(不抬时间戳不追加日志行); 路径三形态(绝对/仓库根相对/mb 相对)都认; 输出带「机械 0」收录断言; 2026-11-08 重构起不再重建索引(改面四族 _index 已退役, D4/D5)"
+note    = "词表单点 import(_common), 别凭记忆写 —— 词表纪律的活体校验挂 kb.docmap(gen_doc_map --check, 见 kb.pit show doc-status-meta); 存量切片冻结只读, 一律拒绝改切片; issue 的 Open/In Progress/Done 由 task 机器区派生, 本命令只走 Dropped/Superseded 终态; issue 已收编(2026-11-07 W4, 计划 26-11-07-0549): badge+meta 两处一起改+追加状态日志行; 同状态翻转幂等(不抬时间戳不追加日志行); 路径三形态(绝对/仓库根相对/mb 相对)都认; 输出带「机械 0」收录断言; 2026-11-08 重构起不再重建索引(改面四族 _index 已退役, D4/D5)"
 timeout = 60
 
 [tasks."kb.bump"]

@@ -25,7 +25,7 @@
  * "未脏行装饰结果引用恒等"断言保住), 重算面仍收敛到脏行。弱引用不延长废弃行对象寿命。
  * 返回结构形状不变(键集/字段与无记忆化完全一致), 消费方 sort.js sortedGroups /
  * filters.js / selection.js 不感知 —— 记忆化若改形状即踩 computed 静默白屏坑
- * (pitfalls/web-ui/vue-reactivity.md)。
+ * (kb.pit show vue-reactivity-computed)。
  */
 const _decoCache = new WeakMap();
 
@@ -510,7 +510,7 @@ window.AQB_DECORATE = {
         // (键=行对象, 失效=输入指纹, 见文件头 _decoCache 注)。返回结构形状逐一不变
         // (键集/字段与无记忆化完全一致), 消费方 sort.js sortedGroups / filters.js /
         // selection.js 不感知 —— 记忆化若改形状即踩 computed 静默白屏坑
-        // (pitfalls/web-ui/vue-reactivity.md)。
+        // (kb.pit show vue-reactivity-computed)。
         const hit = _decoCache.get(g);
         if (hit && _decoFpHit(g, hit.fp)) return hit.deco;
         const deco = {

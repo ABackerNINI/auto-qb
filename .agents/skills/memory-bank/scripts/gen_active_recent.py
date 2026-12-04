@@ -18,7 +18,7 @@
 1. **任何模式零写入** —— 没有 `_recent.md`, `--all` / `-n` 只改展示, 不建/不抬切片。缓存会过期:
    一个看着可读、实际是上次运行快照的文件, 比「没跑脚本」更危险 (后者一眼看得出)。
 2. **默认按字节预算取最近 K 条** —— 全量输出曾撞 AI 工具壳 30,000 字节内联上限, 落盘预览乱码
-   (pitfalls/ops/console-encoding.md)。预算内取时间流前缀, 总数 / 省略数 / Done 数进页脚不丢事实。
+   (kb.pit show console-encoding-python-utf-8-text-true-locale)。预算内取时间流前缀, 总数 / 省略数 / Done 数进页脚不丢事实。
 3. **存量切片只读** —— 文件名前缀仍是 `YY-MM-DD-HHMM` (定宽保证字典序 == 时间序); 老切片按 slug 复用
    阅读即可, 不因本命令产生第二个写点。
 4. **active-context 不含长青职能** —— 定案口径 / 下一步 / 待走查 / 归档各有归属 (根 AGENTS.md ·
@@ -60,7 +60,7 @@ from _common import (  # noqa: E402
 DEFAULT_STALE_DAYS = STALE_DAYS_VOLATILE
 
 # 默认字节预算 (按 UTF-8 编码后计): AI 工具壳 (ZCode Bash) 内联上限 30,000 字节, 超限全量落盘 +
-# 只回 2,000 字符预览, 截断点切进多字节字符时预览整段乱码 (pitfalls/ops/console-encoding.md
+# 只回 2,000 字符预览, 截断点切进多字节字符时预览整段乱码 (kb.pit show console-encoding-python-utf-8-text-true-locale
 # 2026-10-02 变体, 实测 kb.active 51KB 中招)。预算留 ~1/3 余量给 stderr 债务清单与增长;
 # 要全量走 --all (接受落盘, 读 *-stdout.log 即原文)。
 DEFAULT_BYTE_BUDGET = 20000

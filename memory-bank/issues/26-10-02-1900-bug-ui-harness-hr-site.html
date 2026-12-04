@@ -183,7 +183,7 @@ AttributeError: type object 'HrIdentity' has no attribute 'VERIFIED_NON_HR'</cod
     <ul>
       <li>2026-10-02 19:00 — 入池, 状态 <strong>Open</strong>(计划外, 未修)。来源: 计划 26-10-02-1632 实施轮阶段 2 桩走查的计划外发现(阶段 2 按范围守恒未修), 用户拍板入池; 入池时已复现(traceback 见 §02)。</li>
       <li>2026-10-02 — 用户指派认领, 状态 <strong>In Progress</strong>。复验: 2026-10-02 仍复现(重跑 §02 复现命令, traceback 一致); 另发现除 <code>VERIFIED_NON_HR</code> 外 <code>EXEMPT</code>/<code>UNKNOWN</code> 两成员同样已删除, 且 v3 <code>HrJudgement</code> 的 <code>is_hr</code> 已改为 property(旧桩以构造 kwarg 传入, 改枚举后仍会 TypeError) —— 修法需一并处理。漂移面全局 grep 确认仅 <code>scripts/ui_harness.py</code> 一处。§06 留的定夺点结论: v3 下「考核未通过」档 = <code>RELEASED</code> + <code>facts.lane=C</code>, 替身可构造, 不再标注不可构造。</li>
-      <li>2026-10-02 — 修复完成, 状态 <strong>Done</strong>。实际修法 / 与建议修法的差异 / 验证数字见 §07「修复后补充」; 根因段(§05)维持入池结论不变。新坑已记 <code>pitfalls/testing/stubs-sim.md</code>「替身引用生产 API 符号」条目。</li>
+      <li>2026-10-02 — 修复完成, 状态 <strong>Done</strong>。实际修法 / 与建议修法的差异 / 验证数字见 §07「修复后补充」; 根因段(§05)维持入池结论不变。新坑已记 <code>kb.pit show stubs-sim-api-kwarg-dev</code>「替身引用生产 API 符号」条目。</li>
     </ul>
     <h3>复验</h3>
     <p>2026-10-02 仍复现(认领轮重跑 §02 复现命令, traceback 与入池取证一致)。</p>

@@ -111,7 +111,7 @@
 主循环所在线程是唯一修改任务队列结构与 state_file 的线程, 全程无锁。
 异步效果一律落"子任务轮询"模型, 不开工作线程写共享结构 —— 这是免锁的前提。
 
-# 并发约束原文（memory-bank/pitfalls/backend/concurrency.md）
+# 并发约束原文（kb.pit show concurrency-f5b830e6e9）
 主循环线程是唯一修改队列 / state_file / store 分组索引的线程。
 需要别的线程参与时只投递意图(如 _drain_web_commands 的队列模型)。
 
@@ -287,7 +287,7 @@ finally: self.host.stop_all() -> ctx.state.save() -> self._lock.release()
     <li><code>memory-bank/plans/26-11-10-2350-plan-relocate-probe-async.html</code> · Open · <strong>正式实施计划</strong>：D1 拍板案B（daemon 线程跑完整 <code>run_probe</code>、本体零改动，拒绝案A 相位状态机）、全局单飞 + FIFO 等位、意图重放自动续跑、<code>state.relocate.probe_pending</code> 持久化、web 两段回执、S1–S6 分期；§07 已记「探测线程×主循环共享 qB client」风险并钉独立 client 隔离断言。<strong>§06.1 第 2 项以这份计划为准。</strong></li>
     <li class="hint">本件 <code>doc-refs</code> meta 只挂行 1 的实施计划 <code>26-11-20-0127</code>（2026-11-20 经 <code>kb.new --refs</code> 双向补链）；行 2 的两件属于别的会话的认领链，本件不擅自反向挂接，关联关系在正文列出即可。</li>
     <li><code>memory-bank/plans/26-10-21-1857-plan-skip-check-async-refactor.html</code> · Done · 「让出 + 跨 tick 续跑」范式（11 个目标 66s → 约 250ms，明确不引入 worker 线程）。</li>
-    <li><code>memory-bank/architecture/main-loop-queue.md</code> / <code>memory-bank/pitfalls/backend/concurrency.md</code> / <code>memory-bank/architecture/webui.md</code> · 口径来源。</li>
+    <li><code>memory-bank/architecture/main-loop-queue.md</code> / <code>kb.pit show concurrency-f5b830e6e9</code> / <code>memory-bank/architecture/webui.md</code> · 口径来源。</li>
   </ul>
 </section>
 

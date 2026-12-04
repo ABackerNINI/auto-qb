@@ -26,7 +26,7 @@ Scheduler 拒 (rc=1 拒绝访问), 只有提权才能注册; 而本工具由 aut
   存在」会把「文件在但服务被 disable」误判成已注册, 让设置页开关谎报成功。
 * **不解析平台命令的输出**: systemctl / launchctl 的 stdout/stderr 随系统语言本地化
   (中文 Windows 的表头与错误文案是中文), 按英文字面解析会静默得零值
-  (坑档 pitfalls/ops/console-encoding.md)。本模块**只信退出码**; 输出仅作失败时给人
+  (坑档 kb.pit show console-encoding-python-utf-8-text-true-locale)。本模块**只信退出码**; 输出仅作失败时给人
   看的附注, 解码走兜底链 (UTF-8 -> 本地码页 -> replace)。Windows 侧已无平台命令,
   注册表值按原样读回比对 (不经本地化文本)。
 * **零第三方依赖**: 平台命令走 subprocess, 注册表走 stdlib winreg, plist 用 stdlib plistlib。
@@ -95,7 +95,7 @@ def _decode(raw: bytes) -> str:
     """外部命令输出解码兜底链 (UTF-8 -> 本地码页 -> replace).
 
     绝不依赖 locale 直接解: 中文 Windows 下原生命令按 OEM/本地码页输出, 按 UTF-8
-    硬解会抛 UnicodeDecodeError 或静默 mojibake (坑档 pitfalls/ops/console-encoding.md)。
+    硬解会抛 UnicodeDecodeError 或静默 mojibake (坑档 kb.pit show console-encoding-python-utf-8-text-true-locale)。
     结果**只用于失败时给人看**, 不参与任何语义判断 (语义只认退出码)。
     """
     for enc in ("utf-8", locale.getpreferredencoding(False) or "utf-8"):

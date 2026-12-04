@@ -7,7 +7,7 @@
 <meta name="issue-stamp" content="26-10-20-0148">
 <meta name="issue-type" content="test">
 <meta name="doc-topic" content="webui-ctx-menu-left-edge">
-<meta name="doc-refs" content="memory-bank/tasks/26-10-20-0331-webui-menu-label-unify.md,memory-bank/plans/26-10-20-0145-plan-webui-menu-label-unify.html,memory-bank/pitfalls/web-ui/ctx-menu-edge-clamp.md,memory-bank/testing/baselines/26-10-20-1117-webui-ctx-menu-left-edge.md">
+<meta name="doc-refs" content="memory-bank/tasks/26-10-20-0331-webui-menu-label-unify.md,memory-bank/plans/26-10-20-0145-plan-webui-menu-label-unify.html,kb.pit show ctx-menu-edge-clamp-2072fe6023,memory-bank/testing/baselines/26-10-20-1117-webui-ctx-menu-left-edge.md">
 <meta name="issue-tier" content="light">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="顶层右键菜单左缘 clamp 无 e2e 断言(存量测试缺口)">
@@ -101,7 +101,7 @@
     <p><b>实际修法</b>: <code>e2e/menus.spec.mjs</code> 横轴拆出两支独立用例 ——</p>
     <ul>
       <li><code>CTX-fit 右缘</code>: 真实右键, 锚点贴 <code>.group-table</code> 滚动容器右缘内侧 2px(clientX≈1426, 落点经 <code>elementFromPoint</code> 验在行上), 断言菜单右缘 ≤ 视口宽 - 8(+1px 容差, 与既有几何守阵同口径)。</li>
-      <li><code>CTX-fit 左缘</code>: 锚点 clientX=2, 断言菜单左缘 ≥ 8(-1px)。clientX&lt;8 真实手势结构上不可达 —— 表格滚动容器左缘被 <code>.layout</code> 的 12px padding 钉死(实测 x=12, 双皮肤同), 行可点击区恒 ≥12, 而 EDGE=8; 故在真实行元素上派发<b>合成 contextmenu</b>, 事件仍走真实链路 <code>@contextmenu → openMemberMenu → _menuPos → _menuFit</code> 实测重钳位(不借道 vm, D4 守则只禁 vm 旁路; 本文件既有 dispatchEvent 先例)。坑档已立: <code>pitfalls/web-ui/ctx-menu-edge-clamp.md</code>。</li>
+      <li><code>CTX-fit 左缘</code>: 锚点 clientX=2, 断言菜单左缘 ≥ 8(-1px)。clientX&lt;8 真实手势结构上不可达 —— 表格滚动容器左缘被 <code>.layout</code> 的 12px padding 钉死(实测 x=12, 双皮肤同), 行可点击区恒 ≥12, 而 EDGE=8; 故在真实行元素上派发<b>合成 contextmenu</b>, 事件仍走真实链路 <code>@contextmenu → openMemberMenu → _menuPos → _menuFit</code> 实测重钳位(不借道 vm, D4 守则只禁 vm 旁路; 本文件既有 dispatchEvent 先例)。坑档已立: <code>kb.pit show ctx-menu-edge-clamp-2072fe6023</code>。</li>
       <li>原 CTX-fit 垂直用例里那条顺带右缘断言随之移除: 其锚点在行左缘(clientX≈14), 菜单盒 14..210 远离两缘, 恒真。</li>
     </ul>
     <p><b>与建议(§03)的改道</b>: 建议"在 CTX-fit 用例补左缘独立断言(≥ 8px)与右缘对称" —— 照此补则锚点仍在行左缘(clientX≈14), 断言恒真(红验证实: 拆掉左缘两级 clamp 也不红), 守住的是假象; 故改为锚点贴缘的独立两支, 保留建议的语义(左缘 ≥8 / 右缘对称)而换成立即可红的安排。左缘一支因真实手势不可达改用合成 contextmenu, 是建议未预见的路径(原文保留备查)。</p>

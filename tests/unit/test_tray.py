@@ -235,7 +235,7 @@ def _make_tray_ui(mgr):
 
 @contextlib.contextmanager
 def _capture_on_module_logger(handler, level=logging.INFO):
-    """自挂 handler 到 tray 模块 logger + 显式 setLevel + finally 恢复 (pitfalls/testing/log-capture.md)"""
+    """自挂 handler 到 tray 模块 logger + 显式 setLevel + finally 恢复 (kb.pit show log-capture)"""
     old_level, old_propagate = MODULE_LOGGER.level, MODULE_LOGGER.propagate
     MODULE_LOGGER.addHandler(handler)
     MODULE_LOGGER.setLevel(level)
