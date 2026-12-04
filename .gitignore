@@ -109,3 +109,6 @@ tests/real/.work/
 
 # 评审修复循环的增量快照缓存(review_snapshot.py; clone 本地机械缓存, 不进仓库)
 /.review-cache/
+
+# 坑档 FTS5 索引(计划 26-12-04-0912 §3.4; 从 yaml 随时重建的工作树派生物, 不入库)
+memory-bank/pitfalls/_data/_index.db

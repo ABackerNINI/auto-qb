@@ -17,9 +17,9 @@ steps:
   evidence: '解析 415 主档落地 846 条一条一 yaml：### 752 / ## 47 / 散字段回退 47；L1 自查 0 拒绝；字符守恒 479425/477357=100.43%；可疑件 315 超长 fix 3 无守阵 583 tbd 271；抽查 20 条覆盖 7 类全一致；report 26-12-04-1211 已落 reports/'
   updated: 2026-12-04 12:21
 - id: index
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: FTS5 索引模块 + 二元组/ASCII OSA 兜底 + 内容指纹两用例 + 846 条重建 834ms/键扫描 3ms，22 条 pytest 全绿
+  updated: 2026-12-04 13:14
 - id: find
   state: open
   evidence: ''
@@ -84,5 +84,15 @@ events:
   step: ''
   from: ''
   to: 'importer 步落地: pitfall_import.py + 11 条 pytest + 846 条 yaml + 导入报告; 计划 N≈978 占位回写 N=846; 未删 md 未改引用未 commit'
+- time: 2026-12-04 13:14
+  command: kb.step
+  step: index
+  from: open
+  to: done
+- time: 2026-12-04 13:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'index 步落地: FTS5 索引模块 + 二元组/ASCII OSA 兜底 + 内容指纹两用例; 846 条重建 834ms/键扫描 3ms, 22 条 pytest 全绿; 未改计划 HTML 未 commit'
 hold: ''
-checksum: 03660252c2d6ee05cbbc65fd6cc2ab9bc2ffa39ef196a6c83407fe7fbf51bad4
+checksum: c97ed58ad9dd832c05a51ea59321156fa800e0539544788679e1eb36c2c78c88

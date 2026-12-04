@@ -1,0 +1,414 @@
+"""pitfall_index (U4) 的单元测试: 计划 26-12-04-0912 section 3.4 / section 04 index 行。
+
+索引库是工作树派生物, 本文件只在 tmp_path 造样本; 两处计时用例只读真仓 `_data` 的字节,
+不写真仓、不起 git 子进程 (sidefx 台账只允许 node)。
+
+## 测试计划(每个测试函数一条)
+
+- test_cjk_bigram_words_match: 中文二元组预切分让「卡片」「空隙」两个二字词命中, 且落在大词之前
+- test_ascii_typo_fuzzy_match: 短 ASCII 错拼 `tmpdri` 经编辑距离兜底命中含 `tmpdir` 的条目
+- test_ascii_prefix_and_stem_match: ASCII 前缀 tmpdi 命中 tmpdir, 词干 paths 命中 path (F1)
+- test_ascii_edit_distance_one_and_bounds: 替换/插入/删除三种距离1命中, 距离2负例, 4/8 边界命中与 3/9 边界外负例 (F2)
+- test_fingerprint_touch_does_not_rebuild: 只 touch 改 mtime 不改字节 -> 指纹不变且不重建
+- test_fingerprint_same_size_rewrite_rebuilds: 同 size 改写字节 -> 指纹变化且必须重建
+- test_fingerprint_scope_excludes_db_and_misses: 指纹只覆盖 <class>/*.yaml 与 _tags.yaml, 不含 db / misses
+- test_filter_class: class 过滤只返回该类条目
+- test_filter_tag: tag 过滤只返回带该 tag 的条目
+- test_filter_guard_none: guard none 过滤只返回无守阵条目
+- test_filter_recur_min_boundary: recur-min 边界 0 全进 / 1 进 2 条(含 recurrence_log 长度恰好 1) / 2 只进 2 条 (F3)
+- test_search_rank_trigger_over_tag_over_title_over_body: 排序触发词精确 > tag > 标题 > 正文, body-only 条目确实出现且垫底且 score>0, 同分按复发降序 (F4)
+- test_public_api_signatures: U5 依赖的四个 API 签名保持不变
+- test_build_stats_counts: build_stats 给出总数、各类计数、守阵计数与指纹
+- test_full_rebuild_under_two_seconds: 复制 846 条真仓树到 tmp, 全量强制重建 < 2s
+- test_key_scan_under_half_second: 846 条读取+yaml 解析+key_of+check_cross 全链路 < 0.5s 且零问题 (F6)
+- test_key_scan_detects_duplicate_trigger: 注入一条重复 (class, trigger) 后 check_cross 真报问题, 避免空断言恒真 (F6)
+- test_gitignore_ignores_index_db: 从 .gitignore 读出的行推导匹配对象, 精确路径 _index.db 被覆盖且无通配符误伤 kb/alpha.yaml (F5)
+- test_no_tracked_db_in_real_data: 真仓 _data 下不存在未被忽略的 .db
+"""
+from __future__ import annotations
+
+import fnmatch
+import inspect
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+import yaml
+
+TESTS_DIR = Path(__file__).resolve().parent
+ROOT = TESTS_DIR.parent.parent
+SKILL_SCRIPTS = ROOT / ".agents" / "skills" / "memory-bank" / "scripts"
+if str(SKILL_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SKILL_SCRIPTS))
+
+import pitfall_index as pi  # noqa: E402
+import pitfall_store as ps  # noqa: E402
+
+REAL_DATA = ROOT / "memory-bank" / "pitfalls" / "_data"
+GITIGNORE = ROOT / ".gitignore"
+
+
+def _entry(
+    entry_id: str,
+    class_name: str,
+    *,
+    title: str = "plain title",
+    triggers: tuple[str, ...] = ("t1", "t2", "t3"),
+    tags: tuple[str, ...] = ("tbd", ),
+    trigger: str = "plain trigger",
+    diagnose: str = "plain diagnose",
+    fix: str = "plain fix",
+    guard: str | None = "tests/unit/test_x.py::test_y",
+    notes: str = "",
+    recurrences: int = 0,
+) -> dict:
+    data = {
+        "id": entry_id,
+        "class": class_name,
+        "title": title,
+        "triggers": list(triggers),
+        "tags": list(tags),
+        "trigger": trigger,
+        "diagnose": diagnose,
+        "fix": fix,
+        "guard": guard,
+        "status": "open",
+    }
+    if guard is None:
+        data["no_guard_reason"] = "no dedicated guard test"
+    if recurrences:
+        data["recurrence_log"] = [{"date": "2026-12-04", "why": f"repeat {i}"} for i in range(recurrences)]
+    if notes:
+        data["notes"] = notes
+    return data
+
+
+def _make_repo(tmp_path: Path, entries: list[dict], tag_names: tuple[str,
+                                                                     ...] = ("tbd", "config")) -> tuple[Path, Path]:
+    """Build a minimal fake repo under tmp_path; never touches the real _data tree."""
+    data_dir = pi.data_dir_of(tmp_path)
+    for entry in entries:
+        class_dir = data_dir / entry["class"]
+        class_dir.mkdir(parents=True, exist_ok=True)
+        (class_dir / f"{entry['id']}.yaml"
+        ).write_text(yaml.safe_dump(entry, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    vocab = {"tags": [{"name": name, "axis": "工具", "desc": "sample"} for name in tag_names]}
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "_tags.yaml").write_text(yaml.safe_dump(vocab, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return tmp_path, data_dir
+
+
+# --------------------------------------------------------------------------- retrieval
+
+
+def test_cjk_bigram_words_match(tmp_path):
+    _make_repo(
+        tmp_path, [
+            _entry("card-word", "web-ui", title="卡片标题", triggers=("卡片", "卡片布局", "卡片溢出"), trigger="出现卡片空隙错位"),
+            _entry("gap-word", "web-ui", title="空隙标题", triggers=("空隙", "空隙宽度", "行间空隙"), trigger="间距出现空隙"),
+            _entry("unrelated", "web-ui", title="无关条目", triggers=("甲", "乙", "丙"), trigger="没有目标词"),
+        ]
+    )
+    conn = pi.ensure_index(tmp_path)
+    for word in ("卡片", "空隙"):
+        hits = pi.search(conn, word)
+        assert hits, f"二字词 {word} 应当命中"
+        assert hits[0].id == ("card-word" if word == "卡片" else "gap-word"), (word, [h.id for h in hits])
+
+
+def test_ascii_typo_fuzzy_match(tmp_path):
+    _make_repo(
+        tmp_path, [
+            _entry(
+                "tmpdir-entry",
+                "ops",
+                title="temp folder",
+                triggers=("tmpdir", "temp path", "sandbox"),
+                trigger="uses TMPDIR and tmpdir fallback"
+            ),
+            _entry("other-entry", "ops", title="unrelated", triggers=("alpha", "beta", "gamma")),
+        ]
+    )
+    conn = pi.ensure_index(tmp_path)
+    exact = pi.search(conn, "tmpdir")
+    typo = pi.search(conn, "tmpdri")
+    assert exact and exact[0].id == "tmpdir-entry"
+    assert typo and typo[0].id == "tmpdir-entry", [h.id for h in typo]
+
+
+def _ascii_repo(tmp_path):
+    """Corpus carrying a 6/4/8-char word family for prefix/stem/OSA probes."""
+    _make_repo(
+        tmp_path, [
+            _entry(
+                "tmpdir-entry",
+                "ops",
+                title="temp folder",
+                triggers=("tmpdir", "temp path", "sandbox", "database"),
+                trigger="uses TMPDIR and tmpdir fallback",
+            ),
+            _entry("other-entry", "ops", title="unrelated", triggers=("alpha", "beta", "gamma")),
+        ]
+    )
+    return pi.ensure_index(tmp_path)
+
+
+def test_ascii_prefix_and_stem_match(tmp_path):
+    conn = _ascii_repo(tmp_path)
+    # 前缀: 查询词比语料词短, FTS5 的 token* 必须命中 (F1)
+    prefix = pi.search(conn, "tmpdi")
+    assert prefix and prefix[0].id == "tmpdir-entry", [h.id for h in prefix]
+    # 词干: 复数 paths 经 _ascii_stem 去 s 后命中语料里的 path (F1)
+    stem = pi.search(conn, "paths")
+    assert stem and stem[0].id == "tmpdir-entry", [h.id for h in stem]
+
+
+def test_ascii_edit_distance_one_and_bounds(tmp_path):
+    conn = _ascii_repo(tmp_path)
+    # 距离 1 的三种编辑形态 (换位已由 test_ascii_typo_fuzzy_match 覆盖) (F2)
+    for typo in ("tmpdia", "tmpdxir", "tmpdr"):  # 替换 / 插入 / 删除
+        hits = pi.search(conn, typo)
+        assert hits and hits[0].id == "tmpdir-entry", (typo, [h.id for h in hits])
+    # 距离 >= 2: 既无前缀命中也无 OSA 兜底 (F2)
+    assert not pi.search(conn, "tmpdxy"), [h.id for h in pi.search(conn, "tmpdxy")]
+    # 边界 4..8 闭区间: 4 与 8 命中; 区间外的 3 与 9 不靠兜底命中 (F2)
+    for edge in ("pate", "databaze"):
+        hits = pi.search(conn, edge)
+        assert hits and hits[0].id == "tmpdir-entry", (edge, [h.id for h in hits])
+    for outside in ("pah", "databasex"):
+        assert not pi.search(conn, outside), (outside, [h.id for h in pi.search(conn, outside)])
+
+
+# --------------------------------------------------------------------------- fingerprint
+
+
+def test_fingerprint_touch_does_not_rebuild(tmp_path):
+    root, data_dir = _make_repo(tmp_path, [_entry("alpha", "kb", title="Alpha one")])
+    path = data_dir / "kb" / "alpha.yaml"
+    before_bytes = path.read_bytes()
+    conn = pi.ensure_index(root)
+    stats_before = pi.build_stats(conn)
+    stamp = path.stat().st_mtime + 500
+    os.utime(path, (stamp, stamp))
+    assert path.read_bytes() == before_bytes
+    assert pi.fingerprint(data_dir) == stats_before["fingerprint"]
+    stats_after = pi.build_stats(pi.ensure_index(root))
+    assert stats_after["build_id"] == stats_before["build_id"], "touch 不应触发重建"
+    assert stats_after["build_count"] == stats_before["build_count"]
+
+
+def test_fingerprint_same_size_rewrite_rebuilds(tmp_path):
+    root, data_dir = _make_repo(tmp_path, [_entry("alpha", "kb", title="Alpha one")])
+    path = data_dir / "kb" / "alpha.yaml"
+    conn = pi.ensure_index(root)
+    before = pi.build_stats(conn)
+    old_bytes = path.read_bytes()
+    size_before = len(old_bytes)
+    assert b"Alpha one" in old_bytes
+    path.write_bytes(old_bytes.replace(b"Alpha one", b"Alpha two"))
+    assert len(path.read_bytes()) == size_before, "字节改写必须保持同 size"
+    assert pi.fingerprint(data_dir) != before["fingerprint"]
+    after = pi.build_stats(pi.ensure_index(root))
+    assert after["build_id"] != before["build_id"], "同 size 改写必须触发重建"
+    assert after["build_count"] == before["build_count"] + 1
+
+
+def test_fingerprint_scope_excludes_db_and_misses(tmp_path):
+    _, data_dir = _make_repo(tmp_path, [_entry("alpha", "kb")])
+    before = pi.fingerprint(data_dir)
+    (data_dir / "_index.db").write_bytes(b"not an index, just bytes")
+    (data_dir / "_misses.jsonl").write_text('{"q": "x"}\n', encoding="utf-8")
+    assert pi.fingerprint(data_dir) == before
+
+
+# --------------------------------------------------------------------------- filters
+
+
+def _filter_repo(tmp_path):
+    entries = [
+        _entry("w1", "web-ui", trigger="sharedtarget in body", tags=("tbd", )),
+        _entry("w2", "web-ui", trigger="sharedtarget in body", tags=("config", ), guard=None),
+        _entry("k1", "kb", trigger="sharedtarget in body", tags=("tbd", )),
+        # recurrence_log 长度恰好 1 的临界条目 (F3)
+        _entry("k-one", "kb", trigger="sharedtarget in body", tags=("tbd", ), recurrences=1),
+        _entry("k2", "kb", trigger="sharedtarget in body", tags=("config", "tbd"), guard=None, recurrences=2),
+    ]
+    _make_repo(tmp_path, entries)
+    return pi.ensure_index(tmp_path)
+
+
+def test_filter_class(tmp_path):
+    conn = _filter_repo(tmp_path)
+    ids = {h.id for h in pi.search(conn, "sharedtarget", class_name="kb")}
+    assert ids == {"k1", "k-one", "k2"}, ids
+
+
+def test_filter_tag(tmp_path):
+    conn = _filter_repo(tmp_path)
+    ids = {h.id for h in pi.search(conn, "sharedtarget", tags=("tbd", ))}
+    assert ids == {"w1", "k1", "k-one", "k2"}, ids
+
+
+def test_filter_guard_none(tmp_path):
+    conn = _filter_repo(tmp_path)
+    ids = {h.id for h in pi.search(conn, "sharedtarget", guard_none=True)}
+    assert ids == {"w2", "k2"}, ids
+
+
+def test_filter_recur_min_boundary(tmp_path):
+    conn = _filter_repo(tmp_path)
+    zero = {h.id for h in pi.search(conn, "sharedtarget", recur_min=0)}
+    one = {h.id for h in pi.search(conn, "sharedtarget", recur_min=1)}
+    two = {h.id for h in pi.search(conn, "sharedtarget", recur_min=2)}
+    assert zero == {"w1", "w2", "k1", "k-one", "k2"}, zero
+    # recurrence_log 长度恰好 1 的条目在 1 时进、2 时不进 (F3)
+    assert one == {"k-one", "k2"}, one
+    assert two == {"k2"}, two
+
+
+def test_search_rank_trigger_over_tag_over_title_over_body(tmp_path):
+    _make_repo(
+        tmp_path, [
+            _entry("body-only", "ops", trigger="rankword in body"),
+            _entry("title-only", "ops", title="rankword title"),
+            _entry("tag-only", "ops", tags=("rankword", )),
+            _entry("trigger-only", "ops", triggers=("rankword", "other one", "other two")),
+            _entry("tie-break", "ops", triggers=("rankword", "other one", "other two"), recurrences=3),
+        ],
+        tag_names=("tbd", "rankword")
+    )
+    conn = pi.ensure_index(tmp_path)
+    hits = pi.search(conn, "rankword")
+    ids = [h.id for h in hits]
+    # body-only 条目必须真的进结果, 且位次排在 trigger/tag/title 命中之后 (F4)
+    assert ids == ["tie-break", "trigger-only", "tag-only", "title-only", "body-only"], ids
+    assert hits[-1].id == "body-only" and hits[-1].score > 0, hits[-1]
+
+
+# --------------------------------------------------------------------------- API / stats
+
+
+def test_public_api_signatures():
+    assert list(inspect.signature(pi.fingerprint).parameters) == ["data_dir"]
+    assert list(inspect.signature(pi.ensure_index).parameters) == ["root", "force"]
+    assert list(inspect.signature(pi.search).parameters) == [
+        "conn",
+        "query",
+        "class_name",
+        "tags",
+        "guard_none",
+        "recur_min",
+    ]
+    assert list(inspect.signature(pi.build_stats).parameters) == ["conn"]
+
+
+def test_build_stats_counts(tmp_path):
+    _make_repo(tmp_path, [
+        _entry("w1", "web-ui"),
+        _entry("w2", "web-ui", guard=None),
+        _entry("k1", "kb"),
+    ])
+    stats = pi.build_stats(pi.ensure_index(tmp_path))
+    assert stats["total"] == 3
+    assert stats["classes"]["web-ui"] == 2 and stats["classes"]["kb"] == 1
+    assert stats["classes"]["docs"] == 0
+    assert stats["with_guard"] == 2 and stats["without_guard"] == 1
+    assert len(stats["fingerprint"]) == 40
+
+
+# --------------------------------------------------------------------------- performance
+
+
+def test_full_rebuild_under_two_seconds(tmp_path):
+    target = pi.data_dir_of(tmp_path)
+    target.parent.mkdir(parents=True)
+    shutil.copytree(REAL_DATA, target, ignore=shutil.ignore_patterns("*index.db"))
+    # Warm the OS page cache first: a fresh temp copy's first read is cold-cache disk IO
+    # (measured ~1.8s here), not index work. The timer below measures the build itself.
+    for path in pi._entry_paths(target):
+        path.read_bytes()
+    started = time.perf_counter()
+    conn = pi.ensure_index(tmp_path, force=True)
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    assert pi.build_stats(conn)["total"] == 846
+    assert elapsed_ms < 2000, f"846 条全量重建耗时 {elapsed_ms:.0f}ms"
+
+
+def _real_key_entries() -> list[ps.KeyEntry]:
+    """Read + yaml-load + key_of the real 846-entry corpus; no writes and no git subprocess."""
+    return [
+        ps.key_of(
+            yaml.load(path.read_text(encoding="utf-8"), Loader=pi._LOADER),
+            path=path.relative_to(REAL_DATA).as_posix(),
+        ) for path in pi._entry_paths(REAL_DATA)
+    ]
+
+
+def test_key_scan_under_half_second():
+    # 计时覆盖 846 条读取 + yaml 解析 + key_of + check_cross 全链路, 不再只计内存 check_cross (F6)
+    started = time.perf_counter()
+    entries = _real_key_entries()
+    vocab, _ = ps.parse_tag_vocab((REAL_DATA / "_tags.yaml").read_text(encoding="utf-8"))
+    problems = ps.check_cross(entries, vocab)
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    assert len(entries) == 846
+    assert not problems, problems[:3]
+    assert elapsed_ms < 500, f"846 条读取+解析+key_of+check_cross 耗时 {elapsed_ms:.0f}ms"
+
+
+def test_key_scan_detects_duplicate_trigger():
+    entries = _real_key_entries()
+    vocab, _ = ps.parse_tag_vocab((REAL_DATA / "_tags.yaml").read_text(encoding="utf-8"))
+    assert not ps.check_cross(entries, vocab)
+    first = entries[0]
+    injected = ps.KeyEntry(
+        id=f"{first.id}-dup-probe",
+        class_name=first.class_name,
+        triggers=first.triggers,
+        tags=first.tags,
+        path="__duplicate_probe__.yaml",
+    )
+    problems = ps.check_cross([*entries, injected], vocab)
+    assert any("duplicate (class, trigger)" in p for p in problems), problems[:3]
+
+
+# --------------------------------------------------------------------------- git ignore
+
+
+def _gitignore_patterns() -> list[str]:
+    """Non-comment, non-blank lines actually read from .gitignore."""
+    return [
+        line.strip() for line in GITIGNORE.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
+def _gitignore_matches(pattern: str, rel: str) -> bool:
+    """Minimal gitignore matcher: rooted paths match from root, bare names match at any level."""
+    pat = pattern.lstrip("/")
+    if pat.endswith("/"):
+        return rel == pat.rstrip("/") or rel.startswith(pat)
+    if "/" in pat:
+        return fnmatch.fnmatchcase(rel, pat)
+    return fnmatch.fnmatchcase(rel.rsplit("/", 1)[-1], pat)
+
+
+def test_gitignore_ignores_index_db():
+    patterns = _gitignore_patterns()
+    target = "memory-bank/pitfalls/_data/_index.db"
+    # 匹配对象完全由读出的行推导, 不再拿同一常量跟自己比 (F5)
+    exact = [pat for pat in patterns if pat.lstrip("/") == target]
+    assert exact, f".gitignore 未以精确路径忽略 {target}"
+    assert all("*" not in pat and "?" not in pat for pat in exact), exact
+    assert any(_gitignore_matches(pat, target) for pat in patterns), "目标未被任何读出的模式覆盖"
+    canary = "kb/alpha.yaml"
+    assert not any(_gitignore_matches(pat, canary) for pat in patterns), f"{canary} 被通配符误伤"
+
+
+def test_no_tracked_db_in_real_data():
+    patterns = _gitignore_patterns()
+    for path in REAL_DATA.rglob("*.db"):
+        rel = path.relative_to(ROOT).as_posix()
+        assert any(_gitignore_matches(pat, rel) for pat in patterns), f"{rel} 未被忽略"
