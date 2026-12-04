@@ -1,0 +1,25 @@
+id: behavior-core-hr-2026-09-25
+class: backend
+title: 'HR: 站点行缺达标字段 ≠ 站点说未达标(2026-09-25)'
+triggers:
+  - 用站点侧结论判「是否达标」(`check_hr_satisfied`)时。
+  - 站点行缺达标字段
+  - 站点说未达标
+tags:
+  - config
+trigger: 用站点侧结论判「是否达标」(`check_hr_satisfied`)时。
+diagnose: "`HrEntry.satisfied_by_site` 是**布尔**且缺字段时保守返回 False; 而 `satisfied_verdict`\n  对「站点没给」返回 **None** ⇒ 判定层(档位 A 且无剩余时间/无字段)回落**本地**做种时长与分享率。\n  把 None 当 False 会让**本地已达标**的种子被判未达标: 漏加 satisfied 标签/分类, WebUI 的 H&R 分档也误报未达标。"
+fix: "「不知道」不参与判定, 只回落本地; 新增站点字段时同步更新 `HrEntry.satisfied_verdict` 与\n  `HrSiteFacts`(WebUI 展示用, 空串 = 站点没给, 与 `0`「已达标」必须可分)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

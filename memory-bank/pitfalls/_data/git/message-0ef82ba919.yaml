@@ -1,0 +1,22 @@
+id: message-0ef82ba919
+class: git
+title: 提交消息里的规模数字要在提交那一刻实测
+triggers:
+  - 写提交信息里的"改了 N 行 / N 个文件"。
+  - 提交消息里的规模数字要在提交那一刻实测
+  - message
+tags:
+  - git
+trigger: 写提交信息里的"改了 N 行 / N 个文件"。
+diagnose: 上游合入会让基线行数变掉 ⇒ 沿用会话中途量的数字必然不准。
+fix: 当场实测(`git show HEAD^:<file> | wc -l` 这类), 不沿用旧值。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 提交信息
+
+
+  摘要: 提交信息里的反引号会被 bash 当命令替换; `commit -F -` 的 heredoc 会让 push 静默不执行; 规模数字要当场实测。'
+status: open

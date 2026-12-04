@@ -1,0 +1,25 @@
+id: cap-debt-stop
+class: kb
+title: 「检查器自己不可用」必须跟着降级, 不能判 STOP
+triggers:
+  - 降级改造里给 `doc.caps` 加 KB 角色 cap 组时
+  - 写 `_kb_checker()` 找不到 skill 就返回 `problems`(抬成 STOP)。
+  - 检查器自己不可用
+tags:
+  - tbd
+trigger: 降级改造里给 `doc.caps` 加 KB 角色 cap 组时, 写 `_kb_checker()` 找不到 skill 就返回 `problems`(抬成 STOP)。
+diagnose: '这是**降级不彻底** —— 债务制要取消的正是「一个与本次改动无关的环境状况在最贵时刻(会话尾部)拦住提交」。实测: 把 `REPO_ROOT` 指向一个没有 `.agents/skills/` 的 tmp 目录, 默认模式直接 rc=1, 而那时**没有任何文件真的超限**。'
+fix: '分成三档返回 —— ①真·超限(硬规定角色) → `STOP`; ②找不到 skill / `memory-bank/` 目录 → `WARN`(只报告); ③债务 → `[债务]` 行。判据: **只有"文件确实越过了那条线"才配拦提交**, "没检查到"不配。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # cap 债务制: 降级守卫时别把「哨兵自己坏了」也算成阻塞
+
+
+  摘要: 尺寸 cap 从「提交前置条件」降级为**债务**(2026-09-30) 时, 有三处会静默把债务重新变成阻塞 —— warns 里混入非债务提示、检查器不可用被判 STOP、以及删除尺寸断言后守卫退化成恒绿。
+
+
+  复发: 0'
+status: open

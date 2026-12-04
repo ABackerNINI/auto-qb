@@ -1,0 +1,17 @@
+id: stubs-sim-8c02ec4543
+class: testing
+title: '替身"恒走默认分支"= 功能域整体缺席: 冒烟全绿不代表该形态渲染过'
+triggers:
+  - 给「站点接入后才生效」的前端展示排障
+  - 或给 FakeTorrent 加新消费链路。
+  - 替身"恒走默认分支"=
+tags:
+  - pytest
+trigger: 给「站点接入后才生效」的前端展示排障, 或给 FakeTorrent 加新消费链路。
+diagnose: "`FakeTorrent.hr_judgement()` **恒 None**(替身没接判定桥)⇒ 浏览器冒烟从头到尾只渲染过\n  `judged=None` 的回落形态, safety_display 的**站点命中分支**(site_*/policy/unverified 的\n  hr_safety_src token、详情抽屉站点侧值行)在前端**从未被真渲染过**。2026-09-25 生产首爆:\n  BTSchool 接入后 `hrDurTitle -> hrSiteLine` 每行必走站点分支, 里面裸调用 `fmtDuration`\n  ReferenceError ⇒ 整树白屏(见 ../web-ui/vue-reactivity.md)—— 而冒烟 96 项全绿。"
+fix: "`scripts/ui_harness.py --hr-site` 注入**真实 HrJudgement** 轮转全分支(含 judged=None 回落),\n  站点接入形态的改动必须在 `--hr-site` 桩上跑冒烟; 新替身方法恒返回默认值时, 要自问\n  \"真对象的非默认形态有没有对应的注入开关\"。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 桩与仿真保真度\n\n摘要: 测试替身\"长得像\"不等于\"够用\"; 仿真端最容易变成\"自以为在测\"的测假陷阱。\n\n复发: 1 —— 2026-09-26 冒烟标签/分类功能时把\"`curl /api/tags` 为空\"当成功能 bug 排查; 根因即下条\n  (泵只写回执不执行 handler)。没命中原因: 不知道泵不执行真实命令 —— 盲区在命令执行层而非替身字段。\n\nRefs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md"
+status: open

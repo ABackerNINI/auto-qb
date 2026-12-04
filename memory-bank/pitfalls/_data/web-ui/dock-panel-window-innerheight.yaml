@@ -1,0 +1,36 @@
+id: dock-panel-window-innerheight
+class: web-ui
+title: 停靠面板吸底会遮蔽以 window.innerHeight 为下界的滚动几何
+triggers:
+  - 停靠面板
+  - drawer-dock
+  - 吸底
+  - sticky
+  - 滚动跟随
+  - 光标行被遮
+  - 看不见当前行
+  - 下界
+  - innerHeight
+  - 轮询
+  - 面板隐藏
+  - 双击被挡
+  - 显式打开
+  - 设置页出现流量图
+  - drawerVisible
+  - 页面守卫
+  - canvas 宿主
+  - uPlot 不自愈
+  - Esc 无反应
+  - 把浮层改造成 sticky 吸底停靠面板后
+  - "复用既有的\"滚动到可见\"算式\n  (2026-10-03 抽屉重设计 W4 几何走查实测: 列表底部光标行被面板顶缘压住"
+  - 键盘下移到底部时当前行看不见)。
+tags:
+  - tbd
+trigger: "把浮层改造成 sticky 吸底停靠面板后, 复用既有的\"滚动到可见\"算式\n  (2026-10-03 抽屉重设计 W4 几何走查实测: 列表底部光标行被面板顶缘压住, 键盘下移到底部时当前行看不见)。"
+diagnose: "浮层形态下 `window.innerHeight` 就是列表可视下界, 算式一直是对的 —— 病灶不在算式而在**前提**:\n  停靠面板占据文档流后, 可视下界 = 面板顶缘, 不再是视口底。全站 grep `innerHeight` 找同族算式逐处核对,\n  别只修撞出来的那一处。"
+fix: "可见性下界收成**单点方法** (`shortcuts.js` `_kbViewBottom()`: 面板开着返回面板顶缘坐标,\n  否则返回视口底), 所有滚动跟随/就近回落算式统一消费该单点 (W4 已落地两处消费点)。\n  以后新增任何\"元素是否在视口内\"判定一律走这个单点, 不许现写 `innerHeight`。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 停靠面板 (drawer-dock)\n\n摘要: 底部停靠面板 (sticky 吸底) 与滚动几何 / 轮询生命周期 —— 面板从浮层改停靠后, 一切拿视口当滚动边界的算式都变了; 让位下界收单点后, 键盘与显式打开 (双击/右键/Enter) 各路径都要接; 面板 DOM 随可见性退场 (区分于状态位) 时, 轮询 / canvas 宿主 / Esc 三处都要跟着收口。\n\n复发: 1: 显式打开路径\n  `openTorrentDrawer` 漏接让位单点。**为什么没命中**: 本条处置只覆盖「新写算式要走单点」,\n  没覆盖「既有路径族是否全部接入」—— 键盘路径 W4 走查接上了, 鼠标路径没走查到; 已补\n  第三条判别(路径族逐条核对)与守阵 `test_drawer_open_reveal_row`。"
+status: open

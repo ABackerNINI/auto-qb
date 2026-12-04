@@ -1,0 +1,31 @@
+id: cap-counting-cap-kb-cap
+class: kb
+title: '量 cap 的第三种形态: 拿「KB / 字节」去比「字符数」的 cap'
+triggers:
+  - 有人(用户 / 编辑器面板 / `ls -la` / 资源管理器)报「`<文件>` XX KB 超 XX KB cap」
+  - 你准备去改它。
+  - cap
+tags:
+  - tbd
+trigger: 有人(用户 / 编辑器面板 / `ls -la` / 资源管理器)报「`<文件>` XX KB 超 XX KB cap」, 你准备去改它。
+diagnose: "cap 的单点是**字符数**(`_common.char_count`), 而文件系统与编辑器统计面板给的是**字节数** ——\n  中文 UTF-8 一个字 **3 字节** ⇒ 同一份文件按字节读能比按字符读大近 3 倍, **凭空多出一个\"债务\"**。\n  2026-10-06 实测: 报「`pitfalls/web-ui/layout-css.md` 17.6KB 超 12KB cap」(当时档), 实际\n  **17,661 字节 = 9,717 字符** < 12,000(当时角色 `pitfall`; 现行 8,000)—— **根本没超**; `doc.caps` 与\n  `check_kb_structure` 也都判 PASS。与本文第一条(`read_text` 把 CRLF 折成 LF ⇒ 每行少算 1)是\n  **同一族的第三种形态**: 都是\"报数口径 ≠ 守卫口径\"。"
+fix: "先用守卫口径现算(`_common.char_count` / `commands run doc.caps` / `check_kb_structure`) **再决定动不动文件**;\n  口径一致的误报 ⇒ **一行都不改**(范围守恒); 报数方与守卫不一致时**以守卫口径为准**, 并把这处口径差说清楚(否则下轮还会再报一次)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # cap 字符数口径 / 流水轮转 / 索引膨胀源
+
+
+
+  > **cap 现行数值单点** = `.agents/skills/memory-bank/scripts/_common.py` 的 `CAP_POLICY`(当前 `pitfall` / `index-auto` / `log` 均 8,000; 改 cap 只改这一处)。
+
+  > 本文出现的旧数值仅作历史现场, **别拿它们当现行依据**做落点决策。
+
+
+  摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。
+
+
+  判据(一句话): 看到「KB / MB」先把单位换成**字符**再比 cap —— `ls -la` 的输出**不是** cap 结论。'
+status: open

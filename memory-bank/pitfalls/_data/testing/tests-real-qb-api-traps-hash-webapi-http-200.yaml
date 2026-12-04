@@ -1,0 +1,44 @@
+id: tests-real-qb-api-traps-hash-webapi-http-200
+class: testing
+title: 短 hash 调 WebAPI 被静默忽略(HTTP 200 零效果)
+triggers:
+  - tests/real
+  - 手工压测
+  - renameFolder
+  - renameFile
+  - addTrackers
+  - FakeTracker
+  - 短hash
+  - 静默200
+  - bencode decode
+  - 真机实验
+  - relocate 取证
+  - 内存盘
+  - R 盘
+  - 端点漂移
+  - free_space_on_disk
+  - torrents/main
+  - content_path
+  - real.seed
+  - .torrent 落点
+  - --out
+  - 用 8 字符短 hash 调 `/torrents/setLocation`
+  - '`/torrents/start` 等 POST 端点(qB 5.2.3)。'
+tags:
+  - pytest
+trigger: 用 8 字符短 hash 调 `/torrents/setLocation`、`/torrents/start` 等 POST 端点(qB 5.2.3)。
+diagnose: 回执 200 + 空 body,但种子毫无变化、日志零条目 —— 与「bogus hash 静默 200」同形,极易误判为「下发成功但 qB 没执行」。
+fix: 一律用全 40 位 infohash(`torrents/info` 取回的 `hash` 字段);封装层(`lib/qb.py`)收短 hash 时应拒跑。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # tests/real 手工压测的 qB WebAPI 陷阱集
+
+
+  摘要: 手工压测/relocate 取证直接打 qB WebAPI 时的十类坑 —— 短 hash 静默 200、renameFolder 账面级假成功(ENOENT 也算成功且零日志)、addTrackers 参数是单数 hash、FakeTracker 的 peer 表是构造时静态注入、lib/bencode.decode 返回 (值, pos) 元组、preferences 无 free_space_on_disk 键、/torrents/main 不存在、content_path 报文件路径非内容根、real.seed 子命令已被 task 内置、.torrent 默认落 .work/seeds/
+
+
+  Refs: memory-bank/issues/26-11-05-0420-bug-relocate-zero-move.html'
+status: open

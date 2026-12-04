@@ -1,0 +1,22 @@
+id: search-views-tick
+class: web-ui
+title: 搜索索引脏标记只在种子集增删时置脏, 不在每 tick 重建
+triggers:
+  - 改搜索索引构建。
+  - 搜索索引脏标记只在种子集增删时置脏
+  - 不在每
+tags:
+  - tbd
+trigger: 改搜索索引构建。
+diagnose: "构建受 `SEARCH_INDEX_BUILD_BUDGET` 限流 ⇒ `building` **可跨多轮**;\n  qB 断开时**必须中止构建并保持脏**, 不得把空文件列表当\"已建完\"。"
+fix: 两条一起守。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 搜索 / 视图脏标记 / 设置页配置
+
+
+  摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠"凭证串非空"、配置写盘按 BaseLoader 语义。'
+status: open

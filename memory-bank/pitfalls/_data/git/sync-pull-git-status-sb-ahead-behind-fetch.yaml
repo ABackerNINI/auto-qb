@@ -1,0 +1,25 @@
+id: sync-pull-git-status-sb-ahead-behind-fetch
+class: git
+title: git status -sb 的 ahead/behind 是上次 fetch 时的快照, 不会自己刷新
+triggers:
+  - 判断"我是不是落后主线"。
+  - git
+  - status
+tags:
+  - git
+trigger: 判断"我是不是落后主线"。
+diagnose: 多 clone / 多 session 并行时几分钟内就可能落后 ⇒ 拿旧快照判断必然出错。
+fix: "判断与同步一律 `commands run my-commit-flow.sync` —— 自动 fetch + 快进 / 分叉自动 rebase,\n  判据是 ls-remote 现查远端真值, 不读快照; 失败行自带原因与步骤。\n  ⚠ 协作主线是 **Gitee 的 `develop`**, **不要用 GitHub 镜像判断进度**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Git 同步上游 (fetch / pull / 镜像线)
+
+
+  摘要: 开工同步**无豁免(唯一例外: 派生的只读评审子代理)** —— 问答/只读分析轮次也必须先同步; `status -sb` 的 ahead/behind 是快照; 未提交改动 + 行尾会让快进合并被拒(树脏场景两条出路: stash 配方或提交先行 —— 2026-10-04 起 ship.commit 提交先行, 旧「先提交是死锁」作废); 双 UI 镜像线何时该重放。
+
+
+  Refs: memory-bank/tasks/26-09-22-2216-memory-bank-sync-rule-rework-check-started.md'
+status: open

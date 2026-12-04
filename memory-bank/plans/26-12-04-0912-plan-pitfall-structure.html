@@ -175,7 +175,7 @@
 <table>
   <tr><th>层</th><th>判据</th><th>作用域与数据源</th><th>成本</th></tr>
   <tr><td>L1 单文件<br>(7 条)</td><td>①必填字段齐全 ②类型正确 ③<code>id</code> 与文件名一致 ④<code>class</code> 与目录一致 ⑤<code>fix</code> ≤ 2,000 ⑥<code>guard</code> 与 <code>no_guard_reason</code> 互斥且穷尽 ⑦<code>recurrence_log</code> 元素形态正确</td><td>只读 <code>git diff --cached --diff-filter=ACMR</code> 命中且匹配 <code>_data/&lt;类&gt;/*.yaml</code> 的文件；<strong>显式排除</strong> <code>_tags.yaml</code> / <code>_misses.jsonl</code>(它们不是条目)</td><td>O(改动数)</td></tr>
-  <tr><td>L2 跨条目<br>(3 条)</td><td>⑧<code>(class, triggers[*])</code> 唯一 ⑨<code>tags</code> 全在闭集内 ⑩<code>id</code> 全库唯一</td><td>改动文件的<strong>暂存 blob</strong> + 全库条目的<strong>键字段</strong>(只读 4 个字段，不解析正文，不读 <code>_index.db</code>)。⑨ 对键扫描到的<b>每一条</b> <code>tags</code> 逐一比对闭集 —— 只改 <code>_tags.yaml</code> 时没有任何条目文件在改动集里，⑨ 靠这条全量比对才成立</td><td>O(N) 键扫描 + O(改动数 × 触发词数)；N≈978 时实测上界 &lt; 0.5s</td></tr>
+  <tr><td>L2 跨条目<br>(3 条)</td><td>⑧<code>(class, triggers[*])</code> 唯一 ⑨<code>tags</code> 全在闭集内 ⑩<code>id</code> 全库唯一</td><td>改动文件的<strong>暂存 blob</strong> + 全库条目的<strong>键字段</strong>(只读 4 个字段，不解析正文，不读 <code>_index.db</code>)。⑨ 对键扫描到的<b>每一条</b> <code>tags</code> 逐一比对闭集 —— 只改 <code>_tags.yaml</code> 时没有任何条目文件在改动集里，⑨ 靠这条全量比对才成立</td><td>O(N) 键扫描 + O(改动数 × 触发词数)；N=846 时实测上界 &lt; 0.5s</td></tr>
   <tr><td>L3 全量<br>(3 条)</td><td>⑪零 <code>pitfalls/**/*.md</code> ⑫零 <code>attachments/</code> ⑬<strong>引用完整性</strong>: 所有 <code>kb.pit show &lt;id&gt;</code> 的 id 都能解析到现存条目</td><td>⑪⑫ 是树级 glob(恒跑)；⑬ 要扫全库 1,748 处引用，只在含删除或重命名时跑。<b>⑬ 的「现存条目」以暂存树 <code>_data/**/*.yaml</code> 的实际条目为唯一依据，禁读 <code>_index.db</code></b> —— 索引是工作树派生物，借它判定会让被删 id 仍然可解析</td><td>⑪⑫ O(树文件数)；⑬ 约 1s</td></tr>
 </table>
 
@@ -189,7 +189,7 @@
 <ul>
   <li><b>校验次数</b> == 本批 ACMR 命中的条目数(纯 D 批次为 0，属正常，此时由 ⑬ 兜底)</li>
   <li><b>键读取次数</b> == N —— 统一取改动后的值，增删批次都断言 ==N，不写 N±1</li>
-  <li>键扫描耗时 &lt; 0.5s @N≈978</li>
+  <li>键扫描耗时 &lt; 0.5s @N=846</li>
 </ul>
 
 <p><b>rebase / cherry-pick 不过闸门</b>，增量校验天然漏检这条路径。兜底是 <code>test.full</code> 的全量: 一旦漏进去，下一次全量必红。闸门管增量、全量管兜底，两层都要有。</p>
@@ -219,7 +219,7 @@
   <tr><td><code>store</code></td><td>建 <code>_data/&lt;7类&gt;/</code>、<code>_tags.yaml</code>、<code>_misses.jsonl</code>；定 schema 单点(字段表 / 类型 / 必填 / 上限)落 <code>references/pitfall-store.md</code>；<code>kb.new pitfall</code> 改成写 yaml 骨架。</td><td>schema 文档落地；<code>_tags.yaml</code> 带 axis+desc；空目录被 <code>kb.pit check</code> 接受；<strong><code>kb.new pitfall</code> 两条用例</strong>: 带 <code>--guard</code> 产出的骨架过 L1、不带 <code>--guard</code> 时 <code>no_guard_reason</code> 必填缺失须报红。</td></tr>
   <tr><td><code>cmd</code></td><td>五条命令: <code>recur</code> / <code>tag-add</code> / <code>tag-rm</code> / <code>show</code> / <code>check --staged|--all</code>。</td><td>五条各有 pytest；<code>recur</code> 后 <code>recurrence_log</code> 长度与日期正确；<strong><code>tag-rm</code> 红验</strong>: 造一条引用该 tag 的条目，删 tag 必须非零退出并打印引用清单；<code>check --staged</code> 的「校验次数 == 改动条目数」与「键读取次数 == 改动后的暂存树条目数 N」两个计数器各一条断言，含新增与删除两个边界用例(两者都断言 ==N)。</td></tr>
   <tr><td><code>importer</code></td><td>解析 415 主档 → 条目：<code>###</code> 优先；<code>##</code> 文件按「含三件套字段」判定条目，结构节并入邻近条目 <code>notes</code>；30+ 种长尾字段统一进 <code>notes</code>；产出导入报告(可疑件 / 超 2,000 字符件 / 无守阵件)。</td><td><strong>N 由本步实测确定</strong>并回写本计划；字符守恒 ≥95%；报告落 <code>reports/</code>；抽查 20 条覆盖 7 类无误。</td></tr>
-  <tr><td><code>index</code></td><td>FTS5 库 <code>_data/_index.db</code>(不入库)；二元组预切分 + ASCII 词干；内容指纹判陈旧，读时缺则建。不建任何入库派生物。</td><td>全量重建 &lt; 2s；<code>.db</code> 在 gitignore；<strong>指纹两条用例</strong>: 只 touch 不改内容结果一致、同 size 改写必须触发重建；<strong>键扫描性能</strong>: N≈978 时 &lt; 0.5s。</td></tr>
+  <tr><td><code>index</code></td><td>FTS5 库 <code>_data/_index.db</code>(不入库)；二元组预切分 + ASCII 词干；内容指纹判陈旧，读时缺则建。不建任何入库派生物。</td><td>全量重建 &lt; 2s；<code>.db</code> 在 gitignore；<strong>指纹两条用例</strong>: 只 touch 不改内容结果一致、同 size 改写必须触发重建；<strong>键扫描性能</strong>: N=846 时 &lt; 0.5s。</td></tr>
   <tr><td><code>find</code></td><td><code>kb.find</code> 全部形态(类必选 / 查空回退 / <code>--classes</code> / tag 与结构过滤 / 单命中全文 / 多命中列表 / 空结果落日志)。</td><td>10 条真实现象句全部命中正确条目；<strong>另加三类</strong>: 2 字词(<code>卡片</code>/<code>空隙</code>)命中、ASCII 错拼(<code>tmpdri</code>)命中、错类查询回退全库并打印提示；空结果确实落 <code>_misses.jsonl</code>；<strong>四种过滤各一条断言</strong>: <code>--classes</code> 输出 7 类且条目数合计 == N、<code>--tag</code> 只返回该 tag 条目、<code>--guard none</code> 只返回无守阵条目、<code>--recur-min 1</code> 边界(0 条不进、1 条进)。</td></tr>
   <tr><td><code>tags</code></td><td>生成 206 项类内撞词清单 → 人工一次确认(提 tag / 留触发词 / 丢)；定稿 <code>_tags.yaml</code>。</td><td><code>(类,词)</code> 唯一守阵全绿；<code>--untagged</code> = 0；<code>--orphan-tags</code> = 0。</td></tr>
   <tr><td><code>migrate</code></td><td>逐处指针: 从附件提取「处置」写 <code>fix</code>(超 2,000 压)，叙事丢弃；有守阵且已解决者，先确认守阵注释写明守什么再删条目；删 <strong>515 个 md(其中 59 个为附件)</strong>。</td><td><code>pitfalls/**/*.md</code> = 0；<code>fix</code> 超 2,000 字符条目数 = 0；<code>guard</code> 为 null 且缺 <code>no_guard_reason</code> 条目数 = 0；条目账对得上(导入 N − 已解决删除数)；<strong>124 处指针逐条标记去向</strong>(删/压/保留)，未标记数 = 0；<strong>被删条目的旧路径引用数 == 0</strong>(否则悬空要到 refs 步才暴露)。<span class="wr">migrate 与 refs 必须同批原子提交</span>，不许只落一半。</td></tr>
@@ -269,7 +269,7 @@
   <tr><td>D23</td><td>索引陈旧检测用内容指纹(<code>路径 + sha1</code>)，不用 mtime+size —— 后者漏判同 size 同秒改写</td><td>2026-12-04</td></tr>
   <tr><td>D24</td><td>L2 的数据源是暂存快照，不是工作树；索引只服务读命令与 <code>--all</code></td><td>2026-12-04</td></tr>
   <tr><td>D25</td><td>整条不设体量上限，只有 <code>fix</code> ≤2,000(唯一会被单跳返回的字段)</td><td>2026-12-04</td></tr>
-  <tr><td>D26</td><td><strong>不建任何入库派生物</strong>(R4 修正，撤回 R3 的 <code>_catalog.jsonl</code> 方案)。L2 走全库键扫描: 只读 4 个字段、不解析正文，N≈978 时 &lt; 0.5s。入库派生物要配同步校验，同步校验要么退回 O(N) 要么留缝，还要把「一条一 yaml」拆掉的冲突热点装回去</td><td>2026-12-04</td></tr>
+  <tr><td>D26</td><td><strong>不建任何入库派生物</strong>(R4 修正，撤回 R3 的 <code>_catalog.jsonl</code> 方案)。L2 走全库键扫描: 只读 4 个字段、不解析正文，N=846 时 &lt; 0.5s。入库派生物要配同步校验，同步校验要么退回 O(N) 要么留缝，还要把「一条一 yaml」拆掉的冲突热点装回去</td><td>2026-12-04</td></tr>
 </table>
 
 <h2><span class="no">§07</span>风险与对策</h2>
@@ -278,7 +278,7 @@
   <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
   <tr><td>命令面成为单点故障</td><td><code>recur</code> 或词表命令有 bug</td><td>写路径只剩两处且都可绕过(手改 <code>recurrence_log</code>、手改 <code>_tags.yaml</code>)；命令坏了不阻塞编辑，只影响便利性</td></tr>
   <tr><td>增量校验漏检</td><td>rebase / cherry-pick / <code>--no-verify</code> 不过闸门，坏条目溜进历史</td><td><code>test.full</code> 挂 L3 全量兜底；漏进去的下一次全量必红，不会长期潜伏</td></tr>
-  <tr><td>键扫描随 N 增长</td><td>条目涨到数千条，键扫描拖慢每次提交</td><td>N≈978 时 &lt; 0.5s，有性能断言兜住；越过阈值再评估派生索引，那时才有数据支撑选型</td></tr>
+  <tr><td>键扫描随 N 增长</td><td>条目涨到数千条，键扫描拖慢每次提交</td><td>N=846 时 &lt; 0.5s，有性能断言兜住；越过阈值再评估派生索引，那时才有数据支撑选型</td></tr>
   <tr><td>手改造成 yaml 形态发散</td><td>引号风格、块标量、缩进不统一，diff 噪声</td><td>守阵只校语义不校字节；语法错本身就是 L1 失败；需要统一时跑一次性脚本(不是命令，不进命令面)</td></tr>
   <tr><td>导入边界误判</td><td><code>##</code> 文件里的结构节被当成条目，或真条目被吞进 <code>notes</code></td><td>导入报告列出可疑件；守恒校验对不上就停；抽查 20 条覆盖 7 类</td></tr>
   <tr><td>检索质量不足，agent 回退 grep</td><td>现象句查空或排序错</td><td><code>_misses.jsonl</code> 定期看；同一现象 ≥2 次即补触发词，仍不行补 tag</td></tr>
@@ -294,7 +294,7 @@
   <li><span class="tag">R1 · 26-12-04-0924</span> 写入模型改判(Q18): 「命令唯一写入口 + checksum」撤回，改为「编辑器直改 + 守阵盯结构」。理由: 校验逻辑无论如何要写一份，放守阵里同时覆盖命令写 / 脚本写 / 合流写三条路；放命令里只覆盖一条，且迁移、codemod、rebase 第一天就要破例。同时按用户要求把提交闸门改为只查改动文件: 校验分 L1 单文件 / L2 跨条目 / L3 全量三层。复发次数改派生量，索引陈旧检测改内容指纹。</li>
   <li><span class="tag">R2 · 26-12-04-0924</span> 首轮评审(26 条，引文全部通过)修复: 判据数 6→14 并逐条编号；<code>trigger</code> 与 <code>triggers</code> 的唯一性口径分离；补 <code>no_guard_reason</code> 字段与互斥判据；L2 数据源改为暂存快照；<code>_index.db</code> 不入库导致的退化写明成本上界；删除(D)纳入 L3 并新增引用完整性判据；N 改为导入实测确定；<code>fix</code> 体量口径统一；指纹改内容哈希并补两条用例；find 补三类承诺验收；删除与 tag-rm 补红验；指针基线补逐条去向；前序计划加作废横幅。</li>
   <li><span class="tag">R3 · 26-12-04-0924</span> 复评轮(14 条，引文全部通过)修复: 引入入库的紧凑目录 <code>_data/_catalog.jsonl</code> 解掉「暂存重建 vs O(改动数)」的死结；闸门对删除批次开引用完整性例外；L3 触发逐条对齐判据；L1 作用域限定到 <code>_data/&lt;类&gt;/*.yaml</code> 并排除三个非条目文件；计数口径限定为条目文件；补暂存/工作树污染、<code>--all</code> 目录同步、<code>kb.new</code> 两分支、四种过滤四组用例；migrate 与 refs 改为同批原子提交；前序横幅收窄到「§05 与三档处置顺序作废，kb.history 与机制单点由新计划承接」。</li>
-  <li><span class="tag">R4 · 26-12-04-0924</span> 第二轮复评(10 条)修复: <strong>撤回入库的紧凑目录方案</strong> —— 它解掉 O(N) 却换来同步校验、删除缝、单一文件冲突热点三笔长期成本，改回全库键扫描并写明成本上界(&lt;0.5s@N≈978)。据此重排判据: L3 从 4 条降为 3 条(⑪零 md / ⑫零 attachments / ⑬引用完整性)，总判据 13 条；L3 触发收敛为「含删除跑 ⑬」+「test.full 跑全量」，消掉词表/结构变更触发无执行面的矛盾；补唯一性必须读全库键的红验。</li>
+  <li><span class="tag">R4 · 26-12-04-0924</span> 第二轮复评(10 条)修复: <strong>撤回入库的紧凑目录方案</strong> —— 它解掉 O(N) 却换来同步校验、删除缝、单一文件冲突热点三笔长期成本，改回全库键扫描并写明成本上界(&lt;0.5s@N=846)。据此重排判据: L3 从 4 条降为 3 条(⑪零 md / ⑫零 attachments / ⑬引用完整性)，总判据 13 条；L3 触发收敛为「含删除跑 ⑬」+「test.full 跑全量」，消掉词表/结构变更触发无执行面的矛盾；补唯一性必须读全库键的红验。</li>
   <li><span class="tag">R5 · 26-12-04-0924</span> 第三轮复评(11 条)修复: 闸门口径从「只校验改动文件」改为如实的「增量字段校验 + 全库键扫描 + 树级检查」，标题与 §01 同步；⑨ 明确对键扫描到的每一条 tags 全量比对闭集(否则只改词表时恒绿)；⑬ 的数据源绑死暂存树条目、禁读 <code>_index.db</code>；删除例外从 D 扩到 <b>D 或 R</b>(<code>git mv</code> 改 id 是 R，同样会让旧 id 悬空)；⑪⑫ 成本改为 O(树文件数)；必测用例改 R1–R7 编号以避开判据号；N 定义为当次暂存树条目数并补增删边界；<code>kb.pit fmt</code> 降为一次性脚本。</li>
   <li><span class="tag">R6 · 26-12-04-0924</span> 第四轮复评(2 条)修复: N 统一为「改动后的暂存树条目数」，增删批次一律断言「键读取 == N」，删掉 N±1 的写法；R4/R5 的撞词用例从正文字段 <code>trigger</code> 改为 <code>triggers</code> 数组元素 —— 键扫描只读后者，用前者撞词根本触发不了 ⑧。</li>
 </ul>

@@ -1,0 +1,25 @@
+id: qb-api-std-optional-false-qb
+class: backend
+title: '添加选项: std::optional 的字段省略 ≠ false —— 缺省会回落 qB 会话/全局默认'
+triggers:
+  - 改 WEB UI 添加种子对话框的选项 / 传 `torrents_add` 参数 / 加新选项。
+  - std
+  - optional
+tags:
+  - config
+trigger: 改 WEB UI 添加种子对话框的选项 / 传 `torrents_add` 参数 / 加新选项。
+diagnose: "看 qB `src/base/bittorrent/addtorrentparams.h` 的字段类型 ——\n  - `std::optional<bool>` / `std::optional<T>`: **缺省会 `value_or(会话默认)`**,\n    `SessionImpl::initLoadTorrentParams` 里逐条回落 ⇒ 省略该参数 = 把这个选项交给 qB 的\n    会话/全局设置决定, 前端那个勾选框等于失效。目前共 6 个:\n    `addStopped`(→`isAddTorrentStopped()`, 由 qB 自己的添加对话框/\"不自动开始\"写入)、\n    `useAutoTMM`(→`savePath 空 ∧ downloadPath 空 ∧ !isAutoTMMDisabledByDefault()`)、\n    `addToQueueTop`、`useDownloadPath`、`stopCondition`、`contentLayout`;\n  - 普通 `bool`(`sequential` / `firstLastPiecePriority`)与 `seedMode`: 缺省就是 `false`,\n    **省略安全** —— 别把这条规则无差别套上去。\n  实测症状(2026-09-24, qB 5.2.3): 「添加后开始」勾了也按停止添加; 「自动种子管理」未勾时\n  由 qB 全局管理模式决定(仅在\"未勾 + 未填保存路径\"这一支暴露 —— 填了路径时缺省恰好也是 false)。\n  ⚠ **第二层坑(只对停止位)**: qbittorrent-api 的 `is_stopped = is_paused or is_stopped` 会把\n  **`is_paused=False` 折成 `None`** ⇒ 只能用 `is_stopped=` 传。实测 `is_paused=False` 的请求体是\n  **空字符串**, `is_stopped=False` 才发出 `paused=false&stopped=false`。"
+fix: 两个 optional 选项恒显式下发的写法与守阵见 [attachments/qb-api-long-evidence.md](attachments/qb-api-long-evidence.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # qB API 与数据层
+
+
+  摘要: qB 版本差异、`sync/maindata` 增量语义、`torrents/add` 的响应形态与选项缺省语义、`TorrentRecord` 的唯一所有权 —— 改数据层前必读。
+
+
+  Refs: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md,memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

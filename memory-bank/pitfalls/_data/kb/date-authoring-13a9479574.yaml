@@ -1,0 +1,29 @@
+id: date-authoring-13a9479574
+class: kb
+title: 守卫只查形状不查值 ⇒ 坏值永远不红
+triggers:
+  - '`tests/test_memory_bank_*.py` 校验文件名的**形状**'
+  - 章节结构
+  - 索引一致性
+  - 但**不校验任何日期值**
+  - '`gen_active_recent.parse_last_active` 对格式坏的「最后活动」`strptime` 失败后**静默回退**文件名时间。'
+tags:
+  - tbd
+trigger: '`tests/test_memory_bank_*.py` 校验文件名的**形状**、章节结构、索引一致性, 但**不校验任何日期值**; `gen_active_recent.parse_last_active` 对格式坏的「最后活动」`strptime` 失败后**静默回退**文件名时间。'
+diagnose: '判据分两层 —— ①**形状**(定宽前缀、三字段) 与 ②**值**(合法日期、不晚于当前、体例统一)。只守①时, 坏值被吞掉: 排序键静默换成创建时间、错体例一路进库, 而守卫全程绿。'
+fix: '`timekit.py check` 三层守卫 —— 文件名(tasks `YY-MM-DD` / 切片与 HTML 制品 `YY-MM-DD-HHMM`)与元数据(`Added` / `Updated` / `最后活动` / `doc-added` / `doc-updated`)查「合法 + 非未来」, 正文只查体例(规范 token 不查未来, 可合法引用未来日程); 挂 `kb.check` 与提交闸门。`gen_active_recent` 区分「缺失」(按设计回退)与「存在但格式坏」(报红)。'
+guard: '`tests/unit/test_memory_bank_docs.py::test_timekit_guards_catch_three_layers` / `test_timekit_body_ignores_code_and_paths` / `test_timekit_check_is_green_on_current_kb`'
+recurrence_log: []
+notes: '[文件头]
+
+  # 日期靠手写 + 守卫只查形状: 约定写了等于没写
+
+
+  摘要: 「时间戳用命令取当前值」这条约定写了两处, 但那条命令**根本不存在** —— 日期实际全是 agent 按会话上下文手敲的(未来时间与错体例由此而来); 而守卫只查文件名的**形状**, 不查**值**。
+
+
+  判据: **过去日期的错值兜不住**(无真值可比), 只能靠「只从 kb.time 取」的流程规避; 正文的机器数据(路径 / 代码块里的 8 位数字)用边界与代码上下文跳过 —— 别把 `audit-20260921/` 这类目录名当日期 token。
+
+
+  Refs: memory-bank/tasks/26-09-30-0947-memory-bank-timekit.md'
+status: open

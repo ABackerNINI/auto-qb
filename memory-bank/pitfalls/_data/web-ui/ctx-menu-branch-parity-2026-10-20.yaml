@@ -1,0 +1,25 @@
+id: ctx-menu-branch-parity-2026-10-20
+class: web-ui
+title: 根治后仍然会踩的三种"菜单里没有那一项"(2026-10-20)
+triggers:
+  - 项集已收敛到注册表单点(计划 26-10-20-0024 W2/W3)之后
+  - 仍然收到"某某菜单里没有某项"的报障。
+  - 根治后仍然会踩的三种"菜单里没有那一项"
+tags:
+  - config
+trigger: 项集已收敛到注册表单点(计划 26-10-20-0024 W2/W3)之后, 仍然收到"某某菜单里没有某项"的报障。
+diagnose: "按下面顺序排, 前三种都**不是**注册表少项:\n  1. **用户自己的布局**(最常见): `config.yml` 的 `web.ctx_menu` 里该项被 `hidden`, 或在 `sub.order`\n     (被移进「更多操作」)里 —— 默认布局 ≠ 用户看到的布局。让他去设置页「WebUI」卡勾回来/移出来。\n  2. **开关关着**: `web.skip_check_menu` 关闭时跳检项按设计不渲染(fail-closed), 菜单与 web 端点同口径;\n     `flags.qb_traffic_enabled` 关闭时「qB 口径流量图」同理。\n  3. **支判据不对**: 该支根本不是你以为的那一支(多选批量 vs 单组 vs 单种子 vs 整集整剧), 由\n     `menu.multi/episode/hash/v-else` 决定 —— 用 `trigger-scope.spec.mjs` 的 T-1~T-5 矩阵对照。\n  4. 以上都不是, 才是注册表真的少了: `CTX_ITEM_DEFS[支]` 里没有该 id。"
+fix: "1. 加项: 在注册表对应支加**一行**(`label` 是函数时必须同时给 `labelText` 静态名, 定制面板求不出\n     动态文案); 要跨支一致就加到多支 —— 同一行定义被多处引用, 不再有两份文本可漏改。\n  2. 模板不许回潮: `ctx-menus.html` 行菜单只能 `v-for` 消费 `ctxItems(ctxMenuKind())` + `ctxRun(it)`,\n     逐项 `@click=\"actTorrent(...)\"` 直写与 `ctxItems('multi')` 这类**支名字面量**都由\n     `test_ctx_menu_template_consumes_registry` 拦下 —— 字面量要分四支, 分四支就要四份骨架\n     (2026-10-22 issue `26-10-20-2231-refactor-fe-tpl-ctx-item-branch-dup`: 骨架曾四支各一份,\n     5 份里 4 份逐字同; 现 `.ctx-item` 骨架恰 2 份 = 一级项 + 次级面板项)。\n  3. 守阵比对面都读**注册表定义序**(组级奇偶六入口 / T4 动作族奇偶 / 批量入口成对: open*Menu 写\n     `multi:` + 行菜单根块消费 `ctxMenuKind()`), 模板文本 token 断言在 v-for 化后没有意义 ——\n     改注册表要同步改这些断言。\n  4. 面板写出的布局必须过后端校验: `test_ctx_custom_write_shape_passes_config_contract` 在 node 里\n     跑真写路径再喂 `validate_config`(支级/次级键集合与 `_CTX_BRANCH_KEYS`/`_CTX_LAYER_KEYS` 对齐)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 右键菜单分支项集漂移 (单组 vs 多选)
+
+
+  摘要: `shared/tpl/ctx-menus.html` 的右键菜单按上下文分四支, 其中 `menu.multi`(多选批量)与 `v-else`(单组)是**同一批动作的两条入口** —— 给一支加动作项时漏了另一支, 两条路径项集就静默分叉, 用户在某条路径上「找不到该动作」(不报错、不白屏, 纯"菜单里没这个选项")。
+
+
+  Refs: memory-bank/tasks/26-10-09-0940-webui-ctx-menu-group-actions.md'
+status: open

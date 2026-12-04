@@ -1,0 +1,25 @@
+id: behavior-core-0
+class: backend
+title: 上传增量下限 0
+triggers:
+  - 算上传增量。
+  - 上传增量下限
+  - behavior
+tags:
+  - config
+trigger: 算上传增量。
+diagnose: '`max(0, uploaded - baseline)` —— 种子重加后 uploaded 归零**不产生负增量**。'
+fix: 别去掉 `max`。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

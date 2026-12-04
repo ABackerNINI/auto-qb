@@ -1,0 +1,25 @@
+id: overlays-click-stop
+class: web-ui
+title: '"聚焦即展开"的输入框必须同时 @click.stop'
+triggers:
+  - 输入框聚焦展开候选面板。
+  - '"聚焦即展开"的输入框必须同时'
+  - '@click.stop'
+tags:
+  - tbd
+trigger: 输入框聚焦展开候选面板。
+diagnose: 全局 window click 监听统一关闭浮层, 而 `@focus` 由点击触发 ⇒ **面板开了又被当场关掉**。
+fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浮层与交互
+
+
+  摘要: 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。
+
+
+  Refs: memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md, memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html, memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/reports/26-10-31-0104-report-webui-speed-esc-vimium.html'
+status: open

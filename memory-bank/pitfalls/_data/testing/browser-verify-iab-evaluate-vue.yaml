@@ -1,0 +1,22 @@
+id: browser-verify-iab-evaluate-vue
+class: testing
+title: evaluate 返回 Vue 响应式对象是序列化假象 —— 嵌套内容丢成 {}
+triggers:
+  - 在 evaluate 里返回 `vm.cfgRaw([...])` / `vm.cfg.tree...` 等嵌套对象
+  - 跨内核序列化后内容丢失。
+  - 返回
+tags:
+  - pytest
+trigger: 在 evaluate 里返回 `vm.cfgRaw([...])` / `vm.cfg.tree...` 等嵌套对象, 跨内核序列化后内容丢失。
+diagnose: "同一个键 `cfgExists` 说 `true`、`cfgRaw` 说 `{}`; 明明 cfgSetPath 成功却\"读不回来\" ——\n  看着像写入失败, 实为序列化假象(顶层键在、嵌套值丢)。"
+fix: "断言在**页面内完成**: evaluate 里先 `JSON.stringify(...)` 成串再返回(串是准的),\n  或直接返回布尔/字符串标量; 别把嵌套 Proxy 原样抛出内核。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 无 node 环境下用 IAB 浏览器做前端验证 (与 evaluate 序列化假象)
+
+
+  摘要: 本机没有 node 时 Playwright e2e 链路不可用, 可用 ZCode IAB 浏览器 + evaluate 替代 —— 但 evaluate 返回嵌套对象是序列化假象 `{}`。'
+status: open

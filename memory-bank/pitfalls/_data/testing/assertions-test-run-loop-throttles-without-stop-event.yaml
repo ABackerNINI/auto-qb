@@ -1,0 +1,25 @@
+id: assertions-test-run-loop-throttles-without-stop-event
+class: testing
+title: test_run_loop_throttles_without_stop_event 偶发翻红
+triggers:
+  - test
+  - run
+  - loop
+tags:
+  - pytest
+trigger: 全量跑出 1 条红。
+diagnose: 墙钟时序断言在覆盖率开启 + 全量负载下偶发超时; 单跑 `test_qbmanager_*` 恒绿、同代码重复全量时红时绿。
+fix: 先换全新临时根重跑再判回归 —— 详细数字与实况见 [attachments/assertions-run-loop-throttle-flaky.md](attachments/assertions-run-loop-throttle-flaky.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

@@ -1,0 +1,27 @@
+id: high-risk-ops-reannounce
+class: backend
+title: 'reannounce: 本质仍是高风险操作'
+triggers:
+  - 改 reannounce / 强制汇报逻辑。
+  - 本质仍是高风险操作
+  - high
+tags:
+  - config
+trigger: 改 reannounce / 强制汇报逻辑。
+diagnose: 现有约束是同种子最小间隔 10M(`reannounce_ts`)+ 暂停种子跳过 + 加载期未配去重 WARNING。
+fix: 不得放宽上述约束; 规则侧应配 `execute_once`。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

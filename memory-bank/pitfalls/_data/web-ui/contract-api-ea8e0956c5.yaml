@@ -1,0 +1,22 @@
+id: contract-api-ea8e0956c5
+class: web-ui
+title: '"服务端的值"不等于"已落地的值"'
+triggers:
+  - 命令后立刻补刷新
+  - 读到旧值
+  - 想"是不是预测猜错了"。
+tags:
+  - tbd
+trigger: 命令后立刻补刷新, 读到旧值, 想"是不是预测猜错了"。
+diagnose: "`torrents/resume` 返回 200 时 **qB 还没翻状态**, 紧跟着的补刷新读到的是**命令前**的旧值 ⇒\n  \"权威值\"其实是**滞后一拍的旧值**。判据: 与本地预测不一致的服务端值**绝大多数是还没落地**。"
+fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 前后端数据契约
+
+
+  摘要: 前端不只是后端的镜像 —— 判"字段不一致"前必须沿派生链追到消费点; 跨视图裁剪与真值时序是两条反复出事的线。'
+status: open

@@ -1,0 +1,22 @@
+id: side-effects-state-file
+class: testing
+title: 动作一旦带真实文件副作用(落盘 + 删除), 测试侧 state_file 必须是真实临时路径
+triggers:
+  - 加任何"会真实写文件"的动作(2026-09-22)。
+  - 动作一旦带真实文件副作用
+  - 删除
+tags:
+  - pytest
+trigger: 加任何"会真实写文件"的动作(2026-09-22)。
+diagnose: "`FakeConfig.state_file` 默认 `\"\"`, 而备份目录由 `dirname(state_file) or \".\"` 派生 ⇒\n  **留空就写到 CWD = 仓库根** —— 既污染仓库(多出 `skip-check-backup/`),\n  又被 `sidefx.py` 把那次 `os.remove` 判成**越界删除**(FSDEL 放行条件只认临时目录)。\n  此前只有两条重加失败的用例会落盘(它们各自传了 td), 把备份挪到删除之前后**每条跳检用例都会落盘**, 坑才暴露。"
+fix: "`tests/test_checking_*.py::make_mgr` 里未指定 `state_file` 时**自动发一份临时 state 文件**\n  (用**唯一文件名**, 防同用例内多个 manager 互读到对方落盘的 state)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 测试副作用与环境
+
+
+  摘要: 测试不得产生真实系统副作用, 由 `tests/unit/sidefx.py` 记账 + 会话级守阵兜底 —— 收尾有越界项即让本次 pytest 失败。'
+status: open

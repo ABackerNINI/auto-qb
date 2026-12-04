@@ -1,0 +1,22 @@
+id: corpus-fs-mock-getattr-args-x
+class: testing
+title: getattr(args, "x", 默认值) 的默认值只在属性缺失时生效
+triggers:
+  - 想给 argparse 参数兜底。
+  - getattr
+  - args
+tags:
+  - pytest
+trigger: 想给 argparse 参数兜底。
+diagnose: "argparse 给了 `default=\"\"` 时属性**存在且为空串**, `getattr` 直接返回 `\"\"`,\n  那个\"默认值\"**永远不会用上**。"
+fix: 用 `args.x or 默认值` 显式兜底。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 语料回放 / 磁盘 mock 表
+
+
+  摘要: 脱敏要连"藏在 .gz 里的第二层 key"一起做; 窗口合并必须按序推进; 回放 config 的 tracker 段不能只信权威映射。'
+status: open

@@ -1,0 +1,25 @@
+id: nested-pytest-config
+class: testing
+title: 嵌套子包跑 pytest 拾取仓库根 ini
+triggers:
+  - 在 tools/ 下「仓库内嵌套
+  - 自带 pyproject 与 venv 的独立子包」内跑 pytest
+  - 嵌套子包跑
+tags:
+  - pytest
+trigger: 嵌套子包跑 pytest 拾取仓库根 ini
+diagnose: 嵌套子包跑 pytest 拾取仓库根 ini
+fix: '见原文「嵌套子包跑 pytest 拾取仓库根 ini」节: 该档未写独立处置字段，待 migrate 步拆解。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 嵌套子包跑 pytest 拾取仓库根 ini
+
+
+  摘要: 仓库内子目录独立包(自带 pyproject+venv)内 `uv run pytest` 会向上拾取仓库根 pytest 配置(pyproject [tool.pytest.ini_options]), rootdir 上移, 根配置的 addopts(-n/--cov 等)在子包 venv 不可用 → unrecognized arguments 直接报错
+
+
+  Refs: memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

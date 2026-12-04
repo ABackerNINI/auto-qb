@@ -1,0 +1,25 @@
+id: stubs-sim-947aa8f2a4
+class: testing
+title: 顺带实测到的真实开销
+triggers:
+  - 评估批量写请求。
+  - 顺带实测到的真实开销
+  - 947aa8f2a4
+tags:
+  - pytest
+trigger: 评估批量写请求。
+diagnose: "`qbittorrent-api` **每次写请求前都要再查一次 `app/webapiVersion`**(库内无缓存)⇒\n  **写请求量翻倍**; 叠加\"逐种子打标签\" ⇒ **批量提交可降一到两个数量级**。"
+fix: 改批量路径时利用这条。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

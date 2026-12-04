@@ -1,0 +1,62 @@
+id: combobox-focusout-close
+class: web-ui
+title: '自绘 combobox 收层: 主判据走 @focusout, 且不能同步收(label 转发回焦会闪)'
+triggers:
+  - 自绘下拉收起
+  - combobox
+  - focusout
+  - blur 收层
+  - label 转发激活
+  - for 属性回焦
+  - 下拉闪烁重现
+  - 点窗口其它位置不收
+  - 下拉撑变形
+  - 浮层限高
+  - add-pop
+  - 转发 click
+  - 合帧守卫
+  - 开层撤销
+  - label click.stop
+  - label mousedown.prevent
+  - 按住时长
+  - 合帧窗竞态
+  - 人手点击 delay
+  - 清空按钮
+  - 点 x 下拉没了
+  - 过滤词变化重限高
+  - 删字撑变形
+  - 旧页签残留
+  - 资源代际
+  - SPA 静态资源
+  - 强刷
+  - 收层守卫
+  - _popBlurShouldHold
+  - mousedown 记录器
+  - 组合框是表单最后一项
+  - 下拉伸出对话框
+tags:
+  - linux
+trigger: 设定位置对话框(move-dialog)的保存路径组合框复用了添加种子的 combobox 视觉与限高口径, 但**它是本表单的最后一项** —— 几何前提与添加窗口(路径字段在表单中段, 下方还有分类/标签字段)相反。
+diagnose: '①下拉朝下开(`.add-pop { top: calc(100% + 4px) }`), 输入行贴 `.add-dialog-body`(overflow-y:auto 滚动容器)底沿 ⇒ 整条菜单必伸出 body: 被 body 裁掉, 且绝对定位溢出把 body scrollHeight 撑大(实测 123→383 = 弹窗体内多出一条滚动条, 用户必须滚弹窗才能用下半截下拉); ②`_fitAddPop` 的净空算式量「输入行 → body 可见底沿」, 行贴底沿时净空为**负**, `avail > 0` 门恒不生效 ⇒ 前四轮修的限高兜底对这种形态完全无力; ③真浏览器实测(1440x900, 300 候选): 对话框仅 560x243, 下拉只露出约 2 项, 第 3 项起被 `.modal-actions` 与遮罩盖住(elementFromPoint 逐项落空), 且路径项 nowrap+ellipsis 在 514px 行宽下截得厉害。'
+fix: '治法是**给容器预留空间**, 不是继续调限高值 —— ①`.modal.move-dialog` 宽度 `--modal-w-form`(560) → `--modal-w-add`(860, 与添加种子同宽, 路径项多显示); ②模板根元素挂 `:class="{ ''pop-open'': movePathMenu }"`, 三皮肤 CSS 成对加 `.modal.move-dialog.pop-open .add-dialog-body { padding-bottom: 272px }`(面板头 ~46 + 列表 210 + 顶距 4 + 余量 12)——预留后净空 ≈216px > 列表 210, 限高算式自然不再触发, 下拉完整落在对话框内, 弹窗体零新增滚动; 收层(Esc/选中/失焦)时 padding 回落, 对话框缩回。矮视口 modal 自身滚动时 body 收缩、净空变小, 仍由限高兜底(与添加种子同口径)。模板只加类名绑定, 几何数字全在 CSS 单点。'
+guard: 静态 `tests/unit/test_webui_static_dom_panel_dialogs.py::test_frontend_add_combo_label_clear_mask_and_refit`(修饰符/清空钮/重限高/守卫接线) 与 `::test_frontend_combo_label_press_hold_spec`; 行为 `tests/e2e/combo-label-press-hold.spec.mjs`(label 按住 150ms 面板不闪, 双皮肤 `@fast`)。
+recurrence_log: []
+notes: '[文件头]
+
+  # 自绘 combobox 收层: 主判据走 @focusout, 且不能同步收(label 转发回焦会闪)
+
+
+  摘要: 自绘下拉(combobox)收层判据 —— @focusout 合帧 + label/清空钮/面板根/组件根的 @click.stop 与 @mousedown.prevent、焦点纪律按区域设、净空限高与容器预留、落点归属; 收层守卫的家族成员由 DOM 派生(不维护 id 名单)。多轮取证见 [attachments/combobox-focusout-close-details.md](attachments/combobox-focusout-close-details.md) 与 [attachments/combobox-focusout-close-rounds1-4.md](attachments/combobox-focusout-close-rounds1-4.md)。
+
+
+  现行口径(收层时序): ①主判据 = 字段 `@focusout` + `COMBO_BLUR_CLOSE_MS`(40ms) 合帧, 焦点回来由开层方法 `_popBlurCancel` 撤销; ②字段 label 一律 `@mousedown.prevent` + `@click.stop`(缺一即回归), 面板根 `@mousedown.prevent`、组件根 `@click.stop`; ③JS 兜底 `_popBlurShouldHold`(add_torrent.js 单点)在定时器触发那刻判「焦点已回本族输入框 / 本族 label 的 mousedown 在 `COMBO_LABEL_HOLD_MS`(350ms)内」—— 家族成员由 DOM 派生(`.add-input-row input`), 不维护 id 名单。
+
+
+  教训: ①「限高」只解决「下方有净空但不够」——组合框是表单**最后一项**时净空为负, `avail>0` 门让算式恒不生效, 此时任何限高值都无意义, 必须换解法(预留空间); 复用时不能只搬视觉与 JS 口径, 要复核**字段在表单中的位置**这个几何前提。②居中弹窗量几何必须等入场动画跑完再量: `.modal` 的 modal-in 带 `scale(.985)`, 动画进行中量宽度会少 4px(实测 856 vs 稳态 860), e2e 用 `getAnimations({subtree:true})` 的 finished 等待。③量 containment(下拉是否在容器内)不量位移 —— 居中弹窗增高时上下对半扩, 量「被推下多少」只有真实增量一半(pitfalls/web-ui/dialog-measure)。
+
+
+  - 面板内非交互区与落点归属(第六/七轮原文): 详见 [attachments/combobox-focusout-close-details.md](attachments/combobox-focusout-close-details.md)
+
+
+  Refs: memory-bank/tasks/26-10-19-2221-webui-move-dialog-geometry.md, memory-bank/tasks/26-10-29-0116-webui-move-dialog-pick-geometry.md, memory-bank/plans/26-10-29-0041-plan-webui-move-dialog-pick-geometry.html, memory-bank/testing/baselines/26-10-29-0314-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-10-29-0348-webui-move-dialog-pick-geometry.md'
+status: open

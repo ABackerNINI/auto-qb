@@ -1,0 +1,28 @@
+id: vue-reactivity-computed
+class: web-ui
+title: computed 在模板里是属性, 不能当函数调用
+triggers:
+  - 改前端模板
+  - 改 computed
+  - 改 methods
+  - 改 SVG
+  - 加图标
+  - 整块不渲染
+  - 裸调用
+  - 漏 this
+  - '在模板或代码里写 `this.xxx()` 而 `xxx` 是 computed(典型: `hasUnit()` / `unitParts().num`)。'
+tags:
+  - tbd
+trigger: '在模板或代码里写 `this.xxx()` 而 `xxx` 是 computed(典型: `hasUnit()` / `unitParts().num`)。'
+diagnose: "生产版 Vue 抛 `is not a function`, 结果是**整块区域不渲染**(设置页只剩分组标题 / 顶栏整条消失),\n  而**控制台常常无醒目提示**。\n  ⚠ **真实发生过并被修掉(2026-09-21)**: `ce-field` 的 `setUnitNum` / `setUnitName` 长期写成\n  `this.unitParts().unit` / `this.unitParts().num`(而 `unitParts` 是 computed, 返回 `{num, unit}`)⇒\n  经典设置页**一改「数值+单位」字段的数字就整页白屏**; 没被发现是因为模板里的 `unitParts.num` 是对的,\n  只有真的去改主循环间隔 / 轮转大小这类值才触发。"
+fix: "改成属性访问 `this.unitParts.unit`。\n  **守阵**: `tests/unit/test_webui_static_dom_page_layout.py::test_frontend_computed_not_invoked_as_function` —— 扫每个片段文件的\n  `computed: {` 块成员名, 一旦发现 `this.<名>(` 就红(注释行跳过, 否则守阵会逼人删文档); 已红验。\n  ⚠ 带参渲染辅助(如 `unitLabel(u)`)必须放 `methods` —— Vue 3 的 computed getter 被框架以**组件代理**为参数调用,\n  收到的 `u` 是 Proxy 而非遍历项, `String(proxy)` 抛 \"Cannot convert object to primitive value\"。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Vue 语义与 SVG
+
+
+  摘要: Vue Options API 的四类静默白屏(computed 当函数 / 带参 computed / 三者同名 / methods 里裸调用跨模块 methods)与 SVG 属性大小写 —— 都**没有运行时提示**。'
+status: open

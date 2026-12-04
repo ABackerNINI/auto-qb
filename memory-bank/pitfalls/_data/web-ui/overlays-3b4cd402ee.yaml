@@ -1,0 +1,25 @@
+id: overlays-3b4cd402ee
+class: web-ui
+title: 浮层"点了没反应"首先查定位祖先
+triggers:
+  - 浮层点了没反应 / 面板看不见。
+  - 浮层"点了没反应"首先查定位祖先
+  - overlays
+tags:
+  - tbd
+trigger: 浮层点了没反应 / 面板看不见。
+diagnose: "`.pop-menu` 是 `position:absolute` + `top: calc(100% + 4px)`, 容器**必须**有 `position: relative`,\n  否则最近定位祖先变成 `.modal-mask`(`inset:0`)⇒ 面板被渲染到**视口外**。\n  **同类坑已出现两次。**"
+fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浮层与交互
+
+
+  摘要: 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。
+
+
+  Refs: memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md, memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html, memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/reports/26-10-31-0104-report-webui-speed-esc-vimium.html'
+status: open

@@ -1,0 +1,25 @@
+id: frontend-split-schema-cfgdefaultscalar-cfgdefaultforfields-cfgdefaultforplugin
+class: web-ui
+title: schema→默认值梯单点(cfgDefaultScalar / cfgDefaultForFields / cfgDefaultForPlugin)
+triggers:
+  - 新增/改一种字段 `kind`(或插件 `spec_kind`)的默认值规则
+  - 动「新增条目 / 打开可选段」时填进去的初始值。
+  - schema→默认值梯单点
+tags:
+  - tbd
+trigger: 新增/改一种字段 `kind`(或插件 `spec_kind`)的默认值规则; 动「新增条目 / 打开可选段」时填进去的初始值。
+diagnose: '这条阶梯曾有三份实现且互相嵌套(可选段 `cfgDefaultForField` / 插件 spec / 插件 section)—— 加一种 kind 要三处同改, 漏一处新条目就过不了后端校验或写出非法空值(默认值直接影响保存合法性)。合并时**不能**顺手统一口径: 三处各留了刻意的分歧 —— 插件 bool 初值 `"true"`(新动作默认开) vs 字段 bool `"false"`; object spec 只填必填而它的 object 子段按**全字段**口径; 可选段非 object 字段历史口径是 `[]`; 未知 `spec_kind` 沿用子表单。'
+fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 拆分与统一后的前端守阵口径
+
+
+  摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
+
+
+  Refs: memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

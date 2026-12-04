@@ -1,0 +1,35 @@
+id: cap-counting-cap-2
+class: kb
+title: 追加内容前先看目标文件离 cap 还有多少余量
+triggers:
+  - "往一个已有文件(pitfalls / 主题文档)追加一段。2026-09-24 实测: 给\n  [testing/tmpdir.md](../testing/tmpdir.md) 补一条新坑"
+  - 写完才跑守卫
+  - 报 `6
+  - 060 > 6
+  - "000 字符 (角色 pitfall)`\n  (当时 pitfall 档 6"
+  - 000 —— 判据不变
+  - 数字别照抄)。
+tags:
+  - tbd
+trigger: "往一个已有文件(pitfalls / 主题文档)追加一段。2026-09-24 实测: 给\n  [testing/tmpdir.md](../testing/tmpdir.md) 补一条新坑, 写完才跑守卫, 报 `6,060 > 6,000 字符 (角色 pitfall)`\n  (当时 pitfall 档 6,000; 现行 8,000 —— 判据不变, 数字别照抄)。"
+diagnose: cap 只看**文件总量**, 不区分"是谁写的那段" —— 老内容占满时, 新坑写得再对也进不去。
+fix: "①追加前先量余量(`len(path.read_bytes().decode(\"utf-8\"))` 与角色 cap 之差);\n  ②余量不够时**先压自己那段**, 别去删别人的判据(那些正是这个文件的价值);\n  ③写完立刻跑 `commands run kb.check`(含 cap 校验), 别留到全量测试才发现。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # cap 字符数口径 / 流水轮转 / 索引膨胀源
+
+
+
+  > **cap 现行数值单点** = `.agents/skills/memory-bank/scripts/_common.py` 的 `CAP_POLICY`(当前 `pitfall` / `index-auto` / `log` 均 8,000; 改 cap 只改这一处)。
+
+  > 本文出现的旧数值仅作历史现场, **别拿它们当现行依据**做落点决策。
+
+
+  摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。
+
+
+  复发记录: 见 [attachments/cap-counting-history.md](attachments/cap-counting-history.md)。'
+status: open

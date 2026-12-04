@@ -1,0 +1,17 @@
+id: concurrency-tick
+class: backend
+title: 停/起动作的同 tick 幂等靠「意图标记」, 不靠回写假值
+triggers:
+  - 增删/修改任何触发 `torrents_start/stop/pause/resume` 的动作或命令路径。
+  - 起动作的同
+  - tick
+tags:
+  - config
+trigger: 增删/修改任何触发 `torrents_start/stop/pause/resume` 的动作或命令路径。
+diagnose: "A 系删合成回写后, 同 tick 内 `is_stopped` 仍是旧值 ⇒ 第二次同类动作会重发一次请求。\n  qB 侧幂等、无功能错误, 只是重复 HTTP 与日志噪声 —— 但**修法必须是意图标记, 不能是回写假 state 值**\n  (后者正是 R1–R6 值失真的来源: 假值会压平值域、伪造完成位、吞掉真实变化)。"
+fix: "`rules/actions/basic.py` 的 `StartAction`/`StopAction` 在 dry_run 之外先查\n  `store.own_write_pending(ctx.hash, group=False)` ⇒ 命中则 skip(文案同 ops 侧「状态尚未回流」)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 并发与状态机约束\n\n摘要: 七条线程 / 状态机硬约束, 违反即引入难以复现的 bug。\n\n已知边界: WEB 命令路径(`webui/commands.py`)直调 `api.torrents_start/stop` 不经动作,\n  故用户手动连点仍会重复下发(无害); 需要时把幂等门上移到 QbApi 四入口 —— 但那会让「写实意图」\n  与「让位」耦合, 属独立设计决策, 不在本批次范围。"
+status: open

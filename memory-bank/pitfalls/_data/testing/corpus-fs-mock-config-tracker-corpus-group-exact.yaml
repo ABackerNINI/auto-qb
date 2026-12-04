@@ -1,0 +1,22 @@
+id: corpus-fs-mock-config-tracker-corpus-group-exact
+class: testing
+title: ❗回放 config 的 tracker 段"只信权威映射"会让头号判据 CORPUS.group_exact 假绿
+triggers:
+  - 生成回放用的 config(2026-09-21 实测)。
+  - ❗回放
+  - config
+tags:
+  - pytest
+trigger: 生成回放用的 config(2026-09-21 实测)。
+diagnose: "根因是 `qbmanager.py:685-690` —— **未匹配 tracker 配置的种子会 `continue` 跳过, 连带不参与归组**。\n  而\"权威映射\"是按用户 config 的 `domains:` 字面量算伪域名, 但 auto-qb 的站点匹配是**后缀**匹配、\n  两者**不总相等** ⇒ 该映射漏掉了语料里**最大的站点**(35 个种子)⇒\n  真值 63 组**只分出 29 组**(`group_exact` 0 → 34)。"
+fix: 判据变成 **"权威优先 + 统计兜底 + 只输出语料里真出现过的域名"**, 两者都不单独可信。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 语料回放 / 磁盘 mock 表
+
+
+  摘要: 脱敏要连"藏在 .gz 里的第二层 key"一起做; 窗口合并必须按序推进; 回放 config 的 tracker 段不能只信权威映射。'
+status: open

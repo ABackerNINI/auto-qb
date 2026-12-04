@@ -1,0 +1,25 @@
+id: stubs-sim-296c9708bc
+class: testing
+title: 测试替身的"成功路径"往往顺手把状态补全
+triggers:
+  - 想测"动作成功但确认不到"。
+  - 测试替身的"成功路径"往往顺手把状态补全
+  - stubs
+tags:
+  - pytest
+trigger: 想测"动作成功但确认不到"。
+diagnose: '`FakeClient.torrents_add` **无条件登记种子** ⇒ 靠"不预置"造不出该场景。'
+fix: 必须在**替身动作之后**动手脚(子类化 + `super()` 后 `pop`)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

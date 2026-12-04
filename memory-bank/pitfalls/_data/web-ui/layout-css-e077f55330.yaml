@@ -1,0 +1,22 @@
+id: layout-css-e077f55330
+class: web-ui
+title: '「例外色」规则别靠书写顺序赢: 同特异性时后者压前者'
+triggers:
+  - 例外色
+  - 规则别靠书写顺序赢
+  - 同特异性时后者压前者
+tags:
+  - tbd
+trigger: 给某处数值 / 图标写例外色(2026-09-20 实测)。
+diagnose: "状态栏今日流量的 `.sb-today .v-down` 与后面的 `.sb-item .val` 特异性同为 (0,2,0), **谁写在后面谁生效** ——\n  棱镜 views.css 里前者在前 ⇒ 数值与数值里的箭头图标掉回白色; 星图 style.css 里前者在后 ⇒ 碰巧正确\n  (**同一份改动只坏一边**, 极易误判成\"棱镜主题缺令牌\")。"
+fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 样式 / 布局 / 表格
+
+
+  摘要: 行宽口径、表头吸顶、两表逐栏对齐、sticky 层叠、flex 挤压、flex 子项错行、特异性之争、状态色分不出 —— 前端版式类的固定判据。'
+status: open

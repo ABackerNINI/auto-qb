@@ -1,0 +1,25 @@
+id: stubs-sim-5e46655d35
+class: testing
+title: 判据要能区分"没碰"和"没测到"
+triggers:
+  - 写主判据。
+  - 判据要能区分"没碰"和"没测到"
+  - 5e46655d35
+tags:
+  - pytest
+trigger: 写主判据。
+diagnose: 样本为空时主判据会**静默通过**。
+fix: "加一条 `*_seeded`(`>= 1`)确认样本真的存在;\n  固化阈值时场景候选集要**分级**(稳态池只喂漂移阈值; 灌入期 / 带 WEB 负载记 BASELINE 不判红),\n  且阈值**不要硬编码在调用处**(否则固化值永远用不上)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

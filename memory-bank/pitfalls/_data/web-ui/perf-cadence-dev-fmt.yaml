@@ -1,0 +1,22 @@
+id: perf-cadence-dev-fmt
+class: web-ui
+title: 格式化会顺手重排文件里本来就超宽的旧行(dev.fmt)
+triggers:
+  - 格式化改过的文件。
+  - 格式化会顺手重排文件里本来就超宽的旧行
+  - dev.fmt
+tags:
+  - git
+trigger: 格式化改过的文件。
+diagnose: 会让 diff 里多出与本次改动无关的重排。
+fix: 改配置 schema 这类文件时只格式化**自己加的那段**, 或改完先 `git diff --stat` 看行数是否异常。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 性能与刷新节奏
+
+
+  摘要: 主循环节拍、缓存边界、埋点与相对时间 —— 改热路径 / 改节拍 / 加埋点前必读。'
+status: open

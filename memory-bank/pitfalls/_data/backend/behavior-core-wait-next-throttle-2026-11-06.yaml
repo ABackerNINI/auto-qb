@@ -1,0 +1,25 @@
+id: behavior-core-wait-next-throttle-2026-11-06
+class: backend
+title: 主循环节流必须经统一等待原语 _wait_next(原 _throttle 已删, 2026-11-06)
+triggers:
+  - 改主循环节流 / 等待逻辑。
+  - 主循环节流必须经统一等待原语
+  - wait
+tags:
+  - config
+trigger: 改主循环节流 / 等待逻辑。
+diagnose: "等待一律经 `_wait_next(stop_event, wake_event, timeout)`(阻塞到最近一条时间线到期, 兼顾\n  命令唤醒与停止信号; 原 `_throttle` 的非托管 `time.sleep` / 托管 `Event.wait` 分叉已随 2026-09-19\n  分层节拍改造失去消费点, 2026-11-06 删除)。写成 `if stop_event is not None and stop_event.wait(...)`\n  会被 `and` **短路成完全不阻塞** ⇒ 主循环空转(**CPU 打满 + sync 请求放大数千倍**)。"
+fix: "一律经 `_wait_next`, run() 内不得裸 sleep; ⚠ **托管模式会掩盖该 bug** ⇒ 回归测试必须用**非托管**模式。\n  另: 首连失败重试循环里 `stop_event is None or stop_event.wait(...)` 是**有意语义**, 不要一并改。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

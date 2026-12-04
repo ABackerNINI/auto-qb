@@ -1,0 +1,48 @@
+id: layout-css-fit-content-min-width-100-min-width-0
+class: web-ui
+title: '行宽口径 = fit-content; min-width: 100%, 且行内单元格必须 min-width: 0'
+triggers:
+  - 改 CSS
+  - 布局
+  - 表格
+  - 滚动条
+  - 表头吸顶
+  - flex-basis
+  - 对齐
+  - 未对齐
+  - 没对齐
+  - 错行
+  - 文字高低不一
+  - 后者更高
+  - 统计栏
+  - 工具条
+  - 图例
+  - align-items
+  - stretch
+  - 垂直居中
+  - 基线
+  - align-items baseline
+  - 省略号
+  - 媒体查询
+  - 颜色不对
+  - 按钮
+  - 控件变形过高
+  - 控件尺寸
+  - 两态分不出
+  - 徽章底色
+  - 底色相近
+tags:
+  - tbd
+trigger: 表格出现"列没溢出却常驻一条横滚动条"。
+diagnose: "缺 `min-width: 0` 时单元格的自动最小尺寸(= 文本全长)会把行的 min-content 顶到容器之上。\n  **判别口诀: 底色跟内容、滚动条看容器**, 两者同时满足才算对。"
+fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 样式 / 布局 / 表格
+
+
+  摘要: 行宽口径、表头吸顶、两表逐栏对齐、sticky 层叠、flex 挤压、flex 子项错行、特异性之争、状态色分不出 —— 前端版式类的固定判据。'
+status: open

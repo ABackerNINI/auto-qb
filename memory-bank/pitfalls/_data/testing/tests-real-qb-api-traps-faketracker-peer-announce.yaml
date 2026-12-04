@@ -1,0 +1,25 @@
+id: tests-real-qb-api-traps-faketracker-peer-announce
+class: testing
+title: FakeTracker 的 peer 表是构造时静态注入,announce 不自动注册
+triggers:
+  - '`FakeTracker().start()` 后直接给双侧种子用 —— tracker 回给 announce 者的 peer 列表**永远是构造参数 `peers`**'
+  - 双实例互连必须显式注入对端 `(local_host()
+  - BT监听口)`(36595=26803 / 36596=60539)。
+tags:
+  - pytest
+trigger: '`FakeTracker().start()` 后直接给双侧种子用 —— tracker 回给 announce 者的 peer 列表**永远是构造参数 `peers`**,双实例互连必须显式注入对端 `(local_host(), BT监听口)`(36595=26803 / 36596=60539)。'
+diagnose: 双方 tracker status=2(已 announce)但 `num_peers=0`,互传建立不起来,零字节。
+fix: '`FakeTracker(interval=3, peers=[(ip, 对端BT口), ...])`;BT 监听口以 `env_registry.bt_listen`/real.env 为准。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # tests/real 手工压测的 qB WebAPI 陷阱集
+
+
+  摘要: 手工压测/relocate 取证直接打 qB WebAPI 时的十类坑 —— 短 hash 静默 200、renameFolder 账面级假成功(ENOENT 也算成功且零日志)、addTrackers 参数是单数 hash、FakeTracker 的 peer 表是构造时静态注入、lib/bencode.decode 返回 (值, pos) 元组、preferences 无 free_space_on_disk 键、/torrents/main 不存在、content_path 报文件路径非内容根、real.seed 子命令已被 task 内置、.torrent 默认落 .work/seeds/
+
+
+  Refs: memory-bank/issues/26-11-05-0420-bug-relocate-zero-move.html'
+status: open

@@ -1,0 +1,22 @@
+id: unsaved-guard-reload-keys-cf2e2cf69c
+class: web-ui
+title: '二: 自绘框拦不住真实导航, 原生兜底必须有'
+triggers:
+  - 给"离开页面"加自绘 modal 确认框(可写中文
+  - 可给多选项)。
+  - 自绘框拦不住真实导航
+tags:
+  - tbd
+trigger: 给"离开页面"加自绘 modal 确认框(可写中文、可给多选项)。
+diagnose: 键盘刷新的路径被拦住了, 但**地址栏回车 / 关标签 / 后退**照样直接走人 —— 自绘 modal 无法取消导航, 唯一能取消导航的钩子是原生 `beforeunload`。只做自绘 = 漏掉一半路径。
+fix: 两条链并存 —— 键盘走自绘(可定制), 其余走原生兜底(`preventDefault()` + `returnValue = ""`, 文案由浏览器给); 已有弹窗打开时不叠自绘框(交给原生兜底), 免得 `_openModal` 把上一个悬空 Promise 静默结算为取消。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 未保存改动守卫: 刷新键可拦, 但 beforeunload 必须随脏态挂摘
+
+
+  摘要: 做「有未保存改动时刷新要提醒」这类守卫时, 三处最容易踩: ① 别被 `shortcuts.js` 的 `KB_BLACKLIST`(把 `F5` 列为"浏览器不可拦组合")误导 —— 那条黑名单管的是"业务动作不许绑到这些键", 而**拦截浏览器默认刷新**是另一回事, 桌面端 F5 / Ctrl+R 的 `preventDefault()` 确实能取消默认刷新(移动端不可靠); ② 自绘框(可定制文案 / 可给「保存并刷新」)只能拦键盘刷新, 其余真实导航(地址栏回车 / 关标签 / 后退)JS 取消不了, 只能靠原生 `beforeunload` 兜底 —— 两套框并存是这类方案的固有代价, 不是实现缺陷; ③ 原生兜底**只在脏态期挂载**, 且**主动刷新前必须先摘掉**, 否则自绘框答完紧接着的 `location.reload()` 又弹一次原生框(双框连击)。'
+status: open

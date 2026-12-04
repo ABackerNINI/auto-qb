@@ -1,0 +1,39 @@
+id: node-guards-silent-skip-options-js-let-2026-10-16
+class: testing
+title: 'options.js 沙箱探针: 顶层 let 状态不在沙箱全局上, 直接赋值静默无效 (2026-10-16)'
+triggers:
+  - 计划 26-10-15-2357 S3/S4 实施期写临时探针(未入库
+  - "落 `/tmp/probe_s3.js`)真跑 `options.js` 验\n  「疑似失效标记 / 顶部总览」时"
+  - "最自然的写法 `sandbox.instancesState = [...]` / `sandbox.instanceHealthState = {...}`\n  **读到的仍是空** —— `vm.createContext` 里只有顶层 `function` / `var` 会成为沙箱全局对象的属性"
+  - "`let` /\n  `const` / `class` 是**词法绑定**"
+  - 既不在 `sandbox` 上
+  - "也无法从外部赋值(赋值只是给全局对象挂了个同名\n  属性"
+  - 脚本内部解析到的仍是自己那份词法绑定)。
+tags:
+  - pytest
+trigger: "计划 26-10-15-2357 S3/S4 实施期写临时探针(未入库, 落 `/tmp/probe_s3.js`)真跑 `options.js` 验\n  「疑似失效标记 / 顶部总览」时, 最自然的写法 `sandbox.instancesState = [...]` / `sandbox.instanceHealthState = {...}`\n  **读到的仍是空** —— `vm.createContext` 里只有顶层 `function` / `var` 会成为沙箱全局对象的属性; `let` /\n  `const` / `class` 是**词法绑定**, 既不在 `sandbox` 上、也无法从外部赋值(赋值只是给全局对象挂了个同名\n  属性, 脚本内部解析到的仍是自己那份词法绑定)。"
+diagnose: "症状 = 「喂了数据但被测函数读到初始值」, **且不报错** —— 与「函数真有 bug」长得一模一样(假红);\n  反过来, 若断言只查「不崩」就变成假绿。options.js 的 `instancesState` / `instanceHealthState` / `logAll`\n  全是这类状态, 后台 `background.js` 的 `healthBuf` 同款。"
+fix: "驱动内部状态**走被测代码自己的入口** —— 把 `chrome.storage.local.get` 桩喂上数据后调\n  `refreshConnFromStorage()`(本轮回填路径), 不要直接给沙箱对象赋状态名; 只有 `function` 声明\n  (`connStateOf` / `renderConnOverview` / `probeMainInstance` / `discoverNow` 等)能直接 `sandbox.<fn>()` 调。\n  另: options.js 顶层就注册事件与读 DOM, 沙箱必须给 `document.getElementById` 桩(返回可复用元素对象,\n  带 `value/textContent/innerHTML/classList/open/addEventListener`), 否则加载即抛。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # node 守阵在本机静默跳过 = 假绿, 阈值类改动必配红验
+
+
+  > (docstring 明示的同口径), 于是「test.full 全绿」对这一层守阵是**假绿灯**: 09d4109(26-09-27)把 site-caps.js
+
+  > 阈值提至 page 60/时·600/日、torrent 50/时·200/日, 但三条钉旧值 10/50 的守阵红了**一天没人看见** ——
+
+  > 改阈值的人跑的是无 node 的全量。教训: ①改 site-caps 阈值必须真跑 node 沙箱守阵(守阵里的魔法数字与
+
+  > site-caps.js 是硬耦合, 改一边必改另一边); ②「全绿」要区分真绿与跳过绿, 收尾怀疑守阵没真跑时先确认
+
+  > node 在不在; ③本机没有 node 时可下载便携版 zip 到临时目录只给当次命令配 PATH(零安装零持久态)。
+
+  > VM 沙箱, 便携, portable, PATH, 阈值漂移, 配额双桶, options.js 沙箱, 顶层 let, 词法绑定, 喂不进状态
+
+
+  摘要: 扩展行为守阵(`tests/test_extension_proxy_*.py` 的 node VM 场景)在没有 node 的机器上**静默 return 当 pass**'
+status: open

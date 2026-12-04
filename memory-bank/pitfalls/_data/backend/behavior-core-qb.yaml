@@ -1,0 +1,25 @@
+id: behavior-core-qb
+class: backend
+title: qB 断连期间错误日志静默是有意节流
+triggers:
+  - 排查"为什么断连时没有日志"。
+  - qB
+  - 断连期间错误日志静默是有意节流
+tags:
+  - config
+trigger: 排查"为什么断连时没有日志"。
+diagnose: 仅"连接态→断开"转换记一次 ERROR, 恢复记一次 INFO; **非 `APIConnectionError` 照常记"主循环异常"**。
+fix: 别为"日志太少"去加日志 —— 那会刷屏; 要排查就看那两次转换记录。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

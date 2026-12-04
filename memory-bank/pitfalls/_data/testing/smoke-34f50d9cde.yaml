@@ -1,0 +1,43 @@
+id: smoke-34f50d9cde
+class: testing
+title: 整页白屏 = 包级失败; 骨架在但某块空 = 模板表达式错误
+triggers:
+  - 整页白屏
+  - 包级失败
+  - 骨架在但某块空
+tags:
+  - pytest
+trigger: 页面白屏 / 某区域空。
+diagnose: "`#app` 带 `v-cloak`, Vue 不 mount 就永远隐藏, 只剩背景;\n  骨架在但某块区域空 = 模板表达式错误, **只能真机看页面**。"
+fix: "定位**无需 node** —— 起静态服务 + 在 `page.addInitScript` 里挂\n  `window.addEventListener('error', ...)` 拿 `filename:lineno`。\n  静态扫描守阵见 `test_frontend_static_bundle_health`。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浏览器冒烟 (Windows 上可做, 长期能力)
+
+
+  > (部分条目源自旧单页冒烟脚本时代 —— 该脚本 2026-10-06 已退役, 判据对 e2e 新轨同样成立)。
+
+
+  摘要: `scripts/ui_harness.py` + `tests/e2e/`(@playwright/test)是本仓库覆盖前端渲染的唯一手段; 这里是它的环境坑与验证手法
+
+
+  [已外迁的条目(原文见附件)]
+
+  - 冒烟整体执行 `elementHandle.click: Timeout` ≠ 桩没起来: HEAD stash 对照归因 — [attachments/smoke-attribution-and-gestures.md](attachments/smoke-attribution-and-gestures.md)
+
+  - 行内可交互后代会吞修饰键点击 / 行高于视口时 `scrollIntoView(center)` 把落点推出视口 — [attachments/smoke-click-and-geometry.md](attachments/smoke-click-and-geometry.md)
+
+  - 可复用的验证手法: 逐视图比对响应键、逐步喂时序复现竞态、聚合行状态色取色 — [attachments/smoke-verification-techniques.md](attachments/smoke-verification-techniques.md)
+
+  - 真实手势的前置条件: 拖拽收尾吞 click / 浮层离场动画拦截; 回归第一嫌疑是验错对象(旧桩/旧页签) — [attachments/smoke-attribution-and-gestures.md](attachments/smoke-attribution-and-gestures.md)
+
+  - Edge 同 `user-data-dir` 会单例移交(残留页面继续"幽灵操作") — [attachments/smoke-edge-singleton.md](attachments/smoke-edge-singleton.md)
+
+  - 一批环境怪象(`--window-size` 钳制 / `file://#anchor` 空白图 / 截图裁剪 / `--dump-dom` 单行 / `--headless=new` 挂起 / 注入路由被遮蔽) — [attachments/smoke-env-misc.md](attachments/smoke-env-misc.md)
+
+
+  Refs: memory-bank/testing/baselines/26-10-29-0348-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-11-03-1053-ci-e2e-base-url-fix.md'
+status: open

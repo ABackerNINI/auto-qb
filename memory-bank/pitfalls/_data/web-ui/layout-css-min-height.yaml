@@ -1,0 +1,22 @@
+id: layout-css-min-height
+class: web-ui
+title: min-height 是含边框的
+triggers:
+  - min
+  - height
+  - 是含边框的
+tags:
+  - tbd
+trigger: 想让"有/无某段内容"行高一致。
+diagnose: '`box-sizing: border-box` 下 `min-height` 含边框 ⇒ 必须把 `border-bottom` 算进去。'
+fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 样式 / 布局 / 表格
+
+
+  摘要: 行宽口径、表头吸顶、两表逐栏对齐、sticky 层叠、flex 挤压、flex 子项错行、特异性之争、状态色分不出 —— 前端版式类的固定判据。'
+status: open

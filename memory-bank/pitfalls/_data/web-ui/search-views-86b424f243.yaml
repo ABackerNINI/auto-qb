@@ -1,0 +1,22 @@
+id: search-views-86b424f243
+class: web-ui
+title: 由配置派生的展示值必须自己找置脏源头
+triggers:
+  - 加 HR 标签模板
+  - 名称 / 分类格式这类展示值。
+  - 由配置派生的展示值必须自己找置脏源头
+tags:
+  - config
+trigger: 加 HR 标签模板、名称 / 分类格式这类展示值。
+diagnose: "它在种子数据**一字未变**时也会变 ⇒ 必须在 `apply_new_config` 里显式 `_group_view_dirty = True`。\n  同一判别法适用于**缓存的 tracker 错误原因**(不进 `_SNAPSHOT_FIELDS` ⇒ `view_changed` 覆盖不到)。"
+fix: 新增派生展示值时, 同步在 `apply_new_config` 置脏。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 搜索 / 视图脏标记 / 设置页配置
+
+
+  摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠"凭证串非空"、配置写盘按 BaseLoader 语义。'
+status: open

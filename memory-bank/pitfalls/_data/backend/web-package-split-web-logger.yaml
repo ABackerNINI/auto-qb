@@ -1,0 +1,22 @@
+id: web-package-split-web-logger
+class: backend
+title: web/ 包子模块 logger 必须显式取名
+triggers:
+  - 把子模块 logger 规范成 `getLogger(__name__)`。-
+  - web
+  - 包子模块
+tags:
+  - config
+trigger: 把子模块 logger 规范成 `getLogger(__name__)`。-
+diagnose: tests/test_web_*.py 多处按 `r.name == "auto_qb.web"` 断言 caplog(鉴权/token 3 条), 漂名必红。-
+fix: 包内所有子模块一律显式 `logging.getLogger("auto_qb.web")`。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # web/ 包拆分波次的新坑 (2026-09-22)
+
+
+  摘要: web.py → web/ 包拆分(plan 26-09-22-1857)实打实撞出来的四条 —— FastAPI 懒解析路由、包内 logger 命名、__file__ 基准降级、生成脚本转义陷阱。'
+status: open

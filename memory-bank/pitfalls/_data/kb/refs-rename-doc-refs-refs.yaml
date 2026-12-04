@@ -1,0 +1,25 @@
+id: refs-rename-doc-refs-refs
+class: kb
+title: '认领链 doc-refs / Refs: 按仓库根相对解析, 写成文件相对必红'
+triggers:
+  - 新件按协议声明 `doc-refs`(HTML meta)或 `**Refs:**`(档案)—— 从 `reports/` 指向 `tasks/` 时凭直觉写 `../tasks/…`(HTML `href` 也是这么写
+  - 会"看起来对")。
+  - doc
+tags:
+  - tbd
+trigger: 新件按协议声明 `doc-refs`(HTML meta)或 `**Refs:**`(档案)—— 从 `reports/` 指向 `tasks/` 时凭直觉写 `../tasks/…`(HTML `href` 也是这么写, 会"看起来对")。
+diagnose: '`test_docs_forms.py::test_claim_chain_is_bidirectional` 用 `ROOT / ref` 判存在 ⇒ 文件相对路径报「引用的目标不存在」, 且反向声明也因此配不上, 一错报两条; 报错文本**不提示解析基准**, 容易往"文件名拼错"方向排查。'
+fix: 引用值一律写**仓库根相对**(`memory-bank/tasks/<file>.md`), 且必须是**纯路径** —— `路径(Done)` 这类装饰后缀会让目标解析失配(路径就是整个值, 检查器不做剥离); HTML 正文 `<a href>` 才用文件相对 —— meta 与 href 是两套口径, 各写各的。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 改名 / 移动 / 生成链接
+
+
+  摘要: 改文件名或移动文档后必须全仓查引用(坏链不会让任何测试失败); 生成型脚本写路径有两个必踩的坑; 认领链 `doc-refs` 是仓库根相对口径, 且双向是**对等义务**(报告/计划不进 doc-refs, 但基线切片/坑档/档案会被扫); 认领方件必须先落盘再回填 doc-refs, 新切片与新 `**Refs:**` 要同一笔写, 悬空/单向窗口都会被全量闸门扫红。
+
+
+  复发: 1 —— 2026-09-27 (auto-qb-clone1): 新计划 `26-09-27-1815` 的 doc-refs 首版写成文件相对 (`../reports/…`), 认领链守卫红; 且反向声明缺口连带把 Done 报告与主计划也拖进修复面。未命中原因: 写制品前只读了 `conventions/doc-forms.md`(措辞只说「相对路径」没写解析基准), 没路由到本文件 —— 产出/修改带 `doc-refs` 的制品前应先过一遍本条。'
+status: open

@@ -1,0 +1,25 @@
+id: windows-long-path-shutil-rmtree
+class: backend
+title: shutil.rmtree("\\?\…") 会失败 —— 删长路径树要手工上溯
+triggers:
+  - 清理长路径测试树 / 探针目录。
+  - shutil.rmtree
+  - …"
+tags:
+  - windows
+trigger: 清理长路径测试树 / 探针目录。
+diagnose: "`shutil.rmtree` 内部会拼出**前缀 + 正斜杠**的混合形态(`\\\\?\\H:\\a\\b/c`), 实测报\n  `OSError(22) 文件名、目录名或卷标语法不正确` —— 传前缀反而删不掉。"
+fix: '`os.walk(prefixed, topdown=False)` + **显式反斜杠**拼 `os.rmdir` / `os.remove`(实测 14 层全删干净)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Windows 长路径(MAX_PATH 260)
+
+
+  摘要: 超过 MAX_PATH 的路径在 Windows 上**裸路径一律失败**, 而失败方式有**三种**(给假 / 抛错 / 静默退化), 同一根因会在不同层伪装成不同症状 —— 前缀、比较、打开、删除四处各有坑。
+
+
+  Refs: memory-bank/tasks/26-10-11-1915-webui-open-path-resolve.md'
+status: open

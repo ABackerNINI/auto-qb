@@ -1,0 +1,27 @@
+id: high-risk-ops-or
+class: backend
+title: 'or 默认值 会掩盖数值字段: 方向可能朝危险侧'
+triggers:
+  - 写 `progress or 0.0` 这类"兜底"。
+  - or
+  - 默认值
+tags:
+  - config
+trigger: 写 `progress or 0.0` 这类"兜底"。
+diagnose: "它把上游 bug 静默转成合法语义 —— `progress=None` → 视为全新辅种 → **放行跳检**。\n  合法 `or` 仅限**空串 / 空容器归一化**与**除零防护**(判别标准见 `conventions/` 的代码风格篇)。"
+fix: 已清理闸门 / HR 判定 4 处; 新增代码一律不用它兜数值。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

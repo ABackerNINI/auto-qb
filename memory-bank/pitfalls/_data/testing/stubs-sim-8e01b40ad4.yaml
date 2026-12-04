@@ -1,0 +1,25 @@
+id: stubs-sim-8e01b40ad4
+class: testing
+title: 桩的合成数据面与新功能的数据依赖不同步 ⇒ 该渲染路径永远测不到(或既有断言恒红)
+triggers:
+  - 新增产品功能引入**新的数据依赖**时动 e2e / 冒烟 —— 尤其是数据不来自 qB 种子字段
+  - 而来自**后端模块内部状态的投影**(relocate job 快照 / HR 拉取历史 / peers / trackers 响应)。
+  - 桩的合成数据面与新功能的数据依赖不同步
+tags:
+  - pytest
+trigger: "新增产品功能引入**新的数据依赖**时动 e2e / 冒烟 —— 尤其是数据不来自 qB 种子字段、\n  而来自**后端模块内部状态的投影**(relocate job 快照 / HR 拉取历史 / peers / trackers 响应)。"
+diagnose: "桩下某筛选器 / 徽标 / 页签恒空而真机有数据; 或既有「有数据」形态断言因新 kind 加入\n  而恒红(issue 26-11-06-0330: `filterDefs` 无条件注册 relocate kind, 桩不装配 relocate 模块 ⇒\n  `relocateOptions` 恒空, views.spec「种子页筛选器有数据」双皮肤恒红)。\n  先裁决「恒空是否属产品缺陷」再动: 空筛选器组弹「暂无数据」与 tag/category 等数据派生筛选器\n  同模板同行为(topbar.html 共用一份 `filterDefs` 渲染), 是一致的产品形态 ⇒ 修桩补数据, 不是修产品。"
+fix: "桩按**真机同源路径**补灌(本例: `config.relocate.enabled=True` + 模块句柄最小替身\n  `_FakeRelocateJobs.jobs_snapshot() -> RelocateSnapshot.by_hash`, views.py 的投影门只 getattr\n  这一个方法)。判数据源时先问「这个字段从哪来」—— 后端模块投影**不走 qB stub 面**,\n  灌 FakeTorrent 字段没用, 要替身模块句柄。本类的既有先例(同病同治):\n  peers 速度键名(2026-10-07)、trackers per-tracker 汇报(P-02)、添加种子分类/标签候选(2026-10-09)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

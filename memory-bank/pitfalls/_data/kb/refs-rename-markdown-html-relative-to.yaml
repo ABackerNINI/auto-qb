@@ -1,0 +1,22 @@
+id: refs-rename-markdown-html-relative-to
+class: kb
+title: '生成型脚本往 markdown / html 里写路径: relative_to 不会生成 .. 回跳'
+triggers:
+  - 写索引 / 报告生成器
+  - 需要从 A 目录链接到 B 目录。
+  - 生成型脚本往
+tags:
+  - linux
+trigger: 写索引 / 报告生成器, 需要从 A 目录链接到 B 目录。
+diagnose: "`Path.relative_to()` 在目标**不是前缀**时直接抛 `ValueError`; 捕获后返回空串 ⇒ **链接静默消失**。\n  另外 Windows 的 `str(Path)` 带 `\\`, 进 markdown 链接就是错的。"
+fix: "用 `os.path.relpath()` 生成回跳路径, 进链接前必须 `.as_posix()`;\n  落盘后**在真仓库里 `head` 一眼**, 别只看退出码 0。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 改名 / 移动 / 生成链接
+
+
+  摘要: 改文件名或移动文档后必须全仓查引用(坏链不会让任何测试失败); 生成型脚本写路径有两个必踩的坑; 认领链 `doc-refs` 是仓库根相对口径, 且双向是**对等义务**(报告/计划不进 doc-refs, 但基线切片/坑档/档案会被扫); 认领方件必须先落盘再回填 doc-refs, 新切片与新 `**Refs:**` 要同一笔写, 悬空/单向窗口都会被全量闸门扫红。'
+status: open

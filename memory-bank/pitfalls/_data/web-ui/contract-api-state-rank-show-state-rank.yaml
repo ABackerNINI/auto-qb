@@ -1,0 +1,22 @@
+id: contract-api-state-rank-show-state-rank
+class: web-ui
+title: 同一概念两张表必须对齐(前端 STATE_RANK 与后端 _SHOW_STATE_RANK)
+triggers:
+  - 改状态优先级。
+  - 同一概念两张表必须对齐
+  - 前端
+tags:
+  - tbd
+trigger: 改状态优先级。
+diagnose: "由 `tests/test_web_*.py` 静态守阵机械比对, 改一边不改另一边即红。\n  ⚠ 且\"一致\"只管**两页同色**, 管不了\"**同成哪个色**\" —— 顺序语义本身也被钉住了:\n  **`seeding` 必须严格排在 `paused` 之前**(组/集内\"部分暂停部分做种中\"取**做种色**, 2026-09-21 用户口径)。\n  反例就在 2026-09-19 修 BUG-7 时: 把前端表整体对齐后端, 顺手把 `{paused,seeding}` 也翻成 paused ⇒\n  辅种页做种中的组**整行变灰**, 用户报\"以前是对的\"(回归提交 `04cbc8e`)。"
+fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 前后端数据契约
+
+
+  摘要: 前端不只是后端的镜像 —— 判"字段不一致"前必须沿派生链追到消费点; 跨视图裁剪与真值时序是两条反复出事的线。'
+status: open

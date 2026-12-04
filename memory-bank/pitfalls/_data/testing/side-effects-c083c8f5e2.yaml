@@ -1,0 +1,22 @@
+id: side-effects-c083c8f5e2
+class: testing
+title: 环境能力缺失 ≠ 代码缺陷
+triggers:
+  - '"单跑通过'
+  - 全量失败"
+  - 或"本机失败但从逻辑上看不出问题"。
+tags:
+  - pytest
+trigger: '"单跑通过、全量失败", 或"本机失败但从逻辑上看不出问题"。'
+diagnose: "断言\"环境相关能力\"的测试必须**显式给定前提**(`monkeypatch.setenv(\"APPDATA\", ...)`;\n  沙箱里 `os.symlink` 会**落成真实目录** ⇒ 建链后补 `os.path.islink()` 判定再断言)。"
+fix: '**先怀疑环境能力, 排除环境之前不要动 `src/`**。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 测试副作用与环境
+
+
+  摘要: 测试不得产生真实系统副作用, 由 `tests/unit/sidefx.py` 记账 + 会话级守阵兜底 —— 收尾有越界项即让本次 pytest 失败。'
+status: open

@@ -1,0 +1,33 @@
+id: rowh-sig-and-transition-geometry-viewmode
+class: web-ui
+title: 行高签名因子混入「不真正改变行几何」的视图态(如 viewMode), 切页即全表作废退全量量齐
+triggers:
+  - 切标签页卡死
+  - 关抽屉卡死
+  - 能滚不能点
+  - 行高签名
+  - viewMode
+  - ResizeObserver
+  - _winCtnSync
+  - 假 bump
+  - 全量量齐
+  - 窗口化引擎的行高签名(`_measureRowH` 的 sig)把 viewMode 这类「不真正改变行几何」的因子算进去
+  - 切标签页(torrent/group/member 视图互换)→ 签名失配 → 三 kind 行高全表作废 → 回原视图时退回全量渲染量齐
+  - 3000 行下单发 5.8~8.4s longtask。
+tags:
+  - tbd
+trigger: 窗口化引擎的行高签名(`_measureRowH` 的 sig)把 viewMode 这类「不真正改变行几何」的因子算进去; 切标签页(torrent/group/member 视图互换)→ 签名失配 → 三 kind 行高全表作废 → 回原视图时退回全量渲染量齐, 3000 行下单发 5.8~8.4s longtask。
+diagnose: 切页后第一拍出现秒级 longtask, CDP 栈顶全指向 `_measureRowH ← updated (lifecycle.js)`; `getBoundingClientRect` 自耗秒级(布局抖动); `_winMeasured` 被翻 false。
+fix: 签名因子白名单化 —— 只保留**真正改变行几何**的因子(resize 代 `_winResize`、列集合 colcounts); 每加一个新因子先自问「它变时行高会变吗, 有没有别的因子已经盯住它」。
+guard: '`tests/e2e/window-invalidation.spec.mjs` ①(切页往返不重置行窗) + `tests/unit/test_webui_static_dom_page_layout.py::test_frontend_row_window_sig_and_ctn_sync_guard`(静态断言签名无 viewMode)。'
+recurrence_log: []
+notes: '[文件头]
+
+  # 行高签名混入视图态因子 + 容器过渡期几何不可采信: 千级下切页/关抽屉秒级卡死
+
+
+  摘要: 行高签名混入视图态因子 + 容器过渡期几何不可采信: 千级下切页/关抽屉秒级卡死
+
+
+  Refs: memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md, memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html'
+status: open

@@ -1,0 +1,17 @@
+id: cap-counting-attachments
+class: kb
+title: 外迁文档到 attachments/ 时, 原文的相对链接要整体上移一层
+triggers:
+  - "把某段原文(纪要 / 映射表 / 逐批记录)从 `<目录>/<文件>.md` 切到\n  `<目录>/attachments/<文件>-<段>.md` 以消 cap 债务。"
+  - 外迁文档到
+  - 原文的相对链接要整体上移一层
+tags:
+  - tbd
+trigger: "把某段原文(纪要 / 映射表 / 逐批记录)从 `<目录>/<文件>.md` 切到\n  `<目录>/attachments/<文件>-<段>.md` 以消 cap 债务。"
+diagnose: "原文里的相对链接是**相对原文件位置**写的 —— 外迁后位置深了一层, 原来的\n  `../pitfalls/x.md` 会解析成 `<目录>/pitfalls/x.md`(不存在) ⇒ `commands run doc.links` 红,\n  且**逐条报在新附件上**、不在主档上, 容易被当成\"主档没问题\"而漏看。\n  2026-10-09 实测: 外迁 53,478 字符的 `backend-test-web-split` 实施记录, 9 条 `../` 链接全坏\n  (`../pitfalls/testing/*.md` · `../archive/README.md` · `../testing/baselines/*.md`)。"
+fix: "外迁后对**附件正文**做一次机械重写 —— 每个非绝对链接(`http(s)://` / `#锚` /\n  `/` 开头之外)**统一前缀一层 `../`**; 主档侧新增的「指回附件」链接**不要**跟着改(它本来就对)。\n  改完立刻 `commands run doc.links` 收口, 别留到 ship 闸门。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# cap 字符数口径 / 流水轮转 / 索引膨胀源\n\n\n> **cap 现行数值单点** = `.agents/skills/memory-bank/scripts/_common.py` 的 `CAP_POLICY`(当前 `pitfall` / `index-auto` / `log` 均 8,000; 改 cap 只改这一处)。\n> 本文出现的旧数值仅作历史现场, **别拿它们当现行依据**做落点决策。\n\n摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。\n\n复发: 2 —— 首次 2026-09-30(记于上方「追加余量」条目的复发 4), 本轮 2026-10-09 再踩。\n  **为什么没命中**: 本轮开工**读了本文件**却只照做了\"切分 + 留指针\", 没把「链接位移」当**外迁动作\n  的一部分**执行 —— 与复发 3/4 同因(回写动作不在开工路由视野里), 靠 `doc.links` 机检当场抓回。"
+status: open

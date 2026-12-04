@@ -1,0 +1,31 @@
+id: perf-cadence-dict-fastapi-jsonable-encoder
+class: web-ui
+title: 热路径返回裸 dict 会被 FastAPI 白跑一遍 jsonable_encoder
+triggers:
+  - 性能
+  - 热路径
+  - jsonable_encoder
+  - 节拍
+  - 刷新
+  - 缓存
+  - 埋点
+  - 相对时间
+  - 时间列
+  - yapf
+  - 改高频端点(递归遍历整个响应体做"可 JSON 化"转换
+  - '**全程占 GIL**)。'
+tags:
+  - config
+trigger: 改高频端点(递归遍历整个响应体做"可 JSON 化"转换, **全程占 GIL**)。
+diagnose: 端点里 `return` 裸 dict 就会触发。
+fix: "改成 `return JSONResponse(content=payload)` 走 `routing.py` 的短路\n  (`isinstance(raw_response, Response)`)即可跳过。\n  ❗**载荷里有非 JSON 原生类型(dataclass / datetime / set / Decimal / Enum)必须保留编码器**\n  (如 `/api/config/schema` 的 dataclass), 否则**直接 500** —— 那趟遍历对它**不是白跑**。\n  守阵用**计数替身**包住 `jsonable_encoder` 断言调用次数为 0(**刻意不用计时断言, CI 不可靠**),\n  清单里明确排除 `/api/config/schema` 并写明原因。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 性能与刷新节奏
+
+
+  摘要: 主循环节拍、缓存边界、埋点与相对时间 —— 改热路径 / 改节拍 / 加埋点前必读。'
+status: open

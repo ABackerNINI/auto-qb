@@ -1,0 +1,25 @@
+id: overlays-flyout-hover-mouseenter
+class: web-ui
+title: 'flyout 次级菜单: hover 规则会连子面板一起染色 / 只挂 mouseenter 就永远不收'
+triggers:
+  - 改右键次级菜单(`.ctx-item.has-sub` + `.ctx-sub`)
+  - 改菜单图标 hover 态。
+  - flyout
+tags:
+  - tbd
+trigger: 改右键次级菜单(`.ctx-item.has-sub` + `.ctx-sub`)、改菜单图标 hover 态。
+diagnose: "① `.ctx-item:hover .ico { color: … }` 是**后代**选择器, 而子面板是父项的 DOM 后代 ⇒\n  hover 父项会把**整个子面板**的图标一起刷成同一个颜色(用户报\"二级菜单图标 hover 变灰\");\n  单纯加 `>` 还不够 —— 不带 `:where()` 时 hover 规则 0,3,0 会压过语义色规则 0,2,0, 有色图标照样变灰。\n  ② 只写 `@mouseenter` 展开、不写收起 ⇒ 鼠标移到别的菜单项上子面板一直挂着(用户报\"移出不消失\")。\n  ③ 收起**不能同步**: 面板 `left: calc(100% + 4px)`, 指针跨 4px 缝隙的瞬间不在父项也不在面板上,\n  同步收起 = \"鼠标根本进不去子面板\"。"
+fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浮层与交互
+
+
+  摘要: 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。
+
+
+  Refs: memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md, memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html, memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/reports/26-10-31-0104-report-webui-speed-esc-vimium.html'
+status: open

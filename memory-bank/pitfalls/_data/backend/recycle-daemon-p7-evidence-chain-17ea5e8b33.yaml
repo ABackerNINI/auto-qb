@@ -1,0 +1,25 @@
+id: recycle-daemon-p7-evidence-chain-17ea5e8b33
+class: backend
+title: '已知残余(外部不可区分族): 四条'
+triggers:
+  - 认为「实装后 P7 就完全无风险」或排查「为什么收尾改写发生在不该发生的实例上」。
+  - 已知残余
+  - 外部不可区分族
+tags:
+  - config
+trigger: 认为「实装后 P7 就完全无风险」或排查「为什么收尾改写发生在不该发生的实例上」。
+diagnose: "以下残余的共同点是**外部观测原理上分不出**, 无零赌注堵法:\n  1. **时钟回拨跨 owner 创建边界**: 零赌注吸收阈值 W1b 评审后已从混域比 `ct<ts_last` 升级为同域比 `ct<owner.ct`, 但回拨跨越 owner 创建时刻的角落仍原理性存在(概率面大幅缩小, 无法归零)。\n  2. **用户改目标实例 WebUI 端口不同步 config**: 新身永不绑我们端口 ⇒ settle 后被吸收进窗。⚠ **警示: 改目标 profile 的 WebUI 端口必须同步 config.yml 与 bt_backup 表**, 否则该实例待收尾 journal 在窗时会被照常改写(写时它已死, N1 字面不破, 但改写结果与新端口配置脱节)。\n  3. **同 profile 异常双开**(用户关单实例锁): 与 2 同族, 「外部不可区分」。\n  4. **qb_back 可观测性缺口**: daemon run() 对 qb_back(窗开被复验拒/放弃落盘)**不退出不上浮**——CLI 退出码/journal/日志/窗标记四处无痕, 「窗开被复验拒」与「窗未开」外部不可区分(W3a S2 十次开环实证: 复验不过的证据靠驱动侧捕获 l1_calls/revive_mark 才完成取证)。排障靠驱动侧打点; run() 加留痕属后续裁决, 不在本轮范围。"
+fix: 均为方案边界, 记档不复杂化判据; 撞上 2/3 时按「改端口须同步 config」警示先核对配置漂移再查代码。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # recycle daemon P7 多实例形态: 实例级证据链的竞争面定义、判据语义与警示全集
+
+
+  摘要: 同 profile 实例才是 N1 竞争者, 全机口径病根在此; L1 实例级证据链(owner 死证+新面孔无害化+端口拒连)成立即立即进窗, settle 30s 是有界赌注; 已知残余(时钟回拨跨 owner 创建边界/改 WebUI 端口不同步 config/同 profile 异常双开/qb_back 可观测性缺口)与通道解析纪律(None=不可用退 L2, 绝不产假证据)。
+
+
+  Refs: memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/issues/26-11-07-0528-feat-recycle-daemon-roster-machine-wide.html, memory-bank/tasks/26-11-10-0345-backend-recycle-daemon-instance-evidence.md, memory-bank/pitfalls/testing/relocate-window-machine-roster.md, memory-bank/testing/baselines/26-11-11-0225-backend-recycle-daemon-instance-evidence.md, memory-bank/testing/baselines/26-11-11-0359-recycle-daemon-combine-tree.md'
+status: open

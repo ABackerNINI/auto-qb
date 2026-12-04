@@ -1,0 +1,22 @@
+id: search-views-config-schema
+class: web-ui
+title: config/schema/ 包是设置页表单的唯一描述来源, 不承载正确性规则
+triggers:
+  - 加配置键 / 改设置页。
+  - config
+  - schema
+tags:
+  - config
+trigger: 加配置键 / 改设置页。
+diagnose: "合法性**唯一入口仍是 `validate_config`**(把树落临时文件跑 `load_config`, 失败 400 且**不碰磁盘**)。\n  新增配置键**必须同时登记 schema**, 否则 `tests/unit/test_config_schema.py` 直接失败。\n  易踩点: 可选整段靠 `Field.optional` **显式声明**(**不能用 `default=None` 判定**);\n  前端登出必须 `cfgReset()` 清空配置树。"
+fix: ⚠ schema 是**模块级常量**, 改完**必须重启进程**才看得到。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 搜索 / 视图脏标记 / 设置页配置
+
+
+  摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠"凭证串非空"、配置写盘按 BaseLoader 语义。'
+status: open

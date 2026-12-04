@@ -1,0 +1,25 @@
+id: busy-release-takeover-racy-assert-57dfa32c61
+class: testing
+title: 等待时限按「并行竞争时长」定界, 不按单跑实测定
+triggers:
+  - 「释放资源 → wait_until 等后台接管」给 timeout 时
+  - 照单跑实测耗时(0.3–0.7s)的几十倍随手给 5s。
+  - 等待时限按
+tags:
+  - pytest
+trigger: 「释放资源 → wait_until 等后台接管」给 timeout 时, 照单跑实测耗时(0.3–0.7s)的几十倍随手给 5s。
+diagnose: 释放位是动态端口(此前被本用例 hold)时, close 之后端口回到 OS 动态池, `-n 8` 下会被再分配给别的 worker 的 `bind(0)`/`free_port()` —— 抢住期 = 那个用例服务器的存活期(可 >5s); 接管线程 0.1s 一拍, 抢住者一退即接管, 但 timeout 若小于抢住期就假红。
+fix: '加宽 timeout(26-11-15-0546 实修 5.0 → 15.0) —— 条件轮询命中即返回, 加宽只罚真失败路径, 成功路径零代价; 同时把「真失败」的判别信息留给断言消息。与本族相邻坑的分工: 探测/hold 阶段的碰撞面归 [free-port-toctou-parallel.md](free-port-toctou-parallel.md)(hold_run 单点已收编); 挂钟余量/上界形态归 [timing-tolerance.md](timing-tolerance.md); 本条管「hold 之后的释放-接管窗口」。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 「全占 → 释放 → 等接管」形态用例的两处计时脆弱位
+
+
+  摘要: 后台重试/接管类用例(占满候选 → start False → 释放一位 → wait_until 等后台接管)有两个假红面: ①**裸调度断言** —— start 返回后立刻断言「此刻还没 started」, 但后台线程最早 retry_min_s(注入值 0.05s)就能合法翻真, 主线程被停摆 ≥50ms(-n 8 冷启动常态)即假红, 且零信息增量(返回值已承载该语义), 应删; ②**等待时限按单跑实测定** —— 释放出的动态端口会被 OS 再分配给别的 worker 的 bind(0), 抢住期 = 那个用例服务器的存活期, 可能 >5s, 时限要按并行竞争时长定界(加宽只罚真失败路径)。issue 26-11-15-0546(该用例族第三次入池)。
+
+
+  复发: 0'
+status: open

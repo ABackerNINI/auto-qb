@@ -1,0 +1,25 @@
+id: qb-api-yaml-baseloader
+class: backend
+title: 'yaml.BaseLoader: 配置全是字符串, 不要假设已给原生类型'
+triggers:
+  - 读配置段。
+  - yaml.BaseLoader
+  - 配置全是字符串
+tags:
+  - config
+trigger: 读配置段。
+diagnose: 空段(如空 `trackers:`)会解析成 `None` / `str`。
+fix: 新增类似段同样要防; 别用 round-trip loader 的语义去比较(BaseLoader 下 `true` 是字符串)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # qB API 与数据层
+
+
+  摘要: qB 版本差异、`sync/maindata` 增量语义、`torrents/add` 的响应形态与选项缺省语义、`TorrentRecord` 的唯一所有权 —— 改数据层前必读。
+
+
+  Refs: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md,memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

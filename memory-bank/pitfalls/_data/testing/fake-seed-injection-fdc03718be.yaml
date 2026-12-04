@@ -1,0 +1,25 @@
+id: fake-seed-injection-fdc03718be
+class: testing
+title: 手搓注入变体「配方漂移」三处全坏且脚本不报错
+triggers:
+  - '相对已验证配方(inject.py `add_group`: 先写数据文件 + 全员 announce)手搓新的 build 循环变体(如 inject_monster.py)。'
+  - 手搓注入变体
+  - 配方漂移
+tags:
+  - pytest
+trigger: '相对已验证配方(inject.py `add_group`: 先写数据文件 + 全员 announce)手搓新的 build 循环变体(如 inject_monster.py)。'
+diagnose: 三处漂移**全坏但脚本 rc 只在成员数不达标时才失败** —— ①没写 payload 数据文件 → skip_checking 信任落空, 全组 missingFiles; ②除 0 号外成员没给 announce → 产品归组管线要求 tracker 配置匹配, 无 announce 永不归组(prod.log 连刷「未匹配 tracker 配置」行); ③leech 等一个永远不存在的 seeder(stalledDL)。判别看 qB 侧种子态(missingFiles/stalledDL)与产品 prod.log 未匹配行, **不是脚本退出码**。
+fix: '新注入变体必须**复用 add_group**(写文件 + announce 面单点), 不手搓 build 循环; 已注入的坏种全删重注入(WebAPI delete 400/批; 删除字段名是 `deleteFiles` 不是 `delete_files`; 同 infohash 重注入, 副实例 leech 无需重加)。可归组的假种子配方单点: 单文件种子 + 同 savepath/同文件名/确定性内容 + **piece_len 逐成员不同**(16384/32768/65536/…)→ infohash 互异、全部可校验做种、落同一辅种组(组键 = `(path_normalize(save_path), (文件名,))`, grouping_mod.group_key_of); **多文件 + info.name 变体配方不可行**(qB 5.2.3 files API 的 name 含 info 根目录, file_map 不同组)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 批量注入假种子的三个坑(skip_checking / 配方漂移 / 首同步风暴丢归组)
+
+
+  摘要: 大批量注入 qB 假种子(压测/测量库形)三坑合档 —— ①qB 默认入库逐种子校验 ~1s/种, 3000 种 = 45 分钟, 必须 skip_checking; ②手搓注入变体「配方漂移」三处全坏(漏 payload 数据文件 = 全组 missingFiles + 漏 announce = 永不归组 + leech 等不到 seeder)而脚本不报错(rc 只看成员数); ③首同步风暴丢归组的根因是「成员缺 announce 永不自愈」, 风暴只是放大器 —— 全员自带 announce 后风暴不丢归组。
+
+
+  Refs: memory-bank/tasks/26-11-11-0722-webui-group-hash-ref.md (R1 节, 2026-11-11)'
+status: open

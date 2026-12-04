@@ -1,0 +1,25 @@
+id: assertions-n
+class: testing
+title: 冒烟断言别用"固定睡 N 毫秒再采样"
+triggers:
+  - 冒烟断言别用"固定睡
+  - 毫秒再采样"
+  - testing
+tags:
+  - pytest
+trigger: 写冒烟时序断言。
+diagnose: "两种假象**方向相反**: 动作规模大时补丁还没贴完 ⇒ **假失败**;\n  补丁贴在 POST 之前、失败要等回执才回滚 ⇒ **假阳性**。"
+fix: 改成 `waitForFunction` **等条件成立**(成功等目标 class 出现, 失败等 `pendingOps` 归零再断言"不留假状态")。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

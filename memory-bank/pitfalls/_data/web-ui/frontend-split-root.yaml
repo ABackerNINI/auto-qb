@@ -1,0 +1,28 @@
+id: frontend-split-root
+class: web-ui
+title: '组件片段只贡献模板: 行为与根数据一律经 $root 回调根实例'
+triggers:
+  - "往 `shared/` 加一个**只渲染模板**的 Vue 组件(表壳 `<aq-table>` / 明细单元格渲染器\n  `<aq-member-cells>`"
+  - 计划 26-10-11-1722 P1/P2)
+  - 组件里要调格式化 / 筛选 / HR 口径等方法。
+tags:
+  - tbd
+trigger: "往 `shared/` 加一个**只渲染模板**的 Vue 组件(表壳 `<aq-table>` / 明细单元格渲染器\n  `<aq-member-cells>`, 计划 26-10-11-1722 P1/P2), 组件里要调格式化 / 筛选 / HR 口径等方法。"
+diagnose: "全局 mixin 让**子组件也有方法域**, 于是 `this.fmtSizeOrDash(...)` 看着能用 —— 但\n  **根数据**(`sortKey`/`colDrag`/`viewMode`/`timeFmt`/filters…)只挂在**根实例**上, 子组件里读到\n  的是 undefined: 轻则排序键恒空 / 筛选高亮失灵, 重则 `this.timeFmt[key]` 直接 TypeError —— 两种\n  都是「页面照常渲染」的形态, 静态守阵看不出, 只能靠真浏览器。"
+fix: '详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+
+
+  - 原生 `<table>` 里上组件必须借 `<tr is="vue:…">` 占位; v-for 会插零长文本锚点(P5): 详见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 拆分与统一后的前端守阵口径
+
+
+  摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
+
+
+  Refs: memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

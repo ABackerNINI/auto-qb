@@ -1,0 +1,22 @@
+id: corpus-capture-key
+class: testing
+title: '"比 key" 的等价类判据是空壳, 必须比成员集合'
+triggers:
+  - 写"脱敏前后分组不变"的判据。
+  - '"比'
+  - key"
+tags:
+  - pytest
+trigger: 写"脱敏前后分组不变"的判据。
+diagnose: "归组 key 会被脱敏整体改写(盘符 → `<FSROOT>/dN/`), 所以\"脱敏前 key 集合 == 脱敏后 key 集合\"\n  **永远不等**; 反过来若只比\"分组个数\"又会**放过并组/拆组**。"
+fix: '正确比法是 `{成员: 同组全体}` 的**分区结构**。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 真机语料抓取 / 脱敏
+
+
+  摘要: `tools/sim/qb_capture.py` 实施时实测的一批坑 —— 代理、rid 序列、秒分辨率时钟、伪名化撞车、判据空壳。'
+status: open

@@ -1,0 +1,25 @@
+id: stubs-sim-sim-qb-py-sim-run-py
+class: testing
+title: 仿真端"自以为在测"的测假陷阱(写 sim_qb.py / sim_run.py 时实测, 通用)
+triggers:
+  - 写 / 改仿真端。
+  - 仿真端"自以为在测"的测假陷阱
+  - qb.py
+tags:
+  - pytest
+trigger: 写 / 改仿真端。
+diagnose: "四条 ——\n  ①**状态名必须合法**(`\"errored\"` 不是合法状态名, 解析成 UNKNOWN、缺文件扫描完全不触发);\n  ②**辅种组内成员必须共享完全相同的文件相对路径**(只共享 `save_path` **不够** ⇒ 根本没归成组);\n  ③**未配置站点的种子不归组** ⇒ 破坏性场景的\"组内成员\"必须以 **auto-qb 实际归组结果**为准;\n  ④**首轮与稳态的 tick 间隔必须分开统计**(混算每次假红, 反而掩盖真正的稳态劣化)。"
+fix: 四条逐项自查。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

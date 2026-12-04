@@ -1,0 +1,25 @@
+id: frontend-split-data-computed-watch-app-mixin
+class: web-ui
+title: data/computed/watch/生命周期不许进 app.mixin —— 根选项专属
+triggers:
+  - 给根组件加状态字段 / 侦听器 / 生命周期钩子时。
+  - data
+  - computed
+tags:
+  - tbd
+trigger: 给根组件加状态字段 / 侦听器 / 生命周期钩子时。
+diagnose: '`app.mixin` 是**全局** mixin, 波及该 app 下**所有**组件实例(含 hub-field)—— mounted 双份 = 监听器翻倍 + fetch 双发, watch 双份 = 回调双跑; 全部静默, pytest 不可见。'
+fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 拆分与统一后的前端守阵口径
+
+
+  摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
+
+
+  Refs: memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

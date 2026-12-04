@@ -1,0 +1,25 @@
+id: assertions-43861f556e
+class: testing
+title: 桩是瞬时的 ⇒ 顺序型 / 延迟型缺陷本地永远测不出来
+triggers:
+  - 桩是瞬时的
+  - 顺序型
+  - 延迟型缺陷本地永远测不出来
+tags:
+  - pytest
+trigger: 写"某段代码必须在某次 IO 之前/之后发生"的断言。
+diagnose: 桩瞬时 ⇒ 顺序永远成立。
+fix: "断言必须**人为造慢**才有意义(`page.route` 注入 800ms, 再断言点击 → `.is-pending` < 400ms)。\n  两坑: Playwright 新版路由谓词收到的是 **URL 对象**(先 `String(u)`);\n  点击时刻取**菜单项的 click 事件**(捕获阶段)—— `h.click()` 含鼠标开销, 实测**虚高 ~250ms**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

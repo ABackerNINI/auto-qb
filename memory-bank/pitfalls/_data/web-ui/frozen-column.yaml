@@ -1,0 +1,44 @@
+id: frozen-column
+class: web-ui
+title: 首列吸左固定(冻结列)在本仓表格上的十一处非显然约束
+triggers:
+  - 首列吸左
+  - 名称列后阴影
+  - 随机出现阴影
+  - 黑块
+  - box-shadow spread 负值
+  - 落影随行高变
+  - 冻结列
+  - frozen column
+  - sticky 首格
+  - 横向滚动
+  - 表头横向同步
+  - transform 桥接
+  - 首格不透明
+  - 半透明状态底
+  - 双重上色
+  - 左侧色条消失
+  - 过渡中间值
+  - 皮肤 CSS 700 行上限
+  - 残根
+  - 尾字粘连
+  - 状态列被盖住
+  - 吸左边界
+  - is-hscrolled
+  - 边界落影
+  - 徽标漏出
+  - chip 换行
+  - align-self stretch
+  - 首格高度
+  - 必现列背景不一致
+  - 异色竖带
+  - 按面重锚
+tags:
+  - linux
+trigger: 给行宽 `fit-content` > 容器的这些表(辅种 / 种子 / 追剧)加「首列常驻滚动容器左缘」。
+diagnose: "一行 `position: sticky` 完不了事 —— 表头、底色、左色条三处各有独立成因(见处置);\n  另有一条量测陷阱: 点击后立刻读 `backgroundColor` 会拿到**过渡中间值**。"
+fix: 详细步骤与实测证据见 [attachments/frozen-column-constraints.md](attachments/frozen-column-constraints.md)
+guard: "`test_frontend_frozen_column_boundary_wiring`(静态钉 is-hscrolled 打标、三皮肤成对\n  规则与首格 `align-self: stretch`);\n  `test_frontend_pinned_first_cell_bg_per_face`(静态钉 search-hit 首格镜像、dt_table.css 八面\n  按面重锚规则与合成基色 `--bg-card`、05 外壳 dt05-list 接线; 2026-11-11 起停靠点改钉固定\n  220px —— 四皮肤镜像+行板双侧, 另钉 shared/row_lang.css **生效层**逐规则块恰 6 处 220px\n  且全文件禁 46%: 只钉皮肤层等于钉休眠面, row_lang 特异性恒压皮肤规则);\n  `test_frontend_pinned_first_cell_hover_transition_parity`(静态钉三皮肤首格\n  `transition: background-color var(--dur)` 与行板时长同源、悬停镜像规则在位) 与\n  `tests/e2e/main-table-pinned-hover.spec.mjs`(三主表 × 双皮肤, 滑入/移出各逐帧采样 —— 首格 vs 行板差\n  ≤ 2 + 稳态同色且确实变过色; **在过渡窗口内测**, 不是等 400ms 后测稳态 —— 后者正是这个缺陷\n  能活到今天的原因);\n  `test_frontend_pinned_first_cell_selected_row_keeps_base`(静态钉三皮肤 `.group-row.selected` /\n  `.partial` 的 background 末层是 `var(--bg-row)`(裸半透明令牌即红)、行板与首格 tint 同字面、\n  `.member-row.selected` 拆分后仍在) 与 `tests/e2e/main-table-pinned-selected.spec.mjs`(三主表 × 双皮肤,\n  真手势 Ctrl+click 选中后 —— 行板 backgroundColor 不透明 + 行板与首格 backgroundColor/\n  backgroundImage **逐字相等**, 含选中行被指针压住时; 修复前首格 rgb(17,23,34) vs 行板\n  rgba(129,140,248,.18));\n  `test_frontend_pinned_first_cell_expanded_row_keeps_base`(静态钉三皮肤 `.group-row.expanded` 末层\n  `var(--bg-row)`、首格镜像同基色、console 的 `.group-row.expanded:hover` 不得跌回裸 `--bg-sunken`)\n  与同一 spec 里的展开行用例(辅种表/追剧表 × 双皮肤: 展开行板不透明 + 与首格逐字相等, 含悬停);\n  几何/可见底色静态判不出, 验证 = 桩服务真浏览器量具 `tests/e2e/dt-table-face-bg.spec.mjs`\n  (首格可见底 == 行板可见底, 含悬停与 err/bad/is-chk/sel 状态行; 主表 search-hit 首格渐层镜像)\n  与 `tests/e2e/main-table-pinned-matrix.spec.mjs`(2026-11-11 行为守阵全矩阵: 四皮肤 flat +\n  prism/flux wave × 状态行滑入移出逐帧 + 稳态截图像素地面真值 × 组合态(选中真手势/\n  search-hit 斑马+非斑马双条/展开行); 首跑抓出 46% 残留 Δ20-28; 钉 colorScheme=dark 必要:\n  theme.js 无存储时跟随系统, prism 上下文会落 frost 亮主题令 row_lang 整体排除, wave 假覆盖)。\n  ⚠ 多 clone  workspace 下先确认 8137 没有**别 clone 的残留桩**(本例撞上 auto-qb-clone5 的),\n  撞上宁可失败也不要静默验错对象 —— 换干净端口 `E2E_PORT=<n>` 复跑(见 pitfalls/testing/smoke.md)。\n  现状(2026-11-03, 计划 26-11-03-0316): e2e 端口由脚本取号(`ui_harness --port 0` + `webServer.wait`\n  捕获回传), `E2E_PORT` 已取消(设置即报错); 复跑直接起新桩即可。"
+recurrence_log: []
+notes: "[文件头]\n# 首列吸左固定(冻结列)在本仓表格上的十一处非显然约束\n\n  空间渐层镜像, search-hit 尾差, 计算样式探针失明, 像素地面真值, 半透明状态底替换行底, background 简写换掉行底, 行板承光层变页底, 行底丢失, 合成基准分家\n\n摘要: 首列吸左(冻结列)在本仓 `.group-row` 表格上的十一处非显然约束 —— 表头反向位移、首格不透明合成、边界发丝线、stretch、按面重锚、search-hit 渐层镜像、变体两层结构、过渡同源、状态底叠加、左侧色条跟吸、运行时改写(fx [data-fx] 基线); 完整处置步骤与实测证据见 [attachments/frozen-column-constraints.md](attachments/frozen-column-constraints.md)。\n\n⑨ 首格「镜像行板底色」必须连: 三主表(种子/辅种/追剧)行板\n  `.group-row` 带 `transition: background var(--dur)`(160ms), 而吸左首格只有静态 `background` 声明、\n  **没有 transition** ⇒ `:hover` 一到, 首格同一帧 snap 到 `--bg-hover`, 其余列还在从 `--bg-row` 渐入;\n  160ms 内行内是一条硬边竖带, 过渡结束后\"恢复一致\"。真浏览器逐帧采样(rAF 循环两边读\n  backgroundColor, 双皮肤 × 三表全中): prism/frost 首帧首格 rgb(233,241,249) vs 行板 rgb(247,250,253)\n  = Δ14; atlas/ocean 首帧 rgb(28,37,52) vs rgb(17,23,34) = Δ18 —— 已过可辨阈, 且**硬边竖带**比\n  同色差的面状更刺眼。移出方向同理反号(首格先回基色、其余列还在渐出)。\n  **处置**: 三皮肤 views.css 的 `.group-row > :first-child` 补\n  `transition: background-color var(--dur) var(--ease)` —— 与行板**同源用同一对令牌**, 禁写字面毫秒\n  (行板调时长时两处会静默错拍)。只过渡 `background-color`: 悬停只换颜色, 而 expanded/selected/\n  search-hit 走 `background-image` 渐层(见 ⑥⑦, 浏览器不可插值), 声明 `background` 简写等于把不可\n  动画的层也纳进来, 无益。\n  **判据(推广)**: ①任何\"首格跟行板同色\"的规则集都要多问一句「行板在动的时候它跟不跟得上」——\n  静态色值一致只覆盖静止态; ②量它别量稳态(`waitForTimeout(400)` 之后当然一致, 先前 e2e 的\n  「量底色」注释就是这么写的), 要在过渡窗口内**逐帧**采样: 修复前 14/18, 修复后逐帧 0;\n  ③静态守阵只能钉声明, \"两边真的逐帧同步\"必须真浏览器采(与 ⑧ 的静态/行为分工同形)。\n  **残留(机制层, 本轮未量)**: expanded/selected/search-hit 的渐层状态两侧承载物不同(行板是纯色\n  token, 首格是渐层) —— 渐层不可插值 ⇒ 点展开/选中时理论仍有同帧错位; 用户未报, 要彻底消除须\n  把 tint 换成可插值的承载物(伪元素 opacity / inset shadow), 但那会撞 ②③ 的合成与发丝线约束。\n  **覆盖面审计(2026-10-20, 用户问「其它位置的表格有没有此问题」)**: 首格镜像规则全仓只有一条\n  (三皮肤 `.group-row > :first-child`), 所以一次性覆盖 —— 主表三页、经典抽屉表(tracker/peer/file,\n  行在 `.drawer-body` 下)与 04–11 全部引擎变体面共用它; 按面重锚(`shared/dt_table.css`)、变体注入\n  CSS 都只改**色值/版式**, 不声明 transition ⇒ 全部继承同一条过渡。真浏览器逐帧复测(双皮肤):\n  06/07/09/10/11 与经典抽屉面滑入/移出逐帧差 **0**(10 有 0.5 的取整项)。其余非 `.group-row`\n  的表(设置页 HR 明细/波次/拉取历史、统计面板、设置 hub 行、`.drawer-table` 真表)悬停是\n  `.hr-hist-row:hover td` 这类**整行所有格同时换色**、且全链无 transition ⇒ 结构性不可能错拍\n  (要错拍必须「行有过渡而某格自己画色」两个条件同时成立)。\n  **同次审计的另一个发现(2026-10-20 当日已修)**: 08 面的 `.bad` 行静息态首格与相邻列差\n  **5.3(prism)/3.4(atlas)** —— 根因不是「没合成」而是**合成基色选错**: 行级 tint\n  `--error-soft` 叠在**分组段底 `section.dt08-grp`(实测计算底 = `--bg-row`)**上, 而首格按\n  ⑥ 的族面惯例取了抽屉卡底 `--bg-card`。两令牌差: frost `#f7fafd` vs `#fdfeff` ⇒ 经 12%\n  透明 tint 合成后逐通道差 5/4/2。**处置**: `shared/dt_table.css` 该条合成基色改\n  `var(--bg-row)`(承光底跟随实际承载者, 不跟随族面惯例); 量具新增到\n  `tests/e2e/dt-table-face-bg.spec.mjs` 的 `STATE_CASES['08']`(补测位), 静态守阵\n  `test_frontend_pinned_first_cell_bg_per_face` 的 08 条改为「必含 --bg-row / 禁 --bg-card」\n  —— 两侧都红绿双验过(修前首格 rgb(245,232,231) vs 行板 rgb(240,228,229))。\n  **推广**: 合成基色必须按**实际承光层**定(逐层量: 自元素向上第一个不透明层), 不能按\n  「这面属于哪一族」推 —— 08 的行表面是卡底语言, 但承光层是分组段底, 两个都“看起来对”。\n> 已外迁: ⑩ 半透明状态底「叠加非替换」(选中/展开行合成基准与首格分家) → [attachments/frozen-column-state-bg-overlay.md](attachments/frozen-column-state-bg-overlay.md)(26-11-22 cap 清零)\n- **⑪ 行板 transition 单点会被「运行时改写」绕过 —— fx.css [data-fx] 基线是同特异性更晚加载的\n  `transition-property` 长手声明, 把被 stamp 行的整个行板过渡换成 opacity/transform(2026-11-14\n  用户三报「新增种子固定列 hover 竖带, 约0.几秒恢复」, ⑨ 的反向形态复发: ⑨ 首格 snap/行板渐入,\n  这次行板瞬切/首格渐入)**: flux fx 行插入差分给「页面加载后新插入的行」stamp `data-fx=\"row-in\"`\n  (新增种子/筛选重进/组行重建), fx.css `[data-fx] { transition-property: opacity, transform }`\n  与皮肤 `.group-row` 同特异性但更晚加载 ⇒ 行板 background/border-color 不再过渡, 悬停行板瞬切;\n  吸左首格保留皮肤 160ms 渐入 ⇒ 名称列竖带, 过渡完恢复。**盲区机理**: 差分「首轮只建缓存」=\n  初始行不 stamp ⇒ 既有 e2e 探针(全打初始行)全绿假象; 真浏览器逐帧实测行板 vs 首格差 29/255。\n  **判据(推广)**: 凡「某元素有 transition 单点」的口径, 多问一句「fx/主题层有没有 [属性] 基线\n  也写 transition-* 长手」—— 静态守阵钉的是皮肤文件声明, 运行时改写绕过它; 守阵要配一条「改写\n  必须带逐字复位」的静态钉 + 行为探针打**被 stamp 的行**。\n  **处置**: fx-mount.css D4-7 复位规则(`html[data-fx-preset] .group-row[data-fx]` 逐字复位皮肤\n  声明, 与首格同源 --dur/--ease; fx 入场走 animation keyframes, 基线 transition 对 row-in/out\n  无消费, 复位零损) + fx-mount.js stamp 生命周期收口(stamp 时实测行高覆写 --fx-row-h 防摘除\n  跳变; 入场毕摘 stamp: animationend 名+目标双守卫主路 + 280ms 兜底 —— **stamp 永驻的次生\n  缺陷**: forwards 填充把行高钉死在缺省 44px 裁高 H&R 双行、[data-fx~=\"row-in\"] 的\n  overflow:hidden 改写吸左首格 sticky 的滚动宿主, 横滚冻结列失灵)。\n  **守阵**: tests/e2e/main-table-pinned-matrix.spec.mjs stamped 行用例两段式(生命周期: 真 stamp 出现\n  -> 摘除 -> max-height/overflow 回自然 + stampSeen 硬断言宁红勿假绿; 缺陷面: 合成 stamp 确定性\n  复现, 逐帧行板 vs 首格 <=2 + 稳态像素 —— 逐帧比较前把 Chromium 过渡中间值的 **oklab 表示归一\n  到 srgb**, 裸取前三个数字是 L/a/b 对 r/g/b 的错比, 探针期实测假低差 0.2); parity 守阵钉 5(fx 层\n  改写必须带逐字复位); fx_wiring 钉生命周期四件(摘除/行高覆写/双守卫/兜底); r4 node 电池真跑\n  摘除三分支(异名不摘/对名错目标不摘/命中摘)。\n\nRefs: memory-bank/tasks/26-10-06-1847-webui-frozen-first-column.md,memory-bank/tasks/26-10-11-0409-webui-frozen-col-boundary.md,memory-bank/tasks/26-11-14-1855-webui-frozen-col-fx-stamp.md,memory-bank/reports/26-10-14-0136-report-webui-detail-table-rebuild-review.html"
+status: open

@@ -1,0 +1,25 @@
+id: patching-1eeb50c255
+class: testing
+title: ❗⑤ 归错类比不修更危险 —— 判断"该不该跟随平台"前, 必须先看路径是怎么来的
+triggers:
+  - 顺着上一条的"同类未修"去推(2026-09-22 我自己踩的)。
+  - ❗⑤
+  - 归错类比不修更危险
+tags:
+  - pytest
+trigger: 顺着上一条的"同类未修"去推(2026-09-22 我自己踩的)。
+diagnose: "我曾给出\"`sim_qb` 也可以统一到 `ntpath`\"的**错误建议**, 因为默认了它的路径是\"语料里的 Windows 假路径\";\n  实际 `sim_qb.py:480` 是 `fs_root = os.path.join(run_dir,\"fs\")` + `os.makedirs`(**宿主真实目录**),\n  `save_path` 一律由它拼出, 语料档还经 `resolve_fsroot` 把 `<FSROOT>` 解析到同一个 `fs_root`\n  ⇒ 路径是**宿主形态** ⇒ `os.path.normcase`(Win 折叠 / Linux 恒等)+ `os.sep` **正是所需**,\n  两平台各自自洽, **改成 `ntpath` 反而坏**(实测真子路径 `True→False`)。\n  **判别法(动手前先做这两问)**:\n  ① 这条路径是 `os.makedirs` / `os.path.join` 出来的**真实宿主路径**, 还是仅供查表的**纯字符串**(mock 表 / 语料假名)?\n  **前者跟随平台, 后者固定为它要模拟的那个 FS 的语义。**\n  ② \"换 normcase\" **不是单点改动** —— 折叠与分隔符必须**同源**:\n  只换折叠、分隔符还是 `os.sep` ⇒ 混分隔符 ⇒ 全线误拒(**fail-closed**, 明显但难查);\n  两者都换到**生产代码** ⇒ Linux 上 `/x/Media` 与 `/x/media` 被当成同一目录 ⇒ **越界放行**\n  (**fail-open**, 静默且方向反了)。\n  **根因(为什么错得出来)**: `is_within` **没有 pytest 覆盖**(只有 `sim_qb.py --self-test`, CI 不跑)⇒\n  没有任何守阵能在改完那一秒判红, 只能靠读代码推断。"
+fix: "**泛化: 「只在 `--self-test` / 手动脚本里跑过」的判据等于没判据** ——\n  它要真起 HTTP **且**真装 `qbittorrentapi`(没装就整段 `return 0`), CI 从不执行 ⇒ 平台差异、回归全都**静默**。\n  已把 B2 段下沉进 `tests/unit/test_sim_corpus.py::test_safe_delete_rejects_path_outside_fs_root`\n  (直接打方法, 不起服务, 两平台 CI 都跑), 并比原自检多钉两条: 拒绝时**文件没被真删** + **记进 `violations`**。\n  红验: `is_within` 改恒 True ⇒ 该用例 `DID NOT RAISE` 立刻红。\n  B3 / D4 两段**同属这一类**, 也已下沉(B3 阈值改 *99 ⇒ `DID NOT RAISE`; D4 改成\"假装删了\" ⇒ `assert 0 > 0`)。\n  **❗下沉时的两个坑(踩过)**:\n  ① **阈值类判据必须钉两侧** —— 只钉\"超了要拒\", 有人改成 1 倍(更严格)也绿;\n  只钉\"2 倍不拒\", 改成 10 倍(形同虚设)也绿。\n  ② **\"磁盘上少了文件\"类判据必须走 `--source=synthetic`** —— 语料档是 `fs-mode=mock`,\n  磁盘上根本没有文件 ⇒ `_walk()` 前后都是 0 ⇒ 断言**恒假**(比不测更糟);\n  用例里显式断言 `before > 0`, 把\"没物化\"变成**红**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 平台差异与打桩 (Windows / Linux)
+
+
+  摘要: 「Windows 全绿 / Linux 全红」的**多类根因**与"归错类比不修更危险"的教训 —— 平台相关测试必须以 `monkeypatch` 固定平台; 最隐蔽的两类: **Windows 路径归一化(结尾点/空格被剥、大小写不敏感)让"路径存在性"判据在本机恒真**(2026-10-11 一条坏的相对链接连过三道本机防线、只在 Linux CI 红), 与**给 `os.stat` 打桩在 Windows 对 C 内建的 `os.path.exists` 无效**(2026-11-07 两条预检用例 Linux 上被判「源文件缺失」抢拦); 另记一条**本工具 shell 注入 `PYTHONUTF8=1` 造出的假红**(2026-09-25 已修: 环境揭出引擎码页回退真缺陷, GetACP + 测试钉缝双修)。
+
+
+  Refs: memory-bank/tasks/26-10-04-0613-test-ci-platform.md,memory-bank/tasks/26-10-11-2332-doc-links-strict-check.md'
+status: open

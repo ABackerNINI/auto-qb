@@ -1,0 +1,22 @@
+id: perf-cadence-9d090202e0
+class: web-ui
+title: 埋点写完必须有人消费
+triggers:
+  - 加埋点 / 立验收口径。
+  - 埋点写完必须有人消费
+  - cadence
+tags:
+  - tbd
+trigger: 加埋点 / 立验收口径。
+diagnose: "没有承接方(断言 / 报表字段 / 走查表)的口径等于没写;\n  前端埋点要覆盖**整条链路**(补丁 / POST / 排队 / 执行 / 端到端), 只量一段会在真机慢时**无从下手**。"
+fix: 给每条口径**指派交付物**(见 [../kb/discipline.md](../kb/discipline.md))。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 性能与刷新节奏
+
+
+  摘要: 主循环节拍、缓存边界、埋点与相对时间 —— 改热路径 / 改节拍 / 加埋点前必读。'
+status: open

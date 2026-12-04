@@ -1,0 +1,28 @@
+id: smoke-cssstylerule-cssrules-chromium
+class: testing
+title: CSSStyleRule.cssRules 在 Chromium 恒存在
+triggers:
+  - CSSStyleRule.cssRules
+  - Chromium
+  - 恒存在
+tags:
+  - pytest
+trigger: 递归遍历样式表。
+diagnose: 它是**空 CSSRuleList**(真值)。
+fix: 必须按 `rule.type` 判定(MEDIA=4 / SUPPORTS=12)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浏览器冒烟 (Windows 上可做, 长期能力)
+
+
+  > (部分条目源自旧单页冒烟脚本时代 —— 该脚本 2026-10-06 已退役, 判据对 e2e 新轨同样成立)。
+
+
+  摘要: `scripts/ui_harness.py` + `tests/e2e/`(@playwright/test)是本仓库覆盖前端渲染的唯一手段; 这里是它的环境坑与验证手法
+
+
+  Refs: memory-bank/testing/baselines/26-10-29-0348-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-11-03-1053-ci-e2e-base-url-fix.md'
+status: open

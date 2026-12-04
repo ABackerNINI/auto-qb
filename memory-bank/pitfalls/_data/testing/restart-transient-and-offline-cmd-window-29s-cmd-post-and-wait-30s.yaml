@@ -1,0 +1,27 @@
+id: restart-transient-and-offline-cmd-window-29s-cmd-post-and-wait-30s
+class: testing
+title: '下线窗命令回执延迟上界 ~29s: cmd_post_and_wait 默认 30s 贴线'
+triggers:
+  - 下线窗(qB 已离线
+  - 主循环断连稳态)内向产品 WEB 发命令(precheck-add / finalize-now / relocate-cancel 等)并 `cmd_post_and_wait` 等回执
+  - 用默认 30s 窗。
+tags:
+  - pytest
+trigger: 下线窗(qB 已离线、主循环断连稳态)内向产品 WEB 发命令(precheck-add / finalize-now / relocate-cancel 等)并 `cmd_post_and_wait` 等回执, 用默认 30s 窗。
+diagnose: '回执 pending 超时, 产品 log 里连接失败转换后零回执行; 机制: 命令线只在主循环**轮顶**跑(qbmanager.py:584), 而断连稳态的重连轮 `connect()` 被 urllib3 重试预算阻塞 ~29s/次 —— 命令入队正落在在途 connect 里就要等整段, 回执延迟上界 ≈ 29s + 下一轮(片E 实测两形态: 原 pass1 回执 24.5s 险过 = 贴线带运气; pass1b 差 ~1s 未落 30s 窗即红)。'
+fix: 下线窗内一切命令回执等待**显式放宽**(建议 timeout=90, 3x 裕量); 「等 qB 在线态」类探针不受影响(在线态判定不走命令线)。前置 wait 的等待目标照上条选 journal 相位, 不要把回执窗浪费在结构性等不到的目标上。
+guard: 无机检 —— 两形态都是「结构性超时假红」, 靠片级记账传承(片E R26 重跑轮修后 2 正式遍全 PASS, probe_phase/journal_phase 双记如实落盘)。
+recurrence_log: []
+notes: '[文件头]
+
+  # 重启后合并与 VERIFY 同拍: 账面 rewritten 毫秒瞬态轮询不可观测 + 下线窗命令回执被重连 connect 阻塞 ~29s/次
+
+
+  摘要: 重启后合并与 VERIFY 同拍: 账面 rewritten 毫秒瞬态轮询不可观测 + 下线窗命令回执被重连 connect 阻塞 ~29s/次
+
+
+  复发: 0 (复踩时在此行追加「+N (日期): 为什么没命中」, 无复发可删本行)
+
+
+  Refs: memory-bank/testing/real-baselines/26-11-19-0102-real-rm04-sliceE.md, memory-bank/tasks/26-11-15-0013-backend-relocate-refactor.md, memory-bank/pitfalls/testing/state-file-lag-and-journal-absence.md'
+status: open

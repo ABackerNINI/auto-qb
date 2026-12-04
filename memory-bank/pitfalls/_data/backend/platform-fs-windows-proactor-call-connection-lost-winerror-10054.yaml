@@ -1,0 +1,17 @@
+id: platform-fs-windows-proactor-call-connection-lost-winerror-10054
+class: backend
+title: Windows Proactor 的 _call_connection_lost WinError 10054 是断连噪音, 不是崩溃
+triggers:
+  - Windows
+  - Proactor
+  - call
+tags:
+  - windows
+trigger: "日志里出现 `ERROR - Exception in callback _ProactorBasePipeTransport._call_connection_lost(None)`\n  + 整段 traceback, 末行 `ConnectionResetError: [WinError 10054] 远程主机强迫关闭了一个现有的连接。`\n  (2026-09-24 用户报障, WEB UI 在跑)。"
+diagnose: "Python 3.12 `_ProactorSocketTransport._call_connection_lost` **无条件**调\n  `self._sock.shutdown(socket.SHUT_RDWR)`; 对端已经 RST(浏览器关页面 / SSE 重连 / 断网抖动)时这一句就抛\n  10054, asyncio 默认处理器把它按 **ERROR + traceback** 打出, 看着像崩溃。\n  ❗**参数是 `(None)` = 走的优雅关闭路径**(`_force_close(exc)` 那条会带实参) ⇒ 语义是\n  \"服务端已在关连接, 对端又补了个 RST\" —— **正常断连**。反过来说: 若 traceback 里是**别的异常类型**\n  (ValueError / KeyError…)或参数带实参, **不是噪音**, 得当真查。"
+fix: 降级实现、循环注入与本机复现见 [attachments/platform-fs-long-evidence.md](attachments/platform-fs-long-evidence.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 平台与文件系统\n\n摘要: Windows / Linux 差异、长路径、稀疏文件、删除拦截层、事件循环断连噪音、批处理与 PATH 条目的写法坑 —— 与宿主环境强相关的一类坑。\n\n[锁文件残留随平台不同 (是 filelock 语义, 不是 bug)]\n判据与分平台断言见 [attachments/platform-fs-long-evidence.md](attachments/platform-fs-long-evidence.md)。\n\n[Windows 长路径必须加 \\\\?\\ 前缀]\n> 已**独立成篇**(2026-09-26 拆分: 本文件已到 cap, 且该专题长成了四条): 见 [windows-long-path.md](windows-long-path.md) ——\n> 前缀 / \"同一路径两种写法\" / 打开层 Shell PIDL / `shutil.rmtree` 前缀, 四处坑 + 复发记录。\n> 一句话底线不变: 磁盘文件检查走 `add_long_path_prefix_for_win`(`\\\\?\\` 前缀), **新文件访问走同一工具**。\n\nNTFS 稀疏文件条目(只有 `FSCTL_SET_SPARSE` → `SetEndOfFile` 才是稀疏的)已外迁: [attachments/26-11-08-1954-platform-fs-sparse-file.md](attachments/26-11-08-1954-platform-fs-sparse-file.md)(26-11-08 cap 清零)。\n\n### 本机\"删除拦截层\"只在 D 盘生效, 且 R 盘无回收站\n\n- **触发**: 想真释放磁盘空间 / 删大目录(2026-09-21 实测)。\n- **判别**: 工具环境删除 **D 盘**大目录会**进回收站而不释放空间**(360sd 在跑) ⇒ `shutil.rmtree` 后 `df` 纹丝不动。\n  但 **R 盘 `$RECYCLE.BIN` 实测 0.00 MB、删除即释放** —— **别套用同一条经验**去 R 盘找回收站。\n- **处置**: D 盘要真释放必须按 `$I` 元数据定位自己的条目再删(`$I` 偏移 16-24 是 FILETIME **UTC**、\n  偏移 28 起是 UTF-16LE 原始路径; 同名 `$R` 是载荷 ——\n  ❗**`$R` 若是目录必须 `shutil.rmtree`, 用 `os.remove` 只会报 `WinError 5`**)。"
+status: open

@@ -1,0 +1,31 @@
+id: cap-counting-index-auto-cap
+class: kb
+title: '生成式跨形态视图撞 index-auto cap: 两个出口, 别条件反射调上限'
+triggers:
+  - "新增计划/报告/专题后 `test_doc_map_is_regenerated_and_capped` 红\n  (2026-09-28 实测: 新专题入册 `_doc-map.md` 12"
+  - 144 > 12
+  - 100)。
+tags:
+  - tbd
+trigger: "新增计划/报告/专题后 `test_doc_map_is_regenerated_and_capped` 红\n  (2026-09-28 实测: 新专题入册 `_doc-map.md` 12,144 > 12,100)。"
+diagnose: "先查渲染口径 —— 口径没问题就是**内容真长了**; 四轮触顶(09-27→28 三次上调\n  12,000→12,200, 当时档)说明专题数在稳定增长, 调上限治标。"
+fix: "①**优先收口生成器的固定文案**(head/包装行 —— 两轮收口共压 ~190 字符,\n  12,144→12,118, 零信息损失); ②`CAP_POLICY` 上调是**最后手段**\n  (动 `_common.py` 须同步 SKILL.md cap 表 + `test_skill_cap_table_matches_cap_policy` 守阵,\n  且 cap 放水是单向棘轮)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # cap 字符数口径 / 流水轮转 / 索引膨胀源
+
+
+
+  > **cap 现行数值单点** = `.agents/skills/memory-bank/scripts/_common.py` 的 `CAP_POLICY`(当前 `pitfall` / `index-auto` / `log` 均 8,000; 改 cap 只改这一处)。
+
+  > 本文出现的旧数值仅作历史现场, **别拿它们当现行依据**做落点决策。
+
+
+  摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。
+
+
+  旧政策与复发记录: 见 [attachments/cap-counting-history.md](attachments/cap-counting-history.md)。'
+status: open

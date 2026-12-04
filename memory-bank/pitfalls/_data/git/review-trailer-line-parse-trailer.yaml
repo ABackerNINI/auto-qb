@@ -1,0 +1,27 @@
+id: review-trailer-line-parse-trailer
+class: git
+title: trailer 范围段「数字+行」被行数解析误抓
+triggers:
+  - 写 Review trailer
+  - 算批次基哈希
+  - ship.commit 评审留痕判红
+  - '`Review:` trailer 的范围字段写成含「数字紧邻行」的自由文本'
+  - 如「闸门二进制0行批 · 116 行」(2026-11-09 实测)。
+tags:
+  - git
+trigger: '`Review:` trailer 的范围字段写成含「数字紧邻行」的自由文本, 如「闸门二进制0行批 · 116 行」(2026-11-09 实测)。'
+diagnose: 闸门判红「`Review:` 声明 0 行 ≠ 实算 116 行」—— 解析从范围段抓走了「0行」当声明行数, 你写的 116 被无视。
+fix: 范围段避开「数字紧邻行/文件」的写法(改「闸门二进制绕过批」); 行数声明只认 `· N 行` 字段。判红后先看范围段有没有误导串再改数字。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 评审 trailer 与批次锚点
+
+
+  > 等级: L0
+
+
+  摘要: Review trailer 范围自由文本里「数字+行」会被行数解析抓走; 批次锚点是最近一条带 `Review:` **或** `Review-Skip:` 的提交, 手猜基线会偏宽。'
+status: open

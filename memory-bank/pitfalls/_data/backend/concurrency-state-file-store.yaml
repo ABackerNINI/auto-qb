@@ -1,0 +1,22 @@
+id: concurrency-state-file-store
+class: backend
+title: 主循环线程是唯一修改队列 / state_file / store 分组索引的线程
+triggers:
+  - 想在别处改队列 / 状态 / 分组索引。
+  - 主循环线程是唯一修改队列
+  - file
+tags:
+  - config
+trigger: 想在别处改队列 / 状态 / 分组索引。
+diagnose: 候选写点包括校验回调、信号处理器、新起的线程 —— 这些都是违规写点。
+fix: 一律回到主循环; 需要别的线程参与时**只投递意图**(如 `_drain_web_commands` 的队列模型)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 并发与状态机约束
+
+
+  摘要: 七条线程 / 状态机硬约束, 违反即引入难以复现的 bug。'
+status: open

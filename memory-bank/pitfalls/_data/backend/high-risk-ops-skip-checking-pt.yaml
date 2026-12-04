@@ -1,0 +1,31 @@
+id: high-risk-ops-skip-checking-pt
+class: backend
+title: '跳检 (skip-checking): 删种重加会丢统计, 内容错误会传垃圾数据 (PT 严令禁止)'
+triggers:
+  - qB 版本兼容
+  - 删除种子
+  - 限速
+  - or 默认值
+  - 死防御
+  - 状态观测
+  - 改 `checking` 动作 / 跳检流程 / 重加逻辑。
+tags:
+  - config
+trigger: 改 `checking` 动作 / 跳检流程 / 重加逻辑。
+diagnose: "七道防护**缺一即违规**: 部分下载(0<progress<1)拒绝跳检; 同规则同日去重 + **跨规则**同日去重(`skip_check_day`);\n  强制 filelist 前置检查; 重加前轮询确认种子已从客户端消失(qB 删除异步 ≤5s, 未消失则放弃);\n  重加属性**直传**(0/负值有语义, 不得 `or None` 吞掉)+ contentLayout 由 content_path/save_path/文件列表推断;\n  无参考 warning; 重加失败 `.torrent` 落盘且元数据立即落盘。"
+fix: 一条都不许削; 另注意**跳检过程中种子会从 store 消失** ⇒ 同 tick 后续动作必须容错。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

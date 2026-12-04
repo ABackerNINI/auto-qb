@@ -1,0 +1,25 @@
+id: overlays-esc-z-index
+class: web-ui
+title: Esc 退栈顺序 = 视觉层叠顺序(z-index), 不是打开先后 —— 两图同开时按层高关
+triggers:
+  - 新增浮层 / 调 `lifecycle.js` 的 Esc 退栈链 / 两个浮层可能同开。
+  - Esc
+  - 视觉层叠顺序
+tags:
+  - tbd
+trigger: 新增浮层 / 调 `lifecycle.js` 的 Esc 退栈链 / 两个浮层可能同开。
+diagnose: "退栈链是一串 `else if`, **书写顺序即优先级**; 这个顺序必须等于用户看到的层叠\n  (z-index 高的先关), 否则那次 Esc 会**穿过上层去关底下被盖住的那层**。2026-10-06 报障:\n  qB 口径流量图(停靠抽屉, z-index 80)与历史流量图(`.modal-mask` 遮罩, z-index 130)同开时,\n  链上抽屉分支排在历史弹层**之前** ⇒ 第一次 Esc 关了看不见的抽屉, 第二次才关看得见的弹层 ——\n  与视觉层叠正好相反。"
+fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浮层与交互
+
+
+  摘要: 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。
+
+
+  Refs: memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md, memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html, memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/reports/26-10-31-0104-report-webui-speed-esc-vimium.html'
+status: open

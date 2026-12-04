@@ -1,0 +1,28 @@
+id: wsl-mutation-memory-distro-pid1-vm
+class: ops
+title: distro 被空闲关停后 PID1 重建, VM 内核不重启
+triggers:
+  - 想让长跑脱离工具终端 —— `setsid nohup ... &`
+  - '`Start-Process wsl.exe ... -WindowStyle Hidden`'
+  - '`Invoke-CimMethod Win32_Process Create`'
+  - 或在后台任务运行期间再跑一条前台 `wsl.exe` 命令(终端复用会杀掉后台命令)。
+tags:
+  - windows
+trigger: 想让长跑脱离工具终端 —— `setsid nohup ... &`、`Start-Process wsl.exe ... -WindowStyle Hidden`、`Invoke-CimMethod Win32_Process Create`, 或在后台任务运行期间再跑一条前台 `wsl.exe` 命令(终端复用会杀掉后台命令)。
+diagnose: "①派生进程与采样脚本在**同一秒**消失, `pgrep` 无残留, 日志停在「会话结束 + ~10–30 秒」处, **kern.log 无新 OOM**;\n  ②根因看 distro 的 systemd 启动时间: `ps -o lstart= -p 1` 变化(实测 `07:08:56`、`10:58:57`、`11:58:25`), 而 `uptime -s` 仍是 VM 内核启动时间 —— **内核没重启、distro 被关停又重建**; WSL 关闭 distro 时连带杀掉所有脱离会话的进程;\n  ③另一种形态是 `Wsl/Service/0x8007274C`(WSAETIMEDOUT): 内存吃紧时 `wsl.exe` 连接本身超时返回, 会话里的进程一起没了。"
+fix: ①长跑必须让**一个 `wsl.exe` 客户端全程保持连接**(前台阻塞, 或工具的后台任务且期间不跑任何前台 shell 命令); ②需要看进度时用**文件读取**(`\\wsl$\<distro>\home\<user>\...`)而不是再开 `wsl.exe` 命令; ③即使已设 `vmIdleTimeout=600000`, 这条仍成立 —— 客户端断开后 distro 照样空闲关停, 只是 91±1 秒那类「有客户端也切」的形态已消失。
+guard: 无自动守阵(环境行为)。采样脚本与运行日志放 WSL 家目录而不是 `/tmp`(distro 重启后 `/tmp` 清空, 实测两次丢日志)。
+recurrence_log: []
+notes: '[文件头]
+
+  # WSL 12 GiB 下变异池的瓶颈是单 worker RSS; 单客户端会被缺省的 vmIdleTimeout 回收
+
+
+  摘要: 12 GiB 的 WSL VM 里, 中池变异目标的并发上限由**单 worker RSS**(实测 5.2–5.8 GB)决定, 不是由 8 核决定 —— `--children 2` 合计就顶穿 11.68 GiB, 三轮都死在第 80/1804 条; 另外 2026-11-02 04:29 版 `.wslconfig` 缺 `vmIdleTimeout` 时, 单客户端在 **91±1 秒**被回收(rc=1、无 stderr、distro 仍 Running、VM 内核未重启), 显式写 `vmIdleTimeout=600000` 后同一形态活 651 s、真实任务 624 s 跑完。长跑仍必须保持一个客户端全程连着。
+
+
+  复发: 0
+
+
+  Refs: .commands/mutants/references/why.md, .commands/mutants/config.toml'
+status: open

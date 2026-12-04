@@ -1,0 +1,22 @@
+id: editing-traps-python-crlf-lf
+class: git
+title: 用 Python 文本模式改文件会把整份 CRLF 悄悄改成 LF
+triggers:
+  - 用 Python 读写 html / css / md。
+  - Python
+  - 文本模式改文件会把整份
+tags:
+  - linux
+trigger: 用 Python 读写 html / css / md。
+diagnose: "本仓库行尾**不统一**(index.html 等是 CRLF, style.css / views.css 是 LF);\n  `io.open(p).read()` 走通用换行把 `\\r\\n` 读成 `\\n`, 再 `write(newline=\"\")` 落盘就只剩 LF ——\n  `git diff` **仍只显示你改的那几行**(索引存 LF, 归一化后看不出来), 但字节层面整份文件的行尾都被改了。"
+fix: "改 html/css/md 一律**按字节读写**(`open(p,\"rb\")` + `bytes.replace`), 或写回时补\n  `.replace(b\"\\n\", b\"\\r\\n\")`; 复核用 `b.count(b\"\\r\\n\")` ——\n  git bash 里 `grep -c $'\\r' file` 会给**假结果**(实测计数等于总行数), 别信。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 编辑与工具陷阱 (git / 文本)
+
+
+  摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。'
+status: open

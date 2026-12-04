@@ -1,0 +1,22 @@
+id: dialog-measure-body-playwright
+class: web-ui
+title: '同族假象两处: body 内滚 + Playwright 塌缩元素'
+triggers:
+  - 弹窗 body 是 `overflow-y:auto` 的限高容器时量视口坐标
+  - 或对塌缩态(height 0)元素用 Playwright `waitForSelector`。
+  - 同族假象两处
+tags:
+  - linux
+trigger: 弹窗 body 是 `overflow-y:auto` 的限高容器时量视口坐标; 或对塌缩态(height 0)元素用 Playwright `waitForSelector`。
+diagnose: 前者 —— 点击控件触发浏览器自动滚动, 视口坐标叠一层抖动, 同一断言各次量值不等; 后者 —— 选择器解析到了元素却超时, 症状像「元素没渲染」, 实为 height 0 永远不算 visible。
+fix: '前者同上用布局坐标; 后者用 `{ state: "attached" }`, 或直接量 computed height 断言为 0(塌缩本身就是被验行为)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 居中弹窗内的浏览器量测假象
+
+
+  摘要: 在居中弹窗(.modal 等水平垂直居中容器)里用 getBoundingClientRect 量「内容增高把下方推下去多少」, 视口位移只有真实增量的一半 —— 弹窗增高时上下对半扩, 下方位移被「整体上移」抵消一半; 另有 body 内部滚动与 Playwright 塌缩元素两处同族假象。量测一律用「相对滚动容器顶 + scrollTop」的布局坐标。'
+status: open

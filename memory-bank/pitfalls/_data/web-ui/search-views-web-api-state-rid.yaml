@@ -1,0 +1,22 @@
+id: search-views-web-api-state-rid
+class: web-ui
+title: WEB /api/state?rid= 版本门控
+triggers:
+  - 改状态端点 / 换密钥 / 重新鉴权。
+  - state?rid=
+  - 版本门控
+tags:
+  - tbd
+trigger: 改状态端点 / 换密钥 / 重新鉴权。
+diagnose: "版本一致时**只回 `status`**(不回 groups), 前端靠 `updated` 决定是否整表替换;\n  `status` 是**故意恒回传**的标量。"
+fix: 换密钥 / 重新鉴权时须把 `lastRid` 置 **null**, 否则列表残留。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 搜索 / 视图脏标记 / 设置页配置
+
+
+  摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠"凭证串非空"、配置写盘按 BaseLoader 语义。'
+status: open

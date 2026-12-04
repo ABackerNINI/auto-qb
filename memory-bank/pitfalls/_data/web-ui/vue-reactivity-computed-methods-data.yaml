@@ -1,0 +1,22 @@
+id: vue-reactivity-computed-methods-data
+class: web-ui
+title: computed / methods / data 三者不能同名 (共命名空间)
+triggers:
+  - 起新名时没查重。
+  - methods
+  - 三者不能同名
+tags:
+  - tbd
+trigger: 起新名时没查重。
+diagnose: 同名后调用方拿到的是**属性**, 抛错形态同上(整块不渲染)。
+fix: 起名后在三处都 grep 一遍。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Vue 语义与 SVG
+
+
+  摘要: Vue Options API 的四类静默白屏(computed 当函数 / 带参 computed / 三者同名 / methods 里裸调用跨模块 methods)与 SVG 属性大小写 —— 都**没有运行时提示**。'
+status: open

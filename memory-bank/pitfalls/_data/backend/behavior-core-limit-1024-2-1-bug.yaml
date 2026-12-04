@@ -1,0 +1,30 @@
+id: behavior-core-limit-1024-2-1-bug
+class: backend
+title: 奇数限速保护 ((limit/1024)%2==1 跳过) 是特性不是 bug
+triggers:
+  - 改规则
+  - 改主循环
+  - 改归组
+  - 改缺文件扫描
+  - 改限速
+  - 改状态持久化
+  - 改 web 服务生命周期
+  - 看到限速没被覆盖 / 写限速断言。
+tags:
+  - config
+trigger: 看到限速没被覆盖 / 写限速断言。
+diagnose: 奇数 KiB 被视为**用户手动设置** ⇒ 跳过。
+fix: 断言写"奇数不覆盖"; 测试数据用奇数(见 [high-risk-ops.md](high-risk-ops.md) 限速那条)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

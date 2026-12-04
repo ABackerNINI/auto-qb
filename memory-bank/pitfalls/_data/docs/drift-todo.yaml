@@ -1,0 +1,25 @@
+id: drift-todo
+class: docs
+title: 已落地的历史项 + 仍敞着的 TODO
+triggers:
+  - 想确认某条历史设计是否已实现 / 找 TODO。
+  - 已落地的历史项
+  - 仍敞着的
+tags:
+  - config
+trigger: 想确认某条历史设计是否已实现 / 找 TODO。
+diagnose: 见下两串。
+fix: "- **不必再查**: 单实例锁与 fail-fast 全量配置校验(2026-09-05)、三个种子事件触发时机(2026-09-12)、\n    HR 判定单点化与 tags/category/trackers 的 `:ignore_case`(2026-09-12)、集数标签模板(2026-09-05)。\n  - **仍留的 TODO**: `config/loaders.py` 的 `# TODO: optimize`; `CheckAction.execute` 闸门 0 上方\n    \"未完成且暂停的种子 recheck 后仍未完成会再次校验\"(有 3 次/日冷却兜底, 未彻底处理)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 文档与代码的一致性
+
+
+  摘要: 文档与代码冲突时的裁决顺序、`🚧` 标注到底是什么意思、示例配置文件自己也会漂移, 以及哪些历史记录不必再查。
+
+
+  Refs: memory-bank/tasks/26-10-06-1917-docs-ui-smoke-comment-residue.md, memory-bank/tasks/26-11-12-0147-backend-stale-ref-utf8-pin.md'
+status: open

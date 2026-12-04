@@ -1,0 +1,25 @@
+id: tests-real-qb-api-traps-preferences-free-space-on-disk-sync-maindata
+class: testing
+title: preferences 无 free_space_on_disk 键,盘空间走 /sync/maindata
+triggers:
+  - 从 `/app/preferences` 的返回里读 `free_space_on_disk`(qB 5.2.3 测试实例
+  - S4 实测)。
+  - preferences
+tags:
+  - pytest
+trigger: 从 `/app/preferences` 的返回里读 `free_space_on_disk`(qB 5.2.3 测试实例,S4 实测)。
+diagnose: 返回 JSON 里**没有这个键**(不是值为 0)—— preferences 不携带盘空间。
+fix: 盘空间走 `/sync/maindata` 的 `server_state`。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # tests/real 手工压测的 qB WebAPI 陷阱集
+
+
+  摘要: 手工压测/relocate 取证直接打 qB WebAPI 时的十类坑 —— 短 hash 静默 200、renameFolder 账面级假成功(ENOENT 也算成功且零日志)、addTrackers 参数是单数 hash、FakeTracker 的 peer 表是构造时静态注入、lib/bencode.decode 返回 (值, pos) 元组、preferences 无 free_space_on_disk 键、/torrents/main 不存在、content_path 报文件路径非内容根、real.seed 子命令已被 task 内置、.torrent 默认落 .work/seeds/
+
+
+  Refs: memory-bank/issues/26-11-05-0420-bug-relocate-zero-move.html'
+status: open

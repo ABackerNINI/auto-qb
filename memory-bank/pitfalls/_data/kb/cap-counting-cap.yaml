@@ -1,0 +1,31 @@
+id: cap-counting-cap
+class: kb
+title: '生成式索引撞 cap: 先查渲染口径, 别急着搬条目'
+triggers:
+  - '`tasks/_index.md`(或任何生成式索引)超 cap'
+  - 直觉反应是"把老条目外迁"。
+  - 生成式索引撞
+tags:
+  - tbd
+trigger: '`tasks/_index.md`(或任何生成式索引)超 cap, 直觉反应是"把老条目外迁"。'
+diagnose: "先算**每个条目占多少字符**。2026-09-23 实测 `tasks/_index.md` 12,299 字符 = header 626 +\n  33 条 ×**平均 350 字符/行** —— 因为索引把 `**Summary:**` **全文**打进了一行。此时索引大小由\n  「摘要写得多长」决定, 而不是由「有几个档案」决定; 靠外迁条目化解的话:\n  ①可动的只有已完成档案(16 个 In Progress 是活的) ②其中 15 个有外部引用, 搬走会让\n  `check_doc_links.py` 变红(除非连带改写引用) ③全搬也只够一次, 下次立刻再触顶 —— **病根没动**。"
+fix: "改**渲染口径**(摘要截断成一行, 如 `gen_tasks_index.SUMMARY_MAX = 80`), 索引随即\n  12,299 → 5,710, 同样 cap 能容纳 ~90 个档案, 且**零链接破坏、零信息丢失**(全文在档案里)。\n  外迁条目只当**后备**(真到几百个档案、条目数本身撑爆 cap 时才用, 且要挑无外部引用的老档案)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # cap 字符数口径 / 流水轮转 / 索引膨胀源
+
+
+
+  > **cap 现行数值单点** = `.agents/skills/memory-bank/scripts/_common.py` 的 `CAP_POLICY`(当前 `pitfall` / `index-auto` / `log` 均 8,000; 改 cap 只改这一处)。
+
+  > 本文出现的旧数值仅作历史现场, **别拿它们当现行依据**做落点决策。
+
+
+  摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。
+
+
+  第二实例与先行指标: 见 [attachments/cap-counting-history.md](attachments/cap-counting-history.md)。'
+status: open

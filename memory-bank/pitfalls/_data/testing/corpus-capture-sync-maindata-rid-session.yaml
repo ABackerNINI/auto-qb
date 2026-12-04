@@ -1,0 +1,22 @@
+id: corpus-capture-sync-maindata-rid-session
+class: testing
+title: sync/maindata 的 rid 序列是"每 session 一份", 不是全局
+triggers:
+  - 想同时录制 + 周期全量校验。
+  - maindata
+  - 序列是"每
+tags:
+  - pytest
+trigger: 想同时录制 + 周期全量校验。
+diagnose: "真机 3 轮验证 —— 另一 session 打 `rid=0` **不会**把正在增量消费的 session 打回全量\n  (它的 rid 继续单调、响应仍无 `full_update`)。\n  **同一个 session 内**用一个\"过时的 rid\"才会退化成全量。"
+fix: 录制 + 周期全量校验可以用**两个独立 session 并存**, 不必担心互相干扰。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 真机语料抓取 / 脱敏
+
+
+  摘要: `tools/sim/qb_capture.py` 实施时实测的一批坑 —— 代理、rid 序列、秒分辨率时钟、伪名化撞车、判据空壳。'
+status: open

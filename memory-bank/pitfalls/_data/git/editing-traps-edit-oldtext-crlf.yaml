@@ -1,0 +1,22 @@
+id: editing-traps-edit-oldtext-crlf
+class: git
+title: edit 工具的 oldText 在 CRLF 文件上匹配失败, 且报错与落盘可能不一致
+triggers:
+  - 对 git checkout 出来的 CRLF 文件(memory-bank 大部分 md/html)用 edit 工具
+  - oldText 含换行(默认 LF)。
+  - edit
+tags:
+  - windows
+trigger: 对 git checkout 出来的 CRLF 文件(memory-bank 大部分 md/html)用 edit 工具, oldText 含换行(默认 LF)。
+diagnose: "返回 `Could not find the exact text ... (must match exactly)`; 更阴的是**报错后落盘内容与 newText 不完全一致**\n  (2026-09-22 实测 baseline-history.md: 多段追加后连报两次匹配失败, 最终文件内容与两次提供文本都对不上)。"
+fix: "对 CRLF 文件**优先用单行锚**(避开跨行匹配); 改完**必须 grep 复核实际落盘内容**, 别信返回消息;\n  多段插入可走 PowerShell `Add-Content`/按字节读写(见上文条目)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 编辑与工具陷阱 (git / 文本)
+
+
+  摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。'
+status: open

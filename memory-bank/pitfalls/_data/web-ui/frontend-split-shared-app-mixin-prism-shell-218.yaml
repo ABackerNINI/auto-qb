@@ -1,0 +1,25 @@
+id: frontend-split-shared-app-mixin-prism-shell-218
+class: web-ui
+title: 新增 shared/ 片段文件的接线清单(三份清单 + app.mixin + prism 的 shell 218 行硬顶)
+triggers:
+  - 往 `shared/` 下**新增一个 `.js` 片段文件**(不是改现有文件)
+  - 或新增一个 `shared/tpl/*.html` **模板分片**。
+  - 新增
+tags:
+  - linux
+trigger: 往 `shared/` 下**新增一个 `.js` 片段文件**(不是改现有文件), 或新增一个 `shared/tpl/*.html` **模板分片**。
+diagnose: 漏一处都**静默或半静默** —— ①`.js` 漏进 `tpl-manifest.scripts` / `.html` 漏进 `parts` → 文件根本不加载, 页面不报错、那块功能整块不存在(盘上有、清单没挂的 `tpl/*.html` 还会被 `test_frontend_template_split_wiring` 的**孤儿分片**项单独判红); ②三份 shell 的清单必须**逐项一致**(清单等价断言比对的是**解析后的 manifest**, 不是 shell 文本); ③`.js` 里写了 `^window.X = {` 却没接 `app.mixin` → `_scan_mixin_wiring` 判「定义了 window.X 但 app.js 没有 app.mixin」(**模板分片无此步** —— 它只贡献 markup)。
+fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 拆分与统一后的前端守阵口径
+
+
+  摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
+
+
+  Refs: memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

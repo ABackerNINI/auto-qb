@@ -1,0 +1,22 @@
+id: contract-api-a95745f58a
+class: web-ui
+title: '"某列 / 某值恒为占位符"且同一取数点被多处复用 ⇒ 先核字段名'
+triggers:
+  - 某列恒显示 `—`
+  - 且它兼任染色分母。
+  - '"某列'
+tags:
+  - tbd
+trigger: 某列恒显示 `—`, 且它兼任染色分母。
+diagnose: "实测过一次\"恒 undefined ⇒ 显示恒为 — 且兼任染色分母 ⇒ **色阶从未生效**\";\n  全局限速的正确字段是 `server_state` 的 `dl_rate_limit` / `up_rate_limit`\n  (`dl_limit` / `up_limit` 是**单种子级**字段)。\n  **全仓 grep 该键名命中 0 处 = 后端根本没这个键。**"
+fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 前后端数据契约
+
+
+  摘要: 前端不只是后端的镜像 —— 判"字段不一致"前必须沿派生链追到消费点; 跨视图裁剪与真值时序是两条反复出事的线。'
+status: open

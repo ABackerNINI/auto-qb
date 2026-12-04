@@ -1,0 +1,25 @@
+id: behavior-core-missing-mixed
+class: backend
+title: MISSING 组豁免 mixed 冲突是有意设计
+triggers:
+  - 改组冲突检测 / 缺文件标记。
+  - MISSING
+  - 组豁免
+tags:
+  - config
+trigger: 改组冲突检测 / 缺文件标记。
+diagnose: "缺文件组被标记后用户重新下载是**合法补救**, 不该被\"已完成与下载中并存\"拦停(**multi-dl 不豁免**)。\n  重校验发现文件缺失(`stalledUP→missingFiles`)也是缺文件扫描触发路径。"
+fix: 保留豁免; 注意 **MISSING 标签无自动清除逻辑, 补齐后需手动摘**。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

@@ -1,0 +1,39 @@
+id: fake-seed-injection-qb-1s
+class: testing
+title: qB 默认入库逐种子校验吞吐 ~1s/种
+triggers:
+  - 批量注入
+  - 假种子
+  - 测量库形
+  - skip_checking
+  - missingFiles
+  - 永不归组
+  - 首同步风暴
+  - 归组
+  - tracker 匹配
+  - 注入配方
+  - inject.py
+  - 压测库
+  - 真机轨
+  - stalledUP
+  - 批量 add 种子后等「全部做种态」—— qB 默认对每个新种子排队做完整性校验
+  - ~1s/种(checking_memory_use 调 1024 无效)
+  - 3000 种 ≈45 分钟。
+tags:
+  - pytest
+trigger: 批量 add 种子后等「全部做种态」—— qB 默认对每个新种子排队做完整性校验, ~1s/种(checking_memory_use 调 1024 无效), 3000 种 ≈45 分钟。
+diagnose: 入库进度按校验队列爬, 种子长时间停在 checking。
+fix: 注入一律走 qB 原生 `skip_checking`(信任「文件已就位」), 前提是注入脚本先写好 payload 数据文件再入库; 实测 3000 种入库 40s(@5000 34s)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 批量注入假种子的三个坑(skip_checking / 配方漂移 / 首同步风暴丢归组)
+
+
+  摘要: 大批量注入 qB 假种子(压测/测量库形)三坑合档 —— ①qB 默认入库逐种子校验 ~1s/种, 3000 种 = 45 分钟, 必须 skip_checking; ②手搓注入变体「配方漂移」三处全坏(漏 payload 数据文件 = 全组 missingFiles + 漏 announce = 永不归组 + leech 等不到 seeder)而脚本不报错(rc 只看成员数); ③首同步风暴丢归组的根因是「成员缺 announce 永不自愈」, 风暴只是放大器 —— 全员自带 announce 后风暴不丢归组。
+
+
+  Refs: memory-bank/tasks/26-11-11-0722-webui-group-hash-ref.md (R1 节, 2026-11-11)'
+status: open

@@ -1,0 +1,25 @@
+id: overlays-tracker-api
+class: web-ui
+title: 强制汇报的"成功"回执是 tracker 确认而非 API 返回
+triggers:
+  - 改 reannounce 的回执判定 / 写它的测试。
+  - 强制汇报的"成功"回执是
+  - tracker
+tags:
+  - tbd
+trigger: 改 reannounce 的回执判定 / 写它的测试。
+diagnose: "判据 = `status==3`(updating) / `next_announce` 比 baseline 提前 >60 / status 非 2 变 2,\n  `REANNOUNCE_CONFIRM_TIMEOUT=30s` 超时判失败。\n  前提是**替身 trackers 带 `status` / `next_announce`** —— FakeClient 默认只返回 url ⇒ **永远无结论**。"
+fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浮层与交互
+
+
+  摘要: 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。
+
+
+  Refs: memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md, memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html, memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/reports/26-10-31-0104-report-webui-speed-esc-vimium.html'
+status: open

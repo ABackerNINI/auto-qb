@@ -1,0 +1,25 @@
+id: behavior-core-tracker-hostname
+class: backend
+title: tracker 匹配是"第一个命中"且统一为 hostname 精确匹配
+triggers:
+  - 改站点匹配 / 导出模板。
+  - tracker
+  - 匹配是"第一个命中"且统一为
+tags:
+  - config
+trigger: 改站点匹配 / 导出模板。
+diagnose: "命中多个配置**打 ERROR 后仍用第一个**(不跳过种子); 导出模板 `find_missing_domains`\n  仍用**包含匹配**(有意宽松)。"
+fix: 两处口径**故意不同**, 别"统一"掉。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

@@ -1,0 +1,29 @@
+id: index-volume-routing-closed-keep
+class: kb
+title: 完结档的 CLOSED_KEEP 是上限, 主索引可能不含老记录
+triggers:
+  - 在 `tasks/`
+  - '`plans/`'
+  - '`reports/`'
+  - '`issues/` 找一条已完结(Done/Dropped)的记录'
+  - 或按主索引核「全量」。
+tags:
+  - tbd
+trigger: 在 `tasks/`、`plans/`、`reports/`、`issues/` 找一条已完结(Done/Dropped)的记录; 或按主索引核「全量」。
+diagnose: 主索引说明写明 `CLOSED_KEEP` 只是**最近若干条**的展示上限(受 8,000 字符预算挤压), 老档案原地仍在目录里, 只是不出现在索引 —— 主索引缺条目不代表档案不存在。
+fix: ①先看 `_index.md` 的已完结段; ②不在索引时查各目录 `attachments/_archive.md`(全量清单, 不计 cap); ③仍无则按日期前缀直接 `ls` 对应目录/文件; ④统计「全量 N 条」以目录实文件为准, 不以主索引条数为准。
+guard: '`commands run kb.check`(索引与档案一致性) + 目录实文件计数。'
+recurrence_log: []
+notes: '[文件头]
+
+  # 分卷索引多一跳: 主索引只给卷号, 定位表在卷页
+
+
+  摘要: `pitfalls/{backend,testing,web-ui}` 主索引是分卷路由(只有卷号/主题范围/条数), 定位表在 `_index-<n>.md`; 主索引查不到不等于没有这个坑。
+
+
+  复发: 0
+
+
+  Refs: `memory-bank/pitfalls/backend/_index.md` · `memory-bank/pitfalls/testing/_index.md` · `memory-bank/pitfalls/web-ui/_index.md` · `memory-bank/tasks/_index.md` · `memory-bank/tasks/attachments/_archive.md`'
+status: open

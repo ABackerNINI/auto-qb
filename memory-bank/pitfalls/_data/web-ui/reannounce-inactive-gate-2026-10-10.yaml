@@ -1,0 +1,30 @@
+id: reannounce-inactive-gate-2026-10-10
+class: web-ui
+title: 闸门(允不允许) ≠ 投递集合(发给谁) —— 多目标门控的混选缺口(2026-10-10)
+triggers:
+  - 给一个**作用于多目标**的动作加可用性门控(置灰 / 拒绝)
+  - 判据是"任一目标满足条件即可用"这种 **OR 语义**(qB `oneCanForceReannounce` 就是)。
+  - 闸门
+tags:
+  - tbd
+trigger: 给一个**作用于多目标**的动作加可用性门控(置灰 / 拒绝), 判据是"任一目标满足条件即可用"这种 **OR 语义**(qB `oneCanForceReannounce` 就是)。
+diagnose: 'OR 语义下混选(1 个可汇报 + N 个不可汇报)是**放行**的。这时如果实现把"放行"当成"集合里每个目标都该收到指令", 就对不可汇报的目标也投了指令。**在 qB 上无害**(引擎 `force_tracker_request` 对暂停种子直接空转, 且 qB 的 GUI 没有 per-target 回执, 空转就空转); **在有确认层的实现上有害** —— 那些目标被登记进 tracker 确认跟踪, 引擎空转 ⇒ tracker 永不前跳 ⇒ 一直 pending 到 item deadline(本项目上限 600s), 落「未确认」; 前端三桶聚合把一次干净的成功渲染成 `强制汇报: 成功 1, 失败 0, 未确认 3`。**误报比漏报更费解**: 用户看到的是"部分失败", 而真实情况是全成功。'
+fix: '闸门与投递**分成两层**, 前者判"允不允许"(保持与 qB 同口径的集合级全有全无), 后者判"发给谁"(收敛为可执行子集)。识别信号的形状是: 判据里出现 `some(...)`/`any(...)` 就说明它是 OR 语义 —— **OR 语义 ⇔ 放行后必然需要一次集合收敛**, 否则集合里必然混着不满足条件的目标。收敛的解析面**必须与闸门同源**, 否则会出现"判过的集合 ≠ 发的集合"这种更难查的分叉; 解析不出的目标按**原样投递**处理(不静默丢), 由后端给显式回执。回执要把跳过数报出来(且**在等待态就报** —— 跳过数是投递前已知的, 拖到终态回执等于让用户盯 40s 才知道"选了 2 个为什么只汇报了 1 个")。'
+guard: '①静态守阵钉"计划单点存在 + 动作层真的用计划 + 跳过文案 + 空投递收口" + **前后端判据表逐项同表**(两侧各写一份是刻意的: 前端要能在无后端往返时判置灰; 漂移必须立刻报红); ②e2e 断言按**目标 hash** 落(活跃的在集合里 / 非活跃的不在), **不要数请求条数** —— 选中行可能同属一组而被展开为整组成员, 条数随分组形态变, 只有 hash 级断言在任何分组下都成立(本项目桩是 300 种子 / 150 组, 两行必同组)。'
+recurrence_log: []
+notes: '[文件头]
+
+  # 非活跃种子禁强制汇报(qB 口径)
+
+
+  > 更新: 2026-10-29 —— moving 进同张表并升第 7 档 kind(处境: [26-10-29-0308-plan-webui-torrent-moving-state-kind.html](../../plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html))
+
+
+  摘要: 「非活跃种子不允许强制汇报」这条 qB 对齐规则, 三处最容易做错 —— ①**判定读 `kind` 而不读 qB 原始 `state`**: `kind` 现 7 档(error/checking/paused/downloading/seeding/**moving**/other; moving 于 2026-10-29 补), 而 qbittorrent-api 把 `queuedDL`/`queuedUP` 归进 is_downloading/is_uploading ⇒ 其 kind 落成 downloading/seeding, 单看 kind 会把**排队**种子当活跃放行(而 qB 自己正是拿 `isQueued` 置灰的); **同一个坑的反向版本**: 补了 moving 档之后它虽然"看 kind 判得出来", 但后端 `state_enum` 的谓词**依然不包含它**, 所以后端那张表照样得按 `state` 串写 —— 前后端判据必须同表, 只改一边必立刻报红; ②**只接一个入口**: 强制汇报有四条入口(右键菜单四支 / 键盘 Shift+A / 详情面板 tracker 重报钮 / 程序化 `torrentCmd`), 只改右键 = 键盘与详情面板绕得过去, "不允许"就不成立; ③**置灰样式压不住 base**: 菜单项图标另有 `.ico-sync`(0,2,0), 变体动作钮 hover 是 (0,3,0), 05 失败区更有 (0,4,0) —— 不显式抬特异性就会出现"文字灰、图标仍蓝"或"置灰了还能 hover 亮起"的半灰态。
+
+
+  另两条附带的坑: ①后端做同一道收敛时**不能拿 `state_enum` 的谓词当判据** —— 实测 `queuedDL`/`queuedUP` 命中 `is_downloading`/`is_uploading`(只有 `paused*`/`stopped*` 是 `is_stopped`, `error`/`missingFiles` 是 `is_errored`), 用谓词会把**排队**当活跃放过去; 后端只有 `rec.state` 原文与前端表同源才判得对。②收敛后注册层里原有的"停止种子立即 warn"分支从常规路径**降级为竞态兜底**(过滤判活跃 → 执行前转停止), 别当死代码删掉 —— 删了等于把竞态推回"白等 600s 后报未确认"。
+
+
+  Refs: memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md, memory-bank/plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html'
+status: open

@@ -1,0 +1,30 @@
+id: refs-rename-a4aefa89c0
+class: kb
+title: 改文件名 / 移动文档后必须查全仓引用 (三步缺一不可)
+triggers:
+  - 改名
+  - 移动文档
+  - 重命名
+  - 生成索引
+  - 写链接
+  - 新写切片
+  - 新写基线切片
+  - 相对深度
+  - relative_to
+  - relpath
+  - 认领链
+  - doc-refs
+  - Refs
+  - 单向链
+  - 双向闭环
+  - 重命名 / 移动任何被文档引用的文件。
+tags:
+  - tbd
+trigger: 重命名 / 移动任何被文档引用的文件。
+diagnose: "**坏链不会让任何测试失败** —— 只能靠人工扫。引用面可能很大(实测 `testing.md` 132 处 /\n  `pitfalls.md` 113 处), 且含 `.html` / `.md` / `.py` / `.yml`, **HTML 的 `href=` 与正文里的裸路径也算**。"
+fix: "①改之前全仓 grep 旧文件名统计引用数 ②用 **Python 显式 UTF-8** 批量替换\n  ③替换后再 grep 确认为 0。\n  （相对链接存在性扫描守卫已建: `tests/unit/test_memory_bank_docs.py::test_doc_links_are_not_broken`,\n  2026-09-29 实战拦截过一次 —— 守卫兜底不豁免本条三步, 写对路径仍是人的责任。）\n  **新写的链接同样适用**: 相对路径按**写入文件所在目录**算深度(如 `testing/baselines/` 下指\n  `tasks/` 要 `../../tasks/`, 不是 `../tasks/`), 写完**先跑一次该守卫**(`commands run test.one -- tests/unit/test_memory_bank_docs.py::test_doc_links_are_not_broken`)\n  再收尾, 别等全量闸门才红。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 改名 / 移动 / 生成链接\n\n摘要: 改文件名或移动文档后必须全仓查引用(坏链不会让任何测试失败); 生成型脚本写路径有两个必踩的坑; 认领链 `doc-refs` 是仓库根相对口径, 且双向是**对等义务**(报告/计划不进 doc-refs, 但基线切片/坑档/档案会被扫); 认领方件必须先落盘再回填 doc-refs, 新切片与新 `**Refs:**` 要同一笔写, 悬空/单向窗口都会被全量闸门扫红。\n\n复发: 1 —— 2026-09-29 (auto-qb-clone1): M2 收尾把档案两条进度日志**外迁**进 `tasks/attachments/`\n  时, 段内 `../testing/…`/`../plans/…` 链接深度差一层全变坏链; 手写的指针行还猜错了计划文件名\n  (`plan-hr-v3-rebuild` ≠ 实际 `plan-hr-verify-rebuild`)。守卫 `test_doc_links_are_not_broken` 拦下,\n  改 `../../` 与真实文件名后转绿。**为什么没命中**: 把「外迁搬段落」当成「追加」, 没路由到本条\n  (「移动文档」触发词) —— 段落搬家 = 引用面搬家, 搬完必须按本条三步扫链接; 文件名一律 `ls` 核对,\n  不凭印象拼。"
+status: open

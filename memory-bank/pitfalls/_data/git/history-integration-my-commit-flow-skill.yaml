@@ -1,0 +1,22 @@
+id: history-integration-my-commit-flow-skill
+class: git
+title: '通用教训: 与 my-commit-flow skill 的建议冲突时, 以本机事实为准'
+triggers:
+  - 照跨项目通用文档(skill / 外部教程)的建议跑本机 git 操作。
+  - 通用教训
+  - my
+tags:
+  - git
+trigger: 照跨项目通用文档(skill / 外部教程)的建议跑本机 git 操作。
+diagnose: "skill 是**跨项目通用资产**, conventions 规定不得往里写本仓库事实 ⇒ 本机特殊性与 skill 建议的\n  冲突**永远不会在 skill 里被提示**(禁令年代的第三次事故就是照 skill 踩的); 本机特殊性以 `AGENTS.md`\n  与本目录坑档为准。"
+fix: "同步 / 历史整合一律走脚本化路径(`commands run my-commit-flow.sync`, 见「同步路径 (v3)」),\n  别照通用文档手工拼流程。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Git 历史整合 (merge / rebase / 重放)
+
+
+  摘要: 历史整合(merge/rebase/stash)曾因删除拦截层批量删 `.git/objects` 而被禁 —— 该问题 2026-09-25 已修复, **禁令解除**; 本文件保留作事故档案与恢复手册, 高风险历史整合前仍建议 `cp -a .git <备份>`。**同步一律 `commands run my-commit-flow.sync`(自动快进 / 分叉自动 rebase 保线性), 本文的手工同步配方已退役删除。**'
+status: open

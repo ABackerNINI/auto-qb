@@ -1,0 +1,25 @@
+id: qb-api-apply-delta-bool
+class: backend
+title: apply_delta 返回变化字段集而非 bool
+triggers:
+  - 改 `apply_delta` 返回值 / 下游消费。
+  - delta
+  - 返回变化字段集而非
+tags:
+  - config
+trigger: 改 `apply_delta` 返回值 / 下游消费。
+diagnose: "下游据此把 O(N) 扫描降为 O(变化数)。变化集对视图字段按 `_VIEW_QUANTUM` 量化后比较 ⇒\n  `seeding_time` 秒级递增**不进**变化集(但仍写入 slot)。"
+fix: 别把它改成 bool; 加视图字段时同步考虑量化。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # qB API 与数据层
+
+
+  摘要: qB 版本差异、`sync/maindata` 增量语义、`torrents/add` 的响应形态与选项缺省语义、`TorrentRecord` 的唯一所有权 —— 改数据层前必读。
+
+
+  Refs: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md,memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

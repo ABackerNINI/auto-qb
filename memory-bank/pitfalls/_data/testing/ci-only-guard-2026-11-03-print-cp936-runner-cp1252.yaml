@@ -1,0 +1,21 @@
+id: ci-only-guard-2026-11-03-print-cp936-runner-cp1252
+class: testing
+title: '2026-11-03 实证: 测试自起子进程 print 中文 —— 本机 cp936 绿, 英文 runner cp1252 红'
+triggers:
+  - 实证
+  - 测试自起子进程
+  - print
+tags:
+  - windows
+trigger: "用例用 `subprocess.run([sys.executable, \"-c\", code], capture_output=True, text=True)` 起子进程,\n  子进程脚本里 `print('BUSY', e)` 打印含中文的异常消息; 开发机 (中文 Windows, cp936) 绿, GitHub\n  `windows-latest` (英文 Windows, cp1252) 红, 失败行是 `assert proc.returncode == 0`。"
+diagnose: "失败 stderr 里被测行为**已经正确发生** (单实例锁抛出 `SingleInstanceLockError`), 挂在\n  `print` 的编码上 —— 子进程 stdout 是管道时 Python 按 locale 码页编码, 本机 cp936 能编码中文所以绿,\n  cp1252 编不了 ⇒ `UnicodeEncodeError: 'charmap' codec can't encode characters` ⇒ 子进程退出码 1。\n  红的是**宿主码页依赖**, 不是被测语义; **别**把 `returncode == 0` 放宽成 `!= 0` 或吞掉错误来\"修\"。"
+fix: "子进程显式 UTF-8 stdio —— `env={**os.environ, \"PYTHONIOENCODING\": \"utf-8\"}`; 捕获端同编码\n  `encoding=\"utf-8\"` 替代 `text=True`(让 locale 猜)。`PYTHONIOENCODING` 只影响 stdio, 不会像\n  `PYTHONUTF8=1` 那样改子进程 `open()` 的默认编码; 与 [../ops/console-encoding.md] 的\"子进程收输出\n  显式编码\"同口径, 方向是**测试自产输出**。断言顺序把「被拒信号」(BUSY + 持有者 PID) 放到退出码之前:\n  只看退出码分不清「编码/导入崩溃」与「锁正常拒绝」。"
+guard: "`tools/global-traffic-monitor/tests/test_storage.py::test_single_instance_lock_blocks_second_process`\n  及同文件另一条子进程用例 (子脚本异常文案也含中文); 本机复现 = 父进程注入 `PYTHONIOENCODING=cp1252`\n  再跑用例 —— 实测改前红 (退出码 1 + `charmap` 报错), 改后绿。"
+recurrence_log: []
+notes: '[文件头]
+
+  # CI 另一侧才现形的守阵: 写死平台前缀长度 / 活性阈值绑机器速度
+
+
+  摘要: 多类守阵/用例**只在与开发机不同的那一侧 CI job 上现形**, 本机单平台绿不构成"守阵成立"的证据 —— ①跨平台断言把**前缀切片长度写死**(`args[:2]`), nt 侧凑巧成立而 POSIX 侧恒红; ②并发守阵的**活性阈值绑机器速度**("写者写满 300 次…读者必读 >50 次"), 写耗时跨平台差一个量级 ⇒ 快机器上读者根本没读几轮就撞活性断言; ③断言引用**仅一侧存在的模块常量**(POSIX 无 `subprocess.CREATE_NO_WINDOW`); ④测试自起子进程 `print` 中文, **中文 Windows 本机 cp936 绿 / 英文 runner cp1252 红**(`UnicodeEncodeError` 把子进程退出码变成 1); ⑤收 node 探针输出时 `text=True` 让 cp1252 猜 UTF-8 字节(`UnicodeDecodeError` 打死 `_readerthread`, 见 [../ops/console-encoding.md])。五条都不是被测行为破了, 是**守阵/用例自身的平台/速度/码页依赖**。2026-10-22 gtm 子项目 (`tools/global-traffic-monitor`) 双平台 job 实证。'
+status: open

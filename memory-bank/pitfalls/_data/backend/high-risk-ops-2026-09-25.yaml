@@ -1,0 +1,27 @@
+id: high-risk-ops-2026-09-25
+class: backend
+title: 「只读口径」是开关, 新加的写盘分支必须逐条带上它(2026-09-25 实测)
+triggers:
+  - 给某个流程加**新的写盘点**(计数器 / 熔断 / 失败重试记账 / 缓存)
+  - "而该流程同时支持\n  只读口径(`--dry-run` / `hr.once` 走查 / 只读实例)。"
+  - 只读口径
+tags:
+  - git
+trigger: "给某个流程加**新的写盘点**(计数器 / 熔断 / 失败重试记账 / 缓存), 而该流程同时支持\n  只读口径(`--dry-run` / `hr.once` 走查 / 只读实例)。"
+diagnose: "只读承诺(「不写文件」)是**按分支**生效的, 不是按函数 —— 成功分支写了 `if self.persist:`,\n  失败分支忘了 ⇒ 平时看不出, 一旦取数失败, **只读走查就把熔断写进了正式实例共用的站点文件**,\n  等于口令偷改了别人的取数节奏。人工评审很难发现(两条分支长得不像)。"
+fix: "①把口径判断**收在一处**(如统一的 `_commit(session)` 小函数), 或至少在**每个** `session.commit`\n  **调用点**旁边写一句为什么这里也要判; ②守阵要**双向**钉住: 只读口径下失败也不落盘\n  (`test_read_only_run_does_not_persist_failure_counter`)+ 正式口径下失败必须落盘\n  (`test_consecutive_failures_fuse_site` 的 `persisted is True`)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

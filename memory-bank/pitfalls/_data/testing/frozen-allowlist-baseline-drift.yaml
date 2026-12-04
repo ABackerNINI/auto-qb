@@ -1,0 +1,35 @@
+id: frozen-allowlist-baseline-drift
+class: testing
+title: '冻结清单类守阵基线漂移: 清单生成后入库的新增符号让无关提交闸门红'
+triggers:
+  - 冻结清单
+  - ASCII 守阵
+  - 图形符号
+  - test_ascii_symbol_guard
+  - 预存判红
+  - 提交闸门
+  - 基线漂移
+  - 带病上岗
+  - 冻结清单生成后
+  - 更早分支的提交(a35463d4)在 `tests/unit/test_webui_static_r4_addtorrent.py` 注释引入带圈数字(circled 类)未登记
+  - 之后本分支 T1 提交闸门 test_ascii_symbol_guard 红
+  - 且与改动面无关 —— 干净基线(1c564e34)同样复现
+  - 是预存红不是本批引入。
+tags:
+  - pytest
+trigger: 冻结清单生成后, 更早分支的提交(a35463d4)在 `tests/unit/test_webui_static_r4_addtorrent.py` 注释引入带圈数字(circled 类)未登记; 之后本分支 T1 提交闸门 test_ascii_symbol_guard 红, 且与改动面无关 —— 干净基线(1c564e34)同样复现, 是预存红不是本批引入。
+diagnose: 守阵报红的 (文件, 字符类) 命中处不在本批改动文件里; 切到干净基线复跑守阵仍红 ⇒ 清单漂移而非本批新增。
+fix: '不自己拍板 —— 改别人已入库的注释属跨计划范围, 须用户拍板(本轮拍板: 该注释改 ASCII 写法「(5)」, 冻结清单不动); 修完守阵恢复绿。预防: 冻结清单类守阵的生成器应在闸门同一提交批重跑, 或提交闸门前先对干净基线自查一遍守阵, 别等闸门红才发现预存漂移。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 冻结清单类守阵基线漂移: 清单生成后入库的新增符号让无关提交闸门红
+
+
+  摘要: 「带病上岗」冻结清单守阵(ASCII 图形符号闸门)假设树 == 清单基线, 只拦新增; 清单生成与闸门执行之间存在提交窗, 期间其它提交引入的新符号未登记, 会让与本批无关的提交闸门预存判红(干净基线同样复现)。
+
+
+  Refs: memory-bank/tasks/26-11-09-0552-rule-checking-issue-fixes.md'
+status: open

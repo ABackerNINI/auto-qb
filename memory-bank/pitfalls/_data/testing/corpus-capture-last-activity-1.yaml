@@ -1,0 +1,22 @@
+id: corpus-capture-last-activity-1
+class: testing
+title: last_activity 是 1 秒分辨率的时钟, 会让"逐字段全等"的闭合判据永远假红
+triggers:
+  - 写闭合 / 对齐判据。
+  - last
+  - activity
+tags:
+  - pytest
+trigger: 写闭合 / 对齐判据。
+diagnose: "真机 87 个种子里有 **48 个**会在任意 1 秒边界上 `+1`,\n  而\"最后一条增量 → 抓全量\"的窗口必然跨过某个秒边界。\n  ⇒ 写成\"全字段严格相等\"的判据不是更严格, 而是**丧失信号**(恒红 ⇒ 没人看)。"
+fix: "必须把**结构字段**(state / name / save_path / category / tags / size / added_on …)\n  与**采样量**(速度 / 计数 / 时间戳 / 会话累计)**分开**: 前者判 PASS/FAIL, 后者只统计上报。\n  同理: **抓全量前必须先补一次增量把流\"追平到现在\"**, 否则窗口是 `interval_ms` 而不是毫秒。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 真机语料抓取 / 脱敏
+
+
+  摘要: `tools/sim/qb_capture.py` 实施时实测的一批坑 —— 代理、rid 序列、秒分辨率时钟、伪名化撞车、判据空壳。'
+status: open

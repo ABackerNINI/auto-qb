@@ -1,0 +1,22 @@
+id: vue-reactivity-computed-2
+class: web-ui
+title: 带参数的 computed 是另一条更隐蔽的雷
+triggers:
+  - '在 `computed: {` 块里写 `memberWin(list) {…}`(2026-09-21'
+  - issue 26-09-21-0247)。
+  - 带参数的
+tags:
+  - tbd
+trigger: '在 `computed: {` 块里写 `memberWin(list) {…}`(2026-09-21, issue 26-09-21-0247)。'
+diagnose: "Vue 仍把它当 **getter** 注册 ⇒ 模板里 `memberPadTop(g.members)` 触发 `this.memberWin` 被当作属性访问 ——\n  框架**不会**把 `g.members` 传给 getter(只对 methods 传)⇒ getter 用未定义参数跑完返回一个对象\n  `{padTop:0,…}`, 然后 `(list)` 把它当函数调 → `this.memberWin is not a function` ⇒\n  **整表白屏**(chips / 状态条 / 表头 / 行 全部消失)。\n  坑在编译期不报、lint 阶段单控过、`pytest --passes` 也过 —— **只有能加载页面的脚本里才能复现**。"
+fix: "**带参的\"计算\"必须一律放 methods**(放 methods Vue 会把模板里的实参原样透传)。\n  静态守阵: `tests/unit/test_webui_static_dom_page_layout.py::test_frontend_member_window_functions_live_in_methods`\n  (定位 `methods:` 与 `computed:` 块边界, 断言 `memberWin` / `memberPadTop` / `memberPadBottom` 定义行落在 methods 之内)。\n  ⚠ 同坑曾因\"没人走那条交互路径\"长期潜伏, 真机一走就塌 ⇒ 加新成员窗口函数时**先在两套 UI 都跑一遍展开/收起的冒烟**, 不能只看单测。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Vue 语义与 SVG
+
+
+  摘要: Vue Options API 的四类静默白屏(computed 当函数 / 带参 computed / 三者同名 / methods 里裸调用跨模块 methods)与 SVG 属性大小写 —— 都**没有运行时提示**。'
+status: open

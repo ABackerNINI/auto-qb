@@ -1,0 +1,33 @@
+id: push-pipeline-py-commit-py-shell-tmpdir
+class: git
+title: 提交闸门(_pipeline.py 闸门引擎 / commit.py 编排)在工具 shell 的默认 TMPDIR 下必红
+triggers:
+  - push
+  - 推送
+  - 提交闸门
+  - 推没推上
+  - Gitee
+  - 卡住
+  - 重试
+  - 超时
+  - 补推
+  - CI action
+  - 跑预检 / 提交 / 推送。
+tags:
+  - linux
+trigger: 跑预检 / 提交 / 推送。
+diagnose: "闸门跑的是 `commands run test.quick`, 而工具 shell 的 `TMPDIR` 默认指向 `H:\\Temp` ⇒\n  **测试本身全过**, 崩在**会话结束**的临时目录清理(`PermissionError [WinError 5] … pytest-current`),\n  退出码非 0 ⇒ 预检判 `rc=1` 给 STOP。\n  **判别法**: 闸门报红但失败输出里只有 `pytest-current` 的 PermissionError、没有任何 `FAILED`/`assert` ⇒ 是环境问题不是回归。"
+fix: "跑预检/提交**前**加 `TMPDIR=\"R:/Temp/auto-qb/tests\"`(与 `testing.md`「运行」那节同一个约定);\n  ❌ 不要为此去改 `.commands/my-commit-flow/.my-commit-flow.toml` 的闸门命令(项目事实该外置, 但 TMPDIR 是环境事实, 换台机器路径就变)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Git 推送
+
+
+  摘要: 提交闸门依赖 `TMPDIR` 约定(默认盘会假红); 判"推没推上"只认 `ls-remote` 对比本地 HEAD —— 该核对已内联进 ship 脚本(结果行「提交推送成功 <hash>」; 未推送报「提交成功 <hash>(未推送)」), 手动 ls-remote 仅在报「无法核实」时; Gitee 间歇性卡住 / `Recv failure` 已由 git 层「单次超时 20s + 有界重试 3 次」兜住(2026-10-06, 不再要手工补推); 镜像只给超时且允许滞后, 成败都不提(26-09-28 定调)。
+
+
+  Refs: memory-bank/tasks/26-10-06-1823-commands-git-retry-timeout.md,memory-bank/tasks/26-10-17-0917-ship-commit-clean-tree-routing.md'
+status: open

@@ -1,0 +1,17 @@
+id: parallel-run-sidefx-workeroutput
+class: testing
+title: sidefx 台账在并行下会消失 —— 已用 workeroutput 回传解决
+triggers:
+  - 并行跑时收尾看不到「副作用台账 … 越界 0 条」那行(2026-09-23 实测)。
+  - sidefx
+  - 台账在并行下会消失
+tags:
+  - pytest
+trigger: 并行跑时收尾看不到「副作用台账 … 越界 0 条」那行(2026-09-23 实测)。
+diagnose: "**拦截没丢, 丢的是可见性** —— 守卫是**会话级夹具**, xdist 下每个 worker 各跑一个会话、\n  **各自会红**; 用仓库外插件 `R:/Temp/auto-qb/plugins/pa_violate.py` 注入一条越界删除验证:\n  串行与 `-n 4` **都**报 `AssertionError: 测试期出现 1 条越界的真实系统副作用`。\n  真正的问题是 `pytest_terminal_summary` **只在控制器上产出**, 而台账在 worker 上 ⇒ 静默消失。"
+fix: "worker 侧把台账写进 `config.workeroutput`,\n  控制器侧用 xdist 钩子 `pytest_testnodedown` 从 `node.workeroutput` 收, 在终端总结里**汇总成一行**:\n  `副作用台账(4 个并行 worker 汇总): 共 2034 条, 越界 0 条`。\n  **有越界时**额外把该 worker 的全文打出来 —— 比串行**更好**, 能看出是哪个 worker。\n  串行跑时该钩子不被调用, 走原来的 `sidefx.LAST_REPORT` 路径。\n  ⚠ 台账**条数**与串行不逐字相同(并行 2034 vs 串行 2036): 每个 worker 的会话起止各记一笔, 属正常。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 并行跑测试 (pytest-xdist)\n\n摘要: **已设为默认**(`pyproject [tool.pytest.ini_options]` 的 `addopts = -n 8`, 2026-10-08 由 `-n 4` 上调) —— 全量 21s → **7.6s**(带覆盖率); sidefx 台账已用 `workeroutput` 回传汇总, 「越界 0 条」不再消失。⚠ `-n 0` 曾对**包脚本那批真实临时仓库用例**挂住 —— 根因是 **Windows `subprocess` 无限挂死**(非仓库逻辑), 2026-10-03 用 `_pipeline.run_capture` 看门狗修复(见下节); 覆盖率分支 partial 与串行差 1。**并行甜点= -n 8, 不是 `-n auto`**(32 worker 打满机器, `test.pkg` 会 2 failed + 16 errors) —— 见下节「甜点随笔例体量与负载形态变」。\n\n覆盖率: 并行 `7729 语句 / 623 未覆盖 / **219** 分支` vs 串行 `623 / **218**`, TOTAL 都是 91%\n  ⇒ 并行下**分支 partial 多 1**(语句数一致), 换默认口径时留意。\n  - ⚠ **同一份代码连跑也允许 ±3 行未覆盖的抖动** (2026-10-06 实测: `2be3fe79..0e278f12` 零 `src/` 零\n    `tests/` 改动, 相邻两次 `test.full` 都是 16021/163/5472/143, 而上一时期基线是 16021/**166**/5472/**144**\n    —— 见基线 [../../testing/baselines/26-10-06-0713-agents-md-slim.md](../../testing/baselines/attachments/26-10-06-0713-agents-md-slim.md))。\n    ⇒ **看数字先看 passed 与语句总数**, 未覆盖差 1–3 行先抽样补跑再定性, 不要直接判回归。"
+status: open

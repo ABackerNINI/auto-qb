@@ -1,0 +1,25 @@
+id: editing-traps-bash-heredoc-python
+class: git
+title: Bash heredoc 往 Python 里写"反斜杠转义"会被路径归一化层改成正斜杠
+triggers:
+  - 用 heredoc 给 Python 写多行内容。
+  - Bash
+  - heredoc
+tags:
+  - linux
+trigger: 用 heredoc 给 Python 写多行内容。
+diagnose: 写 `\n` 进文件, 落盘可能变成 `/n` 或 `//n`, 生成物里就出现**字面量** `\n`(本工具环境实测)。
+fix: "**规避: 多行内容用三引号 + 真实换行**(`f\"\"\"...\"\"\"`), 完全不用转义序列;\n  或用编辑工具逐行改, **别走 heredoc**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 编辑与工具陷阱 (git / 文本)
+
+
+  摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。
+
+
+  同族与复发细节: 见 [attachments/heredoc-escape-details.md](attachments/heredoc-escape-details.md)。'
+status: open

@@ -1,0 +1,30 @@
+id: reannounce-inactive-gate-00966fc498
+class: web-ui
+title: 一条"不允许"必须接全部入口, 少接即形同虚设
+triggers:
+  - 给某个已有动作加前置限制(置灰 / 拒绝 / 需确认)。
+  - 一条"不允许"必须接全部入口
+  - 少接即形同虚设
+tags:
+  - tbd
+trigger: 给某个已有动作加前置限制(置灰 / 拒绝 / 需确认)。
+diagnose: '先 `grep` 该动作的**全部**调用点 —— 强制汇报的入口: `ctx-menus.html` 四支(`ctxAct`/`actEpisode`/`actTorrent`/`act`)→ `commands.js::_actCore`; 键盘 `shortcuts.js::_kbAct`; 详情面板变体 `drawer_tpl/04|05|06` → `drawer.js::torrentCmd`; **删除确认框的汇报前置 `delete_flow.js::_deleteFlow`(六个删除入口汇入, 2026-10-17 补——见下方复发)**; 以及任何直调 `_actCore` / `torrentCmd` / `_reannounceAll` 的新代码。只堵 UI 层(模板 v-if / class)不改行为层, 键盘与程序化路径原样穿过去。'
+fix: 判据单点(喂目标集合, 返回 `{ok, title}`)+ 行为层**一道总闸**(`_actCore` 里 `action === "reannounce"` 前置、`torrentCmd` 里同款), UI 层只负责"显示置灰 + title 说明原因"。键盘路径在前置闸门**早于**确认框(先问"确定?"再回"不行"是坏体感)。
+guard: 同一守阵逐入口钉住(四支 `reannounceMenuGate()` 成对 + `_actCore`/`_kbAct` 次序 + 三变体与 `torrentCmd` + 删除链 `_deleteFlow` 的计划收敛/闸门禁用/`_reannounceAll` skip 桶), 任一入口被摘除即红。
+recurrence_log: []
+notes: '[文件头]
+
+  # 非活跃种子禁强制汇报(qB 口径)
+
+
+  > 更新: 2026-10-29 —— moving 进同张表并升第 7 档 kind(处境: [26-10-29-0308-plan-webui-torrent-moving-state-kind.html](../../plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html))
+
+
+  摘要: 「非活跃种子不允许强制汇报」这条 qB 对齐规则, 三处最容易做错 —— ①**判定读 `kind` 而不读 qB 原始 `state`**: `kind` 现 7 档(error/checking/paused/downloading/seeding/**moving**/other; moving 于 2026-10-29 补), 而 qbittorrent-api 把 `queuedDL`/`queuedUP` 归进 is_downloading/is_uploading ⇒ 其 kind 落成 downloading/seeding, 单看 kind 会把**排队**种子当活跃放行(而 qB 自己正是拿 `isQueued` 置灰的); **同一个坑的反向版本**: 补了 moving 档之后它虽然"看 kind 判得出来", 但后端 `state_enum` 的谓词**依然不包含它**, 所以后端那张表照样得按 `state` 串写 —— 前后端判据必须同表, 只改一边必立刻报红; ②**只接一个入口**: 强制汇报有四条入口(右键菜单四支 / 键盘 Shift+A / 详情面板 tracker 重报钮 / 程序化 `torrentCmd`), 只改右键 = 键盘与详情面板绕得过去, "不允许"就不成立; ③**置灰样式压不住 base**: 菜单项图标另有 `.ico-sync`(0,2,0), 变体动作钮 hover 是 (0,3,0), 05 失败区更有 (0,4,0) —— 不显式抬特异性就会出现"文字灰、图标仍蓝"或"置灰了还能 hover 亮起"的半灰态。
+
+
+  复发 +1(2026-10-17, issue 26-10-17-1703): 2026-10-10 那轮按"菜单/键盘/详情面板/程序化"四条盘点, **漏了删除确认框这个第五入口** —— FX-16 起四条删除链统一进 `_deleteFlow`, 其汇报前置对 keys/hashes 全量原样投递, 于是暂停种子照发 → 后端 warn → 不放行 → **删除被整体中止**(用户须手动取消勾选才能删)。为什么没命中: 盘点时 `grep` 的是动作名(reannounce)的**菜单可见入口**, 而删除链的汇报是"删除的前置步骤", 不以菜单项形态出现 —— **入口清单要以"该判据保护的动作的全部触发路径"列, 不能只数菜单项**。
+
+
+  Refs: memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md, memory-bank/plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html'
+status: open

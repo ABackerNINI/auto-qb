@@ -1,0 +1,22 @@
+id: layout-css-colaligncss-nth-child
+class: web-ui
+title: 生成式列对齐(colAlignCss 注入 :nth-child)的三个要点
+triggers:
+  - 生成式列对齐
+  - 注入
+  - nth
+tags:
+  - tbd
+trigger: 改列对齐生成逻辑。
+diagnose: "①**left 列也必须生成规则**(数值列的 `.g-stat`/`.m-stat` 会盖掉默认左对齐);\n  ②选择器必须用 `:where()` 压到 0,1,0 —— 高于 `.g-stat` 才能覆盖, 又必须**低于** `.g-stat.zero` 以保留\"0 值居中\";\n  ③必须**同时**写 `text-align` 与 `justify-content`(值单元格有的是 flex)。"
+fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 样式 / 布局 / 表格
+
+
+  摘要: 行宽口径、表头吸顶、两表逐栏对齐、sticky 层叠、flex 挤压、flex 子项错行、特异性之争、状态色分不出 —— 前端版式类的固定判据。'
+status: open

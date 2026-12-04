@@ -1,0 +1,22 @@
+id: vue-reactivity-svg-use-css
+class: web-ui
+title: 'SVG <use> 图标想做双色: 外部 CSS 选择器进不去影子树'
+triggers:
+  - 想按状态改 `<use>` 内部 path 的颜色(2026-09-20 实测)。
+  - <use>
+  - 图标想做双色
+tags:
+  - tbd
+trigger: 想按状态改 `<use>` 内部 path 的颜色(2026-09-20 实测)。
+diagnose: "图标是 sprite `<symbol>` + `<use href=\"#i-*\">`, `.ico-today .down { stroke: ... }` 这类选择器\n  对 use 内部的 path **无效**; 能继承进去的**只有 CSS 自定义属性**。"
+fix: "双色只能写成 symbol 内 path 的**内联** `style=\"stroke: var(--token)\"`, 靠 `var()` 在影子树里解析\n  (令牌定义在 `:root` / 主题上)。同理, 想按状态改图标局部颜色, **别指望加 class**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Vue 语义与 SVG
+
+
+  摘要: Vue Options API 的四类静默白屏(computed 当函数 / 带参 computed / 三者同名 / methods 里裸调用跨模块 methods)与 SVG 属性大小写 —— 都**没有运行时提示**。'
+status: open

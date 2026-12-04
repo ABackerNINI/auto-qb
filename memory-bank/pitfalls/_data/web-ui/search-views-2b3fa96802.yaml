@@ -1,0 +1,22 @@
+id: search-views-2b3fa96802
+class: web-ui
+title: 分组视图惰性组装的脏标记必须精确
+triggers:
+  - 改分组视图重建判定。
+  - 分组视图惰性组装的脏标记必须精确
+  - views
+tags:
+  - tbd
+trigger: 改分组视图重建判定。
+diagnose: "`store.view_changed` 只在 `_VIEW_FIELDS` 或**组成员**变化时置真;\n  `seeding_time` 必须按**分钟量化**(`_VIEW_QUANTUM = {\"seeding_time\": 60}`),\n  且**重建判定与展示值共用** `view_field_value()` —— **只改一处必错**。"
+fix: 量化与共用两件事一起做。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 搜索 / 视图脏标记 / 设置页配置
+
+
+  摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠"凭证串非空"、配置写盘按 BaseLoader 语义。'
+status: open

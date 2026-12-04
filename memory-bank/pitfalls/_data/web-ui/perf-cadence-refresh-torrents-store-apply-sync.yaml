@@ -1,0 +1,17 @@
+id: perf-cadence-refresh-torrents-store-apply-sync
+class: web-ui
+title: 补刷新必须调完整的 _refresh_torrents(), 绝不能只调 store.apply_sync()
+triggers:
+  - 写命令后的补刷新。
+  - 补刷新必须调完整的
+  - refresh
+tags:
+  - tbd
+trigger: 写命令后的补刷新。
+diagnose: "`apply_sync()` 只更新 `by_hash` + `server_state`, 分组索引 / 任务 / 事件 / 搜索索引**一概不碰** ⇒\n  新种子不归组、`on_torrent_deleted` 不触发、删除不处理、`store.groups` 残留幽灵、状态快照不推进。"
+fix: "调 `_refresh_torrents()`; 且补刷新放在 `_drain_web_commands()` **整批结束后一次**\n  (不是每条命令后各一次)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 性能与刷新节奏\n\n摘要: 主循环节拍、缓存边界、埋点与相对时间 —— 改热路径 / 改节拍 / 加埋点前必读。\n\n边界: \"只补一次\"约束的是**命令线**; qB 的 add 要过 6~40ms 异步管线才进 session, 补刷新\n  (距 add 返回 0.5~0.8ms)必然只拿到一部分 ⇒ 另有**同步线的有界追平**\n  (`store.expect_hashes` / `expect_due_at`, 80ms × ≤3 次), 见\n  [issue 26-10-30-0626](../../issues/26-10-30-0626-perf-webui-sse-down-poll-latency.html)。\n  两条不能混: 追平走的是 `_sync_line()`, 不是再调一次补刷新。"
+status: open

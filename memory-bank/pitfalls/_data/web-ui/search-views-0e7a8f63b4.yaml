@@ -1,0 +1,22 @@
+id: search-views-0e7a8f63b4
+class: web-ui
+title: 鉴权判据不能用"凭证串非空"
+triggers:
+  - 改 WEB 鉴权(2026-09-21)。
+  - 鉴权判据不能用"凭证串非空"
+  - 0e7a8f63b4
+tags:
+  - tbd
+trigger: 改 WEB 鉴权(2026-09-21)。
+diagnose: "免鉴权模式(`web.skip_local_verify`)下后端**不看 Authorization 头** ⇒\n  必须引入显式 `authMode` + `authOk` **单点判据**, 三处守卫(请求 / 轮询续排 / 标签页可见性)**全读它**,\n  **空凭证不出网**。登录遮罩只能由\"**验证成功**\"放行(`v-if=\"authRequired\"` 单一门控),\n  **不能由 token 赋值驱动** —— 否则错误密钥会**闪现主界面**。\n  401 收口于唯一 `_logout(msg)`: 遮罩 + 凭证 + localStorage + 轮询 + 全部受保护数据一并清空;\n  并区分 **401(清凭证)**与**网络失败(不清)**。\n  后端: 缺省 / 畸形头**静默 401 不记 WARNING**(常态), 仅\"携带了但错误\"记一条**不含密钥内容**的 WARNING;\n  Bearer **先解析 scheme** 再用 `compare_digest`。"
+fix: 按上述单点收口。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 搜索 / 视图脏标记 / 设置页配置
+
+
+  摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠"凭证串非空"、配置写盘按 BaseLoader 语义。'
+status: open

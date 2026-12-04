@@ -1,0 +1,22 @@
+id: search-views-ceb6984261
+class: web-ui
+title: 同一份视图脏标记被多条重建路径共享时, 重建范围必须完全一致
+triggers:
+  - 加 / 改视图重建路径。
+  - 同一份视图脏标记被多条重建路径共享时
+  - 重建范围必须完全一致
+tags:
+  - tbd
+trigger: 加 / 改视图重建路径。
+diagnose: "曾出现主循环**只重建 group view 就清标记** ⇒ singles/shows/flat 长期停在旧快照而版本号照常自增 ⇒\n  前端判 `updated=true` 把**陈旧数组整表换上**。"
+fix: "重建收敛为**唯一入口** `WebUIRuntime.rebuild_views`(`webui/runtime.py`, 主循环侧);\n  **断言必须写成\"四份同次重建\"** —— 只 spy 某一个 `_build_*` 会把缺陷**固化成预期行为**。\n  ⚠ 脏标记是**全部** Web 视图的共享状态, 置脏语句**不能写在 `if grouping.enabled` 块内**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 搜索 / 视图脏标记 / 设置页配置
+
+
+  摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠"凭证串非空"、配置写盘按 BaseLoader 语义。'
+status: open

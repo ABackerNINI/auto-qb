@@ -1,0 +1,25 @@
+id: behavior-core-diff
+class: backend
+title: '配置热重载现状: 级别表已退役, diff 只到段粒度(有意设计, 不是缺陷)'
+triggers:
+  - 读 `config/impact.py` / 热重载逻辑
+  - 或想给变更 diff 加细粒度。
+  - 配置热重载现状
+tags:
+  - config
+trigger: 读 `config/impact.py` / 热重载逻辑, 或想给变更 diff 加细粒度。
+diagnose: "W4 后 L0/L1/L2 手写级别表已退役(plan 26-09-30-1819, 见 `config/impact.py` 模块\n  docstring)—— 「哪些段变了之后要做什么」是各模块 apply 的自判知识(整段相等即短路);\n  `diff_config_impacts` 只回**顶层段**变更(段内嵌套不展开, **粒度粗是有意设计**, 级别表退役后\n  无粒度消费方); `restart_required_paths`(R 闸)有生产调用单点:\n  `config/writer.py::_prepare` 与 `qbmanager.apply_new_config`。"
+fix: 别把「段级 diff」当缺陷改细; R 闸段清单单点在 `RESTART_SECTIONS`(state_file/data_dir/fs)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

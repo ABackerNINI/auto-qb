@@ -1,0 +1,25 @@
+id: overlays-4166a1bc58
+class: web-ui
+title: 形态切换要连交互一起重新评审 —— 分栏语境的「保留搜索」移植到覆盖式浮层 = 死锁
+triggers:
+  - 把命中列表/面板从占位布局改成悬浮浮层(或反向)
+  - 给覆盖式浮层加新触发交互。
+  - 形态切换要连交互一起重新评审
+tags:
+  - tbd
+trigger: 把命中列表/面板从占位布局改成悬浮浮层(或反向); 给覆盖式浮层加新触发交互。
+diagnose: "浮层显隐只由输入词驱动、收起只剩显式动作(清空钮/Esc/离开页面) ⇒ 用户视角就是\n  「盖住内容且不消失」; 分栏时代拍板的「点命中只选中、保留搜索」在浮层态变死锁 —— 点完命中,\n  切换效果全留在浮层底下看不见, 浮层还赖着(2026-09-28 站点搜索报障: 下拉盖详情且不主动消失;\n  形态改浮层时 JS 零改动直接沿用旧交互是直接成因)。"
+fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浮层与交互
+
+
+  摘要: 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。
+
+
+  Refs: memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md, memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html, memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/reports/26-10-31-0104-report-webui-speed-esc-vimium.html'
+status: open

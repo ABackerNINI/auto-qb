@@ -1,0 +1,22 @@
+id: concurrency-c0ea74bbef
+class: backend
+title: 种子删除没有队列级清理入口
+triggers:
+  - 写在途任务 / 事件规则任务。
+  - 种子删除没有队列级清理入口
+  - concurrency
+tags:
+  - config
+trigger: 写在途任务 / 事件规则任务。
+diagnose: "种子可能已被删除 ⇒ 在途任务必须**自带 `store.get(hash) is None` 删除守卫**;\n  事件规则任务作 origin 续跑后同样由**首行守卫**判死。"
+fix: 保持首行守卫; 要打印留档走 `RuleContext.snapshot`(`print_torrent_details` 就是这么做的)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 并发与状态机约束
+
+
+  摘要: 七条线程 / 状态机硬约束, 违反即引入难以复现的 bug。'
+status: open

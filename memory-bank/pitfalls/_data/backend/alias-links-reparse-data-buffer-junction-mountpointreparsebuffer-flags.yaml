@@ -1,0 +1,41 @@
+id: alias-links-reparse-data-buffer-junction-mountpointreparsebuffer-flags
+class: backend
+title: '手写 REPARSE_DATA_BUFFER 建 junction: MountPointReparseBuffer 没有 Flags 字段'
+triggers:
+  - 别名
+  - junction
+  - symlink
+  - 硬链接
+  - reparse
+  - REPARSE_DATA_BUFFER
+  - MountPointReparseBuffer
+  - '1314'
+  - 提权
+  - 长路径
+  - drvfs
+  - WSL
+  - 9p
+  - /proc/mounts
+  - 能力探测
+  - 跨 OS
+  - 链接不可见
+  - 建链成功但读不了
+  - 不用 `mklink /J`(要起子进程
+  - "Unicode 路径要过命令行)而用 `DeviceIoControl(FSCTL_SET_REPARSE_POINT)`\n  自己拼 `REPARSE_DATA_BUFFER` 建 junction。照着 `SymbolicLinkReparseBuffer` 的记忆把 4 个 USHORT 后面\n  再写一个 `ULONG Flags`。"
+tags:
+  - config
+trigger: "不用 `mklink /J`(要起子进程、Unicode 路径要过命令行)而用 `DeviceIoControl(FSCTL_SET_REPARSE_POINT)`\n  自己拼 `REPARSE_DATA_BUFFER` 建 junction。照着 `SymbolicLinkReparseBuffer` 的记忆把 4 个 USHORT 后面\n  再写一个 `ULONG Flags`。"
+diagnose: "建链调用直接抛 `ValueError: Can only assign sequence of same size`(ctypes 数组切片赋值长度\n  对不上), 或内核拒绝 / 建出坏链接。根因是**布局错位**: mount point 的用户数据结构是\n  `4 个 USHORT + PathBuffer`, **没有 Flags**(Flags 只属于 SymbolicLinkReparseBuffer);\n  多算 4 字节会把 PathBuffer 整体后移 4 字节。"
+fix: "正确布局 —— 头 8 字节(`ULONG tag` / `USHORT ReparseDataLength` / `USHORT Reserved`),\n  其后 `SubstituteNameOffset(0)` / `SubstituteNameLength` / `PrintNameOffset(=SubLen+2)` /\n  `PrintNameLength` 各 2 字节, **PathBuffer 从偏移 16 开始**;\n  `ReparseDataLength = 8 + len(PathBuffer)`, 总长 `8 + ReparseDataLength`;\n  SubstituteName 用 NT 命名空间 `\\??\\<绝对路径>`, 两段名字各自以 `\\x00\\x00` 结尾(长度不含结尾)。\n  建完必须**回读验证**(`alias_kind_of == junction` + 穿透读一个文件), 不能只看调用返回值。"
+guard: "`tests/unit/test_alias_fs.py::test_junction_roundtrip`(Windows: 建 -> 形态识别 -> 穿透读 -> 删)、\n  `test_probe_junction_platform`"
+recurrence_log: []
+notes: '[文件头]
+
+  # 链接能力探测: reparse 结构 / 1314 二义性 / drvfs 只在挂载选项里
+
+
+  摘要: 链接能力探测: reparse 结构 / 1314 二义性 / drvfs 只在挂载选项里
+
+
+  Refs: memory-bank/tasks/26-10-18-1958-backend-group-relocate-restart-free.md'
+status: open

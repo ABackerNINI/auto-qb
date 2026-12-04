@@ -1,0 +1,25 @@
+id: frontend-split-21e4c02bfd
+class: web-ui
+title: 收敛模板会连带改掉按「字面调用」计数的守阵 —— 同轮补覆盖, 不是放宽
+triggers:
+  - 把 N 份重复模板并成一份(或把内联片段搬进组件)之后跑全量测试。
+  - 收敛模板会连带改掉按
+  - 字面调用
+tags:
+  - tbd
+trigger: 把 N 份重复模板并成一份(或把内联片段搬进组件)之后跑全量测试。
+diagnose: "一批守阵是靠**在聚合模板里数某个字面调用出现几次**来钉接线的(HR 安全档位: 做种时长\n  列的 `hrDurClass(m)`/`hrSrcHalf(m)`/`hrPopEnter($event, m)` 各 3 处触发面; 站点格守阵扫两页\n  模板)。副本一合并, 计数必然变(3 → 2), 页面本身没坏 —— 这是**收敛的必然**, 不是漏改。"
+fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 拆分与统一后的前端守阵口径
+
+
+  摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
+
+
+  Refs: memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

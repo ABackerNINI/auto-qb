@@ -13,9 +13,9 @@ steps:
   evidence: 五命令 recur/tag-add/tag-rm/show/check(--staged|--all) 落地并注册 kb.pit; 7 条 pytest 全绿 (recur 日期/长度, tag-rm 引用拒删, check 两计数器 ADD/DELETE 与暂存-工作树反向用例), test.ascii 0 新增
   updated: 2026-12-04 11:43
 - id: importer
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: '解析 415 主档落地 846 条一条一 yaml：### 752 / ## 47 / 散字段回退 47；L1 自查 0 拒绝；字符守恒 479425/477357=100.43%；可疑件 315 超长 fix 3 无守阵 583 tbd 271；抽查 20 条覆盖 7 类全一致；report 26-12-04-1211 已落 reports/'
+  updated: 2026-12-04 12:21
 - id: index
   state: open
   evidence: ''
@@ -74,5 +74,15 @@ events:
   step: ''
   from: ''
   to: 'cmd 步落地: kb.pit 五命令 + 7 条 pytest; check --staged 只读暂存快照, 两个计数器与反向用例均通过'
+- time: 2026-12-04 12:21
+  command: kb.step
+  step: importer
+  from: open
+  to: done
+- time: 2026-12-04 12:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'importer 步落地: pitfall_import.py + 11 条 pytest + 846 条 yaml + 导入报告; 计划 N≈978 占位回写 N=846; 未删 md 未改引用未 commit'
 hold: ''
-checksum: c1e330c2b245dcf55436c8f02d1bb35a14053e1c58b530fd4d0fd750ccc0fe7f
+checksum: 03660252c2d6ee05cbbc65fd6cc2ab9bc2ffa39ef196a6c83407fe7fbf51bad4

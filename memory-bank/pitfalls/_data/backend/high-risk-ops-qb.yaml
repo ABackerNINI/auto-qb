@@ -1,0 +1,27 @@
+id: high-risk-ops-qb
+class: backend
+title: 'qB 版本兼容: 快照字段缺失会静默零值, 比崩溃更危险'
+triggers:
+  - 加 / 改快照字段
+  - 改 `REQUIRED_TORRENT_FIELDS`。
+  - 版本兼容
+tags:
+  - config
+trigger: 加 / 改快照字段, 改 `REQUIRED_TORRENT_FIELDS`。
+diagnose: "`_refresh_torrents` 首次拉全量时校验 `REQUIRED_TORRENT_FIELDS`(快照 18 + 跳检重加 6),\n  缺失抛 `QbCompatError` → CLI 干净退出。字段缺失时规则会**基于假数据决策**。"
+fix: "**加深快照字段必须同步 `tests/unit/helpers.py` 的 `FakeTorrent._SNAPSHOT_FIELDS`**,\n  否则 sync 版本校验报缺字段、启动即退。**fail-fast 是有意的, 别改宽容。**"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

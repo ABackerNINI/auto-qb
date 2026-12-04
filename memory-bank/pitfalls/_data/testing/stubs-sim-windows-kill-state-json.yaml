@@ -1,0 +1,25 @@
+id: stubs-sim-windows-kill-state-json
+class: testing
+title: Windows 上硬 kill 拿不到 state.json
+triggers:
+  - 想验证优雅退出。
+  - Windows
+  - 上硬
+tags:
+  - windows
+trigger: 想验证优雅退出。
+diagnose: "`terminate()` = TerminateProcess, `finally` **不跑**;\n  `CTRL_BREAK_EVENT` 也只得到 `0xC000013A`。"
+fix: "用 `tools/sim/sim_autoqb.py` 启动包装(子进程装 `SIGBREAK → KeyboardInterrupt`),\n  并加 `graceful_exit` **硬判据**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

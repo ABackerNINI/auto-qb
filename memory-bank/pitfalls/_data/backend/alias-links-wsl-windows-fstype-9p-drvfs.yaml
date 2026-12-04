@@ -1,0 +1,25 @@
+id: alias-links-wsl-windows-fstype-9p-drvfs
+class: backend
+title: 'WSL 的 Windows 盘: fstype 是 9p, 「drvfs」只写在挂载选项里'
+triggers:
+  - "想按 `/proc/mounts` 的 fstype 判断「这块盘是不是 Windows 宿主提供的」(跨 OS 容器组合的\n  闸门判据)。WSL2 内核 6.18 实测: `/mnt/d` 是 `9p`"
+  - '`aname=drvfs'
+  - path=D:\
+  - '...` 在**第 4 列选项**里。'
+tags:
+  - windows
+trigger: "想按 `/proc/mounts` 的 fstype 判断「这块盘是不是 Windows 宿主提供的」(跨 OS 容器组合的\n  闸门判据)。WSL2 内核 6.18 实测: `/mnt/d` 是 `9p`, `aname=drvfs;path=D:\\;...` 在**第 4 列选项**里。"
+diagnose: "只看 fstype 时 `/mnt/d` 与普通 9p 网络共享同形 -> 判成「本地盘」-> 漏掉「Linux 进程在\n  NTFS 上建的链接 Windows 侧读不了」这条已实测的反例(WSL 里 `ln -s` 成功, Windows 侧 `open()` 报\n  `Errno 22`、`os.path.islink` 为 False)。"
+fix: "判据两条, 命中任一即「Windows 宿主提供」: ①挂载选项或 fstype 含 `drvfs`;\n  ②WSL 里挂载点形如 `/mnt/<单个盘符>`(兜底, 不依赖选项文本)。Docker Desktop 的 `9p`/`virtiofs`\n  共享挂载**不要**顺手归进来 —— 同一形态在 macOS 宿主上可用, 容器内分不出宿主 OS,\n  记「未实测」而不是猜。单点: `infra/alias_fs.py::windows_backed_mount`。"
+guard: "`tests/unit/test_alias_fs.py::test_mount_info_and_windows_backed`(注入真实挂载表文本)、\n  `test_probe_capability_notes_foreign_mount`(整机探测落到 `container_cross_os` 拒绝)"
+recurrence_log: []
+notes: '[文件头]
+
+  # 链接能力探测: reparse 结构 / 1314 二义性 / drvfs 只在挂载选项里
+
+
+  摘要: 链接能力探测: reparse 结构 / 1314 二义性 / drvfs 只在挂载选项里
+
+
+  Refs: memory-bank/tasks/26-10-18-1958-backend-group-relocate-restart-free.md'
+status: open

@@ -1,0 +1,25 @@
+id: behavior-core-close
+class: backend
+title: 重启监听同一端口前必须确认旧监听器已 close()
+triggers:
+  - 改 web 配置后重启服务。
+  - 重启监听同一端口前必须确认旧监听器已
+  - close
+tags:
+  - config
+trigger: 改 web 配置后重启服务。
+diagnose: "uvicorn 的 `stop()` 只是**请求退出**(主循环每 0.1s 才读 `should_exit`), 毫秒级内重新 bind 必\n  `Errno 10048`; 且**非主线程的 `SystemExit` 会被 `threading` 静默吞掉**, 日志里只看到一行不带时间戳的 uvicorn ERROR。"
+fix: 现由 `WebServerHandle.stop()/wait()` + `WebUIModule.apply()`(只在 enabled/host/port 变化时重启)处理。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

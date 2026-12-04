@@ -1,0 +1,22 @@
+id: vue-reactivity-index-html-sprite
+class: web-ui
+title: 图标一律走 index.html 的 sprite
+triggers:
+  - 加图标。
+  - 图标一律走
+  - index.html
+tags:
+  - tbd
+trigger: 加图标。
+diagnose: 约定是 `<use href="#i-*">`, **无外部图标库 / 网络依赖**。
+fix: 新增图标只在 sprite 加一个 `<symbol>`; 各 symbol 的 viewBox **可以不同**(按 symbol 自身映射, 使用处不必改)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Vue 语义与 SVG
+
+
+  摘要: Vue Options API 的四类静默白屏(computed 当函数 / 带参 computed / 三者同名 / methods 里裸调用跨模块 methods)与 SVG 属性大小写 —— 都**没有运行时提示**。'
+status: open

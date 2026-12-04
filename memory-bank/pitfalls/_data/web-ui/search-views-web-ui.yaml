@@ -1,0 +1,17 @@
+id: search-views-web-ui
+class: web-ui
+title: WEB UI 搜索结果是真实辅种组的筛选, 不是另建虚拟分组
+triggers:
+  - 改搜索逻辑 / 结果渲染 / 结果的右键菜单。
+  - WEB
+  - 搜索结果是真实辅种组的筛选
+tags:
+  - tbd
+trigger: 改搜索逻辑 / 结果渲染 / 结果的右键菜单。
+diagnose: "命中 hash 过滤 `sortedGroups`(任一组员命中**保留整组**), 未归组命中以单种子虚拟行 `u-<hash>` 兜底 ——\n  **虚拟行不是真实组 key** ⇒ 右键必须退化为单种子菜单, 否则 `/api/groups/u-xxx/action` 解析失败 **500**。\n  搜索结果必须渲染在**始终存在**的容器内(初版 `v-if=\"!searchQuery\"` 把结果区连同空态一起藏了,\n  表现成\"搜索无结果\")。"
+fix: '判别: 先分清"后端无匹配"还是"前端未渲染"。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 搜索 / 视图脏标记 / 设置页配置\n\n摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠\"凭证串非空\"、配置写盘按 BaseLoader 语义。\n\n2026-11-03 补丁: `searchUncovered` 只是落袋快照, 虚拟行兜底必须在**渲染期**用当前未过滤\n  `this.groups` + `searchHits` 复核(不在命中集 / 已在真实组 都跳过), 不得无条件追加 —— 否则同一 hash\n  出现「组行 + 虚拟行」两遍(issue 26-11-03-0254, 坑档 `derived-snapshot-render.md`)。"
+status: open

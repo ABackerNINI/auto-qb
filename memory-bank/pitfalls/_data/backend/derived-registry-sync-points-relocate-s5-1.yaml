@@ -1,0 +1,29 @@
+id: derived-registry-sync-points-relocate-s5-1
+class: backend
+title: '现状: 触发面(两张登记集的重算挂点)已随 relocate S5-1 结构性退役 —— 登记改派生查询, 无挂点可漏'
+triggers:
+  - 给 relocate 这类「登记集 + 重算挂点」排查登记滞后/让路窗口错位一类问题前
+  - 先看本条现状 —— 本坑的原始触发面(store.relocating_hashes / store.resuming_hashes 两张登记集的全部重算挂点)已随 relocate 重构 S5-1(a652290f
+  - '计划 26-11-15-2340 第二批)**整体退役**: 登记不再由挂点维护'
+  - 改为 `RelocateModule` 公开派生查询 `relocating_hashes()` / `resuming_hashes()` / `alias_roots()`(按账面现算
+  - '**派生即最新'
+  - 无挂点可漏**)
+  - 跨模块消费面迁 ctx 句柄(qbapi 经构造注入)。
+tags:
+  - config
+trigger: '给 relocate 这类「登记集 + 重算挂点」排查登记滞后/让路窗口错位一类问题前, 先看本条现状 —— 本坑的原始触发面(store.relocating_hashes / store.resuming_hashes 两张登记集的全部重算挂点)已随 relocate 重构 S5-1(a652290f, 计划 26-11-15-2340 第二批)**整体退役**: 登记不再由挂点维护, 改为 `RelocateModule` 公开派生查询 `relocating_hashes()` / `resuming_hashes()` / `alias_roots()`(按账面现算, **派生即最新, 无挂点可漏**); 跨模块消费面迁 ctx 句柄(qbapi 经构造注入)。'
+diagnose: 旧形态是否残留由守阵机械承考 —— `tests/unit/test_relocate_interface_guard.py` P3 判据钉「三登记名直读」(出现即红), grep 无跨层私有引用由同守卫四判据承考(真仓 198 文件)。
+fix: 上文触发/判别/处置为历史记录, 保留不改写; 同构「派生视图 + 挂点同步」写法在别处仍会复发本坑 —— 新增派生账优先做**现算查询**(零挂点), 确需缓存登记才回到本文判别法。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 派生登记的重算挂点必须数清全部写入路径 —— 只挂漏斗, 绕开漏斗的落账单点会滞后一拍
+
+
+  摘要: 给 store 加新的派生登记(relocating/resuming 这类纯内存并集)时, 重算挂点若只选在「job 变更的重算漏斗」(_set_job → _sync_relocating), 而账面存在**刻意不走漏斗**的落账单点(_note_resume_state/_note_tag_state 同款: 终态 job 的账面变更不该触发标签镜像重入/反复后移 updated_at), 挂账瞬间登记不更新 ⇒ 消费方(fuse 让路/拦截)窗口错位一拍; 重算必须双挂点: 漏斗末尾兜底 + 绕道落账点直呼, 两点共享同一个全量重算实现。
+
+
+  Refs: memory-bank/tasks/26-11-15-0446-backend-relocate-resume-confirm.md'
+status: open

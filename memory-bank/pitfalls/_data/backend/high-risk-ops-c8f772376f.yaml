@@ -1,0 +1,27 @@
+id: high-risk-ops-c8f772376f
+class: backend
+title: '死防御清理: 判别标准是"上游流程下可能不可能发生"'
+triggers:
+  - 看到"永远为真/为假"的守卫
+  - 想删或想留。
+  - 死防御清理
+tags:
+  - config
+trigger: 看到"永远为真/为假"的守卫, 想删或想留。
+diagnose: "守卫条件在正确上游流程下**不可能发生** → 删; 是**真实可选语义**(惰性缓存、运行时状态、\n  功能开关) → 留。"
+fix: 已据此删掉 client setter 守卫、`store is None` 15 处等; 拿不准就按"是不是真实可选语义"判。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

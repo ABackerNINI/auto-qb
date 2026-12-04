@@ -1,0 +1,33 @@
+id: web-auth-test-forms-testclient-loopback
+class: testing
+title: TestClient 缺省形态不是 loopback, 跨站闸下必被拒
+triggers:
+  - 改 webui 鉴权
+  - 写鉴权测试
+  - skip_local_verify
+  - Host 白名单
+  - 跨站
+  - '403'
+  - 错密钥 200
+  - TestClient
+  - client 参数
+  - 写/改 `webui/server/auth.py` 鉴权相关测试(2026-10-02
+  - issue 26-09-21-1408 跨站闸落地时)。
+tags:
+  - pytest
+trigger: 写/改 `webui/server/auth.py` 鉴权相关测试(2026-10-02, issue 26-09-21-1408 跨站闸落地时)。
+diagnose: 'starlette TestClient 缺省 `Host: testserver`、`client=("testclient", ...)` —— 前者不在 Host 白名单(loopback 变体 + 自配 web.host + `*.localhost` 子域), 后者非 loopback 免鉴权不生效。skip_local_verify 开启时用缺省形态打请求, 无凭证请求拿到的是跨站闸 403 而不是预期的 200/401; 显式传 `headers={"Host": "127.0.0.1:8080"}` 即可(httpx 透传显式 Host, 缺省才从 base_url 推)。'
+fix: 鉴权测试一律显式 `TestClient(app, client=("127.0.0.1", 50000))` + 显式 Host 头; 断言「远端仍要鉴权」时同样带合法 Host 头(白名单不看对端地址, 只看头)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # WebUI 鉴权测试的缺省形态陷阱
+
+
+  摘要: TestClient 缺省 Host=testserver / client=testclient 都不是本机形态, 跨站闸(Host 白名单)开启后必 403; loopback 免鉴权分支**先于** token 校验 —— skip 开启时 loopback 对端连错密钥也 200。
+
+
+  Refs: memory-bank/tasks/26-10-22-1156-test-web-env-param-dup.md'
+status: open

@@ -1,0 +1,27 @@
+id: high-risk-ops-dd74960af2
+class: backend
+title: '自有动作会污染状态观测: 观测必须放在归组 / 自有停种之前'
+triggers:
+  - 加 / 改状态转移观测(如"上传转暂停"检测)。
+  - 自有动作会污染状态观测
+  - 观测必须放在归组
+tags:
+  - config
+trigger: 加 / 改状态转移观测(如"上传转暂停"检测)。
+diagnose: 观测点放在自有动作之后 ⇒ **自家停种被误判为外部状态变化**, 触发多余的缺文件扫描。
+fix: 观测固定在**轮次开始的干净观测点**; 顺序约束详见 `systemPatterns/`。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

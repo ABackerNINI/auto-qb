@@ -1,0 +1,22 @@
+id: platform-fs-571da01127
+class: backend
+title: 跨平台分派函数别按「本机那支」写用例
+triggers:
+  - 跨平台分派函数别按
+  - 本机那支
+  - 写用例
+tags:
+  - linux
+trigger: "被测函数内部按 `os.name` / `/proc` 分派(如 `tools/recycle_daemon._qb_process_names`(原 `finalize_watch`, 该文件已删): `nt` → tasklist,\n  `/proc` → comm, 其它 POSIX → `ps`), 用例只 mock 其中一支的外部调用。"
+diagnose: "在 Linux CI 上那个 mock 根本不生效, 断言拿到的是**真机结果**(2026-10-19: `test_guardian_process_names_parsing`\n  Linux 恒红、本机绿)。"
+fix: "分三层测 —— ①解析本体(平台无关, 直接调 `_names_from_tasklist`/`_names_from_proc`/`_names_from_ps`);\n  ②**分派**(三支都换替身, 按 `os.name` + `os.path.isdir(\"/proc\")` 现查判据断言选中哪支); ③异常吞噬(三支都抛\n  `OSError` → 返回空)。别用 `skipif` 绕 —— 跳过会让另一侧的专属行彻底不覆盖。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 平台与文件系统
+
+
+  摘要: Windows / Linux 差异、长路径、稀疏文件、删除拦截层、事件循环断连噪音、批处理与 PATH 条目的写法坑 —— 与宿主环境强相关的一类坑。'
+status: open

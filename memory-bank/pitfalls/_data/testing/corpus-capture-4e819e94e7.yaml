@@ -1,0 +1,22 @@
+id: corpus-capture-4e819e94e7
+class: testing
+title: 形态守恒伪名化在短串上必然撞车, 而"撞了就中止"会让抓取在真机上跑不起来
+triggers:
+  - 设计脱敏的伪名化规则。
+  - 形态守恒伪名化在短串上必然撞车
+  - 而"撞了就中止"会让抓取在真机上跑不起来
+tags:
+  - pytest
+trigger: 设计脱敏的伪名化规则。
+diagnose: "真实标签集里 `zE7` / `zE8` 同形, 纯按字符类别替换会**双双落到同一伪名**。\n  计划的硬约束是\"碰撞即中止, 不许加序号后缀\" —— 但中止 = **真机抓取永远失败**, 加后缀 = **破坏等长性**。"
+fix: "**第三条路: 递增 nonce 重派生**(同一 HMAC 换条流),\n  长度 / 字符类别 / 确定性 / 单射**四条全部保持** ⇒ 撞车不再是致命错误, 只记进 `meta.collisions` 可观测。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 真机语料抓取 / 脱敏
+
+
+  摘要: `tools/sim/qb_capture.py` 实施时实测的一批坑 —— 代理、rid 序列、秒分辨率时钟、伪名化撞车、判据空壳。'
+status: open

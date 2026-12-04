@@ -1,0 +1,27 @@
+id: reannounce-inactive-gate-css
+class: web-ui
+title: '置灰规则的 CSS 特异性: 别只看文字那一层'
+triggers:
+  - 用"加个类置灰"的做法做不可用态(`.ctx-item.is-gated` / 变体 `.dt0X-act.is-gated`)。
+  - 置灰规则的
+  - CSS
+tags:
+  - tbd
+trigger: 用"加个类置灰"的做法做不可用态(`.ctx-item.is-gated` / 变体 `.dt0X-act.is-gated`)。
+diagnose: '置灰是**多条声明**的组合(文字色/背景/cursor/图标色), 而它们各自的 base 规则特异性不同 —— 菜单项图标 `.ctx-item .ico-sync { color: var(--blue) }` 是 (0,2,0), 变体钮 `.drawer .dt04-act:hover` 是 (0,3,0), 05 失败区 `.drawer .dt05-fail .dt05-act:hover` 是 (0,4,0)。只写一条 (0,2,0) 的置灰 ⇒ 文字灰了图标还蓝 / hover 一碰又亮。'
+fix: 置灰选择器按目标 base **逐条抬特异性并集写出**(菜单项把 `> .ico` 并进同一条; 变体把本变体各自最高特异性的 hover 一并列出, 05 带 `.dt05-fail` 前缀), 不靠"写在后面"取胜 —— 顺序只在特异性相同时才管用。
+guard: 同一守阵钉 `.{cls}.is-gated` 与 05 的 `.dt05-fail .dt05-act.is-gated:hover` 成对存在。
+recurrence_log: []
+notes: '[文件头]
+
+  # 非活跃种子禁强制汇报(qB 口径)
+
+
+  > 更新: 2026-10-29 —— moving 进同张表并升第 7 档 kind(处境: [26-10-29-0308-plan-webui-torrent-moving-state-kind.html](../../plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html))
+
+
+  摘要: 「非活跃种子不允许强制汇报」这条 qB 对齐规则, 三处最容易做错 —— ①**判定读 `kind` 而不读 qB 原始 `state`**: `kind` 现 7 档(error/checking/paused/downloading/seeding/**moving**/other; moving 于 2026-10-29 补), 而 qbittorrent-api 把 `queuedDL`/`queuedUP` 归进 is_downloading/is_uploading ⇒ 其 kind 落成 downloading/seeding, 单看 kind 会把**排队**种子当活跃放行(而 qB 自己正是拿 `isQueued` 置灰的); **同一个坑的反向版本**: 补了 moving 档之后它虽然"看 kind 判得出来", 但后端 `state_enum` 的谓词**依然不包含它**, 所以后端那张表照样得按 `state` 串写 —— 前后端判据必须同表, 只改一边必立刻报红; ②**只接一个入口**: 强制汇报有四条入口(右键菜单四支 / 键盘 Shift+A / 详情面板 tracker 重报钮 / 程序化 `torrentCmd`), 只改右键 = 键盘与详情面板绕得过去, "不允许"就不成立; ③**置灰样式压不住 base**: 菜单项图标另有 `.ico-sync`(0,2,0), 变体动作钮 hover 是 (0,3,0), 05 失败区更有 (0,4,0) —— 不显式抬特异性就会出现"文字灰、图标仍蓝"或"置灰了还能 hover 亮起"的半灰态。
+
+
+  Refs: memory-bank/tasks/26-10-10-2040-webui-reannounce-inactive-gate.md, memory-bank/plans/26-10-29-0308-plan-webui-torrent-moving-state-kind.html'
+status: open

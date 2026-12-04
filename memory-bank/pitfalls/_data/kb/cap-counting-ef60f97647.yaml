@@ -1,0 +1,28 @@
+id: cap-counting-ef60f97647
+class: kb
+title: 类索引贴顶时, 新主题要落到有余量的类
+triggers:
+  - 想给某个 pitfalls 类新增主题文件
+  - 守卫却报该类 `_index.md` 超 cap(2026-09-26 实测)。
+  - 类索引贴顶时
+tags:
+  - tbd
+trigger: 想给某个 pitfalls 类新增主题文件, 守卫却报该类 `_index.md` 超 cap(2026-09-26 实测)。
+diagnose: "`web-ui/_index.md` 当时 **2,989 / 3,000**(余量 11 字符; 类索引现走 index-auto **8,000** 档,\n  3,000 是翻倍前旧档), 而新主题的一行(文件名 + 摘要 +\n  触发词)**最少也要 ~130 字符** ⇒ **任何**新条目都会让它越线, `test_kb_files_respect_caps` 立刻报红;\n  缩摘要 / 砍触发词也补不回来(行本身的固定开销就在那)。**类索引的余量 ≠ 主题文件的余量** ——\n  后者(现行 pitfall 档 8,000)常有空, 前者才是新条目的真正闸门。"
+fix: "①新增主题前先量**目标类** `_index.md` 的余量(不是量要写的那个文件);\n  ②不够就把主题落到**语义相近且有余量的类**(本例 `web-ui` → `docs`: 1,160 → 1,569),\n  并在条目正文里用相对链接指回真正相关的那条(如 `../web-ui/columns-persist.md`), 检索链不断;\n  ③\"并入该类已有主题\"能绕开索引膨胀, 但新坑的**触发词进不了索引** ⇒ 检索变弱, 优先选 ②。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # cap 字符数口径 / 流水轮转 / 索引膨胀源
+
+
+
+  > **cap 现行数值单点** = `.agents/skills/memory-bank/scripts/_common.py` 的 `CAP_POLICY`(当前 `pitfall` / `index-auto` / `log` 均 8,000; 改 cap 只改这一处)。
+
+  > 本文出现的旧数值仅作历史现场, **别拿它们当现行依据**做落点决策。
+
+
+  摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。'
+status: open

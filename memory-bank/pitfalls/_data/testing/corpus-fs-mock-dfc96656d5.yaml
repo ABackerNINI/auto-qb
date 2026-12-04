@@ -1,0 +1,22 @@
+id: corpus-fs-mock-dfc96656d5
+class: testing
+title: 窗口合并必须按序推进, 不能做集合净额
+triggers:
+  - 合并增量窗口。
+  - 窗口合并必须按序推进
+  - 不能做集合净额
+tags:
+  - pytest
+trigger: 合并增量窗口。
+diagnose: "先增后删与先删后加**结果完全不同**。\n  `torrents` 要\"逐 hash 后写覆盖 + 删除即刻生效\"; `torrents_removed` **只在\"删了且末态确实不在\"时报**\n  (先删后加不得报, 否则客户端会误删); `tags` / `categories` 同理按**最后一次事件**为准。\n  写成 `adds - removes` 那种集合运算, 会把\"窗口内加了又删\"的标签**既不算 add 也不算 removed**\n  ⇒ **该删的没删掉**。"
+fix: 按序推进。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 语料回放 / 磁盘 mock 表
+
+
+  摘要: 脱敏要连"藏在 .gz 里的第二层 key"一起做; 窗口合并必须按序推进; 回放 config 的 tracker 段不能只信权威映射。'
+status: open

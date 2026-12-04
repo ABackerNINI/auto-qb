@@ -1,0 +1,24 @@
+id: group-relocate-restart-free-result-ok-classmethod
+class: testing
+title: 'result.ok 恒真: 那是 classmethod, 不是布尔属性'
+triggers:
+  - ActionResult
+  - is_ok
+  - 硬链接
+  - 迁移执行体
+  - jar
+  - 断言动作结果成败时顺手写 `assert r.ok` / `assert not r3.ok`(凭「其他库的 result 都有 .ok」的直觉)。
+tags:
+  - pytest
+trigger: 断言动作结果成败时顺手写 `assert r.ok` / `assert not r3.ok`(凭「其他库的 result 都有 .ok」的直觉)。
+diagnose: "`tests/helpers` 里 `ActionResult` 只有 `status` + `message` 两个字段, 成败谓词叫 `is_ok` / `is_failed` /\n  `is_skipped` / `is_pending`; `ok` 是**构造器** `ActionResult.ok(...)`。于是 `r.ok` 取到的是**类方法对象**,\n  恒为真值 ⇒ `assert r.ok` 永远过(假绿), `assert not r.ok` 永远红, 且报错信息里只有 `ActionResult(failed, ...)`\n  的 repr, 看不出是「属性不存在」。"
+fix: 一律用 `is_ok` / `is_failed` / `is_skipped`。review 测试时看到 `.ok` / `.failed` / `.skipped` 直接判为写错。
+guard: '本仓无静态守卫; 靠 review 口径(见上)。已知踩点: P3 执行体首轮测试两条假红/假绿(2026-10-19)。'
+recurrence_log: []
+notes: '[文件头]
+
+  # Fake qB 驱动迁移执行体的两个断言陷阱(ActionResult.ok 恒真 / 硬链接删目标不悬空)
+
+
+  摘要: 写迁移执行体测试时两处「看起来对、其实恒真/恒假」的断言形态 —— `ActionResult.ok` 是 classmethod 不是属性; 同卷硬链接下删目标路径不会造出悬空链接。'
+status: open

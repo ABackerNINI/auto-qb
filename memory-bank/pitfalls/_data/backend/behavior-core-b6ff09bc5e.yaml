@@ -1,0 +1,25 @@
+id: behavior-core-b6ff09bc5e
+class: backend
+title: '代表种已分化: 缺文件扫描与跳检参考的选取口径不同'
+triggers:
+  - 改代表种选取。
+  - 代表种已分化
+  - 缺文件扫描与跳检参考的选取口径不同
+tags:
+  - config
+trigger: 改代表种选取。
+diagnose: "缺文件扫描代表种 `_valid_for_representative` = `is_complete or is_errored` 且非 checking\n  (**errored 恰是缺文件第一现场**); 跳检参考候选 `_group_reference_candidates` 仍**只**从\n  `is_complete 且非 checking` 选。"
+fix: '**别混** —— 统一成一个口径会破坏其中一侧。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

@@ -1,0 +1,21 @@
+id: windows-relocate-traps-os-path-max-path
+class: backend
+title: 裸 os.path 处理超过 MAX_PATH 的路径 —— 长路径组的收尾永远不触发
+triggers:
+  - 功能本身就是为了「285 字符长路径」而存在
+  - 但校验/收尾环节用 `os.path.isfile` / `os.path.getsize` 裸调用（Windows 上 >259 字符 OSError）。
+  - os.path
+tags:
+  - windows
+trigger: 功能本身就是为了「285 字符长路径」而存在，但校验/收尾环节用 `os.path.isfile` / `os.path.getsize` 裸调用（Windows 上 >259 字符 OSError）。
+diagnose: 短路径组收尾正常（journal → removed），长路径组卡在 `failed(reason=verify_mismatch)` 或 `armed`；错误只在「目标侧路径 >260 字符」时出现。
+fix: 一律走 `file_access.get_file_access()`（`exists`/`getsize` 内部加 `\\?\` 前缀）或 `utils.add_long_path_prefix_for_win`；`os.walk` 同样要用前缀根，否则子目录静默不被遍历（写基线/比对脚本时也会踩）。
+guard: '`tests/unit/test_relocate_paths.py::test_guardian_helpers` + S7 真机断言（285 字符 stat == qB 上报大小）。'
+recurrence_log: []
+notes: '[文件头]
+
+  # Windows 进程探测/长路径/组键迁移三处陷阱
+
+
+  摘要: Windows 进程探测/长路径/组键迁移三处陷阱>'
+status: open

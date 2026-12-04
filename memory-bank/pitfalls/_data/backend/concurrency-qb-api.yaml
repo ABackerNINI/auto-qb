@@ -1,0 +1,22 @@
+id: concurrency-qb-api
+class: backend
+title: 视图组装里绝对不能发 qB API (硬约束, 不是优化)
+triggers:
+  - 想在视图组装 / 渲染路径里取 qB 数据。
+  - 视图组装里绝对不能发
+  - API
+tags:
+  - config
+trigger: 想在视图组装 / 渲染路径里取 qB 数据。
+diagnose: 视图可能**每 tick 重建** ⇒ 在里面发 API = 主循环被 N 次网络往返拖死。
+fix: "取数一律**主循环预取 + 视图只读缓存**, 且必须 **TTL + 单轮预算双限额**\n  (成片错误种子会拖死主循环), 并 **先写时间戳再拉取**(失败也不在 TTL 内反复重试)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 并发与状态机约束
+
+
+  摘要: 七条线程 / 状态机硬约束, 违反即引入难以复现的 bug。'
+status: open

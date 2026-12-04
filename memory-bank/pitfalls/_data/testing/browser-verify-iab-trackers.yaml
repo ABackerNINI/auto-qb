@@ -1,0 +1,22 @@
+id: browser-verify-iab-trackers
+class: testing
+title: 桩服务配置树没有 trackers 段 —— 验绑定类逻辑要先注入正规站点
+triggers:
+  - 验「域名交集绑定状态翻转」时发现 `cfgTrackerNames()` 为空。
+  - 桩服务配置树没有
+  - trackers
+tags:
+  - pytest
+trigger: 验「域名交集绑定状态翻转」时发现 `cfgTrackerNames()` 为空。
+diagnose: 合成配置(harness)的 `/api/config/tree` 里 trackers 就是空的, 不是前端坏了。
+fix: "evaluate 里 `cfgSetPath([\"config\",\"trackers\"], { BTSchool: {...} })` 注入后再验;\n  ❗别写 `names[0]` 兜底取名字 —— 空数组取值变 `undefined`, 会写出名为 `\"undefined\"` 的垃圾键。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 无 node 环境下用 IAB 浏览器做前端验证 (与 evaluate 序列化假象)
+
+
+  摘要: 本机没有 node 时 Playwright e2e 链路不可用, 可用 ZCode IAB 浏览器 + evaluate 替代 —— 但 evaluate 返回嵌套对象是序列化假象 `{}`。'
+status: open

@@ -1,0 +1,22 @@
+id: corpus-capture-probe-fs-on-off-if-args-x
+class: testing
+title: --probe-fs 这类 on/off 字符串参数不能直接 if args.x
+triggers:
+  - 加 / 用布尔风格的字符串参数。
+  - probe
+  - fs
+tags:
+  - pytest
+trigger: 加 / 用布尔风格的字符串参数。
+diagnose: '`"off"` 是**真值** ⇒ 默认档会**静默打开**磁盘探测。'
+fix: 显式比字符串, 别用真值判定。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 真机语料抓取 / 脱敏
+
+
+  摘要: `tools/sim/qb_capture.py` 实施时实测的一批坑 —— 代理、rid 序列、秒分辨率时钟、伪名化撞车、判据空壳。'
+status: open

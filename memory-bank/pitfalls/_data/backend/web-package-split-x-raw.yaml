@@ -1,0 +1,22 @@
+id: web-package-split-x-raw
+class: backend
+title: 生成脚本模板写含 \x 转义的正则必须 raw 三引号
+triggers:
+  - 非 raw 的 `'''...'''` 模板里写 `re.compile(r"[\x00-\x1f\x7f]")` 这类字面量。-
+  - 生成脚本模板写含
+  - 转义的正则必须
+tags:
+  - config
+trigger: 非 raw 的 `'''...'''` 模板里写 `re.compile(r"[\x00-\x1f\x7f]")` 这类字面量。-
+diagnose: '生成文件混进**真 NUL 字节** → `SyntaxError: source code string cannot contain null bytes`(报错位置在 import 方, 真凶在被生成文件)。-'
+fix: 模板用 raw 字符串; 用 `data.count(b'\x00')` 定位注入点。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # web/ 包拆分波次的新坑 (2026-09-22)
+
+
+  摘要: web.py → web/ 包拆分(plan 26-09-22-1857)实打实撞出来的四条 —— FastAPI 懒解析路由、包内 logger 命名、__file__ 基准降级、生成脚本转义陷阱。'
+status: open

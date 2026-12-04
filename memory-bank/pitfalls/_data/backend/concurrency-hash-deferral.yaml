@@ -1,0 +1,17 @@
+id: concurrency-hash-deferral
+class: backend
+title: 校验类决策不得对「自有写未回流」的 hash 出决策（deferral 纪律）
+triggers:
+  - 新增/修改任何**读快照 `state` 或组内下载态**做放行/拒绝决策的消费点(跳检闸门
+  - 校验决策链
+  - 组级判定…)。
+tags:
+  - config
+trigger: 新增/修改任何**读快照 `state` 或组内下载态**做放行/拒绝决策的消费点(跳检闸门、校验决策链、组级判定…)。
+diagnose: "自有停/起下发后, qB 服务端状态按 `BitTorrent/Session/RefreshInterval`(默认 1.5s)节流,\n  快照**尚未**反映该变化。此时按陈旧快照决策 = 双错: 按陈旧值**放行** ⇒ 脏数据洗白(跳检把正在写入的\n  共享文件标全部块有效, 即 G4/G6); 按陈旧值**拒绝** ⇒ 误拒。"
+fix: "统一判据 `store.own_write_pending(hash)`(目标 hash **或其所在组任一成员** ∈ `own_writes`)。\n  已设三处闸门: **D-1** 队列级 `qbmanager._own_write_defer_gate` → `TaskQueue.run_due(defer_gate=)`\n  (覆盖 task 线全体消费, 命中者重排下一 tick); **D-2** `ops.skip_check` 执行路径(WEB 路径不经 task 线);\n  **D-3** `rules/actions/checking.py` `CheckAction.execute` 决策链入口(事件即时分派等非队列路径)。\n  **新增校验类消费点必须接同一判据并加守阵**, 否则该点对自写裸奔(A3 的「纪律性安全」代价, 见计划 §11)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 并发与状态机约束\n\n摘要: 七条线程 / 状态机硬约束, 违反即引入难以复现的 bug。\n\n有界性双依据(缺一不可): ① `own_writes` 在同步应用到该 hash 新 `state` 时逐出(依赖 qB 缓存前进);\n  ② **TTL 兜底** `_OWN_WRITE_TTL`(10s, 不依赖任何外部条件) —— 命令在 qB 侧未生效时靠它解除让位, 防任务饿死。\n  只留 ① 等于把「任务不饿死」押在「qB 一定会前进」上, 那是隐藏假设。\n\n预算面(issue 26-10-30-0616, 已修): **让位者不占 `max_tasks` 预算** —— 让位发生在过闸时,\n  而旧实现先 `_pop_due(now, max_tasks)` 出队即计数, 组级 own_write(整组停 / size 一致性停种)\n  把同批同组任务整批让位时它们**各吃一个名额**, 组成员数 >= `max_tasks_per_tick`(缺省 20)时\n  同 tick 的无关任务一个都轮不到、一路饿到 TTL 退出, 速率语义(20 个/2s)窗口内失真。\n  现语义: `max_tasks` 只约束**可执行**名额, 让位者本轮先留在堆外(否则 `next_run=now` 会被\n  本轮重复弹出过闸), 执行批次之后统一回填; 让位扫描面另以 `max_tasks * _DEFER_SCAN_FACTOR`\n  封顶 —— **让位是\"跳过\"不是\"执行\", 放开预算后必须另有上界**, 否则一轮 tick 会把整条队列扫穿。\n  `run_due` 返回值同步改为**实际执行数**(不再含让位者)。改这条语义时先跑\n  `tests/unit/test_taskqueue.py` 的两条守阵(预算 / 扫描上界)。\n\n登记点: QbApi 四入口 `start/stop/pause/resume` 在 raw client 调用**成功后** `note_own_write`;\n  纯内存态(同 `state_snapshot`), **不落盘**, 热重载 `reset_runtime` 清空。\n\n同一容器供两种语义用, 禁双轨: `own_write_pending(hash, group=True)` 走组维度(deferral);\n  `group=False` 只判自身(同 tick 幂等门, 见下条)。两者共用同一登记/清理单点, 不另起 `pending_writes`。\n\n方向自洽性: A 系下快照不动 ⇒ 反向操作由**传统判据**先拦 ——\n  `start(pausedUP)` 后同 tick `stop`: 快照仍 `pausedUP` ⇒ `is_stopped` 为真 ⇒ skip「已停止」;\n  `stop(stalledUP)` 后同 tick `start`: 快照仍 `stalledUP` ⇒ `is_stopped` 为假 ⇒ skip「已开始」。\n  落到幂等门的只有**同向重复**(stop 后再 stop / start 后再 start), 正是意图标记该管的事。"
+status: open

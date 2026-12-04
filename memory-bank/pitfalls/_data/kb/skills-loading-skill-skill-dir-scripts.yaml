@@ -1,0 +1,26 @@
+id: skills-loading-skill-skill-dir-scripts
+class: kb
+title: skill 里的脚本路径要写 <skill-dir>/scripts/...
+triggers:
+  - 写 skill
+  - 装 skill
+  - skill 不出现
+  - 脚本路径
+  - find_root
+  - 脚本找不到
+  - 在 SKILL.md 或其它 skill 文档里写自己脚本的路径。
+tags:
+  - git
+trigger: 在 SKILL.md 或其它 skill 文档里写自己脚本的路径。
+diagnose: 写成相对路径(如 `scripts/xxx.py`)⇒ 执行者会去**仓库根的 `scripts/`** 里找(已踩过, 找不到还以为脚本没写)。
+fix: "文档里写 `<skill-dir>/scripts/...`; 脚本内部找仓库根用 **`find_root()` 向上找 `.git`**,\n  **不要按 skill 安装深度反推 `parents[n]`** —— 那个下标只在 `.agents/skills/<name>/scripts/` 一种布局下成立。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # skill 装载与脚本路径
+
+
+  摘要: skill 里的脚本路径一律写 `<skill-dir>/scripts/…`; 项目级 skill 只挂 `.codebuddy/skills` 一处。'
+status: open

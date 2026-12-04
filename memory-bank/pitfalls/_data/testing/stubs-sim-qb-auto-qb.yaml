@@ -1,0 +1,25 @@
+id: stubs-sim-qb-auto-qb
+class: testing
+title: '已知未修缺陷: qB 短暂断连后 auto-qb 无法自愈'
+triggers:
+  - 排查断连后不恢复(供后续任务)。
+  - 已知未修缺陷
+  - qB
+tags:
+  - pytest
+trigger: 排查断连后不恢复(供后续任务)。
+diagnose: "重连只在 `except APIConnectionError` 分支里做, 而该分支第一步 `self.client = None`;\n  client 为 None 后 `sync_maindata()` 抛的是 **AttributeError** ⇒ 落进 `except Exception`(只打日志不重连)⇒ **死循环**。\n  **通用教训: 凡是\"异常处理器里改了状态、而这个状态又决定下次抛什么异常\"的结构,\n  都要警惕异常类型漂移导致分支永久失效。**"
+fix: 单测要断言"**断连 N 秒后能自愈**", 而不是只断言"断连期间不崩"。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

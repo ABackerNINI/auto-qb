@@ -1,0 +1,17 @@
+id: smoke-dev-e2e-timeout-ci-job-timeout
+class: testing
+title: '全量套件增长撞预算: dev.e2e 引擎 timeout / CI job timeout 到点强杀'
+triggers:
+  - 全量套件增长撞预算
+  - 引擎
+  - timeout
+tags:
+  - pytest
+trigger: "`commands run dev.e2e` 报 `[FAIL] dev.e2e 超时(1200s) —— 卡住的全量 playwright 运行`\n  (用例没跑完、也没失败清单), 或 GitHub Playwright job 在 20 分钟处被 canceled。"
+diagnose: "2026-11-03 实证 —— 套件涨到 440 例后全量实测 21.9m(本机 CI=true 会 retry 1 次), 旧\n  `dev.e2e` 预算 1200s 与 CI job `timeout-minutes: 20` 双双不够; 这不是用例挂起, 是预算顶满(看\n  `--list` 能秒过、小范围能跑绿即可区分)。"
+fix: "两处预算**同轮按 ≈2× 实测抬高并保持单点** —— `.commands/dev/config.toml` 的 `timeout`\n  字段是引擎唯一读源(别在引擎/脚本里再写一个数字); 抬完用引擎加载器核对解析值\n  (`_config.load_tree().tasks['dev.e2e'].timeout`) + 跑一次 `commands run dev.e2e -- --list` 证 task 可启动。\n  套件再涨就该拆轮/与 CI 分工, 别再靠调数字顶。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 浏览器冒烟 (Windows 上可做, 长期能力)\n\n> (部分条目源自旧单页冒烟脚本时代 —— 该脚本 2026-10-06 已退役, 判据对 e2e 新轨同样成立)。\n\n摘要: `scripts/ui_harness.py` + `tests/e2e/`(@playwright/test)是本仓库覆盖前端渲染的唯一手段; 这里是它的环境坑与验证手法\n\n2026-11-07 复核(第二次撞同一堵墙, 这次走拆轮): 套件涨到 450 例后 40m 预算再次顶满 —— 近 100 次\n  run 93 cancelled / 0 success, 最后一条绿是 10-30(15m45s)。按实测 6.4s/例折算全量需 ≈48m, 抬预算\n  已经抬过两轮(360s→600s→1200s→2700s / 20m→40m), 继续抬就是第三次。\n  **正解是拆轮而非抬数字**: CI 改成日常 `@fast` 282 例分 3 片 + 量具 20 例独立 job(约 12-14m),\n  全量 430+20 挂 `workflow_dispatch` 由 push 节流触发(实测 21m16s 跑完)。依据: 仓库早已落地 shard\n  能力(`f8043824` 实测 2.62x), 只是 CI 没接线 —— 先看\"仓库里是不是已经有更快的能力没用上\"。\n\n2026-11-07 新增判别(分片 setup 会吃掉 10 分钟): 同一批 5 片里, 4 片 setup 约 25s, 1 片\n  `npm ci` 之后到 `Running N tests` 之间卡了 **9.5 分钟**(runner 侧 apt/浏览器依赖安装慢), 单片墙钟\n  被拉到 21m。所以\"每片 ≈ 例数 × 6.4s\"只算了测试本身, 排 30m 护栏时要给 setup 留 8-10m 余量;\n  若某片逼近护栏, 先看 setup 耗时而不是先怀疑用例挂起。\n\nRefs: memory-bank/testing/baselines/26-10-29-0348-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-11-03-1053-ci-e2e-base-url-fix.md"
+status: open

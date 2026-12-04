@@ -1,0 +1,25 @@
+id: gate-probe-must-not-run-action-help
+class: testing
+title: '闸门侧的第二道闸: 冒烟不该拿 --help 去赌"无参会不会真跑"'
+triggers:
+  - '`.my-commit-flow.toml` 的脚本冒烟闸门 `<each:...> --help`(改 `.commands/` 或 `.agents/skills/` 即命中)。'
+  - 闸门侧的第二道闸
+  - 冒烟不该拿
+tags:
+  - pytest
+trigger: '`.my-commit-flow.toml` 的脚本冒烟闸门 `<each:...> --help`(改 `.commands/` 或 `.agents/skills/` 即命中)。'
+diagnose: "冒烟给脚本加的参数只有 `--help` 一种, 而 `--help` **未必被脚本认**。上面那类脚本把陌生参数\n  当无参 ⇒ 冒烟 = 真执行。**光修脚本不够**: 下一个写\"无参即真动作\"的人还会再踩, 且是静默的。"
+fix: "展开侧加 `|--with-safety`(`_pipeline.EACH_RE` 认 `<each:GLOB|--flag>`): 展开前先拿\n  `<脚本> --safety` 探针问脚本本人 —— 慢 / 挂住 / 非 0 / 没明说 `action-without-args` 一律按不安全**摘掉**,\n  摘掉数量在展开输出里**写明**(不是静默丢文件)。判据**按探针内容而非文件名规则**, 因为文件名规则会在下次改名时静默失效。\n  ⚠ 探针 `subprocess` 必须钉 `stdin=DEVNULL`: 父进程是 pytest 时 stdin 是被捕获的管道, 子进程继承后\n  可能挂到 10s 超时(实测整轮卡住)。\n  守阵: `test_pipeline.SmokeSafetyTest`(配置里两条 `--help` run 必须带 `|--with-safety`)+ `test_sync` 的\n  `test_cli_flag_reaches_main_without_running_sync` / `test_cli_unknown_flag_exits_without_action`(断言 HEAD 不动)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 闸门"冒烟探活"会真的执行动作 (`argv or []` 吃参数)
+
+
+  摘要: `parse_args(argv or [])` 在 CLI 直跑时把真实 `sys.argv` 整个丢掉 —— 冒烟闸门加的 `--help` 被当"无参", 于是 `sync.py --help` **真跑一次同步**、`push.py --help` **真推一次推送**; 修法是 `None` 才回退 `sys.argv`(显式 `[]` 仍是测试的动作入口), 并在 `_pipeline` 展开侧加 `|--with-safety` 让无参即真动作的脚本不参与 `--help` 冒烟。
+
+
+  Refs: memory-bank/tasks/26-10-03-2134-commands-argv-flag-swallowed.md'
+status: open

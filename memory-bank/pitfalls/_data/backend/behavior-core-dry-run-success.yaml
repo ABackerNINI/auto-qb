@@ -1,0 +1,25 @@
+id: behavior-core-dry-run-success
+class: backend
+title: 每个动作的 dry-run 返回 success
+triggers:
+  - 用 `--dry-run` 观察。
+  - 每个动作的
+  - dry
+tags:
+  - config
+trigger: 用 `--dry-run` 观察。
+diagnose: '**别据 dry-run 日志判断真实执行结果** —— 它一律返回 success。'
+fix: 要看真实结果就跑真实档(并注意它真的会作用到 qB)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

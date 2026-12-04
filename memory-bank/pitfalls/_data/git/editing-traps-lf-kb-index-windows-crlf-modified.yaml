@@ -1,0 +1,22 @@
+id: editing-traps-lf-kb-index-windows-crlf-modified
+class: git
+title: '统一 LF 后 kb.index 在 Windows 把生成物写成 CRLF: 一批无内容差异的 modified'
+triggers:
+  - 跑 `commands run kb.index`(或任何用 Python 文本模式写 `.md` 的生成器)后看 `git status`。
+  - 统一
+  - kb.index
+tags:
+  - windows
+trigger: 跑 `commands run kb.index`(或任何用 Python 文本模式写 `.md` 的生成器)后看 `git status`。
+diagnose: 一批 `_index.md` 被标记 modified, 但 `git diff` **返回 0**; `git ls-files --eol` 显 `i/lf w/crlf` —— **这不是索引内容漂移**。
+fix: 生成器已显式 `newline="\n"` 根治(2026-10-04); 存量手写文件归一只需 `git checkout -- <那批文件>`; 幽灵 M 用 `git add -- <那批文件>` 刷 stat。完整现场、守阵与两次复发见 [attachments/kbindex-crlf-index-history.md](attachments/kbindex-crlf-index-history.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 编辑与工具陷阱 (git / 文本)
+
+
+  摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。'
+status: open

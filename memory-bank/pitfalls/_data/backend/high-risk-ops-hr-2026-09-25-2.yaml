@@ -1,0 +1,27 @@
+id: high-risk-ops-hr-2026-09-25-2
+class: backend
+title: 'HR: 扩展侧硬上限触发时必须「让位」而不是「计失败」(2026-09-25 实测)'
+triggers:
+  - 改 `HrChannelQuota` 的归类
+  - 或把 `kind="ext-quota"` 当普通取数失败处理。
+  - 扩展侧硬上限触发时必须
+tags:
+  - config
+trigger: 改 `HrChannelQuota` 的归类, 或把 `kind="ext-quota"` 当普通取数失败处理。
+diagnose: "扩展有自己独立的计数(第二道闸: 访问 10/时·50/天, 下种 50/时·200/天), 超限就拒发。它一旦触发\n  说明**后端自己的频控没拦住**(配置被改坏 / 代码有 bug / 有人手工灌任务)—— 那是个该被看见的异常, 但\n  不是「站点故障」。计成失败会连续 3 次把站点**推进熔断**(默认 12h), 把一个配置/逻辑问题掩盖成「站点坏了」。"
+fix: "保持 ACTION_WAITING(不计失败、不推熔断) + 每个站点只报**一次** WARNING(超限会持续到下一个\n  窗口, 逐轮报就是刷屏)。守阵: `test_extension_quota_refusal_yields_waiting_not_failure` ·\n  `test_extension_quota_caps_and_refuses`(扩展侧真跑, 验「被拒不等于发了请求」)。\n**Refs:** memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

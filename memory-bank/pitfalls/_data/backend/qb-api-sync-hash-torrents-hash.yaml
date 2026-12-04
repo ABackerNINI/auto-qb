@@ -1,0 +1,25 @@
+id: qb-api-sync-hash-torrents-hash
+class: backend
+title: sync 响应的 hash 是 torrents 字典的键, 值内不含 hash
+triggers:
+  - 写 sync 的字段校验 / 测试替身。
+  - 响应的
+  - hash
+tags:
+  - config
+trigger: 写 sync 的字段校验 / 测试替身。
+diagnose: '直接把 `torrents[h]` 当校验样本会报"缺少字段: [''hash'']"并抛 `QbCompatError`(**启动即退**)。'
+fix: "校验前必须补齐 `{**patch, \"hash\": h}`;\n  ⚠ **测试替身同样不能在值里塞 hash**, 否则掩盖该 bug。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # qB API 与数据层
+
+
+  摘要: qB 版本差异、`sync/maindata` 增量语义、`torrents/add` 的响应形态与选项缺省语义、`TorrentRecord` 的唯一所有权 —— 改数据层前必读。
+
+
+  Refs: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md,memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

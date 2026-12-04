@@ -1,0 +1,22 @@
+id: ast-migration-fidelity-import-s2
+class: testing
+title: 生成共享模块时别让它 import 自己 (S2 踩到)
+triggers:
+  - 同上工具 —— 把「被多个目标文件引用的辅助/常量」上收进新模块 `webui_helpers.py`
+  - 该模块的 import 头由「本模块节点用到的跨文件共享名」推导。
+  - 生成共享模块时别让它
+tags:
+  - pytest
+trigger: 同上工具 —— 把「被多个目标文件引用的辅助/常量」上收进新模块 `webui_helpers.py`, 该模块的 import 头由「本模块节点用到的跨文件共享名」推导。
+diagnose: '共享辅助之间互相引用(`_ui_aggregate` 用 `_ui_manifest` 等), 于是推导出的名单**包含本模块自己定义的名** ⇒ 生成 `from webui_helpers import _ui_manifest` —— 收集期报 `ImportError: cannot import name ''X'' from partially initialized module ''webui_helpers'' (most likely due to a circular import)`。'
+fix: '推导导入名单时扣掉**本文件已定义的名**(`need & shared - local`)。判据: 演练的 `pytest --collect-only` 在导入期即暴露(不靠跑用例)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 逐行迁移的保真坑: ast 求值串改写内容 / 生成模块自我 import / 分批重写清空前批产物
+
+
+  摘要: 机械拆分/迁移文件时, **AST 只给结构, 内容必须从源行取** —— `ast.get_docstring` 返回的是**求值后**的字符串(转义已解开), 拿它写回会把 `\\p{L}` 吃成 `\p{L}`(内容被静默改写 + 触发 SyntaxWarning); 另一头, 生成共享模块时若把「跨文件共享名」原样写进该模块自己的 `from X import ...`, 会撞自我 import(模块尚未初始化完)。**分批**迁移还有第三面: 无条件重写「共享模块」会在后续批把它清空(闭包只按**当前**源算, 前批搬出的块已不在源里) ⇒ 打爆已迁文件的 import。三处都**测试全绿或仅收集期现形**, 只有逐行对照 / `--collect-only` / 演练副本才拦得住。'
+status: open

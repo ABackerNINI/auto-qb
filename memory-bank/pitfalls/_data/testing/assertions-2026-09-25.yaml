@@ -1,0 +1,17 @@
+id: assertions-2026-09-25
+class: testing
+title: 手写的输入样本与配置脱节 ⇒ 解析 / 过滤类断言退化成摆设 (2026-09-25)
+triggers:
+  - 手写的输入样本与配置脱节
+  - 解析
+  - 过滤类断言退化成摆设
+tags:
+  - pytest
+trigger: 测"按某个配置项解析/过滤文本"的功能(日志按等级过滤、按格式抽字段…), 样本是**手写字符串**。
+diagnose: "`test_api_log_endpoint` 手写了三行 `2026-09-16 01:00:00 [INFO] 启动完成` 当语料, 而测试替身\n  `web_env` 的 `logging.format` 其实是 **`%(message)s`**(没有等级字段)—— 也就是说**配置从来没被读到**,\n  真正被测的只是\"字面量 `[WARNING` 在不在行里\"。于是: ①该用例在旧实现下绿、在新实现下**反而红**;\n  ②真机上 format 一换(无方括号)整个功能恒空, 而测试**照样绿**。"
+fix: "输入样本**必须由被测配置生成**, 不能手写 —— 本项目统一 `_log_lines(fmt, recs)` 走\n  `logging.Formatter(fmt)` 渲染; 且**显式设** `mgr.config.logging.format`(替身默认值往往是简化版,\n  不设就等于没测配置这条链)。**判据**: 问一句\"把配置项改成另一个合法值, 这条断言还会绿吗?\" ——\n  会绿 ⇒ 它没测配置。红验时优先\"临时还原旧实现\"(见本文件首条), 本例一次红验就暴露出 7 条用例全在测它。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 断言有效性\n\n摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含\"样本与配置脱节\"), 以及红验与 A/B 归因的纪律, 外加\"存量失败登记前必须先重跑锚点\"(取证时刻≠登记时刻)。\n\n同族: 解析类失效的表现常是**静默空结果**(见 backend/format-driven-parse.md), 所以断言里除了\n  \"命中几条\", 还要钉住**\"筛不了\"必须有提示语**, 否则\"筛不了\"与\"确实没有\"在断言里长得一样。\n\nRefs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html"
+status: open

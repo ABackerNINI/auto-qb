@@ -1,0 +1,25 @@
+id: behavior-core-handled-skip-handled-false
+class: backend
+title: 'handled 返回值: 最后一个动作 skip 时 handled=False, 但执行历史已记录'
+triggers:
+  - 读 `Rule.process` 返回值做判断。
+  - handled
+  - 返回值
+tags:
+  - config
+trigger: 读 `Rule.process` 返回值做判断。
+diagnose: 它返回 `not result.is_skipped`。
+fix: 设计如此, 不要"修"; 需要判断"有没有跑过"请看执行历史。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

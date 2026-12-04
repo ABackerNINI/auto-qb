@@ -1,0 +1,27 @@
+id: relocate-window-machine-roster-2026-11-11-l1-daemon
+class: testing
+title: '2026-11-11 起: L1 实例级证据链上线, 本坑的「测试接缝旁路」对 daemon 判据本体已不需要'
+triggers:
+  - 本坑写成于 daemon 判据还是全机口径的时代(2026-11-10)
+  - 计划 26-11-10-0318 四波实装收口后(2026-11-11)
+  - daemon 判据本体已升级为实例级证据链(owner 死证+新面孔无害化+端口拒连
+  - 成立即立即进窗)
+  - 语义与本坑的「全机名册分不出实例」病根不同。
+tags:
+  - pytest
+trigger: 本坑写成于 daemon 判据还是全机口径的时代(2026-11-10); 计划 26-11-10-0318 四波实装收口后(2026-11-11), daemon 判据本体已升级为实例级证据链(owner 死证+新面孔无害化+端口拒连, 成立即立即进窗), 语义与本坑的「全机名册分不出实例」病根不同。
+diagnose: 'P7 形态(目标死+日常活)下产品本体直接开窗——真机 S1 实证: owner 建档后死亡→开窗+首写 2.63s(无稳定期), 无需任何 wrapper 旁路; 判据语义与残余的现行单点在坑档 `pitfalls/backend/recycle-daemon-p7-evidence-chain.md`。'
+fix: 真机 relocate 收尾实验直接走产品判据, **不要**再按本坑上一节申请名册窄化 wrapper(那是判据本体落后于产品时的历史手段); 通道注入类实验可直接驱动进程内 monkeypatch 观测通道(如 S3 对 `rd._qb_processes` 注入 None, 见 `tests/real/.work/p7_w3a/` 实验形态), 若需在真实子进程 daemon 内注入才走 wrapper。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 真机 relocate 收尾实验: daemon 全机名册判据遇生产实例在跑, 离线窗永不开(测试接缝旁路需授权)
+
+
+  摘要: 真机 relocate 收尾实验: daemon 全机名册判据遇生产实例在跑, 离线窗永不开(测试接缝旁路需授权)
+
+
+  Refs: memory-bank/tasks/26-11-10-0134-backend-relocate-relpath-finalize.md, memory-bank/pitfalls/backend/recycle-daemon-p7-evidence-chain.md'
+status: open

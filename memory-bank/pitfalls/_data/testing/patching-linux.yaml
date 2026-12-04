@@ -1,0 +1,26 @@
+id: patching-linux
+class: testing
+title: '⑥ 路径归一化: 判据在本机恒真, 只在 Linux 现形(结尾点 / 大小写)'
+triggers:
+  - "2026-10-11 develop 上 CI 单条红(`test_doc_links_are_not_broken`:\n  `memory-bank/pitfalls/kb/index-archive-view.md:45 → ...`)"
+  - "而本机 **doc.links 闸门 + test.quick 闸门\n  + 手工 test.full 三道防线全绿**"
+  - 提交信息也诚实地写着"doc.links 绿" —— 不是三处都漏
+  - "是同一行判据\n  在两套文件系统语义下答案相反。"
+tags:
+  - windows
+trigger: "2026-10-11 develop 上 CI 单条红(`test_doc_links_are_not_broken`:\n  `memory-bank/pitfalls/kb/index-archive-view.md:45 → ...`), 而本机 **doc.links 闸门 + test.quick 闸门\n  + 手工 test.full 三道防线全绿**, 提交信息也诚实地写着\"doc.links 绿\" —— 不是三处都漏, 是同一行判据\n  在两套文件系统语义下答案相反。"
+diagnose: "坏链目标是省略号占位 `[history](...)`, 而检查器的判据只有 `(dir / rel).exists()` 一句:\n  - `(kb / \"...\").exists()` 在本机返回 **True** —— Win32 把结尾的点剥掉, 路径**塌成父目录 `kb/`**\n    (父目录当然存在); 而 `\"...\" in os.listdir(kb)` 是 **False**, 磁盘上从无此名 ⇒ 判的根本不是同一件事。\n  - 同族第二类: **大小写不敏感** —— 本机 `(kb / \"Cap.md\").exists()` 也是 True(命中 `cap.md`)。\n  - 两类方向一致: 本机只会把\"坏\"判成\"好\" ⇒ **本机绿只是上界, 真值在 Linux**。\n  - ❗**写核对探针时自己也踩了一次**: `os.path.abspath()` / `Path.resolve()` 同样走 Win32 归一\n    (实测 `abspath(\".../kb/...\")` 直接变成 `.../kb`), 探针于是报\"0 处\", 假绿复现一遍。\n    严格判据必须**组件级 `os.listdir` 精确比对**, 全程不碰 `resolve()` / `abspath()`。"
+fix: "`check_doc_links.py::link_exists` 改组件级精确比对 + 拒绝结尾点/空格的组件名\n  (`_is_literal_name`: Windows 存不出这种名字 ⇒ 该链接在 CI 必坏); 守阵\n  `tests/unit/test_memory_bank_docs.py::test_doc_links_rejects_windows_normalized_targets`。\n  **红验现场**(退回 `.exists()` 即红): 夹具里三条可疑目标只报出 `kb/x.`, **漏掉 `kb/...` 与 `kb/Cap.md`**\n  —— 正是两类漏检的实证。\n  **泛化: 任何\"按路径存在性判绿\"的检查(链接 / 找文件 / 白名单比对)在本机都是上界**;\n  收口时补一次 `commands run test.linux` 或等 CI, 别拿本机绿当结论。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 平台差异与打桩 (Windows / Linux)
+
+
+  摘要: 「Windows 全绿 / Linux 全红」的**多类根因**与"归错类比不修更危险"的教训 —— 平台相关测试必须以 `monkeypatch` 固定平台; 最隐蔽的两类: **Windows 路径归一化(结尾点/空格被剥、大小写不敏感)让"路径存在性"判据在本机恒真**(2026-10-11 一条坏的相对链接连过三道本机防线、只在 Linux CI 红), 与**给 `os.stat` 打桩在 Windows 对 C 内建的 `os.path.exists` 无效**(2026-11-07 两条预检用例 Linux 上被判「源文件缺失」抢拦); 另记一条**本工具 shell 注入 `PYTHONUTF8=1` 造出的假红**(2026-09-25 已修: 环境揭出引擎码页回退真缺陷, GetACP + 测试钉缝双修)。
+
+
+  Refs: memory-bank/tasks/26-10-04-0613-test-ci-platform.md,memory-bank/tasks/26-10-11-2332-doc-links-strict-check.md'
+status: open

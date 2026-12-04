@@ -1,0 +1,22 @@
+id: contract-api-hr
+class: web-ui
+title: HR 标签着色靠"文本逐字相等"
+triggers:
+  - 改 HR 标签染色。
+  - HR
+  - 标签着色靠"文本逐字相等"
+tags:
+  - tbd
+trigger: 改 HR 标签染色。
+diagnose: "后端用 `replace_vars` 展开模板透出字符串, 前端只做 `tag === member.hr_tag` 比较 ⇒\n  前端改用图案猜测或**再拼一次模板**, 自定义标签格式会**立即失效**。"
+fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 前后端数据契约
+
+
+  摘要: 前端不只是后端的镜像 —— 判"字段不一致"前必须沿派生链追到消费点; 跨视图裁剪与真值时序是两条反复出事的线。'
+status: open

@@ -1,0 +1,25 @@
+id: assertions-fcf0cd7d78
+class: testing
+title: '两种"摆设断言": 恒真 与 某模式下恒红'
+triggers:
+  - 两种"摆设断言"
+  - 某模式下恒红
+  - assertions
+tags:
+  - pytest
+trigger: 新增断言。
+diagnose: "①**恒真断言**(`epRows >= 0`)—— 整页空白照样 PASS; 判据一律写 `> 0` 或等值比较;\n  ②**某种模式下恒红**(error 模式下回执瞬间返回 ⇒ 乐观窗口在采样前就关了)—— 该模式**实际没人跑**。\n  **\"恒红\"和\"恒真\"一样让断言失去意义。**"
+fix: 新增断言时**两条都查**。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

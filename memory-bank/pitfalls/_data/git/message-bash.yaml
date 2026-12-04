@@ -1,0 +1,25 @@
+id: message-bash
+class: git
+title: 提交信息里的反引号会被 bash 当命令替换
+triggers:
+  - 写提交信息
+  - git commit -m
+  - git commit -F
+  - 提交消息
+  - 规模数字
+  - 用 `git commit -m "… `xxx` …"` 写提交信息。
+tags:
+  - linux
+trigger: 用 `git commit -m "… `xxx` …"` 写提交信息。
+diagnose: '**双引号内也替换** ⇒ 那一段变成空, 同时报 `command not found`。'
+fix: "用**单引号**包整条 `-m`, 或干脆不用反引号; 提交后 `git log -1 --format=%B` **复核**。\n  ⚠ 已推送的提交**不要 amend + 强推**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 提交信息
+
+
+  摘要: 提交信息里的反引号会被 bash 当命令替换; `commit -F -` 的 heredoc 会让 push 静默不执行; 规模数字要当场实测。'
+status: open

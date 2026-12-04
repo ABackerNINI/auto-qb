@@ -1,0 +1,25 @@
+id: frontend-split-v-if-v-else-if-v-else-if
+class: web-ui
+title: '设置页分区模板: v-if/v-else-if 链跨分片延续 —— 新分区只能作链尾 v-else-if, 且 settings.html 逼近 400 行上限'
+triggers:
+  - 给设置页加一个新分区(新 schema Group 的二级页)。
+  - 设置页分区模板
+  - if
+tags:
+  - tbd
+trigger: 给设置页加一个新分区(新 schema Group 的二级页)。
+diagnose: "二级页分支是一条 `v-if`(trackers) / `v-else-if`(rules) / … / `v-else` 的**连续链**, 起点在\n  `tpl/settings.html`、中途在 `tpl/settings-detail.html`(链的 `v-else-if speed/keys` 与收尾 `v-else` 都在后者;\n  后者还自带 `</main>`)。分片按清单顺序拼进 `#app`, 于是**链跨文件延续**:\n  - 想在**链中**插分支(settings.html 末尾与 settings-detail.html 之间插一个 `v-else-if`)会**打断链** ——\n    其后所有 `v-else-if` 立刻失配(整块静默不渲染, pytest 全绿);\n  - 想插在**链尾之后**又落在 `</main>` 之外(`hub.view` 是持久化值, 面板会在非设置页也渲染)。"
+fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 拆分与统一后的前端守阵口径
+
+
+  摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
+
+
+  Refs: memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

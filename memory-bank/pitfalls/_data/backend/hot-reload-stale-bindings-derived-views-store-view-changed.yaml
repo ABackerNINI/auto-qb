@@ -1,0 +1,16 @@
+id: hot-reload-stale-bindings-derived-views-store-view-changed
+class: backend
+title: 非快照字段的派生值变化 —— store.view_changed 覆盖不到, 要显式置脏
+triggers:
+  - "给 WebUI 视图加「非 store 快照字段」的展示值(HR 判定 / 错误原因一类由其它管线异步刷新的\n  派生值)"
+  - 或排查「数据明明变了
+  - 界面要等别的原因碰巧置脏才更新」。
+tags:
+  - config
+trigger: "给 WebUI 视图加「非 store 快照字段」的展示值(HR 判定 / 错误原因一类由其它管线异步刷新的\n  派生值), 或排查「数据明明变了、界面要等别的原因碰巧置脏才更新」。"
+diagnose: "该值的更新走的是独立管线(取数线程发布 / 后台预取)而非主循环同步写 store 快照 ⇒\n  `store.consume_view_changed()`(快照字段变化驱动)与热重载 `WebUIModule.apply` 置脏都覆盖不到它。\n  库内同构先例是「错误原因」: 预取注释明说「该值非快照字段, store.view_changed 覆盖不到, 变化时显式\n  `mark_dirty()`」。HR 判定(`HrViewPublisher.revision` 自增)修复前正是缺这同一个机关 —— 取数刷新后\n  `revision` 自增却无人消费, 界面挂在旧快照, 只能等重启。"
+fix: "仿「错误原因」形态加**新鲜度基线**: 视图重建完成时记基线\n  (`WebUIRuntime._hr_rev_at_build = hr.revision`, 挂 `_publish_locked` 末尾, 判空防御),\n  `flush_views()` 先比对当前 `hr.revision` 与基线, 不等即 `mark_dirty()` —— 下一轮重建后基线自然前移,\n  无循环置脏。全部发生在主循环两条线上, 与 `web.group_view_dirty` 既有跨线程语义一致。"
+guard: "`test_web_*.py` 两用例 —— 直推 publisher 抬 `hr.revision` 后 `flush_views` 断言\n  `group_view_dirty` 置位且重建后基线前移不再置脏。"
+recurrence_log: []
+notes: "[文件头]\n# 热重载换 Config 对象后, 存量记录的绑定与派生判定不会自动跟进 —— 绑定结果要显式收敛, 非快照字段要显式置脏\n\n摘要: 「换对象 ≠ 下游自动跟进」家族三段 —— ①存量 `TorrentRecord.tracker_conf` 仍指向旧 Config 的 `TrackerConfig`, 重绑只有 L2 结构重建与 full_round 补 None 两条路, 配置值类变更(如 `hr_check`)两条都不触发 ⇒ 判定/锚点/规则段读到旧值(修: 认领模块 apply 显式重绑, `tracker:rebound N`); ②HR 判定这类「非 store 快照字段」的派生值变化(取数线程发布新视图)没有置脏消费方 ⇒ WebUI 快照停在旧值(修: 新鲜度基线 + flush_views 比对置脏); ③L2 重建换新 TaskQueue 后种子级任务(内置维护 + interval 规则)随旧队列丢弃且 torrents_added 对存量不触发 ⇒ 维护面停摆到重启(修: 创建入口幂等 + rules 订阅 full_round 补建, issue 26-10-01-2147)。实报(2026-10-03): 热重载开启站点 HR 在线核实后 WebUI 恒显「本地·达标」, 重启进程才显「在线·已达标」。\n\n同族: [hot-reload-held-config.md](hot-reload-held-config.md) 管服务/线程构造期**拷贝**配置那类\n  静默失效; 本条管**存量记录绑定**与**派生视图消费** —— 三者都是「换对象 ≠ 下游自动跟进」的变体。"
+status: open

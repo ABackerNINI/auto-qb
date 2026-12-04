@@ -1,0 +1,25 @@
+id: recycle-daemon-p7-evidence-chain-settle-30s-webui
+class: backend
+title: 'settle 30s 是有界赌注(依据: WebUI 绑定秒级)'
+triggers:
+  - 问「为什么 30s 不绑我们的端口就敢吸收一个新 qB 进程」。
+  - 30s
+  - 是有界赌注
+tags:
+  - config
+trigger: 问「为什么 30s 不绑我们的端口就敢吸收一个新 qB 进程」。
+diagnose: qB WebUI 监听绑定发生在启动早期(秒级); 真机 P7 实测复活 bind 距窗顶复验仅秒级量级(S2 复活 bind +6.35s), 绑定探测单次 ~250ms。30s = 10 倍量级余量, 有界赌注成立的前提是「WebUI 绑定是启动早期动作」这条外部事实不变。
+fix: 常量独立(`NEW_FACE_SETTLE`, 30s)可调; 若 qB 未来把 WebUI 绑定延后或默认关闭, 本赌注失效——升级判据前先复核这条事实。误吸收代价面见下条残余。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # recycle daemon P7 多实例形态: 实例级证据链的竞争面定义、判据语义与警示全集
+
+
+  摘要: 同 profile 实例才是 N1 竞争者, 全机口径病根在此; L1 实例级证据链(owner 死证+新面孔无害化+端口拒连)成立即立即进窗, settle 30s 是有界赌注; 已知残余(时钟回拨跨 owner 创建边界/改 WebUI 端口不同步 config/同 profile 异常双开/qb_back 可观测性缺口)与通道解析纪律(None=不可用退 L2, 绝不产假证据)。
+
+
+  Refs: memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/issues/26-11-07-0528-feat-recycle-daemon-roster-machine-wide.html, memory-bank/tasks/26-11-10-0345-backend-recycle-daemon-instance-evidence.md, memory-bank/pitfalls/testing/relocate-window-machine-roster.md, memory-bank/testing/baselines/26-11-11-0225-backend-recycle-daemon-instance-evidence.md, memory-bank/testing/baselines/26-11-11-0359-recycle-daemon-combine-tree.md'
+status: open

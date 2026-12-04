@@ -1,0 +1,25 @@
+id: assertions-2026-09-25-3
+class: testing
+title: 红验的"临时篡改"本身可能逃出被检机制 ⇒ 红验假绿 (2026-09-25)
+triggers:
+  - 红验的"临时篡改"本身可能逃出被检机制
+  - 红验假绿
+  - 09
+tags:
+  - pytest
+trigger: 红验(把正确的东西改错, 确认机检变红)。
+diagnose: "篡改要经过**同一个**匹配规则才叫被检。本次把 `fresh_text` 改成 `fresh_textX`,\n  而守阵正则是 `\\bs\\.([a-z_]+)\\b(?!\\()` —— `t` 与 `X` 之间**没有词边界**, 于是它**根本匹配不到**\n  这个错名字, 守阵照绿。看着像\"守阵没生效\", 实则是\"篡改没进入守阵的视野\"。"
+fix: "红验的错值要用**机制能看见的形态**(同字符类、同边界, 如 `fresh_tex` / `backfill_ratiox`),\n  否则先改红线再判\"守阵失效\"是浪费一轮。**判据**: 红验失败时, 先问\"被检机制有没有机会看到它\"。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

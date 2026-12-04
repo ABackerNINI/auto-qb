@@ -1,0 +1,28 @@
+id: web-package-split-fastapi-include-router
+class: backend
+title: 新版 FastAPI 的 include_router 不再平铺路由
+triggers:
+  - 拆 web/ 包
+  - 改 factory
+  - include_router
+  - app.routes
+  - getLogger
+  - __file__
+  - 生成脚本
+  - 金清单守阵
+  - 遍历 `app.routes` 清点/断言路由(守阵/工具/文档)。-
+tags:
+  - config
+trigger: 遍历 `app.routes` 清点/断言路由(守阵/工具/文档)。-
+diagnose: 条目类型是 `fastapi.routing._IncludedRouter`(懒解析), `router`/`routes`/`app` 属性全取不到, 只有 `original_router`。-
+fix: 递归下钻 `original_router.routes`; 路由金清单守阵首版就因此假红(多出 0 / 丢失 9)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # web/ 包拆分波次的新坑 (2026-09-22)
+
+
+  摘要: web.py → web/ 包拆分(plan 26-09-22-1857)实打实撞出来的四条 —— FastAPI 懒解析路由、包内 logger 命名、__file__ 基准降级、生成脚本转义陷阱。'
+status: open

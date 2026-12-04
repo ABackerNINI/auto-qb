@@ -1,0 +1,30 @@
+id: cap-counting-append-only-log-cap
+class: kb
+title: append-only 流水撞 log cap 时按设计轮转, 不是删内容
+triggers:
+  - 往 `*-history.md` 这类 append-only 流水追加条目后
+  - 守卫报超 `log` 档(当时 24
+  - '000'
+  - 现行 8
+  - 000)。
+tags:
+  - tbd
+trigger: 往 `*-history.md` 这类 append-only 流水追加条目后, 守卫报超 `log` 档(当时 24,000; 现行 8,000)。
+diagnose: "这类文件**设计上就会一直长**, cap 的语义是\"涨到多少该轮转\", 不是\"该删\"。\n  2026-09-23 现场: `testing/baseline-history.md` 加一条后 24,466 —— 而它此前只剩 170 字符余量(当时档),\n  也就是说**任何**一次追加都会越线。"
+fix: "从**最老一端**(最近在上的文件 = 尾部)切到 **≤ cap**, 原样搬到 `<目录>/attachments/`,\n  在原位留一行指针(2026-11-05 起, 旧 `TRIM_KEEP = 1/2` 已废止) —— `log` 是 append-only, 轮转不是删。\n  - ❌ **别只搬\"最老的一条\"**: 条目大小不受控(可能只有几百字符), 下次追加会立刻再触顶。\n    2026-09-23 首版就是这么写的 —— 而该文件触顶时只剩 170 字符余量, 等于**每次新增都要迁移一次**,\n    这正是被用户当场指出并改掉的地方。\n  - ✅ `attachments/` 为什么有效: `iter_topic_files()` 是**非递归 glob**, 且 `attachments` 在\n    `_common.EXCLUDED_DIRS` 里 ⇒ 那里的文件既不被当主题文件、也不计入 cap 检查。\n  - `check_kb_structure.py` 报这条时会把**目标字符数**直接打出来(如 \"切到 ≤ 8,000 字符\"), 照它切即可。\n  - ⚠ 搬运用脚本按原换行风格切分**原样**写回, 别手抄 —— 手抄会引入不可见的行尾/缩进漂移。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # cap 字符数口径 / 流水轮转 / 索引膨胀源
+
+
+
+  > **cap 现行数值单点** = `.agents/skills/memory-bank/scripts/_common.py` 的 `CAP_POLICY`(当前 `pitfall` / `index-auto` / `log` 均 8,000; 改 cap 只改这一处)。
+
+  > 本文出现的旧数值仅作历史现场, **别拿它们当现行依据**做落点决策。
+
+
+  摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。'
+status: open

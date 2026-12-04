@@ -1,0 +1,22 @@
+id: vue-reactivity-svg-width-100-height-auto-150px
+class: web-ui
+title: 内联 SVG 只有 width:100%; height:auto 会退化成 150px
+triggers:
+  - 放无固有尺寸的内联 SVG。
+  - 内联
+  - 只有
+tags:
+  - tbd
+trigger: 放无固有尺寸的内联 SVG。
+diagnose: 无固有尺寸的替换元素默认 150px。
+fix: 'CSS 显式 `aspect-ratio: <viewBox 宽高比>`。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Vue 语义与 SVG
+
+
+  摘要: Vue Options API 的四类静默白屏(computed 当函数 / 带参 computed / 三者同名 / methods 里裸调用跨模块 methods)与 SVG 属性大小写 —— 都**没有运行时提示**。'
+status: open

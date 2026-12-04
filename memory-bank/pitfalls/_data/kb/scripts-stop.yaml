@@ -1,0 +1,22 @@
+id: scripts-stop
+class: kb
+title: 预检 / 检查表型脚本的 STOP 级别要按阶段区分
+triggers:
+  - 给检查脚本加一条新的 STOP 判据。
+  - 检查表型脚本的
+  - STOP
+tags:
+  - tbd
+trigger: 给检查脚本加一条新的 STOP 判据。
+diagnose: "一刀切 STOP 会挡住安全动作 —— 例如\"落后主线\"在 commit 阶段只该 WARN, 到 push 阶段才 STOP;\n  判错了会逼执行者用 `--skip-preflight` 绕过 ⇒ **护栏形同虚设**。"
+fix: 每条检查都问一句"这条在当前阶段真的一票否决吗"; 阶段相关项按阶段分流。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 脚本自身的坑 (改名漏改 / STOP 分级 / 列宽解析 / 输出预算)
+
+
+  摘要: 脚本类改动里最容易漏的五件事 —— 冷门分支上的未定义名、STOP 级别一刀切、对固定列宽输出整段 strip、给调用方的输出做过有损摘要(只取末 N 行 / 略过提示都错, 终点是全文透传 + 声明式静默)、**正则匹配 markdown 粗体时用 `[^*]*` 横跨相邻粗体段而误报**。'
+status: open

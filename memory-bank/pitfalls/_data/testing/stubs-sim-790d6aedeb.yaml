@@ -1,0 +1,25 @@
+id: stubs-sim-790d6aedeb
+class: testing
+title: 桩服务"真的改状态"后必须自愈
+triggers:
+  - 桩服务长驻跨轮。
+  - 桩服务"真的改状态"后必须自愈
+  - 790d6aedeb
+tags:
+  - pytest
+trigger: 桩服务长驻跨轮。
+diagnose: "不自愈会让第二轮所有行都是 `paused`;\n  **回弹必须是\"真值被 `/api/state` 取走之后\"再等 N ms, 不能是盲定时**\n  (定时回弹会跑到前端观测之前把真值改回去)。"
+fix: 判"已被取走"用 `_web_pending_ver` 被清空; 回弹记**最初**值(不是上次命令后的值)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

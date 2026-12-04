@@ -1,0 +1,25 @@
+id: frontend-split-6a0e43502e
+class: web-ui
+title: '搬迁方法体(拆文件)时: 按文件名定位的静态守阵要同轮改「读取面」, 不是放宽断言'
+triggers:
+  - '把一段实现从 `<old>.js` **搬到**新文件(不是新增片段)时(计划 26-10-11-2106 W1: `drawer.js` → `drawer_store.js` 的数据/行为层)。'
+  - 拆文件
+  - 按文件名定位的静态守阵要同轮改
+tags:
+  - tbd
+trigger: '把一段实现从 `<old>.js` **搬到**新文件(不是新增片段)时(计划 26-10-11-2106 W1: `drawer.js` → `drawer_store.js` 的数据/行为层)。'
+diagnose: '一批守阵是**按文件名读取**来定位方法体的(`_read("<file>.js")` / `open(os.path.join(shared, "<file>.js"))` 后对文本跑正则), **不读聚合** —— 方法体一搬走, 它们整批判「找不到方法体」。这与上一条「加**新**守阵一律读聚合」不冲突: 老守阵的 `_read(<文件>)` 本身就是它钉的契约(方法住在哪个文件), 搬迁即改了契约。'
+fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 拆分与统一后的前端守阵口径
+
+
+  摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
+
+
+  Refs: memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

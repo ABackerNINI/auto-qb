@@ -1,0 +1,22 @@
+id: editing-traps-edit
+class: git
+title: 同一文件在一条消息里多次 Edit 会互相覆盖
+triggers:
+  - 一条消息里对同一文件发多个 Edit。
+  - 同一文件在一条消息里多次
+  - 会互相覆盖
+tags:
+  - linux
+trigger: 一条消息里对同一文件发多个 Edit。
+diagnose: 工具逐个报成功, 实际**只有一部分落盘**。
+fix: "改同一文件时**逐条改、改完 grep 复核**。\n  ⚠ 删 junction 用 Python `os.rmdir()` —— 别用 `cmd /c rmdir`: 本会话 Git Bash 里 `cmd //c` 会被路径转换坑掉\n  且**可能静默不执行**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 编辑与工具陷阱 (git / 文本)
+
+
+  摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。'
+status: open

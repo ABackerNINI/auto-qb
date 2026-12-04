@@ -1,0 +1,25 @@
+id: stubs-sim-a3cde9278e
+class: testing
+title: 仿真配置格式
+triggers:
+  - 写仿真配置。
+  - 仿真配置格式
+  - a3cde9278e
+tags:
+  - pytest
+trigger: 写仿真配置。
+diagnose: "规则块必须落在 `config:` **之内**且键名**以 `_rules` 结尾**\n  (顶层 `xxx_rules:` 是旧格式, 照抄会报\"根节点: 未知键\"); 规则内**没有** `log_level` 键。"
+fix: 配置校验是 **fail-fast 且聚合报错**的, 一次列全。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

@@ -1,0 +1,25 @@
+id: behavior-core-rulecontext-torrent
+class: backend
+title: RuleContext.torrent 的快照回退是合法语义
+triggers:
+  - 看到种子已删除却还能读到字段。
+  - RuleContext.torrent
+  - 的快照回退是合法语义
+tags:
+  - config
+trigger: 看到种子已删除却还能读到字段。
+diagnose: "种子已从客户端删除时**回退删除前 `RuleContext.snapshot` 副本**, 供只读留档。\n  需活种子的动作在 **config 白名单阶段**已被拒绝。"
+fix: 别把这个回退当 bug 删掉。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

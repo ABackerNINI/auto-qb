@@ -1,0 +1,40 @@
+id: windows-long-path-bd7be89f08
+class: backend
+title: 长路径必须加 \\?\ 前缀, 且新文件访问一律走同一工具
+triggers:
+  - MAX_PATH
+  - '260'
+  - '`\\?\`'
+  - 扩展长度前缀
+  - 路径过长
+  - 打不开文件夹
+  - PIDL
+  - SHParseDisplayName
+  - SHOpenFolderAndSelectItems
+  - ShellExecute
+  - ShellExecuteExW
+  - SEE_MASK_INVOKEIDLIST
+  - 进入目录
+  - 打开目录
+  - isdir
+  - scandir
+  - realpath
+  - normcase
+  - path_normalize
+  - rmtree
+  - WinError 3
+  - WinError 2
+  - 深目录
+  - 中文长名
+  - 访问深路径文件 / 目录(下载目录深
+  - 种子名长)。
+tags:
+  - windows
+trigger: 访问深路径文件 / 目录(下载目录深、种子名长)。
+diagnose: "超过 MAX_PATH(260) 的裸路径在**未开长路径支持**的机器上失败。实测(本机 `LongPathsEnabled=0`, 319 字符):\n  `os.path.isdir` → **False**; `os.scandir` → **FileNotFoundError / WinError 3**;\n  `os.path.realpath` → **静默退化成 abspath**(不抛错)。**三种失败方式完全不同** ⇒ 同一个根因在不同层\n  伪装成不同症状: 检查层报\"不存在\"、列举层报\"不可读\"、比较层报\"越界\"。与解释器无关(两个解释器实测一致),\n  只取决于注册表开关。"
+fix: 一切真实 syscall 都过 `utils.add_long_path_prefix_for_win`(`\\?\` / `\\?\UNC\`)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# Windows 长路径(MAX_PATH 260)\n\n摘要: 超过 MAX_PATH 的路径在 Windows 上**裸路径一律失败**, 而失败方式有**三种**(给假 / 抛错 / 静默退化), 同一根因会在不同层伪装成不同症状 —— 前缀、比较、打开、删除四处各有坑。\n\n复发: 1: 核心程序(`checking.py` / `grouping.py`)一直照做了, 但这批 WebUI 路由是后加的\n  (plan 26-09-22-1857), 加的时候没回查本坑 —— 路由到了 pitfalls, 但那条只覆盖\"已知的文件访问点\",\n  **新写的文件访问没有触发它**。⇒ 教训: 新增任何文件访问都要回查本类。\n\nRefs: memory-bank/tasks/26-10-11-1915-webui-open-path-resolve.md"
+status: open

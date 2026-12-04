@@ -1,0 +1,24 @@
+id: windows-long-path-892f950dc5
+class: backend
+title: \\?\ 前缀让同一条路径有两种写法 —— 比较与返回前必须先剥
+triggers:
+  - 一侧路径带前缀
+  - 另一侧不带
+  - 却要做包含关系判定或对外返回。
+tags:
+  - windows
+trigger: 一侧路径带前缀、另一侧不带, 却要做包含关系判定或对外返回。
+diagnose: "`os.path.normcase` **不剥前缀**(Windows 上只折大小写与斜杠) ⇒ 前缀差异被当成\"不同路径\";\n  更阴的是 `path_normalize` 会**折坏**它 —— 它先把 `\\` 折成 `/` 再压重复斜杠 ⇒ `\\\\?\\H:\\a` 变成 `/?/H:/a`。\n  实测后果: `os.scandir(_fs(target))` 给出的 `entry.path` 带前缀、而允许根不带 ⇒ 白名单判定恒 False ⇒\n  **子目录被全部过滤掉(目录树恒空)** —— 看着像\"这个目录就是空的\", 完全不像越界。"
+fix: "设一个 `_bare()` 专剥前缀(`\\\\?\\UNC\\` 还原成 `\\\\`), 在 `normcase` / `path_normalize` **之前**调用;\n  比较与返回都只认剥后形态。`_fs()` 的入参也先 `_bare` ⇒ 幂等(重复加前缀不叠加、不折坏)。"
+guard: "`tests/unit/test_web_hr_fs.py::test_fs_path_helpers_strip_long_path_prefix_before_compare`(纯路径归一,\n  任何平台都跑 —— 故这三个 helper 特意放在**模块级**而不是路由闭包里)。\n  ⚠ `os.path.realpath` **是否保留前缀与路径长度有关**(实测短路径保留、长路径剥掉) ⇒ 不能依赖它, 必须显式剥。"
+recurrence_log: []
+notes: '[文件头]
+
+  # Windows 长路径(MAX_PATH 260)
+
+
+  摘要: 超过 MAX_PATH 的路径在 Windows 上**裸路径一律失败**, 而失败方式有**三种**(给假 / 抛错 / 静默退化), 同一根因会在不同层伪装成不同症状 —— 前缀、比较、打开、删除四处各有坑。
+
+
+  Refs: memory-bank/tasks/26-10-11-1915-webui-open-path-resolve.md'
+status: open

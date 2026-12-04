@@ -1,0 +1,33 @@
+id: config-section-retire-across-steps-stub
+class: backend
+title: 删 stub 后缺字段被「动态设属性」的测试替身掩盖成假绿
+triggers:
+  - 删 stub 的那一步把消费方的读法从旧属性名换成新落点
+  - "但既有测试夹具是**在数据类实例上动态\n  设属性**造替身(如 `mgr.config.<段>.<键> = True`)"
+  - 同时另有一批用例真的读旧属性 —— 删字段后前者照样绿
+  - 后者静默退化(本专题 S17 实证
+  - '2026-10-17: 过渡段删掉 `enabled` 字段后'
+  - "notify 用例因夹具自行\n  `obj.enabled = True` 仍通过"
+  - 而真实配置运行会 AttributeError)。
+tags:
+  - config
+trigger: "删 stub 的那一步把消费方的读法从旧属性名换成新落点, 但既有测试夹具是**在数据类实例上动态\n  设属性**造替身(如 `mgr.config.<段>.<键> = True`); 同时另有一批用例真的读旧属性 —— 删字段后前者照样绿、\n  后者静默退化(本专题 S17 实证, 2026-10-17: 过渡段删掉 `enabled` 字段后, notify 用例因夹具自行\n  `obj.enabled = True` 仍通过, 而真实配置运行会 AttributeError)。"
+diagnose: "删字段后跑全量仍全绿, 但抓「谁在**运行期**按旧属性名读」时发现读点仍在 ⇒ 别信这份绿;\n  动手验证「用真实构造路径(`Config` 解析 / `validate_config`)走一遍」是否抛 AttributeError。"
+fix: "删字段必须同时改掉**所有读点与其测试夹具的造法**(把夹具从「动态设旧属性」改成「按新落点构造\n  真实对象」); 收尾时对改动面独立跑一次真实构造路径, 不只依赖替身用例的绿。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 分步退休配置段时直接删数据类/字段, 会打断「属于后续步骤」的消费者的测试
+
+
+  > 退休它的那一步不能直接删数据类/字段 —— Python 不做属性静态检查, 消费者只在运行期 AttributeError,
+
+  > 让「本步应全绿」的测试变红, 逼你越界去改后续步骤的东西。过渡做法: 数据类保留为**默认值 stub**、
+
+  > 字段留在 Config 上, 但从 schema / KNOWN 键 / loader / 校验 / 键面里全剔除; 待消费者重接那步再删 stub。
+
+
+  摘要: 把一个配置段的退休拆进多步计划(本仓常态)时, 若该段仍有消费者被计划排到**后续步骤**,'
+status: open

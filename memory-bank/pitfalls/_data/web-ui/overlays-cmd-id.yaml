@@ -1,0 +1,25 @@
+id: overlays-cmd-id
+class: web-ui
+title: '命令回执机制: cmd_id 的生成与剔除'
+triggers:
+  - 改 WEB 命令投递 / 回执。
+  - 命令回执机制
+  - cmd
+tags:
+  - tbd
+trigger: 改 WEB 命令投递 / 回执。
+diagnose: "入队生成 `cmd_id`, 主循环执行完写 `_web_results[cmd_id]`(**reannounce 例外**, 由确认跟踪器写),\n  Web 线程经 `GET /api/cmd/{id}` **只读**; `_drain_web_commands` 把 `cmd_id` 从 args **剔除后才分发**\n  (否则 handler TypeError)。\n  ❗**下划线前缀键是元数据**(如 `_queued_ts`), drain 里过滤掉**不传 handler**; 测试断言入队参数时也要先 pop。"
+fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浮层与交互
+
+
+  摘要: 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。
+
+
+  Refs: memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md, memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html, memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/reports/26-10-31-0104-report-webui-speed-esc-vimium.html'
+status: open

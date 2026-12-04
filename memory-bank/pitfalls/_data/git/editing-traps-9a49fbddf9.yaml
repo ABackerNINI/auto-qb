@@ -1,0 +1,22 @@
+id: editing-traps-9a49fbddf9
+class: git
+title: 多行文本替换在"多处同型块"上会错位吞行
+triggers:
+  - 用 oldString/newString 做多行替换
+  - 而目标在多处出现。
+  - 多行文本替换在"多处同型块"上会错位吞行
+tags:
+  - git
+trigger: 用 oldString/newString 做多行替换, 而目标在多处出现。
+diagnose: 工具**仍返回成功**, 产出 `</p>note warn">` 这类**语法垃圾**。
+fix: "oldString 扩到含前后**不重复**的上下文; 改完做**标签配对计数**;\n  已损坏就 `git checkout -- <file>` 回滚重做, **不要就地缝补**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 编辑与工具陷阱 (git / 文本)
+
+
+  摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。'
+status: open

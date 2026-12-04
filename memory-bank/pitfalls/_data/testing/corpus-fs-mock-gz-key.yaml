@@ -1,0 +1,27 @@
+id: corpus-fs-mock-gz-key
+class: testing
+title: 脱敏要连"藏在 .gz 里的第二层 key"一起做
+triggers:
+  - 语料回放
+  - disk.json
+  - fs mock
+  - 窗口合并
+  - tracker 段
+  - 脱敏 key
+  - group_exact
+  - 脱敏旁产物(以文件名 / 路径为 key 的表)。
+tags:
+  - pytest
+trigger: 脱敏旁产物(以文件名 / 路径为 key 的表)。
+diagnose: "`disk.json` 的**外层 hash 换了**、**内层相对路径还是真实文件名** ⇒\n  真机资源名原样漏进语料, 而\"凭据串扫描\"与\"hash 一致性自检\"**都发现不了**\n  (一个扫明文、一个只看 hash)。\n  **判别法: 凡是\"以文件名/路径为 key\"的旁产物, 都要单独问一句\"它的 key 过映射了吗\"。**"
+fix: '并加一条**结构性自检**: **旁产物里的每个 rel 都必须能在主产物里找到同名条目**(语料 W3 已加)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 语料回放 / 磁盘 mock 表
+
+
+  摘要: 脱敏要连"藏在 .gz 里的第二层 key"一起做; 窗口合并必须按序推进; 回放 config 的 tracker 段不能只信权威映射。'
+status: open

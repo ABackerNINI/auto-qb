@@ -1,0 +1,40 @@
+id: fs-pathmap-tristate-casefold
+class: backend
+title: casefold 是变长映射 —— 折叠空间匹配后回原串切片, 必须按原串逐码点定位边界
+triggers:
+  - casefold
+  - 大小写无关
+  - 前缀匹配
+  - 路径映射
+  - path_map
+  - 切片
+  - 变长折叠
+  - UNDETERMINED
+  - 在 casefold/normcase 折叠空间做前缀匹配(大小写无关的路径映射表
+  - 前缀白名单)
+  - "命中后还要对**原串**做前缀切片取余量(`infra/file_access.py` 的 `map_to_container` 就是:\n  折叠空间判命中"
+  - 原串切出「映射前缀之外的部分」拼容器路径)。
+tags:
+  - linux
+trigger: "在 casefold/normcase 折叠空间做前缀匹配(大小写无关的路径映射表、前缀白名单),\n  命中后还要对**原串**做前缀切片取余量(`infra/file_access.py` 的 `map_to_container` 就是:\n  折叠空间判命中, 原串切出「映射前缀之外的部分」拼容器路径)。"
+diagnose: "casefold 是**逐码点**映射却**可变长**: `ß→ss`(1→2)、`İ→i̇`(1→2)、`ﬁ→fi`。\n  只要前缀里进了这类字符, 折叠前缀长度 ≠ 原串前缀长度 —— 拿折叠长度硬切原串: 切多了丢字符、\n  切少了带残留, 容器路径错位。症状**静默且语义化**: 路径拼错 ⇒ `exists` 误判「不存在」⇒\n  上层把「不可判定」当「真缺失」(本项目的误暂停事故面); 不报错、不对账根本发现不了。"
+fix: "沿**原串**逐码点累加折叠定位边界(`_fold_prefix_len` 模式): 累加折叠串严格单调增长,\n  与折叠前缀等值至多命中一次 → 返回原串码点数; 累加结果不再是前缀的前缀时提前退出。\n  测试必须含**变长折叠字符进映射前缀**的用例(命中 + 展开变体写法 + 相邻名边界三合一,\n  见 `test_mapped_casefold_expanding_prefix`)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 文件访问层 path_map: casefold 变长切片与三态消费
+
+
+  > 变长折叠字符(ß→ss)会让折叠长度 ≠ 原串长度, 按折叠长度硬切**必错位**; ②「不可判定」哨兵
+
+  > (UNDETERMINED)禁止布尔化, 消费点必须收单点分流, 散落的两态 `if` 在 miss 时炸裸 500 或
+
+  > 把不可判定当缺失(误暂停事故面)。
+
+  > 三态, 不可判定, 存在性语义, 裸 500, TypeError, __bool__, 误暂停, 文件访问层
+
+
+  摘要: 文件访问层(2026-09-27 审查轮)踩出的两条 —— ①casefold 折叠空间匹配后回原串切片,'
+status: open

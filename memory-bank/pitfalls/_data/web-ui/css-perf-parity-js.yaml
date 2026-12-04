@@ -1,0 +1,31 @@
+id: css-perf-parity-js
+class: web-ui
+title: 先判「差异在哪一层」, 别去共享 JS 里找
+triggers:
+  - 卡顿
+  - 掉帧
+  - 不跟手
+  - 两套 UI 性能差
+  - 一边卡一边不卡
+  - 毛玻璃
+  - backdrop-filter
+  - 弹层卡
+  - 改 CSS 后变慢
+  - 星图卡
+  - 用户报「A 界面卡
+  - B 界面不卡」。
+tags:
+  - tbd
+trigger: 用户报「A 界面卡, B 界面不卡」。
+diagnose: "本项目 `shared/app.js` + 15 个域片段是**唯一逻辑层**(两套 UI 共用), `atlas/` 与 `prism/` 只放模板与主题 CSS ⇒\n  **逻辑层的性能问题必然两套同时复现**。既然只有一套卡, 差异**一定**在 CSS 或模板 —— 去 JS 里找等于白找\n  (2026-09-24 实测: 两套 index.html 的差异只有 328 行 diff, 且几乎全是注释与棱镜专属的主题切换器)。"
+fix: "**按属性统计两套 CSS**(backdrop-filter / box-shadow / gradient / animation / transition / will-change / filter),\n  数量对不上的那个就是嫌疑。实测两套在 box-shadow(44:44)、transition(59:58)、animation(22:19) 上全对齐,\n  只有 backdrop-filter **6:2**(各含 1 行注释)—— 一眼定位。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 两套 UI 的性能差异 / 毛玻璃
+
+
+  摘要: 「星图卡、棱镜不卡」这类单边性能问题的定位路径 —— 差异只在 CSS(JS 是共享层), 且两套 CSS 里唯一有实质差异的昂贵属性是 backdrop-filter; 嵌套毛玻璃的成本与摘法。'
+status: open

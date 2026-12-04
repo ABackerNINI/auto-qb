@@ -1,0 +1,22 @@
+id: side-effects-pytest
+class: testing
+title: 不要并发跑多个 pytest 进程
+triggers:
+  - 想并行加速。
+  - 不要并发跑多个
+  - pytest
+tags:
+  - pytest
+trigger: 想并行加速。
+diagnose: "抢端口 + 越界判定是**会话级** ⇒ 全量里多出 1~2 条失败而单独复跑全绿。\n  **不并发也会偶发**: 工具环境的文件删除拦截层清理**其它进程遗留**的临时文件时,\n  那次删除同样记进**当前会话**台账。"
+fix: 判据同上 —— **复跑一次确认即可, 不要改测试或代码**。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 测试副作用与环境
+
+
+  摘要: 测试不得产生真实系统副作用, 由 `tests/unit/sidefx.py` 记账 + 会话级守阵兜底 —— 收尾有越界项即让本次 pytest 失败。'
+status: open

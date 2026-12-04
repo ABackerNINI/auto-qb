@@ -1,0 +1,24 @@
+id: recycle-daemon-p7-evidence-chain-none-l2
+class: backend
+title: '通道解析纪律: None = 不可用 = 退 L2, 绝不产假证据'
+triggers:
+  - 改动/新增观测通道(netstat/PowerShell/proc 解析)的容错逻辑时。
+  - 通道解析纪律
+  - 不可用
+tags:
+  - windows
+trigger: 改动/新增观测通道(netstat/PowerShell/proc 解析)的容错逻辑时。
+diagnose: 解析失败/超时(10s)的正确语义是「本拍观测不可用」, 不是「观测到空」——两者混写会把通道故障变成假证据(owner 死证凭空成立), 直接威胁 N1。
+fix: '解析器不硬赌输出格式, 解析不出一律返回不可用并退 L2(全机口径)+告警 60s 节流留痕; 真机 S3a 注入实测: 退 L2 后全机名册见日常实例, 110s 零开窗(保守方向正确); 为「让 L2 能开窗」而放宽解析 = 产假证据, 禁止(S3b 的等价注入是实验手段, 不是产品语义)。'
+guard: 判据纯函数与状态机单测(六场景桩测试, 含通道失败退 L2); 通道解析容错用例钉住「失败返回不可用而非空名册」。
+recurrence_log: []
+notes: '[文件头]
+
+  # recycle daemon P7 多实例形态: 实例级证据链的竞争面定义、判据语义与警示全集
+
+
+  摘要: 同 profile 实例才是 N1 竞争者, 全机口径病根在此; L1 实例级证据链(owner 死证+新面孔无害化+端口拒连)成立即立即进窗, settle 30s 是有界赌注; 已知残余(时钟回拨跨 owner 创建边界/改 WebUI 端口不同步 config/同 profile 异常双开/qb_back 可观测性缺口)与通道解析纪律(None=不可用退 L2, 绝不产假证据)。
+
+
+  Refs: memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/issues/26-11-07-0528-feat-recycle-daemon-roster-machine-wide.html, memory-bank/tasks/26-11-10-0345-backend-recycle-daemon-instance-evidence.md, memory-bank/pitfalls/testing/relocate-window-machine-roster.md, memory-bank/testing/baselines/26-11-11-0225-backend-recycle-daemon-instance-evidence.md, memory-bank/testing/baselines/26-11-11-0359-recycle-daemon-combine-tree.md'
+status: open

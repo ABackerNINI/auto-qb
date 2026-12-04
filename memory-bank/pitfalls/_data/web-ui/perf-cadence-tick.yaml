@@ -1,0 +1,22 @@
+id: perf-cadence-tick
+class: web-ui
+title: 命令线与 tick 线必须解耦
+triggers:
+  - 想"让主循环提前醒来"处理命令。
+  - 命令线与
+  - tick
+tags:
+  - tbd
+trigger: 想"让主循环提前醒来"处理命令。
+diagnose: "命令唤醒**只触发 `_drain_web_commands()`**, `_tick()` 严格按 `next_tick_at` 推进;\n  自投递命令(`build_search_index`)**不唤醒**。\n  先问一句 —— **提前跑的是消费, 还是整轮 tick?** 整轮会连坐三处:\n  `max_tasks_per_tick` 的**速率语义**(默认 20 × 2s = 10 任务/秒)、两个每 tick API 预算(sync / tracker)、\n  以及\"唤醒→drain 拉 500 条文件 API→重建视图→又投递→立刻再唤醒\"的**自激循环**。"
+fix: '保持解耦; 验收加**不变量用例**: 2s 内连投 100 条命令, `_tick` 次数与无命令时**相同**。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 性能与刷新节奏
+
+
+  摘要: 主循环节拍、缓存边界、埋点与相对时间 —— 改热路径 / 改节拍 / 加埋点前必读。'
+status: open

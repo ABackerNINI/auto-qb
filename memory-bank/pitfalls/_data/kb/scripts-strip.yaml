@@ -1,0 +1,22 @@
+id: scripts-strip
+class: kb
+title: 解析固定列宽输出时不要对整段 strip()
+triggers:
+  - 解析 `git status --porcelain` 这类固定列宽输出。
+  - 解析固定列宽输出时不要对整段
+  - strip
+tags:
+  - git
+trigger: 解析 `git status --porcelain` 这类固定列宽输出。
+diagnose: "对整段 stdout 做 `.strip()` 会吃掉**首行**的行首空格(`' M x'` → `'M  x'`)⇒ 未暂存被判成已暂存,\n  且 `line[3:]` 连带把路径首字符切掉 ⇒ **红线检查静默放行**。"
+fix: 只用 `rstrip("\n")`; 解析处再兜底 `line[:2].ljust(2)`。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 脚本自身的坑 (改名漏改 / STOP 分级 / 列宽解析 / 输出预算)
+
+
+  摘要: 脚本类改动里最容易漏的五件事 —— 冷门分支上的未定义名、STOP 级别一刀切、对固定列宽输出整段 strip、给调用方的输出做过有损摘要(只取末 N 行 / 略过提示都错, 终点是全文透传 + 声明式静默)、**正则匹配 markdown 粗体时用 `[^*]*` 横跨相邻粗体段而误报**。'
+status: open

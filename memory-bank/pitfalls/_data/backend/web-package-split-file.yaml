@@ -1,0 +1,22 @@
+id: web-package-split-file
+class: backend
+title: 单文件转包后 __file__ 相对基准降一级
+triggers:
+  - 包内用 `os.path.dirname(__file__)` 拼资源路径(静态目录等)。-
+  - 单文件转包后
+  - 相对基准降一级
+tags:
+  - config
+trigger: 包内用 `os.path.dirname(__file__)` 拼资源路径(静态目录等)。-
+diagnose: 路径静默失配, `isdir` 跳过整块挂载 → 页面 404 而非报错, 无栈可查。-
+fix: 上跳一级 `dirname(dirname(__file__))`; config.py→config/ 同型迁移时同样适用。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # web/ 包拆分波次的新坑 (2026-09-22)
+
+
+  摘要: web.py → web/ 包拆分(plan 26-09-22-1857)实打实撞出来的四条 —— FastAPI 懒解析路由、包内 logger 命名、__file__ 基准降级、生成脚本转义陷阱。'
+status: open

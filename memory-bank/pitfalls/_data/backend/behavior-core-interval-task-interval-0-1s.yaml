@@ -1,0 +1,25 @@
+id: behavior-core-interval-task-interval-0-1s
+class: backend
+title: 'interval 归一化: Task.interval <= 0 → 1s'
+triggers:
+  - 配任务 / 规则的 interval。
+  - interval
+  - 归一化
+tags:
+  - config
+trigger: 配任务 / 规则的 interval。
+diagnose: '`Task.interval <= 0` 归一成 **1s**; 而**规则** interval 为 0 = **每轮执行**(两者不同)。'
+fix: 别把规则语义套到 Task 上。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

@@ -1,0 +1,22 @@
+id: ui-preview-harness-a62490a95a
+class: testing
+title: 工装驱动不到的分支, 静态证据补位并如实报告
+triggers:
+  - 某些 v-if 分支(如登录遮罩)在免鉴权 stub 下驱动不出(authRequired 置回后主界面仍渲染)。
+  - 工装驱动不到的分支
+  - 静态证据补位并如实报告
+tags:
+  - pytest
+trigger: 某些 v-if 分支(如登录遮罩)在免鉴权 stub 下驱动不出(authRequired 置回后主界面仍渲染)。
+diagnose: 驱动标记停在中间态(data-drv 停在 `vm` 未到 `act-*`)。
+fix: 该分支改用静态证据(类名与 CSS 规则逐条对应)核验, 并在交付说明里**如实写明**"此项仅静态验证", 不得含糊成"已验证"。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # UI 冒烟工装: 无头浏览器 + Vue 生产版句柄
+
+
+  摘要: 前端视觉改动的真浏览器冒烟: Vue 生产版拿不到 `app._instance`、无头 Edge 的 virtual-time 与 SSE 坑 —— 都有固定解法。'
+status: open

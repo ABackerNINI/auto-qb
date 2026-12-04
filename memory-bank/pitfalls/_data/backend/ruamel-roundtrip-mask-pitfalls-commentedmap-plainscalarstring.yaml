@@ -1,0 +1,25 @@
+id: ruamel-roundtrip-mask-pitfalls-commentedmap-plainscalarstring
+class: backend
+title: CommentedMap 回填值继承旧值引号形态 —— 哨兵回填要 PlainScalarString 钉回无引号
+triggers:
+  - 导入管线把 bundle 里的哨兵值回填成本机现值(unmask_yaml_doc)时
+  - '直接 `node[key] = 旧值字符串` —— CommentedMap 的赋值会**继承旧值(哨兵)的引号形态**: 哨兵 `"********"` 带引号'
+  - 回填后本机现值也被写成带引号标量
+  - 破坏 byte 级保真(R7)。
+tags:
+  - config
+trigger: '导入管线把 bundle 里的哨兵值回填成本机现值(unmask_yaml_doc)时, 直接 `node[key] = 旧值字符串` —— CommentedMap 的赋值会**继承旧值(哨兵)的引号形态**: 哨兵 `"********"` 带引号, 回填后本机现值也被写成带引号标量, 破坏 byte 级保真(R7)。'
+diagnose: 导入落盘后 diff 磁盘文件, 非敏感行之外的标量引号形态变了(本应无引号的值变成 `"..."`)。
+fix: 回填时显式钉回无引号形态 —— 值包成 `PlainScalarString`(ruamel 的标量类型, 写盘时无引号); 参见 `writer.py::unmask_yaml_doc` 的回填实现。
+guard: S2 测试钉「导入 round-trip 后非敏感行 byte 级不变」。
+recurrence_log: []
+notes: '[文件头]
+
+  # ruamel round-trip 掩码/回填三坑: 异常文本泄敏 / 引号形态继承 / alias 爆炸面
+
+
+  摘要: ruamel round-trip 掩码/回填三坑: 异常文本泄敏 / 引号形态继承 / alias 爆炸面
+
+
+  复发: 0 (复踩时在此行追加「+N (日期): 为什么没命中」, 无复发可删本行)'
+status: open

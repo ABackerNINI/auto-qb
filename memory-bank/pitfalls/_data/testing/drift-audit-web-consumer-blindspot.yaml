@@ -1,0 +1,35 @@
+id: drift-audit-web-consumer-blindspot
+class: testing
+title: '漂移体检盲区: glob 只盖产品模块面, 漏数据消费面'
+triggers:
+  - 漂移体检
+  - 漂移排查
+  - 体检 glob
+  - WEB 读面
+  - 数据消费面
+  - members hash 引用式
+  - P-02
+  - 用例过时
+  - 需改造预判
+  - 真机体检
+tags:
+  - pytest
+trigger: '漂移体检盲区: glob 只盖产品模块面, 漏数据消费面'
+diagnose: '漂移体检盲区: glob 只盖产品模块面, 漏数据消费面'
+fix: '见原文「漂移体检盲区: glob 只盖产品模块面, 漏数据消费面」节: 该档未写独立处置字段，待 migrate 步拆解。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 漂移体检盲区: glob 只盖产品模块面, 漏数据消费面
+
+
+  **Added:** 2026-11-17 08:44 (RM04 片A 轮实测证伪, 切片 26-11-17-0756-real-rm04-sliceA)
+
+
+  摘要: 真机片漂移体检若只按产品模块 glob 核对面, 会漏掉用例实际消费的 WEB 端点/store 形态 —— 形态类漂移(字段改引用式/加键)单测全绿、产品零回归, 只有真机面炸; RM04 片A 实测: 体检判「需改造 0」, 实跑 18/21 用例过时。
+
+
+  Refs: memory-bank/testing/real-machine.md §07, memory-bank/plans/26-11-11-0630-plan-webui-group-hash-ref.html, memory-bank/testing/real-baselines/26-11-17-0756-real-rm04-sliceA.md'
+status: open

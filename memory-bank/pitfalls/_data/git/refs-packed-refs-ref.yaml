@@ -1,0 +1,17 @@
+id: refs-packed-refs-ref
+class: git
+title: packed-refs 陈旧会导致核 ref 假红
+triggers:
+  - '`verify_ref.py` 报 packed-refs 与 HEAD 不一致。'
+  - packed
+  - refs
+tags:
+  - git
+trigger: '`verify_ref.py` 报 packed-refs 与 HEAD 不一致。'
+diagnose: "被 pack 过的分支更新时只写 **loose ref**(优先级更高), packed-refs 保留旧值直到下次 pack。\n  先看 `HEAD` 与 `refs/heads/<branch>` 是否一致 —— **一致即落稳**。"
+fix: "✅ **已根治进脚本**(2026-10-31, `verify_ref.py` 输出契约 v5; v7 2026-11-05 起自愈静默):\n  「HEAD==refs/heads==loose、仅 packed 落后」这一形态 `check_refs` **自动跑 `git pack-refs --all`\n  刷新并放行**(B 判据: git 解析 ref 时 loose 优先于 packed, packed 旧值读不到, 三处本地真值一致即落稳;\n  **刷成功即静默**; 刷不动也静默放行, 说明行仅 `COMMAND_FLOW_DEBUG=1` 时输出 —— 正常路径不向\n  agent / 用户暴露 ref 细节) —— 不再停手要人照配方。分支指针真被回退/丢失(HEAD 与 refs/heads/loose\n  不一致)仍停手送被回退条目。\n  ⚠ 不要靠 `update-ref` —— 它只写 loose, 治不了 packed-refs。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# Git ref 核对\n\n摘要: ref 核对已内联进 `ship.commit`(静默通过; 只看 commit 输出会被骗, 由脚本兜住; packed-refs 陈旧形态 v5 起自动修复+放行, v7 起自愈静默 —— 失败说明仅 COMMAND_FLOW_DEBUG=1 可见); 本 shell 里 `refs/remotes/*` 的写入会被静默丢弃 —— sync/push 脚本判据因此只认 ls-remote 现查真值。\n\n复发 7 次(2026-10-07~10-31)后根治: 曾长期靠停手指引误路由到「分支 ref 被回退」; 2026-10-31 起\n  `check_refs` 判出该形态即自动 `pack-refs --all` 并放行(v5, 每笔提交自愈, 手工处置路径退役),\n  守卫测试两条钉住(`.commands/my-commit-flow/scripts/test_commit.py`)。**本条不再新增复发记录** —— 再见到该形态的 [STOP] 即为 v5 回退,\n  查 verify_ref.py 是否被改动。"
+status: open

@@ -1,0 +1,25 @@
+id: web-auth-test-forms-loopback-200
+class: testing
+title: loopback 免鉴权是短路放行, 错密钥也 200
+triggers:
+  - 断言「错密钥 → 401」时未分对端地址(2026-10-02 实测撞红)。
+  - loopback
+  - 免鉴权是短路放行
+tags:
+  - pytest
+trigger: 断言「错密钥 → 401」时未分对端地址(2026-10-02 实测撞红)。
+diagnose: '`require_token` 的 skip_local_verify 分支在 token 校验**之前** return —— 开关开启且对端是 loopback 时, 无凭证/错凭证都直接放行(设计如此: 免鉴权模式下前端不发 Authorization 头)。这不是 bug; 「错密钥 401」只对**非 loopback** 对端成立。'
+fix: 凭证类断言按对端分流 —— loopback 对端断言放行语义, 远端 client(如 `("192.168.1.50", 50000)`)才断言 401/200; 跨站闸与免鉴权分支的先后关系见 auth.py 闸门注释。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # WebUI 鉴权测试的缺省形态陷阱
+
+
+  摘要: TestClient 缺省 Host=testserver / client=testclient 都不是本机形态, 跨站闸(Host 白名单)开启后必 403; loopback 免鉴权分支**先于** token 校验 —— skip 开启时 loopback 对端连错密钥也 200。
+
+
+  Refs: memory-bank/tasks/26-10-22-1156-test-web-env-param-dup.md'
+status: open

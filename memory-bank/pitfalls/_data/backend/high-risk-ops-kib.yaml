@@ -1,0 +1,27 @@
+id: high-risk-ops-kib
+class: backend
+title: '限速不覆盖手动值: 奇数 KiB 视为用户手动设置'
+triggers:
+  - 改限速逻辑 / 写"该保护生效"的断言。
+  - 限速不覆盖手动值
+  - 奇数
+tags:
+  - config
+trigger: 改限速逻辑 / 写"该保护生效"的断言。
+diagnose: "判定必须统一走 `utils.is_manual_speed_limit`(**三个调用点逻辑必须一致**)。\n  ⚠ 断言前先确认测试数据**真的落在保护范围内** —— 造出偶数 KiB 会被程序正常覆盖,\n  于是测的是\"保护没生效时的行为\"。"
+fix: 三处调用点保持一致; 测试数据用奇数 KiB。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

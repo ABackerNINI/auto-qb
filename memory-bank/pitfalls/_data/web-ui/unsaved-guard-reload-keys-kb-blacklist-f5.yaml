@@ -1,0 +1,30 @@
+id: unsaved-guard-reload-keys-kb-blacklist-f5
+class: web-ui
+title: '一: KB_BLACKLIST 的 F5 与"拦截刷新"是两件事'
+triggers:
+  - 未保存改动
+  - 刷新守卫
+  - beforeunload
+  - F5 拦截
+  - Ctrl+R
+  - 弹确认框
+  - 防丢改动
+  - 脏标记
+  - bfcache
+  - 在前端加"刷新前提醒" / 任何想拦 `F5` / `Ctrl+R` 默认行为的逻辑
+  - 顺手读了 `shortcuts.js` 的键位黑名单。
+tags:
+  - config
+trigger: 在前端加"刷新前提醒" / 任何想拦 `F5` / `Ctrl+R` 默认行为的逻辑, 顺手读了 `shortcuts.js` 的键位黑名单。
+diagnose: '看到 `KB_BLACKLIST` 里 `bad.add("F5")` 且注释写"preventDefault 无效的组合", 于是断定"F5 拦不了" → 直接放弃键盘拦截, 只剩原生框(文案不可定制, 也就没有「保存并刷新」这一支)。判据: 黑名单的语义是**"业务动作不许绑到这些键"**(面板拒绑 + 守阵断言默认键不碰), 与"JS 能不能取消浏览器默认刷新"无关。'
+fix: 键盘拦截写成**独立的 keydown 守卫**(如 `config_editor.js::_cfgOnReloadKey`), 不进注册表、不受黑名单约束; 用 `e.code` 物理键位判 `F5` 与 `Ctrl/Cmd+R`, `preventDefault()` 取消默认刷新; 并在代码注释里点明与黑名单的分工, 免得后来人按黑名单把守卫删掉。移动端 / 后台标签被回收时根本不触发 —— 属浏览器策略, 接受即可。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 未保存改动守卫: 刷新键可拦, 但 beforeunload 必须随脏态挂摘
+
+
+  摘要: 做「有未保存改动时刷新要提醒」这类守卫时, 三处最容易踩: ① 别被 `shortcuts.js` 的 `KB_BLACKLIST`(把 `F5` 列为"浏览器不可拦组合")误导 —— 那条黑名单管的是"业务动作不许绑到这些键", 而**拦截浏览器默认刷新**是另一回事, 桌面端 F5 / Ctrl+R 的 `preventDefault()` 确实能取消默认刷新(移动端不可靠); ② 自绘框(可定制文案 / 可给「保存并刷新」)只能拦键盘刷新, 其余真实导航(地址栏回车 / 关标签 / 后退)JS 取消不了, 只能靠原生 `beforeunload` 兜底 —— 两套框并存是这类方案的固有代价, 不是实现缺陷; ③ 原生兜底**只在脏态期挂载**, 且**主动刷新前必须先摘掉**, 否则自绘框答完紧接着的 `location.reload()` 又弹一次原生框(双框连击)。'
+status: open

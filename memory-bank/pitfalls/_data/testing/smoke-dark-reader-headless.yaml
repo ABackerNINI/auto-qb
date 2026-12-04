@@ -1,0 +1,28 @@
+id: smoke-dark-reader-headless
+class: testing
+title: 企业策略强装扩展(Dark Reader)会污染 headless
+triggers:
+  - 企业策略强装扩展
+  - Dark
+  - Reader
+tags:
+  - pytest
+trigger: 颜色断言。
+diagnose: 即使 `--disable-extensions` + 全新 profile **照样注入并改写 CSSOM**。
+fix: "**颜色断言必须读 `:root` 的自定义属性**而非元素 computed 背景;\n  控制台错误过滤 `chrome-extension` 来源。\n  ⚠ CDP 取自定义属性返回**原始书写值(hex)**不是 `rgb()`, 对比度计算要**先解析 hex**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浏览器冒烟 (Windows 上可做, 长期能力)
+
+
+  > (部分条目源自旧单页冒烟脚本时代 —— 该脚本 2026-10-06 已退役, 判据对 e2e 新轨同样成立)。
+
+
+  摘要: `scripts/ui_harness.py` + `tests/e2e/`(@playwright/test)是本仓库覆盖前端渲染的唯一手段; 这里是它的环境坑与验证手法
+
+
+  Refs: memory-bank/testing/baselines/26-10-29-0348-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-11-03-1053-ci-e2e-base-url-fix.md'
+status: open

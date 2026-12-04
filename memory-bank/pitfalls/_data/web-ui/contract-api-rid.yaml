@@ -1,0 +1,22 @@
+id: contract-api-rid
+class: web-ui
+title: rid 门控下"下轮以服务端为准"是不成立的
+triggers:
+  - 写乐观 UI 的兜底。
+  - 门控下"下轮以服务端为准"是不成立的
+  - contract
+tags:
+  - tbd
+trigger: 写乐观 UI 的兜底。
+diagnose: "`updated === false` 时前端**不回传数组也不整表替换**, 行对象保持原引用 ⇒\n  任何\"我不再写它了\"的写法都会把值**永久留在行上**。"
+fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 前后端数据契约
+
+
+  摘要: 前端不只是后端的镜像 —— 判"字段不一致"前必须沿派生链追到消费点; 跨视图裁剪与真值时序是两条反复出事的线。'
+status: open

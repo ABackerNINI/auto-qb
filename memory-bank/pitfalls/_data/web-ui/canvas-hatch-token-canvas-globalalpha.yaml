@@ -1,0 +1,21 @@
+id: canvas-hatch-token-canvas-globalalpha
+class: web-ui
+title: canvas 面积底纹不得复用发丝线令牌, 且不得叠 globalAlpha 折半
+triggers:
+  - 给 canvas 图面加**面积型标注**(缺口斜纹 / 区间底纹 / 高亮带)并取色
+  - "或改动画布注解层\n  的令牌消费。"
+  - 面积底纹不得复用发丝线令牌
+tags:
+  - tbd
+trigger: "给 canvas 图面加**面积型标注**(缺口斜纹 / 区间底纹 / 高亮带)并取色; 或改动画布注解层\n  的令牌消费。"
+diagnose: "底纹\"画了但基本看不见\"/\"要凑近才有一点点\"。根因是**令牌语义误用**:\n  `--hairline` 是**装饰性 1px 发丝线**令牌, 实测各主题 alpha 仅\n  `rgba(255,255,255,.055)`(ocean/galaxy/atlas/console)、`.05`(orbit)、\n  `rgba(27,42,58,.07)`(frost)、`rgba(60,51,39,.08)`(golden);\n  再叠 `ctx.globalAlpha = 0.5` ⇒ 有效不透明度约 **2.75%**。1px 发丝线靠\"叠在边框上\"才看得见,\n  当面积底纹用强度差一个数量级。\n  镜面变体: **亮主题用白色**(`rgba(255,255,255,.22)`)—— 白纹铺白底/米底上同样等于无。"
+fix: "①**单列一枚专用高对比中性令牌** `--qb-gap-hatch`(深色主题 `rgba(255,255,255,.22)`,\n  亮主题用**深墨色** `rgba(27,42,58,.22)` / 暖墨 `rgba(60,51,39,.22)`), 建图令牌单点\n  `_qbChartTokens()` 产出 `gap: pick(\"--qb-gap-hatch\", \"--border-strong\", \"--fg-muted\")` ——\n  回退链**仍比 hairline 可见**, 绝不落回 `grid` 的极低 alpha; 用色处 `ctx.strokeStyle = tk.gap || tk.grid;`。\n  ②**去掉多余的 `globalAlpha` 折半**(令牌本身已是最终强度), `ctx.globalAlpha = 1`。\n  ③令牌必须**三皮肤(atlas/console/prism)+ prism 五主题(ocean/galaxy/orbit/frost/golden)成对定义**\n  —— 缺一个就是那套皮肤下斜纹不可见。\n  ④纪律: 面积底纹 / 高对比标注**一律单列专用令牌**, 不复用发丝线 / 网格线令牌。"
+guard: "`tests/unit/test_webui_static_dom_panel_traffic.py::test_frontend_qb_traffic_yaxis_and_annotation`\n  §5b 静态锚(令牌三皮肤 + 五主题成对、亮主题禁白 + **逐 run 缺口矩形 clip 存在**)+ node 电池\n  (记账式假 ctx 调真实 `_qbDrawGaps`, 断言写入的 `strokeStyle` 走专用令牌、`globalAlpha` 不折半、\n  **per-run clip == 缺口矩形**、扫线覆盖缺口两边界、线段跨度恒 = H)。\n  红验: 还原 `tk.grid` / 还原 `globalAlpha=0.5` / 摘 frost 令牌 / frost 误用白色 / 摘 atlas 令牌 /\n  **删掉 per-run 缺口矩形 clip(几何锚变红)**, 还原均复绿。"
+recurrence_log: []
+notes: '[文件头]
+
+  # canvas 图面注解层的配色与几何 —— 缺口斜纹「看不清」与「没落到正确区域」
+
+
+  摘要: canvas 图面(流量图注解层)里的**面积底纹**若复用装饰性 1px 发丝线令牌(`--hairline`, alpha 仅 0.05~0.08), 再叠一层 `globalAlpha` 折半, 有效不透明度只剩约 3%, 深色底与亮色底上**都**等于没画(用户报「颜色几乎不可分辨」); 亮主题还有「白纹铺白底」的镜面变体。**第二条(几何)**: 用 45 度线段铺"竖矩形"底纹时, 若只按线段底端 x 扫一个区间、再只把外层 clip 收到**整个绘图区**, 涂出的并集是"宽 = 图高的**斜向平行四边形**"(左右边界皆斜边) —— 用户报「未落到正确的区域, 且其倾斜超出了范围」。**必须逐 run 追加一次 clip 到目标矩形**。'
+status: open

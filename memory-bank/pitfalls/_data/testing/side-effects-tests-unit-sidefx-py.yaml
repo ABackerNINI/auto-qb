@@ -1,0 +1,28 @@
+id: side-effects-tests-unit-sidefx-py
+class: testing
+title: 测试不得产生真实系统副作用, 由 tests/unit/sidefx.py 记账 + 会话级守阵兜底
+triggers:
+  - 加测试
+  - 越界
+  - 副作用
+  - 落盘
+  - state_file
+  - 写任何会碰系统资源的测试。
+tags:
+  - pytest
+trigger: 写任何会碰系统资源的测试。
+diagnose: "七类记账: `POPEN` / `LAUNCH` / `REG` / `REGVAL` / `FSDEL` / `SYMLINK` / `BIND` / `CONNECT`,\n  回环与临时目录放行。要点:\n  - **`POPEN` / `LAUNCH` 放行清单为空** ⇒ 测试里出现 `subprocess` / `os.system` / `os.startfile` /\n    `webbrowser.open` / `utils._win_shell_open` 会被判越界。典型症状是\"**单独跑绿、全量跑 ERROR**\"\n    (报错出现在**收尾**而非断言处)。\n  - ❗**新增\"不走 stdlib 入口\"的副作用入口必须同步登记**: `utils._win_shell_open` 是 **ctypes 直调 shell32**\n    (Shell PIDL 长路径路线), `POPEN` 与上面几个都抓不到 —— 不登记就是**守阵盲区**\n    (等于用一个守阵看不见的 API 换掉它看得见的 API)。记账器对它的包装**只在 `is_windows()` 为真时记账**\n    (POSIX 上它是空转, 记了就是假阳性 —— 实测把\"直接调它验证非 Windows 返回 False\"的单测判成越界)。\n    守卫要改成**进程内**加载脚本模块, **零子进程**。\n  - **唯一曾被漏掉的真问题是 AUMID 注册表键**(构造 `PlatformChannel(\"win32\")` 时真写 HKCU 且**不清理**;\n    autostart 的 Run 键自清理)。conftest 的两道会话级守卫细节: 让写入**静默成功而不是抛异常**\n    (源码只 catch OSError, 抛异常会让 appid 回退打乱断言), 且 `CreateKeyEx` 的替身**必须支持 `with` 语句**。\n    `StubRegKey` 放在 `sidefx.py` 而不是 conftest —— 用\"替身类型识别\"避免两个夹具的**安装顺序**影响判定。\n  - **通知器必须拦在真实执行点**: ①给被测代码传 `MagicMock` 当配置对象时, **任何 `if not cfg.xxx` 形式的守卫都会放行**\n    ⇒ 守卫后面接真实副作用的路径必须**显式 mock 该副作用入口**; ②`PlatformChannel(\"linux\")` 只是**换了个后端**,\n    后台线程照样真实执行 `notify-send` ⇒ **\"换后端 ≠ 不发\"**; ③conftest 按**通知载荷形态**拦\n    (`notify-send` 按名; `powershell`/`pwsh` 只拦 `-EncodedCommand`; `osascript` 认 `display notification`),\n    不拦命令构造与非通知载荷子进程, 需要真实 `subprocess.run` 的用例自行 monkeypatch 即可覆盖夹具。\n    !判据是「用来干什么」不是「谁」—— 按裸命令名拦会在 `Popen` 构造前抛错, sidefx 台账**漏记**\n    那条 `POPEN`(Windows 假绿 / Linux 红, issue 26-11-03-2216), 放行的非通知调用改由台账按越界判。\n  - **排查输出必须写文件, 不能写 `sys.stderr`** —— pytest 按用例捕获输出, **通过的用例直接丢弃** ⇒\n    横幅全被吞掉, 统计成 0(**假阴性**)。统计一律用 **ASCII 标记**(中文在日志里会被写坏, 按中文串 grep 会得到假的 0)。\n  - **记账器里\"断言会话累计越界数为 0\"是哨兵**而非单点用例 —— 别的用例污染台账它就会红,\n    排查时先看它列出的越界项**归属哪个用例**, 别在它身上找原因。\n  - **过滤临时目录别只信 `abspath` 前缀** —— Windows 长路径前缀 `\\\\?\\` 会**绕过**前缀过滤(`abspath` 不剥它),\n    曾把 157 条临时目录内删除全判成越界。"
+fix: 新增测试前先对照七类; 新出现的副作用确认必须后**到 `tests/unit/sidefx.py` 的放行清单登记**。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 测试副作用与环境
+
+
+  摘要: 测试不得产生真实系统副作用, 由 `tests/unit/sidefx.py` 记账 + 会话级守阵兜底 —— 收尾有越界项即让本次 pytest 失败。
+
+
+  复发: 2 (2026-11-10: 修 issue 26-11-07-1216 的守卫用例初版为追求"真 git 临时仓"红验, 用 subprocess 真弹 7 个 git 进程 ⇒ test.one 当场 9 条 POPEN 越界; 为什么没命中: 动手前只读了 issue 与目标脚本、没对照本文件七类清单 —— 「新增测试先对照七类」这条处置没有独立路由入口, 埋在坑档正文里; 正确处置与上次同款: monkeypatch `subprocess.run` 消除, 不是登记放行) (2026-11-03: 新写的 WebUI 启动失败用例只验异常文案、未注入端口占用者探针替身 ⇒ Linux CI 真跑 `ss -ltnp`; 本机 Windows 被通知器守卫偶然挡住 `powershell` 而假绿 —— 本规则的判别面此前没覆盖「生产旁路诊断探针」这一形态, 机制细节见 [sidefx-diagnostic-probe.md](sidefx-diagnostic-probe.md); 这次的正确处置是**注入替身消除**, 不是登记放行)'
+status: open

@@ -1,0 +1,25 @@
+id: frontend-split-mixin-window
+class: web-ui
+title: 片段文件里定义「非 mixin 的 window. 单例」会被接线守阵判漏注入
+triggers:
+  - "在 shared/*.js 片段里定义一个**不是 Vue mixin** 的全局单例(如快捷键存储适配器\n  `window.AQB_KEYS`)供同文件或跨文件直接消费。"
+  - 片段文件里定义
+  - mixin
+tags:
+  - tbd
+trigger: "在 shared/*.js 片段里定义一个**不是 Vue mixin** 的全局单例(如快捷键存储适配器\n  `window.AQB_KEYS`)供同文件或跨文件直接消费。"
+diagnose: "`_scan_mixin_wiring` 只认 `^window\\.(\\w+) = \\{` 字面量形态并要求它被\n  app.mixin/app.component/`...window.X`/Object.assign 基座四种形态接线 —— 适配器这类「被 JS\n  直接调用」的单例不在名单里, pytest 直接红「定义了 window.X 但 app.js 没有 app.mixin(window.X)\n  (片段漏注入)」。它不是守阵误报要放宽, 而是书写形态约定。"
+fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 拆分与统一后的前端守阵口径
+
+
+  摘要: 模板/样式/内核三层拆分 + 单一语义模板收敛(2026-09-27)后, 找前端内容与加守阵的固定口径 —— 一律读「聚合」, 模板级 UI 差异只走「差异口」, data/生命周期不许进 app.mixin。
+
+
+  Refs: memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md, memory-bank/tasks/26-10-16-0805-backend-global-traffic-monitor.md'
+status: open

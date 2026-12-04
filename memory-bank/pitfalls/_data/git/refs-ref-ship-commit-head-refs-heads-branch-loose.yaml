@@ -1,0 +1,31 @@
+id: refs-ref-ship-commit-head-refs-heads-branch-loose
+class: git
+title: 'ref 三处核对已内联进 ship.commit: HEAD == refs/heads/<branch> == loose ref(packed-refs 仅排障参照)'
+triggers:
+  - 提交后核对
+  - ref
+  - packed-refs
+  - 分支被回退
+  - staged 暴增
+  - 上游未设置
+  - 领先落后算不出
+  - 每次提交之后(脚本自动做
+  - 静默通过)。
+tags:
+  - git
+trigger: 每次提交之后(脚本自动做, 静默通过)。
+diagnose: '**只看 `git commit` 的输出会被骗** —— ref 更新可能被拦截层静默丢弃; 脚本核对不一致会给失败行。'
+fix: 排障 / 手工复核用 `commands run my-commit-flow.verify-ref`; 不一致按它打印的步骤修; 自愈失败细节用 `COMMAND_FLOW_DEBUG=1` 重跑该命令查看。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Git ref 核对
+
+
+  摘要: ref 核对已内联进 `ship.commit`(静默通过; 只看 commit 输出会被骗, 由脚本兜住; packed-refs 陈旧形态 v5 起自动修复+放行, v7 起自愈静默 —— 失败说明仅 COMMAND_FLOW_DEBUG=1 可见); 本 shell 里 `refs/remotes/*` 的写入会被静默丢弃 —— sync/push 脚本判据因此只认 ls-remote 现查真值。
+
+
+  对外口径: 成功时只给 commit hash 结论; **ref 与 hash 不同是内部记账差异, 不是交付事实** —— agent 不主动提 ref, 只在脚本报失败 / 无法核实时才介入。'
+status: open

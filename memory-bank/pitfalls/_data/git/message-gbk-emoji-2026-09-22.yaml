@@ -1,0 +1,22 @@
+id: message-gbk-emoji-2026-09-22
+class: git
+title: 流水线脚本在 GBK 控制台打印 emoji 直接崩 (2026-09-22 已修)
+triggers:
+  - gitmoji 提交信息 / 闸门与远端输出含 emoji
+  - 走 my-commit-flow 脚本 print。
+  - 流水线脚本在
+tags:
+  - git
+trigger: gitmoji 提交信息 / 闸门与远端输出含 emoji, 走 my-commit-flow 脚本 print。
+diagnose: "`UnicodeEncodeError: 'gbk' codec can't encode character '\\U0001f41b'` —— 崩在打印层,\n  但 git 操作(如 commit)可能**已成功**; 别被退出码骗, 也**不要**手工核 ref / 远端 —— 核对已内联进\n  ship 脚本, 树净与否由重跑 `ship.commit` 的分流判定(见 [push.md](push.md))。"
+fix: "四个 CLI 入口脚本(commit/preflight/push/verify_ref)入口已统一\n  `sys.stdout/stderr.reconfigure(encoding=\"utf-8\", errors=\"replace\")`; 新增打印外部输出的\n  CLI 脚本照抄这三行(库模块不动全局 stdout)。顺带补了 verify_ref 的 `--help` 契约:\n  闸门 `verify_ref.py --help` 期望 rc=0, 手工解析参数时必须显式拦下 —— 否则 --help 被当\n  期望 sha → 退出码 2 → 闸门假红(实测 2026-09-22)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 提交信息
+
+
+  摘要: 提交信息里的反引号会被 bash 当命令替换; `commit -F -` 的 heredoc 会让 push 静默不执行; 规模数字要当场实测。'
+status: open

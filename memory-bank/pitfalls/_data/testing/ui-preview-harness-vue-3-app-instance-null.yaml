@@ -1,0 +1,27 @@
+id: ui-preview-harness-vue-3-app-instance-null
+class: testing
+title: Vue 3 生产版 app._instance 恒为 null, 链路静默拿不到组件代理
+triggers:
+  - UI 冒烟
+  - 截图
+  - 无头浏览器
+  - 弹窗驱动
+  - Vue 实例
+  - createApp
+  - 截图工装
+  - 想在浏览器外驱动 Vue 应用(开弹窗/改状态)而按惯例写 `document.getElementById("app").__vue_app__._instance.proxy`(2026-09-26 按钮体系冒烟实测)。
+tags:
+  - pytest
+trigger: 想在浏览器外驱动 Vue 应用(开弹窗/改状态)而按惯例写 `document.getElementById("app").__vue_app__._instance.proxy`(2026-09-26 按钮体系冒烟实测)。
+diagnose: '键**存在但值恒 null** —— `Object.keys(__vue_app__)` 里能看到 `_instance`, 取值却是 null; 轮询到超时也拿不到(挂载早已完成、页面渲染正常, 极易误判成"挂载没完成")。根因: 生产构建里 `app._instance = vnode.component` 只在 `__DEV__ || __FEATURE_PROD_DEVTOOLS__` 分支赋值, `vendor/vue.global.prod.js` 两者皆无。'
+fix: '不摸内部对象, 改为**包装 createApp 捕获 mount 返回值** —— 在 `<script src="/shared/app.js">` 之前注入一小段(仅存在于冒烟工装的注入层, 不进仓库产物): 包一层 `Vue.createApp`, 劫持 `app.mount`, 把返回的组件代理存到 `window.__VM`; 驱动脚本轮询 `window.__VM` 即可调用任意 method(如 `vm.openAddTorrent()`)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # UI 冒烟工装: 无头浏览器 + Vue 生产版句柄
+
+
+  摘要: 前端视觉改动的真浏览器冒烟: Vue 生产版拿不到 `app._instance`、无头 Edge 的 virtual-time 与 SSE 坑 —— 都有固定解法。'
+status: open

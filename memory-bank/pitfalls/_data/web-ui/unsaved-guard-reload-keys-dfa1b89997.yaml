@@ -1,0 +1,24 @@
+id: unsaved-guard-reload-keys-dfa1b89997
+class: web-ui
+title: '三: 兜底随脏态挂摘, 且主动刷新前先摘'
+triggers:
+  - 挂 `beforeunload` 监听 / 在自绘框里执行 `location.reload()`。
+  - 兜底随脏态挂摘
+  - 且主动刷新前先摘
+tags:
+  - config
+trigger: 挂 `beforeunload` 监听 / 在自绘框里执行 `location.reload()`。
+diagnose: ① 无条件常驻挂载 → Firefox 直接放弃该页的 bfcache, 且每次刷新都弹框(用户被训练成闭眼点"离开"); ② 自绘框点了「刷新」后直接 `location.reload()` → 原生框紧接着又弹一次(双框连击, 用户答了两遍)。
+fix: 判据收在**脏态**一条上(本项目 = `cfgDirty`, 与页面上的"有改动还没保存"同源), 由 watcher 驱动挂载 / 摘除成对(幂等, 防句柄堆叠); 保存成功 / 放弃改动 / 登出各自清零即自动摘除; 任何主动刷新前先 `cfgGuardRelease()`。挂载范围别按"当前页"收窄 —— 配置树内存常驻, 改完没保存切走仍是脏的, 按页收窄会留下静默丢失的洞。
+guard: '`tests/unit/test_webui_static_dom_page_layout.py::test_frontend_unsaved_changes_guard_wiring`(六类不变量: 三选一框基础设施 / 挂摘成对 / 只拦 F5·Ctrl+R 族且脏态为假放行、已有弹窗不叠框 / 三分支含保存成败判定 / 刷新前摘兜底 / lifecycle 注册撤除 + state watcher 接线), 另含反向断言「config_editor.js 不得碰 Web Storage」(整树入存会把 `qbittorrent.password` 摆上 XSS 面)。'
+recurrence_log: []
+notes: '[文件头]
+
+  # 未保存改动守卫: 刷新键可拦, 但 beforeunload 必须随脏态挂摘
+
+
+  摘要: 做「有未保存改动时刷新要提醒」这类守卫时, 三处最容易踩: ① 别被 `shortcuts.js` 的 `KB_BLACKLIST`(把 `F5` 列为"浏览器不可拦组合")误导 —— 那条黑名单管的是"业务动作不许绑到这些键", 而**拦截浏览器默认刷新**是另一回事, 桌面端 F5 / Ctrl+R 的 `preventDefault()` 确实能取消默认刷新(移动端不可靠); ② 自绘框(可定制文案 / 可给「保存并刷新」)只能拦键盘刷新, 其余真实导航(地址栏回车 / 关标签 / 后退)JS 取消不了, 只能靠原生 `beforeunload` 兜底 —— 两套框并存是这类方案的固有代价, 不是实现缺陷; ③ 原生兜底**只在脏态期挂载**, 且**主动刷新前必须先摘掉**, 否则自绘框答完紧接着的 `location.reload()` 又弹一次原生框(双框连击)。
+
+
+  来源: 2026-10-02 issue 26-09-25-1702 实施(报告 26-10-02-0508 路线 U1-b)。'
+status: open

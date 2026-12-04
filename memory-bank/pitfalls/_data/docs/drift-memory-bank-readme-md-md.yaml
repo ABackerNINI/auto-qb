@@ -1,0 +1,24 @@
+id: drift-memory-bank-readme-md-md
+class: docs
+title: '冲突裁决顺序: 代码 > memory-bank/ > 根 README.md > 想法.md'
+triggers:
+  - 文档与代码不符
+  - 看到 🚧 标注
+  - 回写知识库
+  - 想删"已实现"的标注
+  - 示例配置过时
+  - 抄示例当底子
+  - examples/minimal.yml
+  - 新示例 yml
+  - 退役文件引用清理
+  - 发现文档与代码不一致 / 决定以哪份为准。
+tags:
+  - config
+trigger: 发现文档与代码不一致 / 决定以哪份为准。
+diagnose: 三份文档之间对同一事实说法不同。
+fix: 一律**以代码为准并回写**; `想法.md` 是设计草稿, 不随实现同步, 不拿它当事实源。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 文档与代码的一致性\n\n摘要: 文档与代码冲突时的裁决顺序、`\U0001F6A7` 标注到底是什么意思、示例配置文件自己也会漂移, 以及哪些历史记录不必再查。\n\n[裁决与标注]\n### 冲突裁决顺序: 代码 > `memory-bank/` > 根 `README.md` > `想法.md`\n\n- **触发**: 发现文档与代码不一致 / 决定以哪份为准。\n- **判别**: 三份文档之间对同一事实说法不同。\n- **处置**: 一律**以代码为准并回写**; `想法.md` 是设计草稿, 不随实现同步, 不拿它当事实源。\n\n### `\U0001F6A7` 的语义是\"未实现 **或** 已实现但未经实盘验证\"\n\n- **触发**: 看到规则系统一节里的 `\U0001F6A7`, 想\"已经实现了, 可以摘掉\"。\n- **判别**: `\U0001F6A7` 覆盖 trigger / execute_once / cooldown、size / trackers / state / hr / date_time / seedtime /\n  upload_* / freespace 条件、checking / move_to / reannounce 动作、`stop_following_rules_if`。\n- **处置**: **必须保留, 勿因\"已实现\"而移除** —— 这些属\"代码有单测但作者认定未经实盘验证\"那一档(曾误删, 已按作者要求恢复)。\n\nRefs: memory-bank/tasks/26-10-06-1917-docs-ui-smoke-comment-residue.md, memory-bank/tasks/26-11-12-0147-backend-stale-ref-utf8-pin.md"
+status: open

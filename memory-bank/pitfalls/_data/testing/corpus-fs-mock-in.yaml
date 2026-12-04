@@ -1,0 +1,22 @@
+id: corpus-fs-mock-in
+class: testing
+title: ❗"集合里存的是脱敏后的值" ⇒ 拿原始字面量去 in 判断永远为假
+triggers:
+  - 想判断"真机上有没有 `MISSING` 这个标签"。
+  - ❗"集合里存的是脱敏后的值"
+  - 拿原始字面量去
+tags:
+  - pytest
+trigger: 想判断"真机上有没有 `MISSING` 这个标签"。
+diagnose: 不能拿 `"MISSING" in 标签集合` —— 集合里的都是**伪名**。
+fix: "必须用**反查表**(伪名 → 原文)还原后再比。\n  同类坑在\"要拿原始值做判断的任何一处\"都会出现(**标签 / 域名 / hash / 路径**)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 语料回放 / 磁盘 mock 表
+
+
+  摘要: 脱敏要连"藏在 .gz 里的第二层 key"一起做; 窗口合并必须按序推进; 回放 config 的 tracker 段不能只信权威映射。'
+status: open

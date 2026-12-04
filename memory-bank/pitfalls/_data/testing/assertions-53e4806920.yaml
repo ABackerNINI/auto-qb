@@ -1,0 +1,25 @@
+id: assertions-53e4806920
+class: testing
+title: '❗配套陷阱: 阈值不能按"正常值 × 余量"拍, 必须按"退化路径实测值"反推'
+triggers:
+  - ❗配套陷阱
+  - 阈值不能按"正常值
+  - 余量"拍
+tags:
+  - pytest
+trigger: 新增时间类断言的阈值。
+diagnose: "压暗那条第一版拍了 400ms(rationale: 正常 ~20ms、D2 前退化 ~3s, 400 看着很保守)⇒\n  **退化路径擦线过关**(压暗不结束时 DOM 会挂到值覆盖释放才消失 ≈350ms, 实测 **349/374ms 全绿**)⇒\n  压到 **250 才必红**。"
+fix: "新增时间类断言时**必须把\"坏了会是多少\"也测出来**, 只测\"好了是多少\"等于没定阈值。\n  ⚠ 退化值随库规模浮动(refresh 越慢越大), 换 `--torrents` 档位要**复标**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

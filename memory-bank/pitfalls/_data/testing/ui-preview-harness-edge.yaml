@@ -1,0 +1,22 @@
+id: ui-preview-harness-edge
+class: testing
+title: 无头 Edge 截图驱动的三个固定写法
+triggers:
+  - 搭 stub + 无头截图的 UI 冒烟工装(环境无 playwright 时
+  - '`msedge --headless=new --screenshot` 即可用)。'
+  - 截图驱动的三个固定写法
+tags:
+  - pytest
+trigger: 搭 stub + 无头截图的 UI 冒烟工装(环境无 playwright 时; `msedge --headless=new --screenshot` 即可用)。
+diagnose: ①`--virtual-time-budget` 会快进 setTimeout 但**不等待**挂起的 SSE 长连 —— `/api/events` 要立即回一段注释后关闭, 否则驱动时序不稳; ②Vue 渲染完成晚于 load 事件 —— 驱动必须轮询等句柄, 且动作后把状态写进 `documentElement` 的 `data-drv` 属性用 `--dump-dom` 验到哪一级(写 document.title 不可靠); ③`--screenshot` 的目标路径**必须用 Windows 原生路径**(cygpath -w), 仓库相对路径会静默不落盘。
+fix: '驱动脚本由 stub 服务器在响应 index.html 时注入(替换 `<script src="/shared/app.js">` 前插 + `</body>` 前插), 按 `?shot=` 参数分发动作; 整页长图用超高 `--window-size` + Pillow 切片。工装样例: 临时目录 `stub_ui_server.py`(不入仓库)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # UI 冒烟工装: 无头浏览器 + Vue 生产版句柄
+
+
+  摘要: 前端视觉改动的真浏览器冒烟: Vue 生产版拿不到 `app._instance`、无头 Edge 的 virtual-time 与 SSE 坑 —— 都有固定解法。'
+status: open

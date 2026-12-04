@@ -1,0 +1,53 @@
+id: assertions-febb0a839e
+class: testing
+title: 写"修复前必失败"的用例必须做红验(把修复临时还原, 确认用例失败)
+triggers:
+  - 写断言
+  - 反向对照
+  - 阈值
+  - 恒真
+  - 摆设断言
+  - 顺序断言
+  - 冒烟失败归因
+  - flaky
+  - 反查表长度
+  - infohash v1 v2
+  - 手写样本
+  - 配置没被读到
+  - 存量失败
+  - 入池前复跑
+  - 历史数字
+  - 重复报告
+  - 复验锚点
+  - 预期
+  - 子串命中
+  - 量程
+  - 生效面
+  - 聚合
+  - 共用层
+  - shared
+  - CSS 收敛
+  - 底形规则
+  - 删了照样绿
+  - 总数
+  - 合成库期望值
+  - 桩参数
+  - 编号同对
+tags:
+  - pytest
+trigger: 写"修复前必失败"的用例。
+diagnose: 并发 / 时序类尤其容易写成**安慰剂**(有锁绿、无锁也绿 —— 因为无锁时最后发布者胜出, 四份数组仍自洽)。
+fix: "改成**确定性**断言(让重建卡在 builder 里不放行, \"能否返回\"只取决于有没有锁)。\n  红验优先用**运行时 monkeypatch 还原旧实现**(不碰工作区), `lru_cache` 记得先 `cache_clear()`。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

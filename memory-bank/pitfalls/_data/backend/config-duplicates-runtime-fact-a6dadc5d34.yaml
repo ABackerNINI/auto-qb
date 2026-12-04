@@ -1,0 +1,24 @@
+id: config-duplicates-runtime-fact-a6dadc5d34
+class: backend
+title: 把「运行期事实」算进「配置是不是变了」的指纹
+triggers:
+  - 要在配置保存后判断"数据来源换没换"(换了就得立即重读+重发快照
+  - 否则用户要等一个 interval)。顺手拿**解析后的取数路径**(`paths.dat_path(config)`)去算指纹 —— 该路径在工具来源下来自发现指针
+  - 是**运行期事实**。
+tags:
+  - config
+trigger: 要在配置保存后判断"数据来源换没换"(换了就得立即重读+重发快照, 否则用户要等一个 interval)。顺手拿**解析后的取数路径**(`paths.dat_path(config)`)去算指纹 —— 该路径在工具来源下来自发现指针, 是**运行期事实**。
+diagnose: "三个信号任一条即确诊 ——\n  1. 保存**跟来源无关**的配置(改个限速档、改个冷却)也会偶发触发重读重发, 日志里\"来源变了\"与实际改动对不上;\n  2. 同一份配置前后两次比对**结果不同**(指针在两次读之间变了), 判定不可复现 ⇒ 单测只能盖住时序, 写不出稳定断言;\n  3. 想给它写守阵时发现必须桩掉指针文件的时钟/内容才能定住。"
+fix: 指纹只取**配置事实**(本仓 `paths.source_signature(config)` = `(enabled, provider, traffic_monitor.dat_path)`); 「指针指向的目录变了」这种情形**由 `provider` 分支覆盖** —— 同一 provider 下换目录是工具自己的事, 消费者下一轮照常读指针即可, 不需要「变更」语义。运行期事实留给运行期读(`dat_path`), 绝不进变更判定。
+guard: '`tests/unit/test_traffic_monitor_client.py::test_source_signature_tracks_source_keys`(表驱动: 无关段改不动指纹) · `test_reload_config_unchanged_source_does_not_refresh`(无关保存不换快照引用)'
+recurrence_log: []
+notes: '[文件头]
+
+  # 配置里存一份运行期事实, 必然与真值漂移
+
+
+  摘要: 运行期事实既不能存进配置(必然漂移), 也不能算进「配置是否变了」的指纹(判定不可复现)
+
+
+  复发: 0'
+status: open

@@ -1,0 +1,28 @@
+id: review-trailer-line-parse-review-review-skip
+class: git
+title: '批次锚点是最近一条 Review: 或 Review-Skip: 提交, 手猜会偏宽'
+triggers:
+  - 手工 `git log --grep '^Review:'` 找批次基线跑 review.pack(2026-11-09 实测
+  - 漏了 `Review-Skip:`)。
+  - 批次锚点是最近一条
+tags:
+  - git
+trigger: 手工 `git log --grep '^Review:'` 找批次基线跑 review.pack(2026-11-09 实测, 漏了 `Review-Skip:`)。
+diagnose: ship.commit 判红「声明 N 行 ≠ 实算 M 行」且 M 远小于 pack 的 diff 统计 —— 锚点偏宽, 把已入库的入池/记账提交也滚进了批次。
+fix: '不手猜 —— review.pack 的基线取最近一条带 `Review:` **或** `Review-Skip:` 的提交(grep 模式写 `''Review-Skip:|^Review:''`), 或直接以闸门实算为准重跑 pack 换基哈希; 派遣评审时把滚入的已评提交在提示里声明清楚。
+
+
+  **Refs:** memory-bank/tasks/26-11-09-0352-rule-issue-fix-batch.md'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 评审 trailer 与批次锚点
+
+
+  > 等级: L0
+
+
+  摘要: Review trailer 范围自由文本里「数字+行」会被行数解析抓走; 批次锚点是最近一条带 `Review:` **或** `Review-Skip:` 的提交, 手猜基线会偏宽。'
+status: open

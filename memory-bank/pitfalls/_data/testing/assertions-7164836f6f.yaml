@@ -1,0 +1,25 @@
+id: assertions-7164836f6f
+class: testing
+title: '"实测 + 缓存"读不到时不要缓存兜底值'
+triggers:
+  - '"实测'
+  - 缓存"读不到时不要缓存兜底值
+  - 7164836f6f
+tags:
+  - pytest
+trigger: 写"读一次就缓存"的实测值。
+diagnose: 曾把种子页间距**永久缓存成兜底 0px**(占位按 0 算 ⇒ 总高少算 ~14855px)。
+fix: "量不到就返回 `null` 并**不缓存**, 由调用方本轮退回全量渲染。\n  **泛化: 任何\"读一次就缓存\"的实测值, 都要先分清\"值真的是这个\"与\"现在读不到\"。**"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

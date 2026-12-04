@@ -1,0 +1,25 @@
+id: recycle-daemon-p7-evidence-chain-l1
+class: backend
+title: L1 证据链三条件与「立即进窗」语义
+triggers:
+  - 问「窗口什么时候开
+  - 为什么可以没有 30s 稳定期」。
+  - L1
+tags:
+  - config
+trigger: 问「窗口什么时候开、为什么可以没有 30s 稳定期」。
+diagnose: 'L1 进窗 ⇔ ① owner 记录有效且 owner 已死(pid 消失 / pid 在但 create_time 不匹配 / pid 在但映像非 qB——后两条是 PID 复用防御) AND ② 端口拒连 AND ③ 新面孔状态机无未决成员; 三条件同时成立**立即进窗**(无 down_since 计时)。立即进窗的安全性根基: 「新身完全未起」的死亡间隙落盘安全(写时无 qB 运行, 新身读到改写件走 N4 别名加载自洽), 「已创建未绑端口」的尾部由未决态挡住; 逐成员落盘前复验与进窗判据**同级**(全套现读现判)——复验粒度低于进窗粒度 = 立即进窗不安全。'
+fix: 改判据/复验逻辑时保持三条件与复验同级不拆; owner/absorbed 状态持久化在 obs 文件(`<data_dir>/relocate/obs-<instance_key>.json`), daemon 重启后恢复死证, 不因 daemon 停机丢判定。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # recycle daemon P7 多实例形态: 实例级证据链的竞争面定义、判据语义与警示全集
+
+
+  摘要: 同 profile 实例才是 N1 竞争者, 全机口径病根在此; L1 实例级证据链(owner 死证+新面孔无害化+端口拒连)成立即立即进窗, settle 30s 是有界赌注; 已知残余(时钟回拨跨 owner 创建边界/改 WebUI 端口不同步 config/同 profile 异常双开/qb_back 可观测性缺口)与通道解析纪律(None=不可用退 L2, 绝不产假证据)。
+
+
+  Refs: memory-bank/plans/26-11-10-0318-plan-recycle-daemon-instance-evidence.html, memory-bank/issues/26-11-07-0528-feat-recycle-daemon-roster-machine-wide.html, memory-bank/tasks/26-11-10-0345-backend-recycle-daemon-instance-evidence.md, memory-bank/pitfalls/testing/relocate-window-machine-roster.md, memory-bank/testing/baselines/26-11-11-0225-backend-recycle-daemon-instance-evidence.md, memory-bank/testing/baselines/26-11-11-0359-recycle-daemon-combine-tree.md'
+status: open

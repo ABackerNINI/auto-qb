@@ -1,0 +1,25 @@
+id: stub-bypass-apply-faketorrent-snapshot-fields
+class: testing
+title: 桩替身的快照字段集与真记录不同源(FakeTorrent._SNAPSHOT_FIELDS 缺速度/调度字段)
+triggers:
+  - 桩里想模拟「活跃传输种子每拍速度变化」
+  - "给 `FakeTorrent.apply_delta` 喂\n  `dlspeed` / `upspeed` / `eta` / `num_seeds` 等 patch(真 `TorrentRecord` 的合法快照字段)。"
+  - 桩替身的快照字段集与真记录不同源
+tags:
+  - pytest
+trigger: "桩里想模拟「活跃传输种子每拍速度变化」, 给 `FakeTorrent.apply_delta` 喂\n  `dlspeed` / `upspeed` / `eta` / `num_seeds` 等 patch(真 `TorrentRecord` 的合法快照字段)。"
+diagnose: "`FakeTorrent._SNAPSHOT_FIELDS`(tests/unit/helpers.py 手写元组)只含 name/save_path/\n  state/size/tags/category/downloaded/uploaded/seeding_time/ratio/progress 等十几个字段,\n  **不含 dlspeed/upspeed/eta/num_seeds/num_leechs/tracker 等**; apply_delta 对不在集内字段\n  **静默跳过**(返回空 frozenset) ⇒ rounds 前进而 delta_fields 恒空 ⇒ keyed 判定失败 →\n  unkeyed → 恒 full, 且无任何报错。"
+fix: "桩里模拟变化只用**在集字段**(state / uploaded / downloaded / ratio / progress /\n  seeding_time / tags / category 等); 或把替身字段集与真 `compat._SNAPSHOT_FIELDS` 对齐\n  (那是另一个独立改动, 需评估波及面)。给真记录加快照字段时, 记得检查替身元组是否同步\n  (同「替身漂移」家族, 见 stubs-sim.md)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 冒烟桩绕过生产推导函数 → 与生产判定失真(增量被静默降级为 full)
+
+
+  摘要: 桩直改字段/手写派生产物(绕过生产单点函数)当时能过, 生产侧后来加了**以生产函数副作用为判据**的新判定后, 桩链路静默退化成另一条路径 —— 表现是「生产对、桩错」且无报错。本仓实例: ui_harness 直写 delta_fields 绕过 store._apply, S5b 给 flush_views 加 keyed 判定(rounds_applied 前进才算键级源)后, 桩真值轮恒 unkeyed → **恒 full**(S4→S5b 间事故, 2ca5491f 修复)。
+
+
+  Refs: memory-bank/tasks/26-10-07-0228-webui-delta-sync-feasibility.md, memory-bank/pitfalls/testing/stubs-sim.md, memory-bank/issues/26-11-03-1135-test-e2e-site-alerts-order-pollution.html'
+status: open

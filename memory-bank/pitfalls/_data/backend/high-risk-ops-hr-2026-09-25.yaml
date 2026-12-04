@@ -1,0 +1,27 @@
+id: high-risk-ops-hr-2026-09-25
+class: backend
+title: 'HR: 频控门槛是「每次请求」—— 一轮内的多请求要么能等、要么会被前面的请求饿死(2026-09-25 实测)'
+triggers:
+  - 改 `hr/service_wave.py::_do_wave` 的波内请求顺序(`_run_pages` 页面轮转
+  - "每页后接\n  `_run_downloads`) / `hr/service_common.py::_Budget` / `hr/service.py::_refresh_locked`"
+  - 或把 `sleeper` 拿掉。
+tags:
+  - config
+trigger: "改 `hr/service_wave.py::_do_wave` 的波内请求顺序(`_run_pages` 页面轮转, 每页后接\n  `_run_downloads`) / `hr/service_common.py::_Budget` / `hr/service.py::_refresh_locked`, 或把 `sleeper` 拿掉。"
+diagnose: "门槛口径是「相邻两次**请求**间隔 >= `min_interval`(抖动只向上)」, 一次刷新内的\n  **所有**请求共用它(页面 A/B/C / 翻页 / 每个 `.torrent` 都算)。而波内顺序仍是「页面轮转在前,\n  每页取完才轮到 `_run_downloads` 下载」\n  ⇒ 只要一轮里只能发出一个请求, 那个名额**永远**给页面, 下载一次也轮不上 —— 用户实测: 一小时内 11 次\n  请求全在重抓页面, `.torrent` 一次没取到, 索引 0 个 infohash 键 ⇒ 站点侧判定完全无从下手。"
+fix: "三道防护都不要删: ①生产路径**在锁内等满间隔**(`sleeper`; 计划 §8「连分钟级抓取也在锁内」)\n  + 两道上限(单次 300s / 一轮总等待 900s —— `service_common.py::PROD_REQUEST_WAIT_MAX` /\n  `PROD_ROUND_WAIT_MAX`, 超额就让位而不是干等); ②等待必须**可中断**(关停/热重挂要\n  立刻打断, 否则 join 得等它睡完, 期间还持着站点锁); ③**下载跨波续排**(`_run_downloads`):\n  本波预算受限没下完的 `.torrent` 留待下波续下(永久层身份缓存去重, 同 tid 不重下)。守阵:\n  `tests/unit/test_hr_runtime_feeder.py::test_production_service_gets_a_sleeper` ·\n  `tests/unit/test_hr_service_wave.py::test_budget_take_gives_up_without_sleeper` ·\n  `tests/unit/test_hr_service_misc.py::test_run_downloads_unit_paths`(预算为 0 时未下完的留待下波)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 高风险业务操作
+
+
+  >
+
+  > 动作本身的**决策链与七道防护**见 [../../architecture/rule-engine.md](../../architecture/rule-engine.md)(原 rule-system/checking.md 已随 2026-11-08 重构蒸馏入此)。
+
+
+  摘要: 代码里已有防护的高风险动作 —— 改动时**不得削弱**这些防护; 删种重加、强制汇报、限速覆盖都属于这一类。'
+status: open

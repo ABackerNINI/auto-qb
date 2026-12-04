@@ -1,0 +1,30 @@
+id: dialog-geometry-jump-590b482360
+class: web-ui
+title: 预留是「过渡」的、浮层是「瞬间挂载 / 延后离场」的 ⇒ 过渡期浮层伸出滚动容器 = 闪一条滚动条
+triggers:
+  - 预留是
+  - 过渡
+  - 浮层是
+tags:
+  - linux
+trigger: 上一节那类「开层时给 body 加 padding-bottom 预留 + 过渡」的弹窗里放自绘下拉。用户报「下拉框出现时弹窗**有一瞬间出现滚动条**」「内容横向抖一下」。
+diagnose: '①预留 padding 走 200ms 过渡, 而浮层(`.add-pop`, 绝对定位, 高 ~256)在开层那一刻**瞬间挂载** ⇒ 头 ~110ms 内浮层底缘伸到 `.add-dialog-body` 的 padding 盒之外(实测 `scrollHeight - clientHeight` = 256→173→108→…→0), 而 body 是 `overflow-y:auto` 的滚动容器 ⇒ 闪出一条滚动条, 并且经典滚动条占 15px 宽 ⇒ 行内内容横向被挤一下; ②判别探针: 开层后逐帧记 `body.scrollHeight - body.clientHeight` 与 `getComputedStyle(body).overflowY` —— 前者先大后 0、后者 `auto` 即命中本条; ③**无头 Chromium 是覆盖式滚动条**, `offsetWidth - clientWidth` 恒 0, 所以判据只能看计算值, 别看占位宽。'
+fix: '把 body 的滚动**按「浮层是否存在」关掉**, 而不是按「开合状态」关 —— `.modal.move-dialog:has(.add-pop) .add-dialog-body { overflow: hidden }`(三皮肤成对)。为什么必须按存在判: 浮层离场走 `<transition name="pop">` 的淡出(`--dur-fast` ~120ms), 这期间它**仍在 DOM 里、高度不变**, 而 `.pop-open` 已摘、预留 padding 在 200ms 里往回缩 ⇒ 若开关只挂 `.pop-open`, 收层端会漏(实测溢出涨到 254px = 又闪一次, 用户第二轮报的就是这个); `:has()` 在离场期仍命中, 开层/离场两段一起覆盖, 浮层真被移除后自动回到 `auto`。安全性论证: 溢出 body 的**只有那段预留空白**(真内容都在输入行上方, 不参与溢出), 所以裁掉它不丢任何可读内容; 裁剪位置与 `auto` 完全一致(都是 padding 盒底沿), 观感不变(浮层随过渡逐帧露出/淡出), 只是不再有滚动条/横向挤压。**无浮层时仍是 `auto`** —— 矮视口下 body 收缩时还要靠它兜底滚动, 无条件 `hidden` 会把内容裁成不可达。列表自身 `overflow-y:auto` 仍能滚, 矮视口里候选依然取得到。'
+guard: '静态 `test_frontend_move_dialog_combobox_wiring` 三皮肤断言 `.modal.move-dialog:has(.add-pop) .add-dialog-body { overflow: hidden }`; e2e `move-dialog-fit.spec.mjs` 逐帧采样器(**只记浮层存在的帧** —— 离场后回到 `auto` 是正确状态, 混进来会假红)断言开层与收层全过程 `overflowY === ''hidden''` 且 `offsetWidth - clientWidth === 0`, 另断言收完回到 `auto`。红验: 把开关退回 `.pop-open` 口径 ⇒ 双皮肤「收层全过程」那条立刻红; 整个摘掉 ⇒ 开层那条也红。'
+recurrence_log: []
+notes: '[文件头]
+
+  # 弹窗条件类切高度: 必须带 transition, 增长只能朝下, 过渡期浮层不许伸出滚动容器, 净空要重测
+
+
+  摘要: 弹窗条件类切高度: 必须带 transition, 增长只能朝下(居中容器里增高会把内容顶到光标底下), 过渡期浮层不许伸出滚动容器(否则闪滚动条), 过渡期量的净空要重测
+
+
+  教训: 条件类预留一旦**加了过渡**, 就等于把「容器什么时候够大」变成时间函数 —— 期间任何**瞬间出现 / 尚未离场**的绝对定位后代都会暂时溢出。两头容易各漏一个: ①修开层端忘了收层端(浮层的离场动画让它在关掉之后还多活 ~120ms); ②把开关挂在**状态**(`.pop-open`)而不是**事实**(浮层在不在 DOM) —— 判据一旦写成跟状态走, 就必须问: 状态翻转之后、DOM 真正变化之前, 那段窗口谁来兜? 处置不是把浮层也做成过渡(会与既有入场动画争属性), 而是问一句「过渡期溢出的到底是什么」: 只是预留空白 ⇒ 直接关掉那段时间的滚动; 真有内容 ⇒ 才需要另想办法(缩短过渡/换预留方式)。
+
+
+  复发: 0
+
+
+  Refs: memory-bank/tasks/26-10-29-0116-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-10-29-0149-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-10-29-0224-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-10-29-0249-webui-move-dialog-pick-geometry.md'
+status: open

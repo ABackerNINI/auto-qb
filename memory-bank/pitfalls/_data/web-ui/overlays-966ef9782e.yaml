@@ -1,0 +1,25 @@
+id: overlays-966ef9782e
+class: web-ui
+title: 不可见的全屏遮罩会拦掉整页点击
+triggers:
+  - 过渡未走完时点不动页面。
+  - 不可见的全屏遮罩会拦掉整页点击
+  - 966ef9782e
+tags:
+  - tbd
+trigger: 过渡未走完时点不动页面。
+diagnose: Vue 不移除元素, `opacity:0` 的 `position:fixed` 层**吃掉所有点击**。
+fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 浮层与交互
+
+
+  摘要: 弹层 / 浮层 / 遮罩 / 多选与命令回执 —— "点了没反应"这类症状的固定排查顺序; 含浮层几何(视口钳位 / 尺寸估算)与 Esc 退栈顺序。
+
+
+  Refs: memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md, memory-bank/plans/26-10-02-1955-plan-webui-multi-ctx-actions.html, memory-bank/tasks/26-10-06-1825-webui-ctx-menu-viewport.md, memory-bank/reports/26-10-31-0104-report-webui-speed-esc-vimium.html'
+status: open

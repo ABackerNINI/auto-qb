@@ -1,0 +1,25 @@
+id: qb-api-sync-torrents-info
+class: backend
+title: sync 与 torrents/info 字段齐平, 但只能在全量轮校验
+triggers:
+  - 复用 `REQUIRED_TORRENT_FIELDS` 做 sync 校验。
+  - torrents
+  - info
+tags:
+  - config
+trigger: 复用 `REQUIRED_TORRENT_FIELDS` 做 sync 校验。
+diagnose: 两者同一 C++ 序列化器 ⇒ 字段齐平可复用; 但**增量响应只含变化字段**, 做存在性校验必误报。
+fix: "校验由 `store.need_validate` 闸门隔离(只在全量轮);\n  `missing_torrent_fields` 必须**同时支持 dict(按键)与对象(`hasattr`)**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # qB API 与数据层
+
+
+  摘要: qB 版本差异、`sync/maindata` 增量语义、`torrents/add` 的响应形态与选项缺省语义、`TorrentRecord` 的唯一所有权 —— 改数据层前必读。
+
+
+  Refs: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md,memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

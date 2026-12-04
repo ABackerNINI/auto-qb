@@ -1,0 +1,25 @@
+id: qb-api-torrentrecord
+class: backend
+title: TorrentRecord 是唯一数据所有者, 不要再引入投影视图
+triggers:
+  - 想给种子数据加一层视图 / 缓存对象。
+  - TorrentRecord
+  - 是唯一数据所有者
+tags:
+  - config
+trigger: 想给种子数据加一层视图 / 缓存对象。
+diagnose: "现有结构是快照字段存 slots, 非快照字段(`RE_ADD_FIELDS`)存 `_raw` + `__getattr__`,\n  `apply_delta` **只遍历 patch 的键**。"
+fix: 新增字段 —— 快照字段进 `_SNAPSHOT_FIELDS`, 其余进 `_raw` **自动生效**; 别另起投影。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # qB API 与数据层
+
+
+  摘要: qB 版本差异、`sync/maindata` 增量语义、`torrents/add` 的响应形态与选项缺省语义、`TorrentRecord` 的唯一所有权 —— 改数据层前必读。
+
+
+  Refs: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md,memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

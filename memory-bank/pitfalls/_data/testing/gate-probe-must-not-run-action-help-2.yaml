@@ -1,0 +1,25 @@
+id: gate-probe-must-not-run-action-help-2
+class: testing
+title: '附带发现: 无参即真动作的脚本别进 --help 冒烟名单'
+triggers:
+  - 新增一个"无参 = 起点动作"的脚本(如 `kb.index` 调 `gen_all.py`)。
+  - 附带发现
+  - 无参即真动作的脚本别进
+tags:
+  - pytest
+trigger: 新增一个"无参 = 起点动作"的脚本(如 `kb.index` 调 `gen_all.py`)。
+diagnose: "`gen_all.py` 无参 = **重建全部生成物**(写文件)。给它加 `--help` 只是让 argparse 早退,\n  侥幸不跑动作, 但**语义上它属于\"不能靠 --help 探活\"的一类**。"
+fix: "探针答 `action-without-args` 即被安全过滤摘掉; 新增同类脚本时在**它自己的 `--safety` 分支**里\n  如实声明 —— 声明处放脚本里(脚本才知道自己无参干什么), 不要往 `_pipeline` 抄一张\"危险文件名清单\"。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 闸门"冒烟探活"会真的执行动作 (`argv or []` 吃参数)
+
+
+  摘要: `parse_args(argv or [])` 在 CLI 直跑时把真实 `sys.argv` 整个丢掉 —— 冒烟闸门加的 `--help` 被当"无参", 于是 `sync.py --help` **真跑一次同步**、`push.py --help` **真推一次推送**; 修法是 `None` 才回退 `sys.argv`(显式 `[]` 仍是测试的动作入口), 并在 `_pipeline` 展开侧加 `|--with-safety` 让无参即真动作的脚本不参与 `--help` 冒烟。
+
+
+  Refs: memory-bank/tasks/26-10-03-2134-commands-argv-flag-swallowed.md'
+status: open

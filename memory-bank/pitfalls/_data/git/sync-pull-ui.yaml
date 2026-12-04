@@ -1,0 +1,25 @@
+id: sync-pull-ui
+class: git
+title: '双 UI 镜像线: 首选"以一方模板为基线重建"再回填专有部分'
+triggers:
+  - 两套 UI(星图 atlas / 棱镜 prism)的模板出现分叉
+  - 想合并。
+  - UI
+tags:
+  - git
+trigger: 两套 UI(星图 atlas / 棱镜 prism)的模板出现分叉, 想合并。
+diagnose: "实测两套模板 **86% 同构**; `keep/*` 孤儿标签是**留档**不是待合并分支。\n  判这类线要不要合: `git merge-base --is-ancestor <关键重构提交> <旧线>` —— 不含关键重构就应**重放**。"
+fix: "以一方为基线重建再回填专有部分; 重建后做**静态 class 覆盖检查**。\n  ⚠ 重放提交时必须**逐文件核验**, 判定\"跳过\"的要写明理由并**登记缺口** ——\n  整文件跳过会造成\"CSS 已入库但模板没切\"的两不管缺口(见 `web-ui/template-render.md`)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Git 同步上游 (fetch / pull / 镜像线)
+
+
+  摘要: 开工同步**无豁免(唯一例外: 派生的只读评审子代理)** —— 问答/只读分析轮次也必须先同步; `status -sb` 的 ahead/behind 是快照; 未提交改动 + 行尾会让快进合并被拒(树脏场景两条出路: stash 配方或提交先行 —— 2026-10-04 起 ship.commit 提交先行, 旧「先提交是死锁」作废); 双 UI 镜像线何时该重放。
+
+
+  Refs: memory-bank/tasks/26-09-22-2216-memory-bank-sync-rule-rework-check-started.md'
+status: open

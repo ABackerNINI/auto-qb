@@ -1,0 +1,24 @@
+id: columns-persist-loadcolstate-return
+class: web-ui
+title: '❗给 loadColState 这类"读取+初始化"函数加逻辑: 提前 return 会绕过尾部逻辑(空存储路径失守)'
+triggers:
+  - "在 loadColState(或其它\"try 读存储 + 空值提前 return\"的初始化函数)里加新逻辑 ——\n  2026-09-28 辅种扩列给列定义加 `hide` 默认隐藏标志时踩到(档案 tasks/26-09-28-webui-group-columns)。"
+  - ❗给
+  - loadColState
+tags:
+  - tbd
+trigger: "在 loadColState(或其它\"try 读存储 + 空值提前 return\"的初始化函数)里加新逻辑 ——\n  2026-09-28 辅种扩列给列定义加 `hide` 默认隐藏标志时踩到(档案 tasks/26-09-28-webui-group-columns)。"
+diagnose: "播种/派生块放进 per-page 循环里看着\"每页都跑\", 但函数开头 `if (!raw) return emptyColState()`\n  让**全新浏览器 / 坏 JSON / 只定制过别的 page** 直接短路 —— 静态守阵全绿(只查代码形态),\n  真浏览器里所有默认隐藏列全部可见, 用户感知是\"加的可选列把表撑爆了\"。"
+fix: "初始化播种逻辑放函数**尾部**(所有路径汇合处), 空存储/异常路径也要走完整流程;\n  改完必须跑真浏览器冒烟验证\"空 localStorage 首载\"场景(桩服务 `scripts/ui_harness.py --port <空端口>`\n  + Playwright 断言表头集合), 静态扫描兜不住这条。"
+guard: "`tests/test_webui_static_skins_*.py::_scan_column_cells_paired`(钉住 loadColState 消费 hide 标志 +\n  每列有模板分支) —— 但运行时行为(空存储路径)只能靠冒烟, 静态检查不是它的替代。"
+recurrence_log: []
+notes: '[文件头]
+
+  # 列状态持久化 (列宽 / 显隐 / 列序)
+
+
+  摘要: 列偏好"时不时被重置"的全部已知机制 —— 双轨模型是当前定案(前四轮修复都栽在把意图与派生混在一个字段里); 另有一条**应用之外**的通道: 浏览器站点级"关闭窗口时清除 Cookie 和站点数据"。
+
+
+  Refs: memory-bank/tasks/26-10-09-1212-webui-notice-panel-exit.md'
+status: open

@@ -1,0 +1,25 @@
+id: qb-api-none-kwargs-data-none-re-add-fields-fail
+class: backend
+title: '库透传参数的键名与 None 语义: 未知 kwargs 直并 data / None 值键丢弃 / RE_ADD_FIELDS 是 fail-fast 白名单'
+triggers:
+  - 给 qbittorrent-api 方法传它签名里没有的参数(qB 新端点参数在旧库上透传
+  - "如 5.3 的\n  `shareLimitsMode`)"
+  - 或往 `torrents/compat.py::RE_ADD_FIELDS` 加字段。
+tags:
+  - config
+trigger: "给 qbittorrent-api 方法传它签名里没有的参数(qB 新端点参数在旧库上透传, 如 5.3 的\n  `shareLimitsMode`); 或往 `torrents/compat.py::RE_ADD_FIELDS` 加字段。"
+diagnose: "①库对未知 kwargs 经 `request.py::_format_payload` **原样并入 POST data** —— 键名就是\n  wire 键名, snake_case 形参(如 `share_limits_mode=`)会发错键名、被 qB(未知参数一律静默忽略)\n  吞掉且零报错, 必须**camelCase**(`shareLimitsMode=`); ②None 值键在 urlencoded 与 multipart 下\n  被 requests **一律丢弃** —— 「传 None」=「不发」, 不是「发字面量 None」(facade docstring 历史\n  描述曾写反); ③`RE_ADD_FIELDS` 同时喂 `REQUIRED_TORRENT_FIELDS`(qbmanager 启动期对 qB torrent\n  info fail-fast), 加 5.3-only 字段会让 5.2 启动即报 `QbCompatError` —— 版本可选字段进\n  `_EXTENSION_FIELDS`。"
+fix: 透传键名、None 语义、`_EXTENSION_FIELDS` 与 setShareLimits 双必填参见 [attachments/qb-api-long-evidence.md](attachments/qb-api-long-evidence.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # qB API 与数据层
+
+
+  摘要: qB 版本差异、`sync/maindata` 增量语义、`torrents/add` 的响应形态与选项缺省语义、`TorrentRecord` 的唯一所有权 —— 改数据层前必读。
+
+
+  Refs: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md,memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

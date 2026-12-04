@@ -1,0 +1,22 @@
+id: layout-css-alpha
+class: web-ui
+title: 平行两态「同色相只差明度」= 必混淆, 要专用色相族分家 (不是拉 alpha)
+triggers:
+  - 平行两态
+  - 同色相只差明度
+  - 必混淆
+tags:
+  - tbd
+trigger: "给同一行/元件加第二种选中类状态, 且两个状态是**平行关系**(无主次层级) ——\n  2026-10-31 kb.nav 多选验收: msel(批量目标) 首版用单击预览 tr.sel 的 cyan 降透明度(.45 vs 满亮),\n  用户报「单击的左条比选中的更亮, 且色系一致, 容易搞混」。"
+diagnose: "两态是**层级关系**(如 待办实 / 完结虚) → 拉明度(上一条状态徽章口径); 两态是**平行关系**\n  (单击预览 vs 批量选中, 语义无主次) → 明度差只会让用户猜\"更亮的是不是更重要\", 必须换专用色相族。\n  auto-qb views.css R10-07 同款定案: 选中态专用 `--sel-*` 靛蓝族, 与品牌 accent/状态色彻底分家。"
+fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 样式 / 布局 / 表格
+
+
+  摘要: 行宽口径、表头吸顶、两表逐栏对齐、sticky 层叠、flex 挤压、flex 子项错行、特异性之争、状态色分不出 —— 前端版式类的固定判据。'
+status: open

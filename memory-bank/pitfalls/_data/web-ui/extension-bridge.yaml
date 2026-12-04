@@ -1,0 +1,46 @@
+id: extension-bridge
+class: web-ui
+title: 浏览器扩展 ↔ 本地端点
+triggers:
+  - 浏览器扩展
+  - chrome 扩展
+  - MV3
+  - permissions.request
+  - Invalid value for origin pattern
+  - Missing scheme separator
+  - Failed to fetch
+  - host_permissions
+  - optional_host_permissions
+  - permissions.getAll
+  - permissions.contains
+  - 站点未授权
+  - 重装扩展
+  - 重新加载扩展
+  - 可选权限丢失
+  - no-permission
+  - 零行
+  - 结构完好但清单为 0
+  - localhost
+  - 127.0.0.1
+  - 本地端点
+  - 归一化用户输入
+  - 后台标签
+  - tabs.create
+  - active false
+  - 抢焦点
+  - 弹窗
+  - 隐藏窗口
+  - windows.create
+  - 直取
+  - fetch
+  - credentials include
+tags:
+  - tbd
+trigger: 浏览器扩展 ↔ 本地端点
+diagnose: 浏览器扩展 ↔ 本地端点
+fix: '见原文「浏览器扩展 ↔ 本地端点」节: 该档未写独立处置字段，待 migrate 步拆解。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 浏览器扩展 ↔ 本地端点\n\n\n- **复发**: 3 (同一句 `Failed to fetch` 的三个变体 —— ① 从未授予过站点权限 ② 授予了但写法不对/只授了一半 ③ **曾授予、重装或重载扩展后丢失**, 后者 2026-10-28 实报 12h, 见下表末行)\n\n摘要: 扩展是**装在用户浏览器里**的交付物 —— pytest 跑不到它的运行期, 而浏览器 API 的报错几乎全指向不了根因; 2026-09-24 用户实测踩到两条(裸域名喂给权限 API / 端点没起只报 `Failed to fetch`), 2026-09-25 又踩到一条(`active:false` 的后台标签仍被抬出来抢版面)。另含 MV3 落盘设施(运行日志/台账)的 storage 口径与 promise 串行链自引用死锁(静默, 无报错), 以及 2026-10-16 加的可见性信号(徽标)两条: 计划里的图形符号不能抄进代码、写台账与读台账不能并发。2026-10-28 补第四条: **站点 origin 是可选权限, 重装/重载扩展会静默清空**, 症状与「端点没起」同为一句 `Failed to fetch` 而动作相反。\n\n同一句 `Failed to fetch` 有两个完全不同的病因, 且动作相反: 「端点没起」要人去查后端, 「站点未授权」要人去\n  扩展选项页。**判据不在错误文本里**(浏览器不给), 只能靠**发请求之前**的自查: 目标 origin 是否在\n  `permissions.getAll()` 里。故取数路径必须是「先查权限 → 未授权则不发请求 → 回 `kind:'no-permission'`」,\n  而不是「发了再说, 错了再猜」。\n\n可选权限会在重装/重载扩展时静默清零: 任何依赖站点 origin 的能力都必须**每轮重新核对**, 不能缓存在\n  内存里跨 SW 回收; 也不能把「安装成功」当成「权限还在」。用户侧对应口径: **重装后必须重新授权**,\n  这条要写在安装步骤里(不是排障表里)。\n\n⚠ 未闭环(26-12-03, D16: 平台约束, 非可修缺陷): MV3 重装 / 重新加载会静默清空可选站点权限, 这一条**不因 P1 守阵而解决**。守阵只保证「检测 + 重授权 UI」—— 取数前查权限、未授权零请求回 `no-permission`, 选项页逐站显示授权态与一键授权; 不声称平台行为已被根治。\n\n端点\"何时才会启动\"要写在文档第一屏: 后端保守默认(全关)是对的, 但用户不会自己推出\"要开三个开关\"。\n\n> 已外迁: 输入归一化 / originGranted 纯函数 / 归一化单点 / unhandledrejection / 后台取数不借窗口 / MV3 落盘 promise 串行链 —— 详细步骤与实测证据见 [attachments/extension-bridge-guarded-implementation.md](attachments/extension-bridge-guarded-implementation.md)(26-12-03 P1 守阵外迁)\n\n详细步骤与实测证据见 [attachments/extension-bridge-guarded-implementation.md](attachments/extension-bridge-guarded-implementation.md)(26-12-03 P1 守阵外迁); 核心判据: 直取优先, 仅在「没表格 / 有密码输入框」时升级离屏渲染通道。\n\n详细步骤与实测证据见 [attachments/extension-bridge-guarded-implementation.md](attachments/extension-bridge-guarded-implementation.md)(26-12-03 P1 守阵外迁); 核心判据: 徽标文案 ASCII、台账先落盘再刷徽标、五态唯一推导函数且「站点未授权」排在「连接正常」之前。\n\n详细步骤与实测证据见 [attachments/extension-bridge-guarded-implementation.md](attachments/extension-bridge-guarded-implementation.md)(26-12-03 P1 守阵外迁); 守阵含统一 `guardedSiteFetch` 原语、共享纯函数与 ledger→badge 顺序测试, 必须真跑 JS 而非只 `node --check`。\n\n# 浏览器扩展 ↔ 本地端点\n\n> 摘要: 扩展是**装在用户浏览器里**的交付物 —— pytest 跑不到它的运行期, 而浏览器 API 的报错几乎全指向不了根因; 2026-09-24 用户实测踩到两条(裸域名喂给权限 API / 端点没起只报 `Failed to fetch`), 2026-09-25 又踩到一条(`active:false` 的后台标签仍被抬出来抢版面)。另含 MV3 落盘设施(运行日志/台账)的 storage 口径与 promise 串行链自引用死锁(静默, 无报错), 以及 2026-10-16 加的可见性信号(徽标)两条: 计划里的图形符号不能抄进代码、写台账与读台账不能并发。2026-10-28 补第四条: **站点 origin 是可选权限, 重装/重载扩展会静默清空**, 症状与「端点没起」同为一句 `Failed to fetch` 而动作相反。\n> 触发: 浏览器扩展, chrome 扩展, MV3, permissions.request, Invalid value for origin pattern, Missing scheme separator, Failed to fetch, host_permissions, optional_host_permissions, permissions.getAll, permissions.contains, 站点未授权, 重装扩展, 重新加载扩展, 可选权限丢失, no-permission, 零行, 结构完好但清单为 0, localhost, 127.0.0.1, 本地端点, 归一化用户输入, 后台标签, tabs.create, active false, 抢焦点, 弹窗, 隐藏窗口, windows.create, 直取, fetch, credentials include, SameSite, 登录页, 离屏, offscreen, popup, 运行日志, 日志分级, 环形缓冲, storage.local, 防抖落盘, promise 死锁, 串行链, 徽标, badge, setBadgeText, setBadgeBackgroundColor, 图形符号, ASCII, 台账, instanceHealth, Promise.all 顺序\n\n复发: 3 (同一句 `Failed to fetch` 的三个变体 —— ① 从未授予过站点权限 ② 授予了但写法不对/只授了一半 ③ **曾授予、重装或重载扩展后丢失**, 后者 2026-10-28 实报 12h, 见下表末行)\n\nRefs: memory-bank/plans/26-10-29-0147-plan-hr-ext-site-permission.html"
+status: open

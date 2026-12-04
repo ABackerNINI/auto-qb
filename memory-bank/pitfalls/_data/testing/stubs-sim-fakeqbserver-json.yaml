@@ -1,0 +1,25 @@
+id: stubs-sim-fakeqbserver-json
+class: testing
+title: FakeQbServer 的出口必须可 JSON 序列化
+triggers:
+  - 加替身端点。
+  - 的出口必须可
+  - JSON
+tags:
+  - pytest
+trigger: 加替身端点。
+diagnose: "返回 `SimpleNamespace` ⇒ handler 内 `json.dumps` TypeError ⇒ 连接被**无响应关闭** ⇒\n  客户端报 `APIConnectionError` 被主循环当**断连静默吞掉**(表现为\"辅种分组永远为空\")。"
+fix: "出口只放可序列化类型。\n  另: 桩服务的命令队列是 **2 元组** `(cmd, body)`, `cmd_id` 在 **body** 里。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

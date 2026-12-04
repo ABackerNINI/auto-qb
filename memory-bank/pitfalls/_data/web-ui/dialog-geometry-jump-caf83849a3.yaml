@@ -1,0 +1,30 @@
+id: dialog-geometry-jump-caf83849a3
+class: web-ui
+title: '条件类切高度: 增长方向必须朝下 —— 居中容器里增高会把刚展开的浮层顶到光标底下'
+triggers:
+  - 增长方向必须朝下
+  - 居中容器里增高会把刚展开的浮层顶到光标底下
+  - dialog
+tags:
+  - linux
+trigger: 给「居中的弹窗/面板」按条件类(如 `.pop-open`)腾高度(上一节的 padding-bottom 预留), 且该浮层是**由点击触发的**(点输入框展开下拉)。用户报「点下拉框, 下拉框出现后**自动弹回**」「下拉一闪就没了」「点一次就选中了」。
+diagnose: '①遮罩/外壳是 `display:flex; align-items:center` ⇒ 增高**上下对半扩**: 360→515 的弹窗, 内容整体**上移 77px**(实测 rowTop 413→335), 于是「刚在光标下展开」的面板被顶到光标**原来的位置**上 —— 光标所在处从输入框变成候选行/面板头, 用户再点一下(双击的第二次、或"以为没点中"的补点)就命中候选(`@mousedown.prevent` 直取 = 回填 + 收层)或面板头(blur 收层), 观感就是面板自己弹回。②判别探针: 记 `开层前后输入行的 getBoundingClientRect().top` + `面板 top` 与 `输入框 bottom` —— 前者变了 / 后者小于等于输入框底沿即命中本条。③**必须用人手时序复现**: 合成零延迟点击(Playwright 默认 down/up 隔 ~2ms)不触发; `delay>=120ms` 连点两次同一屏幕坐标才稳定复现(与 combobox-focusout-close 同一教训)。'
+fix: 让增长**只朝下** = 遮罩改 `align-items:flex-start` + 弹窗 `margin-top` 复刻收层态的居中偏移(`clamp(0px, calc((100vh - 360px) / 2 - 20px), calc(100vh - 560px))`, 20 = 遮罩自身 padding, 上限扣掉开层态总高与下沿余量 ⇒ 矮视口不外溢、更矮由 `.modal` 的 max-height 壳内滚兜底)。遮罩类经 `<aq-modal mask-class="modal-mask move-dialog-mask">` 接线(别用 `:has()` 猜祖先)。收层态屏位与居中**逐像素相同**(900 视口下 top 仍 270), 只是开层态从"上下对半扩"变成"向下长"。
+guard: '静态守阵三皮肤成对断言 `.modal-mask.move-dialog-mask{align-items:flex-start}` + `.modal.move-dialog` 的 margin-top 居中补偿 + 模板 `mask-class` 接线; e2e `move-dialog-fit.spec.mjs` 补**几何不变量**(开层前后输入行屏坐标不动 ≤2px / 对话框上缘不动 / 面板 top ≥ 输入框 bottom / 下缘不溢出视口)+ 专测「同一屏幕点连点两次面板仍在且输入框未被回填」。红验: 摘掉模板 `mask-class` 一行 → 静态 1 红 + e2e 4 红(其中「连点两次」直接报 element not found = 面板真没了)。'
+recurrence_log: []
+notes: '[文件头]
+
+  # 弹窗条件类切高度: 必须带 transition, 增长只能朝下, 过渡期浮层不许伸出滚动容器, 净空要重测
+
+
+  摘要: 弹窗条件类切高度: 必须带 transition, 增长只能朝下(居中容器里增高会把内容顶到光标底下), 过渡期浮层不许伸出滚动容器(否则闪滚动条), 过渡期量的净空要重测
+
+
+  教训: 「高度不跳变」(过渡)与「内容不动」(增长方向)是**两件事** —— 加了 transition 只让上移变平滑, 上移本身仍在, 而且**平滑的上移更坏**: 面板先出现在光标下, 再慢慢滑到光标底下, 用户的下一次点击正好落在上面。条件类腾空间的修法必须同时定住「谁不许动」: 被点击的锚点(输入行)屏坐标不变, 增长全部发生在它下面。
+
+
+  复发: 0
+
+
+  Refs: memory-bank/tasks/26-10-29-0116-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-10-29-0149-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-10-29-0224-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-10-29-0249-webui-move-dialog-pick-geometry.md'
+status: open

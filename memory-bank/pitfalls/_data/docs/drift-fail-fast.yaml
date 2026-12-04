@@ -1,0 +1,16 @@
+id: drift-fail-fast
+class: docs
+title: 抄既有示例/文档里的配置当新配置的底子前, 先过一遍 fail-fast 校验 —— 示例文件自己可能已经过时
+triggers:
+  - 写新的示例配置 / 测试 yml
+  - 顺手拿 `examples/minimal.yml` 或 README 里的配置片段当底子。
+  - 抄既有示例
+tags:
+  - config
+trigger: 写新的示例配置 / 测试 yml, 顺手拿 `examples/minimal.yml` 或 README 里的配置片段当底子。
+diagnose: "示例文件**没有守卫测试盯着**, schema 演进后无人回写 —— 旧键名 / 旧值形态过不了当前\n  fail-fast 校验(校验单点 `config.validate_config`, 分节实现在 `config/validation/`),\n  且旧写法还可能被解析器**静默忽略** = 功能实际是关的。抄之前先 `load_config()` 验一遍就知道。"
+fix: "新示例文件落盘后**立即 `load_config()` 验一遍**(它就是校验单点, 别信底子);\n  发现既有示例漂移**一行不改** —— 属计划外缺陷, 报告交用户决定(范围守恒)。"
+guard: "`tests/unit/test_config_load.py::test_example_minimal_yml_passes_fail_fast` /\n  `test_example_docker_config_yml_passes_fail_fast` —— 两份示例过 fail-fast 校验 + 钉各自承诺的\n  开箱语义/容器契约字段; minimal 守阵红验过(HEAD 旧形态 → 红)。新示例文件进来时往这里追加一条。"
+recurrence_log: []
+notes: "[文件头]\n# 文档与代码的一致性\n\n摘要: 文档与代码冲突时的裁决顺序、`\U0001F6A7` 标注到底是什么意思、示例配置文件自己也会漂移, 以及哪些历史记录不必再查。\n\n[不必再查的历史记录]\n### 已落地的历史项 + 仍敞着的 TODO\n\n- **触发**: 想确认某条历史设计是否已实现 / 找 TODO。\n- **判别**: 见下两串。\n- **处置**:\n  - **不必再查**: 单实例锁与 fail-fast 全量配置校验(2026-09-05)、三个种子事件触发时机(2026-09-12)、\n    HR 判定单点化与 tags/category/trackers 的 `:ignore_case`(2026-09-12)、集数标签模板(2026-09-05)。\n  - **仍留的 TODO**: `config/loaders.py` 的 `# TODO: optimize`; `CheckAction.execute` 闸门 0 上方\n    \"未完成且暂停的种子 recheck 后仍未完成会再次校验\"(有 3 次/日冷却兜底, 未彻底处理)。\n\nRefs: memory-bank/tasks/26-10-06-1917-docs-ui-smoke-comment-residue.md, memory-bank/tasks/26-11-12-0147-backend-stale-ref-utf8-pin.md"
+status: open

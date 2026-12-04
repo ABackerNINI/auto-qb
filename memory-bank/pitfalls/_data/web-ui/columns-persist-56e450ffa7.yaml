@@ -1,0 +1,25 @@
+id: columns-persist-56e450ffa7
+class: web-ui
+title: 拖列宽会连带触发排序
+triggers:
+  - 拖完列宽后表格被排序。
+  - 拖列宽会连带触发排序
+  - persist
+tags:
+  - tbd
+trigger: 拖完列宽后表格被排序。
+diagnose: mouseup 后浏览器仍会把按下→移动→释放合成 click 冒泡到 `.h-cell`。
+fix: 在 move 里**累计位移**(阈值 3px), up 时在 `document` 注册**一次性 capture 阶段** click 拦截器。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 列状态持久化 (列宽 / 显隐 / 列序)
+
+
+  摘要: 列偏好"时不时被重置"的全部已知机制 —— 双轨模型是当前定案(前四轮修复都栽在把意图与派生混在一个字段里); 另有一条**应用之外**的通道: 浏览器站点级"关闭窗口时清除 Cookie 和站点数据"。
+
+
+  Refs: memory-bank/tasks/26-10-09-1212-webui-notice-panel-exit.md'
+status: open

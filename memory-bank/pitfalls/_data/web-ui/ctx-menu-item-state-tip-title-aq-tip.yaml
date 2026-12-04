@@ -1,0 +1,27 @@
+id: ctx-menu-item-state-tip-title-aq-tip
+class: web-ui
+title: 菜单项挂 title 会弹一个被菜单本体盖住的 .aq-tip
+triggers:
+  - 给 `.ctx-menu` 内的项写 `:title="..."`(本例是「合并页签」的功能说明 + 置灰原因「窗口宽度不足」)。`shared/ui_feedback.js` 的 MutationObserver 把 title 单向迁成 `data-aq-tip`
+  - 350ms 后自绘 `.aq-tip`
+  - 而 `.aq-tip` z-index 90 < `.ctx-menu` z-index 100(四皮肤同值)
+  - 提示整块落在菜单底下
+  - 用户只看到菜单
+  - 或边缘露出一角。同类机制见 [hr-tooltip-overlap.md](hr-tooltip-overlap.md)(原生 title 被更高层弹窗遮挡)。
+tags:
+  - tbd
+trigger: 给 `.ctx-menu` 内的项写 `:title="..."`(本例是「合并页签」的功能说明 + 置灰原因「窗口宽度不足」)。`shared/ui_feedback.js` 的 MutationObserver 把 title 单向迁成 `data-aq-tip`, 350ms 后自绘 `.aq-tip`; 而 `.aq-tip` z-index 90 < `.ctx-menu` z-index 100(四皮肤同值), 提示整块落在菜单底下, 用户只看到菜单, 或边缘露出一角。同类机制见 [hr-tooltip-overlap.md](hr-tooltip-overlap.md)(原生 title 被更高层弹窗遮挡)。
+diagnose: '①悬停菜单项约 350ms 后出现「看不见/被盖住」的提示; ②项上有 `title` 或 DOM 里出现 `data-aq-tip`; ③查两级 z-index: `.aq-tip`(shared/console_hub_controls.css) 与 `.ctx-menu`(四皮肤 components.css) —— 后者更大即命中。`place()` 只对 `.err-panel` 做了「宁可不弹」避让, 没有 `.ctx-menu` 这一档。'
+fix: 层级高于 `.aq-tip` 的浮层内部**不写** `title`(已写入 `memory-bank/conventions/webui.md`「悬浮提示」边界)。本例直接摘掉该项 `:title`, 置灰原因由 `.is-gated` 视觉 + `dtToggleMerge` 行为层双保险表达, 不再造第二份提示通道; 四皮肤 `components.css` 置灰规则注释同步删「title 提示」口径。守阵静态钉合并项块内 `:title=`/`title=` 零残留, e2e 钉该项 `title` 与 `data-aq-tip` 双双为 null。
+guard: 同上两条用例(静态 §4 第三条断言 / e2e 首例 `item.evaluate` 取两属性)。
+recurrence_log: []
+notes: '[文件头]
+
+  # 右键菜单项的勾误绑恒真形态判据 + title 提示被菜单自身盖住
+
+
+  摘要: 抽屉右键菜单「合并页签」项的勾误绑「该项是否出现」的形态判据(种子详情恒真)⇒勾永远在; 同项的 `:title` 经 .aq-tip 委托层(z90)自绘后恒被 .ctx-menu(z100)盖住⇒看不见的提示。两条都不报错、静态锚全绿, 只有用户看得见。
+
+
+  复发: 0'
+status: open

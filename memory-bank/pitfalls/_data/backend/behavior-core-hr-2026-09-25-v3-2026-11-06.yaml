@@ -1,0 +1,25 @@
+id: behavior-core-hr-2026-09-25-v3-2026-11-06
+class: backend
+title: 'HR: 站点侧「没有可依据的数据」⇒ 回落本地, 不是管束打标(2026-09-25; 判定表 v3 后 2026-11-06 更新引用)'
+triggers:
+  - 改 `TorrentRecord.hr_judgement()` / `hr/resolve.py::judge_record` 的返回语义
+  - "或\"顺手\"把\n  「站点未接入 / 总开关关 / 全站型 / 还没发布过视图」当成站点侧结论参与判定。"
+  - HR
+tags:
+  - config
+trigger: "改 `TorrentRecord.hr_judgement()` / `hr/resolve.py::judge_record` 的返回语义, 或\"顺手\"把\n  「站点未接入 / 总开关关 / 全站型 / 还没发布过视图」当成站点侧结论参与判定。"
+diagnose: "站点侧没有明确结论走**两个出口**, 都回落**既有本地字段逻辑**:\n  ① `None` = **本模块不适用**(未配/未启用 `hr_check` / `listing=\"none\"` 全站型不取数 /\n     启动窗口还没发布过视图 —— feeder `judge` 同样返回 None);\n  ② `NO_EVIDENCE`(行 4)= 已接入但**无有效站点证据**(空视图 / infohash 缺位 / 锚点漂移作废 /\n     新鲜度闸门), `is_hr` 恒 False, 调用方按本地判据兜底(旧「无可查键」一类已并入此行)。\n  用户可见差别是巨大的: 若把这两个出口当「站点说未达标」处理, 站点会在**启动窗口**(取数线程还没发布\n  第一版视图)里让**整站种子集体触发打标** —— 千级标签风暴; 按「回落本地」算只是短暂少保护一会儿。"
+fix: "两个出口的语义都别\"优化\"(在 judge 层给出管束结论会让未接入站点静默触发 HR)。\n  空视图判据是 `HrSiteView.has_evidence`(lane_a / lane_terminal / verified 全空 ⇒ 行 4);\n  全站型由 `listing=\"none\"` 表达; 旧 `mode` 分叉与 `unknown_policy` 已删(见 `resolve.py` 模块头)。\n  守阵: `tests/unit/test_hr_resolve.py::test_none_when_view_missing` / `::test_none_when_listing_none` /\n  `::test_row4_no_evidence` / `tests/unit/test_hr_runtime_feeder.py::test_judge_without_published_view_falls_back`。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

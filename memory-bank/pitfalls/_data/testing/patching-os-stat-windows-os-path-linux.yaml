@@ -1,0 +1,34 @@
+id: patching-os-stat-windows-os-path-linux
+class: testing
+title: '⑦ 给 os.stat 打桩: 在 Windows 对 os.path 判定无效, 在 Linux 有效'
+triggers:
+  - 用 `monkeypatch.setattr(os
+  - '"stat"'
+  - boom)` 造「元数据读不到」
+  - "再指望同一刺激在两侧等价 ——\n  典型是想模拟「B′ 同机证据不可判定」"
+  - 或想验某个存在性判据在 stat 失败时的降级。
+tags:
+  - windows
+trigger: "用 `monkeypatch.setattr(os, \"stat\", boom)` 造「元数据读不到」, 再指望同一刺激在两侧等价 ——\n  典型是想模拟「B′ 同机证据不可判定」, 或想验某个存在性判据在 stat 失败时的降级。"
+diagnose: "`os.path.exists/isdir/isfile` 在 **Windows 是 C 内建**(`nt._path_exists` 一系, 直接走系统调用,\n  **绕过 Python 层属性补丁**), 在 **POSIX 是 Python 版**(`posixpath.exists` → `os.stat`)。同一份桩于是\n  「本地全绿、Linux CI 全红」: 2026-11-07 两条 relocate 预检用例就这么红的 —— Linux 上桩一装,\n  `FileAccess.exists` 立刻返回 False, 0808 S1 的源侧三态把声明文件判成「缺失」并以 `source_missing` 抢拦,\n  用例想验的 B′ 分支根本走不到; 本机因为补丁对 C 内建无效而照绿。\n  两个同族面: ①桩 `os.stat` 会**顺带打掉别的判据** —— `os.makedirs(..., exist_ok=True)` 里的\n  `path.isdir`(POSIX 上「已存在目录」于是抛 `FileExistsError`, 夹具根本建不出来)、`same_volume` 的\n  `st_dev` 判定(Windows 上会让形态闸门误判「跨卷」而拒绝); ②真实 POSIX 上**不存在**「stat 读不到但文件\n  在盘」这个状态(stat 失败即不存在), 拿它当刺激本身就不忠实。"
+fix: "桩打在**判定层**, 不打 `os.stat` —— 造「B′ 不可判定」就桩\n  `relocate_proof._bprime_evidence` 返回 `_unavailable(...)`\n  (`tests/unit/test_web_relocate.py::_stub_bprime_unavailable`); 建夹具一律在装桩**之前**; 真要桩 `os.stat`,\n  先问一句「`os.path.exists` 这条链在两侧是不是同一个实现」—— 不是就别用这个刺激。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 平台差异与打桩 (Windows / Linux)
+
+
+  摘要: 「Windows 全绿 / Linux 全红」的**多类根因**与"归错类比不修更危险"的教训 —— 平台相关测试必须以 `monkeypatch` 固定平台; 最隐蔽的两类: **Windows 路径归一化(结尾点/空格被剥、大小写不敏感)让"路径存在性"判据在本机恒真**(2026-10-11 一条坏的相对链接连过三道本机防线、只在 Linux CI 红), 与**给 `os.stat` 打桩在 Windows 对 C 内建的 `os.path.exists` 无效**(2026-11-07 两条预检用例 Linux 上被判「源文件缺失」抢拦); 另记一条**本工具 shell 注入 `PYTHONUTF8=1` 造出的假红**(2026-09-25 已修: 环境揭出引擎码页回退真缺陷, GetACP + 测试钉缝双修)。
+
+
+  [已外迁(原文见附件)]
+
+  - 本机复现 CI 的平台差异(`test.linux` / Docker / WSL / 容器代理 / canon 等价论证): [attachments/patching-local-linux-repro.md](attachments/patching-local-linux-repro.md)
+
+  - 工具 shell 注入 `PYTHONUTF8=1` 造的「本地码页回退」假红(含 2026-09-25 真缺陷修正与守阵): [attachments/patching-pythonutf8.md](attachments/patching-pythonutf8.md)
+
+
+  Refs: memory-bank/tasks/26-10-04-0613-test-ci-platform.md,memory-bank/tasks/26-10-11-2332-doc-links-strict-check.md'
+status: open

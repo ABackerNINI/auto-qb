@@ -1,0 +1,25 @@
+id: behavior-core-state-file-2026-09-22
+class: backend
+title: 'state_file 落盘时机: 优雅退出立即 + 运行期周期 (2026-09-22 起)'
+triggers:
+  - 运行中 kill / 断电
+  - 改状态持久化逻辑。
+  - state
+tags:
+  - config
+trigger: 运行中 kill / 断电; 改状态持久化逻辑。
+diagnose: "旧设计「仅退出时落盘」已被 issue 26-09-21-1347 推翻 —— 现为主循环按\n  `state_save_interval`(默认 120s, 配置端下限 30s, 0=关闭)周期落盘, 非优雅终止丢失窗口 ≤ 间隔;\n  `skip_check_day` / `recheck_fails` 在写点**即时落盘**(重放代价最高)。interval=0 时回到旧行为:\n  非优雅终止丢整个运行期。"
+fix: "周期兜底刻意**不做写点级 dirty 插桩**(写点散在多个文件, 插桩必漏, 兜底对新写点\n  自动生效); 新增 state 写点无需插桩, 但重放代价高的键应照 skip_check_day 先例写点即时落盘。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 行为细节 (易误判为 bug)
+
+
+  摘要: 后端一批"看着像 bug 其实是特性"的行为 —— 改之前先确认它是不是有意设计。
+
+
+  Refs: memory-bank/issues/26-11-06-0306-test-hr-behavior-core-test-refs.html'
+status: open

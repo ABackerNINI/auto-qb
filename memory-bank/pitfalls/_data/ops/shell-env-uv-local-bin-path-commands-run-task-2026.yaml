@@ -1,0 +1,22 @@
+id: shell-env-uv-local-bin-path-commands-run-task-2026
+class: ops
+title: '同类第三坑: uv 装在 ~/.local/bin, 会话 PATH 无该项 ⇒ 所有 commands run <task> 全线失败(2026-10-16 实测)'
+triggers:
+  - 执行 `commands run my-commit-flow.sync`(或任何 task)返回 `[FAIL]` + `'uv' is not recognized as an internal or external command` —— 看着像 wrapper / 引擎坏了
+  - 实际是引擎内部要调 `uv run python`
+  - 而本会话 PATH 里没有 `uv`。
+tags:
+  - windows
+trigger: 执行 `commands run my-commit-flow.sync`(或任何 task)返回 `[FAIL]` + `'uv' is not recognized as an internal or external command` —— 看着像 wrapper / 引擎坏了, 实际是引擎内部要调 `uv run python`, 而本会话 PATH 里没有 `uv`。
+diagnose: '`Get-Command uv` 解析不到, 而 `$env:USERPROFILE\.local\bin\uv.exe` **存在**(uv 默认安装落点之一); `$env:PATH -split '';''` 里没有 `~/.local/bin`。与「同类第二坑」同族: 工具在用户 bin 目录, 而该目录不在会话 PATH。'
+fix: '会话内先手拼一次(PowerShell): `$env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"` —— 之后再 `commands run <task>` 即恢复; 想跨会话生效按上节把 `~/.local/bin` 写进**用户级** PATH 并新开终端。别误判成「uv 没装」去重装(重装也落在同一目录, 症状不变)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 本工具 shell 的环境变量陷阱(拼 PATH / 裸 `python`)
+
+
+  摘要: 本工具的终端是**长驻会话**(环境变量跨命令保留) —— 为拿到机器级 PATH 里的工具而反复执行 `$env:PATH = $env:PATH + '';'' + 机器PATH` 会把它撑到 240+ 项, **子进程的环境块被截断** ⇒ `cmd.exe` 里连 `python` 都报「不是内部或外部命令」, 而 `where.exe python` 仍找得到; 症状看着像「命令引擎坏了」。判据: ①裸名解析不到时先数 PATH 项数 ②拼之前先按项去重 ③本项目自己的命令一律走 `commands run <task>`。'
+status: open

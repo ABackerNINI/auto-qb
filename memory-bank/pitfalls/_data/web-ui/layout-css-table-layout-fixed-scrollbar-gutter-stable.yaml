@@ -1,0 +1,22 @@
+id: layout-css-table-layout-fixed-scrollbar-gutter-stable
+class: web-ui
+title: '两个独立表格要「逐栏对齐」: 列定义单点 + table-layout: fixed + scrollbar-gutter: stable'
+triggers:
+  - 两个独立表格要
+  - 逐栏对齐
+  - 列定义单点
+tags:
+  - tbd
+trigger: 把一个表拆成两块(如 kb.nav 的「置顶专区 + 主表」), 要求列宽/列序逐栏一致 (2026-10-05 实测)。
+diagnose: "①auto 布局下两表各按**自身内容**算列宽, 内容不同就永远对不齐 —— \"两处照抄同一份 `width`\"也无效;\n  ②更隐蔽的是**滚动条**: 主表有竖滚动条而专区没有时, 两表内容宽度差一个滚动条宽(本壳 9px), 整表栏位平移;\n  ③滚动容器上的横向 `padding` 与 `border` 同样改内容宽度 —— 差几 px 就错位。"
+fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 样式 / 布局 / 表格
+
+
+  摘要: 行宽口径、表头吸顶、两表逐栏对齐、sticky 层叠、flex 挤压、flex 子项错行、特异性之争、状态色分不出 —— 前端版式类的固定判据。'
+status: open

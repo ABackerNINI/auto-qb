@@ -1,0 +1,17 @@
+id: sandbox-tool-cache-mypy-2026-11-06-dev-typecheck-yapf
+class: testing
+title: 'mypy 缓存实测 (2026-11-06, 接入 dev.typecheck 时): 未复现 yapf 形态'
+triggers:
+  - "接入 mypy(计划 26-11-05-0635 S1)时按本坑档预期「mypy 缓存目录与 yapf 同族沙箱风险」——\n  mypy 同样把自己的增量缓存写到工具自选目录"
+  - 若被沙箱拒写理论上可能踩同一挂死形态。
+  - 缓存实测
+tags:
+  - pytest
+trigger: "接入 mypy(计划 26-11-05-0635 S1)时按本坑档预期「mypy 缓存目录与 yapf 同族沙箱风险」——\n  mypy 同样把自己的增量缓存写到工具自选目录, 若被沙箱拒写理论上可能踩同一挂死形态。"
+diagnose: "若疑似中招, 按主条目四步走 —— ①进程烧 CPU 但无输出; ②faulthandler 栈取证;\n  ③关沙箱对照; ④看缓存目录是否落在沙箱白名单外(mypy 的缓存去向由\n  `MYPY_CACHE_DIR`/config 文件同目录默认规则决定, `ls <仓库根>/.mypy_cache` 即可定位)。"
+fix: "①不设白名单特例, 缓存落仓库根即天然安全; ②`dev.typecheck` task 仍按本坑档纪律\n  配 `timeout = 120` 兜底 + 引擎超时杀整棵进程树(`run.py::_kill_tree` 单点) —— \"现在跑得通\"\n  不构成撤掉兜底的理由(同坑档第 5 点: 挂死是间歇的); ③`.mypy_cache/` 若被手工改向仓库根\n  之外(如 `MYPY_CACHE_DIR`), 需重新按四步判别走一遍。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 沙箱里的工具写不了自己的缓存目录 → 不报错, 而是紧循环烧 CPU + 刷磁盘 + 挂住\n\n摘要: agent 工具 shell 的沙箱按**白名单**放行写操作。工具若把自己的缓存写到白名单外(本仓实测: yapf 的语法缓存 `%LOCALAPPDATA%\\Google\\YAPF\\Cache`), 而该目录**已存在**却写不进, 失败路径可能不是报错而是**紧循环**: CPython `tempfile._mkstemp_inner` 在 Windows 上把 `PermissionError` 当成\"重名\"继续换名重试 ⇒ 命令**挂住 + 100% 单核 + 持续写磁盘**, 且**全程没有任何报错**。姊妹形态(2026-10-16): 沙箱把 `LOCALAPPDATA` 裁成空串时, `uv python list` 之类的托管命令会把缓存目录解析成 **CWD 相对路径** —— 仓库根落 45MB 部分下载垃圾, 且该命令本身先挂住 120s。\n\n实测结论: `.mypy_cache/` 默认落**仓库根**(mypy 对 config 文件同目录的默认行为), 在沙箱\n  白名单内可写, 已 gitignore(不入库)。首跑冷缓存全库(194 文件)**6.6s** 跑完, 远不到超时;\n  agent 工具 shell 里多轮复跑均正常返回, **未复现 yapf 形态**(无挂死/紧循环/刷临时文件)。\n\n复发: 0(接入期预防性记录, 未实撞)\n\n**Refs:** memory-bank/tasks/26-10-08-1602-deps-sandbox-yapf-hang.md"
+status: open

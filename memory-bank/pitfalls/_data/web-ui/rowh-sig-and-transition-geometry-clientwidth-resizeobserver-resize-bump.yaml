@@ -1,0 +1,27 @@
+id: rowh-sig-and-transition-geometry-clientwidth-resizeobserver-resize-bump
+class: web-ui
+title: 容器离场过渡期(clientWidth 跳变)被 ResizeObserver 当真 resize, 假 bump 与主表共用的引擎态
+triggers:
+  - 抽屉关闭时 `.drawer-leave-active` 把面板转 `position:absolute` 出流
+  - '`.drawer-body` clientWidth 跳变(实测 1894→1918)'
+  - RO 首拍触发 `_winCtnSync` 假 bump `_winResize` → 主表 3000 行全量重渲 5.6s longtask。用户观感「列表能滚但 hover/点击无响应」—— 滚轮走合成器线程
+  - 鼠标事件被主线程长任务饿死
+  - '`elementFromPoint` 前后对照无遮罩残留'
+  - 别误判成 hit-test 劫持。
+tags:
+  - linux
+trigger: 抽屉关闭时 `.drawer-leave-active` 把面板转 `position:absolute` 出流, `.drawer-body` clientWidth 跳变(实测 1894→1918); RO 首拍触发 `_winCtnSync` 假 bump `_winResize` → 主表 3000 行全量重渲 5.6s longtask。用户观感「列表能滚但 hover/点击无响应」—— 滚轮走合成器线程, 鼠标事件被主线程长任务饿死; `elementFromPoint` 前后对照无遮罩残留, 别误判成 hit-test 劫持。
+diagnose: 关抽屉后下一拍 `_winResize` 0→1 且随后秒级 longtask; elementFromPoint 命中正常行节点(无覆盖层) ⇒ 主线程饥饿, 不是残留遮罩。
+fix: 容器几何采集点加状态守卫 —— 过渡期/收场期(`!this.drawer.open` 一类)宽度不可采信, 直接 return; 真重开经重绑路径重 sync 不丢状态。
+guard: '`tests/e2e/window-invalidation.spec.mjs` ②(关抽屉不假 bump: `_winResize` 恒等 + 确定性 refresh 下一拍仍窗口化)。'
+recurrence_log: []
+notes: '[文件头]
+
+  # 行高签名混入视图态因子 + 容器过渡期几何不可采信: 千级下切页/关抽屉秒级卡死
+
+
+  摘要: 行高签名混入视图态因子 + 容器过渡期几何不可采信: 千级下切页/关抽屉秒级卡死
+
+
+  Refs: memory-bank/tasks/26-11-02-0911-webui-large-filelist-perf.md, memory-bank/plans/26-11-02-0351-plan-webui-large-filelist-perf.html'
+status: open

@@ -1,0 +1,25 @@
+id: tests-real-qb-api-traps-renamefolder-renamefile
+class: testing
+title: renameFolder/renameFile 的「账面级假成功」与零日志
+triggers:
+  - 对磁盘文件名与账面名错位的种子(如 `.!qB` 冻结态)调 renameFolder/renameFile —— libtorrent 对源文件 stat 不到(ENOENT)时**照样返回成功**
+  - 只改账面映射不动磁盘(`storage_utils.cpp:343` 注释原文 "just succeed and change the filename")。
+  - 账面级假成功
+tags:
+  - pytest
+trigger: 对磁盘文件名与账面名错位的种子(如 `.!qB` 冻结态)调 renameFolder/renameFile —— libtorrent 对源文件 stat 不到(ENOENT)时**照样返回成功**,只改账面映射不动磁盘(`storage_utils.cpp:343` 注释原文 "just succeed and change the filename")。
+diagnose: HTTP 200 但磁盘 listing 零变化;qB 主日志对 rename 全程零条目(成功也不写)。
+fix: rename 的成败判定**只认磁盘证据**(目标路径出现/消失 + 后缀有无),不认 HTTP 200 与账面;两步改名之间必须等磁盘证据(内存盘 <1ms,机械盘亚秒),不能盲发。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # tests/real 手工压测的 qB WebAPI 陷阱集
+
+
+  摘要: 手工压测/relocate 取证直接打 qB WebAPI 时的十类坑 —— 短 hash 静默 200、renameFolder 账面级假成功(ENOENT 也算成功且零日志)、addTrackers 参数是单数 hash、FakeTracker 的 peer 表是构造时静态注入、lib/bencode.decode 返回 (值, pos) 元组、preferences 无 free_space_on_disk 键、/torrents/main 不存在、content_path 报文件路径非内容根、real.seed 子命令已被 task 内置、.torrent 默认落 .work/seeds/
+
+
+  Refs: memory-bank/issues/26-11-05-0420-bug-relocate-zero-move.html'
+status: open

@@ -1,0 +1,28 @@
+id: sync-pull-baseline-clone
+class: git
+title: 收尾回写落在陈旧基线上 → 合并时 baseline/切片必撞 (多 clone 最热写点)
+triggers:
+  - 多 clone 并行下收到「提交」
+  - 直接按收尾 DoD 回写 (基线切片 / activeContext 切片 / 各 _index) 再提交 —— 开工时同步过
+  - '但会话期间别的 clone 已推进 develop (2026-09-26 用户点名: "baseline 总是撞")。'
+tags:
+  - git
+trigger: '多 clone 并行下收到「提交」, 直接按收尾 DoD 回写 (基线切片 / activeContext 切片 / 各 _index) 再提交 —— 开工时同步过, 但会话期间别的 clone 已推进 develop (2026-09-26 用户点名: "baseline 总是撞")。'
+diagnose: 齐平与否交给脚本判(内部 ls-remote 现查远端真值, 不信 `status -sb` 快照), **不需要手工对比**; 撞车现场是 push 被拒后已分叉, `apply --3way` 在 baseline.md / 切片上报冲突 (两边都在文件尾追加)。
+fix: '收尾回写直接写在本地基线上, 与远端的合流**交脚本**: `commands run ship.commit` **提交先行**(闸门 → 暂存 → 提交 → 内部同步 rebase 树净恒可自动 → 推送) —— 回写件与远端 `_index` 的撞车由生成物自动化解兜底(重跑发生在含两边切片的树上, 结果天然是并集), 手写件冲突改在 rebase 里合流才停下要人; 独立 `my-commit-flow.sync` 只剩会话开工用途。流程单点: `.commands/my-commit-flow/references/pipeline.md`。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Git 同步上游 (fetch / pull / 镜像线)
+
+
+  摘要: 开工同步**无豁免(唯一例外: 派生的只读评审子代理)** —— 问答/只读分析轮次也必须先同步; `status -sb` 的 ahead/behind 是快照; 未提交改动 + 行尾会让快进合并被拒(树脏场景两条出路: stash 配方或提交先行 —— 2026-10-04 起 ship.commit 提交先行, 旧「先提交是死锁」作废); 双 UI 镜像线何时该重放。
+
+
+  注: 本条曾复发 12 次(2026-09-26~10-04), 两次机制修复后收口 —— ①生成物自动化解(2026-10-03, 计划 `26-10-03-1544`, 三步接线进 `run_sync()` 单点); ②ship.commit 提交先行(2026-10-04, 翻转编排消灭「同步发生在树脏时」这个共同温床)。复发流水已裁剪。
+
+
+  Refs: memory-bank/tasks/26-09-22-2216-memory-bank-sync-rule-rework-check-started.md'
+status: open

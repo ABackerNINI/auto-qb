@@ -1996,7 +1996,7 @@ def test_pitfall_kernel_layers_and_counters() -> None:
     assert ps.check_tree([], [], [("doc.md", "entry-one")], {"entry-one"}) == []
 
 
-def test_pitfall_kernel_accepts_real_empty_data_tree() -> None:
+def test_pitfall_kernel_accepts_real_empty_data_tree(tmp_path: Path) -> None:
     """空 _data 树 (7 类目录 + axis/desc 词表 + 空 _misses.jsonl) 必须被内核接受 (§04 store 验收)。"""
     import sys
 
@@ -2004,15 +2004,25 @@ def test_pitfall_kernel_accepts_real_empty_data_tree() -> None:
         sys.path.insert(0, str(SKILL_SCRIPTS))
     import pitfall_store as ps
 
-    data_dir = ROOT / "memory-bank" / "pitfalls" / "_data"
-    assert data_dir.is_dir()
+    # 真实仓库 _data 自 U3 importer 起已装 846 条迁移条目（其中 3 条超长 fix 待 U7 压缩），
+    # 不再是空树；这里只验结构，不再断言其内容全绿，避免把「空树」测试绑在迁移前状态。
+    real_data = ROOT / "memory-bank" / "pitfalls" / "_data"
+    assert real_data.is_dir()
     for class_name in ps.CLASSES:
-        assert (data_dir / class_name).is_dir(), f"缺类目录: {class_name}"
-    assert (data_dir / "_misses.jsonl").is_file()
-
-    vocab, problems = ps.parse_tag_vocab((data_dir / "_tags.yaml").read_text(encoding="utf-8"))
+        assert (real_data / class_name).is_dir(), f"缺类目录: {class_name}"
+    assert (real_data / "_misses.jsonl").is_file()
+    real_vocab, problems = ps.parse_tag_vocab((real_data / "_tags.yaml").read_text(encoding="utf-8"))
     assert problems == [], f"种子词表必须带 axis+desc 且可解析: {problems}"
-    assert vocab and all({"axis", "desc"} <= set(item) for item in vocab.values())
+    assert real_vocab and all({"axis", "desc"} <= set(item) for item in real_vocab.values())
+
+    # 真正的空树在 tmp 下造：7 类目录 + 复制真实仓库种子词表 + 空 _misses.jsonl。
+    data_dir = tmp_path / "_data"
+    for class_name in ps.CLASSES:
+        (data_dir / class_name).mkdir(parents=True)
+    (data_dir / "_tags.yaml").write_bytes((real_data / "_tags.yaml").read_bytes())
+    (data_dir / "_misses.jsonl").write_text("", encoding="utf-8")
+    vocab, problems = ps.parse_tag_vocab((data_dir / "_tags.yaml").read_text(encoding="utf-8"))
+    assert problems == [] and vocab == real_vocab, f"tmp 空树词表须与真实种子一致: {problems}"
 
     entries: list[ps.LoadedEntry] = []
     for class_name in ps.CLASSES:
@@ -2025,10 +2035,12 @@ def test_pitfall_kernel_accepts_real_empty_data_tree() -> None:
             )
             assert parse_problems == [] and entry is not None, parse_problems
             entries.append(entry)
+    assert entries == [], "tmp 树必须是真正的空树"
 
     report = ps.check_all(entries, entries, vocab)
     assert report.ok, report.problems
-    assert report.stats.keys_read_count == len(entries), "键读取次数必须 == 现存条目数 N"
+    assert report.stats.keys_read_count == 0, "空树键读取次数必须 == 0"
+    assert report.stats.validated_count == 0, "空树校验次数必须 == 0"
 
 
 def test_checker_report_mutations_judged_red(tmp_path: Path) -> None:

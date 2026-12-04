@@ -1,0 +1,25 @@
+id: stubs-sim-4528ee0458
+class: testing
+title: 反向对照必做
+triggers:
+  - 加任何守卫 / 判据。
+  - 反向对照必做
+  - 4528ee0458
+tags:
+  - pytest
+trigger: 加任何守卫 / 判据。
+diagnose: "不撤掉守卫跑一次, 可能只是装了个**永远不触发的空壳**\n  (如把 `torrents_removed` 抹回 `[]`, `snapshot_drop` 由 20 掉到 0 才能证明该判据有效)。"
+fix: 撤掉守卫 / 还原旧实现跑一次, 确认它**会报**。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 桩与仿真保真度
+
+
+  摘要: 测试替身"长得像"不等于"够用"; 仿真端最容易变成"自以为在测"的测假陷阱。
+
+
+  Refs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

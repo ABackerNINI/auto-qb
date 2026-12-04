@@ -1,0 +1,22 @@
+id: concurrency-keep-progress
+class: backend
+title: '断点续跑语义: keep_progress 两个分支不可混用'
+triggers:
+  - 改规则续跑 / `resume_index` 相关逻辑。
+  - 断点续跑语义
+  - keep
+tags:
+  - config
+trigger: 改规则续跑 / `resume_index` 相关逻辑。
+diagnose: "`keep_progress=True` **保留 `resume_index`**(续跑后续动作);\n  默认**重置清空**并重走完整决策链。"
+fix: 两者不可混用; 改之前先确认调用方期望哪一支。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 并发与状态机约束
+
+
+  摘要: 七条线程 / 状态机硬约束, 违反即引入难以复现的 bug。'
+status: open

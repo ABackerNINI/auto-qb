@@ -1,0 +1,36 @@
+id: columns-persist-key-px
+class: web-ui
+title: 列宽模型 = 列定义单一来源 + 按列 key 存 + 拖动前先固化全部可见列为 px
+triggers:
+  - 改列设置
+  - 列宽被重置
+  - localStorage
+  - 列隐藏
+  - 列序
+  - 拖列宽
+  - colHidden
+  - colOrder
+  - colWidths
+  - 浏览器重启
+  - 偏好全回默认
+  - 关闭窗口时清除站点数据
+  - SESSION_ONLY
+  - 改列宽逻辑。
+tags:
+  - tbd
+trigger: 改列宽逻辑。
+diagnose: "列定义单一来源是 `GROUP_COLUMNS` / `DETAIL_COLUMNS`;\n  列宽按 **key** 存(**索引在支持隐藏列后会漂移**); drag 起始**不固化全部列** ⇒\n  被拖列会从邻居的 fr 余量里抢空间。"
+fix: 三条一起满足。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 列状态持久化 (列宽 / 显隐 / 列序)
+
+
+  摘要: 列偏好"时不时被重置"的全部已知机制 —— 双轨模型是当前定案(前四轮修复都栽在把意图与派生混在一个字段里); 另有一条**应用之外**的通道: 浏览器站点级"关闭窗口时清除 Cookie 和站点数据"。
+
+
+  Refs: memory-bank/tasks/26-10-09-1212-webui-notice-panel-exit.md'
+status: open

@@ -1,0 +1,31 @@
+id: fs-pathmap-tristate-if-miss-500
+class: backend
+title: 「不可判定」哨兵禁止布尔化 —— 三态消费必须收单点, 两态 if 在 miss 时炸 500 或误判缺失
+triggers:
+  - "包装层的存在性语义可能返回三态(True / False / UNDETERMINED 哨兵) —— 映射 miss\n  时「不知道存不存在」"
+  - 与「确认不存在」严格区分
+  - 所有消费 exists/isdir/isfile 返回值的地方。
+tags:
+  - config
+trigger: "包装层的存在性语义可能返回三态(True / False / UNDETERMINED 哨兵) —— 映射 miss\n  时「不知道存不存在」, 与「确认不存在」严格区分; 所有消费 exists/isdir/isfile 返回值的地方。"
+diagnose: "两态写法有两种炸法: ①`if not fa.exists(p)` —— 哨兵的 `__bool__` 抛 TypeError,\n  在 FastAPI 路由里就是**裸 500**(无任何原因说明); ②消费方把哨兵当 falsy 处理 —— 「不可判定」\n  冒充「不存在」, 缺文件扫描会误暂停真实种子(历史事故)。审查轮实测: fs.py 五处消费点\n  全是两态布尔, Mapped 模式下白名单内未命中映射的路径浏览/新建/打开全炸。"
+fix: "三态消费收**单点 helper**(`_determinable` 模式): `value is UNDETERMINED` 显式分流成\n  带原因的语义化响应(404 + 检查指引), 其余原样透传; 新增端点/调用点必须过单点, **禁止**直接\n  布尔化存在性返回值。取值类语义(miss 抛 FileAccessError)走 `except FileAccessError` 兜底,\n  与真实 I/O 失败同降级但文案必须说「不可判定」而不是「文件坏了」。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 文件访问层 path_map: casefold 变长切片与三态消费
+
+
+  > 变长折叠字符(ß→ss)会让折叠长度 ≠ 原串长度, 按折叠长度硬切**必错位**; ②「不可判定」哨兵
+
+  > (UNDETERMINED)禁止布尔化, 消费点必须收单点分流, 散落的两态 `if` 在 miss 时炸裸 500 或
+
+  > 把不可判定当缺失(误暂停事故面)。
+
+  > 三态, 不可判定, 存在性语义, 裸 500, TypeError, __bool__, 误暂停, 文件访问层
+
+
+  摘要: 文件访问层(2026-09-27 审查轮)踩出的两条 —— ①casefold 折叠空间匹配后回原串切片,'
+status: open

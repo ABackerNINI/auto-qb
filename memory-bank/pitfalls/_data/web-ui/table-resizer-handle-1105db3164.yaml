@@ -1,0 +1,28 @@
+id: table-resizer-handle-1105db3164
+class: web-ui
+title: 把手可见线压在列边界上 ⇒ 盖住右对齐列的表头文字
+triggers:
+  - 收到「把手离文字太近 / 盖住文字」
+  - 或改 `.h-cell` 的 `padding-right` / 把手 `right` / `--tbl-gap`。
+  - 把手可见线压在列边界上
+tags:
+  - tbd
+trigger: 收到「把手离文字太近 / 盖住文字」; 或改 `.h-cell` 的 `padding-right` / 把手 `right` / `--tbl-gap`。
+diagnose: '量把手可见线左缘与表头**内容右缘**(`.h-label` / `.arrow` 的 `getBoundingClientRect().right`)之差。2026-10-06 起 `.h-cell` 去掉了 `padding-right`(彻底方案, 见 [header-cell-gutter.md](header-cell-gutter.md)), 右对齐列文字紧贴格子右缘, 而线若落列边界(R)上 ⇒ 差为 **−1px**(实测 11 个右对齐数字列全部重叠: 大小/上传/已上传/已下载…)。'
+fix: "**热区仍跨边界(抓握手感不变), 只把可见线移进 grid 列间间隙(gap)中央** —— `right: calc(-1 * var(--tbl-gap, 10px) / 2 - 3px)` + `::after { left: 6px }` ⇒ 线恒落 gap 正中, 距两侧文字各 4px。\n  ⚠ **必须用 `calc` 自适应 `--tbl-gap`, 别写死 `-8px`**: 抽屉 dt11 内容表把 `--tbl-gap` 覆盖成 8px, 写死会在那里偏心。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 列宽拖拽把手的可见线: 非整数缩放下的逐列粗细差 + 压住右对齐列文字 + 首列 hover 被盖
+
+
+  摘要: 报「各表 / 各列的列宽拖拽把手粗细不一致」(如种子页『分类』明显更细)时, 根因**不在某一列的代码** —— 三皮肤(prism/atlas/console)的 `.h-cell .resizer` 规则逐字一致, 粗细差来自**非整数缩放下的亚像素相位**: 可见线只有 2px, 而列宽由默认模板 `minmax(Npx, X.Xfr)` 分配 ⇒ 小数列宽让每列边界落在不同的子像素相位; 125% 缩放下 2px 线逐列渲染出的实芯宽度不同(实测同表内 ≈1.5 vs ≈2.3 设备像素), 哪几列细由累计列偏移(拖过的列宽 / 隐藏过的列)在**运行时**决定。实测 2px 基线 / 4px+opacity.55 / 3px 实色 / 铺满 10px 命中区 四种「细线当主视觉」方案**全都躲不开** ⇒ 根治 = 不让细线承担主视觉, 改用成熟产品(Excel / Notion / AG Grid)口径的**整列 hover 底色**。同族另两坑: 把手可见线压在列边界上会盖住右对齐列表头文字(2026-10-06 去掉 `padding-right` 后文字贴右缘, 11 个数字列实测重叠 −1px); 首列 `.h-cell:first-child` 的不透明吸左背景(特异性 0,3,1)压过 `.h-cell:hover`(0,2,1)使其永不亮。
+
+
+  复发: 0
+
+
+  Refs: memory-bank/tasks/26-10-16-0335-webui-table-resizer-handle.md'
+status: open

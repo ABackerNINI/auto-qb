@@ -1,0 +1,22 @@
+id: perf-cadence-0375f45328
+class: web-ui
+title: 改主循环会静默废掉既有的节流守卫
+triggers:
+  - 改主循环 / 分层节拍。
+  - 改主循环会静默废掉既有的节流守卫
+  - 0375f45328
+tags:
+  - tbd
+trigger: 改主循环 / 分层节拍。
+diagnose: 靠"每轮一次 sync"假设的用例会在分层后**挂死而不是失败**。
+fix: 改写这类用例时判据要用**真实经过时间**, 不能用 mocked sleep。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 性能与刷新节奏
+
+
+  摘要: 主循环节拍、缓存边界、埋点与相对时间 —— 改热路径 / 改节拍 / 加埋点前必读。'
+status: open

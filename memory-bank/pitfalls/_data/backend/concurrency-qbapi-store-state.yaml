@@ -1,0 +1,22 @@
+id: concurrency-qbapi-store-state
+class: backend
+title: 'QbApi 写方法必须同步 store（state 是例外: 不回写, 等同步）'
+triggers:
+  - 加 / 改 QbApi 的写方法。
+  - QbApi
+  - 写方法必须同步
+tags:
+  - config
+trigger: 加 / 改 QbApi 的写方法。
+diagnose: "不同步 store ⇒ **同 tick 读到旧值**。但 `state` 是**唯一例外** —— 它只由 qB 同步\n  权威驱动, 不由写方法合成回写(A 系 26-10-13-0540 S1 起: `_sync_paused_state` 与\n  `update_torrent_fields(state=)` 均已删除; 快照语义 = 严格等于最近一次同步的应用结果)。\n  理由: 原合成值只写 `pausedUP/pausedDL/stalledUP/stalledDL` 四值 —— 压平值域、可能在异步\n  窗口写错完成位, 且**吞掉「自家停种」这条信号**; 源无关语义要求自家停/起与外部变更一样被\n  转移检测与状态事件看见(26-10-12-2229 裁定)。"
+fix: "写方法里调 `update_torrent_fields`(tags/category/save_path/限速等**非 state** 字段)\n  或 `invalidate_*`。state 的「同 tick 新鲜」是**刻意放弃**的: 同 tick 二次停/起可能重发一次\n  请求(qB 幂等, 无害); 要补回见计划 26-10-13-0540 §4.4 的 `pending_writes` 意图标记。\n  校验类决策若可能与自写撞窗, 走同计划 §4.3 的局部 deferral(见下条)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 并发与状态机约束
+
+
+  摘要: 七条线程 / 状态机硬约束, 违反即引入难以复现的 bug。'
+status: open

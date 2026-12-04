@@ -1,0 +1,22 @@
+id: editing-traps-shell-git-rebase-continue-commit-amend-merge-git
+class: git
+title: 工具 shell 里 git rebase --continue / commit --amend / merge 一律带 GIT_EDITOR=true
+triggers:
+  - 跑上面这几条命令。
+  - 工具
+  - shell
+tags:
+  - linux
+trigger: 跑上面这几条命令。
+diagnose: 本机 `core.editor` 是 `code --wait`, 无可交互窗口 ⇒ **永久等待**(实测挂 6 分钟)。
+fix: "命令前加 `GIT_EDITOR=true`(必要时再加 `GIT_SEQUENCE_EDITOR=:`); 这是编辑器挂死问题,\n  与已解除的 rebase/merge/stash 毁库禁令无关 —— 禁令解除后这些命令可跑, 但本条仍适用。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 编辑与工具陷阱 (git / 文本)
+
+
+  摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。'
+status: open

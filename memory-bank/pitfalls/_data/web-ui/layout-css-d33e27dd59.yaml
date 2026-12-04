@@ -1,0 +1,25 @@
+id: layout-css-d33e27dd59
+class: web-ui
+title: 状态徽章「两态底色相近」= 同亮度令牌 + 同透明度, 换色相救不了
+triggers:
+  - 状态徽章
+  - 两态底色相近
+  - 同亮度令牌
+tags:
+  - tbd
+trigger: "加 / 调状态色, 或收到\"两个状态的底色分不出来\"的反馈 (2026-10-05 kb.nav 用户报\n  「open/done 状态底色相近, 需要优化」)。"
+diagnose: "**先量, 别按色相推断**。截徽章元素图, 采内侧填充像素: kb.nav 的 Open / Done 实测\n  `#16272b` / `#1b2624` —— 差 (R+5, G−1, B−7), 肉眼不可分。根因不是色相写错, 而是 cyan `#56c8d7`\n  与 green `#7fc79a` 的**相对亮度几乎相同**(≈177 / ≈180): 低透明度叠在暗底上时色相差异被压没,\n  只剩亮度差 —— 而亮度差本来就是 0。这也解释为什么\"明明换了青/绿两个很不一样的色却还是分不出\"。"
+fix: '详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
+
+
+  - 顶栏 / 表头 / 状态栏底色与相邻面「同色」= 复用同一枚令牌, 换色相救不了: 详见 [attachments/layout-css-details.md](attachments/layout-css-details.md)'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 样式 / 布局 / 表格
+
+
+  摘要: 行宽口径、表头吸顶、两表逐栏对齐、sticky 层叠、flex 挤压、flex 子项错行、特异性之争、状态色分不出 —— 前端版式类的固定判据。'
+status: open

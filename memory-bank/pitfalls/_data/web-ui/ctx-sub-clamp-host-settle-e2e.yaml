@@ -1,0 +1,30 @@
+id: ctx-sub-clamp-host-settle-e2e
+class: web-ui
+title: 浮层位置类 e2e 断言在开层后立即读盒, 读到的是复核链收敛前的快照 —— 红验假绿
+triggers:
+  - 给带二次收口的浮层写位置断言
+  - '`hover()`/开层后直接 `boundingBox()` —— 宿主 settle 在之后 1~2 帧才搬移'
+  - 读到的是搬移前快照
+  - '缺陷被读时机藏住(本坑红验首轮: 旧代码 12/12 全绿'
+  - 换 300ms 后读的探针 5/5 红)。
+tags:
+  - tbd
+trigger: '给带二次收口的浮层写位置断言, `hover()`/开层后直接 `boundingBox()` —— 宿主 settle 在之后 1~2 帧才搬移, 读到的是搬移前快照, 缺陷被读时机藏住(本坑红验首轮: 旧代码 12/12 全绿, 换 300ms 后读的探针 5/5 红)。'
+diagnose: 同一断言「探针带等待 = 红、测试立即读 = 绿」即读时机假象; 或同一场景多次 repeat 偶发红/绿。
+fix: '断言前等复核链收敛 —— 用语义信号不用裸 sleep: `expect.poll` 读 `vm.subTop` 跨两帧 rAF 不再变化(收敛), 再读盒断言四边。旧实现 `subTop` 恒不变, 该等待对它即时通过, 判别力全在四边断言上(等待不放过旧代码)。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 嵌套浮层单次钳位会被宿主二次收口搬移失效——子面板钳位必须带同款有界复核, e2e 读盒须等收敛
+
+
+  摘要: 嵌套浮层单次钳位会被宿主二次收口搬移失效——子面板钳位必须带同款有界复核, e2e 读盒须等收敛
+
+
+  复发: 0
+
+
+  Refs: memory-bank/issues/26-11-13-0443-bug-webui-ctx-sub-overflow.html, memory-bank/tasks/26-11-12-0523-webui-kbd-hints.md'
+status: open

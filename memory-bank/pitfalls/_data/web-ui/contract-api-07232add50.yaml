@@ -1,0 +1,22 @@
+id: contract-api-07232add50
+class: web-ui
+title: '"真值到达" ≠ "值覆盖结束"'
+triggers:
+  - 用户报「整组暂停后颜色 灰→绿→灰」(2026-09-21)。
+  - '"真值到达"'
+  - '"值覆盖结束"'
+tags:
+  - tbd
+trigger: 用户报「整组暂停后颜色 灰→绿→灰」(2026-09-21)。
+diagnose: "真值走 `torrents/info` **直查**, 比我们自己的 `/sync/maindata` **快照**新 ≤ `sync_interval`(1.5s);\n  真值事件一到就把 `pendingOps[h]` 删掉 = 把\"值覆盖\"的寿命交给了一个**比快照快**的数据源 ⇒\n  这 1.5s 内**任何一次视图发布**(任何种子任何字段变化都会让 rid 前进、整表重发)都会带着**命令前**的 `kind`\n  覆盖行对象 ⇒ 行被打回命令前的颜色(暂停组闪回做种绿), 快照追上再变灰。"
+fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 前后端数据契约
+
+
+  摘要: 前端不只是后端的镜像 —— 判"字段不一致"前必须沿派生链追到消费点; 跨视图裁剪与真值时序是两条反复出事的线。'
+status: open

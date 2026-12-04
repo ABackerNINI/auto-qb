@@ -1,0 +1,22 @@
+id: vue-reactivity-svg
+class: web-ui
+title: SVG 属性大小写敏感
+triggers:
+  - 静态写 `viewBox` / `pathLength`。
+  - SVG
+  - 属性大小写敏感
+tags:
+  - tbd
+trigger: 静态写 `viewBox` / `pathLength`。
+diagnose: 会被模板编译器小写成 `viewbox` ⇒ 浏览器忽略、**内容溢出容器**。
+fix: '必须 `v-bind="{ viewBox: ... }"` / `v-bind="{ pathLength: 1000 }"`。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Vue 语义与 SVG
+
+
+  摘要: Vue Options API 的四类静默白屏(computed 当函数 / 带参 computed / 三者同名 / methods 里裸调用跨模块 methods)与 SVG 属性大小写 —— 都**没有运行时提示**。'
+status: open

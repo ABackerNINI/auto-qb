@@ -1,0 +1,25 @@
+id: qb-api-torrents-add-ok
+class: backend
+title: torrents/add 的响应形态跨版本变了 —— 不能只认 "Ok."
+triggers:
+  - 判添加结果 / 写添加回执。
+  - add
+  - 的响应形态跨版本变了
+tags:
+  - config
+trigger: 判添加结果 / 写添加回执。
+diagnose: "Web API **2.14.0**(qB 5.2)起 `/api/v2/torrents/add` 由纯文本 `Ok.` / `Fails.` 改成 JSON\n  `{success_count, failure_count, pending_count, added_torrent_ids}`(qbittorrent-api 包成\n  `TorrentsAddedMetadata`, **dict 子类**) ⇒ `str(result)` 是\n  `\"TorrentsAddedMetadata({'success_count': 1, ...})\"`, 老写法 `\"Ok.\" in str(result)` **恒为假**:\n  种子加成功了, WEB UI 照样弹\"添加种子失败\"(2026-09-24 实测 qB 5.2.3)。\n  `pending_count > 0`(magnet 元数据未就绪 / 走 search 插件下载)是**已受理**而非失败;\n  全部失败走 HTTP 409(`Conflict409Error`, 库直接抛, 不经返回值)。"
+fix: 判定走 `webui/commands_common.py::_add_outcome` 的三值受理态, 跨调用聚合与前端关窗/留窗口径见 [attachments/qb-api-long-evidence.md](attachments/qb-api-long-evidence.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # qB API 与数据层
+
+
+  摘要: qB 版本差异、`sync/maindata` 增量语义、`torrents/add` 的响应形态与选项缺省语义、`TorrentRecord` 的唯一所有权 —— 改数据层前必读。
+
+
+  Refs: memory-bank/tasks/26-10-09-1332-webui-qb-command-reject.md,memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md'
+status: open

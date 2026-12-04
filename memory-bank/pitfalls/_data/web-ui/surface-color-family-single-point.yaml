@@ -1,0 +1,46 @@
+id: surface-color-family-single-point
+class: web-ui
+title: 表面底色族单点(表头异色带 / 吸顶落影泄漏)
+triggers:
+  - 表头异色
+  - 异色背景
+  - 色带
+  - 表头下方颜色不一样
+  - 背景不一致
+  - 主题下表头发白
+  - 抽屉表格底色
+  - --bg-card
+  - --bg-row
+  - box-shadow 落影
+  - 吸顶列头阴影
+  - 三皮肤观感分叉
+tags:
+  - tbd
+trigger: 表面底色族单点(表头异色带 / 吸顶落影泄漏)
+diagnose: 表面底色族单点(表头异色带 / 吸顶落影泄漏)
+fix: '见原文「表面底色族单点(表头异色带 / 吸顶落影泄漏)」节: 该档未写独立处置字段，待 migrate 步拆解。'
+guard: '`tests/e2e/dt-table-face-bg.spec.mjs`(四面×双皮肤: 表头背景==页面底 + 行板==表头 + 表头零落影)+ `test_drawer_tpl_table_face_bg_single_point`(--bg-card 禁回潮 / 令牌在位 / 挂载恰一次)。'
+recurrence_log: []
+notes: '[文件头]
+
+  # 表面底色族单点(表头异色带 / 吸顶落影泄漏)
+
+
+  摘要: 同一个视觉区域(面板 / 表区)的各层表面(列头底、行板底、悬停、落影)若被多处各写一遍——表头 `--bg-card`、行板 skin 卡底 `--bg-row`、行板透明露面板、页面级吸顶列头的 `--shadow-1` 落影——就会在主题切换时露出肉眼可见的色带 / 横条, 工具与截图都不易定位, 只有像素采样能实锤。修法是把该区域的表面色收口成**一个令牌族单点**(shared/dt_table.css: 表头 `--tbl-head-bg`、行板 `--tbl-face-bg` 默认 `var(--bg)`, 落影 `box-shadow:none`), 变体只声明密度/几何令牌; 页面级组件的观感语义(吸顶列头=「第二根导航」)被嵌入面复用时, 页面观感(box-shadow/sticky top)必须显式剥离。
+
+
+  眼见为实要落到像素: 截图目测 + computed style 各说各话, 最终仲裁是 `page.screenshot` → 画布 `getImageData` 逐点采样(getComputedStyle 只能告诉你声明值, 不能告诉你哪两层叠在一起)。
+
+
+  主题令牌是唯一出口: 任何"写死一个接近色"的修法都在赌主题不换; 正确动作永远是「这个区域的表面族归谁管」——归到一个文件、一组令牌, 各层只引用。
+
+  - 红绿双验必须**红在目标断言**(本例: 首跑 8/8 红, 全中「表头背景 == 页面底」)——红验设计见 pitfalls/testing/red-verify-must-hit-behavior.md。
+
+
+  # 表面底色族单点(表头异色带 / 吸顶落影泄漏)
+
+
+  > 摘要: 同一个视觉区域(面板 / 表区)的各层表面(列头底、行板底、悬停、落影)若被多处各写一遍——表头 `--bg-card`、行板 skin 卡底 `--bg-row`、行板透明露面板、页面级吸顶列头的 `--shadow-1` 落影——就会在主题切换时露出肉眼可见的色带 / 横条, 工具与截图都不易定位, 只有像素采样能实锤。修法是把该区域的表面色收口成**一个令牌族单点**(shared/dt_table.css: 表头 `--tbl-head-bg`、行板 `--tbl-face-bg` 默认 `var(--bg)`, 落影 `box-shadow:none`), 变体只声明密度/几何令牌; 页面级组件的观感语义(吸顶列头=「第二根导航」)被嵌入面复用时, 页面观感(box-shadow/sticky top)必须显式剥离。
+
+  > 触发: 表头异色, 异色背景, 色带, 横条, 表头下方颜色不一样, 背景不一致, 主题下表头发白, 抽屉表格底色, --bg-card, --bg-row, box-shadow 落影, 吸顶列头阴影, 三皮肤观感分叉'
+status: open

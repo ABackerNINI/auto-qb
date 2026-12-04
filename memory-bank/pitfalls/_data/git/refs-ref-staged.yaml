@@ -1,0 +1,22 @@
+id: refs-ref-staged
+class: git
+title: '「分支 ref 被回退」的判别法: 提交后突然冒出成百上千 staged'
+triggers:
+  - 提交后 `git status` 里忽然出现大量 staged 文件。
+  - 分支
+  - 被回退
+tags:
+  - git
+trigger: 提交后 `git status` 里忽然出现大量 staged 文件。
+diagnose: "**先别急着 stage/commit** —— 用 `git write-tree` 对比 `git rev-parse <刚才的提交>^{tree}`:\n  一致说明工作区 / 索引完好, 只是**分支指针被回退了**, **改动一个字都没丢**。"
+fix: "`git format-patch -1 <sha> --stdout > 备份.patch` + `git update-ref refs/heads/tmp-xxx <sha>`\n  建锚点防 GC, 再 `git reset --soft <sha>`。\n  ❌ **不要**用 `git add -A` 去\"解决\"那批 staged(那会把回退的差异当成正常改动提交)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Git ref 核对
+
+
+  摘要: ref 核对已内联进 `ship.commit`(静默通过; 只看 commit 输出会被骗, 由脚本兜住; packed-refs 陈旧形态 v5 起自动修复+放行, v7 起自愈静默 —— 失败说明仅 COMMAND_FLOW_DEBUG=1 可见); 本 shell 里 `refs/remotes/*` 的写入会被静默丢弃 —— sync/push 脚本判据因此只认 ls-remote 现查真值。'
+status: open

@@ -1,0 +1,41 @@
+id: dev-run-dry-run-daemon-orphan
+class: ops
+title: 'dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘'
+triggers:
+  - dry-run
+  - 干跑探针
+  - 探针残留
+  - 孤儿进程
+  - 杀包装不死子
+  - state 锁
+  - 周期落盘
+  - clone-kill
+  - 停后台任务
+  - 会话收尾
+  - 探针为什么还活着
+tags:
+  - windows
+trigger: 'dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘'
+diagnose: 'dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘'
+fix: '见原文「dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘」节: 该档未写独立处置字段，待 migrate 步拆解。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘
+
+
+  摘要: `commands run dev.run -- config.yml --dry-run` 不是「跑完即退」-- cli.py 把 --dry-run 原样传给守护循环主入口(`manager.run(dry_run=True)`, dry 只压动作, 循环永续); 后台任务被停/会话收尾只杀 bash/uv 包装链, venv python 子进程孤儿化继续持 state 锁、按 state_save_interval 周期落盘。清孤儿走 `commands run dev.clone-kill -- --match dev_run --yes`(clone 域归属定点); taskkill 一律禁(AGENTS 红线), port-kill 管不到非监听残留。
+
+
+  复发: 0 (复踩时在此行追加「+N (日期): 为什么没命中」, 无复发可删本行)
+
+
+  # dev.run --dry-run 是守护循环: 停后台任务只杀 wrapper, python 孤儿继续持锁落盘
+
+
+  > 摘要: `commands run dev.run -- config.yml --dry-run` 不是「跑完即退」-- cli.py 把 --dry-run 原样传给守护循环主入口(`manager.run(dry_run=True)`, dry 只压动作, 循环永续); 后台任务被停/会话收尾只杀 bash/uv 包装链, venv python 子进程孤儿化继续持 state 锁、按 state_save_interval 周期落盘。清孤儿走 `commands run dev.clone-kill -- --match dev_run --yes`(clone 域归属定点); taskkill 一律禁(AGENTS 红线), port-kill 管不到非监听残留。
+
+  > 触发: dev.run, dry-run, 干跑探针, 探针残留, 孤儿进程, 杀包装不死子, state 锁, 周期落盘, clone-kill, 停后台任务, TaskStop, 会话收尾, 探针为什么还活着'
+status: open

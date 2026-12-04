@@ -1,0 +1,25 @@
+id: assertions-a-b-computed
+class: testing
+title: A/B 基线自比与 computed 依赖链
+triggers:
+  - 基线自比与
+  - computed
+  - 依赖链
+tags:
+  - pytest
+trigger: 写 A/B 对比断言; 或怀疑"机制没工作"却只读了调用点。
+diagnose: ①A/B 函数收尾会把开关还原 ⇒ 基线读到的是改动后; ②"机制没工作"与"没绑 class"在源码里长得一样。
+fix: 详见 [attachments/assertions-ab-and-computed.md](attachments/assertions-ab-and-computed.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

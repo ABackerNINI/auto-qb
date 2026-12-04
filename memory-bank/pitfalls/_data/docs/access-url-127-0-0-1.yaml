@@ -1,0 +1,22 @@
+id: access-url-127-0-0-1
+class: docs
+title: 另有两类 127.0.0.1 不许跟着改
+triggers:
+  - 上面那条"统一改掉"的冲动落在别处时。
+  - 另有两类
+  - 不许跟着改
+tags:
+  - config
+trigger: 上面那条"统一改掉"的冲动落在别处时。
+diagnose: "①**HR 取数端点**(`hr/server.py` 启动日志 / `hr/report.py` 端点行 / `hr_status.js`\n  「监听 127.0.0.1:端口」/ 扩展 `options.html`·`normalize.js`·`README.md`): 消费方是**扩展的 fetch**,\n  不经过浏览器页面, 没有 localStorage 这层问题; 而后端只 bind `127.0.0.1`, `localhost` 可能解析到 `::1`\n  ⇒ **扩展连不上**(`normalize.js` 也只是把用户填的 `localhost` 折回 `127.0.0.1`)。\n  ②**连接类地址**(`config.qbittorrent.host` 默认 / 托盘「打开 qBittorrent WebUI」): 同理,\n  qB 通常只听 IPv4, 填 `localhost` 可能解析到 `::1` 而连不上。"
+fix: 只改"用户在浏览器里打开本程序界面"这一条路径, 上面两类原地保留。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 给用户的访问地址只能写 localhost
+
+
+  摘要: 启动日志 / README / dev 脚本里指向本程序 WEB UI 的地址**只能**写 `localhost`, 不能写 `127.0.0.1`(2026-09-25 落地, 起因: 两者在浏览器眼里是两个 origin, 且 `127.0.0.1` 那份 localStorage 更容易被浏览器清掉); 而**绑定地址** `config.web.host` 恰恰相反 —— 必须留 `127.0.0.1`, 两件事混在一个变量里写就是本坑的复发形态。'
+status: open

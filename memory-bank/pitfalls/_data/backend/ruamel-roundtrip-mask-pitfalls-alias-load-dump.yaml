@@ -1,0 +1,25 @@
+id: ruamel-roundtrip-mask-pitfalls-alias-load-dump
+class: backend
+title: alias(锚点/共享引用)在遍历改值时才是爆炸面 —— load/dump 线性路径反而安全
+triggers:
+  - 手造 YAML 用锚点(`&a`/`*a`)让多个键共享同一节点
+  - 再对文档树做递归遍历改值(掩码/哨兵扫描/回填) —— 共享引用会让同一节点被多次改写/重复计数
+  - '`seen` 集合防不住环结构'
+  - 递归可能不终止或结果依赖遍历序。
+tags:
+  - config
+trigger: 手造 YAML 用锚点(`&a`/`*a`)让多个键共享同一节点, 再对文档树做递归遍历改值(掩码/哨兵扫描/回填) —— 共享引用会让同一节点被多次改写/重复计数, `seen` 集合防不住环结构, 递归可能不终止或结果依赖遍历序。
+diagnose: bundle 的 config_yaml 段含 `&`/`*` 锚点语法; 或遍历改值后同一物理节点出现互相矛盾的改写结果。
+fix: 入口拒收 —— 解析后形状闸检测 alias 共享引用即 422 拒(backup.py `_scan_yaml_doc_shape`, 堵在遍历之前); 自己写遍历器时, 只在「load/dump 线性路径」(解析→掩码→dump)上操作, 任何递归改值前先过形状闸。
+guard: S2 形状闸测试(手造锚点 bundle 拒收用例)。
+recurrence_log: []
+notes: '[文件头]
+
+  # ruamel round-trip 掩码/回填三坑: 异常文本泄敏 / 引号形态继承 / alias 爆炸面
+
+
+  摘要: ruamel round-trip 掩码/回填三坑: 异常文本泄敏 / 引号形态继承 / alias 爆炸面
+
+
+  复发: 0 (复踩时在此行追加「+N (日期): 为什么没命中」, 无复发可删本行)'
+status: open

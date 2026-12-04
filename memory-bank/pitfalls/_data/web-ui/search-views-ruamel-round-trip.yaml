@@ -1,0 +1,22 @@
+id: search-views-ruamel-round-trip
+class: web-ui
+title: 'ruamel round-trip 写盘: 值未变必须跳过赋值'
+triggers:
+  - 改配置写回。
+  - ruamel
+  - round
+tags:
+  - config
+trigger: 改配置写回。
+diagnose: "不跳过会把原本无引号的 `port: 16585` 写成 `'16585'`。\n  比较必须按 **BaseLoader 语义** —— round-trip loader 把 `true` 读成 bool, `str()` 得 `\"True\"` ≠ 树里的 `\"true\"`\n  ⇒ **误判重写**。"
+fix: "值未变跳过赋值; 比较走 BaseLoader 语义。\n  列表整体替换、项级注释不保留是**已记录的取舍**。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 搜索 / 视图脏标记 / 设置页配置
+
+
+  摘要: 搜索不是虚拟分组、负词种子级排除、脏标记是共享状态、鉴权不能靠"凭证串非空"、配置写盘按 BaseLoader 语义。'
+status: open

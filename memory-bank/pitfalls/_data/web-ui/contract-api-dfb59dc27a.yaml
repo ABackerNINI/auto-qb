@@ -1,0 +1,34 @@
+id: contract-api-dfb59dc27a
+class: web-ui
+title: 不能只看后端载荷, 前端还有一层派生
+triggers:
+  - 字段不一致
+  - 前后端契约
+  - 视图回传
+  - rid
+  - 真值
+  - 乐观 UI
+  - 状态色
+  - 占位符
+  - HR 标签
+  - 空值转有值
+  - 上游修复后的展示回归
+  - 判"前后端字段不一致"(想下"必失效 / 必崩"这类强断言)。
+tags:
+  - tbd
+trigger: 判"前后端字段不一致"(想下"必失效 / 必崩"这类强断言)。
+diagnose: "**必须沿前端 computed 派生链追到实际消费点**(如 `save_path` 由 `decoratedGroups` 派生),\n  只看后端对象与某一行的 `g.xxx` 会**误报**。反向也成立: 后端补字段前先确认前端是不是**已经算了**。"
+fix: '详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+
+
+  > 已外迁: 追剧视图 members 双形态 / 视图分片赋值保留原引用 / VIEW_ARRAYS 覆盖全数据源 / 派生聚合按 viewMode 自取数 / 跨视图常驻消费者(状态栏·成员索引·筛选器·最近使用排序)—— 详细步骤与实测证据见 [attachments/contract-api-guarded-view-consumers.md](attachments/contract-api-guarded-view-consumers.md)(26-12-03 P1 守阵外迁)'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 前后端数据契约
+
+
+  摘要: 前端不只是后端的镜像 —— 判"字段不一致"前必须沿派生链追到消费点; 跨视图裁剪与真值时序是两条反复出事的线。'
+status: open

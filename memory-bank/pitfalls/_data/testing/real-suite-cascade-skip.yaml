@@ -1,0 +1,34 @@
+id: real-suite-cascade-skip
+class: testing
+title: 'real.suite 级联 skip: 一条失败拖垮整模块'
+triggers:
+  - 真机 suite
+  - 级联 skip
+  - 整模块 skip
+  - check_online
+  - qb_up
+  - libtorrent 滞后窗
+  - 环境级假红
+  - RM04 级联
+  - suite skip 成块
+tags:
+  - pytest
+trigger: 'real.suite 级联 skip: 一条失败拖垮整模块'
+diagnose: 'real.suite 级联 skip: 一条失败拖垮整模块'
+fix: '见原文「real.suite 级联 skip: 一条失败拖垮整模块」节: 该档未写独立处置字段，待 migrate 步拆解。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # real.suite 级联 skip: 一条失败拖垮整模块
+
+
+  **Added:** 2026-11-17 08:44 (片A 实测发现, 切片 26-11-17-0756-real-rm04-sliceA)
+
+
+  摘要: 真机 suite 一条用例失败后的收尾恢复只等 WEB 可达, libtorrent connect 滞后窗内**按字母序下一个模块**的模块闸 `check_online` 单发探测撞窗 → 整模块成块 SKIP —— **跨文件级联**的环境级假红形态; skip 必须单跑核真实三态, 不能当 BLOCKED 记账。
+
+
+  Refs: memory-bank/testing/real-machine.md §2.4, memory-bank/testing/real-baselines/26-11-17-0756-real-rm04-sliceA.md'
+status: open

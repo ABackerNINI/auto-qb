@@ -1,0 +1,22 @@
+id: platform-fs-open-filenotfounderror-windows
+class: backend
+title: open() 的 FileNotFoundError 在 Windows 上区分不了「文件缺失」与「路径组件不是目录」
+triggers:
+  - open
+  - FileNotFoundError
+  - 上区分不了
+tags:
+  - windows
+trigger: "读侧降级按「异常类型分流失败形态」时 —— 例: 读发现指针文件, 想把\n  `FileNotFoundError` = 静默(没有对象可操作)、其它 `OSError` = WARNING(2026-10-31 实测,\n  issue 26-10-31-0537 的 patch 失败用例首跑红)。"
+diagnose: "POSIX 上 `open(\"普通文件/子路径\")` 抛 `NotADirectoryError`(ENOTDIR);\n  Windows 的 `CreateFile` 对同形路径返回 `ERROR_PATH_NOT_FOUND` → Python 映射成\n  **`FileNotFoundError`** —— 于是「目标文件不存在」与「父路径是普通文件」在 Windows\n  **同型不可辨**。对照: `os.makedirs` 不吃这套映射, 父路径是文件抛 `FileExistsError`\n  (WinError 183), 别拿一个 API 的实测外推另一个。"
+fix: 降级语义与可区分形态用例见 [attachments/platform-fs-long-evidence.md](attachments/platform-fs-long-evidence.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 平台与文件系统
+
+
+  摘要: Windows / Linux 差异、长路径、稀疏文件、删除拦截层、事件循环断连噪音、批处理与 PATH 条目的写法坑 —— 与宿主环境强相关的一类坑。'
+status: open

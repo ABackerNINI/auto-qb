@@ -1,0 +1,30 @@
+id: stamp-unify-display-layer-truncation
+class: kb
+title: 时间戳统一到分时, 展示层的截戳函数也要改 —— 数据源合规不等于显示合规
+triggers:
+  - 时间戳统一到分
+  - 精度改造
+  - HHMM
+  - 展示截戳
+  - 截到日期
+  - kb.nav 仍显示日期
+  - 迁移后仍只显示到日期
+  - 渲染层精度回退
+tags:
+  - tbd
+trigger: 时间戳统一到分时, 展示层的截戳函数也要改 —— 数据源合规不等于显示合规
+diagnose: 时间戳统一到分时, 展示层的截戳函数也要改 —— 数据源合规不等于显示合规
+fix: '见原文「时间戳统一到分时, 展示层的截戳函数也要改 —— 数据源合规不等于显示合规」节: 该档未写独立处置字段，待 migrate 步拆解。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 时间戳统一到分时, 展示层的截戳函数也要改 —— 数据源合规不等于显示合规
+
+
+  摘要: 统一制品时间戳精度时, 只改生成侧/守卫侧的正则与元数据还不够 —— 数据读取层若另有"展示截到日期"的派生函数, 会把已合规的 HHMM 在渲染前截回 date-only, 机检全绿而用户看到旧精度。
+
+
+  Refs: memory-bank/tasks/26-12-03-0451-memory-bank-timestamp-minute-unify.yaml'
+status: open

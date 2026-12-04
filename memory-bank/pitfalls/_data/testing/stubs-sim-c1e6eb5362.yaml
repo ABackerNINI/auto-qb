@@ -1,0 +1,17 @@
+id: stubs-sim-c1e6eb5362
+class: testing
+title: 桩对象与真对象"长得像"不等于"够用"
+triggers:
+  - 依赖替身覆盖某条链路。
+  - 桩对象与真对象"长得像"不等于"够用"
+  - sim
+tags:
+  - pytest
+trigger: 依赖替身覆盖某条链路。
+diagnose: "`FakeTorrent` 缺 `to_dict()` ⇒ 详情端点**恒 500**, 于是\n  **依赖详情的整条链路(详情抽屉 / 限速 / 分享率 / 移动 / 重命名 / 复制磁力)从未被冒烟覆盖**,\n  且前端 catch 后**只弹 toast**, 断言看不到。"
+fix: 加一条"**无 console.error**"断言, 并至少 GET 一次该链路。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 桩与仿真保真度\n\n摘要: 测试替身\"长得像\"不等于\"够用\"; 仿真端最容易变成\"自以为在测\"的测假陷阱。\n\n复发: 1 —— 2026-10-10 `scripts/ui_harness.py` 合成 `sync/torrentPeers` 的对端用 `dlspeed`/\n  `upspeed`, 而真 qB 是 `dl_speed`/`up_speed` ⇒ 冒烟「看得见速度」而真机用户页上下行恒 0, 一路逃过\n  全部 e2e(机理见 [../backend/qb-api.md](../backend/qb-api.md))。**为什么没命中**: 桩只对了\"形状\"\n  (peers 用 dict 而非数组)—— 字段**名**没人核对; 且 e2e 只断\"行存在\"不断\"值非零\", 速度列全 \"—\" 也不红。\n\nRefs: memory-bank/tasks/26-10-10-1909-webui-peers-speed-field.md"
+status: open

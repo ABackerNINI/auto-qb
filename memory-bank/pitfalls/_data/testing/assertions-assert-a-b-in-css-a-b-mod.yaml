@@ -1,0 +1,25 @@
+id: assertions-assert-a-b-in-css-a-b-mod
+class: testing
+title: '守阵的「量程」: assert ".a .b" in css 会被 .a .b.mod 子串命中, 且聚合不等于生效面 (2026-10-21)'
+triggers:
+  - 守阵的
+  - assert
+  - '".a'
+tags:
+  - pytest
+trigger: 给「三皮肤成对」类 CSS 守阵补断言; 或把一批规则从皮肤文件搬进共用层(shared)之后。
+diagnose: "两种失效形态, 都不报错:\n  - **① 子串命中(断言恒真)**: 想钉「底形规则在」写成 `assert \".hr-detail-table .hr-pres\" in css`, 而同文件里有\n    `.hr-detail-table .hr-pres.hr-pres-on { … }` —— 前者是后者的**子串**, 底形本体删掉也照样绿。本轮红验实测:\n    删掉 atlas 的 `.hr-pres { … }` 后守阵**仍然通过**。\n  - **② 量错对象(恒红 / 反向放过)**: 守阵惯用 `_ui_css_aggregate(ui)`(只拼该皮肤自己的 CSS 文件)当「这套 UI 的\n    样式面」。规则搬进 `shared/console_hub.css` 后该聚合里**永远找不到**它 ⇒ 恒红; 若图省事改成「共用层里有就算过」,\n    又变成**任何皮肤漏改都放过**(判据脱离具体皮肤)。问一句: 断言里的「CSS」是「某几个文件」还是「浏览器最终\n    生效的那张表」? 存在共用层时二者不等价。"
+fix: 规则边界、`_ui_css_effective` 与等价性三步的原文见 [attachments/assertions-css-guard-range.md](attachments/assertions-css-guard-range.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 断言有效性
+
+
+  摘要: 恒真 / 恒红 / 安慰剂 / 量错对象 —— 断言失去意义的所有已知形态(含"样本与配置脱节"), 以及红验与 A/B 归因的纪律, 外加"存量失败登记前必须先重跑锚点"(取证时刻≠登记时刻)。
+
+
+  Refs: memory-bank/issues/26-10-20-2231-refactor-fe-css-rule-family-dup.html'
+status: open

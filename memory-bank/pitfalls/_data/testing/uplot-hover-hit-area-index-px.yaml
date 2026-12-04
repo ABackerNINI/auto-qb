@@ -1,0 +1,29 @@
+id: uplot-hover-hit-area-index-px
+class: testing
+title: 桶 index -> px 用两点标定, 不要按公式反推
+triggers:
+  - 要把鼠标送到第 N 个桶上
+  - 而 uPlot 的 x 尺取值域
+  - 轴槽宽
+  - "devicePixelRatio 三样都不\n  打算让调用方去猜。"
+tags:
+  - pytest
+trigger: "要把鼠标送到第 N 个桶上, 而 uPlot 的 x 尺取值域、轴槽宽、devicePixelRatio 三样都不\n  打算让调用方去猜。"
+diagnose: "raw / hour 段窗的栅格是等距的 ⇒ (桶 index, px) 严格线性, 两点即定标。同一张图上实测:\n  over 内 54px 落在 idx 3、1159px 落在 idx 54 —— 用这两点线性解出的落点, 回读 hoverIdx 与目标\n  逐桶一致。"
+fix: "左探头 -> idx_a、右探头 -> idx_b, 目标 `x = xa + (target - ia) * (xb - xa) / (ib - ia)`;\n  **落点后必须回读 hoverIdx 并断言命中** —— 「我正点在哪一桶」在 DOM 上没有第二路证据, 光看\n  tooltip 的时刻会被 fmtTime 粒度与桶宽遮住(相邻两桶可能打出同一个刻度)。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # uPlot 悬停类断言: 参考盒必须是 `.u-over`, 不是画布宿主
+
+
+  摘要: 给 uPlot 图写「悬停第 N 个桶」类 e2e 断言时, 拿宿主 `.qb-chart-host` 的盒子推像素会落到**交互面之外** —— uPlot 收不到 mousemove, hoverIdx 回落 -1, 且报错指向 tooltip 而非几何、看不出病因; 真正的交互面是宿主内那个 `.u-over`(实测宿主宽 1382px 时它从 x+84 起、宽 1273)。等距栅格下桶 index 与 px 严格线性, 两点标定即能解出任意桶的落点。
+
+
+  复发: 1 次(2026-10-30 首跑四红, 换 over 盒后四绿)。
+
+
+  Refs: memory-bank/testing/baselines/26-10-30-0251-webui-traffic-gap-zone-tips.md'
+status: open

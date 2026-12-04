@@ -1,0 +1,22 @@
+id: editing-traps-powershell-python-c
+class: git
+title: PowerShell 里 python -c "..." 的内层双引号会被剥掉
+triggers:
+  - 在工具 shell(PowerShell)里写 `python -c "print(f"{x}")"` 这类内层双引号代码。
+  - PowerShell
+  - python
+tags:
+  - windows
+trigger: 在工具 shell(PowerShell)里写 `python -c "print(f"{x}")"` 这类内层双引号代码。
+diagnose: Python 报 SyntaxError 且源码片段里引号消失(如 `rsrc/auto_qb/...` —— `r"..."` 的引号没了), 或**静默无输出退出 0**。
+fix: "单行短代码改用**读文件/写临时文件**绕开(或单引号包外层 + 内层全用双引号且不再嵌套);\n  更稳的做法是把探查脚本写到 `.openclaw/tmp/` 下再 `python <file>`; 多行逻辑禁止硬塞 `python -c`。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # 编辑与工具陷阱 (git / 文本)
+
+
+  摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。'
+status: open

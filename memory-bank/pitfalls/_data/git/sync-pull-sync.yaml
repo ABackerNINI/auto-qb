@@ -1,0 +1,25 @@
+id: sync-pull-sync
+class: git
+title: '落后 + 树脏: 快进被拒的判别与处置(sync 失败行之后)'
+triggers:
+  - '`my-commit-flow.sync` 失败行报「本地改动与远端新提交重叠」。'
+  - 快进被拒的判别与处置
+  - 失败行之后
+tags:
+  - git
+trigger: '`my-commit-flow.sync` 失败行报「本地改动与远端新提交重叠」。'
+diagnose: "**卡点** —— `git diff --stat` 为空但 `git status` 仍显示 ` M` 且工作区文件比 blob 大 ⇒\n  **是行尾不是内容**(行尾幽灵 `M`)。"
+fix: "**先看重叠/冲突是不是全在生成物上**（`_index.md` / `_doc-map` 这类可重跑的索引）——\n  2026-10-03 起（计划 `26-10-03-1544`）sync 会**自动化解**：白名单（生成器 `--list`）→ 任取一侧 + 重跑\n  → `--check` 自证，成功行带「自动重跑生成物 N 处」，**无需人工**。只要有一个手写文件参与（或白名单取不到 /\n  重跑失败 / 自证红），才回落到下面的手工配方。"
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: '[文件头]
+
+  # Git 同步上游 (fetch / pull / 镜像线)
+
+
+  摘要: 开工同步**无豁免(唯一例外: 派生的只读评审子代理)** —— 问答/只读分析轮次也必须先同步; `status -sb` 的 ahead/behind 是快照; 未提交改动 + 行尾会让快进合并被拒(树脏场景两条出路: stash 配方或提交先行 —— 2026-10-04 起 ship.commit 提交先行, 旧「先提交是死锁」作废); 双 UI 镜像线何时该重放。
+
+
+  Refs: memory-bank/tasks/26-09-22-2216-memory-bank-sync-rule-rework-check-started.md'
+status: open

@@ -1,0 +1,18 @@
+id: cap-counting-14
+class: kb
+title: 切片计数触顶时, 可蒸馏的是「已完结波次的切片」, 不是"等 14 天"
+triggers:
+  - 收尾跑 test.full
+  - "`test_kb_active_context_slices_are_valid` 报 `切片数 71 > 70`\n  (2026-09-30 实测: 本会话新增 1 片恰好顶破"
+  - 注意 `kb.check` **不含**切片计数校验
+  - 只有 pytest 看得见)。
+tags:
+  - pytest
+trigger: "收尾跑 test.full, `test_kb_active_context_slices_are_valid` 报 `切片数 71 > 70`\n  (2026-09-30 实测: 本会话新增 1 片恰好顶破; 注意 `kb.check` **不含**切片计数校验, 只有 pytest 看得见)。"
+diagnose: "守卫消息给出处置动作与目标(现口径 = 蒸馏到 60<=目标<=80 保留带), 但**可能一个都没有**(当日切片全部 ≤7 天,\n  无一片可\"等 14 天\")。此时别条件反射「抬 `SLICE_COUNT_LIMIT`」—— 那是治理政策(见\n  [plans/26-09-30-2112](../../plans/26-09-30-2112-plan-memory-bank-cap-debt.html) 决策点 D2), 也不是\n  「删活跃切片」(= 违规归档)。**合法对象 = 内容已被任务档案全量覆盖的完结波次切片**: 判别看该切片\n  「状态」段是否已完结、其档案是否已含全文(如\"已完成, 随档提交\"那类); 次要对象 = 同专题重复片\n  (一个专题一片是约定, 多片是违规产物, 合并即 -N)。"
+fix: 删除前的三个入链机检面与操作顺序见 [attachments/cap-counting-history.md](attachments/cap-counting-history.md)。
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# cap 字符数口径 / 流水轮转 / 索引膨胀源\n\n\n> **cap 现行数值单点** = `.agents/skills/memory-bank/scripts/_common.py` 的 `CAP_POLICY`(当前 `pitfall` / `index-auto` / `log` 均 8,000; 改 cap 只改这一处)。\n> 本文出现的旧数值仅作历史现场, **别拿它们当现行依据**做落点决策。\n\n摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。\n\n注: 该上限按 ~5 片/日校准, 而多 clone 并行日常态实测可达 15 片/日 ⇒ 份额会被他方会话的\n  「一波次一片」风格烧光, 上限将反复触顶; 长期处置走治理议题, 各会话别自行调数。**2026-11-03\n  用户定调上限 70→120、处置目标 = 一次清理蒸馏到 80 条以内**(`_common.SLICE_COUNT_LIMIT` /\n  `SLICE_COUNT_TARGET` 单点); 上列 `71 > 70` 是当时阈值下的历史事故锚, 不随抬数改写。"
+status: open
