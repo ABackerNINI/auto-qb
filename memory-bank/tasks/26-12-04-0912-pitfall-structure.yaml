@@ -1,7 +1,7 @@
 topic: pitfall-structure
 plan: memory-bank/plans/26-12-04-0912-plan-pitfall-structure.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: store
@@ -41,13 +41,13 @@ steps:
   evidence: '新建 pitfall-lifecycle.md(57 行: 三档处置→yaml 字段/status, kb.pit 五命令+kb.find, 内部脚本不进命令面); pitfall-store.md 补命令面接口节; AGENTS.md 检索纪律改 kb.active/kb.find/README 路由; README 坑档路由改命令面并清悬空链接; kb-structure 修脚本表(31 个 .py 与 2 个非 py 导航资产)/日志轮转无实体/索引退役; 0822 横幅按 R3 收窄; doc.caps AGENTS 余量 3103 SKILL 余量 1306 债务 2 不增, test.ascii 0 新增'
   updated: 2026-12-05 00:34
 - id: guard
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: 13 判据(L1 7/L2 3/L3 3)逐条红验 + R1-R7 红验; 修 _references 排除 tests/**/*.py 字面量误报; guard 27 用例全绿, kb.pit check --all/--staged 全绿, sidefx 越界 0
+  updated: 2026-12-05 01:21
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: test.full 全绿，实测数字只写新基线切片 26-12-05-0216-pitfall-structure.md 一处；kb.check / doc.caps / ship.gate 全绿；U9 双面四轮评审零 actionable（检 4/4、修 4、入池 0）；收口批仅记账与基线生成物，可评 0 行，跨批接口由 U9 四轮复评覆盖
+  updated: 2026-12-05 02:16
 events:
 - time: 2026-12-04 09:28
   command: kb.wrap
@@ -159,5 +159,30 @@ events:
   step: ''
   from: ''
   to: 'U8 r2 minor: convention 证据对齐 kb-structure 导航资产计数口径(31 个 .py 与 2 个非 py 导航资产), 仅改字面量'
+- time: 2026-12-05 01:21
+  command: kb.step
+  step: guard
+  from: open
+  to: done
+- time: 2026-12-05 01:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U9 guard 落地: 新增 test_kb_pit_guard.py 21 条用例(13 判据+R1-R7+引用范围), _references 排除 tests/**/*.py 消除 3 条 sample-* 误报; 未 commit 未跑 test.full 未起子智能体'
+- time: 2026-12-05 02:16
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-05 02:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U9 双面四轮评审闭合: F1 引用扫描排除面过宽收窄到两份守阵测试源码, F2 补 staged=True 引用扫描用例, F3 新增测试源码合成 id 纳入排除, F4 替身按 argv 逐条解析 pathspec; 检4/4 修4 入池0; guard 步证据里的 27 用例为笔误, 实为 22 条用例'
+- time: 2026-12-05 02:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U10 verify 收口: test.full 全绿且数字只落新基线切片 26-12-05-0216-pitfall-structure.md; kb.check/doc.caps/ship.gate 全绿; 收口批仅记账与基线生成物可评 0 行, 跨批接口由 U9 四轮复评覆盖; 存量文档债务不新增'
 hold: ''
-checksum: 689be3ed2b8cd381f28496edff3c6f05000b4b1dbf5ab55bb3584f1b49ecfe9a
+checksum: fb10b0d48e0abeee2c618ca1777a3a3d0dfdf3304df23ca2264c956d7b521628

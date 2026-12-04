@@ -27,6 +27,13 @@ import pitfall_store as ps
 TZ_OFFSET = timedelta(hours=8)
 REF_RE = re.compile(r"kb\.pit\s+show\s+([a-z0-9][a-z0-9-]*)")
 REF_GREP_RE = r"kb\.pit[[:space:]]+show[[:space:]]+[a-z0-9][a-z0-9-]*"
+# Two guard-test sources assert on synthetic `kb.pit show <id>` literals;
+# neither carries real pointers. Other test sources stay in scope for (13).
+REF_PATHS = (
+    ".",
+    ":(exclude)tests/unit/test_kb_pit_migrate.py",
+    ":(exclude)tests/unit/test_kb_pit_guard.py",
+)
 ENTRY_TAIL_RE = re.compile(r"([^/]+)/([^/]+)\.yaml$")
 
 
@@ -233,7 +240,7 @@ def _references(root: Path, *, staged: bool) -> list[tuple[str, str]]:
     argv = ["git", "-C", str(root), "grep"]
     if staged:
         argv.append("--cached")
-    argv += ["-n", "-E", REF_GREP_RE]
+    argv += ["-n", "-E", REF_GREP_RE, "--", *REF_PATHS]
     result = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
     refs: list[tuple[str, str]] = []
     for line in result.stdout.splitlines():
