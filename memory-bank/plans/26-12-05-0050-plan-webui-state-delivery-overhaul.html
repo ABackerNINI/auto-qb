@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 状态下发链路彻底改造：组短号 + 字段级增量 + 端点压缩</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-state-delivery-overhaul">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-05-0050">
+<meta name="doc-updated" content="26-12-05-0050">
+<meta name="doc-refs" content="memory-bank/issues/26-12-02-1321-perf-webui-occ-key-on-demand.html, memory-bank/issues/26-12-02-1322-perf-webui-state-payload-optimizations.html, memory-bank/plans/26-10-07-0414-plan-webui-delta-sync.html, memory-bank/plans/26-11-11-0630-plan-webui-group-hash-ref.html, memory-bank/plans/26-12-02-1259-plan-webui-occ-key-short-fingerprint.html, memory-bank/tasks/26-12-05-0050-webui-state-delivery-overhaul.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-state-delivery-overhaul</div>
+<h1>WEBUI 状态下发链路彻底改造：组短号 + 字段级增量 + 端点压缩</h1>
+<p class="lede">本篇只回答：怎么把 <code>/api/state</code> 的下发链路从「长组键 + 整行重发 + 无压缩」一次性改造成「组短号 + 字段级补丁 + 端点内压缩」，同时纠正脏源与度量基线；不做兼容层。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-05-0050 · <b>doc-updated</b> 26-12-05-0050 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令「上一轮治理了种子页 occ_key，但每拍仍然很高，辅种页也需要治理……出一个彻底改造计划」+ 会话 grilling 三轮（Q1–Q25）；取证基于 <code>Z:\R\Download\数据</code> 两份真实 delta 抓包（2026-12-04），分析于 2026-12-04
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<h3>背景</h3>
+<p>上一轮把种子行上的 <code>occ_key</code> 换成了短指纹，但每拍仍然很大：种子页一个 delta 拍 74.5 KB，辅种页 287.6 KB。取证显示问题不在某个字段，而在下发链路的三个设计点——组的标识用「路径 + 全组文件列表」的内容编码、增量按整行重发、脏集合会被重复排空。此前三轮裁决都是在合成小库上测的，形状比真实库小一两个数量级，所以都没有触发。本计划把这条链路整体改掉，不再在整行协议上逐字段挤。</p>
+<h3>目标</h3>
+<table>
+<tr><th>#</th><th>目标</th><th>判据</th></tr>
+<tr><td>G1</td><td>delta 拍体积</td><td>同规模拍（种子页 32 行，辅种页 26 组 + 26 行）：种子页 ≤ 6 KB 且 gzip ≤ 2.5 KB，辅种页 ≤ 12 KB 且 gzip ≤ 3 KB，即紧凑体积 ≤ 现状的 10%</td></tr>
+<tr><td>G2</td><td>身份</td><td>组行 <code>key</code> 线上恒 ≤ 34 B；组级请求 URL 不再携带文件列表；state.json 不再因大组膨胀</td></tr>
+<tr><td>G3</td><td>正确性</td><td>「从初始游标逐拍吃增量 ≡ 每拍全量」在三视图成立，覆盖原 11 个 full 降级源</td></tr>
+<tr><td>G4</td><td>脏源</td><td>同一变更行只进一代；差分为空的代不升版本、不推 ver</td></tr>
+<tr><td>G5</td><td>度量</td><td>体积守卫钉在按真实抓包标定的生产形状夹具上</td></tr>
+<tr><td>G6</td><td>全量拍</td><td>辅种页全量拍 ≤ 现状的 35%（现状估算约 2.5 MB，以 S0 实测为准）</td></tr>
+</table>
+<h3>设计不变量</h3>
+<ol>
+<li><strong>身份两形态</strong>：内存里是元组（分组判据，<code>group_key_of</code> 单一事实源，不动）；边界（线上、路由、落盘）一律用短号，短号由元组现算，不另存映射表当真值（路由反查表只是派生索引）。</li>
+<li><strong>补丁语义「出现即赋值」</strong>：键出现就整体替换值（含 null），键不出现即不变，没有删除。明确偏离 RFC 7396。</li>
+<li><strong>差分单点</strong>：变更字段集只在合并新旧行的地方（<code>_merge_rows</code>，四类视图共用，局部重聚合与全量重建两条路径都经过它）逐字段做差得到，不维护「派生字段依赖表」。</li>
+<li><strong>时间线只存键和字段名</strong>，不存值；回放时值取自当前已发布行。</li>
+<li><strong>按代顺序回放取净效应</strong>：先删后增算新增整行，先增后删算移除。</li>
+<li><strong>任何一代都可归约</strong>：full 降级阶梯退役，客户端只在首次、游标滑出窗口、游标大于当前版本时拿全量。</li>
+<li><strong>前端单入口</strong>：补丁在 <code>applyStateRows</code> 一处叠到旧行上，产出与今天同构的完整行对象；前端可见状态（四个数组加未识别列表）的每一部分都必须被差分覆盖。</li>
+<li><strong>不做兼容</strong>：单形状，无协商参数；旧标签页靠 version-reload 自愈；不兼容变更写进发布说明。</li>
+<li><strong>不加配置键</strong>（沿用前序计划的先例）；单写线程与 <code>view_lock</code> 临界区不变；发布门控不动。</li>
+<li><strong>抖动字段防线不变</strong>：新增派生时间或速度类字段仍须过量化口径；本轮不新增量化。</li>
+<li><strong>压缩只在端点内做</strong>，不挂全局中间件，不碰 SSE；被压缩的响应体不反射任何请求参数。</li>
+<li><strong>派生物化保鲜</strong>：组行的 <code>members</code> 与未归组种子的 <code>singles</code> 行都是成员行的浅拷贝（乐观链的回滚基准采集要求它们独立于平铺行），属于前端派生状态。任何一代应用后，它们必须等于当拍成员行的拷贝：成员行有补丁（含新增、移除）的组由前端按 hash 反查后重物化 <code>members</code>，未归组种子的 <code>singles</code> 行随它的补丁同步重物化，都不以组行自身进代为前提。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<h3>真实抓包取证</h3>
+<p>两份 delta 拍抓包（2026-12-04，库内 311 种子 / 211 组，来源目录 <code>Z:\R\Download\数据</code>），分析于 2026-12-04：</p>
+<table>
+<tr><th>项目</th><th>种子页</th><th>辅种页</th></tr>
+<tr><td>浏览器美化 / 紧凑 JSON / gzip</td><td>138.1 KB / <b>74.5 KB</b> / 9.7 KB</td><td>355.9 KB / <b>287.6 KB</b> / 34.2 KB</td></tr>
+<tr><td>本拍变更行</td><td>torrents 32 行</td><td>groups 26 行 + torrents 26 行</td></tr>
+<tr><td>每行形态</td><td>93 个字段，行均 2.3 KB</td><td>种子行同左；组行均 8.7 KB</td></tr>
+<tr><td>最大单项</td><td>无单一元凶：68 个字段的长尾占 50%</td><td>组行 <code>key</code> 合计 211.5 KB，占组行 93.8%</td></tr>
+<tr><td>组行 <code>key</code>（base64 编码串）长度分布</td><td>—</td><td>最短 72、中位 3,412、最长 65,396 字符</td></tr>
+</table>
+<p>按每拍同规模、1.5 秒一拍外推，单标签页现状约 4.3 GB/天（种子页）与 16.6 GB/天（辅种页）。</p>
+<h3>两个实验</h3>
+<p><strong>排空回放</strong>：用仓库测试支撑件加真实的 store、runtime 与视图构建器，按生产节拍回放（qB 补丁 → 同步线 flush → 客户端取走 → 任务线 flush），5 轮里 4 行未变化的行被重发。原因是 <code>flush_views</code> 每次都无条件排空 <code>store.delta_fields</code>，而这份快照要到下一轮应用才覆盖；「本拍是否有新应用轮」的判据只管了置脏，没管排空。同步线 1.5 秒、任务线 2.0 秒，多数轮次都会中。据此推断现状拍里约一半的行是上一拍的重发，确切比例需要连续抓包确认。</p>
+<p><strong>编码试算</strong>：在同一份抓包上重写载荷测体积（下表）。字段名占行体积 56%，但 gzip 之后带字段名的稀疏对象与字段编号编码只差 1–2%；只靠压缩到不了底。</p>
+<table>
+<tr><th>方案</th><th>种子页 delta 拍</th><th>辅种页 delta 拍</th></tr>
+<tr><td>现状</td><td>74.5 KB（gzip 9.7 KB）</td><td>287.6 KB（gzip 34.2 KB）</td></tr>
+<tr><td>只换组短号</td><td>—</td><td>77.2 KB（gzip 11.1 KB）</td></tr>
+<tr><td>组短号 + 字段级（每行 3 个字段）</td><td><b>4.6 KB（gzip 1.8 KB）</b></td><td><b>10.9 KB（gzip 2.3 KB）</b></td></tr>
+<tr><td>组短号 + 字段级（上界：全部 56 个动态字段）</td><td>40.4 KB</td><td>40.9 KB</td></tr>
+<tr><td>改用字段编号紧凑编码</td><td>3.5 KB（gzip 1.77 KB）</td><td>10.1 KB（gzip 2.29 KB）</td></tr>
+<tr><td>未变化拍（只有 status）</td><td>1.3 KB（gzip 0.7 KB）</td><td>1.3 KB（gzip 0.7 KB）</td></tr>
+</table>
+<h3>根因</h3>
+<ol>
+<li><strong>身份用内容编码</strong>：<code>encode_group_key</code> 把「路径 + 全组文件列表」做成 base64，既进响应体（组行 <code>key</code>），又进请求 URL（为此把 h11 上限抬到了 1 MiB），还是 state.json 里 <code>transitional_missing_skips</code> 的键面。</li>
+<li><strong>粒度是整行</strong>：qB 的同步接口本来就只回变化字段，store 也存成了字段集，到 <code>_drain_delta_locked</code> 被压成行键，之后整行重建、整行下发。</li>
+<li><strong>脏源</strong>：上述重复排空；发布侧没有内容去重，每次重建必升版本必推 ver。</li>
+<li><strong>度量失真</strong>：前序裁决都在合成桩库上做（行均几十字节、组键很短）。</li>
+</ol>
+<h3>前序决策处置</h3>
+<table>
+<tr><th>前序规则</th><th>处置</th></tr>
+<tr><td>增量同步计划的 R8：增量一律行级整行</td><td>退役（D2）</td></tr>
+<tr><td>R1：时间线只存键不存值</td><td>保留，升级为「键 + 变更字段名」（D2）</td></tr>
+<tr><td>R5：removed 让位 upsert、缺行防御转全量</td><td>改为按代顺序回放取净效应（D20）</td></tr>
+<tr><td>R11：无法归约的源一律本代 full</td><td>退役：差分覆盖全部前端可见状态（D19）</td></tr>
+<tr><td>R6 / R7 / R9 / R10 / R12、发布门控、不加配置键</td><td>保留</td></tr>
+<tr><td>组行 hash 引用式计划的二期口径</td><td>扩展到 singles（D10）</td></tr>
+<tr><td>occ_key 短指纹计划的 D4：指纹基于 <code>encode_group_key</code> 的输出</td><td>退役：指纹输入改为元组的规范 JSON 文本；函数本身保留，成为全系统唯一的组短号来源（D5、D24）</td></tr>
+<tr><td>issue：occ_key 按需拉取</td><td>被本计划取代——字段级之后 occ_key 只在全量拍与重新归组时出现</td></tr>
+<tr><td>issue：压缩 + 量化</td><td>压缩并入 S5；量化不做，字段级之后没有收益</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>协议规格（单形状）</h3>
+<ul>
+<li><strong>请求</strong>：<code>GET /api/state?rid=&lt;游标&gt;&amp;view=&lt;torrent|group|show&gt;</code>，不再有协商参数。</li>
+<li><strong>未变化拍</strong>：<code>{status, rid, updated:false, full:false}</code>。</li>
+<li><strong>全量拍</strong>（无游标、游标滑出窗口、游标大于当前版本）：<code>full:true</code> 加按视图裁剪的数组，行是完整行对象；组行 <code>key</code> 为短号，<code>members</code> 为 hash 数组（现状），<code>singles</code> 为 hash 数组。</li>
+<li><strong>增量拍</strong>：<code>full:false</code> 加 <code>delta</code> 与 <code>removed</code>。<code>delta.torrents</code> 与 <code>delta.groups</code> 是稀疏行补丁数组（每项带 <code>hash</code> 或 <code>key</code>）；<code>delta.shows</code> 是 <code>{list: 补丁数组, unrecognized: hash 数组}</code>，后者只在变化时出现且给整份；<code>delta.singles</code> 是新落入未归组的 hash 数组；<code>removed</code> 各桶为 id 数组。</li>
+<li><strong>补丁行</strong>：只含变化的顶层字段；嵌套值（tags、members、relocate、季集子结构）整体替换；新增行就是全字段。</li>
+<li><strong>时间线条目</strong>：每代记 <code>{ver, upsert: {torrent: {hash: 字段名集}, group: {短号: 字段名集}, show: {剧键: 字段名集}}, removed: 各桶键集, unrecognized_changed}</code>；窗口 300 代。</li>
+<li><strong>归约</strong>：对窗口内各代按顺序回放——遇 removed 记移除并清掉该键的待发字段，遇 upsert 撤销移除标记并累积字段名；结束时仍带移除标记的键进 <code>removed</code>，其余键按累积到的字段名从当前已发布行取值，拼成补丁。</li>
+</ul>
+<pre><code>{"rid":1796384306,"updated":true,"full":false,
+ "delta":{"torrents":[{"hash":"&lt;40位hash&gt;","upspeed":0,"uploaded":123456789}],
+          "groups":[{"key":"&lt;32位短号&gt;","uploaded":123456789,"ratio":1.234}],
+          "singles":[],"shows":{"list":[]}},
+ "removed":{"torrents":[],"groups":[],"singles":[],"shows":[]}}</code></pre>
+<h3>身份与落盘</h3>
+<ul>
+<li>短号 = 组键元组的指纹，取 blake2b-128 小写 hex。指纹输入在 S2 从现有的 base64 编码串改为元组的规范 JSON 文本（<code>json.dumps(list(key), ensure_ascii=False)</code> 的 UTF-8 编码）并就此定版。这是一次性改动，发生在任何短号落盘之前；升级时全部 occ_key 与组短号的值变化一次，它们只做等值比较，没有兼容影响；黄金摘要守阵重新生成。落盘依赖它，定版后不得再变。</li>
+<li>内存里的元组不动。</li>
+<li>组级接口只收短号：路由层经反查索引解析，索引在每次发布时由 <code>store.groups</code> 的键现算；格式不对回 400，查不到回 404 并提示分组已变更需刷新。组键入口共五处，今天都经同一个解析函数（<code>group_key_param</code>），改后仍然如此：组命令路由（<code>/api/groups/{key}/…</code> 四条）、组流量路由（<code>/api/traffic/qb/group/{key}</code>）、流量 SSE 流的查询参数 <code>scope=group:&lt;key&gt;</code>、批量命令请求体的 <code>keys</code>、打开目录接口（<code>/api/open-path</code>）请求体的 <code>key</code>。</li>
+<li><code>encode_group_key</code> 删除；<code>decode_group_key</code> 只留给加载迁移。</li>
+<li>state.json 的 <code>transitional_missing_skips</code> 键面改为短号；加载时做一次性迁移：已是短号（32 位小写 hex）的键原样保留，只对非短号键解码后换成短号，无法解码的条目丢弃并记日志。降级方向安全：旧版本读到短号键只会当成查不到。</li>
+<li>h11 的 1 MiB 覆盖撤销，恢复默认 16 KB。已核对全部路由：除组键外，走 URL 的自由字符串只有路径、hash、站点名、搜索词、窗口档位、日志级别、命令号这类短值。</li>
+</ul>
+<h3>脏源、传输、前端</h3>
+<ul>
+<li><strong>排空幂等</strong>：排空以「本拍确有新的应用轮」为准。这道门只加在由快照推导脏行键的那一段；<code>group_key_migrations</code> 的消费不受它约束（待办集读后即清，不是快照残值）。</li>
+<li><strong>无净变化不发布</strong>：重建后差分全空且无增删的代，不升版本、不推 ver。</li>
+<li><strong>压缩</strong>：<code>/api/state</code> 端点内，客户端接受 gzip 且体不小于 1 KB 时压缩，带 <code>Vary</code>。前提是响应体不反射请求参数：<code>rid</code> 取服务端版本号，<code>view</code> 只选数组形状，都不回显。日后要往响应体加反射请求参数的字段，须先重新评估这里的压缩（压缩长度侧信道）。</li>
+<li><strong>前端接缝</strong>：<code>applyStateRows</code> 把到来的行（整行或补丁）叠到旧行上，产出新的完整行对象，下游消费点不改；本代有成员补丁（含新增、移除）的组都重新物化 <code>members</code>，由前端按 hash 反查所属组，不以组行自身进代为前提，组行自己 upsert 时也重物化；乐观链的真值快照只认载荷行实际带来的键；<code>singles</code> 从 torrents 物化成独立拷贝，未归组种子有补丁时同步重物化。</li>
+<li><strong>切视图</strong>：每个视图各记游标，切视图时带该视图的游标请求，滑出窗口才全量。</li>
+<li><strong>推送模型不变</strong>：SSE 推版本号，前端拉取。</li>
+</ul>
+<h3>业界参照与取舍</h3>
+<table>
+<tr><th>参照</th><th>做法</th><th>取舍</th></tr>
+<tr><td>qBittorrent <code>sync/maindata</code></td><td><code>rid</code> + <code>full_update</code>；部分更新时按 hash 键控，每个种子只带变化字段</td><td>采用同款粒度；本仓 qB 到 store 一段已经在跑这个协议，缺的是出站段</td></tr>
+<tr><td>Deluge <code>web.update_ui</code></td><td>客户端声明字段列表，加 <code>cache_id</code> 增量</td><td>字段投影不做，此前实测只能裁 7%（D13）</td></tr>
+<tr><td>Kubernetes watch、Microsoft Graph delta</td><td>游标或令牌过期即整体重同步</td><td>沿用本仓已有的「滑出窗口回全量」</td></tr>
+<tr><td>RFC 7396、RFC 6902</td><td>标准化的补丁语义；7396 规定 null 即删除成员</td><td>不照搬，自定义「出现即赋值」（D4）</td></tr>
+<tr><td>HTTP 内容编码</td><td>传输层 gzip 或 brotli</td><td>端点内 gzip，不引 brotli 依赖（D8）</td></tr>
+<tr><td>SSE、WebSocket、轮询</td><td>推送模型</td><td>维持推版本号再拉取（D12）</td></tr>
+<tr><td>列式、字段编号编码</td><td>键名只传一次</td><td>不做：试算 gzip 后只差 1–2%（D3）</td></tr>
+</table>
+<p class="aside">出处：
+<a href="https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-(qBittorrent-5.0)">qBittorrent WebUI API</a> ·
+<a href="https://deluge.readthedocs.io/en/latest/reference/webapi.html">Deluge Web API</a> ·
+<a href="https://kubernetes.io/docs/reference/using-api/api-concepts">Kubernetes API Concepts</a> ·
+<a href="https://github.com/microsoftgraph/microsoft-graph-docs-contrib/blob/main/api-reference/v1.0/api/user-delta.md">Microsoft Graph delta</a> ·
+<a href="https://www.rfc-editor.org/rfc/rfc7396">RFC 7396</a> ·
+<a href="https://www.rfc-editor.org/rfc/rfc6902">RFC 6902</a></p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>步</th><th>step id</th><th>内容</th><th>验收判据</th></tr>
+<tr><td>S0</td><td><code>s0-fixture</code></td><td>进仓由合成词表生成的确定性生产形状夹具（只借真实抓包标定统计：311 种子 / 211 组、每行 93 字段、行均约 2.3 KB、组键元组的规范 JSON 中位约 2.5 KB 最长约 49 KB——对应抓包里的组行 key 编码串中位约 3.4 KB 最长约 65 KB、每拍约 10% 行变化）与载荷测量工具（紧凑、gzip 字节）；对照守卫钉住改造前数字；预研全量重建后逐行做差的成本（3000 与 5000 档）。不改生产代码。</td><td>夹具三项统计（行均字节、组键分位、每拍变更行比例）与真实抓包相差在两成以内；改造前数字入任务档；入库前用抓包里的标题、路径、站点名、info hash、标签、分类对夹具做零命中比对，比对脚本与抓包留在仓外；任务档只记通过与取值个数，命中明细只留在仓外的比对输出里。</td></tr>
+<tr><td>S1</td><td><code>s1-drain-idempotent</code></td><td><code>flush_views</code> 的排空以「本拍确有新的应用轮」为准，同一轮快照不并入两代。门只加在键集推导段（由 <code>last_added</code>、<code>last_removed</code>、<code>delta_fields</code> 推导脏行键）；<code>group_key_migrations</code> 的消费不受门约束，任务线或命令线登记的纯重键轮仍在当拍转成重建理由。</td><td>排空回放转成回归守阵，未变化行重发为零；门控跳拍键集不丢的既有用例仍绿；没有新应用轮的纯重键轮仍当拍重建的用例通过；test.full 全绿（见 kb.baseline）。</td></tr>
+<tr><td>S2</td><td><code>s2-group-id</code></td><td>指纹输入改为元组的规范 JSON 文本并定版，黄金摘要守阵重新生成；组行 <code>key</code> 与 <code>removed.groups</code> 用短号，合并骨架的组段键空间统一；五处组键入口全部改收短号并经同一个反查索引解析——组命令路由、组流量路由、流量 SSE 流的 <code>scope=group:&lt;key&gt;</code>、批量命令的 <code>keys</code>、打开目录接口的 <code>key</code>；删除 <code>encode_group_key</code>；<code>transitional_missing_skips</code> 键面换短号并做加载迁移；撤销 h11 覆盖；交互约定里的 occ_key 与组键契约回写。</td><td>组行 key 恒为 32 位小写 hex；抓包同法重写后辅种页同规模 delta 拍降到约 77 KB（对照试算）；旧键面样本迁移用例通过，迁移后的状态再次加载幂等（第二次启动不丢计数）；组级请求 URL 长度小于 1 KB；组命令、分组流量 SSE 流、按组批量、打开组目录的 e2e 全绿，未知短号一律 404；打开目录接口仍只从反查索引取键，不接受任意路径；前端零改动。</td></tr>
+<tr><td>S3</td><td><code>s3-client-seam</code></td><td><code>applyStateRows</code> 改为把到来的行叠到旧行上；真值快照只认载荷行实际带来的键；成员行有补丁（含新增、移除）的组按 hash 反查重新物化 <code>members</code>，组行自己 upsert 时也重物化；镜子（前端合并逻辑的 Python 复刻）同步，并把 <code>members</code> 派生拷贝纳入比较。</td><td>对今天的整行输出逐项等价（未脏行引用不变、脏行是新实例）；乐观链电池全绿；稀疏补丁注入的 node 电池通过，其中含「成员补丁不带组行补丁」的用例：应用后组行 <code>members</code> 与当拍成员行逐字段一致；服务端仍是整行协议时可独立上线。</td></tr>
+<tr><td>S4a</td><td><code>s4a-field-level</code></td><td><code>_merge_rows</code> 逐字段做差并回报字段集，全量重建路径同样经它对全部行做差之后才发布；时间线条目字段化；归约改按代顺序回放；11 个 full 降级理由退役；未识别列表变化入代；发布时建行索引，替代逐请求全表扫描；协商参数、历史全量形状与旧归约删除，<code>full</code> 标志恒在。</td><td>镜子用例与模糊测试全绿，原 11 个降级源逐一注入；字段级之后组行不必随成员进代，组行 <code>members</code> 仍逐代刷新；局部重算等于全量重跑；夹具上同规模 delta 拍达到 G1；删除的旧形状守阵清单留痕。</td></tr>
+<tr><td>S4b</td><td><code>s4b-singles-ref</code></td><td>全量拍 <code>singles</code> 改 hash 数组；增量拍既有的 <code>delta.singles</code> 由整行对象改为 hash 数组，<code>removed.singles</code> 同步改口径；前端从 torrents 物化成独立拷贝，未归组种子有补丁时同步重物化（不变量 12）。前后端同一提交，是 D23 的例外。</td><td>既有 singles 消费位（合并、真值快照、未归组种子的搜索兜底与总数回退）逐点改写并点名留痕；未归组种子补丁到达后 <code>memberByHash</code> 取到新值的用例通过；<code>singles</code> 派生拷贝纳入镜子比较；分组关闭的库形下全量拍体积较改造前明显下降，以 S0 实测为准。</td></tr>
+<tr><td>S4c</td><td><code>s4c-noop-publish</code></td><td>重建后差分全空且无增删时不升版本、不推 ver，保留旧数组对象。</td><td>只有非展示字段变化的轮次零发布；脏标记正确复位，不出现脏死；镜子仍等价。</td></tr>
+<tr><td>S5</td><td><code>s5-gzip</code></td><td><code>/api/state</code> 端点内按 <code>Accept-Encoding</code> 压缩，体不小于 1 KB 才压，带 <code>Vary</code>。</td><td>实测响应带 <code>Content-Encoding: gzip</code>，字节与试算同量级；不接受 gzip 的客户端原样；SSE 流不受影响；响应体不反射 <code>rid</code>、<code>view</code> 等请求参数的用例钉住，参数校验失败的 422 响应不压缩。</td></tr>
+<tr><td>S6</td><td><code>s6-view-cursor</code></td><td>窗口放宽到 300 代；前端每个视图各记游标，切视图带该游标请求。</td><td>窗口内切回旧视图走增量，抓包确认没有全量数组；滑出窗口回全量；在途旧视图轮的游标采纳守卫仍有用例覆盖。</td></tr>
+<tr><td>S7</td><td><code>s7-closeout</code></td><td>守阵接缝终审；架构文档与交互约定回写；发布说明列出不兼容变更；issue 1321 与 1322 标为被本计划取代；真机验收；真实抓包复测并建基线切片。</td><td>G1 到 G6 逐项有实测数字；kb.check 与 test.full 全绿（见 kb.baseline）。</td></tr>
+</table>
+<p>实施纪律：每步开工先同步分支、重核锚点，实现后跑定向与全量测试，独立提交；计划外缺陷入池不顺手修。新增测试同步所属文件头部的测试计划清单。真实抓包含私人媒体库信息，不入库。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。Q1 到 Q25 已全部拍板，结论见 §06。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>结论</th><th>日期</th></tr>
+<tr><td>D1</td><td>立项形态：状态下发链路整体改造，覆盖身份、粒度、传输、脏源、度量、契约迁移；吸收 issue 1321 与 1322。</td><td>26-12-05</td></tr>
+<tr><td>D2</td><td>增量粒度改字段级：合并新旧行时做差，时间线记键与字段名，值回放时现取；前端单入口合并。R8 退役。</td><td>26-12-05</td></tr>
+<tr><td>D3</td><td>补丁编码用带字段名的稀疏对象数组；不做字段编号与列式；全量拍保持行对象，不拆静态与动态两张表。</td><td>26-12-05</td></tr>
+<tr><td>D4</td><td>补丁语义「出现即赋值」（含 null），无删除；偏离 RFC 7396。</td><td>26-12-05</td></tr>
+<tr><td>D5</td><td>组行 <code>key</code> 线上取值改为 32 位指纹，字段名不改。</td><td>26-12-05</td></tr>
+<tr><td>D6</td><td>组路由只收短号，不做兼容，长键入口删除（用户改判）。</td><td>26-12-05</td></tr>
+<tr><td>D7</td><td>单形状，不做兼容：无协商参数，历史全量形状删除，旧标签页靠 version-reload 自愈（用户改判）。</td><td>26-12-05</td></tr>
+<tr><td>D8</td><td>只在 <code>/api/state</code> 端点内做 gzip；不挂全局中间件；不引入 brotli。</td><td>26-12-05</td></tr>
+<tr><td>D9</td><td>脏源治理：排空幂等作为首个独立小步先落；差分为空不发布；不新增量化。排空缺陷纳入计划，不单独入池。</td><td>26-12-05</td></tr>
+<tr><td>D10</td><td><code>singles</code> 改 hash 引用，前端从 torrents 物化。</td><td>26-12-05</td></tr>
+<tr><td>D11</td><td>切视图走各视图自己的游标。</td><td>26-12-05</td></tr>
+<tr><td>D12</td><td>推送模型不变：SSE 推版本号，前端拉取。</td><td>26-12-05</td></tr>
+<tr><td>D13</td><td>非目标：按视图裁字段、分页、status 瘦身、字段编号与列式、SSE 推数据。</td><td>26-12-05</td></tr>
+<tr><td>D14</td><td>度量基线换成按真实抓包标定的生产形状夹具；真实抓包不入库，只在验收时复测。</td><td>26-12-05</td></tr>
+<tr><td>D15</td><td>验收线见 §01 的 G1 到 G6。</td><td>26-12-05</td></tr>
+<tr><td>D16</td><td>收尾时 issue 1321 与 1322 标为被本计划取代；交互约定与增量同步架构文档回写。</td><td>26-12-05</td></tr>
+<tr><td>D17</td><td>D7 的落地：去掉协商参数；<code>full</code> 标志恒在；历史全量形状及其守阵删除；不兼容变更进发布说明。</td><td>26-12-05</td></tr>
+<tr><td>D18</td><td>D6 的落地：格式不对 400，查不到 404；h11 上限恢复默认 16 KB。</td><td>26-12-05</td></tr>
+<tr><td>D19</td><td>full 降级阶梯退役：差分覆盖全部前端可见状态，任何一代都可归约。</td><td>26-12-05</td></tr>
+<tr><td>D20</td><td>归约按代顺序回放取净效应，取代 removed 让位 upsert 与缺行防御转全量。</td><td>26-12-05</td></tr>
+<tr><td>D21</td><td>时间线窗口从 40 代放宽到 300 代。</td><td>26-12-05</td></tr>
+<tr><td>D22</td><td>追剧页同规则：字段级补丁到顶层字段；未识别列表变化时整份随增量带上。</td><td>26-12-05</td></tr>
+<tr><td>D23</td><td>实施顺序 S0 到 S7 共十步，前端先于服务端切换。S4b 是例外：<code>singles</code> 的形状没有兼容可做，前后端同一提交。</td><td>26-12-05</td></tr>
+<tr><td>D24</td><td>state.json 键面换短号：<code>transitional_missing_skips</code> 用短号，加载时一次性迁移，<code>encode_group_key</code> 删除；指纹输入改为元组的规范 JSON 文本并定版，取代此前基于编码串的输入。</td><td>26-12-05</td></tr>
+<tr><td>D25</td><td>内存里的组键元组不动，短号只在边界由元组现算。</td><td>26-12-05</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>乐观链真值快照被稀疏行污染，把空值写进回滚基准</td><td>任何读载荷行字段却不判断键是否存在的消费位</td><td>S3 先于服务端切换；真值快照只认实际带来的键；S7 终审逐一核对所有直接读 <code>payload.delta</code> 的位置。</td></tr>
+<tr><td>派生拷贝陈旧（组行 <code>members</code>、未归组种子的 <code>singles</code> 行）</td><td>成员行有补丁，而组行自身的聚合字段没变、不进代；或分组关闭时未归组种子有了补丁</td><td>前端按 hash 反查：成员有补丁的组每代重物化 <code>members</code>，未归组种子的 <code>singles</code> 行随补丁同步重物化（不变量 12）；镜子把两份派生拷贝纳入比较；S3、S4a、S4b 各有对应用例。</td></tr>
+<tr><td>差分漏掉某部分前端可见状态</td><td>新增不经合并骨架的发布路径，或新增可见状态</td><td>不变量：四个数组加未识别列表全部过差分，全量重建与局部重聚合共用同一个差分点；镜子模糊测试把它们纳入等价比较。</td></tr>
+<tr><td>全量重建后逐行做差在大库上偏慢</td><td>3000 与 5000 档的全量重建</td><td>S0 预研实测；全量路径保持全行做差，只在比较成本上想办法（如按行缓存序列化摘要再比）；确实超阈值则回到 grilling 重新拍板。</td></tr>
+<tr><td>字段下线后旧值残留</td><td>删了字段，但旧标签页未重载</td><td>规则：删字段必须随版本发布，由 version-reload 保证重载。</td></tr>
+<tr><td>指纹输入被改动</td><td>S2 之后有人改 <code>group_key_fingerprint</code> 的输入</td><td>S2 改输入是一次性的、在落盘出现之前；此后定版写进契约与黄金摘要守阵。</td></tr>
+<tr><td>升级后回退旧版本读到新 state.json</td><td>升级后回退</td><td>有界：过渡容忍计数被视作查不到，最多多容忍一个窗口期；迁移只前进，不回写旧键。</td></tr>
+<tr><td>守阵面大</td><td>delta、mirror、merge 三个单测模块，契约对拍，四套皮肤 e2e 与真机套件都钉着旧形状</td><td>每步同步改当步守阵，不留到最后；S7 做接缝终审。</td></tr>
+<tr><td>旧标签页吃到新形状</td><td>升级后未刷新的标签页继续轮询</td><td>version-reload 自愈；发布说明写明升级后刷新页面。</td></tr>
+<tr><td>抓包里的私人信息进仓</td><td>想把抓包直接当夹具，或把抓包改名脱敏后入库（统计形状照样能过 S0 判据）</td><td>夹具由合成词表生成，只借抓包标定统计；入库前用抓包里的标题、路径、站点名、info hash、标签、分类对夹具做零命中比对（hash 是行间关联键，最容易被原样留下），比对脚本与抓包留在仓外；任务档只记通过与取值个数，不出现命中项原文。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-05-0050</span> 初版：基于两份真实 delta 抓包、排空回放实验与编码试算；grilling 三轮 Q1 到 Q25 拍板，其中组路由与兼容策略两项由用户改判为不做兼容；十步实施，S0 起按步派工。定稿前经独立评审修订：成员物化保鲜立为不变量并改由前端按 hash 反查重物化，组键五处入口点名，抓包零命中比对入 S0 验收，压缩端点不反射请求参数立为前提，排空门的边界与 singles 形状改写的表述订正；复评后不变量 12 扩到未归组种子的 <code>singles</code> 行，零命中比对的取值面补上 info hash、标签、分类。</li>
+</ul>
+
+</div>
+</body>
+</html>

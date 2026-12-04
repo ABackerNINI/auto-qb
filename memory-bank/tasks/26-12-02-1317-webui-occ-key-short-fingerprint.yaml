@@ -46,5 +46,10 @@ events:
   step: ''
   from: ''
   to: occ_key 短指纹止血实施与验收完成
+- time: 2026-12-05 00:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 为 webui-state-delivery-overhaul 立项做 D4 双向补链，仅改计划件 26-12-02-1259 的 doc-refs 元数据行（反向声明），非本任务实质改动
 hold: ''
-checksum: 84fc0281234721639460ea24e03e6d59532c84b859cd7609535024933f4bbc07
+checksum: 1e06b508ec5c5974f79c0c9200a985e0afca3645f92e773cc77859df9befbc2e

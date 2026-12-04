@@ -1,0 +1,14 @@
+topic: review-dispatch-open-round-guard
+plan: ''
+issues:
+- memory-bank/issues/26-12-05-0528-test-review-dispatch-open-round-guard.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-05 05:28
+events: []
+hold: ''
+checksum: 5da1234e28360ee21acab4ce90f3f340065ca2455abdb57521ec170fbe97b83e

@@ -9,6 +9,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-02 13:22
-events: []
+events:
+- time: 2026-12-05 00:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 为 webui-state-delivery-overhaul 立项做 D4 双向补链，仅改 issue 26-12-02-1322 的 doc-refs 元数据行（反向声明），非本任务实质改动
 hold: ''
-checksum: 7204fb04f14d9ddbdf33546029a2a946c2ff26859109492de1b4b2b284fc1f39
+checksum: d093e9d9349cbdd2cff5b16bf18fd5f2244091b22cc63eeb1789cbdae13274e3

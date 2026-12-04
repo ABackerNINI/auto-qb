@@ -1,0 +1,69 @@
+topic: webui-state-delivery-overhaul
+plan: memory-bank/plans/26-12-05-0050-plan-webui-state-delivery-overhaul.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s0-fixture
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s1-drain-idempotent
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s2-group-id
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s3-client-seam
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s4a-field-level
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s4b-singles-ref
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s4c-noop-publish
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s5-gzip
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s6-view-cursor
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+- id: s7-closeout
+  state: open
+  evidence: ''
+  updated: 2026-12-05 00:50
+events:
+- time: 2026-12-05 00:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 立项：新增计划件 26-12-05-0050 与 task YAML，十步开账；grilling 三轮 Q1-Q25 拍板(组路由与兼容策略两项由用户改判为不做兼容)；取证基于两份真实 delta 抓包(种子页 74.5 KB / 辅种页 287.6 KB)、排空回放实验(同一变更行连发两拍)与编码试算；本批仅文档，无产品代码改动
+- time: 2026-12-05 01:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划件评审收口: 独立只读评审两轮 —— 首轮交回 5 条(1 major/2 minor/2 nit)全部采纳修复(短号指纹定义写死为元组规范 JSON 文本并补前序 D4 退役行、全量重建路径同样过差分点、全量做差成本兜底改为不缩面、state.json 迁移判据补已迁移键保留与重载幂等、夹具组键尺寸口径改为元组 JSON 2.5/49 KB), 另订正 3 处(回放规则补 upsert 撤销移除标记、URL 自由字符串清单列全、抓包分析日期改为 2026-12-04); 复评零发现。机械链遗留: 首轮轮次因并行开降级轮成为无 post 的遗留轮, 计数拒出, 回退方式待用户裁决'
+- time: 2026-12-05 02:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审链重走收口: 用户裁决清掉本批本地评审缓存后重走, 分面档(正确性与安全两个子代理串行)共三轮。r1 交回 8 条(1 major/4 minor/3 nit), 主 agent 对源码逐条核实后全部当场修(计划件 18 处 + 坑档 7 处加宽); r2 上轮全部闭合, 新增 2 条(1 minor/1 nit)已修(计划件 7 处); r3 零新增、上轮未回退。三轮收尾校验均 PASS。计数取 review.findings.counts: 修 10 / 入池 0 / 检 10/10 / 轮 3。实质改动: 派生物化保鲜立为不变量 12(组行 members 与未归组种子的 singles 行并列, 前端按 hash 反查每代重物化)、组键五处入口点名、抓包零命中比对的取值面与任务档记法写死、压缩端点不反射请求参数立为前提、排空门边界与 singles 形状改写及 D23 例外订正。同批: 用户裁决删除仓库根下未跟踪残留 tests-real/(真机套件迁到 tests/real/ 后的遗留, 无已跟踪文件)'
+- time: 2026-12-05 06:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审收口(新锚点 d10fa573): 期间远端推进 9 笔(坑档迁 YAML), 旧锚点 r4 作废; 备份后 stash→快进→pop, 2 个坑档 md 冲突按新规程接受删除, 复发与加宽移植进 yaml 条目(trigger/fix/guard/title/triggers/notes)并用 kb.pit recur 落 recurrence_log; issue 两处旧路径改 kb.pit show 写法。新锚点分面两轮: r1 安全面 0 条、正确性面 1 条 nit(悬空 md 引用)已修; r2 两面 0 条、上轮未回退。计数: 修 1 / 入池 0 / 检 1/1 / 轮 2; 基哈希 1fcdffd87732。合流后全量 7360 passed/7 skipped(见基线切片)。'
+hold: ''
+checksum: 4be43c6547a8eb7e09d2cef3c3dceec0ac0f1e315f13346f0c34a4d8b9b64205
