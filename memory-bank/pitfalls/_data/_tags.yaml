@@ -1,0 +1,22 @@
+# Pitfall tag vocabulary (closed set). Single source: memory-bank/pitfalls/_data/_tags.yaml.
+# Each entry carries axis (one of: 栈 / 平台 / 现象 / 工具) and desc (one-line semantic boundary).
+# Seed entries below are placeholders until the tags step finalizes the vocabulary from collisions.
+tags:
+  - name: tbd
+    axis: 现象
+    desc: "占位 tag: kb.new pitfall 骨架默认值, 定稿前须换成词表内真实 tag"
+  - name: config
+    axis: 工具
+    desc: "配置读写与校验相关"
+  - name: windows
+    axis: 平台
+    desc: "Windows 平台特有行为"
+  - name: linux
+    axis: 平台
+    desc: "Linux 平台特有行为"
+  - name: pytest
+    axis: 工具
+    desc: "pytest 测试框架相关"
+  - name: git
+    axis: 栈
+    desc: "Git 命令与仓库状态相关"

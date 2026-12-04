@@ -274,7 +274,7 @@ def test_kb_scripts_import_cleanly() -> None:
     for name in (
         "_common", "gen_kb_index", "gen_all", "check_kb_structure", "gen_active_recent", "gen_baseline_recent",
         "check_doc_links", "timekit", "check_wording", "new_doc", "wrap_session", "check_doc_templates", "flip_status",
-        "bump_doc", "check_status_drift"
+        "bump_doc", "check_status_drift", "pitfall_store"
     ):
         path = SKILL_SCRIPTS / f"{name}.py"
         assert path.is_file(), f"缺少 {path.relative_to(ROOT)}"

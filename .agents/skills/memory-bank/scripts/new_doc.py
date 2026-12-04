@@ -47,7 +47,7 @@
     python <skill-dir>/scripts/new_doc.py task [<topic>] --title ".." [--legacy-md]     # 默认 .yaml; --legacy-md 走冻结的 .md 模板
     python <skill-dir>/scripts/new_doc.py issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier light|standard] [--module ".."] [--reporter ".."] [--topic <kebab>] [--refs p1,p2]
     python <skill-dir>/scripts/new_doc.py report [<topic>] --title ".." [--refs p1,p2]
-    python <skill-dir>/scripts/new_doc.py pitfall [<slug>] --class <7 类之一> --title ".." --triggers "词, 词"
+    python <skill-dir>/scripts/new_doc.py pitfall [<slug>] --class <7 类之一> --title ".." --triggers "词, 词, 词" [--guard <node-id>]
     python <skill-dir>/scripts/new_doc.py baseline [<slug>] --title ".." --total "3498 passed + 4 skipped(根)"
     python <skill-dir>/scripts/new_doc.py --root <dir> --mb-dir <dir> <family> ...   # 覆盖探测
 传参统一 (issue 26-11-08-1131): 专题主键**位置参数与 --topic 两形态全族等价**, 跨族套形态不再 rc=1
@@ -121,6 +121,24 @@ def _utf8_stdout() -> None:
 
 def _html_escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _yaml_quote(text: str) -> str:
+    """Quote a plain scalar for the pitfall yaml skeleton (ASCII-safe escaping)."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _pitfall_trigger_lines(raw: str) -> str:
+    """`--triggers` -> yaml list lines; pad to 3 so the skeleton is L1-shaped.
+
+    Real triggers are route decisions and must be filled in by the author; the padding only
+    makes the skeleton satisfy `triggers >= 3`. Cross-entry uniqueness (L2) still forces a
+    real replacement before commit.
+    """
+    words = [w.strip() for w in raw.split(",") if w.strip()]
+    while len(words) < 3:
+        words.append(f"TODO-trigger-{len(words) + 1}")
+    return "\n".join(f"  - {_yaml_quote(word)}" for word in words)
 
 
 def _sibling_tasks_dirs(root: Path, names: tuple[str, ...]) -> list[Path]:
@@ -221,7 +239,12 @@ def _resolve_refs(raw: str, root: Path, mb: Path) -> tuple[list[str], list[Path]
 
 
 def _chain_refs(rendered: str, refs: list[str], ext: str) -> str:
-    """本件自己的正向声明: HTML 写 `doc-refs` meta, md 写 `**Refs:**` 行 (只动元数据行)。"""
+    """本件自己的正向声明: HTML 写 `doc-refs` meta, md 写 `**Refs:**` 行 (只动元数据行)。
+
+    yaml 条目不存手写引用 (schema 单点 references/pitfall-store.md): 不往 yaml 里塞 md 语法行。
+    """
+    if ext == ".yaml":
+        return rendered
     set_refs = html_set_refs if ext == ".html" else md_set_refs
     for rel in refs:
         rendered = set_refs(rendered, rel)
@@ -388,8 +411,10 @@ def _print_remaining(
         print(f"【判断】按档位填正文 (模板零 SLOT): {ISSUE_NEXT_STEP[tier]}")
     else:  # P3 二期族: pitfall / report / baseline (计划 §04, §5.3 口径)
         hints = {
-            "pitfall": "条目按「触发/判别/处置」三必填写 (守阵/复发选填); "
-                       "触发词已由 --triggers 填入三行头 (裁定 A7 参数分支, 头部零 SLOT)",
+            "pitfall":
+                "结构化条目 yaml: 填 trigger/diagnose/fix 与真实 triggers/tags; "
+                "--guard 缺省时 no_guard_reason 留空, kb.pit check 会报红直到写明原因; "
+                "schema 单点 .agents/skills/memory-bank/references/pitfall-store.md",
             "report": "报告出厂即 Done (快照完成即终态); 改版直接编辑正文 —— "
                       "kb.bump 对无变更记录段的件 fail-fast 指路",
             "baseline":
@@ -483,8 +508,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--triggers",
         default="",
-        help="触发词 (英文逗号分隔) —— 三行头族的 `> 触发:` 行: 路由判断不可派生, 走参数 "
-        "(裁定 A7 参数分支; 头部区零 SLOT 契约); 仅 pitfall 族",
+        help="触发词 (英文逗号分隔) —— 坑档 yaml 的 triggers 数组: 路由判断不可派生, 走参数 "
+        "(裁定 A7 参数分支); 不足 3 个时骨架补 TODO 占位; 仅 pitfall 族",
+    )
+    parser.add_argument(
+        "--guard",
+        default="",
+        help="坑档守阵 (测试 node id 或路径) —— 仅 pitfall 族: 给出则骨架写非空 guard 且缺省 "
+        "no_guard_reason (过 L1); 不给则写 guard: null + 空 no_guard_reason (L1 必报红, 逼填原因)",
     )
     parser.add_argument(
         "--total",
@@ -512,6 +543,11 @@ def main(argv: list[str] | None = None) -> int:
     if yaml_task and args.refs:
         return _fail("--refs 不适用于 .yaml task 档案: 机器区用 plan/issues 字段表达认领链 "
                      "(或显式 --legacy-md 走旧 md 的 **Refs:** 行)")
+    if args.guard and family != "pitfall":
+        return _fail("--guard 仅 pitfall 族可用 (坑档条目字段)")
+    if family == "pitfall" and args.refs:
+        return _fail("--refs 不适用于 pitfall 族: 结构化条目不存手写引用, "
+                     "外部引用改写为 kb.pit show <id> 由 refs 步统一处理")
 
     if family == "slice":
         return _fail(
@@ -656,8 +692,19 @@ def main(argv: list[str] | None = None) -> int:
         values = {key: html.escape(value, quote=True) for key, value in raw.items()}
         template_name = spec.template_by_tier[tier]
     elif family == "pitfall":
-        filename = f"{args.topic}.md"
-        values = {"TITLE": args.title, "TRIGGERS": args.triggers}
+        # 计划 26-12-04-0912: 一条一 yaml, 骨架直接落 `_data/<class>/<id>.yaml` (D5)。
+        # 头部零 SLOT 契约由 yaml 模板接手: 机器字段 (id/class/title/triggers/guard) 全派生,
+        # guard 缺省时特意留空 no_guard_reason —— 这是 L1 (6) 该报红的必填判断, 不是漏填。
+        filename = f"{args.topic}.yaml"
+        guard = args.guard.strip()
+        values = {
+            "ID": args.topic,
+            "CLASS": args.doc_class,
+            "TITLE": _yaml_quote(args.title),
+            "TRIGGERS": _pitfall_trigger_lines(args.triggers),
+            "GUARD": _yaml_quote(guard) if guard else "null",
+            "NO_GUARD_REASON": "" if guard else 'no_guard_reason: ""',
+        }
     elif family == "report":
         filename = f"{moment.strftime('%y-%m-%d-%H%M')}-report-{args.topic}.html"
         values = {

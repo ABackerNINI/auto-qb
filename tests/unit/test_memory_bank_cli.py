@@ -78,8 +78,9 @@ P0 机器区 task YAML (计划 26-12-01-2202): `kb.new task` 新建默认落 `.y
 针对存量 `.md` 模板/认领链/翻转的用例显式带 `--legacy-md` 钉住冻结格式; YAML schema、
 步骤合并、`--no-task` 豁免与 issue 伴随件由 `tests/unit/test_memory_bank_task_yaml.py`
 专项覆盖 (两份夹具互不替代: 旧格式回归 + 新格式机检)。
-- test_new_doc_templates_lead_with_only_answer_slot: 五个文档族模板的第一个 SLOT 必须是
-  「本篇只回答」+ 预算/触顶固定动作 (2026-11-05 计划 §07 P1/P2 的写前判定)
+- test_new_doc_templates_lead_with_only_answer_slot: md/html 三族 (plan/task/report) 模板的第一个
+  SLOT 必须是「本篇只回答」+ 预算/触顶固定动作 (2026-11-05 计划 §07 P1/P2); 坑档已改 yaml 骨架,
+  零 HTML SLOT + TODO 占位, 结构归校验内核
 - test_doc_templates_checker_is_wired: 检查器挂在 kb.check 与提交闸门两侧 (不接线 = 没人跑;
   与 test_commit_gate_covers_kb_check 同旨)
 
@@ -117,8 +118,15 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
   stdout 含「机械 0」收录断言 (2026-11-08 重构 W3: progress 族退役, 冒烟随之收缩)
 - test_new_doc_phase2_family_params_fail_fast: 族参数校验 —— 坑档缺/坏 `--class`、缺
   `--triggers`; 基线缺 `--total` 全 fail-fast (之后假定输入合法)
-- test_pitfall_refs_chain_bidirectionally: D4 反向认领对坑档形态 (md 锚点链的三行头
-  分支) —— 坑档正向 `**Refs:**` + 档案目标反向声明, 幂等
+- test_pitfall_refs_are_not_stored_in_entries: 结构化坑档条目不存手写引用 —— kb.new pitfall
+  带 --refs 必须 fail-fast; 引用改写为 kb.pit show <id> 由 refs 步统一处理 (计划 §3.2/§04)
+- test_new_doc_pitfall_yaml_skeleton_guard_branches: kb.new pitfall 两条分支 (计划 §04 store 验收) ——
+  带 --guard 产 `_data/<类>/<id>.yaml` 骨架且过 L1; 不带 --guard 时 guard=null +
+  no_guard_reason 空占位必须被 L1 报红, 填原因后转绿
+- test_pitfall_kernel_layers_and_counters: 校验内核 L1 7 条 / L2 3 条 / L3 3 条 + 两个计数器
+  (校验次数 == 改动条目数; 键读取次数 == N), 空 _data 树必须被接受
+- test_pitfall_kernel_accepts_real_empty_data_tree: 对**真实** `_data/` 空树验收 —— 7 类目录、
+  axis+desc 词表解析、空 _misses.jsonl, 内核 check_all 零问题且键读取次数 == 0
 - test_checker_report_mutations_judged_red: 报告族红绿双验 —— 删 doc-status / 词表外值
   / 留 SLOT 三类突变逐类判红, 还原复绿 (状态承载族第二例, HTML 面)
 - test_family_registry_matches_templates (扩展): 报告出厂 Done + doc-type 同源; 坑档/
@@ -919,10 +927,15 @@ def test_family_registry_matches_templates() -> None:
     assert f'content="{fams["report"].default_status}"' in report_tpl, "report 模板的 doc-status 必须 == 注册表出厂状态 (Done)"
     assert 'content="report"' in report_tpl, "report 模板的 doc-type 必须与族名一致"
 
-    # P3: 三行头族的触发词走 --triggers 参数 (裁定 A7 参数分支; 头部区零 SLOT 契约)
-    # (2026-11-08 重构 W3: progress 族退役, 三行头 --triggers 族只剩 pitfall)
+    # 坑档结构化 (计划 26-12-04-0912): 一条一 yaml, 模板的机器字段占位由 kb.new 派生,
+    # guard 缺省时专门留空 no_guard_reason —— L1 (6) 必须报红的判断点。
     tpl = (templates / fams["pitfall"].template).read_text(encoding="utf-8")
-    assert "> 触发: @@TRIGGERS@@" in tpl, "pitfall 模板必须留触发词占位 (由 --triggers 填, 头部区不留 SLOT)"
+    for marker in ("@@ID@@", "@@CLASS@@", "@@TITLE@@", "@@TRIGGERS@@", "@@GUARD@@", "@@NO_GUARD_REASON@@"):
+        assert marker in tpl, f"pitfall yaml 模板缺占位 {marker}"
+    pitfall_spec = fams["pitfall"]
+    assert pitfall_spec.ext == ".yaml" and pitfall_spec.dir == "pitfalls/_data"
+    assert pitfall_spec.naming_re is _common.PITFALL_YAML_FILE_RE, "坑档 yaml 命名正则必须 import 单点"
+    assert pitfall_spec.index_script == "", "结构化条目不重建 md 索引 (_data 下无 _about.md)"
 
     # P3: baseline 模板 H1 含 --total 占位 + 基线时间占位 (排序键, 回退用文件名前缀)
     baseline_tpl = (templates / fams["baseline"].template).read_text(encoding="utf-8")
@@ -1008,7 +1021,9 @@ def test_new_doc_templates_lead_with_only_answer_slot() -> None:
 
     fams = _common.FAMILIES
     templates = SKILL_SCRIPTS.parent / "templates"
-    for fam in ("plan", "task", "report", "pitfall"):
+    # 坑档 26-12-04 改 yaml 骨架: 不再走 HTML SLOT 契约, TODO 占位由 schema 单点定义,
+    # 结构由校验内核 (pitfall_store) 盯住 —— 这里只守仍用 md/html 模板的三族。
+    for fam in ("plan", "task", "report"):
         text = (templates / fams[fam].template).read_text(encoding="utf-8")
         slots = re.findall(r"<!--\s*SLOT:.*?-->", text, re.S)
         assert slots, f"{fam} 模板不得零 SLOT"
@@ -1018,6 +1033,10 @@ def test_new_doc_templates_lead_with_only_answer_slot() -> None:
             assert "快照冻结, 不设 cap" in text, "report 冻结件不设 cap"
         else:
             assert "预算" in text and "禁止压文案" in text, f"{fam} 模板须写明预算与触顶固定动作"
+
+    pitfall_tpl = (templates / fams["pitfall"].template).read_text(encoding="utf-8")
+    assert "<!-- SLOT:" not in pitfall_tpl, "坑档 yaml 骨架不得掺 md 的 SLOT 语法"
+    assert "TODO:" in pitfall_tpl, "坑档 yaml 骨架须留 TODO 占位供人工填"
 
 
 def test_doc_templates_checker_is_wired() -> None:
@@ -1440,15 +1459,16 @@ def test_kb_status_and_bump_are_registered() -> None:
 
 
 def test_new_doc_creates_phase2_families(tmp_path: Path) -> None:
-    """P3 四族真建冒烟 (计划 §06): 坑档 (`--class` 7 类 + `--triggers`, 头部零 SLOT 契约) /
-    报告 (出厂即 Done 终态) / 基线 (`--total` 誊写 + 基线时间排序键) / 进展件 (三行头)。
+    """P3 族真建冒烟 (计划 §06 + 26-12-04-0912 store): 坑档 (`--class` 7 类 + `--triggers`,
+    一条一 yaml) / 报告 (出厂即 Done 终态) / 基线 (`--total` 誊写 + 基线时间排序键)。
 
-    每族: rc=0 + 「机械 0」收录断言 + 头部字段由参数/时间戳派生; 建后残留 SLOT 判红、
-    填完判绿; 扫描面恰 2 件 (report + baseline —— 坑档/进展件命名无时间戳, 不在冻结线
-    扫描面, 直接 validate_file)。
+    每族: rc=0 + 「机械 0」收录断言 + 机器字段由参数派生; 报告/基线建后残留 SLOT 判红、
+    填完判绿; 扫描面恰 2 件 (report + baseline —— 坑档 yaml 不在 md 冻结线扫描面)。
     """
     import io
     from contextlib import redirect_stderr, redirect_stdout
+
+    import yaml
 
     new_doc = _new_doc()
     checker = _doc_templates()
@@ -1466,15 +1486,27 @@ def test_new_doc_creates_phase2_families(tmp_path: Path) -> None:
         assert "机械 0" in out.getvalue(), f"{family} 输出缺「机械 0」收录断言: {out.getvalue()}"
         return out.getvalue()
 
-    build("pitfall", **{"class": "kb"}, title="冒烟坑标题", topic="smoke-pitfall", triggers="触发词1, 触发词2")
+    build(
+        "pitfall",
+        **{"class": "kb"},
+        title="冒烟坑标题",
+        topic="smoke-pitfall",
+        triggers="触发词1, 触发词2",
+        guard="tests/unit/test_smoke.py::test_smoke",
+    )
     build("report", title="冒烟报告", topic="smoke-report")
     build("baseline", title="冒烟基线", topic="smoke-baseline", total="3498 passed + 4 skipped(根)")
 
     paths = _p3_family_paths(mb)
 
-    # 坑档: 三行头由参数/标题派生 (摘要 = --title 预填, 裁定 A1 口径); 触发词来自 --triggers
-    pitfall_text = paths["pitfall"].read_text(encoding="utf-8")
-    assert pitfall_text.startswith("# 冒烟坑标题\n\n> 摘要: 冒烟坑标题\n> 触发: 触发词1, 触发词2\n")
+    # 坑档: 一条一 yaml, 落 _data/<类>/<id>.yaml; 机器字段由参数派生, 触发词不足 3 个补占位
+    pitfall = yaml.safe_load(paths["pitfall"].read_text(encoding="utf-8"))
+    assert pitfall["id"] == "smoke-pitfall"
+    assert pitfall["class"] == "kb"
+    assert pitfall["title"] == "冒烟坑标题"
+    assert pitfall["triggers"][:2] == ["触发词1", "触发词2"] and len(pitfall["triggers"]) >= 3
+    assert pitfall["guard"] == "tests/unit/test_smoke.py::test_smoke"
+    assert "no_guard_reason" not in pitfall
 
     # 报告: 出厂即 Done 终态 (doc-forms 状态词节: report 恒 Done) + dark CSS
     report_text = paths["report"].read_text(encoding="utf-8")
@@ -1487,14 +1519,14 @@ def test_new_doc_creates_phase2_families(tmp_path: Path) -> None:
     assert baseline_text.startswith("# 3498 passed + 4 skipped(根) —— 冒烟基线")
     assert re.search(r"^> 基线时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", baseline_text, re.MULTILINE)
 
-    # 建后: 残留 SLOT 判红 (坑档不在扫描面 —— 直接 validate_file)
-    assert checker.validate_file(paths["pitfall"], "pitfall"), "坑档建后应残留 SLOT (待填)"
+    # 建后: 残留 SLOT 判红 (坑档 yaml 不在 md 冻结线扫描面)
     problems, checked = checker.check_new_faces(tmp_path, mb)
     assert checked == 2, f"扫描面应恰好 2 件 (线后 report + baseline): {checked}"
     assert len(problems) == 2, f"report 与 baseline 建后残留 SLOT 应判红: {problems}"
 
-    # 填完: 三族 validate_file 全绿 + 扫描面全绿
-    for family, path in paths.items():
+    # 填完: 两份 md 族 validate_file 全绿 + 扫描面全绿
+    for family in ("report", "baseline"):
+        path = paths[family]
         _fill_slots(path)
         assert checker.validate_file(path, family) == [], f"{family} 填完必须绿: {checker.validate_file(path, family)}"
     problems, checked = checker.check_new_faces(tmp_path, mb)
@@ -1765,9 +1797,9 @@ def test_checker_scan_face_excludes_issues(tmp_path: Path) -> None:
     assert not any("issue" in p for p in problems), f"issue 件不得入扫描面 (零触碰): {problems}"
 
 
-def test_pitfall_refs_chain_bidirectionally(tmp_path: Path) -> None:
-    """D4 反向认领对坑档形态 (md 锚点链的三行头分支 —— 三行头最后一个 `>` 行后插
-    `**Refs:**`): 坑档正向声明 + 档案目标反向声明本坑档, 幂等。"""
+def test_pitfall_refs_are_not_stored_in_entries(tmp_path: Path) -> None:
+    """结构化坑档条目不存手写引用 (计划 26-12-04-0912 §3.2/§04) —— kb.new pitfall 带 --refs
+    必须 fail-fast; 外部引用改写为 kb.pit show <id> 由 refs 步统一处理, 不往 yaml 塞 md 语法行。"""
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
@@ -1775,27 +1807,228 @@ def test_pitfall_refs_chain_bidirectionally(tmp_path: Path) -> None:
     mb = tmp_path / "memory-bank"
     mb.mkdir()
 
-    def run(argv: list[str]) -> int:
-        err = io.StringIO()
-        with redirect_stdout(io.StringIO()), redirect_stderr(err):
-            rc = new_doc.main(["--root", str(tmp_path), "--mb-dir", str(mb), *argv])
-        assert rc == 0, err.getvalue()
-        return rc
+    err = io.StringIO()
+    with redirect_stdout(io.StringIO()), redirect_stderr(err):
+        rc = new_doc.main(
+            [
+                "--root",
+                str(tmp_path), "--mb-dir",
+                str(mb), "pitfall", "--class", "git", "--title", "带链坑档", "--topic", "chained-pitfall", "--triggers",
+                "词", "--refs", "memory-bank/tasks/some-task.md"
+            ]
+        )
+    assert rc == 1 and "--refs" in err.getvalue(), f"坑档带 --refs 必须拒: {err.getvalue()}"
+    assert not (mb / "pitfalls" / "_data" / "git" / "chained-pitfall.yaml").exists(), \
+        "拒绝后不得落半文件"
 
-    run(["task", "--legacy-md", "--title", "认领目标档案", "--topic", "backend-refs-tgt"])
-    task = next((mb / "tasks").glob("*-backend-refs-tgt.md"))
-    run(
-        [
-            "pitfall", "--class", "git", "--title", "带链坑档", "--topic", "chained-pitfall", "--triggers", "词", "--refs",
-            f"memory-bank/tasks/{task.name}"
+
+def test_new_doc_pitfall_yaml_skeleton_guard_branches(tmp_path: Path) -> None:
+    """kb.new pitfall 两条分支 (计划 26-12-04-0912 §04 store 验收): 带 --guard 的骨架过 L1;
+    不带 --guard 时 guard=null + 空 no_guard_reason 必须被 L1 报红, 填原因后转绿。"""
+    import io
+    import sys
+    from contextlib import redirect_stderr, redirect_stdout
+
+    import yaml
+
+    if str(SKILL_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SKILL_SCRIPTS))
+    import pitfall_store
+
+    new_doc = _new_doc()
+    mb = tmp_path / "memory-bank"
+    mb.mkdir()
+
+    def build(topic: str, guard: str = "") -> Path:
+        argv = [
+            "--root",
+            str(tmp_path), "--mb-dir",
+            str(mb), "pitfall", "--class", "kb", "--title", "坑档标题", "--topic", topic, "--triggers", "t1, t2, t3"
         ]
-    )
-    pitfall = mb / "pitfalls" / "git" / "chained-pitfall.md"
+        if guard:
+            argv += ["--guard", guard]
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            assert new_doc.main(argv) == 0
+        return mb / "pitfalls" / "_data" / "kb" / f"{topic}.yaml"
 
-    assert f"**Refs:** memory-bank/tasks/{task.name}" in pitfall.read_text(encoding="utf-8"), \
-        "坑档必须正向声明 Refs (锚点链: 三行头最后一个 `>` 行后)"
-    assert f"memory-bank/pitfalls/git/chained-pitfall.md" in task.read_text(encoding="utf-8"), \
-        "档案目标必须反向声明本坑档"
+    guarded = build("guarded-entry", guard="tests/unit/test_x.py::test_y")
+    assert guarded.is_file(), "骨架必须落 _data/<类>/<id>.yaml"
+    entry, problems = pitfall_store.parse_entry_text(
+        guarded.read_text(encoding="utf-8"),
+        path="memory-bank/pitfalls/_data/kb/guarded-entry.yaml",
+        stem="guarded-entry",
+        class_dir="kb",
+    )
+    assert problems == [] and entry is not None, f"骨架必须能被解析: {problems}"
+    assert entry.data["guard"] == "tests/unit/test_x.py::test_y"
+    assert "no_guard_reason" not in entry.data
+    assert pitfall_store.check_entry(entry) == [], f"带 --guard 骨架必须过 L1: {pitfall_store.check_entry(entry)}"
+
+    plain = build("plain-entry")
+    assert yaml.safe_load(plain.read_text(encoding="utf-8"))["guard"] is None
+    entry2, problems2 = pitfall_store.parse_entry_text(
+        plain.read_text(encoding="utf-8"),
+        path="memory-bank/pitfalls/_data/kb/plain-entry.yaml",
+        stem="plain-entry",
+        class_dir="kb",
+    )
+    assert problems2 == [] and entry2 is not None
+    red = pitfall_store.check_entry(entry2)
+    assert any("no_guard_reason" in p for p in red), f"不带 --guard 必须报红: {red}"
+    filled = pitfall_store.LoadedEntry(
+        path=entry2.path,
+        stem=entry2.stem,
+        class_dir=entry2.class_dir,
+        data={
+            **entry2.data, "no_guard_reason": "no guard needed for docs-only pitfall"
+        },
+    )
+    assert pitfall_store.check_entry(filled) == [], "填原因后必须转绿"
+
+
+def test_pitfall_kernel_layers_and_counters() -> None:
+    """校验内核 L1 7 条 / L2 3 条 / L3 3 条 + 两个计数器; 空 _data 树必须被接受。"""
+    import sys
+
+    if str(SKILL_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SKILL_SCRIPTS))
+    import pitfall_store as ps
+
+    def make(
+        entry_id: str,
+        class_name: str,
+        triggers: list[str],
+        tags: list[str],
+        *,
+        guard: str | None = "tests/unit/test_x.py::test_y",
+        reason: str | None = None,
+        fix: str = "fix",
+        recurrence_log: list | None = None,
+    ) -> ps.LoadedEntry:
+        data = {
+            "id": entry_id,
+            "class": class_name,
+            "title": "title",
+            "triggers": triggers,
+            "tags": tags,
+            "trigger": "when",
+            "diagnose": "how",
+            "fix": fix,
+            "guard": guard,
+            "recurrence_log": recurrence_log or [],
+            "notes": "",
+            "status": "open",
+        }
+        if reason is not None:
+            data["no_guard_reason"] = reason
+        return ps.LoadedEntry(
+            path=f"memory-bank/pitfalls/_data/{class_name}/{entry_id}.yaml",
+            stem=entry_id,
+            class_dir=class_name,
+            data=data,
+        )
+
+    base = make("entry-one", "kb", ["t1", "t2", "t3"], ["tbd"])
+    other = make("entry-two", "kb", ["t4", "t5", "t6"], ["config"])
+    third = make("entry-three", "git", ["t7", "t8", "t9"], ["tbd"])
+
+    # 空树: 零问题, 两个计数器都为 0。
+    empty = ps.check_all([], [], {"tbd"}, run_l3=True)
+    assert empty.ok and empty.stats.validated_count == 0 and empty.stats.keys_read_count == 0
+
+    # 全绿 + 计数器: 校验次数 = 改动条目数; 键读取次数 = N (改动后的条目数)。
+    green = ps.check_all([base], [base, other], {"tbd", "config"})
+    assert green.ok, green.problems
+    assert (green.stats.validated_count, green.stats.keys_read_count) == (1, 2)
+    added = ps.check_all([third], [base, other, third], {"tbd", "config"})
+    assert added.ok and (added.stats.validated_count, added.stats.keys_read_count) == (1, 3)
+    assert ps.check_all([], [base, other], {"tbd", "config"}).stats.validated_count == 0
+
+    # L1 (1)(2) negative: required fields / counts / scalar types / enums / notes+guard types.
+    def probe(**mut: object) -> list[str]:
+        entry = make("entry-one", "kb", ["a", "b", "c"], ["tbd"])
+        entry.data.update(mut)
+        return ps.check_entry(entry)
+
+    missing = make("entry-one", "kb", ["a", "b", "c"], ["tbd"])
+    del missing.data["diagnose"]
+    assert any("missing required field diagnose" in p for p in ps.check_entry(missing))
+    assert any("at least 3" in p for p in probe(triggers=["a", "b"]))
+    assert any("at least 1" in p for p in probe(tags=[]))
+    assert any("must be a non-empty string" in p for p in probe(title=""))
+    assert any("kebab slug" in p for p in probe(id="Bad_ID"))
+    assert any("status must be one of" in p for p in probe(status="closed"))
+    assert any("notes must be a string" in p for p in probe(notes=[]))
+    assert any("guard must be a non-empty string or null" in p for p in probe(guard=[]))
+
+    # L1 判据: fix 上限 / 守阵互斥 / recurrence_log 形态 / id 与文件名 / class 与目录。
+    assert any(
+        "fix exceeds" in p for p in ps.check_entry(make("entry-one", "kb", ["a", "b", "c"], ["tbd"], fix="x" * 2001))
+    )
+    both = make("entry-one", "kb", ["a", "b", "c"], ["tbd"], reason="why")
+    assert any("mutually exclusive" in p for p in ps.check_entry(both))
+    neither = make("entry-one", "kb", ["a", "b", "c"], ["tbd"], guard=None)
+    assert any("no_guard_reason is required" in p for p in ps.check_entry(neither))
+    bad_log = make("entry-one", "kb", ["a", "b", "c"], ["tbd"], recurrence_log=[{"date": "2026-12-04"}])
+    assert any("recurrence_log[0]" in p for p in ps.check_entry(bad_log))
+    mismatched = ps.LoadedEntry(path="kb/entry-one.yaml", stem="other", class_dir="kb", data=base.data)
+    assert any("does not match filename stem" in p for p in ps.check_entry(mismatched))
+    wrong_class = ps.LoadedEntry(path="kb/entry-three.yaml", stem="entry-three", class_dir="kb", data=third.data)
+    assert any("does not match directory" in p for p in ps.check_entry(wrong_class))
+
+    # L2 判据: (8) 撞 triggers / (9) 词表外 tag / (10) id 全库唯一。
+    collision = ps.KeyEntry("entry-three", "kb", ("t1", "t9", "t10"), ("tbd", ), "collision.yaml")
+    assert any("duplicate (class, trigger)" in p for p in ps.check_cross([base.key(), collision], {"tbd"}))
+    assert any("closed vocabulary" in p for p in ps.check_cross([base.key()], set()))
+    dup_id = ps.KeyEntry("entry-one", "git", ("u1", "u2", "u3"), ("tbd", ), "dup.yaml")
+    assert any("duplicate id" in p for p in ps.check_cross([base.key(), dup_id], {"tbd"}))
+
+    # L3 判据: (11) 零 md / (12) 零 attachments / (13) 引用完整性。
+    l3 = ps.check_tree(
+        ["memory-bank/pitfalls/kb/old.md"],
+        ["memory-bank/pitfalls/attachments"],
+        [("doc.md", "deleted-id")],
+        {"entry-one"},
+    )
+    assert any("obsolete markdown" in p for p in l3)
+    assert any("obsolete attachments" in p for p in l3)
+    assert any("cannot resolve" in p for p in l3)
+    assert ps.check_tree([], [], [("doc.md", "entry-one")], {"entry-one"}) == []
+
+
+def test_pitfall_kernel_accepts_real_empty_data_tree() -> None:
+    """空 _data 树 (7 类目录 + axis/desc 词表 + 空 _misses.jsonl) 必须被内核接受 (§04 store 验收)。"""
+    import sys
+
+    if str(SKILL_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SKILL_SCRIPTS))
+    import pitfall_store as ps
+
+    data_dir = ROOT / "memory-bank" / "pitfalls" / "_data"
+    assert data_dir.is_dir()
+    for class_name in ps.CLASSES:
+        assert (data_dir / class_name).is_dir(), f"缺类目录: {class_name}"
+    assert (data_dir / "_misses.jsonl").is_file()
+
+    vocab, problems = ps.parse_tag_vocab((data_dir / "_tags.yaml").read_text(encoding="utf-8"))
+    assert problems == [], f"种子词表必须带 axis+desc 且可解析: {problems}"
+    assert vocab and all({"axis", "desc"} <= set(item) for item in vocab.values())
+
+    entries: list[ps.LoadedEntry] = []
+    for class_name in ps.CLASSES:
+        for path in sorted((data_dir / class_name).glob("*.yaml")):
+            entry, parse_problems = ps.parse_entry_text(
+                path.read_text(encoding="utf-8"),
+                path=path.as_posix(),
+                stem=path.stem,
+                class_dir=class_name,
+            )
+            assert parse_problems == [] and entry is not None, parse_problems
+            entries.append(entry)
+
+    report = ps.check_all(entries, entries, vocab)
+    assert report.ok, report.problems
+    assert report.stats.keys_read_count == len(entries), "键读取次数必须 == 现存条目数 N"
 
 
 def test_checker_report_mutations_judged_red(tmp_path: Path) -> None:

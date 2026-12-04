@@ -166,6 +166,9 @@ PITFALL_CLASSES = ("git", "web-ui", "backend", "testing", "ops", "kb", "docs")
 
 # 主题文件名: 小写英文与数字, 短横线分段 (同款裸名正则见上方 issue 族的 SLUG_RE)
 TOPIC_FILE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+# 结构化坑档条目文件名 (`pitfalls/_data/<class>/<id>.yaml`, 计划 26-12-04-0912 §3.1 D5):
+# 与 TOPIC_FILE_RE 同款 slug, 只换扩展名 —— 存量 .md 仍走上面那份, 两份不混用。
+PITFALL_YAML_FILE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.yaml$")
 
 # 会话切片文件名: 定宽 `YY-MM-DD-HHMM-<slug>` —— 前缀定宽才能保证**字典序 == 时间序**
 # (写成 `26-9-3-34` 立刻乱序)。WARN: 与 tasks/ 档案「不带时分、同天同专题必撞同路径」的故意设计
@@ -396,13 +399,17 @@ FAMILIES: dict[str, FamilySpec] = {
     "pitfall":
         FamilySpec(
             name="pitfall",
-            dir="pitfalls",
-            ext=".md",
-            template="pitfall.md",
+            # 计划 26-12-04-0912: 一条一 yaml, 落在 `_data/<class>/<id>.yaml` (D5)。
+            # 旧 `pitfalls/<class>/<topic>.md` 由 migrate 步统一删除; 这里不再建 md。
+            dir="pitfalls/_data",
+            ext=".yaml",
+            template="pitfall.yaml",
             statuses=(),
             default_status="",
-            index_script="gen_kb_index",  # pitfalls/<class>/_index.md + pitfalls/_index.md 类指针 (唯一幸存索引面)
-            naming_re=TOPIC_FILE_RE,
+            # `_data` 下没有 `_about.md`, gen_kb_index 不扫描它 (索引只服务存量 md, migrate 后退役);
+            # 建条目不碰索引, 避免把生成物当作条目写入面。
+            index_script="",
+            naming_re=PITFALL_YAML_FILE_RE,
             domain_first=False,
             subdir_flag="class",  # `--class` 选 7 类之一 (单点 PITFALL_CLASSES)
             subdir_values=PITFALL_CLASSES,

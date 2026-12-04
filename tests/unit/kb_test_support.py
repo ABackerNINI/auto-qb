@@ -287,7 +287,7 @@ def _write_issue(mb: Path, name: str = "26-10-17-0900-bug-p2.html") -> Path:
 def _p3_family_paths(mb: Path) -> dict[str, Path]:
     """P3 冒烟四件的落点 (同 build 顺序)。"""
     return {
-        "pitfall": mb / "pitfalls" / "kb" / "smoke-pitfall.md",
+        "pitfall": mb / "pitfalls" / "_data" / "kb" / "smoke-pitfall.yaml",
         "report": next((mb / "reports").glob("*-report-smoke-report.html")),
         "baseline": next((mb / "testing" / "baselines").glob("*-smoke-baseline.md")),
     }
