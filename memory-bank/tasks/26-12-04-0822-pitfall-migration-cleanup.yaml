@@ -32,6 +32,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-04 08:22
-events: []
+events:
+- time: 2026-12-05 00:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 在坑档结构化 0912 的 convention 步给 0822 前序计划加作废横幅，口径按 0912 R3 收窄：§05 与三档处置顺序作废，kb.history 与机制单点由新计划承接；仅改计划 HTML 加横幅，未改其它内容
 hold: ''
-checksum: 950d0696489458fc97ba5bba8e3070dbe8db28c16262ff5598d10bae49af31a5
+checksum: b4f030e682bd4bcad896fc6e265f078c7486018e014d1644623194200de5745c

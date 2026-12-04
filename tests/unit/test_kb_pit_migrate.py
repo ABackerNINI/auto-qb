@@ -9,7 +9,7 @@
 - test_real_pointer_audit_delivery: 真实 164 行指针 JSONL 六列齐全/删153+压11/未标记0, plan(write=True) 在 tmp 落盘同形态 JSONL
 - test_plan_dry_run_writes_nothing: plan 默认只读, 不生成报告/JSONL, 不改任何文件字节
 - test_apply_is_idempotent_with_fake_remover: apply 用注入的 remover 不启 git 子进程, 第二次 apply 为 no-op 且报告字节不变
-- test_unresolved_ledger_matches_plan: tmp 样本逐行核对 JSONL 与 plan().unresolved 五字段, 真仓只读重导 49 行不漂移
+- test_unresolved_ledger_matches_plan: tmp 样本逐行核对 JSONL 与 plan().unresolved 五字段, 真仓只读按 plan() 重导并与 JSONL 逐行自洽（当前 46 行）
 """
 from __future__ import annotations
 
@@ -349,5 +349,5 @@ def test_unresolved_ledger_matches_plan(tmp_path: Path, monkeypatch):
     real = pm.plan(ROOT)
     real_ledger = ROOT / "memory-bank" / "reports" / pm.UNRESOLVED_JSONL_SUFFIX
     real_rows = [json.loads(line) for line in real_ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(real_rows) == len(real.unresolved) == 49
+    assert len(real_rows) == len(real.unresolved)
     assert real_rows == [{key: item.get(key, "") for key in fields} for item in real.unresolved]

@@ -3,6 +3,7 @@
 > 计划来源：`memory-bank/plans/26-12-04-0912-plan-pitfall-structure.html` §3.1 / §3.5 / §04「store」行 / §06 D1–D26。
 > 本文是字段、词表、不变量与校验分层的**唯一人读定义**；实现单点在 `<skill>/scripts/pitfall_store.py`（校验内核）。
 > 改字段语义先改本文，再改内核与建件骨架，禁止在命令/文档里各写一份。
+> 命令面与数据生命周期的单点在 [pitfall-lifecycle.md](pitfall-lifecycle.md)；本文只定 schema。
 
 ## 1. 载体与命名
 
@@ -88,3 +89,11 @@ rebase / cherry-pick 不过增量闸门，兜底靠 `test.full`。
 - `triggers` 预填 3 个占位元素、`tags` 预填 1 个占位 tag（均需人工换成真值；占位只保证 L1 形态合法，词表闭集由 L2 ⑨ 把关）。
 
 不提供 `kb.pit add` / `set` / `rm`：迁移脚本、codemod、rebase 合流本来就直接写文件，设白名单等于第一天就破例。
+
+## 7. 命令面接口（消费侧）
+
+本文只定字段与不变量；下列**已收录**命令消费这些字段，命令行为不在本文复述（单点见 [pitfall-lifecycle.md](pitfall-lifecycle.md)）：
+
+- 读：`kb.find <类> "<现象句>"` / `kb.find --classes`（检索）、`kb.pit show <id>`（单条全文）、`kb.pit check --staged|--all`（按 §5 分层校验）。
+- 写：`kb.pit recur <id> --why "..."`（追加 `recurrence_log`）、`kb.pit tag-add` / `tag-rm`（维护 §3 闭集词表）、`kb.new pitfall`（§6 骨架）。
+- `pitfall_import.py` / `pitfall_migrate.py` / `pitfall_tags.py` / `pitfall_index.py` 是一次性脚本，不进命令面；理由同上（迁移合流直改文件）。

@@ -10,6 +10,7 @@
 - test_pit_check_staged_uses_index_not_worktree: section 3.5 反向用例 —— 暂存干净而工作树冲突必须绿, 暂存冲突而工作树已修必须红
 - test_pit_check_all_reads_worktree_and_runs_l3: check --all 从真实工作树读条目(校验次数==条目数), 且 L3 旧 md 必须判红
 - test_kb_pit_is_registered: kb.pit 已收录进 .commands/kb (收录协议; 不接线 = 没人跑)
+- test_kb_pit_find_routes_are_registered: kb.find/kb.pit 注册与接线(kb.find run/timeout=120); AGENTS/README/kb-structure 出现的 kb.* 路由 id 全部对账 config.toml
 
 git 子进程一律用内存索引替身 (sidefx 守卫只允许 node, 真起 git 会越界)。替身覆盖命令实际调用的四类
 git 入口: rev-parse / ls-files / show :blob / diff --cached / grep --cached, 且只返回暂存侧内容。
@@ -20,6 +21,7 @@ import io
 import re
 import subprocess
 import sys
+import tomllib
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,6 +39,13 @@ import pitfall_store as ps  # noqa: E402
 
 GUARD = "tests/unit/test_x.py::test_y"
 PY_REF_RE = re.compile(r"kb\.pit\s+show\s+[a-z0-9][a-z0-9-]*")
+# `kb.pit show` / `kb.find --classes` 等子命令形态统一归一到 config.toml 的 task id。
+ROUTE_DOCS = (
+    Path("AGENTS.md"),
+    Path("memory-bank/README.md"),
+    Path(".agents/skills/memory-bank/references/kb-structure.md"),
+)
+TASK_ID_RE = re.compile(r"\b(kb\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)\b")
 TAG_TEXT = (
     "tags:\n"
     '  - name: tbd\n    axis: 现象\n    desc: "placeholder tag"\n'
@@ -308,6 +317,25 @@ def test_kb_pit_is_registered() -> None:
     config = (ROOT / ".commands" / "kb" / "config.toml").read_text(encoding="utf-8")
     assert '[tasks."kb.pit"]' in config, "kb.pit 必须收录进 .commands/kb"
     assert "pitfall_cmd.py" in config
+
+
+def test_kb_pit_find_routes_are_registered() -> None:
+    config_text = (ROOT / ".commands" / "kb" / "config.toml").read_text(encoding="utf-8")
+    assert '[tasks."kb.find"]' in config_text, "kb.find 必须收录进 .commands/kb"
+    assert '[tasks."kb.pit"]' in config_text, "kb.pit 必须收录进 .commands/kb"
+    tasks = tomllib.loads(config_text)["tasks"]
+    find_task = tasks["kb.find"]
+    assert find_task["run"] == ["python <skill-dir:memory-bank>/scripts/pitfall_find.py <args>"]
+    assert find_task["timeout"] == 120
+
+    route_ids: set[str] = set()
+    for rel in ROUTE_DOCS:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        ids = set(TASK_ID_RE.findall(text))
+        route_ids.update(ids)
+        missing = sorted(ids - tasks.keys())
+        assert not missing, f"{rel} 提到的路由 task 未注册: {missing}"
+    assert {"kb.find", "kb.pit"} <= route_ids, "README/AGENTS/kb-structure 必须保留坑档路由 id"
 
 
 # --------------------------------------------------------------------------- check --all

@@ -5,7 +5,7 @@
 
 ## 知识库路由(本文件粗路由,细路由单点在`memory-bank/README.md`)
 
-按任务读哪份文档的细则在`memory-bank/README.md`细路由表(含改代码前/跑git前的pitfalls索引)。检索纪律依次:`kb.active`、README路由、`grep -rn`兜底;禁止整读。
+按任务读哪份文档的细则在`memory-bank/README.md`细路由表。检索纪律依次:`kb.active`、`kb.find`、README路由。
 
 ## 命令
 

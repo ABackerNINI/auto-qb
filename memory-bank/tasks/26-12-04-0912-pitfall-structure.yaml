@@ -34,12 +34,12 @@ steps:
   updated: 2026-12-04 20:50
 - id: refs
   state: done
-  evidence: 可改面旧路径改写 490 refs/280 files(issues155/tests109/src56/.agents45/.commands43/testing36/scripts18/其余28), 49 处不可映射保守保留并逐条登记(memory-bank/reports/data-pitfall-unresolved-refs.jsonl 五列); slug->id 用 importer 复算 415 主档/298 单条/117 多条/846 条, 23 处标题提示命中; 164 指针 JSONL 删153+压11 未标记0; 冻结面残留 1581 refs 如实登记一字未改(含 testing/real-baselines); audit md0/dirs0/fix>2000=0/live0/unmarked0; kb.pit check --all 与 --staged 全绿
+  evidence: 可改面旧路径改写 490 refs/280 files(issues155/tests109/src56/.agents45/.commands43/testing36/scripts18/其余28), 46 处不可映射保守保留并逐条登记(memory-bank/reports/data-pitfall-unresolved-refs.jsonl 五列); slug->id 用 importer 复算 415 主档/298 单条/117 多条/846 条, 23 处标题提示命中; 164 指针 JSONL 删153+压11 未标记0; 冻结面残留 1581 refs 如实登记一字未改(含 testing/real-baselines); audit md0/dirs0/fix>2000=0/live0/unmarked0; kb.pit check --all 与 --staged 全绿
   updated: 2026-12-04 20:50
 - id: convention
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: '新建 pitfall-lifecycle.md(57 行: 三档处置→yaml 字段/status, kb.pit 五命令+kb.find, 内部脚本不进命令面); pitfall-store.md 补命令面接口节; AGENTS.md 检索纪律改 kb.active/kb.find/README 路由; README 坑档路由改命令面并清悬空链接; kb-structure 修脚本表(31 个 .py 与 2 个非 py 导航资产)/日志轮转无实体/索引退役; 0822 横幅按 R3 收窄; doc.caps AGENTS 余量 3103 SKILL 余量 1306 债务 2 不增, test.ascii 0 新增'
+  updated: 2026-12-05 00:34
 - id: guard
   state: open
   evidence: ''
@@ -139,5 +139,25 @@ events:
   step: ''
   from: ''
   to: 'U7 r2 minor: 按 plan 重导 49 处未映射清单, 报告/YAML 计数同步 49, 补 parity 用例'
+- time: 2026-12-05 00:34
+  command: kb.step
+  step: convention
+  from: open
+  to: done
+- time: 2026-12-05 00:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U8 convention 落地: 新建 pitfall-lifecycle.md 并补 pitfall-store 命令面接口; AGENTS/README/kb-structure 口径从旧 md 坑档迁到 kb.find 命令面; 0822 前序计划横幅按 R3 收窄'
+- time: 2026-12-05 00:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U8 文档清理: README/AGENTS 清除 pitfalls/_index.md 旧指针后 unresolved 由 49 降至 46, JSONL/报告/YAML 三处计数同步, 测试 parity 断言去掉硬编码 49'
+- time: 2026-12-05 01:04
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'U8 r2 minor: convention 证据对齐 kb-structure 导航资产计数口径(31 个 .py 与 2 个非 py 导航资产), 仅改字面量'
 hold: ''
-checksum: 167bb1c5687dd2bfcf6b6ce5d1a3a42f5ef33d56ffa532eefac1775d319c9465
+checksum: 689be3ed2b8cd381f28496edff3c6f05000b4b1dbf5ab55bb3584f1b49ecfe9a
