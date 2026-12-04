@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>坑档迁移清算：存量指针按新口径处置</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="pitfall-migration-cleanup">
+<meta name="doc-status" content="Superseded">
+<meta name="doc-added" content="26-12-04-0822">
+<meta name="doc-updated" content="26-12-04-0913">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-04-0822-pitfall-migration-cleanup.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: pitfall-migration-cleanup</div>
+<h1>坑档迁移清算：存量指针按新口径处置</h1>
+<p class="lede">本篇只回答: 已经迁出去的那 124 处指针怎么收场 —— 哪些连条目一起删、哪些压成一句、哪些保留。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-04-0822 · <b>doc-updated</b> 26-12-04-0913 · <b>doc-status</b> Superseded · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 全库机械排查(415 主档 / 124 处指针 / 59 附件) + git 史回溯(2026-09-29 cap 定调 / 11-05 B3 批 / 12-03 P0+P1 / 12-04 P2) + grilling 四轮
+</div>
+
+<p class="aside" style="border-left-color:#d98a8a;color:#d98a8a"><strong>本计划已被 26-12-04-0912 取代。</strong>作废范围: §05 实施步骤全部、§04 的三档处置顺序、§06 的 D1/D2/D3(已被新计划修正)。<strong>不作废</strong>: §04 的 <code>kb.history</code> 与机制单点 <code>pitfall-lifecycle.md</code>(由新计划 §3.6 承接)、§02 的 git 史证、§03 的现状底数。不得按本文的步骤执行。</p>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+
+<p>只做一件事: <b>把已有的迁移按新口径收场</b>。不碰从未迁移过的条目，不做全库瘦身。</p>
+
+<ul>
+  <li><b>已解决 + 有拦截型守阵 → 整条删</b>(条目 + 附件)。机器已守，文档是冗余。</li>
+  <li><b>无守阵 → 处置压成一句</b>(从附件取那句话)，删附件。规则必须留，事故叙事不留。</li>
+  <li><b>有未闭环标记 → 保留现状</b>(触发/判别 + 附件)。这类条目还需要处置细节，本轮不动。</li>
+  <li><b>回填原文取消</b> —— 6 个文件回填后 9,635–16,537 字符，全部超 8,000 cap；当初拆半就是被 cap 逼的，回填物理上走不通。</li>
+</ul>
+
+<p>设计底线: 删除即删除，不留指针、不留墓碑；复发靠 git 找回，重记即可。算成标准: 124 处指针清零(保留档除外)，59 个附件按处置收敛，<code>kb.check</code> / <code>test.full</code> 全绿。</p>
+
+<h2><span class="no">§02</span>为什么会有这些迁移(史证)</h2>
+
+<h3>一、cap 压力(2026-09-29 定调 → 11-05 执行)</h3>
+<ul>
+  <li>2026-09-29 定调「触顶一律精简/外迁到上限的 50%」；对 KB 主题文件就是机械外迁到 <code>attachments/</code>、原位留指针(计划 <code>26-09-30-2112-plan-memory-bank-cap-debt.html</code>)。</li>
+  <li>2026-11-05 <code>faada9a63</code>(B3 批): 36 件超限件降到 ≤8,000，提交信息原话「外迁原文逐字保留在 attachments/ 作为单一权威，主件只留判据与指针」「不做压文案」。</li>
+  <li>所以 web-ui 76 处<b>不是「已解决条目归档」，是 cap 逼出来的</b>。设计意图是主件留判据、附件存原文。</li>
+</ul>
+
+<h3>二、执行偏差</h3>
+<p>口径说「附件存原文」，实际做成：触发/判别留主件、只把处置放进附件。附件里没有判据，主件里没有处置 —— 两边都不是原文。这是执行层面的拆分，不是口径要的形态。</p>
+
+<h3>三、根治后的外迁(2026-12-03/04)</h3>
+<ul>
+  <li><code>b689f3b93</code>(P0，12-03 02:33): 动机是「现行口径与坑档仍停在旧语义，会误导后续会话」；外迁对象是<b>12 条复发流水</b>，条目本身没动。</li>
+  <li><code>4f1fce0f5</code>(P1 收尾，12-03 23:03): 「只外迁机械闸直接覆盖的子项，全文移入 attachments 留指针」，未闭环两点如实保留 —— 这是「已解决 → 外迁」的原型。</li>
+  <li><code>76f602071</code>(P2，12-04 07:04): basetemp 与 combobox 整条外迁留一行。</li>
+</ul>
+
+<p><b>tmpdir 没整条迁的原因就在此</b>: P0 那轮迁的是复发流水，不是条目；等到 P2 才出现整条外迁。同一个人两周内换了两套口径，因为从来没有单点。</p>
+
+<h2><span class="no">§03</span>现状底数</h2>
+
+<p><code>pitfalls/</code> 下共 59 个附件、124 处指针(含少量交叉引用与文档示例，逐文件核对时剔除)。按条目属性分:</p>
+
+<table>
+  <tr><th>文件</th><th>指针处</th><th>有守阵</th><th>未闭环</th><th>处置形态</th></tr>
+  <tr><td>layout-css.md</td><td>19</td><td>1</td><td>0</td><td>处置纯指针 19</td></tr>
+  <tr><td>overlays.md</td><td>16</td><td>0</td><td>0</td><td>处置纯指针 16</td></tr>
+  <tr><td>template-render.md</td><td>16</td><td>0</td><td>2</td><td>处置纯指针 16</td></tr>
+  <tr><td>frontend-split.md</td><td>13</td><td>9</td><td>0</td><td>处置纯指针 13</td></tr>
+  <tr><td>contract-api.md</td><td>11</td><td>2</td><td>0</td><td>处置纯指针 10</td></tr>
+  <tr><td>cap-counting.md</td><td>8</td><td>3</td><td>0</td><td>混用</td></tr>
+  <tr><td>platform-fs.md</td><td>7</td><td>1</td><td>1</td><td>混用</td></tr>
+  <tr><td>qb-api.md</td><td>4</td><td>1</td><td>0</td><td>处置纯指针 4</td></tr>
+  <tr><td>smoke.md</td><td>4</td><td>1</td><td>0</td><td>混用</td></tr>
+  <tr><td>editing-traps / assertions / frozen-column</td><td>3 / 3 / 2</td><td>1 / 2 / 1</td><td>0</td><td>混用</td></tr>
+  <tr><td>parallel-run / patching</td><td>2 / 2</td><td>2 / 2</td><td>1 / 1</td><td>已外迁 + 双份</td></tr>
+  <tr><td>其余单点(git / kb 类)</td><td>19</td><td>14</td><td>2</td><td>已外迁</td></tr>
+</table>
+
+<p>合计: 有守阵 37 处、未闭环 7 处、其余 80 处。<code>cap-externalize-empty-heading.md</code> 里的 <code>attachments/&lt;文件&gt;.md</code> 是文档示例，不在处置面。</p>
+
+<h2><span class="no">§04</span>方案</h2>
+
+<h3>处置顺序(先命中先处置)</h3>
+<ol>
+  <li><b>未闭环</b>(含 <code>未闭环</code> / <code>待拍板</code> / 挂 issue) → 保留条目与附件，不动。</li>
+  <li><b>有拦截型守阵</b> → 删条目，删该条目独占的附件；守阵仅告警的按第 3 档。</li>
+  <li><b>其余</b> → 处置压成一句(取附件里那句可执行动作)，删附件。</li>
+</ol>
+
+<p class="aside">附件共用时(一个附件被多条引用)，只要还有一条保留，附件就留；引用它的条目全删/全压后，附件才删。</p>
+
+<h3>复发找回</h3>
+<p>新增 <code>commands run kb.history &lt;关键词&gt;</code>: 在全史(含已删文件)检索坑档条目，输出 commit / 日期 / 文件 / 条目标题 / 命中行。重记前先查一次。</p>
+
+<h3>机制单点(技能包)</h3>
+<ul>
+  <li>新建 <code>.agents/skills/memory-bank/references/pitfall-lifecycle.md</code>: 坑档定位、三档处置、删除即删除、复发重记、<code>kb.history</code> 用法、禁止项(已解决不留附件/不留「已外迁」指针)。</li>
+  <li><code>kb-structure.md</code> 与坑档处置重叠的段落缩成一行指针，顺带修漂移(脚本表 7/25、<code>*-history</code> 轮转已无实体)。</li>
+  <li><code>SKILL.md</code> references 区加一行指针，<b>不进收尾 DoD</b>。</li>
+</ul>
+
+<h2><span class="no">§05</span>实施步骤</h2>
+
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>convention</code></td><td>新建 <code>references/pitfall-lifecycle.md</code>；kb-structure 重叠段缩指针并修漂移；SKILL.md references 加一行。</td><td>三处落地；<code>doc.caps</code> 无新增债务；SKILL.md 余量为正。</td></tr>
+  <tr><td><code>history-cmd</code></td><td>新增 <code>kb.history</code>: 脚本落 <code>.commands/kb/scripts/</code> + config 收录。</td><td>用已删条目关键词实测命中(commit/日期/标题)；无命中给明确空结果行。</td></tr>
+  <tr><td><code>webui</code></td><td>6 文件 76 处: 未闭环 2 条保留；有守阵 13 条删；其余 61 条压一句。删 <code>layout-css-details</code> 等 6 个附件(保留条目引用的除外)。</td><td>6 文件字符降幅 ≥ 40%；每条三件套完整；无死链；<code>kb.check</code> 绿。</td></tr>
+  <tr><td><code>others</code></td><td>其余 pitfalls 指针(48 处): 同三档处置；剔除交叉引用与文档示例。</td><td>指针清零(保留档除外)；附件按独占关系删除；<code>doc.links</code> 零坏链。</td></tr>
+  <tr><td><code>tmpdir</code></td><td>P0 条目(有守阵)整条删；5 个附件随删；保留「规程单点」与 sandbox 交叉链接。</td><td>文件只剩三行头 + 规程单点 + 交叉链接；无附件引用。</td></tr>
+  <tr><td><code>guard</code></td><td>扩 <code>tests/unit/test_memory_bank_structure.py</code>: ①pitfalls 主档出现附件链接时，所在条目必须有未闭环标记 ②禁「已外迁」字样 ③附件必须有主档反向链接(无孤儿) ④三件套必填(沿用)。</td><td>四条逐条红验；全量绿。</td></tr>
+  <tr><td><code>verify</code></td><td><code>kb.check</code> / <code>doc.caps</code> / <code>kb.index</code> / <code>test.full</code> + 新基线切片。</td><td>全绿；基线数字只写切片一处。</td></tr>
+</table>
+
+<p class="aside">冻结层(tasks / plans / reports / baselines / active-context)一行不改；非 pitfalls 附件(conventions / architecture / testing 共 19 个)不动。<span style="color:#d98a8a">作废说明: 附件已由 26-12-04-0912 全部删除，「附件共用时保留」这条规则随之失效，无需守阵。</span></p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>本轮只修已有迁移，不做全库瘦身(未迁移条目、非 pitfalls 附件均不动)</td><td>2026-12-04</td></tr>
+  <tr><td>D2</td><td>已解决且有拦截型守阵 → 整条删，不建附件、不留指针</td><td>2026-12-04</td></tr>
+  <tr><td>D3</td><td>无守阵 → 处置压一句，删附件；不回填原文(回填必超 cap)</td><td>2026-12-04</td></tr>
+  <tr><td>D4</td><td>有未闭环标记 → 保留现状，本轮不动</td><td>2026-12-04</td></tr>
+  <tr><td>D5</td><td>复发重记；找回靠 <code>kb.history</code>，不建墓碑/指针</td><td>2026-12-04</td></tr>
+  <tr><td>D6</td><td>机制只放技能包，不进收尾 DoD</td><td>2026-12-04</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>误删未闭环条目</td><td>未闭环标记写在附件而非主档</td><td>判定时同时扫主档与附件；存疑不删，按未闭环保留</td></tr>
+  <tr><td>误删规则</td><td>把「仅告警守阵」当拦截型</td><td>逐条看守阵是断言/拦截还是只打 WARN；只告警落第 3 档</td></tr>
+  <tr><td>交叉引用被当迁移指针</td><td>kb 类文件链到 tmpdir 的附件</td><td>逐文件核对；只处理本条目自有指针，交叉引用改写为主档链接或删除</td></tr>
+  <tr><td>附件共用被误删</td><td>一个附件被多条引用，部分保留</td><td>删除前统计引用数；有任一保留条目即保留附件</td></tr>
+  <tr><td>压缩丢信息</td><td>处置一句话写不全</td><td>压句只保留可执行动作与关键参数；细节若仍现行，改用守阵而不是文档</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-04-0822</span> 初版: 四轮 grilling + git 史回溯定案 —— 只修已有迁移；三档处置(未闭环保留 / 有守阵删 / 其余压一句)；回填取消(回填必超 cap)；<code>kb.history</code> 兜底复发。</li>
+</ul>
+
+</div>
+</body>
+</html>

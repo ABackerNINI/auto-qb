@@ -1,0 +1,37 @@
+topic: pitfall-migration-cleanup
+plan: memory-bank/plans/26-12-04-0822-plan-pitfall-migration-cleanup.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: convention
+  state: open
+  evidence: ''
+  updated: 2026-12-04 08:22
+- id: history-cmd
+  state: open
+  evidence: ''
+  updated: 2026-12-04 08:22
+- id: webui
+  state: open
+  evidence: ''
+  updated: 2026-12-04 08:22
+- id: others
+  state: open
+  evidence: ''
+  updated: 2026-12-04 08:22
+- id: tmpdir
+  state: open
+  evidence: ''
+  updated: 2026-12-04 08:22
+- id: guard
+  state: open
+  evidence: ''
+  updated: 2026-12-04 08:22
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-04 08:22
+events: []
+hold: ''
+checksum: 950d0696489458fc97ba5bba8e3070dbe8db28c16262ff5598d10bae49af31a5

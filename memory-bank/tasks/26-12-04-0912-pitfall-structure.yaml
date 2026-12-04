@@ -1,0 +1,58 @@
+topic: pitfall-structure
+plan: memory-bank/plans/26-12-04-0912-plan-pitfall-structure.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: store
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: cmd
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: importer
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: index
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: find
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: tags
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: migrate
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: refs
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: convention
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: guard
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-04 09:12
+events:
+- time: 2026-12-04 09:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划定稿: 坑档结构化改造(一条一 yaml + 守阵盯结构 + FTS5 单跳检索); 六轮 grilling Q1-Q18; 前序计划 26-12-04-0822 标 Superseded'
+hold: ''
+checksum: d037fb848df86dfd45641094f9a3d98dcc9c94fe62a4abf13dae6327c223c83d

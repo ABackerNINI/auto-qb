@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>坑档结构化改造：数据权威 + 命令检索</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="pitfall-structure">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-04-0912">
+<meta name="doc-updated" content="26-12-04-0924">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-04-0912-pitfall-structure.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: pitfall-structure</div>
+<h1>坑档结构化改造：数据权威 + 命令检索</h1>
+<p class="lede">本篇只回答: 坑档怎么从 515 个 markdown 改成「一条一 yaml + 守阵盯结构 + FTS5 单跳检索」——数据怎么存、结构怎么保证、检索怎么一跳到位。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-04-0912 · <b>doc-updated</b> 26-12-04-0924 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 六轮 grilling(Q1–Q18) + 全库实测(415 主档 / 59 附件 / 758~978 条目 / 5,108 触发词 / 1,748 处外部引用) + 前序计划 26-12-04-0822(被本计划取代)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+
+<p>坑档现在的形态是给人读的散文集，agent 要定位一条坑得走四跳: 主索引 → 分卷 → 主题文件 → 附件。改造目标是把它变成<strong>可机读的记录集</strong>，定位一条坑只要一次命令、一个返回。</p>
+
+<h3>三条不变量</h3>
+<ol>
+  <li><strong>单一权威</strong>: yaml 是唯一权威，markdown 不再作为知识载体存在。没有 md 就没有「主件与附件谁是原文」的问题。</li>
+  <li><strong>写入不设白名单</strong>: 条目用编辑器直接改，不要求走命令；结构由守阵在提交前盯住。校验分<strong>增量</strong>(闸门: 字段校验只查改动文件，另加全库键扫描与树级检查) 与<strong>全量</strong>(<code>test.full</code>) 两层。</li>
+  <li><strong>单跳检索</strong>: 命中一条直接返回全文，命中多条才返回列表。检索路径上不允许出现「去哪个文件看」。</li>
+</ol>
+
+<h3>做到什么程度算成</h3>
+<ul>
+  <li>任意条目可被一条命令按现象句定位，返回含 <code>id / class / 触发 / 判别 / 处置 / 守阵 / 复发</code>。</li>
+  <li>条目边界唯一可机读，条目总数唯一确定(不再有 758 与 978 两个数)。</li>
+  <li>零 md、零附件、零附件链、零死链。</li>
+  <li>守阵覆盖可统计，无守阵的条目必须写明为什么没有。</li>
+  <li>定位一条坑的读入量 ≤ 1 个条目。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+
+<table>
+  <tr><th>项</th><th>实测</th><th>说明</th></tr>
+  <tr><td>markdown 总量</td><td>515 个</td><td>415 主题 + 33 索引 + 8 <code>_about</code> + 59 附件</td></tr>
+  <tr><td>条目数</td><td class="bad">758 ~ 978</td><td>按 <code>###</code> 是 758；含 <code>##</code> 是 978。82 个文件用 <code>##</code> 分节且混着「现象与代价」「同族旧账」这类结构节 —— <strong>条目数不可机读</strong></td></tr>
+  <tr><td>字段实况</td><td>触发 815 / 判别 794 / 处置 793 / 守阵 263 / 复发 235</td><td>另有 30+ 种一次性临时字段，无词表约束</td></tr>
+  <tr><td>处置=纯指针</td><td class="bad">82 条(10.8%)</td><td>layout-css 18 / overlays 15 / template-render 14 / frontend-split 12 / contract-api 10</td></tr>
+  <tr><td>附件→附件链</td><td class="bad">12 条 / 5 文件</td><td>其中 tmpdir 那条的中继目标已不存在(死链)</td></tr>
+  <tr><td>触发词</td><td>5,108 次 / 4,682 去重</td><td>跨文件撞词 298 个；<strong>类内撞词 206 个</strong>(红验 10 处 / flaky 9 / 假红 9 / xdist 8)</td></tr>
+  <tr><td>索引层</td><td class="bad">26 卷 + 7 主索引</td><td>web-ui 9 卷 / testing 10 卷；单文件最多挂 58 个触发词(19 条并集)</td></tr>
+  <tr><td>外部引用</td><td>1,748 处</td><td>散布在 skills 规程、守阵测试、commands 配置、KB 正文</td></tr>
+  <tr><td>检索命令</td><td class="bad">0 个</td><td>kb 任务 18 个，没有 find/search</td></tr>
+  <tr><td>条目体量</td><td>中位 686 字符</td><td>含代码块 15 条、表格 2 条、超 2,000 字符 33 条</td></tr>
+</table>
+
+<p class="aside">关键判断: 痛点不是「文件太多」，是<strong>记录粒度与检索粒度错位</strong> —— 索引以文件为单位，知识以条目为单位。一条坑藏在 19 条的并集里，触发词又是并集，路由精度必然塌。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+
+<h3>3.1 数据模型</h3>
+<p>一条坑一个文件: <code>memory-bank/pitfalls/_data/&lt;类&gt;/&lt;id&gt;.yaml</code>。文件名即条目 ID，kebab slug，<strong>全库唯一</strong>(跨类也唯一，避免引用歧义)。</p>
+
+<table>
+  <tr><th>字段</th><th>必填</th><th>类型 / 约束</th></tr>
+  <tr><td><code>id</code></td><td>是</td><td>kebab slug，与文件名一致，全库唯一</td></tr>
+  <tr><td><code>class</code></td><td>是</td><td>7 类之一: backend / docs / git / kb / ops / testing / web-ui</td></tr>
+  <tr><td><code>title</code></td><td>是</td><td>一句话标题</td></tr>
+  <tr><td><code>triggers</code></td><td>是</td><td>数组，≥3 个；<strong>(class, 每个元素) 唯一</strong></td></tr>
+  <tr><td><code>tags</code></td><td>是</td><td>数组，≥1 个；必须取自闭集词表 <code>_tags.yaml</code></td></tr>
+  <tr><td><code>trigger</code></td><td>是</td><td>何时适用(原「触发」正文)。<strong>不参与唯一性</strong>，与 <code>triggers</code> 是两回事</td></tr>
+  <tr><td><code>diagnose</code></td><td>是</td><td>怎么判别(原「判别」)</td></tr>
+  <tr><td><code>fix</code></td><td>是</td><td>怎么处置(原「处置」)，<strong>≤ 2,000 字符</strong>(检索返回体上限)</td></tr>
+  <tr><td><code>guard</code></td><td>否</td><td>守阵测试 node id 或路径；为 <code>null</code> 时 <code>no_guard_reason</code> 必填</td></tr>
+  <tr><td><code>no_guard_reason</code></td><td>条件必填</td><td><code>guard</code> 为 <code>null</code> 时必填，否则必须缺省 —— 两者<strong>互斥且穷尽</strong></td></tr>
+  <tr><td><code>recurrence_log</code></td><td>否</td><td>数组，元素 <code>{date, why}</code>；<strong>复发次数 = 数组长度</strong>(派生量，不另存整数)</td></tr>
+  <tr><td><code>notes</code></td><td>否</td><td>长尾字段(根因/现象/教训/家族关系等)的收容处，自由文本</td></tr>
+  <tr><td><code>status</code></td><td>是</td><td><code>open</code> / <code>solved</code></td></tr>
+</table>
+
+<p class="aside"><strong>体量口径</strong>: 整条不设总上限，只有 <code>fix</code> ≤ 2,000 字符 —— 因为只有 <code>fix</code> 会被单跳检索整段返回。<code>diagnose</code> 与 <code>notes</code> 不设上限。</p>
+
+<p>词表单点 <code>_data/_tags.yaml</code>: 每个 tag 带 <code>axis</code>(栈 / 平台 / 现象 / 工具) 与 <code>desc</code>(一句话语义边界)。</p>
+
+<h3>3.2 写入方式与命令面</h3>
+<p><strong>写入不设白名单</strong>: 条目就是文件，任何编辑器直接改。<b>本轮新增</b>的命令只有五条，其中写命令三件(<code>recur</code> / <code>tag-add</code> / <code>tag-rm</code>)，读命令两件(<code>show</code> / <code>check</code>)。</p>
+<table>
+  <tr><th>命令</th><th>读写</th><th>为什么要有</th></tr>
+  <tr><td><code>kb.pit recur &lt;id&gt; --why "..."</code></td><td>写</td><td>要同时追加 <code>recurrence_log</code> 条目(带日期与「为什么没命中」)，手改最容易漏这一半</td></tr>
+  <tr><td><code>kb.pit tag-add</code></td><td>写</td><td>词表是闭集，必须带 <code>axis</code> 与 <code>desc</code>，重名要拒</td></tr>
+  <tr><td><code>kb.pit tag-rm</code></td><td>写</td><td>删有引用的 tag 必须拒并打印引用条目</td></tr>
+  <tr><td><code>kb.pit show &lt;id&gt;</code></td><td>读</td><td>打印单条全文</td></tr>
+  <tr><td><code>kb.pit check [--staged|--all]</code></td><td>读</td><td>结构与不变量自检；<code>--staged</code> 增量(闸门挂这个)，<code>--all</code> 全量</td></tr>
+</table>
+<p>另有既有命令两条，改造不新增:<code>kb.new pitfall</code>(建骨架，从写 md 改成写 yaml) 与 <code>kb.check</code>(其 <code>--all</code> 形态与 <code>kb.pit check --all</code> 同一实现，不各写一套)。检索命令 <code>kb.find</code> 见 3.3。</p>
+<p class="aside"><strong>不提供</strong> <code>kb.pit add</code> / <code>set</code> / <code>rm</code>。理由: 迁移脚本、codemod、rebase 合流本来就直接写文件，设白名单等于第一天就破三个例；校验逻辑写在命令里只覆盖命令写这一条路，写在守阵里同时覆盖三条路。</p>
+
+<h3>3.3 检索</h3>
+<ul>
+  <li><code>kb.find &lt;类&gt; "&lt;现象句&gt;"</code> —— 类必选(检索面直接缩到 1/7)。<strong>该类命中为 0 时自动回退全库并显式提示</strong>，避免类判错就白查。</li>
+  <li><code>kb.find --classes</code> —— 打印 7 类 + 条目数 + 一句话范围，替代读 <code>_about.md</code> 那一跳。</li>
+  <li><code>kb.find --tag &lt;t&gt;</code> / <code>--guard none</code> / <code>--recur-min 1</code> —— 切片过滤。</li>
+  <li><strong>输出形态</strong>: 命中 1 条 → 直接打印全文(触发/判别/处置/守阵/复发)；命中多条 → 只返回列表(id / 类 / 标题 / 复发 / 有无守阵)，不返回正文。</li>
+  <li><strong>排序</strong>: 触发词精确命中 &gt; tag 命中 &gt; 标题命中 &gt; 正文命中次数；同分按复发次数降序。</li>
+  <li><strong>空结果写日志</strong>: 查空时记一条(词 / 类 / 时间)到 <code>_data/_misses.jsonl</code> —— 这是词表完备性的唯一驱动源。</li>
+</ul>
+
+<h3>3.4 索引</h3>
+<ul>
+  <li>SQLite FTS5，<code>_data/_index.db</code>，gitignore 不入库，可从 yaml 随时重建，服务 <code>kb.find</code> 与 <code>kb.pit show</code>。</li>
+  <li>中文走<strong>二元组预切分</strong> + <code>unicode61</code>；ASCII 走词干与前缀。<span class="wr">不用 <code>trigram</code> 分词 —— 实测 2 字词(「卡片」「空隙」)直接查空。</span></li>
+  <li>短 ASCII 词容忍编辑距离 ≤ 1(<code>tmpdri</code> 仍命中 <code>tmpdir</code>)。</li>
+  <li>陈旧检测用<strong>内容指纹</strong>: <code>路径 + sha1(文件字节)</code> 的聚合，不依赖 mtime 与 size —— 同 size 同秒的改写会被 mtime+size 漏判，内容哈希不会。</li>
+  <li><strong>不建任何入库的派生物</strong>(不设 <code>_catalog.jsonl</code>)。跨条目唯一性靠<strong>键扫描</strong>: 只读每条的 <code>id / class / triggers / tags</code> 四个字段，不解析正文。<span class="wr">任何入库的派生物都要配同步校验，而同步校验本身要么退回 O(N)、要么留缝；键扫描直接 O(N) 读键，简单且无缝。</span></li>
+</ul>
+
+<h3>3.5 校验分层：增量字段校验 + 全库键扫描</h3>
+<p>闸门成本由三部分组成: <b>字段校验 O(改动数)</b> + <b>键扫描 O(N)</b>(只读 4 个字段，不解析正文) + <b>树级检查 O(树文件数)</b>(零 md / 零 attachments)。它<b>不做</b>的是「全量字段校验」—— 但确实要读全库的键与全树的文件名。<span class="wr">这一点必须说清，不能含糊成「只查改动文件」</span>。</p>
+
+<table>
+  <tr><th>层</th><th>判据</th><th>作用域与数据源</th><th>成本</th></tr>
+  <tr><td>L1 单文件<br>(7 条)</td><td>①必填字段齐全 ②类型正确 ③<code>id</code> 与文件名一致 ④<code>class</code> 与目录一致 ⑤<code>fix</code> ≤ 2,000 ⑥<code>guard</code> 与 <code>no_guard_reason</code> 互斥且穷尽 ⑦<code>recurrence_log</code> 元素形态正确</td><td>只读 <code>git diff --cached --diff-filter=ACMR</code> 命中且匹配 <code>_data/&lt;类&gt;/*.yaml</code> 的文件；<strong>显式排除</strong> <code>_tags.yaml</code> / <code>_misses.jsonl</code>(它们不是条目)</td><td>O(改动数)</td></tr>
+  <tr><td>L2 跨条目<br>(3 条)</td><td>⑧<code>(class, triggers[*])</code> 唯一 ⑨<code>tags</code> 全在闭集内 ⑩<code>id</code> 全库唯一</td><td>改动文件的<strong>暂存 blob</strong> + 全库条目的<strong>键字段</strong>(只读 4 个字段，不解析正文，不读 <code>_index.db</code>)。⑨ 对键扫描到的<b>每一条</b> <code>tags</code> 逐一比对闭集 —— 只改 <code>_tags.yaml</code> 时没有任何条目文件在改动集里，⑨ 靠这条全量比对才成立</td><td>O(N) 键扫描 + O(改动数 × 触发词数)；N≈978 时实测上界 &lt; 0.5s</td></tr>
+  <tr><td>L3 全量<br>(3 条)</td><td>⑪零 <code>pitfalls/**/*.md</code> ⑫零 <code>attachments/</code> ⑬<strong>引用完整性</strong>: 所有 <code>kb.pit show &lt;id&gt;</code> 的 id 都能解析到现存条目</td><td>⑪⑫ 是树级 glob(恒跑)；⑬ 要扫全库 1,748 处引用，只在含删除或重命名时跑。<b>⑬ 的「现存条目」以暂存树 <code>_data/**/*.yaml</code> 的实际条目为唯一依据，禁读 <code>_index.db</code></b> —— 索引是工作树派生物，借它判定会让被删 id 仍然可解析</td><td>⑪⑫ O(树文件数)；⑬ 约 1s</td></tr>
+</table>
+
+<p><b>闸门挂载</b>: L1 + L2 + ⑪⑫，恒跑。<b>唯一例外</b>: 本批含<b>删除(D) 或重命名(R)</b>时额外跑 ⑬ —— <code>--diff-filter=ACMR</code> 含 R 但不含 D，而 <code>git mv</code> 改 id 时状态是 R：旧 id 的引用同样会悬空，所以 R 必须和 D 一样触发 ⑬。<code>test.full</code> 的定义 = L1+L2+L3 全量。</p>
+
+<p class="aside"><b>L2 的数据源是暂存快照，不是工作树</b>: <code>--staged</code> 校验暂存内容，而工作树可能有未暂存改动。所以 L2 读改动文件的<b>暂存 blob</b>，键扫描也按暂存树走。<br>反向用例必须成立: 暂存内不冲突、工作树把某条 trigger 改成冲突 → <code>--staged</code> 必须绿；暂存内冲突、工作树已修 → 必须红。</p>
+
+<p><b>为什么不做入库的紧凑目录</b>: 目录能把 L2 降到 O(1)，但它本身是要同步的生成物 —— 改条目忘重生成会拿陈旧目录判唯一性、删条目会留下幽灵行、单一文件还会把「一条一 yaml」好不容易拆掉的冲突热点重新装回去。<span class="wr">键扫描多花的是 0.3 秒，目录多花的是三种长期维护成本</span>。N 增长到数千条时再回头评估。</p>
+
+<p><b>可度量</b>: <code>kb.pit check</code> 内置两个计数器。记 <b>N = 改动后的暂存树条目数</b>(即校验时实际存在的条目数，新增一条就是 N+1 之后的值，删除一条就是 N−1 之后的值；不是固定的 978):</p>
+<ul>
+  <li><b>校验次数</b> == 本批 ACMR 命中的条目数(纯 D 批次为 0，属正常，此时由 ⑬ 兜底)</li>
+  <li><b>键读取次数</b> == N —— 统一取改动后的值，增删批次都断言 ==N，不写 N±1</li>
+  <li>键扫描耗时 &lt; 0.5s @N≈978</li>
+</ul>
+
+<p><b>rebase / cherry-pick 不过闸门</b>，增量校验天然漏检这条路径。兜底是 <code>test.full</code> 的全量: 一旦漏进去，下一次全量必红。闸门管增量、全量管兜底，两层都要有。</p>
+
+<h3>3.6 与前序计划的衔接</h3>
+<p>前序计划 <code>26-12-04-0822</code> 的六条决策与七个步骤在新方案下的去向(史证与现状底数作为本计划 §02 的输入保留，不随计划作废):</p>
+<table>
+  <tr><th>前序项</th><th>新方案处置</th></tr>
+  <tr><td>三档处置(有守阵删 / 无守阵压一句 / 未闭环保留)</td><td>判据保留，执行形态改为 yaml 字段与 <code>status</code></td></tr>
+  <tr><td>回填取消(理由: 必超 8,000 cap)</td><td><strong>理由作废、结论保留</strong> —— 新约束是 <code>fix</code> ≤2,000 字符(检索返回体量)，多数仍回填不下</td></tr>
+  <tr><td>124 处指针底数</td><td>留作迁移基线；迁移后应为 0(处置是字段，不是链接)</td></tr>
+  <tr><td><code>kb.history</code></td><td>保留 —— 删掉的条目 <code>kb.find</code> 查不到，复发找回只能靠它</td></tr>
+  <tr><td>机制单点 <code>pitfall-lifecycle.md</code></td><td>内容重写: 三档处置 → 数据生命周期与命令面</td></tr>
+  <tr><td>kb-structure 漂移(脚本表 7/25、<code>*-history</code> 轮转)</td><td>仍要做，且索引改造必然碰它</td></tr>
+  <tr><td>webui / others / tmpdir 三步</td><td>并入 <code>migrate</code> 步；tmpdir P0 的处置(自举探测接管、<code>TMP_ROOT_CANDIDATES</code>)必须先落 <code>fix</code> 再删条目</td></tr>
+  <tr><td>guard 四条</td><td><strong>①②③ 全部随附件消失而作废</strong>(附件必须有未闭环标记 / 禁「已外迁」字样 / 附件必须有主档反向链接)；仅 ④「三件套必填」演化进新守阵，对应 §3.5 的 L1 ①</td></tr>
+  <tr><td>D1 只修已有迁移</td><td><strong>作废</strong> —— 本计划是全库改造</td></tr>
+  <tr><td>D2 有守阵 → 整条删</td><td>保留，<strong>加前提</strong>: 删之前守阵测试里必须有注释写明它守的是什么坑</td></tr>
+  <tr><td>D3 无守阵 → 压一句</td><td>改成「优先回填 <code>fix</code>，超 2,000 才压」</td></tr>
+  <tr><td>D4 / D5 / D6</td><td>原样保留(未闭环留 <code>status: open</code> / 复发重记 + <code>kb.history</code> / 机制只放技能包)</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>store</code></td><td>建 <code>_data/&lt;7类&gt;/</code>、<code>_tags.yaml</code>、<code>_misses.jsonl</code>；定 schema 单点(字段表 / 类型 / 必填 / 上限)落 <code>references/pitfall-store.md</code>；<code>kb.new pitfall</code> 改成写 yaml 骨架。</td><td>schema 文档落地；<code>_tags.yaml</code> 带 axis+desc；空目录被 <code>kb.pit check</code> 接受；<strong><code>kb.new pitfall</code> 两条用例</strong>: 带 <code>--guard</code> 产出的骨架过 L1、不带 <code>--guard</code> 时 <code>no_guard_reason</code> 必填缺失须报红。</td></tr>
+  <tr><td><code>cmd</code></td><td>五条命令: <code>recur</code> / <code>tag-add</code> / <code>tag-rm</code> / <code>show</code> / <code>check --staged|--all</code>。</td><td>五条各有 pytest；<code>recur</code> 后 <code>recurrence_log</code> 长度与日期正确；<strong><code>tag-rm</code> 红验</strong>: 造一条引用该 tag 的条目，删 tag 必须非零退出并打印引用清单；<code>check --staged</code> 的「校验次数 == 改动条目数」与「键读取次数 == 改动后的暂存树条目数 N」两个计数器各一条断言，含新增与删除两个边界用例(两者都断言 ==N)。</td></tr>
+  <tr><td><code>importer</code></td><td>解析 415 主档 → 条目：<code>###</code> 优先；<code>##</code> 文件按「含三件套字段」判定条目，结构节并入邻近条目 <code>notes</code>；30+ 种长尾字段统一进 <code>notes</code>；产出导入报告(可疑件 / 超 2,000 字符件 / 无守阵件)。</td><td><strong>N 由本步实测确定</strong>并回写本计划；字符守恒 ≥95%；报告落 <code>reports/</code>；抽查 20 条覆盖 7 类无误。</td></tr>
+  <tr><td><code>index</code></td><td>FTS5 库 <code>_data/_index.db</code>(不入库)；二元组预切分 + ASCII 词干；内容指纹判陈旧，读时缺则建。不建任何入库派生物。</td><td>全量重建 &lt; 2s；<code>.db</code> 在 gitignore；<strong>指纹两条用例</strong>: 只 touch 不改内容结果一致、同 size 改写必须触发重建；<strong>键扫描性能</strong>: N≈978 时 &lt; 0.5s。</td></tr>
+  <tr><td><code>find</code></td><td><code>kb.find</code> 全部形态(类必选 / 查空回退 / <code>--classes</code> / tag 与结构过滤 / 单命中全文 / 多命中列表 / 空结果落日志)。</td><td>10 条真实现象句全部命中正确条目；<strong>另加三类</strong>: 2 字词(<code>卡片</code>/<code>空隙</code>)命中、ASCII 错拼(<code>tmpdri</code>)命中、错类查询回退全库并打印提示；空结果确实落 <code>_misses.jsonl</code>；<strong>四种过滤各一条断言</strong>: <code>--classes</code> 输出 7 类且条目数合计 == N、<code>--tag</code> 只返回该 tag 条目、<code>--guard none</code> 只返回无守阵条目、<code>--recur-min 1</code> 边界(0 条不进、1 条进)。</td></tr>
+  <tr><td><code>tags</code></td><td>生成 206 项类内撞词清单 → 人工一次确认(提 tag / 留触发词 / 丢)；定稿 <code>_tags.yaml</code>。</td><td><code>(类,词)</code> 唯一守阵全绿；<code>--untagged</code> = 0；<code>--orphan-tags</code> = 0。</td></tr>
+  <tr><td><code>migrate</code></td><td>逐处指针: 从附件提取「处置」写 <code>fix</code>(超 2,000 压)，叙事丢弃；有守阵且已解决者，先确认守阵注释写明守什么再删条目；删 <strong>515 个 md(其中 59 个为附件)</strong>。</td><td><code>pitfalls/**/*.md</code> = 0；<code>fix</code> 超 2,000 字符条目数 = 0；<code>guard</code> 为 null 且缺 <code>no_guard_reason</code> 条目数 = 0；条目账对得上(导入 N − 已解决删除数)；<strong>124 处指针逐条标记去向</strong>(删/压/保留)，未标记数 = 0；<strong>被删条目的旧路径引用数 == 0</strong>(否则悬空要到 refs 步才暴露)。<span class="wr">migrate 与 refs 必须同批原子提交</span>，不许只落一半。</td></tr>
+  <tr><td><code>refs</code></td><td>1,748 处引用改写为命令语义(<code>kb.pit show &lt;id&gt;</code>)；文件名 slug → 条目 id 自动映射，16 个多条目文件人工定夺。</td><td>L3 ⑬ 引用完整性零失败；抽查 30 处语义正确。</td></tr>
+  <tr><td><code>convention</code></td><td>新建 <code>references/pitfall-store.md</code>；重写 <code>references/pitfall-lifecycle.md</code>；AGENTS.md 检索纪律改成「<code>kb.active</code>、<code>kb.find</code>」(<strong>不写禁 grep 文案</strong>)；README 坑档路由段改写；修 kb-structure 漂移；前序计划加作废横幅。</td><td>各处落地；<code>doc.caps</code> 无新增债务；SKILL.md 余量为正。</td></tr>
+  <tr><td><code>guard</code></td><td>13 条判据按 §3.5 分层落地(L1 7 / L2 3 / L3 3)；闸门挂 L1+L2+⑪⑫，<b>本批含 D 或 R 时额外跑 ⑬</b>。</td><td>13 条逐条红验。必测用例按 R1–R7 编号(与判据 ①–⑬ 分开，避免撞号): <strong>R1 删除</strong> —— 删一个仍被引用的条目，过闸门时由「含 D 触发 ⑬」拦下、走 <code>test.full</code> 时由全量 ⑬ 拦下，两处各一条断言；<strong>R2 重命名</strong> —— <code>git mv</code> 并改 id，状态是 R 不是 D，⑬ 必须同样被触发并抓出旧 id 的悬空引用；<strong>R3 tag 引用</strong> —— 只改 <code>_tags.yaml</code> 删掉仍被引用的 tag(无任何条目文件在改动集内)，L2 ⑨ 必须红并指出引用条目；<strong>R4 唯一性走全库键</strong> —— 新增条目的 <code>triggers</code> 某个元素与一个<em>未改动</em>条目的 <code>triggers</code> 元素撞词，⑧ 必须红；id 同理测 ⑩；<strong>R5 键数据源是暂存树</strong> —— 某未改动条目在暂存树里 <code>triggers=[T1]</code>、工作树改成 <code>[T2]</code>，新增条目用 T1 撞词必须红、用 T2 撞词必须绿(证明键取自暂存树而非工作树)；<strong>R6 计数器边界</strong> —— 新增一批与删除一批都断言「键读取 == N」(N 取改动后的暂存树条目数)，删除批另断言「校验次数 == 0」；<strong>R7 暂存/工作树污染</strong> —— 暂存内不冲突而工作树改成冲突必须绿，反向必须红。</td></tr>
+  <tr><td><code>verify</code></td><td><code>kb.check</code> / <code>doc.caps</code> / <code>test.full</code> + 新基线切片。</td><td>全绿；基线数字只写切片一处。</td></tr>
+</table>
+
+<p class="aside">冻结层(tasks / plans / reports / baselines / active-context)一行不改；非 pitfalls 的附件(conventions / architecture / testing 共 19 个)不动。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+
+<p>六轮 grilling 已清空待拍板项。以下两条已按默认落地，若要回退再提:</p>
+<table>
+  <tr><th>项</th><th>默认</th><th>备选</th></tr>
+  <tr><td><code>fix</code> 字段上限</td><td>2,000 字符</td><td>1,500(更省上下文) / 3,000(容更多步骤)</td></tr>
+  <tr><td>tag 的 <code>axis</code> 枚举</td><td>栈 / 平台 / 现象 / 工具</td><td>加「层」(test / build / config / ui / api)</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>记录单元 = 条目；文件只是容器</td><td>2026-12-04</td></tr>
+  <tr><td>D2</td><td>权威载体 = 结构化数据。<strong>写入不设白名单</strong> —— 编辑器直改，结构由守阵盯住(R1 修正: 原「命令唯一写入口」撤回)</td><td>2026-12-04</td></tr>
+  <tr><td>D3</td><td>附件彻底废除；坑档存判据不存叙事，叙事归四工位</td><td>2026-12-04</td></tr>
+  <tr><td>D4</td><td>验收线五条(命令定位 / 边界唯一 / 零附件 / 守阵可统计 / 读入 ≤1 条目)</td><td>2026-12-04</td></tr>
+  <tr><td>D5</td><td>一条一 yaml，路径 <code>_data/&lt;类&gt;/&lt;id&gt;.yaml</code>(并行开发下冲突最小)</td><td>2026-12-04</td></tr>
+  <tr><td>D6</td><td>markdown 层彻底删除，不做生成视图；引用面改写为命令语义</td><td>2026-12-04</td></tr>
+  <tr><td>D7</td><td>写入方式 = 编辑器直改(R1 修正)；命令只保留 <code>recur</code> / tag 词表 / 新建骨架三件，add / set / rm 方案撤回</td><td>2026-12-04</td></tr>
+  <tr><td>D8</td><td>存量全自动导入 + 守恒校验 + 抽查 20 条</td><td>2026-12-04</td></tr>
+  <tr><td>D9</td><td>不设 <code>checksum</code>(R1 修正)；结构靠守阵在提交前盯住，校验分 L1 单文件 / L2 跨条目 / L3 全量三层</td><td>2026-12-04</td></tr>
+  <tr><td>D10</td><td>检索类必选；该类查空自动回退全库并提示；<code>--classes</code> 替掉读 <code>_about.md</code></td><td>2026-12-04</td></tr>
+  <tr><td>D11</td><td>tags(闭集受控) 与 triggers(开放自由词) 两套字段，不合并</td><td>2026-12-04</td></tr>
+  <tr><td>D12</td><td>tag 词表由类内撞词转正而来(206 项人工过一遍)，不靠规则自动打</td><td>2026-12-04</td></tr>
+  <tr><td>D13</td><td>完备性靠三指标: <code>--untagged</code>=0、<code>--orphan-tags</code>=0、<code>_misses.jsonl</code> 驱动扩词</td><td>2026-12-04</td></tr>
+  <tr><td>D14</td><td>检索用 SQLite FTS5 + 二元组预切分(不引第三方库)；不用 trigram 分词</td><td>2026-12-04</td></tr>
+  <tr><td>D15</td><td>唯一性约束 = <code>(class, triggers[*])</code> 唯一；跨类重复允许；<code>trigger</code> 正文字段不参与</td><td>2026-12-04</td></tr>
+  <tr><td>D16</td><td>输出形态: 单命中返回全文，多命中只返回列表 + ID</td><td>2026-12-04</td></tr>
+  <tr><td>D17</td><td>排序 = 触发词精确 &gt; tag &gt; 标题 &gt; 正文；同分按复发次数降序</td><td>2026-12-04</td></tr>
+  <tr><td>D18</td><td>前序计划 26-12-04-0822 标 Superseded；其史证与底数作为本计划输入保留</td><td>2026-12-04</td></tr>
+  <tr><td>D19</td><td>AGENTS.md 只写「坑档检索走 <code>kb.find</code>」，不写禁 grep 文案</td><td>2026-12-04</td></tr>
+  <tr><td>D20</td><td>有守阵删条目的前提: 守阵测试内必须有注释写明它守的是什么坑</td><td>2026-12-04</td></tr>
+  <tr><td>D21</td><td><strong>闸门只校验改动文件</strong>(L1) + 全库键扫描(L2) + ⑪⑫；<strong>唯一例外</strong>: 本批含删除(D)或重命名(R)时额外跑 ⑬。<code>test.full</code> 与 <code>kb.pit check --all</code> 跑全量</td><td>2026-12-04</td></tr>
+  <tr><td>D22</td><td>复发次数改为派生量(<code>recurrence_log</code> 数组长度)，不另存整数</td><td>2026-12-04</td></tr>
+  <tr><td>D23</td><td>索引陈旧检测用内容指纹(<code>路径 + sha1</code>)，不用 mtime+size —— 后者漏判同 size 同秒改写</td><td>2026-12-04</td></tr>
+  <tr><td>D24</td><td>L2 的数据源是暂存快照，不是工作树；索引只服务读命令与 <code>--all</code></td><td>2026-12-04</td></tr>
+  <tr><td>D25</td><td>整条不设体量上限，只有 <code>fix</code> ≤2,000(唯一会被单跳返回的字段)</td><td>2026-12-04</td></tr>
+  <tr><td>D26</td><td><strong>不建任何入库派生物</strong>(R4 修正，撤回 R3 的 <code>_catalog.jsonl</code> 方案)。L2 走全库键扫描: 只读 4 个字段、不解析正文，N≈978 时 &lt; 0.5s。入库派生物要配同步校验，同步校验要么退回 O(N) 要么留缝，还要把「一条一 yaml」拆掉的冲突热点装回去</td><td>2026-12-04</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>命令面成为单点故障</td><td><code>recur</code> 或词表命令有 bug</td><td>写路径只剩两处且都可绕过(手改 <code>recurrence_log</code>、手改 <code>_tags.yaml</code>)；命令坏了不阻塞编辑，只影响便利性</td></tr>
+  <tr><td>增量校验漏检</td><td>rebase / cherry-pick / <code>--no-verify</code> 不过闸门，坏条目溜进历史</td><td><code>test.full</code> 挂 L3 全量兜底；漏进去的下一次全量必红，不会长期潜伏</td></tr>
+  <tr><td>键扫描随 N 增长</td><td>条目涨到数千条，键扫描拖慢每次提交</td><td>N≈978 时 &lt; 0.5s，有性能断言兜住；越过阈值再评估派生索引，那时才有数据支撑选型</td></tr>
+  <tr><td>手改造成 yaml 形态发散</td><td>引号风格、块标量、缩进不统一，diff 噪声</td><td>守阵只校语义不校字节；语法错本身就是 L1 失败；需要统一时跑一次性脚本(不是命令，不进命令面)</td></tr>
+  <tr><td>导入边界误判</td><td><code>##</code> 文件里的结构节被当成条目，或真条目被吞进 <code>notes</code></td><td>导入报告列出可疑件；守恒校验对不上就停；抽查 20 条覆盖 7 类</td></tr>
+  <tr><td>检索质量不足，agent 回退 grep</td><td>现象句查空或排序错</td><td><code>_misses.jsonl</code> 定期看；同一现象 ≥2 次即补触发词，仍不行补 tag</td></tr>
+  <tr><td>1,748 处引用改写误伤</td><td>多条目文件映射到错的 id</td><td>迁移脚本先 <code>--dry-run</code> 出清单；16 个多条目文件逐个人工定夺；L3 ⑬ 引用完整性兜底</td></tr>
+  <tr><td><code>fix</code> 超 2,000 撑爆返回</td><td>附件回填后处置过长</td><td>导入报告列超限件；拆分条目或压缩，终态断言必须为 0</td></tr>
+  <tr><td>删 md 后历史阅读断</td><td>需要看一条坑的演变</td><td>git log 保留原文；<code>kb.history</code> 按关键词检索全史</td></tr>
+  <tr><td>迁移期两套语义并存</td><td>yaml 已建但 md 未删的窗口</td><td>窗口内 <code>kb.pit check</code> 不拦提交但报数；<code>migrate</code> 一步内完成删 md</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-04-0912</span> 初版(前五轮 grilling 定案，Q18 为第六轮、落在 R1): —— 一条一 yaml + 命令唯一写入口 + FTS5 二元组单跳检索；附件与 markdown 层全部废除；引用面改写为命令语义；前序计划 26-12-04-0822 标 Superseded。</li>
+  <li><span class="tag">R1 · 26-12-04-0924</span> 写入模型改判(Q18): 「命令唯一写入口 + checksum」撤回，改为「编辑器直改 + 守阵盯结构」。理由: 校验逻辑无论如何要写一份，放守阵里同时覆盖命令写 / 脚本写 / 合流写三条路；放命令里只覆盖一条，且迁移、codemod、rebase 第一天就要破例。同时按用户要求把提交闸门改为只查改动文件: 校验分 L1 单文件 / L2 跨条目 / L3 全量三层。复发次数改派生量，索引陈旧检测改内容指纹。</li>
+  <li><span class="tag">R2 · 26-12-04-0924</span> 首轮评审(26 条，引文全部通过)修复: 判据数 6→14 并逐条编号；<code>trigger</code> 与 <code>triggers</code> 的唯一性口径分离；补 <code>no_guard_reason</code> 字段与互斥判据；L2 数据源改为暂存快照；<code>_index.db</code> 不入库导致的退化写明成本上界；删除(D)纳入 L3 并新增引用完整性判据；N 改为导入实测确定；<code>fix</code> 体量口径统一；指纹改内容哈希并补两条用例；find 补三类承诺验收；删除与 tag-rm 补红验；指针基线补逐条去向；前序计划加作废横幅。</li>
+  <li><span class="tag">R3 · 26-12-04-0924</span> 复评轮(14 条，引文全部通过)修复: 引入入库的紧凑目录 <code>_data/_catalog.jsonl</code> 解掉「暂存重建 vs O(改动数)」的死结；闸门对删除批次开引用完整性例外；L3 触发逐条对齐判据；L1 作用域限定到 <code>_data/&lt;类&gt;/*.yaml</code> 并排除三个非条目文件；计数口径限定为条目文件；补暂存/工作树污染、<code>--all</code> 目录同步、<code>kb.new</code> 两分支、四种过滤四组用例；migrate 与 refs 改为同批原子提交；前序横幅收窄到「§05 与三档处置顺序作废，kb.history 与机制单点由新计划承接」。</li>
+  <li><span class="tag">R4 · 26-12-04-0924</span> 第二轮复评(10 条)修复: <strong>撤回入库的紧凑目录方案</strong> —— 它解掉 O(N) 却换来同步校验、删除缝、单一文件冲突热点三笔长期成本，改回全库键扫描并写明成本上界(&lt;0.5s@N≈978)。据此重排判据: L3 从 4 条降为 3 条(⑪零 md / ⑫零 attachments / ⑬引用完整性)，总判据 13 条；L3 触发收敛为「含删除跑 ⑬」+「test.full 跑全量」，消掉词表/结构变更触发无执行面的矛盾；补唯一性必须读全库键的红验。</li>
+  <li><span class="tag">R5 · 26-12-04-0924</span> 第三轮复评(11 条)修复: 闸门口径从「只校验改动文件」改为如实的「增量字段校验 + 全库键扫描 + 树级检查」，标题与 §01 同步；⑨ 明确对键扫描到的每一条 tags 全量比对闭集(否则只改词表时恒绿)；⑬ 的数据源绑死暂存树条目、禁读 <code>_index.db</code>；删除例外从 D 扩到 <b>D 或 R</b>(<code>git mv</code> 改 id 是 R，同样会让旧 id 悬空)；⑪⑫ 成本改为 O(树文件数)；必测用例改 R1–R7 编号以避开判据号；N 定义为当次暂存树条目数并补增删边界；<code>kb.pit fmt</code> 降为一次性脚本。</li>
+  <li><span class="tag">R6 · 26-12-04-0924</span> 第四轮复评(2 条)修复: N 统一为「改动后的暂存树条目数」，增删批次一律断言「键读取 == N」，删掉 N±1 的写法；R4/R5 的撞词用例从正文字段 <code>trigger</code> 改为 <code>triggers</code> 数组元素 —— 键扫描只读后者，用前者撞词根本触发不了 ⑧。</li>
+</ul>
+
+</div>
+</body>
+</html>
