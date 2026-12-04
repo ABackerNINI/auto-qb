@@ -12,8 +12,13 @@ Public API (stable, U5 integrates against these exact signatures):
     build_stats(conn) -> dict
 
 Design notes:
-  - Chinese is pre-segmented into overlapping bigrams (single chars kept) and indexed with
-    `unicode61`. `trigram` is NOT used: 2-char words such as "卡片"/"空隙" return empty with it.
+  - Chinese is pre-segmented into overlapping bigrams ONLY (single chars and whole CJK runs
+    are not indexed): a single char appears in nearly every entry and destroys precision.
+    `unicode61` is used; `trigram` is NOT (2-char words such as "卡片"/"空隙" return empty with it).
+  - A multi-token query is an AND of token groups; each group holds the prefix/OSA alternatives
+    of one original token and is ORed internally. OR-across-all-tokens recalled a whole class.
+  - FORMAT_VERSION is stored in meta and checked alongside the content fingerprint: a change
+    to tokenization or MATCH semantics must rebuild an otherwise fresh db.
   - ASCII is lowercased, lightly stemmed and queried with FTS prefix match.
   - Short ASCII words (length 4..8) get a Damerau-Levenshtein distance <= 1 fallback through a
     candidate token table, so a misspelling like `tmpdri` still retrieves `tmpdir`.
@@ -45,6 +50,9 @@ import _common  # noqa: E402
 import pitfall_store as ps  # noqa: E402
 
 INDEX_NAME = "_index.db"
+# Bump whenever tokenization / MATCH semantics change, so a db built with the old rules is
+# rebuilt even though the YAML bytes (and therefore `fingerprint`) did not change.
+FORMAT_VERSION = "2"
 
 _ASCII_RE = re.compile(r"[A-Za-z0-9_]+")
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
@@ -102,17 +110,15 @@ def _ascii_stem(word: str) -> str:
 def tokenize(text: str) -> list[str]:
     """Pre-segment text into index tokens.
 
-    CJK runs: overlapping 2-char windows plus each single char. ASCII runs: lowercase stem.
-    Order is corpus order and may contain duplicates; callers dedupe before storage.
+    CJK runs: overlapping 2-char windows only. Single chars (and full-run tokens) are dropped:
+    they match nearly every entry, which made a real phenomenon sentence recall a whole class.
+    A 2-char word is exactly one bigram, so "卡片"/"空隙" remain matchable. ASCII runs: lowercase
+    stem. Order is corpus order and may contain duplicates; callers dedupe before storage.
     """
     tokens: list[str] = []
     for match in _CJK_RE.finditer(text or ""):
         run = match.group(0)
-        if len(run) == 1:
-            tokens.append(run)
-        else:
-            tokens.extend(run[i:i + 2] for i in range(len(run) - 1))
-            tokens.extend(run)
+        tokens.extend(run[i:i + 2] for i in range(len(run) - 1))
     for match in _ASCII_RE.finditer(text or ""):
         tokens.append(_ascii_stem(match.group(0)))
     return tokens
@@ -149,33 +155,44 @@ def _within_one(a: str, b: str) -> bool:
     return previous[lb] <= 1
 
 
-def _expand_ascii(tokens: Sequence[str], conn: sqlite3.Connection) -> list[str]:
-    """Add corpus tokens within edit distance 1 for unmatched short ASCII query tokens."""
-    extras: list[str] = []
-    for token in tokens:
-        if not (4 <= len(token) <= 8) or not _ASCII_RE.fullmatch(token):
-            continue
-        if conn.execute("SELECT 1 FROM tokens WHERE token = ?", (token, )).fetchone():
-            continue
-        rows = conn.execute(
-            "SELECT token FROM tokens WHERE length(token) BETWEEN ? AND ?",
-            (len(token) - 1, len(token) + 1),
-        ).fetchall()
-        for (candidate, ) in rows:
-            if _within_one(token, candidate):
-                extras.append(candidate)
-    return list(dict.fromkeys([*tokens, *extras]))
+def _query_groups(tokens: Sequence[str], conn: sqlite3.Connection) -> list[list[str]]:
+    """Group query tokens into AND terms; each group ORs the alternatives of one token.
 
-
-def _match_expr(tokens: Sequence[str]) -> str:
-    """Build an FTS5 MATCH expression: ASCII prefix, CJK bigram phrase."""
-    parts: list[str] = []
+    Keeping alternatives grouped is what preserves the OSA fallback under AND semantics:
+    `tmpdri` becomes `(tmpdri* OR tmpdir*)`, not `tmpdri* AND tmpdir*` (which would require
+    the misspelling itself to exist in the corpus).
+    """
+    groups: list[list[str]] = []
     for token in dict.fromkeys(tokens):
-        if _ASCII_RE.fullmatch(token):
-            parts.append(token + "*")
-        else:
-            parts.append('"' + token.replace('"', '""') + '"')
-    return " OR ".join(parts) if parts else '""'
+        alternatives = [token]
+        if (4 <= len(token) <=
+            8) and _ASCII_RE.fullmatch(token) and not conn.execute("SELECT 1 FROM tokens WHERE token = ?",
+                                                                   (token, )).fetchone():
+            rows = conn.execute(
+                "SELECT token FROM tokens WHERE length(token) BETWEEN ? AND ?",
+                (len(token) - 1, len(token) + 1),
+            ).fetchall()
+            for (candidate, ) in rows:
+                if _within_one(token, candidate):
+                    alternatives.append(candidate)
+        groups.append(list(dict.fromkeys(alternatives)))
+    return groups
+
+
+def _match_expr(groups: Sequence[Sequence[str]]) -> str:
+    """Build an FTS5 MATCH expression: AND of groups, each group ORing its token alternatives."""
+    terms: list[str] = []
+    for group in groups:
+        alternatives: list[str] = []
+        for token in group:
+            if _ASCII_RE.fullmatch(token):
+                alternatives.append(token + "*")
+            else:
+                alternatives.append('"' + token.replace('"', '""') + '"')
+        if not alternatives:
+            continue
+        terms.append("(" + " OR ".join(alternatives) + ")" if len(alternatives) > 1 else alternatives[0])
+    return " AND ".join(terms) if terms else '""'
 
 
 def _token_hits(query_tokens: Sequence[str], field_tokens: str) -> int:
@@ -318,6 +335,7 @@ def _rebuild(conn: sqlite3.Connection, data_dir: Path, fp: str) -> None:
     conn.executemany("INSERT INTO tokens(token) VALUES (?)", ((token, ) for token in token_set))
     for key, value in (
         ("fingerprint", fp),
+        ("format_version", FORMAT_VERSION),
         ("build_id", uuid.uuid4().hex),
         ("build_count", str(previous_count + 1)),
         ("built_at", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
@@ -335,7 +353,9 @@ def ensure_index(root: Path, *, force: bool = False) -> sqlite3.Connection:
     fp = fingerprint(data_dir)
     db_path = data_dir / INDEX_NAME
     conn = sqlite3.connect(str(db_path))
-    if not force and _meta_get(conn, "fingerprint") == fp:
+    # Content fingerprint alone is not enough: a tokenization/MATCH change leaves the YAML
+    # bytes untouched, so the format version is part of the freshness test too.
+    if not force and _meta_get(conn, "fingerprint") == fp and _meta_get(conn, "format_version") == FORMAT_VERSION:
         return conn
     _rebuild(conn, data_dir, fp)
     return conn
@@ -360,13 +380,15 @@ def search(
     base_tokens = tokenize(query)
     if not base_tokens:
         return []
-    tokens = _expand_ascii(base_tokens, conn)
+    groups = _query_groups(base_tokens, conn)
+    # Flat token list is only for scoring; the MATCH expression keeps the groups separate.
+    tokens = [token for group in groups for token in group]
     sql = (
         "SELECT e.id, e.class_name, e.title, e.recurrence, e.has_guard, e.tags_json, "
         "f.triggers, f.tags, f.title, f.body "
         "FROM fts AS f JOIN entries AS e ON e.id = f.id WHERE fts MATCH ?"
     )
-    params: list[object] = [_match_expr(tokens)]
+    params: list[object] = [_match_expr(groups)]
     if class_name is not None:
         sql += " AND e.class_name = ?"
         params.append(class_name)
@@ -412,6 +434,7 @@ def build_stats(conn: sqlite3.Connection) -> dict:
         "with_guard": with_guard,
         "without_guard": total - with_guard,
         "fingerprint": _meta_get(conn, "fingerprint") or "",
+        "format_version": _meta_get(conn, "format_version") or "",
         "build_id": _meta_get(conn, "build_id") or "",
         "build_count": build_count,
         "built_at": _meta_get(conn, "built_at") or "",

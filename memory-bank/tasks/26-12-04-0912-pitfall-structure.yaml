@@ -21,9 +21,9 @@ steps:
   evidence: FTS5 索引模块 + 二元组/ASCII OSA 兜底 + 内容指纹两用例 + 846 条重建 834ms/键扫描 3ms，22 条 pytest 全绿
   updated: 2026-12-04 13:14
 - id: find
-  state: open
-  evidence: ''
-  updated: 2026-12-04 09:12
+  state: done
+  evidence: 'kb.find 落地: pitfall_find.py + commands add 注册; 10 条真实现象句逐条命中正确 id(git2/web-ui2/backend2/testing1/ops1/kb1/docs1), 2 字词卡片/空隙 + ASCII 错拼 tmpdri 命中, 错类 git/psutil 回退全库并打印提示; 单命中打印全文/多命中只给列表不返回正文; 空结果追加 _misses.jsonl(词/类/UTC+8); 四过滤断言 --classes 七类合计 846 / --tag / --guard none / --recur-min 1 边界(0 不进 1 进); 17 条 pytest 全绿, sidefx 越界 0'
+  updated: 2026-12-04 13:39
 - id: tags
   state: open
   evidence: ''
@@ -94,5 +94,15 @@ events:
   step: ''
   from: ''
   to: 'index 步落地: FTS5 索引模块 + 二元组/ASCII OSA 兜底 + 内容指纹两用例; 846 条重建 834ms/键扫描 3ms, 22 条 pytest 全绿; 未改计划 HTML 未 commit'
+- time: 2026-12-04 13:39
+  command: kb.step
+  step: find
+  from: open
+  to: done
+- time: 2026-12-04 13:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'find 步落地: kb.find 单跳检索命令 + pitfall_find.py(内部 API/CLI) + 11 条 pytest; 10 条真实现象句全命中正确条目覆盖 7 类, 查空回退全库与 _misses.jsonl 落盘, 四类过滤断言齐; 未 commit 未跑 test.full 未改 U4 索引/846 条 YAML/计划 HTML'
 hold: ''
-checksum: c97ed58ad9dd832c05a51ea59321156fa800e0539544788679e1eb36c2c78c88
+checksum: 212fdf1baf999feadf2c4f639a0daa20fb6e77066d27268890f935242b63c79f

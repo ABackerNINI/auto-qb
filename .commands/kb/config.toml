@@ -126,3 +126,9 @@ run     = ["python <skill-dir:memory-bank>/scripts/pitfall_cmd.py <args>"]
 when    = "坑档五命令: recur/tag-add/tag-rm/show/check --staged|--all (结构化数据层)"
 note    = "<args> 传子命令; check --staged 只走暂存快照 (git show/grep --cached), 禁读工作树与 _index.db; recur 日期走 kb.time 的 UTC+8 约定"
 timeout = 120
+
+[tasks."kb.find"]
+run     = ["python <skill-dir:memory-bank>/scripts/pitfall_find.py <args>"]
+when    = "坑档单跳检索: 用现象句一条命令定位一条坑(类必选; --classes 看七类条目数)"
+note    = "类必选; 该类命中 0 必须自动回退全库并显式提示, 不能静默返回空; 单命中才打印全文, 多命中只给 id/类/标题/复发/守阵列表不返回正文; 空结果追加 _data/_misses.jsonl; 不提供 add/set/rm"
+timeout = 120
