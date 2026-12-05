@@ -134,8 +134,15 @@ Object.assign(window.AQB_COMMANDS.methods, {
         if (!r || !want.has(r.hash) || m.has(r.hash)) return;
         const op = this.pendingOps[r.hash];
         if (!op) return;
+        /* S3(plan 26-12-05-0050 §04 S3): 只认载荷行**实际带来的键**。前端合并已把补丁叠到
+         * 旧行上, 但快照读的是 applyStateRows 挂回的 d.* 原始载荷行 —— 稀疏补丁未带来的键
+         * 不在其中, 不能拿继承值当服务端真值; 一个补丁键都没带来的行也不立快照(否则回滚
+         * 拿到 {} 空对象, 等价不回滚)。整行协议下所有补丁键都在, 行为逐项等价。 */
         const v = {};
-        for (const k of Object.keys(op.patch)) v[k] = r[k];
+        for (const k of Object.keys(op.patch)) {
+          if (Object.prototype.hasOwnProperty.call(r, k)) v[k] = r[k];
+        }
+        if (!Object.keys(v).length) return;
         m.set(r.hash, v);
         /* 顺手让 op.prev 保鲜(report 26-10-11-2017 §6.3): prev 的语义是"最后已知服务端真值",
          * 兜底回滚要回这里(onTruthEvent 在真值到达时就是这么刷的)。批量路径没有真值事件,

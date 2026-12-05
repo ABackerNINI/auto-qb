@@ -2,8 +2,9 @@
 
 镜子不变量(§02 总纲): 任意操作序列下「从 rid0 逐轮吃 delta 合并(B 通道)」≡「每轮全量快照
 (A 通道)」。A 通道 = 每轮 ensure_state(rid=0) 拿全量四数组; B 通道 = S4 前端合并
-(polling.js applyStateRows)的 Python 复刻 —— delta 轮行级 upsert(整行替换/追加, R8)+
-removed 剔除, full 轮(payload.full 非 False, 含未协商形状)清空重放(R6); 行内容 JSON 深拷贝
+(polling.js applyStateRows)的 Python 复刻 —— delta 轮行级 upsert(叠加/追加, plan
+26-12-05-0050 §04 S3)+ removed 剔除, full 轮(payload.full 非 False, 含未协商形状)清空重放
+(R6); 行内容 JSON 深拷贝
 落袋(前端持有自有副本的语义)。每轮断言 B ≡ A: 按行键集合 + 行内容逐字段, 不比数组顺序
 (S4 顺序安全事实)。
 
@@ -63,10 +64,19 @@ removed 剔除, full 轮(payload.full 非 False, 含未协商形状)清空重放
   数组(整行 upsert, count/聚合和随抖动现算, 同轮 delta.torrents 只背被抖成员, 其余成员
   hash 经已积累索引解析); 多脏组 + 无键命令源折叠落全量代(R11)形状同款, 成员 hash 逐个
   可在同一响应 torrents 平铺数组解析
+- test_s3_sparse_patch_overlay_and_derived_members: S3 前端合并缝(plan 26-12-05-0050 §04 S3)
+  —— DeltaClient 叠加语义(稀疏补丁未带来的键继承旧行, 整行到来逐项等价)+ 每轮 Mirror
+  members 派生拷贝比较; 含成员补丁不带组行补丁的合成注入: B 派生拷贝与当拍成员行逐字段一致
+- test_s3_js_materialization_coupled_to_python_mirror: JS 物化守阵 —— 把真跑 polling.js 得到的
+  vm.groups[].members 与 DeltaClient 缓存的派生拷贝状态逐轮比对; 前端漏掉 _materializeGroupRows
+  / _rematerializeGroupRows 时转红(镜子 B ≡ A 单靠 Python helper 现算是假绿, 由本用例兜底)
 """
 import itertools
 import json
+import os
 import random
+import shutil
+import subprocess
 import time
 from types import SimpleNamespace
 
@@ -79,7 +89,7 @@ from auto_qb.webui.views import WebviewMixin
 
 from helpers import FakeClient, FakeTorrent
 
-from webui_helpers import make_store
+from webui_helpers import STATIC_ROOT, bundle_file, make_store
 
 # ---------- 替身与驱动(范式同 test_webui_delta/test_sync) ----------
 
@@ -145,21 +155,76 @@ def _json_copy(row):
     return json.loads(json.dumps(row, ensure_ascii=False))
 
 
+def _js_member_index(rows_by_bucket: dict, payload: dict | None = None) -> dict:
+    """polling.js _memberIndexBuild 同口径: 载荷(torrents, singles)优先, 本地累积行兜底,
+    同 hash 先到先得(idx.has 判重) —— 与「B 侧派生缓存」配对, 不从服务端 hash 行现算。"""
+    idx = {}
+
+    def put(row):
+        h = row.get("hash") if isinstance(row, dict) else None
+        if h and h not in idx:
+            idx[h] = row
+
+    for row in (payload or {}).get("torrents") or []:
+        put(row)
+    for row in (payload or {}).get("singles") or []:
+        put(row)
+    for row in (rows_by_bucket.get("torrents") or {}).values():
+        put(row)
+    for row in (rows_by_bucket.get("singles") or {}).values():
+        put(row)
+    return idx
+
+
+def _group_hashes(row):
+    """组行 members 归一成 hash 串列表: 字符串形(服务端原样)与已物化对象形(带 hash)都收,
+    形状异常返回 None(与 _materializeGroupRows / _rematerializeGroupRows 的跳过分支一致)。"""
+    ms = row.get("members") if isinstance(row, dict) else None
+    if not isinstance(ms, list) or not ms:
+        return None
+    if isinstance(ms[0], str):
+        return list(ms) if all(isinstance(m, str) for m in ms) else None
+    if isinstance(ms[0], dict) and isinstance(ms[0].get("hash"), str):
+        hs = [m.get("hash") if isinstance(m, dict) else None for m in ms]
+        return hs if all(isinstance(h, str) for h in hs) else None
+    return None
+
+
+def _derive_group_members(rows_by_bucket: dict, keys, idx: dict) -> dict:
+    """按 polling.js 物化口径算指定组键的派生拷贝: 命中索引取成员行浅拷贝, 缺项留 hash 串。"""
+    out = {}
+    for key in keys:
+        row = (rows_by_bucket.get("groups") or {}).get(key)
+        if row is None:
+            continue
+        hashes = _group_hashes(row)
+        if hashes is None:
+            continue
+        out[key] = [_json_copy(idx[h]) if h in idx else h for h in hashes]
+    return out
+
+
 class DeltaClient:
     """B 通道消费端: S4 前端合并(polling.js applyStateRows)的 Python 复刻
 
     - full 轮(payload.full 非 False, 含未协商旧形状): 清空重放(R6), 只吃载荷里存在的
       数组键(前端「键不存在必须保留原引用」纪律 -> 镜子侧不动对应桶); shows 桶是
       {list, unrecognized} 形状 —— list 行级重放, unrecognized 整体替换(S4 同款);
-    - delta 轮(full===False): 行级 upsert(整行替换/追加, R8)+ removed 剔除; shows 桶
-      行键 = 剧键字符串; unrecognized 增量轮**不动**(S9b: 折叠面变化走 full 代, R11);
-    - 行内容 JSON 深拷贝(前端持有自有副本, 不与服务端行对象别名), rid 随响应推进。
+    - delta 轮(full===False): 行级 upsert(叠加/追加, plan 26-12-05-0050 §04 S3)+ removed
+      剔除; 稀疏补丁未带来的键继承旧行, 整行到来逐项等价替换; shows 桶行键 = 剧键字符串;
+      unrecognized 增量轮**不动**(S9b: 折叠面变化走 full 代, R11);
+    - 行内容 JSON 深拷贝(前端持有自有副本, 不与服务端行对象别名), rid 随响应推进;
+    - derived_members = 与 polling.js 同口径的**缓存**派生拷贝状态: full 物化载荷组行,
+      delta 只重物化「组行进代 / 成员 hash 命中 / 新组」的 touched 组, 绝不每轮从服务端
+      hash 行现算(否则前端漏掉物化调用也恒绿, 见 F2/F7)。JS 实跑产物由
+      test_s3_js_materialization_coupled_to_python_mirror 逐轮与之比对。
     """
     def __init__(self, view: str):
         self.view = view  # "torrent" | "group" | "show"(S9b 起 show 已启用)
         self.rid = 0
         self.rows = {"torrents": {}, "singles": {}, "groups": {}, "shows": {}}
         self.unrecognized: list = []
+        self.derived_members: dict = {}
 
     def apply(self, payload: dict) -> dict:
         if payload.get("full") is not False:
@@ -171,6 +236,11 @@ class DeltaClient:
                     self.unrecognized = list(payload["shows"]["unrecognized"])
                     continue
                 self.rows[bucket] = {r[_ROW_KEYS[bucket]]: _json_copy(r) for r in payload[bucket]}
+            if "groups" in payload:
+                # full 分支: polling.js 对载荷组行就地 _materializeGroupRows(索引载荷优先)
+                self.derived_members = _derive_group_members(
+                    self.rows, list(self.rows["groups"]), _js_member_index(self.rows, payload)
+                )
             self.rid = payload["rid"]
             return payload
         d = payload.get("delta") or {}
@@ -182,9 +252,45 @@ class DeltaClient:
                 continue
             keyf = _ROW_KEYS[bucket]
             for row in ups:
-                self.rows[bucket][row[keyf]] = _json_copy(row)
+                k = row[keyf]
+                old = self.rows[bucket].get(k)
+                merged = dict(old) if old is not None else {}
+                merged.update(_json_copy(row))  # 「出现即赋值」: 未带来的键继承旧行
+                self.rows[bucket][k] = merged
             for k in rms:
                 self.rows[bucket].pop(k, None)
+        # delta 分支的 touched 组行: 与 polling.js 同判据(upMap/rmSet/memberHashes/新组),
+        # 索引在 torrents/singles 桶合并之后构建, 只刷新命中组, 未命中组沿用上一代缓存。
+        member_hashes = set()
+        for row in d.get("torrents") or []:
+            if isinstance(row, dict) and row.get("hash"):
+                member_hashes.add(row["hash"])
+        for h in r.get("torrents") or []:
+            member_hashes.add(h)
+        for row in d.get("singles") or []:
+            if isinstance(row, dict) and row.get("hash"):
+                member_hashes.add(row["hash"])
+        for h in r.get("singles") or []:
+            member_hashes.add(h)
+        if "groups" in d or "groups" in r or member_hashes:
+            up_keys = {row["key"] for row in d.get("groups") or []}
+            rm_keys = set(r.get("groups") or [])
+            touched = []
+            for key, row in self.rows["groups"].items():
+                if key in up_keys:
+                    touched.append(key)
+                elif key in rm_keys:
+                    continue
+                elif member_hashes:
+                    hashes = _group_hashes(row)
+                    if hashes and any(h in member_hashes for h in hashes):
+                        touched.append(key)
+            for row in d.get("groups") or []:
+                if row["key"] not in self.rows["groups"]:
+                    touched.append(row["key"])
+            for key in rm_keys:
+                self.derived_members.pop(key, None)
+            self.derived_members.update(_derive_group_members(self.rows, touched, _js_member_index(self.rows)))
         self.rid = payload["rid"]
         return payload
 
@@ -216,6 +322,47 @@ def _assert_group_members_hash_index(client: DeltaClient, ctx: str) -> None:
         assert not missing, (f"{ctx}: 组行 {key} 成员 hash 在成员索引(singles ∪ torrents)解析不到: {missing}")
 
 
+def _derived_members(rows_by_bucket: dict) -> dict:
+    """前端组行 members 派生拷贝的 Python 复刻(plan 26-12-05-0050 不变量 12)。
+
+    组行 members 在服务端仍是 hash 串; 前端 applyStateRows 把它们物化成成员行浅拷贝
+    (source = singles ∪ torrents, 载荷优先)。这里按同一口径现算, 不污染 Mirror 保存的
+    服务端形状行(既有 hash 形状守阵仍沿用 _assert_group_members_hash_index)。
+    """
+    index = {}
+    for bucket in ("torrents", "singles"):
+        for h, row in (rows_by_bucket.get(bucket) or {}).items():
+            index.setdefault(h, row)  # JS 索引先到先得: 同 hash 重复时 torrents 优先
+    out = {}
+    for key, row in (rows_by_bucket.get("groups") or {}).items():
+        out[key] = [_json_copy(index[h]) if h in index else h for h in (row.get("members") or [])]
+    return out
+
+
+def _rows_dict(payload: dict) -> dict:
+    """把全量载荷的数组面转成按行键索引的字典(与 DeltaClient.rows 同形)。"""
+    return {
+        bucket: {
+            row[_ROW_KEYS[bucket]]: row
+            for row in payload.get(bucket) or []
+        }
+        for bucket in ("torrents", "singles", "groups") if bucket in payload
+    }
+
+
+def _assert_derived_members(client: DeltaClient, expect_rows: dict, ctx: str) -> None:
+    """成员行派生拷贝的 B ≡ A 比较: 按组键集合 + 逐成员字段, 不比数组顺序。
+
+    B 侧取 DeltaClient 逐轮维护的缓存派生状态(同 polling.js 物化口径), 不再从服务端 hash
+    行现算 —— 后者 B/A 同源恒绿, 是假绿守阵。A 侧仍由全量快照现算期望值。
+    """
+    got = client.derived_members
+    exp = _derived_members(expect_rows)
+    assert set(got) == set(exp), (f"{ctx}: 组键集合不等\n  B = {sorted(got)}\n  A = {sorted(exp)}")
+    for key in exp:
+        assert got[key] == exp[key], (f"{ctx}: 组 {key} members 派生拷贝不等\n  B = {got[key]}\n  A = {exp[key]}")
+
+
 class Mirror:
     """双通道断言器: 同一操作序列喂两条消费路径, 每轮断言 B ≡ A
 
@@ -239,7 +386,8 @@ class Mirror:
 
         clients 为空时只做 A 快照(维持生产节拍、不步进任何 B 客户端)。
         比较面按客户端视图裁剪(_VIEW_ARRAYS); show 客户端连带比较 unrecognized
-        (S9b: 折叠面变化走 full 代, 增量轮不动 -> 与 A 恒等)。
+        (S9b: 折叠面变化走 full 代, 增量轮不动 -> 与 A 恒等); 含组桶的视图另比 members
+        派生拷贝(plan 26-12-05-0050 §04 S3 / 不变量 12)。
         """
         a = self.snapshot()
         resps = []
@@ -253,6 +401,8 @@ class Mirror:
                     )
                 else:
                     _assert_rows(c.rows[arr], a[arr], _ROW_KEYS[arr], f"{c.view}视图/{arr}")
+            if "groups" in _VIEW_ARRAYS[c.view]:
+                _assert_derived_members(c, _rows_dict(a), f"{c.view}视图/members派生拷贝")
         return {"full": a, "resps": resps}
 
 
@@ -1058,3 +1208,228 @@ def test_fuzz_monster_group_member_jitter_hash_shape():
         assert row["dlspeed"] == sum(store.by_hash[h].dlspeed for h in members)
     _assert_group_members_hash_index(cg, "monster/full轮")
     _assert_group_members_hash_index(cs, "monster/full轮/show视图")
+
+
+def test_s3_sparse_patch_overlay_and_derived_members():
+    """S3 前端合并缝的镜子同步: 叠加语义 + members 派生拷贝入比较面。
+
+    服务端此刻仍是整行协议 => 整行拍逐项等价; 另以合成稀疏补丁验证「成员补丁不带组行
+    补丁」时未带来的键继承旧行, 派生拷贝与当拍成员行逐字段一致。
+    """
+    c = DeltaClient("group")
+    c.apply(
+        {
+            "rid": 1,
+            "full": True,
+            "groups": [{
+                "key": "g1",
+                "count": 2,
+                "members": ["H1", "H2"]
+            }],
+            "torrents":
+                [
+                    {
+                        "hash": "H1",
+                        "name": "旧1",
+                        "upspeed": 5,
+                        "uploaded": 100
+                    },
+                    {
+                        "hash": "H2",
+                        "name": "旧2",
+                        "upspeed": 6,
+                        "uploaded": 200
+                    },
+                ],
+            "singles": [],
+            "shows": {
+                "list": [],
+                "unrecognized": []
+            },
+        }
+    )
+    # 整行拍: 逐字段等价于替换
+    c.apply(
+        {
+            "rid": 2,
+            "full": False,
+            "delta": {
+                "torrents": [{
+                    "hash": "H1",
+                    "name": "整行1",
+                    "upspeed": 5,
+                    "uploaded": 100
+                }]
+            },
+            "removed": {}
+        }
+    )
+    assert c.rows["torrents"]["H1"] == {"hash": "H1", "name": "整行1", "upspeed": 5, "uploaded": 100}
+
+    # 稀疏成员补丁(无组行补丁): 未带来的键继承旧行, 派生拷贝按当拍成员行重算
+    c.apply({"rid": 3, "full": False, "delta": {"torrents": [{"hash": "H1", "name": "新1"}]}, "removed": {}})
+    assert c.rows["torrents"]["H1"] == {"hash": "H1", "name": "新1", "upspeed": 5, "uploaded": 100}
+    derived = c.derived_members  # 缓存状态(非每轮现算): 与 polling.js 同口径
+    expected_member = {"hash": "H1", "name": "新1", "upspeed": 5, "uploaded": 100}
+    assert derived["g1"][0] == expected_member
+    assert derived["g1"][1] == {"hash": "H2", "name": "旧2", "upspeed": 6, "uploaded": 200}
+    expect_rows = {
+        "groups": {
+            "g1": {
+                "key": "g1",
+                "count": 2,
+                "members": ["H1", "H2"]
+            }
+        },
+        "torrents": {
+            "H1": expected_member,
+            "H2": {
+                "hash": "H2",
+                "name": "旧2",
+                "upspeed": 6,
+                "uploaded": 200
+            }
+        },
+        "singles": {},
+    }
+    _assert_derived_members(c, expect_rows, "S3/成员补丁不带组行补丁")
+
+
+# ---------- JS 物化守阵: JS 实际 members 与 Python 派生缓存逐轮比对(F2/F7) ----------
+
+_NODE_MATERIALIZE_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));   // polling.js(applyStateRows + 物化助手)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // commands.js 域聚合(与 S3 node 电池同口径)
+const P = window.AQB_POLL.methods;
+const vm = Object.assign({}, P, {
+  torrents: [], singles: [], groups: [],
+  shows: { list: [], unrecognized: [] },
+  pendingOps: {}, truthSnapshot: null,
+});
+const payloads = JSON.parse(process.argv[3]);
+const rounds = [];
+for (const p of payloads) {
+  vm.applyStateRows(p);
+  rounds.push(vm.groups.map((g) => ({ key: g.key, members: JSON.parse(JSON.stringify(g.members)) })));
+}
+console.log(JSON.stringify(rounds));
+"""
+
+
+def _js_materialized_rounds(payloads: list) -> list:
+    """真跑 polling.js 逐轮导出 vm.groups[].members —— 前端摘掉物化调用即在此现形。"""
+    node = shutil.which("node")
+    assert node, "node is required for the JS materialization guard"
+    proc = subprocess.run(
+        [
+            node, "-e", _NODE_MATERIALIZE_PROBE,
+            os.path.join(STATIC_ROOT, "shared", "polling.js"),
+            bundle_file("commands.js"),
+            json.dumps(payloads, ensure_ascii=False)
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert proc.returncode == 0, "JS materialization probe crashed: {}".format((proc.stderr or "").strip()[:800])
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def test_s3_js_materialization_coupled_to_python_mirror():
+    """把 JS 实际跑出的 members 纳入 B ≡ A 比较面: full 物化 / delta 成员补丁重物化 /
+    组行 upsert 重物化 / 未命中组沿用上一代 / 移除保留 hash 串, 逐轮与 DeltaClient 的缓存
+    派生状态比对。Mirror 单靠 Python helper 现算两侧是假绿(F7), 本用例是真耦合守阵。
+    """
+    payloads = [
+        {
+            "rid": 1,
+            "full": True,
+            "groups":
+                [
+                    {
+                        "key": "g1",
+                        "count": 2,
+                        "members": ["H1", "H2"]
+                    },
+                    {
+                        "key": "g3",
+                        "count": 2,
+                        "members": ["H1", "H3"]
+                    },  # H1 同属两组
+                ],
+            "torrents":
+                [
+                    {
+                        "hash": "H1",
+                        "name": "旧1",
+                        "upspeed": 5
+                    },
+                    {
+                        "hash": "H2",
+                        "name": "旧2",
+                        "upspeed": 6
+                    },
+                    {
+                        "hash": "H3",
+                        "name": "旧3",
+                        "upspeed": 7
+                    },
+                ],
+            "singles": [],
+        },
+        {
+            "rid": 2,
+            "full": False,
+            "delta": {
+                "torrents": [{
+                    "hash": "H1",
+                    "name": "新1"
+                }]
+            },
+            "removed": {}
+        },
+        {
+            "rid": 3,
+            "full": False,
+            "delta": {
+                "groups": [{
+                    "key": "g1",
+                    "name": "仅改名"
+                }]
+            },
+            "removed": {}
+        },
+        {
+            "rid": 4,
+            "full": False,
+            "delta": {
+                "torrents": [{
+                    "hash": "H3",
+                    "name": "新3"
+                }]
+            },
+            "removed": {}
+        },
+        {
+            "rid": 5,
+            "full": False,
+            "delta": {},
+            "removed": {
+                "torrents": ["H2"]
+            }
+        },
+    ]
+    c = DeltaClient("group")
+    py_rounds = []
+    for payload in payloads:
+        c.apply(payload)
+        py_rounds.append(_json_copy(c.derived_members))  # 快照: 后续轮就地 update 不改历史
+    js_rounds = _js_materialized_rounds(payloads)
+    assert len(js_rounds) == len(py_rounds)
+    for i, (js, py) in enumerate(zip(js_rounds, py_rounds)):
+        got = {row["key"]: row["members"] for row in js}
+        assert got == py, "第 {} 拍 JS 实际 members 与 Python 派生缓存不等\n  JS = {}\n  Py = {}".format(i + 1, got, py)

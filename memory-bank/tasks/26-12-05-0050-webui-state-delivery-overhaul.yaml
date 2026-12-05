@@ -17,9 +17,9 @@ steps:
   evidence: '组短号身份切换落地: 指纹输入改元组规范 JSON 文本定版(blake2b-128 32位小写hex), 删 encode_group_key 保留 decode 供迁移; 组行 key/removed.groups 换短号; 五处入口统一经 common.py:group_key_param + 发布反查索引(400格式错/404查不到); transitional_missing_skips 键面换短号并加载迁移(幂等守阵); h11 撤销恢复默认; 黄金摘要重生成 6d8e..ae9->fa8c..138; 定向 e2e 1 例 CTX-reopen 失败经独立核实为存量 flaky(flaky-ledger 已登记), 菜单代码零改动不触组路由。test.one 468 passed/1 skipped。'
   updated: 2026-12-05 09:15
 - id: s3-client-seam
-  state: open
-  evidence: ''
-  updated: 2026-12-05 00:50
+  state: done
+  evidence: '前端合并缝落地: applyStateRows 脏行 {...row,...up} 叠加成新实例(未脏行引用不变, 整行到来逐项等价); 真值快照只取载荷行 hasOwnProperty 补丁键、空集不立快照; 成员 upsert/removed 的 hash 集独立驱动组行 members 重物化(含成员补丁不带组行补丁), 组行自身 upsert 也重物化; 镜子 members 派生拷贝纳入 B≡A; 新增 node 电池稀疏补丁注入。新电池2/镜子18/乐观链41/-k webui 478 passed, 定向 e2e 16 passed。'
+  updated: 2026-12-05 10:09
 - id: s4a-field-level
   state: open
   evidence: ''
@@ -95,5 +95,15 @@ events:
   step: ''
   from: ''
   to: 'S2 批评审收口: 分面三面(正确性/安全/测试缺口)三轮收敛。r1 六条(1 major 安全: 短号 miss 每次持 view_lock 全量重建索引可认证后 DoS; 1 正确性: 命中不核对 store.groups 致重键后旧短号解析旧元组; 3 minor 测试缺口; 1 nit 注释)全 fix; r2 五条全闭合、新增 F7(max 守阵两序较大值均后置, 补反序); r3 三面零新增、全闭合。最终 修 7 / 入池 0 / 检 7/7 / 轮 3, 基哈希随末轮 pack。修复后索引仅随发布代构建、miss 直接 404 不重建、命中 O(1) 核对当前组态, 32 次 miss + 128 keys 零重建计数守阵。'
+- time: 2026-12-05 10:09
+  command: kb.step
+  step: s3-client-seam
+  from: open
+  to: done
+- time: 2026-12-05 10:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S3 批评审收口: 分面(正确性+测试缺口)两轮收敛。r1 七条(2 major: 新组载荷对象被就地物化污染真值快照、镜子派生自算致假绿; 1 minor 空桶引用幂等; 4 minor node 边界)全 fix; r2 两面零新增、上轮全闭合。最终 修 7 / 入池 0 / 检 7/7 / 轮 2。五类变异验证(回退F1/摘full物化/摘delta重物化/F3恒赋值/删applyRows早退)均转红后还原。'
 hold: ''
-checksum: 6ea5913b91edc2ce8c76bf303f08a88effee21d72598657d081581e04408cab1
+checksum: 798a24ee9d30b0562eb2932c90df23e20763af4ee4b2361bb77ebca79d30c81e

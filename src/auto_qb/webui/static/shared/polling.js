@@ -407,6 +407,47 @@ window.AQB_POLL = {
       }
       for (const g of misses) _rematQueue.set(g.key, g);  // 键去重: 同组新行覆盖旧登记
     },
+    /* S3 成员反查: 组行 members 既有刚进站的 hash 数组, 也有上一代已物化好的成员行对象 ——
+     * 两者都归一成 hash 才能判「本代成员补丁是否命中本组」(不变量 12: 不以组行自身进代为前提)。 */
+    _groupHasHash(row, hashes) {
+      const ms = row && row.members;
+      if (!Array.isArray(ms)) return false;
+      for (const m of ms) {
+        const h = typeof m === "string" ? m : (m && m.hash);
+        if (h && hashes.has(h)) return true;
+      }
+      return false;
+    },
+    /* S3 派生拷贝重物化(plan 26-12-05-0050 §04 S3 / 不变量 12): 与 _materializeGroupRows
+     * 同产物(成员行浅拷贝, 独立于平铺行), 但接受**已物化形**输入 —— 成员行有补丁(含新增、
+     * 移除)而组行没进代时, 从旧组的成员行对象反查 hash 后按本代最新索引重取一份。缺项仍保留
+     * hash 字符串并登记待补, 消费位绝不拿到 undefined; 旧服务端对象形(首元素既非字符串也无
+     * hash)原样跳过, full 分支「与 S3 之前逐字节等价」不破。 */
+    _rematerializeGroupRows(rows, idx) {
+      const misses = [];
+      for (const g of rows || []) {
+        const ms = g.members;
+        if (!Array.isArray(ms) || !ms.length) continue;
+        let hashes = null;
+        if (typeof ms[0] === "string") {
+          hashes = ms;
+        } else if (ms[0] && typeof ms[0] === "object" && ms[0].hash) {
+          hashes = ms.map((m) => m && m.hash);
+          if (!hashes.every((h) => typeof h === "string")) continue;
+        } else continue;  // 旧对象形/异常形: 原样跳过
+        const out = [];
+        let miss = 0;
+        for (const h of hashes) {
+          const src = idx.get(h);
+          if (src) { out.push({ ...src }); continue; }
+          out.push(h);  // 缺项: 原样保留 hash 字符串(消费位不会拿到 undefined)
+          miss += 1;
+        }
+        g.members = out;
+        if (miss) misses.push(g);
+      }
+      for (const g of misses) _rematQueue.set(g.key, g);  // 键去重: 同组新行覆盖旧登记
+    },
     /* 待补清账(S2a 防御面): 仅在本轮已建索引的入口调用, 队列空零成本。行已不在当前视图
      * (被整行替换/剔除) => 丢弃; hash 齐了 => 补物化并以 this.groups 重赋值补响应式触发
      * (队列持有的是裸对象引用, 直接改字段旁路 Vue 代理)。后端不变式下常规不可达。 */
@@ -438,17 +479,18 @@ window.AQB_POLL = {
      * delta 追加行不需保序; 明细表 sortedMembers 空键=后端原序, 但 members 随整行 upsert
      * 原样携带(R8), 不受影响 —— 镜子测试因此按「行键集合 + 行内容」比较, 不比数组顺序。 */
     applyStateRows(payload) {
-      /* delta 分支(payload.full === false, S3 协商): 行级 upsert(整行替换/追加, R8)
-       * + removed 剔除。行键: torrents/singles=hash, groups/shows=key; 未脏行对象引用
-       * 原样保留(不新建, :159-160 既有纪律); 数组以新实例赋回(Vue 数据流不变)。
-       * 桶键不存在 = 该视图不回传这份(同全量分支「键不存在必须保留原引用」的纪律)。
-       * 服务端 R5 已保证 removed 与 upsert 不交; 万一同时出现以 upsert 为准(行仍在,
-       * 行内容=服务端当前真值), 删不存在的行本就是幂等 no-op(见 S3 removed.singles 注)。 */
+      /* delta 分支(payload.full === false, S3 协商): 行级 upsert(叠加/追加, plan 26-12-05-0050
+       * §04 S3)+ removed 剔除。行键: torrents/singles=hash, groups/shows=key; 未脏行对象引用
+       * 原样保留(既有纪律); 脏行产出**新实例**(旧行不动, 新对象 = 旧字段 + 载荷实际带来的键),
+       * 数组以新实例赋回(Vue 数据流不变)。服务端此刻仍是整行协议 => 逐字段等价于替换;
+       * S4a 稀疏补丁到位后未带来的键继承旧行。桶键不存在 = 该视图不回传这份(同全量分支
+       * 「键不存在必须保留原引用」的纪律)。服务端 R5 已保证 removed 与 upsert 不交; 万一同时
+       * 出现以 upsert 为准, 删不存在的行本就是幂等 no-op(见 S3 removed.singles 注)。 */
       if (payload.full === false) {
         const d = payload.delta || {};
         const r = payload.removed || {};
-        // 行级 apply 子函数(两分支共用的落点: full 分支的整表替换在 R6 语义上等价于
-        // 「清空重放」, 无需行级 apply; 此处只服务 delta 的 upsert/剔除):
+        // 行级 apply 子函数(full 分支的整表替换在 R6 语义上等价于「清空重放」, 无需行级 apply;
+        // 此处只服务 delta 的叠加/剔除):
         const applyRows = (cur, keyField, ups, rms) => {
           if (!ups.length && !rms.length) return cur;  // 恒在但本轮无变化: 原引用不动
           const upMap = new Map();
@@ -460,7 +502,7 @@ window.AQB_POLL = {
             const k = row[keyField];
             seen.add(k);
             const up = upMap.get(k);
-            if (up !== undefined) { out.push(up); continue; }  // 脏行: 整行替换为新实例
+            if (up !== undefined) { out.push({ ...row, ...up }); continue; }  // 脏行: 叠加成新实例
             if (rmSet.has(k)) continue;                        // 已删行: 剔除
             out.push(row);                                     // 未脏行: 引用原样保留
           }
@@ -469,19 +511,56 @@ window.AQB_POLL = {
         };
         if (d.torrents || r.torrents) this.torrents = applyRows(this.torrents, "hash", d.torrents || [], r.torrents || []);
         if (d.singles || r.singles) this.singles = applyRows(this.singles, "hash", d.singles || [], r.singles || []);
-        if (d.groups || r.groups) {
-          // S2a ingestion 物化(delta 轮): torrents/singles 桶已先行合并 => 索引含本轮最新
-          // 成员行; 组行引用的成员 hash 恒可解析(成员脏⇒同代组脏, 见 _memberIndexBuild 注)。
-          // 物化先于 applyRows/赋值: 脏组行此刻还是裸对象, 改动不旁路响应式。
-          let rematIdx = null;
-          if (d.groups && d.groups.length) {
-            rematIdx = this._memberIndexBuild(null, null);
-            this._materializeGroupRows(d.groups, rematIdx);
+        // 成员补丁 hash 集合(S3/不变量 12): 成员行 upsert 与 removed 都算 —— 组行即便没进代,
+        // 只要 members 含这些 hash 就要按本代最新成员行重新物化(按 hash 反查所属组)。
+        const memberHashes = new Set();
+        for (const row of d.torrents || []) if (row && row.hash) memberHashes.add(row.hash);
+        for (const h of r.torrents || []) memberHashes.add(h);
+        for (const row of d.singles || []) if (row && row.hash) memberHashes.add(row.hash);
+        for (const h of r.singles || []) memberHashes.add(h);
+        if (d.groups || r.groups || memberHashes.size) {
+          // torrents/singles 桶已先行合并 => 索引含本代最新成员行(成员脏必同代组脏的旧假设
+          // 在稀疏补丁下不再成立, 故 memberHashes 独立驱动)。组行自身 upsert 也必重物化:
+          // 载荷行**不就地改写**(真值快照要读它实际带来的键), 物化落在叠加后的新实例上。
+          const upMap = new Map();
+          for (const row of d.groups || []) upMap.set(row.key, row);
+          const rmSet = new Set(r.groups || []);
+          const out = [];
+          const touched = [];  // 本代产物 = 脏组行 + 命中成员补丁的组行; 裸对象, 先物化后赋值
+          const seen = new Set();
+          for (const row of this.groups) {
+            const k = row.key;
+            seen.add(k);
+            const up = upMap.get(k);
+            if (up !== undefined) {
+              const merged = { ...row, ...up };
+              out.push(merged); touched.push(merged); continue;
+            }
+            if (rmSet.has(k)) continue;
+            if (memberHashes.size && this._groupHasHash(row, memberHashes)) {
+              const copy = { ...row };
+              out.push(copy); touched.push(copy); continue;
+            }
+            out.push(row);
           }
-          this.groups = applyRows(this.groups, "key", d.groups || [], r.groups || []);
-          // 待补清账必须在赋值之后: applyRows 对脏行整行替换并保留 upsert 新实例引用,
-          // 同轮登记行此刻才进 this.groups; 先清则 cur.includes 恒 false, 队列当轮空转。
-          if (rematIdx) this._rematDrain(rematIdx);
+          for (const row of d.groups || []) {
+            // 新组也走浅拷贝(同脏行的纪律): 载荷行 members 必须保持服务端 hash 串, 否则
+            // 下方 _rematerializeGroupRows 就地改写会污染 payload.groups 真值快照的读源。
+            if (!seen.has(row.key)) { const copy = { ...row }; out.push(copy); touched.push(copy); }
+          }
+          // 空桶(d.groups=[]/r.groups=[] 恒在可空)且本轮没有任何实际变化时**不换数组**:
+          // 保持引用幂等, 不触发多余响应式更新。判据与上环 touched/队列同口径。
+          if (upMap.size || rmSet.size || touched.length || _rematQueue.size) {
+            if (touched.length || _rematQueue.size) {
+              const rematIdx = this._memberIndexBuild(null, null);
+              if (touched.length) this._rematerializeGroupRows(touched, rematIdx);
+              this.groups = out;
+              // 待补清账在赋值之后: 登记行须先进 this.groups 才过 cur.includes, 先清则当轮空转。
+              this._rematDrain(rematIdx);
+            } else {
+              this.groups = out;
+            }
+          }
         }
         // shows 桶(S3 期 view=show 恒全量, 此处不可达; S8/S9 接线前的通用合并):
         // shows 是 {list, unrecognized} —— list 按剧键行级合并, unrecognized 不动。
@@ -494,8 +573,8 @@ window.AQB_POLL = {
         // 真值快照行源: 把 delta 桶按 _snapshotTruth 迭代的**同名键**挂回本响应对象 ——
         // 快照的「只认这一轮 payload 真的带来的行」口径原样成立(增量轮只比脏行), 调用点
         // `this._snapshotTruth(state)` 字面量不动(tests/webui_static_scan_js.py::_scan_pending_settle 钉住)。
-        // WARN: 此后本函数作用域内的 state.torrents/singles/groups 只代表**增量行**, 不代表
-        // 全量 —— 下游不得再当全量读(现调用点之后无人读它们)。
+        // 叠加重物化落在**新实例**上, d.* 里的载荷行原样保留(未带来的键不冒充真值);
+        // 组行 members 仍是服务端 hash 串, 派生拷贝不进快照。下游不得再当全量读。
         if (d.torrents) payload.torrents = d.torrents;
         if (d.singles) payload.singles = d.singles;
         if (d.groups) payload.groups = d.groups;
