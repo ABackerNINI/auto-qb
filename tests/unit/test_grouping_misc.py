@@ -35,6 +35,7 @@
 - test_guard_sections_pin_grouping: sections 认领段名 pin(sec1/sec2 双杀)
 - test_guard_cross_group_active_side_detected: 跨组交叉 ka 侧下载方必须检出(x76 激活半丢)
 - test_guard_cross_group_missing_exempt: kb 位 MISSING 组豁免不得误停补救下载方(x72)
+- test_cross_group_cache_key_uses_resolved_physical: realpath 缓存键必须按解析结果而非 save_path —— 同根两组仅成员组解析到在途 job 的 dst, 非成员组仍在 S, 不得误报交叉/误停(26-12-05-0530)
 """
 
 import logging
@@ -614,3 +615,30 @@ def test_guard_cross_group_missing_exempt():
         mgr.store.by_hash["HB"].tags = "MISSING"  # kb 位带 MISSING 标签(豁免侧)
         grp._check_cross_group_file_conflicts(dry_run=False)
         assert stops == [], f"kb 位 MISSING 组应豁免该事件(不得误停 ka 侧补救下载方): {stops}"
+
+
+def test_cross_group_cache_key_uses_resolved_physical(monkeypatch):
+    """守阵(26-12-05-0530): 跨组检测的 realpath 缓存键必须是解析结果(physical)而不是 save_path ——
+    两组同 key[0]=S 成形且共享 ep02.mkv, 登记后仅 A 组成员 HA 命中在途 job 解析到 T,
+    B 组非成员 HB 仍在 S; 缓存若按 S 记, B 会复用 A 的解析结果误报交叉并暂停 B 组下载方"""
+    with tempfile.TemporaryDirectory() as td:
+        mgr, grp, client = _grp_env(os.path.join(td, "state.json"), cross_group_conflict_check=True)
+        stops = _record_stop_scope(client)
+        # 两组在 job 登记前同 save_path=S 成形, 共享 ep02.mkv(A 完成侧 / B 下载中)
+        key_a, key_b = _seed_cross_pair(mgr.store, td, _OVERLAP_A, td, _OVERLAP_B)
+        assert key_a[0] == key_b[0] == td and set(key_a[1]) & set(key_b[1]) == {"ep02.mkv"}, \
+            f"前置: 两组须同根且共享相对文件名: {key_a}, {key_b}"
+
+        # 只登记 A 组成员 HA 的在途 job: 逐文件形态仅成员解析到 T, 别组成员原样留在 S
+        target = "T:/phys"
+
+        def resolve_physical(p, root, hashes, files=None):
+            return target if "HA" in hashes else p
+
+        monkeypatch.setattr(grp._ctx, "relocate", SimpleNamespace(resolve_physical=resolve_physical))
+
+        with _grab_cross_warnings() as cap:
+            grp._check_cross_group_file_conflicts(dry_run=False)
+        assert not any("跨组文件交叉" in m for m in cap.messages), \
+            f"两组已拆到不同物理目录, 不得误报交叉: {cap.messages}"
+        assert stops == [], f"不得误停仍在 S 的 B 组下载方 HB: {stops}"

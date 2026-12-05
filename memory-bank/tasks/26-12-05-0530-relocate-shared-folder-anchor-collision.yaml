@@ -25,5 +25,10 @@ events:
   step: ''
   from: ''
   to: '会话收口: 代码/守阵/真机/文档全部完成, 评审 r1 未走完(正确性面 1 nit, 测试缺口面中断, 用户裁决舍弃); 交接文档 memory-bank/HANDOFF-relocate-shared-folder-anchor-collision.md 随分支 fix/relocate-shared-folder-anchor-collision 入库'
+- time: 2026-12-06 05:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接手批: 从 develop 新基线 rebase 交接提交 ef1873fb7 到 work/relocate-anchor-handover; 按用户裁决修 P3 nit(_file_set_of except 补 OverflowError)并补 Infinity/NaN 坏形守阵 1 条, 纳入整批评审'
 hold: ''
-checksum: b3305841e82abf7ea84450c941393e6e1b8c07490e887a6c3cb55bba88c56b10
+checksum: db67c686cb77f32f042ea6136b34cbcf78a4e9453d0a0073e1d30d0603660268

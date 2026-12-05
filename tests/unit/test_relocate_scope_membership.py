@@ -37,10 +37,13 @@
 - test_build_links_refuses_self_link: 建链位与目标同路径时不发起 create(两种形态)
 - test_guard_self_link_blocks_case_variant: 建链位与目标仅大小写不同(Windows)同样拒绝
 - test_rebuild_exhausted_hint_by_last_error: rebuild_exhausted 文案按 last_error 分流
+- test_file_set_of_rejects_non_int_sizes: 大小坏形(Infinity/NaN/小数/字符串数字)一律 None,
+  covers_files 与 scope_hit 对坏形账/坏形入参都不抛
 """
 
 import os
 from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 
@@ -291,6 +294,27 @@ def test_scope_hit_file_form_same_files_hit():
     # 入参坏形同样不命中
     for bad in (None, "ab", 5, [("a", None)], [("", 1)], [("a", 1), ("a", 2), ("a", 1)], [("a", 1.5)]):
         assert job.covers_files(bad) is False, bad
+
+
+def test_file_set_of_rejects_non_int_sizes():
+    """P3: 大小坏形(Infinity/NaN/小数/字符串数字)一律按 None 处理, 不抛异常打断整批迁移回执"""
+    root = OLD + "/Show"
+    normal = {"a.mkv": 64}
+    for size in (float("inf"), float("nan"), 1.5, Decimal("1.5"), Decimal("Infinity"), "64"):
+        files = {"a.mkv": size}
+        assert ru._file_set_of(files) is None, size
+        assert ru._file_set_of([("a.mkv", size)]) is None, size
+        # 坏形 plan.files: covers_files / scope_hit 不按文件表命中, 也不抛
+        broken = _fjob(plan={"files": [["a.mkv", size]]})
+        assert broken.covers_files(normal) is False, size
+        assert broken.scope_hit(OLD, root, hashes=("HX", ), files=normal) is False, size
+        # 坏形入参文件表: 即便账面正常也不命中, 且不抛
+        good = _fjob(plan={"files": [["a.mkv", 64]]})
+        assert good.covers_files(files) is False, size
+        assert good.scope_hit(OLD, root, hashes=("HX", ), files=files) is False, size
+    # 守阵: 合法整数大小仍可比, 恰等口径未变
+    assert ru._file_set_of(normal) == frozenset({("a.mkv", 64)})
+    assert _fjob(plan={"files": [["a.mkv", 64]]}).covers_files(normal) is True
 
 
 def test_scope_hit_inherited_file_entry_membership():
@@ -595,7 +619,12 @@ def test_guard_self_link_blocks_case_variant(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="拒绝自链接"):
         mod._guard_self_link("R:/x/a.mkv", "r:/X/A.MKV")
     root = str(tmp_path)
-    variant = root[:-1] + root[-1].swapcase()  # 与源位置仅最后一个字符的大小写不同
+    # tmp_path 末位必为数字, swapcase() 对数字无作用 —— 翻转末级目录名中首字母的大小写
+    base = os.path.basename(root)
+    i = next(i for i, c in enumerate(base) if c.isalpha())
+    variant = os.path.join(os.path.dirname(root), base[:i] + base[i].swapcase() + base[i + 1:])
+    assert variant != root, f"变体必须与源位置不同: {variant}"
+    assert ru._norm(root) == ru._norm(variant), f"Windows 折叠口径下须判为同一路径: {root} vs {variant}"
     job = _job(
         "jc",
         phase=ru.PHASE_MOVED,

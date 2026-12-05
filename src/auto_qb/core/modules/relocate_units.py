@@ -735,7 +735,7 @@ def _file_set_of(files: Any) -> Optional[frozenset]:
             if n_size != size:
                 return None
             out.add((_norm(name), n_size))
-    except (AttributeError, TypeError, ValueError):
+    except (AttributeError, TypeError, ValueError, OverflowError):
         return None
     return frozenset(out) or None
 
