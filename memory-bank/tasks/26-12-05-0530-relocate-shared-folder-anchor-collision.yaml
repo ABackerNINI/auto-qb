@@ -30,5 +30,10 @@ events:
   step: ''
   from: ''
   to: '接手批: 从 develop 新基线 rebase 交接提交 ef1873fb7 到 work/relocate-anchor-handover; 按用户裁决修 P3 nit(_file_set_of except 补 OverflowError)并补 Infinity/NaN 坏形守阵 1 条, 纳入整批评审'
+- time: 2026-12-06 06:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接手批收口: 全量 7453 passed/8 skipped(见 kb.baseline 最新切片 26-12-06-0633); 新基线切片双向补链原 issue; kb.check/kb.docmap/kb.state 全绿; 分支线性位于 develop 之上 ahead 3/behind 0, 不 push 等提交指令'
 hold: ''
-checksum: db67c686cb77f32f042ea6136b34cbcf78a4e9453d0a0073e1d30d0603660268
+checksum: 5aeaecb90f4f3c9c19f5d22860a9271714293c4c3ac80a338dfe672e76b8689f
