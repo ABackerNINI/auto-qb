@@ -9,6 +9,7 @@
 - test_real_pointer_audit_delivery: 真实 164 行指针 JSONL 六列齐全/删153+压11/未标记0, plan(write=True) 在 tmp 落盘同形态 JSONL
 - test_plan_dry_run_writes_nothing: plan 默认只读, 不生成报告/JSONL, 不改任何文件字节
 - test_apply_is_idempotent_with_fake_remover: apply 用注入的 remover 不启 git 子进程, 第二次 apply 为 no-op 且报告字节不变
+- test_real_files_stand_in_skips_gitignored_paths: 真仓替身按 .gitignore 无 glob 规则裁剪, scratch/ 与 kept-dir/ 内文件不入结果, docs/keep.md 保留
 - test_unresolved_ledger_matches_plan: tmp 样本逐行核对 JSONL 与 plan().unresolved 五字段, 真仓只读按 plan() 重导并与 JSONL 逐行自洽（当前 46 行）
 """
 from __future__ import annotations
@@ -76,17 +77,56 @@ def _files_from(root: Path) -> list[str]:
     )
 
 
+def _ignored_paths(root: Path) -> set[str]:
+    """解析仓库根 .gitignore, 返回被忽略的仓库相对路径集合(有意不做 glob 展开, 近似 git 语义)。"""
+    path = root / ".gitignore"
+    if not path.exists():
+        return set()
+    ignored: set[str] = set()
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "#" in line:
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+        line = line.strip("/").strip()
+        if not line:
+            continue
+        if any(ch in line for ch in "*?["):
+            continue
+        ignored.add(line)
+    return ignored
+
+
+def _is_ignored(rel: str, ignored: set[str]) -> bool:
+    """判断仓库相对路径是否命中忽略集合(自身或任一祖先目录规则)。"""
+    if rel in ignored:
+        return True
+    parts = rel.split("/")
+    for index in range(1, len(parts)):
+        if "/".join(parts[:index]) in ignored:
+            return True
+    return False
+
+
 def _real_files_without_git(root: Path) -> list[str]:
-    """Read-only stand-in for git ls-files: skip local untracked artifact dirs and this new test."""
+    """近似 git ls-files 的只读替身: 跳过 SKIP_PARTS 与 .gitignore 里无 glob 的路径规则, 不启 git 子进程。"""
     skip_dirs = set(pm.SKIP_PARTS) | {".review-cache", ".codebuddy"}
     skip_files = {"tests/unit/test_kb_pit_migrate.py"}
+    ignored = _ignored_paths(root)
     files: list[str] = []
     for base, dirs, names in pm.os.walk(root):
-        dirs[:] = [d for d in dirs if d not in skip_dirs]
+        dirs[:] = [
+            d for d in dirs
+            if d not in skip_dirs and not _is_ignored((Path(base) / d).relative_to(root).as_posix(), ignored)
+        ]
         for name in names:
             rel = (Path(base) / name).relative_to(root).as_posix()
-            if rel not in skip_dirs and rel not in skip_files:
-                files.append(rel)
+            if rel in skip_dirs or rel in skip_files or _is_ignored(rel, ignored):
+                continue
+            files.append(rel)
     return sorted(files)
 
 
@@ -321,6 +361,18 @@ def test_apply_is_idempotent_with_fake_remover(tmp_path: Path, monkeypatch):
     assert second["deletions"] == 0
     assert len(removed) == first["deletions"]
     assert report.read_bytes() == report_bytes
+
+
+def test_real_files_stand_in_skips_gitignored_paths(tmp_path: Path):
+    """真仓替身按 .gitignore 无 glob 规则裁剪目录, scratch/ 与 kept-dir/ 内文件不入结果。"""
+    (tmp_path / ".gitignore").write_text("scratch/\n# 注释行\n*.tmp\nkept-dir/\n", encoding="utf-8")
+    _write(tmp_path, "scratch/note.md", "x\n")
+    _write(tmp_path, "kept-dir/x.md", "x\n")
+    _write(tmp_path, "docs/keep.md", "x\n")
+    result = _real_files_without_git(tmp_path)
+    assert "scratch/note.md" not in result
+    assert "kept-dir/x.md" not in result
+    assert "docs/keep.md" in result
 
 
 def test_unresolved_ledger_matches_plan(tmp_path: Path, monkeypatch):

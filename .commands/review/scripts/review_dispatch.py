@@ -13,6 +13,8 @@
 子命令:
   dispatch [--kind review|rereview|verify] [--faces 正确性,安全] [--base <rev>] [--batch B] [--root DIR]
       建 control/ 与 r<N>/inbox/(N = 台账当前轮 + 1, 台账不存在建 r1, 绝不复用旧轮);
+      前置校验: 台账最新轮仍「非 void 且 post 不是 pass|unverified」-> rc=2 拒开新轮
+      (verify 只锚最新轮, 开了新轮旧轮就再没有脚本路径补 post 或落 void; 坑 review-void-before-redispatch);
       落三份基线; 台账写 runs.<N>={kind, faces, void:false, verify:{}};
       按 mtime 裁剪批目录(保留最近 20 个, 本批恒保留);
       stdout 打印派遣单路径 / inbox 绝对路径 / `CONTROL-MANIFEST <anchor12>/r<N> <sha256>` 一行。
@@ -618,6 +620,30 @@ def _run_no_next(runs: dict) -> int:
     return max(nums) + 1 if nums else 1
 
 
+def _open_round_blocker(runs: dict) -> tuple[str, str] | None:
+    """台账最新轮仍「非 void 且 post 不是 pass|unverified」-> 返回 (轮键, post 态), 否则 None。
+
+    verify(pre/post)只锚台账最新轮(`_latest_run`), 没有指旧轮的形参: 一旦开了新轮, 旧轮就再没有
+    任何脚本路径能补 post 或落 void, `review.findings.counts` 从此恒拒出(坑
+    review-void-before-redispatch, 两次复发都是本命令放行)。故开新轮前先判最新轮是否已闭合:
+    已 void(弃用)或 post 已 pass|unverified(评审收尾过)才放行。分面档的多个面是同一个 run 里的
+    FACES, 不走并行多轮, 不受本校验影响。
+    """
+    latest = _latest_run(runs)
+    if latest is None:
+        return None
+    run_key = latest[0]
+    run = runs.get(run_key)
+    if not isinstance(run, dict):  # _load_ledger 已校验形态, 这里只防手改后的非 dict
+        return None
+    if run.get("void"):  # 与 counts 同口径: 真值即作废(不要求 is True)
+        return None
+    state = _post_state(run)
+    if state in PASS_STATES:
+        return None
+    return run_key, state
+
+
 def _valid_faces(raw: str | None) -> list[str]:
     if raw is None:
         return list(DEFAULT_FACES)
@@ -648,6 +674,18 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
 
     # 台账先读(rc=2 全部发生在任何写入之前)
     peek = _load_ledger(ledger_path, create=True, anchor=anchor12, base_hash="")
+    # 开新轮的前提(坑 review-void-before-redispatch 的守阵): verify 只锚台账最新轮, 开了新轮旧轮就
+    # 再没有脚本路径能补 post 或落 void。拒开时必须把两条出路一起写进失败行, 否则用户只会反复重试。
+    blocked = _open_round_blocker(peek.get("runs") or {})
+    if blocked:
+        stale_key, stale_state = blocked
+        _die(
+            f"台账最新轮 {stale_key} 还是「非 void 且无 post」(post={stale_state or '缺失'}), 拒开新轮",
+            "评审者还活着就等它交件并走完 post 与 ingest; 确定弃用它, 趁它还是台账最新轮先跑 "
+            f"commands run review.dispatch.verify --phase post --control-manifest "
+            f"<{stale_key} 派遣单打印的 sha256> 闭合它(缺开工自检证据或已是 anomaly 判 void, 证据有效判 pass), "
+            "再重跑本命令开新轮",
+        )
     anchor, base_hash = _snapshot_meta(root, anchor12)
     if not base_hash:
         base_hash = str(peek.get("base_hash") or "")
@@ -955,7 +993,13 @@ def cmd_verify_post(
         print("PASS")
         return 0
     if state == "anomaly":
-        return _stop("本 run 已是 anomaly 态(分支态翻转), 交人工处理", "人工确认后 review.dispatch 开新轮")
+        # 该轮已判不可信, 但 void 可能没落(崩溃窗口, 或旧版本只记 anomaly): 补落 void 给它一条脚本
+        # 闭合路, 否则 dispatch 的拒开校验会把它变成死结(只能手改台账)。
+        _record_void(ledger, ledger_path, run)
+        return _stop(
+            "本 run 已是 anomaly 态(分支态翻转), 已作废该轮",
+            "重跑 review.dispatch 开新轮",
+        )
 
     batch_dir = _batch_dir(root, anchor12)
     control_dir = batch_dir / "control"

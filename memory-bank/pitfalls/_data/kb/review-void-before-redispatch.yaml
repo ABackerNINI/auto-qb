@@ -27,8 +27,8 @@ fix: '**开新轮的前提(比重派宽)**: `review.dispatch` 之前先看台账
   ... --phase post --control-manifest <该轮 dispatch 打印的 sha256>`: 空轮/派遣即死轮会因「缺开工自检证据」被判红,
   由脚本原子写 `runs.<N>.void=true` 后 STOP(判红后唯一允许的写入就是 void, 不自动回退); ②确认台账旧轮 void=true
   后, 才 `commands run review.dispatch` 开新轮(轮号 = 台账最大轮 + 1, 绝不复用旧轮); ③一旦已踩反(新轮被误 void、旧轮成僵尸):
-  停手交人工判读台账 —— 脚本面对僵尸旧轮无自救路(verify 只认最新轮), 人工处置后按失败行指引重开轮收口, 别赌「再重派一次把状态冲对」。'
-guard: '无专门机检 —— `review.findings.counts` 的拒出只是**事后**暴露(僵尸已造成), 顺序纪律靠本档; 与 kb.pit show review-check-after-fix 的「post 先于 ingest」是同族两条时序纪律(那条管校验时机, 这条管重派时机), 共同坑面是「评审台账状态机对操作顺序敏感, 事后补救路窄」; `review.dispatch` 不校验台账最新轮的状态, 两次复发时都放行了开新轮; 加前置校验的提议已入池: issue 26-12-05-0528-test-review-dispatch-open-round-guard。'
+  停手交人工判读台账 —— 脚本面对僵尸旧轮无自救路(verify 只认最新轮), 人工处置后按失败行指引重开轮收口, 别赌「再重派一次把状态冲对」。2026-12-05 起开新轮前有前置校验(见 guard): 顺序反了会在 `review.dispatch` 这一步就被拦下, 失败行直接给上面两条路, 不用再靠人记。'
+guard: '机检已落地(2026-12-05, issue 26-12-05-0528): `review.dispatch` 写台账前校验台账最新轮 —— 非 void 且 `verify.post` 不在 pass|unverified 时 rc=2 拒开新轮, 失败行点名轮次与 post 态并给两条出路(等它交件走完 post→ingest, 或趁它还是最新轮先 `verify --phase post` 闭合该轮: 缺开工自检证据或已是 anomaly 判 void, 证据有效判 pass); 分面档的多个面是同一 run 的 FACES, 不受影响。仍靠本档的一半: 已踩反(旧轮成僵尸、新轮被误 void)时脚本无自救路, 只能人工判读台账; 与 kb.pit show review-check-after-fix 的「post 先于 ingest」是同族两条时序纪律(那条管校验时机, 这条管重派时机), 共同坑面是「评审台账状态机对操作顺序敏感, 事后补救路窄」。'
 recurrence_log:
   - date: '2026-12-05'
     why: '本档当时的触发面只列「空轮/派遣即死/交回不可用」三种「要作废重开」的场景, 本次是「评审者活着但很慢 + 主 agent 等不及」: r1 评审者约

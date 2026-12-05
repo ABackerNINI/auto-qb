@@ -2,13 +2,33 @@ topic: review-dispatch-open-round-guard
 plan: ''
 issues:
 - memory-bank/issues/26-12-05-0528-test-review-dispatch-open-round-guard.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-05 05:28
-events: []
+  state: done
+  evidence: review_dispatch 加开新轮前置校验(_open_round_blocker + cmd_dispatch 写台账前判最新轮), 失败行给两条出路; 新增 6 条用例并把 4 条既有用例改为先闭合再开轮; review 包 278 passed; 全量 7360 passed + 7 skipped; 评审 r1 一条 nit 已修(自查闭合); 坑档 guard 与 review.dispatch note 同步
+  updated: 2026-12-05 07:05
+events:
+- time: 2026-12-05 07:05
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-05 07:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '开新轮前置校验落地(_open_round_blocker + cmd_dispatch 前置于任何写入): 拒开时 rc=2 并给两条出路; 6 条新用例 + 4 条既有用例改为闭合后再开轮; review 包 278 passed, 全量 7360 passed + 7 skipped; 评审 r1 一条 nit 已修自查闭合(增量 8 行); 坑档 guard/fix 与 review.dispatch note 回写; issue 26-12-05-0528 翻 Done'
+- time: 2026-12-05 07:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '追加 test_kb_pit_migrate 真仓替身修复(子智能体施工): _real_files_without_git 按根 .gitignore 无 glob 规则裁剪路径前缀, 修掉本地 gitignored 残留目录顶红(46 vs 550); 新增 _ignored_paths/_is_ignored 与回归用例; test_kb_pit_migrate 9 passed, 全量 7361 passed + 7 skipped; 复评 r2 closed 1/new 0'
+- time: 2026-12-06 03:20
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 三条按 fix 处置: anomaly 且 void 未落时 verify post 补落 void(脚本闭合路, 文案「已作废该轮」) + config note 与坑档 guard 口径同步(缺开工自检证据或已是 anomaly 判 void, 证据有效判 pass); 新增 1 条用例, review 包 279 passed; r2 复评 closed 3/new 0; 同步远端 10 笔后全量 7432 passed + 8 skipped; 基线切片数字更新'
 hold: ''
-checksum: 5da1234e28360ee21acab4ce90f3f340065ca2455abdb57521ec170fbe97b83e
+checksum: 0ebb7c3dc3a0c405f1a91401e7f60ed8476b05d389c33fc941a69e0be9bcccc2
