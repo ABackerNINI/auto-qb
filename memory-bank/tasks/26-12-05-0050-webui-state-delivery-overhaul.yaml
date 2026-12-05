@@ -33,9 +33,9 @@ steps:
   evidence: '无净变化不发布落地(D9/G4): 新增 _summary_has_net_change 判据(四桶 upsert 空+removed 空+unrecognized 未变), 两构建函数改为只回差分与新数组、四视图数组提交集中到 _publish_locked 一处整体替换(同轮发布硬约束更强); partial 路径差分全空早退——不升版本/不写 pending_ver/不落时间线/不换数组/不推 ver, 清脏与累积键、清理由、前移 HR 基线防脏死; full 理由代仍落代(需消费理由并前移基线)。Mirror 零发布回 None 避免拿上一代条目假绿。test.one 五文件 93 passed/1 xfailed、-k webui 491 passed/1 xfailed。'
   updated: 2026-12-05 13:08
 - id: s5-gzip
-  state: open
-  evidence: ''
-  updated: 2026-12-05 00:50
+  state: done
+  evidence: '端点 gzip 落地(D8): /api/state 内按 Accept-Encoding 保守解析(显式 gzip/q 非 0/大小写不敏感/通配符不算)压 JSONResponse 成品字节, 体>=1024B 才压, mtime=0; Vary 恒带, 压时补 Content-Encoding/Content-Type/Content-Length; 不挂全局中间件/不引 brotli/不碰 SSE; 不退回 jsonable_encoder(解压字节与今天直出逐字一致); 422 端点前校验天然不压, rid/view 不回显。新测试19例+邻近/SSE 92 passed, test.ascii/diff-check OK。'
+  updated: 2026-12-05 13:43
 - id: s6-view-cursor
   state: open
   evidence: ''
@@ -135,5 +135,15 @@ events:
   step: ''
   from: ''
   to: 'S4c 批评审收口: 分面(正确性+测试缺口)两轮收敛。r1 正确性零发现、测试缺口 3 条(1 major 全量四数组集中提交只钉 flat 一引用, group/singles/shows 漏提交静默发旧视图; 2 minor 缺零→真→零→真交替/镜子 JS 探针假绿)全 fix; r2 两面零新增、上轮全闭合。最终 修 3 / 入池 0 / 检 3/3 / 轮 2。变异验证逐行删四提交行 4/4 转红、首代限定门转红、删 JS updated 门转红, src/ 哈希一致零残留。r2 开工自检离线 unverified 放行(reviewer 已判闭合)。'
+- time: 2026-12-05 13:43
+  command: kb.step
+  step: s5-gzip
+  from: open
+  to: done
+- time: 2026-12-05 14:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S5 批评审收口: 分面(正确性/安全/测试缺口)三轮收敛。r1 正确性/安全零发现、测试缺口 2 条(1 major 字节量级守阵自证标准库+重复字符恒真、1 minor q 边界漏负值冲突)全 fix; r2 F1/F2 闭合、新增 F3(夹具自证带±300B 比响应守阵更窄, zlib 漂移先假红); r3 两面零新增、F3 闭合。最终 修 3 / 入池 0 / 检 3/3 / 轮 3。变异验证删压缩/改 compresslevel/放宽 q 下界/last-wins 四类均转红后还原, src/ SHA 一致。字节守阵改用 S0 夹具大载荷裸 ASGI 区间 [18500,20500] 与夹具自证共用同区间。'
 hold: ''
-checksum: f5bda8ed7501dd6c3aca14dcb9d3f9d9d248c7e10442752d883cb77121be8649
+checksum: c21defb13a60a3ec477fe7eb7e2a399777e3e0cc90c215651f2b96481ada4ddb

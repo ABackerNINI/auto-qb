@@ -4,6 +4,9 @@
 鉴权由 factory 的全局 dependencies 单点覆盖, 本模块不另挂依赖。
 日志命名空间见包 __init__(K3)。"""
 
+import gzip
+
+from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from ...runtime import public_traffic_view
@@ -50,7 +53,7 @@ def build_router(ctx: WebContext) -> APIRouter:
         return _status_payload(manager, snap)
 
     @router.get("/api/state")
-    def api_state(rid: int = -1, view: str = ""):
+    def api_state(request: Request, rid: int = -1, view: str = ""):
         """合并端点: status + groups 一次返回(前端单请求轮询, 请求数减半)
 
         rid 为前端已持有的分组视图版本: 版本一致时只回 status(体积极小), 数组不回传,
@@ -94,6 +97,7 @@ def build_router(ctx: WebContext) -> APIRouter:
                 },
             **group_state,
         }
+
         # [!] 直接返回 JSONResponse, **不要**返回裸 dict: FastAPI 对普通返回值会先跑一遍
         # `jsonable_encoder` 递归遍历整个响应体 —— 实测 3000 种子 `view=torrent` 时它要
         # **161 ms**, 占端点总耗时 189 ms 的 85%(中间件实测), 而我们的视图本来就是 JSON 原生
@@ -103,7 +107,54 @@ def build_router(ctx: WebContext) -> APIRouter:
         # ⇒ 跳过 serialize_response), 只付 json.dumps 的钱(实测 25~50 ms)。**输出字节完全一致**。
         # WARN: 代价: 若日后往 payload 里塞了非 JSON 原生类型(datetime/set/Decimal), 这里会**直接
         # 抛 TypeError 变 500**(fail-fast), 而不是被静默转成字符串 —— 加字段时注意。
-        return JSONResponse(content=payload)
+
+        # S5/D8: 压缩只在本端点内做, 不挂全局中间件, 不碰 SSE, 不引 brotli。
+        # 前提: payload 不反射 rid/view —— rid 只作服务端版本号游标, view 只选数组形状,
+        # 都不回显; 日后要加请求参数回显字段, 须先重评这里的压缩长度侧信道。
+        # 422 由 FastAPI 在进端点前完成参数校验, 天然走不到这里, 不会被压缩。
+        def _accepts_gzip(header: str) -> bool:
+            """保守解析 Accept-Encoding: 仅显式 gzip 且 q 非 0 才接受。
+
+            逗号分隔多编码, 编码名大小写不敏感; 通配符不算显式 gzip; q 缺失按 1 处理;
+            q 非法、越界或非正一律拒绝; 同一头里出现任何被拒的显式 gzip 时整体拒绝。
+            """
+            allowed = False
+            denied = False
+            for item in header.split(","):
+                coding, _sep, params = item.strip().partition(";")
+                if coding.strip().lower() != "gzip":
+                    continue
+                q_text = None
+                if params:
+                    for param in params.split(";"):
+                        key, eq, value = param.strip().partition("=")
+                        if eq and key.strip().lower() == "q":
+                            q_text = value.strip().strip('"')
+                if q_text is None:
+                    allowed = True
+                    continue
+                try:
+                    q = float(q_text)
+                except ValueError:
+                    denied = True
+                    continue
+                if 0.0 < q <= 1.0:
+                    allowed = True
+                else:
+                    denied = True
+            return allowed and not denied
+
+        # 先让 JSONResponse 按原来的口径序列化一次, 再在成品字节上压缩 —— 不退回
+        # jsonable_encoder; 解压后的字节与今天直出的响应逐字一致。
+        response = JSONResponse(content=payload)
+        response.headers["Vary"] = "Accept-Encoding"
+        raw = response.body
+        if len(raw) >= 1024 and _accepts_gzip(request.headers.get("accept-encoding", "")):
+            response.body = gzip.compress(raw, compresslevel=9, mtime=0)
+            response.headers["Content-Encoding"] = "gzip"
+            response.headers["Content-Type"] = "application/json"
+            response.headers["Content-Length"] = str(len(response.body))
+        return response
 
     @router.get("/api/groups")
     def api_groups():
