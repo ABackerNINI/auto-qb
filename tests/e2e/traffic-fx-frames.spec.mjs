@@ -56,8 +56,10 @@ installRouteCleanup(test);   // 本文件全部用例收尾时卸载全部 route
  * 只翻 qb_traffic_enabled; /api/traffic/qb/torrent/* 造真契约形状的 60 点列帧(schema=2/
  * stride=1, 每点带 t)。GET 桩一律**静态列**(初始列 + 对账基准), 推进面归事件泵。
  * A 用 interval_s=2(beat 800ms, 泵 2s 一帧, 三拍 ~7s 采完)且泵每帧 t 恰推进一格(与墙钟
- * 解耦 —— roll 判据 |dxN| <= 2 格恒成立); 值恒定 -> L1 静默(needsTail=false), 拍只剩
- * L0 视口滑动(max 缘), 边界断言不被数值收敛干扰。
+ * 解耦), 首帧 t = 桩列末 + 2 x gap(一格 / 两格两档, 见 stubTrafficColumn 注); 值恒定
+ * -> L1 静默(needsTail=false), 拍只剩 L0 视口滑动(max 缘), 边界断言不被数值收敛干扰。
+ * 两格档首帧离桩列末两格, B3 拍门(plan 26-11-26-2333 INV-2)必拆步: 每拍一格, 追平拍由
+ * 定时器自触发、不带新数据点(步进连续性案的数据拍/追平拍归类即为此设)。
  * B 用 interval_s=30(si=30)且 GET 列固定: 泵恰推一帧(t = 列末 + 30)即自停 —— 该帧出一
  * 次真拍(fxBeatAt 落笔)后数据静止, 预览交互前经 waitForFirstSettledBeat 等真拍落地归位,
  * 预览语义断言吃 isPreview 令牌过滤(真拍帧不进预览断言域)。
@@ -131,6 +133,13 @@ installRouteCleanup(test);   // 本文件全部用例收尾时卸载全部 route
  *     归并产出与停推前逐位相同列 -> 零变化拍段(dx0=dxN=0, F6 下 fx 照常在场 —— A3 零变化
  *     拍案已证合法形态)—— A/A2 泵案的 per-run 断言只吃滑动拍段(dxN > 0 且 shift=true),
  *     零变化拍段跳过(评审 T4b #2)。
+ *   · 例外(步进连续性案): t0 = 桩列末 + si 或 + 2 si(首帧一格 / 两格两档), 不锚墙钟 ——
+ *     墙钟网格与桩列末错开 1~2 个网格时首帧离列末 2 格, B3 拍门即拆步(追平拍不带新点,
+ *     「每个推进拍段 +1 点」的前提不成立)。代价是事件 lastT 落后墙钟约「装桩->开泵耗时」:
+ *     落后量超 3x si 期间, 每个推进帧之后 watchdog 都可能再拉一次(推进帧复位 silentPull,
+ *     仅受 3s 节流)。拉的是同列 GET: 落在拍间 = 零变化拍段(dxN=0, 被过滤); 落在在途滑动上
+ *     = 从在途位续滑的重启拍(disp>0、needsShift=true, dxN>0 过滤不掉), 进推进拍段被归为
+ *     追平拍并吃 per-run 断言(行程下限按本拍自身位移折算, 见该案注)。
  */
 
 const N = 60;
@@ -174,12 +183,15 @@ async function stubFlags(page) {
 }
 
 /** 静态 GET 列桩(A/A1/A3/A5/B/C 统一): base 固定一次算定, 每请求回同一帧。推进面归事件泵
- * (泵每帧 t 前进 si 追加尾点), GET 只承担初始列 + 对账基准。泵 t0 锚墙钟 pumpT0(lib 单点
- * —— 评审 T4b #1), 列末 t 不再作 t0 锚。 */
+ * (泵每帧 t 前进 si 追加尾点), GET 只承担初始列 + 对账基准。返回列末 t(colEnd)。
+ * 泵 t0 两种锚: 多数案锚墙钟 pumpT0(lib 单点 —— 评审 T4b #1); 步进连续性案取 colEnd + si
+ * 或 colEnd + 2 si(首帧一格 / 两格两档 —— 一格 = 冷起拍不挂柄的对照, 两格 = B3 拍门必拆步,
+ * 见该案注与文件头例外条)。 */
 async function stubTrafficColumn(page, interval, vals) {
   const b0 = Math.floor(Date.now() / 1000 / interval) * interval - (N - 1) * interval;
   await page.route('**/api/traffic/qb/torrent/*', (route) =>
     route.fulfill({ json: makePayload(b0, interval, vals) }));
+  return b0 + (N - 1) * interval;
 }
 
 /** C 用: base 固定 + up 贴底小值(dl 顶格抬 yMax -> up 落绘图区底部 ~2% 处, 近底装饰实料前提)。
@@ -353,6 +365,42 @@ function beatRuns(frames) {
   return runs;
 }
 
+/** 按拍身份切段(仅步进连续性案用; beatRuns 被 A/A1/A3/A5 共用, 行为不动): 相位切法同
+ *  beatRuns, 另加一条 —— anim 对象换新(探针 bid 变)即断段, 一段 = 一次判定帧起拍。判定帧
+ *  打断在途拍时新 anim 直接是 impact 相位、两拍之间无非 impact 帧, 只按相位切会把两拍并成
+ *  一段(B3 拆步追平拍在 +800ms 起拍, 慢容器里被下一帧打断即并段, 「拍内 xs 末值冻结」假红)。 */
+function beatRunsById(frames) {
+  const runs = [];
+  let cur = null;
+  for (const f of frames) {
+    if (f.anim && f.phase !== 'tail') {
+      if (!cur || cur[cur.length - 1].bid !== f.bid) { cur = []; runs.push(cur); }
+      cur.push(f);
+    } else {
+      cur = null;
+    }
+  }
+  return runs;
+}
+
+/** 在途滑动帧: anim 在 impact 相位且 needsShift(那一拍正在滑)。判定帧的上一采样帧是这种帧 =
+ *  本拍从在途位打断起拍 —— 接缝边界例外(评审 F2)与冷起拍判据(评审 F7)同用此式。 */
+function isSlidingFrame(f) {
+  return !!(f && f.anim && f.phase !== 'tail' && f.shift);
+}
+
+/** 段末未被采到的拍段(评审 F10 从 per-run 循环提成函数, 判据与原循环内写法逐字一致; 仅步进
+ *  连续性案用)。两种来路 —— 被打断: 紧随本段的采样帧仍在 impact 相位(拍段按拍身份切, 见
+ *  beatRunsById —— 紧随帧还在 impact 就必然换了拍身份)= 判定帧在本段 impact 相位在途时起拍
+ *  (新数据到 / 追平柄到期 / 同列 GET 续滑); 已收敛但没采到段末: 末帧带兜底截断标记 —— 采样器
+ *  每帧先于拍帧回调, 收敛发生在末次采样之后那一帧, 下一采样帧之前第 4 个数据拍已起拍(兜底
+ *  停止, 见采样器注)。段末没被采到时行程、采样帧数、墙钟都不是「一拍」的量, per-run 断言不验
+ *  这三项; 段起点的边界、单调、一拍一格、数据冻结照验。 */
+function isCutRun(frames, run) {
+  const next = frames[frames.indexOf(run[0]) + run.length];
+  return !!(next && next.anim && next.phase !== 'tail') || !!run[run.length - 1].cut;
+}
+
 /** 语义色现值(--today-up/--today-down)的 computed rgb(traffic-fx-anchor 同款, A5 用) */
 async function readTokenColors(page) {
   return page.evaluate(`(() => {
@@ -374,22 +422,27 @@ async function readTokenColors(page) {
 test.describe('节拍动效 · 步进连续性(G2/R1 帧级探针; 26-11-18-0037 阶段 3 改: 拍源=SSE 事件泵)', () => {
   installRuntimeErrorGuard(test);
 
-  for (const skin of SKINS) {
-    test(`[${skin}] 相邻两拍边界视口位移 <= 1px, 拍内 max 缘平滑滑入一格, 真值落地 <= animEnd+余量 @fast`, async ({ page, request }) => {
+  /* 首帧格数两档(F4, 固化 INV-2 拆步): gap=1 首帧恰一格 —— 冷起拍积压恒一格, 拆步门够不着的
+   * 对照档(在途打断起拍的钳一格是合法例外, 见采样后拆步两档对照注); gap=2 首帧离记账锚两格
+   * —— B3 拍门必拆步(钳一格 + 定时器追平拍), 拆步断言只在这档必达(把 _qbAnchorJudge 的拆步门
+   * 拆掉, 这档即红、一格档照绿)。 */
+  for (const [skin, gap] of SKINS.flatMap((s) => [1, 2].map((g) => [s, g]))) {
+    test(`[${skin}][首帧${gap}格] 相邻两拍边界视口位移 <= 1px, 拍内 max 缘平滑滑入一格, 真值落地 <= animEnd+余量 @fast`, async ({ page, request }) => {
       await pumpStop(request).catch(() => null);   // 清上一用例残留泵(文件头时序纪律)
       await stubFlags(page);
-      await stubTrafficColumn(page, 2);
+      const colEnd = await stubTrafficColumn(page, 2);
       await openApp(page, skin);
       const drawer = await openTorrentTraffic(page);
       await waitStreamLive(page);
 
       /* 页面侧 rAF 采样器(先于泵安装 —— 泵首帧立即落, 后装会错过首拍的前帧): 记录每帧的
        * x 尺/数据界值/拍状态(含相位与 dxN —— 尾组推进拍位移在 max 侧, 见文件头改写注);
-       * 第 3 个**数据推进**拍段出现且离开 impact 相位即停(三个推进拍段 = 三条边界, 每条
-       * 边界都有前值可对照; 零变化拍段不计 —— 见采样后 advRuns 过滤注)。零固定睡等。 */
+       * 第 3 个**数据拍**出现且离开 impact 相位、拆步柄不在挂即停(三个数据拍 = 三条边界, 每条
+       * 边界都有前值可对照; 零变化拍段与追平拍不计 —— 见采样后归类注); 慢环境自持链下等不到
+       * 时由第 4 个数据拍起拍兜底停(见兜底停止注)。零固定睡等。 */
       await page.evaluate(`(() => {
         const vm = ${INST};
-        window.__fs = { frames: [], starts: 0, prevAnim: false, done: false };
+        window.__fs = { frames: [], starts: 0, done: false, bid: 0, lastA: null, dataXsN: null };
         const tick = () => {
           const fs = window.__fs;
           if (fs.done) return;
@@ -398,6 +451,10 @@ test.describe('节拍动效 · 步进连续性(G2/R1 帧级探针; 26-11-18-0037
             const a = u._qbBeat.anim;
             const xs = u.data[0];
             const n = xs.length;
+            /* 拍身份: anim 对象换新 = 一次新的判定帧起拍(打断在途拍时新 anim 直接是 impact
+             * 相位、两拍之间无非 impact 帧, 只看相位分不出两拍) */
+            if (a && a !== fs.lastA) fs.bid++;
+            fs.lastA = a || null;
             const fr = {
               t: performance.now(),
               anim: !!a,
@@ -413,39 +470,109 @@ test.describe('节拍动效 · 步进连续性(G2/R1 帧级探针; 26-11-18-0037
               xsLen: n, xs0: xs[0], xsN: xs[n - 1],
               tailUp: u.data[1] ? u.data[1][n - 1] : null,
               tailDl: u.data[2] ? u.data[2][n - 1] : null,
+              bid: fs.bid,                  // 拍身份(切段用)
+              anchor: u._qbBeat.anchor,     // 记账锚 = 判定帧写入的视口目标
+              step: u._qbBeat.step,         // 组距标称(一格的秒数)
+              armed: !!u._qbBeat.catchT,    // 拆步自触发柄在挂 = 积压未追平
             };
-            fs.frames.push(fr);
             const inImpact = !!(a && a.phase !== 'tail');
-            /* 拍段计数只吃数据推进拍(评审 T4b #2): 零变化拍(dxN=0, 对账 GET 落同列 ——
-             * F6 合法形态)不计, 与采样后 advRuns 过滤同口径 */
-            if (inImpact && !fs.prevAnim && fr.dxN > 0 && fr.shift) fs.starts++;
-            fs.prevAnim = inImpact;
-            if (fs.starts >= 3 && !inImpact) fs.done = true;
+            /* 数据拍计数(评审 T4b #2 口径的推广): 推进拍(dxN>0 且 shift)且末样本相对上一个已计
+             * 数据拍前移 —— 一帧一事件点; 零变化拍(dxN=0, 对账 GET 落同列)与追平拍/打断续滑拍
+             * (末样本不变)都不计, 与采样后的数据拍/追平拍归类同口径 */
+            const dataStart = inImpact && fr.dxN > 0 && fr.shift && fr.xsN !== fs.dataXsN;
+            /* 兜底停止: 既有停止条件要等「离开 impact 且拆步柄不在挂」, 前提是链会收尾。慢环境
+             * (rAF 帧距约 200ms 以上, dt 钳 100ms 把 480ms 主区拉到 1s 多)下有一种自持链: 任一拆
+             * 步拍或续滑拍在途时下一判定帧到来(两格档首帧拆步拍被追平柄打断即起链; 一格档靠同列
+             * GET 起的续滑拍被下一数据帧打断), 判定帧从在途位起算剩余积压(含或不含新格)> 一格,
+             * 合法地钳一格并挂柄; 800ms 后追平拍起拍, 主区又跨过下一个帧间隔, 再被打断、再钳
+             * 一格 —— 每拍仍只前进一格(INV-2), 是合法生产行为不是回归, 但采样器永远等不到停止
+             * 条件。第 4 个数据拍起拍时仍未停即兜底: 该拍首帧不入窗, 上一采样帧打标记, 其所在段
+             * 按「段末未被采到」处理(被打断, 或已收敛但下一采样帧前第 4 个数据拍已起拍; 见
+             * isCutRun 注)。常规环境第 3 个数据拍收尾即停, 走不到这里。 */
+            if (dataStart && fs.starts >= 3) {
+              fs.frames[fs.frames.length - 1].cut = true;
+              fs.done = true;
+              return;
+            }
+            fs.frames.push(fr);
+            if (dataStart) {
+              fs.starts++;
+              fs.dataXsN = fr.xsN;
+            }
+            if (fs.starts >= 3 && !inImpact && !fr.armed) fs.done = true;
           }
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       })()`);
-      /* 事件泵(采样器已先装 —— 见上): 每 2s 一帧、t 每帧 +2(= 组距), t0 锚墙钟 pumpT0,
-       * 值恒定 -> L1 静默(needsTail=false), 拍只剩 L0 视口滑动(max 缘), 边界断言不被数值
-       * 收敛干扰。 */
-      await pumpStart(request, { scope: await torrentStreamScope(page), si: 2, t0: pumpT0(2) });
+      /* 事件泵(采样器已先装 —— 见上): 每 2s 一帧、t 每帧 +2(= 组距), 首帧 t = 桩列末 + 2 x gap
+       * (首帧 gap 格 —— 文件头「例外」条), 此后每帧恰一格; 值恒定 -> L1 静默(needsTail=false),
+       * 拍只剩 L0 视口滑动(max 缘), 边界断言不被数值收敛干扰。 */
+      await pumpStart(request, { scope: await torrentStreamScope(page), si: 2, t0: colEnd + 2 * gap });
       await expect.poll(() => readInst(page, 'window.__fs === undefined ? false : window.__fs.done === true'), {
-        message: '三个拍段未在预算内采满(事件泵 2s 一帧, 三拍约 7s; 超时=SSE/节拍链路断了)',
+        message: '三个数据拍未在预算内采满(事件泵 2s 一帧, 三拍约 7s; 超时=SSE/节拍链路断了)',
         timeout: 30_000,
       }).toBe(true);
       const frames = await page.evaluate(() => window.__fs.frames);
 
-      /* 拍段 = 连续 impact 相位帧(F1 后主区拍之间常驻次区相位(tail 光点窗), anim 全程为真
-       * —— 拍段只能按相位切; 见文件头 S3a 复核注)。零变化拍段过滤(评审 T4b #2): 泵运行
-       * 期的 30s 对账/watchdog 静默重拉落一帧同列 GET -> tail 归并同列 -> 数据零推进拍
-       * (anim dx0=dxN=0, F6 下 fx 照常在场 —— A3 零变化拍案已证合法形态), 视口/数据零位移,
-       * 吃进「max 缘滑一格/dxN>0」判据即假红 —— per-run 断言只吃数据推进拍段(dxN > 0)。 */
-      const runs = beatRuns(frames);
+      /* 拍段 = 一次判定帧起拍(beatRunsById: 相位切 + 拍身份切, 见函数注)。零变化拍段过滤
+       * (评审 T4b #2): 泵运行期的 30s 对账/watchdog 静默重拉落一帧同列 GET 且滑动不在途 ->
+       * tail 归并同列 -> 数据零推进拍(anim dx0=dxN=0, F6 下 fx 照常在场 —— A3 零变化拍案
+       * 已证合法形态), 视口/数据零位移, 吃进「max 缘滑一格/dxN>0」判据即假红 —— per-run 断言
+       * 只吃推进拍段(dxN > 0 且 shift)。
+       *
+       * 推进拍段分两类(INV-2 拆步, plan 26-11-26-2333 §01/F4; B3 拍门后首帧离记账锚 2~4 格
+       * 不再一拍滑完): 末样本相对上一推进段前移 = **数据拍**(一帧恰一事件点); 末样本不变 =
+       * **追平拍**, 不带新数据, 归上一数据拍, 两种来路 ——
+       *   拆步追平拍: 上一推进段被钳一格(判定帧挂拆步柄, 首帧 armed), 柄到期自触发下一拍;
+       *   续滑拍: 上一推进段在途被打断而未被钳 —— 同列 GET 落在滑动上, 或柄到期时上一拍
+       *   仍在滑 —— 从在途位续滑, 位移 = 剩余量, 可远小于一格。
+       * 「+1 点」按数据拍计; 追平拍单独钉「无新点」。 */
+      const runs = beatRunsById(frames);
       const advRuns = runs.filter((r) => r[0].dxN > 0 && r[0].shift);
-      expect(advRuns.length, '采样窗内应记录到 >= 3 个数据推进拍段(事件泵推进的尾组滚动拍;'
-        + ` 全部拍段 ${runs.length} 个, 其中零变化拍段 ${runs.length - advRuns.length} 个不计)`)
+      const dataRuns = [];
+      const catchRuns = [];
+      advRuns.forEach((r, i) => {
+        if (i === 0 || r[0].xsN !== advRuns[i - 1][0].xsN) dataRuns.push(r); else catchRuns.push(r);
+      });
+      const splitCatches = catchRuns.filter((r) => advRuns[advRuns.indexOf(r) - 1][0].armed);
+      expect(dataRuns.length, '采样窗内应记录到 >= 3 个数据拍段(事件泵推进的尾组滚动拍;'
+        + ` 全部拍段 ${runs.length} 个, 其中零变化拍段 ${runs.length - advRuns.length} 个、追平拍 `
+        + `${catchRuns.length} 个(拆步 ${splitCatches.length} / 续滑 ${catchRuns.length - splitCatches.length})`
+        + ` 不计; 各推进拍段首帧点数 [${advRuns.map((r) => r[0].xsLen).join(',')}]`)
         .toBeGreaterThanOrEqual(3);
+
+      /* 拆步两档对照(F4; 一格档口径见评审 F7): 判定帧起拍分两种 —— 冷起拍(上一拍已走完,
+       * 积压 = 新到格数)与在途打断起拍(上一采样帧是另一拍的在途滑动帧)。一格档新到恒一格:
+       * 冷起拍积压恒一格, 拆步门够不着 —— 首个推进段不挂柄, 且冷起拍的判定帧都不挂柄。在途
+       * 打断起拍时积压 = 新格 + 上一拍剩余, 可到两格, 拍门合法地钳一格挂柄(同列 GET 落在滑动
+       * 上起的续滑拍在途时来下一帧即如此, 慢容器 rAF 帧距大时数据拍自己在途也会), 其后的追平拍
+       * 照常出现 —— 一格档因此不断「追平拍 = 0」。两格档首帧积压两格, 必拆步 —— 首个推进段
+       * 被钳(挂柄)且出拆步追平拍。 */
+      const coldArmed = advRuns.filter((r) => r[0].armed
+        && !isSlidingFrame(frames[frames.indexOf(r[0]) - 1]));
+      if (gap === 1) {
+        expect(advRuns[0][0].armed, '首帧一格档: 首个推进段冷起拍且积压恰一格, 不得挂拆步柄')
+          .toBe(false);
+        expect(coldArmed.length, `首帧一格档: 冷起拍的判定帧不得挂拆步柄(实测 ${coldArmed.length} 个)`)
+          .toBe(0);
+        /* 兜底不得掩盖主区拉长(评审 F10): 段末未被采到的段免验行程 / 采样帧数 / 墙钟, 而兜底
+         * 触发的前提恰是每一拍都被下一判定帧打断 —— 主区被拉长到跨过帧间隔(约 2s 以上)、或
+         * impact 相位不收敛的回归正是这个形态: 数据拍全部段末未被采到, 一拍一格 / 单调 / 数据
+         * 冻结照过, 用例会由超时红转绿。一格档冷起拍的数据拍不受定时器打断, 只有同列 GET 能
+         * 碰它 —— 数据拍全部段末未被采到 = 主区跨过了帧间隔, 该红。两格档不设同款: 链里首帧
+         * 拆步拍必被追平柄打断(见采样器兜底停止注), 同款要求在合法慢环境下即假红。 */
+        const dataCut = dataRuns.map((r) => isCutRun(frames, r));
+        expect(dataCut.some((c) => !c), '首帧一格档: 数据拍里至少一段段末被采到(各数据拍的段末状态 ['
+          + `${dataCut.map((c) => (c ? '段末未采到' : '段末已采到')).join(', ')}]; 冷起拍的数据拍不受`
+          + '定时器打断, 只有同列 GET 能碰它 —— 数据拍全部段末未采到 = 主区跨过了帧间隔)')
+          .toBe(true);
+      } else {
+        expect(advRuns[0][0].armed, '首帧两格档: 首个推进段被钳一格, 判定帧必须挂拆步柄')
+          .toBe(true);
+        expect(splitCatches.length, `首帧两格档: 必须出现拆步追平拍(实测 ${splitCatches.length} 个)`)
+          .toBeGreaterThanOrEqual(1);
+      }
 
       for (let i = 0; i < advRuns.length; i++) {
         const run = advRuns[i];
@@ -456,13 +583,23 @@ test.describe('节拍动效 · 步进连续性(G2/R1 帧级探针; 26-11-18-0037
         if (prev) {
           expect(idx0, '拍段前必须有前帧(边界对照值)').toBeGreaterThanOrEqual(1);
         }
+        /* 段末未被采到(打断 / 兜底截断, 判据与两种来路见 isCutRun 注): 行程、采样帧数、墙钟
+         * 不验; 本段起点的边界、单调、一拍一格、数据冻结照验; 段末接缝(下一拍首帧)不验 <=1px
+         * (见下), 零回跳由全帧 max 单调判据覆盖。两档同口径。 */
+        const cut = isCutRun(frames, run);
 
         /* 边界连续性(G2 本体): 新拍判定帧把视口摆回旧位, 与上一拍收敛位置差 <= 1px。
          * 事件驱动尾组推进拍: min 缘恒驻真窗起点(dx0=0)、max 缘摆回 = 上一拍收敛末点
          * (xsN - dxN) —— 两缘同验。px 换算: plotCssWidth = bbox.width / pxRatio(bbox 是
-         * 设备像素); 用边界帧自己的尺度换算(拍前后窗宽同格数, 尺度不跳)。 */
+         * 设备像素); 用边界帧自己的尺度换算(拍前后窗宽同格数, 尺度不跳)。
+         * 接缝例外(评审 F2): prev 是另一拍在途滑动的 impact 帧时(本拍打断续滑 —— 新数据到 /
+         * 追平柄到期 / 同列 GET 落在滑动上)不验 <=1px: 续滑拍首帧视口 = 判定帧捕获的在途位,
+         * 采样器每帧先于拍帧回调执行, 捕获位比末次采样多走一个拍帧距 —— 起滑初期一帧位移
+         * 可超 1px 而生产并无回跳(回跳由下方全帧 max 单调判据覆盖)。prev 是 tail 相位 / 无
+         * anim 帧(上一拍已收敛)或在途零变化拍(不滑动, 视口不动)时照验。 */
         const pxPerUnit = (run[0].w / run[0].dpr) / (run[0].max - run[0].min);
-        if (prev) {
+        const seam = isSlidingFrame(prev);
+        if (prev && !seam) {
           const dpxMin = Math.abs(run[0].min - prev.min) * pxPerUnit;
           expect(dpxMin, `第 ${i + 1} 拍边界 min 缘位移 ${dpxMin.toFixed(3)}px 必须 <= 1px(首端恒驻)`
             + ` [prev.min=${prev.min} -> first.min=${run[0].min}]`).toBeLessThanOrEqual(1);
@@ -472,13 +609,19 @@ test.describe('节拍动效 · 步进连续性(G2/R1 帧级探针; 26-11-18-0037
         }
 
         /* 拍内平滑(G2 三档口径的 smooth 档, 尾组推进 = max 缘滑一格): 视口滑过约一格宽,
-         * 且逐帧单调不回跳(min 恒驻恒单调; max 单调右滑)。 */
+         * 且逐帧单调不回跳(min 恒驻恒单调; max 单调右滑)。行程下限按本拍自身位移折算
+         * (评审 F1): 满拍 dxN = 一格时即半格(与旧下限等价); 续滑拍位移 = 剩余量, 可远小于
+         * 一格, 满格下限对它是假红。 */
         const cellPx = (run[0].w / run[0].dpr) / run[0].xsLen;
         const glidePx = (run[run.length - 1].max - run[0].max) * pxPerUnit;
-        expect(glidePx, `第 ${i + 1} 拍视口 max 缘行程 ${glidePx.toFixed(2)}px 应约一格`
-          + `(>= ${(cellPx * 0.5).toFixed(2)}px) —— instant 化(不播 L0)即红`)
-          .toBeGreaterThanOrEqual(cellPx * 0.5);
-        expect(run.length, `第 ${i + 1} 拍应有 >= 3 个采样帧(动画经多帧推进, 非一次跳变)`).toBeGreaterThanOrEqual(3);
+        const glideMinPx = cellPx * 0.5 * (run[0].dxN / run[0].step);
+        if (!cut) {
+          expect(glidePx, `第 ${i + 1} 拍视口 max 缘行程 ${glidePx.toFixed(2)}px 应约本拍位移的一半`
+            + `(本拍位移 ${(run[0].dxN / run[0].step).toFixed(3)} 格, >= ${glideMinPx.toFixed(2)}px)`
+            + ' —— instant 化(不播 L0)即红')
+            .toBeGreaterThanOrEqual(glideMinPx);
+          expect(run.length, `第 ${i + 1} 拍应有 >= 3 个采样帧(动画经多帧推进, 非一次跳变)`).toBeGreaterThanOrEqual(3);
+        }
         for (let j = 1; j < run.length; j++) {
           expect(run[j].min, `第 ${i + 1} 拍第 ${j} 帧视口 min 单调(不回跳)`).toBeGreaterThanOrEqual(run[j - 1].min - 1e-6);
           expect(run[j].max, `第 ${i + 1} 拍第 ${j} 帧视口 max 单调(不回跳)`).toBeGreaterThanOrEqual(run[j - 1].max - 1e-6);
@@ -486,11 +629,17 @@ test.describe('节拍动效 · 步进连续性(G2/R1 帧级探针; 26-11-18-0037
         expect(run[0].dx0, `第 ${i + 1} 拍锚位移必须 >= 0(单调锚 —— 尾锚显式视口两缘同步平移)`).toBeGreaterThanOrEqual(0);
         expect(run[0].dxN, `第 ${i + 1} 拍 dxN 必须为正(末样本逐拍推进 —— D1 全步进主信号)`)
           .toBeGreaterThan(0);
+        /* INV-2 一拍一格(plan 26-11-26-2333 §01): 每个判定帧起拍的视口位移 <= 一格(组距标称)
+         * —— 数据拍与追平拍同验; 积压 2~4 格靠拆步消化, 单拍滑多格即 B3 拍门回潮。 */
+        expect(run[0].dxN, `第 ${i + 1} 拍视口位移 ${run[0].dxN} 必须不超过一格(${run[0].step})`
+          + ' —— 单拍滑多格 = 拍门失效').toBeLessThanOrEqual(run[0].step + 1e-6);
 
         /* G1 真值落地时限: 拍墙钟 <= animEnd + 900ms(容器软件渲染 rAF 帧距大, dt 钳 100ms
          * 的吞帧机制会拉长墙钟 —— 余量按掉帧形态给, 收紧到 animEnd 是电池面的事) */
-        const dur = run[run.length - 1].t - run[0].t;
-        expect(dur, `第 ${i + 1} 拍墙钟 ${Math.round(dur)}ms 必须 <= animEnd(${run[0].animEnd}ms)+900ms`).toBeLessThanOrEqual(run[0].animEnd + 900);
+        if (!cut) {
+          const dur = run[run.length - 1].t - run[0].t;
+          expect(dur, `第 ${i + 1} 拍墙钟 ${Math.round(dur)}ms 必须 <= animEnd(${run[0].animEnd}ms)+900ms`).toBeLessThanOrEqual(run[0].animEnd + 900);
+        }
 
         /* 拍内数据冻结: 窗口列与尾值一帧不动(L0 只改视口) */
         for (const f of run) {
@@ -509,14 +658,33 @@ test.describe('节拍动效 · 步进连续性(G2/R1 帧级探针; 26-11-18-0037
         expect(f.tailUp, '上传尾值恒定(恒定数据零装饰零收敛)').toBe(f0.tailUp);
         expect(f.tailDl, '下载尾值恒定').toBe(f0.tailDl);
       }
-      for (let i = 1; i < advRuns.length; i++) {
-        expect(advRuns[i][0].xs0, '相邻两拍 xs[0] 恒驻(事件步进不滚首端 —— 首端滚出归 GET 折叠)')
-          .toBe(advRuns[i - 1][0].xs0);
-        expect(advRuns[i][0].xsLen, '相邻两推进拍显示列点数 +1(每帧恰一事件点追加; 零变化拍段'
-          + '不加点不计入 —— 见 advRuns 过滤注)')
-          .toBe(advRuns[i - 1][0].xsLen + 1);
-        expect(advRuns[i][0].xsN, '相邻两推进拍 xsN 必须右移一格(末样本逐拍推进)')
-          .toBeGreaterThan(advRuns[i - 1][0].xsN);
+      /* 数据拍逐拍 +1 点(追平拍与零变化拍段不带新点, 不计入); 追平拍钉「无新点」—— 末样本 /
+       * 点数 / 首端同上一推进拍段(位移 <= 一格在 per-run 循环, 锚单调在下方全帧判据)。 */
+      for (let i = 1; i < dataRuns.length; i++) {
+        expect(dataRuns[i][0].xs0, '相邻两数据拍 xs[0] 恒驻(事件步进不滚首端 —— 首端滚出归 GET 折叠)')
+          .toBe(dataRuns[i - 1][0].xs0);
+        expect(dataRuns[i][0].xsLen, '相邻两数据拍显示列点数 +1(每帧恰一事件点追加; 追平拍与零变化'
+          + '拍段不加点不计入 —— 见采样后归类注)')
+          .toBe(dataRuns[i - 1][0].xsLen + 1);
+        expect(dataRuns[i][0].xsN, '相邻两数据拍 xsN 必须右移(末样本逐拍推进)')
+          .toBeGreaterThan(dataRuns[i - 1][0].xsN);
+      }
+      catchRuns.forEach((run, i) => {
+        const head = advRuns[advRuns.indexOf(run) - 1];
+        expect(run[0].xsN, `第 ${i + 1} 个追平拍不带新点(末样本同上一推进拍段 ${head[0].xsN})`)
+          .toBe(head[0].xsN);
+        expect(run[0].xsLen, `第 ${i + 1} 个追平拍显示列点数同上一推进拍段`)
+          .toBe(head[0].xsLen);
+        expect(run[0].xs0, `第 ${i + 1} 个追平拍不动首端`).toBe(head[0].xs0);
+      });
+
+      /* INV-2 无回跳(全帧, 含打断续滑接缝): 显示视口 max 缘与记账锚只前进不后退 —— 摆回 /
+       * 追平 / 打断重建任何一处锚取错(取到上一拍之前)即红。 */
+      for (let i = 1; i < frames.length; i++) {
+        expect(frames[i].max, `第 ${i} 帧视口 max 缘回跳 [${frames[i - 1].max} -> ${frames[i].max}]`)
+          .toBeGreaterThanOrEqual(frames[i - 1].max - 1e-6);
+        expect(frames[i].anchor, `第 ${i} 帧记账锚回跳 [${frames[i - 1].anchor} -> ${frames[i].anchor}]`)
+          .toBeGreaterThanOrEqual(frames[i - 1].anchor - 1e-6);
       }
 
       /* 左端连续性(G-B「摆回固有左缺口瞬移」的 e2e 判别面, F5; 事件驱动形态): 全帧曲线左端
@@ -545,9 +713,12 @@ test.describe('节拍动效 · 预览拍帧级探针(§05.9 面板拍 + G5 背�
       await openApp(page, skin);
       const drawer = await openTorrentTraffic(page);
       /* 首真拍垫窗(26-11-18-0037 改写): 泵恰推一帧(si=30 = 组距, 末样本推进一格以上)后自停
-       * —— 该帧出一次真拍(fxBeatAt 落笔; t0 锚墙钟 pumpT0, 建桩->开泵耗时大时首帧 dxN 可
-       * 超 2 组距 -> 瞬时落地不播 L0, 但判定帧/anim 清场面照走, 垫窗语义不变), 此后数据
-       * 静止、无后续真拍, 预览交互在静图上进行(见 waitForFirstSettledBeat 注)。 */
+       * —— 该帧出一次真拍(fxBeatAt 落笔; t0 锚墙钟 pumpT0, 建桩->开泵耗时跨 30s 网格时首帧
+       * dxN 为 2 格)。B3 拍门(plan 26-11-26-2333 INV-2)后 2~4 格不再一拍滑完, 也不是瞬时
+       * 落地: 每拍一格拆步, 追平拍由定时器自触发(不带新数据); >4 格才 rewin 瞬时落地不播 L0。
+       * 两种形态下判定帧/anim 清场面照走; waitForFirstSettledBeat 等 anim 清空, 拆步时追平柄
+       * 在首拍次区相位于途时接手(anim 不空档), 等到的仍是追平收口后的静图 —— 垫窗语义不变。
+       * 此后数据静止、无后续真拍, 预览交互在静图上进行(见 waitForFirstSettledBeat 注)。 */
       await waitStreamLive(page);
       await pumpStart(request, { scope: await torrentStreamScope(page), si: 30, t0: pumpT0(30), steps: 1 });
       await waitForFirstSettledBeat(page);

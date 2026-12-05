@@ -34,7 +34,7 @@ clock.wait_until; 取不到帧时带桩 status 全文报错(_take_frame), 不表
 - test_pump_status_keeps_self_stopped_pump_until_stop: 自停靠档 -- steps 采满自停后 status 回 running=False + pushed=1 + last_hit=1; mode=stop 后 status 恰为 {running: False}(与旧行为一致)
 - test_pump_loop_records_publish_failure_then_clears: 失败路径 -- publish 桩首帧抛 RuntimeError(si=0.25, steps=2): 第 1 帧后 last_hit == -1 且 last_err 以 "RuntimeError: " 开头, 第 2 帧恢复后 last_err 清空、last_hit == 1
 - test_pump_frame_red_single_point_dict: characterization 测试(非契约) -- 钉 _abs_points 对单点 dict(畸形输入)上抛 AttributeError 的现状; issue 26-12-06-0302 落地时按修复层级处置: 改了 _abs_points 就改断言或删本条, 只改 publish 层则本条保留、但 e2e 开泵守卫的 last_hit === -1 判据须同步改
-- test_e2e_pump_guard_wiring_pinned: 静态接线 -- 读 tests/e2e/lib/traffic-stream.mjs 文本(正则, 对空白与换行宽容): pumpStart 函数体含 await assertPumpFirstFrameLanded(request, cfg);, 守卫 assertPumpFirstFrameLanded 函数体含 st.last_hit === -1 与 last_err: st.last_err; 失败信息指向 traffic-stream.mjs
+- test_e2e_pump_guard_wiring_pinned: 静态接线 -- 读 tests/e2e/lib/traffic-stream.mjs 文本(正则, 对空白与行尾注释宽容; 行首锚定 + re.M + 先剥块注释(部分识字面量): 被注释掉的调用不算接线): pumpStart 函数体含 await assertPumpFirstFrameLanded(request, cfg);, 守卫 assertPumpFirstFrameLanded 函数体含 st.last_hit === -1 与 last_err: st.last_err; 失败信息指向 traffic-stream.mjs
 """
 from __future__ import annotations
 
@@ -134,6 +134,19 @@ def _js_function_src(src: str, name: str) -> str:
     return src[m.start():m.end() + nxt.start() if nxt else len(src)]
 
 
+def _js_code(src: str) -> str:
+    """剥掉 /* ... */ 块注释(含 JSDoc)后的源码, 交 _js_function_src 切函数段: 行首锚识别不了
+    块注释体里行首无 * 的裸写行(/* 换行后直接写 await ...), 匹配前先剥, 注释里的同形文本一律
+    不算接线。注释起点带否定后顾(评审 r2 F9): 紧邻引号 / 反引号 / 词字符的 /* 属字面量或
+    表达式(如同目录 spec 里的 glob 串 '**/api/traffic/qb/torrent/*'), 不是注释, 不剥 —— 否则
+    会从串内一路剥到下一个 */, 把中间的真调用吃掉, 表现成「守卫接线被改」的假红。
+    已知局限(评审 r3 F13; 只算部分识字面量): 否定后顾只豁免上列三类前导, 串内前导是空格或
+    标点的 /*(如 glob 串里跟在 * 后面的 **/*)仍会被当注释起点, 其后再遇到 */ 就一路剥掉;
+    结果只会是假红(被剥掉的只会是真码), 不会漏红。守卫只读 traffic-stream.mjs, 其中的 /* 全是
+    真注释起点, 现文件不误伤。"""
+    return re.sub(r"(?<![\w'\"`])/\*.*?\*/", "", src, flags=re.S)
+
+
 @pytest.mark.parametrize("scope", _SCOPES)
 def test_pump_frame_points_pass_abs_points(scope):
     frame = _frame(scope)
@@ -215,14 +228,20 @@ def test_pump_loop_records_publish_failure_then_clears(tmp_path, monkeypatch):
 
 def test_e2e_pump_guard_wiring_pinned():
     """静态接线(评审 r2 F13): e2e 开泵守卫的红路径证据只在注释里, 这里把「pumpStart 必经
-    守卫」与守卫判据的字段名钉住 —— 接线被拿掉或字段名写错, 14 个开泵点会静默失守。"""
-    src = _read(_GUARD_MJS)
-    pump_start = _js_function_src(src, "pumpStart")
-    wired = re.search(r"await\s+assertPumpFirstFrameLanded\s*\(\s*request\s*,\s*cfg\s*\)\s*;", pump_start)
-    assert wired, _GUARD_WIRING_HINT
+    守卫」与守卫判据的字段名钉住 —— 接线被拿掉或字段名写错, 14 个开泵点会静默失守。
+    行首锚 + re.M + 先剥块注释(F14): 被注释掉的真调用(行首 //、JSDoc 带 *、块注释体裸写)
+    一律不算接线 —— 旧写法直接匹配原始文本, 注释掉 await 那行断言仍绿, 只防删行; 行尾 //
+    说明与尾逗号不碍事(不以 $ 收尾)。"""
+    src = _js_code(_read(_GUARD_MJS))
+    # 匹配的必须是行首(缩进之后)的真调用, 注释里的同形文本不算; 不以 $ 收尾: 属性行加行尾
+    # 注释仍是真调用, 不该红
+    call_re = r"^[ \t]*await\s+assertPumpFirstFrameLanded\s*\(\s*request\s*,\s*cfg\s*\)\s*;"
+    guard_if_re = r"^[ \t]*if\s*\(\s*st\s*\.\s*last_hit\s*===\s*-1\s*\)"
+    err_field_re = r"^[ \t]*last_err\s*:\s*st\s*\.\s*last_err\b"
+    assert re.search(call_re, _js_function_src(src, "pumpStart"), re.M), _GUARD_WIRING_HINT
     guard = _js_function_src(src, "assertPumpFirstFrameLanded")
-    assert re.search(r"\bst\s*\.\s*last_hit\s*===\s*-1\b", guard), _GUARD_WIRING_HINT
-    assert re.search(r"\blast_err\s*:\s*st\s*\.\s*last_err\b", guard), _GUARD_WIRING_HINT
+    assert re.search(guard_if_re, guard, re.M), _GUARD_WIRING_HINT
+    assert re.search(err_field_re, guard, re.M), _GUARD_WIRING_HINT
 
 
 def test_pump_frame_red_single_point_dict():

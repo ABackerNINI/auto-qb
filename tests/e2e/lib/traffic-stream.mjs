@@ -18,6 +18,10 @@
  * 「锚桩安装时刻 colEnd + si」在慢环境(建桩->开泵耗时 >3x si)下 lastT 落后墙钟超阈:
  * 徽标案「来帧期 toBeHidden」假红; 泵案经 watchdog 重拉沿 tail 归并产出与停推前逐位相同
  * 列 -> 零变化拍段 spawn 非空 -> per-run 断言假红(两面同修, 断言面过滤见各 spec)。
+ * 例外(步进连续性案, tests/e2e/traffic-fx-frames.spec.mjs; B3 拍门后引入): t0 = 桩列末 + si
+ * 或 + 2 si(首帧一格 / 两格两档)—— 墙钟网格可让首帧离列末 2 格, B3 拍门即拆步(追平拍不带
+ * 新点)。代价即上段末句: 事件 lastT 落后墙钟约「建桩->开泵耗时」, 超阈期间前端 watchdog
+ * 会重拉(落同列 GET); 该案的断言面已按零变化拍段过滤、续滑拍 / 追平拍归类适配。
  */
 
 import { expect } from '@playwright/test';
@@ -41,8 +45,9 @@ export function pumpT0(si) {
 
 /**
  * 开泵(start 顶槽; 首帧落地并过开泵守卫 assertPumpFirstFrameLanded 后才返回)。si/t0 必传:
- * si = 帧间隔秒(也是每帧 t 的步进), t0 = 首帧 epoch 秒(调用点一律 pumpT0(si) 锚当前墙钟 ——
- * 见文件头 t0 口径注)。
+ * si = 帧间隔秒(也是每帧 t 的步进), t0 = 首帧 epoch 秒(调用点默认 pumpT0(si) 锚当前墙钟 ——
+ * 见文件头 t0 口径注; 唯一例外是步进连续性案取桩列末 + si / + 2 si, 代价是 watchdog 可能
+ * 重拉, 见文件头例外条)。
  * @param {import('@playwright/test').APIRequestContext} request
  * @param {{scope: string, si: number, t0: number, steps?: number, up?: number, dl?: number, ttl?: number}} cfg
  */

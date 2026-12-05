@@ -383,7 +383,9 @@ def _install_traffic_stream_probe(app, mgr) -> None:
         每帧 t 前进 si(泵内 t 只按 si 脚本化步进, 不读墙钟); ttl 到点或 steps 采满自停,
         防失败用例残留泵污染下一用例。t0 由调用方锚当前墙钟(tests/e2e/lib/traffic-stream.mjs
         pumpT0: floor(now/si)*si + si, 评审 T4b #1) —— 事件 lastT 跟住墙钟, 前端 watchdog
-        (D9 静默重拉)与「滞后 Ns」徽标量纲不误触发。
+        (D9 静默重拉)与「滞后 Ns」徽标量纲不误触发。例外(步进连续性案,
+        tests/e2e/traffic-fx-frames.spec.mjs): 调用方传桩列末 + si / + 2 si(首帧一格 / 两格
+        两档), 代价是事件 lastT 落后墙钟、前端 watchdog 可能重拉(该案断言面已适配)。
       mode=stop    停泵(幂等)。
       mode=status  -> {running, scope, si, steps, pushed, last_t, last_push_at, last_hit, last_err,
                         subs};
