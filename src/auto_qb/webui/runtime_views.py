@@ -928,6 +928,8 @@ class ViewsMixin:
         keys = VIEW_ARRAYS.get(view) or ()
         delta: dict = {}
         removed_out: dict = {}
+        # S7a: torrent 视图的 keys 现含 singles —— 归组/删除代照常落 removed.singles,
+        # 新增/变更未归组种子落 delta.singles(hash 引用), 前端据此剔除陈旧派生行。
         if "torrents" in keys:
             delta["torrents"] = patch_rows("torrents", "torrent")
             removed_out["torrents"] = sorted(removed["torrent"])

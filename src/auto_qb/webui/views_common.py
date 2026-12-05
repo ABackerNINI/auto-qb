@@ -116,8 +116,12 @@ VIEW_ARRAYS = {
     # 则组行成员明细与未归组行明细都还原不出 —— 连带 torrents
     # (与 shows 视图当年连带 groups+singles 同款 ride-along 先例)
     "group": ("groups", "singles", "torrents"),
-    # 种子页: 全部种子一行一条的平铺数组
-    "torrent": ("torrents", ),
+    # 种子页: 全部种子一行一条的平铺数组 + 未归组 hash 引用数组。
+    # S7a 接缝: singles 派生拷贝在前端是跨视图持有的; 种子页若不回 singles,
+    # 归组/删除的种子在 torrent 增量里就没有 removed.singles 可剔除, 旧行会残留到
+    # 滑出 300 代窗口全量才清。连带回 hash 引用(明细仍由 torrents 桶承载),
+    # 让三视图「增量≡全量」且 singles 派生拷贝仍从 torrents 经 memberByHash 物化。
+    "torrent": ("torrents", "singles"),
     # 追剧页: 剧→季→集聚合 + **成员索引**。
     # !shows 里的 members 只是一串 hash(见前端 memberByHash 注释: 明细成员经索引取, 不随 shows
     #   重复回传), group 行 members 经 P-02 二期同样 hash 化, S4b 起 singles 边界载荷也只剩

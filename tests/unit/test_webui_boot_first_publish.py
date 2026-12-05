@@ -33,7 +33,8 @@ host.run_sync_line 复用发布单点 flush_views -> _publish_locked)先落一�
   管线中无中间代); rid==ver 零回传仍带 full=false; rid<ver 的补全代经组键迁移触发
   全量重建做差, 落代 full=false 且归约回稀疏字段补丁(不再整代 full), 载荷 json 可序列化;
   full 标志恒在(首拉/窗外 full=true, 增量 full=false), 无历史无 full 形状;
-  补全代消费后一拍行级变化(delta_fields 速度字段)照常回字段补丁。
+  补全代消费后一拍行级变化(delta_fields 速度字段)照常回字段补丁; S7a 起 torrent 视图
+  delta/removed 桶都连带 singles hash 引用。
 - test_base_generation_provisional_site_inference: 基础代站点临时态分支(plan 26-11-23-1339 S1) ——
   纯内存从 rec.tracker 推断站点名: 命中已配 host 取 conf.tags[0]、tags 空走 conf.name、
   未配 host 保留 Unknown、虚拟 tracker 前缀跳过; 命中/未命中都清空 site_alert 且
@@ -346,7 +347,7 @@ def test_delta_client_two_generation_sequence_compatibility():
         assert second["rid"] == ver_final and second["updated"] is True
         assert second["full"] is False and "delta" in second and "torrents" not in second
         assert all(isinstance(p, dict) and "hash" in p for p in second["delta"]["torrents"])
-        assert set(second["removed"]) == {"torrents"}
+        assert set(second["removed"]) == {"torrents", "singles"}  # S7a: 种子页连带 removed.singles
         json.dumps(second, ensure_ascii=False)
         # 消费补全代后一拍**真实增量轮**(H1 速度变化经增量同步 -> _apply 推 delta_fields,
         # last_added 残值同轮被覆盖) -> rid<ver 回字段补丁
@@ -359,7 +360,7 @@ def test_delta_client_two_generation_sequence_compatibility():
         third = mgr.web.ensure_state(ver_final, "torrent")
         assert third["full"] is False and third["rid"] == ver_row, "行级代归约命中"
         assert any(p["hash"] == "H1" and p["dlspeed"] == 512 for p in third["delta"]["torrents"])
-        assert third["removed"] == {"torrents": []}
+        assert third["removed"] == {"torrents": [], "singles": []}
         json.dumps(third, ensure_ascii=False)
 
 

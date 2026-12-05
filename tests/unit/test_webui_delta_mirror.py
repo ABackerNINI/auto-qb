@@ -85,11 +85,15 @@
   不落 delta.singles, 镜子 derived_singles 仍按 member_hashes 命中既有 hash 重物化(与
   polling.js singlesRemat 判据对齐); B ≡ A 且 JS 实跑产物同值, 重物化条件回退成
   「仅 singles_add/rm」即红
-- test_s6_unrecognized_delta_seam_deferred_to_frontend: S6/S7 接缝显式守阵 —— 服务端 delta 回传整份
-  delta.unrecognized, 但 polling.js delta 分支保留旧 unrecognized, 镜子同步不消费, 前端未接线前
-  B ≠ A 属已知推迟项; 接线后翻转
-- test_s6_unrecognized_delta_consumed_after_frontend_wiring: xfail 翻转标记 —— S6/S7 接线后本用例
-  应从 xfail 转 XPASS(strict) 提醒翻掉 seam 守阵
+- test_s7_torrent_view_single_hash_seam_across_group_delete: S7a 接缝守阵 —— view=torrent 的全量/
+  增量都带 singles hash 引用; H 归组 -> 删除 -> 再增一路, 服务端 removed.singles /
+  delta.singles 与 A 全量物化一致, 镜子 derived_singles 与真跑 polling.js 的 this.singles
+  同拍剔除/补回, 派生拷贝仍从 torrents 经 memberByHash 物化
+- test_s7_unrecognized_delta_seam_closed_in_js_and_mirror: S7b 接缝闭合守阵 —— 服务端整份
+  delta.unrecognized 到 polling.js 与 DeltaClient 都被消费, JS/镜子同拍与 A 全量列表一致;
+  删掉任一侧消费即红
+- test_s7_show_page_unrecognized_delta_matches_server_full: 原 xfail 翻转后的正式守阵 —— show 页
+  增量后未识别列表与服务端全量逐项一致, 不再有 strict xfail 提醒
 ### S4c 无净变化不发布(plan 26-12-05-0050 §04 / D9)
 - test_s4c_noop_round_mirror_stays_equivalent: 非展示字段变化轮零发布 —— Mirror.publish 回 None 而非上一代条目; 两客户端 rid 不前进、B 不消费空代仍 ≡ A; 零发布响应连同真变化代喂 polling.js 真 refresh 探针, 逐轮比 JS 行状态/lastRid 与 A 快照及 Python DeltaClient(前端零轮误复用旧代/误前进 rid 即红)
 """
@@ -170,7 +174,8 @@ _ROW_KEYS = {"torrents": "hash", "singles": "hash", "groups": "key", "shows": "k
 # P-02 二期后 group/show 连带 torrents: 组行 members 已改 hash 引用, memberByHash
 # 索引源 = singles ∪ torrents)
 _VIEW_ARRAYS = {
-    "torrent": ("torrents", ),
+    # S7a: 种子页也收 singles hash 引用, 否则归组/删除代无 removed.singles 可消费。
+    "torrent": ("torrents", "singles"),
     "group": ("groups", "singles", "torrents"),
     "show": ("shows", "groups", "singles", "torrents"),
 }
@@ -281,9 +286,9 @@ class DeltaClient:
       {list, unrecognized} 形状 —— list 行级重放, unrecognized 整体替换(S4 同款);
     - delta 轮(full===False): 行级 upsert(叠加/追加, plan 26-12-05-0050 §04 S3)+ removed
       剔除; 稀疏补丁未带来的键继承旧行, 整行到来逐项等价替换; shows 桶行键 = 剧键字符串;
-      unrecognized 增量轮**不动**(与 polling.js delta 分支逐字一致: 前端保留 this.shows.unrecognized,
-      不消费 d.unrecognized), 只置 unrecognized_seam 留痕; S6/S7 接线后翻转, 见
-      test_s6_unrecognized_delta_seam_deferred_to_frontend;
+      unrecognized 增量轮按「出现即赋值」整体替换(与 polling.js delta 分支逐字一致:
+      d.unrecognized 出现即整份替换, 缺失保留旧值); S7b 接缝闭合, 见
+      test_s7_unrecognized_delta_seam_closed_in_js_and_mirror;
     - 行内容 JSON 深拷贝(前端持有自有副本, 不与服务端行对象别名), rid 随响应推进;
     - S4b/D10: singles 边界载荷是 hash 引用数组, rows["singles"] 存反查 torrents 后的
       **独立拷贝**; derived_singles 缓存随 delta.torrents 中命中已归 singles 的 hash 重物化;
@@ -297,7 +302,6 @@ class DeltaClient:
         self.rid = 0
         self.rows = {"torrents": {}, "singles": {}, "groups": {}, "shows": {}}
         self.unrecognized: list = []
-        self.unrecognized_seam: bool = False  # 收到 delta.unrecognized 但未消费(S6/S7 前端未接线)
         self.derived_members: dict = {}
         self.single_hashes: set = set()  # S4b: 载荷 singles hash 引用的当前集合
         self.derived_singles: dict = {}  # hash -> 从 torrents 反查的独立拷贝
@@ -310,7 +314,6 @@ class DeltaClient:
                 if bucket == "shows":  # {list, unrecognized} 形状: 全量整表替换(R6)
                     self.rows["shows"] = {r["key"]: _json_copy(r) for r in payload["shows"]["list"]}
                     self.unrecognized = list(payload["shows"]["unrecognized"])
-                    self.unrecognized_seam = False  # 全量轮真值落地, 接缝留痕复位
                     continue
                 if bucket == "singles":  # S4b: hash 引用数组, 明细从同拍 torrents 物化
                     self.single_hashes = {h for h in (_hash_of_ref(ref) for ref in payload[bucket]) if h}
@@ -329,9 +332,8 @@ class DeltaClient:
         d = payload.get("delta") or {}
         r = payload.get("removed") or {}
         if "unrecognized" in d:
-            # D22 服务端整份随增量带上, 但 polling.js delta 分支保留 this.shows.unrecognized ——
-            # 镜子同步不消费, 只置留痕; 前端 S6/S7 接线后与 A 对齐并翻掉 seam 守阵。
-            self.unrecognized_seam = True
+            # D22/S7b: 服务端整份随增量带上, polling.js 出现即整体替换; 镜子同口径消费。
+            self.unrecognized = list(d["unrecognized"])
         singles_add = {h for h in (_hash_of_ref(ref) for ref in d.get("singles") or []) if h}
         singles_rm = {h for h in (_hash_of_ref(ref) for ref in r.get("singles") or []) if h}
         for bucket in _ROW_KEYS:
@@ -513,10 +515,9 @@ class Mirror:
         """一轮完整断言: A 快照 + B 逐客户端按自身 rid 拿增量合并 + B ≡ A
 
         clients 为空时只做 A 快照(维持生产节拍、不步进任何 B 客户端)。
-        比较面按客户端视图裁剪(_VIEW_ARRAYS); show 客户端连带比较 unrecognized ——
-        仅在 delta 轮未收到 delta.unrecognized 时比(否则前端 polling.js 未消费该键,
-        S6/S7 接缝已显式留痕, 不再假装 B ≡ A); 含组桶的视图另比 members 派生拷贝,
-        singles 桶比从 torrents 反查的独立拷贝(plan 26-12-05-0050 §04 S3/S4b / 不变量 12)。
+        比较面按客户端视图裁剪(_VIEW_ARRAYS); show 客户端每轮都比 unrecognized(S7b 起
+        polling.js 与镜子都已消费 delta.unrecognized); 含组桶的视图另比 members 派生拷贝,
+        singles 桶比从 torrents 反查的独立拷贝(plan 26-12-05-0050 §04 S3/S4b/S7a / 不变量 12)。
         """
         a = self.snapshot()
         resps = []
@@ -525,10 +526,9 @@ class Mirror:
             for arr in _VIEW_ARRAYS[c.view]:
                 if arr == "shows":
                     _assert_rows(c.rows["shows"], a["shows"]["list"], "key", "show视图/shows")
-                    if not c.unrecognized_seam:
-                        assert c.unrecognized == a["shows"]["unrecognized"], (
-                            f"show视图/unrecognized 不等\n  B = {c.unrecognized}\n  A = {a['shows']['unrecognized']}"
-                        )
+                    assert c.unrecognized == a["shows"]["unrecognized"], (
+                        f"show视图/unrecognized 不等\n  B = {c.unrecognized}\n  A = {a['shows']['unrecognized']}"
+                    )
                 elif arr == "singles":
                     _assert_derived_singles(c, a, f"{c.view}视图/singles派生拷贝")
                 else:
@@ -1908,7 +1908,71 @@ def test_s4b_flat_only_field_patch_rematerializes_derived_singles():
     _assert_js_rows_equal_a(js_rounds, snapshots, "group")
 
 
-# ---------- F3: S6/S7 未识别列表前端消费接缝(显式留痕, 接线后翻转) ----------
+# ---------- S7a: view=torrent 的 singles 派生拷贝接缝 ----------
+
+
+def test_s7_torrent_view_single_hash_seam_across_group_delete():
+    """S7a 接缝守阵: 种子页的增量也带 singles hash 引用, H 归组/删除不再留陈旧派生行。
+
+    客户端先从 group 全量拿到 H 的 singles 行, 再停在 torrent 页逐拍收增量:
+    归组代 removed.singles=[H]、解组代 delta.singles=[H]、删除代 removed.singles=[H]
+    都由 polling.js 与 DeltaClient 消费, 与 A 全量物化一致(不变量 12: 明细仍从
+    torrents 经 memberByHash 物化, 服务端只发 hash 引用)。
+    """
+    store, rt, m, ct, cg = _mirror(("H", ))
+    key = ("R:\\D", )
+    full_torrent = rt.ensure_state(0, "torrent")
+    assert full_torrent["full"] is True and full_torrent["singles"] == ["H"]
+    js_base = rt.ensure_state(0, "group")
+    assert js_base["singles"] == ["H"]  # JS 起点: 别页留下的未归组行
+    payloads = []
+
+    def beat(mutate):
+        mutate()
+        rt.mark_dirty()
+        rt.flush_views()
+        out = m.sync(ct)  # 内含 B≡A: torrent 行 + singles 派生拷贝
+        resp = out["resps"][0]
+        assert resp["full"] is False
+        payloads.append(resp)
+        js_rounds = _run_js_payload_probe(_NODE_STATE_ROWS_PROBE, [js_base] + payloads)
+        _assert_js_rows_equal_a([js_rounds[-1]], [out["full"]], "torrent")
+        return resp, out
+
+    def group_h():
+        store.member_to_key["H"] = key
+        store.groups[key] = ["H"]
+        store.group_key_migrations = {key}
+        store.delta_fields = {"H": frozenset({"category"})}
+
+    resp, out = beat(group_h)
+    assert resp["removed"]["singles"] == ["H"]
+    assert "H" not in resp["delta"].get("singles", [])
+    assert set(ct.derived_singles) == set(_derive_singles(out["full"]))
+
+    def ungroup_h():
+        store.groups.pop(key, None)
+        store.member_to_key.pop("H", None)
+        store.group_key_migrations = {key}
+        store.delta_fields = {"H": frozenset({"category"})}
+
+    resp, out = beat(ungroup_h)
+    assert resp["delta"].get("singles") == ["H"]
+    assert resp["removed"].get("singles") == []
+    assert set(ct.derived_singles) == {"H"}
+
+    def delete_h():
+        store.by_hash.pop("H")
+        store.last_removed = ["H"]
+        store.delta_fields = {}
+
+    resp, out = beat(delete_h)
+    assert resp["removed"]["torrents"] == ["H"]
+    assert resp["removed"]["singles"] == ["H"]
+    assert set(ct.derived_singles) == set()
+
+
+# ---------- S7b: D22 未识别列表前端消费接缝(已闭合) ----------
 
 _NODE_SHOW_SEAM_PROBE = r"""
 const fs = require("fs");
@@ -1948,33 +2012,28 @@ def _unrecognized_seam_payloads():
     return full, delta, a_unrec
 
 
-def test_s6_unrecognized_delta_seam_deferred_to_frontend():
-    """S6/S7 接缝显式守阵: 服务端 delta 回整份 delta.unrecognized, 但 polling.js delta 分支
-    保留 this.shows.unrecognized 不消费 —— 镜子同步不消费并置 unrecognized_seam, 与 JS 一致;
-    A 全量快照拿到最新列表, B(前端/Python)仍是上一全量旧值。前端接线后本守阵须翻转。
+def test_s7_unrecognized_delta_seam_closed_in_js_and_mirror():
+    """S7b 接缝闭合守阵: 服务端整份 delta.unrecognized 同时被 polling.js 与 DeltaClient 消费。
+
+    任一侧漏消费即红: 镜子停在旧列表或 JS 停在旧列表都与 A 全量不一致。
     """
     full, delta, a_unrec = _unrecognized_seam_payloads()
     cs = DeltaClient("show")
     cs.apply(full)
     assert cs.unrecognized == []
     cs.apply(delta)
-    assert cs.unrecognized == [], "镜子侧不应消费 delta.unrecognized(与 polling.js 一致)"
-    assert cs.unrecognized_seam is True
+    assert cs.unrecognized == a_unrec
     js_rounds = _run_js_payload_probe(_NODE_SHOW_SEAM_PROBE, [full, delta])
-    assert js_rounds == [[], []], "前端 polling.js delta 分支应保留旧 unrecognized(S6/S7 接线前)"
+    assert js_rounds == [[], a_unrec], "polling.js delta 分支须整份替换 unrecognized"
     assert js_rounds[-1] == cs.unrecognized
-    assert cs.unrecognized != a_unrec, "前端/镜子未消费的完整接缝留痕"
 
 
-@pytest.mark.xfail(strict=True, reason="S6/S7 前端接线后再翻转: polling.js delta 分支目前不消费 delta.unrecognized")
-def test_s6_unrecognized_delta_consumed_after_frontend_wiring():
-    """S6/S7 接线后的目标态: JS delta 轮消费整份 delta.unrecognized, 与 A 快照一致。
-
-    当前 polling.js 未接线 -> XFAIL; 接线后 XPASS(strict) 转红提醒翻掉 seam 守阵。
-    """
+def test_s7_show_page_unrecognized_delta_matches_server_full():
+    """原 strict xfail 翻转后的正式守阵: show 页增量后未识别列表与服务端全量逐项一致。"""
     full, delta, a_unrec = _unrecognized_seam_payloads()
     js_rounds = _run_js_payload_probe(_NODE_SHOW_SEAM_PROBE, [full, delta])
     assert js_rounds[-1] == a_unrec
+    assert delta["delta"]["unrecognized"] == a_unrec
 
 
 # ---------- S4c: 无净变化不发布的镜子语义(plan 26-12-05-0050 §04 / D9) ----------

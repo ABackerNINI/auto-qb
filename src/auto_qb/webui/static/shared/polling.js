@@ -540,6 +540,8 @@ window.AQB_POLL = {
           const hash = this._hashOfRef(h);
           if (hash) singlesAdd.add(hash);
         }
+        // S7a: view=torrent 的增量也带 removed.singles(归组/删除的旧未归组种子)。
+        // 这里无条件消费, 种子页不再把别页留下的 singles 行拖到 300 代窗外全量。
         for (const h of r.singles || []) {
           const hash = this._hashOfRef(h);
           if (hash) singlesRm.add(hash);
@@ -630,12 +632,13 @@ window.AQB_POLL = {
             }
           }
         }
-        // shows 桶(S3 期 view=show 恒全量, 此处不可达; S8/S9 接线前的通用合并):
-        // shows 是 {list, unrecognized} —— list 按剧键行级合并, unrecognized 不动。
-        if (d.shows || r.shows) {
+        // shows 是 {list, unrecognized} —— list 按剧键行级合并;
+        // D22/S7b: 未识别折叠面变化时服务端整份带 delta.unrecognized, 出现即整体替换,
+        // 缺失则保留旧值(补丁语义「出现即赋值」)。show 页不再滞后到 300 代窗外全量。
+        if (d.shows || r.shows || d.unrecognized !== undefined) {
           this.shows = {
             list: applyRows(this.shows.list || [], "key", d.shows || [], r.shows || []),
-            unrecognized: this.shows.unrecognized,
+            unrecognized: d.unrecognized !== undefined ? d.unrecognized : this.shows.unrecognized,
           };
         }
         // 真值快照行源: 把 delta 桶按 _snapshotTruth 迭代的**同名键**挂回本响应对象 ——

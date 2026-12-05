@@ -7,7 +7,7 @@
 - test_group_view_ver_seeded_from_start_time: 版本号以启动时间播种(进程重启不回落到旧值)
 - test_api_state_rid_gate: /api/state 带 rid: 版本一致时 updated=False 且无 groups; 缺省/不匹配回传全量
 - test_api_state_skips_jsonable_encoder: 热路径(/api/state、/api/groups)必须返回 JSONResponse 而非裸 dict —— 否则 FastAPI 会白跑一遍 jsonable_encoder 递归遍历响应体(3000 种子实测 161ms, 占端点耗时 85%); 用计数替身钉死
-- test_api_state_view_scoped_payload: P1-1 按视图回传(只回当前视图数组; 未知 view 回全部; 增量门控优先)
+- test_api_state_view_scoped_payload: P1-1 按视图回传(torrent 视图回 torrents + singles hash 引用(S7a 接缝); 未知 view 回全部; 增量门控优先)
 - test_build_speed_totals_covers_ungrouped: 速度合计 = store 全量(组内成员 ∪ 未归组), 不能只算 groups(漏未归组实测少算 88.7%)
 - test_api_state_speed_totals_survives_view_scoping: status.totals 恒回传 —— 种子页(不回 groups)/辅种页/rid 命中三种情况下都在且等于全量(issue 26-09-20-1646 防复现)
 - test_state_kind_maps_states: 状态语义分类映射(暂停态优先于下载/做种)
@@ -316,21 +316,49 @@ def test_api_state_skips_jsonable_encoder(web_env, monkeypatch):
         )
 
 
-def test_api_state_view_scoped_payload(web_env):
-    """P1-1 按视图回传: view=torrent 只回 torrents; view=show 回 shows **+ 成员索引**; 未知 view 回全部
+def test_api_state_view_scoped_payload(tmp_path):
+    """P1-1 按视图回传: view=torrent 回 torrents + singles hash 引用(S7a 接缝); view=show 回 shows **+ 成员索引**; 未知 view 回全部
 
     收益: 大库下每轮响应体明显下降(3000 种子实测: 全量 6.41MB / 种子页 4.52MB /
     辅种页 1.75MB / 追剧页 1.88MB)。注意追剧页**不是**最小的那份 —— 它必须带成员索引, 见下。
     风险面: 前端**必须**按"键不存在则保留原引用"赋值, 不能用 `|| []` 把没回的视图抹空。
+    用真 runtime 装一条 40 位未归组 hash: web_env 替身 singles 恒为空数组, 会让非空断言恒真。
     """
-    mgr, client = web_env
-    auth = {"Authorization": f"Bearer {mgr.web.token}"}
+    from fastapi.testclient import TestClient
+    from helpers import FakeClient, FakeTorrent, make_manager, seed_store
+
+    mgr = make_manager(str(tmp_path / "state.json"))
+    mgr.client = FakeClient()
+    mgr.web.token = "t"
+    lone_hash = "a" * 40  # S4b 边界口径: 未归组种子只回 40 位 hash 引用
+    seed_store(
+        mgr, [
+            FakeTorrent(hash="HA", name="Show", save_path="R:/s"),
+            FakeTorrent(hash="HB", name="Show", save_path="R:/s"),
+            FakeTorrent(hash=lone_hash, name="Lone", save_path="R:/t"),
+        ]
+    )
+    key = ("R:/s", ("a.mkv", ))
+    mgr.store.groups[key] = ["HA", "HB"]
+    mgr.store.member_to_key["HA"] = key
+    mgr.store.member_to_key["HB"] = key
+    client = TestClient(create_app(mgr))
+    auth = {"Authorization": "Bearer t"}
     base = client.get("/api/state", headers=auth).json()
     assert {"groups", "singles", "shows", "torrents"} <= set(base), "不带 view 时四份全回(保守默认)"
+    assert isinstance(base["singles"], list) and base["singles"], \
+        f"全量载荷须含非空 singles hash 引用数组: {base.get('singles')}"
 
     t = client.get("/api/state?view=torrent", headers=auth).json()
     assert "torrents" in t
-    assert "groups" not in t and "singles" not in t and "shows" not in t
+    assert "groups" not in t and "shows" not in t
+    # S7a 接缝: 种子页连带 singles(hash 引用数组, 明细仍由 torrents 桶承载)才有
+    # removed.singles 通道剔除归组/删除后残留的未归组行; 装真种子后空表/错 hash 都会红。
+    assert isinstance(t.get("singles"), list) and t["singles"] == [lone_hash], \
+        f"S7a: view=torrent 的 singles 须为非空 hash 引用数组: {t.get('singles')}"
+    assert all(isinstance(h, str) and len(h) == 40 for h in t["singles"]), \
+        f"singles 元素须为 40 位 hash 引用字符串: {t['singles']}"
+    assert t["singles"] == base["singles"], "种子页 singles 须与全量 singles 逐项相等"
 
     s = client.get("/api/state?view=show", headers=auth).json()
     # 追剧页必须连带**成员索引**: shows 里的 members 只是一串 hash, 前端靠索引还原成成员

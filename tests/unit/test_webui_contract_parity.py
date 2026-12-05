@@ -4,6 +4,8 @@
 - test_view_arrays_contract_parity: 参数化 VIEW_ARRAYS 每个视图键, 用真实前端 consumer 代码在 node 中真跑
   "冷启动只喂该视图数组" 与 "稳态只更新该视图数组" 两种载荷, 逐项比对全量载荷基线; 同时钉住按视图
   键保留原引用的赋值语义
+- test_torrent_view_arrays_include_singles_seam: S7a 接缝守阵 —— 种子页裁剪必须连带 singles hash
+  引用, 否则 removed.singles / delta.singles 无下发通道; 与上面的 consumer parity 一起钉死三视图同形
 - test_frontend_consumer_raw_view_array_reads_confined: 静态守阵, 常驻消费者只许在各自的单点取数函数里
   裸读 this.groups/this.torrents/this.singles; 下游派生消费者裸读即红, 并带注入式活性探针
 """
@@ -218,6 +220,16 @@ def test_view_arrays_contract_parity(view):
             report["kept"]
         )
     )
+
+
+def test_torrent_view_arrays_include_singles_seam():
+    """S7a: 种子页必须连带 singles hash 引用, 归组/删除才有 removed.singles 下发通道。
+
+    VIEW_ARRAYS 是服务端全量裁剪与增量桶裁剪的单一事实源; 漏掉 singles 会让
+    polling.js 的 removed.singles 消费位永远收不到种子页的陈旧行剔除信号。
+    """
+    assert "torrents" in VIEW_ARRAYS["torrent"]
+    assert "singles" in VIEW_ARRAYS["torrent"], "S7a 接缝回退: view=torrent 不再带 singles 引用"
 
 
 def test_frontend_consumer_raw_view_array_reads_confined():
