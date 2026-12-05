@@ -408,6 +408,62 @@ for (const skin of SKINS) {
       }
     });
 
+    test('S5 beat 活信号门控: 持续 beat 注入下 6s 内 /api/state 零请求', async ({ page }) => {
+      // 桩不发 SSE beat: 注入法模拟持续推送健康。一次性注入会在 2 x basePollMs 后过期,
+      // 门控重新开启反把断言弄红, 故用 interval 持续回填。本用例不依赖命令回执, 不加 requireMode。
+      const calls = armStateWire(page);
+      await openApp(page, skin);
+      const injected = await withVm(page, `
+        // 先拆掉桩上那条空 SSE 流: 它的 onerror 断线沿会复位 _esConnected, 60ms ver
+        // 去抖定时器也可能在观察窗里合法吐一条请求。本用例只模拟持续 beat, 不需要真推送。
+        vm.stopEvents();
+        vm._esConnected = true;
+        vm._lastBeatAt = Date.now();
+        vm.__s5BeatTimer = setInterval(() => {
+          vm._esConnected = true;
+          vm._lastBeatAt = Date.now();
+        }, 300);
+        return {
+          authOk: vm.authOk === true,
+          connected: vm._esConnected === true,
+          fails: vm.pollFails,
+          alt: !!vm.altOverride,
+          fresh: vm._pushFresh(),
+        };
+      `);
+      expect(injected.authOk, '鉴权放行(零请求不能靠 authOk=false 蒙过去)').toBe(true);
+      expect(injected.connected, '_esConnected 已置 true').toBe(true);
+      expect(injected.fails, 'pollFails 为 0').toBe(0);
+      expect(injected.alt, 'altOverride 未在途').toBe(false);
+      expect(injected.fresh, '_pushFresh 四项门控成立(关闸)').toBe(true);
+      try {
+        // 注入已稳定(四项前提成立), 从此处起算 6s。用 expect.poll 测时窗: 任一时刻冒出
+        // 请求立刻红, 不走定时等待(flaky 守阵禁新增); mark 取在注入之后,
+        // 首屏那一拍无论落在注入前后都不进观察窗。
+        const mark = calls.length;
+        const t0 = Date.now();
+        await expect.poll(async () => {
+          const n = calls.slice(mark).length;
+          if (n > 0) return n;
+          return Date.now() - t0 >= 6000 ? 0 : null;
+        }, {
+          message: '持续 beat 下 6s 内 /api/state 请求数 = 0',
+          timeout: 12_000,
+          intervals: [100, 250, 500, 1000],
+        }).toBe(0);
+        // 6s 后四项前提仍成立: 注入是持续的, 门控不应自己打开。
+        expect(await readInst(page, 'vm._pushFresh()'), '6s 后门控仍关').toBe(true);
+        expect(await readInst(page, 'vm.pollFails'), '6s 后 pollFails 仍为 0').toBe(0);
+        expect(await readInst(page, '!!vm.altOverride'), '6s 后 altOverride 仍在途假').toBe(false);
+      } finally {
+        // 复原注入, 不污染同 context 后续用例。
+        await withVm(page, `
+          if (vm.__s5BeatTimer) { clearInterval(vm.__s5BeatTimer); vm.__s5BeatTimer = null; }
+          return true;
+        `);
+      }
+    });
+
     test('S7 装饰记忆化: 未脏组行装饰结果引用恒等(未重算) + 脏行重算且与无记忆化逐字段一致', async ({ page }) => {
       await openApp(page, skin);  // 默认落在分组视图, vm.groups 有数据
       /* 单次页内事务(D4 第1类注入 + 第2类读数, S4 直测同款; 一笔完成免轮询竞态):

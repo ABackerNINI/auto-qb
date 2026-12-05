@@ -1,7 +1,7 @@
 topic: webui-poll-beat-gate
 plan: memory-bank/plans/26-12-06-0531-plan-webui-poll-beat-gate.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: s1-backend-beat
@@ -21,13 +21,13 @@ steps:
   evidence: 事件面五项改六项(+beat); docstring 同步; test_r4_beat_gate_truth_table 新增绿
   updated: 2026-12-06 06:54
 - id: s5-e2e
-  state: open
-  evidence: ''
-  updated: 2026-12-06 05:31
+  state: done
+  evidence: delta-sync.spec.mjs S5 注入持续 beat 6s 零请求用例 2/2 绿; views.spec 分档断言 40/40 绿; 两条整组暂停用例在父提交 267204f98 同款失败(预存)
+  updated: 2026-12-06 07:37
 - id: s6-wrap
-  state: open
-  evidence: ''
-  updated: 2026-12-06 05:31
+  state: done
+  evidence: test.full 7435 passed/8 skipped 324.65s, 基线切片 26-12-06-0734 落盘, 坑档 inflight-flag-no-timeout 复发+1 记未命中原因=相位锁
+  updated: 2026-12-06 07:37
 events:
 - time: 2026-12-06 06:14
   command: kb.wrap
@@ -54,5 +54,15 @@ events:
   step: s4-guard-sync
   from: open
   to: done
+- time: 2026-12-06 07:37
+  command: kb.step
+  step: s5-e2e
+  from: open
+  to: done
+- time: 2026-12-06 07:37
+  command: kb.step
+  step: s6-wrap
+  from: open
+  to: done
 hold: ''
-checksum: 281604bf58d0dbbaf6073d72c927354748e9d2411dd2575fbb31cccd570bc591
+checksum: dc6616400d630692d8fbebfc74d3b423ee5c9501a143ff409da0b14fbb8398bd
