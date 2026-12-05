@@ -6,7 +6,8 @@
 26-12-05-0050 §04 S3)+ removed 剔除, full 轮(payload.full 非 False, 含未协商形状)清空重放
 (R6); 行内容 JSON 深拷贝
 落袋(前端持有自有副本的语义)。每轮断言 B ≡ A: 按行键集合 + 行内容逐字段, 不比数组顺序
-(S4 顺序安全事实)。
+(S4 顺序安全事实)。S4b/D10 起 singles 边界载荷只回 hash 引用, A/B 两侧都按同拍 torrents
+反查物化出独立拷贝后比较(不变量 12), 组内 members 与未归组 singles 两份派生拷贝同列。
 
 ## 测试计划(每个测试函数一条; S5a = M1-M5 + 无键 dirty 源, S5b = M6-M9 + fuzz)
 - test_m1_same_torrent_two_beats_unconfirmed_middle: M1(避坑#1, #24845 形态键级回归) —— 同一种子
@@ -71,8 +72,16 @@
   vm.groups[].members 与 DeltaClient 缓存的派生拷贝状态逐轮比对; 前端漏掉 _materializeGroupRows
   / _rematerializeGroupRows 时转红(镜子 B ≡ A 单靠 Python helper 现算是假绿, 由本用例兜底)
 - test_s3_real_payload_js_rows_coupled_to_python_mirror: 真实 /api/state 字段级载荷 -> polling.js 探针
-  —— 逐轮比较 JS 全量行状态(torrents/singles/groups 非成员字段/shows.list)与 A 快照, 不只 members;
-  字段补丁叠加/剔除/重物化任一处出错即转红
+  —— 逐轮比较 JS 全量行状态(torrents/singles 物化行/groups 非成员字段/shows.list)与 A 快照,
+  不只 members; 字段补丁叠加/剔除/重物化任一处出错即转红
+- test_s4b_singles_hash_ref_derived_copy_mirror: S4b/D10 边界守阵 —— 全量拍 singles 是 hash
+  数组、增量拍 delta.singles 是 hash 数组; 未归组种子补丁只走 torrents 桶, Mirror 的
+  singles 派生拷贝随补丁重物化后与 A 全量物化值逐字段相等, JS 实跑同步比对
+- test_s4b_flat_only_field_patch_rematerializes_derived_singles: F1 修后守阵 —— 平铺专属字段
+  (total_size/content_path, 只在 _seed_view 不在 _member_view)变化只落 delta.torrents、
+  不落 delta.singles, 镜子 derived_singles 仍按 member_hashes 命中既有 hash 重物化(与
+  polling.js singlesRemat 判据对齐); B ≡ A 且 JS 实跑产物同值, 重物化条件回退成
+  「仅 singles_add/rm」即红
 - test_s6_unrecognized_delta_seam_deferred_to_frontend: S6/S7 接缝显式守阵 —— 服务端 delta 回传整份
   delta.unrecognized, 但 polling.js delta 分支保留旧 unrecognized, 镜子同步不消费, 前端未接线前
   B ≠ A 属已知推迟项; 接线后翻转
@@ -165,9 +174,53 @@ def _json_copy(row):
     return json.loads(json.dumps(row, ensure_ascii=False))
 
 
+def _hash_of_ref(ref) -> str | None:
+    """singles 引用归一: S4b 载荷是字符串 hash, 兼容带 hash 的行对象。"""
+    if isinstance(ref, str):
+        return ref
+    if isinstance(ref, dict) and isinstance(ref.get("hash"), str):
+        return ref["hash"]
+    return None
+
+
+def _derive_singles(rows_by_bucket: dict, payload: dict | None = None) -> dict:
+    """polling.js _materializeSingles 同口径: hash 引用从同拍 torrents 反查, 产出独立拷贝。
+
+    A 侧全量载荷的 singles 是 hash 数组; B 侧 DeltaClient.rows["singles"] 已是物化行字典。
+    索引源优先本轮载荷 torrents, 再本地累计 torrents, 最后兼容对象形 singles 行; 缺项留
+    {"hash": h} 占位, 不把字符串当行对象比较。
+    """
+    # A 侧传进来的是全量载荷(数组面), B 侧传进来的是 DeltaClient.rows(字典面); 按键面自判。
+    if payload is None and isinstance(rows_by_bucket.get("torrents"), list):
+        payload = rows_by_bucket
+    idx = {}
+    if payload is not None:
+        torrent_rows = payload.get("torrents") or []
+        single_refs = payload.get("singles") or []
+    else:
+        torrent_rows = list((rows_by_bucket.get("torrents") or {}).values())
+        single_refs = []
+    for row in torrent_rows:
+        if isinstance(row, dict) and row.get("hash"):
+            idx.setdefault(row["hash"], row)
+    for ref in single_refs:
+        if isinstance(ref, dict) and ref.get("hash"):
+            idx.setdefault(ref["hash"], ref)
+    if payload is not None:
+        hashes = []
+        for ref in single_refs:
+            h = _hash_of_ref(ref)
+            if h and h not in hashes:
+                hashes.append(h)
+    else:
+        hashes = list((rows_by_bucket.get("singles") or {}).keys())
+    return {h: _json_copy(idx[h]) if h in idx else {"hash": h} for h in hashes}
+
+
 def _js_member_index(rows_by_bucket: dict, payload: dict | None = None) -> dict:
-    """polling.js _memberIndexBuild 同口径: 载荷(torrents, singles)优先, 本地累积行兜底,
-    同 hash 先到先得(idx.has 判重) —— 与「B 侧派生缓存」配对, 不从服务端 hash 行现算。"""
+    """polling.js _memberIndexBuild 同口径: 载荷 torrents 优先(S4b 后载荷 singles 是 hash
+    引用数组, put 跳过字符串, 明细从 torrents 取), 本地累积行兜底, 同 hash 先到先得
+    (idx.has 判重) —— 与「B 侧派生缓存」配对, 不从服务端 hash 行现算。"""
     idx = {}
 
     def put(row):
@@ -226,6 +279,8 @@ class DeltaClient:
       不消费 d.unrecognized), 只置 unrecognized_seam 留痕; S6/S7 接线后翻转, 见
       test_s6_unrecognized_delta_seam_deferred_to_frontend;
     - 行内容 JSON 深拷贝(前端持有自有副本, 不与服务端行对象别名), rid 随响应推进;
+    - S4b/D10: singles 边界载荷是 hash 引用数组, rows["singles"] 存反查 torrents 后的
+      **独立拷贝**; derived_singles 缓存随 delta.torrents 中命中已归 singles 的 hash 重物化;
     - derived_members = 与 polling.js 同口径的**缓存**派生拷贝状态: full 物化载荷组行,
       delta 只重物化「组行进代 / 成员 hash 命中 / 新组」的 touched 组, 绝不每轮从服务端
       hash 行现算(否则前端漏掉物化调用也恒绿, 见 F2/F7)。JS 实跑产物由
@@ -238,6 +293,8 @@ class DeltaClient:
         self.unrecognized: list = []
         self.unrecognized_seam: bool = False  # 收到 delta.unrecognized 但未消费(S6/S7 前端未接线)
         self.derived_members: dict = {}
+        self.single_hashes: set = set()  # S4b: 载荷 singles hash 引用的当前集合
+        self.derived_singles: dict = {}  # hash -> 从 torrents 反查的独立拷贝
 
     def apply(self, payload: dict) -> dict:
         if payload.get("full") is not False:
@@ -249,7 +306,13 @@ class DeltaClient:
                     self.unrecognized = list(payload["shows"]["unrecognized"])
                     self.unrecognized_seam = False  # 全量轮真值落地, 接缝留痕复位
                     continue
+                if bucket == "singles":  # S4b: hash 引用数组, 明细从同拍 torrents 物化
+                    self.single_hashes = {h for h in (_hash_of_ref(ref) for ref in payload[bucket]) if h}
+                    continue
                 self.rows[bucket] = {r[_ROW_KEYS[bucket]]: _json_copy(r) for r in payload[bucket]}
+            if "singles" in payload:
+                self.derived_singles = _derive_singles(self.rows, payload)
+                self.rows["singles"] = dict(self.derived_singles)
             if "groups" in payload:
                 # full 分支: polling.js 对载荷组行就地 _materializeGroupRows(索引载荷优先)
                 self.derived_members = _derive_group_members(
@@ -263,9 +326,18 @@ class DeltaClient:
             # D22 服务端整份随增量带上, 但 polling.js delta 分支保留 this.shows.unrecognized ——
             # 镜子同步不消费, 只置留痕; 前端 S6/S7 接线后与 A 对齐并翻掉 seam 守阵。
             self.unrecognized_seam = True
+        singles_add = {h for h in (_hash_of_ref(ref) for ref in d.get("singles") or []) if h}
+        singles_rm = {h for h in (_hash_of_ref(ref) for ref in r.get("singles") or []) if h}
         for bucket in _ROW_KEYS:
             ups = d.get(bucket) or []
             rms = r.get(bucket) or []
+            if bucket == "singles":
+                # S4b: 只改 hash 集合, 明细行由 torrents 桶补丁承载; upsert 优先于 removed。
+                if not singles_add and not singles_rm:
+                    continue
+                self.single_hashes.difference_update(singles_rm)
+                self.single_hashes.update(singles_add)
+                continue
             if not ups and not rms:
                 continue
             keyf = _ROW_KEYS[bucket]
@@ -285,11 +357,22 @@ class DeltaClient:
                 member_hashes.add(row["hash"])
         for h in r.get("torrents") or []:
             member_hashes.add(h)
-        for row in d.get("singles") or []:
-            if isinstance(row, dict) and row.get("hash"):
-                member_hashes.add(row["hash"])
-        for h in r.get("singles") or []:
-            member_hashes.add(h)
+        member_hashes.update(singles_add)
+        member_hashes.update(singles_rm)
+        # S4b 不变量 12: 未归组种子补丁到达时, 若该 hash 在 singles 集合中, 同步重物化派生拷贝。
+        # 判据与 polling.js:562-563 对齐 —— singlesRemat = singlesAdd ∪ (memberHashes ∩ 既有
+        # singles hash)。平铺专属字段(comment/private)只落 delta.torrents、不落 delta.singles,
+        # 仍须重物化; 只按 singles_add/rm 开门会与 JS 分叉(F1 评审修复)。
+        if singles_add or singles_rm or (member_hashes & set(self.derived_singles)):
+            for h in singles_rm - singles_add:
+                self.derived_singles.pop(h, None)
+            # 交集取剔除后的缓存: removed.singles 与 removed.torrents 同拍到达时, 已删 hash
+            # 不能被 torrents 成员补丁集合重新带回派生拷贝(upsert 优先只在 d.singles 成立)。
+            touched_singles = singles_add | (member_hashes & set(self.derived_singles))
+            for h in touched_singles:
+                src = self.rows["torrents"].get(h)
+                self.derived_singles[h] = _json_copy(src) if src is not None else {"hash": h}
+            self.rows["singles"] = dict(self.derived_singles)
         if "groups" in d or "groups" in r or member_hashes:
             up_keys = {row["key"] for row in d.get("groups") or []}
             rm_keys = set(r.get("groups") or [])
@@ -340,6 +423,16 @@ def _assert_group_members_hash_index(client: DeltaClient, ctx: str) -> None:
         assert not missing, (f"{ctx}: 组行 {key} 成员 hash 在成员索引(singles ∪ torrents)解析不到: {missing}")
 
 
+def _assert_derived_singles(client: DeltaClient, snapshot: dict, ctx: str) -> None:
+    """S4b 派生拷贝的 B ≡ A 比较: B 取 DeltaClient 缓存, A 由全量快照的 hash 引用物化。"""
+    exp = _derive_singles(snapshot)
+    got = client.derived_singles
+    assert set(got) == set(exp), (f"{ctx}: singles hash 集合不等\n  B = {sorted(got)}\n  A = {sorted(exp)}")
+    for h, row in exp.items():
+        assert got[h] == row, f"{ctx}: singles[{h}] 派生拷贝不等\n  B = {got[h]}\n  A = {row}"
+    assert client.rows["singles"] == got, f"{ctx}: rows[singles] 与派生缓存分叉"
+
+
 def _derived_members(rows_by_bucket: dict) -> dict:
     """前端组行 members 派生拷贝的 Python 复刻(plan 26-12-05-0050 不变量 12)。
 
@@ -358,14 +451,20 @@ def _derived_members(rows_by_bucket: dict) -> dict:
 
 
 def _rows_dict(payload: dict) -> dict:
-    """把全量载荷的数组面转成按行键索引的字典(与 DeltaClient.rows 同形)。"""
-    return {
+    """把全量载荷的数组面转成按行键索引的字典(与 DeltaClient.rows 同形)。
+
+    S4b: singles 是 hash 引用数组, 先从同拍 torrents 物化成独立拷贝, 再参与成员索引比较。
+    """
+    out = {
         bucket: {
             row[_ROW_KEYS[bucket]]: row
             for row in payload.get(bucket) or []
         }
-        for bucket in ("torrents", "singles", "groups") if bucket in payload
+        for bucket in ("torrents", "groups") if bucket in payload
     }
+    if "singles" in payload:
+        out["singles"] = _derive_singles(payload)
+    return out
 
 
 def _assert_derived_members(client: DeltaClient, expect_rows: dict, ctx: str) -> None:
@@ -405,8 +504,8 @@ class Mirror:
         clients 为空时只做 A 快照(维持生产节拍、不步进任何 B 客户端)。
         比较面按客户端视图裁剪(_VIEW_ARRAYS); show 客户端连带比较 unrecognized ——
         仅在 delta 轮未收到 delta.unrecognized 时比(否则前端 polling.js 未消费该键,
-        S6/S7 接缝已显式留痕, 不再假装 B ≡ A); 含组桶的视图另比 members 派生拷贝
-        (plan 26-12-05-0050 §04 S3 / 不变量 12)。
+        S6/S7 接缝已显式留痕, 不再假装 B ≡ A); 含组桶的视图另比 members 派生拷贝,
+        singles 桶比从 torrents 反查的独立拷贝(plan 26-12-05-0050 §04 S3/S4b / 不变量 12)。
         """
         a = self.snapshot()
         resps = []
@@ -419,6 +518,8 @@ class Mirror:
                         assert c.unrecognized == a["shows"]["unrecognized"], (
                             f"show视图/unrecognized 不等\n  B = {c.unrecognized}\n  A = {a['shows']['unrecognized']}"
                         )
+                elif arr == "singles":
+                    _assert_derived_singles(c, a, f"{c.view}视图/singles派生拷贝")
                 else:
                     _assert_rows(c.rows[arr], a[arr], _ROW_KEYS[arr], f"{c.view}视图/{arr}")
             if "groups" in _VIEW_ARRAYS[c.view]:
@@ -1543,7 +1644,8 @@ def _assert_js_rows_equal_a(js_rounds, snapshots, view):
                 continue
             keyf = _ROW_KEYS[bucket]
             got = {r[keyf]: r for r in js[bucket]}
-            exp = {r[keyf]: r for r in a[bucket]}
+            # S4b: a["singles"] 是 hash 引用数组, 期望值必须先经 torrents 物化。
+            exp = _derive_singles(a) if bucket == "singles" else {r[keyf]: r for r in a[bucket]}
             if bucket == "groups":
                 assert set(got) == set(exp), "{}/groups 行键不等\n  JS = {}\n  A = {}".format(ctx, sorted(got), sorted(exp))
                 for k in exp:
@@ -1553,6 +1655,9 @@ def _assert_js_rows_equal_a(js_rounds, snapshots, view):
                 got = {key: row["members"] for key, row in got.items()}
                 exp = _derived_members(_rows_dict(a))
                 assert got == exp, "{}/groups.members 派生拷贝不等\n  JS = {}\n  A = {}".format(ctx, got, exp)
+            elif bucket == "singles":
+                exp = _derive_singles(a)
+                assert got == exp, "{}/singles 派生拷贝不等\n  JS = {}\n  A = {}".format(ctx, got, exp)
             else:
                 assert got == exp, "{}/{} 行状态不等\n  JS = {}\n  A = {}".format(ctx, bucket, got, exp)
 
@@ -1619,6 +1724,99 @@ def test_s3_real_payload_js_rows_coupled_to_python_mirror():
 
     payloads2, snapshots2 = _real_payload_rounds(rt2, cs, [beat_show1, beat_show2])
     _assert_js_rows_equal_a(_run_js_payload_probe(_NODE_STATE_ROWS_PROBE, payloads2), snapshots2, "show")
+
+
+# ---------- S4b: singles hash 引用 + 派生拷贝镜子 ----------
+
+
+def test_s4b_singles_hash_ref_derived_copy_mirror():
+    """S4b/D10: 全量与增量 singles 都是 hash 引用; 未归组补丁只走 torrents 桶。
+
+    Mirror 的 singles 派生拷贝在补丁到达后按 hash 反查 torrents 重物化, B ≡ A;
+    同一载荷序列喂 polling.js 再比一次 JS 产物, 防 Python helper 单侧假绿。
+    """
+    store = make_store("H1", "H2")
+    rt = _delta_runtime(store)
+    cg = DeltaClient("group")
+    m = Mirror(store, rt)
+    rt.mark_dirty()
+    m.publish()
+    m.sync(cg)
+    full = rt.ensure_state(0, "group")
+    assert full["singles"] == ["H1", "H2"] and all(isinstance(h, str) for h in full["singles"])
+
+    _beat(store, "H2", dlspeed=654)
+    rt.mark_dirty()
+    rt.flush_views()
+    out = m.sync(cg)
+    delta = out["resps"][0]
+    assert delta["full"] is False
+    assert set(delta["delta"]["singles"]) == {"H2"}
+    assert all(isinstance(h, str) for h in delta["delta"]["singles"])
+    assert any(r["hash"] == "H2" and r["dlspeed"] == 654 for r in delta["delta"]["torrents"])
+    assert cg.derived_singles["H2"]["dlspeed"] == 654
+
+    # 同一序列在真前端跑一遍: JS 物化拷贝与 A 全量物化值逐字段一致。
+    store2 = make_store("H1", "H2")
+    rt2 = _delta_runtime(store2)
+    cg2 = DeltaClient("group")
+
+    def beat_ungrouped():
+        _beat(store2, "H2", dlspeed=654)
+        rt2.mark_dirty()
+        rt2.flush_views()
+
+    payloads, snapshots = _real_payload_rounds(rt2, cg2, [beat_ungrouped])
+    js_rounds = _run_js_payload_probe(_NODE_STATE_ROWS_PROBE, payloads)
+    _assert_js_rows_equal_a(js_rounds, snapshots, "group")
+
+
+def test_s4b_flat_only_field_patch_rematerializes_derived_singles():
+    """F1 修后守阵: 平铺专属字段变化只走 torrents 桶, 派生 singles 仍须按 hash 重物化。
+
+    total_size/content_path 只在 _seed_view(平铺 torrents 数组)里, 不在 _member_view(singles)
+    里 —— 这一拍 delta.singles 为空, 只有 delta.torrents 带 H2 新值。comment/private 虽同为
+    平铺专属字段, 但属扩展字段、FakeClient.sync_maindata 只回 REQUIRED_TORRENT_FIELDS, 增量轨
+    走不到, 故用 required 段的平铺专属字段钉同一缝。polling.js:562-563 的 singlesRemat 对任意
+    命中 d.torrents 的旧 singles hash 重物化, 镜子 B 必须同口径, 否则 B ≡ A 误红且该路径
+    不被耦合。重物化条件回退成「仅 singles_add/rm」即红。
+    """
+    store = make_store("H1", "H2")
+    rt = _delta_runtime(store)
+    cg = DeltaClient("group")
+    m = Mirror(store, rt)
+    rt.mark_dirty()
+    m.publish()
+    m.sync(cg)
+
+    _beat(store, "H2", total_size=999, content_path="/flat/only/2026")
+    rt.mark_dirty()
+    rt.flush_views()
+    out = m.sync(cg)  # 内含 _assert_derived_singles: 旧条件下 B 留旧值即红
+    delta = out["resps"][0]
+    assert delta["full"] is False
+    assert not delta["delta"].get("singles"), "平铺专属字段不应产生 delta.singles"
+    assert not delta["removed"].get("singles")
+    patched = [r for r in delta["delta"]["torrents"] if r["hash"] == "H2"]
+    assert len(patched) == 1, delta
+    assert patched[0]["total_size"] == 999 and patched[0]["content_path"] == "/flat/only/2026"
+    assert cg.derived_singles["H2"]["total_size"] == 999
+    assert cg.derived_singles["H2"]["content_path"] == "/flat/only/2026"
+
+    # 同一序列喂真前端: JS 产物与 A 全量物化值逐字段一致(防 Python helper 单侧假绿)。
+    store2 = make_store("H1", "H2")
+    rt2 = _delta_runtime(store2)
+    cg2 = DeltaClient("group")
+
+    def beat_flat_only():
+        _beat(store2, "H2", total_size=999, content_path="/flat/only/2026")
+        rt2.mark_dirty()
+        rt2.flush_views()
+
+    payloads, snapshots = _real_payload_rounds(rt2, cg2, [beat_flat_only])
+    assert not payloads[1]["delta"].get("singles")
+    js_rounds = _run_js_payload_probe(_NODE_STATE_ROWS_PROBE, payloads)
+    _assert_js_rows_equal_a(js_rounds, snapshots, "group")
 
 
 # ---------- F3: S6/S7 未识别列表前端消费接缝(显式留痕, 接线后翻转) ----------

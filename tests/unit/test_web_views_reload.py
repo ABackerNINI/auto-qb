@@ -23,8 +23,8 @@
 - test_is_network_fluctuation_matrix: 波动判定矩阵(异常类 / winerror / errno 三条路都认; 非 OSError 与"目标拒绝"不算)
 - test_uvicorn_config_installs_loop_exception_handler: 处理器必须真的装到 uvicorn 事件循环上(经 get_loop_factory 注入)
 - test_build_shows_view_aggregation
-- test_build_singles_view_num_seeds_fields
-- test_build_singles_view_ungrouped_only
+- test_build_singles_view_num_seeds_fields: 内部 singles_view 明细字段不变; 边界全量拍只回 hash 引用
+- test_build_singles_view_ungrouped_only: 内部 singles_view 只含未归组种子; 边界全量拍只回 hash 引用且同版本不回传
 - test_shows_view_files_fallback_hook
 """
 import errno
@@ -115,11 +115,12 @@ def test_build_singles_view_ungrouped_only():
         seed_store(mgr, [FakeTorrent(hash="HZ", name="Lone", save_path=r"R:\Elsewhere")])
         mgr.web.group_view_dirty = True
         state = mgr.web.ensure_state(rid=None)
-        assert [s["hash"] for s in state["singles"]] == ["HZ"], f"singles 应只含未归组种子: {state['singles']}"
-        assert state["singles"][0]["save_path"] == r"R:\Elsewhere"
-        assert "hr_triggered" in state["singles"][0] and "name" in state["singles"][0]
+        assert state["singles"] == ["HZ"], f"S4b 边界 singles 应只回 hash 引用: {state['singles']}"
+        # 内部 singles_view 仍是完整行对象, 字段口径不变; 只有边界载荷降成 hash 数组。
+        assert mgr.web.singles_view[0]["save_path"] == r"R:\Elsewhere"
+        assert "hr_triggered" in mgr.web.singles_view[0] and "name" in mgr.web.singles_view[0]
         grouped_hashes = {h for g in state["groups"] for h in g["members"]}  # P-02 二期: 组行 members = hash 数组
-        assert not (grouped_hashes & {s["hash"] for s in state["singles"]}), "已归组种子不得出现在 singles"
+        assert not (grouped_hashes & set(state["singles"])), "已归组种子不得出现在 singles"
         again = mgr.web.ensure_state(rid=state["rid"])
         assert "singles" not in again and "groups" not in again
         assert "shows" not in again, "追剧视图与 groups 同版本门控: 版本一致不回传"
@@ -146,8 +147,9 @@ def test_build_singles_view_num_seeds_fields():
         )
         mgr.web.group_view_dirty = True
         state = mgr.web.ensure_state(rid=None)
-        singles = {s["hash"]: s for s in state["singles"]}
-        assert "HZ" in singles, f"singles 应只含未归组种子: {state['singles']}"
+        assert state["singles"] == ["HZ"], f"S4b 边界 singles 应只回 hash 引用: {state['singles']}"
+        singles = {s["hash"]: s for s in mgr.web.singles_view}  # 内部明细视图保持不变
+        assert "HZ" in singles, f"singles 内部视图应只含未归组种子: {singles}"
         s = singles["HZ"]
         assert s["num_seeds"] == 9
         assert s["num_leechs"] == 2

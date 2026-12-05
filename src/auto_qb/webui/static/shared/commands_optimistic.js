@@ -39,9 +39,11 @@ Object.assign(window.AQB_COMMANDS.methods, {
       if (this.cmdStats) this.cmdStats.targets = (hashes || []).length;
     },
     _forEachRow(hash, fn) {
-      for (const r of this.torrents || []) if (r.hash === hash) fn(r);
-      for (const r of this.singles || []) if (r.hash === hash) fn(r);
-      for (const g of this.groups || []) for (const m of g.members || []) if (m.hash === hash) fn(m);
+      // S4b: singles 是 hash 引用物化后的独立拷贝; 缺项占位也只带 hash, 加活体守卫防
+      // 乐观链把字符串占位当成行对象写补丁。
+      for (const r of this.torrents || []) if (r && r.hash === hash) fn(r);
+      for (const r of this.singles || []) if (r && r.hash === hash) fn(r);
+      for (const g of this.groups || []) for (const m of g.members || []) if (m && m.hash === hash) fn(m);
     },
     /* 回滚的抽屉对称面(issue 26-10-30-0818): editRename 贴补丁时把 drawer.detail.name 一并改成
      * 新名(D3 覆盖面), 但 detail 是独立拉取的对象、不在 _forEachRow 三数组里 —— 失败/超时回滚
@@ -149,8 +151,21 @@ Object.assign(window.AQB_COMMANDS.methods, {
          * 就在这里用服务端快照补上 —— 否则 prev 永远停在点击那一刻, 超时必打回旧值。 */
         op.prev = { ...op.prev, ...v };
       };
-      for (const r of state.torrents || []) take(r);
-      for (const r of state.singles || []) take(r);
+      const srcByHash = new Map();
+      for (const r of state.torrents || []) {
+        if (!r || !r.hash) continue;
+        srcByHash.set(r.hash, r);  // 同 hash 先到先得: torrents 是权威明细源
+        take(r);
+      }
+      /* S4b/D10: state.singles 是 hash 引用数组, 不再是行对象。真值仍只认本轮载荷带来的
+       * 字段 —— 按 hash 回查同一拍的 torrents 行; 该 hash 没在 torrents 里出现就不立快照,
+       * 继续走 3s 兜底, 不用本地物化拷贝冒充服务端真值。 */
+      for (const ref of state.singles || []) {
+        const h = typeof ref === "string" ? ref : (ref && ref.hash);
+        if (!h || !want.has(h) || m.has(h)) continue;
+        const src = srcByHash.get(h);
+        if (src) take(src);
+      }
       for (const g of state.groups || []) for (const mm of g.members || []) take(mm);
       this.truthSnapshot = m;
     },

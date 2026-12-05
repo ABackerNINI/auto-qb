@@ -790,7 +790,8 @@ class ViewsMixin:
 
         full 标志恒在: rid==ver 回 {rid, updated:false, full:false}(零数组); 归约命中回
         full:false + delta/removed; 首次/窗外/未来 rid/未知视图回 full:true + 按视图裁剪
-        的完整行对象。D17: 协商参数 delta=1 退役, 历史「无 full 键」形状删除。
+        的完整行对象（singles 例外：S4b/D10 只回 hash 引用数组）。D17: 协商参数 delta=1
+        退役, 历史「无 full 键」形状删除。
         """
         from .views import VIEW_ARRAYS
 
@@ -813,7 +814,9 @@ class ViewsMixin:
             state["full"] = True
             arrays = {
                 "groups": self.group_view,
-                "singles": self.singles_view,
+                # S4b/D10: 只在此边界把内部完整行视图降成 hash 引用; 行索引/归约/差分
+                # 仍吃 self.singles_view 的完整行对象, 不改任何内部计算。
+                "singles": [r["hash"] for r in self.singles_view],
                 "shows": self.shows_view,
                 "torrents": self.flat_view,
             }
@@ -829,7 +832,8 @@ class ViewsMixin:
         2. 每代 upsert 累积字段名并撤销该键的移除标记, removed 记移除并清掉该键待发字段 ——
            «先删后增»得新增整行, «先增后删»得移除, 不再有防御性 full;
         3. 未识别列表有任一代变化 -> 整份随 delta.unrecognized 带上(D22);
-        4. 补丁行 = {行键 + 累积字段名对应的当前值}, 字段缺失按 null 赋值(D4)。
+        4. 补丁行 = {行键 + 累积字段名对应的当前值}, 字段缺失按 null 赋值(D4);
+           singles 桶例外(S4b/D10), 只回 hash 引用数组, 明细由 torrents 桶承载。
         """
         ver = self.group_view_ver
         if not rid or rid > ver:
@@ -882,7 +886,16 @@ class ViewsMixin:
             delta["groups"] = patch_rows("groups", "group", fingerprint)
             removed_out["groups"] = sorted(fingerprint(k) for k in removed["group"])
         if "singles" in keys:
-            delta["singles"] = patch_rows("singles", "singles")
+            # S4b/D10: 字段级细节已由 delta.torrents 承载; singles 桶只回本代触及的
+            # hash 引用数组（新增/字段变更同源）, 净效应已移除的键转 removed.singles。
+            # 仍复用 patch_rows 的缺行防御口径, 只是边界载荷不再带行对象。
+            singles_hashes = []
+            for h in fields["singles"]:
+                if h in self._row_index["singles"]:
+                    singles_hashes.append(h)
+                else:
+                    removed["singles"].add(h)
+            delta["singles"] = sorted(singles_hashes)
             removed_out["singles"] = sorted(removed["singles"])
         if "shows" in keys:
             delta["shows"] = patch_rows("shows", "show")

@@ -465,7 +465,8 @@ window.AQB_DIALOGS = {
         }
       } else {
         for (const g of this.groups) for (const m of (g.members || [])) bump(m.kind);
-        for (const r of this.singles) bump(r.kind);
+        // S4b: singles 是 hash 引用物化后的行数组; 分类计数只读行对象 kind, 跳过缺项占位。
+        for (const r of this.singles) if (r && r.hash) bump(r.kind);
       }
       const total = order.reduce((n, k) => n + (count[k] || 0), 0);
       if (!total) return [];

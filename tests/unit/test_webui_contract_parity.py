@@ -50,8 +50,8 @@ const seed = (h, extra) => Object.assign({
 }, extra || {});
 const full = {
   groups: [{ key: "g1", members: ["HA", "HB"], count: 2 }],
-  singles: [seed("HC", { category: "Movies", tags: ["tag3"], save_path: "R:/Seeds/C",
-    added_on: 300, kind: "paused", site: "siteA" })],
+  // S4b: singles 是 hash 引用数组, 客户端从同拍 torrents 物化独立行拷贝
+  singles: ["HC"],
   torrents: [
     seed("HA", { category: "Movies", tags: ["tag1", "tag2"], save_path: "R:/Seeds/A",
       added_on: 100, kind: "seeding", site: "siteA" }),

@@ -7,6 +7,10 @@
   原引用恒等、一 hash 多组各自重物化、新组载荷不被就地物化、S4a 前 count 不重算边界留痕
 - test_s3_truth_snapshot_payload_keys_node: 真值快照只认载荷行实际带来的键 node 电池 ——
   补丁键出现即收敛且 op.prev 保鲜; 补丁键未出现不误判收敛、不立空快照(回滚不打到 {})
+- test_s4b_singles_hash_ref_materialize_node: S4b/D10 singles hash 引用物化 node 电池 ——
+  全量 hash 数组从 torrents 物化独立拷贝; 未归组种子补丁到达后 singles 重物化且
+  memberByHash 取到新值; delta.singles 新增/removed.singles 剔除; 真值快照按 hash 回查
+  同拍 torrents, 不把物化拷贝当服务端真值
 """
 import json
 import os
@@ -179,14 +183,85 @@ const mk = (row) => Object.assign({}, P, C, {
 })().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
 """
 
+_NODE_S4B_SINGLES_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));   // polling.js(applyStateRows + 物化助手)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // commands.js 域聚合(真值快照)
+eval(fs.readFileSync(process.argv[3], "utf8"));   // decorate.js(memberByHash 消费位)
+const P = window.AQB_POLL.methods;
+const C = window.AQB_COMMANDS.methods;
+const D = window.AQB_DECORATE.methods;
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const J = (x) => JSON.stringify(x);
+const row = (h, name) => ({
+  hash: h, name: name, kind: "seeding", upspeed: 5, uploaded: 100,
+  category: "cat", tags: ["t"], save_path: "R:/Seeds/" + h, added_on: 10,
+});
+const DC = window.AQB_DECORATE.computed;
+const vm = Object.assign({}, P, C, D, {
+  torrents: [], singles: [], groups: [],
+  shows: { list: [], unrecognized: [] },
+  pendingOps: {}, truthSnapshot: null,
+});
+Object.defineProperty(vm, "memberByHash", {
+  get() { return DC.memberByHash.call(vm); }, configurable: true,
+});
 
-def _run_probe(probe):
+(async () => {
+  // 1. 全量拍: singles 是 hash 数组, 明细从 torrents 物化为独立拷贝
+  const full = { rid: 1, full: true, singles: ["H2"], torrents: [row("H1", "甲"), row("H2", "乙")] };
+  vm.applyStateRows(full);
+  ok("全量: 载荷 singles 保持 hash 数组", J(full.singles) === J(["H2"]));
+  ok("全量: singles 物化为行对象且独立于 torrents 行",
+    vm.singles.length === 1 && vm.singles[0].hash === "H2" && vm.singles[0].name === "乙"
+    && vm.singles[0] !== vm.torrents[1]);
+  ok("全量: memberByHash 取到物化明细", vm.memberByHash.get("H2").name === "乙");
+
+  // 2. 未归组种子补丁只走 torrents 桶: singles 同步重物化, memberByHash 取到新值
+  const oldSingle = vm.singles[0];
+  const delta = { rid: 2, full: false,
+    delta: { torrents: [{ hash: "H2", name: "乙新" }] }, removed: {} };
+  vm.applyStateRows(delta);
+  ok("补丁: singles 行重物化(新实例)", vm.singles[0] !== oldSingle && vm.singles[0].name === "乙新");
+  ok("补丁: memberByHash 取到新值", vm.memberByHash.get("H2").name === "乙新");
+  ok("补丁: singles 仍是 torrents 的独立拷贝", vm.singles[0] !== vm.torrents[1]);
+
+  // 3. 真值快照: state.singles 是 hash 引用, 按 hash 回查同拍 torrents 原始载荷
+  C.applyOptimisticPatch.call(vm, ["H2"], "rename", { name: "乙目标" });
+  const truth = { rid: 3, full: false,
+    delta: { torrents: [{ hash: "H2", name: "乙真值" }], singles: ["H2"] }, removed: {} };
+  vm.applyStateRows(truth);
+  vm._snapshotTruth(truth);
+  ok("真值快照: hash 引用从同拍 torrents 取真值", vm.truthSnapshot.has("H2")
+    && vm.truthSnapshot.get("H2").name === "乙真值");
+
+  // 4. delta.singles 新增 + removed.singles 剔除
+  const churn = { rid: 4, full: false,
+    delta: { torrents: [row("H3", "丙")], singles: ["H3"] },
+    removed: { singles: ["H2"] } };
+  vm.applyStateRows(churn);
+  ok("新增: delta.singles 的 hash 从 torrents 物化",
+    vm.singles.some((r) => r.hash === "H3" && r.name === "丙"));
+  ok("剔除: removed.singles 移出行对象", !vm.singles.some((r) => r.hash === "H2"));
+  ok("新增后 memberByHash 取到新行", vm.memberByHash.get("H3").name === "丙");
+
+  console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
+    failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+
+def _run_probe(probe, extra_files=()):
     node = shutil.which("node")
     assert node, "node is required for the S3 client-seam battery (machine guard)"
     proc = subprocess.run(
-        [node, "-e", probe,
-         os.path.join(STATIC_ROOT, "shared", "polling.js"),
-         bundle_file("commands.js")],
+        [
+            node, "-e", probe,
+            os.path.join(STATIC_ROOT, "shared", "polling.js"),
+            bundle_file("commands.js"), *[os.path.join(STATIC_ROOT, "shared", name) for name in extra_files]
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -211,3 +286,8 @@ def test_s3_overlay_and_member_remat_node():
 def test_s3_truth_snapshot_payload_keys_node():
     """真值快照 node 电池: 只认载荷行实际带来的键。"""
     _assert_report(_run_probe(_NODE_TRUTH_PROBE))
+
+
+def test_s4b_singles_hash_ref_materialize_node():
+    """S4b node 电池: hash 引用物化 + 补丁重物化 + memberByHash 新值 + 真值快照。"""
+    _assert_report(_run_probe(_NODE_S4B_SINGLES_PROBE, ("decorate.js", )))

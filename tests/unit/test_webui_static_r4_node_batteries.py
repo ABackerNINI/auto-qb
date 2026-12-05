@@ -8,7 +8,10 @@
 - test_r4_col_persist_intent_merge_and_gates: R5#52(major) + R5#37/R5#38 修复回归 —— 意图升格三层 merge: 拖拽/双击自适应后既有隐藏列 px 仍在、可见列被渲染快照冻结、被拖/适配列被终值覆盖; 纯点击零位移不升格意图不落盘不拦 click(R5#37); 拖拽尾 capture 拦截下一拍自清(R5#38); 微动未过阈值不把起始快照写进生效轨(issue 26-11-08-0229 #10)
 - test_r4_selection_state_machine: R5#51(major) —— AQB_SELECTION 真跑: _selSyncGroups 四态(补选/移出/未知 key 保留/种子页降级: 不补选但降级照做)、_selAnchor 兜底链四态(显式锚点/光标/展开组/首行)、selSizeSummaryOf occ_key 取 max 去重
 - test_r4_partial_groups_predicate_five_forms: 部分组判定单点守阵(计划 26-11-11-0820 S1, 拍板 D2) —— _partialGroupsOf(keys, hashes) -> [{key, name, sel, total}] 是删除确认框行(S2)/迁移关确认框(S3)/迁移开披露条(S4) 三落点共用的「部分组」唯一判定面; 判定 = 真实组(!virtual 且 total>1)有成员命中 hashes ∧ 组键不在 keys ∧ sel<total。静态锚: 判定单点 _partialGroupsOf 与聚合单点 _partialGroupsSummary 对称设锚, 各自在 selection.js 定义形态(裸名+(参数)+`{`, 接收者调用与注释散文不计)恰一次(其它 shared 文件零平行定义 —— 消费方内联判定或聚合任一即红)、方法体走 this.decoratedGroups 与 _findGroup 同源解析面且零 filteredGroups 独走、判据含 g.virtual 豁免。五形态 node 电池真跑: 组键整组入选不触发(含双向联动组键与成员 hash 同存面)/成员全选不触发(组键已晋升 + 种子页降级未晋升 sel===total 两面)/部分选中触发且 sel/total/name 逐字段正确/跨组混合(整组 A + 部分组 C 并存)只列部分组/单成员组与虚拟行均不触发(专设双成员虚拟行钉住 virtual 判据独立于 total<=1); 边界面: 空入参不抛/hash 不属任何组不触发/name 缺失兜组 key/decoratedGroups 缺失(R6 极端竞态)空返回不抛不误拦 —— 摘除判定或换解析面即红
-- test_r4_delete_details_partial_group_row: 删除链部分组行落点级真跑(计划 26-11-11-0820 S2, 拍板 D5) —— _deleteDetails(delete_flow.js)在删除目标含部分组时于既有行流末尾追加一行(tone error/wide/#i-warn, HR 风险行同款), 判定单点消费 selection.js::_partialGroupsOf(带接收者调用)。正例: 部分组目标恰一行且单组文案逐字段(组名/已选 M/N/钉住词「将缺文件」); 多组聚合一行(已选/总数与缺口用合计); 四组触发组名列前 3 +「等 K 个」(照 _hrRiskOf 模式); 跨组混合(整组 A 组键入选 + 部分组 C 散员, D2 触发面)行照出且只列 C。负例(D2 不触发面): 整组删除(组键入选)/成员全选未晋升/单成员组/虚拟行/hash 不属任何组均无该行。恒显面(D5): _deleteDetails 形参只有 keys/hashes(无 delete_files 勾选入参, 行与勾选状态无关恒显由结构保证)且行为行流末行(既有五行/六行结构零改动只追加)。电池合并 selection.js + delete_flow.js 两 mixin 方法(app.mixin 同实例注入等价), 无 node 静默跳过
+- test_r4_delete_details_partial_group_row: 删除链部分组行落点级真跑(计划 26-11-11-0820 S2, 拍板 D5) —— _deleteDetails(delete_flow.js)在删除目标含部分组时于既有行流末尾追加一行(tone error/wide/#i-warn, HR 风险行同款), 判定单点消费 selection.js::_partialGroupsOf(带接收者调用)。正例: 部分组目标恰一行且单组文案逐字段(组名/已选 M/N/钉住词「将缺文件」); 多组聚合一行(已选/总数与缺口用合计); 四组触发组名列前 3 +「等 K 个」(照 _hrRiskOf 模式); 跨组混合(整组 A 组键入选 + 部分组 C 散员, D2 触发面)行照出且只列 C。负例(D2 不触发面): 整组删除(组键入选)/成员全选未晋升/单成员组/虚拟行/hash 不属任何组均无该行。恒显面(D5): _deleteDetails 形参只有 keys/hashes(无 delete_files 勾选入参, 行与勾选状态无关恒显由结构保证)且行为行流末行(既有五行/六行结构零改动只追加)。  电池合并 selection.js + delete_flow.js 两 mixin 方法(app.mixin 同实例注入等价), 无 node 静默跳过
+- test_r4_delete_singles_materialized_rows_and_placeholder_by_hash: F3/S4b —— delete_flow.js delTorrent
+  的 singles 消费位 node 电池: 物化行与 {hash} 占位两例按 hash 命中正确明细, 空槽/非目标占位由
+  x && 活体守卫跳过; 回退字符串消费(x === target)或删活体守卫即红(此前该消费位零用例)
 - test_r4_move_dialog_partial_group_gate: 迁移关部分组确认框落点级真跑(计划 26-11-11-0820 S3, 拍板 D3) —— submitMoveDialog(drawer.js)在目标含部分组且 flags.relocate_enabled===false 时首次投递前弹确认框(tone error/danger/wide), 确认才发, 取消留在设定位置框; 判定单点消费 selection.js::_partialGroupsOf、聚合单点消费 _partialGroupsSummary(与删除链 S2 行共用)。正例: 部分组+迁移关恰弹一次且弹层顺序先收 moveOpen 再开确认框(R3 防双遮罩互盖, 照 confirm 回路先例), 文案钉住词「将缺文件」+「整组迁移」逐字段, 确认后首发带 confirm=true(后端部分组闸放行位, issue 26-11-11-0823), 成功后框收; 取消零投递带原路径重开; 确认后投递失败带原路径重开(框已被闸先收, 照 confirm 回路失败分支, 手输路径不丢), 非闸直发失败维持现状无重开; 四组聚合前 3 +「等 K 个」合计口径; 跨组混合(整组 A 组键入选+部分组 C 散员, D2 触发面)闸照触发且文案只列 C。负例(D3): 整组入选/成员全选未晋升/单成员组/虚拟行/hash 不属任何组直发零新增弹层。旗标两态: 迁移开直发零弹层(S4 披露条的面); flags/relocate_enabled 解析不出(R6)静默直发不误拦; decoratedGroups 缺失不抛不误拦。电池合并 selection.js + drawer.js 两 mixin 方法, 无 node 静默跳过
 - test_r4_move_dialog_partial_disclosure_bar: 迁移开部分组披露条落点级真跑(计划 26-11-11-0820 S4, 拍板 D4) —— openMoveDialog(drawer.js)在 flags.relocate_enabled===true 时开框瞬间算一次部分组聚合(_partialGroupsOf+_partialGroupsSummary 带接收者, 判定/聚合单点只在 JS 侧)存非下划线状态 movePartialDisclosure 供 move-dialog.html 披露条消费(R2: Vue 模板编译器不解析 _ 前缀标识符, 模板只读本字段)。正例: 部分组+迁移开披露非 null 且单组 names/sel/total/gap 逐字段; 四组聚合前 3 +「等 K 个」合计口径; 跨组混合(整组 A 组键入选+部分组 C 散员, D2 触发面)披露只列 C; 非部分组负例(整组入选/成员全选未晋升/单成员组/虚拟行/hash 不属任何组)无条。降级面(R6/D4): 迁移关(relocate_enabled===false, S3 确认框的面, 含 S3 取消重开路径)无条; flags/relocate_enabled 解析不出无条不抛; decoratedGroups 缺失无条不抛。接线面: 开框既有状态机零破坏(moveOpen/moveCount/movePathInput 照常)。静态守阵(照 delete_flow.js WARN 原注/_scan_mixin_wiring 范式): move-dialog.html 剥注释后零 _ 前缀标识符; 文案钉住「整组迁移」+「将按整组迁移扩展至全组」+「个成员」; drawer.js 接线形态(先复位 null + relocate_enabled===true 门 + 带接收者单点调用); state.js 显式建字段; 四皮肤 dialogs.css 各有 .move-note.move-note-warn warn 档。电池合并 selection.js + drawer.js 两 mixin 方法, 无 node 静默跳过
 - test_r4_load_col_state_seeding: R5#18 —— loadColState 默认隐藏播种三态: 空存储播种 / 仅空 hidden 不播(「刻意全开」合法偏好) / 有任一偏好键不播; 附坏 JSON 走完整流程、locked 列忽略、w 白名单洗净(洗净后三键全缺照播)
@@ -788,6 +791,67 @@ console.log(JSON.stringify({
 }));
 """
 
+# S4b delete_flow singles 消费位(F3): 物化行 / {hash} 占位按 hash 命中, 活体守卫跳过空槽 ------
+# delTorrent 的 singles 查找此前无对应用例: 契约守阵不加载 delete_flow.js, 删除链 node 电池
+# 不喂 hash 形/占位 singles —— 回退成字符串消费(x === target)或删 x && 活体守卫均不转红。
+_NODE_DELETE_SINGLES_CONSUME_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+global.L10N_GROUP = "辅种";
+eval(fs.readFileSync(process.argv[1], "utf8") + "\n;globalThis.__DEL__ = window.AQB_DELETE;");
+const M = globalThis.__DEL__.methods;
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+
+const mk = (singles, torrents) => {
+  const c = Object.assign({}, M, {
+    menu: { visible: true, hash: "" },
+    filteredGroups: [],           // 隔离组命中面: 本电池只钉 singles 消费位
+    singles: singles,             // S4b 载荷: 已物化行 / {hash} 占位 / 空槽
+    torrents: torrents || [],     // 平铺兜底数组: 名与 singles 故意不同, 错位即红
+    calls: [],
+  });
+  c._deleteFlow = async (targets) => { c.calls.push(targets); return "ok"; };
+  return c;
+};
+
+(async () => {
+  // 例 1: singles 是 S4b 物化行数组 —— 空槽 + 非目标 {hash} 占位先行, 按 hash 命中目标明细。
+  // 空槽若去掉 x && 活体守卫即 TypeError; 字符串消费(x === target)则落到 torrents 兜底名。
+  const c1 = mk([
+    null,
+    { hash: "ph" },
+    { hash: "hA", name: "singles明细A", size: 123 },
+  ], [{ hash: "hA", name: "平铺兜底名" }]);
+  const r1 = await M.delTorrent.call(c1, "hA");
+  ok("物化行: 删除链被驱动(_deleteFlow 恰一次)", r1 === "ok" && c1.calls.length === 1);
+  ok("物化行: 按 hash 命中正确明细(label 取 singles 行名, 非平铺兜底名/非 hash 前缀)",
+    !!c1.calls[0] && c1.calls[0].label === "singles明细A");
+  ok("物化行: 单目标形状 keys 空 + hashes 仅目标 hash",
+    !!c1.calls[0] && c1.calls[0].keys.length === 0 && JSON.stringify(c1.calls[0].hashes) === '["hA"]');
+
+  // 例 2: singles 是 {hash} 占位(物化索引缺项产物) —— 占位按 hash 命中, 无 name 时回落 hash 前缀,
+  // 不误取同 hash 的平铺行; 空槽同样由活体守卫跳过。字符串消费则落到平铺行名即红。
+  const c2 = mk([null, { hash: "hB" }], [{ hash: "hB", name: "平铺名不应被取" }]);
+  const r2 = await M.delTorrent.call(c2, "hB");
+  ok("{hash} 占位: 删除链被驱动(_deleteFlow 恰一次)", r2 === "ok" && c2.calls.length === 1);
+  ok("{hash} 占位: 命中占位后 label 回落 hash 前缀(不误取平铺行名)",
+    !!c2.calls[0] && c2.calls[0].label === "hB");
+  ok("{hash} 占位: 目标 hash 单目标形状",
+    !!c2.calls[0] && JSON.stringify(c2.calls[0].hashes) === '["hB"]');
+
+  // 负例: 目标不在 singles(仅非目标占位)且平铺无同名 -> 活体查找落空, 删除链不驱动。
+  const c3 = mk([null, { hash: "ph" }], []);
+  const r3 = await M.delTorrent.call(c3, "missing");
+  ok("未命中: _deleteFlow 不被驱动(活体守卫/不可达目标不误发)", r3 === undefined && c3.calls.length === 0);
+
+  console.log(JSON.stringify({
+    ok: checks.filter((c) => c[1]).length, total: checks.length,
+    failed: checks.filter((c) => !c[1]).map((c) => c[0]),
+  }));
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
 # S3 迁移关部分组确认框(计划 26-11-11-0820, 拍板 D3)落点级真跑 ------------------------
 _NODE_MOVE_PARTIAL_GATE_PROBE = r"""
 const fs = require("fs");
@@ -1545,6 +1609,21 @@ def test_r4_delete_details_partial_group_row():
         os.path.join(STATIC_ROOT, "shared", "delete_flow.js"),
     )
     _assert_battery(report, "删除链部分组行电池")
+
+
+def test_r4_delete_singles_materialized_rows_and_placeholder_by_hash():
+    """F3: delete_flow.js delTorrent 的 S4b singles 消费位 node 电池真跑。
+
+    singles 为物化行 / {hash} 占位两例: 按 hash 命中正确明细, 空槽与非目标占位由活体守卫
+    跳过; 平铺 torrents 数组名故意不同, 错落到兜底即红。回退成字符串消费(x === target)
+    或删掉 x && 活体守卫时本电池转红(此前删除链 node 电池不喂 hash 形 singles, 两者均假绿)。
+    无 node 静默跳过(与既有电池同口径)。
+    """
+    report = _run_probe(
+        _NODE_DELETE_SINGLES_CONSUME_PROBE,
+        os.path.join(STATIC_ROOT, "shared", "delete_flow.js"),
+    )
+    _assert_battery(report, "删除链 singles 按 hash 消费电池")
 
 
 def test_r4_move_dialog_partial_group_gate():

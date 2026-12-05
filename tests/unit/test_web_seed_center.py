@@ -4,7 +4,7 @@
 - test_seed_flat_view_fields_and_gating: 种子平铺视图(SEED_ITEM)字段契约齐全 + ensure_group_state 同门控回传
 - test_seed_view_no_member_view_restatement: 守阵(issue webui-seed-view-restate-dup) _seed_view 不重述 _member_view 字段 —— ast 静态零交集 + 同名字段值等值(防口径被重述静默盖住)
 - test_api_status_and_state_share_status_payload: 守阵(issue webui-status-payload-dup) /api/status 与 /api/state 的 status 前 6 字段同源(_status_payload 单点), /api/state 只多 server/totals
-- test_flat_view_refreshed_by_main_loop_tick: 种子页速度随主循环刷新(回归: 平铺视图曾被"饿死"停在旧快照)
+- test_flat_view_refreshed_by_main_loop_tick: 种子页速度随主循环刷新(回归: 平铺视图曾被"饿死"停在旧快照); S4b 后 singles 边界回 hash 引用, 明细从同拍 torrents 校验
 - test_rebuild_views_single_entry_point: rebuild_views 唯一重建入口(四视图 + 版本号 + 脏标记一次完成)
 - test_api_state_status_carries_server_state: status.server(state)恒回传不受 rid 门控(状态栏与行数据同源同轮)
 - test_api_torrent_detail_endpoint: /api/torrents/{hash} 全字段详情(to_dict+site+HR); 未知 hash 404; magnet_uri 只外发 tr= 掩码值(issue 26-11-08-0043)
@@ -12,7 +12,7 @@
 - test_api_torrent_trackers_masked_response: 守阵 1 API 外发(plan 26-10-07-0055 S4) —— trackers 响应 url 一律 mask(凭据原文不外发, 缺席断言不写死参数名), mask 保留 scheme://host+path+参数名, 虚拟条目透传, 两次请求逐字节一致; 红验: 路由改回透传
 - test_tracker_snapshot_masked_at_ingestion: 入库泄敏单点(issue 26-11-07-0536 批B) —— tracker 槽位只落 mask 值(原文 passkey 不进快照; 空值不掩/虚拟条目透传/同 host 不同凭据 mask 互异/重复灌同原文不产生假变化); 红验: apply_delta 临时去掉 mask_tracker_url
 - test_api_torrent_detail_tracker_masked: 守阵 6 详情响应外发(issue 26-11-07-0536 批B) —— /api/torrents/{hash} 的 torrent.tracker 为 mask 值(host/path/参数名保留), 凭据原文不在响应体; 红验: 同入库点去掩码
-- test_tracker_masked_in_state_and_groups_rows: 守阵 7 行视图外发(issue 26-11-07-0536 批B) —— /api/state 的 singles/torrents 行 tracker 一律 mask 值, /api/groups 组行 members 形状钉(hash 引用数组), 凭据原文不在载荷; 红验: 同入库点去掩码
+- test_tracker_masked_in_state_and_groups_rows: 守阵 7 行视图外发(issue 26-11-07-0536 批B) —— S4b 后 /api/state 的 singles 只回 hash 引用, 明细行 tracker 由 torrents 校验为 mask 值, /api/groups 组行 members 形状钉(hash 引用数组), 凭据原文不在载荷; 红验: 同入库点去掩码
 - test_api_readonly_endpoints_short_cache: P1-4 只读端点短缓存(窗口内合并 / 写命令后失效 / 断连仍 503)
 - test_api_torrent_peers_endpoint: /api/torrents/{hash}/peers 走 sync_torrent_peers(torrent_hash=..)整包透传(404/503)
 - test_api_stats_endpoint: /api/stats 透出 store.server_state(未同步时 null)
@@ -270,7 +270,8 @@ def test_flat_view_refreshed_by_main_loop_tick():
         got = {t["hash"]: t["dlspeed"] for t in second["torrents"]}
         assert got == {"H1": 999, "H2": 888}, f"种子页速度应随主循环刷新(修前恒为旧快照): {got}"
         # 未归组单种子视图(第二个受害者)同样要跟上
-        assert {t["hash"]: t["dlspeed"] for t in second["singles"]} == got
+        # S4b: singles 边界只回 hash 引用, 明细从同拍 torrents 校验
+        assert set(second["singles"]) == set(got)
 
 
 def test_rebuild_views_single_entry_point():
@@ -584,13 +585,11 @@ def test_tracker_masked_in_state_and_groups_rows(tmp_path):
 
     state = mgr.web.ensure_state(rid=None)  # /api/state 载荷(同源 ensure_state)
     masked = mask_tracker_url(raw)
-    # P-02 二期(hash 引用式): 组行 members 只回 hash, _member_view 明细行只剩 singles 面
-    rows = state["singles"]  # 未归组成员行(_member_view)
-    assert [r["hash"] for r in rows] == ["H3"], "singles 只含未归组种子"
-    assert all(r["tracker"] == masked for r in rows), \
-        f"成员行视图的 tracker 都应为 mask 值(入库单点覆盖): {[r['tracker'] for r in rows]}"
-    rows += state["torrents"]  # 种子页平铺行(_seed_view 继承 _member_view)
-    assert len(rows) == 4, "singles(1) + 平铺行(3)都应有数据(组行 members 已改 hash 引用)"
+    # P-02/S4b(hash 引用式): 组行 members 与 singles 都只回 hash, _member_view 明细由
+    # 同拍 torrents 承载; 未归组 H3 的 tracker 掩码在平铺行上守阵。
+    assert state["singles"] == ["H3"], "S4b: singles 边界只回未归组 hash 引用"
+    rows = state["torrents"]  # 种子页平铺行(_seed_view 继承 _member_view)
+    assert len(rows) == 3, "平铺行(3)都应有数据(组行 members 与 singles 已改 hash 引用)"
     assert all(r["tracker"] == masked for r in rows), \
         f"全部行视图的 tracker 都应为 mask 值(入库单点覆盖): {[r['tracker'] for r in rows]}"
     assert all(r["tracker"].startswith("https://pt.example.com/announce?passkey=") for r in rows), \

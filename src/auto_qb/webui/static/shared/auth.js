@@ -176,9 +176,12 @@ window.AQB_AUTH = {
         // 同缝(polling.js applyStateRows full 分支) —— hash 形组行 members 就地解析成成员行
         // 拷贝(索引源 = 载荷 torrents ∪ singles), 否则主界面首帧的组行消费位拿到的是字符串。
         // 先物化后赋值: 行此刻还是裸对象, 改动不旁路响应式; 旧服务端对象形由形状判定跳过。
-        this._materializeGroupRows(state.groups || [], this._memberIndexBuild(state.torrents, state.singles));
+        const bootIdx = this._memberIndexBuild(state.torrents, state.singles);
+        this._materializeGroupRows(state.groups || [], bootIdx);
         this.groups = state.groups || [];
-        this.singles = state.singles || [];
+        // S4b/D10: 登录快照的 singles 是 hash 引用数组; 从同拍 torrents 物化成独立拷贝,
+        // 否则下游 singles 消费位会拿到字符串。物化只产本地副本, 不改 state 载荷。
+        this.singles = this._materializeSingles(state.singles, bootIdx);
         this.torrents = state.torrents || [];
         this.shows = state.shows || { list: [], unrecognized: [] };
         if (typeof state.rid === "number") this.lastRid = state.rid;

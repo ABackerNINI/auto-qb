@@ -25,9 +25,9 @@ steps:
   evidence: '字段级协议核心落地: _merge_rows 逐字段做差回报字段名集, 时间线记字段名、值回放现取(R1), 归约按代顺序回放取净效应(D20), full 标志恒在且降级理由(D2/D17/D19: 11 个理由只触全量重建不产生 full 代); 协商参数 delta=1 与历史全量形状守阵删除; 追剧页未识别列表整份随增量带上(D22)。定向 76 passed; G1 试算 3.47KB/1.44KB、5.63KB/2.37KB 达标。规模 +686/-505 属原子协议切换不拆。残留: polling.js 未消费 delta.unrecognized 待 S6/S7。'
   updated: 2026-12-05 10:56
 - id: s4b-singles-ref
-  state: open
-  evidence: ''
-  updated: 2026-12-05 00:50
+  state: done
+  evidence: 'singles hash 引用落地(D10/D23 前后端同提交): 服务端全量/增量 singles 边界降为 hash 数组、removed 口径核实、内部完整行视图与索引差分不动; 前端七消费位逐点改写(auth物化/add_torrent搜索兜底/commands_optimistic真值/decorate总数索引/delete_flow/dialogs/polling), 从 torrents 经 memberByHash 物化独立拷贝且未归组种子补丁到达同步重物化; 镜子纳入 singles 派生拷贝。定向 122 passed/1 skip/1 xfail、-k webui 486 passed、e2e @fast 6 passed; 分组关闭全量拍 1574783->800801B(gzip 342406->179873B)。全量 e2e 4 failed 经独立核实为 S4a 协议切换后存量用例(断言 delta.groups 带完整 members, 已退役形状), 与 B5 无关, 物化链证据链闭环; 存量断言缺口留 B9 收口处置。'
+  updated: 2026-12-05 12:24
 - id: s4c-noop-publish
   state: open
   evidence: ''
@@ -115,5 +115,15 @@ events:
   step: ''
   from: ''
   to: 'S4a 批评审收口: 分面三面两轮收敛。r1 正确性/安全零发现, 测试缺口 7 条(4 major: 11降级源假注入、镜子不测JS字段消费、unrecognized接缝假绿、G1无守阵; 3 minor: 删除清单/头部同步/fuzz标记)全 fix; r2 三面零新增、上轮全闭合。最终 修 7 / 入池 0 / 检 7/7 / 轮 2。四类 major 变异验证(改名登记点/JS丢字段补丁/JS消费unrecognized/整行重发)均转红后还原。G1 夹具实测 3.46/1.44KB、5.79/2.41KB 达标。残留: unrecognized 前端消费推迟 S6/S7, xfail 留痕待翻转。'
+- time: 2026-12-05 12:24
+  command: kb.step
+  step: s4b-singles-ref
+  from: open
+  to: done
+- time: 2026-12-05 12:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4b 批评审收口: 分面三面(正确性/安全/测试缺口)两轮收敛。r1 正确性 1 minor(镜子 singles 重物化条件与 JS 分叉)、安全零发现、测试缺口 3 条(1 major auth 登录物化无守阵 + delete_flow 消费位无守阵 + 体积阈值过松)全 fix; r2 两面零新增、上轮全闭合。最终 修 4 / 入池 0 / 检 4/4 / 轮 2, 基哈希末轮 pack。四组变异验证(镜子条件回退/删 auth.js:184/删除链字符串消费/删 x&&)均转红后还原, src/ 零残留。分组关闭全量拍 gzip 342406->179873B(0.525), 守阵阈值收紧 0.95->0.6 锚定 S0 实测。全量 e2e 4 failed 属 S4a 存量断言(delta.groups 整行 members 已退役), 与本批无关, 留 B9 收口处置。'
 hold: ''
-checksum: 85ffadb3977a2a463fe4125262f44d5c92f02c24515fc5b199a1fe63e7a60246
+checksum: 2d17bb554ca91ee02e1d5ba0af6a008f71c9effac43d71a7bc60772e391fc346

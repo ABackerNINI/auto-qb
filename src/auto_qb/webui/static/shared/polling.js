@@ -375,7 +375,9 @@ window.AQB_POLL = {
     /* 成员索引: hash -> 行对象, 源 = singles ∪ torrents(与 decorate.js memberByHash 同源;
      * groups 段不作为源 —— 组行 members 此刻还是 hash 串)。pt/ps = 本轮载荷的平铺/未归组
      * 数组(全量轮传载荷, 内容最新; 增量轮传 null 只吃合并后的本地数组), 载荷优先:
-     * 同 hash 冲突时以载荷为准, 本地数组仅查缺兜底。 */
+     * 同 hash 冲突时以载荷为准, 本地数组仅查缺兜底。
+     * S4b/D10: ps 在全量轮是 hash 引用数组, put 自动跳过字符串, 明细一定由 pt(torrents)
+     * 提供; this.singles 此刻已是物化后的独立拷贝, 仍可查缺兜底。 */
     _memberIndexBuild(pt, ps) {
       const idx = new Map();
       const put = (row) => { if (row && row.hash && !idx.has(row.hash)) idx.set(row.hash, row); };
@@ -384,6 +386,25 @@ window.AQB_POLL = {
       for (const row of this.torrents || []) put(row);
       for (const row of this.singles || []) put(row);
       return idx;
+    },
+    /* S4b: 载荷里的 singles 是 hash 引用（字符串或带 hash 的行对象都归一）, 明细从
+     * 同拍 torrents 索引反查并产出**独立浅拷贝** —— 与组行 members 的物化同口径:
+     * 乐观链 _forEachRow 沿 torrents/singles/groups 逐行命中, prev 采集要求同 hash
+     * 多命中各为独立对象, 不能直接别名平铺行。索引缺项留 {hash} 占位, 不产 undefined。 */
+    _hashOfRef(row) {
+      return typeof row === "string" ? row : (row && row.hash);
+    },
+    _materializeSingles(hashes, idx) {
+      const out = [];
+      const seen = new Set();
+      for (const entry of hashes || []) {
+        const h = this._hashOfRef(entry);
+        if (!h || seen.has(h)) continue;
+        seen.add(h);
+        const src = idx && idx.get(h);
+        out.push(src ? { ...src } : { hash: h });
+      }
+      return out;
     },
     /* 组行物化: 就地替换 hash 形 members 为成员行**浅拷贝**数组(行内对象独立于平铺行,
      * 乐观链 prev 采集不变式见上)。形状判定: 首元素非字符串(旧服务端对象形/已物化形/
@@ -510,14 +531,61 @@ window.AQB_POLL = {
           return out;
         };
         if (d.torrents || r.torrents) this.torrents = applyRows(this.torrents, "hash", d.torrents || [], r.torrents || []);
-        if (d.singles || r.singles) this.singles = applyRows(this.singles, "hash", d.singles || [], r.singles || []);
+        /* S4b/D10: singles 桶现在是 hash 引用数组, 不能再当行对象喂 applyRows。
+         * 新落入未归组(d.singles)与移出(removed.singles)先记账; 明细行只在 torrents 桶里。
+         * 未脏行对象引用原样保留, 只有新增/移除/命中补丁的 singles 行才重取新实例。 */
+        const singlesAdd = new Set();
+        const singlesRm = new Set();
+        for (const h of d.singles || []) {
+          const hash = this._hashOfRef(h);
+          if (hash) singlesAdd.add(hash);
+        }
+        for (const h of r.singles || []) {
+          const hash = this._hashOfRef(h);
+          if (hash) singlesRm.add(hash);
+        }
+        for (const h of singlesRm) singlesAdd.delete(h);
         // 成员补丁 hash 集合(S3/不变量 12): 成员行 upsert 与 removed 都算 —— 组行即便没进代,
         // 只要 members 含这些 hash 就要按本代最新成员行重新物化(按 hash 反查所属组)。
+        // S4b 追加: singles 的 hash 变更也算成员补丁, 未归组行随同拍 torrents 补丁重物化。
         const memberHashes = new Set();
         for (const row of d.torrents || []) if (row && row.hash) memberHashes.add(row.hash);
         for (const h of r.torrents || []) memberHashes.add(h);
-        for (const row of d.singles || []) if (row && row.hash) memberHashes.add(row.hash);
-        for (const h of r.singles || []) memberHashes.add(h);
+        for (const h of singlesAdd) memberHashes.add(h);
+        for (const h of singlesRm) memberHashes.add(h);
+        const singlesOld = this.singles || [];
+        const singlesOldHashes = new Set();
+        for (const row of singlesOld) {
+          const h = this._hashOfRef(row);
+          if (h) singlesOldHashes.add(h);
+        }
+        const singlesRemat = new Set(singlesAdd);
+        for (const h of memberHashes) if (singlesOldHashes.has(h)) singlesRemat.add(h);
+        if (singlesAdd.size || singlesRm.size || singlesRemat.size) {
+          // torrents 桶已先行合并 => 反查索引含本代最新成员行; 重物化落在新数组的新实例上,
+          // 旧 singles 行对象(未触及者)保持引用不变。
+          const singlesIdx = this._memberIndexBuild(null, null);
+          const next = [];
+          const seen = new Set();
+          for (const row of singlesOld) {
+            const h = this._hashOfRef(row);
+            if (!h || singlesRm.has(h) || seen.has(h)) continue;
+            seen.add(h);
+            if (singlesRemat.has(h)) {
+              const src = singlesIdx.get(h);
+              next.push(src ? { ...src } : { hash: h });
+            } else {
+              next.push(row);
+            }
+          }
+          for (const h of singlesAdd) {
+            if (seen.has(h)) continue;
+            seen.add(h);
+            const src = singlesIdx.get(h);
+            next.push(src ? { ...src } : { hash: h });
+          }
+          this.singles = next;
+        }
         if (d.groups || r.groups || memberHashes.size) {
           // torrents/singles 桶已先行合并 => 索引含本代最新成员行(成员脏必同代组脏的旧假设
           // 在稀疏补丁下不再成立, 故 memberHashes 独立驱动)。组行自身 upsert 也必重物化:
@@ -576,6 +644,8 @@ window.AQB_POLL = {
         // 叠加重物化落在**新实例**上, d.* 里的载荷行原样保留(未带来的键不冒充真值);
         // 组行 members 仍是服务端 hash 串, 派生拷贝不进快照。下游不得再当全量读。
         if (d.torrents) payload.torrents = d.torrents;
+        // S4b: d.singles 是 hash 引用数组, 真值快照改为按 hash 回查同一载荷的 d.torrents;
+        // 这里保持原样挂回, 不把物化后的本地拷贝伪装成服务端真值。
         if (d.singles) payload.singles = d.singles;
         if (d.groups) payload.groups = d.groups;
         return payload;
@@ -583,21 +653,25 @@ window.AQB_POLL = {
       // full 分支(含未协商的旧服务端响应: 无 full 键 => 走这里, 行为与 S3 之前逐字节等价)
       // = 清空重放(R6)。P1-1: 服务端只回当前视图的数组 —— **键不存在时必须保留原引用**,
       // 绝不能 `|| []` 清空(否则每次轮询都把另外两个视图抹成空, 切回去要等一轮全量)。
+      // S2a/S4b ingestion 共用索引: 索引直接吃载荷平铺数组(内容最新, 同 hash 覆盖本地
+      // 旧值), 本地数组仅查缺兜底。S4b 后 payload.singles 是 hash 引用数组, put 跳过字符串,
+      // 明细一定来自同拍 torrents, 物化产物独立拷贝不写回载荷。
+      let rematIdx = null;
+      if ((Array.isArray(payload.groups) && payload.groups.length) || payload.singles !== undefined) {
+        rematIdx = this._memberIndexBuild(payload.torrents, payload.singles);
+      }
       if (payload.groups !== undefined) {
-        // S2a ingestion 物化(全量轮): 索引直接吃载荷平铺数组(内容最新, 同 hash 覆盖本地
-        // 旧值), 本地数组仅查缺兜底。行仍裸对象, 先物化后赋值。旧服务端对象形 members 由
-        // _materializeGroupRows 形状判定跳过(full 分支「与 S3 之前逐字节等价」不破)。
-        let rematIdx = null;
-        if (Array.isArray(payload.groups) && payload.groups.length) {
-          rematIdx = this._memberIndexBuild(payload.torrents, payload.singles);
-          this._materializeGroupRows(payload.groups, rematIdx);
-        }
+        // 旧服务端对象形 members 由 _materializeGroupRows 形状判定跳过。
+        if (Array.isArray(payload.groups) && payload.groups.length) this._materializeGroupRows(payload.groups, rematIdx);
         this.groups = payload.groups;
         // 待补清账在赋值之后(理由同 delta 分支: 登记行须先进 this.groups 才过 includes);
         // groups 键不存在的轮次(其它视图)零成本跳过。
         if (rematIdx) this._rematDrain(rematIdx);
       }
-      if (payload.singles !== undefined) this.singles = payload.singles;  // 未归组种子(搜索兜底/总数回退)
+      if (payload.singles !== undefined) {
+        // S4b/D10: 未归组种子(搜索兜底/总数回退)消费的是物化后的独立拷贝, 不是 hash 串。
+        this.singles = this._materializeSingles(payload.singles, rematIdx);
+      }
       if (payload.torrents !== undefined) this.torrents = payload.torrents;  // 种子页平铺数组(SEED_ITEM)
       if (payload.shows !== undefined) this.shows = payload.shows;  // 追剧视图(R10)
       return payload;
@@ -770,7 +844,8 @@ window.AQB_POLL = {
           if (this.selectedCount) {
             const keys = new Set(this.groups.map((g) => g.key));
             const hashes = new Set(this.groups.flatMap((g) => g.members.map((m) => m.hash)));
-            for (const r of this.singles) hashes.add(r.hash);
+            // S4b: singles 已是 hash 引用物化后的行对象; 仍按 hash 归一收, 兼容缺项占位。
+            for (const r of this.singles) { const h = this._hashOfRef(r); if (h) hashes.add(h); }
             for (const r of this.torrents) hashes.add(r.hash);  // 平铺数组 = 全量种子(超集, 覆盖种子页多选)
             this.selGroups = this.selGroups.filter((k) => keys.has(k) || k.startsWith("u-"));
             this.selMembers = this.selMembers.filter((h) => hashes.has(h));

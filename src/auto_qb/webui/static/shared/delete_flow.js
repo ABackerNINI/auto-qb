@@ -360,7 +360,8 @@ window.AQB_DELETE = {
           break;
         }
       }
-      if (!m) m = this.singles.find((x) => x.hash === target) || null;  // 单种子视图里的未归组种子
+      // S4b: singles 是 hash 引用物化后的独立行拷贝; 仍按 hash 找明细, 活体守卫跳过占位。
+      if (!m) m = this.singles.find((x) => x && x.hash === target) || null;  // 单种子视图里的未归组种子
       if (!m) m = this.torrents.find((x) => x.hash === target) || null;  // 种子页平铺数组(全量兑底)
       if (!m) return;
       // FX-16: 删除链统一 —— 走 _deleteFlow(目标明细 + 汇报前置 + 等聚合回执 + 收尾清选择)

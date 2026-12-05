@@ -144,6 +144,8 @@ window.AQB_ADD = {
      * 两分支各自完整: 种子页平铺 / 其余(groups∪singles, 追剧页 VIEW_ARRAYS 亦含 groups)。 */
     _addRecencyRows() {
       if (this.viewMode === "torrents" && this.torrents.length) return this.torrents;
+      // S4b: singles 载荷是 hash 引用, applyStateRows/auth bootstrap 已物化成独立行拷贝,
+      // 这里照常展开行对象做最近使用排序(不再直接吃服务端 hash 串)。
       const rows = [...(this.singles || [])];
       for (const g of this.decoratedGroups || []) {
         for (const m of g.members || []) rows.push(m);

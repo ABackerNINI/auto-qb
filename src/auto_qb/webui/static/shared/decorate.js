@@ -528,6 +528,7 @@ window.AQB_DECORATE = {
     totalTorrents() {
       // 种子页数据源到位后直接取平铺数组长度(权威口径); 旧响应缺 torrents 时回退 分组+未归组 合计
       if (this.torrents.length) return this.torrents.length;
+      // S4b: singles 是 hash 引用物化后的行数组, 总数回退只看行数(不读行字段)。
       return this.groups.reduce((n, g) => n + g.count, 0) + this.singles.length;
     },
     /* 状态栏速度合计: 只读服务端算好的标量(status.totals 随 status **恒回传**, 不参与
@@ -549,7 +550,9 @@ window.AQB_DECORATE = {
     memberByHash() {
       const map = new Map();
       for (const g of this.groups) for (const m of g.members) map.set(m.hash, m);
-      for (const r of this.singles) if (!map.has(r.hash)) map.set(r.hash, r);
+      // S4b: singles 由 hash 引用反查 torrents 后独立物化, 这里仍按行对象收; 占位缺项
+      // ({hash} 无明细)不覆盖已有成员, 也不把无 hash 的坏行带进索引。
+      for (const r of this.singles) if (r && r.hash && !map.has(r.hash)) map.set(r.hash, r);
       for (const r of this.torrents) if (!map.has(r.hash)) map.set(r.hash, r);  // SEED_ITEM 全量(扩展展示字段在这份; magnet_uri 刻意不在 —— 复制 magnet 入口已退役, issue 26-11-09-0639)
       return map;
     },

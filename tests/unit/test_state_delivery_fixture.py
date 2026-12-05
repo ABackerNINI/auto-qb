@@ -23,6 +23,10 @@ r"""B0 / S0-fixture 守阵: 确定性生产形状夹具、载荷量具、改造�
 - test_diff_cost_prestudy: 全量重建后逐行做差 3000/5000 档 median-of-5 实测, 不硬编码阈值
 - test_g1_field_level_delta_payload_bytes: 用同一 S0 夹具构造两种视图字段级 delta, 紧凑/gzip 不超
   计划 §01 G1 阈值并打印实测值(perf 标记, 可单独剔除)
+- test_s4b_full_payload_singles_hash_shrinks_ungrouped: S4b 体积守阵 —— 分组关闭的库形
+  (groups 空 / singles 覆盖全体种子)下, 全量拍 singles 从整行数组改 hash 引用数组后
+  紧凑与 gzip 字节都明显下降; 阈值紧凑/gzip 同为 0.6, 锚定 S0 实测 gzip 342406->179873B
+  (比值约 0.525)并留余量, 用 S0 夹具现算并打印前后数字, 不硬编码臆测阈值
 """
 from __future__ import annotations
 
@@ -234,3 +238,28 @@ def test_g1_field_level_delta_payload_bytes(capsys):
             f"gzip={size['gzip_bytes']}B ({size['gzip_bytes'] / KB:.2f}KB) "
             f"ceiling={compact_max}B/{gzip_max}B"
         )
+
+
+def test_s4b_full_payload_singles_hash_shrinks_ungrouped(capsys):
+    """S4b 验收: 分组关闭时全量拍的 singles 双份行降成 hash 引用, 体积明显下降。
+
+    夹具 311 条 93 字段行; 改造前 singles 与 torrents 各带一份完整行, 改造后
+    singles 只带 hash 引用。前后载荷形状仅差这一处, 同量具直接对比。
+    """
+    fixture = load_fixture()
+    rows = fixture["seeds"]
+    hashes = [row["hash"] for row in rows]
+    envelope = {"rid": 1, "updated": True, "full": True, "groups": []}
+    before = {**envelope, "singles": rows, "torrents": rows}
+    after = {**envelope, "singles": hashes, "torrents": rows}
+    old_size, new_size = measure_payload(before), measure_payload(after)
+    # 双阈值同为 0.6: 锚定 S0 夹具实测 gzip 342406->179873B(比值约 0.525)、compact 约 0.51
+    # —— 留余量但不再放行 5%~40% 区间的退化(F4 评审修复); 数字由夹具现算打印, 不硬编码臆测。
+    assert new_size["compact_bytes"] < old_size["compact_bytes"] * 0.6
+    assert new_size["gzip_bytes"] < old_size["gzip_bytes"] * 0.6
+    capsys.readouterr()
+    print(
+        f"[state-s4b-full] compact={old_size['compact_bytes']}B->{new_size['compact_bytes']}B "
+        f"gzip={old_size['gzip_bytes']}B->{new_size['gzip_bytes']}B "
+        f"seeds={len(hashes)}"
+    )

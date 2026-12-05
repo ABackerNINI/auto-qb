@@ -9,7 +9,7 @@
 - test_r4_search_quiet_retry_backoff: R5#236 —— view.js 静默刷新失败重试退避真跑: searchBuilding 残留 true 时失败续查逐次翻倍夹 15s(2s/4s/8s/15s/15s, 与轮询失败退避 currentPollMs 同曲线口径), 服务端宕机不再形成固定 1 req/s 无限循环; 成功一轮计数清零且续查保持 1s 节拍、resetSearch 新会话从零起算
 - test_r4_lifecycle_unmounted_listener_sweep: R5#3 —— lifecycle.js mounted/unmounted 监听对称 node 电池真跑: mounted 挂的五支监听(click 收层/Esc 退栈/防抖 resize/visibilitychange/contextmenu)提为实例字段后 unmounted 逐一撤除(热重载句柄不再堆叠), stopPolling 与 stopEvents 同收, 既有撤除面(键盘引擎/守卫/storage/时钟 interval)零回归; S1(计划 26-11-14-0041)反引号显影链新增 document keydown(第 4 条)/keyup + window blur 三支监听, 同样注册/撤除对称(keydown 计数 3->4), 并真跑显影 handler 核对六约束判定面(合法反引号加 class / 反引号 repeat 维持按住不隐 / IME·输入态·录制态不加 / 每次非反引号 keydown 自愈 / keyup·blur·visibilitychange(hidden) 兜底清 / 不吞事件 I5); S5(同计划)常驻开关同电池: 挂载读本机偏好恢复开关态(刷新保留)/ 开挂 body.kbd-persist 且偏好落盘 autoqb.ui.kbdPersist / 常驻态按住反引号不叠加 kbd-reveal(两态互斥)/ 关后回到仅显影 / unmounted 清两态 body class; 26-11-19 ESC 残留框修复新增 document focusin(第 5 支 keydown = modality 记账)两支监听, 同电池核注册/撤除对称(keydown 4->5 + focusin x1), 并真跑三 handler 记账语义(鼠标焦点 fv=false 入账/键盘焦点 true 不入账/body·空 target 不入账 / Esc 归还鼠标遗留焦点 blur+清账 / 实键 End 清账/修饰键 Shift 与 Escape 自身不清账 / 键盘焦点不被 Esc 抹掉=标准语义保留); 26-11-20 计划 26-11-20-0009 S1 列风格引擎: storage 监听 2->3(列风格第 3 支, 独立监听同款理由)同样注册/撤除对称, created 首帧同步 _colStyleSyncAttrs 与 adoptColStyle 以替身放行(引擎常量真值单点在 app.js COLSTYLE_*, 引擎真跑面归 S6 电池)
 - test_r4_webflags_boot_retry_and_ensure: issue 26-11-11-0633 —— loadWebFlags boot 韧性 node 电池真跑: boot 期(loadWebFlagsBoot)失败 1s/3s 退避各补一发共三发(穷尽止/中间态保持 fail-closed)、登出态(e.auth)不重试不排定时器、flagsLoaded 态(成功收口/"未取到"可分)、惰性补拉 ensureWebFlags(已取到返回 null 零副作用/未取到补一发)、并发单飞(同档同帧与退避窗口期并入复用同一 promise 不叠发)、档位分槽(boot 链在途时惰性补拉异档另起单发不骑退避链、惰性结算不挤占 boot 槽, 请求计数钉 3 发)
-- test_r4_truth_snapshot_materialized_members: S2a ingestion 物化缝(计划 26-11-11-0630 §03)× 乐观真值快照 node 电池真跑 —— S2a 后 _snapshotTruth 的组员源从服务端成员字典换成客户端物化拷贝, 此前该缝 tests/ 零命中。前置两断言钉 spike 裁决不变式(组员 = **独立浅拷贝**非平铺行引用, 同 hash 多命中各为独立对象; applyOptimisticPatch 经 _forEachRow 平铺行与组员拷贝同拍命中); 三个绿色向: 全量轮(命令在途)物化源 = 载荷平铺行 = 服务端真值 → 快照逐键比对不误判收敛(hold 保留)且 op.prev 保鲜为真值(兜底回滚不打到补丁值) / 全量轮真值落地 kind 对齐 → 正常收敛(撤 hold 出口) / 增量轮组未脏 → 组不进 d.groups → 快照无该 hash → 宁可慢收不误判(3s 兜底)。*已知边界(电池内注释, 不落断言)*: 误判窗口 = 组脏(**他员变化**使组进 d.groups)+ 该组另有成员 pending —— 物化源落到本地已打补丁行, 快照可能读到补丁值提前撤 hold(op.prev 同窗被污染); 影响如实两分支: 成功路径真值落地即收敛, 失败/停滞路径补丁值停留至该成员下次变化或下一次全量轮(回滚与 3s 兜底同被跳过, 长期滞留而非一轮弹回, 已确认接受该残留) —— S2a 报告「混合组未脏」表述以此修正: **组完全未脏是安全向**(即第三个绿色断言); 三入口接线覆盖落点(P5 评审修复后如实): delta 桶序 + 重组后 members 仍物化对象形 = S4 e2e 乐观用例(组员拷贝补丁不触字段 state == 平铺真值行的新鲜度档 + 暂停真值轮 delta.groups 形状钉, tests/e2e/group-hash-ref.spec.mjs), 待补清账 drain 赋值后时序 = 本文件 test_r4_remat_drain_after_assign_two_beat, auth.js bootstrap 同缝 = 本函数静态钉(_materializeGroupRows 调用先于 this.groups 赋值, 跨度比较钉顺序) —— e2e 桩恒免鉴权(ui_harness skip_local_verify), 登录快照轮 e2e 不可达, 不再声称由 e2e 覆盖; 「先物化后赋值」的响应式时序半边(物化挪到赋值后产物相同, 仅 Vue 代理旁路差异)无直接断言面, 由 polling.js 注释声明 + e2e 产物面(组行 members 物化形)间接覆盖
+- test_r4_truth_snapshot_materialized_members: S2a ingestion 物化缝(计划 26-11-11-0630 §03)× 乐观真值快照 node 电池真跑 —— S2a 后 _snapshotTruth 的组员源从服务端成员字典换成客户端物化拷贝, 此前该缝 tests/ 零命中。前置两断言钉 spike 裁决不变式(组员 = **独立浅拷贝**非平铺行引用, 同 hash 多命中各为独立对象; applyOptimisticPatch 经 _forEachRow 平铺行与组员拷贝同拍命中); 三个绿色向: 全量轮(命令在途)物化源 = 载荷平铺行 = 服务端真值 → 快照逐键比对不误判收敛(hold 保留)且 op.prev 保鲜为真值(兜底回滚不打到补丁值) / 全量轮真值落地 kind 对齐 → 正常收敛(撤 hold 出口) / 增量轮组未脏 → 组不进 d.groups → 快照无该 hash → 宁可慢收不误判(3s 兜底)。*已知边界(电池内注释, 不落断言)*: 误判窗口 = 组脏(**他员变化**使组进 d.groups)+ 该组另有成员 pending —— 物化源落到本地已打补丁行, 快照可能读到补丁值提前撤 hold(op.prev 同窗被污染); 影响如实两分支: 成功路径真值落地即收敛, 失败/停滞路径补丁值停留至该成员下次变化或下一次全量轮(回滚与 3s 兜底同被跳过, 长期滞留而非一轮弹回, 已确认接受该残留) —— S2a 报告「混合组未脏」表述以此修正: **组完全未脏是安全向**(即第三个绿色断言); 三入口接线覆盖落点(P5 评审修复后如实): delta 桶序 + 重组后 members 仍物化对象形 = S4 e2e 乐观用例(组员拷贝补丁不触字段 state == 平铺真值行的新鲜度档 + 暂停真值轮 delta.groups 形状钉, tests/e2e/group-hash-ref.spec.mjs), 待补清账 drain 赋值后时序 = 本文件 test_r4_remat_drain_after_assign_two_beat, auth.js bootstrap 同缝 = 本函数静态钉(_materializeGroupRows 调用先于 this.groups 赋值, 跨度比较钉顺序; F2: bootIdx 先建 + this.singles = this._materializeSingles(state.singles) 物化产物直赋值, 删 auth.js:184 即红) —— e2e 桩恒免鉴权(ui_harness skip_local_verify), 登录快照轮 e2e 不可达, 不再声称由 e2e 覆盖; 「先物化后赋值」的响应式时序半边(物化挪到赋值后产物相同, 仅 Vue 代理旁路差异)无直接断言面, 由 polling.js 注释声明 + e2e 产物面(组行 members 物化形)间接覆盖
 - test_r4_remat_drain_after_assign_two_beat: S2a delta 分支待补清账时序(P3 major 修复点「_rematDrain 必须在 this.groups 赋值之后」)node 电池真跑 —— 两拍缺项 delta 直调 applyStateRows(delta-sync.spec 行级语义直测同款载荷形状): 第一拍组行带未知 hash 成员(缺项保留 hash 串 + 登记 _rematQueue), 第二拍 torrents 桶补齐 + 组桶非空(物化索引入口的触发前提; 补物化组不在组桶, 只能走待补队列)→ 断言第一拍登记组行 members 补物化齐; **drain 挪回赋值前即红**(登记行当轮未进 this.groups, cur.includes 恒 false 被当轮丢弃, 第二拍队列空转 members 停 hash 串) —— 把 P3 修复语义钉进 node 层
 - test_r4_version_reload_self_heal: S3 version-reload 自愈(计划 26-11-11-0630 §03 version-reload 行 / §04 S3 行)node 电池真跑 —— 轮询数据处理入口(refresh, 定时轮询与 SSE ver 驱动同汇)每轮比对 status payload 既有 version 字段(_status_payload 恒回传): (1)一致轮零成本直通不 reload 不碰存储 (2)变更沿发起 location.reload(), 本轮载荷不应用但照常续排下一拍(跨版本载荷不喂旧 JS; 防抖封顶续排无循环, 导航取消时链保活)(3)sessionStorage 30s 防抖窗口内第二次变更不重复 reload(窗口内照常处理+续排 = 有界节流非冻结, 基线不动; 窗口外放行一次 = 1 次/窗口有界节流)(4)version 缺失/非字符串轮保守默认不触发不动基线(黄金法则 2; 缺后再见 version 首见记基线不当变更沿)(5)配置编辑器脏态守卫(cfgGuardActive 替身置位)活跃轮跳过自愈(不 reload/不记防抖时间戳/基线不动, 轮询照常), 守卫释放后下一轮变更沿自然再触发 —— 后台轮询不替脏态用户弹原生框; 另钉循环破除主证据: reload 后新页 incarnation 重记新基线, 稳定版本下恰好一次 reload 零循环(防重签发循环第 1 层); 可控时钟替身 global.Date 免真睡 30s; 静态钉 _versionSelfHeal 函数体内含 cfgGuardActive 调用(照 test_webui_static_dom_page_layout.py 守阵先例 —— 电池守卫沿替身驱动只测「活跃时怎么走」, 真机问没问守卫由静态钉补位); 电池替身 mk() 自备 _versionSeen: null(真机初值来自 state.js data() —— Vue3 生产构建跳过 methods 非函数条目, 声明已挪出 polling.js, 搜索续查电池 _searchRetryFails 同款先例), 基线判据随之收紧单臂 === null(undefined 臂会吸收声明错位回归, 已删)
 - test_r4_version_reload_no_storage_fallback: S3 同上存储不可用分支(私隐模式访问即抛, columns_persist.js 先例), 独立探针隔离内存层模块级状态(共进程与主探针串账; cfgGuardActive 以替身置不活跃, 只为过守卫沿): sessionStorage 缺席时变更沿仍放行 reload(fail-open, 自愈不让位) + 内存层 _versionReloadMemAt 同页限流仍拦重复触发(防抖不随存储缺席而全失) + 窗口外放行(内存层窗口同口径); 跨 reload 记忆丢失的残留(唯「存储被禁 + 每请求翻转版本」组合才可能循环)已在 polling.js 注释声明, 电池不钉不可达面; 替身 mk() 同款自备 _versionSeen: null(真机初值来自 state.js data())
@@ -1151,10 +1151,10 @@ const slotsEmpty = (c) => !c._flagsLoadSlots || Object.keys(c._flagsLoadSlots).l
 # members 仍物化对象形 = S4 e2e 乐观用例(组员拷贝补丁不触字段 state == 平铺真值行的新鲜度档 +
 # 暂停真值轮 delta.groups 形状钉, tests/e2e/group-hash-ref.spec.mjs); 待补清账 drain 赋值后时序 =
 # 本文件 test_r4_remat_drain_after_assign_two_beat(两拍缺项 delta, drain 挪回赋值前即红);
-# auth.js bootstrap 同缝 = 本文件静态钉(物化调用先于 this.groups 赋值) —— e2e 桩恒免鉴权
-# (ui_harness skip_local_verify), 登录快照轮 e2e 不可达, 不再声称由 e2e 覆盖(旧表述只对
-# delta 桶序一入口成立); 「先物化后赋值」的响应式时序半边无直接断言面(物化挪到赋值后产物
-# 相同, 仅 Vue 代理旁路差异), 由 polling.js 注释声明 + e2e 产物面间接覆盖。
+# auth.js bootstrap 同缝 = 本文件静态钉(物化调用先于 this.groups 赋值 + F2: singles 物化产物
+# 直接赋值) —— e2e 桩恒免鉴权(ui_harness skip_local_verify), 登录快照轮 e2e 不可达, 不再声称
+# 由 e2e 覆盖(旧表述只对 delta 桶序一入口成立); 「先物化后赋值」的响应式时序半边无直接断言面
+# (物化挪到赋值后产物相同, 仅 Vue 代理旁路差异), 由 polling.js 注释声明 + e2e 产物面间接覆盖。
 _NODE_TRUTHSNAPSHOT_PROBE = r"""
 const fs = require("fs");
 global.window = {};
@@ -1494,7 +1494,8 @@ def test_r4_webflags_boot_retry_and_ensure():
 
 def test_r4_truth_snapshot_materialized_members():
     """S2a 物化缝 × 乐观真值快照: 快照读服务端真值不读本地补丁值(全量在途/真值落地/增量安全向三绿色向);
-    另钉 auth.js bootstrap 静态缝(三入口之一, e2e 免鉴权轨不可达)。"""
+    另钉 auth.js bootstrap 静态缝(三入口之一, e2e 免鉴权轨不可达): groups 先物化后赋值 + F2 登录
+    快照 singles 由 _materializeSingles 产物直接赋值(bootIdx 先建, 赋值点唯一), 删 auth.js:184 即红。"""
     # 静态钉(照 test_r4_version_reload_self_heal 的 cfgGuardActive 守阵先例): e2e 桩恒免鉴权
     # (ui_harness skip_local_verify), auth.js bootstrap 的登录快照轮在 e2e 永远不发生 —— 三入口
     # 之一只能在这里钉。钉**顺序**: bootstrap 体内 _materializeGroupRows 调用必须先于 this.groups
@@ -1502,12 +1503,26 @@ def test_r4_truth_snapshot_materialized_members():
     # 改名/挪序/删调用都红。
     boot = re.search(r"async bootstrap\(candidate\) \{(.*?)\n    \},", read_shared("auth.js"), re.S)
     assert boot, "auth.js 缺 async bootstrap(改名/移位? 同步本守阵与覆盖声明)"
-    mat = re.search(r"this\._materializeGroupRows\(state\.groups", boot.group(1))
-    assign = re.search(r"this\.groups = state\.groups", boot.group(1))
+    boot_body = re.sub(r"//[^\n]*", "", boot.group(1))  # 剥行注释: 注释里的签名不得造成假绿
+    mat = re.search(r"this\._materializeGroupRows\(state\.groups", boot_body)
+    assign = re.search(r"this\.groups = state\.groups", boot_body)
     assert mat and assign, \
         "auth.js bootstrap 必须含 _materializeGroupRows 调用与 this.groups 赋值(登录快照轮同缝; 形状变了? 同步本守阵)"
     assert mat.start() < assign.start(), \
         "bootstrap 物化必须先于 this.groups 赋值(先物化后赋值): 顺序倒置 = 赋值后就地改组行旁路响应式"
+    # F2(major, S4b 七消费位之一): auth.js:184 登录快照 singles 物化此前无用例 —— 删该行全部
+    # 单测仍绿(e2e 恒免鉴权不可达), 首帧下游将拿到 hash 字符串。钉法: bootIdx 先建, 再以
+    # this.singles = this._materializeSingles(state.singles, bootIdx) 原地接住物化产物;
+    # 删行/改成 raw singles 赋值/先赋值后物化/索引晚建任一即红。
+    boot_idx = re.search(r"const bootIdx = this\._memberIndexBuild\(state\.torrents, state\.singles\)", boot_body)
+    mat_singles = re.search(r"this\._materializeSingles\(state\.singles", boot_body)
+    assign_singles = re.search(r"this\.singles = this\._materializeSingles\(state\.singles", boot_body)
+    assert boot_idx and mat_singles and assign_singles, \
+        "auth.js bootstrap 必须建 bootIdx 且以 this.singles = this._materializeSingles(state.singles, bootIdx) 赋值(F2/S4b 登录快照缝)"
+    assert boot_idx.start() < assign_singles.start(), \
+        "bootstrap 必须先建 bootIdx 再物化 singles(物化索引取同拍 torrents, 顺序倒置即红)"
+    assert len(re.findall(r"this\.singles\s*=", boot_body)) == 1, \
+        "bootstrap 的 this.singles 赋值点须唯一且为物化产物(raw 赋值残留 = 首帧拿到 hash 字符串)"
     _assert_battery(
         _run_probe(_NODE_TRUTHSNAPSHOT_PROBE, [_shared("polling.js"), bundle_file("commands.js")]),
         "真值快照×物化电池",

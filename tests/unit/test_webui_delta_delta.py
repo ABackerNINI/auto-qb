@@ -20,12 +20,12 @@ S9b show 视图解锁(时间线 show 桶推导/局部重聚合/show 归约)。
 - test_site_alert_refresh_row_level_upsert: 站点健康(site_alert)变化按行级归约(计划 26-10-19-2007 S2) —— 疑似态不改展示值不登记; 满窗转亮 -> 行进 torrent 桶、组键进 group 桶、该代不 full, 平铺行带 site_alert/site_alert_msg
 - test_full_flag_always_present: D17 验收 —— full 标志恒在: 零回传 full=false, 增量轮 full=false + delta/removed, 窗外/未来 rid 与缺省视图 full=true + 完整行数组; 历史「无 full 键」形状守阵删除
 - test_reduce_delta_full_branch_matrix: 归约判定全分支(S3/D17) —— rid==ver 零回传只回 rid/updated/full=false; rid 缺省/0/-1、rid>ver、窗外(maxlen 截断挤掉客户端所在代) -> full=true(不含 delta/removed); 启用矩阵: 缺省/未知值恒全量, view=show 走正常归约
-- test_reduce_delta_upsert_removed_normal: 正常归约(S4a) —— torrent 视图 delta.torrents 回 {hash: 变化字段} 稀疏补丁/removed 回 hash; group 视图 delta.groups 回组补丁(短号键)/delta.singles 只收未归组行/removed.groups 回组短号; 值从当前已发布行现取(R1)
+- test_reduce_delta_upsert_removed_normal: 正常归约(S4a/S4b) —— torrent 视图 delta.torrents 回 {hash: 变化字段} 稀疏补丁/removed 回 hash; group 视图 delta.groups 回组补丁(短号键)/delta.singles 只收未归组 hash 引用数组/removed.groups 回组短号; 值从当前已发布行现取(R1)
 - test_reduce_delta_cross_gen_removed_yields_to_upsert: D20 跨代净效应 —— 先删后加: removed 让位于 upsert, 回 delta 不回 removed; 先加后删: 抵消后该键不在当前视图 -> 按 removed 发出, 不退化 full
 - test_reduce_payload_json_native_and_key_exclusivity: JSON 原生守阵(S3 DoD + S9b 扩 show) —— 三个已启用视图的增量载荷全字段递归断言 JSON 原生类型 + json.dumps 无错(端点 JSONResponse 直出同款); 增量响应不含全量四数组键、全量响应不含 delta/removed 键(逐一断言)
 - test_s8_rename_migration_stages_candidates: S8 改名迁移 —— hash 剧键变化(name 改写经真增量轮) -> 暂存产出旧键 removed + 新键 upsert 候选且映射更新为新键; S9b 落代段暂存两侧并入 show 桶重建候选后清空, 旧键重算无成员转 removed/新键 upsert; 变体: 改名进未识别区 -> 折叠面变化标记随字段级代带上
 - test_s8_removed_hash_cleans_mapping: S8 删除清理 —— 种子删除 -> 映射条目清除; 候选只由键变化产出(删除不记候选, S8 口径单点)
-- test_s9b_reduce_show_view_normal: S9b show 视图归约 —— delta.shows 回 {剧键: 变化字段} 稀疏补丁/removed.shows 回剧键; show 视图连带 groups/singles/torrents 桶(S4 成员索引语义, P-02 二期后索引源 = singles ∪ torrents); 纯 show 键代照常归约不退化 full
+- test_s9b_reduce_show_view_normal: S9b show 视图归约(S4b 改写) —— delta.shows 回 {剧键: 变化字段} 稀疏补丁/removed.shows 回剧键; show 视图连带 groups/singles(hash 引用数组)/torrents 桶(索引源 = singles ∪ torrents); 纯 show 键代照常归约不退化 full
 ### T2a 覆盖率第三轮: 登记口与归约防御弧
 - test_error_reason_ungrouped_hash_skips_group_bucket: 错误原因登记的非组员 hash 只进 torrent 桶, 组键推导按成员映射判空跳过
 - test_reduce_delta_show_upsert_missing_row_yields_full: 跨代 show 残留(D20 净效应为 upsert 但当前视图无行) -> 按 removed.shows 发出, 不退化 full
@@ -584,7 +584,7 @@ def test_reduce_delta_full_branch_matrix():
     _advance_gen(store, rt)
     state = rt.ensure_state(rid, "show")
     assert state["full"] is False and "delta" in state
-    assert {r["hash"] for r in state["delta"]["singles"]} == {"H1"}  # 连带成员索引桶
+    assert set(state["delta"]["singles"]) == {"H1"}  # S4b: 连带成员索引桶只回 hash
     for view in (None, "nope"):
         state = rt.ensure_state(rid, view)
         assert state["full"] is True
@@ -601,7 +601,7 @@ def test_reduce_delta_upsert_removed_normal():
     assert state["delta"] == {"torrents": [{"hash": "H1", "dlspeed": rt.flat_view[0]["dlspeed"]}]}
     assert state["removed"] == {"torrents": []}
 
-    # group 视图: 组行 upsert 回整行(键 = group_key_fingerprint), singles 桶只收未归组行
+    # group 视图: 组行 upsert 回整行(键 = group_key_fingerprint), singles 桶只收未归组 hash
     store = make_store("H1", "H2")
     store.member_to_key["H1"] = ("R:\\D", )
     store.groups[("R:\\D", )] = ["H1"]  # H1 归组, H2 未归组
@@ -621,8 +621,8 @@ def test_reduce_delta_upsert_removed_normal():
     assert [r["key"] for r in state["delta"]["groups"]] == [enc]
     assert "dlspeed" in state["delta"]["groups"][0]
     assert state["delta"]["groups"][0]["dlspeed"] == gv[enc]["dlspeed"]  # 值现取已发布行
-    assert [r["hash"] for r in state["delta"]["singles"]] == ["H2"]  # 归组行不进 singles 桶
-    assert "upspeed" in state["delta"]["singles"][0]
+    assert state["delta"]["singles"] == ["H2"]  # S4b: 归组行不进 singles 桶, 只回 hash
+    assert any(r["hash"] == "H2" and "upspeed" in r for r in state["delta"]["torrents"])  # 字段细节由 torrents 桶承载
     assert state["removed"] == {"groups": [], "singles": [], "torrents": []}
 
     # 组解散代(组内唯一成员被删, 组随之消失): removed.groups 回组短号(group_key_fingerprint 字符串)
@@ -744,7 +744,7 @@ def test_reduce_payload_json_native_and_key_exclusivity():
     # 桶内容 sanity: torrent 桶 = H1/H2/H3 全量并集, group 桶 = 组行, singles 桶 = 未归组 H2/H3,
     # show 桶 = 三部剧各行(S9b 解锁面, 每颗种子独立成剧)
     state = rt.ensure_state(rid, "group")
-    assert {r["hash"] for r in state["delta"]["singles"]} == {"H2", "H3"}
+    assert set(state["delta"]["singles"]) == {"H2", "H3"}  # S4b: hash 引用数组
     assert [r["key"] for r in state["delta"]["groups"]] == [group_key_fingerprint(("R:\\D", ))]
     tstate = rt.ensure_state(rid, "torrent")
     assert {r["hash"] for r in tstate["delta"]["torrents"]} == {"H1", "H2", "H3"}
@@ -840,7 +840,7 @@ def test_s9b_reduce_show_view_normal():
     assert "seasons" in state["delta"]["shows"][0]  # 字段级补丁
     assert state["delta"]["shows"][0]["seasons"] == next(r for r in rt.shows_view["list"]
                                                          if r["key"] == key_h1)["seasons"]  # 值现取已发布行(R1)
-    assert {r["hash"] for r in state["delta"]["singles"]} == {"H1"}  # 成员索引桶连带
+    assert set(state["delta"]["singles"]) == {"H1"}  # S4b: 成员索引桶只回 hash
     assert state["delta"]["groups"] == []
     assert state["removed"] == {"shows": [], "groups": [], "singles": [], "torrents": []}
     # b) 跨代窗口并集: 第二拍 H2 变化 -> 两代 show 键一轮拿齐
