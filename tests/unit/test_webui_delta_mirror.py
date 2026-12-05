@@ -87,6 +87,8 @@
   B ≠ A 属已知推迟项; 接线后翻转
 - test_s6_unrecognized_delta_consumed_after_frontend_wiring: xfail 翻转标记 —— S6/S7 接线后本用例
   应从 xfail 转 XPASS(strict) 提醒翻掉 seam 守阵
+### S4c 无净变化不发布(plan 26-12-05-0050 §04 / D9)
+- test_s4c_noop_round_mirror_stays_equivalent: 非展示字段变化轮零发布 —— Mirror.publish 回 None 而非上一代条目; 两客户端 rid 不前进、B 不消费空代仍 ≡ A; 零发布响应连同真变化代喂 polling.js 真 refresh 探针, 逐轮比 JS 行状态/lastRid 与 A 快照及 Python DeltaClient(前端零轮误复用旧代/误前进 rid 即红)
 """
 import itertools
 import json
@@ -485,13 +487,18 @@ class Mirror:
 
     publish() = 生产侧一拍(不模拟消费 —— 消费由 sync 的 ensure_state 完成并放行下一版;
     「中间响应未被确认」形态由用例显式构造: 连续 publish 而中间无 sync 即门控跳拍)。
+    S4c: 局部路径差分全空且无增删时零发布, 返回 None 而不是上一代条目 —— 调用方若照旧
+    拿末条目当本代, 会把跳代伪装成真发布而假绿。
     """
     def __init__(self, store: TorrentStore, rt: WebUIRuntime):
         self.store = store
         self.rt = rt
 
-    def publish(self, force: bool = False) -> dict:
+    def publish(self, force: bool = False):
+        ver_before = self.rt.group_view_ver
         self.rt.flush_views(force=force)
+        if self.rt.group_view_ver == ver_before:
+            return None
         return self.rt._delta_timeline[-1]
 
     def snapshot(self) -> dict:
@@ -1617,6 +1624,55 @@ for (const p of payloads) {
 console.log(JSON.stringify(rounds));
 """
 
+# S4c 零发布守阵: 真跑 polling.js 的 refresh 处理沿(updated 门控 -> applyStateRows -> lastRid 采纳),
+# 不另写 JS 复刻门控 —— 把零轮 {rid, updated:false, full:false} 与紧随真变化代一起喂进去,
+# 逐轮导出 lastRid/applyStateRows 调用次数/行状态, 与 A 快照及 Python DeltaClient 比对。
+# 外部依赖(api/_versionSelfHeal/快照/乐观值/调度)全部替身, 只留产品真逻辑。
+_NODE_S4C_REFRESH_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+global.performance = { now: () => 0 };
+eval(fs.readFileSync(process.argv[1], "utf8"));   // polling.js(真实 updated 门控 + applyStateRows)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // commands.js
+const P = window.AQB_POLL.methods;
+const payloads = JSON.parse(process.argv[3]);
+let idx = 0;
+const vm = Object.assign({}, P, {
+  torrents: [], singles: [], groups: [],
+  shows: { list: [], unrecognized: [] },
+  lastRid: null, viewMode: "group", selectedCount: 0,
+  status: null, pollFails: 0, serviceDown: false,
+  _refreshInFlight: false, _refreshQueued: false,
+});
+vm.api = async () => payloads[idx++];
+vm._versionSelfHeal = () => false;
+vm._altOverrideReconcile = () => {};
+vm._snapshotTruth = () => {};
+vm._expirePending = () => {};
+vm.reapplyPending = () => {};
+vm._maybeSearchRefresh = () => {};
+vm.scheduleNext = () => {};
+let applied = 0;
+const origApply = vm.applyStateRows;
+vm.applyStateRows = function (p) { applied++; return origApply.call(this, p); };
+const rounds = [];
+(async () => {
+  for (let i = 0; i < payloads.length; i++) {
+    const before = applied;
+    await vm._refreshOnce();
+    rounds.push({
+      applied: applied - before,
+      lastRid: vm.lastRid,
+      torrents: JSON.parse(JSON.stringify(vm.torrents)),
+      singles: JSON.parse(JSON.stringify(vm.singles)),
+      groups: JSON.parse(JSON.stringify(vm.groups)),
+      shows: JSON.parse(JSON.stringify(vm.shows)),
+    });
+  }
+  console.log(JSON.stringify(rounds));
+})().catch((e) => { console.error(e && e.stack || String(e)); process.exit(1); });
+"""
+
 
 def _real_payload_rounds(rt, client, drives):
     """基线 + 若干真实生产拍: 每拍驱动生产 -> 客户端按自身 rid 拿 /api/state -> B 合并 -> A 全量快照。"""
@@ -1886,3 +1942,60 @@ def test_s6_unrecognized_delta_consumed_after_frontend_wiring():
     full, delta, a_unrec = _unrecognized_seam_payloads()
     js_rounds = _run_js_payload_probe(_NODE_SHOW_SEAM_PROBE, [full, delta])
     assert js_rounds[-1] == a_unrec
+
+
+# ---------- S4c: 无净变化不发布的镜子语义(plan 26-12-05-0050 §04 / D9) ----------
+
+
+def test_s4c_noop_round_mirror_stays_equivalent():
+    """只有非展示字段变化的轮次零发布: Mirror.publish 回 None(不拿上一代条目冒充本代),
+    两客户端 rid 不前进、B 通道不消费空代仍 ≡ A 全量快照; 紧随真变化照常增量落代。
+    零发布响应连同真变化代喂 polling.js 真 refresh 探针: 逐轮比 JS 行状态/lastRid/applied
+    与 A 快照及 Python DeltaClient —— 前端零轮误走 applyStateRows/误采纳 rid 即红。"""
+    store, rt, m, ct, cg = _mirror(("H1", "H2"))
+    rid = rt.group_view_ver
+    cjs = DeltaClient("group")  # 新客户端 rid=0: 首拍必全量
+    payloads, snapshots = [], []
+
+    def collect():
+        payload = rt.ensure_state(cjs.rid, cjs.view)
+        payloads.append(payload)
+        snapshots.append(rt.ensure_state(0, cjs.view))
+        return payload
+
+    # 基线全量拍
+    base = collect()
+    assert base["full"] is True and base["updated"] is True
+    cjs.apply(base)
+
+    _beat(store, "H1", completed=4242)
+    rt.mark_dirty()
+    assert m.publish() is None
+    assert rt.group_view_ver == rid
+    zero = collect()
+    assert zero == {"rid": rid, "updated": False, "full": False}
+    cjs.apply(zero)
+    out = m.sync(ct, cg)
+    assert out["resps"][0]["updated"] is False
+    assert ct.rid == rid and cg.rid == rid
+    _beat(store, "H1", dlspeed=999)
+    rt.mark_dirty()
+    entry = m.publish()
+    assert entry is not None and set(entry["upsert"]["torrent"]) == {"H1"}
+    true_payload = collect()
+    assert true_payload["full"] is False and true_payload["updated"] is True
+    cjs.apply(true_payload)
+    out = m.sync(ct, cg)
+    assert out["resps"][0]["full"] is False
+
+    # 真跑前端: 三段载荷过 polling.js 的 refresh 处理沿, 逐轮钉住零轮不应用/不推进 rid。
+    js_rounds = _run_js_payload_probe(_NODE_S4C_REFRESH_PROBE, payloads)
+    assert len(js_rounds) == len(payloads)
+    replay = DeltaClient("group")
+    for i, (p, js, a) in enumerate(zip(payloads, js_rounds, snapshots)):
+        replay.apply(p)
+        assert js["lastRid"] == replay.rid == a["rid"] == p[
+            "rid"], "第{}拍 rid 分叉\n  JS = {}\n  Py = {}\n  A = {}".format(i + 1, js["lastRid"], replay.rid, a["rid"])
+        assert js["applied"] == (0 if p["updated"] is False else
+                                 1), "第{}拍 applyStateRows 调用数不对: {}".format(i + 1, js["applied"])
+    _assert_js_rows_equal_a(js_rounds, snapshots, "group")

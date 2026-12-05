@@ -27,9 +27,13 @@ S9b show 视图解锁(时间线 show 桶推导/局部重聚合/show 归约)。
 - test_s8_removed_hash_cleans_mapping: S8 删除清理 —— 种子删除 -> 映射条目清除; 候选只由键变化产出(删除不记候选, S8 口径单点)
 - test_s9b_reduce_show_view_normal: S9b show 视图归约(S4b 改写) —— delta.shows 回 {剧键: 变化字段} 稀疏补丁/removed.shows 回剧键; show 视图连带 groups/singles(hash 引用数组)/torrents 桶(索引源 = singles ∪ torrents); 纯 show 键代照常归约不退化 full
 ### T2a 覆盖率第三轮: 登记口与归约防御弧
-- test_error_reason_ungrouped_hash_skips_group_bucket: 错误原因登记的非组员 hash 只进 torrent 桶, 组键推导按成员映射判空跳过
+- test_error_reason_ungrouped_hash_skips_group_bucket: 错误原因登记的非组员 hash 只进 torrent 桶(组键判空跳过); 原因无展示净变化 -> S4c 零发布(版本/时间线/数组均不动, 脏复位且暂存清空)
 - test_reduce_delta_show_upsert_missing_row_yields_full: 跨代 show 残留(D20 净效应为 upsert 但当前视图无行) -> 按 removed.shows 发出, 不退化 full
 - test_reduce_delta_ungrouped_upsert_missing_from_singles_yields_full: 组员变更代里成员映射与 singles 视图失配(竞态残留) -> 净效应按 removed.singles/torrents 发出, 不退化 full
+### S4c 无净变化不发布(plan 26-12-05-0050 §04 / D9)
+- test_s4c_non_display_beat_zero_publish: 仅非展示字段(completed)变化轮零发布 —— 不升版本/不推 ver/不落时间线/旧四视图数组原样, pending_ver 门控不被改写, 脏标记与累积键复位; 下一真变化首拍即落代并推 ver
+- test_s4c_repeated_noop_rounds_not_dirty_dead: 零→真→零→真交替 —— 第二次零发布时 version/timeline/四数组引用/pending_ver 均保持真变化代原样且脏复位, 末轮真变化仍只推一代(早退伪造成首代限定即红)
+- test_s4c_full_reason_commits_all_four_view_arrays: 全量理由(HR 波次)与 torrent/group/singles/show 行变化同拍 —— 快照四旧引用, 发布后逐一断言 group/singles/flat/shows 全换新引用且载荷/快照含新值, 归约补丁取自新已发布行(漏提交任一数组即红)
 
 ### S4a 删除守阵清单(D17/D19/D20/D22; 与新增替代用例一一对应)
 - 已删除 test_ensure_state_no_negotiation_byte_compatible —— 旧断言: 响应键集恰 rid/updated(+VIEW_ARRAYS 裁剪数组)、
@@ -67,6 +71,8 @@ import time
 from collections import deque
 
 from types import SimpleNamespace
+
+from unittest import mock
 
 from auto_qb.core import tvshows
 
@@ -884,10 +890,14 @@ def test_error_reason_ungrouped_hash_skips_group_bucket():
     assert rt._host.store.member_to_key.get("H1") is None  # 前置: 非组员
     rt.note_error_reason_hashes(["H1"])
     rt.mark_dirty()
-    entry = _publish(rt)
-    assert entry["full"] is False
-    # 无展示字段净变化时无补丁(字段级做差 vs 旧键集登记的差别)
-    assert entry["upsert"]["torrent"] == {} and entry["upsert"]["group"] == {}
+    ver_before = rt.group_view_ver
+    n_before = len(rt._delta_timeline)
+    old_flat, old_groups = rt.flat_view, rt.group_view
+    _publish(rt)
+    # S4c: 错误原因无展示净变化(字段级做差全空), 本代零发布 —— 不升版本/不落代/不换数组
+    assert rt.group_view_ver == ver_before and len(rt._delta_timeline) == n_before
+    assert rt.flat_view is old_flat and rt.group_view is old_groups
+    assert rt.group_view_dirty is False  # 脏复位, 下一轮真变化照常发布
     assert rt._pending_error_hashes == set()
 
 
@@ -931,3 +941,172 @@ def test_reduce_delta_ungrouped_upsert_missing_from_singles_yields_full():
     state = rt.ensure_state(rid, "group")
     assert state["full"] is False
     assert state["delta"]["singles"] == []  # 归组行不产 singles 补丁
+
+
+# ---------- S4c: 无净变化不发布(plan 26-12-05-0050 §04 / D9) ----------
+
+
+def test_s4c_non_display_beat_zero_publish():
+    """仅非展示字段变化(completed)的轮次零发布: 不升版本/不推 ver/不落时间线/旧数组原样,
+    脏标记与累积键复位不脏死, pending_ver 门控不被零发布改写; 下一轮真变化照常发布。"""
+    store = make_store("H1", "H2")
+    rt = _delta_runtime(store)
+    rt.mark_dirty()
+    _publish(rt)  # 基线代
+    ver0 = rt.group_view_ver
+    n0 = len(rt._delta_timeline)
+    entry0 = rt._delta_timeline[-1]
+    views0 = (rt.group_view, rt.flat_view, rt.singles_view, rt.shows_view)
+
+    # completed 在 _VIEW_EXCLUDED_FIELDS: 经真 _apply 换代进 delta_fields(重建候选), 但四视图
+    # 重建后逐字段相等 -> summary 四桶全空、无增删、未识别未变。
+    _beat(store, "H1", completed=12345)
+    assert "completed" in store.delta_fields.get("H1", frozenset())
+    rt.mark_dirty()
+    rt.pending_ver = 777  # 上一版未取走: 零发布不得写 pending_ver(门控保持)
+    # force 绕过「已取走」门控, 但 _publish 助手会先清 pending_ver —— 直调 flush 保留前置
+    with mock.patch.object(rt, "notify") as spy:
+        rt.flush_views(force=True)
+    assert spy.call_count == 0  # 不主动推版本号
+    assert rt.group_view_ver == ver0 and len(rt._delta_timeline) == n0
+    assert rt._delta_timeline[-1] is entry0
+    assert rt.group_view is views0[0] and rt.flat_view is views0[1]
+    assert rt.singles_view is views0[2] and rt.shows_view is views0[3]
+    assert rt.pending_ver == 777
+    assert rt.group_view_dirty is False and not rt._pending_full_reasons
+    assert not any(rt._delta_pending["upsert"].values())
+    assert not any(rt._delta_pending["removed"].values())
+
+    # 不脏死: 下一拍真展示字段变化正常落代, 数组换发, ver 推进
+    rt.pending_ver = None
+    _beat(store, "H1", dlspeed=2048)
+    rt.mark_dirty()
+    with mock.patch.object(rt, "notify") as spy:
+        entry = _publish(rt)
+    assert entry is not entry0 and entry["ver"] == ver0 + 1
+    assert set(entry["upsert"]["torrent"]) == {"H1"}
+    assert spy.call_count == 1 and spy.call_args[0][0] == "ver"
+    assert rt.flat_view is not views0[1]
+
+
+def test_s4c_repeated_noop_rounds_not_dirty_dead():
+    """零→真→零→真交替: 真变化之后的零发布仍走早退, version/timeline/四数组引用/pending_ver
+    保持真变化代原样且脏复位; 末轮真变化仍只推一代。早退若被伪造成首代限定即红。"""
+    store = make_store("H1", "H2")
+    rt = _delta_runtime(store)
+    rt.mark_dirty()
+    _publish(rt)
+    ver0 = rt.group_view_ver
+    n0 = len(rt._delta_timeline)
+
+    # 第一段零发布: 非展示字段(completed)变化, 四数组/版本/时间线均不动
+    _beat(store, "H1", completed=100)
+    rt.mark_dirty()
+    _publish(rt)
+    assert rt.group_view_ver == ver0 and len(rt._delta_timeline) == n0
+    assert rt.group_view_dirty is False
+
+    # 真变化代: 展示字段(state)变化, 恰推一代; 钉住本代全部可观察状态
+    _beat(store, "H2", state="pausedUP")
+    rt.mark_dirty()
+    entry_true = _publish(rt)
+    ver_true = entry_true["ver"]
+    n_true = len(rt._delta_timeline)
+    views_true = (rt.group_view, rt.singles_view, rt.flat_view, rt.shows_view)
+    assert ver_true == ver0 + 1 and n_true == n0 + 1
+    assert set(entry_true["upsert"]["torrent"]) == {"H2"}
+    assert rt._delta_timeline[-1] is entry_true
+
+    # 第二段零发布(真变化之后的零轮): 模拟上一版未被取走以观察 pending_ver 门控不被改写
+    rt.pending_ver = ver_true
+    _beat(store, "H1", completed=200)
+    rt.mark_dirty()
+    with mock.patch.object(rt, "notify") as spy:
+        rt.flush_views(force=True)  # 绕过「已取走」门控, 但仍须走零发布早退
+    assert spy.call_count == 0
+    assert rt.group_view_ver == ver_true and len(rt._delta_timeline) == n_true
+    assert rt._delta_timeline[-1] is entry_true
+    assert rt.group_view is views_true[0] and rt.singles_view is views_true[1]
+    assert rt.flat_view is views_true[2] and rt.shows_view is views_true[3]
+    assert rt.pending_ver == ver_true  # 零发布不写门控
+    assert rt.group_view_dirty is False
+    assert not any(rt._delta_pending["upsert"].values())
+    assert not any(rt._delta_pending["removed"].values())
+
+    # 末轮真变化: 仍只推一代, 不把中间零轮计成版本
+    _beat(store, "H2", state="stalledUP")
+    rt.mark_dirty()
+    entry = _publish(rt)
+    assert entry["ver"] == ver_true + 1 and len(rt._delta_timeline) == n_true + 1
+    assert set(entry["upsert"]["torrent"]) == {"H2"}
+    assert "state" in entry["upsert"]["torrent"]["H2"]
+
+
+def test_s4c_full_reason_commits_all_four_view_arrays():
+    """全量理由(HR 波次)与 torrent/group/singles/show 行变化同拍: 快照四旧数组引用,
+    发布后逐一断言 group/singles/flat/shows 全换新引用且载荷/快照含新值, 归约补丁取自
+    新已发布行 —— 删掉 _publish_locked 任一数组提交行, 本用例即转红。"""
+    store = make_store("H1", "H2")
+    K = ("R:\\D", )
+    store.member_to_key["H1"] = K
+    store.groups[K] = ["H1"]
+    rt = _delta_runtime(store)
+    rt.mark_dirty()
+    _publish(rt)  # 基线代: 全量路径建出四视图(组行 + 未归组 H2)
+    rid = rt.group_view_ver
+    views0 = (rt.group_view, rt.singles_view, rt.flat_view, rt.shows_view)
+    key_group = group_key_fingerprint(K)
+    show_h1 = tvshows.parse_release(_S8_NAME.format("H1")).key
+
+    # 同拍四路变化: H1(组内)与 H2(未归组)速度变化 + H3 新种子(落 singles/flat/show);
+    # 再注入 HR revision 波次 -> partial 为假, 走全量理由路径集中提交四数组。
+    store.client.torrents["H3"] = FakeTorrent(hash="H3", name=_S8_NAME.format("H3"), state="stalledUP")
+    store.client.torrents["H1"].dlspeed = 311
+    store.client.torrents["H2"].dlspeed = 577
+    store.apply_sync(QbApi(store.client, store))
+    rt._host.hr = SimpleNamespace(revision=7)
+    rt.mark_dirty()
+    entry = _publish(rt)
+    assert entry["full"] is False and entry["ver"] == rid + 1
+
+    # 四个引用整体换新(任一提交行缺失即红)
+    assert rt.group_view is not views0[0]
+    assert rt.singles_view is not views0[1]
+    assert rt.flat_view is not views0[2]
+    assert rt.shows_view is not views0[3]
+
+    # 新已发布行含新值
+    gv = {r["key"]: r for r in rt.group_view}
+    sv = {r["hash"]: r for r in rt.singles_view}
+    fv = {r["hash"]: r for r in rt.flat_view}
+    ss = {r["key"]: r for r in rt.shows_view["list"]}
+    assert gv[key_group]["dlspeed"] == 311
+    assert "H3" in sv and sv["H2"]["dlspeed"] == 577
+    assert fv["H1"]["dlspeed"] == 311 and fv["H2"]["dlspeed"] == 577 and "H3" in fv
+    assert ss[show_h1]["seasons"][0]["episodes"][0]["dlspeed"] == 311
+
+    # 全量快照含新值(四数组各自对应视图的真实载荷面)
+    full_group = rt.ensure_state(0, "group")
+    assert full_group["full"] is True
+    assert {r["key"]: r for r in full_group["groups"]} == gv
+    assert set(full_group["singles"]) == {"H2", "H3"}
+    assert {r["hash"]: r for r in full_group["torrents"]} == fv
+    full_show = rt.ensure_state(0, "show")
+    assert {r["key"]: r for r in full_show["shows"]["list"]} == ss
+    full_flat = rt.ensure_state(0, "torrent")
+    assert {r["hash"]: r for r in full_flat["torrents"]} == fv
+
+    # 归约补丁值取自新已发布行(行索引随四数组一起重建, 漏提交则补丁取旧值/缺行)
+    d_group = rt.ensure_state(rid, "group")
+    assert d_group["full"] is False
+    assert [r for r in d_group["delta"]["groups"] if r["key"] == key_group][0]["dlspeed"] == gv[key_group]["dlspeed"]
+    assert set(d_group["delta"]["singles"]) == {"H2", "H3"}
+    d_flat = rt.ensure_state(rid, "torrent")
+    assert d_flat["full"] is False
+    d_h1 = [r for r in d_flat["delta"]["torrents"] if r["hash"] == "H1"]
+    assert len(d_h1) == 1 and d_h1[0]["dlspeed"] == fv["H1"]["dlspeed"] == 311
+    d_show = rt.ensure_state(rid, "show")
+    assert d_show["full"] is False
+    d_sh = [r for r in d_show["delta"]["shows"] if r["key"] == show_h1]
+    assert len(d_sh) == 1 and d_sh[0]["seasons"][0]["episodes"][0]["dlspeed"] == ss[show_h1]["seasons"][0]["episodes"][
+        0]["dlspeed"]

@@ -17,6 +17,20 @@ def _new_delta_summary() -> dict:
     return {"upsert": {b: {} for b in buckets}, "removed": {b: set() for b in buckets}, "unrecognized_changed": False}
 
 
+def _summary_has_net_change(summary: dict) -> bool:
+    """S4c 无净变化判据: 四桶 upsert 字段补丁全空 + 四桶 removed 全空 + 未识别列表未变。
+
+    只认字段级做差结果, 不认「曾置脏/曾有重建理由」—— 非展示字段变化换代后重建出的行
+    与旧行逐字段相等, 本代零发布(不升版本、不推 ver、不落时间线、不换数组对象)。
+    """
+    if summary.get("unrecognized_changed"):
+        return True
+    for bucket in ("torrent", "group", "show", "singles"):
+        if summary["upsert"].get(bucket) or summary["removed"].get(bucket):
+            return True
+    return False
+
+
 class ViewsMixin:
     def _drain_delta_locked(self, store) -> None:
         """把 store 本轮增量推导成脏行键并入 _delta_pending(**持 view_lock**, 主循环线程)
@@ -355,6 +369,10 @@ class ViewsMixin:
         分支同样在本临界区内把四份数组**整体一次性替换**(「四视图同轮发布」硬约束不破,
         模块 docstring), 发布唯一入口就是本方法(主循环 / Web 线程 ensure_* 兜底共用同一把
         view_lock) —— 单一写线程假设不破, 无第二把锁(R12)。
+
+        S4c(plan 26-12-05-0050 §04 / D9): 两条构建路径只回报差分与新数组, 数组提交统一在
+        本方法; 局部路径差分全空且无增删时早退 —— 不升版本、不推 ver、不落时间线、旧数组
+        对象原样保留, 置脏/累积键照常消费清空, HR 基线前移(不脏死)。full 理由代照常落代。
         """
         host = self._host
         # 本代站点临时态标记(plan 26-11-23-1339 S1): 临界区内写到宿主, 供构建期
@@ -411,10 +429,34 @@ class ViewsMixin:
         partial = not self._pending_full_reasons and not hr_wave and has_keys
         old_unrecognized = list(self.shows_view["unrecognized"])
         if partial:
-            summary = self._publish_partial_locked(upsert, removed, cross_keys)
+            summary, new_views = self._publish_partial_locked(upsert, removed, cross_keys)
         else:
-            summary = self._publish_full_diff_locked()
-        summary["unrecognized_changed"] = self.shows_view["unrecognized"] != old_unrecognized
+            summary, new_views = self._publish_full_diff_locked()
+        summary["unrecognized_changed"] = new_views["shows"]["unrecognized"] != old_unrecognized
+        # S4c(plan 26-12-05-0050 §04 / D9): 重建后差分全空且无增删 -> 零发布 —— 不升版本、
+        # 不推 ver、不落时间线代、不替换四视图数组。两构建函数只回差分与新数组, 不在这里
+        # 之前赋值, 故无需「先替换再回退」。置脏与累积键按本轮消费清空; 重建理由在 partial
+        # 分支必为空, 仍一并 clear 保不变量; HR 基线按正常发布同口径前移, 防波次脏死。
+        # pending_ver 刻意不写: 上一版未取走仍保持门控, 已取走则保持 None。
+        # 只在局部路径早退: full 理由(无键命令源/HR 波次/重键/未识别折叠等)意味着本代仍需
+        # 一次全量重建来消费理由并前移基线, 不因空差分跳过(否则理由滞留 -> 脏死)。
+        if partial and not _summary_has_net_change(summary):
+            # 反查索引由 store.groups 现算, 与视图差分无关(组态可能已变而组行未变), 照常刷新
+            self._refresh_group_short_index_locked(host.store)
+            self.group_view_dirty = False
+            self._pending_full_reasons.clear()
+            self._delta_pending = _new_delta_buckets()
+            if hr is None:
+                self._hr_rev_at_build = None
+            elif not partial or hr.revision == self._hr_rev_at_build:
+                self._hr_rev_at_build = hr.revision
+            return
+        # 提交四视图: 同一临界区整体一次性替换四份数组(「四视图同轮发布」硬约束不破,
+        # 模块 docstring); 提交点从两条构建路径上收到本方法一处, 不增第二把锁(R12)。
+        self.group_view = new_views["group"]
+        self.singles_view = new_views["singles"]
+        self.flat_view = new_views["flat"]
+        self.shows_view = new_views["shows"]
         # 发布时建行索引: 归约 O(1) 取行, 不随请求数放大(S4a)
         self._rebuild_row_index_locked()
         # 组级入口反查索引与本代视图同一临界区、同源 store.groups 现算(S2)
@@ -495,17 +537,17 @@ class ViewsMixin:
         rm_group_short = {r["key"] for r in old_groups} - set(rebuilt_groups)
         rm_show = {r["key"] for r in old_shows["list"]} - set(rebuilt_shows)
 
-        self.flat_view = self._merge_rows(old_flat, "hash", rebuilt_flat, rm_flat, patches=summary["upsert"]["torrent"])
-        self.singles_view = self._merge_rows(
+        flat_view = self._merge_rows(old_flat, "hash", rebuilt_flat, rm_flat, patches=summary["upsert"]["torrent"])
+        singles_view = self._merge_rows(
             old_singles, "hash", rebuilt_singles, rm_singles, patches=summary["upsert"]["singles"]
         )
-        self.group_view = self._merge_rows(
+        group_view = self._merge_rows(
             old_groups, "key", rebuilt_groups, rm_group_short, patches=summary["upsert"]["group"]
         )
         shows_list = self._merge_rows(
             old_shows["list"], "key", rebuilt_shows, rm_show, patches=summary["upsert"]["show"]
         )
-        self.shows_view = {"list": shows_list, "unrecognized": new_shows["unrecognized"]}
+        shows_view = {"list": shows_list, "unrecognized": new_shows["unrecognized"]}
         # 组桶内部键换回元组(时间线与 _delta_pending 同键空间); 已解散的组用上一代索引兜
         key_of = lambda short: short_to_key.get(short) or prev_index.get(short, short)
         summary["upsert"]["group"] = {key_of(k): patch for k, patch in summary["upsert"]["group"].items()}
@@ -518,7 +560,13 @@ class ViewsMixin:
                 "show": rm_show,
             }
         )
-        return summary
+        # S4c: 数组不在此处发布 —— 交给 _publish_locked 在差分后统一提交, 无净变化即早退。
+        return summary, {
+            "flat": flat_view,
+            "singles": singles_view,
+            "group": group_view,
+            "shows": shows_view,
+        }
 
     def _refresh_group_short_index_locked(self, store) -> None:
         """短号 -> 内存组键元组反查索引; 每次发布在 view_lock 内由 store.groups 键现算
@@ -762,13 +810,15 @@ class ViewsMixin:
         # 列表后写进本代 unrecognized_changed, 增量载荷随 delta.unrecognized 整份带回(D22)
         shows_view = {"list": shows_list, "unrecognized": self.shows_view["unrecognized"]}
 
-        # ---- 发布: 数组整体一次性替换(硬约束); speed_totals 无行键可归约, 仍现算 ----
-        self.group_view = group_view
-        self.singles_view = singles_view
-        self.flat_view = flat_view
-        self.shows_view = shows_view
+        # ---- 数组整体一次性替换的唯一提交点在 _publish_locked(硬约束); speed_totals 无行键可归约, 仍现算 ----
         self.speed_totals = host._build_speed_totals()
-        return summary
+        # S4c: 数组不在此处发布 —— 交给 _publish_locked 在差分后统一提交, 无净变化即早退。
+        return summary, {
+            "flat": flat_view,
+            "singles": singles_view,
+            "group": group_view,
+            "shows": shows_view,
+        }
 
     def ensure_view(self) -> List[dict]:
         """WEB 线程调用: 确保分组视图最新——过期则立即重建(Web 请求触发), 否则返回当前引用
