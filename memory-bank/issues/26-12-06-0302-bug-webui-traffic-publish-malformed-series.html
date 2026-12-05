@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>publish_traffic_batch 遇非点列系列在扇出循环中途抛异常, 同 tick 后续 scope 不派帧 · bug · 计划外问题（便签）</title>
+<meta name="issue-slug" content="webui-traffic-publish-malformed-series">
+<meta name="issue-stamp" content="26-12-06-0302">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="webui-traffic-publish-malformed-series">
+<meta name="doc-refs" content="">
+<meta name="issue-tier" content="light">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="publish_traffic_batch 遇非点列系列在扇出循环中途抛异常, 同 tick 后续 scope 不派帧">
+<meta name="issue-summary" content="流量步进批量派发 publish_traffic_batch 对畸形系列(值不是点列)无防御: _abs_points 在按订阅 scope 扇出的循环中途抛 AttributeError 并上抛调用方, 迭代序在后的 scope 这一 tick 无帧; 当前唯一生产调用方自拼点列且有 try/except 兜底, 无实际故障路径, 低优先级健壮性候选。">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（便签）· bug</div>
+<h1>publish_traffic_batch 遇非点列系列在扇出循环中途抛异常, 同 tick 后续 scope 不派帧</h1>
+<p class="lede">流量步进批量派发 publish_traffic_batch 对畸形系列(值不是点列)无防御: _abs_points 在按订阅 scope 扇出的循环中途抛 AttributeError 并上抛调用方, 迭代序在后的 scope 这一 tick 无帧; 当前唯一生产调用方自拼点列且有 try/except 兜底, 无实际故障路径, 低优先级健壮性候选。</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-06-0302-bug-webui-traffic-publish-malformed-series</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 03:02</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象</h2>
+  <p><code>StreamMixin.publish_traffic_batch</code> 按订阅 scope 逐个算点列再投递，算点列这一步不在任何 try 里：batch 里某个系列的值不是点列（例如单点 dict）时，<code>_abs_points</code> 抛 <code>AttributeError</code> 直接冲出方法，排在后面的 scope 这一 tick 没有帧、没有丢弃计数。应有的样子：畸形系列只影响它对应的 scope，其余 scope 照常派帧，异常不上抛。</p>
+  <p>影响面：当前没有生产故障路径（唯一生产调用方自拼点列，外层还有 try/except）。风险只在将来有调用方送进非点列载荷，或生产拼 batch 的代码改坏。低优先级。</p>
+  <p>已核实的事实（取证 2026-12-06 03:02；读码加 grep / git show，未实跑）：</p>
+  <ul>
+    <li><code>publish_traffic_batch</code>（当时 :187-224）：锁内 <code>for scope, queues in self._traffic_subs.items()</code> 逐 scope 调 <code>_traffic_scope_points</code>（:211，不在 try 内），得 None 就跳过，否则先占 seq 再逐队列 <code>put_nowait</code>，每送达一个队列 <code>hit += 1</code>（:219）。try/except 只包 <code>put_nowait</code>，队列满和其它异常都记 <code>traffic_notify_dropped += 1</code>（:220-223）。</li>
+    <li><code>_abs_points</code>（当时 :226-237）：<code>for p in pts:</code> 之后取 <code>p.get("abs")</code>。传入非空 dict 时迭代出的是字符串键，<code>p.get</code> 抛 <code>AttributeError</code>。<code>_traffic_scope_points</code> 对 global / torrent scope 直接 <code>return self._abs_points(batch.get(scope))</code>（:265-268）。</li>
+    <li>推论：订阅表迭代序在前的 scope 已投递、已占 seq；轮到畸形系列对应的 scope 时抛出，其后的 scope 这一 tick 不占 seq、不派帧、不计数，是静默跳过，消费端的 seq 断档检测看不到痕迹。</li>
+    <li>group scope 同样受累（读码推定）：<code>_traffic_scope_points</code> 对成员系列做 <code>pts[:-1]</code> / <code>pts[-1]</code> 切片（:287、:293），成员值是 dict 时切片会抛 <code>TypeError</code>。</li>
+  </ul>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>位置</h2>
+  <p class="hint">文件 + grep 关键词（比行号稳）；行号要标取证时间。</p>
+  <ul>
+    <li><code>src/auto_qb/webui/runtime_stream.py:187-224</code>（取证 2026-12-06 03:02）<code>publish_traffic_batch</code> · grep <code>def publish_traffic_batch</code></li>
+    <li><code>src/auto_qb/webui/runtime_stream.py:226-237</code> <code>_abs_points</code>；<code>:265-268</code> 是 <code>_traffic_scope_points</code> 里 global / torrent 的直取分支 · grep <code>_abs_points(batch.get(</code></li>
+    <li>生产调用方 <code>src/auto_qb/core/modules/traffic_sample_events.py:436-439</code> · grep <code>hub.publish_traffic_batch(batch)</code></li>
+  </ul>
+  <p>调用面（grep <code>publish_traffic_batch(</code> 于 src/ scripts/ tests/，取证 2026-12-06 03:02）：</p>
+  <ul>
+    <li>生产代码只此一处：<code>traffic_sample_events.py:437</code>。batch 值由它自己拼成列表（:430-432，<code>pts.append(point)</code> 后 <code>batch[key] = pts</code>），publish 外层有 <code>try / except Exception</code> 加 <code>logger.exception</code>（:436-439），异常不上抛。</li>
+    <li>非生产：<code>scripts/ui_harness.py:418</code>（e2e 泵桩）；<code>tests/unit/test_web_traffic_stream.py</code> 多处（:821 是测试替身的方法定义，各处载荷未逐个核对）；<code>tests/unit/test_ui_harness_traffic_pump.py:74,83</code>（工作树里未跟踪的新文件）。</li>
+  </ul>
+  <p>暴露路径（已核实）：</p>
+  <ul>
+    <li>提交 <code>669a11fd</code>（2026-11-28 16:33:31 +0800，「修正帧重发落地…(F2, INV-3)」）之前，<code>_traffic_scope_points</code> 对 global / torrent 是 <code>return None if p is None else [p]</code>，自己把单点包成列表；该提交换成 <code>self._abs_points(batch.get("global"))</code> 与 <code>self._abs_points(batch.get(scope))</code>，<code>git show 669a11fd -- src/auto_qb/webui/runtime_stream.py</code> 里两处加减行可见。</li>
+    <li>已提交的 e2e 泵（<code>HEAD:scripts/ui_harness.py</code> 的 <code>_pump_loop</code>，当时 :405-411）直调时传的是 <code>{scope: {单点 dict}}</code>：F2 前能用；F2 后只要有订阅者订阅的正是该系列，每次 publish 都抛，被泵的 <code>except Exception</code> 吞成 <code>last_hit = -1</code>。零订阅者时方法在 :207-208 提前返回 0，不抛。</li>
+    <li>泵桩已在工作树修掉（未提交）：<code>scripts/ui_harness.py:355-360</code> 新增 <code>_pump_frame</code>，返回 <code>{scope: [点]}</code>，<code>_pump_loop</code>（:418-420）改用它；守卫 <code>tests/unit/test_ui_harness_traffic_pump.py::test_pump_frame_red_single_point_dict</code>（:86-91）钉住「单点 dict 过 <code>_abs_points</code> 抛 AttributeError」，文件头 docstring 标注归因为 B6-4a 批取证。生产侧的防御没跟着补，所以入池。</li>
+    <li>未核实：「testbed 全量 e2e 里 traffic 域 25 个用例因等帧超时全败」是主会话转述，本次没有重跑；在任务档案 <code>memory-bank/tasks/26-11-26-webui-traffic-seam-hardening.md</code> 里 grep <code>B6-4a</code> / <code>_pump_frame</code> / <code>25 个</code> 都没命中。数字待认领时复验。</li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
+  <p>方向（未实施：计划外件，范围守恒，用户已拍板入池留档；认领时先复验再定稿）：把 <code>_traffic_scope_points</code> 调用连同后续投递纳入按 scope 隔离的 try/except，异常记入 <code>traffic_notify_dropped</code> 或同形态的新计数。这和同一循环里已有的「队列级 <code>except Exception</code> 计数」（:222-223）、调用方的「单系列计算异常不阻断其余系列」（<code>traffic_sample_events.py:416-419</code>）是同一纪律。入口处整批拒发不合适：正常系列会陪着饿死。</p>
+  <p>待定：被跳过的 scope 要不要占 seq。docstring 的口径是「派发即占号，丢弃必须留下断档痕迹」（:199-201），照此跳过时应当占号，给消费端的断档重拉留痕；「无观测不占号」（回 None，:212-213）是另一回事，别混。</p>
+  <p>守卫：同一批次里放一个畸形系列和一个正常系列（各有一个订阅者），断言正常系列照常收到帧、畸形 scope 的计数递增、调用方不抛；group 成员畸形的同类用例可以一并加。</p>
+  <p>依赖回写（B6-4a 评审 r1 F6，2026-12-06）：e2e 开泵守卫 <code>tests/e2e/lib/traffic-stream.mjs</code> 的 <code>assertPumpFirstFrameLanded</code> 判「泵坏」的唯一信号是 <code>publish_traffic_batch</code> 把异常抛到调用方（泵记 <code>last_hit = -1</code>）。按上面的方向落地后，泵再发畸形载荷时 publish 正常返回 0、<code>last_hit = 0</code>，守卫会按「无订阅者」放行 —— 所以本 issue 落地时守卫判据必须同步改成「该 scope 有订阅者却零命中即失败」；这需要桩的 status 响应带出 per-scope 订阅数（现有 <code>subs</code> 是全 scope 总数，不能直接拿来判）。§02 点名的 <code>test_pump_frame_red_single_point_dict</code> 钉的是 <code>_abs_points</code> 对畸形输入上抛的现状（characterization，非契约），不是这条判据的守卫：只改 publish 层时它照常绿。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-06 03:02 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+</section>
+
+<footer>
+  26-12-06-0302-bug-webui-traffic-publish-malformed-series.html · 便签档（light）· 由 create-issue skill 入池；入池不等于已修，改动状态在上面的「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

@@ -5,7 +5,7 @@
 **Updated:** 2026-11-27 01:29
 **Summary:** 流量图合并缝收口立项轮: 两路取证(代码直读 锚 0c2ab2ec + 16 份历史文档互证)闭环三症状根因矩阵 + grilling 两轮 D1-D6 拍板 + 计划 26-11-26-2333 入库 Open(S0-S6 待显式开工); 零代码改动
 **Topics:** webui-traffic-seam-hardening
-**Refs:** memory-bank/plans/26-11-26-2333-plan-webui-traffic-seam-hardening.html
+**Refs:** memory-bank/plans/26-11-26-2333-plan-webui-traffic-seam-hardening.html, memory-bank/testing/baselines/26-11-30-0254-webui-traffic-seam-hardening.md
 
 ## 本篇只回答
 

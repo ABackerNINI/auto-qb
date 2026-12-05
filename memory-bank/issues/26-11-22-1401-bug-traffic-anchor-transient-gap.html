@@ -11,7 +11,7 @@
 <meta name="doc-topic" content="webui-traffic-anchor-viewport">
 <meta name="doc-refs" content="memory-bank/tasks/26-11-22-1612-webui-traffic-anchor-viewport.md">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="锚领先尾超 2 组距的连续滑动段瞬态左缺口(间歇自愈)">
 <meta name="issue-summary" content="尾锚显式视口下旧窗响应落袋后锚领先尾超 2 组距时, 连续滑动段左缘可超出数据头一瞬态缺口, 间歇自愈(尾追上锚即消)">
 <style>
@@ -104,7 +104,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-11-22-1401-bug-traffic-anchor-transient-gap</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-11-22 14:01</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -142,24 +142,25 @@ TODO</code></pre>
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
   <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
-  <div class="callout">待查（已排除：TODO）</div>
+  <div class="callout">2026-11-30 S6 复核定案（计划 26-11-26-2333 收口批复核，只读取证）：主干根因 = 修剪线/保留合并按尾点取锚，锚领先尾 &gt; 2×组距 + 旧窗落袋重放尾滞后 + 连续滑动段三条件叠加；该分量已随锚优先主干退役。触发条件残余 = cap 头剪（564 = 500+64，五处「最老先剪」无锚感知）+ 隐藏期不剪——机制仍在、行为未变，与计划 S0 取证一致，可达面仅病理路径（长隐藏 &gt;564×si ≈ 19 分钟 @si=2，或对账停摆+长距 GET 失败），常规电池/e2e 不可达。</div>
 </section>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
   <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
-  <p class="todo">TODO / 待定</p>
+  <p>主干修法已落地且升级：修剪线锚 = 显示视口锚优先（`_qbTrimStaleHead` 现行 :1412-1430，B4 批 F5-4 又升级在途滑动拍取 `_qbAnimAnchorAt` 在途位）；keepLine 锚优先（折叠面 :2856-2860 / k=1 面 :2885-2890）；`_qbRetainHistory` 保留 ≥ keepLine 旧列真值点。残余 cap 剪穿面不在本计划认领，归并计划 26-11-26-2333 §02 嫌疑 #2 挂起记账。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-11-22 14:01 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-11-30 — 状态 Open → Done（kb.status）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>2026-11-30 — S6 场景复核（计划 26-11-26-2333）：常规复现条件（修剪/保留按尾）在当前代码已不可构造，机制被守阵钉死；极端叠加形可构造但只经病理面可达（长隐藏 &gt;564×si ≈ 19 分钟 @si=2），S6 真机冒烟（≥10 分钟稳态）时长不足以触顶，只能作观察项不作硬判据。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>2026-11-30 — 主干修复面确认落地且升级：修剪线/保留合并锚优先（:1412-1430/:2806/:2858/:2887 现行锚点）+ F5-4/S4-6 显示视口锚加固；守阵钉面 = stream A7/A7b/A7c、kernel L9b/L5-L7/J 系、gate G5（隐藏回场 rewin 瞬落）。触发三条件之「修剪/保留按尾」分量已不存在 → 翻 <strong>Done</strong>；残余 cap 剪穿面归并计划 26-11-26-2333 §02 嫌疑 #2（挂起，已记 S6 复核），真机长隐藏冒烟若见左缺口一帧按嫌疑 #2/新 issue 处置，不改判本 issue。</p>
 </section>
 
 <footer>

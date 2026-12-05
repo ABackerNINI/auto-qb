@@ -352,6 +352,14 @@ def _install_search_refresh_probe(app, mgr, site_conf, groups_cap: int | None = 
     app.router.routes[0:0] = probes
 
 
+def _pump_frame(scope: str, t: float, dl: int, up: int) -> dict:
+    """流量泵单帧载荷: {scope: [点]} —— 点列形态(F2 契约: publish_traffic_batch 的 global /
+    torrent 系列值 = 点列 [{t, dl, up}...], _abs_points 逐点 .get("abs"); 单点 dict 会被逐键
+    迭代成字符串而抛 AttributeError)。每 tick 一个新点, 与 F2 前生产代码自行包出的 [点] 逐字
+    等价; 契约由 tests/unit/test_ui_harness_traffic_pump.py 钉住。"""
+    return {scope: [{"t": t, "dl": dl, "up": up}]}
+
+
 def _install_traffic_stream_probe(app, mgr) -> None:
     """流量步进 SSE 事件泵控制端点(plan 26-11-18-0037 阶段 3 e2e 面; 仅回环测试桩, 不进生产)
 
@@ -377,21 +385,26 @@ def _install_traffic_stream_probe(app, mgr) -> None:
         pumpT0: floor(now/si)*si + si, 评审 T4b #1) —— 事件 lastT 跟住墙钟, 前端 watchdog
         (D9 静默重拉)与「滞后 Ns」徽标量纲不误触发。
       mode=stop    停泵(幂等)。
-      mode=status  -> {running, scope, si, steps, pushed, last_t, last_push_at, last_hit, subs};
+      mode=status  -> {running, scope, si, steps, pushed, last_t, last_push_at, last_hit, last_err,
+                        subs};
         last_push_at = 末次 publish 墙钟(time.time) —— 渲染延迟断言以它为「样本落地」时刻,
         与页面侧 fxBeatAt(Date.now)同主机时钟对读; last_hit = 末次 publish 送达的订阅队列数
-        (0 = 无订阅者, 帧被静默丢弃 —— hub 契约: 静默是停流信号); subs = 当前流量步进订阅
-        队列总数(排障「帧没到」第一眼)。
+        (0 = 无订阅者, 帧被静默丢弃 —— hub 契约: 静默是停流信号; -1 = 末次 publish 抛了异常,
+        last_err 带异常摘要「类型: 消息」, publish 成功即清空 —— 泵烂了查 status 一眼可见, 不再
+        只表现成用例「等帧超时」); subs = 当前流量步进订阅队列总数(排障「帧没到」第一眼)。
+        泵自停(steps 采满 / ttl 到点)后 status 仍回末泵字段、running=False(steps=1 的泵首帧
+        即自停, 开泵守卫要读到首帧结果); start / stop 清档, 之后只剩 {running: False}。
     """
     first_probe = len(app.router.routes)
     _pump_lock = threading.Lock()
-    _pump_slot: dict = {"cfg": None}
+    _pump_slot: dict = {"cfg": None, "done": None}
 
     def _stop_locked() -> None:
         cfg = _pump_slot["cfg"]
         if cfg is not None:
             cfg["stop"].set()
             _pump_slot["cfg"] = None
+        _pump_slot["done"] = None
 
     def _pump_loop(cfg: dict) -> None:
         """泵线程: 首帧立即, 之后每 si 秒一帧; steps 采满/ttl 到点/stop 置位三出口。"""
@@ -402,15 +415,16 @@ def _install_traffic_stream_probe(app, mgr) -> None:
             pushed = 0
             while not cfg["stop"].is_set():
                 try:
-                    cfg["last_hit"] = mgr.web.publish_traffic_batch(
-                        {cfg["scope"]: {
-                             "t": t,
-                             "dl": cfg["dl"],
-                             "up": cfg["up"]
-                         }}
-                    )
-                except Exception:
-                    cfg["last_hit"] = -1
+                    frame = _pump_frame(cfg["scope"], t, cfg["dl"], cfg["up"])
+                    hit, err = mgr.web.publish_traffic_batch(frame), ""
+                except Exception as e:
+                    hit, err = -1, f"{type(e).__name__}: {e}"
+                # last_err / last_hit 配对描述同一次 publish: 先落病因, 最后落命中数(提交标记) ——
+                # status 读到 last_hit 即配对到同一次的 last_err, 不会落在两次赋值之间。两行都排在
+                # 下面的 print 之前: print 自己抛错(桩 stdout 管道断开)让线程带病死亡时, 病因已落
+                cfg["last_err"] = err
+                cfg["last_hit"] = hit
+                if err:
                     print("[harness] traffic pump publish failed(帧丢失, 与生产派发同纪律不中断)", flush=True)
                 pushed += 1
                 cfg["pushed"] = pushed
@@ -427,6 +441,7 @@ def _install_traffic_stream_probe(app, mgr) -> None:
             with _pump_lock:
                 if _pump_slot["cfg"] is cfg:
                     _pump_slot["cfg"] = None
+                    _pump_slot["done"] = cfg  # 自停靠档: status 仍回末泵字段(开泵守卫读首帧结果)
 
     @app.post("/__harness__/traffic_stream")
     def _traffic_stream(
@@ -446,10 +461,13 @@ def _install_traffic_stream_probe(app, mgr) -> None:
         if mode == "status":
             with _pump_lock:
                 cfg = _pump_slot["cfg"]
+                running = cfg is not None
+                if cfg is None:
+                    cfg = _pump_slot["done"]
                 if cfg is None:
                     return {"running": False}
                 return {
-                    "running": True,
+                    "running": running,
                     "scope": cfg["scope"],
                     "si": cfg["si"],
                     "steps": cfg["steps"],
@@ -457,6 +475,7 @@ def _install_traffic_stream_probe(app, mgr) -> None:
                     "last_t": cfg.get("last_t", 0),
                     "last_push_at": cfg.get("last_push_at", 0),
                     "last_hit": cfg.get("last_hit", 0),
+                    "last_err": cfg.get("last_err", ""),
                     "subs": mgr.web.traffic_stream_subscriber_count(),
                 }
         if mode == "start":
@@ -478,6 +497,7 @@ def _install_traffic_stream_probe(app, mgr) -> None:
                     "pushed": 0,
                     "last_t": 0,
                     "last_push_at": 0.0,
+                    "last_err": "",
                 }
                 _pump_slot["cfg"] = cfg
             threading.Thread(target=_pump_loop, args=(cfg, ), daemon=True, name="harness-traffic-pump").start()

@@ -11,7 +11,9 @@ trigger: 在 `.commands/**/*.py` 注释或 docstring 里用圈号(①-⑳)引用
 diagnose: '`tests/unit/test_ascii_symbol_guard.py::test_repo_matches_frozen` 报「新增/超量 <file> [circled]: 实测 1 > 冻结 0」; 提交闸门(`test.pkg.scoped`)**只跑 `.commands` 包测试**, 不含 `tests/unit`, 所以提交时全绿、`test.full` 才红 —— **闸门绿不等于编码约束满足**。'
 fix: 注释改 ASCII 写法(`skill 第 5 节(产出与裁决)` / `plan ... 第 5 节`); 写完 `commands run kb.index`; 别去改冻结表(那是存量豁免, 不是新增许可)。
 guard: '`tests/unit/test_ascii_symbol_guard.py::test_repo_matches_frozen`(只在 `test.full` 轨, 提交闸门不覆盖)。'
-recurrence_log: []
+recurrence_log:
+  - date: '2026-11-29'
+    why: '流量图合并缝 B4a 批: 实施者在 traffic_group_assembly.py 注释写「F5①」引用计划条目编号, 本轮在 test.quick 即红。没命中原因: 实施者知道规则, 但引用计划编号时惯性沿用计划原文的圈号写法; 抓红后即改 F5-1 形态。教训: 引用带圈号的计划/文档编号入码时, 顺手改 ASCII 形态而不是照抄。'
 notes: '[文件头]
 
   # 代码注释里的圈号图形符号只在 test.full 暴露
