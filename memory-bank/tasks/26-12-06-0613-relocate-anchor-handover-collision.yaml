@@ -1,0 +1,23 @@
+topic: relocate-anchor-handover-collision
+plan: ''
+issues:
+- memory-bank/issues/26-12-06-0613-bug-relocate-a8-alias-member-without-handover.html
+- memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html
+- memory-bank/issues/26-12-06-0613-bug-relocate-summ-ignores-started.html
+- memory-bank/issues/26-12-06-0613-docs-agents-md-stale-pitfall-writing.html
+- memory-bank/issues/26-12-06-0613-refactor-kb-cap-debt-flaky-guards-slices.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-06 06:13
+events:
+- time: 2026-12-06 06:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池批评审 r1 自查闭合对照表: F1(minor, docs-agents-md-stale-pitfall-writing.html:108, 引文逐字校验 PASS) §02 对照锚点误写 memory-bank/active-context/, 已改为 tasks/26-12-05-0050-webui-state-delivery-overhaul.yaml:63-67; 改后 kb.docmap 1611 文档/878 专题全过、kb.check 绿; 增量 2 行<=30 且无 blocker/无敏感面 -> 自查通道允许; 计数 修 1/入池 0/检 1/1/轮 1'
+hold: ''
+checksum: d1b977e02bd52ec369ea0a682d9bb66428873642a382ecca1a243cacb8dd59d4
