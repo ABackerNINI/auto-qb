@@ -16,6 +16,9 @@ import { requireMode } from './lib/mode.mjs';
  *   4. S7 装饰记忆化(plan 26-10-07-0414): decorate.js decoratedGroups 的 WeakMap 层 ——
  *      未脏组行的装饰结果引用恒等(= 未重算的直接证据, 页内 === 断言), 脏行 miss 重算且
  *      装饰结果与无记忆化逐字段一致、键集形状不变(computed 静默白屏坑的形状红线)。
+ *   5. S6/D11 窗口内切回旧视图走增量: 被动旁听真实 /api/state 请求串与响应体 —— 版本推进
+ *      若干代(远在 300 窗口内)后切走再切回, 切回那一拍必须带目标视图自己的 rid + view、
+ *      响应 full=false 且顶层无 torrents/groups/singles/shows 全量数组。
  * 桩服务(scripts/ui_harness.py)的命令泵只真改 pause/resume 状态(见 _apply_truth), 删除
  * 不落合成数据 ⇒ removed 路径在这里走注入桩态直测, 不走 UI 删除(真删除会减少共享桩的
  * 种子总数, 打破 views.spec 的 `filteredTorrents.length === TORRENTS` 精确断言)。
@@ -137,6 +140,35 @@ async function deltaRounds(page) {
   return (await readInst(page, '(window.__d && window.__d.rounds) || []')) || [];
 }
 
+/**
+ * 被动旁听页面真实 /api/state 请求串与响应体(不改写响应 —— 线级判据要钉线上载荷)。
+ * request 先占位, response 按 URL 回填末尾未配对的一条; 返回数组按发出顺序增长。
+ * @param {import('@playwright/test').Page} page
+ */
+function armStateWire(page) {
+  /** @type {{url: string, status: number|null, body: any}[]} */
+  const calls = [];
+  const isState = (/** @type {string} */ url) => /\/api\/state(\?|$)/.test(url);
+  page.on('request', (req) => {
+    if (isState(req.url())) calls.push({ url: req.url(), status: null, body: undefined });
+  });
+  page.on('response', (res) => {
+    if (!isState(res.url())) return;
+    const url = res.request().url();
+    let slot = [...calls].reverse().find((c) => c.url === url && c.body === undefined);
+    if (!slot) {
+      slot = { url, status: null, body: undefined };
+      calls.push(slot);
+    }
+    slot.status = res.status();
+    res.json().then((j) => { slot.body = j; }).catch(() => {});
+  });
+  return calls;
+}
+
+/** /api/state 响应顶层全量数组键(S6 线级守阵)。 */
+const FULL_ARRAY_KEYS = ['torrents', 'groups', 'singles', 'shows'];
+
 for (const skin of SKINS) {
   test.describe(`皮肤 ${skin}(S4: 增量合并冒烟)`, () => {
     installRuntimeErrorGuard(test);
@@ -229,7 +261,8 @@ for (const skin of SKINS) {
       for (const [k, v] of Object.entries(r)) {
         if (v !== null) expect(v, `applyStateRows 行级语义: ${k}`).toBe(true);
       }
-      /* 收尾(页内还原 + 顺带冒烟「lastRid 置空 ⇒ 恒全量」路径, 切视图同款):
+      /* 收尾(页内还原 + 顺带冒烟「当前视图游标置空 ⇒ 恒全量」路径;
+       * S6/D11 后切视图改带目标视图自己的游标, 只有该视图游标为 null 才全量):
        * 先踢一次 refresh(只踢一次 —— 在轮询循环里反复踢会堆叠请求链), 再轮询读探针。
        * !判据读「踢出之后是否落过一次 full=true」而不是「最后一轮是不是 full=true」
        * (issue 26-10-11-1825): 后者对轮次到达顺序敏感 —— 轮询链在飞的旧 rid 请求会被桩
@@ -283,6 +316,96 @@ for (const skin of SKINS) {
       const deltaOnes = rounds.slice(roundsBefore).filter((r) => r.full === false);
       expect(deltaOnes.length, '整组暂停后的更新轮至少有一次增量轮').toBeGreaterThan(0);
       expect(deltaOnes.some((r) => (r.buckets || '').includes('groups')), '增量轮带 groups 桶(view=group 裁剪)').toBe(true);
+    });
+
+    test('S6 窗口内切回旧视图走增量: 真实请求带目标视图 rid/view 且响应无全量数组', async ({ page }) => {
+      // 判据钉在线上: 切页请求串 + 响应体, 不用 vm 桩态代替(命令泵 error/hang 下真值不推进)。
+      requireMode(test, { cmdResult: 'ok' });
+      const calls = armStateWire(page);
+      await openApp(page, skin);
+      await tab(page, 'torrents').click();
+      await expect(page.locator('.torrent-row').first()).toBeVisible({ timeout: 15_000 });
+      const initialFull = () => calls.find((c) => c.body && c.body.full === true &&
+        new URL(c.url).searchParams.get('view') === 'torrent');
+      await expect.poll(() => !!initialFull(), {
+        message: '种子视图首拍全量落袋', timeout: 20_000,
+      }).toBe(true);
+      const fullCall = initialFull();
+      if (!fullCall) throw new Error('S6 线级守阵: 首拍全量未落袋');
+      const initialRid = fullCall.body.rid;
+      expect(typeof initialRid, '首拍全量带数字 rid').toBe('number');
+
+      // 两次真手势暂停推进若干代(远小于 300 窗口); 每拍等当前视图游标真前进再走下一拍。
+      let lastRid = initialRid;
+      for (let i = 0; i < 2; i++) {
+        const rows = page.locator('.torrent-row');
+        const n = await rows.count();
+        let target = null;
+        for (let j = 0; j < n; j++) {
+          const cls = (await rows.nth(j).getAttribute('class')) || '';
+          if (!cls.includes('s-paused')) { target = rows.nth(j); break; }
+        }
+        expect(target, `第 ${i + 1} 拍存在未暂停的种子行`).toBeTruthy();
+        if (!target) throw new Error('S6 线级守阵: 无可暂停种子行');
+        await clickRow(page, target, { button: 'right' });
+        await ctxItemById(page, 'pause').first().click();
+        await expect.poll(async () => {
+          const rid = await readInst(page, 'vm.lastRid');
+          return typeof rid === 'number' && rid > lastRid;
+        }, { message: `第 ${i + 1} 拍暂停真值轮落定`, timeout: 8_000 }).toBe(true);
+        lastRid = await readInst(page, 'vm.lastRid');
+      }
+      const targetRid = await readInst(page, 'vm.lastRids.torrents');
+      expect(typeof targetRid === 'number' && targetRid > initialRid,
+        '种子视图自己的游标已推进且在窗口内').toBe(true);
+
+      // 切到 groups 再真暂停一次: 让当前全局版本与种子视图游标拉开, 且 groups 格 rid 不同。
+      await tab(page, 'groups').click();
+      await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 15_000 });
+      await expect.poll(async () => {
+        const rid = await readInst(page, 'vm.lastRids.groups');
+        return typeof rid === 'number' && rid >= targetRid;
+      }, { message: '分组视图切页轮落定', timeout: 8_000 }).toBe(true);
+      const groupRows = page.locator('.group-row[data-table="group"]');
+      const groupN = await groupRows.count();
+      let groupTarget = null;
+      for (let j = 0; j < groupN; j++) {
+        const cls = (await groupRows.nth(j).getAttribute('class')) || '';
+        if (!cls.includes('s-paused')) { groupTarget = groupRows.nth(j); break; }
+      }
+      expect(groupTarget, '存在未暂停的组行').toBeTruthy();
+      if (!groupTarget) throw new Error('S6 线级守阵: 无可暂停组行');
+      await clickRow(page, groupTarget, { button: 'right' });
+      await ctxItemById(page, 'pause').first().click();
+      await expect.poll(async () => {
+        const rid = await readInst(page, 'vm.lastRids.groups');
+        return typeof rid === 'number' && rid > targetRid;
+      }, { message: '分组视图暂停真值轮落定', timeout: 8_000 }).toBe(true);
+
+      // 标记切回前已发出的请求; 之后只认新发出的 /api/state 串。
+      const mark = calls.length;
+      await tab(page, 'torrents').click();
+      await expect(page.locator('.torrent-row').first()).toBeVisible({ timeout: 15_000 });
+      const switchBack = () => calls.slice(mark).find((c) => {
+        if (!c.body || typeof c.body !== 'object') return false;
+        const q = new URL(c.url).searchParams;
+        return q.get('view') === 'torrent' &&
+          Number(q.get('rid')) === targetRid &&
+          c.body.full === false &&
+          FULL_ARRAY_KEYS.every((k) => !(k in c.body));
+      });
+      await expect.poll(() => !!switchBack(), {
+        message: '切回那一拍带种子视图自己的 rid/view 且回增量、无全量数组', timeout: 15_000,
+      }).toBe(true);
+      const call = switchBack();
+      if (!call) throw new Error('S6 线级守阵: 切回增量轮未落袋');
+      const q = new URL(call.url).searchParams;
+      expect(q.get('rid'), '请求串带目标视图自己的 rid').toBe(String(targetRid));
+      expect(q.get('view'), '请求串带目标视图 view').toBe('torrent');
+      expect(call.body.full, '响应为增量轮').toBe(false);
+      for (const k of FULL_ARRAY_KEYS) {
+        expect(k in call.body, `响应顶层无全量数组 ${k}`).toBe(false);
+      }
     });
 
     test('S7 装饰记忆化: 未脏组行装饰结果引用恒等(未重算) + 脏行重算且与无记忆化逐字段一致', async ({ page }) => {

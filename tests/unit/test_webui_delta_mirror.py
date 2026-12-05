@@ -30,8 +30,11 @@
   对照: store 驱动常规轮不受影响照常行级增量
 - test_m6_restart_ver_seeding_old_rid_full: M6 —— 进程重启 ver 时间播种(runtime.py:137-138,
   不回落): 时间线/累积器归零, 旧客户端 rid 窗外 -> 全量(R10); 对照: 重启后新一轮增量照常
-- test_m7_window_slide_out_and_rid_ahead_full: M7 —— 窗口滑出(41 代未消费, maxlen=40 把客户端
-  所在代挤出)与 rid>ver(时钟倒挂)都退化全量(R3/R10), 全量重放补齐后 ≡ A
+- test_m7_window_slide_out_and_rid_ahead_full: M7 —— 窗口滑出(窗口常量+1 代未消费, maxlen
+  把客户端所在代挤出; S6/D21 常量 300)与 rid>ver(时钟倒挂)都退化全量(R3/R10), 全量重放补齐后 ≡ A
+- test_s6_switch_back_within_window_delta_then_slide_out_full: S6/D11 验收 —— 两个视图各持
+  自己游标交替请求仍在窗口内走增量(逐拍断言 full=false 且响应无全量数组), 滑出 300 代窗口后
+  两视图都回全量(full=true 且无 delta/removed)
 - test_m8_show_view_delta_enabled_matrix: M8(S9b 改写) —— show 视图已启用增量(S9 前恒 full 的
   启用矩阵翻开): 归约命中(delta.shows 回剧行字段级稀疏补丁 + 连带 groups/singles/torrents 成员索引桶,
   P-02 二期后索引源 = singles ∪ torrents), B ≡ A;
@@ -106,6 +109,7 @@ from auto_qb.infra.clock import SYSTEM_CLOCK
 from auto_qb.infra.utils import group_key_fingerprint
 from auto_qb.torrents import REQUIRED_TORRENT_FIELDS, TorrentStore
 from auto_qb.webui import WebUIRuntime
+from auto_qb.webui.runtime_common import _DELTA_TIMELINE_MAX
 from auto_qb.webui.views import WebviewMixin
 
 from helpers import FakeClient, FakeTorrent
@@ -827,12 +831,12 @@ def test_m6_restart_ver_seeding_old_rid_full():
 
 def test_m7_window_slide_out_and_rid_ahead_full():
     store, rt, m, ct, cg = _mirror(("H1", "H2"))
-    # 41 代未被 ct/cg 消费: maxlen=40 把客户端所在代挤出时间线
-    for i in range(41):
+    # 窗口常量+1 代未被 ct/cg 消费: maxlen 把客户端所在代挤出时间线(S6/D21 常量 300)
+    for i in range(_DELTA_TIMELINE_MAX + 1):
         _beat(store, "H1", dlspeed=100 + i)
         m.publish()
         m.sync()  # 仅 A 快照消费(维持生产节拍), ct/cg 缺席
-    assert len(rt._delta_timeline) == 40
+    assert len(rt._delta_timeline) == _DELTA_TIMELINE_MAX
     assert rt._delta_timeline[0]["ver"] > ct.rid  # 前置: 客户端 rid 已窗外
     out = m.sync(ct, cg)  # 窗口滑出 -> 全量(R10), 重放补齐后 ≡ A
     for resp in out["resps"]:
@@ -842,6 +846,35 @@ def test_m7_window_slide_out_and_rid_ahead_full():
     ahead = rt.ensure_state(rt.group_view_ver + 5, "torrent")
     assert ahead["full"] is True and "torrents" in ahead
     assert "delta" not in ahead and "removed" not in ahead
+
+
+# ---------- S6/D11: 分视图游标 —— 窗口内切回走增量, 窗外全量 ----------
+
+
+def test_s6_switch_back_within_window_delta_then_slide_out_full():
+    """两视图各持自己的 rid: 窗口内切回仍拿增量(响应无全量数组); 滑出 300 代窗口才全量。"""
+    store, rt, m, ct, cg = _mirror(("H1", "H2"))
+    # 两客户端都在基线代停留, 中间 3 代只由 A 快照维持生产节拍(模拟人在另一个视图)。
+    for i in range(3):
+        _beat(store, "H1", dlspeed=100 + i)
+        m.publish()
+        m.sync()
+    for c in (ct, cg):  # 切回每个视图: 各自带自己的游标请求, 都在窗口内 -> 增量
+        resp = rt.ensure_state(c.rid, c.view)
+        assert resp["full"] is False and "delta" in resp
+        for arr in ("torrents", "groups", "singles", "shows"):
+            assert arr not in resp, "窗口内切回旧视图不得回全量数组"
+        c.apply(resp)
+    m.sync(ct, cg)  # B ≡ A 仍成立(两视图各自游标互不串台)
+    # 滑出窗口: 两客户端都不消费满一窗, 旧游标被 maxlen 挤出 -> 全量。
+    for i in range(_DELTA_TIMELINE_MAX):
+        _beat(store, "H1", dlspeed=200 + i)  # 每拍真变化, 免被 S4c 零发布吞掉
+        m.publish()
+        m.sync()
+    assert rt._delta_timeline[0]["ver"] > ct.rid > 0
+    out = m.sync(ct, cg)
+    for resp in out["resps"]:
+        assert resp["full"] is True and "delta" not in resp and "removed" not in resp
 
 
 # ---------- M8: show 视图增量启用(S9b 翻开启用矩阵; S5 期本用例断言恒 full) ----------
@@ -1257,7 +1290,7 @@ def test_fuzz_random_operation_sequence():
         # torrent 视图响应无 groups 桶, 客户端恒空不入阵)
         _assert_group_members_hash_index(cg, f"fuzz@ver{cg.rid}/group视图")
         _assert_group_members_hash_index(cs, f"fuzz@ver{cs.rid}/show视图")
-    assert len(rt._delta_timeline) <= 40  # 时间线上限守卫
+    assert len(rt._delta_timeline) <= _DELTA_TIMELINE_MAX  # 时间线上限守卫(读常量, 防再漂移)
     assert store.client.torrents  # 增删随机游走后库非空(操作池自检)
 
 

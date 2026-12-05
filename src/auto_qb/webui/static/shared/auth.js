@@ -98,6 +98,8 @@ window.AQB_AUTH = {
       this.searchTimer = null;
       this.groups = [];
       this.status = {};
+      // S6/D11: 换身份清全部视图游标(不是只清当前视图), 防切回旧视图带着上一会话的 rid 吃错代。
+      if (this.lastRids) for (const v of Object.keys(this.lastRids)) this.lastRids[v] = null;
       this.lastRid = null;
       this.pollFails = 0;
       this.serviceDown = false;
@@ -167,7 +169,9 @@ window.AQB_AUTH = {
       this.authError = "";
       this.authErrorKind = "";
       this.pendingToken = candidate;
-      this.lastRid = null;  // 重新鉴权/换密钥: 强制全量取一次分组视图
+      // 重新鉴权/换密钥: 全部视图游标清零(本次验证快照只回填当前视图, 见下方 state.rid 采纳)。
+      if (this.lastRids) for (const v of Object.keys(this.lastRids)) this.lastRids[v] = null;
+      this.lastRid = null;
       try {
         // 用候选密钥直接验证: 成功前 this.token 不提交、authRequired 不解除, 主界面 DOM 绝不渲染
         const state = await this._request("/api/state", {}, candidate);
@@ -184,6 +188,7 @@ window.AQB_AUTH = {
         this.singles = this._materializeSingles(state.singles, bootIdx);
         this.torrents = state.torrents || [];
         this.shows = state.shows || { list: [], unrecognized: [] };
+        // S6/D11: 登录快照的 rid 只落当前视图那一格(lastRid computed 代理), 其余视图仍为 null。
         if (typeof state.rid === "number") this.lastRid = state.rid;
         this.serviceDown = false;
         this.token = candidate;  // 验证通过才提交为当前身份

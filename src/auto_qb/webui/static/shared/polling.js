@@ -753,7 +753,8 @@ window.AQB_POLL = {
     /* —— 在途合流守卫(2026-11-21, 真机 F12 取证)————————————————————
      * /api/state 的触发源相互独立且无互斥: 主轮询骨架(scheduleNext 的 chain 形态只保证骨架
      * 自身拍间不堆叠)、SSE ver 事件 60ms 去抖后直调(startEvents)、回前台补拉(lifecycle
-     * visibilitychange)、切视图直调(goView)。两个驱动几乎同时触发时各自读到同一个 lastRid
+     * visibilitychange)、切视图直调(goView)。两个驱动几乎同时触发时各自读到同一个
+     * lastRid(当前视图那一格, S6/D11 的 computed 代理)
      * => 同 rid 双发: URL 逐字节相同, 服务端按同一窗口归约/同一全量应答 => 载荷逐字节相同
      * (真机实测同 rid 一对 44.4kB 同尺寸响应)。代价是一次白跑的请求 + 双份 JSON.parse/应用;
      * delta upsert 幂等无正确性问题, 纯浪费面。守卫语义: 在途即合流 —— 记 _refreshQueued 后
@@ -785,21 +786,25 @@ window.AQB_POLL = {
     },
     async _refreshOnce() {
       try {
-        // rid 增量: 带上已持有的视图版本, 服务端版本未变时不回传数组(响应体趋近于零)。
+        // rid 增量: 带上**当前视图自己**的游标(lastRid 是 lastRids[viewMode] 的 computed 代理,
+        // S6/D11), 服务端版本未变时不回传数组(响应体趋近于零)。
         // P1-1: 同时带上当前视图名, 服务端只回该视图需要的数组(响应体 ≈1/4)。
-        // 切视图时 goView 会把 lastRid 置空 => 强制取一次全量, 别的视图不会停在旧数据上。
+        // 切视图不再置空: viewMode 一换, lastRid 读到的就是目标视图那一格 —— 没来过才是 null
+        // (全量首拍), 切回旧视图则带它自己的游标走增量; 滑出 300 代窗口由服务端回全量。
         // delta=1(plan S4, P-05 定案: 默认开、不加配置键): 声明客户端懂增量协议 ——
         //   服务端 rid 落在时间线窗口内时回增量载荷(full=false), 本地由 applyStateRows
-        //   行级合并; 窗外/降级/切视图后 lastRid 已置空 => 服务端恒回全量(full=true), 天然兼容。
+        //   行级合并; 窗外/降级/该视图游标为 null => 服务端恒回全量(full=true), 天然兼容。
+        // 同一拍快照 reqView/reqRid: 请求串里的视图名与游标成对, 采纳守卫也按这对判据走。
+        const reqView = this.viewMode;
+        const reqRid = this.lastRid;
         const qs = [];
-        if (this.lastRid !== null) qs.push(`rid=${this.lastRid}`);
-        if (this.viewMode === "torrents") qs.push("view=torrent");
-        else if (this.viewMode === "shows") qs.push("view=show");
+        if (reqRid !== null) qs.push(`rid=${reqRid}`);
+        if (reqView === "torrents") qs.push("view=torrent");
+        else if (reqView === "shows") qs.push("view=show");
         else qs.push("view=group");
         qs.push("delta=1");
         const query = `?${qs.join("&")}`;
         // 请求发出时的视图快照: 下方 lastRid 采纳守卫用它识别「在途旧视图轮」(切视图竞态, 见注)。
-        const reqView = this.viewMode;
         const state = await this.api("/api/state" + query);
         // S3 version-reload(计划 26-11-11-0630 §03/§04): 轮询数据处理入口的**单点**变更沿,
         // 放在一切赋值/应用之前 —— 服务端版本与本页基线不一致即 reload 自愈: 本轮载荷**不应用**
@@ -828,12 +833,12 @@ window.AQB_POLL = {
           // 与历史行为逐字节等价) / delta 分支行级 upsert+removed 剔除; 之后的多选交集/
           // 展开态回验/乐观值重贴等保留机制两条路共用, 时序约束不变。
           this.applyStateRows(state);
-          // lastRid 恒 = 最后收到的 rid —— 仅限视图未变的轮: rid 是四视图共享的全局版本,
-          // 在途轮是旧视图时其 rid 仍是最新的, 但 goView 置空 lastRid 的意图是「下一次请求
-          // 必须全量取新视图数组」(本地新视图数组停留在上次离开该视图时的旧版本); 若让在途
-          // 旧视图轮把 rid 写回来, 被合流的补拍轮/下一轮就带 rid==ver 走零回传, 新视图数组
-          // 永远等不到全量(切过去的视图停在离开时的旧数据)。视图未变时 reqView===viewMode
-          // 恒真, 原语义不变。
+          // 采纳守卫(切视图竞态): lastRid 写入的是**当前视图**那一格(lastRids[viewMode]),
+          // 所以只认视图未变的轮(reqView === this.viewMode)。在途旧视图轮的 rid 虽是全局
+          // 最新版本, 但本地新视图数组还停在离开时的状态 —— 若让它写进新视图那格, 被合流的
+          // 补拍轮/下一轮就带着新视图游标走零回传或错误增量, 新视图永远等不到该拿的那一拍。
+          // 旧视图那格也不被这一拍改写: 它自己的游标仍停在旧视图真实消费到的版本。
+          // 视图未变时 reqView === viewMode 恒真, 原语义不变。
           if (typeof state.rid === "number" && this.viewMode === reqView) this.lastRid = state.rid;
           // !必须在 reapplyPending **之前**: 快照要的是服务端原始值(delta 轮 state 的
           // torrents/singles/groups 已被 applyStateRows 换成 delta 桶 —— 快照同样只比

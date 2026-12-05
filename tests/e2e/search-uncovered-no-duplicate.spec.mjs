@@ -87,7 +87,7 @@ async function search(page, token) {
     await expect.poll(() => readInst(page, 'vm.searchPending'), { timeout: 15_000 }).toBe(false);
 }
 
-/** 切到辅种页并等首行渲染(goView 已置空 lastRid => 一定取一次全量含 groups)。 */
+/** 切到辅种页并等首行渲染(S6/D11: goView 带 groups 视图自己的游标; 首访该视图游标记为 null => 全量含 groups)。 */
 async function gotoTab(page, view, rowSelector) {
     await tab(page, view).click();
     await expect(page.locator(rowSelector).first()).toBeVisible({ timeout: 20_000 });

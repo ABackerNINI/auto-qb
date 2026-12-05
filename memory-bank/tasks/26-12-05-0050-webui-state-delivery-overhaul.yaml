@@ -37,9 +37,9 @@ steps:
   evidence: '端点 gzip 落地(D8): /api/state 内按 Accept-Encoding 保守解析(显式 gzip/q 非 0/大小写不敏感/通配符不算)压 JSONResponse 成品字节, 体>=1024B 才压, mtime=0; Vary 恒带, 压时补 Content-Encoding/Content-Type/Content-Length; 不挂全局中间件/不引 brotli/不碰 SSE; 不退回 jsonable_encoder(解压字节与今天直出逐字一致); 422 端点前校验天然不压, rid/view 不回显。新测试19例+邻近/SSE 92 passed, test.ascii/diff-check OK。'
   updated: 2026-12-05 13:43
 - id: s6-view-cursor
-  state: open
-  evidence: ''
-  updated: 2026-12-05 00:50
+  state: done
+  evidence: '分视图游标与300代窗口落地(D11/D21): runtime_common.py 窗口 40->300(runtime.py deque 自动跟随), 守阵硬编码40改读常量; 前端 lastRids 三格(torrents/groups/shows) + computed lastRid 代理读写当前 viewMode 那格(保留对外接口), setViewMode 切视图不再置空、带目标视图游标, auth/lifecycle 重置清全部格, polling reqView/reqRid 成对并保留在途旧视图轮采纳守卫; views_common 注释同步。已核实 viewMode 取复数值与 lastRids 键一致, 代理映射正确。新测试 test_webui_s6_view_cursor.py(178行)覆盖切回增量/窗外全量/采纳守卫。test.one 96 passed/1 xfailed, e2e delta-sync 2 + views 40 passed。'
+  updated: 2026-12-05 14:26
 - id: s7-closeout
   state: open
   evidence: ''
@@ -145,5 +145,15 @@ events:
   step: ''
   from: ''
   to: 'S5 批评审收口: 分面(正确性/安全/测试缺口)三轮收敛。r1 正确性/安全零发现、测试缺口 2 条(1 major 字节量级守阵自证标准库+重复字符恒真、1 minor q 边界漏负值冲突)全 fix; r2 F1/F2 闭合、新增 F3(夹具自证带±300B 比响应守阵更窄, zlib 漂移先假红); r3 两面零新增、F3 闭合。最终 修 3 / 入池 0 / 检 3/3 / 轮 3。变异验证删压缩/改 compresslevel/放宽 q 下界/last-wins 四类均转红后还原, src/ SHA 一致。字节守阵改用 S0 夹具大载荷裸 ASGI 区间 [18500,20500] 与夹具自证共用同区间。'
+- time: 2026-12-05 14:26
+  command: kb.step
+  step: s6-view-cursor
+  from: open
+  to: done
+- time: 2026-12-05 14:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S6 批评审收口: 分面三面(正确性/安全/测试缺口)两轮收敛。r1 正确性/安全零发现、测试缺口 4 条(1 major S6 抓包判据只改注释无真实切页请求串/响应体守阵; 3 minor 重置自证/未知 viewMode 边界/连续切换同 rid)全 fix; r2 测试缺口面 4 条全闭合, 正确性面正文误报 2 条未闭合经追问澄清为误判(增量 node 电池已真调 _logout、未知 viewMode getter 有行为断言), 两面 findings 均零新增。最终 修 4 / 入池 0 / 检 4/4 / 轮 2。四组变异验证(切视图仍置空/重置只清当前格/getter 不判 undefined/守卫弱化, F1 两皮肤)均转红后还原, src/ 原样。窗口 40->300, 分视图游标 lastRids 三格 + computed 代理。'
 hold: ''
-checksum: c21defb13a60a3ec477fe7eb7e2a399777e3e0cc90c215651f2b96481ada4ddb
+checksum: e5e84a0af1445bc20b1b6cd119b27f88eec39fc0a7dca81825e82e552f66a780

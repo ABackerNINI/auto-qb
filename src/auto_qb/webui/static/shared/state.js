@@ -241,7 +241,10 @@ window.AQB_STATE = {
       serviceDown: false,  // 服务不可达(程序退出): 显示全局横幅, 轮询继续以便恢复后自动接上
       pollFails: 0,        // 连续失败次数(轮询退避: 2s->4s->8s->15s 上限)
       // (主轮轮询句柄 pollTimer 已随轮询骨架上提: polling.js 句柄表 _polls["main"])
-      lastRid: null,       // 已持有的分组视图版本(服务端 rid); null = 尚未取到(强制全量)
+      // S6/D11(plan 26-12-05-0050): 每个视图各记一枚游标(服务端 rid), 互不覆盖;
+      // null = 该视图尚未取到/已重置(强制全量)。对外的 lastRid 是下列 computed 代理,
+      // 读写恒落在当前 viewMode 这一格 —— 轮询请求串/采纳守卫/窗口签名无需改口径。
+      lastRids: { torrents: null, groups: null, shows: null },
       // S3 version-reload 自愈基线(polling.js _versionSelfHeal 读写): 本页 incarnation 首见的
       // 服务端包版本; null = 尚未记基线。初值必须在 data(): Vue3 生产构建对 methods 里的非函数
       // 条目静默跳过(polling.js 里声明恒无效), 下划线字段先例 _searchRefreshAt(下方搜索域)。
@@ -539,6 +542,20 @@ window.AQB_STATE = {
     };
   },
   computed: {
+    /* S6/D11: 分视图游标的对外代理。读 = 当前视图那一格; 写 = 回写当前视图那一格。
+     * 切视图只换 viewMode, 不置空: 旧格留在 lastRids 里, 切回来仍带自己的游标走增量;
+     * 滑出 300 代窗口由服务端 _reduce_delta 的 rid < timeline[0]["ver"] 判据回全量。
+     * node 电池直接驱动这两个函数真跑(见 tests/unit/test_webui_s6_view_cursor.py)。 */
+    lastRid: {
+      get() {
+        const v = this.lastRids ? this.lastRids[this.viewMode] : null;
+        return typeof v === "number" ? v : null;
+      },
+      set(v) {
+        if (!this.lastRids) return;
+        this.lastRids[this.viewMode] = v;
+      },
+    },
     /* 对话框行式明细单份(issue 26-10-20-2231): 跳检预检 verdict 区(固定警示区+三分流, 不出复制钮)
      * 与删除确认框 details 区(目标信息行, 出复制钮)此前两套同构渲染, 现拼成一份行表供 popovers
      * 单一渲染块消费 —— verdict 在前(key "v"+i 保索引序), details 在后(key=label 与原 :key 同口径);

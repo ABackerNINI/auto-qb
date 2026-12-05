@@ -7,7 +7,7 @@ _reduce_delta 按代回放取净效应(D20); 剧键等价映射与迁移候选�
 S9b show 视图解锁(时间线 show 桶推导/局部重聚合/show 归约)。
 
 ## 测试计划(每个测试函数一条)
-- test_timeline_appends_per_publish_and_truncates: 时间线落代/截断 —— 每次发布恰追加一条目(ver 与 group_view_ver 对齐, 本仓 ver 单调), 条目形状 = ver/full/upsert/removed/unrecognized_changed 五键, upsert 桶为 {行键: 字段名集}; 45 次发布后 maxlen=40 截断(最旧 5 条被挤掉)
+- test_timeline_appends_per_publish_and_truncates: 时间线落代/截断 —— 每次发布恰追加一条目(ver 与 group_view_ver 对齐, 本仓 ver 单调), 条目形状 = ver/full/upsert/removed/unrecognized_changed 五键, upsert 桶为 {行键: 字段名集}; 窗口常量 300 代(S6/D21), MAX+5 次发布后按 maxlen 截断(最旧 5 条被挤掉)
 - test_same_tick_upsert_removed_cancel: 交叉抵消(R5) —— 同拍同视图 upsert/removed 同键落代前两清(H3 同拍增删净零), 异键照常保留; show 桶在本用例键源(不在剧键映射)下恒空
 - test_group_key_migration_old_removed_new_upsert: 组键迁移待办(P7) —— 重键(旧键解散+新键接替)不再标 full(D19): 全量重建后逐字段做差, 旧键 removed + 新键补丁, 视图无孤儿行且新行建出
 - test_gate_skipped_round_keys_survive_to_next_gen: 门控跳拍累积(R4) —— 上一版未被取走时 flush 只排空累积不落代, 键集(含组键)并入下一代条目不丢
@@ -82,6 +82,8 @@ from auto_qb.infra.utils import group_key_fingerprint
 
 from auto_qb.webui import WebUIRuntime
 
+from auto_qb.webui.runtime_common import _DELTA_TIMELINE_MAX
+
 from auto_qb.webui.views import WebviewMixin
 
 from helpers import FakeTorrent, FakeTracker
@@ -99,15 +101,18 @@ from webui_delta_support import (
 
 
 def test_timeline_appends_per_publish_and_truncates():
-    """每次发布恰追加一条目 + maxlen=40 截断(plan S2 验收 DoD 第 1 条)"""
+    """每次发布恰追加一条目 + maxlen=窗口常量截断(plan S2 验收 DoD 第 1 条, S6/D21 放宽到 300)"""
     store = make_store("H1")
     rt = _delta_runtime(store)
     base = rt.group_view_ver
+    assert _DELTA_TIMELINE_MAX == 300  # D21 窗口上限守阵(不再 40)
+    assert rt._delta_timeline.maxlen == _DELTA_TIMELINE_MAX
     assert len(rt._delta_timeline) == 0  # 尚未发布: 时间线为空
-    for i in range(1, 46):  # 45 次发布(无 store 增量 -> 空键集条目)
+    total = _DELTA_TIMELINE_MAX + 5
+    for i in range(1, total + 1):  # 窗口 +5 次发布(无 store 增量 -> 空键集条目)
         rt.mark_dirty()
         entry = _publish(rt)
-        assert len(rt._delta_timeline) == min(i, 40)
+        assert len(rt._delta_timeline) == min(i, _DELTA_TIMELINE_MAX)
         assert entry["ver"] == rt.group_view_ver == base + i  # 本仓 ver 单调(qB 为循环, 不回绕)
         assert entry["full"] is False
     # 条目形状(plan S2 数据结构)
@@ -119,7 +124,7 @@ def test_timeline_appends_per_publish_and_truncates():
     assert all(v == set() for v in entry["removed"].values())
     # 环满截断: 最旧 5 条(base+1..base+5)已被挤掉
     vers = [e["ver"] for e in rt._delta_timeline]
-    assert vers[0] == base + 6 and vers[-1] == base + 45
+    assert vers[0] == base + 6 and vers[-1] == base + total
 
 
 def test_same_tick_upsert_removed_cancel():
@@ -567,9 +572,9 @@ def test_reduce_delta_full_branch_matrix():
     state = rt.ensure_state(rt.group_view_ver + 1, "torrent")
     assert state["full"] is True and "torrents" in state
 
-    # d) rid 窗外: 时间线 maxlen=40 把客户端所在代挤出 -> 全量(R10 窗口滑出)
+    # d) rid 窗外: 时间线 maxlen=窗口常量(300)把客户端所在代挤出 -> 全量(R10 窗口滑出)
     store, rt, first = _baseline_rid()
-    for _ in range(40):  # 再落 40 代: 首代(客户端所持)被 maxlen 挤出
+    for _ in range(_DELTA_TIMELINE_MAX):  # 再落满窗口: 首代(客户端所持)被 maxlen 挤出
         rt.mark_dirty()
         _publish(rt)
     assert rt._delta_timeline[0]["ver"] > first  # 前置: 客户端 rid 确已窗外

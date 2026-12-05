@@ -211,10 +211,11 @@ window.AQB_VIEW = {
       this.viewMode = mode;
       this._clearSearchRefreshHint();  // 提示属于"当前视图的结果变化", 切视图即收(计划 26-11-03-0120 F4)
       try { localStorage.setItem("autoqb.ui.view", mode); } catch { /* 持久化失败不影响功能 */ }
-      this.restoreExpandState(mode);  // 切回原视图时把展开态还回去(在 lastRid 置空取全量之前, 用旧行验存活性)
-      // P1-1: 服务端只回当前视图的数组, 切视图后本地持有的 rid 与新视图的数据不再对应
-      // => 置空强制下一轮取全量(切页首帧多一次全量, 换来的是之后每轮只传 1/4)
-      this.lastRid = null;
+      this.restoreExpandState(mode);  // 切回原视图时把展开态还回去(用旧行验存活性, 与游标无关)
+      // S6/D11: 服务端只回当前视图的数组, 但每个视图各自记游标(lastRids[viewMode]) ——
+      // lastRid 是 computed 代理, viewMode 一换读到的就是目标视图那一格; 不再置空强制全量。
+      // 目标视图没来过 => 该格仍是 null, 自然取全量; 切回旧视图则带它自己的游标走增量,
+      // 滑出 300 代窗口才由服务端回全量。在途旧视图轮的采纳守卫在 polling.js 另有一道。
       // fx(S6 后半, plan 26-10-31-2316): 主表三页签方向感知滑动的消费点(flux 专属,
       // flux/fx-mount.js::tabDir), 其它皮肤零调用
       if (this.ui === "flux" && window.AQB_FX_MOUNT) window.AQB_FX_MOUNT.tabDir(mode);

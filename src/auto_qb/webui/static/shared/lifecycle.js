@@ -391,6 +391,8 @@ window.AQB_LIFECYCLE = {
         this.bootstrapping = false;  // FX-01: 本机免鉴权 -> 直接离开"验证中", 不经过密钥表单
         this.authMode = "local";  // R10-01: 身份来源 = 本机免鉴权(不再要求非空密钥串)
         this[AQB_TOKEN_FIELD] = savedToken || AQB_BLANK;  // 有旧密钥仍留着: 关掉开关后无需重新输入
+        // S6/D11: 本机免鉴权入页同样清全部视图游标(跨会话不继承旧 rid)。
+        if (this.lastRids) for (const v of Object.keys(this.lastRids)) this.lastRids[v] = null;
         this.lastRid = null;
         this.startPolling();
         this.loadWebFlagsBoot();  // R2(计划 26-10-02-1955 W1): 登录后取一次功能旗标(跳检菜单开关); boot 期带有限重试(issue 26-11-11-0633)

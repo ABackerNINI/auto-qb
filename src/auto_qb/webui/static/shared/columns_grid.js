@@ -444,7 +444,8 @@ Object.assign(window.AQB_COLUMNS.methods, {
       this._winCtnSync();
     },
     /* 容器顶边相对滚动内容顶的偏移(按 kind 走描述符): 只在签名变化时读一次(getBoundingClientRect
-     * = 强制同步布局, 每帧读会把 P1-3 的收益又吐回去)。签名含 lastRid => 每轮数据最多读一次。 */
+     * = 强制同步布局, 每帧读会把 P1-3 的收益又吐回去)。签名含 lastRid(当前视图那一格,
+     * S6/D11 的 computed 代理) => 每轮数据最多读一次, 切视图换格也会让签名跟着变。 */
     _ensureWinTop() {
       this._ensureWinCtnBind();  // 容器型滚动源惰性绑定(元素引用比对, 常态零开销)
       const base = `${this.viewMode}|${this.page}|${this._winResize}|${this._winSigExtra()}|${this.lastRid}`;
