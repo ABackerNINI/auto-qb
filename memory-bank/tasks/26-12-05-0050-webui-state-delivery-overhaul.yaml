@@ -1,13 +1,13 @@
 topic: webui-state-delivery-overhaul
 plan: memory-bank/plans/26-12-05-0050-plan-webui-state-delivery-overhaul.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s0-fixture
-  state: open
-  evidence: ''
-  updated: 2026-12-05 00:50
+  state: done
+  evidence: 生产形状夹具与载荷量具落地(固定 seed 与合成词表、93 字段、311 种子、211 组)；三项统计在两成内达标，改造前对照数字钉死，做差预研按 3000/5000 档实测；定向与全量测试全绿。零命中比对 BLOCKED：真实抓包在私有目录，隐私红线禁读，以合成 allowlist 与结构断言结构性保证。
+  updated: 2026-12-05 07:29
 - id: s1-drain-idempotent
   state: open
   evidence: ''
@@ -65,5 +65,15 @@ events:
   step: ''
   from: ''
   to: '评审收口(新锚点 d10fa573): 期间远端推进 9 笔(坑档迁 YAML), 旧锚点 r4 作废; 备份后 stash→快进→pop, 2 个坑档 md 冲突按新规程接受删除, 复发与加宽移植进 yaml 条目(trigger/fix/guard/title/triggers/notes)并用 kb.pit recur 落 recurrence_log; issue 两处旧路径改 kb.pit show 写法。新锚点分面两轮: r1 安全面 0 条、正确性面 1 条 nit(悬空 md 引用)已修; r2 两面 0 条、上轮未回退。计数: 修 1 / 入池 0 / 检 1/1 / 轮 2; 基哈希 1fcdffd87732。合流后全量 7360 passed/7 skipped(见基线切片)。'
+- time: 2026-12-05 07:29
+  command: kb.step
+  step: s0-fixture
+  from: open
+  to: done
+- time: 2026-12-05 08:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S0 批评审收口: 分面(正确性+测试缺口)四轮收敛。r1 交 2 条(F1 major 零命中 BLOCKED 无 CI 守阵 / F2 minor gzip mtime 恒真断言)全 fix; r2 复评发现 F2 首修只自证标准库未测被测函数, 定 F3 fix; r3 修复改为暴露 gzip_payload 字节产物、变异验证(删 mtime=0 转红)通过; r4 两面零新增、上轮全闭合。最终 修 3 / 入池 0 / 检 3/3 / 轮 3, 基哈希 61d8b88e9c29。夹具实测: 行均 2531 B、组键 JSON 中位 2491/最大 49575 B、变更 10.29%/9.96%; 做差 3000=11.738ms/5000=20.985ms。零命中比对 BLOCKED 由 skip 守阵固化, 真实抓包在私有目录禁读。'
 hold: ''
-checksum: 4be43c6547a8eb7e09d2cef3c3dceec0ac0f1e315f13346f0c34a4d8b9b64205
+checksum: 036445f7deb489c909521ad68b8a3b9a51bb17cd355f39472a3c0628460c0d6d

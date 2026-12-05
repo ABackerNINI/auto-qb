@@ -7,9 +7,9 @@
 <title>WEBUI 状态下发链路彻底改造：组短号 + 字段级增量 + 端点压缩</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-state-delivery-overhaul">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-05-0050">
-<meta name="doc-updated" content="26-12-05-0050">
+<meta name="doc-updated" content="26-12-05-0729">
 <meta name="doc-refs" content="memory-bank/issues/26-12-02-1321-perf-webui-occ-key-on-demand.html, memory-bank/issues/26-12-02-1322-perf-webui-state-payload-optimizations.html, memory-bank/plans/26-10-07-0414-plan-webui-delta-sync.html, memory-bank/plans/26-11-11-0630-plan-webui-group-hash-ref.html, memory-bank/plans/26-12-02-1259-plan-webui-occ-key-short-fingerprint.html, memory-bank/tasks/26-12-05-0050-webui-state-delivery-overhaul.yaml">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>WEBUI 状态下发链路彻底改造：组短号 + 字段级增量 + 端点压缩</h1>
 <p class="lede">本篇只回答：怎么把 <code>/api/state</code> 的下发链路从「长组键 + 整行重发 + 无压缩」一次性改造成「组短号 + 字段级补丁 + 端点内压缩」，同时纠正脏源与度量基线；不做兼容层。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-05-0050 · <b>doc-updated</b> 26-12-05-0050 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-05-0050 · <b>doc-updated</b> 26-12-05-0729 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令「上一轮治理了种子页 occ_key，但每拍仍然很高，辅种页也需要治理……出一个彻底改造计划」+ 会话 grilling 三轮（Q1–Q25）；取证基于 <code>Z:\R\Download\数据</code> 两份真实 delta 抓包（2026-12-04），分析于 2026-12-04
 </div>
 
