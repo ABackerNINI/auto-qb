@@ -980,7 +980,8 @@ def test_s4c_non_display_beat_zero_publish():
     # force 绕过「已取走」门控, 但 _publish 助手会先清 pending_ver —— 直调 flush 保留前置
     with mock.patch.object(rt, "notify") as spy:
         rt.flush_views(force=True)
-    assert spy.call_count == 0  # 不主动推版本号
+    # 零**视图发布**, 不是零 notify: flush 入口每拍必推一条 beat 活信号, 但本轮早退不推 ver。
+    assert spy.call_count == 1 and spy.call_args[0] == ("beat", {"ver": rt.group_view_ver})
     assert rt.group_view_ver == ver0 and len(rt._delta_timeline) == n0
     assert rt._delta_timeline[-1] is entry0
     assert rt.group_view is views0[0] and rt.flat_view is views0[1]
@@ -998,7 +999,9 @@ def test_s4c_non_display_beat_zero_publish():
         entry = _publish(rt)
     assert entry is not entry0 and entry["ver"] == ver0 + 1
     assert set(entry["upsert"]["torrent"]) == {"H1"}
-    assert spy.call_count == 1 and spy.call_args[0][0] == "ver"
+    # 真发布: flush 入口 beat + 本代 ver 各一条(顺序与载荷都钉住)
+    assert spy.call_count == 2
+    assert [c[0] for c in spy.call_args_list] == [("beat", {"ver": ver0}), ("ver", {"ver": ver0 + 1})]
     assert rt.flat_view is not views0[1]
 
 
@@ -1036,7 +1039,8 @@ def test_s4c_repeated_noop_rounds_not_dirty_dead():
     rt.mark_dirty()
     with mock.patch.object(rt, "notify") as spy:
         rt.flush_views(force=True)  # 绕过「已取走」门控, 但仍须走零发布早退
-    assert spy.call_count == 0
+    # 零视图发布仍推一条 beat 活信号, 不推 ver —— 原意是「零发布」非「零 notify」
+    assert spy.call_count == 1 and spy.call_args[0] == ("beat", {"ver": ver_true})
     assert rt.group_view_ver == ver_true and len(rt._delta_timeline) == n_true
     assert rt._delta_timeline[-1] is entry_true
     assert rt.group_view is views_true[0] and rt.singles_view is views_true[1]

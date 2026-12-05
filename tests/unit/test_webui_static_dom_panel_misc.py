@@ -1134,7 +1134,10 @@ const warns = [];
 console.warn = (...a) => { warns.push(a.join(" ")); };
 const flush = async (n) => { for (let i = 0; i < (n || 12); i++) await null; };
 const fire = async () => { const f = beats.shift(); if (f) f(); await flush(); };
-const mk = (over) => Object.assign({ authOk: true, calls: 0, currentPollMs: () => 1500 }, over || {});
+// 守卫替身恒 false: scheduleNext 的 guard 会问 _pushFresh, 本探针只测骨架启停/代际守卫
+// (门控真值表另见 test_r4_beat_gate_truth_table), 替身让门控恒开、骨架行为与先前一致。
+const mk = (over) => Object.assign({ authOk: true, calls: 0, _pushFresh: () => false,
+  currentPollMs: () => 1500 }, over || {});
 
 (async () => {
   // 1. 主轮 chain: 上一拍没落定前不排下一拍(不堆叠请求; setInterval 形态在这里会堆)

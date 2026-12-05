@@ -1,25 +1,25 @@
 topic: webui-poll-beat-gate
 plan: memory-bank/plans/26-12-06-0531-plan-webui-poll-beat-gate.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s1-backend-beat
-  state: open
-  evidence: ''
-  updated: 2026-12-06 05:31
+  state: done
+  evidence: flush_views 入口 notify beat+ver; 新单测 test_webui_beat_signal.py 2 passed
+  updated: 2026-12-06 06:54
 - id: s2-fe-beat
-  state: open
-  evidence: ''
-  updated: 2026-12-06 05:31
+  state: done
+  evidence: startEvents 注册 beat + _noteViewVersion 版本去重; 静态电池真值表绿
+  updated: 2026-12-06 06:54
 - id: s3-poll-gate
-  state: open
-  evidence: ''
-  updated: 2026-12-06 05:31
+  state: done
+  evidence: guard 加 _pushFresh() 四项判据; F3 pollFails/F5 altOverride 臂真值表绿
+  updated: 2026-12-06 06:54
 - id: s4-guard-sync
-  state: open
-  evidence: ''
-  updated: 2026-12-06 05:31
+  state: done
+  evidence: 事件面五项改六项(+beat); docstring 同步; test_r4_beat_gate_truth_table 新增绿
+  updated: 2026-12-06 06:54
 - id: s5-e2e
   state: open
   evidence: ''
@@ -34,5 +34,25 @@ events:
   step: ''
   from: ''
   to: '计划件 26-12-06-0531 入库(含伴随 task YAML 6 步): 相位锁根因 + beat 活信号方案 D1-D8; 评审 4 轮(r1 blocker 1/major 2/minor 1/nit 3 -> r2 major 1/minor 1/nit 1 -> r3 minor 2 -> r4 零发现)全修, 零 actionable 出口'
+- time: 2026-12-06 06:54
+  command: kb.step
+  step: s1-backend-beat
+  from: open
+  to: done
+- time: 2026-12-06 06:54
+  command: kb.step
+  step: s2-fe-beat
+  from: open
+  to: done
+- time: 2026-12-06 06:54
+  command: kb.step
+  step: s3-poll-gate
+  from: open
+  to: done
+- time: 2026-12-06 06:54
+  command: kb.step
+  step: s4-guard-sync
+  from: open
+  to: done
 hold: ''
-checksum: ed982cab8c1e3cef39c29a21974f129a2ced636c27360ec045a27f25b8b4b548
+checksum: 281604bf58d0dbbaf6073d72c927354748e9d2411dd2575fbb31cccd570bc591

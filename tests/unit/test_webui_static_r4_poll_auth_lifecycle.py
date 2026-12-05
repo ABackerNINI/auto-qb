@@ -1,7 +1,7 @@
 """test_webui_static_r4_poll_auth_lifecycle 测试计划: 存量评审 R4 static 主题清池 P08 —— 轮询/鉴权/生命周期/视图域 行为修复回归 + 纯逻辑 node 电池
 
 ## 测试计划(每个测试函数一条)
-- test_r4_sse_edge_reconnect_state_machine: R5#14(major) + R5#15 —— SSE 断线沿判定与换票重连状态机 node 电池真跑(兑现 polling.js 文件头「探针真跑」注释契约, 兑现前 tests/ 零命中): _esDisconnectEdge 纯函数三分型(undefined 首断/true->false 跳变/重试期 false 非沿) + startEvents 换票接线(POST /api/events/ticket + ?ticket= 连流) + onopen 回置 + 首断沿恰一条 toast + 重试期重复 onerror 只发一条 toast 不叠重试定时器 + 重连必关旧连接换新票 + ver 驱动 60ms 去抖合并(R5#4 修复回归: 落拍 document.hidden 短路, 后台标签不吃 ver 驱动, 恢复可见照常拉) + stopEvents 归置 _esConnected/_esRetry/_verTimer + 换票 await 期间登出落票后不开流(issue 26-11-08-0229 #7: authOk 复查拦在 EventSource 之前, _esBusy 不残留); S2-a 守阵: 事件面清单恰为 cmd/truth/skip_check/errlog/ver 五项, 受理段不进 SSE 事件面(后端不推受理信号)
+- test_r4_sse_edge_reconnect_state_machine: R5#14(major) + R5#15 —— SSE 断线沿判定与换票重连状态机 node 电池真跑(兑现 polling.js 文件头「探针真跑」注释契约, 兑现前 tests/ 零命中): _esDisconnectEdge 纯函数三分型(undefined 首断/true->false 跳变/重试期 false 非沿) + startEvents 换票接线(POST /api/events/ticket + ?ticket= 连流) + onopen 回置 + 首断沿恰一条 toast + 重试期重复 onerror 只发一条 toast 不叠重试定时器 + 重连必关旧连接换新票 + ver 驱动 60ms 去抖合并(R5#4 修复回归: 落拍 document.hidden 短路, 后台标签不吃 ver 驱动, 恢复可见照常拉) + stopEvents 归置 _esConnected/_esRetry/_verTimer + 换票 await 期间登出落票后不开流(issue 26-11-08-0229 #7: authOk 复查拦在 EventSource 之前, _esBusy 不残留); beat 活信号(plan 26-12-06-0531 S2): startEvents 注册 beat 监听 + _lastBeatAt 回填 + 与 ver 共用版本去重判定(_noteViewVersion, 同版本不取数/更高版本恰一次), 事件面清单随之从五项升为六项(cmd/truth/skip_check/errlog/ver/beat), 受理段仍不进 SSE 事件面(后端不推受理信号); S2/S3 门控真跑电池另见 test_r4_beat_gate_truth_table
 - test_r4_poll_backoff_and_stop_onend: R5#17 + R5#5 —— 轮询失败退避曲线真跑分型(骨架探针把 currentPollMs 桩成常量的绕过面在此补上): pollFails=0..4 序列(1.5s 档 3000/6000/12000/15000 封顶)、大库 3s 档与总量未知 2s 档、refresh 成功清零/失败递增封顶 4/401 分支停轮询+拆推送不续排(R5#2 第二半); stopPoll 对 awaitPoll 收摊走 onEnd 且兑现 null(文件头契约「收敛/耗尽/到点都走」含外部叫停), startPoll 顶掉同 key 有界等待 onEnd 不双调, 收敛路径(finish)与叫停路径互斥不双调; onEnd 抛异常不吞 settle(issue 26-11-08-0229 #8: stopPoll 与 finish 两路同式 try/finally, settle 必达、异常照常上抛不吞不藏); fail 路(fn 抛异常 reject)不走 onEnd、句柄表归置(issue 26-11-08-1621 契约定案: 清理归调用方, 文件头注释已写明); 在途合流守卫(2026-11-21): 多触发源并发直调 refresh 只发一次请求(第二拍记 _refreshQueued 返回, 同 rid 双发根除)、在途落定后补拍即取(ver 驱动新鲜度语义保留, 不静默丢弃)、补拍在途期再触发被 refresh() 再入守卫吃住(直调 _refreshOnce 绕守卫即红)、落定时刻已切后台不补拍(hidden 翻转变体钉住, 恒等守卫同口径)、壳不双排(schedN=每轮一次) + 切视图竞态: S6/D11 后 lastRid 是 lastRids[viewMode] 的 computed 代理(切视图不再置空, 带目标视图自己的游标), 在途旧视图轮的 rid 仍不得回写当前视图格(adopt 守卫 reqView===viewMode), 补拍带该视图 rid+新视图名, 落定后新视图 rid 正常采纳; 分视图实跑电池另见 test_webui_s6_view_cursor.py + 早退xqueued: 401 早退时壳仍补拍(补拍轮同走早退恰拆两次幂等无循环, 不续排)
 - test_r4_errlog_reseed_probe: R5#16 —— lifecycle.js _errlogReseed node 电池真跑(兑现「探针真跑」注释契约, 兑现前 tests/ 零命中): cursor 0(尚无游标)不判重启 / last<cursor 判重启(seq 进程内只增, 倒退唯一路径是重启归零) / last>=cursor 正常
 - test_r4_errlog_event_and_reconcile_probe: S1-b/S1-c(计划 26-11-27-0530) —— errlog 事件落袋 + 对账 node 电池真跑: 事件入历史/未读/去重/游标只进不退 / 有 ts 兜底(载荷无 ts 不落 1970) / 乱序迟到低 seq 按 seq 降序插入 / 断档期丢事件由 60s GET 补回并亮未读(+1), 同 seq 先事件后 GET 回捞靠 "b"+seq 去重不二次计 / 后端重启 seq 归零后清旧重拉不丢新条目且全量不计未读(周期传 true 也不刷爆) / 桩 setInterval 真放拍验 60s 回调传 true; S1 补充单游标回捞: 低 seq 被 notify 丢弃+高 seq 先到推游标后 60s GET 用回退游标回捞成功(按 seq 降序落位/新条目计未读/重复 seq 不二次计/游标不倒退/成功后清空) / 多缺口 min 保住最早回退点 / GET 在途新缺口标记不被误清 / GET 失败保留回退游标 / 重启 reseed 同步清回退游标; 同电池首段在 SSE 状态机里钉 startEvents 注册 errlog 监听、坏帧忽略、事件路径零 GET
@@ -162,11 +162,11 @@ const ok = (name, cond) => checks.push([name, !!cond]);
   es2.emit("errlog", { data: "not-json" });
   ok("errlog 坏帧忽略(不污染历史)", ctx.errEvents.length === 1);
   ok("事件路径零 GET(只换过票)", ticketCalls.every((p) => p === "/api/events/ticket"));
-  // 6c. S2-a 守阵: 受理段不进 SSE 事件面(后端不推受理信号) —— 事件类型清单恰为既有五项,
-  //     无新增事件类型/监听点; cmd 仍是唯一回执兑现入口(终态 set_result->notify("cmd"))。
-  ok("S2-a 事件面清单不增项(cmd/truth/skip_check/errlog/ver 五项)",
+  // 6c. S2-a 守阵: 受理段不进 SSE 事件面(后端不推受理信号) —— 事件类型清单恰为六项
+  //     (plan 26-12-06-0531 S2 加 beat); cmd 仍是唯一回执兑现入口(终态 set_result->notify("cmd"))。
+  ok("S2-a 事件面清单恰六项(cmd/truth/skip_check/errlog/ver/beat)",
      JSON.stringify(Object.keys(es2.handlers).sort()) ===
-     JSON.stringify(["cmd", "errlog", "skip_check", "truth", "ver"]));
+     JSON.stringify(["beat", "cmd", "errlog", "skip_check", "truth", "ver"]));
 
   // 7. stopEvents 归置(R5#14: 断线沿状态位随连接会话归置)
   ctx.stopEvents();
@@ -1553,3 +1553,120 @@ def test_r4_version_reload_no_storage_fallback():
     """S3 version-reload 存储不可用分支(独立探针): sessionStorage 访问即抛时 fail-open 放行自愈 reload,
     内存层同页限流仍拦重复触发、窗口外放行(跨 reload 记忆丢失残留见 polling.js 注释声明)。"""
     _assert_battery(_run_probe(_NODE_VERSIONRELOAD_NOSTORE_PROBE, _shared("polling.js")), "version-reload 无存储电池")
+
+
+# plan 26-12-06-0531 S2+S3: beat 版本去重 + 轮询门控真值表(紧凑探针, 不动 140 行的 SSE 探针)
+_NODE_BEAT_GATE_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+global.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+let now = 1000000;
+Date.now = () => now;
+const timers = new Map(); let tid = 0;
+global.setTimeout = (fn, ms) => { const id = ++tid; timers.set(id, { fn, ms: ms || 0 }); return id; };
+global.clearTimeout = (id) => timers.delete(id);
+const fire = (id) => { const t = timers.get(id); if (!t) return false; timers.delete(id); t.fn(); return true; };
+const drain = async () => { for (let i = 0; i < 10; i++) await null; };
+let es = null;
+class FakeES {
+  constructor() { this.handlers = {}; this.onopen = null; this.onerror = null; es = this; }
+  addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); }
+  emit(type, data) { for (const fn of this.handlers[type] || [])
+    fn({ data: typeof data === "string" ? data : JSON.stringify(data) }); }
+  close() { this.closed = true; }
+}
+global.EventSource = FakeES;
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const P = window.AQB_POLL.methods;
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+
+(async () => {
+  const ctx = Object.assign({}, P, {
+    authOk: true, _es: null, _esBusy: false, _esRetry: null, _verTimer: null,
+    _esConnected: undefined, _lastBeatAt: undefined, _lastVerSeen: null,
+    refreshes: 0, refresh() { this.refreshes += 1; },
+    async api() { return { ticket: "T" }; },
+  });
+  await P.startEvents.call(ctx);
+  await drain();
+  ok("startEvents 注册 beat 监听", (es.handlers.beat || []).length === 1);
+
+  // S2: 首条(游标未初始化)算变化; 同版本零取数; ver 后同版本 beat 不二次; 在途亦不叠
+  es.emit("beat", { ver: 10 });
+  ok("首条 beat 算变化: 排 60ms 去抖且记版本/活时间戳", ctx._verTimer !== null &&
+    timers.get(ctx._verTimer).ms === 60 && ctx._lastBeatAt === now && ctx._lastVerSeen === 10);
+  fire(ctx._verTimer); await drain();
+  ok("更高版本 beat 恰好一次取数", ctx.refreshes === 1 && ctx._verTimer === null);
+  es.emit("beat", { ver: 10 });
+  ok("同版本 beat 不排拍(静默期 0 请求)", ctx._verTimer === null && ctx.refreshes === 1);
+  es.emit("ver", { ver: 11 });
+  es.emit("beat", { ver: 11 });
+  fire(ctx._verTimer); await drain();
+  ok("ver 后紧跟同版本 beat 不二次取数", ctx.refreshes === 2 && ctx._verTimer === null && ctx._lastVerSeen === 11);
+  ctx._refreshInFlight = true;
+  es.emit("beat", { ver: 11 });
+  ok("在途同版本 beat 不叠", ctx._verTimer === null && ctx.refreshes === 2);
+  ctx._refreshInFlight = false;
+  es.emit("beat", "not-json");
+  ok("坏帧忽略(不记时间戳/不排拍)", ctx._verTimer === null && ctx._lastBeatAt === now);
+  ctx.stopEvents();
+  ok("stopEvents 归置 beat 游标/活时间戳", ctx._lastVerSeen === null && ctx._lastBeatAt === undefined);
+
+  // S3: 四项同时成立才关闸
+  const gate = (o) => Object.assign({}, P, {
+    authOk: true, pollFails: 0, altOverride: null, _esConnected: true,
+    _lastBeatAt: now, status: { torrents: 100 }, ...o,
+  });
+  const fresh = (o) => P._pushFresh.call(gate(o)) === true;
+  ok("SSE 通+beat 新鲜+pollFails=0+无 altOverride -> 关闸", fresh({}));
+  ok("beat 过期(>=2xbasePollMs) -> 开闸", !fresh({ _lastBeatAt: now - 3000 }));
+  ok("beat 窗内仍新鲜", fresh({ _lastBeatAt: now - 2999 }));
+  ok("_esConnected 非 true -> 开闸", !fresh({ _esConnected: false }) && !fresh({ _esConnected: undefined }));
+  ok("pollFails>0 且 beat 新鲜 -> 开闸(F3/R1)", !fresh({ pollFails: 1 }));
+  ok("altOverride 在途且 beat 新鲜 -> 开闸(F5)", !fresh({ altOverride: { value: true } }));
+
+  // 反向: guard 开启时轮询按分档照跑(scheduleNext 真接骨架, 不只测纯函数)
+  const mkPoll = (torrents, o) => {
+    const c = gate(Object.assign({ status: { torrents }, refreshes: 0,
+      refresh() { this.refreshes += 1; } }, o || {}));
+    P.scheduleNext.call(c);
+    return c;
+  };
+  const tick = (ms) => { const e = [...timers.entries()].find(([, t]) => t.ms === ms); return e && e[0]; };
+  timers.clear();
+  const c1 = mkPoll(100, { _esConnected: false });
+  const id1 = tick(1500);
+  ok("门控开: 1500 档排拍", id1 !== undefined);
+  fire(id1); await drain();
+  ok("门控开: 到拍真拉一次", c1.refreshes === 1);
+  timers.clear();
+  const c2 = mkPoll(100, {});
+  const id2 = tick(1500);
+  ok("门控关: 仍排拍(guard 在拍边界求值)", id2 !== undefined);
+  fire(id2); await drain();
+  ok("门控关: 到拍零请求", c2.refreshes === 0);
+  timers.clear();
+  const c3 = mkPoll(2000, { _esConnected: false });
+  ok("门控开: 2000 档", tick(2000) !== undefined);
+  timers.clear();
+  const c4 = mkPoll(4000, { _esConnected: false });
+  ok("门控开: 3000 档", tick(3000) !== undefined);
+  timers.clear();
+  const c5 = mkPoll(100, { altOverride: { value: true } });
+  const id5 = tick(1500);
+  fire(id5); await drain();
+  ok("F5: altOverride 在途门控开, 轮询照跑", c5.refreshes === 1);
+
+  console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
+    failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+
+def test_r4_beat_gate_truth_table():
+    """plan 26-12-06-0531 S2/S3: beat 版本去重 + 轮询门控四项真值表 node 电池真跑 ——
+    同版本 beat 零取数 / 更高版本恰一次 / ver 后同版本 beat 不二次(在途不叠); SSE 通 +
+    beat 新鲜 + pollFails=0 + 无 altOverride 才关闸, beat 过期/未连/失败/备用速度在途
+    一律开闸, 开闸时轮询按 1.5/2/3s 分档照跑。时钟与定时器全桩住, 免真睡。"""
+    _assert_battery(_run_probe(_NODE_BEAT_GATE_PROBE, _shared("polling.js")), "beat 门控真值表电池")

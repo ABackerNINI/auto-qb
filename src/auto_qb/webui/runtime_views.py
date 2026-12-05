@@ -275,6 +275,10 @@ class ViewsMixin:
         `site_provisional=True` 仅启动首轮提前发布基础代为 True(plan 26-11-23-1339 S1),
         透传到 `_publish_locked` 置本代标记; Web 线程 ensure_* 兜底发布不传 = False, 防串味。
         """
+        # beat 活信号(plan 26-12-06-0531 S1/D3): 每拍入口先广播当前版本号, 证明主循环
+        # 生产端还活着 —— 与 SSE 生成器线程发的 `: keepalive` 注释帧分工不同: keepalive
+        # 在主循环卡死时照发(且是注释帧、JS 看不到), 不能当活证据; 前端据此判推送新鲜度。
+        self.notify("beat", {"ver": self.group_view_ver})
         host = self._host
         # 增量排空(plan S2): 每拍(无论门控是否放行)先把 store 本轮增量推导成脏行键并入
         # _delta_pending —— 门控跳拍的键集累积进下一代不丢(R4)。排空段持 view_lock: 落代

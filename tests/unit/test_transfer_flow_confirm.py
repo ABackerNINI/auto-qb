@@ -36,7 +36,7 @@ orchestrator.gate_verdict 同口径); export 可用性与目标连通性后置�
   POST 返回后渲染(静态顺序钉)
 - test_tf_backend_no_accept_signal_guard: S2-a 后端守阵 —— transfer 后端零 notify 推送点;
   全 webui 仅 set_result 一处 notify("cmd") 且在函数体内; 终态经 _transfer_receipt -> set_result
-  覆盖同 cmd_id; SSE 事件面恰五项无新增; waitCmd 三态终结语义未改; 回执端口只在主循环
+  覆盖同 cmd_id; SSE 事件面除 plan 26-12-06-0531 S2 新增 beat 外无增减(现六项); waitCmd 三态终结语义未改; 回执端口只在主循环
   drain 收敛(worker 线程只投结果队列)
 """
 import json
@@ -505,7 +505,7 @@ def test_tf_wiring_static():
 
 
 def test_tf_backend_no_accept_signal_guard():
-    """S2-a 守阵(计划 26-11-27-0530): 后端不推受理信号 / 事件面不增项 / 单写线程纪律不变
+    """S2-a 守阵(计划 26-11-27-0530): 后端不推受理信号 / 除 S2 新增 beat 外事件面不增项 / 单写线程纪律不变
 
     受理段一旦由服务端推, 无论走 cmd 还是 truth 都会被当终结态(onCmdEvent 按 id 无条件
     兑现 + warn 终结 / onTruthEvent 认 truth 即结算), 受理段会提前结算 —— 故后端零推送点
@@ -534,9 +534,9 @@ def test_tf_backend_no_accept_signal_guard():
     assert 'notify("cmd"' in body, "notify(cmd) 不在 set_result 内(终态覆盖单点漂移)"
     # 3. 终态经门面 _transfer_receipt -> set_result 覆盖同 cmd_id
     assert "receipt_port=self._transfer_receipt" in rt and 'self.set_result(cmd_id, "ok", truth=payload)' in rt
-    # 4. 事件面清单不增项: 恰为既有五项, 无受理段事件类型
+    # 4. 事件面清单除 plan 26-12-06-0531 S2 新增 beat 外不增项: 恰为六项, 无受理段事件类型
     evs = re.findall(r'addEventListener\("([^"]+)"', polling)
-    assert sorted(evs) == ["cmd", "errlog", "skip_check", "truth", "ver"], f"事件面清单漂移: {evs}"
+    assert sorted(evs) == ["beat", "cmd", "errlog", "skip_check", "truth", "ver"], f"事件面清单漂移: {evs}"
     # 5. waitCmd 三态终结语义不改(warn 仍是终结态)
     assert 'r.status === "ok" || r.status === "error" || r.status === "warn"' in commands_js
     # 6. 单一写线程: 回执端口只在 drain 主循环路径收敛, worker 线程只投结果队列

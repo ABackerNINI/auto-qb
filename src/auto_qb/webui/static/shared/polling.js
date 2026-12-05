@@ -51,6 +51,23 @@ window.AQB_POLL = {
      *   **一次性短时票据**再以 ?ticket= 连流(26-10-02 加固: 查询串不再放长期密钥 ——
      *   反代日志只会留下用完即弃的票据); 本机 skip_local_verify(默认)下换票免密钥。
      */
+    /* F1 版本决策(plan 26-12-06-0531 S2): ver / beat 两路共用同一条取数裁决 ——
+     * 仅"严格大于 _lastVerSeen"才排 60ms 去抖取数, 同版本或更小一律不取数(静默期
+     * beat 带同一 ver => 零请求)。初值选 null/undefined 都视为"尚未见过版本": 连接后
+     * 首条即使 ver=0 也算变化; 这里**显式判空** —— `0 > undefined` / `3 > undefined`
+     * 都是 NaN 比较恒 false, 不判空会把首条悄悄吃掉(数据冻到下一次变化)。缺 ver
+     * 的非数字帧按"变化"放行, 保住既有 ver 事件无条件补拉的语义(老桩/坏帧不冻)。
+     * 在途(_refreshInFlight)重叠由 60ms 去抖 + 版本去重自然合并, 不在此另加锁。 */
+    _noteViewVersion(ver) {
+      const n = typeof ver === "number" && Number.isFinite(ver) ? ver : null;
+      const seen = this._lastVerSeen;
+      const unseen = seen === null || seen === undefined;
+      if (unseen || n === null || n > seen) {
+        if (n !== null) this._lastVerSeen = unseen ? n : Math.max(seen, n);
+        if (this._verTimer) clearTimeout(this._verTimer);
+        this._verTimer = setTimeout(() => { this._verTimer = null; if (!document.hidden) this.refresh(); }, 60);
+      }
+    },
     async startEvents() {
       if (this._es || this._esBusy || typeof EventSource === "undefined") return;
       this._esBusy = true;  // 换票是异步的, 防重入(async 后 if(this._es) 挡不住并发进入)
@@ -97,13 +114,23 @@ window.AQB_POLL = {
         try { this.onErrlogEvent(JSON.parse((e && e.data) || "{}")); } catch (_) { /* 坏帧忽略 */ }
       });
       es.addEventListener("ver", (e) => {
-        // 只带版本号、**不含数据** —— 收到后拉一次 /api/state。密集发布时去抖合并,
-        // 免得一轮 sync 触发 N 次全量拉取(3000 种子一轮 63ms, 打满主线程的坑踩过)。
-        // R4 清池(row119): 落拍时 document.hidden 短路 —— 后台标签不吃 ver 驱动(否则
-        // 绕过骨架「后台不拉数」恒等守卫, 每个发布版都真实请求一次 /api/state); 恢复
-        // 可见由 visibilitychange 处理器(lifecycle.js)补拉一次, 不双份。
-        if (this._verTimer) clearTimeout(this._verTimer);
-        this._verTimer = setTimeout(() => { this._verTimer = null; if (!document.hidden) this.refresh(); }, 60);
+        // ver = 「变了」的即时信号(语义保留); 同时也是活证据 —— 一并回填 _lastBeatAt,
+        // 免得门控因"只收到 ver 没收到 beat"误判推送失效而开闸。60ms 去抖 + hidden
+        // 短路 + 版本去重统一在 _noteViewVersion(见上), 与 beat 共用一条裁决路径。
+        this._lastBeatAt = Date.now();
+        let ver = null;
+        try { ver = (JSON.parse((e && e.data) || "{}") || {}).ver; } catch (_) { /* 坏帧忽略 */ }
+        this._noteViewVersion(ver);
+      });
+      es.addEventListener("beat", (e) => {
+        // beat = 「没变, 但主循环生产端还活着」的每拍证明(plan S1/D3), 与 SSE 生成器
+        // 线程的 : keepalive 注释帧分工不同: 后者在主循环卡死时照发且 JS 看不到。
+        // 静默拍带同一 ver -> _noteViewVersion 去重不取数; 更高版本 -> 恰好一次取数。
+        try {
+          const p = JSON.parse((e && e.data) || "{}") || {};
+          this._lastBeatAt = Date.now();
+          this._noteViewVersion(p.ver);
+        } catch (_) { /* 坏帧忽略 */ }
       });
       es.onopen = () => {
         // 恢复成功: 只回置状态位, 静默不广播(断线提示只在断线沿发, 不发"已恢复"噪音)
@@ -133,6 +160,10 @@ window.AQB_POLL = {
       if (this._verTimer) { clearTimeout(this._verTimer); this._verTimer = null; }
       if (this._es) { this._es.close(); this._es = null; }
       this._esConnected = undefined;  // 断线沿状态位随连接会话归置: 重登后首断仍算「首次断线」
+      // F4(plan S2/S3): 活时间戳与版本游标同点归置 —— 重登后首条 ver/beat 仍算变化
+      // (取一次), 门控在首拍 beat 到达前保持开启(_pushFresh 读 undefined 得 NaN -> false)。
+      this._lastBeatAt = undefined;
+      this._lastVerSeen = null;
     },
     startPolling() {
       this.stopPolling();
@@ -323,8 +354,24 @@ window.AQB_POLL = {
         chain: true,
         ms: () => this.currentPollMs(),
         fn: () => this.refresh(),
-        guard: () => this.authOk,
+        // F2(plan 26-12-06-0531): 推送健康且 beat 新鲜时关掉兜底轮询(静默期 0 请求);
+        // guard 在轮询拍边界求值, 故实际接管上界 = 检测窗 + 一拍(1.5s 档约 4.5s)。
+        guard: () => this.authOk && !this._pushFresh(),
       });
+    },
+    /* F2/F3/F5(plan 26-12-06-0531): 推送新鲜判据 —— 四项**同时**成立才关闸:
+     * 1. altOverride 未在途(备用速度切换不产生 ver, 轮询是唯一确认通道, 零请求会让
+     *    8s 兜底清除后乌龟高亮回落读旧 statsServer —— F5);
+     * 2. pollFails === 0(取数失败即常开闸, 按既有 currentPollMs 退避重试; **不能**只清
+     *    _lastBeatAt: 推送健康时下一拍 beat 立刻回填, 门控一拍内重新关闭, 重试只能等
+     *    下一个 ver -> 数据冻住 —— R1 blocker);
+     * 3. SSE 已连上(_esConnected === true, 断线/未连/重登复位态一律开闸);
+     * 4. beat 新鲜(now - _lastBeatAt < 2 × basePollMs)。窗口是**纯故障检测计时器**,
+     *    不承担新鲜度: 数据变化仍由 ver 推送/轮询兜底负责, beat 只证明生产端活着。
+     * guard 只在拍边界求值, 故故障接管上界 = 窗口 + 一拍。 */
+    _pushFresh() {
+      return !this.altOverride && this.pollFails === 0 && this._esConnected === true &&
+        Date.now() - this._lastBeatAt < 2 * this.basePollMs();
     },
     /* P1 落地后按种子量分档(2026-09-19)。档位是**实测**定的, 不是拍的 —— 用
      * scripts/ui_harness.py + tests/e2e/perf.spec.mjs 的 A/B 量出"窗口化后单轮 refresh 的真实耗时":
