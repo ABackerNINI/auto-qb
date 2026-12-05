@@ -3,7 +3,7 @@
 ## 测试计划(每个测试函数一条)
 - test_drain_web_commands_group_actions: 组级暂停/开始/汇报/删除命令执行并作用于整组 hash
 - test_drain_web_commands_torrent_actions: 单种子命令作用于该 hash; 种子不在快照 -> 跳过(删除守阵)
-- test_api_t_bulk_group_keys_enqueue: bulk 组键模式(DLG-02): keys 编码组键入队解码回 tuple, 可与 hashes 混合; 纯 hash 载荷不带 keys 键; 无密钥 401
+- test_api_t_bulk_group_keys_enqueue: bulk 组键模式(DLG-02): keys 组短号经发布反查索引还原 tuple, 可与 hashes 混合; 纯 hash 载荷不带 keys 键; 无密钥 401
 - test_api_t_bulk_tags_category_enqueue: bulk 标签/分类动作入队 —— tags 过滤空串非空才透传、category 按键存在性透传(空串=清除分类要保留)、未提供时载荷不带键(历史形态不变); 无密钥 401
 - test_api_t_bulk_limits_location_enqueue: bulk 限速/移动动作入队(计划 26-10-02-1955 W2) —— up/dl/location 提供才透传(0=不限合法), 负数/limits 全空/location 空路径 400 不入队; 历史载荷形态不变; 无密钥 401
 - test_api_t_bulk_skip_check_enqueue: bulk 跳检动作入队(计划 26-10-02-1955 W3) —— 无额外参数(载荷只有 hashes/action/delete_files); 无密钥 401; gate 在 drain 分派处, 路由层开关关时仍 200 入队
@@ -33,7 +33,7 @@ import time
 
 from types import SimpleNamespace
 
-from auto_qb.infra.utils import encode_group_key, mask_tracker_url
+from auto_qb.infra.utils import group_key_fingerprint, mask_tracker_url
 
 from auto_qb.webui.runtime import WebUIRuntime
 
@@ -77,14 +77,17 @@ def test_drain_web_commands_torrent_actions():
 
 
 def test_api_t_bulk_group_keys_enqueue(web_env):
-    """bulk 组键模式(DLG-02): keys 传编码组键, 入队前解码回 tuple; 可与 hashes 混合
+    """bulk 组键模式(DLG-02): keys 传组短号, 入队前经反查索引还原 tuple; 可与 hashes 混合
 
     纯 hash 调用不带 keys 键(队列载荷与历史形态完全一致, 不碰既有断言); 无密钥 401。
     """
     mgr, client = web_env
     auth = {"Authorization": f"Bearer {mgr.web.token}"}
-    key = encode_group_key(("R:/Downloads", ("a.mkv", "b.mkv")))
-    # 混合选择: hashes + keys(解码回原组键 tuple) 同 payload 入队
+    group = ("R:/Downloads", ("a.mkv", "b.mkv"))
+    mgr.store.groups[group] = ["HA", "HB"]
+    mgr.web.refresh_group_short_index()
+    key = group_key_fingerprint(group)
+    # 混合选择: hashes + keys(反查回原组键 tuple) 同 payload 入队
     resp = client.post(
         "/api/torrents/bulk",
         headers=auth,
@@ -1010,7 +1013,7 @@ def test_cmd_handlers_without_cmd_id_stay_silent(monkeypatch):
     本用例逐 handler 过一遍无 cmd_id 一侧: 不写回执(空键不出现)、不炸、指令/日志照旧
     (含 commands_torrents.py 部分组闸拒的 `if cmd_id:` 假弧, issue 26-11-11-0823)。
     """
-    from auto_qb.infra.utils import encode_group_key
+    from auto_qb.infra.utils import group_key_fingerprint
 
     with tempfile.TemporaryDirectory() as td:
         mgr, client, key = _make_grouped_manager(td)
@@ -1060,7 +1063,7 @@ def test_cmd_handlers_without_cmd_id_stay_silent(monkeypatch):
         cmds._cmd_bulk_torrents(hashes=["HA"], action="delete", delete_files=True)
 
         # 批量缺失: 无 cmd_id 只记日志(1090->1092); 缺失组走 _bulk_missing_msgs 单点(1111)
-        bad_key = encode_group_key(("R:/no-such", ("x.mkv", )))
+        bad_key = group_key_fingerprint(("R:/no-such", ("x.mkv", )))
         monkeypatch.setattr(
             mgr.ctx.ops,
             "recheck",

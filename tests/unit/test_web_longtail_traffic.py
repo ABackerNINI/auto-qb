@@ -35,7 +35,7 @@ from types import SimpleNamespace
 
 from auto_qb.infra import file_access
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from auto_qb.webui.runtime import (
     CMD_SLOW_MS,
@@ -136,7 +136,9 @@ def test_api_traffic_qb_group_live_tail_member_only(web_env):
         open_run=None,
     )
     _attach_live_tail_host(mgr, {"torrent:HB": tail})
-    body = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "5m"}).json()
+    body = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "5m"
+    }).json()
 
     def pt(seg, t):
         return next((p for p in body[seg] if p and p["t"] == t), None)
@@ -303,14 +305,18 @@ def test_api_traffic_qb_group_30d_live_member_partial_and_empty_state(web_env, m
         pending_agg=(AggRow("hour", h_open, 300, 300, 100, 100, 5000, 2500, 1800), ),
     )
     _attach_live_tail_host(mgr, {"torrent:HB": live})  # HB 仅活尾(零盘), HA 全无
-    body = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "30d"}).json()
+    body = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "30d"
+    }).json()
     assert body["points"] != []  # 非空态(修复前 = 空态 points: [])
     assert body["points"][-1] == {"t": h_open, "dl": 300, "up": 100}  # HB 活尾观测, HA 无行按 0 计
     assert body["totals"][-1] == {"t": h_open, "dl": 0, "up": 0}  # 双成员基线缺失 -> 0(不出洞)
     # HA 有磁盘封口行: 组尾桶仍 = HB 活尾 + HA 无观测(0); HA 历史桶照常出值
     store = _qb_v4(mgr)
     store.append_agg_rows("torrent:HA", (AggRow("hour", h_open - 3600, 100, 200, 50, 60, 1000, 500, 3600), ))
-    body2 = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "30d"}).json()
+    body2 = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "30d"
+    }).json()
     assert body2["points"][-1] == {"t": h_open, "dl": 300, "up": 100}
     assert next(p for p in body2["points"] if p and p["t"] == h_open - 3600) == {
         "t": h_open - 3600,
@@ -333,14 +339,18 @@ def test_api_traffic_qb_group_30d_live_member_partial_and_empty_state(web_env, m
         pending_agg=(AggRow("month", m_cur, 300, 300, 100, 100, 5000, 2500, 20 * 86400), ),
     )
     _attach_live_tail_host(mgr, {"torrent:HB": live_month})
-    body3 = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "all"}).json()
+    body3 = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "all"
+    }).json()
     assert body3["meta"]["interval_s"] == 30 * 86400
     assert [p["t"] for p in body3["points"]] == [m_prev, m_cur]  # 铺格面含活尾当月行
     assert body3["points"][-1] == {"t": m_cur, "dl": 300, "up": 100}
     assert body3["totals"][-1] == {"t": m_cur, "dl": 0, "up": 0}  # 组口径逐成员差分: HA 无当月行, HB 无上月基线 -> 0(不出洞)
     # 同一成员跨接缝(HA 磁盘上月行 -> 活尾当月行): 组 totals 差分链不断
     _attach_live_tail_host(mgr, {"torrent:HA": live_month})
-    body4 = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "all"}).json()
+    body4 = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "all"
+    }).json()
     assert body4["points"][-1] == {"t": m_cur, "dl": 300, "up": 100}  # HA 活尾观测, HB 无行按 0 计
     assert body4["totals"][-1] == {"t": m_cur, "dl": 4000, "up": 2000}  # HA 5000-1000 / 2500-500, HB 无观测
     assert next(p for p in body4["totals"] if p and p["t"] == m_prev) == {"t": m_prev, "dl": 0, "up": 0}  # 窗首基线缺失

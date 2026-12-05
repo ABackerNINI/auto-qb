@@ -7,7 +7,7 @@ import logging
 from qbittorrentapi import NotFound404Error, TorrentDictionary
 
 from ..infra.clock import SYSTEM_CLOCK, Clock
-from ..infra.utils import encode_group_key
+from ..infra.utils import decode_group_key, group_key_fingerprint, is_group_short_key
 from .record import TorrentRecord
 from .view import _VIEW_FIELD_SET
 
@@ -57,7 +57,7 @@ _EXPECT_MIN_ASK = 0.01
 
 
 class TransitionalSkipCounts(dict):
-    """过渡态容忍计数字典: 运行期以组 key(元组)透明读写, 内部存储 = 持久化键面(编码串)
+    """过渡态容忍计数字典: 运行期以组 key(元组)透明读写, 内部存储 = 持久化键面(组短号)
 
     持久化(issue 26-11-07-0527 条目4, 黄金法则 3): 计数随 state.json 顶层键
     transitional_missing_skips 落盘, 重启延续 —— 否则重启落在 qB 改名窗口附近后计数清零,
@@ -66,16 +66,22 @@ class TransitionalSkipCounts(dict):
     对象(原地改即落盘内容, 与 field_snapshots 同款)。
 
     键面: JSON dict 键必须是字符串而组 key 是 (save_path, 文件元组) 元组, 故内部存储统一
-    用 encode_group_key 编码串 —— 与 WEB UI 组路由标识同一键空间(infra.utils 单一编码,
-    不造第二套), 语义可经 decode_group_key 逆读。get/[]/pop/in/setdefault 透明接收元组
-    组key并即时翻译, 调用方(grouping_mod)无感知; 裸字符串键(测试替身常用)同样走编码,
-    同键同译读写自洽。keys()/items() 直通内部存储 —— 那是落盘内容的真值; json 落盘直接
-    序列化内部存储, 无需转换钩子。经 update()/字面量拷贝注入的原始键**不经翻译**(内部
-    存储被污染后 json 落盘会 TypeError 显式炸出, 不会静默假值)。
+    用 group_key_fingerprint 短号 —— 与组行 key / 五个组级入口同一键空间(边界由元组现算),
+    不可解码。get/[]/pop/in/setdefault 透明接收元组组key并即时翻译, 调用方(grouping_mod)
+    无感知; 已是短号的字符串键原样保留, 旧编码串键解码后译为短号(加载迁移同口径)。
+    keys()/items() 直通内部存储 —— 那是落盘内容的真值; json 落盘直接序列化内部存储,
+    无需转换钩子。
     """
     @staticmethod
     def _k(key: Any) -> str:
-        return encode_group_key(key)
+        if is_group_short_key(key):
+            return key
+        if isinstance(key, str):
+            try:
+                return group_key_fingerprint(decode_group_key(key))
+            except (ValueError, TypeError, LookupError):
+                return group_key_fingerprint((key, ()))
+        return group_key_fingerprint(key)
 
     def __setitem__(self, key: Any, value: int) -> None:
         super().__setitem__(self._k(key), value)

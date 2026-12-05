@@ -1,13 +1,13 @@
 """test_web_backend_misc_views 测试计划: WEB 后端杂项: config / token / sites / 分组视图 / 错误原因
 
 ## 测试计划(每个测试函数一条)
-- test_group_key_codec_roundtrip: 分组 key 编解码往返(含中文/多文件)
+- test_group_short_key_irreversible: 组短号 32 位小写 hex、同键稳定且不可按旧编码串解码(含中文/多文件)
 - test_build_group_view: 分组视图组装(组名/合计/成员站点/单种子大小与总大小/标签/分类/保存路径)
 - test_build_group_view_cross_group_conflict_flag: 组视图跨组文件交叉标记(26-10-04-0107 S4/D4) —— 去重集合展平为组 key 集合后端查好, warned 注入组对两侧 true、组外组 false; warned 空全 false; 未归组单种子视图(singles)为成员级投影不携带组级标记
 - test_build_group_view_member_num_seeds_fields: 成员视图透出 num_seeds/num_leechs/num_complete/num_incomplete(组行 members 只回 hash 引用, 明细经平铺行/singles 外发)
 - test_build_group_view_group_aggregates: 组视图组级聚合(辅种扩列 2026-09-28) —— 进度/可用性 max、eta 最小有效值(哨兵不参与)、剩余量 min、最近活动 max(-1 不参与)、已下载求和、做种时长平均、分享率=总上传÷单份大小; 全组无效值回 0/None
 - test_member_view_extended_fields: 成员视图透出辅种扩列字段(eta/time_active/last_activity 分钟量化 + downloaded/amount_left/completion_on/seen_complete/availability/限速/tracker/infohash_v2)
-- test_member_view_occ_key: occ_key 内容单元短指纹(计划 26-12-02-1259) —— 同组相等且等于 group_key_fingerprint(组键)、跨组不等、同 save_path 不同文件列表不等、固定键黄金 digest 清缓存重算一致、32 位小写 hex; 组行 key 仍是 encode_group_key 长串; 未归组为 null(字段恒在); 两次构建稳定; 种子页平铺行经 _seed_view 继承
+- test_member_view_occ_key: occ_key 内容单元短指纹(计划 26-12-05-0050 S2 定版) —— 同组相等且等于组行 key、跨组不等、同 save_path 不同文件列表不等、元组规范 JSON 黄金 digest 清缓存重算一致、32 位小写 hex; 组行 key 与 occ_key 同为短号但 occ_key 不参与路由; 未归组为 null(字段恒在); 两次构建稳定; 种子页平铺行经 _seed_view 继承
 - test_error_reason_from_tracker_msg: 错误种子的具体原因取 tracker 报错 msg(虚拟条目跳过)+ 视图透出 error_reason(取不到回退"错误"/非错误态为空)
 - test_error_reason_missing_files_without_api: missingFiles 的原因由状态本身给出("文件丢失"), 不发 tracker 请求
 - test_refresh_tracker_health_budget_and_ttl: tracker 健康取数限流(单轮预算条数/TTL 内不重取/过期重取)
@@ -34,19 +34,23 @@ from types import SimpleNamespace
 
 import pytest
 
-from auto_qb.infra.utils import decode_group_key, encode_group_key, group_key_fingerprint
+from auto_qb.infra.utils import decode_group_key, group_key_fingerprint
 
 from webui_helpers import WEB_ENV_CONFIG_TEXT, _make_web_manager, STATIC_ROOT, _UI_ALL, _ui_aggregate
 
 
-def test_group_key_codec_roundtrip():
-    """分组 key 编解码回原值(base64url(JSON))"""
+def test_group_short_key_irreversible():
+    """组短号 32 位小写 hex、同键稳定且不可按旧编码串解码"""
     key = ("R:/下載/目錄", ("a.mkv", "b.mkv"))
-    assert decode_group_key(encode_group_key(key)) == key
+    short = group_key_fingerprint(key)
+    assert re.fullmatch(r"[0-9a-f]{32}", short)
+    assert short == group_key_fingerprint(key)
+    with pytest.raises((ValueError, UnicodeDecodeError)):
+        decode_group_key(short)
 
 
 def test_build_group_view(tmp_path):
-    """分组视图快照组装: 组级聚合求和 + 成员明细 + 编码 key(回归真机 utils.encode_group_key 缺失)"""
+    """分组视图快照组装: 组级聚合求和 + 成员明细 + 编码 key(回归真机 utils.group_key_fingerprint 缺失)"""
     from helpers import FakeClient, FakeTorrent, make_manager, seed_store
 
     mgr = make_manager(str(tmp_path / "state.json"))
@@ -89,7 +93,7 @@ def test_build_group_view(tmp_path):
     view = mgr._build_group_view()
     assert len(view) == 1
     g = view[0]
-    assert g["key"] == encode_group_key(key)
+    assert g["key"] == group_key_fingerprint(key)
     assert g["name"] == "Show" and g["count"] == 2
     assert g["upspeed"] == 2048 and g["uploaded"] == 4096
     # size = 单种子大小(代表成员), total_size = 全组求和(两者相等时前端不提示大小不一致)
@@ -359,13 +363,13 @@ def test_member_view_extended_fields(tmp_path):
 
 
 def test_member_view_occ_key(tmp_path):
-    """occ_key 内容单元短指纹(2026-10-18 引入, 2026-12-02 改短指纹): 选中摘要"实际占用"的去重键
+    """occ_key 内容单元短指纹(2026-12-05 S2 定版): 选中摘要"实际占用"的去重键
 
     前端选中摘要(selection.js::selSizeSummaryOf)按 occ_key 把"同一份文件的多站点副本"
     并成一个占用单元(单元值取选中成员最大 size, Y≤X 恒成立)。契约:
       1. occ_key == group_key_fingerprint(组键): 同组恒相等、跨组不等, 32 位小写 hex,
          不可解码(仅等值去重, 不路由);
-      2. 组行 key 仍是 encode_group_key 长串(路由标识, 与 occ_key 不是同键空间);
+      2. 组行 key 已是同一短号(边界由元组现算; occ_key 本身仍不参与路由);
       3. 未归组种子(singles)occ_key 为 null(字段恒在, null = 不适用; 前端兜成自单元);
       4. 连续两次构建值稳定; 种子页平铺行经 _seed_view 继承(不重述);
       5. 同 save_path、不同文件列表是不同内容单元, 指纹必须不等;
@@ -399,10 +403,8 @@ def test_member_view_occ_key(tmp_path):
 
     # a) 同组相等, 且等于组键指纹
     assert by_hash["HA"]["occ_key"] == fp and by_hash["HB"]["occ_key"] == fp
-    # b) 组行 key 仍是 encode_group_key 长串(路由标识; 不是指纹)
-    long_key = encode_group_key(key)
-    assert rows[long_key]["key"] == long_key
-    assert rows[long_key]["key"] != fp
+    # b) 组行 key 已是短号(与 occ_key 同口径; occ_key 仍只作等值去重键)
+    assert rows[fp]["key"] == fp
     # c) 32 位小写 hex
     assert re.fullmatch(r"[0-9a-f]{32}", by_hash["HA"]["occ_key"])
     # d) 跨组不等
@@ -412,7 +414,7 @@ def test_member_view_occ_key(tmp_path):
     assert by_hash["HF"]["occ_key"] == group_key_fingerprint(key3)
     assert by_hash["HF"]["occ_key"] != fp
     # d3) 黄金 digest + 清缓存重算: 钉住输入规范化与哈希(防进程内随机量/只取 save_path)
-    golden_fp = "6d8efb992e06d5b984c628b7168c6ae9"
+    golden_fp = "fa8cfa530646a2a6bcf732e0ffc98138"  # 旧码 6d8efb992e06d5b984c628b7168c6ae9 -> 元组规范 JSON 输入
     group_key_fingerprint.cache_clear()
     assert group_key_fingerprint(key3) == golden_fp
     group_key_fingerprint.cache_clear()

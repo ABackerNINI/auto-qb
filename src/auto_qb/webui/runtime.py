@@ -114,6 +114,8 @@ class WebUIRuntime(ViewsMixin, CommandsMixin, StreamMixin):
         )
         # ---- 视图快照(Web 线程只读, 发布时整体替换) ----
         self.group_view: List[dict] = []
+        # 短号 -> 内存组键元组; 每次发布由 store.groups 现算, 五处组级入口共用反查(只读者)
+        self._group_short_index: dict = {}
         self.singles_view: List[dict] = []  # 未归组单种子视图
         self.flat_view: List[dict] = []  # 种子平铺视图(种子页数据源)
         self.shows_view: dict = {"list": [], "unrecognized": []}  # 追剧视图(剧→季→集)

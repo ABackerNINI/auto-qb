@@ -125,7 +125,7 @@ import time
 
 import pytest
 
-from auto_qb.infra.utils_paths import encode_group_key
+from auto_qb.infra.utils_paths import group_key_fingerprint
 from auto_qb.webui.server.traffic_qb import QbTrafficChartApi
 
 from clock import FakeClock
@@ -203,6 +203,10 @@ def _make_api(tmp_path, members=None):
             qb_traffic=SimpleNamespace(enabled=True, sample_interval_multiplier=1),
         ),
         store=SimpleNamespace(groups=groups),
+        # S2: 组级入口经反查索引取元组(perf 桩按当前 groups 现算, 不触真 WebUIRuntime)
+        web=SimpleNamespace(
+            resolve_group_key=lambda short: next((k for k in groups if group_key_fingerprint(k) == short), None)
+        ),
         host=None,
     )
     return QbTrafficChartApi(mgr)
@@ -372,7 +376,7 @@ def test_a4_bench_group_m30_warm(tmp_path, monkeypatch):
         t_end = _gen_active(w, _MIDNIGHT - 7200.0, 7200.0 - 2 * _SI)
         writers[h] = w
     api = _make_api(tmp_path, members=members)
-    key_text = encode_group_key(("bench", ("a.mkv", )))
+    key_text = group_key_fingerprint(("bench", ("a.mkv", )))
     clk = _patch_clock(monkeypatch, t_end + 2.0)
 
     # 组图冷态(豁免, 记录实测; 成员史 2h/员)
@@ -418,7 +422,7 @@ def test_a4_bench_group_m30_idle_warm(tmp_path, monkeypatch):
         t_end = _gen_idle(w, _MIDNIGHT - 3600.0, _DAY - 2 * _SI)
         writers[h] = w
     api = _make_api(tmp_path, members=members)
-    key_text = encode_group_key(("bench", ("a.mkv", )))
+    key_text = group_key_fingerprint(("bench", ("a.mkv", )))
     clk = _patch_clock(monkeypatch, t_end + 2.0)
 
     t0 = time.perf_counter()
@@ -472,7 +476,7 @@ def test_a4_calibration_stability(tmp_path, monkeypatch):
         t_end = _gen_active(w, _MIDNIGHT - 7200.0, 7200.0 - 2 * _SI)
         writers[h] = w
     api = _make_api(tmp_path, members=members)
-    key_text = encode_group_key(("bench", ("a.mkv", )))
+    key_text = group_key_fingerprint(("bench", ("a.mkv", )))
     clk = _patch_clock(monkeypatch, t_end + 2.0)
 
     def _beat():

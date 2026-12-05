@@ -71,7 +71,7 @@ import pytest
 from auto_qb.config import QbTraffic
 from auto_qb.core.traffic_group_assembly import assemble_group_points, assemble_group_points_from_blocks
 from auto_qb.core.traffic_store import GLOBAL_KEY, V4Block, parse_v4_day_text, v4_day_file_path, v4_epoch_date_str, v4_live_tail_slots
-from auto_qb.infra.utils_paths import encode_group_key
+from auto_qb.infra.utils_paths import group_key_fingerprint
 
 from clock import FakeClock
 from helpers import FakeClient, active_torrent, capture_logs, make_manager, seed_store, server_state
@@ -150,8 +150,9 @@ def test_traffic_stream_scope_validation(web_env):
     # 三形态合法 scope 过校验单点(不触 hub); torrent 合法哈希放行
     assert _parse_scope(mgr, "global") == ("global", None)
     assert _parse_scope(mgr, "torrent:HASH123")[0] == "torrent:HASH123"
-    gk = ("剧名", ("a.mkv", ))
-    assert _parse_scope(mgr, "group:" + encode_group_key(gk)) == ("group:" + encode_group_key(gk), gk)
+    gk = next(iter(mgr.store.groups))
+    short = group_key_fingerprint(gk)
+    assert _parse_scope(mgr, "group:" + short) == ("group:" + short, gk)
 
 
 def test_traffic_stream_ticket_discipline(web_env):
@@ -335,7 +336,7 @@ def test_traffic_stream_group_scope_merge(web_env):
     成员无点不设观测 / 全 None 真值点不设观测 / 全员无观测与组解散不派帧"""
     mgr, _client = web_env
     gk = ("剧名", ("a.mkv", ))
-    scope = "group:" + encode_group_key(gk)
+    scope = "group:" + group_key_fingerprint(gk)
     mgr.store.groups[gk] = ["A", "B", "C"]
     q = mgr.web.subscribe_traffic_stream(scope, gk)
     # 已知向求和, 未知向按 0 计(有成员观测); 无点成员 C 不设观测

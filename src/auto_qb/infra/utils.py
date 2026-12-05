@@ -80,7 +80,7 @@ from .utils_paths import (
     fmt_speed,
     fmt_size,
     replace_vars,
-    encode_group_key,
+    is_group_short_key,
     group_key_fingerprint,
     decode_group_key,
 )

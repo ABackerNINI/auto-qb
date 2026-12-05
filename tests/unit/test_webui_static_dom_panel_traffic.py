@@ -278,7 +278,7 @@ def test_frontend_qb_traffic_chart_wiring():
       单种 = drawer.kind === "seed" + drawer.tab === "traffic"(drawer.js _loadDrawerTab 进,
       关抽屉/切页签/换形态由 _stopDrawerPoll + _qbTeardown 统一收); 三挂点建图落点统一
       ref="qbChartHost"、共用同一段正文块(qbTrafficActive -> qbCur*); 组右键菜单项直用
-      menu.key 的 encode_group_key 通道(不自行编码); 轮询三挂点统一: 间隔从
+      menu.key 的 group_key_fingerprint 通道(不自行编码); 轮询三挂点统一: 间隔从
       meta.sample_interval_s 夹取(F7/26-11-15-1104 D6 起读生效采样间隔全窗统一; 旧口径
       interval_s=桶宽, [15s,600s] 夹到上界保续拉的形态已反转) + document.hidden 跳过
       (对齐 _startDrawerPoll 先例)+ _qbPollStop 显式 clearInterval(只挂打开期间, 不后台常驻)。
@@ -444,7 +444,7 @@ def test_frontend_qb_traffic_chart_wiring():
     assert 'url: (h, w) => "/api/traffic/qb/torrent/" + h + "?window=" + w' in js, \
         "单种作用域端点串漂移(/api/traffic/qb/torrent/{hash})"
     assert 'url: (k, w) => "/api/traffic/qb/group/" + k + "?window=" + w' in js, \
-        "分组作用域端点串漂移(/api/traffic/qb/group/{key}; key 原样内插 = encode_group_key 通道, 不自行编码)"
+        "分组作用域端点串漂移(/api/traffic/qb/group/{key}; key 原样内插 = group_key_fingerprint 通道, 不自行编码)"
     # 单种挂点(§07 表 2): 种子详情头部「流量」页签 v-if 门 + drawer.js 接线三处
     assert 'v-if="qbTrafficOn"' in drawer_tpl and 'drawerTab(\'traffic\')' in drawer_tpl, \
         "drawer.html 缺「流量」页签按钮(v-if=qbTrafficOn 门 + drawerTab 入口)"
@@ -459,7 +459,7 @@ def test_frontend_qb_traffic_chart_wiring():
     # 从模板文本搬到注册表定义(gate: "qb_traffic" / act: vm.openQbGroup(vm.menu.key))
     reg = open(os.path.join(shared, "ctx_menu.js"), encoding="utf-8").read()
     assert 'gate: "qb_traffic"' in reg and "vm.openQbGroup(vm.menu.key)" in reg, \
-        "ctx_menu.js 缺组右键「qB 口径流量图」菜单项(注册表 gate: qb_traffic + menu.key 直用的 encode_group_key 通道)"
+        "ctx_menu.js 缺组右键「qB 口径流量图」菜单项(注册表 gate: qb_traffic + menu.key 直用的 group_key_fingerprint 通道)"
     assert reg.count("vm.openQbGroup(vm.menu.key)") == 1, "组右键菜单项只能挂在单组菜单(多选/剧集菜单不得出现)"
     assert 'ctxItems(ctxMenuKind())' in ctx_menus, \
         "ctx-menus.html 行菜单必须 v-for 消费注册表(支名走 menu.js::ctxMenuKind() 单点; 回退静态直写 = 四支人肉奇偶复发)"

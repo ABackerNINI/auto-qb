@@ -19,7 +19,7 @@
 - test_api_traffic_qb_torrent_endpoint: (T1b 改判)单种端点取数(单样本窗 k 兜底 1 -> 点 t = 样本 ts)/ 非法哈希 400 + detail 种子哈希非法(存储层 v4_series_dir ValueError 转译, 多非法字符形态守阵, issue 26-11-07-0536 R4#37)/ 未知哈希空态 / 冻结种子历史仍可查
 - test_api_traffic_qb_torrent_1y_single_agg_cold_read: (S3b 验收)年视图单 agg 文件冷读恰 1 open, 缓存命中再查零 open
 - test_api_traffic_qb_global_24h_reads_only_involved_day_files: (T1b 改判)24h 窗只开装配消费下界 t0-si-回看界 以来的涉及日期天文件(常态 3 个/跨日界边角至多 4 个), 更早日期/agg.dat 零 open; 三档时钟 —— 真钟(钉入口时刻, 消除用例 now 与服务端收边横跨零点的竞态) + 假钟 00:05(issue 26-10-20-0024: base 恒取本地当日 00:00, 不随真钟漂前一日) + 假钟 00:00:15(2026-10-22 跨日窗口抖动: 当日首记录 base+30 未到窗尾时当日样本点缺位, 期望按几何分档)
-- test_api_traffic_qb_group_endpoint: (T1b 改判; E6)分组读侧现算 —— 成员逐一过样本分组装配, Σ 按 t 合并(全员空闲 z 覆盖 0 线/成员重置贡献 0/无行成员缺位点不进并集/停机段链自然终止无点 —— 借 global 判 null 退役且零全局读取/历史回溯可见/解析不到成员空态/畸形 key 400)+ E6 字节守恒: Sigma(组 totals) = Sigma(成员系列 totals)
+- test_api_traffic_qb_group_endpoint: (T1b 改判; E6)分组读侧现算 —— 成员逐一过样本分组装配, Σ 按 t 合并(全员空闲 z 覆盖 0 线/成员重置贡献 0/无行成员缺位点不进并集/停机段链自然终止无点 —— 借 global 判 null 退役且零全局读取/历史回溯可见/未知短号 404/畸形 key 400)+ E6 字节守恒: Sigma(组 totals) = Sigma(成员系列 totals)
 - test_api_traffic_qb_group_30d_reads_member_agg_only: (S3b 验收)3d+ 窗组图只读成员 agg 文件(2 成员恰 2 open = M×1, 天文件零读取)
 - test_api_traffic_qb_group_never_transferred_empty_state: 组从未有成员产过流量 -> 空态
 - test_api_traffic_qb_group_member_only_zruns_not_empty: (T1b 改判)组空态判据观测面 —— 成员只剩 z 块不算「从未产过流量」, 出 0 线而非空态(z 槽 @start+30)
@@ -39,7 +39,7 @@ import time
 
 import pytest
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from clock import FakeClock
 
@@ -93,7 +93,9 @@ def test_api_traffic_qb_disabled_empty_state(web_env, monkeypatch):
 
     mgr, client = web_env
     auth = _auth(mgr)
-    paths = ("/api/traffic/qb/global", f"/api/traffic/qb/torrent/HA", f"/api/traffic/qb/group/{encode_group_key(KEY)}")
+    paths = (
+        "/api/traffic/qb/global", f"/api/traffic/qb/torrent/HA", f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}"
+    )
     for p in paths:  # qb_traffic = None(缺省): 200 空态(不 500 不 404)
         r = client.get(p, headers=auth)
         assert r.status_code == 200, p
@@ -122,7 +124,9 @@ def test_api_traffic_qb_requires_token(web_env):
     """三 GET 端点沿用全局 token 鉴权单点: 无凭证 401"""
     mgr, client = web_env
     _enable_qb_traffic(mgr)
-    for p in ("/api/traffic/qb/global", "/api/traffic/qb/torrent/HA", f"/api/traffic/qb/group/{encode_group_key(KEY)}"):
+    for p in (
+        "/api/traffic/qb/global", "/api/traffic/qb/torrent/HA", f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}"
+    ):
         assert client.get(p).status_code == 401, p
 
 
@@ -135,7 +139,9 @@ def test_api_traffic_qb_window_validation(web_env):
     _enable_qb_traffic(mgr)
     windows = ("1m", "5m", "30m", "3h", "6h", "12h", "24h", "3d", "7d", "30d", "6mo", "1y", "all")
     assert WINDOW_NAMES == windows  # D4 档位映射: 10 -> 13 档(6mo/1y/all 上, 90d 延后不上)
-    for p in ("/api/traffic/qb/global", "/api/traffic/qb/torrent/HA", f"/api/traffic/qb/group/{encode_group_key(KEY)}"):
+    for p in (
+        "/api/traffic/qb/global", "/api/traffic/qb/torrent/HA", f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}"
+    ):
         assert client.get(p, headers=auth, params={"window": "90d"}).status_code == 400, p
         assert client.get(p, headers=auth, params={"window": "24H"}).status_code == 400, p  # 大写不认
         assert client.get(p, headers=auth, params={"window": ""}).status_code == 400, p
@@ -409,7 +415,9 @@ def test_api_traffic_qb_group_raw_live_tail_true_tail_no_hold_clone(web_env, mon
         return real_slots(tail, *a, **kw)
 
     monkeypatch.setattr(tq, "v4_live_tail_slots", _spy)
-    body = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "5m"}).json()
+    body = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "5m"
+    }).json()
     assert calls and all(a == () and "now" not in kw and "max_gap_s" not in kw for a, kw in calls)  # 不传 now = 无持有延伸
     assert body["meta"]["schema"] == 2 and body["meta"]["stride"] == 1
     assert body["points"][-1] == {"t": projected, "dl": 20, "up": 10}  # 尾点恒真值(Σ 成员真实样本)
@@ -854,7 +862,7 @@ def test_api_traffic_qb_group_endpoint(web_env, monkeypatch):
         ),
         (100, 0),
     )
-    enc = encode_group_key(KEY)
+    enc = group_key_fingerprint(KEY)
     opened = _qb_open_spy(monkeypatch)
     body = client.get(f"/api/traffic/qb/group/{enc}", headers=auth, params={"window": "5m"}).json()
     monkeypatch.undo()
@@ -891,9 +899,9 @@ def test_api_traffic_qb_group_endpoint(web_env, monkeypatch):
         }).json()) for h in ("HA", "HB")
     )
     assert _sum_totals(body) == member_sum == 1400  # HA 1100(重置向跳过) + HB 300
-    # 指纹解析不到成员 -> 空态; 畸形 key -> 400(同 /api/groups/{key} 通道)
-    other = encode_group_key(("R:/other", ("c.mkv", )))
-    assert client.get(f"/api/traffic/qb/group/{other}", headers=auth).json()["points"] == []
+    # 未知短号 -> 404; 格式错 -> 400(同 /api/groups/{key} 通道)
+    other = group_key_fingerprint(("R:/other", ("c.mkv", )))
+    assert client.get(f"/api/traffic/qb/group/{other}", headers=auth).status_code == 404
     assert client.get("/api/traffic/qb/group/!!!not-base64!!!", headers=auth).status_code == 400
 
 
@@ -912,7 +920,9 @@ def test_api_traffic_qb_group_30d_reads_member_agg_only(web_env, monkeypatch):
     for key in ("torrent:HA", "torrent:HB"):
         store.append_agg_rows(key, (AggRow("hour", h, 100, 100, 10, 10, 1000, 100, 3600), ))
     opened = _qb_open_spy(monkeypatch)
-    body = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "30d"}).json()
+    body = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "30d"
+    }).json()
     monkeypatch.undo()
     v4 = _v4_opens(opened)
     assert len(v4) == 2 and all(p.endswith("agg.dat") for p in v4)  # M×1, 不读任何天文件
@@ -927,7 +937,7 @@ def test_api_traffic_qb_group_never_transferred_empty_state(web_env):
     mgr, client = web_env
     auth = _auth(mgr)
     _enable_qb_traffic(mgr)
-    body = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth).json()
+    body = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth).json()
     assert body["points"] == [] and body["totals"] == [] and body["meta"]["stale"] is False
 
 
@@ -968,7 +978,9 @@ def test_api_traffic_qb_group_merge_null_faces(web_env):
         # 100 x cov 30s // span 60s = 50 -> 速率 2)
         "torrent:HB", v4_epoch_date_str(t_seam), (t_seam, 30), (V4Sample(1, 1, 1, 600), ), (1, 600)
     )
-    body = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "5m"}).json()
+    body = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "5m"
+    }).json()
 
     def pt(seg, t):
         return next((p for p in body[seg] if p and p["t"] == t), None)
@@ -1041,7 +1053,9 @@ def test_api_traffic_qb_group_member_only_zruns_not_empty(web_env):
     store.append_records(
         "torrent:HA", v4_epoch_date_str(start + 30), (start + 30, 30), (V4ZeroRun(1, 100, 50), ), (100, 50)
     )
-    body = client.get(f"/api/traffic/qb/group/{encode_group_key(KEY)}", headers=auth, params={"window": "5m"}).json()
+    body = client.get(f"/api/traffic/qb/group/{group_key_fingerprint(KEY)}", headers=auth, params={
+        "window": "5m"
+    }).json()
     assert body["points"] != []  # 非空态: 只剩 z 覆盖的成员仍产出 points
     assert body["meta"]["schema"] == 2 and body["meta"]["stride"] == 1
     p = next(p for p in body["points"] if p and p["t"] == start + 30)
@@ -1081,7 +1095,7 @@ def test_service_defensive_paths(web_env, monkeypatch):
     assert [r.kind for r in svc._live_agg_rows("global", "hour")] == ["hour"]
     assert svc._live_agg_rows("global", "month") == ()  # 无该型行
 
-    enc = encode_group_key(KEY)
+    enc = group_key_fingerprint(KEY)
     monkeypatch.setattr(svc.v4cache, "read_window", boom)
     body = svc.payload_group(enc, "24h")  # 成员天文件读竞态
     assert body["meta"]["stale"] is True and body["points"] == []

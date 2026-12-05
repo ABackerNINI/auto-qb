@@ -47,7 +47,7 @@ class GroupMixin:
         # 字段与拆分前逐字段一致(字段顺序也保持, 便于 diff 审阅)
         return {
             "key":
-                _utils.encode_group_key(key),
+                _utils.group_key_fingerprint(key),
             "name":
                 recs[0].name,
             "count":

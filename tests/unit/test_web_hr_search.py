@@ -49,7 +49,7 @@ import pytest
 
 from auto_qb.infra import file_access
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from webui_helpers import _UI_ALL, _ui_aggregate, _hr_status_env, ENTRY_ROW_KEYS_API, HISTORY_ROW_KEYS
 

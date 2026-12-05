@@ -4,7 +4,7 @@
 ### P1 覆盖率提升轮: webui 运行时与命令长尾
 - test_api_torrent_write_endpoints_extra_enqueue: 写端点补遗(pause/resume/delete/skip-check/limits 部分方向)
 - test_api_numeric_params_malformed_string_400: 数值型请求体字段畸形值(字符串)回 400 而不是 500(issue 26-10-30-0622, 五处裸 int()/float() 收口 common.int_param/float_param); 拒收在路由层不入队, 合法数值照常入队
-- test_api_list_body_fields_string_rejected_400: 列表型请求体字段传字符串 400 拒收不入队(issue 26-11-07-0536, 与 transfer.py hashes 同口径) —— torrent_cmds.py 全部 10 处(bulk tags/hashes/keys + 两预检 hashes + trackers/add urls + add files_b64/urls/tags + file-priority indices, 后三处为 issue 26-11-08-0043 补齐) + 合法 list 载荷原样不回归
+- test_api_list_body_fields_string_rejected_400: 列表型请求体字段传字符串 400 拒收不入队(issue 26-11-07-0536, 与 transfer.py hashes 同口径) —— torrent_cmds.py 全部 10 处(bulk tags/hashes/keys + 两预检 hashes + trackers/add urls + add files_b64/urls/tags + file-priority indices, 后三处为 issue 26-11-08-0043 补齐) + 合法 list 载荷原样不回归(bulk keys 走组短号反查索引)
 - test_api_torrents_add_endpoint_errors_and_enqueue: 添加种子 base64 坏/空载荷 400 + 合法入队
 - test_api_config_put_and_preview_tree_shape: 配置树 PUT/preview 非对象 400 + preview 不落盘; 校验失败(ConfigError) 400 带文案且不落盘(T2a2)
 - test_api_expr_eval_runtime_error: 求值期失败(除零) -> ok=False 带文案与 used
@@ -34,7 +34,7 @@ from types import SimpleNamespace
 
 from auto_qb.infra import file_access
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from auto_qb.webui.runtime import (
     CMD_SLOW_MS,
@@ -180,6 +180,9 @@ def test_api_list_body_fields_string_rejected_400(web_env):
     mgr, client = web_env
     auth = {"Authorization": f"Bearer {mgr.web.token}"}
     mgr.config.relocate.enabled = True  # relocate 预检 403 门控先开, 两种用例都要过门
+    group = ("R:/Downloads", ("a.mkv", ))
+    mgr.store.groups[group] = ["HA", "HB"]
+    mgr.web.refresh_group_short_index()
     bad_cases = [
         ("/api/torrents/bulk", {
             "action": "add_tags",
@@ -272,16 +275,16 @@ def test_api_list_body_fields_string_rejected_400(web_env):
                 "priority": 6
             }
         ),
-        # bulk keys 合法形态不回归: 编码组键 list 照常解码入队(issue 26-11-08-0043 守卫后)
+        # bulk keys 合法形态不回归: 组短号 list 经反查索引还原元组入队(issue 26-11-08-0043 守卫后)
         (
             "/api/torrents/bulk", {
-                "keys": [encode_group_key(("R:/Downloads", ("a.mkv", )))],
+                "keys": [group_key_fingerprint(group)],
                 "action": "pause"
             }, "bulk_torrents", {
                 "hashes": [],
                 "action": "pause",
                 "delete_files": False,
-                "keys": [("R:/Downloads", ("a.mkv", ))]
+                "keys": [group]
             }
         ),
     ]
@@ -492,7 +495,8 @@ def test_api_fs_error_semantics(web_env, tmp_path, monkeypatch):
 
     monkeypatch.setattr(file_access, "get_file_access", lambda: _NoOpenFA())
     mgr.store.groups = {(norm(root), ("a.mkv", )): ["HA"]}
-    encoded = encode_group_key((norm(root), ("a.mkv", )))
+    mgr.web.refresh_group_short_index()  # 替身直接换组表: 显式模拟发布代重建反查索引
+    encoded = group_key_fingerprint((norm(root), ("a.mkv", )))
     resp = client.post("/api/open-path", json={"kind": "group", "key": encoded}, headers=auth)
     assert resp.status_code == 501 and "复制路径" in resp.json()["detail"]
     assert mgr.web.commands.empty(), "501 即时返回不应 enqueue"

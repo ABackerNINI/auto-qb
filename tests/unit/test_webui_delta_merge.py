@@ -42,7 +42,7 @@ from auto_qb.core import tvshows
 
 from auto_qb.core.qbapi import QbApi
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from auto_qb.webui import WebUIRuntime
 
@@ -84,7 +84,7 @@ def test_s6_partial_rebuild_reference_stability():
     flat0 = _rows_by(rt.flat_view, "hash")
     singles0 = _rows_by(rt.singles_view, "hash")
     groups0 = _rows_by(rt.group_view, "key")
-    gkey = encode_group_key(("R:\\D", ))
+    gkey = group_key_fingerprint(("R:\\D", ))
     assert set(singles0) == {"H1", "H2"} and set(groups0) == {gkey}
 
     # a) 未归组脏行: H1 变速 -> singles/flat 的 H1 行新对象且内容更新, H2 行引用原样;
@@ -150,7 +150,7 @@ def test_s6_partial_rows_equal_full_rebuild():
     host = rt._host
     rt.mark_dirty()
     _publish(rt)  # 基线代(全量路径)
-    gkey_d, gkey_e = encode_group_key(("R:\\D", )), encode_group_key(("R:\\E", ))
+    gkey_d, gkey_e = group_key_fingerprint(("R:\\D", )), group_key_fingerprint(("R:\\E", ))
     for gen in range(4):
         if gen == 0:
             _beat(store, "H3", dlspeed=11)  # 未归组行
@@ -194,7 +194,7 @@ def test_s6_solo_member_group_removal_no_stale_row():
     rt = _delta_runtime(store)
     rt.mark_dirty()
     _publish(rt)  # 基线: 组行在视图
-    gkey = encode_group_key(("R:\\D", ))
+    gkey = group_key_fingerprint(("R:\\D", ))
     assert [r["key"] for r in rt.group_view] == [gkey]
 
     # a) 本体: 独成员删除(组条目仍列 H1 的桩态, 未经 _leave_group 清理)-> 组行消失转 removed
@@ -283,7 +283,7 @@ def test_publish_partial_group_members_by_hash_probe_index_race():
     store.by_hash = _PopBetweenProbeAndIndex(store.by_hash, "H1")
     entry = _publish(rt)  # 修复前: in 判真后下标取值踩空 -> KeyError
     assert entry["full"] is False  # 竞态不炸也不降级: 本代仍走局部路径
-    gkey = encode_group_key(("R:\\D", ))
+    gkey = group_key_fingerprint(("R:\\D", ))
     row = _rows_by(rt.group_view, "key")[gkey]
     assert row["members"] == ["H1", "H2"]  # 单步 get 按当刻快照完整重建(hash 引用数组)
     assert row["dlspeed"] == 321  # 聚合字段按当刻快照重算(H2 未变)

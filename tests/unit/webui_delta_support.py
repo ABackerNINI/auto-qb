@@ -14,7 +14,7 @@ from auto_qb.core import tvshows
 
 from auto_qb.core.qbapi import QbApi
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from auto_qb.webui import WebUIRuntime
 

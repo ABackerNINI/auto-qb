@@ -72,7 +72,7 @@ from types import SimpleNamespace
 
 from auto_qb.core.qbapi import QbApi
 from auto_qb.infra.clock import SYSTEM_CLOCK
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 from auto_qb.torrents import REQUIRED_TORRENT_FIELDS, TorrentStore
 from auto_qb.webui import WebUIRuntime
 from auto_qb.webui.views import WebviewMixin
@@ -677,7 +677,7 @@ def test_s1_drain_replay_unchanged_rows_not_resent():
         assert resp_g["full"] is False
         assert {r["key"]
                 for r in resp_g["delta"]["groups"]} == {
-                    encode_group_key(key)
+                    group_key_fingerprint(key)
                 }, (f"第 {i + 1} 轮 group 客户端收到未变化行重发: {[r['key'] for r in resp_g['delta']['groups']]}")
         assert resp_s["full"] is False
         assert {r["key"]
@@ -1006,7 +1006,7 @@ def test_fuzz_monster_group_member_jitter_hash_shape():
     m.publish()
     m.sync(cg, cs)  # 基线全量: monster 组行 members = 200 个 hash 引用
     assert len(cg.rows["groups"]) == 2
-    assert cg.rows["groups"][encode_group_key(k_monster)]["members"] == list(monster)
+    assert cg.rows["groups"][group_key_fingerprint(k_monster)]["members"] == list(monster)
 
     # a) 多轮成员抖动: 每轮抖 monster 组内 3-8 个成员的真脏字段 -> 组行整行 upsert。
     #    抖动拍**逐拍发布**(生产节拍 = 一拍一同步, delta_fields 是「最近一轮」快照:
@@ -1022,7 +1022,7 @@ def test_fuzz_monster_group_member_jitter_hash_shape():
         resp = out["resps"][0]
         assert resp["full"] is False
         (grow, ) = resp["delta"]["groups"]  # 恰 monster 组一行(小组未动)
-        assert grow["key"] == encode_group_key(k_monster)
+        assert grow["key"] == group_key_fingerprint(k_monster)
         assert grow["members"] == list(monster)  # hash 字符串数组, recs 序 = 登记序
         assert grow["count"] == len(grow["members"]) == 200
         # 聚合字段随抖动现算(整行 upsert, 非陈值): dlspeed = 全组求和(_member_view 原值透传)
@@ -1048,9 +1048,9 @@ def test_fuzz_monster_group_member_jitter_hash_shape():
     assert resp["full"] is True
     flat = {r["hash"] for r in resp["torrents"]}
     rows = {r["key"]: r for r in resp["groups"]}
-    assert set(rows) == {encode_group_key(k_monster), encode_group_key(k_small)}
+    assert set(rows) == {group_key_fingerprint(k_monster), group_key_fingerprint(k_small)}
     for key, members in ((k_monster, monster), (k_small, small)):
-        row = rows[encode_group_key(key)]
+        row = rows[group_key_fingerprint(key)]
         assert isinstance(row["members"], list) and all(isinstance(h, str) for h in row["members"])
         assert row["members"] == list(members)
         assert row["count"] == len(row["members"])

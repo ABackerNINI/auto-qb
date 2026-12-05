@@ -8,8 +8,8 @@ per-scope 订阅生命周期在订阅时定死, 只推本 scope 的差分小真�
 自锁防线)、X-Accel-Buffering: no(反代不缓冲)、finally 退订(生成器异常死亡也退)。
 
 scope 语法 = "global" | "torrent:<hash>" | "group:<key>"(与 /api/traffic/qb 三 GET 端点
-同语法): torrent 哈希非法 400(同 payload_torrent 的 v4_series_dir 校验)、组标识畸形 400
-(同 /api/groups/{key} 通道)、其它形态 400 —— 票据无效/缺参由全局鉴权闸 401(fail-fast
+同语法): torrent 哈希非法 400(同 payload_torrent 的 v4_series_dir 校验)、组短号格式错 400
+/ 查不到 404(同 /api/groups/{key} 通道)、其它形态 400 —— 票据无效/缺参由全局鉴权闸 401(fail-fast
 4xx)。scope 与订阅队列的绑定面在 StreamMixin.subscribe_traffic_stream。
 
 断连/停流语义(如实设计): 采样断连分支无新样本 -> 不推数据点(帧只在有真值点时派发,
@@ -35,8 +35,8 @@ def _parse_scope(manager, scope: str) -> tuple:
     - "global" 恒合法(全局系列恒采);
     - "torrent:<hash>": 哈希合法性走读侧同判(v4_series_dir 的路径纯计算, ValueError
       -> 400「种子哈希非法」, 与 GET /api/traffic/qb/torrent/{hash} 同口径);
-    - "group:<key>": 解码走 group_key_param(畸形 400, 与 /api/groups/{key} 通道同判),
-      解码键(tuple)随订阅缓存, 成员集每帧现查 store.groups;
+    - "group:<key>": 短号反查走 group_key_param(格式错 400 / 查不到 404, 与 /api/groups/{key}
+      通道同判), 反查元组随订阅缓存, 成员集每帧现查 store.groups;
     - 其余形态(空串/未知前缀/裸 hash)一律 400。
     """
     text = (scope or "").strip()
@@ -49,7 +49,7 @@ def _parse_scope(manager, scope: str) -> tuple:
             raise HTTPException(status_code=400, detail="种子哈希非法") from None
         return text, None
     if text.startswith("group:"):
-        return text, group_key_param(text[len("group:"):])
+        return text, group_key_param(text[len("group:"):], manager)
     raise HTTPException(status_code=400, detail="scope 须为 global|torrent:<hash>|group:<key>")
 
 

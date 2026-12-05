@@ -1,4 +1,4 @@
-"""web 包纯工具: 版本号 / web.token 生成 / Content-Disposition / 分组 key 解码.
+"""web 包纯工具: 版本号 / web.token 生成 / Content-Disposition / 组短号解析.
 
 除 HTTPException 外无 FastAPI 依赖。拆分更名: _app_version→app_version、
 _group_key_param→group_key_param(factory 以别名引用, 端点体零改动)。
@@ -14,7 +14,7 @@ from urllib.parse import quote
 from fastapi import HTTPException
 
 from ...infra.file_access import get_file_access
-from ...infra.utils import decode_group_key, resolve_or_create_token
+from ...infra.utils import is_group_short_key, resolve_or_create_token
 
 logger = logging.getLogger("auto_qb.web")
 
@@ -97,17 +97,18 @@ def content_disposition(filename: str, fallback: str, ext: str = "") -> str:
     return f"attachment; filename=\"{ascii_name}{suffix}\"; filename*=UTF-8''{quoted}{suffix}"
 
 
-def group_key_param(text: str) -> tuple:
-    """URL/请求体里的分组标识 → (剧名, 文件 tuple); 畸形标识转 400 而不是 500
+def group_key_param(text: str, manager) -> tuple:
+    """URL/请求体里的组短号 → 内存组键元组(五处入口共用的唯一解析器)
 
-    `decode_group_key` 在 base64 非 ASCII / 非法 JSON / 结构不符时会抛(binascii.Error 与
-    json.JSONDecodeError 均为 ValueError 子类, 另有 TypeError / IndexError / KeyError)——
-    不拦截就是一条 500 + 栈回溯: 前端手输或被篡改的 key 都能打到服务端错误页。客户端错误应回 400。
+    格式非 32 位小写 hex 回 400; 短号不在发布时现算的反查索引里回 404(分组已变更,
+    需刷新)。旧编码串/任意路径一律拒收, 不解码、不查 store.groups 原始键。
     """
-    try:
-        return decode_group_key(text)
-    except (ValueError, TypeError, LookupError):  # LookupError 覆盖 IndexError / KeyError
+    if not is_group_short_key(text):
         raise HTTPException(status_code=400, detail="分组标识无效")
+    key = manager.web.resolve_group_key(text)
+    if key is None:
+        raise HTTPException(status_code=404, detail="分组已变更, 请刷新页面")
+    return key
 
 
 def int_param(value) -> int:

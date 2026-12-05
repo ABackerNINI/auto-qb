@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from auto_qb.config.models import HrCheckConfig
 from auto_qb.config.models import RelocateConfig  # noqa: E402  (整组迁移, 计划 26-10-18-1604 P2)
 from auto_qb.core.qbapi import QbApi
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 from auto_qb.torrents import TorrentStore
 from auto_qb.webui.runtime import WebUIRuntime
 
@@ -97,7 +97,7 @@ def _make_web_manager(tmp_path, config_text):
     groups = {KEY: ["HA", "HB"]}
     view = [
         {
-            "key": encode_group_key(KEY),
+            "key": group_key_fingerprint(KEY),
             "name": "Show",
             "count": 2,
             "dlspeed": 0,
@@ -158,6 +158,8 @@ def _make_web_manager(tmp_path, config_text):
     # routes 走 web.* 新名口(plan 别名层处置 W1/W2): 替身数据挂门面命名空间,
     # 门面方法覆盖为读替身数据
     mgr.web.group_view = view
+    # S2: 五处组级入口共用的短号反查索引; 替身与发布口径同源(store.groups 现算)
+    mgr.web._group_short_index = {group_key_fingerprint(k): k for k in groups}
     mgr.web.flat_view = []
     mgr.web.traffic_view = {"state": "disabled", "periods": [], "history": [], "limit": {}}
     mgr.hr_view_fields = QbManager.hr_view_fields

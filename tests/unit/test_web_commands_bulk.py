@@ -36,7 +36,7 @@ import time
 
 from types import SimpleNamespace
 
-from auto_qb.infra.utils import encode_group_key, mask_tracker_url
+from auto_qb.infra.utils import group_key_fingerprint, mask_tracker_url
 
 from auto_qb.webui.runtime import WebUIRuntime
 
@@ -320,9 +320,9 @@ def test_bulk_missing_group_receipt():
 
     with tempfile.TemporaryDirectory() as td:
         mgr, _client, key = _make_grouped_manager(td)
-        from auto_qb.infra.utils import encode_group_key
+        from auto_qb.infra.utils import group_key_fingerprint
 
-        bad_key = encode_group_key(("R:/no-such", ("x.mkv", )))
+        bad_key = group_key_fingerprint(("R:/no-such", ("x.mkv", )))
         mgr.web.commands.put(
             ("bulk_torrents", {
                 "hashes": ["HA"],

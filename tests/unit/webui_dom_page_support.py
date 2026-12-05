@@ -14,7 +14,7 @@ import subprocess
 
 import time
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from webui_helpers import (
     KEY,

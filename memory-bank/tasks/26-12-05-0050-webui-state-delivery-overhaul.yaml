@@ -13,9 +13,9 @@ steps:
   evidence: '排空幂等门落地: 核实既有 keyed 门只管置脏、排空段仍重读残值(计划 §02 实验缺陷), 新增 _drained_snapshot 按对象身份判换代, 门只在 S1 快照推导段、group_key_migrations 消费在门前不受约束; 新增 5 轮生产节拍回放守阵钉死未变化行重发为零(变异关门转红); 门控跳拍与纯重键轮既有守阵仍绿, test.one 三文件 51 passed。'
   updated: 2026-12-05 08:29
 - id: s2-group-id
-  state: open
-  evidence: ''
-  updated: 2026-12-05 00:50
+  state: done
+  evidence: '组短号身份切换落地: 指纹输入改元组规范 JSON 文本定版(blake2b-128 32位小写hex), 删 encode_group_key 保留 decode 供迁移; 组行 key/removed.groups 换短号; 五处入口统一经 common.py:group_key_param + 发布反查索引(400格式错/404查不到); transitional_missing_skips 键面换短号并加载迁移(幂等守阵); h11 撤销恢复默认; 黄金摘要重生成 6d8e..ae9->fa8c..138; 定向 e2e 1 例 CTX-reopen 失败经独立核实为存量 flaky(flaky-ledger 已登记), 菜单代码零改动不触组路由。test.one 468 passed/1 skipped。'
+  updated: 2026-12-05 09:15
 - id: s3-client-seam
   state: open
   evidence: ''
@@ -85,5 +85,15 @@ events:
   step: ''
   from: ''
   to: 'S1 批评审收口: 分面(正确性+测试缺口)两轮收敛。r1 正确性 0 条、测试缺口 2 条 minor(F1 回放守阵只覆盖 torrent 桶、F2 未覆盖内容相同但对象换代方向)全 fix; r2 两面零新增、上轮全闭合。最终 修 2 / 入池 0 / 检 2/2 / 轮 2, 基哈希 37fbd0a24c5a。生产门 _drained_snapshot 按对象身份判换代, 变异验证(关门/改 is 为 ==)均转红。'
+- time: 2026-12-05 09:15
+  command: kb.step
+  step: s2-group-id
+  from: open
+  to: done
+- time: 2026-12-05 09:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2 批评审收口: 分面三面(正确性/安全/测试缺口)三轮收敛。r1 六条(1 major 安全: 短号 miss 每次持 view_lock 全量重建索引可认证后 DoS; 1 正确性: 命中不核对 store.groups 致重键后旧短号解析旧元组; 3 minor 测试缺口; 1 nit 注释)全 fix; r2 五条全闭合、新增 F7(max 守阵两序较大值均后置, 补反序); r3 三面零新增、全闭合。最终 修 7 / 入池 0 / 检 7/7 / 轮 3, 基哈希随末轮 pack。修复后索引仅随发布代构建、miss 直接 404 不重建、命中 O(1) 核对当前组态, 32 次 miss + 128 keys 零重建计数守阵。'
 hold: ''
-checksum: 8582d3956dcb671bcd25440c8c926438b74bef0f0c0901caabc0259c29e1c871
+checksum: 6ea5913b91edc2ce8c76bf303f08a88effee21d72598657d081581e04408cab1

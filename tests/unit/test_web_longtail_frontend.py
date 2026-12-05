@@ -27,7 +27,7 @@ from types import SimpleNamespace
 
 from auto_qb.infra import file_access
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from auto_qb.webui.runtime import (
     CMD_SLOW_MS,

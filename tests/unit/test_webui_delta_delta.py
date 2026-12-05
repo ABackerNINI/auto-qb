@@ -17,7 +17,7 @@
 - test_site_alert_refresh_row_level_upsert: 站点健康(site_alert)变化按行级归约(计划 26-10-19-2007 S2) —— 疑似态不改展示值不登记; 满窗转亮 -> 行进 torrent 桶、组键进 group 桶、该代不 full, 平铺行带 site_alert/site_alert_msg
 - test_ensure_state_no_negotiation_byte_compatible: S3 硬验收 —— 未带 delta=1 协商参数的响应与历史逐字节等价: 键集恰为 rid/updated(+VIEW_ARRAYS 裁剪的数组), 无 full/delta/removed 键; 数组内容 = 当前已发布视图
 - test_reduce_delta_full_branch_matrix: 归约判定全分支(S3, R3/R10) —— rid==ver 零回传(带不带 delta 都只回 rid/updated); rid 缺省/0/-1、rid>ver、窗外(maxlen 截断挤掉客户端所在代)、窗内任一代 full -> 全量且协商客户端标 full=true(不含 delta/removed); 启用矩阵: 缺省/未知值恒全量, view=show 已启用(S9b)走正常归约
-- test_reduce_delta_upsert_removed_normal: 正常归约(S3) —— torrent 视图 delta.torrents 回平铺整行/removed 回 hash; group 视图 delta.groups 回组行(键 = encode_group_key 字符串)/delta.singles 只收未归组行/removed.groups 回 encode 后字符串; 行内容 = 当前已发布视图的原行(R1, 引用恒等)
+- test_reduce_delta_upsert_removed_normal: 正常归约(S3) —— torrent 视图 delta.torrents 回平铺整行/removed 回 hash; group 视图 delta.groups 回组行(键 = group_key_fingerprint 字符串)/delta.singles 只收未归组行/removed.groups 回组短号(group_key_fingerprint 字符串); 行内容 = 当前已发布视图的原行(R1, 引用恒等)
 - test_reduce_delta_cross_gen_removed_yields_to_upsert: R5 跨代版 —— 先删后加: removed 让位于 upsert, 回 delta 不回 removed; 先加后删: 抵消后 upsert 行已不在当前视图 -> 防御性转 full
 - test_reduce_payload_json_native_and_key_exclusivity: JSON 原生守阵(S3 DoD + S9b 扩 show) —— 三个已启用视图的增量载荷全字段递归断言 JSON 原生类型 + json.dumps 无错(端点 JSONResponse 直出同款); 增量响应不含全量四数组键、全量响应不含 delta/removed 键(逐一断言)
 - test_s8_rename_migration_stages_candidates: S8 改名迁移 —— hash 剧键变化(name 改写经真增量轮) -> 暂存产出旧键 removed + 新键 upsert 候选且映射更新为新键; S9b 落代段暂存两侧并入 show 桶重建候选后清空, 旧键重算无成员转 removed/新键 upsert; 变体: 改名进未识别区 -> 折叠面变化检测(R11)本代 full
@@ -43,7 +43,7 @@ from auto_qb.core import tvshows
 
 from auto_qb.core.qbapi import QbApi
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from auto_qb.webui import WebUIRuntime
 
@@ -152,7 +152,7 @@ def test_group_key_migration_old_removed_new_upsert():
     store.member_to_key["H2"] = K1
     rt = _delta_runtime(store)
     entry = _publish(rt)  # 基线代: 全量路径建出 K1 行
-    assert any(r["key"] == encode_group_key(K1) for r in rt.group_view), rt.group_view
+    assert any(r["key"] == group_key_fingerprint(K1) for r in rt.group_view), rt.group_view
     # 重键: K1 解散, 双成员落 K2; 归组路径登记双向待办(零 delta_fields)
     store.groups.pop(K1)
     store.group_sizes.pop(K1)
@@ -166,8 +166,8 @@ def test_group_key_migration_old_removed_new_upsert():
     assert entry["full"] is True, "组键迁移必须走 full(保守正确优先)"
     assert store.group_key_migrations == set(), "迁移待办取出即清(单消费点)"
     keys = {r["key"] for r in rt.group_view}
-    assert encode_group_key(K1) not in keys, "旧键行必须消失(无孤儿行)"
-    assert encode_group_key(K2) in keys, "新键行必须建出"
+    assert group_key_fingerprint(K1) not in keys, "旧键行必须消失(无孤儿行)"
+    assert group_key_fingerprint(K2) in keys, "新键行必须建出"
     # 下一拍恢复行级增量(理由随落代清空)
     store.delta_fields = {"H1": frozenset({"dlspeed"})}
     rt.mark_dirty()
@@ -443,7 +443,7 @@ def test_reduce_delta_upsert_removed_normal():
     assert state["delta"]["torrents"][0]["hash"] == "H1"
     assert state["removed"] == {"torrents": []}
 
-    # group 视图: 组行 upsert 回整行(键 = encode_group_key), singles 桶只收未归组行
+    # group 视图: 组行 upsert 回整行(键 = group_key_fingerprint), singles 桶只收未归组行
     store = make_store("H1", "H2")
     store.member_to_key["H1"] = ("R:\\D", )
     store.groups[("R:\\D", )] = ["H1"]  # H1 归组, H2 未归组
@@ -457,13 +457,13 @@ def test_reduce_delta_upsert_removed_normal():
     state = rt.ensure_state(rid, "group", True)
     assert state["full"] is False
     gv = {r["key"]: r for r in rt.group_view}
-    enc = encode_group_key(("R:\\D", ))
+    enc = group_key_fingerprint(("R:\\D", ))
     assert [r["key"] for r in state["delta"]["groups"]] == [enc]
     assert state["delta"]["groups"][0] is gv[enc]  # R1: 行内容 = 当前已发布视图原行
     assert [r["hash"] for r in state["delta"]["singles"]] == ["H2"]  # 归组行不进 singles 桶
     assert state["removed"] == {"groups": [], "singles": [], "torrents": []}
 
-    # 组解散代(组内唯一成员被删, 组随之消失): removed.groups 回 encode 后字符串
+    # 组解散代(组内唯一成员被删, 组随之消失): removed.groups 回组短号(group_key_fingerprint 字符串)
     # (与视图行键同标识), removed.singles 回 hash
     store = make_store("H1")
     store.member_to_key["H1"] = ("R:\\D", )
@@ -481,7 +481,7 @@ def test_reduce_delta_upsert_removed_normal():
     assert state["full"] is False
     assert state["delta"] == {"groups": [], "singles": [], "torrents": []}
     assert state["removed"] == {
-        "groups": [encode_group_key(("R:\\D", ))],
+        "groups": [group_key_fingerprint(("R:\\D", ))],
         "singles": ["H1"],
         "torrents": ["H1"],
     }
@@ -584,7 +584,7 @@ def test_reduce_payload_json_native_and_key_exclusivity():
     # show 桶 = 三部剧各行(S9b 解锁面, 每颗种子独立成剧)
     state = rt.ensure_state(rid, "group", True)
     assert {r["hash"] for r in state["delta"]["singles"]} == {"H2", "H3"}
-    assert [r["key"] for r in state["delta"]["groups"]] == [encode_group_key(("R:\\D", ))]
+    assert [r["key"] for r in state["delta"]["groups"]] == [group_key_fingerprint(("R:\\D", ))]
     tstate = rt.ensure_state(rid, "torrent", True)
     assert {r["hash"] for r in tstate["delta"]["torrents"]} == {"H1", "H2", "H3"}
     sstate = rt.ensure_state(rid, "show", True)
@@ -708,7 +708,7 @@ def test_s9b_reduce_show_view_normal():
     state = rt.ensure_state(rid, "show", True)
     assert state["full"] is False
     assert state["delta"]["shows"] == [] and state["removed"]["shows"] == [key_h1]
-    assert state["removed"]["groups"] == [encode_group_key(("R:\\D", ))]  # 连带桶照常
+    assert state["removed"]["groups"] == [group_key_fingerprint(("R:\\D", ))]  # 连带桶照常
     assert state["removed"]["singles"] == ["H1"]
 
 

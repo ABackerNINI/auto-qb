@@ -224,8 +224,9 @@ def build_router(ctx: WebContext) -> APIRouter:
         """用系统默认方式打开辅种组/种子的目标文件夹(FX-14)。
 
         **安全红线**: 绝不接受客户端传入任意路径 —— os.startfile / open / xdg-open 会用系统
-        默认程序打开目标, 等于把"任意文件执行"暴露给 WEB 端点。故请求只带 kind + 标识,
-        路径一律由服务端从自己的快照派生, 且只允许**已存在的目录或(单文件种子的)文件**。
+        默认程序打开目标, 等于把"任意文件执行"暴露给 WEB 端点。故请求只带 kind + 组短号
+        或 hash, 组短号经发布反查索引取元组、路径一律由服务端从自己的快照派生, 且只允许
+        **已存在的目录或(单文件种子的)文件**。
 
         解析口径(2026-10-11 优化, 单点见下方 `_probe`): **文件(单文件种子) > root_path /
         content_path > save_path** ——
@@ -293,7 +294,7 @@ def build_router(ctx: WebContext) -> APIRouter:
             return False
 
         if kind == "group":
-            key = _group_key_param(str(b.get("key") or ""))
+            key = _group_key_param(str(b.get("key") or ""), manager)
             diag_id = f"group:{key[0]}"
             members = manager.store.groups.get(key)
             if members is None:

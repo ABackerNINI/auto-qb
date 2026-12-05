@@ -51,6 +51,30 @@ _TRACE_MAX_ENTRIES = 300
 _TRACE_ENTRY_MAX_BYTES = 2048
 
 
+def migrate_skip_count_keys(raw: dict) -> dict:
+    """transitional_missing_skips 键面一次性迁移: 旧编码串 -> 组短号
+
+    已是 32 位小写 hex 的键原样保留(二次加载幂等, 计数不丢); 旧键经 decode_group_key
+    还原元组后取 group_key_fingerprint; 无法解码的条目丢弃并记 WARNING。两个旧键撞到同一
+    短号时取较大计数, 保守延续容忍次数。
+    """
+    out: dict = {}
+    for old_key, count in raw.items():
+        if utils.is_group_short_key(old_key):
+            key = old_key
+        else:
+            try:
+                key = utils.group_key_fingerprint(utils.decode_group_key(old_key))
+            except (ValueError, TypeError, LookupError):
+                logger.warning("丢弃无法迁移的 transitional_missing_skips 键: %r", old_key)
+                continue
+        if key in out:
+            out[key] = max(out[key], count)
+        else:
+            out[key] = count
+    return out
+
+
 def _evict_oldest(items: Iterable[Tuple[str, dict]],
                   overflow: int,
                   today_iso: str,
@@ -429,7 +453,8 @@ class StateService:
         附近后计数清零, 真实缺失组要多容忍最多 TRANSITIONAL_SKIP_LIMIT 次触发才被暂停+
         打 MISSING。形态: state["transitional_missing_skips"] 与 store 同字段是**同一个**
         TransitionalSkipCounts(原地改即落盘内容, 与 field_snapshots 同款); 其内部存储即
-        持久化键面(encode_group_key 编码串, 见该类 docstring), json 落盘零转换。
+        持久化键面(组短号, 见该类 docstring), json 落盘零转换。加载时旧编码串键一次性
+        迁移为短号, 已迁移的短号键原样保留 —— 二次加载幂等, 不丢计数。
         老 state 文件缺键: setdefault 物化空表 —— 补键非破坏性, 按 versioning 纪律不走
         schema 版本链(不为补字段造版本; 与 rule_traces / auto_categories / speed_limit_curve
         等顶层键同口径)。每次 self.data 被整体替换(__init__/run() 双入口加载, 见
@@ -437,7 +462,7 @@ class StateService:
         运行期清空(reset_runtime)经同一对象落盘, 口径一致。
         """
         raw = self.data.setdefault("transitional_missing_skips", {})
-        wrapped = TransitionalSkipCounts(raw)  # 装填拷贝: 载荷键已是持久化键面(编码串), 直入内部存储
+        wrapped = TransitionalSkipCounts(migrate_skip_count_keys(raw))  # 装填拷贝: 键面统一为组短号
         self.data["transitional_missing_skips"] = wrapped  # 同一对象落回载荷: 运行期原地改即落盘内容
         store.transitional_missing_skips = wrapped
 

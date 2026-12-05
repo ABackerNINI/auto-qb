@@ -24,7 +24,7 @@ import time
 from types import SimpleNamespace
 
 from auto_qb.infra.clock import SYSTEM_CLOCK
-from auto_qb.infra.utils import encode_group_key, mask_tracker_url
+from auto_qb.infra.utils import group_key_fingerprint, mask_tracker_url
 
 from auto_qb.webui.runtime import WebUIRuntime
 

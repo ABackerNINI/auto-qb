@@ -22,7 +22,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from auto_qb.infra.utils import decode_group_key, encode_group_key
+from auto_qb.infra.utils import decode_group_key, group_key_fingerprint
 
 from helpers import capture_logs
 from webui_helpers import WEB_ENV_CONFIG_TEXT, _make_web_manager, STATIC_ROOT, _UI_ALL, _ui_aggregate

@@ -333,8 +333,8 @@ def build_router(ctx: WebContext) -> APIRouter:
     def api_t_bulk(body: dict | None = None):
         """批量操作(平铺视图多选): 单命令批量, 主循环侧一次 API 调用传全部目标
 
-        两种模式(DLG-02): hashes=种子 hash 列表; keys=分组 key 列表(URL 编码态, 与
-        /api/groups/{key}/delete 同一编解码), 可混合。主循环侧展开组成员并与 hashes
+        两种模式(DLG-02): hashes=种子 hash 列表; keys=组短号列表(与 /api/groups/{key}/delete
+        同一入口), 可混合。主循环侧展开组成员并与 hashes
         合并去重后一次调用; 回执结构与纯 hash 模式一致(queued/cmd_id + 聚合回执)。
 
         limits/location 扩展动作(计划 26-10-02-1955 W2): up_limit/dl_limit 非负 int
@@ -357,7 +357,7 @@ def build_router(ctx: WebContext) -> APIRouter:
         # 组键模式(DLG-02): 非空才入 payload, 纯 hash 调用的队列载荷与历史形态完全一致
         # keys 非数组 400(issue 26-11-08-0043): 原先逐字符送 _group_key_param 报
         # "分组标识无效" —— 虽 fail-closed 但文案误导, 换守卫后报准确的"必须是数组"
-        keys = [_group_key_param(str(k)) for k in _list_param(b, "keys", "组键") if k]
+        keys = [_group_key_param(str(k), ctx.manager) for k in _list_param(b, "keys", "组键") if k]
         if keys:
             payload["keys"] = keys
         # 标签/分类动作: 同样"提供才透传"(queue 载荷不带多余键)。

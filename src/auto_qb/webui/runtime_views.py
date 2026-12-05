@@ -430,6 +430,8 @@ class ViewsMixin:
             if gone:
                 upsert["show"] -= gone
                 removed["show"] |= gone & old_show_keys
+        # 组级入口反查索引与本代视图同一临界区、同源 store.groups 现算(S2)
+        self._refresh_group_short_index_locked(host.store)
         self.group_view_ver += 1
         self.group_view_dirty = False
         # 记下"这一版还没被任何 /api/state 请求取走" —— 主循环据此不再生产下一版(节拍对齐;
@@ -452,6 +454,43 @@ class ViewsMixin:
         elif not partial or hr.revision == self._hr_rev_at_build:
             self._hr_rev_at_build = hr.revision
 
+    def _refresh_group_short_index_locked(self, store) -> None:
+        """短号 -> 内存组键元组反查索引; 每次发布在 view_lock 内由 store.groups 键现算
+
+        五处组级入口共用本索引: 短号只走边界换算, 查不到一律 404(分组已变更需刷新),
+        不接受任意路径或旧编码串。整体替换 dict, Web 线程只读旧引用即可。
+        """
+        from ..infra import utils as _utils
+
+        self._group_short_index = {_utils.group_key_fingerprint(k): k for k in tuple(store.groups)}
+
+    def refresh_group_short_index(self) -> None:
+        """显式全量重建索引(测试桩/初始化用; 生产由 _publish_locked 每次发布调用)
+
+        !解析路径**不得**调本方法(F1): 它是 O(groups) 且持 view_lock 的全量重建,
+        只能由发布代或测试显式驱动, 不能由未知短号触发。
+        """
+        with self.view_lock:
+            self._refresh_group_short_index_locked(self._host.store)
+
+    def resolve_group_key(self, short: str):
+        """短号反查元组; 索引随发布代构建, miss 直接 None, 命中再核对当前 store.groups
+
+        F1(认证后 DoS 根修): 旧实现 miss 即持 view_lock 全量遍历 store.groups 重建索引,
+        /api/torrents/bulk keys[] 塞大量合法格式但不存在的短号 -> O(keys x groups) 并争
+        发布锁。索引改由组态变更驱动(仅 _publish_locked 每次发布重建一次); 这里只读一次
+        dict 取键, miss 立即返回 None 交 group_key_param 报 404 —— 单次解析 O(1), 不持锁、
+        不重建, 无负缓存需求(无全表开销可缓存)。
+
+        F2(陈旧命中): 组重键/解散且本拍未发布时索引可能仍指向旧元组; 命中后按当前
+        store.groups 做成员判定(原子 dict membership, Web 线程只读), 失效同样返回 None
+        -> 404, 不让入口 200 入队、执行期才报组不存在。
+        """
+        key = self._group_short_index.get(short)
+        if key is None or key not in self._host.store.groups:
+            return None
+        return key
+
     @staticmethod
     def _merge_rows(old_view: List[dict], key_field: str, rebuilt: dict, removed: set) -> List[dict]:
         """行合并骨架单点(issue 26-10-11-0309 认领修): _publish_partial_locked 四段
@@ -465,7 +504,7 @@ class ViewsMixin:
           WeakMap 记忆化的契约(脏行必然新对象, 未脏行一个字节都不动);
         - rebuilt 残余(新增行)追加在尾部(前端排序不依赖数组顺序)。
 
-        key_field 与 rebuilt/removed 必须同一键空间(组段行键 = encode_group_key 后的字符串,
+        key_field 与 rebuilt/removed 必须同一键空间(组段行键 = group_key_fingerprint 后的短号,
         调用方传 enc_rm 而非原始组键)。**核心热路径**: 逐行只做一次 dict 取键 + 集合成员判定,
         键名传字符串而非 key_of 可调用即为此——不为逐行多付一次函数调用。
         """
@@ -514,7 +553,7 @@ class ViewsMixin:
             # KeyError 使请求 500 —— 单步取值后判 None, 与本函数 singles/flat/shows 段同款
             recs = [rec for rec in (store.by_hash.get(h) for h in members) if rec is not None]
             row = host._build_group_row(k, recs, cross_keys)
-            enc = _utils.encode_group_key(k)
+            enc = _utils.group_key_fingerprint(k)
             if row is not None:
                 rebuilt[enc] = row
             elif enc in old_group_keys:
@@ -527,7 +566,7 @@ class ViewsMixin:
             # else: 旧行本不在视图 -> 键**原样保留**在 upsert(S2 排空契约: 组键推导结果
             # 逐字进时间线, 桩态下首代即此形态); 行不存在由归约的缺行防御性 full 兜住,
             # 客户端不可能持有该行(行退出视图必有 removed 记录), 无残留面。
-        enc_rm = {_utils.encode_group_key(k) for k in removed["group"]}  # 含上面转入的键
+        enc_rm = {_utils.group_key_fingerprint(k) for k in removed["group"]}  # 含上面转入的键
         # 合并骨架走四段共用单点(见 _merge_rows): 未脏组行同一 dict 原样保留
         group_view = self._merge_rows(self.group_view, "key", rebuilt, enc_rm)
 
@@ -748,7 +787,7 @@ class ViewsMixin:
             return {"full": True}
         group_rows: list = []
         if up_g:
-            enc_up = {_utils.encode_group_key(k) for k in up_g}
+            enc_up = {_utils.group_key_fingerprint(k) for k in up_g}
             group_rows = [r for r in self.group_view if r["key"] in enc_up]
             if len(group_rows) != len(up_g):
                 return {"full": True}  # 组行已不在当前视图(跨代先改后解散的残留 upsert)
@@ -767,8 +806,8 @@ class ViewsMixin:
             removed["torrents"] = sorted(rm_t)
         if "groups" in keys:
             delta["groups"] = group_rows
-            # 组行键回 encode 后的字符串(与视图行 r["key"] 同标识, 前端按它删行)
-            removed["groups"] = sorted(_utils.encode_group_key(k) for k in rm_g)
+            # 组行键回短号(与视图行 r["key"] 同标识, 前端按它删行)
+            removed["groups"] = sorted(_utils.group_key_fingerprint(k) for k in rm_g)
         if "singles" in keys:
             # singles 行 = torrent 桶 upsert 中未归组的行(归组行的变更只落在 groups 桶);
             # 未归组行必须存在于当前 singles 视图, 缺行即防御性转全量

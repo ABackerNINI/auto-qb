@@ -41,10 +41,13 @@
 - test_guard_state_transitions_mixed_delta: state_changed 首条非触发不得 break 截断扫描(st16 高危) + dry-run 闸(st22)
 - test_guard_physical_dir_layer2_alias_resolved: 第2层目录级别名必须真解析(pd23/25/26/27/29/30/33 失效簇)
 - test_guard_assign_move_cleans_old_and_dirty: 归组迁移幂等: 旧组摘除+新旧组双置脏(ag19/ag31/lv7)
-- test_transitional_skips_persist_round_trip: 过渡态计数随 state.json 重启延续, 键面 = encode_group_key 编码串 (R1#82)
+- test_transitional_skips_persist_round_trip: 过渡态计数随 state.json 重启延续, 键面 = 组短号 (R1#82)
+- test_transitional_skips_legacy_keys_migrate_idempotent: 旧编码串键加载迁移为组短号、坏键丢弃；迁移后落盘再加载幂等不丢计数 (S2/D24)
+- test_transitional_skips_legacy_collision_takes_max_count: 两旧键撞同一短号取较大计数 (state.py docstring 承诺), 不退化成先到先得
 - test_transitional_skips_legacy_state_defaults_empty: 老 state 文件缺键 -> setdefault 物化空表且与 store 同一对象 (R1#82)
 """
 
+import base64
 import json
 
 import logging
@@ -61,7 +64,7 @@ from unittest import mock
 
 import pytest
 
-from auto_qb.infra.utils import QB_INCOMPLETE_SUFFIX, encode_group_key
+from auto_qb.infra.utils import QB_INCOMPLETE_SUFFIX, group_key_fingerprint
 
 from helpers import FakeClient, FakeTorrent, _fake_file, capture_logs, grouping_cfg, make_manager, seed_store
 
@@ -892,7 +895,7 @@ def test_guard_assign_move_cleans_old_and_dirty():
 
 
 def test_transitional_skips_persist_round_trip():
-    """过渡态计数持久化(R1#82): 随 state.json 重启延续, 落盘键面 = encode_group_key 编码串
+    """过渡态计数持久化(R1#82): 随 state.json 重启延续, 落盘键面 = 组短号
 
     失败场景守阵: 计数若不落盘, 重启落在 qB 改名窗口附近后清零, 真实缺失组要多容忍最多
     TRANSITIONAL_SKIP_LIMIT 次触发才被暂停+打 MISSING —— 本例前 2 次命中存盘, 重启后第
@@ -914,10 +917,10 @@ def test_transitional_skips_persist_round_trip():
         assert mgr1.store.transitional_missing_skips.get(key) == 2, "前两次过渡态命中应累计 2"
         mgr1.ctx.state.save()
 
-        # 落盘键面: 组 key 经 encode_group_key 编码(与 WEB 组路由标识同一键空间, 单一编码)
+        # 落盘键面: 组 key 经 group_key_fingerprint 现算(与组行 key 同一键空间)
         with open(state_file, "r", encoding="utf-8") as f:
             on_disk = json.load(f)
-        assert on_disk["transitional_missing_skips"] == {encode_group_key(key): 2}, f"落盘键面应为编码串: {on_disk}"
+        assert on_disk["transitional_missing_skips"] == {group_key_fingerprint(key): 2}, f"落盘键面应为组短号: {on_disk}"
 
         # 重启(同一 state_file 重新构造): 计数延续, 第 3 次过渡态命中即按真实缺失兜底
         client2 = FakeClient()
@@ -927,6 +930,58 @@ def test_transitional_skips_persist_round_trip():
         g2._check_missing_files([rep], sizes, dry_run=False, key=key)
         assert client2.calls.count(("stop", None)) == 1, f"重启后第 3 次连续过渡态应兜底判缺失: {client2.calls}"
         assert "MISSING" in client2.tags, "兜底分支应打 MISSING 标签"
+
+
+def test_transitional_skips_legacy_keys_migrate_idempotent():
+    """S2/D24: 旧编码串键加载时一次性迁移为组短号, 坏键丢弃, 二次加载幂等不丢计数"""
+    key = (r"R:/D", ("movie.mkv", ))
+    legacy = base64.urlsafe_b64encode(json.dumps(list(key), ensure_ascii=False).encode("utf-8")).decode("ascii")
+    short = group_key_fingerprint(key)
+    with tempfile.TemporaryDirectory() as td:
+        state_file = os.path.join(td, "state.json")
+        with open(state_file, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "schema_version": 3,
+                    "transitional_missing_skips": {
+                        legacy: 2,
+                        "not-a-key!!!": 7
+                    },
+                },
+                f,
+            )
+        mgr1 = make_manager(state_file, bare=True, grouping=grouping_cfg(), client=FakeClient())
+        assert dict(mgr1.store.transitional_missing_skips) == {short: 2}
+        assert mgr1.store.transitional_missing_skips.get(key) == 2
+        mgr1.ctx.state.save()
+        with open(state_file, "r", encoding="utf-8") as f:
+            first = json.load(f)["transitional_missing_skips"]
+        assert first == {short: 2}
+
+        mgr2 = make_manager(state_file, bare=True, grouping=grouping_cfg(), client=FakeClient())
+        assert dict(mgr2.store.transitional_missing_skips) == {short: 2}, "短号键二次加载原样保留"
+        mgr2.ctx.state.save()
+        with open(state_file, "r", encoding="utf-8") as f:
+            second = json.load(f)["transitional_missing_skips"]
+        assert second == first, "二次启动不丢计数, 键面幂等"
+
+
+def test_transitional_skips_legacy_collision_takes_max_count(monkeypatch):
+    """两旧键撞同一短号取较大计数(state.py:58-59 承诺), 不退化成先到先得"""
+    from auto_qb.core.state import migrate_skip_count_keys
+    from auto_qb.infra import utils
+
+    def _legacy(key):
+        return base64.urlsafe_b64encode(json.dumps(list(key), ensure_ascii=False).encode("utf-8")).decode("ascii")
+
+    legacy_a = _legacy((r"R:/A", ("a.mkv", )))
+    legacy_b = _legacy((r"R:/B", ("b.mkv", )))
+    monkeypatch.setattr(utils, "group_key_fingerprint", lambda key: "0" * 32)
+    # 两种录入顺序都取 max: 先到先得实现必在某一序转红
+    assert migrate_skip_count_keys({legacy_a: 2, legacy_b: 5}) == {"0" * 32: 5}
+    assert migrate_skip_count_keys({legacy_b: 3, legacy_a: 7}) == {"0" * 32: 7}
+    # 反序: 较大计数先录入、较小后录入 -> last-wins 退化在此序转红
+    assert migrate_skip_count_keys({legacy_a: 5, legacy_b: 2}) == {"0" * 32: 5}
 
 
 def test_transitional_skips_legacy_state_defaults_empty():
@@ -951,4 +1006,4 @@ def test_transitional_skips_legacy_state_defaults_empty():
         mgr.ctx.state.save()
         with open(state_file, "r", encoding="utf-8") as f:
             on_disk = json.load(f)
-        assert on_disk["transitional_missing_skips"] == {encode_group_key(key): 1}, "原地写应随 save 落盘"
+        assert on_disk["transitional_missing_skips"] == {group_key_fingerprint(key): 1}, "原地写应随 save 落盘"

@@ -89,8 +89,8 @@ class RowMixin:
             # 选中摘要(selection.js::selSizeSummaryOf)只把它当等值去重键, 把"同一份文件的
             # 多站点副本"并成一个占用单元(单元值取选中成员最大 size, Y≤X 恒成立)。只回键
             # 不回值: 单元值由前端从选中成员现算, 后端不对"选中子集"做假设(组行 size/
-            # total_size 双口径的选中版)。组行 key 仍是 encode_group_key 长串, 用于路由,
-            # 与 occ_key 不是同键空间。种子页平铺行经 _seed_view 的
+            # total_size 双口径的选中版)。组行 key 已是同一短号(边界由元组现算), 但 occ_key
+            # 只作等值去重键、不参与路由。种子页平铺行经 _seed_view 的
             # {**_member_view(r), ...} 继承本字段(不重述,
             # 守阵 test_seed_view_no_member_view_restatement)。字段恒在/null = 不适用的
             # 契约与 availability 等同族(不搞"有条件缺键")。

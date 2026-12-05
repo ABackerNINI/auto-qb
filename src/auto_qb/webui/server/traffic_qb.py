@@ -413,7 +413,7 @@ class QbTrafficChartApi:
     def payload_group(self, key_text: str, window: str) -> dict:
         """GET /api/traffic/qb/group/{key}: 组系列读侧现算(§04.1; 组不落盘, Σ 成员观测面)
 
-        key 与成员集解析同 /api/groups/{key} 通道(decode -> store.groups 查表); 聚合口径
+        key 与成员集解析同 /api/groups/{key} 通道(短号反查 -> store.groups 查表); 聚合口径
         (成员求和 / 逐成员差分 / null 由成员观测面裁决)全部在纯函数层: raw 段窗 =
         成员逐一过样本分组装配(26-11-18-0037 阶段 1 T1b, 同 tick 采样逐成员点列同构)
         -> _group_merge_points 按 t 合并 Σ 现算(E6); agg 段窗 = 成员 agg 行合流 -> 旧
@@ -421,7 +421,7 @@ class QbTrafficChartApi:
         退役, §05.1/§05.4)。
         """
         parse_window(window)
-        key = group_key_param(key_text)  # 畸形 key -> 400(同 /api/groups/{key} 通道, 不 500)
+        key = group_key_param(key_text, self._manager)  # 格式错 400 / 查不到 404(同 /api/groups/{key} 通道)
         if not self._feature_on():
             return self._empty(window)
         members = self._manager.store.groups.get(key)

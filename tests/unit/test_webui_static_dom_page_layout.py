@@ -100,7 +100,7 @@ import subprocess
 
 import time
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from webui_helpers import bundle_file, read_shared
 from webui_helpers import (
@@ -1211,7 +1211,7 @@ def test_api_group_commands_enqueue(web_env):
     """pause/resume/reannounce 命令入队: key 解码回原 tuple, 主循环侧执行"""
     mgr, client = web_env
     auth = {"Authorization": f"Bearer {mgr.web.token}"}
-    enc = encode_group_key(KEY)
+    enc = group_key_fingerprint(KEY)
     for action in ("pause", "resume", "reannounce"):
         resp = client.post(f"/api/groups/{enc}/{action}", headers=auth)
         assert resp.status_code == 200, resp.text
@@ -1243,7 +1243,7 @@ def test_api_delete_with_files_flag(web_env):
     """delete 命令透传 delete_files 标志(默认 False 保留文件)"""
     mgr, client = web_env
     auth = {"Authorization": f"Bearer {mgr.web.token}"}
-    enc = encode_group_key(KEY)
+    enc = group_key_fingerprint(KEY)
     client.post(f"/api/groups/{enc}/delete", headers=auth, json={"delete_files": True})
     cmd, payload = mgr.web.commands.get_nowait()
     assert cmd == "delete_group" and payload["delete_files"] is True
@@ -1261,7 +1261,7 @@ def test_api_cmd_result_endpoint(web_env):
     mgr.web.results[cmd_id] = {"status": "ok", "error": "", "ts": 123.0}
     assert client.get(f"/api/cmd/{cmd_id}", headers=auth).json() == {"status": "ok", "error": "", "ts": 123.0}
     # 其余命令端点同样携带 cmd_id(delete 返回体保留 delete_files 标志)
-    enc = encode_group_key(KEY)
+    enc = group_key_fingerprint(KEY)
     assert client.post(f"/api/groups/{enc}/pause", headers=auth).json()["cmd_id"]
     delete_resp = client.post(f"/api/groups/{enc}/delete", headers=auth, json={"delete_files": True}).json()
     assert delete_resp["cmd_id"] and delete_resp["delete_files"] is True

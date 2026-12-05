@@ -33,7 +33,7 @@ import pytest
 
 from auto_qb.infra import file_access
 
-from auto_qb.infra.utils import encode_group_key
+from auto_qb.infra.utils import group_key_fingerprint
 
 from webui_helpers import _UI_ALL, _ui_aggregate, _hr_status_env, ENTRY_ROW_KEYS_API, HISTORY_ROW_KEYS
 
@@ -134,6 +134,7 @@ def test_api_open_path_endpoint(web_env, tmp_path):
         k_c: ["HI", "HJ"],  # 内容确不一致 -> 退回组 key 首元(save_path)
         k_d: ["HK", "HL"],  # content_path 各异但 root_path 全同 -> 任一相同即按单个种子
     }
+    mgr.web.refresh_group_short_index()  # 替身直接换组表: 显式模拟发布代重建反查索引
     # web_env 的 store 是轻量 namespace(get 恒 None), 这里按真实 Store.get 语义接上 by_hash
     mgr.store.get = lambda h: mgr.store.by_hash.get(h)
 
@@ -178,25 +179,25 @@ def test_api_open_path_endpoint(web_env, tmp_path):
     _, receipt = post_open({"kind": "torrent", "hash": "HF"})
     assert receipt["truth"] == {"opened": norm(d_seed), "select": False}
     # 4. 组只含一个种子 -> 按单个种子解析(内容目录)
-    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_a)})
+    _, receipt = post_open({"kind": "group", "key": group_key_fingerprint(k_a)})
     assert receipt["truth"] == {"opened": norm(d_content), "select": False}
     # 4b. 组多成员但 content_path 全同(辅种组) -> 按单个种子解析(单文件 -> 定位选中)
-    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_b)})
+    _, receipt = post_open({"kind": "group", "key": group_key_fingerprint(k_b)})
     assert receipt["truth"] == {"opened": norm(f_file), "select": True}
     # 4c. 组 content_path 各异但 root_path 全同(任一相同即可) -> 仍按单个种子解析
-    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_d)})
+    _, receipt = post_open({"kind": "group", "key": group_key_fingerprint(k_d)})
     assert receipt["truth"] == {"opened": norm(d_content), "select": False}
     # 4d. 组内容确不一致 -> 退回组 key 首元(规范化 save_path)
-    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_c)})
+    _, receipt = post_open({"kind": "group", "key": group_key_fingerprint(k_c)})
     assert receipt["truth"] == {"opened": norm(d_seed), "select": False}
     # 5. 安全: 客户端多传的 path 被忽略 —— 投递的是服务端派生的目录, 不是它
-    _, receipt = post_open({"kind": "group", "key": encode_group_key(k_a), "path": "C:/Windows/System32"})
+    _, receipt = post_open({"kind": "group", "key": group_key_fingerprint(k_a), "path": "C:/Windows/System32"})
     assert receipt["truth"] == {"opened": norm(d_content), "select": False}
     # 6. 未知组 / 未知 hash / 不存在目录 -> 404; kind 非法 -> 400; 均不入队
     assert client.post(
         "/api/open-path", json={
             "kind": "group",
-            "key": encode_group_key(("D:/nope", ("z", )))
+            "key": group_key_fingerprint(("D:/nope", ("z", )))
         }, headers=auth
     ).status_code == 404
     assert client.post("/api/open-path", json={"kind": "torrent", "hash": "NOPE"}, headers=auth).status_code == 404
@@ -210,7 +211,7 @@ def test_api_open_path_endpoint(web_env, tmp_path):
         "/api/open-path",
         json={
             "kind": "group",
-            "key": encode_group_key((norm(tmp_path / "missing"), ("a.mkv", )))
+            "key": group_key_fingerprint((norm(tmp_path / "missing"), ("a.mkv", )))
         },
         headers=auth
     ).status_code == 404
@@ -416,6 +417,7 @@ def test_fs_endpoints_unmapped_root_semantic_404(web_env, tmp_path):
         norm = lambda p: str(p).replace("\\", "/")  # noqa: E731  与 utils.path_normalize 同径
         mgr.store.by_hash = {"HA": SimpleNamespace(hash="HA", save_path=str(unmapped), content_path="", root_path="")}
         mgr.store.groups = {(norm(unmapped), ("a.mkv", )): ["HA"]}
+        mgr.web.refresh_group_short_index()  # 替身直接换组表: 显式模拟发布代重建反查索引
         mgr.store.get = lambda h: mgr.store.by_hash.get(h)
         # 1. 目录浏览: 白名单内(是已知保存路径)但未命中映射 -> 404 不可判定
         r = client.get("/api/fs/dirs", headers=auth, params={"path": norm(unmapped)})
@@ -427,7 +429,7 @@ def test_fs_endpoints_unmapped_root_semantic_404(web_env, tmp_path):
         r = client.post("/api/open-path", json={"kind": "torrent", "hash": "HA"}, headers=auth)
         assert r.status_code == 404 and "不可判定" in r.json()["detail"], r.text
         # 4. 打开路径(组): 组键首元未命中映射 -> 404 不可判定
-        key = encode_group_key((norm(unmapped), ("a.mkv", )))
+        key = group_key_fingerprint((norm(unmapped), ("a.mkv", )))
         r = client.post("/api/open-path", json={"kind": "group", "key": key}, headers=auth)
         assert r.status_code == 404 and "不可判定" in r.json()["detail"], r.text
     finally:
