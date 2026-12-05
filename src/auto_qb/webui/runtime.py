@@ -167,24 +167,25 @@ class WebUIRuntime(ViewsMixin, CommandsMixin, StreamMixin):
         self.search_index: Optional[dict] = None
         self.search_index_dirty: bool = True
         # ---- 增量时间线(plan 26-10-07-0414 S2; qB 启发的自创窗口, R1/R2/R12) ----
-        # 已发布各代的脏行键时间线: 每次发布恰追加一条目(maxlen 截断), 条目形状 =
-        # {"ver": int, "full": bool, "upsert": 分视图键集, "removed": 分视图键集}。
-        # 只存键不存值, 值回放时从当前已发布视图现取(R1)。写入只在 view_lock 临界区
+        # 已发布各代的字段级补丁时间线(S4a/D2): 每次发布恰追加一条目(maxlen 截断),
+        # 条目形状 = {"ver", "full": False, "upsert": 分视图 {行键: 字段名集},
+        # "removed": 分视图键集, "unrecognized_changed": bool}。只存键与字段名不存值,
+        # 值回放时从当前已发布视图现取(R1)。写入只在 view_lock 临界区
         # (flush_views 排空 / _publish_locked 落代, 主循环线程; Web 线程的 ensure_state
         # 触发重建时也在同一把锁内), S3 的 ensure_state 归约读同一把锁 —— 不引入新锁(R12)。
         self._delta_timeline: deque = deque(maxlen=_DELTA_TIMELINE_MAX)
         # 跨拍累积器: flush_views 每拍(无论门控是否放行)排空 store 增量并入此, 落代时一次性
         # 折叠进时间线并清空 —— 门控跳拍的键集累积进下一代不丢(R4)
         self._delta_pending: dict = _new_delta_buckets()
-        # full 降级理由集合(R11): 降级源在触发点登记("config_reload"/"hr_revision"/
-        # "shows_pending"/"cross_group"/"row_key_unresolvable"), 落代时任一非空 -> 本代 full
-        # 且累积键集清空(full 响应覆盖到当前 ver, 累积键已无意义)。mark_dirty/mark_shows_pending
-        # 的登记点可能落在 Web 线程(_build_shows_view 经 ensure_state 触发路径)且不持锁:
-        # 集合 add/clear 在 GIL 下原子, 竞争最坏结果是多退化一次 full, 无正确性风险
-        # (与 group_view_dirty 的既有跨线程语义同一口径)。
+        # 全量重建触发源集合(S4a/D19): 原 11 个 full 降级理由不再产生 full 代 —— 它们只
+        # 决定本代走全量重建以捕获无行键源的真值变化; 落代仍记字段级补丁(full 恒 False)。
+        # mark_dirty/mark_shows_pending 的登记点可能落在 Web 线程且不持锁: 集合 add/clear
+        # 在 GIL 下原子, 竞争最坏结果是多重建一次, 无正确性风险。
         self._pending_full_reasons: set = set()
+        # 发布时建行索引(S4a): 归约按行键 O(1) 取补丁值, 替代逐请求全表扫描。
+        self._row_index: dict = {"torrents": {}, "groups": {}, "singles": {}, "shows": {}}
         # 跨组交叉键集的构建期发现(plan S2): _build_group_view 经 note_cross_keys 回传本代
-        # 键集, 落代时与上一已发布代比较, 增删即本代 full(R11, 不归约旧组键)
+        # 键集, 增删只触发全量重建以捕获无行键源的字段变化(S4a/D19), 落代仍记字段级补丁
         self._cross_keys_seen: frozenset = frozenset()
         self._cross_keys_prev: Optional[frozenset] = None  # None = 尚未发布过(首代只立基线)
         # 行级展示派生字段的行级脏暂存(plan S2 补, 源标签 "tracker_error_refresh"):

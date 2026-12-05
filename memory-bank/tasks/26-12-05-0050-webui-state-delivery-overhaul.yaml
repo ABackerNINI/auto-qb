@@ -21,9 +21,9 @@ steps:
   evidence: '前端合并缝落地: applyStateRows 脏行 {...row,...up} 叠加成新实例(未脏行引用不变, 整行到来逐项等价); 真值快照只取载荷行 hasOwnProperty 补丁键、空集不立快照; 成员 upsert/removed 的 hash 集独立驱动组行 members 重物化(含成员补丁不带组行补丁), 组行自身 upsert 也重物化; 镜子 members 派生拷贝纳入 B≡A; 新增 node 电池稀疏补丁注入。新电池2/镜子18/乐观链41/-k webui 478 passed, 定向 e2e 16 passed。'
   updated: 2026-12-05 10:09
 - id: s4a-field-level
-  state: open
-  evidence: ''
-  updated: 2026-12-05 00:50
+  state: done
+  evidence: '字段级协议核心落地: _merge_rows 逐字段做差回报字段名集, 时间线记字段名、值回放现取(R1), 归约按代顺序回放取净效应(D20), full 标志恒在且降级理由(D2/D17/D19: 11 个理由只触全量重建不产生 full 代); 协商参数 delta=1 与历史全量形状守阵删除; 追剧页未识别列表整份随增量带上(D22)。定向 76 passed; G1 试算 3.47KB/1.44KB、5.63KB/2.37KB 达标。规模 +686/-505 属原子协议切换不拆。残留: polling.js 未消费 delta.unrecognized 待 S6/S7。'
+  updated: 2026-12-05 10:56
 - id: s4b-singles-ref
   state: open
   evidence: ''
@@ -105,5 +105,15 @@ events:
   step: ''
   from: ''
   to: 'S3 批评审收口: 分面(正确性+测试缺口)两轮收敛。r1 七条(2 major: 新组载荷对象被就地物化污染真值快照、镜子派生自算致假绿; 1 minor 空桶引用幂等; 4 minor node 边界)全 fix; r2 两面零新增、上轮全闭合。最终 修 7 / 入池 0 / 检 7/7 / 轮 2。五类变异验证(回退F1/摘full物化/摘delta重物化/F3恒赋值/删applyRows早退)均转红后还原。'
+- time: 2026-12-05 10:56
+  command: kb.step
+  step: s4a-field-level
+  from: open
+  to: done
+- time: 2026-12-05 11:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4a 批评审收口: 分面三面两轮收敛。r1 正确性/安全零发现, 测试缺口 7 条(4 major: 11降级源假注入、镜子不测JS字段消费、unrecognized接缝假绿、G1无守阵; 3 minor: 删除清单/头部同步/fuzz标记)全 fix; r2 三面零新增、上轮全闭合。最终 修 7 / 入池 0 / 检 7/7 / 轮 2。四类 major 变异验证(改名登记点/JS丢字段补丁/JS消费unrecognized/整行重发)均转红后还原。G1 夹具实测 3.46/1.44KB、5.79/2.41KB 达标。残留: unrecognized 前端消费推迟 S6/S7, xfail 留痕待翻转。'
 hold: ''
-checksum: 798a24ee9d30b0562eb2932c90df23e20763af4ee4b2361bb77ebca79d30c81e
+checksum: 85ffadb3977a2a463fe4125262f44d5c92f02c24515fc5b199a1fe63e7a60246

@@ -29,11 +29,11 @@ host.run_sync_line 复用发布单点 flush_views -> _publish_locked)先落一�
   同步线两代里错误种子只有笼统回退「错误」(views._error_reason 兜底), 具体原因由任务线
   一代补齐(各占一代, ver 逐代 +1)。
 - test_delta_client_two_generation_sequence_compatibility: delta 客户端"多吃一代"兼容面
-  (R2) —— 两代序列下协商语义不破: 时间线恰两代 ver 严格连续(不跳不重, 管线中无中间代);
-  rid==ver 零回传(带协商也不回数组); rid<ver 的补全代经组键迁移(R11)降级 full,
-  协商客户端回 full=true + 数组(协议合法回退, 不含 delta/removed 键), 载荷 json 可序列化;
-  未协商客户端历史形状逐键兼容(无 full/delta/removed); 补全代消费后一拍行级变化
-  (delta_fields 速度字段)照常回增量(R5 键集) —— "rid<ver 回增量"在两代序列存活的时间线内成立。
+  (R2/D17/D19) —— 两代序列下单形状协议不破: 时间线恰两代 ver 严格连续(不跳不重,
+  管线中无中间代); rid==ver 零回传仍带 full=false; rid<ver 的补全代经组键迁移触发
+  全量重建做差, 落代 full=false 且归约回稀疏字段补丁(不再整代 full), 载荷 json 可序列化;
+  full 标志恒在(首拉/窗外 full=true, 增量 full=false), 无历史无 full 形状;
+  补全代消费后一拍行级变化(delta_fields 速度字段)照常回字段补丁。
 - test_base_generation_provisional_site_inference: 基础代站点临时态分支(plan 26-11-23-1339 S1) ——
   纯内存从 rec.tracker 推断站点名: 命中已配 host 取 conf.tags[0]、tags 空走 conf.name、
   未配 host 保留 Unknown、虚拟 tracker 前缀跳过; 命中/未命中都清空 site_alert 且
@@ -312,22 +312,22 @@ def test_base_generation_lacks_site_derived_fields_completion_fills_them():
 
 
 def test_delta_client_two_generation_sequence_compatibility():
-    """delta 客户端"多吃一代"兼容面(R2): 两代序列下协商语义不破
+    """delta 客户端"多吃一代"兼容面(R2/D17/D19): 两代序列下单形状协议不破
 
-    轮询消费面经 ensure_state(rid, view, delta=1) 钉三点: rid==ver 零回传; rid<ver 的
-    补全代因组键迁移(R11)降级 full -> 协商客户端回 full=true + 数组(协议合法回退);
-    其后一拍行级变化照常回增量。另钉: 时间线恰两代且 ver 严格连续(不跳不重)、
-    未协商客户端历史形状逐键兼容、载荷 json 可序列化(端点 JSONResponse 直出同款)。
+    ensure_state 无协商参数、full 标志恒在: rid==ver 零回传仍带 full=false; rid<ver 的
+    补全代因组键迁移触发**全量重建做差**, 但落代 full=false 且归约回稀疏字段补丁,
+    不再整代 full。其后一拍行级变化照常回字段补丁。另钉: 时间线恰两代且 ver 严格连续、
+    载荷 json 可序列化(端点 JSONResponse 直出同款)。
     """
     with tempfile.TemporaryDirectory() as td:
         mgr, _client = _boot_env(td)
         mgr.web.touch()
         mgr._refresh_torrents()
         ver_base = mgr.web.group_view_ver
-        # 启动首拉(协商客户端): rid=None -> 全量, 持基础代 rid(时间线只有基础代, 窗外必全量)
-        first = mgr.web.ensure_state(None, "torrent", True)
-        assert first["full"] is True and "torrents" in first, "首拉全量(协商客户端标 full)"
-        assert "delta" not in first and "removed" not in first, "全量载荷不含增量键(R10)"
+        # 启动首拉: rid=None -> 全量, 持基础代 rid(时间线只有基础代, 窗外必全量)
+        first = mgr.web.ensure_state(None, "torrent")
+        assert first["full"] is True and "torrents" in first, "首拉全量(full 恒在)"
+        assert "delta" not in first and "removed" not in first, "全量载荷不含增量键"
         assert first["rid"] == ver_base
         json.dumps(first, ensure_ascii=False)
         # 补全代落位: 时间线恰两代, ver 严格连续(管线中无中间代 —— rid 序列不跳不重)
@@ -335,31 +335,30 @@ def test_delta_client_two_generation_sequence_compatibility():
         ver_final = mgr.web.group_view_ver
         assert [e["ver"] for e in mgr.web._delta_timeline] == [ver_base, ver_final], "两代各恰一条目"
         assert ver_final == ver_base + 1
-        # rid==ver 零回传: 版本一致只回 rid/updated, 带协商也不回数组(两代序列下语义不变)
-        assert mgr.web.ensure_state(ver_final, "torrent", True) == {"rid": ver_final, "updated": False}
-        # rid<ver: 窗口 = [补全代]; 归组新键登记迁移(R11) -> 本代 full -> 协商客户端回全量
-        # (「多吃一代」的实际代价 = 补全代一次全量载荷, 协议兼容不破)
-        second = mgr.web.ensure_state(ver_base, "torrent", True)
+        # rid==ver 零回传: 版本一致只回 rid/updated/full=false, 不回数组
+        assert mgr.web.ensure_state(ver_final, "torrent") == {
+            "rid": ver_final,
+            "updated": False,
+            "full": False,
+        }
+        # rid<ver: 窗口 = [补全代]; 归组新键登记迁移只触发全量重建做差 -> 字段级归约
+        second = mgr.web.ensure_state(ver_base, "torrent")
         assert second["rid"] == ver_final and second["updated"] is True
-        assert second["full"] is True and "torrents" in second, "full 降级回数组"
-        assert "delta" not in second and "removed" not in second
+        assert second["full"] is False and "delta" in second and "torrents" not in second
+        assert all(isinstance(p, dict) and "hash" in p for p in second["delta"]["torrents"])
+        assert set(second["removed"]) == {"torrents"}
         json.dumps(second, ensure_ascii=False)
-        # 未协商客户端(老前端): 历史形状逐键兼容 —— 无 full/delta/removed 键, 数组原样
-        legacy = mgr.web.ensure_state(ver_base, "torrent")
-        assert set(legacy.keys()) == {"rid", "updated", "torrents"}
-        assert legacy["torrents"] == second["torrents"], "与协商全量同一份已发布视图"
         # 消费补全代后一拍**真实增量轮**(H1 速度变化经增量同步 -> _apply 推 delta_fields,
-        # last_added 残值同轮被覆盖) -> rid<ver 回增量: "rid<ver 回增量"在两代序列存活的
-        # 时间线内照常成立(补全代 full 条目只挡它之前的窗口)
+        # last_added 残值同轮被覆盖) -> rid<ver 回字段补丁
         mgr.web.ensure_state(None, "torrent")  # 取走补全代(清「已取走」门控欠账)
         mgr.client.torrents["H1"].dlspeed = 512
         mgr._refresh_torrents()
         mgr.host.run_sync_line(False)
         ver_row = mgr.web.group_view_ver
         assert ver_row == ver_final + 1, "行级代仍严格 +1"
-        third = mgr.web.ensure_state(ver_final, "torrent", True)
+        third = mgr.web.ensure_state(ver_final, "torrent")
         assert third["full"] is False and third["rid"] == ver_row, "行级代归约命中"
-        assert {r["hash"] for r in third["delta"]["torrents"]} == {"H1"}, "增量桶 = 变化行"
+        assert any(p["hash"] == "H1" and p["dlspeed"] == 512 for p in third["delta"]["torrents"])
         assert third["removed"] == {"torrents": []}
         json.dumps(third, ensure_ascii=False)
 

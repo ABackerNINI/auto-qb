@@ -1,32 +1,61 @@
 """test_webui_delta_delta 测试计划: WebUI 增量时间线(plan 26-10-07-0414 S2/S3)
 
-被测面: WebUIRuntime 的时间线落代(_fold_delta_pending_locked)/store 增量排空与脏行键推导
-(_drain_delta_locked)/full 降级理由集合(R11 五源 + S9b show_unrecognized)/views._build_group_view
-的构建期交叉键回传(S2); ensure_state 的 delta 协商门控与 _reduce_delta 归约判定矩阵 + 增量协议
-字段(S3); 剧键等价映射与迁移候选暂存(S8, S9b 起暂存在落代段并入 show 桶); S9a 单剧可调用等价
-(views._build_show_row 纯重构守阵); S9b show 视图解锁(时间线 show 桶推导/局部重聚合/show 归约)。
+被测面: WebUIRuntime 的时间线落代(_fold_delta_pending_locked, S4a 起只记键 + 字段名)/
+store 增量排空与脏行键推导(_drain_delta_locked)/原 R11 重建理由集合(不再降 full, D19)/
+views._build_group_view 的构建期交叉键回传(S2); ensure_state 单形状 full 标志恒在(D17)与
+_reduce_delta 按代回放取净效应(D20); 剧键等价映射与迁移候选暂存(S8); S9a 单剧可调用等价;
+S9b show 视图解锁(时间线 show 桶推导/局部重聚合/show 归约)。
 
 ## 测试计划(每个测试函数一条)
-- test_timeline_appends_per_publish_and_truncates: 时间线落代/截断 —— 每次发布恰追加一条目(ver 与 group_view_ver 对齐, 本仓 ver 单调), 条目形状 = ver/full/upsert/removed 四键分 torrent/group/show 三桶; 45 次发布后 maxlen=40 截断(最旧 5 条被挤掉)
+- test_timeline_appends_per_publish_and_truncates: 时间线落代/截断 —— 每次发布恰追加一条目(ver 与 group_view_ver 对齐, 本仓 ver 单调), 条目形状 = ver/full/upsert/removed/unrecognized_changed 五键, upsert 桶为 {行键: 字段名集}; 45 次发布后 maxlen=40 截断(最旧 5 条被挤掉)
 - test_same_tick_upsert_removed_cancel: 交叉抵消(R5) —— 同拍同视图 upsert/removed 同键落代前两清(H3 同拍增删净零), 异键照常保留; show 桶在本用例键源(不在剧键映射)下恒空
-- test_group_key_migration_old_removed_new_upsert: 组键迁移待办(P7) —— 重键(旧键解散+新键接替)标本代 full(行级 delta 无法表达, upsert/removed 跨代抵消会吞旧键), 视图无孤儿行且新行建出, 下一拍恢复行级增量
+- test_group_key_migration_old_removed_new_upsert: 组键迁移待办(P7) —— 重键(旧键解散+新键接替)不再标 full(D19): 全量重建后逐字段做差, 旧键 removed + 新键补丁, 视图无孤儿行且新行建出
 - test_gate_skipped_round_keys_survive_to_next_gen: 门控跳拍累积(R4) —— 上一版未被取走时 flush 只排空累积不落代, 键集(含组键)并入下一代条目不丢
-- test_full_downgrade_sources_matrix: 五个降级源矩阵(R11) —— config_reload(mark_dirty full=True)/hr_revision(flush 判定点)/shows_pending(归位转换拍)/cross_group(构建期键集增删, 走真 _build_group_view 回传)各自触发 full 代(full 条目键集清空 + 累积器与理由一并清空; hr/cross 均有"下一拍不再 full"的对照); 进程重启 = ver 时间播种 + 时间线/累积器为空, 旧客户端 rid 必然窗外或 rid>ver 全量(R10, 无需显式标记)
-- test_group_removed_key_unresolvable_full: 组行 removed 键推导(R11) —— removed hash 组键查得到且组仍在 -> 组键进 upsert; 组已解散 -> 组键进 removed; 查不到(与"从未归组"不可区分) -> 本代 full 且键集清空
+- test_full_downgrade_sources_matrix: 原降级源矩阵(D19) —— config_reload/hr_revision/shows_pending/cross_group 只触发全量重建, 落代 full 恒 False 且理由随代清空; 进程重启 = ver 时间播种 + 时间线/累积器为空, 旧客户端 rid 窗外或 rid>ver 才全量
+- test_all_rebuild_reasons_stay_field_level: 11 个重建源逐一注入(D19 验收) —— 原 full 降级理由全部只触全量重建做差, 落代 full 恒 False、时间线仍字段名集、归约仍回字段补丁
+- test_full_reason_registration_points_present: D19 登记点静态守阵 —— 11 个 full 降级理由逐一定位源码 modname.qualname, inspect.getsource 断言理由字面量仍在登记调用中, 防只换合成入口 reason 字符串的假覆盖
+- test_full_reason_real_paths_enter_pending_set: D19 登记路径行为守阵 —— 不经 mark_dirty 合成入口的真路径(_drain_delta_locked 组键迁移/removed hash 查不到组键、mark_shows_pending 归位、flush_views hr_revision 波次)确实把 reason 写进 _pending_full_reasons; cross_group/show_unrecognized 由静态守阵覆盖
+- test_group_removed_key_unresolvable_full: 组行 removed 键推导(D19) —— removed hash 组键查得到且组仍在 -> 组键进 upsert; 组已解散 -> 组键进 removed; 查不到(与"从未归组"不可区分) -> 本代只触全量重建, 落代仍字段级
 - test_error_reason_refresh_row_level_upsert: 错误原因预取按行级归约(S2 补丁, 源标签 "tracker_error_refresh") —— 走真 refresh_tracker_health 改写 tracker_error_msg, 仅原因刷新、store 零增量 -> 受影响行进 torrent/group 桶 upsert 且该代不 full; 门控跳拍键集暂存不丢(R4); 无变化轮不登记
 - test_site_alert_refresh_row_level_upsert: 站点健康(site_alert)变化按行级归约(计划 26-10-19-2007 S2) —— 疑似态不改展示值不登记; 满窗转亮 -> 行进 torrent 桶、组键进 group 桶、该代不 full, 平铺行带 site_alert/site_alert_msg
-- test_ensure_state_no_negotiation_byte_compatible: S3 硬验收 —— 未带 delta=1 协商参数的响应与历史逐字节等价: 键集恰为 rid/updated(+VIEW_ARRAYS 裁剪的数组), 无 full/delta/removed 键; 数组内容 = 当前已发布视图
-- test_reduce_delta_full_branch_matrix: 归约判定全分支(S3, R3/R10) —— rid==ver 零回传(带不带 delta 都只回 rid/updated); rid 缺省/0/-1、rid>ver、窗外(maxlen 截断挤掉客户端所在代)、窗内任一代 full -> 全量且协商客户端标 full=true(不含 delta/removed); 启用矩阵: 缺省/未知值恒全量, view=show 已启用(S9b)走正常归约
-- test_reduce_delta_upsert_removed_normal: 正常归约(S3) —— torrent 视图 delta.torrents 回平铺整行/removed 回 hash; group 视图 delta.groups 回组行(键 = group_key_fingerprint 字符串)/delta.singles 只收未归组行/removed.groups 回组短号(group_key_fingerprint 字符串); 行内容 = 当前已发布视图的原行(R1, 引用恒等)
-- test_reduce_delta_cross_gen_removed_yields_to_upsert: R5 跨代版 —— 先删后加: removed 让位于 upsert, 回 delta 不回 removed; 先加后删: 抵消后 upsert 行已不在当前视图 -> 防御性转 full
+- test_full_flag_always_present: D17 验收 —— full 标志恒在: 零回传 full=false, 增量轮 full=false + delta/removed, 窗外/未来 rid 与缺省视图 full=true + 完整行数组; 历史「无 full 键」形状守阵删除
+- test_reduce_delta_full_branch_matrix: 归约判定全分支(S3/D17) —— rid==ver 零回传只回 rid/updated/full=false; rid 缺省/0/-1、rid>ver、窗外(maxlen 截断挤掉客户端所在代) -> full=true(不含 delta/removed); 启用矩阵: 缺省/未知值恒全量, view=show 走正常归约
+- test_reduce_delta_upsert_removed_normal: 正常归约(S4a) —— torrent 视图 delta.torrents 回 {hash: 变化字段} 稀疏补丁/removed 回 hash; group 视图 delta.groups 回组补丁(短号键)/delta.singles 只收未归组行/removed.groups 回组短号; 值从当前已发布行现取(R1)
+- test_reduce_delta_cross_gen_removed_yields_to_upsert: D20 跨代净效应 —— 先删后加: removed 让位于 upsert, 回 delta 不回 removed; 先加后删: 抵消后该键不在当前视图 -> 按 removed 发出, 不退化 full
 - test_reduce_payload_json_native_and_key_exclusivity: JSON 原生守阵(S3 DoD + S9b 扩 show) —— 三个已启用视图的增量载荷全字段递归断言 JSON 原生类型 + json.dumps 无错(端点 JSONResponse 直出同款); 增量响应不含全量四数组键、全量响应不含 delta/removed 键(逐一断言)
-- test_s8_rename_migration_stages_candidates: S8 改名迁移 —— hash 剧键变化(name 改写经真增量轮) -> 暂存产出旧键 removed + 新键 upsert 候选且映射更新为新键; S9b 落代段暂存两侧并入 show 桶重建候选后清空, 旧键重算无成员转 removed/新键 upsert; 变体: 改名进未识别区 -> 折叠面变化检测(R11)本代 full
+- test_s8_rename_migration_stages_candidates: S8 改名迁移 —— hash 剧键变化(name 改写经真增量轮) -> 暂存产出旧键 removed + 新键 upsert 候选且映射更新为新键; S9b 落代段暂存两侧并入 show 桶重建候选后清空, 旧键重算无成员转 removed/新键 upsert; 变体: 改名进未识别区 -> 折叠面变化标记随字段级代带上
 - test_s8_removed_hash_cleans_mapping: S8 删除清理 —— 种子删除 -> 映射条目清除; 候选只由键变化产出(删除不记候选, S8 口径单点)
-- test_s9b_reduce_show_view_normal: S9b show 视图归约 —— delta.shows 回剧行整行(键 = 剧键字符串, R1 引用恒等)/removed.shows 回剧键; show 视图连带 groups/singles/torrents 桶(S4 成员索引语义, P-02 二期后索引源 = singles ∪ torrents); 纯 show 键代照常归约不退化 full
+- test_s9b_reduce_show_view_normal: S9b show 视图归约 —— delta.shows 回 {剧键: 变化字段} 稀疏补丁/removed.shows 回剧键; show 视图连带 groups/singles/torrents 桶(S4 成员索引语义, P-02 二期后索引源 = singles ∪ torrents); 纯 show 键代照常归约不退化 full
 ### T2a 覆盖率第三轮: 登记口与归约防御弧
 - test_error_reason_ungrouped_hash_skips_group_bucket: 错误原因登记的非组员 hash 只进 torrent 桶, 组键推导按成员映射判空跳过
-- test_reduce_delta_show_upsert_missing_row_yields_full: 跨代 show 残留(R5 让位后 up_s 存无行键) -> 剧行缺失防御性转全量
-- test_reduce_delta_ungrouped_upsert_missing_from_singles_yields_full: 组员变更代里成员映射与 singles 视图失配(竞态残留) -> 未归组行缺行防御性转全量
+- test_reduce_delta_show_upsert_missing_row_yields_full: 跨代 show 残留(D20 净效应为 upsert 但当前视图无行) -> 按 removed.shows 发出, 不退化 full
+- test_reduce_delta_ungrouped_upsert_missing_from_singles_yields_full: 组员变更代里成员映射与 singles 视图失配(竞态残留) -> 净效应按 removed.singles/torrents 发出, 不退化 full
+
+### S4a 删除守阵清单(D17/D19/D20/D22; 与新增替代用例一一对应)
+- 已删除 test_ensure_state_no_negotiation_byte_compatible —— 旧断言: 响应键集恰 rid/updated(+VIEW_ARRAYS 裁剪数组)、
+  无 full/delta/removed 键、无 delta=1 协商参数; 删除理由: D17 单形状 full 恒在, 历史「无协商字节兼容」
+  形状退役。替代: test_full_flag_always_present(零回传 full=false / 全量 full=true 且不含 delta/removed) +
+  test_reduce_payload_json_native_and_key_exclusivity(增量/全量键互斥)。
+- test_full_downgrade_sources_matrix 旧 full 断言 —— 旧断言: config_reload/hr_revision/shows_pending/
+  cross_group 各自 `entry["full"] is True`、理由与累积器一并清空; 删除理由: D19 full 降级阶梯退役, 四源
+  只触全量重建逐字段做差。替代: 同名用例 `entry["full"] is False` + `_pending_full_reasons == set()`。
+- test_group_key_migration_old_removed_new_upsert 旧 full 断言 —— 旧断言: `entry["full"] is True`
+  (组键迁移必须走 full)、upsert/removed 为键集合; 删除理由: D19 重键改走全量重建做差。替代: 同名用例
+  `entry["full"] is False` + 旧键 removed / 新键字段补丁。
+- test_group_removed_key_unresolvable_full 旧 full 断言 —— 旧断言: removed hash 查不到组键 `entry["full"] is True`
+  且键集清空; 删除理由: 同上, 不可解析键只登记重建信号。替代: 同名用例 `entry["full"] is False` + 空补丁。
+- test_reduce_delta_full_branch_matrix 旧协商断言 —— 旧断言: 窗内 full 源/缺省 rid 时「协商客户端标 full=true」;
+  删除理由: D17 协商参数退役。替代: 同名用例全量分支 `state["full"] is True` 且不含 delta/removed。
+- test_reduce_delta_upsert_removed_normal / test_s9b_reduce_show_view_normal 旧整行断言 —— 旧断言:
+  `delta.torrents` 回平铺整行、`delta.shows` 回剧行整行、R1 引用恒等(`is gv[enc]`); 删除理由: S4a 稀疏
+  补丁, 值现取已发布行(R1)但对象是新 dict。替代: 两同名用例按字段名集逐项断言 + `==` 值比较。
+- test_s8_rename_migration_stages_candidates 旧 full 断言 —— 旧断言: 折叠面变化 `entry["full"] is True`;
+  删除理由: D22 未识别列表整份随增量带上。替代: 同名用例 `entry["full"] is False` +
+  `entry["unrecognized_changed"] is True` + `delta["unrecognized"]`。
+- test_reduce_delta_cross_gen_removed_yields_to_upsert / test_reduce_delta_show_upsert_missing_row_yields_full /
+  test_reduce_delta_ungrouped_upsert_missing_from_singles_yields_full 旧防御性 full 断言 —— 旧断言:
+  缺行/竞态残留时「防御性转全量」; 删除理由: D20 按代回放净效应已可表达 removed。替代: 三同名用例改为
+  `full=False` + removed 桶断言。
 """
 
 import inspect
@@ -77,10 +106,11 @@ def test_timeline_appends_per_publish_and_truncates():
         assert entry["full"] is False
     # 条目形状(plan S2 数据结构)
     entry = rt._delta_timeline[-1]
-    assert set(entry.keys()) == {"ver", "full", "upsert", "removed"}
-    for bucket in ("upsert", "removed"):
-        assert set(entry[bucket].keys()) == {"torrent", "group", "show"}
-        assert all(v == set() for v in entry[bucket].values())
+    assert set(entry.keys()) == {"ver", "full", "upsert", "removed", "unrecognized_changed"}
+    assert set(entry["upsert"]) == {"torrent", "group", "show", "singles"}
+    assert set(entry["removed"]) == {"torrent", "group", "show", "singles"}
+    assert all(v == {} for v in entry["upsert"].values())
+    assert all(v == set() for v in entry["removed"].values())
     # 环满截断: 最旧 5 条(base+1..base+5)已被挤掉
     vers = [e["ver"] for e in rt._delta_timeline]
     assert vers[0] == base + 6 and vers[-1] == base + 45
@@ -97,17 +127,18 @@ def test_same_tick_upsert_removed_cancel():
     store.member_to_key["H4"] = ("R:\\E", )
     store.groups[("R:\\E", )] = ["H4"]
     rt = _delta_runtime(store)
+    store.by_hash["H2"] = FakeTorrent(hash="H2", name="Show.H2.S01E01.720p.x264-GRP", state="stalledUP")
     store.last_added = ["H2", "H3"]
     store.last_removed = ["H3", "H4"]  # H3 同拍增删 -> 净零; H4 组仍 -> 组行 upsert
     rt.mark_dirty()
     entry = _publish(rt)
     assert entry["full"] is False
-    assert entry["upsert"]["torrent"] == {"H2"}
+    assert set(entry["upsert"]["torrent"]) == {"H2"}
     assert entry["removed"]["torrent"] == {"H4"}
-    assert entry["upsert"]["group"] == {("R:\\D", ), ("R:\\E", )}
+    assert entry["upsert"]["group"] == {}  # 桩态组条目无成员行, 重建后无组行净变化
     assert entry["removed"]["group"] == set()
-    # show 桶在本用例恒空: H2/H3/H4 不在库内也不在剧键映射, 无剧键可推导(S9b 口径)
-    assert entry["upsert"]["show"] == set() and entry["removed"]["show"] == set()
+    # H2 真入库后可解析剧名 -> show 补丁; H3/H4 无行不产剧补丁
+    assert set(entry["upsert"]["show"]) == {"show h2"} and entry["removed"]["show"] == set()
 
 
 def test_gate_skipped_round_keys_survive_to_next_gen():
@@ -117,6 +148,8 @@ def test_gate_skipped_round_keys_survive_to_next_gen():
     store.groups[("R:\\D", )] = ["H2"]
     rt = _delta_runtime(store)
     rt.pending_ver = 999  # 模拟上一版未被任何 /api/state 取走
+    store.by_hash["H2"] = FakeTorrent(hash="H2", name="Show.H2.S01E01.720p.x264-GRP", state="stalledUP")
+    store.by_hash["H1"].dlspeed += 11
     store.last_added = ["H2"]
     store.delta_fields = {"H1": frozenset({"dlspeed", "upspeed"})}
     rt.mark_dirty()
@@ -130,18 +163,18 @@ def test_gate_skipped_round_keys_survive_to_next_gen():
     entry = _publish(rt)
     assert len(rt._delta_timeline) == 1
     assert entry["ver"] == rt.group_view_ver
-    assert entry["upsert"]["torrent"] == {"H1", "H2"}
-    assert entry["upsert"]["group"] == {("R:\\D", )}
+    assert set(entry["upsert"]["torrent"]) == {"H1", "H2"}
+    assert set(entry["upsert"]["group"]) == {("R:\\D", )}
 
 
 def test_group_key_migration_old_removed_new_upsert():
-    """P7 回归: 组键迁移(旧键解散/新键接替)走本代 full, 视图无孤儿行
+    """P7 回归(D19): 组键迁移(旧键解散/新键接替)走全量重建逐字段做差, 视图无孤儿行
 
     save_path 变化(迁移动线)或武装重归组(scope 覆盖整 save_path)会让组键**更换**:
     _leave_group/_assign_to_group 把旧键与新键登记进 store.group_key_migrations。
-    组键更换无法用行级 delta 精确表达(upsert/removed 跨代抵消会把「先 upsert 后
-    removed」的同键两清, 旧行滞留成孤儿), 故排空段直接标 full(与 row_key_unresolvable
-    同口径, 保守正确优先)。本用例只给迁移待办、零 delta_fields(纯重键轮)。
+    S4a 起排空段只把迁移登记为重建信号(不再产生 full 代): 全量重跑与旧视图做差,
+    旧键进 removed、新键进字段补丁, 落代 full 恒 False。本用例只给迁移待办、
+    零 delta_fields(纯重键轮)。
     """
     store = make_store("H1", "H2")
     K1 = ("R:/Download/Testing", ("Show/e00.mkv", ))
@@ -163,36 +196,38 @@ def test_group_key_migration_old_removed_new_upsert():
     store.group_key_migrations.update({K1, K2})
     rt.mark_dirty()
     entry = _publish(rt)
-    assert entry["full"] is True, "组键迁移必须走 full(保守正确优先)"
+    assert entry["full"] is False, "D19: 组键迁移不再降 full, 旧键 removed + 新键补丁"
+    assert K1 in entry["removed"]["group"]  # 时间线内部键为内存元组, 载荷时才换短号
+    assert set(entry["upsert"]["group"]) == {K2}
     assert store.group_key_migrations == set(), "迁移待办取出即清(单消费点)"
     keys = {r["key"] for r in rt.group_view}
     assert group_key_fingerprint(K1) not in keys, "旧键行必须消失(无孤儿行)"
     assert group_key_fingerprint(K2) in keys, "新键行必须建出"
-    # 下一拍恢复行级增量(理由随落代清空)
+    # 下一拍照常字段级增量(重建理由随落代清空)
+    store.by_hash["H1"].dlspeed += 29
     store.delta_fields = {"H1": frozenset({"dlspeed"})}
     rt.mark_dirty()
     entry = _publish(rt)
-    assert entry["full"] is False and entry["upsert"]["group"] == {K2}, entry
+    assert entry["full"] is False and set(entry["upsert"]["group"]) == {K2}, entry
 
 
 def test_full_downgrade_sources_matrix():
-    """五个降级源各自触发 full 代(R11): full 条目键集清空, 累积器与理由一并清空"""
+    """原降级源矩阵(D19): 只触全量重建, 落代 full 恒 False, 理由随代清空"""
     # a) 配置热重载(module.py apply -> mark_dirty(full=True, reason="config_reload"))
     rt = _delta_runtime(make_store("H1"))
-    rt._delta_pending["upsert"]["torrent"].add("HX")  # 预置累积键: full 代一并清空
+    rt._delta_pending["upsert"]["torrent"].add("HX")  # 预置累积键: 随代清空
     rt.mark_dirty(full=True, reason="config_reload")
     entry = _publish(rt)
-    assert entry["full"] is True and entry["ver"] == rt.group_view_ver
-    assert all(v == set() for bucket in entry.values() if isinstance(bucket, dict) for v in bucket.values())
-    assert rt._delta_pending["upsert"]["torrent"] == set()  # 累积器清空(full 响应覆盖到当前 ver)
-    assert rt._pending_full_reasons == set()  # 理由一并清空
+    assert entry["full"] is False and entry["ver"] == rt.group_view_ver
+    assert rt._delta_pending["upsert"]["torrent"] == set()
+    assert rt._pending_full_reasons == set()  # 理由随落代清空
 
-    # b) HR revision(flush_views 判定点): 基线不等即 full, 重建后基线前移下一拍不再 full
+    # b) HR revision(flush_views 判定点): 基线不等触重建, 基线前移下一拍不再重建
     store = make_store("H1")
     rt = _delta_runtime(store)
     rt._host.hr = SimpleNamespace(revision=7)
     rt.mark_dirty()
-    assert _publish(rt)["full"] is True
+    assert _publish(rt)["full"] is False
     rt.mark_dirty()
     assert _publish(rt)["full"] is False
 
@@ -201,12 +236,12 @@ def test_full_downgrade_sources_matrix():
     rt.shows_pending = True
     rt.mark_shows_pending(False)  # 模拟 views._trigger_shows_rebuild_if_pending 归位
     rt.mark_dirty()
-    assert _publish(rt)["full"] is True
+    assert _publish(rt)["full"] is False
     rt.mark_shows_pending(False)  # 已归位: False->False 无转换
     rt.mark_dirty()
     assert _publish(rt)["full"] is False
 
-    # d) 跨组交叉标记增删(走真 _build_group_view 的构建期回传): 首代立基线, 增删即 full
+    # d) 跨组交叉标记增删(走真 _build_group_view 的构建期回传): 首代立基线, 增删即重建
     store = make_store("H1")
     rt = _delta_runtime(store)
     store.cross_group_conflict_warned = {(("R:\\A", ), ("R:\\B", ))}
@@ -215,8 +250,8 @@ def test_full_downgrade_sources_matrix():
     store.cross_group_conflict_warned = {(("R:\\A", ), ("R:\\B", )), (("R:\\C", ), ("R:\\D", ))}
     rt.mark_dirty()
     entry = _publish(rt)
-    assert entry["full"] is True  # 键集增 -> 本代 full(不归约旧组键)
-    assert entry["upsert"]["torrent"] == set() and entry["removed"]["torrent"] == set()
+    assert entry["full"] is False  # D19: 键集增也不降 full, 由做差记补丁
+    assert entry["upsert"]["torrent"] == {} and entry["removed"]["torrent"] == set()
 
     # e) 进程重启: ver 以进程启动时间播种(runtime 构造), 时间线/累积器归零 —— 旧客户端
     #    的 rid 小于新 ver 即窗外、大于新 ver 即 rid>ver, 两者都退化全量(R10), 无需显式标记
@@ -232,34 +267,156 @@ def test_full_downgrade_sources_matrix():
     assert rt2.group_view_ver >= floor  # 时间播种不回落到旧客户端已持有的值之前
 
 
+def test_full_reason_registration_points_present():
+    """D19 登记点守阵: 11 个 full 降级理由仍由各自的生产登记函数写入 _pending_full_reasons
+
+    每个理由给出源码级定位(modname.qualname)。任一登记点被删/改名/理由串改写 -> inspect
+    断言转红 —— 杜绝只在合成入口换 reason 字符串却没走真实登记点的假覆盖。
+    test_all_rebuild_reasons_stay_field_level 只验字段级行为, 本用例专验登记点仍在。
+    """
+    import importlib
+
+    sites = {
+        "config_reload": (("auto_qb.webui.module", "WebUIModule.apply"), ),
+        "group_key_migration": (("auto_qb.webui.runtime_views", "ViewsMixin._drain_delta_locked"), ),
+        "row_key_unresolvable": (("auto_qb.webui.runtime_views", "ViewsMixin._drain_delta_locked"), ),
+        "unkeyed_command_source": (("auto_qb.webui.runtime_views", "ViewsMixin.flush_views"), ),
+        "hr_revision":
+            (
+                ("auto_qb.webui.runtime_views", "ViewsMixin.flush_views"),
+                ("auto_qb.webui.runtime_views", "ViewsMixin._publish_locked")
+            ),
+        "provisional_completion": (("auto_qb.webui.runtime_views", "ViewsMixin.flush_views"), ),
+        "cross_group": (("auto_qb.webui.runtime_views", "ViewsMixin._publish_locked"), ),
+        "show_unrecognized": (("auto_qb.webui.runtime_views", "ViewsMixin._publish_locked"), ),
+        "shows_pending": (("auto_qb.webui.runtime_views", "ViewsMixin.mark_shows_pending"), ),
+        "relocate_jobs": (("auto_qb.core.modules.relocate_mod", "RelocateModule._publish_snapshot"), ),
+        "relocate_foreign": (("auto_qb.core.modules.relocate_foreign", "ForeignMixin._foreign_publish_view"), ),
+    }
+    for reason, points in sites.items():
+        for modname, qualname in points:
+            obj = importlib.import_module(modname)
+            for part in qualname.split("."):
+                obj = getattr(obj, part)
+            src = inspect.getsource(obj)
+            literal = '"{}"'.format(reason)
+            assert literal in src, f"{reason}: {modname}.{qualname} 登记点已删/改名"
+            assert ("reason=" + literal) in src or (".add(" + literal +
+                                                    ")") in src, (f"{reason}: {modname}.{qualname} 含字面量但已不在登记调用中")
+
+
+def test_full_reason_real_paths_enter_pending_set():
+    """D19 行为守阵: 不经 mark_dirty 合成入口的真实登记路径确实把 reason 写进集合
+
+    门控(pending_ver=999)或直接在 view_lock 内调排空段, 让理由停在可观察态;
+    _publish_locked 内的 cross_group/show_unrecognized 不可外部观察, 由静态守阵覆盖。
+    """
+    # a) _drain_delta_locked: 组键迁移待办消费
+    store = make_store("H1")
+    rt = _delta_runtime(store)
+    _publish(rt)
+    store.group_key_migrations = {("R:\\D", )}
+    with rt.view_lock:
+        rt._drain_delta_locked(store)
+    assert "group_key_migration" in rt._pending_full_reasons
+    assert store.group_key_migrations == set()
+
+    # b) _drain_delta_locked: removed hash 查不到组键
+    store = make_store("H1")
+    store.client.torrents["HG"] = FakeTorrent(hash="HG", name="Show.HG.S01E01.720p.x264-GRP", state="stalledUP")
+    rt = _delta_runtime(store)
+    _publish(rt)
+    store.last_removed = ["HG"]  # 新列表对象: 排空幂等身份门放行
+    with rt.view_lock:
+        rt._drain_delta_locked(store)
+    assert "row_key_unresolvable" in rt._pending_full_reasons
+
+    # c) mark_shows_pending: True->False 归位转换拍
+    rt = _delta_runtime(make_store("H1"))
+    rt.mark_shows_pending(True)
+    rt.mark_shows_pending(False)
+    assert "shows_pending" in rt._pending_full_reasons
+
+    # d) flush_views: HR revision 波次
+    store = make_store("H1")
+    rt = _delta_runtime(store)
+    rt._host.hr = SimpleNamespace(revision=7)
+    rt.mark_dirty()
+    rt.pending_ver = 999  # 门控挡住落代, 理由停在可观察态
+    rt.flush_views()
+    assert "hr_revision" in rt._pending_full_reasons
+
+
+def test_all_rebuild_reasons_stay_field_level():
+    """D19 字段级行为: 11 个 full 降级源逐一注入 —— 全部只触全量重建做差, 落代 full 恒 False
+
+    每轮先制造真实 dlspeed 变化(保证有字段可差), 再注入一个理由; 时间线仍记字段名集,
+    ensure_state 归约仍回稀疏补丁。11 个理由的真实生产登记点由
+    test_full_reason_registration_points_present(静态)与 test_full_reason_real_paths_enter_pending_set
+    (行为)守住, 本用例只检验「任一理由都不会退化为 full 代」这一共同后置条件。
+    """
+    reasons = (
+        "config_reload",  # module.py apply
+        "group_key_migration",  # _drain_delta_locked
+        "row_key_unresolvable",  # _drain_delta_locked
+        "unkeyed_command_source",  # flush_views 纯命令源
+        "hr_revision",  # flush_views / _publish_locked
+        "provisional_completion",  # flush_views 临时态结算
+        "cross_group",  # _publish_locked 构建期键集增删
+        "show_unrecognized",  # _publish_locked 折叠面变化
+        "shows_pending",  # mark_shows_pending 归位
+        "relocate_jobs",  # relocate_mod 搬迁
+        "relocate_foreign",  # relocate_foreign 异站搬迁
+    )
+    for reason in reasons:
+        store = make_store("H1")
+        rt = _delta_runtime(store)
+        _publish(rt)  # 基线代: 有当前视图可比较
+        rid = rt.group_view_ver
+        _beat(store, "H1", dlspeed=321)
+        rt.mark_dirty(full=True, reason=reason)
+        entry = _publish(rt)
+        assert entry["full"] is False, reason
+        assert set(entry) == {"ver", "full", "upsert", "removed", "unrecognized_changed"}, reason
+        assert set(entry["upsert"]["torrent"]) == {"H1"}, reason
+        assert entry["upsert"]["torrent"]["H1"] == {"dlspeed"}, reason
+        assert rt._pending_full_reasons == set(), reason  # 理由随落代消费
+        state = rt.ensure_state(rid, "torrent")
+        assert state["full"] is False, reason
+        assert set(state["delta"]) == {"torrents"}, reason
+        assert [p.get("dlspeed") for p in state["delta"]["torrents"]] == [321], reason
+
+
 def test_group_removed_key_unresolvable_full():
-    """组行 removed 键推导(R11): 查得到按组仍在/解散分流; 查不到 -> 本代 full(保守)"""
+    """组行 removed 键推导(D19): 查得到/查不到都只触重建, 落代 full 恒 False"""
     store = make_store("H1")
     store.member_to_key["HG"] = ("R:\\D", )
     store.groups[("R:\\D", )] = ["HG"]
     rt = _delta_runtime(store)
+    rt.mark_dirty()
+    _publish(rt)  # 基线代: 钉住 H1 已发布形态, 后续只看真正变化
     # 对照: removed hash 组键查得到且组仍在 -> 组行内容变了(upsert)
     store.last_removed = ["HG"]
     rt.mark_dirty()
     entry = _publish(rt)
     assert entry["full"] is False
     assert entry["removed"]["torrent"] == {"HG"}
-    assert entry["upsert"]["group"] == {("R:\\D", )}
-    # 组键查得到但组已解散 -> 组行消失(removed)
+    # 组条目只有已灭成员 -> 全量重建不产空组行, 无孤儿补丁
+    assert entry["upsert"]["group"] == {} and entry["removed"]["group"] == set()
+    # 组键查得到但组已解散 -> 同样不产组行(无旧行可删)
     store.member_to_key["HX"] = ("R:\\E", )  # groups 无 ("R:\\E",) = 已解散
     store.last_removed = ["HX"]
     rt.mark_dirty()
     entry = _publish(rt)
     assert entry["full"] is False
-    assert entry["removed"]["group"] == {("R:\\E", )}
-    # 本体: removed hash 查不到组键(组键已随 _leave_group/解散清除, 与"从未归组"不可区分)
-    # -> 该组行键不可归约 -> 本代 full 且键集清空(R11 保守正确优先)
-    rt._delta_pending["upsert"]["torrent"].add("HY")  # 预置累积键: full 代一并清空
+    assert entry["removed"]["group"] == {("R:\\E", )}  # 内部键仍为元组
+    # 本体: removed hash 查不到组键 -> 只登记重建信号, 不再降 full(D19)
+    rt._delta_pending["upsert"]["torrent"].add("HY")
     store.last_removed = ["H404"]
     rt.mark_dirty()
     entry = _publish(rt)
-    assert entry["full"] is True
-    assert entry["removed"]["torrent"] == set() and entry["upsert"]["torrent"] == set()
+    assert entry["full"] is False
+    assert entry["removed"]["torrent"] == set() and entry["upsert"]["torrent"] == {}
     assert rt._pending_full_reasons == set()  # 理由随落代清空
     assert rt._delta_pending["upsert"]["torrent"] == set()
 
@@ -298,14 +455,16 @@ def test_error_reason_refresh_row_level_upsert():
     # 门控放行 -> 落代: 受影响行进 torrent 桶, 组行 members 的 error_reason 随成员变化 -> 组键一并 upsert
     entry = _publish(rt)
     assert entry["full"] is False
-    assert entry["upsert"]["torrent"] == {"H1"}
-    assert entry["upsert"]["group"] == {("R:\\D", )}
+    assert set(entry["upsert"]["torrent"]) == {"H1"}
+    assert "error_reason" in entry["upsert"]["torrent"]["H1"]
+    # P-02 二期后组行 members 只是 hash 引用, 成员错误字段不进组行 -> 组行无净变化无补丁
+    assert entry["upsert"]["group"] == {}
     assert rt._pending_error_hashes == set()  # 暂存随落代清空
     # 无变化轮不登记(TTL 内不重取): 下一条目键集为空
     rt.mark_dirty()
     entry = _publish(rt)
     assert entry["full"] is False
-    assert entry["upsert"]["torrent"] == set() and entry["upsert"]["group"] == set()
+    assert entry["upsert"]["torrent"] == {} and entry["upsert"]["group"] == {}
 
 
 def test_site_alert_refresh_row_level_upsert():
@@ -339,8 +498,8 @@ def test_site_alert_refresh_row_level_upsert():
     assert rt._pending_error_hashes == {"H1"}
     entry = _publish(rt)
     assert entry["full"] is False
-    assert entry["upsert"]["torrent"] == {"H1"}
-    assert entry["upsert"]["group"] == {("R:\\D", )}, "组行 members 的 site_alert 随成员变化"
+    assert set(entry["upsert"]["torrent"]) == {"H1"}
+    assert entry["upsert"]["group"] == {}, "hash 引用式组行不随成员 site_alert 变化"
     row = next(r for r in rt.flat_view if r["hash"] == "H1")
     assert row["site_alert"] == "tracker_error" and row["site_alert_msg"] == "连接被拒"
 
@@ -355,51 +514,51 @@ def _baseline_rid(store_hashes=("H1", )) -> tuple:
 
 
 def _advance_gen(store, rt) -> dict:
-    """驱动一个带键集的增量代(H1 速度字段变化), 回本代条目"""
+    """驱动一个带键集的增量代(H1 速度字段真变化 + delta_fields), 回本代条目"""
+    rec = store.by_hash["H1"]
+    rec.dlspeed = getattr(rec, "dlspeed", 0) + 7
     store.delta_fields = {"H1": frozenset({"dlspeed"})}
     rt.mark_dirty()
     return _publish(rt)
 
 
-def test_ensure_state_no_negotiation_byte_compatible():
-    """S3 硬验收: 未带 delta=1 的响应与历史逐字节等价 —— 无 full/delta/removed 键, 数组原样"""
+def test_full_flag_always_present():
+    """D17 验收: full 标志恒在 —— 零回传/增量 false, 首拍/无视图上下文 true"""
     store, rt, rid = _baseline_rid(("H1", "H2"))
-    _advance_gen(store, rt)  # 窗口完美匹配也必须全量: 归约只对协商客户端开放
-    # 单视图请求(view=torrent): 键集恰为 rid/updated/torrents
+    _advance_gen(store, rt)  # 窗口完美匹配 -> 字段级增量
     state = rt.ensure_state(rid, "torrent")
-    assert set(state.keys()) == {"rid", "updated", "torrents"}
-    assert state["updated"] is True and state["rid"] == rt.group_view_ver
-    assert state["torrents"] == rt.flat_view
-    for absent in ("full", "delta", "removed"):
-        assert absent not in state
+    assert set(state.keys()) == {"rid", "updated", "full", "delta", "removed"}
+    assert state["full"] is False and state["updated"] is True and state["rid"] == rt.group_view_ver
+    assert {r["hash"] for r in state["delta"]["torrents"]} == {"H1"}
     # view=group: groups + singles + torrents 连带裁剪(P-02 二期: memberByHash 索引须 torrents)
     state = rt.ensure_state(rid, "group")
-    assert set(state.keys()) == {"rid", "updated", "groups", "singles", "torrents"}
-    assert state["groups"] == rt.group_view and state["singles"] == rt.singles_view
-    # view 缺省: 四数组全回(保守默认)
+    assert set(state.keys()) == {"rid", "updated", "full", "delta", "removed"}
+    assert state["full"] is False
+    # view 缺省: 无视图上下文 -> 全量四数组, full 仍恒在
     state = rt.ensure_state(rid)
-    assert set(state.keys()) == {"rid", "updated", "groups", "singles", "shows", "torrents"}
-    # rid==ver 零回传形状不变
-    assert rt.ensure_state(rt.group_view_ver, "torrent") == {"rid": rt.group_view_ver, "updated": False}
+    assert set(state.keys()) == {"rid", "updated", "full", "groups", "singles", "shows", "torrents"}
+    assert state["full"] is True and state["torrents"] == rt.flat_view
+    # rid==ver 零回传也带 full=false
+    assert rt.ensure_state(rt.group_view_ver, "torrent") == {"rid": rt.group_view_ver, "updated": False, "full": False}
 
 
 def test_reduce_delta_full_branch_matrix():
     """归约判定全分支(S3, R3/R10): 该 full 的分支一个不少, 零回传语义保留"""
     # a) rid==ver 零回传: 带不带 delta 都只回 rid/updated(plan S3 保留 :828 语义)
     store, rt, rid = _baseline_rid()
-    assert rt.ensure_state(rid, "torrent", True) == {"rid": rid, "updated": False}
-    assert rt.ensure_state(rid, "torrent") == {"rid": rid, "updated": False}
+    assert rt.ensure_state(rid, "torrent") == {"rid": rid, "updated": False, "full": False}
+    assert rt.ensure_state(rid, "torrent") == {"rid": rid, "updated": False, "full": False}
 
     # b) rid 缺省/0/-1 -> 全量(协商客户端标 full=true, 不含 delta/removed)
     store, rt, _ = _baseline_rid()
     _advance_gen(store, rt)
     for bad in (None, 0, -1):
-        state = rt.ensure_state(bad, "torrent", True)
+        state = rt.ensure_state(bad, "torrent")
         assert state["full"] is True and "torrents" in state
         assert "delta" not in state and "removed" not in state
 
     # c) rid > ver(时钟倒挂) -> 全量
-    state = rt.ensure_state(rt.group_view_ver + 1, "torrent", True)
+    state = rt.ensure_state(rt.group_view_ver + 1, "torrent")
     assert state["full"] is True and "torrents" in state
 
     # d) rid 窗外: 时间线 maxlen=40 把客户端所在代挤出 -> 全量(R10 窗口滑出)
@@ -408,39 +567,38 @@ def test_reduce_delta_full_branch_matrix():
         rt.mark_dirty()
         _publish(rt)
     assert rt._delta_timeline[0]["ver"] > first  # 前置: 客户端 rid 确已窗外
-    state = rt.ensure_state(first, "torrent", True)
+    state = rt.ensure_state(first, "torrent")
     assert state["full"] is True and "torrents" in state
 
-    # e) 窗内任一代 full -> 全量(full 代键集已清空, 键集链断裂, R10/R11)
+    # e) 窗内原 full 降级源(D19): 不再阻断归约, 后续字段变化照常可归约
     store, rt, rid = _baseline_rid()
     rt.mark_dirty(full=True, reason="config_reload")
-    _publish(rt)  # 中间代 full
-    _advance_gen(store, rt)  # 后续代键集正常也救不回来
-    state = rt.ensure_state(rid, "torrent", True)
-    assert state["full"] is True and "torrents" in state
+    assert _publish(rt)["full"] is False
+    _advance_gen(store, rt)
+    state = rt.ensure_state(rid, "torrent")
+    assert state["full"] is False and "delta" in state
 
     # f) 启用矩阵(S9b 翻开): view=show 已启用走正常归约(delta.shows + 连带 groups/singles);
     #    缺省(四数组)/未知值仍恒全量(无视图上下文可裁剪, 保守默认)
     store, rt, rid = _baseline_rid()
     _advance_gen(store, rt)
-    state = rt.ensure_state(rid, "show", True)
+    state = rt.ensure_state(rid, "show")
     assert state["full"] is False and "delta" in state
     assert {r["hash"] for r in state["delta"]["singles"]} == {"H1"}  # 连带成员索引桶
     for view in (None, "nope"):
-        state = rt.ensure_state(rid, view, True)
+        state = rt.ensure_state(rid, view)
         assert state["full"] is True
         assert "delta" not in state and "removed" not in state
 
 
 def test_reduce_delta_upsert_removed_normal():
-    """正常归约(S3): 行内容取自当前已发布视图(R1), 桶按视图裁剪, removed 回标识符列表"""
-    # torrent 视图: delta.torrents 回平铺整行(引用恒等), 无删除时 removed 为空列表
+    """正常归约(S4a): 稀疏补丁只带变化字段, 值现取自当前已发布行(R1), removed 回标识符列表"""
+    # torrent 视图: delta.torrents 回 {hash, 变化字段}, 无删除时 removed 为空列表
     store, rt, rid = _baseline_rid(("H1", "H2"))
-    _advance_gen(store, rt)  # H1 速度变化 -> torrent 桶 upsert {H1}
-    state = rt.ensure_state(rid, "torrent", True)
+    _advance_gen(store, rt)  # H1 速度变化 -> torrent 桶 upsert {H1: {dlspeed}}
+    state = rt.ensure_state(rid, "torrent")
     assert state["full"] is False and state["rid"] == rt.group_view_ver
-    assert state["delta"] == {"torrents": [rt.flat_view[0]]}  # 行 = 当前视图原行(R1)
-    assert state["delta"]["torrents"][0]["hash"] == "H1"
+    assert state["delta"] == {"torrents": [{"hash": "H1", "dlspeed": rt.flat_view[0]["dlspeed"]}]}
     assert state["removed"] == {"torrents": []}
 
     # group 视图: 组行 upsert 回整行(键 = group_key_fingerprint), singles 桶只收未归组行
@@ -450,17 +608,21 @@ def test_reduce_delta_upsert_removed_normal():
     rt = _delta_runtime(store)
     rt.mark_dirty()
     rid = _publish(rt)["ver"]
+    store.by_hash["H1"].dlspeed += 19
+    store.by_hash["H2"].upspeed += 23
     store.delta_fields = {"H1": frozenset({"dlspeed"}), "H2": frozenset({"upspeed"})}
     rt.mark_dirty()
     entry = _publish(rt)
     assert entry["full"] is False
-    state = rt.ensure_state(rid, "group", True)
+    state = rt.ensure_state(rid, "group")
     assert state["full"] is False
     gv = {r["key"]: r for r in rt.group_view}
     enc = group_key_fingerprint(("R:\\D", ))
     assert [r["key"] for r in state["delta"]["groups"]] == [enc]
-    assert state["delta"]["groups"][0] is gv[enc]  # R1: 行内容 = 当前已发布视图原行
+    assert "dlspeed" in state["delta"]["groups"][0]
+    assert state["delta"]["groups"][0]["dlspeed"] == gv[enc]["dlspeed"]  # 值现取已发布行
     assert [r["hash"] for r in state["delta"]["singles"]] == ["H2"]  # 归组行不进 singles 桶
+    assert "upspeed" in state["delta"]["singles"][0]
     assert state["removed"] == {"groups": [], "singles": [], "torrents": []}
 
     # 组解散代(组内唯一成员被删, 组随之消失): removed.groups 回组短号(group_key_fingerprint 字符串)
@@ -477,12 +639,12 @@ def test_reduce_delta_upsert_removed_normal():
     rt.mark_dirty()
     entry = _publish(rt)
     assert entry["full"] is False and entry["removed"]["group"] == {("R:\\D", )}
-    state = rt.ensure_state(rid, "group", True)
+    state = rt.ensure_state(rid, "group")
     assert state["full"] is False
     assert state["delta"] == {"groups": [], "singles": [], "torrents": []}
     assert state["removed"] == {
         "groups": [group_key_fingerprint(("R:\\D", ))],
-        "singles": ["H1"],
+        "singles": [],  # H1 原已归组, singles 视图从无该行 -> 无需保守多删(D20)
         "torrents": ["H1"],
     }
 
@@ -491,16 +653,13 @@ def test_reduce_delta_upsert_removed_normal():
     store, rt, rid = _baseline_rid(("H1", ))
     rt.mark_dirty()
     _publish(rt)
-    state = rt.ensure_state(rid, "torrent", True)
+    state = rt.ensure_state(rid, "torrent")
     assert state["full"] is False
     assert state["delta"] == {"torrents": []} and state["removed"] == {"torrents": []}
 
 
 def test_reduce_delta_cross_gen_removed_yields_to_upsert():
-    """R5 跨代版(S3): 后改回的行让位回 upsert; 抵消后 upsert 行已不在当前视图 -> 防御性 full
-
-    删除代必须键可解析(member_to_key 查得到)否则按 R11 本代 full, 走不到归约(S2 用例 5 专测)。
-    """
+    """D20 按代回放: 先删后增 -> 整行补丁; 先增后删 -> 移除, 不再防御性 full"""
     # 先删后加: removed 让位于后续 upsert -> 回 delta 行, 不回 removed
     store, rt, rid = _baseline_rid(("H1", "H2"))
     store.member_to_key["H2"] = ("R:\\D", )
@@ -515,12 +674,12 @@ def test_reduce_delta_cross_gen_removed_yields_to_upsert():
     rt.mark_dirty()
     e2 = _publish(rt)  # 代+2: upsert {H2}
     assert e2["full"] is False
-    state = rt.ensure_state(rid, "torrent", True)
+    state = rt.ensure_state(rid, "torrent")
     assert state["full"] is False
     assert [r["hash"] for r in state["delta"]["torrents"]] == ["H2"]
     assert state["removed"] == {"torrents": []}
 
-    # 先加后删(反向): 跨代抵消后 upsert 残留, 但行已不在当前视图 -> 防御性转 full
+    # 先加后删(反向): 按代回放后移除标记胜出 -> removed, 增量照常可归约(D20)
     store, rt, rid = _baseline_rid(("H1", ))
     store.member_to_key["H2"] = ("R:\\D", )
     store.groups[("R:\\D", )] = ["H2"]
@@ -532,11 +691,11 @@ def test_reduce_delta_cross_gen_removed_yields_to_upsert():
     store.by_hash.pop("H2")
     store.last_added, store.last_removed = [], ["H2"]
     rt.mark_dirty()
-    e2 = _publish(rt)  # 代+2: removed {H2}(组仍在 -> 键可解析, 非 full)
+    e2 = _publish(rt)  # 代+2: removed {H2}(组仍在 -> 键可解析)
     assert e2["full"] is False
-    state = rt.ensure_state(rid, "torrent", True)  # 窗内两代均非 full: full 只能来自防御检查
-    assert state["full"] is True and "torrents" in state
-    assert "delta" not in state and "removed" not in state
+    state = rt.ensure_state(rid, "torrent")
+    assert state["full"] is False and "delta" in state
+    assert state["delta"]["torrents"] == [] and state["removed"] == {"torrents": ["H2"]}
 
 
 def _assert_json_native(obj, path="root"):
@@ -567,6 +726,8 @@ def test_reduce_payload_json_native_and_key_exclusivity():
     rid = _publish(rt)["ver"]
     # 增量代: 组行 + 未归组行 + 新增行, 载荷覆盖 groups/singles/torrents 三桶
     store.by_hash["H3"] = FakeTorrent(hash="H3", name="Show.H3.S01E01.720p.x264-GRP", state="stalledUP")
+    store.by_hash["H1"].dlspeed += 13
+    store.by_hash["H2"].upspeed += 17
     store.last_added = ["H3"]
     store.delta_fields = {"H1": frozenset({"dlspeed"}), "H2": frozenset({"upspeed"})}
     rt.mark_dirty()
@@ -574,7 +735,7 @@ def test_reduce_payload_json_native_and_key_exclusivity():
     assert entry["full"] is False
     # S9b: 三个已启用视图(torrent/group/show)的增量载荷全部过守阵
     for view in ("torrent", "group", "show"):
-        state = rt.ensure_state(rid, view, True)
+        state = rt.ensure_state(rid, view)
         assert state["full"] is False
         for k in ("groups", "singles", "shows", "torrents"):  # 增量响应不含全量四数组键
             assert k not in state, f"增量响应混入全量数组键 {k}"
@@ -582,29 +743,25 @@ def test_reduce_payload_json_native_and_key_exclusivity():
         json.dumps(state, ensure_ascii=False)  # 端点 JSONResponse 直出同款序列化, 不得抛
     # 桶内容 sanity: torrent 桶 = H1/H2/H3 全量并集, group 桶 = 组行, singles 桶 = 未归组 H2/H3,
     # show 桶 = 三部剧各行(S9b 解锁面, 每颗种子独立成剧)
-    state = rt.ensure_state(rid, "group", True)
+    state = rt.ensure_state(rid, "group")
     assert {r["hash"] for r in state["delta"]["singles"]} == {"H2", "H3"}
     assert [r["key"] for r in state["delta"]["groups"]] == [group_key_fingerprint(("R:\\D", ))]
-    tstate = rt.ensure_state(rid, "torrent", True)
+    tstate = rt.ensure_state(rid, "torrent")
     assert {r["hash"] for r in tstate["delta"]["torrents"]} == {"H1", "H2", "H3"}
-    sstate = rt.ensure_state(rid, "show", True)
+    sstate = rt.ensure_state(rid, "show")
     assert {r["key"]
             for r in sstate["delta"]["shows"]} == {
                 tvshows.parse_release(_S8_NAME.format(h)).key
                 for h in ("H1", "H2", "H3")
             }
-    # 全量分支(协商): full=true 且不含 delta/removed(R10)
+    # 全量分支: full=true 且不含 delta/removed(单形状, D17)
     for view in ("torrent", "group", "show", None):
-        full_state = rt.ensure_state(0, view, True)
+        full_state = rt.ensure_state(0, view)
         assert full_state["full"] is True
         for k in ("delta", "removed"):
             assert k not in full_state, f"全量响应混入 {k} 键"
         _assert_json_native(full_state)
         json.dumps(full_state, ensure_ascii=False)
-    # 未协商全量同样不含 delta/removed(历史形状)
-    legacy = rt.ensure_state(0, "torrent")
-    for k in ("delta", "removed", "full"):
-        assert k not in legacy
 
 
 def test_s8_rename_migration_stages_candidates():
@@ -633,13 +790,14 @@ def test_s8_rename_migration_stages_candidates():
     entry = _publish(rt)
     assert rt._pending_show_migrations == {"upsert": set(), "removed": set()}
     assert entry["full"] is False
-    assert entry["upsert"]["show"] == {new_key}
+    assert set(entry["upsert"]["show"]) == {new_key}
     assert entry["removed"]["show"] == {keys["H1"]}
     assert [r["key"] for r in rt.shows_view["list"]] == [new_key]  # 旧剧行已从视图剔除
 
     # 变体: 改名进未识别区(解析不出剧键) -> 折叠面变化检测(R11)本代 full, 全量重建
     # 后 H1 落未识别折叠区、旧剧键行消失; 暂存仅旧键一侧(新剧行不存在)且随落代清空
     rt._pending_show_migrations = {"upsert": set(), "removed": set()}  # 子场景隔离
+    rid = rt.group_view_ver
     _beat(store, "H1", name="1080p.x264")
     assert tvshows.parse_release("1080p.x264").key == ""  # 前置: 新名解析不出剧键
     rt.mark_dirty()
@@ -649,7 +807,10 @@ def test_s8_rename_migration_stages_candidates():
     assert rt._pending_show_migrations == {"upsert": set(), "removed": {new_key}}
     entry = _publish(rt)
     assert rt._pending_show_migrations == {"upsert": set(), "removed": set()}
-    assert entry["full"] is True  # 折叠面变化(新进未识别区)-> 本代 full(show_unrecognized)
+    assert entry["full"] is False  # D19: 折叠面变化只触重建, 整份列表随增量带上(D22)
+    assert entry["unrecognized_changed"] is True
+    out = rt.ensure_state(rid, "show")
+    assert out["full"] is False and out["delta"]["unrecognized"] == ["H1"]
     assert rt.shows_view == {"list": [], "unrecognized": ["H1"]}
 
 
@@ -660,33 +821,35 @@ def test_s8_removed_hash_cleans_mapping():
     store.apply_sync(QbApi(store.client, store))
     rt.mark_dirty()
     entry = _publish(rt)
-    # 未归组删除组键不可归约 -> 本代 full(R11 既有口径, 与本步断言无关, 记录防误读)
-    assert entry["full"] is True
+    # 未归组删除组键不可归约 -> 只触全量重建(D19), 本代仍字段级增量
+    assert entry["full"] is False
     assert rt._show_member_keys == {"H1": keys["H1"]}
     assert rt._pending_show_migrations == {"upsert": set(), "removed": set()}
 
 
 def test_s9b_reduce_show_view_normal():
-    """S9b show 视图归约: delta.shows 回剧行整行(键 = 剧键字符串, R1 引用恒等)/
-    removed.shows 回剧键; show 视图连带 groups/singles/torrents 桶(S4 成员索引语义,
-    P-02 二期后索引源 = singles ∪ torrents); 剧行消失(单成员剧解散)回 removed.shows"""
-    # a) 正常归约: 剧行 + 连带 singles 桶, 行内容 = 当前视图原行(R1)
+    """S9b show 视图归约(S4a 字段级): delta.shows 回 {key, 变化字段} 稀疏补丁,
+    removed.shows 回剧键; show 视图连带 groups/singles/torrents 桶; 剧行消失回 removed.shows"""
+    # a) 正常归约: 剧行补丁 + 连带 singles 桶, 值现取自当前已发布行(R1)
     store, rt, rid = _baseline_rid(("H1", "H2"))
     _advance_gen(store, rt)  # H1 速度变化 -> torrent {H1} + show {show h1}
-    state = rt.ensure_state(rid, "show", True)
+    state = rt.ensure_state(rid, "show")
     assert state["full"] is False and state["rid"] == rt.group_view_ver
     key_h1 = tvshows.parse_release("Show.H1.S01E01.720p.x264-GRP").key
     assert [r["key"] for r in state["delta"]["shows"]] == [key_h1]
-    assert state["delta"]["shows"][0] is next(r for r in rt.shows_view["list"] if r["key"] == key_h1)  # R1
+    assert "seasons" in state["delta"]["shows"][0]  # 字段级补丁
+    assert state["delta"]["shows"][0]["seasons"] == next(r for r in rt.shows_view["list"]
+                                                         if r["key"] == key_h1)["seasons"]  # 值现取已发布行(R1)
     assert {r["hash"] for r in state["delta"]["singles"]} == {"H1"}  # 成员索引桶连带
     assert state["delta"]["groups"] == []
     assert state["removed"] == {"shows": [], "groups": [], "singles": [], "torrents": []}
     # b) 跨代窗口并集: 第二拍 H2 变化 -> 两代 show 键一轮拿齐
     rid2 = state["rid"]
+    store.by_hash["H2"].dlspeed += 31
     store.delta_fields = {"H2": frozenset({"dlspeed"})}
     rt.mark_dirty()
     _publish(rt)
-    state = rt.ensure_state(rid, "show", True)
+    state = rt.ensure_state(rid, "show")
     assert state["full"] is False
     assert {r["key"]
             for r in state["delta"]["shows"]} == {key_h1,
@@ -705,11 +868,11 @@ def test_s9b_reduce_show_view_normal():
     entry = _publish(rt)
     assert entry["full"] is False
     assert entry["removed"]["show"] == {key_h1}  # 重算无成员 -> 行消失转 removed
-    state = rt.ensure_state(rid, "show", True)
+    state = rt.ensure_state(rid, "show")
     assert state["full"] is False
     assert state["delta"]["shows"] == [] and state["removed"]["shows"] == [key_h1]
     assert state["removed"]["groups"] == [group_key_fingerprint(("R:\\D", ))]  # 连带桶照常
-    assert state["removed"]["singles"] == ["H1"]
+    assert state["removed"]["singles"] == []  # 归组行从未进 singles, 无需多删
 
 
 def test_error_reason_ungrouped_hash_skips_group_bucket():
@@ -723,19 +886,20 @@ def test_error_reason_ungrouped_hash_skips_group_bucket():
     rt.mark_dirty()
     entry = _publish(rt)
     assert entry["full"] is False
-    assert entry["upsert"]["torrent"] == {"H1"}
-    assert entry["upsert"]["group"] == set(), "非组员的错误行不得推导组键"
+    # 无展示字段净变化时无补丁(字段级做差 vs 旧键集登记的差别)
+    assert entry["upsert"]["torrent"] == {} and entry["upsert"]["group"] == {}
+    assert rt._pending_error_hashes == set()
 
 
 def test_reduce_delta_show_upsert_missing_row_yields_full():
-    """跨代 show 残留: gen1 upsert 旧剧键, gen2 改名迁移后旧键行已不在视图 —— R5 让位后
-    up_s 并集残留无行键, 剧行缺失防御性转全量(与 torrent 桶「先加后删」同构的 show 版)"""
+    """跨代 show 迁移(D20): gen1 旧剧键补丁, gen2 旧键 removed + 新键补丁 —— 按代回放
+    净效应为新剧行, 旧键不残留, 不再因「缺行」退化全量"""
     store, rt, keys = _s8_baseline("H1")
     rid = rt.group_view_ver
     _beat(store, "H1", dlspeed=512)
     rt.mark_dirty()
     e1 = _publish(rt)
-    assert e1["full"] is False and e1["upsert"]["show"] == {keys["H1"]}
+    assert e1["full"] is False and set(e1["upsert"]["show"]) == {keys["H1"]}
     new_name = "Renamed.Show.S02E03.1080p.x264-GRP"
     new_key = tvshows.parse_release(new_name).key
     assert new_key != keys["H1"]
@@ -743,14 +907,15 @@ def test_reduce_delta_show_upsert_missing_row_yields_full():
     rt.mark_dirty()
     e2 = _publish(rt)
     assert e2["full"] is False
-    assert e2["upsert"]["show"] == {new_key} and e2["removed"]["show"] == {keys["H1"]}
-    state = rt.ensure_state(rid, "show", True)  # 窗内两代均非 full: full 只能来自防御检查
-    assert state["full"] is True and "delta" not in state and "removed" not in state
+    assert set(e2["upsert"]["show"]) == {new_key} and e2["removed"]["show"] == {keys["H1"]}
+    state = rt.ensure_state(rid, "show")
+    assert state["full"] is False
+    assert [r["key"] for r in state["delta"]["shows"]] == [new_key]
+    assert state["removed"]["shows"] == [keys["H1"]]
 
 
 def test_reduce_delta_ungrouped_upsert_missing_from_singles_yields_full():
-    """组员变更代里成员映射与 singles 视图失配(映射在视图重建后被摘的竞态残留) ->
-    未归组行不在当前 singles 视图 -> 防御性转全量(singles 桶缺行防御)"""
+    """归组行无 singles 补丁(D20): 成员映射与 singles 视图失配时归约仍走增量, 不为缺行降 full"""
     store = make_store("H1")
     store.member_to_key["H1"] = ("R:\\D", )
     store.groups[("R:\\D", )] = ["H1"]
@@ -761,7 +926,8 @@ def test_reduce_delta_ungrouped_upsert_missing_from_singles_yields_full():
     _beat(store, "H1", dlspeed=512)
     rt.mark_dirty()
     e1 = _publish(rt)
-    assert e1["full"] is False and e1["upsert"]["torrent"] == {"H1"}
+    assert e1["full"] is False and set(e1["upsert"]["torrent"]) == {"H1"}
     store.member_to_key.pop("H1")  # 竞态残留: 归约读映射时 H1 已被摘, 视图还是旧的
-    state = rt.ensure_state(rid, "group", True)
-    assert state["full"] is True and "delta" not in state and "removed" not in state
+    state = rt.ensure_state(rid, "group")
+    assert state["full"] is False
+    assert state["delta"]["singles"] == []  # 归组行不产 singles 补丁

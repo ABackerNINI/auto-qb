@@ -20,19 +20,19 @@
 - test_m4_same_tick_add_remove_and_pending_removed_overlap: M4(避坑#7) —— 待报删除(_pending_removed)
   与增量 removed 重叠去重, 响应恰一次; 同一 hash 同拍 patch+removed 时 patch 赢(26-10-11-2045
   防御), 行保留按 upsert 下发(修复前经 R5 交叉抵消成「谁也没说」, store 行被 pop 而镜像保持旧态)
-- test_m5_hr_revision_wave_yields_full: M5(02 笔记 2.5.3) —— HR revision 波次 -> 本代 full,
-  响应不含 delta/removed 键(R10); 下一拍 revision 未再变 -> 恢复行级增量
+- test_m5_hr_revision_wave_yields_full: M5(02 笔记 2.5.3) —— HR revision 波次只触全量重建做差,
+  落代 full 恒 False + 字段级补丁(delta/removed 恒在); 下一拍 revision 未再变 -> 恢复行级增量
 - test_unkeyed_command_source_yields_full: 无键 dirty 源(R11 缺口, S3 观察) —— 命令自写字段
   (update_torrent_fields)/reset_runtime(索引保留, 计划 26-11-03-2223 D1=B) 只置 view_changed
-  无行键, 落代必须 full(修复前为「空键集且 full=False」, delta 客户端漏变更); 另以真实
-  _leave_group 解散组覆盖 row_key_unresolvable(不靠清空索引伪造); 对照: store 驱动常规轮
-  不受影响照常行级增量
+  无行键, 走全量重建逐字段做差后落代仍 full=False + 稀疏补丁(修复前为「空键集且 full=False」,
+  delta 客户端漏变更); 另以真实 _leave_group 解散组覆盖 row_key_unresolvable(不靠清空索引伪造);
+  对照: store 驱动常规轮不受影响照常行级增量
 - test_m6_restart_ver_seeding_old_rid_full: M6 —— 进程重启 ver 时间播种(runtime.py:137-138,
   不回落): 时间线/累积器归零, 旧客户端 rid 窗外 -> 全量(R10); 对照: 重启后新一轮增量照常
 - test_m7_window_slide_out_and_rid_ahead_full: M7 —— 窗口滑出(41 代未消费, maxlen=40 把客户端
   所在代挤出)与 rid>ver(时钟倒挂)都退化全量(R3/R10), 全量重放补齐后 ≡ A
 - test_m8_show_view_delta_enabled_matrix: M8(S9b 改写) —— show 视图已启用增量(S9 前恒 full 的
-  启用矩阵翻开): 归约命中(delta.shows 回剧行整行 + 连带 groups/singles/torrents 成员索引桶,
+  启用矩阵翻开): 归约命中(delta.shows 回剧行字段级稀疏补丁 + 连带 groups/singles/torrents 成员索引桶,
   P-02 二期后索引源 = singles ∪ torrents), B ≡ A;
   缺省(四数组)/未知 view 值仍恒全量(无视图上下文可裁剪, 保守默认)
 - test_m9_gate_skipped_rounds_end_to_end: M9 —— 门控跳拍累积(R4)端到端镜子版: 三拍中后两拍
@@ -60,16 +60,24 @@
   视图): members 为 hash 字符串数组且逐个可由已积累成员索引(singles ∪ torrents)解析 ——
   memberByHash 拼装前置, count 与 members 同长
 - test_fuzz_monster_group_member_jitter_hash_shape: monster-group 显式 fuzz(26-11-11-0630
-  §04 S1 验收) —— 单组 200 成员 + 3 成员小组多轮真脏抖动: delta 轮组行 = 聚合字段 + hash
-  数组(整行 upsert, count/聚合和随抖动现算, 同轮 delta.torrents 只背被抖成员, 其余成员
-  hash 经已积累索引解析); 多脏组 + 无键命令源折叠落全量代(R11)形状同款, 成员 hash 逐个
-  可在同一响应 torrents 平铺数组解析
+  §04 S1 验收) —— 单组 200 成员 + 3 成员小组多轮真脏抖动: delta 轮组行带字段级稀疏补丁 +
+  hash 串成员数组(count/聚合和随抖动现算, 同轮 delta.torrents 只背被抖成员, 其余成员 hash
+  经已积累索引解析), 未进代的组行由成员 hash 反查重物化; 多脏组 + 无键命令源折叠走全量重建
+  做差(full 仍 False)形状同款, 成员 hash 逐个可在同一响应 torrents 平铺数组解析
 - test_s3_sparse_patch_overlay_and_derived_members: S3 前端合并缝(plan 26-12-05-0050 §04 S3)
   —— DeltaClient 叠加语义(稀疏补丁未带来的键继承旧行, 整行到来逐项等价)+ 每轮 Mirror
   members 派生拷贝比较; 含成员补丁不带组行补丁的合成注入: B 派生拷贝与当拍成员行逐字段一致
 - test_s3_js_materialization_coupled_to_python_mirror: JS 物化守阵 —— 把真跑 polling.js 得到的
   vm.groups[].members 与 DeltaClient 缓存的派生拷贝状态逐轮比对; 前端漏掉 _materializeGroupRows
   / _rematerializeGroupRows 时转红(镜子 B ≡ A 单靠 Python helper 现算是假绿, 由本用例兜底)
+- test_s3_real_payload_js_rows_coupled_to_python_mirror: 真实 /api/state 字段级载荷 -> polling.js 探针
+  —— 逐轮比较 JS 全量行状态(torrents/singles/groups 非成员字段/shows.list)与 A 快照, 不只 members;
+  字段补丁叠加/剔除/重物化任一处出错即转红
+- test_s6_unrecognized_delta_seam_deferred_to_frontend: S6/S7 接缝显式守阵 —— 服务端 delta 回传整份
+  delta.unrecognized, 但 polling.js delta 分支保留旧 unrecognized, 镜子同步不消费, 前端未接线前
+  B ≠ A 属已知推迟项; 接线后翻转
+- test_s6_unrecognized_delta_consumed_after_frontend_wiring: xfail 翻转标记 —— S6/S7 接线后本用例
+  应从 xfail 转 XPASS(strict) 提醒翻掉 seam 守阵
 """
 import itertools
 import json
@@ -79,6 +87,8 @@ import shutil
 import subprocess
 import time
 from types import SimpleNamespace
+
+import pytest
 
 from auto_qb.core.qbapi import QbApi
 from auto_qb.infra.clock import SYSTEM_CLOCK
@@ -212,7 +222,9 @@ class DeltaClient:
       {list, unrecognized} 形状 —— list 行级重放, unrecognized 整体替换(S4 同款);
     - delta 轮(full===False): 行级 upsert(叠加/追加, plan 26-12-05-0050 §04 S3)+ removed
       剔除; 稀疏补丁未带来的键继承旧行, 整行到来逐项等价替换; shows 桶行键 = 剧键字符串;
-      unrecognized 增量轮**不动**(S9b: 折叠面变化走 full 代, R11);
+      unrecognized 增量轮**不动**(与 polling.js delta 分支逐字一致: 前端保留 this.shows.unrecognized,
+      不消费 d.unrecognized), 只置 unrecognized_seam 留痕; S6/S7 接线后翻转, 见
+      test_s6_unrecognized_delta_seam_deferred_to_frontend;
     - 行内容 JSON 深拷贝(前端持有自有副本, 不与服务端行对象别名), rid 随响应推进;
     - derived_members = 与 polling.js 同口径的**缓存**派生拷贝状态: full 物化载荷组行,
       delta 只重物化「组行进代 / 成员 hash 命中 / 新组」的 touched 组, 绝不每轮从服务端
@@ -224,6 +236,7 @@ class DeltaClient:
         self.rid = 0
         self.rows = {"torrents": {}, "singles": {}, "groups": {}, "shows": {}}
         self.unrecognized: list = []
+        self.unrecognized_seam: bool = False  # 收到 delta.unrecognized 但未消费(S6/S7 前端未接线)
         self.derived_members: dict = {}
 
     def apply(self, payload: dict) -> dict:
@@ -234,6 +247,7 @@ class DeltaClient:
                 if bucket == "shows":  # {list, unrecognized} 形状: 全量整表替换(R6)
                     self.rows["shows"] = {r["key"]: _json_copy(r) for r in payload["shows"]["list"]}
                     self.unrecognized = list(payload["shows"]["unrecognized"])
+                    self.unrecognized_seam = False  # 全量轮真值落地, 接缝留痕复位
                     continue
                 self.rows[bucket] = {r[_ROW_KEYS[bucket]]: _json_copy(r) for r in payload[bucket]}
             if "groups" in payload:
@@ -245,6 +259,10 @@ class DeltaClient:
             return payload
         d = payload.get("delta") or {}
         r = payload.get("removed") or {}
+        if "unrecognized" in d:
+            # D22 服务端整份随增量带上, 但 polling.js delta 分支保留 this.shows.unrecognized ——
+            # 镜子同步不消费, 只置留痕; 前端 S6/S7 接线后与 A 对齐并翻掉 seam 守阵。
+            self.unrecognized_seam = True
         for bucket in _ROW_KEYS:
             ups = d.get(bucket) or []
             rms = r.get(bucket) or []
@@ -385,20 +403,22 @@ class Mirror:
         """一轮完整断言: A 快照 + B 逐客户端按自身 rid 拿增量合并 + B ≡ A
 
         clients 为空时只做 A 快照(维持生产节拍、不步进任何 B 客户端)。
-        比较面按客户端视图裁剪(_VIEW_ARRAYS); show 客户端连带比较 unrecognized
-        (S9b: 折叠面变化走 full 代, 增量轮不动 -> 与 A 恒等); 含组桶的视图另比 members
-        派生拷贝(plan 26-12-05-0050 §04 S3 / 不变量 12)。
+        比较面按客户端视图裁剪(_VIEW_ARRAYS); show 客户端连带比较 unrecognized ——
+        仅在 delta 轮未收到 delta.unrecognized 时比(否则前端 polling.js 未消费该键,
+        S6/S7 接缝已显式留痕, 不再假装 B ≡ A); 含组桶的视图另比 members 派生拷贝
+        (plan 26-12-05-0050 §04 S3 / 不变量 12)。
         """
         a = self.snapshot()
         resps = []
         for c in clients:
-            resps.append(c.apply(self.rt.ensure_state(c.rid, c.view, True)))
+            resps.append(c.apply(self.rt.ensure_state(c.rid, c.view)))
             for arr in _VIEW_ARRAYS[c.view]:
                 if arr == "shows":
                     _assert_rows(c.rows["shows"], a["shows"]["list"], "key", "show视图/shows")
-                    assert c.unrecognized == a["shows"]["unrecognized"], (
-                        f"show视图/unrecognized 不等\n  B = {c.unrecognized}\n  A = {a['shows']['unrecognized']}"
-                    )
+                    if not c.unrecognized_seam:
+                        assert c.unrecognized == a["shows"]["unrecognized"], (
+                            f"show视图/unrecognized 不等\n  B = {c.unrecognized}\n  A = {a['shows']['unrecognized']}"
+                        )
                 else:
                     _assert_rows(c.rows[arr], a[arr], _ROW_KEYS[arr], f"{c.view}视图/{arr}")
             if "groups" in _VIEW_ARRAYS[c.view]:
@@ -426,7 +446,7 @@ def test_m1_same_torrent_two_beats_unconfirmed_middle():
     # 拍1: H1 速度变化, 发布成 gen2 —— 未被任何客户端取走
     _beat(store, "H1", dlspeed=1024)
     e2 = m.publish()
-    assert e2["full"] is False and e2["upsert"]["torrent"] == {"H1"}
+    assert e2["full"] is False and set(e2["upsert"]["torrent"]) == {"H1"}
     # 拍2: 同一种子 state 变化 —— 上一版未确认, 门控跳拍不落代, 键集并入下一代(R4)
     _beat(store, "H1", state="pausedUP")
     m.publish()
@@ -524,7 +544,7 @@ def test_m4_same_tick_add_remove_and_pending_removed_overlap():
     store.apply_sync(QbApi(store.client, store))
     entry = m.publish()
     assert entry["full"] is False
-    assert entry["removed"]["torrent"] == {"H2"} and entry["upsert"]["group"] == {("R:\\D", )}
+    assert entry["removed"]["torrent"] == {"H2"} and set(entry["upsert"]["group"]) == {("R:\\D", )}
     out = m.sync(ct, cg)
     resp = out["resps"][0]
     assert resp["removed"]["torrents"] == ["H2"]  # 重叠不双报
@@ -556,12 +576,11 @@ def test_m5_hr_revision_wave_yields_full():
     rt._host.hr = SimpleNamespace(revision=7)  # 重建基线仍为 None -> 下一拍判不等
     rt.mark_dirty()
     m.publish()
-    assert rt._delta_timeline[-1]["full"] is True  # HR revision 波次 -> 本代 full(R11)
+    # S4a/D19: HR 波次仍触全量重建以捕获无键变化, 但时间线不再 full, 客户端照常吃增量
+    assert rt._delta_timeline[-1]["full"] is False
     out = m.sync(ct, cg)
-    for c, resp in zip((ct, cg), out["resps"]):  # R10: full 响应不含 delta/removed 键
-        assert resp["full"] is True
-        assert {"torrent": "torrents", "group": "groups"}[c.view] in resp
-        assert "delta" not in resp and "removed" not in resp
+    for resp in out["resps"]:
+        assert resp["full"] is False and "delta" in resp and "removed" in resp
     # 波次回落: revision 未再变(基线已随重建前移)-> 下一拍恢复行级增量
     _beat(store, "H1", dlspeed=500)
     m.publish()
@@ -584,12 +603,14 @@ def test_unkeyed_command_source_yields_full():
     store.update_torrent_fields("H1", category="cs")
     assert not store.last_added and not store.last_removed and not store.delta_fields  # 前置: 无键
     m.publish(force=True)  # 命令驱动轮: force 绕过门控(P0-5)
-    assert rt._delta_timeline[-1]["full"] is True  # 纯命令源 -> 本代 full(R11)
+    # S4a/D19: 无键命令源走全量重建 + 逐字段做差, 真值随字段级补丁进增量
+    assert rt._delta_timeline[-1]["full"] is False
     out = m.sync(ct, cg)
     resp = out["resps"][0]
-    assert resp["full"] is True
-    row = next(r for r in resp["torrents"] if r["hash"] == "H1")
-    assert row["category"] == "cs"  # full 重放即见真值
+    assert resp["full"] is False
+    patch = next(r for r in resp["delta"]["torrents"] if r["hash"] == "H1")
+    assert patch["category"] == "cs"  # 补丁值现取自已发布行
+    assert ct.rows["torrents"]["H1"]["category"] == "cs"
     # 对照(别误伤): store 驱动的常规轮照常行级增量, 不被误降 full
     _beat(store, "H2", dlspeed=700)
     m.publish()
@@ -616,7 +637,7 @@ def test_unkeyed_command_source_yields_full():
     assert store2.groups == {("R:\\D", ): ["H1"]} and store2.member_to_key == {"H1": ("R:\\D", )}
     assert store2.group_sizes is sizes_ref
     m2.publish(force=True)
-    assert rt2._delta_timeline[-1]["full"] is True  # 无键命令源 -> 本代 full(索引保留不改变该判定)
+    assert rt2._delta_timeline[-1]["full"] is False  # 无键命令源: 全量重建 + 字段级做差
     m2.sync(ct2, cg2)  # 新语义: 索引保留后 B ≡ A, 组行原样保留
 
     # c) row_key_unresolvable 真实路径(不靠清空索引): 组内最后成员被删 + grouping 的
@@ -642,8 +663,9 @@ def test_unkeyed_command_source_yields_full():
         rt3._drain_delta_locked(store3)
     assert "row_key_unresolvable" in rt3._pending_full_reasons  # 覆盖路径本身
     m3.publish(force=True)
-    assert rt3._delta_timeline[-1]["full"] is True
-    m3.sync(ct3, cg3)  # B ≡ A: 组行消失由 full 重放表达
+    assert rt3._delta_timeline[-1]["full"] is False
+    out3 = m3.sync(ct3, cg3)  # B ≡ A: 组行消失由 removed 表达
+    assert {group_key_fingerprint(("R:\\D", ))} <= set(out3["resps"][1]["removed"]["groups"])
     assert not cg3.rows["groups"]
 
 
@@ -709,7 +731,7 @@ def test_m7_window_slide_out_and_rid_ahead_full():
         assert resp["full"] is True and "delta" not in resp and "removed" not in resp
     assert set(ct.rows["torrents"]) == {"H1", "H2"}
     # rid > ver(时钟倒挂): 直接持未来 rid 请求 -> 全量(R3 数值区间比较)
-    ahead = rt.ensure_state(rt.group_view_ver + 5, "torrent", True)
+    ahead = rt.ensure_state(rt.group_view_ver + 5, "torrent")
     assert ahead["full"] is True and "torrents" in ahead
     assert "delta" not in ahead and "removed" not in ahead
 
@@ -729,13 +751,15 @@ def test_m8_show_view_delta_enabled_matrix():
     resp = out["resps"][2]
     assert resp["full"] is False
     assert len(resp["delta"]["shows"]) == 1
-    assert resp["delta"]["shows"][0]["member_count"] == 1  # 剧行整行 upsert(R8)
-    assert resp["delta"]["shows"][0]["seasons"][0]["episodes"][0]["members"] == ["H1"]
+    key_h1 = resp["delta"]["shows"][0]["key"]
+    assert "seasons" in resp["delta"]["shows"][0]  # 字段级补丁只带变化字段
+    assert cs.rows["shows"][key_h1]["member_count"] == 1
+    assert cs.rows["shows"][key_h1]["seasons"][0]["episodes"][0]["members"] == ["H1"]
     assert resp["removed"]["shows"] == []
     # 启用矩阵保守面: 缺省(四数组)与未知 view 值不归约(无视图上下文可裁剪)
     rid = rt.group_view_ver - 1
     for view in (None, "nope"):
-        state = rt.ensure_state(rid, view, True)
+        state = rt.ensure_state(rid, view)
         assert state["full"] is True
         assert "delta" not in state and "removed" not in state
 
@@ -748,7 +772,7 @@ def test_m9_gate_skipped_rounds_end_to_end():
     # 三拍连续变化: 只有第一拍落代(gen2), 后两拍因「上一版未被取走」被门控跳过
     _beat(store, "H1", dlspeed=100)
     e2 = m.publish()
-    assert e2["upsert"]["torrent"] == {"H1"}
+    assert set(e2["upsert"]["torrent"]) == {"H1"}
     _beat(store, "H2", state="pausedUP")
     m.publish()
     _beat(store, "H1", upspeed=50)
@@ -813,7 +837,10 @@ def test_s1_drain_replay_unchanged_rows_not_resent():
         _beat(store, h, dlspeed=100 + i)
         entry = m.publish()
         assert entry["full"] is False
-        assert entry["upsert"] == {
+        assert {
+            b: set(entry["upsert"][b])
+            for b in ("torrent", "group", "show")
+        } == {
             "torrent": {h},
             "group": {key},
             "show": {show_key}
@@ -872,7 +899,7 @@ def test_s1_identity_gate_same_hash_same_field_two_beats():
 
     _beat(store, "H1", dlspeed=100)
     e2 = m.publish()
-    assert e2["full"] is False and e2["upsert"]["torrent"] == {"H1"}
+    assert e2["full"] is False and set(e2["upsert"]["torrent"]) == {"H1"}
     out = m.sync(ct)
     resp = out["resps"][0]
     assert resp["full"] is False
@@ -882,7 +909,7 @@ def test_s1_identity_gate_same_hash_same_field_two_beats():
     # 同一 hash 同一字段名第二拍: 值变了, delta_fields 内容却相同(字段名集), 只有对象身份不同
     _beat(store, "H1", dlspeed=200)
     e3 = m.publish()
-    assert e3["full"] is False and e3["upsert"]["torrent"] == {"H1"}
+    assert e3["full"] is False and set(e3["upsert"]["torrent"]) == {"H1"}
     out = m.sync(ct)
     resp = out["resps"][0]
     assert resp["full"] is False
@@ -1010,6 +1037,7 @@ def test_m12_show_name_mode_rescanned_locally():
 # ---------- fuzz: 固定种子随机操作序列 ----------
 
 
+@pytest.mark.slow  # 已注册标记(perf/slow 由 test.quick 排除): CI 抖动可单独剔除或按族重跑
 def test_fuzz_random_operation_sequence():
     """固定种子(random.Random(20261007))随机操作序列 N=220 轮, 每轮断言 B ≡ A
 
@@ -1128,6 +1156,7 @@ def test_fuzz_random_operation_sequence():
 # ---------- fuzz: monster-group 显式用例(P-02 二期 S1 验收, 单组大成员量) ----------
 
 
+@pytest.mark.slow  # 已注册标记: monster-group 抖动 fuzz 体量大, 与随机 fuzz 同族可剔除
 def test_fuzz_monster_group_member_jitter_hash_shape():
     """monster-group 显式 fuzz(计划 26-11-11-0630 §04 S1): 单组 200 成员 + 3 成员小组
 
@@ -1173,9 +1202,10 @@ def test_fuzz_monster_group_member_jitter_hash_shape():
         assert resp["full"] is False
         (grow, ) = resp["delta"]["groups"]  # 恰 monster 组一行(小组未动)
         assert grow["key"] == group_key_fingerprint(k_monster)
-        assert grow["members"] == list(monster)  # hash 字符串数组, recs 序 = 登记序
-        assert grow["count"] == len(grow["members"]) == 200
-        # 聚合字段随抖动现算(整行 upsert, 非陈值): dlspeed = 全组求和(_member_view 原值透传)
+        # 字段级补丁只带变化的聚合字段; members 未变则由客户端沿用旧行(hash 引用数组)
+        assert cg.rows["groups"][grow["key"]]["members"] == list(monster)
+        assert cg.rows["groups"][grow["key"]]["count"] == 200
+        # 聚合字段随抖动现算(补丁值现取自已发布行): dlspeed = 全组求和
         assert grow["dlspeed"] == sum(store.by_hash[h].dlspeed for h in monster)
         # 同轮 delta.torrents 只背被抖成员, 其余成员 hash 靠已积累索引(memberByHash 拼装面)
         assert {r["hash"] for r in resp["delta"]["torrents"]} == set(jitter)
@@ -1190,21 +1220,21 @@ def test_fuzz_monster_group_member_jitter_hash_shape():
         m.publish()
     _beat(store, "S1", state="pausedUP")  # 小组同拍置脏: 多脏组
     m.publish()
-    store.update_torrent_fields("S2", category="cs")  # 无键命令源 -> 折叠落全量代
+    store.update_torrent_fields("S2", category="cs")  # 无键命令源 -> 全量重建 + 字段做差
     m.publish(force=True)
-    assert rt._delta_timeline[-1]["full"] is True
+    assert rt._delta_timeline[-1]["full"] is False
     out = m.sync(cg, cs)
     resp = out["resps"][0]
-    assert resp["full"] is True
-    flat = {r["hash"] for r in resp["torrents"]}
-    rows = {r["key"]: r for r in resp["groups"]}
+    assert resp["full"] is False
+    flat = set(cg.rows["torrents"])  # 客户端跨响应积累的完整行(补丁叠加后)
+    rows = cg.rows["groups"]
     assert set(rows) == {group_key_fingerprint(k_monster), group_key_fingerprint(k_small)}
     for key, members in ((k_monster, monster), (k_small, small)):
         row = rows[group_key_fingerprint(key)]
         assert isinstance(row["members"], list) and all(isinstance(h, str) for h in row["members"])
         assert row["members"] == list(members)
         assert row["count"] == len(row["members"])
-        assert set(row["members"]) <= flat  # 同一响应的 torrents 平铺数组逐个找到对应行
+        assert set(row["members"]) <= flat
         assert row["dlspeed"] == sum(store.by_hash[h].dlspeed for h in members)
     _assert_group_members_hash_index(cg, "monster/full轮")
     _assert_group_members_hash_index(cs, "monster/full轮/show视图")
@@ -1433,3 +1463,228 @@ def test_s3_js_materialization_coupled_to_python_mirror():
     for i, (js, py) in enumerate(zip(js_rounds, py_rounds)):
         got = {row["key"]: row["members"] for row in js}
         assert got == py, "第 {} 拍 JS 实际 members 与 Python 派生缓存不等\n  JS = {}\n  Py = {}".format(i + 1, got, py)
+
+
+# ---------- F2: 真实 /api/state 字段级载荷 -> polling.js 全量行状态 vs A 快照 ----------
+
+_FAKE_H3 = "Show.H3.S01E01.720p.x264-GRP"
+
+
+def _run_js_payload_probe(probe: str, payloads: list) -> list:
+    """通用 node 探针: 把真实 ensure_state 载荷序列喂给 polling.js, 回逐轮导出的 VM 状态。"""
+    node = shutil.which("node")
+    assert node, "node is required for the JS payload guard"
+    proc = subprocess.run(
+        [
+            node, "-e", probe,
+            os.path.join(STATIC_ROOT, "shared", "polling.js"),
+            bundle_file("commands.js"),
+            json.dumps(payloads, ensure_ascii=False)
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert proc.returncode == 0, "JS payload probe crashed: {}".format((proc.stderr or "").strip()[:800])
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+_NODE_STATE_ROWS_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));   // polling.js(applyStateRows + 物化助手)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // commands.js 域聚合(同 S3 node 电池口径)
+const P = window.AQB_POLL.methods;
+const vm = Object.assign({}, P, {
+  torrents: [], singles: [], groups: [],
+  shows: { list: [], unrecognized: [] },
+  pendingOps: {}, truthSnapshot: null,
+});
+const payloads = JSON.parse(process.argv[3]);
+const rounds = [];
+for (const p of payloads) {
+  vm.applyStateRows(p);
+  rounds.push({
+    torrents: JSON.parse(JSON.stringify(vm.torrents)),
+    singles: JSON.parse(JSON.stringify(vm.singles)),
+    groups: JSON.parse(JSON.stringify(vm.groups)),
+    shows: JSON.parse(JSON.stringify(vm.shows)),
+  });
+}
+console.log(JSON.stringify(rounds));
+"""
+
+
+def _real_payload_rounds(rt, client, drives):
+    """基线 + 若干真实生产拍: 每拍驱动生产 -> 客户端按自身 rid 拿 /api/state -> B 合并 -> A 全量快照。"""
+    payloads, snapshots = [], []
+    for drive in [None] + list(drives):
+        if drive is not None:
+            drive()
+        payload = rt.ensure_state(client.rid, client.view)
+        payloads.append(payload)
+        client.apply(payload)
+        snapshots.append(rt.ensure_state(0, client.view))
+    return payloads, snapshots
+
+
+def _assert_js_rows_equal_a(js_rounds, snapshots, view):
+    """逐轮比 JS 全量行状态与 A 快照(不只 members): 字段补丁叠加/剔除/重物化任一处出错即转红。"""
+    assert len(js_rounds) == len(snapshots)
+    for i, (js, a) in enumerate(zip(js_rounds, snapshots)):
+        ctx = "第{}拍/{}视图".format(i + 1, view)
+        for bucket in _VIEW_ARRAYS[view]:
+            if bucket == "shows":
+                got = {r["key"]: r for r in js["shows"]["list"]}
+                exp = {r["key"]: r for r in a["shows"]["list"]}
+                assert got == exp, "{}/shows.list 行状态不等\n  JS = {}\n  A = {}".format(ctx, got, exp)
+                continue
+            keyf = _ROW_KEYS[bucket]
+            got = {r[keyf]: r for r in js[bucket]}
+            exp = {r[keyf]: r for r in a[bucket]}
+            if bucket == "groups":
+                assert set(got) == set(exp), "{}/groups 行键不等\n  JS = {}\n  A = {}".format(ctx, sorted(got), sorted(exp))
+                for k in exp:
+                    g_js = {kk: vv for kk, vv in got[k].items() if kk != "members"}
+                    g_a = {kk: vv for kk, vv in exp[k].items() if kk != "members"}
+                    assert g_js == g_a, "{}/groups[{}] 非成员字段不等\n  JS = {}\n  A = {}".format(ctx, k, g_js, g_a)
+                got = {key: row["members"] for key, row in got.items()}
+                exp = _derived_members(_rows_dict(a))
+                assert got == exp, "{}/groups.members 派生拷贝不等\n  JS = {}\n  A = {}".format(ctx, got, exp)
+            else:
+                assert got == exp, "{}/{} 行状态不等\n  JS = {}\n  A = {}".format(ctx, bucket, got, exp)
+
+
+def test_s3_real_payload_js_rows_coupled_to_python_mirror():
+    """真实 /api/state 字段级载荷喂 polling.js, 逐轮比 JS 全量行状态与 A 快照(不只 members)
+
+    group 视图覆盖 成员字段补丁/未归组行补丁/新增/删除/HR 波次(全量重建做差仍回字段级);
+    show 视图覆盖 剧行字段补丁 + 连带成员索引桶。字段补丁叠加、removed 剔除、组行重物化
+    任一处出错即转红 —— 镜子 B ≡ A 单靠 Python helper 现算是假绿, 本用例真耦合前端。
+    """
+    store = make_store("H1", "H2")
+    store.member_to_key["H1"] = ("R:\\D", )
+    store.groups[("R:\\D", )] = ["H1"]
+    store.group_sizes[("R:\\D", )] = {"H1": {"movie.mkv": 100}}
+    rt = _delta_runtime(store)
+    cg = DeltaClient("group")
+
+    def beat_grouped():
+        _beat(store, "H1", dlspeed=111)
+        rt.mark_dirty()
+        rt.flush_views()
+
+    def beat_ungrouped():
+        _beat(store, "H2", upspeed=222)
+        rt.mark_dirty()
+        rt.flush_views()
+
+    def add_row():
+        store.client.torrents["H3"] = FakeTorrent(hash="H3", name=_FAKE_H3, state="stalledUP")
+        store.apply_sync(QbApi(store.client, store))
+        rt.mark_dirty()
+        rt.flush_views()
+
+    def remove_row():
+        store.client.torrents.pop("H2")
+        store.apply_sync(QbApi(store.client, store))
+        rt.mark_dirty()
+        rt.flush_views()
+
+    def hr_wave():
+        rt._host.hr = SimpleNamespace(revision=7)
+        rt.mark_dirty()
+        rt.flush_views()
+
+    drives = [beat_grouped, beat_ungrouped, add_row, remove_row, hr_wave]
+    payloads, snapshots = _real_payload_rounds(rt, cg, drives)
+    _assert_js_rows_equal_a(_run_js_payload_probe(_NODE_STATE_ROWS_PROBE, payloads), snapshots, "group")
+
+    # show 视图: 本序列不改 name, 不触发 unrecognized 接缝(该接缝由 S6/S7 守阵单独覆盖)
+    store2 = make_store("H1", "H2")
+    rt2 = _delta_runtime(store2)
+    cs = DeltaClient("show")
+
+    def beat_show1():
+        _beat(store2, "H1", dlspeed=333)
+        rt2.mark_dirty()
+        rt2.flush_views()
+
+    def beat_show2():
+        _beat(store2, "H2", dlspeed=444)
+        rt2.mark_dirty()
+        rt2.flush_views()
+
+    payloads2, snapshots2 = _real_payload_rounds(rt2, cs, [beat_show1, beat_show2])
+    _assert_js_rows_equal_a(_run_js_payload_probe(_NODE_STATE_ROWS_PROBE, payloads2), snapshots2, "show")
+
+
+# ---------- F3: S6/S7 未识别列表前端消费接缝(显式留痕, 接线后翻转) ----------
+
+_NODE_SHOW_SEAM_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));   // polling.js
+eval(fs.readFileSync(process.argv[2], "utf8"));   // commands.js
+const P = window.AQB_POLL.methods;
+const vm = Object.assign({}, P, {
+  torrents: [], singles: [], groups: [],
+  shows: { list: [], unrecognized: [] },
+  pendingOps: {}, truthSnapshot: null,
+});
+const payloads = JSON.parse(process.argv[3]);
+const rounds = [];
+for (const p of payloads) {
+  vm.applyStateRows(p);
+  rounds.push(JSON.parse(JSON.stringify(vm.shows.unrecognized)));
+}
+console.log(JSON.stringify(rounds));
+"""
+
+
+def _unrecognized_seam_payloads():
+    """真实折叠面变化: 基线全量 + name 改噪音后的 show 增量; 回 (full, delta, A 未识别列表)。"""
+    store = make_store("H1")
+    rt = _delta_runtime(store)
+    full = rt.ensure_state(0, "show")
+    rid = full["rid"]
+    _beat(store, "H1", name="1080p.x264")
+    rt.mark_dirty()
+    rt.flush_views()
+    delta = rt.ensure_state(rid, "show")
+    assert delta["full"] is False
+    assert delta["delta"]["unrecognized"] == ["H1"]
+    a_unrec = rt.ensure_state(0)["shows"]["unrecognized"]
+    assert a_unrec == ["H1"]
+    return full, delta, a_unrec
+
+
+def test_s6_unrecognized_delta_seam_deferred_to_frontend():
+    """S6/S7 接缝显式守阵: 服务端 delta 回整份 delta.unrecognized, 但 polling.js delta 分支
+    保留 this.shows.unrecognized 不消费 —— 镜子同步不消费并置 unrecognized_seam, 与 JS 一致;
+    A 全量快照拿到最新列表, B(前端/Python)仍是上一全量旧值。前端接线后本守阵须翻转。
+    """
+    full, delta, a_unrec = _unrecognized_seam_payloads()
+    cs = DeltaClient("show")
+    cs.apply(full)
+    assert cs.unrecognized == []
+    cs.apply(delta)
+    assert cs.unrecognized == [], "镜子侧不应消费 delta.unrecognized(与 polling.js 一致)"
+    assert cs.unrecognized_seam is True
+    js_rounds = _run_js_payload_probe(_NODE_SHOW_SEAM_PROBE, [full, delta])
+    assert js_rounds == [[], []], "前端 polling.js delta 分支应保留旧 unrecognized(S6/S7 接线前)"
+    assert js_rounds[-1] == cs.unrecognized
+    assert cs.unrecognized != a_unrec, "前端/镜子未消费的完整接缝留痕"
+
+
+@pytest.mark.xfail(strict=True, reason="S6/S7 前端接线后再翻转: polling.js delta 分支目前不消费 delta.unrecognized")
+def test_s6_unrecognized_delta_consumed_after_frontend_wiring():
+    """S6/S7 接线后的目标态: JS delta 轮消费整份 delta.unrecognized, 与 A 快照一致。
+
+    当前 polling.js 未接线 -> XFAIL; 接线后 XPASS(strict) 转红提醒翻掉 seam 守阵。
+    """
+    full, delta, a_unrec = _unrecognized_seam_payloads()
+    js_rounds = _run_js_payload_probe(_NODE_SHOW_SEAM_PROBE, [full, delta])
+    assert js_rounds[-1] == a_unrec

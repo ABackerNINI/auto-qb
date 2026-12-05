@@ -274,9 +274,9 @@ class StreamMixin:
         覆盖四份视图(groups/singles/shows/flat): 它们共享同一个版本号, 置脏必须一致 ——
         曾因只在"分组启用"分支内置脏, 导致分组关闭时另三份视图被饿死(2026-09-18 事故)。
 
-        full=True(plan S2 R11 降级源): 本次置脏**无法归约为行级脏**(如配置热重载改写的
-        配置派生展示值) —— reason 登记进 _pending_full_reasons, 落代时该代标 full 且
-        累积键集清空。缺省 False: store 增量等可归约源照常推导行键。
+        full=True(plan S2 源标签, S4a/D19 后语义): 本次置脏无行级键源(如配置热重载改写的
+        配置派生展示值) —— reason 登记进 _pending_full_reasons, 本代走全量重建逐字段做差;
+        落代仍记字段级补丁(full 恒 False)。缺省 False: store 增量等可归约源照常推导行键。
         """
         self.group_view_dirty = True
         if full:

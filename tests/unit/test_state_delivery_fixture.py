@@ -21,15 +21,20 @@ r"""B0 / S0-fixture 守阵: 确定性生产形状夹具、载荷量具、改造�
 - test_payload_measure_tool_reports_compact_and_gzip_bytes: 量具给紧凑 JSON 与 mtime=0 gzip 字节数
 - test_pre_overhaul_baseline_guard: 改造前种子页与辅种页数字按计划 §02 钉死, 对照报告含夹具实测
 - test_diff_cost_prestudy: 全量重建后逐行做差 3000/5000 档 median-of-5 实测, 不硬编码阈值
+- test_g1_field_level_delta_payload_bytes: 用同一 S0 夹具构造两种视图字段级 delta, 紧凑/gzip 不超
+  计划 §01 G1 阈值并打印实测值(perf 标记, 可单独剔除)
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 
 import pytest
 
 from state_delivery_fixture_lib import (
     FIELD_NAMES,
+    KB,
     PRE_OVERHAUL_BASELINE,
     SYNTHETIC_VOCAB,
     TARGETS,
@@ -148,4 +153,84 @@ def test_diff_cost_prestudy(capsys):
         print(
             f"[state-diff-prestudy] n={result['n']} median-of-5={result['median_ms']:.3f}ms "
             f"per_row={result['per_row_us']:.3f}us changed_fields={result['changed_fields']}"
+        )
+
+
+def _short_group_key(group: dict) -> str:
+    """组短号: 与 utils_paths.group_key_fingerprint 同口径(blake2b-128 hex, 32 字符)。
+
+    夹具测试不 import src; 这里按计划 §03 定版规范 JSON 现算, 只用于字段级载荷量测。
+    """
+    canonical = json.dumps(group["key"], ensure_ascii=False).encode("utf-8")
+    return hashlib.blake2b(canonical, digest_size=16).hexdigest()
+
+
+@pytest.mark.perf  # 已注册标记(体积基准): test.quick 排除, CI 抖动可单独剔除
+def test_g1_field_level_delta_payload_bytes(capsys):
+    """G1 体积守阵(计划 §01): 同一 S0 夹具构造两种视图字段级 delta, 紧凑/gzip 不超阈值
+
+    阈值按计划 §01 G1: 种子页 <= 6 KB 且 gzip <= 2.5 KB, 辅种页 <= 12 KB 且 gzip <= 3 KB
+    (KB=1024)。S4a 报告实测 3.47/1.44 KB、5.63/2.37 KB; 本守阵用夹具可重复复算并打印实测值。
+    """
+    fixture = load_fixture()
+    tick = fixture["ticks"][0]
+    seed_fields = ("hash", "dlspeed", "upspeed", "uploaded")
+    member_fields = ("hash", "dlspeed", "uploaded")
+    seed_rows = [{k: fixture["seeds"][i][k] for k in seed_fields} for i in tick["seed_page"]["changed_seed_indices"]]
+    seed_payload = {
+        "rid": 1,
+        "updated": True,
+        "full": False,
+        "delta": {
+            "torrents": seed_rows
+        },
+        "removed": {
+            "torrents": []
+        },
+    }
+
+    group_fields = ("name", "count", "size", "uploaded")
+    group_rows = []
+    for i in tick["group_page"]["changed_group_indices"]:
+        group = fixture["groups"][i]
+        row = {k: group[k] for k in group_fields}
+        row["key"] = _short_group_key(group)
+        group_rows.append(row)
+    member_rows = [
+        {
+            k: fixture["seeds"][i][k]
+            for k in member_fields
+        } for i in tick["group_page"]["changed_seed_indices"]
+    ]
+    group_payload = {
+        "rid": 1,
+        "updated": True,
+        "full": False,
+        "delta": {
+            "groups": group_rows,
+            "torrents": member_rows
+        },
+        "removed": {
+            "groups": [],
+            "torrents": []
+        },
+    }
+
+    assert len(seed_rows) == TARGETS["seed_changed_rows"]
+    assert len(group_rows) == TARGETS["group_changed_groups"]
+    assert len(member_rows) == TARGETS["group_changed_seeds"]
+
+    ceilings = (
+        ("种子页", seed_payload, 6 * KB, int(2.5 * KB)),
+        ("辅种页", group_payload, 12 * KB, 3 * KB),
+    )
+    capsys.readouterr()
+    for label, payload, compact_max, gzip_max in ceilings:
+        size = measure_payload(payload)
+        assert size["compact_bytes"] <= compact_max, (f"{label} 紧凑 {size['compact_bytes']}B 超 G1 阈值 {compact_max}B")
+        assert size["gzip_bytes"] <= gzip_max, (f"{label} gzip {size['gzip_bytes']}B 超 G1 阈值 {gzip_max}B")
+        print(
+            f"[state-g1] {label}: compact={size['compact_bytes']}B ({size['compact_bytes'] / KB:.2f}KB) "
+            f"gzip={size['gzip_bytes']}B ({size['gzip_bytes'] / KB:.2f}KB) "
+            f"ceiling={compact_max}B/{gzip_max}B"
         )

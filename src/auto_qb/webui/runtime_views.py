@@ -7,6 +7,16 @@ from typing import List, Optional
 from .runtime_common import _DELTA_VIEWS, _cancel_delta_buckets, _new_delta_buckets
 
 
+def _new_delta_summary() -> dict:
+    """本代字段级做差结果(S4a): 四个 upsert 桶是 {行键: {字段名: 新值}}, 四个 removed 桶是键集。
+
+    组桶内部键为内存元组(与 _delta_pending 同键空间), 发载荷时才换短号; 值只在构建期
+    临时持有, 落进时间线的只有字段名集(R1)。
+    """
+    buckets = ("torrent", "group", "show", "singles")
+    return {"upsert": {b: {} for b in buckets}, "removed": {b: set() for b in buckets}, "unrecognized_changed": False}
+
+
 class ViewsMixin:
     def _drain_delta_locked(self, store) -> None:
         """把 store 本轮增量推导成脏行键并入 _delta_pending(**持 view_lock**, 主循环线程)
@@ -19,8 +29,8 @@ class ViewsMixin:
 
         组行 removed 键推导: 先查 member_to_key 后消费 removed 清单 —— 查得到: 组仍在 ->
         组行内容变了(upsert), 组已解散 -> 组行消失(removed); 查不到(组键已随
-        _leave_group/解散清除, 且与「从未归组」不可区分) -> 该组行键不可归约 -> 本代
-        full(R11 保守正确优先)。
+        _leave_group/解散清除) -> 登记 row_key_unresolvable 仅作**全量重建**信号,
+        时间线仍记字段级补丁(S4a/D19: full 降级阶梯退役)。
 
         show 桶推导(plan S9b): 成员离开/成员字段变化都会改剧行聚合值(频次/季级 gaps/
         状态归并全是剧内聚合) -> 该剧键整行重建。removed 成员的**旧**剧键须在映射清理
@@ -36,10 +46,8 @@ class ViewsMixin:
         removed = store.last_removed
         delta_fields = store.delta_fields
         # 组键迁移待办(P7): _leave_group/_assign_to_group 登记的旧/新键 —— 组键**更换**
-        # (save_path 变化或武装重归组)无法用行级 delta 精确表达: 旧键行该消失、新键行该
-        # 建出, 但 upsert/removed 桶的跨代抵消(R5)会把「先 upsert 后 removed」的同键两清,
-        # 让旧行滞留成孤儿。迁移是低频事件(仅搬迁/重载), 直接本代 full(保守正确优先,
-        # 与 row_key_unresolvable 同口径) —— 全量重建从 store.groups 现算, 恒无孤儿/缺行。
+        # (save_path 变化或武装重归组)。S4a 起不再本代 full: 登记只作全量重建信号,
+        # 重建后由 _merge_rows 逐字段做差得到旧键 removed + 新键整行补丁, 无孤儿行。
         if store.group_key_migrations:
             self._pending_full_reasons.add("group_key_migration")
             store.group_key_migrations = set()
@@ -207,34 +215,32 @@ class ViewsMixin:
         staged["upsert"].clear()
         staged["removed"].clear()
 
-    def _fold_delta_pending_locked(self) -> None:
-        """把跨拍累积的脏行键折叠成本代时间线条目并清空累积器(**持 view_lock**)
+    def _fold_delta_pending_locked(self, summary: dict) -> None:
+        """把本代构建期逐字段做差的结果落进时间线并清空累积器(**持 view_lock**)
 
-        - 每次发布恰追加一条目(maxlen 截断兜底窗口滑出; 时间线全局一份, R2)。
-        - 交叉抵消(R5): 落代前分视图 upsert -= removed; removed -= upsert —— 同拍增删
-          同一行净变化为零, 不给客户端又删又发同一行。
-        - full 代判定(R11): 本代任一降级源活跃 -> full=true 且键集清空, 累积器与理由
-          一并清空(full 响应覆盖到当前 ver, 累积键已无意义)。
-        - 错误原因预取暂存已前移到 _publish_locked 的 S6 分叉判定段(构建前定型本代键集);
-          交叉键集基线检查在此保留(与分叉判定段同条件幂等, 兜构建期键集竞态)。
+        S4a/D2: summary 的 upsert 桶为 {行键: {字段名: 新值}} (组桶内部键为元组), removed
+        桶为键集; 只把**字段名集**写进时间线, 值留在当前已发布行里回放(R1)。full 恒 False
+        —— 全量降级阶梯退役(D19), 首个/窗外/未来 rid 才由 ensure_state 回全量(D17)。
         """
-        ver = self.group_view_ver
-        reasons = self._pending_full_reasons
-        # 跨组交叉标记增删: 本代构建期发现的键集与上一已发布代不同 -> 本代 full
-        # (首代只立基线: 时间线此前为空, 任何客户端本就窗外)
-        if self._cross_keys_prev is not None and self._cross_keys_seen != self._cross_keys_prev:
-            reasons.add("cross_group")
-        self._cross_keys_prev = self._cross_keys_seen
-        if reasons:
-            entry = {"ver": ver, "full": True, **_new_delta_buckets()}
-            reasons.clear()
-            self._delta_pending = _new_delta_buckets()
-        else:
-            _cancel_delta_buckets(self._delta_pending)
-            upsert = self._delta_pending["upsert"]
-            removed = self._delta_pending["removed"]
-            entry = {"ver": ver, "full": False, "upsert": upsert, "removed": removed}
-            self._delta_pending = _new_delta_buckets()
+        entry = {
+            "ver": self.group_view_ver,
+            "full": False,
+            "upsert":
+                {
+                    bucket: {
+                        k: set(fields)
+                        for k, fields in values.items()
+                    }
+                    for bucket, values in summary["upsert"].items()
+                },
+            "removed": {
+                bucket: set(keys)
+                for bucket, keys in summary["removed"].items()
+            },
+            "unrecognized_changed": bool(summary.get("unrecognized_changed")),
+        }
+        self._pending_full_reasons.clear()  # 全量重建信号随落代消费(不再产生 full 代)
+        self._delta_pending = _new_delta_buckets()
         self._delta_timeline.append(entry)
 
     def flush_views(self, force: bool = False, site_provisional: bool = False) -> None:
@@ -362,7 +368,7 @@ class ViewsMixin:
         # 剧键迁移候选并入(plan S9b): S8 暂存的旧/新剧键统一作重建候选, 生命周期同上
         self._merge_pending_show_migrations_locked()
         # 交叉键集基线检查前移: 直接从 store 现算(与构建期 note_cross_keys 同源同值),
-        # 增删即本代 full(R11) —— 局部重聚合无法修正未脏组行的 cross 标记, 必须先判定。
+        # 增删即登记全量重建(旧 R11 理由只决定重建范围, 不再产生 full 代)。
         cross_keys = host._cross_keys_snapshot()
         if self._cross_keys_prev is not None and cross_keys != self._cross_keys_prev:
             self._pending_full_reasons.add("cross_group")
@@ -371,12 +377,8 @@ class ViewsMixin:
         _cancel_delta_buckets(self._delta_pending)
         upsert = self._delta_pending["upsert"]
         removed = self._delta_pending["removed"]
-        # 未识别折叠面变化检测(plan S9b, R11): 增量协议没有未识别桶(S4 前端 delta 轮对
-        # unrecognized「不动」, 只在 full 轮整表替换) -> 折叠成员增删不可归约为行级脏,
-        # 本代标 full(保守正确优先)。判定用全量分类同款口径(_parse_show_member 解析+
-        # 兑底): 「现分类未识别」≠「原居折叠区」即折叠面变化 —— 精确不放大, 静止未识别
-        # 种子(如下载中的电影)速度抖动不触发。parse_release 按 name lru 缓存, 排空段已
-        # 现算过同一批名字 -> 此处缓存命中, 增量成本可忽略(远廉于 S9b 前每拍全量重扫)。
+        # 未识别折叠面变化(old R11): 仍登记为**全量重建**信号(无键源只能靠全量做差发现),
+        # 但本代时间线不再是 full: D22 把整份未识别列表随增量带上。
         if upsert["torrent"] or removed["torrent"]:
             from ..core import tvshows as _tvshows
 
@@ -387,49 +389,34 @@ class ViewsMixin:
             for h in upsert["torrent"]:
                 rec = _store.by_hash.get(h)
                 if rec is None:
-                    continue  # 已删 hash: 折叠面归 removed 分支判定
+                    continue
                 _, parsed, _ = host._parse_show_member(rec, (index.get(h) or {}).get("files"))
                 if (parsed.kind == _tvshows.KIND_UNKNOWN or not parsed.key) != (h in old_unrec):
-                    unrec_changed = True  # 新进/离开折叠区(含改名与兑底归位两侧)
+                    unrec_changed = True
                     break
             if not unrec_changed:
                 unrec_changed = any(h in old_unrec for h in removed["torrent"])
             if unrec_changed:
                 self._pending_full_reasons.add("show_unrecognized")
         # HR 波次判定(flush_views 同款): ensure_state 触发的发布不经 flush 的判定点,
-        # 局部重聚合只刷新脏行的 HR 派生字段, 波次未捕获会让未脏行的 HR 字段永久陈旧
+        # 局部重聚合只刷新脏行的 HR 派生字段, 波次未捕获会让未脏行的 HR 字段永久陈旧。
         hr = getattr(host, "hr", None)
         hr_wave = hr is not None and hr.revision != self._hr_rev_at_build
         if hr_wave:
-            # 时间线侧同源登记(issue 26-11-07-0536): 重建侧分叉由下面的 partial 判定兜住,
-            # 但 fold 落代只看 _pending_full_reasons —— 不登记则本代落 full=False 条目且
-            # 键集仅含 store 增量键, HR 派生字段变更不进时间线, delta 客户端停旧值直到
-            # 下一个 full 代才自愈。理由名与 flush_views 的 mark_dirty 登记点同一来源。
             self._pending_full_reasons.add("hr_revision")
         has_keys = bool(
             upsert["torrent"] or upsert["group"] or upsert["show"] or removed["torrent"] or removed["group"] or
             removed["show"]
         )
         partial = not self._pending_full_reasons and not hr_wave and has_keys
+        old_unrecognized = list(self.shows_view["unrecognized"])
         if partial:
-            self._publish_partial_locked(upsert, removed, cross_keys)
+            summary = self._publish_partial_locked(upsert, removed, cross_keys)
         else:
-            old_show_keys = {r["key"] for r in self.shows_view["list"]}
-            self.group_view = host._build_group_view()
-            self.singles_view = host._build_singles_view()
-            self.shows_view = host._build_shows_view()
-            self.flat_view = host._build_flat_view()
-            # 速度合计与四视图同一快照、同一临界区发布(状态栏据此与行数据同源同轮)
-            self.speed_totals = host._build_speed_totals()
-            # 剧键映射回填(plan S8): 重启后首个全量代全库登记(映射非空即跳过, 幂等)
-            self._backfill_show_member_keys_locked(host.store)
-            # show 桶时间线按现视图行止校准(plan S9b): 重建候选中已无剧行的键(迁移旧键
-            # 成员迁空等)—— 原居旧视图的转 removed(客户端按它删行), 从未有过行的纯未识别
-            # 键只撤候选不产生 removed 噪音; 免得后续归约对缺失行防御性 full
-            gone = upsert["show"] - {r["key"] for r in self.shows_view["list"]}
-            if gone:
-                upsert["show"] -= gone
-                removed["show"] |= gone & old_show_keys
+            summary = self._publish_full_diff_locked()
+        summary["unrecognized_changed"] = self.shows_view["unrecognized"] != old_unrecognized
+        # 发布时建行索引: 归约 O(1) 取行, 不随请求数放大(S4a)
+        self._rebuild_row_index_locked()
         # 组级入口反查索引与本代视图同一临界区、同源 store.groups 现算(S2)
         self._refresh_group_short_index_locked(host.store)
         self.group_view_ver += 1
@@ -437,9 +424,8 @@ class ViewsMixin:
         # 记下"这一版还没被任何 /api/state 请求取走" —— 主循环据此不再生产下一版(节拍对齐;
         # P-03 S10 裁决: 门控保留, 全口径见 pending_ver 字段声明处)
         self.pending_ver = self.group_view_ver
-        # 增量时间线落代(plan S2): 跨拍累积的 _delta_pending 与本代 full 理由折叠成条目
-        # 追加进时间线 —— 每次发布恰一条(R4 累积/R5 抵消/R11 降级/R12 临界区)
-        self._fold_delta_pending_locked()
+        # 字段级时间线落代: 每次发布恰一条, full 恒 False(降级阶梯退役 D19)
+        self._fold_delta_pending_locked(summary)
         # 事件驱动(P2): 新版本**主动推**信号(只推版本号, 绝不推数据 —— 3000 种子一轮
         # 全量要 63ms 序列化+网络+解析, 频繁推会把主线程打满)。前端据此触发一次 refresh。
         self.notify("ver", {"ver": self.group_view_ver})
@@ -453,6 +439,86 @@ class ViewsMixin:
             self._hr_rev_at_build = None
         elif not partial or hr.revision == self._hr_rev_at_build:
             self._hr_rev_at_build = hr.revision
+
+    def _rebuild_row_index_locked(self) -> None:
+        """四桶行键 -> 当前已发布行对象, 每次发布重建; 归约按代回放时 O(1) 取值。"""
+        self._row_index = {
+            "torrents": {
+                r["hash"]: r
+                for r in self.flat_view
+            },
+            "singles": {
+                r["hash"]: r
+                for r in self.singles_view
+            },
+            "groups": {
+                r["key"]: r
+                for r in self.group_view
+            },
+            "shows": {
+                r["key"]: r
+                for r in self.shows_view["list"]
+            },
+        }
+
+    def _publish_full_diff_locked(self) -> dict:
+        """全量重建 + 逐行做差(S4a): 未脏行引用原样保留, 每个变化字段进 summary。
+
+        局部重聚合与全量重建共用 _merge_rows 单点 —— 差别只在 rebuilt 的键集范围:
+        这里 rebuilt 是四视图全量重建结果, 因此无行键的变更源(config_reload / HR /
+        重键 / 未识别折叠 / 搬迁等)也一定能被差分捕获(D19)。
+        """
+        host = self._host
+        store = host.store
+        from ..infra import utils as _utils
+
+        old_flat, old_singles = self.flat_view, self.singles_view
+        old_groups, old_shows = self.group_view, self.shows_view
+        # 短号 -> 内存组键: 当前组态为主, 上一代索引兜住「本代刚解散的组」的 removed 换算
+        short_to_key = {_utils.group_key_fingerprint(k): k for k in tuple(store.groups)}
+        prev_index = dict(self._group_short_index or {})
+
+        new_flat = host._build_flat_view()
+        new_singles = host._build_singles_view()
+        new_groups = host._build_group_view()
+        new_shows = host._build_shows_view()
+        self._backfill_show_member_keys_locked(store)
+        self.speed_totals = host._build_speed_totals()
+
+        summary = _new_delta_summary()
+        rebuilt_flat = {r["hash"]: r for r in new_flat}
+        rebuilt_singles = {r["hash"]: r for r in new_singles}
+        rebuilt_groups = {r["key"]: r for r in new_groups}
+        rebuilt_shows = {r["key"]: r for r in new_shows["list"]}
+        rm_flat = {r["hash"] for r in old_flat} - set(rebuilt_flat)
+        rm_singles = {r["hash"] for r in old_singles} - set(rebuilt_singles)
+        rm_group_short = {r["key"] for r in old_groups} - set(rebuilt_groups)
+        rm_show = {r["key"] for r in old_shows["list"]} - set(rebuilt_shows)
+
+        self.flat_view = self._merge_rows(old_flat, "hash", rebuilt_flat, rm_flat, patches=summary["upsert"]["torrent"])
+        self.singles_view = self._merge_rows(
+            old_singles, "hash", rebuilt_singles, rm_singles, patches=summary["upsert"]["singles"]
+        )
+        self.group_view = self._merge_rows(
+            old_groups, "key", rebuilt_groups, rm_group_short, patches=summary["upsert"]["group"]
+        )
+        shows_list = self._merge_rows(
+            old_shows["list"], "key", rebuilt_shows, rm_show, patches=summary["upsert"]["show"]
+        )
+        self.shows_view = {"list": shows_list, "unrecognized": new_shows["unrecognized"]}
+        # 组桶内部键换回元组(时间线与 _delta_pending 同键空间); 已解散的组用上一代索引兜
+        key_of = lambda short: short_to_key.get(short) or prev_index.get(short, short)
+        summary["upsert"]["group"] = {key_of(k): patch for k, patch in summary["upsert"]["group"].items()}
+        summary["removed"].update(
+            {
+                "torrent": rm_flat,
+                "singles": rm_singles,
+                "group": {key_of(k)
+                          for k in rm_group_short},
+                "show": rm_show,
+            }
+        )
+        return summary
 
     def _refresh_group_short_index_locked(self, store) -> None:
         """短号 -> 内存组键元组反查索引; 每次发布在 view_lock 内由 store.groups 键现算
@@ -492,32 +558,52 @@ class ViewsMixin:
         return key
 
     @staticmethod
-    def _merge_rows(old_view: List[dict], key_field: str, rebuilt: dict, removed: set) -> List[dict]:
-        """行合并骨架单点(issue 26-10-11-0309 认领修): _publish_partial_locked 四段
-        (groups/singles/flat/shows)共用的「重建脏行/保留未脏/追加」骨架 —— 调用方只产
-        rebuilt(键 -> 新行 dict)与 removed(键集), 归并口径只此一份, 改合并语义不再四处同步。
+    def _merge_rows(old_view: List[dict],
+                    key_field: str,
+                    rebuilt: dict,
+                    removed: set,
+                    patches: dict = None) -> List[dict]:
+        """四视图共用的合并 + 逐字段做差单点(S4a/D2): 新旧行逐字段比对, 变化字段进 patches。
 
-        契约(与四段各自内联时逐字一致):
+        契约:
         - removed 键的行直接从视图剔除(与全量构建不产已删行/空组行/已删剧行对齐);
-        - rebuilt 命中的行换新对象(pop 顺带把替换过的键清出, 残余即新增行);
-        - 未命中 rebuilt 的行**原样复用同一 dict** —— 引用稳定是前端 S7 按行对象身份
-          WeakMap 记忆化的契约(脏行必然新对象, 未脏行一个字节都不动);
-        - rebuilt 残余(新增行)追加在尾部(前端排序不依赖数组顺序)。
+        - rebuilt 命中且逐字段相等 -> **沿用旧对象**(引用稳定, 前端 WeakMap 记忆化不抖);
+          有字段变化才换新对象, 并把 {key_field: 键, 字段名: 新值} 记进 patches;
+        - 新增行 -> 整行补丁(全字段), 追加在尾部(前端排序不依赖数组顺序);
+        - patches=None 时只做合并(兼容旧直调守阵), 不付做差成本。
 
-        key_field 与 rebuilt/removed 必须同一键空间(组段行键 = group_key_fingerprint 后的短号,
-        调用方传 enc_rm 而非原始组键)。**核心热路径**: 逐行只做一次 dict 取键 + 集合成员判定,
-        键名传字符串而非 key_of 可调用即为此——不为逐行多付一次函数调用。
+        补丁语义「出现即赋值」(D4): 旧行有而新行没有的字段记 None(赋值 null, 不删除键)。
+        key_field 与 rebuilt/removed/patches 必须同一键空间(组段传短号, 调用方随后换算)。
         """
         out: List[dict] = []
         for old in old_view:
             k = old[key_field]
             if k in removed:
                 continue
-            out.append(rebuilt.pop(k) if k in rebuilt else old)
-        out.extend(rebuilt.values())  # 新增行追加在尾部(前端排序不依赖数组顺序)
+            new = rebuilt.pop(k, None)
+            if new is None:
+                out.append(old)
+                continue
+            if new == old:
+                out.append(old)
+                continue
+            out.append(new)
+            if patches is not None:
+                patch = {}
+                for field, value in new.items():
+                    if field != key_field and old.get(field) != value:
+                        patch[field] = value
+                for field in old:
+                    if field != key_field and field not in new:
+                        patch[field] = None
+                patches[k] = patch
+        for k, new in rebuilt.items():  # 残余 = 新增行
+            out.append(new)
+            if patches is not None:
+                patches[k] = {field: value for field, value in new.items() if field != key_field}
         return out
 
-    def _publish_partial_locked(self, upsert: dict, removed: dict, cross_keys: set) -> None:
+    def _publish_partial_locked(self, upsert: dict, removed: dict, cross_keys: set) -> dict:
         """局部重聚合(plan S6/S9b): 仅对本代 upsert/removed 行键重跑构建 —— **调用方必须持有 view_lock**
 
         不变量(plan S6/S9b 核心):
@@ -543,6 +629,9 @@ class ViewsMixin:
         store = host.store
         from ..infra import utils as _utils
 
+        summary = _new_delta_summary()
+        enc_to_key = {_utils.group_key_fingerprint(k): k for k in upsert["group"]}
+
         # ---- groups: 脏组键整行重建(members=hash 引用数组随行, P-02 二期), 未脏组行复用, removed 组键剔除 ----
         rebuilt: dict = {}
         old_group_keys = {r["key"] for r in self.group_view}
@@ -567,8 +656,11 @@ class ViewsMixin:
             # 逐字进时间线, 桩态下首代即此形态); 行不存在由归约的缺行防御性 full 兜住,
             # 客户端不可能持有该行(行退出视图必有 removed 记录), 无残留面。
         enc_rm = {_utils.group_key_fingerprint(k) for k in removed["group"]}  # 含上面转入的键
-        # 合并骨架走四段共用单点(见 _merge_rows): 未脏组行同一 dict 原样保留
-        group_view = self._merge_rows(self.group_view, "key", rebuilt, enc_rm)
+        # 合并骨架 + 逐字段做差走四段共用单点(见 _merge_rows): 未变组行同一 dict 原样保留
+        group_patches: dict = {}
+        group_view = self._merge_rows(self.group_view, "key", rebuilt, enc_rm, patches=group_patches)
+        summary["upsert"]["group"] = {enc_to_key.get(k, k): patch for k, patch in group_patches.items()}
+        summary["removed"]["group"] = set(removed["group"])
 
         # ---- singles: torrent 桶脏行中未归组的按 hash 逐行重建(_member_view 口径) ----
         # 归组判定与 _build_singles_view 同款(groups 值并集, 不用 member_to_key —— 与
@@ -582,8 +674,14 @@ class ViewsMixin:
                 rec = store.by_hash.get(h)
                 if rec is not None:
                     new_singles[h] = host._member_view(rec)
-        # 合并骨架走四段共用单点(见 _merge_rows): 新落地 singles(如成员脱离组)追加在尾部
-        singles_view = self._merge_rows(self.singles_view, "hash", new_singles, removed["torrent"])
+        # 合并骨架 + 逐字段做差走四段共用单点(见 _merge_rows): 新落地 singles 追加在尾部
+        singles_patches: dict = {}
+        singles_view = self._merge_rows(
+            self.singles_view, "hash", new_singles, removed["torrent"], patches=singles_patches
+        )
+        summary["upsert"]["singles"] = singles_patches
+        old_singles_hashes = {r["hash"] for r in self.singles_view}
+        summary["removed"]["singles"] = set(removed["torrent"]) & old_singles_hashes
 
         # ---- flat: torrent 桶脏行按 hash 逐行重建(_seed_view 口径) ----
         new_flat: dict = {}
@@ -591,8 +689,11 @@ class ViewsMixin:
             rec = store.by_hash.get(h)
             if rec is not None:
                 new_flat[h] = host._seed_view(rec)
-        # 合并骨架走四段共用单点(见 _merge_rows): 新增种子行追加在尾部(全量构建同按入库序在尾)
-        flat_view = self._merge_rows(self.flat_view, "hash", new_flat, removed["torrent"])
+        # 合并骨架 + 逐字段做差走四段共用单点(见 _merge_rows): 新增种子行追加在尾部
+        flat_patches: dict = {}
+        flat_view = self._merge_rows(self.flat_view, "hash", new_flat, removed["torrent"], patches=flat_patches)
+        summary["upsert"]["torrent"] = flat_patches
+        summary["removed"]["torrent"] = set(removed["torrent"])
 
         # ---- shows: 脏剧键整行重建(plan S9b), 未脏剧行复用, 全删剧转 removed 剔除 ----
         show_up = upsert["show"]
@@ -652,10 +753,13 @@ class ViewsMixin:
                 self.mark_shows_pending(True)
                 if self.search_index_dirty or self.search_index is None:
                     self.post_command("build_search_index")
-        # 合并骨架走四段共用单点(见 _merge_rows): 新剧行追加在尾部(前端排序不依赖数组顺序)
-        shows_list = self._merge_rows(self.shows_view["list"], "key", new_shows, show_rm)
-        # 未识别折叠面原样保留: 折叠面变化已被 _publish_locked 的 show_unrecognized 检测
-        # 拦为 full 代(R11, 协议无未识别桶), 走到这里的局部代折叠成员必与上一代一致
+        # 合并骨架 + 逐字段做差走四段共用单点(见 _merge_rows): 新剧行追加在尾部
+        show_patches: dict = {}
+        shows_list = self._merge_rows(self.shows_view["list"], "key", new_shows, show_rm, patches=show_patches)
+        summary["upsert"]["show"] = show_patches
+        summary["removed"]["show"] = set(show_rm)
+        # 未识别折叠面原样保留: 折叠面变化登记为全量重建信号, 由 _publish_locked 比较前后
+        # 列表后写进本代 unrecognized_changed, 增量载荷随 delta.unrecognized 整份带回(D22)
         shows_view = {"list": shows_list, "unrecognized": self.shows_view["unrecognized"]}
 
         # ---- 发布: 数组整体一次性替换(硬约束); speed_totals 无行键可归约, 仍现算 ----
@@ -664,6 +768,7 @@ class ViewsMixin:
         self.flat_view = flat_view
         self.shows_view = shows_view
         self.speed_totals = host._build_speed_totals()
+        return summary
 
     def ensure_view(self) -> List[dict]:
         """WEB 线程调用: 确保分组视图最新——过期则立即重建(Web 请求触发), 否则返回当前引用
@@ -680,22 +785,12 @@ class ViewsMixin:
             self.pending_ver = None
             return self.group_view
 
-    def ensure_state(self, rid: Optional[int], view: Optional[str] = None, delta: bool = False) -> dict:
-        """WEB 线程调用: 带版本号的合并状态(前端按 rid 跳过整表替换与重渲染)
+    def ensure_state(self, rid: Optional[int], view: Optional[str] = None) -> dict:
+        """WEB 线程调用: 带版本号的状态载荷(S4a 单形状, 无协商参数)
 
-        rid 与服务端视图版本一致时**不回传任何数组**(响应体趋近于零)。status 体积极小,
-        无关版本恒回传, 以保证连接状态 / 暂停状态 / 种子数变化能即时反映。
-
-        **按视图回传**: view 指定当前视图时只回传该视图需要的数组(见 VIEW_ARRAYS), 响应体
-        降到约 1/4。四视图仍共享同一版本号 —— 切视图时前端把 lastRid 置空强制取一次全量。
-
-        **增量归约**(plan 26-10-07-0414 S3/S9b): 双重门控后才走归约分支 ——
-        1.协商: 请求带 delta=1(路由层解析)才允许归约, 未带协商参数的请求**不进归约**,
-        响应与历史版本逐字节等价(无 full 键)—— S3 与 S4 各自独立提交/回滚的兼容闸
-        (P-01 定案: 未升级前端把增量载荷当全量吃会四数组 undefined 白屏);
-        2.启用矩阵: view 属于 _DELTA_VIEWS(group/torrent/show); 缺省与未知值一律 full(无视图
-        上下文可裁剪)。归约判定详见 _reduce_delta; 窗外/窗内含 full 代/防御检查不过时
-        (R10)回落全量并标 full: true。
+        full 标志恒在: rid==ver 回 {rid, updated:false, full:false}(零数组); 归约命中回
+        full:false + delta/removed; 首次/窗外/未来 rid/未知视图回 full:true + 按视图裁剪
+        的完整行对象。D17: 协商参数 delta=1 退役, 历史「无 full 键」形状删除。
         """
         from .views import VIEW_ARRAYS
 
@@ -706,20 +801,16 @@ class ViewsMixin:
             # 本请求观察到了 ver ⇒ 这一版已被消费, 允许主循环生产下一版(节拍对齐的另一半)
             self.pending_ver = None
             updated = rid != ver
-            state: dict = {"rid": ver, "updated": updated}
+            state: dict = {"rid": ver, "updated": updated, "full": False}
             if not updated:
-                # 「零回传」: 版本一致只回 rid, 增量协商也不改变本分支(plan S3 保留 :828 语义)
                 return state
-            if delta and view in _DELTA_VIEWS:
+            if view in _DELTA_VIEWS:
                 reduced = self._reduce_delta(rid, view)
-                if not reduced.get("full"):
-                    # 归约命中: rid(== ver)/full=False/delta/removed 四键并入(键名对齐 qB 命名法)
+                if not reduced["full"]:
                     state.update(reduced)
                     return state
-            # 全量分支(原路径): 协商客户端按协议标 full=true(不含 delta/removed 键, R10);
-            # 未协商客户端**不加** full 键 —— 与 S3 之前的历史响应逐字节等价(独立提交安全)
-            if delta:
-                state["full"] = True
+            # 全量分支: 首拍 / 游标滑出窗口 / 未来 rid / 无视图上下文
+            state["full"] = True
             arrays = {
                 "groups": self.group_view,
                 "singles": self.singles_view,
@@ -732,106 +823,79 @@ class ViewsMixin:
         return state
 
     def _reduce_delta(self, rid: int, view: str) -> dict:
-        """把 (rid, ver] 窗口内的时间线归约为该视图的增量载荷(**调用方必须持有 view_lock**)
+        """按代顺序回放时间线取净效应(D20), 从发布行索引现取补丁值(R1)
 
-        判定顺序(plan 26-10-07-0414 S3, R3/R10; 协商与启用矩阵已在 ensure_state 门控):
-          1. rid 缺省/0 / rid > ver(时钟倒挂) / rid < 时间线最旧代次(窗口滑出或尚未落代)
-             -> 全量(R3: 数值区间比较, 不做 qB 式等值 ack/回绕);
-          2. 窗口内任一代 full -> 全量(R11: full 代键集已清空, 键集链断裂);
-          3. rid == ver(「零回传」)不进本函数(ensure_state 先行短路);
-          4. 否则归约: upsert = 窗口内各代该视图 upsert 并集; removed = removed 并集 -
-             最终 upsert(R5 跨代版: 后又改回的行让位, 回 upsert 不回 removed); 行内容现取
-             自当前已发布视图(R1 时间线只存键不存值)。upsert 行必须存在于当前视图 ——
-             不存在(跨代先增后删被 R5 抵消后的残留 upsert 等)即防御性转全量。
-
-        返回 {"full": True} 或 {"rid": ver, "full": False, "delta": {...}, "removed": {...}}。
-        delta/removed 的内层桶按该视图实际数组构成裁剪(与全量分支同款 VIEW_ARRAYS 裁剪),
-        恒在、可为空。应急语义回退(不 revert): 本方法首行加 `return {"full": True}` 即回
-        今天的行为(full 语义常驻)。
+        1. rid 缺省/0 / rid>ver / 时间线空 / rid 滑出窗口 -> 全量;
+        2. 每代 upsert 累积字段名并撤销该键的移除标记, removed 记移除并清掉该键待发字段 ——
+           «先删后增»得新增整行, «先增后删»得移除, 不再有防御性 full;
+        3. 未识别列表有任一代变化 -> 整份随 delta.unrecognized 带上(D22);
+        4. 补丁行 = {行键 + 累积字段名对应的当前值}, 字段缺失按 null 赋值(D4)。
         """
         ver = self.group_view_ver
-        # R3: rid 数值区间比较。缺省/0 与 >ver 都不可归约(后者含进程重启后旧客户端持未来 rid)
         if not rid or rid > ver:
             return {"full": True}
         timeline = self._delta_timeline
-        # 时间线为空(尚未落代/重启归零)或最旧代次已越过 rid(环满滑出) -> 窗外全量(R10)
         if not timeline or rid < timeline[0]["ver"]:
             return {"full": True}
-        window = [e for e in timeline if e["ver"] > rid]
-        if any(e["full"] for e in window):
-            return {"full": True}  # 窗内任一代 full: 键集链断裂, 只能全量(R10/R11)
-        up_t: set = set()
-        up_g: set = set()
-        up_s: set = set()
-        rm_t: set = set()
-        rm_g: set = set()
-        rm_s: set = set()
-        for e in window:
-            up_t |= e["upsert"]["torrent"]
-            up_g |= e["upsert"]["group"]
-            up_s |= e["upsert"]["show"]
-            rm_t |= e["removed"]["torrent"]
-            rm_g |= e["removed"]["group"]
-            rm_s |= e["removed"]["show"]
-        # R5 跨代版: removed 让位于后续 upsert(同键先删后改 = 行还在, 回 upsert)
-        rm_t -= up_t
-        rm_g -= up_g
-        rm_s -= up_s
+        buckets = ("torrent", "group", "show", "singles")
+        fields: dict = {b: {} for b in buckets}
+        removed: dict = {b: set() for b in buckets}
+        unrecognized_changed = False
+        for entry in (e for e in timeline if e["ver"] > rid):
+            for b in buckets:
+                for k, names in entry["upsert"].get(b, {}).items():
+                    removed[b].discard(k)
+                    fields[b].setdefault(k, set()).update(names)
+                for k in entry["removed"].get(b, ()):
+                    removed[b].add(k)
+                    fields[b].pop(k, None)
+            unrecognized_changed = unrecognized_changed or bool(entry.get("unrecognized_changed"))
         from ..infra import utils as _utils
         from .views import VIEW_ARRAYS
 
-        # 行内容现取自当前已发布视图(R1); upsert 行必须存在, 缺行即防御性转全量(见 docstring)。
-        # 平铺视图含 store 全量 -> torrent 桶 upsert 的每一行都必须在 flat_view 里(三个视图通用)
-        flat_rows = [r for r in self.flat_view if r["hash"] in up_t]
-        if len(flat_rows) != len(up_t):
-            return {"full": True}
-        group_rows: list = []
-        if up_g:
-            enc_up = {_utils.group_key_fingerprint(k) for k in up_g}
-            group_rows = [r for r in self.group_view if r["key"] in enc_up]
-            if len(group_rows) != len(up_g):
-                return {"full": True}  # 组行已不在当前视图(跨代先改后解散的残留 upsert)
-        show_rows: list = []
-        if up_s:
-            show_rows = [r for r in self.shows_view["list"] if r["key"] in up_s]
-            if len(show_rows) != len(up_s):
-                return {"full": True}  # 剧行已不在当前视图(全删转 removed 的跨代残留 upsert)
-        # delta/removed 内层桶按该视图实际数组构成裁剪(与全量分支同款 VIEW_ARRAYS;
-        # S9b 起 view=show 启用, delta.shows 回剧行/removed.shows 回剧键)
+        def patch_rows(array: str, source: str, key_of=lambda k: k) -> list:
+            idx = self._row_index[array]
+            key_field = "key" if array in ("groups", "shows") else "hash"
+            rows = []
+            for k, names in fields[source].items():
+                external = key_of(k)
+                row = idx.get(external)
+                if row is None:
+                    # 净效应: 该键已不在当前视图 -> 按移除发出, 不因竞态退化全量(D20)
+                    removed[source].add(k)
+                    continue
+                patch = {key_field: external}
+                for name in names:
+                    if name != key_field:
+                        patch[name] = row.get(name)  # 旧字段下线 -> null 赋值(D4)
+                rows.append(patch)
+            return rows
+
         keys = VIEW_ARRAYS.get(view) or ()
         delta: dict = {}
-        removed: dict = {}
+        removed_out: dict = {}
         if "torrents" in keys:
-            delta["torrents"] = flat_rows
-            removed["torrents"] = sorted(rm_t)
+            delta["torrents"] = patch_rows("torrents", "torrent")
+            removed_out["torrents"] = sorted(removed["torrent"])
         if "groups" in keys:
-            delta["groups"] = group_rows
-            # 组行键回短号(与视图行 r["key"] 同标识, 前端按它删行)
-            removed["groups"] = sorted(_utils.group_key_fingerprint(k) for k in rm_g)
+            fingerprint = _utils.group_key_fingerprint
+            delta["groups"] = patch_rows("groups", "group", fingerprint)
+            removed_out["groups"] = sorted(fingerprint(k) for k in removed["group"])
         if "singles" in keys:
-            # singles 行 = torrent 桶 upsert 中未归组的行(归组行的变更只落在 groups 桶);
-            # 未归组行必须存在于当前 singles 视图, 缺行即防御性转全量
-            member_to_key = self._host.store.member_to_key
-            ungrouped = {h for h in up_t if h not in member_to_key}
-            if ungrouped:
-                singles_hashes = {r["hash"] for r in self.singles_view}
-                if not ungrouped <= singles_hashes:
-                    return {"full": True}
-            delta["singles"] = [r for r in self.singles_view if r["hash"] in up_t]
-            # removed.singles 回全部已删 hash(保守多删: 客户端删不存在的行是幂等 no-op,
-            # 漏删才会留幽灵行 —— 已删行归没归过组在删除点之后已不可靠)
-            removed["singles"] = sorted(rm_t)
+            delta["singles"] = patch_rows("singles", "singles")
+            removed_out["singles"] = sorted(removed["singles"])
         if "shows" in keys:
-            delta["shows"] = show_rows
-            # 剧行键 = parse_release 派生的剧键字符串(与视图行 r["key"] 同标识, 前端按它删行)
-            removed["shows"] = sorted(rm_s)
-        return {"rid": ver, "full": False, "delta": delta, "removed": removed}
+            delta["shows"] = patch_rows("shows", "show")
+            removed_out["shows"] = sorted(removed["show"])
+            if unrecognized_changed:
+                delta["unrecognized"] = list(self.shows_view["unrecognized"])
+        return {"rid": ver, "full": False, "delta": delta, "removed": removed_out}
 
     def mark_shows_pending(self, pending: bool) -> None:
         """追剧视图文件兑底标记: 索引推进后由构建器据此置脏重建
 
-        True->False 归位拍登记 full 降级理由(plan S2 R11): 集行此前按名称解析展示,
-        文件兑底后剧/季/集结构可能整体重组, 无法归约为行级脏 -> 本代 full。
+        True->False 归位拍登记全量重建信号(旧 R11 理由): 集行此前按名称解析展示,
+        文件兑底后剧/季/集结构可能整体重组 -> 全量重建后逐字段做差, 本代仍增量。
         """
         was = self.shows_pending
         self.shows_pending = pending
