@@ -106,7 +106,7 @@ def _gate_env(monkeypatch, *, host="127.0.0.1", port=8080):
         for f in (_fake_file("Show/e00.mkv", 64), _fake_file("Show/e01.mkv", 64))
     }
     root = ru.content_root_of("R:/src", list(fmap))
-    store.groups[group_key_of(mod.resolve_physical("R:/src", root), fmap)] = ["HA", "HB"]
+    store.groups[group_key_of(mod.resolve_physical("R:/src", root, hashes=("HA", )), fmap)] = ["HA", "HB"]
     return mod, locs
 
 

@@ -1,0 +1,21 @@
+id: "relocate-shared-folder-anchor-collision"
+class: "backend"
+title: "同文件夹多辅种组批量迁移: 作用域解析把同内容根当成本组成员, 后发组源位置被解析成目标位置(src==dst)建链自链接"
+triggers:
+  - "同文件夹多个辅种组一次批量迁移"
+  - "_physical_anchor 锚点解析到先发 job 的目标"
+  - "建链接失败 WinError 183 链接位与目标同路径"
+  - "重建别名已失败 3 次 rebuild_exhausted"
+  - "scope_hit 成员判据"
+  - "别名没建成成员原路径悬空"
+tags:
+  - python
+  - silent-failure
+  - windows
+trigger: "一次批量迁移里同 save_path、同一子文件夹下有多个不同的辅种组(文件不同), 且先登记的 job 是带别名的形态。作用域登记表(_physical_anchor / resolve_physical / scope_hit)只按「内容根相等」判命中, 后发组的内容根恰好等于先发 job 的 scope, 源位置被解析成先发 job 的 dst; 本次 target 若正是它, 则 src == dst。"
+diagnose: "失败 job 的账上 src 与 dst 同串(正斜杠形态且与 target 逐字相同); 日志「建链接失败 ... 'X' -> 'X'」源与目标同一路径, WinError 183; 随后每轮重建同样失败直至 rebuild_exhausted, 旧文案还说是权限不足。生产现场: mover 已被 qB 搬到目标, 同组其余成员的 save_path 仍在原根且原路径上没有别名, 悬空(qB 仍显示 100% / stalledUP, 触发读盘或重启才暴露)。单成员组 src == dst 但 qB 真搬, 结局正确只是来源记错。"
+fix: "逐文件链接形态的成员判据: hash 成员(hashes 并 plan.extra_members)或声明文件恰等于 job.plan.files 才解析; 目录别名形态不要求成员(真实整目录重定向)。判据单点在 RelocateJob.covers, 组键解析 / 归组 / 搬迁锚点同一份。两层兜底: _start_job 锚点 == 目标(平台折叠口径)直接 blocked(gate=anchor_collision, 零副作用); _build_links 链接位 == 目标拒绝自链接。rebuild_exhausted 文案按 last_error 分流(自链接 / 同名占用不是权限不足)。"
+guard: "tests/unit/test_relocate_scope_membership.py::test_batch_shared_folder_sibling_group_keeps_own_source + tests/real/rm04_relocate/test_rm04_e10_shared_folder_groups.py::test_rm04_40_shared_folder_groups_batch_relocate"
+recurrence_log: []
+notes: "同族先例: kb.pit show windows-relocate-traps-save-path-direct(组键侧, 修法是「逐文件只认 landing == scope」, 对同内容根、文件不同的兄弟组不够)。issue 26-12-05-0530 生产实证: 35 个种子一批拆 19 个 job, E06 组 9 成员失败, 其余 8 个成员原路径悬空。"
+status: solved

@@ -1,0 +1,29 @@
+topic: relocate-shared-folder-anchor-collision
+plan: ''
+issues:
+- memory-bank/issues/26-12-05-0530-bug-relocate-shared-folder-anchor-collision.html
+status: Done
+steps_provisional: true
+steps:
+- id: verify
+  state: done
+  evidence: '派子智能体两轮修复(锚点/作用域成员判据 + 两层兜底 + 文案)并主会话独立验收: 守阵 17 条(含 3 条执行入口复现)先红后绿, 独立变异红验 15/17 变红, 定向 520 passed, 全量闸门见 kb.baseline 最新切片(26-12-05-0736), 真机 RM04-40 子智能体两遍 + 主会话复跑 PASS(记录 testing/real-baselines/26-12-05-0732-real-rm04-shared-folder-groups.md); 生产现场 8 个悬空种子的恢复动作交用户'
+  updated: 2026-12-05 07:37
+events:
+- time: 2026-12-05 05:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '用户指派修复: 主会话定设计裁决后派可写子智能体实施(锚点/作用域命中补成员交集 + src==dst 兜底 + 守阵), 完成后主会话验收'
+- time: 2026-12-05 07:37
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-06 02:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '会话收口: 代码/守阵/真机/文档全部完成, 评审 r1 未走完(正确性面 1 nit, 测试缺口面中断, 用户裁决舍弃); 交接文档 memory-bank/HANDOFF-relocate-shared-folder-anchor-collision.md 随分支 fix/relocate-shared-folder-anchor-collision 入库'
+hold: ''
+checksum: b3305841e82abf7ea84450c941393e6e1b8c07490e887a6c3cb55bba88c56b10

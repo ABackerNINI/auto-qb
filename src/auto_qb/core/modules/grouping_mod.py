@@ -23,7 +23,7 @@ group_key_of 纯函数随迁(tools/sim/qb_capture.py 语料抓取器 import 同�
 import logging
 import os
 from collections.abc import Iterable, Mapping
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from ...infra import alias_fs, file_access, utils
 from ...torrents import TorrentRecord
@@ -195,11 +195,21 @@ class GroupingModule(BaseModule):
         except Exception:  # noqa: BLE001 - 映射查询失败按原路径(随后判定自行降级)
             return path
 
-    def _physical_dir(self, save_path: str, content_root: str = "") -> str:
+    def _physical_dir(
+        self,
+        save_path: str,
+        content_root: str = "",
+        *,
+        hashes: Iterable[str],
+        files: Optional[Mapping[str, int]] = None
+    ) -> str:
         """组键首元的物理目录: 三层解析(自有 job 登记表 -> 目录级链接 -> 代表文件只识别)
 
         第 1 层(零 syscall): 活跃迁移 job 的作用域登记表 —— 逐文件链接不改变目录 realpath,
         靠它才能把「已被 qB 搬到 T 的 mover」与「仍指向 S 的其余成员」并成同一组(§3.4)。
+        hashes / files = 这颗种子(或这个组)的成员 hash 与声明文件表, 透传第 1 层: 逐文件
+        链接形态只解析本 job 的 hash 成员或声明文件恰是 plan 文件的种子(别组数据仍在原根,
+        组键被带偏会让后续迁移查不到整组, issue 26-12-05-0530); 目录别名形态不要求成员。
         第 2 层(1~2 次 syscall): save_path **本身**是第三方目录级 junction/symlink 时用解析
         结果 —— 只认「save_path 自己是链接」, 免得把 /tmp -> /private/tmp 这类父目录解析
         误当成换了物理位置。
@@ -212,7 +222,7 @@ class GroupingModule(BaseModule):
         relocate = getattr(self._ctx, "relocate", None)
         if relocate is not None:
             try:
-                resolved = relocate.resolve_physical(sp, content_root or sp)
+                resolved = relocate.resolve_physical(sp, content_root or sp, hashes=hashes, files=files)
             except Exception:  # noqa: BLE001 - 迁移模块异常不影响归组(退回词法路径)
                 resolved = sp
             if resolved and resolved != sp:
@@ -306,7 +316,8 @@ class GroupingModule(BaseModule):
                 continue  # 无缓存文件映射, 无从重归组与扫描(维持原行为)
             # 比较同样走物理解析: 别名在场的成员 save_path 仍是 S, 但它的组键首元已是解析结果
             cur_root = content_root_of(str(torrent.save_path or ""), list(old_map.keys()))
-            if utils.path_normalize(self._physical_dir(torrent.save_path, cur_root)) == key[0]:
+            resolved_key = self._physical_dir(torrent.save_path, cur_root, hashes=(torrent.hash, ), files=old_map)
+            if utils.path_normalize(resolved_key) == key[0]:
                 continue
             remain_key = self._leave_group(h)  # 移出原组(成员索引 O(1)); 组空则返回 None
             if remain_key is not None:
@@ -404,7 +415,9 @@ class GroupingModule(BaseModule):
         store = self._ctx.store
         # 组键首元走**物理位置解析**(§3.4): 别名在场时仍指向 S 的成员与已到 T 的 mover 同组
         root = content_root_of(str(torrent.save_path or ""), list(file_map.keys()))
-        key = group_key_of(self._physical_dir(torrent.save_path, root), file_map)
+        key = group_key_of(
+            self._physical_dir(torrent.save_path, root, hashes=(torrent.hash, ), files=file_map), file_map
+        )
         self._leave_group(torrent.hash)  # 幂等: 移出旧组(可能因 save_path 变化被重归组), 不触发扫描
         store.groups.setdefault(key, []).append(torrent.hash)
         store.group_sizes.setdefault(key, {})[torrent.hash] = file_map
@@ -666,7 +679,7 @@ class GroupingModule(BaseModule):
         四步判定(展开 -> 事件 -> 豁免 -> 激活警告):
           1. 物理路径全量展开: store.groups x store.group_sizes 的相对路径拼 save_path, 经
              _cross_physical_key 归一成物理路径键, 建反向索引 path -> [(组key, hash)];
-             目录部分经 file_access.realpath_lexical 解析别名(每个不同 save_path 只解析一次,
+             目录部分经 file_access.realpath_lexical 解析别名(每个不同物理目录只解析一次,
              syscall 次数 O(组数); Mapped 部署自动退化为词法归一, 保守不误报), 解析异常回退词法。
           2. 交叉事件: 同一物理路径被 >=2 个不同组 key 引用(同组多成员共享路径是分组定义的
              固有属性, 归同组检查管)。
@@ -695,21 +708,26 @@ class GroupingModule(BaseModule):
         fa = file_access.get_file_access()
         by_hash = store.by_hash
         missing_tag = cfg.missing_tag
-        # 1. 物理路径全量展开: 目录解析缓存(每 save_path 一次 syscall) + 物理键反向索引
-        dir_resolved: Dict[str, str] = {}  # 归一 save_path(组 key 首元) -> 别名解析结果
+        # 1. 物理路径全量展开: 目录解析缓存(每个不同物理目录一次 syscall) + 物理键反向索引
+        dir_resolved: Dict[str, str] = {}  # 物理目录(前两层解析结果) -> realpath 结果
         loc: Dict[str, list] = {}  # 物理路径键 -> [(组key, hash)]
         for key, members in store.groups.items():
-            save_path = key[0]
-            resolved = dir_resolved.get(save_path)
+            # 目录解析 = 物理位置解析(自有 job 作用域 / 目录级链接)之后再 realpath:
+            # 前者让「别名在场的两组」并成一个物理目录, 后者沿用原第三方链接检测。
+            # 成员判据随组传(这个组的全部成员 hash 与任一成员的文件表 —— 同组成员文件表
+            # 相同): 逐文件链接只重定向本 job 的成员与同文件表的种子, 同 save_path 的
+            # 别组数据仍在原根 —— 缓存因此按解析结果而不是按 save_path 记, 同根的
+            # 成员组与非成员组各归各(issue 26-12-05-0530)。
+            sizes = store.group_sizes.get(key, {})
+            physical = self._physical_dir(key[0], hashes=members, files=next(iter(sizes.values()), None))
+            resolved = dir_resolved.get(physical)
             if resolved is None:
                 try:
-                    # 目录解析 = 物理位置解析(自有 job 作用域 / 目录级链接)之后再 realpath:
-                    # 前者让「别名在场的两组」并成一个物理目录, 后者沿用原第三方链接检测
-                    resolved = fa.realpath_lexical(self._physical_dir(save_path))
+                    resolved = fa.realpath_lexical(physical)
                 except (OSError, ValueError):
                     # 畸形路径不打断主循环: 词法回退方向是「少检出」, 保守
-                    resolved = os.path.normcase(os.path.normpath(save_path))
-                dir_resolved[save_path] = resolved
+                    resolved = os.path.normcase(os.path.normpath(physical))
+                dir_resolved[physical] = resolved
             for h in members:
                 for rel in store.group_sizes.get(key, {}).get(h, {}):
                     loc.setdefault(_cross_physical_key(resolved, rel), []).append((key, h))

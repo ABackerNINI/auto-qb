@@ -1099,7 +1099,7 @@ def test_plan_hard_max_dir_kind_none_suffix():
 def test_within_empty_scope_never_matches():
     """scope 为空的 job 永不命中作用域/内容根(防御)"""
     job = ru.RelocateJob(job_id="j", hashes=("HA", ), mover="HA", src=S, dst=T, scope="")
-    assert job.scope_hit(S, os.path.join(S, "Show")) is False
+    assert job.scope_hit(S, os.path.join(S, "Show"), hashes=("HA", )) is False
     assert job.blocks_relocation(("HA", ), os.path.join(S, "Show")) is True  # hash 相交仍拦
 
 
@@ -1260,10 +1260,10 @@ def test_resolve_physical_layer1():
     """物理位置解析(第 1 层): 作用域命中 -> dst; 未命中原样; 终态不解析"""
     job = _job(phase=ru.PHASE_ARMED)
     root = os.path.join(S, "Show")
-    assert ru.resolve_physical(S, root, (job, )) == T  # 作用域命中 -> dst
-    assert ru.resolve_physical(S, os.path.join(S, "Other"), (job, )) == S  # 未命中 -> 原样
-    assert ru.resolve_physical(S, root, (_job(phase=ru.PHASE_DONE), )) == S  # 终态不解析
-    assert ru.resolve_physical(S, root, (_job(phase=ru.PHASE_REWRITTEN), )) == T  # 收尾窗两相位都解析
+    assert ru.resolve_physical(S, root, (job, ), hashes=("HA", )) == T  # 作用域命中 -> dst
+    assert ru.resolve_physical(S, os.path.join(S, "Other"), (job, ), hashes=("HA", )) == S  # 未命中 -> 原样
+    assert ru.resolve_physical(S, root, (_job(phase=ru.PHASE_DONE), ), hashes=("HA", )) == S  # 终态不解析
+    assert ru.resolve_physical(S, root, (_job(phase=ru.PHASE_REWRITTEN), ), hashes=("HA", )) == T  # 收尾窗两相位都解析
 
 
 def test_scope_hit_flat_does_not_cover_subdirs():
@@ -1274,15 +1274,15 @@ def test_scope_hit_flat_does_not_cover_subdirs():
     (真机实测: 组1 被当单成员直搬, 数据走了却不建链接)。
     """
     flat = _job(phase=ru.PHASE_MOVING, scope=S, plan={"form": ru.FORM_FILE_LINKS})
-    assert flat.scope_hit(S, S) is True  # 平铺组自己的成员(内容根 == save_path)
-    assert flat.scope_hit(S, os.path.join(S, "Show")) is False  # 同 save_path 子目录里的别组
+    assert flat.scope_hit(S, S, hashes=("HA", )) is True  # 平铺组自己的成员(内容根 == save_path)
+    assert flat.scope_hit(S, os.path.join(S, "Show"), hashes=("HA", )) is False  # 同 save_path 子目录里的别组
     assert flat.scope_covers_dir is False
     # 直搬: 无别名 => 作用域恒不命中(真机: 组2 直搬 scope=恶女目录, 曾把同目录组1 解析走)
     direct = _job(phase=ru.PHASE_MOVING, scope=os.path.join(S, "Show"), alias_kind="", plan={"form": ru.FORM_DIRECT})
-    assert direct.scope_hit(S, os.path.join(S, "Show")) is False
+    assert direct.scope_hit(S, os.path.join(S, "Show"), hashes=("HA", )) is False
     # 目录别名: 作用域覆盖整目录(含子目录), 与旧行为一致
     dir_job = _job(phase=ru.PHASE_ARMED, plan={"form": ru.FORM_DIR_ALIAS})
-    assert dir_job.scope_hit(S, os.path.join(S, "Show")) is True
+    assert dir_job.scope_hit(S, os.path.join(S, "Show"), hashes=("HA", )) is True
     assert dir_job.scope_covers_dir is True
 
 
@@ -1327,7 +1327,7 @@ def test_norm_backslash_bridge_and_within_guard():
     assert ru._norm("R:\\Download\\Testing") == ru._norm("R:/Download/Testing")
     dir_job = _job(alias_kind="dir", plan={"form": ru.FORM_DIR_ALIAS})
     # 目录别名作用域含子路径: 归一桥断链(反斜杠形态漏折回)会让 _within 前缀比较恒 miss
-    assert dir_job.scope_hit(S, os.path.join(S, "Show", "sub", "deep")) is True
+    assert dir_job.scope_hit(S, os.path.join(S, "Show", "sub", "deep"), hashes=()) is True
     assert ru._within("", "R:/anywhere") is False
 
 
@@ -1486,12 +1486,12 @@ def test_job_dict_full_roundtrip_values():
 def test_scope_hit_src_guard_and_resolve_order():
     """src 不匹配恒不命中(嵌套 src 别组不得被误纳); 解析按登记序跳过终态不中断; 收尾去重; 历史账兜底链"""
     job = _job(plan={"form": ru.FORM_DIR_ALIAS})
-    assert job.scope_hit("R:/elsewhere", "R:/elsewhere/Show") is False
+    assert job.scope_hit("R:/elsewhere", "R:/elsewhere/Show", hashes=("HA", )) is False
     # 解析序: 终态 job 在前只跳过不中断, 后面的活动 job 仍要查到
     done = _job(job_id="d", phase=ru.PHASE_DONE, dst="T:/one")
     active = _job(job_id="a", phase=ru.PHASE_ARMED, dst="T:/two")
     root = os.path.join(S, "Show")
-    assert ru.resolve_physical(S, root, (done, active)) == "T:/two"
+    assert ru.resolve_physical(S, root, (done, active), hashes=("HA", )) == "T:/two"
     # 历史账(无 alias_kind)靠 plan.form 兜底链解析形态
     legacy_dir = ru.RelocateJob(
         job_id="lg",
@@ -1503,7 +1503,7 @@ def test_scope_hit_src_guard_and_resolve_order():
         alias_kind="",
         plan={"form": ru.FORM_DIR_ALIAS}
     )
-    assert legacy_dir.scope_hit(S, root) is True
+    assert legacy_dir.scope_hit(S, root, hashes=()) is True
     legacy_file = ru.RelocateJob(
         job_id="lf",
         hashes=("HA", ),
@@ -1514,7 +1514,7 @@ def test_scope_hit_src_guard_and_resolve_order():
         alias_kind="",
         plan={"form": ru.FORM_FILE_LINKS}
     )
-    assert legacy_file.scope_hit(S, root) is True  # 逐文件: landing 恰等于 scope
+    assert legacy_file.scope_hit(S, root, hashes=("HA", )) is True  # 逐文件: landing 恰等于 scope
 
 
 def test_stall_verdict_grow_and_late_warn_branches():
@@ -2019,14 +2019,14 @@ def test_scope_hit_inherited_entries_faces():
             }]},
         )
 
-    # 目录条目: save_path 等条目 src + landing 在条目 scope 内 -> 命中
-    assert _job_of("dir").scope_hit(ESP, os.path.join(ESP, "Show", "sub"))
+    # 目录条目: save_path 等条目 src + landing 在条目 scope 内 -> 命中(不要求成员)
+    assert _job_of("dir").scope_hit(ESP, os.path.join(ESP, "Show", "sub"), hashes=())
     # 文件条目: landing 在 scope 下但非恰等 -> 不命中(逐文件只认恰等)
-    assert not _job_of("file").scope_hit(ESP, os.path.join(ESP, "Show", "sub"))
+    assert not _job_of("file").scope_hit(ESP, os.path.join(ESP, "Show", "sub"), hashes=("HA", ))
     # 文件条目恰等 scope -> 命中
-    assert _job_of("file").scope_hit(ESP, ESP + "/Show")
+    assert _job_of("file").scope_hit(ESP, ESP + "/Show", hashes=("HA", ))
     # 未知形态条目: 不命中(遍历完回 False)
-    assert not _job_of("junction").scope_hit(ESP, ESP + "/Show")
+    assert not _job_of("junction").scope_hit(ESP, ESP + "/Show", hashes=("HA", ))
 
 
 def test_nested_target_r5_note_file_links():

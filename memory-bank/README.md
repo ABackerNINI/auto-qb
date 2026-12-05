@@ -5,7 +5,7 @@
 
 | 我要做的事 | 去哪 |
 |---|---|
-| **改代码前扫陷阱 / 跑 git 前** | `commands run kb.find <类> "<现象句>"` 单跳检索 846 条坑档 yaml(命中一条返回全文); `kb.find --classes` 看七类范围; `kb.pit show <id>` 打印单条全文。数据源 `pitfalls/_data/<7类>/<id>.yaml`, 字段/词表见 [pitfall-store.md](../.agents/skills/memory-bank/references/pitfall-store.md), 生命周期与命令面见 [pitfall-lifecycle.md](../.agents/skills/memory-bank/references/pitfall-lifecycle.md) |
+| **改代码前扫陷阱 / 跑 git 前** | `commands run kb.find <类> "<现象句>"` 单跳检索 847 条坑档 yaml(命中一条返回全文); `kb.find --classes` 看七类范围; `kb.pit show <id>` 打印单条全文。数据源 `pitfalls/_data/<7类>/<id>.yaml`, 字段/词表见 [pitfall-store.md](../.agents/skills/memory-bank/references/pitfall-store.md), 生命周期与命令面见 [pitfall-lifecycle.md](../.agents/skills/memory-bank/references/pitfall-lifecycle.md) |
 | **架构设计**(主循环/队列 · 数据与状态 · 规则引擎 · HR 分组 · WEBUI) | [architecture/](architecture/overview.md) 六包, 入口 overview |
 | 项目定位 / 范围 / 领域 | [projectbrief.md](projectbrief.md) |
 | 配置键权威 | 代码单点: `src/auto_qb/config/schema/` + `validate_config`(配置键不再写参考文档, 免漂移) |

@@ -589,7 +589,10 @@ def test_guard_save_path_alias_no_churn(monkeypatch):
         _seed_group(mgr.store, key, ["H1"], file_map={"sub/movie.mkv": 100})
         mgr.store.by_hash["H1"].save_path = sp
 
-        def resolve_physical(p, root):
+        seen = {}
+
+        def resolve_physical(p, root, hashes, files=None):
+            seen["args"] = (p, root, tuple(hashes), dict(files or {}))
             # 只有 (save_path, 内容根) 对才是本 job 的作用域登记; 其余原样返回(无覆盖)
             if p == sp and utils.path_normalize(root) == "R:/D/alias/sub":
                 return "T:/phys"
@@ -600,6 +603,8 @@ def test_guard_save_path_alias_no_churn(monkeypatch):
         mgr.store.delta_fields = {"H1": {"save_path"}}
         grp._handle_save_path_changes(False)
         assert mgr.store.member_to_key["H1"] == key, "别名在场的成员不得被判「路径又变了」"
+        assert seen["args"] == (sp, "R:/D/alias/sub", ("H1", ), {"sub/movie.mkv": 100}), \
+            f"内容根、成员 hash 与文件表都要透传(成员判据靠它们): {seen.get('args')}"
         assert mgr.store.group_key_migrations == set(), f"不得 churn(leave+rejoin 同键): {mgr.store.group_key_migrations}"
         assert mgr.store.dirty_groups == set(), f"churn 会误置脏同键: {mgr.store.dirty_groups}"
 

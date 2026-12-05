@@ -33,7 +33,7 @@ markdown 主档、附件、`_index.md`、`_about.md` 已随 26-12-04 migrate 全
 | 命令 | 用途 | 关键行为 |
 |---|---|---|
 | `kb.find <类> "<现象句>"` | 单跳检索 | 类必选；类内 0 命中自动回退全库并提示；单命中返回全文，多命中只给列表；查空追加 `_data/_misses.jsonl` |
-| `kb.find --classes` | 看类目 | 打印 7 类 + 条目数 + 一句话范围，替代读 `_about.md` 那一跳（现 846 条） |
+| `kb.find --classes` | 看类目 | 打印 7 类 + 条目数 + 一句话范围，替代读 `_about.md` 那一跳（现 847 条） |
 | `kb.find --tag <t>` / `--guard none` / `--recur-min 1` | 切片过滤 | `--recur-min 1` 的 0 条不进、1 条进 |
 | `kb.pit show <id>` | 打印单条全文 | 引用一律写命令语义，不写文件路径 |
 | `kb.pit recur <id> --why "..."` | 记复发 | 追加带日期与「为什么没命中」的 `recurrence_log` 元素 |

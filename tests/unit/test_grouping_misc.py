@@ -557,7 +557,7 @@ def test_guard_syscall_path_mapping(monkeypatch):
             lambda p: grouping_mod.alias_fs.KIND_JUNCTION if p == "C:/mapped" else None,
         )
         assert grp._syscall_path(sp) == "C:/mapped", "映射命中必须返回映射路径"
-        assert grp._physical_dir(sp, sp) == "T:/lib/movie", "映射后的路径必须参与别名判定"
+        assert grp._physical_dir(sp, sp, hashes=()) == "T:/lib/movie", "映射后的路径必须参与别名判定"
 
 
 def test_guard_third_party_link_probe_and_discard(monkeypatch):

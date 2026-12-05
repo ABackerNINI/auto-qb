@@ -3,7 +3,7 @@
 拆分(R5)只搬位置: 方法体与 relocate_mod.py 原文件逐字一致。
 """
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Optional, Sequence, Tuple
 
 from ...infra import alias_fs
 from ..module import AppContext, ApplyResult
@@ -197,12 +197,21 @@ class LifecycleMixin:
 
     # ---------- 物理位置解析(§3.4 第 1 层; P4 组判定消费) ----------
 
-    def resolve_physical(self, save_path: str, content_root: str = "") -> str:
-        """组判定用的物理目录解析: 命中活跃 job 作用域 ⇒ dst, 否则原样(开关关 = 逐字节现状)"""
+    def resolve_physical(
+        self, save_path: str, content_root: str = "", *, hashes: Sequence[str], files: Optional[Any] = None
+    ) -> str:
+        """组判定用的物理目录解析: 命中活跃 job 作用域 ⇒ dst, 否则原样(开关关 = 逐字节现状)
+
+        hashes = 被解析种子的成员 hash(必填, 调用方显式表态); files = 它的声明文件表
+        (可选, None = 未知)。逐文件链接形态只解析本 job 的 hash 成员或声明文件恰是
+        plan 文件的种子, 目录别名形态不要求成员; 空元组 = 已知它不是任何 job 的 hash 成员。
+        """
         if not save_path:
             return save_path
         try:
-            return ru.resolve_physical(save_path, content_root or save_path, self.active_jobs())
+            return ru.resolve_physical(
+                save_path, content_root or save_path, self.active_jobs(), hashes=hashes, files=files
+            )
         except Exception:  # noqa: BLE001 - 解析失败退回原路径: 组判定绝不因迁移功能而崩
             return save_path
 

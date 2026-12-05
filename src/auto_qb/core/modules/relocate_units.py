@@ -70,6 +70,7 @@ __all__ = [
     "GATE_NESTED",
     "GATE_SOURCE_MISSING",
     "GATE_SOURCE_UNKNOWN",
+    "GATE_ANCHOR_COLLISION",
     # 相位机与账面版本/保留策略
     "PHASE_MOVING",
     "PHASE_WATCHING",
@@ -163,6 +164,7 @@ __all__ = [
     "DAEMON_HEARTBEAT_MAX_AGE",
     "ensure_daemon_action",
     "reconcile",
+    "rebuild_exhausted_hint",  # rebuild_exhausted 人读提示分流(issue 26-12-05-0530)
     # 核验与删链门(S4 后半)
     "REASON_VERIFY_FAILED",
     "REASON_CHAIN_DEPS",
@@ -224,6 +226,7 @@ GATE_BT_BACKUP = "bt_backup"  # BT_backup 路径未配置/不可达不可写(部
 GATE_NESTED = "nested"  # 嵌套目标: 形态分治 R1-R5(计划 26-11-07-1300)—— DIR_ALIAS 内容根互嵌硬拦 / 在途 job 作用域与目标拦 / 嵌旧声明源 confirm / FILE_LINKS 深嵌 note
 GATE_SOURCE_MISSING = "source_missing"  # 源侧三态之缺失: 声明文件原名与 .!qB 孪生都不在(0546 机制1/E2.2 零搬移假成功)
 GATE_SOURCE_UNKNOWN = "source_unknown"  # 源侧三态之不可判定: exists 探测判不了(容器映射 miss, 保守拒同 target_unknown 口径)
+GATE_ANCHOR_COLLISION = "anchor_collision"  # 搬迁锚点与目标位置同路径(执行侧一次性回执): 按它建账会让别名链接到它自己(issue 26-12-05-0530)
 
 # job 相位机(计划 26-11-05-0808 S4 相位模型重定义; 主干单向推进, 旁支 terminal):
 # 前段(搬迁+建链)三相位保留 —— 新链流程结构不变(setLocation 搬迁 -> 目标校验 -> 建别名
@@ -712,6 +715,31 @@ def inherited_entries_of(plan: Optional[dict]) -> tuple:
     return tuple(out)
 
 
+def _file_set_of(files: Any) -> Optional[frozenset]:
+    """文件表 -> {(归一名, 大小)} 集合; 不可比返回 None
+
+    接受 Mapping[str, int] 或 (名, 大小) 可迭代(分组侧的 file_map 与预检侧的 facts.files
+    两种形态同认)。名一律过 _norm 的平台折叠口径再比: 两侧词法归一本就是同一份实现
+    (utils.path_normalize), 折叠只追加大小写不敏感(Windows)与 . / .. 段消解。
+    空表、非文件表形态(字符串 / 不可迭代)或任一条目坏形(空名 / 大小不是整数)一律
+    None —— 不拿残缺的集合去判恰等(残缺子集恰等会把多声明了文件的账误判成相等)。
+    """
+    if not files or isinstance(files, (str, bytes)):
+        return None
+    out = set()
+    try:
+        for name, size in (files.items() if isinstance(files, Mapping) else files):
+            if not isinstance(name, str) or not name.strip():
+                return None
+            n_size = int(size)
+            if n_size != size:
+                return None
+            out.add((_norm(name), n_size))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return frozenset(out) or None
+
+
 @dataclass(frozen=True)
 class RelocateJob:
     """一个在途迁移的登记值对象(state.json relocate.jobs.<job_id> 的镜像; P3 落账)
@@ -801,12 +829,55 @@ class RelocateJob:
         """本组(这些 hash)是否被该 job 碰过(成员交集)"""
         return bool(set(self.hashes) & set(hashes))
 
-    def scope_hit(self, save_path: str, landing: str) -> bool:
+    def covers_members(self, hashes: Iterable[str]) -> bool:
+        """这些 hash 里是否有本 job 的成员(成员集单点: hashes ∪ plan.extra_members)
+
+        extra_members 是收官时并入的前任成员(hash 串表, 脏条目跳过): 其账面仍在旧根,
+        要靠本 job 的继承条目解析, 判成员时同样要认。hash 账不含 resume_hashes 与
+        plan.deferred(它们不在 hash 账上); 延后成员若声明文件恰是本 job 的 plan 文件,
+        由 covers_files 按文件表认领。
+        """
+        members = set(self.hashes)
+        extras = (self.plan or {}).get("extra_members") or ()
+        if isinstance(extras, (list, tuple, set, frozenset)):
+            for h in extras:
+                hv = h.get("hash") if isinstance(h, Mapping) else h
+                if str(hv or ""):
+                    members.add(str(hv))
+        return bool(members & set(hashes))
+
+    def covers_files(self, files: Any) -> bool:
+        """这份文件表是否恰是本 job 的 plan 文件(集合恰等才 True)
+
+        作用域登记表表达的是物理位置: 文件级链接只挂在 plan 文件上, 一颗种子的声明文件
+        恰是这组文件, 它的数据就物理在 dst, 与它何时加入、是否在 hash 账上无关(别名窗内
+        新增的同内容辅种因此照旧并组); 同 save_path、同内容根但文件不同的别组不属于本 job。
+        plan.files 为空或坏形 -> False(无从按文件表判, 只剩 hash 账)。
+        """
+        own = _file_set_of((self.plan or {}).get("files"))
+        return own is not None and _file_set_of(files) == own
+
+    def covers(self, hashes: Sequence[str], files: Optional[Any] = None) -> bool:
+        """这些 hash 或这份文件表是否属于本 job(作用域成员判据单点)
+
+        files=None 表示调用方不知道文件表(如添加预检), 此时只看 hash。
+        """
+        return self.covers_members(hashes) or (files is not None and self.covers_files(files))
+
+    def scope_hit(self, save_path: str, landing: str, *, hashes: Sequence[str], files: Optional[Any] = None) -> bool:
         """落点是否命中该 job 的作用域(src 匹配且 landing 落在 scope 内)
 
-        目录别名: 落在 scope 目录内(含等于)即命中 —— 整条链接重定向整目录。
+        hashes = 被解析种子的成员 hash(必填, 调用方显式表态; 空元组 = 已知不是任何 job
+        的 hash 成员)。files = 它的声明文件表(可选; None = 未知, 只看 hash)。
+
+        目录别名: 落在 scope 目录内(含等于)即命中 —— 整条链接重定向整目录, 谁落进去都
+        被重定向, **不要求成员**。
         逐文件链接: 只认 landing **恰等于** scope(平铺组的内容根就是 save_path,
-        它自己的成员才该并组), 子目录里的别组不命中。
+        它自己的成员才该并组), 子目录里的别组不命中; 且**必须属于本 job** —— hash 成员
+        或 声明文件恰是本 job 的 plan 文件(covers; 作用域登记表表达的是物理位置, 见
+        covers_files)。同 save_path、同内容根不等于本组成员: 同子文件夹里文件不同的
+        别的辅种组不会被重定向。生产实测(issue 26-12-05-0530): 同文件夹多个辅种组
+        批量迁移, 后发组的源位置被先发 job 的作用域解析成它的 dst。
         直搬(direct): **恒不命中** —— 没有建任何别名, 作用域不覆盖任何落点(P7 真机:
         组2 的直搬 job scope = 恶女目录, 旧逻辑把同目录的组1 也解析到 T, 组键漂移后
         _buckets 查不到组, 误判单成员直搬)。
@@ -815,20 +886,23 @@ class RelocateJob:
         单活任务模型(D4)追加**继承面**: 本 job 接管的前任作用域(移交条目)同样命中 ——
         前任收官为只读历史后不再入活集, 其旧根上的成员账面(save_path 仍记在旧根)必须
         经活任务的继承条目解析到本 job 的终位置, 组键才不裂(等价于旧模型里前任活着时
-        的 scope_hit, 消费方 resolve_physical 无感)。
+        的 scope_hit, 消费方 resolve_physical 无感)。继承条目按形态同款判: 目录条目不
+        要求成员, 文件条目按 covers —— 文件表取**本 job** 的 plan.files(前任与本 job
+        是同一组, 文件表相同; 不给继承条目加字段)。
         """
         if _norm(save_path) == _norm(self.src):
             kind = self.alias_kind or {"dir_alias": "dir", "file_links": "file"}.get((self.plan or {}).get("form"), "")
             if kind == "dir" and _within(self.scope, landing):
                 return True
-            if kind == "file" and _norm(landing) == _norm(self.scope):
+            if kind == "file" and _norm(landing) == _norm(self.scope) and self.covers(hashes, files):
                 return True
         for entry in self.inherited:
             if _norm(save_path) != _norm(entry.src):
                 continue
             if entry.alias_kind == "dir" and _within(entry.scope or entry.src, landing):
                 return True
-            if entry.alias_kind == "file" and _norm(landing) == _norm(entry.scope or entry.src):
+            if entry.alias_kind == "file" and _norm(landing) == _norm(entry.scope or entry.src) \
+                    and self.covers(hashes, files):
                 return True
         return False
 
@@ -1920,17 +1994,28 @@ def foreign_gate_passes(save_path: str, files: Sequence[str], scope: str) -> boo
     return _norm(content_root_of(save_path, files)) == _norm(scope)
 
 
-def resolve_physical(save_path: str, content_root: str, jobs: Sequence[RelocateJob]) -> str:
+def resolve_physical(
+    save_path: str,
+    content_root: str,
+    jobs: Sequence[RelocateJob],
+    *,
+    hashes: Sequence[str],
+    files: Optional[Any] = None
+) -> str:
     """三层物理位置解析之**第 1 层**: 自有 job 作用域登记表(零 syscall, §3.4)
 
     逐文件链接不改变目录 realpath, 故组键必须靠登记表才能把「还指着 S 的成员」与
     「已被 qB 搬到 T 的 mover」并成同一组 —— 解析命中返回 dst, 未命中原样返回
     (与今天逐字节一致, 开关关/无 job 时零行为差)。
+
+    hashes / files = 被解析种子的成员 hash(必填)与声明文件表(可选, 透传 scope_hit):
+    逐文件链接形态只解析本 job 的成员或声明文件恰是 plan 文件的种子, 同文件夹的
+    别组原样返回; 目录别名形态不要求成员。
     """
     for job in jobs:
         if job.is_terminal:
             continue
-        if job.scope_hit(save_path, content_root):
+        if job.scope_hit(save_path, content_root, hashes=hashes, files=files):
             return job.dst
     return save_path
 
@@ -2023,6 +2108,31 @@ DAEMON_RESPAWN_BACKOFF = 60.0  # 秒; 回收 daemon 两次重拉之间的最小�
 #: 回收 daemon 心跳过期线(daemon 侧节拍常量在 tools/recycle_daemon.py HEARTBEAT_MAX_AGE,
 #: 两处同值是「daemon 写侧节拍 / 对账读侧判线」的配对 —— 不互相 import, 避免 core→tools 依赖)。
 DAEMON_HEARTBEAT_MAX_AGE = 60.0
+
+# rebuild_exhausted 人读文案的 last_error 判别标记(issue 26-12-05-0530): 生产实测建链撞
+# WinError 183(自链接)也被旧文案说成「通常是权限不足」, 把人引去查权限。错误码带右中括号
+# 精确匹配, 免得 WinError 5 吞掉 WinError 50/53 这类同前缀的别的码。
+_SELF_LINK_MARK = "拒绝自链接"  # 执行侧 _build_links 的自链接拒绝文案
+_EXISTS_MARKS = ("[WinError 183]", "File exists", "已存在")
+_DENIED_MARKS = ("[WinError 5]", "Permission denied", "拒绝访问")
+
+
+def rebuild_exhausted_hint(last_error: str) -> str:
+    """rebuild_exhausted 的人读提示: 按最后一次建链错误(last_error)分流(纯函数)
+
+    - 自链接拒绝: 链接位与目标是同一路径 —— 不是权限问题;
+    - 已存在类(WinError 183 / File exists): 链接位上已有同名内容 —— 不是权限问题;
+    - 拒绝访问类(WinError 5 / Permission denied): 权限不足;
+    - 其余: 通用说法(未开开发者模式且 allow_uac 关等建链必失败环境, 文案不猜具体原因)。
+    """
+    text = str(last_error or "")
+    if _SELF_LINK_MARK in text:
+        return "链接位与目标是同一路径(源位置被解析成了目标位置, 多为作用域登记异常), 不是权限问题"
+    if any(mark in text for mark in _EXISTS_MARKS):
+        return "链接位上已有同名内容(多为源/目标位置解析异常或目标残留), 不是权限问题"
+    if any(mark in text for mark in _DENIED_MARKS):
+        return "通常是权限不足(建链被系统拒绝访问), 修好后重新发起即可"
+    return "通常是权限不足, 修好后重新发起即可"
 
 
 def ensure_daemon_action(*, pending: int, daemon_stale: bool) -> str:

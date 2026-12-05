@@ -267,6 +267,9 @@ class PlanMixin:
 
         组 key 经**物理位置解析**(§3.4): 已被 qB 搬到 T 的 mover 与仍指向 S 的其余成员
         在有活跃 job 时并成同一组 —— 否则「qB 搬第一个」之后组就地裂开(§2.2)。
+        解析带本种子的 hash 与文件表(成员判据): 逐文件链接形态只解析本 job 的 hash 成员
+        或声明文件恰是 plan 文件的种子, 同文件夹文件不同的别组组键不得被带偏 —— 漂移后
+        store.groups 查不到组, 多成员组会被当成单成员直搬。
         """
         ctx = self._ctx
         store = ctx.store
@@ -292,7 +295,7 @@ class PlanMixin:
         for h, rec in present.items():
             fmap = self._file_map(rec, client)
             root = ru.content_root_of(rec.save_path, list(fmap.keys()))
-            key = group_key_of(self.resolve_physical(rec.save_path, root), fmap)
+            key = group_key_of(self.resolve_physical(rec.save_path, root, hashes=(rec.hash, ), files=fmap), fmap)
             buckets.setdefault(key, []).append(h)
         groups = []
         for key, selected in buckets.items():
@@ -800,8 +803,10 @@ class PlanMixin:
             }
         landing = _native(save_path, name)
         jobs = self.active_jobs()
-        # 命中作用域时才需要目标卷剩余(确认框展示「实际落点所在卷还有多少空间」)
-        scope_job = next((j for j in jobs if j.scope_hit(save_path, landing)), None)
+        # 命中作用域时才需要目标卷剩余(确认框展示「实际落点所在卷还有多少空间」)。
+        # 待添加的新种子不可能是任何 job 的成员, 成员判据传空: 逐文件链接形态不命中
+        # (文件级链接不重定向目录, 见 scope_covers_dir), 目录别名形态照旧命中。
+        scope_job = next((j for j in jobs if j.scope_hit(save_path, landing, hashes=())), None)
         target_free = None
         if scope_job is not None:
             try:

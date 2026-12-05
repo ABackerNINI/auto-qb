@@ -755,22 +755,27 @@ def test_grouping_physical_dir_three_layers(monkeypatch):
         sp = r"R:/D/movie"
 
         class _BoomRelocate:
-            def resolve_physical(self, *a):
+            def resolve_physical(self, *a, **k):
                 raise RuntimeError("迁移模块炸了")
 
-        class _Moved:
-            def resolve_physical(self, p, root):
-                return r"T:/lib/movie"
+        seen = {}
+
+        def _moved(p, root, hashes, files=None):
+            seen["args"] = (p, root, tuple(hashes), dict(files or {}))
+            return r"T:/lib/movie"
 
         # 1. relocate 缺席
         monkeypatch.setattr(grp._ctx, "relocate", None)
-        assert grp._physical_dir(sp, sp) == sp
+        assert grp._physical_dir(sp, sp, hashes=()) == sp
         # 2. relocate 抛错 -> 词法路径
         monkeypatch.setattr(grp._ctx, "relocate", _BoomRelocate())
-        assert grp._physical_dir(sp, sp) == sp
+        assert grp._physical_dir(sp, sp, hashes=()) == sp
         # 迁移模块解析出不同物理路径 -> 直接采用(别名在场时组键首元应是 T)
-        monkeypatch.setattr(grp._ctx, "relocate", _Moved())
-        assert grp._physical_dir(sp, sp) == r"T:/lib/movie"
+        monkeypatch.setattr(grp._ctx, "relocate", SimpleNamespace(resolve_physical=_moved))
+        assert grp._physical_dir(sp, sp, hashes=("H1", )) == r"T:/lib/movie"
+        assert seen["args"] == (sp, sp, ("H1", ), {}), "成员 hash 必须透传给迁移模块的物理解析(成员判据)"
+        assert grp._physical_dir(sp, sp, hashes=("H1", ), files={"a.mkv": 1}) == r"T:/lib/movie"
+        assert seen["args"] == (sp, sp, ("H1", ), {"a.mkv": 1}), "声明文件表同样必须透传(成员判据)"
 
         # 3. 别名层判为 junction 但 realpath 与词法路径一致 -> 返回原路径
         monkeypatch.setattr(grp._ctx, "relocate", None)
@@ -778,14 +783,14 @@ def test_grouping_physical_dir_three_layers(monkeypatch):
         monkeypatch.setattr(
             grouping_mod.file_access, "get_file_access", lambda: SimpleNamespace(realpath_lexical=lambda p: p)
         )
-        assert grp._physical_dir(sp, sp) == sp
+        assert grp._physical_dir(sp, sp, hashes=()) == sp
 
         # 4. 别名层抛错 -> 词法路径
         def _alias_boom(p):
             raise OSError("stat 失败")
 
         monkeypatch.setattr(grouping_mod.alias_fs, "alias_kind_of", _alias_boom)
-        assert grp._physical_dir(sp, sp) == sp
+        assert grp._physical_dir(sp, sp, hashes=()) == sp
 
 
 def test_grouping_third_party_link_alias_error_keeps_mark(monkeypatch):
@@ -857,7 +862,9 @@ def test_guard_physical_dir_layer2_alias_resolved(monkeypatch):
         mgr, grp, client = _grp_env(os.path.join(td, "state.json"))
         sp = "R:/D/movie"
         # 第 1 层: 迁移模块在场但无 job 覆盖(原样返回) —— 不得提前 return 短路第 2 层(pd23)
-        monkeypatch.setattr(grp._ctx, "relocate", SimpleNamespace(resolve_physical=lambda p, root: p))
+        monkeypatch.setattr(
+            grp._ctx, "relocate", SimpleNamespace(resolve_physical=lambda p, root, hashes, files=None: p)
+        )
         monkeypatch.setattr(
             grouping_mod.alias_fs,
             "alias_kind_of",
@@ -874,7 +881,7 @@ def test_guard_physical_dir_layer2_alias_resolved(monkeypatch):
             "get_file_access",
             lambda: SimpleNamespace(realpath_lexical=fake_realpath),
         )
-        assert grp._physical_dir(sp, sp) == "T:/lib/movie", "junction 别名必须解析出物理目录"
+        assert grp._physical_dir(sp, sp, hashes=()) == "T:/lib/movie", "junction 别名必须解析出物理目录"
 
 
 def test_guard_assign_move_cleans_old_and_dirty():

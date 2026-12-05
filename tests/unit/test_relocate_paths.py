@@ -504,7 +504,7 @@ def test_module_guard_branches(tmp_path, monkeypatch):
     assert bare.relocating_hashes() == frozenset() and bare.resuming_hashes() == frozenset()
     assert bare.alias_roots() == ()
     bare.on_task_line()
-    assert bare.resolve_physical("") == ""
+    assert bare.resolve_physical("", hashes=()) == ""
 
     # 坏账条目(形状不符)跳过, 好条目照常恢复
     mgr.state["relocate"] = {"jobs": {"bad": {"hashes": []}}}

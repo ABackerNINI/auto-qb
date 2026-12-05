@@ -719,6 +719,9 @@ class ExecMixin:
 
         返回 True = 本形态链接已建完。失败时不做任何数据搬迁(§3.5.1: 链接失败通常是权限
         问题, 修好重试是零数据移动的; 搬回则要再复制一遍全部数据)。
+
+        链接位与目标是同一路径的条目不发起 create(_guard_self_link): 源位置被解析成目标
+        位置的 job 走到这里, create 必撞 WinError 183 且别名永远建不成(issue 26-12-05-0530)。
         """
         plan = job.plan or {}
         form = plan.get("form")
@@ -743,6 +746,9 @@ class ExecMixin:
                     if link not in links:
                         links.append(link)
                 else:
+                    # 自链接拒绝必须先于「真目录占位」支: 链接位 == 目标时下面的 rmdir 删掉的
+                    # 就是目标侧的内容根目录
+                    self._guard_self_link(link, target)
                     if os.path.isdir(link) and not os.path.islink(link):
                         if os.listdir(link):
                             raise RuntimeError(f"内容根目录非空({link}), 目录别名建不出来")
@@ -763,6 +769,7 @@ class ExecMixin:
                     if alias_fs.alias_kind_of(link) is not None and alias_fs.alias_points_to(link, target):
                         links.append(link)
                         continue
+                    self._guard_self_link(link, target)
                     os.makedirs(os.path.dirname(link), exist_ok=True)
                     alias_fs.create_file_alias(link, target, kind)
                     links.append(link)
@@ -790,6 +797,18 @@ class ExecMixin:
             return False
         self._set_job(replace(job, alias_paths=tuple(links)))
         return True
+
+    def _guard_self_link(self, link: str, target: str) -> None:
+        """建链位与目标是同一路径时拒绝发起(兜底第二层, issue 26-12-05-0530)
+
+        第一层是 _start_job 的锚点 == 目标拒绝; 这里兜的是绕过它的账(重启恢复的在途
+        job / 旧版本建的 src == dst 账)。抛错走既有失败路径(回滚 -> armed + alias_partial),
+        last_error 带「拒绝自链接」字样, rebuild_exhausted 文案据此给出对的提示。
+        比较用平台折叠口径(ru._norm 默认), 与第一层一致: Windows 上仅大小写不同的
+        同一路径也是自链接。
+        """
+        if ru._norm(link) == ru._norm(target):
+            raise RuntimeError(f"链接位与目标同路径, 拒绝自链接: {link} -> {target}")
 
     def _rollback_links(self, job: RelocateJob, built: Iterable[str]) -> int:
         """建链失败回滚: 按 plan 全量链接清单清理(含崩溃窗口孤儿), 不止已落账条目
@@ -1181,7 +1200,7 @@ class ExecMixin:
                 out.append(p)
         return out
 
-    def _physical_anchor(self, mover_save_path: str, files: Sequence[Tuple[str, int]]) -> str:
+    def _physical_anchor(self, mover_save_path: str, files: Sequence[Tuple[str, int]], hashes: Iterable[str]) -> str:
         """链式再迁移的搬迁锚点根: mover 声明根经活跃 job 作用域解析到**物理根**
 
         收尾窗再迁移的 mover 账面可能还在旧根(经前任别名做种, N10 实测 setLocation 经
@@ -1189,13 +1208,21 @@ class ExecMixin:
         的别名根上(建链相撞、删链门失锚)。作用域命中 ⇒ 物理保存根 = 前任 dst(setLocation
         落位根, 文件在其 <内容根相对段> 下 —— 内容根段由 _build_links/spec 的 rel 换算
         承担, 不在这里拼)。无命中(常规首迁/账面已在物理根)= 原样返回, 零行为差。
+
+        成员判据单点在 scope_hit(本组成员 hash + 声明文件表一并透传), 这里不另判:
+        逐文件链接只挂在 job 的 plan 文件上, 同 save_path、同内容根但文件不同的别组
+        (同子文件夹里的别的辅种组)不属于本 job —— 生产实测(issue 26-12-05-0530):
+        同文件夹多个辅种组批量迁移, 后发组的 src 被先发 job 解析成它的 dst(= 本次目标),
+        建链自链接撞 WinError 183 直至 rebuild_exhausted, 其余成员原路径别名没建成而悬空。
+        链式再迁移(同组、前任在收尾窗、账面还在旧根)不受影响。
         """
         names = [n for n, _s in files]
         content_root = ru.content_root_of(mover_save_path, names)
+        hs = set(hashes or ())
         for p in self.active_jobs():
             if p.is_terminal:
                 continue
-            if p.scope_hit(mover_save_path, content_root):
+            if p.scope_hit(mover_save_path, content_root, hashes=hs, files=files):
                 return p.dst
         return mover_save_path
 
@@ -1611,11 +1638,13 @@ class ExecMixin:
             return
         if action == ru.ACT_REBUILD:
             if int(job.attempts or 0) >= ru.REBUILD_MAX_ATTEMPTS:
+                # 人读提示按最后一次建链错误分流(ru.rebuild_exhausted_hint): 生产实测自链接
+                # 撞 WinError 183 也被旧文案说成「通常是权限不足」, 把人引去查权限
                 self._fail(
                     job,
                     "rebuild_exhausted",
                     f"重建别名已失败 {int(job.attempts or 0)} 次(上限 {ru.REBUILD_MAX_ATTEMPTS}) —— "
-                    f"保留现场交人处理: 通常是权限不足, 修好后重新发起即可",
+                    f"保留现场交人处理: {ru.rebuild_exhausted_hint(job.last_error)}",
                 )
                 return
             # None = 从未重建过, 不吃退避; 旧写法 or 0.0 会把开机后前 REBUILD_BACKOFF 秒全算成退避窗口
@@ -2748,7 +2777,27 @@ class ExecMixin:
         —— direct 幂等路径不回退。
         """
         mover = records[0]
-        src = self._physical_anchor(mover.save_path, facts.files)
+        src = self._physical_anchor(mover.save_path, facts.files, [r.hash for r in records])
+        # 锚点 == 目标(兜底, issue 26-12-05-0530): 按这个源位置建账, 建链时链接位与目标是
+        # 同一路径, create 必撞 WinError 183 且别名永远建不成, 成员原路径悬空。此处零副作用
+        # (尚未暂停成员、未写任何 qB), 直接拒绝不建账; 不按「已在目标」静默跳过 —— 那会让
+        # 用户请求的迁移悄悄不发生。
+        # 比较用平台折叠口径(ru._norm 默认): Windows 上仅大小写不同的也是同一路径, 不折叠
+        # 会放它带着成员走到建链才失败 —— 那时 qB 已把 mover 的数据搬走。
+        if ru._norm(src) == ru._norm(target):
+            return {
+                **verdict,
+                "cls":
+                    "blocked",
+                "reasons":
+                    [
+                        {
+                            "gate": ru.GATE_ANCHOR_COLLISION,
+                            "text": f"源位置解析结果与目标位置相同({target}), 拒绝发起: 多为作用域登记异常或"
+                                    "成员账面与物理位置不一致, 请核对成员保存路径后再试",
+                        }
+                    ],
+            }
         mover = next((r for r in records if self._norm(r.save_path) == self._norm(src)), mover)
         job_id = ru.job_id_for(mover.hash, target, src)
         existing = self._jobs.get(job_id)

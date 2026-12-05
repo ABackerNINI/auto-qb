@@ -9,6 +9,9 @@
 - test_file_links_keep_group_together: 活跃 job 作用域内, 指向 src 的成员与已到 dst 的 mover 同组
 - test_relocating_skips_missing_scan: relocating 派生窗口内的组不触发缺文件扫描(不暂停/不打标)
 - test_new_member_joins_alias_group: 别名期间新增同内容辅种并进同一组
+- test_sibling_same_root_different_files_keeps_own_key: 同内容根但文件表不同的兄弟组不并组
+  (issue 26-12-05-0530: 成员判据 = hash 成员或文件表恰等于 job 的 plan 文件)
+- test_deferred_same_content_member_joins_by_files: plan.deferred 里的同内容成员按文件表并组
 - test_cross_group_conflict_still_blocks: 同名不同内容(文件集不同)仍被交叉检测拦下并暂停下载方
 - test_third_party_junction_joins_group: 第三方目录 junction 的种子按解析后物理目录并组
 - test_third_party_link_detected_and_relocation_blocked: 硬链接组被打标, 迁移闸门拒迁(hardlink)
@@ -25,8 +28,10 @@ from auto_qb.infra import alias_fs, utils
 
 from helpers import FakeTorrent, _fake_file, pin_disk_usage, relocate_env, seed_store
 
+_GROUP_FILES = [("Show/e00.mkv", 64), ("Show/e01.mkv", 64)]  # relocate_env 默认双成员组的文件表
 
-def _job(src, dst, content, phase="armed", hashes=("HA", "HB")):
+
+def _job(src, dst, content, phase="armed", hashes=("HA", "HB"), plan=None):
     return RelocateJob(
         job_id="j1",
         hashes=hashes,
@@ -36,6 +41,7 @@ def _job(src, dst, content, phase="armed", hashes=("HA", "HB")):
         scope=content,
         alias_kind="file",
         phase=phase,
+        plan=plan,
     )
 
 
@@ -79,7 +85,8 @@ def test_new_member_joins_alias_group(tmp_path):
     """3. 别名期间新加的同内容辅种自动并进同一组(作用域不是快照)"""
     mgr, client, src, dst, content, _ = relocate_env(tmp_path, assign=False)
     grouping = mgr.host.get("grouping")
-    mgr.host.get("relocate").register_job(_job(src, dst, content))
+    # job 账带 plan.files: 新成员不在 hash 账上, 靠「声明文件恰是 job 的 plan 文件」判成员
+    mgr.host.get("relocate").register_job(_job(src, dst, content, plan={"files": [list(f) for f in _GROUP_FILES]}))
     mgr.store.by_hash["HA"].save_path = dst
     grouping._assign_new_torrent("HA")
     grouping._assign_new_torrent("HB")
@@ -90,6 +97,62 @@ def test_new_member_joins_alias_group(tmp_path):
     seed_store(mgr, [client.torrents["HA"], client.torrents["HB"], hc])
     grouping._assign_new_torrent("HC")
     assert mgr.store.member_to_key["HC"] == mgr.store.member_to_key["HA"]
+
+
+def test_sibling_same_root_different_files_keeps_own_key(tmp_path):
+    """反向守阵(issue 26-12-05-0530): 同 save_path、同内容根但文件表不同的兄弟组不并组 ——
+    它的数据仍在原根, 组键被先发 job 带偏会让后续迁移查不到整组(多成员组被当单成员直搬)"""
+    mgr, client, src, dst, content, _ = relocate_env(tmp_path, assign=False)
+    grouping = mgr.host.get("grouping")
+    mgr.host.get("relocate").register_job(_job(src, dst, content, plan={"files": [list(f) for f in _GROUP_FILES]}))
+    mgr.store.by_hash["HA"].save_path = dst
+    grouping._assign_new_torrent("HA")
+    grouping._assign_new_torrent("HB")
+    client.files_map["HD"] = [_fake_file("Show/e06.mkv", 64)]  # 同一子文件夹里的另一集
+    hd = FakeTorrent(hash="HD", name="e06", save_path=src, progress=1.0, state="pausedUP")
+    client.torrents["HD"] = hd
+    seed_store(mgr, [client.torrents["HA"], client.torrents["HB"], hd])
+    grouping._assign_new_torrent("HD")
+    key_ha = mgr.store.member_to_key["HA"]
+    assert key_ha[0] == dst.replace("\\", "/") and set(mgr.store.groups[key_ha]) == {"HA", "HB"}
+    key_hd = mgr.store.member_to_key["HD"]
+    assert key_hd[0] == src.replace("\\", "/") and mgr.store.groups[key_hd] == ["HD"], key_hd
+    # 同名不同大小也不算同一份文件表
+    client.files_map["HE"] = [_fake_file("Show/e00.mkv", 65), _fake_file("Show/e01.mkv", 64)]
+    he = FakeTorrent(hash="HE", name="Show", save_path=src, progress=1.0, state="pausedUP")
+    client.torrents["HE"] = he
+    seed_store(mgr, [client.torrents["HA"], client.torrents["HB"], hd, he])
+    grouping._assign_new_torrent("HE")
+    assert mgr.store.member_to_key["HE"][0] == src.replace("\\", "/"), mgr.store.member_to_key["HE"]
+
+
+def test_deferred_same_content_member_joins_by_files(tmp_path):
+    """plan.deferred 里的同内容成员(未开始种子, 不在 hash 账上): 声明文件恰是 job 的 plan 文件,
+    按文件表判成员并进同一组"""
+    mgr, client, src, dst, content, _ = relocate_env(tmp_path, assign=False)
+    grouping = mgr.host.get("grouping")
+    job = _job(
+        src,
+        dst,
+        content,
+        hashes=("HA", ),
+        plan={
+            "files": [list(f) for f in _GROUP_FILES],
+            "deferred": [{
+                "hash": "HB",
+                "target": dst,
+                "src": src
+            }]
+        },
+    )
+    assert not job.covers_members(("HB", )), "延后成员不在 hash 账上"
+    assert job.covers_files({"Show/e00.mkv": 64, "Show/e01.mkv": 64})
+    mgr.host.get("relocate").register_job(job)
+    grouping._assign_new_torrent("HA")
+    grouping._assign_new_torrent("HB")
+    assert mgr.store.member_to_key["HB"] == mgr.store.member_to_key["HA"]
+    assert mgr.store.member_to_key["HA"][0] == dst.replace("\\", "/")
+    assert set(mgr.store.groups[mgr.store.member_to_key["HA"]]) == {"HA", "HB"}
 
 
 def test_cross_group_conflict_still_blocks(tmp_path):
@@ -161,7 +224,7 @@ def test_resolver_identity_when_disabled(tmp_path):
     grouping = mgr.host.get("grouping")
     grouping._assign_new_torrent("HA")
     assert mgr.store.member_to_key["HA"][0] == src.replace("\\", "/")
-    assert mgr.host.get("relocate").resolve_physical(src, content) == src
+    assert mgr.host.get("relocate").resolve_physical(src, content, hashes=("HA", )) == src
 
 
 def test_regroup_scope_degenerate(tmp_path, monkeypatch):

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>整组迁移: 同文件夹多辅种组批量迁移时后发组源位置被解析成目标位置(src==dst), 建链撞 WinError 183 · bug · 计划外问题</title>
+<meta name="issue-slug" content="relocate-shared-folder-anchor-collision">
+<meta name="issue-stamp" content="26-12-05-0530">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="relocate-shared-folder-anchor-collision">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-05-0530-relocate-shared-folder-anchor-collision.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Done">
+<meta name="issue-title" content="整组迁移: 同文件夹多辅种组批量迁移时后发组源位置被解析成目标位置(src==dst), 建链撞 WinError 183">
+<meta name="issue-summary" content="同批迁移里同文件夹有多个辅种组时, 先发 job 的作用域让后发组的锚点解析成它的 dst, 多成员组建链自链接失败直至 rebuild_exhausted, 其余成员因别名未建而悬空">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>整组迁移: 同文件夹多辅种组批量迁移时后发组源位置被解析成目标位置(src==dst), 建链撞 WinError 183</h1>
+<p class="lede">同批迁移里同文件夹有多个辅种组时, 先发 job 的作用域让后发组的锚点解析成它的 dst, 多成员组建链自链接失败直至 rebuild_exhausted, 其余成员因别名未建而悬空</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-05-0530-bug-relocate-shared-folder-anchor-collision</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-05 05:30</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">relocate</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>生产实例(Windows, auto-qb <code>8ac37f148</code>, qB WebAPI 2.15.1)上, 用户在 WEBUI 用「批量移动位置(整组迁移)」把 <code>R:\Download\PTing\xloli小文件拉保种时间</code> 迁到 <code>H:\PT\LongSeeding\xloli\小文件拉保种时间</code>(2026-12-04 19:14:10, 35 个种子拆成 19 个 job)。其中 job <code>jr-74260acf61ff</code>(E06 的 9 个辅种成员)失败, 面板显示「迁移失败 / 原因: rebuild_exhausted」, 且「当前位置」与「目标位置」是同一个目录。</p>
+  <p><strong>数据布局</strong>: 这批种子的 save_path 都是根目录, 文件都在同一个子文件夹 <code>Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb\</code> 下, 每集是一个辅种组: E09 有 9 个成员, E06 有 9 个成员, E01–E05 / E07 / E08 各 1 个成员。9 个组共用同一个内容根。</p>
+  <p><strong>触发条件</strong>: 同一次批量迁移里, 有两个以上<strong>不同</strong>的辅种组共用同一 save_path 和同一内容根(同子文件夹、不同文件), 且先登记的 job 是带别名的形态(本次是跨卷 + 逐文件符号链接)。先发的 job 一登记, 同批其后同文件夹的组全部受影响, 与时序快慢无关。</p>
+  <p><strong>平台 / 配置相关性</strong>: 跨卷 + 符号链接形态下实证。判定逻辑本身不依赖链接形态和卷位, 同卷硬链接 / 目录别名形态按读码推断同样会中, 未实测。</p>
+  <div class="callout">取证时生产现场: 失败 job 的 mover 已在 H 盘且正常; 其余 8 个 E06 成员 save_path 仍在 R 盘, 但 <code>R:\...\E06...mp4</code> 已不存在(别名没建成), qB 仍显示 100% / stalledUP。已建议用户在 qB 侧对这 8 个原生「设置位置」到 H 盘(本报告未执行任何写操作)。E09 组 <code>jr-6735c5302ec2</code> 正常, 别名符号链接在位。</div>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证时点 2026-12-05 05:31(本轮只读探测; 日志与账面为 2026-12-04 事件原文)。来源: 生产 clone <code>D:\Projects\auto-qb</code> 的 <code>auto-qb-data/logs/auto-qb.log</code>、<code>auto-qb-data/state.json</code>、qB <code>torrents/info</code>、R / H 两盘目录。</p>
+
+  <h3>A. 日志原文(auto-qb.log)</h3>
+<pre><code>2026-12-04 19:14:10,657 - INFO - relocate | job jr-6735c5302ec2: 迁移发起(9 成员, 形态 file_links, mover 245935d8)
+2026-12-04 19:14:10,667 - INFO - relocate | job jr-74260acf61ff: 迁移发起(9 成员, 形态 file_links, mover 396f5f59)
+2026-12-04 19:14:10,809 - INFO - relocate | 迁移执行(35 个 hash -&gt; 19 项): ok 0 / confirm 0 / blocked 0
+2026-12-04 19:14:10,809 - INFO - WEB UI | 批量移动位置(整组迁移) 35 个: 已发起 19 / 幂等跳过 0 / 需确认 0 / 拒绝 0
+2026-12-04 19:14:14,380 - WARNING - relocate | job jr-74260acf61ff: 建链接失败([WinError 183] 当文件已存在时，无法创建该文件。: 'H:/PT/LongSeeding/xloli/小文件拉保种时间\\Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb\\Tanuki.to.Kitsune.S01E06.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb.mp4' -&gt; 'H:/PT/LongSeeding/xloli/小文件拉保种时间\\Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb\\Tanuki.to.Kitsune.S01E06.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb.mp4') —— 按 plan 全量清单回滚删链接 0 条(含崩溃窗口孤儿), 交对账重建(不搬回)
+2026-12-04 19:14:15,944 - WARNING - relocate | job jr-74260acf61ff: 别名不在而 qB 在线 —— 从 job 账重建别名
+2026-12-04 19:14:15,948 - WARNING - relocate | job jr-74260acf61ff: 建链接失败([WinError 183] ...)   &lt;-- 正文与 19:14:14,380 那条逐字相同
+2026-12-04 19:14:17,498 - INFO - relocate | job jr-6735c5302ec2: 已武装收尾(别名 1 条, 形态 file_links) —— 回收 daemon 将在 qB 下线窗口改写 fastresume
+2026-12-04 19:19:16,434 - WARNING - relocate | job jr-74260acf61ff: 别名不在而 qB 在线 —— 从 job 账重建别名
+2026-12-04 19:19:16,439 - WARNING - relocate | job jr-74260acf61ff: 建链接失败([WinError 183] ...)   &lt;-- 正文与 19:14:14,380 那条逐字相同
+2026-12-04 19:19:17,965 - INFO - relocate | job jr-74260acf61ff: 已下发恢复 9 个成员(待快照回流确认)
+2026-12-04 19:19:19,495 - INFO - relocate | job jr-74260acf61ff: 恢复确认闭合(9 个成员已回到运行态)</code></pre>
+  <p class="hint">建链参数「源 -&gt; 目标」是同一路径。19:14:15 与 19:19:16 两次是自动重建(间隔 = REBUILD_BACKOFF 300s), 第三次失败后 attempts 到上限 REBUILD_MAX_ATTEMPTS=3。</p>
+
+  <h3>B. state.json 两个 job 的账(摘字段, 同一次请求: deferred_receipt_ids 相同)</h3>
+<pre><code>jr-6735c5302ec2  phase=armed    attempts=0  tag_on=True    (E09 x 9)
+  src   = R:\Download\PTing\xloli小文件拉保种时间
+  dst   = H:/PT/LongSeeding/xloli/小文件拉保种时间
+  scope = R:/Download/PTing/xloli小文件拉保种时间/Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb
+  plan  = file_links / symlink / files=[...E09...mp4, 12951443] / deferred_receipt_ids=[b16c699f7d83fbe2]
+  alias_paths = [R:\Download\PTing\xloli小文件拉保种时间\Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb\...E09...mp4]
+
+jr-74260acf61ff  phase=failed  reason=rebuild_exhausted  attempts=3  tag_on=False    (E06 x 9)
+  src   = H:/PT/LongSeeding/xloli/小文件拉保种时间      &lt;-- 与 dst 同串(正斜杠形态, 即 target 原串)
+  dst   = H:/PT/LongSeeding/xloli/小文件拉保种时间
+  scope = H:/PT/LongSeeding/xloli/小文件拉保种时间/Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb
+  plan  = file_links / symlink / files=[...E06...mp4, 15819141] / deferred_receipt_ids=[b16c699f7d83fbe2]
+  alias_paths = []
+  last_error  = 重建别名已失败 3 次(上限 3) —— 保留现场交人处理: 通常是权限不足, 修好后重新发起即可
+
+另有 7 个单成员 job(E01–E05 / E07 / E08): src == dst == H:/PT/LongSeeding/xloli/小文件拉保种时间, phase=done reason=direct</code></pre>
+
+  <h3>C. 盘面与 qB 现状</h3>
+<pre><code>R:\Download\PTing\xloli小文件拉保种时间\Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb\
+  ...E09...mp4   SYMLINK -&gt; H:\PT\LongSeeding\xloli\小文件拉保种时间\Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb\...E09...mp4
+  (目录内仅此一条; ...E06...mp4 不存在)
+
+H:\PT\LongSeeding\xloli\小文件拉保种时间\Tanuki.to.Kitsune.S01.2026.1080p.Baha.WEB-DL.x264.AAC-ADWeb\
+  E01–E09 .mp4   普通文件 nlink=1, created 12-04 19:14:10, modified 12-03 11:56–11:57
+
+qB torrents/info:
+  396f5f59   stalledUP  progress=1.0  save=H:\PT\LongSeeding\xloli\小文件拉保种时间            (E06 mover, 正常)
+  3fd47377 4b9c2a9a 7e8f60da 5c58ed3a 8e0256fb 7a8c6d3d 476d5de8 6a3ff16b
+            stalledUP  progress=1.0  save=R:\Download\PTing\xloli小文件拉保种时间
+            content=R:\...\Tanuki.to.Kitsune.S01...\...E06...mp4                            (该文件已不存在)
+  E09 其余 8 个成员  stalledUP  save=R:\Download\PTing\xloli小文件拉保种时间  tags 含 zRelocate   (经符号链接可达)</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>一次批量迁移里有两个以上不同的辅种组共用同一 save_path 与同一内容根(同子文件夹、不同文件), 且先登记的 job 是带别名的形态。必现, 无时序依赖: 内容根相等即被解析, 同批其后每个同文件夹的组都中。</td></tr>
+    <tr><td>影响范围</td><td>
+      <strong>多成员组</strong>: job 在 3 次重建后 failed(rebuild_exhausted); mover 的文件已被 qB 搬到目标, 但别名没建, 其余成员指向已不存在的原路径(本次 8 个), qB 在触发读盘或重启前仍显示 100% 做种。<br>
+      <strong>单成员组</strong>: 结局正确(文件确实被 qB 从原位置搬到目标), 但 job 账上 src == dst、scope 记成目标侧, 来源记错。<br>
+      <strong>连带</strong>: 执行链上「已在目标位置」的幂等跳过全部失效(回执「幂等跳过 0」); 受影响的多成员组在前一个 job 收尾前重发会再失败。
+    </td></tr>
+    <tr><td>严重度</td><td><strong>高</strong>: 做种数据路径静默损坏, 有 HR 暴露; 生产已中(2026-12-04)。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">行号取证于 2026-12-05 05:31, commit <code>8ac37f148</code>(生产 clone 同一提交); 代码漂移后按符号名与 grep 关键词重新定位。</p>
+  <ul>
+    <li><code>src/auto_qb/core/modules/relocate_exec.py:1184-1200</code> · <code>_physical_anchor</code> · grep <code>def _physical_anchor</code> —— 遍历在途 job, <code>p.scope_hit(save_path, content_root)</code> 成立即返回 <code>p.dst</code>, 不校验成员交集。</li>
+    <li><code>src/auto_qb/core/modules/relocate_exec.py:2750-2753</code> · <code>_start_job</code> · grep <code>src = self._physical_anchor</code> —— job 的 src 取锚点; 2876-2881 处以 <code>src=src, dst=target</code> 建账。</li>
+    <li><code>src/auto_qb/core/modules/relocate_units.py:804-833</code> · <code>RelocateJob.scope_hit</code> · grep <code>def scope_hit</code> —— 逐文件链接形态(824-825)只判 save_path 相等且 landing == scope。</li>
+    <li><code>src/auto_qb/core/modules/relocate_exec.py:717-792</code> · <code>_build_links</code> · grep <code>def _build_links</code> —— link / target 取 src / dst 拼同一相对路径(758-759), 767 处 create 抛 FileExistsError。</li>
+    <li><code>src/auto_qb/core/modules/relocate_exec.py:1612-1643</code> · <code>_apply_reconcile</code> 的 ACT_REBUILD 支 · grep <code>rebuild_exhausted</code> —— attempts 达 <code>REBUILD_MAX_ATTEMPTS</code>(relocate_units.py:2018)转 failed。</li>
+    <li>幂等跳过口径不一致: <code>relocate_exec.py:2383-2416</code>(grep <code>全组已在目标位置</code>)与 <code>relocate_exec.py:2466-2468</code>(grep <code>已在目标位置(幂等): 未发起迁移</code>), <code>relocate_units.py:1164</code>(<code>evaluate_group_unit</code>, grep <code>所有成员已在目标位置</code>) —— 都拿账面 save_path 与 target 比。</li>
+    <li>组键侧同源(推断, 未实测): <code>relocate_units.py:1923-1935</code> <code>resolve_physical</code> + <code>relocate_plan.py:265-305</code> <code>_buckets</code> —— 同样经 scope_hit 解析且不带 hashes, 布局相同时后发组成员的组键会被解析到先发 job 的 dst。</li>
+    <li>相邻已知面: <code>relocate_units.py:787-798</code> <code>scope_covers_dir</code> docstring(grep <code>P7 真机实测</code>)记了平铺布局下同目录别组被带偏的先例; 现有守阵 <code>tests/unit/test_relocate_units.py:1272</code>(grep <code>同目录别组</code>)只覆盖平铺布局。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">已定位(读码 + 现场 state / 日志 / qB / 盘面对照; 未做受控复现实验)。<code>_start_job</code> 把源位置取成「锚点」, 而锚点解析把「内容根相同」当成了「同一组的成员」。</div>
+  <ol>
+    <li>第一个发起的 E09 组建出 job A(src=R, dst=H, 逐文件链接), 立即成为在途 job。</li>
+    <li>其后每个同文件夹的组进 <code>_start_job</code> 时, <code>_physical_anchor</code> 调 <code>A.scope_hit(save_path, content_root)</code>: save_path 相同, 且这些组的内容根(根目录 + 同一子文件夹)恰好等于 A 的 scope, 逐文件链接形态下判定命中, 返回 <code>A.dst</code>。函数不校验本组与 A 是否有共同成员。</li>
+    <li>于是后发 job 的 src = A 的 dst = 本次 target, 即 src == dst。</li>
+    <li>qB 真实 save_path 仍在 R 盘, setLocation 照常把 mover 的文件从 R 搬到 H。到建链一步, link(src + rel) 与 target(dst + rel) 是同一路径; 目标位置是普通文件(nlink=1), <code>alias_kind_of</code> 认不出别名, 幂等探测不命中, 直接 create, 抛 <code>FileExistsError [WinError 183]</code>。</li>
+    <li>回滚删 0 条, 转 armed + alias_partial; 对账判「别名不在而 qB 在线」走重建, 每轮同样失败, attempts 到 3 后 <code>rebuild_exhausted</code>。其余成员的原路径上没有别名, 文件又已被搬走, 形成悬空。</li>
+  </ol>
+  <p>三处幂等跳过与预检都没拦住的原因: 它们拿的是 qB 账面 save_path(R 盘)与 target 比, 而 job 的 src 另取锚点, 两边口径不一致; 预检在任何 job 登记之前跑, 看不到同批先发 job 的影响。</p>
+  <p><strong>已排除</strong>:</p>
+  <ul>
+    <li>权限 / 符号链接能力: 同一秒内同批 E09 组成功建出符号链接(19:14:14); 报错类型是 FileExistsError 而非 PermissionError。</li>
+    <li>目标位置被外来文件占用: 目标位置的文件就是 qB 刚搬过去的 mover 文件本身。</li>
+    <li>12-04 00:42 的提交(relocate-foreign-link-root-gate): 不在该路径上。<code>git log -S 'def _physical_anchor'</code> 显示锚点函数由 <code>e2c4f3d42</code>(11-07)引入, <code>scope_hit</code> 由 <code>7d1444c79</code>(10-19)引入。</li>
+    <li>双实例并发(19:10–19:12 的 obs 记到过一次 absorbed): 19 个 job 出自同一请求(回执 id 相同, 汇总为同一条「迁移执行」), 单进程顺序建账。</li>
+  </ul>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">以下为立案时的建议方案(原始留档); 实际落地与偏差见 §07「修复后补充」。</p>
+  <ol>
+    <li><strong>锚点解析加成员交集</strong>(主修): <code>_physical_anchor</code> 只接受与本组有共同成员的在途 job, 即与 <code>_predecessors_of</code> 已在用的 <code>p.touches(hashes)</code> 判据对齐, 需要把本组 hashes 传进去(改签名)。链式再迁的正当场景(同组、账面还在旧根)不受影响, 因为前任 job 必然 touches 本组。代价小。</li>
+    <li><strong>组键侧同源问题一并处理</strong>: <code>resolve_physical</code> / <code>scope_hit</code> 不带 hashes, <code>_buckets</code> 在同样的布局下会把后发组的组键解析到先发 job 的 dst, 查不到 store 分组时退回「仅本次选中成员」。方向二选一: scope_hit 增加成员判据(调用点补传 hashes), 或作用域登记改为按 job.hashes 索引。先用一条用例确认现象成立再动手。</li>
+    <li><strong>兜底</strong>: <code>_start_job</code> 里锚点与 target 归一相等时不建 src == dst 的 job, 按结构化原因拒绝或按「已在目标位置」跳过; <code>_build_links</code> 对 link 与 target 同路径的条目不发起 create。</li>
+    <li><strong>幂等口径统一</strong>: 「已在目标位置」的判断与 job 的 src 用同一个来源(都按锚点, 或都按账面), 消除两边口径不一致。</li>
+    <li><strong>文案</strong>: <code>rebuild_exhausted</code> 的「通常是权限不足」带上 last_error 的异常类型(FileExistsError / PermissionError 分开), 避免误导。</li>
+    <li><strong>守阵测试</strong>: 两个辅种组共用 save_path 与同一子文件夹、文件不同, 经执行入口同批迁移, 断言后发 job 的 src 等于账面根而非先发 job 的 dst; 单成员与多成员各一例。现有平铺布局用例保留。</li>
+  </ol>
+  <p><strong>生产现场处置(与修码无关)</strong>: 8 个悬空的 E06 成员在 qB 侧原生「设置位置」到 H 盘即可恢复(数据已在目标, 源文件缺失时 qB 按成功改路径)。E09 组 job 收尾前不要用 auto-qb 重发这 8 个, 会再撞同一个错。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-05 05:30 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-05 — 状态 Open → Done（kb.step）</li>
+</ul>
+  <h3>复验</h3>
+  <p>2026-12-05(本 clone, HEAD <code>152e8691d</code>, 修复前代码): 同文件夹两组 + 单成员组的布局经执行入口复现 —— 后发组 job.src 等于先发 job 的 dst(= 本次目标), 建链自链接抛 <code>[WinError 183]</code>, 自动重建停在 armed / alias_partial, 与生产日志同形。修复后同场景绿。生产现场(2026-12-04 19:14 的 8 个悬空种子)不属代码修复范围, 恢复动作见 §01 callout。</p>
+  <h3>修复后补充</h3>
+  <p><strong>实际修法</strong>(与 §06 的偏差逐条标注):</p>
+  <ol>
+    <li><strong>成员判据单点</strong> <code>RelocateJob.covers</code> = hash 成员(<code>hashes ∪ plan.extra_members</code>)<strong>或</strong>声明文件恰等于 <code>job.plan.files</code>; 逐文件链接形态要求 covers, 目录别名形态不要求(真实整目录重定向)。<code>scope_hit</code> / <code>resolve_physical</code> / <code>_physical_anchor</code> / <code>grouping._physical_dir</code> / <code>_buckets</code> / <code>precheck_add</code>(<code>hashes=()</code>, 不传文件表)全部接同一判据。<em>与 §06 第 1 条的偏差</em>: 不止 hash 成员 —— 只按 hash 会把「别名窗内新增的同内容辅种」拆出原组(物理上同一份文件, 回归既有计划行为 26-10-18-1604 P4 第 3 条); 文件表判据恢复该行为, 且不会误认文件不同的兄弟组。</li>
+    <li><strong>两层兜底</strong>(§06 第 3 条): <code>_start_job</code> 锚点 == 目标直接 blocked(<code>gate=anchor_collision</code>, 平台折叠口径, 暂停与任何 qB 写之前, 零副作用); <code>_build_links</code> 链接位 == 目标拒绝自链接(先于目录别名支的占位 <code>rmdir</code>)。</li>
+    <li><strong>文案</strong>(§06 第 5 条): 纯函数 <code>rebuild_exhausted_hint</code> 按 <code>last_error</code> 分流(自链接 / 同名占用 / 权限 / 通用)。§06 第 4 条(幂等口径统一)未做代码重构, 由第 2 条兜底。</li>
+    <li><strong>组键侧同源问题</strong>(§06 第 2 条): 确认存在并一并修复 —— <code>_buckets</code> 组键漂移(先红后绿实证), grouping 的物理解析与跨组检测缓存键改为按解析结果记。</li>
+  </ol>
+  <p><strong>验证方式</strong>: 单测守阵 <code>tests/unit/test_relocate_scope_membership.py</code>(17 条: 3 条执行入口复现 + 成员判据各分支 + 两层兜底 + 文案); 变异红验(成员判据恒 False / 恒 True、两层兜底失效均按预期变红); 既有 relocate / grouping 用例全绿; 真机 <code>[RM04-40]</code>(同布局一次请求批量迁移)子智能体两遍 + 主会话独立复跑 PASS, 记录见 <code>testing/real-baselines/26-12-05-0732-real-rm04-shared-folder-groups.md</code>; 全量闸门数字见 <code>testing/baselines/</code> 最新切片。</p>
+  <p><strong>顺带修复</strong>: 既有用例 <code>test_new_member_joins_alias_group</code> 恢复原语义; 新增「同内容根、文件不同的兄弟组不并组」反向守阵。</p>
+</section>
+
+<footer>
+  26-12-05-0530-bug-relocate-shared-folder-anchor-collision.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

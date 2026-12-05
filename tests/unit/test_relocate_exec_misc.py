@@ -196,9 +196,9 @@ def test_resolve_physical_falls_back_on_resolver_error(monkeypatch):
     from auto_qb.core.modules import relocate_units as ru_mod
 
     mod = _bare_mod()
-    assert mod.resolve_physical("") == "", "空路径原样返回"
+    assert mod.resolve_physical("", hashes=("HA", )) == "", "空路径原样返回"
     monkeypatch.setattr(ru_mod, "resolve_physical", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("解析炸了")))
-    assert mod.resolve_physical("R:/x") == "R:/x", "解析失败必须退回原路径"
+    assert mod.resolve_physical("R:/x", hashes=("HA", )) == "R:/x", "解析失败必须退回原路径"
 
 
 # test_sync_relocating_builds_registry_on_legacy_store 已退役(S5 登记集退役, 计划

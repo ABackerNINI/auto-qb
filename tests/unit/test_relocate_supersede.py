@@ -485,7 +485,7 @@ def test_supersede_inherited_surfaces_registered(tmp_path, monkeypatch):
     # 收官后前任即终态: 旧根解析改由 J2 的继承条目承接(组键不裂)
     assert mod.get_job(j1).is_terminal
     hb_root = ru.content_root_of(mgr.store.by_hash["HB"].save_path, ["Show/e00.mkv", "Show/e01.mkv"])
-    assert mod._norm(mod.resolve_physical(mgr.store.by_hash["HB"].save_path, hb_root)) == mod._norm(dst_c), \
+    assert mod._norm(mod.resolve_physical(mgr.store.by_hash["HB"].save_path, hb_root, hashes=("HB", ))) == mod._norm(dst_c), \
         "旧根账面经继承条目解析到新终位置"
     # 删种拦截登记: 继承别名根(A)在派生 roots(S5 查询 alias_roots(), 旧根路径的删除仍被
     # D16 拦); J2 自有根在建链后(moved/armed)同样在册 —— 收官不造成拦截空窗。
@@ -1207,10 +1207,10 @@ def test_physical_anchor_skips_terminal_jobs(tmp_path):
     mod._jobs["jl"] = live
     files = (("Show/e00.mkv", 64), )
     # 命中面: 终态账 jt 与在途账 jl 作用域同锚 —— 只有在途账参与解析(终态先跳过)
-    assert mod._physical_anchor("R:/src", files) == "R:/livedst"
+    assert mod._physical_anchor("R:/src", files, ("HB", )) == "R:/livedst"
     # 无在途命中(仅终态) -> 原样返回(零行为差)
     mod._jobs.pop("jl")
-    assert mod._physical_anchor("R:/src", files) == "R:/src"
+    assert mod._physical_anchor("R:/src", files, ("HB", )) == "R:/src"
 
 
 def test_carry_prev_state_dedup_and_noop_extras(tmp_path):
