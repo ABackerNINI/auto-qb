@@ -36,6 +36,14 @@ removed 剔除, full 轮(payload.full 非 False, 含未协商形状)清空重放
   缺省(四数组)/未知 view 值仍恒全量(无视图上下文可裁剪, 保守默认)
 - test_m9_gate_skipped_rounds_end_to_end: M9 —— 门控跳拍累积(R4)端到端镜子版: 三拍中后两拍
   未被消费, 键集并入下一代不丢; 恢复消费后一轮增量拿齐全部三拍变化, B ≡ A
+- test_s1_drain_replay_unchanged_rows_not_resent: S1 排空回放守阵(plan 26-12-05-0050 §02 排空回放
+  实验 / §04 S1) —— 按生产节拍「qB 补丁 -> 同步线 flush -> 客户端取走 -> 任务线 flush」回放 5
+  轮: 无新应用轮那一拍 delta_fields 残值不得再并入下一代; 种子各配独立组键与可解析剧名,
+  torrent/group/show 三客户端每轮 delta 恰只含本轮变化行, 未变化行重发为零; 任务线 flush 后
+  三桶 _delta_pending 全空(门被窄化到只挡 torrent 桶即红)
+- test_s1_identity_gate_same_hash_same_field_two_beats: S1 身份门方向守阵(F2) —— 同一 hash 连续
+  两拍只改 dlspeed(字段名集相同、delta_fields 内容相等但对象换代): 第二拍必须仍落代且 delta
+  含 H1 第二拍值, B ≡ A; 门若从 is 改成 == 则第二拍被静默漏排(本用例转红)
 - test_m10_member_migration_rows_follow_key_change: M10(S9b 边界1) —— 成员 name 改名 -> 剧键迁移:
   多成员剧的旧剧行**重建**为减员内容(直剔会漏行)+ 新剧行 upsert; 单成员剧旧剧行 removed +
   新剧行 upsert; 每轮 B ≡ A
@@ -607,6 +615,130 @@ def test_m9_gate_skipped_rounds_end_to_end():
     assert row["dlspeed"] == 100 and row["upspeed"] == 50  # 三拍变化一轮拿齐
     row2 = next(r for r in resp["delta"]["torrents"] if r["hash"] == "H2")
     assert row2["state"] == "pausedUP"
+
+
+# ---------- S1: 排空回放守阵(plan 26-12-05-0050 §02 排空回放 / §04 S1) ----------
+
+
+def test_s1_drain_replay_unchanged_rows_not_resent():
+    """按生产节拍回放 5 轮, 钉死未变化行重发为零(torrent/group/show 三桶)。
+
+    plan §02 原始实验「5 轮里 4 行未变化的行被重发」的测试化: store.delta_fields 是
+    「最近一轮」快照(_apply 覆盖、不排空); 任务线 flush 没有新应用轮, 排空段若仍重读该
+    残值并入 _delta_pending, 下一同步线轮的 delta 就会带上上一轮的未变化行。同步线 1.5s、
+    任务线 2.0s 的节拍下多数轮次都会中。本守阵逐轮走真实 store/_apply/flush/归约, 三桶
+    同拍断言 —— 门被窄化到只挡 torrent 桶时同样转红。
+    """
+    # 每条 hash 独立成组/独立剧: 未变化的组行、剧行一旦重发即可被逐轮精确捕获
+    names = {
+        "H1": "Show.Alpha.S01E01.1080p-GRP",
+        "H2": "Show.Beta.S01E01.1080p-GRP",
+        "H3": "Show.Gamma.S01E01.1080p-GRP",
+        "H4": "Show.Delta.S01E01.1080p-GRP",
+        "H5": "Show.Epsilon.S01E01.1080p-GRP",
+    }
+    store = _make_named_store(names)
+    for h in names:
+        key = (f"R:\\{h}", )
+        store.member_to_key[h] = key
+        store.groups[key] = [h]
+    rt = _delta_runtime(store)
+    m = Mirror(store, rt)
+    ct, cg, cs = DeltaClient("torrent"), DeltaClient("group"), DeltaClient("show")
+    rt.mark_dirty()
+    m.publish()
+    m.sync(ct, cg, cs)  # 基线: 三客户端持 gen1 全量, 从此每轮只看增量
+    base_rid = ct.rid
+
+    changed = (
+        ("H1", "show alpha"),
+        ("H2", "show beta"),
+        ("H3", "show gamma"),
+        ("H4", "show delta"),
+        ("H5", "show epsilon"),
+    )
+    for i, (h, show_key) in enumerate(changed):
+        key = (f"R:\\{h}", )
+        # 同步线: qB 补丁 -> _apply(rounds_applied 前进) -> flush 落代
+        _beat(store, h, dlspeed=100 + i)
+        entry = m.publish()
+        assert entry["full"] is False
+        assert entry["upsert"] == {
+            "torrent": {h},
+            "group": {key},
+            "show": {show_key}
+        }, f"第 {i + 1} 轮时间线条目含未变化键: {entry['upsert']}"
+        # 三客户端取走: 本代 delta 恰只含本轮变化行, 上一轮未变化行不得重发
+        resp_t, resp_g, resp_s = m.sync(ct, cg, cs)["resps"]
+        assert resp_t["full"] is False
+        assert [r["hash"] for r in resp_t["delta"]["torrents"]] == [
+            h
+        ], f"第 {i + 1} 轮 torrent 客户端收到未变化行重发: {[r['hash'] for r in resp_t['delta']['torrents']]}"
+        assert resp_g["full"] is False
+        assert {r["key"]
+                for r in resp_g["delta"]["groups"]} == {
+                    encode_group_key(key)
+                }, (f"第 {i + 1} 轮 group 客户端收到未变化行重发: {[r['key'] for r in resp_g['delta']['groups']]}")
+        assert resp_s["full"] is False
+        assert {r["key"]
+                for r in resp_s["delta"]["shows"]} == {
+                    show_key
+                }, (f"第 {i + 1} 轮 show 客户端收到未变化行重发: {[r['key'] for r in resp_s['delta']['shows']]}")
+        # 任务线: 无新 _apply 轮(rounds_applied 未前进) -> delta_fields 残值不得并入下一代,
+        # 也不得产生新代; 下一轮同步线落代才不带上一轮的未变化行。
+        gen_before = len(rt._delta_timeline)
+        m.publish()
+        assert len(rt._delta_timeline) == gen_before, "任务线无新应用轮不得落代"
+        for bucket in ("torrent", "group", "show"):
+            assert rt._delta_pending["upsert"][bucket] == set(
+            ), (f"第 {i + 1} 轮任务线把 delta_fields 残值并入 {bucket} 桶: "
+                f"{rt._delta_pending['upsert'][bucket]}")
+            assert rt._delta_pending["removed"][bucket] == set(
+            ), (f"第 {i + 1} 轮任务线把 delta_fields 残值并入 {bucket} 桶 removed: "
+                f"{rt._delta_pending['removed'][bucket]}")
+
+    # 5 轮走完: 三客户端 rid 恰前进 5 代(基线 + 5 轮变更, 任务线跳拍不产代), 全程无未变化行重发
+    assert ct.rid == base_rid + 5
+    assert cg.rid == ct.rid and cs.rid == ct.rid
+    assert len(rt._delta_timeline) == 6
+
+
+# ---------- S1 身份门方向(F2): 内容相同、对象换代的两拍不得漏排 ----------
+
+
+def test_s1_identity_gate_same_hash_same_field_two_beats():
+    """F2 —— delta_fields 只记字段名集, 同 hash 同字段连续两拍内容相等但对象换代。
+
+    排空门必须按对象身份判定换代: 窄化成内容相等时第二拍真变化被静默漏排(该代 delta 空、
+    B 停留旧值), fuzz 非确定性命中; 本用例确定性钉死这个方向。
+    """
+    store = make_store("H1")
+    rt = _delta_runtime(store)
+    m = Mirror(store, rt)
+    ct = DeltaClient("torrent")
+    rt.mark_dirty()
+    m.publish()
+    m.sync(ct)  # 基线
+
+    _beat(store, "H1", dlspeed=100)
+    e2 = m.publish()
+    assert e2["full"] is False and e2["upsert"]["torrent"] == {"H1"}
+    out = m.sync(ct)
+    resp = out["resps"][0]
+    assert resp["full"] is False
+    assert [r["hash"] for r in resp["delta"]["torrents"]] == ["H1"]
+    assert resp["delta"]["torrents"][0]["dlspeed"] == 100
+
+    # 同一 hash 同一字段名第二拍: 值变了, delta_fields 内容却相同(字段名集), 只有对象身份不同
+    _beat(store, "H1", dlspeed=200)
+    e3 = m.publish()
+    assert e3["full"] is False and e3["upsert"]["torrent"] == {"H1"}
+    out = m.sync(ct)
+    resp = out["resps"][0]
+    assert resp["full"] is False
+    assert [r["hash"] for r in resp["delta"]["torrents"]] == ["H1"]
+    assert resp["delta"]["torrents"][0]["dlspeed"] == 200
+    assert ct.rows["torrents"]["H1"]["dlspeed"] == 200  # B 已吃第二拍, m.sync 的 B ≡ A 亦覆盖
 
 
 # ---------- M10: 成员迁移端到端(S9b 正确性边界 1) ----------

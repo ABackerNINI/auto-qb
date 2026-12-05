@@ -43,6 +43,18 @@ class ViewsMixin:
         if store.group_key_migrations:
             self._pending_full_reasons.add("group_key_migration")
             store.group_key_migrations = set()
+        # 排空幂等门(S1, plan 26-12-05-0050 §03 line 183 / §04 S1): 只加在由 S1「最近一轮」
+        # 快照推导脏行键的那一段 —— group_key_migrations 的读取/消费在上面, 不受门约束。
+        # 生产上快照只由 store._apply 换代覆盖(每轮新建 last_added/last_removed/delta_fields
+        # 对象); 任务线 flush 无新应用轮时读到的还是上一轮**同一批对象**, 再排一次就会把
+        # 上一轮的未变化行并入下一代重发(§02 排空回放实验)。按**对象身份**判定换代而非内容
+        # 相等 —— 不同轮可能字段名集相同而值不同, 内容判据会漏排真变化。
+        if (
+            added is self._drained_snapshot[0] and removed is self._drained_snapshot[1] and
+            delta_fields is self._drained_snapshot[2]
+        ):
+            return
+        self._drained_snapshot = (added, removed, delta_fields)
         if not added and not removed and not delta_fields:
             return
         upsert = self._delta_pending["upsert"]

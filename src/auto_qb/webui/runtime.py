@@ -138,6 +138,12 @@ class WebUIRuntime(ViewsMixin, CommandsMixin, StreamMixin):
         # S1 快照(last_added/last_removed/delta_fields)是「最近一轮」语义不排空, 无新应用轮
         # 时是残值, 不得作为纯命令源判定(本代 full)的键源(S5 镜子 fuzz 捕获)
         self._drained_sync_rounds: int = 0
+        # S1 排空幂等(plan 26-12-05-0050 §02/§04): 上次排空读到的 S1「最近一轮」快照
+        # (last_added/last_removed/delta_fields)。快照只由 store._apply 换代覆盖(每轮新建
+        # 对象), 同一批对象被任务线再次读到即无新应用轮的残值 —— 不得再当本拍键源并入
+        # 下一代, 否则上一轮的未变化行会被重发。group_key_migrations 是读后即清的待办,
+        # 不走这道门(纯重键轮仍当拍转 full 重建理由)。
+        self._drained_snapshot = (None, None, None)
         # 最近一次 Web 请求时间(活跃门控的心跳)
         self.last_seen: float = 0.0
         # 已发布但**还没被任何 /api/state 请求取走**的版本号(None = 没有"欠着"的版本)。
