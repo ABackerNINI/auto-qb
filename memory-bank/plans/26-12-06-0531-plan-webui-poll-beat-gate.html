@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI /api/state 同 rid 成对双发根治: beat 活信号 + 轮询看门狗门控</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-poll-beat-gate">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-06-0531">
+<meta name="doc-updated" content="26-12-06-0531">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-06-0531-webui-poll-beat-gate.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-poll-beat-gate</div>
+<h1>WEBUI /api/state 同 rid 成对双发根治: beat 活信号 + 轮询看门狗门控</h1>
+<p class="lede">本篇只回答「怎么修」: 真机 F12 里每代固定出现两条同 URL 的 <code>/api/state</code>(一条 <code>updated:false</code> 空转 + 一条 <code>delta</code>), 怎么在不牺牲行数据新鲜度的前提下根除, 且让静默期的空请求归零。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-06-0531 · <b>doc-updated</b> 26-12-06-0531 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户报障(2026-12-06, 附两份真机响应 <code>Z:\R\Download\数据\{1,2}.txt</code>) + grilling 三轮(根因指纹 → 修复层级 → 活信号方案)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+
+<p><b>为什么做</b>: 前端有两只独立时钟(主轮询 1.5s + SSE <code>ver</code> 推送)同时驱动同一次取数, 二者相位锁死后, 每一代数据固定消耗两条请求, 其中一条永远拿不到新数据。请求量翻倍、F12 长期噪音、服务端每代多跑一次 <code>_status_payload</code> + gzip。</p>
+
+<p><b>做到什么程度算成</b>:</p>
+<ol>
+  <li>每次版本发布, 前端对 <code>/api/state</code> 恰好发起 <b>1</b> 条请求(当前 2 条);</li>
+  <li>静默期(无净变化的拍)请求数为 <b>0</b>(当前 40 条/分, 全部 <code>updated:false</code>);</li>
+  <li>推送通道静默失效时, 轮询在 <b>窗口 + 一拍</b> 内自动接管(1.5s 档约 4.5s, 见 §07), 之后节拍与今天一致;</li>
+  <li>取数失败时轮询立刻接管重试(门控判据含 <code>pollFails === 0</code>), 不因「推送健康」而永不重试。</li>
+</ol>
+
+<h3>不变量(违反即方案作废)</h3>
+<ul>
+  <li>「单一写线程」「四视图同轮发布」不破 —— 本方案不碰发布路径与 <code>view_lock</code>;</li>
+  <li><code>rid</code> 语义不变: 仍是服务端版本游标, 不做请求去重键;</li>
+  <li><code>/api/state</code> 载荷形状、<code>full/updated/delta</code> 契约零改动;</li>
+  <li>推送仍是<b>加速手段</b>, 轮询仍是<b>兜底</b> —— 不允许出现「只能靠推送」的路径;</li>
+  <li>任何静默失效都不得把数据冻住: 兜底必须在有界时间内接管。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+
+<h3>2.1 两份真机响应的反解</h3>
+<table>
+  <tr><th>字段</th><th>1.txt</th><th>2.txt</th><th>推论</th></tr>
+  <tr><td>应答 <code>rid</code></td><td>1796476458</td><td>1796476459</td><td>两次发布之间的相邻两代</td></tr>
+  <tr><td><code>updated</code> / <code>full</code></td><td><code>false</code> / <code>false</code></td><td><code>true</code> / <code>false</code></td><td>一条空转、一条增量</td></tr>
+  <tr><td>载荷</td><td>仅 status, 2505 B</td><td>delta 27 种子行 + 3 组行, 8065 B</td><td>前者零数据</td></tr>
+  <tr><td>反推请求 rid</td><td>458</td><td><b>也是 458</b></td><td><b>两条 URL 逐字节相同</b></td></tr>
+  <tr><td><code>traffic.ts</code> / <code>search_rev</code></td><td colspan="2">完全一致</td><td>同一次流量快照</td></tr>
+  <tr><td><code>server_state</code></td><td>连接 28, alltime_dl …848</td><td>连接 27, alltime_dl …041(+3193 B)</td><td>中间隔了一次同步 ⇒ 非并发</td></tr>
+</table>
+<p class="aside">判据链: <code>ensure_state</code> 只在 <code>rid == ver</code> 时回 <code>updated:false</code> ⇒ 第一条请求必带 458; 第二条能取到 459 的增量 ⇒ 它也带 458。两条同 URL、相隔约一个同步拍。</p>
+
+<h3>2.2 相位锁的形成</h3>
+<pre><code>主轮询:  每轮落定后 scheduleNext() 重新起算   <span class="cm">// polling.js:884, 由 _refreshOnce 尾部调用</span>
+         ⇒ 下一次落拍 = 本次落定 + basePollMs()   <span class="cm">// 292 种子 → 1500ms</span>
+发布周期: sync_interval(1.5s) + 主循环单拍开销 δ   <span class="cm">// models.py:576</span>
+         ⇒ 下一次发布 = 上次发布 + 1500 + δ
+
+落拍时刻 ≈ 发布 + 60(ver 去抖) + 取数耗时 + 1500
+发布时刻 = 发布 + 1500 + δ
+δ &gt; 60ms(ver 去抖) + 取数耗时 ⇒ 轮询恒落在下一次发布之前 ⇒ 必然 updated:false, 60ms 后 ver 再用同一 rid 取增量
+</code></pre>
+<p>292 种子 + 210 组的单拍开销 δ 远大于 65ms, 所以是<b>确定性成对</b>, 不是偶发 —— 与用户「总是出现两个」的观测一致。</p>
+
+<h3>2.3 为什么 2026-11-21 的修复拦不住</h3>
+<p><code>_refreshInFlight / _refreshQueued</code> 合流壳只合并<b>在途重叠</b>的两条请求。本次两条是<b>串行</b>的: 第一条早已落定(<code>_refreshInFlight</code> 已复位), 第二条才起拍 —— 合流壳从构造上无从合并。症状复发、机制不同, 收尾时坑档按「复发 +1 并写明未命中原因」记。</p>
+
+<h3>2.4 成本</h3>
+<table>
+  <tr><th>面</th><th>今天</th></tr>
+  <tr><td>请求量</td><td>40 条/分(1.5s), 其中约半数为零数据空转; 静默期仍 40 条/分</td></tr>
+  <tr><td>服务端</td><td>每代多一次 <code>status_snapshot</code> + <code>_status_payload</code> + gzip(空转轮 ~2.5 KB)</td></tr>
+  <tr><td>可观测性</td><td>F12 长期噪音, 掩盖真实异常请求</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+
+<p>根子在于「安静」不可判: 客户端无法区分「真没变化」与「推送静默失效」, 任何<b>时间窗</b>都只能在「空转请求」与「数据冻住」之间二选一 —— 窗口取小, 静默期照样空转; 窗口取大, 失效期数据冻住。所以不在前端猜, 而是<b>让服务端每拍证明自己活着</b>。</p>
+
+<h3>3.1 主线: 新增 <code>beat</code> 活信号</h3>
+<ul>
+  <li><b>发点</b>: <code>WebRuntime.flush_views()</code> 入口 —— 同步线(<code>module.on_sync_line</code>)与任务线(<code>module.on_task_line</code>)每拍各调一次, 是主循环活着的直接证据。SSE 生成器线程发的 <code>: keepalive</code> 注释帧<b>不能</b>替代: 主循环卡死时它照发, 且 JS 根本看不到。</li>
+  <li><b>形状</b>: <code>event: beat</code> + <code>{"ver": &lt;当前 group_view_ver&gt;}</code>。路由层无需改动 —— <code>routes/events.py</code> 的 <code>frame(ev.get("type") or "msg", ev.get("payload") or {})</code> 按事件字典取键, 任意事件名天然透传。</li>
+  <li><b>成本</b>: 每客户端每拍一个几十字节 SSE 帧, 零 HTTP 请求。</li>
+  <li><b>语义分工</b>: <code>ver</code> = 「变了」的即时信号(保留); <code>beat</code> = 「没变, 但生产端还活着」的证明(新增)。</li>
+</ul>
+
+<h3>3.2 前端三处落点(全部在 <code>static/shared/polling.js</code>)</h3>
+<table>
+  <tr><th>#</th><th>落点</th><th>行为</th></tr>
+  <tr><td>F1</td><td><code>startEvents</code> 增 <code>beat</code> 监听</td><td>更新 <code>_lastBeatAt</code>; 取 <code>ver</code> 与 <code>_lastVerSeen</code> 比较, <b>仅当更大</b>才走 ver 的取数路径(版本去重, 杜绝 beat 与 ver 各发一条)</td></tr>
+  <tr><td>F2</td><td><code>scheduleNext</code> 的 <code>guard</code></td><td><code>this.authOk &amp;&amp; !this._pushFresh()</code>; <code>_pushFresh() = !this.altOverride &amp;&amp; pollFails === 0 &amp;&amp; _esConnected === true &amp;&amp; Date.now() - _lastBeatAt &lt; 2 × basePollMs()</code>。骨架已有 <code>guard</code> 钩子, 不满足时只重排不发请求</td></tr>
+  <tr><td>F3</td><td>取数失败分支</td><td><code>pollFails &gt; 0</code>(既有态, 成功即清零) 时 <code>_pushFresh()</code> 恒 false ⇒ 门控持续开启, 轮询按既有退避曲线重试。<b>!不能只清 <code>_lastBeatAt</code></b>: 推送健康时下一拍 beat 立刻回填, 门控一拍内重新关闭, 重试只能等下一个 <code>ver</code>(可能永不发生) —— 数据冻住</td></tr>
+  <tr><td>F4</td><td><code>stopEvents</code> 归置</td><td>与 <code>_esConnected</code> 同点复位 <code>_lastBeatAt</code> / <code>_lastVerSeen</code>, 重登后首拍仍算「未确认」</td></tr>
+  <tr><td>F5</td><td>备用速度确认窗(<code>_pushFresh()</code> 第三臂)</td><td><code>altOverride</code> 在途时门控必须开: <code>use_alt_speed_limits</code> 不是视图行, 切换<b>不产生 <code>ver</code></b>, <code>dialogs_meta.js</code> 明写「轮询是唯一确认通道」, 对账单点 <code>_altOverrideReconcile</code> 只在 <code>_refreshOnce</code> 的 <code>statsServer</code> 赋值处跑。零请求 ⇒ 8s 兜底清除后乌龟高亮回落读旧 <code>statsServer</code>, 显示成切换前状态直到下一次无关 <code>ver</code></td></tr>
+</table>
+
+<h3>3.3 四场景对照</h3>
+<table>
+  <tr><th>场景</th><th>今天</th><th>本方案</th></tr>
+  <tr><td>静默(无净变化, 常态)</td><td>1 条 / 1.5s, 全 <code>updated:false</code></td><td><b>0 条</b>(beat 带同一 ver → 去重不取数)</td></tr>
+  <tr><td>有变化</td><td>空转 1 条 + 增量 1 条(同 rid)</td><td><b>1 条</b>(ver 触发; 随后 beat 版本相同 → 去重)</td></tr>
+  <tr><td>推送静默失效</td><td>无感(轮询兜着)</td><td>连续 2 拍无 beat → 轮询回落 <code>basePollMs()</code>; 检测上界 = 窗口 + 一拍(1.5s 档约 4.5s, 见 §07), 之后与今天一致</td></tr>
+  <tr><td>取数失败(推送正常)</td><td>轮询 1.5s 重试 + 退避</td><td><code>pollFails &gt; 0</code> 即门控常开 → 轮询按既有退避接管, 语义不变</td></tr>
+  <tr><td>备用速度切换未确认</td><td>轮询 1.5s 内对账清除覆盖层</td><td>同样 1.5s 内对账 —— <code>altOverride</code> 在途时门控不关(F5), 确认后自动关闭</td></tr>
+  <tr><td>静默期状态栏 <code>server</code> 段</td><td>1.5s 随轮询刷新</td><td>改随 <code>ver</code> 刷新(真静默期这些值本就不变); 唯一例外是备用速度确认窗, 由 F5 单独兜住</td></tr>
+</table>
+
+<h3>3.4 被否的备选</h3>
+<table>
+  <tr><th>备选</th><th>否决理由</th></tr>
+  <tr><td>纯前端盲窗(<code>now - _lastVerAt &lt; k × basePollMs</code>)</td><td>静默期请求量维持现状不变; 失效模式必须靠 ≥3 倍分档的盲窗, 拿常态新鲜度换常态请求量 —— 用户已否</td></tr>
+  <tr><td>请求层最小间隔去重</td><td>只把浪费变稀, 双驱动结构原样保留; 且会把合法的切视图补拍一起吃掉</td></tr>
+  <tr><td>摘掉主轮询只靠 ver</td><td>反代缓冲/静默失效时零兜底, 直接违反不变量 5</td></tr>
+  <tr><td>ver 事件每拍都推(复用事件名)</td><td>「ver = 变了」的语义被污染, 前端无法区分「变了」与「还活着」, 去重判据退化成猜</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+
+<p class="aside">步号映射(机器区): 下表 <b>S1–S6</b> = task YAML 的 step id <code>s1-backend-beat</code> / <code>s2-fe-beat</code> / <code>s3-poll-gate</code> / <code>s4-guard-sync</code> / <code>s5-e2e</code> / <code>s6-wrap</code>; 推进走 <code>commands run kb.step -- webui-poll-beat-gate &lt;step-id&gt; done --evidence "..."</code>, 首步离开 <code>open</code> 即自动把 task/plan 抬 In Progress。</p>
+
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr>
+    <td><b>S1</b><br>后端 beat</td>
+    <td><code>WebRuntime.flush_views()</code> 入口加一条 <code>self.notify("beat", {"ver": self.group_view_ver})</code>(web 层, 不碰 core 分层); 注释写明「每拍证明主循环活着, 与 <code>: keepalive</code> 的分工」</td>
+    <td>单测: 调一次 <code>flush_views</code> ⇒ 订阅队列收到恰一条 <code>beat</code> 且 <code>ver</code> 等于当前版本; 无订阅者时零异常(既有 <code>notify</code> 空转路径)</td>
+  </tr>
+  <tr>
+    <td><b>S2</b><br>前端 beat 监听</td>
+    <td>F1: 注册 <code>beat</code> 监听 + <code>_lastBeatAt</code>/<code>_lastVerSeen</code> 记账 + 版本去重; ver 监听同步记 <code>_lastBeatAt</code>(ver 也是活证据)与 <code>_lastVerSeen = max(...)</code></td>
+    <td>静态电池: 同版本 beat 不触发取数; 更高版本 beat 触发恰一次取数; ver 后紧跟同版本 beat 不二次取数(在途亦不叠)</td>
+  </tr>
+  <tr>
+    <td><b>S3</b><br>轮询门控</td>
+    <td>F2 + F3 + F4 + F5: <code>guard</code> 加 <code>_pushFresh()</code>; 失败清位; <code>stopEvents</code> 归置; 备用速度确认窗</td>
+    <td>新增电池 <code>test_r4_beat_gate_truth_table</code>(同文件, 函数名照既有 <code>test_r4_*</code> 族, 不写节号): SSE 通 + beat 新鲜 + <code>pollFails=0</code> + 无 <code>altOverride</code> → 关; beat 过期 → 开; <code>_esConnected</code> 非 true → 开; <code>pollFails &gt; 0</code> 且 beat 新鲜 → <b>开</b>(F3 那条致命臂); <code>altOverride</code> 在途且 beat 新鲜 → <b>开</b>(F5 那条); 反向: 门控开启时轮询按分档照跑</td>
+  </tr>
+  <tr>
+    <td><b>S4</b><br>守阵同步</td>
+    <td><code>test_webui_static_r4_poll_auth_lifecycle.py</code> 的「事件面清单恰为 cmd/truth/skip_check/errlog/ver 五项」改为六项(+<code>beat</code>); 文件头「测试计划」docstring 同步</td>
+    <td>该电池全绿; 新增节命名与既有 <code>test_r4_*</code> 族一致</td>
+  </tr>
+  <tr>
+    <td><b>S5</b><br>e2e 正向</td>
+    <td>桩服务不发 SSE, 用注入法模拟<b>持续</b> beat 流: <code>page.evaluate</code> 置 <code>_esConnected = true</code> 并起一个 <code>setInterval(300ms)</code> 持续回填 <code>_lastBeatAt = Date.now()</code>(一次性注入会在 3s 后过期, 门控开启反把断言弄红), 数 6s 内 <code>/api/state</code> 请求数 = <b>0</b>; 落在 <code>tests/e2e/delta-sync.spec.mjs</code>(已有旁听请求串的探针)</td>
+    <td>该用例绿; 既有「轮询间隔按种子量分档」断言不动且仍绿(桩无 SSE ⇒ 门控恒开)</td>
+  </tr>
+  <tr>
+    <td><b>S6</b><br>收口</td>
+    <td><code>test.full</code> 全量 + 新基线切片; 坑档按「复发 +1 并写明未命中原因」记录(合流壳只拦并发、拦不住串行)</td>
+    <td>全绿且基线数字实测誊写</td>
+  </tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。<code>beat</code> 活信号方案已在 grilling 第 3 轮经用户拍板(<b>按推荐</b>), 结论迁 §06。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>#</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>根因认定为<b>轮询与 ver 推送的相位锁</b>(串行两条同 URL), 不是并发双发 —— 由两份真机响应反解 + 用户 F12 观测共同确认</td><td>26-12-06</td></tr>
+  <tr><td>D2</td><td>修在<b>驱动层</b>, 不加请求层时间去重</td><td>26-12-06</td></tr>
+  <tr><td>D3</td><td>引入 <code>beat</code> 活信号, <b>不用盲时间窗</b>; 窗口降级为纯故障检测计时器(2 × <code>basePollMs()</code>), 不承担新鲜度</td><td>26-12-06</td></tr>
+  <tr><td>D4</td><td>静默期归零: beat 带 <code>ver</code>, 前端按版本去重, 同版本 beat 不取数</td><td>26-12-06</td></tr>
+  <tr><td>D5</td><td>取数失败期间门控常开(<code>_pushFresh()</code> 含 <code>pollFails === 0</code>), 轮询按既有退避接管 —— 只清时间戳无效, 下一拍 beat 会把门控重新关上</td><td>26-12-06</td></tr>
+  <tr><td>D6</td><td>范围: <code>flush_views</code> 一处 <code>notify</code> + <code>polling.js</code> 四处落点 + 守阵同步; 不动 <code>/api/state</code> 载荷、不动 <code>rid</code> 语义、不加新端点</td><td>26-12-06</td></tr>
+  <tr><td>D7</td><td>验收: 静态电池真值表 + 反向断言 + e2e 注入法; 事件面守阵 5 → 6</td><td>26-12-06</td></tr>
+  <tr><td>D8</td><td>本轮只出计划与机器区: 伴随 task YAML 由 <code>kb.new plan --steps</code> 原子建(6 步, 见 §04 步号映射); 不入池 issue、不启动实施</td><td>26-12-06</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>推送静默失效期数据陈旧上界 = 窗口 + 一拍(1.5s 档约 4.5s)</td><td>反代缓冲 / 主循环卡顿使 beat 断流</td><td>检测窗 = 2 × <code>basePollMs()</code>, 但 <code>guard</code> 只在轮询拍边界求值 ⇒ 实际接管上界 = 窗口 + 一个轮询间隔(1500ms 档 3000+1500=4.5s; 2000ms 档 4+2=6s)。这是本方案唯一的新增代价, 且为<b>一次性</b>, 不是稳态</td></tr>
+  <tr><td>推送健康但取数持续失败 ⇒ UI 冻在旧数据</td><td><code>/api/state</code> 5xx/超时</td><td>门控判据含 <code>pollFails === 0</code>: 失败即常开, 轮询按既有退避曲线(翻倍至 15s 封顶)重试, 一次成功才清 <code>pollFails</code>。<b>!只清时间戳无效</b> —— 下一拍 beat 立刻回填, 门控一拍内重新关闭</td></tr>
+  <tr><td>静默期状态栏 server 段不刷新</td><td><code>statsServer</code> 只在 <code>_refreshOnce</code> 里写(<code>polling.js:828</code> 附近), 零请求即零更新</td><td>本方案下 <code>status.server</code> 的新鲜度改由 <code>ver</code> 承载: 磁盘剩余/连接数/对等连接在下载活跃时必然带动种子行变化 ⇒ 必有 <code>ver</code>; 真静默期这些值本就不变。备用速度切换是例外, 由 F5 的 <code>altOverride</code> 臂兜住(§3.3 末两行)。<b>不把 server_state 塞进 beat</b>(违反「只推信号与小真值」的 SSE 契约)</td></tr>
+  <tr><td>出拍间隔超过检测窗 ⇒ 门控恒开</td><td>钳制后的 <code>sync_interval</code>(<code>= min(config.sync_interval, main_tick)</code>, <code>qbmanager.py:588</code>) 大于 2 × <code>basePollMs()</code></td><td>退化为今天的双驱动(请求多一条, 不冻结) —— 保守向。beat 由同步线与任务线各发一次, 单把 <code>config.sync_interval</code> 调大只会被钳到 <code>main_tick</code>; 真要触发得<b>连 <code>main_tick</code> 一起抬</b>(两者都 &gt; 2 × <code>basePollMs()</code>)。窗口不跟配置联动是有意的: 前端读不到这两个值, 用观测间隔自适应会把抖动当故障</td></tr>
+  <tr><td>beat 帧量与既有 keepalive 叠加</td><td>每拍一条 beat, 5s 一条 <code>: keepalive</code></td><td>量级为几十字节/拍, 不触达 <code>SSE_KEEPALIVE_S</code> 语义; 若嫌冗余, 后续可让 keepalive 只在 beat 断流时发(不在本次范围)</td></tr>
+  <tr><td>版本去重误吃合法补拍</td><td>切视图 / 登出重登时 <code>_lastVerSeen</code> 残留</td><td>F4 随 <code>_esConnected</code> 复位; 切视图走 <code>goView</code> 显式 <code>refresh()</code>, 不经版本判据</td></tr>
+  <tr><td>门控把「兜底」变成「唯一」</td><td><code>_pushFresh()</code> 判据写错(如只看 <code>_esConnected</code>, 或漏掉 <code>pollFails</code> / <code>altOverride</code>)</td><td>判据必须同时要求「<code>pollFails === 0</code>」+「<code>altOverride</code> 未在途」+「已连上」+「beat 新鲜」四项; 静态电池真值表逐臂钉住, 且必须保留「<code>_esConnected</code> 非 true → 开」「<code>pollFails &gt; 0</code> → 开」「<code>altOverride</code> 在途 → 开」三臂</td></tr>
+  <tr><td>事件面守阵漏改</td><td>只加监听不改断言</td><td>S4 与 S2 同批提交(守阵判红即拦)</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-06-0531</span> 初版: 由真机两份响应(<code>1.txt</code>/<code>2.txt</code>)反解出「同 URL 成对、非并发」指纹, 经 grilling 三轮收敛到 <code>beat</code> 活信号 + 轮询看门狗门控方案; 记录 D1–D8。</li>
+  <li><span class="tag">R1 · 26-12-06-0531</span> 评审 r1 修订(1 blocker + 2 major + 1 minor + 3 nit 全修): ①门控判据补 <code>pollFails === 0</code>(原「失败清时间戳」被下一拍 beat 立刻回填, 重试只能等下一个 ver, 会冻数据); ②检测上界改「窗口 + 一拍」并补出拍间隔超窗的退化说明; ③补静默期状态栏 <code>status.server</code> 不刷新的后果与「不把 server_state 塞进 beat」的取舍; ④e2e 改持续注入 beat 流并断言 6s 内 0 条(一次性注入 3s 后过期, 原 ≤1 断言必红); ⑤引文校正(<code>frame(ev.get(...))</code> / δ 阈值含取数耗时 / 电池改指函数名)。</li>
+  <li><span class="tag">R2 · 26-12-06-0531</span> 评审 r2 修订(1 major + 1 minor + 1 nit 全修): ①新增 F5 —— 备用速度切换的确认通道 <code>use_alt_speed_limits</code> 不是视图行、不产生 <code>ver</code>, <code>altOverride</code> 在途时门控必须开(否则 8s 兜底清除后乌龟高亮回落读旧值); ②出拍间隔超窗的触发条件按 <code>qbmanager.py:588</code> 的 <code>min(sync_interval, main_tick)</code> 钳制改写; ③§3.3 补「备用速度未确认」「静默期状态栏 server 段」两行, 消掉悬空的 §3.3 引用。</li>
+  <li><span class="tag">R3 · 26-12-06-0531</span> 评审 r3 修订(2 minor 全修, 自查闭合): F11 → 出拍间隔超窗的触发条件删去「任务线 <code>main_tick</code> 或」, 只留「钳制后的 <code>sync_interval</code>」(beat 两条线各发一次, <code>main_tick</code> 单独变大饿不死 beat); F12 → §07 门控清单从三项补到四项, 补上 <code>altOverride</code> 臂, 与 F2 公式 / S3 真值表对齐。</li>
+</ul>
+
+</div>
+</body>
+</html>

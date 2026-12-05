@@ -1,0 +1,38 @@
+topic: webui-poll-beat-gate
+plan: memory-bank/plans/26-12-06-0531-plan-webui-poll-beat-gate.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s1-backend-beat
+  state: open
+  evidence: ''
+  updated: 2026-12-06 05:31
+- id: s2-fe-beat
+  state: open
+  evidence: ''
+  updated: 2026-12-06 05:31
+- id: s3-poll-gate
+  state: open
+  evidence: ''
+  updated: 2026-12-06 05:31
+- id: s4-guard-sync
+  state: open
+  evidence: ''
+  updated: 2026-12-06 05:31
+- id: s5-e2e
+  state: open
+  evidence: ''
+  updated: 2026-12-06 05:31
+- id: s6-wrap
+  state: open
+  evidence: ''
+  updated: 2026-12-06 05:31
+events:
+- time: 2026-12-06 06:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划件 26-12-06-0531 入库(含伴随 task YAML 6 步): 相位锁根因 + beat 活信号方案 D1-D8; 评审 4 轮(r1 blocker 1/major 2/minor 1/nit 3 -> r2 major 1/minor 1/nit 1 -> r3 minor 2 -> r4 零发现)全修, 零 actionable 出口'
+hold: ''
+checksum: ed982cab8c1e3cef39c29a21974f129a2ced636c27360ec045a27f25b8b4b548
