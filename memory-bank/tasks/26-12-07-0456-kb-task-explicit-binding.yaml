@@ -1,0 +1,38 @@
+topic: kb-task-explicit-binding
+plan: memory-bank/plans/26-12-07-0456-plan-kb-task-explicit-binding.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: p0-schema
+  state: open
+  evidence: ''
+  updated: 2026-12-07 04:56
+- id: p1-create
+  state: open
+  evidence: ''
+  updated: 2026-12-07 04:56
+- id: p2-address
+  state: open
+  evidence: ''
+  updated: 2026-12-07 04:56
+- id: p3-migrate
+  state: open
+  evidence: ''
+  updated: 2026-12-07 04:56
+- id: p4-guard-docs
+  state: open
+  evidence: ''
+  updated: 2026-12-07 04:56
+- id: p5-verify
+  state: open
+  evidence: ''
+  updated: 2026-12-07 04:56
+events:
+- time: 2026-12-07 05:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 自查闭合(4 条全 fix): F1(major) P3 闸门先于 P4 迁移->对调批次, 迁移后无例外; F2(major) 收编按 step id 保留 done 会误翻->只收全 open 占位, 已完成/真步骤 rc=1; F3(minor) P4 条目 2+2 重叠->改为 3 Open + 2 已完成(即无关两条); F4(nit) 歧义示例不可达->换成 topic 命中 3 条 issue task。增量 21 行<=30, 无 blocker/敏感面 -> 自查闭合, 不重派。'
+hold: ''
+checksum: d0109fe295fdf60f2d63df1866fa262de3e13c6c726d60429e15b7920737c1fb

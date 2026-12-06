@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>task 身份与 issue 绑定解耦: 从 topic 合并改为显式认领</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="kb-task-explicit-binding">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-07-0456">
+<meta name="doc-updated" content="26-12-07-0456">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-07-0456-kb-task-explicit-binding.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: kb-task-explicit-binding</div>
+<h1>task 身份与 issue 绑定解耦: 从 topic 合并改为显式认领</h1>
+<p class="lede">本篇只回答: 怎么把 task 的身份键从 <code>doc-topic</code> 中解耦，让同 topic 的无关 issue 不再自动共享一份 task，同时让 agent 修 issue 时仍然只用手里的 slug 就能走完全程。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-07-0456 · <b>doc-updated</b> 26-12-07-0456 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令 + 两轮 grilling(Q1-Q8, 2026-12-07) + 本机取证(733 issue / 75 个多 issue topic / 33 份 task YAML) + 前序计划 26-12-01-2202 / 26-11-07-0549
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>事故</b>: 2026-12-06 批量入池 5 条 issue 时统一用了专题 <code>relocate-anchor-handover-collision</code>，<code>kb.new issue</code> 按 topic 把它们并进同一份 task。task 只有一个 <code>verify</code> 占位步骤，<code>kb.step</code> 把它标 done 时，级联把 5 条 issue 全部翻成 Done；靠手工 <code>hold</code> 才拉回 In Progress。其中 2 条与 relocate 完全无关。</p>
+<p><b>目标</b>: 不相关 issue 在机制上不可能被自动绑到一起；真正相关的一组 issue 仍能用一份 task 推进；agent 不需要先学一个叫 task key 的新概念，修 issue 时用手里的 slug/路径就能寻址。</p>
+<h3>设计底线(不变量)</h3>
+<ul>
+  <li><b>I1 身份解耦</b>: task 有独立 <code>key</code>，全局唯一；<code>doc-topic</code> 只做视图分组，不参与 task 合并。</li>
+  <li><b>I2 默认自包含</b>: issue 出生只建自己的 task，<code>key = issue slug</code>；topic 相同的另一条 issue 不会因此进入同一份 task。</li>
+  <li><b>I3 显式认领</b>: 多 issue 共享 task 只允许通过显式动作(<code>kb.new plan --issues</code> 或 <code>--task-key</code>)发生；写入时留 adoption 事件，事后可审计。</li>
+  <li><b>I4 级联只认绑定</b>: task 状态只级联到 <code>issues[]</code> 与 <code>plan</code> 显式列出的文档；多 issue task 整批同翻，不做半套。</li>
+  <li><b>I5 按制品寻址</b>: 命令优先接受 issue slug/路径、plan topic/路径、task key/路径；命中多份时 rc=1 并列候选，绝不猜。</li>
+  <li><b>I6 错误状态可机检</b>: key 重复、多 issue 无 owner、issue 与 task 反向引用不一致，<code>kb.state --check</code> 判红。</li>
+  <li><b>I7 引导不靠记忆</b>: 默认值负责“不做错”，命令输出负责“知道下一步”，文档只做索引与例外说明。</li>
+</ul>
+<p><b>完成判据</b>: 同 topic 批量建 5 条 issue 得到 5 份独立 task；带 <code>--issues</code> 的 plan 得到 1 份合并 task 且原占位 task 退休；寻址歧义不写盘；当前 5-issue task 拆分完成；<code>test.full</code> 与知识库机检全绿。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+  <li><b>一份 task 挂了 5 条 issue</b>: <code>memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml:3-8</code> 的 <code>issues[]</code> 列了 5 条；task 的 <code>steps</code> 只有一个 <code>verify</code> (<code>:11-12</code>)；一次 <code>kb.step verify done</code> 就级联翻 5 条 issue，<code>hold</code> (<code>:62</code>) 成为唯一纠正手段。</li>
+  <li><b>这是写死的设计，不是误操作</b>: <code>.commands/kb/config.toml:72-73</code> 明确“issue 无条件建带 verify 占位步骤的 task YAML”“plan 同 topic 已存在按 step id 合并”；<code>memory-bank/conventions/doc-forms.md:89,92</code> 把“同 topic task YAML”写成派生规则。</li>
+  <li><b>基数守卫只守了一半</b>: 前序计划 <code>26-12-01-2202</code> 的 I2(<code>:75</code>) 是“一个 issue 恰一 task”，机检只拦 issue 声明多份 task；task 侧挂多少 issue 没有上限，所以 5 条同 topic issue 挂一份 task 在机检上完全合法。</li>
+  <li><b>误绑发生在写入时</b>: 5 条 issue 来自 HANDOFF §7 的“计划外问题”，批量入池统一复制了当前会话 task 的 topic；其中 <code>docs-agents-md-stale-pitfall-writing</code> 与 <code>kb-cap-debt-flaky-guards-slices</code> 与 relocate 无关。</li>
+  <li><b>爆炸半径目前小，但机制风险大</b>: 733 条 issue 里 75 个 topic 有多条 issue(最大 70 条)，但多数是机器区之前的历史件，没有 task YAML；现有 33 份 task YAML 中只有 1 份多 issue，12 份单 issue，其余是 plan task。旧账基本没中招，继续按 topic 批量入池就会继续中招。</li>
+  <li><b>只改文档不成立</b>: 规则写在 SKILL/doc-forms 里，agent 批量入池时仍会顺手复制 topic；必须让默认值安全，并让错误状态收不了尾。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线是把“task 是谁”和“文档属于哪个专题”拆成两件事：专题继续做视图主键，task 用自己的 <code>key</code> 做身份；两者只在显式认领时发生关系。前序计划 <code>26-12-01-2202</code> 的 I1/I2 中“同 topic 建档/合并”的措辞由本计划改判，其余机器区 schema、events/checksum、自动级联保留。</p>
+<h3>task YAML 增量</h3>
+<pre><code>key: kb-task-explicit-binding   # 新增; 全局唯一; 新建必填
+topic: kb-task-explicit-binding # 保留; 视图分组, 不参与合并
+plan: ''                        # 保留; plan task 非空
+issues: []                      # 保留; 显式绑定的 issue
+# steps/events/hold/checksum 不变</code></pre>
+<h3>三条写入路径</h3>
+<table>
+  <tr><th>场景</th><th>动作</th><th>task 结果</th></tr>
+  <tr><td>新 issue(无计划)</td><td><code>kb.new issue &lt;slug&gt; ...</code></td><td>新建独立 task，<code>key=slug</code>，<code>issues=[issue]</code>，<code>verify</code> 占位，<code>steps_provisional=true</code>；不查同 topic 的其他 task。</td></tr>
+  <tr><td>plan 收编 issue</td><td><code>kb.new plan --issues a,b,c</code></td><td>建/复用 plan task(<code>key=plan topic</code>)；只吸收全 open 的 <code>steps_provisional</code> 占位 task —— 丢弃 <code>verify</code> 占位、改用 plan 的步骤，issue 的 <code>doc-refs</code> 改指 plan task，原占位 task 清空 <code>issues[]</code> 后退休(Dropped，事件注明 adopted by)。已有 done/blocked 步骤或真步骤的 issue 拒绝收编(rc=1)，保持独立 task，避免把一条已完成步骤合并成整批 Done。</td></tr>
+  <tr><td>认领历史 issue</td><td><code>kb.new task --from-issue &lt;issue&gt;</code></td><td>历史 issue(机器区之前、没有 task)按需建 task，<code>key=slug</code>，<code>issues=[issue]</code>，并补双向认领链；不批量迁移 733 条历史件。</td></tr>
+</table>
+<p class="aside">收编前置: 目标 issue 的 task 必须 <code>steps_provisional=true</code> 且所有 step 为 open；任何已完成/阻塞/真步骤的 task 都不吸收。批量相关 issue 的逃生口: <code>kb.new issue ... --task-key &lt;key&gt;</code> 显式挂到已有 task，写入 adoption 事件。它不是默认路径；默认路径永远是第一条。</p>
+<h3>寻址</h3>
+<p><code>kb.step</code> / <code>kb.state</code> / <code>kb.wrap</code> 共用一个解析器，顺序固定:</p>
+<ol>
+  <li>task <code>key</code> 精确命中(唯一)；</li>
+  <li>task 文件路径；</li>
+  <li>issue slug/路径 → 读该 issue 的 <code>doc-refs</code> → 唯一 task；</li>
+  <li>plan topic/路径 → 读 <code>task.plan</code> → 唯一 task；</li>
+  <li>兼容别名: <code>task.topic</code> 等于输入，且只有一份 task 命中；</li>
+  <li>任一环节命中多份 → rc=1，打印 <code>key / 绑定 issue / status / 剩余步骤</code>，零写入。</li>
+</ol>
+<h3>级联与视图</h3>
+<ul>
+  <li>级联只遍历 <code>task.issues[]</code> 与 <code>task.plan</code>，不再扫同 topic 文档；多 issue task 视为一个显式工作单元，状态整批同翻；需要分批完成就拆 task。</li>
+  <li><code>kb.active</code> 的 task 行显示 <code>key</code> 与绑定 issue slug；<code>kb.nav</code> 的专题视图仍按 <code>doc-topic</code> 分组，两者不再互相决定。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>批</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><b>P0</b> schema + 回填</td><td><code>task_yaml.py</code> 增 <code>key</code> 字段(非空、唯一)，读写/合并/checksum 同步；33 份存量 task 用 API 回填 <code>key=topic</code>(已核 topic 无重复)；<code>kb.state --check</code> 增 key 唯一性检查。</td><td>33 份 task 全部有 key 且唯一；<code>kb.check</code>/<code>kb.docmap</code> 绿；回填前后 <code>kb.step</code> 行为不变。</td></tr>
+  <tr><td><b>P1</b> 建档语义</td><td><code>new_doc.py</code>: issue 不再按 topic 查/并 task，固定 <code>key=slug</code>；plan 增 <code>--issues</code> 收编，收编前置只接受全 open 的 <code>steps_provisional</code> 占位 task(丢弃 verify 占位)，已完成/阻塞/真步骤的 issue 一律 rc=1 拒收；无 <code>--issues</code> 时建自己的 task 且 key 撞车 rc=1 并提示“用 --issues 收编或换 topic”；task 增 <code>--key</code> / <code>--from-issue</code>；<code>--task-key</code> 显式挂靠并写 adoption 事件。</td><td>同 topic 连建 5 条 issue 得到 5 份 task；plan <code>--issues</code> 对全 open 占位合并后只有 1 份 task 且原占位 task Dropped；已完成/真步骤 issue 收编 rc=1 零写入；无 <code>--issues</code> 的 plan 不吞 issue。</td></tr>
+  <tr><td><b>P2</b> 寻址 + 级联</td><td><code>task_state.py</code>/<code>wrap_session.py</code> 接统一解析器(issue/plan 路径、slug、topic、key)；歧义列候选；级联改走显式绑定；<code>kb.status</code> 退休 task 前先清空 <code>issues[]</code> 并落事件。</td><td>issue 被 plan 收编后仍可用原 slug 寻址；歧义输入 rc=1 且文件逐字节不变；单 issue task 的 step 只翻自己。</td></tr>
+  <tr><td><b>P3</b> 现事故迁移</td><td>把 5-issue task 全部拆开: 3 条未修 relocate bug 各建 <code>key=slug</code> 的 Open task；2 条已完成(即与 relocate 无关的那两条)各建 Done task 并改回各自 <code>doc-topic</code>，证据摘录原 task events 并注明来源；原 task 清空 <code>issues[]</code> 后 Dropped，事件写拆分去向。用一次性迁移脚本复用 task_yaml API，不手改 YAML。</td><td>不存在无 owner 的多 issue task；5 条 issue 各自 key 与状态正确(3 Open / 2 Done)；<code>kb.state --check</code> 绿；<code>kb.active</code> 显示 5 条独立 task。</td></tr>
+  <tr><td><b>P4</b> 闸门 + 引导</td><td>迁移完成后启用新增机检: 多 issue task 必须有非空 <code>plan</code> 或 adoption 事件；issue 的 task ref 与 task.<code>issues[]</code> 双向一致；plan 的 issue refs 必须是 task.<code>issues[]</code> 子集；键唯一。命令输出统一 <code>NEXT:</code> 行与歧义菜单；同步更新 doc-forms、create-issue SKILL、memory-bank SKILL、commands 配置 note、AGENTS.md 一行指针。</td><td>每条新闸门红绿双验；迁移后的存量 task 无例外通过；<code>doc.links</code>/<code>doc.caps</code>/<code>doc.drift</code>/<code>kb.check</code> 绿；AGENTS.md 仍在 8000 字符内；按文档走一遍不查源码也能完成建档。</td></tr>
+  <tr><td><b>P5</b> 验证收口</td><td>场景测试固化 agent 路径: 同 topic 批量、plan 收编、历史 issue 认领、歧义寻址、无计划直接修；<code>test.full</code> + 新基线切片；评审与文档回写。</td><td>五场景全绿、负例全红；<code>test.full</code> 全绿(数字走 <code>kb.baseline</code>)；评审零 actionable。</td></tr>
+</table>
+<h3>改动落点</h3>
+<table>
+  <tr><th>面</th><th>文件</th></tr>
+  <tr><td>schema / 合并 / checksum</td><td><code>.agents/skills/memory-bank/scripts/task_yaml.py</code></td></tr>
+  <tr><td>建档 / 收编 / 显式挂靠</td><td><code>.agents/skills/memory-bank/scripts/new_doc.py</code></td></tr>
+  <tr><td>寻址 / 级联 / 闸门</td><td><code>.agents/skills/memory-bank/scripts/task_state.py</code> · <code>wrap_session.py</code> · <code>flip_status.py</code></td></tr>
+  <tr><td>视图 / 认领链</td><td><code>.agents/skills/memory-bank/scripts/gen_active_recent.py</code> · <code>gen_doc_map.py</code></td></tr>
+  <tr><td>命令面</td><td><code>.commands/kb/config.toml</code>(kb.new / kb.step / kb.state / kb.wrap)</td></tr>
+  <tr><td>测试</td><td><code>tests/unit/test_memory_bank_task_yaml.py</code> · <code>test_memory_bank_task_state.py</code> · <code>test_docs_forms.py</code> · 新场景测试</td></tr>
+  <tr><td>指引</td><td><code>memory-bank/conventions/doc-forms.md</code> · <code>.agents/skills/create-issue/SKILL.md</code> · <code>.agents/skills/memory-bank/SKILL.md</code> · <code>AGENTS.md</code></td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。Q1-Q8 已由两轮 grilling 拍板(D1-D10)；实施中出现新取舍按范围守恒入池 issue 或另起计划，不在本件偷改。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论(摘要)</th><th>日期</th></tr>
+  <tr><td>D1</td><td>task 身份改为显式 <code>key</code>；<code>doc-topic</code> 降为视图键；存量回填 <code>key=topic</code>，topic 兼容别名只在唯一时生效。</td><td>2026-12-07</td></tr>
+  <tr><td>D2</td><td>保留“issue 出生即建 task”，但默认 <code>key=issue slug</code>，出生只建自包含 task。</td><td>2026-12-07</td></tr>
+  <tr><td>D3</td><td>多 issue 共享 task 只认显式认领(<code>--issues</code> / <code>--task-key</code>)；绝不按 topic 自动合并。</td><td>2026-12-07</td></tr>
+  <tr><td>D4</td><td>合规三层: 安全默认 + 命令输出引导 + 机器闸门；只改文档不成立。</td><td>2026-12-07</td></tr>
+  <tr><td>D5</td><td>命令按 agent 手里的制品寻址(issue slug/路径、plan topic/路径、task key/路径)；歧义列候选不猜。</td><td>2026-12-07</td></tr>
+  <tr><td>D6</td><td><code>kb.new plan --issues</code> 一次完成收编: 合并占位 task、改指 issue refs、原占位 task 不留第二份机器源。</td><td>2026-12-07</td></tr>
+  <tr><td>D7</td><td>多 issue task 整批同翻，不做按 issue 分步；多 issue task 必须有非空 <code>plan</code> 或 adoption 事件，否则机检红。</td><td>2026-12-07</td></tr>
+  <tr><td>D8</td><td>当前 5-issue task 全部拆开、原 task 退休；2 条无关 issue 改回各自 topic。</td><td>2026-12-07</td></tr>
+  <tr><td>D9</td><td>历史 issue(无 task)不批量迁移；认领时用 <code>kb.new task --from-issue</code> 按需建 task 并补链。</td><td>2026-12-07</td></tr>
+  <tr><td>D10</td><td>实施前置: 用户已显式授权读写 <code>.agents/skills/</code> 下 memory-bank skill 代码(AGENTS.md 禁读条例外)。</td><td>2026-12-07</td></tr>
+</table>
+
+<h2><span class="no">§07</span>agent 引导与手感</h2>
+<p>这一节是验收重点: 机制再好，agent 不知道怎么用就等于没有。原则是“常用路径零新概念，默认即安全，错误即导航”。</p>
+<h3>命令输出契约</h3>
+<ul>
+  <li><code>kb.new issue</code> 结尾固定打三行: issue 路径、<code>task key</code>、<code>NEXT:</code> 可复制的第一条 <code>kb.step</code> 命令。agent 不需要再查 task 文件。</li>
+  <li><code>kb.new plan --issues</code> 结尾列“已收编的 issue / 已退休的占位 task / NEXT”，让 agent 当场看到绑定结果。</li>
+  <li><code>kb.step</code> 成功打“key + 步骤 + 级联到的文档”；失败打菜单而不是裸错误码。</li>
+</ul>
+<pre><code><span class="cm"># 期望形状</span>
+created memory-bank/issues/26-12-07-xxxx-bug-foo.html
+task key: foo
+NEXT: commands run kb.step -- foo verify done --evidence "..."</code></pre>
+<h3>错误即导航</h3>
+<pre><code>rc=1: "relocate-anchor-handover-collision" 命中多份 task, 请用 key 或路径指定:
+  key=relocate-a8-alias-member-without-handover  issue  Open  next: verify
+  key=relocate-foreign-detect-sibling-group      issue  Open  next: verify
+  key=relocate-summ-ignores-started              issue  Open  next: verify
+  零写入。</code></pre>
+<h3>文档分工</h3>
+<table>
+  <tr><th>面</th><th>写什么</th><th>不写什么</th></tr>
+  <tr><td>AGENTS.md</td><td>一行指针: task 按制品寻址，topic 只做视图，不合并 task。</td><td>不抄解析顺序、不抄命令参数。</td></tr>
+  <tr><td>doc-forms.md</td><td>创建/认领链两节改成“显式收编”口径；新增“task 寻址”小节(解析顺序)。</td><td>不写实现细节。</td></tr>
+  <tr><td>create-issue SKILL.md</td><td>issue 自带 task、key=slug；只有 plan <code>--issues</code> 才共享。</td><td>不重复 doc-forms 的完整表格。</td></tr>
+  <tr><td>memory-bank SKILL.md</td><td>会话协议里的收尾/寻址一句改口。</td><td>不新增第二套规则。</td></tr>
+  <tr><td>commands note</td><td>每个命令的 when/note 写“默认行为 + 一个反例”。</td><td>不写长篇背景。</td></tr>
+</table>
+<h3>失败模式 → 机制</h3>
+<table>
+  <tr><th>agent 可能怎么错</th><th>机制怎么接住</th></tr>
+  <tr><td>批量入池时复制同一个 topic</td><td>默认每 issue 独立 task；topic 不参与合并，复制也不会绑到一起。</td></tr>
+  <tr><td>建 plan 时忘了 <code>--issues</code></td><td>plan 建自己的 task；issue 保持 Open；若 plan 的 refs 声称认领了 issue 而 task 没绑定，<code>kb.check</code> 红并指路 <code>--issues</code>。</td></tr>
+  <tr><td>不知道 task key</td><td>命令接受 issue slug/路径；输出每次都把 key 打出来，但 key 不是必填输入。</td></tr>
+  <tr><td>在歧义处顺手选一个</td><td>解析器拒绝猜测，列候选并零写入。</td></tr>
+  <tr><td>多 issue task 里只完成一部分</td><td>规则明确“整批同翻”，需要分批就拆 task；闸门不接受无 owner 的多 issue task。</td></tr>
+  <tr><td>文档没读、习惯没改</td><td>闸门兜底: 多 issue 无 owner 红、双向引用不一致红、key 重复红。</td></tr>
+</table>
+<p class="aside">场景测试就是“agent 行为契约”: 上面每一行失败模式都要有一条自动化用例，避免以后改命令时把顺手路径改坏。</p>
+
+<h2><span class="no">§08</span>迁移与兼容</h2>
+<ul>
+  <li><b>存量 task 回填</b>: 33 份 YAML 的 topic 已核无重复，<code>key=topic</code> 回填安全；必须走 task_yaml API 并重算 checksum，禁止手改 YAML。</li>
+  <li><b>当前 5-issue task</b>: 按 D8 拆分。顺序是“先建新 task 并改 issue 的 doc-refs → 再清原 task 的 issues[] → 最后原 task Dropped”，每步留事件；任何一步失败不落半文件。</li>
+  <li><b>两条无关 issue 的 topic</b>: <code>docs-agents-md-stale-pitfall-writing</code> 改回 <code>agents-md-stale-pitfall-writing</code>，<code>kb-cap-debt-flaky-guards-slices</code> 改回 <code>kb-cap-debt</code>；执行时先查重，撞车则加后缀；issue 正文状态日志补一行迁移说明。</li>
+  <li><b>历史 733 条 issue</b>: 没有 task ref 的存量件不强制补链，<code>kb.state --check</code> 只校验“已声明 task ref 的 issue”与“新建 issue”；认领旧 issue 时用 <code>kb.new task --from-issue</code> 一次补齐。</li>
+  <li><b>命令兼容</b>: <code>kb.step &lt;topic&gt;</code> 在只有一份 task 命中时继续可用；拆分/收编后若同 topic 出现多份 task，必须改用 key 或路径，命令报歧义菜单。</li>
+  <li><b>文档兼容</b>: doc-forms 的“同 topic task YAML”措辞全部改掉；旧计划 26-12-01-2202 不回溯改写，由本计划 §03 声明改判。</li>
+</ul>
+
+<h2><span class="no">§09</span>测试与验收</h2>
+<h3>新增/改写的机检</h3>
+<ul>
+  <li><code>test_memory_bank_task_yaml</code>: <code>key</code> 必填/唯一；同 topic 两条 issue 建出两份 task；<code>--issues</code> 只收编全 open 占位 task 并退休原占位；已完成/真步骤 issue 收编 rc=1 零写入；<code>--task-key</code> 写 adoption 事件；无 <code>--issues</code> 的 plan 不吞 issue；key 撞车 rc=1。</li>
+  <li><code>test_memory_bank_task_state</code>: issue slug/路径、plan topic/路径、task key 四种寻址；歧义 rc=1 列候选且零写入；级联只翻显式绑定；多 issue 无 owner 时 <code>--check</code> 红。</li>
+  <li><code>test_docs_forms</code>: plan 声称认领 issue 但 task 未绑定判红；双向引用不一致判红；历史无 task 件豁免。</li>
+  <li>新场景测试(建议 <code>test_memory_bank_task_binding.py</code>): 五条 agent 路径逐条走通，作为“顺手”契约。</li>
+</ul>
+<h3>验收命令</h3>
+<ul>
+  <li>定向: <code>commands run test.one -- &lt;新增/改写的测试文件&gt;</code>。</li>
+  <li>知识库: <code>commands run kb.check</code> · <code>kb.docmap</code> · <code>doc.links</code> · <code>doc.caps</code> · <code>doc.drift</code> 全绿。</li>
+  <li>全量: <code>commands run test.full -- --reason "task 身份解耦"</code>；数字以最新基线切片为准。</li>
+</ul>
+<h3>人工走查(必须做一次)</h3>
+<ol>
+  <li>同一 topic 连建 3 条 issue，确认 <code>kb.active</code> 出现 3 个 key，<code>kb.step</code> 只翻其中一条。</li>
+  <li>建 plan 带 <code>--issues</code> 收编其中 2 条，确认只剩 1 份 task、原占位 task Dropped、2 条 issue 可用原 slug 继续寻址。</li>
+  <li>故意用歧义输入跑一次 <code>kb.step</code>，确认列候选且零写入。</li>
+  <li>认领一条历史 issue，确认 <code>kb.new task --from-issue</code> 补齐双向链后 <code>kb.check</code> 绿。</li>
+</ol>
+
+<h2><span class="no">§10</span>风险与对策</h2>
+<ul>
+  <li><b>回填破坏 checksum</b>: 33 份存量 task 手工改必红。对策: 只用 task_yaml API 回填并重算，先备份 <code>.git</code> 级 diff 复核，再全量 <code>kb.state --check</code>。</li>
+  <li><b>收编误翻</b>: 若把一条已 done 的 verify 合并进批量 task，会按 I4 把整批翻 Done。对策: 收编只接受全 open 的 provisional 占位，已完成/阻塞/真步骤一律 rc=1 拒收；原占位 task 的 retirement 事件写新 task 路径。</li>
+  <li><b>寻址歧义扫到旧习惯</b>: <code>kb.step &lt;topic&gt;</code> 在拆分后可能命中多份。对策: 命令只列候选不猜；文档示例改用 issue slug/路径。</li>
+  <li><b>agent 仍复制旧命令</b>: 旧文档写“同 topic task YAML”。对策: 机检 <code>doc.drift</code> + 全仓 grep 旧措辞；命令 note 与 SKILL 同步改口。</li>
+  <li><b>闸门过严挡住合法批次</b>: 多 issue task 必须显式 owner。对策: <code>--task-key</code>/<code>--issues</code> 就是合法逃生口；adoption 事件保证可审计，不需要沉默例外。</li>
+  <li><b>迁移半成品</b>: 新 task 已建、旧 task 未清。对策: 迁移脚本先预检全部输入、再一次性写；失败不落半文件，<code>kb.state --check</code> 收尾复核。</li>
+  <li><b>文档膨胀</b>: AGENTS.md 已近 5000/8000。对策: 只加一行指针，细节放 doc-forms 与命令 note；<code>doc.caps</code> 复查。</li>
+</ul>
+
+<h2><span class="no">§11</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-07-0456</span> 初版: 两轮 grilling Q1-Q8 收口为 D1-D10；本机取证 733 issue / 75 个多 issue topic / 33 份 task YAML；主线 key 解耦 + 显式认领 + 制品寻址 + 三层合规；P0-P5 实施与五条 agent 路径验收。</li>
+</ul>
+
+</div>
+</body>
+</html>
