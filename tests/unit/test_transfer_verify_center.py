@@ -76,6 +76,23 @@
   落一次, 重复 stop 不再枚举再记
 - test_stop_submit_discard_and_worker_lifecycle_logs: S4 生命周期日志 —— 递交(批次大小,
   INFO)/结算(批次口径三态计数, INFO)/递交丢弃(已停止后递交, WARNING)
+### Phase C 覆盖率补测(issue 26-12-06-0925, 防御弧/不变量破形态)
+- test_warn_delete_pending_skips_retry_out_of_range_and_keep_source: 丢弃清单重试面跳过下标越界
+  与 keep_source 条目(不告警), 合法条目仍逐条 WARNING
+- test_warn_delete_pending_skips_non_success_and_keep_source_inflight: 丢弃清单在途面跳过非 SUCCESS
+  结论与批次在场的 keep_source 槽位, 批次已摘除的 SUCCESS 仍保守告警
+- test_worker_loop_exception_with_no_item_returns_to_wait: 循环级异常发生在无在途条目时回到等待,
+  不合成回灌(线程保活)
+- test_worker_loop_synthesis_push_failure_logs_critical: 最后防线合成回灌也失败 -> CRITICAL 留痕,
+  结论交给超龄兜底
+- test_settle_retries_discards_out_of_range_and_already_settled: 重试条目下标越界/槽位已有终态 ->
+  丢弃不重填(手建重试记录)
+- test_collect_results_discards_late_out_of_range_and_duplicate: 迟到结论(批次不在容器)/槽位越界/
+  重复结论三类不变量破形态逐条丢弃并留痕, 已有终态不被覆盖
+- test_complete_if_ready_skips_receipt_when_slot_missing_result: 剩余计数归零但槽位缺结论(不变量破)
+  -> 本轮不写回执也不摘批次
+- test_force_settle_aged_skips_already_settled_slot: 超龄兜底跳过已结算槽位(结果对象原样保留),
+  只补未结算槽位并照常出回执
 """
 from __future__ import annotations
 
@@ -97,7 +114,7 @@ from auto_qb.transfer.orchestrator import (
     _SeedPlan,
 )
 from auto_qb.webui.runtime import WebUIRuntime
-from auto_qb.webui.runtime_transfer import TransferVerifyCenter
+from auto_qb.webui.runtime_transfer import TransferVerifyCenter, _BatchRecord, _QueuedJob, _SlotState
 
 HASH_A = "a" * 40
 HASH_B = "b" * 40
@@ -1030,3 +1047,175 @@ def test_runtime_wiring_center_and_consume_tail_drain():
     runtime.transfer_center = SimpleNamespace(drain=lambda: drain_calls.append(1))
     runtime.consume_commands()  # 空命令队列轮次: 命令消费零条, 尾部 drain 照跑(D6)
     assert drain_calls == [1]
+
+
+# ---------- Phase C: 防御弧/不变量破形态(issue 26-12-06-0925) ----------
+
+
+def _hand_batch(key, slots, *, remaining=0, retry=None):
+    """手建批次聚合记录: 防御弧用例不走 submit_batch, 直接摆出所需容器/槽位形态"""
+    return _BatchRecord(
+        key=key,
+        cmd_id=key,
+        target_name="目标A",
+        slots=slots,
+        remaining=remaining,
+        enqueued_ts=0.0,
+        retry=list(retry or []),
+    )
+
+
+def _result(h, status):
+    return TorrentTransferResult(h, status, "", None)
+
+
+def test_warn_delete_pending_skips_retry_out_of_range_and_keep_source(center_factory):
+    """丢弃清单重试面: 下标越界/keep_source 的重试条目跳过(不告警), 合法条目仍逐条 WARNING"""
+    center = center_factory()
+    ok_a = _result(HASH_A, TransferStatus.SUCCESS)
+    ok_b = _result(HASH_B, TransferStatus.SUCCESS)
+    ok_c = _result(HASH_C, TransferStatus.SUCCESS)
+    batch = _hand_batch(
+        "cmd-x",
+        [
+            _SlotState(hash=HASH_A, source_hash=SRC_A, keep_source=False),
+            _SlotState(hash=HASH_C, source_hash=HASH_C, keep_source=True),
+        ],
+        retry=[(0, ok_a), (9, ok_b), (1, ok_c)],  # 首条合法告警; 后两条越界/保留源跳过
+    )
+    center._batches["cmd-x"] = batch
+    with capture_logs(LOG_NAME) as cap:
+        center._warn_delete_pending()
+    discards = [m for m in cap.messages if "关停丢弃删除意图" in m]
+    assert len(discards) == 1 and HASH_A in discards[0]
+    assert not any(HASH_B in m or HASH_C in m for m in discards)
+    assert any("关停共丢弃删除意图 1 条" in m for m in cap.messages)
+
+
+def test_warn_delete_pending_skips_non_success_and_keep_source_inflight(center_factory):
+    """丢弃清单在途面: 非 SUCCESS 结论跳过; 批次在场且 keep_source 跳过; 批次已摘除则保守告警"""
+    center = center_factory()
+    center._batches["cmd-x"] = _hand_batch(
+        "cmd-x", [_SlotState(hash=HASH_C, source_hash="", keep_source=True)], remaining=1
+    )
+    center._results.put(("cmd-x", 0, _result(HASH_A, TransferStatus.FAILED)))  # 非 SUCCESS -> 跳过
+    center._results.put(("cmd-x", 0, _result(HASH_B, TransferStatus.SUCCESS)))  # keep_source -> 跳过
+    center._results.put(("cmd-gone", 0, _result(HASH_D, TransferStatus.SUCCESS)))  # 批次不在 -> 告警
+    with capture_logs(LOG_NAME) as cap:
+        center._warn_delete_pending()
+    discards = [m for m in cap.messages if "关停丢弃删除意图" in m]
+    assert len(discards) == 1 and HASH_D in discards[0]
+    assert any("关停共丢弃删除意图 1 条" in m for m in cap.messages)
+    assert center._results.qsize() == 3, "在途快照只读不消费"
+
+
+def test_worker_loop_exception_with_no_item_returns_to_wait(center_factory, monkeypatch):
+    """循环级异常发生在无在途条目时([395,382]): 不合成回灌, 回到等待后正常退出"""
+    center = center_factory(verify_runner=lambda adapter, job: _ok(job))
+    waits = iter([False, True])  # 泵一次 -> 下一拍即停(同步直驱, 不起真线程)
+    monkeypatch.setattr(center._stop_event, "wait", lambda _seconds: next(waits))
+
+    def get_boom():
+        raise RuntimeError("get boom")
+
+    monkeypatch.setattr(center._jobs, "get_nowait", get_boom)
+    with capture_logs(LOG_NAME) as cap:
+        center._worker_loop()
+    assert any("worker 循环级异常" in m for m in cap.messages)
+    assert center._results.qsize() == 0, "无在途条目时不合成结论"
+
+
+def test_worker_loop_synthesis_push_failure_logs_critical(center_factory, monkeypatch):
+    """最后防线合成回灌也失败(407-408): CRITICAL 留痕, 结论交给超龄兜底而非静默丢失"""
+    center = center_factory(verify_runner=lambda adapter, job: _ok(job))
+    waits = iter([False, True])
+    monkeypatch.setattr(center._stop_event, "wait", lambda _seconds: next(waits))
+    center._jobs.put(_QueuedJob(batch_key="cmd-x", target=_target(), job=_job(HASH_A), slot_idx=0))
+
+    def push_boom(*_args):
+        raise RuntimeError("push boom")
+
+    monkeypatch.setattr(center, "_push_result", push_boom)
+    with capture_logs(LOG_NAME) as cap:
+        center._worker_loop()
+    assert any("worker 循环级异常的合成结论回灌也失败" in m for m in cap.messages)
+    assert center._results.qsize() == 0, "回灌全失败: 留给主循环兜底结算"
+
+
+def test_settle_retries_discards_out_of_range_and_already_settled(center_factory):
+    """重试条目下标越界/槽位已有终态([481,482]): 丢弃不重填, 已结算结果对象原样保留"""
+    center = center_factory(delete_port=lambda src: pytest.fail("越界/已结算的重试不得删源"))
+    settled = _result(HASH_A, TransferStatus.FAILED)
+    late = _result(HASH_B, TransferStatus.SUCCESS)
+    batch = _hand_batch(
+        "cmd-x",
+        [_SlotState(hash=HASH_A, source_hash=SRC_A, keep_source=False, result=settled)],
+        retry=[(9, late), (0, late)],
+    )
+    center._batches["cmd-x"] = batch
+    center._settle_retries()
+    assert batch.retry == [] and batch.slots[0].result is settled
+    assert center._deleted_this_drain == 0
+
+
+def test_collect_results_discards_late_out_of_range_and_duplicate(center_factory):
+    """迟到(批次不在容器)/越界/重复三类不变量破形态逐条丢弃留痕, 已有终态不被覆盖"""
+    center = center_factory(delete_port=lambda src: pytest.fail("丢弃的结论不得触发删源"))
+    settled = _result(HASH_A, TransferStatus.FAILED)
+    duplicate = _result(HASH_A, TransferStatus.SUCCESS)
+    batch = _hand_batch("cmd-x", [_SlotState(hash=HASH_A, source_hash=SRC_A, keep_source=False, result=settled)])
+    center._batches["cmd-x"] = batch
+    center._results.put(("cmd-gone", 0, duplicate))  # 迟到: 批次已摘除
+    center._results.put(("cmd-x", 3, duplicate))  # 槽位越界
+    center._results.put(("cmd-x", 0, duplicate))  # 重复结论
+    with capture_logs(LOG_NAME) as cap:
+        center._collect_results()
+    assert any("迟到结论丢弃(批次不在容器)" in m for m in cap.messages)
+    assert any("结论槽位越界(不变量破)" in m for m in cap.messages)
+    assert any("重复结论(不变量破)" in m for m in cap.messages)
+    assert batch.slots[0].result is settled
+
+
+def test_complete_if_ready_skips_receipt_when_slot_missing_result(center_factory):
+    """剩余计数归零但槽位缺结论(不变量破): 本轮不写回执、不摘批次, ERROR 留痕待下轮重试"""
+    receipts = []
+    center = center_factory(receipt_port=lambda cmd, payload: receipts.append((cmd, payload)))
+    batch = _hand_batch("cmd-x", [_SlotState(hash=HASH_A, source_hash=SRC_A, keep_source=False)])
+    center._batches["cmd-x"] = batch
+    with capture_logs(LOG_NAME) as cap:
+        center._complete_if_ready(batch)
+    assert receipts == [] and center._batches == {"cmd-x": batch}
+    assert any("批次槽位缺结论(不变量破)" in m for m in cap.messages)
+
+
+def test_force_settle_aged_skips_already_settled_slot(center_factory, fake_clock):
+    """超龄兜底跳过已结算槽位([626,627]): 结果对象原样保留, 只补未结算槽位并照常出回执"""
+    receipts = []
+    center = center_factory(
+        receipt_port=lambda cmd, payload: receipts.append((cmd, payload)),
+        delete_port=lambda src: pytest.fail("兜底结算不删源"),
+        overage_seed_budget=10.0,
+        clock=fake_clock,
+    )
+    settled = _result(HASH_A, TransferStatus.SUCCESS)
+    batch = _hand_batch(
+        "cmd-x",
+        [
+            _SlotState(hash=HASH_A, source_hash=SRC_A, keep_source=False, result=settled),
+            _SlotState(hash=HASH_B, source_hash=SRC_B, keep_source=False),
+        ],
+        remaining=1,
+    )
+    center._batches["cmd-x"] = batch
+    center._last_progress_ts = center._clock.monotonic()
+    fake_clock.advance(100.0)  # 100s > 预算 10 x 深度 1
+    with capture_logs(LOG_NAME) as cap:
+        center._force_settle_aged()
+    assert any("无结论产出" in m for m in cap.messages)
+    assert batch.slots[0].result is settled, "已结算槽位原样保留"
+    late = batch.slots[1].result
+    assert late is not None and late.code is TransferOutcomeCode.VERIFY_TIMEOUT
+    assert len(receipts) == 1
+    assert receipts[0][1]["results"][0] == {"hash": HASH_A, "状态": "成功", "原因": ""}
+    assert receipts[0][1]["results"][1]["状态"] == "失败"
+    assert center._batches == {}

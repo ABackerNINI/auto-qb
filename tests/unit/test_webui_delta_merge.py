@@ -27,6 +27,9 @@ D22 未识别列表整份随增量)。
 ### issue 26-11-07-0536 批A
 - test_ensure_state_publish_hr_wave_lands_field_patch: ensure_state 触发的发布检出 hr_wave(flush 判定点后 HR worker 才推进 revision, 门控又推迟了重建)-> 发布路径登记 hr_revision 理由并走全量重建逐字段做差, fold 落 full=False 的字段级条目; 理由随落代清空、基线前移不循环
 - test_publish_partial_group_members_by_hash_probe_index_race: 局部重聚合组段成员取值改单步 by_hash.get —— 确定性替身(dict 子类)把主循环 pop 钉在「in 判定」与「下标取值」之间(修复前 KeyError 使请求 500), 局部路径照常完成且组行按当刻快照完整重建
+### issue 26-12-06-0925 覆盖率补测(runtime_views 防御弧)
+- test_merge_rows_without_patches_merges_only: patches=None 直调守阵 —— 变化行/残余新增行只做合并不做差([643,631] [654,652])
+- test_publish_partial_missing_rec_in_singles_and_flat_yields_no_rows: 脏 torrent hash 已从库消失(竞态) -> singles/flat 两段跳过重建([727,724] [742,740]), 视图行原样保留
 """
 
 import inspect
@@ -784,3 +787,34 @@ def test_build_shows_view_row_none_guard_and_pending_no_repost():
     assert {row["key"] for row in view["list"]} == {"show h1", key_hp}, "还原后单剧可调用正常产行"
     assert rt.shows_pending is True, "可兑底而索引未覆盖: 登记待归位"
     assert rt.commands.qsize() == 0, "索引非空且无脏: 不重复投递 build_search_index"
+
+
+# ---------- issue 26-12-06-0925: runtime_views 防御弧 ----------
+
+
+def test_merge_rows_without_patches_merges_only():
+    """patches=None 直调: 变化行与残余新增行只合并不做差([643,631] [654,652])"""
+    old_a = {"key": "a", "v": 1}
+    new_a = {"key": "a", "v": 2}
+    new_d = {"key": "d", "v": 4}
+    merged = WebUIRuntime._merge_rows([old_a], "key", {"a": new_a, "d": new_d}, set())
+    assert merged == [new_a, new_d]
+    assert merged[0] is new_a and merged[1] is new_d  # 变化/新增行都取重建对象
+
+
+def test_publish_partial_missing_rec_in_singles_and_flat_yields_no_rows():
+    """脏 torrent hash 已从库消失(竞态): singles/flat 两段单步 get 判空跳过([727,724] [742,740]),
+    视图行原样保留、差分全空"""
+    store = make_store("H1", "H2")
+    rt = _delta_runtime(store)
+    rt.mark_dirty()
+    _publish(rt)  # 基线代: H1/H2 未归组, singles/flat 均有行
+    old_flat, old_singles = rt.flat_view, rt.singles_view
+    upsert = {"torrent": {"H1", "GHOST"}, "group": set(), "show": set(), "singles": set()}
+    removed = {bucket: set() for bucket in ("torrent", "group", "show", "singles")}
+    store.by_hash.pop("H1")  # 手置竞态: 两个脏 hash 在重建时都已不在库
+    with rt.view_lock:
+        summary, new_views = rt._publish_partial_locked(upsert, removed, set())
+    assert not any(summary["upsert"].values()) and not any(summary["removed"].values())
+    assert new_views["flat"] == old_flat and new_views["singles"] == old_singles
+    assert all(a is b for a, b in zip(new_views["flat"], old_flat))  # 未重建行对象引用原样

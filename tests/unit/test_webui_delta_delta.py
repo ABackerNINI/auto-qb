@@ -34,6 +34,14 @@ S9b show 视图解锁(时间线 show 桶推导/局部重聚合/show 归约)。
 - test_s4c_non_display_beat_zero_publish: 仅非展示字段(completed)变化轮零发布 —— 不升版本/不推 ver/不落时间线/旧四视图数组原样, pending_ver 门控不被改写, 脏标记与累积键复位; 下一真变化首拍即落代并推 ver
 - test_s4c_repeated_noop_rounds_not_dirty_dead: 零→真→零→真交替 —— 第二次零发布时 version/timeline/四数组引用/pending_ver 均保持真变化代原样且脏复位, 末轮真变化仍只推一代(早退伪造成首代限定即红)
 - test_s4c_full_reason_commits_all_four_view_arrays: 全量理由(HR 波次)与 torrent/group/singles/show 行变化同拍 —— 快照四旧引用, 发布后逐一断言 group/singles/flat/shows 全换新引用且载荷/快照含新值, 归约补丁取自新已发布行(漏提交任一数组即红)
+### Phase C 覆盖率补测(issue 26-12-06-0925, runtime_views 防御弧)
+- test_summary_has_net_change_unrecognized_flag_only: 未识别折叠面单独变化即判有净变化(空差分桶 + unrecognized_changed=True)
+- test_publish_locked_cross_key_change_registers_cross_group_reason: 手置跨组键基线后键集变化 -> 登记 cross_group 全量重建理由
+- test_s4c_no_net_change_early_return_advances_hr_baseline_only_when_stable: 零发布早退的 HR 基线分支 —— revision 稳定照常前移; 早退判定点 revision 已动则保留旧基线留给下一拍补重建
+- test_reduce_delta_patch_rows_missing_row_emits_removed: 归约补丁行在当前索引已消失(竞态) -> 按 removed 发出, 不退化 full
+- test_reduce_delta_singles_hash_missing_from_index_emits_removed: singles 桶 hash 不在当前 singles 索引 -> 转 removed.singles
+- test_reduce_delta_key_field_in_upsert_names_is_not_patched: 不变量破: 字段名集混入键字段 -> 键字段只写一次, 不入补丁值循环
+- test_reduce_delta_view_key_set_drives_bucket_emission: 手置 VIEW_ARRAYS 键集只含 shows -> 归约严格按视图键集裁剪, 不回 torrents/singles 桶
 
 ### S4a 删除守阵清单(D17/D19/D20/D22; 与新增替代用例一一对应)
 - 已删除 test_ensure_state_no_negotiation_byte_compatible —— 旧断言: 响应键集恰 rid/updated(+VIEW_ARRAYS 裁剪数组)、
@@ -83,6 +91,8 @@ from auto_qb.infra.utils import group_key_fingerprint
 from auto_qb.webui import WebUIRuntime
 
 from auto_qb.webui.runtime_common import _DELTA_TIMELINE_MAX
+
+from auto_qb.webui.runtime_views import _new_delta_summary, _summary_has_net_change
 
 from auto_qb.webui.views import WebviewMixin
 
@@ -1127,3 +1137,134 @@ def test_s4c_full_reason_commits_all_four_view_arrays():
     d_sh = [r for r in d_show["delta"]["shows"] if r["key"] == show_h1]
     assert len(d_sh) == 1 and d_sh[0]["seasons"][0]["episodes"][0]["dlspeed"] == ss[show_h1]["seasons"][0]["episodes"][
         0]["dlspeed"]
+
+
+# ---------- Phase C: runtime_views 防御弧(issue 26-12-06-0925) ----------
+
+
+def test_summary_has_net_change_unrecognized_flag_only():
+    """未识别折叠面单独变化即判有净变化: 四桶差分全空仍返回 True([26,27])"""
+    summary = _new_delta_summary()
+    assert _summary_has_net_change(summary) is False
+    summary["unrecognized_changed"] = True
+    assert _summary_has_net_change(summary) is True
+
+
+def test_publish_locked_cross_key_change_registers_cross_group_reason():
+    """手置跨组键基线后键集变化: 登记 cross_group 全量重建理由([395,396])
+
+    _cross_keys_prev 是构建期基线位, 该防御判断要求基线非 None; 手置上一代基线后
+    改动 store.cross_group_conflict_warned, 经 spy 在 _publish_full_diff_locked 入口
+    观察理由集合(落代后理由照常清空)。
+    """
+    store = make_store("H1")
+    rt = _delta_runtime(store)
+    rt.mark_dirty()
+    _publish(rt)  # 基线代
+    rt._cross_keys_prev = frozenset()  # 手置上一代键集基线
+    store.cross_group_conflict_warned = {(("R:\\A", ), ("R:\\B", ))}
+    rt.mark_dirty()
+    orig_full = rt._publish_full_diff_locked
+    seen = []
+
+    def spy():
+        seen.append(set(rt._pending_full_reasons))
+        return orig_full()
+
+    rt._publish_full_diff_locked = spy
+    _publish(rt)
+    assert seen and "cross_group" in seen[0]
+    assert rt._pending_full_reasons == set()  # 理由随落代清空
+
+
+class _LateWaveHr:
+    """确定性替身: 前两次读 revision 等于旧基线(flush 判定 + 分叉判定), 第三次读(零发布
+    早退的基线判定点)发布新判定 —— 模拟构建期间跨线程 HR 波次"""
+    def __init__(self, revision):
+        self._revision = revision
+        self._reads = 0
+
+    @property
+    def revision(self):
+        self._reads += 1
+        return self._revision if self._reads <= 2 else self._revision + 1
+
+
+def test_s4c_no_net_change_early_return_advances_hr_baseline_only_when_stable():
+    """零发布早退的 HR 基线分支([453,455] [455,456] [455,457]): revision 稳定照常前移,
+    早退判定点 revision 已动则保留旧基线, 下一拍波次判定补一次全量重建"""
+    store = make_store("H1")
+    rt = _delta_runtime(store)
+    rt._host.hr = SimpleNamespace(revision=7)
+    rt.mark_dirty()
+    _publish(rt)
+    assert rt._hr_rev_at_build == 7
+    ver0, n0 = rt.group_view_ver, len(rt._delta_timeline)
+
+    # a) revision 未变: 零发布仍前移 HR 基线(防波次脏死)
+    _beat(store, "H1", completed=100)
+    rt.mark_dirty()
+    _publish(rt)  # 清「已取走」门控后驱动零发布早退
+    assert rt.group_view_ver == ver0 and len(rt._delta_timeline) == n0
+    assert rt._hr_rev_at_build == 7
+
+    # b) 早退判定点 revision 又动: 基线保留旧值, 本代仍零发布
+    rt._host.hr = _LateWaveHr(7)
+    _beat(store, "H1", completed=200)
+    rt.mark_dirty()
+    _publish(rt)
+    assert rt.group_view_ver == ver0 and len(rt._delta_timeline) == n0
+    assert rt._hr_rev_at_build == 7, "构建期间波次已动: 零发布早退也不得前移基线"
+
+    # c) 下一拍波次判定见新值: 全量重建补上, 基线前移后不循环
+    rt._host.hr = SimpleNamespace(revision=8)
+    rt.mark_dirty()
+    _publish(rt)
+    assert rt._hr_rev_at_build == 8
+
+
+def test_reduce_delta_patch_rows_missing_row_emits_removed():
+    """补丁行在当前索引已消失(发布后竞态剔除): patch_rows 按 removed 发出([921,923]), 不退化 full"""
+    store, rt, rid = _baseline_rid(("H1", ))
+    _advance_gen(store, rt)
+    rt._row_index["torrents"].pop("H1")  # 手置竞态残留: 行已不在当前视图
+    state = rt.ensure_state(rid, "torrent")
+    assert state["full"] is False
+    assert state["delta"]["torrents"] == []
+    assert state["removed"]["torrents"] == ["H1"]
+
+
+def test_reduce_delta_singles_hash_missing_from_index_emits_removed():
+    """singles 桶 hash 不在当前 singles 索引 -> 转 removed.singles([950,953]), 不退化 full"""
+    store, rt, rid = _baseline_rid(("H1", ))
+    _advance_gen(store, rt)
+    rt._row_index["singles"].pop("H1")  # 手置竞态残留
+    state = rt.ensure_state(rid, "torrent")
+    assert state["full"] is False
+    assert "H1" not in state["delta"]["singles"]
+    assert state["removed"]["singles"] == ["H1"]
+
+
+def test_reduce_delta_key_field_in_upsert_names_is_not_patched():
+    """不变量破: 时间线字段名集混入键字段 -> 键字段只写一次, 不进补丁值循环([927,926])"""
+    store, rt, rid = _baseline_rid(("H1", ))
+    _advance_gen(store, rt)
+    rt._delta_timeline[-1]["upsert"]["torrent"]["H1"].add("hash")  # 手置脏字段名集
+    state = rt.ensure_state(rid, "torrent")
+    assert state["full"] is False
+    patch = state["delta"]["torrents"][0]
+    assert patch["hash"] == "H1" and "dlspeed" in patch
+
+
+def test_reduce_delta_view_key_set_drives_bucket_emission(monkeypatch):
+    """手置 VIEW_ARRAYS 键集只含 shows: 归约严格按视图键集裁剪([937,940] [944,956]),
+    不回 torrents/singles 桶"""
+    import auto_qb.webui.views as views_mod
+
+    store, rt, rid = _baseline_rid(("H1", ))
+    _advance_gen(store, rt)
+    monkeypatch.setattr(views_mod, "VIEW_ARRAYS", {"torrent": ("shows", )})
+    state = rt.ensure_state(rid, "torrent")
+    assert state["full"] is False
+    assert set(state["delta"]) == {"shows"}
+    assert set(state["removed"]) == {"shows"}

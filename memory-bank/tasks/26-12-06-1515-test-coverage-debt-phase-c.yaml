@@ -1,0 +1,14 @@
+topic: test-coverage-debt-phase-c
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-06 15:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'Phase C 补测 runtime_transfer 24 单位 + runtime_views 21 单位: 不改 src, 定向缺口全闭, quick 7478 passed'
+hold: ''
+checksum: afb88b64e658767dd804feb0eb192168048c17f852d01f34511fa862e6890acc
