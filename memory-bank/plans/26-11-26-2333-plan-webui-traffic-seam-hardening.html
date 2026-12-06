@@ -7,9 +7,9 @@
 <title>WEBUI 流量图合并缝结构收口计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-traffic-seam-hardening">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-11-26-2333">
-<meta name="doc-updated" content="26-11-27-0526">
+<meta name="doc-updated" content="26-12-06-1103">
 <meta name="doc-refs" content="memory-bank/tasks/26-11-26-0129-webui-traffic-seam-hardening.md, memory-bank/reports/26-11-27-0526-report-webui-traffic-seam-hardening.html">
 <style>
   :root {
@@ -72,7 +72,7 @@
 <h1>WEBUI 流量图合并缝结构收口计划</h1>
 <p class="lede">本篇只回答: 流量图三个症状(一拍双跳 / 曲线偶尔整体跳变 / 两检查点之间折线·一拍两条线段)的根因判在哪里、为什么不第三次全量重构、以及合并缝按哪三条结构不变量、哪六批收口。</p>
 <div class="meta">
-  <b>doc-added</b> 26-11-26-2333 · <b>doc-updated</b> 26-11-27-0526 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-11-26-2333 · <b>doc-updated</b> 26-12-06-1103 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 本会话(2026-11-26)两路只读取证(代码直读, 锚 <code>0c2ab2ec</code>; 16 份历史设计/修补/档案/issue 文档互证)+ grilling 两轮六问用户拍板(§06); 承接 26-11-15-1104 / 26-11-18-0037 / 26-11-22-0858 / 26-11-22-2330 / 26-11-26-0227 五轮结论, 现行拍语义单点 = <a href="../conventions/attachments/webui-traffic-beat.md">conventions/attachments/webui-traffic-beat.md</a>
 </div>
 
@@ -194,6 +194,16 @@
 
 <div class="aside">每批收尾按 code-review skill 批次判定走只读评审, 修复增量照扳机复评; 全量数字只写基线切片。S0-S6 待显式开工 —— 「继续/接着做」不构成开工授权。</div>
 
+<h3>S6 收口验收结论(R4, 26-12-06)</h3>
+<p>六批成果全部落地, 本轮 S6 按交接文档 §二 / §三 B6-5 清单收口。逐条结论:</p>
+<ul>
+  <li><b>全量两侧</b>: Linux 本机 <code>commands run test.full</code> 与 testbed 侧 <code>commands run test.linux</code> 均零失败, 两侧汇总行与 <code>TOTAL</code> 逐字入末态基线切片(见 <code>commands run kb.baseline</code>), 本节不抄数字。两侧都测了; Windows 侧不可得(本机无 D盘机/C盘机 EXE 环境), 如实声明; 两侧 passed 不可直接比较。</li>
+  <li><b>e2e 两轮复跑</b>: testbed 全量 A 轮零败, B 轮单例边界计时假红 —— 唯一失败 <code>drawer-content-perf.spec.mjs:165</code>(prism dt11 K2 长任务 &lt;50ms, 实测 50ms), A 轮同变体绿, 判为边界计时假红、非回归。容器 e2e 数字不进基线口径。A2 案 <code>:1428</code> 三窗两轮全绿, 原失败 #2 消失; 原 #1(<code>main-table-pinned-matrix:366</code>)与 #3(<code>grid-stability:407</code>)两轮均未复现。</li>
+  <li><b>issue 1401</b>: 已随 B6-2 复核翻 Done(见 <code>memory-bank/reports/attachments/handover-traffic-seam-hardening-26-12-06.md</code> §二 B6-2); 残余 cap 剪穿面归 §02 嫌疑 #2 挂起(S6 复核已记), 真机长隐藏冒烟若再现按嫌疑 #2 / 新 issue。</li>
+  <li><b>真机三判据 —— BLOCKED 改约(用户已拍板, 交接 §五)</b>: ①1m/5m 稳态 ≥10 分钟无双跳无折线; ②30m+ 稳态 ≥10 分钟检查点间无折线、对账时无塌直跳变; ③探针计数(同拍双判定 / 积压&gt;4 / 对账改写&gt;静默阈值)恒 0 —— 原文见本节上方 §04 S6 行。本机无 D盘机/C盘机 EXE, <code>real.*</code> 不可用, 三项<b>不在本次验收内、不豁免</b>, 留给 Windows 侧会话按原文执行。</li>
+</ul>
+<p>依 §07 风险对策「S0 真机环境不可用记 BLOCKED 改约窗口, 不用桩数据冒充真机判据, S6 真机判据不豁免」执行; 计划据此翻 Done, 真机项作为跨会话欠账随档案转告。</p>
+
 <h2><span class="no">§05</span>待拍板清单</h2>
 <p>无待拍板项 —— 本计划经两轮 grilling 全部拍板(§06)。实施中若出现新决策点, 按协议追加 grilling 轮并回填本节与 §06。</p>
 
@@ -264,6 +274,7 @@
   <li><span class="tag">R1 · 26-11-26-2339</span> 增补取证口径声明: 候选机制未经真机复现, 归窗与裁决归 S0(子代理对账轮)</li>
   <li><span class="tag">R2 · 26-11-27-0004</span> 增补 §08 复杂度对照与简化拍板(库存实测/成熟方案对照/逐层判定)+ D7 取向 A 回填 §06 + F2 按需化同步 §03/§04 + S0 探针补复杂度使用度证据</li>
   <li><span class="tag">R3 · 26-11-27-0526</span> S0b 真机裁决回填: 三症状归窗清单入 §02 + S4 清单八条三态裁决(属实 3/不属实 0/未取证 5) + F2 按需化裁决为实施(实测改写幅度列峰 58%-100%, 超静默阈值 0.005 两个数量级) + D7 三证据判读 + 计划外嫌疑(落盘面停写)记档待 S5</li>
+  <li><span class="tag">R4 · 26-12-06-1103</span> S6 收口验收结论入 §04: 全量两侧数字走 kb.baseline, e2e A 轮零败/B 轮边界计时假红说明, issue 1401 随 B6-2 翻 Done, 真机三判据 BLOCKED 改约不豁免; 计划翻 Done</li>
 </ul>
 
 </div>

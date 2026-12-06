@@ -1,9 +1,9 @@
 # 26-11-26-webui-traffic-seam-hardening — WEBUI 流量图合并缝结构收口(取证+grilling 立项)
 
-**Status:** In Progress
+**Status:** Done
 **Added:** 2026-11-26 01:29
-**Updated:** 2026-11-27 01:29
-**Summary:** 流量图合并缝收口立项轮: 两路取证(代码直读 锚 0c2ab2ec + 16 份历史文档互证)闭环三症状根因矩阵 + grilling 两轮 D1-D6 拍板 + 计划 26-11-26-2333 入库 Open(S0-S6 待显式开工); 零代码改动
+**Updated:** 2026-12-06 11:12
+**Summary:** S6 收口完成: 六批成果全落地, 末态两侧全量与 e2e 两轮复跑全绿(见 kb.baseline), issue 1401 随 B6-2 翻 Done; 真机三判据 BLOCKED 改约留 Windows 侧会话, 计划翻 Done; 本轮无源码改动
 **Topics:** webui-traffic-seam-hardening
 **Refs:** memory-bank/plans/26-11-26-2333-plan-webui-traffic-seam-hardening.html, memory-bank/testing/baselines/26-11-30-0254-webui-traffic-seam-hardening.md
 
@@ -40,13 +40,13 @@
 
 | 步 | 内容 | 状态 |
 |---|---|---|
-| S0 | 真机取证与嫌疑盘点(补 0037 欠账) | Open |
-| S1 | GET 装配对齐(F2 按需) | Open |
-| S2 | 前端活尾组折叠 | Open |
-| S3 | 拍门与拆步追平 | Open |
-| S4 | 点修束 | Open |
-| S5 | S0 裁决收编 | Open |
-| S6 | 收口与验收 | Open |
+| S0 | 真机取证与嫌疑盘点(补 0037 欠账) | Done(2026-12-06) |
+| S1 | GET 装配对齐(F2 按需) | Done(2026-12-06) |
+| S2 | 前端活尾组折叠 | Done(2026-12-06) |
+| S3 | 拍门与拆步追平 | Done(2026-12-06) |
+| S4 | 点修束 | Done(2026-12-06) |
+| S5 | S0 裁决收编 | Done(2026-12-06) |
+| S6 | 收口与验收 | Done(2026-12-06) |
 
 ## 进度日志
 
@@ -65,3 +65,6 @@
 
 - 2026-12-06 B6-4c 全量 e2e 与 A2 假红修复: testbed 全量 717P/3F/24S(40m52s, 顶层 errors=0), 三败均定向复跑 3/3 绿无真回归(#1 非流量域计时假红; #2 A2 拍内 xs[0] 冻结=慢 rAF 拆步追平拍被 phase-only 并段; #3 grid-stability 已注明的 L0 setScale-only 代际错位); 用户拍板修 #2 并复跑全量。A2 案采样器加 bid 拍身份 + beatRunsById 断段 + isCutRun 免验截断段 + 兜底 done, 四轮评审(r2 两条 major / r3 F3 未闭合 / r4 零发现)闭环。
   review: 检 3/3 · 修 3 · 入池 0 · 轮 3。r1 轮因面名写错(pre-all.txt)作废重派, 不计入。
+
+- 2026-12-06 B6-5 收口落地: S0-S6 子任务表全翻 Done; 计划 §04 补 S6 验收结论并翻 Done —— 末态两侧全量全绿(见 kb.baseline, 不抄裸数字), e2e A 轮零败 / B 轮 drawer-content-perf:165 边界计时假红非回归, issue 1401 已随 B6-2 翻 Done, 真机三判据 BLOCKED 改约留 Windows 侧会话(不在本次验收内、不豁免); 基线切片落 testing/baselines, 坑档两条(kb 面名写 all / testing 慢 rAF 相位并段), kb.index 重建
+  review: 检 0/0 · 修 0 · 入池 0 · 轮 1。本批文档评审与任务收口接缝终审(S1b↔S2 接缝、B6-4a/B6-4b 与前端泵契约/拍门语义接缝)均零发现; 归档 Status In Progress→Done 由 kb.status 派生。
