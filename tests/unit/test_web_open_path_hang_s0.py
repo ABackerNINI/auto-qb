@@ -10,6 +10,20 @@
   无 dump 文件、无诊断日志)
 - test_open_path_error_terminal_written_by_drain_only: daemon 失败回调只入队不写回执, 主循环
   drain 才写 error 终态(status 只用 ok/error 二值, 不走 warn)
+- test_diag_cleanup_empty_dump_defensive_paths: 看门狗 dump 清理防御面 —— 空句柄早退 /
+  close 抛 OSError 吞掉(不放大)
+- test_diag_arm_watchdog_dump_open_failure_is_noop: dump 文件落点创建失败 -> stderr 留痕 +
+  返回共享空句柄, 不改 generation / active token
+- test_diag_arm_watchdog_faulthandler_failure_cleans_dump: faulthandler arm 失败 -> stderr
+  留痕 + 清掉空 dump + 返回共享空句柄(不留真定时器)
+- test_diag_cancel_watchdog_valid_token_and_cancel_error: 有效 token 的 cancel 真身 —— 清
+  active / 调 cancel / 清 dump; 陈旧 token 早退; cancel 抛异常仍 stderr 留痕并清理 dump
+- test_diag_data_dir_default_and_fallbacks: 轻量 data_dir 读取 —— sys.argv 无 yml 时用
+  DEFAULT_CONFIG_FILE / YAML 无 config 段回落默认 / 读取异常回落默认
+- test_diag_data_dir_reads_yaml_config_from_argv: sys.argv 的 .yml/.yaml 实参扫描 —— 跳过
+  不存在文件与非 yml 参数, 命中首个存在文件并取其 config.data_dir
+- test_diag_maybe_arm_debug_log_handler_failure_is_swallowed: DEBUG 日志 handler 创建失败
+  -> stderr 留痕, 启动看门狗与其它 handler 不受影响
 """
 import faulthandler
 import logging
@@ -252,3 +266,161 @@ def test_open_path_error_terminal_written_by_drain_only(web_env, tmp_path, monke
     assert receipt["status"] == "error" and receipt["status"] != "warn"
     assert receipt["error"] == "打开目标文件夹超时: Shell 段超过 8 秒"
     assert "truth" not in receipt
+
+
+# ---------- S0.1 helper 自身防御面(覆盖债补测: 不依赖宿主定时器/配置文件) ----------
+
+
+def test_diag_cleanup_empty_dump_defensive_paths(tmp_path):
+    """dump 清理防御面: 空句柄直接早退; close 抛 OSError 时吞掉不放大。"""
+    _diag._cleanup_empty_dump(None)  # 早退分支, 不触碰任何属性
+
+    class _BrokenDump:
+        closed = False
+        name = str(tmp_path / "never.txt")
+
+        def close(self):
+            raise OSError("close failed")
+
+    _diag._cleanup_empty_dump(_BrokenDump())
+
+
+def test_diag_arm_watchdog_dump_open_failure_is_noop(monkeypatch, capsys):
+    """dump 落点创建失败: stderr 留痕 + 返回共享空句柄, generation/active 不变。"""
+    monkeypatch.setenv("AQB_OPEN_PATH_DIAG", "1")
+    monkeypatch.setattr(_diag, "_diag_data_dir", lambda: "dummy")
+    monkeypatch.setattr(_diag.os, "makedirs", lambda *a, **kw: (_ for _ in ()).throw(OSError("denied")))
+
+    old_active, old_gen = _diag._ACTIVE_WATCHDOG, _diag._WATCHDOG_GENERATION
+    try:
+        assert _diag.arm_open_path_watchdog() is _diag._NO_WATCHDOG
+        assert "dump file failed" in capsys.readouterr().err
+        assert _diag._ACTIVE_WATCHDOG is old_active
+        assert _diag._WATCHDOG_GENERATION == old_gen
+    finally:
+        _diag._ACTIVE_WATCHDOG = old_active
+        _diag._WATCHDOG_GENERATION = old_gen
+
+
+def test_diag_arm_watchdog_faulthandler_failure_cleans_dump(monkeypatch, capsys, tmp_path):
+    """faulthandler arm 失败: stderr 留痕 + 删空 dump + 空句柄; spy 保证不留真定时器。"""
+    import faulthandler
+
+    monkeypatch.setenv("AQB_OPEN_PATH_DIAG", "1")
+    monkeypatch.setattr(_diag, "_diag_data_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(
+        faulthandler,
+        "dump_traceback_later",
+        lambda timeout, **kw: (_ for _ in ()).throw(RuntimeError("arm boom")),
+    )
+    canceled = []
+    monkeypatch.setattr(faulthandler, "cancel_dump_traceback_later", lambda: canceled.append(True))
+
+    old_active, old_gen = _diag._ACTIVE_WATCHDOG, _diag._WATCHDOG_GENERATION
+    try:
+        assert _diag.arm_open_path_watchdog() is _diag._NO_WATCHDOG
+        assert "faulthandler arm failed" in capsys.readouterr().err
+        assert canceled == [], "arm 失败不应调 cancel"
+        assert not list((tmp_path / "logs").glob("open_path_diag_*.txt")), "空 dump 必须被清理"
+        assert _diag._ACTIVE_WATCHDOG is old_active
+        assert _diag._WATCHDOG_GENERATION == old_gen
+    finally:
+        _diag._ACTIVE_WATCHDOG = old_active
+        _diag._WATCHDOG_GENERATION = old_gen
+
+
+def test_diag_cancel_watchdog_valid_token_and_cancel_error(monkeypatch, capsys, tmp_path):
+    """有效 token 的 cancel 真身: 清 active / 调 faulthandler / 清 dump; 陈旧 token 早退;
+    cancel 自身抛异常仍写 stderr 并照常清理 dump。"""
+    import faulthandler
+
+    monkeypatch.setenv("AQB_OPEN_PATH_DIAG", "1")
+    monkeypatch.setattr(_diag, "_diag_data_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(faulthandler, "dump_traceback_later", lambda timeout, **kw: None)
+    cancels = []
+
+    def _cancel():
+        cancels.append(True)
+        if len(cancels) == 2:
+            raise RuntimeError("cancel boom")
+
+    monkeypatch.setattr(faulthandler, "cancel_dump_traceback_later", _cancel)
+
+    old_active, old_gen = _diag._ACTIVE_WATCHDOG, _diag._WATCHDOG_GENERATION
+    try:
+        token = _diag.arm_open_path_watchdog()
+        assert token is not _diag._NO_WATCHDOG
+        dump_path = token.dump.name
+        assert os.path.exists(dump_path)
+
+        _diag.cancel_open_path_watchdog(token)
+        assert _diag._ACTIVE_WATCHDOG is None
+        assert len(cancels) == 1
+        assert not os.path.exists(dump_path), "空 dump 清理保持文件存在 == 栈真落过盘语义"
+
+        _diag.cancel_open_path_watchdog(token)
+        assert len(cancels) == 1, "陈旧 token 早退, 不重复 cancel"
+
+        token2 = _diag.arm_open_path_watchdog()
+        capsys.readouterr()  # 清掉前段输出
+        _diag.cancel_open_path_watchdog(token2)
+        assert len(cancels) == 2
+        assert "faulthandler cancel failed" in capsys.readouterr().err
+        assert not os.path.exists(token2.dump.name), "cancel 异常也照常清理 dump"
+    finally:
+        _diag._ACTIVE_WATCHDOG = old_active
+        _diag._WATCHDOG_GENERATION = old_gen
+
+
+def test_diag_data_dir_default_and_fallbacks(tmp_path, monkeypatch):
+    """轻量 data_dir 读取: argv 无 yml -> 用 DEFAULT_CONFIG_FILE; YAML 无 config 段 /
+    读取抛异常 -> 回落 models 默认。"""
+    import sys as _sys
+
+    cfg = tmp_path / "config.yml"
+    cfg.write_text("config:\n  data_dir: D:/from/default\n", encoding="utf-8")
+    monkeypatch.setattr(_diag, "DEFAULT_CONFIG_FILE", str(cfg))
+    monkeypatch.setattr(_sys, "argv", ["prog", "--flag"])
+
+    assert _diag._diag_data_dir() == "D:/from/default", "argv 无 yml 时读兜底配置文件"
+
+    cfg.write_text("other: 1\n", encoding="utf-8")
+    assert _diag._diag_data_dir() == "auto-qb-data", "无 config 段回落默认"
+
+    import yaml
+
+    def _boom(f):
+        raise RuntimeError("yaml boom")
+
+    monkeypatch.setattr(yaml, "safe_load", _boom)
+    assert _diag._diag_data_dir() == "auto-qb-data", "读取异常回落默认"
+
+
+def test_diag_data_dir_reads_yaml_config_from_argv(tmp_path, monkeypatch):
+    """argv 只认存在的 .yml/.yaml: 跳过不存在文件与非 yml 参数, 取首个命中文件的 data_dir。"""
+    import sys as _sys
+
+    cfg = tmp_path / "custom.yaml"
+    cfg.write_text("config:\n  data_dir: D:/from/argv\n", encoding="utf-8")
+    monkeypatch.setattr(_diag, "DEFAULT_CONFIG_FILE", str(tmp_path / "missing.yml"))
+    monkeypatch.setattr(
+        _sys,
+        "argv",
+        ["prog", "--export-yaml", str(tmp_path / "not-there.yml"), "--verbose",
+         str(cfg)],
+    )
+    assert _diag._diag_data_dir() == "D:/from/argv"
+
+
+def test_diag_maybe_arm_debug_log_handler_failure_is_swallowed(monkeypatch, capsys, tmp_path):
+    """DEBUG 日志 handler 创建失败: stderr 留痕, 启动看门狗与其它 handler 不受影响。"""
+    with _diag_probe(tmp_path, monkeypatch, enabled=True) as (_calls, startup_token):
+
+        def _boom(*a, **kw):
+            raise OSError("handler boom")
+
+        monkeypatch.setattr(_diag.logging, "FileHandler", _boom)
+        capsys.readouterr()
+        _diag._maybe_arm_open_path_diag()
+        assert "debug log arm failed" in capsys.readouterr().err
+        assert _diag._ACTIVE_WATCHDOG is not startup_token, "二次 arm 覆盖 active, 语义不变"

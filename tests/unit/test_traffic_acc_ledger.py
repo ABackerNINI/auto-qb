@@ -39,6 +39,13 @@
 - test_acc_ledger_parse_defensive_branches_and_compact_bad_line_log: 解析/压实防御分支定向钉面
   (P2b 覆盖率闸回补, 26-11-21-1546 S2 第二步)—— 非有限浮点列 / cov_s 下限 / epoch 空列段带行
   (解析侧)/ 未知行型记坏 / 压实折叠损坏行 INFO 留痕且内容等价
+- test_acc_ledger_parse_fin_float_rejects_non_finite: 有限浮点列单点 —— inf/nan 记坏
+  (ValueError), 正常值原样返回
+- test_acc_ledger_rewrite_retries_then_gives_up: 压实重写读写侧竞态 —— os.replace 连续
+  PermissionError 时退避重试耗尽, 逐次清 tmp(含 cleanup 自身 OSError 吞掉), 警告后放弃
+  本轮返回 False, 原文件不动
+- test_acc_ledger_rewrite_base_exception_cleans_and_reraises: 压实重写非竞态异常 ——
+  BaseException 先清 tmp 再原样上抛; tmp 已消失 / cleanup 自身 OSError 两条防御弧
 """
 import logging
 import os
@@ -534,3 +541,107 @@ def test_acc_ledger_parse_defensive_branches_and_compact_bad_line_log(tmp_path, 
         assert compact_acc_ledger(data_dir) is True
     assert any("压实折叠损坏" in r.getMessage() for r in cap.records)
     assert read_acc_ledger(data_dir).snapshots["global"].cursor == 100.0  # last-wins 折叠后内容等价
+
+
+# ---------- 覆盖债回补: 有限浮点列 / 压实重写错误面 ----------
+
+
+def test_acc_ledger_parse_fin_float_rejects_non_finite():
+    """有限浮点列单点: 正常值原样返回; inf/nan 一律 ValueError(折叠态无非有限值)。"""
+    assert acc_ledger_mod._parse_fin_float("1.25") == 1.25
+    for text in ("inf", "-inf", "nan", "NaN"):
+        with pytest.raises(ValueError):
+            acc_ledger_mod._parse_fin_float(text)
+
+
+def test_acc_ledger_rewrite_retries_then_gives_up(tmp_path, monkeypatch):
+    """读写侧竞态: os.replace 连续 PermissionError -> 退避重试耗尽, 逐次清 tmp, 警告后
+    放弃本轮返回 False, 原文件不动。cleanup 自身 OSError / tmp 已被别处清掉两支同测。"""
+    path = str(tmp_path / "acc.dat")
+    monkeypatch.setattr(acc_ledger_mod, "REWRITE_RETRIES", 1)
+    sleeps = []
+    monkeypatch.setattr(acc_ledger_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    replaced = []
+
+    def _replace(src, dst):
+        replaced.append((src, dst))
+        raise PermissionError(13, "denied")
+
+    monkeypatch.setattr(acc_ledger_mod.os, "replace", _replace)
+
+    real_remove = os.remove
+    removes = []
+
+    def _remove(src):
+        removes.append(src)
+        real_remove(src)
+        if len(removes) == 1:
+            raise OSError("remove denied")
+
+    monkeypatch.setattr(acc_ledger_mod.os, "remove", _remove)
+
+    real_exists = os.path.exists
+    race_seen = []
+
+    def _exists(src):
+        if str(src).endswith(".tmp") and not race_seen:
+            race_seen.append(src)  # 模拟别的线程已清掉 tmp: exists=False 弧
+            real_remove(src)
+            return False
+        return real_exists(src)
+
+    monkeypatch.setattr(acc_ledger_mod.os.path, "exists", _exists)
+
+    with capture_logs(_LEDGER_LOGGER, level=logging.WARNING) as cap:
+        assert acc_ledger_mod._rewrite_ledger_payload(path, "payload\n") is False
+    assert len(replaced) == 2, "重试 1 次后第二次失败即放弃"
+    assert sleeps == [acc_ledger_mod.REWRITE_BACKOFF_S], "仅重试间隔真 sleep(已桩)"
+    assert len(race_seen) == 1 and len(removes) == 1
+    assert any("放弃本轮" in r.getMessage() for r in cap.records), "放弃本轮 WARNING 留痕"
+    assert not os.path.exists(path), "原文件未被创建/改动"
+    assert not list(tmp_path.glob("*.tmp")), "tmp 无残留"
+
+
+def test_acc_ledger_rewrite_base_exception_cleans_and_reraises(tmp_path, monkeypatch):
+    """非竞态异常: 先清 tmp 再原样上抛。覆盖 tmp 仍在 / cleanup 自身 OSError /
+    tmp 已被清掉(exists=False)三条防御弧。"""
+    path = str(tmp_path / "acc.dat")
+    replaced = []
+
+    def _replace(src, dst):
+        replaced.append((src, dst))
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(acc_ledger_mod.os, "replace", _replace)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        acc_ledger_mod._rewrite_ledger_payload(path, "payload\n")
+    assert len(replaced) == 1
+    assert not list(tmp_path.glob("*.tmp")), "常规路径 tmp 已清"
+
+    real_remove = os.remove
+
+    def _remove_and_raise(src):
+        real_remove(src)
+        raise OSError("remove denied")
+
+    monkeypatch.setattr(acc_ledger_mod.os, "remove", _remove_and_raise)
+    with pytest.raises(RuntimeError, match="boom"):
+        acc_ledger_mod._rewrite_ledger_payload(path, "payload\n")
+    assert len(replaced) == 2
+    assert not list(tmp_path.glob("*.tmp")), "cleanup 抛 OSError 也吞掉, tmp 已删"
+
+    real_exists = os.path.exists
+
+    def _exists_false(src):
+        if str(src).endswith(".tmp"):
+            real_remove(src)  # 模拟已被别的线程清掉
+            return False
+        return real_exists(src)
+
+    monkeypatch.setattr(acc_ledger_mod.os.path, "exists", _exists_false)
+    with pytest.raises(RuntimeError, match="boom"):
+        acc_ledger_mod._rewrite_ledger_payload(path, "payload\n")
+    assert len(replaced) == 3
+    assert not os.path.exists(path)

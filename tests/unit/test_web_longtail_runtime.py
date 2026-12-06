@@ -13,6 +13,17 @@
 - test_web_runtime_check_pending_storeless_and_background_reads: check_pending 无 store 宿主(判空跳过快照直判走判定链聚合 ok) + 后台核实读失败 DEBUG 保留条目 + 非终态结论条目保留
 - test_web_runtime_affected_truth_skips_foreign_rows: 真值直查逐行过滤 —— qB 返回窗口外的行不进 truth
 - test_web_runtime_unsubscribe_unknown_queue_noop: 退订未订阅队列静默 no-op(订阅计数不变)
+### Phase A 覆盖债回补: runtime_commands 防御弧
+- test_web_runtime_drain_open_path_results_skips_invalid_entries: open_path 结果排空 —— 无
+  cmd_id / 非 dict 结果跳过, 有效条目照常写回执
+- test_web_runtime_merge_relocate_receipt_items_no_prior: 迁移明细合并 —— 无 prior /
+  truth 非 dict / results 非 list / 空 list 全部原样返回
+- test_web_runtime_merge_relocate_receipt_items_defensive_shapes: 迁移明细合并防御面 ——
+  非 dict prior 原样保留 / 空 hashes prior 原样保留 / 非 dict incoming 不产生 hash
+- test_web_runtime_merge_relocate_receipt_items_notes_rewrite_only_for_accepted: accepted
+  部分让位按 hash 重写未开始数量, 非 accepted 明细只换 hashes 不重写 notes
+- test_web_runtime_drain_probe_receipts_defensive_shapes: 探测终态排空 —— 无/非 callable
+  格式化面零动作(不打 take), 非 dict 与空 cmd_id 条目跳过, 有效条目照常转发
 """
 
 import base64
@@ -304,3 +315,132 @@ def test_web_runtime_unsubscribe_unknown_queue_noop():
     stranger = _queue.Queue()
     rt.unsubscribe(stranger)
     assert rt.subscriber_count() == 1 and rt._subscribers == [kept]
+
+
+# ---------- Phase A 覆盖债回补: runtime_commands 防御弧 ----------
+
+
+def test_web_runtime_drain_open_path_results_skips_invalid_entries():
+    """open_path 结果排空: 无 cmd_id / 非 dict 结果跳过, 有效条目照常写回执。"""
+    rt = WebUIRuntime(SimpleNamespace())
+    good = {"ok": True, "truth": {"opened": "D:/x", "select": False}}
+    rt.open_path_results.put((None, good))
+    rt.open_path_results.put(("", good))
+    rt.open_path_results.put(("c-bad-res", "not a dict"))
+    rt.open_path_results.put(("c-none", None))
+    rt.open_path_results.put(("c-ok", good))
+
+    rt._drain_open_path_results()
+
+    assert rt.open_path_results.empty()
+    assert set(rt.results) == {"c-ok"}, "无效条目不得写回执"
+    assert rt.results["c-ok"]["status"] == "ok"
+    assert rt.results["c-ok"]["truth"] == good["truth"]
+
+
+def test_web_runtime_merge_relocate_receipt_items_no_prior():
+    """无 prior / truth 非 dict / results 非 list / 空 list 全部原样返回 incoming。"""
+    rt = WebUIRuntime(SimpleNamespace())
+    incoming = [{"cls": "started", "hashes": ["HA"], "notes": []}]
+    assert rt._merge_relocate_receipt_items("missing", incoming) == incoming
+
+    rt.results["c"] = {"truth": {"results": "not-a-list"}}
+    assert rt._merge_relocate_receipt_items("c", incoming) == incoming
+    rt.results["c"] = {"truth": {}}
+    assert rt._merge_relocate_receipt_items("c", incoming) == incoming
+    rt.results["c"] = {"truth": []}
+    assert rt._merge_relocate_receipt_items("c", incoming) == incoming
+    rt.results["c"] = {"truth": {"results": []}}
+    assert rt._merge_relocate_receipt_items("c", incoming) == incoming
+
+
+def test_web_runtime_merge_relocate_receipt_items_defensive_shapes():
+    """非 dict prior 与非 dict incoming 都不炸: prior 原样保留, incoming 不产生 hash。"""
+    rt = WebUIRuntime(SimpleNamespace())
+    prior_bad = "not-a-dict"
+    prior_empty = {"cls": "skip", "hashes": [], "notes": []}
+    rt.results["c"] = {"truth": {"results": [prior_bad, prior_empty]}}
+    incoming = [{"cls": "started", "hashes": ["HA"], "notes": []}, "junk-incoming"]
+
+    merged = rt._merge_relocate_receipt_items("c", incoming)
+
+    assert len(merged) == 4
+    assert merged[0] == prior_bad and merged[1] == prior_empty, "防御条目原样保留"
+    assert merged[2:] == incoming, "incoming 按序追加(非 dict 项 hash 集为空)"
+
+
+def test_web_runtime_merge_relocate_receipt_items_notes_rewrite_only_for_accepted():
+    """按 hash 让位: accepted 部分让位时重写未开始数量, 非 accepted 只换 hashes 不动 notes。"""
+    rt = WebUIRuntime(SimpleNamespace())
+    rt.results["c"] = {
+        "truth":
+            {
+                "results":
+                    [
+                        {
+                            "cls": "accepted",
+                            "hashes": ["HB", "HC"],
+                            "notes": ["未开始种子(2 个): 待执行"]
+                        },
+                        {
+                            "cls": "started",
+                            "hashes": ["HD", "HE"],
+                            "notes": ["原文照搬"]
+                        },
+                        {
+                            "cls": "skip",
+                            "hashes": ["HA"],
+                            "notes": ["整条让位"]
+                        },
+                    ]
+            }
+    }
+    incoming = [{"cls": "started", "hashes": ["HB", "HD", "HA"], "notes": []}]
+
+    merged = rt._merge_relocate_receipt_items("c", incoming)
+
+    assert len(merged) == 3, "整条被取代的 skip 不保留"
+    assert merged[0]["cls"] == "accepted" and merged[0]["hashes"] == ["HC"]
+    assert merged[0]["notes"] == ["未开始种子(1 个): 待执行"], "accepted 明细按剩余 hash 重写数量"
+    assert merged[1]["cls"] == "started" and merged[1]["hashes"] == ["HE"]
+    assert merged[1]["notes"] == ["原文照搬"], "非 accepted 明细不重写 notes"
+    assert merged[2] == incoming[0], "新明细追加在尾部"
+
+
+def test_web_runtime_drain_probe_receipts_defensive_shapes():
+    """探测终态排空: 无/非 callable 格式化面零动作(连 take 都不调); 非 dict 与空 cmd_id
+    条目跳过; 有效条目照常转发宿主格式化面。"""
+    take_calls = []
+    mod = SimpleNamespace(probe_receipts_take=lambda: take_calls.append(True) or [])
+    host = SimpleNamespace(ctx=SimpleNamespace(relocate=mod))
+    rt = WebUIRuntime(host)
+
+    rt.drain_probe_receipts()
+    assert take_calls == [], "宿主无 _relocate_receipt 时零动作"
+
+    host._relocate_receipt = "not callable"
+    rt.drain_probe_receipts()
+    assert take_calls == [], "格式化面不可调用时也不打 take"
+
+    seen = []
+    host._relocate_receipt = lambda cmd_id, items, summary: seen.append((cmd_id, items, summary))
+    valid = {"cls": "skip", "hashes": ["HA"]}
+    mod.probe_receipts_take = lambda: [
+        "junk",
+        None,
+        {
+            "cmd_id": "",
+            "items": [],
+            "error": ""
+        },
+        {
+            "cmd_id": "c-ok",
+            "items": [valid],
+            "error": ""
+        },
+    ]
+    rt.drain_probe_receipts()
+
+    assert len(seen) == 1, "只有有效条目被转发"
+    assert seen[0] == ("c-ok", [valid], "整组迁移(探测结论自动续跑)")
+    assert rt.results == {}, "格式化面为桩时不写回执(真实面由宿主负责)"
