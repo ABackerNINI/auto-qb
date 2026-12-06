@@ -49,7 +49,7 @@ B3–B5 四批的终态契约、设计要点、评审发现明细见上一份交
 泵修好后三 spec @fast 27P/2F, 剩余 2 败是 `tests/e2e/traffic-fx-frames.spec.mjs:378`「步进连续性」两皮肤, 分类 A(spec 未跟上 B3 拆步契约)。
 
 **已完成改动**(4 文件):
-- `tests/e2e/traffic-fx-frames.spec.mjs`: 首帧格数参数化 1/2 两档(`t0 = colEnd + 2*gap`, 标题 `[首帧N格]`, 2 用例 → 4 用例); 新切段函数 `beatRunsById`(anim 对象换新即断段, 共享 `beatRuns` 未动); 探针加 `bid/anchor/step/armed`; 按数据拍计 +1、追平拍单独断言; `dxN <= step`(INV-2); 续滑拍行程下限按自身位移折算; 打断接缝跳过 <=1px 边界对照(回跳由全帧单调覆盖); 采样器兜底停止(第 4 个数据拍起拍即收口, 被截断段只免行程/帧数/墙钟); 1 格档「数据拍至少一段段末未被采到」(防兜底掩盖主区不收敛); 注释全面改口径。
+- `tests/e2e/traffic-fx-frames.spec.mjs`: 首帧格数参数化 1/2 两档(`t0 = colEnd + 2*gap`, 标题 `[首帧N格]`, 2 用例 → 4 用例); 新切段函数 `beatRunsById`(anim 对象换新即断段, 共享 `beatRuns` 未动); 探针加 `bid/anchor/step/armed`; 按数据拍计 +1、追平拍单独断言; `dxN <= step`(INV-2); 续滑拍行程下限按自身位移折算; 打断接缝跳过 <=1px 边界对照(回跳由全帧单调覆盖); 采样器兜底停止(第 4 个数据拍起拍即收口, 被截断段只免行程/帧数/墙钟); 1 格档「数据拍至少一段段末被采到(非 cut)」(防兜底掩盖主区不收敛); 注释全面改口径。
 - `tests/unit/test_ui_harness_traffic_pump.py`: 静态接线正则行首锚 + `re.M` + 剥块注释(部分识字面量, 已知局限已注)。
 - `tests/e2e/lib/traffic-stream.mjs` / `scripts/ui_harness.py`: 仅说明文字(开泵 t0 存在不锚墙钟的例外)。
 
