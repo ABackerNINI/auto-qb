@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>评审链: review.findings.disp 裁决后直接输出最终五值, 省掉一次 counts · feat · 计划外问题</title>
+<meta name="issue-slug" content="review-disp-final-counts">
+<meta name="issue-stamp" content="26-12-06-2357">
+<meta name="issue-type" content="feat">
+<meta name="doc-topic" content="review-disp-final-counts">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-06-2357-review-disp-final-counts.yaml, memory-bank/plans/26-12-06-2359-plan-dev-commands-surface-slim.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="评审链: review.findings.disp 裁决后直接输出最终五值, 省掉一次 counts">
+<meta name="issue-summary" content="review.findings.disp 回写裁决后不输出五值, 每轮评审都要再跑一次 review.findings.counts 才能写 Review trailer; 让 disp 在裁决后顺带输出最终五值, 即可省掉这一步并让 counts 退出一级命令">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· feat</div>
+<h1>评审链: review.findings.disp 裁决后直接输出最终五值, 省掉一次 counts</h1>
+<p class="lede">review.findings.disp 回写裁决后不输出五值, 每轮评审都要再跑一次 review.findings.counts 才能写 Review trailer; 让 disp 在裁决后顺带输出最终五值, 即可省掉这一步并让 counts 退出一级命令</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-06-2357-feat-review-disp-final-counts</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 23:57</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>给命令面做一级/二级分级、统计每条命令的真实调用频率时撞见（计划：<code>memory-bank/plans/</code> 下的命令面分级计划）。评审交接链的收尾编排 <code>review.finalize</code> 把 verify post、ingest、counts 串成一次调用，但裁决（<code>review.findings.disp</code>）被留在链外，所以 finalize 输出的五值是裁决前快照；规程要求裁决后重跑一次 <code>review.findings.counts</code> 取最终五值写 Review trailer。结果是每轮评审 counts 至少跑两次，裁决后那一次是纯机械重复。与平台、配置无关。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-06 23:56：本机各 clone 的会话转录（ZCode 与 WorkBuddy 两个 harness），窗口 2026-11-28 ~ 2026-12-06
+# 口径：只数工具调用命令串里处于命令位置的 commands run &lt;id&gt;，排除 heredoc 正文里的提及
+# 全窗口：100 个会话 / 2318 次调用
+review.findings.counts     109 次 / 28 个会话
+review.findings.disp        57 次 / 14 个会话
+review.finalize             30 次 /  7 个会话（finalize 于 2026-12-04 上线）
+
+# finalize 上线后两天的逐日调用次数（只列了 12-04 与 12-06，其余天数没进这张表）
+id                        2026-12-04  2026-12-06
+review.finalize                     2         28
+review.dispatch.verify             22          9
+review.findings.ingest             28          8
+review.findings.counts             24         31
+review.findings.disp               15          9
+
+# 规程原文（.agents/skills/code-review/SKILL.md，取证时在第 97 行）：
+# finalize 输出的 counts 是裁决前快照，disp 后须重跑取最终五值写 trailer。</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>每一轮评审收尾，只要走了 disp 裁决就必现</td></tr>
+    <tr><td>影响范围</td><td>评审交接链里的 disp 与 counts 两条命令、code-review 技能第 ⑦ 步与 trailer 口径；不影响提交闸门（trailer 仍由 review.trace 现算校验）</td></tr>
+    <tr><td>严重度</td><td>低：多一次约 1 秒的只读调用，没有正确性问题；代价是命令面多占一条一级命令、每轮多一步</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.commands/review/scripts/review_handoff.py:616</code>（取证 2026-12-06 23:56）· <code>cmd_disp</code> · grep <code>def cmd_disp</code></li>
+    <li><code>.commands/review/scripts/review_handoff.py:773</code>（取证 2026-12-06 23:56）· <code>cmd_counts</code> · grep <code>def cmd_counts</code>；五值派生与 fail-closed 判据都在这个函数里</li>
+    <li><code>.agents/skills/code-review/SKILL.md:97</code>（取证 2026-12-06 23:56）· grep <code>disp 后须重跑</code></li>
+    <li><code>.commands/review/config.toml</code> · <code>review.finalize</code> 的 when / note（“disp 裁决后须重跑 counts 取最终五值”写在这一条上；取证 2026-12-07）</li>
+    <li><code>.commands/review/scripts/test_review_pkg.py</code> · grep <code>_handoff("disp"</code> / <code>_handoff("counts"</code>（用例经它走子命令，例如 <code>test_disp_writes_disposition_and_note</code>、<code>test_counts_refuses_without_post_verdict</code>；取证 2026-12-07）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">设计使然，不是缺陷：finalize 只编排机械三连（verify post、ingest、counts），裁决是 agent 的判断，所以留在链外。counts 的 fail-closed 判据（任一非 void 轮的 verify.post 不是 pass 或 unverified 就拒出）在裁决之后依然成立，只是 finalize 链不在裁决后再调它，这一次留给 agent 手跑。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p><code>cmd_disp</code> 回写裁决之后，复用 <code>cmd_counts</code> 的派生逻辑打出同一行最终五值；counts 的 fail-closed 判据原样保留。五值的规程来源也要跟着改：code-review 技能 ⑤ 与 ⑦、<code>references/mechanics.md</code> 里「五个值一律取 counts 的输出」那句，改成——走了裁决的轮次取 disp 的输出，没走裁决的轮次（零发现，交 <code>[]</code>）取 finalize 输出的那一行，此时它就是最终值。需要拍板的一点：裁决后五值拒出时，disp 的退出码是否跟着判红（倾向跟着红，避免把裁决前快照当最终值写进 trailer）。</p>
+  <ul>
+    <li>同步改 code-review 技能第 97 行那句（删掉“disp 后须重跑 counts”）和包配置里三条命令的说明：<code>review.finalize</code> 的 when / note 去掉“裁决后须重跑 counts”，<code>review.findings.counts</code> 的 when 换成单步排障的口径，<code>review.findings.disp</code> 的 note 补一句“裁决后打印最终五值”。</li>
+    <li>counts 保留给单步排障并降二级，一级名单因此少一条。</li>
+    <li>代价：<code>review_handoff.py</code> 小改、<code>test_review_pkg.py</code> 补用例、规程两处；<code>review_dispatch.py</code> 的 finalize 提示行与 <code>tests/unit/test_review_finalize.py</code> 里逐字钉住它的 HINT 断言也要跟着改。风险：disp 的输出多一行，目前 trailer 由 agent 手抄、没有机器消费方。</li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-06 23:57 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="hint">认领后先重跑上面的锚点，在这里补一行复验结论。</p>
+  <h3>修复后补充</h3>
+  <p class="hint">修完时在这里写实际修法、验证方式和测试数字；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-06-2357-feat-review-disp-final-counts.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+topic: commands-usage-log
+plan: ''
+issues:
+- memory-bank/issues/26-12-06-2357-feat-commands-usage-log.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-06 23:57
+events: []
+hold: ''
+checksum: ec72cc60e2f3888fc6b7ec06840c4634c3855ef3c3056f0c898881aea9623836

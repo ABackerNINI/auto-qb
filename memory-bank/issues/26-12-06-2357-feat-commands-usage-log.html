@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>commands 引擎记本地调用流水并提供 usage 视图 · feat · 计划外问题</title>
+<meta name="issue-slug" content="commands-usage-log">
+<meta name="issue-stamp" content="26-12-06-2357">
+<meta name="issue-type" content="feat">
+<meta name="doc-topic" content="commands-usage-log">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-06-2357-commands-usage-log.yaml, memory-bank/plans/26-12-06-2359-plan-dev-commands-surface-slim.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="commands 引擎记本地调用流水并提供 usage 视图">
+<meta name="issue-summary" content="命令一级二级的升降级目前没有调用数据可依(本次靠扒本机会话转录才拿到近 9 天 2318 次调用); 让引擎在 run 时追加一行本地流水并给出按 task 汇总的只读视图, 后续命令面瘦身才有依据">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· feat</div>
+<h1>commands 引擎记本地调用流水并提供 usage 视图</h1>
+<p class="lede">命令一级二级的升降级目前没有调用数据可依(本次靠扒本机会话转录才拿到近 9 天 2318 次调用); 让引擎在 run 时追加一行本地流水并给出按 task 汇总的只读视图, 后续命令面瘦身才有依据</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-06-2357-feat-commands-usage-log</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 23:57</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>给命令面做一级/二级分级时，需要每条命令的真实调用频率。引擎不记录调用，只能从本机 AI 会话转录里扒：ZCode 的 sqlite 和 WorkBuddy 的 jsonl 各写一套解析，才得到近 9 天的 2318 次调用。这套做法依赖各家 harness 的存储格式，换机器或换工具就失效，下次升降级时没法重复使用。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-06 23:56：本机会话转录，窗口 2026-11-28 ~ 2026-12-06
+数据源：
+  ~/.zcode/cli/db/db.sqlite                     part 表（type=tool, tool=Bash），83 个会话
+  ~/.workbuddy/projects/ 与 ~/.workbuddy-ai/projects/ 下 4 个 auto-qb 目录
+                                                共 525 个 jsonl，约 450MB（function_call / PowerShell 或 Bash）
+结果：100 个会话 / 2318 次调用；102 条 task 里 57 条被调用过，45 条零调用；前 10 条占 59.5%
+
+盲区（这次统计没覆盖到的）：
+  闸门内部触发的调用（如 ship.commit 里跑的 test.full）不在工具调用串里，没计入
+  本机 2026-11-28 之前的历史、别的机器的会话、人在终端手跑的常驻服务，都没有数据
+
+# 引擎现状（.agents/skills/commands/scripts/run.py，经用户授权读取，取证 2026-12-06）：
+# cmd_run（第 54 到 122 行）执行完只打印 [ok] 或 [FAIL]，不落任何盘；引擎无状态</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>每次要判断一条命令该留一级、降二级还是删除时；每次给新收录的命令晋升时</td></tr>
+    <tr><td>影响范围</td><td>命令面分级：一级命令的条数守卫只管数量，没有使用依据；后续所有新增命令的升降级都靠人判断</td></tr>
+    <tr><td>严重度</td><td>低：不影响功能，只影响决策有没有依据</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.agents/skills/commands/scripts/run.py:54</code>（取证 2026-12-06 23:56）· <code>cmd_run</code> · grep <code>def cmd_run</code>；流水钩子的落点</li>
+    <li><code>.agents/skills/commands/scripts/run.py:379</code>（取证 2026-12-06 23:56）· <code>main</code> 的子命令注册 · grep <code>add_parser("show"</code>；新增只读子命令的落点</li>
+    <li>引擎代码受 AGENTS.md「Skill代码禁读」约束，开工前需要用户显式授权读。</li>
+    <li>守卫落点：<code>tests/unit/test_commands_engine.py</code> · grep <code>test_pick_accepts_pack_qualified_id</code></li>
+    <li>污染源：<code>tests_workscenarios/</code> 的场景测试会真跑 commands run · grep <code>commands run</code>；测试期调用必须排除，例如识别环境变量 <code>PYTEST_CURRENT_TEST</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">引擎的定位是无状态执行器（校验前置后执行，跑完即走），没有观测面。命令面从约 30 条涨到 102 条期间，没有任何使用数据被留下来。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <ul>
+    <li><code>cmd_run</code> 每条命令跑完后追加一行 JSON 流水（时间、task id、成败、耗时、仓库根哈希），只增不改；写失败不影响 run，永不抛。</li>
+    <li>新增只读子命令 <code>usage</code>，按近 N 天汇总每个 task 的调用次数，与一级/二级名单并排显示。</li>
+    <li>测试期调用（场景测试真跑 commands run）和闸门内部调用要有办法区分或排除，否则数字会被抬高。</li>
+    <li>需要先拍板：流水落点（仓库外的用户目录，跨 clone 可汇总；或仓库内 gitignore）、保留期。</li>
+    <li>代价：引擎加测试约百行；引擎从无状态变成带一条旁路写入。风险：多会话并发追加同一文件。</li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-06 23:57 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="hint">认领后先重跑上面的锚点，在这里补一行复验结论。</p>
+  <h3>修复后补充</h3>
+  <p class="hint">修完时在这里写实际修法、验证方式和测试数字；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-06-2357-feat-commands-usage-log.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

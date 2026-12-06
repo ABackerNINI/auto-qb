@@ -1,0 +1,14 @@
+topic: review-disp-final-counts
+plan: ''
+issues:
+- memory-bank/issues/26-12-06-2357-feat-review-disp-final-counts.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-06 23:57
+events: []
+hold: ''
+checksum: a52bda5c64f736cf9f8016827d3eb353c1ddb566ed14fec234aadc641d956da4

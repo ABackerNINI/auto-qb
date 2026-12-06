@@ -1,0 +1,44 @@
+topic: dev-commands-surface-slim
+plan: memory-bank/plans/26-12-06-2359-plan-dev-commands-surface-slim.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s1-engine
+  state: open
+  evidence: ''
+  updated: 2026-12-06 23:59
+- id: s2-remove-aliases
+  state: open
+  evidence: ''
+  updated: 2026-12-06 23:59
+- id: s3-tagging
+  state: open
+  evidence: ''
+  updated: 2026-12-06 23:59
+- id: s4-merge-families
+  state: open
+  evidence: ''
+  updated: 2026-12-06 23:59
+- id: s5-wrapup
+  state: open
+  evidence: ''
+  updated: 2026-12-06 23:59
+events:
+- time: 2026-12-07 00:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划件建档填空完成: 三轮 grilling 拍板 D1-D18, 五批步骤与验收数字落定, 两张后续 issue 已挂, 零代码改动'
+- time: 2026-12-07 00:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P1 拍板落计划 D19(本次就是改 skill, 禁读不适用); 执行安排 R1: 本地分支 feat/commands-surface-slim, 5 次实施提交(第 2+3 批合一, 第 4 批按族拆三)'
+- time: 2026-12-07 01:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 计划批三轮评审(派发 2 面)共 26 条发现全相关全修, blocker 0; major 1 条=F1 族命令 id 裸包名寻址不到, 改包.任务形态并加 family 标记键(D20); 引用改写清单补 8 个漏掉的文件'
+hold: ''
+checksum: ac21b56784442758816e6deb8bb85b43dfa7799d49257d78835b0f839285b1a0
