@@ -85,6 +85,11 @@
 - test_commit_no_gate_reuse_forces         --no-gate-reuse 参数透传 → 替身照跑(参数解析同测)
 - test_commit_no_gate_reuse_argparse_accepted  静态钉面: 两参都进 argparse(main 直接吃参数)
 - test_post_rebase_rerun_also_reuses       合流后步骤 6 复跑也走同一凭据判定: 树未变不再真跑
+- test_commit_auto_attaches_generated_slice  S3b/F4: 改动面命中 test.full → full_gate_hit=True;
+                                          非 full 闸门复用被滤掉(F1), 切片路径进 add 清单并随本笔落库
+- test_commit_full_gate_reuse_forwarded_no_slice
+                                          F4: full 闸门自身复用行原样转发, 不落切片(未真跑 full)
+- test_commit_slice_error_blocks_commit     S3b: SliceError 一行原因停手, git commit 前返回 1
 """
 
 from __future__ import annotations
@@ -510,7 +515,9 @@ def test_full_commit_push_one_line(repo, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert rc == 0
     # 一路无合流 = 没有任何 HEAD 改写 = 零步骤行, 结果独占一行(v3.1 的「没发生的不报」)
-    assert re.fullmatch(r"提交推送成功 [0-9a-f]{8}\n", out), f"无步骤时必须仍是一行, 实际: {out!r}"
+    assert re.fullmatch(
+        r"\[slice\] 本批未触发 test\.full 闸门, 不落切片\n提交推送成功 [0-9a-f]{8}\n", out
+    ), f"无步骤时切片跳过行 + 结果行之外不得有别的输出, 实际: {out!r}"
     assert not msg.exists()  # 消费即删: 提交落稳后不残留旧消息
 
 
@@ -898,7 +905,8 @@ def test_head_rewrite_trace_ends_at_result_hash(repo, tmp_path, monkeypatch, cap
     assert pairs, f"没有任何 HEAD 改写步骤, 实际: {lines}"
     assert pairs[-1][1] in res, f"结果行的 hash 必须与最后一步箭头右侧一致: {lines}"
     assert [p[1] for p in pairs[:-1]] == [p[0] for p in pairs[1:]], f"步骤链必须首尾相接: {lines}"
-    assert lines[0].startswith("同步: ")  # 步骤行按发生顺序排在结果行上面
+    steps = [l for l in lines[:-1] if not l.startswith("[slice] ")]
+    assert steps[0].startswith("同步: ")  # 步骤行按发生顺序排在结果行上面
 
 
 # ------------------------------------------------------------------ 评审边界提示行(计划 26-11-07-0201 落点 2)
@@ -1007,7 +1015,10 @@ def test_no_push_skips_sync_and_push(repo, monkeypatch, capsys):
     rc = commit_mod.main(["--no-push"])
     out = capsys.readouterr().out
     assert rc == 0
-    assert re.fullmatch(r"提交成功 [0-9a-f]{8}\(未推送 —— 补推: commands run ship\.push\)\n", out)
+    assert re.fullmatch(
+        r"\[slice\] 本批未触发 test\.full 闸门, 不落切片\n"
+        r"提交成功 [0-9a-f]{8}\(未推送 —— 补推: commands run ship\.push\)\n", out
+    ), out
     assert not msg.exists()  # --no-push 也算提交落稳, 照样消费
 
 
@@ -1326,3 +1337,107 @@ def test_post_rebase_rerun_also_reuses(repo, tmp_path, monkeypatch, capsys):
     assert len(calls) == 1  # 提交前真跑一轮; 合流后复跑复用, 不再调 run_gates
     assert calls[0] == ["src/a.py"]
     assert "闸门复用 1 条" in out and _result(out).startswith("提交推送成功 ")
+
+
+# ------------------------------------------------------------------ 机械基线切片(S3b)
+
+SLICE_REL = "memory-bank/testing/baselines/26-12-06-1200-auto-abcdef12.md"
+
+
+def _full_gate_note(hits) -> str:
+    """复用行的 note 取自 test.full 那条命中(_gate_reuse 拼行用 gate.note)。"""
+    notes = [str(g.get("note", "")) for g in hits if "test.full" in " ".join(str(x) for x in g.get("run", []))]
+    assert notes and notes[0], "harness 必须命中真实 test.full 闸门"  # F4: 防 full_gate_hit 恒 False 回归
+    return notes[0]
+
+
+def _record_added(monkeypatch) -> list[str]:
+    """记录逐路径 add 的参数, 其余 git 调用照真跑。"""
+    added: list[str] = []
+    real_git_run = commit_mod.git_run
+
+    def _record_add(*args, **kwargs):
+        if args[:2] == ("add", "--"):
+            added.append(args[2])
+        return real_git_run(*args, **kwargs)
+
+    monkeypatch.setattr(commit_mod, "git_run", _record_add)
+    return added
+
+
+def test_commit_auto_attaches_generated_slice(repo, monkeypatch, capsys):
+    """F4/F1: 改动面命中 test.full → full_gate_hit 必为 True; 非 full 闸门的复用行不得被当成
+    full 复用, 切片照常落盘并随本笔暂存。替身不再吞掉 kwargs —— 逐项核对转发证据。"""
+    _patch_ok_flow(monkeypatch)
+    slice_file = repo / SLICE_REL
+    slice_file.parent.mkdir(parents=True, exist_ok=True)
+    slice_file.write_text("# 1 passed —— auto\n", encoding="utf-8")  # 让主流程真走到 git add
+
+    other_reuse = "  - 闸门复用「ASCII 增量」: 凭据有效"  # 只复用别的闸门, full 真跑了
+
+    def _gates_with_reuse(hits, ctx, *, force, emit=print, runner=None):
+        assert _full_gate_note(hits)  # 本用例的 hits 必须含 full 闸门
+        return [], [], 0, [other_reuse]
+
+    monkeypatch.setattr(commit_mod, "run_gates_with_reuse", _gates_with_reuse)
+
+    def _recorder(**kw):
+        assert kw["full_gate_hit"] is True, kw  # F4: 钉住 full_gate_hit, 防恒 False 回归
+        assert kw["full_gate_reuse_lines"] == [], kw  # F1: 非 full 复用被滤掉, 不挡切片
+        return SLICE_REL, f"[slice] 已自动生成 {SLICE_REL}"
+
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
+    added = _record_added(monkeypatch)
+    _write_msg(repo)
+    (repo / "tests").mkdir(exist_ok=True)  # tests/* 命中真实 test.full 闸门(match = src/*, tests/*)
+    (repo / "tests" / "t.py").write_text("def test_x(): pass\n", encoding="utf-8")
+    assert commit_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert f"[slice] 已自动生成 {SLICE_REL}" in out
+    assert SLICE_REL in added
+    assert SLICE_REL in _git(repo, "show", "--name-only", "--format=", "HEAD").split()
+
+
+def test_commit_full_gate_reuse_forwarded_no_slice(repo, monkeypatch, capsys):
+    """F4: full 闸门自身的复用行必须原样转发给 auto_attach; 未真跑 full → 不暂存切片。"""
+    _patch_ok_flow(monkeypatch)
+    seen: dict = {}
+
+    def _gates_with_reuse(hits, ctx, *, force, emit=print, runner=None):
+        line = f"  - 闸门复用「{_full_gate_note(hits)}」: 凭据有效"
+        seen["reuse_lines"] = [line]
+        return [], [], 0, seen["reuse_lines"]
+
+    monkeypatch.setattr(commit_mod, "run_gates_with_reuse", _gates_with_reuse)
+
+    def _recorder(**kw):
+        assert kw["full_gate_hit"] is True, kw
+        assert kw["full_gate_reuse_lines"] == seen["reuse_lines"], kw  # 原样转发, 未被过滤掉
+        return None, "[slice] 本轮闸门复用, 未真跑 full, 不落切片"
+
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
+    added = _record_added(monkeypatch)
+    _write_msg(repo)
+    (repo / "src").mkdir(exist_ok=True)  # src/* 命中真实 test.full 闸门
+    (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    assert commit_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert "[slice] 本轮闸门复用, 未真跑 full, 不落切片" in out
+    assert SLICE_REL not in added  # 复用轮不暂存切片
+    assert SLICE_REL not in _git(repo, "show", "--name-only", "--format=", "HEAD").split()
+
+
+def test_commit_slice_error_blocks_commit(repo, monkeypatch, capsys):
+    """切片生成失败 = 一行原因 + 立即停手, 不带着缺失切片走到 git commit。"""
+    _patch_ok_flow(monkeypatch)
+
+    def _raise(**kw):
+        raise commit_mod._slice_auto.SliceError("闸门报告缺失或不可读: .test-reports/last.json")
+
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _raise)
+    msg = _write_msg(repo)
+    (repo / "x.txt").write_text("x\n", encoding="utf-8")
+    assert commit_mod.main([]) == 1
+    assert capsys.readouterr().out == ("提交失败: 自动基线切片未生成 —— 闸门报告缺失或不可读: .test-reports/last.json\n")
+    assert msg.exists()  # 提交未发生 → 消息文件保留
+    assert _git(repo, "rev-list", "--count", "HEAD") == "1"

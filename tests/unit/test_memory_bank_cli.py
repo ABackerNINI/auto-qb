@@ -112,12 +112,11 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
 实现 = `_common.FAMILIES` 扩行 + `templates/` 四件 + new_doc 分派 + check_doc_templates
 扩扫描面, 进程内 import; 验收: 计划 §07 P3 行):
 
-- test_new_doc_creates_phase2_families: 三族真建冒烟 (tmp 夹具) —— 坑档 `--class` 7 类 +
-  `--triggers`(A7 参数分支, 头部零 SLOT)/ 报告出厂 Done / 基线 `--total` 誊写 + 基线时间
-  排序键; 建后残留 SLOT 判红、填完判绿; 扫描面恰 2 件 (report+baseline);
-  stdout 含「机械 0」收录断言 (2026-11-08 重构 W3: progress 族退役, 冒烟随之收缩)
+- test_new_doc_creates_phase2_families: 两族真建冒烟 (tmp 夹具) —— 坑档 `--class` 7 类 +
+  `--triggers`(A7 参数分支, 头部零 SLOT)/ 报告出厂 Done; 建后残留 SLOT 判红、填完判绿;
+  扫描面恰 1 件 (report); stdout 含「机械 0」收录断言 (progress/baseline 手建路径均已退役)
 - test_new_doc_phase2_family_params_fail_fast: 族参数校验 —— 坑档缺/坏 `--class`、缺
-  `--triggers`; 基线缺 `--total` 全 fail-fast (之后假定输入合法)
+  `--triggers`; baseline 族 fail-fast 下线 (S3b: 提交链自动生成, 无手建 --total)
 - test_pitfall_refs_are_not_stored_in_entries: 结构化坑档条目不存手写引用 —— kb.new pitfall
   带 --refs 必须 fail-fast; 引用改写为 kb.pit show <id> 由 refs 步统一处理 (计划 §3.2/§04)
 - test_new_doc_pitfall_yaml_skeleton_guard_branches: kb.new pitfall 两条分支 (计划 §04 store 验收) ——
@@ -214,7 +213,6 @@ from kb_test_support import (
     _kb_clock,
     _new_doc,
     _p2_fixture,
-    _p3_family_paths,
     _status_drift,
     _task_state,
     _wrap,
@@ -1460,10 +1458,10 @@ def test_kb_status_and_bump_are_registered() -> None:
 
 def test_new_doc_creates_phase2_families(tmp_path: Path) -> None:
     """P3 族真建冒烟 (计划 §06 + 26-12-04-0912 store): 坑档 (`--class` 7 类 + `--triggers`,
-    一条一 yaml) / 报告 (出厂即 Done 终态) / 基线 (`--total` 誊写 + 基线时间排序键)。
+    一条一 yaml) / 报告 (出厂即 Done 终态); baseline 手建路径 S3b 已下线 (切片走提交链)。
 
-    每族: rc=0 + 「机械 0」收录断言 + 机器字段由参数派生; 报告/基线建后残留 SLOT 判红、
-    填完判绿; 扫描面恰 2 件 (report + baseline —— 坑档 yaml 不在 md 冻结线扫描面)。
+    每族: rc=0 + 「机械 0」收录断言 + 机器字段由参数派生; 报告建后残留 SLOT 判红、
+    填完判绿; 扫描面恰 1 件 (report —— 坑档 yaml 不在 md 冻结线扫描面)。
     """
     import io
     from contextlib import redirect_stderr, redirect_stdout
@@ -1495,12 +1493,9 @@ def test_new_doc_creates_phase2_families(tmp_path: Path) -> None:
         guard="tests/unit/test_smoke.py::test_smoke",
     )
     build("report", title="冒烟报告", topic="smoke-report")
-    build("baseline", title="冒烟基线", topic="smoke-baseline", total="3498 passed + 4 skipped(根)")
-
-    paths = _p3_family_paths(mb)
 
     # 坑档: 一条一 yaml, 落 _data/<类>/<id>.yaml; 机器字段由参数派生, 触发词不足 3 个补占位
-    pitfall = yaml.safe_load(paths["pitfall"].read_text(encoding="utf-8"))
+    pitfall = yaml.safe_load((mb / "pitfalls" / "_data" / "kb" / "smoke-pitfall.yaml").read_text(encoding="utf-8"))
     assert pitfall["id"] == "smoke-pitfall"
     assert pitfall["class"] == "kb"
     assert pitfall["title"] == "冒烟坑标题"
@@ -1509,33 +1504,27 @@ def test_new_doc_creates_phase2_families(tmp_path: Path) -> None:
     assert "no_guard_reason" not in pitfall
 
     # 报告: 出厂即 Done 终态 (doc-forms 状态词节: report 恒 Done) + dark CSS
-    report_text = paths["report"].read_text(encoding="utf-8")
+    report = next((mb / "reports").glob("*-report-smoke-report.html"))
+    report_text = report.read_text(encoding="utf-8")
     assert '<meta name="doc-type" content="report">' in report_text
     assert '<meta name="doc-status" content="Done">' in report_text
     assert "color-scheme: dark" in report_text
 
-    # 基线: H1 = TOTAL —— 标题; 基线时间 = 排序键 (严格 YYYY-MM-DD HH:MM)
-    baseline_text = paths["baseline"].read_text(encoding="utf-8")
-    assert baseline_text.startswith("# 3498 passed + 4 skipped(根) —— 冒烟基线")
-    assert re.search(r"^> 基线时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", baseline_text, re.MULTILINE)
-
     # 建后: 残留 SLOT 判红 (坑档 yaml 不在 md 冻结线扫描面)
     problems, checked = checker.check_new_faces(tmp_path, mb)
-    assert checked == 2, f"扫描面应恰好 2 件 (线后 report + baseline): {checked}"
-    assert len(problems) == 2, f"report 与 baseline 建后残留 SLOT 应判红: {problems}"
+    assert checked == 1, f"扫描面应恰好 1 件 (线后 report): {checked}"
+    assert len(problems) == 1, f"report 建后残留 SLOT 应判红: {problems}"
 
-    # 填完: 两份 md 族 validate_file 全绿 + 扫描面全绿
-    for family in ("report", "baseline"):
-        path = paths[family]
-        _fill_slots(path)
-        assert checker.validate_file(path, family) == [], f"{family} 填完必须绿: {checker.validate_file(path, family)}"
+    # 填完: validate_file 全绿 + 扫描面全绿
+    _fill_slots(report)
+    assert checker.validate_file(report, "report") == [], f"report 填完必须绿: {checker.validate_file(report, 'report')}"
     problems, checked = checker.check_new_faces(tmp_path, mb)
-    assert problems == [] and checked == 2, f"填完扫描面必须全绿: {problems}"
+    assert problems == [] and checked == 1, f"填完扫描面必须全绿: {problems}"
 
 
 def test_new_doc_phase2_family_params_fail_fast(tmp_path: Path) -> None:
-    """四族参数 fail-fast (黄金法则: 之后假定输入合法): 坑档缺/坏 `--class`、缺
-    `--triggers`; 进展件缺 `--triggers`; 基线缺 `--total`。"""
+    """族参数 fail-fast (黄金法则: 之后假定输入合法): 坑档缺/坏 `--class`、缺 `--triggers`;
+    baseline 族 S3b 下线 —— 不要求 --total 也一律拒并指路, 且不落文件。"""
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
@@ -1559,7 +1548,8 @@ def test_new_doc_phase2_family_params_fail_fast(tmp_path: Path) -> None:
     rc, err = run("pitfall", **{"class": "kb"}, title="x", topic="y")
     assert rc == 1 and "--triggers" in err, f"坑档缺 --triggers 必须拒 (头部零 SLOT 契约): {err}"
     rc, err = run("baseline", title="x", topic="y")
-    assert rc == 1 and "--total" in err, f"基线缺 --total 必须拒 (裁定 A4): {err}"
+    assert rc == 1 and "baseline 族已下线" in err, f"baseline 必须 fail-fast 下线: {err}"
+    assert not list((mb / "testing" / "baselines").glob("*.md")), "下线后不得落任何切片"
 
 
 def test_new_doc_creates_issue_family_end_to_end(tmp_path: Path, monkeypatch) -> None:
@@ -1720,7 +1710,8 @@ def test_new_doc_issue_params_fail_fast(tmp_path: Path) -> None:
 
 def test_new_doc_key_arg_unified_positional(tmp_path: Path, monkeypatch) -> None:
     """传参统一 (issue 26-11-08-1131): 主键**位置参数与 --topic 两形态全族等价**, 跨族套形态
-    不再 rc=1 —— 非 issue 族位置单传可建 (实踩面: kb.new baseline <slug>); 同给同值幂等放行;
+    不再 rc=1 —— 非 issue 族位置单传可建 (实踩面: plan/report; baseline 手建已 S3b 下线);
+    同给同值幂等放行;
     异值拒 (fail-fast: 主键不可歧义); issue 缺位置 --topic 兼作 slug, 位置给足时 --topic 仍是
     doc-topic 覆盖 (W3 既有行为不变)。"""
     import io
@@ -1739,15 +1730,15 @@ def test_new_doc_key_arg_unified_positional(tmp_path: Path, monkeypatch) -> None
             rc = new_doc.main(["--root", str(tmp_path), "--mb-dir", str(mb), *extra])
         return rc, err.getvalue()
 
-    # 非 issue 族位置单传 (原「不接受位置参数」拒收面翻正; baseline 是 2026-11-08 实踩形态)
+    # 非 issue 族位置单传 (原「不接受位置参数」拒收面翻正; baseline 手建已 S3b 下线)
     rc, err = run("plan", "uni-pos-plan", "--title", "t")
     assert rc == 0, f"plan 位置单传必须可建: {err}"
     plan_html = next((mb / "plans").glob("*plan-uni-pos-plan.html"))
     assert '<meta name="doc-topic" content="uni-pos-plan">' in plan_html.read_text(encoding="utf-8")
 
     rc, err = run("baseline", "uni-pos-base", "--title", "t", "--total", "1 passed")
-    assert rc == 0, f"baseline 位置单传必须可建 (issue 实踩形态): {err}"
-    assert list((mb / "testing" / "baselines").glob("*uni-pos-base.md"))
+    assert rc == 1 and "baseline 族已下线" in err, f"baseline 位置单传也必须 fail-fast 下线: {err}"
+    assert not list((mb / "testing" / "baselines").glob("*uni-pos-base.md")), "下线后不得落切片"
 
     # 同给同值: 两形态等价, 幂等放行
     rc, err = run("report", "uni-same-key", "--title", "t", "--topic", "uni-same-key")

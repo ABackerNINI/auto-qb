@@ -1,25 +1,40 @@
 topic: test-gate-coverage-slice
 plan: memory-bank/plans/26-12-06-0854-plan-test-gate-coverage-slice.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s1-covgate
-  state: open
-  evidence: ''
-  updated: 2026-12-06 08:54
+  state: done
+  evidence: '批① 934c5f6d4: tests/conftest.py + _covgate.py 复活覆盖率闸, 精度修复 rc=0, test.full 7470 passed/99.26%'
+  updated: 2026-12-06 12:35
 - id: s2-cmdsurface
-  state: open
-  evidence: ''
-  updated: 2026-12-06 08:54
+  state: done
+  evidence: '批① 934c5f6d4: 提交闸改 test.full, 新增 test.perf 与 CI job, .test-reports 落盘'
+  updated: 2026-12-06 12:35
 - id: s3-slice-auto
-  state: open
-  evidence: ''
-  updated: 2026-12-06 08:54
+  state: done
+  evidence: '批② 待提交: commit 链自动生成基线切片, kb.new baseline 手建下线, 守阵 18/79/39 passed, kb.check 全绿, review 修3/检4/4'
+  updated: 2026-12-06 12:35
 - id: s4-docs
   state: open
   evidence: ''
   updated: 2026-12-06 08:54
-events: []
+events:
+- time: 2026-12-06 12:35
+  command: kb.step
+  step: s1-covgate
+  from: open
+  to: done
+- time: 2026-12-06 12:35
+  command: kb.step
+  step: s2-cmdsurface
+  from: open
+  to: done
+- time: 2026-12-06 12:35
+  command: kb.step
+  step: s3-slice-auto
+  from: open
+  to: done
 hold: ''
-checksum: ca452609c32c967e995f1f45c651fae2c1457ab84efb158788f08aff7a4375d6
+checksum: 7bea246688577cb135387eb3533f5da753a445e5b728513decb676530169e2d9

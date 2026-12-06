@@ -1,0 +1,164 @@
+"""机械基线切片生成 (S3a; 计划 26-12-06-0854 §04 S3) —— commit.py 的内部协作者, 非用户命令。
+
+读 `test.full` 写出的 `.test-reports/last.json`, 按 memory-bank 的 baseline 模板渲染一条切片并
+一次性落到 `memory-bank/testing/baselines/`。只记录数字 / 耗时 / 覆盖率, 不写「本改动面」。
+
+三条硬约束:
+- 每个**真跑** full 的批次都落切片; 闸门凭据复用轮不落 (`auto_attach` 的两个 skip 分支)。
+  调用方 commit.py 只把 **full 闸门自身**的复用凭据作为 `full_gate_reuse_lines` 递进来 ——
+  别的闸门复用不算「full 没真跑」, 不得挤掉本该落的切片。
+- **无逃生口**: 报告缺失 / 坏 JSON / 关键字段无效一律 `SliceError`, 绝不静默跳过。
+- 切片**不可变**: 目标已存在即拒写, 不覆盖。
+
+`stamp` 是测试注入点: 不传时分钟戳取报告 `ts` 的墙上时间; 传 ISO datetime 串时同时替换可见
+「基线时间」行; 传其它串时只替换文件名分钟戳 (须为 `YY-MM-DD-HHMM` 形态), 可见时间仍取报告 `ts`。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+
+REL_DIR = "memory-bank/testing/baselines"
+REPORT_REL = ".test-reports/last.json"
+TEMPLATE_REL = ".agents/skills/memory-bank/templates/baseline.md"
+STAMP_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}$")
+HEAD_RE = re.compile(r"^[0-9a-fA-F]{8,}$")
+
+
+class SliceError(RuntimeError):
+    """报告无效 / 模板不一致 / 目标已存在 —— 原因恒为一行, 不静默绕过。"""
+
+
+def _non_negative(report: dict, key: str) -> int | float:
+    """可选数值字段: 缺失默认 0; bool / 非 int|float / 负数一律一行原因 SliceError。
+
+    不能让 `int()` / 比较在 render 处抛裸 ValueError(那会绕过 commit.py 的 SliceError 出口)。
+    """
+    value = report.get(key, 0)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        raise SliceError(f"报告字段 {key} 必须为非负数(bool / 非数值 / 负数无效): {value!r}")
+    return value
+
+
+def _validate(report: dict, ) -> tuple[datetime, str, int | float, int | float, int | float]:
+    """校验报告并返回 (报告时间, 原始 head, skipped, duration_s, missed); 失败都是一行 SliceError。"""
+    if not isinstance(report, dict):
+        raise SliceError("闸门报告必须是 JSON 对象")
+    if report.get("rc") != 0:
+        raise SliceError(f"报告字段 rc 必须为 0: {report.get('rc')!r}")
+    if report.get("failed") != 0:
+        raise SliceError(f"报告字段 failed 必须为 0: {report.get('failed')!r}")
+    for key in ("coverage_percent", "passed", "statements"):
+        value = report.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise SliceError(f"报告字段 {key} 缺失或 <= 0: {value!r}")
+    skipped = _non_negative(report, "skipped")
+    duration = _non_negative(report, "duration_s")
+    missed = _non_negative(report, "missed")
+    ts = report.get("ts")
+    if not isinstance(ts, str):
+        raise SliceError(f"报告字段 ts 缺失或非字符串: {ts!r}")
+    try:
+        when = datetime.fromisoformat(ts)
+    except ValueError:
+        raise SliceError(f"报告字段 ts 无法解析: {ts!r}") from None
+    head = report.get("head")
+    if not isinstance(head, str) or not HEAD_RE.fullmatch(head):
+        raise SliceError(f"报告字段 head 缺失或不是至少 8 位十六进制: {head!r}")
+    return when, head, skipped, duration, missed
+
+
+def _minute_stamp(when: datetime, stamp: str | None) -> tuple[str, datetime]:
+    """(文件名分钟戳, 可见基线时间对应的时间); `stamp` 语义见模块 docstring。"""
+    if stamp is None:
+        return when.strftime("%y-%m-%d-%H%M"), when
+    if not isinstance(stamp, str):
+        raise SliceError(f"stamp 必须是字符串或 None: {stamp!r}")
+    try:
+        parsed = datetime.fromisoformat(stamp)
+    except ValueError:
+        if not STAMP_RE.fullmatch(stamp):
+            raise SliceError(f"stamp 不是分钟戳或 ISO datetime: {stamp!r}") from None
+        return stamp, when
+    return parsed.strftime("%y-%m-%d-%H%M"), parsed
+
+
+def render(report: dict, *, root: Path, stamp: str | None = None) -> tuple[str, str]:
+    """返回 (仓库根相对路径, 正文); 报告无效或模板不一致即抛 SliceError。"""
+    when, head, skipped, duration, missed = _validate(report)
+    minute, visible = _minute_stamp(when, stamp)
+    rel = f"{REL_DIR}/{minute}-auto-{head[:8].lower()}.md"
+
+    template = root / TEMPLATE_REL
+    try:
+        text = template.read_text(encoding="utf-8")
+    except OSError:
+        raise SliceError(f"读基线模板失败: {TEMPLATE_REL}") from None
+
+    reason = str(report.get("reason") or "").strip()
+    passed = report["passed"]
+    numbers = [
+        f'- command: `commands run test.full -- --reason "{reason}"` (提交闸门同款)',
+        f"- 汇总: `{passed} passed, {skipped} skipped in {duration}s`" + (" (failed=0)" if "failed" in report else ""),
+        f"- coverage: `{report['coverage_percent']}%` "
+        f"(statements `{report['statements']}`, missed `{missed}`)",
+        f"- HEAD: `{head}`",
+    ]
+    if report.get("branch"):
+        numbers.append(f"- branch: `{report['branch']}`")
+
+    values = {
+        "TOTAL": f"{passed} passed + {skipped} skipped",
+        "TITLE": reason,
+        "SUMMARY": f"提交链自动生成 · {reason}",
+        "TIME": visible.strftime("%Y-%m-%d %H:%M"),
+        "NUMBERS": "\n".join(numbers),
+    }
+    content = text
+    for key, value in values.items():
+        content = content.replace(f"@@{key}@@", str(value))
+    if "@@" in content:
+        raise SliceError("渲染后仍有 @@ 占位符 (模板与渲染字段不同步)")
+    if "本改动面" in content:
+        raise SliceError("渲染后仍含「本改动面」(模板未随 S3a 改造)")
+    return rel, content
+
+
+def write(report: dict, *, root: Path) -> str:
+    """渲染并一次落盘, 返回相对路径; 目标已存在即拒写 (不覆盖)。"""
+    rel, content = render(report, root=root)
+    target = root / rel
+    if target.exists():
+        raise SliceError(f"切片已存在, 拒绝覆盖: {rel}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with target.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+    except FileExistsError:
+        raise SliceError(f"切片已存在, 拒绝覆盖: {rel}") from None
+    return rel
+
+
+def auto_attach(*, root: Path, full_gate_hit: bool, full_gate_reuse_lines: list[str]) -> tuple[str | None, str]:
+    """真跑 full → 落切片; 未命中闸门 / 复用 full 闸门 → 跳过且不读报告。
+
+    `full_gate_reuse_lines` 只收 commit.py 过滤后的 **full 闸门自身**复用凭据; 别的闸门复用
+    不在此列 —— 否则一个无关的复用行就能把真跑 full 的批次误判成「未真跑」而丢掉切片。
+    """
+    if not full_gate_hit:
+        return None, "[slice] 本批未触发 test.full 闸门, 不落切片"
+    if full_gate_reuse_lines:
+        return None, "[slice] 本轮闸门复用, 未真跑 full, 不落切片"
+    try:
+        raw = (root / REPORT_REL).read_text(encoding="utf-8")
+    except OSError:
+        raise SliceError(f"闸门报告缺失或不可读: {REPORT_REL}") from None
+    try:
+        report = json.loads(raw)
+    except ValueError:
+        raise SliceError(f"闸门报告不是合法 JSON: {REPORT_REL}") from None
+    rel = write(report, root=root)
+    return rel, f"[slice] 已自动生成 {rel}"

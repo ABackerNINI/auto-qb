@@ -77,6 +77,7 @@ from _pipeline import (  # noqa: E402
     step,
 )
 from _gate_reuse import run_gates_with_reuse  # noqa: E402
+import _slice_auto  # noqa: E402  (机械基线切片: 闸门全过后自动落盘并随提交暂存, S3b)
 from _ship_config import (  # noqa: E402
     ConfigMissing,
     find_root as _find_root,
@@ -115,6 +116,21 @@ def emit(steps: list[str], line: str, extra: list[str] | None = None) -> None:
     for row in extra or []:
         print(row)
     print(line)
+
+
+def full_gate_reuse_lines(hits: list[dict], gate_reuse_lines: list[str]) -> list[str]:
+    """只保留 full 闸门自身的复用凭据 —— 别的闸门复用不得挤掉真跑 full 的切片(F1)。
+
+    复用行由 `_gate_reuse.run_gates_with_reuse` 拼成 `  - 闸门复用「<note>」: <reason>`,
+    所以按命中 full 闸门(`run` 里含 `test.full`)的 note 逐条包含匹配。空 note 会匹配一切,
+    不算证据。
+    """
+    notes = [
+        note for note in
+        (str(g.get("note", "(无 note)")) for g in hits if "test.full" in " ".join(str(x) for x in g.get("run", [])))
+        if note
+    ]
+    return [line for line in gate_reuse_lines if any(note in line for note in notes)]
 
 
 def find_root() -> Path:  # noqa: F811  — 包一层, 测试替身钉这里
@@ -554,9 +570,11 @@ def main(argv: list[str] | None = None) -> int:
     changed = staged + unstaged
     present = [p for p in changed if (root / p).exists()]
     ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99)}
+    hits = gates_for(present, cfg["gates"])
+    full_gate_hit = any("test.full" in " ".join(str(x) for x in g.get("run", [])) for g in hits)
     with _gate_base(gate_base):
         failures, manual, _ran, gate_reuse_lines = run_gates_with_reuse(
-            gates_for(present, cfg["gates"]), ctx, force=args.no_gate_reuse, runner=run_gates
+            hits, ctx, force=args.no_gate_reuse, runner=run_gates
         )
     if failures:
         note, cmd, rc, secs, tail = failures[0]
@@ -567,6 +585,21 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if manual:
         print("人工闸门(未自动执行, 需自行跑): " + " ; ".join(manual))
+
+    # S3b 机械基线切片: 真跑 test.full 的批次在这些闸门全过后落一条切片并随本笔暂存;
+    # 未命中闸门 / 闸门复用轮由 _slice_auto 打跳过行; 报告缺失/无效即停手, 无逃生口。
+    try:
+        slice_path, slice_line = _slice_auto.auto_attach(
+            root=root,
+            full_gate_hit=full_gate_hit,
+            full_gate_reuse_lines=full_gate_reuse_lines(hits, gate_reuse_lines),  # 只递 full 闸门凭据(F1)
+        )
+    except _slice_auto.SliceError as exc:
+        emit(steps, f"提交失败: 自动基线切片未生成 —— {exc}")
+        return 1
+    print(slice_line)
+    if slice_path:
+        to_stage.append(slice_path)
 
     # 2 逐路径暂存 —— 工作区已不存在的路径: 索引里还有 → rm --cached; 都不在(已暂存的删除)→ 无事可做
     for path in to_stage:

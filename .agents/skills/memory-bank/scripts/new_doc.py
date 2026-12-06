@@ -21,8 +21,9 @@
   目标必须存在且在 memory-bank 内 (fail-fast; 生成物 `_` 前缀文件不作目标)
 - `slice` 族不由本命令建 (拍板: 切片统一由 `kb.wrap` 收尾处理) —— 传了即拒绝并指路
 - **P3 二期族** (计划 §04): pitfall (`--class` 7 类枚举 + `--triggers`, 头部零 SLOT 契约 ——
-  触发词是路由判断不可派生, 走参数, 裁定 A7 参数分支) / report (出厂即 Done 终态) /
-  baseline (`--total` 由 test.full 实测誊写, 裁定 A4 —— 命令不编造数字)
+  触发词是路由判断不可派生, 走参数, 裁定 A7 参数分支) / report (出厂即 Done 终态)。
+  **baseline 族已随 S3b 下线**: 切片由提交链 `_slice_auto.py` 从 `.test-reports/last.json` 机械生成
+  并随提交暂存, `kb.new baseline` 传了即拒并指路 (无手建逃生口)
   (2026-11-08 重构 W3: progress 族注册已删 —— progress/ 目录全灭 (D9), `kb.new progress` 不再合法)
 - **issue 族** (计划 26-11-07-0549 W3, D4 翻案收编 —— new_issue.py 退役): slug 为位置参数,
   `--type`/`--summary` 必填, `--tier` (默认随 `--type` 经 `TIER_BY_TYPE` 推导) / `--module` /
@@ -48,7 +49,7 @@
     python <skill-dir>/scripts/new_doc.py issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier light|standard] [--module ".."] [--reporter ".."] [--topic <kebab>] [--refs p1,p2]
     python <skill-dir>/scripts/new_doc.py report [<topic>] --title ".." [--refs p1,p2]
     python <skill-dir>/scripts/new_doc.py pitfall [<slug>] --class <7 类之一> --title ".." --triggers "词, 词, 词" [--guard <node-id>]
-    python <skill-dir>/scripts/new_doc.py baseline [<slug>] --title ".." --total "3498 passed + 4 skipped(根)"
+    # baseline 族已下线: 基线切片由提交链自动生成, 不手建 (见 memory-bank/testing/baseline.md)
     python <skill-dir>/scripts/new_doc.py --root <dir> --mb-dir <dir> <family> ...   # 覆盖探测
 传参统一 (issue 26-11-08-1131): 专题主键**位置参数与 --topic 两形态全族等价**, 跨族套形态不再 rc=1
 —— 非 issue 族同给异值即拒 (fail-fast); issue 族位置 slug 为正, 缺位置时 --topic 兼作 slug,
@@ -419,9 +420,7 @@ def _print_remaining(
                 "schema 单点 .agents/skills/memory-bank/references/pitfall-store.md",
             "report": "报告出厂即 Done (快照完成即终态); 改版直接编辑正文 —— "
                       "kb.bump 对无变更记录段的件 fail-fast 指路",
-            "baseline":
-                "--total 已由 test.full 实测誊写 (裁定 A4, 命令不编造数字); "
-                "裸数字只写基线切片这一处 (口径与差值口径见 testing/baseline.md, 不重复口径样板)",
+            "baseline": "baseline 族已下线: 基线切片由提交链自动生成 (见 testing/baseline.md), 不再手建 --total",
         }
         print("剩余人工 1 项(判断 1 · 条件 0 · 机械 0)")
         print(f"【判断】SLOT: {slot_text} (一次编辑填完)")
@@ -434,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "family",
         choices=sorted(FAMILIES),
-        help="文档族 (plan / task / issue / pitfall / report / baseline; slice 走 kb.wrap)",
+        help="文档族 (plan / task / issue / pitfall / report; baseline 已下线, slice 走 kb.wrap)",
     )
     parser.add_argument(
         "slug",
@@ -522,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--total",
         default="",
-        help='基线数字 (test.full 实测输出誊写, 如 "3498 passed + 4 skipped(根)"; 仅 baseline 族, 裁定 A4)',
+        help='已退役: baseline 族随 S3b 下线 —— 切片由提交链从 .test-reports/last.json 自动生成, 不再手建 --total',
     )
     parser.add_argument("--root", help="仓库根 (默认向上找 .git)")
     parser.add_argument("--mb-dir", help="memory-bank 目录 (默认 <root>/memory-bank)")
@@ -530,6 +529,14 @@ def main(argv: list[str] | None = None) -> int:
 
     family = args.family
     spec = FAMILIES[family]
+
+    # S3b: 手建基线路径整体下线 —— 族仍留在注册表里只为认得它并给出指路,
+    # 放在所有族参数校验之前, 所以 --total 不再是必填 (给了也同样拒)。
+    if family == "baseline":
+        return _fail(
+            "baseline 族已下线: 基线切片由提交链从 .test-reports/last.json 自动生成 "
+            "(见 memory-bank/testing/baseline.md); 不再手建 --total"
+        )
 
     # --- P0 机器区参数门禁 (fail-fast: 之后假定标志不冲突)
     if args.steps and family != "plan":
@@ -633,11 +640,6 @@ def main(argv: list[str] | None = None) -> int:
                 "pitfall 族必须带 --triggers (触发词是路由判断不可派生, 走参数 —— 裁定 A7 参数分支; "
                 "头部区零 SLOT 契约: 三行头的 `> 触发:` 行由命令填, 不留 SLOT)"
             )
-    if family == "baseline" and not args.total:
-        return _fail(
-            'baseline 族必须带 --total (test.full 实测输出誊写, 如 "3498 passed + 4 skipped(根)"; '
-            "裁定 A4: 命令不编造数字 —— 未跑过的不交付)"
-        )
 
     template_name: str | None = None  # 分级族 (issue) 按档位选出的模板名; 其余族走 spec.template
 

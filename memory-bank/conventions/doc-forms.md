@@ -91,7 +91,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 | 新建报告 | `commands run kb.new report --title ".." --topic <kebab>` | 同上; **出厂即 Done** (快照终态) |
 | 新建 issue | `commands run kb.new issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier|--module|--reporter|--topic]` | 戳 / 命名 / 头部 / badge + 同 topic task YAML (`verify` 占位); 流程语义见 create-issue skill |
 | 新建坑档 | `commands run kb.new pitfall --class <7 类之一> --title ".." --topic <slug> --triggers "词, 词"` | 三行头 (摘要预填; **触发词走参数** —— 路由判断不可派生, 裁定 A7 参数分支) |
-| 新建基线切片 | `commands run kb.new baseline --title ".." --topic <slug> --total "N passed + M skipped"` | 戳 / 基线时间 / 命名; **`--total` 由 test.full 实测誊写** (裁定 A4: 命令不编造数字) |
+| 基线切片(自动) | 提交链 `ship.commit` 真跑 `test.full` 后自动生成, 无命令、无 `--total` | 从 `.test-reports/last.json` 渲染数字 / 耗时 / 覆盖率并随该笔提交暂存; `kb.baseline` 只读查询 (见 testing/baseline.md) |
 | 翻转状态 | `commands run kb.status <path> <to>` | 词表校验 (单点 import) / 抬 doc-updated 或 Updated; 只走终态 `Dropped`/`Superseded` |
 | 步骤/hold | `kb.step -- <topic> <id> <state>` / `kb.state -- <topic> --hold "理由"` | step+events+checksum; 首步启动自动 In Progress, 全 done+证据无 hold 自动 Done; `--check` 只读 |
 | 改版落盘 | `commands run kb.bump <path> --note ".."` | 抬 doc-updated + 变更记录追加 R 行 / 档案抬 Updated; 切片冻结不改 |
