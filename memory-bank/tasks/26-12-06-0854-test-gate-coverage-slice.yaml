@@ -1,0 +1,25 @@
+topic: test-gate-coverage-slice
+plan: memory-bank/plans/26-12-06-0854-plan-test-gate-coverage-slice.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s1-covgate
+  state: open
+  evidence: ''
+  updated: 2026-12-06 08:54
+- id: s2-cmdsurface
+  state: open
+  evidence: ''
+  updated: 2026-12-06 08:54
+- id: s3-slice-auto
+  state: open
+  evidence: ''
+  updated: 2026-12-06 08:54
+- id: s4-docs
+  state: open
+  evidence: ''
+  updated: 2026-12-06 08:54
+events: []
+hold: ''
+checksum: ca452609c32c967e995f1f45c651fae2c1457ab84efb158788f08aff7a4375d6

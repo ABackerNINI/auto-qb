@@ -80,13 +80,17 @@ note  = "格式化: 只碰本次改过的 py 文件(经 commands 引擎调 dev.f
 
 [[gates]]
 match = ["src/*", "tests/*"]
-# ! 不在这里抄命令 —— 走 `commands` 引擎的 `test.quick`。命令只有一处定义(在 `.commands/test/`),
+# ! 不在这里抄命令 —— 走 `commands` 引擎的 `test.full`。命令只有一处定义(在 `.commands/test/`),
 #   抄一份到这里就是第 N+1 处副本, 而"哪份才是生效的那份"不写在命令旁边(见 commands SKILL.md 初衷)。
 #   TMPDIR / cmd.exe 写法 / 引号这些陷阱跟着 task 走, 由包自持, 这里看不见也不需要看见。
-run   = ["python <skill-dir:commands>/scripts/run.py run test.quick"]
+#   计划 26-12-06-0854 §04 S2: 提交闸门改跑带覆盖率的 full(覆盖率闸真红), quick 退回迭代期本地快跑。
+#   test.full 的 --reason 必填, 漏了 wrapper 直接 rc=1 拒跑。
+run   = ["python <skill-dir:commands>/scripts/run.py run test.full -- --reason \"提交闸门\""]
 auto  = true
-timeout = 900
-note  = "全量测试(跳覆盖率报表): 经 commands 引擎跑 test.quick, 红了即 STOP; 26-11-30 起 quick 的 -m 合并排除 real_machine/slow/perf(命令行 -m 覆盖 addopts, 不能只写后两个), 重测试由下面 P2 映射闸门按改动触发"
+# timeout 900→1800(计划 26-12-06-0854 §04 S2): 闸门改跑带覆盖率的 full —— 空载实测 324s, 多 clone
+#   并发下 600s+(见该计划 §07 风险表); 900 不够, 抬到 1800 留并发余量。
+timeout = 1800
+note  = "提交闸门全量(带覆盖率): 经 commands 引擎跑 test.full --reason \"提交闸门\", 红了即 STOP(含覆盖率低于阈值); quick 退回迭代期本地快跑; 重测试(slow/perf)由下面 P2 映射闸门按改动触发, perf 另走 test.perf"
 
 [[gates]]
 # 26-11-30 测试提速改造: 非 ASCII 图形符号(表 A)增量闸门。原 pytest 真仓对账(36s)已移除,

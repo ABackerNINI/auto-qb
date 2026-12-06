@@ -103,7 +103,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -119,19 +118,21 @@ from clock import fake_clock  # noqa: F401  (pytest 夹具再导出)
 # 模块级调用一次; 外部 TMPDIR 不含自举标记 → 警告后忽略并自举接管; 写重型锁被占 → rc=3。
 import _tmp_bootstrap
 
+import _covgate
+
 # 自举前的系统 temp 快照: 必须在 `_tmp_bootstrap.bootstrap()` **之前**捕获 —— bootstrap()
 # 会把 `TMPDIR` 改写成实例根(`<系统temp>/auto-qb-tests/<实例>`), 之后 `tempfile.gettempdir()`
 # 返回实例根而不是系统 temp。拿调用期的 gettempdir() 当 `--basetemp` 越界判据, 会把
 # 「系统 temp 内但在实例根外」误判成越界(见 `_system_temp_ref_roots`)。
-_SYSTEM_TEMP_SNAPSHOT = tuple(
-    v for v in (tempfile.gettempdir(), os.environ.get("TMPDIR"), os.environ.get("TEMP"), os.environ.get("TMP")) if v
-)
+# 计划 26-12-06-0854 §04 S1: 自举上提到 tests/conftest.py 后, 本文件的本地快照会晚于自举;
+# 快照改由 `_tmp_bootstrap` 在模块导入期捕获(早于任何 bootstrap), 这里只取用。
+_SYSTEM_TEMP_SNAPSHOT = _tmp_bootstrap.SYSTEM_TEMP_SNAPSHOT
 
 _tmp_bootstrap.bootstrap()
 
-# 覆盖率闸: 平台定档(为什么不是一个数, 见 pytest_configure 的 docstring)
-COVERAGE_FLOOR_WIN = 99.5
-COVERAGE_FLOOR_OTHER = 99.0
+# 覆盖率闸阈值单点在 _covgate(计划 26-12-06-0854 §04 S1); 这里再导出一次, 保持
+# `tests/unit/conftest.py::COVERAGE_FLOOR_*` 仍可被 pitfalls / 基线切片按此路径检索。
+from _covgate import COVERAGE_FLOOR_OTHER, COVERAGE_FLOOR_WIN  # noqa: E402,F401
 
 # 通知器可执行名(小写、不含 .exe): 与 notify.PlatformChannel 的三个平台后端一一对应。
 # !只作 _is_notifier_cmd 的第一道筛, 不单独成判据 —— powershell/pwsh 还有非通知用途,
@@ -215,26 +216,23 @@ def pytest_configure(config):
     autostart 注册表后端、relocate_journal、traffic_sample 等。这些行在 Linux 上**跑不到**, 也不该
     为它们编假测试 —— 于是 ubuntu CI 在 `--cov-fail-under=99` 下**恒红**(实测
     `FAIL Required test coverage of 99% not reached. Total coverage: 98.74%`), 而同一阈值对
-    Windows 是有效卡口。⇒ 分档: Windows 仍按 99.5 卡, 其余平台按 99.0 卡(实测值向下取整留 ~0.24pt
-    余量)。口径与 `tools/global-traffic-monitor` 的「双 OS 阈值取较低者」一致。
+    Windows 是有效卡口。⇒ 分档: 档位数字**不写在这里**, 单点在 `_covgate.COVERAGE_FLOOR_WIN` /
+    `COVERAGE_FLOOR_OTHER`(当前 Windows 99.2 / 其余 98.5 —— 2026-12-06 临时降档, 覆盖债见 issue
+    26-12-06-0925-test-coverage-debt-99-26, 补测后抬回 99.5 / 99.0)。口径与
+    `tools/global-traffic-monitor` 的「双 OS 阈值取较低者」一致。
 
-    !闸值单点: 阈值**不再写进** pyproject `[tool.pytest.ini_options]` 的 addopts(写死就两侧共用), 只在这里定。显式传
-    `--cov-fail-under=<非零>` 时本钩子让路; `=0` 按「未设」处理 —— pytest-cov 自己就把 0 当
+    !闸值单点(计划 26-12-06-0854 §04 S1): 阈值与 retarget 收进 `tests/unit/_covgate.py::apply`,
+    本钩子只做 basetemp 登记 + 转调; tests/conftest.py(仓库 tests 根, xdist controller 启动期也会
+    加载)调同一 apply, 保证 `pytest tests -n 8` 下闸门真正生效。
+    显式传 `--cov-fail-under=<非零>` 时让路; `=0` 按「未设」处理 —— pytest-cov 自己就把 0 当
     「不卡」(`> 0` 才判), 语义一致。要彻底不测覆盖率用 `--no-cov`。
 
-    !为什么改的是**插件实例**而不是 `config.option`: pytest-cov 在 `pytest_load_initial_conftests`
-    阶段就用**早期解析的命名空间**(`early_config.known_args_namespace`)建好了 `_cov` 插件, 之后
-    只读自己那份 —— 实测改 `config.option` 或 `session.config.option` 都**不生效**(报告期仍视为
-    「未设阈值」, 闸门静默失效)。所以这里取插件对象改它的 `options`。
+    !为什么改的是**插件实例**而不是 `config.option`(机制见 `_covgate.apply`): pytest-cov 在
+    `pytest_load_initial_conftests` 阶段就用**早期解析的命名空间**建好了 `_cov` 插件, 之后只读
+    自己那份 —— 改 `config.option` 不生效, 必须取插件对象改它的 `options`。
     """
     _register_basetemp(config)  # --basetemp 登记进 sidefx 临时根集 + 越界一行 [WARN](S1a/S1b)
-    _tmp_bootstrap.retarget_cov_data_file(config)  # coverage 数据文件重定向到实例根(机制见该函数 docstring)
-    plugin = config.pluginmanager.getplugin("_cov")
-    if plugin is None:
-        return  # 没开覆盖率(--no-cov / 无 --cov): 无闸可设
-    if getattr(plugin.options, "cov_fail_under", 0):
-        return  # 命令行已显式给了非零阈值 —— 让路
-    plugin.options.cov_fail_under = COVERAGE_FLOOR_WIN if sys.platform == "win32" else COVERAGE_FLOOR_OTHER
+    _covgate.apply(config)  # 覆盖率闸单点: retarget + 平台阈值(幂等; 见 tests/unit/_covgate.py)
 
 
 # 日志采集的 collection 禁令(计划 26-12-03-1310 §04 S2): 单点白名单 + 静态形态正则。

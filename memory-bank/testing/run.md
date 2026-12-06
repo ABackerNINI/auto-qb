@@ -7,17 +7,17 @@
 
 ```bash
 commands run env.sync                       # 依赖统一 uv 管理 (pyproject.toml + uv.lock); 首次 / 依赖变更后
-commands run test.full -- --reason "日常全量验收"   # 全量 (pyproject [tool.pytest.ini_options] 已带 --cov=src --cov-report=term-missing --cov-branch); --reason 必填
-commands run test.quick                     # 快速迭代; 提交闸门 (auto = true) 跑的就是这一档, 覆盖率基线另算
+commands run test.full -- --reason "提交前全量复核"   # 提交闸门同款 (pyproject [tool.pytest.ini_options] 已带 --cov=src --cov-report=term-missing --cov-branch); --reason 必填
+commands run test.quick                     # 迭代期本地快跑; 不带覆盖率, 不是提交闸门
 commands run test.one -- tests/unit/test_grouping_state.py      # 单文件
 commands run test.one -- -k skip                          # 按关键词
 ```
 
-- ⚠ **`test.full` 的 `--reason` 必填**: 26-11-30 测试提速改造(task 包 `.commands/test/config.toml:19` note)起 full 是低频显式全量兜底, 无 reason 直接 rc=1 拒跑; 传法见上例与 `commands show test.full`。
+- ⚠ **`test.full` 的 `--reason` 必填**: 无 reason 直接 rc=1 拒跑; 传法见上例与 `commands show test.full`。**26-12-06 起 full 是提交闸门的执行体**(计划 26-12-06-0854 D1/D2): 提交时闸门自动跑并带覆盖率闸, 收尾手动跑一次即可被闸门按内容指纹复用; 迭代期红转绿用 `test.fix`, 不要用 full。
 
 - **当前基线数字** → [baseline.md](baseline.md)(口径段; 看数字 `commands run kb.baseline`); **逐次增量流水** → `testing/baselines/` 切片。
 - `pyproject [tool.pytest.ini_options]`: `pythonpath = src`(env.sync 也会把项目 editable 装入 venv, 双保险), `testpaths = tests`, addopts 含覆盖率。
-- **覆盖率闸只归全量, 且分平台**: 阈值**不在 `pyproject [tool.pytest.ini_options]` addopts**, 而在 `tests/unit/conftest.py::pytest_configure` —— Windows 99.5 / 其它平台 99.0(`COVERAGE_FLOOR_WIN` / `COVERAGE_FLOOR_OTHER`; **阈值权威 = 该常量**, 本行仅速览)。它是对**全量收集面**设的门槛。`test.one`(单文件/筛选)已**内置 `--no-cov`** —— 部分运行收集面小, 覆盖率必然远低于门槛, 不关闸就会把「用例全绿」打成覆盖率 FAIL(假红); 裸跑 `uv run pytest tests/unit/x.py -q` 仍会撞这条(需手工 `--no-cov`)。判据与处置见 `kb.pit show single-file-coverage-gate`, 分平台阈值为何必需见 `kb.pit show coverage-floor-platform`。
+- **覆盖率闸只归全量, 且分平台**: 阈值**不在 `pyproject [tool.pytest.ini_options]` addopts**, 单点在 `tests/unit/_covgate.py` 的 `COVERAGE_FLOOR_WIN` / `COVERAGE_FLOOR_OTHER`(当前 Windows 99.2 / 其它平台 98.5, 2026-12-06 临时降档, 见 issue 26-12-06-0925-test-coverage-debt-99-26; 补测后抬回 99.5 / 99.0); `tests/unit/conftest.py::pytest_configure` 只负责转调 `_covgate.apply`, 真正的启动期接线在 `tests/conftest.py`。它是对**全量收集面**设的门槛。`test.one`(单文件/筛选)已**内置 `--no-cov`** —— 部分运行收集面小, 覆盖率必然远低于门槛, 不关闸就会把「用例全绿」打成覆盖率 FAIL(假红); 裸跑 `uv run pytest tests/unit/x.py -q` 仍会撞这条(需手工 `--no-cov`)。判据与处置见 `kb.pit show single-file-coverage-gate`, 分平台阈值为何必需见 `kb.pit show coverage-floor-platform`。
 
 ## ⚠️ `TMPDIR` 已内置在 task 里 —— 不要再手工加前缀
 

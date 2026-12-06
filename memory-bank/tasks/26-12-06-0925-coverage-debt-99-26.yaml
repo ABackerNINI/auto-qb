@@ -1,0 +1,14 @@
+topic: coverage-debt-99-26
+plan: ''
+issues:
+- memory-bank/issues/26-12-06-0925-test-coverage-debt-99-26.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-06 09:25
+events: []
+hold: ''
+checksum: a4e54dc8a665050a09e92ce1d9a9d09403182d0ba07c95d127a44b0dcfbcc098

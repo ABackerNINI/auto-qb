@@ -62,6 +62,15 @@ RC_TEST_LOCKED = 3  # 写重型锁被占
 
 _LOCK_HELD: Path | None = None
 _INSTANCE_ROOT: Path | None = None
+_BOOTSTRAPPED = False
+
+# 自举前的系统 temp 快照(模块导入即捕获, 早于任何 bootstrap() 调用): 供 tests/unit/conftest.py
+# 的 --basetemp 越界告警取参照系。bootstrap() 会把 TMPDIR 改写成实例根, 之后
+# tempfile.gettempdir() 返回实例根而不是系统 temp —— 快照必须在改写前冻结(计划 26-12-06-0854
+# §04 S1: 自举上提到 tests/conftest.py 后, tests/unit/conftest.py 的本地快照会晚于自举)。
+SYSTEM_TEMP_SNAPSHOT = tuple(
+    v for v in (tempfile.gettempdir(), os.environ.get("TMPDIR"), os.environ.get("TEMP"), os.environ.get("TMP")) if v
+)
 
 
 def _norm(p: str | os.PathLike) -> str:
@@ -382,7 +391,16 @@ def retarget_cov_data_file(config) -> None:
 
 
 def bootstrap(argv: list[str] | None = None) -> Path:
-    """入口: conftest 模块级调用。返回实例根。"""
+    """入口: conftest 模块级调用。返回实例根。
+
+    进程内幂等(计划 26-12-06-0854 §04 S1): tests/conftest.py 与 tests/unit/conftest.py 都会在
+    模块级调用一次; 第二次若重跑 acquire_test_lock 会撞自己持有的写重型锁 -> rc=3。用模块级
+    哨兵保证自举 + 抢锁只做一次, 不建第二个实例根。
+    """
+    global _BOOTSTRAPPED
+    if _BOOTSTRAPPED:
+        return _INSTANCE_ROOT
     root = _acquire_instance_root()
     acquire_test_lock(list(sys.argv[1:] if argv is None else argv))
+    _BOOTSTRAPPED = True
     return root

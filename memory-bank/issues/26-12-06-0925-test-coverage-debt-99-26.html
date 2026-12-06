@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>覆盖率闸复活后暴露真实覆盖 99.26%：需补测并抬回 99.5/99.0 · test · 计划外问题</title>
+<meta name="issue-slug" content="coverage-debt-99-26">
+<meta name="issue-stamp" content="26-12-06-0925">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="coverage-debt-99-26">
+<meta name="doc-refs" content="memory-bank/plans/26-12-06-0854-plan-test-gate-coverage-slice.html, memory-bank/tasks/26-12-06-0925-coverage-debt-99-26.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="覆盖率闸复活后暴露真实覆盖 99.26%：需补测并抬回 99.5/99.0">
+<meta name="issue-summary" content="闸门修复后首次真实测量 99.26%（缺口 179 行 + 146 分支），临时降档 99.2/98.5 放行；本单跟踪补测与抬档">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>覆盖率闸复活后暴露真实覆盖 99.26%：需补测并抬回 99.5/99.0</h1>
+<p class="lede">闸门修复后首次真实测量 99.26%（缺口 179 行 + 146 分支），临时降档 99.2/98.5 放行；本单跟踪补测与抬档</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-06-0925-test-coverage-debt-99-26</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 09:25</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>修覆盖率闸（计划 <a href="../plans/26-12-06-0854-plan-test-gate-coverage-slice.html">26-12-06-0854</a> S1）时撞见：闸门失效的 9 天里真实覆盖率已经掉到 <b>99.26%</b>，低于 Windows 档 99.5，闸门一复活就当场 FAIL。与平台无关，Windows 本机即可复现。</p>
+  <p>时间线：11-26 最后一次真实测量是 <b>99.528%</b>（余量仅 0.03pt）；11-27 起 <code>pytest tests</code> 形态下覆盖率恒报 0% 且不 FAIL（conftest 加载面问题，已在 0854 修），此后新增代码无人核账。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">取证 2026-12-06 09:19，本机 Windows，<code>commands run test.full -- --reason "S1 覆盖率闸验证"</code>。</p>
+<pre><code>TOTAL  31990 / 32169 语句, 11346 / 11492 分支, partial 132
+        percent_covered = 99.2556%  (语句 99.4436% / 分支 98.7296%)
+FAIL Required test coverage of 99.5% not reached. Total coverage: 99.26%
+7461 passed, 8 skipped in 315.86s</code></pre>
+  <p>缺口前几名（miss 单位 / 该文件覆盖率）：</p>
+<pre><code>38  65.77%  src/auto_qb/infra/open_path_diag.py          (2026-11-28 新增)
+34  98.42%  src/auto_qb/core/modules/relocate_exec.py
+26  92.88%  src/auto_qb/core/traffic_store_acc_ledger.py
+24  93.06%  src/auto_qb/webui/runtime_transfer.py
+21  96.99%  src/auto_qb/webui/runtime_views.py
+17  96.34%  src/auto_qb/webui/runtime_commands.py</code></pre>
+  <p>复算入口：<code>.test-reports/coverage.json</code>（test.full 每次覆盖重写，gitignore）。回到 99.5 需要补 <b>约 107 个覆盖单位</b>（行 + 分支 + partial 合并计）。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>提交闸门（0854 起改跑 test.full）在任何一次覆盖率低于阈值的提交上变红</td></tr>
+    <tr><td>影响范围</td><td>全部提交链；CI 同款命令同样会红（CI 只在 GitHub，镜像滞后）</td></tr>
+    <tr><td>严重度</td><td>中 —— 已按计划 D13 临时降档 99.2 / 98.5 放行，不阻塞开发；但 99.2 相对实测只余 0.06pt（约 26 单位），随时可能再红</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>tests/unit/_covgate.py:29-30</code>（取证 2026-12-06 09:25）· 常量 <code>COVERAGE_FLOOR_WIN</code> / <code>COVERAGE_FLOOR_OTHER</code> · grep 关键词 <code>COVERAGE_FLOOR</code></li>
+    <li>缺口明细重算：读 <code>.test-reports/coverage.json</code> 的 <code>files[*].summary</code>（<code>missing_lines</code> + <code>missing_branches</code>），按降序取前 N</li>
+    <li>历史对照：<code>memory-bank/testing/baselines/26-11-26-2240-kb-nav-pull-feedback.md</code>（99.528% 那次）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：平台差异 —— Windows 本机可复现；已排除：阈值配置写错 —— 99.5 是历史档位，11-26 时确实能过）。目前只确认「新增面未配套测试」这一层，各文件具体哪几条路径没被测到未逐条查。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>按文件补测，优先顺序 = 缺口 × 文件重要性：<code>open_path_diag</code>（38，65.77%）→ <code>relocate_exec</code>（34）→ <code>traffic_store_acc_ledger</code>（26）→ <code>runtime_transfer</code> / <code>runtime_views</code> / <code>runtime_commands</code>。目标补到 <b>≥99.6</b>（留 0.1pt 可维护余量，别再一次压线）。</p>
+  <p>抬档动作 = 把 <code>tests/unit/_covgate.py</code> 两个常量改回 99.5 / 99.0，并同步本单与计划 0854 的 D13。Linux 侧当前 98.5 无近期实测支撑（10-30 记录 98.74%），补测时建议顺带跑一次 <code>commands run test.linux</code> 拿真值再定档。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-06 09:25 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-06-0925-test-coverage-debt-99-26.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

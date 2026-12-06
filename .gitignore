@@ -37,6 +37,9 @@ skip-check-backup/
 htmlcov/
 cov-report.txt
 
+# 测试结构化报告(test.full 的包装器落盘: junit.xml / coverage.json / last.json; 计划 26-12-06-0854)
+.test-reports/
+
 # 程序运行日志(旧默认目录; 现默认已迁 auto-qb-data/, 此条兜底历史 config.yml 的 log.file)
 logs/
 

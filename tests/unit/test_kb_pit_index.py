@@ -21,7 +21,7 @@
 - test_search_rank_trigger_over_tag_over_title_over_body: 排序触发词精确 > tag > 标题 > 正文, body-only 条目确实出现且垫底且 score>0, 同分按复发降序 (F4)
 - test_public_api_signatures: U5 依赖的四个 API 签名保持不变
 - test_build_stats_counts: build_stats 给出总数、各类计数、守阵计数与指纹
-- test_full_rebuild_under_two_seconds: 复制 847 条真仓树到 tmp, 全量强制重建在并行闸门预算内 (单跑 2s / xdist n8 8s)
+- test_full_rebuild_under_two_seconds: 复制 847 条真仓树到 tmp, 全量强制重建在无插桩面 2s / 插桩面 8s 内 (后者只防量级回归, 2s 判据由 test.perf 在 --no-cov 面执行)
 - test_key_scan_under_half_second: 847 条读取+yaml 解析+key_of+check_cross 全链路 < 0.5s 且零问题 (F6)
 - test_key_scan_detects_duplicate_trigger: 注入一条重复 (class, trigger) 后 check_cross 真报问题, 避免空断言恒真 (F6)
 - test_gitignore_ignores_index_db: 从 .gitignore 读出的行推导匹配对象, 精确路径 _index.db 被覆盖且无通配符误伤 kb/alpha.yaml (F5)
@@ -47,6 +47,13 @@ if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
 
 import pitfall_index as pi  # noqa: E402
+
+try:
+    from coverage import Coverage as _Coverage
+
+    _COV_MEASURING = _Coverage.current() is not None
+except ImportError:  # pragma: no cover - coverage 是 pytest-cov 的强制依赖
+    _COV_MEASURING = False
 import pitfall_store as ps  # noqa: E402
 
 REAL_DATA = ROOT / "memory-bank" / "pitfalls" / "_data"
@@ -378,9 +385,17 @@ def test_full_rebuild_under_two_seconds(tmp_path):
         samples_ms.append((time.perf_counter() - started) * 1000)
         assert pi.build_stats(conn)["total"] == 847, "空跑不算数"
         conn.close()
+    # 2026-12-06 计划 26-12-06-0854: 提交闸门改跑带覆盖率的 full 后, 这条计时用例在满负载
+    # xdist + coverage 插桩下三次采样全部 >2s(单跑或无插桩均 <2s) —— 与 A4 基准同性质:
+    # 插桩环境计时数字无意义。判据分两面: 无插桩维持 2s(test.perf 执行), 插桩面放宽到 8s
+    # (仍能量级拦回归; 实测曾出现 6.2s 抖动), 既不跳过本用例也不少一块覆盖率。
+    budget_ms = 8000 if _COV_MEASURING else 2000
     best_ms = min(samples_ms)
-    assert best_ms < 2000, ("847 条全量重建 3 次耗时 "
-                            f"{[f'{m:.0f}ms' for m in samples_ms]}, min {best_ms:.0f}ms")
+    assert best_ms < budget_ms, (
+        f"847 条全量重建 3 次耗时 "
+        f"{[f'{m:.0f}ms' for m in samples_ms]}, min {best_ms:.0f}ms, "
+        f"预算 {budget_ms}ms(插桩={_COV_MEASURING})"
+    )
 
 
 def _real_key_entries() -> list[ps.KeyEntry]:

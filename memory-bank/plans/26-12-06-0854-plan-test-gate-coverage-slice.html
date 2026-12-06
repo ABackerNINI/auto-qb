@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试把关链重排: 闸门改 full + 覆盖率闸修复 + 基线切片全机械</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-gate-coverage-slice">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-06-0854">
+<meta name="doc-updated" content="26-12-06-0854">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-06-0854-test-gate-coverage-slice.yaml, memory-bank/issues/26-12-06-0925-test-coverage-debt-99-26.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-gate-coverage-slice</div>
+<h1>测试把关链重排: 闸门改 full + 覆盖率闸修复 + 基线切片全机械</h1>
+<p class="lede">本篇只回答: 怎么把「什么时候跑哪档测试」收成一条能自动执行的把关链 —— 闸门跑 full、覆盖率闸真正生效、基线切片变成提交链的副产品。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-06-0854 · <b>doc-updated</b> 26-12-06-0854 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 三轮(12 项 D 决策已拍板) · 用户指令「联合解决四个问题并出计划」 · 被本件部分取代的前序计划 <a href="26-11-30-2341-plan-test-speedup.html">26-11-30-2341</a>
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>为什么做</b>: 11-27 起覆盖率闸静默失效 9 天(43 条切片记 0% 无人发现); 同时「什么时候跑哪档」在 AGENTS.md、commands 文案、testing/run.md 三处各说一套 —— agent 每轮改完代码跑 full、收尾再跑一遍, 而 perf 族反而谁都跑不到。</p>
+<p><b>做到什么程度算成</b>:</p>
+<ul>
+  <li>提交闸门 = 唯一把关点, 跑 full 且覆盖率闸真红(低于阈值就提交不过);</li>
+  <li>口径三处一致: quick 只服务迭代期, full 只服务提交/收尾, 判定表只有一个出处;</li>
+  <li>基线切片零人工誊写: 由提交链在真跑 full 时自动落一条, 不复用旧报告;</li>
+  <li>perf 族有显式兜底命令, 不再「名义上收、实际跳过」。</li>
+</ul>
+<p><b>不变量</b>: 不缩样本、不松判据(覆盖率阈值除 D13 的临时降档 99.2 / 98.5 外维持 Windows 99.5 / 其余 99.0, 见 issue 26-12-06-0925-test-coverage-debt-99-26); 不引静默重试; 存量 516 条切片与历史计划件一律不回改(冻结线外只拦新增); 红线 <code>config.yml</code> / <code>auto-qb-data/</code> 不碰。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>问题</th><th>证据</th><th>影响</th></tr>
+  <tr>
+    <td>覆盖率闸失效</td>
+    <td><code>pytest tests</code>(addopts <code>-n 8</code>)输出 <code>TOTAL 32169 32169 0%</code>、无 FAIL 行、rc=0; 同树 <code>-n 0</code> 与 <code>pytest tests/unit -n 8</code> 均正常(20-21% + FAIL)。根因: xdist controller 在目录形参下启动时不加载 <code>tests/unit/conftest.py</code>, <code>retarget_cov_data_file</code> 与 <code>cov_fail_under</code> 双双未生效; 触发提交 <code>ba74c634f</code>(tests 整树迁 tests/unit)</td>
+    <td>11-27 至今 9 天, 覆盖率倒退不会被任何环节拦住; CI 同为 <code>pytest tests -q</code>, 一起失效</td>
+  </tr>
+  <tr>
+    <td>full 收不到 perf</td>
+    <td><code>test_traffic_qb_bucket_cache_perf.py</code> 整文件 <code>skipif(_COV_MEASURING)</code>, 理由写明插桩使冷路径膨胀 ~4.6x</td>
+    <td>带覆盖率的 full 与 CI 都跑不到 perf 族, 只剩 gate 的模块映射(改 <code>webui.server.traffic_qb</code> 才触发)</td>
+  </tr>
+  <tr>
+    <td>口径漂移</td>
+    <td>AGENTS.md 收尾要求 <code>test.full</code>; commands 的 <code>when</code> 与 <code>testing/run.md</code> 各自表述; quick 在不同文档里既是「快速迭代」又是「提交闸门」</td>
+    <td>agent 每轮改完代码跑 full, 收尾再跑一遍, 平均每批付两次 324s</td>
+  </tr>
+  <tr>
+    <td>切片人工誊写</td>
+    <td>516 条, 其中 11 月 446 条(约 15 条/天); 43 条 0% 假数字无任何机检拦住</td>
+    <td>低频事件付长期维护成本, 且抄错无从发现</td>
+  </tr>
+  <tr>
+    <td>CI 不能当把关点</td>
+    <td><code>.github/workflows/ci.yml</code> 只在 GitHub push 触发; origin 是 Gitee, GitHub 仅镜像且允许滞后</td>
+    <td>「闸门 quick + CI 兜覆盖率」这条路在本仓是断的, 漏掉的覆盖率没人接</td>
+  </tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线 = 把关点收敛到提交闸门, 其余全部围绕它分层(D1/D2/D11):</p>
+<pre><code>改代码 ── test.quick / test.fix     迭代期反馈, 不提交 (61s, 无覆盖率)
+   └─ 收尾 / 提交 ── 闸门 test.full  全量(除 perf) + 覆盖率闸真红 (324s 空载)
+        ├─ 产出 .test-reports/last.json   passed/skipped/耗时/覆盖率/head/平台/reason
+        ├─ _slice_auto 渲染切片 ── memory-bank/testing/baselines/&lt;stamp&gt;-&lt;slug&gt;.md
+        │     └─ 随本次提交暂存, 零人工誊写 (D3/D5/D6)
+        └─ 指纹复用(本轮未真跑 full) ── 跳过切片, 打一行说明 (不重复落)
+perf 族 ── test.perf (--no-cov -n 0, 本地低频) ＋ GitHub CI 独立 job (滞后兜底, 不判阈值)
+</code></pre>
+<p>四块改动: <b>A</b> 覆盖率闸修复(根因在 conftest 加载面) · <b>B</b> 命令面(闸门换档 + test.perf + 报告) · <b>C</b> 切片全机械(渲染 + 落盘 + 暂存) · <b>D</b> 文档口径回写。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr>
+    <td>S1<br>覆盖率闸</td>
+    <td>新增 <code>tests/unit/_covgate.py</code>: 把 <code>retarget_cov_data_file</code> 与 <code>cov_fail_under</code> 两件事收成一个 <code>apply(config)</code>; 新增 <code>tests/conftest.py</code> 在启动期做 <code>_tmp_bootstrap.bootstrap()</code> + <code>_covgate.apply()</code>; <code>tests/unit/conftest.py</code> 删掉重复实现改为调用共享模块(避免双跑)。守阵: 替身单测 + 一条集成用例(子进程跑窄收集面, 断言出现 FAIL 行)</td>
+    <td><code>commands run test.full -- --reason 验证</code> 输出非 0% 且低于阈值时 FAIL; <code>pytest tests -n 8</code> 与 <code>pytest tests/unit -n 8</code> 覆盖率数字一致量级。<b>闸门复活后的首次真实测量是 99.26%</b>(缺口 179 行 + 146 分支), 低于原档 99.5 —— 按 D13 临时降档到 99.2 / 98.5 放行, 覆盖债由 issue 跟踪、补测后抬回 99.5 / 99.0</td>
+  </tr>
+  <tr>
+    <td>S2<br>命令面</td>
+    <td>闸门 <code>test.quick</code> → <code>test.full</code>, 闸门 timeout 900→1800; <code>test_full_reason.py</code> 跑完写 <code>.test-reports/last.json</code>; 新增 <code>test.perf</code>(<code>-m perf --no-cov -n 0</code>); quick 的 <code>when</code> 改为「迭代期」; CI 增一条 perf job(只判可执行, 不判阈值)</td>
+    <td>提交闸门实际跑 full 且报告落盘; <code>test.perf</code> 单跑绿; <code>.test-reports/</code> 进 gitignore</td>
+  </tr>
+  <tr>
+    <td>S3<br>切片全机械</td>
+    <td>新增 <code>.commands/my-commit-flow/scripts/_slice_auto.py</code>(闸门通过后由 commit 调用, 不作为面向用户的 task): 读 <code>last.json</code> → 按模板渲染 → 落 <code>baselines/</code> → 加入暂存; <code>templates/baseline.md</code> 去掉「本改动面」段(D4); <code>testing/baseline.md</code> 口径段改写; <code>kb.new baseline</code> 手建路径下线并指向自动链(D7, 无逃生口)</td>
+    <td>一次真实提交自动多出一条切片, 三行头合法、无「本改动面」; 指纹复用轮不产生切片</td>
+  </tr>
+  <tr>
+    <td>S4<br>文档口径</td>
+    <td>AGENTS.md 收尾行改为「默认 full(闸门同款), quick 只服务迭代」并留一行指向判定表; <code>testing/run.md</code> 做成唯一判定表(五类合法触发 + 反例清单); commands <code>when</code> 只留一句指针; README 代码块同步; 新计划 <code>doc-refs</code> 指向 26-11-30 计划(旧件不改, 反向由 <code>kb.docmap</code> 生成)</td>
+    <td><code>doc.caps</code> / <code>kb.check</code> / <code>kb.docmap</code> 全绿; 三处口径逐字一致</td>
+  </tr>
+</table>
+<p><b>子智能体分批</b>(串行, 每批一个提交): 批① = S1+S2(约 270 行) · 批② = S3(约 200 行) · 批③ = S4(约 150 行); 计划件随批①入库。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无 —— 12 项决策已全部拍板(§06)。若后续要把切片改回「里程碑才落」或给覆盖率闸加逃生口, 需另起计划件重新 grilling。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>编号</th><th>结论</th></tr>
+  <tr><td>D1</td><td>闸门改跑 full: 本地提交是唯一可靠把关点(CI 在 GitHub、origin 在 Gitee)</td><td>D7</td><td>无逃生口: 报告缺失 / 0% / 低于阈值一律不落切片</td></tr>
+  <tr><td>D2</td><td>收尾默认 full, quick 退回迭代期本地快跑</td><td>D8</td><td>perf 族 = 本地 <code>test.perf</code> + CI 独立 job(滞后兜底, 不判阈值)</td></tr>
+  <tr><td>D3</td><td>基线切片每批都建(查的时候不能没有)</td><td>D9</td><td>覆盖率闸修法 = 根 conftest 承载, 实现下沉 <code>tests/unit/_covgate.py</code></td></tr>
+  <tr><td>D4</td><td>切片不再写「本改动面」段</td><td>D10</td><td>历史件不回改, 双向引用由 <code>kb.docmap</code> 反向生成</td></tr>
+  <tr><td>D5</td><td>机械维护只做数字 / 耗时 / 覆盖率三项</td><td>D11</td><td>26-11-30 计划的 D5/D10 闸门口径由本件取代(旧件保持 Done 不动)</td></tr>
+  <tr><td>D6</td><td>不新增面向用户的命令: 切片由提交链自动附带</td><td>D12</td><td>提交粒度 = 三个提交(S1+S2 / S3 / S4), 计划件随第①</td></tr>
+  <tr><td>D13</td><td>覆盖率临时降档 99.5/99.0 → 99.2/98.5, 覆盖债另开 issue 跟踪, 补测完成后抬回原档(不属本计划范围)</td><td colspan="2">降档依据: 闸门复活后首次真实测量 99.26%, 11-26 的历史余量仅 0.03pt</td></tr>
+</table>
+<p class="aside"><b>被否掉的方案</b>: 闸门 quick + CI 兜覆盖率(CI 不跑主线) · 新增 <code>kb.new baseline --from-report</code>(用户不要新命令) · 切片守卫留 <code>--total</code> 手填逃生口(等于把这次的假数字问题留着) · full 尾部追加一轮 no-cov 跑 perf(时间翻倍且破坏 silent_success)。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>自举面上提波及 e2e / real 收集面</td><td>根 conftest 里跑 bootstrap 后, 锁冲突或 e2e 变慢</td><td>S1 内先跑 e2e @fast 抽样; 不行则退回「根 conftest 只做 cov hook, 自举仍留 tests/unit」, 并在计划里记 R1</td></tr>
+  <tr><td>闸门 324s × 每次提交</td><td>多 clone 并发下 600s+</td><td>闸门 timeout 抬到 1800; 收尾与提交之间靠指纹复用免跑第二遍</td></tr>
+  <tr><td>自动切片撞 kb 守卫</td><td>命名/三行头/HTML 检查红</td><td>渲染直接复用 <code>templates/baseline.md</code>, 生成后自检 <code>check_doc_templates</code></td></tr>
+  <tr><td>指纹复用导致切片缺失</td><td>纯文档提交(本轮未真跑 full)</td><td>复用分支显式打一行「本轮未真跑 full, 不落切片」, 不静默</td></tr>
+  <tr><td>perf 在 CI 上环境漂移</td><td>GitHub runner 计时与本地差异大</td><td>CI job 只判「跑得通、无异常崩溃」, 阈值判定留本地, 写进命令 note</td></tr>
+  <tr><td>临时档位余量太薄</td><td>99.2 相对实测 99.26 只余 0.06pt(约 26 个覆盖单位), 一次未覆盖的新提交就会再红</td><td>这正是补测要抬回 99.5 的理由; 补测完成前若再次变红, 按 issue 处置而不是继续降档</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-06-0854</span> 初版: 三轮 grilling 12 项 D 决策落地; 四块改动 + 四步实施 + 三批提交; 来源为「联合解决四个问题并出计划」的用户指令与本次实测证据。</li>
+  <li><span class="tag">R1 · 26-12-06-0924</span> 追加 D13: 闸门复活后首次真实测量 99.26% 低于原档 99.5, 经用户拍板临时降档 99.2/98.5 放行, 覆盖债另开 issue, 补测后抬回原档; 本计划不含补测。</li>
+</ul>
+
+</div>
+</body>
+</html>

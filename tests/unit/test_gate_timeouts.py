@@ -1,7 +1,7 @@
 """test_gate_timeouts 测试计划: 闸门链 timeout 值级守卫。
 
-守什么: 闸门链 timeout 2026-11-29 经用户授权抬到 1200(ship.commit / ship.gate 600→1200;
-test.quick 900→1200, test.full 26-11-02 有 900→1800 同款先例 b8f7e870)。此前 tests/ 与
+守什么: 闸门链 timeout 经用户授权抬档后(ship.commit / ship.gate 1200; test.quick 1200;
+test.full 1800, 26-12-06 闸门改跑带覆盖率 full 时由 900 抬到 1800), 静默回落会让闸门假红。此前 tests/ 与
 scripts/ 无任何断言读这些配置 —— 静默回落 1200→900 可全绿过闸(多 clone 并发机载下闸门会
 重新开始假红, 见 kb.pit show multi-clone-gate-load)。本守卫把
 「改动必过守卫」的意图(B1-b test_skill_caps_values_are_locked 先例)铺到闸门链 timeout:
@@ -9,7 +9,9 @@ scripts/ 无任何断言读这些配置 —— 静默回落 1200→900 可全绿
 
 ## 测试计划
 
-- test_gate_chain_timeouts_are_locked: 三处 timeout 与期望 dict 精确相等(调大/调小/删键都红)。
+- test_gate_chain_timeouts_are_locked: 四处 task timeout 与期望 dict 精确相等(调大/调小/删键都红)。
+- test_commit_gate_timeout_is_locked: 提交闸门(跑 test.full 的那条 [[gates]])自身 timeout 锁 1800
+  (计划 26-12-06-0854 S2: 闸门改跑带覆盖率 full, 900 会腰斩成假红)。
 
 红验: 临时把期望值改错(如 ship.commit 期望 900)或删掉任一 timeout 键 ⇒ 本用例立刻红;
 绿验: 期望与两份 config.toml 实值一致。
@@ -27,13 +29,20 @@ EXPECTED: dict[str, int] = {
     "ship.commit": 1200,
     "ship.gate": 1200,
     "test.quick": 1200,
+    "test.full": 1800,
 }
 
 _SOURCES: dict[str, Path] = {
     "ship.commit": ROOT / ".commands/my-commit-flow/ship/config.toml",
     "ship.gate": ROOT / ".commands/my-commit-flow/ship/config.toml",
     "test.quick": ROOT / ".commands/test/config.toml",
+    "test.full": ROOT / ".commands/test/config.toml",
 }
+
+# 提交闸门自身 timeout(计划 26-12-06-0854 §04 S2: 闸门改跑带覆盖率的 full, 900→1800)。
+# 闸门条目在 .my-commit-flow.toml 的 [[gates]] 数组里, 不是 tasks 表, 故单独断言。
+GATE_CONFIG = ROOT / ".commands/my-commit-flow/.my-commit-flow.toml"
+GATE_TIMEOUT_EXPECTED = 1800
 
 
 def test_gate_chain_timeouts_are_locked() -> None:
@@ -50,4 +59,21 @@ def test_gate_chain_timeouts_are_locked() -> None:
     assert actual == EXPECTED, (
         f"闸门链 timeout 与授权期望漂移:\n  期望: {EXPECTED}\n  实际: {actual}\n"
         f"调整 timeout 必须有用户授权并随批更新本用例期望值"
+    )
+
+
+def test_commit_gate_timeout_is_locked() -> None:
+    """提交闸门那条(跑 test.full 的)自身 timeout 必须锁在 1800。
+
+    只锁 task 表不够: 闸门条目的 timeout 独立于 test.full 的 timeout, 静默回落 900 会把
+    带覆盖率的全量腰斩成假红(多 clone 并发实测 600s+)。
+    """
+    with GATE_CONFIG.open("rb") as fh:
+        data = tomllib.load(fh)
+    gates = [g for g in data.get("gates", []) if any("test.full" in str(c) for c in g.get("run", []))]
+    assert len(gates) == 1, f"应恰有一条跑 test.full 的提交闸门, 实际 {len(gates)} 条"
+    timeout = gates[0].get("timeout")
+    assert timeout == GATE_TIMEOUT_EXPECTED, (
+        f"提交闸门 timeout 漂移: 期望 {GATE_TIMEOUT_EXPECTED}, 实际 {timeout!r} —— "
+        f"带覆盖率的 full 空载 324s、多 clone 并发 600s+, 900 会腰斩成假红"
     )
