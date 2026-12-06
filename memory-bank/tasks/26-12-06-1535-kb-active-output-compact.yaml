@@ -1,29 +1,29 @@
 topic: kb-active-output-compact
 plan: memory-bank/plans/26-12-06-1535-plan-kb-active-output-compact.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
 steps:
 - id: code
-  state: open
-  evidence: ''
-  updated: 2026-12-06 15:35
+  state: done
+  evidence: '代码落地: gen_active_recent.py 移除 collect/stderr 切片数债务输出(三元组改二元组), 输出重设计——4000 unicode 字符硬上限(解码后len含页脚, 从最旧行丢至少留1行)、TSV 制表符分隔、文件列只留 basename、摘要取关联 HTML lede 原文、纯状态词剔除、每来源文件一行、页脚压一行; 修 lede 跨行/注释破坏 TSV、多词状态迁移、无 lede 兜底行消失、SLOT 模板残留、detail 字段未归一化、events 乱序导致 latest_detail 错配六处评审发现。'
+  updated: 2026-12-06 22:22
 - id: restructure
-  state: open
-  evidence: ''
-  updated: 2026-12-06 15:35
+  state: done
+  evidence: '渲染结构落地: TIMELINE_HEADER 改制表符分隔(时间/来源/文件/状态/摘要), render_timeline 按解码后 len 截断含页脚且至少留 1 行, 页脚压一行(共N条·显示最近K条·省略M条·字符上限4000), 删 --all/-n 逃生口; 文件列 Path(ref).name 只留 basename, 陈旧标记 [陈旧N天], _html_lede 先剥 HTML 注释再折行防 SLOT 残留, _PURE_STATUS_RE 覆盖多词状态迁移, keep_slug 保留无 lede 的 plan/issue 兜底行, task/issue detail 用空白归一化防破坏 TSV。'
+  updated: 2026-12-06 22:22
 - id: tests
-  state: open
-  evidence: ''
-  updated: 2026-12-06 15:35
+  state: done
+  evidence: '测试同步落地: tests/unit/test_memory_bank_docs.py 与 test_memory_bank_structure.py 反转债务测试、改字符预算/无逃生口/每文件一行/页脚计数断言; tests_workscenarios/conftest.py 与 test_workscenarios.py 移除 --all、断言改每文件一行与计数, 修复与新设计冲突的 kb.wrap/kb.step 断言。验收: 定向 78 passed, 场景 13 passed(独立门禁不在 test.full 覆盖内, 已单独补跑), test.full 7510 passed/8 skipped/99%。'
+  updated: 2026-12-06 22:22
 - id: docs
-  state: open
-  evidence: ''
-  updated: 2026-12-06 15:35
+  state: done
+  evidence: '口径同步落地: collaboration.md 移除切片数上限/蒸馏债务/doc.caps 兜底失真表述; kb-structure.md 与 _about.md 字节预算改 4000 字符并删逃生口说法; kb/config.toml 与 config.minimal.toml 帮助同步删除 --all/-n 宣传; task 26-12-01-2304 口径同步; 台账生成物 data-pitfall-unresolved-refs.jsonl 重建修行号漂移 606→601。kb.check/kb.docmap/doc.links/doc.drift 全绿。'
+  updated: 2026-12-06 22:22
 - id: gate
-  state: open
-  evidence: ''
-  updated: 2026-12-06 15:35
+  state: done
+  evidence: '闸门与验收: kb.active 实测 3853 字符/23 数据行/23 文件, TSV 列数全对、纯状态词 0、每来源文件一行、摘要取关联 HTML lede; 评审五轮收敛修 10 入池 0 检 10/10(引文逐字通过), 基哈希 7897525c2d0a; test.full 7510 passed/8 skipped/99%, 定向 78 passed, 场景 13 passed, kb.check/kb.docmap/doc.links/doc.drift 全绿。存量 doc.caps 两项 testing 文档债务不属本批、不拦提交。'
+  updated: 2026-12-06 22:22
 events:
 - time: 2026-12-06 15:49
   command: kb.wrap
@@ -35,5 +35,30 @@ events:
   step: ''
   from: ''
   to: '按计划 26-12-06-1535 实施 kb.active 输出重设计(承接 code/restructure/tests/docs/gate 五步): 4000 unicode 字符硬上限(解码后len含页脚, 从最旧行丢至少1行), 删 --all/-n 逃生口, TIMELINE_HEADER 用制表符分隔, 文件列只留 basename, 摘要取关联 HTML lede 原文(无关联取最新 event detail), 纯状态词剔除, 每来源文件一行, 页脚一行含总数/显示/省略/上限。改动 12 文件: gen_active_recent.py / 两份单元测试 / 两份场景测试+conftest / kb-structure.md / collaboration.md / _about.md / 两份 kb config / task 26-12-01-2304 / 台账生成物。评审五轮收敛(r1 两条+r3 两条+r4 三条+r5 三条=10 条, r6 零发现; r2 因评审期误删临时验收文件 post 作废未计): lede 清洗(剥注释/折行/防SLOT模板残留)、纯状态正则覆盖多词迁移、无 lede 的 plan/issue 兜底行保留 topic(keep_slug 防被过滤消失)、task detail 字段制表符/换行归一化、latest_detail 随 best 时间同步、命令帮助口径同步(删除逃生口宣传)。引文 10/10 逐字通过, 全相关全修, 修10 入池0 检10-10 轮5; 增量48行且触安全敏感面故全程复评通道。验收盲区补记: tests_workscenarios 独立目录不在 test.full 覆盖内, F8 场景断言与 D7 回退冲突当时漏检, 评审抓到后补跑 test.workscenarios 13 passed。实测: kb.active 3853 字符/23行23文件/TSV列数全对, 定向78 passed, 场景13 passed, kb.check/kb.docmap/doc.links/doc.drift 全绿, test.full 提交闸门复核中。'
+- time: 2026-12-06 22:22
+  command: kb.step
+  step: code
+  from: open
+  to: done
+- time: 2026-12-06 22:22
+  command: kb.step
+  step: restructure
+  from: open
+  to: done
+- time: 2026-12-06 22:22
+  command: kb.step
+  step: tests
+  from: open
+  to: done
+- time: 2026-12-06 22:22
+  command: kb.step
+  step: docs
+  from: open
+  to: done
+- time: 2026-12-06 22:22
+  command: kb.step
+  step: gate
+  from: open
+  to: done
 hold: ''
-checksum: 48488536aa90b90cb2520738229f2369e072900295ed8a82d2738c0466d11a3c
+checksum: 468df82d1a27dd49943955a92de3834c088c7aa2159ca01fb98aa89114be0a2b
