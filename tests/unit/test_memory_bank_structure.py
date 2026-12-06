@@ -26,7 +26,7 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_kb_active_context_slices_are_valid: 切片命名定宽 / 三行头齐 (结构); kb.active 尺寸/条数债务已移除(2026-12-06), 仅结构判红, 切片尺寸自此无机检债务行(doc.caps 候选面不含 active-context/)
 - test_kb_debt_count_excludes_min_size_hints: CLI 汇总行的「cap 债务 N 项」只数带 `DEBT_MARK` 的行, 「文件过小」提示不计入
 - test_kb_trim_hint_is_fixed_action_not_compress: 触顶口径 = 刚好 ≤ cap + 固定动作(外迁/删死段/合并邻近件), 禁止「压文案」与 50% 收缩 (2026-11-05 计划 §07 P2)
-- test_kb_active_render_respects_byte_budget: kb.active 默认字节预算截取(30KB 内联上限), 页脚留总数, --all / -n N 逃生
+- test_kb_active_render_respects_char_budget: kb.active 默认 4000 字符预算截取(含页脚), 无 --all / -n 逃生口
 
 文档族注册表与 kb.new / kb.wrap (2026-10-17 P1, 计划 26-10-17-0527; 实现与检查器在
 memory-bank skill 的 `scripts/new_doc.py` / `wrap_session.py` / `check_doc_templates.py`,
@@ -173,12 +173,12 @@ def test_kb_active_context_slices_are_valid() -> None:
     assert rows, "切片目录是空的 —— 滚动状态没有归宿"
 
 
-def test_kb_active_render_respects_byte_budget() -> None:
-    """kb.active 默认按字节预算截取 —— AI 工具壳内联上限 30,000 字节 (kb.pit show console-encoding-python-utf-8-text-true-locale)。
+def test_kb_active_render_respects_char_budget() -> None:
+    """kb.active 默认 4000 unicode 字符硬上限 (含页脚), 从最旧行丢起, 至少留 1 行。
 
-    切片 90+ 条后全量输出 ~51KB → 落盘 + 截断点切进多字节字符时预览整段乱码, 「全量」反而不可读。
-    守四点: 预算内必停(按编码后字节计) / 收紧到只够一行也不许输出空表 / 页脚保留总数与省略数
-    (截的是展示不是事实) / 不传预算(--all)仍全量。行内容是合成行, 不与现行切片数耦合。
+    守五点: 解码后 `len()` 不越界(不是字节) / 字段用 `\\t` 单分隔不垫空 / 收紧到只够一行也不许
+    输出空表 / 一行页脚保留总数与省略数(截的是展示不是事实) / `--all` / `-n` / `limit` / `_pad`
+    逃生口与定宽残留全清。行内容是合成行, 不与现行事件数耦合。
     """
     from datetime import datetime, timedelta
 
@@ -192,29 +192,32 @@ def test_kb_active_render_respects_byte_budget() -> None:
 
     now = datetime(2026, 10, 2, 12, 0)
 
-    def row(i: int) -> dict:
+    def event(i: int) -> dict:
         when = datetime(2026, 1, 1) + timedelta(days=i)
         return {
-            "rel": f"memory-bank/active-context/s{i}.md",
+            "time": when,
+            "kind": "task",
+            "ref": f"memory-bank/tasks/topic-{i:02d}.yaml",
+            "status": "Open",
+            "text": "摘要" * 150,
             "slug": f"topic-{i:02d}",
-            "created": when,
-            "last": when,
-            "summary": "摘要" * 150
         }
 
-    rows = [row(i) for i in range(60)]
-    out = gen_active_recent.render(rows, 14, now, byte_budget=gen_active_recent.DEFAULT_BYTE_BUDGET)
-    assert len(out.encode("utf-8")) < 30_000, "默认预算输出仍可能超 AI 工具壳内联上限"
-    assert "共 60 个切片" in out and "省略" in out, "页脚必须保留总数与省略数"
+    events = [event(i) for i in range(60)]
+    out = gen_active_recent.render_timeline(events, 14, now)
+    assert len(out) <= 4000, "默认预算输出仍可能超 4000 字符"
+    assert "共60条" in out and "省略" in out, "页脚必须保留总数与省略数"
+    assert len(out.splitlines()[-1].split("·")) == 4, "页脚必须压成一行四段"
+    assert "  " not in out and out.splitlines()[0] == "时间\t来源\t文件\t状态\t摘要", "字段必须 \\t 分隔, 不补定宽空格"
+    assert "topic-59.yaml" in out and "memory-bank/tasks/" not in out, "文件列只留文件名, 最近事件留在显示侧"
 
-    tiny = gen_active_recent.render(rows, 14, now, byte_budget=100)
-    assert "省略 59 条" in tiny, "预算只够一行时至少显示 1 行, 不得输出空表"
+    tiny = gen_active_recent.render_timeline(events, 14, now, char_budget=100)
+    assert "共60条·显示最近1条·省略59条" in tiny, "页脚仍报总数与省略数"
+    assert len(tiny.splitlines()) == 3, "预算只够一行时至少显示 1 行, 不得输出空表"
 
-    full = gen_active_recent.render(rows, 14, now)
-    assert "省略" not in full and "topic-59" in full, "不传预算(--all)必须仍是全量"
-
-    five = gen_active_recent.render(rows, 14, now, limit=5)
-    assert "省略 55 条" in five and "topic-59" not in five, "-n N 按条数截取"
+    assert not hasattr(gen_active_recent, "DEFAULT_BYTE_BUDGET"), "旧字节预算常量必须退场"
+    assert not hasattr(gen_active_recent, "_pad") and not hasattr(gen_active_recent, "render"), "定宽表格渲染器必须退场"
+    assert "--all" not in gen_active_recent.__doc__ and "-n 5" not in gen_active_recent.__doc__, "usage 不得留逃生口"
 
 
 def test_kb_debt_count_excludes_min_size_hints(tmp_path: Path, monkeypatch, capsys) -> None:

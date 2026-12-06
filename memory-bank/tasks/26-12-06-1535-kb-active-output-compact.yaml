@@ -30,5 +30,10 @@ events:
   step: ''
   from: ''
   to: '按用户指令先立计划件(不实施不提交): kb.new plan 建 26-12-06-1535-plan-kb-active-output-compact.html + 伴随 task YAML 5 步(code/restructure/tests/docs/gate); 内容固化五轮 grilling 全部拍板(D1-D9)与取证数字(27 task/25 有关联/30 HTML 全存在/30-30 含 lede), §04 逐项处置表含验收判据。机检 kb.check/kb.docmap/doc.links/doc.drift 全绿, SLOT 清零 dark 在位。评审 r1-r4 四轮收敛: r2 两条 doc.caps 兜底失真文案、r3 两条(测试清单同类失真+协作文档冻结只读与写切片指令矛盾), 引文 7/7 逐字通过, 全部相关全修, 修 7 入池 0 检 7-7 轮 4; 修复取删兜底说辞出口(不接通 doc.caps 枚举 active-context, 避免复活用户已决定彻底移除的债务)。R4 零发现收敛。增量超 30 行(批次含上一批未提交改动), 自查通道关闭, 全程重派复评。test.full 全量复核中。'
+- time: 2026-12-06 20:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按计划 26-12-06-1535 实施 kb.active 输出重设计(承接 code/restructure/tests/docs/gate 五步): 4000 unicode 字符硬上限(解码后len含页脚, 从最旧行丢至少1行), 删 --all/-n 逃生口, TIMELINE_HEADER 用制表符分隔, 文件列只留 basename, 摘要取关联 HTML lede 原文(无关联取最新 event detail), 纯状态词剔除, 每来源文件一行, 页脚一行含总数/显示/省略/上限。改动 12 文件: gen_active_recent.py / 两份单元测试 / 两份场景测试+conftest / kb-structure.md / collaboration.md / _about.md / 两份 kb config / task 26-12-01-2304 / 台账生成物。评审五轮收敛(r1 两条+r3 两条+r4 三条+r5 三条=10 条, r6 零发现; r2 因评审期误删临时验收文件 post 作废未计): lede 清洗(剥注释/折行/防SLOT模板残留)、纯状态正则覆盖多词迁移、无 lede 的 plan/issue 兜底行保留 topic(keep_slug 防被过滤消失)、task detail 字段制表符/换行归一化、latest_detail 随 best 时间同步、命令帮助口径同步(删除逃生口宣传)。引文 10/10 逐字通过, 全相关全修, 修10 入池0 检10-10 轮5; 增量48行且触安全敏感面故全程复评通道。验收盲区补记: tests_workscenarios 独立目录不在 test.full 覆盖内, F8 场景断言与 D7 回退冲突当时漏检, 评审抓到后补跑 test.workscenarios 13 passed。实测: kb.active 3853 字符/23行23文件/TSV列数全对, 定向78 passed, 场景13 passed, kb.check/kb.docmap/doc.links/doc.drift 全绿, test.full 提交闸门复核中。'
 hold: ''
-checksum: 79c50f1b2ce230a6b168d688e0ad9708f0c2726a8d9aeedd6e977f80edce2b0b
+checksum: 48488536aa90b90cb2520738229f2369e072900295ed8a82d2738c0466d11a3c

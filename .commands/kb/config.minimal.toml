@@ -44,8 +44,8 @@ note    = "--check 只校验不写; 要在回写代码之后跑, 否则改到一
 [tasks."kb.active"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
 timeout = 60
-when    = "看最近变更时间流(task 事件/状态含 Done + plan/issue 状态戳 + 冻结切片, 零写入现算)"
-note    = "只打印不写文件; <args> 可传 --all / -n N 全量或改条数、--check 只校验(已挂进 kb.check)"
+when    = "看最近变更时间流(每来源文件一行 + 摘要取文档原文 + 冻结切片, 零写入现算)"
+note    = "只打印不写文件; 默认 4000 unicode 字符硬上限(含页脚, 无 --all / -n N 逃生口); <args> 仅剩 --check 只校验(已挂进 kb.check)"
 
 [tasks."kb.baseline"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/gen_baseline_recent.py <args>"]

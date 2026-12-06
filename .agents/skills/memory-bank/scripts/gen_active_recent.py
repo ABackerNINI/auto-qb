@@ -1,24 +1,25 @@
-"""kb.active 现算滚动视图 (P2, 计划 26-12-01-2202 I6 / D24) —— 零写入的近期变更时间流。
+"""kb.active 现算滚动视图 (P2, 计划 26-12-01-2202 I6 / D24; 26-12-06-1535 紧凑化) —— 零写入的近期变更时间流。
 
-不再建 active-context 实体切片: 存量切片冻结只读, 新状态只从机器区事实现算。每次命令扫三处:
-    task YAML       : `events[]` 每条一条记录 + 当前 `status` 一条 (**Done 一样入流**, 新 bug 常
-                      从刚关闭的改动里发现); 无事件时用文件名日期作为当前状态的排序键。
-    plan/issue HTML : 状态时间戳 (`doc-updated` / `issue-stamp` meta, issue 取状态变更日志末行)。
+不再建 active-context 实体切片: 存量切片冻结只读, 新状态只从机器区事实现算。每次命令扫三处,
+**每个来源文件只出一行** (取该文件最新活动; 步骤细节直接读档案):
+    task YAML       : `events[]` + 当前 `status` 收拢成一行, 时间取保留记录自带时间; 摘要优先取
+                      `plan:` / `issues:` 指向 HTML 的 `<p class="lede">` 原文, 无关联取最新事件 detail。
+    plan/issue HTML : 状态时间戳 (`doc-updated` / `issue-stamp` meta, issue 取状态变更日志末行);
+                      摘要取 `<p class="lede">` 原文。
     冻结存量切片    : `<mb>/active-context/YY-MM-DD-HHMM-<slug>.md` 的 `> 最后活动:` / `> 摘要:`
                       (缺最后活动回退创建时间; 存在但格式坏 → --check 报红)。
 
 用法 (从仓库根; `<skill-dir>` = 加载 memory-bank skill 时它实际所在的目录):
-    python <skill-dir>/scripts/gen_active_recent.py                   默认按字节预算取最近 K 条
-    python <skill-dir>/scripts/gen_active_recent.py -n 5 / --all      改条数 / 全量 (只放宽展示, **不落盘**)
+    python <skill-dir>/scripts/gen_active_recent.py                   默认按 4000 字符预算取最近 K 行
     python <skill-dir>/scripts/gen_active_recent.py --check           只校验存量切片结构 (闸门 / 守卫用)
     python <skill-dir>/scripts/gen_active_recent.py --stale-days 14   改陈旧阈值
 
 设计约束 (想加回写盘前先重读):
 
-1. **任何模式零写入** —— 没有 `_recent.md`, `--all` / `-n` 只改展示, 不建/不抬切片。缓存会过期:
+1. **任何模式零写入** —— 没有 `_recent.md`; 展示预算只影响屏幕, 不建/不抬切片。缓存会过期:
    一个看着可读、实际是上次运行快照的文件, 比「没跑脚本」更危险 (后者一眼看得出)。
-2. **默认按字节预算取最近 K 条** —— 全量输出曾撞 AI 工具壳 30,000 字节内联上限, 落盘预览乱码
-   (kb.pit show console-encoding-python-utf-8-text-true-locale)。预算内取时间流前缀, 总数 / 省略数 / Done 数进页脚不丢事实。
+2. **默认 4000 unicode 字符硬上限** —— 解码后 `len()` 口径, 含页脚严格守; 从最旧行丢起, 至少留 1 行。
+   字段间用 `\\t` 单分隔, 不补定宽空格; 总数 / 显示数 / 省略数进一行页脚不丢事实。无条数/全量逃生口。
 3. **存量切片只读** —— 文件名前缀仍是 `YY-MM-DD-HHMM` (定宽保证字典序 == 时间序); 老切片按 slug 复用
    阅读即可, 不因本命令产生第二个写点。
 4. **active-context 不含长青职能** —— 定案口径 / 下一步 / 待走查 / 归档各有归属 (根 AGENTS.md ·
@@ -28,6 +29,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import re
 import sys
 from datetime import datetime
@@ -55,11 +57,9 @@ from _common import (  # noqa: E402
 # 其它层的阈值 (reference 90 天 / plan·report 不审) 由 nav_data.py 消费同名单点。
 DEFAULT_STALE_DAYS = STALE_DAYS_VOLATILE
 
-# 默认字节预算 (按 UTF-8 编码后计): AI 工具壳 (ZCode Bash) 内联上限 30,000 字节, 超限全量落盘 +
-# 只回 2,000 字符预览, 截断点切进多字节字符时预览整段乱码 (kb.pit show console-encoding-python-utf-8-text-true-locale
-# 2026-10-02 变体, 实测 kb.active 51KB 中招)。预算留 ~1/3 余量给页脚与增长; 要全量走 --all
-# (接受落盘, 读 *-stdout.log 即原文)。kb.active 唯一的"限制"就是这个展示预算 —— 它不再报任何债务。
-DEFAULT_BYTE_BUDGET = 20000
+# 默认字符硬上限: 解码后 `len()` (不是 UTF-8 字节), 含页脚严格守; 从最旧行丢起, 至少留 1 行。
+# 不再提供全量/条数逃生口 —— 要看步骤细节直接读档案文件。kb.active 不再报任何债务。
+DEFAULT_CHAR_BUDGET = 4000
 
 # 文件名前缀 `YY-MM-DD-HHMM` → 创建时间
 _CREATED_RE = re.compile(r"^(\d{2})-(\d{2})-(\d{2})-(\d{2})(\d{2})")
@@ -77,6 +77,15 @@ _TASK_DATE_RE = re.compile(r"^(\d{2})-(\d{2})-(\d{2})(?:-(\d{2})(\d{2}))?")
 _ISSUE_LOG_LI_RE = re.compile(r"<li>\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?\s*[—–-]\s*(.*?)\s*</li>", re.DOTALL)
 _TAG_RE = re.compile(r"<[^>]+>")
 _STATUS_ARROW_RE = re.compile(r"状态\s*([^→\n]+?)\s*→\s*([^。；;，,（(\n]+)")
+_LED_RE = re.compile(r"<p\s+class=[\"']lede[\"'][^>]*>(.*?)</p>", re.DOTALL | re.IGNORECASE)
+_PURE_STATUS_RE = re.compile(
+    r"^(?:当前状态|状态\s+[\w\u4e00-\u9fff]+(?:\s+[\w\u4e00-\u9fff]+)*(?:\s*→\s*[\w\u4e00-\u9fff]+(?:\s+[\w\u4e00-\u9fff]+)*)*)$"
+)
+
+# 时间流表头与渲染开销: 每行在 wrapper 里带 2 个前导空格 + 换行, 另留状态行余量。
+TIMELINE_HEADER = "时间\t来源\t文件\t状态\t摘要"
+_WRAPPER_RESERVE = 40
+_LINE_OVERHEAD = 3
 
 
 def _utf8_stdout() -> None:
@@ -123,7 +132,7 @@ def collect(slice_dir: Path, root: Path) -> tuple[list[dict], list[str]]:
     **kb.active 不报债务**(2026-12-06 用户定调): 旧的切片尺寸 / 条数告警已移除 —— 时间流改为
     零写入现算后, 存量切片冻结只读、不再蒸馏, "蒸馏到 N 条"的提示无从执行。切片尺寸自此无
     机检债务行(`doc.caps` 的候选面不含 `active-context/`, 它是另一条独立链)。这里唯一的限制
-    是展示侧的 `DEFAULT_BYTE_BUDGET` 字节预算(截取, 不丢事实)。
+    是展示侧的 `DEFAULT_CHAR_BUDGET` 字符预算(截取, 不丢事实)。
     """
     rows: list[dict] = []
     problems: list[str] = []
@@ -195,6 +204,57 @@ def _task_stamp(name: str) -> datetime | None:
         return None
 
 
+def _html_lede(text: str) -> str:
+    """HTML 的 `<p class="lede">` 可见文本 (剥标签/注释/反转义 + 折行成空格); 没有则空串。
+
+    先删 HTML 注释(未填 SLOT 的模板提示不能当摘要), 再把内部换行/制表折叠成单空格 —— 渲染层
+    按 `\\t` 拼一行 TSV, 摘要里残留换行会把一条记录拆成多行。
+    """
+    clean = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    match = _LED_RE.search(clean)
+    if not match:
+        return ""
+    plain = " ".join(html.unescape(_TAG_RE.sub("", match.group(1))).split())
+    # 未填 SLOT 的模板 lede 删注释后只剩提示词(如「本篇只回答:」), 不是原文 —— 回退到 topic/status。
+    if not plain or re.fullmatch(r"(?:本篇只回答|只回答)\s*[:：]?", plain):
+        return ""
+    return plain
+
+
+def _strip_leading_slug(text: str, slug: str) -> str:
+    """只删与文件列重复的开头 slug + 紧跟的 ` · `; 文档正文里的其它 ` · ` 原样保留。"""
+    if not slug:
+        return text
+    prefix = f"{slug} · "
+    return text[len(prefix):] if text.startswith(prefix) else text
+
+
+def _is_pure_status(text: str) -> bool:
+    """恰好是纯状态词才算零增量 (如 `当前状态` / `状态 Open`); 带实质描述的行不剔。"""
+    return bool(_PURE_STATUS_RE.fullmatch(text.strip()))
+
+
+def _lede_from_refs(root: Path, refs: list[str]) -> str:
+    """按 task YAML 的 plan / issues 声明找关联 HTML 的 lede; 路径越界或缺失就跳过。"""
+    for ref in refs:
+        if not ref:
+            continue
+        path = Path(ref)
+        if not path.is_absolute():
+            path = root / path
+        try:
+            resolved = path.resolve()
+            resolved.relative_to(root.resolve())
+        except (ValueError, OSError):
+            continue
+        if not resolved.is_file():
+            continue
+        lede = _html_lede(resolved.read_text(encoding="utf-8", errors="replace"))
+        if lede:
+            return lede
+    return ""
+
+
 def _issue_log_rows(text: str) -> list[tuple[datetime | None, str]]:
     """issue 状态变更日志 → `(时间, 完整状态迁移)` 列表 (按文件出现顺序)。
 
@@ -216,13 +276,13 @@ def _issue_log_rows(text: str) -> list[tuple[datetime | None, str]]:
 
 
 def _html_status_row(path: Path, root: Path, form: str) -> dict | None:
-    """plan/issue HTML 的当前状态 + 最近状态时间戳 → 一条时间流记录 (只读)。"""
+    """plan/issue HTML: 状态时间戳 + lede 原文 → 一条时间流记录 (只读, 每文件一行)。"""
     text = path.read_text(encoding="utf-8")
     status = html_meta(text, "doc-status" if form == "plan" else "issue-status") or ""
     topic = html_meta(text, "doc-topic") or path.stem
     stamp = html_meta(text, "doc-updated") or ""
     when = parse_stamp(stamp)
-    note = f"状态 {status}"
+    fallback = f"状态 {status}"
     if form == "issue":
         issue_when = parse_stamp(html_meta(text, "issue-stamp") or "")
         if issue_when is not None:
@@ -232,25 +292,30 @@ def _html_status_row(path: Path, root: Path, form: str) -> dict | None:
             log_when, transition = logs[-1]
             if log_when and (when is None or log_when > when):
                 when = log_when
-            note = f"状态 {transition}"
+            fallback = f"状态 {transition}"
     if when is None:
         when = parse_created(path.name)
     if when is None:
         return None
+    lede = _html_lede(text)
     return {
         "time": when,
         "kind": form,
         "ref": rel_posix(path, root),
         "status": status,
-        "text": f"{topic} · {note}",
+        "text": lede or f"{topic} · {fallback}",
+        "slug": topic,
+        # 无 lede 时 topic 是唯一实质信息: 剥掉 slug 会留下纯状态词被 render 过滤, 整条来源消失。
+        "keep_slug": not lede,
     }
 
 
 def collect_timeline(mb: Path, root: Path, slice_dir: Path, slice_rows: list[dict] | None = None) -> list[dict]:
-    """现算近期变更时间流: task YAML 事件 + 当前状态 (含 Done) / HTML 状态戳 / 冻结切片。
+    """现算近期变更时间流: **每来源文件一行**, 取该文件最新活动 (不逐事件刷屏)。
 
-    纯读: 只读入不出写, `slice_rows` 复用 `collect()` 的结果, 不重复扫冻结切片。时间不可解析的条目
-    跳过 (不猜时间), 状态行无事件时回退文件名日期。排序按时间倒序, 同刻按路径/摘要定序。
+    纯读: 只读入不出写, `slice_rows` 复用 `collect()` 的结果, 不重复扫冻结切片。task 摘要优先取
+    关联 HTML 的 lede 原文, 无关联取最新 event detail; 纯状态词不进流。时间不可解析的条目跳过,
+    排序按时间倒序, 同刻按路径/摘要定序。
     """
     events: list[dict] = []
     for path in sorted((mb / "tasks").glob("*.yaml")):
@@ -259,22 +324,41 @@ def collect_timeline(mb: Path, root: Path, slice_dir: Path, slice_rows: list[dic
         data = task_yaml.read_lenient(path)  # 坏 YAML 不崩只读视图; 严格校验在 kb.state --check
         ref = rel_posix(path, root)
         label = data["topic"] or path.stem
-        last: datetime | None = None
+        best: dict | None = None
+        latest_detail = ""
         for event in data["events"]:
             when = parse_stamp(str(event.get("time", "")))
             if when is None:
                 continue
-            last = when if last is None or when > last else last
-            command = str(event.get("command", ""))
-            step = str(event.get("step", ""))
-            frm, to = str(event.get("from", "")), str(event.get("to", ""))
+            # 字段归一化: 多行 YAML / 带制表符的 --did 不得把一条记录拆成多行 TSV。
+            command, step = (" ".join(str(event.get(k, "")).split()) for k in ("command", "step"))
+            frm, to = (" ".join(str(event.get(k, "")).split()) for k in ("from", "to"))
             detail = f"{command} {step}: {frm} → {to}" if step else f"{command}: {to or frm}"
-            events.append({"time": when, "kind": "task", "ref": ref, "status": "", "text": f"{label} · {detail}"})
+            if _is_pure_status(_strip_leading_slug(detail, label)):
+                continue
+            candidate = {
+                "time": when,
+                "kind": "task",
+                "ref": ref,
+                "status": data["status"],
+                "text": detail,
+                "slug": label
+            }
+            if best is None or candidate["time"] >= best["time"]:
+                best = candidate
+                latest_detail = detail  # 与 best 同步: events 乱序时不让行时间与摘要错配
+
+        refs = [str(data.get("plan") or ""), *(str(x) for x in (data.get("issues") or []))]
+        summary = _lede_from_refs(root, refs) or latest_detail
         status = data["status"]
-        if status:
-            when = last or _task_stamp(path.name)
+        if status and summary and not _is_pure_status(_strip_leading_slug(summary, label)):
+            when = best["time"] if best is not None else _task_stamp(path.name)
             if when is not None:
-                events.append({"time": when, "kind": "task", "ref": ref, "status": status, "text": f"{label} · 当前状态"})
+                candidate = {"time": when, "kind": "task", "ref": ref, "status": status, "text": summary, "slug": label}
+                if best is None or candidate["time"] >= best["time"]:
+                    best = candidate
+        if best is not None:
+            events.append(best)
 
     for sub, form in (("plans", "plan"), ("issues", "issue")):
         directory = mb / sub
@@ -296,112 +380,72 @@ def collect_timeline(mb: Path, root: Path, slice_dir: Path, slice_rows: list[dic
                     "ref": row["rel"],
                     "status": "",
                     "text": row["summary"],
+                    "slug": row["slug"],
                 }
             )
     events.sort(key=lambda e: (e["time"], e["ref"], e["text"]), reverse=True)
     return events
 
 
-def _pad(text: str, width: int) -> str:
-    """按终端**显示宽度**补空格 —— CJK 占两列, 直接用 ljust 会让表头歪掉。"""
-    shown = sum(2 if ord(c) > 0x2E80 else 1 for c in text)
-    return text + " " * max(0, width - shown)
+def _timeline_footer(total: int, shown: int, budget: int) -> str:
+    """页脚恒一行: 总数 / 显示数 / 省略数 / 字符上限。"""
+    return f"共{total}条·显示最近{shown}条·省略{total - shown}条·字符上限{budget}"
 
 
-def render(
-    rows: list[dict], stale_days: int, now: datetime, limit: int | None = None, byte_budget: int | None = None
-) -> str:
-    """渲染表格; 截取优先级 byte_budget > limit > 不截 (调用方三选一, 见 main)。
+def render_timeline(events: list[dict], stale_days: int, now: datetime, char_budget: int = DEFAULT_CHAR_BUDGET) -> str:
+    """紧凑时间流: `\\t` 分隔、每来源文件一行、4000 字符含页脚硬截断 (从最旧行丢, 至少留 1 行)。
 
-    **截的是展示不是事实**: rows 按最后活动倒序, 截取取的是前缀 (最近侧), 页脚保留总数 /
-    待归档数 / 省略数 —— 「创建早但仍在推进」的切片靠排序键必然留在显示侧。
+    渲染层只删自己拼出的开头 slug 和纯状态词; 文档正文里的 ` · ` / ` → ` 原样保留。
     """
-    # 不截断 slug —— 截断会丢信息, 且 slug 长度本来就有界; 宽度按全量算, 截取前后列宽稳定
-    width = max((len(r["slug"]) for r in rows), default=10)
-
-    def row_line(r: dict) -> str:
-        stale = (now - r["last"]).days
-        mark = f"  [陈旧 {stale} 天 → 待归档]" if stale > stale_days else ""
-        return (
-            _pad(f"{r['created']:%y-%m-%d %H:%M}", 17) + _pad(f"{r['last']:%y-%m-%d %H:%M}", 17) +
-            _pad(r["slug"], width + 2) + r["summary"] + mark
+    lines: list[str] = []
+    ordered = sorted(events, key=lambda e: (e["time"], str(e.get("ref", "")), str(e.get("text", ""))), reverse=True)
+    for event in ordered:
+        raw_text = str(event["text"])
+        slug = str(event.get("slug") or Path(event["ref"]).stem)
+        # 无 lede 的 plan/issue 兜底行靠 topic 提供实质信息, 剥掉会成纯状态词被下面的过滤吞掉。
+        text = raw_text if event.get("keep_slug") else _strip_leading_slug(raw_text, slug)
+        if _is_pure_status(text):
+            continue
+        stale = (now - event["time"]).days
+        mark = f" [陈旧{stale}天]" if event["kind"] == "slice" and stale > stale_days else ""
+        lines.append(
+            "\t".join(
+                (
+                    f"{event['time']:%y-%m-%d %H:%M}",
+                    event["kind"],
+                    Path(event["ref"]).name,
+                    event["status"],
+                    text + mark,
+                )
+            )
         )
 
-    if byte_budget is not None:
-        shown: list[dict] = []
-        used = 0
-        for r in rows:
-            size = len(row_line(r).encode("utf-8")) + 1  # +1 换行
-            if shown and used + size > byte_budget:
-                break
-            shown.append(r)
-            used += size
-    else:
-        shown = rows if limit is None else rows[:limit]
+    total = len(lines)
+    effective = max(1, char_budget - _WRAPPER_RESERVE)
+    header_cost = len(TIMELINE_HEADER) + _LINE_OVERHEAD
+    for shown in range(total, 0, -1):
+        footer = _timeline_footer(total, shown, char_budget)
+        cost = header_cost + len(footer) + _LINE_OVERHEAD + sum(len(line) + _LINE_OVERHEAD for line in lines[:shown])
+        if cost <= effective:
+            return "\n".join([TIMELINE_HEADER, *lines[:shown], footer])
 
-    lines = [_pad("创建", 17) + _pad("最后活动", 17) + _pad("切片 slug", width + 2) + "摘要", ""]
-    lines.extend(row_line(r) for r in shown)
-    stale_n = sum(1 for r in rows if (now - r["last"]).days > stale_days)
-    omitted = len(rows) - len(shown)
-    lines.append("")
-    total = f"共 {len(rows)} 个切片 · {stale_n} 个待归档 (阈值 {stale_days} 天未动)"
-    if omitted:
-        basis = f" (字节预算 {byte_budget})" if byte_budget is not None else ""
-        total += f" · 显示最近 {len(shown)} 条{basis}, 省略 {omitted} 条 (--all / -n N 看更旧)"
-    lines.append(total)
-    lines.append("长青焦点不在这里 —— 「下一步」看 想法.md + plans/ Open, 定案口径看根 AGENTS.md / conventions/ / pitfalls/")
-    return "\n".join(lines)
-
-
-def render_timeline(
-    events: list[dict],
-    stale_days: int,
-    now: datetime,
-    limit: int | None = None,
-    byte_budget: int | None = None
-) -> str:
-    """时间流渲染: 截取优先级 byte_budget > limit > 不截; 页脚保留总数 / Done 数 / 省略数。"""
-    width = max((len(e["ref"]) for e in events), default=10)
-
-    def event_line(e: dict) -> str:
-        # 陈旧阈值只属 volatile 的冻结切片; task/plan/issue 是机器区事实, 不标「待归档」。
-        stale = (now - e["time"]).days
-        mark = f"  [陈旧 {stale} 天 → 待归档]" if e["kind"] == "slice" and stale > stale_days else ""
-        return (
-            _pad(f"{e['time']:%y-%m-%d %H:%M}", 17) + _pad(e["kind"], 8) + _pad(e["ref"], width + 2) +
-            _pad(e["status"], 13) + e["text"] + mark
-        )
-
-    if byte_budget is not None:
-        shown: list[dict] = []
-        used = 0
-        for e in events:
-            size = len(event_line(e).encode("utf-8")) + 1
-            if shown and used + size > byte_budget:
-                break
-            shown.append(e)
-            used += size
-    else:
-        shown = events if limit is None else events[:limit]
-
-    lines = [_pad("时间", 17) + _pad("来源", 8) + _pad("专题/文件", width + 2) + _pad("状态", 13) + "摘要", ""]
-    lines.extend(event_line(e) for e in shown)
-    done_n = sum(1 for e in events if e["status"] == "Done")
-    omitted = len(events) - len(shown)
-    footer = f"共 {len(events)} 条变更 · 其中 Done {done_n} 条 (含当前状态与事件)"
-    if omitted:
-        basis = f" (字节预算 {byte_budget})" if byte_budget is not None else ""
-        footer += f" · 显示最近 {len(shown)} 条{basis}, 省略 {omitted} 条 (--all / -n N 看更旧)"
-    lines += ["", footer, "零写入现算视图 —— 事件来自 task YAML / plan·issue HTML / 冻结的 active-context 切片"]
-    return "\n".join(lines)
+    footer = _timeline_footer(total, 1 if total else 0, char_budget)
+    if not total:
+        return "\n".join([TIMELINE_HEADER, footer])
+    # 单行仍超预算: 保住 1 行, 截该行尾部 (含页脚在内总长仍不越界)。
+    avail = effective - header_cost - len(footer) - 2 * _LINE_OVERHEAD
+    line = lines[0]
+    if avail <= 0:
+        line = "…"
+    elif len(line) > avail:
+        line = line[:avail - 1] + "…"
+    return "\n".join([TIMELINE_HEADER, line, footer])
 
 
 def main() -> int:
     _utf8_stdout()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="只校验, 不打印摘要 (闸门与守卫用)")
-    parser.add_argument("-n", type=int, default=None, help="列最近 N 条 (默认按字节预算截取, 保证内联可读; 零写入)")
-    parser.add_argument("--all", action="store_true", help="全量输出 (只放宽展示, 不落盘; 排障用)")
     parser.add_argument("--stale-days", type=int, default=DEFAULT_STALE_DAYS, help=f"陈旧阈值, 默认 {DEFAULT_STALE_DAYS} 天")
     parser.add_argument("--root", help="仓库根 (默认向上找 .git)")
     parser.add_argument("--mb-dir", help="memory-bank 目录 (默认 <root>/memory-bank)")
@@ -429,12 +473,7 @@ def main() -> int:
         return 0
 
     events = collect_timeline(mb, root, slice_dir, slice_rows=rows)
-    if args.all:
-        print(render_timeline(events, args.stale_days, datetime.now()))
-    elif args.n is not None:
-        print(render_timeline(events, args.stale_days, datetime.now(), limit=max(1, args.n)))
-    else:
-        print(render_timeline(events, args.stale_days, datetime.now(), byte_budget=DEFAULT_BYTE_BUDGET))
+    print(render_timeline(events, args.stale_days, datetime.now()))
     for p in problems:
         sys.stderr.write(f"[warn] {p}\n")
     return 0

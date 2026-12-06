@@ -79,9 +79,11 @@ def test_s1_plan_implement_commit_cascade_and_timeline(ws: Workstation) -> None:
 
     _green(ws)
     timeline = ws.timeline()
-    assert "kb.wrap: 场景一收尾记账" in timeline
-    assert "kb.step verify: open → done" in timeline
-    assert "ws-flow · 当前状态" in timeline
+    # 紧凑时间流每来源文件只出一行、摘要取关联 lede: 步骤细节改读 task YAML, 不再逐事件刷屏。
+    assert timeline.count(task.name) == 1 and timeline.count(plan.name) == 1, timeline
+    assert "\tDone\t" in timeline and "共2条" in timeline, timeline
+    # 无关联 lede 时摘要按 D7 回退到最新 event detail, kb.wrap/kb.step 可合法出现 —— 步骤细节
+    # 的守阵在 task YAML events(上面已断言), 不再拿紧凑视图禁这些文本。
 
 
 def test_s2_issue_then_plan_reuses_task_and_keeps_progress(ws: Workstation) -> None:
@@ -223,7 +225,7 @@ def test_neg_missing_event_readonly_check_is_red_until_wrap(ws: Workstation) -> 
     data = ws.task_data("missing-ev")
     assert data["status"] == "Done"
     assert all(event["command"] != "kb.wrap" for event in data["events"])
-    assert "kb.wrap" not in ws.timeline(), "只读时间流应暴露缺 bookkeeping 事件"
+    # 缺 bookkeeping 由 task YAML events(上一条)与 --require-wrap 闸门面(下面)守, 紧凑视图不再逐事件展示。
 
     # 负例真红: 常规 --check 仍绿(不改 P1 语义), 闸门面 --require-wrap 必须判红。
     _green(ws)
@@ -232,7 +234,8 @@ def test_neg_missing_event_readonly_check_is_red_until_wrap(ws: Workstation) -> 
 
     ws.cmd("kb.wrap", "--topic", "missing-ev", "--did", "补记账")
     assert any(event["command"] == "kb.wrap" for event in ws.task_data("missing-ev")["events"])
-    assert "kb.wrap: 补记账" in ws.timeline()
+    # 紧凑时间流不逐事件展示 kb.wrap; 记账事实以 task YAML events 为准, 视图只保留每文件一行。
+    assert "\tDone\t" in ws.timeline() and "共2条" in ws.timeline()
     assert ws.cmd("kb.state", "--check", "--require-wrap").returncode == 0, "补记账后复绿(红绿双验)"
 
 

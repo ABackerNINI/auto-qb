@@ -13,8 +13,8 @@ note    = "生成器的集合单点在 memory-bank skill 的 scripts/gen_all.py(
 [tasks."kb.active"]
 run     = ["python <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
 timeout = 60
-when    = "看最近变更时间流（task YAML 事件/状态含 Done + plan/issue 状态戳 + 冻结切片，按时间倒序现算）"
-note    = "P2 零文件视图: 不建/不抬 active-context 切片, 每次现算, 任何模式都不落盘；默认按字节预算取最近 K 条（AI 工具壳 30KB 内联上限, 见 kb.pit show console-encoding-python-utf-8-text-true-locale）；<args> 可传 --all / -n N 只放宽展示（不落盘）、--check 只校验存量切片结构（已挂进 kb.check, 切片数债务只告警不拦）"
+when    = "看最近变更时间流（每来源文件一行 + 摘要取文档原文 + 冻结切片，按时间倒序现算）"
+note    = "P2 零文件视图: 不建/不抬 active-context 切片, 每次现算, 任何模式都不落盘；默认 4000 unicode 字符硬上限(解码后 len(), 含页脚, 从最旧行丢起至少留 1 行); 无 --all / -n N 逃生口(要看步骤细节直接读档案); <args> 仅剩 --check 只校验存量切片结构(已挂进 kb.check)"
 
 [tasks."kb.baseline"]
 run     = ["python <skill-dir:memory-bank>/scripts/gen_baseline_recent.py <args>"]

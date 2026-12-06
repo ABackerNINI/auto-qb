@@ -117,7 +117,7 @@ class Workstation:
         return files, dirs
 
     def timeline(self) -> str:
-        return self.cmd("kb.active", "--all").stdout
+        return self.cmd("kb.active").stdout
 
 
 @pytest.fixture
