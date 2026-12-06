@@ -365,10 +365,11 @@ function beatRuns(frames) {
   return runs;
 }
 
-/** 按拍身份切段(仅步进连续性案用; beatRuns 被 A/A1/A3/A5 共用, 行为不动): 相位切法同
- *  beatRuns, 另加一条 —— anim 对象换新(探针 bid 变)即断段, 一段 = 一次判定帧起拍。判定帧
- *  打断在途拍时新 anim 直接是 impact 相位、两拍之间无非 impact 帧, 只按相位切会把两拍并成
- *  一段(B3 拆步追平拍在 +800ms 起拍, 慢容器里被下一帧打断即并段, 「拍内 xs 末值冻结」假红)。 */
+/** 按拍身份切段(步进连续性案与 A2 全帧案共用; beatRuns 被 A/A1/A3/A5 共用, 行为不动): 相位
+ *  切法同 beatRuns, 另加一条 —— anim 对象换新(探针 bid 变)即断段, 一段 = 一次判定帧起拍。
+ *  判定帧打断在途拍时新 anim 直接是 impact 相位、两拍之间无非 impact 帧, 只按相位切会把两拍
+ *  并成一段(B3 拆步追平拍在 +800ms 起拍, 慢容器里被下一帧打断即并段): 步进案「拍内 xs 末值
+ *  冻结」假红, A2 案跨拍 xs[0] 变化也会让「拍内 xs[0] 冻结」假红 —— 两案都须按拍身份断段。 */
 function beatRunsById(frames) {
   const runs = [];
   let cur = null;
@@ -389,8 +390,8 @@ function isSlidingFrame(f) {
   return !!(f && f.anim && f.phase !== 'tail' && f.shift);
 }
 
-/** 段末未被采到的拍段(评审 F10 从 per-run 循环提成函数, 判据与原循环内写法逐字一致; 仅步进
- *  连续性案用)。两种来路 —— 被打断: 紧随本段的采样帧仍在 impact 相位(拍段按拍身份切, 见
+/** 段末未被采到的拍段(评审 F10 从 per-run 循环提成函数, 判据与原循环内写法逐字一致; 步进
+ *  连续性案与 A2 全帧案共用)。两种来路 —— 被打断: 紧随本段的采样帧仍在 impact 相位(拍段按拍身份切, 见
  *  beatRunsById —— 紧随帧还在 impact 就必然换了拍身份)= 判定帧在本段 impact 相位在途时起拍
  *  (新数据到 / 追平柄到期 / 同列 GET 续滑); 已收敛但没采到段末: 末帧带兜底截断标记 —— 采样器
  *  每帧先于拍帧回调, 收敛发生在末次采样之后那一帧, 下一采样帧之前第 4 个数据拍已起拍(兜底
@@ -1438,14 +1439,16 @@ test.describe('A2 三窗帧采样 · 左端像素连续 + 24h 非整倍窗相位
       await stubTrafficScripted(page, c.n, 2, c.label, c.script);
       await openApp(page, skin);
       const drawer = await openTorrentTraffic(page);
-      /* 页面侧 rAF 采样器(A 同款, 拍段按 impact 相位切; 先于拍源安装 —— 泵首帧/降级首拍
+      /* 页面侧 rAF 采样器(A 同款, 拍段按拍身份断段(见 beatRunsById); 先于拍源安装 —— 泵首帧/降级首拍
        * 都可能先于采样器起跑): minRuns 个**数据推进**拍段出现且离开 impact 即停(零变化
-       * 拍段不计 —— 见采样后 judgedRuns 过滤注)。24h 案 minRuns=6: 脚本双 flip 对前置
-       * (评审轮1 finding4 —— 请求序偏移 1-4 的任何形态下 6 个推进拍段都同时覆盖两类
-       * 翻动拍; 翻动拍一不计数但照常采样入 runs, 签名判据吃全部 runs)。 */
+       * 拍段不计 —— 见采样后 judgedRuns 过滤注)。慢 rAF 连续打断时 impact 边沿可能永不再现,
+       * 第 minRuns+1 个数据拍起拍即兜底停, 上一段打 cut 标记(与步进案同款, 防 60s 超时假红)。
+       * 24h 案 minRuns=6: 脚本双 flip 对前置(评审轮1 finding4 —— 请求序偏移 1-4 的任何形态下
+       * 6 个推进拍段都同时覆盖两类翻动拍; 翻动拍一不计数但照常采样入 runs, 签名判据吃全部 runs)。 */
       await page.evaluate(`(() => {
         const vm = ${INST};
-        window.__fs3 = { frames: [], starts: 0, prevImpact: false, done: false, minRuns: ${c.minRuns} };
+        window.__fs3 = { frames: [], starts: 0, done: false, minRuns: ${c.minRuns},
+          bid: 0, lastA: null };
         const tick = () => {
           const s = window.__fs3;
           if (s.done) return;
@@ -1454,6 +1457,12 @@ test.describe('A2 三窗帧采样 · 左端像素连续 + 24h 非整倍窗相位
             const a = u._qbBeat.anim;
             const xs = u.data[0];
             const n = xs.length;
+            /* 拍身份: anim 换新 = 新拍(可能被下一判定帧打断而两拍之间无 tail 帧, 只按相位
+             * 切会并段, 让「拍内 xs[0] 冻结」假红); 起拍边沿也改用 bid —— 连续打断时相位
+             * 恒在 impact, 旧相位边沿不再触发 starts/done(60s 超时假红)。 */
+            const newBeat = !!(a && a !== s.lastA);
+            if (newBeat) s.bid++;
+            s.lastA = a || null;
             const fr = {
               t: performance.now(),
               anim: !!a,
@@ -1469,14 +1478,21 @@ test.describe('A2 三窗帧采样 · 左端像素连续 + 24h 非整倍窗相位
               xsLen: n, xs0: xs[0], xsN: xs[n - 1],
               tailUp: u.data[1] ? u.data[1][n - 1] : null,
               tailDl: u.data[2] ? u.data[2][n - 1] : null,
+              bid: s.bid,                  // 拍身份(切段用)
+              step: u._qbBeat.step,        // 组距标称(行程下限按 dxN/step 折算)
             };
-            s.frames.push(fr);
             const inImpact = !!(a && a.phase !== 'tail');
             /* 拍段计数只吃数据推进拍(评审 T4b #2): 零变化拍(dxN=0, 对账 GET 落同列 —— 泵
-             * 案)不计, 与采样后 judgedRuns 过滤同口径; 24h 案翻动拍一是零位移拍(shift=false)不计入滑动计数, 照常采样入 runs 由 flipA 签名钉
-             * (位移在 min 侧), 不计入 minRuns 但照常采样入 runs(签名判据吃 runs)。 */
-            if (inImpact && !s.prevImpact && fr.dxN > 0 && fr.shift) s.starts++;
-            s.prevImpact = inImpact;
+             * 案)不计; 24h 案翻动拍一(shift=false, dxN=0)也不计, 照常采样入 runs 由 flipA
+             * 签名钉。bid 边沿替代 prevImpact, 与采样后 judgedRuns(dxN>0 && shift)同口径。 */
+            const dataStart = inImpact && newBeat && fr.dxN > 0 && fr.shift;
+            if (dataStart && s.starts >= s.minRuns) {
+              if (s.frames.length) s.frames[s.frames.length - 1].cut = true;
+              s.done = true;
+              return;
+            }
+            s.frames.push(fr);
+            if (dataStart) s.starts++;
             if (s.starts >= s.minRuns && !inImpact) s.done = true;
           }
           requestAnimationFrame(tick);
@@ -1498,16 +1514,19 @@ test.describe('A2 三窗帧采样 · 左端像素连续 + 24h 非整倍窗相位
         timeout: 60_000,
       }).toBe(true);
       const frames = await page.evaluate(() => window.__fs3.frames);
-      const runs = beatRuns(frames);
-      /* 零变化拍段过滤(评审 T4b #2, 只作用泵案): 泵运行期的 30s 对账/watchdog 静默重拉落
-       * 一帧同列 GET -> 数据零推进拍(anim dx0=dxN=0, F6 下 fx 照常在场 —— A3 零变化拍案
-       * 已证合法形态), 吃进「行程约一格」判据即假红 —— 只断言数据推进拍段(dxN > 0)。
-       * 脚本案(24h 降级轮询)列几何每发必变无零变化拍, 且翻动拍一 dxN=0(dx0>0)是合法位移
-       * 形态(位移在 min 侧), 不过滤 —— 翻动拍签名/逐拍判据全保留。 */
-      const judgedRuns = c.script ? runs.filter((r) => r[0].shift) : runs.filter((r) => r[0].dxN > 0);
+      const runs = beatRunsById(frames);
+      /* 数据推进拍口径与采样器 dataStart 同源(dxN>0 && shift): 泵案零变化拍(dxN=0)与 24h
+       * 翻动拍一(dxN=0/shift=false)都排除, 翻动拍二/滚窗拍照常保留; 不再按窗型分两套过滤,
+       * 计数与 judgedRuns 同口径。 */
+      const judgedRuns = runs.filter((r) => r[0].dxN > 0 && r[0].shift);
       expect(judgedRuns.length, `采样窗内应记录到 >= ${c.minRuns} 个拍段(滚动拍)`
         + (c.script ? '' : `; 全部拍段 ${runs.length} 个, 其中零变化拍段 ${runs.length - judgedRuns.length} 个不计`))
         .toBeGreaterThanOrEqual(c.minRuns);
+      /* 防放水: cut 段免验行程/帧数/墙钟, 若全部数据拍都被打断或兜底截断, instant 化会整窗
+       * 漏检; 至少一段完整拍照验这三项(六节口径), 与步进案 gap=1/2 的同类底线同款。 */
+      const cutFlags = judgedRuns.map((r) => isCutRun(frames, r));
+      expect(cutFlags.some((c) => !c), `${c.label} 窗数据拍不能全部段末未采到(全部 cut 时`
+        + '行程/帧数/墙钟断言全跳过, instant 化即漏检)').toBe(true);
 
       for (let i = 0; i < judgedRuns.length; i++) {
         const run = judgedRuns[i];
@@ -1524,25 +1543,32 @@ test.describe('A2 三窗帧采样 · 左端像素连续 + 24h 非整倍窗相位
           expect(dpx, `${c.label} 第 ${i + 1} 拍边界视口位移 ${dpx.toFixed(3)}px 必须 <= 1px`).toBeLessThanOrEqual(1);
         }
 
-        /* 拍内平滑: 锚位移 >= 0(单调锚 —— 尾锚显式视口两缘同步平移, 旧 min/max 分离记账退役)+ 视口行程约一格(min/max 任一缘
-         * 滑过半格)+ 逐帧单调不回跳(min/max 双侧)+ 多帧推进 */
+        /* 拍内平滑: 锚位移 >= 0 + 视口行程按本拍位移折算(min/max 任一缘滑过 dxN/step 个半格)
+         * + 逐帧单调不回跳 + 多帧推进。cut 段(被下一拍打断 / 兜底截断)末帧不是一拍的量,
+         * 免验行程/帧数/墙钟; 起点边界、单调、数据冻结照验, 完整拍仍验三项(防放水)。 */
         const cellPx = (run[0].w / run[0].dpr) / run[0].xsLen;
         const glidePx = Math.max(Math.abs(run[run.length - 1].min - run[0].min),
           Math.abs(run[run.length - 1].max - run[0].max)) * pxPerUnit;
+        const glideMinPx = cellPx * 0.5 * (run[0].dxN / run[0].step);
         expect(run[0].dx0, `${c.label} 第 ${i + 1} 拍锚位移必须 >= 0(单调锚)`)
           .toBeGreaterThanOrEqual(0);
-        expect(glidePx, `${c.label} 第 ${i + 1} 拍视口行程 ${glidePx.toFixed(2)}px 应约一格`
-          + `(>= ${(cellPx * 0.5).toFixed(2)}px) —— instant 化即红`).toBeGreaterThanOrEqual(cellPx * 0.5);
-        expect(run.length, `${c.label} 第 ${i + 1} 拍应有 >= 3 个采样帧`).toBeGreaterThanOrEqual(3);
+        if (!cutFlags[i]) {
+          expect(glidePx, `${c.label} 第 ${i + 1} 拍视口行程 ${glidePx.toFixed(2)}px 应约本拍位移的一半`
+            + `(本拍位移 ${(run[0].dxN / run[0].step).toFixed(3)} 格, >= ${glideMinPx.toFixed(2)}px)`
+            + ' —— instant 化即红').toBeGreaterThanOrEqual(glideMinPx);
+          expect(run.length, `${c.label} 第 ${i + 1} 拍应有 >= 3 个采样帧`).toBeGreaterThanOrEqual(3);
+        }
         for (let j = 1; j < run.length; j++) {
           expect(run[j].min, `${c.label} 第 ${i + 1} 拍第 ${j} 帧视口单调(不回跳)`)
             .toBeGreaterThanOrEqual(run[j - 1].min - 1e-6);
           expect(run[j].max, `${c.label} 第 ${i + 1} 拍第 ${j} 帧 max 缘单调(不回跳)`)
             .toBeGreaterThanOrEqual(run[j - 1].max - 1e-6);
         }
-        const dur = run[run.length - 1].t - run[0].t;
-        expect(dur, `${c.label} 第 ${i + 1} 拍墙钟 ${Math.round(dur)}ms 必须 <= animEnd(${run[0].animEnd}ms)+900ms`)
-          .toBeLessThanOrEqual(run[0].animEnd + 900);
+        if (!cutFlags[i]) {
+          const dur = run[run.length - 1].t - run[0].t;
+          expect(dur, `${c.label} 第 ${i + 1} 拍墙钟 ${Math.round(dur)}ms 必须 <= animEnd(${run[0].animEnd}ms)+900ms`)
+            .toBeLessThanOrEqual(run[0].animEnd + 900);
+        }
 
         /* 拍内数据冻结 */
         for (const f of run) {
@@ -1578,13 +1604,14 @@ test.describe('A2 三窗帧采样 · 左端像素连续 + 24h 非整倍窗相位
          *     —— 零位移瞬时落地, 签名缺席即红;
          *   · 翻动拍二(497->498 形): 拍段帧数较前一静止帧 +1 且两缘同步平移各滑约一格
          *     (尾锚显式视口: 尾点 +1 格 = 锚平移 si —— 旧 min 缘零滑动/max 缘滑过的分离记账
-         *     随双锚退役), 签名缺席即红。 */
+         *     随双锚退役), 签名缺席即红。截断段(被下一拍打断 / 兜底截断)末帧不是一拍的量,
+         *     与 A2 主判据同款按 isCutRun 免验行程; 完整拍仍保留两缘半格底线防放水。 */
         const runInfo = runs.map((run) => {
           const idx0 = frames.indexOf(run[0]);
           const prev = idx0 >= 1 ? frames[idx0 - 1] : null;
           const pxPerUnit = (run[0].w / run[0].dpr) / (run[0].max - run[0].min);
           return {
-            idx0, prev, run,
+            idx0, prev, run, cut: isCutRun(frames, run),
             minGlidePx: Math.abs(run[run.length - 1].min - run[0].min) * pxPerUnit,
             maxGlidePx: Math.abs(run[run.length - 1].max - run[0].max) * pxPerUnit,
             cellPx: (run[0].w / run[0].dpr) / run[0].xsLen,
@@ -1592,9 +1619,9 @@ test.describe('A2 三窗帧采样 · 左端像素连续 + 24h 非整倍窗相位
         });
         const flipARun = runInfo.some((r) => r.run[0].shift === false && r.run[0].dx0 === 0);
         const flipBRun = runInfo.some((r) => r.run[0].shift === true && r.run[0].dx0 > 0
-          && r.minGlidePx >= r.cellPx * 0.5 && r.maxGlidePx >= r.cellPx * 0.5);
+          && (r.cut || (r.minGlidePx >= r.cellPx * 0.5 && r.maxGlidePx >= r.cellPx * 0.5)));
         const runSig = runInfo.map((r) => `[run@${r.idx0} xsLen=${r.run[0].xsLen}`
-          + ` prevXsLen=${r.prev ? r.prev.xsLen : 'n/a'} dx0=${r.run[0].dx0}`
+          + ` prevXsLen=${r.prev ? r.prev.xsLen : 'n/a'} dx0=${r.run[0].dx0} cut=${r.cut ? 1 : 0}`
           + ` minGlide=${r.minGlidePx.toFixed(3)}px maxGlide=${r.maxGlidePx.toFixed(3)}px]`).join(' ');
         expect(flipARun, '翻动拍一(498->497 形)零位移瞬时落地(签名拍段在场: shift=false + dx0=0'
           + ' —— 尾锚显式视口: 尾点不动 = 锚零位移(旧滑动语义随两缘平移退役); '
