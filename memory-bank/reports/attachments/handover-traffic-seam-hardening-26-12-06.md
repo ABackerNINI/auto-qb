@@ -69,7 +69,7 @@ B3–B5 四批的终态契约、设计要点、评审发现明细见上一份交
 2. **B6-4c testbed 全量 e2e**: `commands run test.linux-e2e -- --full`(约 60 分钟, 后台跑)。期望 **零 failed**; 若有败先分诊(契约适配 / 真回归 / 容器计时)。**注意**: 容器内现有本会话插桩残留进程(见 §四), 会占用约 1.3 核; 若全量 e2e 出现计时类假红, 先排除该因素。
 3. **B6-5 收口**:
    - 计划 S6 验收记录 + 翻 Done。**真机三判据按用户拍板记 BLOCKED 改约**(本机无 D盘机/C盘机 EXE, `real.*` 不可用; 三判据原文见计划 §04 S6: 1m/5m 稳态 >=10min 无双跳无折线; 30m+ 无折线无塌直; 探针计数恒 0)。计划翻 Done 时须在正文写明真机项 BLOCKED 及留给 Windows 侧会话。
-   - 档案 `memory-bank/tasks/26-11-26-webui-traffic-seam-hardening.md` 子任务状态表 + 进度日志(本轮未跑 `kb.wrap`, 收尾时补)。
+   - 档案 `memory-bank/tasks/26-11-26-0129-webui-traffic-seam-hardening.md`(rebase 后由原路径改名) 子任务状态表 + 进度日志(本轮未跑 `kb.wrap`, 收尾时补)。
    - **接缝终审**(code-review skill: 仅批数 >=2 时做, 只看跨批接缝, <=200 行): 本轮欠账两项 —— ①上轮未补抽的 **S1b 与 S2 批接缝**(上轮交接文档第 7 条); ②本轮 **B6-4a/B6-4b 与前端契约的接缝**(泵载荷契约、e2e 停止条件与拍门语义)。不重评已评代码。
    - 末态 test.full + 基线切片(**testbed 与 Linux 本机两侧**; Windows 侧不可得则如实声明), 数字实测。
    - `kb.wrap` + 坑档收尾。

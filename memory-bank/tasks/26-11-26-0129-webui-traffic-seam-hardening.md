@@ -5,7 +5,7 @@
 **Updated:** 2026-12-06 11:12
 **Summary:** S6 收口完成: 六批成果全落地, 末态两侧全量与 e2e 两轮复跑全绿(见 kb.baseline), issue 1401 随 B6-2 翻 Done; 真机三判据 BLOCKED 改约留 Windows 侧会话, 计划翻 Done; 本轮无源码改动
 **Topics:** webui-traffic-seam-hardening
-**Refs:** memory-bank/plans/26-11-26-2333-plan-webui-traffic-seam-hardening.html, memory-bank/testing/baselines/26-11-30-0254-webui-traffic-seam-hardening.md
+**Refs:** memory-bank/plans/26-11-26-2333-plan-webui-traffic-seam-hardening.html, memory-bank/testing/baselines/26-11-30-0254-webui-traffic-seam-hardening.md, memory-bank/testing/baselines/26-12-06-1103-webui-traffic-seam-hardening.md
 
 ## 本篇只回答
 

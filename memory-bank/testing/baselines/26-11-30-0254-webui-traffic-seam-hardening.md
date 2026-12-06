@@ -2,7 +2,7 @@
 
 > 摘要: WEBUI 流量图合并缝收口 B3/B4a/B4b/B5 四批落地后 test.full 全量基线
 > 基线时间: 2026-11-30 02:54
-**Refs:** memory-bank/tasks/26-11-26-webui-traffic-seam-hardening.md
+**Refs:** memory-bank/tasks/26-11-26-0129-webui-traffic-seam-hardening.md
 
 ## 验收数字
 

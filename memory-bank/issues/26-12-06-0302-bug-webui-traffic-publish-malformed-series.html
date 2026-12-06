@@ -126,7 +126,7 @@
     <li>提交 <code>669a11fd</code>（2026-11-28 16:33:31 +0800，「修正帧重发落地…(F2, INV-3)」）之前，<code>_traffic_scope_points</code> 对 global / torrent 是 <code>return None if p is None else [p]</code>，自己把单点包成列表；该提交换成 <code>self._abs_points(batch.get("global"))</code> 与 <code>self._abs_points(batch.get(scope))</code>，<code>git show 669a11fd -- src/auto_qb/webui/runtime_stream.py</code> 里两处加减行可见。</li>
     <li>已提交的 e2e 泵（<code>HEAD:scripts/ui_harness.py</code> 的 <code>_pump_loop</code>，当时 :405-411）直调时传的是 <code>{scope: {单点 dict}}</code>：F2 前能用；F2 后只要有订阅者订阅的正是该系列，每次 publish 都抛，被泵的 <code>except Exception</code> 吞成 <code>last_hit = -1</code>。零订阅者时方法在 :207-208 提前返回 0，不抛。</li>
     <li>泵桩已在工作树修掉（未提交）：<code>scripts/ui_harness.py:355-360</code> 新增 <code>_pump_frame</code>，返回 <code>{scope: [点]}</code>，<code>_pump_loop</code>（:418-420）改用它；守卫 <code>tests/unit/test_ui_harness_traffic_pump.py::test_pump_frame_red_single_point_dict</code>（:86-91）钉住「单点 dict 过 <code>_abs_points</code> 抛 AttributeError」，文件头 docstring 标注归因为 B6-4a 批取证。生产侧的防御没跟着补，所以入池。</li>
-    <li>未核实：「testbed 全量 e2e 里 traffic 域 25 个用例因等帧超时全败」是主会话转述，本次没有重跑；在任务档案 <code>memory-bank/tasks/26-11-26-webui-traffic-seam-hardening.md</code> 里 grep <code>B6-4a</code> / <code>_pump_frame</code> / <code>25 个</code> 都没命中。数字待认领时复验。</li>
+    <li>未核实：「testbed 全量 e2e 里 traffic 域 25 个用例因等帧超时全败」是主会话转述，本次没有重跑；在任务档案 <code>memory-bank/tasks/26-11-26-0129-webui-traffic-seam-hardening.md</code>(rebase 后由原路径改名) 里 grep <code>B6-4a</code> / <code>_pump_frame</code> / <code>25 个</code> 都没命中。数字待认领时复验。</li>
   </ul>
 </section>
 

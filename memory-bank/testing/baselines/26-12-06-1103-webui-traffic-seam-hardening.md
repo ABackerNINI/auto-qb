@@ -2,7 +2,7 @@
 
 > 摘要: WEBUI 流量图合并缝收口 S6 收口轮末态全量基线 —— Linux 本机 test.full 与 testbed test.linux 两侧分别实测, 均零失败
 > 基线时间: 2026-12-06 11:03
-**Refs:** memory-bank/tasks/26-11-26-webui-traffic-seam-hardening.md
+**Refs:** memory-bank/tasks/26-11-26-0129-webui-traffic-seam-hardening.md
 
 ## 验收数字
 
