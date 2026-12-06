@@ -10,7 +10,7 @@
 - test_plan_dry_run_writes_nothing: plan 默认只读, 不生成报告/JSONL, 不改任何文件字节
 - test_apply_is_idempotent_with_fake_remover: apply 用注入的 remover 不启 git 子进程, 第二次 apply 为 no-op 且报告字节不变
 - test_real_files_stand_in_skips_gitignored_paths: 真仓替身按 .gitignore 无 glob 规则裁剪, scratch/ 与 kept-dir/ 内文件不入结果, docs/keep.md 保留
-- test_unresolved_ledger_matches_plan: tmp 样本逐行核对 JSONL 与 plan().unresolved 五字段, 真仓只读按 plan() 重导并与 JSONL 逐行自洽（当前 46 行）
+- test_unresolved_ledger_matches_plan: tmp 样本逐行核对 JSONL 与 plan().unresolved 五字段, 真仓只读按 plan() 重导并与 JSONL 逐行自洽（当前 45 行）
 """
 from __future__ import annotations
 

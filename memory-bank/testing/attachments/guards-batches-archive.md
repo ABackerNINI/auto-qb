@@ -1,7 +1,7 @@
 # 守阵清单 — 批次守阵外迁存档
 
-> 摘要: `testing/guards.md` 的批次守阵表格 (主循环/后端/S2-S6 批次/仿真语料/提交流水线包/流量聚合封口/种子状态 A 系) 原样外迁 —— 主档 24,174 撞 `evergreen` cap 20,000, 按「触顶外迁到 ≤ 50%」处置; 主档各节原位留一行指针, 知识库结构/前端/通用纪律 等节保持(知识库结构表已在主档改为 tests 指针)。
-> 触发: 守阵清单外迁, 主循环守阵, 后端守阵, S2 S3 S4 S5 S6 批次, 仿真语料守阵, 提交流水线包守阵, 流量聚合封口守阵, 种子状态 A 系守阵
+> 摘要: `testing/guards.md` 的批次守阵表格 (主循环/后端/S2-S6 批次/仿真语料/提交流水线包/流量聚合封口/种子状态 A 系) 原样外迁 —— 主档 24,174 撞 `evergreen` cap 20,000, 按「触顶外迁到 ≤ 50%」处置; 主档各节原位留一行指针, 知识库结构/前端/通用纪律 等节保持(知识库结构表已在主档改为 tests 指针)。; 2026-12-06 再增 taskqueue dry_run / flaky 治理 / mypy allowlist / infra AST / xdist 隔离五专题(见文末)。
+> 触发: 守阵清单外迁, 主循环守阵, 后端守阵, S2 S3 S4 S5 S6 批次, 仿真语料守阵, 提交流水线包守阵, 流量聚合封口守阵, 种子状态 A 系守阵, taskqueue dry_run, mypy allowlist, infra import discipline, xdist pid
 
 > 本文件是**外迁存档**: 主档该段原文, **一字未改**搬来 (仅相对链接整体上移一层 —— 本文件在 `testing/attachments/`)。
 > 本目录在 `EXCLUDED_DIRS`, 不计 cap; 主档原位留指针。
@@ -209,3 +209,54 @@
 | `test_kb_stubs_are_valid` | 被拆文档原路径是 ≤1 KB 存根(含「已迁至」、无 `##`/列表) | 往存根里写正文 |
 | `test_kb_pitfall_entries_have_required_fields` | pitfalls 条目含 触发 / 判别 / 处置 | 删掉一个字段 |
 | `test_kb_scripts_import_cleanly` | skill 的 4 个脚本都能 import | 引入模块级错误 |
+
+---
+
+> 2026-12-06 从 `testing/guards.md` 外迁以下五节(原文照搬, 仅相对链接上移一层); 主档留合并指针。
+
+## 任务队列 dry_run 契约 (26-11-03, 红验 26-11-03 @工作区)
+
+| 守阵 | 钉住的结论 | 红验 |
+|---|---|---|
+| `test_taskqueue.py::test_run_due_passes_dry_run_to_handler` | `--dry-run` 的任务路径安全承诺压在三环实参链上: `run_due(dry_run=True)` → `_run_one(task, dry_run)` → `handler(task, dry_run)`; handler 第二实参必须是 dry_run 原值, 缺省 `False` 反向对照 | 运行时替换还原两种变异形态(`run_due` 传 None / `_run_one` 传 None)⇒ 两条实测全红(真值断言失败), 还原后绿; 同池 mutmut 复跑已转 KILLED(见切片 26-10-31-0518) |
+
+> 本守阵由变异审计 core/ W1(R25 S5)补入, 对应 issue `26-10-31-0449-bug-taskqueue-dry-run-chain`。
+
+## flaky 治理批次守阵 (26-11-06, S6 收口)
+
+| 守阵 | 钉住的结论 | 红验 |
+|---|---|---|
+| `test_platform_tolerance_guards.py::test_repo_skipif_all_have_reason_and_owner` | tests/ 全部 `pytest.mark.skipif` 必须带 `reason=`(平台/环境语义依据)与 `# owner: <名>`(装饰器行范围内) —— 规范单点 `tests/unit/platform_tolerance.py` | 删任一 owner 注释 ⇒ 红(2026-11-06 实测: `test_grouping_relocate.py:116` 注入后红在「缺负责人」); 合成源红验内建(缺 reason/缺 owner/双全三形态) |
+| `test_platform_tolerance_guards.py::test_platform_tolerance_constants_sane` | 容差常量自洽: 下界余量 >= 2 tick(31.2ms)且 >= 历史最小充分余量 20ms, 刻度常量 15.6ms 不被无意改小 | 改 `WIN_TIMER_TICK_S`/`SLEEP_LOWER_MARGIN_S` 破坏不等式 ⇒ 红 |
+
+> 规范正文: [file-conventions.md](../file-conventions.md)「跨平台断言规范」节; 计时余量的判别与实证
+> 见 `kb.pit show timing-tolerance`。
+> 随机序周巡检(pytest-randomly)不是守阵而是巡检入口: `commands run test.random-order`,
+> 约定见 [flaky-ledger.md](../flaky-ledger.md)「巡检约定」节。
+
+## 类型注解 / mypy allowlist (26-11-06, 计划 26-11-05-0635 §04 S4, 专题 type-annotations-mypy)
+
+| 守阵 | 钉住的结论 | 红验 |
+|---|---|---|
+| `test_mypy_allowlist_guard.py`(11 例; 真仓对账面 = `test_repo_allowlist_matches_frozen`) | 钉住 `pyproject.toml` `[tool.mypy]` 三张清单: ignore_errors 整模块豁免面 / disable_error_code 的 (模块, 码) 豁免对 / 收紧面 disallow_untyped_defs 模块集合 —— 新增豁免红、递减不红, 但**递减须同步撤下冻结条目, 撤下后回加当场红**(递减不可逆) / 顶层 disable_error_code·ignore_errors 全局豁免一律红 / 收紧面回撤红、新增收紧不红 | 合成 TOML 回加已递减的 `auto_qb.core.qbclient[override]` 对(内建 `test_frozen_rejects_re_add_of_reduced_exemption`)⇒ 红; 2026-11-07 实测: 向真仓 pyproject 注入 `auto_qb.core.redprobe_tmp[union-attr]` ⇒ 红在「新增 disable_error_code 豁免对(守阵冻结外)」, 撤注入后 11 passed |
+
+> 只做静态扫描, **不在 pytest 内跑 mypy** —— 豁免面外的类型正确性由 `commands run dev.typecheck` 验收(拍板 D3)。
+> 登记来源: issue `26-11-06-0744-docs-guards-mypy-allowlist-unregistered`(守阵 2026-11-06 随 S4 落地但漏登记, 2026-11-07 补登记)。
+
+## infra 依赖纪律 AST 守阵 (26-11-08, issue 26-11-08-0703)
+
+| 守阵 | 钉住的结论 | 红验 |
+|---|---|---|
+| `test_infra_import_discipline.py::test_repo_infra_imports_follow_discipline` | `infra/` 全部 .py 的运行期 import 只允许 stdlib / 三方 / `auto_qb.infra*`; 解析到 `auto_qb` 根包或其余子包(config / core / webui / tray / ...)、爬出根包的相对导入一律红(白名单口径, 以后新增层自动罩住)。TYPE_CHECKING 块按 R4#18 放行, 但例外只许 `auto_qb.config*`, core / 表现层只做标注也不许上行; else 分支与函数内延迟导入照查 | 合成源 9 种上行形态逐条判红 + tmp 目录注入违例文件判红; 真仓 16 文件镜像注入 `from ..config import NotifyConfig` 实测恰好一条红(2026-11-08); **反空转**: 真仓断言文件数 >=10 且扫到 notify.py 的例外节点 |
+| `test_infra_import_discipline.py` 其余 7 例 | 放行面(包内一层相对 / stdlib / 三方 / 绝对自引用) / config 例外不外扩 / TYPE_CHECKING 的 else 仍属运行期 / 延迟导入照查 | 合成源内建, 每条用例本身即红验样本 |
+
+> 判据来源: [计划 26-09-22-2112 §04](../../plans/26-09-22-2112-src-layout-restructure-plan.html) 依赖方向表 + `infra/__init__.py:15` 纪律声明; R4#18 把 notify.py 的 config 引用收进 TYPE_CHECKING(运行期零依赖)。用 AST 而非文本: 纪律声明本身就写在 `__init__.py` 的 docstring 里, 文本扫描会假红。
+
+## xdist 临时脚本隔离 (26-11-09, issue 26-11-08-1955)
+
+| 守阵 | 钉住的结论 | 红验 |
+|---|---|---|
+| `test_webui_static_r4_static_batteries.py::test_bundle_file_is_process_private` | `bundle_file` 落点掺 `os.getpid()` 且内容 == `read_shared` | 摘 pid ⇒ 红(2026-11-09 实测) |
+| `test_extension_proxy_page_fetch.py::test_background_bundle_is_process_private` | `background_bundle` 落点掺 pid 且非空 | 摘 pid ⇒ 红(2026-11-09 实测) |
+
+> 根因: xdist worker 共用自举实例根, 固定文件名被并发 `open(..., "w")` 截断 → node 读到 0 字节。判据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`。

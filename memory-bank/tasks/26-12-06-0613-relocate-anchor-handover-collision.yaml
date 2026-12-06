@@ -44,5 +44,20 @@ events:
   step: ''
   from: ''
   to: '评审收口(review对照表): F1(minor, a8-alias:153 引文校验PASS, 4条未修issue状态日志的机器误翻Done行无标注)当场修 —— 4条issue日志各补一行误翻标注(23:17行), kb.check/kb.state --check 全绿; F2(AGENTS.md:58/66 pitfall死链指针)被机械refute(引文含反引号失配)但事实独立核真且属本批授权口径, 自发顺手修不计修数 —— 两处改kb.find检索指针, AGENTS.md 4972/8000; 级联根因裁决: kb.step topic级粗粒度派生是设计(认领口径单点), hold即其纠正机制, 不入池; 修复轮增量8行<=30且无blocker修复未触敏感面 -> 自查闭合; 计数: 修 1 / 入池 0 / 检 1/2 / 轮 1; 基哈希 b9351a4a91ce; 定向守卫113 passed, test.pkg 800 passed, test.full 7559 passed/8 skipped/99%(闸门同轮)'
-hold: 'task 收口粒度误判: 同 topic 5 条 issue 仅 docs-agents-md-stale-pitfall-writing 已修, 其余 4 条(HANDOFF §7 第1/2/3/5条)未修; 保持 In Progress 等后续认领批次, 全部修完再清 hold'
-checksum: aa299494ee4149bf5bd12c80849a3a349944b56864bcb31d29762059f9162ef6
+- time: 2026-12-07 03:10
+  command: kb.state --hold
+  step: ''
+  from: 'task 收口粒度误判: 同 topic 5 条 issue 仅 docs-agents-md-stale-pitfall-writing 已修, 其余 4 条(HANDOFF §7 第1/2/3/5条)未修; 保持 In Progress 等后续认领批次, 全部修完再清 hold'
+  to: '共享 topic 5 条 issue: docs-agents-md-stale-pitfall-writing 与 kb-cap-debt-flaky-guards-slices 两项已完成; 剩余 3 条 relocate bug(a8-alias-handover / foreign-detect-sibling-group / summ-ignores-started)未修, 保持 In Progress, 全部修完再清 hold'
+- time: 2026-12-07 03:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'cap 两项债务清理(issue kb-cap-debt-flaky-guards-slices): flaky 9 条早期已结行与 guards 5 个历史专题节原样外迁既有 attachments, 主档 7559/7404, doc.caps --strict 零债务, 守恒 missing=0; 修正 review-integrity-retro 因移行产生的行号回指; 全量首跑暴露 AGENTS 旧索引指针残留致 unresolved 台账 46!=45, 经用户授权重导为45并同步测试docstring; 独立评审 r1 零发现, 修复增量<=30行自查闭合; 全量 test.full 全绿(数字见最新基线切片), 知识库七守卫180 passed, doc.links/doc.drift/kb.check 绿; 共享 topic 剩3条 relocate bug, hold 已更新'
+- time: 2026-12-07 03:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 自查闭合对照表: 独立 reviewer pre PASS + findings=[] 真实交件, post/ingest 收件0; 首轮后增量7行(pack 口径) <=30, 无 blocker 修复且未触敏感面/红线 -> 自查通道; 无发现需修/入池; 计数 修0/入池0/检0/0/轮1; 基499394690d16; 全量 test.full 7559 passed+8 skipped 全绿, kb.check/doc.links/doc.caps strict 绿'
+hold: '共享 topic 5 条 issue: docs-agents-md-stale-pitfall-writing 与 kb-cap-debt-flaky-guards-slices 两项已完成; 剩余 3 条 relocate bug(a8-alias-handover / foreign-detect-sibling-group / summ-ignores-started)未修, 保持 In Progress, 全部修完再清 hold'
+checksum: f4a507a1bf7669a60cbf6e9f0ff1f2405055302db9adab64a4d7fd8babf2e569

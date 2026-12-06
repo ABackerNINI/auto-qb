@@ -8,7 +8,6 @@
 {"path": ".commands/review/scripts/test_review_pkg.py", "line": 2375, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".commands/test/scripts/linux_ci.py", "line": 18, "pointer": "pitfalls/testing/attachments/patching-local-linux-repro.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".github/instructions/memory-bank.instructions.md", "line": 20, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": "AGENTS.md", "line": 66, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "memory-bank/issues/26-10-31-2226-feat-repo-writeform-guard.html", "line": 121, "pointer": "pitfalls/web-ui/attachments/drawer-switch-flicker-2026-10-04-07-recurrences.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "memory-bank/issues/26-10-31-2226-feat-repo-writeform-guard.html", "line": 141, "pointer": "pitfalls/web-ui/attachments/drawer-switch-flicker-2026-10-04-07-recurrences.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "memory-bank/issues/26-11-05-0855-docs-kb-doc-compress.html", "line": 156, "pointer": "pitfalls/web-ui/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}

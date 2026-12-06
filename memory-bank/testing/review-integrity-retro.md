@@ -24,7 +24,7 @@ WEB UI 跨维度根因治理（分支 `feat/webui-design-root-cause`）S4（文�
 
 - 文档令牌档位与代码一致：排版令牌 fs7/lh7/sp8/ls3/bridge6 见 `atlas/style.css:163-203`；`--path-src` 深色跨皮肤同值 `#8f9fc7`、浅色 frost/golden 例外 `#5061d6`，见三份 `style.css` 与 `prism/css/themes/*`。
 - 产品代码无红验残留：`transfer_flow.js` SHA256 = `51697B14114C2B20D3AB2D73252662E56165DF0A485D8B0DAD1BB4F6BB5D5752`。
-- 全量 e2e 9 failed 存量 flaky 证据链完整（`flaky-ledger.md:34-36` + `baselines/26-12-04-0225-...:28-35`）。
+- 全量 e2e 9 failed 存量 flaky 证据链完整（`flaky-ledger.md:25-27` + `baselines/26-12-04-0225-...:28-35`）。
 - `kb.state --check` 绿：15 份 task YAML checksum/事件/证据/级联自洽。
 
 ## 纠正

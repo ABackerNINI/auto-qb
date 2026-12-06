@@ -1,6 +1,6 @@
-# flaky 台账 · 近期案例存档 (2026-11-15 ~ 11-18)
-> 摘要: flaky-ledger 主台账外迁的 5 条近期 flaky 登记行(整行照搬), 保留根因类目 / 状态 / 处置 / 去向链接供归因复查。
-> 触发: flaky 台账, 案例存档, 归因复查, 去向追溯
+# flaky 台账 · 外迁案例存档
+> 摘要: flaky-ledger 主台账外迁的登记行(2026-11-05~11-11 已结 9 条 + 2026-11-15~11-18 5 条, 整行照搬), 保留根因类目 / 状态 / 处置 / 去向链接供归因复查。
+> 触发: flaky 台账, 案例存档, 归因复查, 去向追溯, 早期已结案例
 
 ## 台账 · 近期案例 (整行照搬自 testing/flaky-ledger.md)
 
@@ -11,3 +11,21 @@
 | `e2e/perf.spec.mjs:143` atlas P1-2/P1-3 A/B 埋点 —— ~~负载/时长敏感候选~~ 经认领复现改判: **量具计数窗口错位**, `__gbr` 整页累计但预算只描述 B 段, A 段全量渲染计数被算进 B 段(短跑即可复现: atlas 累计 139 > 130, prism 102 < 125); 另一 clone W2 独立归因补双根因: 背景轮询 tick 恒回传 status 触发根重渲+逐行量高(拖穿不含墙钟项的预算) + off 侧 rowWin 复原重开窗迁移探测(prism 24/atlas 54 次, 与轮数无关, 纯净窗口下 atlas 仍 139>130) | time(边界/粒度)(量具计数窗口错位+墙钟敏感混入, 非负载型; 同族先例 dt-live-update 26-11-13-0519 / perf W5 26-11-10; 坑档 bench-assertion-calibration) | Done | 已修(2026-11-18, 两 clone 同题合流): `benchRun` 每段起清零 `window.__gbr`(判据只看 on 侧) + bench 前轮询隔离(stopPolling+stopEvents+影子 scheduleNext) + off 侧宽松上限反面断言 OFF_GBR_CEILING=130(红验 930/964), 预算公式/阈值/rounds 零改动; 修后整 spec 8P/4S 两轮全绿(远端) + 另一 clone 本机 5 轮全绿+红验三断言双皮红+test.quick 6443 绿; **容器 --full 原始红形态已复验绿**(2026-11-18 W4, 会话 aqb-54659 完整轮: 646P/3F/23S 1.5h, perf.spec 12 满额 8 passed + 4 skip(300 档条件门控 :305/:442 双皮, 与判据无关), P1-2/P1-3 prism 7.4s / atlas 7.8s passed, 3 failed 均与本 spec 无关); Windows 全量串行形态未单独复验; 去向 [26-11-18-0308](../../issues/26-11-18-0308-test-e2e-perf-ab-metrics-load-red.html) | 2026-11-18 |
 | `e2e/kbd-scroll-band.spec.mjs:102` atlas「Home/End 到首末行」 —— shard 2/3 轮闪一次(pollBand 几何判据, 1红/146绿, 共147例), 串行全量同轮绿; 同族 2026-11-10 修过 GitHub runner 面(本表上方), 本次是新形态偶红待采样 | 并发/竞态(归因 2026-11-19: 初发 scrollTo 被窗口化重渲中途文档塌缩钳到残位, 切片停尾部、目标行永不进 DOM, 旧补正只等 DOM ⇒ P1-2 永久放弃; 现场数字 sy=18232/20054 + kbInDom=false + pre=301 完好) | Done | 已修(2026-11-19): 产品面 `shortcuts_engine.js` 补正循环每帧幂等重发 `rescroll`(残位被顶开, 行进 DOM 后 reveal 校正收尾) + deadline 1s→5s + 评审轮守卫(代际令牌 `_kbRevealGen` 末键胜 / 用户滚轮触摸退避) + 测试面 pollBand 5s→10s 双窗一致; 修复前同形态 240 例 39 红(A/B 两档窗宽红率同量级排除窗宽与放宽诱因) → 修复后 180/180 全绿 + 全 spec 6/6 + 守阵 46P; 去向 [26-11-18-0308](../../issues/26-11-18-0308-test-e2e-kbd-scroll-band-shard-flake.html); W3 采样留档(81 例 0 复现)已被本轮捕获取代 | 2026-11-18 |
 | `e2e/menus.spec.mjs:425` prism「CTX-fit 右缘钳进视口」 —— 容器 testbed --full 闪一次(右缘 1440 > 1432, 整 8px 差), Windows 同轮绿; 容器慢 CPU/渲染家族候选待采样 | platform(容器形态差候选, 整 8px 像机制问题非噪声) | Open | 已入池 [26-11-18-0308](../../issues/26-11-18-0308-test-e2e-menus-ctx-right-edge-container-red.html); 已采样(2026-11-18 W4, 0 复现): 阶梯 1 容器单 spec `-g "CTX-fit 右缘" --repeat-each=10` 双皮共 20 例全绿(1.2m) + 容器 --full 两轮(轮1 aqb-18412 跑至 settings-backup 段被杀, menus 段零失败工件; 轮2 aqb-54659 完整 646P/3F/23S 1.5h, CTX-fit 右缘双皮绿 6.3/6.7s) —— 根因候选(settle 复核链 retries=10 预算耗尽)未证实, 产品面零改动, 挂起待自然复现 | 2026-11-18 |
+
+---
+
+> 2026-12-06 从 `testing/flaky-ledger.md` 外迁以下 9 条已结登记行(整行照搬, 仅相对链接上移一层); Open 行与巡检约定留在主档。
+
+## 台账 · 2026-11-05 ~ 11-11 已结案例(9 条)
+
+| 用例 | 根因类目 | 状态 | 处置 | 登记日期 |
+|---|---|---|---|---|
+| `e2e/gtm-alert.spec.mjs` gtm 弹窗双皮肤组 —— 硬编码日期 2026-11-03, 桩 TTL 24h 已过, **恒红**(非概率 flaky) | time(边界/粒度) | Done | [26-11-06-0330](../../issues/26-11-06-0330-test-e2e-gtm-alert-date-bomb.html): T1-T4 改相对当前时刻生成 + 补「超 TTL 判空」负向断言(2026-11-06 修, e2e fast 双皮肤绿) | 2026-11-05 |
+| `tests/unit/test_hr_discovery.py` 生命周期层真绑定用例 —— `-n 8` 全量并行下偶发端口碰撞 | 端口/资源 | Done | 已修(2026-11-06): 断言改「落在候选表」+ 占位收敛 `hold_run`(三条同形一起), 去向 [26-11-06-0330](../../issues/26-11-06-0330-test-hr-discovery-port-collision.html) | 2026-11-05 |
+| `tests/unit/test_hr_discovery.py::test_start_all_busy_returns_false_and_retries` —— ~~疑似 timing flake~~ 经随机序巡检证据修正为端口/资源(10013 排除段拒绝) | 端口/资源 | Done | 已修(2026-11-06): 端口单点 `tests/unit/_test_ports.py::hold_run` 整段自验替代「只验基址」, 守阵 +2; 去向 [26-11-06-0330](../../issues/26-11-06-0330-test-hr-discovery-busy-retry-flake.html) | 2026-11-05 |
+| `tests/unit/test_webui_static_r4_static_batteries.py::test_r4_shortcuts_engine_table_and_keydown` 及同源 node 电池 —— `-n 8` 下共享临时 bundle 被并发截断, 偶发假红(单跑恒绿) | 并发/竞态 | Done | 已修(2026-11-09): 三处落点掺 `os.getpid()` + 两例守阵; 去向 [26-11-08-1955](../../issues/26-11-08-1955-test-xdist-js-bundle-temp-race.html) | 2026-11-09 |
+| `e2e/gtm-alert.spec.mjs:83` / `e2e/kbd-scroll-band.spec.mjs:102` 双皮肤 —— GitHub Linux runner 上稳定红、本地隔离与整片 `shard 2/3`(102 例)全绿; 非顺序污染, 是等待窗口不足 / 窗口化重渲晚于 `$nextTick` 的时序差异 | time(边界/粒度) · 并发/竞态 | Done | 已修(2026-11-10): `seenTs` 显式 20s + `_kbScrollRowIntoView` 跨帧按真实 DOM 补正落点; 去向 [26-11-07-0326](../../issues/26-11-07-0326-test-ci-smoke-existing-red-backlog.html) / [任务档案](../../tasks/26-11-10-0200-test-github-ci-e2e-red-fix.md) | 2026-11-10 |
+| `e2e/perf.spec.mjs:361` W5 —— 不定长交互窗按固定 4.4s 数拍子, CI 实测 4 拍即越界 | time(边界/粒度) | Done | 已修(2026-11-10): 上界按 `ceil(elapsed / vm.basePollMs()) + 1` 归一, 不按 CI 分档放宽; 去向 [基线切片](../baselines/26-11-10-0121-test-github-ci-e2e-red-fix.md) | 2026-11-10 |
+| `e2e/drawer-general-variants.spec.mjs:175/228` 双皮肤 —— 产品入口下线 / wide 条件式后, e2e 断言与桩数据未同步(本地可稳定复现, 非 flaky) | 共享状态(桩数据缺口) | Done | 已修(2026-11-10): 三处磁力钮断言改「不得回潮」+ `BASE_PATCH` 补三个非空路径值; 去向 [任务档案](../../tasks/26-11-10-0200-test-github-ci-e2e-red-fix.md) | 2026-11-10 |
+| `tests/unit/test_legacy_review4_scripts.py::test_qb_capture_dry_true_zero_requests`(同族假服: helpers FakeQB / test_tool_client)—— `-n 8` 并行下对自起假服的请求偶发 ConnectionError(被中止); 根因 = 裸 ThreadingHTTPServer 带 SO_REUSEADDR, Windows 并行双绑串线 | 端口/资源 | Done | 已修(2026-11-11): 假服收敛独占 bind 单点 `tests/unit/_test_ports.py::http_server`(对齐生产 `_EndpointServer` 口径)+ 散落守卫禁裸实例化 + 守阵 2 条; 去向 [26-11-11-0114](../../issues/26-11-11-0114-test-qb-conn-flake-parallel.html) | 2026-11-11 |
+| `e2e/traffic-gap-zones.spec.mjs:203` [atlas] —— 全量 dev.e2e 并发下偶红(461 passed / 3 failed 那轮), 单跑即绿; @fast 门禁(318 全绿)含它且通过 —— ~~负载型, 未稳定复现, 根因类目待采样归因(先按并发/竞态候选登记)~~ 经取证复现改判: **async-wait/时序**(flags 单发 fail-closed × 键盘入口无等待), 已量化复现并修复 | async-wait/时序(flags 单发 fail-closed × 键盘入口无等待) | Done | 已修(2026-11-11): 按键前补 `expect.poll(vm.qbTrafficOn)` 显式等 flags 落袋(15s, 双皮肤共用一处); 修后单跑 4/4 + `--repeat-each 10` 40/40 + `--repeat-each 20` 80/80 全绿; 取证/修法去向 [26-11-11-0134](../../issues/26-11-11-0134-test-e2e-traffic-gap-zones-load-flake.html); **既有红先例** [26-11-07-0536](../../issues/26-11-07-0536-bug-legacy-review4-static.html) 终验(2026-11-08, 早于 flux 分支)同位红 + 定向重跑 4/4 绿; 与 flux 改动无关(完整论证见 issue 件) | 2026-11-11 |

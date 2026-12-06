@@ -124,6 +124,7 @@ cap 债务 2 项 —— 请在回复中提醒用户: 文档数字已超标, 需�
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
   <p>另会话按固定动作清理: 两份文档外迁 <code>attachments/</code> → 删除死段 → 合并邻近件(禁止压文案); 切片蒸馏到 60–80 条后删 14 天未动件; 清理后重跑 <code>doc.caps -- --strict</code> 确认债务清空。本会话不动。</p>
+  <p><strong>实际处置(2026-12-07)</strong>: 按上述固定动作外迁到既有存档, 未压文案。flaky 台账移 2026-11-05~11-11 的 9 条已结行, Open 行与巡检约定留主档; guards 移任务队列 dry_run / flaky 治理 / mypy allowlist / infra AST / xdist 五节。主档分别为 7,559 / 7,404 字符, <code>doc.caps -- --strict</code> 零债务; 逐行/逐节正文与链接目标守恒核对 missing=0。切片数债务已由 2026-12-06 14:15 的 kb.active 紧凑化批移除(见同 topic task 事件)。</p>
 </section>
 
 <section id="s4">
@@ -133,8 +134,9 @@ cap 债务 2 项 —— 请在回复中提醒用户: 文档数字已超标, 需�
     <li>2026-12-06 — 状态 Open → Done（kb.step）</li>
     <li>2026-12-06 — 状态 Done → In Progress（kb.state --hold）</li>
     <li>2026-12-06 23:17 — 注: 上两行 Done 为 kb.step topic 级粗粒度级联误翻(本 issue 未修, HANDOFF §7 未修清单在案), 已由 task hold 纠回; 理由全录见同 topic task YAML hold 事件</li>
+    <li>2026-12-07 03:08 — 复验: 两项 testing 文档 cap 债务仍复现, 已清理并复核; 全量首跑暴露无关 unresolved 台账漂移, 经用户当场授权一并修复。本件实际工作已完成, 状态随共享 topic 的其余 3 条 relocate bug 保持 In Progress, 不单独翻 Done。验证: doc.caps --strict 零债务 / doc.links / doc.drift / kb.check 绿 / 知识库七守卫定向全绿 / 全量 test.full 全绿(新基线切片由提交链生成, 不手写)。</li>
 </ul>
-  <p class="hint">复验: 认领后重跑 <code>doc.caps</code> / <code>kb.active</code> 现算数字再开工, 补「复验：&lt;时间&gt; 仍复现 / 已消失」。本会话(2026-12-06)只入池, 未清理。</p>
+  <p class="hint">复验: 2026-12-07 开工时重跑 <code>doc.caps</code> 确认两项仍复现; 清理后 strict 零债务。切片数债务已由此前 kb.active 批移除。本件正文已补实际处置与验证。</p>
 </section>
 
 <footer>
