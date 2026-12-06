@@ -46,6 +46,13 @@
 - test_arm_log_form_from_plan_and_alias_kind_fallback: 武装行「形态」统一取 plan.form(D5,
   内部名 alias_kind 不进日志); plan 缺失旧账按 alias_kind 反映射, direct 兜底; plan.form
   在场压过 alias_kind
+### 覆盖债 Phase B(issue 26-12-06-0925, relocate_exec 防御弧)
+- test_flush_deferred_client_absent_keeps_ledger: 客户端缺席 -> 清单原样留账零下发(下拍续跑)
+- test_flush_deferred_mixed_pending_deleted_and_success: 延后清单混批 —— 已删除成员幂等跳过 /
+  成功摘除+终态补发 / 下发失败留账, pending 非空时回执关联键不摘
+- test_recover_deferred_per_job_exception_swallowed: 单账恢复抛异常只留痕, 其余账照常续跑
+- test_physical_anchor_skips_terminal_in_active_view: 锚点防御面 —— active_jobs 若混入终态账
+  (替身破坏既有过滤前提)也跳过, 只在途账参与解析
 """
 
 import os
@@ -667,3 +674,124 @@ def test_chain_gate_deps_dedup_across_surfaces(tmp_path):
     )
     deps = mod._chain_gate_deps(job)
     assert [("HX", "R:/src")] == deps, "双面命中去重为一笔"
+
+
+# ---------------------------------------------------------------- 覆盖债 Phase B 防御弧
+
+
+def test_flush_deferred_client_absent_keeps_ledger(tmp_path):
+    """客户端缺席 -> 延后清单原样留账零下发(黄金法则 3: 下拍 _recover_deferred 续跑)"""
+    mod = _bare_mod(data_dir=str(tmp_path))
+    job = _job(
+        "j1",
+        phase=ru.PHASE_DONE,
+        plan={"deferred": [{
+            "hash": "HA",
+            "target": "R:/dst",
+            "src": "R:/src"
+        }]},
+    )
+    mod.register_job(job)
+    assert mod._flush_deferred(mod.get_job("j1")) == 0
+    assert ru.deferred_hashes_of(mod.get_job("j1").plan) == frozenset({"HA"}), "清单原样留账"
+
+
+def test_flush_deferred_mixed_pending_deleted_and_success(tmp_path):
+    """延后清单混批: 已删除成员幂等跳过 / 成功成员摘除并终态补发 / 失败成员留账;
+    pending 非空时 deferred_receipt_ids 保留(清单清空才摘键)"""
+    mod = _bare_mod(data_dir=str(tmp_path))
+    mod._ctx.store = types.SimpleNamespace(
+        by_hash={
+            "HA": types.SimpleNamespace(hash="HA", save_path="R:/src"),
+            "HB": types.SimpleNamespace(hash="HB", save_path="R:/src"),
+        }
+    )
+    calls = []
+
+    def _set_location(**kw):
+        if "HB" in kw.get("torrent_hashes", []):
+            raise RuntimeError("下发失败")
+        calls.append(kw)
+
+    mod._ctx.api = types.SimpleNamespace(
+        client=types.SimpleNamespace(
+            torrents_info=lambda **kw: [],
+            torrents_set_location=_set_location,
+        )
+    )
+    plan = {
+        "deferred":
+            [
+                {
+                    "hash": "HG",
+                    "target": "R:/dst",
+                    "src": "R:/src"
+                },  # 记录已删除
+                {
+                    "hash": "HA",
+                    "target": "R:/dst",
+                    "src": "R:/src"
+                },  # 成功
+                {
+                    "hash": "HB",
+                    "target": "R:/dst",
+                    "src": "R:/src"
+                },  # 失败留账
+            ],
+        "deferred_receipt_ids": ["cmd-1"],
+    }
+    mod.register_job(_job("j1", phase=ru.PHASE_DONE, plan=plan))
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        assert mod._flush_deferred(mod.get_job("j1")) == 1
+    assert calls == [{"torrent_hashes": ["HA"], "location": "R:/dst"}], calls
+    saved = mod.get_job("j1").plan
+    assert [e["hash"] for e in ru.deferred_entries_of(saved)] == ["HB"], saved
+    assert saved["deferred_receipt_ids"] == ["cmd-1"], "pending 非空: 回执关联不摘"
+    assert any("延后成员 HB 原生改目录失败" in m for m in cap.messages), cap.messages
+    out = mod.probe_receipts_take()
+    assert len(out) == 1 and out[0]["cmd_id"] == "cmd-1", out
+    assert out[0]["items"][0]["hashes"] == ["HA"], out
+
+
+def test_recover_deferred_per_job_exception_swallowed(tmp_path, monkeypatch):
+    """单账 _flush_deferred 抛异常只留痕, 不拖垮其余 DONE 账的续跑"""
+    mod = _bare_mod(data_dir=str(tmp_path))
+    for name in ("j1", "j2"):
+        mod.register_job(_job(name, phase=ru.PHASE_DONE, plan={"deferred": [{"hash": "HA", "target": "R:/dst"}]}))
+
+    def _boom(job):
+        if job.job_id == "j1":
+            raise RuntimeError("恢复炸了")
+        return 0
+
+    seen = []
+    monkeypatch.setattr(mod, "_flush_deferred", lambda job: seen.append(job.job_id) or _boom(job))
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        mod._recover_deferred()  # 单账异常不外泄
+    assert seen == ["j1", "j2"], "异常账之后的账照常扫到"
+    assert any("延后清单恢复异常" in m for m in cap.messages), cap.messages
+
+
+def test_physical_anchor_skips_terminal_in_active_view(tmp_path, monkeypatch):
+    """锚点防御面: active_jobs 若混入终态账(替身破坏既有过滤前提), 终态账不参与解析;
+    只剩终态账时原样返回 mover 声明根"""
+    mod = _bare_mod(data_dir=str(tmp_path))
+    files = (("Show/e00.mkv", 64), )
+    live = _job(
+        "jl",
+        phase=ru.PHASE_ARMED,
+        src="R:/src",
+        dst="R:/livedst",
+        scope="R:/src/Show",
+        hashes=("HB", ),
+        alias_kind="dir",
+    )
+    terminal = types.SimpleNamespace(
+        is_terminal=True,
+        dst="R:/termdst",
+        scope_hit=lambda *a, **k: (_ for _ in ()).throw(AssertionError("终态账不得参与解析")),
+    )
+    monkeypatch.setattr(mod, "active_jobs", lambda: (terminal, live))
+    assert mod._physical_anchor("R:/src", files, ("HB", )) == "R:/livedst"
+    monkeypatch.setattr(mod, "active_jobs", lambda: (terminal, ))
+    assert mod._physical_anchor("R:/src", files, ("HB", )) == "R:/src"

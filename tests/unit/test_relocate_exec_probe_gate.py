@@ -29,8 +29,14 @@
   —— src B′ positive / dst visibility_only positive / src B′ negative(+dst visibility
   positive)三种桩面 run_probe 都照走一次(R1#35, issue 26-11-07-0527);
   src 侧 D 级 positive 维持 same_fs_proved 短路(零探测直接建账)
+### 覆盖债 Phase B(issue 26-12-06-0925, relocate_exec 防御弧)
+- test_replay_confirm_evidence_guards_and_rebuild_failure: 确认摘要重建守卫 —— ctx/api/client
+  缺席、空 hashes、_buckets 无组一律 None; 重建抛异常告警退化 None(退 confirm 闸不继承)
+- test_recover_single_flight_slot_rejects_rekick_warns: 启动恢复防御弧 —— 队列空且槽空闲但
+  try_start 受理失败(替身破坏前提) => 只告警中性文案, 条目保留(正常不可达面的兜底)
 """
 
+import queue
 import types
 from pathlib import Path
 
@@ -44,13 +50,18 @@ from auto_qb.core.modules.grouping_mod import group_key_of
 
 from auto_qb.core.modules.relocate_mod import RelocateModule
 
-from auto_qb.core.modules.relocate_probe import ProbeResult, probe_fingerprint
+from auto_qb.core.modules.relocate_probe import (
+    ProbeResult,
+    ProbeRunner,
+    ProbeSingleFlight,
+    probe_fingerprint,
+)
 
 from auto_qb.infra import utils as infra_utils
 
-from helpers import _fake_file
+from helpers import _fake_file, capture_logs
 
-from relocate_exec_support import _fake_fs, _stub_cap
+from relocate_exec_support import _bare_mod, _fake_fs, _stub_cap
 
 
 def _gate_env(monkeypatch, *, host="127.0.0.1", port=8080):
@@ -384,3 +395,54 @@ def test_weak_positive_still_probes_and_strong_d_positive_skips(monkeypatch):
     assert items4[0]["cls"] == "started", items4
     assert len(calls4) == 1, f"dst visibility_only positive 只是弱证据, 必须仍走强探测: {calls4}"
     assert len(locs4) == 1, locs4
+
+
+# ---------------------------------------------------------------- 覆盖债 Phase B 防御弧
+
+
+def test_replay_confirm_evidence_guards_and_rebuild_failure(tmp_path, monkeypatch):
+    """确认摘要重建守卫: ctx/api/client 缺席、空 hashes、_buckets 无组一律 None;
+    重建抛异常只告警并退化 None(消费面退 confirm 闸, 绝不裸继承确认)"""
+    # api.client 显式置 None(生产 AppContext 恒有该属性; 裸替身缺省无属性会抛 AttributeError)
+    mod = _bare_mod(api=types.SimpleNamespace(client=None), data_dir=str(tmp_path))
+    head = {"hashes": ["HA"], "dst": "R:/dst"}
+    assert mod._replay_confirm_evidence(head) is None, "client 缺席 -> 无证据"
+    mod._ctx.api = types.SimpleNamespace(client=object())
+    assert mod._replay_confirm_evidence({"hashes": [], "dst": "R:/dst"}) is None, "空 hashes -> 无证据"
+    mod._ctx.store = None
+    assert mod._replay_confirm_evidence(head) is None, "store 缺席 -> 无证据"
+    mod._ctx = None
+    assert mod._replay_confirm_evidence(head) is None, "ctx 缺席 -> 无证据"
+    mod._ctx = types.SimpleNamespace(
+        store=types.SimpleNamespace(by_hash={}), api=types.SimpleNamespace(client=object())
+    )
+    monkeypatch.setattr(mod, "_buckets", lambda req: ([], []))
+    assert mod._replay_confirm_evidence(head) is None, "无组 -> 无证据"
+
+    def _boom(req):
+        raise RuntimeError("重建现场炸了")
+
+    monkeypatch.setattr(mod, "_buckets", _boom)
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        assert mod._replay_confirm_evidence(head) is None
+    assert any("确认摘要重建失败" in m for m in cap.messages), cap.messages
+
+
+def test_recover_single_flight_slot_rejects_rekick_warns(monkeypatch):
+    """启动恢复防御兜底: 队列空且槽空闲时 try_start 若被替身/未来路径破坏前提返回 False,
+    只留一行中性告警文案, 不 kick 线程也不动条目(正常路径恒受理, 本例专钉不可达兜底)"""
+    mod = RelocateModule()
+    mod._ctx = types.SimpleNamespace(state=types.SimpleNamespace(data={}))
+    mod.probe_pending_append("fpBusy", ["HA"], "R:/src", "R:/dst", "web")
+    runner = ProbeRunner(
+        queue=queue.Queue(),
+        slot=ProbeSingleFlight(),
+        thread_ctx_factory=lambda c: c,
+        probe_fn=lambda ctx, src, dst: _passed(),
+    )
+    monkeypatch.setattr(runner, "try_start", lambda *a, **k: False)
+    mod._probe_runner = runner
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        mod._probe_pending_recover()
+    assert any("单飞槽被占" in m and "队首意图未 kick" in m for m in cap.messages), cap.messages
+    assert [e["fingerprint"] for e in mod.probe_pending_list()] == ["fpBusy"], "兜底面不改条目"

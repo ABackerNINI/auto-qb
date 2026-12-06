@@ -1,0 +1,14 @@
+topic: test-coverage-debt-phase-b
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-06 14:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'Phase B 补测 relocate_exec 34 覆盖单位(20 行+14 分支): probe 摘要重建/启动恢复兜底/回滚账外弧/延后清单/锚点终态/核验无 settled/祖先取数'
+hold: ''
+checksum: c7e777684da208d4a64b76a5e4e0bc9377d77d2b2136a9c78416bf7dd69da452

@@ -105,6 +105,11 @@
   跳过不炸不产出假键, 好成员照常分流
 - test_verify_hang_wait_branch_without_rt_still_warns: WAIT 支 rt 缺省(None)形态 —— 告警
   照发不炸且不写去重位(rt 可选参数的 API 契约)
+### 覆盖债 Phase B(issue 26-12-06-0925, relocate_exec 防御弧)
+- test_verify_hang_no_settled_rewrites_keeps_hanging: 重放闸未用尽但改写账无 settled 记录 ->
+  不镜像回 armed; 首入落 verify_failed 反馈位, 同参重入只 DEBUG 静默(维持悬挂等 daemon)
+- test_chain_gate_deps_ancestor_lookup_missing_record_returns_empty: 祖先格取数回调防御面 ——
+  save_path 不在账上(替身注入)时返回空清单, 不猜内容根
 """
 
 import types
@@ -1217,3 +1222,57 @@ def test_verify_hang_wait_branch_without_rt_still_warns(tmp_path):
     saved = mod.get_job("j1")
     assert saved.phase == ru.PHASE_REWRITTEN and saved.reason == "" and saved.last_error == "", \
         (saved.phase, saved.reason, saved.last_error)
+
+
+# ---------------------------------------------------------------- 覆盖债 Phase B 防御弧
+
+
+def test_verify_hang_no_settled_rewrites_keeps_hanging(tmp_path):
+    """重放闸未用尽(replays=0)但改写账里没有 settled 记录 -> reset_rewrites 清不动(n=0):
+    不镜像回 armed, 首入写 verify_failed 反馈位, 同参重入只 DEBUG 静默(维持悬挂等 daemon)"""
+    mod, _job, _rt, _removed = _rewritten_env(tmp_path, [("HB", "R:/src")])
+    rj.write_journal(
+        str(tmp_path),
+        "j1",
+        {
+            "phase": ru.PHASE_REWRITTEN,
+            "rewrites": {
+                "HB": {
+                    "status": "pending",
+                    "ts": 1.0
+                }
+            },
+            "ts": 1.0
+        },
+    )
+    bad = [("HB", "save_path 仍在 R:/src")]
+    text = "核验未过: HB save_path 仍在 R:/src(别名维持, 成员经别名可读)"
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap1:
+        mod._verify_hang(mod.get_job("j1"), bad, _rt)
+    saved = mod.get_job("j1")
+    assert saved.phase == ru.PHASE_REWRITTEN, "无 settled 记录: 不镜像回 armed"
+    assert saved.reason == ru.REASON_VERIFY_FAILED and saved.last_error == text, saved
+    assert any("无 settled 记录可重放" in m for m in cap1.messages), cap1.messages
+
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap2:
+        mod._verify_hang(mod.get_job("j1"), bad, _rt)
+    assert not [m for m in cap2.messages if "无 settled 记录可重放" in m], "同参重入转 DEBUG 静默"
+    assert mod.get_job("j1") is saved, "changed=False: 不重写账面"
+
+
+def test_chain_gate_deps_ancestor_lookup_missing_record_returns_empty(tmp_path, monkeypatch):
+    """祖先格取数回调防御面: save_path 不在 by_hash 反查表里时返回空清单(不猜内容根),
+    候选面据此不命中 —— 正常路径 rec_by_sp 由同一批记录构造, 本例替身注入不可达输入"""
+    mod, job, _rt, _removed = _rewritten_env(tmp_path, [("HA", "R:/dst")])
+    real_hits = ru.chain_gate_hits
+    probed = []
+
+    def _spy_hits(save_paths, root, equal_root="", *, files_of=None):
+        if files_of is not None:
+            probed.append("R:/ghost")
+            assert files_of("R:/ghost") == [], "不在账上的 save_path -> 空清单"
+        return real_hits(save_paths, root, equal_root, files_of=files_of)
+
+    monkeypatch.setattr(ru, "chain_gate_hits", _spy_hits)
+    assert mod._chain_gate_deps(job) == []
+    assert probed, "祖先格取数回调须被候选面调用"

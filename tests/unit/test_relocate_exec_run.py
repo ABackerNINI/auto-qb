@@ -102,6 +102,9 @@
   失败告警继续 / built 账外孤儿照清
 - test_write_arm_spec_extra_srcs_dedup_faces: arm spec extra_srcs 去重 —— 空 src/恰等 job.src
   条目跳过仅新根并入; 全部重合不落键
+### 覆盖债 Phase B(issue 26-12-06-0925, relocate_exec 防御弧)
+- test_rollback_links_built_outside_plan_failure_warns: 账面兜底弧 —— built 里不在 plan 清单的
+  孤儿链接位探测抛异常时只告警继续, 不把整个回滚炸掉(残余交下一次对账)
 """
 
 import os
@@ -1786,3 +1789,35 @@ def test_write_arm_spec_extra_srcs_dedup_faces(tmp_path):
     assert mod._write_arm_spec(job2) is True
     spec2 = relocate_journal.read_spec(data_dir, "j2")
     assert "extra_srcs" not in spec2, "无新根不落键"
+
+
+def test_rollback_links_built_outside_plan_failure_warns(tmp_path, monkeypatch):
+    """账面兜底弧: built 里不在 plan 清单上的孤儿链接位探测抛异常 -> 单条告警继续,
+    不把整个回滚炸掉(残余交下一次对账/重建)"""
+    mod = _bare_mod(data_dir=str(tmp_path / "data"))
+    job = _job(
+        "j1",
+        phase=ru.PHASE_MOVED,
+        src="R:/src",
+        dst="R:/dst",
+        plan={
+            "form": ru.FORM_FILE_LINKS,
+            "files": [["Show/a.mkv", 64]]
+        },
+    )
+    orphan = "R:/src/Show/z.mkv"
+
+    def _boom(p):
+        if str(p) == orphan:
+            raise OSError("权限")
+        return None
+
+    monkeypatch.setattr(afs, "alias_kind_of", _boom)
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap:
+        assert mod._rollback_links(job, (orphan, )) == 0
+    assert any("回滚删链接失败" in m and orphan in m for m in cap.messages), cap.messages
+    # 对照: 账外条目已不是别名 -> 跳过并回到循环, 零删零告警
+    monkeypatch.setattr(afs, "alias_kind_of", lambda p: None)
+    with capture_logs("auto_qb.core.modules.relocate_mod") as cap2:
+        assert mod._rollback_links(job, (orphan, )) == 0
+    assert not [m for m in cap2.messages if "回滚删链接失败" in m], cap2.messages
