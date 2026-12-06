@@ -21,7 +21,7 @@
 
 - 开始:①先同步(硬性,问答/只读轮次也必须)——`my-commit-flow.sync`,结果行`已同步 <hash>`贴进回复,失败照失败行处置重跑;禁止在落后分支上工作。只读评审子代理豁免,可写子代理不豁免。②`kb.active`看滚动状态。
 - 建件与改版:一律命令化(`kb.new`/`kb.status`/`kb.bump`/`kb.wrap`),派生面零手写;族清单见`memory-bank/conventions/doc-forms.md`「创建/更新方式」。
-- 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD(只要有修改就DoD,Review-Skip已退役无免评通道、无记账豁免):`kb.wrap`只给同topic task YAML追加事件+checksum,不建/不抬切片;达阈值`kb.new task`立档;事实回写`memory-bank/`与根README;收尾默认 test.full(闸门同款), quick 仅迭代(判定表见 testing/run.md); 切片由提交链自动生成, 不手建。新坑写进`pitfalls/<类>/<主题>.md`并重跑`kb.index`;踩到已记坑则该条`复发`+1并写没命中原因。最近改动看`kb.active`(纯命令现算时间流,零写入)。
+- 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD(只要有修改就DoD,Review-Skip已退役无免评通道、无记账豁免):`kb.wrap`只给同topic task YAML追加事件+checksum,不建/不抬切片;达阈值`kb.new task`立档;事实回写`memory-bank/`与根README;收尾默认 test.full(闸门同款), quick 仅迭代(判定表见 testing/run.md); 切片由提交链自动生成, 不手建。新坑`kb.new pitfall`建yaml档;踩到已记坑`kb.pit recur`记`复发`+1并写没命中原因。最近改动看`kb.active`(纯命令现算时间流,零写入)。
 - 冲突裁决:代码>`memory-bank/`>根`README.md`>`想法.md`;漂移以代码为准并回写。
 - 沟通与报告:把话说直白,少用引用/锚点。
 - grilling口径:grilling特指grilling技能,用该技能时不要用harness内置的asktool(工具名随harness而异)。
@@ -55,7 +55,7 @@
 
 ## 进程安全:禁止一切taskkill
 
-豁免仅三处脚本内定点杀(先核身份再定点):`port_kill.py`(dev.port-kill;非python监听者须`--yes`)、`hr_fetch_experiment.py`(按cmdline定点)、`clone_kill.py`(dev.clone-kill;`--match`+`--yes`双闸,自身/祖先硬排除)。shell直接执行taskkill一律禁止;依据与边界见`pitfalls/ops/`三份坑档。
+豁免仅三处脚本内定点杀(先核身份再定点):`port_kill.py`(dev.port-kill;非python监听者须`--yes`)、`hr_fetch_experiment.py`(按cmdline定点)、`clone_kill.py`(dev.clone-kill;`--match`+`--yes`双闸,自身/祖先硬排除)。shell直接执行taskkill一律禁止;依据与边界走`kb.find ops`坑档检索。
 
 ## Skill代码禁读
 
@@ -63,7 +63,7 @@
 
 ## 环境硬约束:Git操作(AI工具shell特有)
 
-工作区模式:多clone并行,每AI实例一份独立克隆,跨clone同步一律走Gitee `develop`(细则`memory-bank/conventions/collaboration.md`;事故档案`pitfalls/git/_index.md`)。
+工作区模式:多clone并行,每AI实例一份独立克隆,跨clone同步一律走Gitee `develop`(细则`memory-bank/conventions/collaboration.md`;事故档案走`kb.find git`检索)。
 
 - rebase/merge/stash可用;高风险历史整合前建议`cp -a .git <备份>`。落后/分叉一律`my-commit-flow.sync`(树脏会给失败行,行内自带解锁配方)。
 - ref核验与推送核验已内联进ship脚本,不要手工核验(本shell`refs/remotes/*`写入与`push --dry-run`不可信);排障用`my-commit-flow.verify-ref`,详`kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose`。

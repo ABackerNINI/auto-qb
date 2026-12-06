@@ -53,8 +53,8 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 4. **闸门**: 跑 `commands run test.full -- --reason "闸门全量复核"`; 真跑 full 的批次由提交链 `ship.commit` 从 `.test-reports/last.json` 自动生成基线切片并随该笔提交暂存 —— **agent 不得手建切片**(`kb.new baseline` 已下线, 无 `--total` 逃生口; 口径见 [testing/baseline.md](../../../memory-bank/testing/baseline.md))。**裸数字只进切片这一处** —— 回复里可报数字, 写进档案/切片的段落一律「全绿(见 kb.baseline)」这类引用措辞; 建档任务的切片补一行 `**Refs:** <档案路径>`(认领链, 见「任务档案规范」)。
    - **真机自检**: 完工功能落入真机轨两类准入(qB 真执行才成立 / 必须碰真文件系统·进程·注册表; 观感交互归 e2e 轨, 仅桩数据失真足以改变结论才进, 按失真理由) ⇒ **当轮 agent 自跑真机验收**(`real.guard` → `real.run` / `dev.webui`+浏览器自动化 / `dev.run` 指向测试 qB —— 四实例本机免token; 判据与两种触发形态见 `testing/real-machine.md` §00/§06), 没做的须在档案明示理由(环境不可用/纯桩可验/记 BLOCKED)。真机**不挂自动闸门**。
 5. **收录命令**: 遇到**反复要跑/难拼/有"看起来正常但不生效"写法**的命令 → 自己 `add` 进 `.commands/` 的对应包, 别在文档里抄(手抄会被 `commands run doc.drift` 判红)。判据见 [commands skill](../commands/SKILL.md)「收录协议」。
-6. **新坑**: 非显然的失败/陷阱 → **按动作选类, 写进 `pitfalls/<类>/<主题>.md`**: 补三行头(`# 标题`/`> 摘要:`/`> 触发:`; 建档任务再补一行 `**Refs:** <档案路径>` 反向声明), 条目写 `触发`/`判别`/`处置` **三必填**(`守阵`/`复发` 选填); 没有合适的类**先扩枚举**; 写完 `commands run kb.index`。
-   - **复发闭环**: 踩到**已记的坑** → 该条 `复发` **+1**, 并在档案里写一句**为什么没命中**(路由没到/文件没读/读了没照做)。反复重踩于是变成**可排序的数字**, 也是「下沉为守阵」的优先级依据。
+6. **新坑**: 非显然的失败/陷阱 → `commands run kb.new pitfall <slug> --class <7 类之一> --title ".." --triggers "词, 词"` 建骨架(按动作选类, 头部/命名派生面零手写; 参数形态单点见 [doc-forms.md](../../../memory-bank/conventions/doc-forms.md)「创建/更新方式」); 条目内容(trigger/diagnose/fix/guard)编辑器直改 yaml —— `pitfalls/_data/<7 类>/<id>.yaml` 唯一权威, 字段表见 [pitfall-store.md](references/pitfall-store.md), 生命周期与命令面见 [pitfall-lifecycle.md](references/pitfall-lifecycle.md); 没有合适的类**先扩枚举**。
+   - **复发闭环**: 踩到**已记的坑** → `commands run kb.pit recur <id> --why "..."` 追加 recurrence_log(**为什么没命中** 写进 `--why`: 路由没到/文件没读/读了没照做)。反复重踩于是变成**可排序的数字**, 也是「下沉为守阵」的优先级依据。
    - **拆文档也算入库动作**: 写进 `memory-bank` 前先看目标文件的 cap(见下方 cap 表); 超了按触顶固定动作处置(**禁止压文案**)。
 7. **cap 债务转告**: 提交输出出现 `[债务]` 行 → **在回复里提醒用户「文档数字已超标, 需另开新会话清理」**, 并**不在本会话动手改**(返工留在原处; 债务清单现算不转抄); `AGENTS.md` 例外(硬规定, 超限当场削薄)。口径见下方 cap 分级的债务制。
 

@@ -11,7 +11,7 @@
 <meta name="doc-topic" content="relocate-anchor-handover-collision">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="In Progress">
 <meta name="issue-title" content="AGENTS.md 收尾条目仍写旧坑档写法(pitfalls/*.md + kb.index)">
 <meta name="issue-summary" content="AGENTS.md 收尾条目仍写「新坑写进 pitfalls/分类/主题.md 并重跑 kb.index」, 上游 9 笔已迁 yaml(kb.new pitfall/kb.pit recur/kb.find), 需另会话语义修订。">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-06-0613-docs-agents-md-stale-pitfall-writing</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 06:13</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">docs</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -120,7 +120,12 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-06 06:13 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-06 23:17 — 复验：<strong>仍复现</strong>（commit 53334636，同步远端 37 笔后；AGENTS.md:24 旧写法原样在，上游迁势与命令面证据均核实）</li>
+    <li>2026-12-06 23:17 — 认领修复：AGENTS.md 收尾条目、memory-bank SKILL.md 步骤 6（含复发闭环）、commands kb 包五处口径（包 when / kb.new / kb.index×2 份配置）改坑档 yaml 现行写法（<code>kb.new pitfall</code> / <code>kb.pit recur</code> / <code>kb.find</code>）；kb.index 修为兼容空跑口径（gen_all 生成集合已空）。验证：doc.caps（AGENTS.md 4982/8000）· doc.drift 0 手抄 · doc.links / kb.check 全绿；定向守卫 113 passed；test.pkg 800 passed。状态随 task 机器区派生流转（本 issue 修复已落盘；task 因同 topic 其余 4 条未修带 hold，当前 In Progress，清 hold 后随 task 翻 Done）</li>
+    <li>2026-12-06 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-06 — 状态 Done → In Progress（kb.state --hold）</li>
+    <li>2026-12-06 23:17 — 注: 本 issue 修复已落盘; 上两行为同 topic task hold 级联(其余 4 条未修), 清 hold 后随 task 翻 Done</li>
+</ul>
   <p class="hint">复验: 待认领后补「复验：&lt;时间&gt; 仍复现 / 已消失」。本会话(2026-12-06)只入池, 未重跑。</p>
 </section>
 

@@ -11,7 +11,7 @@
 <meta name="doc-topic" content="relocate-anchor-handover-collision">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="In Progress">
 <meta name="issue-title" content="cap 债务: flaky-ledger.md / guards.md 超 8,000, 会话切片 126 条 ≥ 120">
 <meta name="issue-summary" content="memory-bank/testing/flaky-ledger.md 与 guards.md 超 8,000 字符, active-context 会话切片 126 条 ≥ 120 上限, 不拦提交但需另会话清理。">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-06-0613-refactor-kb-cap-debt-flaky-guards-slices</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 06:13</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -130,7 +130,10 @@ cap 债务 2 项 —— 请在回复中提醒用户: 文档数字已超标, 需�
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-06 06:13 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-06 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-06 — 状态 Done → In Progress（kb.state --hold）</li>
+    <li>2026-12-06 23:17 — 注: 上两行 Done 为 kb.step topic 级粗粒度级联误翻(本 issue 未修, HANDOFF §7 未修清单在案), 已由 task hold 纠回; 理由全录见同 topic task YAML hold 事件</li>
+</ul>
   <p class="hint">复验: 认领后重跑 <code>doc.caps</code> / <code>kb.active</code> 现算数字再开工, 补「复验：&lt;时间&gt; 仍复现 / 已消失」。本会话(2026-12-06)只入池, 未清理。</p>
 </section>
 

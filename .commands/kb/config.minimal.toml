@@ -18,14 +18,14 @@
 
 [pack]
 name      = "kb"
-when      = "知识库: 索引重建 / 机器区记账 / 零写入现算 / 只校验不写"
+when      = "知识库: 机器区记账 / 坑档检索 / 零写入现算 / 只校验不写"
 confirmed = true
 
 [tasks."kb.index"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/gen_all.py"]
 timeout = 120
 pin     = true
-when    = "收尾回写知识库后重建索引(不要手改 _index.md)"
+when    = "兼容空跑入口: 索引生成物已全部退役(改面四族 _index 与坑档索引已删, gen_all 生成集合为空), 收尾回写不再需要重建索引"
 note    = "生成集合的单点在 gen_all.py(它同时是生成物白名单 --list 的来源); 集合只有这一处, 不在包配置里再列一遍"
 
 [tasks."kb.check"]

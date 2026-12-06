@@ -1,14 +1,14 @@
 [pack]
 name      = "kb"
-when      = "知识库：索引重建 / 机器区记账 / 零写入现算 / 只校验不写"
+when      = "知识库：机器区记账 / 坑档检索 / 零写入现算 / 只校验不写"
 confirmed = true
 
 [tasks."kb.index"]
 run     = ["python <skill-dir:memory-bank>/scripts/gen_all.py"]
 timeout = 120
 pin     = true
-when    = "收尾回写知识库后重建索引（不要手改 _index.md）"
-note    = "生成器的集合单点在 memory-bank skill 的 scripts/gen_all.py(它同时是 sync 自动化解白名单的 --list 来源) —— 集合从此只有一处, 不再在包配置里再列一遍; 2026-09-24 的教训(漏项导致报错文案指到跑完仍红的命令)由 gen_all 的 GENERATORS 单点防住; 2026-11-08 重构后生成集合收缩为 pitfalls 索引一家(D5), 其余族的 _index 已退役不再重建"
+when    = "兼容空跑入口：索引生成物已全部退役（改面四族 _index 与坑档索引已删，gen_all 生成集合为空），收尾回写不再需要重建索引"
+note    = "生成器的集合单点在 memory-bank skill 的 scripts/gen_all.py(它同时是 sync 自动化解白名单的 --list 来源) —— 集合从此只有一处, 不再在包配置里再列一遍; 2026-09-24 的教训(漏项导致报错文案指到跑完仍红的命令)由 gen_all 的 GENERATORS 单点防住; 2026-11-08 重构后生成集合收缩为 pitfalls 索引一家(D5), 其余族的 _index 已退役不再重建; 2026-12-04 坑档迁 yaml(计划 26-12-04-0912)后该家也退役 —— FTS 库 _data/_index.db 读时重建、gitignore 不入库, gen_all 生成集合为空, 本命令保留为兼容空跑"
 
 [tasks."kb.active"]
 run     = ["python <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
@@ -69,7 +69,7 @@ note    = "stream 前台长跑: 输出直连终端(timeout 不生效), Ctrl-C �
 
 [tasks."kb.new"]
 run     = ["python <skill-dir:memory-bank>/scripts/new_doc.py <args>"]
-when    = "新建计划/任务档案/issue: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT/索引全派生; issue 零 SLOT, 默认同步建同 topic task YAML)"
+when    = "新建计划/任务档案/issue/坑档: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT/索引全派生; issue 零 SLOT, 默认同步建同 topic task YAML; 坑档族落 pitfalls/_data/<7 类>/<id>.yaml)"
 note    = "传参统一(issue 26-11-08-1131): 专题主键位置参数与 --topic 两形态全族等价, 跨族套形态不再 rc=1; 非 issue 族同给异值即拒, issue 缺位置时 --topic 兼作 slug、位置给足时 --topic 仍是 doc-topic 覆盖; 建后必填 SLOT(守卫拦残留); issue 族 2026-11-07 收编(计划 26-11-07-0549 W3, new_issue.py 退役): slug 位置参数 + --type/--title/--summary 必填, --tier/--module/--reporter/--topic 可选, 出厂恒 Open(翻状态走 kb.status), 模板零 SLOT 按档位填正文; --refs 走 D4 双向补链(2026-10-17 P2: 目标件自动反向声明, 只动元数据行, 幂等); 目标已存在即 rc=1; 档案撞名按 slug 查重(.md 与 .yaml 双格式, 跨 clone 范围单点在 skill 配置 config/project.toml 的 [siblings] tasks_dirs, 2026-11-17 S1 配置化); P0 机器区(计划 26-12-01-2202): plan 默认原子建同 topic task YAML(--steps id1,id2 定义步骤; 同 topic 已存在按 step id 合并、保留已完成), --no-task '理由' 把显式豁免写进计划 meta doc-task-waiver; issue 无条件建带 verify 占位步骤的 task YAML(steps_provisional: true); task 新建默认 .yaml --legacy-md 显式走冻结的 .md 模板; schema/合并/checksum 单点在 memory-bank skill scripts/task_yaml.py"
 timeout = 60
 

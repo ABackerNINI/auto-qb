@@ -6,13 +6,13 @@ issues:
 - memory-bank/issues/26-12-06-0613-bug-relocate-summ-ignores-started.html
 - memory-bank/issues/26-12-06-0613-docs-agents-md-stale-pitfall-writing.html
 - memory-bank/issues/26-12-06-0613-refactor-kb-cap-debt-flaky-guards-slices.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-06 06:13
+  state: done
+  evidence: 'docs-agents-md-stale-pitfall-writing 修复落盘: AGENTS.md 收尾条目/memory-bank SKILL.md 步骤6/commands kb 包五处口径改坑档 yaml 现行写法(kb.new pitfall/kb.pit recur/kb.find), kb.index 修为兼容空跑; doc.caps(AGENTS.md 4982/8000)/doc.drift/doc.links/kb.check 全绿, 定向守卫 113 passed, test.pkg 800 passed'
+  updated: 2026-12-06 23:17
 events:
 - time: 2026-12-06 06:26
   command: kb.wrap
@@ -24,5 +24,25 @@ events:
   step: ''
   from: ''
   to: 'kb.active 债务彻底移除批(承接 issue 26-12-06-0613-refactor-kb-cap-debt-flaky-guards-slices): gen_active_recent 删切片尺寸/条数债务生成与 stderr 输出、collect 三元组改二元组, _common 删 SLICE_COUNT_* 三常量, 保留 20000 字节预算与结构判红; 改 2 债务用例加头清单与 collaboration.md 口径(含修 review F1 矛盾); doc.caps 两项 testing 文档债务不属本批不拦。评审 r1 自查闭合对照表: F1(major, collaboration.md:31 引文PASS, 第28-29行旧蒸馏后删除与新不再蒸馏矛盾, 已改冻结只读口径)/F2(minor, test_memory_bank_structure.py:26 引文PASS, 测试计划旧尺寸与条数是债务已改为已移除仅结构判红)/F3(minor, test_memory_bank_docs.py:255 引文PASS, 补13000字符超限切片断言仍二元组无债务); 三条全相关全fix, 检3/3修3入池0轮1; 增量20行在30阈值内且无blocker无敏感面, 自查通道允许; 定向78 passed, test.full 全量复核, kb.check/kb.docmap/doc.links/doc.drift 全绿'
-hold: ''
-checksum: 90de1a318b91103339ffb12b69cd1e18a82a805fe269fa826bfce61aceaa53a9
+- time: 2026-12-06 23:17
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-06 23:19
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: 'task 收口粒度误判: 同 topic 5 条 issue 仅 docs-agents-md-stale-pitfall-writing 已修, 其余 4 条(HANDOFF §7 第1/2/3/5条)未修; 保持 In Progress 等后续认领批次, 全部修完再清 hold'
+- time: 2026-12-06 23:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'AGENTS.md 收尾条目坑档写法修订批(承接 issue 26-12-06-0613-docs-agents-md-stale-pitfall-writing, 复验仍复现后认领修复): AGENTS.md 收尾条目改 kb.new pitfall/kb.pit recur 现行写法(4982/8000 预算内)、memory-bank SKILL.md 步骤6含复发闭环改 yaml 直改+kb.pit recur、commands kb 包五处口径修正(包when去索引重建/kb.new补坑档族/kb.index改兼容空跑口径x2份配置); kb.step verify done 触发机器级联把同 topic 4 条未修 issue 误翻 Done, 经 HANDOFF §7 核实后设 hold 回 In Progress 纠正假记录; 机检 doc.caps/doc.drift/doc.links/kb.check/kb.state --check 全绿, 定向守卫 113 passed, test.pkg 800 passed'
+- time: 2026-12-06 23:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审收口(review对照表): F1(minor, a8-alias:153 引文校验PASS, 4条未修issue状态日志的机器误翻Done行无标注)当场修 —— 4条issue日志各补一行误翻标注(23:17行), kb.check/kb.state --check 全绿; F2(AGENTS.md:58/66 pitfall死链指针)被机械refute(引文含反引号失配)但事实独立核真且属本批授权口径, 自发顺手修不计修数 —— 两处改kb.find检索指针, AGENTS.md 4972/8000; 级联根因裁决: kb.step topic级粗粒度派生是设计(认领口径单点), hold即其纠正机制, 不入池; 修复轮增量8行<=30且无blocker修复未触敏感面 -> 自查闭合; 计数: 修 1 / 入池 0 / 检 1/2 / 轮 1; 基哈希 b9351a4a91ce; 定向守卫113 passed, test.pkg 800 passed, test.full 7559 passed/8 skipped/99%(闸门同轮)'
+hold: 'task 收口粒度误判: 同 topic 5 条 issue 仅 docs-agents-md-stale-pitfall-writing 已修, 其余 4 条(HANDOFF §7 第1/2/3/5条)未修; 保持 In Progress 等后续认领批次, 全部修完再清 hold'
+checksum: aa299494ee4149bf5bd12c80849a3a349944b56864bcb31d29762059f9162ef6
