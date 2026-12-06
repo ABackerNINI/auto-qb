@@ -11,7 +11,7 @@
 <meta name="doc-topic" content="coverage-debt-99-26">
 <meta name="doc-refs" content="memory-bank/plans/26-12-06-0854-plan-test-gate-coverage-slice.html, memory-bank/tasks/26-12-06-0925-coverage-debt-99-26.yaml">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="覆盖率闸复活后暴露真实覆盖 99.26%：需补测并抬回 99.5/99.0">
 <meta name="issue-summary" content="闸门修复后首次真实测量 99.26%（缺口 179 行 + 146 分支），临时降档 99.2/98.5 放行；本单跟踪补测与抬档">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-06-0925-test-coverage-debt-99-26</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 09:25</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -153,11 +153,14 @@ FAIL Required test coverage of 99.5% not reached. Total coverage: 99.26%
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-06 09:25 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-06 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-06 16:03 已修复（补测后 99.6220%）。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法：</b>按 8 个缺口文件、5 个阶段推进（A-D 四批补测 + 本批抬档收口），共触碰 12 个测试文件：open_path_diag / traffic_store_acc_ledger / runtime_commands（A）、relocate_exec（B）、runtime_transfer / runtime_views（C）、traffic_sample_events / fastresume（D）。原缺口清单文件全部补到 100%（行 + 分支 + partial 全清零），其余为相邻面 top-up；全部只追加平面 test_* 用例，无 src 改动、无真实系统/网络副作用。本批将 <code>tests/unit/_covgate.py</code> 的档位由临时 99.2/98.5 抬回 99.5/99.0，与建议修法一致，无改道。</p>
+  <p><b>验证方式：</b><code>commands run test.full -- --reason "提交闸门"</code> 全量过闸（rc=0）；<code>commands run test.linux</code> 容器内全量 7540 passed / 27 skipped / 99.17% 过闸（实测数字，作为 Linux 定档依据）；抬档后 <code>commands run kb.check</code> / <code>commands run kb.docmap</code> / <code>commands run ship.commit --no-push</code> 全绿。</p>
+  <p><b>测试数字：</b>覆盖率 99.26% → 99.6220%（+0.366pt，缺 79 行 + 87 分支）；档位 99.2/98.5 → 99.5/99.0（Windows 余 0.122pt、Linux 实测 99.17% 余 0.17pt）。</p>
 </section>
 
 <footer>

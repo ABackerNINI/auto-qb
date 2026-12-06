@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="test-gate-coverage-slice">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-06-0854">
-<meta name="doc-updated" content="26-12-06-1330">
+<meta name="doc-updated" content="26-12-06-1604">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-06-0854-test-gate-coverage-slice.yaml, memory-bank/issues/26-12-06-0925-test-coverage-debt-99-26.html, memory-bank/plans/26-11-30-2341-plan-test-speedup.html">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>测试把关链重排: 闸门改 full + 覆盖率闸修复 + 基线切片全机械</h1>
 <p class="lede">本篇只回答: 怎么把「什么时候跑哪档测试」收成一条能自动执行的把关链 —— 闸门跑 full、覆盖率闸真正生效、基线切片变成提交链的副产品。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-06-0854 · <b>doc-updated</b> 26-12-06-1330 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-06-0854 · <b>doc-updated</b> 26-12-06-1604 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling 三轮(12 项 D 决策已拍板) · 用户指令「联合解决四个问题并出计划」 · 被本件部分取代的前序计划 <a href="26-11-30-2341-plan-test-speedup.html">26-11-30-2341</a>
 </div>
 
@@ -191,6 +191,7 @@ perf 族 ── test.perf (--no-cov -n 0, 本地低频) ＋ GitHub CI 独立 job
   <li><span class="tag">R1 · 26-12-06-0924</span> 追加 D13: 闸门复活后首次真实测量 99.26% 低于原档 99.5, 经用户拍板临时降档 99.2/98.5 放行, 覆盖债另开 issue, 补测后抬回原档; 本计划不含补测。</li>
   <li><span class="tag">R2 · 26-12-06-1325</span> R2: 修正 D10 双向引用落地口径 — kb.docmap 只读校验, 历史件仅追加 doc-refs 一行, 正文不改</li>
   <li><span class="tag">R3 · 26-12-06-1330</span> R3: 修正 S4 行双向引用口径, 与 D10/R2 一致</li>
+  <li><span class="tag">R4 · 26-12-06-1604</span> R4: 覆盖债已结清(issue 26-12-06-0925-test-coverage-debt-99-26 翻 Done) — A-D 补测后 Windows 99.26%-&gt;99.6220% / Linux 实测 99.17%, D13 临时降档 99.2/98.5 已抬回 99.5/99.0; 本计划正文/D13 行冻结不改</li>
 </ul>
 
 </div>

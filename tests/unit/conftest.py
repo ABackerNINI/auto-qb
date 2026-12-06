@@ -217,8 +217,8 @@ def pytest_configure(config):
     为它们编假测试 —— 于是 ubuntu CI 在 `--cov-fail-under=99` 下**恒红**(实测
     `FAIL Required test coverage of 99% not reached. Total coverage: 98.74%`), 而同一阈值对
     Windows 是有效卡口。⇒ 分档: 档位数字**不写在这里**, 单点在 `_covgate.COVERAGE_FLOOR_WIN` /
-    `COVERAGE_FLOOR_OTHER`(当前 Windows 99.2 / 其余 98.5 —— 2026-12-06 临时降档, 覆盖债见 issue
-    26-12-06-0925-test-coverage-debt-99-26, 补测后抬回 99.5 / 99.0)。口径与
+    `COVERAGE_FLOOR_OTHER`(当前 Windows 99.5 / 其余 99.0 —— 2026-12-06 覆盖债补测后抬回原档,
+    见 issue 26-12-06-0925-test-coverage-debt-99-26)。口径与
     `tools/global-traffic-monitor` 的「双 OS 阈值取较低者」一致。
 
     !闸值单点(计划 26-12-06-0854 §04 S1): 阈值与 retarget 收进 `tests/unit/_covgate.py::apply`,

@@ -15,12 +15,13 @@
 - test_apply_idempotent: 模块级哨兵 —— 第二次 apply no-op(不重复 retarget、不重设阈值)
 - test_apply_without_cov_plugin_still_retargets: 无 `_cov` 插件(`--no-cov`)只 retarget, 不炸
 - test_apply_sets_precision_for_fractional_floor: 未显式给精度时, 即使假插件 precision 已是 0
-  (模拟 start() 回落 coverage config), 也覆盖回 COVERAGE_PRECISION(2); 否则小数档位 99.2 / 98.5
-  会被 precision=0 圆掉 -> 假红
+  (模拟 start() 回落 coverage config), 也覆盖回 COVERAGE_PRECISION(2); 否则小数档位会被
+  precision=0 圆掉 -> 假红
 - test_apply_respects_explicit_precision: 从 `config.invocation_params.args` 检测到显式
   `--cov-precision=N`(含 `=0`)或分离参数形式 `--cov-precision 0` 时保留, apply 不覆盖
-- test_fractional_floor_requires_matching_precision: 根因回归(pure) —— coverage.results 在
-  precision=0 下把 (99.2556, 99.2) 判失败, precision=2 下不失败, 与收尾摘要一致
+- test_fractional_floor_requires_matching_precision: 根因回归(pure) —— 用降档期 99.2 档位复现
+  coverage.results 在 precision=0 下把 (99.2556, 99.2) 判失败、precision=2 下不失败;
+  当前档位 99.5 / 99.0 仍保留 2 位精度以匹配收尾摘要
 - test_gate_fires_fail_line_in_subprocess: 集成 —— 子进程窄收集面跑带覆盖率的 pytest, 断言收尾出现
   `FAIL Required test coverage of`(阈值真生效); TMPDIR 由既有自举接管, 不手工加前缀
 - test_gate_effective_under_xdist_dir_collection: 真实失败形态 —— `pytest tests -n 2`(目录形参 + xdist)
@@ -122,8 +123,8 @@ def test_apply_sets_precision_for_fractional_floor(_reset_applied, monkeypatch):
     assert plugin.options.cov_precision == 0, "假插件默认 precision=0, 模拟 start() 回落 coverage config 的 0"
     _covgate.apply(_Config(plugin))
     assert plugin.options.cov_precision == _covgate.COVERAGE_PRECISION == 2, (
-        "未显式传 --cov-precision 时必须覆盖 start() 回落的 0: 小数档位要配 2 位精度, "
-        "否则 99.26 圆成 99.0 -> 99.2 / 98.5 假红"
+        "未显式传 --cov-precision 时必须覆盖 start() 回落的 0: 档位要配 2 位精度, "
+        "否则小数档位被 precision=0 圆掉 -> 假红"
     )
 
 
@@ -140,8 +141,9 @@ def test_apply_respects_explicit_precision(_reset_applied, monkeypatch, flag_arg
 
 
 def test_fractional_floor_requires_matching_precision():
-    """根因回归(pure): 99.2556%(显示 99.26%)对 99.2% 档位, precision=0 假失败, precision=2 才与摘要一致。"""
-    total, floor = 99.2556, 99.2
+    """根因回归(pure): 用降档期 99.2 档位复现 —— 99.2556%(显示 99.26%)precision=0 假失败,
+    precision=2 才与摘要一致; 99.2 是历史用例值, 非当前配置档位(现为 99.5 / 99.0)。"""
+    total, floor = 99.2556, 99.2  # 历史降档档位, 仅用于精度根因复现
     assert should_fail_under(total, floor, 0) is True, "默认 precision=0 把 99.2556 圆成 99.0 -> 假失败"
     assert should_fail_under(total, floor, _covgate.COVERAGE_PRECISION) is False
     assert display_covered(total, 0) == "99"

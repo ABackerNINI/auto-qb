@@ -3,12 +3,12 @@
 把两件事收成一个 `apply(config)`:
 1. 调 `_tmp_bootstrap.retarget_cov_data_file(config)` —— coverage 数据文件重定向到实例根;
 2. 读 pytest-cov 插件实例设 `cov_fail_under`(平台档位见下方 `COVERAGE_FLOOR_*` 常量;
-   2026-12-06 临时降档, 覆盖债与抬档条件见 issue 26-12-06-0925-test-coverage-debt-99-26),
+   2026-12-06 覆盖债补测后已抬回原档, 见 issue 26-12-06-0925-test-coverage-debt-99-26),
    并把 `cov_precision` 对齐小数档位: pytest-cov 的 `CovPlugin.__init__` 在
    `pytest_load_initial_conftests` 阶段就 `start()`, 把 precision 回落成 coverage config 的 0
    (早于我们的 `pytest_configure`, 此时 plugin.options.cov_precision 已是 0 而非 None);
    以 `config.invocation_params.args` 判定调用方是否显式传 `--cov-precision`, 未传则覆盖回
-   `COVERAGE_PRECISION`, 传了(含 =0)则保留 —— 0 会把 99.2 / 98.5 四舍五入后判失败。
+   `COVERAGE_PRECISION`, 传了(含 =0)则保留 —— 0 会把小数档位四舍五入后判失败。
 
 ## 为什么需要本模块(§02 根因)
 
@@ -33,16 +33,18 @@ import _tmp_bootstrap
 # 平台定档单点(为什么不是一个数, 见 tests/unit/conftest.py::pytest_configure 的 docstring)。
 # Windows 独有代码(alias_fs 的 ctypes/junction 等)在 Linux 跑不到, 单一阈值必有一侧恒红。
 #
-# ! 临时降档(2026-12-06, 计划 26-12-06-0854 D13): 99.5 / 99.0 -> 99.2 / 98.5。
-#   依据: 闸门修复后首次真实测量 Windows 99.26%(缺口 179 行 + 146 分支, 集中在 open_path_diag /
-#   relocate_exec / traffic_store_acc_ledger 等新增面); Linux 无近期实测, 沿用 2026-10-30 的 98.74%
-#   再留余量。这是**临时**档位, 覆盖债由 issue 跟踪、补测完成后抬回 99.5 / 99.0 —— 别把它当新基准。
-COVERAGE_FLOOR_WIN = 99.2
-COVERAGE_FLOOR_OTHER = 98.5
+# 2026-12-06 覆盖债补测完成后抬回原档(issue 26-12-06-0925-test-coverage-debt-99-26)。
+# 历史: 闸门修复后首次真实测量 Windows 99.26%(缺口 179 行 + 146 分支, 集中在 open_path_diag /
+# relocate_exec / traffic_store_acc_ledger 等新增面), 曾按计划 26-12-06-0854 D13 临时降档
+# 99.2 / 98.5 放行; A-D 各批补测后 Windows 实测 99.6220%(缺 79 行 + 87 分支), Linux 实测
+# 99.17%(缺 231 行 + 106 分支, 2026-12-06 commands run test.linux 容器内全量) —— 两侧分别
+# 余 0.122pt / 0.17pt, 足以支撑原档 99.5 / 99.0, 临时档位不再保留。
+COVERAGE_FLOOR_WIN = 99.5
+COVERAGE_FLOOR_OTHER = 99.0
 
 # 精度必须匹配小数档位: coverage.results.should_fail_under 用 round(total, precision) < fail_under,
-# pytest-cov 默认 cov_precision=0 会把 99.26 圆成 99.0 -> 99.2 / 98.5 档位恒判失败(收尾摘要却用
-# 原始 float 打印 "reached", 自相矛盾)。同一次降档引入, 抬档时一并复核。
+# pytest-cov 默认 cov_precision=0 会把小数档位圆掉 -> 档位恒判失败(收尾摘要却用原始 float
+# 打印 "reached", 自相矛盾)。降档期引入, 抬档后保留(99.6220% / 99.17% 需 2 位显示)。
 COVERAGE_PRECISION = 2
 
 _APPLIED = False

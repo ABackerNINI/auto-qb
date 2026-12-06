@@ -46,5 +46,10 @@ events:
   step: ''
   from: ''
   to: 'S4 收尾: 会话协议/判定表/命令 when/README 口径统一, 历史计划仅追加双向 doc-refs, 计划 Done'
+- time: 2026-12-06 16:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划 0854 R4 追加: D13 临时降档已由覆盖债补测结清, 档位恢复 99.5/99.0, 正文/D13 冻结不改'
 hold: ''
-checksum: 32543229e57c89788fe800754bb116791f48744c7a0890c5980e1e64b7be5630
+checksum: 5e22db2f53c01ab769b413b0b564a949f7592f0710ca5b902446dd1a861b013c

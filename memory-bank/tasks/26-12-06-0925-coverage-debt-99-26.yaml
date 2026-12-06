@@ -2,13 +2,23 @@ topic: coverage-debt-99-26
 plan: ''
 issues:
 - memory-bank/issues/26-12-06-0925-test-coverage-debt-99-26.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-06 09:25
-events: []
+  state: done
+  evidence: '覆盖债已结清: A-D 四批补测 8 缺口文件(共触碰 12 测试文件), 原缺口清单文件全补到 100% 并做 top-up; Windows 覆盖率 99.26% -> 99.6220% (缺 79 行 + 87 分支), commands run test.linux 容器内全量实测 99.17% (缺 231 行 + 106 分支); 据此将 tests/unit/_covgate.py 档位由临时 99.2/98.5 抬回 99.5/99.0 (余量 0.122pt / 0.17pt); test.one 定向 13 passed, 全量闸门由 ship.commit --no-push 复跑'
+  updated: 2026-12-06 16:04
+events:
+- time: 2026-12-06 16:04
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-06 16:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '覆盖债收口: 补测后抬回 99.5/99.0, issue 翻 Done, 8 缺口文件全闭, Windows 99.6220%/Linux 99.17%'
 hold: ''
-checksum: a4e54dc8a665050a09e92ce1d9a9d09403182d0ba07c95d127a44b0dcfbcc098
+checksum: 2d5ade5c9acab1fbe9886293daf1bef6d293d282b2c7bbd40473be194fdd2c6b
