@@ -5,12 +5,16 @@
 
 schema 只有三块, 且都只描述**结构**, 不描述"我们在做什么事":
 
-    [pack]          包自己: 叫什么 / 管什么事 / 是否启用 / 脚本目录 / 是否已确认
+    [pack]          包自己: 叫什么 / 管什么事 / 是否启用 / 脚本目录 / 是否已确认 / 默认层级(tier)
     [packs.<名>]    本包由哪些子包组成, 各自是否启用
-    [tasks.<id>]    一条命令: 怎么跑 / 何时用 / 是否常显
+    [tasks.<id>]    一条命令: 怎么跑 / 何时用 / 是否常显 / 层级(tier) / 是否族命令(family)
 
 凡是含义依赖"我们在做什么事"的键, 一律不属于这里 —— 它们该待在包自己的私有配置里,
 由包的脚本自读。这样引擎才能对任何仓库、任何命令都成立。
+
+层级(计划 26-12-06-2359 D2/D3): 命令分一级(tier = 1)与二级(tier = 2), **只影响 list 的默认视图** ——
+一级带「何时用」整行显示, 二级折成所在包的一行 id 索引; `list --all` 或给包路径时全部展开。
+隐藏不等于删除: 二级的 run / show 照常。tier 只影响展示, 不改变任何命令的执行。
 """
 
 from __future__ import annotations
@@ -31,15 +35,22 @@ PACK_ENV = "COMMAND_FLOW_PACK_DIR"  # 调包脚本时注入: 本包目录(让脚
 # 三块 schema 各自允许的键。块内出现其它键一律 STOP ——
 # 拼错的键会**静默失效**(你以为配了, 其实没生效, 输出里连痕迹都没有),
 # 那比直接报错坏得多。付的价钱: 新增键必须先加进这里。
-PACK_KEYS = {"name", "when", "enabled", "version", "origin", "scripts_dir", "confirmed"}
+PACK_KEYS = {"name", "when", "enabled", "version", "origin", "scripts_dir", "confirmed", "tier"}
 SUBPACK_KEYS = {"enabled"}
 TASK_KEYS = {
-    "run", "script", "args", "when", "note", "doc", "timeout", "requires", "risky", "pin", "silent_success", "stream"
+    "run", "script", "args", "when", "note", "doc", "timeout", "requires", "risky", "pin", "silent_success", "stream",
+    "tier", "family"
 }
 
 DEFAULT_TIMEOUT = 600
 MAX_DEPTH = 8  # 层级上限: 套得太深会让人下钻到迷路
 MAX_PIN_PER_LEVEL = 8  # 一层视图里能浮出的常显命令上限 —— pin 是稀缺资源(见 _pin_warnings)
+
+# 命令层级: 只影响 list 的默认视图(见模块 docstring), 不影响执行。
+TIER1 = 1  # 一级: 默认视图里带「何时用」整行显示
+TIER2 = 2  # 二级: 默认视图里只在所在包的索引行里出现; --all 或给包路径时展开
+VALID_TIERS = (TIER1, TIER2)
+MAX_TIER1_WHEN = 80  # 一级的「何时用」字符上限 —— 默认视图每行都付这份钱, 细节该放 note 或包内 references/
 
 # `<skill-dir:NAME>` 的候选位置 —— 按此顺序找, 第一个存在的即命中。
 SKILL_DIR_CANDIDATES = (
@@ -82,6 +93,8 @@ class Task:
     # 前台长跑任务(kb.nav 这类常驻服务): stdio 直连终端 —— 输出实时可见、Ctrl-C 直达子进程;
     # 与默认捕获式路径(capture_output=True, 跑完才见输出)互斥, 且 timeout 不生效。
     stream: bool = False
+    tier: int = TIER1  # 层级: 没写就继承**直接所在的包**(子包不继承父包); 只影响 list 的默认视图
+    family: bool = False  # 族命令: 子命令写在 `--` 之后的第一位(如 `real.seed -- add`); 旧 id 找不到时引擎据此给族提示
     scripts_dir: Path | None = None  # 脚本所在目录(继承而来)
 
     @property
@@ -100,6 +113,7 @@ class Pack:
     enabled: bool = True
     version: str = ""
     origin: str = ""
+    tier: int = TIER1  # 本包任务的默认层级; 子包**不继承**(各看各的 [pack].tier)
     scripts_dir: Path | None = None
     doc_dir: Path | None = None  # `doc` 相对路径的基准: 顶级包是自己的目录, 子包**继承父包**
     tasks: dict[str, Task] = field(default_factory=dict)
@@ -183,8 +197,9 @@ def load_tree(root: Path | None = None) -> Tree:
 def _pin_warnings(tree: Tree) -> list[str]:
     """标 *(pin)的命令过多 → WARN。
 
-    2026-09-29 起 list 默认平铺, pin 不再有"浮到父级"的行为, 只剩 * 记号 —— * 太多会稀释
-    "高频命令"的锚点价值。这是纪律问题不是结构错误, 故 WARN 不 STOP。
+    pin 只能标在一级上(二级带 pin 在加载期就 STOP, 见 `_load_task`), 而 2026-09-29 起 list 默认平铺一级,
+    pin 不再有"浮到父级"的行为, 只剩 * 记号 —— * 太多会稀释"高频命令"的锚点价值。
+    这是纪律问题不是结构错误, 故 WARN 不 STOP。
     """
     out: list[str] = []
     stack: list[tuple[str, dict[str, Pack]]] = [("(一级)", tree.packs)]
@@ -240,6 +255,7 @@ def _load_pack(cfg_path: Path, pack_dir: Path, tree: Tree, parent: Pack | None, 
         enabled=bool(raw_pack.get("enabled", True)) if parent is None else enabled,
         version=str(raw_pack.get("version", "")),
         origin=str(raw_pack.get("origin", "")),
+        tier=_tier(raw_pack.get("tier"), f"[pack] @ {cfg_path}"),
         scripts_dir=scripts_dir,
         # 深读文档属于"包族": 子包与父包共用一套 references/, 故基准继承而非各自一份
         doc_dir=pack_dir if parent is None else parent.doc_dir,
@@ -310,6 +326,24 @@ def _load_task(tid: str, raw: object, pack: Pack, cfg_path: Path) -> Task:
             raise ConfigError(f"[STOP] {cfg_path}: tasks.{tid} 的 doc 指向的文件不存在: {doc_path}"
                               " —— 深读指针必须指向包内真实文件")
 
+    # 层级: 任务没写就继承**直接所在的包**(子包各看各的 [pack].tier, 不继承父包)。
+    where = f"[tasks.{tid}] @ {cfg_path}"
+    raw_tier = raw.get("tier")
+    tier = pack.tier if raw_tier is None else _tier(raw_tier, where)
+    if raw.get("pin", False) and tier != TIER1:
+        # pin 是一级的高频记号: 二级在默认 list 里只进索引行, * 无处可显示 —— 并存说明配置自相矛盾, 停手。
+        inherited = ", 继承自所在包" if raw_tier is None else ""
+        raise ConfigError(
+            f"[STOP] {where} 是二级(tier = {tier}{inherited})却标了 pin"
+            " —— pin 是一级的高频记号, 二级在默认 list 里只进索引行; 要么去掉 pin, 要么给它写 tier = 1 升为一级"
+        )
+
+    # 族命令标记只认 true: 不写即不是族命令; false / 1 / "true" 这类写法说明手滑了, 一律 STOP ——
+    # 尤其 "false" 经 bool() 会变成 True, 静默按族处理比报错坏得多。
+    raw_family = raw.get("family")
+    if raw_family is not None and raw_family is not True:
+        raise ConfigError(f"[STOP] {where} 的 family 非法: {raw_family!r}(只认 true; 不写即不是族命令)")
+
     return Task(
         id=tid,
         pack_path=pack.path,
@@ -326,8 +360,24 @@ def _load_task(tid: str, raw: object, pack: Pack, cfg_path: Path) -> Task:
         pin=bool(raw.get("pin", False)),
         silent_success=bool(raw.get("silent_success", False)),
         stream=bool(raw.get("stream", False)),
+        tier=tier,
+        family=raw_family is True,
         scripts_dir=pack.scripts_dir,
     )
+
+
+def _tier(raw: object, where: str) -> int:
+    """`tier` 只认整数 1 或 2; 缺省(键没写)返回一级。
+
+    布尔必须单独拦: Python 里 bool 是 int 的子类, `True == 1` 且 `True in (1, 2)` 成立 —— 不拦的话
+    `tier = true` 会被当成一级静默放行。字符串、其它数字同理: 非法值一律 STOP, 不按默认值降级
+    (与未知键同源: "看起来配了, 其实没生效"比直接报错坏得多)。
+    """
+    if raw is None:
+        return TIER1
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw not in VALID_TIERS:
+        raise ConfigError(f"[STOP] {where} 的 tier 非法: {raw!r}(只认整数 1 或 2)")
+    return raw
 
 
 def _check_keys(raw: dict, allowed: set[str], where: str) -> None:

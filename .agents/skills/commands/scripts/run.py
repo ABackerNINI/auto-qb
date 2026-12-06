@@ -48,6 +48,18 @@ _CONCLUSION = re.compile(r"^\s*\d+ (?:passed|failed)\b|^\s*TOTAL\s|^\s*no tests 
 # 放在 pack env **之前** —— 包仍然可以覆盖。
 _CHILD_ENV = {"PYTHONIOENCODING": "utf-8"}
 
+# 收录五问(计划 26-12-06-2359 §03 原文, 逐字): `add` 每次固定打印 —— 新命令引导的第一层(D11)。
+# 五问的顺序就是收录的决策顺序: 先并后新 -> 该不该收 -> 放哪一级 -> 怎么写 -> 超时。
+# 第 4 问的字符数取自 MAX_TIER1_WHEN, 与 add 的拒收判据同源(改上限不必回来改文案)。
+INTAKE_QUESTIONS = (
+    "能并进已有的族命令吗？同一个脚本的子命令就并进去，不新增 id。例外是需要不同的引擎级行为"
+    "（常驻、前置检查、高风险自证、静默成功），或者超时差一个量级以上。",
+    "命中三条收录判据之一吗？重复、难拼、易错。都不中就不收。",
+    "该放一级还是二级？默认二级。常规路径被规程点名（排障和条件触发的不算），或者用出频率，才升一级。",
+    f"“何时用”是一句话吗？一级不超过 {C.MAX_TIER1_WHEN} 字符，细节放 note 或包内的 references/。",
+    "超时按最坏情况给了吗？族命令取族内最坏。",
+)
+
 # ------------------------------------------------------------------ 子命令
 
 
@@ -124,7 +136,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_list(args: argparse.Namespace) -> int:
     tree = C.load_tree()
-    print(T.render(tree, args.path))
+    print(T.render(tree, args.path, show_all=args.show_all))
     if tree.warnings:
         print("")
         for warn in tree.warnings:
@@ -163,6 +175,19 @@ def cmd_add(args: argparse.Namespace) -> int:
         # "何时用"是下次能被发现的唯一线索 —— 说不出场景就说明这条还不该被收
         print("[STOP] --when 不能为空: 缺了它, 这条命令在 list 里只剩一个 id, 等于没收录")
         return STOP
+    tier = args.tier
+    if tier == C.TIER1 and len(args.when) > C.MAX_TIER1_WHEN:
+        # 一级在默认 list 里整行显示"何时用": 每次会话都付这份钱, 所以限长; 细节有 note / references/ 可去
+        print(
+            f"[STOP] 一级命令的 --when 不得超过 {C.MAX_TIER1_WHEN} 字符(现 {len(args.when)}): "
+            "压成一句话, 细节放 --note 或包内 references/; 场景说不短就改收二级(默认 --tier 2)"
+        )
+        return STOP
+    if tier != C.TIER1 and args.pin:
+        # 与引擎加载期的互斥同一判据(_config._load_task): 二级只进索引行, * 无处可显示
+        print(f"[STOP] 二级命令(--tier {tier})不能同时 --pin: * 是一级的高频记号, 二级在默认 list 里只进索引行"
+              " —— 要 pin 就 --tier 1")
+        return STOP
     pack = T.resolve(tree, args.pack)
     if pack is None:
         print(f"[STOP] 没有这个包: {args.pack}(命令只能落进已有的包; 用 list 看有哪些包)")
@@ -176,6 +201,10 @@ def cmd_add(args: argparse.Namespace) -> int:
     print(f"落点: {target}")
     print("─" * 78)
     print(block)
+    # 收录五问固定打印(dry-run 与落盘都打): 引导的第一层就是 add 自己 —— 收录那一刻正是逐条自查的时点
+    print("收录五问(逐条自查):")
+    for no, question in enumerate(INTAKE_QUESTIONS, 1):
+        print(f"  {no}. {question}")
     if not args.write:
         print("(dry-run: 未写入 —— 核对无误后加 --write)")
         return 0
@@ -193,6 +222,9 @@ def _pick(tree: C.Tree, name: str) -> C.Task:
 
     只认一种写法就会在"看起来对"的另一种上 STOP: `list` 里显示的是短 id(`ship.commit`),
     而文档与人习惯写全路径(`my-commit-flow/ship.commit`)—— 两种都认, 少一次排障往返。
+
+    找不到时, 能确定它是哪条族命令的旧写法, 就在停手行直接给出新写法「commands run <族> -- <末段>」——
+    旧 id 失效要响亮, 且让调用方一次自纠; 判不准就不给(判据见 `_family_hints`)。
     """
     task = tree.tasks.get(name)
     short = name.rsplit("/", 1)[-1]
@@ -200,10 +232,37 @@ def _pick(tree: C.Tree, name: str) -> C.Task:
         task = tree.tasks.get(short)
     if task is None:
         near = [t for t in tree.tasks if name in t or short in t or t.startswith(name.split(".")[0])]
-        hint = f"  相近: {', '.join(sorted(near)[:8])}" if near else "  用 list 平铺找(全树一次列出)"
-        raise SystemExit(f"[STOP] 没有这个 task: {name}\n{hint}\n"
-                         "  写法: `run <id>`; id 见 list(子包可写 `包/子包.<task>`)")
+        hint = f"  相近: {', '.join(sorted(near)[:8])}" if near else "  用 list 找(全树一次列出, 二级在索引行)"
+        lines = [f"[STOP] 没有这个 task: {name}", hint]
+        sub = short.rsplit(".", 1)[-1]
+        lines += [f"  族命令: commands run {fid} -- {sub}" for fid in _family_hints(tree, short)]
+        lines.append("  写法: `run <id>`; id 见 list(子包可写 `包/子包.<task>`)")
+        raise SystemExit("\n".join(lines))
     return task
+
+
+def _family_hints(tree: C.Tree, short: str) -> list[str]:
+    """缺的 id 能确定是哪条族命令的旧写法时, 返回那条族命令 id(0 或 1 条); 判不准返回空表, 不给提示。
+
+    族命令的 id 是「包.任务」形态, 被并掉的旧 id 有两种:
+    - 三段及以上「包.族.子命令」(如 real.seed.list): **去掉末段正好是一条族命令**才提示, 末段就是子命令。
+    - 两段「包.旧任务」(如 mutants.run): 子命令是末段, 但看不出属于哪条族 —— 只在所在包(id 首段相同)里
+      **恰好一条**族命令时才提示; 包里没有族命令、或不止一条, 都不给。
+
+    为什么不按首段兜底: 现有包多是混住的(real 包除族命令还有 8 条普通命令, review 包还有 10 条), 按首段
+    兜底会给拼错的 id(如 review.findings.count)配上一条确定语气的错误写法; 末段碰巧是合法子命令时
+    (如 real.inst.rm)还会把调用方引到一条真实存在的命令上。test.pkg.xyz 同理不会被提示成 test.pkg -- xyz。
+    """
+    stem = short.rpartition(".")[0]
+    if not stem:
+        return []  # 裸包名/单段名给不出子命令, 不提示
+    task = tree.tasks.get(stem)
+    if task is not None and task.family:
+        return [stem]
+    if "." in stem:
+        return []  # 三段及以上: 只认「去掉末段正好是一条族命令」
+    families = sorted(t.id for t in tree.tasks.values() if t.family and t.id.startswith(stem + "."))
+    return families if len(families) == 1 else []
 
 
 def _extra(args: argparse.Namespace) -> list[str]:
@@ -366,6 +425,8 @@ def _toml_block(args: argparse.Namespace) -> str:
         out.append(f"doc     = {val(args.doc)}")
     if args.timeout:
         out.append(f"timeout = {args.timeout}")
+    # tier 恒写: add 默认收二级, 不写就会继承所在包(多半是一级) —— 片段必须自己说清层级
+    out.append(f"tier    = {args.tier}")
     if args.pin:
         out.append("pin     = true")
     if args.risky:
@@ -388,24 +449,32 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("task")
     p_run.add_argument("extra", nargs=argparse.REMAINDER, help="填进 <args> 占位符")
 
-    p_list = sub.add_parser("list", help="平铺列出全部包与命令(一次看全, 无需下钻)")
-    p_list.add_argument("path", nargs="?", default=None, help="只看某子树, 如 <父包>/<子包>")
+    p_list = sub.add_parser("list", help="列出全部包与命令: 一级带「何时用」, 二级每包折成一行索引; --all 或给包路径时全展开")
+    p_list.add_argument("path", nargs="?", default=None, help="只看某子树, 如 <父包>/<子包>(二级也逐条展开)")
+    p_list.add_argument("--all", dest="show_all", action="store_true", help="二级也逐条展开(默认只折成每包一行索引)")
 
     p_show = sub.add_parser("show", help="打印展开后的真实命令, 不执行")
     p_show.add_argument("task")
     p_show.add_argument("extra", nargs=argparse.REMAINDER)
 
-    p_add = sub.add_parser("add", help="收录一条命令进包(默认 dry-run)")
+    p_add = sub.add_parser("add", help="收录一条命令进包(默认 dry-run, 默认二级)")
     p_add.add_argument("--id", required=True)
     p_add.add_argument("--pack", required=True)
-    p_add.add_argument("--when", required=True, help="必填: 什么时候该调它")
+    p_add.add_argument("--when", required=True, help=f"必填: 什么时候该调它(一级不超过 {C.MAX_TIER1_WHEN} 字符)")
     p_add.add_argument("--run", default=None, help="命令行(可用 <args> 占位符)")
     p_add.add_argument("--script", default=None, help="包内脚本名")
     p_add.add_argument("--args", nargs="*", default=[], help="传给脚本的固定参数")
     p_add.add_argument("--note", default="", help="环境陷阱判据: 为什么必须这么写")
     p_add.add_argument("--doc", default="", help="包内深读文档的相对路径(排障才读, 不进常规路径)")
     p_add.add_argument("--timeout", type=int, default=0)
-    p_add.add_argument("--pin", action="store_true", help="标 *(高频命令记号; 平铺视图下仅作视觉锚点)")
+    p_add.add_argument(
+        "--tier",
+        type=int,
+        choices=C.VALID_TIERS,
+        default=C.TIER2,
+        help="层级: 2 二级(默认; list 里只进所在包的索引行) / 1 一级(list 默认带「何时用」)"
+    )
+    p_add.add_argument("--pin", action="store_true", help="标 *(高频命令记号; 只给一级, 二级带 pin 会被拒)")
     p_add.add_argument("--risky", action="store_true", help="高风险: run 时先打印命令")
     p_add.add_argument("--write", action="store_true", help="真的落盘(默认只打印)")
 

@@ -5,6 +5,9 @@
 省 token 走声明式 silent_success(成功只出结论行)—— 摘要 + 提示会逼 agent 调用方
 show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请求(token 税)。
 输出契约的完整行为矩阵在 .agents/skills/commands/scripts/test_engine.py(随 test.pkg 跑)。
+分级视图与族提示(计划 26-12-06-2359 第 1 批): 命令分一级 / 二级(tier), `list` 默认只展开一级、二级每包折成
+一行索引, `list --all` 或给包路径时全展开; 旧 id 找不到且能确定是哪条族命令(family 标记)时停手行给出新写法。
+本文件的这几条用**临时目录里的合成包树**(tmp_path), 不往真实 .commands/ 写一个字节。
 
 ## 测试计划(每个测试函数一条)
 - test_passthrough_keeps_middle_warn_lines: 全文透传 —— 检查表中段的 WARN 内容原样可见(有损摘要两版均已被推翻)
@@ -13,6 +16,11 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_conclusions_keep_only_conclusion_lines: 声明式静默只留结论行(N passed / TOTAL)
 - test_pick_accepts_pack_qualified_id: 包路径限定写法(`包/子包.<task>` 与 `包.<task>`)与短 id 等价 —— 只认一种会在"看起来对"的另一种上 STOP
 - test_pick_unknown_id_stops_with_howto: 未知 id → STOP 且提示里给出可解析的写法(不是只说"没有这个 task")
+- test_list_footer_offers_expand_flag: list 页脚三项齐全(聚焦 / 展开二级 / 看单条)—— 二级默认折叠后, 调用方靠这一项知道怎么展开
+- test_list_default_folds_tier2_per_pack: 默认视图一级带「何时用」、二级每包折成一行「二级 N 条: id …」(平铺初衷不变: 全部 id 仍可见)
+- test_list_all_and_pack_path_expand_tier2: `--all` 与给包路径两种视图二级逐条展开, 与「没人标二级」时的平铺逐字相同
+- test_list_cli_wires_expand_flag: 命令行接线 `list --all` → render 的展开开关; 不带开关走默认折叠
+- test_pick_family_hint_positive_and_negative: 旧 id 找不到且能确定是哪条族命令才给「族 -- 末段」(三段 id 去掉末段须恰是族命令; 两段 id 须所在包恰一条族命令); test.pkg.xyz 与混住包里拼错的 id 不给
 - test_wrapper_bodies_are_platform_specific: POSIX 只给 `commands`, Windows 多一份 `commands.cmd`(cmd/PowerShell 按 PATHEXT 解析)
 - test_wrapper_bodies_carry_ownership_marker: 两份内容都带归属标记 —— 没标记就不敢覆盖同名文件
 - test_wrapper_cmd_body_is_batch_safe: `.cmd` 只留 ASCII、rem 行不含引号/括号/反引号(实测这三样会让批处理静默退出 2)
@@ -128,6 +136,114 @@ def test_pick_unknown_id_stops_with_howto():
         mod._pick(tree, "my-commit-flow/ship.pus")
     msg = str(exc.value)
     assert "没有这个 task" in msg and "ship.push" in msg and "包/子包.<task>" in msg
+
+
+# ---------------------------------------------------------------- 分级视图 / 族提示(计划 26-12-06-2359 第 1 批)
+
+FOOTER = "聚焦某包: list <包>   ·   展开二级: list --all   ·   看单条: show <id>"
+
+
+def _tree_at(root: Path, files: dict[str, str]):
+    """在临时目录里搭一棵合成包树, 用**引擎自己的加载器**加载 —— 不碰真实 .commands/。
+
+    files = {相对 .commands/ 的路径: TOML}。只加载、只渲染, 从不执行里面的命令。
+    """
+    mod = _engine()
+    for rel, text in files.items():
+        path = root / ".commands" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return mod.C.load_tree(root)
+
+
+def _cfg(name: str, tasks: str) -> str:
+    """最小合法的包配置([pack] 必填项齐) + 若干 [tasks.*] 块。"""
+    return f'[pack]\nname = "{name}"\nconfirmed = true\n{tasks}'
+
+
+def _task(tid: str, extra: str = "") -> str:
+    """一条吃参数的 run 型命令; `extra` 是 tier / pin / family 这类附加键。"""
+    return f'\n[tasks."{tid}"]\nrun = ["echo <args>"]\nwhen = "{tid} 的何时用"\n{extra}\n'
+
+
+def test_list_footer_offers_expand_flag():
+    """list 页脚契约: 聚焦 / 展开二级 / 看单条三项齐全 —— 二级默认折叠后, 调用方靠页脚这一项知道怎么展开
+    (真实包树, 只读)"""
+    mod = _engine()
+    out = mod.T.render(mod.C.load_tree())
+    assert out.splitlines()[-1] == FOOTER
+
+
+def test_list_default_folds_tier2_per_pack(tmp_path):
+    """默认视图输出契约(计划 D3): 一级照常带「何时用」; 二级不逐条展开, 每个包折成一行「二级 N 条: id …」——
+    一次 list 仍看得到全部 id(平铺的初衷不变), 但不再为低频命令付整行"""
+    mod = _engine()
+    tasks = _task("demo.top", "pin = true") + _task("demo.alpha", "tier = 2") + _task("demo.beta", "tier = 2")
+    out = mod.T.render(_tree_at(tmp_path, {"demo/config.toml": _cfg("demo", tasks)}))
+    lines = out.splitlines()
+    assert any(ln.startswith("  * demo.top") and ln.endswith("demo.top 的何时用") for ln in lines)
+    assert [ln for ln in lines if ln.startswith("  二级 ")] == ["  二级 2 条: demo.alpha demo.beta"]
+    assert not any(ln.startswith("    demo.alpha") or ln.startswith("    demo.beta") for ln in lines)
+    assert out.count("的何时用") == 1  # 二级的「何时用」不上屏(细节 show 看)
+    assert lines[-1] == FOOTER
+
+
+def test_list_all_and_pack_path_expand_tier2(tmp_path):
+    """展开契约: `--all`(show_all) 与给包路径两种视图下二级逐条展开, 且与「没人标二级」时的平铺逐字相同
+    (隐藏不等于删除: 展开后就是改造前的样子)"""
+    mod = _engine()
+    tagged = _cfg("demo", _task("demo.top") + _task("demo.low", "tier = 2"))
+    tree = _tree_at(tmp_path / "tagged", {"demo/config.toml": tagged})
+    flat = _tree_at(tmp_path / "untagged", {"demo/config.toml": _cfg("demo", _task("demo.top") + _task("demo.low"))})
+    expanded = mod.T.render(tree, show_all=True)
+    assert expanded == mod.T.render(flat)
+    assert any(ln.startswith("    demo.low") and ln.endswith("demo.low 的何时用") for ln in expanded.splitlines())
+    focused = mod.T.render(tree, "demo")
+    assert any(ln.startswith("  demo.low") for ln in focused.splitlines())  # 聚焦视图: 缩进为 0, 二级照样展开
+    assert focused.splitlines()[-1] == FOOTER
+
+
+def test_list_cli_wires_expand_flag(tmp_path, monkeypatch, capsys):
+    """命令行接线: `list --all` 把展开开关送到 render; 不带开关走默认折叠视图"""
+    mod = _engine()
+    tree = _tree_at(tmp_path, {"demo/config.toml": _cfg("demo", _task("demo.top") + _task("demo.low", "tier = 2"))})
+    monkeypatch.setattr(mod.C, "load_tree", lambda: tree)
+    monkeypatch.setattr(mod, "_utf8_self_stdio", lambda *a, **k: None)  # 不动本测试进程的 stdio
+    assert mod.main(["list"]) == 0
+    assert "  二级 1 条: demo.low" in capsys.readouterr().out
+    assert mod.main(["list", "--all"]) == 0
+    out = capsys.readouterr().out
+    assert "    demo.low" in out and "二级 1 条" not in out and out.splitlines()[-1] == FOOTER
+
+
+def test_pick_family_hint_positive_and_negative(tmp_path):
+    """族提示契约(计划 D9/D20): 旧 id 找不到时, 能确定是哪条族命令就在停手行直接给出「commands run <族> -- <末段>」,
+    判不准就不给 —— 三段 id 去掉末段须恰是族命令, 两段 id 须所在包恰有一条族命令; test.pkg.xyz 与混住包里拼错的 id
+    (review.findings.count)都不会被配上别的族"""
+    mod = _engine()
+    packs = {
+        "real": _task("real.seed", "family = true") + _task("real.run"),
+        "mutants": _task("mutants.step", "family = true") + _task("mutants.why"),
+        "review": _task("review.lane", "family = true") + _task("review.findings.counts"),
+        "test": _task("test.pkg") + _task("test.one"),
+    }
+    files = {f"{name}/config.toml": _cfg(name, tasks) for name, tasks in packs.items()}
+    tree = _tree_at(tmp_path, files)
+
+    def stop(name):
+        with pytest.raises(SystemExit) as exc:
+            mod._pick(tree, name)
+        return str(exc.value)
+
+    msg = stop("real.seed.list")  # 三段: 去掉末段 = real.seed
+    assert "没有这个 task: real.seed.list" in msg
+    assert "  族命令: commands run real.seed -- list" in msg
+    msg = stop("mutants.run")  # 两段: mutants 包里恰有一条族命令
+    assert "  族命令: commands run mutants.step -- run" in msg
+    msg = stop("review.findings.count")  # 混住包里拼错的 id: 不许配 review.lane -- count
+    assert "没有这个 task: review.findings.count" in msg and "族命令" not in msg
+    msg = stop("test.pkg.xyz")  # 包里没有族命令
+    assert "没有这个 task: test.pkg.xyz" in msg and "族命令" not in msg and "test.pkg -- xyz" not in msg
 
 
 # ---------------------------------------------------------------- wrapper
