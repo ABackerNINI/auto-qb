@@ -1,7 +1,7 @@
 topic: test-gate-coverage-slice
 plan: memory-bank/plans/26-12-06-0854-plan-test-gate-coverage-slice.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: s1-covgate
@@ -17,9 +17,9 @@ steps:
   evidence: '批② 待提交: commit 链自动生成基线切片, kb.new baseline 手建下线, 守阵 18/79/39 passed, kb.check 全绿, review 修3/检4/4'
   updated: 2026-12-06 12:35
 - id: s4-docs
-  state: open
-  evidence: ''
-  updated: 2026-12-06 08:54
+  state: done
+  evidence: '批③ S4: AGENTS.md/run.md/README/commands when 口径统一, 新计划 doc-refs 指向 26-11-30 历史件(旧件未改); doc.caps/kb.check/kb.docmap 全绿'
+  updated: 2026-12-06 13:24
 events:
 - time: 2026-12-06 12:35
   command: kb.step
@@ -36,5 +36,15 @@ events:
   step: s3-slice-auto
   from: open
   to: done
+- time: 2026-12-06 13:24
+  command: kb.step
+  step: s4-docs
+  from: open
+  to: done
+- time: 2026-12-06 13:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4 收尾: 会话协议/判定表/命令 when/README 口径统一, 历史计划仅追加双向 doc-refs, 计划 Done'
 hold: ''
-checksum: 7bea246688577cb135387eb3533f5da753a445e5b728513decb676530169e2d9
+checksum: 32543229e57c89788fe800754bb116791f48744c7a0890c5980e1e64b7be5630

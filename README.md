@@ -255,12 +255,16 @@ auto-qb 是**微内核 + 插件式模块**结构(2026-09 内核化重构落地):
 
 想参与开发或验证行为?测试全部使用替身,不连真实 qBittorrent,可随时全量运行。提交前 `commands run ship.commit` 会跑代码与知识库闸门(日期守卫 / HTML 结构守卫等按本次改动增量执行);当前用例规模与最近一次全量结果见 `commands run kb.baseline`(基线数字唯一来源,此处不手抄):
 
+判定表见 memory-bank/testing/run.md(唯一口径)
+
 ```text
 commands run env.sync                              # 同步依赖(含开发/测试依赖)
 
-commands run test.quick                            # 迭代期本地快跑(无覆盖率; 不提交时用这一档)
-commands run test.full -- --reason "提交前全量复核"  # 提交闸门同款(带覆盖率; --reason 必填)
-commands run test.one -- tests/unit/test_grouping_scan.py    # 只跑单个测试文件
+commands run test.full -- --reason "<说明>"        # 提交闸门/收尾默认: 带覆盖率, --reason 必填
+commands run test.quick                            # 迭代期本地快跑: 无覆盖率, 不是提交依据
+commands run test.fix -- <上次失败用例>             # 迭代失败回路: 改完先重跑失败用例, 绿了再提交
+commands run test.one -- tests/unit/xxx.py 或 -- -k <kw>   # 单文件/-k 排查: 内置 --no-cov
+commands run test.perf                             # 性能基准: 无插桩环境跑 A4 + kb 索引 2s
 ```
 
 ## 免责声明与许可证

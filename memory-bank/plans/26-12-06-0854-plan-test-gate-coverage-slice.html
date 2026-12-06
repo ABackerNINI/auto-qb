@@ -7,10 +7,10 @@
 <title>测试把关链重排: 闸门改 full + 覆盖率闸修复 + 基线切片全机械</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="test-gate-coverage-slice">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-06-0854">
-<meta name="doc-updated" content="26-12-06-1235">
-<meta name="doc-refs" content="memory-bank/tasks/26-12-06-0854-test-gate-coverage-slice.yaml, memory-bank/issues/26-12-06-0925-test-coverage-debt-99-26.html">
+<meta name="doc-updated" content="26-12-06-1330">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-06-0854-test-gate-coverage-slice.yaml, memory-bank/issues/26-12-06-0925-test-coverage-debt-99-26.html, memory-bank/plans/26-11-30-2341-plan-test-speedup.html">
 <style>
   :root {
     --bg: #10151a;
@@ -75,7 +75,7 @@
 <h1>测试把关链重排: 闸门改 full + 覆盖率闸修复 + 基线切片全机械</h1>
 <p class="lede">本篇只回答: 怎么把「什么时候跑哪档测试」收成一条能自动执行的把关链 —— 闸门跑 full、覆盖率闸真正生效、基线切片变成提交链的副产品。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-06-0854 · <b>doc-updated</b> 26-12-06-1235 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-06-0854 · <b>doc-updated</b> 26-12-06-1330 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling 三轮(12 项 D 决策已拍板) · 用户指令「联合解决四个问题并出计划」 · 被本件部分取代的前序计划 <a href="26-11-30-2341-plan-test-speedup.html">26-11-30-2341</a>
 </div>
 
@@ -152,7 +152,7 @@ perf 族 ── test.perf (--no-cov -n 0, 本地低频) ＋ GitHub CI 独立 job
   </tr>
   <tr>
     <td>S4<br>文档口径</td>
-    <td>AGENTS.md 收尾行改为「默认 full(闸门同款), quick 只服务迭代」并留一行指向判定表; <code>testing/run.md</code> 做成唯一判定表(五类合法触发 + 反例清单); commands <code>when</code> 只留一句指针; README 代码块同步; 新计划 <code>doc-refs</code> 指向 26-11-30 计划(旧件不改, 反向由 <code>kb.docmap</code> 生成)</td>
+    <td>AGENTS.md 收尾行改为「默认 full(闸门同款), quick 只服务迭代」并留一行指向判定表; <code>testing/run.md</code> 做成唯一判定表(五类合法触发 + 反例清单); commands <code>when</code> 只留一句指针; README 代码块同步; 新计划 <code>doc-refs</code> 指向 26-11-30 计划(旧件正文不改, 仅追加一行 doc-refs; <code>kb.docmap</code> 只读校验)</td>
     <td><code>doc.caps</code> / <code>kb.check</code> / <code>kb.docmap</code> 全绿; 三处口径逐字一致</td>
   </tr>
 </table>
@@ -167,7 +167,7 @@ perf 族 ── test.perf (--no-cov -n 0, 本地低频) ＋ GitHub CI 独立 job
   <tr><td>D1</td><td>闸门改跑 full: 本地提交是唯一可靠把关点(CI 在 GitHub、origin 在 Gitee)</td><td>D7</td><td>无逃生口: 报告缺失 / 0% / 低于阈值一律不落切片</td></tr>
   <tr><td>D2</td><td>收尾默认 full, quick 退回迭代期本地快跑</td><td>D8</td><td>perf 族 = 本地 <code>test.perf</code> + CI 独立 job(滞后兜底, 不判阈值)</td></tr>
   <tr><td>D3</td><td>基线切片每批都建(查的时候不能没有)</td><td>D9</td><td>覆盖率闸修法 = 根 conftest 承载, 实现下沉 <code>tests/unit/_covgate.py</code></td></tr>
-  <tr><td>D4</td><td>切片不再写「本改动面」段</td><td>D10</td><td>历史件不回改, 双向引用由 <code>kb.docmap</code> 反向生成</td></tr>
+  <tr><td>D4</td><td>切片不再写「本改动面」段</td><td>D10</td><td>历史件正文不改, 仅追加一行 doc-refs 形成双向引用; <code>kb.docmap</code> 只读校验闭环</td></tr>
   <tr><td>D5</td><td>机械维护只做数字 / 耗时 / 覆盖率三项</td><td>D11</td><td>26-11-30 计划的 D5/D10 闸门口径由本件取代(旧件保持 Done 不动)</td></tr>
   <tr><td>D6</td><td>不新增面向用户的命令: 切片由提交链自动附带</td><td>D12</td><td>提交粒度 = 三个提交(S1+S2 / S3 / S4), 计划件随第①</td></tr>
   <tr><td>D13</td><td>覆盖率临时降档 99.5/99.0 → 99.2/98.5, 覆盖债另开 issue 跟踪, 补测完成后抬回原档(不属本计划范围)</td><td colspan="2">降档依据: 闸门复活后首次真实测量 99.26%, 11-26 的历史余量仅 0.03pt</td></tr>
@@ -189,6 +189,8 @@ perf 族 ── test.perf (--no-cov -n 0, 本地低频) ＋ GitHub CI 独立 job
 <ul>
   <li><span class="tag">R0 · 26-12-06-0854</span> 初版: 三轮 grilling 12 项 D 决策落地; 四块改动 + 四步实施 + 三批提交; 来源为「联合解决四个问题并出计划」的用户指令与本次实测证据。</li>
   <li><span class="tag">R1 · 26-12-06-0924</span> 追加 D13: 闸门复活后首次真实测量 99.26% 低于原档 99.5, 经用户拍板临时降档 99.2/98.5 放行, 覆盖债另开 issue, 补测后抬回原档; 本计划不含补测。</li>
+  <li><span class="tag">R2 · 26-12-06-1325</span> R2: 修正 D10 双向引用落地口径 — kb.docmap 只读校验, 历史件仅追加 doc-refs 一行, 正文不改</li>
+  <li><span class="tag">R3 · 26-12-06-1330</span> R3: 修正 S4 行双向引用口径, 与 D10/R2 一致</li>
 </ul>
 
 </div>

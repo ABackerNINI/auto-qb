@@ -9,7 +9,7 @@
 
 ## 命令
 
-想跑测试/格式化/提交/推送/包内脚本,第一步是找task id,不是拼裸命令(裸跑丢包内单点的环境陷阱);task id经引擎跑:`commands run <id>`,写法/全量清单(`list`/`show`)/收录协议见commands skill(`.agents/skills/commands/SKILL.md`),映射在`.commands/`各包`config.toml`。开工第一步sync、收尾test.full、提交ship.commit都是task id。
+想跑测试/格式化/提交/推送/包内脚本,第一步是找task id,不是拼裸命令(裸跑丢包内单点的环境陷阱);task id经引擎跑:`commands run <id>`,写法/全量清单(`list`/`show`)/收录协议见commands skill(`.agents/skills/commands/SKILL.md`),映射在`.commands/`各包`config.toml`。开工第一步sync、收尾test.full、提交ship.commit都是task id。收尾默认 full, quick 仅迭代; 判定表见 testing/run.md。
 
 - Linux测试三面(pytest/e2e/变异)统一跑Docker常驻容器`auto-qb-testbed`(docker exec):容器不在跑先`test.linux-env`,别手拼docker;docker面累积先`test.linux-clean`演练再`--yes`;配方见`kb.pit show patching-windows-linux-ci-linux-ci-4`。
 - 测试TMPDIR由`tests/unit/_tmp_bootstrap.py`自举探测,外部TMPDIR无自举标记→`[WARN]`忽略并接管(不再rc=4),别手工加前缀;换根改`TMP_ROOT_CANDIDATES`;判据见`kb.pit show tmpdir`。
@@ -21,7 +21,7 @@
 
 - 开始:①先同步(硬性,问答/只读轮次也必须)——`my-commit-flow.sync`,结果行`已同步 <hash>`贴进回复,失败照失败行处置重跑;禁止在落后分支上工作。只读评审子代理豁免,可写子代理不豁免。②`kb.active`看滚动状态。
 - 建件与改版:一律命令化(`kb.new`/`kb.status`/`kb.bump`/`kb.wrap`),派生面零手写;族清单见`memory-bank/conventions/doc-forms.md`「创建/更新方式」。
-- 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD(只要有修改就DoD,Review-Skip已退役无免评通道、无记账豁免):`kb.wrap`只给同topic task YAML追加事件+checksum,不建/不抬切片;达阈值`kb.new task`立档;事实回写`memory-bank/`与根README;`test.full`+新基线切片(数字实测);新坑写进`pitfalls/<类>/<主题>.md`并重跑`kb.index`;踩到已记坑则该条`复发`+1并写没命中原因。最近改动看`kb.active`(纯命令现算时间流,零写入)。
+- 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD(只要有修改就DoD,Review-Skip已退役无免评通道、无记账豁免):`kb.wrap`只给同topic task YAML追加事件+checksum,不建/不抬切片;达阈值`kb.new task`立档;事实回写`memory-bank/`与根README;收尾默认 test.full(闸门同款), quick 仅迭代(判定表见 testing/run.md); 切片由提交链自动生成, 不手建。新坑写进`pitfalls/<类>/<主题>.md`并重跑`kb.index`;踩到已记坑则该条`复发`+1并写没命中原因。最近改动看`kb.active`(纯命令现算时间流,零写入)。
 - 冲突裁决:代码>`memory-bank/`>根`README.md`>`想法.md`;漂移以代码为准并回写。
 - 沟通与报告:把话说直白,少用引用/锚点。
 - grilling口径:grilling特指grilling技能,用该技能时不要用harness内置的asktool(工具名随harness而异)。
