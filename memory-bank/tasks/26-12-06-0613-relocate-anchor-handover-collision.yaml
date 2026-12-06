@@ -19,5 +19,10 @@ events:
   step: ''
   from: ''
   to: '入池批评审 r1 自查闭合对照表: F1(minor, docs-agents-md-stale-pitfall-writing.html:108, 引文逐字校验 PASS) §02 对照锚点误写 memory-bank/active-context/, 已改为 tasks/26-12-05-0050-webui-state-delivery-overhaul.yaml:63-67; 改后 kb.docmap 1611 文档/878 专题全过、kb.check 绿; 增量 2 行<=30 且无 blocker/无敏感面 -> 自查通道允许; 计数 修 1/入池 0/检 1/1/轮 1'
+- time: 2026-12-06 14:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'kb.active 债务彻底移除批(承接 issue 26-12-06-0613-refactor-kb-cap-debt-flaky-guards-slices): gen_active_recent 删切片尺寸/条数债务生成与 stderr 输出、collect 三元组改二元组, _common 删 SLICE_COUNT_* 三常量, 保留 20000 字节预算与结构判红; 改 2 债务用例加头清单与 collaboration.md 口径(含修 review F1 矛盾); doc.caps 两项 testing 文档债务不属本批不拦。评审 r1 自查闭合对照表: F1(major, collaboration.md:31 引文PASS, 第28-29行旧蒸馏后删除与新不再蒸馏矛盾, 已改冻结只读口径)/F2(minor, test_memory_bank_structure.py:26 引文PASS, 测试计划旧尺寸与条数是债务已改为已移除仅结构判红)/F3(minor, test_memory_bank_docs.py:255 引文PASS, 补13000字符超限切片断言仍二元组无债务); 三条全相关全fix, 检3/3修3入池0轮1; 增量20行在30阈值内且无blocker无敏感面, 自查通道允许; 定向78 passed, test.full 全量复核, kb.check/kb.docmap/doc.links/doc.drift 全绿'
 hold: ''
-checksum: d1b977e02bd52ec369ea0a682d9bb66428873642a382ecca1a243cacb8dd59d4
+checksum: 90de1a318b91103339ffb12b69cd1e18a82a805fe269fa826bfce61aceaa53a9

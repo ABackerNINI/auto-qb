@@ -23,7 +23,7 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_kb_index_is_regenerated / test_kb_index_and_files_are_bijective: 索引 == 生成结果; 索引与目录双向一致
 - test_kb_index_triggers_fully_indexed: 触发行全量进索引 —— 每个主题/类条目的「触发」全文逐字在生成索引页里, 防行内截断回归 (issue 26-11-18-0326, 2026-11-18)
 - test_kb_no_orphan_index_dirs: 顶层索引都被 README 引用
-- test_kb_active_context_slices_are_valid: 切片命名定宽 / 三行头齐 (结构); 尺寸与条数是**债务**, 不判红
+- test_kb_active_context_slices_are_valid: 切片命名定宽 / 三行头齐 (结构); kb.active 尺寸/条数债务已移除(2026-12-06), 仅结构判红, 切片尺寸自此无机检债务行(doc.caps 候选面不含 active-context/)
 - test_kb_debt_count_excludes_min_size_hints: CLI 汇总行的「cap 债务 N 项」只数带 `DEBT_MARK` 的行, 「文件过小」提示不计入
 - test_kb_trim_hint_is_fixed_action_not_compress: 触顶口径 = 刚好 ≤ cap + 固定动作(外迁/删死段/合并邻近件), 禁止「压文案」与 50% 收缩 (2026-11-05 计划 §07 P2)
 - test_kb_active_render_respects_byte_budget: kb.active 默认字节预算截取(30KB 内联上限), 页脚留总数, --all / -n N 逃生
@@ -167,7 +167,7 @@ def test_kb_active_context_slices_are_valid() -> None:
 
     slice_dir = MB / "active-context"
     assert slice_dir.is_dir(), "缺少 memory-bank/active-context/ 切片目录"
-    rows, problems, _warns = gen_active_recent.collect(slice_dir, ROOT)
+    rows, problems = gen_active_recent.collect(slice_dir, ROOT)
     assert not problems, "\n".join(problems)
     assert checker.role_of("memory-bank/active-context/x.md") == "slice", "切片路径未被 _common.role_of 认成 slice 角色"
     assert rows, "切片目录是空的 —— 滚动状态没有归宿"

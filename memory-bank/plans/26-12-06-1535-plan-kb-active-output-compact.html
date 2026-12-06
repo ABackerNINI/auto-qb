@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>kb.active 输出重设计: 4K字符上限 + 去冗余去空格 + 每文件一行</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="kb-active-output-compact">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-06-1535">
+<meta name="doc-updated" content="26-12-06-1535">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-06-1535-kb-active-output-compact.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: kb-active-output-compact</div>
+<h1>kb.active 输出重设计: 4K字符上限 + 去冗余去空格 + 每文件一行</h1>
+<p class="lede">本篇只回答: 怎么把 kb.active 从 20000 字节定宽表改成 4000 字符紧凑时间流 — 每来源文件一行、摘要取文档原文、状态词不进摘要。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-06-1535 · <b>doc-updated</b> 26-12-06-1535 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 五轮 + 4 批只读取证 + 用户指令; 前序 26-12-06-0613 债务移除批为本计划前置(已在工作树, 未提交)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>目标: <code>kb.active</code> 的使命是回答「最近在做什么」。做到什么程度算成 — 默认视图输出 <b>≤4000 unicode 字符</b>(解码后 <code>len</code>, 口径同 agent-docs 铁律7; 不是字节), <b>含页脚严格守住</b>; 每行摘要都有实质信息; 无旧事件逃生口。</p>
+<p>不变量: ①零写入现算 — 不落盘、不建切片; ②结构判红仍有效 — <code>--check</code> 保留; ③冻结档案只读; ④只改命令输出格式 — 文档正文原样输出, 不改摘要语义; ⑤本轮不提交, 改动留工作树。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+  <li><code>DEFAULT_BYTE_BUDGET = 20000</code> 按 UTF-8 字节算(<code>gen_active_recent.py:58-62</code>); 实测输出 1368 条变更、显示 60 条, 尾部两行页脚带 <code>(--all / -n N 看更旧)</code> 逃生提示与「零写入现算视图」机械复述。</li>
+  <li>每行 5 列用 <code>_pad</code> 补定宽(时间17/来源8/文件宽+2/状态13, <code>:366-373</code>), 大量垫空; 实测 <code>grep -c task</code> = 49 行。</li>
+  <li>同一 task YAML = N 条 events + 1 条当前状态(<code>:249-277</code>): <code>26-12-06-0854-test-gate-coverage-slice.yaml</code> 同文件出 5 行, 摘要重复同一个 slug。</li>
+  <li>摘要拼 <code>{topic} · 状态 {status}</code>(<code>:245/:277</code>), 去掉重复 slug 后只剩状态词 — 状态列已表达同信息, 摘要列零增量。</li>
+</ul>
+<p>取证数字: 27 个 task 中 25 个有非空关联 HTML(92.6%); 指向 30 份 HTML 全部存在; 30/30 含 <code>lede</code> 段落, issue 的 <code>issue-summary</code> 与 <code>lede</code> 文本相同; 2 个 task 无关联 — 其中 <code>docs-grilling-asktool-rule</code> 的 event 有实质文本可入流, <code>webui-ui-design-audit</code> 是纯空壳(events 为空 + 只有 Open)。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>三条主线, 分期表见 §04; 拍板编号见 §06。</p>
+<ol>
+  <li><b>渲染层</b>: <code>\t</code> 替代定宽补空, 删 <code>limit</code> 参数与逃生口(保留 <code>--check</code>), 页脚压一行, 4000 字符截断含页脚且至少留 1 行。</li>
+  <li><b>事件层</b>: task 每文件收拢成一行(取最新记录); 摘要优先取关联 HTML 的 <code>lede</code> 原文, 无关联取最新 event detail, 纯状态词剔除; 文件列去 <code>memory-bank/...</code> 前缀只留文件名; 摘要去开头 slug + 紧跟的 <code> · </code>; 陈旧标记改 <code>[陈旧N天]</code>。</li>
+  <li><b>口径层</b>: 测试与文档同步, 改字样处按 agent-docs 铁律5 做锚点双向回验。</li>
+</ol>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>code</code></td><td><code>gen_active_recent.py</code>: 预算常量 20000 字节 → 4000 字符(<code>:58-62</code>); argparse 删 <code>--all</code>/<code>-n N</code>(<code>:402-404</code>), usage/doc <code>:12/:18</code> 同步; main 三分支收成单分支(<code>:432-437</code>); render_timeline 改 <code>\t</code> 分隔、删 limit、页脚一行、字符截断(<code>:356-396</code>); event_line 文件去前缀、mark 紧凑(<code>:366-373</code>)。</td><td><code>commands run kb.active</code> 实测 ≤4000 字符; <code>--check</code> 绿; 无 <code>_pad</code>/<code>--all</code> 残留</td></tr>
+  <tr><td><code>restructure</code></td><td>事件层收拢(<code>:249-302</code>): task 每文件一行取最新记录; 新增解析 task 的 <code>plan</code>/<code>issues</code> 指向, 取关联 HTML 的 <code>lede</code> 原文作摘要; 无关联取最新 event detail; 纯状态词剔除; <code>_html_status_row</code> 改读 lede(<code>:218-246</code>)。</td><td>实测同一 task 文件只出一行; 摘要为文档原文; 纯空壳 task 不入流; 提取字与 HTML 逐字一致</td></tr>
+  <tr><td><code>tests</code></td><td><code>test_memory_bank_structure.py:177/206/208/211/214/217</code> 字节预算改字符预算、删逃生口断言、页脚计数改过滤后入流数; <code>test_memory_bank_docs.py:384/385/462</code> 改每文件一行断言; 两文件头部测试计划清单同步。</td><td><code>test.one</code> 定向全绿; 新增/改名用例登记清单</td></tr>
+  <tr><td><code>docs</code></td><td><code>collaboration.md:27-33</code>、<code>active-context/_about.md:14-16</code>、<code>references/kb-structure.md:73/96</code> 字节预算 → 4000 字符、删逃生口说法; <code>tests_workscenarios/conftest.py:120</code> 删 <code>--all</code>; 改字样处 rg 双向回验。</td><td><code>doc.links</code>/<code>doc.drift</code> 全绿; 锚点引用侧 ≥1 命中、被引侧 0 旧残留</td></tr>
+  <tr><td><code>gate</code></td><td>code-review 闸门(Review trailer); <code>test.full</code> 全量; <code>kb.check</code>/<code>kb.docmap</code>; <code>kb.wrap</code> 记账。</td><td>闸门 PASS; 全量全绿(数字见 kb.baseline); 本轮不提交</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。五轮 grilling 的 frontier 已归零, 所有分支访问完毕、无静默假设。唯一边界情况(2 个无关联 task)由取证自然裁决: 一个有实质 event 自动入流, 一个纯空壳按已拍板规则剔除, 无需新决策。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>上限 4000 unicode 字符, 含页脚严格守, 从最旧事件开始丢</td><td>用户 Q1 按推荐 + 去逃生口</td></tr>
+  <tr><td>D2</td><td>删 <code>--all</code>/<code>-n N</code> 及页脚提示与 limit 逻辑; <code>--check</code> 保留</td><td>用户 Q1/Q5 去逃生口</td></tr>
+  <tr><td>D3</td><td><code>\t</code> 分隔, 取消定宽补空; 压缩表头保留</td><td>用户第二轮 Q3/Q6</td></tr>
+  <tr><td>D4</td><td>文件列只留文件名, 去 <code>memory-bank/...</code> 前缀</td><td>用户第二轮 Q2</td></tr>
+  <tr><td>D5</td><td>摘要正文原样, 仅去开头 slug + 紧跟 <code> · </code>; 陈旧标记去动作词</td><td>用户第二/三轮 Q4/Q7</td></tr>
+  <tr><td>D6</td><td>每来源文件收拢一行, 所有类型统一; 时间取记录自带时间</td><td>用户第三轮按推荐</td></tr>
+  <tr><td>D7</td><td>摘要优先取关联 HTML <code>lede</code> 原文(30/30 覆盖); 纯状态词行剔除</td><td>用户第四轮 Q1/Q2 指向关联摘要 + 取证</td></tr>
+  <tr><td>D8</td><td>页脚压一行, <code>共N条</code> 按过滤后入流数计; 无 Done 计数</td><td>用户第四轮 Q4 按推荐</td></tr>
+  <tr><td>D9</td><td>只改命令输出格式; 本轮不提交; 不新建额外施工图文件(本计划除外)</td><td>用户 Q3/Q6 + 新指令</td></tr>
+</table>
+<p class="aside">以上均为 26-12-06 当日拍板。逐项处置表已在本计划 §04 固化, 执行时按表施工。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>4000 字符过紧</b>: 触发 — 实测输出常触顶且丢掉关键事件; 处置 — 先压缩每行摘要长度, 仍不足则另开计划调预算(范围守恒, 不在本批自行放宽)。</li>
+  <li><b>lede 过长挤占预算</b>: 触发 — 单条 lede 使输出触顶; 处置 — 保留 lede 首句截断, 该截断口径需用户另行拍板, 本计划不擅自定。</li>
+  <li><b>关联路径失效</b>: 触发 — <code>plan</code>/<code>issues</code> 指向的 HTML 不存在; 处置 — 回退最新 event detail; 取证已证当前 30/30 存在。</li>
+  <li><b>锚点断链</b>: 触发 — 改字样后他处逐字回指未同步; 处置 — rg 双向回验(铁律5)。</li>
+  <li><b>逃生口移除影响外部调用</b>: 触发 — 场景测试/文档仍传 <code>--all</code>; 处置 — 已在 §04 列入同步清单。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-06-1535</span> 初版: 来源 = 五轮 grilling + 4 批只读取证; 要点 = 4000 字符硬上限、去逃生口、每文件一行、摘要取关联 lede、逐项处置表与验收判据。</li>
+</ul>
+
+</div>
+</body>
+</html>

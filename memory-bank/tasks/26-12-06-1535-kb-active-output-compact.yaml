@@ -1,0 +1,34 @@
+topic: kb-active-output-compact
+plan: memory-bank/plans/26-12-06-1535-plan-kb-active-output-compact.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: code
+  state: open
+  evidence: ''
+  updated: 2026-12-06 15:35
+- id: restructure
+  state: open
+  evidence: ''
+  updated: 2026-12-06 15:35
+- id: tests
+  state: open
+  evidence: ''
+  updated: 2026-12-06 15:35
+- id: docs
+  state: open
+  evidence: ''
+  updated: 2026-12-06 15:35
+- id: gate
+  state: open
+  evidence: ''
+  updated: 2026-12-06 15:35
+events:
+- time: 2026-12-06 15:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按用户指令先立计划件(不实施不提交): kb.new plan 建 26-12-06-1535-plan-kb-active-output-compact.html + 伴随 task YAML 5 步(code/restructure/tests/docs/gate); 内容固化五轮 grilling 全部拍板(D1-D9)与取证数字(27 task/25 有关联/30 HTML 全存在/30-30 含 lede), §04 逐项处置表含验收判据。机检 kb.check/kb.docmap/doc.links/doc.drift 全绿, SLOT 清零 dark 在位。评审 r1-r4 四轮收敛: r2 两条 doc.caps 兜底失真文案、r3 两条(测试清单同类失真+协作文档冻结只读与写切片指令矛盾), 引文 7/7 逐字通过, 全部相关全修, 修 7 入池 0 检 7-7 轮 4; 修复取删兜底说辞出口(不接通 doc.caps 枚举 active-context, 避免复活用户已决定彻底移除的债务)。R4 零发现收敛。增量超 30 行(批次含上一批未提交改动), 自查通道关闭, 全程重派复评。test.full 全量复核中。'
+hold: ''
+checksum: 79c50f1b2ce230a6b168d688e0ad9708f0c2726a8d9aeedd6e977f80edce2b0b

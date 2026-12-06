@@ -39,15 +39,11 @@ import task_yaml  # noqa: E402  (机器区事件/状态读面单点)
 import timekit  # noqa: E402  (时间戳格式单点)
 from _common import (  # noqa: E402
     LAST_ACTIVE_RE,
-    SLICE_COUNT_LIMIT,
-    SLICE_COUNT_TARGET,
-    SLICE_COUNT_TARGET_MIN,
     SLICE_DIR,
     SLICE_FILE_RE,
     STALE_DAYS_VOLATILE,
     SUMMARY_RE,
     TITLE_RE,
-    cap_of,
     find_root,
     gen_cmd,
     html_meta,
@@ -61,8 +57,8 @@ DEFAULT_STALE_DAYS = STALE_DAYS_VOLATILE
 
 # 默认字节预算 (按 UTF-8 编码后计): AI 工具壳 (ZCode Bash) 内联上限 30,000 字节, 超限全量落盘 +
 # 只回 2,000 字符预览, 截断点切进多字节字符时预览整段乱码 (kb.pit show console-encoding-python-utf-8-text-true-locale
-# 2026-10-02 变体, 实测 kb.active 51KB 中招)。预算留 ~1/3 余量给 stderr 债务清单与增长;
-# 要全量走 --all (接受落盘, 读 *-stdout.log 即原文)。
+# 2026-10-02 变体, 实测 kb.active 51KB 中招)。预算留 ~1/3 余量给页脚与增长; 要全量走 --all
+# (接受落盘, 读 *-stdout.log 即原文)。kb.active 唯一的"限制"就是这个展示预算 —— 它不再报任何债务。
 DEFAULT_BYTE_BUDGET = 20000
 
 # 文件名前缀 `YY-MM-DD-HHMM` → 创建时间
@@ -118,21 +114,19 @@ def parse_last_active(text: str) -> tuple[datetime | None, bool]:
         return None, True
 
 
-def collect(slice_dir: Path, root: Path) -> tuple[list[dict], list[str], list[str]]:
-    """扫切片目录 → (按最后活动倒序的行, 问题清单, 债务清单)。
+def collect(slice_dir: Path, root: Path) -> tuple[list[dict], list[str]]:
+    """扫切片目录 → (按最后活动倒序的行, 问题清单)。
 
     **问题的判据是"结构坏了"**: 命名不合定宽前缀 / 三行头缺失 —— 它们守的是可解析性, 坏了就
     没有"下一次读"了。
 
-    **债务的判据只是"该蒸馏了"**(2026-09-30 债务制, 计划 26-09-30-2112): 单个切片超 cap 与
-    切片总数达到 `SLICE_COUNT_LIMIT`, 违反后读起来更贵、但事实源完好 —— 报进 `warns`, 提交不拦,
-    由 `doc.caps` / `kb.active` 现算输出并转告用户, 清理另开会话。提示文案带处置目标区间
-    `SLICE_COUNT_TARGET_MIN`~`SLICE_COUNT_TARGET`(一次降到该区间内, 免得刚清完又立刻触顶或清太狠丢近期上下文)。旧口径是判红, 实测后果是在会话最贵的时刻
-    (满载历史) 逼出一轮蒸馏返工, 而阈值原就是按 ~5 片/日校准的估计值。
+    **kb.active 不报债务**(2026-12-06 用户定调): 旧的切片尺寸 / 条数告警已移除 —— 时间流改为
+    零写入现算后, 存量切片冻结只读、不再蒸馏, "蒸馏到 N 条"的提示无从执行。切片尺寸自此无
+    机检债务行(`doc.caps` 的候选面不含 `active-context/`, 它是另一条独立链)。这里唯一的限制
+    是展示侧的 `DEFAULT_BYTE_BUDGET` 字节预算(截取, 不丢事实)。
     """
     rows: list[dict] = []
     problems: list[str] = []
-    warns: list[str] = []
 
     for path in sorted(slice_dir.glob("*.md")):
         if path.name.startswith("_"):
@@ -156,13 +150,6 @@ def collect(slice_dir: Path, root: Path) -> tuple[list[dict], list[str], list[st
         if not summary:
             problems.append(f"{rel}: 缺三行头元数据中的 `> 摘要:`")
 
-        cap = cap_of(rel)
-        if len(text) > cap:
-            warns.append(
-                f"{rel}: {len(text)} 字符 > 切片 cap {cap} —— **债务**: 不拦提交; 本会话不修, "
-                "转告用户另开会话清理(清理口径: 蒸馏进任务档案, 不是调 cap)"
-            )
-
         last, bad_last = parse_last_active(text)
         if bad_last:
             problems.append(f"{rel}: 「最后活动」存在但格式坏 (须严格 `YYYY-MM-DD HH:MM`) —— 取时走 `commands run kb.time time`")
@@ -179,14 +166,7 @@ def collect(slice_dir: Path, root: Path) -> tuple[list[dict], list[str], list[st
         )
 
     rows.sort(key=lambda r: r["last"], reverse=True)
-
-    if len(rows) >= SLICE_COUNT_LIMIT:
-        warns.append(
-            f"切片数 {len(rows)} 条 >= 上限 {SLICE_COUNT_LIMIT} 条 —— **债务**: 只告警, 不拦提交/收尾; "
-            f"处置目标 = 蒸馏到 {SLICE_COUNT_TARGET_MIN}<=目标<={SLICE_COUNT_TARGET} (一次降到位, 否则刚处理完又立刻超限或清太狠丢近期上下文); "
-            "把 14 天未动的切片蒸馏进任务档案后删除, 不足下限时停止删除"
-        )
-    return rows, problems, warns
+    return rows, problems
 
 
 def parse_stamp(value: str) -> datetime | None:
@@ -433,12 +413,12 @@ def main() -> int:
 
     if not slice_dir.is_dir():
         # 无切片目录 —— 不是错误: --check 无结构可校验; 默认视图照常从机器区现算时间流。
-        rows, problems, warns = [], [], []
+        rows, problems = [], []
         if args.check:
             sys.stderr.write(f"尚无 {slice_dir.name}/ 目录 (还没有冻结切片), 结构校验跳过\n")
             return 0
     else:
-        rows, problems, warns = collect(slice_dir, root)
+        rows, problems = collect(slice_dir, root)
 
     if args.check:
         for p in problems:
@@ -446,10 +426,6 @@ def main() -> int:
         if problems:
             sys.stderr.write(f"请修正后重跑 {gen_cmd(root, 'gen_active_recent.py')}\n")
             return 1
-        for w in warns:
-            sys.stderr.write(f"[债务] {w}\n")
-        if warns:
-            sys.stderr.write(f"cap 债务 {len(warns)} 项 —— 不拦提交; 本会话不修, 转告用户另开会话清理。\n")
         return 0
 
     events = collect_timeline(mb, root, slice_dir, slice_rows=rows)
@@ -461,8 +437,6 @@ def main() -> int:
         print(render_timeline(events, args.stale_days, datetime.now(), byte_budget=DEFAULT_BYTE_BUDGET))
     for p in problems:
         sys.stderr.write(f"[warn] {p}\n")
-    for w in warns:
-        sys.stderr.write(f"[债务] {w}\n")
     return 0
 
 

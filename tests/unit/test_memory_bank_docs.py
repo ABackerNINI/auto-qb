@@ -24,8 +24,8 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_doc_forms_decision_tree_declares_form_axis: 决策树带「形态判定 (Form)」列, 三值齐且写明与四工位正交 (2026-11-05 计划 §07 P3)
 - test_kb_cap_debt_is_discoverable_not_blocking: 造超限文件 → 必须报成 warn(债务) 而不是 problem
 - test_agents_md_cap_is_hard_not_debt: AGENTS.md 超 8,000 仍是 problem(硬规定), 且不出现在债务清单里
-- test_kb_slice_cap_and_count_are_debt_not_blocking: 切片尺寸 / 条数 → warns(债务); 命名 / 三行头仍判红
-- test_kb_slice_count_limit_warns_at_120_and_targets_band: 到 120 只告警(--check rc 0)、119 静默; 文案含上限 120 与处置目标区间「60<=目标<=80」
+- test_kb_baseline_slice_cap_is_debt_active_reports_none: kb.active 债务移除后 collect 二元组、结构坏仍判红; 基线切片尺寸债务(独立链)仍在
+- test_kb_active_has_no_slice_count_debt: 120 条切片也不报债务, --check rc 0 且 stderr 无债务行(防债务链复活)
 - test_kb_active_zero_write_in_all_modes: P2 零写入 —— 默认 / --all / -n / --check 一律不改盘; --check 仍拦坏命名切片
 - test_kb_active_timeline_includes_done_and_sources: P2 时间流 —— task YAML 事件+Done 当前状态、plan 状态戳、冻结切片同源入流并按时间倒序
 - test_kb_active_issue_timeline_uses_last_status_log: 真实 issue 日志 (HH:MM + 描述 + <strong>) 末行给时间, 多词 In Progress → Done 完整捕获; 坏 issue-stamp 不抹掉有效 doc-updated
@@ -238,33 +238,37 @@ def test_agents_md_cap_is_hard_not_debt(tmp_path: Path) -> None:
     )
 
 
-def test_kb_slice_cap_and_count_are_debt_not_blocking(tmp_path: Path, monkeypatch) -> None:
-    """切片尺寸 / 条数 → warns(债务); 命名 / 三行头 → problems(判红)。
+def test_kb_baseline_slice_cap_is_debt_active_reports_none(tmp_path: Path) -> None:
+    """kb.active 侧债务已移除(collect 二元组); 命名/三行头结构坏仍判红; 基线切片尺寸债务仍在。
 
-    `collect()` 返回三元组 (行, 问题, 债务): 债务侧的判据是"该蒸馏了", 问题侧的判据是"结构坏了"。
-    条数阈值用 monkeypatch 压到 2 —— 真造 71 个文件既慢又与校准数字耦合。
+    2026-12-06 用户定调彻底移除 kb.active 债务: 零写入现算后切片冻结只读、不再蒸馏, "蒸馏到 N 条"
+    无从执行。基线切片的尺寸债务走 gen_baseline_recent(独立于 kb.active), 不在本次移除范围。
     """
     import gen_active_recent
     import gen_baseline_recent
-
-    monkeypatch.setattr(gen_active_recent, "SLICE_COUNT_LIMIT", 2)
 
     slice_dir = tmp_path / "active-context"
     slice_dir.mkdir()
     for i in range(3):
         (slice_dir / f"26-01-0{i + 1}-0000-s{i}.md"
         ).write_text(f"# s{i}\n> 摘要: x\n> 最后活动: 2026-01-0{i + 1} 00:00\n", encoding="utf-8")
-    rows, problems, warns = gen_active_recent.collect(slice_dir, tmp_path)
+    rows, problems = gen_active_recent.collect(slice_dir, tmp_path)
     assert not problems, f"合规切片不该报问题: {problems}"
     assert len(rows) == 3
-    assert len(warns) == 1 and "债务" in warns[0], f"条数超限必须报成一条债务: {warns}"
 
-    # 命名坏了 = 结构问题, 仍判红(不因债务制放松)
+    # 尺寸超限(>12,000 slice cap)不再产生债务: collect 仍二元组、不报 problem、照常入行
+    (slice_dir /
+     "26-01-04-0000-big.md").write_text("# big\n> 摘要: x\n> 最后活动: 2026-01-04 00:00\n" + "x" * 13_000, encoding="utf-8")
+    rows, problems = gen_active_recent.collect(slice_dir, tmp_path)
+    assert not problems, f"尺寸超限不该判红(kb.active 无尺寸债务): {problems}"
+    assert len(rows) == 4, "超限切片仍应作为一行进入时间流"
+
+    # 命名坏了 = 结构问题, 仍判红(债务移除不放松结构守阵)
     (slice_dir / "bad-name.md").write_text("# bad\n", encoding="utf-8")
-    _rows, problems, _warns = gen_active_recent.collect(slice_dir, tmp_path)
+    _rows, problems = gen_active_recent.collect(slice_dir, tmp_path)
     assert any("文件名不合" in p for p in problems), f"不合规命名必须仍是 problem: {problems}"
 
-    # 基线切片同口径: 尺寸超限是债务
+    # 基线切片(独立链): 尺寸超限仍是债务, 不受 kb.active 债务移除影响
     base_dir = tmp_path / "memory-bank" / "testing" / "baselines"
     base_dir.mkdir(parents=True)
     # root 传 tmp_path, rel 才会是 `memory-bank/testing/baselines/...` → 命中 baseline-slice 档 (8,000)
@@ -274,21 +278,19 @@ def test_kb_slice_cap_and_count_are_debt_not_blocking(tmp_path: Path, monkeypatc
     assert any("债务" in w for w in warns2), f"基线切片超限必须报成债务: {warns2}"
 
 
-def test_kb_slice_count_limit_warns_at_120_and_targets_band(tmp_path: Path, monkeypatch, capsys) -> None:
-    """120 上限 / 60~80 处置目标区间: 到 120 只告警不失败, 低于 120 静默, 文案带可执行落点。
+def test_kb_active_has_no_slice_count_debt(tmp_path: Path, monkeypatch, capsys) -> None:
+    """2026-12-06 彻底移除: 120 条合规切片不产生任何债务行, --check rc 0 且 stderr 静默。
 
-    真实造 120 个合规切片(而非 monkeypatch 压小阈值), 把「达到即告警」与 `--check` 的退出码
-    一起钉住 —— 这两点正是 2026-11-03 改为「只通知、不拦」的验收判据。
+    真实造 120 个合规切片(而非 monkeypatch 压阈值), 钉住三件事: collect 返回二元组无 warns /
+    过时的「蒸馏到 60~80」文案不再出现 / --check 退出码仍 0(结构守阵不受影响)。三常量
+    SLICE_COUNT_* 已从 _common 删除, 本用例不再引用它们。
     """
     if str(SKILL_SCRIPTS) not in sys.path:
         sys.path.insert(0, str(SKILL_SCRIPTS))
     import gen_active_recent
     import _common
 
-    assert (_common.SLICE_COUNT_LIMIT, _common.SLICE_COUNT_TARGET_MIN, _common.SLICE_COUNT_TARGET) == (120, 60, 80), (
-        f"单点常量漂移: {_common.SLICE_COUNT_LIMIT} / "
-        f"{_common.SLICE_COUNT_TARGET_MIN} / {_common.SLICE_COUNT_TARGET}"
-    )
+    assert not any(n.startswith("SLICE_COUNT") for n in vars(_common)), ("SLICE_COUNT_* 三常量应随 kb.active 债务一并删除")
 
     slice_dir = tmp_path / "memory-bank" / "active-context"
     slice_dir.mkdir(parents=True)
@@ -299,19 +301,11 @@ def test_kb_slice_count_limit_warns_at_120_and_targets_band(tmp_path: Path, monk
             (slice_dir / f"26-01-{day:02d}-{hour:02d}00-s{i}.md"
             ).write_text(f"# s{i}\n> 摘要: x\n> 最后活动: 2026-01-{day:02d} {hour:02d}:00\n", encoding="utf-8")
 
-    write_slices(119)
-    _rows, problems, warns = gen_active_recent.collect(slice_dir, tmp_path)
-    assert not problems and not warns, f"119 < 120 不该告警: {warns}"
-
-    write_slices(120)  # 补第 120 片
-    _rows, problems, warns = gen_active_recent.collect(slice_dir, tmp_path)
+    write_slices(120)
+    _rows, problems = gen_active_recent.collect(slice_dir, tmp_path)
     assert not problems, f"合规切片不该报结构问题: {problems}"
-    assert len(warns) == 1, f"到 120 条必须正好一条债务告警: {warns}"
-    text = warns[0]
-    assert "120" in text and "上限" in text and "60" in text and "80" in text, f"告警文案缺可执行落点: {text}"
-    assert "不拦" in text, f"告警必须明示不拦: {text}"
 
-    # 达到上限时 `--check` 仍返回 0 —— 不阻断 kb.check / kb.wrap / 提交
+    # 120 条时 --check 仍返回 0, 且 stderr 无任何债务行(旧文案「蒸馏到」「上限 120」必须消失)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -319,8 +313,9 @@ def test_kb_slice_count_limit_warns_at_120_and_targets_band(tmp_path: Path, monk
          str(tmp_path), "--mb-dir",
          str(slice_dir.parent)],
     )
-    assert gen_active_recent.main() == 0, "到上限只告警, --check 退出码必须为 0"
-    assert "[债务]" in capsys.readouterr().err, "债务行应出现在 stderr"
+    assert gen_active_recent.main() == 0, "无债务时 --check 退出码必须为 0"
+    err = capsys.readouterr().err
+    assert "[债务]" not in err and "蒸馏到" not in err and "上限 120" not in err, (f"kb.active 不应再输出条数债务/过时蒸馏文案: {err}")
 
 
 def test_kb_active_zero_write_in_all_modes(tmp_path: Path, monkeypatch) -> None:
