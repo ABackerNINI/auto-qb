@@ -1,0 +1,34 @@
+topic: webui-notice-panel-redesign
+plan: memory-bank/plans/26-12-07-2105-plan-webui-notice-panel-redesign.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: contract
+  state: open
+  evidence: ''
+  updated: 2026-12-07 21:05
+- id: backend
+  state: open
+  evidence: ''
+  updated: 2026-12-07 21:05
+- id: frontend
+  state: open
+  evidence: ''
+  updated: 2026-12-07 21:05
+- id: panel
+  state: open
+  evidence: ''
+  updated: 2026-12-07 21:05
+- id: guards
+  state: open
+  evidence: ''
+  updated: 2026-12-07 21:05
+events:
+- time: 2026-12-07 21:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 两轮拍板 D1-D13 + 代码取证 + 三套可交互原型 + 五步实施与守阵清单成稿
+hold: ''
+checksum: 253d5cf1fda1a8cee979fb246b5c7cace01c768cf0250fae9d14e78d0ead187f

@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 通知面板重设计: 标题+明细契约 + 三套候选形态</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-notice-panel-redesign">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-07-2105">
+<meta name="doc-updated" content="26-12-07-2105">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-07-2105-webui-notice-panel-redesign.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+
+  /* ---------- 原型区外壳 ---------- */
+  .proto-hd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 18px 0 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--hair); border-radius: 7px; overflow: hidden; }
+  .seg button { appearance: none; border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 13px;
+    padding: 6px 14px; cursor: pointer; border-right: 1px solid var(--hair); }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: #1d2b35; color: var(--accent-ink); }
+  .seg button:hover { background: #18242d; }
+  .proto-note { font-size: 12.5px; color: var(--faint); }
+
+  .stage { display: flex; flex-direction: column; justify-content: flex-end; min-height: 620px;
+    background: radial-gradient(120% 90% at 80% 0%, #131c24 0%, #0b1015 70%);
+    border: 1px solid #1e2932; border-radius: 10px; padding: 18px 18px 0; }
+  .stage-body { flex: 1; display: flex; justify-content: flex-end; align-items: flex-end; }
+  .fakebar { height: 34px; margin: 0 -18px; padding: 0 12px; display: flex; align-items: center; gap: 9px;
+    border-top: 1px solid #1c2731; background: #0f161d; border-radius: 0 0 10px 10px; font-size: 11.5px; color: var(--faint); }
+  .fakebar .bell { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border: 1px solid #263440;
+    border-radius: 4px; background: #131c24; color: var(--dim); }
+  .fakebar .badge { min-width: 14px; padding: 0 4px; border-radius: 999px; background: #3a2226; color: #d98a8a;
+    font-family: var(--mono); font-size: 9.5px; font-weight: 600; text-align: center; line-height: 1.35; }
+  .fakebar .sp { flex: 1; }
+  .fakebar .spd { font-family: var(--mono); color: var(--dim); }
+
+  /* ---------- 面板通用 ---------- */
+  .panel { width: 460px; height: 520px; display: flex; flex-direction: column; overflow: hidden;
+    background: #151d25; border: 1px solid #2c3944; border-radius: 8px;
+    box-shadow: 0 26px 52px -26px #000, 0 0 0 1px #0b1015; margin-bottom: 12px; }
+  .p-hd { display: flex; align-items: center; gap: 7px; padding: 8px 12px; flex: none;
+    background: #1a232c; border-bottom: 1px solid #26313a; }
+  .p-hd .g { width: 13px; height: 13px; color: var(--warn); }
+  .p-hd-t { font-size: 13px; font-weight: 600; }
+  .p-hd-n { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .p-hd .grow { flex: 1; }
+  .p-btn { padding: 2px 9px; border: 1px solid #26313a; border-radius: 4px; background: #131c24;
+    color: var(--dim); font: inherit; font-size: 11.5px; cursor: pointer; }
+  .p-btn:hover { background: #1b2530; color: var(--ink); }
+  .p-x { border: 0; background: transparent; color: var(--faint); cursor: pointer; padding: 2px 4px; font: inherit; font-size: 14px; }
+  .p-x:hover { color: var(--ink); }
+
+  .p-tools { display: flex; align-items: center; gap: 6px; padding: 7px 10px; flex: none;
+    border-bottom: 1px solid #1f2a33; background: #131b23; }
+  .chip { border: 1px solid #26313a; background: #131c24; color: var(--dim); border-radius: 999px;
+    padding: 2px 9px; font: inherit; font-size: 11.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .chip i { font-family: var(--mono); font-style: normal; font-size: 10px; color: var(--faint); }
+  .chip.on { border-color: #3d5a6b; background: #17272f; color: var(--accent-ink); }
+  .chip.on i { color: var(--accent-ink); }
+  .q { flex: 1; min-width: 0; height: 24px; padding: 0 8px; border: 1px solid #26313a; border-radius: 4px;
+    background: #0f161d; color: var(--ink); font: inherit; font-size: 11.5px; }
+  .q:focus { outline: 0; border-color: #3d5a6b; }
+
+  .p-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+  .p-body::-webkit-scrollbar { width: 8px; }
+  .p-body::-webkit-scrollbar-thumb { background: #26313a; border-radius: 4px; }
+
+  .day { position: sticky; top: 0; z-index: 1; padding: 6px 12px 5px; font-size: 10.5px; letter-spacing: 0.06em;
+    color: var(--faint); background: #151d25; border-bottom: 1px solid #1c252d; }
+  .wm { display: flex; align-items: center; gap: 8px; padding: 5px 12px; font-size: 10px; letter-spacing: 0.06em;
+    color: #7f9aad; background: #131b23; border-top: 1px solid #1c252d; border-bottom: 1px solid #1c252d; }
+  .wm::before, .wm::after { content: ""; height: 1px; background: #2c3944; flex: 1; }
+
+  .g { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+  .k-error { color: var(--no); }
+  .k-warn { color: var(--warn); }
+  .k-info { color: #8aa9c9; }
+
+  /* ---------- A 收件箱 ---------- */
+  .r { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid #1c252d; cursor: pointer; }
+  .r:first-of-type { border-top: 0; }
+  .r:hover { background: #18222b; }
+  .r.open { background: #17222b; }
+  .r .ri { flex: none; padding-top: 2px; }
+  .r .rc { flex: 1; min-width: 0; }
+  .r .rt { font-size: 12.8px; font-weight: 600; line-height: 1.45; color: var(--ink); display: flex; align-items: baseline; gap: 6px; }
+  .r .src { flex: none; font-size: 9.5px; font-weight: 400; color: var(--faint); border: 1px solid #26313a;
+    border-radius: 3px; padding: 0 4px; line-height: 1.6; }
+  .r .rd { font-size: 11.8px; line-height: 1.5; color: var(--dim); margin-top: 2px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .r.open .rd { display: block; -webkit-line-clamp: unset; color: #b9c6d2; }
+  .r .racts { display: flex; gap: 6px; margin-top: 6px; }
+  .r .racts button { border: 1px solid #26313a; background: #131c24; color: var(--dim); border-radius: 3px;
+    font: inherit; font-size: 10.5px; padding: 1px 7px; cursor: pointer; }
+  .r .racts button:hover { color: var(--ink); background: #1b2530; }
+  .r .rm { flex: none; text-align: right; padding-top: 2px; }
+  .r .tm { font-family: var(--mono); font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+
+  /* ---------- B 泳道 ---------- */
+  .lane { border-top: 1px solid #1c252d; }
+  .lane:first-child { border-top: 0; }
+  .lane-hd { display: flex; align-items: center; gap: 6px; padding: 6px 12px; cursor: pointer;
+    font-size: 11px; letter-spacing: 0.05em; color: var(--dim); background: #131b23; }
+  .lane-hd .n { font-family: var(--mono); font-size: 10px; color: var(--faint); }
+  .lane-hd .chev { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .lane.k-error .lane-hd { border-left: 2px solid var(--no); }
+  .lane.k-warn .lane-hd { border-left: 2px solid var(--warn); }
+  .lane.k-info .lane-hd { border-left: 2px solid #8aa9c9; }
+  .lr { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-top: 1px solid #1a232c; cursor: pointer; }
+  .lr:hover { background: #18222b; }
+  .lr .lt { flex: 1; min-width: 0; font-size: 12.4px; font-weight: 600; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lr .ltime { flex: none; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+  .lr .new { flex: none; font-size: 9px; color: #7f9aad; border: 1px solid #2c3944; border-radius: 3px; padding: 0 3px; }
+  .lrd { padding: 0 12px 8px 20px; font-size: 11.8px; line-height: 1.55; color: #b9c6d2; border-top: 0; }
+
+  /* ---------- C 焦点卡 ---------- */
+  .focus { flex: none; padding: 12px 13px 11px; background: #17222b; border-bottom: 1px solid #26313a; }
+  .focus .fk { display: flex; align-items: center; gap: 6px; font-size: 10.5px; letter-spacing: 0.05em; color: var(--faint); }
+  .focus .ft { font-size: 15px; font-weight: 600; line-height: 1.35; margin-top: 5px; }
+  .focus .fd { font-size: 12.2px; line-height: 1.6; color: #b9c6d2; margin-top: 6px; }
+  .focus .fm { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+  .focus .fm .grow { flex: 1; }
+  .focus .fm button { border: 1px solid #2c3944; background: #131c24; color: var(--dim); border-radius: 3px;
+    font: inherit; font-size: 10.5px; padding: 1px 8px; cursor: pointer; }
+  .focus .fm button:hover { color: var(--ink); background: #1b2530; }
+  .tl { flex: 1; overflow-y: auto; }
+  .tl-row { display: flex; gap: 9px; padding: 7px 12px 7px 10px; cursor: pointer; border-top: 1px solid #1a232c; }
+  .tl-row:hover { background: #18222b; }
+  .tl-row.on { background: #1b2731; }
+  .tl-rail { flex: none; width: 10px; display: flex; flex-direction: column; align-items: center; }
+  .tl-node { width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-top: 5px; }
+  .tl-line { flex: 1; width: 1px; background: #26313a; margin-top: 3px; }
+  .tl-txt { flex: 1; min-width: 0; }
+  .tl-t { font-size: 12.2px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tl-row.on .tl-t { font-weight: 600; }
+  .tl-s { font-size: 10.5px; color: var(--faint); margin-top: 1px; }
+  .tl-time { flex: none; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+
+  /* ---------- 空态 ---------- */
+  .empty { padding: 54px 22px; text-align: center; }
+  .empty .ei { color: #3a4a57; }
+  .empty .et { font-size: 13px; color: var(--dim); margin-top: 10px; }
+  .empty .es { font-size: 11.5px; color: var(--faint); margin-top: 5px; line-height: 1.6; }
+  .empty .eb { margin-top: 12px; }
+  .confirm { display: flex; align-items: center; gap: 6px; justify-content: center; margin-top: 10px; }
+
+  .cost { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 14px 0 0; }
+  .cost > div { border: 1px solid var(--hair); border-radius: 6px; padding: 10px 12px; background: #131b23; font-size: 13px; }
+  .cost b { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; color: var(--accent-ink); margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-notice-panel-redesign</div>
+<h1>WEBUI 通知面板重设计: 标题+明细契约 + 三套候选形态</h1>
+<p class="lede">本篇只回答: 怎么把状态栏那个"日志尾巴"改成有主次、有时间层次、能交互的通知面板——并且把"标题/明细"从渲染层的正则猜切分，改成后端到前端的显式契约。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-07-2105 · <b>doc-updated</b> 26-12-07-2105 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令(「通知窗口没有设计感、时间点占空间、信息平铺、无交互」) + grilling 两轮(D1–D13) + 代码取证<br>
+  <b>关联</b> 面板本体 <code>shared/tpl/overlays.html</code> · 样式单点 <code>shared/console_hub_controls.css</code> · 契约单点 <code>src/auto_qb/infra/logging.py</code>
+</div>
+
+<h2><span class="no">§01</span>目标与判定口径</h2>
+
+<p>今天这个面板叫"通知"，实际是"错误日志的尾巴"：一行一条、时间戳定宽占位、正文和标题同一字重、除了复制什么都做不了。这次要它变成<b>通知收件箱</b>——能一眼分主次、能按类收窄、能看长文、能知道自己看没看过。</p>
+
+<h3>三条验收判据（做完能不能说"成了"）</h3>
+<ol>
+  <li><b>主次可分</b>：同一条通知里，标题 12.8px/600 与明细 11.8px/400 拉开两级；标题不超过一行，明细默认两行截断可展开。判据 = 任意一条通知在 460px 宽下，标题与明细的字重、字号、颜色三处都不同。</li>
+  <li><b>时间不占横向空间</b>：右缘时间列从「<code>HH:MM:SS</code> 定宽 8 字符」压到「5–6 字符相对时间」，绝对时间只在悬停/展开时出现。判据 = 正文可用宽度从约 330px 提到约 390px（同宽面板）。</li>
+  <li><b>可交互</b>：按严重度筛选、关键词搜索、单条展开、新通知水位线、清空二次确认，五项全部可用键盘到达（Tab 可达、Esc 关闭面板、焦点回到入口钮）。</li>
+</ol>
+<p class="aside">键盘这条必须有 e2e 断言兜底（见 §06 S4 / §07）：Tab 能遍历五项、Esc 关面板且焦点回到状态栏入口钮，不能只靠走查。</p>
+
+<h3>不变量（改动不许碰）</h3>
+<ul>
+  <li><b>三来源同一数组</b>：toast 的 error/timeout、后端 errlog 环、<code>_recordNotice</code> 陈述型通知，仍写同一个 <code>_errHistory</code>；<code>_recordNotice</code> 仍不许建 DOM 浮层（2026-10-09 遮挡截图的实报）。</li>
+  <li><b>单一写线程</b>：后端环仍只由日志线程经锁写、Web 线程只读；前端仍只有主线程改数组。</li>
+  <li><b>挂载位置</b>：面板必须挂 <code>#app</code> 根层——放进任何 <code>clip-path</code>/<code>transform</code> 容器，<code>fixed</code> 后代会被裁剪或改包含块。</li>
+  <li><b>四皮肤令牌相等</b>：新增令牌必须四皮肤同轮补名；面板仍是"四皮肤共用本层、皮肤零差异"。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+
+<h3>取证（行号即事实）</h3>
+<table>
+  <tr><th style="width:34%">位置</th><th>今天是什么样</th></tr>
+  <tr><td><code>shared/tpl/overlays.html:22-46</code></td><td>面板 = 头部（铃铛+「通知」+「N 条」+清空+关闭）+ <code>.err-row</code> 平铺。每行固定四段：<code>.err-ts</code>(HH:MM:SS) + <code>.err-dot</code>(7px 色点) + <code>.err-text</code>(单段文本) + 可选「后端」小标 + hover 才显的复制钮。</td></tr>
+  <tr><td><code>shared/console_hub_controls.css:408</code></td><td><code>.err-panel</code> 宽 <code>min(430px, 100vw-40px)</code>，右下角贴状态栏，<code>max-height</code> 兜底。行内 <code>.err-ts</code> 是 <code>flex:none</code> 的 8 字符 mono 定宽槽。</td></tr>
+  <tr><td><code>shared/ui_feedback.js:35</code></td><td><code>ERR_HISTORY_CAP = 50</code>，环形缓冲，新在上。</td></tr>
+  <tr><td><code>src/auto_qb/webui/runtime_common.py:105</code></td><td><code>WebErrLogHandler.emit</code>：WARNING+ → 多行合一 → 截断 <code>WEB_ERR_MSG_MAX=500</code> → <code>append_err(msg, level)</code>。<b>只有 msg 一个字符串字段，没有标题概念。</b></td></tr>
+  <tr><td><code>src/auto_qb/webui/runtime_stream.py:82</code></td><td><code>append_err(msg, level)</code> 入环 <code>{seq, ts, level, msg}</code>，出锁广播 <code>notify("errlog", {seq, level, msg})</code>。</td></tr>
+  <tr><td><code>shared/lifecycle.js:594</code></td><td><code>_mergeBackendErrlog</code> 把环条目映射成 <code>{id, seq, ts, kind, text: it.msg, source:"backend"}</code>。</td></tr>
+  <tr><td><code>flux/fx-mount.js:291</code></td><td><b>现役的"猜"</b>：<code>shapeToastText</code> 用正则 <code>TOAST_SPLIT = /^([^:：,，()（）\n]{1,14})[:：,，]\s*([\s\S]{2,})$/</code> 把一句话切成 <code>.toast-t</code> 主标题 + <code>.toast-s</code> 说明。只在 flux 皮肤生效，只在 toast 上生效，面板完全不享受。</td></tr>
+</table>
+
+<h3>规模（决定了不能"一次性全改"）</h3>
+<table>
+  <tr><th style="width:46%">面</th><th>数量</th><th>说明</th></tr>
+  <tr><td><code>this.toast(...)</code> 调用点</td><td>136 处 / 26 文件</td><td>其中 error / timeout 共 <b>36 处</b>会进面板；其余是瞬时回执，不进面板。</td></tr>
+  <tr><td><code>_recordNotice(...)</code></td><td>2 处</td><td>陈述型通知（列偏好空存储、免打扰生效一类）。</td></tr>
+  <tr><td><code>logger.warning+</code> 调用点</td><td><b>321 处 / 61 文件</b></td><td>全部会进 errlog 环，也就全部会进面板。这是"所有通知走标题+明细"的真正工作量。</td></tr>
+</table>
+
+<h3>四条痛点，逐条对应现状</h3>
+<ul>
+  <li><b>时间点占空间</b>：<code>.err-ts</code> 是 <code>flex:none</code> 的 <code>HH:MM:SS</code>，8 字符 mono 槽在 430px 面板里恒占约 62px（含间距），而 90% 的行同属"今天"，秒级精度对读者零价值。</li>
+  <li><b>信息平铺</b>：<code>.err-text</code> 一段 12.3px 常规字重。errlog 原文往往是「<i>动作失败: 原因</i>」两句粘在一起，读者要用标点自己找分界——这就是"没有重点"的机制来源。</li>
+  <li><b>无交互</b>：只有清空与单条复制。50 条里找一条"今天下午那个 403"只能靠肉眼滚。</li>
+  <li><b>无已读语义</b>：开面板即清零徽标，面板内没有任何"这条是新的"标记，关掉再开就分不清哪几条刚进来。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+
+<p>主线一句话：<b>先把"标题 + 明细"变成数据，再把面板改成消费这份数据的三套候选形态之一。</b>顺序不能反——先改 UI 就只能继续在渲染层猜，正是这次要根除的东西。</p>
+
+<h3>决策表（grilling 两轮，D1–D13）</h3>
+<table>
+  <tr><th style="width:8%">编号</th><th style="width:22%">决策</th><th>结论</th></tr>
+  <tr><td>D1</td><td>改造范围</td><td>只改面板本体 + 入口钮视觉微调；toast 的动效与停留策略不动（但 toast 的<b>文本来源</b>要跟着契约改，见 D8）。</td></tr>
+  <tr><td>D2</td><td>落地层</td><td>四皮肤共用层一次改（<code>overlays.html</code> + <code>console_hub_controls.css</code>），颜色全走令牌，皮肤零分支。</td></tr>
+  <tr><td>D3</td><td>"3 个模板"</td><td>三个<b>候选面板形态</b>供选一个：A 收件箱 / B 泳道 / C 焦点卡。不是三种载体。</td></tr>
+  <tr><td>D4</td><td>交互边界</td><td>取：①按严重度筛选 ②关键词搜索 ③按天分组+相对时间 ④长文本单条展开 ⑥清空二次确认。⑤单条忽略 / ⑦j-k 键盘导航 / ⑧跳日志页留后续。</td></tr>
+  <tr><td>D5</td><td>时间口径</td><td>相对时间（刚刚 / N 分钟前 / 昨天 HH:MM），跨天插日期分隔；绝对时间只在展开态与悬停 <code>title</code> 出现。</td></tr>
+  <tr><td>D6</td><td>尺寸</td><td>数据侧 50 条不动；面板 430 → 460 宽，高度上限 <code>min(560px, 100vh - statusbar - 24px)</code>。</td></tr>
+  <tr><td>D7</td><td>守阵</td><td>允许改结构断言，保留三条数据流不变式（§07 列清单）。</td></tr>
+  <tr><td>D8</td><td>标题+明细来源</td><td><b>动后端</b>：所有通知走显式标题 + 明细，禁止从句子猜切分。</td></tr>
+  <tr><td>D9</td><td>原型深度</td><td>三套都做完整可交互（真筛选/真搜索/真展开），同一份样例数据、同一个外壳。</td></tr>
+  <tr><td>D10</td><td>行内结构</td><td>不拆、不猜——标题与明细由产生点显式给出，渲染层不做任何语义切分。</td></tr>
+  <tr><td>D11</td><td>筛选器</td><td>常驻一行 chip（全部/错误/警告/告知，带计数）+ 右侧搜索框；搜索只做子串匹配，不做语法。</td></tr>
+  <tr><td>D12</td><td>已读水位</td><td>打开面板时把当前最大 <code>seq</code> 记成会话内水位，画一条「新通知 / 更早」分隔线；不持久化、不加字段、不写 state_file。</td></tr>
+  <tr><td>D13</td><td>动效</td><td>只给筛选/搜索切换加 120ms 交叉淡入；行不做逐条入场；全部配 <code>prefers-reduced-motion</code> 降级。</td></tr>
+</table>
+
+<h2><span class="no">§04</span>数据契约：把"标题/明细"变成字段</h2>
+
+<p>核心判断：<b>标题不是排版属性，是数据属性。</b>一句话里哪半句是标题，只有产生它的那行代码知道；让渲染层去猜，就必然有猜错的那一类（现在 flux 的 <code>TOAST_SPLIT</code> 就是猜错的重灾区：errlog 原文里的冒号经常是路径或端口的一部分）。</p>
+
+<h3>4.1 键与读取器：扩 <code>src/auto_qb/infra/logging.py</code></h3>
+<p>这个文件已经有一套现成范式——<code>DOMAIN_ATTR</code> / <code>SILENT_ATTR</code> 由产生侧打标、出口侧读取，注释里写明了为什么键必须放 infra（被 webui / notify / hr 三侧共用，放 hr 会成环）。新键照抄这套，不新开模块。</p>
+<pre><code><span class="cm"># ---------- 通知的「标题 / 明细」标记 ----------</span>
+TITLE_ATTR  = "aq_title"
+DETAIL_ATTR = "aq_detail"
+
+def record_title(record: logging.LogRecord) -&gt; str:
+    <span class="cm">"""产生侧显式给出的标题; 未打标返回空串(出口决定兜底, 不在这里猜)"""</span>
+    return str(getattr(record, TITLE_ATTR, "") or "")
+
+def record_detail(record: logging.LogRecord) -&gt; str:
+    return str(getattr(record, DETAIL_ATTR, "") or "")
+
+def notify(logger, level, title, detail="", *, domain="", silent=False):
+    <span class="cm">"""通知产生侧单点: 挂标题/明细/层/档位后交给 logger
+
+    与 hr/log.py::emit 同形 —— 层与档位仍是"归属方的陈述", 出口只读不判。
+    domain 收字符串不收 event id: infra 不能反向依赖 hr(依赖方向 hr -&gt; infra)。
+    """</span>
+    logger.log(level, detail or title, extra={
+        TITLE_ATTR: title, DETAIL_ATTR: detail,
+        DOMAIN_ATTR: domain, SILENT_ATTR: bool(silent),
+    })</code></pre>
+
+<h3>4.2 出口：<code>WebErrLogHandler.emit</code> 读字段 + 结构兜底</h3>
+<pre><code>title  = record_title(record)
+detail = record_detail(record)
+src    = record_domain(record) or record.name.rsplit(".", 1)[-1]   <span class="cm"># 模块名 = 结构身份, 不是语义猜测</span>
+if not title:
+    title = src          <span class="cm"># 兜底: 标题退化成来源名, 明细仍是原文</span>
+if not detail:
+    detail = msg         <span class="cm"># 兜底: 未打标的老调用点, 原文整段进明细</span>
+self._runtime.append_err(title=title, detail=detail, src=src, level=record.levelname)</code></pre>
+<p>截断口径不能只管 <code>msg</code>：<b>折叠 + <code>WEB_ERR_MSG_MAX=500</code> 统一放到 <code>append_err</code> 入口</b>，对 <code>title</code> / <code>detail</code> 同尺执行（标题另收 80 字上限，保证单行不溢出）。否则打标路径会绕过今天 handler 里的截断，长标题把面板撑破。</p>
+<p class="aside">兜底的取舍要写清楚：<b>兜底只做"结构化降级"，不做"句子切分"。</b>未打标的调用点会显示成「标题 = 模块名、明细 = 原文」，看起来不完美，但它<b>不会猜错</b>——而且这个中间态是可见的、可统计的（§07 的 AST 棘轮就是数它）。一旦允许兜底去切句子，就等于把 fx-mount 的正则搬到后端，问题原样复活。</p>
+
+<h3>4.3 环与接口：条目换形</h3>
+<table>
+  <tr><th style="width:26%">面</th><th style="width:37%">今天</th><th>改后</th></tr>
+  <tr><td>环条目</td><td><code>{seq, ts, level, msg}</code></td><td><code>{seq, ts, level, title, detail, src}</code></td></tr>
+  <tr><td><code>append_err</code></td><td><code>append_err(msg, level)</code></td><td><code>append_err(*, title, detail, src, level)</code>（关键字参数，防位置错配）</td></tr>
+  <tr><td>SSE 载荷</td><td><code>{seq, level, msg}</code></td><td><code>{seq, level, title, detail, src}</code>（仍不推 ts，到达时刻补）</td></tr>
+  <tr><td><code>/api/errlog</code></td><td><code>{items:[{seq,ts,level,msg}], last}</code></td><td><code>{items:[{seq,ts,level,title,detail,src}], last}</code></td></tr>
+  <tr><td>前端 <code>_errHistory</code> 条目</td><td><code>{id, seq, ts, kind, text, source}</code></td><td><code>{id, seq, ts, kind, title, detail, src, source}</code>（<code>text</code> 退役）</td></tr>
+</table>
+<p><b>不做双形兼容</b>：<code>/api/errlog</code> 与 SSE 只有本仓库前端一个消费者，前后端同轮发布；旧标签页刷新即恢复。加兼容分支等于给一次干净换形留两条永远拆不掉的活路。</p>
+
+<h3>4.4 前端三处来源改造</h3>
+<pre><code><span class="cm">// 1) toast: 位置参数不动(136 处调用零改动), 明细走 opts.detail —— 36 处 error/timeout 补一行</span>
+toast(title, kind = "info", ms = null, opts = {})   <span class="cm">// opts.detail 新增</span>
+this.toast("删除失败", "error", null, { detail: "qB 返回 409: 种子仍在做种且有活动连接" });
+<span class="cm">// opts.detail 必须透传 _finishToast / _recordErrorToast —— busy 原位升级成终态那条路径也要带明细入历史</span>
+
+<span class="cm">// 2) 陈述型通知: 两个参数</span>
+_recordNotice(title, detail)
+
+<span class="cm">// 3) 后端条目合并: 直接映射, 不再拿 msg 当 text</span>
+{ id: "b"+it.seq, seq: it.seq, ts: _errBackendClock(it.ts), kind: _errLevelKind(it.level),
+  title: it.title, detail: it.detail, src: it.src, source: "backend" }</code></pre>
+
+<h3>4.5 顺手退役现役的"猜"</h3>
+<p><code>flux/fx-mount.js</code> 的 <code>shapeToastText</code> 与 <code>TOAST_SPLIT</code> 一并退役：模板改成两个字段两个节点，四皮肤共用，flux 只保留动效。这一步是"猜"从代码里彻底消失的判据——<b>改造完成后全仓库不该再有任何"按标点切一句话"的代码</b>（可用 grep 验证：<code>TOAST_SPLIT</code> 零命中）。</p>
+
+<h2><span class="no">§05</span>三套候选形态（可交互原型）</h2>
+
+<p>下面是同一份样例数据（14 条、跨 3 天、三种严重度、三种来源、含长短文本）在三种信息架构下的样子。<b>都能真点</b>：切 chip 会真筛，搜框会真过滤，点行会真展开，清空会真问你一次。</p>
+
+<div class="proto-hd">
+  <div class="seg" id="seg">
+    <button data-form="A" class="on">A · 收件箱</button>
+    <button data-form="B">B · 泳道</button>
+    <button data-form="C">C · 焦点卡</button>
+  </div>
+  <span class="proto-note">面板宽 460 / 高 520，下方灰条是状态栏（入口钮位置不变）</span>
+</div>
+
+<div class="stage">
+  <div class="stage-body"><div id="proto"></div></div>
+  <div class="fakebar">
+    <span class="bell"><svg class="g" viewBox="0 0 16 16"><path d="M6.2 12.8h3.6"/><path d="M8 3a3.1 3.1 0 0 0-3.1 3.1v2.7L3.9 11h8.2l-1-2.2V6.1A3.1 3.1 0 0 0 8 3z"/></svg><span class="badge" id="fbadge">3</span></span>
+    <span class="sp"></span>
+    <span class="spd">12.4 MiB/s</span>
+  </div>
+</div>
+
+<h3>A · 收件箱（按天分组 + 水位线）</h3>
+<div class="cost">
+  <div><b>优点</b>时间语义最强：最近发生的在最上面，日期分隔把"今天/昨天"一眼分开；密度最高，一屏 8–9 条。</div>
+  <div><b>代价</b>严重度靠图标与左缘色区分，混排时"哪类多"要数；chip 上的计数补了这个缺口。</div>
+  <div><b>范式来源</b>macOS 通知中心 / GitHub 通知列表 / 邮件收件箱——都是"时间为主轴、标题为锚点"。</div>
+</div>
+
+<h3>B · 泳道（按严重度分层）</h3>
+<div class="cost">
+  <div><b>优点</b>严重度一眼分层：错误永远在最上面，不会被一堆"告知"淹掉；每条压到一行，扫读最快。</div>
+  <div><b>代价</b>时间顺序被打破，同一分钟的三条会分散在三条泳道；空泳道必须能折叠，否则浪费高度。</div>
+  <div><b>范式来源</b>Slack 活动流 / 监控看板的 severity lanes。</div>
+</div>
+
+<h3>C · 焦点卡（单条详读 + 时间轴）</h3>
+<div class="cost">
+  <div><b>优点</b>单条信息量最大：标题 15px、明细不限行，长 errlog 原文与堆栈摘要都读得下；适合"逐条处理"。</div>
+  <div><b>代价</b>一次只看一条，扫读效率最低；面板宽度建议放到 520，否则焦点卡与时间轴抢空间。</div>
+  <div><b>范式来源</b>Linear Inbox / Sentry issue 详情 / 邮件阅读窗格。</div>
+</div>
+
+<p><b>推荐 A</b>：你的原话是"信息平铺、没有重点"——重点靠的是<b>标题/明细的字级差</b>（A/B/C 都有），而"最近发生了什么"靠的是时间轴（只有 A 完整保留）。B 的严重度优先适合"值班盯错误"，C 适合"逐条排障"，两者都是 A 的补充而不是替代。若你更想要"错误永不沉底"，选 B，实施批次不变。</p>
+
+<h2><span class="no">§06</span>实施步骤</h2>
+
+<table>
+  <tr><th style="width:6%">步</th><th style="width:14%">id</th><th style="width:44%">内容</th><th>验收判据</th></tr>
+  <tr>
+    <td>S1</td><td><code>contract</code></td>
+    <td><code>infra/logging.py</code> 加 <code>TITLE_ATTR</code>/<code>DETAIL_ATTR</code>/<code>record_title</code>/<code>record_detail</code>/<code>notify()</code>；不动任何调用点。</td>
+    <td>新增单测：打标记录能读出标题明细；未打标返回空串（不猜）。既有 logging 测试全绿。</td>
+  </tr>
+  <tr>
+    <td>S2</td><td><code>backend</code></td>
+    <td><code>WebErrLogHandler.emit</code> 读字段 + 结构兜底；<code>append_err</code> 换关键字签名；环/SSE/<code>/api/errlog</code> 换形。</td>
+    <td>真机打一条 WARNING：<code>/api/errlog</code> 返回 <code>{title, detail, src}</code> 且 <code>src</code> 为模块名；<code>errlog</code> 相关单测更新后绿。</td>
+  </tr>
+  <tr>
+    <td>S3</td><td><code>frontend</code></td>
+    <td><code>toast</code> 加 <code>opts.detail</code>；<code>_recordNotice(title, detail)</code>；<code>_errHistory</code> 换形；<code>_mergeBackendErrlog</code> 映射；toast 模板两行；<code>TOAST_SPLIT</code> 退役。</td>
+    <td>36 处 error/timeout 全部带 <code>detail</code>（含 busy→终态原位升级路径：明细经 <code>_finishToast</code> 透传到 <code>_recordErrorToast</code>）；<code>grep TOAST_SPLIT</code> 零命中；toast 单行条外观零变化。</td>
+  </tr>
+  <tr>
+    <td>S4</td><td><code>panel</code></td>
+    <td>按选定形态重写面板结构与样式；chip 筛选 + 搜索 + 展开 + 水位线 + 清空确认；动效降级。</td>
+    <td>e2e：切 chip 后可见行数与 chip 计数一致；搜索无匹配出空态；展开后行高变化不撑破面板；水位线按会话内最大 <code>seq</code> 出现在分隔处且关面板即失效；清空须经二次确认，取消不清空；Tab 遍历五项、Esc 关闭且焦点回入口钮；<code>prefers-reduced-motion</code> 下无动画。</td>
+  </tr>
+  <tr>
+    <td>S5</td><td><code>guards</code></td>
+    <td>改结构断言；加 AST 棘轮；四皮肤类名配对守阵补新类；补 <code>kb.pit</code> 若踩坑。</td>
+    <td><code>test.full</code> 全绿；棘轮基线落盘且只减不增。</td>
+  </tr>
+</table>
+
+<h3>分期与顺序的理由</h3>
+<ul>
+  <li><b>S1–S2 必须先于 S4</b>：面板要渲染标题，标题得先在数据里。反过来做，S4 写完还得回头改一遍。</li>
+  <li><b>S3 与 S2 同轮发布</b>：接口换形不能跨版本，前后端同批。</li>
+  <li><b>321 处后端打标不在本计划内</b>：S1–S5 只保证"能打标、能兜底、能数账"；真正把 321 处逐批打完是后续按模块推进的独立工作（棘轮数字就是进度条）。</li>
+</ul>
+
+<h2><span class="no">§07</span>守阵与测试改动清单</h2>
+
+<table>
+  <tr><th style="width:38%">文件</th><th>改什么</th><th style="width:20%">必须保留的断言</th></tr>
+  <tr><td><code>tests/unit/test_webui_error_history.py</code></td><td>结构断言从「<code>.err-row</code> 四段」改为「标题节点 + 明细节点 + 时间节点」；<code>.err-panel</code> 挂载点与 <code>v-if</code> 保留。</td><td>三来源仍写同一 <code>_errHistory</code>；<code>_recordNotice</code> 不建 DOM；面板挂 <code>#app</code> 根层；cap 仍引用单点常量。</td></tr>
+  <tr><td><code>tests/unit/test_webui_static_dom_page_store.py</code></td><td>空存储提示改走两参 <code>_recordNotice</code> 后同步。</td><td>出口仍是通知面板，不许回退成浮层。</td></tr>
+  <tr><td><code>tests/unit/test_webui_static_skins_skin.py</code></td><td>新面板类名（如 <code>.nt-*</code> 族）纳入配对守阵的 used 面。</td><td>四皮肤级联面都有定义。</td></tr>
+  <tr><td>新增 <code>tests/unit/test_webui_notice_contract.py</code></td><td>契约单测：打标可读、未打标兜底为模块名、<code>append_err</code> 关键字签名、SSE 载荷含四字段。</td><td>兜底不许出现"按标点切分"的实现（可用 grep 断言 <code>TOAST_SPLIT</code> 与后端正则切分均零命中）。</td></tr>
+  <tr><td>新增 AST 棘轮</td><td>扫 <code>src/auto_qb/**/*.py</code> 的 <code>logger.warning+</code> 调用点，统计<b>未走 <code>notify()</code></b> 的数量，基线落盘，只减不增。</td><td>基线文件即进度条；新增未打标调用点直接判红。</td></tr>
+  <tr><td>新增 <code>tests/e2e/notice-panel.spec.mjs</code></td><td>键盘可达与两项会话内交互：Tab 遍历五项、Esc 关面板且焦点回入口钮；水位线按最大 seq 出现且关面板失效；清空二次确认（取消不清空）。</td><td>不触碰真实用户数据；全部用桩数据。</td></tr>
+  <tr><td>会话状态隔离断言</td><td>操作筛选/搜索/展开/水位后比对 <code>state_file</code> 字节不变，并断言请求体不含这些字段。</td><td>五项状态只活在组件内，不进 state_file。</td></tr>
+  <tr><td>sprite 守阵</td><td>若新面板要新图标（筛选/搜索/折叠），四个 <code>index.html</code> 的 symbol 集必须同步——现有守阵已钉"三皮肤 symbol 集两两相等"。</td><td>四处同轮补名。</td></tr>
+</table>
+
+<h2><span class="no">§08</span>风险与对策</h2>
+
+<table>
+  <tr><th style="width:24%">风险</th><th style="width:30%">触发条件</th><th>处置</th></tr>
+  <tr><td>中间态难看</td><td>S2 上线后、321 处未打标前，面板大量出现"标题 = 模块名"。</td><td>先给高频模块打标（<code>core</code> / <code>relocate</code> / <code>webui</code> 三个覆盖大多数真实告警），其余按棘轮逐批烧；兜底形态本身可读（模块名 + 原文），不阻塞。</td></tr>
+  <tr><td>toast 第二行影响四皮肤</td><td>模板加节点后，单行回执条被撑高或字重错乱。</td><td>只在 <code>detail</code> 非空时渲染第二行；单行条 DOM 结构与今天逐字节相同，四皮肤视觉零变化。</td></tr>
+  <tr><td>面板变高挡住主表</td><td>分组 + 展开后内容超屏。</td><td>高度上限 <code>min(560px, 100vh - statusbar - 24px)</code> + 内部滚动 + 日期头 sticky；<code>fixed</code> 定位与 z-index 121 不动。</td></tr>
+  <tr><td>筛选/搜索状态泄漏</td><td>新增筛选状态被误写进 state_file 或被多标签共享。</td><td>筛选/搜索/展开/水位全部是<b>会话内</b>组件状态，不进 state_file、不进 <code>_errHistory</code> 条目、不参与后端请求。</td></tr>
+  <tr><td>接口换形跨版本</td><td>旧标签页连着新后端。</td><td>同轮发布；旧页面的 <code>_mergeBackendErrlog</code> 读不到 <code>text</code> 会渲染空行，用户刷新即恢复——不做双形兼容（D8 已定）。</td></tr>
+  <tr><td>水位线语义被误读成"已读"</td><td>用户以为关掉面板后分隔线还在。</td><td>文案写「新通知 / 更早」而不是「未读 / 已读」；关面板即失效，且不改变未读徽标既有口径。</td></tr>
+</table>
+
+<h2><span class="no">§09</span>待拍板清单</h2>
+
+<table>
+  <tr><th style="width:8%">编号</th><th style="width:30%">问题</th><th style="width:32%">默认（推荐）</th><th>备选</th></tr>
+  <tr><td>P1</td><td>落地形态选哪套？</td><td>A 收件箱</td><td>B 泳道（要"错误永不沉底"）/ C 焦点卡（要"逐条详读"）</td></tr>
+  <tr><td>P2</td><td>兜底标题用模块名可接受吗？</td><td>可接受，且 UI 不标"未标注"（避免把内部术语暴露给用户）</td><td>兜底标题写「系统」这类通用词（更含糊，但更像人话）</td></tr>
+  <tr><td>P3</td><td>toast 是否也显示第二行？</td><td>显示，仅 <code>detail</code> 非空时</td><td>toast 保持单行，只有面板消费 <code>detail</code></td></tr>
+  <tr><td>P4</td><td>面板宽度 460 够不够？</td><td>460（A/B 够用）</td><td>若选 C 则 520</td></tr>
+  <tr><td>P5</td><td>环条目是否保留 <code>msg</code> 一版？</td><td>不保留（无外部消费者，一次换干净）</td><td>保留一版做兼容垫片</td></tr>
+</table>
+
+<h2><span class="no">§10</span>拍板记录</h2>
+
+<table>
+  <tr><th style="width:8%">编号</th><th style="width:30%">结论</th><th style="width:16%">日期</th><th>来源</th></tr>
+  <tr><td>D1–D7</td><td>范围 / 落地层 / 三形态 / 交互集 / 时间口径 / 尺寸 / 守阵</td><td>26-12-07</td><td>grilling 第一轮，用户「按推荐」</td></tr>
+  <tr><td>D8</td><td><b>标题+明细动后端，所有通知走显式两段</b></td><td>26-12-07</td><td>grilling 第二轮，用户改判（原推荐"不拆不猜"被否：信息平铺的根因就是没有重点）</td></tr>
+  <tr><td>D9–D13</td><td>三套都做完整可交互 / 行内结构由产生点给出 / chip 筛选 / 水位线不持久化 / 动效克制</td><td>26-12-07</td><td>grilling 第二轮，用户「其余按推荐」</td></tr>
+</table>
+
+<h2><span class="no">§11</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-07-2105</span> 初版：grilling 两轮（D1–D13）+ 代码取证（面板/环/处理器/fx 切分正则/调用点计数）+ 三套可交互原型 + 五步实施与守阵清单。</li>
+</ul>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var ITEMS = [
+    { id: 1,  k: "error", day: 0, hm: "21:02", ago: 2,   src: "qB 连接", t: "qB 登录被拒",
+      d: "返回 401 Unauthorized：用户名或密码与 config.yml 不符。本轮执行已暂停，修正配置后自动恢复。" },
+    { id: 2,  k: "warn",  day: 0, hm: "20:58", ago: 6,   src: "站点抓取", t: "MTEAM 抓取超时",
+      d: "30s 内未返回响应，已重试 2 次；本轮该站点按 0 结果处理，下一轮再试。" },
+    { id: 3,  k: "error", day: 0, hm: "20:47", ago: 17,  src: "删除", t: "删除 2 个种子失败",
+      d: "qB 返回 409 Conflict：种子仍在做种且有活动连接，未执行强制删除。" },
+    { id: 4,  k: "info",  day: 0, hm: "20:31", ago: 33,  src: "列偏好", t: "本地址还没有列偏好记录",
+      d: "列宽与排序按默认布局显示，调整后记在本浏览器，不影响其它设备。" },
+    { id: 5,  k: "warn",  day: 0, hm: "19:52", ago: 72,  src: "迁移", t: "目标盘剩余空间不足",
+      d: "/mnt/disk2 剩余 41.2 GiB，低于阈值 50 GiB；已跳过 2 个大于 20 GiB 的种子，其余照常迁移。" },
+    { id: 6,  k: "warn",  day: 0, hm: "18:40", ago: 144, src: "辅种", t: "3 个辅种别名未建立",
+      d: "组 c8f1...02d 的 3 个成员重试 3 次后仍无别名链接，标记为悬空，等待下轮重建。" },
+    { id: 7,  k: "info",  day: 0, hm: "17:15", ago: 229, src: "免打扰", t: "免打扰时段已生效",
+      d: "23:00-07:00 之间只记录不弹通知，期间产生的 4 条通知已并入本面板。" },
+    { id: 8,  k: "error", day: 1, hm: "23:41", ago: 0,   src: "汇报", t: "向 2 个站点汇报失败",
+      d: "HDDolby 返回 403：passkey 已失效；MTEAM 返回 502。已记录，下轮重试。" },
+    { id: 9,  k: "warn",  day: 1, hm: "22:07", ago: 0,   src: "限速", t: "全局限速被自动调低",
+      d: "检测到上行持续打满 30 分钟，限速从 12 MiB/s 降到 8 MiB/s，30 分钟后恢复原值。" },
+    { id: 10, k: "warn",  day: 1, hm: "20:33", ago: 0,   src: "迁移", t: "迁移目标目录不可写",
+      d: "/mnt/disk3/incoming 权限被拒（EPERM），该组已回滚到原位置，未留半成品文件。" },
+    { id: 11, k: "info",  day: 1, hm: "19:02", ago: 0,   src: "配置", t: "配置已热重载",
+      d: "检测到 config.yml 变更，已应用 6 项：检查间隔、汇报开关、限速上限等。" },
+    { id: 12, k: "error", day: 2, hm: "14:26", ago: 0,   src: "进程", t: "qB 无响应",
+      d: "连续 3 次心跳超时（30s），已进入退避重连；第 2 次重连成功，队列未丢任务。" },
+    { id: 13, k: "warn",  day: 2, hm: "11:09", ago: 0,   src: "站点抓取", t: "登录态失效",
+      d: "单位站点 cookie 过期，已跳过抓取；重新登录后恢复。" },
+    { id: 14, k: "info",  day: 2, hm: "09:15", ago: 0,   src: "启动", t: "auto-qb 已启动",
+      d: "载入 128 个种子、7 个分组规则；WebUI 监听 127.0.0.1:8080。" }
+  ];
+
+  var KIND = { error: "错误", warn: "警告", info: "告知" };
+  var ICON = {
+    error: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.7v4.1M8 10.9v.15"/></svg>',
+    warn:  '<svg class="g" viewBox="0 0 16 16"><path d="M8 2.7 14.1 13H1.9Z"/><path d="M8 6.4v3.1M8 11.2v.15"/></svg>',
+    info:  '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.1"/><path d="M8 7.2v4M8 4.8v.15"/></svg>'
+  };
+
+  var st = {
+    form: "A",
+    kind: "all",
+    q: "",
+    open: {},
+    sel: 1,
+    wm: 3,
+    collapsed: {},
+    cleared: false,
+    confirming: false,
+    focusQ: false
+  };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function rel(it) {
+    if (it.day === 0) return it.ago <= 1 ? "刚刚" : (it.ago < 60 ? it.ago + " 分钟前" : it.hm);
+    if (it.day === 1) return "昨天 " + it.hm;
+    return "12-05 " + it.hm;
+  }
+  function abs(it) {
+    var d = it.day === 0 ? "12月7日" : it.day === 1 ? "12月6日" : "12月5日";
+    return d + " " + it.hm;
+  }
+  function dayLabel(d) {
+    return d === 0 ? "今天 · 12月7日" : d === 1 ? "昨天 · 12月6日" : "12月5日";
+  }
+  function counts() {
+    var c = { all: ITEMS.length, error: 0, warn: 0, info: 0 };
+    ITEMS.forEach(function (i) { c[i.k]++; });
+    return c;
+  }
+  function visible() {
+    var arr = ITEMS.filter(function (i) { return st.kind === "all" || i.k === st.kind; });
+    var q = st.q.trim().toLowerCase();
+    if (q) {
+      arr = arr.filter(function (i) {
+        return (i.t + " " + i.d + " " + i.src).toLowerCase().indexOf(q) >= 0;
+      });
+    }
+    return arr;
+  }
+
+  function header(title) {
+    var n = st.cleared ? 0 : visible().length;
+    return '<div class="p-hd">' +
+      '<svg class="g" viewBox="0 0 16 16"><path d="M6.2 12.8h3.6"/>' +
+      '<path d="M8 3a3.1 3.1 0 0 0-3.1 3.1v2.7L3.9 11h8.2l-1-2.2V6.1A3.1 3.1 0 0 0 8 3z"/></svg>' +
+      '<span class="p-hd-t">' + title + '</span>' +
+      '<span class="p-hd-n">' + n + ' 条</span>' +
+      '<span class="grow"></span>' +
+      '<button class="p-btn" data-clear="1"' + (st.cleared ? ' disabled style="opacity:.45"' : '') + '>清空</button>' +
+      '<button class="p-x" data-close="1">&#10005;</button>' +
+      '</div>';
+  }
+
+  function tools() {
+    var c = counts();
+    var chips = ["all", "error", "warn", "info"].map(function (k) {
+      var lbl = k === "all" ? "全部" : KIND[k];
+      return '<button class="chip' + (st.kind === k ? " on" : "") + '" data-kind="' + k + '">' +
+        lbl + ' <i>' + c[k] + '</i></button>';
+    }).join("");
+    return '<div class="p-tools">' + chips +
+      '<input class="q" data-q="1" placeholder="搜索通知" value="' + esc(st.q) + '">' +
+      '</div>';
+  }
+
+  function emptyState(kind) {
+    if (kind === "cleared") {
+      return '<div class="empty">' +
+        '<svg class="g ei" viewBox="0 0 16 16" style="width:26px;height:26px"><path d="M6.2 12.8h3.6"/>' +
+        '<path d="M8 3a3.1 3.1 0 0 0-3.1 3.1v2.7L3.9 11h8.2l-1-2.2V6.1A3.1 3.1 0 0 0 8 3z"/></svg>' +
+        '<div class="et">暂无通知</div>' +
+        '<div class="es">面板默认收起，只在状态栏入口留一个未读徽标。</div>' +
+        '<div class="eb"><button class="p-btn" data-reset="1">演示：恢复样例数据</button></div>' +
+        '</div>';
+    }
+    return '<div class="empty">' +
+      '<svg class="g ei" viewBox="0 0 16 16" style="width:26px;height:26px"><circle cx="7" cy="7" r="4.4"/>' +
+      '<path d="M10.3 10.3 13.6 13.6"/></svg>' +
+      '<div class="et">没有符合条件的通知</div>' +
+      '<div class="es">换个关键词，或把筛选放宽到「全部」。</div>' +
+      '<div class="eb"><button class="p-btn" data-unfilter="1">清除筛选</button></div>' +
+      '</div>';
+  }
+
+  function renderA() {
+    var arr = visible();
+    var body = "";
+    if (st.cleared) body = emptyState("cleared");
+    else if (!arr.length) body = emptyState("none");
+    else {
+      var lastDay = null;
+      arr.forEach(function (it) {
+        if (it.day !== lastDay) { body += '<div class="day">' + dayLabel(it.day) + '</div>'; lastDay = it.day; }
+        if (it.id === st.wm + 1 && st.kind === "all" && !st.q.trim()) {
+          body += '<div class="wm">新通知 · 以下更早</div>';
+        }
+        var op = !!st.open[it.id];
+        body += '<div class="r k-' + it.k + (op ? " open" : "") + '" data-id="' + it.id + '" title="' + esc(abs(it)) + '">' +
+          '<span class="ri">' + ICON[it.k] + '</span>' +
+          '<div class="rc">' +
+            '<div class="rt">' + esc(it.t) + '<span class="src">' + esc(it.src) + '</span></div>' +
+            '<div class="rd">' + esc(it.d) + '</div>' +
+            (op ? '<div class="racts"><button data-copy="' + it.id + '">复制明细</button>' +
+                  '<button data-fold="' + it.id + '">收起</button></div>' : '') +
+          '</div>' +
+          '<div class="rm"><span class="tm">' + rel(it) + '</span></div>' +
+          '</div>';
+      });
+    }
+    return '<div class="panel">' + header("通知") + tools() + '<div class="p-body">' + body + '</div></div>';
+  }
+
+  function renderB() {
+    var arr = visible();
+    var body = "";
+    if (st.cleared) body = emptyState("cleared");
+    else if (!arr.length) body = emptyState("none");
+    else {
+      ["error", "warn", "info"].forEach(function (k) {
+        var lane = arr.filter(function (i) { return i.k === k; });
+        if (!lane.length) return;
+        var col = !!st.collapsed[k];
+        body += '<div class="lane k-' + k + '">' +
+          '<div class="lane-hd" data-lane="' + k + '">' + ICON[k] + KIND[k] +
+          '<span class="n">' + lane.length + '</span><span class="chev">' + (col ? "+" : "-") + '</span></div>';
+        if (!col) {
+          lane.forEach(function (it) {
+            var op = !!st.open[it.id];
+            body += '<div class="lr" data-id="' + it.id + '" title="' + esc(abs(it)) + '">' +
+              '<span class="lt">' + esc(it.t) + '</span>' +
+              (it.id <= st.wm ? '<span class="new">新</span>' : '') +
+              '<span class="ltime">' + rel(it) + '</span></div>';
+            if (op) body += '<div class="lrd">' + esc(it.d) + '<div class="racts" style="margin-top:6px">' +
+              '<button class="p-btn" data-copy="' + it.id + '">复制明细</button></div></div>';
+          });
+        }
+        body += '</div>';
+      });
+    }
+    return '<div class="panel">' + header("通知 · 按严重度") + tools() + '<div class="p-body">' + body + '</div></div>';
+  }
+
+  function renderC() {
+    var arr = visible();
+    var body = "";
+    if (st.cleared) {
+      return '<div class="panel">' + header("通知") + tools() + '<div class="p-body">' + emptyState("cleared") + '</div></div>';
+    }
+    if (!arr.length) {
+      return '<div class="panel">' + header("通知") + tools() + '<div class="p-body">' + emptyState("none") + '</div></div>';
+    }
+    var sel = null;
+    for (var i = 0; i < arr.length; i++) if (arr[i].id === st.sel) sel = arr[i];
+    if (!sel) { sel = arr[0]; st.sel = sel.id; }
+
+    body += '<div class="focus k-' + sel.k + '">' +
+      '<div class="fk">' + ICON[sel.k] + '<span>' + KIND[sel.k] + ' · ' + esc(sel.src) + '</span></div>' +
+      '<div class="ft">' + esc(sel.t) + '</div>' +
+      '<div class="fd">' + esc(sel.d) + '</div>' +
+      '<div class="fm"><span>' + abs(sel) + '</span><span>' + (sel.id <= st.wm ? "新通知" : "更早") + '</span>' +
+      '<span class="grow"></span><button data-copy="' + sel.id + '">复制明细</button></div>' +
+      '</div>';
+
+    body += '<div class="tl">';
+    arr.forEach(function (it) {
+      var on = it.id === sel.id;
+      body += '<div class="tl-row' + (on ? " on" : "") + '" data-sel="' + it.id + '">' +
+        '<div class="tl-rail k-' + it.k + '"><span class="tl-node"></span><span class="tl-line"></span></div>' +
+        '<div class="tl-txt"><div class="tl-t">' + esc(it.t) + '</div>' +
+        '<div class="tl-s">' + esc(it.src) + '</div></div>' +
+        '<div class="tl-time">' + rel(it) + '</div></div>';
+    });
+    body += '</div>';
+
+    return '<div class="panel">' + header("通知 · 单条详读") + tools() + '<div style="flex:1;display:flex;flex-direction:column;min-height:0">' +
+      body + '</div></div>';
+  }
+
+  function render() {
+    var host = document.getElementById("proto");
+    host.innerHTML = st.form === "A" ? renderA() : st.form === "B" ? renderB() : renderC();
+    var badge = document.getElementById("fbadge");
+    if (badge) badge.textContent = st.cleared ? "0" : String(st.wm);
+    if (st.focusQ) {
+      var q = host.querySelector(".q");
+      if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+      st.focusQ = false;
+    }
+  }
+
+  document.getElementById("seg").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-form]");
+    if (!b) return;
+    st.form = b.getAttribute("data-form");
+    Array.prototype.forEach.call(this.querySelectorAll("button"), function (x) { x.classList.remove("on"); });
+    b.classList.add("on");
+    render();
+  });
+
+  document.getElementById("proto").addEventListener("click", function (e) {
+    var t = e.target;
+    var kind = t.closest("[data-kind]");
+    if (kind) { st.kind = kind.getAttribute("data-kind"); st.confirming = false; render(); return; }
+
+    var lane = t.closest("[data-lane]");
+    if (lane) {
+      var k = lane.getAttribute("data-lane");
+      st.collapsed[k] = !st.collapsed[k];
+      render();
+      return;
+    }
+
+    var copy = t.closest("[data-copy]");
+    if (copy) {
+      e.stopPropagation();
+      var id = +copy.getAttribute("data-copy");
+      var it = ITEMS.filter(function (x) { return x.id === id; })[0];
+      if (it) {
+        var txt = it.t + "\n" + it.d;
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+        copy.textContent = "已复制";
+        setTimeout(function () { copy.textContent = "复制明细"; }, 1200);
+      }
+      return;
+    }
+
+    var fold = t.closest("[data-fold]");
+    if (fold) { e.stopPropagation(); st.open[+fold.getAttribute("data-fold")] = false; render(); return; }
+
+    var selRow = t.closest("[data-sel]");
+    if (selRow) { st.sel = +selRow.getAttribute("data-sel"); render(); return; }
+
+    var row = t.closest("[data-id]");
+    if (row) { var rid = +row.getAttribute("data-id"); st.open[rid] = !st.open[rid]; render(); return; }
+
+    if (t.closest("[data-clear]")) { st.confirming = true; render(); showConfirm(); return; }
+    if (t.closest("[data-reset]")) { st.cleared = false; render(); return; }
+    if (t.closest("[data-unfilter]")) { st.kind = "all"; st.q = ""; render(); return; }
+    if (t.closest("[data-close]")) { st.open = {}; render(); return; }
+  });
+
+  document.getElementById("proto").addEventListener("input", function (e) {
+    if (e.target.classList.contains("q")) {
+      st.q = e.target.value;
+      st.focusQ = true;
+      render();
+    }
+  });
+
+  function showConfirm() {
+    var host = document.getElementById("proto");
+    var hd = host.querySelector(".p-hd");
+    if (!hd || hd.querySelector(".confirm")) return;
+    var box = document.createElement("span");
+    box.className = "confirm";
+    box.innerHTML = '<span style="font-size:11px;color:#a2b0bd">确认清空 14 条？</span>' +
+      '<button class="p-btn" data-do-clear="1">确认</button>' +
+      '<button class="p-btn" data-cancel-clear="1">取消</button>';
+    hd.appendChild(box);
+    box.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (e.target.closest("[data-do-clear]")) { st.cleared = true; st.confirming = false; render(); }
+      else if (e.target.closest("[data-cancel-clear]")) { st.confirming = false; render(); }
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
