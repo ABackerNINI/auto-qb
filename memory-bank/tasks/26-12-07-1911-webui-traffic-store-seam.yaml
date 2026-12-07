@@ -67,5 +67,30 @@ events:
   step: ''
   from: ''
   to: '批次4评审修复 F1: parity 静态钉补钉 ingestFrame opts 7 个字面量(base:st.getPoints 等), 恢复折叠基线契约; 3 条自测 6 passed; churn +12'
+- time: 2026-12-07 22:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次5(S3): 切断数据到达起拍(chart:2110/2517), polling.js:134 转发 beat, chart:4305/4313 每拍 getSnapshot 渲染一次(同 seq 幂等/hidden 跳过), rescale 断 catchArm 重挂保留 cancel 守 S2d; 6 项自测 11/11 + traffic/poll 1012 绿; churn 168'
+- time: 2026-12-07 22:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次5修复: misc 守阵 hidden 恰两处回归; 先试 document[hidden] 绕阵被否(技术债), 正解为 chart _qbChartBeat 去 hidden 门, polling.js:134 beat 转发加 !document.hidden 骨架守卫; stream 静态钉同步; 自测 5/5 13 passed; churn +58'
+- time: 2026-12-07 22:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次5评审修复 F1/F2: F1 catchArm/catchT 整删(全库零残留), 两态守卫迁 _qbChartBeat:4263, 隐藏期无 setTimeout 起拍; F2 换肤直建回填 renderSeq; 6 项自测 15 passed; churn 358'
+- time: 2026-12-07 23:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次5 r2复评修复 F3/F4/F5/F6: F3 静默拍追平判定与 seq 记账解耦(残余积压继续消化), F5 fireTimer 改真 _qbChartBeat+3格静默三拍追平钉, F4 e2e armed 改 cells 判据, F6 stream 换肤 seq 行为测试; 6 电池 15/15; e2e 两例桩环境问题(HEAD 版同失败); churn ~170'
+- time: 2026-12-08 00:04
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次5 r3复评修复 F7: 降级 GET 兜底路径 _qbPollStart 落袋后经 _qbTrafficBeatRelay 补一拍(骨架 hidden 门), SSE beat 与降级 GET 两路汇同一 _qbChartBeat 入口, seq 幂等保留; 6 电池 11 passed + 回归 94; churn +17'
 hold: ''
-checksum: 813d51267f7570ed8b9342f425c02e2420ea50c4cb9018a89dd35825e675dbc8
+checksum: 5a5b9c79d1249be22db63b275ea5865c4b6508503af669e874a74a5a68c5ad70

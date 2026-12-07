@@ -3,7 +3,9 @@
 原 test_webui_static_dom_panel_traffic.py 按域拆分(move-only, 2026-11-27); 测试 ID/名称/断言零变化。
 
 ## 测试计划(每个测试函数一条)
-- test_frontend_qb_stream_merge_degrade_and_badge_battery: SSE 主路径 node 电池 + 生命周期静态钉(T4a, plan 26-11-18-0037 阶段 3 子波 2; D7/D9/E1/E4/E7) —— 判定帧节拍源换轴后的前端事件驱动面, 行为级真跑(真骨架 polling.js + 真图方法 + EventSource/票据桩): 合并语义纯函数 _qbStreamAppend(t > 列末追加「最新测量」尾点=步进 / t == 列末尾点替代 / 同值重发 false / t < 列末丢弃(GET 竞态不得回退) / 显式空值点透传 / 超预算 500+64 从头截断) + wiring(换票 POST /api/events/ticket -> EventSource ?scope=&ticket= 建流 / 对账 30s + watchdog 两张骨架定时器 / hello+onopen 双源 live) + 数据帧(首帧基线=后端「断档检测在基线之后」契约 / seq 连续推进 / 断档立即 GET 重拉 + 3s 节流防断档风暴 / GET 快照晚于事件按 ts 归并: t > GET 列末保留其余折叠) + 徽标 D3(两文案两态: 滞后 Ns = 末样本 ts vs 墙钟超 3 x si / 已断连 = retry/degraded/pullFail 叠加静默 / connecting 不惊扰; 恢复自动消显; 位置 = 判定线 x/绘图区顶沿, 变值才写; ensure 幂等) + 降级 E7(票据 503 计失败轮, 连续 3 轮 3s/轮失败 -> GET 轮询 qb:<scope> 接管 + 对账停摆 + 60s 保守重试; 恢复 = 流回来撤销降级 + 轮询退役 + 立即对账) + 清理面(_qbStreamStop 收 ES/重试定时器/三张定时器/状态缓冲, 幂等; 重开先停后起不泄漏; 目标未就绪不开流; 落票后复查= polling.js #7 同款竞态窗口); 静态钉: E4 常量五件(对账 30000/静默 3/重连 3000/失败上限 3/降级恢复 60000)+ 尾点预算(500+64)+ _QB_SCOPES stream 构建器三形态(与后端 _parse_scope 同语法)+ 生命周期挂钩(openDrawerTraffic _qbStreamStart / drawer_store 页签 _qbStreamStart("torrent") / _stopDrawerPoll 与 _qbTeardown 收流 / _qbReloadOnEnter _qbStreamResume / 换窗不动流)+ 徽标接线(build ensure + _qbFxAnchorSync 顶部搭车(anc 早退之前, 不受 FX 门控)+ destroy 清记录)+ CSS 单点(transform 右收/pointer-events:none/z-index 2 照 tooltip 惯例, --warn 断连色)+ 会话代际三件(_qbStreamStop 翻代 gen / _qbStreamConnect 两处 await 后核验 / onopen/hello/帧/onerror 四监听器来连核验 st.es === es)+ 失败计数单点(onopen 不清 —— 握手成功 ≠ 可用 / _qbStreamFrame 来帧清); 行为面含 watchdog 静默沿(>3 x si)三检查点: 静默沿立即 GET 重拉一次(D6)+ silentPull 记账防同段静默重复重拉(D6b)+ 新帧到复位(下一次静默重新判, D6c) + A7 名义窗头部修剪真跑(2026-11-21, 修「左移时左边曲线不出窗口而是整列 x 向压缩」): _qbStreamFrame 数据入口面按保留窗剪: 修剪线 = 视口锚 − (span_s + margin=2×组距)(锚缺/无效回落尾点) 剪除头部陈旧点(schema=2 + span_s 门) —— store 列与显示列恒对齐(悬停取值/缺口区段索引零错位面) + 建图触发; 无 span_s 门关不剪(旧后端/agg 回落); F5-4 锚语义换代(plan 26-11-26-2333 §03 F5-4, S4-6): 修剪线锚 = 显示视口锚(在途滑动拍取 _qbAnimAnchorAt 在途位 —— B3 anchorHold 同款捕获, 预览/静止回落记账锚), 拆步期间左缘余量 2 组距不被目标锚吃掉(A7c 余量断言, 红绿双验) + F2 修正帧中段同 t 改写(plan 26-11-26-2333 §03 F2, INV-3): _qbStreamAppend 第四分支(t < 列末且 allowMid -> 倒扫同位点原位改写 + tail 同位同步 / 无同位点丢弃不回退不插入 / 同值幂等零变化; allowMid 缺省 false 回落丢弃) + allowMid = meta.schema===2 门(_qbStreamFrame 传门: 旧 schema/agg 段窗回落现行为, 尾位替代分支不受门控) + 帧级单帧多点全落位(修正点中段/尾位改写 + 新点追加, seq 照常推进不跳号)。k>1 列尾位同 t 门(评审轮3#2: 首分支同受 provenance 门 —— GET 活尾组点 t=cut 居列末, 修正点 t==cut 覆写 k 样本聚合; 尾缓冲有同位 entry 照常改写+tail 同步)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)。F1 活尾组折叠批次契约适配(2026-11-28, plan §03 F1/S2): k>1(schema=2 + stride>1)显示列由折叠派生重建(store 单点 _qbFoldColumn, INV-1 单一形状), _qbStreamAppend 的 k>1 分支换尾缓冲面 —— 中段修正 = 尾缓冲同位 entry 才改写(provenance 门语义保留, 显示列由折叠重建拾取, 不触显示列)/列末同 t 同门; A8h/A8i 两用例按 F1 契约改写(尾缓冲摄取 + getPoints 基线 + 折叠重建断言, 门语义不变), k=1 用例与断言零变化; 折叠单点的行为/parity/静态钉面在 test_traffic_seam_s2_fold_parity.py(S2 批次电池)。
+- test_frontend_qb_stream_merge_degrade_and_badge_battery: SSE 主路径 node 电池 + 生命周期静态钉(T4a, plan 26-11-18-0037 阶段 3 子波 2; D7/D9/E1/E4/E7) —— 判定帧节拍源换轴后的前端事件驱动面, 行为级真跑(真骨架 polling.js + 真图方法 + EventSource/票据桩): 合并语义纯函数 _qbStreamAppend(t > 列末追加「最新测量」尾点=步进 / t == 列末尾点替代 / 同值重发 false / t < 列末丢弃(GET 竞态不得回退) / 显式空值点透传 / 超预算 500+64 从头截断) + wiring(换票 POST /api/events/ticket -> EventSource ?scope=&ticket= 建流 / 对账 30s + watchdog 两张骨架定时器 / hello+onopen 双源 live) + 数据帧(首帧基线=后端「断档检测在基线之后」契约 / seq 连续推进 / 断档立即 GET 重拉 + 3s 节流防断档风暴 / GET 快照晚于事件按 ts 归并: t > GET 列末保留其余折叠) + 徽标 D3(两文案两态: 滞后 Ns = 末样本 ts vs 墙钟超 3 x si / 已断连 = retry/degraded/pullFail 叠加静默 / connecting 不惊扰; 恢复自动消显; 位置 = 判定线 x/绘图区顶沿, 变值才写; ensure 幂等) + 降级 E7(票据 503 计失败轮, 连续 3 轮 3s/轮失败 -> GET 轮询 qb:<scope> 接管 + 对账停摆 + 60s 保守重试; 恢复 = 流回来撤销降级 + 轮询退役 + 立即对账) + 清理面(_qbStreamStop 收 ES/重试定时器/三张定时器/状态缓冲, 幂等; 重开先停后起不泄漏; 目标未就绪不开流; 落票后复查= polling.js #7 同款竞态窗口); 静态钉: E4 常量五件(对账 30000/静默 3/重连 3000/失败上限 3/降级恢复 60000)+ 尾点预算(500+64)+ _QB_SCOPES stream 构建器三形态(与后端 _parse_scope 同语法)+ 生命周期挂钩(openDrawerTraffic _qbStreamStart / drawer_store 页签 _qbStreamStart("torrent") / _stopDrawerPoll 与 _qbTeardown 收流 / _qbReloadOnEnter _qbStreamResume / 换窗不动流)+ 徽标接线(build ensure + _qbFxAnchorSync 顶部搭车(anc 早退之前, 不受 FX 门控)+ destroy 清记录)+ CSS 单点(transform 右收/pointer-events:none/z-index 2 照 tooltip 惯例, --warn 断连色)+ 会话代际三件(_qbStreamStop 翻代 gen / _qbStreamConnect 两处 await 后核验 / onopen/hello/帧/onerror 四监听器来连核验 st.es === es)+ 失败计数单点(onopen 不清 —— 握手成功 ≠ 可用 / _qbStreamFrame 来帧清); 行为面含 watchdog 静默沿(>3 x si)三检查点: 静默沿立即 GET 重拉一次(D6)+ silentPull 记账防同段静默重复重拉(D6b)+ 新帧到复位(下一次静默重新判, D6c) + A7 名义窗头部修剪真跑(2026-11-21, 修「左移时左边曲线不出窗口而是整列 x 向压缩」): _qbStreamFrame 数据入口面按保留窗剪: 修剪线 = 视口锚 − (span_s + margin=2×组距)(锚缺/无效回落尾点) 剪除头部陈旧点(schema=2 + span_s 门) —— store 列与显示列恒对齐(悬停取值/缺口区段索引零错位面) + 数据到达零起拍(S3); 无 span_s 门关不剪(旧后端/agg 回落); F5-4 锚语义换代(plan 26-11-26-2333 §03 F5-4, S4-6): 修剪线锚 = 显示视口锚(在途滑动拍取 _qbAnimAnchorAt 在途位 —— B3 anchorHold 同款捕获, 预览/静止回落记账锚), 拆步期间左缘余量 2 组距不被目标锚吃掉(A7c 余量断言, 红绿双验) + F2 修正帧中段同 t 改写(plan 26-11-26-2333 §03 F2, INV-3): _qbStreamAppend 第四分支(t < 列末且 allowMid -> 倒扫同位点原位改写 + tail 同位同步 / 无同位点丢弃不回退不插入 / 同值幂等零变化; allowMid 缺省 false 回落丢弃) + allowMid = meta.schema===2 门(_qbStreamFrame 传门: 旧 schema/agg 段窗回落现行为, 尾位替代分支不受门控) + 帧级单帧多点全落位(修正点中段/尾位改写 + 新点追加, seq 照常推进不跳号)。k>1 列尾位同 t 门(评审轮3#2: 首分支同受 provenance 门 —— GET 活尾组点 t=cut 居列末, 修正点 t==cut 覆写 k 样本聚合; 尾缓冲有同位 entry 照常改写+tail 同步)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)。F1 活尾组折叠批次契约适配(2026-11-28, plan §03 F1/S2): k>1(schema=2 + stride>1)显示列由折叠派生重建(store 单点 _qbFoldColumn, INV-1 单一形状), _qbStreamAppend 的 k>1 分支换尾缓冲面 —— 中段修正 = 尾缓冲同位 entry 才改写(provenance 门语义保留, 显示列由折叠重建拾取, 不触显示列)/列末同 t 同门; A8h/A8i 两用例按 F1 契约改写(尾缓冲摄取 + getPoints 基线 + 折叠重建断言, 门语义不变), k=1 用例与断言零变化; 折叠单点的行为/parity/静态钉面在 test_traffic_seam_s2_fold_parity.py(S2 批次电池)。S3 单一拍源(D8): 帧/GET 只更新 store, beat 每拍一次快照渲染(同 seq 静默拍零渲染), 隐藏期拍源跳过、回场首拍补齐, polling.js beat 转发 hook 与静态钉见 H/I 节。评审 r2-F6: J 节行为用例(真 _qbChartBuild/_qbChartBeat/_qbOnThemeChange +
+轻量 DOM/uPlot 桩)钉「落袋 seq=N 首拍渲染 → themechange 重建回填 seq → 同 seq 静默拍零重复渲染」;
+变异(回填行删)J2/J3 红。
 """
 import json
 
@@ -46,7 +48,38 @@ from webui_dom_panel_support import _NODE_STDIN_WRAPPER
 _NODE_QB_STREAM_PROBE = r"""
 const fs = require("fs");
 global.window = {};
-global.document = { hidden: false };
+// 文档桩: 骨架可见性 + 换肤事件总线(documentElement 同 target, F6 行为面) + 建图轻量 DOM 面
+const docListeners = {};
+global.document = {
+  hidden: false,
+  documentElement: {
+    addEventListener: (t, fn) => { (docListeners[t] = docListeners[t] || []).push(fn); },
+    removeEventListener: (t, fn) => {
+      docListeners[t] = (docListeners[t] || []).filter((f) => f !== fn);
+    },
+  },
+  getElementById: () => ({}),                      // CSS 已注入: 建图跳过 style 追加
+  createElement: () => ({ style: {}, appendChild() {}, remove() {} }),
+  head: { appendChild() {} },
+};
+global.dispatchTheme = () => (docListeners["autoqb:themechange"] || []).slice()
+  .forEach((fn) => fn());
+global.getComputedStyle = () => ({ getPropertyValue: () => "" });
+global.ResizeObserver = class { observe() {} disconnect() {} };
+// 轻量 uPlot 桩: 全路径建图只需 axes/scales/bbox/setData/setScale/destroy, 不跑画布动画
+global.uPlot = class {
+  constructor(opts, data, root) {
+    this.opts = opts; this.data = data; this.root = root;
+    this.scales = { x: { min: data[0][0], max: data[0][data[0].length - 1] }, y: { min: 0, max: 1 } };
+    this.bbox = { left: 0, top: 0, width: 800, height: 300 };
+    this.axes = [{ splits: () => [] }];
+    this.pending = {};
+  }
+  setData(d) { this.data = d; }
+  setScale() {}
+  redraw() {}
+  destroy() { this.destroyed = true; }
+};
 eval(fs.readFileSync(process.argv[1], "utf8"));   // polling.js(骨架)
 eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_store.js(摄取纯函数单点)
 eval(fs.readFileSync(process.argv[3], "utf8"));   // qb_traffic_chart.js
@@ -162,10 +195,10 @@ const COL = (tEnd, n) => {
       v8._qbChartBuild = () => { build8 += 1; };
       v8._qbStreamFrame("global", { seq: 7, points: [
         { t: 970, dl: 70, up: 1 }, { t: 1030, dl: 80, up: 2 }, { t: 1060, dl: 9, up: 9 }] });
-      ok("A8f 帧级单帧多点全落位: 中段 970 改写 + 尾位 1030 改写 + 1060 追加 + seq 推进 + 建图一拍",
+      ok("A8f 帧级单帧多点全落位: 中段 970 改写 + 尾位 1030 改写 + 1060 追加 + seq 推进 + 数据到达零拍(S3)",
         v8.qbHistData.points.length === 6 && v8.qbHistData.points[2].t === 970
         && v8.qbHistData.points[2].dl === 70 && v8.qbHistData.points[4].dl === 80
-        && v8.qbHistData.points[5].t === 1060 && v8._qbStreams.global.seq === 7 && build8 === 1);
+        && v8.qbHistData.points[5].t === 1060 && v8._qbStreams.global.seq === 7 && build8 === 0);
       // 旧 schema(无 schema 键)回落: 中段修正点丢弃, 尾位替代(既有分支)与新点追加照常
       const col9 = COL(1030, 5);
       col9.meta = { interval_s: 30, sample_interval_s: 1.5, stride: 1 };
@@ -196,13 +229,13 @@ const COL = (tEnd, n) => {
         vK._qbStreamFrame("global", { seq: 9, points: [
           { t: 1000, dl: 70, up: 1 }, { t: 970, dl: 60, up: 1 }, { t: 1060, dl: 80, up: 2 }] });
         ok("A8h k>1 落点 provenance 门(F1 折叠面): GET 组点面(1000/970, 尾缓冲无同位)修正点丢弃(聚合不覆写),"
-          + " 尾缓冲同位点(1060)改写 + 折叠重建拾取(显示列 1060 -> 80, 1090 保留) + 建图触发",
+          + " 尾缓冲同位点(1060)改写 + 折叠重建拾取(显示列 1060 -> 80, 1090 保留) + 数据到达零拍",
           tailK[0].dl === 80 && vK.qbHistData.points.length === 7
           && vK.qbHistData.points.some((p) => p.t === 1060 && p.dl === 80)
           && vK.qbHistData.points.some((p) => p.t === 1090 && p.dl === 2)
           && !vK.qbHistData.points.some((p) => p.t === 1000 && p.dl === 70)
           && !vK.qbHistData.points.some((p) => p.t === 970 && p.dl === 60)
-          && vK.qbHistData.points[0].dl === 1 && buildK === 1);
+          && vK.qbHistData.points[0].dl === 1 && buildK === 0);
         // k=1 同形不设门: 列内同位点(GET 逐样本透传面)照常改写(对照)
         const colK1 = COL(1030, 5);
         colK1.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 1, span_s: 300 };
@@ -249,9 +282,9 @@ const COL = (tEnd, n) => {
       // 尾点 1060 -> 保留线 1060 - (300 + 2x30) = 700: 头部 640 剪除(点列 13 -> 12), 700..730
       // 在余量区内保留(视口左缘滑动期的真实历史裁剪数据), store 列即修剪列
       ok("A7 修剪在数据入口面落地: store 列头部陈旧点剪除(首点 640 -> 730, 余量线 700 内的"
-        + " 700/730 保留)+ 尾点推进(1060) + store/显示列同源(悬停索引零错位) + 建图触发",
+        + " 700/730 保留)+ 尾点推进(1060) + store/显示列同源(悬停索引零错位) + 数据到达零拍",
         v.qbHistData.points.length === 12 && v.qbHistData.points[0].t === 730
-        && v.qbHistData.points[11].t === 1060 && buildCalls === 1);
+        && v.qbHistData.points[11].t === 1060 && buildCalls === 0);
       const col2 = COL(1030, 11);
       col2.points = [{ t: 640, dl: 1, up: 2 }].concat(col2.points);   // META 无 span_s: 门关
       const v2 = mkVm({ qbHistData: col2, _qbStreams: { global: { want: true, tail: [], seq: null, lastT: 0 } } });
@@ -731,26 +764,96 @@ const COL = (tEnd, n) => {
       vk._qbStreams.global.state === "connecting");
     vk._qbStreamStop("global");
   }
-  // —— H: 隐藏渲染节流(评审 T4a-R5): 帧照常合并、建图跳过; 回场恢复 ——
+  // —— H: S3 单一拍源: 帧只落袋; beat 驱动一拍一渲染; 静默拍幂等(隐藏门在骨架 I 节) ——
   {
     const vz = mkVm();
     let builds = 0;
-    vz._qbChartBuild = () => { builds += 1; };
+    vz._qbChartBuild = () => { builds += 1; return true; };
     vz.qbHistData = COL(1030, 2);
     vz._qbStreamStart("global");
     await flush(); await flush(); await flush();
     const ez = esList[esList.length - 1];
     ez.open();
     ez.emit("traffic", { seq: 1, scope: "global", points: [{ t: 1030, dl: 9, up: 9 }] });
-    ok("H1 可见态帧: 合并 + 建图照走(基线)", vz.qbHistData.points[1].dl === 9 && builds === 1);
-    global.document.hidden = true;
+    ok("H1 帧到达零拍: 合并落袋 + seq 提交, 但 build 调用 0(S3 极性反转即红)",
+      vz.qbHistData.points[1].dl === 9 && builds === 0
+      && vz._qbStreams.global.store.getSnapshot().seq > 0);
+    vz._qbTrafficBeat();
+    ok("H2 beat 驱动首拍: 快照渲染恰 1 次", builds === 1);
+    vz._qbTrafficBeat();
+    ok("H3 静默拍幂等: 同 seq 快照零渲染(无空拍抖动)", builds === 1);
     ez.emit("traffic", { seq: 2, scope: "global", points: [{ t: 1060, dl: 5, up: 6 }] });
-    ok("H2 隐藏期帧: 合并照常(列推进)但建图跳过(渲染节流 —— 极性反转即红)",
-      vz.qbHistData.points.length === 3 && vz.qbHistData.points[2].t === 1060 && builds === 1);
-    global.document.hidden = false;
+    vz._qbTrafficBeat();
+    ok("H4 下一拍 beat 取新快照渲染一次(存储照常推进, 不在数据到达侧起拍)",
+      vz.qbHistData.points.length === 3 && vz.qbHistData.points[2].t === 1060 && builds === 2);
     ez.emit("traffic", { seq: 3, scope: "global", points: [{ t: 1090, dl: 7, up: 8 }] });
-    ok("H3 回场: 建图恢复(下一帧补上渲染)", builds === 2 && vz.qbHistData.points[3].t === 1090);
+    ok("H5 帧仍零拍", builds === 2 && vz.qbHistData.points[3].t === 1090);
+    vz._qbTrafficBeat();
+    ok("H6 下一拍 beat 再渲染一次", builds === 3);
     vz._qbStreamStop("global");
+  }
+  // —— I: polling.js 的 /api/events beat 转发 hook(S3 接线; ver 监听不动) ——
+  {
+    let beats = 0;
+    const vb = Object.assign({
+      authOk: true, apiCalls: [], _lastBeatAt: undefined,
+      _noteViewVersion: () => {},
+      _qbTrafficBeat: () => { beats += 1; },
+    }, P);
+    vb.api = async (path) => {
+      vb.apiCalls.push(path);
+      return { ticket: "T-BEAT" };
+    };
+    await vb.startEvents();
+    const eb = esList[esList.length - 1];
+    eb.emit("ver", { ver: 1 });
+    ok("I1 ver 监听不转发流量图拍(ver 语义零改动)", beats === 0);
+    eb.emit("beat", { ver: 1 });
+    ok("I2 beat 恰一次转发到流量图(单一拍源接线) + 活时间戳回填",
+      beats === 1 && vb._lastBeatAt > 0);
+    eb.emit("beat", "not-json");
+    ok("I3 坏帧 beat 仍照转一拍(拍源不依赖 payload 解析)", beats === 2);
+    global.document.hidden = true;
+    eb.emit("beat", { ver: 2 });
+    ok("I4 隐藏期 beat 不转发到图(渲染冻结单点在骨架, 活时间戳照回填)",
+      beats === 2 && vb._lastBeatAt > 0);
+    global.document.hidden = false;
+    eb.emit("beat", { ver: 2 });
+    ok("I5 回场下一拍 beat 恢复转发(图取 store 最终快照)", beats === 3);
+    vb.stopEvents();
+  }
+  // —— J: r2-F6 换肤 seq 回填行为面(静态钉见 _qbOnThemeChange 文本断言) ——
+  // 落袋 seq=N 首拍渲染 -> 派发 autoqb:themechange(destroy 清 seq -> 直建 -> 回填当前 seq)
+  // -> 下一拍 seq 相同零重复渲染。真 _qbChartBuild/_qbChartBeat/_qbOnThemeChange, 只桩 rAF
+  // 动画(与本用例无关的画布动效)与轻量 DOM/uPlot(见顶部桩)。F6 修复前(无 seq 回填)J3 红。
+  {
+    let builds = 0;
+    const vj = mkVm();
+    vj.qbHistData = COL(1030, 2);
+    vj.$refs = { qbChartHost: {
+      isConnected: true, clientWidth: 800, clientHeight: 300,
+      addEventListener() {}, appendChild() {}, querySelector() { return null; },
+    } };
+    vj._qbChartBuild = function (scope, pts) { builds++; return M._qbChartBuild.call(this, scope, pts); };
+    vj._qbBeatStart = () => {};   // 画布动画不在本用例面(首拍建图 seed 视口由真 build 完成)
+    vj._qbStreamStart("global");
+    await flush(); await flush(); await flush();
+    const ej = esList[esList.length - 1];
+    ej.open();
+    ej.emit("traffic", { seq: 1, scope: "global", points: [{ t: 1060, dl: 5, up: 6 }] });
+    const seqJ = vj._qbStreams.global.store.getSnapshot().seq;
+    ok("J0 前置: 帧落袋 seq=N 且 build 0(数据到达零拍)", seqJ > 0 && builds === 0);
+    vj._qbTrafficBeat();
+    ok("J1 首拍渲染: build 恰一次 + renderSeq 记账为当前快照 seq",
+      builds === 1 && vj._qbStreams.global.renderSeq === seqJ);
+    global.dispatchTheme();
+    ok("J2 换肤重建: themechange 触发真 _qbOnThemeChange 一次重建(build 2) + 回填当前 seq",
+      builds === 2 && vj._qbCharts.global && !vj._qbCharts.global.destroyed
+      && vj._qbStreams.global.renderSeq === seqJ);
+    vj._qbTrafficBeat();
+    ok("J3 下一拍 seq 同零重复渲染: build 仍恰两次(无回填时此处必红为 3)",
+      builds === 2 && vj._qbStreams.global.renderSeq === seqJ);
+    vj._qbStreamStop("global");
   }
   console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
     failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
@@ -777,7 +880,10 @@ def test_frontend_qb_stream_merge_degrade_and_badge_battery():
       正常瞬断形态(来帧清零不积累, C6d/C6e)/ 混合计轮(票据 1 + ES 2 交叉达 3 降级, C6f);
     - pullFail 生产分支(评审 T4a-R4): 流活时对账 GET 失败(feeding 门内)pullFail 记账 +
       显示列不清 + 错误态不亮(D7a)+ 静默叠加徽标升格「已断连」(D7b)+ 对账恢复复位(D7c);
-    - 隐藏渲染节流(评审 T4a-R5): document.hidden 期帧照常合并但建图跳过、回场恢复(H1-H3);
+    - S3 单一拍源(D8; 评审 T4a-R5 隐藏节流换代): 帧/GET 落袋零起拍, beat 每拍恰好一次快照
+      渲染; 同 seq 静默拍幂等零渲染; document.hidden 期照常落袋但骨架 beat 转发跳过, 回场
+      下一拍恢复转发(H1-H6 图侧 + I4-I5 骨架侧); polling.js beat -> _qbTrafficBeat 转发
+      hook(I1-I5, ver 语义不动);
     - 徽标(D3): 两文案两态(滞后 Ns = 末样本 ts vs 墙钟超 3 x si; 已断连 = retry/degraded/
       pullFail 叠加静默; connecting 不惊扰)+ 恢复自动消显 + 位置 = 判定线 x / 顶沿(变值才写);
     - 降级(E7): 票据 503 计失败轮, 连续 3 轮(3s/轮)失败 -> GET 轮询接管(qb:<scope> 骨架句柄)
@@ -881,6 +987,31 @@ def test_frontend_qb_stream_merge_degrade_and_badge_battery():
     frm = re.search(r"_qbStreamFrame\(scope, fr\) \{\n(.*?)\n      if \(st\.seq == null\) \{", js, re.S)
     assert frm and "st.failRun = 0;" in frm.group(1), \
         "失败计数清零单点必须在 _qbStreamFrame(本连产出过数据帧)处 —— onopen 清即 R2 回归"
+    # —— S3 单一拍源静态钉(D8): 数据落袋零起拍, beat 是唯一渲染入口 ——
+    pbeat = re.search(r'es\.addEventListener\("beat", \(e\) => \{\n(.*?)\n      \}\);', poll_js, re.S)
+    assert pbeat and "this._noteViewVersion(p.ver)" in pbeat.group(1) \
+        and "this._qbTrafficBeat()" in pbeat.group(1) \
+        and "!document.hidden" in pbeat.group(1), \
+        "polling.js beat 监听必须保留 ver 裁决并向流量图转发一拍(隐藏期不转发; 单一拍源接线)"
+    cbeat = re.search(r"_qbChartBeat\(scope\) \{\n(.*?)\n    \},", js, re.S)
+    assert cbeat and "st.store.getSnapshot()" in cbeat.group(1) \
+        and "st.renderSeq === snap.seq" in cbeat.group(1) \
+        and "hidden" not in cbeat.group(1), \
+        "_qbChartBeat 必须取 store 快照且同 seq 幂等(静默拍零渲染; 隐藏门只在骨架, 图侧零隐藏判断)"
+    for pat in (r"_qbStreamFrame\(scope, fr\) \{\n(.*?)\n    \},", r"async _qbLoad\(scope\) \{\n(.*?)\n    \},"):
+        body = re.search(pat, js, re.S)
+        assert body and "_qbChartBuild" not in body.group(1), \
+            "数据到达路径(_qbStreamFrame/_qbLoad)不得再调 _qbChartBuild —— 渲染只由 beat 驱动"
+    rescale_s3 = re.search(r"_qbChartRescale\(scope\) \{\n(.*?)\n    \},", js, re.S)
+    assert rescale_s3 and "_qbCatchArm" not in rescale_s3.group(1), \
+        "rescale 不得重挂 catchArm 自发起拍柄(拆步追平交下一拍 beat)"
+    # —— 本轮 r1 修复钉(F1/F2) ——
+    assert "_qbCatchArm" not in js and "catchT" not in js, \
+        "F1: catchArm 自发起拍柄(含 catchT 定时器记账)必须整函数删除, 拆步追平只由 beat 重裁决"
+    theme_s3 = re.search(r"this\._qbOnThemeChange = \(\) => \{\n(.*?)\n        \};", js, re.S)
+    assert theme_s3 and "this._qbChartBuild(s)" in theme_s3.group(1) \
+        and "stT.renderSeq = snapT.seq" in theme_s3.group(1), \
+        "F2: 换肤 destroy 清 seq 后直建必须回填当前快照 seq, 否则下一拍同 seq 重复渲染"
 
     node = shutil.which("node")
     if node:
