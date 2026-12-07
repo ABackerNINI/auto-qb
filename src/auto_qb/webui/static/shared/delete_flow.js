@@ -197,9 +197,13 @@ window.AQB_DELETE = {
          * 照发只会命中后端第二道闸回 warn, 而 warn 不放行删除 => 删除被中止(本 issue 的现象)。
          * 解析不出(组行已消失)的目标原样走组端点, 由后端给显式回执。 */
         const plan = this.reannouncePlan({ keys, hashes });
+        /* 与右键强制汇报(_actCore)同形状 {url, hashes}: 站点 chip 图标按 hash 落, 组级 job
+         * 带成员 hash 才能在 truth 缺失时兜底(坑档 overlays-tracker-api / 计划 26-10-19-2007 S6)。
+         * 旧实现只带 URL, _reannounceAll 无从落图标 —— 勾选"删除前强制汇报"时徽章全程空白,
+         * 与右键同款操作的视觉反馈不一致(本 issue 的现象)。 */
         const jobs = [
-          ...plan.keys.map((k) => `/api/groups/${k}/reannounce`),
-          ...plan.hashes.map((h) => `/api/torrents/${h}/reannounce`),
+          ...plan.keys.map((k) => ({ url: `/api/groups/${k}/reannounce`, hashes: this._jobHashes(k) })),
+          ...plan.hashes.map((h) => ({ url: `/api/torrents/${h}/reannounce`, hashes: [h] })),
         ];
         if (!jobs.length) {
           /* 闸门放行但计划为空(渲染到点击之间全转为非活跃的竞态, D6): 无可投递目标 ——
@@ -247,17 +251,37 @@ window.AQB_DELETE = {
        * 那是它结算前的状态; 结算后它要在队列里留 4s 与结果条并存(见 commands.js::_runningToast)。 */
       const run = this._runningToast(`强制重新汇报已投递: ${jobs.length} 个目标`
         + (skipped ? `, 跳过 ${skipped} 个非活跃` : ""));
+      /* 站点 chip 图标: 与右键 _actCore 同一套 —— 投递即落"进行中"(蓝呼吸, 兜底 45s),
+       * 让用户在**行上**看到删除前置汇报在飞, 不再只有一条聚合 toast(本 issue 的现象)。 */
+      for (const j of jobs) for (const h of j.hashes) this.setRowIcon(h, "pending", "强制重新汇报中…");
       const results = await Promise.allSettled(
-        jobs.map((p) => this.api(p, { method: "POST" }).then((r) => this.waitCmd(r.cmd_id)))
+        jobs.map((j) => this.api(j.url, { method: "POST" }).then((r) => this.waitCmd(r.cmd_id)))
       );
       const errs = [];
       const warns = [];
       let inactive = 0;  // 回执侧的非活跃 warn(D6 竞态): 与 skipped 同属"跳过", 末态合并计数
-      for (const r of results) {
+      results.forEach((r, i) => {
+        /* 逐目标终态图标(与右键同源 commands_send.js::_actCore): truth.results 是后端 items
+         * 的原样带出, 按 hash 落 ok/warn/error; 缺失(旧后端 / 等待超时)时整批兜底 warn ——
+         * **不谎称成功**(本链删除不可逆, 没拿到 tracker 正证据就不能给绿勾)。 */
+        const per = r.status === "fulfilled" && r.value && r.value.truth && r.value.truth.results;
+        if (Array.isArray(per) && per.length) {
+          for (const it of per) this.setRowIcon(it.hash, it.status, it.reason || "");
+        } else {
+          /* status/msg 逐字对齐 _actCore 的 if/else 链(不用 `||` 连写): rejected 时 r.value
+           * 不存在, `||` 连写会读 r.value.ok 抛 TypeError -> _reannounceAll 整体 reject,
+           * 在途条与 pending 图标都收不了口。 */
+          let status = "error", msg = "";
+          if (r.status === "rejected") msg = (r.reason && r.reason.message) || "投递失败";
+          else if (r.value.ok) status = "ok";
+          else if (r.value.status === "warn") { status = "warn"; msg = r.value.error || ""; }
+          else msg = r.value.error || "";
+          for (const h of jobs[i].hashes) this.setRowIcon(h, status === "ok" ? "warn" : status, msg || "未收到逐目标结果");
+        }
         if (r.status === "rejected") errs.push((r.reason && r.reason.message) || "投递失败");
         else if (!r.value.ok && r.value.status === "warn" && _reannounceWarnInactive(r.value.error)) inactive += 1;
         else if (!r.value.ok) (r.value.status === "warn" ? warns : errs).push(r.value.error || "执行失败");
-      }
+      });
       if (errs.length || warns.length) {
         const head = errs.length
           ? `${errs.length}/${jobs.length} 个目标汇报失败`

@@ -207,6 +207,9 @@ const mkCtx = ({ confirm = {}, receipt = {}, known = ["H1"], apiFail = false,
   c._confirmDelete = async () => confirm;             // {checks:{...}} 或 null(取消)
   c._reannounceAll = async () => true;
   c.reannouncePlan = () => ({ keys: [], hashes: [], skipped: 0 });
+  // 站点徽章对齐(删除前置汇报): _deleteFlow 的 job 改 {url, hashes} 形状, 组 job 经
+  // commands.js::_jobHashes 展开成员(真机为同实例 mixin, 本电池不自带所以补桩)。
+  c._jobHashes = () => ["H1"];
   c.reannounceBlocked = () => false;
   c.selSizeSummaryOf = () => ({ total: 0, occupy: 0 });
   c.fmtSize = (n) => String(n);

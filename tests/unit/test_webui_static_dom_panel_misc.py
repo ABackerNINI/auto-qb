@@ -4,7 +4,7 @@
 
 - test_frontend_ctx_submenu_single_entry_and_hover_close: 右键次级菜单守阵 —— 次级入口由注册表声明、渲染层计数(「更多操作」+「转移到」, 模板骨架单份; 原 CTX-06 单入口断言随「转移到」入口过期, R5#30)、移出父项后延迟收起(CTX-05)、hover 图标规则必须限定直接子级且压特异性否则整片子面板变灰(CTX-04)
 - test_frontend_row_menu_reopen_clears_flyout: 行菜单重开清链守阵(issue 26-11-20-0321) —— 菜单已开(flyout 展开)时右键另一行 = visible true→true 对象替换, 关层 watcher 不触发; openMenu / openMemberMenu(含 virtual 委派)开层必须撤挂起收起计时器并复位 subMenu/subFlip/subTop, 与表头菜单同款。node 电池直跑三入口, 任一漏清即红
-- test_frontend_reannounce_inactive_gate_wiring: 非活跃种子禁强制汇报(qB 口径)入口接线守阵(2026-10-10; 2026-10-17 扩段删除链, issue 26-10-17-1703) —— qB 的 Force reannounce 仅在种子活跃时可用(commit aa189a7 关闭 issue #12080: isPaused/isChecking/isQueued 时 setEnabled(false)), 本项目沿用同一判据(暂停/停止·排队·校验中·错误/文件丢失): 1. 判定单点 decorate.js 的 REANNOUNCE_BLOCKED_STATES 必含 paused*/stopped*/queued*/checking*/error/missingFiles/**moving** 且**读 qB 原始 state**(kind 现 7 档, 排队仍被归进 downloading/seeding ⇒ 单看 kind 判不出排队; moving 虽自成第 7 档, 后端却不在任何 state_enum 谓词集合里 ⇒ 后端同须判 state 串); 2. 右键菜单 ctx-menus.html 四支(多选/整集/单种子/单组)的强制汇报项都挂 reannounceMenuGate(); 3. 行为层两道 —— _actCore 的 reannounce 前置闸门(早于乐观补丁/POST) + _kbAct 的 reannounce 分支先于 confirmDialog("先问确定再回不行"是坏体感); 4. 详情面板 tracker 页签 04/05/06 三个变体的 data-act=report 钮挂 drawerReannounceGate() + 各变体 .is-gated CSS(压过 base :hover, 含 05 失败区 .dt05-fail 的 (0,4,0) 覆盖) + drawer.js torrentCmd 兜底; 5. 投递收敛 —— 闸门(集合级全有全无, 与 qB oneCanForceReannounce 一致)只管「允不允许」, 放行后「发给谁」由 reannouncePlan 单点收敛为活跃子集(混选时 qB 引擎对非活跃目标静默空转, 照集合全量投递会让 tracker 确认层白等 item deadline 后落假「未确认」, 把一次干净的成功报成部分失败), 回执体现跳过数, 空投递必须显式收口(不得落成功分支报「成功 0 个目标」), 且前后端判据表(REANNOUNCE_BLOCKED_STATES)逐项同表; 6. 删除链(唯一漏接入口的修复) —— _deleteFlow 按 reannouncePlan 收敛 + 全非活跃时闸门禁用复选框(popovers.html is-gated 类/标题/点击短路三件 + .opt-pill.is-gated 三套 CSS 成套压过 :hover)+ _reannounceAll 的 skip 桶(非活跃 warn 降级为跳过不挡删除, 推迟中/error 维持不放行)+ 后端 REANNOUNCE_INACTIVE_SKIP 文案含「非活跃」(前端文本判据锚点)。行为语义由同批 node 电池真跑(判定表 + 投递计划 + 删除闸门 + skip 桶分型)。键盘与详情面板是右键之外的两条绕行路径, 任一入口被摘除即红
+- test_frontend_reannounce_inactive_gate_wiring: 非活跃种子禁强制汇报(qB 口径)入口接线守阵(2026-10-10; 2026-10-17 扩段删除链, issue 26-10-17-1703) —— qB 的 Force reannounce 仅在种子活跃时可用(commit aa189a7 关闭 issue #12080: isPaused/isChecking/isQueued 时 setEnabled(false)), 本项目沿用同一判据(暂停/停止·排队·校验中·错误/文件丢失): 1. 判定单点 decorate.js 的 REANNOUNCE_BLOCKED_STATES 必含 paused*/stopped*/queued*/checking*/error/missingFiles/**moving** 且**读 qB 原始 state**(kind 现 7 档, 排队仍被归进 downloading/seeding ⇒ 单看 kind 判不出排队; moving 虽自成第 7 档, 后端却不在任何 state_enum 谓词集合里 ⇒ 后端同须判 state 串); 2. 右键菜单 ctx-menus.html 四支(多选/整集/单种子/单组)的强制汇报项都挂 reannounceMenuGate(); 3. 行为层两道 —— _actCore 的 reannounce 前置闸门(早于乐观补丁/POST) + _kbAct 的 reannounce 分支先于 confirmDialog("先问确定再回不行"是坏体感); 4. 详情面板 tracker 页签 04/05/06 三个变体的 data-act=report 钮挂 drawerReannounceGate() + 各变体 .is-gated CSS(压过 base :hover, 含 05 失败区 .dt05-fail 的 (0,4,0) 覆盖) + drawer.js torrentCmd 兜底; 5. 投递收敛 —— 闸门(集合级全有全无, 与 qB oneCanForceReannounce 一致)只管「允不允许」, 放行后「发给谁」由 reannouncePlan 单点收敛为活跃子集(混选时 qB 引擎对非活跃目标静默空转, 照集合全量投递会让 tracker 确认层白等 item deadline 后落假「未确认」, 把一次干净的成功报成部分失败), 回执体现跳过数, 空投递必须显式收口(不得落成功分支报「成功 0 个目标」), 且前后端判据表(REANNOUNCE_BLOCKED_STATES)逐项同表; 6. 删除链(唯一漏接入口的修复) —— _deleteFlow 按 reannouncePlan 收敛 + 全非活跃时闸门禁用复选框(popovers.html is-gated 类/标题/点击短路三件 + .opt-pill.is-gated 三套 CSS 成套压过 :hover)+ _reannounceAll 的 skip 桶(非活跃 warn 降级为跳过不挡删除, 推迟中/error 维持不放行)+ 后端 REANNOUNCE_INACTIVE_SKIP 文案含「非活跃」(前端文本判据锚点); 7. 站点 chip 徽章与右键对齐(本 issue) —— 删除前置汇报的 job 带 {url, hashes}(同 _actCore 形状), 投递即落 pending、回执按 truth.results 逐 hash 落终态(缺失兜底 warn 不谎称成功), 杜绝徽章全程空白。行为语义由同批 node 电池真跑(判定表 + 投递计划 + 删除闸门 + skip 桶分型 + 徽章图标)。键盘与详情面板是右键之外的两条绕行路径, 任一入口被摘除即红
 - test_frontend_api_request_timeout: 前端请求级超时守阵(issue 26-10-16-0954-bug-webui-chart-fetch-no-timeout 方案 #1, 2026-10-16) —— `_request` 旧的裸 `fetch(path, { ...options, headers })` 无超时: 连接静默失效时 await 永不返回, 调用方 finally 整条失效(流量图 loading 卡死⇒轮询守卫把自己挡死; polling.js::refresh 更是永久停表), 界面上也无任何提示。四层静态锚: 1. 常量单点 AQB_FETCH_TIMEOUT_S/MS(毫秒值由秒值派生, 不手抄两份); 2. fetch 必须带 `signal: ctl.signal`(裸 fetch 不得回潮); 3. AbortError 必须翻译(超时/取消分型 + timeout 标记); 4. `finally` 必须 `clearTimeout(timer)` 且跨文件不变式 `_QB_LOAD_STALL_MS >= AQB_FETCH_TIMEOUT_MS`(兜底不得早于请求级超时)。行为面 node 电池真跑(无 node 静默跳过): 桩 fetch + 手动触发定时器, 六型 —— 悬挂→「请求超时(15s)」+ timeout 标记 + 定时器已清 / 成功值透传且定时器清 / 401 仍走 auth 分支(_logout + auth 标记) / 非 2xx 文案照旧 / 已 abort 的外部 signal → 「请求已取消」不冒充超时 / - test_frontend_raw_fetch_timeout_single_point: 前端裸 fetch 零回潮 + 低层带超时单点守阵(issue 26-10-16-1303-bug-webui-raw-fetch-bypass-no-timeout, 2026-10-16) —— 5 处请求有意或历史地绕开 auth.js::_request(它已有请求级超时), 直接裸 fetch 且无 signal: 启动分片装载 / 免鉴权判定 / 导出下载 / 快捷键密钥读写 x2; 连接静默失效时 await 永不返回 ⇒ 各有收尾动作停在中途(白屏 / 停在“验证中” / 回执停在“进行中” / 密钥面板 loading 不复位)。修法 = 低层单点 shared/fetch_low.js(aqbFetch: AbortController + 15s + AbortError 翻译, **原始 Response** 透传不解析), 四处改调它; boot.js 在清单脚本之前执行(用不了单点), 自带等价内联超时(10s, 阻塞首屏 ⇒ 早失败)。四层静态锚: 1. 单点常量在且与 auth.js 请求级超时同值(同口径两处实现, 只改一边即红); 2. **裸 fetch 零回潮**(全 shared 除 vendor 外, 出现调用点 fetch( 的文件只允许单点自身 / auth.js / boot.js); 3. boot.js 内联件齐(常量 10s + AbortController + signal 透传 + clearTimeout + AbortError 翻译); 4. 四旁路调用点全改调单点 + lifecycle 采纳行的等价格式(字段名与空值占位各一个常量; 回潮成字面成员赋值会让该文件对本仓 agent 只读)。行为面 node 电池真跑(无 node 静默跳过): 单点七型(悬挂→「请求超时(15s)」+ timeout 标记 / 原始 Response 透传不解析 / 非 abort 错误上抛 / 外部取消不冒充超时 / method+headers 透传 / 定时器清理)与 boot.js 白屏悬挂五项(信号在 / 10s 定时器在 / 悬挂→可读失败文案 / 定时器清掉)
 - test_frontend_boot_concurrent_load: boot.js 静态资源并发装载守阵(plan 26-11-20-0727 P1-1/P1-2) —— 分片 Promise.all 并发 fetch + 按清单 index 归位拼接, 脚本 link rel=preload as=script 并发预取 + 全部成功后按清单序批量插入 async=false; 静态锚(Promise.all / preload / insertAll / async=false) + node 电池三型(乱序兑现仍按清单归位且 4 片各独立 10s 定时器; 分片 404 零注入零预取; 预取 404 在插入任何脚本前 fail), 无 fetch 预取、脚本 URL 无 ?v=
 - test_frontend_poll_skeleton_single_point: 长驻/有界轮询骨架单点守阵(issue 26-10-20-2231, 2026-10-22) —— 同一份「启停 + 守卫 + 在途悬挂兜底 + 代际守卫」此前写了三份(主轮 setTimeout 链 / 抽屉 setInterval / 流量图 setInterval), 停止条件五处手写, 且**抽屉侧漏了悬挂兜底**(同一类「loading 卡死⇒面板永久冻结」缺陷只修了流量图一边, 本件的实质缺陷面)。收敛后: 1. 骨架三口子 startPoll/stopPoll/awaitPoll 在 polling.js + 阈值常量 AQB_POLL_STALL_MS(30s = 请求级超时 15s 的两倍余量); 2. 抽屉/流量两侧只声明差异(ms/guard/stall/mutex/onStall), 裸 setInterval 零残留; 3. document.hidden 守卫单点在骨架里, shared/ 内除骨架与 lifecycle 的 visibilitychange 事件响应外不得再有散点; S1 起放行 qb_traffic_chart.js 的**节拍暂停**恰一处(plan 26-11-12-1139 §09: 页面隐藏暂停 rAF、可见后从当前显示值接续, 是"冻结拍内时钟"不是"跳拍"), 且必须在 _qbBeatFrame 内; 4. 三条有界等待(_pollCmd / tmPollSettle / tmPollShutdown)一律经 awaitPoll, 手写 ++pollGen 代际守卫与 setTimeout 递归不得回潮。行为面 node 电池真跑(无 node 静默跳过): chain 在途不排下一拍(不堆叠请求) / 悬挂超阈值补偿一次且重新计时 / 退避曲线与旧 _pollCmd 逐项等价(0,150,300,500,500 与 500,1000,1000) / 拍数上限与截止时间收摊兑现 null / 同名先停后起(旧链兑现 null) / 外部叫停 / fn 抛出即 reject / 页面隐藏恒等守卫
@@ -125,20 +125,47 @@ ok("删除闸门: 解析不出(空成员) -> 不误拦", G([]).disabled === fals
 ok("删除闸门: 缺 state 回落 kind 兜底(paused 同族)", G([{ kind: "paused" }]).disabled === true);
 /* 统一收(2026-11-02 十轮): _reannounceAll 改走进行中条工厂 + 两段式结算(真实现见
  * commands.js), 这份电池只测 skip 桶分型, 两个原语给空桩即可。 */
+const ICONS = [];   // 站点 chip 图标写入流水: [hash, kind, msg]
 const RA_BASE = { toast: () => 1, _finishToast: () => {},
   _runningToast: () => ({ tid: 1, text: "", at: 0 }), _settleRunningToast: async () => {},
-  api: async (p) => ({ cmd_id: p }) };
+  api: async (p) => ({ cmd_id: p }), setRowIcon: (h, k, m) => ICONS.push([h, k, m]) };
 const INACTIVE_WARN = { ok: false, status: "warn", error: "未确认: 种子非活跃(暂停/停止/排队/校验中/错误), qB 静默忽略强制汇报" };
 const DEFER_WARN = { ok: false, status: "warn", error: "未确认: 已受理, 推迟中" };
+// job 形状与右键 _actCore 对齐: {url, hashes}(本 issue: 删除前汇报站点徽章无图标)
+const J = (h) => ({ url: "/api/torrents/" + h + "/reannounce", hashes: [h] });
 const ra = (waitImpl, jobs, skipped) => DF._reannounceAll.call({ ...RA_BASE, waitCmd: waitImpl }, jobs, "标签", skipped);
 (async () => {
-  ok("回执侧非活跃 warn -> 降级 skip, 放行删除", await ra(async () => INACTIVE_WARN, ["/api/torrents/A/reannounce"]) === true);
-  ok("组内均非活跃 warn(另一种文案) -> 同样降级", await ra(async () => ({ ...INACTIVE_WARN, error: "未确认: 组内 2 个种子均非活跃, 已跳过" }), ["/api/groups/G/reannounce"]) === true);
-  ok("推迟中 warn -> 仍不放行删除(H&R 保守口径不借修 bug 放宽)", await ra(async () => DEFER_WARN, ["/api/torrents/A/reannounce"]) === false);
-  ok("error 回执 -> 不放行删除", await ra(async () => ({ ok: false, status: "error", error: "tracker 拒绝" }), ["/api/torrents/A/reannounce"]) === false);
-  ok("投递失败(rejected) -> 不放行删除", await ra(async () => { throw new Error("boom"); }, ["/api/torrents/A/reannounce"]) === false);
-  ok("全 ok -> 放行删除", await ra(async () => ({ ok: true }), ["/api/torrents/A/reannounce"]) === true);
+  ok("回执侧非活跃 warn -> 降级 skip, 放行删除", await ra(async () => INACTIVE_WARN, [J("A")]) === true);
+  ok("组内均非活跃 warn(另一种文案) -> 同样降级", await ra(async () => ({ ...INACTIVE_WARN, error: "未确认: 组内 2 个种子均非活跃, 已跳过" }), [{ url: "/api/groups/G/reannounce", hashes: ["G1", "G2"] }]) === true);
+  ok("推迟中 warn -> 仍不放行删除(H&R 保守口径不借修 bug 放宽)", await ra(async () => DEFER_WARN, [J("A")]) === false);
+  ok("error 回执 -> 不放行删除", await ra(async () => ({ ok: false, status: "error", error: "tracker 拒绝" }), [J("A")]) === false);
+  ok("投递失败(rejected) -> 不放行删除", await ra(async () => { throw new Error("boom"); }, [J("A")]) === false);
+  ok("全 ok -> 放行删除", await ra(async () => ({ ok: true }), [J("A")]) === true);
   ok("空 jobs -> 直接放行(不抛)", await ra(async () => ({ ok: true }), []) === true);
+  /* 站点 chip 图标与右键对齐(本 issue 的核心断言) --------------------------------------- */
+  ICONS.length = 0;
+  await ra(async () => ({ ok: true, truth: { results: [{ hash: "A", status: "ok", reason: "" }] } }), [J("A")]);
+  ok("投递即落 pending 图标(徽章不再空白)",
+    ICONS.some((x) => x[0] === "A" && x[1] === "pending"));
+  ok("truth.results 逐 hash 落 ok 终态",
+    ICONS.some((x) => x[0] === "A" && x[1] === "ok"));
+  ICONS.length = 0;
+  await ra(async () => ({ ok: true }), [J("B")]);  // truth 缺失
+  ok("truth 缺失 -> 整批兜底 warn, 不谎称成功",
+    ICONS.some((x) => x[0] === "B" && x[1] === "warn"));
+  ICONS.length = 0;
+  await ra(async () => ({ ok: true, truth: { results: [{ hash: "M1", status: "error", reason: "拒绝" }, { hash: "M2", status: "warn", reason: "推迟" }] } }),
+    [{ url: "/api/groups/G/reannounce", hashes: ["M1", "M2"] }]);
+  ok("组级 job 的 per-hash 终态按 truth 落(与右键同源)",
+    ICONS.some((x) => x[0] === "M1" && x[1] === "error") && ICONS.some((x) => x[0] === "M2" && x[1] === "warn"));
+  ICONS.length = 0;
+  /* 无 message 的 rejected(原始 error / 空 message): 回执兜底不得读 r.value.ok 抛 TypeError
+   * (否则 _reannounceAll 整体 reject, 在途条与 pending 图标都收不了口)。 */
+  let noMsgRejected = "未返回";
+  try { noMsgRejected = await ra(async () => { throw new Error(""); }, [J("C")]); } catch (e) { noMsgRejected = "抛出:" + e.message; }
+  ok("空 message 的 rejected -> 返回 false 不抛(逐字对齐 _actCore if/else)", noMsgRejected === false);
+  ok("空 message 的 rejected -> 落 error 终态图标(不留在 pending)",
+    ICONS.some((x) => x[0] === "C" && x[1] === "error"));
 process.stdout.write(JSON.stringify({
   ok: checks.filter((c) => c[1]).length,
   total: checks.length,
@@ -166,7 +193,9 @@ def test_frontend_reannounce_inactive_gate_wiring():
       4. 详情面板:04/05/06 重报钮挂 drawerReannounceGate() + 各变体 .is-gated CSS + torrentCmd 兜底;
       5. 投递收敛:reannouncePlan 单点 + 跳过文案 + 空投递收口 + 前后端判据表逐项同表;
       6. 删除链(issue 26-10-17-1703): _deleteFlow 按计划收敛 + 全非活跃闸门禁用复选框(popovers
-         is-gated/标题/点击短路三件 + CSS 成套)+ _reannounceAll 的 skip 桶(非活跃 warn 降级)。
+         is-gated/标题/点击短路三件 + CSS 成套)+ _reannounceAll 的 skip 桶(非活跃 warn 降级);
+      7. 站点 chip 徽章与右键对齐(本 issue): 删除前置汇报的 job 带 {url, hashes}(同 _actCore 形状),
+         投递即落 pending、回执按 truth.results 逐 hash 落终态(缺失兜底 warn 不谎称成功), 徽章不再空白。
     """
     shared = os.path.join(STATIC_ROOT, "shared")
     deco = open(os.path.join(shared, "decorate.js"), encoding="utf-8").read()
@@ -299,6 +328,14 @@ def test_frontend_reannounce_inactive_gate_wiring():
         "全非活跃时汇报项未同步取消勾选(禁用却保持勾选 = 形态自相矛盾)"
     assert "async _reannounceAll(jobs, label, skipped = 0)" in dflow, \
         "_reannounceAll 签名缺 skipped 形参(跳过数无法在等待态就报, D5)"
+    # 站点 chip 图标与右键对齐(本 issue): 删除前置汇报必须像右键一样落行徽章 ——
+    # job 带 hashes + 投递落 pending + 回执按 truth.results 逐 hash 落终态, 缺一即徽章空白。
+    assert "hashes: this._jobHashes(k)" in dflow and "hashes: [h]" in dflow, \
+        "_deleteFlow 的 job 未带 hashes(与右键 _actCore 同形状) —— _reannounceAll 无从落站点 chip 图标"
+    assert 'this.setRowIcon(h, "pending", "强制重新汇报中…")' in dflow, \
+        "_reannounceAll 投递时未落 pending 图标 —— 删除前置汇报期间站点徽章全程空白"
+    assert "r.value.truth.results" in dflow and "jobs[i].hashes" in dflow, \
+        "_reannounceAll 回执未按 truth.results 逐 hash 落终态(无逐目标结果时也未兜底 warn)"
     assert "_reannounceWarnInactive(" in dflow, \
         "_reannounceAll 缺非活跃 warn 识别 —— D6 竞态(渲染到点击之间转暂停)下删除仍被 warn 中止"
     assert re.search(r'function _reannounceWarnInactive\(err\) \{\s*\n\s*return typeof err === "string" && err\.includes\("非活跃"\)', dflow), \
