@@ -5,12 +5,14 @@
 共享、seq 严格递增、订阅派发拿到同一快照且异常隔离、replacePoints/replaceTail 与 changes
 累积逐位; S2c-GET 迁入的 reconcileGet 另钉 k=1 裁尾/尾归并/余量线保留与 k>1 折叠种子逐位;
 S2c-SSE 迁入的 ingestFrame 钉住尾点四分支/allowMid/provenance 门/k>1 折叠重建/保留窗修剪/
-空值透传与入参零共享。
+空值透传与入参零共享。S2d 追加: yMax 快照字段(commit 按 points × yCap 算)与旧 chart 口径逐位
+等价; S2d r1-F1 追加 updateConfig 纯配置口 —— seq 不 bump / yMax 重算 / 不派发订阅。
 
 ## 测试计划(每个测试函数一条)
 - test_store_contract_node_battery: node 真跑 store API 契约电池 —— create 深冻结/入参隔离、
   commit seq+1 新快照与逐点冻结、订阅同快照与抛错订阅者不中断派发、replace/changes 逐位
-  累积、reconcileGet 落袋变换经 commit 后的 k=1/k>1 逐位结果、ingestFrame 帧变换逐点语义。
+  累积、reconcileGet 落袋变换经 commit 后的 k=1/k>1 逐位结果、ingestFrame 帧变换逐点语义、
+  updateConfig 纯配置更新 seq 不动 + yMax 重算 + 不派发订阅(S2d r1-F1)。
 """
 import json
 import os
@@ -101,6 +103,48 @@ const s3 = st.commit({});
 ok("空 commit 仍 seq+1 且冻结", s3.seq === 10 && s3 !== s2 && frozen(s3)
   && frozen(s3.points) && frozen(s3.tail) && frozen(s3.changes)
   && JSON.stringify(shape(s3.points)) === "[[100,7,8]]");
+
+// C2. S2d yMax 快照字段: commit 落袋按全列 points × yCap 算, 与旧 chart 扫描逐位等价
+const ys = QBTrafficStore.create({ points: [{ t: 10, dl: 2, up: 4 }, { t: 20, dl: 8, up: 6 }] });
+const y0 = ys.getSnapshot();
+ok("yMax 自动档: 全列峰 8 x 1.05 = 8.4 且随快照冻结", y0.yMax === 8.4 && frozen(y0));
+const y1 = ys.commit({ yCap: 120 });
+ok("yMax 固定上限保底: max(120, 8.4) = 120, 旧快照不变", y1.yMax === 120 && y0.yMax === 8.4);
+const y2 = ys.commit({ points: [{ t: 30, dl: 200, up: 1 }] });
+ok("yMax 峰值超上限按峰值: 200 x 1.05 = 210", y2.yMax === 210);
+const ysNull = QBTrafficStore.create({ points: [{ t: 1, dl: null, up: 5 }, { t: 2, dl: -3, up: null }] });
+ok("yMax null/负值不入扫描: 峰 5 x 1.05 = 5.25", ysNull.getSnapshot().yMax === 5.25);
+const ysEmpty = QBTrafficStore.create();
+ok("yMax 空列回落 1", ysEmpty.getSnapshot().yMax === 1);
+// 逐位对照: 与旧 chart 判定帧 _qbYRange(dmax, cap)[1] 同式(峰需 > 0 才计)
+const oldYMax = (pts, cap) => { let dmax = 0;
+  for (const p of pts) { if (p.up != null && p.up > dmax) dmax = p.up;
+    if (p.dl != null && p.dl > dmax) dmax = p.dl; }
+  const peak = dmax > 0 ? dmax : 0; const top = peak > 0 ? peak * 1.05 : 1;
+  return cap > 0 ? Math.max(cap, top) : top; };
+const yp = [{ t: 1, dl: 37.3, up: 19.7 }, { t: 2, dl: 4, up: 91.1 }, { t: 3, dl: 0, up: null }];
+const ysPar = QBTrafficStore.create({ points: yp, yCap: 70 });
+ok("yMax 与旧口径逐位等价(cap 低于峰)", ysPar.getSnapshot().yMax === oldYMax(yp, 70));
+const ysPar2 = QBTrafficStore.create({ points: yp, yCap: 200 });
+ok("yMax 与旧口径逐位等价(cap 高于峰)", ysPar2.getSnapshot().yMax === oldYMax(yp, 200));
+
+// C3. S2d r1-F1: updateConfig 纯配置更新口 —— seq 不 bump(批次5 幂等钥匙), yMax 重算,
+//     新冻结快照, getSnapshot 同步, 不派发订阅(配置非数据事件)
+const cu = QBTrafficStore.create({ points: [{ t: 1, dl: 2, up: 4 }, { t: 2, dl: 8, up: 6 }], seq: 5 });
+const uc0 = cu.getSnapshot();
+const seenUc = [];
+cu.subscribe((s) => seenUc.push(s));
+const uc1 = cu.updateConfig({ yCap: 120 });
+ok("updateConfig seq 不变 + 新冻结快照 + getSnapshot 同步",
+  uc1.seq === 5 && uc1 !== uc0 && frozen(uc1) && cu.getSnapshot() === uc1);
+ok("updateConfig 按新 cap 重算 yMax(max(120,8.4)) + 数据面逐位不变",
+  uc1.yMax === 120 && JSON.stringify(shape(uc1.points)) === "[[1,2,4],[2,8,6]]" && frozen(uc1.points));
+ok("updateConfig 旧快照不变 + 不派发订阅(配置非数据事件)",
+  uc0.seq === 5 && uc0.yMax === 8.4 && seenUc.length === 0);
+const uc2 = cu.updateConfig({ yCap: 0 });
+ok("updateConfig 回落自动档 yMax=8.4 且 seq 仍 5", uc2.yMax === 8.4 && uc2.seq === 5);
+const uc3 = cu.commit({ points: [{ t: 3, dl: 1, up: 1 }] });
+ok("updateConfig 后数据 commit 仍 seq+1(幂等钥匙只认数据)", uc3.seq === 6 && seenUc.length === 1);
 
 // D. reconcileGet(S2c-GET 迁入面): k=1 裁尾/尾归并/余量线保留 + k>1 折叠种子, 经 commit 落袋
 const rg1 = QBTrafficStore.create();

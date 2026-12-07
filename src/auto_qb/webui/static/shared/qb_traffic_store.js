@@ -295,6 +295,32 @@ function _qbFoldColumn(base, tail, fp) {
   return out;
 }
 
+  /* ---------------- y 档峰值(S2d, plan 26-12-07-1911): 快照字段 yMax 的纯计算 ----------------
+   * 默认 [0, peak*1.05](无数据回落 1); cap>0 取 max(cap, top) —— 固定上限只保底, 峰值超出
+   * 按峰值显示(用户拍板口径)。S2d r1-F2: 本函数是**全库唯一定义** —— chart 建图 range 回调
+   * 直调 QBTrafficStore._qbYRange(拿 uPlot 传入的可视 dmax), 快照 yMax 走 _qbYMaxOf 复用它;
+   * chart 副本已删, 1.05/cap 口径改动只落这里一处。 */
+  function _qbYRange(dmax, cap) {
+    const peak = dmax > 0 ? dmax : 0;
+    const top = peak > 0 ? peak * 1.05 : 1;
+    return [0, cap > 0 ? Math.max(cap, top) : top];
+  }
+  /* 全列真值峰 -> yMax(与 chart 判定帧旧扫描同口径: up/dl 两列逐点 v != null && v > dmax,
+   * 非数/负不入; scan 域 = 全部 points, 不是锚窗可视列 —— "y 档成对钉/不得按锚窗重推")。
+   * cap 由 commit 入参传入(配置依赖不在此读 DOM/this)。 */
+  function _qbYMaxOf(points, cap) {
+    let dmax = 0;
+    if (Array.isArray(points)) {
+      for (const p of points) {
+        if (!p) continue;
+        const up = p.up, dl = p.dl;
+        if (up != null && up > dmax) dmax = up;
+        if (dl != null && dl > dmax) dmax = dl;
+      }
+    }
+    return _qbYRange(dmax, cap)[1];
+  }
+
   /* 快照不可变契约(r1#1): 数组与逐元素(点/变化事件, 含嵌套对象)全部深拷贝后冻结 ——
    * 快照面绝不与入参数组、入参子对象或旧快照共享任何可变子对象; 已冻结对象同样复制。 */
   function _qbFrozenCopy(v) {
@@ -309,12 +335,13 @@ function _qbFoldColumn(base, tail, fp) {
     return Object.freeze(out);
   }
 
-  function makeSnapshot(points, tail, changes, seq) {
+  function makeSnapshot(points, tail, changes, seq, yMax) {
     return Object.freeze({
       points: _qbFrozenCopy(points),
       tail: _qbFrozenCopy(tail),
       changes: _qbFrozenCopy(changes),
       seq: seq,
+      yMax: yMax,   // S2d: y 档峰值随快照冻结, 帧面只读不现算
     });
   }
 
@@ -323,11 +350,14 @@ function _qbFoldColumn(base, tail, fp) {
    * changes = 外部变化事件(追加到快照 changes 面); 每次 commit 产出新快照且 seq 严格 +1。 */
   function create(initial) {
     const init = initial || {};
+    let yCap = Number(init.yCap) > 0 ? Number(init.yCap) : 0;  // S2d: 配置依赖经 create/commit 入参传入, 不在 store 读 DOM/this
+    const initPoints = Array.isArray(init.points) ? init.points : [];
     let snap = makeSnapshot(
-      Array.isArray(init.points) ? init.points : [],
+      initPoints,
       Array.isArray(init.tail) ? init.tail : [],
       Array.isArray(init.changes) ? init.changes : [],
-      Number(init.seq) > 0 ? Math.floor(Number(init.seq)) : 0
+      Number(init.seq) > 0 ? Math.floor(Number(init.seq)) : 0,
+      Number(init.yMax) > 0 ? Number(init.yMax) : _qbYMaxOf(initPoints, yCap)
     );
     const subscribers = [];
 
@@ -343,6 +373,9 @@ function _qbFoldColumn(base, tail, fp) {
       const book = d.book !== false;
       const allowMid = !!d.allowMid;
       const stride = Number(d.stride) > 1 ? Number(d.stride) : 1;
+      // S2d: yCap 粘性落袋(换档/限速变更时调用面显式传入, 无传入沿用上次), commit 时基于
+      // 落袋后的 points 按 _qbYRange × cap 口径算 yMax 并存进快照(帧面只读)。
+      if (d.yCap !== undefined) yCap = Number(d.yCap) > 0 ? Number(d.yCap) : 0;
       if (Array.isArray(d.replacePoints)) points.splice(0, points.length, ...d.replacePoints);
       if (Array.isArray(d.replaceTail)) tail.splice(0, tail.length, ...d.replaceTail);
       if (Array.isArray(d.points)) {
@@ -351,7 +384,8 @@ function _qbFoldColumn(base, tail, fp) {
         }
       }
       snap = makeSnapshot(points, tail,
-        snap.changes.concat(Array.isArray(d.changes) ? d.changes : []), snap.seq + 1);
+        snap.changes.concat(Array.isArray(d.changes) ? d.changes : []), snap.seq + 1,
+        _qbYMaxOf(points, yCap));
       // 订阅派发异常隔离(r1#2): 单个订阅者抛错不得中断后续订阅, 也不得让已落袋的 commit 抛出 ——
       // 逐个 try/catch 收集, 派发完毕后统一交给 console.error(无 console 时静默)。
       const errors = [];
@@ -365,6 +399,19 @@ function _qbFoldColumn(base, tail, fp) {
       if (errors.length && typeof console !== "undefined" && console.error) {
         console.error("[QBTrafficStore] subscriber error(s)", errors);
       }
+      return snap;
+    }
+
+    /* S2d r1-F1: 配置依赖(yCap)是派生字段, 不属于数据版本 —— 换档/限速变化只重算快照 yMax,
+     * **seq 保持不变**(批次5「同 seq 幂等/一拍一次渲染」正是拿 seq 当数据版本钥匙)。产出仍是
+     * 新冻结快照(旧快照不被改写), 但 seq 沿用旧值 —— 调用面无需同步 renderSeq; 若有待渲染
+     * 数据(renderSeq < seq)由下一拍 beat 按原 seq 照常渲染, 不会被误标已渲染而留陈旧显示窗。
+     * 不派发订阅: 配置变化不是数据事件(beat 每拍现取 getSnapshot 读 yMax)。 */
+    function updateConfig(config) {
+      const c = config || {};
+      if (c.yCap !== undefined) yCap = Number(c.yCap) > 0 ? Number(c.yCap) : 0;
+      snap = makeSnapshot(snap.points, snap.tail, snap.changes, snap.seq,
+        _qbYMaxOf(snap.points, yCap));
       return snap;
     }
 
@@ -465,8 +512,8 @@ function _qbFoldColumn(base, tail, fp) {
       return snap;
     }
 
-    return { commit: commit, subscribe: subscribe, getSnapshot: getSnapshot, reconcileGet: reconcileGet,
-      ingestFrame: ingestFrame };
+    return { commit: commit, updateConfig: updateConfig, subscribe: subscribe,
+      getSnapshot: getSnapshot, reconcileGet: reconcileGet, ingestFrame: ingestFrame };
   }
 
   return {
@@ -478,6 +525,8 @@ function _qbFoldColumn(base, tail, fp) {
     _qbFoldParams: _qbFoldParams,
     _qbRoundHalfEven: _qbRoundHalfEven,
     _qbFoldColumn: _qbFoldColumn,
+    _qbYRange: _qbYRange,
+    _qbYMaxOf: _qbYMaxOf,
   };
 })();
 
@@ -490,3 +539,5 @@ var _qbRetainHistory = QBTrafficStore._qbRetainHistory;
 var _qbFoldParams = QBTrafficStore._qbFoldParams;
 var _qbRoundHalfEven = QBTrafficStore._qbRoundHalfEven;
 var _qbFoldColumn = QBTrafficStore._qbFoldColumn;
+var _qbYRange = QBTrafficStore._qbYRange;
+var _qbYMaxOf = QBTrafficStore._qbYMaxOf;

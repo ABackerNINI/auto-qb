@@ -413,6 +413,20 @@ function mkBeat(anchor, step, span, upShown, dlShown) {
   };
 }
 const self = Object.assign({}, methods, { _qbPollMs: () => 3000, _qbCharts: {} });
+// S2d桩: 场景直调 _qbBeatStart 不经 _qbChartBuild, 补 store 快照 yMax(口径同生产全列扫描)
+function snapYMax() {
+  const u = self._qbCharts.global;
+  let dmax = 0;
+  if (u) for (const col of [u.data[1], u.data[2]]) for (const v of col)
+    if (v != null && v > dmax) dmax = v;
+  return dmax > 0 ? dmax * 1.05 : 1;
+}
+self._qbStreams = { global: {
+  store: { getSnapshot: () => ({ seq: 7, points: [], yMax: snapYMax() }),
+    commit: () => ({ seq: 7, points: [], yMax: snapYMax() }),
+    updateConfig: () => ({ seq: 7, points: [], yMax: snapYMax() }) },
+  renderSeq: 7,
+} };
 /* tail=false 基准配置(次区相位单独在 F5/F6 开): period 3s -> beat 1000 / impact 120 / animEnd 600 */
 const CFG = { enabled: true, on: true, shiftRatio: 0.6, neon: true, particles: 1, tail: false,
   dual: "both", palette: "neon", layers: { band: true, particles: true, scan: true, grade: true } };

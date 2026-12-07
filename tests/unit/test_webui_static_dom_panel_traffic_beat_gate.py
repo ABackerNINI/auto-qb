@@ -106,7 +106,9 @@ const fireTimer = () => {
   const points = xs.map((t, i) => ({ t: t, up: (u.data[1] || [])[i], dl: (u.data[2] || [])[i] }));
   const seq = 7;   // 桩快照 seq 恒定: 无新提交(静默拍), 只验残余积压追平
   self._qbStreams = { global: {
-    store: { getSnapshot: () => ({ seq: seq, points: points }) },
+    store: { getSnapshot: () => ({ seq: seq, points: points, yMax: snapYMax() }),
+      commit: () => ({ seq: seq, points: points, yMax: snapYMax() }),
+      updateConfig: () => ({ seq: seq, points: points, yMax: snapYMax() }) },
     renderSeq: seq,
   } };
   return self._qbChartBeat("global");
@@ -191,6 +193,20 @@ const self = Object.assign({}, methods, {
   _qbPollMs: () => 3000,  // beat 1000 / shift 600 / converge 600(同节拍内核口径)
   _qbCharts: {},
 });
+// S2d桩: 场景直调 _qbBeatStart 不经 _qbChartBuild, 补 store 快照 yMax(口径同生产全列扫描)
+function snapYMax() {
+  const u = self._qbCharts.global;
+  let dmax = 0;
+  if (u) for (const col of [u.data[1], u.data[2]]) for (const v of col)
+    if (v != null && v > dmax) dmax = v;
+  return dmax > 0 ? dmax * 1.05 : 1;
+}
+self._qbStreams = { global: {
+  store: { getSnapshot: () => ({ seq: 7, points: [], yMax: snapYMax() }),
+    commit: () => ({ seq: 7, points: [], yMax: snapYMax() }),
+    updateConfig: () => ({ seq: 7, points: [], yMax: snapYMax() }) },
+  renderSeq: 7,
+} };
 const CFG_ON = { enabled: true, on: true, shiftRatio: 0.6 };
 global.window.AQB_FX_CFG = CFG_ON;
 const SPAN = 120;
@@ -684,7 +700,8 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   u._qbBeat.yMax = 21;   // 旧显示档记账(换列前显示面 = dmax 20 形态档)—— 换列重基拍钉真值档
   // 42 后必须同帧换账, 否则收敛前来判定帧即以 21 陈旧档钉回(评审 r1-F1 缝)
   self._qbCharts = { global: u };
-  self._qbStreams = { global: { want: true, swap: true } };   // GET 落袋标记(_qbStreamOnLoad 置位)
+  self._qbStreams = { global: { want: true, swap: true,   // GET 落袋标记(_qbStreamOnLoad 置位)
+    store: { getSnapshot: () => ({ seq: 7, points: [], yMax: snapYMax() }) } } };
   self._qbBeatStart("global", u);
   ok("G14 判定帧对齐: 换列拍尾点即真值 40(旧显示值 30 不写进新列尾 —— 无一帧错位)"
     + "+ 轨重基(prev==target 直落真值, needsTail=false)+ 视口起滑(尾领先记账锚 1 格)",

@@ -654,15 +654,17 @@ def test_fold_inv1_static_pins():
         assert lit in frm.group(1), f"_qbStreamFrame ingestFrame opts 字面量漂移: {lit}"
     assert "const rec = st.store.ingestFrame(d.points, st.tail, pts, {" in frm.group(1) \
         and "advanced = rec.advanced;" in frm.group(1) \
-        and "const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail });" in frm.group(1) \
+        and "const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail," in frm.group(1) \
+        and "yCap: this._qbYCapOf(scope)" in frm.group(1) \
         and "st.tail.splice(0, st.tail.length, ...snap.tail);" in frm.group(1) \
         and "d.points = snap.points.slice();" in frm.group(1), \
-        "_qbStreamFrame 缺 ingestFrame -> commit 落袋骨架(调度/seq/徽标不动)"
+        "_qbStreamFrame 缺 ingestFrame -> commit(yCap) 落袋骨架(调度/seq/徽标不动)"
     ol = re.search(r"_qbStreamOnLoad\(scope, data, oldPoints\) \{\n(.*?)\n    \},", js, re.S)
     assert ol, "_qbStreamOnLoad 函数体定位失败(签名漂移? 同步本守阵)"
     ol_body = ol.group(1)
     assert "const rec = st.store.reconcileGet(" in ol_body \
-        and "const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail });" in ol_body \
+        and "const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail," in ol_body \
+        and "yCap: this._qbYCapOf(scope)" in ol_body \
         and "st.swap = true;" in ol_body \
         and "st.getPoints = rec.base;" in ol_body \
         and "d.points = snap.points.slice();" in ol_body, \

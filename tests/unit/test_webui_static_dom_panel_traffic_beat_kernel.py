@@ -381,7 +381,9 @@ const fireTimer = () => {
   const points = xs.map((t, i) => ({ t: t, up: (u.data[1] || [])[i], dl: (u.data[2] || [])[i] }));
   const seq = 7;   // 桩快照 seq 恒定: 无新提交(静默拍), 只验残余积压追平
   self._qbStreams = { global: {
-    store: { getSnapshot: () => ({ seq: seq, points: points }) },
+    store: { getSnapshot: () => ({ seq: seq, points: points, yMax: snapYMax() }),
+      commit: () => ({ seq: seq, points: points, yMax: snapYMax() }),
+      updateConfig: () => ({ seq: seq, points: points, yMax: snapYMax() }) },
     renderSeq: seq,
   } };
   return self._qbChartBeat("global");
@@ -470,6 +472,21 @@ const self = Object.assign({}, methods, {
   _qbPollMs: () => 3000,  // multiplier=2: period 3s -> beat 1000 / shift 600 / converge [0,600](t=0 起步)
   _qbCharts: {},
 });
+// S2d桩: 场景直调 _qbBeatStart 不经 _qbChartBuild, 补 store 快照 yMax(口径同生产全列扫描)
+function snapYMax() {
+  const u = self._qbCharts.global;
+  let dmax = 0;
+  if (u) for (const col of [u.data[1], u.data[2]]) for (const v of col)
+    if (v != null && v > dmax) dmax = v;
+  return dmax > 0 ? dmax * 1.05 : 1;
+}
+let stubSeq = 7;
+self._qbStreams = { global: {
+  store: { getSnapshot: () => ({ seq: stubSeq, points: [], yMax: snapYMax() }),
+    commit: () => ({ seq: ++stubSeq, points: [], yMax: snapYMax() }),
+    updateConfig: () => ({ seq: stubSeq, points: [], yMax: snapYMax() }) },
+  renderSeq: stubSeq,
+} };
 const CFG_ON = { enabled: true, on: true, shiftRatio: 0.6 };
 global.window.AQB_FX_CFG = CFG_ON;
 const XS1 = [1030, 1060, 1090, 1120, 1150];   // 5 点 x 30, 尾 1150
@@ -1273,7 +1290,7 @@ def test_frontend_qb_beat_kernel_battery():
       _qbChartDestroy 先摘 rAF
       后销毁无残余帧;
     8. I4 纵轴定档电池级(评审 #1 回归钉): 起拍与每个 shift 帧 setScale("x") 成对补 setScale("y",
-      全窗真值档位 yMax = _qbYRange x _qbYCapOf 口径) —— 动画全程 y 恒定零漂移(桩忠实复刻下,
+      全窗真值档位 yMax = store 快照字段(S2d: commit 按 _qbYRange x yCap 口径算入快照)) —— 动画全程 y 恒定零漂移(桩忠实复刻下,
       无钉时 y 会随偏置窗剔出窗沿峰值垂直跳), 收敛帧与 x 重申成对钉同值(终态与全列钉值同尺
       —— 余量列持峰时 auto 重推按锚窗可视基准会泵动, S20c 封堵); x/y 提交计数相等;
       零变化滚窗(S7b)与纯数值收敛帧(S8)的 y 钉面各自覆盖;
@@ -1412,8 +1429,15 @@ def test_frontend_qb_beat_kernel_battery():
         and tail_conv.group(1).index('u.setScale("y", { min: 0, max: a.yMax });') \
         < tail_conv.group(1).index("u.redraw();"), \
         "纯数值收敛帧必须先钉 y 再 redraw(redraw 内部 setScale(x, current) 同样触发 y 重推)"
-    assert "_qbYRange(dmax, this._qbYCapOf(scope))[1]" in sb, \
-        "y 钉值必须复用建图 range 单点口径(_qbYRange x _qbYCapOf = 真窗档位 yMax, 不是显示尾值)"
+    # S2d: yMax 计算迁入 store 快照(commit 落袋时按 points × yCap 算), chart 帧面只读快照,
+    # 不在帧内现算峰值(也不按锚窗可视数据重推) —— 静态钉 store 定义 + chart 读点两侧。
+    assert "function _qbYMaxOf(points, cap) {" in store_js \
+        and "_qbYRange(dmax, cap)[1]" in store_js \
+        and "snap = makeSnapshot(points, tail," in store_js \
+        and "_qbYMaxOf(points, yCap)" in store_js, \
+        "yMax 必须由 store.commit 落袋时按 _qbYMaxOf(points,yCap) = _qbYRange × cap 口径算入快照"
+    assert "stSrc.store.getSnapshot()" in sb and "const yMax = ySnap ? ySnap.yMax" in sb, \
+        "判定帧 y 钉必须从 store 快照读 yMax(S2d: 不在帧内现算峰值, 不按锚窗可视数据重推)"
     conv_blk = re.search(r"_qbBeatConverge\(scope, u\) \{\n(.*?)\n    \},", js, re.S)
     assert conv_blk, "qb_traffic_chart.js 缺 _qbBeatConverge(收敛帧单点)"
     assert "u.setData([u.data[0], u.data[1], u.data[2]]);" in conv_blk.group(1) \
@@ -1513,10 +1537,15 @@ def test_frontend_qb_beat_kernel_battery():
     assert 'u.setScale("y", { min: 0, max: yMax });' in rb \
         and rb.index('u.setScale("x", { min: stR.anchor - stR.span') \
         < rb.index('u.setScale("y", { min: 0, max: yMax });') \
-        and "const yMax = _qbYRange(dmax, this._qbYCapOf(scope))[1];" in rb, \
-        "rescale 的 y 钉必须紧跟 x 重申成对(setData 后 x 重申的 pending 被消费时 vendor qn 按" \
-        "锚窗可视数据重推 y —— 余量列持峰即两把尺; 重排的动机就是换档位, 按新 cap 全列重算" \
-        " yMax 与判定帧基准同尺, 终态不成对钉即回退旧档一拍)"
+        and "stStore.updateConfig({ yCap: this._qbYCapOf(scope) })" in rb \
+        and "ySnap.yMax" in rb, \
+        "rescale 的 y 钉必须紧跟 x 重申成对; S2d: 换档经 store.updateConfig(yCap) 重算快照 yMax, " \
+        "帧面只读 ySnap.yMax 不再现算(锚窗重推两把尺/不成对钉回退旧档一拍)"
+    # S2d r1-F1: 配置变化不得 bump 数据 seq —— rescale 走 updateConfig 且不得同步 renderSeq,
+    # 否则 setData 用旧 u.data 却把待渲染数据拍误标已渲染(陈旧显示窗), 破坏批次5 幂等。
+    assert "stStore.commit(" not in rb and ".renderSeq =" not in rb, \
+        "rescale 纯配置变化必须走 store.updateConfig(不 bump seq), 不得 commit 也不得同步 " \
+        "renderSeq(否则待渲染数据被误标已渲染, 破坏批次5 同 seq 幂等/一拍一次渲染)"
     # k. 尾锚显式视口反向钉(计划 26-11-22-0858): 四层退役件剥注释后全文件零残留(不得旁路
     #    回潮) + 判定帧 _qbAnchorJudge 单点消费 + st.anchor/step/span 记账 + 悬停索引直通
     #    (单列恒等)+ yMax 全列扫描 + _qbLoad 取数窗口分量 + 历史保留合并单点。
@@ -1535,8 +1564,11 @@ def test_frontend_qb_beat_kernel_battery():
     assert "this[def.hoverIdx] = idx;" in js \
         and "idx - (u._qbPad" not in js_code, \
         "悬停索引必须直通(单列恒等: store 列 == 显示列, 补点扣减面随补点退役)"
-    assert "for (let i = 0; i < n; i++)" in start_blk.group(1), \
-        "yMax 扫描必须全列(单列恒等: 列即真值, 无补点格跳过面)"
+    assert "for (const p of points)" in store_js \
+        and "if (up != null && up > dmax) dmax = up;" in store_js \
+        and "if (dl != null && dl > dmax) dmax = dl;" in store_js \
+        and "function _qbYMaxOf(" not in js_code, \
+        "S2d: yMax 全列扫描迁入 store._qbYMaxOf(up/dl 两列逐点), chart 帧面零扫描(列即真值)"
     assert "const anchorPrev = anchorHold != null ? anchorHold : anchorTo - j.delta;" in start_blk.group(1) \
         and "const disp = anchorTo - anchorPrev;" in start_blk.group(1), \
         "判定帧视口锚三态必须经 anchorPrev/disp 单点(打断续滑 anchorHold 与上一收敛锚统一" \

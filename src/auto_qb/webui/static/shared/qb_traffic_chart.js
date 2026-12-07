@@ -129,7 +129,7 @@
  * 纵轴固定模式 + 画布注解层(2026-10-08, 用户拍板; 三挂点通用, issue 26-10-07-0149 认领一并做):
  * 纵轴三态 auto(默认, 随数据峰值) / limit(全局限速 ×1.2) / manual(手动 MiB/s)。限速一律取
  * **qB 全局限速上下载较大者**(三作用域同源); 峰值超出固定上限时**按峰值显示**(上限只保底,
- * 不裁剪数据 —— _qbYRange)。偏好**三作用域各自独立**落 localStorage(qbYAxisStoreKey)。
+ * 不裁剪数据 —— QBTrafficStore._qbYRange)。偏好**三作用域各自独立**落 localStorage(qbYAxisStoreKey)。
  * 注解层走 uPlot draw/drawClear 钩子画在**同一张画布**上(共享图面, 三挂点 + 经典/所有变体
  * 全生效): 限速虚线(上下载各一条, 只画落在可视值域内的限速 —— 自动模式下峰值未超限速时线在
  * 顶沿之上, 自然不画)+ 缺口斜纹(缺口点游程铺 45 度斜纹, 画在系列之下)。
@@ -205,7 +205,7 @@ function qbInitialWindow(scope) {
 /* 纵轴固定模式(2026-10-08 用户拍板, 三挂点通用): "auto" 自动(随数据峰值) / "limit" 限速+20%
  * / "manual" 手动 MiB/s。限速一律取 **qB 全局限速**(三作用域同源, 用户拍板), 方向取上下载
  * 限速的**较大者** —— 纵轴上下载共用一条, 取大者两条曲线都落在固定上限内。峰值超出固定上限
- * 时**按峰值显示**(上限只保底, 不裁剪数据; 见 _qbYRange)。 */
+ * 时**按峰值显示**(上限只保底, 不裁剪数据; 见 QBTrafficStore._qbYRange)。 */
 const QB_YAXIS_MODES = ["auto", "limit", "manual"];
 const QB_YAXIS_DEFAULT = "auto";
 /* 纵轴三态的按钮文案(26-10-20-2231 R23-B-17): 此前只活在模板里(硬编码三个 <button>), 与上面的
@@ -471,14 +471,9 @@ function _qbIsolatedIdxs(u, sIdx) {
   return out;
 }
 
-/* y 轴值域(模块级纯函数, 供 node 单测探针): 默认 [0, peak*1.05](无数据回落 1);
- * 固定上限 cap>0 时取 max(cap, peak*1.05) —— 峰值超出固定上限**按峰值显示**(用户拍板:
- * 固定上限只保底, 绝不裁剪数据; 峰值低于上限时上限即顶, 曲线高度可跨窗口对照)。 */
-function _qbYRange(dmax, cap) {
-  const peak = dmax > 0 ? dmax : 0;
-  const top = peak > 0 ? peak * 1.05 : 1;
-  return [0, cap > 0 ? Math.max(cap, top) : top];
-}
+/* y 轴值域纯函数 S2d r1-F2 起全库唯一定义在 qb_traffic_store.js: QBTrafficStore._qbYRange
+ * (默认 [0, peak*1.05] 无数据回落 1; cap>0 取 max(cap, top) —— 上限只保底不裁剪, 峰值超出
+ * 按峰值显示)。建图 uPlot range 回调与帧面快照 yMax 共用该函数, chart 侧零副本。 */
 
 /* 缺口游程(连续缺口点的 [起, 止] 索引对; 模块级纯函数供 node 单测)。
  * 判据 = **上下载皆 null**(schema=2 显式空值点 {t, dl:null, up:null} 与旧契约 null 桶经
@@ -2008,20 +2003,16 @@ window.AQB_QB_TRAFFIC = {
       // 余量 —— 恒偏宽, 不是真值), 显式锚视口必须重申(单列恒等下无补点 slice 面 —— 旧
       // dropPad 随补点退役); 视口锚不动(y 重排不搬窗口)。span 缺席(防御)退回 auto。
       // y 成对钉档: 重排的动机就是换档位(y 切档/限速变化), 旧钉值(判定帧按旧 cap 钉的)已
-      // 失效 —— 按新 cap 对全列重算 yMax(与判定帧扫描同口径), 与 x 重申成对钉档, 终态与
-      // 判定帧基准同尺(不成对钉时 x 重申的 pending 消费按锚窗可视数据重推, 余量持峰即两把尺)。
+      // 失效 —— S2d: 换档是纯配置依赖变化, 经 store.updateConfig 重算快照 yMax 但**不 bump seq**
+      // (seq = 数据版本, 批次5 幂等判据); 帧面只读快照 yMax, 与 x 重申成对钉档。
+      // r1-F1: 不在此同步 renderSeq —— 配置变化 seq 未推进, 若 store 有已落袋待渲染数据
+      // (renderSeq < snap.seq), 留给下一拍 beat 照常渲染; 同步会把旧 u.data 拍误标已渲染。
       u.setData([u.data[0], u.data[1], u.data[2]]);
-      let dmax = 0;
-      for (let c = 1; c <= 2; c++) {
-        const col = u.data[c];
-        if (!col) continue;
-        for (let i = 0; i < col.length; i++) {
-          const v = col[i];
-          if (v != null && v > dmax) dmax = v;
-        }
-      }
-      const yMax = _qbYRange(dmax, this._qbYCapOf(scope))[1];
       const stR = u._qbBeat;
+      const stS = this._qbStreams && this._qbStreams[scope];
+      const stStore = stS && stS.store;
+      const ySnap = stStore ? stStore.updateConfig({ yCap: this._qbYCapOf(scope) }) : null;
+      const yMax = ySnap && ySnap.yMax > 0 ? ySnap.yMax : (stR && stR.yMax > 0 ? stR.yMax : 0);
       if (stR) stR.yMax = yMax;   // F5-2: 重排 = 显式换档(真值已同帧落袋) -> 显示档记账同步换新
       if (stR && stR.span > 0 && stR.anchor > 0) {
         u.setScale("x", { min: stR.anchor - stR.span, max: stR.anchor });
@@ -2512,7 +2503,8 @@ window.AQB_QB_TRAFFIC = {
         });
         advanced = rec.advanced;
         if (rec.changed) {
-          const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail });
+          const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail,
+            yCap: this._qbYCapOf(scope) });
           st.tail.splice(0, st.tail.length, ...snap.tail);
           d.points = snap.points.slice();
         }
@@ -2550,7 +2542,8 @@ window.AQB_QB_TRAFFIC = {
         cap: _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM,
       });
       if (rec.cut > 0) st.lastT = Math.max(st.lastT, rec.cut);
-      const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail });
+      const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail,
+        yCap: this._qbYCapOf(scope) });
       st.tail = snap.tail.slice();
       if (d) d.points = snap.points.slice();
       if (rec.base) st.getPoints = rec.base;  // 折叠基准单点(帧面派生的输入; 与 meta 同拍落袋)
@@ -3697,19 +3690,12 @@ window.AQB_QB_TRAFFIC = {
       // 的墙钟时间(每拍一笔, 非热路径); 只镜像面板浮着的图(scope 对齐 qbCurScope), 其余挂点
       // 的拍不写。Date.now 而非 performance.now: 展示面要墙钟语义(隐藏期冻结的动画时钟不参与)。
       if (scope === this.qbCurScope) this.fxBeatAt = Date.now();
-      // 纵轴档位扫描(全列真值 —— 单列恒等下无补点格, 扫描域 = 全列): floor 可视下限按本
-      // yMax 换算 —— 不能读 u.scales.y.max(setData 后 auto-y 按列全宽可视窗重算, 与钉档
-      // 两把尺 —— I4 一致性)。
-      let dmax = 0;
-      for (let c = 1; c <= 2; c++) {
-        const col = u.data[c];
-        if (!col) continue;
-        for (let i = 0; i < n; i++) {
-          const v = col[i];
-          if (v != null && v > dmax) dmax = v;
-        }
-      }
-      const yMax = _qbYRange(dmax, this._qbYCapOf(scope))[1];
+      // y 档峰值(S2d): 取 store 快照 yMax(commit 落袋时按全列 points × yCap 算), 帧内不再
+      // 现算峰值 —— 不按锚窗可视数据重推(y 档成对钉); floor 可视下限同按本快照档换算 ——
+      // 不能读 u.scales.y.max(setData 后 auto-y 按列全宽可视窗重算, 与钉档两把尺 —— I4)。
+      const stSrc = this._qbStreams && this._qbStreams[scope];
+      const ySnap = stSrc && stSrc.store && stSrc.store.getSnapshot && stSrc.store.getSnapshot();
+      const yMax = ySnap ? ySnap.yMax : (st.yMax > 0 ? st.yMax : 1);
       // F5-2 纵轴过渡(plan 26-11-26-2333 §03 F5-2, S1-3): y 重定随真值落袋, 不与值改写同拍
       // 抢跑 —— L1 收敛在途的拍(!reduce && needsTail)钉档保持上拍显示档(st.yMax 记账), 新档
       // 随收敛帧落真值同帧落地(_qbBeatConverge 钉 a.yMaxNext —— 与「纯数值收敛帧先钉 y」既有
@@ -3817,11 +3803,11 @@ window.AQB_QB_TRAFFIC = {
       st.yMax = yMaxBeat;
       // I4 纵轴瞬时定档: 动画期每次提交都会让 uPlot 重推 y(vendor qn: Kl.x 非 null -> An(!0)
       // 重置 series.min/max -> y.auto 按可视窗重算) —— 可视窗随锚平移/显示尾值变化, y 会逐帧
-      // 漂移(窗沿峰值出窗即整条曲线垂直跳)。按**新数据全列真值**先算档位钉住(与建图 range
-      // 单点同口径: _qbYRange × _qbYCapOf, 不是显示尾值), 起拍与每个平移帧的 setScale("x")
-      // 成对补 setScale("y")(Kl.y 非 null 时 qn 原样拷贝、跳过重推); 收敛帧同样成对钉(setData
-      // 后 x 重申的 pending 被 redraw 消费时按锚窗可视数据重推, 余量列持峰即泵动 —— 详
-      // _qbBeatConverge 节注)。已在上方扫描前置; 钉值 = yMaxBeat(F5-2: L1 收敛在途拍保持
+      // 漂移(窗沿峰值出窗即整条曲线垂直跳)。按**新数据全列真值**档位钉住(S2d: 档位取自
+      // store 快照 yMax —— commit 按全列 points × yCap 算, 不是显示尾值/锚窗可视窗), 起拍与
+      // 每个平移帧的 setScale("x") 成对补 setScale("y")(Kl.y 非 null 时 qn 原样拷贝、跳过重推);
+      // 收敛帧同样成对钉(setData 后 x 重申的 pending 被 redraw 消费时按锚窗可视数据重推,
+      // 余量列持峰即泵动 —— 详 _qbBeatConverge 节注)。已在上方读快照前置; 钉值 = yMaxBeat(F5-2: L1 收敛在途拍保持
       // 上拍显示档, 新档 defer 到收敛帧 —— 钉档与显示面恒一把尺)。
       // t=0 同帧: 尾点摆回显示值(仅绘制面) + 视口落滑动起点。两处写入都发生在 setData 的
       // 微任务渲染之前(同个同步块), 判定帧首绘即「旧位旧值」—— 与上一拍收敛帧逐像素接续(I3,
@@ -4381,8 +4367,8 @@ window.AQB_QB_TRAFFIC = {
         scales: {
           x: { time: true },
           // 速率从 0 起(口径: 无流量也是真值); 固定上限走 _qbYCapOf(0 = 不固定), 峰值超出固定
-          // 上限时按峰值显示(上限只保底不裁剪, 见 _qbYRange)
-          y: { range: (u, dmin, dmax) => _qbYRange(dmax, this._qbYCapOf(scope)) },
+          // 上限时按峰值显示(上限只保底不裁剪, 见 QBTrafficStore._qbYRange)
+          y: { range: (u, dmin, dmax) => QBTrafficStore._qbYRange(dmax, this._qbYCapOf(scope)) },
         },
         axes: [
           // x 轴标签每帧从实时 splits 现算(issue 26-11-17-0936 第三次纠正): 旧 tick freeze

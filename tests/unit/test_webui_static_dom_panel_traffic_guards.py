@@ -97,6 +97,9 @@ def _tpl_top_level_tags(body: str):
 _NODE_QB_YAXIS_PROBE = r"""
 const fs = require("fs");
 global.window = {};
+// S2d r1-F2: _qbYRange 全库唯一定义在 store.js(顶层别名 _qbYRange 指向同一函数对象),
+// 先 eval store 再 eval chart(与四皮肤 index.html 同序), 裸调 _qbYRange 走 store 单点。
+eval(fs.readFileSync(process.argv[2], "utf8"));
 eval(fs.readFileSync(process.argv[1], "utf8"));
 const checks = [];
 const eq = (n, got, want) => checks.push([n, JSON.stringify(got) === JSON.stringify(want)]);
@@ -506,8 +509,11 @@ def test_frontend_qb_traffic_yaxis_and_annotation():
     node = shutil.which("node")
     if node:
         proc = subprocess.run(
-            [node, "-e", _NODE_STDIN_WRAPPER,
-             os.path.join(shared, "qb_traffic_chart.js")],
+            [
+                node, "-e", _NODE_STDIN_WRAPPER,
+                os.path.join(shared, "qb_traffic_chart.js"),
+                os.path.join(shared, "qb_traffic_store.js")
+            ],
             input=_NODE_QB_YAXIS_PROBE,
             capture_output=True,
             text=True,
@@ -537,8 +543,10 @@ def test_frontend_qb_traffic_yaxis_and_annotation():
     assert 'y.mode === "manual"' in cb and "* QB_YAXIS_MIB" in cb, "manual 模式必须按 MiB 换算"
 
     # 5. 建图接线: y range 走纯函数 + 两钩子画注解层(共享图面)
-    assert "y: { range: (u, dmin, dmax) => _qbYRange(dmax, this._qbYCapOf(scope)) }" in js, \
-        "建图 y range 未接 _qbYRange/_qbYCapOf(固定上限不生效)"
+    assert "y: { range: (u, dmin, dmax) => QBTrafficStore._qbYRange(dmax, this._qbYCapOf(scope)) }" in js, \
+        "建图 y range 未接 QBTrafficStore._qbYRange/_qbYCapOf(固定上限不生效; S2d r1-F2 公式单点)"
+    assert "function _qbYRange(" not in js, \
+        "chart 侧残留 _qbYRange 副本(S2d r1-F2: 公式全库唯一在 store, 副本即两把尺)"
     # S2-a 起钩子序即 I6 图层序(vendor 1.6.32 实证: drawAxes 在 Dl.axes 末尾 = 网格后、系列前):
     # drawClear = 斜纹(恒最底), drawAxes = 几何/N 层(网格后系列前), draw = 限速线 → 锚(系列之上)
     assert "drawClear: [(u) => this._qbDrawGaps(u, tk)]" in js, \

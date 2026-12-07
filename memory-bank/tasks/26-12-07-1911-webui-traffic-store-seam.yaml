@@ -92,5 +92,15 @@ events:
   step: ''
   from: ''
   to: '批次5 r3复评修复 F7: 降级 GET 兜底路径 _qbPollStart 落袋后经 _qbTrafficBeatRelay 补一拍(骨架 hidden 门), SSE beat 与降级 GET 两路汇同一 _qbChartBeat 入口, seq 幂等保留; 6 电池 11 passed + 回归 94; churn +17'
+- time: 2026-12-08 00:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次6(S2d): y 档峰值计算迁入 store 快照字段(yMax), chart 各帧从快照读 setScale y; _qbYRange 逐字迁移, 契约测试逐位对照; 待拍板: chart 保留 _qbYRange 副本供 uPlot range 回调、rescale config-only commit seq+1; 6 电池 15/15 + 11 绿; churn 215'
+- time: 2026-12-08 01:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次6评审修复 F1/F2: F1 store.updateConfig 不 bump seq 的派生配置字段(重算 yMax 不派发), rescale 删 renderSeq 同步保批次5幂等; F2 消除 _qbYRange 副本(chart 删定义, 回调直调 QBTrafficStore._qbYRange, guards 探针先 eval store); 6 电池 15/15 + guards6; churn ~77'
 hold: ''
-checksum: 5a5b9c79d1249be22db63b275ea5865c4b6508503af669e874a74a5a68c5ad70
+checksum: c200b48bf6f1f284b0db68f365a18f141b7bec52bc12ab8325b7998ebcf36ddc
