@@ -57,5 +57,15 @@ events:
   step: ''
   from: ''
   to: '批次3(S2c-GET): GET 整列对账数据变换迁入 store(reconcileGet :375, 历史保留/k折叠/尾归并/裁尾), chart 调用+commit 落袋, st.swap 语义原样留 S3; 静态钉同步 store 定义+chart 调用; 自测全绿, churn 281'
+- time: 2026-12-07 21:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次4(S2c-SSE): SSE 帧数据变换迁入 store.ingestFrame(:428, 四分支/provenance/allowMid/折叠/修剪), chart 调度骨架(seq/断档重拉/生命周期)原样, commit 落袋; parity/beat_kernel/contract 静态钉同步; 自测 8+ 全绿, churn 299'
+- time: 2026-12-07 21:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次4评审修复 F1: parity 静态钉补钉 ingestFrame opts 7 个字面量(base:st.getPoints 等), 恢复折叠基线契约; 3 条自测 6 passed; churn +12'
 hold: ''
-checksum: f49f94e0b73f3534663ffeb3d2be92bb9f33a2d3fb4a79bba1d024e5362923aa
+checksum: 813d51267f7570ed8b9342f425c02e2420ea50c4cb9018a89dd35825e675dbc8

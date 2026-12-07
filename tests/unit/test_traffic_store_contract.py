@@ -1,14 +1,16 @@
 """test_traffic_store_contract 测试计划: qb_traffic_store.js store API 契约(node 真跑)
 
-快照缝 S1 的数据层 API(create / commit / subscribe / getSnapshot/reconcileGet)此前只有纯函数
-行为电池, 本文件补真跑契约: 冻结快照(顶/数组/逐点/逐变化事件/嵌套对象)与入参零共享、seq
-严格递增、订阅派发拿到同一快照且异常隔离、replacePoints/replaceTail 与 changes 累积逐位;
-S2c-GET 迁入的 reconcileGet 另钉 k=1 裁尾/尾归并/余量线保留与 k>1 折叠种子逐位。
+快照缝 S1 的数据层 API(create / commit / subscribe / getSnapshot/reconcileGet/ingestFrame)此前
+只有纯函数行为电池, 本文件补真跑契约: 冻结快照(顶/数组/逐点/逐变化事件/嵌套对象)与入参零
+共享、seq 严格递增、订阅派发拿到同一快照且异常隔离、replacePoints/replaceTail 与 changes
+累积逐位; S2c-GET 迁入的 reconcileGet 另钉 k=1 裁尾/尾归并/余量线保留与 k>1 折叠种子逐位;
+S2c-SSE 迁入的 ingestFrame 钉住尾点四分支/allowMid/provenance 门/k>1 折叠重建/保留窗修剪/
+空值透传与入参零共享。
 
 ## 测试计划(每个测试函数一条)
 - test_store_contract_node_battery: node 真跑 store API 契约电池 —— create 深冻结/入参隔离、
   commit seq+1 新快照与逐点冻结、订阅同快照与抛错订阅者不中断派发、replace/changes 逐位
-  累积、reconcileGet 落袋变换经 commit 后的 k=1/k>1 逐位结果。
+  累积、reconcileGet 落袋变换经 commit 后的 k=1/k>1 逐位结果、ingestFrame 帧变换逐点语义。
 """
 import json
 import os
@@ -123,6 +125,51 @@ ok("reconcileGet k>1: 折叠种子 + 银行家舍入逐位(143/43), base 为 GET
 const c2 = rg2.commit({ replacePoints: r2.points, replaceTail: r2.tail });
 ok("reconcileGet k>1 经 commit 落袋逐位/冻结", c2.seq === 1 && frozen(c2.points)
   && JSON.stringify(shape(c2.points)) === "[[996,100,40],[1000,110,45],[1006,143,43],[1008,140,35]]");
+// E. ingestFrame(S2c-SSE 迁入面): 帧数据变换逐点语义 + 入参零共享 + changed/advanced 回执
+const ig = QBTrafficStore.create();
+const opts1 = { cap: 564, allowMid: true, stride: 1 };
+const inP = [{ t: 100, dl: 1, up: 2 }];
+const inT = [];
+const e1 = ig.ingestFrame(inP, inT, [{ t: 130, dl: 3, up: 4 }], opts1);
+ok("ingestFrame 追加: 显示列/尾缓冲同步 + 入参零共享",
+  JSON.stringify(shape(e1.points)) === "[[100,1,2],[130,3,4]]"
+  && JSON.stringify(shape(e1.tail)) === "[[130,3,4]]"
+  && inP.length === 1 && inT.length === 0 && e1.advanced && e1.changed);
+const e2 = ig.ingestFrame(e1.points, e1.tail, [{ t: 130, dl: 9, up: 4 }], opts1);
+ok("ingestFrame 同 t 尾点替代 + tail 同位改写",
+  JSON.stringify(shape(e2.points)) === "[[100,1,2],[130,9,4]]"
+  && JSON.stringify(shape(e2.tail)) === "[[130,9,4]]" && e2.advanced);
+const e3 = ig.ingestFrame(e2.points, e2.tail, [{ t: 130, dl: 9, up: 4 }], opts1);
+ok("ingestFrame 同值重发零变化(advanced/changed=false)",
+  !e3.advanced && !e3.changed && e3.points[1].dl === 9);
+const e4 = ig.ingestFrame(e3.points, e3.tail, [{ t: 90, dl: 0, up: 0 }], opts1);
+ok("ingestFrame 乱序旧点丢弃(不得回退)", !e4.advanced && e4.points[0].t === 100);
+const e5 = ig.ingestFrame(e4.points, e4.tail, [{ t: 140, dl: null, up: null }], opts1);
+ok("ingestFrame 空值点原样透传", e5.points[2].dl === null && e5.points[2].up === null);
+const e6 = ig.ingestFrame(e5.points, e5.tail, [{ t: 130, dl: 30, up: 40 }], opts1);
+ok("ingestFrame 中段同 t 改写(allowMid): 显示列原位 + tail 同位",
+  e6.points[1].dl === 30 && e6.tail[0].dl === 30 && e6.advanced);
+const e7 = ig.ingestFrame(e6.points, e6.tail, [{ t: 130, dl: 99, up: 99 }],
+  { cap: 564, allowMid: false, stride: 1 });
+ok("ingestFrame allowMid=false 回落: 中段旧点丢弃", !e7.advanced && e7.points[1].dl === 30);
+const baseK = [{ t: 1000, dl: 10, up: 5 }, { t: 1004, dl: 20, up: 8 }];
+const tailK = [{ t: 1006, dl: 1, up: 1 }, { t: 1008, dl: 2, up: 2 }];
+const optsK = { cap: 564, allowMid: true, stride: 3,
+  meta: { schema: 2, stride: 3, sample_interval_s: 2, interval_s: 6 }, base: baseK };
+const e8 = ig.ingestFrame(baseK, tailK, [{ t: 1000, dl: 70, up: 1 }], optsK);
+ok("ingestFrame k>1 无同位 GET 组点修正丢弃(折叠面 provenance 门)",
+  !e8.advanced && !e8.changed && e8.points.length === 2 && tailK[0].dl === 1);
+const e9 = ig.ingestFrame(baseK, tailK, [{ t: 1006, dl: 80, up: 2 }], optsK);
+ok("ingestFrame k>1 尾缓冲同位改写 + 折叠重建(tail 真值入列, 原始样本不直入)",
+  e9.advanced && e9.changed && e9.tail[0].dl === 80 && tailK[0].dl === 1
+  && e9.points !== baseK && e9.points[1].t === 1006 && e9.points[1].dl === 40
+  && !e9.points.some((p) => p.dl === 1));
+const trimPts = [{ t: 640, dl: 1, up: 1 }, { t: 730, dl: 2, up: 2 }, { t: 1030, dl: 3, up: 3 }];
+const e10 = ig.ingestFrame(trimPts, [], [], { cap: 564, trimS: 360, anchorT: 0 });
+ok("ingestFrame 保留窗修剪: 陈旧头剪除, advanced=false/changed=true",
+  e10.points.length === 2 && e10.points[0].t === 730 && !e10.advanced && e10.changed);
+const e11 = ig.ingestFrame(trimPts, [], [], { cap: 564, trimS: 0, anchorT: 0 });
+ok("ingestFrame 隐藏期无修剪门: 列原样零变化", !e11.changed && e11.points.length === 3);
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
   failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
 """

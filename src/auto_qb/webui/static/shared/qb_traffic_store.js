@@ -419,11 +419,54 @@ function _qbFoldColumn(base, tail, fp) {
       return { points: points, tail: tail, base: null, cut: cut };
     }
 
+    /* SSE 帧数据变换(S2c-SSE): 原 chart._qbStreamFrame 的纯数据面逐字迁入 —— 事件点合并进
+     * 显示列/尾缓冲(_qbStreamAppend 四分支/provenance 门/allowMid/空值透传)、k>1 折叠面重建
+     * (d.points = fold(base, tail) 整体顶替)、保留窗修剪(_qbTrimStaleHead, 视口锚由调用面换算)。
+     * 入参只读(复制后摄取), 返回 points/tail 交调用面经 commit 落袋; advanced = 事件点确有
+     * 有效变化(徽标/建图调度沿用), changed = 含折叠/修剪的列变化(决定是否 commit)。本函数不
+     * 读 document/seq/徽标/swap, 只做数据变换。 */
+    function ingestFrame(points, tail, pts, opts) {
+      const o = opts || {};
+      const cap = Number(o.cap) > 0 ? Number(o.cap) : Infinity;
+      const book = o.book !== false;
+      const allowMid = !!o.allowMid;
+      const stride = Number(o.stride) > 1 ? Number(o.stride) : 1;
+      let outPoints = Array.isArray(points) ? points.slice() : [];
+      const outTail = Array.isArray(tail) ? tail.slice() : [];
+      let advanced = false;
+      let changed = false;
+      if (Array.isArray(pts)) {
+        for (const p of pts) {
+          if (_qbStreamAppend(outPoints, outTail, p, cap, book, allowMid, stride)) {
+            advanced = true;
+            changed = true;
+          }
+        }
+      }
+      const fp = _qbFoldParams(o.meta);
+      if (fp && advanced && o.base) {
+        // 折叠输入 = GET 基准列(st.getPoints) + 本帧摄取后的尾缓冲; 原始点不入显示列。
+        outPoints = _qbFoldColumn(o.base, outTail, fp);
+        if (outPoints.length > cap) outPoints.splice(0, outPoints.length - cap);
+        changed = true;
+      }
+      const trimS = Number(o.trimS);
+      if (trimS > 0) {
+        const trimmed = _qbTrimStaleHead(outPoints, trimS, o.anchorT);
+        if (trimmed !== outPoints) {
+          outPoints = trimmed;
+          changed = true;
+        }
+      }
+      return { points: outPoints, tail: outTail, advanced: advanced, changed: changed };
+    }
+
     function getSnapshot() {
       return snap;
     }
 
-    return { commit: commit, subscribe: subscribe, getSnapshot: getSnapshot, reconcileGet: reconcileGet };
+    return { commit: commit, subscribe: subscribe, getSnapshot: getSnapshot, reconcileGet: reconcileGet,
+      ingestFrame: ingestFrame };
   }
 
   return {

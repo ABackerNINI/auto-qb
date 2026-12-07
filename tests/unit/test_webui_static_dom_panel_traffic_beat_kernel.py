@@ -1316,8 +1316,9 @@ def test_frontend_qb_beat_kernel_battery():
       视口重申(dropPad slice 退役) / rescale 显式视口重申 / 悬停索引直通(单列恒等 —— 补点扣减
       退役) / yMax 全列扫描 + _qbLoad 取数窗口分量(stale 判据双路 + w0 快照)+ 历史保留合并
       单点(_qbRetainHistory 迁入 store.reconcileGet 后 chart 只调 store 消费)。
-    l. _qbTrimStaleHead 源码单点钉(r1#5): 剥注释后 chart 零同名定义、store 恰一处定义、chart
-      恰一处 QBTrafficStore._qbTrimStaleHead( 消费 —— 行为电池之外封堵 chart 重长实现。"""
+    l. _qbTrimStaleHead 源码单点钉(r1#5, S2c-SSE 后): 剥注释后 chart 零同名定义/零直接消费、
+      store 恰一处定义且 store.ingestFrame 唯一消费(帧面经 store.ingestFrame 合入后 commit
+      落袋) —— 行为电池之外封堵 chart 重长实现。"""
     shared = os.path.join(STATIC_ROOT, "shared")
     js = open(os.path.join(shared, "qb_traffic_chart.js"), encoding="utf-8").read()
     store_js = open(os.path.join(shared, "qb_traffic_store.js"), encoding="utf-8").read()
@@ -1330,7 +1331,12 @@ def test_frontend_qb_beat_kernel_battery():
     assert store_js.count("function _qbTrimStaleHead(") == 1, \
         f"store 修剪定义漂移: {store_js.count('function _qbTrimStaleHead(')}(恰一处)"
     n_trim = js_code.count("QBTrafficStore._qbTrimStaleHead(")
-    assert n_trim == 1, f"chart 修剪消费面漂移: {n_trim}(帧面恰一处)"
+    assert n_trim == 0, f"chart 修剪消费面漂移: {n_trim}(S2c-SSE 后帧面零直调, 迁 store.ingestFrame)"
+    ig = re.search(r"function ingestFrame\(points, tail, pts, opts\) \{\n(.*?)\n    \}", store_js, re.S)
+    assert ig, "store.ingestFrame 定义漂移(S2c-SSE 帧数据变换单点)"
+    assert ig.group(1).count("_qbTrimStaleHead(outPoints, trimS, o.anchorT)") == 1 \
+        and js_code.count("st.store.ingestFrame(") == 1, \
+        "保留窗修剪须在 store.ingestFrame 单点消费, chart 帧面经 ingestFrame 合入"
     # a. 快路逐字序(F5; 变长点列适配 26-11-18-0037 阶段 3; 方向B打断继承 2026-11-22):
     #    补尾格判定单点(stepNom = meta 组距标称)-> 打断继承捕获(先于 setData —— setData 会
     #    把视口重置成含补点全宽 auto, 之后再读只剩全宽态; 读的是 prev.data[0] = 拍 A 显示列

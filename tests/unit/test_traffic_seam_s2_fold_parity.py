@@ -43,17 +43,16 @@ k=1 窗直通: 折叠门关闭(stride=1 不折叠), 显示 = 逐样本点流, �
   null 不造 0 值) + _qbStreamOnLoad 落袋面真跑(getPoints 基线落位 + 尾缓冲折叠派生)。
 - test_fold_inv1_static_pins: INV-1 静态钉(qb_traffic_store.js 定义 / qb_traffic_chart.js 消费):
   折叠四件套 (_qbFoldParams/_qbRoundHalfEven/_qbFoldColumn/_qbRetainHistory) 定义只在 store 且
-  chart 裸调用零处; S2c-GET 后 _qbFoldColumn/_qbFoldParams/_qbRetainHistory/_qbStreamAppend
-  的落袋面调用整体迁入 store.reconcileGet(chart 侧只留 _qbStreamFrame 帧面一处经
-  QBTrafficStore 消费); store.reconcileGet 定义钉住折叠/历史保留/k=1 尾归并/cap 裁剪逐点语义,
-  chart._qbStreamOnLoad 钉住 store.reconcileGet -> store.commit 落袋骨架(swap 置位不动);
-  _qbStreamAppend 定义只在 store / chart 恰一处引用(剥注释后裸别名零 —— 帧面 = 唯一摄取通道);
-  st.getPoints 生命周期三件(ensure 建字段 / start+stop 归置 / onload 落袋基线 rec.base);
-  折叠门 schema===2 且 stride>1(无 stride/agg 段窗/k=1 回落现行为)在帧面/store 落袋面同判;
-  k>1 修正面 = 尾缓冲同位 entry(provenance 门语义保留: 首分支与中段分支两处); 合流点显示列
-  写面(赋值形 + mutation 形 push/splice/unshift, B2 评审 r2#3 扫描面)恰为折叠派生/修剪/
-  commit 快照/cap 裁剪白名单类(无原始样本直写通道; chart cap 裁剪 splice 恰一处)。
-  红绿 = 重建块后插入 push 形摄取口本钉红。
+  chart 裸调用零处; S2c-GET 落袋面经 store.reconcileGet, S2c-SSE 帧面经 store.ingestFrame ——
+  _qbStreamAppend/_qbFoldParams/_qbFoldColumn/_qbTrimStaleHead 在 chart 零消费, 数据变换整体
+  钉在 store.ingestFrame 定义内(合并/折叠/修剪逐点语义不降级); chart._qbStreamFrame 钉住
+  ingestFrame -> commit 落袋骨架(seq 判定/断档重拉/徽标/建图调度不动), chart._qbStreamOnLoad
+  钉住 reconcileGet -> commit 落袋骨架(swap 置位不动); st.getPoints 生命周期三件(ensure 建
+  字段 / start+stop 归置 / onload 落袋基线 rec.base); 折叠门 schema===2 且 stride>1(无
+  stride/agg 段窗/k=1 回落现行为)由 chart 传 opts、store 同判; k>1 修正面 = 尾缓冲同位 entry
+  (provenance 门语义保留: 首分支与中段分支两处); 合流点显示列写面(赋值形 + mutation 形
+  push/splice/unshift, B2 评审 r2#3 扫描面)仅 commit 快照白名单 —— 无原始样本直写通道,
+  chart cap 裁剪 splice 零处(裁剪在 store)。红绿 = 重建块后插入 push 形摄取口本钉红。
 """
 import json
 import math
@@ -597,12 +596,11 @@ def test_fold_seed_closure_and_compat_node_battery():
 
 
 def test_fold_inv1_static_pins():
-    """INV-1 静态钉(chart/store 双源面): 折叠单点 _qbFoldColumn 帧面一处消费 + 落袋面
-    经 store.reconcileGet 迁移(store 定义 + chart 调用双钉); _qbStreamAppend 定义只在 store /
-    chart 帧面一处引用(原始样本唯一摄取通道); st.getPoints 生命周期三件; 折叠门 schema===2 且
-    stride>1(无 stride/agg 段窗/k=1 回落现行为)在帧面/store 落袋面同判; k>1 修正面 = 尾缓冲同位
-    entry(provenance 门语义保留); 合流点显示列写面恰为折叠派生/修剪/commit 快照三类(无原始
-    样本直写通道)"""
+    """INV-1 静态钉(chart/store 双源面): 折叠/摄取/修剪数据变换只在 store.ingestFrame 与
+    store.reconcileGet 定义内, chart 帧面/落袋面只经 store.commit 落袋(store 定义 + chart 调用
+    双钉); st.getPoints 生命周期三件; 折叠门 schema===2 且 stride>1(无 stride/agg 段窗/k=1
+    回落现行为)由 chart 传 opts、store 同判; k>1 修正面 = 尾缓冲同位 entry(provenance 门语义
+    保留); 合流点显示列写面仅 commit 快照(无原始样本直写通道)"""
     js_path = os.path.join(STATIC_ROOT, "shared", _CHART_NAME)
     js = open(js_path, encoding="utf-8").read()
     store = open(os.path.join(STATIC_ROOT, "shared", _STORE_NAME), encoding="utf-8").read()
@@ -613,11 +611,10 @@ def test_fold_inv1_static_pins():
         assert f"function {name}(" not in js_code and not re.search(rf"(?<![\w.]){name}\(", js_code) and store.count(
             f"function {name}("
         ) == 1 and f"var {name} = QBTrafficStore.{name};" in store, f"{name} 定义/裸调用/导出面漂移"
-    assert js_code.count("QBTrafficStore._qbFoldColumn(") == 1, \
-        f"_qbFoldColumn 消费漂移: {js_code.count('QBTrafficStore._qbFoldColumn(')}(帧面一处, 落袋面迁 store)"
-    assert js_code.count("QBTrafficStore._qbFoldParams(") == 1 \
-        and js_code.count("QBTrafficStore._qbRetainHistory(") == 0, \
-        "折叠门/历史保留调用漂移(帧面一处 / chart 落袋面零处 —— 迁 store.reconcileGet)"
+    # S2c-SSE: 帧面数据变换整体迁 store.ingestFrame —— chart 对四件套零直接消费
+    for name in ("_qbFoldColumn", "_qbFoldParams", "_qbRetainHistory", "_qbStreamAppend", "_qbTrimStaleHead"):
+        assert js_code.count("QBTrafficStore." + name + "(") == 0, \
+            f"chart 残留 {name} 直接消费(S2c 后数据变换只在 store.ingestFrame/reconcileGet)"
     # S2c-GET 数据变换整体在 store.reconcileGet 定义, chart 只留调用+commit 落袋骨架
     rg = re.search(r"function reconcileGet\(oldPoints, data, meta, opts\) \{\n(.*?)\n    \}", store, re.S)
     assert rg and "reconcileGet: reconcileGet" in store, "store.reconcileGet 定义/导出面漂移"
@@ -631,11 +628,36 @@ def test_fold_inv1_static_pins():
         "store.reconcileGet 缺落袋数据变换(裁尾/折叠/历史保留/k=1 尾归并/余量线锚判据)"
     assert rb.count("points.splice(0, points.length - cap);") == 2, \
         "store.reconcileGet cap 裁剪面漂移(k>1 折叠/k=1 尾归并各一处)"
+    # S2c-SSE 帧数据变换整体在 store.ingestFrame 定义内, 钉住四分支/折叠/修剪的调用字面量
+    ig = re.search(r"function ingestFrame\(points, tail, pts, opts\) \{\n(.*?)\n    \}", store, re.S)
+    assert ig and "ingestFrame: ingestFrame" in store, "store.ingestFrame 定义/导出面漂移"
+    ib = ig.group(1)
+    assert "_qbStreamAppend(outPoints, outTail, p, cap, book, allowMid, stride)" in ib \
+        and "_qbFoldParams(o.meta)" in ib \
+        and "outPoints = _qbFoldColumn(o.base, outTail, fp);" in ib \
+        and "const trimmed = _qbTrimStaleHead(outPoints, trimS, o.anchorT);" in ib \
+        and "return { points: outPoints, tail: outTail, advanced: advanced, changed: changed };" in ib, \
+        "store.ingestFrame 缺帧数据变换(摄取/折叠重建/保留窗修剪/变化回执)"
     frm = re.search(r"_qbStreamFrame\(scope, fr\) \{\n(.*?)\n    \},", js, re.S)
     assert frm, "_qbStreamFrame 函数体定位失败(签名漂移? 同步本守阵)"
-    assert "const fp = QBTrafficStore._qbFoldParams(d.meta);" in frm.group(1) \
-        and "d.points = QBTrafficStore._qbFoldColumn(st.getPoints, st.tail, fp);" in frm.group(1), \
-        "_qbStreamFrame 缺折叠派生重建(k>1 显示列 = fold(基础列, 尾缓冲), 原始点不入列)"
+    # r1#1: 帧面 opts 字面量逐项钉死 —— 折叠基线必须 = st.getPoints(误传 d.points/漏传须红),
+    # meta/allowMid/stride/trimS/anchorT/cap 任一漂移守阵须红(旧钉只覆盖调用前缀)。
+    for lit in (
+        "base: st.getPoints",
+        "meta: meta",
+        "allowMid: allowMid",
+        "stride: stride",
+        "trimS: spanS > 0 ? spanS + (stepS > 0 ? stepS * 2 : 0) : 0",
+        "anchorT: aT",
+        "cap: _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM",
+    ):
+        assert lit in frm.group(1), f"_qbStreamFrame ingestFrame opts 字面量漂移: {lit}"
+    assert "const rec = st.store.ingestFrame(d.points, st.tail, pts, {" in frm.group(1) \
+        and "advanced = rec.advanced;" in frm.group(1) \
+        and "const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail });" in frm.group(1) \
+        and "st.tail.splice(0, st.tail.length, ...snap.tail);" in frm.group(1) \
+        and "d.points = snap.points.slice();" in frm.group(1), \
+        "_qbStreamFrame 缺 ingestFrame -> commit 落袋骨架(调度/seq/徽标不动)"
     ol = re.search(r"_qbStreamOnLoad\(scope, data, oldPoints\) \{\n(.*?)\n    \},", js, re.S)
     assert ol, "_qbStreamOnLoad 函数体定位失败(签名漂移? 同步本守阵)"
     ol_body = ol.group(1)
@@ -650,20 +672,20 @@ def test_fold_inv1_static_pins():
         "QBTrafficStore._qbRetainHistory(", "QBTrafficStore._qbStreamAppend("
     ):
         assert lit not in ol_body, f"chart 落袋面残留已迁走的数据变换字面量: {lit}"
-    # 原始样本唯一摄取通道: 定义单点在 store, chart 帧面一处 QBTrafficStore 引用
+    # 原始样本唯一摄取通道: 定义单点在 store, chart 只经 store.ingestFrame 消费
     assert "function _qbStreamAppend(" not in js, \
         "chart 侧残留摄取函数定义(S1 快照缝: 纯函数只在 store 单点维护)"
     assert store.count("function _qbStreamAppend(") == 1, \
         f"store 摄取定义漂移: {store.count('function _qbStreamAppend(')}(恰一处)"
-    # r1#3: 剥注释后钉「裸别名通道零处 + chart 总调用恰一处」—— 只数带前缀调用会漏掉
+    # r1#3: 剥注释后钉「裸别名通道零处 + chart 直调零处」—— 只数带前缀调用会漏掉
     # 裸 _qbStreamAppend( 回潮(旧 script 别名通道), 别名一复活本守阵必须红。
     n_bare = len(re.findall(r"(?<![\w.])_qbStreamAppend\(", js_code))
     n_append = len(re.findall(r"_qbStreamAppend\(", js_code))
-    assert n_bare == 0 and n_append == 1, \
+    assert n_bare == 0 and n_append == 0, \
         f"_qbStreamAppend 调用面漂移: 裸别名 {n_bare} / chart 总调用 {n_append}" \
-        "(零裸别名 + 帧面一处; 落袋 k=1 归并面迁 store.reconcileGet)"
-    assert "QBTrafficStore._qbStreamAppend(d.points, st.tail, p, cap, true, allowMid, stride)" in frm.group(1), \
-        "帧面摄取调用面漂移(book=true 契约位)"
+        "(零裸别名 + 帧面零直调; 摄取只在 store.ingestFrame 单点)"
+    assert js_code.count("st.store.ingestFrame(") == 1, \
+        "chart 帧面摄取消费点漂移(须恰一处 store.ingestFrame)"
     # st.getPoints 生命周期(折叠基线随会话归置 / 落袋重建)
     assert "getPoints: null," in js and js.count("st.getPoints = null;") == 2 \
         and js.count("st.getPoints = rec.base;") == 1, \
@@ -682,16 +704,11 @@ def test_fold_inv1_static_pins():
     assert k1_mid, "k>1 中段修正面漂移(尾缓冲同位 entry 才改写, 显示列由折叠重建拾取)"
     assert "if (tailSame < 0) return false;" in store and "tail[tailSame] = q;" in store, \
         "k>1 列末同 t 门漂移(首分支同受尾缓冲 provenance 门)"
-    # 合流点显示列写面恰三类(折叠派生 / 修剪 / commit 快照), 无原始样本直写通道 ——
-    # 扫赋值形 + mutation 形(push/splice/unshift, B2 评审 r2#3: 重建块之后新插 push 形
-    # 摄取口不得绕钉; chart cap 裁剪 splice 仅帧面一处, 落袋面两处已迁 store.reconcileGet),
-    # 每形出现面数同时钉住(新增同类写面必须显式过白名单与本数)
-    allowed_assign = (
-        "QBTrafficStore._qbFoldColumn(st.getPoints, st.tail, fp)",
-        "trimmed",
-        "snap.points.slice()",
-    )
-    allowed_mutate = ("d.points.splice(0, d.points.length - cap)", )  # 预算 cap 裁剪(防御面)
+    # 合流点显示列写面仅 commit 快照, 无原始样本直写通道 —— 扫赋值形 + mutation 形
+    # (push/splice/unshift, B2 评审 r2#3: 新插 push 形摄取口不得绕钉; 折叠/修剪/cap 裁剪
+    # 已整体迁 store.ingestFrame/store.reconcileGet, chart 侧零写面)。
+    allowed_assign = ("snap.points.slice()", )
+    allowed_mutate = ()
     for body, tag in ((frm.group(1), "frame"), (ol_body, "onload")):
         for w in re.findall(r"d\.points = ([^;]+);", body):
             assert w in allowed_assign, \
@@ -701,5 +718,5 @@ def test_fold_inv1_static_pins():
                 f"{tag} 合流点出现显示列 mutation 形直写面(违 INV-1 单一形状): " \
                 f"d.points.{w[0]}({w[1]})"
     n_splice = sum(len(re.findall(r"d\.points\.splice\(0, d\.points\.length - cap\)", b.group(1))) for b in (frm, ol))
-    assert n_splice == 1, \
-        f"cap 裁剪 splice 出现面漂移: {n_splice}(chart 仅帧面一处, 落袋面两处迁 store.reconcileGet)"
+    assert n_splice == 0, \
+        f"cap 裁剪 splice 出现面漂移: {n_splice}(帧面/落袋面两处均迁 store)"

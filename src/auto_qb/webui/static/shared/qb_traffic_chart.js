@@ -1262,9 +1262,9 @@ function _qbFxComb(n, yLo, yHi, powD, bi, mode, tTop, tBot) {
   return out;
 }
 
-/* ---------------- SSE 事件合并: 已迁 qb_traffic_store.js(S1 快照缝) ----------------
- * _qbPointEq / _qbStreamAppend 的纯函数体与节注在 store 层单点维护;
- * 本文件合流点经 QBTrafficStore._qbStreamAppend 引用, 不再持有第二份实现。 */
+/* ---------------- SSE 事件合并: 已迁 qb_traffic_store.js(S1/S2c 快照缝) ----------------
+ * _qbPointEq / _qbStreamAppend / 折叠 / 修剪的纯函数体与节注在 store 层单点维护;
+ * 帧面经 store.ingestFrame 合流 + store.commit 落袋, 本文件不再持有第二份实现。 */
 
 /* ---------------- 保留窗头部修剪(SSE 步进列的列不变量, 计划 26-11-22-0858 换代) ----------------
  * 列不变量(尾锚显式视口三不变量之(2)): store 列 == 显示列(单列恒等 —— 无补点无记账), 列 =
@@ -2447,11 +2447,9 @@ window.AQB_QB_TRAFFIC = {
     _qbReconcile(scope) {
       this._qbStreamPullNow(scope);
     },
-    /* 数据帧到达(seq 连续性判定 + 尾点合并 + 徽标消显): 见模块级 _qbStreamAppend 注与
-     * 本节头注。k>1 窗(schema=2 + stride>1, F1)帧合并后显示列由折叠派生重建(_qbFoldColumn
-     * —— 原始样本只入尾缓冲, 显示列恒单一形状: 脊柱 + 至多一个活尾组点); k=1/无 stride
-     * 回落既有追加面。合并后走既有 $nextTick -> _qbChartBuild 链(判定帧照常: L0/L1/F5
-     * 补点/roll 均按变长点列适配)。 */
+    /* 数据帧到达(seq 连续性判定 + 帧数据合入 + 徽标消显): 数据变换(尾点四分支/同 t 改写/
+     * provenance 门/k>1 折叠重建/保留窗修剪)已整体迁 store.ingestFrame(S2c-SSE), 本方法
+     * 只保留 seq 判定、断档 GET 重拉、徽标消显与 $nextTick -> _qbChartBuild 调度骨架。 */
     _qbStreamFrame(scope, fr) {
       const st = this._qbStreams && this._qbStreams[scope];
       if (!st || !st.want) return;
@@ -2474,56 +2472,42 @@ window.AQB_QB_TRAFFIC = {
       let advanced = false;
       // 隐藏节流单点(渲染与数据面同门): 页面隐藏只合并不重建 —— 修剪门与渲染门共用本值,
       // 同拍不齐会让 store 列与冻结显示列失恒等(回场悬停错位一拍, 评审轮2 minor)。隐藏期
-      // 不剪不建, 回场后下一可见帧修剪与重建同拍完成(追加不动既有索引, 隐藏期 store 与
-      // 冻结显示列恒对齐 —— k=1 面; k>1 折叠面隐藏期 advanced 帧照常整体重建 d.points,
-      // 「只追加恒对齐」不成立, 回场错位窗从追加面扩为整列替换面, 后果同级一拍; 长度界有
-      // cap 截断兜底)。
+      // 不剪不建, 回场后下一可见帧修剪与重建同拍完成; cap 截断兜底长度界。
       const live = !document.hidden;
       if (d && Array.isArray(d.points)) {
-        const cap = _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM;
-        // F2 修正帧中段改写门 = meta.schema === 2(raw 段窗唯一点列每点带 t 的契约, 修剪
-        // 门同判): 修正点同 t 落点只有在此契约下可判定; 旧 schema/agg 段窗回落现行为
-        //(中段丢弃, 尾位同 t 替代分支不受门控 —— 既有行为)。k>1 列的组点覆写防由
-        // 尾缓冲 provenance(_qbStreamAppend 内, 评审 r1#5), stride 随门传入。
-        const allowMid = !!(d.meta && d.meta.schema === 2);
-        const stride = (d.meta && Number(d.meta.stride)) || 1;
-        for (const p of pts) advanced = QBTrafficStore._qbStreamAppend(d.points, st.tail, p, cap, true, allowMid, stride) || advanced;
-        // F1 活尾组折叠派生(k>1): 事件点已入尾缓冲(原始样本真值面), 显示列由折叠重建
-        // —— 原始点永不直接入列(INV-1 单一形状), 摄取面对 points 的过渡写入在此整体顶替。
-        // k=1/无 stride 回落既有追加面(逐样本直通 = k=1 组粒度)。无折叠基线(防御)不重建
-        // 回落现行为 —— 仅重开路径在途首帧先于首 GET 响应落袋的竞态窗内真实可达(亚秒:
-        // _qbTeardown 不清旧列, 重开先 _qbStreamStart 后 _qbLoad), 首个 GET 落袋自愈。
-        const fp = QBTrafficStore._qbFoldParams(d.meta);
-        if (fp && advanced && st.getPoints) {
-          d.points = QBTrafficStore._qbFoldColumn(st.getPoints, st.tail, fp);
-          if (d.points.length > cap) d.points.splice(0, d.points.length - cap);
+        const meta = d.meta;
+        // F2 修正帧中段改写门 = schema === 2(raw 段窗每点带 t 的契约); 旧 schema/agg 段窗
+        // 回落现行为(尾位同 t 替代不受门控)。k>1 组点覆写由尾缓冲 provenance 门防(逐点语义
+        // 在 store._qbStreamAppend 单点), stride 随门传入 store。
+        const allowMid = !!(meta && meta.schema === 2);
+        const stride = (meta && Number(meta.stride)) || 1;
+        // 无 span_s 门关不剪(旧后端/agg 回落); margin = 2×组距 —— 视口左缘滑动期恒有真实
+        // 历史可裁(G-B 防回潮)。修剪线锚 = 显示视口锚(F5-4): 在途滑动取 _qbAnimAnchorAt
+        // 在途位(用户正看到的锚位), 静止/预览/fx-only/tail 相位回落记账锚; 目标锚领先会吃掉
+        // 左缘余量(delta=2 形态恰压线)。锚换算留 chart, 裁剪在 store.ingestFrame。
+        const spanS = live && allowMid ? Number(meta.span_s) : 0;
+        const stepS = Number(meta && meta.interval_s);
+        let aT = 0;
+        if (spanS > 0) {
+          const uB = this._qbCharts && this._qbCharts[scope];
+          const bSt = uB && uB._qbBeat;
+          aT = bSt
+            ? (bSt.anim && bSt.anim.needsShift && bSt.anim.preview === undefined
+              ? _qbAnimAnchorAt(bSt.anim)
+              : (bSt.anchor > 0 ? bSt.anchor : 0))
+            : 0;
         }
-        // 保留窗头部修剪(详 _qbTrimStaleHead 节注): 列不变量 = [anchor − (span+margin), anchor]
-        // (修剪线视口锚优先、尾点回落; margin = 2×组距 —— 视口左缘滑动期恒有真实历史可裁,
-        // G-B 防回潮; 26-11-21-1704 的名义窗剪把余量一并剪掉, 左缺口只能靠显示层补点回补 ——
-        // 本轮补点退役, 余量改由数据层承担)。修剪在**数据入口面**落地(单列恒等: store 列 ==
-        // 显示列, 悬停/缺口索引零记账); 降级 GET 轮询与对账落袋不在此面(整列替换 + 历史保留
-        // 合并, 见 _qbStreamOnLoad)。
-        if (live) {
-          const spanS = d.meta && d.meta.schema === 2 ? Number(d.meta.span_s) : 0;
-          if (spanS > 0) {
-            const stepS = Number(d.meta && d.meta.interval_s);
-            // 修剪线锚 = **显示视口锚**(F5-4, plan 26-11-26-2333 §03 F5-4 / S4-6): 在途滑动
-            // 拍取 _qbAnimAnchorAt 在途位(B3 anchorHold 同款捕获 —— 用户正看到的锚位), 静止/
-            // 预览/fx-only/tail 相位回落记账锚。旧取目标记账锚(st.anchor)在在途滑动时领先
-            // 显示位, 位移吃掉左缘余量(delta=2 形态恰压线、边界无余量, S4-6) —— 显示锚恒给
-            // 视口左缘留足 2 组距真实历史(单列恒等列不变量(2)的锚语义); 预览假值视口/零位移
-            // 相位不参与数据面。锚缺/无效回落尾点(_qbTrimStaleHead 函数体同款防御)。
-            const uB = this._qbCharts && this._qbCharts[scope];
-            const bSt = uB && uB._qbBeat;
-            const aT = bSt
-              ? (bSt.anim && bSt.anim.needsShift && bSt.anim.preview === undefined
-                ? _qbAnimAnchorAt(bSt.anim)
-                : (bSt.anchor > 0 ? bSt.anchor : 0))
-              : 0;
-            const trimmed = QBTrafficStore._qbTrimStaleHead(d.points, spanS + (stepS > 0 ? stepS * 2 : 0), aT);
-            if (trimmed !== d.points) d.points = trimmed;
-          }
+        if (!st.store) st.store = QBTrafficStore.create();
+        const rec = st.store.ingestFrame(d.points, st.tail, pts, {
+          cap: _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM,
+          allowMid: allowMid, stride: stride, meta: meta, base: st.getPoints,
+          trimS: spanS > 0 ? spanS + (stepS > 0 ? stepS * 2 : 0) : 0, anchorT: aT,
+        });
+        advanced = rec.advanced;
+        if (rec.changed) {
+          const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail });
+          st.tail.splice(0, st.tail.length, ...snap.tail);
+          d.points = snap.points.slice();
         }
       }
       const tEnd = Number(pts[pts.length - 1] && pts[pts.length - 1].t);
