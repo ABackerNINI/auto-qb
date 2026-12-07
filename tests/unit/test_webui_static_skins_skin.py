@@ -150,7 +150,7 @@ def test_frontend_template_split_wiring():
       2. 清单挂了不存在的分片 / into 非法 —— boot fetch 404, 整页停在错误占位;
       3. 两套 shell 清单漂移(各自演化 parts/scripts)—— 单一语义模板下等于偷偷分裂出第二份模板;
       4. 绕开 UI 差异口私拷模板块(双模板副本的复发形态)—— 由 _scan_ui_diff_registry 钉住。
-    另钉: 聚合标签配平(切割边界错位的兜底)、shell ≤257 行(S1 定 200, 26-10-06-0838 S5/S6 各 +3, R2 26-10-09-2219 S1 +4, W6 26-10-13-0811 dt_table.css 挂载 +2, issue 26-10-20-2231 prism dialogs.css 挂载 +2, 计划 26-10-30-0217 阶段2 row_lang.css 挂载(注释+link)+2 → 218; 计划 26-11-01-0553 shared/hscroll.css 挂载(注释+link)+2 → 220; 计划 26-10-31-2316 S6 fx 三件挂 flux(注释+2link+注释+script)+7 → 227; S6 后半 fx 挂载面(fx-mount.css 注释+link + fx-mount.js 注释+script, flux 专属)+6 → 233; R4 计划 26-11-02-2342 §07 域片段挂载(console_hub.css 拆 4 link 净 +3 + 7 域 20 片段 script)+23 → 256; 26-11-08 计划 26-11-07-2344 S3 flux 挂 relocate_pop.js 靠 hr.js 同行并排, 净 +0 → 256; 26-11-20 计划 26-11-20-0009 S1 列风格引擎挂载(colstyle.js 入四 skin manifest)+1 → 257)/ 单分片 ≤400 行(popovers.html 例外 440, 26-11-08 计划 26-11-07-2344 S3 relPop 块)、清单脚本序(vendor 首 / app.js 尾)。
+    另钉: 聚合标签配平(切割边界错位的兜底)、shell ≤258 行(S1 定 200, 26-10-06-0838 S5/S6 各 +3, R2 26-10-09-2219 S1 +4, W6 26-10-13-0811 dt_table.css 挂载 +2, issue 26-10-20-2231 prism dialogs.css 挂载 +2, 计划 26-10-30-0217 阶段2 row_lang.css 挂载(注释+link)+2 → 218; 计划 26-11-01-0553 shared/hscroll.css 挂载(注释+link)+2 → 220; 计划 26-10-31-2316 S6 fx 三件挂 flux(注释+2link+注释+script)+7 → 227; S6 后半 fx 挂载面(fx-mount.css 注释+link + fx-mount.js 注释+script, flux 专属)+6 → 233; R4 计划 26-11-02-2342 §07 域片段挂载(console_hub.css 拆 4 link 净 +3 + 7 域 20 片段 script)+23 → 256; 26-11-08 计划 26-11-07-2344 S3 flux 挂 relocate_pop.js 靠 hr.js 同行并排, 净 +0 → 256; 26-11-20 计划 26-11-20-0009 S1 列风格引擎挂载(colstyle.js 入四 skin manifest)+1 → 257; 26-12-07 流量 store 快照缝 S1 挂 qb_traffic_store.js 于 chart 前(四 skin manifest)+1 → 258)/ 单分片 ≤400 行(popovers.html 例外 440, 26-11-08 计划 26-11-07-2344 S3 relPop 块)、清单脚本序(vendor 首 / app.js 尾)。
     """
     problems = []
     manifests = {}
@@ -160,9 +160,9 @@ def test_frontend_template_split_wiring():
         mf = _ui_manifest(ui)
         manifests[ui] = mf
         n_shell = shell.count("\n") + (0 if shell.endswith("\n") else 1)
-        if n_shell > 257:
+        if n_shell > 258:
             problems.append(
-                f"{ui}/index.html {n_shell} 行, shell 体量上限 257"
+                f"{ui}/index.html {n_shell} 行, shell 体量上限 258"
                 "(S1 定 200 = 核心层 1 行 + 首批 9 变体; 计划 26-10-06-0838 S5/S6 各 +3; "
                 "R2 计划 26-10-09-2219 S1 起 drawer_pages classic 插件 +4; "
                 "W6 计划 26-10-13-0811 shared/dt_table.css 挂载(注释+link)+2; "
@@ -172,7 +172,8 @@ def test_frontend_template_split_wiring():
                 "计划 26-10-31-2316 S6 fx 三件挂 flux(注释+2link+注释+script)+7 → 227; "
                 "计划 26-10-31-2316 S6 后半 fx 挂载面(flux 专属: fx-mount.css 注释+link + fx-mount.js 注释+script)+6 → 233; "
                 "R4 计划 26-11-02-2342 §07 域片段挂载(console_hub.css 拆 4 link 净 +3 + 7 域 20 个片段 script)+23 → 256; "
-                "26-11-20 计划 26-11-20-0009 S1 列风格引擎挂载(colstyle.js 入四 skin manifest)+1 → 257)"
+                "26-11-20 计划 26-11-20-0009 S1 列风格引擎挂载(colstyle.js 入四 skin manifest)+1 → 257; "
+                "26-12-07 流量 store 快照缝 S1 挂 qb_traffic_store.js 于 chart 前(四 skin manifest)+1 → 258)"
             )
         assert '<script src="/shared/boot.js"></script>' in shell, f"{ui} shell 缺 boot.js 引用(分片无人注入)"
         names = []

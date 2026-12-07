@@ -5,8 +5,8 @@
   派发循环同构 —— 两处已名偏差见 _event_stream docstring: closed 恒 None 不可重建且 fixture
   域值中性 / n 槽标记按槽流直置)驱出 per-tick 派发点流(rate + 摊配修正点, 经 hub _abs_points
   同款换算), 前端 F1 公式的 Python 复刻(_fold_ingest/_fold_column/_k1_display, 与
-  qb_traffic_chart.js _qbStreamAppend 摄取面 / _qbFoldColumn 含种子分支逐字镜像);
-- JS 侧 = node 真跑真图模块(_qbStreamAppend + _qbFoldColumn, 无桩无跳过)。
+  qb_traffic_store.js _qbStreamAppend 摄取面 / qb_traffic_chart.js _qbFoldColumn 含种子分支逐字镜像);
+- JS 侧 = node 真跑真模块(qb_traffic_store.js 摄取纯函数 + qb_traffic_chart.js 折叠, 无桩无跳过)。
 判据面:
 1) JS 折叠列 == Python 复刻折叠列逐位(全部场景 x 全部 fixture 窗, k=1 与 k>1; 种子面 =
    非空基础列用例同钉)——「JS 活组公式与 Python 装配漂移」风险的对生钉(公式改动必须两侧
@@ -41,9 +41,10 @@ k=1 窗直通: 折叠门关闭(stride=1 不折叠), 显示 = 逐样本点流, �
   脊柱/新桶点活尾) + INV-1 单一形状(k>1 显示列无原始样本第二形态: 点数 = 脊柱 + 折叠桶,
   活尾值 = 组均值非原始速率) + 空值透传(缺口标记保留, 同刻空值在前)/全 null 桶(断链
   null 不造 0 值) + _qbStreamOnLoad 落袋面真跑(getPoints 基线落位 + 尾缓冲折叠派生)。
-- test_fold_inv1_static_pins: INV-1 静态钉(qb_traffic_chart.js 源面): 折叠单点
-  _qbFoldColumn 恰两处消费(显示列合流处 _qbStreamFrame 帧面重建 + _qbStreamOnLoad 落袋
-  派生), _qbStreamAppend 恰两处调用(两合流点 = 原始样本唯一摄取通道); st.getPoints
+- test_fold_inv1_static_pins: INV-1 静态钉(qb_traffic_chart.js / qb_traffic_store.js 双源面):
+  折叠单点 _qbFoldColumn 恰两处消费(显示列合流处 _qbStreamFrame 帧面重建 + _qbStreamOnLoad
+  落袋派生), _qbStreamAppend 定义只在 store / chart 恰两处引用(剥注释后裸别名零 + 总调用恰两处
+  —— 两合流点 = 唯一摄取通道); st.getPoints
   生命周期三件(ensure 建字段 / start+stop 归置 / onload 落袋基线); 折叠门 schema===2 且
   stride>1(无 stride/agg 段窗/k=1 回落现行为)在两合流点同判; k>1 修正面 = 尾缓冲同位
   entry(provenance 门语义保留: 首分支与中段分支两处); 合流点显示列写面(赋值形 +
@@ -73,6 +74,7 @@ _FIXTURE = Path(__file__).parent / "fixtures" / "traffic_seam_s1b_fixtures.json"
 _SI = 2.0  # fixture 全场景统一采样间隔(与 JSON "si" 字段同源, 断言钉住)
 
 _CHART_NAME = "qb_traffic_chart.js"
+_STORE_NAME = "qb_traffic_store.js"
 _NODE_STDIN = "eval(require('fs').readFileSync(0,'utf8'))"
 
 
@@ -319,6 +321,7 @@ def _run_node_fold(cases, tmp_path):
     (_qbFoldColumn)/k=1 直通面, 返回逐用例显示列 JSON。"""
     shared = os.path.join(STATIC_ROOT, "shared")
     js_path = os.path.join(shared, _CHART_NAME)
+    store_path = os.path.join(shared, _STORE_NAME)
     node = shutil.which("node")
     assert node, "node 不可用: JS/Python parity 电池无静默跳过口径"
     payload = {
@@ -342,8 +345,9 @@ def _run_node_fold(cases, tmp_path):
 const fs = require("fs");
 global.window = {};
 global.document = { hidden: false };
-eval(fs.readFileSync(process.argv[1], "utf8"));   // qb_traffic_chart.js(真模块, 折叠单点)
-const inBox = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+eval(fs.readFileSync(process.argv[1], "utf8"));   // qb_traffic_store.js(摄取纯函数单点)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_chart.js(真模块, 折叠单点)
+const inBox = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const CAP = 500 + 64;
 const out = [];
 for (const c of inBox.cases) {
@@ -364,7 +368,7 @@ for (const c of inBox.cases) {
 console.log(JSON.stringify({ cases: out }));
 """
     proc = subprocess.run(
-        [node, "-e", _NODE_STDIN, js_path, str(json_path)],
+        [node, "-e", _NODE_STDIN, store_path, js_path, str(json_path)],
         input=probe,
         capture_output=True,
         text=True,
@@ -489,7 +493,8 @@ _NODE_SEED_PROBE = r"""
 const fs = require("fs");
 global.window = {};
 global.document = { hidden: false };
-eval(fs.readFileSync(process.argv[1], "utf8"));   // qb_traffic_chart.js(真模块)
+eval(fs.readFileSync(process.argv[1], "utf8"));   // qb_traffic_store.js(摄取纯函数单点)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_chart.js(真模块)
 const checks = [];
 const ok = (name, cond) => checks.push([name, !!cond]);
 // —— 兼容门(前端首次消费 meta.stride 的回落面) ——
@@ -571,10 +576,11 @@ def test_fold_seed_closure_and_compat_node_battery():
     桶 + _qbStreamOnLoad 落袋面真跑(getPoints 基线落位 + 尾缓冲折叠派生)"""
     shared = os.path.join(STATIC_ROOT, "shared")
     js_path = os.path.join(shared, _CHART_NAME)
+    store_path = os.path.join(shared, _STORE_NAME)
     node = shutil.which("node")
     assert node, "node 不可用: 折叠行为电池无静默跳过口径"
     proc = subprocess.run(
-        [node, "-e", _NODE_STDIN, js_path],
+        [node, "-e", _NODE_STDIN, store_path, js_path],
         input=_NODE_SEED_PROBE,
         capture_output=True,
         text=True,
@@ -588,14 +594,15 @@ def test_fold_seed_closure_and_compat_node_battery():
 
 
 def test_fold_inv1_static_pins():
-    """INV-1 静态钉(qb_traffic_chart.js 源面): 折叠单点 _qbFoldColumn 恰两处消费(显示列
-    合流处 _qbStreamFrame 帧面重建 + _qbStreamOnLoad 落袋派生); _qbStreamAppend 恰两处调用
-    (两合流点 = 原始样本唯一摄取通道); st.getPoints 生命周期三件; 折叠门 schema===2 且
+    """INV-1 静态钉(chart/store 双源面): 折叠单点 _qbFoldColumn 恰两处消费(显示列
+    合流处 _qbStreamFrame 帧面重建 + _qbStreamOnLoad 落袋派生); _qbStreamAppend 定义只在
+    store / chart 恰两处引用(两合流点 = 原始样本唯一摄取通道); st.getPoints 生命周期三件; 折叠门 schema===2 且
     stride>1(无 stride/agg 段窗/k=1 回落现行为)在两合流点同判; k>1 修正面 = 尾缓冲同位
     entry(provenance 门语义保留); 合流点显示列写面恰为折叠派生/修剪/历史保留三类(无原始
     样本直写通道)"""
     js_path = os.path.join(STATIC_ROOT, "shared", _CHART_NAME)
     js = open(js_path, encoding="utf-8").read()
+    store = open(os.path.join(STATIC_ROOT, "shared", _STORE_NAME), encoding="utf-8").read()
     # 折叠单点与合流处消费(INV-1: 入列口之后无原始点第二形态的唯一保证面)
     assert "function _qbFoldParams(meta)" in js and "function _qbFoldColumn(base, tail, fp)" in js, \
         "缺折叠单点(_qbFoldParams 门 / _qbFoldColumn 派生)"
@@ -612,11 +619,22 @@ def test_fold_inv1_static_pins():
         and "d.points = _qbFoldColumn(base, st.tail, fp);" in ol.group(1) \
         and "st.getPoints = base;" in ol.group(1), \
         "_qbStreamOnLoad 缺折叠落袋面(基础列基线 + 显示列派生 —— GET 落袋归并面走同一折叠)"
-    # 原始样本唯一摄取通道: _qbStreamAppend 恰两处调用(定义行除外), 均在两合流点
-    assert js.count("_qbStreamAppend(") == 3, \
-        f"_qbStreamAppend 出现面漂移: {js.count('_qbStreamAppend(')}(定义 + 恰两处调用)"
-    assert "_qbStreamAppend(d.points, st.tail, p, cap, true, allowMid, stride)" in frm.group(1) \
-        and "_qbStreamAppend(d.points, st.tail, p, cap, false)" in ol.group(1), \
+    # 原始样本唯一摄取通道: 定义单点在 store, chart 恰两处 QBTrafficStore 引用(两合流点)
+    assert "function _qbStreamAppend(" not in js, \
+        "chart 侧残留摄取函数定义(S1 快照缝: 纯函数只在 store 单点维护)"
+    assert store.count("function _qbStreamAppend(") == 1, \
+        f"store 摄取定义漂移: {store.count('function _qbStreamAppend(')}(恰一处)"
+    # r1#3: 剥注释后钉「裸别名通道零处 + 总调用恰两处」—— 只数带前缀调用会漏掉
+    # 裸 _qbStreamAppend( 回潮(旧 script 别名通道), 别名一复活本守阵必须红。
+    js_code = re.sub(r"/\*.*?\*/", "", js, flags=re.S)
+    js_code = re.sub(r"//[^\n]*", "", js_code)
+    n_bare = len(re.findall(r"(?<![\w.])_qbStreamAppend\(", js_code))
+    n_append = len(re.findall(r"_qbStreamAppend\(", js_code))
+    assert n_bare == 0 and n_append == 2, \
+        f"_qbStreamAppend 调用面漂移: 裸别名 {n_bare} / 总调用 {n_append}" \
+        "(零裸别名 + 帧面/落袋 k=1 归并面恰两处)"
+    assert "QBTrafficStore._qbStreamAppend(d.points, st.tail, p, cap, true, allowMid, stride)" in frm.group(1) \
+        and "QBTrafficStore._qbStreamAppend(d.points, st.tail, p, cap, false)" in ol.group(1), \
         "摄取调用面漂移: 帧面(book=true)/落袋 k=1 归并面(book=false)契约位"
     # st.getPoints 生命周期(折叠基线随会话归置 / 落袋重建)
     assert "getPoints: null," in js and js.count("st.getPoints = null;") == 2 \
@@ -631,10 +649,10 @@ def test_fold_inv1_static_pins():
         r"if \(stride > 1\) \{\n(?:[^}]|\n)*?let j = tail\.length - 1;\n"
         r"(?:[^}]|\n)*?if \(j < 0 \|\| tail\[j\]\.t < q\.t\) return false;\n"
         r"(?:[^}]|\n)*?if \(_qbPointEq\(tail\[j\], q\)\) return false;\n"
-        r"(?:[^}]|\n)*?tail\[j\] = q;", js
+        r"(?:[^}]|\n)*?tail\[j\] = q;", store
     )
     assert k1_mid, "k>1 中段修正面漂移(尾缓冲同位 entry 才改写, 显示列由折叠重建拾取)"
-    assert "if (tailSame < 0) return false;" in js and "tail[tailSame] = q;" in js, \
+    assert "if (tailSame < 0) return false;" in store and "tail[tailSame] = q;" in store, \
         "k>1 列末同 t 门漂移(首分支同受尾缓冲 provenance 门)"
     # 合流点显示列写面恰三类(折叠派生 / 修剪 / 历史保留), 无原始样本直写通道 ——
     # 扫赋值形 + mutation 形(push/splice/unshift, B2 评审 r2#3: 重建块之后新插 push 形

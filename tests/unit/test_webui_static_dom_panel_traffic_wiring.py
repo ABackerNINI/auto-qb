@@ -52,7 +52,8 @@ from webui_dom_panel_support import _NODE_STDIN_WRAPPER
 _NODE_QB_TRAFFIC_PROBE = r"""
 const fs = require("fs");
 global.window = {};
-eval(fs.readFileSync(process.argv[1], "utf8"));
+eval(fs.readFileSync(process.argv[1], "utf8"));  // qb_traffic_store.js(摄取纯函数单点)
+eval(fs.readFileSync(process.argv[2], "utf8"));  // qb_traffic_chart.js(点列直读/修剪消费面)
 const P = (t, up, dl) => ({ t, up, dl });
 const G = (t) => ({ t, dl: null, up: null });   // schema=2 显式空值点(缺口标记)
 const checks = [];
@@ -258,8 +259,11 @@ def test_frontend_qb_traffic_chart_wiring():
     node = shutil.which("node")
     if node:
         proc = subprocess.run(
-            [node, "-e", _NODE_STDIN_WRAPPER,
-             os.path.join(shared, "qb_traffic_chart.js")],
+            [
+                node, "-e", _NODE_STDIN_WRAPPER,
+                os.path.join(shared, "qb_traffic_store.js"),
+                os.path.join(shared, "qb_traffic_chart.js")
+            ],
             input=_NODE_QB_TRAFFIC_PROBE,
             capture_output=True,
             text=True,
@@ -649,9 +653,11 @@ def test_frontend_qb_traffic_window_persist_and_single_source():
         and "qbFxSampleText(" not in fx_tpl.replace("{{ qbFxSampleText }}", ""), \
         "fx-panel.html 不得带括号调用展示值(qbFxSampleText/qbFxBeatMs 是 computed 不是方法)"
 
-    # 3. 装载序: qb_traffic_chart.js 必须排在 state.js 之前(初值函数在 state data() 时可用)
+    # 3. 装载序: store 必须先于 chart(chart 合流点引用 QBTrafficStore), chart 先于 state.js
     for ui in _UI_ALL:
         scripts = _ui_manifest(ui)["scripts"]
+        assert scripts.index("/shared/qb_traffic_store.js") < scripts.index("/shared/qb_traffic_chart.js"), \
+            f"{ui}: qb_traffic_store.js 必须排在 qb_traffic_chart.js 之前(否则合流点无写入口)"
         assert scripts.index("/shared/qb_traffic_chart.js") < scripts.index("/shared/state.js"), \
             f"{ui}: qb_traffic_chart.js 必须排在 state.js 之前(qbInitialWindow 定义处, 否则启动白屏)"
 

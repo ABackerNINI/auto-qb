@@ -38,12 +38,14 @@ from webui_dom_panel_support import _tpl_body
 from webui_dom_panel_support import _NODE_STDIN_WRAPPER
 
 # 节拍内核 node 电池(S1, plan 26-11-12-1139 §03 节奏模型/L0/L1): 公式/时间线/easeOut/状态机/
-# 0.75px 规则真跑。new Function 取出口径(模块级 const 不随 sloppy eval 外泄, 同 _NODE_QB_FX_PROBE);
+# 0.75px 规则真跑; _qbTrimStaleHead 迁 qb_traffic_store.js 后同序先 eval store 再 eval chart。
+# new Function 取出口径(模块级 const 不随 sloppy eval 外泄, 同 _NODE_QB_FX_PROBE);
 # 无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)。
 _NODE_QB_BEAT_PROBE = r"""
 const fs = require("fs");
 global.window = {};
-const src = fs.readFileSync(process.argv[1], "utf8");
+// 同序求值: 先 qb_traffic_store.js(纯函数单点), 再 qb_traffic_chart.js(节拍内核)
+const src = fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 const {
   _qbBeatMs, _qbBeatTimeline, _qbFxEaseOut, _qbFxCellPx, _qbFxShouldShift,
   _qbFxLevel, _qbFxTrackNext, _qbFxShown, _qbAnchorJudge, _qbAnimAnchorAt, _qbFxShiftGate,
@@ -351,7 +353,8 @@ console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: check
 _NODE_QB_BEAT_SCHED_PROBE = r"""
 const fs = require("fs");
 global.window = {};
-const src = fs.readFileSync(process.argv[1], "utf8");
+// 同序求值: 先 qb_traffic_store.js(纯函数单点), 再 qb_traffic_chart.js(节拍内核)
+const src = fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 const { methods, _qbAnimAnchorAt } = new Function(src
   + "\nreturn { methods: window.AQB_QB_TRAFFIC.methods, _qbAnimAnchorAt: _qbAnimAnchorAt };")();
 const checks = [];
@@ -1312,10 +1315,22 @@ def test_frontend_qb_beat_kernel_battery():
       _qbAnchorJudge 单点消费(meta 组距标称/名义窗长)+ st.anchor/step/span 记账 / 收敛帧显式
       视口重申(dropPad slice 退役) / rescale 显式视口重申 / 悬停索引直通(单列恒等 —— 补点扣减
       退役) / yMax 全列扫描 + _qbLoad 取数窗口分量(stale 判据双路 + w0 快照)+ 历史保留合并
-      单点(_qbRetainHistory 调用)。"""
+      单点(_qbRetainHistory 调用)。
+    l. _qbTrimStaleHead 源码单点钉(r1#5): 剥注释后 chart 零同名定义、store 恰一处定义、chart
+      恰一处 QBTrafficStore._qbTrimStaleHead( 消费 —— 行为电池之外封堵 chart 重长实现。"""
     shared = os.path.join(STATIC_ROOT, "shared")
     js = open(os.path.join(shared, "qb_traffic_chart.js"), encoding="utf-8").read()
+    store_js = open(os.path.join(shared, "qb_traffic_store.js"), encoding="utf-8").read()
+    js_code = re.sub(r"/\*.*?\*/", "", js, flags=re.S)
+    js_code = re.sub(r"//[^\n]*", "", js_code)
     # —— 接缝静态钉 ——
+    # l. 修剪函数单点(r1#5): 行为电池只钉语义, 源码再多一份同名实现必须红。
+    assert "function _qbTrimStaleHead(" not in js_code, \
+        "chart 侧重长 _qbTrimStaleHead 定义(S1 快照缝: 纯函数只在 store 单点维护)"
+    assert store_js.count("function _qbTrimStaleHead(") == 1, \
+        f"store 修剪定义漂移: {store_js.count('function _qbTrimStaleHead(')}(恰一处)"
+    n_trim = js_code.count("QBTrafficStore._qbTrimStaleHead(")
+    assert n_trim == 1, f"chart 修剪消费面漂移: {n_trim}(帧面恰一处)"
     # a. 快路逐字序(F5; 变长点列适配 26-11-18-0037 阶段 3; 方向B打断继承 2026-11-22):
     #    补尾格判定单点(stepNom = meta 组距标称)-> 打断继承捕获(先于 setData —— setData 会
     #    把视口重置成含补点全宽 auto, 之后再读只剩全宽态; 读的是 prev.data[0] = 拍 A 显示列
@@ -1524,8 +1539,11 @@ def test_frontend_qb_beat_kernel_battery():
         return
     for probe, tag in ((_NODE_QB_BEAT_PROBE, "节拍内核"), (_NODE_QB_BEAT_SCHED_PROBE, "节拍调度器")):
         proc = subprocess.run(
-            [node, "-e", _NODE_STDIN_WRAPPER,
-             os.path.join(shared, "qb_traffic_chart.js")],
+            [
+                node, "-e", _NODE_STDIN_WRAPPER,
+                os.path.join(shared, "qb_traffic_store.js"),
+                os.path.join(shared, "qb_traffic_chart.js")
+            ],
             input=probe,
             capture_output=True,
             text=True,

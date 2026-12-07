@@ -1,17 +1,17 @@
 topic: webui-traffic-store-seam
 plan: memory-bank/plans/26-12-07-1911-plan-webui-traffic-store-seam.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s1-store-contract
-  state: open
-  evidence: ''
-  updated: 2026-12-07 19:11
+  state: done
+  evidence: 新建 qb_traffic_store.js 快照契约+commit/subscribe+不可变快照; 四皮肤 index.html 引用 store 在 chart 前; test_traffic_seam_s2_fold_parity 4 passed, wiring 3 passed
+  updated: 2026-12-07 19:54
 - id: s2-store-migrate
-  state: open
-  evidence: ''
-  updated: 2026-12-07 19:11
+  state: blocked
+  evidence: S2 拆为 S2a-d 四小批; S2a 摄取纯函数已迁入(-127 chart), 余折叠/对账/y档待后续批
+  updated: 2026-12-07 19:54
 - id: s3-beat-single
   state: open
   evidence: ''
@@ -36,6 +36,16 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-07 19:11
-events: []
+events:
+- time: 2026-12-07 19:54
+  command: kb.step
+  step: s1-store-contract
+  from: open
+  to: done
+- time: 2026-12-07 19:54
+  command: kb.step
+  step: s2-store-migrate
+  from: open
+  to: blocked
 hold: ''
-checksum: 490efb22780b73f44613224a44481228f2acd29de0682cbd698cb06957688c34
+checksum: 5378492752e668772fb16977bcfeca464add122e467ffd012da8d7e055f975b4

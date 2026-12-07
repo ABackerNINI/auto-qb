@@ -40,15 +40,16 @@ from webui_dom_panel_support import _NODE_STDIN_WRAPPER
 # ==================== SSE 主路径 node 电池 + 生命周期静态钉(T4a, plan 26-11-18-0037 阶段 3
 # 子波 2; D7/D9/E1/E4/E7) ====================
 # 真骨架(polling.js)+ 真图方法 + EventSource/票据桩: 开连 / seq 断档重拉 / 30s 对账 / GET 竞态
-# 归并 / 降级与恢复 / 清理面 / 徽标两文案两态; 纯函数面 _qbStreamAppend(尾点替代/追加/竞态不回退/
-# 预算截断)。生命周期挂钩(打开/页签/收口/登出/换窗)为 python 静态钉。无 node 静默跳过(同
+# 归并 / 降级与恢复 / 清理面 / 徽标两文案两态; 纯函数面 _qbStreamAppend(qb_traffic_store.js 单点,
+# 尾点替代/追加/竞态不回退/预算截断)。生命周期挂钩(打开/页签/收口/登出/换窗)为 python 静态钉。无 node 静默跳过(同
 # _NODE_QB_TRAFFIC 口径)。
 _NODE_QB_STREAM_PROBE = r"""
 const fs = require("fs");
 global.window = {};
 global.document = { hidden: false };
 eval(fs.readFileSync(process.argv[1], "utf8"));   // polling.js(骨架)
-eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_chart.js
+eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_store.js(摄取纯函数单点)
+eval(fs.readFileSync(process.argv[3], "utf8"));   // qb_traffic_chart.js
 const P = window.AQB_POLL.methods;
 const M = window.AQB_QB_TRAFFIC.methods;
 const checks = [];
@@ -802,6 +803,7 @@ def test_frontend_qb_stream_merge_degrade_and_badge_battery():
     """
     shared = os.path.join(STATIC_ROOT, "shared")
     poll_path = os.path.join(shared, "polling.js")
+    store_path = os.path.join(shared, "qb_traffic_store.js")
     js_path = os.path.join(shared, "qb_traffic_chart.js")
     poll_js = open(poll_path, encoding="utf-8").read()
     js = open(js_path, encoding="utf-8").read()
@@ -883,7 +885,7 @@ def test_frontend_qb_stream_merge_degrade_and_badge_battery():
     node = shutil.which("node")
     if node:
         proc = subprocess.run(
-            [node, "-e", _NODE_STDIN_WRAPPER, poll_path, js_path],
+            [node, "-e", _NODE_STDIN_WRAPPER, poll_path, store_path, js_path],
             input=_NODE_QB_STREAM_PROBE,
             capture_output=True,
             text=True,
