@@ -1315,7 +1315,7 @@ def test_frontend_qb_beat_kernel_battery():
       _qbAnchorJudge 单点消费(meta 组距标称/名义窗长)+ st.anchor/step/span 记账 / 收敛帧显式
       视口重申(dropPad slice 退役) / rescale 显式视口重申 / 悬停索引直通(单列恒等 —— 补点扣减
       退役) / yMax 全列扫描 + _qbLoad 取数窗口分量(stale 判据双路 + w0 快照)+ 历史保留合并
-      单点(_qbRetainHistory 迁入 store 后经 QBTrafficStore 消费)。
+      单点(_qbRetainHistory 迁入 store.reconcileGet 后 chart 只调 store 消费)。
     l. _qbTrimStaleHead 源码单点钉(r1#5): 剥注释后 chart 零同名定义、store 恰一处定义、chart
       恰一处 QBTrafficStore._qbTrimStaleHead( 消费 —— 行为电池之外封堵 chart 重长实现。"""
     shared = os.path.join(STATIC_ROOT, "shared")
@@ -1530,12 +1530,14 @@ def test_frontend_qb_beat_kernel_battery():
         "判定帧视口锚三态必须经 anchorPrev/disp 单点(打断续滑 anchorHold 与上一收敛锚统一" \
         " —— 全新位移拍与打断续滑拍同路, 旧 roll 伪真继承特判退役)"
     # 取数窗口分量钉(不变量(3))在 test_frontend_qb_traffic_chart_wiring(_qbLoad 块在该电池钉)。
-    assert "QBTrafficStore._qbRetainHistory(oldPoints, d.points, keepLine)" in js \
-        and "function _qbRetainHistory(" not in js_code \
+    assert "function _qbRetainHistory(" not in js_code \
         and store_js.count("function _qbRetainHistory(") == 1 \
         and "var _qbRetainHistory = QBTrafficStore._qbRetainHistory;" in store_js \
-        and "const oldPoints = this[def.data] && Array.isArray(this[def.data].points)" in js, \
-        "GET 落地必须走历史保留合并单点(定义只在 store / chart 经 store 消费 —— 余量列回填, G-B 防回潮)"
+        and "const oldPoints = this[def.data] && Array.isArray(this[def.data].points)" in js \
+        and "st.store.reconcileGet(" in js \
+        and "_qbRetainHistory(oldPoints, pts, keepLine)" in store_js \
+        and "_qbRetainHistory(oldPoints, points, keepLine)" in store_js, \
+        "GET 落地必须走历史保留合并单点(定义只在 store.reconcileGet / chart 只调 store —— 余量列回填, G-B 防回潮)"
     # —— 行为面 node 电池(纯函数面 + 调度器行为面各一发) ——
     node = shutil.which("node")
     if not node:

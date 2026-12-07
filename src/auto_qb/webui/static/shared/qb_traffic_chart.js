@@ -2535,19 +2535,13 @@ window.AQB_QB_TRAFFIC = {
         this._qbStallBadgeSyncChart(scope);  // 恢复(新帧到)即消显, 不等 watchdog 下一跳
       }
     },
-    /* GET 落袋 = 对账基准单点(_qbLoad 成功落袋处调用): 事件尾点按 ts 归并(不得回退) ——
-     * 只保留 t > GET 列末 t 的点追加回显示列(其余已被本次 GET 的组粒度列折叠), 缓冲同步
-     * 收窄; 末样本 t / 沉默基线 / pullFail 随真值落袋归位。
-     * F1 活尾组折叠落袋面(k>1, schema=2 + stride>1): 显示列由折叠派生(_qbFoldColumn) ——
-     * 基础列 st.getPoints = 历史保留合并 + GET 点列(pristine 折叠基准, 只读), 尾缓冲原样
-     * 保留(t > cut 的未对账事件样本 = 折叠输入), 显示列 = fold(基础列, 尾缓冲) 重建 ——
-     * 尾样本不直接并入显示列(与 k=1 归并面的分流点), 原始点不入列(INV-1)。
-     * 历史保留合并(尾锚显式视口不变量(2)的左缘数据面, 计划 26-11-22-0858): GET 整列替换会把
-     * 余量列清空(后端响应 = 名义窗 [t0, t1], 窗外前缀不产组点), 若本 GET 恰打断在途滑动,
-     * 下一拍视口左缘落在列首左侧 -> 左缺口(G-B)。旧 store 列(_qbLoad 替换前快照)中小于
-     * 新列头且 ≥ 余量线的真值点并入列头(真实历史观测, 与后端窗首回看同源) —— 数据层等价
-     * 替代补点携带(F5 退役), 无状态无门; 未打断时新列头 == 视口左缘, 保留集恒空(零成本)
-     * —— k>1 面保留点并入**基础列**(折叠输入), 随折叠派生进显示列。 */
+    /* GET 落袋 = 对账基准单点(_qbLoad 成功落袋处调用): 数据变换(按 ts 裁尾缓冲 / k>1 折叠
+     * 派生 / k=1 尾点回并 / 余量线历史保留)已整体迁入 store.reconcileGet(S2c-GET), 本方法
+     * 只保留拍调度骨架(swap 置位 / 末样本 t / 徽标同步)+ 经 store.commit 落袋。语义同前:
+     * 只保留 t > GET 列末 t 的尾点(其余已折叠), 末样本 t / 沉默基线 / pullFail 随真值归位。
+     * F1 折叠基准 st.getPoints = 历史保留合并 + GET 点列(pristine, 只读), 显示列 =
+     * fold(基础列, 尾缓冲); 历史保留合并的余量线判据(视口锚 − (span + 2×组距))与尾锚
+     * 显式视口不变量(2)同前(计划 26-11-22-0858)。 */
     _qbStreamOnLoad(scope, data, oldPoints) {
       const st = this._qbStreams && this._qbStreams[scope];
       if (!st || !st.want) return;
@@ -2556,58 +2550,20 @@ window.AQB_QB_TRAFFIC = {
       // 连续性断点, 下一判定帧 prev 取新列尾同 t 点重基(消费即清), 不拿旧 shown 跨换列收敛
       //(旧显示值写进新列尾 = 末段端点错位一拍, S4-1)。
       st.swap = true;
-      const pts = (data && Array.isArray(data.points)) ? data.points : [];
-      const cut = pts.length ? Number(pts[pts.length - 1].t) : 0;
-      if (cut > 0) st.lastT = Math.max(st.lastT, cut);
-      st.tail = st.tail.filter((p) => p.t > cut);
       const d = this[_QB_SCOPES[scope].data];
-      const fp = QBTrafficStore._qbFoldParams(d && d.meta);
-      if (fp) {
-        const cap = _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM;
-        let base = pts;
-        if (d && Array.isArray(d.points) && d.points.length && oldPoints && oldPoints.length) {
-          const spanS = Number(d.meta && d.meta.span_s);
-          const stepS = Number(d.meta && d.meta.interval_s);
-          if (spanS > 0) {
-            // 余量线 = 视口锚 − (span + margin)(margin = 2×组距, 与 _qbStreamFrame 修剪线同式;
-            // 锚领先尾时按锚 —— 保留合并必须覆盖视口左缘的裁剪数据面)
-            const tailT = Number(pts[pts.length - 1] && pts[pts.length - 1].t);
-            const stL = this._qbCharts && this._qbCharts[scope] && this._qbCharts[scope]._qbBeat;
-            const aT = stL && stL.anchor > 0 ? Math.max(stL.anchor, tailT) : tailT;
-            const keepLine = aT - spanS - (stepS > 0 ? stepS * 2 : 0);
-            const retained = QBTrafficStore._qbRetainHistory(oldPoints, pts, keepLine);
-            if (retained.length) base = retained.concat(pts);
-          }
-        }
-        st.getPoints = base;  // 折叠基准单点(帧面派生的输入; 与 meta 同拍落袋)
-        d.points = QBTrafficStore._qbFoldColumn(base, st.tail, fp);
-        if (d.points.length > cap) d.points.splice(0, d.points.length - cap);
-        this._qbStallBadgeSyncChart(scope);
-        return;
-      }
-      if (d && Array.isArray(d.points) && st.tail.length) {
-        const cap = _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM;
-        for (const p of st.tail) {
-          // 缓冲升序且恒 > cut, 逐点严格前推(不折叠组); book=false: 缓冲就是迭代源, 不回写
-          if (QBTrafficStore._qbStreamAppend(d.points, st.tail, p, cap, false) && d.points.length > cap) {
-            d.points.splice(0, d.points.length - cap);
-          }
-        }
-      }
-      if (d && Array.isArray(d.points) && d.points.length && oldPoints && oldPoints.length) {
-        const spanS = Number(d.meta && d.meta.span_s);
-        const stepS = Number(d.meta && d.meta.interval_s);
-        if (spanS > 0) {
-          // 余量线 = 视口锚 − (span + margin)(margin = 2×组距, 与 _qbStreamFrame 修剪线同式;
-          // 锚领先尾时按锚 —— 保留合并必须覆盖视口左缘的裁剪数据面)
-          const tailT = Number(d.points[d.points.length - 1] && d.points[d.points.length - 1].t);
-          const stL = this._qbCharts && this._qbCharts[scope] && this._qbCharts[scope]._qbBeat;
-          const aT = stL && stL.anchor > 0 ? Math.max(stL.anchor, tailT) : tailT;
-          const keepLine = aT - spanS - (stepS > 0 ? stepS * 2 : 0);
-          const retained = QBTrafficStore._qbRetainHistory(oldPoints, d.points, keepLine);
-          if (retained.length) d.points = retained.concat(d.points);
-        }
-      }
+      const stL = this._qbCharts && this._qbCharts[scope] && this._qbCharts[scope]._qbBeat;
+      // 会话 store 懒建(桩面/重开无 ensure 字段时亦可落袋); 数据面从 st.tail 取, 新会话整列替换
+      if (!st.store) st.store = QBTrafficStore.create();
+      const rec = st.store.reconcileGet(oldPoints, data, d && d.meta, {
+        tail: st.tail,
+        anchorT: stL && stL.anchor > 0 ? stL.anchor : 0,
+        cap: _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM,
+      });
+      if (rec.cut > 0) st.lastT = Math.max(st.lastT, rec.cut);
+      const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail });
+      st.tail = snap.tail.slice();
+      if (d) d.points = snap.points.slice();
+      if (rec.base) st.getPoints = rec.base;  // 折叠基准单点(帧面派生的输入; 与 meta 同拍落袋)
       this._qbStallBadgeSyncChart(scope);
     },
     /* watchdog 1s 跳(徽标文案步进 + 静默沿重拉): 静默起显沿立即 GET 一次(D9), 之后由 30s

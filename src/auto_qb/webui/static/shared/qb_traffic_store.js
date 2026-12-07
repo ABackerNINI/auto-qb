@@ -368,11 +368,62 @@ function _qbFoldColumn(base, tail, fp) {
       return snap;
     }
 
+    /* GET 整列对账(S2c-GET): 原 chart._qbStreamOnLoad 的数据变换逐字迁入 —— 按 ts 裁尾缓冲
+     * (t > cut 才保留)、k>1 折叠派生(base = 历史保留合并 + GET 新列)、k=1 尾点回并
+     * (book=false 迭代源不回写)、余量线历史保留。返回 points/tail/base/cut, 由调用面经
+     * commit 落袋(本函数只读入参, 不触碰快照与 st.swap 拍调度标记)。 */
+    function reconcileGet(oldPoints, data, meta, opts) {
+      const o = opts || {};
+      const pts = (data && Array.isArray(data.points)) ? data.points : [];
+      const cut = pts.length ? Number(pts[pts.length - 1].t) : 0;
+      const cap = Number(o.cap) > 0 ? Number(o.cap) : Infinity;
+      const anchorT = Number(o.anchorT) > 0 ? Number(o.anchorT) : 0;
+      const tail = (Array.isArray(o.tail) ? o.tail : []).filter((p) => p.t > cut);
+      const fp = _qbFoldParams(meta);
+      if (fp) {
+        let base = pts;
+        if (pts.length && oldPoints && oldPoints.length) {
+          const spanS = Number(meta && meta.span_s);
+          const stepS = Number(meta && meta.interval_s);
+          if (spanS > 0) {
+            // 余量线 = 视口锚 − (span + margin), 锚领先尾时按锚(调用面传入记账锚)
+            const tailT = Number(pts[pts.length - 1] && pts[pts.length - 1].t);
+            const aT = anchorT > 0 ? Math.max(anchorT, tailT) : tailT;
+            const keepLine = aT - spanS - (stepS > 0 ? stepS * 2 : 0);
+            const retained = _qbRetainHistory(oldPoints, pts, keepLine);
+            if (retained.length) base = retained.concat(pts);
+          }
+        }
+        const points = _qbFoldColumn(base, tail, fp);
+        if (points.length > cap) points.splice(0, points.length - cap);
+        return { points: points, tail: tail, base: base, cut: cut };
+      }
+      let points = pts.slice();
+      for (const p of tail) {
+        // 缓冲升序且恒 > cut, 逐点严格前推(不折叠组); book=false: 缓冲就是迭代源, 不回写
+        if (_qbStreamAppend(points, tail, p, cap, false) && points.length > cap) {
+          points.splice(0, points.length - cap);
+        }
+      }
+      if (points.length && oldPoints && oldPoints.length) {
+        const spanS = Number(meta && meta.span_s);
+        const stepS = Number(meta && meta.interval_s);
+        if (spanS > 0) {
+          const tailT = Number(points[points.length - 1] && points[points.length - 1].t);
+          const aT = anchorT > 0 ? Math.max(anchorT, tailT) : tailT;
+          const keepLine = aT - spanS - (stepS > 0 ? stepS * 2 : 0);
+          const retained = _qbRetainHistory(oldPoints, points, keepLine);
+          if (retained.length) points = retained.concat(points);
+        }
+      }
+      return { points: points, tail: tail, base: null, cut: cut };
+    }
+
     function getSnapshot() {
       return snap;
     }
 
-    return { commit: commit, subscribe: subscribe, getSnapshot: getSnapshot };
+    return { commit: commit, subscribe: subscribe, getSnapshot: getSnapshot, reconcileGet: reconcileGet };
   }
 
   return {
