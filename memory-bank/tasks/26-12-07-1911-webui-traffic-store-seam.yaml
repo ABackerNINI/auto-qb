@@ -47,5 +47,10 @@ events:
   step: s2-store-migrate
   from: open
   to: blocked
+- time: 2026-12-07 20:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次2(S2b): 折叠/历史保留四函数(_qbRetainHistory/_qbFoldParams/_qbRoundHalfEven/_qbFoldColumn)逐字迁入 store, chart 零定义六处经 QBTrafficStore 消费; parity/beat_kernel/stream 静态钉同步 store→chart eval 顺序; 6 条自测 16 passed; churn 398'
 hold: ''
-checksum: 5378492752e668772fb16977bcfeca464add122e467ffd012da8d7e055f975b4
+checksum: a327ad261c4e398b7960c438f5f938c54116d5c3584bbfd756ad998bf3a68c75

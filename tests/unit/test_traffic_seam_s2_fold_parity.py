@@ -5,8 +5,8 @@
   派发循环同构 —— 两处已名偏差见 _event_stream docstring: closed 恒 None 不可重建且 fixture
   域值中性 / n 槽标记按槽流直置)驱出 per-tick 派发点流(rate + 摊配修正点, 经 hub _abs_points
   同款换算), 前端 F1 公式的 Python 复刻(_fold_ingest/_fold_column/_k1_display, 与
-  qb_traffic_store.js _qbStreamAppend 摄取面 / qb_traffic_chart.js _qbFoldColumn 含种子分支逐字镜像);
-- JS 侧 = node 真跑真模块(qb_traffic_store.js 摄取纯函数 + qb_traffic_chart.js 折叠, 无桩无跳过)。
+  qb_traffic_store.js _qbStreamAppend 摄取面 / qb_traffic_store.js _qbFoldColumn 含种子分支逐字镜像);
+- JS 侧 = node 真跑真模块(qb_traffic_store.js 摄取/折叠纯函数 + qb_traffic_chart.js 消费, 无桩无跳过)。
 判据面:
 1) JS 折叠列 == Python 复刻折叠列逐位(全部场景 x 全部 fixture 窗, k=1 与 k>1; 种子面 =
    非空基础列用例同钉)——「JS 活组公式与 Python 装配漂移」风险的对生钉(公式改动必须两侧
@@ -41,9 +41,10 @@ k=1 窗直通: 折叠门关闭(stride=1 不折叠), 显示 = 逐样本点流, �
   脊柱/新桶点活尾) + INV-1 单一形状(k>1 显示列无原始样本第二形态: 点数 = 脊柱 + 折叠桶,
   活尾值 = 组均值非原始速率) + 空值透传(缺口标记保留, 同刻空值在前)/全 null 桶(断链
   null 不造 0 值) + _qbStreamOnLoad 落袋面真跑(getPoints 基线落位 + 尾缓冲折叠派生)。
-- test_fold_inv1_static_pins: INV-1 静态钉(qb_traffic_chart.js / qb_traffic_store.js 双源面):
-  折叠单点 _qbFoldColumn 恰两处消费(显示列合流处 _qbStreamFrame 帧面重建 + _qbStreamOnLoad
-  落袋派生), _qbStreamAppend 定义只在 store / chart 恰两处引用(剥注释后裸别名零 + 总调用恰两处
+- test_fold_inv1_static_pins: INV-1 静态钉(qb_traffic_store.js 定义 / qb_traffic_chart.js 消费):
+  折叠四件套 (_qbFoldParams/_qbRoundHalfEven/_qbFoldColumn/_qbRetainHistory) 定义只在 store 且
+  chart 裸调用零处; _qbFoldColumn 经 QBTrafficStore 恰两处消费(_qbStreamFrame 帧面重建 +
+  _qbStreamOnLoad 落袋派生), _qbStreamAppend 定义只在 store / chart 恰两处引用(剥注释后裸别名零 + 总调用恰两处
   —— 两合流点 = 唯一摄取通道); st.getPoints
   生命周期三件(ensure 建字段 / start+stop 归置 / onload 落袋基线); 折叠门 schema===2 且
   stride>1(无 stride/agg 段窗/k=1 回落现行为)在两合流点同判; k>1 修正面 = 尾缓冲同位
@@ -346,7 +347,7 @@ const fs = require("fs");
 global.window = {};
 global.document = { hidden: false };
 eval(fs.readFileSync(process.argv[1], "utf8"));   // qb_traffic_store.js(摄取纯函数单点)
-eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_chart.js(真模块, 折叠单点)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_chart.js(真模块, 折叠经 store 消费)
 const inBox = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const CAP = 500 + 64;
 const out = [];
@@ -494,7 +495,7 @@ const fs = require("fs");
 global.window = {};
 global.document = { hidden: false };
 eval(fs.readFileSync(process.argv[1], "utf8"));   // qb_traffic_store.js(摄取纯函数单点)
-eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_chart.js(真模块)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // qb_traffic_chart.js(真模块, 折叠经 store 消费)
 const checks = [];
 const ok = (name, cond) => checks.push([name, !!cond]);
 // —— 兼容门(前端首次消费 meta.stride 的回落面) ——
@@ -604,19 +605,25 @@ def test_fold_inv1_static_pins():
     js = open(js_path, encoding="utf-8").read()
     store = open(os.path.join(STATIC_ROOT, "shared", _STORE_NAME), encoding="utf-8").read()
     # 折叠单点与合流处消费(INV-1: 入列口之后无原始点第二形态的唯一保证面)
-    assert "function _qbFoldParams(meta)" in js and "function _qbFoldColumn(base, tail, fp)" in js, \
-        "缺折叠单点(_qbFoldParams 门 / _qbFoldColumn 派生)"
-    assert js.count("_qbFoldColumn(") == 3, \
-        f"_qbFoldColumn 出现面漂移: {js.count('_qbFoldColumn(')}(定义 + 恰两处合流点消费)"
+    js_code = re.sub(r"/\*.*?\*/", "", js, flags=re.S)
+    js_code = re.sub(r"//[^\n]*", "", js_code)
+    for name in ("_qbRetainHistory", "_qbFoldParams", "_qbRoundHalfEven", "_qbFoldColumn"):
+        assert f"function {name}(" not in js_code and not re.search(rf"(?<![\w.]){name}\(", js_code) and store.count(
+            f"function {name}("
+        ) == 1 and f"var {name} = QBTrafficStore.{name};" in store, f"{name} 定义/裸调用/导出面漂移"
+    assert js_code.count("QBTrafficStore._qbFoldColumn(") == 2, \
+        f"_qbFoldColumn 消费漂移: {js_code.count('QBTrafficStore._qbFoldColumn(')}(两合流点经 store 消费)"
+    assert js_code.count("QBTrafficStore._qbFoldParams(") == 2 and js_code.count("QBTrafficStore._qbRetainHistory(") == 2, \
+        "折叠门/历史保留调用漂移(各恰两处经 store 消费)"
     frm = re.search(r"_qbStreamFrame\(scope, fr\) \{\n(.*?)\n    \},", js, re.S)
     assert frm, "_qbStreamFrame 函数体定位失败(签名漂移? 同步本守阵)"
-    assert "const fp = _qbFoldParams(d.meta);" in frm.group(1) \
-        and "d.points = _qbFoldColumn(st.getPoints, st.tail, fp);" in frm.group(1), \
+    assert "const fp = QBTrafficStore._qbFoldParams(d.meta);" in frm.group(1) \
+        and "d.points = QBTrafficStore._qbFoldColumn(st.getPoints, st.tail, fp);" in frm.group(1), \
         "_qbStreamFrame 缺折叠派生重建(k>1 显示列 = fold(基础列, 尾缓冲), 原始点不入列)"
     ol = re.search(r"_qbStreamOnLoad\(scope, data, oldPoints\) \{\n(.*?)\n    \},", js, re.S)
     assert ol, "_qbStreamOnLoad 函数体定位失败(签名漂移? 同步本守阵)"
-    assert "const fp = _qbFoldParams(d && d.meta);" in ol.group(1) \
-        and "d.points = _qbFoldColumn(base, st.tail, fp);" in ol.group(1) \
+    assert "const fp = QBTrafficStore._qbFoldParams(d && d.meta);" in ol.group(1) \
+        and "d.points = QBTrafficStore._qbFoldColumn(base, st.tail, fp);" in ol.group(1) \
         and "st.getPoints = base;" in ol.group(1), \
         "_qbStreamOnLoad 缺折叠落袋面(基础列基线 + 显示列派生 —— GET 落袋归并面走同一折叠)"
     # 原始样本唯一摄取通道: 定义单点在 store, chart 恰两处 QBTrafficStore 引用(两合流点)
@@ -626,8 +633,6 @@ def test_fold_inv1_static_pins():
         f"store 摄取定义漂移: {store.count('function _qbStreamAppend(')}(恰一处)"
     # r1#3: 剥注释后钉「裸别名通道零处 + 总调用恰两处」—— 只数带前缀调用会漏掉
     # 裸 _qbStreamAppend( 回潮(旧 script 别名通道), 别名一复活本守阵必须红。
-    js_code = re.sub(r"/\*.*?\*/", "", js, flags=re.S)
-    js_code = re.sub(r"//[^\n]*", "", js_code)
     n_bare = len(re.findall(r"(?<![\w.])_qbStreamAppend\(", js_code))
     n_append = len(re.findall(r"_qbStreamAppend\(", js_code))
     assert n_bare == 0 and n_append == 2, \
@@ -641,7 +646,7 @@ def test_fold_inv1_static_pins():
         and js.count("st.getPoints = base;") == 1, \
         "st.getPoints 生命周期漂移(ensure 建字段 / start+stop 归置 / onload 落袋基线)"
     # 折叠门兼容面(schema===2 且 stride>1; k=1 直通/agg 段窗回落现行为)
-    assert "if (!(k > 1) || !(si > 0)) return null;" in js, \
+    assert "if (!(k > 1) || !(si > 0)) return null;" in store, \
         "折叠门缺兼容判据(stride=1 直通窗 / si 非法回 null —— 无 stride/agg 段窗回落现行为)"
     # k>1 修正面 = 尾缓冲同位 entry(provenance 门语义保留: 中段分支 + 列末首分支) ——
     # 中段分支结构钉: 尾缓冲降序倒扫同位查找 -> 无同位丢弃 -> 同值幂等 -> 原位改写
@@ -659,8 +664,8 @@ def test_fold_inv1_static_pins():
     # 摄取口不得绕钉; 现存 cap 裁剪 splice 恰三处属白名单 —— k>1 帧面/落袋折叠面与
     # k=1 归并面各一), 每形出现面数同时钉住(新增同类写面必须显式过白名单与本数)
     allowed_assign = (
-        "_qbFoldColumn(st.getPoints, st.tail, fp)",
-        "_qbFoldColumn(base, st.tail, fp)",
+        "QBTrafficStore._qbFoldColumn(st.getPoints, st.tail, fp)",
+        "QBTrafficStore._qbFoldColumn(base, st.tail, fp)",
         "trimmed",
         "retained.concat(d.points)",
     )

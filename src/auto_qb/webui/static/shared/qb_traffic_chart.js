@@ -793,24 +793,6 @@ function _qbFxShiftGate(cfg, u, nWin) {
   const cellPx = _qbFxCellPx(u.bbox && u.bbox.width > 0 ? u.bbox.width / px : 0, nWin);
   return _qbFxShouldShift(cellPx) && !(cfg && cfg.shift === "instant");
 }
-/* GET 落地历史保留合并(左缘裁剪数据面; 模块级纯函数供 node 电池):
- * GET 整列替换会把余量列清空(后端响应 = 名义窗 [t0, t1], 窗外前缀不产组点), 下一笔滑动若恰
- * 被本 GET 打断在途, 视口左缘落在列首左侧 -> 左缺口(G-B)。保留: 旧 store 列中小于新列头且
- * >= 余量线的真值点(真实历史观测, 与后端窗首回看同源, 不造数)并入列头 —— 数据层等价替代
- * 补点携带(F5 退役), 无状态无门; 未打断(锚已收敛)时新列头 == 视口左缘, 保留集恒空(零成本)。
- * 返回保留点数组(引用旧列点对象 —— 点 dict 只读共享); 调用方 concat 在新列头部(保留点 t 全
- * 小于新列头, 升序不破)。 */
-function _qbRetainHistory(oldPts, newPts, keepLine) {
-  if (!oldPts || !oldPts.length || !newPts || !newPts.length) return [];
-  const head = Number(newPts[0] && newPts[0].t);
-  if (!(head > 0)) return [];
-  const out = [];
-  for (const p of oldPts) {
-    const t = Number(p && p.t);
-    if (t > 0 && t < head && t >= keepLine) out.push(p);
-  }
-  return out;
-}
 /* L1 双轨状态机(R3, §03 L1 底座; 纯函数面供 node 电池)。每轨 {prev, target, shown, delta,
  * level, live}, 两轨独立推进(D2), 状态本体存 u._qbBeat.tracks:
  *   prev   = 上拍显示值(shown 接续, 禁止回跳 —— I3); 上拍轨死(shown null)即复活, 无从接续
@@ -1308,149 +1290,6 @@ function _qbFxComb(n, yLo, yHi, powD, bi, mode, tTop, tBot) {
  *     —— 悬停取值(_qbHoverOf 读 d.points[i])与缺口区段(_qbGapZone 链界)索引零记账;
  *     tail 缓冲与对账归并(_qbStreamOnLoad)零触碰, 模块级纯函数(node 电池真跑)。 */
 
-/* ---------------- F1 活尾组折叠(INV-1, plan 26-11-26-2333 §03 F1 / §04 S2) ----------------
- * 不变量 INV-1: 显示列任意时刻 = 组脊柱点列 + 至多一个「活尾组」点(组距粒度), 原始样本
- * 永不直接入列; 活尾组值 = 组内已落样本真实均值(Sigma delta / Sigma dt), 组闭合即落为脊柱点。
- *
- * 折叠形态 = **派生式**(无跨帧累加状态): 显示列 = fold(基础列, 尾缓冲) 纯函数重建 ——
- *   - 基础列(st.getPoints)= GET 落袋基准(历史保留合并后的 pristine 点列 = 脊柱 + GET
- *     活尾组点), 只读不改;
- *   - 尾缓冲(st.tail)= GET cut 之后的未对账事件原始样本(B1 修正帧同位改写面 —— 修正点
- *     改写尾缓冲同位 entry, 折叠重建即拾取);
- *   - 每帧事件点入尾缓冲后整列重建, 原始点永不进入显示列(入列口之后无第二形态)。
- * 前端首次消费 meta.stride(F1, 第二消费点 = B1 provenance 门之后的折叠口径消费, 同源同判):
- * schema===2 且 stride>1 才折叠; 无 stride / agg 段窗回落既有追加面; stride=1(1m/5m 窗)
- * 组粒度 = 逐样本, 事件点直通即组点 —— 直通语义走同一合流入口, 由本门分流(k=1 折叠会按
- * floor(t/si) 并桶合并抖动样本, 违背读侧 k=1「抖动不合并」逐样本契约, 故显式分流)。
- *
- * 折叠口径(与 S1a GET 装配 group_bucket / S1b fold_reference 同源, parity 电池钉住 ——
- * 公式改动必须两侧同批改、同批评审):
- *   - 桶键 = Math.floor(t / W), W = stride x si(meta.interval_s 同源积, floor(ts/(k*si))
- *     同式, IEEE 754 double 逐位一致);
- *   - 桶值 = 逐向 Sigma(rate x cov) / Sigma(cov), cov = round(min(对跨, si) x 1000)
- *     (对跨 = 流内相邻样本 t 差; 首样本对跨基准 = 基础列末点 t —— GET 活尾组点 t = 组末
- *     样本 ts, 清洁链下恰差 si; 无基础列回落 si 标称); rate = 事件派发点值(该槽差分真值
- *     速率), null(断链立点)该向不入账 —— 与读侧 fold 的 delta None 跳过同判; 舍入 =
- *     银行家(_qbRoundHalfEven, Python round 同式);
- *   - Sigma(cov)==0 的桶: 该向见过 null -> null(缺口/断链), 否则 0(整窗重置 0 线);
- *   - 组闭合 = 新样本落入更高桶: 旧桶点冻结为脊柱(数组位置不动), 新桶点为活尾组点
- *    (t = 组末样本 ts); 显示列末真值点即活尾(至多一个);
- *   - 桶种子: 尾缓冲首样本落基础列已有真值点的桶(GET 活尾组点 / 断缝后续样本回落的脊柱
- *     桶)时, 该桶以种子值 v 与 seed_cov = min(t_pt - 桶起点 + si, W) 作基底 —— 后继样本
- *     加权收敛于 GET 真值(清洁链桶相位 phi=0 逐位等价, phi in [0,si) 有界差)。
- * 已知有界偏差(30s GET 对账校准, 事件源「已知有界偏差」同款纪律):
- *   - 常规样本派发值本身逐槽舍入(round(delta x 1000 / 覆盖毫秒)): rate x cov = delta x 1000
- *     仅在整除流(fixture 清洁链)逐位成立, 生产奇数 delta 下桶值与读侧精确份额和差 <= 0.5
- *    (终值可差 1), 30s 对账吸收;
- *   - 非断链计数器重置(无 n 槽无真空)的立点派发 0 值, 与空闲等值 0 值在点流不可辨 ——
- *     折叠按 0 值入账其覆盖(读侧 fold 对 delta None 不入账), 桶均值被稀释;
- *   - 摊配修正点值 = round(份额 x 1000 / 覆盖) 逐槽舍入, 同上式(并入首条口径);
- *   - 种子值 v 带 GET 舍入误差, seed_cov 是组内覆盖和的估计: 抖动相位(phi in [0,si))下差
- *     <= si; 组首样本不在桶起点(进程重启/桶内 n 缝)时 seed_cov 高估组内真实覆盖和
- *    (差 = 组内缺覆盖, 上界 W - si), 折叠值向 GET 种子过权 —— 有界, 30s 对账吸收;
- *   - 尾缓冲超容量淘汰最老样本后, 其桶在重建中失成员(值漂移)—— 30s 对账周期下不可达
- *    (564 容量 vs 对账周期 ~20 样本), 可达面 = 长距 GET 失败病理面与对账停摆的长隐藏
- *    (隐藏期对账 poll 被 hidden 守卫停拍而摄取照常, > 尾容量 x si 约 19 分钟@si=2 触顶;
- *    回场静默沿 GET 落地自愈)。
- * !纯函数不 mutate 入参(基础列/尾缓冲只读, 输出新数组 —— node 电池真跑)。 */
-function _qbFoldParams(meta) {
-  if (!meta || meta.schema !== 2) return null;
-  const k = Number(meta.stride);
-  const si = Number(meta.sample_interval_s);
-  if (!(k > 1) || !(si > 0)) return null;  // k=1 直通 / 无 stride(旧 schema/agg 段窗)不折叠
-  return { k: k, si: si, w: k * si };
-}
-/* 银行家舍入(half-to-even)= Python round 同式: 桶值与覆盖毫秒和读侧装配(fold_reference/
- * group_bucket 电池面)逐位对齐的舍入单点 —— Math.round 半值向上会与读侧分叉。 */
-function _qbRoundHalfEven(x) {
-  const f = Math.floor(x);
-  const d = x - f;
-  if (d > 0.5) return f + 1;
-  if (d < 0.5) return f;
-  return f % 2 === 0 ? f : f + 1;
-}
-function _qbFoldColumn(base, tail, fp) {
-  const w = fp.w, si = fp.si;
-  // 单遍折叠尾缓冲: 桶累加(逐向 bytes x 毫秒 / cov 毫秒) + 桶末样本 ts(组点 t)
-  const folds = new Map();
-  let prevT = base && base.length ? Number(base[base.length - 1].t) : 0;
-  // 桶种子(F1): 首样本(尾缓冲头)所在桶在基础列已有真值点 -> 该桶以种子值为基底, prevT
-  // 接种子 t(其后样本对跨基准 = 种子组末样本 ts —— 与读侧差分链前槽同位)。
-  if (tail.length && base && base.length) {
-    const t0 = Number(tail[0].t);
-    if (t0 > 0) {
-      const b0 = Math.floor(t0 / w);
-      let seed = null;
-      for (let i = 0; i < base.length; i++) {
-        const p = base[i];
-        const pt = Number(p && p.t);
-        if (pt > 0 && Math.floor(pt / w) === b0 && !(p.dl == null && p.up == null)) seed = p;
-      }
-      if (seed) {
-        const tPt = Number(seed.t);
-        const sc = _qbRoundHalfEven(Math.min(tPt - b0 * w + si, w) * 1000);
-        folds.set(b0, {
-          dlB: seed.dl == null ? 0 : seed.dl * sc, dlC: seed.dl == null ? 0 : sc, dlN: seed.dl == null,
-          upB: seed.up == null ? 0 : seed.up * sc, upC: seed.up == null ? 0 : sc, upN: seed.up == null,
-          t: tPt,
-        });
-        prevT = tPt;
-      }
-    }
-  }
-  for (let i = 0; i < tail.length; i++) {
-    const p = tail[i];
-    const t = Number(p && p.t);
-    if (!(t > 0)) continue;
-    const dt = prevT > 0 ? t - prevT : si;  // 首样本无任何基准回落标称 si(订阅沿)
-    const cov = _qbRoundHalfEven(Math.min(Math.max(dt, 0), si) * 1000);
-    prevT = t;
-    const b = Math.floor(t / w);
-    let e = folds.get(b);
-    if (!e) {
-      e = { dlB: 0, dlC: 0, upB: 0, upC: 0, dlN: false, upN: false, t: t };
-      folds.set(b, e);  // 尾缓冲升序 -> 桶键升序(Map 插入序; 修正点原位改写不重插)
-    } else if (t > e.t) {
-      e.t = t;
-    }
-    if (p.dl == null) e.dlN = true; else { e.dlB += p.dl * cov; e.dlC += cov; }
-    if (p.up == null) e.upN = true; else { e.upB += p.up * cov; e.upC += cov; }
-  }
-  // 桶点值定影: Sigma(cov)>0 -> 均值(银行家舍入); ==0 -> 见过 null 为 null 否则 0
-  for (const e of folds.values()) {
-    e.dl = e.dlC > 0 ? _qbRoundHalfEven(e.dlB / e.dlC) : (e.dlN ? null : 0);
-    e.up = e.upC > 0 ? _qbRoundHalfEven(e.upB / e.upC) : (e.upN ? null : 0);
-  }
-  // 输出归并: 基础列点(其桶有折叠的真值点被桶点替代 —— 值经种子计入; 空值点 = 缺口标记
-  // 保留) + 桶点, 按 t 升序归并, 同刻空值点在前(GET 装配同刻契约同形)。
-  const folded = [];
-  for (const [b, e] of folds) folded.push([b, e]);
-  folded.sort((a, b) => a[0] - b[0]);  // 防御: 桶键序稳定(尾缓冲升序下恒已序)
-  let fi = 0;
-  const out = [];
-  const pushFold = () => {
-    const e = folded[fi][1];
-    out.push({ t: e.t, dl: e.dl, up: e.up });
-    fi++;
-  };
-  if (base && base.length) {
-    for (let i = 0; i < base.length; i++) {
-      const p = base[i];
-      const t = Number(p && p.t);
-      const isNull = !!(p && p.dl == null && p.up == null);
-      const hasFold = t > 0 && folds.has(Math.floor(t / w));
-      if (hasFold && !isNull) {
-        // 真值点被桶点替代: 先出 t 更小的桶点(含同刻 —— 桶点顶替本位), 本点弃
-        while (fi < folded.length && folded[fi][1].t <= t) pushFold();
-      } else {
-        while (fi < folded.length && folded[fi][1].t < t) pushFold();
-        out.push(p);  // 未折叠桶真值点 / 空值点(缺口标记)原样透传(引用共享, 只读)
-      }
-    }
-  }
-  while (fi < folded.length) pushFold();
-  return out;
-}
 
 window.AQB_QB_TRAFFIC = {
   computed: {
@@ -2654,9 +2493,9 @@ window.AQB_QB_TRAFFIC = {
         // k=1/无 stride 回落既有追加面(逐样本直通 = k=1 组粒度)。无折叠基线(防御)不重建
         // 回落现行为 —— 仅重开路径在途首帧先于首 GET 响应落袋的竞态窗内真实可达(亚秒:
         // _qbTeardown 不清旧列, 重开先 _qbStreamStart 后 _qbLoad), 首个 GET 落袋自愈。
-        const fp = _qbFoldParams(d.meta);
+        const fp = QBTrafficStore._qbFoldParams(d.meta);
         if (fp && advanced && st.getPoints) {
-          d.points = _qbFoldColumn(st.getPoints, st.tail, fp);
+          d.points = QBTrafficStore._qbFoldColumn(st.getPoints, st.tail, fp);
           if (d.points.length > cap) d.points.splice(0, d.points.length - cap);
         }
         // 保留窗头部修剪(详 _qbTrimStaleHead 节注): 列不变量 = [anchor − (span+margin), anchor]
@@ -2722,7 +2561,7 @@ window.AQB_QB_TRAFFIC = {
       if (cut > 0) st.lastT = Math.max(st.lastT, cut);
       st.tail = st.tail.filter((p) => p.t > cut);
       const d = this[_QB_SCOPES[scope].data];
-      const fp = _qbFoldParams(d && d.meta);
+      const fp = QBTrafficStore._qbFoldParams(d && d.meta);
       if (fp) {
         const cap = _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM;
         let base = pts;
@@ -2736,12 +2575,12 @@ window.AQB_QB_TRAFFIC = {
             const stL = this._qbCharts && this._qbCharts[scope] && this._qbCharts[scope]._qbBeat;
             const aT = stL && stL.anchor > 0 ? Math.max(stL.anchor, tailT) : tailT;
             const keepLine = aT - spanS - (stepS > 0 ? stepS * 2 : 0);
-            const retained = _qbRetainHistory(oldPoints, pts, keepLine);
+            const retained = QBTrafficStore._qbRetainHistory(oldPoints, pts, keepLine);
             if (retained.length) base = retained.concat(pts);
           }
         }
         st.getPoints = base;  // 折叠基准单点(帧面派生的输入; 与 meta 同拍落袋)
-        d.points = _qbFoldColumn(base, st.tail, fp);
+        d.points = QBTrafficStore._qbFoldColumn(base, st.tail, fp);
         if (d.points.length > cap) d.points.splice(0, d.points.length - cap);
         this._qbStallBadgeSyncChart(scope);
         return;
@@ -2765,7 +2604,7 @@ window.AQB_QB_TRAFFIC = {
           const stL = this._qbCharts && this._qbCharts[scope] && this._qbCharts[scope]._qbBeat;
           const aT = stL && stL.anchor > 0 ? Math.max(stL.anchor, tailT) : tailT;
           const keepLine = aT - spanS - (stepS > 0 ? stepS * 2 : 0);
-          const retained = _qbRetainHistory(oldPoints, d.points, keepLine);
+          const retained = QBTrafficStore._qbRetainHistory(oldPoints, d.points, keepLine);
           if (retained.length) d.points = retained.concat(d.points);
         }
       }
