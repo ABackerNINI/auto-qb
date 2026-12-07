@@ -19,6 +19,13 @@ tests/test_webui_backend_errlog.py (S2), 本文件只管前端。
   (clearErrorHistory 别名中转); state.js 有 errHistory/errUnread 两个无前缀模板别名 (模板代理不认
   _ 前缀, 没别名 = 徽标与面板直接渲染失败); 并钉住 2026-10-09 改名 —— 面板标题/入口 title/空态
   三处用户可见文案一律「通知」(面板不只装错误, 陈述型通知也进它; 退回「错误历史」即红)
+  面板根仍与 .toast-wrap 同级(#app 根层 4 空格缩进), S4a 起日头/标题/明细/相对时间节点替代旧
+  .err-row/.err-ts/.err-text 形态
+- test_frontend_notice_panel_inbox_structure: A 收件箱结构层(S4a) —— 面板 role/aria/@click.stop 与
+  fixed/z 121 尺寸上限不动; .nt-* 族(chip/搜索/确认占位/日头/水位/行/标题/明细/展开/相对时间)齐备,
+  交互类节点 hidden 占位不抢焦点; 模板只调 ntGroups/ntRelTime/ntAbsTime 公开别名(下划线方法模板代理
+  不可见), ui_feedback.js 五个 nt* 格式化别名齐备; ntGroups 按 day key 用 Map 汇总(同日一组, 首次
+  出现序), 不再只看末组相邻合并; 两行 clamp 与展开态 CSS 在位
 - test_frontend_notice_push_wired: 陈述型通知 _recordNotice (ui_feedback.js) 的三处接线 —— 写
   _errHistory (与 toast/后端同列, cap 同口径) + 计未读 + **不建任何 DOM 浮层**; columns.js 的
   空存储提示经它入列 (2026-10-09 用户实报: 自绘 fixed 横幅遮挡自动化测试截图, 出口改通知面板)
@@ -154,6 +161,9 @@ def test_frontend_error_history_entry_wired() -> None:
                      sb), ("statusbar.html 缺未读徽标绑定(errUnread > 0 才显示, 无未读静默 = 保守默认)")
     ov = (TPL / "overlays.html").read_text(encoding="utf-8")
     assert 'v-if="errPanelOpen" class="err-panel"' in ov, "overlays.html 缺错误历史面板(v-if=errPanelOpen)"
+    assert re.search(r'^    <div v-if="errPanelOpen" class="err-panel"', ov, re.M
+                    ), ("面板不在 #app 根层(与 .toast-wrap 同级 4 空格缩进) —— 挪进 clip-path/transform 容器后 "
+                        "fixed 后代会被裁剪或改包含块")
     assert '@click="clearErrorHistory()"' in ov, "overlays.html 缺清空钮(必须走 clearErrorHistory 别名中转)"
     state = _read("state.js")
     for alias in ("errHistory() {", "errUnread() {"):
@@ -165,6 +175,65 @@ def test_frontend_error_history_entry_wired() -> None:
     assert '<span class="err-hd-t">通知</span>' in ov, ("通知面板标题不是「通知」—— 面板不只装错误(陈述型通知也进它), 退回「错误历史」会把告知读成故障")
     assert 'title="通知"' in sb, "状态栏入口 title 不是「通知」(与面板标题同口径, 改名须成对)"
     assert 'class="err-empty">暂无通知<' in ov, "面板空态文案不是「暂无通知」(改名须同步三处可见文案)"
+
+
+def test_frontend_notice_panel_inbox_structure() -> None:
+    """S4a A 收件箱结构层(只钉接线/形态, 不锁 z-index 等视觉数值 —— 走真机走查)。
+
+    四条不变式不动: 三来源写同一 _errHistory(见 hooks/cap/notice 三用例)、_recordNotice 不建 DOM、
+    面板挂 #app 根层、cap 引用单点常量。本用例只守新增的结构/格式化接线。
+    """
+    ov = (TPL / "overlays.html").read_text(encoding="utf-8")
+    assert re.search(r'^    <div v-if="errPanelOpen" class="err-panel"', ov,
+                     re.M), ("面板必须留在 #app 根层(与 .toast-wrap 同级 4 空格缩进)")
+    assert 'role="dialog" aria-label="通知" @click.stop' in ov, "面板 role/aria/@click.stop 被摘(点面板外关闭链会误收)"
+    for cls in (
+        "nt-tools",
+        "nt-chip",
+        "nt-search",
+        "nt-q",
+        "nt-confirm",
+        "nt-confirm-yes",
+        "nt-confirm-no",
+        "nt-list",
+        "nt-day",
+        "nt-watermark",
+        "nt-row",
+        "nt-icon",
+        "nt-body",
+        "nt-title",
+        "nt-src",
+        "nt-detail",
+        "nt-acts",
+        "nt-fold",
+        "nt-meta",
+        "nt-time",
+    ):
+        assert f'class="{cls}"' in ov or f'class="{cls} ' in ov, f"面板缺 .{cls} 节点(A 收件箱结构断环)"
+    for legacy in ("err-row", "err-ts", "err-text", "err-list", "err-dot", "err-src"):
+        assert legacy not in ov, f"旧 .{legacy} 节点回潮(时间分组 / 标题明细形态被退化)"
+    assert "ntGroups(errHistory)" in ov and "ntRelTime(e.ts)" in ov and "ntAbsTime(e.ts)" in ov, (
+        "面板未接分组 / 相对时间 / 绝对时间公开格式化方法"
+    )
+    assert "{{ g.label }}" in ov, "日头未用分组标签(今天 / 昨天 / 日期)"
+    assert "新通知 / 更早" in ov and 'class="nt-watermark" hidden' in ov, "水位线占位缺文案或提前显形"
+    assert 'class="nt-confirm" hidden' in ov, "清空确认占位缺 hidden(本批不做交互, 不能提前抢焦点)"
+    code = re.sub(r"<!--.*?-->", "", ov, flags=re.S)
+    assert not re.search(r"\b_[A-Za-z]\w*\s*\(", code), "模板出现下划线方法直调(Vue 模板代理不认)"
+    fb = _read("ui_feedback.js")
+    for alias in ("ntDayKey(ts)", "ntDayLabel(key)", "ntRelTime(ts)", "ntAbsTime(ts)", "ntGroups(list)"):
+        assert alias in fb, f"ui_feedback.js 缺模板别名 {alias}(下划线私有函数未公开)"
+    grp = _fn_body(fb, "ntGroups(list)")
+    assert ("new Map(" in grp and "byKey.get(key)" in grp and "byKey.set(key," in grp and
+            "byKey.values()" in grp), ("ntGroups 须按 day key 用 Map 汇总(同日一组/首次出现序/组内原序) —— 跨源 ts 非单调时相邻合并会拆组")
+    assert "groups[groups.length - 1]" not in grp and "g.key !== key" not in grp, (
+        "ntGroups 回退到「只看末组」相邻合并 —— 同一本地日拆多组, :key 重复致日头重复/Vue 复用错乱"
+    )
+    css = _read("console_hub_controls.css")
+    assert "width: min(460px," in css and "max-height: min(560px," in css, "面板尺寸上限被改回旧档"
+    assert "-webkit-line-clamp: 2" in css and ".nt-row.open .nt-detail" in css, "两行截断 / 展开态样式断环"
+    assert all(f".{c}[hidden]" in css for c in ("nt-confirm", "nt-watermark", "nt-acts")
+              ), ("hidden 占位缺作者样式压制 —— display:flex 会盖掉 UA [hidden], 占位提前显形")
 
 
 def test_frontend_notice_push_wired() -> None:

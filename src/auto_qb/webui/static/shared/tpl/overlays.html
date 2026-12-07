@@ -17,14 +17,14 @@
       </div>
     </div>
 
-    <!-- 通知面板(WEBUI 通知 S4/S5, 原「错误历史」, 2026-10-09 改名; 模板 T2): 非模态浮层, 无遮罩不拦滚动;
-         改名的由来: 面板不只是错误 —— 列偏好空存储这类**陈述型通知**也走它(_recordNotice),
-         再叫"错误历史"会把告知读成故障。条目三来源: toast 的 error/timeout、后端 errlog 环、
-         前端陈述型通知(source='notice', kind='info', 中性灰点)。
+    <!-- 通知面板(WEBUI 通知 A 收件箱 S4a, 原「错误历史」; 模板 T2): 非模态浮层, 无遮罩不拦滚动;
+         条目三来源: toast 的 error/timeout、后端 errlog 环、前端陈述型通知(_recordNotice)。
          Esc 走 lifecycle.js 既有退栈链, 点面板外关闭走其窗口 click 收层名单(面板根与入口钮
-         .sb-err 都已 @click.stop, 点内部/入口不会误收)。开面板清未读由 state.js 的
-         errPanelOpen watcher 负责, 这里只绑 UI。WARN: 必须挂在 #app 根层 —— 放进任何
-         clip-path / transform 容器, fixed 后代会被裁剪或改包含块(.col-ghost 注释同源坑)。 -->
+         .sb-err 都已 @click.stop)。开面板清未读由 state.js 的 errPanelOpen watcher 负责。
+         !必须挂在 #app 根层(与 .toast-wrap 同级) —— 放进任何 clip-path / transform 容器,
+         fixed 后代会被裁剪或改包含块(.col-ghost 注释同源坑); fixed / z-index 121 不动。
+         S4a 只落结构与静态守阵: chip/搜索/水位/展开/清空确认均为 DOM 占位, 交互下一批接;
+         分组与时间格式走 ui_feedback.js 的公开方法(模板代理不认 _ 前缀)。 -->
     <div v-if="errPanelOpen" class="err-panel" role="dialog" aria-label="通知" @click.stop>
       <div class="err-hd">
         <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-bell"></use></svg>
@@ -35,20 +35,46 @@
           <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-close"></use></svg>
         </button>
       </div>
+      <!-- 工具行占位: chip 筛选 + 搜索框(交互下一批, 本批只钉 DOM 与 CSS) -->
+      <div class="nt-tools">
+        <button type="button" class="nt-chip on">全部</button>
+        <button type="button" class="nt-chip">错误</button>
+        <button type="button" class="nt-chip">警告</button>
+        <button type="button" class="nt-chip">告知</button>
+        <label class="nt-search">
+          <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-search"></use></svg>
+          <input class="nt-q" type="search" placeholder="搜索通知" aria-label="搜索通知">
+        </label>
+      </div>
+      <!-- 清空二次确认占位(交互下一批); hidden 保结构但不抢焦点 -->
+      <div class="nt-confirm" hidden>确认清空？<button type="button" class="nt-confirm-yes">清空</button><button type="button" class="nt-confirm-no">取消</button></div>
       <div v-if="!errHistory.length" class="err-empty">暂无通知</div>
-      <div v-else class="err-list">
-        <!-- 每条 = 时间(fmtErrTs 单点口径) + kind 色点 + 标题(有明细则另起一行);
-             source='backend' 加「后端」小标。title/detail/src 是后端到前端的显式契约,
-             不在展示层按标点切句。行内复制复用 copyText(模板安全封装, 模板里禁止直调 _copyText)。 -->
-        <div v-for="e in errHistory" :key="e.id" class="err-row" :class="e.kind">
-          <span class="err-ts">{{ fmtErrTs(e.ts) }}</span>
-          <span class="err-dot" aria-hidden="true"></span>
-          <span class="err-text">{{ e.title }}<template v-if="e.detail"><br>{{ e.detail }}</template></span>
-          <span v-if="e.source === 'backend'" class="err-src">后端</span>
-          <button class="err-copy" @click="copyText(e.title + (e.detail ? '\n' + e.detail : ''), '通知内容')">
-            <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-copy"></use></svg>
-          </button>
-        </div>
+      <div v-else class="nt-list">
+        <template v-for="g in ntGroups(errHistory)" :key="g.key">
+          <div class="nt-day">{{ g.label }}</div>
+          <template v-for="e in g.items" :key="e.id">
+            <!-- 已读水位占位: 会话内最大 seq 的「新通知 / 更早」分隔(下一批接线) -->
+            <div class="nt-watermark" hidden>新通知 / 更早</div>
+            <div class="nt-row" :class="e.kind">
+              <span class="nt-icon" aria-hidden="true">
+                <svg class="ico ico-sm" viewBox="0 0 16 16"><use :href="e.kind === 'info' ? '#i-info' : '#i-warn'"></use></svg>
+              </span>
+              <div class="nt-body">
+                <!-- title/detail/src 是后端到前端的显式契约, 不在展示层按标点切句 -->
+                <div class="nt-title">{{ e.title }}<span v-if="e.source === 'backend'" class="nt-src">后端</span></div>
+                <div class="nt-detail">{{ e.detail }}</div>
+                <div class="nt-acts" hidden><button type="button" class="nt-fold">收起</button></div>
+              </div>
+              <div class="nt-meta">
+                <span class="nt-time" :title="ntAbsTime(e.ts)">{{ ntRelTime(e.ts) }}</span>
+                <!-- 行内复制复用 copyText(模板安全封装, 模板里禁止直调 _copyText) -->
+                <button class="err-copy" @click="copyText(e.title + (e.detail ? '\n' + e.detail : ''), '通知内容')">
+                  <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-copy"></use></svg>
+                </button>
+              </div>
+            </div>
+          </template>
+        </template>
       </div>
     </div>
 

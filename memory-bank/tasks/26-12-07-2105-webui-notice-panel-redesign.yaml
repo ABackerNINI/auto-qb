@@ -45,5 +45,15 @@ events:
   step: ''
   from: ''
   to: '批次1 S1/S2 完成: title/detail/src 显式契约贯通后端到前端; TOAST_SPLIT 全退役; 评审 F1(toast 单行 DOM)已修, r2 复评闭合。review 对照表: F1 单行 span 丢 toast-txt 且 v-if 注释占位 -> 改单 span.toast-txt + v-for 条件子节点, 无注释占位且双行仍分节点。'
+- time: 2026-12-08 01:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次2 S4a 完成: 通知面板重写为 A 收件箱 DOM/CSS, 460px + min(560px,100vh-statusbar-24px), 挂 #app 根层/fixed/z-index 未动; 日分组与相对时间辅助函数上线; 四皮肤 nt-* 配对守阵同步; chip/搜索/展开/水位/确认仅 DOM 占位, 交互留给批次3'
+- time: 2026-12-08 01:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次2 评审收口: 首轮正确性 minor 1 条(ntGroups 跨源同日拆组)判修, 安全面零发现; r2 复评闭合 1/新增 0; test.full 全绿(见 kb.baseline); review 对照表 F1 相邻合并 -> Map 按 day key 聚合, 保留首现顺序与原序'
 hold: ''
-checksum: a935966f6047643439c7f5ccbb1ccd848df9a0e0867cb1fbbc678652e493fd8b
+checksum: 62aec1f9e83cbc9fd61a5b8b6ec30765c2300e690e56a20c6717c2624f7a48c6

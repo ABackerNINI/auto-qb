@@ -30,6 +30,11 @@
   invert/family/band-cool/band-heat/band-theme, 白名单 _CS_UNIT_MODIFIERS)以复合键
   cs-unit.<修饰> 进 used/defined 两侧 —— defined 从 .cs-unit.<修饰> 复合选择器提取
   (命名空间提取吃不到修饰 token 已实测), 白名单修饰从 defined 消失即红。
+- test_frontend_notice_panel_tpl_class_css_paired: 通知面板 A 收件箱(S4a)的 nt-* 模板类 → CSS 配对
+  守阵(计划 26-12-07-2105 S4a): overlays.html 静态 class 里的 nt-* 类(日头/标题/明细/时间/
+  chip/搜索/水位/展开/确认占位)必须在四皮肤各自的有效级联面(_ui_css_effective, 含
+  shared/console_hub_controls.css)有选择器规则 —— 类挂 DOM 而无规则 = 选择器永不命中,
+  新结构静默失效。范围只扫 nt-* 前缀, 历史未配对类不掀(与列风格守阵同口径)。
 
 ## 皮肤档位口径
 - 皮肤清单单点在 webui_helpers._UI_ALL(atlas/prism/console/flux); flux(第四套, plan 26-10-31-2316 S5)
@@ -1088,4 +1093,36 @@ console.log(JSON.stringify([...names].sort()));
         f"列风格「模板类→CSS 配对」失守: 以下 cs-* 类名(含 cs-unit.<修饰> 色样修饰复合键)在该皮肤的有效级联面里没有任何选择器规则 "
         f"(类照挂 DOM 但选择器永不命中, 色样/着色/档位映射静默失效; 列风格映射规则族单点在 "
         f"shared/console_hub.css 尾段, 四皮肤逐一面都要有): {missing}"
+    )
+
+
+def test_frontend_notice_panel_tpl_class_css_paired():
+    """通知面板 nt-* 模板类 → CSS 配对守阵(S4a): 四皮肤有效级联面都有定义。
+
+    与列风格守阵同族故障: 类挂 DOM 而无选择器规则 = 结构静默失效(日头不 sticky、明细不截断、
+    水位线不显形), 无报错。used 面只取 overlays.html 静态 class 的 nt-* token(剥 HTML 注释;
+    :class 绑定里的 e.kind 是数据值不是类名); defined 面取四皮肤 _ui_css_effective 的选择器段。
+    范围克制: 只扫 nt-* 前缀, 历史未配对类不掀。
+    """
+    path = os.path.join(STATIC_ROOT, "shared", "tpl", "overlays.html")
+    stripped = re.sub(r"<!--.*?-->", "", open(path, encoding="utf-8").read(), flags=re.S)
+    used = set()
+    for m in re.finditer(r'(?<![:\w-])class="([^"]*)"', stripped):
+        used.update(t for t in m.group(1).split() if t.startswith("nt-"))
+    # 提取口径存活下限: 一个 nt-* 都提不到 = 模板改版让本守阵空转恒绿, 显式红
+    for floor in ("nt-tools", "nt-day", "nt-row", "nt-title", "nt-detail", "nt-time", "nt-watermark"):
+        assert floor in used, f"通知面板模板类提取丢失 {floor}(实测 {sorted(used)}) —— 模板改版须同步本守阵"
+    missing = {}
+    for ui in _UI_ALL:
+        css = re.sub(r"/\*.*?\*/", "", _ui_css_effective(ui), flags=re.S)
+        defined = set()
+        for mo in re.finditer(r"([^{}@/][^{}]*)\{", css):
+            defined.update(re.findall(r"\.(nt-[A-Za-z0-9-]+)", mo.group(1)))
+        gap = sorted(used - defined)
+        if gap:
+            missing[ui] = gap
+    assert not missing, (
+        f"通知面板「模板类→CSS 配对」失守: 以下 nt-* 类在该皮肤有效级联面里没有任何选择器规则 "
+        f"(类照挂 DOM 但选择器永不命中, A 收件箱结构静默失效; 规则单点在 "
+        f"shared/console_hub_controls.css, 四皮肤逐一面都要有): {missing}"
     )

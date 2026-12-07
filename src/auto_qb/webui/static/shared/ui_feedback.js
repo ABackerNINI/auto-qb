@@ -35,6 +35,41 @@ const toastMs = (kind, ms) => {
 const ERR_HISTORY_CAP = 50;
 const ERR_HISTORY_KINDS = { error: 1, timeout: 1 };
 
+/* 通知收件箱时间口径(S4a) -------------------------------------------------
+ * 条目 ts 一律 epoch ms(lifecycle._errBackendClock 已把后端秒换算过); 分组与相对时间
+ * 都按**本地日**切, 不用 UTC(跨时区不能在半夜把今天切成昨天)。以下划线私有函数定义,
+ * 再由 mixin 的 nt* 公开方法暴露给 Vue 模板 —— 模板代理不认 _ 前缀方法。
+ * 相对时间压缩到 5-6 字符为主(刚刚 / N分钟前 / HH:MM / MM-DD), 绝对时间走 title。 */
+const NT_DAY_MS = 86400000;
+function _ntLocal(ts) {
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, "0");
+  return {
+    d, p,
+    key: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+  };
+}
+function _ntDayKey(ts) { return _ntLocal(ts).key; }
+function _ntDayLabel(key) {
+  const parts = key.split("-");
+  if (parts.length !== 3) return key;
+  const md = `${Number(parts[1])}月${Number(parts[2])}日`;
+  const now = Date.now();
+  if (key === _ntDayKey(now)) return `今天 · ${md}`;
+  if (key === _ntDayKey(now - NT_DAY_MS)) return `昨天 · ${md}`;
+  return md;
+}
+function _ntRelTime(ts) {
+  const delta = Date.now() - ts;
+  const { d, p, key } = _ntLocal(ts);
+  if (delta >= 0 && delta < 60000) return "刚刚";
+  if (delta >= 60000 && delta < 3600000) return `${Math.floor(delta / 60000)}分钟前`;
+  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  if (key === _ntDayKey(Date.now())) return hm;
+  if (key === _ntDayKey(Date.now() - NT_DAY_MS)) return `昨天${hm}`;
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 window.AQB_FEEDBACK = {
   methods: {
     /* ---------------------------------------------------------- 站内提示条(toast) */
@@ -142,6 +177,30 @@ window.AQB_FEEDBACK = {
       const d = new Date(ts);
       const p = (n) => String(n).padStart(2, "0");
       return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    },
+    /* S4a 收件箱格式化公开别名(模板只调非下划线方法): 分组按本地日, 顺序沿用 errHistory
+     * 的新在上原序(不重排、不改条目形状); 分组结果临时数组, 零 localStorage / state_file 写入。
+     * ts 跨源非单调(后端按 seq 插 / toast+notice 按到达 unshift), 故按 day key 汇总而非相邻合并:
+     * 同一 key 只出一组(:key 不重复), 组序 = 首次出现序, 组内保持原序。 */
+    ntDayKey(ts) { return _ntDayKey(ts); },
+    ntDayLabel(key) { return _ntDayLabel(key); },
+    ntRelTime(ts) { return _ntRelTime(ts); },
+    ntAbsTime(ts) {
+      const { d } = _ntLocal(ts);
+      return `${d.getMonth() + 1}月${d.getDate()}日 ${this.fmtErrTs(ts)}`;
+    },
+    ntGroups(list) {
+      const byKey = new Map();
+      for (const e of list || []) {
+        const key = _ntDayKey(e.ts);
+        let g = byKey.get(key);
+        if (!g) {
+          g = { key, label: _ntDayLabel(key), items: [] };
+          byKey.set(key, g);
+        }
+        g.items.push(e);
+      }
+      return [...byKey.values()];
     },
     /* ------------------------------------------- 站内确认/输入框(替代 confirm/prompt) */
     _modalInit() {
