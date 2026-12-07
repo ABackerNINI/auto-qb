@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>kb 工位场景测试随 skill 自包含</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-workscenarios-portable">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-07-1946">
+<meta name="doc-updated" content="26-12-07-2004">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-07-1946-test-workscenarios-portable.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-workscenarios-portable</div>
+<h1>kb 工位场景测试随 skill 自包含</h1>
+<p class="lede">本篇只回答: 怎么把工位场景测试从「只能在本仓跑」改成「随 skill 整目录搬走仍然能跑」—— 即拆掉它对本项目 kb 包配置、本项目测试入口、安装点项目配置与仓库根深度的四处硬挂钩。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-07-1946 · <b>doc-updated</b> 26-12-07-2004 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令(2026-12-07 会话:「测试设计一开始就错了, skill 是通用资产, 多个项目都在用, 需要做到自包含, 不能与本项目挂钩」) + 前序轮次对 `tests_workscenarios/` 落位的讨论
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>memory-bank skill 的移植口径写在 <code>references/PORTING.md</code>: 本 skill 是<b>自足</b>的, 一切脚本在 <code>scripts/</code>, 常量单点 <code>_common.py</code>, 不出现项目名、不假定安装深度, 最小移植就是「拷 <code>.agents/skills/memory-bank/</code> 整目录」。既然 skill 可整目录搬走, 它的测试也必须能跟着走 —— 否则搬过去之后没有任何东西能验证「这套脚本在新项目里还跑得通」。</p>
+<p>做到什么程度算成: 在任意项目里, 只要 <code>.agents/skills/</code> 下有 memory-bank 与 commands 两个 skill, 跑 <code>pytest &lt;skill&gt;/tests</code> 全绿, 不读该项目自己的 <code>.commands/kb/</code>、<code>.commands/test/</code>、也不读安装点那份 <code>config/project.toml</code>。</p>
+<h3>不变量</h3>
+<ul>
+  <li><b>不降级为假实现</b>: 断言仍全部来自真实 <code>commands run &lt;task&gt;</code> 子进程输出或其落盘产物 —— 这是 P4 立套的初衷, 解耦不能拿它换。</li>
+  <li><b>仍不进默认收集面</b>: 独立入口, 不被 <code>test.quick</code> / <code>test.full</code> / CI 的 <code>testpaths=[tests]</code> 收走; 与 <code>tests/unit</code> 混跑会触发 sidefx 会话夹具把 <code>commands run show</code> 的 POPEN 判越界, 这条约束不变。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>套件写于 P4 (计划 26-12-01-2202 §04), 当时按「本仓集成测试」设计, 因此有四处硬挂钩:</p>
+<table>
+  <tr><th>#</th><th>挂钩点</th><th>位置</th><th>后果</th></tr>
+  <tr><td>1</td><td>复制本仓 kb 包配置</td><td><code>conftest.py</code> 挂载 <code>.commands/kb/config.toml</code></td><td>换项目该包可能没建或叫别的名, 直接 <code>FileNotFoundError</code></td></tr>
+  <tr><td>2</td><td>断言本仓测试入口已注册</td><td><code>test_workscenarios.py</code> 的 <code>test_command_entry_registered_and_showable</code> 读 <code>.commands/test/config.toml</code></td><td>纯本仓事实, 拷到别处必红</td></tr>
+  <tr><td>3</td><td>复制安装点的 <code>config/project.toml</code> 再正则清空 <code>tasks_dirs</code></td><td><code>conftest.py</code></td><td>读的是「当前项目填了什么」, 测试行为随项目漂移</td></tr>
+  <tr><td>4</td><td><code>SOURCE_ROOT = parents[1]</code></td><td><code>conftest.py</code></td><td>假定「测试在仓库根下一层」, 落位一变即断</td></tr>
+</table>
+<p>附带一处: <code>tests_workscenarios/</code> 不在非 ASCII 符号闸门的 <code>SCAN_ROOTS</code> 内(该表有 <code>tests</code> 无 <code>tests_workscenarios</code>, 根级自动收集只收文件不收目录), 所以这个目录的改动从未被 ASCII 闸门看过 —— P4 r1 那次「测试文件里的圆圈数字逃过闸门」即此洞实证。搬进 <code>.agents/skills/</code> 后自动进闸。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线: <b>落位进 skill + 夹具自带全部项目面</b>。三个动作:</p>
+<ol>
+  <li><b>搬</b>: <code>tests_workscenarios/{conftest.py,test_workscenarios.py}</code> → <code>.agents/skills/memory-bank/tests/</code>。</li>
+  <li><b>自带</b>: 新增 <code>tests/fixtures/kb-package.toml</code>(只含场景真正调用的 6 个 task, <code>&lt;skill-dir:memory-bank&gt;</code> 占位符照用) 与 <code>tests/fixtures/project.toml</code>(<code>[domains]</code> 自定、<code>tasks_dirs = []</code>)。夹具不再读任何安装点文件。</li>
+  <li><b>探测</b>: 路径改为「skill 根 = <code>tests/</code> 的上一级(<code>parents[1]</code>)」+「引擎 = skill 根同级的 <code>commands/scripts/run.py</code>, 找不到再落用户级 skills 目录(<code>~/.workbuddy-ai/skills</code> / <code>~/.codebuddy/skills</code>)」, 都不在则 fail-fast 报缺引擎, 不静默跳过。</li>
+</ol>
+<p>第 2 条挂钩(注册断言)拆成两半: 夹具内改成 <code>commands show kb.step</code>(测引擎契约, 可移植); 「本仓入口已注册」这条纯项目事实挪进 <code>tests/unit/</code> 留一条小守卫。</p>
+<p>拍板见 §06: D1 落位 / D2 保留真实引擎 / D3 注册断言拆分。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>id</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>1</td><td><code>fixtures</code></td><td>写 <code>tests/fixtures/kb-package.toml</code>(kb.new/step/state/wrap/active/gate 六条) 与 <code>tests/fixtures/project.toml</code></td><td>两份文件均不含本仓路径; <code>kb-package.toml</code> 用 <code>&lt;skill-dir:memory-bank&gt;</code> 占位符</td></tr>
+  <tr><td>2</td><td><code>conftest</code></td><td>重写挂载逻辑: 自带配置 → 夹具 <code>.commands/kb/config.toml</code>; <code>SKILL_ROOT</code> 由 <code>parents[1]</code> 定位(tests 的上一级); 引擎按兄弟目录 + 用户级兜底探测</td><td>夹具不再出现 <code>SOURCE_ROOT</code>, 且所有 copy 源只来自 <code>FIXTURES</code> / <code>SKILL_ROOT</code> / 引擎</td></tr>
+  <tr><td>3</td><td><code>relocate</code></td><td>移动并改测试文件; 删 <code>test_command_entry_registered_and_showable</code> 的本仓断言, 换成夹具内 <code>commands show</code>; 本仓注册守卫落到 <code>tests/unit/</code>; <code>.commands/test/config.toml</code> 的 <code>test.workscenarios</code> run 路径改指新目录</td><td><code>commands run test.workscenarios</code> 全绿; 旧目录不存在</td></tr>
+  <tr><td>4</td><td><code>verify</code></td><td>三套入口实测 + 文档回写</td><td><code>test.workscenarios</code> / <code>test.quick</code> 绿; 新增 <code>tests/unit</code> 守卫绿; <code>kb.check</code> / <code>doc.drift</code> 绿</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。三个分叉已在开工前拍定(D1-D3), 见 §06。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>#</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>落位 <code>.agents/skills/memory-bank/tests/</code>, 随 skill 整目录搬走</td><td>2026-12-07</td></tr>
+  <tr><td>D2</td><td>保留「走真实 commands 引擎」, 不改为直接调 <code>scripts/*.py</code> —— 后者丢掉命令入口与 <code>&lt;skill-dir:...&gt;</code> 占位符解析这层覆盖, 而那恰是移植后最易坏的环节</td><td>2026-12-07</td></tr>
+  <tr><td>D3</td><td>注册断言拆两半: 引擎契约留在 skill 测试内, 本仓入口注册挪 <code>tests/unit/</code></td><td>2026-12-07</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>夹具自带的最小 kb 包与真实包漂移</td><td>项目侧 <code>kb</code> 包新增 task, 夹具不跟</td><td>不需要跟: 夹具只覆盖场景用到的六条, 是「最小契约」; 真实包多出来的 task 与本测试无关</td></tr>
+  <tr><td>搬进 <code>.agents</code> 后 ASCII 闸门新红</td><td>两个文件含表 A 符号</td><td>搬前实测 CLEAN; 搬后由 <code>test.ascii</code> 增量面常态守</td></tr>
+  <tr><td>移植到新项目时缺 commands 引擎</td><td>目标项目没装 <code>.agents/skills/commands</code></td><td>探测失败 fail-fast 报「缺 commands 引擎」并指路 PORTING 单位 2, 不静默跳过</td></tr>
+  <tr><td><code>test.pkg</code> / <code>test.pkg.scoped</code> 误收新目录</td><td>收集面写死 <code>.commands .agents/skills/commands</code></td><td>不收; 入口仍是独立的 <code>test.workscenarios</code></td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-07-1946</span> 初版: 用户指出场景套件与本项目挂钩, 违背 skill 自足口径; 本篇给出四处硬挂钩的拆法(D1-D3 已拍板)</li>
+</ul>
+
+</div>
+</body>
+</html>

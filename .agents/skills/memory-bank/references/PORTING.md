@@ -8,7 +8,9 @@
 ## 为什么能整目录拷走
 
 本 skill 是**自足**的: 一切脚本在 `scripts/`, 常量单点 `_common.py`, 不出现项目名、不假定安装深度
-(仓库根靠 `.git` 向上探测)。2026-11-08 重构后生成器只剩 `gen_kb_index.py`(仅 pitfalls 一族有生成索引,
+(仓库根靠 `.git` 向上探测)。场景测试在 `tests/`(2026-12-07 起): kb 包配置与项目绑定配置由
+`tests/fixtures/` 自带, 不读宿主项目的 `.commands/` 或 `config/project.toml`, 所以拷过去就能跑 ——
+只要求 commands 引擎同轨安装。2026-11-08 重构后生成器只剩 `gen_kb_index.py`(仅 pitfalls 一族有生成索引,
 其余族的 `_index` 已退役) —— 生成物集合不再有 skill 外部依赖。
 
 时间戳一律 **UTC+8 naive 墙钟**(`scripts/timekit.py` 单点), 与机器时区无关。
@@ -38,7 +40,7 @@
 
 | # | 移植单位 | 拷什么 | 改什么配置 | 建什么数据件 | 跑什么验收 |
 |---|---|---|---|---|---|
-| 1 | memory-bank skill 目录 | `.agents/skills/memory-bank/` 整目录(`scripts/` 全带走)→ 目标项目同名路径或用户级 skills 目录 | 建并填 `<skill>/config/project.toml`(`[domains]` / `[siblings]`; 填法见「双场景指导·领域枚举对齐」) | `memory-bank/` 目录骨架(`tasks/` `plans/` `reports/` `issues/` `pitfalls/<类>/` `testing/baselines/` 等; `active-context/` 仅冻结存量切片可读、不建新切片; 类枚举单点 `PITFALL_CLASSES`, 索引目录放 `_about.md` 三行头) + 手写 `memory-bank/README.md` 细路由 | `kb.time` 三行正常(UTC+8); `kb.check` 空库绿; `kb.new task` 建档成功(领域枚举/查重生效) |
+| 1 | memory-bank skill 目录 | `.agents/skills/memory-bank/` 整目录(`scripts/` 全带走)→ 目标项目同名路径或用户级 skills 目录 | 建并填 `<skill>/config/project.toml`(`[domains]` / `[siblings]`; 填法见「双场景指导·领域枚举对齐」) | `memory-bank/` 目录骨架(`tasks/` `plans/` `reports/` `issues/` `pitfalls/<类>/` `testing/baselines/` 等; `active-context/` 仅冻结存量切片可读、不建新切片; 类枚举单点 `PITFALL_CLASSES`, 索引目录放 `_about.md` 三行头) + 手写 `memory-bank/README.md` 细路由 | `kb.time` 三行正常(UTC+8); `kb.check` 空库绿; `kb.new task` 建档成功(领域枚举/查重生效); `pytest <skill>/tests` 绿(场景套件自包含, 只要求 commands 引擎同轨) |
 | 2 | commands 引擎 | `.agents/skills/commands/` 整目录 | 无引擎级配置; 各包配置见下行 | 无 | `commands list` 列得出包; `commands run kb.check` 经引擎跑通(`<skill-dir:NAME>` 占位符解析, 项目级 `.agents/skills/` 优先、用户级兜底) |
 | 3 | `.commands/` 包 | 按需拷 `my-commit-flow/` `test/` `kb/` `review/` 各包(`scripts/` 与模板一并); **test 包例外: 只取它的 `config.minimal.toml` 起步, 原包脚本深度项目绑定不移植**(见「双场景指导·与既有测试套共存」) | 每包照「模板清单」的 `config.minimal.toml` 复制 → 改名(`config.toml`; my-commit-flow 改名 `.my-commit-flow.toml`)→ 逐节填空 | review 包另建 `lane.toml`(只做存量评审才建, 见「双场景指导·存量评审 lane」) | 各包脚本 `--help`; 预检 `--dry-run`; 起步闸门手工跑一遍绿 |
 | 4 | sync 脚本 | 项目根 `scripts/sync_agent_skills.py` | 排除表与链接目标改成本项目值(本项目实例: `.agents/skills/.config/sync.toml` 的 `[exclude] names` / `[link_targets] paths`, 2026-11-17 S9 已落地; 口径见「配置落点与命名口径」) | 链接目标目录(本项目实例: `.codebuddy/skills/`) | 跑一遍后 `ls` 链接目标可见各 skill 链接 |

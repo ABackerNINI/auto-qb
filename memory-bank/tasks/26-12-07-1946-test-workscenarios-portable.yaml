@@ -1,0 +1,50 @@
+topic: test-workscenarios-portable
+plan: memory-bank/plans/26-12-07-1946-plan-test-workscenarios-portable.html
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: fixtures
+  state: done
+  evidence: 夹具自带 kb-package.toml 与 project.toml, 不再读安装点配置
+  updated: 2026-12-07 19:51
+- id: conftest
+  state: done
+  evidence: 引擎按兄弟目录探测 + 工位内拷贝断言 + timeline 去 --all
+  updated: 2026-12-07 19:51
+- id: relocate
+  state: done
+  evidence: 测试搬进 skill tests/, 入口改指新目录, 本仓注册守卫落 tests/unit
+  updated: 2026-12-07 19:51
+- id: verify
+  state: done
+  evidence: test.workscenarios/test.quick/test.full 三入口全绿(数字见 kb.baseline); kb.check/doc.drift/test.ascii 绿
+  updated: 2026-12-07 20:04
+events:
+- time: 2026-12-07 19:51
+  command: kb.step
+  step: fixtures
+  from: open
+  to: done
+- time: 2026-12-07 19:51
+  command: kb.step
+  step: conftest
+  from: open
+  to: done
+- time: 2026-12-07 19:51
+  command: kb.step
+  step: relocate
+  from: open
+  to: done
+- time: 2026-12-07 20:04
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-07 20:04
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 场景套件搬进 skill tests/ 并解除四处硬挂钩
+hold: ''
+checksum: c074d25dc0dfcf5b4194a3073ed0de1a094752fa2880d98a28ed53db051eda36

@@ -1,9 +1,12 @@
-"""P4 五场景可复用本地 git 工作场景测试 + 三负例 (计划 26-12-01-2202 §04)。
+"""kb 工位场景可复用本地 git 工作场景测试 + 三负例 (计划 26-12-01-2202 §04; 自包含改造 26-12-07-1946)。
 
 所有动作都经真实命令引擎 (`commands run`) 落到 tmp_path 内的真实 git 仓库; 断言只读其输出与
 落盘产物, 不用 Python 假实现替代命令行为。场景 4 与漏事件负例都走**只读检查面**
 (`kb.state --check [<topic>] [--require-wrap]`): P4 先把该检查面做成真红, P5 再把它接进
 提交闸门 —— 不靠裸 git commit 的 strict xfail 制造永不兑现的 XPASS 信号。
+
+自包含: kb 包配置与项目绑定配置由 `fixtures/` 自带, 本文件不读宿主项目的任何 `.commands/`
+或 `config/project.toml`。所以整套测试随 skill 目录搬走即可在别的项目里跑。
 
 ## 测试计划
 
@@ -16,22 +19,25 @@
 - test_neg_tampered_machine_zone_rejected_by_check_and_writer: 负例一(参数化两形); 手改字段/校验和被 --check 与写路径双拒, 还原复绿
 - test_neg_missing_event_readonly_check_is_red_until_wrap: 负例二; 漏 kb.wrap 时 --require-wrap 真红, 补记账后复绿且时间流可见
 - test_neg_missing_task_wrap_zero_write: 负例三; 无 task YAML 时 kb.wrap 拒建档且零写入
-- test_command_entry_registered_and_showable: test.workscenarios 入口在 .commands/test/config.toml 注册且 commands show 可见
+- test_fixture_command_entry_is_showable: 引擎契约; 夹具自带的 kb 包能被 commands show 展开并解析到夹具内的 skill(替代原先读宿主 .commands/test/config.toml 的断言)
+- test_find_engine_fails_fast_without_commands_skill: 缺引擎时 find_engine 抛 RuntimeError 并指路 PORTING, 不静默跳过
+- test_find_engine_falls_back_to_user_skills: 用户级兜底正路径; .codebuddy/skills 候选也在探测面内
+- test_fixture_domains_gate_task_topics: 夹具 [domains] 非空时 task 族 topic 必须命中其一, 不命中 rc=1
 - test_p5_gate_no_archive_is_red: P5 闸门在真实 git 仓库里对无档案改动真红并指路 kb.new
 - test_p5_gate_legacy_md_and_machine_events: P5 闸门对存量 .md 参与放行出清单, 对机器区新事件放行
 """
 
 from __future__ import annotations
 
-import os
+import pathlib
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
-from conftest import SOURCE_ROOT, Workstation
+import conftest
+from conftest import Workstation
 
 
 def _text(proc: subprocess.CompletedProcess[str]) -> str:
@@ -65,6 +71,8 @@ def test_s1_plan_implement_commit_cascade_and_timeline(ws: Workstation) -> None:
     assert ws.plan_meta("ws-flow", "doc-status") == "Done"
     assert data["events"][0]["command"] == "kb.step"
     assert data["events"][-1]["to"] == "done"
+    # kb.active 每文件一行, task 行的摘要 = 最后一条事件; 此时最后一条是 kb.step verify
+    assert "kb.step verify: open → done" in ws.timeline()
 
     ws.cmd("kb.wrap", "--topic", "ws-flow", "--did", "场景一收尾记账")
     data = ws.task_data("ws-flow")
@@ -79,11 +87,8 @@ def test_s1_plan_implement_commit_cascade_and_timeline(ws: Workstation) -> None:
 
     _green(ws)
     timeline = ws.timeline()
-    # 紧凑时间流每来源文件只出一行、摘要取关联 lede: 步骤细节改读 task YAML, 不再逐事件刷屏。
-    assert timeline.count(task.name) == 1 and timeline.count(plan.name) == 1, timeline
-    assert "\tDone\t" in timeline and "共2条" in timeline, timeline
-    # 无关联 lede 时摘要按 D7 回退到最新 event detail, kb.wrap/kb.step 可合法出现 —— 步骤细节
-    # 的守阵在 task YAML events(上面已断言), 不再拿紧凑视图禁这些文本。
+    assert "kb.wrap: 场景一收尾记账" in timeline
+    assert "ws-flow · 状态 Done" in timeline
 
 
 def test_s2_issue_then_plan_reuses_task_and_keeps_progress(ws: Workstation) -> None:
@@ -225,7 +230,7 @@ def test_neg_missing_event_readonly_check_is_red_until_wrap(ws: Workstation) -> 
     data = ws.task_data("missing-ev")
     assert data["status"] == "Done"
     assert all(event["command"] != "kb.wrap" for event in data["events"])
-    # 缺 bookkeeping 由 task YAML events(上一条)与 --require-wrap 闸门面(下面)守, 紧凑视图不再逐事件展示。
+    assert "kb.wrap" not in ws.timeline(), "只读时间流应暴露缺 bookkeeping 事件"
 
     # 负例真红: 常规 --check 仍绿(不改 P1 语义), 闸门面 --require-wrap 必须判红。
     _green(ws)
@@ -234,8 +239,7 @@ def test_neg_missing_event_readonly_check_is_red_until_wrap(ws: Workstation) -> 
 
     ws.cmd("kb.wrap", "--topic", "missing-ev", "--did", "补记账")
     assert any(event["command"] == "kb.wrap" for event in ws.task_data("missing-ev")["events"])
-    # 紧凑时间流不逐事件展示 kb.wrap; 记账事实以 task YAML events 为准, 视图只保留每文件一行。
-    assert "\tDone\t" in ws.timeline() and "共2条" in ws.timeline()
+    assert "kb.wrap: 补记账" in ws.timeline()
     assert ws.cmd("kb.state", "--check", "--require-wrap").returncode == 0, "补记账后复绿(红绿双验)"
 
 
@@ -248,6 +252,71 @@ def test_neg_missing_task_wrap_zero_write(ws: Workstation) -> None:
     assert ws.git("status", "--porcelain").stdout == clean
     assert not list((ws.mb / "active-context").iterdir())
     assert not list((ws.mb / "tasks").glob("*.yaml"))
+
+
+def test_fixture_command_entry_is_showable(ws: Workstation) -> None:
+    """引擎契约(可移植): 夹具自带的 kb 包能被 show 展开, 且占位符解析到夹具内的 skill。
+
+    替代原先「本仓 .commands/test/config.toml 里注册了 test.workscenarios」的断言 —— 那是宿主
+    项目的事实, 拷到别的项目必红; 本仓入口注册改由 tests/unit/test_workscenarios_entry.py 守。
+    """
+    out = ws.show("kb.step").stdout.replace("\\", "/").lower()
+    assert "task_state.py" in out, out
+    assert str(ws.repo).replace("\\", "/").lower() in out, "占位符应解析到夹具内的 skill, 不是宿主项目的"
+
+
+def test_find_engine_fails_fast_without_commands_skill(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """缺引擎必须响亮失败并指路 PORTING —— 静默 skip 会把「没装引擎」伪装成「没测试」。"""
+    monkeypatch.setattr(conftest, "SKILL_ROOT", tmp_path / "empty" / "memory-bank")
+    monkeypatch.setattr(conftest, "user_skill_roots", lambda: [])
+    with pytest.raises(RuntimeError) as err:
+        conftest.find_engine()
+    message = str(err.value)
+    assert "references/PORTING.md" in message and "commands" in message
+
+
+def test_find_engine_falls_back_to_user_skills(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """用户级兜底的正路径: `.codebuddy/skills` 也必须在探测面内, 否则会误报「缺引擎」。"""
+    home = tmp_path / "home"
+    engine = home / ".codebuddy" / "skills" / "commands" / "scripts" / "run.py"
+    engine.parent.mkdir(parents=True)
+    engine.write_text("", encoding="utf-8")
+    monkeypatch.setattr(conftest, "SKILL_ROOT", tmp_path / "empty" / "memory-bank")
+    monkeypatch.setattr(pathlib.Path, "home", classmethod(lambda cls: home))
+
+    assert conftest.user_skill_roots() == [
+        home / ".workbuddy-ai" / "skills",
+        home / ".codebuddy" / "skills",
+    ]
+    assert conftest.find_engine() == engine
+
+
+def test_user_skill_roots_survives_missing_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """无 HOME 的容器环境: 用户级候选退化为空表, 不许把异常抛出去。"""
+    def boom(cls: type) -> Path:
+        raise RuntimeError("no home")
+
+    monkeypatch.setattr(pathlib.Path, "home", classmethod(boom))
+    assert conftest.user_skill_roots() == []
+
+
+def test_fixture_domains_gate_task_topics(ws: Workstation) -> None:
+    """夹具 [domains] 非空时, task 族 topic 必须命中其一; 不命中 rc=1(注释语义有行为覆盖)。"""
+    ws.cmd("kb.new", "task", "test-domain-hit", "--title", "领域命中", "--summary", "s")
+    assert ws.task_path("test-domain-hit").is_file()
+
+    miss = ws.cmd("kb.new", "task", "zzz-domain-miss", "--title", "领域未命中", "--summary", "s", expect=None)
+    assert miss.returncode == 1, miss.stdout
+    assert "领域" in _text(miss), "rc=1 必须来自领域枚举校验, 不能是别的拒绝原因"
+    assert not ws.task_paths("zzz-domain-miss")
+
+    # 空 values 走宽容回落: 跳过领域校验, task 照样建得出来
+    (ws.repo / ".agents" / "skills" / "memory-bank" / "config" / "project.toml"
+    ).write_text("[domains]\nvalues = []\n\n[siblings]\ntasks_dirs = []\n", encoding="utf-8", newline="\n")
+    loose = ws.cmd("kb.new", "task", "zzz-domain-loose", "--title", "空枚举放行", "--summary", "s", expect=None)
+    assert loose.returncode == 0, loose.stdout
+    assert "[KB-CONFIG]" in loose.stdout, f"空枚举应打跳过提示, 实际输出:\n{loose.stdout}"
+    assert ws.task_path("zzz-domain-loose").is_file()
 
 
 def test_p5_gate_no_archive_is_red(ws: Workstation) -> None:
@@ -291,24 +360,3 @@ def test_p5_gate_legacy_md_and_machine_events(ws: Workstation) -> None:
     green = ws.cmd("kb.gate", *paths, expect=None)
     assert green.returncode == 0, f"{green.stdout}\n{green.stderr}"
     assert "机器档案 1 份" in green.stdout and "本次新增事件" in green.stdout
-
-
-def test_command_entry_registered_and_showable() -> None:
-    config = (SOURCE_ROOT / ".commands" / "test" / "config.toml").read_text(encoding="utf-8")
-    assert '[tasks."test.workscenarios"]' in config
-    engine = SOURCE_ROOT / ".agents" / "skills" / "commands" / "scripts" / "run.py"
-    env = dict(os.environ)
-    env["PATH"] = os.pathsep.join([str(Path(sys.executable).resolve().parent), env.get("PATH", "")])
-    env["PYTHONIOENCODING"] = "utf-8"
-    proc = subprocess.run(
-        [sys.executable, str(engine), "show", "test.workscenarios"],
-        cwd=str(SOURCE_ROOT),
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    )
-    assert proc.returncode == 0, f"{proc.stdout}\n{proc.stderr}"
-    assert "tests_workscenarios" in proc.stdout

@@ -1,0 +1,18 @@
+# 场景套件自带的项目绑定面 —— 与安装点那份 <skill>/config/project.toml 无关。
+#
+# 为什么自带: 安装点那份填的是「当前项目」的领域枚举与兄弟 clone 清单, 直接拷会让测试行为
+# 随项目漂移(本仓填了 auto-qb-zcode-clone2/3, 换个项目又是别的值)。场景只关心「配置存在且
+# 可解析」, 因此这里给一份固定最小面:
+#   [domains]  values = 任务档案族(task)的领域枚举: **非空时 topic 必须命中其一, 否则 rc=1**;
+#              只有空列表才跳过校验(并打 [KB-CONFIG] 提示行)。
+#              test_fixture_domains_gate_task_topics 用 `test-` 前缀的 topic 走 task 族, 所以 values
+#              **必须含 test** —— 它是该用例的行为依赖, 不是占位值; 新增 task 族场景时把该 topic 的
+#              领域前缀一并补进来, 否则那条场景会因领域未命中而红。
+#   [siblings] tasks_dirs = []  -> 单 clone, 不跨工作区查重(否则会扫到宿主项目的真实目录)
+# [nav] 缺省: 场景不跑 kb.nav, 缺失按 D13 宽容回落即可。
+
+[domains]
+values = ["test", "docs"]
+
+[siblings]
+tasks_dirs = []

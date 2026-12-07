@@ -1,0 +1,44 @@
+# 场景套件自带的最小 kb 包配置 —— 不是任何项目的真实包, 只收录场景真正调用的六条 task。
+#
+# 为什么自带: 场景测试必须随 skill 整目录搬走(口径见 references/PORTING.md), 所以不能读
+# 安装项目自己的 .commands/kb/config.toml —— 那个包在别的项目里可能没建、叫别的名、或指向
+# 另一套 task id。自带这份之后, 测试只依赖「commands 引擎 + 本 skill 的 scripts」。
+#
+# 路径一律走 <skill-dir:memory-bank> 占位符: 引擎按 cwd 的 .agents/skills/ 解析(项目级优先、
+# 用户级兜底), 因此断言仍然落在真实命令入口上, 不降级为直接调脚本。
+# 场景没用到而项目包里有的 task(如 kb.pit / kb.docmap)不进这里 —— 多出来的不影响本套件。
+
+[pack]
+name      = "kb"
+when      = "工位场景夹具: 最小 kb 命令面"
+confirmed = true
+
+[tasks."kb.new"]
+run     = ["python <skill-dir:memory-bank>/scripts/new_doc.py <args>"]
+timeout = 60
+when    = "夹具面: 新建计划/任务档案/issue"
+
+[tasks."kb.step"]
+run     = ["python <skill-dir:memory-bank>/scripts/task_state.py step <args>"]
+timeout = 60
+when    = "夹具面: 推进 task 步骤"
+
+[tasks."kb.state"]
+run     = ["python <skill-dir:memory-bank>/scripts/task_state.py state <args>"]
+timeout = 60
+when    = "夹具面: hold 记账与只读体检"
+
+[tasks."kb.wrap"]
+run     = ["python <skill-dir:memory-bank>/scripts/wrap_session.py <args>"]
+timeout = 60
+when    = "夹具面: 收尾记账"
+
+[tasks."kb.active"]
+run     = ["python <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
+timeout = 60
+when    = "夹具面: 只读时间流"
+
+[tasks."kb.gate"]
+run     = ["python <skill-dir:memory-bank>/scripts/check_commit_gate.py check <args>"]
+timeout = 60
+when    = "夹具面: 提交闸门只读判定"
