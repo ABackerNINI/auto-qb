@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>网页设计字体设计调研报告</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="docs-web-typography">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-07-1924">
+<meta name="doc-updated" content="26-12-07-1924">
+<meta name="doc-refs" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: docs-web-typography</div>
+<h1>网页设计字体设计调研报告</h1>
+<p class="lede">本篇只回答: 业界网页字体选型与排版的现状是什么样的，以及一个 Apache-2.0 开源项目应如何在“好看、好读、好加载、可合法分发”之间取舍。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-07-1924 · <b>doc-updated</b> 26-12-07-1924 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户提出的字体调研请求；HTTP Archive《2025 Web Almanac》Fonts 章、W3C WCAG 2.2、OFL 1.1 原文、Google Fonts FAQ、小米/阿里字体官方声明等公开资料
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<p>行业主干实践已经收敛，不再是“要不要上 Web 字体”，而是“上哪几个字、怎么少而准地加载”。<span class="good">推荐路线</span>：正文以系统字体栈或子集化 WOFF2 为默认，标题/品牌字最多一款风格化 Web 字体；全站字体族不超过两套；西文用 Inter / Noto Sans / Roboto 一类开放字体，中文正文优先系统栈，必要时用思源黑体或霞鹜文楷的子集。</p>
+<p>对本项目的具体判断：仓库根 <code>LICENSE</code> 为 Apache-2.0，当前 <code>src/auto_qb/webui/static/</code> 只在 CSS 中声明字体名（如 <code>Segoe UI</code>、<code>Microsoft YaHei</code>、<code>Bahnschrift</code>、<code>Cascadia Code</code>），仓库内没有任何 woff/woff2/ttf/otf 文件。因此当前形态是“引用本机字体”，不分发字体文件，授权风险低；<span class="wr">若以后要把字体文件随项目发布或由服务器提供，就必须换成 OFL/Apache/明确免费商用授权的字体，并随附许可证文本</span>。</p>
+<p>好看不是靠换更多字体，而是靠层级、行长、行高、对比度和一致性。工程上真正的坑是体积与布局跳动：中文字体整包动辄数 MB，<code>swap</code> 只保证先显示文字，不保证换字后不重排；必须配合度量匹配与严格子集化。</p>
+
+<h2><span class="no">§02</span>业界现状：常用字体与主流做法</h2>
+<p>数据基线取自《2025 Web Almanac》Fonts 章（2026-01-15 发布、2026-02-10 更新，采集约 1,700 万个站点）。这是页面请求维度的统计，不等于设计审美投票。</p>
+<table>
+  <thead><tr><th>维度</th><th>实测数字</th><th>解读</th></tr></thead>
+  <tbody>
+    <tr><td>使用 Web 字体</td><td>约 <b>88%</b> 站点</td><td>2011 年仅 3–5%，2020 年约 75%，已是默认选项</td></tr>
+    <tr><td>托管方式</td><td>约 <b>72%</b> 至少自托管一个字体；仅自托管桌面 31.5% / 移动 36.4%；Google Fonts 桌面 54% / 移动 47%</td><td>自托管上升，CDN 仍占大头；混合托管约三分之一</td></tr>
+    <tr><td>文件格式</td><td>WOFF2 约 <b>65%</b> 请求，WOFF+WOFF2 约 81%</td><td>新项目只发 WOFF2 即可，TTF/EOT/SVG 已淘汰</td></tr>
+    <tr><td>文件体积</td><td>中位数 30 多 KB（高 30s KB），p90 约 <b>115–116 KB</b></td><td>长尾来自未子集化的 CJK、多轴可变字体和图标字体</td></tr>
+    <tr><td>可变字体</td><td>桌面 <b>39.4%</b> / 移动 <b>41.3%</b>，较 2024 年约 34% 明显增长</td><td>但 57–61% 的使用只调 <code>wght</code>，本质当“多字重容器”用</td></tr>
+    <tr><td>加载策略</td><td><code>font-display: swap</code> 约 <b>50%</b>；<code>preload</code> 仅约 <b>12%</b>；<code>optional</code> 约 0.5%</td><td>多数站点只做了第一步，度量匹配/预加载仍是少数派</td></tr>
+    <tr><td>细粒度排版</td><td><code>text-wrap: balance</code> 约 2.67%，<code>pretty</code> 约 1.71%</td><td>新 CSS 排版能力刚起步，可作为渐进增强</td></tr>
+  </tbody>
+</table>
+
+<h3>头部字体族（页面声明占比）</h3>
+<table>
+  <thead><tr><th>字体</th><th>2025 数据</th><th>定位与授权备注</th></tr></thead>
+  <tbody>
+    <tr><td>Roboto</td><td>约 10–10.7% 页面声明；Google Fonts 请求约 9.2%</td><td>Android/Google 生态默认无衬线，Apache-2.0；适合中性 UI</td></tr>
+    <tr><td>Noto Sans JP</td><td>可变字体页面约 25–26%；Google 请求桌面 7.1% / 移动 6.4%</td><td>CJK 代表，SIL OFL 1.1；几乎全由 Google CDN 提供</td></tr>
+    <tr><td>Poppins</td><td>约 5.8–6.0% 页面</td><td>几何无衬线，标题感强，OFL；正文长文需谨慎</td></tr>
+    <tr><td>Open Sans</td><td>约 5.0–5.6% 页面</td><td>人文无衬线，可读性稳，OFL</td></tr>
+    <tr><td>Montserrat</td><td>约 3.3–3.9% 页面</td><td>几何展示体，常见于品牌标题，OFL</td></tr>
+    <tr><td>Inter</td><td>约 1.4–1.5% 页面，但工程社区热度高</td><td>为屏幕设计的无衬线，变量版本成熟，OFL；西文 UI 首选之一</td></tr>
+    <tr><td>Font Awesome</td><td>约 8.5–9.3% 页面</td><td><span class="bad">图标字体不是正文排版字体</span>，且是 <code>block</code> 策略的主要来源</td></tr>
+  </tbody>
+</table>
+<p class="aside">国内设计侧的热度榜（字由 2025 搜索数据）前列是思源黑体、阿里巴巴普惠体、思源宋体；这反映设计师偏好，不是页面覆盖率。对中文项目而言，思源系与普惠体是绕不开的两个名字。</p>
+
+<h2><span class="no">§03</span>怎么设计好看：可复用的排版规则</h2>
+<h3>1. 层级靠体系，不靠字体数量</h3>
+<ul>
+  <li>全站控制在 <b>1–2 个字体族</b>：正文用中性无衬线，标题/品牌字最多一款有性格的字体；“强烈风格”在一页里只出现一次。</li>
+  <li>层级优先用字号、字重、颜色、位置、留白表达，不要每换一级标题就换字体。字阶可用 1.2 / 1.25 / 1.333 比例成族。</li>
+  <li>两套字体最好只在一个轴上有对比（衬线 vs 无衬线，或现代无衬线 vs 人文无衬线）；风格太接近的组合不如只用一套。</li>
+</ul>
+<h3>2. 正文参数是硬功夫</h3>
+<table>
+  <thead><tr><th>项目</th><th>建议值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>正文字号</td><td><b>16px / 1rem 起</b>，移动端不低于 15px；任何可读文本不低于 12px</td><td>“16px”是行业建议，WCAG 2.2 未规定最小字号</td></tr>
+    <tr><td>行高</td><td>正文 <b>1.5–1.8</b>，常用 1.6</td><td>长行宽、粗体、大 x-height 字体要更大行高；浏览器默认 1 太小</td></tr>
+    <tr><td>行宽</td><td>西文 <b>45–75 字符</b>，66 最佳；中文约 <b>25–40 字/行</b></td><td>过宽回扫困难，过窄换行频繁；用 <code>max-width: 66ch</code> 一类约束</td></tr>
+    <tr><td>字距</td><td>中文正文 <code>letter-spacing: 0</code>；标签/按钮可 0.02–0.05em</td><td>方块字额外字距会破坏字形；全大写短标签可略加字距</td></tr>
+    <tr><td>对齐</td><td>正文左对齐、右侧自然毛边</td><td>两端对齐会产生“毛边河”，对阅读障碍用户尤其不友好</td></tr>
+    <tr><td>数字</td><td>表格/状态数值用 <code>font-variant-numeric: tabular-nums</code></td><td>本项目状态栏已有此做法，继续沿用</td></tr>
+  </tbody>
+</table>
+<h3>3. 字体性格要匹配场景</h3>
+<ul>
+  <li>技术/工具/数据界面：中性无衬线 + 等宽数字，避免装饰笔画干扰读数。</li>
+  <li>编辑/长文/文化内容：衬线体（思源宋体、Noto Serif）更适合，但屏幕正文优先高辨识度的现代衬线。</li>
+  <li>品牌/活动页：风格化字体只放在主标题、Logo 式文字和少量关键焦点；用字量小才值得付下载成本。</li>
+  <li>“阅读障碍专用字体”证据混杂；干净、x-height 较大的无衬线 + 合理间距更可靠，且不要覆盖用户在浏览器中设置的字体。</li>
+</ul>
+
+<h2><span class="no">§04</span>工程与无障碍注意事项</h2>
+<h3>加载：先把体积降下来</h3>
+<ul>
+  <li>只发 <b>WOFF2</b>；旧格式仅在确有老浏览器需求时保留。服务器 MIME 配成 <code>font/woff2</code>，别落到 <code>application/octet-stream</code>（Web Almanac 中约 6.6% 请求有此问题）。</li>
+  <li>中文字体必须子集化：用 <code>pyftsubset</code> 收集页面实际字符，标点、数字、动态文案一起纳入；内容更新后重建子集。常用 3500 字子集约 600 KB–1.5 MB，全字库可达 4–8 MB。</li>
+  <li>可变字体只在用到 3 个以上字重或宽度/斜体轴时才划算；只用 1–2 个字重时静态文件更小。全功能多轴可变字体是 p90 大文件的常见来源。</li>
+  <li>关键字体 <code>preload</code> 只限首屏 1–2 个，带 <code>crossorigin</code>，URL 必须与 <code>@font-face</code> 完全一致。</li>
+</ul>
+<h3>避免换字跳动</h3>
+<p><code>font-display: swap</code> 只决定“先显示谁”，不保证宽度一致。要用 <code>size-adjust</code>、<code>ascent-override</code>、<code>descent-override</code>、<code>line-gap-override</code> 做回退字体度量匹配，目标 Core Web Vitals：LCP ≤ 2.5s、CLS ≤ 0.1。装饰性字体可用 <code>optional</code>，正文避免 <code>block</code>（最长隐藏文本 3 秒）。</p>
+<pre><code>/* 推荐基线：系统栈承载正文，Web 字体只承载少量标题 */
+:root {
+  --font-ui: system-ui, -apple-system, "Segoe UI", "Noto Sans SC",
+             "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Code",
+               Consolas, monospace;
+}
+@font-face {
+  font-family: BrandDisplay;
+  src: url("/fonts/brand-display-subset.woff2") format("woff2");
+  font-display: swap;
+  /* 配合 size-adjust 等做回退度量匹配 */
+}</code></pre>
+<h3>无障碍硬指标（WCAG 2.2 AA）</h3>
+<table>
+  <thead><tr><th>条款</th><th>要求</th></tr></thead>
+  <tbody>
+    <tr><td>1.4.3 对比度</td><td>正文 ≥ <b>4.5:1</b>；大字号（≥24px，或 ≥18.66px 加粗）≥ 3:1；占位符同样适用</td></tr>
+    <tr><td>1.4.11 非文本对比度</td><td>图标、边框、焦点框 ≥ 3:1</td></tr>
+    <tr><td>1.4.4 缩放</td><td>文字放大到 200% 不丢内容；用 rem/em，禁用 <code>user-scalable=no</code></td></tr>
+    <tr><td>1.4.10 重排</td><td>320px 宽或 400% 缩放下无横向滚动</td></tr>
+    <tr><td>1.4.12 文本间距</td><td>用户把行高调到 1.5×、段距 2×、字距 0.12em、词距 0.16em 时不得裁切/重叠/丢功能；避免固定 <code>height</code> 和对文本 <code>overflow: hidden</code></td></tr>
+    <tr><td>语义</td><td>用真实 <code>h1</code>–<code>h6</code>，不用样式化 <code>div</code> 冒充标题；不只用颜色传达信息</td></tr>
+  </tbody>
+</table>
+<p class="aside">行业现实：Web Almanac 的可访问性章节显示仅约 30% 站点满足对比度要求、约 67% 移除了焦点轮廓。字体好看之前，先把这些底线做对。</p>
+
+<h2><span class="no">§05</span>开源/免费字体候选与授权边界</h2>
+<table>
+  <thead><tr><th>字体</th><th>授权</th><th>适合场景</th><th>分发时必须注意</th></tr></thead>
+  <tbody>
+    <tr><td>Inter / Noto Sans / Open Sans / Poppins / Montserrat / Lato</td><td>多为 SIL OFL 1.1（以各字体页为准）</td><td>西文 UI、标题、正文</td><td>保留版权声明与 OFL.txt；修改版不得用保留字体名</td></tr>
+    <tr><td>Roboto</td><td>Apache-2.0（Google Fonts FAQ 明示部分字体为 Apache）</td><td>中性 UI、Android 一致性</td><td>保留 LICENSE/NOTICE；与本项目 Apache-2.0 兼容</td></tr>
+    <tr><td>思源黑体 / Noto Sans CJK</td><td>SIL OFL 1.1，保留名 <code>Source</code></td><td>中文正文或标题的权威选择</td><td>随附 OFL.txt；子集化后改名问题按项目声明执行</td></tr>
+    <tr><td>思源宋体 / Noto Serif CJK</td><td>SIL OFL 1.1</td><td>编辑感标题、长文</td><td>同上；屏幕小字号需实测</td></tr>
+    <tr><td>霞鹜文楷 / LXGW WenKai</td><td>SIL OFL 1.1，保留名“霞鹜”“落霞孤鹜”“LXGW”</td><td>文艺短文本、注释、标题</td><td>作者明确：仅 Web 渲染优化的子集化/格式转换可保留名称，但不得作为桌面字体公开下载；衍生字体不得用保留名</td></tr>
+    <tr><td>阿里巴巴普惠体 3.0</td><td>官方“免费普通许可”，可商用，但<b>不是 OFL</b></td><td>中文界面、电商/品牌场景</td><td>禁止单独出售/转授权、反向工程、删除声明；嵌入/再分发需按官方法律声明逐条核对</td></tr>
+    <tr><td>MiSans / MiSans Global</td><td>官方全球免费商用；可嵌入式使用</td><td>屏显 UI、可变字体</td><td>官方 FAQ 要求嵌入式使用时在软件中特别注明；不得单独更改字体外观</td></tr>
+    <tr><td>JetBrains Mono / Cascadia Code</td><td>开源字体（OFL 等，按各自仓库许可证）</td><td>代码、哈希、数值等宽场景</td><td>保留许可证；按实际许可文本核对</td></tr>
+  </tbody>
+</table>
+<h3>授权红线</h3>
+<ul>
+  <li><b>系统字体不等于可分发字体。</b>微软雅黑、苹方等预装字体只授权在系统环境内呈现；打包成 Webfont 放到服务器对外分发属于超范围。CSS 中写字体名引用本机字型与“分发字体文件”是两件事。</li>
+  <li><b>字体侵权在中国有真实判例。</b>兰台律所整理案例中，单个侵权文字赔偿约 500–7000 元，字库案件可达数万元；“新蒂下午茶体”案判赔 200 万元。第三方网站的“免费下载”免责声明不能作为抗辩。</li>
+  <li><b>OFL 不是“随便用”。</b>允许使用、研究、修改、再分发和随软件捆绑销售，但：不得单独出售字体；每份拷贝须带版权声明与许可证；修改版不得使用保留字体名；字体本身必须继续以 OFL 发布（用字体排出的文档不受此限）。</li>
+  <li><b>Google Fonts 可以商用和自托管。</b>官方 FAQ：全部免费开源，可用于商业产品；最常见是 SIL OFL，也有 Apache / Ubuntu Font License；可从 GitHub 下载自托管。例外：Product Sans 仍限 Google 内部使用。</li>
+  <li><b>CDN 的隐私成本。</b>自托管少一次第三方 DNS/握手，可控子集化，也降低 GDPR 类隐私风险；代价是要自己维护格式、缓存与升级。</li>
+</ul>
+
+<h2><span class="no">§06</span>对本项目的落地建议（本报告不改代码）</h2>
+<ol>
+  <li><b>保持系统栈为默认。</b>当前 <code>--font-ui</code> / <code>--font-display</code> / <code>--font-mono</code> 三令牌结构合理；若调整，建议把 <code>system-ui</code> / <code>-apple-system</code> 提前，并补 <code>Noto Sans SC</code> 兜底，避免 Linux 回退到 serif。</li>
+  <li><b>不要为正文引入中文字体文件。</b>控制台是高密度信息界面，正文系统栈的 0 字节、系统 hinting、无 FOUT 优势大于换字收益。</li>
+  <li><b>若未来做品牌字，只做标题子集。</b>优先 SIL OFL 1.1 字体；woff2 放独立资源目录（如 <code>assets/fonts/</code>），同目录放 <code>OFL.txt</code> 与来源 URL；不要覆盖生产红线文件。</li>
+  <li><b>等宽数值继续用 <code>tabular-nums</code>。</b>状态栏速度组已有定宽槽与字号/行高令牌纪律，换字体前先跑现有几何守阵与 e2e，避免重演行高漂移。</li>
+  <li><b>把字体授权纳入依赖清单。</b>像记录第三方库一样记录字体名、版本、许可证、来源 URL、是否子集化、修改后名称；开源项目的合规审计会问这些。</li>
+  <li><b>上线前四项检查：</b>对比度、200% 缩放、320px 重排、WCAG 1.4.12 间距覆盖；再测 LCP / CLS 与首屏字体请求数。</li>
+</ol>
+
+<h2><span class="no">§07</span>方法与局限</h2>
+<p>方法：以《2025 Web Almanac》Fonts 章作为行业量化基线，用 W3C WCAG 2.2 理解文档与 OFL 1.1 原文核对硬指标和授权条款；用 Google Fonts FAQ、小米 MiSans FAQ 与阿里字体法律声明转述核对中文免费字体边界；国内设计偏好引用字由 2025 搜索榜作为辅助信号，不与页面覆盖率混用。项目现状通过读取仓库根 <code>LICENSE</code>、WebUI CSS 令牌与字体文件扫描得到。</p>
+<p>局限：本报告是桌面研究与快照，没有在真机浏览器里做 FOUT/CLS 逐帧测量，也没有对候选字体做逐字形评审；授权部分不是法律意见，具体商用/嵌入/再分发以字体权利人最新原文为准；Web Almanac 统计的是请求行为，不能直接推出审美优劣。</p>
+
+<h2><span class="no">§08</span>参考来源</h2>
+<ol>
+  <li>HTTP Archive. <a href="https://almanac.httparchive.org/en/2025/fonts">2025 Web Almanac — Fonts</a>（2026-01-15 发布，2026-02-10 更新）</li>
+  <li>W3C. <a href="https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html">Understanding SC 1.4.12: Text Spacing</a></li>
+  <li>SIL. <a href="https://openfontlicense.org/open-font-license-official-text/">SIL Open Font License 1.1 官方文本</a></li>
+  <li>Google. <a href="https://fonts.google.com/faq">Google Fonts FAQ</a> / <a href="https://developers.google.com/fonts/faq">Google Fonts 常见问题解答（中文）</a></li>
+  <li>Adobe. <a href="https://github.com/adobe-fonts/source-han-sans">Source Han Sans 仓库</a> 与 <a href="https://raw.githubusercontent.com/adobe-fonts/source-han-sans/release/LICENSE.txt">LICENSE.txt</a></li>
+  <li>LXGW. <a href="https://github.com/lxgw/LxgwWenKai">霞鹜文楷仓库（授权与保留名说明）</a></li>
+  <li>小米. <a href="https://hyperos.mi.com/font/faq">MiSans Global 官方 FAQ</a></li>
+  <li>阿里巴巴. <a href="https://www.alibabafonts.com/#/font">阿里巴巴普惠体官网</a>；法律声明转述见 <a href="https://www.100font.com/thread-96.htm">100font 收录页</a></li>
+  <li>兰台律师事务所. <a href="https://www.lantai.cn/news_view.aspx?nid=2&amp;typeid=5&amp;id=564">著作权侵权案件处理指南——字体篇</a></li>
+  <li>字由. <a href="https://www.hellofont.cn/article/230671">2025 年度字体搜索热榜</a>；<a href="https://www.hellofont.cn/article/231289">网页字体加载优化</a></li>
+  <li>Smashing Magazine. <a href="https://www.smashingmagazine.com/">Web UI 排版经验（行宽 45–75 字符、行高 1.5 倍）</a>，另见知识库收录《众妙之门——网站 UI 设计之道》</li>
+</ol>
+
+</div>
+</body>
+</html>
