@@ -275,48 +275,15 @@
    * rise 入场 + ico-spring 图标 + 非 sticky 条的 --fx-life 倒计时标记; 已在场条
    * 按kind 类补 danger(busy 等待条结算成 error/timeout 的原位升级)。 */
   var toastSeq = 0;
-  /* ---- toast 文字排版(D6-2 骨架, 用户口径 2026-11-02 四轮 / 五轮扩分隔符 + 六轮文案统一) ----
-   * 共享模板只渲染一条 `<span>{{ t.text }}</span>`(四皮肤共用, 不动模板), flux 在挂载层
-   * 把它读作「主标题 + 说明」两段, 与 showcase D6-2「倒计时进度条」样例同一排版语法
-   * (13px/600 标题行 + 12px/--fg-muted 明细行, 图标顶对齐)。拆段规则纯结构、不猜语义:
-   * 首个 `:` / `：` / `,` / `，` 之前的**动作短语**(≤14 字、不含括号)当主标题, 其后的剩余当说明。
-   * 说明门槛只留 2 字 —— 六轮把生产文案统一成「主标题: 说明」(无分隔符的回执都补了说明句),
-   * 说明常常就是一个名字/计数(「已执行: 重命名」「已复制: 名称已写入剪贴板」), 门槛再高会让
-   * 这批条退回去单行, 与「都改成主标题+说明」的口径打架。残留单行 = 说明侧 trim 后不足 2 字
-   * (分隔符后的连接空格不算进门槛), 那是数据现实, 不是样式缺口; 单行条字重由 CSS 基座统一 600, 与标题行同貌。
-   * 每次 sync 都跑并按 `.toast-t` 是否存在判重: Vue 在 .text 变更时会覆写 span 子节点
-   * (hostSetElementText), 标记位会骗人, 按 DOM 现状判才可靠。文本一律 textContent,
-   * 不拼 innerHTML —— err.message 里可以是任意字符。 */
-  var TOAST_SPLIT = /^([^:：,，()（）\n]{1,14})[:：,，]\s*([\s\S]{2,})$/;
-  function shapeToastText(n) {
-    var span = null;
-    for (var i = 0; i < n.children.length; i++) {
-      if (n.children[i].tagName === "SPAN") { span = n.children[i]; break; }
-    }
-    if (!span || span.querySelector(".toast-t")) return; /* 已塑形 */
-    span.classList.add("toast-txt");                     /* 单行也挂: 让 flex:1 / min-width:0 生效 */
-    var text = span.textContent || "";
-    var m = TOAST_SPLIT.exec(text);
-    if (!m || m[2].trim().length < 2) return;  /* 说明侧按 trim 后计长 —— 分隔符后的连接空格
-      (口径是 ": "/", " 接说明)不算进 2 字门槛, 见 webui-fx.md 消息面文字排版(四轮)/toast 文案(六轮);
-      trim 后不足 2 字 = 残留单行, 那是数据现实, 不是样式缺口(issue 26-11-08-0229 #12) */
-    span.textContent = "";
-    var head = document.createElement("span");
-    head.className = "toast-t";
-    head.textContent = m[1].trim();
-    var tail = document.createElement("span");
-    tail.className = "toast-s";
-    tail.textContent = m[2].trim();
-    span.appendChild(head);
-    span.appendChild(tail);
-  }
+  /* ---- toast 文字排版(计划 26-12-07-2105): 标题/明细由调用点显式传入, 共享模板按 detail
+   * 是否为空渲染单行 span 或 `.toast-t`/`.toast-s` 两节点 —— 挂载层不再按标点猜切分文字。
+   * 本函数只负责 rise/倒计时/danger/FLIP 动效盖章。 */
   function toastSync(ttl, id) {
     var wrap = document.querySelector(".toast-wrap");
     if (!wrap) return;
     var nodes = wrap.querySelectorAll(".toast");
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
-      shapeToastText(n);
       /* 本次 ttl 只属于**这一条**(data-id 精确命中); 没传 id 时退化为最新一条(栈尾) ——
        * 消费点永远传自己的 id(见下方倒计时段), 这条只是漏传时的合理兜底。 */
       var own = id != null

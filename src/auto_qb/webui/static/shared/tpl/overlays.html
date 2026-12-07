@@ -7,7 +7,13 @@
         <svg class="ico ico-sm" :class="{ spin: t.kind === 'busy' }" viewBox="0 0 16 16">
           <use :href="{ ok: '#i-check', error: '#i-warn', busy: '#i-refresh', timeout: '#i-clock' }[t.kind] || '#i-info'"></use>
         </svg>
-        <span>{{ t.text }}</span>
+        <!-- 单行必须逐字节留住改造前 DOM: 一个 span.toast-txt + 纯文本节点 —— flux 挂载层
+             曾给单行 span 挂 toast-txt(flex:1 / min-width:0), 这里由模板直接给出。
+             不用 v-if/v-else: Vue 会留空注释节点占位; v-for 空列表只产空文本锚(序列化零字节),
+             detail 非空才出标题/明细两节点。两段来自调用点显式契约, 不按标点猜切分。 -->
+        <span class="toast-txt">{{ t.detail ? '' : t.title }}<span
+            v-for="(line, i) in (t.detail ? [t.title, t.detail] : [])" :key="i"
+            :class="i === 0 ? 'toast-t' : 'toast-s'">{{ line }}</span></span>
       </div>
     </div>
 
@@ -31,14 +37,15 @@
       </div>
       <div v-if="!errHistory.length" class="err-empty">暂无通知</div>
       <div v-else class="err-list">
-        <!-- 每条 = 时间(fmtErrTs 单点口径) + kind 色点 + 文本; source='backend' 加「后端」小标;
-             行内复制复用 copyText(模板安全封装, 模板里禁止直调 _copyText)。 -->
+        <!-- 每条 = 时间(fmtErrTs 单点口径) + kind 色点 + 标题(有明细则另起一行);
+             source='backend' 加「后端」小标。title/detail/src 是后端到前端的显式契约,
+             不在展示层按标点切句。行内复制复用 copyText(模板安全封装, 模板里禁止直调 _copyText)。 -->
         <div v-for="e in errHistory" :key="e.id" class="err-row" :class="e.kind">
           <span class="err-ts">{{ fmtErrTs(e.ts) }}</span>
           <span class="err-dot" aria-hidden="true"></span>
-          <span class="err-text">{{ e.text }}</span>
+          <span class="err-text">{{ e.title }}<template v-if="e.detail"><br>{{ e.detail }}</template></span>
           <span v-if="e.source === 'backend'" class="err-src">后端</span>
-          <button class="err-copy" @click="copyText(e.text, '通知内容')">
+          <button class="err-copy" @click="copyText(e.title + (e.detail ? '\n' + e.detail : ''), '通知内容')">
             <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-copy"></use></svg>
           </button>
         </div>

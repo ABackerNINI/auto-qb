@@ -19,7 +19,7 @@ for (const skin of SKINS) {
     test(`错误日志事件入历史 / 未读徽标 / 面板可见 @fast (${skin})`, async ({ page }) => {
       await openApp(page, skin);
       const entry = 'S1-b e2e 通知';
-      await withVm(page, `vm.onErrlogEvent({seq: 9100, level: "ERROR", msg: "${entry}"});`);
+      await withVm(page, `vm.onErrlogEvent({seq: 9100, level: "ERROR", title: "${entry}", detail: "面板明细", src: "webui"});`);
 
       // 面板关闭: 新条目计未读, 入口徽标亮起
       expect(await readInst(page, 'vm._errUnread')).toBeGreaterThan(0);

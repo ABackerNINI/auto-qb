@@ -11,6 +11,8 @@ from .runtime_common import (
     EVENT_QUEUE_MAX,
     EVENT_TICKET_MAX,
     EVENT_TICKET_TTL_S,
+    WEB_ERR_MSG_MAX,
+    WEB_ERR_TITLE_MAX,
     WEB_VIEW_TTL,
     WebErrLogHandler,
     logger,
@@ -79,20 +81,34 @@ class StreamMixin:
 
     # ------------------------------------------------------------------ 错误历史(/api/errlog)
 
-    def append_err(self, msg: str, level: str) -> None:
+    def append_err(self, *, title: str, detail: str, src: str, level: str) -> None:
         """入环一条 WARNING+ 记录(日志线程经 WebErrLogHandler 调用): seq 自增, 环满挤最旧
 
-        出锁后 notify("errlog", {seq, level, msg}) 只推小真值(计划 26-11-27-0530 S1-a/D3):
-        发布点在日志线程是明示例外, 靠 notify 的 _sub_lock 复制订阅者 + put_nowait 非阻塞
-        保证安全 —— 不引入线程交接队列, 不改 seq 重启归零语义, 不推全量环。
+        标题/明细的空白折叠与截断**只在本函数做**(计划 26-12-07-2105): 标题 ≤ 80,
+        明细 ≤ 500, 与展示层无关; 下游只消费这两个显式字段, 不再从文案里猜切分。
+        出锁后 notify("errlog", {seq, level, title, detail, src}) 只推小真值
+        (计划 26-11-27-0530 S1-a/D3): 发布点在日志线程是明示例外, 靠 notify 的 _sub_lock
+        复制订阅者 + put_nowait 非阻塞保证安全 —— 不引入线程交接队列, 不改 seq 重启归零
+        语义, 不推全量环, 不推 ts。
         """
+        title = " ".join(str(title).split())[:WEB_ERR_TITLE_MAX]
+        detail = " ".join(str(detail).split())[:WEB_ERR_MSG_MAX]
         with self.err_log_lock:
             self.err_log_seq += 1
             seq = self.err_log_seq
-            self.err_log_ring.append({"seq": seq, "ts": self._clock.now(), "level": level, "msg": msg})
+            self.err_log_ring.append(
+                {
+                    "seq": seq,
+                    "ts": self._clock.now(),
+                    "level": level,
+                    "title": title,
+                    "detail": detail,
+                    "src": src,
+                }
+            )
         # 出锁再广播: 不在 err_log_lock 临界区内持锁调 notify(避免锁嵌套); 队列满/异常
         # 由 notify 既有 notify_dropped 计数承载, 慢消费者靠 60s GET 对账补, 不加静默计时器。
-        self.notify("errlog", {"seq": seq, "level": level, "msg": msg})
+        self.notify("errlog", {"seq": seq, "level": level, "title": title, "detail": detail, "src": src})
 
     def err_log_since(self, after: int) -> Tuple[List[dict], int]:
         """只读增量(Web 线程): 回 (seq > after 的条目, 环当前最大 seq)

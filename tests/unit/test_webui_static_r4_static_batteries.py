@@ -506,7 +506,7 @@ const ok = (name, cond) => checks.push([name, !!cond]);
 // emit 即收: error/timeout 进史, info/busy 不进
 let c = mkCtx();
 c.toast("炸了", "error");
-ok("emit 即收: error toast 当拍进史(source=toast)", c._errHistory.length === 1 && c._errHistory[0].kind === "error" && c._errHistory[0].text === "炸了" && c._errHistory[0].source === "toast");
+ok("emit 即收: error toast 当拍进史(source=toast)", c._errHistory.length === 1 && c._errHistory[0].kind === "error" && c._errHistory[0].title === "炸了" && c._errHistory[0].source === "toast");
 c.toast("普通", "info");
 c.toast("普通", "warn");
 ok("info/warn 不入史", c._errHistory.length === 1);
@@ -516,13 +516,13 @@ ok("面板关着: 首条已计未读", c._errUnread === 1);
 
 // settle upsert 同 id 去重: busy 结算成终态首次入史; 同 id 二次 _recordErrorToast 只覆盖不增行
 c._finishToast(busyId, "error", "强制重新汇报失败: 命令未能送达");
-ok("busy 结算成 error 首次入史", c._errHistory.length === 2 && c._errHistory[0].id === busyId && c._errHistory[0].text === "强制重新汇报失败: 命令未能送达");
+ok("busy 结算成 error 首次入史", c._errHistory.length === 2 && c._errHistory[0].id === busyId && c._errHistory[0].title === "强制重新汇报失败: 命令未能送达");
 const nBefore = c._errHistory.length;
 const entry = c._errHistory.find((e) => e.id === busyId);
 c._recordErrorToast(busyId, "timeout", "结算改口");
 ok("同 id 二次 _recordErrorToast 只覆盖不增行(「同一条错误只留一条」)",
    c._errHistory.length === nBefore && c._errHistory.find((e) => e.id === busyId).kind === "timeout"
-   && c._errHistory.find((e) => e.id === busyId).text === "结算改口" && c._errHistory.find((e) => e.id === busyId) === entry);
+   && c._errHistory.find((e) => e.id === busyId).title === "结算改口" && c._errHistory.find((e) => e.id === busyId) === entry);
 ok("seq 保持单调(覆盖不重排)", c._errHistory.every((e, i, a) => i === 0 || a[i - 1].seq > e.seq));
 
 // 第 51 条挤掉最旧: unshift 新在上 + pop 最旧(已有 2 条, 补 48 条恰满 cap)

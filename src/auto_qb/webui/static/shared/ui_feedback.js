@@ -39,11 +39,12 @@ window.AQB_FEEDBACK = {
   methods: {
     /* ---------------------------------------------------------- 站内提示条(toast) */
     /* 停留时长见文件头 TOAST_MS_FLOOR(ms 缺省 = 按 kind 取下限) */
-    toast(text, kind = "info", ms = null, opts = {}) {
+    toast(title, kind = "info", ms = null, opts = {}) {
       const id = ++this._toastSeq;
-      this.toasts.push({ id, text, kind });
+      const detail = opts.detail || "";
+      this.toasts.push({ id, title, detail, kind });
       // 通知: emit 即收(上方注释; auth 整表清空绕过退场钩子, 所以不能等退场)
-      if (ERR_HISTORY_KINDS[kind]) this._recordErrorToast(id, kind, text);
+      if (ERR_HISTORY_KINDS[kind]) this._recordErrorToast(id, kind, title, detail);
       // fx(S6 后半, plan 26-10-31-2316): flux 皮肤的 toast 动效挂载点 —— 渲染落定后由
       // flux/fx-mount.js 差分扫描程序化补 data-fx(rise/ico-spring/countdown/danger);
       // ttl 与自动关闭同一来源(toastMs 单点解析), sticky 条传 0 = 不挂倒计时。其它皮肤零调用。
@@ -59,11 +60,11 @@ window.AQB_FEEDBACK = {
       setTimeout(() => this._dropToast(id), wait);
       return id;
     },
-    /* 常驻提示条结算: 原位更新文案与样式(kind)后停留 ms 再退场 —— "等待中"->"成功/超时"的强反馈 */
-    _finishToast(id, kind, text, ms = null) {
-      this._updateToast(id, { kind, text });
-      // 通知: 终态 upsert —— busy 链在此首次入历史, emit 即收过的条目在此覆盖(kind/text 以终态为准)
-      if (ERR_HISTORY_KINDS[kind]) this._recordErrorToast(id, kind, text);
+    /* 常驻提示条结算: 原位更新标题/明细与样式(kind)后停留 ms 再退场 —— "等待中"->"成功/超时"的强反馈 */
+    _finishToast(id, kind, title, ms = null, detail = "") {
+      this._updateToast(id, { kind, title, detail });
+      // 通知: 终态 upsert —— busy 链在此首次入历史, emit 即收过的条目在此覆盖(kind/title/detail 以终态为准)
+      if (ERR_HISTORY_KINDS[kind]) this._recordErrorToast(id, kind, title, detail);
       // fx(S6 后半): 同 toast() —— busy 条原位升级成终态时, danger/倒计时按新 kind/ttl 补挂。
       // 两参都是"本条": 倒计时精确挂到这一条上(栈里可能还有别的 sticky / 归档条),
       // 见 flux/fx-mount.js::toastSync 的 id 命中说明
@@ -87,16 +88,21 @@ window.AQB_FEEDBACK = {
       this.toasts = this.toasts.filter((t) => t.id !== id);
     },
     /* --------------------------------------------- 通知(WEBUI 通知 S1 数据层) */
-    /* 收集/更新单点: upsert by id —— emit 后又 settle 的条目同 id 覆盖(kind/text 以终态为准),
+    /* 收集/更新单点: upsert by id —— emit 后又 settle 的条目同 id 覆盖(kind/title/detail 以终态为准),
      * 不产生重复; 新条目 unshift(新在上), 超过 ERR_HISTORY_CAP 挤掉最旧(环形语义)。
+     * 条目形状 {id, seq, ts, kind, title, detail, src, source}: title/detail 是显式契约,
+     * 不在展示层按标点二次切句; toast 来源无后端模块名, src 留空串。
      * 面板关闭期(errPanelOpen 为 false)计未读徽标 —— 后续面板 UI 直接绑 _errUnread。 */
-    _recordErrorToast(id, kind, text) {
+    _recordErrorToast(id, kind, title, detail = "") {
       const hit = this._errHistory.find((e) => e.id === id);
       if (hit) {
         hit.kind = kind;
-        hit.text = text;
+        hit.title = title;
+        hit.detail = detail;
       } else {
-        this._errHistory.unshift({ id, seq: ++this._errSeq, ts: Date.now(), kind, text, source: "toast" });
+        this._errHistory.unshift({
+          id, seq: ++this._errSeq, ts: Date.now(), kind, title, detail, src: "", source: "toast",
+        });
         if (this._errHistory.length > ERR_HISTORY_CAP) this._errHistory.pop();
       }
       if (!this.errPanelOpen) this._errUnread++;
@@ -110,9 +116,11 @@ window.AQB_FEEDBACK = {
      * kind 固定 info(它不是错误, 走中性灰点; error/红点留给真故障), source='notice' 与
      * toast / backend 两条来源区分; id 用 "n"+seq 前缀 —— 与数字 toast id、"b"+后端 seq 三方
      * 互不撞(_recordErrorToast 按 id upsert, 撞了会被当成同一条覆盖)。 */
-    _recordNotice(text) {
+    _recordNotice(title, detail = "") {
       const seq = ++this._errSeq;
-      this._errHistory.unshift({ id: "n" + seq, seq, ts: Date.now(), kind: "info", text, source: "notice" });
+      this._errHistory.unshift({
+        id: "n" + seq, seq, ts: Date.now(), kind: "info", title, detail, src: "", source: "notice",
+      });
       if (this._errHistory.length > ERR_HISTORY_CAP) this._errHistory.pop();
       if (!this.errPanelOpen) this._errUnread++;
     },
@@ -127,8 +135,8 @@ window.AQB_FEEDBACK = {
       this._clearErrorHistory();
     },
     /* 时间展示口径单点(S5, 模板直接调用故为非下划线方法 —— 模板坑: 下划线方法模板调不到):
-     * toast 条目 ts = Date.now()(毫秒数), backend 条目 ts = lifecycle 合并时已格式化好的
-     * "HH:MM:SS" 字符串; 两种来源统一回 HH:MM:SS。 */
+     * toast / backend 条目 ts 都是 epoch 毫秒数值(backend 在 lifecycle 合并时由后端秒换算),
+     * 统一回 HH:MM:SS; 字符串分支仅作历史兜底。 */
     fmtErrTs(ts) {
       if (typeof ts === "string") return ts;
       const d = new Date(ts);

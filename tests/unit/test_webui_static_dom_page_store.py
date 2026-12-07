@@ -123,6 +123,9 @@ def test_frontend_cols_empty_hint_is_not_a_floating_banner():
     assert m, "columns.js 找不到 _showColsOriginHint(改名或挪走了? 同步本守阵)"
     body = m.group(1)
     assert "this._recordNotice(" in body, ("空存储提示没走 _recordNotice —— 出口必须是通知面板(陈述型告知一律进面板, 不占版面/不进截图)")
+    # 显式契约: _recordNotice 两参(title, detail), 单条文案整体进 title、明细留空
+    fb = read_shared("ui_feedback.js")
+    assert "_recordNotice(title, detail" in fb, "_recordNotice 仍是单参 text —— 标题/明细契约未贯通"
     for banned in ("document.createElement", "appendChild", "position:fixed", "z-index:9999"):
         assert banned not in body, (
             f"空存储提示里出现 {banned} —— 页面级浮层会压住页面内容并遮挡自动化测试截图"

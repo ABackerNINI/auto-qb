@@ -2,7 +2,7 @@
  * WARN: 同 state.js: 走根选项展开, 不走 app.mixin —— 否则 hub-field 实例也会跑 mounted
  * (监听器/fetch 双份)。成员逐行原样搬运。 */
 /* 通知 · 后端条目合并与补拉(WEBUI 通知 S3) --------------------------------
- * 后端在 /api/errlog 挂了 auto_qb logger 的 WARNING+ 内存环(条目 {seq, ts, level, msg},
+ * 后端在 /api/errlog 挂了 auto_qb logger 的 WARNING+ 内存环(条目 {seq, ts, level, title, detail, src},
  * seq 进程内单调、重启归零)。本段把它并进根组件 _errHistory(S1 数据层, cap 常量
  * ERR_HISTORY_CAP 单点在 ui_feedback.js, 加载序先于本文件):
  *   - boot 全量合并: 密钥验证成功(auth.js bootstrap)/ 本机免鉴权(lifecycle mounted)两条
@@ -37,11 +37,9 @@ function _errLevelKind(level) {
   return level === "WARNING" ? "warn" : "error";
 }
 
-/* 后端 epoch 秒 -> 完整 HH:MM:SS(通知要看秒位, 不走 fmtTime 的日期省略口径) */
+/* 后端 epoch 秒 -> epoch 毫秒数值(统一进 _errHistory.ts, 展示时由 fmtErrTs 单点格式化) */
 function _errBackendClock(sec) {
-  const d = new Date((sec || 0) * 1000);
-  const p = (n) => String(n).padStart(2, "0");
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  return (sec || 0) * 1000;
 }
 
 /* 后端重启判定(纯函数, 探针真跑): 回包 last 低于已持游标 —— seq 进程内只增,
@@ -588,7 +586,8 @@ window.AQB_LIFECYCLE = {
     },
     /* ------------------------------------- 通知 S3(后端条目合并与补拉, 见文件头块注释) */
     /* 后端环条目 -> _errHistory 合并单点: id = "b"+后端 seq(按 seq 稳定去重), kind 映射
-     * WARNING->warn / ERROR 及以上->error, ts 转完整 HH:MM:SS, source 固定 "backend"。
+     * WARNING->warn / ERROR 及以上->error, ts 由后端秒转 epoch 毫秒, title/detail/src 按
+     * 后端显式契约逐字段透传(不按标点猜切分), source 固定 "backend"。
      * 已存在的 id 不重复入列(刷新重拉不产生重复); 新条目 unshift 到顶部(照 _errHistory
      * 新在上的排序, 与 toast 条目混排同式); 超 ERR_HISTORY_CAP 挤掉最旧(同 _recordErrorToast
      * 的环形语义)。去重先行: 先按 "b"+seq 判重, 已存在条目直接跳过 —— 同一 seq 无论先经
@@ -605,7 +604,9 @@ window.AQB_LIFECYCLE = {
           seq: it.seq,
           ts: _errBackendClock(it.ts),
           kind: _errLevelKind(it.level),
-          text: it.msg,
+          title: it.title,
+          detail: it.detail || "",
+          src: it.src || "",
           source: "backend",
         };
         // S1-b 乱序防护: append_err 出锁后广播, 到达序未必等于 seq 分配序 —— 按 seq 降序
@@ -625,8 +626,9 @@ window.AQB_LIFECYCLE = {
         this._errLogCursor = last;  // 游标只进不退(倒退走 _pullErrlog 的重启重拉路径)
       }
     },
-    /* S1-b: /api/events 的 errlog 事件落袋单点 —— 载荷只有 {seq,level,msg}(见 append_err,
-     * 不推 ts), 用到达时刻补 ts 后复用上面的去重("b"+seq)/未读/游标逻辑; 事件路径零 GET。
+    /* S1-b: /api/events 的 errlog 事件落袋单点 —— 载荷只有 {seq,level,title,detail,src}
+     * (见 append_err, 不推 ts), 用到达时刻补 ts 后复用上面的去重("b"+seq)/未读/游标逻辑;
+     * 事件路径零 GET。
      * 乱序由 merge 的 seq 有序插入兜住, 游标只进不退; 后端重启 seq 归零仍交 60s GET 的
      * _errlogReseed 清旧重拉, 迟到的低 seq 事件不会把游标拉回去。 */
     onErrlogEvent(payload) {
@@ -645,8 +647,10 @@ window.AQB_LIFECYCLE = {
           it.seq - 1
         );
       }
-      this._mergeBackendErrlog([{ seq: it.seq, level: it.level, msg: it.msg, ts: Date.now() / 1000 }],
-        it.seq, { countUnread: true });
+      this._mergeBackendErrlog([{
+        seq: it.seq, level: it.level, title: it.title, detail: it.detail || "", src: it.src || "",
+        ts: Date.now() / 1000,
+      }], it.seq, { countUnread: true });
     },
     /* 拉一次 /api/errlog(以实例游标为 after)并合并。boot 全量(after=0)与 60s 增量共用;
      * countUnread 由调用方给定: 60s 对账传 true(覆盖 SSE 断档/丢事件窗口, 补回的错误要亮

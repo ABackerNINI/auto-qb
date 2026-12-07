@@ -56,8 +56,10 @@ def build_router(ctx: WebContext) -> APIRouter:
 
         挂机型场景浏览器关闭期 core 模块的 WARNING+ 日志不产生 toast —— 前端重连后凭
         游标经本端点补拉。seq 是进程内计数, 后端重启回零: 客户端以 last < 已持游标判定
-        重启并清空重拉, 本端点只如实返回(服务端零重启逻辑)。环纯内存(cap 200, 挤最旧,
-        runtime.WebErrLogHandler), 零磁盘触点, 不落任何持久化状态。
+        重启并清空重拉, 本端点只如实返回(服务端零重启逻辑)。条目形状
+        {seq, ts, level, title, detail, src}: title/detail 是产生点经 extra 打标的显式契约,
+        src 是来源模块名(或归属层)。环纯内存(cap 200, 挤最旧, runtime.WebErrLogHandler),
+        零磁盘触点, 不落任何持久化状态。
         """
         manager.web.touch()
         items, last = manager.web.err_log_since(after)

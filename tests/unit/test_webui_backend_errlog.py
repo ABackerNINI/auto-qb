@@ -2,14 +2,16 @@
 
 环本体与 seq 计数器是 WebUIRuntime 字段(tray/app.py UiLogHandler 同款范式: handler 持
 引用写, emit 全程静默); 端点在 system.py 只读增量。环纯内存零磁盘触点, seq 进程内计数
-(重启回零, 重启判定在客户端)。
+(重启回零, 重启判定在客户端)。条目形状 {seq, ts, level, title, detail, src}: title/detail
+由产生点经 extra(aq_title/aq_detail)显式打标, 未打标时标题兜底为来源模块名、明细取 msg 原文;
+折叠空白与截断只在 append_err 单点做, 渲染层不按标点猜切分(计划 26-12-07-2105)。
 
 ## 测试计划
 - test_levels_gate: DEBUG/INFO 不入环; WARNING/ERROR 入环
 - test_suppressed_records_skipped: hr_silent 标记的 WARNING 不入环(只进后端 log); 未打标仍入环
 - test_ring_cap_evicts_oldest: 第 201 条挤掉最旧(cap 200 环形语义)
 - test_after_increment_and_last: after 增量与 last 字段正确(含 after > last 回空)
-- test_msg_truncate_and_multiline: msg 超长截断 500 字符 + 多行合一
+- test_title_detail_truncate_and_multiline: title 80 / detail 500 截断 + 多行合一 + 显式打标透传
 - test_errlog_requires_token: 无 token 请求 /api/errlog 返回 401
 - test_pure_memory_no_disk: 纯内存守阵 —— 错误环实现零磁盘触点(静态断言)
 - test_attach_idempotent: handler 挂接幂等 —— start_server 重复调用不重复挂(抽出的
@@ -18,7 +20,7 @@
 - test_public_traffic_view_shapes: 轮询流量快照出口 —— falsy 原样返回 / 常规视图浅拷贝摘 history 原视图不动
 - test_emit_swallows_poisoned_record: emit 静默兜底 —— 坏格式参数记录不逃逸, 错误环零污染
 ### S1-a errlog 事件入口(计划 26-11-27-0530)
-- test_errlog_event_payload_and_seq_monotonic: append_err 出锁推 errlog 小真值 payload{seq,level,msg}, seq 单调且与环对齐
+- test_errlog_event_payload_and_seq_monotonic: append_err 出锁推 errlog 小真值 payload{seq,level,title,detail,src}, seq 单调且与环对齐
 - test_notify_called_outside_err_lock: notify 在 err_log_lock 出锁后调用(不持锁广播, 无锁嵌套)
 - test_log_thread_notify_nonblocking_and_dropped: 日志线程并发调用不阻塞/不死锁; 满额/慢消费者走既有 notify_dropped
 """
@@ -29,7 +31,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from auto_qb.webui.runtime import WEB_ERR_MSG_MAX, WEB_ERR_RING_MAX, WebErrLogHandler, WebUIRuntime
+from auto_qb.infra.logging import DETAIL_ATTR, DOMAIN_ATTR, TITLE_ATTR
+from auto_qb.webui.runtime import (
+    WEB_ERR_MSG_MAX,
+    WEB_ERR_RING_MAX,
+    WEB_ERR_TITLE_MAX,
+    WebErrLogHandler,
+    WebUIRuntime,
+)
 
 
 def _runtime() -> WebUIRuntime:
@@ -37,19 +46,26 @@ def _runtime() -> WebUIRuntime:
     return WebUIRuntime(SimpleNamespace())
 
 
-def _record(levelno: int, msg, args=()) -> logging.LogRecord:
-    """构造直达 handler.emit 的日志记录(绕开全局 logger, 不污染其它用例)"""
-    return logging.LogRecord(
+def _record(levelno: int, msg, args=(), *, title="", detail="", domain="") -> logging.LogRecord:
+    """构造直达 handler.emit 的日志记录(绕开全局 logger, 不污染其它用例)
+
+    title/detail/domain 非空即按显式契约打 extra 标; 未打标走出口兜底。
+    """
+    rec = logging.LogRecord(
         name="auto_qb.test", level=levelno, pathname=__file__, lineno=1, msg=msg, args=args, exc_info=None
     )
+    for attr, value in ((TITLE_ATTR, title), (DETAIL_ATTR, detail), (DOMAIN_ATTR, domain)):
+        if value:
+            setattr(rec, attr, value)
+    return rec
 
 
-def _emit(rt: WebUIRuntime, levelno: int, msg, args=()) -> None:
-    WebErrLogHandler(rt).emit(_record(levelno, msg, args))
+def _emit(rt: WebUIRuntime, levelno: int, msg, args=(), **kwargs) -> None:
+    WebErrLogHandler(rt).emit(_record(levelno, msg, args, **kwargs))
 
 
 def test_levels_gate():
-    """DEBUG/INFO 不入环; WARNING/ERROR/CRITICAL 入环且形状 {seq, ts, level, msg}"""
+    """DEBUG/INFO 不入环; WARNING/ERROR/CRITICAL 入环且形状 {seq, ts, level, title, detail, src}"""
     import time as _time
 
     rt = _runtime()
@@ -64,9 +80,11 @@ def test_levels_gate():
     _emit(rt, logging.CRITICAL, "critical 入环")
     assert rt.err_log_seq == 3 and len(rt.err_log_ring) == 3
     for i, e in enumerate(rt.err_log_ring, start=1):
-        assert set(e) == {"seq", "ts", "level", "msg"}
+        assert set(e) == {"seq", "ts", "level", "title", "detail", "src"}
         assert e["seq"] == i and before - 1 <= e["ts"]
+        assert e["title"] == "test" and e["src"] == "test", "未打标: 标题兜底为来源模块名"
     assert [e["level"] for e in rt.err_log_ring] == ["WARNING", "ERROR", "CRITICAL"]
+    assert [e["detail"] for e in rt.err_log_ring] == ["warn 入环", "error 入环", "critical 入环"]
 
 
 def test_ring_cap_evicts_oldest():
@@ -99,20 +117,31 @@ def test_after_increment_and_last():
     assert rt.err_log_seq == 3 and len(rt.err_log_ring) == 3
 
 
-def test_msg_truncate_and_multiline():
-    """msg 超长截断 500 字符 + 多行合一(换行/空白折叠成空格, 收集时一次处理)"""
+def test_title_detail_truncate_and_multiline():
+    """title 80 / detail 500 截断 + 多行合一 + 显式打标透传(折叠/截断只在 append_err 单点)
+
+    未打标: 标题兜底 src(模块名), 明细 = getMessage 原文; 打标: 两字段原样透传。
+    """
     rt = _runtime()
     _emit(rt, logging.WARNING, "a\nbb\r\nccc")
-    assert rt.err_log_ring[-1]["msg"] == "a bb ccc"
+    assert rt.err_log_ring[-1]["detail"] == "a bb ccc"
     _emit(rt, logging.WARNING, "A" * (WEB_ERR_MSG_MAX + 100))
-    assert len(rt.err_log_ring[-1]["msg"]) == WEB_ERR_MSG_MAX == 500
+    assert len(rt.err_log_ring[-1]["detail"]) == WEB_ERR_MSG_MAX == 500
     # 多行 + 超长叠加: 先合一再截断, 结果恒单行且不超限
     _emit(rt, logging.ERROR, ("x" * 60 + "\n") * 12)
-    e = rt.err_log_ring[-1]["msg"]
+    e = rt.err_log_ring[-1]["detail"]
     assert len(e) == 500 and "\n" not in e and "\r" not in e
-    # 带参数的消息照常插值
+    # 标题走自己的上限(80), 明细不受牵连
+    _emit(rt, logging.WARNING, "原文明细", title="T" * (WEB_ERR_TITLE_MAX + 20), detail="D" * 120)
+    t = rt.err_log_ring[-1]
+    assert len(t["title"]) == WEB_ERR_TITLE_MAX == 80 and len(t["detail"]) == 120
+    # 带参数的消息照常插值(未打标时 detail 取插值后的原文)
     _emit(rt, logging.WARNING, "失败 %s 个", (3, ))
-    assert rt.err_log_ring[-1]["msg"] == "失败 3 个"
+    assert rt.err_log_ring[-1]["detail"] == "失败 3 个"
+    # 打标字段 + 归属层原文透传, 不做任何按标点切句
+    _emit(rt, logging.ERROR, "raw: msg", title="同步失败", detail="明细: 第一句。第二句?", domain="site")
+    tagged = rt.err_log_ring[-1]
+    assert (tagged["title"], tagged["detail"], tagged["src"]) == ("同步失败", "明细: 第一句。第二句?", "site")
 
 
 def test_errlog_requires_token():
@@ -137,7 +166,10 @@ def test_errlog_requires_token():
     r = client.get("/api/errlog", headers={"Authorization": "Bearer errlog-test-token"})
     assert r.status_code == 200
     body = r.json()
-    assert body["last"] == 1 and len(body["items"]) == 1 and body["items"][0]["msg"] == "走端点可见"
+    item = body["items"][0]
+    assert body["last"] == 1 and len(body["items"]) == 1
+    assert set(item) == {"seq", "ts", "level", "title", "detail", "src"}
+    assert item["detail"] == "走端点可见" and item["title"] == item["src"] == "test"
 
 
 def test_suppressed_records_skipped():
@@ -153,8 +185,8 @@ def test_suppressed_records_skipped():
     handler.emit(silent)
     handler.emit(_record(logging.WARNING, "站点改版仍要入环"))
     items, _last = rt.err_log_since(0)
-    msgs = [i["msg"] for i in items]
-    assert msgs == ["站点改版仍要入环"], f"静默记录必须被挡在环外: {msgs}"
+    details = [i["detail"] for i in items]
+    assert details == ["站点改版仍要入环"], f"静默记录必须被挡在环外: {details}"
 
 
 def test_pure_memory_no_disk():
@@ -202,7 +234,7 @@ def test_attach_idempotent():
         # 真实 logger 链路: attach 后 auto_qb 命名空间的 WARNING 经传播进本 runtime 的环
         logging.getLogger("auto_qb.err_probe").warning("挂接链路探针")
         logging.getLogger("auto_qb.err_probe").info("INFO 不该入环")
-        assert [e["msg"] for e in rt.err_log_ring] == ["挂接链路探针"]
+        assert [e["detail"] for e in rt.err_log_ring] == ["挂接链路探针"]
     finally:
         lg.removeHandler(rt._err_log_handler)
     assert _mine() == []
@@ -235,13 +267,13 @@ def test_emit_swallows_poisoned_record():
     assert len(rt.err_log_ring) == 0 and rt.err_log_seq == 0
 
 
-# ---------- S1-a: append_err 出锁后 notify("errlog", {seq, level, msg}) ----------
+# ---------- S1-a: append_err 出锁后 notify("errlog", {seq, level, title, detail, src}) ----------
 
 
 def test_errlog_event_payload_and_seq_monotonic():
     """事件载荷与 seq 单调性: 每条 WARNING+ 恰推一条 errlog, payload 只带小真值, seq 与环逐条对齐
 
-    绝不推全量环(计划 D3): payload 键集严格 {seq, level, msg}, 不含 ts/环数组。
+    绝不推全量环(计划 D3): payload 键集严格 {seq, level, title, detail, src}, 不含 ts/环数组/msg。
     DEBUG/INFO 不入环也不推事件; seq 进程内单调递增, 重启归零语义不变。
     """
     rt = _runtime()
@@ -260,8 +292,9 @@ def test_errlog_event_payload_and_seq_monotonic():
     assert [e["payload"]["seq"] for e in events] == [1, 2, 3], "事件 seq 单调自增"
     for ev, (_levelno, level, msg) in zip(events, triples):
         payload = ev["payload"]
-        assert set(payload) == {"seq", "level", "msg"}, f"payload 只带小真值, 不发全量环: {payload}"
-        assert payload["level"] == level and payload["msg"] == msg
+        assert set(payload) == {"seq", "level", "title", "detail", "src"}, (f"payload 只带小真值, 不发全量环: {payload}")
+        assert payload["level"] == level and payload["title"] == "test"
+        assert payload["detail"] == msg and payload["src"] == "test"
     # 事件 seq 与环 seq 逐条对齐(环内 seq 单调; 事件取自同一自增计数器)
     assert [e["seq"] for e in rt.err_log_ring] == [e["payload"]["seq"] for e in events]
 
@@ -283,7 +316,15 @@ def test_notify_called_outside_err_lock():
 
     rt.notify = spy
     _emit(rt, logging.WARNING, "锁外推")
-    assert observed == [("errlog", {"seq": 1, "level": "WARNING", "msg": "锁外推"}, False)], observed
+    assert observed == [
+        ("errlog", {
+            "seq": 1,
+            "level": "WARNING",
+            "title": "test",
+            "detail": "锁外推",
+            "src": "test",
+        }, False)
+    ], observed
     assert q.get_nowait()["payload"]["seq"] == 1, "spy 转发后事件仍真实送达"
 
 

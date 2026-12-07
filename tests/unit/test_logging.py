@@ -14,6 +14,7 @@
 - test_capture_logs_collects_info_with_root_warning: root=WARNING 时 capture_logs 仍采到 INFO(显式 setLevel 顶住全局级别)
 - test_capture_logs_restores_logger_state: capture_logs 退出恢复目标 logger 的 level/propagate/handlers
 - test_record_domain_reads_domain_attr: record_domain 读归属层标注(未打标 / 打了标 / 值为 None 三档)
+- test_record_title_detail_read_attrs: record_title/record_detail 读取显式标题/明细标注(未打标 / 打标 / None 三档)
 
 注意: setup_logging 操作 root logger(清空并重建 handlers), 每个测试尾部必须恢复
 root level(WARNING)并清空 handlers, 避免污染同批其它测试的日志行为。
@@ -274,3 +275,19 @@ def test_record_domain_reads_domain_attr():
     empty = logging.LogRecord("auto_qb", logging.INFO, __file__, 1, "m", None, None)
     setattr(empty, DOMAIN_ATTR, None)
     assert record_domain(empty) == ""
+
+
+def test_record_title_detail_read_attrs():
+    """标题/明细读取器: 未打标返回空串(出口自行兜底), 打标读原值, None/空串归一为空串"""
+    from auto_qb.infra.logging import DETAIL_ATTR, TITLE_ATTR, record_detail, record_title
+
+    plain = logging.LogRecord("auto_qb", logging.INFO, __file__, 1, "m", None, None)
+    assert record_title(plain) == "" and record_detail(plain) == ""
+    tagged = logging.LogRecord("auto_qb", logging.INFO, __file__, 1, "m", None, None)
+    setattr(tagged, TITLE_ATTR, "同步失败")
+    setattr(tagged, DETAIL_ATTR, "第一句。第二句?")
+    assert record_title(tagged) == "同步失败" and record_detail(tagged) == "第一句。第二句?"
+    empty = logging.LogRecord("auto_qb", logging.INFO, __file__, 1, "m", None, None)
+    setattr(empty, TITLE_ATTR, None)
+    setattr(empty, DETAIL_ATTR, None)
+    assert record_title(empty) == "" and record_detail(empty) == ""

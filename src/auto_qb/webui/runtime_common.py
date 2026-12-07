@@ -6,7 +6,7 @@ logger 名显式写 "auto_qb.webui.runtime": 测试按该名字断言 caplog 记
 import logging
 from typing import TYPE_CHECKING
 
-from ..infra.logging import is_record_suppressed
+from ..infra.logging import is_record_suppressed, record_detail, record_domain, record_title
 
 if TYPE_CHECKING:  # 仅注解用途: WebUIRuntime 在根模块, 运行期导入会成环
     from .runtime import WebUIRuntime
@@ -37,8 +37,10 @@ EVENT_TICKET_MAX = 64
 # ---- 错误历史环(WEBUI 错误历史 S2): 挂 auto_qb logger 的 WARNING+ 内存环 ----
 # 容量写常量(零新配置键): 环满挤最旧, 200 条足够前端重连后补拉一段历史
 WEB_ERR_RING_MAX = 200
-# 单条消息截断上限: traceback 等长文案收集时压掉, 展示层不再处理
+# 单条明细截断上限: traceback 等长文案收集时压掉, 展示层不再处理
 WEB_ERR_MSG_MAX = 500
+# 标题上限: 标题是短描述, 长文案一律走明细(折叠/截断只在 append_err 单点做)
+WEB_ERR_TITLE_MAX = 80
 
 # ---- 增量时间线(plan 26-10-07-0414 S2): qB 启发的自创窗口 —— deque 只存脏行键不存值(R1),
 # 值回放时从当前已发布视图现取, 内存 O(代数 x 脏行键) 与库大小无关 ----
@@ -115,15 +117,20 @@ class WebErrLogHandler(logging.Handler):
 
     def emit(self, record: logging.LogRecord):
         try:
+            # 只进后端 log 的记录(HR 通道/环境层的静默子类, 如「浏览器关着」)在此止步:
+            # 环境态混进站点故障的错误历史是量级混淆(计划 26-10-09-0821 §03.3)。
+            if is_record_suppressed(record):
+                return
             if record.levelno >= logging.WARNING:
-                # 只进后端 log 的记录(HR 通道/环境层的静默子类, 如「浏览器关着」)在此止步:
-                # 环境态混进站点故障的错误历史是量级混淆(计划 26-10-09-0821 §03.3)。
-                if is_record_suppressed(record):
-                    return
-                # 多行合一(换行等空白折叠成空格)+ 截断: 收集时一次处理, 展示层不管
-                msg = " ".join(str(record.getMessage()).split())
-                if len(msg) > WEB_ERR_MSG_MAX:
-                    msg = msg[:WEB_ERR_MSG_MAX]
-                self._runtime.append_err(msg, record.levelname)
+                # 显式契约: title/detail/src 从 record 的 extra 读, 未打标时标题兜底为来源模块名、
+                # 明细取 getMessage 原文 —— 渲染层不再按标点猜切分(计划 26-12-07-2105)。
+                msg = str(record.getMessage())
+                src = record_domain(record) or record.name.rsplit(".", 1)[-1]
+                self._runtime.append_err(
+                    title=record_title(record) or src,
+                    detail=record_detail(record) or msg,
+                    src=src,
+                    level=record.levelname,
+                )
         except Exception:
             pass

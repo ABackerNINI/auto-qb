@@ -49,6 +49,7 @@ from .runtime_common import (
     TRUTH_QUERY_CHUNK,
     WEB_ERR_MSG_MAX,
     WEB_ERR_RING_MAX,
+    WEB_ERR_TITLE_MAX,
     WEB_RESULT_MAX,
     WEB_RESULT_TTL,
     WEB_VIEW_TTL,

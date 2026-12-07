@@ -294,15 +294,13 @@ select option { background: var(--bg-elev); color: var(--fg); }
   .toast.timeout { --msg-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5V12l3.2 1.9'/%3E%3C/svg%3E"); }
 }
 /* ============ 消息面文字区: 标题行 + 明细行(D6-2「倒计时进度条」骨架, 2026-11-02 四轮) ============
- * 用户口径: 「文字内容排版样式也使用 showcase 中『toast / 通知』的 D6-2 倒计时进度条例子中的样式」——
  * 参考物 = `fx/showcase.html` D6 的 `.tst-title`(13px/600) + `.tst-sub`(12px/dim) 两行块级堆叠,
  * 配 `.tst` 的 `align-items: flex-start`(图标顶对齐)。旧生产是单行 400 字重、图标垂直居中,
  * 长 err.message 折行时图标被压在垂直中线, 与行块不齐。
- * 分段落点: 共享模板只有一条 `<span>{{ t.text }}</span>`(四皮肤共用, 不动模板), 拆两段由
- * flux/fx-mount.js::shapeToastText 在挂载层完成 —— 纯结构规则(动作短语 : 明细), 不猜语义。
- * 单行条由 components.css 的 .toast 基座 600 字重读作标题行, 与拆开条同貌: 「拆不开」是
- * 短回执的正常形态, 不是缺样式。落 views.css 而非 components.css: 后者卡 700 行体量上限
- * (pitfalls/web-ui/css-file-line-cap)。 */
+ * 分段落点(计划 26-12-07-2105): 标题/明细来自调用点的显式契约, 共享模板按 detail 是否为空
+ * 渲染单行 span 或 `.toast-t`/`.toast-s` 两节点 —— 挂载层不再从文案里按标点猜切分。
+ * 无明细时 components.css 的 .toast 基座 600 字重读作标题行; 落 views.css 而非 components.css:
+ * 后者卡 700 行体量上限(pitfalls/web-ui/css-file-line-cap)。 */
 .toast-txt { flex: 1; min-width: 0; display: block; overflow-wrap: anywhere; }
 .toast-t { display: block; }
 .toast-s { display: block; margin-top: 1px; color: var(--fg-muted); font-size: 12px;

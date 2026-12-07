@@ -70,9 +70,9 @@ def test_frontend_toast_duration_floor_by_kind() -> None:
         f"timeout 类 toast 停留下限过低({floors.get('timeout')}ms) —— 部分失败汇总同样要读得完"
     assert fb.count("toastMs(kind, ms)") == 2, \
         "排期点应为 2 处(toast / _finishToast)且都必须走 toastMs(kind, ms)(绕过 = 下限失效)"
-    assert re.search(r"toast\(text, kind = \"info\", ms = null, opts = \{\}\)", fb), \
+    assert re.search(r"toast\(title, kind = \"info\", ms = null, opts = \{\}\)", fb), \
         "toast() 的 ms 缺省必须是 null(写死 4000 会让 kind 下限在缺省路径不生效)"
-    assert re.search(r"_finishToast\(id, kind, text, ms = null\)", fb), \
+    assert re.search(r'_finishToast\(id, kind, title, ms = null, detail = ""\)', fb), \
         "_finishToast() 的 ms 缺省必须是 null(同上)"
 
 

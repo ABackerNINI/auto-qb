@@ -66,10 +66,11 @@ def _fn_body(text: str, signature: str, indent: int = 4) -> str:
 def test_frontend_error_history_hooks_present() -> None:
     """S1 双钩子: toast() emit 即收 + _finishToast 终态 upsert, 两处都接 _recordErrorToast"""
     fb = _read("ui_feedback.js")
-    record = _fn_body(fb, "_recordErrorToast(id, kind, text)")
+    record = _fn_body(fb, '_recordErrorToast(id, kind, title, detail = "")')
     assert "this._errHistory" in record, "_recordErrorToast 必须写 _errHistory(收集单点被搬走?)"
+    assert "title" in record and "detail" in record, ("_recordErrorToast 缺标题/明细显式契约(退回单条 text = 渲染层又要按标点猜切句)")
     # 收集单点定义存在之后, 两条链各自接线:
-    toast = _fn_body(fb, 'toast(text, kind = "info", ms = null, opts = {})')
+    toast = _fn_body(fb, 'toast(title, kind = "info", ms = null, opts = {})')
     at = toast.find("this._recordErrorToast(")
     assert at >= 0, "toast() 缺错误历史收集钩子(直接链 emit 即收断了: error/timeout toast 照弹但不进历史)"
     sticky_at = toast.find("if (opts.sticky) return id;")
@@ -77,7 +78,7 @@ def test_frontend_error_history_hooks_present() -> None:
         "toast() 的收集钩子必须在 sticky 早退 return 之前(挪到后面 = sticky「等待中」条 emit 时不收, "
         "只能靠 _finishToast 结算, 双钩子退化成单钩子)"
     )
-    finish = _fn_body(fb, "_finishToast(id, kind, text, ms = null)")
+    finish = _fn_body(fb, '_finishToast(id, kind, title, ms = null, detail = "")')
     assert "this._recordErrorToast(" in finish, (
         "_finishToast 缺终态 upsert 钩子(sticky 链丢了历史: busy 不入 ERR_HISTORY_KINDS, "
         "只在结算成 timeout/error 时首次入历史)"
@@ -90,7 +91,7 @@ def test_frontend_error_history_cap_ring() -> None:
     m = re.search(r"const ERR_HISTORY_CAP = (\d+);", fb)
     assert m and int(m.group(1)) >= 1, "ERR_HISTORY_CAP 常量缺失(环形上限单点被改名/删除)"
     clip = "this._errHistory.length > ERR_HISTORY_CAP) this._errHistory.pop();"
-    record = _fn_body(fb, "_recordErrorToast(id, kind, text)")
+    record = _fn_body(fb, '_recordErrorToast(id, kind, title, detail = "")')
     assert clip in record, "_recordErrorToast 缺超限 pop 裁剪(cap 失守 = 无界增长)"
     assert "this._errHistory.unshift(" in record, "_recordErrorToast 新条目必须 unshift(新在上; 裁剪方向依赖它)"
     life = _read("lifecycle.js")
@@ -175,7 +176,7 @@ def test_frontend_notice_push_wired() -> None:
     3. **不碰 DOM**(再建浮层 = 本坑复发)。
     """
     fb = _read("ui_feedback.js")
-    rec = _fn_body(fb, "_recordNotice(text)")
+    rec = _fn_body(fb, '_recordNotice(title, detail = "")')
     assert "this._errHistory.unshift(" in rec, "_recordNotice 不写 _errHistory(通知进不了面板)"
     assert "ERR_HISTORY_CAP" in rec and "this._errHistory.pop();" in rec, (
         "_recordNotice 缺 cap 裁剪或没引用 ERR_HISTORY_CAP(口径单点; 绕开 = 无界增长)"
@@ -194,7 +195,7 @@ def test_frontend_notice_push_wired() -> None:
 def test_frontend_error_history_copy_wired() -> None:
     """面板行内复制钮走 copyText(模板安全别名), 不直调 _copyText; 包装非空壳"""
     ov = (TPL / "overlays.html").read_text(encoding="utf-8")
-    assert re.search(r'<button class="err-copy" @click="copyText\(e\.text, [^"]+\)">',
+    assert re.search(r'<button class="err-copy" @click="copyText\(e\.title',
                      ov), ("err-copy 复制钮未走 copyText(下划线方法模板调不到, issue 26-10-03-1412 —— 改了即整行复制失效)")
     ov_code = re.sub(r"<!--.*?-->", "", ov, flags=re.S)  # 剥掉 HTML 注释(注释里点名 _copyText 是禁令本身)
     assert "_copyText" not in ov_code, "overlays.html 出现 _copyText 直调(Vue 模板保留域, 渲染即 ReferenceError)"
@@ -234,7 +235,7 @@ def test_frontend_errlog_event_wired() -> None:
     assert "this._mergeBackendErrlog(" in handler and "countUnread: true" in handler, (
         "事件落袋未复用 _mergeBackendErrlog 的去重/未读逻辑(面板关闭期错误静默丢失)"
     )
-    assert "Date.now()" in handler, ("append_err 只推 {seq,level,msg}(无 ts), 落袋必须补到达时刻, 否则时钟落在 1970")
+    assert "Date.now()" in handler, ("append_err 只推 {seq,level,title,detail,src}(无 ts), 落袋必须补到达时刻, 否则时钟落在 1970")
     merge = _fn_body(life, "_mergeBackendErrlog(items, last, opts = {})")
     assert '"b" + it.seq' in merge, "去重键 \"b\"+seq 被改坏(重拉/重复事件会重复计未读)"
     assert "splice(" in merge and "old.seq < it.seq" in merge, ("缺按 seq 降序插入(出锁广播乱序时迟到的低 seq 会爬到新条上面)")

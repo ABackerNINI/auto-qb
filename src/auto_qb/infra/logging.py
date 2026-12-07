@@ -149,3 +149,47 @@ def is_record_suppressed(record: logging.LogRecord) -> bool:
 def record_domain(record: logging.LogRecord) -> str:
     """该记录声明的归属层(未分层返回空串; 仅供展示与排障, 出口收放只认 `is_record_suppressed`)"""
     return str(getattr(record, DOMAIN_ATTR, "") or "")
+
+
+# ---------- 错误/通知的「标题 / 明细」显式契约(计划 26-12-07-2105 批次1) ----------
+# 产生点在 logger.log 的 extra 上打标, 出口(webui 错误历史 / 通知面板)只读这两个键 ——
+# 渲染层不再按标点猜切分。未打标 = 空串, 出口按「标题兜底来源模块名 / 明细 = msg 原文」处理。
+TITLE_ATTR = "aq_title"
+DETAIL_ATTR = "aq_detail"
+
+
+def record_title(record: logging.LogRecord) -> str:
+    """该记录声明的短标题(未打标返回空串; 出口兜底为来源模块名)"""
+    return str(getattr(record, TITLE_ATTR, "") or "")
+
+
+def record_detail(record: logging.LogRecord) -> str:
+    """该记录声明的明细原文(未打标返回空串; 出口兜底为 record.getMessage())"""
+    return str(getattr(record, DETAIL_ATTR, "") or "")
+
+
+def notify(
+    logger: logging.Logger,
+    level: int,
+    title: str,
+    detail: str = "",
+    *,
+    domain: str = "",
+    silent: bool = False
+) -> None:
+    """通用日志出口: 把「标题 / 明细 / 归属层 / 档位」显式挂到 record 上后交给 logger
+
+    与 hr/log.py::emit 同范式(logger.log + extra), 但标题/明细由调用点直接给出 —— 这两个字段
+    是**契约**, 不是从文案里再切一次来的。日志正文取 title(短, 人眼第一行), detail 只随
+    record 走给结构化出口。
+    """
+    logger.log(
+        level,
+        title,
+        extra={
+            TITLE_ATTR: str(title or ""),
+            DETAIL_ATTR: str(detail or ""),
+            DOMAIN_ATTR: str(domain or ""),
+            SILENT_ATTR: bool(silent),
+        }
+    )

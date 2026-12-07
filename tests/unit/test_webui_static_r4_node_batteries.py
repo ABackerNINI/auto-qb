@@ -36,10 +36,10 @@
   app.js(探针零手抄), 分开 eval 常量不可见必 ReferenceError; watch 派发以 state.js
   watch.colStyle handler 同体(_colStyleSyncAttrs)显式调用模拟(真机由 Vue deep watch 承担)。
   无 node 静默跳过
-- test_r4_fx_mount_toast_split_and_rows_ghost: R5#193 —— flux fx 挂载层 node 电池(fx-mount.js 是 IIFE,
-  桩 DOM/BOM 后真跑): TOAST_SPLIT 拆段正则族(主标题+说明两段落地/无分隔符与括号头与超 14 字头与
-  说明不足 2 字单行 —— trim 后计长, 分隔符后连接空格不算门槛/全角冒号与逗号分隔/单行也挂 toast-txt)+ toastSync 差分 stamp(rise/队列牌/倒计时
-  只归 own 条/danger 原位升级)+ rows 行差分(首轮只建缓存/增删检出排一帧/退场幽灵克隆定格 row-out
+- test_r4_fx_mount_toast_sync_and_rows_ghost: R5#193 —— flux fx 挂载层 node 电池(fx-mount.js 是 IIFE,
+  桩 DOM/BOM 后真跑): toastSync 差分 stamp(rise/队列牌/倒计时只归 own 条/danger 原位升级)+
+  挂载层不切句(span 原文逐字保留; 标题/明细由模板按显式契约渲染, 计划 26-12-07-2105)+
+  rows 行差分(首轮只建缓存/增删检出排一帧/退场幽灵克隆定格 row-out
   附回原容器/入场行 stamp row-in + --fx-row-h 实测覆写/入场毕摘 stamp(animationend 名/目标守卫,
   属性与行内行高一并清, 监听自摘)/无增删不排帧; 2026-11-14 顺手修扩)
 - test_r4_dt05_advice_dispatch: R5#95(P13) —— 05 adviceFor 五类关键词分派经 rowsFn 真跑(失败桶
@@ -1331,7 +1331,7 @@ console.log(JSON.stringify({
 
 # R5#193: fx 挂载层(fx-mount.js) -------------------------------------------------
 # fx-mount.js 是 IIFE, 顶层就要 window.AQB_FX 与 document —— 桩最小 DOM/BOM 后 eval 真跑;
-# TOAST_SPLIT/rows 是模块私有, 经导出面 toastSync/rows 驱动(与浏览器消费点同一入口)。
+# toast 动效/rows 是模块私有, 经导出面 toastSync/rows 驱动(与浏览器消费点同一入口)。
 _NODE_FX_MOUNT_PROBE = r"""
 const fs = require("fs");
 const rafQ = [];
@@ -1390,51 +1390,26 @@ const checks = [];
 const ok = (n, c) => checks.push([n, !!c]);
 const MNT = window.AQB_FX_MOUNT;
 
-// ---------- TOAST_SPLIT 拆段正则(经 toastSync 消费面驱动) ----------
-function mkToast(text, cls, id) {
+// ---------- toastSync 动效盖章(标题/明细由模板按显式契约渲染, 挂载层只管动画) ----------
+function mkToast(title, cls, id) {
   const span = mkEl("span");
-  span.textContent = text;
+  span.textContent = title;
   const n = mkEl("div");
   n.children.push(span);
   n.attrs["class"] = cls || "toast";
   if (id != null) n.attrs["data-id"] = id;
   return { n, span };
 }
-const t1 = mkToast("已执行: 重命名", "toast", "id1");
+const t1 = mkToast("已执行", "toast", "id1");
 const t2 = mkToast("无分隔符的一句话", "toast", "id2");
-const t3 = mkToast("一二三四五六七八九十甲乙丙丁戊: 说明超限", "toast", "id3");  // 头 15 字 > 14 上限
-const t4 = mkToast("一二三四五六七八九十甲乙丙丁: 边界十四字", "toast", "id4");  // 头恰 14 字
-const t5 = mkToast("复制(3): 文件", "toast", "id5");                            // 括号不是分隔符
-const t6 = mkToast("已执行:x", "toast", "id6");                                 // 说明不足 2 字(无空格)
-const t7 = mkToast("已执行: 重命名", "toast", "id7");                           // 全角冒号
-const t8 = mkToast("已复制, 名称已写入剪贴板", "toast", "id8");                  // 逗号分隔
-const t9 = mkToast("保存失败: 磁盘已满", "toast error", "id9");                  // danger 原位升级
-const t10 = mkToast("已执行: x", "toast", "id10");  // 说明侧 trim 后 1 字: 连接空格不算门槛 -> 单行(issue 26-11-08-0229 #12)
-const t11 = mkToast("已复制: 名称 ", "toast", "id11");  // 尾随空格容忍: 说明 trim 后恰 2 字 -> 照拆
-const toasts = [t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11];
+const t9 = mkToast("保存失败", "toast error", "id9");
+const toasts = [t1, t2, t9];
 wrap.children.push(...toasts.map((t) => t.n));
 MNT.toastSync(4000, "id1");
-ok("拆段: 半角冒号两段落地(标题+说明)", t1.span.children.length === 2
-  && t1.span.children[0].className === "toast-t" && t1.span.children[0].textContent === "已执行"
-  && t1.span.children[1].className === "toast-s" && t1.span.children[1].textContent === "重命名");
-ok("拆段: 全角冒号同族", t7.span.children.length === 2
-  && t7.span.children[0].textContent === "已执行" && t7.span.children[1].textContent === "重命名");
-ok("拆段: 逗号分隔(说明为名字/计数)", t8.span.children.length === 2
-  && t8.span.children[0].textContent === "已复制" && t8.span.children[1].textContent === "名称已写入剪贴板");
-ok("拆段: 头恰 14 字上界命中", t4.span.children.length === 2
-  && t4.span.children[0].textContent === "一二三四五六七八九十甲乙丙丁");
-ok("残留单行: 无分隔符", t2.span.children.length === 0 && t2.span._classes.includes("toast-txt"));
-ok("残留单行: 头 15 字超上限(拆段退回单行)", t3.span.children.length === 0);
-ok("残留单行: 括号不是分隔符", t5.span.children.length === 0);
-ok("残留单行: 说明不足 2 字(无空格)", t6.span.children.length === 0);
-ok("残留单行: 说明侧 trim 后 1 字(分隔符后连接空格不计入门槛, issue 26-11-08-0229 #12)", t10.span.children.length === 0);
-ok("拆段: 说明 trim 后恰 2 字且带尾随空格照拆", t11.span.children.length === 2
-  && t11.span.children[0].textContent === "已复制" && t11.span.children[1].textContent === "名称");
-ok("单行也挂 toast-txt(flex:1/min-width:0 生效)", t2.span._classes.includes("toast-txt"));
 ok("stamp: 新条 rise + 队列牌(栈内已有多条)", t1.n.attrs["data-fx"] === "rise" && t1.n.attrs["data-fx-queue"] === "");
 ok("stamp: 倒计时只归 own 条(ttl 精确命中 data-id)", t1.n.attrs["data-fx-cd"] === "" && t2.n.attrs["data-fx-cd"] === undefined);
 ok("stamp: danger 条原位升级 rise danger", t9.n.attrs["data-fx"] === "rise danger");
-ok("文本安全: 标题/说明经 textContent 落地(非 innerHTML)", t1.span.children[0].textContent === "已执行");
+ok("挂载层不再切句: span 原文逐字保留且无子节点", t1.span.textContent === "已执行" && t1.span.children.length === 0);
 ok("扫描: FX.scan 被触发", scans > 0);
 
 // ---------- rows 行差分与幽灵退场 ----------
@@ -2306,8 +2281,8 @@ def test_r4_colstyle_engine_semantics():
     _assert_battery(report, "列风格引擎电池")
 
 
-def test_r4_fx_mount_toast_split_and_rows_ghost():
-    """R5#193: fx 挂载层 node 电池 —— TOAST_SPLIT 拆段正则族 + rows 行差分与幽灵退场 + row-in stamp 生命周期"""
+def test_r4_fx_mount_toast_sync_and_rows_ghost():
+    """R5#193: fx 挂载层 node 电池 —— toastSync 动效盖章(不切句) + rows 行差分与幽灵退场 + row-in stamp 生命周期"""
     report = _run_probe(_NODE_FX_MOUNT_PROBE, os.path.join(STATIC_ROOT, "flux", "fx-mount.js"))
     _assert_battery(report, "fx 挂载层电池")
 

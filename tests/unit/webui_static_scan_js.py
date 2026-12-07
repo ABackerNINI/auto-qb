@@ -33,7 +33,6 @@ from webui_static_scan_common import (
     _section_members,
     _strip_js_comments,
     _toast_kinds_in_use,
-    _toast_literal_texts,
 )
 from webui_static_scan_css import (
     _scan_backdrop_filter,
@@ -627,9 +626,8 @@ def _scan_message_surface_parity(problems):
       中性档就是基线, 不单列)。warn 档此前正是整档缺失: 21 处调用点在四套皮肤下与 info
       完全同貌(既无琥珀描边也无琥珀图标), 肉眼读成"普通提示";
     6. **文字排版 = D6-2「倒计时进度条」骨架**(用户四轮口径): `.toast` 基座顶对齐 + 600 字重,
-      `.toast-txt/.toast-s` 两行块级(13/600 + 12/--fg-muted/400), 且 flux/fx-mount.js 的
-      toastSync 必须调 `shapeToastText(n)` —— 共享模板只有一条 span, 两段由挂载层拆; JS 缺席
-      时全部退回单行而 CSS 守阵看不出来, 故这条要连 JS 一起钉。
+      `.toast-txt/.toast-s` 两行块级(13/600 + 12/--fg-muted/400); 标题/明细由调用点显式传入,
+      共享模板按 detail 是否为空渲染单行 span 或两节点 —— 挂载层不再按标点猜切文案。
 
     WARN: 只钉 flux —— 另三套皮肤仍是 fork 前的平面方角配方(本轮范围守恒, 未统一它们);
       本条与该范围一并对齐, 将来三皮肤也统一时把 _UI_ALL 换上来即可。
@@ -757,18 +755,8 @@ def _scan_message_surface_parity(problems):
         for token in must:
             if token not in body:
                 problems.append(f"flux `{sel}` 缺 {token} —— {why} 漂移")
-    # 拆段器: 共享模板只有一条 `<span>{{ t.text }}</span>`(四皮肤共用, 不动模板), 两段由
-    # flux/fx-mount.js::shapeToastText 在挂载层拆。JS 缺席 = 全部退回单行, CSS 守阵看不出这事。
     mount_js = os.path.join(STATIC_ROOT, "flux", "fx-mount.js")
     js = open(mount_js, encoding="utf-8").read() if os.path.isfile(mount_js) else ""
-    if "shapeToastText(n);" not in js:
-        problems.append(
-            "flux/fx-mount.js 的 toastSync 未调 shapeToastText(n) —— 提示条退回单行,"
-            "D6-2 的标题/明细两行排版落不了地(CSS 侧看不出来)"
-        )
-    elif '"toast-t"' not in js or '"toast-s"' not in js:
-        problems.append("shapeToastText 拆出的段名不是 toast-t / toast-s —— 与 views.css 文字区选择器对不上")
-
     # 位置与队列(用户八轮, 2026-11-02): 1. 提示条必须坐在状态栏**之上** —— 状态栏是常驻仪表盘,
     # 压上去等于盖住速率(报障原话「通知挡住了状态栏」); 2. 队列重排要真做: toastSync/toastDrop
     # 都得调 flipStack, 缺一处就回到"新条插入/旧条退场时邻居瞬移"(报障的「互相重叠」另一半)。
@@ -887,40 +875,6 @@ def _scan_message_surface_parity(problems):
         )
 
 
-def _scan_toast_copy_two_part(problems):
-    """toast 文案守阵(2026-11-02 六轮): 每条提示条文案都要是「主标题: 说明」
-
-    背景: 提示条排版改成标题行 + 说明行(见 _scan_message_surface_parity), 但两行的前提是
-    **文案本身带分隔符**。用户口径「都改成主标题+说明」= 生产文案也统一 —— 本轮把 58 处没有
-    分隔符的回执补上了说明句(「已导出 .torrent」→「已导出: .torrent 文件已保存」之类),
-    否则同一屏里永远混着"只有标题"的条, 与选定形态不一致。
-
-    判据(与 `flux/fx-mount.js` 的 `TOAST_SPLIT` 同一条规则, 改一处要同步另一处):
-      `主标题` = 首个 `:` / `：` / `,` / `，` 之前, ≤14 字且不含括号;
-      `说明` = 其后 ≥2 字, **按 trim 后计长** —— 分隔符后的连接空格(口径是 ": " / ", " 接说明)
-      不算进 2 字门槛(2026-11-08 对齐运行时, issue 26-11-08-0229 #12)。说明门槛低到 2 字是刻意的
-      —— 「已执行: 重命名」这种短回执的说明就是一个名字, 门槛再高它们又会退回单行。
-
-    只判**首参是字面量/模板**的调用: `this.toast(g.title)` / `toast(text, ...)` 这类文案由
-    调用方运行时决定, 静态无从判定(它们的实参往往来自后端或常量表), 跳过而不是误报。
-    注释与字符串里的 `toast(` 不算调用(注释里讨论 toast 的地方很多)。
-    """
-    pattern = re.compile(r"^([^:：,，()（）\n]{1,14})[:：,，]\s*([\s\S]{2,})$")
-    for name in sorted(os.listdir(os.path.join(STATIC_ROOT, "shared"))):
-        if not name.endswith(".js"):
-            continue
-        path = os.path.join(STATIC_ROOT, "shared", name)
-        src = open(path, encoding="utf-8").read()
-        for line_no, text in _toast_literal_texts(src):
-            m = pattern.match(text)
-            if not (m and len(m.group(2).strip()) >= 2):
-                problems.append(
-                    f"shared/{name}:{line_no} toast 文案不是「主标题: 说明」形态: {text[:40]!r}"
-                    " —— 主标题 ≤14 字且不含括号, 其后用 `: ` 或 `, ` 接说明(≥2 字, trim 后计长); "
-                    "文案决定提示条能不能排成两行, 单行条会与选定形态分家"
-                )
-
-
 def _scan_frontend_assets():
     """扫描 webui/static 返回问题清单(空 = 健康)
 
@@ -996,11 +950,9 @@ def _scan_frontend_assets():
        **进行中 → 结果统一两段式**: 所有 `{ sticky: true }` 只能出现在统一工厂 `_runningToast` 体内
        (手搓 = 绕开最短展示与归档口径), 结算一律走 `_settleRunningToast`(全 shared 汇总调用点下限 10,
        防整条链路退回原位改字), 归档条文案不许写进行时态(它结算后要留在队列里与结果条并存)。
-    21. toast 文案 = 「主标题: 说明」(见 _scan_toast_copy_two_part, 2026-11-02 六轮): 每条提示条
-       文案都要能被 fx-mount.js 的 `TOAST_SPLIT` 拆成两行 —— 主标题 ≤14 字(不含括号) + `: ` / `, `
-       后接说明(≥2 字, trim 后计长, 分隔符后的连接空格不算门槛)。提示条排版改成标题行 + 说明行之后, "文案本身没有说明"就是新的分家来源
-       (用户六轮口径「都改成主标题+说明」, 本轮把 58 处没有分隔符的回执补上了说明句)。
-       只判首参是字面量/模板的调用; `toast(g.title)` 这类运行时决定的文案跳过(静态无从判定)。
+    21. toast 文字排版 = 显式契约(计划 26-12-07-2105): 标题/明细由调用点传入 opts.detail,
+       共享模板按 detail 是否为空渲染单行 span 或 `.toast-t`/`.toast-s` 两节点 —— 挂载层
+       按标点猜切句的旧实现已退役, 不再有文案形态守阵。
 
     22. flux 弹窗毛玻璃与浮层底对照(见 _scan_flux_modal_frost, 2026-11-03 / 2026-11-04 反转): `.modal`
        必须同时保留无前缀与 `-webkit-` blur, 且底走 `--msg-base: var(--bg-card)` 半透明角色面 ——
@@ -1109,7 +1061,6 @@ def _scan_frontend_assets():
     _scan_state_color_tokens(problems)
     _scan_message_surface_parity(problems)
     _scan_flux_modal_frost(problems)
-    _scan_toast_copy_two_part(problems)
     _scan_statusbar_speed_width(problems)
     _scan_typography_literal_ratchet(problems)
     _scan_status_strip_height_lock(problems)

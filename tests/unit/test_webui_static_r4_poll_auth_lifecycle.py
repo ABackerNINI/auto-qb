@@ -156,9 +156,10 @@ const ok = (name, cond) => checks.push([name, !!cond]);
 
   // 6b. S1-b: errlog 事件即到即交落袋单点, 不额外发 GET、坏帧忽略
   ok("startEvents 注册 errlog 监听", (es2.handlers.errlog || []).length === 1);
-  es2.emit("errlog", { data: '{"seq":7,"level":"WARNING","msg":"S1-b"}' });
+  es2.emit("errlog", { data: '{"seq":7,"level":"WARNING","title":"S1-b","detail":"明细","src":"webui"}' });
   ok("errlog 事件原样交 onErrlogEvent(小真值, 不额外塞 ts)", ctx.errEvents.length === 1 &&
-    ctx.errEvents[0].seq === 7 && ctx.errEvents[0].msg === "S1-b" && !("ts" in ctx.errEvents[0]));
+    ctx.errEvents[0].seq === 7 && ctx.errEvents[0].title === "S1-b" &&
+    ctx.errEvents[0].detail === "明细" && ctx.errEvents[0].src === "webui" && !("ts" in ctx.errEvents[0]));
   es2.emit("errlog", { data: "not-json" });
   ok("errlog 坏帧忽略(不污染历史)", ctx.errEvents.length === 1);
   ok("事件路径零 GET(只换过票)", ticketCalls.every((p) => p === "/api/events/ticket"));
@@ -528,23 +529,26 @@ const mk = () => Object.assign({}, M, {
   api: async () => ({ items: [], last: 0 }),
 });
 // 连续到达 seed: 逐条推进游标, 首条 seq=1 时 1 > 0+1 为假 —— 不触发间隙侦测(模拟 boot 已拉全)
-const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ seq: s, level: "WARNING", msg: "w" + s }); };
+const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ seq: s, level: "WARNING", title: "w" + s, detail: "d" + s, src: "webui" }); };
 
 (async () => {
-  // 1. 事件落袋: 去重键 / 未读 / 游标 / 无 ts 载荷补到达时刻
+  // 1. 事件落袋: 去重键 / 未读 / 游标 / 无 ts 载荷补到达时刻 / title/detail/src 显式契约
   const c = mk();
-  c.onErrlogEvent({ seq: 7, level: "WARNING", msg: "w7" });
+  c.onErrlogEvent({ seq: 7, level: "WARNING", title: "w7", detail: "d7", src: "webui" });
   ok("事件入历史且 id=b7", c._errHistory.length === 1 && c._errHistory[0].id === "b7");
+  ok("事件 title/detail/src 逐字段透传", c._errHistory[0].title === "w7" &&
+    c._errHistory[0].detail === "d7" && c._errHistory[0].src === "webui");
   ok("面板关闭计未读", c._errUnread === 1);
   ok("游标推进到 seq", c._errLogCursor === 7);
   const sec = Date.now() / 1000;
   const clocks = [_errBackendClock(sec), _errBackendClock(sec - 1), _errBackendClock(sec + 1)];
-  ok("无 ts 载荷补到达时刻(不落 1970)", clocks.indexOf(c._errHistory[0].ts) >= 0);
-  c.onErrlogEvent({ seq: 7, level: "WARNING", msg: "w7 dup" });
+  ok("无 ts 载荷补到达时刻(epoch 毫秒, 不落 1970)", clocks.indexOf(c._errHistory[0].ts) >= 0 &&
+    typeof c._errHistory[0].ts === "number");
+  c.onErrlogEvent({ seq: 7, level: "WARNING", title: "w7 dup", detail: "d7 dup", src: "webui" });
   ok("重复 seq 不重复入列/计未读", c._errHistory.length === 1 && c._errUnread === 1);
 
   // 2. 乱序: 迟到的低 seq 按降序插在后面, 游标不倒退
-  c.onErrlogEvent({ seq: 5, level: "ERROR", msg: "e5 late" });
+  c.onErrlogEvent({ seq: 5, level: "ERROR", title: "e5 late", detail: "d5 late", src: "webui" });
   ok("迟到低 seq 按 seq 降序插入", c._errHistory.map((e) => e.seq).join(",") === "7,5");
   ok("迟到低 seq 不倒退游标", c._errLogCursor === 7);
   ok("迟到低 seq 仍计未读", c._errUnread === 2);
@@ -554,12 +558,12 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
   seed(c2, 4);
   ok("连续到达不记回退游标", c2._errReconcileAfter === null);
   c2.api = async (path) => path.indexOf("after=4") >= 0
-    ? { items: [{ seq: 5, ts: TS, level: "ERROR", msg: "e5 missed" }], last: 5 }
+    ? { items: [{ seq: 5, ts: TS, level: "ERROR", title: "e5 missed", detail: "d5 missed", src: "webui" }], last: 5 }
     : { items: [], last: 5 };
   await c2._pullErrlog(true);
   ok("60s GET 补齐丢失事件", c2._errHistory.some((e) => e.id === "b5") && c2._errLogCursor === 5);
   ok("断档期 GET 补回的错误亮未读(+1)", c2._errUnread === 5);  // seed 4 + e5
-  c2.api = async () => ({ items: [{ seq: 5, ts: TS, level: "ERROR", msg: "e5 dup" }], last: 5 });
+  c2.api = async () => ({ items: [{ seq: 5, ts: TS, level: "ERROR", title: "e5 dup", detail: "d5 dup", src: "webui" }], last: 5 });
   await c2._pullErrlog(true);
   ok("同 seq 经 GET 重复回捞不二次计未读(去重先行)", c2._errHistory.length === 5 && c2._errUnread === 5);
 
@@ -569,8 +573,8 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
   c3.api = async (path) => {
     if (path.indexOf("after=9") >= 0) return { items: [], last: 1 };
     if (path.indexOf("after=0") >= 0) return { items: [
-      { seq: 1, ts: TS, level: "WARNING", msg: "n1" },
-      { seq: 2, ts: TS, level: "ERROR", msg: "n2" },
+      { seq: 1, ts: TS, level: "WARNING", title: "n1", detail: "d1", src: "webui" },
+      { seq: 2, ts: TS, level: "ERROR", title: "n2", detail: "d2", src: "webui" },
     ], last: 2 };
     return { items: [], last: 0 };
   };
@@ -583,16 +587,16 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
   // 5. S1 补充: 低 seq 丢 + 高 seq 先到推游标 -> 60s GET 用回退游标回捞, 不重复计、游标不倒退
   const c4 = mk();
   seed(c4, 4);
-  c4.onErrlogEvent({ seq: 7, level: "ERROR", msg: "e7" });   // seq5/6 被 notify 队列丢弃
+  c4.onErrlogEvent({ seq: 7, level: "ERROR", title: "e7", detail: "d7", src: "webui" });   // seq5/6 被 notify 队列丢弃
   ok("间隙侦测记回退游标=最后连续位", c4._errReconcileAfter === 4 && c4._errLogCursor === 7);
   const paths4 = [];
   c4.api = async (path) => {
     paths4.push(path);
     return path.indexOf("after=4") >= 0
       ? { items: [
-          { seq: 5, ts: TS, level: "WARNING", msg: "e5 backfill" },
-          { seq: 6, ts: TS, level: "ERROR", msg: "e6 backfill" },
-          { seq: 7, ts: TS, level: "ERROR", msg: "e7 dup" },
+          { seq: 5, ts: TS, level: "WARNING", title: "e5 backfill", detail: "d5 backfill", src: "webui" },
+          { seq: 6, ts: TS, level: "ERROR", title: "e6 backfill", detail: "d6 backfill", src: "webui" },
+          { seq: 7, ts: TS, level: "ERROR", title: "e7 dup", detail: "d7 dup", src: "webui" },
         ], last: 7 }
       : { items: [], last: 7 };
   };
@@ -608,8 +612,8 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
   // 6. 多缺口连续到达: min 只退不进, 保住最早那个缺口
   const c5 = mk();
   seed(c5, 4);
-  c5.onErrlogEvent({ seq: 7, level: "ERROR", msg: "gap7" });   // 回退 4
-  c5.onErrlogEvent({ seq: 12, level: "ERROR", msg: "gap12" }); // 回退仍 4(不抬到 6)
+  c5.onErrlogEvent({ seq: 7, level: "ERROR", title: "gap7", detail: "d7", src: "webui" });   // 回退 4
+  c5.onErrlogEvent({ seq: 12, level: "ERROR", title: "gap12", detail: "d12", src: "webui" }); // 回退仍 4(不抬到 6)
   ok("多个缺口保住最早的回退点", c5._errReconcileAfter === 4 && c5._errLogCursor === 12);
 
   // 7. GET 在途期间新事件重新标记缺口: 回退点变了就不清, 留下一轮继续捞
@@ -617,9 +621,9 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
   seed(c6, 4);
   c6.api = async (path) => {
     ok("无缺口时 60s GET 仍用游标", path.indexOf("after=4") >= 0);
-    c6.onErrlogEvent({ seq: 5, level: "WARNING", msg: "mid5" });  // 连续, 不标缺口
-    c6.onErrlogEvent({ seq: 6, level: "WARNING", msg: "mid6" });  // 连续, 不标缺口
-    c6.onErrlogEvent({ seq: 9, level: "ERROR", msg: "mid9" });    // 跳变: 回退点=6
+    c6.onErrlogEvent({ seq: 5, level: "WARNING", title: "mid5", detail: "d5", src: "webui" });  // 连续, 不标缺口
+    c6.onErrlogEvent({ seq: 6, level: "WARNING", title: "mid6", detail: "d6", src: "webui" });  // 连续, 不标缺口
+    c6.onErrlogEvent({ seq: 9, level: "ERROR", title: "mid9", detail: "d9", src: "webui" });    // 跳变: 回退点=6
     return { items: [], last: 9 };
   };
   await c6._pullErrlog(false);
@@ -628,7 +632,7 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
   // 8. GET 失败: 回退游标保留, 下一轮再试
   const c7 = mk();
   seed(c7, 4);
-  c7.onErrlogEvent({ seq: 7, level: "ERROR", msg: "fail7" });
+  c7.onErrlogEvent({ seq: 7, level: "ERROR", title: "fail7", detail: "d7", src: "webui" });
   c7.api = async () => { throw new Error("boom"); };
   await c7._pullErrlog(false);
   ok("GET 失败保留回退游标", c7._errReconcileAfter === 4);
@@ -636,12 +640,12 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
   // 9. 后端重启 reseed: 旧代 seq 的回退点必须同步清空, 不污染重拉全量
   const c8 = mk();
   seed(c8, 9);
-  c8.onErrlogEvent({ seq: 12, level: "ERROR", msg: "gap12" });
+  c8.onErrlogEvent({ seq: 12, level: "ERROR", title: "gap12", detail: "d12", src: "webui" });
   ok("reseed 前回退游标在册", c8._errReconcileAfter === 9);
   c8.api = async (path) => {
     if (path.indexOf("after=9") >= 0) return { items: [], last: 2 };  // last<cursor -> 重启
     if (path.indexOf("after=0") >= 0) return { items: [
-      { seq: 1, ts: TS, level: "WARNING", msg: "n1" },
+      { seq: 1, ts: TS, level: "WARNING", title: "n1", detail: "d1", src: "webui" },
     ], last: 1 };
     return { items: [], last: 0 };
   };
@@ -659,7 +663,7 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
   try { c9._startErrPoll(); } finally { global.setInterval = realSetInterval; }
   ok("60s 对账定时器节拍=60000 且回调在册", pollMs === 60000 && typeof pollCb === "function");
   c9.api = async (path) => path.indexOf("after=2") >= 0
-    ? { items: [{ seq: 3, ts: TS, level: "ERROR", msg: "e3 gap" }], last: 3 }
+    ? { items: [{ seq: 3, ts: TS, level: "ERROR", title: "e3 gap", detail: "d3 gap", src: "webui" }], last: 3 }
     : { items: [], last: 3 };
   await pollCb();
   ok("SSE 断档期错误由真实 60s GET 补回后未读徽标 +1", c9._errUnread === 3 && c9._errHistory.some((e) => e.id === "b3"));

@@ -1,17 +1,17 @@
 topic: webui-notice-panel-redesign
 plan: memory-bank/plans/26-12-07-2105-plan-webui-notice-panel-redesign.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: contract
-  state: open
-  evidence: ''
-  updated: 2026-12-07 21:05
+  state: done
+  evidence: aq_title/aq_detail + record_title/record_detail/notify 落地, 打标可读且未打标返回空串
+  updated: 2026-12-07 23:09
 - id: backend
-  state: open
-  evidence: ''
-  updated: 2026-12-07 21:05
+  state: done
+  evidence: append_err 关键字签名, 单点折叠截断, 环/SSE//api/errlog 换形为 title/detail/src, 无 msg 兼容
+  updated: 2026-12-07 23:09
 - id: frontend
   state: open
   evidence: ''
@@ -30,5 +30,20 @@ events:
   step: ''
   from: ''
   to: grilling 两轮拍板 D1-D13 + 代码取证 + 三套可交互原型 + 五步实施与守阵清单成稿
+- time: 2026-12-07 23:09
+  command: kb.step
+  step: contract
+  from: open
+  to: done
+- time: 2026-12-07 23:09
+  command: kb.step
+  step: backend
+  from: open
+  to: done
+- time: 2026-12-07 23:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次1 S1/S2 完成: title/detail/src 显式契约贯通后端到前端; TOAST_SPLIT 全退役; 评审 F1(toast 单行 DOM)已修, r2 复评闭合。review 对照表: F1 单行 span 丢 toast-txt 且 v-if 注释占位 -> 改单 span.toast-txt + v-for 条件子节点, 无注释占位且双行仍分节点。'
 hold: ''
-checksum: 253d5cf1fda1a8cee979fb246b5c7cace01c768cf0250fae9d14e78d0ead187f
+checksum: a935966f6047643439c7f5ccbb1ccd848df9a0e0867cb1fbbc678652e493fd8b
