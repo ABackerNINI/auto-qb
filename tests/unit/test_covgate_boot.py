@@ -25,7 +25,8 @@
 - test_gate_fires_fail_line_in_subprocess: 集成 —— 子进程窄收集面跑带覆盖率的 pytest, 断言收尾出现
   `FAIL Required test coverage of`(阈值真生效); TMPDIR 由既有自举接管, 不手工加前缀
 - test_gate_effective_under_xdist_dir_collection: 真实失败形态 —— `pytest tests -n 2`(目录形参 + xdist)
-  下覆盖率非 0 且打出 FAIL 行(单进程用例盖不住 controller 不加载 unit conftest 的那条路径)
+  下覆盖率非 0 且打出 FAIL 行(单进程用例盖不住 controller 不加载 unit conftest 的那条路径);
+  600s 超时后 sidefx 清理仍在 finally 执行, TimeoutExpired 照常抛出不吞
 - test_root_conftest_applies_covgate: 静态守阵 —— tests/conftest.py 的 pytest_configure 必须调
   `_covgate.apply`(行为用例在单进程下仍会绿, 删掉根 conftest 只有这条能抓)
 """
@@ -193,6 +194,8 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
     11-27..12-06 失效的正是这条路径 —— controller 启动期不加载 tests/unit/conftest.py, 阈值与
     retarget 双失效 -> `TOTAL 0%` 且不 FAIL。上面那条单进程用例盖不住它(单进程下 unit conftest
     自己就 apply 了)。这里保留 xdist 与目录形参, 只把收集面用 `-k` 收窄控耗时。
+    嵌套 pytest 给 600s 超时; sidefx 清理放 finally, 超时也剔除守阵自己的 POPEN,
+    异常照常抛出不吞, 不污染后续用例。
     """
     repo = Path(__file__).resolve().parents[2]
     cmd = [
@@ -208,13 +211,17 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
         "--cov-branch",
         "--cov-report=term",
     ]
-    proc = subprocess.run(
-        cmd, cwd=str(repo), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300
-    )
-    sidefx_recorder.records[:] = [
-        r for r in sidefx_recorder.records
-        if not (r[0] == "POPEN" and isinstance(r[1], (list, tuple)) and list(r[1]) == cmd)
-    ]
+    try:
+        proc = subprocess.run(
+            cmd, cwd=str(repo), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600
+        )
+    finally:
+        # 守阵自己发起的嵌套 pytest 的 POPEN 必须剔除; 即使 subprocess.run 超时(TimeoutExpired)
+        # 也走这里, 否则 sidefx teardown 判越界会连带把别的用例打成 ERROR。异常照常抛出不吞。
+        sidefx_recorder.records[:] = [
+            r for r in sidefx_recorder.records
+            if not (r[0] == "POPEN" and isinstance(r[1], (list, tuple)) and list(r[1]) == cmd)
+        ]
     out = proc.stdout + proc.stderr
     totals = re.search(r"^TOTAL\s+\d+\s+\d+\s+(?:\d+\s+)*?(\d+(?:\.\d+)?)%", out, re.MULTILINE)
     assert totals is not None, f"未见 TOTAL 行(覆盖率报告没生成):\n{out[-4000:]}"

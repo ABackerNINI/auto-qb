@@ -1,0 +1,17 @@
+{
+  "_meta": {
+    "method": "AST 扫 src/auto_qb 下全部 .py: Call.func 为 Attribute 且 attr in warning/error/exception/critical, 接收者 unparse 后属于 logger/log/logging 的调用点计 1; parser.error 等同名非日志方法不计, notify(logger, level, title, detail) 是 Name 调用不计。按调用点计数, 同一行多次分别计。",
+    "purpose": "计划 26-12-07-2105 S5 棘轮: 未走 notify() 的 WARNING+ 直呼调用点只减不增。新增打标点应改用 infra.logging.notify 显式传 title/detail/domain, 迁移一批即下调 total。",
+    "structure": "顶层 total 为实测调用点数; by_level 为四级分别计数; files_scanned 为参与扫描的 .py 文件数。判红: 实测 total > 基线 total; 基线只许下调, 且不得高于 INITIAL_CEILING。",
+    "sampled_at": "2026-12-08, S5 守阵落地前; 207 个 .py 文件, 299 个直呼调用点",
+    "scope": "src/auto_qb/**/*.py 全树; 不扫 tests/scripts/tools, 不按模块豁免。空扫描集或基线不可读一律判红, 防守阵空转。"
+  },
+  "total": 299,
+  "by_level": {
+    "warning": 246,
+    "error": 46,
+    "exception": 6,
+    "critical": 1
+  },
+  "files_scanned": 207
+}

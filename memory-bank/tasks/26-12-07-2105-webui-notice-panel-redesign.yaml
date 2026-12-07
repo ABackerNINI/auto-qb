@@ -1,7 +1,7 @@
 topic: webui-notice-panel-redesign
 plan: memory-bank/plans/26-12-07-2105-plan-webui-notice-panel-redesign.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: contract
@@ -21,9 +21,9 @@ steps:
   evidence: 'A 收件箱五项交互接线: chip/搜索/展开/水位/清空确认 + Tab/Esc/reduced-motion; 水位用开面板时 id 快照, 关面板即失效, 零持久化'
   updated: 2026-12-08 02:42
 - id: guards
-  state: open
-  evidence: ''
-  updated: 2026-12-07 21:05
+  state: done
+  evidence: 'S5: 契约单测132/notify AST棘轮92+基线17/e2e127; test.quick 7504 passed; playwright 新spec 2 passed'
+  updated: 2026-12-08 03:47
 events:
 - time: 2026-12-07 21:18
   command: kb.wrap
@@ -70,5 +70,15 @@ events:
   step: ''
   from: ''
   to: '批次3 S4b+S3b 完成: 面板五项交互与键盘可达上线, error/timeout 明细全量回补; 未做 e2e(下批 S5)'
+- time: 2026-12-08 03:47
+  command: kb.step
+  step: guards
+  from: open
+  to: done
+- time: 2026-12-08 03:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次4 S5 收口: notice_contract + notify ratchet(基线299只减不增) + notice-panel e2e 双皮肤@fast真跑2 passed; 待办: .mjs TS 类型标注 SyntaxError 坑档未建'
 hold: ''
-checksum: 53fa6ce6a75c65d2e83ef4fd32eb76d70921befdf5dd77aa5c65cdbd0e091454
+checksum: ef6657ca8fa9789fd4596865eef6e0138863aec46607f64b56655986f06ed5a9

@@ -96,8 +96,8 @@ timeout = 60
 
 # [tasks."kb.docmap"]
 # # 主键校验 + 认领链双向守卫: 目标项目的第一份带 doc-topic / Refs 的文档建起来后再挂
-# run     = ["python3 <skill-dir:memory-bank>/scripts/gen_doc_map.py --check"]
-# timeout = 60
+# run     = ["uv run python <skill-dir:memory-bank>/scripts/gen_doc_map.py --check"]
+# timeout = 180
 # when    = "改了 KB 文档主键/Refs 认领链后自查"
 # note    = "缺 doc-topic/Topics 或单向链即红; 空库判红「没有任何件声明引用」—— 不满足对新空库恒绿, 故不在 kb.check 默认链"
 #
