@@ -220,7 +220,8 @@ window.CONFIG_EDITOR = {
         // 口径(issue 26-09-28-2135): R 级/readonly 字段在写盘前已回退为磁盘旧值 —— 值**没写进去**,
         // 重启也不会生效, 不能再说「需重启进程才生效」; 如实说「仅能在配置文件中修改, 本次未写入」
         if (result.restart_required && result.restart_required.length) {
-          this.toast(`已保存: 已热重载, 变更 ${n} 项; ${result.restart_required.join(", ")} 为程序托管字段, 仅能在配置文件中修改, 本次未写入`, "timeout", 9000);
+          this.toast(`已保存: 已热重载, 变更 ${n} 项; ${result.restart_required.join(", ")} 为程序托管字段, 仅能在配置文件中修改, 本次未写入`, "timeout", 9000,
+            { detail: `PUT /api/config 已落盘 ${n} 项并热重载；${result.restart_required.join(", ")} 被后端回退为磁盘旧值，需直接编辑配置文件后重启才生效。` });
         } else {
           this.toast(`已保存: 已热重载, 变更 ${n} 项`, "ok", 3500);
         }
@@ -233,7 +234,7 @@ window.CONFIG_EDITOR = {
         return true;
       } catch (e) {
         this.cfg.saveError = e.message || "未知错误";  // 供消费方原样展开聚合报错(toast 会折行)
-        this.toast("保存失败: " + (e.message || "未知错误"), "error", 9000);
+        this.toast("保存失败: " + (e.message || "未知错误"), "error", 9000, { detail: "PUT /api/config 返回错误或网络中断: " + (e.message || "未知错误") + "；配置树未写盘，界面保持上次成功快照。" });
         return false;
       } finally {
         this.cfg.saving = false;

@@ -240,7 +240,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
     _guardReannounce(t) {
       const g = this.reannounceTargetsGate(t);
       if (g.ok) return true;
-      this.toast(g.title, "error", 7000);
+      this.toast(g.title, "error", 7000, { detail: "选中的目标全部处于停止/排队/校验/错误态，qB 引擎不会处理强制汇报；请改选活跃种子后重试。" });
       return false;
     },
 });

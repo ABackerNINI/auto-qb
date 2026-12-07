@@ -123,7 +123,7 @@ window.AQB_DIALOGS = {
         await this.loadMgr();
         return true;
       } catch (e) {
-        if (!e.auth) this.toast(`${errMsg}: ${e.message}`, "error", 8000);
+        if (!e.auth) this.toast(`${errMsg}: ${e.message}`, "error", 8000, { detail: "管理对话框写请求抛错: " + e.message + "；改动未落库，列表未刷新。" });
         return false;
       } finally {
         this.mgrBusy = false;
@@ -144,7 +144,8 @@ window.AQB_DIALOGS = {
         await fn();
       } catch (e) {
         if (o.errToast) {
-          this.toast(`${o.errToast.prefix}: ${(e && e.message) || o.errToast.fallback}`, "error", o.errToast.ms);
+          this.toast(`${o.errToast.prefix}: ${(e && e.message) || o.errToast.fallback}`, "error", o.errToast.ms,
+            { detail: "面板加载/操作请求失败: " + ((e && e.message) || o.errToast.fallback) + "；面板保留原数据，onErr 回调已执行。" });
         } else if (o.err && (o.authGated === false || !e.auth)) {
           obj[o.err] = (e && e.message) || o.errFallback;
         }
@@ -170,10 +171,10 @@ window.AQB_DIALOGS = {
           if (opts.onOk) await opts.onOk();
           return true;
         }
-        this.toast(`${opts.cmdFail}: ${r.error}`, "error", 8000);
+        this.toast(`${opts.cmdFail}: ${r.error}`, "error", 8000, { detail: `waitCmd 终态 r.ok=false（${r.error}）；命令未被 qB 成功执行，弹窗保持打开便于重试。` });
         return false;
       } catch (e) {
-        if (!e.auth) this.toast(`${opts.sendFail}: ` + e.message, "error");
+        if (!e.auth) this.toast(`${opts.sendFail}: ` + e.message, "error", null, { detail: "POST " + url + " 抛错: " + e.message + "；命令未投递，弹窗未关闭。" });
       } finally {
         busyObj[busyKey] = false;
       }

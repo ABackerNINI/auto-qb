@@ -370,7 +370,7 @@ window.AQB_COMMANDS = {
       const p = (ev && ev.payload) || {};
       if (p.ok) return;
       const name = p.name || (p.hash || "").slice(0, 12);
-      this.toast(`跳检失败: ${name} —— ${p.message || "未知原因"}`, "error", 8000);
+      this.toast(`跳检失败: ${name} —— ${p.message || "未知原因"}`, "error", 8000, { detail: `事件载荷 p.ok=false，目标 ${name} 的强制校验未执行（${p.message || "事件未给原因"}）；种子状态未改变。` });
     },
 
     onTruthEvent(rec) {
@@ -460,12 +460,14 @@ window.AQB_COMMANDS = {
     _runningToast(text) {
       return { tid: this.toast(text, "busy", 0, { sticky: true }), text, at: Date.now() };
     },
-    async _settleRunningToast(ref, kind, text, ms = null, minShow = 900) {
+    async _settleRunningToast(ref, kind, text, ms = null, minShow = 900, detail = "") {
       if (!ref) return;
       const hold = Math.max(0, minShow - (Date.now() - ref.at));
       if (hold) await new Promise((r) => setTimeout(r, hold));
       this._finishToast(ref.tid, "info", ref.text, 4000);
-      if (text) this.toast(text, kind, ms);
+      // error/timeout 的结果条必须带明细: toast() emit 即把 detail 收进 _errHistory,
+      // 通知面板里才有可追溯的失败原因(标题只留三态计数摘要)。
+      if (text) this.toast(text, kind, ms, { detail });
     },
   },
   computed: {

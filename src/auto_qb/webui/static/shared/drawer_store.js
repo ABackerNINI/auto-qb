@@ -266,7 +266,7 @@ window.AQB_DRAWER_STORE = {
         if (cfg.notifyAtLand) this._dtNotify(src);
       } catch (e) {
         // 失败提示不看 stale: 用户发起的请求失败就该说一声(详情源 toastText 为 null, 由 error 态表达)
-        if (cfg.toastText && !silent && !e.auth) this.toast(cfg.toastText + e.message, "error");
+        if (cfg.toastText && !silent && !e.auth) this.toast(cfg.toastText + e.message, "error", null, { detail: "抽屉数据源请求失败: " + e.message + "；面板保留上一次成功数据，下一拍轮询自动重试。" });
         // P3-5: 失败标记落 state(过期响应不动它, 属于在途的新目标); 抽屉轮询期(silent)也落,
         // 否则静默失败变体永远停在空态
         if (this._drawerStale(hash, seq)) return;

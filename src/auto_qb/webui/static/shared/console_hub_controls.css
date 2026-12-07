@@ -431,13 +431,14 @@
   cursor: pointer; padding: 2px; }
 .err-x:hover { color: var(--fg); }
 
-/* chip 行 + 搜索框(S4a DOM 占位, 筛选/搜索交互下一批); 间距走全局 --sp-* 档位 */
+/* chip 行 + 搜索框(S4b 已接线); 间距走全局 --sp-* 档位 */
 .nt-tools { display: flex; align-items: center; gap: var(--sp-4); flex: none;
   padding: var(--sp-8) var(--sp-12); background: var(--surface-1); border-bottom: 1px solid var(--hairline); }
 .nt-chip { flex: none; padding: var(--sp-4) var(--sp-8); border: 1px solid var(--border-soft);
   border-radius: 999px; background: var(--surface-1); color: var(--fg-muted);
   font: inherit; font-size: var(--fs-11, 11.5px); cursor: pointer; }
 .nt-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+.nt-count { margin-left: var(--sp-4); color: var(--fg-dim); }
 .nt-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-4);
   padding-inline: var(--sp-8); border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
   background: var(--bg-elev); }
@@ -446,8 +447,7 @@
   font: inherit; font-size: var(--fs-11, 11.5px); outline: 0; }
 .nt-q::placeholder { color: var(--fg-dim); }
 
-/* 清空二次确认占位(hidden, 下一批接线); 不占高度、不抢焦点 */
-/* 占位节点的 hidden 必须压过上面的作者 display(UA [hidden] 会被作者样式盖掉) */
+/* 清空二次确认(S4b): v-if 控制显隐; hidden 规则保留给其它占位节点(作者 display 优先) */
 .nt-confirm[hidden], .nt-watermark[hidden], .nt-acts[hidden] { display: none; }
 .nt-confirm { display: flex; align-items: center; justify-content: center; gap: var(--sp-8); flex: none;
   padding: var(--sp-8) var(--sp-12); background: var(--surface-2); border-bottom: 1px solid var(--hairline);
@@ -462,7 +462,7 @@
 .nt-day { position: sticky; top: 0; z-index: 1; padding: var(--sp-8) var(--sp-12) var(--sp-4);
   font-size: var(--fs-10, 10.5px); color: var(--fg-dim); background: var(--bg-elev);
   border-bottom: 1px solid var(--hairline); }
-/* 水位线「新通知 / 更早」占位; 两侧发丝线由伪元素画, hidden 期间零占位 */
+/* 水位线「新通知 / 更早」(S4b: v-if 按 id 快照显隐); 两侧发丝线由伪元素画 */
 .nt-watermark { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-12);
   font-size: var(--fs-10); color: var(--accent-hi); background: var(--surface-1);
   border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
@@ -497,6 +497,16 @@
   cursor: pointer; padding: 2px; opacity: 0; transition: opacity var(--dur-fast) var(--ease), color var(--dur) var(--ease); }
 .nt-row:hover .err-copy, .err-copy:focus-visible { opacity: 1; }
 .err-copy:hover { color: var(--accent-hi); }
+/* S4b 键盘焦点态 + reduced-motion 归零 */
+.err-panel .err-clear:focus-visible, .err-panel .err-x:focus-visible, .err-panel .nt-chip:focus-visible,
+.err-panel .nt-confirm-yes:focus-visible, .err-panel .nt-confirm-no:focus-visible,
+.err-panel .nt-fold:focus-visible, .err-panel .err-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.err-panel .nt-search:focus-within { border-color: var(--accent); }
+.err-panel .nt-q:focus-visible { outline: 0; }  /* 焦点框画在容器上 */
+@media (prefers-reduced-motion: reduce) {
+  .err-panel, .err-panel *, .sb-err { animation-duration: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: 0s !important; }
+}
 
 /* 空态 */
 .err-empty { padding: 30px 12px; text-align: center; color: var(--fg-muted); font-size: 12.5px; }

@@ -226,9 +226,9 @@ window.AQB_DELETE = {
         const r = await this.waitCmd(resp.cmd_id);
         ok = !!(r && r.ok);
         if (ok) this.toast(`已删除: ${targets.countText}${deleteFiles ? "（含文件）" : ""}`, "ok", 3000);
-        else this.toast(`删除未完全成功: ${r.error}`, "error", 8000);
+        else this.toast(`删除未完全成功: ${r.error}`, "error", 8000, { detail: `qB 删除命令回执 r.ok=false（${r.error}）；部分种子可能仍在列表中，下一轮轮询会刷新真实状态。` });
       } catch (e) {
-        if (!e.auth) this.toast("删除命令发送失败: " + e.message, "error");
+        if (!e.auth) this.toast("删除命令发送失败: " + e.message, "error", null, { detail: "删除 POST 在送达后端前抛错: " + e.message + "；未投递删除命令，选择已清除。" });
       }
       this.clearSelection();  // 列表交下一轮 rid 轮询自然刷新(不主动 refresh)
       return ok;
@@ -288,7 +288,8 @@ window.AQB_DELETE = {
           : `${warns.length}/${jobs.length} 个目标汇报未确认`;
         const first = errs[0] || warns[0];
         await this._settleRunningToast(run, errs.length ? "error" : "timeout",
-          `${head}: ${label ? `「${label}」` : ""}${first}, 已保留未删除`, 8000);
+          `${head}: ${label ? `「${label}」` : ""}${first}, 已保留未删除`, 8000, 900,
+          `首个失败/未确认原因: ${first}；按保守口径种子全部保留未删除，可重试汇报后再发起删除。`);
         return false;
       }
       const skipN = skipped + inactive;

@@ -105,10 +105,10 @@ Object.assign(window.AQB_DRAWER.methods, {
         }
         const timeout = /执行等待超时/.test(String(r.error || ""));
         this._drawerFileRollback(hash, snap);
-        this.toast(`${okText}${timeout ? "超时, 已回滚: " : "失败: "}${r.error}`, "error", 8000);
+        this.toast(`${okText}${timeout ? "超时, 已回滚: " : "失败: "}${r.error}`, "error", 8000, { detail: `waitCmd 10s 内未拿到成功回执（${r.error}）；优先级快照已回滚到操作前，文件列表已刷新。` });
       } catch (e) {
         this._drawerFileRollback(hash, snap);
-        if (!e.auth) this.toast(`${okText}命令发送失败, 已回滚: ` + e.message, "error");
+        if (!e.auth) this.toast(`${okText}命令发送失败, 已回滚: ` + e.message, "error", null, { detail: "优先级 POST 抛错: " + e.message + "；快照已回滚到操作前，未保留假优先级。" });
         if (!e.auth) refresh();
         return false;
       }

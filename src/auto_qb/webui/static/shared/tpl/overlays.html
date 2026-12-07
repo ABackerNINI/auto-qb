@@ -23,39 +23,39 @@
          .sb-err 都已 @click.stop)。开面板清未读由 state.js 的 errPanelOpen watcher 负责。
          !必须挂在 #app 根层(与 .toast-wrap 同级) —— 放进任何 clip-path / transform 容器,
          fixed 后代会被裁剪或改包含块(.col-ghost 注释同源坑); fixed / z-index 121 不动。
-         S4a 只落结构与静态守阵: chip/搜索/水位/展开/清空确认均为 DOM 占位, 交互下一批接;
-         分组与时间格式走 ui_feedback.js 的公开方法(模板代理不认 _ 前缀)。 -->
+         S4b 起 chip/搜索/展开/水位/清空确认全部接线: 视图态只在根组件会话内字段(刷新即失,
+         零持久化), 模板只调 ui_feedback.js 的公开方法(代理不认 _ 前缀); 分组与时间格式同。 -->
     <div v-if="errPanelOpen" class="err-panel" role="dialog" aria-label="通知" @click.stop>
       <div class="err-hd">
         <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-bell"></use></svg>
         <span class="err-hd-t">通知</span>
         <span class="err-hd-n">{{ errHistory.length }} 条</span>
-        <button class="err-clear" :disabled="!errHistory.length" @click="clearErrorHistory()">清空</button>
-        <button class="err-x" @click="errPanelOpen = false">
+        <button type="button" class="err-clear" :disabled="!errHistory.length" @click="openNtConfirm()">清空</button>
+        <button type="button" class="err-x" @click="errPanelOpen = false">
           <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-close"></use></svg>
         </button>
       </div>
-      <!-- 工具行占位: chip 筛选 + 搜索框(交互下一批, 本批只钉 DOM 与 CSS) -->
+      <!-- 工具行: chip 四态 + 关键词搜索(title/detail/src), 均为原生钮/输入框可 Tab 遍历 -->
       <div class="nt-tools">
-        <button type="button" class="nt-chip on">全部</button>
-        <button type="button" class="nt-chip">错误</button>
-        <button type="button" class="nt-chip">警告</button>
-        <button type="button" class="nt-chip">告知</button>
+        <button type="button" class="nt-chip" :class="{ on: ntFilter === 'all' }" :aria-pressed="ntFilter === 'all'" @click="setNtFilter('all')">全部 <span class="nt-count">{{ ntKindCount('all') }}</span></button>
+        <button type="button" class="nt-chip" :class="{ on: ntFilter === 'error' }" :aria-pressed="ntFilter === 'error'" @click="setNtFilter('error')">错误 <span class="nt-count">{{ ntKindCount('error') }}</span></button>
+        <button type="button" class="nt-chip" :class="{ on: ntFilter === 'warn' }" :aria-pressed="ntFilter === 'warn'" @click="setNtFilter('warn')">警告 <span class="nt-count">{{ ntKindCount('warn') }}</span></button>
+        <button type="button" class="nt-chip" :class="{ on: ntFilter === 'info' }" :aria-pressed="ntFilter === 'info'" @click="setNtFilter('info')">告知 <span class="nt-count">{{ ntKindCount('info') }}</span></button>
         <label class="nt-search">
           <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-search"></use></svg>
-          <input class="nt-q" type="search" placeholder="搜索通知" aria-label="搜索通知">
+          <input class="nt-q" type="search" :value="ntQuery" @input="setNtQuery($event.target.value)" placeholder="搜索通知" aria-label="搜索通知">
         </label>
       </div>
-      <!-- 清空二次确认占位(交互下一批); hidden 保结构但不抢焦点 -->
-      <div class="nt-confirm" hidden>确认清空？<button type="button" class="nt-confirm-yes">清空</button><button type="button" class="nt-confirm-no">取消</button></div>
-      <div v-if="!errHistory.length" class="err-empty">暂无通知</div>
+      <!-- 清空二次确认: 取消只收起不清数据, 仅确认钮清历史(confirmDialog 同语义) -->
+      <div v-if="ntConfirm" class="nt-confirm" role="group" aria-label="确认清空通知">确认清空？<button type="button" class="nt-confirm-yes" @click="confirmNtClear()">清空</button><button type="button" class="nt-confirm-no" @click="cancelNtConfirm()">取消</button></div>
+      <div v-if="!ntFiltered(errHistory).length" class="err-empty">暂无通知</div>
       <div v-else class="nt-list">
-        <template v-for="g in ntGroups(errHistory)" :key="g.key">
+        <template v-for="g in ntGroups(ntFiltered(errHistory))" :key="g.key">
           <div class="nt-day">{{ g.label }}</div>
           <template v-for="e in g.items" :key="e.id">
-            <!-- 已读水位占位: 会话内最大 seq 的「新通知 / 更早」分隔(下一批接线) -->
-            <div class="nt-watermark" hidden>新通知 / 更早</div>
-            <div class="nt-row" :class="e.kind">
+            <!-- 已读水位: 开面板时按 id 快照, 只在第一条新增行前出现一次 -->
+            <div v-if="ntIsWatermark(e)" class="nt-watermark">新通知 / 更早</div>
+            <div class="nt-row" :class="[e.kind === 'timeout' ? 'warn' : e.kind, { open: ntIsOpen(e.id) }]">
               <span class="nt-icon" aria-hidden="true">
                 <svg class="ico ico-sm" viewBox="0 0 16 16"><use :href="e.kind === 'info' ? '#i-info' : '#i-warn'"></use></svg>
               </span>
@@ -63,12 +63,12 @@
                 <!-- title/detail/src 是后端到前端的显式契约, 不在展示层按标点切句 -->
                 <div class="nt-title">{{ e.title }}<span v-if="e.source === 'backend'" class="nt-src">后端</span></div>
                 <div class="nt-detail">{{ e.detail }}</div>
-                <div class="nt-acts" hidden><button type="button" class="nt-fold">收起</button></div>
+                <div class="nt-acts"><button type="button" class="nt-fold" :aria-expanded="ntIsOpen(e.id)" @click="toggleNtFold(e.id)">{{ ntIsOpen(e.id) ? '收起' : '展开' }}</button></div>
               </div>
               <div class="nt-meta">
                 <span class="nt-time" :title="ntAbsTime(e.ts)">{{ ntRelTime(e.ts) }}</span>
                 <!-- 行内复制复用 copyText(模板安全封装, 模板里禁止直调 _copyText) -->
-                <button class="err-copy" @click="copyText(e.title + (e.detail ? '\n' + e.detail : ''), '通知内容')">
+                <button type="button" class="err-copy" @click="copyText(e.title + (e.detail ? '\n' + e.detail : ''), '通知内容')">
                   <svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-copy"></use></svg>
                 </button>
               </div>

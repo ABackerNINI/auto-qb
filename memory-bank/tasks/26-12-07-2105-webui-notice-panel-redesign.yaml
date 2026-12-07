@@ -13,13 +13,13 @@ steps:
   evidence: append_err 关键字签名, 单点折叠截断, 环/SSE//api/errlog 换形为 title/detail/src, 无 msg 兼容
   updated: 2026-12-07 23:09
 - id: frontend
-  state: open
-  evidence: ''
-  updated: 2026-12-07 21:05
+  state: done
+  evidence: toast opts.detail 透传含 busy 终态; 50 处 error/timeout 调用与 5 处 helper 路径补明细; TOAST_SPLIT/shapeToastText 零命中
+  updated: 2026-12-08 02:42
 - id: panel
-  state: open
-  evidence: ''
-  updated: 2026-12-07 21:05
+  state: done
+  evidence: 'A 收件箱五项交互接线: chip/搜索/展开/水位/清空确认 + Tab/Esc/reduced-motion; 水位用开面板时 id 快照, 关面板即失效, 零持久化'
+  updated: 2026-12-08 02:42
 - id: guards
   state: open
   evidence: ''
@@ -55,5 +55,20 @@ events:
   step: ''
   from: ''
   to: '批次2 评审收口: 首轮正确性 minor 1 条(ntGroups 跨源同日拆组)判修, 安全面零发现; r2 复评闭合 1/新增 0; test.full 全绿(见 kb.baseline); review 对照表 F1 相邻合并 -> Map 按 day key 聚合, 保留首现顺序与原序'
+- time: 2026-12-08 02:42
+  command: kb.step
+  step: frontend
+  from: open
+  to: done
+- time: 2026-12-08 02:42
+  command: kb.step
+  step: panel
+  from: open
+  to: done
+- time: 2026-12-08 02:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次3 S4b+S3b 完成: 面板五项交互与键盘可达上线, error/timeout 明细全量回补; 未做 e2e(下批 S5)'
 hold: ''
-checksum: 62aec1f9e83cbc9fd61a5b8b6ec30765c2300e690e56a20c6717c2624f7a48c6
+checksum: 53fa6ce6a75c65d2e83ef4fd32eb76d70921befdf5dd77aa5c65cdbd0e091454

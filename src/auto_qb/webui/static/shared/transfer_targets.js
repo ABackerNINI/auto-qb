@@ -273,11 +273,11 @@ window.AQB_TRANSFER_TARGETS = {
       if (!t) return;
       const name = this.ttName(t);
       if (this.cfgDirty) {
-        this.toast("有未保存的改动, 请先「保存并应用」再测试连接", "timeout", 6000);
+        this.toast("有未保存的改动, 请先「保存并应用」再测试连接", "timeout", 6000, { detail: "配置树当前有未落盘改动，测试连接会读到旧目标；测试未发起，请先保存再试。" });
         return;
       }
       if (!name) {
-        this.toast("请先填写目标名称并保存, 再测试连接", "timeout", 6000);
+        this.toast("请先填写目标名称并保存, 再测试连接", "timeout", 6000, { detail: "目标名为空时无法定位配置条目；测试未发起，请先填名称并保存。" });
         return;
       }
       if (this.trTgt.testing) return;  // 已有一测在途: 不并发(防重复点击)

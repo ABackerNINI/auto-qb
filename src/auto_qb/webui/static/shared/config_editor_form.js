@@ -33,7 +33,7 @@ Object.assign(window.CONFIG_EDITOR.methods, {
       if (!name) return false;
       const path = [...def.path, name];
       if (this.cfgExists(path)) {
-        this.toast(`名称冲突: ${def.label}「${name}」已存在`, "error");
+        this.toast(`名称冲突: ${def.label}「${name}」已存在`, "error", null, { detail: `cfg 树同名键 ${name} 已存在，继续会覆盖既有条目；操作已中止，配置未改动。` });
         return false;
       }
       this.cfgSetPath(path, def.initial);
@@ -48,7 +48,7 @@ Object.assign(window.CONFIG_EDITOR.methods, {
       const container = this.cfgRaw(def.path);
       if (!container || typeof container !== "object") return false;
       if (container[name]) {
-        this.toast(`名称冲突: ${def.label}「${name}」已存在`, "error");
+        this.toast(`名称冲突: ${def.label}「${name}」已存在`, "error", null, { detail: `cfg 树同名键 ${name} 已存在，继续会覆盖既有条目；操作已中止，配置未改动。` });
         return false;
       }
       // 换键靠重建对象: 直接把值搬到新键会挪到末尾, 而列表顺序就是用户看到的实体顺序

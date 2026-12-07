@@ -175,7 +175,13 @@ window.AQB_LIFECYCLE = {
       else if (this.uiMenuOpen) this.uiMenuOpen = false;  // 顶栏界面切换下拉(pop)
       else if (this.searchHelpOpen) this.searchHelpOpen = false;  // 搜索语法浮卡(pop)
       else if (this.kbHelpOpen) this.kbHelpOpen = false;  // 快捷键帮助浮层(W6, H 组 Shift+Slash 打开)
-      else if (this.errPanelOpen) this.errPanelOpen = false;  // 通知面板(S4): pop 层, escBusy 已同步
+      else if (this.errPanelOpen) {
+        // 通知面板(S4): pop 层, escBusy 已同步; 关闭后焦点归还状态栏入口钮
+        // (键盘开/关闭环, 不破 :97-262 的 Esc 残留焦点框与 pop 层退栈链)
+        this.errPanelOpen = false;
+        const sbErr = document.querySelector("button.sb-err");
+        if (sbErr) sbErr.focus();
+      }
       // 迁移悬停浮窗(plan 26-11-07-2344 S3): pop 层 tooltip, 收卡即短路 —— 该次 Esc 不再往下走。
       // 数据页专属(hover 触发), 设置页不可能在屏, 故不进 dialogs_meta.js::escBusy 名单
       else if (this.relPop.open) this.relPopHideNow();

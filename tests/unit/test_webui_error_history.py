@@ -21,11 +21,18 @@ tests/test_webui_backend_errlog.py (S2), 本文件只管前端。
   三处用户可见文案一律「通知」(面板不只装错误, 陈述型通知也进它; 退回「错误历史」即红)
   面板根仍与 .toast-wrap 同级(#app 根层 4 空格缩进), S4a 起日头/标题/明细/相对时间节点替代旧
   .err-row/.err-ts/.err-text 形态
-- test_frontend_notice_panel_inbox_structure: A 收件箱结构层(S4a) —— 面板 role/aria/@click.stop 与
-  fixed/z 121 尺寸上限不动; .nt-* 族(chip/搜索/确认占位/日头/水位/行/标题/明细/展开/相对时间)齐备,
-  交互类节点 hidden 占位不抢焦点; 模板只调 ntGroups/ntRelTime/ntAbsTime 公开别名(下划线方法模板代理
-  不可见), ui_feedback.js 五个 nt* 格式化别名齐备; ntGroups 按 day key 用 Map 汇总(同日一组, 首次
-  出现序), 不再只看末组相邻合并; 两行 clamp 与展开态 CSS 在位
+- test_frontend_notice_panel_inbox_structure: A 收件箱结构层(S4a/S4b) —— 面板 role/aria/@click.stop
+  与 fixed/z 121 尺寸上限不动; .nt-* 族(chip/搜索/确认/日头/水位/行/标题/明细/展开/相对时间)齐备;
+  确认框/水位由 v-if 状态控制显隐(不再 hidden 占位); 模板只调公开别名(下划线方法模板代理不可见),
+  ui_feedback.js 五个 nt* 格式化别名齐备; ntGroups 按 day key 用 Map 汇总(同日一组, 首次出现序),
+  不再只看末组相邻合并; 两行 clamp 与展开态 CSS 在位
+- test_frontend_notice_panel_interaction_wired: S4b 交互五类(筛选/搜索/展开/水位/清空)方法齐备;
+  清空取消只收确认框不清数据、仅确认钮清历史; 水位用开面板时 id 快照 + 会话内插入序定位, 不用
+  Math.max 裸 seq(toast 与后端两把尺); Esc 关闭面板时焦点归还 button.sb-err; 面板视图态不进任何
+  存储写入面; CSS 焦点态与 reduced-motion 归零在位
+- test_frontend_error_timeout_detail_wired: 全量枚举 shared/*.js 的 error/timeout toast 与
+  _finishToast 调用, 每处都带非空 detail(不复制标题); busy→终态的 _settleRunningToast 也透传 detail
+  给 toast() -> _recordErrorToast; 不新增调用点
 - test_frontend_notice_push_wired: 陈述型通知 _recordNotice (ui_feedback.js) 的三处接线 —— 写
   _errHistory (与 toast/后端同列, cap 同口径) + 计未读 + **不建任何 DOM 浮层**; columns.js 的
   空存储提示经它入列 (2026-10-09 用户实报: 自绘 fixed 横幅遮挡自动化测试截图, 出口改通知面板)
@@ -68,6 +75,47 @@ def _fn_body(text: str, signature: str, indent: int = 4) -> str:
     m = re.search(r"(?:^|\n)[ \t]*" + re.escape(signature) + r" \{(.*?)\n" + " " * indent + r"\},", text, re.S)
     assert m, f"找不到方法 {signature}(被改名/搬走? 同步本守阵)"
     return m.group(1)
+
+
+def _js_call_args(text: str, open_pos: int) -> tuple[list[str], int]:
+    """从 '(' 后按引号/括号深度切实参(静态守阵够用, 不求值)"""
+    args: list[str] = []
+    cur: list[str] = []
+    quote = None
+    esc = False
+    depth = 0
+    i = open_pos + 1
+    while i < len(text):
+        c = text[i]
+        if quote:
+            cur.append(c)
+            esc = c == "\\" and not esc
+            if c == quote and not esc:
+                quote = None
+        elif c in ("'", '"', "`"):
+            quote = c
+            cur.append(c)
+        elif c in "([":
+            depth += 1
+            cur.append(c)
+        elif c == "{":
+            depth += 1
+        elif c == ")" and depth == 0:
+            args.append("".join(cur).strip())
+            return args, i
+        elif c in ")]":
+            depth -= 1
+            cur.append(c)
+        elif c == "}":
+            depth -= 1
+        elif c == "," and depth == 0:
+            args.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    args.append("".join(cur).strip())
+    return args, i
 
 
 def test_frontend_error_history_hooks_present() -> None:
@@ -164,9 +212,9 @@ def test_frontend_error_history_entry_wired() -> None:
     assert re.search(r'^    <div v-if="errPanelOpen" class="err-panel"', ov, re.M
                     ), ("面板不在 #app 根层(与 .toast-wrap 同级 4 空格缩进) —— 挪进 clip-path/transform 容器后 "
                         "fixed 后代会被裁剪或改包含块")
-    assert '@click="clearErrorHistory()"' in ov, "overlays.html 缺清空钮(必须走 clearErrorHistory 别名中转)"
+    assert '@click="openNtConfirm()"' in ov, "overlays.html 清空钮未先开二次确认(取消/确认语义被绕过)"
     state = _read("state.js")
-    for alias in ("errHistory() {", "errUnread() {"):
+    for alias in ("errHistory() {", "errUnread() {", "ntFilter() {", "ntQuery() {", "ntConfirm() {"):
         assert alias in state, f"state.js 缺无前缀模板别名 {alias[:-3]}(模板代理不认 _ 前缀, 没别名 = 面板渲染失败)"
     assert "errPanelOpen(v) {" in state and "this._errUnread = 0;" in state, (
         "state.js 缺 errPanelOpen watcher(开面板清未读) —— 徽标不灭"
@@ -212,12 +260,15 @@ def test_frontend_notice_panel_inbox_structure() -> None:
         assert f'class="{cls}"' in ov or f'class="{cls} ' in ov, f"面板缺 .{cls} 节点(A 收件箱结构断环)"
     for legacy in ("err-row", "err-ts", "err-text", "err-list", "err-dot", "err-src"):
         assert legacy not in ov, f"旧 .{legacy} 节点回潮(时间分组 / 标题明细形态被退化)"
-    assert "ntGroups(errHistory)" in ov and "ntRelTime(e.ts)" in ov and "ntAbsTime(e.ts)" in ov, (
-        "面板未接分组 / 相对时间 / 绝对时间公开格式化方法"
+    assert "ntGroups(ntFiltered(errHistory))" in ov and "ntRelTime(e.ts)" in ov and "ntAbsTime(e.ts)" in ov, (
+        "面板未接分组 / 相对时间 / 绝对时间公开方法(分组必须吃筛选后的列表)"
     )
     assert "{{ g.label }}" in ov, "日头未用分组标签(今天 / 昨天 / 日期)"
-    assert "新通知 / 更早" in ov and 'class="nt-watermark" hidden' in ov, "水位线占位缺文案或提前显形"
-    assert 'class="nt-confirm" hidden' in ov, "清空确认占位缺 hidden(本批不做交互, 不能提前抢焦点)"
+    assert "新通知 / 更早" in ov and 'v-if="ntIsWatermark(e)" class="nt-watermark"' in ov, (
+        "水位线未由状态控制显隐(S4b 已从 hidden 占位转为 id 快照接线)"
+    )
+    assert 'v-if="ntConfirm" class="nt-confirm"' in ov, "清空确认未由状态控制显隐(取消/确认两条路断环)"
+    assert not re.search(r'class="nt-(confirm|watermark|acts)" hidden', ov), "hidden 占位回潮(交互已接线, 不能再静态隐藏)"
     code = re.sub(r"<!--.*?-->", "", ov, flags=re.S)
     assert not re.search(r"\b_[A-Za-z]\w*\s*\(", code), "模板出现下划线方法直调(Vue 模板代理不认)"
     fb = _read("ui_feedback.js")
@@ -264,7 +315,7 @@ def test_frontend_notice_push_wired() -> None:
 def test_frontend_error_history_copy_wired() -> None:
     """面板行内复制钮走 copyText(模板安全别名), 不直调 _copyText; 包装非空壳"""
     ov = (TPL / "overlays.html").read_text(encoding="utf-8")
-    assert re.search(r'<button class="err-copy" @click="copyText\(e\.title',
+    assert re.search(r'<button type="button" class="err-copy" @click="copyText\(e\.title',
                      ov), ("err-copy 复制钮未走 copyText(下划线方法模板调不到, issue 26-10-03-1412 —— 改了即整行复制失效)")
     ov_code = re.sub(r"<!--.*?-->", "", ov, flags=re.S)  # 剥掉 HTML 注释(注释里点名 _copyText 是禁令本身)
     assert "_copyText" not in ov_code, "overlays.html 出现 _copyText 直调(Vue 模板保留域, 渲染即 ReferenceError)"
@@ -322,6 +373,91 @@ def test_frontend_errlog_event_wired() -> None:
     assert "this._errReconcileAfter = null;" in pull, "reseed 路径缺回退游标归置(旧代 seq 污染重拉)"
     assert "_errlogReseed(last, this._errLogCursor || 0)" in pull, ("后端重启 seq 归零的重拉判定被摘掉")
     assert "{ countUnread: false }" in pull, ("reseed 重启全量必须显式不计未读(整环旧条目不把徽标刷爆)")
+
+
+def test_frontend_notice_panel_interaction_wired() -> None:
+    """S4b 五类交互静态接线: 筛选/搜索/展开/水位/清空 + 键盘可达 + 零持久化"""
+    ov = (TPL / "overlays.html").read_text(encoding="utf-8")
+    fb, state = _read("ui_feedback.js"), _read("state.js")
+    life, css = _read("lifecycle.js"), _read("console_hub_controls.css")
+    for f in ("_ntFilter", "_ntQuery", "_ntOpen", "_ntConfirm", "_ntWatermarkIds"):
+        assert f + ":" in state, f"state.js 缺视图字段 {f}(会话内, 禁止持久化)"
+    watcher = state[state.find("errPanelOpen(v)"):state.find("colStyle: {")]
+    assert "new Set(this._errHistory.map((e) => e.id))" in watcher, "开面板未按 id 快照水位(两把 seq 不可比)"
+    assert "this._ntWatermarkIds = null;" in watcher, "关面板未清快照(再开应重新记)"
+    for sig in (
+        "setNtFilter(kind)", "setNtQuery(q)", "ntFiltered(list)", "ntKindCount(kind)", "toggleNtFold(id)",
+        "openNtConfirm()", "confirmNtClear()", "ntIsWatermark(e)", "ntIsOpen(id)"
+    ):
+        assert sig in fb, f"ui_feedback.js 缺模板可调用方法 {sig}"
+    filtered = _fn_body(fb, "ntFiltered(list)")
+    assert all(f in filtered for f in ("e.title", "e.detail", "e.src")), "搜索口径必须是标题/明细/src"
+    assert "this._errHistory" in _fn_body(fb, "ntKindCount(kind)"), "chip 计数须基于全量历史"
+    cancel = fb[fb.find("cancelNtConfirm()"):fb.find("confirmNtClear()")]
+    assert "_clearErrorHistory" not in cancel and "_errHistory" not in cancel, "取消清空也清了数据(应零写)"
+    assert "this._clearErrorHistory()" in _fn_body(fb, "confirmNtClear()"), "只有确认钮才清历史"
+    wm = _fn_body(fb, "ntIsWatermark(e)")
+    assert "_ntWatermarkIds" in wm and "ids.has(e.id)" in wm and "findIndex" in wm, "水位线须按 id 快照+插入序"
+    assert "Math.max" not in wm, "水位线用裸 seq —— toast 与后端两把尺不可比"
+    for needle in (
+        '@click="openNtConfirm()"', '@click="confirmNtClear()"', '@click="cancelNtConfirm()"',
+        '@click="setNtFilter(\'error\')"', '@input="setNtQuery($event.target.value)"', '@click="toggleNtFold(e.id)"'
+    ):
+        assert needle in ov, f"面板模板缺接线 {needle}"
+    assert len(re.findall(r'class="nt-chip"', ov)) == 4, "chip 必须四项"
+    # 四个 chip 必须各自渲染 ntKindCount(同类 key)的计数 —— 模板漏渲染时切 chip 后可见行数
+    # 无法与计数对齐(计划 D11/S4 验收); 只钉接线, 不锁视觉排版。
+    for kind in ("all", "error", "warn", "info"):
+        chip_lines = [ln for ln in ov.splitlines() if f"setNtFilter('{kind}')" in ln]
+        assert chip_lines and all(f"ntKindCount('{kind}')" in ln
+                                  for ln in chip_lines), (f"{kind} chip 未渲染 ntKindCount('{kind}') 计数")
+        assert all('class="nt-count"' in ln for ln in chip_lines), f"{kind} chip 计数节点缺 .nt-count"
+    assert all(
+        f'type="button" class="{c}"' in ov
+        for c in ("nt-confirm-yes", "nt-confirm-no", "nt-fold", "err-copy", "err-clear")
+    ), "交互钮必须原生 button"
+    assert 'class="nt-q" type="search"' in ov, "搜索框必须原生 input"
+    esc = life[life.find("else if (this.errPanelOpen)"):life.find("else if (this.relPop.open)")]
+    assert 'querySelector("button.sb-err")' in esc and "sbErr.focus()" in esc, "Esc 关面板未归还入口焦点"
+    # lifecycle.js 的 kbdPersist setItem 是既有基线, 由 no_persistence 用例逐文件钉死
+    assert all(
+        not re.search(r"(?:localStorage|sessionStorage)\.setItem\(", _read(r)) for r in ("state.js", "ui_feedback.js")
+    ), "面板视图态不得进 Web Storage"
+    assert "@media (prefers-reduced-motion: reduce)" in css and ".err-panel *" in css, "缺 reduced-motion 归零"
+    assert ".nt-chip:focus-visible" in css and ".nt-search:focus-within" in css, "面板键盘焦点态缺失"
+
+
+def test_frontend_error_timeout_detail_wired() -> None:
+    """S3b: 所有 error/timeout 提示必须带具体明细, 不复制标题 / 不留空串"""
+    call_re = re.compile(r"\b(?:this\.)?(toast|_finishToast|_settleRunningToast)\s*\(")
+    idx = {"toast": 3, "_finishToast": 4, "_settleRunningToast": 5}
+    seen = 0
+    for p in sorted(SHARED.glob("*.js")):
+        text = p.read_text(encoding="utf-8")
+        for m in call_re.finditer(text):
+            line = text[text.rfind("\n", 0, m.start()) + 1:text.find("\n", m.start())]
+            if line.strip().startswith(("*", "//")):
+                continue  # 注释里的示例不算调用点
+            args, _ = _js_call_args(text, m.end() - 1)
+            kind = args[1].strip() if len(args) > 1 else ""
+            hit = kind in ('"error"', "'error'", '"timeout"', "'timeout'")
+            hit = hit or (
+                m.group(1) == "_settleRunningToast" and
+                any(k in kind for k in ("error", "timeout", "errN", "toastKind"))
+            )
+            if not hit:
+                continue
+            seen += 1
+            d = args[idx[m.group(1)]].strip() if len(args) > idx[m.group(1)] else ""
+            assert len(d) > 4 and d not in ('""', "''"), f"{p.name}:{m.group(1)} 缺 detail"
+            assert d != args[0].strip(), f"{p.name} 的 detail 复制了标题"
+    assert seen >= 50, f"枚举到的 error/timeout 调用点只有 {seen} 处(守阵覆盖退化?)"
+    settle = _fn_body(
+        _read("commands.js"), 'async _settleRunningToast(ref, kind, text, ms = null, minShow = 900, detail = "")'
+    )
+    assert "this.toast(text, kind, ms, { detail })" in settle, "busy→终态未透传 detail 给 toast()"
+    finish = _fn_body(_read("ui_feedback.js"), '_finishToast(id, kind, title, ms = null, detail = "")')
+    assert "this._recordErrorToast(id, kind, title, detail)" in finish, "_finishToast 未把 detail 写入历史"
 
 
 def test_frontend_tooltip_yields_to_err_panel() -> None:

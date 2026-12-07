@@ -196,12 +196,12 @@ window.CONFIG_RULES = {
           }),
         });
       } catch (e) {
-        this.toast("试算失败: " + ((e && e.message) || e), "error");
+        this.toast("试算失败: " + ((e && e.message) || e), "error", null, { detail: "试算接口请求未拿到回执: " + ((e && e.message) || e) + "；表达式未执行，现有规则未改动。" });
         return;
       }
       const used = (data.used || []).join("、") || "无";
       if (!data.ok) {
-        this.toast("表达式有误: " + data.error, "error");
+        this.toast("表达式有误: " + data.error, "error", null, { detail: "后端语法校验返回 ok=false: " + data.error + "；试算未产生取值，规则未保存。" });
         return;
       }
       if (data.value === null || data.value === undefined) {

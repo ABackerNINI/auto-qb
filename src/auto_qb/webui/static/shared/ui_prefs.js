@@ -230,7 +230,7 @@ window.AQB_UI_PREFS = {
         setTimeout(() => URL.revokeObjectURL(url), 4000);
         this.toast("已导出: 配置备份已保存(" + name + ")", "ok", 6000);
       } catch (e) {
-        if (!e || !e.auth) this.toast("导出失败: " + ((e && e.message) || e), "error");
+        if (!e || !e.auth) this.toast("导出失败: " + ((e && e.message) || e), "error", null, { detail: "GET /api/backup/export 或 Blob 下载失败: " + ((e && e.message) || e) + "；备份文件未生成，配置未改动。" });
       }
     },
     /* ---------------------------------------------------------- 导入(D6 三闸) */
@@ -246,11 +246,11 @@ window.AQB_UI_PREFS = {
         const text = await aqbUiPrefsReadText(file);
         bundle = JSON.parse(text);
       } catch (e) {
-        this.toast("无法读取备份文件: " + ((e && e.message) || e), "error");
+        this.toast("无法读取备份文件: " + ((e && e.message) || e), "error", null, { detail: "读取或解析所选文件失败: " + ((e && e.message) || e) + "；未进入导入流程，服务端与本机偏好均未改动。" });
         return;
       }
       if (!bundle || typeof bundle !== "object" || Array.isArray(bundle) || bundle.format !== AQB_UP_BUNDLE_FORMAT) {
-        this.toast("不是配置备份: format 字段不符 - " + ((file && file.name) || ""), "error");
+        this.toast("不是配置备份: format 字段不符 - " + ((file && file.name) || ""), "error", null, { detail: "文件 " + ((file && file.name) || "未命名") + " 的 format 不是 " + AQB_UP_BUNDLE_FORMAT + "；拒绝导入以防覆盖配置，未发 POST。" });
         return;
       }
       /* ---- 脏态闸(D12): cfgDirty 先确认「未保存改动将丢失」再继续。确认过就不走

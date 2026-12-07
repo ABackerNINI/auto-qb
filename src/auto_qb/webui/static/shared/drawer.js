@@ -325,9 +325,9 @@ window.AQB_DRAWER = {
         });
         const r = await this.waitCmd(resp.cmd_id);
         if (r.ok) this.toast(`已执行: ${okText || action}`, "ok", 2500);
-        else this.toast(`${okText || action}失败: ${r.error}`, "error", 8000);
+        else this.toast(`${okText || action}失败: ${r.error}`, "error", 8000, { detail: `qB 回执未成功（${r.error}），动作 ${action}；状态未变更，可重试。` });
       } catch (e) {
-        if (!e.auth) this.toast("命令发送失败: " + e.message, "error");
+        if (!e.auth) this.toast("命令发送失败: " + e.message, "error", null, { detail: "命令 POST 抛错: " + e.message + "；未送达 qB，抽屉状态未改。" });
       }
     },
     /* 抽屉内命令: 与 torrentCmd 同链路, 目标 = 抽屉当前 hash(显式传参, 不动 menu 状态) */
@@ -536,7 +536,7 @@ window.AQB_DRAWER = {
           });
           const r = await this.waitCmd(resp.cmd_id, 60000);
           if (r.ok) this.toast(`已跳检: ${m.name || hash.slice(0, 12)}`, "ok", 3000);
-          else this.toast(`跳检未执行: ${r.error}`, "error", 8000);
+          else this.toast(`跳检未执行: ${r.error}`, "error", 8000, { detail: `waitCmd 在 60s 内未拿到成功回执（${r.error}）；强制校验未执行，种子保持原状态。` });
           return;
         }
         const n = force ? exec.groupKeys.length + exec.memberHashes.length : hashes.length;
@@ -552,10 +552,12 @@ window.AQB_DRAWER = {
         const run = this._runningToast(`批量跳检已提交: ${n} 个目标, 每个约需数秒`);
         const r = await this.waitCmd(resp.cmd_id, 60000);
         if (r.ok) await this._settleRunningToast(run, "ok", `已执行: 批量跳检(${n} 个目标)`, 3000);
-        else await this._settleRunningToast(run, "error", `批量跳检未完成: ${r.error}`, 8000);
+        else await this._settleRunningToast(run, "error", `批量跳检未完成: ${r.error}`, 8000, 900,
+          `批量回执未成功（${r.error}），共 ${n} 个目标；部分种子可能未进入校验队列。`);
       } catch (e) {
         if (!e.auth) {
-          this.toast((exec.mode === "single" ? "命令发送失败: " : "批量跳检命令发送失败: ") + e.message, "error");
+          this.toast((exec.mode === "single" ? "命令发送失败: " : "批量跳检命令发送失败: ") + e.message, "error", null,
+            { detail: "跳检请求抛错: " + e.message + "（" + exec.mode + " 模式）；命令未投递，未产生校验任务。" });
         }
       }
     },
@@ -576,7 +578,7 @@ window.AQB_DRAWER = {
         const r = await this.api(`/api/torrents/${hash}`);
         return (r && r.torrent) || null;
       } catch (e) {
-        if (!e.auth) this.toast("当前值获取失败: " + e.message, "error");
+        if (!e.auth) this.toast("当前值获取失败: " + e.message, "error", null, { detail: "GET /api/torrents/" + hash + " 失败: " + e.message + "；无法读取当前值，编辑对话框不预填。" });
         return null;
       }
     },
@@ -706,7 +708,7 @@ window.AQB_DRAWER = {
         return;
       }
       if (this._relocateProbeFailClass(err)) this._openRelocateProbeFailModal(err);
-      else this.toast(`移动失败: ${err || "未知原因"}`, "error", 8000);
+      else this.toast(`移动失败: ${err || "未知原因"}`, "error", 8000, { detail: `迁移命令回执失败（${err || "未给出原因"}）；未进入确认/探测分支，目标路径与文件未改动。` });
     },
     /* 晚到终态 confirm>0 的收口(与 submitMoveDialog :1078-1097 的 confirm 回路同构):
      * 复用 _pendingRelocateConfirm 回执槽 + _relocateConfirmGate 二次确认框; 确认 = 带 confirm=true
@@ -872,9 +874,9 @@ window.AQB_DRAWER = {
           }
           return true;
         }
-        this.toast(`${okText}失败: ${r.error}`, "error", 8000);
+        this.toast(`${okText}失败: ${r.error}`, "error", 8000, { detail: `qB 回执 r.ok=false（${r.error}）；${okText} 未生效，目标保持原状态。` });
       } catch (e) {
-        if (!e.auth) this.toast(`${okText}命令发送失败: ` + e.message, "error");
+        if (!e.auth) this.toast(`${okText}命令发送失败: ` + e.message, "error", null, { detail: `${okText} 的 POST 抛错: ${e.message}；命令未投递到后端，本地状态未改。` });
       }
       return false;
     },
@@ -1260,10 +1262,10 @@ window.AQB_DRAWER = {
           return "confirm";
         }
         if (r.ok) this.toast(this._relocateDoneText(r, `${okText}(${groupKeys.length + memberHashes.length} 个目标)`), "ok", 2500);
-        else this.toast(`${okText}失败: ${r.error}`, "error", 8000);
+        else this.toast(`${okText}失败: ${r.error}`, "error", 8000, { detail: `批量回执 r.ok=false（${r.error}）；部分目标可能未迁移，列表交下一轮轮询刷新。` });
         return r.ok;
       } catch (e) {
-        if (!e.auth) this.toast(`${okText}命令发送失败: ` + e.message, "error");
+        if (!e.auth) this.toast(`${okText}命令发送失败: ` + e.message, "error", null, { detail: `${okText} 的 POST 抛错: ${e.message}；命令未投递到后端，本地状态未改。` });
         return false;
       }
     },

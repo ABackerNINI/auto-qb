@@ -297,7 +297,14 @@ window.AQB_STATE = {
       _errHistory: [],        // 新在上; 条目 { id, seq, ts, kind, text, source }, source: 'toast' | 'backend'
       _errSeq: 0,             // toast 条目自增序号(展示排序兜底; 后端条目用后端环的 seq)
       _errUnread: 0,          // 面板关闭期新增的错误数(徽标); 打开面板时清零(见下方 watch.errPanelOpen)
-      errPanelOpen: false,    // 通知面板开合(本步只立数据字段, 面板 UI 后续步骤接)
+      errPanelOpen: false,    // 通知面板开合(S4b: chip/搜索/展开/水位/确认全部接上)
+      /* 面板交互态(S4b): 纯会话内视图态 —— 禁止进 persistUiPage / config PUT /
+       * localStorage / sessionStorage / state_file 任何写入面, 刷新即失。 */
+      _ntFilter: "all",       // chip: all | error | warn | info
+      _ntQuery: "",           // 搜索关键词(匹配 title/detail/src)
+      _ntOpen: {},            // 展开行 id -> true
+      _ntConfirm: false,      // 清空二次确认可见
+      _ntWatermarkIds: null,  // 开面板时的 id 快照(Set); 关面板清空, 再开重记
       _modalResolve: null,    // 模态 Promise 的 resolve(单例, 关闭时结算)
       _colAlignCss: "",       // 已注入的列对齐 CSS(值未变不重写 <style>)
       _headH: 0,              // 顶栏+状态条实测高度(写 :root --head-h, 供左栏吸顶定位; 含批量段, FIX-06)
@@ -637,6 +644,10 @@ window.AQB_STATE = {
     errUnread() {
       return this._errUnread;
     },
+    /* 面板视图态的只读别名: 模板代理不认 `_` 前缀, 写入一律走 ui_feedback.js 的公开方法 */
+    ntFilter() { return this._ntFilter; },
+    ntQuery() { return this._ntQuery; },
+    ntConfirm() { return this._ntConfirm; },
   },
   watch: {
     // 切回辅种页时表格 DOM 是新建的, 需要重新实体化列宽(设置页期间表格不存在)
@@ -808,11 +819,23 @@ window.AQB_STATE = {
       handler() { this.fxRefitSoon(); },
       flush: "post",
     },
-    // 通知(S1): 打开面板即视为已读, 未读徽标清零 —— 后续面板 UI 直接绑 _errUnread/errPanelOpen。
+    // 通知(S1/S4b): 打开面板即视为已读, 未读徽标清零; 同时按**条目 id 快照**水位线 ——
+    // 不用裸 seq 的 Math.max: toast/notice 用 _errSeq, backend 用后端环 seq, 两尺不同。
+    // 关面板即弃快照, 再开重新记; 视图态一并复位, 避免上次筛选把新通知藏掉。
     // 写入单点在 ui_feedback.js 的 _recordErrorToast / _clearErrorHistory; watcher 放根组件选项
     // 而非 AQB_FEEDBACK mixin —— 见文件顶部 WARN(watch 进全局 mixin 会波及子组件实例)。
     errPanelOpen(v) {
-      if (v) this._errUnread = 0;
+      if (v) {
+        this._errUnread = 0;
+        this._ntWatermarkIds = new Set(this._errHistory.map((e) => e.id));
+        this._ntFilter = "all";
+        this._ntQuery = "";
+        this._ntOpen = {};
+        this._ntConfirm = false;
+      } else {
+        this._ntWatermarkIds = null;
+        this._ntConfirm = false;
+      }
     },
     // 列风格引擎(计划 26-11-20-0009 S1): 五维任一变更 -> <html> data-cs-* 属性即时跟随(免刷新;
     // CSS 消费面 S3-S5 落)。deep 兜 setColStyle 的逐维赋值(对象身份不变), 整份替换(adoptColStyle,

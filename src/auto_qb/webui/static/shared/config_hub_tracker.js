@@ -219,7 +219,7 @@ Object.assign(window.CONFIG_HUB.methods, {
         added++;
       }
       if (!added) {
-        this.toast("站点已存在, 没有可导入项", "error");
+        this.toast("站点已存在, 没有可导入项", "error", null, { detail: "扫描到的站点键在 trackers 下均已存在（含待热重载的同名键），跳过以避免覆盖；编辑器未改动。" });
         return;
       }
       this.cfgSetPath([...this.cfgConfigPath(), "trackers"], trackers);
@@ -278,7 +278,7 @@ Object.assign(window.CONFIG_HUB.methods, {
             domains += (g.domains || []).length;
           }
           if (!added) {
-            this.toast("站点已存在, 没有可导入项", "error");
+            this.toast("站点已存在, 没有可导入项", "error", null, { detail: "扫描到的站点键在 trackers 下均已存在（含待热重载的同名键），跳过以避免覆盖；编辑器未改动。" });
             return;
           }
           this.cfgSetPath([...this.cfgConfigPath(), "trackers"], trackers);

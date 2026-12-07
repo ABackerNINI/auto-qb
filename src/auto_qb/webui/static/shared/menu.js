@@ -497,17 +497,18 @@ window.AQB_MENU = {
       let busyTimer = 0;
       let busyRef = null;
       /* 两段式收口: 先清 2s 定时器(<2s 完成时绝不让 busy 冒出来), 再归档 busy 另起结果条 */
-      const settle = async (toastKind, text, ms = null) => {
+      const settle = async (toastKind, text, ms = null, detail = "") => {
         if (busyTimer) { clearTimeout(busyTimer); busyTimer = 0; }
         if (busyRef) {
-          await this._settleRunningToast(busyRef, toastKind, text, ms);
+          await this._settleRunningToast(busyRef, toastKind, text, ms, 900, detail);
           busyRef = null;
         } else if (text) {
-          this.toast(text, toastKind, ms);
+          this.toast(text, toastKind, ms, { detail });
         }
       };
       const fail = async (msg) => {
-        await settle("error", `打开目标文件夹失败: ${msg}`);
+        await settle("error", `打开目标文件夹失败: ${msg}`, null,
+          `后端回执或请求失败: ${msg}；目标目录未打开，候选路径已复制到剪贴板备用。`);
         /* 兜底在 busy 结算**之后**: copyText 自带 toast, 先发会叠在结果条前面 */
         const path = this._openPathCandidate(kind, id);
         if (path) this.copyText(path, "目标路径");

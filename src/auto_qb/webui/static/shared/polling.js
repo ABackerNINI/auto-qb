@@ -142,7 +142,7 @@ window.AQB_POLL = {
         // 钩子自动进通知(挂机型断线自此可追溯); 重试期内重复 onerror 不重复发。
         if (_esDisconnectEdge(this._esConnected)) {
           this._esConnected = false;
-          this.toast("与服务的推送连接断开, 正在自动重连…", "error");
+          this.toast("与服务的推送连接断开, 正在自动重连…", "error", null, { detail: "SSE /api/events 触发 onerror（此前 onopen 曾成功）；浏览器按退避重连，期间实时通知可能延迟，60s 对账仍在运行。" });
         }
         // 一次性票据在重连时必失效(服务端取即删) —— EventSource 自带重连会一直拿旧票
         // 撞 401, 必须关掉旧连接换新票重开(3s, 与 EventSource 默认重连同拍); 服务不可达时

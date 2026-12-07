@@ -373,7 +373,7 @@ window.AQB_TRANSFER_FLOW = {
         /* POST 投递失败(网络/400): 从未渲染 pending —— 不撤销不落 error(种子没被碰过, 落红
          * 反而谎报), 只 toast。waitCmd 异常: pending 已渲染, 对未结算的撤销。 */
         if (posted) for (const h of send) if (!settled.has(h)) this.setRowIcon(h, "", "");
-        this._finishToast(run.tid, "error", "转移命令发送失败: " + ((e && e.message) || e), 8000);
+        this._finishToast(run.tid, "error", "转移命令发送失败: " + ((e && e.message) || e), 8000, "POST 或 waitCmd 抛错: " + ((e && e.message) || e) + "；未结算的 pending 图标已撤销，源种子未被移动。");
         this._transferRunning = false;
         return;
       }
@@ -412,9 +412,11 @@ window.AQB_TRANSFER_FLOW = {
       const allSkip = skipN + skips.length;
       const head = `转移结算: 目标「${name}」, 成功 ${okN}, 跳过 ${allSkip}, 失败 ${failN}`;
       if (failN) {
-        await this._settleRunningToast(run, "error", `${head}; ${firstFail || "部分种子失败, 源已保留"}`, 8000);
+        await this._settleRunningToast(run, "error", `${head}; ${firstFail || "部分种子失败, 源已保留"}`, 8000, 900,
+          `首个失败原因: ${firstFail || "后端未给出逐项原因"}；共 ${failN} 个失败，源任务按勾选保留。`);
       } else if (allSkip) {
-        await this._settleRunningToast(run, "timeout", `${head}; ${firstSkip || "部分种子被跳过, 源保留"}`, 6000);
+        await this._settleRunningToast(run, "timeout", `${head}; ${firstSkip || "部分种子被跳过, 源保留"}`, 6000, 900,
+          `首个跳过原因: ${firstSkip || "后端未给出逐项原因"}；共 ${allSkip} 个未转移，需人工确认是否重试。`);
       } else {
         await this._settleRunningToast(run, "ok",
           `${head}${keepSource ? "(按勾选保留源任务)" : "(源任务已删除, 数据文件未动)"}`, 3000);
@@ -428,13 +430,13 @@ window.AQB_TRANSFER_FLOW = {
       if (this._transferRunning) return;  // 执行中禁止重复触发(单飞闸, 与 _transferExec 同闸)
       const pre = this._transferPrecheck(targetId, hashes);
       if (pre.err) {
-        this.toast(pre.err, "error", 8000);
+        this.toast(pre.err, "error", 8000, { detail: "预检闸门拒绝本次转移（目标或种子不满足条件），确认框未打开，未向后端投递命令。" });
         return;
       }
       this._auditScope("transfer", { keys: [], hashes: pre.send });  // S4 运行时审计(默认关, 只记账)
       if (!pre.send.length) {
         const reasons = [...new Set(pre.skips.map((s) => s.reason))].join("; ");
-        this.toast(`没有可转移的种子: ${pre.skips.length} 个全部被预检排除(${reasons})`, "error", 8000);
+        this.toast(`没有可转移的种子: ${pre.skips.length} 个全部被预检排除(${reasons})`, "error", 8000, { detail: `逐项排除原因: ${reasons}；没有通过预检的种子，转移命令未发出。` });
         return;
       }
       const res = await this._transferConfirm(pre.target, pre.send, pre.skips);

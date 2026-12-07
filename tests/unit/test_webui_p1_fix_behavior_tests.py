@@ -73,5 +73,5 @@ def test_recheck_inflight_toast_settled():
         "recheck 成功/失败必须结算同一在途句柄, 不能另起一条普通 toast"
     assert "已执行: ${label}${countSuffix}" in settle and "${label}失败: ${r.error}" in settle, \
         "recheck 结算缺成功/失败两种文案"
-    assert '_finishToast(recheckRun.tid, "error", "强制重新检查失败: 命令未能送达", 6000)' in src, \
+    assert re.search(r'_finishToast\(recheckRun\.tid, "error", "强制重新检查失败: 命令未能送达", 6000, .+\)', src), \
         "发送异常必须清掉 recheck 在途条, 否则 sticky 条永远挂在屏上"

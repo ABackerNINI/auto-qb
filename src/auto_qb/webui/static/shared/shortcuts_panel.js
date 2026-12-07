@@ -193,7 +193,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
       this.kbRecordCancel();
       if (!item) return;
       if (kbInBlacklist(serial)) {
-        this.toast(`无法绑定: 浏览器保留该组合键(Ctrl+W/T/N/Q 等), ${kbDisplayName(serial)}`, "error", 6000);
+        this.toast(`无法绑定: 浏览器保留该组合键(Ctrl+W/T/N/Q 等), ${kbDisplayName(serial)}`, "error", 6000, { detail: `${kbDisplayName(serial)} 由浏览器自身占用，页面收不到 keydown；录制已取消，请换一组未被占用的组合键。` });
         return;
       }
       const other = AQB_SHORTCUT_DEFS.find((it) => it.id !== item.id && !it.fixed && kbSerialWithDraft(it, this.kbDraft) === serial);
@@ -240,7 +240,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
       const doc = JSON.parse(JSON.stringify(this.kbDraft));
       const r = await window.AQB_KEYS.save(doc, this.token);
       if (!r.ok) {
-        this.toast("快捷键保存失败: " + r.error + "(本地已回滚)", "error", 8000);
+        this.toast("快捷键保存失败: " + r.error + "(本地已回滚)", "error", 8000, { detail: "AQB_KEYS.save 回执 ok=false: " + r.error + "；本地草稿已回滚到上次成功版本，生效键位未变。" });
         this.kbDraftRevert();
         return;
       }

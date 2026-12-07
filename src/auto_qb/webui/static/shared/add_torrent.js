@@ -422,7 +422,7 @@ window.AQB_ADD = {
         await this.loadDir(r.created || this.dirBrowse.path);
         this.toast(`已新建文件夹: 「${r.created}」已创建`, "ok", 3000);
       } catch (e) {
-        if (!e.auth) this.toast("新建文件夹失败: " + e.message, "error", 8000);
+        if (!e.auth) this.toast("新建文件夹失败: " + e.message, "error", 8000, { detail: "目录创建请求被拒绝: " + e.message + "；目标文件夹未建立，请检查路径权限与名称合法性。" });
       } finally {
         this.dirBrowse.busy = false;
       }
@@ -758,10 +758,10 @@ window.AQB_ADD = {
             this.toast(`部分种子未添加: ${r.error}, 列表稍后自动刷新`, "warn", 8000);
             this.addOpen = false;
           } else {
-            this.toast(`添加种子失败: ${r.error}`, "error", 8000);
+            this.toast(`添加种子失败: ${r.error}`, "error", 8000, { detail: `qB 命令回执 r.ok=false（${r.error}）；本批种子未被添加，添加窗口保留以便修改后重提。` });
           }
         } catch (e) {
-          if (!e.auth) this.toast("添加种子失败: " + e.message, "error", 8000);
+          if (!e.auth) this.toast("添加种子失败: " + e.message, "error", 8000, { detail: "添加请求在送达 qB 前抛错: " + e.message + "；文件与链接均未提交，内容保留在添加窗口。" });
         }
       } finally {
         this.addSubmitting = false;

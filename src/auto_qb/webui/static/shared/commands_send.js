@@ -80,7 +80,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
           if (!jobs.length) {
             /* 闸门放行(目标解析不出时不误拦)但计划为空(组行成员被清空的罕见态): 必须显式
              * 收口 —— 落进下面的成功分支会报「成功 0 个目标」, 那是把没做事说成做成了。 */
-            this.toast(plan.skipped ? `汇报已跳过: 全部 ${plan.skipped} 个目标均非活跃` : "无可汇报目标: 没有可强制重新汇报的种子", "error", 6000);
+            this.toast(plan.skipped ? `汇报已跳过: 全部 ${plan.skipped} 个目标均非活跃` : "无可汇报目标: 没有可强制重新汇报的种子", "error", 6000, { detail: plan.skipped ? `投递计划收敛后为空：${plan.skipped} 个目标均被预检排除，未向 qB 发出命令。` : "目标解析结果为空（组已清空或种子已移除），投递计划为空，本次未发出任何命令。" });
             return;
           }
           const cnt = jobs.length;
@@ -149,7 +149,8 @@ Object.assign(window.AQB_COMMANDS.methods, {
           /* 后端聚合 msg 头部「成功 X, 失败 Y, 未确认 Z: 」与前端三桶计数重复(格式被契约测试
            * 钉住), 剥头只留原因段; 投递失败/等待超时无头部, 原样保留。 */
           const detail = firstMsg.replace(/^成功 [0-9]+, 失败 [0-9]+, 未确认 [0-9]+: /, "");
-          await this._settleRunningToast(reToast, kind, detail ? `${head} (${detail})` : head, 6000);
+          await this._settleRunningToast(reToast, kind, detail ? `${head} (${detail})` : head, 6000, 900,
+            `后端逐目标回执原因: ${detail || "未返回可读原因"}；${errN} 个失败 / ${warnN} 个未确认，成功 ${okN} 个已汇报。`);
           return;
         }
         let resp;
@@ -169,19 +170,20 @@ Object.assign(window.AQB_COMMANDS.methods, {
         /* D2: 真值由 `truth` 事件推送(onTruthEvent), 回执不带 truth —— 各入口原注释合并于此 */
         if (recheckRun) {
           await this._settleRunningToast(recheckRun, r.ok ? "ok" : "error",
-            r.ok ? `已执行: ${label}${countSuffix}` : `${label}失败: ${r.error}`, r.ok ? 2500 : 8000);
+            r.ok ? `已执行: ${label}${countSuffix}` : `${label}失败: ${r.error}`, r.ok ? 2500 : 8000, 900,
+            r.ok ? "" : `waitCmd 回执未成功（${r.error}）；${label} 未生效，目标状态待下一轮轮询刷新。`);
         } else if (r.ok) {
           this.toast(`已执行: ${label}${countSuffix}`, "ok", 2500);
         } else {
-          this.toast(`${label}失败: ${r.error}`, "error", 8000);
+          this.toast(`${label}失败: ${r.error}`, "error", 8000, { detail: `waitCmd 回执 r.ok=false（${r.error}）；${label} 未生效，本地乐观状态按回执回滚。` });
         }
       } catch (e) {
         if (!isRe) this.resolveOptimistic(optHashes, false);  // 发送失败: 回滚, 不留假状态
         /* 投递条必须收口: sticky 条不结账会永远挂在屏上(发送抛错时尤其明显)。
          * auth 失效不弹 —— 会话断了, 屏幕上留条"命令未能送达"毫无用处。 */
-        if (reToast && !e.auth) this._finishToast(reToast.tid, "error", "强制重新汇报失败: 命令未能送达", 6000);
-        if (recheckRun && !e.auth) this._finishToast(recheckRun.tid, "error", "强制重新检查失败: 命令未能送达", 6000);
-        if (!e.auth) this.toast("命令发送失败: " + e.message, "error");
+        if (reToast && !e.auth) this._finishToast(reToast.tid, "error", "强制重新汇报失败: 命令未能送达", 6000, "请求抛出: " + e.message + "；sticky 投递条按失败结算，未进入 tracker 确认队列。");
+        if (recheckRun && !e.auth) this._finishToast(recheckRun.tid, "error", "强制重新检查失败: 命令未能送达", 6000, "请求抛出: " + e.message + "；sticky 投递条按失败结算，强制校验未执行。");
+        if (!e.auth) this.toast("命令发送失败: " + e.message, "error", null, { detail: "请求在发往 qB 前抛错: " + e.message + "；乐观状态已回滚，未产生命令回执。" });
       }
     },
     async act(action) {
@@ -354,7 +356,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
         document.body.removeChild(ta);
       }
       if (ok) this.toast(`已复制: ${label}已写入剪贴板`, "ok", 2000);
-      else this.toast("复制失败: 浏览器未授权剪贴板访问", "error");
+      else this.toast("复制失败: 浏览器未授权剪贴板访问", "error", null, { detail: "navigator.clipboard 与 execCommand('copy') 回退均被拒绝；当前页面可能不在安全上下文或缺少剪贴板权限。" });
     },
     /* 模板入口别名(issue 26-10-03-1412): Vue 模板解析不到 `_` 前缀成员(保留内部域, 点复制钮
      * 恒抛 ReferenceError 且整块渲染失败), 模板可触达的处理器必须无下划线 —— drawer.html /
@@ -374,7 +376,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
         await this._exportDownload(target);
         this.toast("已导出: .torrent 文件已保存", "ok", 2500);
       } catch (e) {
-        if (!e.auth) this.toast("导出失败: " + e.message, "error", 8000);
+        if (!e.auth) this.toast("导出失败: " + e.message, "error", 8000, { detail: "下载请求或 Blob 触发失败: " + e.message + "；.torrent 文件未保存到本地。" });
       }
     },
     /* 导出下载核心(单选/多选共用, W4 抽取): 裸 fetch 字节 -> Blob 触发浏览器下载(Bearer 走 header,
@@ -438,6 +440,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
         return;
       }
       const heads = failed.slice(0, 3).map((h) => h.slice(0, 8)).join(", ") + (failed.length > 3 ? " …" : "");
-      await this._settleRunningToast(run, "timeout", `导出: 成功 ${ok} / 失败 ${failed.length} (${heads})`, 6000);
+      await this._settleRunningToast(run, "timeout", `导出: 成功 ${ok} / 失败 ${failed.length} (${heads})`, 6000, 900,
+        `${failed.length} 个文件的下载请求被拒或无响应（前几个哈希 ${heads}）；成功的 ${ok} 个已落盘，失败项可单独重试。`);
     },
 });

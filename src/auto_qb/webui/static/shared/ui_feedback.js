@@ -169,6 +169,44 @@ window.AQB_FEEDBACK = {
     clearErrorHistory() {
       this._clearErrorHistory();
     },
+    /* S4b 面板交互: 视图态只在根组件会话内字段(零持久化); chip 口径 error / warn(timeout+WARNING) / info */
+    setNtFilter(kind) { this._ntFilter = ["all", "error", "warn", "info"].includes(kind) ? kind : "all"; },
+    setNtQuery(q) { this._ntQuery = String(q == null ? "" : q); },
+    ntFiltered(list) {
+      const q = String(this._ntQuery || "").trim().toLocaleLowerCase();
+      return (list || []).filter((e) => {
+        const kind = this._ntFilter;
+        if (kind === "error" && e.kind !== "error") return false;
+        if (kind === "warn" && e.kind !== "warn" && e.kind !== "timeout") return false;
+        if (kind === "info" && e.kind !== "info") return false;
+        if (!q) return true;
+        return [e.title, e.detail, e.src].some((v) => String(v == null ? "" : v).toLocaleLowerCase().includes(q));
+      });
+    },
+    ntKindCount(kind) {
+      const list = this._errHistory || [];
+      if (kind === "all") return list.length;
+      if (kind === "warn") return list.filter((e) => e.kind === "warn" || e.kind === "timeout").length;
+      return list.filter((e) => e.kind === kind).length;
+    },
+    ntIsOpen(id) { return !!this._ntOpen[id]; },
+    toggleNtFold(id) { this._ntOpen = { ...this._ntOpen, [id]: !this._ntOpen[id] }; },
+    /* 清空的确认语义与 confirmDialog 一致: 取消 = 零写; 只有确认钮才清历史。 */
+    openNtConfirm() { if (this._errHistory.length) this._ntConfirm = true; },
+    cancelNtConfirm() { this._ntConfirm = false; },
+    confirmNtClear() {
+      this._ntConfirm = false;
+      this._clearErrorHistory();
+    },
+    /* 水位线: 开面板时按 id 快照(见 state.js watcher), 在第一条不在快照中的行前出现一次;
+     * 两尺 seq 不可比(toast _errSeq / 后端环 seq), 故按 id 成员关系 + 会话内插入序定位。 */
+    ntIsWatermark(e) {
+      const ids = this._ntWatermarkIds;
+      if (!ids || ids.has(e.id)) return false;
+      const list = this.ntFiltered(this._errHistory);
+      const idx = list.findIndex((x) => !ids.has(x.id));
+      return idx >= 0 && list[idx].id === e.id;
+    },
     /* 时间展示口径单点(S5, 模板直接调用故为非下划线方法 —— 模板坑: 下划线方法模板调不到):
      * toast / backend 条目 ts 都是 epoch 毫秒数值(backend 在 lifecycle 合并时由后端秒换算),
      * 统一回 HH:MM:SS; 字符串分支仅作历史兜底。 */
