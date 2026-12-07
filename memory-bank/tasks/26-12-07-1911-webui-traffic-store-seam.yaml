@@ -1,0 +1,41 @@
+topic: webui-traffic-store-seam
+plan: memory-bank/plans/26-12-07-1911-plan-webui-traffic-store-seam.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s1-store-contract
+  state: open
+  evidence: ''
+  updated: 2026-12-07 19:11
+- id: s2-store-migrate
+  state: open
+  evidence: ''
+  updated: 2026-12-07 19:11
+- id: s3-beat-single
+  state: open
+  evidence: ''
+  updated: 2026-12-07 19:11
+- id: s4-reentry
+  state: open
+  evidence: ''
+  updated: 2026-12-07 19:11
+- id: s5-fx-derived
+  state: open
+  evidence: ''
+  updated: 2026-12-07 19:11
+- id: s6-guards-static
+  state: open
+  evidence: ''
+  updated: 2026-12-07 19:11
+- id: s7-e2e
+  state: open
+  evidence: ''
+  updated: 2026-12-07 19:11
+- id: s8-wrap
+  state: open
+  evidence: ''
+  updated: 2026-12-07 19:11
+events: []
+hold: ''
+checksum: 490efb22780b73f44613224a44481228f2acd29de0682cbd698cb06957688c34

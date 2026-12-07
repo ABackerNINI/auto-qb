@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 流量图读写分离: 独立快照层 + 单一拍源 + 回场一次切换</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-traffic-store-seam">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-07-1911">
+<meta name="doc-updated" content="26-12-07-1911">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-07-1911-webui-traffic-store-seam.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-traffic-store-seam</div>
+<h1>WEBUI 流量图读写分离: 独立快照层 + 单一拍源 + 回场一次切换</h1>
+<p class="lede">本篇只回答「怎么修」: 流量图四个症状(连续两拍 / 一拍多变化 / 辉光时有时无 / 回场多拍追赶)怎么通过把图表从「读写同体」改成「只读快照消费者」一次根治, 而不是继续打补丁。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-07-1911 · <b>doc-updated</b> 26-12-07-1911 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户报障(2026-12-07, 四症状) + 两路只读取证(后端事件链 / 前端拍调度链) + grilling 两轮(根因矩阵 → 分层方案, 用户「按推荐」拍板)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+
+<p><b>为什么做</b>: 上一轮计划 <code>26-11-26-2333</code>(traffic seam hardening) 的三条不变量只约束了「进了判定帧之后怎么裁」, 没约束「谁可以起拍」和「一拍内能落几次真值」; <code>26-12-06-0531</code> 新增的 <code>beat</code> 活信号又多了一条轮询侧驱动。结果四个症状仍现: 同一 beat 窗里 SSE 与 GET 各自起拍、一拍内值被多次改写、辉光随门控闪断、回场后拆步追拍。前几轮都在缝上补, 缝本身没换。</p>
+
+<p><b>做到什么程度算成</b>:</p>
+<ol>
+  <li>任一观察窗内, 一次版本发布对应<b>恰好一拍</b>, 无连续两拍、无定时器自发的空拍;</li>
+  <li>一拍内数据层对图表可见的值<b>至多提交一次</b>(INV-2 有执行点, 不再只是文档约定);</li>
+  <li>辉光不再随值改写 / 重定轴 / 取消在途而闪断: 只在快照携带的变化事件上触发, 且隐藏期冻结;</li>
+  <li>页面回场是<b>一次快照切换</b>, 不排队补拍、不拆步追赶;</li>
+  <li>四个皮肤(atlas/console/flux/prism)行为一致, single source 不破。</li>
+</ol>
+
+<h3>不变量(违反即方案作废)</h3>
+<ul>
+  <li><b>后端发拍链零改动</b>: <code>runtime_views.py</code> 的 <code>beat</code>、<code>traffic_sample_events.py</code> 的多点帧、<code>runtime_stream.py</code> 的 seq 契约全部保持 —— 症状的锅在前端消费侧;</li>
+  <li><b>数据语义不降级</b>: 活尾每 tick 收敛、尖峰修正点先于新点、k&gt;1 折叠、seq 断档重拉全部保留, 只换承载位置;</li>
+  <li><b>单写线程不破</b>: 数据层是唯一写入口, 图表不再回写 <code>d.points</code>/尾点/y 档;</li>
+  <li><b>不回退到静态图</b>: 动效(L0/L1 插值 + 辉光)仍是产品功能, 改为由快照派生;</li>
+  <li><b>生产标准不降</b>: 兼容/迁移/报错文案/默认值按 prod 口径评估, 不以单人项目为由简化;</li>
+  <li><b>范围守恒</b>: 计划外缺陷一行不改, 入池 <code>memory-bank/issues/</code>。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+
+<p>四皮肤都引同一个 <code>/shared/qb_traffic_chart.js</code> 与 <code>/shared/polling.js</code>(atlas/console/flux/prism 的 <code>index.html</code>), 只有一个内核副本 —— 症状同源, 修一处即全覆盖。当前内核把数据合流、拍调度、渲染三层塞在同一个可变对象上:</p>
+
+<table>
+  <tr><th>症状</th><th>机制(当前代码)</th><th>证据</th><th>置信</th></tr>
+  <tr>
+    <td>连续两拍</td>
+    <td>四个起拍入口无节拍级互斥: SSE <code>build</code>(<code>:2816</code>)与 GET <code>build</code>(<code>:2394</code>)走同一 <code>setData</code>+<code>_qbBeatStart</code>(<code>:4683</code>); <code>_qbCatchArm</code> 定时器无新数据也起拍(<code>:4472</code>, <code>:4494</code>); <code>_qbChartRescale</code> 先 cancel 再起(<code>:2270</code>)。后端 <code>beat</code> 单条发出(<code>runtime_views.py:278-281</code>), 同步线 1.5s 与任务线 2s 两套节拍让它看起来相邻。</td>
+    <td><code>qb_traffic_chart.js:2394,2816,4683,4472,4494,2270</code>; <code>qbmanager.py:571-573,908-915</code></td>
+    <td>高</td>
+  </tr>
+  <tr>
+    <td>一拍内连续变化多次</td>
+    <td>图表既写数据又渲染: GET 整列替换(<code>:2363</code>→<code>st.swap :2840</code>)、同 t 原位改写(<code>:1332-1373</code>)、k&gt;1 折叠整列重建(<code>:2778-2782</code>)、L1 尾点插值(<code>:4280-4299</code>)、收敛帧写真值 + y 重定(<code>:4397-4401</code>, <code>:4103</code>)。尖峰进入/离开恰好同时触发修正帧 + 尾点回并 + y 重定, 所以最明显。INV-2 没有执行点。</td>
+    <td><code>qb_traffic_chart.js:2363,2840,1332-1373,2778-2782,4280-4299,4397-4401</code>; 后端多点帧 <code>traffic_sample_events.py:429-432</code></td>
+    <td>中高</td>
+  </tr>
+  <tr>
+    <td>辉光时有时无</td>
+    <td>曲线辉光是 draw 钩子, 只在 <code>cfg.on &amp;&amp; level&gt;0</code> 时画(<code>:3810-3833</code>); <code>target==0</code>/缺口轨直接 <code>level=0</code>(<code>_qbFxLevel :832-839</code>) —— 整段消失而非渐隐。静态 fx 首帧即收敛(<code>:4239-4249</code>)、calm 调色板 <code>blurCap=0</code>、rescale/catchArm 取消在途 fx、隐藏期 rAF 冻结(<code>:4217-4220</code>)都能造成缺席。后端无辉光字段, 与服务端无关。</td>
+    <td><code>qb_traffic_chart.js:3810-3833,832-839,4239-4249,4217-4220</code></td>
+    <td>高(机制) / 低(单一归因)</td>
+  </tr>
+  <tr>
+    <td>回场多拍追赶</td>
+    <td>隐藏期 SSE 帧仍合并进 <code>d.points</code>, 只跳过建图(<code>:2763</code>, <code>:2815-2817</code>); <code>_qbBeatStart</code> 入口无 <code>document.hidden</code> 门(<code>:4000-4005</code>), <code>_qbCatchArm</code> 回调也没有。回场首帧 <code>a.lastT=0</code> 继续 rAF(<code>:4217-4225</code>), 下一批数据按积压判定: 2~4 格拆步 + <code>catchT</code> 每 beat 自触发(<code>:4060-4065</code>), &gt;4 格 rewin(<code>:756-775</code>)。回场时 polling 补拉 GET 与 SSE 恢复帧各自起拍, 机制叠加。</td>
+    <td><code>qb_traffic_chart.js:2763,2815-2817,4000-4005,4217-4225,4060-4065,756-775</code>; <code>polling.js:806-833</code>; <code>lifecycle.js:355-367</code></td>
+    <td>中高</td>
+  </tr>
+</table>
+
+<p class="aside">判据链: 四症状不是四个独立 bug, 是同一个结构缝的四个出口 —— 数据层与视图层之间没有不可变快照边界, 数据到达即起拍, 渲染过程反写数据。历史坑档 <code>web-ui/sse-payload-view-agnostic</code> / <code>web-ui/traffic-implicit-viewport</code> / <code>web-ui/tail-holding-clone-fake-data</code> 已分别钉住「载荷保持自然粒度」「显式尾锚视口」「尾桶伪造数据」三条, 本计划不重开这些结论, 只在其上补分层。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+
+<p>根子在于「图表只读」只是语义上的, 代码上它同时是数据合流器、拍调度器、渲染器。不在旧内核里再加互斥锁 —— 那只会把四个入口变成四个锁; 而是<b>抽一条快照缝</b>: 数据层独占写入, 产出不可变快照; 图表退化成 <code>render(snapshot)</code> 纯消费者。</p>
+
+<h3>3.1 三层形态</h3>
+<table>
+  <tr><th>层</th><th>职责</th><th>承载</th></tr>
+  <tr>
+    <td>数据层(store)</td>
+    <td>唯一写入口: SSE 差分帧合并、GET 整列对账、同 t 改写、k&gt;1 折叠、活尾收敛、seq 断档 GET 重拉。产出<b>不可变快照</b>(值与变化事件), 每次提交分配单调 seq。</td>
+    <td>新建 <code>webui/static/shared/qb_traffic_store.js</code>, 四皮肤共用</td>
+  </tr>
+  <tr>
+    <td>拍源(beat)</td>
+    <td>唯一驱动: 只认 <code>beat</code> 事件; SSE/GET 到达只更新 store, <b>不再起拍</b>。一拍一到, 从 store 取当前快照交给图表。</td>
+    <td>图表内新拍调度口, 替换原四个入口</td>
+  </tr>
+  <tr>
+    <td>视图(view)</td>
+    <td><code>render(snapshot)</code> 纯读: 一拍一次可见提交; L0/L1 插值和辉光作为快照变化事件的派生动画, 不回写数据。</td>
+    <td><code>qb_traffic_chart.js</code> 保留骨架, 删数据变换</td>
+  </tr>
+</table>
+
+<h3>3.2 四个症状怎么被消掉</h3>
+<table>
+  <tr><th>症状</th><th>剪掉的边</th></tr>
+  <tr><td>连续两拍</td><td>SSE/GET 不再直接 <code>_qbBeatStart</code>; <code>catchArm</code> 取消自发起拍, 改由 beat 单一驱动; <code>rescale</code> 不再 cancel + 起拍, 只在当前拍内调度 y 档。</td></tr>
+  <tr><td>一拍多变化</td><td>所有写值收敛到 store 的提交点; 视图一拍只读一次快照, 一拍内不再出现 setData / 尾点摆回 / y 重定多次落地 —— INV-2 从文档约定变成 store 提交语义。</td></tr>
+  <tr><td>辉光时有时无</td><td>fx 队列由快照携带的变化事件派生, 不再由渲染过程反写触发; 隐藏期冻结 rAF 保持, 但回场不做「静态首帧即退」的伪收敛 —— 变化事件带时间戳, 过期即丢弃而非闪一下。</td></tr>
+  <tr><td>回场多拍追赶</td><td>隐藏期 store 继续合并但不推快照; 回场只推最终快照 + 单次 rewin, 不走 2~4 格拆步; seq 断档由既有 GET 重拉兜底, 不排队补拍。</td></tr>
+</table>
+
+<h3>3.3 分期与批次</h3>
+<p>按 Q6 锁定的<b>分批实施、每批独立验收</b>: 三批对应 task YAML 的 step 分组 ——</p>
+<ul>
+  <li><b>批次一(地基, S1–S2)</b>: <code>s1-store-contract</code> + <code>s2-store-migrate</code>。建 store 契约并迁移全部数据变换, 图表仍用旧拍调度; 验收 = 旧守阵全绿 + 值语义等价(活尾/折叠/尖峰修正逐项对拍)。</li>
+  <li><b>批次二(收口, S3–S5)</b>: <code>s3-beat-single</code> + <code>s4-reentry</code> + <code>s5-fx-derived</code>。切单一拍源、回场一次切换、辉光派生; 验收 = 四症状的静态电池 + e2e 探针。</li>
+  <li><b>批次三(守阵与收口, S6–S8)</b>: <code>s6-guards-static</code> + <code>s7-e2e</code> + <code>s8-wrap</code>。守阵同步、真机判据写入实施批、<code>test.full</code> + 基线切片。</li>
+</ul>
+
+<h3>3.4 被否的备选</h3>
+<table>
+  <tr><th>备选</th><th>否决理由</th></tr>
+  <tr><td>只抽 transport, 图表内部仍做合并/折叠/收敛</td><td>图表仍不是只读, 一拍多变化照样发生 —— Q6 已否, 边界必须设在快照上。</td></tr>
+  <tr><td>在现有内核里划一个内部对象假装分层</td><td>不是独立封装, 共用同一个可变对象, 缝隙仍在 —— Q7 已否。</td></tr>
+  <tr><td>保留旧路径做 fallback / 双写</td><td>双写正是病根; 出错时两份真值无法裁决 —— 旧路径删除, 不做兼容层。</td></tr>
+  <tr><td>回场按积压 2~4 格拆步多拍收敛</td><td>「补拍」语义本身就是追赶感的来源 —— Q9 改判为一次快照切换。</td></tr>
+  <tr><td>回退到静态图, 取消动效</td><td>动效是产品功能; 四次修补都指向同一个缝, 不是动效本身错 —— Q10 保留动效但改为快照派生。</td></tr>
+  <tr><td>继续在旧内核加互斥锁 / 去重壳</td><td>四个入口变四把锁, 锁之间仍有相位问题; 且拦不住「一拍内多次写值」 —— 不修缝只加锁。</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+
+<p class="aside">步号映射(机器区): 下表 <b>S1–S8</b> = task YAML 的 step id <code>s1-store-contract</code> / <code>s2-store-migrate</code> / <code>s3-beat-single</code> / <code>s4-reentry</code> / <code>s5-fx-derived</code> / <code>s6-guards-static</code> / <code>s7-e2e</code> / <code>s8-wrap</code>; 推进走 <code>commands run kb.step -- webui-traffic-store-seam &lt;step-id&gt; done --evidence "..."</code>, 首步离开 <code>open</code> 即自动把 task/plan 抬 In Progress。</p>
+
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr>
+    <td><b>S1</b><br>store 契约</td>
+    <td>新建 <code>webui/static/shared/qb_traffic_store.js</code>: 定义不可变快照形状(points / 尾点 / y 档 / 变化事件数组 / 单调 seq)、提交口 <code>commit()</code>、订阅口 <code>subscribe()</code>; 四皮肤 <code>index.html</code> 增引用。快照冻结(提交后改字段无效)。</td>
+    <td>静态电池: 提交后对快照对象写字段不生效; 连续提交 seq 单调; 无订阅者时零异常; 四皮肤引用清单守阵全绿。</td>
+  </tr>
+  <tr>
+    <td><b>S2</b><br>迁移数据变换</td>
+    <td>把 SSE 帧合并、GET 整列对账、同 t 改写、k&gt;1 折叠、活尾收敛、seq 断档 GET 重拉全部移入 store; 图表内对应写点删除(不留 fallback、不留双写)。后端点契约零改动。</td>
+    <td>值语义等价逐项对拍: 同一组 SSE 帧 + GET 快照序列, 迁移前后 store 输出列逐点一致; 旧守阵 <code>test_webui_static_dom_panel_traffic_*</code> 全绿; diff 中不出现新增写点。</td>
+  </tr>
+  <tr>
+    <td><b>S3</b><br>单一拍源</td>
+    <td>切断 <code>_qbStreamFrame</code>/<code>_qbStreamOnLoad</code> 的 <code>_qbBeatStart</code> 调用; 取消 <code>_qbCatchArm</code> 自发起拍与 <code>_qbChartRescale</code> 的 cancel+起拍; 新拍口只认 <code>beat</code>, 每拍从 store 取一次快照 <code>render(snapshot)</code>。</td>
+    <td>静态电池: 同一 beat 窗内注入 SSE + GET 两组数据 ⇒ <code>_qbBeatStart</code> 调用恰 1 次; 无 beat 时数据到达调用 0 次; 连续两拍间隔等于 beat 间隔, 无额外短间隔。</td>
+  </tr>
+  <tr>
+    <td><b>S4</b><br>回场一次切换</td>
+    <td>store 在 <code>document.hidden</code> 期继续合并但不推快照; 回场首拍推最终快照 + 单次 rewin; 删除 2~4 格拆步路径; seq 断档走既有 GET 重拉兜底。<code>_qbBeatStart</code> / catch 回调补 hidden 门。</td>
+    <td>静态电池: 隐藏期注入 N 帧(含 &gt;4 格积压)⇒ 回场 <code>render()</code> 调用恰 1 次、无 catchT 自触发; 断档场景仍发 GET 重拉; 可见期行为不变。</td>
+  </tr>
+  <tr>
+    <td><b>S5</b><br>辉光派生</td>
+    <td>fx 队列改由快照变化事件(带时间戳)派生; 过期事件丢弃而非静态首帧闪一下; 保留 L0/L1 插值动画; 隐藏期 rAF 冻结保持; 删除渲染过程对数据的反写。</td>
+    <td>静态电池: 尖峰进入/退出各触发恰 1 次辉光; 同 t 改写不再二次触发; 隐藏期零 fx 像素提交; 回场不出现伪收敛闪光。</td>
+  </tr>
+  <tr>
+    <td><b>S6</b><br>守阵同步</td>
+    <td><code>test_webui_static_dom_panel_traffic_beat_gate.py</code> / <code>_beat_kernel.py</code> 等守阵同步新拍口与 store 引用; 新测试头部 docstring 的「测试计划」清单同步。</td>
+    <td>相关电池全绿; 新增节命名与既有 <code>test_r4_*</code> / traffic 族一致; 文件头清单与实际用例一一对应。</td>
+  </tr>
+  <tr>
+    <td><b>S7</b><br>e2e 与真机判据</td>
+    <td>e2e 桩注入 SSE + GET 交错帧 + beat 节拍, 断言拍间隔与快照提交次数; 真机判据(连续两拍 / 一拍多变化 / 辉光闪断 / 回场追赶)写入实施批, 不设为本计划前置。</td>
+    <td>e2e 用例绿; 真机判据清单归档且未豁免; 不出现「静态图等价」的降格断言。</td>
+  </tr>
+  <tr>
+    <td><b>S8</b><br>收口</td>
+    <td><code>test.full</code> 全量 + 新基线切片; 四症状相关坑档按「复发 +1 并写明未命中原因」处理; 事实回写 <code>memory-bank/</code> 与根 README。</td>
+    <td>全绿且基线数字实测誊写(权威在最新切片, 本计划不抄); 坑档记账一致; 回写无漂移。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。Q1–Q10 全部经用户「按推荐」拍板, 结论迁 §06。剩余三项开放点(Q6 尾: 分批实施 / 旧路径删除 / 回场用数据层合并快照 + seq 断档 GET 兜底)同批锁定, 见 D10。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>#</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>新开独立计划(doc-topic <code>webui-traffic-store-seam</code>), 承接旧计划结论但不改旧件、不翻旧计划状态。</td><td>26-12-07</td></tr>
+  <tr><td>D2</td><td>主观察窗 1m/5m 短窗为主判据, 30m+ 仅回归; 短窗 k=1 先隔离双粒度缝。</td><td>26-12-07</td></tr>
+  <tr><td>D3</td><td>修法取向改判为<b>三层分离</b>(store / 拍源 / view), 替换上一轮 Q3 的「结构收口」; 动效保留为产品功能, 改为快照派生。</td><td>26-12-07</td></tr>
+  <tr><td>D4</td><td>验收前置不设真机门槛: 代码直读 + 桩面电池出计划; 真机判据写入实施批且不豁免。</td><td>26-12-07</td></tr>
+  <tr><td>D5</td><td>本轮产物只出计划 HTML + 伴随 task YAML, 零代码改动, 拍板完再谈开工。</td><td>26-12-07</td></tr>
+  <tr><td>D6</td><td>分离边界设在<b>快照</b>上, 不设在网络请求上: SSE 帧合并、GET 对账、活尾折叠、同 t 改写、收敛写真值一起移出图表(Q6)。</td><td>26-12-07</td></tr>
+  <tr><td>D7</td><td>新建独立模块 <code>qb_traffic_store.js</code>, 不在图表内划内部对象; 四皮肤 single source 不变(Q7)。</td><td>26-12-07</td></tr>
+  <tr><td>D8</td><td>切断「数据到达即起拍」, SSE/GET 只更新 store, 统一由 beat 驱动一拍一次的快照提交(Q8)。</td><td>26-12-07</td></tr>
+  <tr><td>D9</td><td>回场 = 一次快照切换 + 单次 rewin, 不保留 2~4 格拆步多拍(Q9)。</td><td>26-12-07</td></tr>
+  <tr><td>D10</td><td>分批实施(三批, 每批独立验收); 旧路径删除不留双写; 回场以数据层合并快照为准, seq 断档走 GET 重拉兜底。</td><td>26-12-07</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>store 快照形状与现有消费点不兼容</td><td>图表内仍有代码直接读 <code>d.points</code> / <code>st.swap</code> / 尾点, 迁移未穷尽</td><td>S2 先做逐点对拍电池, 值不等即拦; 旧写点删除后 diff 中不许出现新增写点; 不靠 fallback 掩盖。</td></tr>
+  <tr><td>切单一拍源后数据冻住</td><td>beat 断流(主循环卡死 / 反代缓冲)而 store 仍在收数据</td><td>沿用 <code>26-12-06-0531</code> 的 <code>_pushFresh()</code> 检测: 连续 2 拍无 beat 即轮询接管; 拍源切换不改 beat 语义, 只改「数据到达是否起拍」。</td></tr>
+  <tr><td>隐藏期 store 无界增长</td><td>长时间隐藏(小时级)且 SSE 持续高频到达</td><td>store 保留既有按 ts 裁尾缓冲策略(<code>:2847-2868</code>), 隐藏期照裁; 回场只取最终快照, 不回放历史事件。</td></tr>
+  <tr><td>回场丢帧被误判为断档</td><td>seq 在隐藏期因队列满丢弃而留洞</td><td>保留 seq 断档 GET 重拉(<code>:2746-2754</code>), 作为唯一兜底; 不排队补拍, 一次重拉一次切换。</td></tr>
+  <tr><td>辉光变化事件过期仍闪一下</td><td>回场时重放隐藏期事件, 静态首帧即退(<code>:4239-4249</code>)</td><td>事件带时间戳, 超窗即丢弃; 隐藏期 rAF 冻结保持, 不提交像素; 保留尖峰进/出各恰一次的正向断言。</td></tr>
+  <tr><td>四皮肤引用漏改</td><td>只改 <code>qb_traffic_chart.js</code> 未给 index.html 加 store 引用</td><td>S1 的四皮肤引用清单守阵; 单一副本同源, 改一处即全覆盖 —— 漏引用即运行时报错, 电池必红。</td></tr>
+  <tr><td>范围蔓延</td><td>实施中发现后端组帧 / GET 装配的新问题</td><td>范围守恒: 计划外缺陷一行不改, 入池 issue; 本计划只动前端三层缝。</td></tr>
+  <tr><td>真机判据缺失导致「纸面全绿」</td><td>只跑静态电池与 e2e 桩, 不做真机确认</td><td>真机判据写入 S7 且不豁免; 归档为实施批的 DoD, 不以桩面通过替代真机结论。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-07-1911</span> 初版: 由四症状报障 + 两路只读取证(后端事件链 / 前端拍调度链)定位到同一个结构缝(数据与视图间无不可变快照边界, 数据到达即起拍, 渲染反写数据), 经 grilling 两轮收敛到「store / 拍源 / view 三层分离」方案; 记录 D1–D10, 三批八步。</li>
+</ul>
+
+</div>
+</body>
+</html>
