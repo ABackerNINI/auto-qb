@@ -59,7 +59,9 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
   G15 静默拍追平链(评审 r2-F3/F5): fireTimer 由「直调 _qbBeatStart」改为真 _qbChartBeat
   (桩 store 快照/seq 恒定), 场景 G2/G3/G6/G7/G9-G12 全走真路径不弱化; G15 钉 2~4 格突发
   积压首拍只消化一格后, seq 不变的静默 beat 逐拍续判追平(3 格 -> 3 判定帧), 收口后同 seq
-  零判定帧零渲染。F3 修复前本场景 6 项红。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)。
+  零判定帧零渲染。F3 修复前本场景 6 项红。S4 追加 G16 回场首拍: 2 格积压一次 rewin 到尾 +
+  标记消费即清 + 后续静默拍零判定帧(可见期拆步多拍路径保留, 回场不再走)。无 node 静默跳过
+  (同 _NODE_QB_TRAFFIC_PROBE 口径)。
 """
 import json
 
@@ -783,6 +785,29 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
     self._qbChartBeat("global") === false && beats.length === 3 && u.setDataCount === 3);
   invAll(u, STEP, [], "G15");
   self._qbStreams = undefined;
+}
+// —— G16 回场首拍(S4/D9): 隐藏期 2 格积压不再拆两拍, 首拍一次 rewin 到最终快照尾;
+//     标记消费即清, 后续同 seq 静默拍零判定帧(不许每拍 rewin)。 ——
+{
+  beats.length = 0; timerMap.clear();
+  const col = mkCol(1030, 5, 30, 60);
+  col[0].push(1180, 1210); col[1].push(0, 40); col[2].push(0, 80);
+  const u = mkU(col[0], col[1], col[2]);
+  u._qbBeat = mkBeat(1150, STEP, SPAN, 30, 60);
+  u._qbBeat.resumeRewin = true;   // 隐藏帧两处 hidden 门置位(静态钉在 misc/行为钉在 S4)
+  self._qbCharts = { global: u };
+  ok("G16 前置: 回场标记在场(2 格积压 —— 旧拆步路径会拆两拍)", u._qbBeat.resumeRewin === true);
+  ok("G16 回场首拍: 一次 rewin 到尾 1210(瞬时落 [1090,1210])+ 标记消费即清 + 零自发柄",
+    fireTimer() === true && beats.length === 1 && close_(beats[0].to - beats[0].from, 2 * STEP)
+    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false
+    && u._qbBeat.anchor === 1210 && u._qbBeat.resumeRewin === false
+    && u.setScaleLog[0][0] === "x" && u.setScaleLog[0][1] === 1090
+    && u.setScaleLog[0][2] === 1210 && timerCount() === 0);
+  drain();
+  ok("G16 单次收口: 后续同 seq 静默拍零判定帧零渲染(视口保持 [1090,1210])",
+    fireTimer() === false && beats.length === 1 && u.setDataCount === 1
+    && u._qbBeat.anim === null && u.scales.x.min === 1090 && u.scales.x.max === 1210);
+  invAll(u, STEP, [0], "G16");
 }
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
   failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));

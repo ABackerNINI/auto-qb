@@ -747,8 +747,9 @@ function _qbFxShouldShift(cellPx) {
  * anchor − st.anchor(拆步拍 ≤ 一格 —— 在途打断续滑拍记账锚已被上拍钳到前位, delta < 一格;
  * 恰一格的是拆步拍 disp = anchorTo − anchorPrev 本拍实际视口位移) / cells / cap(本拍是否
  * 拆步) / from(实际显示视口锚) / rewin / slide = !rewin && delta > 0(是否真滑再由 cellPx/
- * shift 档决定, 见 _qbFxShiftGate)。 */
-function _qbAnchorJudge(st, tail, stepNom, spanNom, anchorHold) {
+ * shift 档决定, 见 _qbFxShiftGate)。forceRewin = 回场首拍标记(S4/D9): 由隐藏帧在图表两处
+ * hidden 门置位、_qbBeatStart 消费即清; 该拍越过 2~4 格拆步钳位, 直接瞬时 rewin 到最终快照尾。 */
+function _qbAnchorJudge(st, tail, stepNom, spanNom, anchorHold, forceRewin) {
   const step = Number(stepNom) > 0 ? Number(stepNom)
     : (st && st.step > 0 ? st.step : 0);
   const span = Number(spanNom) > 0 ? Number(spanNom)
@@ -758,7 +759,7 @@ function _qbAnchorJudge(st, tail, stepNom, spanNom, anchorHold) {
     : (st && st.anchor > 0 ? st.anchor : tail);
   const backlog = st && st.anchor > 0 ? Math.max(0, tail - from) : 0;
   const cells = step > 0 && backlog > 0 ? Math.ceil(backlog / step) : 0;
-  const rewin = !!(st && st.anchor > 0
+  const rewin = !!forceRewin || !!(st && st.anchor > 0
     && ((st.step > 0 && step > 0 && st.step !== step)
       || (st.span > 0 && span > 0 && st.span !== span)
       || (step > 0 && cells > 4)));
@@ -2472,6 +2473,12 @@ window.AQB_QB_TRAFFIC = {
       // 回场后下一可见帧修剪与 beat 渲染同拍完成; cap 截断兜底长度界。渲染门在骨架
       // (polling.js 的 beat 转发守卫), 数据落袋本身不再建图(S3)。
       const live = !document.hidden;
+      // S4 回场首拍标记: 隐藏期数据仍经下方 store.ingestFrame/commit 合并不受阻, 只在此处
+      // 给已有图表打一次标记; 首拍 _qbBeatStart 消费即清, 强制 rewin 到最终快照尾(不拆步)。
+      if (!live) {
+        const uB = this._qbCharts && this._qbCharts[scope];
+        if (uB && uB._qbBeat) uB._qbBeat.resumeRewin = true;
+      }
       if (d && Array.isArray(d.points)) {
         const meta = d.meta;
         // F2 修正帧中段改写门 = schema === 2(raw 段窗每点带 t 的契约); 旧 schema/agg 段窗
@@ -3678,9 +3685,13 @@ window.AQB_QB_TRAFFIC = {
       // 瞬时落地(旧「锚位移 > 2 组距」判据退役 —— 恰 2 格拆两拍, S3-1 根除)。step/span 取
       // meta(interval_s/span_s —— schema=2 = k×si / 名义窗长), 缺席回落 st 记账(防御)。
       const dSrc = this[_QB_SCOPES[scope].data];
+      // S4 回场首拍标记消费即清: 隐藏帧在两处 hidden 门置位, 首个 beat 判定帧强制 rewin 到
+      // 最终快照尾; 清位保证后续拍恢复正常判定, 不会每拍 rewin。
+      const forceRewin = !!st.resumeRewin;
+      if (forceRewin) st.resumeRewin = false;
       const j = _qbAnchorJudge(st, xs[n - 1],
         Number(dSrc && dSrc.meta && dSrc.meta.interval_s),
-        Number(dSrc && dSrc.meta && dSrc.meta.span_s), anchorHold);
+        Number(dSrc && dSrc.meta && dSrc.meta.span_s), anchorHold, forceRewin);
       // 跨拍记账先行(本拍视口目标锚 = j.anchor(拆步拍钳一格, 滞后于尾) / 组距 / 窗长) ——
       // 收敛帧与本拍所有消费面同源; 拆步拍的剩余积压由下一判定帧按显示位重算(目标动态延展)。
       st.anchor = j.anchor;
@@ -3863,6 +3874,7 @@ window.AQB_QB_TRAFFIC = {
       }
       if (document.hidden) {
         a.lastT = 0;  // 隐藏期不推进; 置 0 让恢复后的首帧不吞隐藏时长(dt 从 0 起算)
+        st.resumeRewin = true;  // S4 回场首拍标记: 首拍一次 rewin 到目标, 消费即清
         st.raf = requestAnimationFrame(() => this._qbBeatFrame(scope));
         return;
       }

@@ -102,5 +102,10 @@ events:
   step: ''
   from: ''
   to: '批次6评审修复 F1/F2: F1 store.updateConfig 不 bump seq 的派生配置字段(重算 yMax 不派发), rescale 删 renderSeq 同步保批次5幂等; F2 消除 _qbYRange 副本(chart 删定义, 回调直调 QBTrafficStore._qbYRange, guards 探针先 eval store); 6 电池 15/15 + guards6; churn ~77'
+- time: 2026-12-08 01:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次7(S4): 回场一次快照切换; 两处 hidden 门置 st.resumeRewin(chart:2480,3877), 首拍 forceRewin 一次后清位(:3690-3691), judge 强制 rewin(:762); 隐藏期 store 照常合并/骨架断 beat 已确认; 5 电池 11/11; churn 94'
 hold: ''
-checksum: c200b48bf6f1f284b0db68f365a18f141b7bec52bc12ab8325b7998ebcf36ddc
+checksum: 454ed10e91fd5af983b977983cb9478c82ce1b600f5c75d18ad68efea1129387

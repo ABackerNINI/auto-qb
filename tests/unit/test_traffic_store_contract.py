@@ -6,7 +6,8 @@
 累积逐位; S2c-GET 迁入的 reconcileGet 另钉 k=1 裁尾/尾归并/余量线保留与 k>1 折叠种子逐位;
 S2c-SSE 迁入的 ingestFrame 钉住尾点四分支/allowMid/provenance 门/k>1 折叠重建/保留窗修剪/
 空值透传与入参零共享。S2d 追加: yMax 快照字段(commit 按 points × yCap 算)与旧 chart 口径逐位
-等价; S2d r1-F1 追加 updateConfig 纯配置口 —— seq 不 bump / yMax 重算 / 不派发订阅。
+等价; S2d r1-F1 追加 updateConfig 纯配置口 —— seq 不 bump / yMax 重算 / 不派发订阅;
+S4 追加: 隐藏期 commit 照常合并/bump seq(数据层零隐藏门, 快照渲染节流在 beat 骨架)。
 
 ## 测试计划(每个测试函数一条)
 - test_store_contract_node_battery: node 真跑 store API 契约电池 —— create 深冻结/入参隔离、
@@ -214,6 +215,16 @@ ok("ingestFrame 保留窗修剪: 陈旧头剪除, advanced=false/changed=true",
   e10.points.length === 2 && e10.points[0].t === 730 && !e10.advanced && e10.changed);
 const e11 = ig.ingestFrame(trimPts, [], [], { cap: 564, trimS: 0, anchorT: 0 });
 ok("ingestFrame 隐藏期无修剪门: 列原样零变化", !e11.changed && e11.points.length === 3);
+
+// E. S4 回场语义: 数据层零隐藏门, 隐藏期 commit 照常合并/bump seq(快照渲染节流只在骨架 beat)
+global.document = { hidden: true };
+const hid = QBTrafficStore.create({ points: [{ t: 10, dl: 1, up: 2 }] });
+const hidSnap = hid.commit({ points: [{ t: 20, dl: 3, up: 4 }] });
+ok("隐藏期 commit 照常合并 + seq 递增(数据层不读 document.hidden, 推快照由 beat 门控)",
+  global.document.hidden === true && hidSnap.seq === 1
+  && JSON.stringify(shape(hidSnap.points)) === "[[10,1,2],[20,3,4]]"
+  && hid.getSnapshot() === hidSnap);
+global.document.hidden = false;
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
   failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
 """

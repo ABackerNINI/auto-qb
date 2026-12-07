@@ -1355,6 +1355,11 @@ def test_frontend_poll_skeleton_single_point():
         and "document.hidden" in stream_frame_m.group(1), \
         "qb_traffic_chart.js 的 document.hidden 必须恰两处(_qbBeatFrame 节拍暂停 + _qbStreamFrame 隐藏渲染节流;" \
         "轮询跳过语义不得回潮到其它位置)"
+    # S4/D9: 两处既有 hidden 门各置同一回场标记, 首拍 judge 消费即清(单次 rewin 不拆步)
+    assert "resumeRewin = true" in beat_frame_m.group(1) \
+        and "resumeRewin = true" in stream_frame_m.group(1) \
+        and "st.resumeRewin = false" in chart_code, \
+        "回场首拍标记必须由两处 hidden 门置位、_qbBeatStart 消费即清(单次 rewin, 不回潮每拍 rewin)"
 
     # 4. 有界等待一律经 awaitPoll, 旧形态不得回潮
     assert "this.awaitPoll(null, {" in cmd_js, \
