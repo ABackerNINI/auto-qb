@@ -360,6 +360,11 @@
    覆盖层(128/129) / modal(130) / 限速浮层(131), 非模态浮层不盖对话框。
    位置: 与 toast 同处右下 —— 面板贴状态栏(bottom 按 --statusbar-h calc), toast 贴角。
    ========================================================================== */
+/* toast 双行文字区: 从 flux/views.css 下沉至此四皮肤共载面(26-12-08 接缝修复 F1)。 */
+.toast-txt { flex: 1; min-width: 0; display: block; overflow-wrap: anywhere; }
+.toast-t { display: block; }
+.toast-s { display: block; margin-top: var(--toast-sub-gap, 1px); color: var(--fg-muted);
+  font: 400 var(--fs-12)/1.45 var(--font-ui); }
 /* 入口: 照 .sb-hist/.sb-qb 范式(轻量小钮, 三皮肤各有一份同族样式, 本段为 .sb-err 的单点);
    徽标是 inline 子元素(不 absolute 出界) —— 状态栏自身 overflow: hidden, 出界必被裁。 */
 .sb-err { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; padding: 1px 8px;

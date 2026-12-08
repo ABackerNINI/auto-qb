@@ -109,8 +109,8 @@ window.AQB_POLL = {
         try { this.onSkipCheckEvent(JSON.parse((e && e.data) || "{}")); } catch (_) { /* 坏帧忽略 */ }
       });
       es.addEventListener("errlog", (e) => {
-        // S1-b(计划 26-11-27-0530): 错误日志小真值 {seq,level,msg} 即到即落袋 ——
-        // 不额外发 GET; 去重/未读/乱序/游标全在 lifecycle.onErrlogEvent 单点。
+        // S1-b(计划 26-11-27-0530): 错误日志小真值 {seq,level,title,detail,src} 即到即落袋 ——
+        // 载荷单点在 append_err; 去重/未读/乱序/游标全在 lifecycle.onErrlogEvent 单点。
         try { this.onErrlogEvent(JSON.parse((e && e.data) || "{}")); } catch (_) { /* 坏帧忽略 */ }
       });
       es.addEventListener("ver", (e) => {

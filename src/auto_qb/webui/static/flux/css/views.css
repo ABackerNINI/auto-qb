@@ -299,12 +299,8 @@ select option { background: var(--bg-elev); color: var(--fg); }
  * 长 err.message 折行时图标被压在垂直中线, 与行块不齐。
  * 分段落点(计划 26-12-07-2105): 标题/明细来自调用点的显式契约, 共享模板按 detail 是否为空
  * 渲染单行 span 或 `.toast-t`/`.toast-s` 两节点 —— 挂载层不再从文案里按标点猜切分。
- * 无明细时 components.css 的 .toast 基座 600 字重读作标题行; 落 views.css 而非 components.css:
- * 后者卡 700 行体量上限(pitfalls/web-ui/css-file-line-cap)。 */
-.toast-txt { flex: 1; min-width: 0; display: block; overflow-wrap: anywhere; }
-.toast-t { display: block; }
-.toast-s { display: block; margin-top: 1px; color: var(--fg-muted); font-size: 12px;
-  font-weight: 400; line-height: 1.45; }
+ * 无明细时 components.css 的 .toast 基座 600 字重读作标题行; 块级/色阶规则下沉到
+ * shared/console_hub_controls.css(四皮肤共载, 26-12-08 接缝修复 F1)。 */
 /* ================= 路径选择器(服务端目录浏览) ================= */
 .modal.dir-browse { width: var(--modal-w-add); max-width: 100%; display: flex; flex-direction: column; }
 .db-bar { display: flex; align-items: flex-start; gap: var(--sp-8); margin-bottom: var(--sp-12); }

@@ -1,13 +1,13 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { SKINS } from './harness.mjs';
+import { SKINS, SKINS_ALL } from './harness.mjs';
 import { installRuntimeErrorGuard } from './lib/errors.mjs';
 import { openApp } from './lib/gestures.mjs';
 import { readInst, withVm } from './lib/vm.mjs';
 
 /**
  * 通知面板 S5 守阵(计划 26-12-07-2105): 全部数据经 withVm 注入桩历史, 不碰真实用户数据。
- * 桩参数单点仍取 harness.mjs::SKINS; openApp 按仓库现状由 gestures.mjs 导出。
+ * 面板冒烟单点仍取 harness.mjs::SKINS; 四皮肤只读取证走 SKINS_ALL(harness.mjs); openApp 由 gestures.mjs 导出。
  * 会话隔离口径限制: harness 没有读 state_file 字节的端点, 浏览器也读不到盘; 本 spec 只拦截
  * 请求体(POST/PUT/PATCH 不得带 _nt* 五态), 静态零 Web Storage 写由 test_webui_notice_contract
  * 断言, 两者合起来钉住视图态不落盘, 不声称做过磁盘字节比对。
@@ -139,6 +139,28 @@ for (const skin of SKINS) {
         message: '非默认视图态下未观察到 PUT /api/config', timeout: 15_000,
       }).toBeGreaterThan(0);
       expect(leaked, `面板视图态进了请求体: ${leaked.join('|')}`).toEqual([]);
+    });
+  });
+}
+
+/**
+ * 四皮肤只读测量(非写路径验证): 真 toast 明细两节点 + 共载面块级排版。
+ * 只做 VM 桩注入与几何读取 —— 不进设置页 / 不发写请求 / 不碰真实配置。
+ */
+for (const skin of SKINS_ALL) {
+  test.describe(`真 toast 明细两行四皮肤只读测量 ${skin}`, () => {
+    installRuntimeErrorGuard(test);
+
+    test(`标题/明细两节点可见且明细在标题下方 @fast (${skin})`, async ({ page }) => {
+      await openApp(page, skin);
+      await withVm(page, 'vm.toast("标题", "error", null, { detail: "明细内容" });');
+      const toastT = page.locator('.toast.error .toast-t').last();
+      const toastS = page.locator('.toast.error .toast-s').last();
+      await expect(toastT).toBeVisible();
+      await expect(toastS).toBeVisible();
+      const topT = await toastT.evaluate((el) => el.getBoundingClientRect().top);
+      const topS = await toastS.evaluate((el) => el.getBoundingClientRect().top);
+      expect(topS).toBeGreaterThan(topT);
     });
   });
 }

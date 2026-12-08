@@ -35,6 +35,7 @@
   chip/搜索/水位/展开/确认占位)必须在四皮肤各自的有效级联面(_ui_css_effective, 含
   shared/console_hub_controls.css)有选择器规则 —— 类挂 DOM 而无规则 = 选择器永不命中,
   新结构静默失效。范围只扫 nt-* 前缀, 历史未配对类不掀(与列风格守阵同口径)。
+- test_frontend_toast_detail_tpl_class_css_paired: toast 双行模板类(toast-txt/toast-t/toast-s) → 四皮肤有效级联面配对守阵(接缝修复 F1; 规则下沉 shared/console_hub_controls.css)
 
 ## 皮肤档位口径
 - 皮肤清单单点在 webui_helpers._UI_ALL(atlas/prism/console/flux); flux(第四套, plan 26-10-31-2316 S5)
@@ -1124,5 +1125,23 @@ def test_frontend_notice_panel_tpl_class_css_paired():
     assert not missing, (
         f"通知面板「模板类→CSS 配对」失守: 以下 nt-* 类在该皮肤有效级联面里没有任何选择器规则 "
         f"(类照挂 DOM 但选择器永不命中, A 收件箱结构静默失效; 规则单点在 "
-        f"shared/console_hub_controls.css, 四皮肤逐一面都要有): {missing}"
+        f"  shared/console_hub_controls.css, 四皮肤逐一面都要有): {missing}"
     )
+
+
+def test_frontend_toast_detail_tpl_class_css_paired():
+    """toast 双行模板类 → CSS 配对守阵(F1): detail 非空出 .toast-t/.toast-s, 四皮肤有效级联面都要有规则。"""
+    path = os.path.join(STATIC_ROOT, "shared", "tpl", "overlays.html")
+    stripped = re.sub(r"<!--.*?-->", "", open(path, encoding="utf-8").read(), flags=re.S)
+    used = set(re.findall(r"\b(toast-txt|toast-t|toast-s)\b", stripped))
+    assert used == {"toast-txt", "toast-t", "toast-s"}, f"模板 toast 类提取失败(实测 {sorted(used)})"
+    missing = {}
+    for ui in _UI_ALL:
+        css = re.sub(r"/\*.*?\*/", "", _ui_css_effective(ui), flags=re.S)
+        defined = set()
+        for mo in re.finditer(r"([^{}@/][^{}]*)\{", css):
+            defined.update(re.findall(r"\.(toast-txt|toast-t|toast-s)\b", mo.group(1)))
+        gap = sorted(used - defined)
+        if gap:
+            missing[ui] = gap
+    assert not missing, f"toast 双行「模板类→CSS 配对」失守: {missing} —— 规则单点在 shared/console_hub_controls.css"

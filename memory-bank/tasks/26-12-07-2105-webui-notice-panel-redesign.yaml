@@ -80,5 +80,15 @@ events:
   step: ''
   from: ''
   to: '批次4 S5 收口: notice_contract + notify ratchet(基线299只减不增) + notice-panel e2e 双皮肤@fast真跑2 passed; 待办: .mjs TS 类型标注 SyntaxError 坑档未建'
+- time: 2026-12-08 07:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝终审F1修复: toast双行样式下沉四皮肤共载CSS并补配对守阵, 两处注释同步; 旧flux守阵改扫共载面并删零视觉探针; 定向20 passed + e2e 2 passed'
+- time: 2026-12-08 08:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝批评审F1-F3修复: toast两行改SKINS_ALL四皮肤只读取证, 守阵拆成shared_typo/typo分面判据, 消除flux与共载面互相掩盖'
 hold: ''
-checksum: ef6657ca8fa9789fd4596865eef6e0138863aec46607f64b56655986f06ed5a9
+checksum: de4a9488398c033ad02dc51297d2d3b5794490c2eccb3e27e78d81f220ac0dff

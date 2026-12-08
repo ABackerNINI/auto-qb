@@ -294,7 +294,7 @@ window.AQB_STATE = {
       // error/timeout 类 toast **发出即收**(不是退场时收 —— auth.js 登录/重连的 this.toasts = []
       // 整表清空绕过 _dropToast, 退场钩子会漏)。纯内存不持久化(零 localStorage / 不进 state_file);
       // auth 清 toasts 不清历史 —— 历史跨重连存活(既定设计)。面板 UI 与后端条目合并是后续步骤。
-      _errHistory: [],        // 新在上; 条目 { id, seq, ts, kind, text, source }, source: 'toast' | 'backend'
+      _errHistory: [],        // 新在上; 条目 { id, seq, ts, kind, title, detail, src, source }, source: 'toast' | 'backend'
       _errSeq: 0,             // toast 条目自增序号(展示排序兜底; 后端条目用后端环的 seq)
       _errUnread: 0,          // 面板关闭期新增的错误数(徽标); 打开面板时清零(见下方 watch.errPanelOpen)
       errPanelOpen: false,    // 通知面板开合(S4b: chip/搜索/展开/水位/确认全部接上)

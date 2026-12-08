@@ -625,12 +625,16 @@ def _scan_message_surface_parity(problems):
     5. **模板与 JS 里出现的每个 toast kind 都必须有对应 `.toast.<kind>` 规则**(info 除外 ——
       中性档就是基线, 不单列)。warn 档此前正是整档缺失: 21 处调用点在四套皮肤下与 info
       完全同貌(既无琥珀描边也无琥珀图标), 肉眼读成"普通提示";
-    6. **文字排版 = D6-2「倒计时进度条」骨架**(用户四轮口径): `.toast` 基座顶对齐 + 600 字重,
-      `.toast-txt/.toast-s` 两行块级(13/600 + 12/--fg-muted/400); 标题/明细由调用点显式传入,
-      共享模板按 detail 是否为空渲染单行 span 或两节点 —— 挂载层不再按标点猜切文案。
+    6. **共载面文字排版 = D6-2「倒计时进度条」骨架**(用户四轮口径): `.toast` 基座顶对齐 + 600
+      字重仍守 flux; `.toast-txt/.toast-t/.toast-s` 两行块级(13/600 + 12/--fg-muted/400)
+      下沉 shared/console_hub_controls.css(四皮肤共载面), 排版 token 只到共载面去找 —— 标题/
+      明细由调用点显式传入, 共享模板按 detail 是否为空渲染单行 span 或两节点, 挂载层不再
+      按标点猜切文案。
 
-    WARN: 只钉 flux —— 另三套皮肤仍是 fork 前的平面方角配方(本轮范围守恒, 未统一它们);
-      本条与该范围一并对齐, 将来三皮肤也统一时把 _UI_ALL 换上来即可。
+    WARN: 1-5 与 `.toast-wrap` 位置/材质项只钉 flux —— 另三套皮肤仍是 fork 前的平面方角配方
+      (本轮范围守恒, 未统一它们); 第 6 项共载面文字排版单独读 shared/console_hub_controls.css
+      (26-12-08 F1 下沉), 与 flux 的 typo 分面存放、互不拼接掩盖。flux 侧不再留零视觉探针。
+      将来三皮肤材质也统一时把 _UI_ALL 换上来即可。
     """
     flux_dir = os.path.join(STATIC_ROOT, "flux")
     surface_rules = []  # 声明(:) --msg-surface 的规则(选择器)
@@ -638,7 +642,10 @@ def _scan_message_surface_parity(problems):
     tone = {}  # kind -> --msg-tone 取的令牌名
     modal_tone = {}  # tone 档 -> --msg-line 取的令牌名
     ico = set()  # 声明 --msg-ico(mask 圈内字形)的选择器集合; "*" = 基线档(.toast)
-    typo = {}  # 文字区选择器 -> 规则体(.toast-txt / .toast-t / .toast-s)
+    typo = {}  # flux 面: 只收 `.toast-wrap` 规则体(位置/队列判据用)
+    flux_typo_selectors = (".toast-wrap", )
+    shared_typo = {}  # 四皮肤共载面: 只收 `.toast-txt/.toast-t/.toast-s` 规则体(文字排版)
+    shared_typo_selectors = (".toast-txt", ".toast-t", ".toast-s")
     for dirpath, _dirs, files in os.walk(flux_dir):
         for name in sorted(files):
             if not name.endswith(".css"):
@@ -660,7 +667,7 @@ def _scan_message_surface_parity(problems):
                         elif one.startswith(".toast."):
                             ico.add(one[len(".toast."):])
                 for one in [s.strip() for s in sel.split(",")]:
-                    if one in (".toast-txt", ".toast-t", ".toast-s", ".toast-wrap"):
+                    if one in flux_typo_selectors:
                         typo[one] = typo.get(one, "") + body
                     m = re.fullmatch(r"\.toast\.([a-z]+)", one)
                     if m:
@@ -672,6 +679,16 @@ def _scan_message_surface_parity(problems):
                         ml = re.search(r"--msg-line\s*:\s*var\((--[\w-]+)", body)
                         if ml:
                             modal_tone[m.group(1)] = ml.group(1)
+
+    # 共载面文字排版(第 6 项)已下沉到 shared/console_hub_controls.css: 只收三个文字选择器
+    # 进 shared_typo; flux 的 typo 只留 .toast-wrap 供位置/队列判据, 两面分存不拼接掩盖。
+    shared_css = os.path.join(STATIC_ROOT, "shared", "console_hub_controls.css")
+    if os.path.isfile(shared_css):
+        text = re.sub(r"/\*.*?\*/", "", open(shared_css, encoding="utf-8").read(), flags=re.S)
+        for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", text):
+            for one in [s.strip() for s in sel.split(",")]:
+                if one in shared_typo_selectors:
+                    shared_typo[one] = shared_typo.get(one, "") + body
 
     if len(surface_rules) != 1:
         problems.append(
@@ -735,7 +752,7 @@ def _scan_message_surface_parity(problems):
                 "(mask 表在 views.css 的 @supports 块内, 新增 kind 要一并补一张)"
             )
 
-    # 文字排版(用户四轮口径 2026-11-02: 「文字内容排版样式也使用 showcase 中 D6-2 倒计时进度条的样式」):
+    # 共载面文字排版(用户四轮口径 2026-11-02: 「文字内容排版样式也使用 showcase 中 D6-2 倒计时进度条的样式」):
     # 标题行 + 明细行两段块级堆叠、图标顶对齐。回退成单行居中 = 用户选定前的老观感。
     toast_body = "\n".join(b for _r, b in bodies["toast"])
     for token, why in (
@@ -744,17 +761,22 @@ def _scan_message_surface_parity(problems):
     ):
         if token not in toast_body:
             problems.append(f"flux `.toast` 基线缺 {token} —— {why}")
+    # `.toast` 基线的 align-items/font-weight 仍钉 flux; 下面两条共载面文字排版只读 shared_typo。
+    # must 每项是一组可接受写法: 简写优先, 旧 longhand 仍兼容(组内任一命中即算守住)。
     for sel, must, why in (
-        (".toast-txt", ("min-width: 0", ), "长 err.message 折不了行(会把条撑破/溢出)"),
-        (".toast-s", ("font-size: 12px", "var(--fg-muted)", "font-weight: 400"), "明细行字级/色/字重"),
+        (".toast-txt", (("min-width: 0", ), ), "长 err.message 折不了行(会把条撑破/溢出)"),
+        (
+            ".toast-s", (("var(--fs-12)", "font-size: 12px"), ("var(--fg-muted)", ), ("font: 400", "font-weight: 400")),
+            "明细行字级/色/字重"
+        ),
     ):
-        body = typo.get(sel)
+        body = shared_typo.get(sel)
         if body is None:
-            problems.append(f"flux 缺 `{sel}` 规则 —— {why} 无处落(D6-2 的两行排版不成立)")
+            problems.append(f"四皮肤共载面缺 `{sel}` 规则 —— {why} 无处落(D6-2 的两行排版不成立)")
             continue
-        for token in must:
-            if token not in body:
-                problems.append(f"flux `{sel}` 缺 {token} —— {why} 漂移")
+        for alternatives in must:
+            if not any(token in body for token in alternatives):
+                problems.append(f"四皮肤共载面 `{sel}` 缺 {' / '.join(alternatives)} —— {why} 漂移")
     mount_js = os.path.join(STATIC_ROOT, "flux", "fx-mount.js")
     js = open(mount_js, encoding="utf-8").read() if os.path.isfile(mount_js) else ""
     # 位置与队列(用户八轮, 2026-11-02): 1. 提示条必须坐在状态栏**之上** —— 状态栏是常驻仪表盘,
@@ -939,7 +961,7 @@ def _scan_frontend_assets():
        `.bar > i` 恰 1 条且取 `var(--st` —— 漏一个状态/漏一套皮肤 = 该状态回落写死色,
        校验中与下载中重新同蓝(本次修复前的原症状)。
 
-    20. 消息面材质同源(见 _scan_message_surface_parity, 2026-11-02, 只钉 flux): 提示条与站内
+    20. 消息面材质同源(见 _scan_message_surface_parity, 2026-11-02; 材质/位置只钉 flux, 共载面文字排版单独守): 提示条与站内
        确认框共用 `--msg-surface` 单点 + 语义档描边(--msg-line)/图标(--msg-tone), 但提示条
        **不得切角**(用户二轮口径「消息通知不要切角」, 反向钉 clip-path); 模板与 JS 里出现的
        每个 toast kind 都必须登记语义档 —— 缺档的 kind 与 info 同貌(warn 档 21 处调用点此前
@@ -950,6 +972,10 @@ def _scan_frontend_assets():
        **进行中 → 结果统一两段式**: 所有 `{ sticky: true }` 只能出现在统一工厂 `_runningToast` 体内
        (手搓 = 绕开最短展示与归档口径), 结算一律走 `_settleRunningToast`(全 shared 汇总调用点下限 10,
        防整条链路退回原位改字), 归档条文案不许写进行时态(它结算后要留在队列里与结果条并存)。
+       共载面文字排版另读 shared/console_hub_controls.css(26-12-08 F1 下沉): 只收
+       `.toast-txt/.toast-t/.toast-s` 进 shared_typo, 字级/色/字重只到共载面去找, `.toast-s`
+       允许 `font: 400` 简写; `.toast-wrap` 的位置/队列仍只钉 flux 的 typo, 两面分存不拼接,
+       flux 侧不再留零视觉 `--probe` 锚点。
     21. toast 文字排版 = 显式契约(计划 26-12-07-2105): 标题/明细由调用点传入 opts.detail,
        共享模板按 detail 是否为空渲染单行 span 或 `.toast-t`/`.toast-s` 两节点 —— 挂载层
        按标点猜切句的旧实现已退役, 不再有文案形态守阵。
