@@ -15,8 +15,8 @@ scripts_dir = "scripts"
 run     = ['uv run python .commands/test/scripts/test_full_reason.py <args>']
 timeout = 1800
 pin     = true
-when    = "触发判定见 memory-bank/testing/run.md (唯一判定表)"
-note    = "**--reason 必填(26-11-30 测试提速改造, D5)**: 无 reason 直接 rc=1 拒跑(用法见 wrapper 自述); 传法 `commands run test.full -- --reason \"提交前全量复核\"`。**26-12-06 起本命令是提交闸门的执行体**(计划 26-12-06-0854 D1/D2): quick 退回迭代期, full 成为唯一把关点 —— 覆盖率闸只在全量收集面生效, 阈值单点 `tests/unit/_covgate.py`(临时降档 Windows 99.2 / 其余 98.5, 见 issue 26-12-06-0925-test-coverage-debt-99-26, 补测后抬回 99.5/99.0)。跑完落 `.test-reports/last.json`(passed/skipped/耗时/覆盖率/head/平台/reason)供提交链生成基线切片; 跑前清上一轮 junit/coverage 产物, 避免假数字。CI 不走本 task(CI 直接 `uv run pytest tests -q`)。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); timeout 900→1800(2026-11-02: B 环境四 clone 并发机载实测全量 1519s); silent_success: 成功只出结论行(TOTAL/passed), 覆盖率明细按需 show"
+when    = "提交闸门全量复核; 判定表见 testing/run.md"
+note    = "**--reason 必填(26-11-30 测试提速改造, D5)**: 无 reason 直接 rc=1 拒跑(用法见 wrapper 自述); 传法 `commands run test.full -- --reason \"提交前全量复核\"`。**26-12-06 起本命令是提交闸门的执行体**(计划 26-12-06-0854 D1/D2): quick 退回迭代期, full 成为唯一把关点 —— 覆盖率闸只在全量收集面生效, 阈值单点 `tests/unit/_covgate.py`(临时降档 Windows 99.2 / 其余 98.5, 见 issue 26-12-06-0925-test-coverage-debt-99-26, 补测后抬回 99.5/99.0)。跑完落 `.test-reports/last.json`(passed/skipped/耗时/覆盖率/head/平台/reason)供提交链生成基线切片; 跑前清上一轮 junit/coverage 产物, 避免假数字。CI 不走本 task(CI 直接 `uv run pytest tests -q`)。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); timeout 900→1800(2026-11-02: B 环境四 clone 并发机载实测全量 1519s); silent_success: 成功只出结论行(TOTAL/passed), 覆盖率明细按需 show [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 silent_success = true
 
 [tasks."test.quick"]
@@ -25,18 +25,19 @@ run     = ['uv run pytest tests -q --no-cov --dist=worksteal -n 8 -m "not real_m
 # 实测 365~480s、单跑 729s+ 逼近旧限 900,600s 截断×2 见坑档 multi-clone-gate-load;
 # test.full 26-11-02 有 900→1800 同款先例 b8f7e870)
 timeout = 1200
-when    = "触发判定见 memory-bank/testing/run.md (唯一判定表)"
-note    = "**--dist=worksteal(26-11-30 P3 A/B 定案)**: 空载同负载两采中位数 —— load -n8 70.6s / worksteal -n8 61.4s(-13%) / worksteal -n12 60.1s / load -n12 66.5s / load -n16 73.8s(更慢); worksteal 下 n8 与 n12 差 1.3s 在噪声内, 取 n8 最小改动且收益近最优; -n auto(32) 已知打满机器挂, 不用。只改本 task 的 run, **不动 pyproject addopts**(full/CI 共用入口, D6 CI 零改动): full 与 CI 仍走默认 load -n8; 回退位 = 删本行 `--dist=worksteal`。**-m 表达式必须合并写全(26-11-30 测试提速改造, 评审 F1)**: `-m \"not real_machine and not slow and not perf\"` —— pytest 命令行 -m **覆盖** pyproject addopts 里的 `-m \"not real_machine\"`, 只写 `not slow and not perf` 会让 real_machine 用例重新进闸门, 故三者合并; 分模块重跑 slow/perf 族见 my-commit-flow 闸门映射表。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03。silent_success: 成功只出结论行"
+when    = "迭代期快速反馈; 判定表见 testing/run.md"
+note    = "**--dist=worksteal(26-11-30 P3 A/B 定案)**: 空载同负载两采中位数 —— load -n8 70.6s / worksteal -n8 61.4s(-13%) / worksteal -n12 60.1s / load -n12 66.5s / load -n16 73.8s(更慢); worksteal 下 n8 与 n12 差 1.3s 在噪声内, 取 n8 最小改动且收益近最优; -n auto(32) 已知打满机器挂, 不用。只改本 task 的 run, **不动 pyproject addopts**(full/CI 共用入口, D6 CI 零改动): full 与 CI 仍走默认 load -n8; 回退位 = 删本行 `--dist=worksteal`。**-m 表达式必须合并写全(26-11-30 测试提速改造, 评审 F1)**: `-m \"not real_machine and not slow and not perf\"` —— pytest 命令行 -m **覆盖** pyproject addopts 里的 `-m \"not real_machine\"`, 只写 `not slow and not perf` 会让 real_machine 用例重新进闸门, 故三者合并; 分模块重跑 slow/perf 族见 my-commit-flow 闸门映射表。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03。silent_success: 成功只出结论行 [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 silent_success = true
 
 # perf 族(计划 26-12-06-0854 §04 S2): 整文件 skipif(_COV_MEASURING) —— 带覆盖率的 test.full 与 CI
 # 全量都跑不到本族, 改 test.full 后的提交闸门也覆盖不到; 只有本命令与改 webui.server.traffic_qb 的
 # 模块映射闸门能跑到。A4 基准必须无插桩环境, 故 --no-cov -n 0 单文件串行。
 [tasks."test.perf"]
+tier = 2
 run     = ['uv run pytest tests/unit/test_traffic_qb_bucket_cache_perf.py tests/unit/test_kb_pit_index.py::test_full_rebuild_under_two_seconds -q --no-cov -n 0']
 timeout = 900
-when    = "触发判定见 memory-bank/testing/run.md (唯一判定表)"
-note    = "**计时基准必须无插桩环境**(pytest-cov 行追踪使 CPU 密集冷路径膨胀 ~4.6x, 阈值断言失真): 故 --no-cov。含两条——A4 基准(整文件 skipif(_COV_MEASURING))与 kb 索引重建 2s 判据(插桩面放宽到 8s 只防量级回归, 2s 真判据在这里)。full 带覆盖率与 CI 全量都跑不到真判据; 改 webui.server.traffic_qb 时模块映射闸门会重跑 A4(test.one 内置 --no-cov)。**CI 的 test-perf job 只判可执行性、不判阈值**(镜像滞后兜底, 阈值判定留本地)。timeout 900: 两条分钟级。silent_success: 成功只出结论行"
+when    = "计时基准与索引重建; 判定表见 testing/run.md"
+note    = "**计时基准必须无插桩环境**(pytest-cov 行追踪使 CPU 密集冷路径膨胀 ~4.6x, 阈值断言失真): 故 --no-cov。含两条——A4 基准(整文件 skipif(_COV_MEASURING))与 kb 索引重建 2s 判据(插桩面放宽到 8s 只防量级回归, 2s 真判据在这里)。full 带覆盖率与 CI 全量都跑不到真判据; 改 webui.server.traffic_qb 时模块映射闸门会重跑 A4(test.one 内置 --no-cov)。**CI 的 test-perf job 只判可执行性、不判阈值**(镜像滞后兜底, 阈值判定留本地)。timeout 900: 两条分钟级。silent_success: 成功只出结论行 [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 silent_success = true
 
 # P4 工位状态机五场景 (计划 26-12-01-2202 §04, task 26-12-01-memory-bank-kb-workstation-state-machine);
@@ -45,6 +46,7 @@ silent_success = true
 # 仍不在 pyproject testpaths=[tests] 内 —— test.quick 显式 `pytest tests`, test.full/CI 走 testpaths,
 # 都不收本套件, 默认闸门零增时零红。
 [tasks."test.workscenarios"]
+tier = 2
 run     = ['uv run python -m pytest .agents/skills/memory-bank/tests -q --no-cov -n 0 -o addopts= <args>']
 timeout = 300
 when    = "P4 五场景可复用本地 git 工作场景测试 + 三负例 (计划 26-12-01-2202 / task 26-12-01-memory-bank-kb-workstation-state-machine); 随 memory-bank skill 自包含(计划 26-12-07-1946), 独立入口, 默认套件不收"
@@ -54,18 +56,14 @@ note    = '用法: `commands run test.workscenarios` 全跑; `commands run test.
 # 判据单点在 tests/unit/_ascii_symbol_frozen.py + test_ascii_symbol_guard.py 的 _count_text/_findings,
 # 本包脚本只换「扫哪些文件」; 增量闸门 + 低频全库兜底共同覆盖, 不再有 P1 阶段的兜底空窗。
 [tasks."test.ascii"]
-script  = "check_ascii.py"
-timeout = 60
-when    = "提交闸门增量面: 只扫本次改动文件里的表 A 禁用符号, 发现新增即拦(无匹配改动闸门整条跳过)"
-note    = "由 my-commit-flow 闸门 `<changed:**/*>` 喂文件清单; 脚本内部按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 三张排除表收面, 与全库对账同一口径; 分片(shard 默认 true)逐片独立判, 互不影响。自测 scripts/test_check_ascii.py; 判据与扫描面单点见 tests/unit/_ascii_symbol_frozen.py"
-
-[tasks."test.ascii-full"]
+tier = 2
 script  = "check_ascii.py"
 timeout = 300
-when    = "低频全库兜底: 扫 SCAN_ROOTS 全部源文件的表 A 禁用符号(显式触发或周期巡检)"
-note    = "**无参 = 全库模式**: P1 移除 3 条真仓对账 pytest 测试后由本命令闭合兜底(评审 F2 定案); 提交闸门只跑增量 test.ascii, 全库这条按需/周期跑。低频理由: 全库扫描与旧 test_repo_matches_frozen 同量级(空载约 36s), 不进每次提交闸门; 与增量闸门共同覆盖, 任何新增表 A 符号都可达。timeout 300 给单机全量留余量"
+when    = "提交闸门喂改动文件做增量(只扫本次改动文件里的表 A 禁用符号, 发现新增即拦), 无参即全库兜底(扫 SCAN_ROOTS 全部源文件)"
+note    = "闸门经 `<changed:**/*>` 喂文件清单走增量; 无参 = 全库模式(低频兜底/周期巡检, 与旧 test_repo_matches_frozen 同量级, 空载约 36s, 不进每次提交闸门); 脚本按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 三张排除表收面, 与全库对账同一口径; 分片(shard 默认 true)逐片独立判, 互不影响; timeout 300 给单机全量留余量。自测 scripts/test_check_ascii.py; 判据与扫描面单点见 tests/unit/_ascii_symbol_frozen.py"
 
 [tasks."test.pkg"]
+tier = 2
 run     = ['uv run pytest .commands .agents/skills/commands -q --no-cov -n 8']
 timeout = 600
 when    = "改了 .commands/ 下的包脚本或 commands 引擎 —— 它们的测试不在 testpaths(tests/) 里, 全量测试收不到"
@@ -73,6 +71,7 @@ note    = "**-n 0 曾挂住, 已于 2026-10-03 修根因**(根因与修法见 kb
 silent_success = true
 
 [tasks."test.pkg.scoped"]
+tier = 2
 script  = "pkg_scoped.py"
 timeout = 600
 when    = "提交闸门: 改了 .commands/ 下的包(按包收窄, D4)或 commands 引擎(--full 整跑)"
@@ -81,23 +80,26 @@ note    = "wrapper 归并规则: 改动文件按 `.commands/<包>/` 前缀归并
 [tasks."test.one"]
 run     = ['uv run pytest <args> -q -n 0 --no-cov']
 timeout = 900
-when    = "触发判定见 memory-bank/testing/run.md (唯一判定表)"
-note    = "<args> 填文件路径或 -k 表达式；单文件用 -n 0（并行会慢在 worker 启动上）。**内置 --no-cov**（2026-10-05, issue 26-10-05-0922-chore-pytest-cov-gate-test-one）: 覆盖率闸是对**全量收集面**设的（阈值单点在 tests/unit/_covgate.py, 2026-12-06 临时降档 Windows 99.2 / 其它 98.5, 见 issue 26-12-06-0925）, 单文件/筛选收集面小 ⇒ 覆盖率必然远低于门槛, 会把「用例全绿」打成覆盖率 FAIL（假红, 实测 11 passed + Total 18.52%）；覆盖率闸只归 test.full（及 CI 全量跑）, 要覆盖率报表用 test.full。详见 kb.pit show single-file-coverage-gate"
+pin     = true
+when    = "单文件或 -k 定向跑; 判定表见 testing/run.md"
+note    = "<args> 填文件路径或 -k 表达式；单文件用 -n 0（并行会慢在 worker 启动上）。**内置 --no-cov**（2026-10-05, issue 26-10-05-0922-chore-pytest-cov-gate-test-one）: 覆盖率闸是对**全量收集面**设的（阈值单点在 tests/unit/_covgate.py, 2026-12-06 临时降档 Windows 99.2 / 其它 98.5, 见 issue 26-12-06-0925）, 单文件/筛选收集面小 ⇒ 覆盖率必然远低于门槛, 会把「用例全绿」打成覆盖率 FAIL（假红, 实测 11 passed + Total 18.52%）；覆盖率闸只归 test.full（及 CI 全量跑）, 要覆盖率报表用 test.full。详见 kb.pit show single-file-coverage-gate [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 
 # 失败回路(计划 26-12-01-0327 P1 D3/D4/D9): 迭代期改完代码先重跑上次失败用例, 绿了再提交。
 # 只在迭代期做反馈, 不替代提交闸门(提交仍走 test.full 全量 + 覆盖率闸 / 闸门按指纹复用, 见 my-commit-flow)。
 [tasks."test.fix"]
 run     = ['uv run pytest <args> -q --no-cov -n 0 --lf']
 timeout = 900
-when    = "触发判定见 memory-bank/testing/run.md (唯一判定表)"
-note    = "**--lf 保留默认 --lfnf=all**(无历史失败时 pytest 跑全量, 绝不写 --lfnf=none —— 后者会 0 用例假绿, 见计划 26-12-01-0327 §04/§06 D3)。--lf 只做迭代期红转绿反馈(D3/D4): 上一轮失败集存在则只重跑那批, 上一轮全绿则回落到全量, 不缩样本; 提交闸门仍按全量/按指纹复用判定, 本 task 不是提交闸门的替代品。**内置 --no-cov**(同 test.one: 覆盖率闸只对全量收集面设, 窄化重跑必然假红, 详见 kb.pit show single-file-coverage-gate)。-n 0 串行: 失败集小且要稳, 避免并行掩盖竞态; pytest-xdist 是已装 dev 依赖, 零新依赖。<args> 可填文件路径 / -k 表达式 / 直接留空(只靠 .pytest_cache 的 lastfailed)。用法: `commands run test.fix -- <args>`"
+when    = "上次失败集红转绿; 判定表见 testing/run.md"
+note    = "**--lf 保留默认 --lfnf=all**(无历史失败时 pytest 跑全量, 绝不写 --lfnf=none —— 后者会 0 用例假绿, 见计划 26-12-01-0327 §04/§06 D3)。--lf 只做迭代期红转绿反馈(D3/D4): 上一轮失败集存在则只重跑那批, 上一轮全绿则回落到全量, 不缩样本; 提交闸门仍按全量/按指纹复用判定, 本 task 不是提交闸门的替代品。**内置 --no-cov**(同 test.one: 覆盖率闸只对全量收集面设, 窄化重跑必然假红, 详见 kb.pit show single-file-coverage-gate)。-n 0 串行: 失败集小且要稳, 避免并行掩盖竞态; pytest-xdist 是已装 dev 依赖, 零新依赖。<args> 可填文件路径 / -k 表达式 / 直接留空(只靠 .pytest_cache 的 lastfailed)。用法: `commands run test.fix -- <args>` [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 
 [tasks."test.keys-update"]
+tier = 2
 run     = ["uv run python scripts/update_config_key_surface.py"]
 when    = "键面守卫(test_config_key_surface)报基线过期后重写 tests/unit/fixtures/config_key_surface.txt"
 note    = "消失键且版本未抬时脚本拒绝重生成(先抬 CURRENT_VERSIONS + 注册迁移再跑); 生成器单点在测试模块, 不要复制展开逻辑"
 
 [tasks."test.linux"]
+tier = 2
 script  = "linux_ci.py"
 timeout = 1800
 when    = "本机复现 Linux CI(平台差异排查): Docker testbed 常驻容器内跑全量, 与 Windows 侧对照 —— 改了平台相关代码/测试后必跑"
@@ -105,6 +107,7 @@ note    = "S2 起后端 = docker exec 常驻容器 auto-qb-testbed(计划 26-11-
 doc     = "../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html"
 
 [tasks."test.linux-e2e"]
+tier = 2
 script  = "linux_e2e.py"
 timeout = 11400
 when    = "Docker testbed 容器内跑 WEB UI e2e(playwright headless chromium): Linux 侧真浏览器冒烟; 默认 @fast 子集, --full 全量"
@@ -115,6 +118,7 @@ doc     = "../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html"
 # / mutants.* 六条全部以这个容器为宿主(docker exec; test.linux S2 落地, e2e S3, mutants.* S4),
 # 换机 clone 后先跑这条。
 [tasks."test.linux-env"]
+tier = 2
 script  = "linux_env.py"
 timeout = 3600
 when    = "Docker testbed 基建(幂等): 构建/更新 auto-qb-testbed 镜像并保活常驻容器 —— linux 测试三面(pytest/tests/e2e/变异)的共同前置, 首次或 uv.lock 变更后先跑"
@@ -126,6 +130,7 @@ doc     = "../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html"
 # 单文件排障要加 --no-cov (否则收集面只有一个档, 覆盖率必然低于门槛 → 假红), 见
 # kb.pit show single-file-coverage-gate。
 [tasks."test.gtm"]
+tier = 2
 run     = ["uv run --directory tools/global-traffic-monitor pytest"]
 timeout = 600
 when    = "改了 tools/global-traffic-monitor 或主仓 webui/tool_client.py(跨进程契约两端)—— 一条命令出 TOTAL 与门槛判定"
@@ -135,6 +140,7 @@ silent_success = true
 # 三层清扫自动化(issue 26-11-13-0212 认领落地; 计划 26-11-12-0152 §03 task 族表承诺行落
 # 独立 id): 容器面再次累积时跑; 先无参演练核对清单, 再 --yes 落实 —— 白名单点名式, S5 手工轮纪律。
 [tasks."test.linux-clean"]
+tier = 2
 script  = "linux_clean.py"
 timeout = 300
 when    = "testbed 三层清扫: 容器内过期/完结 workdir + 宿主悬空镜像/孤儿卷/旧 testbed tag; 容器面再次累积时跑(issue 26-11-13-0212)"
@@ -146,6 +152,7 @@ doc     = "../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html"
 # 本 task 是唯一显式随机序入口, 用脚本而非一行 run: `-o addopts=` 替换值含空格,
 # 引擎在 Windows 走 cmd.exe 引号地狱必踩(cmdline 组装单点在脚本 build_cmd, 有单测)。
 [tasks."test.random-order"]
+tier = 2
 script  = "random_order.py"
 timeout = 1800
 when    = "pytest-randomly 随机序周巡检(顺序依赖采样): 红先固定 seed 复现归因再走 flaky 台账; 主套件默认顺序不受本任务影响"

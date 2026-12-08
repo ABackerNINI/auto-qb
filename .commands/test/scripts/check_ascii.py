@@ -6,7 +6,7 @@ tests/unit/test_ascii_symbol_guard.py 的 _count_text / _findings。本脚本只
 
 用法:
     commands run test.ascii -- <changed:**/*>   # 增量: 只扫本次改动文件(闸门默认)
-    commands run test.ascii-full                # 全库: 低频兜底(P1 移除真仓对账后的闭合项)
+    commands run test.ascii                     # 无参即全库: 低频兜底(P1 移除真仓对账后的闭合项)
 
 无参 = 全库模式(只读); 发现新增表 A 符号 → 打印明细并 rc=1; 干净 → rc=0。
 """
@@ -29,7 +29,7 @@ from test_ascii_symbol_guard import Cell, _count_text, _findings  # noqa: E402
 
 USAGE = (
     "用法: commands run test.ascii -- <changed:**/*>   (增量: 只扫改动文件)\n"
-    "      commands run test.ascii-full                (全库: 低频兜底)\n"
+    "      commands run test.ascii                     (无参即全库: 低频兜底)\n"
     "发现表 A 禁用符号的新增 / 超量即 rc=1; 确需豁免走 _ascii_symbol_frozen.py 三张排除表并写明理由。"
 )
 

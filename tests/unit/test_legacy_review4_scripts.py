@@ -63,7 +63,7 @@ on any host.
 - test_port_kill_main_attribution_refusal_and_yes (P5 #9): main wiring (all monkeypatched, taskkill never really executed) -- non-python listener gets attribution line then REFUSED with rc!=0 and zero taskkill; with --yes exactly one pinned taskkill
 - test_port_kill_main_python_listener_keeps_old_flow (P5 #9): compat -- python.exe listener still passes without --yes, bare port list usage unbroken, no-listener behavior unchanged
 - test_port_kill_main_verify_failure_fails_safe (P5 #9): fail-safe -- empty process_info result refuses with verify-failed regardless of --yes, never silently passes
-- test_port_kill_listening_pids_posix_proc_walk (issue 26-11-13-0234): POSIX 支 /proc/net/tcp{,6} Listen(st=0A)inode -> /proc/*/fd 反查; TIME_WAIT/其它端口/有 inode 无 fd 归属/无监听一律空集不误报, tcp+tcp6 都命中; os.name 桩钉 POSIX 分派 + 假 /proc 树 + readlink 桩(fd 内容即目标)任一平台跑; 红验: 旧实现无 POSIX 支在 Linux 必 FileNotFoundError(2026-11-13 dev.e2e-check 实录)
+- test_port_kill_listening_pids_posix_proc_walk (issue 26-11-13-0234): POSIX 支 /proc/net/tcp{,6} Listen(st=0A)inode -> /proc/*/fd 反查; TIME_WAIT/其它端口/有 inode 无 fd 归属/无监听一律空集不误报, tcp+tcp6 都命中; os.name 桩钉 POSIX 分派 + 假 /proc 树 + readlink 桩(fd 内容即目标)任一平台跑; 红验: 旧实现无 POSIX 支在 Linux 必 FileNotFoundError(2026-11-13 e2e 前置自检实录)
 - test_port_kill_process_info_posix_reads_proc (issue 26-11-13-0234): POSIX 支归属 comm/cmdline(NUL 拼回空格), comm/cmdline 缺失或 raced exit 的 pid 缺席=verify-failure(fail-safe 两支同语义); posix 名形态(python3/python3.13/uv wrapper)过同一道归属闸
 - test_port_kill_main_posix_sigkill_gate (issue 26-11-13-0234): POSIX main 接线 -- python 监听免 --yes 一次 SIGKILL(归属行+回执不回归); 非 python 无 --yes 拒杀且零 os.kill; --yes 放行一次 SIGKILL; process_info 缺席 = verify-failed 拒杀且零 os.kill(两平台同闸)
 - test_port_kill_main_posix_kill_failure_faces (issue 26-11-13-0234): POSIX 实杀失败面 -- ProcessLookupError/PermissionError -> kill-failed 行 + rc!=0, 不崩栈不静默
@@ -868,7 +868,7 @@ def test_port_kill_listening_pids_posix_proc_walk(monkeypatch, tmp_path):
     """issue 26-11-13-0234 POSIX 支: /proc/net/tcp{,6} Listen(st=0A)inode -> /proc/*/fd 反查 PID。
 
     红验面: 旧实现无 POSIX 支, Linux 直调必 FileNotFoundError(2026-11-13 实录:
-    dev.e2e-check 0.1s 即崩)。本用例 os.name 桩钉 POSIX 分派 + 假 /proc 树, 解析与反查
+    e2e 前置自检 0.1s 即崩)。本用例 os.name 桩钉 POSIX 分派 + 假 /proc 树, 解析与反查
     全链任一平台都跑; TIME_WAIT(06)、其它端口、有 inode 无 fd 归属(别用户可见性缺口)、
     无监听端口一律空集不误报; tcp 支与 tcp6 支都命中。
     """

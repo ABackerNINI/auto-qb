@@ -1,4 +1,5 @@
 [pack]
+tier = 2
 name      = "env"
 when      = "环境：依赖同步 / 版本核对"
 confirmed = true

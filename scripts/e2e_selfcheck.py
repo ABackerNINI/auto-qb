@@ -20,7 +20,7 @@
 不猜。
 
 用法:
-    commands run dev.e2e-check                  # 单跑(默认: 无拦断面, warn=8099)
+    python scripts/e2e_selfcheck.py             # 单跑(默认: 无拦断面, warn=8099)
     python scripts/e2e_selfcheck.py --blocking 8099 --warn ""   # dev.harness 口径
 退出码: 0 全过 / 1 有拦断面不过(修复动作在 NEXT: 行)
 """

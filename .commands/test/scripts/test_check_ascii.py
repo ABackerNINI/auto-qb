@@ -138,7 +138,7 @@ def test_main_passes_changed_to_scan(monkeypatch) -> None:
 
 
 def test_main_no_args_scans_full_repo(monkeypatch) -> None:
-    """main([]) 走全库兜底(test.ascii-full): scan 收到 None, 真扫覆盖 SCAN_ROOTS 下一批文件。"""
+    """main([]) 走全库兜底(test.ascii 无参): scan 收到 None, 真扫覆盖 SCAN_ROOTS 下一批文件。"""
     from _ascii_symbol_frozen import SCAN_ROOTS
 
     seen: list = []

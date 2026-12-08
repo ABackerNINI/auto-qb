@@ -1,4 +1,5 @@
 [pack]
+tier = 2
 name      = "real"
 when      = "真机实测轨: 三层守卫 / 起停测试实例 / 跑 tests/real 用例(不挂提交闸门)"
 confirmed = true

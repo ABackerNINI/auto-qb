@@ -1,4 +1,5 @@
 [pack]
+tier = 2
 name        = "mutants"
 when        = "变异测试定期审计: Docker testbed 容器里跑 mutmut / Windows 侧兜底 gremlins"
 confirmed   = true

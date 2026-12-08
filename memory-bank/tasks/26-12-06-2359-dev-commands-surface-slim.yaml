@@ -9,13 +9,13 @@ steps:
   evidence: '引擎与引导落地: tier 与 family 键校验, list 分级折叠与 --all, add 默认二级与收录五问, 族提示; test.pkg 812 passed, list 输出除页脚外逐字不变'
   updated: 2026-12-07 01:43
 - id: s2-remove-aliases
-  state: open
-  evidence: ''
-  updated: 2026-12-06 23:59
+  state: done
+  evidence: 删 test.ascii-full 与 dev.e2e-check 两条纯别名, 宿主 test.ascii 超时 60→300 并改为无参全库兜底, dev.e2e 去单跑指引; 用法串/文档串/注释/坑档 notes 共 8 文件同步, 非冻结面旧 id 零命中, show 展开逐字等价
+  updated: 2026-12-09 06:25
 - id: s3-tagging
-  state: open
-  evidence: ''
-  updated: 2026-12-06 23:59
+  state: done
+  evidence: 包级 tier=2 四包, 任务级 tier=2 41 条, pin 重标为五个, when 瘦身 12 条原文挪 note; 两条防回潮守卫入 test_commands_engine.py; 实测 list 一级 32 条、list --all 100 条、test.pkg 全绿; 默认输出 4748 字符超计划 4500 线 248(二级索引约 1091 字符+包级 when 未在瘦身清单), 经用户 2026-12-09 拍板接受偏差并记录
+  updated: 2026-12-09 06:25
 - id: s4-merge-families
   state: open
   evidence: ''
@@ -55,5 +55,20 @@ events:
   step: ''
   from: ''
   to: 's1 评审修复轮: 两位只读评审 14 条发现全部当场修, blocker 0 major 0 —— 族提示收紧为三段 id 去掉末段恰是族命令、两段 id 所在包恰有一条族命令才提示, 判不准不给; run.py 去掉三处带默认值的 getattr; 用例补子包渲染、折行边界、同首段多族、五问原文、--tier 非值, 引擎侧 35 条; 收录指南补 --note 必填、手写配置层级、只并低频族与不并清单、生效时点、真实旧 id 与查族办法, SKILL.md 补明细指引, 2945 字符; 本轮 +221 行 -79 行, test.pkg 814 passed, ship.gate 第二跑全绿 13 条, 第一跑红在 test.pkg.scoped 并发超时与 kb 索引计时用例负载抖动, 单跑通过; 修复轮未动台账, 指针仍在第 79 行'
+- time: 2026-12-09 06:25
+  command: kb.step
+  step: s2-remove-aliases
+  from: open
+  to: done
+- time: 2026-12-09 06:25
+  command: kb.step
+  step: s3-tagging
+  from: open
+  to: done
+- time: 2026-12-09 06:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'C2 第2+3批落地: 删两条纯别名+打标瘦身+两条守卫; 默认输出 4748 字符超 4500 线一事经用户拍板接受偏差, 根因是二级索引约1091字符与包级when未在12条瘦身清单内, 不扩大改动面'
 hold: ''
-checksum: b1ed87edd390a2c8bb432ef339f3dbd367f708a522e712927413a4aee676f013
+checksum: 041062722e67489fb6ce9fc17f9ebe28a03603af94871ba35df0d56aa8d30173

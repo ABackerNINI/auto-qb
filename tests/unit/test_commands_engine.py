@@ -8,6 +8,7 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 分级视图与族提示(计划 26-12-06-2359 第 1 批): 命令分一级 / 二级(tier), `list` 默认只展开一级、二级每包折成
 一行索引, `list --all` 或给包路径时全展开; 旧 id 找不到且能确定是哪条族命令(family 标记)时停手行给出新写法。
 本文件的这几条用**临时目录里的合成包树**(tmp_path), 不往真实 .commands/ 写一个字节。
+防回潮守卫(第 3 批 / D10)例外: 从真实 `.commands/*/config.toml` 经引擎加载取值 —— 只钉上限, 不钉当前数。
 
 ## 测试计划(每个测试函数一条)
 - test_passthrough_keeps_middle_warn_lines: 全文透传 —— 检查表中段的 WARN 内容原样可见(有损摘要两版均已被推翻)
@@ -20,6 +21,8 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_list_default_folds_tier2_per_pack: 默认视图一级带「何时用」、二级每包折成一行「二级 N 条: id …」(平铺初衷不变: 全部 id 仍可见)
 - test_list_all_and_pack_path_expand_tier2: `--all` 与给包路径两种视图二级逐条展开, 与「没人标二级」时的平铺逐字相同
 - test_list_cli_wires_expand_flag: 命令行接线 `list --all` → render 的展开开关; 不带开关走默认折叠
+- test_default_view_tier1_count_within_cap: 防回潮守阵(第 3 批 / D10) —— 默认视图一级 ≤ 40 条(真实包树取值, 不钉死当前数)
+- test_tier1_when_within_engine_limit: 防回潮守阵(第 3 批 / D10) —— 一级 when 字符数 ≤ 引擎 MAX_TIER1_WHEN(80), 二级不受此限
 - test_pick_family_hint_positive_and_negative: 旧 id 找不到且能确定是哪条族命令才给「族 -- 末段」(三段 id 去掉末段须恰是族命令; 两段 id 须所在包恰一条族命令); test.pkg.xyz 与混住包里拼错的 id 不给
 - test_wrapper_bodies_are_platform_specific: POSIX 只给 `commands`, Windows 多一份 `commands.cmd`(cmd/PowerShell 按 PATHEXT 解析)
 - test_wrapper_bodies_carry_ownership_marker: 两份内容都带归属标记 —— 没标记就不敢覆盖同名文件
@@ -214,6 +217,51 @@ def test_list_cli_wires_expand_flag(tmp_path, monkeypatch, capsys):
     assert mod.main(["list", "--all"]) == 0
     out = capsys.readouterr().out
     assert "    demo.low" in out and "二级 1 条" not in out and out.splitlines()[-1] == FOOTER
+
+
+# ---------------------------------------------------------------- 防回潮守卫(计划 26-12-06-2359 第 3 批 / D10)
+
+MAX_TIER1_TASKS = 40  # 默认视图一级条数上限(计划 D10); 引擎没有同名常量, 守卫在此钉住
+
+
+def _default_view_tier1():
+    """默认 list 视图真正逐条铺出的一级任务: 与 T.render 同口径 —— 整包禁用的子树不铺。
+
+    数据来自真实 `.commands/*/config.toml`(经引擎 C.load_tree 加载), 不硬编码当前取值。
+    """
+    mod = _engine()
+    tree = mod.C.load_tree()
+    out = []
+    stack = [p for p in tree.packs.values() if p.enabled]
+    while stack:
+        pack = stack.pop()
+        out += [t for t in pack.tasks.values() if t.tier == mod.C.TIER1]
+        stack += [s for s in pack.subs.values() if s.enabled]
+    return out
+
+
+def test_default_view_tier1_count_within_cap():
+    """防回潮守阵(第 3 批 / D10): 默认视图一级 ≤ 40 条 —— 超一屏就该先合并/降级再新增。
+
+    断言上限而非当前条数: 后续合法增减不该让守卫误红; 只留非空判据防「空树假绿」。
+    """
+    one = _default_view_tier1()
+    assert one, "真实包树没有加载到一级任务 —— 守卫失去意义"
+    assert len(one) <= MAX_TIER1_TASKS, (
+        f"默认视图一级 {len(one)} 条, 超过上限 {MAX_TIER1_TASKS}: " + ", ".join(sorted(t.id for t in one))
+    )
+
+
+def test_tier1_when_within_engine_limit():
+    """防回潮守阵(第 3 批 / D10): 一级 when ≤ 引擎 MAX_TIER1_WHEN(=80 字符); 二级只进索引行, 不受此限。
+
+    上限取引擎常量(add 的拒收判据同源), 不在这里另写一份 80; 真实配置里取最长的一条做判据。
+    """
+    mod = _engine()
+    limit = mod.C.MAX_TIER1_WHEN
+    longest = max(((len(t.when), t.id) for t in _default_view_tier1()), default=(0, ""))
+    assert longest[0] > 0, "一级任务都没有 when —— 守卫失去意义"
+    assert longest[0] <= limit, f"一级 {longest[1]} 的 when 长 {longest[0]}, 超过引擎上限 {limit}"
 
 
 def test_pick_family_hint_positive_and_negative(tmp_path):
