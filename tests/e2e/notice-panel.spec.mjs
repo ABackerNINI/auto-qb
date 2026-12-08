@@ -162,5 +162,54 @@ for (const skin of SKINS_ALL) {
       const topS = await toastS.evaluate((el) => el.getBoundingClientRect().top);
       expect(topS).toBeGreaterThan(topT);
     });
+
+    test(`ok/warn/info toast 标题与明细两节点均非空 @fast (${skin})`, async ({ page }) => {
+      await openApp(page, skin);
+      await withVm(page, [
+        'vm.toast("标题-ok", "ok", null, { detail: "明细-ok" });',
+        'vm.toast("标题-warn", "warn", null, { detail: "明细-warn" });',
+        'vm.toast("标题-info", "info", null, { detail: "明细-info" });',
+      ].join('\n'));
+      for (const kind of ['ok', 'warn', 'info']) {
+        const toast = page.locator(`.toast.${kind}`).filter({
+          has: page.locator('.toast-t', { hasText: `标题-${kind}` }),
+        }).last();
+        await expect(toast).toBeVisible();
+        const title = toast.locator('.toast-t');
+        const detail = toast.locator('.toast-s');
+        await expect(title).not.toBeEmpty();
+        await expect(detail).not.toBeEmpty();
+        await expect(title).toHaveText(`标题-${kind}`);
+        await expect(detail).toHaveText(`明细-${kind}`);
+      }
+    });
+
+    test(`busy 原位结算 info 与 error 结果条两节点非空、明细按分流入史 @fast (${skin})`, async ({ page }) => {
+      await openApp(page, skin);
+      await withVm(page, `
+        vm._errHistory = [];
+        vm._errSeq = 0;
+        const ref = vm._runningToast("进行中标题", "进行中明细");
+        return vm._settleRunningToast(ref, "error", "结果标题", 6000, 1, "结果明细");
+      `);
+      // 原位 info 终态: 两节点非空, 不进历史(D7)
+      const settled = page.locator('.toast.info').filter({
+        has: page.locator('.toast-t', { hasText: '进行中标题' }),
+      }).last();
+      await expect(settled).toBeVisible();
+      await expect(settled.locator('.toast-t')).toHaveText('进行中标题');
+      await expect(settled.locator('.toast-s')).toHaveText('进行中明细');
+      // 同流程另有 error 结果条: 两节点非空, 明细进历史
+      const result = page.locator('.toast.error').filter({
+        has: page.locator('.toast-t', { hasText: '结果标题' }),
+      }).last();
+      await expect(result).toBeVisible();
+      await expect(result.locator('.toast-t')).toHaveText('结果标题');
+      await expect(result.locator('.toast-s')).toHaveText('结果明细');
+      const history = await readInst(page,
+        'vm._errHistory.map((e) => e.kind + "|" + e.title + "|" + e.detail)');
+      expect(history).toContain('error|结果标题|结果明细');
+      expect(history.some((s) => s.includes('进行中标题')), 'busy 原位 info 终态不进历史').toBe(false);
+    });
   });
 }

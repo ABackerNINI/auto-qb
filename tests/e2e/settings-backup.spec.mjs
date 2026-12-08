@@ -140,7 +140,9 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
       expect(bundle.ui_prefs['autoqb.ui.kbdPersist']).toBe('0');
 
       /* 脏态提示在场(不阻断的证据: download 已发生) */
-      await expect(page.locator('.toast-wrap .toast.warn').first()).toContainText('未保存改动不含在内');
+      const dirtyToast = page.locator('.toast-wrap .toast.warn').first();
+      await expect(dirtyToast.locator('.toast-t')).toHaveText('导出的是已保存配置');
+      await expect(dirtyToast.locator('.toast-s')).toHaveText('未保存改动不含在内');
 
       /* 现场还原: 放弃改动(cfgDiscard 自带确认框), 不把脏态带出本用例 */
       await actbar.getByRole('button', { name: '放弃改动' }).click();
@@ -296,9 +298,12 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
 
       /* POST 成功后: 未登记/非字符串键的 warn toast + 已登记键照常写回 + 缺键保持本机值 */
       await expect(modal).toContainText('导入完成', { timeout: 10_000 });
-      const warn = page.locator('.toast-wrap .toast.warn', { hasText: '偏好部分未导入' }).first();
-      await expect(warn).toContainText('autoqb.unknown.pref');
-      await expect(warn).toContainText('autoqb.ui.rowlang');
+      const warn = page.locator('.toast-wrap .toast.warn').filter({
+        has: page.locator('.toast-t', { hasText: '偏好部分未导入' }),
+      }).first();
+      await expect(warn.locator('.toast-t')).toHaveText('偏好部分未导入');
+      await expect(warn.locator('.toast-s')).toContainText('autoqb.unknown.pref');
+      await expect(warn.locator('.toast-s')).toContainText('autoqb.ui.rowlang');
       const prefs = await page.evaluate(() => ({
         theme: localStorage.getItem('autoqb.ui.theme'),
         rowlang: localStorage.getItem('autoqb.ui.rowlang'),
@@ -326,7 +331,9 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
         () => actbar.getByRole('button', { name: '导入配置' }).click(),
         { format: 'something-else', hello: 1 },
       );
-      await expect(page.locator('.toast-wrap .toast.error').first()).toContainText('format 字段不符');
+      const formatToast = page.locator('.toast-wrap .toast.error').first();
+      await expect(formatToast.locator('.toast-t')).toContainText('format 字段不符');
+      await expect(formatToast.locator('.toast-s')).not.toBeEmpty();
       await expect(page.locator('.modal')).toHaveCount(0);
     });
   }
@@ -391,7 +398,9 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
         await pills.filter({ hasText: '主配置' }).click();
         await pills.filter({ hasText: '快捷键' }).click();
         await modal.locator('.modal-actions').getByRole('button', { name: '导入', exact: true }).click();
-        await expect(page.locator('.toast-wrap .toast.warn', { hasText: '未勾选任何要应用的段' }).first()).toBeVisible();
+        const noneToast = page.locator('.toast-wrap .toast.warn').first();
+        await expect(noneToast.locator('.toast-t')).toHaveText('未勾选要应用的段');
+        await expect(noneToast.locator('.toast-s')).toHaveText('导入取消');
         await expect(modal).toHaveCount(0);
         expect(postCount, '全不勾选不得发出 POST').toBe(1);
 

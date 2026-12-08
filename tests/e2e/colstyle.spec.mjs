@@ -230,7 +230,12 @@ for (const skin of SKINS) {
       await expect(page.locator('html')).toHaveAttribute('data-cs-barramp', 'cool');
       const blob = JSON.parse(await page.evaluate((/** @type {string} */ k) => localStorage.getItem(k), COLSTYLE_STORE_KEY));
       expect(blob, 'localStorage 键值更新(单键 JSON+版本, 其余维保持默认)').toMatchObject({ v: 1, barramp: 'cool' });
-      await expect(page.locator('.toast', { hasText: '进度条颜色已切换: 冷熟谱' })).toBeVisible();
+      const toast = page.locator('.toast').filter({
+        has: page.locator('.toast-t', { hasText: '进度条颜色已切换' }),
+      }).last();
+      await expect(toast).toBeVisible();
+      await expect(toast.locator('.toast-t')).toHaveText('进度条颜色已切换');
+      await expect(toast.locator('.toast-s')).toHaveText('冷熟谱');
       await expect(page.locator('.ctx-menu'), '五维写链不关菜单(调参面, D12 与 headMenuTimeFmt 的刻意差异)').toBeVisible();
 
       /* radio 勾选跟手: 勾移到冷熟谱, 默认档勾消失(菜单开着响应式跟手)。 */

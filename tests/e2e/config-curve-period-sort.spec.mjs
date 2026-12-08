@@ -197,7 +197,9 @@ test.describe('设置页 · 限速曲线 period 排序(S4)', () => {
       /* 真实「保存并应用」: PUT 落盘(乱序) -> 保存后重拉 GET(_sort_tree_curve_periods 排序)
        * -> 编辑器工作对象即有序, 渲染随之有序(动机主面, 计划 D2/D4) */
       await page.locator('button', { hasText: '保存并应用' }).click();
-      await expect(page.locator('.toast-wrap .toast.ok').first()).toContainText('已保存', { timeout: 20_000 });
+      const savedToast = page.locator('.toast-wrap .toast.ok').first();
+      await expect(savedToast.locator('.toast-t')).toHaveText('已保存', { timeout: 20_000 });
+      await expect(savedToast.locator('.toast-s')).not.toBeEmpty();
       await expectBadges(page, ['1D', '7D', 'MONTH']);
       await expectTree(page, ['1D', '7D', 'MONTH']);
     });

@@ -115,7 +115,8 @@ for (const skin of SKINS) {
 
       const toast = page.locator('.toast-wrap .toast.ok');
       await expect(toast).toBeVisible({ timeout: 10_000 });
-      await expect(toast).toContainText('无需导入');
+      await expect(toast.locator('.toast-t')).toHaveText('无需导入');
+      await expect(toast.locator('.toast-s')).toHaveText('没有发现未配置的站点');
       await expect(page.locator('.modal'), '无可导入项不得弹确认框').toHaveCount(0);
       // 等导入链收尾(按钮从 busy 复位)再取请求快照, 否则推迟到 toast 之后的异步保存会漏计
       await expect(importBtn).toBeEnabled();
@@ -141,7 +142,8 @@ for (const skin of SKINS) {
       await page.keyboard.press('Enter');
 
       await expectPills(page, ['e2e_alpha_io', 'e2e_beta_net']);
-      await expect(page.locator('.toast-wrap .toast.ok')).toContainText('已填入 2 个站点');
+      await expect(page.locator('.toast-wrap .toast.ok .toast-t')).toHaveText('已填入站点');
+      await expect(page.locator('.toast-wrap .toast.ok .toast-s')).toContainText('2 个站点');
       await expect(modal, '确认后弹框必须关闭').toHaveCount(0);
       await expect(importBtn).toBeEnabled();
       expect(puts, '导入不得落盘: 全程零 PUT /api/config').toEqual([]);
@@ -168,8 +170,9 @@ for (const skin of SKINS) {
       await page.keyboard.press('Enter');
 
       await expectPills(page, ['e2e_multi_group', 'e2e_gamma_group']);
-      await expect(page.locator('.toast-wrap .toast.ok')).toContainText('已填入 2 组');
-      await expect(page.locator('.toast-wrap .toast.ok')).toContainText('共 3 个域名');
+      await expect(page.locator('.toast-wrap .toast.ok .toast-t')).toHaveText('已填入站点组');
+      await expect(page.locator('.toast-wrap .toast.ok .toast-s')).toContainText('2 组');
+      await expect(page.locator('.toast-wrap .toast.ok .toast-s')).toContainText('共 3 个域名');
       await expect(importBtn).toBeEnabled();
       expect(puts, '导入不得落盘: 全程零 PUT /api/config').toEqual([]);
     });
@@ -195,7 +198,8 @@ for (const skin of SKINS) {
       await expectPills(page, ['e2e_multi_a_pt', 'e2e_multi_b_pt', 'e2e_gamma_io']);
       await expect(page.locator('.hb-pill', { hasText: 'e2e_multi_group' }), '拆分不得留下合并组名')
         .toHaveCount(0);
-      await expect(page.locator('.toast-wrap .toast.ok')).toContainText('已填入 3 个站点');
+      await expect(page.locator('.toast-wrap .toast.ok .toast-t')).toHaveText('已填入站点');
+      await expect(page.locator('.toast-wrap .toast.ok .toast-s')).toContainText('3 个站点');
       await expect(importBtn).toBeEnabled();
       expect(puts, '导入不得落盘: 全程零 PUT /api/config').toEqual([]);
     });

@@ -194,40 +194,50 @@ _STATE_TOKEN_EXPECT = {
 
 
 def _toast_literal_texts(src):
-    """产出 (行号, 典型渲染文本): 提示条文案的两个入口都扫。
+    """产出 (行号, 调用名, 顶层实参原文列表, 典型标题文本或 None, 接收者原文): 两个入口都扫。
 
-    - `toast(text, kind, ms, opts)` → 第 1 个实参;
-    - `_finishToast(id, kind, text, ms)`(常驻条原位结算成终态, 如「等待中…」→「成功/超时」)
-      → 第 3 个实参。只扫 toast 会漏掉一批终态文案(「已导出 N 个 .torrent」「强制汇报成功…」
-      都在这里)。
+    - `toast(title, kind, ms, opts)` → 标题第 1 实参; 明细在**第 4 实参** opts 的 `detail` 键;
+    - `_finishToast(id, kind, title, ms, detail)`(常驻条原位结算成终态, 如「等待中…」→「成功/
+      超时」) → 标题第 3 实参; 明细是**第 5 实参**。只扫 toast 会漏掉一批终态文案。
 
-    实现口径: 先用正则定位调用点, 再用 `_args_texts` 按顶层逗号切实参(字符串/模板/嵌套括号
-    都在切分里处理)。注释行(以 `//` 或 `*` 开头)里的提及不算调用。
-    典型文本 = 字面量原样 + `${...}`/裸表达式折成占位(模拟 err.message / 名称 / 计数);
-    首段就是表达式的调用跳过(主标题由运行时拼接, 静态判不了)。
+    实现口径: 先用正则定位调用点, 再用 `_args_texts(..., with_spans=True)` 按顶层逗号切实参
+    (字符串/模板/嵌套括号都在切分里处理) —— 原文片段供明细契约守阵按位置取第 4/第 5 实参。
+    任意接收者的 `.toast(` / `._finishToast(` 都算调用点(如 `this.ce.toast` —— 经 provide()
+    暴露的是同一根实例上的同一方法, 同契约); 接收者原文一并返回, 供守阵报错定位真实形态。
+    注释行(以 `//` 或 `*` 开头)里的提及不算调用; 方法定义签名(`toast(...) {`)也不是调用点。
+    典型文本 = 字面量原样 + `${...}`/裸表达式折成占位; 标题是表达式时典型文本为 None,
+    但调用点仍产出 —— 明细契约对**所有**调用点生效, 不因标题动态而漏扫。
     """
-    for m in re.finditer(r"(?<![\w$])(_finishToast|toast)\s*\(", src):
-        name = m.group(1)
+    def_re = re.compile(r"^\s*(?:async\s+)?(?:_finishToast|toast)\s*\([^)]*\)\s*\{")
+    # 任意接收者的 .toast( / ._finishToast( 都扫(含 this.ce.toast 这类别名 —— provide() 暴露的是同一根实例)
+    for m in re.finditer(r"(?<![\w$])([\w$]+(?:\.[\w$]+)*)\.(toast|_finishToast)\s*\(", src):
+        receiver, name = m.group(1), m.group(2)
         line_start = src.rfind("\n", 0, m.start()) + 1
         prefix = src[line_start:m.start()].lstrip()
         if prefix.startswith("//") or prefix.startswith("*"):
             continue  # 注释里的提及, 不是调用
+        if def_re.match(src[line_start:]):
+            continue  # 方法定义签名, 不是调用点
         arg_idx = 2 if name == "_finishToast" else 0
-        texts, _end = _args_texts(src, m.end())
-        if len(texts) <= arg_idx or texts[arg_idx] is None:
-            continue
-        yield src[:m.start()].count("\n") + 1, texts[arg_idx]
+        texts, spans, _end = _args_texts(src, m.end(), with_spans=True)
+        title = texts[arg_idx] if len(texts) > arg_idx else None
+        yield src[:m.start()].count("\n") + 1, name, spans, title, receiver
 
 
-def _args_texts(src, start):
-    """按顶层逗号切开实参, 逐个折成典型文本(非字面量实参 = None); 返回 (列表, 收尾下标)。"""
-    texts, i = [], start
+def _args_texts(src, start, with_spans=False):
+    """按顶层逗号切开实参, 逐个折成典型文本(非字面量实参 = None); 返回 (列表, 收尾下标)。
+
+    `with_spans=True` 时返回 (文本列表, **原始源码片段列表**, 收尾下标) —— 复用同一套切参口径,
+    供明细契约守阵按位置取实参原文(opts 里的 `detail:` 键 / _finishToast 第 5 位明细)。
+    """
+    texts, spans, i = [], [], start
     while True:
-        text, i = _first_arg_text(src, i)
+        text, j = _first_arg_text(src, i)
         texts.append(text)
-        if i >= len(src) or src[i] != ",":
-            return texts, i
-        i += 1
+        spans.append(src[i:j].strip())
+        if j >= len(src) or src[j] != ",":
+            return (texts, spans, j) if with_spans else (texts, j)
+        i = j + 1
 
 
 def _skip_string(src, start):

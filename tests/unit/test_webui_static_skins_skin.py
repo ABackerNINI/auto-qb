@@ -36,6 +36,12 @@
   shared/console_hub_controls.css)有选择器规则 —— 类挂 DOM 而无规则 = 选择器永不命中,
   新结构静默失效。范围只扫 nt-* 前缀, 历史未配对类不掀(与列风格守阵同口径)。
 - test_frontend_toast_detail_tpl_class_css_paired: toast 双行模板类(toast-txt/toast-t/toast-s) → 四皮肤有效级联面配对守阵(接缝修复 F1; 规则下沉 shared/console_hub_controls.css)
+- test_toast_detail_guard_fires_when_detail_arg_removed: 两段非空守阵反例 —— 删一处真实 this.toast 明细实参必须判红(计划 26-12-08-0923 S3, 基线 0 无棘轮)
+- test_toast_detail_guard_fires_on_alias_toast_without_detail: 两段非空守阵反例 —— 别名接收者 this.ce.toast 缺明细实参也必须判红, 报错带真实接收者(修复 F1)
+- test_toast_detail_guard_fires_when_finish_toast_detail_removed: 两段非空守阵反例 —— _finishToast 第 5 位明细删掉必须判红
+- test_toast_detail_guard_fires_on_empty_literal_detail: 两段非空守阵反例 —— 字面明细空串必须判红(表达式明细放行)
+- test_toast_detail_guard_fires_on_empty_record_notice_arg: 两段非空守阵反例 —— _recordNotice 任一实参空串必须判红
+- test_toast_detail_guard_fires_on_punctuation_split_regex: 反切句守阵反例 —— TOAST_SPLIT 实现 / split(/[:：,，]/) 复活必须判红
 
 ## 皮肤档位口径
 - 皮肤清单单点在 webui_helpers._UI_ALL(atlas/prism/console/flux); flux(第四套, plan 26-10-31-2316 S5)
@@ -113,6 +119,7 @@ from webui_static_scan_js import (
     _scan_pending_settle,
     _scan_state_rank,
     _scan_template_transitions,
+    _scan_toast_detail_contract,
     _scan_ui_diff_registry,
 )
 
@@ -1146,3 +1153,61 @@ def test_frontend_toast_detail_tpl_class_css_paired():
         if gap:
             missing[ui] = gap
     assert not missing, f"toast 双行「模板类→CSS 配对」失守: {missing} —— 规则单点在 shared/console_hub_controls.css"
+
+
+def _toast_contract_problems(src):
+    """把一段源码当 shared/probe.js 喂给两段非空守阵, 返回问题清单(反例测试用)。"""
+    problems = []
+    _scan_toast_detail_contract(problems, [("shared/probe.js", src)])
+    return problems
+
+
+def test_toast_detail_guard_fires_when_detail_arg_removed():
+    """反例: 删掉一处真实 this.toast 的明细实参必须判红(基线 0, 无棘轮)。"""
+    path = os.path.join(STATIC_ROOT, "shared", "add_torrent.js")
+    src = open(path, encoding="utf-8").read()
+    call = 'this.toast("未选择目录", "warn", null, { detail: "请先在目录树中点选一个位置" })'
+    assert call in src, "反例样本已漂移 —— 换一处真实 this.toast 调用重钉"
+    assert not _toast_contract_problems(src), "反例样本本身已带违规, 不能用来证明守阵"
+    problems = _toast_contract_problems(src.replace(call, 'this.toast("未选择目录", "warn", null)'))
+    assert problems and any("第 4 实参缺" in p for p in problems), problems
+
+
+def test_toast_detail_guard_fires_on_alias_toast_without_detail():
+    """反例: 别名接收者 this.ce.toast 缺明细实参也必须判红(修复 F1, 别名同契约)。"""
+    problems = _toast_contract_problems('this.ce.toast("标题", "ok", 3500);')
+    assert problems and any("this.ce.toast(" in p and "第 4 实参缺" in p for p in problems), problems
+
+
+def test_toast_detail_guard_fires_when_finish_toast_detail_removed():
+    """反例: _finishToast 第 5 位明细删掉必须判红。"""
+    src = 'this._finishToast(1, "info", "标题", 4000, "明细");'
+    assert not _toast_contract_problems(src)
+    problems = _toast_contract_problems('this._finishToast(1, "info", "标题", 4000);')
+    assert problems and any("第 5 实参明细缺失" in p for p in problems), problems
+
+
+def test_toast_detail_guard_fires_on_empty_literal_detail():
+    """反例: 字面明细空串必须判红(表达式明细放行, 空串不许)。"""
+    src = 'this.toast("标题", "ok", null, { detail: "明细" });'
+    assert not _toast_contract_problems(src)
+    problems = _toast_contract_problems('this.toast("标题", "ok", null, { detail: "" });')
+    assert problems and any("明细是空字符串" in p for p in problems), problems
+
+
+def test_toast_detail_guard_fires_on_empty_record_notice_arg():
+    """反例: _recordNotice 任一实参是空串必须判红。"""
+    src = 'this._recordNotice("标题", "明细");'
+    assert not _toast_contract_problems(src)
+    for mutated in ('this._recordNotice("", "明细");', 'this._recordNotice("标题", "");'):
+        problems = _toast_contract_problems(mutated)
+        assert problems and any("_recordNotice" in p and "空字符串" in p for p in problems), problems
+
+
+def test_toast_detail_guard_fires_on_punctuation_split_regex():
+    """反例: 展示层按标点切句写法复活必须判红(TOAST_SPLIT / split(/[:：,，]/))。"""
+    src = 'this.toast("标题", "ok", null, { detail: "明细" });'
+    assert not _toast_contract_problems(src)
+    for snippet in ('const parts = text.split(/[:：,，]/);', 'const TOAST_SPLIT = 1;'):
+        problems = _toast_contract_problems(src + "\n" + snippet)
+        assert problems, f"切句写法 {snippet} 没被守阵抓住"

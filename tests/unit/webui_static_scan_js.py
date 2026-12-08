@@ -29,10 +29,12 @@ from webui_static_scan_common import (
     _MSG_TONE_EXPECT,
     _NODE_SYNTAX_CHECK,
     _PAGE_HOOK_CLASSES,
+    _args_texts,
     _computed_body,
     _section_members,
     _strip_js_comments,
     _toast_kinds_in_use,
+    _toast_literal_texts,
 )
 from webui_static_scan_css import (
     _scan_backdrop_filter,
@@ -628,8 +630,8 @@ def _scan_message_surface_parity(problems):
     6. **共载面文字排版 = D6-2「倒计时进度条」骨架**(用户四轮口径): `.toast` 基座顶对齐 + 600
       字重仍守 flux; `.toast-txt/.toast-t/.toast-s` 两行块级(13/600 + 12/--fg-muted/400)
       下沉 shared/console_hub_controls.css(四皮肤共载面), 排版 token 只到共载面去找 —— 标题/
-      明细由调用点显式传入, 共享模板按 detail 是否为空渲染单行 span 或两节点, 挂载层不再
-      按标点猜切文案。
+      标题/明细都由调用点显式传入, 共享模板恒渲染两节点(无单行回退), 挂载层不再
+      按标点猜切文案(计划 26-12-08-0923 S2/S3)。
 
     WARN: 1-5 与 `.toast-wrap` 位置/材质项只钉 flux —— 另三套皮肤仍是 fork 前的平面方角配方
       (本轮范围守恒, 未统一它们); 第 6 项共载面文字排版单独读 shared/console_hub_controls.css
@@ -897,6 +899,108 @@ def _scan_message_surface_parity(problems):
         )
 
 
+# 展示层按标点切句的复活形态(计划 26-12-07-2105 退役, 26-12-08-0923 D3 零容忍):
+# 只认带冒号的 split 正则 —— 现存 `.split(/[,\uFF0C]/)` 是标签输入解析, 与标题/明细无关,
+# 不在本守阵范围; `split(/[:：,，]/)` 这种把 toast 文案二次切两句的写法一出现即红。
+_TOAST_SPLIT_RE = re.compile(r"\.split\s*\(\s*/[^/\n]*[:：][^/\n]*/")
+
+
+def _toast_detail_value(opts_src):
+    """从 `{ detail: <value>, ... }` 取明细值原文; 没有 `detail` 键返回 None。
+
+    只做花括号/引号配平扫描, 不做完整 JS 词法分析 —— 目的仅是定位值的边界,
+    值可以是任意表达式(变量/模板/拼接), 静态只判「是不是显式空串」。
+    """
+    m = re.search(r"\bdetail\s*:\s*", opts_src)
+    if not m:
+        return None
+    value = opts_src[m.end():]
+    depth, quote, i = 0, None, 0
+    while i < len(value):
+        ch = value[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "\"'`":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0 and ch == "}":
+                break
+            depth -= 1
+        elif ch == "," and depth == 0:
+            break
+        i += 1
+    return value[:i].strip()
+
+
+def _is_empty_literal(value):
+    """值就是纯空串/空模板字面量(`""` / `''` / `` `` ``)时为真; 表达式一律不算空。"""
+    return bool(value is not None and re.fullmatch(r"(['\"`])\s*\1", value.strip()))
+
+
+def _scan_toast_detail_contract(problems, sources=None):
+    """两段非空契约守阵(计划 26-12-08-0923 S3 / D3/D5/D7): 基线 0, 无棘轮。
+
+    `sources` 为 [(rel, src_text)]; 默认扫描 shared/*.js 全文。反例测试可传改写后的源码副本,
+    不必落盘 —— 三条判据任何一条被破坏都必须让 problems 非空:
+    1. 每个 `.toast(` 调用(任意接收者)第 4 实参必须是含 `detail:` 键的对象(值允许表达式,
+       键必须存在); 每个 `._finishToast(` 调用第 5 实参必须存在; 字面明细不许是空串;
+    2. 每个 `this._recordNotice(` 两实参都必须非空(字面空串即红);
+    3. 展示层不许按标点切句: `TOAST_SPLIT` 实现零命中 + 禁止 `split(/...[:：].../)` 正则复活。
+
+    toast / _finishToast 按任意接收者扫(含 `this.ce.toast` 这类别名 —— provide() 暴露的是
+    同一根实例上的同一方法), `_recordNotice` 仍按字面 `this.`; 报错 where 带真实接收者原文。
+    方法定义签名由 `_toast_literal_texts` 排除, 不因 `toast(...)` 定义本身误红。
+    """
+    if sources is None:
+        shared_dir = os.path.join(STATIC_ROOT, "shared")
+        sources = [
+            ("shared/" + name, open(os.path.join(shared_dir, name), encoding="utf-8").read())
+            for name in sorted(os.listdir(shared_dir)) if name.endswith(".js")
+        ]
+    for rel, src in sources:
+        stripped = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+        # 3. 切句实现复活(零容忍, 无棘轮)
+        if "TOAST_SPLIT" in stripped:
+            problems.append(f"{rel} TOAST_SPLIT 实现复活 —— 标题/明细必须由调用点显式传入, 不许按标点猜切")
+        hit = _TOAST_SPLIT_RE.search(stripped)
+        if hit:
+            line = stripped[:hit.start()].count("\n") + 1
+            problems.append(f"{rel}:{line} 出现按标点切句正则 `{hit.group(0)}` —— 展示层不许 split(/[:：,，]/) 切标题/明细")
+        # 1. toast / _finishToast 明细位
+        for line, name, spans, _title, receiver in _toast_literal_texts(stripped):
+            where = f"{rel}:{line} {receiver}.{name}("
+            if name == "toast":
+                opts = spans[3] if len(spans) > 3 else None
+                # `detail:` 显式键或 `{ detail }` 简写都算键存在; `other: detail` 不算
+                if not opts or not re.search(r"(?:^|[{,])\s*detail\s*(?::|,|\})", opts):
+                    problems.append(f"{where} 第 4 实参缺 `detail:` 键 —— 每个 toast 必须显式带非空明细(基线 0)")
+                    continue
+                detail = _toast_detail_value(opts)
+            else:
+                detail = spans[4].strip() if len(spans) > 4 else None
+                if not detail:
+                    problems.append(f"{where} 第 5 实参明细缺失 —— 每个 _finishToast 必须显式带非空明细(基线 0)")
+                    continue
+            if _is_empty_literal(detail):
+                problems.append(f"{where} 明细是空字符串 —— 标题+明细均须非空(基线 0)")
+        # 2. _recordNotice 两实参
+        for m in re.finditer(r"(?<![\w$])this\._recordNotice\s*\(", stripped):
+            line = stripped[:m.start()].count("\n") + 1
+            _texts, spans, _end = _args_texts(stripped, m.end(), with_spans=True)
+            if len(spans) < 2 or not spans[0].strip() or not spans[1].strip():
+                problems.append(f"{rel}:{line} this._recordNotice( 标题或明细实参缺失 —— 两实参都必须非空")
+                continue
+            for idx in (0, 1):
+                if _is_empty_literal(spans[idx]):
+                    problems.append(f"{rel}:{line} this._recordNotice( 第 {idx + 1} 实参是空字符串 —— 标题+明细均须非空")
+
+
 def _scan_frontend_assets():
     """扫描 webui/static 返回问题清单(空 = 健康)
 
@@ -976,9 +1080,13 @@ def _scan_frontend_assets():
        `.toast-txt/.toast-t/.toast-s` 进 shared_typo, 字级/色/字重只到共载面去找, `.toast-s`
        允许 `font: 400` 简写; `.toast-wrap` 的位置/队列仍只钉 flux 的 typo, 两面分存不拼接,
        flux 侧不再留零视觉 `--probe` 锚点。
-    21. toast 文字排版 = 显式契约(计划 26-12-07-2105): 标题/明细由调用点传入 opts.detail,
-       共享模板按 detail 是否为空渲染单行 span 或 `.toast-t`/`.toast-s` 两节点 —— 挂载层
-       按标点猜切句的旧实现已退役, 不再有文案形态守阵。
+    21. toast 文字排版 = 显式两段契约(计划 26-12-07-2105 立约 / 26-12-08-0923 S3 收紧):
+       标题/明细都由调用点在产生点手工拆好, 共享模板**恒渲染** `.toast-t`/`.toast-s` 两节点
+       (无「明细为空 → 单行」回退), 挂载层按标点猜切句的实现已退役。写时守阵(见
+       _scan_toast_detail_contract)钉三条: 每个 `this.toast(` 第 4 实参必须显式带 `detail:` 键
+       (值允许表达式, 键必须存在且字面值非空), 每个 `_finishToast(` 第 5 位明细必须存在且非空,
+       每个 `_recordNotice(` 两实参均非空; `TOAST_SPLIT` 与 `split(/[:：,，]/)` 类切句正则零命中。
+       基线 0、无棘轮 —— 加一处缺明细或切句写法立刻红, 不允许运行时兜底填充。
 
     22. flux 弹窗毛玻璃与浮层底对照(见 _scan_flux_modal_frost, 2026-11-03 / 2026-11-04 反转): `.modal`
        必须同时保留无前缀与 `-webkit-` blur, 且底走 `--msg-base: var(--bg-card)` 半透明角色面 ——
@@ -1086,6 +1194,7 @@ def _scan_frontend_assets():
     _scan_ctx_kbd_slot(problems)
     _scan_state_color_tokens(problems)
     _scan_message_surface_parity(problems)
+    _scan_toast_detail_contract(problems)
     _scan_flux_modal_frost(problems)
     _scan_statusbar_speed_width(problems)
     _scan_typography_literal_ratchet(problems)

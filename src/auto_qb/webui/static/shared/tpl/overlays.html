@@ -7,13 +7,10 @@
         <svg class="ico ico-sm" :class="{ spin: t.kind === 'busy' }" viewBox="0 0 16 16">
           <use :href="{ ok: '#i-check', error: '#i-warn', busy: '#i-refresh', timeout: '#i-clock' }[t.kind] || '#i-info'"></use>
         </svg>
-        <!-- 单行必须逐字节留住改造前 DOM: 一个 span.toast-txt + 纯文本节点 —— flux 挂载层
-             曾给单行 span 挂 toast-txt(flex:1 / min-width:0), 这里由模板直接给出。
-             不用 v-if/v-else: Vue 会留空注释节点占位; v-for 空列表只产空文本锚(序列化零字节),
-             detail 非空才出标题/明细两节点。两段来自调用点显式契约, 不按标点猜切分。 -->
-        <span class="toast-txt">{{ t.detail ? '' : t.title }}<span
-            v-for="(line, i) in (t.detail ? [t.title, t.detail] : [])" :key="i"
-            :class="i === 0 ? 'toast-t' : 'toast-s'">{{ line }}</span></span>
+        <!-- 恒两节点: 标题 .toast-t + 明细 .toast-s 常驻, 不再有「明细为空 → 单行」回退分支。
+             两段文本来自调用点显式契约(title/detail), 展示层不按标点猜切分;
+             flux 挂载层靠 span.toast-txt(flex:1 / min-width:0) 定位, 类名集合四皮肤共用。 -->
+        <span class="toast-txt"><span class="toast-t">{{ t.title }}</span><span class="toast-s">{{ t.detail }}</span></span>
       </div>
     </div>
 

@@ -183,7 +183,9 @@ for (const skin of SKINS) {
       const calls = await page.evaluate('window.__copyCalls || []');
       expect(calls, '复制钮恰好触发一次 copyText').toHaveLength(1);
       expect(calls[0], '复制内容 = 信息哈希值 v1 单元格文本').toBe('a'.repeat(40));
-      await expect(page.locator('.toast-wrap .toast').first(), '复制有 toast 回执').toContainText('已复制');
+      const copiedToast = page.locator('.toast-wrap .toast.ok').first();
+      await expect(copiedToast.locator('.toast-t'), '复制有 toast 回执').toHaveText('已复制');
+      await expect(copiedToast.locator('.toast-s')).not.toBeEmpty();
     });
 
     test(`dt02 六卡聚类: 卡片数/磁力入口下线 + HR 单源文案 + 卡片折叠手势 @fast (${skin})`, async ({ page }) => {
@@ -308,7 +310,9 @@ for (const skin of SKINS) {
       const calls = await page.evaluate('window.__copyCalls || []');
       expect(calls, '切换变体后点击必须恰好触发一次 copyText').toHaveLength(1);
       expect(calls[0], '复制内容 = 哈希 v1(标识卡行)').toBe('a'.repeat(40));
-      await expect(page.locator('.toast-wrap .toast').first()).toContainText('已复制');
+      const copiedToast = page.locator('.toast-wrap .toast.ok').first();
+      await expect(copiedToast.locator('.toast-t')).toHaveText('已复制');
+      await expect(copiedToast.locator('.toast-s')).not.toBeEmpty();
     });
   });
 }

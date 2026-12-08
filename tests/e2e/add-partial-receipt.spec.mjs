@@ -71,12 +71,12 @@ for (const skin of SKINS) {
 
       await submitOneMagnet(page);
 
-      // warn 类 toast: 部分失败详情(计数由后端文案带出)+ 列表稍后自动刷新
+      // warn 类 toast: 标题与明细分节点(计数由后端文案带出)+ 列表稍后自动刷新
       const toast = page.locator('.toast-wrap .toast.warn');
       await expect(toast, '部分受理必须给 warn 提示(不是 error)').toBeVisible({ timeout: 10_000 });
-      await expect(toast).toContainText('部分种子未添加');
-      await expect(toast).toContainText('成功 1 / 失败 1');
-      await expect(toast).toContainText('列表稍后自动刷新');
+      await expect(toast.locator('.toast-t')).toHaveText('部分种子未添加');
+      await expect(toast.locator('.toast-s')).toContainText('成功 1 / 失败 1');
+      await expect(toast.locator('.toast-s')).toContainText('列表稍后自动刷新');
       // 本案报障的关键断言: 窗口消失(v-if="addOpen" 直接移除, 无过渡包装)
       await expect(page.locator('.add-dialog-mask'), '部分受理时添加窗口必须关闭').toHaveCount(0);
     });
@@ -93,7 +93,8 @@ for (const skin of SKINS) {
 
       const toast = page.locator('.toast-wrap .toast.error');
       await expect(toast, '全拒必须给 error 提示').toBeVisible({ timeout: 10_000 });
-      await expect(toast).toContainText('添加种子失败');
+      await expect(toast.locator('.toast-t')).toContainText('添加种子失败');
+      await expect(toast.locator('.toast-s')).toContainText('本批种子未被添加');
       // 反向: 全拒时那一份链接原样没进 qB, 窗口留在前台等用户改完重提
       await expect(page.locator('.add-dialog-mask'), '全部被拒时添加窗口必须保留').toBeVisible();
     });

@@ -38,6 +38,22 @@ import { collectRuntimeErrors, installRuntimeErrorGuard } from './lib/errors.mjs
 
 const WIDE = { width: 2560, height: 1200 };
 
+/**
+ * 命令回执条按标题节点定位, 并分别断言标题/明细两个节点(P1 后两段已拆, D6 节点级口径)。
+ * @param {import('@playwright/test').Page} page
+ * @param {string} title
+ * @param {string} detailFragment
+ * @param {string} [message]
+ */
+async function expectActionToast(page, title, detailFragment, message) {
+  const toast = page.locator('.toast.ok').filter({
+    has: page.locator('.toast-t', { hasText: title }),
+  }).last();
+  await expect(toast, message).toBeVisible();
+  await expect(toast.locator('.toast-t')).toHaveText(title);
+  await expect(toast.locator('.toast-s')).toContainText(detailFragment);
+}
+
 /** 合成 tracker 列表(覆盖 04/05/06 的全部分桶; 字段与 qB 5.2.3 getTrackers 同名)。 */
 function makeTrackers() {
   const now = Math.floor(Date.now() / 1000);
@@ -363,8 +379,8 @@ for (const skin of SKINS) {
       await expect(addModal.locator('.modal-title'), 'add 钮开 prompt 对话框').toHaveText('添加 Tracker');
       await addModal.locator('.modal-input').fill('https://tracker-new.example.org/announce.php');
       await addModal.locator('.modal-actions .bt.primary').click();
-      await expect(page.locator('.toast-wrap .toast', { hasText: '已执行: tracker 已添加' }).first(),
-        'add 走 trackerAdd→trackers/add 命令链(回执 toast 为证)').toBeVisible();
+      await expectActionToast(page, '已执行: tracker 已添加', '命令已由 qB 执行成功',
+        'add 走 trackerAdd→trackers/add 命令链(回执 toast 为证)');
 
       // del: 首卡行内删除钮 → 危险确认框开 → 确认 → trackers/remove 命令链回执
       await drawer.locator('.group-row[data-table="drawerTrackerV04"]').first()
@@ -373,14 +389,14 @@ for (const skin of SKINS) {
       await expect(delModal.locator('.modal-title'), 'del 钮开确认对话框').toHaveText('删除 Tracker');
       await expect(delModal).toContainText('将删除该 tracker');
       await delModal.locator('.modal-actions .bt.danger-solid').click();
-      await expect(page.locator('.toast-wrap .toast', { hasText: '已执行: tracker 已删除' }).first(),
-        'del 走 trackerRemove→trackers/remove 命令链').toBeVisible();
+      await expectActionToast(page, '已执行: tracker 已删除', '命令已由 qB 执行成功',
+        'del 走 trackerRemove→trackers/remove 命令链');
 
       // report: 首卡行内重报钮(闸门放行) → 无对话框直发 drawerCmd("reannounce") → 回执 toast
       await drawer.locator('.group-row[data-table="drawerTrackerV04"]').first()
         .locator('.dt04-act[data-act="report"]').click();
-      await expect(page.locator('.toast-wrap .toast', { hasText: '已执行: 强制重新汇报' }).first(),
-        'report 走 drawerCmd("reannounce") 命令链').toBeVisible();
+      await expectActionToast(page, '已执行', '强制重新汇报',
+        'report 走 drawerCmd("reannounce") 命令链');
     });
 
     test(`dt06 动作钮手势: add 对话框提交 / del 确认框提交 / report 命令回执 @fast (${skin})`, async ({ page }) => {
@@ -409,11 +425,11 @@ for (const skin of SKINS) {
       await expect(addModal.locator('.modal-title'), 'add 钮开 prompt 对话框').toHaveText('添加 Tracker');
       await addModal.locator('.modal-input').fill('https://tracker-new.example.org/announce.php');
       await addModal.locator('.modal-actions .bt.primary').click();
-      await expect(page.locator('.toast-wrap .toast', { hasText: '已执行: tracker 已添加' }).first()).toBeVisible();
+      await expectActionToast(page, '已执行: tracker 已添加', '命令已由 qB 执行成功');
 
       // report: 首行(sev 升序 = 异常置顶)行内重报钮 → 命令链回执
       await firstRow.locator('.dt06-act[data-act="report"]').click();
-      await expect(page.locator('.toast-wrap .toast', { hasText: '已执行: 强制重新汇报' }).first()).toBeVisible();
+      await expectActionToast(page, '已执行', '强制重新汇报');
 
       // del: 首行行内删除钮 → 危险确认框开 → 确认 → 命令链回执
       await firstRow.locator('.dt06-act[data-act="del"]').click();
@@ -421,7 +437,7 @@ for (const skin of SKINS) {
       await expect(delModal.locator('.modal-title'), 'del 钮开确认对话框').toHaveText('删除 Tracker');
       await expect(delModal).toContainText('将删除该 tracker');
       await delModal.locator('.modal-actions .bt.danger-solid').click();
-      await expect(page.locator('.toast-wrap .toast', { hasText: '已执行: tracker 已删除' }).first()).toBeVisible();
+      await expectActionToast(page, '已执行: tracker 已删除', '命令已由 qB 执行成功');
     });
   });
 }

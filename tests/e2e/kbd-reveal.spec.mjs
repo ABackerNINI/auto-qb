@@ -240,7 +240,11 @@ for (const skin of SKINS) {
       // Ctrl+S: 显影链不吞 -> 引擎照常跑 cfgSave -> PUT /api/config + 保存回执 toast
       await page.keyboard.press('Control+KeyS');
       await expect.poll(() => puts.length, { message: 'Ctrl+S 未发出 PUT /api/config(动作被显影链吞掉)', timeout: 10_000 }).toBe(1);
-      await expect(page.locator('.toast', { hasText: '已保存' }).first(), '保存回执 toast 可见').toBeVisible({ timeout: 10_000 });
+      const savedToast = page.locator('.toast.ok').filter({
+        has: page.locator('.toast-t', { hasText: '已保存' }),
+      }).first();
+      await expect(savedToast, '保存回执 toast 可见').toBeVisible({ timeout: 10_000 });
+      await expect(savedToast.locator('.toast-s')).not.toBeEmpty();
       await expect(page.locator('body'), '组合键不触发显影态').not.toHaveClass(/kbd-reveal/);
     });
 

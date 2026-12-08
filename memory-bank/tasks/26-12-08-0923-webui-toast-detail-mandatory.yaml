@@ -1,7 +1,7 @@
 topic: webui-toast-detail-mandatory
 plan: memory-bank/plans/26-12-08-0923-plan-webui-toast-detail-mandatory.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: calls
@@ -9,22 +9,42 @@ steps:
   evidence: 77 toast + 1 finishToast + 1 recordNotice 全量补非空明细; helper 签名提升; 审计 0 缺口; test.quick 7505 passed, 仅剩 1 存量失败(tests_workscenarios 残留 __pycache__)
   updated: 2026-12-08 11:13
 - id: template
-  state: open
-  evidence: ''
-  updated: 2026-12-08 09:23
+  state: done
+  evidence: overlays.html 恒两节点 .toast-t/.toast-s, 删单行回退与过时注释; 四皮肤 CSS 配对守阵绿; e2e 四皮肤节点可见+几何测量绿
+  updated: 2026-12-08 12:21
 - id: guards
-  state: open
-  evidence: ''
-  updated: 2026-12-08 09:23
+  state: done
+  evidence: _scan_toast_detail_contract 加第4/5实参 detail 键、非空字面明细、_recordNotice 双非空、无切分正则; 5 个反例测试各判红(5 passed); test.quick 7511 passed 3 skipped
+  updated: 2026-12-08 12:21
 - id: e2e
-  state: open
-  evidence: ''
-  updated: 2026-12-08 09:23
+  state: done
+  evidence: 9 个 spec 的整串 toast 断言全改 .toast-t/.toast-s 节点级; 新增 ok/warn/info 两节点非空与 busy 原位 info + error 结果条明细入史两用例(SKINS_ALL); targeted npx playwright test --grep @fast 106 passed
+  updated: 2026-12-08 12:21
 events:
 - time: 2026-12-08 11:13
   command: kb.step
   step: calls
   from: open
   to: done
+- time: 2026-12-08 12:21
+  command: kb.step
+  step: template
+  from: open
+  to: done
+- time: 2026-12-08 12:21
+  command: kb.step
+  step: guards
+  from: open
+  to: done
+- time: 2026-12-08 12:21
+  command: kb.step
+  step: e2e
+  from: open
+  to: done
+- time: 2026-12-08 12:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1-S4 全落地: 调用点全量非空明细 + 模板恒两节点 + 写时守阵零基线 + e2e 节点级断言; test.quick 绿, targeted e2e 绿'
 hold: ''
-checksum: 3cee18bc2a2657995dc88117b0bc446ddf13d2a675d13bd1752e20a0f045adb8
+checksum: 3babfd0d7aedb531354b672d0748623d107ff87f01edd7b544437e17fcfa47a5

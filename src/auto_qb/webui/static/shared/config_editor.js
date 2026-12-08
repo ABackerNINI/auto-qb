@@ -683,7 +683,7 @@ window.CE_FIELD_BASE = {
       );
       if (!ok) return;
       this.ce.cfgResetField(p);
-      this.ce.toast(`已移除「${name}」的站点覆盖, 保存后跟随全局配置`, "ok", 3500);
+      this.ce.toast(`已移除「${name}」的站点覆盖`, "ok", 3500, { detail: "保存后跟随全局配置" });
     },
     set(value) {
       this.ce.cfgSetPath(this.path, value);
