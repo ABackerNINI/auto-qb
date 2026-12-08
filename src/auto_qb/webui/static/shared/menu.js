@@ -63,11 +63,11 @@ window.AQB_MENU = {
       this.headMenu.visible = false;
       if (!m.page || !m.key) return;
       if (m.locked) {
-        this.toast(`该列必显: 「${m.label}」承载展开/标识, 不可隐藏`, "info");
+        this.toast("该列必显", "info", null, { detail: `「${m.label}」承载展开/标识, 不可隐藏` });
         return;
       }
       this.toggleColumn(m.page, m.key);
-      this.toast(`已隐藏「${m.label}」列: 右键表头或"列"按钮可恢复`);
+      this.toast(`已隐藏「${m.label}」列`, "info", null, { detail: `右键表头或"列"按钮可恢复` });
     },
     headMenuSort(dir) {
       const m = this.headMenu;
@@ -108,9 +108,9 @@ window.AQB_MENU = {
       } catch (e) {
         /* 隐私模式/配额满: 本轮仍生效, 只是刷新后回落默认 —— 偏好类写入失败不该打断操作 */
       }
-      this.toast(mode === "rel"
-        ? `时间口径已切换: 「${m.label}」改按相对时间显示(3天前)`
-        : `时间口径已切换: 「${m.label}」改按绝对时间显示(09-20 21:25)`);
+      this.toast("时间口径已切换", "info", null, { detail: mode === "rel"
+        ? `「${m.label}」改按相对时间显示(3天前)`
+        : `「${m.label}」改按绝对时间显示(09-20 21:25)` });
     },
     /* 该列是否支持口径切换(模板 v-if 用; 常量在 app.js, 模板读不到顶层 const) */
     headTimeFmtAble() {
@@ -146,7 +146,7 @@ window.AQB_MENU = {
       if (this.colStyle[dim] === value) return;   // 点当前值: 静默(菜单保持开)
       if (!this.setColStyle(dim, value)) return;  // 非法 dim/value: 引擎静默拒绝(模板只产枚举值, 理论不可达)
       const lb = CS_MENU_LABELS[dim];
-      this.toast(`${lb.name}已切换: ${lb.opts[value]}`);
+      this.toast(`${lb.name}已切换`, "info", null, { detail: `${lb.opts[value]}` });
     },
     /* 排序箭头已图标化(i-arrow-up/down sprite), 直接在模板按 sortKey/sortDir 渲染 */
     /* 表头横滚同步自计划 26-10-11-1722 P4 起收敛为 columns.js::syncHeadScroll(ev, page) 单点
@@ -497,7 +497,7 @@ window.AQB_MENU = {
       let busyTimer = 0;
       let busyRef = null;
       /* 两段式收口: 先清 2s 定时器(<2s 完成时绝不让 busy 冒出来), 再归档 busy 另起结果条 */
-      const settle = async (toastKind, text, ms = null, detail = "") => {
+      const settle = async (toastKind, text, ms = null, detail) => {
         if (busyTimer) { clearTimeout(busyTimer); busyTimer = 0; }
         if (busyRef) {
           await this._settleRunningToast(busyRef, toastKind, text, ms, 900, detail);
@@ -516,7 +516,7 @@ window.AQB_MENU = {
       try {
         busyTimer = setTimeout(() => {
           busyTimer = 0;
-          if (!busyRef) busyRef = this._runningToast("打开目标文件夹…");
+          if (!busyRef) busyRef = this._runningToast("打开目标文件夹…", "已向后端请求目标路径，稍后按回执另起结果条通知。");
         }, OPEN_PATH_BUSY_AFTER_MS);
         try {
           const r = await this.api("/api/open-path", {
@@ -528,7 +528,7 @@ window.AQB_MENU = {
           if (res.ok) {
             const truth = res.truth || {};
             const how = truth.select ? "已在文件夹中选中该文件" : "已打开目标文件夹";
-            await settle("ok", `${how}: ${truth.opened}`, 3000);
+            await settle("ok", `${how}: ${truth.opened}`, 3000, `后端已按 ${kind}=${id} 派生目标路径 ${truth.opened}，打开动作完成。`);
           } else {
             await fail(res.error || "执行失败");
           }
@@ -536,7 +536,7 @@ window.AQB_MENU = {
           if (e.auth) {
             // 鉴权由统一收口处理(回登录): 不留假 busy, 也不叠第二条错误
             if (busyTimer) { clearTimeout(busyTimer); busyTimer = 0; }
-            if (busyRef) await this._settleRunningToast(busyRef, "info", "");
+            if (busyRef) await this._settleRunningToast(busyRef, "info", "", null, 900, "会话鉴权已失效，打开目标文件夹请求未送达；in-flight busy 条按中性信息结算。");
           } else {
             await fail(e.message || "网络异常");
           }

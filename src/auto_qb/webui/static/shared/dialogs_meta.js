@@ -21,7 +21,7 @@ Object.assign(window.AQB_DIALOGS.methods, {
         try {
           await this.api("/api/categories", { method: "POST", body: JSON.stringify({ name }) });
         } catch (e) {
-          if (!e.auth) this.toast(`分类创建失败: 「${name}」可能已存在, 继续尝试设置`, "warn", 4000);
+          if (!e.auth) this.toast("分类创建失败", "warn", 4000, { detail: `「${name}」可能已存在, 继续尝试设置` });
         }
         this.metaCategories = [...this.metaCategories, name].sort((a, b) => a.localeCompare(b));
       }
@@ -117,6 +117,7 @@ Object.assign(window.AQB_DIALOGS.methods, {
         { upload_kib: up, download_kib: down },
         {
           okMsg: `已临时覆盖全局限速: ${text}`,
+          okDetail: `临时覆盖已生效: ${text}；刷新或重新登录后失效，需要长期生效请到 qB 设置。`,
           okMs: 3000,
           cmdFail: "限速覆盖失败",
           sendFail: "限速覆盖发送失败",
@@ -223,6 +224,7 @@ Object.assign(window.AQB_DIALOGS.methods, {
       this._altOverrideArm(3000, false);  // 路3: 3s 无回执 -> 回滚
       const ok = await this._postWaitCmd(this, "altToggling", "/api/speed/alt/toggle", {}, {
         okMsg: () => (serverOn ? "已切回主速度" : "已切换到备用速度(乌龟)"),  // 成功此刻取值: 按 server 切换前状态措辞
+        okDetail: () => (serverOn ? "备用限速已关闭，qB 已恢复按主速度限制运行。" : "备用限速已开启，qB 已按乌龟模式限速运行。"),
         cmdFail: "速度模式切换失败",
         sendFail: "切换请求发送失败",
       });
@@ -276,6 +278,7 @@ Object.assign(window.AQB_DIALOGS.methods, {
         { upload_kib: up, download_kib: down },
         {
           okMsg: `已更新备用限速: 上 ${this.fmtLimit(up) || "不限速"} / 下载 ${this.fmtLimit(down) || "不限速"}`,
+          okDetail: `备用限速已写入 qB: 上传 ${this.fmtLimit(up) || "不限速"} / 下载 ${this.fmtLimit(down) || "不限速"}，下次切换备用模式即生效。`,
           okMs: 3000,
           cmdFail: "备用限速设置失败",
           sendFail: "备用限速发送失败",

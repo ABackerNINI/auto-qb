@@ -14,7 +14,7 @@ Object.assign(window.AQB_DRAWER.methods, {
       if (raw === null) return;
       const urls = raw.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
       if (!urls.length) {
-        this.toast("tracker 为空: 请至少输入一条 announce URL", "warn");
+        this.toast("tracker 为空", "warn", null, { detail: "请至少输入一条 announce URL" });
         return;
       }
       await this._editPost(hash, "trackers/add", { urls }, urls.length > 1 ? `已添加 ${urls.length} 条 tracker` : "tracker 已添加");
@@ -98,7 +98,7 @@ Object.assign(window.AQB_DRAWER.methods, {
         /* 优先级是快命令, 10s 足够; 超时后走回滚出口, 不让徽章停在假值上 */
         const r = await this.waitCmd(resp.cmd_id, 10000);
         if (r.ok) {
-          this.toast(`已执行: ${okText}`, "ok", 2500);
+          this.toast("已执行", "ok", 2500, { detail: `${okText}` });
           if (this.drawer.open && this.drawer.hash === hash) this._fetchDrawerDetail();
           refresh();
           return true;
@@ -135,7 +135,7 @@ Object.assign(window.AQB_DRAWER.methods, {
         : field === "hash" ? (m.infohash_v1 || m.hash)
           : "";
       if (!value) {
-        this.toast("无法复制: 该字段为空", "warn");
+        this.toast("无法复制", "warn", null, { detail: "该字段为空" });
         return;
       }
       const label = field === "name" ? "种子名" : "信息哈希";

@@ -79,7 +79,7 @@ window.AQB_DIALOGS = {
     },
     showGtmAlert() {
       const a = this.gtmAlert;
-      if (a) this.toast(a.full, "warn", 8000);
+      if (a) this.toast("流量异常", "warn", 8000, { detail: a.full });
     },
     /* ---------------- 遮罩关窗: 判据必须是"按下的那一点也在遮罩上"(2026-10-03 报障) ----------------
      * 旧写法 @click.self 判的是 click 事件的 target, 而 click 由 mousedown 与 mouseup 的
@@ -115,11 +115,11 @@ window.AQB_DIALOGS = {
      * 各处差异(成功收尾 / 失败回滚 / 槽名 / 静默变体)作为参数或回调留在调用点。刻意不入
      * helper 的特例: tmShutdownTool(保存失败回滚内存态, 见 R20-C-15 台账)保持原样。 */
     /* 管理对话框写操作骨架: fn 抛错 = 失败(auth 拦截静默, 交给登录框); 成功先 toast 再重拉列表 */
-    async _mgrRun(fn, okMsg, errMsg) {
+    async _mgrRun(fn, okMsg, errMsg, okDetail) {
       this.mgrBusy = true;
       try {
         await fn();
-        this.toast(okMsg, "ok", 2500);
+        this.toast(okMsg, "ok", 2500, { detail: okDetail });
         await this.loadMgr();
         return true;
       } catch (e) {
@@ -167,7 +167,7 @@ window.AQB_DIALOGS = {
         if (opts.onPost) opts.onPost(resp);
         const r = await this.waitCmd(resp.cmd_id);
         if (r.ok) {
-          this.toast(typeof opts.okMsg === "function" ? opts.okMsg() : opts.okMsg, "ok", opts.okMs || 2500);
+          this.toast(typeof opts.okMsg === "function" ? opts.okMsg() : opts.okMsg, "ok", opts.okMs || 2500, { detail: typeof opts.okDetail === "function" ? opts.okDetail() : opts.okDetail });
           if (opts.onOk) await opts.onOk();
           return true;
         }
@@ -223,7 +223,7 @@ window.AQB_DIALOGS = {
     async submitMgrCategory() {
       if (this.mgrBusy) return;  // 回车提交与按钮同源: 防回执等待期重复投递
       const name = this.mgrNew.catName.trim();
-      if (!name) { this.toast("分类名称不能为空: 请输入名称后重试", "warn"); return; }
+      if (!name) { this.toast("分类名称不能为空", "warn", null, { detail: "请输入名称后重试" }); return; }
       await this._mgrRun(async () => {
         const payload = { name };
         const savePath = this.mgrNew.catPath.trim();
@@ -231,17 +231,17 @@ window.AQB_DIALOGS = {
         await this.api("/api/categories", { method: "POST", body: JSON.stringify(payload) });
         this.mgrNew.catName = "";
         this.mgrNew.catPath = "";
-      }, `已创建分类: ${name}`, "创建分类失败");
+      }, `已创建分类: ${name}`, "创建分类失败", `分类「${name}」已写入 qB，管理列表已重新拉取。`);
     },
     async submitMgrTags() {
       if (this.mgrBusy) return;  // 回执等待期防重复投递
       // 支持中英文逗号分隔批量创建(空段剔除; 与添加种子对话框/详情抽屉的标签拆分口径一致)
       const tags = this.mgrNew.tags.split(/[,\uFF0C]/).map((t) => t.trim()).filter(Boolean);
-      if (!tags.length) { this.toast("标签不能为空: 请至少输入一个标签", "warn"); return; }
+      if (!tags.length) { this.toast("标签不能为空", "warn", null, { detail: "请至少输入一个标签" }); return; }
       await this._mgrRun(async () => {
         await this.api("/api/tags", { method: "POST", body: JSON.stringify({ tags }) });
         this.mgrNew.tags = "";
-      }, `已创建 ${tags.length} 个标签`, "创建标签失败");
+      }, `已创建 ${tags.length} 个标签`, "创建标签失败", `${tags.length} 个标签已写入 qB，管理列表已重新拉取。`);
     },
     async mgrEditCatPath(name) {
       const cur = (this.mgrCategories.find((c) => c.name === name) || {}).save_path || "";
@@ -250,11 +250,12 @@ window.AQB_DIALOGS = {
       });
       if (p === null) return;  // 取消/遮罩/Esc 均不写
       const savePath = p.trim();
-      if (!savePath) { this.toast("保存路径不能为空: 请输入或选择一个目录", "warn"); return; }
-      if (savePath === cur) { this.toast("未作修改: 输入与当前值一致", "ok", 2000); return; }
+      if (!savePath) { this.toast("保存路径不能为空", "warn", null, { detail: "请输入或选择一个目录" }); return; }
+      if (savePath === cur) { this.toast("未作修改", "ok", 2000, { detail: "输入与当前值一致" }); return; }
       await this._mgrRun(
         () => this.api("/api/categories/edit", { method: "POST", body: JSON.stringify({ name, save_path: savePath }) }),
         `已更新分类路径: ${name}`, "修改分类路径失败",
+        `分类「${name}」的保存路径已更新为 ${savePath}，管理列表已重新拉取。`,
       );
     },
     async mgrDeleteCategory(name) {
@@ -263,6 +264,7 @@ window.AQB_DIALOGS = {
       await this._mgrRun(
         () => this.api("/api/categories/remove", { method: "POST", body: JSON.stringify({ names: [name] }) }),
         `已删除分类: ${name}`, "删除分类失败",
+        `分类「${name}」已从 qB 移除，种子与文件未删除，管理列表已重新拉取。`,
       );
     },
     async mgrDeleteTag(tag) {
@@ -271,6 +273,7 @@ window.AQB_DIALOGS = {
       await this._mgrRun(
         () => this.api("/api/tags/remove", { method: "POST", body: JSON.stringify({ tags: [tag] }) }),
         `已删除标签: ${tag}`, "删除标签失败",
+        `标签「${tag}」已从 qB 移除，自动规则可能重新打上，管理列表已重新拉取。`,
       );
     },
     /* ---------------- 标签/分类编辑对话框: 对选中集合**即时**增删标签/改分类 ----------------
@@ -367,6 +370,7 @@ window.AQB_DIALOGS = {
         { action, keys: groupKeys, hashes: memberHashes, ...extra },
         {
           okMsg: `已执行: ${okText}`,
+          okDetail: `${okText} 已由 qB 执行成功，行数据由 RESYNC 补刷新。`,
           cmdFail: `${okText}失败`,
           sendFail: "命令发送失败",
           onPost: () => this._markCmdPost(t0),  // 遥测记账点: POST 完成与 waitCmd 之间
@@ -393,7 +397,7 @@ window.AQB_DIALOGS = {
       if (this.metaBusy) return;
       this.metaBusy = true;
       const tags = this.metaNewTags.split(/[,\uFF0C]/).map((t) => t.trim()).filter(Boolean);  // 中英文逗号, 与 submitMgrTags 同口径
-      if (!tags.length) { this.toast("标签不能为空: 请至少输入一个标签", "warn"); this.metaBusy = false; return; }
+      if (!tags.length) { this.toast("标签不能为空", "warn", null, { detail: "请至少输入一个标签" }); this.metaBusy = false; return; }
       const fresh = tags.filter((t) => !this.metaTags.includes(t));
       if (fresh.length) {
         // 新标签定义先入队创建(定义列表/管理对话框可见); 已存在时创建失败不影响后续打标。
@@ -403,7 +407,7 @@ window.AQB_DIALOGS = {
         try {
           await this.api("/api/tags", { method: "POST", body: JSON.stringify({ tags: fresh }) });
         } catch (e) {
-          if (!e.auth) this.toast("标签创建失败: 可能已存在, 继续尝试打标", "warn", 4000);
+          if (!e.auth) this.toast("标签创建失败", "warn", 4000, { detail: "可能已存在, 继续尝试打标" });
         }
         this.metaTags = [...new Set([...this.metaTags, ...fresh])].sort((a, b) => a.localeCompare(b));
       }

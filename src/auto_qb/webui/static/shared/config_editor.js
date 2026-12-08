@@ -223,7 +223,7 @@ window.CONFIG_EDITOR = {
           this.toast(`已保存: 已热重载, 变更 ${n} 项; ${result.restart_required.join(", ")} 为程序托管字段, 仅能在配置文件中修改, 本次未写入`, "timeout", 9000,
             { detail: `PUT /api/config 已落盘 ${n} 项并热重载；${result.restart_required.join(", ")} 被后端回退为磁盘旧值，需直接编辑配置文件后重启才生效。` });
         } else {
-          this.toast(`已保存: 已热重载, 变更 ${n} 项`, "ok", 3500);
+          this.toast("已保存", "ok", 3500, { detail: `已热重载, 变更 ${n} 项` });
         }
         // R2(计划 26-10-02-1955 W1): 保存成功后刷新功能旗标(免重登)。reload_config 是入队等
         // 主循环应用, PUT 回执先于应用落地 —— 立即拉一次之外再短延时补拉一次收窄竞态窗口

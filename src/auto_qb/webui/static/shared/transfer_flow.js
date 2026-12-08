@@ -356,7 +356,8 @@ window.AQB_TRANSFER_FLOW = {
       this._transferRunning = true;
       const timeoutMs = Math.max(40000, send.length * 20000 + 20000);
       const run = this._runningToast(
-        `转移已开始: ${send.length} 个种子到「${name}」, 串行执行, 数据文件不动`
+        `转移已开始: ${send.length} 个种子到「${name}」, 串行执行, 数据文件不动`,
+        `已提交 ${send.length} 个种子到目标「${name}」，qB 串行执行并逐项回执，结果条稍后通知。`
       );
       const settled = new Set();  // 本批已结算标记(双跳竞态; 局部, 不引入跨批全局状态)
       let r = null;
@@ -419,7 +420,8 @@ window.AQB_TRANSFER_FLOW = {
           `首个跳过原因: ${firstSkip || "后端未给出逐项原因"}；共 ${allSkip} 个未转移，需人工确认是否重试。`);
       } else {
         await this._settleRunningToast(run, "ok",
-          `${head}${keepSource ? "(按勾选保留源任务)" : "(源任务已删除, 数据文件未动)"}`, 3000);
+          `${head}${keepSource ? "(按勾选保留源任务)" : "(源任务已删除, 数据文件未动)"}`, 3000, 900,
+          `全部 ${okN} 个种子已转移到目标「${name}」${keepSource ? "，源任务按勾选保留" : "，源任务已删除但数据文件未动"}。`);
       }
       this.transferTargetsReload();  // 目标缓存对齐热重载后的配置; 列表态交 rid 轮询自然刷新
       if (!keepSource && okN > 0) this.clearSelection();  // 源任务已删的行不再留在选中集(删除流同口径)

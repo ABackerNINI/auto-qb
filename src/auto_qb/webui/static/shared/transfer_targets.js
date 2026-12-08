@@ -173,7 +173,7 @@ window.AQB_TRANSFER_TARGETS = {
       if (this.trTgt.edit === i) this.trTgt.edit = -1;
       else if (this.trTgt.edit > i) this.trTgt.edit -= 1;
       if (this.trTgt.test && this.trTgt.test.name === this.ttName(t)) this.trTgt.test = null;
-      this.toast("已移除「" + name + "」, 保存后生效", "ok", 3500);
+      this.toast("已移除目标", "ok", 3500, { detail: "「" + name + "」已移除, 保存后生效" });
     },
     /* 整行替换写回(拷贝 targets 数组再按下标换行 —— 不原地改, 整对象替换是响应式单点) */
     ttReplace(i, next) {

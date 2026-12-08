@@ -229,7 +229,7 @@ window.AQB_LIFECYCLE = {
       // page 挡设置页(escBusy 无需同步), inInput 挡搜索框, hrPop 让"收卡"独占该次按键
       else if (this.authOk && this.page === "groups" && !this.hrPop.open && !inInput && this.facetsActive) {
         this.clearFilters();
-        this.toast("已清除全部筛选: 搜索词保留", "ok", 2500);
+        this.toast("已清除全部筛选", "ok", 2500, { detail: "搜索词保留" });
       }
       /* ESC 残留框归还(26-11-19 报障, 坑档 nav-focus-stale-ring.md 同型扩大版): 鼠标点过的
        * 按钮类控件持焦, Esc 的 keydown 分发被 Chromium 重估为 :focus-visible=true => 画出残留

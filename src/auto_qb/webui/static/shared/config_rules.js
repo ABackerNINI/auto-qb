@@ -205,11 +205,11 @@ window.CONFIG_RULES = {
         return;
       }
       if (data.value === null || data.value === undefined) {
-        this.toast("校验通过: 用到取值 " + used, "ok");
+        this.toast("校验通过", "ok", null, { detail: "用到取值 " + used });
         return;
       }
       const detail = (data.trace || []).map((t) => t.name + "=" + JSON.stringify(t.value)).join("; ");
-      this.toast("试算结果: " + data.value + (detail ? " [" + detail + "]" : ""), data.value ? "ok" : "info");
+      this.toast("试算结果", data.value ? "ok" : "info", null, { detail: "取值 " + data.value + (detail ? " [" + detail + "]" : "") });
     },
 
     /* 新增条目时的 spec 初始值: 必填字段用 schema 默认值/占位符填充, 让新条目可直接通过校验

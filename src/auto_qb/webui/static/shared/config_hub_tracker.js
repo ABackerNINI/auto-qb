@@ -223,7 +223,7 @@ Object.assign(window.CONFIG_HUB.methods, {
         return;
       }
       this.cfgSetPath([...this.cfgConfigPath(), "trackers"], trackers);
-      this.toast(`已填入 ${added} 个站点, 核对后点「保存」生效`, "ok", 6000);
+      this.toast("已填入站点", "ok", 6000, { detail: `${added} 个站点, 核对后点「保存」生效` });
     },
     async hubImportSites() {
       /* 一键导入缺失站点(对齐 CLI --export-yaml --only-missing): 后端只读扫描,
@@ -246,7 +246,7 @@ Object.assign(window.CONFIG_HUB.methods, {
         const res = await this.api("/api/sites/missing");
         const sites = res.sites || [];
         if (!sites.length) {
-          this.toast("无需导入: 没有发现未配置的站点", "ok");
+          this.toast("无需导入", "ok", null, { detail: "没有发现未配置的站点" });
           return;
         }
         const groups = res.groups || [];
@@ -284,7 +284,7 @@ Object.assign(window.CONFIG_HUB.methods, {
           this.cfgSetPath([...this.cfgConfigPath(), "trackers"], trackers);
           // 文案形态受「主标题: 说明」守阵约束(_scan_toast_copy_two_part: 首个分隔符前 ≤14 字),
           // 组数/域名数都塞标题会超长 —— 数字进说明段
-          this.toast(`已填入 ${added} 组: 共 ${domains} 个域名, 核对后点「保存」生效`, "ok", 6000);
+          this.toast("已填入站点组", "ok", 6000, { detail: `${added} 组, 共 ${domains} 个域名, 核对后点「保存」生效` });
         } else if (choice === "extra") {
           await this._hubImportPerDomain(sites);
         }

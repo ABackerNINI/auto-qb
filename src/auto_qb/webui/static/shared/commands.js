@@ -451,20 +451,20 @@ window.AQB_COMMANDS = {
      * !此前各链路都是同一条 `_finishToast` 原位改字: 本地/桩服务回执快, 进行中条只活几百毫秒
      *   就被换了内容, 用户读作「第一个窗口被第二个顶掉, 仅显示不到 1 秒」。强制汇报先改(九轮),
      *   导出 / 批量跳检 / 转移 / 删除前置汇报本轮统一收进本原语。
-     * 用法: const run = this._runningToast(`导出已开始: N 个 .torrent 文件`);
-     *       await this._settleRunningToast(run, "ok", `已导出: N 个 .torrent 文件`, 3000);
+     * 用法: const run = this._runningToast(`导出已开始: N 个 .torrent 文件`, detail);
+     *       await this._settleRunningToast(run, "ok", `已导出: N 个 .torrent 文件`, 3000, 900, detail);
      * minShow = 进行中条的最短可读时长(兜住本地 ~500ms 的回执; 慢回执完全不受影响)。
      * text 传空 = 只归档不出结果条(调用方自己接着发, 例如删除流后面还有「已删除」)。
      * 例外: 投递本身抛错(网络/400)时**不拆** —— 没有"已投递"这回事, 进行中条自身就是终态,
      *   直接 `_finishToast(id, "error", …)` 原位落失败, 免得屏幕上留一条假的「已投递」。 */
-    _runningToast(text) {
-      return { tid: this.toast(text, "busy", 0, { sticky: true }), text, at: Date.now() };
+    _runningToast(text, detail) {
+      return { tid: this.toast(text, "busy", 0, { sticky: true, detail }), text, detail, at: Date.now() };
     },
-    async _settleRunningToast(ref, kind, text, ms = null, minShow = 900, detail = "") {
+    async _settleRunningToast(ref, kind, text, ms = null, minShow = 900, detail) {
       if (!ref) return;
       const hold = Math.max(0, minShow - (Date.now() - ref.at));
       if (hold) await new Promise((r) => setTimeout(r, hold));
-      this._finishToast(ref.tid, "info", ref.text, 4000);
+      this._finishToast(ref.tid, "info", ref.text, 4000, ref.detail);
       // error/timeout 的结果条必须带明细: toast() emit 即把 detail 收进 _errHistory,
       // 通知面板里才有可追溯的失败原因(标题只留三态计数摘要)。
       if (text) this.toast(text, kind, ms, { detail });

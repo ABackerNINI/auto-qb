@@ -248,7 +248,7 @@ window.AQB_RELOCATE_POP = {
           body: JSON.stringify({}),
         });
       } catch (e) {
-        this.toast("清空迁移历史不可用: " + ((e && e.message) || "网络或服务端错误"), "warn", 10000);
+        this.toast("清空迁移历史不可用", "warn", 10000, { detail: "原因: " + ((e && e.message) || "网络或服务端错误") });
         return;
       }
       const ok = await this.confirmDialog("清空迁移历史", (face && face.note) || "", {
@@ -265,11 +265,11 @@ window.AQB_RELOCATE_POP = {
         const r = await this.waitCmd(resp.cmd_id);
         this.relPopHideNow();
         const truth = (r && r.truth) || null;
-        if (r.ok && truth && truth.cls === "ok") this.toast(truth.note || "迁移历史已清空", "ok", 10000);
-        else this.toast((truth && truth.note) || (r && r.error) || "清空未执行, 结果以程序日志为准", "warn", 10000);
+        if (r.ok && truth && truth.cls === "ok") this.toast("迁移历史已清空", "ok", 10000, { detail: truth.note || "迁移历史已按要求清空, 记录已从浮窗与历史中移除" });
+        else this.toast("清空未执行", "warn", 10000, { detail: (truth && truth.note) || (r && r.error) || "结果以程序日志为准" });
       } catch (e) {
         const msg = (e && e.message) || "网络或服务端错误";
-        this.toast("清空迁移历史不可用: " + msg, "warn", 10000);
+        this.toast("清空迁移历史不可用", "warn", 10000, { detail: "原因: " + msg });
       } finally {
         this._relPopClearing = false;
       }

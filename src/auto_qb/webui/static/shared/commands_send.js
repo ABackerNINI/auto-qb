@@ -61,7 +61,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
       if (!isRe) {
         this.applyOptimistic(optHashes, action);  // P0-3: 补丁先于 POST(失败会回滚), 见 26-09-19-1939
         this._markCmdPatch(t0);
-        if (action === "recheck") recheckRun = this._runningToast(`强制重新检查已提交: ${countSuffix}`);
+        if (action === "recheck") recheckRun = this._runningToast(`强制重新检查已提交: ${countSuffix}`, `强制重新检查命令已提交 qB (${countSuffix})；校验耗时较长，结果条稍后通知。`);
       }
       try {
         if (isRe) {
@@ -96,7 +96,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
            *   统一写「已投递」; "tracker 确认中" 也只作投递瞬间的状态词。 */
           const deliveredText = `强制重新汇报已投递: ${cnt} 个目标`
             + (plan.skipped ? `, 跳过 ${plan.skipped} 个非活跃` : "");
-          reToast = this._runningToast(deliveredText);
+          reToast = this._runningToast(deliveredText, `强制重新汇报已提交 ${cnt} 个目标并落"在途"标记；tracker 确认结果稍后另起结果条通知。`);
           /* 投递即给目标落"进行中"(右槽蓝呼吸, 兜底 45s): 多目标时用户能在**行上**看到
            * 哪几个在飞, 而不是只有一条聚合 toast。 */
           for (const j of jobs) for (const h of j.hashes) this.setRowIcon(h, "pending", "强制重新汇报中…");
@@ -139,7 +139,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
           if (!errN && !warnN) {
             /* 回执条只报"结果": 目标数/跳过数投递条已经报过, 这里再报会把说明挤成两行,
              * 也与投递条不同高(八轮报障的成因之一)。 */
-            await this._settleRunningToast(reToast, "ok", `强制重新汇报成功: tracker 已确认 ${cnt} 个目标`, 3000);
+            await this._settleRunningToast(reToast, "ok", `强制重新汇报成功: tracker 已确认 ${cnt} 个目标`, 3000, 900, `全部 ${cnt} 个目标的 tracker 均已确认接收；汇报前置完成，结果已按目标落到站点 chip。`);
             return;
           }
           /* toast 类型映射(计划 §3.4): 含 error -> error / 仅 warn -> timeout(复用现有类型, 不新增)。 */
@@ -171,9 +171,9 @@ Object.assign(window.AQB_COMMANDS.methods, {
         if (recheckRun) {
           await this._settleRunningToast(recheckRun, r.ok ? "ok" : "error",
             r.ok ? `已执行: ${label}${countSuffix}` : `${label}失败: ${r.error}`, r.ok ? 2500 : 8000, 900,
-            r.ok ? "" : `waitCmd 回执未成功（${r.error}）；${label} 未生效，目标状态待下一轮轮询刷新。`);
+            r.ok ? `强制校验已由 qB 执行完成（${label}${countSuffix}），目标状态以本轮回执为准。` : `waitCmd 回执未成功（${r.error}）；${label} 未生效，目标状态待下一轮轮询刷新。`);
         } else if (r.ok) {
-          this.toast(`已执行: ${label}${countSuffix}`, "ok", 2500);
+          this.toast("已执行", "ok", 2500, { detail: `${label}${countSuffix}` });
         } else {
           this.toast(`${label}失败: ${r.error}`, "error", 8000, { detail: `waitCmd 回执 r.ok=false（${r.error}）；${label} 未生效，本地乐观状态按回执回滚。` });
         }
@@ -355,7 +355,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
         try { ok = document.execCommand("copy"); } catch { ok = false; }
         document.body.removeChild(ta);
       }
-      if (ok) this.toast(`已复制: ${label}已写入剪贴板`, "ok", 2000);
+      if (ok) this.toast("已复制", "ok", 2000, { detail: `${label}已写入剪贴板` });
       else this.toast("复制失败: 浏览器未授权剪贴板访问", "error", null, { detail: "navigator.clipboard 与 execCommand('copy') 回退均被拒绝；当前页面可能不在安全上下文或缺少剪贴板权限。" });
     },
     /* 模板入口别名(issue 26-10-03-1412): Vue 模板解析不到 `_` 前缀成员(保留内部域, 点复制钮
@@ -374,7 +374,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
       if (!target) return;
       try {
         await this._exportDownload(target);
-        this.toast("已导出: .torrent 文件已保存", "ok", 2500);
+        this.toast("已导出", "ok", 2500, { detail: ".torrent 文件已保存到本地下载目录" });
       } catch (e) {
         if (!e.auth) this.toast("导出失败: " + e.message, "error", 8000, { detail: "下载请求或 Blob 触发失败: " + e.message + "；.torrent 文件未保存到本地。" });
       }
@@ -423,7 +423,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
      * 单个失败不中断整体, 结束 toast 汇总 成功 N / 失败 K。401 中途整段终止: _logout 已清会话与
      * toast, 继续循环只会再发空头。 */
     async _exportHashes(hashes) {
-      const run = this._runningToast(`导出已开始: ${hashes.length} 个 .torrent 文件`);
+      const run = this._runningToast(`导出已开始: ${hashes.length} 个 .torrent 文件`, `已向 qB 提交 ${hashes.length} 个种子的导出请求，逐个下载 .torrent 文件，失败项不影响其余项。`);
       const failed = [];
       let ok = 0;
       for (const h of hashes) {
@@ -436,7 +436,7 @@ Object.assign(window.AQB_COMMANDS.methods, {
         }
       }
       if (!failed.length) {
-        await this._settleRunningToast(run, "ok", `已导出: ${ok} 个 .torrent 文件`, 3000);
+        await this._settleRunningToast(run, "ok", `已导出: ${ok} 个 .torrent 文件`, 3000, 900, `全部 ${ok} 个 .torrent 文件已下载到本地，本批无失败项。`);
         return;
       }
       const heads = failed.slice(0, 3).map((h) => h.slice(0, 8)).join(", ") + (failed.length > 3 ? " …" : "");

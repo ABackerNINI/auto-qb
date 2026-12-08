@@ -74,7 +74,7 @@ function makeVm(over) {
     // 交互面桩
     apiCalls: [], toasts: [], modalCfg: null, confirmRes: null, cmdResult: null,
     waitCalls: [], hiScrolls: [], apiReply: {}, apiShouldThrow: null,
-    toast(text, kind, ms) { vm.toasts.push({ text, kind, ms: ms || 0 }); },
+    toast(title, kind, ms, opts) { vm.toasts.push({ text: title + ((opts && opts.detail) || ""), title, detail: (opts && opts.detail) || "", kind, ms: ms || 0 }); },
     api(path, options) {
       vm.apiCalls.push([path, options]);
       if (vm.apiShouldThrow) return Promise.reject(vm.apiShouldThrow);

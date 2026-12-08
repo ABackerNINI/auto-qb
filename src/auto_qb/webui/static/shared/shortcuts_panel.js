@@ -153,7 +153,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
       else ov[item.id] = serial;
       this._kbApplyOverrides(ov);
       if (item.danger && serial && !serial.includes("+")) {
-        this.toast(`裸键绑定: 「${item.label}」是危险操作, 触发时有确认框兜底`, "warn", 5000);
+        this.toast("裸键绑定", "warn", 5000, { detail: `「${item.label}」是危险操作, 触发时有确认框兜底` });
       }
     },
     /* ---------------- W6: 录制器(VS Code 按下即录模式, §3.3/§5.2) ----------------
@@ -248,7 +248,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
       window.AQB_KEYS.apply(JSON.parse(JSON.stringify(doc)));
       this._kbTableCache = null;
       this.kbKeysRev++;  // 键帽面重渲染通知(计划 26-11-12-0344 S3/S4)
-      this.toast("快捷键已保存: 其它浏览器/标签刷新后生效", "ok", 3500);
+      this.toast("快捷键已保存", "ok", 3500, { detail: "其它浏览器/标签刷新后生效" });
     },
     kbDraftRevert() {
       this.kbRecordCancel();

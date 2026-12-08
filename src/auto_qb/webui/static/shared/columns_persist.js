@@ -50,6 +50,7 @@ Object.assign(window.AQB_COLUMNS.methods, {
         localStorage.setItem(COLS_ORIGIN_HINT_KEY, "1");
       } catch { /* 私隐模式: 写失败也继续记, 本会话内由 _colsOriginHintShown 挡住 */ }
       this._recordNotice(
+        "列偏好没有记录",
         "本地址还没有列偏好记录。常见成因: 1. 偏好按站点隔离存储, 换地址/端口"
         + "(127.0.0.1 ↔ localhost、38080 ↔ 38081)各存一份; 2. 浏览器在本地址上开了"
         + "「关闭窗口时清除 Cookie 和站点数据」→ 每次关掉浏览器偏好都会回默认"

@@ -468,7 +468,7 @@ def test_qb_traffic_shortcuts() -> None:
     assert it["group"] == "视图与导航" and it["scope"] == "global", "open-qb-traffic 应 视图与导航 / global"
     assert it["def"] == "Ctrl+Backslash", "open-qb-traffic 默认键必须是 Ctrl+Backslash"
     assert it["runs"] == ["_kbToggleQbTraffic"], "open-qb-traffic 必须走 _kbToggleQbTraffic(切换语义)"
-    assert "if (!this.qbTrafficOn) {" in chart and "功能未启用: qB 口径流量图" in chart, \
+    assert "if (!this.qbTrafficOn) {" in chart and '"功能未启用", "info"' in chart, \
         "openQbHistory 必须补未启用提示(键盘入口不能静默无反应)"
 
     # 2. 详情面板流量页签(Alt+1-4 的第五档)
@@ -484,7 +484,7 @@ def test_qb_traffic_shortcuts() -> None:
     assert gate < tb.index('if (this.drawer.open && this.drawerIsSeed)'), "流量门控必须先于开态切页(未启用不得切到隐形页签)"
     # boot 韧性(issue 26-11-11-0633): flags 未取到(boot 期偶发失败)先补拉一次再判, 不把"没取到"当"没启用"
     assert "await this.ensureWebFlags()" in tb and "flagsLoaded" in tb, "流量页签门控缺'未取到先 await 补拉一次再判'"
-    assert "功能未启用: qB 口径流量图" in tb, "流量页签未启用必须 toast 提示后忽略, 不许静默"
+    assert '"功能未启用", "info"' in tb and "qB 口径流量图" in tb, "流量页签未启用必须 toast 提示后忽略, 不许静默"
 
     # 3. 窗口前后切换(when 条件绑定 + 端点夹取, 见 test_webui_static_dom_page.py 的持久化守阵)
     for tid, key, delta in (("traffic-win-prev", "BracketLeft", "-1"), ("traffic-win-next", "BracketRight", "1")):

@@ -324,7 +324,7 @@ window.AQB_DRAWER = {
           body: body ? JSON.stringify(body) : undefined,
         });
         const r = await this.waitCmd(resp.cmd_id);
-        if (r.ok) this.toast(`已执行: ${okText || action}`, "ok", 2500);
+        if (r.ok) this.toast("已执行", "ok", 2500, { detail: `${okText || action}` });
         else this.toast(`${okText || action}失败: ${r.error}`, "error", 8000, { detail: `qB 回执未成功（${r.error}），动作 ${action}；状态未变更，可重试。` });
       } catch (e) {
         if (!e.auth) this.toast("命令发送失败: " + e.message, "error", null, { detail: "命令 POST 抛错: " + e.message + "；未送达 qB，抽屉状态未改。" });
@@ -535,7 +535,7 @@ window.AQB_DRAWER = {
             body: force ? JSON.stringify({ force: true }) : undefined,
           });
           const r = await this.waitCmd(resp.cmd_id, 60000);
-          if (r.ok) this.toast(`已跳检: ${m.name || hash.slice(0, 12)}`, "ok", 3000);
+          if (r.ok) this.toast("已跳检", "ok", 3000, { detail: `${m.name || hash.slice(0, 12)}` });
           else this.toast(`跳检未执行: ${r.error}`, "error", 8000, { detail: `waitCmd 在 60s 内未拿到成功回执（${r.error}）；强制校验未执行，种子保持原状态。` });
           return;
         }
@@ -549,9 +549,9 @@ window.AQB_DRAWER = {
             ...(force ? { force: true } : {}),
           }),
         });
-        const run = this._runningToast(`批量跳检已提交: ${n} 个目标, 每个约需数秒`);
+        const run = this._runningToast(`批量跳检已提交: ${n} 个目标, 每个约需数秒`, `共 ${n} 个目标已提交强制校验，qB 主循环逐个执行，结果条稍后通知。`);
         const r = await this.waitCmd(resp.cmd_id, 60000);
-        if (r.ok) await this._settleRunningToast(run, "ok", `已执行: 批量跳检(${n} 个目标)`, 3000);
+        if (r.ok) await this._settleRunningToast(run, "ok", `已执行: 批量跳检(${n} 个目标)`, 3000, 900, `全部 ${n} 个目标的强制校验已由 qB 执行完成，种子状态以本轮回执为准。`);
         else await this._settleRunningToast(run, "error", `批量跳检未完成: ${r.error}`, 8000, 900,
           `批量回执未成功（${r.error}），共 ${n} 个目标；部分种子可能未进入校验队列。`);
       } catch (e) {
@@ -641,7 +641,7 @@ window.AQB_DRAWER = {
     async _relocateConfirmGate(r) {
       const items = ((r && r.truth && r.truth.results) || []).filter((it) => it && it.cls === "confirm");
       if (!items.length) {  // 回执只有计数没有明细: 不猜、不弹无信息框
-        this.toast("迁移未发起: 回执缺少确认明细, 请稍后重试", "warn", 8000);
+        this.toast("迁移未发起", "warn", 8000, { detail: "回执缺少确认明细, 请稍后重试" });
         return false;
       }
       const hasAlias = items.some((it) => it.form === "dir_alias");
@@ -703,7 +703,7 @@ window.AQB_DRAWER = {
           await this._relocateProbeConfirm(rec, repost);
           return;
         }
-        this.toast(this._relocateDoneText({ truth: rec.truth }, "移动"), "ok", 2500);
+        this.toast(this._relocateDoneText({ truth: rec.truth }, "移动"), "ok", 2500, { detail: "探测受理的晚到终态已确认, 移动指令执行完成; 目标路径与文件已按回执迁移。" });
         if (this.drawer && this.drawer.open && this.drawer.hash) this._fetchDrawerDetail();
         return;
       }
@@ -720,12 +720,12 @@ window.AQB_DRAWER = {
       const receipt = this._pendingRelocateConfirm;
       this._pendingRelocateConfirm = null;
       if (!(await this._relocateConfirmGate(receipt))) {
-        this.toast("迁移未发起: 已取消确认, 后端未做任何改动", "warn", 8000);
+        this.toast("迁移未发起", "warn", 8000, { detail: "已取消确认, 后端未做任何改动" });
         return;
       }
       if (typeof repost !== "function") repost = this._relocateProbeRepostFromReceipt(rec);
       if (typeof repost !== "function") {
-        this.toast("迁移未发起: 无法重建原命令上下文, 请重新发起移动", "warn", 8000);
+        this.toast("迁移未发起", "warn", 8000, { detail: "无法重建原命令上下文, 请重新发起移动" });
         return;
       }
       this.moveBusy = true;
@@ -742,8 +742,8 @@ window.AQB_DRAWER = {
         this._openRelocateProbeModal(cmdId);
         return;
       }
-      if (final === "confirm") this.toast("迁移未发起: 后端仍在等确认(未执行任何改动)", "warn", 8000);
-      else this.toast("迁移重发未成功: 请检查后重新发起移动", "warn", 8000);
+      if (final === "confirm") this.toast("迁移未发起", "warn", 8000, { detail: "后端仍在等确认(未执行任何改动)" });
+      else this.toast("迁移重发未成功", "warn", 8000, { detail: "请检查后重新发起移动" });
     },
     /* 上下文已不在时的兜底重发: 只取回执 confirm 项里的 hashes + target 组一条 bulk 投递 */
     _relocateProbeRepostFromReceipt(rec) {
@@ -866,7 +866,7 @@ window.AQB_DRAWER = {
           return "confirm";
         }
         if (r.ok) {
-          this.toast(this._relocateDoneText(r, okText), "ok", 2500);
+          this.toast(this._relocateDoneText(r, okText), "ok", 2500, { detail: `${okText} 命令已由 qB 执行成功，目标状态以本轮回执为准。` });
           if (this.drawer.open && this.drawer.hash === hash) {
             this._fetchDrawerDetail();
             if (action.startsWith("trackers/")) this._fetchDrawerTrackers(true);
@@ -901,13 +901,13 @@ window.AQB_DRAWER = {
         if (res[k] === "") continue;  // 空 = 不修改
         const n = Number(res[k]);
         if (!Number.isFinite(n) || n < 0) {
-          this.toast("限速值无效: 需为非负数字(KiB/s)", "warn");
+          this.toast("限速值无效", "warn", null, { detail: "需为非负数字(KiB/s)" });
           return;
         }
         body[key] = Math.round(this.kibToBytes(n));  // KiB/s -> bytes/s; 0 原样传(后端语义 = 不限)
       }
       if (!Object.keys(body).length) {
-        this.toast("未作修改: 输入与当前值一致", "ok", 2000);
+        this.toast("未作修改", "ok", 2000, { detail: "输入与当前值一致" });
         return;
       }
       await this._editPost(hash, "limits", body, "限速已更新");
@@ -935,7 +935,7 @@ window.AQB_DRAWER = {
       if (res.ratio !== "") {
         const n = Number(res.ratio);
         if (!Number.isFinite(n) || (n < 0 && n !== -2)) {
-          this.toast("分享率无效: 需为非负数字或 -2", "warn");
+          this.toast("分享率无效", "warn", null, { detail: "需为非负数字或 -2" });
           return;
         }
         body.ratio_limit = n;
@@ -944,13 +944,13 @@ window.AQB_DRAWER = {
         if (res[k] === "") continue;  // 空 = 不修改
         const n = Number(res[k]);
         if (!Number.isFinite(n) || (n < 0 && n !== -2)) {
-          this.toast("时长无效: 需为非负小时数或 -2", "warn");
+          this.toast("时长无效", "warn", null, { detail: "需为非负小时数或 -2" });
           return;
         }
         body[key] = n === -2 ? -2 : Math.round(n * 3600);  // 小时 -> 秒; -2 原样(用全局)
       }
       if (!Object.keys(body).length) {
-        this.toast("未作修改: 输入与当前值一致", "ok", 2000);
+        this.toast("未作修改", "ok", 2000, { detail: "输入与当前值一致" });
         return;
       }
       await this._editPost(hash, "share-limits", body, "分享率限制已更新");
@@ -1088,7 +1088,7 @@ window.AQB_DRAWER = {
       if (this.moveBusy) return;
       const location = String(this.movePathInput || "").trim();
       if (!location) {
-        this.toast("路径不能为空: 请填写新的保存位置", "warn");
+        this.toast("路径不能为空", "warn", null, { detail: "请填写新的保存位置" });
         return;
       }
       const post = (confirm) => {
@@ -1165,7 +1165,7 @@ window.AQB_DRAWER = {
           this.moveBusy = false;
         }
         if (final === true) return;  // 成功: 框已收, 成功 toast 由投递点按真实回执给
-        if (final === "confirm") this.toast("迁移未发起: 后端仍在等确认(未执行任何改动)", "warn", 8000);
+        if (final === "confirm") this.toast("迁移未发起", "warn", 8000, { detail: "后端仍在等确认(未执行任何改动)" });
         reopen();
         return;
       }
@@ -1200,13 +1200,13 @@ window.AQB_DRAWER = {
         if (res[k] === "") continue;  // 空 = 不修改该项(只提交有值方向)
         const n = Number(res[k]);
         if (!Number.isFinite(n) || n < 0) {
-          this.toast("限速值无效: 需为非负数字(KiB/s)", "warn");
+          this.toast("限速值无效", "warn", null, { detail: "需为非负数字(KiB/s)" });
           return;
         }
         body[key] = Math.round(this.kibToBytes(n));  // KiB/s 转 bytes/s; 0 原样传(qB 语义 = 不限)
       }
       if (!Object.keys(body).length) {
-        this.toast("未作修改: 输入与当前值一致", "ok", 2000);
+        this.toast("未作修改", "ok", 2000, { detail: "输入与当前值一致" });
         return;
       }
       await this._bulkEditPost(targets, "limits", body, "批量速度限制");
@@ -1261,7 +1261,7 @@ window.AQB_DRAWER = {
           this._pendingRelocateConfirm = r;
           return "confirm";
         }
-        if (r.ok) this.toast(this._relocateDoneText(r, `${okText}(${groupKeys.length + memberHashes.length} 个目标)`), "ok", 2500);
+        if (r.ok) this.toast(this._relocateDoneText(r, `${okText}(${groupKeys.length + memberHashes.length} 个目标)`), "ok", 2500, { detail: `${okText} 已对 ${groupKeys.length + memberHashes.length} 个目标执行成功，目标状态以回执为准。` });
         else this.toast(`${okText}失败: ${r.error}`, "error", 8000, { detail: `批量回执 r.ok=false（${r.error}）；部分目标可能未迁移，列表交下一轮轮询刷新。` });
         return r.ok;
       } catch (e) {
@@ -1287,7 +1287,7 @@ window.AQB_DRAWER = {
       });
       if (!res) return;
       if (!res.name) {
-        this.toast("名称不能为空: 请输入新的显示名", "warn");
+        this.toast("名称不能为空", "warn", null, { detail: "请输入新的显示名" });
         return;
       }
       /* S1 重命名乐观补丁(计划 26-10-30-0610): 对话框确认后、POST 之前把新名贴上行与抽屉。

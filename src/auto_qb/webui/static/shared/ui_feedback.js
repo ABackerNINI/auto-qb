@@ -151,7 +151,7 @@ window.AQB_FEEDBACK = {
      * kind 固定 info(它不是错误, 走中性灰点; error/红点留给真故障), source='notice' 与
      * toast / backend 两条来源区分; id 用 "n"+seq 前缀 —— 与数字 toast id、"b"+后端 seq 三方
      * 互不撞(_recordErrorToast 按 id upsert, 撞了会被当成同一条覆盖)。 */
-    _recordNotice(title, detail = "") {
+    _recordNotice(title, detail) {
       const seq = ++this._errSeq;
       this._errHistory.unshift({
         id: "n" + seq, seq, ts: Date.now(), kind: "info", title, detail, src: "", source: "notice",

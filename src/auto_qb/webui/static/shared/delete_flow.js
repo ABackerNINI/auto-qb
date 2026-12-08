@@ -209,7 +209,7 @@ window.AQB_DELETE = {
           /* 闸门放行但计划为空(渲染到点击之间全转为非活跃的竞态, D6): 无可投递目标 ——
            * 汇报整体跳过, 不挡删除(D4: 非活跃 warn 降级为 skip 的同一口径; 空计划且零跳过
            * 时不打扰用户, 删除自身的回执会说明结果)。 */
-          if (plan.skipped) this.toast(`目标均非活跃, 跳过强制重新汇报, 直接删除`, "ok", 3000);
+          if (plan.skipped) this.toast("跳过强制重新汇报", "ok", 3000, { detail: "目标均非活跃, 跳过强制重新汇报, 直接删除" });
         } else {
           const ok = await this._reannounceAll(jobs, targets.label, plan.skipped);
           if (!ok) return false;  // 活跃目标汇报失败/未确认: 已提示且保留未删除(保守口径不放宽)
@@ -225,7 +225,7 @@ window.AQB_DELETE = {
         });
         const r = await this.waitCmd(resp.cmd_id);
         ok = !!(r && r.ok);
-        if (ok) this.toast(`已删除: ${targets.countText}${deleteFiles ? "（含文件）" : ""}`, "ok", 3000);
+        if (ok) this.toast("已删除", "ok", 3000, { detail: `${targets.countText}${deleteFiles ? "（含文件）" : ""}` });
         else this.toast(`删除未完全成功: ${r.error}`, "error", 8000, { detail: `qB 删除命令回执 r.ok=false（${r.error}）；部分种子可能仍在列表中，下一轮轮询会刷新真实状态。` });
       } catch (e) {
         if (!e.auth) this.toast("删除命令发送失败: " + e.message, "error", null, { detail: "删除 POST 在送达后端前抛错: " + e.message + "；未投递删除命令，选择已清除。" });
@@ -250,7 +250,7 @@ window.AQB_DELETE = {
       /* 归档条文案(九轮统一收): 必须**归档后仍成立** —— 不写「进行中 / 等待 tracker 确认」,
        * 那是它结算前的状态; 结算后它要在队列里留 4s 与结果条并存(见 commands.js::_runningToast)。 */
       const run = this._runningToast(`强制重新汇报已投递: ${jobs.length} 个目标`
-        + (skipped ? `, 跳过 ${skipped} 个非活跃` : ""));
+        + (skipped ? `, 跳过 ${skipped} 个非活跃` : ""), `已向 ${jobs.length} 个目标投递强制汇报并落"在途"标记；tracker 确认结果稍后另起结果条通知。`);
       /* 站点 chip 图标: 与右键 _actCore 同一套 —— 投递即落"进行中"(蓝呼吸, 兜底 45s),
        * 让用户在**行上**看到删除前置汇报在飞, 不再只有一条聚合 toast(本 issue 的现象)。 */
       for (const j of jobs) for (const h of j.hashes) this.setRowIcon(h, "pending", "强制重新汇报中…");
@@ -294,7 +294,8 @@ window.AQB_DELETE = {
       }
       const skipN = skipped + inactive;
       await this._settleRunningToast(run, "ok",
-        `强制重新汇报完成: ${skipN ? `跳过 ${skipN} 个非活跃, ` : ""}开始删除…`, 2000);
+        `强制重新汇报完成: ${skipN ? `跳过 ${skipN} 个非活跃, ` : ""}开始删除…`, 2000, 900,
+        `全部活跃目标的 tracker 已确认接收${skipN ? `，跳过 ${skipN} 个非活跃目标` : ""}；汇报前置通过，删除命令随后投递。`);
       return true;
     },
     /* 删除确认框「删除前强制重新汇报」的可用性(闸门层, issue 26-10-17-1703; 判据与右链

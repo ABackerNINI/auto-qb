@@ -107,7 +107,7 @@ const mkCtx = (res) => {
   });
   c._editDetail = async () => null;
   c._openModal = async (opts) => { c.opened.push(opts); return res; };
-  c.toast = (msg, kind) => c.toasts.push({ msg, kind });
+  c.toast = (title, kind, ms, opts) => c.toasts.push({ msg: title + ((opts && opts.detail) || ""), title, detail: (opts && opts.detail) || "", kind });
   c._editPost = async (hash, action, body, okText) => { c.posts.push({ hash, action, body, okText }); return true; };
   return c;
 };
@@ -201,7 +201,7 @@ const mkCtx = ({ confirm = {}, receipt = {}, known = ["H1"], apiFail = false,
     closed: 0, posts: [], toasts: [], cleared: 0,
   });
   c.closeDrawer = () => { c.closed += 1; };
-  c.toast = (msg, kind) => c.toasts.push({ msg, kind });
+  c.toast = (title, kind, ms, opts) => c.toasts.push({ msg: title + ((opts && opts.detail) || ""), title, detail: (opts && opts.detail) || "", kind });
   c.clearSelection = () => { c.cleared += 1; };
   c._auditScope = () => {};
   c._confirmDelete = async () => confirm;             // {checks:{...}} 或 null(取消)
@@ -577,7 +577,7 @@ const mkMoveCtx = (script) => {
   c._partialGroupsOf = () => [];
   c.$nextTick = (fn) => fn();
   c.$refs = {};
-  c.toast = (msg, kind) => c.toasts.push({ msg, kind });
+  c.toast = (title, kind, ms, opts) => c.toasts.push({ msg: title + ((opts && opts.detail) || ""), title, detail: (opts && opts.detail) || "", kind });
   c.loadMoveOptions = () => {};
   // issue 26-11-11-0633: openMoveDialog 开框时补拉 flags —— 本电池只验确认回路, 计数替身
   c.ensureWebFlags = () => { c.ensures = (c.ensures || 0) + 1; };

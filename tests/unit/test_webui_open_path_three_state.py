@@ -253,7 +253,7 @@ def test_open_path_three_state_static_anchors():
     """静态钉住两段式三态接线: 2s 常量 / busy 工厂 / 结算调用 / 幂等闸 / 复制兜底"""
     src = open(_MENU_JS, encoding="utf-8").read()
     assert "OPEN_PATH_BUSY_AFTER_MS = 2000" in src, "busy 延迟不再是 2s"
-    assert 'this._runningToast("打开目标文件夹…")' in src, "busy 没走统一工厂"
+    assert 'this._runningToast("打开目标文件夹…", ' in src, "busy 没走统一工厂"
     assert src.count("this._settleRunningToast(") >= 2, "成功/失败结算未走两段式"
     assert "this._openPathInflight.add(gate)" in src and "this._openPathInflight.delete(gate)" in src
     assert src.count("this._openPathInflight.delete(gate)") == 1, "幂等闸复位不在唯一最外层 finally"

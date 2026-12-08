@@ -885,7 +885,7 @@ const mkCtx = (over) => {
     modalResult: true, postResult: true,
     modalCalls: [], posts: [], reopens: [], toasts: [],
   }, over);
-  c.toast = (msg, kind) => c.toasts.push({ msg, kind });
+  c.toast = (title, kind, ms, opts) => c.toasts.push({ msg: title + ((opts && opts.detail) || ""), title, detail: (opts && opts.detail) || "", kind });
   c._openModal = async (cfg) => { c.modalCalls.push({ cfg, moveOpenAtCall: c.moveOpen }); return c.modalResult; };
   c.openMoveDialog = (targets, scope, singleHash, prefill) => {
     c.reopens.push({ targets, scope, singleHash, prefill });

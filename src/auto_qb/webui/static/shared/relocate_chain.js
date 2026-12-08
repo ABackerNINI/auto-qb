@@ -251,15 +251,15 @@
           });
           this.relChain.finalizing = false;
           if (resp && resp.cls === "ok") {
-            this.toast(resp.note || "已下达关闭指令, 待收尾改写完成后请手动重启 qB", "ok", 10000);
+            this.toast("立即收尾已下达", "ok", 10000, { detail: resp.note || "已下达关闭指令, 待收尾改写完成后请手动重启 qB" });
           } else {
             /* blocked(窗口已推进)/degraded(shutdown 缺失或被拒)统一降级提示 */
-            this.toast((resp && resp.note) || "立即收尾未执行, 请手动重启 qB 完成收尾", "warn", 10000);
+            this.toast("立即收尾未执行", "warn", 10000, { detail: (resp && resp.note) || "立即收尾未执行, 请手动重启 qB 完成收尾" });
           }
         } catch (e) {
           this.relChain.finalizing = false;
           const msg = (e && e.message) || "网络或服务端错误";
-          this.toast("立即收尾不可用: " + msg + ", 请手动重启 qB 完成收尾", "warn", 10000);
+          this.toast("立即收尾不可用", "warn", 10000, { detail: "原因: " + msg + ", 请手动重启 qB 完成收尾" });
         }
       },
     },

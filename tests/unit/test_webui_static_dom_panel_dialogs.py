@@ -1754,7 +1754,7 @@ def test_frontend_busy_skeleton_single_point():
     hub = read_shared("config_hub.js")
     # 1. 三单点在册(dialogs.js 是骨架单点文件, config_hub.js 经同一根实例混入调用)
     for token in (
-        "async _mgrRun(fn, okMsg, errMsg)",
+        "async _mgrRun(fn, okMsg, errMsg, okDetail)",
         "async _panelLoad(obj, fn, opts)",
         "async _postWaitCmd(busyObj, busyKey, url, body, opts)",
     ):
@@ -1765,7 +1765,7 @@ def test_frontend_busy_skeleton_single_point():
     assert dlg.count("this._postWaitCmd(") == 4, "dialogs.js _postWaitCmd 接线数漂了(POST+waitCmd 应为 4 处)"
     assert hub.count("this._panelLoad(") == 5, "config_hub.js _panelLoad 接线数漂了(tm 族 4 处 + 一键导入 1 处)"
     # 3. finally 复位保底必须住在单点里(收编动机: 漏 finally 的症状是面板永久转圈)
-    m = re.search(r"async _mgrRun\(fn, okMsg, errMsg\) \{.*?\n    \},", dlg, re.S)
+    m = re.search(r"async _mgrRun\(fn, okMsg, errMsg, okDetail\) \{.*?\n    \},", dlg, re.S)
     assert m and "this.mgrBusy = false" in m.group(0), "_mgrRun 必须 finally 复位 mgrBusy"
     m = re.search(r"async _panelLoad\(obj, fn, opts\) \{.*?\n    \},", dlg, re.S)
     assert m and "obj[o.loading] = false" in m.group(0), "_panelLoad 必须 finally 复位 loading 位"

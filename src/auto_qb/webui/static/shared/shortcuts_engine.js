@@ -595,7 +595,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
      * drawer 作用域条目已清空(§3.2), 四条改 list 作用域由此单点分流双态。 */
     async _kbDrawerTab(tab) {
       if (this.page !== "groups") {
-        this.toast("页签不可用: 详情面板只在种子/辅种/追剧页可用", "info", 2500);
+        this.toast("页签不可用", "info", 2500, { detail: "详情面板只在种子/辅种/追剧页可用" });
         return;
       }
       /* 合并页签态位次重排(2026-10-10 用户报「标签合并后没有同步修改快捷键」): 合并成功
@@ -614,7 +614,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
       if (tab === "traffic") {
         if (!this.qbTrafficOn && !this.flagsLoaded) await this.ensureWebFlags();
         if (!this.qbTrafficOn) {
-          this.toast("功能未启用: qB 口径流量图, 请先在设置里打开", "info", 2500);
+          this.toast("功能未启用", "info", 2500, { detail: "qB 口径流量图, 请先在设置里打开" });
           return;
         }
       }
@@ -640,7 +640,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
     },
     /* ---------------- W2/W3: 选择与目标解析 ---------------- */
     _kbHint() {
-      this.toast("先点选一行, 或用 上下方向键 / Home / End 定位目标(空列表无动作)", "info", 2500);
+      this.toast("未定位到目标行", "info", 2500, { detail: "先点选一行, 或用 上下方向键 / Home / End 定位目标(空列表无动作)" });
     },
     /* 追剧页与 _kbRows 同序的单元链(剧单元 + 展开的集单元), 供 _toggleUnit/_extendUnit */
     _kbShowUnits() {
@@ -990,7 +990,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
       const ok = await window.AQB_KEYS.reload(this.token);
       this._kbTableCache = null;
       this.kbKeysRev++;  // 键帽面重渲染通知(计划 26-11-12-0344 S3/S4, state.js kbKeysRev)
-      if (!ok && !quiet) this.toast("快捷键配置加载失败, 已用默认键位", "warn");
+      if (!ok && !quiet) this.toast("快捷键配置加载失败", "warn", null, { detail: "已用默认键位" });
       return ok;
     },
 });

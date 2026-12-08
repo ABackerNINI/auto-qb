@@ -420,7 +420,7 @@ window.AQB_ADD = {
         // mkdir 回执只有 {created, existed}(routes/fs.py 两处 return 均无 path 键) ——
         // 旧代码 r.path 恒 undefined 恒走旧路径兜底, 新建后永远不跳进新目录; created 正是新目录归一化路径
         await this.loadDir(r.created || this.dirBrowse.path);
-        this.toast(`已新建文件夹: 「${r.created}」已创建`, "ok", 3000);
+        this.toast("已新建文件夹", "ok", 3000, { detail: `「${r.created}」已创建` });
       } catch (e) {
         if (!e.auth) this.toast("新建文件夹失败: " + e.message, "error", 8000, { detail: "目录创建请求被拒绝: " + e.message + "；目标文件夹未建立，请检查路径权限与名称合法性。" });
       } finally {
@@ -431,7 +431,7 @@ window.AQB_ADD = {
     dirPick() {
       const p = this.dirBrowse.path || (this.dirBrowse.dirs[0] && this.dirBrowse.dirs[0].path) || "";
       if (!p) {
-        this.toast("未选择目录: 请先在目录树中点选一个位置", "warn");
+        this.toast("未选择目录", "warn", null, { detail: "请先在目录树中点选一个位置" });
         return;
       }
       this.addSavePath = p;
@@ -616,7 +616,7 @@ window.AQB_ADD = {
         else ignored.push(f);  // 含拖入的文件夹(目录条目 size=0 无扩展名), 不做递归遍历
       }
       if (!picks.length) {
-        if (ignored.length) this.toast("拖入文件无效: 不是 .torrent 文件, 已忽略", "warn");
+        if (ignored.length) this.toast("拖入文件无效", "warn", null, { detail: "不是 .torrent 文件, 已忽略" });
         return;
       }
       if (!this.addOpen) this.openAddTorrent();  // 必须先开窗再填(openAddTorrent 会清空 addFiles)
@@ -628,8 +628,8 @@ window.AQB_ADD = {
           added += 1;
         }
       }
-      if (ignored.length) this.toast(`已忽略非种子文件: ${ignored.length} 个未添加`, "warn", 4000);
-      else if (!added) this.toast("文件已在列表中: 未重复添加该种子", "warn", 3000);
+      if (ignored.length) this.toast("已忽略非种子文件", "warn", 4000, { detail: `${ignored.length} 个未添加` });
+      else if (!added) this.toast("文件已在列表中", "warn", 3000, { detail: "未重复添加该种子" });
     },
     _addIngestLinks(dt) {
       if (!dt) return;
@@ -747,7 +747,7 @@ window.AQB_ADD = {
           const queued = await this.api("/api/torrents/add", { method: "POST", body: JSON.stringify(payload) });
           const r = await this.waitCmd(queued.cmd_id);
           if (r.ok) {
-            this.toast("添加种子已受理, 列表稍后自动刷新", "ok", 4000);
+            this.toast("添加种子已受理", "ok", 4000, { detail: "列表稍后自动刷新" });
             this.addOpen = false;
           } else if (r.status === "warn") {
             /* 部分受理(2026-10-18 报障「部分种子添加失败(已存在)时添加窗口不消失」):
@@ -755,7 +755,7 @@ window.AQB_ADD = {
              * 窗口按已受理收口(关闭), 明细进 warn toast(后端文案已带"成功 N / 失败 M"计数,
              * 见 commands.py::_cmd_add_torrents 三态回执); 想补提剩下的再开窗即可。
              * 只有全拒(error)才保留窗口: 那一份文件/链接原样没进 qB, 留着改完能直接重提。 */
-            this.toast(`部分种子未添加: ${r.error}, 列表稍后自动刷新`, "warn", 8000);
+            this.toast("部分种子未添加", "warn", 8000, { detail: `${r.error}, 列表稍后自动刷新` });
             this.addOpen = false;
           } else {
             this.toast(`添加种子失败: ${r.error}`, "error", 8000, { detail: `qB 命令回执 r.ok=false（${r.error}）；本批种子未被添加，添加窗口保留以便修改后重提。` });

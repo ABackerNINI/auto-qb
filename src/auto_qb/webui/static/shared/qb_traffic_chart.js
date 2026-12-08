@@ -1567,7 +1567,7 @@ window.AQB_QB_TRAFFIC = {
       // 不把"没取到"当"没启用"误报; 已取到的真未启用原样提示
       if (!this.qbTrafficOn && !this.flagsLoaded) await this.ensureWebFlags();
       if (!this.qbTrafficOn) {
-        this.toast("功能未启用: qB 口径流量图, 请先在设置里打开", "info", 2500);
+        this.toast("功能未启用", "info", 2500, { detail: "qB 口径流量图, 请先在设置里打开" });
         return;
       }
       return this.openDrawerTraffic("global", "");

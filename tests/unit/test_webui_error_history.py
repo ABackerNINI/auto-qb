@@ -296,7 +296,7 @@ def test_frontend_notice_push_wired() -> None:
     3. **不碰 DOM**(再建浮层 = 本坑复发)。
     """
     fb = _read("ui_feedback.js")
-    rec = _fn_body(fb, '_recordNotice(title, detail = "")')
+    rec = _fn_body(fb, '_recordNotice(title, detail)')
     assert "this._errHistory.unshift(" in rec, "_recordNotice 不写 _errHistory(通知进不了面板)"
     assert "ERR_HISTORY_CAP" in rec and "this._errHistory.pop();" in rec, (
         "_recordNotice 缺 cap 裁剪或没引用 ERR_HISTORY_CAP(口径单点; 绕开 = 无界增长)"
@@ -453,7 +453,7 @@ def test_frontend_error_timeout_detail_wired() -> None:
             assert d != args[0].strip(), f"{p.name} 的 detail 复制了标题"
     assert seen >= 50, f"枚举到的 error/timeout 调用点只有 {seen} 处(守阵覆盖退化?)"
     settle = _fn_body(
-        _read("commands.js"), 'async _settleRunningToast(ref, kind, text, ms = null, minShow = 900, detail = "")'
+        _read("commands.js"), 'async _settleRunningToast(ref, kind, text, ms = null, minShow = 900, detail)'
     )
     assert "this.toast(text, kind, ms, { detail })" in settle, "busy→终态未透传 detail 给 toast()"
     finish = _fn_body(_read("ui_feedback.js"), '_finishToast(id, kind, title, ms = null, detail = "")')

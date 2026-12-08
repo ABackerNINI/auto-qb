@@ -199,7 +199,7 @@ window.AQB_UI_PREFS = {
      * 段 -> Blob <a download> 落盘(先例 commands_send.js:_exportDownload; 401 走 _logout
      * 收口后静默, 与 api() 的 401 契约同形)。 */
     async cfgBackupExport() {
-      if (this.cfgDirty) this.toast("导出的是已保存配置, 未保存改动不含在内", "warn");
+      if (this.cfgDirty) this.toast("导出的是已保存配置", "warn", null, { detail: "未保存改动不含在内" });
       try {
         const resp = await aqbFetch("/api/backup/export", { headers: aqbAuthHeaders(this.token) });
         if (resp.status === 401) {
@@ -228,7 +228,7 @@ window.AQB_UI_PREFS = {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
-        this.toast("已导出: 配置备份已保存(" + name + ")", "ok", 6000);
+        this.toast("已导出", "ok", 6000, { detail: "配置备份已保存(" + name + ")" });
       } catch (e) {
         if (!e || !e.auth) this.toast("导出失败: " + ((e && e.message) || e), "error", null, { detail: "GET /api/backup/export 或 Blob 下载失败: " + ((e && e.message) || e) + "；备份文件未生成，配置未改动。" });
       }
@@ -308,7 +308,7 @@ window.AQB_UI_PREFS = {
         if (choice.checks[s.key]) sections[s.key] = bundle[s.key];
       }
       if (!Object.keys(sections).length) {
-        this.toast("未勾选任何要应用的段, 导入取消", "warn");
+        this.toast("未勾选要应用的段", "warn", null, { detail: "导入取消" });
         return;
       }
       /* ---- 闸3: POST -> ui_prefs 本地写回(D3, 只在 POST 成功后; 评审拍板二选一取移位 ——
@@ -320,7 +320,7 @@ window.AQB_UI_PREFS = {
         });
         const ignored = aqbUiPrefsApply(bundle.ui_prefs);
         if (ignored.length) {
-          this.toast("偏好部分未导入: 未登记或格式不符键已忽略 - " + ignored.join(", "), "warn", 8000);
+          this.toast("偏好部分未导入", "warn", 8000, { detail: "未登记或格式不符键已忽略 - " + ignored.join(", ") });
         }
         const rows = [];
         const applied = (res && res.applied) || [];
