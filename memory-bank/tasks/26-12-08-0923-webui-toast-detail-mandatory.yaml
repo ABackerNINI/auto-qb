@@ -1,0 +1,25 @@
+topic: webui-toast-detail-mandatory
+plan: memory-bank/plans/26-12-08-0923-plan-webui-toast-detail-mandatory.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: calls
+  state: open
+  evidence: ''
+  updated: 2026-12-08 09:23
+- id: template
+  state: open
+  evidence: ''
+  updated: 2026-12-08 09:23
+- id: guards
+  state: open
+  evidence: ''
+  updated: 2026-12-08 09:23
+- id: e2e
+  state: open
+  evidence: ''
+  updated: 2026-12-08 09:23
+events: []
+hold: ''
+checksum: 799174f36e2fdfba3757b0b399811f8b6f08b46f1d245bc0feec02a82595d1a1

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI toast 标题+明细强制契约: 全量非空两段</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-toast-detail-mandatory">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-08-0923">
+<meta name="doc-updated" content="26-12-08-0923">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-08-0923-webui-toast-detail-mandatory.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-toast-detail-mandatory</div>
+<h1>WEBUI toast 标题+明细强制契约: 全量非空两段</h1>
+<p class="lede">本篇只回答: 在 2105 已落地的显式契约之上, 怎么把「明细可选、只有 error/timeout 才补」收紧成「所有 toast 与非浮层通知都必须带非空标题+明细」, 并让这条约束变成写时守阵而不是运行时猜。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-08-0923 · <b>doc-updated</b> 26-12-08-0923 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 两轮(Q1-Q8, 2026-12-07 ~ 2026-12-08) + 用户追加约束「所有 toast 都必须有标题+明细，不能为空」; 基线 = 计划 26-12-07-2105(已 Done)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>2105 已经把「猜切分」拔掉、把 title/detail 契约贯通前后端; 但没有把契约收紧到所有消息。本计划只补这一段, 做到四个成事标准:</p>
+<ol>
+  <li>所有 <code>this.toast(...)</code>、<code>_finishToast(...)</code>、<code>_recordNotice(...)</code> 调用点都显式带非空 <b>标题 + 明细</b>, 生产者手工拆句, 运行时不猜、不兜底填充。</li>
+  <li>共享模板恒定渲染两个节点 <code>.toast-t</code> / <code>.toast-s</code>, 不再有「明细为空 → 单行」回退分支。</li>
+  <li>写时守阵拦住「新增无明细调用点」与「按标点切句的正则复活」, 基线从第一天起 0 违规、不设棘轮。</li>
+  <li>E2E 从整串文本断言改为分别断言标题节点与明细节点; 四皮肤 CSS 配对保持; 全量闸门全绿(见 kb.baseline)。</li>
+</ol>
+<p><b>不变量:</b> 不碰通知面板 DOM / 交互 / 后端契约(2105 已 Done); 不改 toast 动效、停留、入史分流与四皮肤视觉令牌; 不引入任何运行时兜底文案或按标点切句的实现。</p>
+<p class="aside">范围守恒: 计划外发现的缺陷一行不改, 入池 <code>memory-bank/issues/</code>; 与 2105 的边界见 D1。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>2105 五笔已进 <code>develop</code>(<code>38a3e8774</code> 契约 → <code>2b9c87205</code> 面板 → <code>86d1e5cd2</code> 交互+明细回补 → <code>639f37e6a</code> 守阵 → <code>562ae73a</code> 四皮肤共载 CSS), task 全五步 Done。已落地:</p>
+<ul>
+  <li><code>TOAST_SPLIT</code> / <code>shapeToastText</code> 实现零命中(仅注释里留退役说明); <code>toast(title, kind, ms, opts.detail)</code> 在 <code>shared/ui_feedback.js:77-93</code>, 明细经 <code>_finishToast</code> 透传到 <code>_recordErrorToast</code>。</li>
+  <li><code>shared/tpl/overlays.html:14-16</code> 仍按 <code>t.detail ? 两节点 : 单行</code> 分支; 明细非空才出 <code>.toast-t</code>/<code>.toast-s</code>, 四皮肤样式已在 <code>shared/console_hub_controls.css:364-366</code> 共载配对。</li>
+</ul>
+<p>实测缺口(2026-12-08 本机扫描 <code>src/auto_qb/webui/static/shared/*.js</code>):</p>
+<table>
+  <tr><th>面</th><th>实测</th><th>仍缺明细</th></tr>
+  <tr><td><code>this.toast(...)</code></td><td>26 文件共 <b>126</b> 处; 显式传 <code>opts.detail</code> 的 <b>49</b> 处(error 44 + timeout 3 + helper 2: <code>commands.js:470</code> / <code>menu.js:506</code>)</td><td><b>77</b> 处: ok 31 · warn 36 · info 5 · dynamic 4 · busy 1; 含 <code>config_rules.js:212</code> —— 它虽有局部 <code>detail</code> 变量, 但拼在标题串里而非 <code>opts.detail</code></td></tr>
+  <tr><td><code>_finishToast(...)</code></td><td>4 处; 3 处已带(commands_send 2 / transfer_flow 1)</td><td><b>1</b> 处: <code>commands.js:467</code> info 终态</td></tr>
+  <tr><td><code>_recordNotice(...)</code></td><td>1 处(<code>columns_persist.js:52</code>)</td><td><b>1</b> 处: 只有单段长文案, 无明细形参</td></tr>
+</table>
+<p>痛点: 明细「可选」让 ok / warn / info 退回一段平铺长句(如 <code>"未选择目录: 请先在目录树中点选一个位置"</code>), 用户读不到主次; 2105 的守阵文案(<code>webui_static_scan_js.py:979-980</code>)明写「按 detail 是否为空渲染单行或两节点」, 正是要退役的分支。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>契约形态不动(沿用 2105 的 <code>opts.detail</code> / <code>title</code> / <code>detail</code> 键), 只把「可选」改成「必填且非空」, 并把约束钉在写时。四步与伴随 task YAML 的 step id 对齐:</p>
+<table>
+  <tr><th>步</th><th>id</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>S1</td><td><code>calls</code></td><td>77 处 toast + 1 处 _finishToast + 1 处 _recordNotice 全量补两段; 动态/helper 路径把明细从调用方显式传入</td><td>扫描器实测 0 处缺 <code>opts.detail</code>(按第 4 实参是否含 <code>detail</code> 键判, 不按 token 命中); 字面明细非空; helper 签名与调用点同改</td></tr>
+  <tr><td>S2</td><td><code>template</code></td><td>模板恒两节点, 删单行回退与过时注释; CSS 共载面不动</td><td>模板无 <code>t.detail ?</code> 条件; 四皮肤配对守阵绿</td></tr>
+  <tr><td>S3</td><td><code>guards</code></td><td>调用点守阵 + 无切分正则守阵 + 明细非空断言; 改写 scan_js 第 21 条口径</td><td>故意删一处 detail / 加回一条切分正则均判红; 基线 0</td></tr>
+  <tr><td>S4</td><td><code>e2e</code></td><td>整串文本断言改节点级; 补非空两段与 busy 终态用例</td><td>相关 spec 全绿; 全量闸门全绿(见 kb.baseline)</td></tr>
+</table>
+<p>分期: S1/S2 同批改(模板恒两节点前, 调用点必须已全量带明细, 否则会出现空明细行); S3 守阵与 S1/S2 同批改防漏; S4 真机/e2e 收口。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<h3>S1 · 调用点全量补两段 <span class="tag">id: calls</span></h3>
+<ul>
+  <li>字面单串按自然边界手工拆: <code>this.toast("未选择目录", "warn", null, { detail: "请先在目录树中点选一个位置" })</code>。标题短(一般 ≤14 字), 明细保留完整说明; 禁止运行时按 <code>:：,，()</code> 切句。</li>
+  <li>无自然分隔符的单串(<code>drawer.js:212</code>、<code>delete_flow.js:212</code> 等)按语义补写标题, 明细取原文, 不改写原意。</li>
+  <li>helper 路径(<code>dialogs.js:82/122/170</code>、<code>drawer.js:706/869/1264</code>、<code>commands.js:461</code> 的 busy 工厂、<code>commands.js:467</code> 终态、<code>relocate_chain.js:254/257/262</code>、<code>relocate_pop.js:268/269/272</code>)把明细提升为显式形参, 由 helper 调用方传入; 不允许 helper 内部拼兜底文案。</li>
+  <li><code>_recordNotice(title, detail = "")</code> 改成两个必填位; <code>columns_persist.js:52</code> 的「地址/端口 Cookie 隔离」长文案拆成标题「列偏好没有记录」+ 明细原文。</li>
+</ul>
+<p><b>验收:</b> 复用审计脚本按顶层参数切分统计, <code>this.toast</code> / <code>_finishToast</code> / <code>_recordNotice</code> 的明细缺失数均为 0; 逐条人工过一遍 6 个动态点的实际取值, 确认非空。</p>
+
+<h3>S2 · 模板恒两节点 <span class="tag">id: template</span></h3>
+<pre><code>&lt;span class="toast-txt"&gt;&lt;span class="toast-t"&gt;{{ t.title }}&lt;/span&gt;&lt;span class="toast-s"&gt;{{ t.detail }}&lt;/span&gt;&lt;/span&gt;</code></pre>
+<p>删掉当前 <code>{{ t.detail ? '' : t.title }}</code> 与 <code>v-for</code> 条件, 同步改写 <code>overlays.html:10-13</code> 的退役注释。四皮肤共载 CSS(<code>console_hub_controls.css:364-366</code>)与配对守阵(<code>test_webui_static_skins_skin.py:1136</code>)不动 —— 类名集合不变。视觉上标题主、明细次, 与 2105 契约一致。</p>
+<p><b>验收:</b> 模板中 <code>t.detail ?</code> 零命中; 四皮肤配对守阵绿; 一条 ok toast 的 DOM 同时有 <code>.toast-t</code> 与 <code>.toast-s</code>。</p>
+
+<h3>S3 · 写时守阵 <span class="tag">id: guards</span></h3>
+<ul>
+  <li>扩展 <code>tests/unit/webui_static_scan_common.py:196 _toast_literal_texts</code> 的切参逻辑到明细位, 在 <code>webui_static_scan_js.py</code> 加 AST/正则守阵: 每个 <code>this.toast(</code> / <code>_finishToast(</code> 必须显式传 <code>opts.detail</code>; 字面明细不能为空串; <code>_recordNotice</code> 两实参均非空。</li>
+  <li>改写 <code>webui_static_scan_js.py:979-980</code> 第 21 条口径: 从「按 detail 是否为空渲染单行或两节点」改为「恒两节点 + 调用点必带非空明细」。</li>
+  <li>保留并加强「不许按标点切句」断言: <code>grep TOAST_SPLIT</code> 零命中(现状已满足), 同时禁止出现新的 <code>split(/[:：,，]/)</code> 类展示层切分。</li>
+  <li>无棘轮: 基线就是 0, 删一处 detail 立刻红; 后端 <code>notify</code> 棘轮(基线见 <code>fixtures/notify_ratchet_baseline.json</code>)不动 —— 本计划不碰后端。</li>
+</ul>
+<p><b>验收:</b> 三处反例各跑一次确实判红; 正向全绿; 新增测试同步文件头「测试计划」清单。</p>
+
+<h3>S4 · E2E 与真机口径 <span class="tag">id: e2e</span></h3>
+<p>当前 E2E 多处断言整串, 例如 <code>drawer-trackers-variant-tables.spec.mjs:366</code> 的 <code>hasText: '已执行: tracker 已添加'</code>。拆两段后 <code>.toast</code> 的 textContent 是标题与明细拼接(无分隔符), 断言必须改成分别取 <code>.toast-t</code> / <code>.toast-s</code>。样板已有: <code>notice-panel.spec.mjs:156-158</code>。涉及面:</p>
+<ul>
+  <li><code>add-partial-receipt.spec.mjs:75,94</code> · <code>colstyle.spec.mjs:233</code> · <code>config-curve-period-sort.spec.mjs:200</code> · <code>drawer-general-variants.spec.mjs:186,311</code> · <code>drawer-trackers-variant-tables.spec.mjs:366,376,382,412,416,424</code> · <code>kbd-reveal.spec.mjs:243</code> · <code>missing-sites-import.spec.mjs:116,144,171,172,198</code> · <code>settings-backup.spec.mjs:143,299,329,394</code>。</li>
+  <li>补两条: 任一 ok/warn/info toast 两节点非空; busy 原位结算成 info 终态条后两节点非空(不进历史, 与 D7 一致); 同一流程的 error/timeout <b>结果条</b>两节点非空、明细进历史(<code>commands.js:462-470</code>: 原位 <code>_finishToast(..., "info", ...)</code> 与结果 <code>toast(text, kind, { detail })</code> 是两条)。</li>
+</ul>
+<p><b>验收:</b> 相关 spec 全绿; 全量闸门全绿(见 kb.baseline)。观感交互归 e2e 轨, 不另起真机单; 无 qB 真执行或真文件系统依赖。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p><b>无。</b> 设计树已走到叶: Q1-Q8 全部拍板, 结论已迁 §06。实施中若发现新分叉, 按范围守恒入池, 不在本计划内临时改判。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1 (Q1)</td><td>独立成篇, 只管 toast 这条链; 契约键沿用 2105, 面板形态不碰。2105 已实施完成, 本计划是纯差量 —— 旧 Q5 的两种分工选项作废。</td><td>2026-12-07 / 08</td></tr>
+  <tr><td>D2 (Q2)</td><td>契约形态不动: <code>toast(title, kind, ms, { detail })</code>; 带冒号的单串在产生点手工拆一次, 运行时不猜。追加约束收紧为「所有 toast 标题+明细均非空」。</td><td>2026-12-07</td></tr>
+  <tr><td>D3 (Q3)</td><td>零容忍: 切分实现全仓零命中, 反猜守阵保留; 未打明细从「棘轮只减不增」收紧为「基线 0, 加一处即红」。</td><td>2026-12-07</td></tr>
+  <tr><td>D4 (Q4)</td><td>四皮同构模板, 标题+明细两节点常驻; 「单行 DOM 逐字节不变」目标作废(2105 已换形, 本计划收紧)。</td><td>2026-12-07</td></tr>
+  <tr><td>D5 (Q6)</td><td>作者期把关: 静态扫描要求每处调用显式传 <code>opts.detail</code>(允许表达式, 键必须存在), 基线 0 无棘轮; 运行时不做兜底填充 —— 兜底就是换一种猜。</td><td>2026-12-08</td></tr>
+  <tr><td>D6 (Q7)</td><td>E2E 从整串文本断言改成分别断言两节点; 四皮 CSS 已配对, 同批验证不返工。</td><td>2026-12-08</td></tr>
+  <tr><td>D7 (Q8)</td><td><code>_recordNotice</code> 也必须有非空标题+明细; 入史分流不动(ok/info/warn 仍瞬时, error/timeout 仍入史); busy 原位结算的 info 终态条不进历史, 明细随同流程的 error/timeout 结果条入史 —— 两节点非空要求对两条都成立, 但「进历史」只对结果条成立。</td><td>2026-12-08</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>E2E 整串断言大面积红</td><td>拆两段后 textContent 拼接无原分隔符</td><td>S4 按 D6 逐处改节点级断言, 样板 <code>notice-panel.spec.mjs:156</code>; 不改生产文案去迁就旧断言</td></tr>
+  <tr><td>动态 helper 传空明细</td><td>helper 内部兜底或调用方漏传</td><td>签名提升为显式形参 + 逐点审计实际取值 + S3 守阵查键 + S4 节点非空断言; 不允许 <code>|| ""</code> 式填充</td></tr>
+  <tr><td>空明细渲染出空行</td><td>S1 未完就先切模板恒两节点</td><td>S1/S2 同批且 S1 在前, 提交前以审计 0 缺口为准</td></tr>
+  <tr><td>四皮肤视觉分叉</td><td>模板类名变动或共载 CSS 被单皮肤覆盖</td><td>类名集合不动; 复用已有配对守阵 <code>test_webui_static_skins_skin.py:1136</code>; 不新增皮肤私有样式</td></tr>
+  <tr><td>与 2105 撞车</td><td>别处仍在改 2105 文件</td><td>2105 已 Done 并落地本 clone; 开工仍先同步; 跨 clone 写操作绝对禁止, 同步走 Gitee develop</td></tr>
+  <tr><td>守阵误伤合法调用</td><td>别名调用 <code>const t = this.toast; t(...)</code> 或跨文件包装</td><td>守阵按字面 <code>this.toast(</code> / <code>_finishToast(</code> 扫; 当前代码无别名形态, 审计脚本独立复核; 真出现别名先改回直呼而不是给守阵开口子</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-08-0923</span> 初版: grilling 两轮 Q1-Q8 拍板 + 2026-12-08 代码取证(126/50/76 + 4 finishToast + 1 notice) + 2105 落地复核; 四步 S1-S4, 零待拍板。</li>
+  <li><span class="tag">R1 · 26-12-08-0923</span> 评审 r1 修 2 条: F1 明细计数按显式 <code>opts.detail</code> 重算(50/76 → 49/77, <code>config_rules.js:212</code> 归缺); F2 busy 终态与结果条拆清, 原文「busy 终态进历史」改为「原位 info 不进史, error/timeout 结果条进史」。</li>
+</ul>
+
+</div>
+</body>
+</html>
