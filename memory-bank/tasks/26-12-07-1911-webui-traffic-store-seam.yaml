@@ -107,5 +107,40 @@ events:
   step: ''
   from: ''
   to: '批次7(S4): 回场一次快照切换; 两处 hidden 门置 st.resumeRewin(chart:2480,3877), 首拍 forceRewin 一次后清位(:3690-3691), judge 强制 rewin(:762); 隐藏期 store 照常合并/骨架断 beat 已确认; 5 电池 11/11; churn 94'
+- time: 2026-12-08 02:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次8(S5+S6): 辉光由快照 changes 事件派生; store 加 _qbFxChangeLevel/fxChanges(事件带 seq/墙钟/kind/level), chart 两 commit 口派生+判定帧双过滤(墙钟+seq), 回场积压事件全过期, _qbFxLevel 读快照 level; L0/L1/隐藏 rAF 未动; 6 电池 10/10; churn 277'
+- time: 2026-12-08 02:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次8修复: misc 守阵 hidden 恰两处回归; 去 chart:2577 fxChanges 派发处冗余 !document.hidden(渲染冻结已由骨架 beat 门+_qbBeatFrame 守, fx 事件墙钟/seq 双过滤保回场不闪), 未用绕阵语法; 5 电池 15/15; churn -1'
+- time: 2026-12-08 02:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次8评审修复 F1/F2/F3: F1 fxLastAt 用捕获的 forceRewin(:3743)非已清位标记; F2 SSE/GET 两 commit 口统一无条件 fxChanges(:2537/:2579), 隐藏事件带墙钟落袋基线连续; F3 回场不闪行为电池(隐藏旧事件→回场 level=0 零 stroke)+静态顺序钉; 6 电池 16/16; churn +83'
+- time: 2026-12-08 03:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次8 r2复评修复 F4/F5: F4 forceRewin 双判据(st.resumeRewin OR 墙钟空档>5s _QB_REENTRY_GAP_MS), 同变量驱动 judge/fxLastAt, 覆盖 GET-only 隐藏场景不新增第三处 document.hidden; F5 回场电池改正 target + GET-only 墙钟过期用例, 反证 level=3; 6 电池 16 passed; churn +79'
+- time: 2026-12-08 03:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次8 r3复评修复 F6: 撤 _QB_REENTRY_GAP_MS 墙钟兜底, forceRewin 仅由 st.resumeRewin 驱动; lifecycle visibilitychange 单点注入 _qbTrafficVisibility(hiddenPhase), chart hook 置 st.hiddenPhase/隐藏置 resumeRewin, GET 口读 hiddenPhase 覆盖 GET-only; fx_visual 补可见长静默反例(真实变化仍辉光); 8 电池 32 passed; churn ~110'
+- time: 2026-12-08 09:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次8 r5双面包修复 F7-F10: F7 建图按快照播种 fxConsumedSeq/fxBeatAt 防换肤重放旧尖峰; F8 store.commit 裁剪 changes(N=64/W=600s)使双过滤有界; F9 contract 补 Lv2 enter/1 exit 贴边; F10 fx_store 测试计划改指真实断言文件; 6 电池 16 passed'
+- time: 2026-12-08 09:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次8 r5修复回归: G16 回场两断言红定位为 F8 (forceRewin&&空events)对无 changes 字段的桩快照也压 level=0 致 rewin 判定帧无 anim; 加 Array.isArray(ySnap.changes) 在场守卫, 桩/旧快照回落 F1 delta 分档; 6 电池 16 passed; churn +5'
 hold: ''
-checksum: 454ed10e91fd5af983b977983cb9478c82ce1b600f5c75d18ad68efea1129387
+checksum: 74e2d2bd719634a5200f3e4f2b4bc9d45ee40b5d329bcc44a0c5a93f3a6b3393

@@ -3,6 +3,7 @@
 原 test_webui_static_dom_panel_traffic.py 按域拆分(move-only, 2026-11-27); 测试 ID/名称/断言零变化。
 
 ## 测试计划(每个测试函数一条)
+- test_frontend_qb_fx_snapshot_derived_battery: S5 辉光派生 chart 侧电池(node 真跑, store→chart 同序求值) —— 快照 changes 过期(at<上拍)与已消费 seq 丢弃/首拍全取/非 fx 事件零派生; _qbFxLevel 快照 level 优先且守真 0 与缺口静默/无快照回落分档; _qbFxTrackNext 带 level 入 tracks; 辉光绘制 level=0 零 stroke、level>0 常驻绘制; 批次8-r1/r2/r3 行为电池: 隐藏期 SSE commit 旧 at 事件照常落袋且 fxTrack 基线连续, 隐藏态经 lifecycle→hook 单点注入(hiddenPhase + resumeRewin), 回场首拍 forceRewin 抬墙钟全过滤(派生 level=0/正 target 双轨零 stroke), 反证读已清位标记则隐藏尖峰 level=3 漏过; GET-only 隐藏经 hook 注入且 hiddenPhase 重新打标后同样过期; r3 反例: document.hidden=false + 无渲染 >5s + 600s 合法采样间隔时不得误判回场, 刚落袋真实变化 level>0 且辉光 stroke>0(反证墙钟兜底必误杀); 静态顺序钉 forceRewin 捕获→清位→fxLastAt、lifecycle 两分支 hook、GET 口读 hiddenPhase、SSE/GET 两口一致性与 document.hidden 恰两处守阵。
 - test_frontend_qb_fx_visual_engine_battery: 视觉引擎 V + N 霓虹元素层 S2-a 电池 + 接缝静态钉(S2-a, plan 26-11-12-1139 §03 V 表/N 节/D1-D4, §06 S2 行) —— node 电池真跑(同节拍内核范式): I6 图层顺序常量逐字(geometry/neon 恒在 curve 前、anchor 在后)+ I11 N 层白名单六元素(S2-b 增 bandHalo 数值光带辉光)/黑名单八元素逐字且零交集 + V1 Lv 色表逐字(#7AD9FF/#FEFFA9/#FF6BD6; 四皮肤无 --qb-lv* 令牌已核查, 计划色值常量落 shared 层)+ 三档配色 blur 上限(neon 10/glitch 14/calm 0)+ V2 环边数映射(3/6/8)+ I9 预算常量(粒子 ≤32/每轨半套 ≤16/N 0.33×beat/粒子窗 0.55×beat/y 间距 26px/切片 ≤5/微震 3px/光点 ≤2/全宽巡回(旧末段 6 桶常量退役)) + D3 lead 仲裁(argmax 优先非缺口非静默轨/双轨静默 null/恰等取 up) + partCap(D5 模板基数 6+7×lv=13/20/27 x 密度, clamp 32 保留, 密度 ≤0 零粒子; P9 兼容 Lv.1 仍发射) + D3 三策略分配(both 对半各 ≤16 合计守恒全域扫/lead 全套从属零/merge 中点一次/未知回落 both) + D4 y 间距缩小(线性 /26 下限 0.4 不合并不取消) + N 回落 0.33×beat + 冲击环(C3 模板式: pf=t/(0.6×beat) 线性扩张 r=(4+24pf)×rScale×gapScale, alpha=0.85×(1−pf)×impact×rScale×gapScale, rScale 半套系数 both 0.5/lead 1/merge 1, pf≥1 null —— B3 环窗 0.6) + V3 粒子三阶段(爆发 ×4.5 闭式/拖尾 easeOut 减速位移步单调收缩/末态恰 dist/C8 模板式 alpha=0.78×(1−t/T)×impact 与 rot=t/260+idx 匀速单向 —— rot0/vr 退役/carryPx 随 L0 末点滑动) + 喷射清单(三/四/五边非圆点/同种子恒同/360° 全向 + 行程上限静态钳(P1, 旧左向 270° 弧 D2 退役)/尺寸 1.6-4.2 C8/行程界) + R6 撕裂切片(≤5/|offX| ≤3 x 向微震 dy0/ph 退役 —— C2/D3/长 10-80/同参数恒同) + 锚旋转周期常量 2639(C1/D6) + I9 逐元素窗常量(模板保真二轮 S2: 顶门最大窗 0.7/切片独立窗 0.25/束 fade 窗 0.7 —— 旧 0.55 单一顶门退役, 粒子 0.55/环 0.6 各自独立保留) + 伪随机确定性; 调度器 fx 面(真 mixin 方法 + 桩 uPlot 含 valToPos/bbox 全量): 判定帧 fx 生成门(cfg.on=false fx null 但 L0/L1 照常/reduce 无 anim/缺口轨 lead 单轨/双轨真 0 零装饰 —— F1 后值>0 恒 >=Lv.1)+ both/lead/merge 三策略落 fx 清单 + D4 y 间距实测缩小 + 装饰帧保障(无 shift 长窗 impact 窗零提交帧强制重绘 + y 钉 31.5 成对)+ 次区相位(收敛帧衔接/光点 ≤4 alpha 0.3×(1−qt) ≤0.3 位置在绘图区内/全宽巡回 x 跨多段非末段/1px 量化去重零空转/窗尽收尾 anim null/拍内关 tail 下一帧收尾)+ merge+缺口轨落位退 lead 末点 y(F7: specs.merge[0].y0 === yOf(lead.shown), 与底边的假中点即红 —— 评审修复2; S2-b 起切片锚带改 R6 撕裂带 ±(0.08+0.30×min(1,Δ/0.5))×H, 断言带内且清单无条件生成)+ spawn 满额清单与密度解耦(F8: 密度 0.4 仍 14/13 —— D5 基数 27, cap=partCap(lv,1), 评审修复3) + R6 撕裂带 spawn 公式逐条紧断言(F9: halfBand=(0.08+0.30×min(1,Δ/0.5))×H + strat×hash01(尾桶,slot) + 带内钳边与梳齿绘图区钳 —— 评审 minor4: 半带系数与归一分母变异即红); 绘制面 ctx 桩电池(G0-G16, 记账式 2d context 真 _qbDrawFx/_qbDrawFxAnchor; 模板保真二轮 S2: stroke 记 strokeMeta 笔画元数据/fillText 记 {s,font,alpha}): blur 预算(非零赋值恰 1 施加点/带 blur stroke = spots 数 ≤2/逐帧扫帧末 shadowBlur 恒 0/palette=calm 恒不赋非零 —— 评审修复7, 变异自证删 blur 清零行必红; 旧场景 shown=prev 光带零长 bandHalo 不参与, 完整辉光预算在 scan_band 电池)+ neon=false 白名单断言面收窄(I11 例外注记 —— D7: lvBadge 常显 fillText 恰 1 + 判定帧全高冲击闪光 rgba Lv 色lw2 恰 1 笔不挂 neon 门; 环外圈辉光/短亮段/粒子外圈仍零 Lv 直色落笔, 锚段同验)+ 密度拍内即时(0.4→15/1→31/0.1→7 —— D5 基数 27 + 每活性轨 +2 fill: C10 小菱形 + P4 判定线小菱形)+ 切片门 C2+calm 排除(非 calm 且 (glitch || lv≥2 —— neon 档 Lv.3 即画 5 条 2px 级/Lv.1 neon 零切片/拍内切 glitch 下一帧即画 2 条 1.5px 级/calm 档 Lv.3 亦零切片 —— 模板 demo:1086 isCalm() 早退同口径), 独立窗 0.25×beat; 计数按 x<绘图右缘滤除束体梳齿)+ 环旋转与外圈新式(G13: t=100 顶点逐点吻合 rot=t/300/外圈 rot+0.4 半径 9+31pf alpha 0.55(1-pf)impact, 主环 lw2/短亮段 lw3 alpha 0.55×q×impact(P2); 环心观测 G8/G11 改 t=0 对径两点 + neon=false 摘 N 层噪声, 粒子镜像 G12 改 t=130 避闪光窗; 判定线小菱形 P4: poly(xJudge,y,2.6,4,t/420) rgba(trackCol,0.35) 钉 x=L+W, 与 C10 并存)+ draw 侧 merge+缺口轨环心 = yOf(lead.shown)(x=tipX 顶点四点均值观测, 假中点即红)+ lead 加亮跨缺口重新 moveTo 不桥接([20,null,25] vs [20,22,25] 对照 —— 评审修复6) + S3 轮追加(G15 曲线辉光 A1: 拍内 t<beat 独立窗/t=800 顶门外仍画/两轨 trackCol blur 2 道计入 I9 <=5/calm blurCap=0 退化普通描边; G16 N 锚辉光 C7: 6 边/两轨各 6 顶点/alpha=0.5xqximpact/rot=t/320/tipX —— 机检归属本电池, CSS 逐字钉在锚电池) + 缺陷修补轮追加 G17 ctx transform 配平(drawGlow 返回后 save==restore 计数相等 —— _qbCanvasScale 的 save+scale 必须由函数自还; uPlot 1.6.x 渲染循环无顶层 save 兕底, pxRatio>1 泄漏 scale 逐帧叠加 = 真机全图放大错位乱跳); 静态钉: I6/I11/V1/I9 常量行逐字 + 钩子注册序 = 层序(vendor 1.6.32 源实证: 主渲染序 clearRect→drawClear→Pl.forEach[axes→series]→draw, Ci("drawAxes") 在 Dl.axes 末尾 = 网格后系列前 —— drawClear 斜纹恒最底/drawAxes fx(挂 drawClear 会被网格盖住违 I6)/draw 限速→锚)+ 背景零铺色(fx 域剥注释后 fillRect 恰 1 处且为切片 1px 级、锚/次区域零 fillRect)+ I11 黑名单(fx 域零触碰 legend/cursor/series)+ I3 反向钉(fx 域零 destroy/new uPlot/loading)+ 生效条件门(spawn 与 fx 装饰段逐帧复核 cfg.on、tail 域复核 cfg.tail)+ 收敛帧次区衔接(phase tail/fxTail/cfg.tail 门)+ 装饰帧保障行 + 次区相位分支在 _qbBeatFrame(装饰帧挂调度器循环, 无独立循环) + S4-a 轮 F1e/G9(§10 双轨探针「上传零粒子零环、下载有反馈」两面; F1 后静默面收窄为真 0/缺口轨): F1e 上轨真 0(target==0 -> level 0)时 lead=dl 真零轨不参与仲裁/act.up=false/act.dl=true/次区资格只 dl —— 与 F1d 缺口轨(live=false)互补的「live=true 但真 0」面; B3 追加 F1e2(F1 下限 spawn 消费面: 值>0 delta=0 恒 Lv.1 -> act/次区资格全开 + 装饰清单在场)与 G0(fx 主 clip 实参记账: 右缘放宽到画布右缘宽 840 + 上下缘放宽到画布上下缘(P6, [60,0,840,320]), 束体/锚段只右缘放宽 —— F5+P6)/G11(环心去钳制: P6 删旧 F5/P3 近底/近顶 clamp, 越下界 305/越上界 24.3 原样通过, 旧钳到 282/38 回潮即红)/G12(粒子底缘去镜像: 90° 单粒子 ps.y 越底 -> fill 顶点均值 = 真位, 旧折回值回潮即红); G9 绘制面计数(spawn 侧 alloc 照发 both 半套, spots 组装被 fx.act 门滤除 —— 真 0 注入态 13 vs 双活性对照 27(D5 基数), act 门删掉即翻倍) + 裁决轮追加 F1f/G10 并经评审 major 修正(calm 档零粒子: plan §04 原型 partCap 的 isCalm 口径, §10「克制档零粒子」原文补齐; 生产只采纳 calm 分量 —— 原型另有 leadLevel()<=1->0 门, Lv.1 发粒子系用户拍板维持现状/P9 未采纳; 唯一闸 = 绘制面 eff 逐帧门, spawn 恒满额清单与配色档解耦(F1f 钉, F8 同款 —— spawn 冻 palette 会让拍内切出 calm 余下冲击窗零粒子到下一拍才恢复且切片带 yCenter 漂移) + 拍内切 calm 下一帧零粒/切出恢复(G10 记账 ctx, neon 同参数 27 对照); isCalm 的 reduce 分量由 spawn 顶门 cfg.on !== true 承接) + 粒子三形态因子对齐模板(plan 26-11-26-0227 §3.2/S2): y 位移纵向压 0.7 椭圆喷雾(同帧同 ang, y 行程 = 0.7×x 行程同相 —— P9)/life = 1−t/T 线性衰减与 alpha 同源(alpha = 0.78×life×impact —— P10)+ 绘制侧 _qbFxPolyPath 半径 = size×life(旧恒定半径调用形态退役静态钉 —— P10 绘制接线)/边数 = 3+(i%3) 按清单序号轮换(伪随机分配退役, 序列漂移即红 —— P11)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
 """
 import json
@@ -1385,6 +1386,359 @@ const at = (u, t) => { u._qbBeat.anim.clock = t; draw(u); };
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
   failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
 """
+
+# S5 辉光派生电池(chart 侧): 快照 changes 过期/已消费丢弃, level 门控读快照派生值。
+# 同序求值 store -> chart(与 beat kernel 同口径); 无 node 静默跳过。
+_NODE_QB_FX_SNAP_PROBE = r"""
+const fs = require("fs");
+global.window = {};
+const src = fs.readFileSync(process.argv[1], "utf8") + "\n"
+  + fs.readFileSync(process.argv[1].replace("qb_traffic_chart.js", "qb_traffic_store.js"), "utf8");
+const { methods, _qbFxFromChanges, _qbFxLevel, _qbFxTrackNext, QBTrafficStore } =
+  new Function(src + "\nreturn { methods: window.AQB_QB_TRAFFIC.methods,"
+    + " _qbFxFromChanges, _qbFxLevel, _qbFxTrackNext, QBTrafficStore };")();
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const fxEvent = (seq, at, track, level, kind) =>
+  ({ fx: true, seq: seq, at: at, track: track, level: level, kind: kind || "value" });
+// A. 快照派生: 过期事件丢弃 + seq 消费柄 + levels 只给新鲜事件。
+{
+  const snap = { seq: 9, changes: [
+    fxEvent(7, 1000, "up", 3), fxEvent(8, 2000, "dl", 2), fxEvent(9, 3000, "up", 1)] };
+  let r = _qbFxFromChanges(snap, 2500, 0);
+  ok("过期事件丢弃(上拍之前 at<2500)", r.events.length === 1
+    && r.events[0].seq === 9 && r.levels.up === 1 && r.levels.dl === undefined);
+  r = _qbFxFromChanges(snap, 0, 7);
+  ok("已消费 seq<=7 丢弃(消费柄恰一次)", r.events.length === 2
+    && r.events[0].seq === 8 && r.events[1].seq === 9);
+  r = _qbFxFromChanges(snap, 0, 0);
+  ok("首拍全取且 levels 逐轨给值(up 后写覆盖)", r.events.length === 3
+    && r.levels.up === 1 && r.levels.dl === 2 && r.seq === 9);
+  ok("无快照/非 fx 事件零派生", _qbFxFromChanges(null, 0, 0).events.length === 0
+    && _qbFxFromChanges({ seq: 1, changes: [{ kind: "add", at: 1 }] }, 0, 0).events.length === 0);
+}
+// B. level 门控输入来源改: 快照 level 优先于渲染反写 delta。
+ok("快照 level 优先(渲染 delta 大也不越权)", _qbFxLevel(0.9, true, 100, 1) === 1
+  && _qbFxLevel(0, true, 100, 3) === 3);
+ok("快照 level 仍守真 0/缺口静默", _qbFxLevel(0.9, true, 0, 3) === 0
+  && _qbFxLevel(0.9, false, 100, 3) === 0);
+ok("无快照 level 回落既有分档(电池口径不变)", _qbFxLevel(0.9, true, 100) === 3
+  && _qbFxLevel(0.001, true, 100) === 1);
+ok("轨道推进把快照 level 带入 tracks(辉光门控读它)",
+  _qbFxTrackNext({ shown: 10 }, 10, 0.1, 0).level === 0
+  && _qbFxTrackNext({ shown: 10 }, 10, 0.1, 2).level === 2);
+// C. 辉光绘制: 快照派生 level=0 时零 stroke(不闪), level>0 常驻绘制。
+{
+  const mkCtx = () => ({ blurSets: [], strokes: 0, _blur: 0, save() {}, restore() {}, scale() {},
+    beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {}, stroke() { this.strokes++; },
+    set shadowBlur(v) { this._blur = v; this.blurSets.push(v); }, get shadowBlur() { return this._blur; },
+    set shadowColor(v) {}, set strokeStyle(v) {}, set lineWidth(v) {}, set globalAlpha(v) {} });
+  const mkU = () => ({ root: { isConnected: true }, data: [[1, 2], [10, 12], [20, 22]],
+    scales: { y: { max: 63 } }, bbox: { left: 60, top: 10, width: 800, height: 300 },
+    valToPos(v, k) { return k === "x" ? (v - 1) * 400 : 300 * (1 - v / 63); },
+    ctx: mkCtx() });
+  global.window.AQB_FX_CFG = { on: true, palette: "neon", dual: "both" };
+  const TK = { up: "#UP", down: "#DN" };
+  const silent = mkU();
+  silent._qbBeat = { tracks: {
+    up: _qbFxTrackNext({ shown: 10 }, 10, 0.1, 0),
+    dl: _qbFxTrackNext({ shown: 20 }, 20, 0.1, 0) } };
+  methods._qbDrawFxCurveGlow.call(methods, silent, TK);
+  ok("快照 level=0: 曲线辉光零 stroke(过期/静默不闪)", silent.ctx.strokes === 0);
+  const live = mkU();
+  live._qbBeat = { tracks: {
+    up: _qbFxTrackNext({ shown: 10 }, 10, 0.1, 2),
+    dl: _qbFxTrackNext({ shown: 20 }, 20, 0.1, 0) } };
+  methods._qbDrawFxCurveGlow.call(methods, live, TK);
+  ok("快照 level=2: 曲线辉光常驻绘制(恰好 1 条轨 stroke)", live.ctx.strokes === 1
+    && live.ctx.blurSets.some((v) => v > 0));
+}
+// D. 隐藏期 SSE commit 落袋 + 回场首拍: 隐藏态经 _qbTrafficVisibility(true) 单点注入(st.hiddenPhase),
+//    旧 at 事件照常随快照落袋(fxTrack 连续), 真实回场标记抬墙钟后旧事件全过期(派生 level=0),
+//    双轨正 target 回场首拍辉光零 stroke(不闪)。反证: 复读已清位的 st.resumeRewin 时隐藏尖峰 level=3 漏过。
+{
+  const realNow = Date.now;
+  let nowMs = 1000;
+  Date.now = () => nowMs;
+  global.document = { hidden: false };
+  try {
+    const store = QBTrafficStore.create();
+    const basePts = [{ t: 10, up: 100, dl: 50 }];
+    const baseSnap = store.commit({ points: basePts,
+      changes: store.fxChanges(basePts, 900), yCap: 0 });
+    ok("隐藏前基线: fxTrack 建基线(level=1, at=900)",
+      baseSnap.changes.length === 2 && baseSnap.changes.every((e) => e.level === 1 && e.at === 900));
+    const d = { points: basePts.slice(), meta: { schema: 2, interval_s: 30, span_s: 120, stride: 1 } };
+    const ctxStub = () => ({ blurSets: [], strokes: 0, _blur: 0, save() {}, restore() {}, scale() {},
+      beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {}, stroke() { this.strokes++; },
+      set shadowBlur(v) { this._blur = v; this.blurSets.push(v); }, get shadowBlur() { return this._blur; },
+      set shadowColor(v) {}, set strokeStyle(v) {}, set lineWidth(v) {}, set globalAlpha(v) {} });
+    const u = { root: { isConnected: true }, data: [[10], [100], [50]],
+      bbox: { left: 60, top: 10, width: 800, height: 300 },
+      scales: { y: { max: 105 } }, ctx: ctxStub(),
+      valToPos(v, k) { return k === "x" ? (v - 10) * 400 : 300 * (1 - v / 105); },
+      setScale() {} };
+    const st = { raf: 0, anim: null, anchor: 10, step: 30, span: 120,
+      tracks: { up: { prev: 100, target: 100, shown: 100, delta: 0, level: 0, live: true },
+        dl: { prev: 50, target: 50, shown: 50, delta: 0, level: 0, live: true } },
+      fxBeatAt: 900, fxConsumedSeq: 0, yMax: 105 };
+    u._qbBeat = st;
+    const self = Object.assign({}, methods, {
+      qbHistData: d, qbCurScope: "global", _qbCharts: { global: u },
+      _qbStreams: { global: { want: true, seq: null, store: store, tail: [], getPoints: basePts.slice() } },
+      _qbPollMs: () => 3000, _qbYCapOf: () => 0,
+      _qbStallBadgeSync: () => {}, _qbStallBadgeSyncChart: () => {}, _qbStreamPullNow: () => {},
+    });
+    global.document.hidden = true;   // 隐藏期: 骨架断 beat, 但 SSE 帧照常落袋
+    self._qbTrafficVisibility(true); // 隐藏态单点注入: lifecycle -> chart hook(非 chart 自读 document)
+    ok("隐藏注入: hook 给 _qbBeat 置 hiddenPhase 并打回场标记", st.hiddenPhase === true
+      && st.resumeRewin === true);
+    self._qbStreamFrame("global", { seq: 1, points: [{ t: 20, up: 400, dl: 50 }] });
+    const hidSnap = store.getSnapshot();
+    const hidFx = hidSnap.changes.filter((e) => e.fx === true && e.at === 1000);
+    ok("隐藏期 SSE commit 照常派生旧 at 事件落袋(up 尖峰进 level=3)并置回场标记",
+      hidFx.length === 2 && hidFx.some((e) => e.track === "up" && e.level === 3
+        && e.kind === "spike-enter") && st.resumeRewin === true);
+    ok("隐藏期 fxTrack 基线连续(同 t 再派生零事件, 回场首个新 t 不会重算整段尖峰)",
+      store.fxChanges(hidSnap.points, 1100).length === 0);
+    global.document.hidden = false;
+    self._qbTrafficVisibility(false);  // visible 只撤隐藏态, 回场标记留给首拍消费
+    ok("可见注入: hiddenPhase 撤下但 resumeRewin 留到首拍", st.hiddenPhase === false
+      && st.resumeRewin === true);
+    nowMs = 5000;
+    // 回场快照尾正 target(F5 强度钉): up/dl 都 >0, 旧事件若未过期 _qbFxLevel 必 >0
+    u.data = [[10, 20], [100, 120], [50, 80]];
+    window.AQB_FX_CFG = { enabled: true, on: false };  // reduce: 判定帧无 rAF, 直读 level
+    self._qbBeatStart("global", u);
+    const derived = _qbFxFromChanges(hidSnap, st.fxBeatAt, 0);
+    ok("回场首拍: forceRewin 抬墙钟到当下 -> 隐藏期旧 at 事件全过期, 派生 level=0",
+      derived.events.length === 0 && (derived.levels.up || 0) === 0
+      && (derived.levels.dl || 0) === 0 && st.fxBeatAt === 5000);
+    ok("回场首拍: 标记消费即清 + 消费柄随快照前推 + 正 target 双轨 level=0(非真 0 恒静默兜底)",
+      u.data[1][1] > 0 && u.data[2][1] > 0 && st.resumeRewin === false
+      && st.fxConsumedSeq === hidSnap.seq
+      && st.tracks.up.level === 0 && st.tracks.dl.level === 0);
+    window.AQB_FX_CFG = { enabled: true, on: true, palette: "neon", dual: "both" };
+    methods._qbDrawFxCurveGlow.call(methods, u, { up: "#UP", down: "#DN" });
+    ok("回场首拍零 stroke(辉光不闪)", u.ctx.strokes === 0);
+    const buggy = _qbFxFromChanges(hidSnap, 900, 0);
+    ok("反证: 复读已清位的 st.resumeRewin 时上拍墙钟停在 900 -> 正 target 下 _qbFxLevel 取旧事件 level=3(>0)",
+      buggy.events.length === 4 && buggy.levels.up === 3
+      && _qbFxLevel(0, true, 120, buggy.levels.up) === 3);
+  } finally {
+    Date.now = realNow;
+    delete global.document;
+  }
+}
+// E. GET-only 隐藏场景(批次8-r2 F4 保留正例): SSE 不可达/降级, 隐藏态经 hook 注入(document.hidden
+//    仍 false), 标记被隐藏期某拍消费后 GET 整列对账凭 hiddenPhase 重新打标; 回场首拍旧事件过期。
+{
+  const realNow = Date.now;
+  let nowMs = 1000;
+  Date.now = () => nowMs;
+  global.document = { hidden: false };
+  try {
+    const store = QBTrafficStore.create();
+    const basePts = [{ t: 10, up: 100, dl: 50 }];
+    store.commit({ points: basePts, changes: store.fxChanges(basePts, 900), yCap: 0 });
+    ok("GET-only 前置: 基线事件 at=900", store.getSnapshot().changes.length === 2
+      && store.getSnapshot().changes.every((e) => e.at === 900));
+    const d = { points: basePts.slice(), meta: { schema: 2, interval_s: 30, span_s: 120, stride: 1 } };
+    const ctxStub = () => ({ blurSets: [], strokes: 0, _blur: 0, save() {}, restore() {}, scale() {},
+      beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {}, stroke() { this.strokes++; },
+      set shadowBlur(v) { this._blur = v; this.blurSets.push(v); }, get shadowBlur() { return this._blur; },
+      set shadowColor(v) {}, set strokeStyle(v) {}, set lineWidth(v) {}, set globalAlpha(v) {} });
+    const u = { root: { isConnected: true }, data: [[10], [100], [50]],
+      bbox: { left: 60, top: 10, width: 800, height: 300 },
+      scales: { y: { max: 420 } }, ctx: ctxStub(), setScale() {},
+      valToPos(v, k) { return k === "x" ? (v - 10) * 400 : 300 * (1 - v / 420); } };
+    const st = { raf: 0, anim: null, anchor: 10, step: 30, span: 120,
+      tracks: { up: { prev: 100, target: 100, shown: 100, delta: 0, level: 0, live: true },
+        dl: { prev: 50, target: 50, shown: 50, delta: 0, level: 0, live: true } },
+      fxBeatAt: 900, fxConsumedSeq: 0, yMax: 420 };
+    u._qbBeat = st;
+    const stream = { want: true, seq: null, store: store, tail: [], getPoints: basePts.slice(), renderSeq: 0 };
+    const self = Object.assign({}, methods, {
+      qbHistData: d, qbCurScope: "global", _qbCharts: { global: u },
+      _qbStreams: { global: stream },
+      _qbPollMs: () => 3000, _qbYCapOf: () => 0,
+      _qbStallBadgeSync: () => {}, _qbStallBadgeSyncChart: () => {}, _qbStreamPullNow: () => {},
+      _qbChartBuild(scope, snapPoints) {
+        u.data = [[20], [400], [50]];   // 回场首拍正 target(旧 up 尖峰若未过期必 level=3)
+        methods._qbBeatStart.call(this, scope, u);
+        return true;
+      },
+    });
+    self._qbTrafficVisibility(true);   // 经 hook 注入隐藏态: 不碰 document.hidden
+    ok("GET-only 隐藏注入: document.hidden=false 但 hiddenPhase=true(单点注入)",
+      global.document.hidden === false && st.hiddenPhase === true && st.resumeRewin === true);
+    st.resumeRewin = false;   // 隐藏期已有判定帧消费过标记 -> GET 落袋必须凭 hiddenPhase 再打标
+    self._qbStreamOnLoad("global", { points: [{ t: 20, up: 400, dl: 50 }] }, basePts.slice());
+    const snap = store.getSnapshot();
+    ok("GET-only 隐藏落袋: at=1000 尖峰随快照落袋 + hiddenPhase 重打 resumeRewin",
+      snap.changes.some((e) => e.fx === true && e.at === 1000 && e.track === "up" && e.level === 3)
+      && st.hiddenPhase === true && st.resumeRewin === true);
+    self._qbTrafficVisibility(false);
+    nowMs = 7000;   // 距上拍 900 >5s, 但无隐藏标记则不是回场
+    window.AQB_FX_CFG = { enabled: true, on: false };   // reduce: 判定帧无 rAF, 直读 level
+    const beatOk = self._qbChartBeat("global");
+    const derived = _qbFxFromChanges(snap, st.fxBeatAt, 0);
+    ok("GET-only 回场: 注入的回场标记触发 forceRewin -> 旧 at 事件全过期、派生 level=0",
+      beatOk === true && derived.events.length === 0 && (derived.levels.up || 0) === 0
+      && (derived.levels.dl || 0) === 0 && st.fxBeatAt === nowMs);
+    ok("GET-only 回场: 正 target 双轨 level=0 + 消费柄随快照前推",
+      st.hiddenPhase === false && st.resumeRewin === false
+      && st.tracks.up.level === 0 && st.tracks.dl.level === 0 && st.fxConsumedSeq === snap.seq);
+    window.AQB_FX_CFG = { enabled: true, on: true, palette: "neon", dual: "both" };
+    methods._qbDrawFxCurveGlow.call(methods, u, { up: "#UP", down: "#DN" });
+    ok("GET-only 回场零 stroke(辉光不闪)", u.ctx.strokes === 0);
+  } finally {
+    Date.now = realNow;
+    delete global.document;
+  }
+}
+// F. 可见长静默反例(批次8-r3 F6): document.hidden=false, 无渲染 >5s(fxBeatAt 旧值), 合法长采样
+//    间隔(至 600s)每拍不得按回场处理 —— 刚落袋的真实变化必须产生 fx level>0 且辉光 stroke>0。
+{
+  const realNow = Date.now;
+  let nowMs = 1000;
+  Date.now = () => nowMs;
+  global.document = { hidden: false };
+  try {
+    const store = QBTrafficStore.create();
+    const basePts = [{ t: 10, up: 100, dl: 50 }];
+    store.commit({ points: basePts, changes: store.fxChanges(basePts, 900), yCap: 0 });
+    const d = { points: basePts.slice(),
+      meta: { schema: 2, interval_s: 600, span_s: 86400, stride: 1 } };
+    const ctxStub = () => ({ blurSets: [], strokes: 0, _blur: 0, save() {}, restore() {}, scale() {},
+      beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {}, stroke() { this.strokes++; },
+      set shadowBlur(v) { this._blur = v; this.blurSets.push(v); }, get shadowBlur() { return this._blur; },
+      set shadowColor(v) {}, set strokeStyle(v) {}, set lineWidth(v) {}, set globalAlpha(v) {} });
+    const u = { root: { isConnected: true }, data: [[10], [100], [50]],
+      bbox: { left: 60, top: 10, width: 800, height: 300 },
+      scales: { y: { max: 420 } }, ctx: ctxStub(), setScale() {},
+      valToPos(v, k) { return k === "x" ? (v - 30) * 400 : 300 * (1 - v / 420); } };
+    const st = { raf: 0, anim: null, anchor: 10, step: 600, span: 86400,
+      tracks: { up: { prev: 100, target: 100, shown: 100, delta: 0, level: 0, live: true },
+        dl: { prev: 50, target: 50, shown: 50, delta: 0, level: 0, live: true } },
+      fxBeatAt: 900, fxConsumedSeq: 0, yMax: 420 };
+    u._qbBeat = st;
+    const self = Object.assign({}, methods, {
+      qbHistData: d, qbCurScope: "global", _qbCharts: { global: u },
+      _qbStreams: { global: { want: true, seq: null, store: store, tail: [],
+        getPoints: basePts.slice(), renderSeq: 1 } },
+      _qbPollMs: () => 600000, _qbYCapOf: () => 0,
+      _qbStallBadgeSync: () => {}, _qbStallBadgeSyncChart: () => {}, _qbStreamPullNow: () => {},
+      _qbChartBuild(scope, snapPoints) {
+        u.data = [[30], [400], [50]];   // 真实变化刚落袋后的显示尾
+        methods._qbBeatStart.call(this, scope, u);
+        return true;
+      },
+    });
+    nowMs = 20000;   // 距上拍墙钟 19.1s: 旧兜底会误判回场(600s 采样同理)
+    const livePts = [{ t: 30, up: 400, dl: 50 }];
+    const snap = store.commit({ points: livePts,
+      changes: store.fxChanges(livePts, nowMs - 1000), yCap: 0 });
+    ok("可见长静默前置: 真实新变化 at=19000 晚于上拍 900, 可见态且无隐藏标记",
+      snap.changes.some((e) => e.fx === true && e.at === 19000 && e.track === "up" && e.level === 3)
+      && global.document.hidden === false && st.hiddenPhase === undefined && st.resumeRewin !== true);
+    window.AQB_FX_CFG = { enabled: true, on: false };   // reduce: 判定帧无 rAF, 直读 level
+    const beatOk = self._qbChartBeat("global");
+    ok("可见长静默: 不 forceRewin(旧墙钟保留给新鲜度判定) -> 刚落袋事件未被丢弃, up level>0",
+      beatOk === true && st.resumeRewin !== true && st.tracks.up.level > 0
+      && st.fxConsumedSeq === snap.seq);
+    window.AQB_FX_CFG = { enabled: true, on: true, palette: "neon", dual: "both" };
+    methods._qbDrawFxCurveGlow.call(methods, u, { up: "#UP", down: "#DN" });
+    ok("可见长静默: 真实变化产生 fx stroke>0(辉光不再对合法配置永久失效)", u.ctx.strokes > 0);
+    const buggy = _qbFxFromChanges(snap, nowMs, 0);
+    ok("反证: 旧墙钟空档兜底抬上拍到 20000 时 at=19000 即过期 level=0(必误杀本拍)",
+      buggy.events.length === 0 && (buggy.levels.up || 0) === 0);
+  } finally {
+    Date.now = realNow;
+    delete global.document;
+  }
+}
+console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
+  failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
+"""
+
+
+def test_frontend_qb_fx_snapshot_derived_battery():
+    """S5: 快照 changes 派生 fx(过期/已消费丢弃) + level 门控读快照, 辉光不随渲染反写闪断。
+
+    批次8-r1/r2/r3: 隐藏期 SSE/GET-only 落袋旧 at 事件 + 隐藏态 hook 单点注入, 回场首拍
+    forceRewin 抬墙钟全过滤(正 target 零 stroke)、反证旧事件未过期 level=3; r3 可见长静默反例
+    (无隐藏标记不得误判回场, 真实变化 level>0/stroke>0); 静态钉捕获→清位→fxLastAt 顺序、
+    lifecycle 两分支注入、GET 口读 hiddenPhase 与两 commit 口无条件派生。"""
+    node = shutil.which("node")
+    if not node:
+        return
+    shared = os.path.join(STATIC_ROOT, "shared")
+    chart_path = os.path.join(shared, "qb_traffic_chart.js")
+    proc = subprocess.run(
+        [node, "-e", _NODE_STDIN_WRAPPER, chart_path],
+        input=_NODE_QB_FX_SNAP_PROBE,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert proc.returncode == 0, f"快照派生 node 电池跑挂: {proc.stderr.strip()}"
+    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert report["failed"] == [], \
+        f"快照派生电池 {report['ok']}/{report['total']} 过, 失败: {report['failed']}"
+    # 接缝静态钉: 判定帧读快照 changes -> 轨道 level; 两个 commit 口都派生事件;
+    # level 门控单点 _qbFxLevel 第 4 参优先。删任一处即红(非桩, 真源码逐字)。
+    js = open(chart_path, encoding="utf-8").read()
+    assert "_qbFxFromChanges(ySnap, fxLastAt, st.fxConsumedSeq || 0)" in js \
+        and "const fxLastAt = forceRewin ? Date.now()" in js, \
+        "判定帧必须从快照 changes 派生 fx(带捕获的回场标记/上拍时间戳/消费柄)"
+    beat_body = re.search(r"_qbBeatStart\(scope, u\) \{\n(.*?)\n    \},", js, re.S)
+    assert beat_body and (lambda b: b.index("const forceRewin = !!st.resumeRewin")
+                          < b.index("if (forceRewin) st.resumeRewin = false;")
+                          < b.index("const fxLastAt = forceRewin ? Date.now()"))(beat_body.group(1)), \
+        "顺序钉: forceRewin 先捕获 -> 清 st.resumeRewin -> fxLastAt 读捕获值(不复读已清位)"
+    assert "_QB_REENTRY_GAP_MS" not in js \
+        and "const forceRewin = !!st.resumeRewin;" in js \
+        and "Date.now() - st.fxBeatAt" not in js \
+        and 'document["hidden"]' not in js and "document['hidden']" not in js, \
+        "墙钟空档兜底与绕阵 hidden 语法必须绝迹: forceRewin 只认真实隐藏信号注入的标记"
+    hook_body = re.search(r"_qbTrafficVisibility\(hidden\) \{\n(.*?)\n    \},", js, re.S)
+    assert hook_body and "st.hiddenPhase = hiddenPhase;" in hook_body.group(1) \
+        and "if (hiddenPhase) st.resumeRewin = true;" in hook_body.group(1) \
+        and "document.hidden" not in hook_body.group(1), \
+        "chart 必须实现注入 hook: 各 scope _qbBeat 置 hiddenPhase, hidden 时打回场标记, 不自读 document"
+    assert "if (stL && stL.hiddenPhase) stL.resumeRewin = true;" in js, \
+        "GET-only 隐藏落袋必须读注入的 hiddenPhase 打回场标记(非 document.hidden)"
+    assert "floor, fxSnap.levels.up);" in js and "floor, fxSnap.levels.dl);" in js, \
+        "双轨 level 必须来自快照派生"
+    assert "if (forceRewin && !fxSnap.events.length && ySnap && ySnap.changes && ySnap.changes.length)" in js \
+        and "} else if (forceRewin && !fxSnap.events.length) {" in js, \
+        "回场快照旧事件全过期(含 F8 裁剪为空)必须显式钉 level=0(正 target 下仍零 stroke)"
+    assert "fxConsumedSeq: snapFx0 && snapFx0.seq > 0 ? snapFx0.seq : 0" in js \
+        and "fxBeatAt: Date.now()," in js, \
+        "建图/换肤整图重建必须按当前 store 快照播种 fx 消费基线(F7 不重放历史尖峰)"
+    assert js.count("st.store.fxChanges(") == 2, \
+        "SSE 与 GET 两个 commit 口都必须派生变化事件随快照落袋"
+    chart_code = re.sub(r"//[^\n]*", "", re.sub(r"/\*[\s\S]*?\*/", "", js))
+    assert chart_code.count("document.hidden") == 2, \
+        "chart 的 document.hidden 守阵恰两处(SSE 帧 + 拍内帧), 隐藏态其余只读注入状态"
+    sse_body = re.search(r"_qbStreamFrame\(scope, fr\) \{\n(.*?)\n      const tEnd =", js, re.S)
+    sse_code = re.sub(r"//[^\n]*", "", sse_body.group(1)) if sse_body else ""
+    assert sse_body and "st.store.fxChanges(rec.points, Date.now())" in sse_body.group(1) \
+        and "live && st.store.fxChanges" not in sse_body.group(1) \
+        and sse_code.count("document.hidden") == 1, \
+        "SSE commit 口必须无条件派生事件带当时墙钟(隐藏期照常落袋), 与 GET 口一致且仍只一处 hidden 门"
+    lifecycle_js = open(os.path.join(shared, "lifecycle.js"), encoding="utf-8").read()
+    vis_body = re.search(r"this\._onVisChange = \(\) => \{\n(.*?)\n    \};", lifecycle_js, re.S)
+    assert vis_body and vis_body.group(1).count("_qbTrafficVisibility(true)") == 1 \
+        and vis_body.group(1).count("_qbTrafficVisibility(false)") == 1 \
+        and vis_body.group(1).index("document.hidden") \
+        < vis_body.group(1).index("_qbTrafficVisibility(true)") \
+        < vis_body.group(1).index("_qbTrafficVisibility(false)"), \
+        "visibilitychange 两分支必须单点注入流量图隐藏态(hidden 先于 visible, 各恰一次)"
+    assert "function _qbFxLevel(delta, live, target, snapLevel)" in js, \
+        "辉光 level 门控单点必须支持快照派生 level"
 
 
 def test_frontend_qb_fx_visual_engine_battery():

@@ -360,11 +360,15 @@ window.AQB_LIFECYCLE = {
     this._onVisChange = () => {
       if (document.hidden) {
         this._setKbdReveal(false);  // 切后台强制清显影 class(I4): visibilitychange(hidden) 兜底
+        // 流量图隐藏态单点注入(批次8-r3 F6): 与 polling.js 调 _qbTrafficBeat 同层 ——
+        // chart 不再用墙钟空档猜回场, 真实 document.hidden 在此写入各 scope 的 _qbBeat。
+        if (typeof this._qbTrafficVisibility === "function") this._qbTrafficVisibility(true);
         this.stopPolling();
       } else {
         this.adoptColState();  // F3: 补漏 —— 标签被冻结 / storage 事件丢失时, 回到可见即对齐一次
         this.adoptTimeFmt();   // 同上(FX-28): 时间口径也在回到可见时补对齐一次
         this.adoptColStyle();  // 同上(列风格, 计划 26-11-20-0009 S1): 幂等补对齐一次
+        if (typeof this._qbTrafficVisibility === "function") this._qbTrafficVisibility(false);
         if (this.authOk) this.refresh();  // 登出态切回标签不发空 Bearer; R10-01: 判据 = 鉴权模式
       }
     };

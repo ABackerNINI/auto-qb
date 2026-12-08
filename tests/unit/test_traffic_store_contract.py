@@ -10,6 +10,7 @@ S2c-SSE 迁入的 ingestFrame 钉住尾点四分支/allowMid/provenance 门/k>1 
 S4 追加: 隐藏期 commit 照常合并/bump seq(数据层零隐藏门, 快照渲染节流在 beat 骨架)。
 
 ## 测试计划(每个测试函数一条)
+- test_store_fx_change_derivation_battery: S5 辉光派生 store 侧电池(node 真跑) —— fxChanges 首笔建基线/同 t 改写零事件/Lv.2+3 尖峰进入与 Lv.1 退出各恰一次(0.05/0.30 阈值贴边)/真 0 静默, 事件带 at+fx 标记且 commit 加盖 seq 落袋, 非 fx 事件不被加盖; F8 追加 commit changes 按 N=64/W=600000ms 有界裁剪且进/出成对语义不变。
 - test_store_contract_node_battery: node 真跑 store API 契约电池 —— create 深冻结/入参隔离、
   commit seq+1 新快照与逐点冻结、订阅同快照与抛错订阅者不中断派发、replace/changes 逐位
   累积、reconcileGet 落袋变换经 commit 后的 k=1/k>1 逐位结果、ingestFrame 帧变换逐点语义、
@@ -228,6 +229,119 @@ global.document.hidden = false;
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
   failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
 """
+
+# S5 辉光派生电池: store.fxChanges 真跑(Lv.2/3 尖峰进与 Lv.1 退出各恰一次, 阈值 0.05/0.30 贴边,
+# 同 t 幂等, commit 加盖 seq); F8 追加 changes 有界裁剪(N=64/W=600000ms)且不伤派生语义。
+_NODE_STORE_FX_PROBE = r"""
+const fs = require("fs");
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const st = QBTrafficStore.create();
+const p = (t, up, dl) => [{ t: t, up: up, dl: dl }];
+// 首笔建基线: level 1(无前值), 非尖峰。
+let es = st.fxChanges(p(10, 100, 50), 1000);
+ok("首笔派生两轨 value 事件且带 fx/at/t/kind", es.length === 2
+  && es[0].fx === true && es[0].at === 1000 && es[0].t === 10
+  && es[0].kind === "value" && es[0].level === 1);
+let s = st.commit({ points: p(10, 100, 50), changes: es });
+ok("fx 事件随 commit 落袋且加盖本次 seq", s.changes.length === 2
+  && s.changes[0].seq === s.seq && s.changes[1].seq === s.seq
+  && Object.isFrozen(s.changes[0]));
+// 同 t 改写: 零事件(不二次触发)。
+ok("同 t 改写零事件(幂等)", st.fxChanges(p(10, 400, 50), 1100).length === 0);
+// F9 中档: up 100 -> 120(d=0.20 >=0.05 且 <0.30) = Lv.2 spike-enter;
+// 再 120 -> 122(d≈0.017 <0.05) = Lv.1 spike-exit。阈值贴边逐点钉。
+const lvl = QBTrafficStore._qbFxChangeLevel;
+ok("_qbFxChangeLevel 阈值贴边(0.05/0.30)", lvl(100, 104) === 1 && lvl(100, 105) === 2
+  && lvl(100, 129) === 2 && lvl(100, 130) === 3);
+es = st.fxChanges(p(15, 120, 50), 1150);
+ok("中档尖峰进入恰一次(up Lv.2 spike-enter)", es.length === 2
+  && es[0].kind === "spike-enter" && es[0].level === 2 && es[1].level === 1);
+es = st.fxChanges(p(16, 122, 50), 1160);
+ok("中档尖峰退出恰一次(up Lv.1 spike-exit)", es.length === 2
+  && es[0].kind === "spike-exit" && es[0].level === 1 && es[1].level === 1);
+// 尖峰进入: up 122 -> 200(63.9% >= 30%)恰一笔 spike-enter; dl 2% 以下仍 value。
+es = st.fxChanges(p(20, 200, 51), 1200);
+ok("尖峰进入恰一次(up spike-enter, dl value)", es.length === 2
+  && es[0].kind === "spike-enter" && es[0].level === 3
+  && es[1].kind === "value" && es[1].level === 1);
+s = st.commit({ points: p(20, 200, 51), changes: es });
+ok("尖峰进入事件带独立 seq", s.changes[2].seq === s.seq && s.changes[3].seq === s.seq);
+// 尖峰退出: up 200 -> 205(2.5% < 5%)恰一笔 spike-exit; 同 t 再读零事件。
+es = st.fxChanges(p(30, 205, 51), 1300);
+ok("尖峰退出恰一次(up spike-exit)", es.length === 2
+  && es[0].kind === "spike-exit" && es[0].level === 1);
+ok("尖峰退出后同 t 不重放", st.fxChanges(p(30, 999, 999), 1350).length === 0);
+// 真 0 静默: level 0(非尖峰态回零只记 value, 不误报 exit)。
+es = st.fxChanges(p(40, 0, 0), 1400);
+ok("真 0 静默: 两轨 level 0", es.length === 2
+  && es[0].kind === "value" && es[0].level === 0 && es[1].level === 0);
+// 非 fx 事件不被加盖(契约逐位不变)。
+const plain = QBTrafficStore.create();
+const ps = plain.commit({ changes: [{ kind: "add", at: 30 }] });
+ok("非 fx 事件保持原样无 seq 加盖", ps.changes[0].seq === undefined);
+// F8: commit 裁剪有界(N=64/W=600000ms), 且不伤尖峰进/出成对语义。
+{
+  const realNow = Date.now;
+  let nowMs = 1000000;
+  Date.now = () => nowMs;
+  try {
+    const b = QBTrafficStore.create();
+    let bs;
+    for (let i = 1; i <= 80; i++) {
+      const pts = [{ t: i, up: i === 2 ? 120 : 122, dl: 50 }];
+      bs = b.commit({ points: pts, changes: b.fxChanges(pts, nowMs),
+        yCap: 0 });
+    }
+    ok("changes 条数有界(N=64)且窗口外 fx 事件被裁", bs.changes.length === 64
+      && bs.changes.length < 160
+      && bs.changes.every((e) => e.fx !== true || e.at >= nowMs - 600000));
+    const tStore = QBTrafficStore.create();
+    const eOld = { fx: true, kind: "value", track: "up", level: 1,
+      at: nowMs - 700000, t: 1 };  // 300000 < cutoff 400000
+    const eFresh = { fx: true, kind: "value", track: "up", level: 2,
+      at: nowMs - 1000, t: 2 };
+    const ts = tStore.commit({ changes: [eOld, eFresh] });
+    ok("W 窗外旧事件裁掉/窗内新事件保留", ts.changes.length === 1
+      && ts.changes[0].at === eFresh.at && ts.changes[0].seq === ts.seq);
+    const sx = QBTrafficStore.create();
+    const q1 = [{ t: 1, up: 100, dl: 50 }];
+    const q2 = [{ t: 2, up: 120, dl: 50 }];
+    const q3 = [{ t: 3, up: 122, dl: 50 }];
+    let xs = sx.commit({ points: q1, changes: sx.fxChanges(q1, nowMs), yCap: 0 });
+    xs = sx.commit({ points: q2, changes: sx.fxChanges(q2, nowMs + 1000), yCap: 0 });
+    xs = sx.commit({ points: q3, changes: sx.fxChanges(q3, nowMs + 2000), yCap: 0 });
+    ok("裁剪后尖峰进/出仍各恰一次", xs.changes.length === 6
+      && xs.changes.filter((e) => e.kind === "spike-enter").length === 1
+      && xs.changes.filter((e) => e.kind === "spike-exit").length === 1);
+  } finally {
+    Date.now = realNow;
+  }
+}
+console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
+  failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
+"""
+
+
+def test_store_fx_change_derivation_battery():
+    """S5/F8: store 派生 Lv.2/3 尖峰进与 Lv.1 退出事件(带时间戳), commit 落袋盖 seq;
+    同 t 幂等无二次触发; changes 按 N=64/W=600000ms 有界裁剪但进/出成对语义不变。"""
+    node = shutil.which("node")
+    assert node, "node 不可用: fx 派生电池无静默跳过口径"
+    store_path = os.path.join(STATIC_ROOT, "shared", "qb_traffic_store.js")
+    proc = subprocess.run(
+        [node, "-e", _NODE_STDIN, store_path],
+        input=_NODE_STORE_FX_PROBE,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert proc.returncode == 0, f"fx 派生 node 电池跑挂: {proc.stderr.strip()}"
+    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert report["failed"] == [], \
+        f"fx 派生电池 {report['ok']}/{report['total']} 过, 失败: {report['failed']}"
 
 
 def test_store_contract_node_battery():

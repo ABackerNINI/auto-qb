@@ -335,6 +335,42 @@ function _qbFoldColumn(base, tail, fp) {
     return Object.freeze(out);
   }
 
+  /* S5 辉光派生: 变化等级(纯函数, chart 判定帧与 node 电池同口径)。真 0/负值静默;
+   * prev 非正(缺口/复活)只给 Lv.1 下限, 不造 0->大 的假尖峰; 阈值与 chart _qbFxLevel 同档。 */
+  function _qbFxChangeLevel(prev, next) {
+    if (!(next > 0)) return 0;
+    if (!(prev > 0)) return 1;
+    const d = Math.abs(next - prev) / Math.max(prev, next * 0.02);
+    if (d >= 0.30) return 3;
+    if (d >= 0.05) return 2;
+    return 1;
+  }
+
+  /* F8: changes 有界裁剪。每新 t 约派生两轨事件, 无界 append 会让快照内存/双过滤扫描线性膨胀。
+   * 阈值: 时间窗 W = 600000ms(10min, 覆盖 chart 注释里 600s 合法采样间隔); 条数 N = 64
+   * (30s tick 约 32 拍, 1s tick 约 32s —— 先到哪个界就按哪个界裁剪)。只有 fx 事件带墙钟语义,
+   * 非 fx 事件(at 可能是任意调用方时间戳)不按窗丢, 但仍受 N 条上限约束。真正的「是否已消费」
+   * 仍由 chart 的 seq 消费柄判定 —— 这里只保留可能是新鲜的候选, 窗内已消费事件照旧被 seq 过滤,
+   * 尖峰进/出成对与回场过期的派生语义不改。 */
+  const _QB_FX_CHANGES_MAX = 64;
+  const _QB_FX_CHANGES_WINDOW_MS = 600000;
+  function _qbTrimChanges(changes, now) {
+    const src = Array.isArray(changes) ? changes : [];
+    if (!src.length) return src;
+    const nowMs = Number(now) > 0 ? Number(now) : Date.now();
+    const cutoff = nowMs - _QB_FX_CHANGES_WINDOW_MS;
+    const kept = [];
+    for (const e of src) {
+      if (e && e.fx === true) {
+        const at = Number(e.at);
+        if (Number.isFinite(at) && at > 0 && at < cutoff) continue;
+      }
+      kept.push(e);
+    }
+    return kept.length > _QB_FX_CHANGES_MAX
+      ? kept.slice(kept.length - _QB_FX_CHANGES_MAX) : kept;
+  }
+
   function makeSnapshot(points, tail, changes, seq, yMax) {
     return Object.freeze({
       points: _qbFrozenCopy(points),
@@ -360,6 +396,34 @@ function _qbFoldColumn(base, tail, fp) {
       Number(init.yMax) > 0 ? Number(init.yMax) : _qbYMaxOf(initPoints, yCap)
     );
     const subscribers = [];
+    // S5: 变化事件派生账(唯一跨 commit 状态)。同 t 只派生一次 —— 同 t 改写不二次触发;
+    // 尖峰进/出按 level>=2 跃迁判定, 各恰一次; at = 提交墙钟, chart 过期丢弃用。
+    let fxTrack = { t: 0, up: null, dl: null, lvUp: 0, lvDl: 0 };
+
+    function fxChanges(nextPoints, at) {
+      const np = Array.isArray(nextPoints) ? nextPoints : [];
+      if (!np.length) return [];
+      const last = np[np.length - 1];
+      if (!(last && last.t > fxTrack.t)) return [];   // 同 t / 回退一律零事件
+      const stamp = Number(at) > 0 ? Number(at) : Date.now();
+      const events = [];
+      for (const k of ["up", "dl"]) {
+        const v = last[k] == null ? null : Number(last[k]);
+        const prevV = fxTrack[k];
+        const prevLv = k === "up" ? fxTrack.lvUp : fxTrack.lvDl;
+        const lv = _qbFxChangeLevel(prevV, v);
+        let kind = "value";
+        if (lv >= 2 && prevLv < 2) kind = "spike-enter";
+        else if (lv < 2 && prevLv >= 2) kind = "spike-exit";
+        events.push({ fx: true, kind: kind, track: k, t: last.t, at: stamp,
+          up: last.up, dl: last.dl, level: lv });
+        fxTrack[k] = v;
+        if (k === "up") fxTrack.lvUp = lv;
+        else fxTrack.lvDl = lv;
+      }
+      fxTrack.t = last.t;
+      return events;
+    }
 
     function subscribe(fn) {
       if (typeof fn === "function") subscribers.push(fn);
@@ -383,8 +447,18 @@ function _qbFoldColumn(base, tail, fp) {
           _qbStreamAppend(points, tail, p, cap, book, allowMid, stride);
         }
       }
+      // S5: 变化事件随 commit 落袋(fx 事件加盖本次 seq, chart 按 seq 消费恰一次);
+      // 非 fx 事件保持原样(契约电池逐位断言不变)。
+      const extra = Array.isArray(d.changes) ? d.changes.map((e) =>
+        (e && e.fx === true ? Object.assign({}, e, { seq: snap.seq + 1 }) : e)) : [];
+      // F8: 裁剪基准优先取本批 fx 事件的提交墙钟(测试桩可用合成 at), 无 fx 事件才读 Date.now。
+      // seq 仍严格 +1 且不被裁剪改写 —— 消费柄前移只由 chart 判定帧负责。
+      let changeNow = 0;
+      for (const e of extra) {
+        if (e && e.fx === true && Number(e.at) > changeNow) changeNow = Number(e.at);
+      }
       snap = makeSnapshot(points, tail,
-        snap.changes.concat(Array.isArray(d.changes) ? d.changes : []), snap.seq + 1,
+        _qbTrimChanges(snap.changes.concat(extra), changeNow || Date.now()), snap.seq + 1,
         _qbYMaxOf(points, yCap));
       // 订阅派发异常隔离(r1#2): 单个订阅者抛错不得中断后续订阅, 也不得让已落袋的 commit 抛出 ——
       // 逐个 try/catch 收集, 派发完毕后统一交给 console.error(无 console 时静默)。
@@ -513,7 +587,8 @@ function _qbFoldColumn(base, tail, fp) {
     }
 
     return { commit: commit, updateConfig: updateConfig, subscribe: subscribe,
-      getSnapshot: getSnapshot, reconcileGet: reconcileGet, ingestFrame: ingestFrame };
+      getSnapshot: getSnapshot, reconcileGet: reconcileGet, ingestFrame: ingestFrame,
+      fxChanges: fxChanges };
   }
 
   return {
@@ -527,6 +602,7 @@ function _qbFoldColumn(base, tail, fp) {
     _qbFoldColumn: _qbFoldColumn,
     _qbYRange: _qbYRange,
     _qbYMaxOf: _qbYMaxOf,
+    _qbFxChangeLevel: _qbFxChangeLevel,
   };
 })();
 
