@@ -34,7 +34,7 @@
 - 悬浮提示 .aq-tip → [attachments/webui-interaction.md](attachments/webui-interaction.md) 「WEB UI 悬浮提示 .aq-tip」
 - 选中摘要口径 → [attachments/webui-interaction.md](attachments/webui-interaction.md) 「WEB UI 选中摘要口径」
 - fx 动效库与 flux 皮肤 → [attachments/webui-fx.md](attachments/webui-fx.md) 「WEB UI fx 动效库与 flux 皮肤」
-- 流量图节拍动效与数值面板 → [attachments/webui-traffic-beat.md](attachments/webui-traffic-beat.md) 「流量图节拍动效」
+- 流量图节拍动效与数值面板 → [attachments/webui-traffic-beat.md](attachments/webui-traffic-beat.md) 「流量图节拍动效」(读写分离已落地：独立 store 快照层 + 单一 beat 拍源；全绿见 kb.baseline，此处不抄数字)
 - HTML 文档 dark 主题 → [attachments/webui-theme-tokens.md](attachments/webui-theme-tokens.md) 「HTML 文档一律 dark 主题」
 - 迁移状态展示口径 → 本文件「迁移状态展示口径(路径列)」
 

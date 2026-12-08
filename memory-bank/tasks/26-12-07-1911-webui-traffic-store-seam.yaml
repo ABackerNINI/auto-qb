@@ -29,13 +29,13 @@ steps:
   evidence: ''
   updated: 2026-12-07 19:11
 - id: s7-e2e
-  state: open
-  evidence: ''
-  updated: 2026-12-07 19:11
+  state: done
+  evidence: '新增 tests/e2e/traffic-store-seam.spec.mjs 三案本地 Playwright 全绿: 同拍一次渲染/同 seq 静默拍零重复渲染/hidden 落袋零渲染+回场一次 rewin; 真机判据四症状归档 plans/26-12-07-1911 §08, 标注实施批未豁免待真机执行'
+  updated: 2026-12-08 09:52
 - id: s8-wrap
-  state: open
-  evidence: ''
-  updated: 2026-12-07 19:11
+  state: done
+  evidence: kb.pit recur 三条各 count=1(含未命中原因); 事实回写 README.md + conventions/webui.md + attachments/webui-traffic-beat.md; 单测 fold parity 4 passed/contract 2 passed, kb.check 与 kb.docmap 全绿, 全绿措辞见 kb.baseline 不抄数字
+  updated: 2026-12-08 09:52
 events:
 - time: 2026-12-07 19:54
   command: kb.step
@@ -142,5 +142,25 @@ events:
   step: ''
   from: ''
   to: '批次8 r5修复回归: G16 回场两断言红定位为 F8 (forceRewin&&空events)对无 changes 字段的桩快照也压 level=0 致 rewin 判定帧无 anim; 加 Array.isArray(ySnap.changes) 在场守卫, 桩/旧快照回落 F1 delta 分档; 6 电池 16 passed; churn +5'
+- time: 2026-12-08 09:52
+  command: kb.step
+  step: s7-e2e
+  from: open
+  to: done
+- time: 2026-12-08 09:52
+  command: kb.step
+  step: s8-wrap
+  from: open
+  to: done
+- time: 2026-12-08 10:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次9修复: e2e traffic-store-seam.spec.mjs:208 裸 waitForTimeout(1500) 违例, 改 expect.poll 轮询 polling.js 的 vm._lastBeatAt(隐藏期仍增长, 被测冻结信号 fxBeatAt 不能用); flaky 守阵 17 + e2e 3/3 + parity 4 + contract 2 全绿; churn +6'
+- time: 2026-12-08 10:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次9评审修复 F1-F5: F1-F3 plan §08 真机判据换真 qB 启停/限速+DevTools SSE 旁听 beat+状态行/尾点/锚刻位+±20%B 容差, 去画布提交计数与 store seq 内部量; F4 三坑档撤销不当 recur+1(无撤销命令, 手工删 recurrence_log 留非计数说明, kb.index 已跑现值0); F5 e2e 补测试计划三案; flaky17/memory180/e2e3/3/parity4/contract2 全绿'
 hold: ''
-checksum: 74e2d2bd719634a5200f3e4f2b4bc9d45ee40b5d329bcc44a0c5a93f3a6b3393
+checksum: 917bd20b857c54ed6484d19bb7626345bed99fa585543b02f482a443876abb2b

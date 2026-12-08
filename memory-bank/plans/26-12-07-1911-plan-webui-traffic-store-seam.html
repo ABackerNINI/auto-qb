@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="webui-traffic-store-seam">
 <meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-07-1911">
-<meta name="doc-updated" content="26-12-07-1954">
+<meta name="doc-updated" content="26-12-08-0950">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-07-1911-webui-traffic-store-seam.yaml">
 <style>
   :root {
@@ -72,7 +72,7 @@
 <h1>WEBUI 流量图读写分离: 独立快照层 + 单一拍源 + 回场一次切换</h1>
 <p class="lede">本篇只回答「怎么修」: 流量图四个症状(连续两拍 / 一拍多变化 / 辉光时有时无 / 回场多拍追赶)怎么通过把图表从「读写同体」改成「只读快照消费者」一次根治, 而不是继续打补丁。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-07-1911 · <b>doc-updated</b> 26-12-07-1954 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-07-1911 · <b>doc-updated</b> 26-12-08-0950 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户报障(2026-12-07, 四症状) + 两路只读取证(后端事件链 / 前端拍调度链) + grilling 两轮(根因矩阵 → 分层方案, 用户「按推荐」拍板)
 </div>
 
@@ -264,9 +264,45 @@
   <tr><td>真机判据缺失导致「纸面全绿」</td><td>只跑静态电池与 e2e 桩, 不做真机确认</td><td>真机判据写入 S7 且不豁免; 归档为实施批的 DoD, 不以桩面通过替代真机结论。</td></tr>
 </table>
 
+<h2><span class="no">§08</span>真机验收判据清单(实施批未豁免、待真机执行)</h2>
+
+<p class="aside">本节是 S7 归档的 DoD, 不是本轮已完成的测试结论: 当前无真机环境, e2e 桩面三案全绿只证明桩面, <b>四条均标注「实施批未豁免、待真机执行」</b>, 不得用桩面通过替代真机结论。</p>
+
+<p class="aside"><b>统一采集口径(三条共用, 真机不注入 e2e 流量泵)</b>: ①流量制造走真 qB —— 1m 窗种子流量页签保持种子上传, 经 WebUI 暂停/续传或 qB API <code>/api/v2/torrents/stop|start</code>、<code>/api/v2/transfer/setUploadLimit|setDownloadLimit</code> 把全局限速在 0 / 低 / 高之间切换, 每次操作时刻记入录屏。②服务端 beat 时刻由 DevTools Console 只读旁听 SSE 取: <code>window.__beats=[]; const es=new EventSource('/api/events'); es.addEventListener('beat',e=&gt;window.__beats.push({t:performance.now(),ver:JSON.parse(e.data).ver}));</code> 录 30s 后 <code>es.close()</code>, 周期 B = 相邻 <code>t</code> 间隔的中位数。③可见量只用录屏帧: 尾点 = 曲线最右采样点(hover 读时刻), 锚刻位 = x 轴右缘时刻刻度, 状态行 = <code>.fx-status</code> 的「上次真实拍 X s 前」回 0.0 s 跳变; 不数画布提交次数。</p>
+
+<p class="aside"><b>可选取证(仅回场行, 取不到 vm 即跳过, 不影响可见判据)</b>: DevTools Console 执行 <code>const vm=document.querySelector('#app')._vnode.component.proxy; window.__seamRead=()=&gt;{const s=vm._qbStreams.torrent.store.getSnapshot();return {seq:s.seq,tail:s.points.length?s.points[s.points.length-1].t:0};};</code> 隐藏前后各读一次 <code>__seamRead()</code>。阈值见回场行; 该量只作旁证, 不以它替代画面判据。</p>
+
+<table>
+  <tr><th>症状</th><th>真机观察方法</th><th>通过标准</th></tr>
+  <tr>
+    <td>连续两拍</td>
+    <td>开 1m 窗种子流量页签, 种子保持上传, 按上述口径旁听 SSE 并 60fps 录屏 30s; 以状态行「上次真实拍 X s 前」每次回 0.0 s 的跳变(配尾点/锚刻位前进)认一次可见拍, 逐拍记时刻, 对照 <code>window.__beats</code> 的 <code>t</code> 序列。</td>
+    <td>每条服务端 beat 后 ≤500ms 恰有一次状态行回 0.0 s, 且该拍窗内尾点/锚刻位至多一次落地; 相邻可见跳变间隔 Δt ∈ [0.8B, 1.2B](B 为上述中位数, ±20% 容差); 无 beat 的 2B 窗口内零跳变(无 SSE/GET 到达额外起拍、无定时器自发空拍)。连续两拍超差即红。</td>
+  </tr>
+  <tr>
+    <td>一拍多变化</td>
+    <td>真 qB 种子暂停/续传 + 全局限速低↔高切换制造尖峰进/出; 真机无法保证 qB 在同一采样时刻回写修正值, 故不强造「同 t 修正帧」, 改用可见判据: 60fps 录屏观察数值、尾点与 x 轴右缘锚刻位, 按状态行回 0.0 s 划拍窗, 每窗逐帧看落地次数。</td>
+    <td>同一 beat 窗内可见数值/尾点/锚刻位只落地一次, 不出现尾点摆回再前移或 y 轴刻位重标后回位; 尾点时刻与锚刻位全程单调不减(容差 1 个采样间隔); INV-2 只按画面判定, 不再对照 store seq/快照计数。</td>
+  </tr>
+  <tr>
+    <td>辉光时有时无</td>
+    <td>尖峰进入/退出各录一段, 关/开「减弱动效」对照; 观察辉光是否在变化事件落袋那一拍出现、静默拍不闪、隐藏期零像素提交。</td>
+    <td>尖峰进/出各恰一次辉光; 同 t 改写不二次触发; 静默拍与隐藏期无辉光闪断, 回场首拍不出现伪收敛闪光。</td>
+  </tr>
+  <tr>
+    <td>回场多拍追赶</td>
+    <td>1m 窗种子流量页签保持 qB 上传(不暂停, 必要时把全局限速从低调到高制造数据), 切后台 20s 以上后回前台, 60fps 录屏前 3 拍; 看尾点与 x 轴右缘锚刻位是否一步追到当前、状态行是否逐拍回零, 按上方脚本读隐藏前后 <code>__seamRead()</code>。</td>
+    <td>隐藏期 20s 画面零提交(尾点/锚刻位不变, 状态行停在隐藏前); 回场首拍尾点与锚刻位一次对齐到当前最新(二者相差 ≤1 个采样间隔), 后两拍不再追赶(每拍最多按新数据前进 1 组距)。可选取证阈值: 隐藏期 <code>seq</code> 前进 ≥1 且画面零提交, 回场首拍可见尾点 == <code>__seamRead().tail</code>(±1 个采样间隔)。</td>
+  </tr>
+</table>
+
+<p>四皮肤(atlas/console/flux/prism)各跑一遍上述四判据; 任一判据红即本批不通过, 不设真机豁免。</p>
+
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-07-1911</span> 初版: 由四症状报障 + 两路只读取证(后端事件链 / 前端拍调度链)定位到同一个结构缝(数据与视图间无不可变快照边界, 数据到达即起拍, 渲染反写数据), 经 grilling 两轮收敛到「store / 拍源 / view 三层分离」方案; 记录 D1–D10, 三批八步。</li>
+  <li><span class="tag">R1 · 26-12-08-0950</span> S7 归档真机验收判据清单(四症状观察方法/通过标准, 实施批未豁免待真机执行)</li>
+  <li><span class="tag">R2 · 26-12-08-1033</span> r1 修复: §08 改真机可执行口径(真 qB 种子启停/限速、SSE 旁听取 beat 时刻、可见尾点/锚刻位/状态行、±20% beat 周期容差、回场可选 devtools 取证脚本与阈值), 撤销「数画布提交次数」与 store seq 直读; 三坑档撤销误记的 recur +1; e2e 头部补「## 测试计划」三案清单</li>
 </ul>
 
 </div>
