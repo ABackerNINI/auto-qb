@@ -1,0 +1,46 @@
+topic: webui-traffic-visible-beat
+plan: memory-bank/plans/26-12-09-0651-plan-webui-traffic-visible-beat.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s1-baseline-real
+  state: open
+  evidence: ''
+  updated: 2026-12-09 06:51
+- id: s2-static-guards
+  state: open
+  evidence: ''
+  updated: 2026-12-09 06:51
+- id: s3-drop-multiframe
+  state: open
+  evidence: ''
+  updated: 2026-12-09 06:51
+- id: s4-single-beat
+  state: open
+  evidence: ''
+  updated: 2026-12-09 06:51
+- id: s5-canvas-fx
+  state: open
+  evidence: ''
+  updated: 2026-12-09 06:51
+- id: s6-fx-single-cursor
+  state: open
+  evidence: ''
+  updated: 2026-12-09 06:51
+- id: s7-store-clean
+  state: open
+  evidence: ''
+  updated: 2026-12-09 06:51
+- id: s8-verify-wrap
+  state: open
+  evidence: ''
+  updated: 2026-12-09 06:51
+events:
+- time: 2026-12-09 07:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 三轮 21 问全按推荐拍板, 新建 plan + 8 步 task, 旧计划 26-12-07-1911 翻 Superseded; 本批零生产代码改动
+hold: ''
+checksum: 4432928917a067e91f37f732229067b9f5b0f39b6b2908615488d544e2cb87d6

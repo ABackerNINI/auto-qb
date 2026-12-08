@@ -7,9 +7,9 @@
 <title>WEBUI 流量图读写分离: 独立快照层 + 单一拍源 + 回场一次切换</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-traffic-store-seam">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Superseded">
 <meta name="doc-added" content="26-12-07-1911">
-<meta name="doc-updated" content="26-12-08-0950">
+<meta name="doc-updated" content="26-12-09-0651">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-07-1911-webui-traffic-store-seam.yaml">
 <style>
   :root {
@@ -72,7 +72,7 @@
 <h1>WEBUI 流量图读写分离: 独立快照层 + 单一拍源 + 回场一次切换</h1>
 <p class="lede">本篇只回答「怎么修」: 流量图四个症状(连续两拍 / 一拍多变化 / 辉光时有时无 / 回场多拍追赶)怎么通过把图表从「读写同体」改成「只读快照消费者」一次根治, 而不是继续打补丁。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-07-1911 · <b>doc-updated</b> 26-12-08-0950 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-07-1911 · <b>doc-updated</b> 26-12-09-0651 · <b>doc-status</b> Superseded · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户报障(2026-12-07, 四症状) + 两路只读取证(后端事件链 / 前端拍调度链) + grilling 两轮(根因矩阵 → 分层方案, 用户「按推荐」拍板)
 </div>
 

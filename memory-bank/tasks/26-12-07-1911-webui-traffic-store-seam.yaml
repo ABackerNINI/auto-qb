@@ -162,5 +162,10 @@ events:
   step: ''
   from: ''
   to: '批次9评审修复 F1-F5: F1-F3 plan §08 真机判据换真 qB 启停/限速+DevTools SSE 旁听 beat+状态行/尾点/锚刻位+±20%B 容差, 去画布提交计数与 store seq 内部量; F4 三坑档撤销不当 recur+1(无撤销命令, 手工删 recurrence_log 留非计数说明, kb.index 已跑现值0); F5 e2e 补测试计划三案; flaky17/memory180/e2e3/3/parity4/contract2 全绿'
+- time: 2026-12-09 07:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 旧计划 26-12-07-1911 已由新计划 26-12-09-0651 取代并翻 Superseded; 本条仅记状态翻转, 不改步骤与既有事件
 hold: ''
-checksum: 917bd20b857c54ed6484d19bb7626345bed99fa585543b02f482a443876abb2b
+checksum: 9d59d2a30ed2d43298bb476ef6b4bcc05e3783749d0a59b13fcc995532d4b854
