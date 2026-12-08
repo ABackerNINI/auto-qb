@@ -22,7 +22,7 @@ user-invocable: true
 | 步 | task id | 机械面 | agent 判断点 |
 |---|---|---|---|
 | ① | `my-commit-flow.sync` | 同步(硬步骤) | — |
-| ② | `test.full` + `dev.e2e` + `real.suite`(`real.guard` 前置)+ `test.linux`(视平台改动) | 本地全测门;`mutants.status` 只核验不进门 | 门红即停, 修完重走 |
+| ② | `test.full` + `dev.e2e` + `real.suite`(`real.guard` 前置)+ `test.linux`(视平台改动) | 本地全测门;`mutants.step -- status` 只核验不进门 | 门红即停, 修完重走 |
 | ③ | `release.suggest` → 改判 → `release.bump` → (改 CHANGELOG 草稿) | 机器提案 + bump-my-version 改文件 + 刷元数据 | **改判窗**:可改档, 必留痕(CHANGELOG 注记 + commit body 一句原因);补发首版等特例在此定 |
 | ④ | `ship.commit`(专用发版提交, bump+CHANGELOG 同笔) | 闸门 + 提交 + 同步 + 推送 | 提交信息带 gitmoji 与动机/实测 |
 | ⑤ | `release.merge` ×2(先 `--remote gitee` 后 `--remote github`) | ff-only 显式 ref 推发布分支 + ls-remote 核验 | 分叉/非快进 → **停手要人**, 不自动 merge/rewind;github 这跑是发版轮唯一非静默推送(CI 门依赖它, 镜像口径见降级路径), 失败即停 |

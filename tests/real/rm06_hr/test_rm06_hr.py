@@ -593,7 +593,7 @@ def test_rm06_01_channel_auth_and_discovery():
 
     前置: 完整通道基座(§03); 1 枚假种子(保证任务队列非空); 数据端点 port=0 随机, 实绑端口取自产品日志。
     副作用: 1 假种子; hr.token/站点文件落用例临时 data_dir; 副实例 无写。
-    回滚: real.seed.rm --all + 删用例临时目录; 实例无残留。
+    回滚: real.seed -- rm --all + 删用例临时目录; 实例无残留。
     失败判据: 错 token 拿到 200(鉴权失效, 高优 FAIL); 正确凭据被 401/403; 401 时通道接触状态仍被写;
               发现回执缺端口或 token; 任务 URL 域名不是站点档案域名(UrlPolicy 失守 = SSRF 红线);
               出现对站点域名的真实连接(零外连红线, 立即停手)。
@@ -683,7 +683,7 @@ def test_rm06_02_task_dispatch_and_result_roundtrip():
 
     前置: 基座 + 1 枚假种子(名含特征串); request_timeout 配小(20S); 波次由 force 驱动不干等节拍。
     副作用: 1 假种子; hr 站点文件写临时 data_dir。
-    回滚: real.seed.rm --all + 删临时目录。
+    回滚: real.seed -- rm --all + 删临时目录。
     失败判据: 收不到任务(种子没进对象集 —— 查绑定/锚点链路, 排不通记 BLOCKED); 回传被拒(两道关口径
               分叉); status 无考察中条目; index 落了错误 infohash(命中识别分叉)。
     """
@@ -748,7 +748,7 @@ def test_rm06_03_hit_lane_a_tagging():
     前置: 基座 + 1 假种子 + 站点 hr 段 add_tag: rm06-hr(另配 add_tag_for_satisfied: rm06-sat 作达标
           负向对照); 回传命中 HTML 使条目进 lane=A。
     副作用: 1 假种子被打 rm06-hr; hr 站点文件写临时 data_dir。
-    回滚: real.seed.rm --all + 清 rm06-* 标签与定义 + 删临时目录。
+    回滚: real.seed -- rm --all + 清 rm06-* 标签与定义 + 删临时目录。
     失败判据: 考察中种子未被打 rm06-hr(管束/打标链路断); 打了达标标签 rm06-sat(分流分叉);
               qB 回读 tags 缺 strip 导致断言假红(测试侧缺陷, 修用例); 断言咬内部实现而非外部观测(口径错)。
     """
@@ -803,7 +803,7 @@ def test_rm06_04_miss_lane_release_and_contrast():
 
     前置: 基座 + 2 假种子(甲名与 HTML 行全不重合, 乙名命中其中一行); 回传一份含两行的 HTML。
     副作用: 2 假种子; 乙被打 rm06-hr; 甲获放行记录(站点文件 verified)。
-    回滚: real.seed.rm --all + 清 rm06-* 标签与定义 + 删临时目录。
+    回滚: real.seed -- rm --all + 清 rm06-* 标签与定义 + 删临时目录。
     失败判据: 甲被误判考察中/误打标(粗配过宽 —— K=12 语义分叉); 甲未得放行记录(对账侧漏);
               放行记录未生效: 第二波再签发甲的放行(对照必须红 —— 红不了如实降 L2); 乙反而被放行。
     """
@@ -887,7 +887,7 @@ def test_rm06_05_error_paths_login_and_timeout():
 
     前置: 基座 + 1 假种子 ×2 段; 步骤 1/2 各自独立临时目录(独立 data_dir); 步骤 2 request_timeout 配小(8S)。
     副作用: 1 假种子 ×2; 临时目录内站点文件。
-    回滚: real.seed.rm --all + 删临时目录 ×2。
+    回滚: real.seed -- rm --all + 删临时目录 ×2。
     失败判据: 登录页被当正常页面解析(分档失明, 站点数据被污染); 超时后站点锁永久持住(下一波收不到
               任务 —— request_timeout 要防的事故); 超时未计入失败/中断(记账漏); 断言等满默认 180s(测试侧配置漏)。
     """
@@ -984,7 +984,7 @@ def test_rm06_06_rate_limit_interval_and_daily_quota():
           A 页 + 601 身份下载 + B 页恰好耗尽, C 档被截断 —— 「第 3 波之后拿不到任务」的对照面);
           波次由启动 auto 波 + force 驱动; 日窗重置不在本条断言面。
     副作用: 1 假种子; 频控账本写临时 data_dir。
-    回滚: real.seed.rm --all + 删临时目录。
+    回滚: real.seed -- rm --all + 删临时目录。
     失败判据: 相邻任务间隔 < min_interval(频控失效, 高优); 日额 3 用尽后 C 档仍派发任务(限额失效 ——
               对照必须红); status 配额数字与实际发出数不符(账实分叉); 下一波 force 照常下发(日额闸漏)。
     """
@@ -1059,7 +1059,7 @@ def test_rm06_07_exclude_table_dynamic_switch():
           「驱动任务」观测面 = 身份下载任务按 tid 计(页面任务是站点级的, 与单种子无关 ——
           _row_looks_local 候选面只含受管种子名, service.py:987, issue 26-10-08-1304)。
     副作用: 2 假种子; 乙被打 rm06-hr; 标签 rm06-excl 增删。
-    回滚: real.seed.rm --all + 清 rm06-* 标签与定义 + 删临时目录。
+    回滚: real.seed -- rm --all + 清 rm06-* 标签与定义 + 删临时目录。
     失败判据: 甲被驱动下载任务或被打标(排除优先级失效, 高优); 乙加排除标签后 602 仍被驱动(「现算、
               下一轮生效」失效, 对照必须红); 删标签后 602 永远不回来(恢复面断); 排除模式误匹配
               real-fake(模式过宽, 红线级立即停手)。

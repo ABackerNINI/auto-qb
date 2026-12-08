@@ -306,7 +306,7 @@ def test_rm05_01_match_three_way_split():
           与书写序相反, 若实现按名字序取「第一个」会立刻红); 3 枚假种子在产品启动前入库:
           A/C announce=本机IP(双匹配), B announce=127.0.0.1(零匹配, slice-traps 附件 RM04 条预期负向)。
     副作用: 副实例 加 3 假种子; A/C 被打 rm05-hit。
-    回滚: real.seed.rm --all + 清 rm05-* 标签定义 + 删用例目录; 收尾核 副实例 无残留。
+    回滚: real.seed -- rm --all + 清 rm05-* 标签定义 + 删用例目录; 收尾核 副实例 无残留。
     失败判据: A 未被打标(匹配语义分叉); B 也被打 rm05-*(死门失效, 负向必须能红);
               C 同时有 rm05-second(多匹配降级失效); 日志无 WARNING(多匹配静默)。
     """
@@ -386,7 +386,7 @@ def test_rm05_02_hot_reload_rebind():
     前置: 产品带 WEB(热重载走 PUT /api/config, §2.8); 1 枚假种子在启动前入库并被 v1
           配置打上 rm05-v1; 本条配置不配 delete_tags(全局任务重挂会混入第二种生效路径)。
     副作用: 1 假种子; 标签 rm05-v1、rm05-v2(旧标允许残留 —— 重绑只换 conf 不回撤旧标)。
-    回滚: real.seed.rm --all + 清 rm05-* 标签定义 + 删用例目录。
+    回滚: real.seed -- rm --all + 清 rm05-* 标签定义 + 删用例目录。
     失败判据: 无「rebound」日志(trackers 段相等短路误触发 / PUT 未真改 trackers);
               重绑后新节拍仍只打 rm05-v1 而无 rm05-v2(存量记录未真重绑, 读到旧配置对象);
               PUT 回执 restart_required(trackers 变更被回退 → 按计划降级「重启生效」路径并如实记)。
@@ -530,7 +530,7 @@ def test_rm05_04_seed_tags_family():
           remove_similar_tags: true; 1 枚假种子加种前预打标 [rm05-drop-x, rm05-sim]
           (409 删旧重加, 不收养), 产品启动前入库。
     副作用: 1 假种子及其标签增删。
-    回滚: real.seed.rm --all + 清残留 rm05-* 标签定义 + 删用例目录; 若 regex 误删 real-fake
+    回滚: real.seed -- rm --all + 清残留 rm05-* 标签定义 + 删用例目录; 若 regex 误删 real-fake
           导致清场失明, 收尾按名字前缀兜底删(26-10-31-1215 双标签坑仍在池)。
     失败判据: rm05-drop-x 残留(regex 未命中)或 real-fake 被误删(过宽, 负向必须红);
               rm05-sim 残留(相似标签失效)或 RM05-SIM 被误删(精确相等保护失效);
@@ -601,7 +601,7 @@ def test_rm05_05_delete_tags_global_and_tracker_tags_ref():
           干净窗亚秒级, 外部采样不可观测(schema delete_tags risk 文案明载的「互相打架」);
           断言走四件机械可观测事实: 命中集三元 / 孤儿标签永久消失 / 对照恒在 / 删除跨节拍重复。
     副作用: 1 假种子; rm05-g1/g2/orphan-a 三个标签定义被反复删(都在 副实例 空库, 波及面只含自造种子)。
-    回滚: real.seed.rm --all + 清残留 rm05-* 标签定义(模式仍限 rm05-)+ 删用例目录。
+    回滚: real.seed -- rm --all + 清残留 rm05-* 标签定义(模式仍限 rm05-)+ 删用例目录。
     失败判据: 删除日志的命中集 ≠ {rm05-g1, rm05-g2, rm05-orphan-a}(@tracker_tags 展开失控);
               rm05-orphan-a 定义或种子标签回潮(定义级删除未真发生);
               rm05-ctrl 被删(对照红验必须红); real-fake 被删(红线级, 立即停手入池);
@@ -684,7 +684,7 @@ def test_rm05_06_delete_tags_if_has_no_torrents():
           add 再 remove(qB 保留无种子的标签定义 —— 造后先实测确认, 若定义随删走不通,
           按计划预登记降级或记 BLOCKED, 不硬撑)。
     副作用: 1 假种子; rm05-unused-1 定义被删。
-    回滚: real.seed.rm --all + 清残留 rm05-* 定义 + 删用例目录。
+    回滚: real.seed -- rm --all + 清残留 rm05-* 定义 + 删用例目录。
     失败判据: rm05-used-1 被删(使用数判定失效, 负向必须红); rm05-unused-1 残留(tag_usage
               快照分叉); 本条配置无 delete_tags 却见「彻底删除标签」日志(两任务互相污染)。
     """

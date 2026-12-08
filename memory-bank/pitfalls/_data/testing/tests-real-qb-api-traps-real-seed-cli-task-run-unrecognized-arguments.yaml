@@ -1,18 +1,18 @@
 id: tests-real-qb-api-traps-real-seed-cli-task-run-unrecognized-arguments
 class: testing
-title: real.seed 的 CLI 子命令已被 task run 内置,再传一层报 unrecognized arguments
+title: real.seed 子命令已合并为族命令,合并前"再传子命令被 argparse 拒"的陷阱已随合并消失
 triggers:
-  - '`commands run real.seed -- list --port 56590` —— task run 展开已带 `add` 首参'
-  - 再传 `list` 等子命令被 argparse 拒。
+  - '`commands run real.seed -- list --port 56590` —— 合并后这是正确写法,子命令写在 `--` 之后整体透传给脚本'
+  - 合并前 task 内置 `add` 首参、再传 `list` 等子命令被 argparse 拒的老形态已退役。
   - CLI
 tags:
   - pytest
   - test-double
   - drift
   - false-signal
-trigger: '`commands run real.seed -- list --port 56590` —— task run 展开已带 `add` 首参,再传 `list` 等子命令被 argparse 拒。'
-diagnose: '`error: unrecognized arguments: list`(S4 实测)。'
-fix: 'list/rm/clean 各走自己的 task id: `real.seed.list` / `real.seed.rm` / `real.seed.clean`。'
+trigger: '`commands run real.seed -- list --port 56590` —— 合并后为正确写法(`--` 后首参即子命令,整体透传给脚本);合并前 task 展开已带 `add` 首参、再传子命令才被 argparse 拒,该老形态已随 C3 合并退役。'
+diagnose: '合并前 `error: unrecognized arguments: list`(S4 实测);合并后子命令统一写在 `--` 之后,不再有"task 内置首参再传子命令被拒"这一说。'
+fix: '子命令写作族命令形态: `commands run real.seed -- list --port 56590`(rm/clean/add 同理,把子命令放在 `--` 之后);旧的独立 task id 形态已退役。'
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

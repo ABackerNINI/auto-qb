@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
 
     root = Path("mutants")
     if not root.is_dir():
-        sys.stderr.write("[FAIL] 找不到 mutants/ —— 先在镜像里跑一轮 mutants.run\n")
+        sys.stderr.write("[FAIL] 找不到 mutants/ —— 先在镜像里跑一轮 mutants.step -- run\n")
         return 3
 
     by_status: collections.Counter = collections.Counter()

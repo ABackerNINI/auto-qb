@@ -70,5 +70,15 @@ events:
   step: ''
   from: ''
   to: 'C2 第2+3批落地: 删两条纯别名+打标瘦身+两条守卫; 默认输出 4748 字符超 4500 线一事经用户拍板接受偏差, 根因是二级索引约1091字符与包级when未在12条瘦身清单内, 不扩大改动面'
+- time: 2026-12-09 07:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'C3 第4批之一落地: real.seed 四步并族(family/600/args透传)、mutants 六步并族(family/14400/script透传)与 why.md 说明迁移; 非冻结面旧 id 全改写(real.seed 41 处+mutants 125 处), 语义坑 cli-task-run-unrecognized-arguments 改写为合并后正确写法, 发版技能 mutants.status 一处随本批改; 等价性 show 逐字比对通过, task 100→92'
+- time: 2026-12-09 07:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'C3 评审修复(自查闭合): 发现x修复对照表 —— F1 minor .commands/mutants/references/why.md:183 引文逐字校验 pass(检1/1), 问题=排障表把现役 mutants.step run 的 timeout 误写成合并前的 7200, 修法=注明 7200 为合并前 mutants.run 历史口径且现役族命令为 14400, 测试行为=why.md 为文档不改测试且 test.pkg 814 passed 闸门全绿; 处置 fix, 增量 2 行(阈值30)无 blocker 未触敏感面, 按 code-review 规程自查闭合不重派复评, trailer 记 - 自查 2 行'
 hold: ''
-checksum: 041062722e67489fb6ce9fc17f9ebe28a03603af94871ba35df0d56aa8d30173
+checksum: 066ad423f0c7fed48318ba2937b632be71b0327c11f17266b256ce51940c07f0

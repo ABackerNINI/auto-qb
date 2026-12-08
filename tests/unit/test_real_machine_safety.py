@@ -25,7 +25,7 @@
 - test_qb_shutdown_is_post_with_empty_body: app/shutdown 是空体 POST(不是 GET)。
 - test_qb_default_calls_stay_get: 默认读端点仍是 GET, 防 _open 改动带偏既有调用。
 
-2026-11-13 issue 26-11-12-2345 修复(real.seed.clean 证据保护闸):
+2026-11-13 issue 26-11-12-2345 修复(real.seed -- clean 证据保护闸):
 - test_seed_clean_refuses_unknown_work_top_level: .work 顶层出现 seeds/rmNN 之外的内容
   (results 目录/散装 json)即拒跑 rc=1, dry-run 与 --yes 同拒且一个文件都不删;
   拒跑信息逐项列出未知内容并带 issue 指称。
@@ -470,7 +470,7 @@ def test_cmd_pause_all_skips_fakes(monkeypatch, capsys):
     assert "真实种子 1 个" in out and "自造(real-fake) 1 个未动" in out
 
 
-# ---- real.seed.clean 证据保护闸 (issue 26-11-12-2345) ----
+# ---- real.seed -- clean 证据保护闸 (issue 26-11-12-2345) ----
 # clean 的旧契约是整目录清空 tests/real/.work —— 2026-11-12 S5 收尾一跑把整树测量证据
 # (results/、复用脚本)清掉且 git 不可恢复。守阵钉死: .work 顶层出现 seeds/rmNN 之外的
 # 内容即拒跑(rc=1, dry-run 也拒, 删除动作一个都不发生); 只有 --dir 显式指名的子树

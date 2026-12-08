@@ -44,7 +44,7 @@ per-run trace(RM03-13)· 退役键面(RM03-14)· checking 全量段(RM03-15)· �
   amount_left>0, 谓词 _is_active_download 命中; skip_checking+无数据落 missingFiles 不算下载族);
 - full-checking 证据闩(store 快照 1S 同步 + 2S 轮询)要求校验窗口 ≥3s: 实测 2GB 数据 recheck 的
   checkingDL 窗口 ~3s(0.43s→3.46s), 512MB 窗口毫秒级不可捕 —— RM03-15/16 的目标种子数据量取
-  2GB(写盘 ~5s, 收尾 real.seed.clean 清), RM03-17 走跳检无证据窗维持 KB 级;
+  2GB(写盘 ~5s, 收尾 real.seed -- clean 清), RM03-17 走跳检无证据窗维持 KB 级;
 - 跳检重加(is_skip_checking+is_stopped)+数据在场 → progress=1(视为已完成): 成功跳检后的种子
   会被决策链 0 拦住, 同日去重闸永远走不到 —— RM03-17 的去重红验须先把目标种子删掉重加回
   「暂停中未完成」态(同 hash, paused+数据在场), 第二次触发才能穿透链 0 到闸门。

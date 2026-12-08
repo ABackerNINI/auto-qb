@@ -1,6 +1,6 @@
 # mutants 包 —— 为什么这么写 / 排障
 
-> 包私有深读(引擎不读它, 只在 `commands run show mutants.run` 的 `doc` 指针里出现)。**排障才读, 别整读。**
+> 包私有深读(引擎不读它, 只在 `commands show mutants.step` 的 `doc` 指针里出现)。**排障才读, 别整读。**
 > 方法论文档在 skill [mutation-testing](../../../.agents/skills/mutation-testing/SKILL.md); 实测证据在报告
 > [26-10-08-0231](../../../memory-bank/reports/26-10-08-0231-report-mutation-testing-feasibility.html)。
 
@@ -14,14 +14,14 @@
 
 ## 已验证的命令(2026-10-08 实测, WSL 时代历史留痕)
 
-> ⚠ **历史(WSL 形态)——2026-11-12 S4 起 mutants.\* 六条后端 = `docker exec auto-qb-testbed bash -c`**
+> ⚠ **历史(WSL 形态)——2026-11-12 S4 起 mutants.step 六步后端 = `docker exec auto-qb-testbed bash -c`**
 > (计划 26-11-12-0152), venv 路线 = **cp -a 模板 venv + uv export --no-hashes + uv pip install delta**,
 > **不用 uv sync**(R4 机制事实: `uv sync --frozen` 按 uv.lock 的 files.pythonhosted.org 绝对 URL 下载,
 > 镜像索引对它无效)。**现役单点 = `.commands/mutants/config.toml` 的 setup/run note 与
 > `scripts/mutants.py` 头注**; 本节命令按 WSL 时代原文留痕, **别照抄**。
 
 ```text
-# mutmut(WSL, 主力) —— mutants.run 展开成这几步(WSL 时代; 现役见上方框注)
+# mutmut(WSL, 主力) —— mutants.step -- run 展开成这几步(WSL 时代; 现役见上方框注)
 git -C <mirror> fetch -q origin develop && git -C <mirror> checkout -q -f -B develop FETCH_HEAD
 cd <mirror> && uv sync -q
 cd <mirror> && test -x .venv/bin/mutmut || uv pip install -q mutmut==3.8.0
@@ -33,13 +33,13 @@ cd <mirror> && .venv/bin/mutmut results
 
 **轮次参数与账本**(2026-11-02, issue `26-11-01-0614` 两件): `set_conf.py` 是**覆盖式重写** `[tool.mutmut]`,
 所以 `timeout_multiplier` 必须由它显式写(默认 15.0 = mutmut 自身默认; W5/W6 只在镜像里手工加 `= 2`,
-下一次 `run` 就被静默抹掉 ⇒ 超时口径不可复现、TIMEOUT 数无法归因)。`mutants.run --timeout-multiplier X`
+下一次 `run` 就被静默抹掉 ⇒ 超时口径不可复现、TIMEOUT 数无法归因)。`mutants.step -- run --timeout-multiplier X`
 可按轮次覆盖; 结果文件头部同时记 `# run <时间> target=... children=... timeout_multiplier=...`,
 `# pool <n>: <文件...>`, `# mirror head=... mutmut=<版本>` —— no-tests 是**池的函数**、TIMEOUT 是
 **超时倍数的函数**, 账本缺这两项就无法把残留条数归因到「哪一轮的哪套口径」。
 
 ```text
-# 主线后半段 —— mutants.report / mutants.verify 展开成这几步
+# 主线后半段 —— mutants.step -- report / mutants.step -- verify 展开成这几步
 # report: 脚本从仓库推进镜像 /tmp(stdin 传内容, 不走命令行参数 —— 多行参数会被登录壳按行拆开)
 cat > /tmp/mutants_dump.py < <仓库里的 .commands/mutants/scripts/mutants_dump.py>
 cd <mirror> && .venv/bin/python /tmp/mutants_dump.py --status 'survived,no tests' --target-glob '<glob>'
@@ -79,7 +79,7 @@ WSL `/mnt/*` 上的文件偶发空读, GNU `patch` 可能读不到内容却返�
 4. 以 **post-image 通道的复跑结果**为准 —— 两通道结论不一致时不采信 `patch` 的 rc。
 
 ```text
-# pytest-gremlins(Windows, 兜底) —— mutants.gremlins 展开成这一条
+# pytest-gremlins(Windows, 兜底) —— mutants.step -- gremlins 展开成这一条
 TMPDIR=R:/Temp/auto-qb/tests COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov \
   uv run --with pytest-gremlins==1.11.2 pytest <pool...> --gremlins \
   --gremlin-targets=<目标文件> -n 0 --no-cov --gremlin-workers=8
@@ -94,7 +94,7 @@ TMPDIR=R:/Temp/auto-qb/tests COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov \
 `mutmut results` 每行只回 `id: status` —— **没有文件:行, 也没有变异内容**, 光看它没法三分类。
 两条路:
 
-1. **要清单 + diff**: `mutants.report`(内部就是 `scripts/mutants_dump.py`, 在镜像里跑)。
+1. **要清单 + diff**: `mutants.step -- report`(内部就是 `scripts/mutants_dump.py`, 在镜像里跑)。
    它读镜像的状态缓存、用 mutmut 的 `diff_apply` 现场重放每条变异, 输出 `@@@ <id> :: <status>`
    + unified diff, 并打按状态 / 按模块汇总 —— 三分类就基于这份清单。
 2. **要单条**: `cd <mirror> && .venv/bin/mutmut show <id>`。
@@ -119,9 +119,9 @@ TMPDIR=R:/Temp/auto-qb/tests COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov \
 墙时 ≈**96 min**(60 min 撞 timeout 截断 + 35m52s 续跑), 整体 ≈**1.4 变异/s**(比 config 慢约 5x, 且前 85% 快、
 长尾慢); S4 抽验 24/24 SURVIVED —— **池宽(15 文件覆盖整包)⇒ 零假存活**, `verify` 在此场景不缩小候选。
 
-### 什么时候**不用** `mutants.verify`(自己写脚本更快 / 更准)
+### 什么时候**不用** `mutants.step -- verify`(自己写脚本更快 / 更准)
 
-`mutants.verify` 是**按 mutmut 的 id** 工作的: `apply <id>` → 跑**全套件** → 还原。两种情形它用不上或划不来,
+`mutants.step -- verify` 是**按 mutmut 的 id** 工作的: `apply <id>` → 跑**全套件** → 还原。两种情形它用不上或划不来,
 这时自己写一份临时脚本(落 `tmp-analysis/`, gitignored)更快:
 
 1. **候选只有「形态」没有 id** —— 真洞 issue 常只写「`_get(...)` 默认值换成 None」「删掉某个关键字实参」。
@@ -130,7 +130,7 @@ TMPDIR=R:/Temp/auto-qb/tests COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov \
 2. **要验的变异工具根本不会生成** —— mutmut 只在现存代码上做变换, 造不出「能让差别显形的输入」
    (如派生值恰等于字段默认时, 删实参是等价变异)。手搓可以自己造变异 + 自己造输入。
 
-**别越界**: 手搓变异**不是** mutmut 编号, 它的条数**不能**报进存活数 / 杀死率; 量化只认 `mutants.run`
+**别越界**: 手搓变异**不是** mutmut 编号, 它的条数**不能**报进存活数 / 杀死率; 量化只认 `mutants.step -- run`
 同目标同池复跑(规程与锚点纪律见 `mutation-testing` skill 硬约束 13 与「形态级手搓复验」节)。
 
 ## 跑完之后: 数字要落到哪几处(收尾别漏)
@@ -170,27 +170,64 @@ TMPDIR=R:/Temp/auto-qb/tests COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov \
 | 注册表类守阵(如 `test_actions_registry_complete`)在 clean test 里红, 但手跑 `mutants/` 树是绿的 | `process_isolation=fork` 继承的调用形态 | 已固定 `forkserver`(`set_conf.py` 硬写) |
 | 覆盖率闸 `FAIL Required test coverage of 98% not reached` | 子集跑必然不满足全库闸 | 已固定 `--no-cov`(`set_conf.py` 的 `pytest_add_cli_args`) |
 | WSL 整体失去响应(WSL 历史) | WSL 形态专属: 目标太大 / 池太宽 / `--max-children` 拉满 | 当时 `wsl --shutdown` 救回; 回按包 + 定向池 + `--children 3`。**容器现役口径**(2026-11-12 S4 起): `docker restart auto-qb-testbed`(镜像仓在可写层, restart 保留; 容器重建才丢且 setup 可重建) |
-| `exec python: not found`(wrapper 端到端用例)(WSL 历史) | WSL 形态专属: WSL 里通常只有 `python3` | 当时 `mutants.setup` 已补 `~/.local/bin/python` 软链(幂等)。**容器现役口径**(2026-11-12 S4 起): 一律 `.venv/bin/python`, 软链 shim 已删, 不再有此面 |
-| `mutants.status` 恒报 `mutmut=no`(实际已装) | 容器形态(docker exec bash)无壳层 cwd 失真 —— `$()` 现为**正确形态**(2026-11-12 S4 起脚本已回归常规写法); 多半是**版本不匹配**: `_ensure_tool` 按版本核对, 镜像里躺旧版 mutmut(如 3.8.0)会判未就位 | 核镜像内实际版本(`docker exec auto-qb-testbed bash -c 'cd <mirror> && .venv/bin/mutmut --version'`)与 `MUTMUT_VERSION` 是否一致, 不符重跑 `mutants.setup`。历史(WSL 形态, 2026-10-08 曾因 zsh `$PWD`/`$()` 失真把回显改成 `cd {mq} && <直接命令>` 特化形态)见坑档 `kb.pit show mutants-wsl-shell` |
-| 复跑时新加的守阵"没生效"(存活数不降) | `mutants.run` 默认 `git checkout -q -f -B develop FETCH_HEAD`, 会把镜像里**未提交的测试改动冲掉** | 先把新测试 `cp` 进镜像 `tests/`, 再 `mutants.run --no-refresh`(跳过刷新) |
-| 想看某条变异的 diff / 想批量三分类 | `mutmut results` 只有 id, 没有 diff | 用 `mutants.report`(带 diff 的清单 + 按状态/按模块汇总); 单条用 `mutmut show <id>` |
+| `exec python: not found`(wrapper 端到端用例)(WSL 历史) | WSL 形态专属: WSL 里通常只有 `python3` | 当时 `mutants.step -- setup` 已补 `~/.local/bin/python` 软链(幂等)。**容器现役口径**(2026-11-12 S4 起): 一律 `.venv/bin/python`, 软链 shim 已删, 不再有此面 |
+| `mutants.step -- status` 恒报 `mutmut=no`(实际已装) | 容器形态(docker exec bash)无壳层 cwd 失真 —— `$()` 现为**正确形态**(2026-11-12 S4 起脚本已回归常规写法); 多半是**版本不匹配**: `_ensure_tool` 按版本核对, 镜像里躺旧版 mutmut(如 3.8.0)会判未就位 | 核镜像内实际版本(`docker exec auto-qb-testbed bash -c 'cd <mirror> && .venv/bin/mutmut --version'`)与 `MUTMUT_VERSION` 是否一致, 不符重跑 `mutants.step -- setup`。历史(WSL 形态, 2026-10-08 曾因 zsh `$PWD`/`$()` 失真把回显改成 `cd {mq} && <直接命令>` 特化形态)见坑档 `kb.pit show mutants-wsl-shell` |
+| 复跑时新加的守阵"没生效"(存活数不降) | `mutants.step -- run` 默认 `git checkout -q -f -B develop FETCH_HEAD`, 会把镜像里**未提交的测试改动冲掉** | 先把新测试 `cp` 进镜像 `tests/`, 再 `mutants.step -- run --no-refresh`(跳过刷新) |
+| 想看某条变异的 diff / 想批量三分类 | `mutmut results` 只有 id, 没有 diff | 用 `mutants.step -- report`(带 diff 的清单 + 按状态/按模块汇总); 单条用 `mutmut show <id>` |
 | `verify` 输出**全是** KILLED(尤其「全杀」) | 老口径拿「套件里有 failed」当 KILLED, 而本机 Linux 侧基线本来就红(当时 3 条平台失败) ⇒ 恒真 | **已修(2026-10-30)**: 判据改「本次失败 - 基线失败」差集; 若又见到全杀, 先看输出里 `[baseline] 既有失败 N 条` 是否合理, 并核命令是否被改回带 `-x` 的写法 |
 | `verify` 报大量 `TIMEOUT` / `UNKNOWN` | 变异体死循环, 或套件在收集期就崩(没有汇总行) | TIMEOUT 抬 `--suite-timeout`; UNKNOWN 先手工跑一遍该变异体看真实报错 —— 两者都是**未判定**, 别当 SURVIVED |
 | 基线缓存与镜像树对不上 | 用 `--no-refresh` 且手改过镜像 `tests/`(缓存键只有 镜像HEAD+并行度) | `--recompute-baseline` 强制重跑基线 |
-| `verify` 跑得极慢 / 想中断 | 每条候选都要跑一遍**全套件**(实测 ~15s/条), 外加一遍基线 | 先 `mutants.report` 再用 `--only-status` 或手挑把候选缩小; 中断后重跑同一命令自动续(结果文件按输入清单定名, 已判定 id 跳过; `--fresh` 重头) |
+| `verify` 跑得极慢 / 想中断 | 每条候选都要跑一遍**全套件**(实测 ~15s/条), 外加一遍基线 | 先 `mutants.step -- report` 再用 `--only-status` 或手挑把候选缩小; 中断后重跑同一命令自动续(结果文件按输入清单定名, 已判定 id 跳过; `--fresh` 重头) |
 | 想用「本地新守阵」而不是 develop 的测试跑 verify | `verify` 默认刷新镜像(测试 = develop) | 加 `--no-refresh`(镜像里是什么测试就用什么) |
-| 跑到一半崩在 `FileNotFoundError: mutants/.../<file>.meta` | **并行会话**共用同一镜像, 对方的 `mutants.run` 执行了 `rm -rf mutants`, 删掉你正在跑的 `.meta` | 每会话用**专用镜像** `--mirror '~/auto-qb-mut-<pkg>'`(`report` / `verify` 带同一个); 并存时降 `--children`(实测 4+4 会互相拖慢)。判别与处置见坑档 `kb.pit show mutants-shared-mirror` |
-| 大包单轮被 7200s timeout 截断 | `mutants.run` 的 `timeout = 7200`; 大包实测会超(hr: 8,027 变异 ≈96 min) | **别从零重跑**: 在镜像里 `cd <mirror> && .venv/bin/mutmut run --max-children 3` **续跑**(mutmut 对未变函数保留既有 `exit_code`, 跳过已有结果, 与整跑等价); 更稳的是按模块切 |
+| 跑到一半崩在 `FileNotFoundError: mutants/.../<file>.meta` | **并行会话**共用同一镜像, 对方的 `mutants.step -- run` 执行了 `rm -rf mutants`, 删掉你正在跑的 `.meta` | 每会话用**专用镜像** `--mirror '~/auto-qb-mut-<pkg>'`(`report` / `verify` 带同一个); 并存时降 `--children`(实测 4+4 会互相拖慢)。判别与处置见坑档 `kb.pit show mutants-shared-mirror` |
+| 大包单轮被 timeout 截断(合并前 7200s, 现役族命令 14400s) | 合并前 `mutants.run` 的 `timeout = 7200`; 大包实测会超(hr: 8,027 变异 ≈96 min) —— 四个子步合并为 `mutants.step` 后族 timeout 取最坏值 14400, 7200 仅为历史口径 | **别从零重跑**: 在镜像里 `cd <mirror> && .venv/bin/mutmut run --max-children 3` **续跑**(mutmut 对未变函数保留既有 `exit_code`, 跳过已有结果, 与整跑等价); 更稳的是按模块切 |
 | `only_mutate` 不是你设的目标 / `mutants/` 下出现别的包 | 同一个镜像被**另一个会话**改过配置 | 同上: 用专用镜像; 排障时先 `grep -m1 only_mutate <mirror>/pyproject.toml` 核对 |
-| 换目标跑 verify 全是 `APPLY_FAIL` | 上一轮 `mutants.run` 的 `rm -rf mutants` 清掉了该目标的注册表 | 先对目标重跑 `mutants.run`; `cmd_verify` 开跑前预检注册表并直接失败提示(**0 字节空注册表同样拦**, 提示「注册表为空」) |
+| 换目标跑 verify 全是 `APPLY_FAIL` | 上一轮 `mutants.step -- run` 的 `rm -rf mutants` 清掉了该目标的注册表 | 先对目标重跑 `mutants.step -- run`; `cmd_verify` 开跑前预检注册表并直接失败提示(**0 字节空注册表同样拦**, 提示「注册表为空」) |
 | verify 结果里 `APPLY_FAIL` 一直不减少 | 旧逻辑把 APPLY_FAIL 当成「已验」跳过 | **已修**: `_done_ids` 把 APPLY_FAIL 与 TIMEOUT/FLAKY/UNKNOWN 一起视为未判定, 重跑自动重试 |
 
 ## 本会话验证到哪一步(诚实交代)
 
-- **端到端跑通**: `mutants.run`(mutmut)与 `mutants.gremlins`(Windows)都真跑过并拿到汇总。
-- **config 首轮(2026-10-08)把主线全链走了一遍**: `mutants.setup`(真跑 `git clone` 分支, 12s) ·
-  `mutants.run`(4,799 变异 / 294.4s) · `mutants.report`(导出 827 条带 diff 的清单 + 汇总) ·
-  `mutants.verify`(逐条 apply → 全套件 → 还原, 14s/条, 274 条) · 补测后 `mutants.run --no-refresh` 复跑。
+- **端到端跑通**: `mutants.step -- run`(mutmut)与 `mutants.step -- gremlins`(Windows)都真跑过并拿到汇总。
+- **config 首轮(2026-10-08)把主线全链走了一遍**: `mutants.step -- setup`(真跑 `git clone` 分支, 12s) ·
+  `mutants.step -- run`(4,799 变异 / 294.4s) · `mutants.step -- report`(导出 827 条带 diff 的清单 + 汇总) ·
+  `mutants.step -- verify`(逐条 apply → 全套件 → 还原, 14s/条, 274 条) · 补测后 `mutants.step -- run --no-refresh` 复跑。
   ⇒ `report` / `verify` 与 `setup` 的 clone 分支都**已实测**, 不再是"只验构造"。
-- **仍未验**: `--out` 之外的落盘路径。(`mutants.status` 的 zsh `$()` 失真已在 2026-10-08 修复并实测复验, 见排障表。)
-- 首次在新机器上真用 `mutants.setup` 若失败, 先核: Gitee 可达 / 镜像路径没写错 / WSL 发行版名对得上。
+- **仍未验**: `--out` 之外的落盘路径。(`mutants.step -- status` 的 zsh `$()` 失真已在 2026-10-08 修复并实测复验, 见排障表。)
+- 首次在新机器上真用 `mutants.step -- setup` 若失败, 先核: Gitee 可达 / 镜像路径没写错 / WSL 发行版名对得上。
+
+## 族命令 `mutants.step`: 六步的「何时用」与「注意」原文(2026-12-09 迁入)
+
+六步并成一条族命令 `mutants.step`(`family = true`, timeout 14400, 取族内最坏值)。调用形态:
+`commands run mutants.step -- <子命令> <args>`, 子命令写在 `--` 之后第一位, 不设默认值。
+下面每步的「何时用」与「注意」逐字保留原 task 块的文案(只加步骤标签, 不改字); 用代码块包裹以防
+`<dump.txt>` 这类尖括号被 Markdown 当标签吃掉。
+
+```text
+=== setup (原 setup 子命令) ===
+何时用: 首次跑之前 / 镜像仓落后时: 建或刷新容器内镜像仓(git clone|fetch) + cp 模板 venv + delta + 装 mutmut
+注意:   幂等。镜像仓默认按 --target 派生 /root/auto-qb-tests/mutation/<pkg>(容器 overlayfs 单根; 旧 WSL 的 /mnt/* 禁令在此天然满足), --mirror 可指名。venv = cp -a 模板(/opt/venv-3.13) + uv export/pip delta(不用 uv sync, R4 机制事实), mutmut 按版本核对后经烘焙国内索引装进镜像仓 venv(不在模板 venv 里)。首建实测(2026-11-12): 整条 22s = clone 13.5s + cp 模板 venv 0.4s + export/pip delta ~0.1s + mutmut 首装 ~7s; 镜像仓 setup 后 ≈280M, 跑一轮后 ≈378M。镜像仓在容器可写层(无卷挂载): docker restart 保留, 容器重建才丢, 丢了重跑本命令即可(R8)。mutants.step -- run 会自己确保镜像仓, 这条只在想单独预热时用。容器不在跑时先跑 test.linux-env(不再像 WSL 时代那样降级 gremlins —— gremlins 现在只是 Windows 侧交叉验证面)
+
+=== run (原 run 子命令) ===
+何时用: 定期审计: 对某个包/模块跑一轮 mutmut(容器) —— 按包/按模块 + 定向测试池
+注意:   用法: commands run mutants.step -- run --target '**/config/*.py' --pool tests/test_config.py tests/test_config_schema.py [--children 3] [--timeout-multiplier 15]。**池必须是定向的几个测试文件**; 不给 --pool 会用全 tests(会打挂宿主)。目标 glob 相对仓库根; 镜像仓默认按 --target 派生 /root/auto-qb-tests/mutation/<pkg>(每目标一份, 冲突面按目标隔离收窄; **同 target 的并行会话仍互冲 —— 多 clone/多会话并行时用 --mirror 各占一份镜像仓**), --mirror 可指名容器内绝对路径。退出码非 0 = 基线不绿/池空/配置写错, 输出自带原因。**timeout_multiplier 显式写进 [tool.mutmut] 并记进结果文件头** —— 只在镜像里手工加的值会被下一轮 set_conf 覆盖抹掉(W5/W6 实证), 超时口径不可复现; no-tests 是池的函数、TIMEOUT 是超时倍数的函数, 账本缺这两项就无法归因。**大包单轮可 >60 min**(hr 24 文件 / 8027 变异实测 ≈96 min) —— timeout 已从 3600 抬到 7200; 被截断后可在容器里 `docker exec auto-qb-testbed bash -c 'cd <镜像仓> && .venv/bin/mutmut run --max-children 3'` 续跑(见包内 references/why.md; 不带会按容器 os.cpu_count()=8 续跑, 4 路并发峰值曾 OOM —— 与 skill 硬约束 15/6 同口径), 更稳的是按模块切。跑完记得三分类存活变异(机器提名 + 手工确认), 别把存活清单当缺口单 —— 见 skill 与 kb.pit show mutation-pool-artifact。**目标必须有可变异的语句面**(分支/默认值/字符串字面量等真实逻辑) —— 纯 Protocol/常量单点模块会生成 **0 变异**, stats 阶段报「no test case for any mutant」提前收工, 看着像环境坏了(2026-11-12 冒烟先撞 clock.py 全文件 0 变异, 换 versioning.py 一轮就通); 开跑后注册表空(mutants/ 无 .meta)= 中招, 换目标别修环境
+
+=== report (原 report 子命令) ===
+何时用: 首轮跑完: 把存活/未覆盖变异导出成**带 diff 的清单** + 按状态/按模块汇总(mutmut results 只回 id, 没法三分类)
+注意:   用法: commands run mutants.step -- report --target '**/config/*.py' [--status survived,no tests] [--limit N]。**只读**镜像里上一轮的缓存, 不刷新镜像、不跑变异(--target/--mirror 与 run 同口径定镜像仓)。产物落 <out>/<stamp>-<slug>-mutants-dump.txt(每条 = id + status + unified diff), 汇总(按状态 / 按模块)打在 stderr。下一步把它喂给 mutants.step -- verify
+
+=== verify (原 verify 子命令) ===
+何时用: S4 手工确认的机械化: 对候选逐条 `mutmut apply` -> 跑**全套件** -> 还原, 记 KILLED(假存活) / SURVIVED(真洞候选)
+注意:   用法: commands run mutants.step -- verify --from-report <dump.txt> [--only-status survived] [--workers 8] [--suite-timeout 1200] [--recompute-baseline] [--fresh] [--no-refresh]。**这是整轮的时间大头**(实测 ~15s/条) —— 先用 --only-status 或手挑把候选缩小。**判据是差集不是「套件有没有失败」**: 开跑先量一遍未变异套件的**基线失败集合**(不要求基线全绿), 每条候选只看「本次失败 - 基线」是否非空 —— 否则基线常红会让每条候选恒判 KILLED(全杀 = 没杀)。基线按 镜像HEAD+并行度 缓存, 换 HEAD 或手改过镜像树用 --recompute-baseline。另: 不带 -x(会停在既有失败上)、带 -B 并先清 __pycache__(防 .pyc 复用上一条变异体); 全套件带 AUTO_QB_TESTBED=1(挂钟基准按 testbed 档判, 与 test.linux 同口径)。APPLY_FAIL / TIMEOUT / UNKNOWN 是**未判定**, 不算 SURVIVED。幂等可续跑(结果文件按输入清单定名, 已判定 id 自动跳过, --fresh 重头)。会刷新镜像仓并在镜像 src/ 上 apply/还原(不碰主仓库)。
+
+=== gremlins (原 gremlins 子命令) ===
+何时用: Windows 侧兜底 / 交叉验证: 想用第二个工具核对杀死率(不进容器, 走宿主 uv run)
+注意:   用法: commands run mutants.step -- gremlins --target src/auto_qb/infra/utils.py --pool tests/test_utils.py。工具走 `uv run --with pytest-gremlins==1.11.2`, **不写进 pyproject**(主仓库依赖面不动)。算子面比 mutmut 窄(无字符串/语句删除), 分数与 mutmut 分母不同, 别横向比
+
+=== status (原 status 子命令) ===
+何时用: 轮次之间回看: 镜像仓 HEAD / mutmut 是否就位 / 上一轮未杀死条数
+注意:   只读。不带 --mirror/--target 时列出 /root/auto-qb-tests/mutation/ 下全部镜像仓(每仓一行 head + 未杀死数); 给其一则回显该仓明细(路径/HEAD/mutmut 就位/mutants/ 体积/only_mutate/最近一份结果文件)
+```
+
+上面文案的命令写法已随族命令合并统一为 `commands run mutants.step -- <子命令> <args>`; 合并前的旧 id
+只作历史留痕(见 HANDOFF), 不再在现役文档里出现。族命令统一取最坏值 14400s
+(快步骤护栏放宽是计划已接受的代价)。

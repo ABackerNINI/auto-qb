@@ -41,27 +41,11 @@ when    = "把目标实例全部种子暂停(手工版守卫; real.guard 已含�
 note    = "<args> 传 --port <当前环境白名单端口>"
 
 [tasks."real.seed"]
-run     = ["uv run python tests/real/seed.py add <args>"]
+family  = true
+run     = ["uv run python tests/real/seed.py <args>"]
 timeout = 600
-when    = "造一个假种子并加入测试实例(手工探索用: 指定大小/落点/生成方式/是否落数据)"
-note    = "默认 dry-run, 加 --yes 才真造真加; 默认 256K(KB 级就够看状态), 关键参数 --size 8M | --pattern random|zeros|text | --dir <落点> | --from <现成文件> | --no-data(不落数据) | --paused | --port <当前环境白名单端口>(缺省副实例)。落点只认 tests/real/.work/ 与内存盘 qbt-fake(候选探测 R:/qbt-fake → Z:/R/qbt-fake —— 环境2 的 Z:\\R 是宿主机内存盘共享, 同一物理盘, 26-11-28; 都缺席才退 .work 真写盘): ≥32M 自动落内存盘(免写盘代价, 重启即清空, 大种子优先 --no-data)。> 2G 原则上不造, 命令会停下来等授权, 必须 --allow-huge --reason \"<原因>\" 双写才放行(只给 --allow-huge 会被拒), 只造元数据用 --no-data 不受限。默认不给 announce ⇒ 纯本地做种、零外连; 自造种子一律打 real-fake 标签, 与真实种子互不相干"
-
-[tasks."real.seed.list"]
-run     = ["uv run python tests/real/seed.py list <args>"]
-timeout = 120
-when    = "看实例里有哪些自造种子(hash / 名字 / 大小 / 进度 / 状态 / 落点)"
-
-[tasks."real.seed.rm"]
-run     = ["uv run python tests/real/seed.py rm <args>"]
-timeout = 300
-when    = "删掉自造种子(默认连数据一起删; 只认 real-fake 标签, 碰不到真实种子)"
-note    = "<args> 传 --all 或 --name X 或 --hash 前缀, 加 --yes 才真删; --keep-data 保留数据文件"
-
-[tasks."real.seed.clean"]
-run     = ["uv run python tests/real/seed.py clean <args>"]
-timeout = 300
-when    = "清掉 tests/real/.work 与 R:/qbt-fake 下残留的数据与 .torrent(不碰 qB 里的条目; .work 顶层有 seeds/rmNN 之外的内容、或 rmNN 内层有文件, 都会拒跑)"
-note    = "两处都扫(含空目录壳子), 越界直接拒跑; 加 --yes 才真删。证据保护闸(issue 26-11-12-2345): .work 顶层凡不是 seeds/ 或 rmNN 用例目录的内容(疑似测量证据, gitignored 直删不可恢复)一律拒跑 rc=1; rmNN 内层有文件同样整单拒跑(issue 26-11-21-0638, 拒跑时列出内层清单, 零文件空壳照收) —— 要清的子树用 --dir 显式指名, 每次一处; 要留的证据先挪走/归档"
+when    = "自造种子四步一族(add/list/rm/clean): 造一个假种子并加入测试实例 / 看实例里有哪些自造种子 / 删掉自造种子 / 清残留数据与 .torrent(手工探索用; 子命令写在 -- 之后第一位)"
+note    = "<args> 首位是子命令 add/list/rm/clean(写在 -- 之后第一位), 其后参数按子命令取; 不带子命令或写错会被脚本参数解析当场拒掉。细则: uv run python tests/real/seed.py --help, 各子命令再跟 --help 看专属参数。add(造一个假种子并加入测试实例, 指定大小/落点/生成方式/是否落数据): 默认 dry-run, 加 --yes 才真造真加; 默认 256K(KB 级就够看状态), 关键参数 --size 8M | --pattern random|zeros|text | --dir <落点> | --from <现成文件> | --no-data(不落数据) | --paused | --port <当前环境白名单端口>(缺省副实例)。落点只认 tests/real/.work/ 与内存盘 qbt-fake(候选探测 R:/qbt-fake → Z:/R/qbt-fake —— 环境2 的 Z:\\R 是宿主机内存盘共享, 同一物理盘, 26-11-28; 都缺席才退 .work 真写盘): ≥32M 自动落内存盘(免写盘代价, 重启即清空, 大种子优先 --no-data)。> 2G 原则上不造, 命令会停下来等授权, 必须 --allow-huge --reason \"<原因>\" 双写才放行(只给 --allow-huge 会被拒), 只造元数据用 --no-data 不受限。默认不给 announce ⇒ 纯本地做种、零外连; 自造种子一律打 real-fake 标签, 与真实种子互不相干。list(看实例里有哪些自造种子): hash / 名字 / 大小 / 进度 / 状态 / 落点。rm(删掉自造种子, 默认连数据一起删; 只认 real-fake 标签, 碰不到真实种子): <args> 传 --all 或 --name X 或 --hash 前缀, 加 --yes 才真删; --keep-data 保留数据文件。clean(清掉 tests/real/.work 与 R:/qbt-fake 下残留的数据与 .torrent, 不碰 qB 里的条目; .work 顶层有 seeds/rmNN 之外的内容、或 rmNN 内层有文件, 都会拒跑): 两处都扫(含空目录壳子), 越界直接拒跑; 加 --yes 才真删。证据保护闸(issue 26-11-12-2345): .work 顶层凡不是 seeds/ 或 rmNN 用例目录的内容(疑似测量证据, gitignored 直删不可恢复)一律拒跑 rc=1; rmNN 内层有文件同样整单拒跑(issue 26-11-21-0638, 拒跑时列出内层清单, 零文件空壳照收) —— 要清的子树用 --dir 显式指名, 每次一处; 要留的证据先挪走/归档"
 
 [tasks."real.run"]
 run     = ["uv run python tests/real/runner.py run <args>"]

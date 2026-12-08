@@ -43,7 +43,7 @@ user-invocable: true
 
 ## 硬约束 (缺一条就会白跑、假绿或挤兑容器内存)
 
-1. 按包/按模块切目标, 永不一把跑全 `src` —— 全量挤兑容器 VM 的共享内存(12G, 与宿主全部容器、并行全量 pytest 共用); 僵死救回=`docker restart auto-qb-testbed`(镜像仓在容器可写层, restart 保留; 重建容器才丢, 丢了 `mutants.setup` 可重建)。
+1. 按包/按模块切目标, 永不一把跑全 `src` —— 全量挤兑容器 VM 的共享内存(12G, 与宿主全部容器、并行全量 pytest 共用); 僵死救回=`docker restart auto-qb-testbed`(镜像仓在容器可写层, restart 保留; 重建容器才丢, 丢了 `mutants.step -- setup` 可重建)。
 2. 选择池必须是「定向的几个测试文件」, 别用全 `tests/` —— 宽池的代价落在内存, 不在结论上(报告 §07 对照五)。
 3. `process_isolation = "forkserver"` —— 默认 `fork` 会让注册表类守阵假红(同一份镜像树手跑却是绿的, 极难归因)。
 4. 文本层守阵必须 `--deselect` —— mutmut 把变异体写进同一份文件, 「读源码文本做断言」的守阵在基线就红, 整轮直接中断(结构性劣势, gremlins 没有)。当前清单=包 `set_conf.py` 的 `DEFAULT_DESELECT`, 新增/改名文本层守阵时同步核这张表, 漂移由包内 `test_mutants.py` 的 `DeselectTableTest` 兜底(文件或函数改名即判红); flaky 用例另表 `FLAKY_DESELECT`, run 与 verify 都自动 deselect。
@@ -55,12 +55,12 @@ user-invocable: true
 9-15 是流程约束(脚本没法内建, 靠执行时守):
 
 9. 池要覆盖被测包的「函数面」—— 池窄到只剩几个文件时, 被测包里没有被池碰过的函数会整片落进 `no tests`, 那批变异连三分类都做不了; 定池时先核「目标包的公开函数有没有对应的池内用例」, 缺的先补进池再跑。
-10. S4 的规模要主动收窄 —— 逐条跑全套件是整轮时间大头(~15s/条); 别对「全部存活」无差别开跑: 先用 `mutants.report` 的汇总挑优先文件(判据密度×出错代价高的档), 或按变异形态(`continue→break`/边界/`and-or`/语句删除)筛, 再 `mutants.verify`。基线不必全绿 —— `verify` 自带一遍基线, 判据是差集; 但基线越红判据越弱, 真要做量化结论先把平台失败修绿。
-11. 复跑要带「新守阵」时用 `--no-refresh` —— `mutants.run` 默认会 `git checkout -f` 把镜像刷成 develop, 未提交的测试改动会被冲掉; 补测后的复跑先把新测试 `cp` 进镜像 `tests/`, 再 `--no-refresh`。S4 要的是 develop 的全套件, 用默认(刷新)即可。
+10. S4 的规模要主动收窄 —— 逐条跑全套件是整轮时间大头(~15s/条); 别对「全部存活」无差别开跑: 先用 `mutants.step -- report` 的汇总挑优先文件(判据密度×出错代价高的档), 或按变异形态(`continue→break`/边界/`and-or`/语句删除)筛, 再 `mutants.step -- verify`。基线不必全绿 —— `verify` 自带一遍基线, 判据是差集; 但基线越红判据越弱, 真要做量化结论先把平台失败修绿。
+11. 复跑要带「新守阵」时用 `--no-refresh` —— `mutants.step -- run` 默认会 `git checkout -f` 把镜像刷成 develop, 未提交的测试改动会被冲掉; 补测后的复跑先把新测试 `cp` 进镜像 `tests/`, 再 `--no-refresh`。S4 要的是 develop 的全套件, 用默认(刷新)即可。
 12. 每轮实施完成后同步更新常驻锚 §07 覆盖进度总表 —— 跑完一轮(出基线切片)就改该包那一行(日期/变异数/杀死率/轮次/状态/切片链接), 新包先插行; 不更视为该轮未收尾。规程见下节「覆盖进度总表(收尾必更)」。
-13. 手上只有「变异形态」没有 id 时, 走形态级手搓复验, 别硬凑 `mutants.verify` —— 真洞 issue 常只写形态给不出 id, 而 `mutants.verify` 是按 id 工作的。做法见下节「形态级手搓复验(无 id 时的第二条路)」。
-14. 并行会话别共用同一份镜像仓 —— 容器是全宿主共享的, 同 target 的并行会话仍互冲: `mutants.run` 每次都 `rm -rf mutants`, 并行会话一开跑就把你正在跑的 `mutants/<pkg>/*.meta` 一起删掉。同目标并行用 `--mirror <容器内绝对路径>` 各占一份(`report`/`verify` 带同一个 `--mirror`), 并存时把 `--children` 降到 2(对方 3); 不同目标用按 `--target` 派生的默认仓即天然隔离。判别与处置见 `kb.pit show mutants-shared-mirror`。
-15. 整包单轮可能 >60min, 且被截断后可续跑(`mutants.run` timeout 7200s) —— 撞超时不要从零重跑: mutmut 对未变函数保留既有 `exit_code`, 直接在容器里进镜像仓续跑会跳过已有结果、只补余量, 与整跑等价(配方见包 note)。注意续跑必须绕过 `mutants.run`(它每次都 `rm -rf mutants` 把续跑点删掉); 结果照旧落 `mutants/*.meta`, 之后 `mutants.report` 正常读。更稳的是先按模块切(见「派生计划」§5 停手点)。
+13. 手上只有「变异形态」没有 id 时, 走形态级手搓复验, 别硬凑 `mutants.step -- verify` —— 真洞 issue 常只写形态给不出 id, 而 `mutants.step -- verify` 是按 id 工作的。做法见下节「形态级手搓复验(无 id 时的第二条路)」。
+14. 并行会话别共用同一份镜像仓 —— 容器是全宿主共享的, 同 target 的并行会话仍互冲: `mutants.step -- run` 每次都 `rm -rf mutants`, 并行会话一开跑就把你正在跑的 `mutants/<pkg>/*.meta` 一起删掉。同目标并行用 `--mirror <容器内绝对路径>` 各占一份(`report`/`verify` 带同一个 `--mirror`), 并存时把 `--children` 降到 2(对方 3); 不同目标用按 `--target` 派生的默认仓即天然隔离。判别与处置见 `kb.pit show mutants-shared-mirror`。
+15. 整包单轮可能 >60min, 且被截断后可续跑(`mutants.step -- run` timeout 7200s) —— 撞超时不要从零重跑: mutmut 对未变函数保留既有 `exit_code`, 直接在容器里进镜像仓续跑会跳过已有结果、只补余量, 与整跑等价(配方见包 note)。注意续跑必须绕过 `mutants.step -- run`(它每次都 `rm -rf mutants` 把续跑点删掉); 结果照旧落 `mutants/*.meta`, 之后 `mutants.step -- report` 正常读。更稳的是先按模块切(见「派生计划」§5 停手点)。
 
 1-8 条全部由 `.commands/mutants/` 包的脚本内建(它们是「看着正常但不生效」的写法), 正常路径不需要手工拼; 逐条取证与 14 条坑的完整表在报告 §10。
 
@@ -68,14 +68,14 @@ user-invocable: true
 
 | task id | 干什么 | 什么时候用 |
 |---|---|---|
-| `commands run mutants.setup` | 建/刷新容器内镜像仓+装工具 | 首次, 或镜像落后时(其余命令会自动确保) |
-| `commands run mutants.run -- <目标glob> <池文件...>` | 对某包/模块跑一轮 mutmut | 主力: 每轮审计 |
-| `commands run mutants.report -- <目标glob>` | 把上一轮的存活/未覆盖变异导出成带 diff 的清单+按状态/按模块汇总 | 首轮跑完, 三分类之前(`mutmut results` 只有 id, 没有文件:行与变异内容) |
-| `commands run mutants.verify -- --from-report <清单>` | 对候选逐条 apply → 跑全套件 → 还原, 记 KILLED/SURVIVED(判据=本次失败-基线失败的差集, 基线常红不影响) | S4 手工确认的机械化(整轮时间大头, 先缩小候选) |
-| `commands run mutants.gremlins -- <目标文件> <池文件...>` | Windows 侧兜底/交叉验证 | 不想开容器、用第二工具在 Windows 侧核对数字 |
-| `commands run mutants.status` | 看镜像状态+上一轮结果摘要 | 轮次之间回看 |
+| `commands run mutants.step -- setup` | 建/刷新容器内镜像仓+装工具 | 首次, 或镜像落后时(其余命令会自动确保) |
+| `commands run mutants.step -- run <目标glob> <池文件...>` | 对某包/模块跑一轮 mutmut | 主力: 每轮审计 |
+| `commands run mutants.step -- report <目标glob>` | 把上一轮的存活/未覆盖变异导出成带 diff 的清单+按状态/按模块汇总 | 首轮跑完, 三分类之前(`mutmut results` 只有 id, 没有文件:行与变异内容) |
+| `commands run mutants.step -- verify --from-report <清单>` | 对候选逐条 apply → 跑全套件 → 还原, 记 KILLED/SURVIVED(判据=本次失败-基线失败的差集, 基线常红不影响) | S4 手工确认的机械化(整轮时间大头, 先缩小候选) |
+| `commands run mutants.step -- gremlins <目标文件> <池文件...>` | Windows 侧兜底/交叉验证 | 不想开容器、用第二工具在 Windows 侧核对数字 |
+| `commands run mutants.step -- status` | 看镜像状态+上一轮结果摘要 | 轮次之间回看 |
 
-- 细节(`<args>` 形态/缺省池/退出码语义)用 `commands run show mutants.run` 取, 不要翻文档。
+- 细节(`<args>` 形态/缺省池/退出码语义)用 `commands show mutants.step` 取, 不要翻文档。
 - 包内深读(为什么这么写/排障/结果怎么读)在 `.commands/mutants/references/` —— 按 `doc` 指针读, 别整读。
 - 别为跑变异去动主仓库的 `pyproject.toml`/`.venv` —— 镜像与工具在容器侧独立, 主仓库环境不动(报告 §01 的沙箱纪律)。
 
@@ -83,12 +83,12 @@ user-invocable: true
 
 入场条件: 基线全绿(`commands run test.quick` 过)。不绿先修, 别跑变异。
 
-1. 定目标与池 —— 一个包或一个模块; 池=直接相关的那几个测试文件(先核「覆盖函数面」, 见硬约束 9)。目标里必须有 mutmut 能变异的语句面(分支/默认值/字符串字面量/边界这些真实逻辑) —— 纯 Protocol/常量单点类模块会生成 0 变异, stats 阶段报「no test case for any mutant」提前收工, 看着像环境坏了(实例与处置见 `mutants.run` note)。开跑前 `mutants.status` 的注册表为空(`mutants/` 无 `.meta`)就是中招, 换目标, 不是修环境。
-2. 跑一轮 —— `commands run mutants.run -- --target '<glob>' --pool <池...>`; 记下变异数/杀死率/耗时/工具版本/选择池。
-3. 导出清单 —— `commands run mutants.report -- --target '<glob>'`; 拿到带 diff 的清单+按状态/按模块汇总。(别拿 `mutmut results` 的纯 id 清单去分类 —— 没有变异内容判不了真洞/等价。)
+1. 定目标与池 —— 一个包或一个模块; 池=直接相关的那几个测试文件(先核「覆盖函数面」, 见硬约束 9)。目标里必须有 mutmut 能变异的语句面(分支/默认值/字符串字面量/边界这些真实逻辑) —— 纯 Protocol/常量单点类模块会生成 0 变异, stats 阶段报「no test case for any mutant」提前收工, 看着像环境坏了(实例与处置见 `mutants.step -- run` note)。开跑前 `mutants.step -- status` 的注册表为空(`mutants/` 无 `.meta`)就是中招, 换目标, 不是修环境。
+2. 跑一轮 —— `commands run mutants.step -- run --target '<glob>' --pool <池...>`; 记下变异数/杀死率/耗时/工具版本/选择池。
+3. 导出清单 —— `commands run mutants.step -- report --target '<glob>'`; 拿到带 diff 的清单+按状态/按模块汇总。(别拿 `mutmut results` 的纯 id 清单去分类 —— 没有变异内容判不了真洞/等价。)
 4. 三分类 —— 逐条判「真洞/等价变异/假存活」(见下节)。分类是人的动作, 不是工具输出。
 5. 手工确认(S4) —— 两路, 按手上有什么选:
-   - id 级(有 id 清单): `commands run mutants.verify -- --from-report <清单> [--only-status survived]`, 对每条候选在全套件下 apply → 跑 → 还原。这是量化与逐 id 归因的唯一判据; 先按硬约束 10 收窄。KILLED=假存活(全套件能杀, 只是池没选到); SURVIVED=真洞候选(夹着少量等价变异, 逐个判)。判据是与基线的差集(开跑先量一遍未变异套件的既有失败集合); `APPLY_FAIL`/`TIMEOUT`/`UNKNOWN` 是未判定, 不算 SURVIVED; 重跑同一命令会自动重试。
+   - id 级(有 id 清单): `commands run mutants.step -- verify --from-report <清单> [--only-status survived]`, 对每条候选在全套件下 apply → 跑 → 还原。这是量化与逐 id 归因的唯一判据; 先按硬约束 10 收窄。KILLED=假存活(全套件能杀, 只是池没选到); SURVIVED=真洞候选(夹着少量等价变异, 逐个判)。判据是与基线的差集(开跑先量一遍未变异套件的既有失败集合); `APPLY_FAIL`/`TIMEOUT`/`UNKNOWN` 是未判定, 不算 SURVIVED; 重跑同一命令会自动重试。
    - 形态级(只有形态、没给 id): 按硬约束 13 手搓同构变异跑定向池(见下节)。这一路不产出存活计数, 只回答「这个形态的守阵在不在/新补的守阵是不是空转」。
 6. 处置 —— 真洞 → 各自入池(`test` 缺口/`bug`)或当场补断言(走正常测试流程, 补完 `commands run test.full -- --reason "变异修复后全量复核"`); 补的守阵必须红验(套上同构变异 → 目标用例变红 → 还原复绿, 源码零残留)。等价变异 → 记一笔「为什么等价」, 不追。假存活 → 记一笔「相关测试不在池里」, 必要时加进池下一轮复跑。
 7. 复跑 —— 同一目标同一池再跑一轮(带新守阵时见硬约束 11), 看存活数是否下降(换池的数字不可比)。
@@ -105,7 +105,7 @@ user-invocable: true
 
 存活数是「选择池」的函数 —— 实测同一 `utils.py` 只换池, 存活 97 → 70(−27%); 一个被判存活的变异, 拿全套件手工验证其实是被杀死的。这条不先立规矩就投产, 第一份存活清单会被当成缺口单, 人力全浪费在伪洞上。完整判据见坑档 `kb.pit show mutation-pool-artifact`。
 
-推论: 假存活率也是池宽的函数, 池宽时 `mutants.verify` 帮不上忙 —— 池宽到覆盖整包时, S4 抽验全是 SURVIVED、零假存活(池内测试碰过几乎所有函数, 没有「池外能杀」的候选可捞); 池窄时同一动作捞到大量假存活。池宽时别指望 `mutants.verify` 缩小候选(它只会把候选原样确认一遍), 工作量落在读 diff 判真洞 vs 等价(机器给不了); 池窄时它才是「捞假存活」的利器。判据是「池内测试有没有碰过这个函数」(实测见包内 why.md)。
+推论: 假存活率也是池宽的函数, 池宽时 `mutants.step -- verify` 帮不上忙 —— 池宽到覆盖整包时, S4 抽验全是 SURVIVED、零假存活(池内测试碰过几乎所有函数, 没有「池外能杀」的候选可捞); 池窄时同一动作捞到大量假存活。池宽时别指望 `mutants.step -- verify` 缩小候选(它只会把候选原样确认一遍), 工作量落在读 diff 判真洞 vs 等价(机器给不了); 池窄时它才是「捞假存活」的利器。判据是「池内测试有没有碰过这个函数」(实测见包内 why.md)。
 
 为什么机器提名+手工确认: 手工红验回答「我刚写的守阵是不是空转」(与行为同构, 是收尾动作); 机器变异回答「哪些地方我从没想过要写守阵」—— 后者人做不了(没人会去改自己没动过的那几万行)。两者是分工, 不是替换。
 
@@ -113,7 +113,7 @@ user-invocable: true
 
 ## 形态级手搓复验(无 id 时的第二条路)
 
-什么时候用: 候选是「形态」而不是 id —— 真洞 issue 只写了「默认值换成 None」「实参被删」这类描述; 或者要验的变异工具根本不会生成(见下)。此时 `mutants.verify` 无从下手。
+什么时候用: 候选是「形态」而不是 id —— 真洞 issue 只写了「默认值换成 None」「实参被删」这类描述; 或者要验的变异工具根本不会生成(见下)。此时 `mutants.step -- verify` 无从下手。
 
 做法(一份临时脚本, 落 `tmp-analysis/`, 已 gitignore; 入池前删或不提交都行):
 
@@ -121,13 +121,13 @@ user-invocable: true
 2. 逐条: `read_bytes` → 替换/删行 → 跑定向池(就那几个相关测试文件, 不是全套件) → 原字节回写还原。
 3. 同一份脚本跑两遍: 补测前=形态复验(存活几条 → 缺口在不在, 顺带发现「已被既有守阵杀死」的过期条目); 补测后=红验(必须全红, 否则守阵空转)。
 
-成本: ≈3s/条(定向池) vs `mutants.verify` ≈15s/条(全套件), 且复验+红验两轮共用同一份脚本。
+成本: ≈3s/条(定向池) vs `mutants.step -- verify` ≈15s/条(全套件), 且复验+红验两轮共用同一份脚本。
 
 另一种用途(工具做不到的): mutmut 只在现有代码上做变换, 造不出「能让差别显形的输入」—— 派生值==字段默认时, 现存代码上的那条删除是等价变异, mutmut 里根本没有可用条目; 手搓可以自己造变异+自己造输入(合成档案/反向对照配置), 把「守阵真的看得见篡改」验出来。
 
 边界(别越界):
 
-- 手搓变异不是 mutmut 的编号, 不能拿它的条数报「存活数/杀死率」, 也不与复跑的新杀条目逐 id 对应 —— 量化仍然只认 `mutants.run` 同目标同池复跑。切片里要如实写「手搓 N 条用于形态复验与红验, 量化数字来自 mutmut 复跑」。
+- 手搓变异不是 mutmut 的编号, 不能拿它的条数报「存活数/杀死率」, 也不与复跑的新杀条目逐 id 对应 —— 量化仍然只认 `mutants.step -- run` 同目标同池复跑。切片里要如实写「手搓 N 条用于形态复验与红验, 量化数字来自 mutmut 复跑」。
 - 锚点纪律(否则「看着在验、其实没验到」): 锚点 `count != 1` 必须报错停手(报 `ANCHOR-MISS` 而不是假绿); 字节层比对时锚点要 `.encode()`(拿 str 锚点比 bytes 行恒不相等); 单行锚点在同文件里出现在两个函数就带上相邻行; 缩进用 `" " * N` 拼, 不手抄。四种失配形态与处置见 `kb.pit show redverify-anchor-lineendings-global-traffic-monitor-s3`。
 
 ## 记录口径 (每轮一条基线切片)
@@ -152,7 +152,7 @@ user-invocable: true
 
 常驻排期锚 issue `memory-bank/issues/<stamp>-test-mutation-audit-standing.html` 的 §07 覆盖进度总表是「覆盖到哪几个包了」的唯一事实源 —— 该表一行一个包/模块, 列为: 包/模块(目标名) · 上次测试日期(`YYYY-MM-DD`) · 变异数(该轮实测总数, 复跑不叠加取当轮) · 杀死率(首轮 → 复跑, 无复跑则单值) · 编号/轮次(任务档案里的轮次号) · 状态(三档: `待做`/`已做(余量在池)`/`已做(已清)`) · 基线切片/计划/任务档案链接(切片取最近一次)。
 
-更新时机(硬约束 12): 每次变异测试实施完成后 —— 即某包跑完一轮(`mutants.run`)并产出基线切片 —— 必须同步更新该表再走收尾回写: 该包那一行的日期/变异数/杀死率/轮次/状态/切片链接; 状态从 `待做` 变 `已做` 同步改; 新开一个包前先插一行(状态 `待做`), 跑完再填数字 —— 不允许出现「只有数字没有切片」的行。
+更新时机(硬约束 12): 每次变异测试实施完成后 —— 即某包跑完一轮(`mutants.step -- run`)并产出基线切片 —— 必须同步更新该表再走收尾回写: 该包那一行的日期/变异数/杀死率/轮次/状态/切片链接; 状态从 `待做` 变 `已做` 同步改; 新开一个包前先插一行(状态 `待做`), 跑完再填数字 —— 不允许出现「只有数字没有切片」的行。
 
 为什么不违反「issue 不记流水」: 这张表只放汇总刻度+指针(一行一个包), 轮次明细仍在基线切片与任务档案里, 不是再记一遍流水。
 
@@ -166,9 +166,9 @@ user-invocable: true
 
 1. 范围与目标 —— `src/auto_qb/<X>/`(glob 写全); 目标函数/类清单(按「判据密度 × 出错代价」排); 为什么先它: 引报告 §11 的对象优先级或 §09 的实测刻度(分数最低的先补); 显式排除不在范围内的文件/行为。
 2. 测算基数(用报告实测密度与单价外推, 别拍脑袋) —— 变异数 ≈ 行数 × 1.0, 单轮时长用报告 §08/§09 的实测单价外推。口径按目标 glob 命中的全行算, 别自作聪明剔除「纯数据声明」行(config 首轮精化后估算反被实测反超 26%); 估算只用于排期, 首轮一律以实测为准并原样记进切片。墙时别用单价外推 —— mutmut 按「估计快的先跑」, 长尾极不均匀: 大包排期按「每 1,000 变异 ≥12min」并留 2x 余量, 并在计划里写明「单轮 >60min 就按模块切」(见 §5 停手点)。池: 列出 X 的直接测试文件, 说明为何不用全 `tests/`, 并核「池是否覆盖目标包的函数面」(见硬约束 9)。
-3. 执行步骤(每步一条 `commands run <task>`, 不写裸命令): S1 环境 `mutants.setup`; S2 首轮 `mutants.run -- <X glob> <池...>`; S3 导出+三分类 `mutants.report` 拿带 diff 的清单 → 分类表(真洞/等价/假存活); S4 手工确认 `mutants.verify -- --from-report <清单>`(全套件 apply → 跑 → 还原), 先按硬约束 10 收窄候选, 候选若只有形态没给 id 改走硬约束 13(形态级手搓复验, 不进存活计数); S5 补测: 对确认的真洞加断言(正常测试流程+红验), 守阵要给「键在/键缺」两种输入(反向对照), 补完 `test.full`; S6 复跑: 同目标同池(带新守阵时 `--no-refresh`+先 cp 测试进镜像); S7 记录: 基线切片+真洞各自入池(issue 记得填 `doc-refs`); S8 更新常驻锚: 改 §07 覆盖进度总表该包那一行。
+3. 执行步骤(每步一条 `commands run <task>`, 不写裸命令): S1 环境 `mutants.step -- setup`; S2 首轮 `mutants.step -- run <X glob> <池...>`; S3 导出+三分类 `mutants.step -- report` 拿带 diff 的清单 → 分类表(真洞/等价/假存活); S4 手工确认 `mutants.step -- verify --from-report <清单>`(全套件 apply → 跑 → 还原), 先按硬约束 10 收窄候选, 候选若只有形态没给 id 改走硬约束 13(形态级手搓复验, 不进存活计数); S5 补测: 对确认的真洞加断言(正常测试流程+红验), 守阵要给「键在/键缺」两种输入(反向对照), 补完 `test.full`; S6 复跑: 同目标同池(带新守阵时 `--no-refresh`+先 cp 测试进镜像); S7 记录: 基线切片+真洞各自入池(issue 记得填 `doc-refs`); S8 更新常驻锚: 改 §07 覆盖进度总表该包那一行。
 4. 验收(可判定): 每轮基线切片字段齐(见「记录口径」); 真洞全部已入池或已补测; 复跑存活数 ≤ 首轮(同池); 常驻锚 §07 覆盖进度总表已同步该包行(硬约束 12) —— 日期/变异数/杀死率与切片逐位一致且挂了切片链接。
-5. 风险与停手点: 基线不绿 → 停, 先修; 容器僵死/无响应 → `docker restart auto-qb-testbed` 后降 `--max-children` 重来(镜像仓在容器可写层, restart 保留; 池越宽内存越紧 → 回定向池); 单轮墙时超 60min(撞 `mutants.run` 的 7200s timeout)或内存吃紧 → 按模块再切(先跑最大单模块, 再逐模块), 别硬撑整包, 已跑一半的可用 mutmut 续跑补齐(硬约束 15); 同目标有并行会话在跑变异 → `--mirror` 各占一份+降 `--children`(硬约束 14), 不同目标各用默认镜像仓即可。
+5. 风险与停手点: 基线不绿 → 停, 先修; 容器僵死/无响应 → `docker restart auto-qb-testbed` 后降 `--max-children` 重来(镜像仓在容器可写层, restart 保留; 池越宽内存越紧 → 回定向池); 单轮墙时超 60min(撞 `mutants.step -- run` 的 7200s timeout)或内存吃紧 → 按模块再切(先跑最大单模块, 再逐模块), 别硬撑整包, 已跑一半的可用 mutmut 续跑补齐(硬约束 15); 同目标有并行会话在跑变异 → `--mirror` 各占一份+降 `--children`(硬约束 14), 不同目标各用默认镜像仓即可。
 
 计划的边界: 计划只写「怎么修/为什么这么修」, 不在计划里实施。执行时按 [memory-bank skill](../memory-bank/SKILL.md) 立任务档案, 轮次进档案。
 
@@ -179,6 +179,6 @@ user-invocable: true
 - 静态守阵盲区(变异测试补不了文本层守阵的缺陷, 两者各管一层)在 `kb.pit show static-guard-mutation`。
 - 结果怎么读/状态存在哪(`mutmut results` 只有 id; 状态在 `mutants/<路径>.meta`, `mutmut-cache.db` 是 0 字节的幌子)在包内 [references/why.md](../../../.commands/mutants/references/why.md) —— 排障时才读。
 - 手搓复验脚本的锚点失配 —— 共同后果是变异压根没生效却被判「存活」, 与「守阵真的挡不住」在输出上无法区分; 唯一兜底是「`count != 1` 就报 `ANCHOR-MISS` 停手」。见 `kb.pit show redverify-anchor-lineendings-global-traffic-monitor-s3`。
-- 壳层 `$PWD`/`$()` 失真 —— 容器形态不适用(`mutants.*` 全走 `docker exec`, 无该坑); 历史留痕(WSL 形态)见 `kb.pit show mutants-wsl-shell`。
+- 壳层 `$PWD`/`$()` 失真 —— 容器形态不适用(`mutants.step` 全走 `docker exec`, 无该坑); 历史留痕(WSL 形态)见 `kb.pit show mutants-wsl-shell`。
 - 并行共用镜像会被对方冲毁 —— 不同 target 用默认镜像仓即天然隔离; 判别与处置见 `kb.pit show mutants-shared-mirror`(硬约束 14)。
 - S4 手工通道别直 apply 伪 hunk —— dump 的 `@@` 行号会漂移, 直接拿伪 hunk 打 patch 可能空读却 rc=0 假成功; 做法=定位唯一匹配行后整文件 post-image cp, 以 post-image 复跑为准。见包内 references/why.md 的「S4 手工通道」。

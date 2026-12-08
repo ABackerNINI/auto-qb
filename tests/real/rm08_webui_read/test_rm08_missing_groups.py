@@ -16,7 +16,7 @@ IP), 零 DNS 零外连; 种子全程 paused 不 announce。
 只发 GET /api/sites/missing, 零写侧操作; 断言全部落在端点载荷上。
 
 跑法: `uv run pytest tests/real/rm08_webui_read/test_rm08_missing_groups.py -q --no-cov`
-(同目录 conftest 串行锁自动生效)。收尾: real.seed.rm --all + real.seed.clean 清自造种子与
+(同目录 conftest 串行锁自动生效)。收尾: real.seed -- rm --all + real.seed -- clean 清自造种子与
 .work 残留。
 """
 from __future__ import annotations

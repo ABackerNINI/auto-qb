@@ -1,6 +1,6 @@
 id: tests-real-qb-api-traps-real-seed-add-torrent-work-seeds-out
 class: testing
-title: real.seed add 的 .torrent 默认落 .work/seeds/,用例目录要用 --out 钉回
+title: real.seed -- add 的 .torrent 默认落 .work/seeds/,用例目录要用 --out 钉回
 triggers:
   - 在 rmNN 用例目录里造种子不给 `--out` —— .torrent 落到 `tests/real/.work/seeds/<stem>.torrent`
   - 与用例取证分离。

@@ -2,7 +2,7 @@
 
 计划单点:
 [memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html](../../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html)
-§03 入口 task 族表(mutants.* 六条) / §04 S4 / §06 D6。
+§03 入口 task 族表(mutants.step 六步) / §04 S4 / §06 D6。
 
 用法::
 
@@ -202,7 +202,7 @@ def check_mirror(mirror: str) -> None:
     Git Bash 会把未加引号的 `~/auto-qb-mut` 展开成本机家目录(`C:/Users/...`), 手工敲
     `--mirror /root/...` 时 MSYS 还会把容器绝对路径改写成 `C:/Program Files/Git/root/...`
     (MSYS_NO_PATHCONV 坑, 见 linux_ci.py 头注)。这种错**不会报错**, 只会让后续步骤在容器里
-    莫名其妙地失败 —— 所以在这里停手, 而不是让它跑下去。走 `commands run mutants.*` 时
+    莫名其妙地失败 —— 所以在这里停手, 而不是让它跑下去。走 `commands run mutants.step -- <子命令>` 时
     参数经 python argv 直传, 不受影响。
     """
     if re.match(r"^[A-Za-z]:[\\/]", mirror) or mirror.startswith("\\\\"):
@@ -375,7 +375,7 @@ def cmd_run(args: argparse.Namespace) -> int:
              "还要与并行会话共存, R5), 强烈建议给定向池")
     # 清缓存: 目标/池一变, 旧 mutants/ 会让 mutmut 保留旧结果并「0 files mutated」提前收工(实测)
     _say("[4/6] 清 mutants/ 与 mutmut-cache.db")
-    _say("[WARN] 该清理会一并清掉同镜像仓里其它目标的 mutmut 注册表 —— 换目标跑 verify 前必须对该目标重跑 mutants.run")
+    _say("[WARN] 该清理会一并清掉同镜像仓里其它目标的 mutmut 注册表 —— 换目标跑 verify 前必须对该目标重跑 mutants.step -- run")
     _exec(f"cd {mq} && rm -rf mutants mutmut-cache.db")
     _say(f"[5/6] 写 [tool.mutmut] (目标 / 池 / forkserver / deselect / timeout_multiplier={args.timeout_multiplier:g})")
     pool = " ".join(_bq(p) for p in args.pool)
@@ -471,7 +471,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     if proc.returncode != 0:
         for line in (proc.stdout + "\n" + proc.stderr).splitlines()[-20:]:
             _say(line)
-        _say(f"[FAIL] 导出失败(rc={proc.returncode}) —— 先在镜像里跑一轮 mutants.run")
+        _say(f"[FAIL] 导出失败(rc={proc.returncode}) —— 先在镜像里跑一轮 mutants.step -- run")
         return 1
 
     text = proc.stdout
@@ -485,18 +485,20 @@ def cmd_report(args: argparse.Namespace) -> int:
     _say(f"[结果] 导出 {n} 条(带 diff) -> {path}")
     for line in proc.stderr.strip().splitlines():
         _say(line)
-    _say(f"[下一步] 挑候选后: commands run mutants.verify -- --from-report \"{path}\"")
+    _say(f"[下一步] 挑候选后: commands run mutants.step -- verify --from-report \"{path}\"")
     return 0
 
 
 def _candidate_ids(args: argparse.Namespace) -> list[str]:
-    """候选 id 来源: --ids-file 直给, 或 --from-report 从 mutants.report 的产物里按状态挑。"""
+    """候选 id 来源: --ids-file 直给, 或 --from-report 从 mutants.step -- report 的产物里按状态挑。"""
     src = args.ids_file or args.from_report
     try:
         lines = Path(src).read_text(encoding="utf-8").splitlines()
     except OSError as exc:
-        raise Fail(f"候选清单读不到({src}): {exc} —— --from-report 要用 mutants.report 的产物路径, "
-                   "--ids-file 每行一条 id") from None
+        raise Fail(
+            f"候选清单读不到({src}): {exc} —— --from-report 要用 mutants.step -- report 的产物路径, "
+            "--ids-file 每行一条 id"
+        ) from None
     if args.ids_file:
         return [x.strip() for x in lines if x.strip()]
     want = {s.strip() for s in (args.only_status or "survived").split(",") if s.strip()}
@@ -689,19 +691,21 @@ def _check_registry(mirror: str) -> None:
     reg = _exec(f"cd {_bq(mirror)} && find mutants -name '*.meta' -printf '%s %p\\n' 2>/dev/null", check=False)
     entries = [ln.strip() for ln in reg.stdout.splitlines() if ln.strip()]
     if reg.returncode != 0 or not entries:
-        raise Fail("镜像里没有 mutmut 注册表(mutants/**/*.meta) —— 先跑 mutants.run 该目标再 verify; "
+        raise Fail("镜像里没有 mutmut 注册表(mutants/**/*.meta) —— 先跑 mutants.step -- run 该目标再 verify; "
                    "单文件轮会清掉其它目标的注册表")
     empty = [ln.split(None, 1)[-1] for ln in entries if ln.split(None, 1)[0] == "0"]
     if empty:
-        raise Fail(f"镜像里的 mutmut 注册表为空(0 字节): {', '.join(empty)} —— "
-                   "空注册表没有可验证的变异(等同缺失), 先跑 mutants.run 该目标再 verify")
+        raise Fail(
+            f"镜像里的 mutmut 注册表为空(0 字节): {', '.join(empty)} —— "
+            "空注册表没有可验证的变异(等同缺失), 先跑 mutants.step -- run 该目标再 verify"
+        )
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
     """S4 的机械化: 对候选逐条 `mutmut apply` → 跑**全套件** → 还原, 记 KILLED / SURVIVED。
 
     KILLED = 全套件能杀 ⇒ 池没选到(假存活); SURVIVED = 全套件仍杀不掉 ⇒ 真洞候选或等价变异。
-    这是整轮的时间大头(实测 ~15s/条), 所以先 `mutants.report` 再挑候选。**幂等可续跑**:
+    这是整轮的时间大头(实测 ~15s/条), 所以先 `mutants.step -- report` 再挑候选。**幂等可续跑**:
     同一全套件命令指纹下, 已写进结果文件的 id 会跳过; 套件配置变化会换证据文件并重验。
 
     **判据是差集, 不是「套件有没有失败」**: 先跑一遍未变异套件拿到基线失败集合, 每条候选只看
@@ -712,7 +716,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
     复现不了记 FLAKY(未判定)。
     """
     if not (args.from_report or args.ids_file):
-        raise Fail("verify 需要 --from-report(用 mutants.report 的产物)或 --ids-file")
+        raise Fail("verify 需要 --from-report(用 mutants.step -- report 的产物)或 --ids-file")
     ids = _candidate_ids(args)
     if not ids:
         raise Fail("候选为空 —— 核 --only-status / --ids-file / 报告文件")
@@ -830,7 +834,7 @@ def _status_script(mirror: str) -> str:
     m = _bq(mirror)
     return f"""set -u
 m={m}
-if [ ! -d "$m" ]; then echo "[FAIL] 镜像不存在($m), 先跑 mutants.setup"; exit 3; fi
+if [ ! -d "$m" ]; then echo "[FAIL] 镜像不存在($m), 先跑 mutants.step -- setup"; exit 3; fi
 cd "$m" || exit 3
 echo "mirror=$m"
 echo "head=$(git rev-parse --short HEAD 2>/dev/null || echo none)"
@@ -846,7 +850,7 @@ def _status_all_script() -> str:
     """全部镜像仓的概览(容器 bash): 每仓一行 head + 未杀死条数; 根目录不存在不算失败。"""
     return f"""set -u
 root={_bq(MUTATION_ROOT)}
-if [ ! -d "$root" ]; then echo "(还没有镜像仓: $root 不存在, 先跑 mutants.setup)"; exit 0; fi
+if [ ! -d "$root" ]; then echo "(还没有镜像仓: $root 不存在, 先跑 mutants.step -- setup)"; exit 0; fi
 found=0
 for d in "$root"/*/; do
   [ -d "$d" ] || continue
@@ -858,7 +862,7 @@ for d in "$root"/*/; do
   [ -x "$d/.venv/bin/mutmut" ] || nk='?'
   echo "mirror=$d head=$head not_killed=$nk"
 done
-[ "$found" = 1 ] || echo "(mutation/ 下还没有镜像仓, 先跑 mutants.setup)"
+[ "$found" = 1 ] || echo "(mutation/ 下还没有镜像仓, 先跑 mutants.step -- setup)"
 exit 0"""
 
 
@@ -922,7 +926,7 @@ def main(argv: list[str] | None = None) -> int:
         "--status", default="survived,no tests,timeout,suspicious,segfault", help="report: 导出哪些状态(逗号分隔; 默认全部非 killed)"
     )
     p.add_argument("--limit", type=int, default=0, help="report: 最多导出多少条(0 = 不限)")
-    p.add_argument("--from-report", help="verify: 用 mutants.report 的产物文件挑候选")
+    p.add_argument("--from-report", help="verify: 用 mutants.step -- report 的产物文件挑候选")
     p.add_argument("--ids-file", help="verify: 直接给一份候选 id 清单(每行一条)")
     p.add_argument("--only-status", default="survived", help="verify: 从 --from-report 里挑哪些状态(默认 survived)")
     p.add_argument("--mirror", default="", help=f"镜像仓容器内绝对路径(默认空 = 按 --target 派生 {MUTATION_ROOT}/<pkg>)")

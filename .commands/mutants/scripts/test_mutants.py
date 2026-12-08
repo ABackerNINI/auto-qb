@@ -581,7 +581,7 @@ class RegistryPrecheckTest(unittest.TestCase):
         status, msg = self._run(stdout="")
         self.assertEqual(status, "FAIL")
         self.assertIn("没有 mutmut 注册表", msg)
-        self.assertIn("先跑 mutants.run", msg)
+        self.assertIn("先跑 mutants.step -- run", msg)
 
     def test_find_error_is_treated_as_missing(self):
         status, msg = self._run(rc=2, stdout="")
@@ -593,7 +593,7 @@ class RegistryPrecheckTest(unittest.TestCase):
         self.assertEqual(status, "FAIL")
         self.assertIn("注册表为空(0 字节)", msg)
         self.assertIn("mutants/src/x.py.meta", msg)
-        self.assertIn("先跑 mutants.run", msg)
+        self.assertIn("先跑 mutants.step -- run", msg)
         self.assertNotIn("没有 mutmut 注册表", msg)
 
     def test_one_empty_meta_among_others_still_fails(self):
@@ -615,7 +615,7 @@ class CandidateIdsTest(unittest.TestCase):
         with self.assertRaises(mutants.Fail) as ctx:
             mutants._candidate_ids(args)
         self.assertIn("候选清单读不到", str(ctx.exception))
-        self.assertIn("mutants.report", str(ctx.exception))
+        self.assertIn("mutants.step -- report", str(ctx.exception))
 
     def test_ids_file_lines_are_trimmed_and_blanks_dropped(self):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as fh:
@@ -628,7 +628,7 @@ class CandidateIdsTest(unittest.TestCase):
             os.unlink(path)
 
     def test_from_report_filters_by_only_status(self):
-        """主线分支: mutants.report 的产物按 `@@@ <id> :: <status>` 解析, --only-status 只挑对应 id。"""
+        """主线分支: mutants.step -- report 的产物按 `@@@ <id> :: <status>` 解析, --only-status 只挑对应 id。"""
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as fh:
             fh.write(
                 "# baseline 0 条既有失败\n"
