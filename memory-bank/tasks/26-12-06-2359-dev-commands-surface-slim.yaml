@@ -17,9 +17,9 @@ steps:
   evidence: 包级 tier=2 四包, 任务级 tier=2 41 条, pin 重标为五个, when 瘦身 12 条原文挪 note; 两条防回潮守卫入 test_commands_engine.py; 实测 list 一级 32 条、list --all 100 条、test.pkg 全绿; 默认输出 4748 字符超计划 4500 线 248(二级索引约 1091 字符+包级 when 未在瘦身清单), 经用户 2026-12-09 拍板接受偏差并记录
   updated: 2026-12-09 06:25
 - id: s4-merge-families
-  state: open
-  evidence: ''
-  updated: 2026-12-06 23:59
+  state: done
+  evidence: '四族全并: real.seed(4→1)/mutants(6→1) 见 C3, release(7→1) 见 C4, review.lane(7→1) 见 C5; task 100→80(一级32/二级48), 七步说明迁 references 并逐字等价, 代码保留; 退役 id 守卫与终验见 C5'
+  updated: 2026-12-09 09:00
 - id: s5-wrapup
   state: open
   evidence: ''
@@ -90,5 +90,20 @@ events:
   step: ''
   from: ''
   to: 'C4 评审修复与复评收口: 发现x修复对照表 —— F1 major .commands/release/scripts/release_step.py:132 引文逐字校验 pass, 问题=subprocess.run(timeout=) 到点只杀直接子进程 uv, 孙进程 git push/gh 成孤儿致报超时后 merge/tag 仍可能完成造成状态分叉, 修法=改 Popen+proc.wait(timeout) 与 _kill_tree(proc.pid) 的 taskkill /F /T /PID 整树杀(仅本次 Popen 明确 pid, 与引擎 run.py:277 同款豁免)+二次 wait 收尸+OSError 返1+非零 rc 透传, 测试行为=新增 DispatcherTest mock Popen 断言整树杀; F2 major test_release_pkg.py:41 分派行为零覆盖, 修法=新增 DispatcherTest 8 例覆盖无子命令/未知步骤 rc2、--list-steps 只读、参数透传、argv+cwd+timeout 构造、整树杀、启动失败、非零 rc; F3 minor :129 doc 指针只测存在, 修法=解析 steps.md 七节 when/note 与 STEPS 逐字同源比对并钉两处反引号; F4 minor :103 族 timeout 只查键存在, 修法=钉 timeout==1800 且 >=max(OLD_TIMEOUTS=ci-gate 1800)。处置全 fix, r2 三面 4 条检4/4 全过检; 修复增量 213 行触安全敏感面(.agents/skills/release/SKILL.md、steps.md、release_step.py)自查通道关闭, 重派 r3 三面复评(正确性/安全/测试缺口)pre 全 PASS、全部零发现、F1 语义等价与上轮契约未回退均复核; 最终 counts 修4/入池0/检4/4/轮2; test.pkg 827 passed+78 subtests, release 包 26 passed'
+- time: 2026-12-09 09:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'C5 review.lane 并族与退役 id 守卫收尾: review.lane 七步并一族(family/tier2/script=review_lane.py/timeout300取最坏值, 代码保留不删), 七步 when/note 逐字迁进新建 references/lane.md 并给 doc 指针; 非冻结面七个旧 id 全改写(包内代码/配置/测试 + 坑档 repo-snapshot-in-tree.yaml triggers), show 逐字等价抽查通过; task 86→80(一级32/二级48), list 默认输出 4317 字符≤4500。退役 id 守卫入 test_commands_engine.py: 清单=四族旧子命令+test.ascii-full+dev.e2e-check, 完整 id 边界正则, 剪枝冻结档案/.git/.review-cache/.codebuddy junction, 白名单5文件(两契约测试字面量 marker+行号 + howto-add-command.md:22 与 run.py:248 族提示示例 + why.md:183 C3 评审历史口径), 白名单口径经用户 2026-12-09 拍板 A 扩白名单不改文字; 合成探针覆盖白名单/边界近似串/真残留/越界行/冻结件全绿, 两条旧守卫红验实测(上限31/when72均红); AGENTS.md:12 写法含 list --all; guards.md:106-112 新起小节登记三条守卫(既有超 cap 债务未清理, 另开会话处理); test.pkg 829 passed+78 subtests, 台账按 _real_files_without_git 口径重建 45 行(三处行号 1411/2437/84)'
+- time: 2026-12-09 09:00
+  command: kb.step
+  step: s4-merge-families
+  from: open
+  to: done
+- time: 2026-12-09 11:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'C5 评审与三轮复评收口: r1 三面(正确性零发现/安全1 minor/测试缺口1 minor), 发现x修复对照 —— F1 minor tests/unit/test_commands_engine.py:352 安全面 _FULL_FILE_ALLOWLIST 三文件整文件豁免过宽(未来在其中新增真退役 id 调用会漏检), 用户先拍板 A 扩白名单后二次拍板收紧为精确豁免, 修法=_EXACT_ALLOWED_FILES 三元组(path,lineno,tid)精确映射(:310)+_allowed_literal 按 (posix,lineno)->tid 判定(:348), 只放行 howto-add-command.md:22 / run.py:248 的 real.seed.list 与 why.md:183 的 mutants.run, 同文件其它行(含同字面量)判红, why.md C3 评审历史口径原文未改; F2 minor :459 测试缺口 decoy 边界探针只测前向点号与后向字母/下划线, 修法=补前后字母数字下划线点号连字符共10方向近似串+三文件已知行放行/下一行同字面量判红探针; r2 复评(触安全敏感面不能自查)三面, 正确性零发现/安全零发现确认 F1 过宽真消除/测试缺口 1 minor F3= decoy 缺前向连字符探针, 修法=:464 加 k=-release.tag 补第11条, 边界类5字符前后10方向全齐; r3 复评三面全零发现,F1/F2/F3 均未回退, 11 文件指纹与基线一致; 三轮 pre 首行为 offline note, 按现态 local 重跑判 PASS 后归一化。最终 counts 修3/入池0/检3/3/轮3; test.pkg 829 passed+78 subtests; test.full 闸门 467s 全绿'
 hold: ''
-checksum: 35ddc15f497c99b65e68829259a43edbac3305d28f60f738bcafd1f4726ce268
+checksum: 836ea8d9027c58663b10cba441cbd9f5174c486472d917658965de4cdb86e7d7

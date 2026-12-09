@@ -9,7 +9,7 @@
   一旦加载, 会把这里的 git 子进程记成越界 POPEN, 整卷红(那是执行方式错, 不是代码缺陷)。
 
 ## 测试计划
-- ConfigTomlTest      config.toml 可解析 + [pack].name == "review" + 十七 task(review.pack/check/trace + review.lane 七子命令 + review.findings 四子命令 + review.dispatch 两子命令 + review.finalize 一子命令)必备键 + run 指向对应包内脚本(lane 系含子命令 token, trace/verify 系裸 python, findings 系 review_handoff.py 含子命令 token, dispatch 系 review_dispatch.py 含子命令 token) + 带 <args>
+- ConfigTomlTest      config.toml 可解析 + [pack].name == "review" + 十一 task(review.pack/check/trace + review.lane 单族 + review.findings 四子命令 + review.dispatch 两子命令 + review.finalize 一子命令)必备键 + 非族 run 指向对应包内脚本(trace/verify 系裸 python, findings 系 review_handoff.py 含子命令 token, dispatch 系 review_dispatch.py 含子命令 token) + 带 <args>; review.lane 单族 family=true/tier=2/script=review_lane.py/timeout=300 + doc 指针 lane.md 七节 when/note 与七步钉子逐字同源
 - LaneManifestTest    提交在库的 manifest.json 结构守阵: coverage.ok=true + 批次 id 唯一且前缀==route + routes 映射一致 + 文件跨批不重 + 批内不重 + 全部路径在分层范围内(src 代码文件/scripts py, 无 vendor/test_*) + registry 键齐
 - LaneScriptTest      review_lane.py 无参 rc=2(无参无动作) + --help rc=0
 - LaneConfigTest      lane.toml 数据外置守阵(S7): 本仓真实配置可加载(路线/批次数钉值+depth 词表+批次前缀+路径形态仓库相对) + 指纹与在库 manifest 同源(矩阵搬家零漂移钉, 改矩阵须显式重生成 manifest) + 分层范围行为(伪树上 src/scripts 收、vendor/tests/根散件排除) + 引导性报错守阵表(rc=2 含指路文案): 缺文件/缺矩阵/TODO 占位/坏 depth + 坏 TOML/缺节/缺必填字段/scope 形态/矩阵形态(路线缺 id、id 重复、路线无批、批次前缀、批次 id 重复、exact/globs 全空或类型错) + 路径形态(lane_dir 绝对或含 ../././/尾斜杠等非常规段原串逐段拒/snapshot_root 含 / 或绝对)
@@ -66,9 +66,56 @@ APP_V1 = "line one\nline two\nline three\n"
 # suppressBlankEmpty 敏感的两处分离改动(第 1 与第 11 行: U3 下两块 hunk, interHunk=3 合一)。
 HASH_APP_V1 = "l1\nl2\n\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\nl13\nl14\n"
 
+#: 七步说明钉子: 合并前七条 review.lane.<子命令> 的 when/note 逐字迁入 lane.md。
+LANE_STEPS = ("manifest", "claim", "start", "verify", "batch", "done", "smoke")
+LANE_WHEN = {
+    "manifest": "存量评审 R4（计划 26-11-05-2335）：S0 生成/重生成 manifest（批次矩阵+底册切片+覆盖守卫）",
+    "claim": "存量评审 R4：路线会话认领路线（claim -> ship.commit -> start）",
+    "start": "存量评审 R4：认领入库后导出冻结快照（repo 外，不切分支不动 HEAD）并打印三件套",
+    "verify": "存量评审 R4：每批 reviewer 派遣前与交回后的开工自检/收尾复核（三件套第 3 条）",
+    "batch": "存量评审 R4：单批评审完成（引文校验过后）勾选进度",
+    "done": "存量评审 R4：路线全部批次完成后翻终态",
+    "smoke": "存量评审 R4：S0 验收/环境变更后重验 —— 全环真冒烟（含重复认领与批次未齐两个负例断言）",
+}
+LANE_NOTE = {
+    "manifest":
+        "机器事实源生成器（D14/D17）：freeze 钉定=生成时点基线分支 tip（有远端 ls-remote 现查核验，未 sync 即拒；无远端稳态取本地 HEAD 免核验 D18；任何路线认领后拒绝重生成——冻结基线一经引用不可移动）+ 批次矩阵数据单点在包根 lane.toml（S7 外置：矩阵缺失/TODO 占位=引导性报错 D13），在冻结树临时解包上盘点（互斥+全覆盖守卫，重叠/漏配 rc=1 列清单）。产出 memory-bank/reports/attachments/legacy-review4/manifest.json。--dry-run 只演算",
+    "claim":
+        "--route R1..R5 --owner <标识> 必填。freeze 取 manifest 钉值（生成时点核验的基线分支 tip，D17），校验为其 HEAD 祖先 + 本地 HEAD==远端 tip（ls-remote 现查，未 sync 即拒；无远端稳态免核验 D18）+ 树净 + 基线分支。写 route-<R>.json（认领单点，重复认领拒）。认领后尽快 ship.commit 入库(防跨 clone 重复认领), 再 start",
+    "start":
+        "--route 必填；--fresh 重建快照；--snapshot 覆盖默认 <repo>/../auto-qb-review4-snap/<repo名>。git archive <freeze> 导出 + .snapshot-hash 标记；快照存在且标记吻合则复用（幂等）。打印存量适配三件套与首批文件。--dry-run 在临时目录真实解包后删除（验证 archive 链路不落盘）",
+    "verify":
+        "--route 必填。复核：快照在盘且标记==钉值 / 基线分支 / freeze 仍为祖先 / 树净（仅 lane 目录内允许落盘）。通过即打印下一批的文件清单+底册切片+三件套（可直接粘贴进派遣提示）",
+    "batch":
+        "--route --id <批次> 必填，--findings N 记该批通过 review.check 的发现数。进度单点在 route JSON（D10/D14）。批次未过 review.check 不得勾选",
+    "done":
+        "--route 必填。校验：无 pending 批次（完成判据=批次全覆盖无断号）+ route-<R>-findings.json 与 route-<R>-notes.md 在盘且 findings 是合法 JSON。翻 done 后 ship.commit 入库，S6 聚合会话接手",
+    "smoke":
+        "真实跑 claim/负例/start/verify/done 负例/逐批勾选/done 全环，结束删除 route JSON、findings、小结、快照目录（树恢复干净）。需树净；有远端时需网络（ls-remote），无远端稳态免网络（D18）",
+}
+
 
 def _load_cfg() -> dict:
     return tomllib.loads((PKG / "config.toml").read_text(encoding="utf-8"))
+
+
+def _lane_doc_sections() -> dict[str, dict[str, str]]:
+    """解析 lane.md 的七个 `## <子命令>` 小节, 取「何时用 / 注意」原文。"""
+    text = (PKG / "references/lane.md").read_text(encoding="utf-8")
+    sections: dict[str, dict[str, str]] = {}
+    current: str | None = None
+    for line in text.splitlines():
+        heading = re.match(r"^##\s+(\S+)\s*$", line)
+        if heading:
+            current = heading.group(1)
+            sections[current] = {}
+            continue
+        if current is None:
+            continue
+        field = re.match(r"^-\s*(何时用|注意)：(.*)$", line)
+        if field:
+            sections[current][field.group(1)] = field.group(2)
+    return sections
 
 
 def _run_script(*args: str, cwd: Path | None = None, input: str | None = None) -> subprocess.CompletedProcess:
@@ -165,13 +212,7 @@ class ConfigTomlTest(unittest.TestCase):
                 "review.pack",
                 "review.check",
                 "review.trace",
-                "review.lane.manifest",
-                "review.lane.claim",
-                "review.lane.start",
-                "review.lane.verify",
-                "review.lane.batch",
-                "review.lane.done",
-                "review.lane.smoke",
+                "review.lane",
                 "review.findings.ingest",
                 "review.findings.disp",
                 "review.findings.brief",
@@ -182,14 +223,14 @@ class ConfigTomlTest(unittest.TestCase):
             }
         )
         for tid, task in self.cfg["tasks"].items():
+            if tid == "review.lane":
+                for key in ("family", "tier", "script", "timeout", "when", "doc"):
+                    self.assertIn(key, task, f"{tid} 缺 {key}")
+                continue
             for key in ("run", "timeout", "when", "note"):
                 self.assertIn(key, task, f"{tid} 缺 {key}")
             run_cmd = task["run"][0]
-            if tid.startswith("review.lane."):
-                self.assertIn("review_lane.py", run_cmd, f"{tid} 应指向 review_lane.py: {run_cmd}")
-                seg = tid.rsplit(".", 1)[-1]
-                self.assertIn(seg, run_cmd.split(), f"{tid} 的 run 应含子命令 {seg}: {run_cmd}")
-            elif tid == "review.trace":
+            if tid == "review.trace":
                 # 提交闸门上的命令: 纯 stdlib, 必须用裸 python(uv/console-script 有 trampoline 坏掉的先例)
                 self.assertIn("check_review_trace.py", run_cmd, f"{tid} 应指向 check_review_trace.py: {run_cmd}")
                 self.assertTrue(run_cmd.startswith("python "), f"{tid} 应用裸 python: {run_cmd}")
@@ -209,6 +250,27 @@ class ConfigTomlTest(unittest.TestCase):
             else:
                 self.assertIn("review_pack.py", run_cmd, f"{tid} 应指向 review_pack.py: {run_cmd}")
             self.assertIn("<args>", run_cmd)  # 引擎要求占位符才接参
+
+    def test_lane_family_shape(self):
+        # 七条并列任务收成一条族命令: 删/改名/退族/错超时都要红。
+        spec = self.cfg["tasks"]["review.lane"]
+        self.assertIs(spec.get("family"), True, "review.lane 必须 family=true(子命令写在 -- 之后第一位)")
+        self.assertEqual(spec.get("tier"), 2, "review.lane 保持二级")
+        self.assertEqual(spec.get("script"), "review_lane.py", "族命令脚本必须指向 review_lane.py")
+        self.assertEqual(spec.get("timeout"), 300, "族 timeout 必须钉七步最坏值 300")
+        self.assertIn("子命令写在 -- 之后第一位", spec["when"], "when 必须点明子命令写法")
+
+    def test_lane_doc_pointer_and_sections_verbatim(self):
+        # 深读指针不只是"文件在": lane.md 七节的「何时用/注意」必须与迁移前的七步说明逐字同源。
+        spec = self.cfg["tasks"]["review.lane"]
+        self.assertEqual(spec.get("doc"), "references/lane.md")
+        self.assertTrue((PKG / spec["doc"]).is_file(), "doc 指针指向的 lane.md 不存在")
+        doc = _lane_doc_sections()
+        self.assertEqual(set(doc), set(LANE_STEPS), "lane.md 的 ## 小节必须与七步一一对应")
+        for name in LANE_STEPS:
+            self.assertEqual(set(doc[name]), {"何时用", "注意"}, f"{name} 小节缺「何时用/注意」")
+            self.assertEqual(doc[name]["何时用"], LANE_WHEN[name], f"{name} 的「何时用」与迁移前原文不同源")
+            self.assertEqual(doc[name]["注意"], LANE_NOTE[name], f"{name} 的「注意」与迁移前原文不同源")
 
 
 class LaneManifestTest(unittest.TestCase):

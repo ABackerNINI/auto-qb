@@ -6,7 +6,7 @@ triggers:
   - snapshot
   - git archive
   - 只读评审
-  - review.lane.start
+  - review.lane -- start
   - 批量评审
   - test-results 放快照
   - 单点守卫红

@@ -326,23 +326,23 @@ def _require_tip(root: Path, cfg: dict, remote: str) -> str:
 def _load_manifest(root: Path, cfg: dict) -> dict:
     path = root / cfg["lane_dir"] / "manifest.json"
     if not path.is_file():
-        _die(f"manifest 不存在: {cfg['lane_dir']}/manifest.json —— 先跑 review.lane.manifest 生成")
+        _die(f"manifest 不存在: {cfg['lane_dir']}/manifest.json —— 先跑 review.lane -- manifest 生成")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
         _die(f"manifest 解析失败: {exc}")
     if not data.get("coverage", {}).get("ok"):
-        _fail("manifest 覆盖守卫未通过(coverage.ok != true), 禁止认领 —— 重跑 review.lane.manifest")
+        _fail("manifest 覆盖守卫未通过(coverage.ok != true), 禁止认领 —— 重跑 review.lane -- manifest")
     freeze = data.get("freeze")
     if not isinstance(freeze, str) or len(freeze) != 40:
-        _fail("manifest 缺合法 freeze 钉值(40 位 hash) —— 重跑 review.lane.manifest")
+        _fail("manifest 缺合法 freeze 钉值(40 位 hash) —— 重跑 review.lane -- manifest")
     return data
 
 
 def _load_route(root: Path, cfg: dict, route: str) -> dict:
     path = root / cfg["lane_dir"] / f"route-{route}.json"
     if not path.is_file():
-        _fail(f"路线未认领: {cfg['lane_dir']}/route-{route}.json 不存在 —— 先 review.lane.claim")
+        _fail(f"路线未认领: {cfg['lane_dir']}/route-{route}.json 不存在 —— 先 review.lane -- claim")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
@@ -668,7 +668,7 @@ def cmd_claim(args: argparse.Namespace) -> int:
     if not fp or fp.get("defs") != _defs_fingerprint(cfg["batch_defs"]) or fp.get("batches") != len(cfg["batch_defs"]):
         _fail(
             f"manifest 与当前 lane.toml 批次矩阵不符(defs={fp.get('defs') if fp else '缺失'} vs "
-            f"{_defs_fingerprint(cfg['batch_defs'])}) —— 重跑 review.lane.manifest 并入库后再认领"
+            f"{_defs_fingerprint(cfg['batch_defs'])}) —— 重跑 review.lane -- manifest 并入库后再认领"
         )
     route = args.route
     if route not in manifest["routes"]:
@@ -707,7 +707,7 @@ def cmd_claim(args: argparse.Namespace) -> int:
     _save_route(root, cfg, route, data)
     print(f"认领成功: {route} owner={data['owner']} freeze={freeze[:12]} (共 {len(batches)} 批)")
     print("下一步: commands run ship.commit  # 认领入库(其他 clone 可见, 防重复认领)")
-    print(f"然后:   commands run review.lane.start --route {route}  # 导出快照并开始")
+    print(f"然后:   commands run review.lane -- start --route {route}  # 导出快照并开始")
     return 0
 
 
@@ -747,13 +747,13 @@ def _check_snapshot(root: Path, data: dict) -> Path:
     if not snap.is_dir() or not marker.is_file():
         _fail(
             f"快照目录/标记缺失: {snap} —— start 仅放行 claimed: 手工把 route JSON 的 status 回退 claimed 后"
-            f"重跑 review.lane.start --route {data['route']} 重建"
+            f"重跑 review.lane -- start --route {data['route']} 重建"
         )
     got = marker.read_text(encoding="utf-8").strip()
     if got != data["freeze"]:
         _fail(
             f"快照标记 {got[:12]} != 路线钉值 {data['freeze'][:12]} —— 手工把 route JSON 的 status 回退 claimed 后"
-            f"重跑 review.lane.start --route {data['route']} --fresh"
+            f"重跑 review.lane -- start --route {data['route']} --fresh"
         )
     return snap
 
@@ -767,7 +767,7 @@ def _print_triplet(root: Path, data: dict, manifest: dict, batch: dict | None) -
     )
     print(f"2. 评审目标钉死: 快照目录 {snap}")
     print(f"   (冻结 {data['freeze'][:12]} 的 git archive 导出, 非 git 仓库, 纯只读树; 发现的 file/line/quote 一律以快照内容为准)")
-    print("3. 开工自检: 快照存在且 .snapshot-hash == 钉值; 收尾复核: review.lane.verify 通过才采信发现。")
+    print("3. 开工自检: 快照存在且 .snapshot-hash == 钉值; 收尾复核: review.lane -- verify 通过才采信发现。")
     if batch:
         print(
             f"当前批: {batch['id']} {batch['title']} [{batch['depth']}] — {len(batch['files'])} 文件 / {batch['total_lines']} 行"
@@ -864,7 +864,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
     else:
         pending = [b for b in data["batches"] if b["status"] == "pending"]
         if not pending:
-            print("全部批次已勾选 —— 跑 review.lane.done 收尾")
+            print("全部批次已勾选 —— 跑 review.lane -- done 收尾")
             return 0
         mb_sel = next((mb for mb in manifest["batches"] if mb["id"] == pending[0]["id"]), None)
         if mb_sel is None:
@@ -895,7 +895,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
     if done < len(data["batches"]):
         print(f"下一批: {next(b['id'] for b in data['batches'] if b['status'] == 'pending')}")
     else:
-        print("全部批次完成 —— 跑 review.lane.done 收尾")
+        print("全部批次完成 —— 跑 review.lane -- done 收尾")
     return 0
 
 

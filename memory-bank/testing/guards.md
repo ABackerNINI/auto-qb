@@ -59,3 +59,11 @@
   纯文本扫描会被注释骗过(冒烟的 `_scan_filter_facets` 同理, 见 `_strip_js_comments`)。
 - 相关坑的完整判据见 `kb.pit show assertions-febb0a839e` 与
   `kb.pit show patching-windows-linux-ci-linux-ci-4`。
+
+## commands 命令面防回潮 (26-12-07, 计划 26-12-06-2359 §04 第 5 批 / D9-D10)
+
+| 守阵 | 钉住的结论 | 红验 |
+|---|---|---|
+| `test_commands_engine.py::test_default_view_tier1_count_within_cap` | `commands list` 默认逐条铺出的一级命令 ≤ 40 条；从真实 `.commands/*/config.toml` 经引擎加载取值，只钉上限不钉当前数 | 运行时把上限降到 31（当前 32）⇒ 红；还原 ⇒ 绿 |
+| `test_commands_engine.py::test_tier1_when_within_engine_limit` | 一级命令的 `when` ≤ 引擎 `MAX_TIER1_WHEN`(80 字符)；二级只进索引行，不受此限 | 运行时把上限降到 72（当前最长 73）⇒ 红；还原 ⇒ 绿 |
+| `test_commands_engine.py::test_retired_command_ids_absent_from_live_surface` | 四族旧子命令 + 两条旧别名不得出现在非冻结面；按「命令.子命令」整词边界判定，冻结件（`memory-bank/testing/real-baselines/`、`tasks/`、`plans/`、`reports/`、`issues/`、`active-context/`、`baselines/`、`HANDOFF-commands-surface-slim.md`、`.review-cache/`、`.git/`）与五处白名单外零命中 | 合成探针注入真残留 ⇒ 红；五处白名单字面量、边界近似串、冻结件样本均不红 |

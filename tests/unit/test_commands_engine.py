@@ -23,6 +23,7 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_list_cli_wires_expand_flag: 命令行接线 `list --all` → render 的展开开关; 不带开关走默认折叠
 - test_default_view_tier1_count_within_cap: 防回潮守阵(第 3 批 / D10) —— 默认视图一级 ≤ 40 条(真实包树取值, 不钉死当前数)
 - test_tier1_when_within_engine_limit: 防回潮守阵(第 3 批 / D10) —— 一级 when 字符数 ≤ 引擎 MAX_TIER1_WHEN(80), 二级不受此限
+- test_retired_command_ids_absent_from_live_surface: 退役 id 守阵(第 4 批末次 / D9) —— 四族旧子命令与两条旧别名按「命令.子命令」整词边界扫非冻结面, 冻结件 + 五处精确白名单外零命中; 合成探针验白名单不误报、真残留不漏报
 - test_pick_family_hint_positive_and_negative: 旧 id 找不到且能确定是哪条族命令才给「族 -- 末段」(三段 id 去掉末段须恰是族命令; 两段 id 须所在包恰一条族命令); test.pkg.xyz 与混住包里拼错的 id 不给
 - test_wrapper_bodies_are_platform_specific: POSIX 只给 `commands`, Windows 多一份 `commands.cmd`(cmd/PowerShell 按 PATHEXT 解析)
 - test_wrapper_bodies_carry_ownership_marker: 两份内容都带归属标记 —— 没标记就不敢覆盖同名文件
@@ -46,6 +47,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -262,6 +264,238 @@ def test_tier1_when_within_engine_limit():
     longest = max(((len(t.when), t.id) for t in _default_view_tier1()), default=(0, ""))
     assert longest[0] > 0, "一级任务都没有 when —— 守卫失去意义"
     assert longest[0] <= limit, f"一级 {longest[1]} 的 when 长 {longest[0]}, 超过引擎上限 {limit}"
+
+
+# ---------------------------------------------------------------- 退役 id 守卫(计划 26-12-06-2359 第 4 批末次 / D9)
+
+# 只豁免下方 RETIRED_ID_LITERALS_BEGIN/END 之间的测试字面量声明, 不豁免本文件其它正文
+_LITERALS_BEGIN = "# RETIRED_ID_LITERALS_BEGIN"
+_LITERALS_END = "# RETIRED_ID_LITERALS_END"
+
+# RETIRED_ID_LITERALS_BEGIN
+RETIRED_COMMAND_IDS = (
+    "real.seed.list",
+    "real.seed.rm",
+    "real.seed.clean",
+    "mutants.setup",
+    "mutants.run",
+    "mutants.report",
+    "mutants.verify",
+    "mutants.gremlins",
+    "mutants.status",
+    "release.suggest",
+    "release.bump",
+    "release.build",
+    "release.merge",
+    "release.ci-gate",
+    "release.tag",
+    "release.page",
+    "review.lane.manifest",
+    "review.lane.claim",
+    "review.lane.start",
+    "review.lane.verify",
+    "review.lane.batch",
+    "review.lane.done",
+    "review.lane.smoke",
+    "test.ascii-full",
+    "dev.e2e-check",
+)
+_SELF_TEST_ALLOWED_LINES = frozenset(
+    {
+        'msg = stop("real.seed.list")  # 三段: 去掉末段 = real.seed',
+        'assert "没有这个 task: real.seed.list" in msg',
+        'msg = stop("mutants.run")  # 两段: mutants 包里恰有一条族命令',
+    }
+)
+_EXACT_ALLOWED_FILES = (
+    (".agents/skills/commands/references/howto-add-command.md", 22, "real.seed.list"),
+    (".agents/skills/commands/scripts/run.py", 248, "real.seed.list"),
+    (".commands/mutants/references/why.md", 183, "mutants.run"),
+)
+# RETIRED_ID_LITERALS_END
+
+_RETIRED_ID_RE = re.compile(
+    r"(?<![A-Za-z0-9_.-])(?:" + "|".join(re.escape(tid) for tid in RETIRED_COMMAND_IDS) + r")(?![A-Za-z0-9_.-])"
+)
+_FROZEN_ROOT_DIRS = (".git", ".review-cache")
+_FROZEN_MB_DIRS = ("tasks", "plans", "reports", "issues", "active-context")
+_FROZEN_MB_TESTING_DIRS = ("real-baselines", "baselines")
+_FROZEN_FILE = "HANDOFF-commands-surface-slim.md"
+_SELF_TEST_FILE = "tests/unit/test_commands_engine.py"
+_SKILL_TEST_FILE = ".agents/skills/commands/scripts/test_engine.py"
+_SKILL_TEST_ALLOWED_LINES = range(641, 649)
+# 拍板 A: 两处契约测试之外的三处说明/历史文件只豁免已知字面量所在行(路径, 行号) -> 字面量, 原文一字不改
+_EXACT_FILE_ALLOWLIST = {(path, lineno): tid for path, lineno, tid in _EXACT_ALLOWED_FILES}
+
+
+def _is_frozen_rel(rel: Path) -> bool:
+    """冻结面按相对路径剪枝: 历史档案与评审缓存/仓库元数据都不进扫描。"""
+    parts = rel.parts
+    if not parts:
+        return False
+    if parts[0] in _FROZEN_ROOT_DIRS:
+        return True
+    if len(parts) == 1 and parts[0] == _FROZEN_FILE:
+        return True
+    if parts[0] == "memory-bank":
+        if len(parts) >= 2 and parts[1] in _FROZEN_MB_DIRS:
+            return True
+        if len(parts) >= 3 and parts[1] == "testing" and parts[2] in _FROZEN_MB_TESTING_DIRS:
+            return True
+    return False
+
+
+def _allowed_literal(rel: Path, lineno: int, line: str, tid: str) -> bool:
+    """白名单只认两处契约测试的指定字面量行与三处说明文件的已知字面量行; 不按文件名整体放行。"""
+    posix = rel.as_posix()
+    if _EXACT_FILE_ALLOWLIST.get((posix, lineno)) == tid:
+        return True
+    if posix == _SELF_TEST_FILE:
+        return line.strip() in _SELF_TEST_ALLOWED_LINES
+    if posix == _SKILL_TEST_FILE:
+        return lineno in _SKILL_TEST_ALLOWED_LINES
+    return False
+
+
+def _retired_id_hits(root: Path) -> list[tuple[str, int, str]]:
+    """返回 (相对路径, 行号, 命中 id); 整词边界 + 冻结剪枝 + 精确白名单。"""
+    root = root.resolve()
+    hits: list[tuple[str, int, str]] = []
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True):
+        rel_dir = Path(dirpath).relative_to(root)
+        dirnames[:] = sorted(
+            d for d in dirnames if not _is_frozen_rel(rel_dir / d)
+            # `.codebuddy/skills/*` 是指向 `.agents/skills/*` 的 junction: 跟着走会把同一文件当两处残留
+            and not (Path(dirpath) / d).is_symlink() and not (Path(dirpath) / d).is_junction()
+        )
+        for filename in sorted(filenames):
+            rel = rel_dir / filename
+            if _is_frozen_rel(rel):
+                continue
+            if (Path(dirpath) / filename).is_symlink():
+                continue
+            try:
+                raw = (Path(dirpath) / filename).read_bytes()
+            except OSError:
+                continue
+            if b"\x00" in raw:
+                continue
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            marked = False
+            for lineno, line in enumerate(text.splitlines(), 1):
+                stripped = line.strip()
+                if rel.as_posix() == _SELF_TEST_FILE:
+                    if stripped == _LITERALS_BEGIN:
+                        marked = True
+                        continue
+                    if stripped == _LITERALS_END:
+                        marked = False
+                        continue
+                    if marked:
+                        continue
+                for found in _RETIRED_ID_RE.finditer(line):
+                    tid = found.group(0)
+                    if _allowed_literal(rel, lineno, line, tid):
+                        continue
+                    hits.append((rel.as_posix(), lineno, tid))
+    return hits
+
+
+def test_retired_command_ids_absent_from_live_surface(tmp_path):
+    """退役 id 不得出现在非冻结面(D9): 按「命令.子命令」整词边界判定, 冻结档案与五处白名单外零命中。
+
+    合成探针同时验三件事: 五处精确白名单字面量不误报、边界近似串不算命中、真残留与白名单外的越界行都漏不掉。
+    """
+    probe = tmp_path / "probe"
+    self_test = probe / _SELF_TEST_FILE
+    self_test.parent.mkdir(parents=True)
+    # RETIRED_ID_LITERALS_BEGIN
+    self_test.write_text(
+        "\n".join(
+            [
+                _LITERALS_BEGIN,
+                'RETIRED_COMMAND_IDS = ("real.seed.list", "mutants.run", "review.lane.claim")',
+                _LITERALS_END,
+                'msg = stop("real.seed.list")  # 三段: 去掉末段 = real.seed',
+                'assert "没有这个 task: real.seed.list" in msg',
+                'msg = stop("mutants.run")  # 两段: mutants 包里恰有一条族命令',
+                'print("real.seed.list")  # 白名单外的同文件行, 必须命中',
+            ]
+        ) + "\n",
+        encoding="utf-8",
+    )
+    skill_test = probe / _SKILL_TEST_FILE
+    skill_test.parent.mkdir(parents=True)
+    skill_lines = [""] * 640 + [
+        'msg = _pick_stop(tree, "real.seed.list")',
+        'assert "[STOP] 没有这个 task: real.seed.list" in msg',
+        'assert hints("real.seed.list") == ["族命令: commands run real.seed -- list"]',
+        'assert hints("real.seed.rm.extra") == []  # 去掉末段是 real.seed.rm, 不是族命令',
+        'assert hints("review.lane.claim") == ["族命令: commands run review.lane -- claim"]',
+        'assert hints("real/real.seed.list") == ["族命令: commands run real.seed -- list"]',
+        'assert hints("mutants.run") == ["族命令: commands run mutants.step -- run"]',
+        'assert hints("review.pack") == ["族命令: commands run review.lane -- pack"]',
+        'print("mutants.run")  # 白名单行号之外, 必须命中',
+    ]
+    skill_test.write_text("\n".join(skill_lines) + "\n", encoding="utf-8")
+    for rel, lineno, tid in _EXACT_ALLOWED_FILES:
+        allowed = probe / rel
+        allowed.parent.mkdir(parents=True, exist_ok=True)
+        lines = [""] * (lineno - 1) + [f"示例: {tid}", f'print("{tid}")  # 白名单行号之外, 必须命中']
+        allowed.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (probe / "src/auto_qb").mkdir(parents=True)
+    (probe / "src/auto_qb/demo.py").write_text("run = 'release.tag'\n", encoding="utf-8")
+    (probe / "src/auto_qb/decoy.py").write_text(
+        "\n".join(
+            [
+                'a = "release.tagging"',  # 后向字母
+                'b = "my.release.tag"',  # 前向点号
+                'c = "release.tag_extra"',  # 后向下划线
+                'd = "real.seed.listing"',  # 后向字母
+                'e = "xrelease.tag"',  # 前向字母
+                'f = "1release.tag"',  # 前向数字
+                'g = "_release.tag"',  # 前向下划线
+                'h = "release.tag1"',  # 后向数字
+                'i = "release.tag.x"',  # 后向点号
+                'j = "release.tag-x"',  # 后向连字符
+                'k = "-release.tag"',  # 前向连字符
+            ]
+        ) + "\n",
+        encoding="utf-8",
+    )
+    for rel, tid in (
+        ("memory-bank/tasks/old.md", "real.seed.clean"),
+        ("memory-bank/plans/old.md", "mutants.status"),
+        ("memory-bank/reports/old.md", "release.build"),
+        ("memory-bank/issues/old.md", "review.lane.done"),
+        ("memory-bank/active-context/old.md", "test.ascii-full"),
+        ("memory-bank/testing/real-baselines/old.md", "dev.e2e-check"),
+        ("memory-bank/testing/baselines/old.md", "mutants.gremlins"),
+        (_FROZEN_FILE, "real.seed.rm"),
+        (".review-cache/old.json", "review.lane.smoke"),
+        (".git/COMMIT_EDITMSG", "release.page"),
+    ):
+        frozen = probe / rel
+        frozen.parent.mkdir(parents=True, exist_ok=True)
+        frozen.write_text(tid + "\n", encoding="utf-8")
+    # RETIRED_ID_LITERALS_END
+
+    probe_hits = [(path, lineno) for path, lineno, _ in _retired_id_hits(probe)]
+    assert probe_hits == [
+        (".agents/skills/commands/references/howto-add-command.md", 23),
+        (".agents/skills/commands/scripts/run.py", 249),
+        (_SKILL_TEST_FILE, 649),
+        (".commands/mutants/references/why.md", 184),
+        ("src/auto_qb/demo.py", 1),
+        (_SELF_TEST_FILE, 7),
+    ], f"白名单/边界/冻结面探针异常: {probe_hits}"
+
+    repo = Path(__file__).resolve().parents[2]
+    hits = _retired_id_hits(repo)
+    assert not hits, "退役 id 出现在非冻结面: " + ", ".join(f"{path}:{lineno} {tid}" for path, lineno, tid in hits[:20])
 
 
 def test_pick_family_hint_positive_and_negative(tmp_path):

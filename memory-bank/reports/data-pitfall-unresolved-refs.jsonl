@@ -4,8 +4,8 @@
 {"path": ".commands/my-commit-flow/README.md", "line": 52, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".commands/my-commit-flow/config.minimal.toml", "line": 38, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".commands/my-commit-flow/references/anti-patterns.md", "line": 6, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": ".commands/review/scripts/test_review_pkg.py", "line": 1349, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": ".commands/review/scripts/test_review_pkg.py", "line": 2375, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": ".commands/review/scripts/test_review_pkg.py", "line": 1411, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": ".commands/review/scripts/test_review_pkg.py", "line": 2437, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".commands/test/scripts/linux_ci.py", "line": 18, "pointer": "pitfalls/testing/attachments/patching-local-linux-repro.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".github/instructions/memory-bank.instructions.md", "line": 20, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "memory-bank/issues/26-10-31-2226-feat-repo-writeform-guard.html", "line": 121, "pointer": "pitfalls/web-ui/attachments/drawer-switch-flicker-2026-10-04-07-recurrences.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
@@ -23,7 +23,7 @@
 {"path": "tests/unit/test_command_drift.py", "line": 57, "pointer": "pitfalls/git/x.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_command_drift.py", "line": 68, "pointer": "pitfalls/git/x.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_command_drift.py", "line": 69, "pointer": "pitfalls/git/x.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": "tests/unit/test_commands_engine.py", "line": 82, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": "tests/unit/test_commands_engine.py", "line": 84, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_kb_nav_data.py", "line": 133, "pointer": "pitfalls/kb/note.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_kb_nav_data.py", "line": 198, "pointer": "pitfalls/kb/note.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_kb_nav_data.py", "line": 204, "pointer": "pitfalls/kb/note.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
