@@ -86,6 +86,7 @@ from _common import (  # noqa: E402
     find_root,
     html_meta,
     html_set_refs,
+    ISSUE_FILE_RE,
     load_project_config,
     match_domain,
     md_field,
@@ -309,30 +310,127 @@ def _find_docs_by_topic(mb: Path, subdir: str, topic: str, meta_name: str) -> li
     return found
 
 
-def _preflight_task_path(mb: Path, topic: str, moment, plan: str = "") -> tuple[Path, bool]:
-    """只读预检 (F1/F3/F12): 定下伴随 task 的落点与「是否新建」, 不写任何文件。
+def _find_task_by_key(mb: Path, key: str) -> list[Path]:
+    """按 task identity 找档案 (I1): doc-topic 不参与合并, 只用 key 精确命中。"""
+    tasks = mb / "tasks"
+    if not tasks.is_dir() or not key:
+        return []
+    hits: list[Path] = []
+    for path in sorted(tasks.glob("*.yaml")):
+        if path.name.startswith("_"):
+            continue
+        if task_yaml.read_lenient(path).get("key", "") == key:
+            hits.append(path)
+    return hits
 
-    返回 (path, exists); 同 topic 的存量 .md 档案存在时抛 ValueError —— 拒绝为冻结档案
-    再造一个机器源, 由调用方在渲染/落主件之前 fail-fast。已存在的 YAML 在此被读一遍,
-    手改坏档与主件重绑定都同样在主件落盘之前拦住, 不留「主件已建、伴随件写不进」的半状态。
+
+def _preflight_task_path(mb: Path, key: str, moment, plan: str = "", *, view_topic: str = "") -> tuple[Path, bool]:
+    """只读预检 (F1/F3/F12): 按 key 定落点; 撞 key 即拒, 绝不按 topic 合并 (I1/I2/I6)。
+
+    返回 (path, exists=False)。同 topic 的存量 .md 档案存在时抛 ValueError —— 拒绝为冻结档案
+    再造一个机器源; 已存在的 YAML 在此被读一遍: 绑定了另一份计划时报「已绑定另一个计划」,
+    否则报 key 撞车并指路 `--issues` 收编或换 topic, 全在主件落盘之前 fail-fast。
     """
-    existing = task_yaml.find_for_topic(mb, topic)
-    if existing is not None:
-        # find_for_topic 已逐份 read() 校验 (坏 YAML 在此抛 ValueError), 这里再读一次取 plan 绑定。
-        bound = task_yaml.read(existing)["plan"]
+    hits = _find_task_by_key(mb, key)
+    if len(hits) > 1:
+        raise ValueError(f"task key {key!r} 命中多份: {', '.join(p.name for p in hits)} —— 先修重复 key")
+    if hits:
+        path = hits[0]
+        bound = task_yaml.read(path)["plan"]
         if plan and bound and bound != plan:
             raise ValueError(
                 f"同专题 task 已绑定另一个计划: {bound} (现要绑定 {plan}) —— "
                 "一个 topic 只允许一份带 task 的计划; 换 topic, 或对本件用 --no-task 显式豁免"
             )
-        return existing, True
-    legacy = _legacy_task_for_topic(mb, topic)
+        raise ValueError(f"task key {key!r} 已存在: {path.name} —— 用 --issues 收编或换 topic; 不按 doc-topic 自动合并")
+    # 伴随 YAML 文件名跟 key 走 (not view_topic): 冻结 .md 可能按 key 命名, 只查 view_topic
+    # 会漏掉它并造出同题第二机器源 (F3)。两处都查, view_topic 命中优先 (与旧行为一致)。
+    legacy = _legacy_task_for_topic(mb, view_topic or key)
+    if legacy is None and view_topic and view_topic != key:
+        legacy = _legacy_task_for_topic(mb, key)
     if legacy is not None:
         raise ValueError(
             f"同专题已有存量 .md 档案: {legacy.name} (冻结、机器不可读) —— "
             "伴随 task YAML 不得为它造第二个机器源; 用 --no-task 显式豁免, 或先迁移该档案"
         )
-    return mb / "tasks" / f"{moment.strftime(timekit.STAMP_FMT)}-{topic}.yaml", False
+    return mb / "tasks" / f"{moment.strftime(timekit.STAMP_FMT)}-{key}.yaml", False
+
+
+def _resolve_issue_slugs(raw: str, root: Path, mb: Path) -> list[tuple[str, Path]] | str:
+    """`--issues` / `--from-issue`: 逗号分隔的 issue slug 或路径 -> [(slug, path)]。
+
+    路径三形态走 `_common.resolve_doc_path`; 裸 slug 按文件名第二段匹配, 命中多份时报错不猜 (I5)。
+    """
+    out: list[tuple[str, Path]] = []
+    seen: set[str] = set()
+    issues_dir = (mb / "issues").resolve()
+    for token in split_refs(raw):
+        path: Path | None = None
+        if token.endswith(".html") or "/" in token:
+            candidate = resolve_doc_path(token, root, mb)
+            if not candidate.is_file():
+                return f"issue 目标不存在: {token}"
+            path = candidate
+        else:
+            if not SLUG_RE.match(token):
+                return f"issue slug 不合规: {token!r} (要求小写英文短横线, 例 webui-cols-drift)"
+            hits = [
+                p for p in sorted((mb / "issues").glob("*.html"))
+                if (m := ISSUE_FILE_RE.match(p.name)) and m.group("slug") == token
+            ]
+            if len(hits) > 1:
+                return f"issue slug {token!r} 命中多份: {', '.join(p.name for p in hits)} —— 用路径指定"
+            if not hits:
+                return f"未找到 issue {token!r} —— 先建 issue 或给出完整路径"
+            path = hits[0]
+        assert path is not None
+        try:
+            path.resolve().relative_to(issues_dir)
+        except ValueError:
+            return f"目标不是 issues/ 下的 issue: {token}"
+        matched = ISSUE_FILE_RE.match(path.name)
+        if matched is None:
+            return f"issue 文件名不合规: {token}"
+        slug = matched.group("slug")
+        if slug not in seen:
+            seen.add(slug)
+            out.append((slug, path))
+    if not out:
+        return "--issues/--from-issue 至少给一条 issue slug 或路径"
+    return out
+
+
+def _placeholder_for_issue(mb: Path, root: Path, issue_rel: str, slug: str) -> tuple[Path, dict] | str:
+    """收编前置 (D6): 每条 issue 必须恰好有一份全 open 的 provisional 占位 task。"""
+    hits: list[tuple[Path, dict]] = []
+    for path in sorted((mb / "tasks").glob("*.yaml")):
+        if path.name.startswith("_"):
+            continue
+        try:
+            data = task_yaml.read(path)
+        except ValueError as exc:
+            return f"task 不可读: {path.name}: {exc}"
+        if issue_rel in data["issues"]:
+            hits.append((path, data))
+    if len(hits) != 1:
+        return f"issue {slug!r} 绑定 {len(hits)} 份 task (要求恰好 1 份) —— 先用 kb.new task --from-issue 认领"
+    path, data = hits[0]
+    if (
+        data["status"] != "Open" or not data["steps_provisional"] or not data["steps"] or data["hold"] or
+        any(step["state"] != "open" for step in data["steps"])
+    ):
+        return (f"issue {slug!r} 的 task {path.name} 不是全 open 占位 (done/blocked/真步骤/hold 都拒收) —— "
+                "保持独立 task, 不合并")
+    return path, data
+
+
+def _retarget_issue_ref(issue_path: Path, old_ref: str, new_ref: str) -> None:
+    """收编后把 issue 的 doc-refs 从旧占位 task 改指新 task (只动元数据行)。"""
+    text = issue_path.read_text(encoding="utf-8")
+    refs = [ref for ref in split_refs(html_meta(text, "doc-refs") or "") if ref != old_ref]
+    if new_ref not in refs:
+        refs.append(new_ref)
+    issue_path.write_text(set_html_meta(text, "doc-refs", ", ".join(refs)), encoding="utf-8", newline="\n")
 
 
 def _ensure_task_yaml(
@@ -342,10 +440,12 @@ def _ensure_task_yaml(
     *,
     path: Path,
     exists: bool,
+    key: str | None = None,
     plan: str = "",
     issues=(),
     steps=(),
     steps_provisional: bool = False,
+    events=(),
 ) -> Path:
     """在预检过的落点上写/并伴随 task; 已存在则按 step id 合并, 绝不覆盖已完成状态 (F1)。
 
@@ -354,6 +454,7 @@ def _ensure_task_yaml(
     if exists:
         merged = task_yaml.merge(
             task_yaml.read(path),
+            key=key,
             plan=plan,
             issues=issues,
             steps=steps,
@@ -362,10 +463,12 @@ def _ensure_task_yaml(
     else:
         merged = task_yaml.new_document(
             topic,
+            key=key,
             plan=plan,
             issues=issues,
             steps=steps,
             steps_provisional=steps_provisional,
+            events=events,
             moment=moment,
         )
     task_yaml.write(path, merged)
@@ -385,12 +488,33 @@ ISSUE_NEXT_STEP = {
 
 
 def _print_remaining(
-    family: str, slots: list[str], tier: str = "", machine_only: bool = False, task_waived: bool = False
+    family: str,
+    slots: list[str],
+    tier: str = "",
+    machine_only: bool = False,
+    task_waived: bool = False,
+    task_key: str = "",
+    next_cmd: str = "",
+    adopted: list[str] | None = None,
+    retired: list[str] | None = None,
 ) -> None:
-    """§5.4 输出契约: 三分类清单 + 「机械 0」收录断言。"""
+    """§5.4 输出契约 + §07 命令输出契约: 剩余人工 / task key / NEXT / 收编去向。"""
     if machine_only:
         print("剩余人工 0 项(判断 0 · 条件 0 · 机械 0)")
-        return
+    else:
+        _print_human_remaining(family, slots, tier, task_waived)
+    if adopted:
+        print("已收编 issue: " + ", ".join(adopted))
+    if retired:
+        print("已退休占位 task: " + ", ".join(retired))
+    if task_key:
+        print(f"task key: {task_key}")
+    if next_cmd:
+        print(f"NEXT: {next_cmd}")
+
+
+def _print_human_remaining(family: str, slots: list[str], tier: str, task_waived: bool) -> None:
+    """§5.4 三分类清单 + 「机械 0」收录断言 (非机器区档案)。"""
     slot_text = " / ".join(slots) if slots else "(无)"
     if family == "plan":
         # P0: 伴随 task 默认原子建, 旧的「立档阈值命中 → 手工 kb.new task」条件已消失;
@@ -489,10 +613,31 @@ def main(argv: list[str] | None = None) -> int:
         "同 topic 已存在则按 id 合并, 保留已完成步骤、追加新步骤",
     )
     parser.add_argument(
+        "--issues",
+        default="",
+        help="plan 族专用: 逗号分隔的 issue slug/路径, 显式收编进同一份 task; "
+        "只接受全 open 的 provisional 占位 task, 原占位 task 退休 (与 --no-task 互斥)",
+    )
+    parser.add_argument(
+        "--key",
+        default="",
+        help="task 族专用: 显式 task key (全局唯一; 缺省从 topic 派生); 撞 key rc=1",
+    )
+    parser.add_argument(
+        "--from-issue",
+        default="",
+        help="task 族专用: 认领历史 issue (slug/路径), 建 key=slug 的 task 并补双向认领链",
+    )
+    parser.add_argument(
+        "--task-key",
+        default="",
+        help="issue/plan 族专用: 伴随 task 的显式 key; issue 族传已有 key 即显式挂靠并写 adoption 事件",
+    )
+    parser.add_argument(
         "--no-task",
         default=None,
         help="plan 族专用: 显式豁免伴随 task, 必须给理由; 理由写进计划 meta doc-task-waiver, "
-        "不静默跳过 (与 --steps 互斥; 缺省 None 与显式空串两态分明, 空理由 fail-fast)",
+        "不静默跳过 (与 --steps/--issues 互斥; 缺省 None 与显式空串两态分明, 空理由 fail-fast)",
     )
     parser.add_argument(
         "--legacy-md",
@@ -546,6 +691,27 @@ def main(argv: list[str] | None = None) -> int:
         return _fail("--no-task 仅 plan 族可用 (issue 无条件建伴随 task, 不提供豁免)")
     if args.no_task is not None and args.steps:
         return _fail('--no-task 与 --steps 互斥: 要么显式豁免并写理由, 要么定义步骤建伴随 task')
+    if args.issues and family != "plan":
+        return _fail("--issues 仅 plan 族可用 (显式收编 issue 到同一份 plan task)")
+    if args.no_task is not None and args.issues:
+        return _fail("--no-task 与 --issues 互斥: 收编必须落伴随 task, 不能豁免")
+    if args.no_task is not None and args.task_key:
+        return _fail("--no-task 与 --task-key 互斥: 豁免伴随 task 不能同时指定其 key")
+    if args.key and not (family == "task" and not args.legacy_md):
+        return _fail("--key 仅 task 族可用 (只认机器区 task, --legacy-md 存量档案路径不接受 --key; "
+                     "issue/plan 族用 --task-key)")
+    if args.from_issue and not (family == "task" and not args.legacy_md):
+        return _fail("--from-issue 仅 task 族可用 (只认机器区 task, --legacy-md 存量档案路径不接受 --from-issue; "
+                     "认领历史 issue)")
+    if args.key and args.from_issue:
+        return _fail("--key 与 --from-issue 互斥: 认领历史 issue 的 key 固定为 slug")
+    if args.task_key and family not in ("issue", "plan"):
+        return _fail("--task-key 仅 issue/plan 族可用 (显式指定伴随 task key)")
+    if args.task_key and args.issues:
+        return _fail("--task-key 与 --issues 互斥: 收编统一用 plan topic 作 key")
+    for flag, value in (("--key", args.key), ("--task-key", args.task_key)):
+        if value and not SLUG_RE.match(value):
+            return _fail(f"{flag} 必须是 kebab (小写英文数字 + 短横线): {value!r}")
     if args.legacy_md and family != "task":
         return _fail("--legacy-md 仅 task 族可用 (存量档案兼容路径)")
     yaml_task = family == "task" and not args.legacy_md
@@ -578,6 +744,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # --- 取时 (timekit 单点) 与命名校验 (fail-fast: 之后假定命名合法)
     moment = timekit.now()
+    task_key = ""  # task 身份; 在族分支里派生, 全程不按 doc-topic 合并
+    from_slug = ""
+    from_issue_path: Path | None = None
     tier = ""  # 档位选模板族 (issue) 的推导档位; 其余族空串
     if family == "issue":
         # W3 (计划 26-11-07-0549): issue 族参数校验 —— slug 位置参数 + --type/--summary 必填
@@ -665,7 +834,19 @@ def main(argv: list[str] | None = None) -> int:
                 f"现为 {args.topic.split('-', 1)[0]!r} (位置参数或 --topic 传入均可)"
             )
         # P0: 新建档案默认落 .yaml 机器区; --legacy-md 显式走冻结的 .md 模板。
-        filename = f"{moment.strftime(timekit.STAMP_FMT)}-{args.topic}.{'yaml' if yaml_task else 'md'}"
+        # 机器区文件名跟 key (身份) 走: --key 显式值 / --from-issue 的 slug / 缺省 topic。
+        if yaml_task and args.from_issue:
+            resolved = _resolve_issue_slugs(args.from_issue, root, mb)
+            if isinstance(resolved, str):
+                return _fail(f"--from-issue 预检失败: {resolved}")
+            if len(resolved) != 1:
+                return _fail("--from-issue 只接受一条 issue slug/路径")
+            from_slug, from_issue_path = resolved[0]
+            task_key = from_slug
+        elif yaml_task:
+            task_key = args.key or args.topic
+        name_key = task_key if yaml_task else args.topic
+        filename = f"{moment.strftime(timekit.STAMP_FMT)}-{name_key}.{'yaml' if yaml_task else 'md'}"
         values = {
             "STEM": Path(filename).stem,
             "TITLE": args.title,
@@ -739,7 +920,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         target = mb / spec.dir / filename
     if target.exists():
-        return _fail(f"目标文件已存在: {rel_posix(target, root)} —— 幂等拒绝; 改版请直接编辑该文件")
+        hint = ""
+        if yaml_task and _find_task_by_key(mb, task_key):
+            hint = " —— 用 --issues 收编或换 topic (task key 全局唯一)"
+        return _fail(f"目标文件已存在: {rel_posix(target, root)} —— 幂等拒绝; 改版请直接编辑该文件{hint}")
 
     if family == "task":
         # 跨 clone 查重范围来自配置 [siblings] (S1); 未配置/形态不对 → 跳过**跨 clone 部分**
@@ -760,7 +944,7 @@ def main(argv: list[str] | None = None) -> int:
     # --- P0 伴随 task YAML: plan/issue 默认原子建或并; plan 可用 --no-task 显式豁免
     # F1: 这里只做**只读预检** (定落点 / 验旧档 / 查 .md 双源), 真写在主件落盘且 refs 校验通过之后 ——
     # 任何前置拒绝都不留下孤儿或被改写的 task YAML。
-    forward_refs: list[str] = []  # 新件 doc-refs 的机器区补充 (task / 同专题 plan|issue)
+    forward_refs: list[str] = []  # 新件 doc-refs 的机器区补充 (task / 显式绑定的 plan|issue)
     reverse_targets: list[Path] = []  # 需反向声明本件的同专题旧件
     waiver_reason = ""
     task_path: Path | None = None
@@ -771,9 +955,16 @@ def main(argv: list[str] | None = None) -> int:
     step_ids: list[str] = []
     topic_docs: list[Path] = []
     companion_topic = ""
+    adopt_events: list[dict] = []
+    adopted_slugs: list[str] = []
+    retired_keys: list[str] = []
+    retire_targets: list[tuple[Path, dict]] = []
+    retarget_rels: list[tuple[Path, str]] = []
+    adopt_existing = False
+    adopted_base: dict | None = None  # 认领前已读过的 task (F1: 先验证再写主件; NEXT 派生复用)
+    self_rel = rel_posix(target, root)
 
     if family in ("plan", "issue"):
-        self_rel = rel_posix(target, root)
         if family == "plan":
             if args.no_task is not None:
                 waiver_reason = args.no_task.strip()
@@ -783,27 +974,141 @@ def main(argv: list[str] | None = None) -> int:
                 step_ids = _parse_step_ids(args.steps)
             except ValueError as exc:
                 return _fail(str(exc))
-            topic_docs = _find_docs_by_topic(mb, "issues", args.topic, "doc-topic")
-            topic_rels = [rel_posix(p, root) for p in topic_docs]
+            # --issues 收编态身份固定 plan topic (与 --task-key 互斥); 否则显式 --task-key 优先。
+            # 后续预检/落盘/输出统一读 task_key, 不得再回退到 args.topic。
+            task_key = args.topic if args.issues else (args.task_key or args.topic)  # plan 身份缺省 = plan topic (I1)
+            if args.issues:
+                resolved = _resolve_issue_slugs(args.issues, root, mb)
+                if isinstance(resolved, str):
+                    return _fail(f"plan --issues 预检失败: {resolved} (零写入)")
+                # 收编前置全在写盘之前: 任一条不合规 => rc=1 且零写入 (D6)
+                stamp = moment.strftime(timekit.TIME_FMT)
+                for slug, issue_path in resolved:
+                    issue_rel = rel_posix(issue_path, root)
+                    placeholder = _placeholder_for_issue(mb, root, issue_rel, slug)
+                    if isinstance(placeholder, str):
+                        return _fail(f"plan --issues 预检失败: {placeholder} (零写入)")
+                    old_path, old_data = placeholder
+                    if old_path in [p for p, _ in retire_targets]:
+                        return _fail(f"plan --issues 预检失败: issue {slug!r} 重复 (零写入)")
+                    retire_targets.append((old_path, old_data))
+                    retired_keys.append(old_data["key"])
+                    adopted_slugs.append(slug)
+                    retarget_rels.append((issue_path, rel_posix(old_path, root)))
+                    adopt_events.append(
+                        {
+                            "time": stamp,
+                            "command": "kb.status",
+                            "step": "",
+                            "from": old_data["key"],
+                            "to": f"adopted issue {slug} by {task_key} ({self_rel})",
+                        }
+                    )
+                topic_docs = [path for _, path in resolved]
+                link_issues = [rel_posix(path, root) for path in topic_docs]
+            else:
+                # 无 --issues 的 plan 不吞 issue: 不按 doc-topic 自动收编 (I3)
+                topic_docs = []
+            topic_rels = [rel_posix(path, root) for path in topic_docs]
             link_plan = self_rel
-            link_issues = topic_rels
             companion_topic = args.topic
         else:
-            step_ids = ["verify"]  # issue 出生即建 task: 单个占位步骤
-            companion_topic = args.topic or args.slug
-            topic_docs = _find_docs_by_topic(mb, "plans", companion_topic, "doc-topic")
-            topic_rels = [rel_posix(p, root) for p in topic_docs]
+            step_ids = ["verify"]  # issue 出生即建 task: 单个占位步骤, key 固定 slug (I2)
+            task_key = args.slug
+            view_topic = args.topic or args.slug  # doc-topic 只做视图分组, 不参与 task 合并
+            companion_topic = args.slug
+            topic_docs = _find_docs_by_topic(mb, "plans", view_topic, "doc-topic")
+            topic_rels = [rel_posix(path, root) for path in topic_docs]
             link_plan = topic_rels[0] if topic_rels else ""
             link_issues = [self_rel]
+            if args.task_key:
+                hits = _find_task_by_key(mb, args.task_key)
+                if len(hits) > 1:
+                    return _fail(f"--task-key {args.task_key!r} 命中多份 task: {', '.join(p.name for p in hits)}")
+                task_key = args.task_key
+                if hits:
+                    # F1: 先严格 read() 验证 (校验和/词表) 再认领 —— 手改坏 task 必须在 issue
+                    # 主件落盘前 fail-fast, 不把坏机器源并进新件, 也不留孤儿认领链。
+                    try:
+                        adopted_base = task_yaml.read(hits[0])
+                    except ValueError as exc:
+                        return _fail(f"--task-key 命中的 task 不可读: {hits[0].name}: {exc}")
+                    # 挂靠前对齐 plan: 两端都非空且不一致 => 认领链单向, 必须在主件落盘前拒。
+                    if adopted_base["plan"] and link_plan and adopted_base["plan"] != link_plan:
+                        return _fail(
+                            f"--task-key 挂靠 plan 冲突: task {hits[0].name} 的 plan={adopted_base['plan']!r} "
+                            f"与本 issue 关联计划 {link_plan!r} 不一致 —— 换 --task-key 或修正 issue doc-topic (零写入)"
+                        )
+                    task_path, task_exists, adopt_existing = hits[0], True, True  # 显式挂到已有 task
+                    adopted_slugs.append(args.slug)
+            if task_path is None:
+                try:
+                    task_path, task_exists = _preflight_task_path(
+                        mb, task_key, moment, plan=link_plan, view_topic=view_topic
+                    )
+                except ValueError as exc:
+                    return _fail(f"伴随 task YAML 预检失败: {exc}")
+            task_rel = rel_posix(task_path, root)
+            forward_refs.insert(0, task_rel)
         forward_refs.extend(topic_rels)
         reverse_targets.extend(topic_docs)
-        if not waiver_reason:
+        if family == "plan" and not waiver_reason:
             try:
-                task_path, task_exists = _preflight_task_path(mb, companion_topic, moment, plan=link_plan)
+                task_path, task_exists = _preflight_task_path(
+                    mb, task_key, moment, plan=link_plan, view_topic=args.topic
+                )
             except ValueError as exc:
                 return _fail(f"伴随 task YAML 预检失败: {exc}")
             task_rel = rel_posix(task_path, root)
             forward_refs.insert(0, task_rel)
+
+    elif yaml_task:
+        # task 族: --key 指定身份; --from-issue 认领历史 issue (key 固定 slug, 双向补链)。
+        companion_topic = args.topic
+        if args.from_issue:
+            assert from_issue_path is not None
+            issue_rel = rel_posix(from_issue_path, root)
+            link_issues = [issue_rel]
+            reverse_targets.append(from_issue_path)
+            adopted_slugs.append(from_slug)
+            hits = _find_task_by_key(mb, task_key)
+            if len(hits) > 1:
+                return _fail(f"task key {task_key!r} 命中多份: {', '.join(p.name for p in hits)}")
+            if hits:
+                task_path, task_exists, adopt_existing = hits[0], True, True
+                try:
+                    adopted_base = task_yaml.read(task_path)
+                except ValueError as exc:
+                    return _fail(f"--from-issue 命中的 task 不可读: {task_path.name}: {exc}")
+                if issue_rel in adopted_base["issues"]:
+                    return _fail(f"issue {from_slug!r} 已绑定 task {task_path.name} (幂等拒绝)")
+            else:
+                try:
+                    task_path, task_exists = _preflight_task_path(mb, task_key, moment, view_topic=args.topic)
+                except ValueError as exc:
+                    return _fail(f"task 预检失败: {exc}")
+            # B2 r4 基数守卫: 一条 issue 只能被一份 task 认领。issue 可能已被 plan --issues
+            # 或 issue --task-key 收编到另一个 key 的 task; 此时 key=slug 的认领会造出第二份
+            # 声明同一 issue 的 task, 基数判红。落盘前扫全库 (排除本次落点), 谁已绑定就指路复用。
+            tasks_dir = mb / "tasks"
+            if tasks_dir.is_dir():
+                for candidate in sorted(tasks_dir.glob("*.yaml")):
+                    if candidate.name.startswith("_") or candidate == task_path:
+                        continue
+                    owner = task_yaml.read_lenient(candidate)
+                    if issue_rel in owner.get("issues", []):
+                        return _fail(
+                            f"issue {from_slug!r} 已由 task {candidate.name} 认领 (issues[] 已声明该 issue) —— "
+                            f"请复用该 task 或用 --task-key {owner.get('key', '')!r} 挂靠, "
+                            f"勿新建 key={task_key!r} 的 task (零写入)"
+                        )
+            step_ids = ["verify"]  # 认领即给占位步骤, 与 issue 出生形态一致
+        else:
+            try:
+                task_path, task_exists = _preflight_task_path(mb, task_key, moment, view_topic=args.topic)
+            except ValueError as exc:
+                return _fail(f"task 预检失败: {exc}")
+        task_rel = rel_posix(task_path, root)
 
     # --- D4 反向认领: 先解析 refs (fail-fast, 不落半文件), 本件正向声明写进渲染结果
     ref_targets: list[Path] = []
@@ -818,15 +1123,10 @@ def main(argv: list[str] | None = None) -> int:
             refs.append(ref)
 
     if yaml_task:
-        # 机器区档案零 SLOT: schema 单点在 task_yaml.write, 不走模板渲染。
-        try:
-            task_yaml.write(
-                target,
-                task_yaml.new_document(args.topic, moment=moment),
-            )
-        except (OSError, ValueError) as exc:
-            return _fail(f"task YAML 落盘失败: {exc}")
-        print(f"已建 {rel_posix(target, root)} (机器区 schema; SLOT 0)")
+        # 机器区档案零 SLOT: 真正落盘统一走后面的伴随 task 写入口 (key/绑定/事件同源)。
+        # 认领已有 task 时落点是既有 YAML (task_rel), target 只是派生出的时间戳文件名、从不写入 ——
+        # 打印真实落点, 不给幽灵路径。
+        print(f"已建 {task_rel if adopt_existing else rel_posix(target, root)} (机器区 schema; SLOT 0)")
         slots = []
     else:
         # --- 渲染后一次落盘 (渲染失败即停, 不落半文件)
@@ -863,20 +1163,60 @@ def main(argv: list[str] | None = None) -> int:
     # --- P0 伴随 task 落盘 (F1: 主件已写、refs 已校验通过才到这里)
     if task_path is not None:
         try:
-            _ensure_task_yaml(
-                mb,
-                companion_topic,
-                moment,
-                path=task_path,
-                exists=task_exists,
-                plan=link_plan,
-                issues=link_issues,
-                steps=task_yaml.make_steps(step_ids, moment),
-                steps_provisional=(family == "issue"),
-            )
+            if adopt_existing:
+                # 显式挂靠/认领: 已有 task 补 plan (只增不覆盖, 冲突已在预检拒绝) + 绑定 + 事件,
+                # 不改 steps/身份。复用预检时读过的快照, 避免重复 read (同一份严格校验过的快照)。
+                base = adopted_base if adopted_base is not None else task_yaml.read(task_path)
+                adopted = task_yaml.merge(base, key=task_key, plan=link_plan, issues=link_issues)
+                adopted = task_yaml.append_event(
+                    adopted,
+                    "kb.status",
+                    moment,
+                    frm="",
+                    to=f"adopted by {task_key} ({task_rel if yaml_task else self_rel})"
+                )
+                task_yaml.write(task_path, adopted)
+            else:
+                _ensure_task_yaml(
+                    mb,
+                    companion_topic,
+                    moment,
+                    path=task_path,
+                    exists=task_exists,
+                    key=task_key,
+                    plan=link_plan,
+                    issues=link_issues,
+                    steps=task_yaml.make_steps(step_ids, moment),
+                    steps_provisional=(family == "issue"),
+                    events=adopt_events,
+                )
         except (OSError, ValueError) as exc:
             return _fail(f"伴随 task YAML 写入失败: {exc}")
-        print(f"已建/已并 {rel_posix(task_path, root)} (伴随 task YAML)")
+        if not yaml_task:
+            print(f"已建/已并 {rel_posix(task_path, root)} (伴随 task YAML)")
+
+        # 显式收编: 旧占位 task 清 issues[]、落 Dropped 与去向事件, issue 改指新 task (D6)。
+        for issue_path, old_ref in retarget_rels:
+            try:
+                _retarget_issue_ref(issue_path, old_ref, task_rel)
+            except OSError as exc:
+                return _fail(f"issue doc-refs 改指失败: {exc}")
+        for old_path, old_data in retire_targets:
+            retired = dict(old_data)
+            retired["issues"] = []
+            retired["status"] = "Dropped"
+            retired = task_yaml.append_event(
+                retired,
+                "kb.status",
+                moment,
+                frm=old_data.get("status", "Open"),
+                to=f"Dropped; adopted by {task_key} ({task_rel})",
+            )
+            try:
+                task_yaml.write(old_path, retired)
+            except (OSError, ValueError) as exc:
+                return _fail(f"占位 task 退休失败: {exc}")
+            print(f"已退休 {rel_posix(old_path, root)} (issues 已清空, Dropped)")
 
         # F2/F4: task 的 plan 字段声明了某个同专题计划 → 该计划必须反向声明 task,
         # 否则 check_claim_chain 判「认领链单向」。waived / 存量计划同走这条补链。
@@ -892,6 +1232,17 @@ def main(argv: list[str] | None = None) -> int:
                 for line in chained:
                     print(f"已双向补链 {line}")
 
+        # D4 (task 族): 上面的反向补链块只在非 YAML 主件分支跑过; --from-issue 的主件本身就是
+        # YAML, 故在伴随 task 落盘后单独补 issue 的 doc-refs。只认领来的 issue 是反向靶,
+        # 绝不往 task YAML 本身写 **Refs:** (机器档案零手写引用)。
+        if family == "task" and args.from_issue and from_issue_path is not None:
+            try:
+                chained = _reverse_chain([from_issue_path], task_rel, root)
+            except OSError as exc:
+                return _fail(f"伴随 task 反向补链失败: {exc}")
+            for line in chained:
+                print(f"已双向补链 {line}")
+
     # --- 建后重建该族索引 (2026-11-08 重构 W3: 仅 pitfall 族仍有索引面 = gen_kb_index;
     #     plan/task/issue/report/baseline 的 index_script 已让位为空串 → 空表, 不再重建)
     try:
@@ -905,7 +1256,30 @@ def main(argv: list[str] | None = None) -> int:
         print("已重建索引: " + ", ".join(rel_posix(p, root) for p in rebuilt))
 
     print()
-    _print_remaining(family, slots, tier, machine_only=yaml_task, task_waived=bool(waiver_reason))
+    # 新建路径沿用 step_ids[0] (issue 恒 verify, plan 用 --steps 首选); 认领已有 task 时
+    # 它的步骤表未必有 verify —— 从认领快照里取第一条 open 步, 否则不给无效 NEXT, 只提示先补步骤。
+    next_step = ""
+    if adopt_existing and adopted_base is not None:
+        open_steps = [step["id"] for step in adopted_base["steps"] if step["state"] == "open"]
+        next_step = open_steps[0] if open_steps else ""
+        if not next_step:
+            print("提示: 认领的 task 暂无 open 步骤 —— 先用 kb.step 加步骤再推进 (本次省略 NEXT)")
+    elif step_ids:
+        next_step = step_ids[0]
+    next_cmd = ""
+    if next_step and task_key:
+        next_cmd = f'commands run kb.step -- {task_key} {next_step} done --evidence "..."'
+    _print_remaining(
+        family,
+        slots,
+        tier,
+        machine_only=yaml_task,
+        task_waived=bool(waiver_reason),
+        task_key=task_key,
+        next_cmd=next_cmd,
+        adopted=adopted_slugs,
+        retired=retired_keys,
+    )
     return 0
 
 

@@ -10,9 +10,9 @@ steps:
   evidence: 43 份 task YAML 回填 key=topic, task_yaml schema 加 key 且全局唯一机检绿; test.one + kb.state --check 绿
   updated: 2026-12-09 20:58
 - id: p1-create
-  state: open
-  evidence: ''
-  updated: 2026-12-07 04:56
+  state: done
+  evidence: 'P1 建档语义落地: new_doc.py 支持 --issues/--key/--from-issue/--task-key, issue 固定 key=slug, plan 显式收编占位 task 并退休; test.one 26 passed, kb.state --check 与 kb.check 全绿'
+  updated: 2026-12-09 21:43
 - id: p2-address
   state: open
   evidence: ''
@@ -40,5 +40,10 @@ events:
   step: p0-schema
   from: open
   to: done
+- time: 2026-12-09 21:43
+  command: kb.step
+  step: p1-create
+  from: open
+  to: done
 hold: ''
-checksum: 0f543ce166158fa8b7950d693f206c12598bd3d6d5367cc4d55325c3420cea6a
+checksum: 53f8a60bf5cda43d98c6b94e9e67c2043f3a35ea3712a9fba80cd41fbe7bd7e1

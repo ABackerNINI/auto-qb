@@ -85,7 +85,8 @@ def _build(tmp_path: Path, monkeypatch, topic: str = TOPIC):
     assert new_doc.main(
         [
             *base,
-            str(mb), "issue", "issue-" + topic, "--type", "bug", "--title", "冒烟问题", "--summary", "s", "--topic", topic
+            str(mb), "issue", "issue-" + topic, "--type", "bug", "--title", "冒烟问题", "--summary", "s", "--topic", topic,
+            "--task-key", "state-machine-smoke"
         ]
     ) == 0
     task = task_yaml.find_for_topic(mb, topic)
@@ -135,15 +136,14 @@ def test_step_first_transition_cascades_to_in_progress(tmp_path: Path, monkeypat
     assert data["status"] == "In Progress"
     assert data["steps"][0]["state"] == "done" and data["steps"][0]["evidence"] == "扫完"
     assert data["steps"][0]["updated"] == frozen.strftime(_timekit().TIME_FMT)
-    assert data["events"] == [
-        {
-            "time": frozen.strftime(_timekit().TIME_FMT),
-            "command": "kb.step",
-            "step": "scan",
-            "from": "open",
-            "to": "done"
-        }
-    ]
+    assert data["events"][0]["command"] == "kb.status"
+    assert data["events"][-1] == {
+        "time": frozen.strftime(_timekit().TIME_FMT),
+        "command": "kb.step",
+        "step": "scan",
+        "from": "open",
+        "to": "done"
+    }
     assert task_yaml.verify_checksum(data)
     assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "In Progress"
     itext = issue.read_text(encoding="utf-8")
@@ -166,7 +166,7 @@ def test_step_all_done_automatic_done_with_evidence(tmp_path: Path, monkeypatch)
     itext = issue.read_text(encoding="utf-8")
     assert html_meta(itext, "issue-status") == "Done"
     assert '<span class="badge">Done</span>' in itext
-    assert len(task_yaml.read(task)["events"]) == 2
+    assert len(task_yaml.read(task)["events"]) == 3
     assert _run_state(tmp_path, mb, "--check")[0] == 0
 
 
@@ -331,7 +331,7 @@ def test_bad_evidence_reason_state_and_transitions_rejected(tmp_path: Path, monk
     assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
     rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "open")
     assert rc == 1 and "非法迁移" in err, err
-    assert len(task_yaml.read(task)["events"]) == 1
+    assert len(task_yaml.read(task)["events"]) == 2
 
 
 def test_idempotency_and_fix_rejected(tmp_path: Path, monkeypatch) -> None:
@@ -341,7 +341,7 @@ def test_idempotency_and_fix_rejected(tmp_path: Path, monkeypatch) -> None:
     rc, out, _ = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")
     assert rc == 0 and "幂等" in out
     assert task.read_text(encoding="utf-8") == first
-    assert len(task_yaml.read(task)["events"]) == 1
+    assert len(task_yaml.read(task)["events"]) == 2
     assert _run_state(tmp_path, mb, TOPIC, "--hold", "x")[0] == 0
     held = task.read_text(encoding="utf-8")
     rc, out, _ = _run_state(tmp_path, mb, TOPIC, "--hold", "x")
@@ -533,7 +533,7 @@ def test_event_problems_branches_all_red_and_restore_green(tmp_path: Path, monke
     mb, task, _, _, _ = _build(tmp_path, monkeypatch)
     assert _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")[0] == 0
     good = task_yaml.read(task)
-    event = good["events"][0]
+    event = good["events"][-1]
 
     def mutated(kind: str) -> dict:
         data = dict(good)
