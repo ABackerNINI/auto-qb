@@ -70,5 +70,15 @@ events:
   step: ''
   from: ''
   to: B5b kb.active/docmap 显示 key 与绑定 issue slug
+- time: 2026-12-10 03:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B5c 文档与命令 note 同步显式绑定口径
+- time: 2026-12-10 03:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 自查闭合(B5c 4 条全 fix): F1(major) doc-forms:91 kb.wrap 位置参数改为 --topic 显式 flag(地址作 flag 值, 可换 --key/--issue/--plan); F2(major) doc-forms:97 --archive 同改显式 flag; F3(major) memory-bank SKILL:50 同口径并补多份命中 rc=1 列候选; F4(minor) config.minimal.toml:48 kb.active note 补 key/绑定 issue slug 口径; 另修 doc-forms:109 --from-issue 归 task 族(原误归 plan)。增量 16 行<=30, 无 blocker/敏感面 -> 自查闭合, 不重派。'
 hold: ''
-checksum: ffb65af518231c5d10509308b8a04352d82e1917d8f5e7338c4bcb9d57119307
+checksum: 0b4548e2bf5ee864b57260f4df07c57731c06a59952cc059b5b4dcc7f7506c3f

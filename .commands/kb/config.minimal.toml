@@ -45,7 +45,7 @@ note    = "--check 只校验不写; 要在回写代码之后跑, 否则改到一
 run     = ["python3 <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
 timeout = 60
 when    = "看最近变更时间流(每来源文件一行 + 摘要取文档原文 + 冻结切片, 零写入现算)"
-note    = "只打印不写文件; 默认 4000 unicode 字符硬上限(含页脚, 无 --all / -n N 逃生口); <args> 仅剩 --check 只校验(已挂进 kb.check)"
+note    = "只打印不写文件; task 行显示 key 与绑定 issue slug, topic 只做视图不合并; 默认 4000 unicode 字符硬上限(含页脚, 无 --all / -n N 逃生口); <args> 仅剩 --check 只校验(已挂进 kb.check)"
 
 [tasks."kb.baseline"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/gen_baseline_recent.py <args>"]
@@ -61,14 +61,14 @@ note    = "KB 内任何日期(文件名前缀 / 元数据 / 正文)一律取自�
 
 [tasks."kb.new"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/new_doc.py <args>"]
-when    = "新建计划/任务档案/issue/坑档/基线切片: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT 全派生; 计划/issue 默认同步建同 topic task YAML)"
+when    = "新建计划/任务档案/issue/坑档/基线切片: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT 全派生; 默认独立建档: issue key=slug; plan key=topic; --issues 才收编)"
 note    = "建后必填 SLOT(守卫拦残留); 目标已存在即 rc=1; <args> 形态见 skill SKILL.md 与 doc-forms 数据件的「创建/更新方式」节"
 timeout = 60
 
 [tasks."kb.wrap"]
 run     = ["python3 <skill-dir:memory-bank>/scripts/wrap_session.py <args>"]
-when    = "收尾机器区记账: 给同 topic task YAML 追加事件+checksum(不建/不抬切片, 存量冻结只读)"
-note    = "不建/不抬切片、不改存量 .md; 最近改动看 kb.active(零写入现算); 同 did 幂等"
+when    = "收尾机器区记账: 给制品寻址到的 task 追加事件+checksum(不建/不抬切片, 存量冻结只读)"
+note    = "不建/不抬切片、不改存量 .md; 按制品寻址, 裸 topic 多份 rc=1; 最近改动看 kb.active(零写入现算); 同 did 幂等"
 timeout = 60
 
 [tasks."kb.status"]
