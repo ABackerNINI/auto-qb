@@ -383,6 +383,7 @@ const mkVm = (scope) => ({
   $nextTick: (fn) => { if (fn) fn(); },
   _qbChartBuild: () => {}, _qbPollResync: () => {}, _drawerDone: () => {},
   _qbStreamOnLoad: () => {},  // T4a: GET 落袋的对账基准单点(无流态零操作 —— 桩面同生产守卫)
+  _qbRecoverLand: () => {},  // F1/F2: 落袋后的恢复性一次性落地(本电池只测落袋, 桩空转)
 });
 (async () => {
   const vt = mkVm("torrent");

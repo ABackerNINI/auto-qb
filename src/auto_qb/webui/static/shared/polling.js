@@ -68,15 +68,6 @@ window.AQB_POLL = {
         this._verTimer = setTimeout(() => { this._verTimer = null; if (!document.hidden) this.refresh(); }, 60);
       }
     },
-    /* S3 F7 单一拍源的骨架转发口(SSE beat 与降级 GET 两路共用): 隐藏门在骨架单点, 图侧零
-     * 隐藏判断(qb_traffic_chart.js 的 document.hidden 静态钉恰两处)。两路都经
-     * _qbTrafficBeat -> _qbChartBeat 同一入口(同 seq 幂等 / F3 残余追平判定原样保留) ——
-     * 只是多一条到达通道, 不是多拍源。SSE 不可达(换票失败 / 反代缓冲 / 浏览器不支持,
-     * 见本文件 :49 降级兜底场景)时 /api/events 的 beat 永不到达, 降级 GET 落袋后由本口
-     * 补一拍, 否则图永远停在无渲染态。 */
-    _qbTrafficBeatRelay() {
-      if (!document.hidden && typeof this._qbTrafficBeat === "function") this._qbTrafficBeat();
-    },
     async startEvents() {
       if (this._es || this._esBusy || typeof EventSource === "undefined") return;
       this._esBusy = true;  // 换票是异步的, 防重入(async 后 if(this._es) 挡不住并发进入)
@@ -127,6 +118,8 @@ window.AQB_POLL = {
         // 免得门控因"只收到 ver 没收到 beat"误判推送失效而开闸。60ms 去抖 + hidden
         // 短路 + 版本去重统一在 _noteViewVersion(见上), 与 beat 共用一条裁决路径。
         this._lastBeatAt = Date.now();
+        // F10(r3): 断流兜底读单调活戳, 与墙钟戳配对写入 —— 系统时间跳变不影响断流判据。
+        this._lastBeatMono = performance.now();
         let ver = null;
         try { ver = (JSON.parse((e && e.data) || "{}") || {}).ver; } catch (_) { /* 坏帧忽略 */ }
         this._noteViewVersion(ver);
@@ -138,10 +131,12 @@ window.AQB_POLL = {
         try {
           const p = JSON.parse((e && e.data) || "{}") || {};
           this._lastBeatAt = Date.now();
+          this._lastBeatMono = performance.now();  // F10(r3): 单调活戳, 与墙钟戳同点写
           this._noteViewVersion(p.ver);
         } catch (_) { /* 坏帧忽略 */ }
-        // S3 单一拍源: 坏帧 beat 也照转一拍; 隐藏期不转发到图(渲染冻结单点在骨架,
-        // store 继续合并, 回场下一拍取最终快照补齐)。
+        // S4 单一拍源: /api/events 的 beat 是唯一渲染拍源, 坏帧 beat 也照转一拍; 降级 GET
+        // 只落袋 store 不触发渲染拍。隐藏期不转发到图(渲染冻结单点在骨架, store 继续合并,
+        // 回场下一拍取最终快照补齐); 数据冻住由 _pushFresh 看门狗 + GET 重拉兜底。
         if (!document.hidden && typeof this._qbTrafficBeat === "function") this._qbTrafficBeat();
       });
       es.onopen = () => {
@@ -175,6 +170,7 @@ window.AQB_POLL = {
       // F4(plan S2/S3): 活时间戳与版本游标同点归置 —— 重登后首条 ver/beat 仍算变化
       // (取一次), 门控在首拍 beat 到达前保持开启(_pushFresh 读 undefined 得 NaN -> false)。
       this._lastBeatAt = undefined;
+      this._lastBeatMono = undefined;  // F10(r3): 单调活戳与墙钟戳同点归置
       this._lastVerSeen = null;
     },
     startPolling() {

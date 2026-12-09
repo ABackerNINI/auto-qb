@@ -13,13 +13,13 @@ steps:
   evidence: beat_gate 新增 test_r4_visible_beat_old_paths_forbidden 六条旧路径禁止清单(strict xfail 预置, S3–S7 删除后 XPASS 翻正); 另 10 个 traffic 守阵文件头标注降级为夹具非通过证明; test.fix 25 passed/1 xfailed, test.quick 7515 passed/3 skipped/1 xfailed
   updated: 2026-12-09 07:57
 - id: s3-drop-multiframe
-  state: open
-  evidence: ''
-  updated: 2026-12-09 06:51
+  state: done
+  evidence: '删 _qbBeatConverge 判定帧后二次 setData([u.data...])+成对 setScale(x/y)+尾点摆回(u.data[1][n-1]=target), 收敛帧只留轴重申 redraw(false,true)+锚同步+tail 相位+轨 shown 收口(非 data/scales 写); 判定帧从 store 快照 yMax 一次钉真值档, 删 yMaxPrev/yMaxNext 延后换档; 拍末判据后置 L1 使 p=1 自然落真值端点。test.fix 相关 traffic 文件 16 passed/1 xfailed(S5-S7 未删), test.quick 7516 passed/3 skipped/1 xfailed。RM07-12 真机已跑: §08-1 12/65/Δt 越界 9, §08-2 3/64 仍红(S5/S6 未做属预期)。'
+  updated: 2026-12-09 09:10
 - id: s4-single-beat
-  state: open
-  evidence: ''
-  updated: 2026-12-09 06:51
+  state: done
+  evidence: '删 _qbChartBeat 同 seq 残余追平分支(原 _qbBeatStart(scope,uB) 重裁决), 同 seq 静默拍零渲染零裁决; 删 polling.js _qbTrafficBeatRelay 与 _qbPollStart 降级 GET 转发, SSE /api/events beat 成唯一拍源, 隐藏期骨架门保留, _pushFresh 看门狗+GET 重拉不变。守阵 _OLD_PATH_BAN 八条保留: S3/S4 翻正常驻断言, S5-S7 严格 xfail 继续预置; G15 改钉同 seq 零裁决。test.fix 16 passed/1 xfailed, test.quick 7516 passed/3 skipped/1 xfailed。RM07-12 §08-1/§08-2 仍红, §08-3/§08-4 待 S5/S6。'
+  updated: 2026-12-09 09:10
 - id: s5-canvas-fx
   state: open
   evidence: ''
@@ -52,5 +52,15 @@ events:
   step: s2-static-guards
   from: open
   to: done
+- time: 2026-12-09 09:10
+  command: kb.step
+  step: s3-drop-multiframe
+  from: open
+  to: done
+- time: 2026-12-09 09:10
+  command: kb.step
+  step: s4-single-beat
+  from: open
+  to: done
 hold: ''
-checksum: 8fd922aa7d1eea6007da29c525dfa8b02202496e4aec460fe74a529ac04051f8
+checksum: 8ba5316343402bf5fef58fe09b7bcf956d9dadabf758d868fc2db58696c43071

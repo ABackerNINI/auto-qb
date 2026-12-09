@@ -3,7 +3,7 @@
 原 test_webui_static_dom_panel_traffic.py 按域拆分(move-only, 2026-11-27); 测试 ID/名称/断言零变化。
 
 ## 测试计划(每个测试函数一条)
-- test_frontend_qb_fx_anchor_battery: [S5 守阵] 曲线辉光常驻机制的 level 门控输入改读快照派生 fx level(_qbFxTrackNext 第 4 参), 不再由渲染反写 delta 决定; 锚同步/常驻 DOM/CSS 逐字断言不弱化。 F2 常驻菱形锚 node 电池 + 接缝静态钉(S2b, plan 26-11-14-1313 §03 F2/D2, §04 S2b 行, R3) —— DOM 常驻层真跑(桩 uPlot 域对象 + DOM 桩元素 + 假 rAF 时钟, 同节拍内核范式): ensure 幂等建(恰两枚 .qb-fx-anchor 挂 .u-wrap, 类名 up/dl 可寻址; 颜色 = tk 语义色内联 I10; 初始隐藏; 再调零操作 —— 与 _qbFxBound 同款纪律) + 同步单点位置公式(判定线 x = bbox 右缘 + 末点 y = yOf(shown) 对当前 y 轴档; 门全开复显; 同位置重同步零改写 —— 变值才写) + K RO 面等价(bbox 宽变判定线 x 立即跟随) + 门三态(enabled=false / reduce(on=false) 隐藏、翻回复显; root 拆走隐藏; 死轨该轨隐藏活性轨照显 —— I10 模板 live 门同款) + D calm 档 .qb-fx-anchor-calm 挂/摘随同步对齐(模板 isCalm 同款) + E 四处同步点行为面(判定帧=显示末点 shown/收敛帧=终值 target/zero-change 早退拍同步仍执行按新档重算/锚钩子逐帧跟提交帧且 yMax 读 anim.yMax 与画布钉档同尺 —— I4) + G 门面 _qbFxCfgSync(翻关即时隐藏/翻开复显) + 销毁清面(_qbChartDestroy 清 u._qbFxAnchors, 元件随 u.destroy 拆 root —— 换肤重建零残留); 静态钉: CSS 注入单点逐字(.u-wrap overflow:clip 把逐拍越界动画锚裁在装饰层, 不污染抽屉滚动几何/.qb-fx-anchor 本体/8px+margin 居中+2639ms linear infinite keyframes/calm border-radius:50%/prefers-reduced-motion display:none —— P2 隐藏不是静态方块) + 画布侧菱形本体移除(F2: 锚段零 ctx.fill() 本体 + N 锚辉光新式 6 边/r=(7+4q)*role*gapScale/rot=t/320/alpha=0.5*q*impact/位置 tipX + clip(F5)/lead 加亮保留) + 曲线宽/palette 联动(2.4/calm 2, _qbFxCfgSync 现写 series.width+redraw) + 曲线辉光常驻+视口裁剪(plan 26-11-26-0227 §3.1: 抽独立 _qbDrawFxCurveGlow, 无 t<beat 窗/无 tail 门, 严格绘图区 clip 不采 F5 放宽, blurCap 语义色, 缺口断段, calm 退化) + 四处同步点在位(判定帧在轨道推进后/收敛帧在 setData 后/锚钩子块首行/RO 在 setSize 后同回调) + 门面/建图/销毁接线(cfgSync 块内 sync、build 在 new uPlot 后 ensure、destroy 在 u.destroy 前清记录) + I3 反向钉扩锚 DOM 域(零 destroy/new uPlot/loading)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
+- test_frontend_qb_fx_anchor_battery: [S5 守阵] 曲线辉光常驻机制的 level 门控输入改读快照派生 fx level(_qbFxTrackNext 第 4 参), 不再由渲染反写 delta 决定; 锚同步/常驻 DOM/CSS 逐字断言不弱化。 F2 常驻菱形锚 node 电池 + 接缝静态钉(S2b, plan 26-11-14-1313 §03 F2/D2, §04 S2b 行, R3) —— DOM 常驻层真跑(桩 uPlot 域对象 + DOM 桩元素 + 假 rAF 时钟, 同节拍内核范式): ensure 幂等建(恰两枚 .qb-fx-anchor 挂 .u-wrap, 类名 up/dl 可寻址; 颜色 = tk 语义色内联 I10; 初始隐藏; 再调零操作 —— 与 _qbFxBound 同款纪律) + 同步单点位置公式(判定线 x = bbox 右缘 + 末点 y = yOf(shown) 对当前 y 轴档; 门全开复显; 同位置重同步零改写 —— 变值才写) + K RO 面等价(bbox 宽变判定线 x 立即跟随) + 门三态(enabled=false / reduce(on=false) 隐藏、翻回复显; root 拆走隐藏; 死轨该轨隐藏活性轨照显 —— I10 模板 live 门同款) + D calm 档 .qb-fx-anchor-calm 挂/摘随同步对齐(模板 isCalm 同款) + E 四处同步点行为面(判定帧=显示末点 shown/收敛帧=终值 target/zero-change 早退拍同步仍执行按新档重算/锚钩子逐帧跟提交帧且 yMax 读 anim.yMax 与画布钉档同尺 —— I4) + G 门面 _qbFxCfgSync(翻关即时隐藏/翻开复显) + 销毁清面(_qbChartDestroy 清 u._qbFxAnchors, 元件随 u.destroy 拆 root —— 换肤重建零残留); 静态钉: CSS 注入单点逐字(.u-wrap overflow:clip 把逐拍越界动画锚裁在装饰层, 不污染抽屉滚动几何/.qb-fx-anchor 本体/8px+margin 居中+2639ms linear infinite keyframes/calm border-radius:50%/prefers-reduced-motion display:none —— P2 隐藏不是静态方块) + 画布侧菱形本体移除(F2: 锚段零 ctx.fill() 本体 + N 锚辉光新式 6 边/r=(7+4q)*role*gapScale/rot=t/320/alpha=0.5*q*impact/位置 tipX + clip(F5)/lead 加亮保留) + 曲线宽/palette 联动(2.4/calm 2, _qbFxCfgSync 现写 series.width+redraw) + 曲线辉光常驻+视口裁剪(plan 26-11-26-0227 §3.1: 抽独立 _qbDrawFxCurveGlow, 无 t<beat 窗/无 tail 门, 严格绘图区 clip 不采 F5 放宽, blurCap 语义色, 缺口断段, calm 退化) + 四处同步点在位(判定帧在轨道推进后/收敛帧在 redraw(false,true) 轴重申后/锚钩子块首行/RO 在 setSize 后同回调) + 门面/建图/销毁接线(cfgSync 块内 sync、build 在 new uPlot 后 ensure、destroy 在 u.destroy 前清记录) + I3 反向钉扩锚 DOM 域(零 destroy/new uPlot/loading)。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
 S2 守阵降级(26-12-09-0651): 旧路径断言仅为夹具/回归面, 非症状已修证明; 禁止清单见 test_webui_static_dom_panel_traffic_beat_gate._OLD_PATH_BAN。
 """
 import json
@@ -454,7 +454,8 @@ def test_frontend_qb_fx_anchor_battery():
     判据 cfg.on===true 且 tracks[k].level>0(无 t<beat 拍内窗 / 无 phase==="tail" 门), "ctx.shadowColor = trackCol"
     + shadowBlur=blurCap*(lead/both?1:0.45)(calm 0 自然退化) + 缺口 "gStarted = false; continue;" 断段不桥接 + 帧末 shadowBlur=0;
     c. 四处同步点在位: 判定帧(_qbBeatStart 块内 sync 在轨道推进之后)/收敛帧(_qbBeatConverge
-    setData 之后)/锚钩子(_qbDrawFxAnchor 块首行)/ResizeObserver(u.setSize 之后同回调内);
+    redraw(false,true) 轴重申之后 —— 收敛帧不再 setData)/锚钩子(_qbDrawFxAnchor 块首行)/
+    ResizeObserver(u.setSize 之后同回调内);
     d. 门面接线: _qbFxCfgSync 块内 _qbFxAnchorSync(on/palette 变化即时生效) + _qbChartBuild
     建 ensure+首同步(new uPlot 之后) + _qbChartDestroy 清 u._qbFxAnchors;
     e. I3 反向钉扩锚 DOM 域: ensure/sync 两方法域零 destroy(/new uPlot/loading。
@@ -541,9 +542,9 @@ def test_frontend_qb_fx_anchor_battery():
         < bsb.group(1).index("this._qbFxAnchorSync(u);"), \
         "判定帧同步必须在双轨推进之后(锚位读推进后的显示面)"
     conv_blk = re.search(r"_qbBeatConverge\(scope, u\) \{\n(.*?)\n    \},", js, re.S)
-    assert conv_blk and conv_blk.group(1).index("u.setData([u.data[0], u.data[1], u.data[2]]);") \
+    assert conv_blk and conv_blk.group(1).index("u.redraw(false, true);") \
         < conv_blk.group(1).index("this._qbFxAnchorSync(u);"), \
-        "缺收敛帧同步点(_qbBeatConverge: setData 真值写回之后写终值)"
+        "缺收敛帧同步点(_qbBeatConverge: 轴重申之后写终值锚位 —— S3 删二次 setData 后锚在绘制面收口)"
     assert anb.group(1).lstrip().startswith("this._qbFxAnchorSync(u);"), \
         "缺锚钩子同步点(_qbDrawFxAnchor 块首行: 每次画布提交顺路重写)"
     ro_m = re.search(r"u\.setSize\(\{ width: w, height: h \}\);.*?this\._qbFxAnchorSync\(u\);", js, re.S)
