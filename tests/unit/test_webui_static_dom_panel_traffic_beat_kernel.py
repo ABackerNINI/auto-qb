@@ -5,6 +5,7 @@
 ## 测试计划(每个测试函数一条)
 - test_frontend_qb_beat_kernel_battery: [S5 守阵] 判定帧 _qbFxTrackNext 接第 4 参(快照派生 level); L0/L1 插值与隐藏期 rAF 冻结保持, beat 拍源不变。 节拍内核 S1 电池 + 接缝静态钉(plan 26-11-12-1139 §03 节奏模型/L0/L1, §06 S1 行; 尾锚显式视口换代 26-11-22-0858; INV-2 拍门 F4 26-11-26-2333) —— node 电池双发(new Function 取出口径): 节奏公式四组(multiplier 1/2/8 与 600s 长窗 -> beat 600/夹顶 1000, 下限 320 与非法 period 防御) + 每拍时间线(impact 0.12/shift=shiftRatio×beat 防御夹取/converge [0,0.6](t=0 起步; impact 窗 shown 已移动 + ease 越界夹取 + I4 单调无 overshoot 全域扫 + 装饰帧保障零 Δ 兜底)/tail=min(period-beat,2000) 封顶非常驻, animEnd<=beat<=1000 全域扫 = I1) + easeOut 三次多项式单调无 overshoot(D9) + 0.75px 最小可见位移规则(短窗播平移/长窗瞬时/0.75 边界/量不到宽瞬时) + L1 双轨独立(上传 Δ=0 恒 Lv.1 下限(F1) + 下载 Lv.3/Δ 分档端点归属 0.005/0.05/0.30/真 0 与缺口轨恒静默/缺参向后兼容/复活轨直落真值/分母可视下限防爆炸/0->0 守卫) + 以显示值接续不回跳(I3) + 锚视口纯函数面 _qbAnchorJudge(J1-J10: 单调锚数据锚 = max(st.anchor,tail) 旧窗响应晚到不回拖/组距标称与名义窗长变化 rewin/INV-2 拍门: 积压格数 cells=ceil(积压/组距) 从实际显示视口锚(anchorHold 优先)起算, <=1 正常 / >=2 一次落地 rewin(J4 恰 2 格 / J7b 恰 4 格 / J7c 跨 4 格同一条路径 —— 无上界两套)/J7d 在途积压按显示位/J8 首拍锚起步/J9-J10 meta 缺席防御/J11 回场首拍 hiddenPhase 翻转单次 rewin)+ _qbAnimAnchorAt(L1-L4: 在途锚现值单点 帧循环与打断续滑共用/clock=0=anchorFrom/clock>=shiftMs 钳 anchorTo/末帧 ulp 吸附/easeOut 特征值 0.875/零 mutate)+ _qbRetainHistory(L5-L7: t<新列头恰等不并入 与 keepLine 含界对称/keepLine 外弃/引用共享/防御空列与新头无 t)+ _qbTrimStaleHead 余量线(L8-L9c: 保留窗 span+margin=2 组距/尾点无 t 不剪/keepS 非法不剪/锚=视口锚优先 领先尾按锚修剪列仍覆盖视口左缘 无锚回落尾/摘要窗内桶数 余量列不计 缺 span_s/旧契约回落全列长) + 调度器面 S0-S20b(S0/S0b 桩忠实性含 redraw(false,true) 不重写 x pending —— 尾锚显式视口依赖此语义/S1-S2 平移全生命周期: 视口落滑动起点=上一收敛视口 左右缘双连续 + 逐帧锚单调不减两缘同步跨度恒名义窗 + 判定帧显式重申覆盖列全宽 auto + 锚记账落位/S3 打断接续 L1 值面 + 积压从在途位重算 >=2 格一次落地整份快照(不逐格)/S4 隐藏暂停恢复(注入 hiddenPhase)/S5 reduce 显式视口一次落笔(旧零 setScale 交 auto 随换代退役)/S6 enabled=false 不短路/S7 零变化拍 fx 在场 + 显式视口照常落笔/S7a 真 0 静默 + 显式视口照常/S7b 尾值不变滚窗平移照播尾点零改写/S8 长窗 gate 拒绝瞬时落地目标锚视口 恰一次 x+y —— 旧 auto 落地面退役 instant/长窗恒定压缩变体随补点退役消失/S9-S9c 换档瞬时(组距标称+名义窗长变化)/积压 7 格 rewin/恰 2 格一次落地到最新尾(不逐格)/S10 销毁终止/S11 rescale 显式视口重申锚不动/S12-S12f 零变化拍族(连拍/活动 fx/静态 fx/lead 加亮/判据分支钉面): S12-S12b 显式视口每拍同值落笔 + S12c 活动 fx 零变化拍循环止于动画活动窗(fxEndMs = beat×_QB_FX_PART_RATIO = 550 < animEndMs 600 —— 装饰帧保障窗尽即收敛, animEnd 尾段空转帧根除, 装饰帧保障 redraw 在场 = 动画被服务 D7)/S12d 静态 fx(impact=0 + neon/粒子/束/切片门全关, _qbFxBurstAnimated 判据 false)fxEndMs=0 首帧即收敛循环即退 + cfg.tail 开下次区衔接照常入 tail 相位(巡回光点动画保留 D7)+ S12e dual=lead+impact=0+neon/粒子/束/切片门全关(评审 r1-F1: 锚钩子从属轨末段加亮不挂 imp/neon 门)fxEndMs=550 锚钩子加亮动画被服务 D7 —— 判据镜像补 _qbDrawFxAnchor 分支, 漏镜像首帧收砍淡出动效)/S12f 判据切片(glitch)/粒子/扫描束三分支变异钉面(评审 r4-F12:三 cfg 变体各仅对应分支成立, fxEndMs=550 缺分支即误落 0 静态误判砍动效 D7)/S13-S13b 悬停读数面/S14 零位移打断续滑全链(在途锚直读 零回跳 —— 旧 _qbInheritedViewport 公式重建退役)/S15 真滚动打断积压从在途位重算 >=2 格一次落地到最新尾/S16 rewin 打断瞬时落地新窗长锚视口/S17 单调锚尾回退不回拖/S18 instant 档瞬时落地目标锚视口 恒定压缩变体随补点退役消失/S19 建图拍底座 anchor=列尾真值 step=meta 组距标称 span=meta 名义窗长 + 建图初始视口播种 [锚-span,锚] 免首绘 auto 全列宽闪帧/S20b 余量列变异盲区封堵: 列含余量点 setData 的列全宽 auto 必须被判定帧显式重申覆盖 判定帧 setScale("x") 行删除即红 —— 其余场景列恒真值无余量 auto 与锚视口同形拦不住/S20c 余量持峰: 余量列含真实峰值点 判定帧 y 成对钉 终态 y == 全列钉值且动画期零泵动(判定帧/L0 帧 setScale("y") 行删除即红); 自发起拍柄桩 = 手动触发定时器队列, 挂起不触发即无副作用) + 接缝静态钉 a-k(a 快路纯 setData 三列原样落袋->同帧 _qbBeatStart 补点构造/继承捕获退役/b 判定帧显式视口无条件落笔 vAnchor-j.span + y 成对钉(F5-2 契约适配 26-11-29: 判定帧钉值 = 本拍显示档 yMaxBeat —— L1 收敛在途拍保持上拍显示档 st.yMax 记账不与值改写同拍抢跑, 真值判定帧即落拍钉真值档; 行为面 = gate 电池 G13)+ 帧循环 anchor=a-_qbAnimAnchorAt(a) 单锚位守卫 + min=anchor-a.span max=anchor + y 成对 + 纯数值收敛帧先钉 y 再 redraw + yMax 全列扫描 + 收敛帧只留 redraw(false,true)+锚同步+tail 相位(不写 data/scales/y 档 —— S3 一拍一次落地)/c 右缘刻位过滤+标签逐帧现算+tick freeze 退役/d reduce 读有效值单点/d2 F5-3 GET 换列重基单柄(判定帧双轨推进 _qbFxTrackNext(swapped ? null : ...) + swap 标记消费即清 stQ.swap=false + 置位面 _qbStreamOnLoad st.swap=true —— 旧 shown 不跨换列写进新列尾, S4-1; 行为面 = gate 电池 G14)/e destroy 先 cancel/f beat 展示值复用单点/g BOM 纪律/h I3 反向钉/i tooltip 读数面接缝/j rescale 收口 setData 后 x 重申 + y 成对钉(y 紧跟 x, 按新 cap 全列重算 yMax, 钉 b 同款成对形态; F5-2: 重排显式换档 st.yMax 记账同步)/k 尾锚反向钉: 退役件 _qbRollJudge/_qbPadTailColumns/_qbInheritedViewport/_qbBeatVpRem/_qbPad 剥注释全文件零残留 + _qbAnchorJudge 单点消费 + st.anchor/step/span 记账 + 悬停索引直通 + yMax 全列 + anchorPrev/disp 单点 + 历史保留合并单点; 取数窗口分量钉在 wiring 电池; INV-2 场景行为电池(红绿双验)单列 beat_gate 电池 —— 场景枚举/检查点计数/红绿口径单点 = 该文件 docstring 测试计划, 此处不枚举免两处维护)。评审 r2-F5: 调度器 fireTimer 由直调 _qbBeatStart 改为真 _qbChartBeat(桩 store 快照/seq 记账), S3/S9c/S15 一次落地全走真路径不弱化。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
 S2 守阵降级(26-12-09-0651): 旧路径断言仅为夹具/回归面, 非症状已修证明; 禁止清单见 test_webui_static_dom_panel_traffic_beat_gate._OLD_PATH_BAN。
+- test_f2_rev_stamp_and_f4_snapshot_truth: F2 响应式版本戳每拍 store.commit 递增且四个读快照 computed 依赖它; F4 快照 points 与 d.points 分叉时 _qbHoverOf/摄取输入取快照真值(node 行为电池 + 静态钉)。
 """
 import json
 
@@ -498,7 +499,11 @@ self._qbBeatStart = function (scope, u) {
   realBeatStart.call(self, scope, u);
   if (u && typeof u.commit === "function") u.commit();
 };
-// S2d桩: 场景直调 _qbBeatStart 不经 _qbChartBuild, 补 store 快照 yMax(口径同生产全列扫描)
+// S2d/S7桩: 场景直调 _qbBeatStart 不经 _qbChartBuild, 补 store 快照 yMax(口径同生产全列扫描);
+// 快照 points 取场景落袋的 qbHistData.points —— 生产 S7 后 _qbPointsOf 从快照读真值。
+function snapPoints() {
+  return (self.qbHistData && Array.isArray(self.qbHistData.points)) ? self.qbHistData.points : [];
+}
 function snapYMax() {
   const u = self._qbCharts.global;
   let dmax = 0;
@@ -508,9 +513,9 @@ function snapYMax() {
 }
 let stubSeq = 7;
 self._qbStreams = { global: {
-  store: { getSnapshot: () => ({ seq: stubSeq, points: [], yMax: snapYMax() }),
-    commit: () => ({ seq: ++stubSeq, points: [], yMax: snapYMax() }),
-    updateConfig: () => ({ seq: stubSeq, points: [], yMax: snapYMax() }) },
+  store: { getSnapshot: () => ({ seq: stubSeq, points: snapPoints(), yMax: snapYMax() }),
+    commit: () => ({ seq: ++stubSeq, points: snapPoints(), yMax: snapYMax() }),
+    updateConfig: () => ({ seq: stubSeq, points: snapPoints(), yMax: snapYMax() }) },
   renderSeq: stubSeq,
 } };
 const CFG_ON = { enabled: true, on: true, shiftRatio: 0.6 };
@@ -1239,7 +1244,11 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   ok("L9c 摘要窗内桶数(schema=2): 余量列不计(t >= 尾t − span_s 现数), 缺 span_s/旧契约回落全列长"
     + " —— 变异面: 比较符/线常数/回落分支各自变异即红",
     (() => {
-      const mkVmL = (data) => Object.assign(Object.create(self), { qbHistData: data });
+      // S7: 快照唯一真值 —— vm 自带 store 桩, 快照 points 取本场景 qbHistData.points
+      const mkVmL = (data) => Object.assign(Object.create(self), {
+        qbHistData: data,
+        _qbStreams: { global: { store: { getSnapshot: () => ({ points: data.points || [], seq: 0 }) } } },
+      });
       const win = { points: [{ t: 1000, up: 1, dl: 2 }, { t: 1010, up: 1, dl: 2 }, { t: 1020, up: 1, dl: 2 }],
         totals: [], limits: [], meta: { schema: 2, interval_s: 10, span_s: 20 } };
       const margin = { points: [{ t: 995, up: 1, dl: 2 }].concat(win.points),
@@ -1331,7 +1340,7 @@ def test_frontend_qb_beat_kernel_battery():
     g. BOM 纪律: rAF/performance.now/document.hidden 只出现在 mixin 方法域, 模块级头部零触碰
       (node 探针 eval 本文件的顶层约束);
     h. I3 反向钉: 调度器域零 destroy/new uPlot/零 loading 触碰(逐帧 commit 只走 setScale/redraw);
-    i. tooltip 读数面接缝(I4): _qbHoverOf 读 Vue points(d.points[i]) 不读 u.data —— 与 L1 尾点
+    i. tooltip 读数面接缝(I4/S7): _qbHoverOf 读 store 快照真值(_qbPointsOf) 不读 u.data —— 与 L1 尾点
       插值写面(u.data 绘制面)零交集, 动画期 tooltip 与已落袋真值逐字一致。
     k. 尾锚显式视口反向钉(计划 26-11-22-0858): 剥注释后 _qbRollJudge/_qbPadTailColumns/
       _qbInheritedViewport/_qbBeatVpRem/_qbPad 全文件零残留(四层退役件不得旁路回潮)/ 判定帧
@@ -1492,10 +1501,10 @@ def test_frontend_qb_beat_kernel_battery():
             "节拍调度器域不得 destroy/new uPlot/触碰 loading 空态(I3 不闪; 逐帧 commit 只走 setScale/redraw)"
     assert "u.redraw();" in frame_blk.group(1), \
         "纯数值收敛帧(视口未动)必须显式 redraw 重建路径(尾点插值才可见)"
-    # i. tooltip 读数面接缝(I4): hover 读 Vue points, 与 L1 插值写面(u.data)零交集
+    # i. tooltip 读数面接缝(I4/S7): hover 读 store 快照真值, 与 L1 插值写面(u.data)零交集
     hover_blk = re.search(r"_qbHoverOf\(scope\) \{\n(.*?)\n    \},", js, re.S)
-    assert hover_blk and "d.points[i]" in hover_blk.group(1) and "u.data" not in hover_blk.group(1), \
-        "悬停取值必须读 Vue points 真值(d.points[i]), 不得读 u.data —— L1 尾点插值写在 u.data 绘制面, 两面零交集"
+    assert hover_blk and "_qbPointsOf(scope)" in hover_blk.group(1) and "u.data" not in hover_blk.group(1), \
+        "悬停取值必须读 store 快照真值(_qbPointsOf), 不得读 u.data —— L1 尾点插值写在 u.data 绘制面, 两面零交集"
     # j. rescale 在途拍收口(发现 #6): _qbChartRescale(y 切档/限速变化两入口)在在途拍内触发
     #    必须先落真值 + 终止拍, 再 setData 重排(否则动画帧的 y 钉盖过新档位
     #    一拍、偏置视口与新档位错配一帧); x 重申 + y 成对钉在位(钉 b 同款成对形态 ——
@@ -1555,7 +1564,7 @@ def test_frontend_qb_beat_kernel_battery():
     assert "function _qbRetainHistory(" not in js_code \
         and store_js.count("function _qbRetainHistory(") == 1 \
         and "var _qbRetainHistory = QBTrafficStore._qbRetainHistory;" in store_js \
-        and "const oldPoints = this[def.data] && Array.isArray(this[def.data].points)" in js \
+        and "const oldPoints = this._qbPointsOf(scope);" in js \
         and "st.store.reconcileGet(" in js \
         and "_qbRetainHistory(oldPoints, pts, keepLine)" in store_js \
         and "_qbRetainHistory(oldPoints, points, keepLine)" in store_js, \
@@ -1581,3 +1590,99 @@ def test_frontend_qb_beat_kernel_battery():
         report = json.loads(proc.stdout.strip().splitlines()[-1])
         assert report["failed"] == [], \
             f"{tag}电池 {report['ok']}/{report['total']} 过, 失败: {report['failed']}"
+
+
+def test_f2_rev_stamp_and_f4_snapshot_truth():
+    """F2 响应式版本戳(每拍 store.commit 递增 + 快照读 computed 依赖) + F4 分叉行为断言。
+
+    F2: 删 d.points 镜像写后快照(非响应式)取值的 computed 只在 GET 整列替换时失效;
+        补一个 Vue 可跟踪的版本戳字段, 两处 commit 落袋各递增一次, 四个 computed 读它。
+    F4: 桩 store 快照 points 与 d.points 取不同值, 断言 _qbHoverOf / 摄取输入读快照真值
+        (旧镜像 d.points 副本不作为真值来源)。node 电池真跑, 无 node 静默跳过。
+    """
+    shared = os.path.join(STATIC_ROOT, "shared")
+    js = open(os.path.join(shared, "qb_traffic_chart.js"), encoding="utf-8").read()
+    js_code = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", js, flags=re.S))
+    # F2 静态: 版本戳在 mixin data() 里声明(Vue 2 mixin data 合并进实例 => 响应式)
+    assert "data() { return { _qbStoreRev: 0 }; }" in js_code, \
+        "F2: 版本戳必须在 mixin data() 声明(Vue 可跟踪), 不得只挂普通实例字段"
+    # F2 静态: 两处 store.commit 落袋各 bump 一次(帧面 + GET 对账), 恰两处
+    assert js_code.count("this._qbStoreRevBump();") == 2 \
+        and js_code.count("st.store.commit(") == 2, \
+        "F2: 每拍 commit 必须各递增一次版本戳(帧面/GET 对账两处落袋)"
+    # F2 静态: 读快照的四个 computed 都登记版本戳依赖
+    for name in ("qbCurPoints", "qbCurHover", "qbCurSeamHint", "qbCurSummary"):
+        blk = re.search(name + r"\(\) \{\n(.*?)\n    \},", js_code, re.S)
+        assert blk and "this._qbStoreRev" in blk.group(1), \
+            f"F2: {name} 必须读版本戳(快照非响应式, 靠版本戳每拍失效)"
+
+    node = shutil.which("node")
+    if not node:
+        return
+    probe = r"""
+const fs = require("fs");
+global.window = {};
+global.document = { hidden: false };
+const src = fs.readFileSync(process.argv[1], "utf8");
+const T = new Function(src + "\nreturn { methods: window.AQB_QB_TRAFFIC.methods,"
+  + " computed: window.AQB_QB_TRAFFIC.computed, data: window.AQB_QB_TRAFFIC.data };")();
+const M = T.methods, C = T.computed;
+const checks = [];
+const ok = (n, cond) => checks.push([n, !!cond]);
+
+// —— F2: 版本戳每拍递增 + computed 依赖 ——
+const bumpVm = T.data.call({});
+M._qbStoreRevBump.call(bumpVm);
+M._qbStoreRevBump.call(bumpVm);
+ok("F2 版本戳每拍递增(两拍 -> 2)", bumpVm._qbStoreRev === 2);
+let rev = 0, reads = 0;
+const vmR = Object.assign(T.data.call({}), M, {
+  qbCurScope: "global", qbHistHoverIdx: -1, qbHistHoverLeft: 0,
+  qbCurData: { points: [{ t: 1, up: 2, dl: 3 }], meta: {} },
+  qbHistData: { points: [{ t: 1, up: 2, dl: 3 }], meta: {} },
+});
+Object.defineProperty(vmR, "_qbStoreRev", { get: () => { reads++; return rev; }, configurable: true });
+C.qbCurPoints.call(vmR);
+ok("F2 qbCurPoints 依赖版本戳", reads >= 1);
+const r1 = reads; C.qbCurHover.call(vmR); ok("F2 qbCurHover 依赖版本戳", reads > r1);
+const r2 = reads; C.qbCurSeamHint.call(vmR); ok("F2 qbCurSeamHint 依赖版本戳", reads > r2);
+const r3 = reads; C.qbCurSummary.call(vmR); ok("F2 qbCurSummary 依赖版本戳", reads > r3);
+
+// —— F4: 快照 points 与 d.points 分叉 -> 取快照真值 ——
+const SNAP = [{ t: 1030, up: 11, dl: 22 }, { t: 1060, up: 33, dl: 44 }];
+const OLD = [{ t: 1030, up: 99, dl: 88 }, { t: 1060, up: 77, dl: 66 }];
+let ingestBase = null;
+const vm4 = Object.assign(T.data.call({}), M, {
+  qbHistData: { points: OLD, limits: [], meta: { interval_s: 30 } },
+  qbHistHoverIdx: 1, qbHistHoverLeft: 0, _qbChartWs: { global: 800 },
+  fmtTime: (t) => "T" + t, _qbCharts: {},
+  _qbStreams: { global: { want: true, seq: null, lastT: 0, store: {
+    getSnapshot: () => ({ points: SNAP, tail: [] }),
+    ingestFrame: (base, tail, pts, opts) => {
+      ingestBase = base;
+      return { changed: false, advanced: false, points: base, tail: [] };
+    },
+    fxChanges: () => [], commit: () => {},
+  } } },
+});
+const h4 = M._qbHoverOf.call(vm4, "global");
+ok("F4 悬停取 store 快照真值 33/44(非 d.points 旧副本 77/66)",
+  !!h4 && h4.up === 33 && h4.dl === 44 && h4.up !== OLD[1].up);
+M._qbStreamFrame.call(vm4, "global", { seq: 1, points: [{ t: 1090, up: 55, dl: 66 }] });
+ok("F4 摄取输入取 store 快照真值(非 d.points 旧副本)", ingestBase === SNAP && ingestBase !== OLD);
+
+console.log(JSON.stringify({ total: checks.length,
+  failed: checks.filter((c) => !c[1]).map((c) => c[0]), ok: checks.filter((c) => c[1]).length }));
+"""
+    proc = subprocess.run(
+        [node, "-e", _NODE_STDIN_WRAPPER, os.path.join(shared, "qb_traffic_chart.js")],
+        input=probe,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace"
+    )
+    assert proc.returncode == 0, f"F2/F4 node 电池跑挂: {proc.stderr.strip()}"
+    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert report["failed"] == [], \
+        f"F2/F4 电池 {report['ok']}/{report['total']} 过, 失败: {report['failed']}"

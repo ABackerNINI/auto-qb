@@ -559,11 +559,13 @@ vm._qbStreamOnLoad("global", col, null);
 const st = vm._qbStreams.global;
 ok("落袋面: getPoints 基线落位(折叠基准单点) + 空尾缓冲显示列 = 基础列原样(逐位)",
   st.getPoints.length === 3 && st.getPoints[2].t === 1004 && st.getPoints[2].dl === 150
-  && vm.qbHistData.points.length === 3 && vm.qbHistData.points[2].dl === 150);
+  && st.store.getSnapshot().points.length === 3 && st.store.getSnapshot().points[2].dl === 150);
 ok("落袋面: 尾缓冲折叠派生(样本 1006/1008 折进活尾, 原始点不入列)", (() => {
-  st.tail = [{ t: 1006, dl: 130, up: 30 }, { t: 1008, dl: 140, up: 35 }];
+  // S7: 尾缓冲唯一真值在 store 快照(不再镜像 st.tail / d.points)
+  vm._qbStreams.global.store = QBTrafficStore.create({
+    tail: [{ t: 1006, dl: 130, up: 30 }, { t: 1008, dl: 140, up: 35 }] });
   vm._qbStreamOnLoad("global", col, null);
-  const dp = vm.qbHistData.points;
+  const dp = vm._qbStreams.global.store.getSnapshot().points;
   return dp.length === 4 && dp[2].t === 1006 && dp[2].dl === 143 && dp[3].t === 1008 && dp[3].dl === 140;
 })());
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
@@ -653,23 +655,24 @@ def test_fold_inv1_static_pins():
         "cap: _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM",
     ):
         assert lit in frm.group(1), f"_qbStreamFrame ingestFrame opts 字面量漂移: {lit}"
-    assert "const rec = st.store.ingestFrame(d.points, st.tail, pts, {" in frm.group(1) \
+    assert "const rec = st.store.ingestFrame(this._qbPointsOf(scope), this._qbTailOf(scope), pts, {" \
+        in frm.group(1) \
         and "advanced = rec.advanced;" in frm.group(1) \
-        and "const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail," in frm.group(1) \
+        and "st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail," in frm.group(1) \
         and "yCap: this._qbYCapOf(scope)" in frm.group(1) \
-        and "st.tail.splice(0, st.tail.length, ...snap.tail);" in frm.group(1) \
-        and "d.points = snap.points.slice();" in frm.group(1), \
-        "_qbStreamFrame 缺 ingestFrame -> commit(yCap) 落袋骨架(调度/seq/徽标不动)"
+        and "st.tail.splice" not in frm.group(1) \
+        and "d.points = snap.points.slice()" not in frm.group(1), \
+        "_qbStreamFrame 缺 ingestFrame -> commit(yCap) 落袋骨架(S7 快照无回写镜像)"
     ol = re.search(r"_qbStreamOnLoad\(scope, data, oldPoints\) \{\n(.*?)\n    \},", js, re.S)
     assert ol, "_qbStreamOnLoad 函数体定位失败(签名漂移? 同步本守阵)"
     ol_body = ol.group(1)
     assert "const rec = st.store.reconcileGet(" in ol_body \
-        and "const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail," in ol_body \
+        and "st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail," in ol_body \
         and "yCap: this._qbYCapOf(scope)" in ol_body \
         and "st.swap = true;" in ol_body \
         and "st.getPoints = rec.base;" in ol_body \
-        and "d.points = snap.points.slice();" in ol_body, \
-        "_qbStreamOnLoad 缺 store.reconcileGet -> commit 落袋骨架(swap 置位不动)"
+        and "d.points = snap.points.slice()" not in ol_body, \
+        "_qbStreamOnLoad 缺 store.reconcileGet -> commit 落袋骨架(S7 快照无回写镜像)"
     for lit in (
         "QBTrafficStore._qbFoldParams(d && d.meta)", "QBTrafficStore._qbFoldColumn(base, st.tail, fp)",
         "QBTrafficStore._qbRetainHistory(", "QBTrafficStore._qbStreamAppend("

@@ -395,7 +395,6 @@ function _qbFoldColumn(base, tail, fp) {
       Number(init.seq) > 0 ? Math.floor(Number(init.seq)) : 0,
       Number(init.yMax) > 0 ? Number(init.yMax) : _qbYMaxOf(initPoints, yCap)
     );
-    const subscribers = [];
     // S5: 变化事件派生账(唯一跨 commit 状态)。同 t 只派生一次 —— 同 t 改写不二次触发;
     // 尖峰进/出按 level>=2 跃迁判定, 各恰一次; at = 提交墙钟, chart 过期丢弃用。
     let fxTrack = { t: 0, up: null, dl: null, lvUp: 0, lvDl: 0 };
@@ -423,10 +422,6 @@ function _qbFoldColumn(base, tail, fp) {
       }
       fxTrack.t = last.t;
       return events;
-    }
-
-    function subscribe(fn) {
-      if (typeof fn === "function") subscribers.push(fn);
     }
 
     function commit(delta) {
@@ -460,19 +455,6 @@ function _qbFoldColumn(base, tail, fp) {
       snap = makeSnapshot(points, tail,
         _qbTrimChanges(snap.changes.concat(extra), changeNow || Date.now()), snap.seq + 1,
         _qbYMaxOf(points, yCap));
-      // 订阅派发异常隔离(r1#2): 单个订阅者抛错不得中断后续订阅, 也不得让已落袋的 commit 抛出 ——
-      // 逐个 try/catch 收集, 派发完毕后统一交给 console.error(无 console 时静默)。
-      const errors = [];
-      for (const fn of subscribers.slice()) {
-        try {
-          fn(snap);
-        } catch (e) {
-          errors.push(e);
-        }
-      }
-      if (errors.length && typeof console !== "undefined" && console.error) {
-        console.error("[QBTrafficStore] subscriber error(s)", errors);
-      }
       return snap;
     }
 
@@ -480,7 +462,7 @@ function _qbFoldColumn(base, tail, fp) {
      * **seq 保持不变**(批次5「同 seq 幂等/一拍一次渲染」正是拿 seq 当数据版本钥匙)。产出仍是
      * 新冻结快照(旧快照不被改写), 但 seq 沿用旧值 —— 调用面无需同步 renderSeq; 若有待渲染
      * 数据(renderSeq < seq)由下一拍 beat 按原 seq 照常渲染, 不会被误标已渲染而留陈旧显示窗。
-     * 不派发订阅: 配置变化不是数据事件(beat 每拍现取 getSnapshot 读 yMax)。 */
+     * 配置变化非数据事件(beat 每拍现取 getSnapshot 读 yMax)。 */
     function updateConfig(config) {
       const c = config || {};
       if (c.yCap !== undefined) yCap = Number(c.yCap) > 0 ? Number(c.yCap) : 0;
@@ -586,7 +568,7 @@ function _qbFoldColumn(base, tail, fp) {
       return snap;
     }
 
-    return { commit: commit, updateConfig: updateConfig, subscribe: subscribe,
+    return { commit: commit, updateConfig: updateConfig,
       getSnapshot: getSnapshot, reconcileGet: reconcileGet, ingestFrame: ingestFrame,
       fxChanges: fxChanges };
   }

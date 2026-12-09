@@ -15,8 +15,8 @@ qb-fx-anchor 的 display(只由 tr.live && tr.shown!=null 门控, 持续上传�
 「减弱动效」开关对照(plan L181 关/开对照)为真机人工对照项: real.run 单次跑默认动效档,
 自动化只保留辉光边沿判据; 人工在面板切「减弱动效」后重跑, 同一尖峰进/出应无辉光边沿。
 本用例是**复现基线**: 未修代码上四条判据应红; 修后同用例即 S8 验收, 全绿才算修好。
-四皮肤共用 shared/qb_traffic_chart.js, 本基线只跑 prism 一支; atlas/console/flux 的逐皮肤
-复跑留 S8(批三), 见交付说明。
+四皮肤共用 shared/qb_traffic_chart.js; S8 已按 RM07_SKIN 参数化逐皮肤实跑 prism/atlas/console/
+flux 四支(URL 之外判据与观测口径零改动), 数字见下方 S8 回写。
 
 基线取证(未修代码, 26-12-09, real.run --case RM07-12 --yes, 1 failed in 62.08s): SSE 旁听
 64 拍(中位间隔 932ms); 状态行回零 13 次/fxBeatAt 镜像 17 次; 逐帧 3368 帧(尾点全非空)。
@@ -29,6 +29,16 @@ qb-fx-anchor 的 display(只由 tr.live && tr.shown!=null 门控, 持续上传�
 §08-4 红: 隐藏期镜像 0 提交(合规), 回场首段却追 5 个镜拍(期望 ≤1) —— 回场多拍追赶。
 环境注记: 无头 Chromium 的 bringToFront 未把 document.hidden 翻真(realObserved=false), 用例
 按 e2e 既有口径补 defineProperty + visibilitychange 走同一 lifecycle 路径, 证据里 synthetic=true。
+
+S8 四皮肤实跑(26-12-09, S7 后, real.run --case RM07-12 --yes, 每支 1 failed in ~62s):
+  prism   beats64/中位935ms/visible26/mirror42/frames3367, maxWinChanges=1, glowRises1, 回场镜拍10
+  atlas   beats65/中位898ms/visible29/mirror43/frames3367, maxWinChanges=1, glowRises1, 回场镜拍10
+  console beats64/中位919ms/visible28/mirror41/frames3369, maxWinChanges=1, glowRises1, 回场镜拍10
+  flux    beats65/中位903ms/visible24/mirror43/frames3262, maxWinChanges=1, glowRises1, 回场镜拍11
+四支一致结论: §08-2 绿(maxWinChanges=1, 尾点/锚右缘零回位); §08-1/§08-3/§08-4 红 —— 每拍恰一回零
+19~25/64~65 且 Δt 越界恒 19, 辉光上升沿恒 1(<4), 回场镜拍 10~11(>1); 静默拍/隐藏期/回场首拍
+辉光上升沿四支均 0(在册未触发), 隐藏期 mirror+0(合规), 回场首拍一次对齐(在册未触发)。
+红项为 S1–S6 既有症状残留, 非 S7 store 纯化范围; S7 未改真机判据/阈值, 不冒充四皮肤全过。
 
 前置: 白名单双实例在线 + 真实种子非活跃(real.guard 已过); 副实例空库; 本地伪 tracker。
 副作用: 双实例各 1 枚 real-fake 假种子互传(2MiB); 产品进程写 case 内 data_dir; 副实例种子
@@ -262,8 +272,10 @@ def test_rm07_12_visible_beat_baseline(primary, secondary, tracker, workdir):
                     break
                 secondary.pause(ih)
 
+        # S8 四皮肤复跑: 默认 prism, RM07_SKIN 可切 atlas/console/flux; 判据与观测口径零改动。
+        skin = os.environ.get("RM07_SKIN", "prism")
         child = subprocess.Popen(
-            [node, "-e", _PROBE, f"http://127.0.0.1:{port}/prism/", "26"],
+            [node, "-e", _PROBE, f"http://127.0.0.1:{port}/{skin}/", "26"],
             cwd=str(app.ROOT),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

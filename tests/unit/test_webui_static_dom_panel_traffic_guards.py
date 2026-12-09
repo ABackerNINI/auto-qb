@@ -382,6 +382,7 @@ const mkVm = (scope) => ({
     meta: { interval_s: 30 } }),
   $nextTick: (fn) => { if (fn) fn(); },
   _qbChartBuild: () => {}, _qbPollResync: () => {}, _drawerDone: () => {},
+  _qbPointsOf: () => [],  // S7: 快照读取面(桩面无 store, 回落空列 —— 本电池只测落袋)
   _qbStreamOnLoad: () => {},  // T4a: GET 落袋的对账基准单点(无流态零操作 —— 桩面同生产守卫)
   _qbRecoverLand: () => {},  // F1/F2: 落袋后的恢复性一次性落地(本电池只测落袋, 桩空转)
 });
@@ -569,7 +570,7 @@ def test_frontend_qb_traffic_yaxis_and_annotation():
     assert "if (started < chainPrevStart || started > rightEdge) return null;" in js, \
         "缺 重启缝判据左端行(chainPrevStart = 链末桶前一桶起点; 修订见 issue 26-10-16-0954)"
     seam_cmp = re.search(r"qbCurSeamHint\(\) \{\n(.*?)\n    \},", js, re.S)
-    assert seam_cmp and "_qbSeamHint(d.points" in seam_cmp.group(1), \
+    assert seam_cmp and "_qbSeamHint(pts" in seam_cmp.group(1), \
         "缺 qbCurSeamHint computed(模板消费单点, 必须经 _qbSeamHint 判据)"
     assert 'v-if="qbCurSeamHint"' in drawer_tpl and "qb-seam" in drawer_tpl, \
         "drawer.html 缺重启缝提示行(数据接缝中, 三挂点共用正文块)"

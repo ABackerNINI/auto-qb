@@ -67,10 +67,11 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
   缺席 或 单调活戳距上一条服务端 beat/ver > 固定 6s 窗(不跟随采样间隔); 隐藏期只写 store 不打拍。
   静态钉 + node 七态行为电池(四态各恰一次/零次 + 墙钟回跳零转发 + 补拍后同窗不重复 + 隐藏期零打拍)。
 - test_r4_visible_beat_old_paths_forbidden: 结构护栏(非通过证明) —— 八条旧路径签名禁止清单;
-  批 B/C 已删的 S3(收敛帧二次落地)/S4(同 seq 残余追平)/S5(resumeRewin)/S6(forceRewin 墙钟特例
-  + 旧快照回退压 level=0)五条已翻正常驻断言, 旧路径回来即红。
-- test_r4_visible_beat_pending_paths_xfail: 未删的 S7 三条严格 xfail 预置(XPASS 会强制翻正),
-  待 S7 删除后翻正, 全程保持八条禁止项不丢。
+  S3(收敛帧二次落地)/S4(同 seq 残余追平)/S5(resumeRewin)/S6(forceRewin 墙钟特例 + 旧快照
+  回退压 level=0)/S7(store.subscribe 死接口与 d.points/st.tail 镜像写)全数已删并翻正常驻断言,
+  旧路径回来即红。
+- test_r4_visible_beat_pending_paths_xfail: S7 已删、八条禁止项全进常驻护栏、无遗留 xfail 预置
+  (函数名保留历史; 实际断言 set(_OLD_PATH_BAN)==_DELETED_PATHS, 无 xfail marker)。
 """
 import json
 
@@ -894,18 +895,20 @@ _OLD_PATH_BAN = {
     "S7 chart 镜像写 d.points": ("qb_traffic_chart.js", "d.points = snap.points.slice()"),
     "S7 chart 镜像写 st.tail": ("qb_traffic_chart.js", "st.tail = snap.tail.slice()"),
 }
-# 批 B/C 已删 -> 常驻护栏; 其余(S7)仍是严格 xfail(未删路径预置)。
+# 批 B/C/D 已删 -> 八条全部常驻护栏; S7(store 纯化)本批删除后无遗留 xfail 预置。
 _DELETED_PATHS = {
     "S3 _qbBeatConverge 二次 setData+setScale+尾点摆回",
     "S4 _qbChartBeat 同 seq 静默拍残余追平",
     "S5 resumeRewin 回场打标",
     "S6 forceRewin 墙钟抬升特例",
     "S6 旧快照回退压 level=0 分支",
+    "S7 store.subscribe 空接口",
+    "S7 chart 镜像写 d.points",
+    "S7 chart 镜像写 st.tail",
 }
-# F7: 八条禁止项总数钉死 —— 两条用例分别只查已删子集与剩余子集, 误删清单里任一条时集合差
-# 自然缩小、两条仍绿; 总数守卫让丢条即红。
+# F7: 八条禁止项总数钉死 —— 误删清单里任一条时集合差自然缩小、用例仍绿; 总数守卫让丢条即红。
 assert len(_OLD_PATH_BAN) == 8, f"旧路径禁止清单必须恒为 8 条, 实际 {len(_OLD_PATH_BAN)}"
-assert len(_DELETED_PATHS) == 5, f"已删项必须恒为 5 条, 实际 {len(_DELETED_PATHS)}"
+assert len(_DELETED_PATHS) == 8, f"已删项必须恒为 8 条, 实际 {len(_DELETED_PATHS)}"
 
 
 def _live_old_paths(labels):
@@ -1031,8 +1034,6 @@ def test_r4_visible_beat_old_paths_forbidden():
     assert not live, f"已删旧路径不得重新引入: {live}"
 
 
-@pytest.mark.xfail(strict=True, reason="S7 本批未删; 删除后 XPASS 强制翻正为常驻护栏")
 def test_r4_visible_beat_pending_paths_xfail():
-    """未删旧路径的严格 xfail 预置: 保持八条禁止项不丢, 逐批删除后翻正。"""
-    live = _live_old_paths(set(_OLD_PATH_BAN) - _DELETED_PATHS)
-    assert not live, f"待删旧路径仍在(本批不负责): {live}"
+    """S7 删除后全数翻正: 八条禁止项全部进常驻护栏, 无遗留待删项。"""
+    assert set(_OLD_PATH_BAN) == _DELETED_PATHS, "S7 未翻正: 仍有旧路径停留在 xfail 预置"

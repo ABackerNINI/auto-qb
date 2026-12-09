@@ -144,6 +144,17 @@ const COL = (tEnd, n) => {
   for (let i = 0; i < n; i++) pts.push({ t: tEnd - (n - 1 - i) * 30, dl: 1 + i, up: 2 + i });
   return { points: pts, totals: [], limits: [], meta: META };
 };
+// S7 快照唯一真值: 帧/GET 落袋后的显示列断言读 store 快照(空快照回落 GET 列, 同生产 _qbPointsOf)。
+const S7P = (v) => {
+  const st = v._qbStreams && v._qbStreams.global;
+  const pts = st && st.store ? st.store.getSnapshot().points : [];
+  return (pts && pts.length) ? pts
+    : ((v.qbHistData && Array.isArray(v.qbHistData.points)) ? v.qbHistData.points : []);
+};
+const S7T = (v) => {
+  const st = v._qbStreams && v._qbStreams.global;
+  return (st && st.store) ? st.store.getSnapshot().tail : [];
+};
 
 (async () => {
   // —— A: 纯函数 _qbStreamAppend(合并语义三分支 + 预算截断 + 缓冲记账) ——
@@ -197,9 +208,9 @@ const COL = (tEnd, n) => {
       v8._qbStreamFrame("global", { seq: 7, points: [
         { t: 970, dl: 70, up: 1 }, { t: 1030, dl: 80, up: 2 }, { t: 1060, dl: 9, up: 9 }] });
       ok("A8f 帧级单帧多点全落位: 中段 970 改写 + 尾位 1030 改写 + 1060 追加 + seq 推进 + 数据到达零拍(S3)",
-        v8.qbHistData.points.length === 6 && v8.qbHistData.points[2].t === 970
-        && v8.qbHistData.points[2].dl === 70 && v8.qbHistData.points[4].dl === 80
-        && v8.qbHistData.points[5].t === 1060 && v8._qbStreams.global.seq === 7 && build8 === 0);
+        S7P(v8).length === 6 && S7P(v8)[2].t === 970
+        && S7P(v8)[2].dl === 70 && S7P(v8)[4].dl === 80
+        && S7P(v8)[5].t === 1060 && v8._qbStreams.global.seq === 7 && build8 === 0);
       // 旧 schema(无 schema 键)回落: 中段修正点丢弃, 尾位替代(既有分支)与新点追加照常
       const col9 = COL(1030, 5);
       col9.meta = { interval_s: 30, sample_interval_s: 1.5, stride: 1 };
@@ -208,8 +219,8 @@ const COL = (tEnd, n) => {
       v9._qbStreamFrame("global", { seq: 8, points: [
         { t: 970, dl: 70, up: 1 }, { t: 1030, dl: 80, up: 2 }, { t: 1060, dl: 9, up: 9 }] });
       ok("A8g 旧 schema 回落(兼容守阵): 中段修正点丢弃(现行为), 尾位替代/新点追加照常",
-        v9.qbHistData.points.length === 6 && v9.qbHistData.points[2].dl === 3
-        && v9.qbHistData.points[4].dl === 80 && v9.qbHistData.points[5].t === 1060);
+        S7P(v9).length === 6 && S7P(v9)[2].dl === 3
+        && S7P(v9)[4].dl === 80 && S7P(v9)[5].t === 1060);
     }
       // —— A8h: k>1 落点 provenance 门(F1 折叠面, plan 26-11-26-2333 §03 F1/S2): 修正点
       //    落点判据 = 尾缓冲同位 entry(事件派发面, 评审 r1#5 门语义在折叠形态下保留) ——
@@ -223,7 +234,9 @@ const COL = (tEnd, n) => {
         // 尾缓冲摄取(F1 折叠面): 事件点只入尾缓冲, 显示列由折叠派生(scratch 过渡面)
         _qbStreamAppend([], tailK, { t: 1060, dl: 1, up: 1 }, 564);
         _qbStreamAppend([], tailK, { t: 1090, dl: 2, up: 2 }, 564);
-        const vK = mkVm({ qbHistData: colK, _qbStreams: { global: { want: true, tail: tailK, seq: null, lastT: 0, getPoints: baseK } } });
+        const stK = { want: true, seq: null, lastT: 0, getPoints: baseK };
+        stK.store = QBTrafficStore.create({ tail: tailK });  // S7: 尾缓冲真值进 store 快照
+        const vK = mkVm({ qbHistData: colK, _qbStreams: { global: stK } });
         let buildK = 0;
         vK._qbChartBuild = () => { buildK += 1; };
         // 修正帧: 1000/970 = GET 组点面(尾缓冲无同位)-> 丢弃; 1060 = 尾缓冲同位 -> 改写
@@ -231,12 +244,12 @@ const COL = (tEnd, n) => {
           { t: 1000, dl: 70, up: 1 }, { t: 970, dl: 60, up: 1 }, { t: 1060, dl: 80, up: 2 }] });
         ok("A8h k>1 落点 provenance 门(F1 折叠面): GET 组点面(1000/970, 尾缓冲无同位)修正点丢弃(聚合不覆写),"
           + " 尾缓冲同位点(1060)改写 + 折叠重建拾取(显示列 1060 -> 80, 1090 保留) + 数据到达零拍",
-          tailK[0].dl === 80 && vK.qbHistData.points.length === 7
-          && vK.qbHistData.points.some((p) => p.t === 1060 && p.dl === 80)
-          && vK.qbHistData.points.some((p) => p.t === 1090 && p.dl === 2)
-          && !vK.qbHistData.points.some((p) => p.t === 1000 && p.dl === 70)
-          && !vK.qbHistData.points.some((p) => p.t === 970 && p.dl === 60)
-          && vK.qbHistData.points[0].dl === 1 && buildK === 0);
+          S7T(vK)[0].dl === 80 && S7P(vK).length === 7
+          && S7P(vK).some((p) => p.t === 1060 && p.dl === 80)
+          && S7P(vK).some((p) => p.t === 1090 && p.dl === 2)
+          && !S7P(vK).some((p) => p.t === 1000 && p.dl === 70)
+          && !S7P(vK).some((p) => p.t === 970 && p.dl === 60)
+          && S7P(vK)[0].dl === 1 && buildK === 0);
         // k=1 同形不设门: 列内同位点(GET 逐样本透传面)照常改写(对照)
         const colK1 = COL(1030, 5);
         colK1.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 1, span_s: 300 };
@@ -244,7 +257,7 @@ const COL = (tEnd, n) => {
         vK1._qbChartBuild = () => {};
         vK1._qbStreamFrame("global", { seq: 10, points: [{ t: 1000, dl: 70, up: 1 }] });
         ok("A8h 对照(k=1 不设 provenance 门): 列内同位点照常改写",
-          vK1.qbHistData.points[3].dl === 70);
+          S7P(vK1)[3].dl === 70);
       }
       // —— A8i: k>1 列尾位同 t 门(F1 折叠面): 首分支(t === 列末 t)同受 provenance 门 ——
       //    GET 活尾组点(t = cut)居列末时, 修正点 t == cut 尾缓冲无同位 entry -> 丢弃(聚合
@@ -256,7 +269,7 @@ const COL = (tEnd, n) => {
         vL._qbChartBuild = () => {};
         vL._qbStreamFrame("global", { seq: 11, points: [{ t: 1030, dl: 70, up: 1 }] });
         ok("A8i k>1 尾位同 t 门: GET 活尾组点(尾缓冲无同位)修正点丢弃(聚合不覆写)",
-          vL.qbHistData.points.length === 5 && vL.qbHistData.points[4].dl === 5);
+          S7P(vL).length === 5 && S7P(vL)[4].dl === 5);
         const colM = COL(1030, 5);
         colM.meta = { interval_s: 30, sample_interval_s: 1.5, schema: 2, stride: 3, span_s: 300 };
         const baseM = colM.points.map((p) => Object.assign({}, p));
@@ -266,8 +279,8 @@ const COL = (tEnd, n) => {
         vM._qbChartBuild = () => {};
         vM._qbStreamFrame("global", { seq: 12, points: [{ t: 1060, dl: 80, up: 2 }] });
         ok("A8i 对照: 尾缓冲有同位修正点照常改写 + 折叠重建拾取(显示列 1060 -> 80)",
-          tailM[0].dl === 80 && vM.qbHistData.points.length === 6
-          && vM.qbHistData.points[5].t === 1060 && vM.qbHistData.points[5].dl === 80);
+          S7T(vM)[0].dl === 80 && S7P(vM).length === 6
+          && S7P(vM)[5].t === 1060 && S7P(vM)[5].dl === 80);
       }
     // —— A7: 保留窗头部修剪(计划 26-11-22-0858 换代, _qbStreamFrame 数据入口面): 修剪线 =
     //          视口锚 − (span_s + margin)(margin = 2×组距), 锚缺/无效回落尾点 ——
@@ -284,16 +297,16 @@ const COL = (tEnd, n) => {
       // 在余量区内保留(视口左缘滑动期的真实历史裁剪数据), store 列即修剪列
       ok("A7 修剪在数据入口面落地: store 列头部陈旧点剪除(首点 640 -> 730, 余量线 700 内的"
         + " 700/730 保留)+ 尾点推进(1060) + store/显示列同源(悬停索引零错位) + 数据到达零拍",
-        v.qbHistData.points.length === 12 && v.qbHistData.points[0].t === 730
-        && v.qbHistData.points[11].t === 1060 && buildCalls === 0);
+        S7P(v).length === 12 && S7P(v)[0].t === 730
+        && S7P(v)[11].t === 1060 && buildCalls === 0);
       const col2 = COL(1030, 11);
       col2.points = [{ t: 640, dl: 1, up: 2 }].concat(col2.points);   // META 无 span_s: 门关
       const v2 = mkVm({ qbHistData: col2, _qbStreams: { global: { want: true, tail: [], seq: null, lastT: 0 } } });
       v2._qbChartBuild = () => {};
       v2._qbStreamFrame("global", { seq: 6, points: [{ t: 1060, dl: 9, up: 9 }] });
       ok("A7 对照(无 span_s 门关, 旧后端/agg 回落): 列原样不剪(首点 640 保留, 尾点照常追加)",
-        v2.qbHistData.points.length === 13 && v2.qbHistData.points[0].t === 640
-        && v2.qbHistData.points[12].t === 1060);
+        S7P(v2).length === 13 && S7P(v2)[0].t === 640
+        && S7P(v2)[12].t === 1060);
       // —— A7b GET 落地历史保留合并行为(尾锚显式视口不变量(2)调用面, 评审轮2 minor):
       //    keepLine = 视口锚 − (span + margin) 锚优先 —— 旧列余量区真值点并入列头 ——
       {
@@ -311,7 +324,7 @@ const COL = (tEnd, n) => {
         v3._qbStreamOnLoad("global", fresh3, oldPts3);
         // keepLine = max(锚 1060, 尾 1090) − 300 − 60 = 730 -> 旧列 610/640/670 全线外不并入,
         // 新列 [1000..1090] 全保留 —— 锚领先尾时不产生越线并入(负样本)
-        const kept3 = v3.qbHistData.points;
+        const kept3 = S7P(v3);
         ok("A7b 保留合并(锚领先尾): keepLine 按视口锚, 线外旧点不并入(负样本), 列尾推进",
           kept3.length === fresh3.points.length && kept3[0].t === 1000
           && kept3[kept3.length - 1].t === 1090);
@@ -324,7 +337,7 @@ const COL = (tEnd, n) => {
         const fresh4 = { points: [{ t: 1060, dl: 1, up: 2 }], totals: [], limits: [], meta: col3.meta };
         v4.qbHistData = fresh4;   // 同上: 整列替换先行
         v4._qbStreamOnLoad("global", fresh4, oldPts4);
-        const kept4 = v4.qbHistData.points;
+        const kept4 = S7P(v4);
         ok("A7b 正样本: 旧列余量区点(700/715 >= 线 700)并入列头, 线外(670)弃, 升序不破",
           kept4.length === 3 && kept4[0].t === 700 && kept4[2].t === 1060
           && kept4.every((p, i) => i === 0 || p.t > kept4[i - 1].t));
@@ -355,9 +368,9 @@ const COL = (tEnd, n) => {
         // 显示线 807.34: 810 保留(带内点 —— 目标锚 820 线误剪), 760 照剪(线外 —— 修剪语义本身不变)
         ok("A7c 修剪线锚 = 显示锚: 拆步在途滑动期左缘余量 2 组距完整(显示线 ~807 内的 810 保留,"
           + " 目标锚线 820 会误剪)+ 线外点(760)照常修剪 + 尾点推进",
-          v5.qbHistData.points.some((p) => p.t === 810)
-          && !v5.qbHistData.points.some((p) => p.t === 760)
-          && v5.qbHistData.points[v5.qbHistData.points.length - 1].t === 1180);
+          S7P(v5).some((p) => p.t === 810)
+          && !S7P(v5).some((p) => p.t === 760)
+          && S7P(v5)[S7P(v5).length - 1].t === 1180);
         // 对照: 静止拍(anim 缺席)回落记账锚 —— 修剪线语义与旧行为同形(线 = 1180-360 = 820)
         const col6 = COL(1180, 12);
         col6.points = [{ t: 760, dl: 1, up: 2 }, { t: 810, dl: 1, up: 2 }].concat(col6.points);
@@ -368,9 +381,9 @@ const COL = (tEnd, n) => {
           _qbBeat: { raf: 0, catchT: 0, anchor: 1180, step: 30, span: 300, tracks: {}, anim: null } } };
         v6._qbStreamFrame("global", { seq: 6, points: [{ t: 1180, dl: 9, up: 9 }] });
         ok("A7c 对照(静止拍): 记账锚回落同形(线 820 —— 810/760 皆线外照剪), 显示锚不放松静止面",
-          !v6.qbHistData.points.some((p) => p.t === 810)
-          && !v6.qbHistData.points.some((p) => p.t === 760)
-          && v6.qbHistData.points[0].t === 850);
+          !S7P(v6).some((p) => p.t === 810)
+          && !S7P(v6).some((p) => p.t === 760)
+          && S7P(v6)[0].t === 850);
       }
     }
   }
@@ -402,13 +415,13 @@ const COL = (tEnd, n) => {
   // —— C: 数据帧(首帧基线 / 尾点替代推进 / seq 断档重拉) ——
   es.emit("traffic", { seq: 1, scope: "global", points: [{ t: 1030, dl: 30, up: 40 }] });
   ok("C1 首帧基线(断档检测在基线之后) + 同 t 尾点替代(GET 组尾点被事件样本真值替代 —— 步进)",
-    v._qbStreams.global.seq === 1 && v.qbHistData.points.length === 2
-    && v.qbHistData.points[1].t === 1030 && v.qbHistData.points[1].dl === 30);
+    v._qbStreams.global.seq === 1 && S7P(v).length === 2
+    && S7P(v)[1].t === 1030 && S7P(v)[1].dl === 30);
   es.emit("traffic", { seq: 2, scope: "global", points: [{ t: 1060, dl: 5, up: 6 }] });
   ok("C2 seq 连续 + 新样本尾点追加(每 tick 替代推进) + tail 缓冲登记",
-    v._qbStreams.global.seq === 2 && v.qbHistData.points.length === 3
-    && v.qbHistData.points[2].t === 1060
-    && v._qbStreams.global.tail.length === 2 && v._qbStreams.global.tail[1].t === 1060);
+    v._qbStreams.global.seq === 2 && S7P(v).length === 3
+    && S7P(v)[2].t === 1060
+    && v._qbStreams.global.store.getSnapshot().tail.length === 2 && v._qbStreams.global.store.getSnapshot().tail[1].t === 1060);
   const callsC3 = v.apiCalls.length;
   es.emit("traffic", { seq: 9, scope: "global", points: [{ t: 1090, dl: 7, up: 8 }] });
   ok("C3 seq 断档(队列满丢弃留痕) -> seq 重基线 + 立即 GET 重拉(D9)",
@@ -416,7 +429,7 @@ const COL = (tEnd, n) => {
     && v.apiCalls[v.apiCalls.length - 1].path.indexOf("/api/traffic/qb/global") === 0);
   await flush(); await flush();
   ok("C3b 重拉落袋: GET 空列(无样本)时事件尾点缓冲全量归并回显示列",
-    v.qbHistData.points.length === 3 && v.qbHistData.points[2].t === 1090);
+    S7P(v).length === 3 && S7P(v)[2].t === 1090);
   // C4 重拉节流: 3s 内重复断档不再打 GET(防断档风暴)
   const callsC4 = v.apiCalls.length;
   es.emit("traffic", { seq: 20, scope: "global", points: [{ t: 1120, dl: 1, up: 1 }] });
@@ -492,9 +505,9 @@ const COL = (tEnd, n) => {
     v2.qbHistData = JSON.parse(JSON.stringify(v2.apiData));   // 模拟 _qbLoad 落袋次序(先换数据)
     v2._qbStreamOnLoad("global", v2.apiData);                 // 再做对账归并(生产同序)
     ok("C5 GET 竞态归并: t > GET列末 的事件尾点保留(1060), t <= 的被组粒度列折叠(1030 回 GET 真值)",
-      v2.qbHistData.points.length === 3 && v2.qbHistData.points[1].t === 1030
-      && v2.qbHistData.points[1].dl === 2 && v2.qbHistData.points[2].t === 1060
-      && v2._qbStreams.global.tail.length === 1 && v2._qbStreams.global.tail[0].t === 1060);
+      S7P(v2).length === 3 && S7P(v2)[1].t === 1030
+      && S7P(v2)[1].dl === 2 && S7P(v2)[2].t === 1060
+      && v2._qbStreams.global.store.getSnapshot().tail.length === 1 && v2._qbStreams.global.store.getSnapshot().tail[0].t === 1060);
     ok("C5b GET 落袋 = 对账基准: pullFail 复位 + lastT 归位(取最新已知样本 ts)",
       v2._qbStreams.global.pullFail === false && v2._qbStreams.global.lastT === 1060);
   }
@@ -654,7 +667,7 @@ const COL = (tEnd, n) => {
       && v3._polls["qb:global"] == null);
     ok("E5b 恢复后立即对账一次(轮询期可能积了滞后)",
       v3.apiCalls.some((c) => c.path.indexOf("/api/traffic/qb/global") === 0)
-      && v3.qbHistData.points.length === 3);
+      && S7P(v3).length === 3);
     v3._qbStreamStop("global");
   }
   // —— F: 清理面(照 stopEvents 四件; 幂等) ——
@@ -683,8 +696,9 @@ const COL = (tEnd, n) => {
       && v4._polls["qb-acc:global"] == null && v4._polls["qb-wd:global"] == null
       && v4._polls["qb:global"] == null
       && v4._qbStreams.global.state === "stopped" && v4._qbStreams.global.want === false);
-    ok("F1b 缓冲/seq/沉默基线随停流归置(重开零残留)",
-      v4._qbStreams.global.tail.length === 0 && v4._qbStreams.global.seq === null
+    ok("F1b seq/沉默基线随停流归置(S7 尾缓冲唯一真值在 store 快照, 不随 stop 清零)",
+      S7T(v4).length === 1 && S7T(v4)[0].t === 1030
+      && v4._qbStreams.global.seq === null
       && v4._qbStreams.global.lastT === 0 && v4._qbStreams.global.pullFail === false);
     v4._qbStreamStop("global");
     ok("F2 关流幂等(未开也安全, 重复调用零异常零变化)",
@@ -758,7 +772,7 @@ const COL = (tEnd, n) => {
       && !timerArmed(3000) && vk.apiCalls.length === callsK);
     ek.emit("traffic", { seq: 9, scope: "global", points: [{ t: 1090, dl: 7, up: 8 }] });
     ok("G3b 旧连帧: 不改写新会话显示列(合并零发生)",
-      vk.qbHistData.points.length === 2 && vk.qbHistData.points[1].t === 1030);
+      S7P(vk).length === 2 && S7P(vk)[1].t === 1030);
     vk._qbStreams.global.state = "connecting";   // 模拟 ghost 会话仍在握手
     ek.open();
     ok("G3c 旧连 onopen 不改写新会话状态(仍 connecting —— 防旧连监听器改写 st)",
@@ -777,7 +791,7 @@ const COL = (tEnd, n) => {
     ez.open();
     ez.emit("traffic", { seq: 1, scope: "global", points: [{ t: 1030, dl: 9, up: 9 }] });
     ok("H1 帧到达零拍: 合并落袋 + seq 提交, 但 build 调用 0(S3 极性反转即红)",
-      vz.qbHistData.points[1].dl === 9 && builds === 0
+      S7P(vz)[1].dl === 9 && builds === 0
       && vz._qbStreams.global.store.getSnapshot().seq > 0);
     vz._qbTrafficBeat();
     ok("H2 beat 驱动首拍: 快照渲染恰 1 次", builds === 1);
@@ -786,9 +800,9 @@ const COL = (tEnd, n) => {
     ez.emit("traffic", { seq: 2, scope: "global", points: [{ t: 1060, dl: 5, up: 6 }] });
     vz._qbTrafficBeat();
     ok("H4 下一拍 beat 取新快照渲染一次(存储照常推进, 不在数据到达侧起拍)",
-      vz.qbHistData.points.length === 3 && vz.qbHistData.points[2].t === 1060 && builds === 2);
+      S7P(vz).length === 3 && S7P(vz)[2].t === 1060 && builds === 2);
     ez.emit("traffic", { seq: 3, scope: "global", points: [{ t: 1090, dl: 7, up: 8 }] });
-    ok("H5 帧仍零拍", builds === 2 && vz.qbHistData.points[3].t === 1090);
+    ok("H5 帧仍零拍", builds === 2 && S7P(vz)[3].t === 1090);
     vz._qbTrafficBeat();
     ok("H6 下一拍 beat 再渲染一次", builds === 3);
     // S6: 隐藏期数据层继续合并(commit seq 递增), 渲染仍由 beat 门控; 隐藏态由 lifecycle
@@ -800,7 +814,7 @@ const COL = (tEnd, n) => {
     ez.emit("traffic", { seq: 4, scope: "global", points: [{ t: 1120, dl: 4, up: 5 }] });
     ok("H7 隐藏期 store 照常合并+ seq 递增(隐藏门只挡 beat 渲染, 不挡 commit)",
       vz._qbStreams.global.store.getSnapshot().seq === seqH + 1
-      && vz.qbHistData.points.some((p) => p.t === 1120) && builds === 3);
+      && S7P(vz).some((p) => p.t === 1120) && builds === 3);
     ok("H8 隐藏态经 _qbTrafficVisibility 注入 hiddenPhase, 数据帧零 resumeRewin 打标(S6)",
       vz._qbCharts.global._qbBeat.hiddenPhase === true
       && vz._qbCharts.global._qbBeat.resumeRewin === undefined);

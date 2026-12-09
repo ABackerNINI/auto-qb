@@ -1300,11 +1300,14 @@ function _qbFxComb(n, yLo, yHi, powD, bi, mode, tTop, tBot) {
  *   - 修剪线恒 ≤ 修剪点列尾(锚领先尾有界 —— 视口含尾), 列不会被剪空; margin = 2×组距取 meta
  *     .interval_s(调用方换算 keepS 传入 —— 本函数不读 meta, 纯函数面);
  *   - 修剪落地在**数据入口面**(_qbStreamFrame 帧合并处): store 列与建图显示列逐点恒等
- *     —— 悬停取值(_qbHoverOf 读 d.points[i])与缺口区段(_qbGapZone 链界)索引零记账;
+ *     —— 悬停取值(_qbHoverOf 读 store 快照)与缺口区段(_qbGapZone 链界)索引零记账;
  *     tail 缓冲与对账归并(_qbStreamOnLoad)零触碰, 模块级纯函数(node 电池真跑)。 */
 
 
 window.AQB_QB_TRAFFIC = {
+  /* F2 响应式版本戳: store.commit 每拍落袋递增; 读非响应式 store 快照的 computed 经它登记
+   * 依赖, 恢复旧 d.points 镜像写每拍触发的重算(只补失效来源, 不回写镜像数据)。 */
+  data() { return { _qbStoreRev: 0 }; },
   computed: {
     /* 功能总门(P5 验收, fail-closed 单点): flags.qb_traffic_enabled(/api/webui/flags 下发,
      * fail-closed 默认 false)。抽屉「流量」页签按钮 / 组右键「qB 口径流量图」菜单项 /
@@ -1343,8 +1346,11 @@ window.AQB_QB_TRAFFIC = {
       return s ? this[_QB_SCOPES[s].data] : null;
     },
     qbCurPoints() {
-      const d = this.qbCurData;
-      return (d && d.points) || [];
+      const s = this.qbCurScope;
+      if (!s) return [];
+      const d = this[_QB_SCOPES[s].data];  // 保留响应式依赖(GET 落袋触发空态重算)
+      void this._qbStoreRev;  // F2: 每拍 commit 失效来源(快照非响应式, 靠版本戳触发重算)
+      return d ? this._qbPointsOf(s) : [];
     },
     qbCurLoading() {
       const s = this.qbCurScope;
@@ -1373,6 +1379,7 @@ window.AQB_QB_TRAFFIC = {
      * 十字线 px 折算。 */
     qbCurHover() {
       const s = this.qbCurScope;
+      void this._qbStoreRev;  // F2: 快照取值随每拍 commit 失效
       return s ? this._qbHoverOf(s) : null;
     },
     /* 缺口悬停文案单点(webui.md「同一口径收成 computed 单点」, 模板只引用不重算):
@@ -1399,12 +1406,16 @@ window.AQB_QB_TRAFFIC = {
      * null = 非缝(纯停机洞/链确已接续/旧后端)。
      * 断线语义不变: null 桶照旧断线不连线 + 斜纹, 提示只是追加一行状态注解。 */
     qbCurSeamHint() {
+      const s = this.qbCurScope;
       const d = this.qbCurData;
-      if (!d || !d.points || !d.points.length) return null;
-      return _qbSeamHint(d.points, Number(d.meta && d.meta.interval_s), d.meta);
+      void this._qbStoreRev;  // F2: 快照取值随每拍 commit 失效
+      const pts = s ? this._qbPointsOf(s) : [];
+      if (!d || !pts.length) return null;
+      return _qbSeamHint(pts, Number(d.meta && d.meta.interval_s), d.meta);
     },
     qbCurSummary() {
       const s = this.qbCurScope;
+      void this._qbStoreRev;  // F2: 快照取值随每拍 commit 失效
       return s ? this._qbSummaryOf(s) : null;
     },
     /* 空态/汇总口径文案(按作用域微调; 其余文案三挂点一致)。
@@ -2085,9 +2096,8 @@ window.AQB_QB_TRAFFIC = {
         stale = def.stale(this, ctx) || this[def.window] !== w0;
         if (!stale) {
           // 旧列快照(GET 落地历史保留合并的原料 —— 余量列真实历史, 见 _qbStreamOnLoad):
-          // 必须在 this[def.data] 被整列替换**之前**捕获。
-          const oldPoints = this[def.data] && Array.isArray(this[def.data].points)
-            ? this[def.data].points : null;
+          // 必须在 this[def.data] 被整列替换**之前**从 store 快照取(真值, 非 GET 原始列)。
+          const oldPoints = this._qbPointsOf(scope);
           this[def.data] = data;
           this[def.error] = "";  // 成功落袋才清错误态(见上: 在途期不动既有状态)
           this._qbStreamOnLoad(scope, data, oldPoints);  // SSE 主路径: GET 落袋 = 对账基准, 事件尾点按 ts 归并
@@ -2124,21 +2134,41 @@ window.AQB_QB_TRAFFIC = {
       // (F1/F2: 未建图或流已断时补一拍, 见 _qbRecoverLand —— 不是拍源)。
       if (landed) this._qbRecoverLand(scope);
     },
+    /* F2: 每拍 store.commit 落袋递增版本戳(computed 依赖它失效); 不回写镜像数据。 */
+    _qbStoreRevBump() {
+      this._qbStoreRev = (this._qbStoreRev || 0) + 1;
+    },
+    /* S7 快照唯一真值: 显示列/尾缓冲一律从 store 快照读, 不再把快照镜像回 d.points/st.tail。
+     * store 未建(首载前)才回落 d.points —— 那是 GET 原始列, beat 落袋后由快照取代。 */
+    _qbPointsOf(scope) {
+      const st = this._qbStreams && this._qbStreams[scope];
+      if (st && st.store) {
+        const pts = st.store.getSnapshot().points;
+        if (pts && pts.length) return pts;  // 快照有真值即唯一真值
+      }
+      // 快照尚未落袋(首载前/桩面无对账): 回落 GET 原始列作摄取基底, 非写回镜像
+      const d = this[_QB_SCOPES[scope].data];
+      return (d && Array.isArray(d.points)) ? d.points : [];
+    },
+    _qbTailOf(scope) {
+      const st = this._qbStreams && this._qbStreams[scope];
+      return (st && st.store) ? st.store.getSnapshot().tail : [];
+    },
     /* 悬停点的时刻(锚面 = _qbPointsToData 产出的全列真值 xs —— schema=2 每点带 t 直读,
      * 旧契约 null 槽由内插/外推补齐; 锚缺席(防御)回落该点真值 t, 旧契约 null 槽无 t = 0) */
     _qbBucketTs(scope, i) {
       const a = this._qbAnchors && this._qbAnchors[scope];
       if (a && a.xs) return a.xs[i];
-      const d = this[_QB_SCOPES[scope].data];
-      const p = d && d.points ? d.points[i] : null;
+      const p = this._qbPointsOf(scope)[i] || null;
       return p ? p.t : 0;
     },
     _qbHoverOf(scope) {
       const def = _QB_SCOPES[scope];
       const d = this[def.data];
       const i = this[def.hoverIdx];
-      if (!d || !d.points || i < 0 || i >= d.points.length) return null;
-      const p = d.points[i];
+      const pts = this._qbPointsOf(scope);
+      if (!d || i < 0 || i >= pts.length) return null;
+      const p = pts[i];
       const ts = this._qbBucketTs(scope, i);
       const tip = this.fmtTime(ts);
       const W = (this._qbChartWs && this._qbChartWs[scope]) || 0;
@@ -2150,7 +2180,7 @@ window.AQB_QB_TRAFFIC = {
       if (!p || (p.up == null && p.dl == null)) {
         // 缺口: 交付**区段判据**(数据链之外 vs 链中间的洞); 文案由 qbCurGapText 按
         // 「区段 × 作用域」给 —— webui.md 单点口径, 模板只引用不重算原因
-        const [first, last] = _qbChainBounds(..._qbPointsColumns(d.points));
+        const [first, last] = _qbChainBounds(..._qbPointsColumns(pts));
         const zone = _qbGapZone(i, first, last);
         return { tip, gap: true, zone, lim, left: this[def.hoverLeft], flip };
       }
@@ -2164,7 +2194,8 @@ window.AQB_QB_TRAFFIC = {
       // 窗内桶数(保住 26-11-21-1704 恢复的「摘要桶数 = 窗内桶数」语义): 余量列(不变量(2),
       // 列 = [anchor − (span+margin), anchor], 修剪线视口锚优先、尾点回落)的 2 组距历史点
       // 不计 —— 按 t ≥ 尾t − span_s 现数; span_s 缺席(旧契约形/防御)回落全列长。
-      const pts = (d.points && d.points.length) ? d.points : null;
+      const allPts = this._qbPointsOf(scope);
+      const pts = allPts.length ? allPts : null;
       let n = 0;
       if (pts) {
         const spanS = Number(d.meta && d.meta.span_s);
@@ -2289,7 +2320,7 @@ window.AQB_QB_TRAFFIC = {
       if (!st) {
         st = this._qbStreams[scope] = {
           want: false, es: null, busy: false, retry: null, state: "stopped", degraded: false,
-          gen: 0, failRun: 0, seq: null, tail: [], lastT: 0, pullFail: false,
+          gen: 0, failRun: 0, seq: null, lastT: 0, pullFail: false,
           silentPull: false, reconcileAt: 0, streamScope: "", getPoints: null,
         };
       }
@@ -2311,7 +2342,6 @@ window.AQB_QB_TRAFFIC = {
       st.degraded = false;
       st.failRun = 0;
       st.seq = null;          // seq 基线随连接会话归置(首帧重取)
-      st.tail = [];
       st.getPoints = null;    // F1 折叠基础列随会话归置(GET 落袋重置)
       st.swap = false;        // F5-3 换列标记(GET 落袋置位 -> 下一判定帧 L1 prev 重基新列尾, 消费即清)
       st.lastT = 0;
@@ -2356,7 +2386,6 @@ window.AQB_QB_TRAFFIC = {
       st.state = "stopped";
       st.degraded = false;
       st.seq = null;
-      st.tail = [];
       st.getPoints = null;  // F1 折叠基础列随会话收口(重开由 GET 落袋重置)
       st.lastT = 0;
       st.pullFail = false;
@@ -2542,7 +2571,8 @@ window.AQB_QB_TRAFFIC = {
             : 0;
         }
         if (!st.store) st.store = QBTrafficStore.create();
-        const rec = st.store.ingestFrame(d.points, st.tail, pts, {
+        // S7: 摄取输入取 store 快照真值(显示列/尾缓冲), 不再用 d.points/st.tail 陈旧镜像。
+        const rec = st.store.ingestFrame(this._qbPointsOf(scope), this._qbTailOf(scope), pts, {
           cap: _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM,
           allowMid: allowMid, stride: stride, meta: meta, base: st.getPoints,
           trimS: spanS > 0 ? spanS + (stepS > 0 ? stepS * 2 : 0) : 0, anchorT: aT,
@@ -2555,10 +2585,9 @@ window.AQB_QB_TRAFFIC = {
           // 的墙钟裁剪负责, chart 只按单调 seq 消费。
           const fxEvents = st.store.fxChanges
             ? st.store.fxChanges(rec.points, Date.now()) : [];
-          const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail,
+          st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail,
             changes: fxEvents, yCap: this._qbYCapOf(scope) });
-          st.tail.splice(0, st.tail.length, ...snap.tail);
-          d.points = snap.points.slice();
+          this._qbStoreRevBump();  // F2: 每拍落袋递增 → 快照读 computed 失效
         }
       }
       const tEnd = Number(pts[pts.length - 1] && pts[pts.length - 1].t);
@@ -2588,20 +2617,19 @@ window.AQB_QB_TRAFFIC = {
       const stL = this._qbCharts && this._qbCharts[scope] && this._qbCharts[scope]._qbBeat;
       // S6: 隐藏落袋只合数据不回场打标 —— 回场由 lifecycle 的 hiddenPhase 翻转直接驱动
       // 一次落地(seq 游标跳过隐藏期事件), chart 不再读 document.hidden。
-      // 会话 store 懒建(桩面/重开无 ensure 字段时亦可落袋); 数据面从 st.tail 取, 新会话整列替换
+      // 会话 store 懒建(桩面/重开无 ensure 字段时亦可落袋); S7: 尾缓冲取 store 快照真值, 新会话整列替换
       if (!st.store) st.store = QBTrafficStore.create();
       const rec = st.store.reconcileGet(oldPoints, data, d && d.meta, {
-        tail: st.tail,
+        tail: this._qbTailOf(scope),
         anchorT: stL && stL.anchor > 0 ? stL.anchor : 0,
         cap: _QB_RAW_POINTS_MAX + _QB_STREAM_TAIL_HEADROOM,
       });
       if (rec.cut > 0) st.lastT = Math.max(st.lastT, rec.cut);
       // S5: GET 整列对账同样派生变化事件(同 t 幂等由 store.fxChanges 保证)。
       const fxEvents = st.store.fxChanges && st.store.fxChanges(rec.points, Date.now());
-      const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail,
+      st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail,
         changes: fxEvents, yCap: this._qbYCapOf(scope) });
-      st.tail = snap.tail.slice();
-      if (d) d.points = snap.points.slice();
+      this._qbStoreRevBump();  // F2: 每拍落袋递增 → 快照读 computed 失效
       if (rec.base) st.getPoints = rec.base;  // 折叠基准单点(帧面派生的输入; 与 meta 同拍落袋)
       this._qbStallBadgeSyncChart(scope);
     },
@@ -4398,7 +4426,7 @@ window.AQB_QB_TRAFFIC = {
       const snap = st.store.getSnapshot();
       if (!snap || !snap.points.length) return false;
       if (st.renderSeq === snap.seq) return false;   // S4 同 seq 静默拍: 零渲染零裁决
-      // 快照只读消费: 数据面 d.points 已在落袋处由同一快照写入, 这里不二次写数据
+      // S7 快照唯一真值: 直接传 snap.points 进建图, 不镜像回数据面
       if (!this._qbChartBuild(scope, snap.points)) return false;
       st.renderSeq = snap.seq;
       return true;
@@ -4407,8 +4435,9 @@ window.AQB_QB_TRAFFIC = {
       const def = _QB_SCOPES[scope];
       const host = this.$refs[def.host];
       const d = this[def.data];
-      if (!def.active(this) || !host || !d || !d.points || !d.points.length) return false;
-      const data = _qbPointsToData(snapPoints || d.points, Number(d.meta && d.meta.interval_s));
+      const pts = snapPoints || this._qbPointsOf(scope);
+      if (!def.active(this) || !host || !d || !pts.length) return false;
+      const data = _qbPointsToData(pts, Number(d.meta && d.meta.interval_s));
       if (!data) return false;
       // 图区右键入口(R8 §05.2): 独立处理器 —— preventDefault + stopPropagation 拦住冒泡到
       // drawer.html:66 的 @contextmenu.prevent(四皮肤同验一次「图区右键只有一个面板」)。

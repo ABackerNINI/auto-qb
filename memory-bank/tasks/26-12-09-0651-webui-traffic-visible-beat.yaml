@@ -29,13 +29,13 @@ steps:
   evidence: hiddenPhase 收敛到 lifecycle 单点(_qbTrafficVisibility 注入), chart 内 document.hidden/resumeRewin 零残留; FX 单 seq 游标, 删 forceRewin/fxLastAt/旧快照回退压 level=0 分支; 守阵 _OLD_PATH_BAN 恒 8/S3-S6 五条翻正常驻、S7 三条 xfail; 真机 §08-3 辉光上升沿 0→1(仍<4), §08-4 隐藏期零提交但回场镜拍 10>1(镜拍口径随批 B fxBeatAt 每拍写漂移); 未改任何真机判据
   updated: 2026-12-09 13:05
 - id: s7-store-clean
-  state: open
-  evidence: ''
-  updated: 2026-12-09 06:51
+  state: done
+  evidence: 删 store.subscribe 死接口(subscribers/subscribe()/commit 通知循环+try-catch/返回对象 subscribe)与 chart 两处快照镜像写入(d.points=snap.points.slice(), st.tail=snap.tail.slice()/splice); 新增 _qbPointsOf/_qbTailOf 从 store 快照读真值, hover/缺口/摘要/建图快路/GET 历史保留/ingestFrame 输入/尾缓冲全改读快照, st.tail 字段退役, 快照空时回落 GET 原始列作摄取基底(非写回)。test.fix 18 passed / test.quick 7518 passed+3 skipped; 真机四皮肤已跑 §08-2 绿、§08-1/§08-3/§08-4 红(非本批范围)。
+  updated: 2026-12-09 15:09
 - id: s8-verify-wrap
-  state: open
-  evidence: ''
-  updated: 2026-12-09 06:51
+  state: done
+  evidence: '真机 RM07-12 四皮肤实跑(prism/atlas/console/flux 各 1 failed ~62s; 白名单 56589/56590 + real-fake 假种子 + real.guard, 判据/阈值零改, 仅 RM07_SKIN 参数化 URL): §08-2 绿(maxWinChanges=1, 尾点/锚零回位); §08-1 红(每拍恰一回零 prism22/64 atlas25/65 console23/64 flux19/65, Δt 越界恒19); §08-3 红(辉光上升沿恒1<4; 静默/隐藏/回场首拍上升沿四支均0在册未触发); §08-4 红(回场镜拍 10/10/10/11>1; 隐藏期 mirror+0、回场首拍一次对齐在册未触发)。红项为 S1–S6 既有症状残留、非 S7 store 纯化范围, 未改真机判据、不冒充四皮肤全过。test.fix 18 passed / test.quick 7518 passed+3 skipped。'
+  updated: 2026-12-09 15:09
 events:
 - time: 2026-12-09 07:03
   command: kb.wrap
@@ -72,5 +72,20 @@ events:
   step: s6-fx-single-cursor
   from: open
   to: done
-hold: ''
-checksum: cf6b14c8a26191ea489dd9c4e401215de762063ac513236a4baf95584845edbc
+- time: 2026-12-09 15:09
+  command: kb.step
+  step: s7-store-clean
+  from: open
+  to: done
+- time: 2026-12-09 15:09
+  command: kb.step
+  step: s8-verify-wrap
+  from: open
+  to: done
+- time: 2026-12-09 15:27
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: 三条真机判据仍红(§08-1 每拍回零 19~25/64 且 Δt 越界 19; §08-3 辉光上升沿 1<4; §08-4 回场镜拍 10~11>1), 按 plan §08 DoD 任一红即不通过, 保持 In Progress 不收口
+hold: 三条真机判据仍红(§08-1 每拍回零 19~25/64 且 Δt 越界 19; §08-3 辉光上升沿 1<4; §08-4 回场镜拍 10~11>1), 按 plan §08 DoD 任一红即不通过, 保持 In Progress 不收口
+checksum: 597d3e223ce6c7dc932a21d02bf6d67fec0bab3da811b1a87f0091fa67d15d34

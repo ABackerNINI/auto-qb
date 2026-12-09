@@ -1,20 +1,20 @@
 """test_traffic_store_contract 测试计划: qb_traffic_store.js store API 契约(node 真跑)
 
-快照缝 S1 的数据层 API(create / commit / subscribe / getSnapshot/reconcileGet/ingestFrame)此前
+快照缝 S1 的数据层 API(create / commit / getSnapshot/reconcileGet/ingestFrame)此前
 只有纯函数行为电池, 本文件补真跑契约: 冻结快照(顶/数组/逐点/逐变化事件/嵌套对象)与入参零
-共享、seq 严格递增、订阅派发拿到同一快照且异常隔离、replacePoints/replaceTail 与 changes
-累积逐位; S2c-GET 迁入的 reconcileGet 另钉 k=1 裁尾/尾归并/余量线保留与 k>1 折叠种子逐位;
+共享、seq 严格递增、replacePoints/replaceTail 与 changes 累积逐位; S2c-GET 迁入的
+reconcileGet 另钉 k=1 裁尾/尾归并/余量线保留与 k>1 折叠种子逐位;
 S2c-SSE 迁入的 ingestFrame 钉住尾点四分支/allowMid/provenance 门/k>1 折叠重建/保留窗修剪/
 空值透传与入参零共享。S2d 追加: yMax 快照字段(commit 按 points × yCap 算)与旧 chart 口径逐位
-等价; S2d r1-F1 追加 updateConfig 纯配置口 —— seq 不 bump / yMax 重算 / 不派发订阅;
+等价; S2d r1-F1 追加 updateConfig 纯配置口 —— seq 不 bump / yMax 重算;
 S4 追加: 隐藏期 commit 照常合并/bump seq(数据层零隐藏门, 快照渲染节流在 beat 骨架)。
 
 ## 测试计划(每个测试函数一条)
 - test_store_fx_change_derivation_battery: S5 辉光派生 store 侧电池(node 真跑) —— fxChanges 首笔建基线/同 t 改写零事件/Lv.2+3 尖峰进入与 Lv.1 退出各恰一次(0.05/0.30 阈值贴边)/真 0 静默, 事件带 at+fx 标记且 commit 加盖 seq 落袋, 非 fx 事件不被加盖; F8 追加 commit changes 按 N=64/W=600000ms 有界裁剪且进/出成对语义不变。
 - test_store_contract_node_battery: node 真跑 store API 契约电池 —— create 深冻结/入参隔离、
-  commit seq+1 新快照与逐点冻结、订阅同快照与抛错订阅者不中断派发、replace/changes 逐位
+  commit seq+1 新快照与逐点冻结、replace/changes 逐位
   累积、reconcileGet 落袋变换经 commit 后的 k=1/k>1 逐位结果、ingestFrame 帧变换逐点语义、
-  updateConfig 纯配置更新 seq 不动 + yMax 重算 + 不派发订阅(S2d r1-F1)。
+  updateConfig 纯配置更新 seq 不动 + yMax 重算(S2d r1-F1)。
 S2 守阵降级(26-12-09-0651): 旧路径断言仅为夹具/回归面, 非症状已修证明; 禁止清单见 test_webui_static_dom_panel_traffic_beat_gate._OLD_PATH_BAN。
 """
 import json
@@ -55,17 +55,8 @@ ok("create 后改入参不污染快照", s0.points[0].dl === 1 && s0.changes[0].
 s0.points[0].dl = 555;
 ok("冻结点写入无效", s0.points[0].dl === 1 && frozen(s0.points[0]));
 
-// B. subscribe + commit: seq+1 / 新快照 / 同一快照派发 / 抛错订阅者异常隔离
-const seen = [];
-const errors = [];
-const origErr = console.error;
-console.error = (...args) => errors.push(args);
-let boomCalled = false;
-st.subscribe((s) => seen.push(["a", s]));
-st.subscribe((s) => { boomCalled = true; throw new Error("boom"); });
-st.subscribe((s) => seen.push(["c", s]));
+// B. commit: seq+1 / 新快照 / 逐点冻结
 const s1 = st.commit({ points: [{ t: 30, dl: 5, up: 6 }], changes: [{ kind: "add", at: 30 }] });
-console.error = origErr;
 ok("commit seq+1 / 新快照 / getSnapshot 同步",
   s1.seq === 8 && s1 !== s0 && st.getSnapshot() === s1);
 ok("commit points/tail/changes 冻结",
@@ -76,11 +67,6 @@ ok("commit 旧快照不变", s0.seq === 7 && s0.points.length === 2 && s0.change
   && JSON.stringify(shape(s0.points)) === "[[10,1,2],[20,3,4]]");
 ok("commit 追加点逐位", JSON.stringify(shape(s1.points)) === "[[10,1,2],[20,3,4],[30,5,6]]"
   && JSON.stringify(shape(s1.tail)) === "[[20,3,4],[30,5,6]]");
-ok("订阅者收到同一快照且抛错不中断派发", seen.length === 2 && boomCalled
-  && seen[0][0] === "a" && seen[0][1] === s1 && seen[1][0] === "c" && seen[1][1] === s1);
-ok("订阅抛错统一上报且 commit 不抛", errors.length === 1
-  && errors[0][0] === "[QBTrafficStore] subscriber error(s)"
-  && errors[0][1][0].message === "boom");
 
 // C. replacePoints/replaceTail 与 changes 累积逐位
 const rp = [{ t: 100, dl: 7, up: 8 }];
@@ -132,22 +118,20 @@ const ysPar2 = QBTrafficStore.create({ points: yp, yCap: 200 });
 ok("yMax 与旧口径逐位等价(cap 高于峰)", ysPar2.getSnapshot().yMax === oldYMax(yp, 200));
 
 // C3. S2d r1-F1: updateConfig 纯配置更新口 —— seq 不 bump(批次5 幂等钥匙), yMax 重算,
-//     新冻结快照, getSnapshot 同步, 不派发订阅(配置非数据事件)
+//     新冻结快照, getSnapshot 同步(配置非数据事件)
 const cu = QBTrafficStore.create({ points: [{ t: 1, dl: 2, up: 4 }, { t: 2, dl: 8, up: 6 }], seq: 5 });
 const uc0 = cu.getSnapshot();
-const seenUc = [];
-cu.subscribe((s) => seenUc.push(s));
 const uc1 = cu.updateConfig({ yCap: 120 });
 ok("updateConfig seq 不变 + 新冻结快照 + getSnapshot 同步",
   uc1.seq === 5 && uc1 !== uc0 && frozen(uc1) && cu.getSnapshot() === uc1);
 ok("updateConfig 按新 cap 重算 yMax(max(120,8.4)) + 数据面逐位不变",
   uc1.yMax === 120 && JSON.stringify(shape(uc1.points)) === "[[1,2,4],[2,8,6]]" && frozen(uc1.points));
-ok("updateConfig 旧快照不变 + 不派发订阅(配置非数据事件)",
-  uc0.seq === 5 && uc0.yMax === 8.4 && seenUc.length === 0);
+ok("updateConfig 旧快照不变(配置非数据事件)",
+  uc0.seq === 5 && uc0.yMax === 8.4);
 const uc2 = cu.updateConfig({ yCap: 0 });
 ok("updateConfig 回落自动档 yMax=8.4 且 seq 仍 5", uc2.yMax === 8.4 && uc2.seq === 5);
 const uc3 = cu.commit({ points: [{ t: 3, dl: 1, up: 1 }] });
-ok("updateConfig 后数据 commit 仍 seq+1(幂等钥匙只认数据)", uc3.seq === 6 && seenUc.length === 1);
+ok("updateConfig 后数据 commit 仍 seq+1(幂等钥匙只认数据)", uc3.seq === 6);
 
 // D. reconcileGet(S2c-GET 迁入面): k=1 裁尾/尾归并/余量线保留 + k>1 折叠种子, 经 commit 落袋
 const rg1 = QBTrafficStore.create();
@@ -346,7 +330,7 @@ def test_store_fx_change_derivation_battery():
 
 
 def test_store_contract_node_battery():
-    """node 真跑 store API 契约(create/commit/subscribe/getSnapshot), 无 node 静默跳过口径。"""
+    """node 真跑 store API 契约(create/commit/getSnapshot), 无 node 静默跳过口径。"""
     node = shutil.which("node")
     assert node, "node 不可用: store API 契约电池无静默跳过口径"
     store_path = os.path.join(STATIC_ROOT, "shared", "qb_traffic_store.js")
