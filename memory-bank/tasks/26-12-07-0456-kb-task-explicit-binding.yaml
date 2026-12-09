@@ -18,9 +18,9 @@ steps:
   evidence: 'B3/P2a 落地: task_address.py 统一解析器(key/path/issue/plan/旧topic, 歧义列候选零写入); task_state/wrap_session 改薄封装并支持 --key/--issue/--plan; 级联只走 plan/issues[]; kb.status 退休先清 issues[] 再写去向事件后翻状态且一次落盘; 命令 note 更新。test.one task_state 22 passed + task_yaml 37 passed, kb.state --check 与 kb.check 全绿, 临时夹具冒烟覆盖五种寻址/歧义/收编后 slug 寻址'
   updated: 2026-12-09 23:24
 - id: p3-migrate
-  state: open
-  evidence: ''
-  updated: 2026-12-07 04:56
+  state: done
+  evidence: 'P3 事故迁移: 5 issue 拆 5 task(3 Open/2 Done), 原 task Dropped'
+  updated: 2026-12-10 01:24
 - id: p4-guard-docs
   state: open
   evidence: ''
@@ -55,5 +55,10 @@ events:
   step: ''
   from: ''
   to: B4a 补齐统一寻址正向单测 8 条
+- time: 2026-12-10 01:24
+  command: kb.step
+  step: p3-migrate
+  from: open
+  to: done
 hold: ''
-checksum: b744b5bebfe021302c475e6796587d5ebc45ae7ce914d2ae40ce8595dcf1c714
+checksum: b4d858d969b4bf64cc630317071ce532654a7ee1b262a9fae175cb9cce802a5d

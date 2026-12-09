@@ -9,9 +9,9 @@
 <meta name="issue-stamp" content="26-12-06-0613">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="relocate-anchor-handover-collision">
-<meta name="doc-refs" content="memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-06-0613-relocate-foreign-detect-sibling-group-false-alarm.yaml">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Open">
 <meta name="issue-title" content="foreign 侦测: 只迁一个组时同文件夹兄弟组被记 mismatch 并误告警">
 <meta name="issue-summary" content="foreign 检测用内容根相等判据(不经 scope_hit), 只迁一个组时其余同文件夹兄弟组被记 mismatch 并告警。">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 06:13</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -157,6 +157,7 @@ logger.warning(
     <li>2026-12-06 — 状态 Open → Done（kb.step）</li>
     <li>2026-12-06 — 状态 Done → In Progress（kb.state --hold）</li>
     <li>2026-12-06 23:17 — 注: 上两行 Done 为 kb.step topic 级粗粒度级联误翻(本 issue 未修, HANDOFF §7 未修清单在案), 已由 task hold 纠回; 理由全录见同 topic task YAML hold 事件</li>
+    <li>2026-12-10 — P3 事故迁移: doc-refs 改指独立 task memory-bank/tasks/26-12-06-0613-relocate-foreign-detect-sibling-group-false-alarm.yaml (key=relocate-foreign-detect-sibling-group-false-alarm, Open); 状态 In Progress → Open 为拆件纠正, 原共享 task 清空 issues[] 后 Dropped</li>
 </ul>
   <h3>复验</h3>
   <p>待认领后补: 先重跑 §04 锚点并复现场景, 再补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。本会话(2026-12-06)只入池, 未重跑。</p>

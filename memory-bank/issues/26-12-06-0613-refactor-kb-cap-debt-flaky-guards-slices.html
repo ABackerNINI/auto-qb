@@ -8,10 +8,10 @@
 <meta name="issue-slug" content="kb-cap-debt-flaky-guards-slices">
 <meta name="issue-stamp" content="26-12-06-0613">
 <meta name="issue-type" content="refactor">
-<meta name="doc-topic" content="relocate-anchor-handover-collision">
-<meta name="doc-refs" content="memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml">
+<meta name="doc-topic" content="kb-cap-debt">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-06-0613-kb-cap-debt-flaky-guards-slices.yaml">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="cap 债务: flaky-ledger.md / guards.md 超 8,000, 会话切片 126 条 ≥ 120">
 <meta name="issue-summary" content="memory-bank/testing/flaky-ledger.md 与 guards.md 超 8,000 字符, active-context 会话切片 126 条 ≥ 120 上限, 不拦提交但需另会话清理。">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-06-0613-refactor-kb-cap-debt-flaky-guards-slices</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 06:13</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -135,6 +135,7 @@ cap 债务 2 项 —— 请在回复中提醒用户: 文档数字已超标, 需�
     <li>2026-12-06 — 状态 Done → In Progress（kb.state --hold）</li>
     <li>2026-12-06 23:17 — 注: 上两行 Done 为 kb.step topic 级粗粒度级联误翻(本 issue 未修, HANDOFF §7 未修清单在案), 已由 task hold 纠回; 理由全录见同 topic task YAML hold 事件</li>
     <li>2026-12-07 03:08 — 复验: 两项 testing 文档 cap 债务仍复现, 已清理并复核; 全量首跑暴露无关 unresolved 台账漂移, 经用户当场授权一并修复。本件实际工作已完成, 状态随共享 topic 的其余 3 条 relocate bug 保持 In Progress, 不单独翻 Done。验证: doc.caps --strict 零债务 / doc.links / doc.drift / kb.check 绿 / 知识库七守卫定向全绿 / 全量 test.full 全绿(新基线切片由提交链生成, 不手写)。</li>
+    <li>2026-12-10 — P3 事故迁移: doc-refs 改指独立 task memory-bank/tasks/26-12-06-0613-kb-cap-debt-flaky-guards-slices.yaml (key=kb-cap-debt-flaky-guards-slices, Done); 状态 In Progress → Done 为拆件纠正, 原共享 task 清空 issues[] 后 Dropped; doc-topic 由 relocate-anchor-handover-collision 改回 kb-cap-debt (与 relocate 无关)</li>
 </ul>
   <p class="hint">复验: 2026-12-07 开工时重跑 <code>doc.caps</code> 确认两项仍复现; 清理后 strict 零债务。切片数债务已由此前 kb.active 批移除。本件正文已补实际处置与验证。</p>
 </section>

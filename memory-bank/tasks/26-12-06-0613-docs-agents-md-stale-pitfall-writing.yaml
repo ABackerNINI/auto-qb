@@ -1,0 +1,20 @@
+key: docs-agents-md-stale-pitfall-writing
+topic: agents-md-stale-pitfall-writing
+plan: ''
+issues:
+- memory-bank/issues/26-12-06-0613-docs-agents-md-stale-pitfall-writing.html
+status: Done
+steps_provisional: false
+steps:
+- id: verify
+  state: done
+  evidence: 'AGENTS.md 收尾条目坑档写法修订批(承接 issue 26-12-06-0613-docs-agents-md-stale-pitfall-writing, 复验仍复现后认领修复): AGENTS.md 收尾条目改 kb.new pitfall/kb.pit recur 现行写法(4982/8000 预算内)、memory-bank SKILL.md 步骤6含复发闭环改 yaml 直改+kb.pit recur、commands kb 包五处口径修正(包when去索引重建/kb.new补坑档族/kb.ind… [来源: 原 task memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml events 2026-12-06 23:19 kb.wrap]'
+  updated: 2026-12-10 01:23
+events:
+- time: 2026-12-10 01:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P3 事故迁移建件: 从 memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml 拆出独立 task docs-agents-md-stale-pitfall-writing (Done), 绑定 memory-bank/issues/26-12-06-0613-docs-agents-md-stale-pitfall-writing.html'
+hold: ''
+checksum: 79a84864b12268d2e6c23d79d6649b76fe45759b18cc779e2dc659031f65c0da

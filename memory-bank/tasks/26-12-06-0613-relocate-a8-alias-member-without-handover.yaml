@@ -1,0 +1,20 @@
+key: relocate-a8-alias-member-without-handover
+topic: relocate-anchor-handover-collision
+plan: ''
+issues:
+- memory-bank/issues/26-12-06-0613-bug-relocate-a8-alias-member-without-handover.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-10 01:23
+events:
+- time: 2026-12-10 01:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P3 事故迁移建件: 从 memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml 拆出独立 task relocate-a8-alias-member-without-handover (Open), 绑定 memory-bank/issues/26-12-06-0613-bug-relocate-a8-alias-member-without-handover.html'
+hold: ''
+checksum: fc6441492caf78a0fb717db0e3881c329b948a4401af43fdccd38ae07a667a9d
