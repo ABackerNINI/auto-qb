@@ -62,14 +62,20 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
   零判定帧零渲染。F3 修复前本场景 6 项红。S4 追加 G16 回场首拍: 2 格积压一次 rewin 到尾 +
   标记消费即清 + 后续静默拍零判定帧(可见期拆步多拍路径保留, 回场不再走)。无 node 静默跳过
   (同 _NODE_QB_TRAFFIC_PROBE 口径)。
+- test_r4_visible_beat_old_paths_forbidden: 结构护栏(非通过证明) —— 八条旧路径签名禁止清单(含 S6);
+  严格 xfail 预置(S3–S7 未删时红), 路径删除后 XPASS 强制翻正 marker, 之后旧路径回来即红。
 """
 import json
 
 import os
 
+import re
+
 import shutil
 
 import subprocess
+
+import pytest
 
 from webui_helpers import STATIC_ROOT
 
@@ -850,3 +856,31 @@ def test_frontend_qb_beat_gate_battery():
     report = json.loads(proc.stdout.strip().splitlines()[-1])
     assert report["failed"] == [], \
         f"拍门场景电池 {report['ok']}/{report['total']} 过, 失败: {report['failed']}"
+
+
+# S2 结构护栏(plan 26-12-09-0651 §04): 四症状的制造点整条删除, 老行为电池不再当症状已修证明。
+# 严格 xfail = 预置「已知未删」; S3–S7 删除后本条 XPASS 会强制翻正 marker, 此后旧路径回来即红。
+_OLD_PATH_BAN = {
+    "S3 _qbBeatConverge 二次 setData+setScale+尾点摆回": ("qb_traffic_chart.js", "_qbBeatConverge(scope, u) {"),
+    "S4 _qbChartBeat 同 seq 静默拍残余追平": ("qb_traffic_chart.js", "this._qbBeatStart(scope, uB);"),
+    "S5 resumeRewin 回场打标": ("qb_traffic_chart.js", "resumeRewin"),
+    "S6 forceRewin 墙钟抬升特例": ("qb_traffic_chart.js", "const fxLastAt = forceRewin ? Date.now() : (st.fxBeatAt || 0);"),
+    "S6 旧快照回退压 level=0 分支": ("qb_traffic_chart.js", "} else if (forceRewin && !fxSnap.events.length) {"),
+    "S7 store.subscribe 空接口": ("qb_traffic_store.js", "function subscribe(fn) {"),
+    "S7 chart 镜像写 d.points": ("qb_traffic_chart.js", "d.points = snap.points.slice()"),
+    "S7 chart 镜像写 st.tail": ("qb_traffic_chart.js", "st.tail = snap.tail.slice()"),
+}
+
+
+@pytest.mark.xfail(strict=True, reason="S3–S7 未删旧路径; 删除后 XPASS 强制翻正为常驻护栏")
+def test_r4_visible_beat_old_paths_forbidden():
+    """禁止清单只做结构护栏: 旧路径回来即红, 不再以守阵全绿当症状已修。"""
+    shared = os.path.join(STATIC_ROOT, "shared")
+    live = {}
+    for label, (rel, token) in _OLD_PATH_BAN.items():
+        text = open(os.path.join(shared, rel), encoding="utf-8").read()
+        code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+        code = re.sub(r"//[^\n]*", "", code)
+        if token in code:
+            live[label] = rel
+    assert not live, f"旧路径禁止清单仍在(不得重新引入): {live}"

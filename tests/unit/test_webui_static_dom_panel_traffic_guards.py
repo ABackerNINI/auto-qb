@@ -12,6 +12,7 @@
 
 ## 皮肤档位口径
 - 皮肤清单单点注记见 test_webui_static_dom_panel_traffic_wiring.py docstring「## 皮肤档位口径」节(单点保留处)。
+S2 守阵降级(26-12-09-0651): 旧路径断言仅为夹具/回归面, 非症状已修证明; 禁止清单见 test_webui_static_dom_panel_traffic_beat_gate._OLD_PATH_BAN。
 """
 import json
 

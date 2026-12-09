@@ -1,17 +1,17 @@
 topic: webui-traffic-visible-beat
 plan: memory-bank/plans/26-12-09-0651-plan-webui-traffic-visible-beat.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s1-baseline-real
-  state: open
-  evidence: ''
-  updated: 2026-12-09 06:51
+  state: done
+  evidence: 'RM07-12 真机基线跑通并四症状全红: SSE 65拍中位958ms/状态行回零15, §08-1 仅18/65拍恰一回零; §08-2 3/64拍窗多次落地(max36); §08-3 辉光恒亮0进/出边沿; §08-4 隐藏期0提交但回场追5拍; guard 前后 real-fake 0, 未修生产代码'
+  updated: 2026-12-09 07:57
 - id: s2-static-guards
-  state: open
-  evidence: ''
-  updated: 2026-12-09 06:51
+  state: done
+  evidence: beat_gate 新增 test_r4_visible_beat_old_paths_forbidden 六条旧路径禁止清单(strict xfail 预置, S3–S7 删除后 XPASS 翻正); 另 10 个 traffic 守阵文件头标注降级为夹具非通过证明; test.fix 25 passed/1 xfailed, test.quick 7515 passed/3 skipped/1 xfailed
+  updated: 2026-12-09 07:57
 - id: s3-drop-multiframe
   state: open
   evidence: ''
@@ -42,5 +42,15 @@ events:
   step: ''
   from: ''
   to: grilling 三轮 21 问全按推荐拍板, 新建 plan + 8 步 task, 旧计划 26-12-07-1911 翻 Superseded; 本批零生产代码改动
+- time: 2026-12-09 07:57
+  command: kb.step
+  step: s1-baseline-real
+  from: open
+  to: done
+- time: 2026-12-09 07:57
+  command: kb.step
+  step: s2-static-guards
+  from: open
+  to: done
 hold: ''
-checksum: 4432928917a067e91f37f732229067b9f5b0f39b6b2908615488d544e2cb87d6
+checksum: 8fd922aa7d1eea6007da29c525dfa8b02202496e4aec460fe74a529ac04051f8

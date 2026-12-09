@@ -53,6 +53,7 @@ k=1 窗直通: 折叠门关闭(stride=1 不折叠), 显示 = 逐样本点流, �
   (provenance 门语义保留: 首分支与中段分支两处); 合流点显示列写面(赋值形 + mutation 形
   push/splice/unshift, B2 评审 r2#3 扫描面)仅 commit 快照白名单 —— 无原始样本直写通道,
   chart cap 裁剪 splice 零处(裁剪在 store)。红绿 = 重建块后插入 push 形摄取口本钉红。
+S2 守阵降级(26-12-09-0651): 旧路径断言仅为夹具/回归面, 非症状已修证明; 禁止清单见 test_webui_static_dom_panel_traffic_beat_gate._OLD_PATH_BAN。
 """
 import json
 import math

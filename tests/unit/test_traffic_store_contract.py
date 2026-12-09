@@ -15,6 +15,7 @@ S4 追加: 隐藏期 commit 照常合并/bump seq(数据层零隐藏门, 快照�
   commit seq+1 新快照与逐点冻结、订阅同快照与抛错订阅者不中断派发、replace/changes 逐位
   累积、reconcileGet 落袋变换经 commit 后的 k=1/k>1 逐位结果、ingestFrame 帧变换逐点语义、
   updateConfig 纯配置更新 seq 不动 + yMax 重算 + 不派发订阅(S2d r1-F1)。
+S2 守阵降级(26-12-09-0651): 旧路径断言仅为夹具/回归面, 非症状已修证明; 禁止清单见 test_webui_static_dom_panel_traffic_beat_gate._OLD_PATH_BAN。
 """
 import json
 import os
