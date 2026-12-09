@@ -45,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import task_yaml  # noqa: E402  (task YAML 的 schema/认领链读取单点)
 from _common import (  # noqa: E402
     DOC_STATUSES,
+    ISSUE_FILE_RE,
     TASK_STATUSES,
     TERMINAL_DOC_STATUSES,
     find_root,
@@ -198,6 +199,8 @@ def collect(mb: Path, problems: list[str] | None = None) -> list[dict]:
             {
                 "form": "task",
                 "topic": data["topic"],
+                "key": data["key"],
+                "issues": data["issues"],
                 "status": data["status"],
                 "stamp": _task_stamp(path.name, ""),
                 "title": data["topic"],
@@ -220,9 +223,28 @@ def is_live(group: list[dict]) -> bool:
     return any(i["status"] not in TERMINAL_DOC_STATUSES for i in group)
 
 
+def _issue_slugs(refs: list[str]) -> list[str]:
+    """issue 引用路径 → 裸 slug; 不合命名的 ref 跳过 (与 kb.active 同口径)。"""
+    slugs = []
+    for ref in refs:
+        match = ISSUE_FILE_RE.match(Path(ref).name)
+        if match:
+            slugs.append(match.group("slug"))
+    return slugs
+
+
 def _segments(group: list[dict]) -> str:
     group = sorted(group, key=lambda i: FORM_ORDER.index(i["form"]))
-    return " ".join(f"{FORM_CN[i['form']]} [{i['stamp']}]({i['link']}) {i['status']}".rstrip() for i in group)
+    parts = []
+    for item in group:
+        seg = f"{FORM_CN[item['form']]} [{item['stamp']}]({item['link']}) {item['status']}".rstrip()
+        # 机器区档案按 key 认领, 显示绑定 issue slug; doc-topic 只决定分组, 不决定身份。
+        # key 可能来自手改 YAML 的原值: 与 kb.active 同口径折空白, 不让 \t/\n 渗进展示行。
+        key = " ".join(str(item.get("key") or "").split())
+        if item["form"] == "task" and item["link"].endswith(".yaml") and key:
+            seg += f" key={key} issues={','.join(_issue_slugs(item.get('issues') or []))}"
+        parts.append(seg)
+    return " ".join(parts)
 
 
 def _topic_sort(groups: dict[str, list[dict]]) -> list[str]:
@@ -509,7 +531,7 @@ def check_task_cardinality(items: list[dict], root: Path, mb: Path) -> list[str]
         if len(yaml_refs) > 1:
             problems.append(
                 f"{mb_rel}/{link}: 声明了 {len(yaml_refs)} 个 task YAML ref ({', '.join(yaml_refs)}) —— "
-                f"一个 {item['form']} 最多声明一个 task YAML (一个 topic 恰一机器源; 多 issue 同题共用同一份 task)"
+                f"一个 {item['form']} 最多声明一个 task YAML (显式绑定按 task key; 同 doc-topic 可有多份独立 task, 不按题合并)"
             )
         if yaml_refs:
             # 即使基数已红, 仍登记首个声明: 避免再报一条「未声明本 task」的假矛盾。

@@ -65,5 +65,10 @@ events:
   step: ''
   from: ''
   to: B5a 绑定闸门与红绿双验
+- time: 2026-12-10 02:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B5b kb.active/docmap 显示 key 与绑定 issue slug
 hold: ''
-checksum: 85c1bc0c84dce7d6b8588c2f510bf175f04855c79543a111cf4de0036568bd35
+checksum: ffb65af518231c5d10509308b8a04352d82e1917d8f5e7338c4bcb9d57119307

@@ -173,7 +173,7 @@ def test_kb_active_context_slices_are_valid() -> None:
     assert rows, "切片目录是空的 —— 滚动状态没有归宿"
 
 
-def test_kb_active_render_respects_char_budget() -> None:
+def test_kb_active_render_respects_char_budget(tmp_path: Path) -> None:
     """kb.active 默认 4000 unicode 字符硬上限 (含页脚), 从最旧行丢起, 至少留 1 行。
 
     守五点: 解码后 `len()` 不越界(不是字节) / 字段用 `\\t` 单分隔不垫空 / 收紧到只够一行也不许
@@ -218,6 +218,114 @@ def test_kb_active_render_respects_char_budget() -> None:
     assert not hasattr(gen_active_recent, "DEFAULT_BYTE_BUDGET"), "旧字节预算常量必须退场"
     assert not hasattr(gen_active_recent, "_pad") and not hasattr(gen_active_recent, "render"), "定宽表格渲染器必须退场"
     assert "--all" not in gen_active_recent.__doc__ and "-n 5" not in gen_active_recent.__doc__, "usage 不得留逃生口"
+
+    # F2: 复用上面 60 条长事件夹具, 给每条加 B5b 身份前缀 —— 预算截断后显示行仍 5 列且前缀完整。
+    binding_events = [{**event, "text": f"key=alpha-task-1 issues=alpha-task-1 {event['text']}"} for event in events]
+    bounded = gen_active_recent.render_timeline(binding_events, 14, now)
+    assert len(bounded) <= 4000, "带前缀的长事件也必须守 4000 字符预算"
+    bounded_lines = [ln for ln in bounded.splitlines()[1:-1] if "\ttask\t" in ln]
+    assert bounded_lines and "省略" in bounded, "60 条长事件必须真的走预算截取"
+    assert all(len(ln.split("\t")) == 5 for ln in bounded_lines), "截断后不得裂成第 6 列"
+    assert all("key=alpha-task-1 issues=alpha-task-1" in ln for ln in bounded_lines), "前缀不得被预算吃掉"
+
+    hard = gen_active_recent.render_timeline(binding_events, 14, now, char_budget=180)
+    hard_line = hard.splitlines()[1]
+    assert hard_line.endswith("…") and "省略59条" in hard, "小预算必须走单行硬截断路径"
+    assert len(hard_line.split("\t")) == 5, "硬截断只砍摘要尾部, 不得砍掉列分隔符"
+    assert "key=alpha-task-1 issues=alpha-task-1" in hard_line, "硬截断后身份前缀仍完整"
+
+    # B5b: task 行自带身份 (key) 与绑定 issue slug, 与 doc-topic 视图分组互不决定。
+    import task_yaml
+
+    root, mb = tmp_path, tmp_path / "memory-bank"
+    (mb / "tasks").mkdir(parents=True)
+    (mb / "issues").mkdir(parents=True)
+    task_yaml.write(
+        mb / "tasks" / "26-12-09-2113-alpha-task-1.yaml",
+        task_yaml.new_document(
+            "shared-topic",
+            key="alpha-task-1",
+            issues=["memory-bank/issues/26-12-09-2113-bug-alpha-task-1.html"],
+            events=[{
+                "time": "2026-12-09 21:13",
+                "command": "kb.step",
+                "step": "verify",
+                "from": "open",
+                "to": "done"
+            }],
+            moment=datetime(2026, 12, 9, 21, 13),
+        ),
+    )
+    rows = gen_active_recent.collect_timeline(mb, root, mb / "active-context")
+    task_rows = [r for r in rows if r["kind"] == "task"]
+    assert len(task_rows) == 1, "该 task 必须进时间流"
+    assert "key=alpha-task-1" in task_rows[0]["text"]
+    assert "issues=alpha-task-1" in task_rows[0]["text"], "issue 文件名 → 裸 slug"
+    out_task = gen_active_recent.render_timeline(rows, 14, now)
+    task_lines = [ln for ln in out_task.splitlines()[1:-1] if "\ttask\t" in ln]
+    assert len(task_lines) == 1
+    assert len(task_lines[0].split("\t")) == 5, "B5b 不得加第 6 列"
+    assert "key=alpha-task-1" in task_lines[0] and "issues=alpha-task-1" in task_lines[0]
+    assert len(out_task) <= 4000, "B5b 后仍守 4000 字符预算"
+
+    # F1: 手改 fixture 的 key 塞进制表符 —— read_lenient 原值透传, 渲染前必须折成空格。
+    task_path = mb / "tasks" / "26-12-09-2113-alpha-task-1.yaml"
+    original = task_path.read_text(encoding="utf-8")
+    tampered = original.replace("key: alpha-task-1", 'key: "alpha\\tbeta"')
+    assert tampered != original, "夹具必须真的被手改成含 \\t 的 key"
+    task_path.write_text(tampered, encoding="utf-8")
+    tampered_rows = gen_active_recent.collect_timeline(mb, root, mb / "active-context")
+    tampered_tasks = [r for r in tampered_rows if r["kind"] == "task"]
+    assert len(tampered_tasks) == 1
+    assert "\t" not in tampered_tasks[0]["text"] and "\n" not in tampered_tasks[0]["text"]
+    assert "key=alpha beta issues=alpha-task-1" in tampered_tasks[0]["text"]
+    out_tampered = gen_active_recent.render_timeline(tampered_rows, 14, now)
+    tampered_lines = [ln for ln in out_tampered.splitlines()[1:-1] if "\ttask\t" in ln]
+    assert len(tampered_lines) == 1, "含 \\t 的 key 不得把一条记录拆成多行"
+    assert len(tampered_lines[0].split("\t")) == 5, "含 \\t 的 key 不得把摘要列撕成多列"
+
+    # F4: 绑定前缀的多 issue / 零 issue 两分支单独钉死 —— 分隔符和空值不是单 issue 样本能覆盖的。
+    task_yaml.write(
+        mb / "tasks" / "26-12-10-0001-multi-binding.yaml",
+        task_yaml.new_document(
+            "shared-topic",
+            key="multi-binding",
+            issues=[
+                "memory-bank/issues/26-12-10-0001-bug-slug1.html",
+                "memory-bank/issues/26-12-10-0002-bug-slug2.html",
+            ],
+            events=[{
+                "time": "2026-12-10 00:01",
+                "command": "kb.step",
+                "step": "verify",
+                "from": "open",
+                "to": "done"
+            }],
+            moment=datetime(2026, 12, 10, 0, 1),
+        ),
+    )
+    task_yaml.write(
+        mb / "tasks" / "26-12-10-0002-zero-binding.yaml",
+        task_yaml.new_document(
+            "shared-topic",
+            key="zero-binding",
+            issues=[],
+            events=[{
+                "time": "2026-12-10 00:02",
+                "command": "kb.step",
+                "step": "verify",
+                "from": "open",
+                "to": "done"
+            }],
+            moment=datetime(2026, 12, 10, 0, 2),
+        ),
+    )
+    binding_rows = gen_active_recent.collect_timeline(mb, root, mb / "active-context")
+    binding_tasks = [r for r in binding_rows if r["kind"] == "task"]
+    multi_row = next(r for r in binding_tasks if r["text"].startswith("key=multi-binding "))
+    zero_row = next(r for r in binding_tasks if r["text"].startswith("key=zero-binding "))
+    assert "issues=slug1,slug2" in multi_row["text"], "多 issue 必须逗号分隔且保持 issues[] 顺序"
+    assert zero_row["text"].startswith("key=zero-binding issues= kb.step"), ("零 issue 必须留空值并紧跟事件摘要, 不得猜身份或补占位 slug")
 
 
 def test_kb_debt_count_excludes_min_size_hints(tmp_path: Path, monkeypatch, capsys) -> None:

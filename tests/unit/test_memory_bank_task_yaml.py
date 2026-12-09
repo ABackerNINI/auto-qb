@@ -463,12 +463,17 @@ def test_gen_doc_map_reads_task_yaml_dual_format(tmp_path: Path) -> None:
     assert _run(new_doc, tmp_path, mb, ["task", "--legacy-md", "--title", "旧档案", "--topic", "docs-dual-md"])[0] == 0
     assert _run(new_doc, tmp_path, mb,
                 ["plan", "--title", "双格式计划", "--topic", "docs-dual-yaml", "--steps", "verify"])[0] == 0
+    # B5b: 同题 issue 自带 key=slug 的独立 task, docmap 段要显 key 与绑定 slug。
+    assert _new_issue(new_doc, tmp_path, mb, "docs-dual-issue", "docs-dual-issue-topic")[0] == 0
     items = docmap.collect(mb)
     topics = {item["topic"] for item in items if item["form"] == "task"}
     assert {"docs-dual-md", "docs-dual-yaml"} <= topics, f"双格式必须同时在专题视图: {topics}"
     yaml_item = next(item for item in items if item["topic"] == "docs-dual-yaml" and item["form"] == "task")
     assert yaml_item["status"] in TASK_STATUSES
     assert yaml_item["refs"], "YAML 的 plan 字段必须被读成认领链出边"
+    issue_item = next(item for item in items if item["form"] == "task" and item.get("key") == "docs-dual-issue")
+    seg = docmap._segments([issue_item])
+    assert f"key={issue_item['key']} issues=docs-dual-issue" in seg, f"task 段缺 key/slug: {seg}"
     _chain_is_green(docmap, tmp_path, mb)
 
 

@@ -23,6 +23,7 @@
 - test_claim_chain_is_bidirectional: 声明了 `doc-refs` / `**Refs:**` 的件, 目标必须存在且反向声明
 - test_claim_chain_missing_target_hints_separator: ref 含视觉分隔符报「目标不存在」时, 报错自带英文逗号分隔提示 (issue 26-10-03-0746)
 - test_empty_refs_line_is_not_a_ref: 空 `**Refs:**` 行视为未声明不吞下一行 (issue 26-11-06-0415), 带值行含 CRLF 正常取值; 模板不再输出空 Refs 行
+- test_doc_map_task_binding_slugs_boundaries: docmap task 段 `_issue_slugs` 两边界, 多 issue 逗号分隔一字不丢、零 issue 留空值不猜身份 (26-12-10)
 
 (2026-11-08 重构 W3: 原 CLOSED_KEEP 出口 2 条守阵与 plans/reports 索引退役同批删除 —— 无生成物可守。)
 """
@@ -157,6 +158,44 @@ def test_doc_map_live_rotation() -> None:
             assert not has_line, f"{topic} 是单件或已完结, 默认视图不应有全行 (轮转失效)"
             assert topic in live_text, f"{topic} 连名录里都没有 (覆盖断裂)"
         assert topic in all_text, f"{topic} 未出现在 --all 全量视图"
+
+    # B5b: task 段显式带 key 与绑定 issue slug (doc-topic 只管分组, 与 key 互不决定)。
+    yaml_tasks = [
+        item for item in items
+        if item["form"] == "task" and item["link"].endswith(".yaml") and item.get("key") and item.get("issues")
+    ]
+    assert yaml_tasks, "机器区 task 未进 docmap 读面"
+    sample = yaml_tasks[0]
+    seg = gen._segments([sample])
+    assert f"key={sample['key']}" in seg, f"task 段缺 key: {seg}"
+    slugs = [m.group("slug") for ref in sample["issues"] if (m := _common.ISSUE_FILE_RE.match(Path(ref).name))]
+    assert slugs, "样本 task 必须绑定至少一条合规 issue"
+    assert f"issues={','.join(slugs)}" in seg, f"issue slug 未进 task 段: {seg}"
+
+
+def test_doc_map_task_binding_slugs_boundaries() -> None:
+    """`_issue_slugs` 两个边界: 多 issue 逗号分隔一字不丢, 零 issue 留空值 (不猜身份)。"""
+    gen = _load_generator("gen_doc_map")
+    base = {"form": "task", "topic": "t", "status": "Open", "stamp": "26-12-10-0000", "title": "t"}
+
+    multi = {
+        **base,
+        "link":
+            "tasks/multi.yaml",
+        "key":
+            "multi",
+        "issues":
+            [
+                "memory-bank/issues/26-12-10-0001-bug-slug1.html",
+                "memory-bank/issues/26-12-10-0002-bug-slug2.html",
+            ],
+    }
+    multi_seg = gen._segments([multi])
+    assert "key=multi issues=slug1,slug2" in multi_seg, f"多 issue 必须逗号分隔: {multi_seg}"
+
+    zero = {**base, "link": "tasks/zero.yaml", "key": "zero", "issues": []}
+    zero_seg = gen._segments([zero])
+    assert zero_seg.endswith("key=zero issues="), f"零 issue 必须留空值: {zero_seg}"
 
 
 def test_doc_map_name_list_never_splits_keys() -> None:

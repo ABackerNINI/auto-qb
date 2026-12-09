@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import task_yaml  # noqa: E402  (机器区事件/状态读面单点)
 import timekit  # noqa: E402  (时间戳格式单点)
 from _common import (  # noqa: E402
+    ISSUE_FILE_RE,
     LAST_ACTIVE_RE,
     SLICE_DIR,
     SLICE_FILE_RE,
@@ -310,6 +311,26 @@ def _html_status_row(path: Path, root: Path, form: str) -> dict | None:
     }
 
 
+def _issue_slugs(refs: list[str]) -> list[str]:
+    """issue 引用路径 → 裸 slug (时间-类型-<slug>.html); 不合命名的 ref 跳过, 不猜身份。"""
+    slugs = []
+    for ref in refs:
+        match = ISSUE_FILE_RE.match(Path(str(ref)).name)
+        if match:
+            slugs.append(match.group("slug"))
+    return slugs
+
+
+def _task_binding_prefix(data: dict) -> str:
+    """task 行身份前缀: `key=<key> issues=<slug1>,<slug2>` —— 与 doc-topic 视图分组互不决定。
+
+    `read_lenient` 的 key 是原值: 手改 YAML 可塞进 \\t/\\n。摘要走 TSV 单分隔, 先按与详情字段
+    同口径把空白折成单空格, 免得一条记录被拆成多行/多列 (与 `_html_lede` 的清洗口径一致)。
+    """
+    key = " ".join(str(data.get("key") or "").split())
+    return f"key={key} issues={','.join(_issue_slugs(data['issues']))}"
+
+
 def collect_timeline(mb: Path, root: Path, slice_dir: Path, slice_rows: list[dict] | None = None) -> list[dict]:
     """现算近期变更时间流: **每来源文件一行**, 取该文件最新活动 (不逐事件刷屏)。
 
@@ -324,6 +345,7 @@ def collect_timeline(mb: Path, root: Path, slice_dir: Path, slice_rows: list[dic
         data = task_yaml.read_lenient(path)  # 坏 YAML 不崩只读视图; 严格校验在 kb.state --check
         ref = rel_posix(path, root)
         label = data["topic"] or path.stem
+        binding = _task_binding_prefix(data)  # 身份/绑定进摘要, 不新增列 (表头钉死 5 列)
         best: dict | None = None
         latest_detail = ""
         for event in data["events"]:
@@ -341,7 +363,7 @@ def collect_timeline(mb: Path, root: Path, slice_dir: Path, slice_rows: list[dic
                 "kind": "task",
                 "ref": ref,
                 "status": data["status"],
-                "text": detail,
+                "text": f"{binding} {detail}",
                 "slug": label
             }
             if best is None or candidate["time"] >= best["time"]:
@@ -354,7 +376,14 @@ def collect_timeline(mb: Path, root: Path, slice_dir: Path, slice_rows: list[dic
         if status and summary and not _is_pure_status(_strip_leading_slug(summary, label)):
             when = best["time"] if best is not None else _task_stamp(path.name)
             if when is not None:
-                candidate = {"time": when, "kind": "task", "ref": ref, "status": status, "text": summary, "slug": label}
+                candidate = {
+                    "time": when,
+                    "kind": "task",
+                    "ref": ref,
+                    "status": status,
+                    "text": f"{binding} {summary}",
+                    "slug": label,
+                }
                 if best is None or candidate["time"] >= best["time"]:
                     best = candidate
         if best is not None:
