@@ -791,19 +791,22 @@ const COL = (tEnd, n) => {
     ok("H5 帧仍零拍", builds === 2 && vz.qbHistData.points[3].t === 1090);
     vz._qbTrafficBeat();
     ok("H6 下一拍 beat 再渲染一次", builds === 3);
-    // S4: 隐藏期数据层继续合并(commit seq 递增), 渲染仍由 beat 门控; 隐藏帧给已有图打回场标记
+    // S6: 隐藏期数据层继续合并(commit seq 递增), 渲染仍由 beat 门控; 隐藏态由 lifecycle
+    // 经 _qbTrafficVisibility 注入 hiddenPhase, 数据帧不再打回场标记(resumeRewin 已删)
     vz._qbCharts = { global: { _qbBeat: {} } };
     global.document.hidden = true;
+    vz._qbTrafficVisibility(true);
     const seqH = vz._qbStreams.global.store.getSnapshot().seq;
     ez.emit("traffic", { seq: 4, scope: "global", points: [{ t: 1120, dl: 4, up: 5 }] });
     ok("H7 隐藏期 store 照常合并+ seq 递增(隐藏门只挡 beat 渲染, 不挡 commit)",
       vz._qbStreams.global.store.getSnapshot().seq === seqH + 1
       && vz.qbHistData.points.some((p) => p.t === 1120) && builds === 3);
-    ok("H8 隐藏数据帧置回场首拍标记(供首拍 rewin 消费)",
-      vz._qbCharts.global._qbBeat.resumeRewin === true);
+    ok("H8 隐藏态经 _qbTrafficVisibility 注入 hiddenPhase, 数据帧零 resumeRewin 打标(S6)",
+      vz._qbCharts.global._qbBeat.hiddenPhase === true
+      && vz._qbCharts.global._qbBeat.resumeRewin === undefined);
     global.document.hidden = false;
-    vz._qbTrafficBeat();
-    ok("H9 回场首拍恢复渲染一次(取 store 最终快照)", builds === 4);
+    vz._qbTrafficVisibility(false);   // hiddenPhase 翻转直接驱动一次落地
+    ok("H9 回场首拍恢复渲染一次(hiddenPhase 翻转驱动, 取 store 最终快照)", builds === 4);
     vz._qbStreamStop("global");
   }
   // —— I: polling.js 的 /api/events beat 转发 hook(S3 接线; ver 监听不动) ——
@@ -896,7 +899,8 @@ def test_frontend_qb_stream_merge_degrade_and_badge_battery():
       显示列不清 + 错误态不亮(D7a)+ 静默叠加徽标升格「已断连」(D7b)+ 对账恢复复位(D7c);
     - S3 单一拍源(D8; 评审 T4a-R5 隐藏节流换代): 帧/GET 落袋零起拍, beat 每拍恰好一次快照
       渲染; 同 seq 静默拍幂等零渲染; document.hidden 期照常落袋但骨架 beat 转发跳过, 回场
-      下一拍恢复转发(H1-H9 图侧, H7-H9 钉隐藏期 commit 照常合并 + 回场标记 + 首拍渲染 + I4-I5 骨架侧); polling.js beat -> _qbTrafficBeat 转发
+      下一拍恢复转发(H1-H9 图侧, H7-H9 钉隐藏期 commit 照常合并 + hiddenPhase 翻转驱动一次落地
+      (零 resumeRewin 打标) + 首拍渲染 + I4-I5 骨架侧); polling.js beat -> _qbTrafficBeat 转发
       hook(I1-I5, ver 语义不动);
     - 徽标(D3): 两文案两态(滞后 Ns = 末样本 ts vs 墙钟超 3 x si; 已断连 = retry/degraded/
       pullFail 叠加静默; connecting 不惊扰)+ 恢复自动消显 + 位置 = 判定线 x / 顶沿(变值才写);

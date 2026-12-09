@@ -21,13 +21,13 @@ steps:
   evidence: '删 _qbChartBeat 同 seq 残余追平分支(原 _qbBeatStart(scope,uB) 重裁决), 同 seq 静默拍零渲染零裁决; 删 polling.js _qbTrafficBeatRelay 与 _qbPollStart 降级 GET 转发, SSE /api/events beat 成唯一拍源, 隐藏期骨架门保留, _pushFresh 看门狗+GET 重拉不变。守阵 _OLD_PATH_BAN 八条保留: S3/S4 翻正常驻断言, S5-S7 严格 xfail 继续预置; G15 改钉同 seq 零裁决。test.fix 16 passed/1 xfailed, test.quick 7516 passed/3 skipped/1 xfailed。RM07-12 §08-1/§08-2 仍红, §08-3/§08-4 待 S5/S6。'
   updated: 2026-12-09 09:10
 - id: s5-canvas-fx
-  state: open
-  evidence: ''
-  updated: 2026-12-09 06:51
+  state: done
+  evidence: 'L0/L1 显示插值移入画布绘制层(_qbDrawBegin/_qbDrawTail/_qbDrawEnd): 判定帧一次落真值, 动画帧零 setScale/u.data 写; test.fix 26 passed/1 xfailed, test.quick 7517 passed/3 skipped/1 xfailed; 真机 RM07-12 §08-2 一拍多落地归零(maxWinChanges=1, 基线 3/64 max36)'
+  updated: 2026-12-09 13:05
 - id: s6-fx-single-cursor
-  state: open
-  evidence: ''
-  updated: 2026-12-09 06:51
+  state: done
+  evidence: hiddenPhase 收敛到 lifecycle 单点(_qbTrafficVisibility 注入), chart 内 document.hidden/resumeRewin 零残留; FX 单 seq 游标, 删 forceRewin/fxLastAt/旧快照回退压 level=0 分支; 守阵 _OLD_PATH_BAN 恒 8/S3-S6 五条翻正常驻、S7 三条 xfail; 真机 §08-3 辉光上升沿 0→1(仍<4), §08-4 隐藏期零提交但回场镜拍 10>1(镜拍口径随批 B fxBeatAt 每拍写漂移); 未改任何真机判据
+  updated: 2026-12-09 13:05
 - id: s7-store-clean
   state: open
   evidence: ''
@@ -62,5 +62,15 @@ events:
   step: s4-single-beat
   from: open
   to: done
+- time: 2026-12-09 13:05
+  command: kb.step
+  step: s5-canvas-fx
+  from: open
+  to: done
+- time: 2026-12-09 13:05
+  command: kb.step
+  step: s6-fx-single-cursor
+  from: open
+  to: done
 hold: ''
-checksum: 8ba5316343402bf5fef58fe09b7bcf956d9dadabf758d868fc2db58696c43071
+checksum: cf6b14c8a26191ea489dd9c4e401215de762063ac513236a4baf95584845edbc

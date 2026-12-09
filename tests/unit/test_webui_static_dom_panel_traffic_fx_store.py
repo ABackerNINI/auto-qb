@@ -426,9 +426,10 @@ ok("A 收敛插值终点/起点与曲线无关(p=1 -> target, p<0 -> prev)",
   self._qbCharts = { global: u };
   self._qbPreviewBeat("global");
   for (let i = 0; i < 5; i++) { nowMs += 50; pump(); }  // clock 200: 收敛窗内, 假值已上屏
-  const midShown = u.data[1][4];
-  ok("E 前置: 预览在途(尾点已偏离真值)", u._qbBeat.anim !== null && u._qbBeat.anim.preview !== undefined
-    && midShown < 30 && midShown > 17.25);
+  const midShown = u._qbBeat.tracks.up.shown;   // S5: 假值在绘制层显示态, u.data 恒真值
+  ok("E 前置(S5): 预览在途(绘制层显示尾点已偏离真值, u.data 恒 30)",
+    u._qbBeat.anim !== null && u._qbBeat.anim.preview !== undefined
+    && midShown < 30 && midShown > 17.25 && u.data[1][4] === 30);
   // 真实拍到达 = 快路 setData 整组落真窗口(预览假值随数组替换消亡) -> 判定帧 _qbBeatStart
   u.data = [[1060, 1090, 1120, 1150, 1180], [0, 0, 0, 0, 40], [0, 0, 0, 0, 60]];
   self._qbBeatStart("global", u);
@@ -480,7 +481,7 @@ ok("A 收敛插值终点/起点与曲线无关(p=1 -> target, p<0 -> prev)",
       if (easeFlipAt === i) global.window.AQB_FX_CFG = Object.assign({}, CFG, { ease: "linear" });
       nowMs += 50;
       pump();
-      seq.push(u.data[1][4]);
+      seq.push(u._qbBeat.tracks.up.shown);   // S5: 逐帧插值走绘制层 shown, u.data 恒真值
       if (u._qbBeat.anim && u._qbBeat.anim.easeF !== easeF0) frozen = false;
     }
     return { easeF0, seq, frozen };
@@ -508,7 +509,7 @@ ok("A 收敛插值终点/起点与曲线无关(p=1 -> target, p<0 -> prev)",
   ok("F 下一拍起用: 新拍 anim.easeF = linear(判定帧重读 cfg.ease)",
     u2._qbBeat.anim.easeF === _qbFxLinear);
   const seq2 = [];
-  for (let i = 0; i < 6; i++) { nowMs += 50; pump(); seq2.push(u2.data[1][4]); }
+  for (let i = 0; i < 6; i++) { nowMs += 50; pump(); seq2.push(u2._qbBeat.tracks.up.shown); }
   ok("F 下一拍 linear 数值形状(clock 200 帧: 10 + 20×(200/600), Δ=target30−prev10)",
     close(seq2[4], 10 + 20 * (200 / 600), 1e-6));
   drain();
@@ -529,14 +530,14 @@ ok("A 收敛插值终点/起点与曲线无关(p=1 -> target, p<0 -> prev)",
   self._qbBeatStart("global", u);
   ok("G smooth 基线: L0 过渡在播(x 提交在 + rAF 在)", rafMap.size === 1
     && u.setScaleLog.some((r) => r[0] === "x"));
-  const xAt = u.setScaleLog.filter((r) => r[0] === "x").length;
+  const anchorAt = u._qbBeat.dispAnchor;   // S5: L0 位移在绘制层视口锚, 非逐帧 setScale
   global.window.AQB_FX_CFG = Object.assign({}, CFG, { shift: "instant" });
   nowMs += 50;
   pump();
   nowMs += 50;
-  pump();  // 两帧: 首帧 dt=0 时钟未动(dx 同 t=0 不提交), 第二帧 clock 50 dx 收缩 -> x 提交继续涨
-  ok("G 拍中改 instant 当前拍不中断(x 提交继续涨 —— 读点在判定帧 = 下一拍起)",
-    u.setScaleLog.filter((r) => r[0] === "x").length > xAt);
+  pump();  // 两帧: 首帧 dt=0 时钟未动(dx 同 t=0 不提交), 第二帧 clock 50 dx 收缩 -> 绘制层视口继续推进
+  ok("G 拍中改 instant 当前拍不中断(S5: 绘制层视口锚继续推进, 零逐帧 x 提交 —— 读点在判定帧 = 下一拍起)",
+    u._qbBeat.dispAnchor > anchorAt && u.setScaleLog.filter((r) => r[0] === "x").length === 1);
   drain();
   ok("G smooth 拍照常收敛", u.data[1][4] === 30 && u._qbBeat.anim === null);
   u.data = [[1060, 1090, 1120, 1150, 1180], [0, 0, 0, 0, 40], [0, 0, 0, 0, 60]];
@@ -667,8 +668,9 @@ ok("A 收敛插值终点/起点与曲线无关(p=1 -> target, p<0 -> prev)",
   self._qbCharts = { global: u };
   self._qbPreviewBeat("global");
   for (let i = 0; i < 5; i++) { nowMs += 50; pump(); }  // clock 200: 收敛窗内, 假值已上屏
-  ok("K 前置: 预览在途(假值已上屏)", u._qbBeat.anim !== null && u.data[1][4] !== 30
-    && u.data[1][4] < 30);
+  ok("K 前置(S5): 预览在途(绘制层假值已上屏, u.data 恒真值 30)",
+    u._qbBeat.anim !== null && u._qbBeat.tracks.up.shown !== 30
+    && u._qbBeat.tracks.up.shown < 30 && u.data[1][4] === 30);
   self._qbChartRescale("global");
   ok("K 重排走预览还原核心: 尾点回真值 + 状态机复位 + 镜像清(假值不落真值面)",
     u.data[1][4] === 30 && u.data[2][4] === 60 && self.fxPreviewing === false
@@ -693,10 +695,12 @@ ok("A 收敛插值终点/起点与曲线无关(p=1 -> target, p<0 -> prev)",
   self._qbCharts = { global: u };
   self._qbPreviewBeat("global");  // dl 60->63(贴轴钳, Δ0.05), up 0->0 钳 0 静默
   for (let i = 0; i < 5; i++) { nowMs += 50; pump(); }
-  ok("M1 前置: 预览在途(假值已上屏, up 恒 0)", u._qbBeat.anim !== null
-    && u._qbBeat.anim.preview === 1 && u.data[2][4] > 60);
+  ok("M1 前置(S5): 预览在途(绘制层假值已上屏, up 恒 0, u.data 恒真值)",
+    u._qbBeat.anim !== null
+    && u._qbBeat.anim.preview === 1 && u._qbBeat.tracks.dl.shown > 60
+    && u.data[2][4] === 60);
   u._qbBeat.tracks.dl.shown = 63;  // 状态面预设(S11 同口径): dl 恰轴顶 —— 自然收敛仅 p=1 可达,
-  u.data[2][4] = 63;               // 连点此刻起 target=63=shown -> moving=0 早退
+                                   // 连点此刻起 target=63=shown -> moving=0 早退(S5: 只读 shown)
   self._qbPreviewBeat("global");
   ok("M1 连点早退(!moving): 假值还原真值(尾点回 0/60) + 状态机复位 + 镜像清 + 不起新 anim",
     u.data[1][4] === 0 && u.data[2][4] === 60 && self.fxPreviewing === false

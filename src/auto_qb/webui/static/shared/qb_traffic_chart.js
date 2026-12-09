@@ -717,7 +717,7 @@ function _qbDropRightEdgeSplits(generator) {
     return raw.filter((v) => v < max - eps);
   };
 }
-/* 拍内单帧 dt 上限(ms): 掉帧/长停顿吞进一帧不跳变过半拍(隐藏暂停另有 document.hidden 判定,
+/* 拍内单帧 dt 上限(ms): 掉帧/长停顿吞进一帧不跳变过半拍(隐藏暂停由 lifecycle 注入的 hiddenPhase,
  * 时钟在隐藏期根本不累计 —— 见 _qbBeatFrame)。 */
 const _QB_FX_FRAME_MAX_DT_MS = 100;
 function _qbFxCellPx(plotCssWidth, nPoints) {
@@ -747,7 +747,7 @@ function _qbFxShouldShift(cellPx) {
  * 输出: anchor = 本拍视口目标锚(恒 = 单调数据锚, 不滞后于尾) / delta = anchor − st.anchor /
  * cells(积压格数, 诊断面) / from(实际显示视口锚) / rewin(一次落地瞬时档) /
  * slide = !rewin && delta > 0(是否真滑再由 cellPx/shift 档决定, 见 _qbFxShiftGate)。
- * forceRewin = 回场首拍标记(S4/D9): 由隐藏帧在图表两处 hidden 门置位、_qbBeatStart 消费即清。 */
+ * forceRewin = 纯函数可选强制 rewin 入参(S6 起生产恒传 false; 回场由 hiddenPhase 翻转一次落地)。 */
 function _qbAnchorJudge(st, tail, stepNom, spanNom, anchorHold, forceRewin) {
   const step = Number(stepNom) > 0 ? Number(stepNom)
     : (st && st.step > 0 ? st.step : 0);
@@ -832,17 +832,17 @@ function _qbFxTrackNext(prevTrack, target, floor, snapLevel) {
     live: true,
   };
 }
-/* S5 辉光派生: 从快照 changes 取本拍 fx 状态(纯函数, node 电池直调)。过期事件(at < 上拍墙钟)
- * 丢弃 —— 隐藏期/静默期不闪静态首帧; seq 消费柄保证一个事件只被一拍取走。levels 仅在有新鲜
- * 事件时给值, 否则 undefined(回落既有 L1 下限口径, 不误伤零变化拍)。 */
-function _qbFxFromChanges(snap, lastAt, consumedSeq) {
+/* S6 辉光派生: 唯一消费游标 = 单调 seq(纯函数, node 电池直调)。墙钟过期由 store 提交时对
+ * changes 裁剪(仅隐藏期旧事件过期), chart 不再叠第二道墙钟过滤; 同 t 改写由 store.fxChanges
+ * 零事件保证。events/levels 只取 seq 严格大于消费柄的事件, levels 无新鲜事件时留 undefined
+ * (回落既有 L1 下限口径, 不误伤零变化拍)。 */
+function _qbFxFromChanges(snap, consumedSeq) {
   const src = snap && Array.isArray(snap.changes) ? snap.changes : [];
   const seq = snap && snap.seq > 0 ? snap.seq : 0;
   const events = [];
   const levels = { up: undefined, dl: undefined };
   for (const e of src) {
     if (!e || e.fx !== true) continue;
-    if (!(e.at >= lastAt)) continue;    // 上拍之前 = 过期, 零 fx
     if (consumedSeq > 0 && e.seq <= consumedSeq) continue;
     events.push(e);
     if (e.track === "up" || e.track === "dl") levels[e.track] = e.level;
@@ -2240,8 +2240,8 @@ window.AQB_QB_TRAFFIC = {
      * 仍是 beat; 补拍后刷新单调戳, 同一次断流窗内后续 GET 落袋不再重复补拍(不是「每次 GET
      * 落袋都转发一拍」的旧 relay, 那条已删, 回潮即测试红)。
      * F11(r3): 打拍前读 _qbTrafficVisibility 现成注入的 hiddenPhase(_qbBeat 上), 隐藏期只写
-     * store 不打拍, 回场由既有 resumeRewin 首拍统一落地 —— chart 内不新增 document.hidden
-     * 判定。墙钟 Date.now() 仅作展示(_qbTrafficBeat 的 fxBeatAt), 不参与兜底判据。 */
+     * store 不打拍, 回场由 _qbTrafficVisibility 的 hiddenPhase 翻转直接一次落地 —— chart
+     * 内不读 document.hidden。墙钟 Date.now() 仅作展示(_qbTrafficBeat 的 fxBeatAt), 不参与兜底判据。 */
     _qbRecoverLand(scope) {
       if (!_QB_SCOPES[scope].active(this)) return;
       const stBeat = this._qbCharts && this._qbCharts[scope] && this._qbCharts[scope]._qbBeat;
@@ -2514,14 +2514,10 @@ window.AQB_QB_TRAFFIC = {
       let advanced = false;
       // 隐藏期修剪门(评审轮2 minor): 隐藏只合并不剪头 —— 修剪线取显示锚, 冻结显示列不搬,
       // 回场后下一可见帧修剪与 beat 渲染同拍完成; cap 截断兜底长度界。渲染门在骨架
-      // (polling.js 的 beat 转发守卫), 数据落袋本身不再建图(S3)。
-      const live = !document.hidden;
-      // S4 回场首拍标记: 隐藏期数据仍经下方 store.ingestFrame/commit 合并不受阻, 只在此处
-      // 给已有图表打一次标记; 首拍 _qbBeatStart 消费即清, 强制 rewin 到最终快照尾(不拆步)。
-      if (!live) {
-        const uB = this._qbCharts && this._qbCharts[scope];
-        if (uB && uB._qbBeat) uB._qbBeat.resumeRewin = true;
-      }
+      // (polling.js 的 beat 转发守卫), 数据落袋本身不再建图(S3)。S6: 隐藏态只读 lifecycle
+      // 注入的 hiddenPhase —— chart 内零 document.hidden 判定、零回场打标。
+      const uB = this._qbCharts && this._qbCharts[scope];
+      const live = !(uB && uB._qbBeat && uB._qbBeat.hiddenPhase);
       if (d && Array.isArray(d.points)) {
         const meta = d.meta;
         // F2 修正帧中段改写门 = schema === 2(raw 段窗每点带 t 的契约); 旧 schema/agg 段窗
@@ -2553,10 +2549,10 @@ window.AQB_QB_TRAFFIC = {
         });
         advanced = rec.advanced;
         if (rec.changed) {
-          // S5: 变化事件在 commit 前由 store 派生(带墙钟), 随 commit 落袋进快照 changes ——
+          // S6: 变化事件在 commit 前由 store 派生(带墙钟), 随 commit 落袋进快照 changes ——
           // 隐藏期照常派生(与 GET 落袋口同口径): fxTrack.t/prevLv 随隐藏期事件连续推进,
-          // 否则回场首个新 t 会把整段隐藏变化算成一次新尖峰; 旧事件的过期由真实隐藏回场
-          // 首拍 forceRewin 抬墙钟 + seq 消费柄双过滤(墙钟空档本身不是隐藏信号)。
+          // 否则回场首个新 t 会把整段隐藏变化算成一次新尖峰; 旧事件过期只由 store 提交时
+          // 的墙钟裁剪负责, chart 只按单调 seq 消费。
           const fxEvents = st.store.fxChanges
             ? st.store.fxChanges(rec.points, Date.now()) : [];
           const snap = st.store.commit({ replacePoints: rec.points, replaceTail: rec.tail,
@@ -2590,9 +2586,8 @@ window.AQB_QB_TRAFFIC = {
       st.swap = true;
       const d = this[_QB_SCOPES[scope].data];
       const stL = this._qbCharts && this._qbCharts[scope] && this._qbCharts[scope]._qbBeat;
-      // GET-only 隐藏落袋: 只读注入的隐藏态打回场标记(r2 F4 覆盖) —— 不读 document.hidden,
-      // chart 的隐藏态唯一源头是 lifecycle 经 _qbTrafficVisibility 写入的 hiddenPhase。
-      if (stL && stL.hiddenPhase) stL.resumeRewin = true;
+      // S6: 隐藏落袋只合数据不回场打标 —— 回场由 lifecycle 的 hiddenPhase 翻转直接驱动
+      // 一次落地(seq 游标跳过隐藏期事件), chart 不再读 document.hidden。
       // 会话 store 懒建(桩面/重开无 ensure 字段时亦可落袋); 数据面从 st.tail 取, 新会话整列替换
       if (!st.store) st.store = QBTrafficStore.create();
       const rec = st.store.reconcileGet(oldPoints, data, d && d.meta, {
@@ -2778,7 +2773,9 @@ window.AQB_QB_TRAFFIC = {
         // 逐 run 裁到缺口矩形 [xa, xb] x [T, T+H]: 把 45 度斜带裁成竖矩形(缺口左右边界为**竖直边**)。
         ctx.save();
         ctx.beginPath();
+        u._qbRectNoShift = true;   // F9: 数据区缺口 clip 不反平移, 随外层 translate(px) 与斜纹一起滑
         ctx.rect(xa, T, xb - xa, H);
+        u._qbRectNoShift = false;
         ctx.clip();
         // 扫线范围须覆盖整条缺口带: 每条线段右下角在 x、左上角在 (x-H, T); x 从 xa 起步(首条盖住
         // 缺口左上)到 xb+H(末条盖住缺口右下), 越出缺口矩形的部分由上一步 clip 收掉。
@@ -3027,10 +3024,9 @@ window.AQB_QB_TRAFFIC = {
       ctx.beginPath();
       ctx.rect(L, hasCanvasH ? 0 : T, Math.max(W, canvasW - L), canvasH);
       ctx.clip();   // 装饰绘制域 = 绘图区左缘/画布右缘/画布上下缘(F5 + P6; 与缺口斜纹同口径仅左缘)
-      // 尾锚显式视口(计划 26-11-22-0858): tip 位移 = 剩余锚位移(anchorTo − 在途锚, _qbAnimAnchorAt
-      // 单点) —— 视口两缘同步平移下末点自判定线右侧滑入, 装饰原点与曲线末点同尺(旧 lastDxMax
-      // /lastDx 分离记账随双锚退役)。
-      const dxTip = a.needsShift ? (a.anchorTo - _qbAnimAnchorAt(a)) : 0;
+      // S5 绘制层视口: 判定帧把 x 视口一次钉最终锚, 全位移由 _qbDrawBegin 的正向画布变换表达,
+      // 装饰取**局部原位**即可, 经变换后与曲线末点/花瓣同步从滑动起点滑入真视口。
+      const dxTip = 0;   // F1: 画布变换已含锚位移, 局部坐标不再另加全位移(否则整拍领先一格)
       const tipX = L + W + dxTip * fx.pxPerT;      // 末点像素 x(随锚平移滑动)
       const carry = (dxTip - fx.dxTip) * fx.pxPerT;  // 粒子随末点一起滑动(L0 同步)
       const yOf = (v) => T + H * (1 - Math.min(v, a.yMax) / a.yMax);
@@ -3687,6 +3683,78 @@ window.AQB_QB_TRAFFIC = {
       }
       ctx.restore();
     },
+    /* ================= S5 绘制层显示插值(L0 视口滑移 / L1 尾点滑移, D9) =================
+     * 判定帧 u.setData + setScale("x"/"y") 各一次落真值 —— x 视口一次钉最终锚 anchorTo;
+     * 动画帧只更新图记录上的显示状态(st.dispAnchor / st.tracks[k].shown), u.data / u.scales
+     * 零改写。本对 hooks 把显示状态变成画布变换: 内容按剩余位移 (anchorTo − dispAnchor)
+     * **正向**平移(从滑动起点滑入真视口), 收敛帧清 anim 后平移归零、视口自然与真值重合
+     * (零第二次 setScale)。clip 反平移按当前 CTM 在路径构建前施加(pxRatio>1 不错位)。 */
+    _qbDrawBegin(u) {
+      const st = u && u._qbBeat;
+      const a = st && st.anim;
+      if (!u || !u.ctx || !u.scales || !u.scales.x || !a || a.phase === "tail"
+        || !a.needsShift || a.anchorFrom == null || !u.bbox || !(u.bbox.width > 0)) return;
+      const rem = a.anchorTo - st.dispAnchor;
+      const range = u.scales.x.max - u.scales.x.min;
+      if (!(rem > 0) || !(range > 0)) return;
+      const px = rem * u.bbox.width / range;
+      const ctx = u.ctx;
+      const rect0 = ctx.rect;
+      ctx.save();
+      ctx.translate(px, 0);
+      // F7: 反平移必须落在 clip **路径构建之前** —— rect/moveTo 角点在调用时即按当前 CTM
+      // 变换并存为设备坐标, 事后 translate 不回溯已建路径(旧 clip 包装下错时机)。这里在
+      // rect() 里把 x 预退 back(=px / CTM.a), 视口级 clip 恒钉真视口(pxRatio>1 亦正确);
+      // 系列内容仍随外层 translate(px) 滑入, u.data/u.scales 零改写。
+      // F9: 仅视口级 clip 反平移 —— _qbDrawGaps 的数据区缺口 clip 置 _qbRectNoShift,
+      // 不预退、随外层 translate(px) 一起滑(与同段斜纹 moveTo/lineTo 同步)。
+      ctx.rect = function (x, y, w, h) {
+        if (u._qbRectNoShift) return rect0.call(ctx, x, y, w, h);
+        const m = ctx.getTransform ? ctx.getTransform() : null;
+        const s = m && typeof m.a === "number" && m.a > 0 ? m.a : 1;
+        return rect0.call(ctx, x - px / s, y, w, h);
+      };
+      u._qbDrawClipRect0 = rect0;
+      u._qbDrawShifted = true;
+    },
+    _qbDrawEnd(u) {
+      if (!u || !u._qbDrawShifted) return;
+      if (u._qbDrawClipRect0) u.ctx.rect = u._qbDrawClipRect0;
+      u._qbDrawClipRect0 = null;
+      u._qbDrawShifted = false;
+      u.ctx.restore();
+    },
+    /* L1 尾点插值叠描: uPlot 系列按 u.data 真值描边, 这里用同款语义色描末段到 tracks.shown
+     * (绘制面, 零 data/scales 写); 无插值(prev==target)或缺口轨零落笔。 */
+    _qbDrawTail(u, tk) {
+      const st = u && u._qbBeat;
+      const a = st && st.anim;
+      if (!st || !a || a.phase === "tail" || !a.needsTail || !u.data || !u.data[0]
+        || !u.scales || !u.bbox) return;
+      const n = u.data[0].length;
+      const sx = u.scales.x, sy = u.scales.y;
+      if (n < 2 || !sx || !sy || !(sx.max > sx.min) || !(sy.max > sy.min)) return;
+      const px = (v) => u.bbox.left + (v - sx.min) / (sx.max - sx.min) * u.bbox.width;
+      const py = (v) => u.bbox.top + u.bbox.height - (v - sy.min) / (sy.max - sy.min) * u.bbox.height;
+      const ctx = u.ctx;
+      const width = this._qbFxCurveWidth();
+      ctx.save();
+      ctx.lineCap = "butt";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = width;
+      for (const k of ["up", "dl"]) {
+        const tr = st.tracks[k];
+        if (!tr || !tr.live || tr.shown == null || tr.shown === tr.target) continue;
+        const col = u.data[k === "up" ? 1 : 2];
+        if (!col || col[n - 2] == null) continue;
+        ctx.strokeStyle = k === "up" ? tk.up : tk.down;
+        ctx.beginPath();
+        ctx.moveTo(px(u.data[0][n - 2]), py(col[n - 2]));
+        ctx.lineTo(px(u.data[0][n - 1]), py(tr.shown));
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
     /* ================= 节拍调度器(S1, plan 26-11-12-1139 §03 L0/L1 + §06) =================
      * 判定帧 = 每次 _qbLoad 成功落袋(续拉快路 setData 之后同帧触发, 见 _qbChartBuild 快路)。
      * 尾锚显式视口(计划 26-11-22-0858 换代, 三不变量): (1)视口恒等式 viewport = [anchor − span,
@@ -3738,15 +3806,11 @@ window.AQB_QB_TRAFFIC = {
       // 变化 -> 一次落地整份快照(尾点即最新样本、锚直接对齐右沿, 积压同拍归零 —— 不逐格追平)。
       // step/span 取 meta(interval_s/span_s —— schema=2 = k×si / 名义窗长), 缺席回落 st 记账。
       const dSrc = this[_QB_SCOPES[scope].data];
-      // S4/S5 回场首拍: 只读真实隐藏信号打出的标记(resumeRewin, 消费即清) —— 隐藏态由
-      // lifecycle.js 的 document.hidden 单点经 _qbTrafficVisibility 注入到各 scope 的
-      // _qbBeat(hiddenPhase + hidden 时 resumeRewin), chart 不再用墙钟空档猜回场
-      //(合法长采样间隔至 600s / SSE 静默 >5s 都不是隐藏, 不能按回场吞掉真实变化事件)。
-      const forceRewin = !!st.resumeRewin;
-      if (forceRewin) st.resumeRewin = false;
+      // S6 回场: hiddenPhase 翻转时由 _qbTrafficVisibility 直接驱动一次落地(seq 游标跳过隐藏期
+      // 事件), 判定帧不再读任何回场标记; 积压 >= 2 格仍由 _qbAnchorJudge 自身一次 rewin 归零。
       const j = _qbAnchorJudge(st, xs[n - 1],
         Number(dSrc && dSrc.meta && dSrc.meta.interval_s),
-        Number(dSrc && dSrc.meta && dSrc.meta.span_s), anchorHold, forceRewin);
+        Number(dSrc && dSrc.meta && dSrc.meta.span_s), anchorHold, false);
       // 跨拍记账先行(本拍视口目标锚 = j.anchor(恒 = 单调数据锚, 不滞后于尾) / 组距 / 窗长) ——
       // 收敛帧与本拍所有消费面同源; 积压已在 j 裁决内一次归零(无逐格追平残留)。
       st.anchor = j.anchor;
@@ -3760,33 +3824,12 @@ window.AQB_QB_TRAFFIC = {
       const stSrc = this._qbStreams && this._qbStreams[scope];
       const ySnap = stSrc && stSrc.store && stSrc.store.getSnapshot && stSrc.store.getSnapshot();
       const yMax = ySnap ? ySnap.yMax : (st.yMax > 0 ? st.yMax : 1);
-      // S5 辉光派生: 本拍从快照 changes 取新鲜事件(过期/已消费丢弃), level 喂给轨道门控 ——
-      // 曲线辉光 _qbDrawFxCurveGlow 读 tracks[k].level, 输入自此来自快照而非渲染反写。
-      // 回场首拍(forceRewin = 上方捕获的真实隐藏回场标记, 清位已发生但捕获值仍在)把上拍
-      // 墙钟提到当下 —— 隐藏期积压事件即使落袋也按过期丢弃, 不出现「静态首帧即收敛」的
-      // 伪闪光。可见长静默(含 600s 合法采样间隔)不抬墙钟, 本拍刚落袋的真实变化照常发光;
-      // 不可复读已清的 st.resumeRewin —— 恒假会放隐藏期旧事件闪。
-      const fxLastAt = forceRewin ? Date.now() : (st.fxBeatAt || 0);
-      const fxSnap = _qbFxFromChanges(ySnap, fxLastAt, st.fxConsumedSeq || 0);
-      // 回场且快照确有事件但全过期: 显式钉 level=0(压过活跃轨 F1 下限), 静态首帧零 stroke;
-      // 若 fxLastAt 回退成已清位标记, 旧事件仍在 events 里, level>0 照常漏出供电池抓回潮。
-      // 无 changes 的桩/旧快照不放宽既有 F1 口径(装饰拍形态不变)。
-      if (forceRewin && !fxSnap.events.length && ySnap && ySnap.changes && ySnap.changes.length) {
-        fxSnap.levels.up = 0;
-        fxSnap.levels.dl = 0;
-      } else if (forceRewin && !fxSnap.events.length) {
-        // F8: 有界裁剪可能把回场前的旧事件整段移出快照; 快照 changes 数组在场(含被裁剪为空)
-        // 时同样要压掉渲染反写 delta 的 Lv.1 下限, 否则隐藏回场仍会闪旧尖峰。语义仍是
-        // 「回场首拍零 fx」。但无 changes 字段的桩/旧快照(如无 store 事件面的拍门电池)没有
-        // 可被裁剪的旧事件, 此处 delta 是真实数据变化 —— 不放宽既有 F1 分档, 保留装饰拍
-        // (rewin 判定帧的 anim 形态), 否则首拍零 fx 退化成零 anim 破坏回场一次 rewin。
-        if (ySnap && Array.isArray(ySnap.changes)) {
-          fxSnap.levels.up = 0;
-          fxSnap.levels.dl = 0;
-        }
-      }
+      // S6 辉光派生: 唯一游标 = 单调 seq(墙钟过期只在 store 提交时对 changes 裁剪); level
+      // 喂给轨道门控 —— 曲线辉光 _qbDrawFxCurveGlow 读 tracks[k].level, 输入来自快照而非
+      // 渲染反写。同 t 改写由 store.fxChanges 零事件保证, 回场旧事件由 hiddenPhase 翻转时
+      // 前移消费柄跳过; 不再有 forceRewin 特例 / fxLastAt 双过滤 / 旧快照回退分支。
+      const fxSnap = _qbFxFromChanges(ySnap, st.fxConsumedSeq || 0);
       st.fxConsumedSeq = fxSnap.seq || st.fxConsumedSeq || 0;
-      st.fxBeatAt = Date.now();
       // S3 一拍一次钉档: 判定帧从 store 快照 yMax 一次钉真值档 —— 不再有「判定帧显示档 ->
       // 收敛帧真值档」两次落档(a.yMaxNext 延后换档与收敛帧 st.yMax 回写整条删除)。无快照
       //(首拍/桩)回落 st.yMax 或 1; floor 可视下限仍按本快照档换算(delta 记账面, 非显示面)。
@@ -3830,7 +3873,9 @@ window.AQB_QB_TRAFFIC = {
       // reduce 拍不播滑动(瞬时落地目标锚 —— I7): slide 分量含 !reduce, 否则 reduce 早退前
       // 显式视口会落在滑动起点, 剩余位移滞留到下一拍(电池 S5 钉面)。
       const slide = !reduce && !j.rewin && disp > 0 && haveVp && _qbFxShiftGate(cfg, u, nWin);
-      const vAnchor = slide ? anchorPrev : anchorTo;
+      // F1: x 视口判定帧一次钉**最终锚** anchorTo(不是滑动起点); 收敛帧清 anim 后平移归零,
+      // 视口自然与真值重合 —— 全仓无第二处 setScale。滑动只发生在绘制层(见 _qbDrawBegin)。
+      const vAnchor = anchorTo;
       const needsTail = !j.rewin && ((tr.up.live && tr.up.prev !== tr.up.target)
         || (tr.dl.live && tr.dl.prev !== tr.dl.target));
       // 本拍钉档 = store 快照真值档(钉档/装饰几何/DOM 锚同尺 —— 显示面恒一把尺 I4, 全程
@@ -3843,6 +3888,9 @@ window.AQB_QB_TRAFFIC = {
         u.setScale("x", { min: vAnchor - j.span, max: vAnchor });
         u.setScale("y", { min: 0, max: yMaxBeat });
       }
+      // S5 绘制层显示锚: 判定帧播种滑动起点(剩余位移 = anchorTo − dispAnchor 达最大), 动画帧
+      // 只更新本字段(不写 scales), 绘制钩子按剩余位移正向平移 —— 一拍一次 setScale 语义不变。
+      st.dispAnchor = slide ? anchorPrev : anchorTo;
       if (reduce) {
         // I7: 真值已由快路 setData 落袋(u.data 即真值), 瞬时平移 = 显式锚视口一次落笔(上方),
         // 无 rAF(旧 auto 落地随显式视口换代); F5-2: 真值即落拍判定帧同帧换账 —— reduce 拍
@@ -3886,20 +3934,10 @@ window.AQB_QB_TRAFFIC = {
       // 主路记账同步: 判定帧已钉真值档, 记账同帧换(st.yMax, 与 reduce/零变化两支对齐),
       // 下拍保持档以此为准 —— 不再 defer 到收敛帧(删二次落档)。
       st.yMax = yMaxBeat;
-      // I4 纵轴瞬时定档: 动画期每次提交都会让 uPlot 重推 y(vendor qn: Kl.x 非 null -> An(!0)
-      // 重置 series.min/max -> y.auto 按可视窗重算) —— 可视窗随锚平移/显示尾值变化, y 会逐帧
-      // 漂移(窗沿峰值出窗即整条曲线垂直跳)。按**新数据全列真值**档位钉住(S2d: 档位取自
-      // store 快照 yMax —— commit 按全列 points × yCap 算, 不是显示尾值/锚窗可视窗), 起拍与
-      // 每个平移帧的 setScale("x") 成对补 setScale("y")(Kl.y 非 null 时 qn 原样拷贝、跳过重推);
-      // 收敛帧不再钉档(S3 删二次落地) —— 已在上方读快照前置; 钉值 = yMaxBeat(store 快照
-      // 真值档, 全拍一把尺)。
-      // t=0 同帧: 尾点摆回显示值(仅绘制面) + 视口落滑动起点。两处写入都发生在 setData 的
-      // 微任务渲染之前(同个同步块), 判定帧首绘即「旧位旧值」—— 与上一拍收敛帧逐像素接续(I3,
-      // uPlot 同步块内多次 commit 会被 Un 标志合并成一次渲染, 已读 vendor 确认)。
-      if (needsTail) {
-        if (tr.up.live && tr.up.prev !== tr.up.target) u.data[1][n - 1] = tr.up.prev;
-        if (tr.dl.live && tr.dl.prev !== tr.dl.target) u.data[2][n - 1] = tr.dl.prev;
-      }
+      // I4 纵轴瞬时定档: 判定帧显式 setScale("y") 一次钉 store 快照真值档(全拍一把尺,
+      // 不按可视窗重推); S5 起动画帧不再写 scales —— 绘制层变换只改画布, 不吃 y 重推。
+      // t=0 显示状态落在图记录面(dispAnchor + tracks[k].shown), u.data 保持快路 setData
+      // 一次落地的真值 —— 尾点摆回改由绘制钩子按 shown 叠描, 不再写 u.data。
       // S2 装饰状态(V1 色彩/V2 形状/V3 粒子/N 层/D3 仲裁 + S2-b T2 光带/T4 扫描束/R6 横向
       // 线条, plan §03): t=0 一次性生成, 粒子/切片/梳齿清单确定性伪随机(同拍重绘恒同形)。
       // 拍内改参的生效口径(§05.3/D21): neon/layers.band/layers.particles/layers.scan/
@@ -3911,7 +3949,7 @@ window.AQB_QB_TRAFFIC = {
       // 条件: cfg.on === true(有效值单点)且 lead 等级 ≥ 1 —— reduce 已在上方短路(I7);
       // enabled=false 与 Δ≈0/零流量/缺口轨零装饰但 L0/L1 照常(§05.6/D2/I10)。F6/D3 起
       // 零变化拍(slide/needsTail 双 false)的 spawn 已前置到早退门内(本行只接至少一真的拍)。
-      const fx = this._qbFxSpawn(u, tl, disp, slide, yMaxBeat);   // tip 位移按锚位移(新样本自右缘滑入)
+      const fx = this._qbFxSpawn(u, tl, 0, slide, yMaxBeat);   // F1: 装饰清单取局部原位, 位移全由画布变换表达
       // easeF = 判定帧冻结的数值插值曲线(S3, _qbFxCurve 单点): 本拍全程只用它, 拍中改 ease
       // 不换式(D21 例外条款) —— L1 帧循环经 _qbFxShown(track, 原始进度, easeF) 消费。
       // yMax = 本拍真值档(判定帧一次钉, 全程一把尺 —— 收敛帧不再换档)。
@@ -3944,10 +3982,10 @@ window.AQB_QB_TRAFFIC = {
         this.fxPreviewing = false;
         return;
       }
-      if (document.hidden) {
-        a.lastT = 0;  // 隐藏期不推进; 置 0 让恢复后的首帧不吞隐藏时长(dt 从 0 起算)
-        st.resumeRewin = true;  // S4 回场首拍标记: 首拍一次 rewin 到目标, 消费即清
-        st.raf = requestAnimationFrame(() => this._qbBeatFrame(scope));
+      if (st.hiddenPhase) {
+        // S6 隐藏态只读 lifecycle 注入的 hiddenPhase —— lifecycle 已取消在途 rAF, 本门只兜
+        // 竞态残帧: 不推进时钟、不打拍、不重挂 rAF, 回场由 hiddenPhase 翻转直接落地。
+        a.lastT = 0;
         return;
       }
       const now = performance.now();
@@ -3984,9 +4022,8 @@ window.AQB_QB_TRAFFIC = {
         const anchor = _qbAnimAnchorAt(a);
         if (anchor !== a.lastAnchor) {
           a.lastAnchor = anchor;
+          st.dispAnchor = anchor;   // 绘制层变换输入, 不写 u.scales / u.data
           dxChanged = true;
-          u.setScale("x", { min: anchor - a.span, max: anchor });
-          u.setScale("y", { min: 0, max: a.yMax });  // 与 x 成对: 该提交不得按平移可视窗重推 y
         }
       }
       // L1: 尾点收敛窗(0-0.6 beat, t=0 起步 —— B5/D1 模板口径)内 shown = prev + (target − prev)
@@ -4002,8 +4039,7 @@ window.AQB_QB_TRAFFIC = {
         if (tr.up.live && tr.up.prev !== tr.up.target) {
           const shown = _qbFxShown(tr.up, p, a.easeF);
           if (shown !== tr.up.shown) {
-            tr.up.shown = shown;
-            u.data[1][n - 1] = shown;
+            tr.up.shown = shown;   // 绘制层显示值, 尾点叠描钩子读取 —— u.data 恒真值
             tailChanged = true;
           }
         }
@@ -4011,7 +4047,6 @@ window.AQB_QB_TRAFFIC = {
           const shown = _qbFxShown(tr.dl, p, a.easeF);
           if (shown !== tr.dl.shown) {
             tr.dl.shown = shown;
-            u.data[2][n - 1] = shown;
             tailChanged = true;
           }
         }
@@ -4030,20 +4065,14 @@ window.AQB_QB_TRAFFIC = {
         this._qbBeatConverge(scope, u);
         return;
       }
-      if (tailChanged && !dxChanged) {
-        // 纯数值收敛帧(视口未动): redraw 内部的 setScale(x, current) 同样触发 y 重推 —— 显示
-        // 尾值若是窗口唯一峰值, 重推出的 y 随插值逐帧缩、收敛帧再弹回(垂直跳); 先钉 y 再
-        // redraw 成对盖住(钉值 = 真窗档位 yMax, 与判定帧/收敛帧钉档同一把尺)。
-        u.setScale("y", { min: 0, max: a.yMax });
-        u.redraw();
-      }
-      // S2-a 装饰帧保障(零 Δ 拍兜底, 保留): L0/L1 都无提交的帧(无 shift 长窗且两轨 prev==target
-      // 的零变化拍, 或 setScale/shown 同值的恢复首帧)强制重绘一次, 否则粒子/环/切片冻结在 t=0
-      // 帧(I5: 冲击 t=0 同帧触发)。converge 改 t=0 起步后 impact 窗内 L1 通常已在逐帧提交,
-      // 本分支只守零变化拍(含 0.75px gate 拒绝的 L0), 不再是「尾点冻结在 prev」的常规路径;
-      // y 钉成对同上(显示尾值参与可视窗重推会垂直跳)。
+      // S5: 帧里只更新绘制层状态(dispAnchor/tracks.shown), scales 与 data 一拍只由判定帧落地。
+      // redraw 触发钩子重画(内部以当前 scale 同值重申, 不产生第二次真值提交); y 已是判定帧
+      // 钉住的快照真值档, 不再逐帧成对钉。
+      if (dxChanged || tailChanged) u.redraw();
+      // S2-a 装饰帧保障(零 Δ 拍兜底, 保留): L0/L1 都无变化的帧(无 shift 长窗且两轨 prev==target
+      // 的零变化拍, 或 shown/dispAnchor 同值的恢复首帧)强制重绘一次, 否则粒子/环/切片冻结在 t=0
+      // 帧(I5: 冲击 t=0 同帧触发)。
       if (a.fx && !dxChanged && !tailChanged && a.clock < a.fx.beatMs * _QB_FX_PART_RATIO) {
-        u.setScale("y", { min: 0, max: a.yMax });
         u.redraw();
       }
       st.raf = requestAnimationFrame(() => this._qbBeatFrame(scope));
@@ -4306,20 +4335,34 @@ window.AQB_QB_TRAFFIC = {
         this._qbCharts[scope] = null;
       }
     },
-    /* 页面可见性隐藏态单点注入(lifecycle.js _onVisChange -> this._qbTrafficVisibility):
-     * chart 内不新增 document.hidden 判定(既有两处 SSE 帧/拍内帧门保持原样) —— 隐藏态唯一
-     * 源头是骨架的 visibilitychange。hidden 时给各已建图的 _qbBeat 打 hiddenPhase 并顺带
-     * 置 resumeRewin(GET-only 隐藏无 SSE 帧也能打标); visible 只撤 hiddenPhase, 回场标记
-     * 留给首拍消费, 撤销隐藏期旧事件的辉光窗口。 */
+    /* 页面可见性隐藏态单点注入(lifecycle.js _onVisChange -> this._qbTrafficVisibility, S6):
+     * document.hidden 只在 lifecycle 读, chart 全路径只读注入的 hiddenPhase —— 无打标、无
+     * 墙钟猜回场。hidden 取消在途 rAF 并把显示态收口到真值(不写 data/scales); visible 翻转
+     * 时前移 seq 游标跳过隐藏期事件, 直接驱动一次落地(不排队、不逐格追赶)。 */
     _qbTrafficVisibility(hidden) {
       const hiddenPhase = !!hidden;
       const charts = this._qbCharts;
       if (!charts) return;
       for (const s of Object.keys(_QB_SCOPES)) {
-        const st = charts[s] && charts[s]._qbBeat;
+        const u = charts[s];
+        const st = u && u._qbBeat;
         if (!st) continue;
-        st.hiddenPhase = hiddenPhase;
-        if (hiddenPhase) st.resumeRewin = true;
+        if (hiddenPhase) {
+          st.hiddenPhase = true;
+          this._qbBeatCancel(u);  // 隐藏期零提交: 摘 rAF, 不留半帧
+          for (const k of ["up", "dl"]) {
+            const tr = st.tracks && st.tracks[k];
+            if (tr && tr.live) tr.shown = tr.target;  // 显示态收口(data/scales 零触碰)
+          }
+          continue;
+        }
+        if (!st.hiddenPhase) { st.hiddenPhase = false; continue; }
+        st.hiddenPhase = false;
+        // 隐藏期旧事件不闪回场首拍: seq 游标前移到当前快照(墙钟过期由 store 裁剪)。
+        const sSrc = this._qbStreams && this._qbStreams[s];
+        const snap = sSrc && sSrc.store && sSrc.store.getSnapshot && sSrc.store.getSnapshot();
+        if (snap && snap.seq > (st.fxConsumedSeq || 0)) st.fxConsumedSeq = snap.seq;
+        if (_QB_SCOPES[s].active(this)) this._qbChartBeat(s);  // 翻转即一次落地
       }
     },
     /* 唯一周期拍源(S3, plan 26-12-07-1911 §04 S3/D8): polling.js 的 /api/events beat 监听器
@@ -4466,9 +4509,11 @@ window.AQB_QB_TRAFFIC = {
           // 常驻段 _qbDrawFxCurveGlow → lead 从属轨加亮 + 末点菱形锚)。曲线描边由 uPlot 系列原生画在 drawAxes 之后 = 装饰永远
           // 不压曲线(语义色一行不动 —— I10/D1)。tk 由本次建图捕获 —— 令牌换肤走整图重建,
           // 钩子随新图换新 tk。
-          drawClear: [(u) => this._qbDrawGaps(u, tk)],
+          drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk)],
           drawAxes: [(u) => this._qbDrawFx(u, tk)],
-          draw: [(u) => this._qbDrawLimits(u, tk), (u) => this._qbDrawFxCurveGlow(u, tk), (u) => this._qbDrawFxAnchor(u, tk)],
+          draw: [(u) => this._qbDrawTail(u, tk), (u) => this._qbDrawLimits(u, tk),
+            (u) => this._qbDrawFxCurveGlow(u, tk), (u) => this._qbDrawFxAnchor(u, tk),
+            (u) => this._qbDrawEnd(u)],
           // 悬停取值通道: uPlot 算好 idx/px, Vue 侧渲染 tooltip(数据/格式化走组件既有成员);
           // 尾锚显式视口(计划 26-11-22-0858)下单列恒等(store 列 == 显示列)—— 索引直通,
           // 旧补点扣减(setCursor 按 _qbPad 扣回真值索引)随补点退役。
@@ -4506,8 +4551,7 @@ window.AQB_QB_TRAFFIC = {
       const stepNom0 = Number(d.meta && d.meta.interval_s);
       // F7: 换肤/整图重建会换掉 _qbBeat, 但 store 快照与历史 fx 事件还在 —— 不给消费柄播种
       // 当前 seq 会把旧事件当新事件重放(无新变化也闪旧尖峰)。建图即按当前快照对齐基线:
-      // fxConsumedSeq = snap.seq(窗内旧事件已被视为消费过), fxBeatAt = Date.now()(旧 at 过期);
-      // 后续仍只认 seq 严格递增的事件, 消费柄语义不变。
+      // fxConsumedSeq = snap.seq(窗内旧事件已被视为消费过); 后续只认 seq 严格递增的事件。
       const stFx0 = this._qbStreams && this._qbStreams[scope];
       const snapFx0 = stFx0 && stFx0.store && stFx0.store.getSnapshot && stFx0.store.getSnapshot();
       u._qbBeat = {
@@ -4518,7 +4562,7 @@ window.AQB_QB_TRAFFIC = {
         span: spanNom0 > 0 ? spanNom0
           : (data.xs.length >= 2 ? data.xs[data.xs.length - 1] - data.xs[0] : 0),
         fxConsumedSeq: snapFx0 && snapFx0.seq > 0 ? snapFx0.seq : 0,
-        fxBeatAt: Date.now(),
+        dispAnchor: anchor0,
         tracks: {
           up: _qbFxTrackNext(null, data.up[data.up.length - 1], 0),
           dl: _qbFxTrackNext(null, data.dl[data.dl.length - 1], 0),

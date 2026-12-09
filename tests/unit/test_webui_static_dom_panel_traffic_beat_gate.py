@@ -60,16 +60,17 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
   _qbChartBeat, 场景 G2/G3/G6/G7/G9-G12 全走真路径不弱化; G15 钉同 seq 静默拍零裁决零渲染
   (不靠静默拍续裁), 新提交(new seq)的 beat 一次落地整份快照到最新尾(3 格积压同拍归零),
   收口后同 seq 零判定帧零渲染。F3 修复前本场景 6 项红。S4 追加 G16 回场首拍: 2 格积压一次
-  rewin 到尾 + 标记消费即清 + 后续静默拍零判定帧。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE
-  口径)。
+  rewin 到尾 + 后续静默拍零判定帧; S6 起回场由 hiddenPhase 翻转直接驱动一次落地(无打标消费)。
+  无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)。
 - test_r4_visible_beat_get_recovery_landing: F1/F2 恢复性一次性落地(非拍源) —— 降级 GET 落袋骨架
   只 _qbLoad 不转发拍(旧 relay 回潮即红), 落袋成功后只经 _qbRecoverLand 单点补拍; 条件 = 活图
   缺席 或 单调活戳距上一条服务端 beat/ver > 固定 6s 窗(不跟随采样间隔); 隐藏期只写 store 不打拍。
   静态钉 + node 七态行为电池(四态各恰一次/零次 + 墙钟回跳零转发 + 补拍后同窗不重复 + 隐藏期零打拍)。
-- test_r4_visible_beat_old_paths_forbidden: 结构护栏(非通过证明) —— 八条旧路径签名禁止清单(含 S6);
-  本批已删的 S3(收敛帧二次落地)/S4(同 seq 残余追平)两条已翻正常驻断言, 旧路径回来即红。
-- test_r4_visible_beat_pending_paths_xfail: 未删的 S5–S7 六条严格 xfail 预置(XPASS 会强制翻正),
-  待各批删除后逐条翻正, 全程保持八条禁止项不丢。
+- test_r4_visible_beat_old_paths_forbidden: 结构护栏(非通过证明) —— 八条旧路径签名禁止清单;
+  批 B/C 已删的 S3(收敛帧二次落地)/S4(同 seq 残余追平)/S5(resumeRewin)/S6(forceRewin 墙钟特例
+  + 旧快照回退压 level=0)五条已翻正常驻断言, 旧路径回来即红。
+- test_r4_visible_beat_pending_paths_xfail: 未删的 S7 三条严格 xfail 预置(XPASS 会强制翻正),
+  待 S7 删除后翻正, 全程保持八条禁止项不丢。
 """
 import json
 
@@ -161,6 +162,9 @@ function mkU(xs, up, dl) {
       this.commit();
     },
     commit() {
+      // F1: 与真 uPlot 一致 —— scales.x 只在判定帧 setScale 落一次(钉最终锚 anchorTo), 动画帧
+      // 的 L0 滑移是绘制层画布变换(_qbDrawBegin), 不写 scales。桩不再把 dispAnchor 折进 scales,
+      // 否则「收敛后视口回跳到滑动起点」的缝被桩掩盖(setScaleLog/vpMaxLog 只记真实提交)。
       const px = this.pending.x;
       const py = this.pending.y;
       this.pending = {};
@@ -293,17 +297,22 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   u._qbBeat = mkBeat(1180, STEP, SPAN, 30, 60);   // 收敛锚 = 旧尾 1180
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("G1 稳态单帧: cells=1 正常起拍(目标锚 = 新尾 1210, 记账落尾)+ 零自发起拍柄 + 视口落"
-    + "上一收敛视口 [1060,1180](连续零回跳) + 尾点摆回显示值",
+  ok("G1 稳态单帧: cells=1 正常起拍(目标锚 = 新尾 1210, 记账落尾)+ 零自发起拍柄 + 视口一次钉"
+    + "最终锚 [1090,1210](F1: 非滑动起点, 连续零回跳) + 尾点摆回显示值",
     rafMap.size === 1 && u._qbBeat.anim !== null && u._qbBeat.anim.anchorTo === 1210
     && u._qbBeat.anim.anchorFrom === 1180 && u._qbBeat.anchor === 1210
-    && timerCount() === 0 && u.setScaleLog[0][1] === 1060 && u.setScaleLog[0][2] === 1180
-    && u.data[1][6] === 30 && u.data[2][6] === 60);
+    && timerCount() === 0 && u.setScaleLog[0][1] === 1090 && u.setScaleLog[0][2] === 1210
+    && u._qbBeat.tracks.up.shown === 30 && u._qbBeat.tracks.dl.shown === 60);
   drain();
   ok("G1 收敛: 显式视口 [1090,1210] + 真值 40/80 写回 + setData 恰一笔",
     u._qbBeat.anim === null && u.scales.x.min === 1090 && u.scales.x.max === 1210
     && u.data[1][6] === 40 && u.data[2][6] === 80 && u.setDataCount === 1
     && u._qbBeat.anchor === 1210 && timerCount() === 0);
+  // F1 正向断言: 收敛后 x 视口 == anchorTo(1210, 不是滑动起点 1180); 桩不再折 dispAnchor 进
+  // scales(与真 uPlot 一致), 判定帧一次钉最终锚 + 零第二次 setScale 才过 —— 旧回跳形态此笔红。
+  ok("F1 收敛后 x 视口 == anchorTo(1210, 非滑动起点 1180) + 全拍只一笔 x setScale",
+    u._qbBeat.anim === null && u.scales.x.max === 1210 && u.scales.x.min === 1090
+    && u.setScaleLog.filter((r) => r[0] === "x").length === 1);
   invAll(u, STEP, [], "G1");
 }
 // —— G2 恰停 2 拍(+2 格): 新 seq beat 一次落地整份快照(积压同拍归零, 不逐格追平) ——
@@ -503,7 +512,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
     u._qbBeat.anim !== null && u._qbBeat.anim.preview !== undefined
     && self.fxPreviewing === true && timerCount() === 0);
   for (let i = 0; i < 3; i++) { nowMs += 50; pump(); }   // 预览插值中: 假值已上显示列
-  ok("G9 预览假值上屏(触发前提): 显示尾偏离真值", u.data[1][6] !== 40 && u.data[2][6] !== 80);
+  ok("G9 预览假值上屏(触发前提): 显示尾偏离真值", u._qbBeat.tracks.up.shown !== 40 && u._qbBeat.tracks.dl.shown !== 80);
   fireTimer();                      // 下一拍 beat 到来撞在途预览: 前置守卫推迟起拍下一拍 beat(修复点)
   ok("G9 守卫: 下一拍 beat 到来遇在途预览推迟(预览不被取消、无判定帧起拍、下一拍 beat 重裁决)",
     u._qbBeat.anim !== null && u._qbBeat.anim.preview !== undefined
@@ -600,7 +609,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   self._qbBeatStart("global", u);   // 一格位移滑动拍(目标 1180), 零自发起拍柄
   for (let i = 0; i < 3; i++) { nowMs += 50; pump(); }   // 拍 1 在途: L1 半程(clock 150)
   ok("G11 前置: 拍 1 L1 半程(显示尾插值中偏离真值)", u._qbBeat.anim !== null
-    && u.data[1][5] > 30 && u.data[1][5] < 40);
+    && u._qbBeat.tracks.up.shown > 30 && u._qbBeat.tracks.up.shown < 40);
   global.document.hidden = true;    // 隐藏页: rAF 冻结(时钟不推进), 骨架本不转发 beat
   fireTimer();                      // 竞态 beat 到达撞未收敛 L1: 守卫跳过本拍(等收敛后下一拍重裁决)
   ok("G11 守卫: beat 遇未收敛 L1 跳过本拍(无新判定帧、拍 1 仍在途、目标锚不变)",
@@ -688,13 +697,13 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   const ySeq2 = u.setScaleLog.filter((e) => e[0] === "y").map((e) => e[2]).slice(yCnt2);
   ok("G13 判定帧一次钉真值档: 本拍 y 钉序列起点 = 84(全列新档判定帧即落, 无显示档抢跑)"
     + "+ 尾点摆回显示值 40(L1 收敛在途)",
-    ySeq2.length > 0 && ySeq2[0] === 84 && u.data[1][6] === 40
+    ySeq2.length > 0 && ySeq2[0] === 84 && u._qbBeat.tracks.up.shown === 40
     && u._qbBeat.anim !== null && u._qbBeat.anim.needsTail === true
     && u._qbBeat.yMax === 84);
   for (let i = 0; i < 3; i++) { nowMs += 50; pump(); }   // 收敛中段(先钉 y 再提交口径)
   const ySeqMid = u.setScaleLog.filter((e) => e[0] === "y").map((e) => e[2]).slice(yCnt2);
-  ok("G13 过渡帧序: 收敛期钉档恒 84(全程一把尺, 不再有 42->84 两次落档)",
-    ySeqMid.length > 1 && ySeqMid.every((v) => v === 84));
+  ok("G13 过渡帧序: S5 动画帧零 setScale(y), 判定帧一笔钉档 84(全程一把尺)",
+    ySeqMid.length === 1 && ySeqMid.every((v) => v === 84));
   drain();
   const ySeqEnd = u.setScaleLog.filter((e) => e[0] === "y").map((e) => e[2]).slice(yCnt2);
   ok("G13 收敛帧落地: 真值 80 + 收敛帧不再落档(y 钉序列全程 84, 无二次落档)"
@@ -752,7 +761,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   u.data = [col[0], col[1], col[2]];
   self._qbBeatStart("global", u);
   ok("G14 对照(下一拍无标记): L1 照常起收敛(尾点摆回显示值 80 -> 收敛 60)",
-    u._qbBeat.anim !== null && u._qbBeat.anim.needsTail === true && u.data[1][7] === 80);
+    u._qbBeat.anim !== null && u._qbBeat.anim.needsTail === true && u._qbBeat.tracks.up.shown === 80);
   drain();
   ok("G14 对照收口: 真值 60 落袋", u._qbBeat.anim === null && u.data[1][7] === 60);
   invAll(u, STEP, [1], "G14");
@@ -810,13 +819,15 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   col[0].push(1180, 1210); col[1].push(0, 40); col[2].push(0, 80);
   const u = mkU(col[0], col[1], col[2]);
   u._qbBeat = mkBeat(1150, STEP, SPAN, 30, 60);
-  u._qbBeat.resumeRewin = true;   // 隐藏帧两处 hidden 门置位(静态钉在 misc/行为钉在 S4)
+  u._qbBeat.hiddenPhase = true;   // S6: lifecycle 注入隐藏态(chart 零 document.hidden 判定)
   self._qbCharts = { global: u };
-  ok("G16 前置: 回场标记在场(2 格积压 —— 旧拆步路径会拆两拍)", u._qbBeat.resumeRewin === true);
-  ok("G16 回场首拍: 一次 rewin 到尾 1210(瞬时落 [1090,1210])+ 标记消费即清 + 零自发柄",
-    fireTimer() === true && beats.length === 1 && close_(beats[0].to - beats[0].from, 2 * STEP)
+  ok("G16 前置: 回场前 2 格积压在场(旧拆步路径会拆两拍)", u._qbBeat.hiddenPhase === true);
+  u._qbBeat.hiddenPhase = false;  // 翻转即一次落地, 无打标/消费柄
+  self._qbBeatStart("global", u);
+  ok("G16 回场首拍: 一次 rewin 到尾 1210(瞬时落 [1090,1210])+ 零自发柄",
+    beats.length === 1 && close_(beats[0].to - beats[0].from, 2 * STEP)
     && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false
-    && u._qbBeat.anchor === 1210 && u._qbBeat.resumeRewin === false
+    && u._qbBeat.anchor === 1210 && u._qbBeat.hiddenPhase === false
     && u.setScaleLog[0][0] === "x" && u.setScaleLog[0][1] === 1090
     && u.setScaleLog[0][2] === 1210 && timerCount() === 0);
   drain();
@@ -870,8 +881,8 @@ def test_frontend_qb_beat_gate_battery():
 
 
 # S2 结构护栏(plan 26-12-09-0651 §04): 四症状的制造点整条删除, 老行为电池不再当症状已修证明。
-# 八条禁止项全集保留; 本批(S3/S4)删完即翻正常驻断言, 未删的 S5–S7 继续严格 xfail 预置
-# (XPASS 会强制翻正 marker), 逐批翻正, 不让 test.quick 因未删路径假红。
+# 八条禁止项全集保留; 批 B(S3/S4)与批 C(S5/S6)删完即翻正常驻断言, 未删的 S7 继续严格
+# xfail 预置(XPASS 会强制翻正 marker), 逐批翻正, 不让 test.quick 因未删路径假红。
 _OLD_PATH_BAN = {
     "S3 _qbBeatConverge 二次 setData+setScale+尾点摆回":
         ("qb_traffic_chart.js", "u.setScale(\"y\", { min: 0, max: yMaxEnd })"),
@@ -883,15 +894,18 @@ _OLD_PATH_BAN = {
     "S7 chart 镜像写 d.points": ("qb_traffic_chart.js", "d.points = snap.points.slice()"),
     "S7 chart 镜像写 st.tail": ("qb_traffic_chart.js", "st.tail = snap.tail.slice()"),
 }
-# 本批已删 -> 常驻护栏; 其余仍是严格 xfail(未删路径预置)。
-_BATCH_B_DELETED = {
+# 批 B/C 已删 -> 常驻护栏; 其余(S7)仍是严格 xfail(未删路径预置)。
+_DELETED_PATHS = {
     "S3 _qbBeatConverge 二次 setData+setScale+尾点摆回",
     "S4 _qbChartBeat 同 seq 静默拍残余追平",
+    "S5 resumeRewin 回场打标",
+    "S6 forceRewin 墙钟抬升特例",
+    "S6 旧快照回退压 level=0 分支",
 }
 # F7: 八条禁止项总数钉死 —— 两条用例分别只查已删子集与剩余子集, 误删清单里任一条时集合差
 # 自然缩小、两条仍绿; 总数守卫让丢条即红。
 assert len(_OLD_PATH_BAN) == 8, f"旧路径禁止清单必须恒为 8 条, 实际 {len(_OLD_PATH_BAN)}"
-assert len(_BATCH_B_DELETED) == 2, f"本批已删项必须恒为 2 条, 实际 {len(_BATCH_B_DELETED)}"
+assert len(_DELETED_PATHS) == 5, f"已删项必须恒为 5 条, 实际 {len(_DELETED_PATHS)}"
 
 
 def _live_old_paths(labels):
@@ -951,7 +965,7 @@ self._lastBeatMono = __mono - 6000 - 1;                // 流确已断, 但隐�
 self._qbCharts = { global: { root: { isConnected: true }, _qbBeat: { hiddenPhase: true } } };
 n = 0;
 self._qbRecoverLand("global");
-ok("F11 隐藏期: 只写 store 不打拍(回场由 resumeRewin 首拍统一落地)", n === 0);
+ok("F11 隐藏期: 只写 store 不打拍(回场由 hiddenPhase 翻转一次落地)", n === 0);
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
   failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
 """
@@ -1013,12 +1027,12 @@ def test_r4_visible_beat_get_recovery_landing():
 
 def test_r4_visible_beat_old_paths_forbidden():
     """已删旧路径的常驻护栏: 旧路径回来即红, 不再以守阵全绿当症状已修。"""
-    live = _live_old_paths(_BATCH_B_DELETED)
-    assert not live, f"本批已删旧路径不得重新引入: {live}"
+    live = _live_old_paths(_DELETED_PATHS)
+    assert not live, f"已删旧路径不得重新引入: {live}"
 
 
-@pytest.mark.xfail(strict=True, reason="S5–S7 本批未删; 各批删除后 XPASS 强制翻正为常驻护栏")
+@pytest.mark.xfail(strict=True, reason="S7 本批未删; 删除后 XPASS 强制翻正为常驻护栏")
 def test_r4_visible_beat_pending_paths_xfail():
     """未删旧路径的严格 xfail 预置: 保持八条禁止项不丢, 逐批删除后翻正。"""
-    live = _live_old_paths(set(_OLD_PATH_BAN) - _BATCH_B_DELETED)
+    live = _live_old_paths(set(_OLD_PATH_BAN) - _DELETED_PATHS)
     assert not live, f"待删旧路径仍在(本批不负责): {live}"

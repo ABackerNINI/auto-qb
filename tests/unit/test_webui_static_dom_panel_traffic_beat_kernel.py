@@ -3,7 +3,7 @@
 原 test_webui_static_dom_panel_traffic.py 按域拆分(move-only, 2026-11-27); 测试 ID/名称/断言零变化。
 
 ## 测试计划(每个测试函数一条)
-- test_frontend_qb_beat_kernel_battery: [S5 守阵] 判定帧 _qbFxTrackNext 接第 4 参(快照派生 level); L0/L1 插值与隐藏期 rAF 冻结保持, beat 拍源不变。 节拍内核 S1 电池 + 接缝静态钉(plan 26-11-12-1139 §03 节奏模型/L0/L1, §06 S1 行; 尾锚显式视口换代 26-11-22-0858; INV-2 拍门 F4 26-11-26-2333) —— node 电池双发(new Function 取出口径): 节奏公式四组(multiplier 1/2/8 与 600s 长窗 -> beat 600/夹顶 1000, 下限 320 与非法 period 防御) + 每拍时间线(impact 0.12/shift=shiftRatio×beat 防御夹取/converge [0,0.6](t=0 起步; impact 窗 shown 已移动 + ease 越界夹取 + I4 单调无 overshoot 全域扫 + 装饰帧保障零 Δ 兜底)/tail=min(period-beat,2000) 封顶非常驻, animEnd<=beat<=1000 全域扫 = I1) + easeOut 三次多项式单调无 overshoot(D9) + 0.75px 最小可见位移规则(短窗播平移/长窗瞬时/0.75 边界/量不到宽瞬时) + L1 双轨独立(上传 Δ=0 恒 Lv.1 下限(F1) + 下载 Lv.3/Δ 分档端点归属 0.005/0.05/0.30/真 0 与缺口轨恒静默/缺参向后兼容/复活轨直落真值/分母可视下限防爆炸/0->0 守卫) + 以显示值接续不回跳(I3) + 锚视口纯函数面 _qbAnchorJudge(J1-J10: 单调锚数据锚 = max(st.anchor,tail) 旧窗响应晚到不回拖/组距标称与名义窗长变化 rewin/INV-2 拍门: 积压格数 cells=ceil(积压/组距) 从实际显示视口锚(anchorHold 优先)起算, <=1 正常 / >=2 一次落地 rewin(J4 恰 2 格 / J7b 恰 4 格 / J7c 跨 4 格同一条路径 —— 无上界两套)/J7d 在途积压按显示位/J8 首拍锚起步/J9-J10 meta 缺席防御/J11 回场首拍 forceRewin 单次 rewin)+ _qbAnimAnchorAt(L1-L4: 在途锚现值单点 帧循环与打断续滑共用/clock=0=anchorFrom/clock>=shiftMs 钳 anchorTo/末帧 ulp 吸附/easeOut 特征值 0.875/零 mutate)+ _qbRetainHistory(L5-L7: t<新列头恰等不并入 与 keepLine 含界对称/keepLine 外弃/引用共享/防御空列与新头无 t)+ _qbTrimStaleHead 余量线(L8-L9c: 保留窗 span+margin=2 组距/尾点无 t 不剪/keepS 非法不剪/锚=视口锚优先 领先尾按锚修剪列仍覆盖视口左缘 无锚回落尾/摘要窗内桶数 余量列不计 缺 span_s/旧契约回落全列长) + 调度器面 S0-S20b(S0/S0b 桩忠实性含 redraw(false,true) 不重写 x pending —— 尾锚显式视口依赖此语义/S1-S2 平移全生命周期: 视口落滑动起点=上一收敛视口 左右缘双连续 + 逐帧锚单调不减两缘同步跨度恒名义窗 + 判定帧显式重申覆盖列全宽 auto + 锚记账落位/S3 打断接续 L1 值面 + 积压从在途位重算 >=2 格一次落地整份快照(不逐格)/S4 隐藏暂停恢复/S5 reduce 显式视口一次落笔(旧零 setScale 交 auto 随换代退役)/S6 enabled=false 不短路/S7 零变化拍 fx 在场 + 显式视口照常落笔/S7a 真 0 静默 + 显式视口照常/S7b 尾值不变滚窗平移照播尾点零改写/S8 长窗 gate 拒绝瞬时落地目标锚视口 恰一次 x+y —— 旧 auto 落地面退役 instant/长窗恒定压缩变体随补点退役消失/S9-S9c 换档瞬时(组距标称+名义窗长变化)/积压 7 格 rewin/恰 2 格一次落地到最新尾(不逐格)/S10 销毁终止/S11 rescale 显式视口重申锚不动/S12-S12f 零变化拍族(连拍/活动 fx/静态 fx/lead 加亮/判据分支钉面): S12-S12b 显式视口每拍同值落笔 + S12c 活动 fx 零变化拍循环止于动画活动窗(fxEndMs = beat×_QB_FX_PART_RATIO = 550 < animEndMs 600 —— 装饰帧保障窗尽即收敛, animEnd 尾段空转帧根除, 装饰帧保障 redraw 在场 = 动画被服务 D7)/S12d 静态 fx(impact=0 + neon/粒子/束/切片门全关, _qbFxBurstAnimated 判据 false)fxEndMs=0 首帧即收敛循环即退 + cfg.tail 开下次区衔接照常入 tail 相位(巡回光点动画保留 D7)+ S12e dual=lead+impact=0+neon/粒子/束/切片门全关(评审 r1-F1: 锚钩子从属轨末段加亮不挂 imp/neon 门)fxEndMs=550 锚钩子加亮动画被服务 D7 —— 判据镜像补 _qbDrawFxAnchor 分支, 漏镜像首帧收砍淡出动效)/S12f 判据切片(glitch)/粒子/扫描束三分支变异钉面(评审 r4-F12:三 cfg 变体各仅对应分支成立, fxEndMs=550 缺分支即误落 0 静态误判砍动效 D7)/S13-S13b 悬停读数面/S14 零位移打断续滑全链(在途锚直读 零回跳 —— 旧 _qbInheritedViewport 公式重建退役)/S15 真滚动打断积压从在途位重算 >=2 格一次落地到最新尾/S16 rewin 打断瞬时落地新窗长锚视口/S17 单调锚尾回退不回拖/S18 instant 档瞬时落地目标锚视口 恒定压缩变体随补点退役消失/S19 建图拍底座 anchor=列尾真值 step=meta 组距标称 span=meta 名义窗长 + 建图初始视口播种 [锚-span,锚] 免首绘 auto 全列宽闪帧/S20b 余量列变异盲区封堵: 列含余量点 setData 的列全宽 auto 必须被判定帧显式重申覆盖 判定帧 setScale("x") 行删除即红 —— 其余场景列恒真值无余量 auto 与锚视口同形拦不住/S20c 余量持峰: 余量列含真实峰值点 判定帧 y 成对钉 终态 y == 全列钉值且动画期零泵动(判定帧/L0 帧 setScale("y") 行删除即红); 自发起拍柄桩 = 手动触发定时器队列, 挂起不触发即无副作用) + 接缝静态钉 a-k(a 快路纯 setData 三列原样落袋->同帧 _qbBeatStart 补点构造/继承捕获退役/b 判定帧显式视口无条件落笔 vAnchor-j.span + y 成对钉(F5-2 契约适配 26-11-29: 判定帧钉值 = 本拍显示档 yMaxBeat —— L1 收敛在途拍保持上拍显示档 st.yMax 记账不与值改写同拍抢跑, 真值判定帧即落拍钉真值档; 行为面 = gate 电池 G13)+ 帧循环 anchor=a-_qbAnimAnchorAt(a) 单锚位守卫 + min=anchor-a.span max=anchor + y 成对 + 纯数值收敛帧先钉 y 再 redraw + yMax 全列扫描 + 收敛帧只留 redraw(false,true)+锚同步+tail 相位(不写 data/scales/y 档 —— S3 一拍一次落地)/c 右缘刻位过滤+标签逐帧现算+tick freeze 退役/d reduce 读有效值单点/d2 F5-3 GET 换列重基单柄(判定帧双轨推进 _qbFxTrackNext(swapped ? null : ...) + swap 标记消费即清 stQ.swap=false + 置位面 _qbStreamOnLoad st.swap=true —— 旧 shown 不跨换列写进新列尾, S4-1; 行为面 = gate 电池 G14)/e destroy 先 cancel/f beat 展示值复用单点/g BOM 纪律/h I3 反向钉/i tooltip 读数面接缝/j rescale 收口 setData 后 x 重申 + y 成对钉(y 紧跟 x, 按新 cap 全列重算 yMax, 钉 b 同款成对形态; F5-2: 重排显式换档 st.yMax 记账同步)/k 尾锚反向钉: 退役件 _qbRollJudge/_qbPadTailColumns/_qbInheritedViewport/_qbBeatVpRem/_qbPad 剥注释全文件零残留 + _qbAnchorJudge 单点消费 + st.anchor/step/span 记账 + 悬停索引直通 + yMax 全列 + anchorPrev/disp 单点 + 历史保留合并单点; 取数窗口分量钉在 wiring 电池; INV-2 场景行为电池(红绿双验)单列 beat_gate 电池 —— 场景枚举/检查点计数/红绿口径单点 = 该文件 docstring 测试计划, 此处不枚举免两处维护)。评审 r2-F5: 调度器 fireTimer 由直调 _qbBeatStart 改为真 _qbChartBeat(桩 store 快照/seq 记账), S3/S9c/S15 一次落地全走真路径不弱化。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
+- test_frontend_qb_beat_kernel_battery: [S5 守阵] 判定帧 _qbFxTrackNext 接第 4 参(快照派生 level); L0/L1 插值与隐藏期 rAF 冻结保持, beat 拍源不变。 节拍内核 S1 电池 + 接缝静态钉(plan 26-11-12-1139 §03 节奏模型/L0/L1, §06 S1 行; 尾锚显式视口换代 26-11-22-0858; INV-2 拍门 F4 26-11-26-2333) —— node 电池双发(new Function 取出口径): 节奏公式四组(multiplier 1/2/8 与 600s 长窗 -> beat 600/夹顶 1000, 下限 320 与非法 period 防御) + 每拍时间线(impact 0.12/shift=shiftRatio×beat 防御夹取/converge [0,0.6](t=0 起步; impact 窗 shown 已移动 + ease 越界夹取 + I4 单调无 overshoot 全域扫 + 装饰帧保障零 Δ 兜底)/tail=min(period-beat,2000) 封顶非常驻, animEnd<=beat<=1000 全域扫 = I1) + easeOut 三次多项式单调无 overshoot(D9) + 0.75px 最小可见位移规则(短窗播平移/长窗瞬时/0.75 边界/量不到宽瞬时) + L1 双轨独立(上传 Δ=0 恒 Lv.1 下限(F1) + 下载 Lv.3/Δ 分档端点归属 0.005/0.05/0.30/真 0 与缺口轨恒静默/缺参向后兼容/复活轨直落真值/分母可视下限防爆炸/0->0 守卫) + 以显示值接续不回跳(I3) + 锚视口纯函数面 _qbAnchorJudge(J1-J10: 单调锚数据锚 = max(st.anchor,tail) 旧窗响应晚到不回拖/组距标称与名义窗长变化 rewin/INV-2 拍门: 积压格数 cells=ceil(积压/组距) 从实际显示视口锚(anchorHold 优先)起算, <=1 正常 / >=2 一次落地 rewin(J4 恰 2 格 / J7b 恰 4 格 / J7c 跨 4 格同一条路径 —— 无上界两套)/J7d 在途积压按显示位/J8 首拍锚起步/J9-J10 meta 缺席防御/J11 回场首拍 hiddenPhase 翻转单次 rewin)+ _qbAnimAnchorAt(L1-L4: 在途锚现值单点 帧循环与打断续滑共用/clock=0=anchorFrom/clock>=shiftMs 钳 anchorTo/末帧 ulp 吸附/easeOut 特征值 0.875/零 mutate)+ _qbRetainHistory(L5-L7: t<新列头恰等不并入 与 keepLine 含界对称/keepLine 外弃/引用共享/防御空列与新头无 t)+ _qbTrimStaleHead 余量线(L8-L9c: 保留窗 span+margin=2 组距/尾点无 t 不剪/keepS 非法不剪/锚=视口锚优先 领先尾按锚修剪列仍覆盖视口左缘 无锚回落尾/摘要窗内桶数 余量列不计 缺 span_s/旧契约回落全列长) + 调度器面 S0-S20b(S0/S0b 桩忠实性含 redraw(false,true) 不重写 x pending —— 尾锚显式视口依赖此语义/S1-S2 平移全生命周期: 视口落滑动起点=上一收敛视口 左右缘双连续 + 逐帧锚单调不减两缘同步跨度恒名义窗 + 判定帧显式重申覆盖列全宽 auto + 锚记账落位/S3 打断接续 L1 值面 + 积压从在途位重算 >=2 格一次落地整份快照(不逐格)/S4 隐藏暂停恢复(注入 hiddenPhase)/S5 reduce 显式视口一次落笔(旧零 setScale 交 auto 随换代退役)/S6 enabled=false 不短路/S7 零变化拍 fx 在场 + 显式视口照常落笔/S7a 真 0 静默 + 显式视口照常/S7b 尾值不变滚窗平移照播尾点零改写/S8 长窗 gate 拒绝瞬时落地目标锚视口 恰一次 x+y —— 旧 auto 落地面退役 instant/长窗恒定压缩变体随补点退役消失/S9-S9c 换档瞬时(组距标称+名义窗长变化)/积压 7 格 rewin/恰 2 格一次落地到最新尾(不逐格)/S10 销毁终止/S11 rescale 显式视口重申锚不动/S12-S12f 零变化拍族(连拍/活动 fx/静态 fx/lead 加亮/判据分支钉面): S12-S12b 显式视口每拍同值落笔 + S12c 活动 fx 零变化拍循环止于动画活动窗(fxEndMs = beat×_QB_FX_PART_RATIO = 550 < animEndMs 600 —— 装饰帧保障窗尽即收敛, animEnd 尾段空转帧根除, 装饰帧保障 redraw 在场 = 动画被服务 D7)/S12d 静态 fx(impact=0 + neon/粒子/束/切片门全关, _qbFxBurstAnimated 判据 false)fxEndMs=0 首帧即收敛循环即退 + cfg.tail 开下次区衔接照常入 tail 相位(巡回光点动画保留 D7)+ S12e dual=lead+impact=0+neon/粒子/束/切片门全关(评审 r1-F1: 锚钩子从属轨末段加亮不挂 imp/neon 门)fxEndMs=550 锚钩子加亮动画被服务 D7 —— 判据镜像补 _qbDrawFxAnchor 分支, 漏镜像首帧收砍淡出动效)/S12f 判据切片(glitch)/粒子/扫描束三分支变异钉面(评审 r4-F12:三 cfg 变体各仅对应分支成立, fxEndMs=550 缺分支即误落 0 静态误判砍动效 D7)/S13-S13b 悬停读数面/S14 零位移打断续滑全链(在途锚直读 零回跳 —— 旧 _qbInheritedViewport 公式重建退役)/S15 真滚动打断积压从在途位重算 >=2 格一次落地到最新尾/S16 rewin 打断瞬时落地新窗长锚视口/S17 单调锚尾回退不回拖/S18 instant 档瞬时落地目标锚视口 恒定压缩变体随补点退役消失/S19 建图拍底座 anchor=列尾真值 step=meta 组距标称 span=meta 名义窗长 + 建图初始视口播种 [锚-span,锚] 免首绘 auto 全列宽闪帧/S20b 余量列变异盲区封堵: 列含余量点 setData 的列全宽 auto 必须被判定帧显式重申覆盖 判定帧 setScale("x") 行删除即红 —— 其余场景列恒真值无余量 auto 与锚视口同形拦不住/S20c 余量持峰: 余量列含真实峰值点 判定帧 y 成对钉 终态 y == 全列钉值且动画期零泵动(判定帧/L0 帧 setScale("y") 行删除即红); 自发起拍柄桩 = 手动触发定时器队列, 挂起不触发即无副作用) + 接缝静态钉 a-k(a 快路纯 setData 三列原样落袋->同帧 _qbBeatStart 补点构造/继承捕获退役/b 判定帧显式视口无条件落笔 vAnchor-j.span + y 成对钉(F5-2 契约适配 26-11-29: 判定帧钉值 = 本拍显示档 yMaxBeat —— L1 收敛在途拍保持上拍显示档 st.yMax 记账不与值改写同拍抢跑, 真值判定帧即落拍钉真值档; 行为面 = gate 电池 G13)+ 帧循环 anchor=a-_qbAnimAnchorAt(a) 单锚位守卫 + min=anchor-a.span max=anchor + y 成对 + 纯数值收敛帧先钉 y 再 redraw + yMax 全列扫描 + 收敛帧只留 redraw(false,true)+锚同步+tail 相位(不写 data/scales/y 档 —— S3 一拍一次落地)/c 右缘刻位过滤+标签逐帧现算+tick freeze 退役/d reduce 读有效值单点/d2 F5-3 GET 换列重基单柄(判定帧双轨推进 _qbFxTrackNext(swapped ? null : ...) + swap 标记消费即清 stQ.swap=false + 置位面 _qbStreamOnLoad st.swap=true —— 旧 shown 不跨换列写进新列尾, S4-1; 行为面 = gate 电池 G14)/e destroy 先 cancel/f beat 展示值复用单点/g BOM 纪律/h I3 反向钉/i tooltip 读数面接缝/j rescale 收口 setData 后 x 重申 + y 成对钉(y 紧跟 x, 按新 cap 全列重算 yMax, 钉 b 同款成对形态; F5-2: 重排显式换档 st.yMax 记账同步)/k 尾锚反向钉: 退役件 _qbRollJudge/_qbPadTailColumns/_qbInheritedViewport/_qbBeatVpRem/_qbPad 剥注释全文件零残留 + _qbAnchorJudge 单点消费 + st.anchor/step/span 记账 + 悬停索引直通 + yMax 全列 + anchorPrev/disp 单点 + 历史保留合并单点; 取数窗口分量钉在 wiring 电池; INV-2 场景行为电池(红绿双验)单列 beat_gate 电池 —— 场景枚举/检查点计数/红绿口径单点 = 该文件 docstring 测试计划, 此处不枚举免两处维护)。评审 r2-F5: 调度器 fireTimer 由直调 _qbBeatStart 改为真 _qbChartBeat(桩 store 快照/seq 记账), S3/S9c/S15 一次落地全走真路径不弱化。无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)
 S2 守阵降级(26-12-09-0651): 旧路径断言仅为夹具/回归面, 非症状已修证明; 禁止清单见 test_webui_static_dom_panel_traffic_beat_gate._OLD_PATH_BAN。
 """
 import json
@@ -252,7 +252,7 @@ ok("I-bis I4 单调无 overshoot 全域扫(clock 0..1.2×beat 含 p>1 段, 上�
   ok("J10 全缺参防御: step/span 恒 0(调用方退 auto, 不动画)",
     (() => { const j = _qbAnchorJudge({ anchor: 1000, step: 0, span: 0 }, 1001.5, 0, 0);
       return j.step === 0 && j.span === 0; })());
-  ok("J11 回场首拍标记(forceRewin): 2 格积压强制一次 rewin 到尾(单次切换, 不逐格)",
+  ok("J11 纯函数 force 入参(S6 生产恒传 false, 回场由 hiddenPhase 驱动): 2 格积压强制一次 rewin 到尾(单次切换, 不逐格)",
     (() => { const j = _qbAnchorJudge(st0, 1003, 1.5, 60, undefined, true);
       return j.rewin === true && j.cells === 2 && j.slide === false
         && j.anchor === 1003; })());
@@ -408,7 +408,7 @@ function mkU(xs, up, dl) {
     bbox: { left: 60, top: 10, width: 800, height: 300 },
     yCap: 0,
     pending: {},
-    setScaleLog: [], setDataCount: 0, redrawCount: 0, destroyed: false,
+    setScaleLog: [], setDataCount: 0, redrawCount: 0, destroyed: false, dispXLog: [],
     valToPos(v, k) {   // 线性映射桩(次区光点相位帧消费 —— S12d tail 相位衔接面; gate 电池同款)
       return k === "x"
         ? ((v - this.scales.x.min) / Math.max(1e-9, this.scales.x.max - this.scales.x.min))
@@ -431,11 +431,21 @@ function mkU(xs, up, dl) {
       this.commit();
     },
     commit() {
-      const px = this.pending.x;
+      // S5 绘制层: 真 uPlot 只在判定帧 setScale 一次; 动画帧的 L0 画布平移在桩里合成为
+      // scales(= 显示视口)。setScaleLog 仍只记真实提交, 帧循环不再产生 x/y 提交。
+      const stA = this._qbBeat;
+      const animA = stA && stA.anim;
+      let px = this.pending.x;
+      if (px && animA && animA.needsShift && animA.phase !== "tail"
+        && stA.dispAnchor != null) {
+        px = { min: stA.dispAnchor - animA.span, max: stA.dispAnchor };
+        this.dispXLog.push([px.min, px.max]);
+      }
       const py = this.pending.y;
       this.pending = {};
       if (!px) {
         if (py) this.scales.y = { min: py.min, max: py.max };
+        else if (animA && animA.yMax > 0) this.scales.y = { min: 0, max: animA.yMax };
         return;
       }
       const xs2 = this.data[0];
@@ -445,6 +455,8 @@ function mkU(xs, up, dl) {
       while (hi > lo && xs2[hi] > px.max) hi--;
       if (py) {
         this.scales.y = { min: py.min, max: py.max };  // Kl.y 非 null: 原样拷贝, 跳过重推(vendor Bl)
+      } else if (animA && animA.yMax > 0) {
+        this.scales.y = { min: 0, max: animA.yMax };  // 判定帧钉档在动画期保持(uPlot 不重推 y)
       } else {
         let dmax = 0;  // y.auto: 按可视窗重算(vendor An(!0) + bn) —— 偏置窗会剔出窗沿峰值
         for (const col of [this.data[1], this.data[2]]) {
@@ -539,11 +551,11 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   const t0 = nowMs;
   self._qbBeatStart("global", u);
   u.commit();
-  ok("S1 起拍: rAF 已挂 + 尾点摆回显示值(10/55) + 视口落滑动起点 [1000,1120](= 上一收敛视口,"
-    + " 左/右缘双连续 —— 尾锚平移的连续性锚) + y 钉成对(63)", rafMap.size === 1
-    && u.data[1][4] === 10 && u.data[2][4] === 55
+  ok("S1 起拍: rAF 已挂 + 尾点摆回显示值(10/55) + F1 视口一次钉最终锚 [1030,1150](= 新尾锚,"
+    + " 收敛帧清 anim 后自然重合 —— 非滑动起点 [1000,1120]) + y 钉成对(63)", rafMap.size === 1
+    && u._qbBeat.tracks.up.shown === 10 && u._qbBeat.tracks.dl.shown === 55
     && u.setScaleLog.length === 2 && u.setScaleLog[0][0] === "x"
-    && u.setScaleLog[0][1] === 1000 && u.setScaleLog[0][2] === 1120
+    && u.setScaleLog[0][1] === 1030 && u.setScaleLog[0][2] === 1150
     && u.setScaleLog[1][0] === "y" && u.setScaleLog[1][2] === 63);
   ok("S1 anim 记账: anchorFrom=1120/anchorTo=1150/span=120/needsShift+needsTail 双在场",
     u._qbBeat.anim !== null && u._qbBeat.anim.anchorFrom === 1120
@@ -555,7 +567,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
     nowMs += 50;
     pump();
     if (u._qbBeat.anim && u._qbBeat.anim.phase !== "tail") {
-      tails.push([u.data[1][4], u.data[2][4]]);
+      tails.push([u._qbBeat.tracks.up.shown, u._qbBeat.tracks.dl.shown]);
       ySeen.push(u.scales.y.max);
     }
   }
@@ -563,20 +575,18 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   ok("S2 尾点序列单调收敛(10->30 与 55->60 无回跳无 overshoot)", tails.length > 3
     && tails.every((v, i) => i === 0 || (v[0] >= tails[i - 1][0] - 1e-12 && v[1] >= tails[i - 1][1] - 1e-12))
     && tails[0][0] >= 10 && tails[tails.length - 1][0] <= 30);
-  const xLog = u.setScaleLog.filter((r) => r[0] === "x");
-  ok("S2 锚位单调不减滑向目标(min 单调 -> 1150-120=1030, 两缘同步平移跨度恒 120 —— 尾锚平移"
+  const xLog = u.dispXLog;
+  ok("S2 绘制层显示锚单调不减滑向目标(min 单调 -> 1150-120=1030, 两缘同步平移跨度恒 120 —— 尾锚平移"
     + "几何; 收敛帧显式重申与末帧锚位同值故取不减), 末笔 max = anchorTo 1150(ulp 吸附落锚)",
     xLog.length > 3
     && xLog.every((r, i) => i === 0 || r[1] >= xLog[i - 1][1] - 1e-9)
-    && xLog.every((r) => close_(r[2] - r[1], SPAN1))
-    && xLog[xLog.length - 1][2] === 1150);
+    && xLog.every((r) => close_(r[1] - r[0], SPAN1))
+    && xLog[xLog.length - 1][1] === 1150);
   ok("S2 I4 纵轴定档: 每帧 y 恒 63(动画全程零漂移), 收敛帧成对钉同值(终态与全列钉值同尺)",
-    ySeen.length > 3 && ySeen.every((v) => v === 63) && u.scales.y.max === 63);
-  ok("S2 每个 x 提交都成对补 y(x 后紧跟 y; impact 首帧装饰帧保障允许一笔无 x 的独立 y 钉 ——"
-    + " 成对面钉的是「x 不单独出现」; 收敛帧末笔显式重申也成对钉 —— 终态不吃锚窗可视重推)",
-    u.setScaleLog.every((r, i) => r[0] === "x"
-      ? (i + 1 < u.setScaleLog.length && u.setScaleLog[i + 1][0] === "y") : true)
-    && u.setScaleLog.filter((r) => r[0] === "y").length >= xLog.length - 1);
+    ySeen.length > 0 && ySeen.every((v) => v === 63) && u.scales.y.max === 63);
+  ok("S2 判定帧 x/y 成对提交(S5 起动画帧零 setScale, 显式视口一拍一次)",
+    u.setScaleLog.length === 2 && u.setScaleLog[0][0] === "x"
+    && u.setScaleLog[1][0] === "y" && u.setScaleLog[1][2] === 63);
   ok("S2 收敛: setData 真值写回 + 显式锚视口重申 [1030,1150](auto 全列宽被覆盖 —— 不变量(1))"
     + " + 锚记账落位 1150", u._qbBeat.anim === null && u.setDataCount === 1
     && u.data[1][4] === 30 && u.data[2][4] === 60
@@ -591,7 +601,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
   for (let i = 0; i < 5; i++) { nowMs += 50; pump(); }  // clock 200: 尾点已越过 impact 窗
-  const midUp = u.data[1][4];
+  const midUp = u._qbBeat.tracks.up.shown;
   const hold3 = _qbAnimAnchorAt(u._qbBeat.anim);
   u.data = [[1060, 1090, 1120, 1150, 1180], [0, 0, 0, 0, 80], [0, 0, 0, 0, 60]];
   self._qbBeatStart("global", u);
@@ -616,17 +626,17 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   self._qbBeatStart("global", u);
   for (let i = 0; i < 3; i++) { nowMs += 50; pump(); }  // clock 100
   const before = { scale: u.setScaleLog.length, tail: u.data[1][4] };
-  global.document.hidden = true;
+  u._qbBeat.hiddenPhase = true;   // S6: lifecycle 注入的隐藏态
   nowMs += 5000;
   pump(); pump(); pump();  // 隐藏期 rAF 照常回调但时钟不推进
   ok("S4 隐藏暂停: 拍内时钟冻结(clock 恒 100, 视口/尾点零变化)+ 回场首拍标记已置", u._qbBeat.anim !== null
     && u._qbBeat.anim.clock === 100 && u.setScaleLog.length === before.scale
-    && u.data[1][4] === before.tail && u._qbBeat.resumeRewin === true);
-  global.document.hidden = false;
+    && u.data[1][4] === before.tail && u._qbBeat.hiddenPhase === true);
+  u._qbBeat.hiddenPhase = false;
   nowMs += 50;
-  pump();  // 恢复首帧: dt 从 0 起算(不吞隐藏 5s), 锚位与 shown 均无变化 -> 不提交
-  ok("S4 恢复接续: 不重播整拍(clock 仍 100 续跑, 未吞 5s 未归 0)+ 标记留给首拍 beat 消费",
-    u._qbBeat.anim !== null && u._qbBeat.anim.clock === 100 && u._qbBeat.resumeRewin === true);
+  self._qbBeatFrame("global");  // 恢复首帧(hiddenPhase 翻转后由 lifecycle 重新驱动一帧): dt 从 0 起算(不吞隐藏 5s), 锚位与 shown 均无变化 -> 不提交
+  ok("S4 恢复接续: 不重播整拍(clock 仍 100 续跑, 未吞 5s 未归 0)+ hiddenPhase 已撤",
+    u._qbBeat.anim !== null && u._qbBeat.anim.clock === 100 && u._qbBeat.hiddenPhase === false);
   nowMs += 50;
   pump();  // 下一帧 clock 150: 正常推进
   ok("S4 恢复后正常推进(clock 150)", u._qbBeat.anim !== null && u._qbBeat.anim.clock === 150);
@@ -652,10 +662,10 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   const xBefore6 = u.setScaleLog.filter((r) => r[0] === "x").length;
   self._qbBeatStart("global", u);
   const xw6 = u.setScaleLog.filter((r) => r[0] === "x").slice(xBefore6);
-  ok("S6 enabled=false 不短路: L0/L1 照常执行(数据刷新语义, 不是装饰) + 视口落滑动起点"
-    + " [1030,1150](锚 1150 - span 120, S5 reduce 拍已落目标锚; 判定帧新增笔迹)", rafMap.size === 1
-    && xw6.length === 1 && xw6[0][1] === 1030 && xw6[0][2] === 1150
-    && u.data[1][4] === 30);
+  ok("S6 enabled=false 不短路: L0/L1 照常执行(数据刷新语义, 不是装饰) + F1 视口一次钉最终锚"
+    + " [1060,1180](新尾 1180 - span 120, 非滑动起点 1150; 判定帧新增笔迹)", rafMap.size === 1
+    && xw6.length === 1 && xw6[0][1] === 1060 && xw6[0][2] === 1180
+    && u._qbBeat.tracks.up.shown === 30);
   drain();
   ok("S6 enabled=false 收敛落地 + 显式视口 [1060,1180]", u.data[1][4] === 40
     && u._qbBeat.anim === null && u.scales.x.max === 1180);
@@ -701,10 +711,10 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   u._qbBeat = mkBeat(1150, 30, SPAN1, 30, 60);  // 锚 1150(旧尾), 尾 1180 -> delta=30 滑动
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("S7b 尾值不变滚窗: L0 锚平移起拍(rAF=1 + 视口落滑动起点 [1030,1150] + y 钉成对) + fx 在场"
+  ok("S7b 尾值不变滚窗: L0 锚平移起拍(rAF=1 + F1 视口一次钉最终锚 [1060,1180] + y 钉成对) + fx 在场"
     + " lv=1(F1 下限)", rafMap.size === 1
     && u.setScaleLog.length === 2 && u.setScaleLog[0][0] === "x"
-    && u.setScaleLog[0][1] === 1030 && u.setScaleLog[0][2] === 1150
+    && u.setScaleLog[0][1] === 1060 && u.setScaleLog[0][2] === 1180
     && u.setScaleLog[1][0] === "y"
     && u._qbBeat.anim !== null && u._qbBeat.anim.fx !== null && u._qbBeat.anim.fx.lv === 1);
   const tailAtStart = [u.data[1][4], u.data[2][4]];
@@ -730,7 +740,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
     + "(瞬时落地也有真值视口 —— 旧 auto 落地面退役, instant/长窗恒定压缩变体随补点退役消失)",
     u.setScaleLog.length === 2 && u.setScaleLog[0][0] === "x"
     && u.setScaleLog[0][1] === 970 && u.setScaleLog[0][2] === 87370
-    && rafMap.size === 1 && u.data[1][2879] === 10);
+    && rafMap.size === 1 && u._qbBeat.tracks.up.shown === 10);
   const drawn = () => u.setScaleLog.length + u.redrawCount + u.setDataCount;
   const ySeen = [];
   let guard = 0;
@@ -821,8 +831,8 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
   for (let i = 0; i < 4; i++) { nowMs += 50; pump(); }  // clock 150: 插值中
-  ok("S11 前置: 在途拍插值中(尾点偏离真值)", u._qbBeat.anim !== null && u.data[1][4] > 10
-    && u.data[1][4] < 30);
+  ok("S11 前置: 在途拍插值中(显示尾偏离真值)", u._qbBeat.anim !== null
+    && u._qbBeat.tracks.up.shown > 10 && u._qbBeat.tracks.up.shown < 30);
   self._qbChartRescale("global");
   ok("S11 rescale: 在途拍终止 + 判定帧/重排两次落地 + 显式锚视口重申 [1030,1150]"
     + "(锚记账不动 —— y 重排不搬窗口)", rafMap.size === 0 && u._qbBeat.anim === null
@@ -973,8 +983,8 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
   for (let i = 0; i < 4; i++) { nowMs += 50; pump(); }  // clock 200: 尾点插值中(收敛窗内)
-  ok("S13 前置: 动画在途且 u.data 尾点已偏离真值(插值写面有假值)", u._qbBeat.anim !== null
-    && u.data[1][4] > 10 && u.data[1][4] < 30);
+  ok("S13 前置: 动画在途且绘制层显示尾已偏离真值(u.data 恒真值)", u._qbBeat.anim !== null
+    && u._qbBeat.tracks.up.shown > 10 && u._qbBeat.tracks.up.shown < 30);
   self.qbHistData = { points: [{ t: 1030, up: 30, dl: 60 }, null, { t: 1090, up: 28, dl: 58 },
       { t: 1120, up: 29, dl: 59 }, { t: 1150, up: 30, dl: 60 }],
     limits: [], meta: { interval_s: 30 } };
@@ -1026,17 +1036,17 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   self._qbBeatStart("global", u);
   const jx = u.setScaleLog[logLenA];
   const jy = u.setScaleLog[logLenA + 1];
-  ok("S14 判定帧: 零位移打断照续滑(剩余位移 > 0 -> slide), 视口落打断瞬间锚位(零回跳 —— 旧形态"
-    + " 此处会落到列全宽 auto)+ x/y 钉成对 + anim anchorFrom = 在途锚",
+  ok("S14 判定帧: 零位移打断照续滑(剩余位移 > 0 -> slide), F1 视口一次钉最终锚 1150(非打断瞬间锚位"
+    + " —— 旧形态此处会落到列全宽 auto)+ x/y 钉成对 + anim anchorFrom = 在途锚",
     rafMap.size === 1 && !!jx && jx[0] === "x"
-    && Math.abs(jx[1] - (hold - SPAN1)) < 1e-9 && Math.abs(jx[2] - hold) < 1e-9
+    && Math.abs(jx[1] - (1150 - SPAN1)) < 1e-9 && Math.abs(jx[2] - 1150) < 1e-9
     && !!jy && jy[0] === "y"
     && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === true
     && Math.abs(u._qbBeat.anim.anchorFrom - hold) < 1e-9
     && u._qbBeat.anim.anchorTo === 1150);
   const logLenB = u.setScaleLog.length;
   drain();
-  const xLog14 = u.setScaleLog.slice(logLenB).filter((r) => r[0] === "x");
+  const xLog14 = u.dispXLog.slice(logLenB).map((r) => ["x", r[0], r[1]]);
   ok("S14 收敛: 剩余位移滑完(min 从打断位单调滑向 1030, 全程无回跳) + 显式视口重申 [1030,1150]"
     + " + 锚记账落位", u._qbBeat.anim === null && u.setDataCount === 2
     && xLog14.length > 2
@@ -1191,8 +1201,8 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   u._qbBeat = mkBeat(1120, 30, SPAN1, 0, 0);   // 锚 1120, 尾 1150 -> delta=30 平移; 双轨有收敛面(shown=0 vs 尾值 30/60 经 _qbFxTrackNext -> needsTail=true), 断言面不变
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("S20b 起拍: 视口落滑动起点 [1000,1120](余量点 1000 恰贴视口左缘 —— 左缘裁剪数据在位)",
-    u.setScaleLog.length === 2 && u.setScaleLog[0][1] === 1000 && u.setScaleLog[0][2] === 1120);
+  ok("S20b 起拍: F1 视口一次钉最终锚 [1030,1150](余量点 1000 在视口左缘外 —— 列全宽 auto 被显式重申)",
+    u.setScaleLog.length === 2 && u.setScaleLog[0][1] === 1030 && u.setScaleLog[0][2] === 1150);
   drain();
   ok("S20b 收敛: setData 交还列全宽 auto [1000,1150] 被显式锚视口 [1030,1150] 覆盖(跨度恰名义窗)"
     + " —— 判定帧显式重申行删除即本断言红(变异盲区封堵)",
@@ -1209,10 +1219,10 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   u._qbBeat = mkBeat(1120, 30, SPAN1, 0, 0);   // 锚 1120, 尾 1150 -> delta=30 平移
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("S20c 起拍: 全列扫描钉 y=84(余量峰值 80 入档 —— 全列真值基准, 非可视窗) + 视口落滑动起点"
-    + " [1000,1120]",
+  ok("S20c 起拍: 全列扫描钉 y=84(余量峰值 80 入档 —— 全列真值基准, 非可视窗) + F1 视口一次钉"
+    + "最终锚 [1030,1150]",
     u.setScaleLog.length === 2 && u.setScaleLog[0][0] === "x"
-    && u.setScaleLog[0][1] === 1000 && u.setScaleLog[0][2] === 1120
+    && u.setScaleLog[0][1] === 1030 && u.setScaleLog[0][2] === 1150
     && u.setScaleLog[1][0] === "y" && u.setScaleLog[1][2] === 84);
   const ySeen20c = [];
   let guard20c = 0;
@@ -1359,13 +1369,9 @@ def test_frontend_qb_beat_kernel_battery():
                      r"this\._qbBeatStart\(scope, prev\);", js), \
         "续拉快路必须纯 setData 三列原样落袋 -> 同帧 _qbBeatStart(尾锚显式视口: 补点构造/继承" \
         "捕获退役 —— 打断续滑由判定帧读自身在途锚, 无捕获时序约束)"
-    # b. L0 成对: 判定帧摆回旧位 + 每帧 dx 归零 + 收敛帧 setData 交还 auto 后显式重申;
-    #    y 钉成对(I4 纵轴瞬时定档): x 提交会让 uPlot 按偏置可视窗重推 y(vendor qn: Kl.x 非 null
-    #    -> An(!0) -> y.auto 重算) —— 起拍/每个 shift 帧/收敛帧重申的 setScale("x") 必须成对补
-    #    setScale("y", 全窗真值档位), 纯数值收敛帧(y 钉 + redraw)同样要盖; 钉值口径 = 建图
-    #    range 单点(_qbYRange x _qbYCapOf), 不是显示尾值。
-    #    F5 摆回锚在真窗口上(min = xs[pad] - dxMin0(显示列首点真值实距, 补点不计入真窗口),
-    #    max = xs[n-1] - dxN —— 尾组推进拍 dx0=0 max 滑 si)
+    # b. S5 一拍一次提交 + 绘制层显示插值: 判定帧显式 setScale("x"/"y") 一次落真值; 动画帧
+    #    只更新 st.dispAnchor / tracks[k].shown, 由 _qbDrawBegin(L0 画布平移)/_qbDrawTail(L1
+    #    尾点叠描)消费 —— 帧里零 setScale、零 u.data 尾点改写(D9)。
     start_blk = re.search(r"_qbBeatStart\(scope, u\) \{\n(.*?)\n    \},", js_code, re.S)
     assert start_blk, "qb_traffic_chart.js 缺 _qbBeatStart(判定帧开工单点)"
     assert 'u.setScale("x", { min: vAnchor - j.span, max: vAnchor });' in start_blk.group(1), \
@@ -1373,21 +1379,21 @@ def test_frontend_qb_beat_kernel_battery():
         "显式视口是唯一真值 —— 含零变化早退拍/reduce 拍; vAnchor = 滑动起点或目标锚)"
     frame_blk = re.search(r"_qbBeatFrame\(scope\) \{\n(.*?)\n    \},", js, re.S)
     assert frame_blk, "qb_traffic_chart.js 缺 _qbBeatFrame(每帧推进单点)"
-    assert 'u.setScale("x", { min: anchor - a.span, max: anchor });' in frame_blk.group(1) \
-        and "const anchor = _qbAnimAnchorAt(a);" in frame_blk.group(1) \
-        and "if (anchor !== a.lastAnchor)" in frame_blk.group(1), \
-        "L0 每帧按真实毫秒推进: anchor = anchorFrom + easeOut(clock/shiftMs) x 位移(两缘同步" \
-        "平移 —— 尾锚显式视口; 提交守卫单锚位; 在途锚单点 _qbAnimAnchorAt 与打断续滑共用)"
-    # issue 26-11-17-0936 12:35 根因纠正 + 第五次取证上调阈值: 末帧 rem 极小令 x.min 落在
-    # 刻度整数边界前一丁点, uPlot splits 首刻位低一格单帧回跳。帧循环必须把 rem 低于阈值的
-    # 残差精确钳零, 且 dx/min/max 三个方向都用钳零后的 r 派生(只钳 dx 会让 min/max 仍带残差)。
-    # 真机捕获 clock=425 rem=1.71e-4 越过旧阈值 1e-4 未钳零, 残差 0.011px 却令整条网格线跳
-    # 一格 —— 阈值上调 1e-3 覆盖末段两帧(4.05e-4/1.71e-4)提前钳零, 几何偏差 <0.01px。
-    fb2 = frame_blk.group(1)
-    assert "const anchor = _qbAnimAnchorAt(a);" in fb2 \
-        and "if (anchor !== a.lastAnchor)" in fb2, \
-        "L0 末帧 ulp 吸附: 锚位须取自单点 _qbAnimAnchorAt(钳零在单点内, issue 26-11-17-0936 " \
-        "口径承袭 —— 残差视口令 splits 首刻位单帧回跳)"
+    fb = frame_blk.group(1)
+    assert "const anchor = _qbAnimAnchorAt(a);" in fb \
+        and "if (anchor !== a.lastAnchor)" in fb \
+        and "st.dispAnchor = anchor;" in fb, \
+        "L0 每帧按真实毫秒推进并写入绘制层显示锚(单点 _qbAnimAnchorAt, 提交守卫单锚位)"
+    assert 'u.setScale("x", { min: anchor - a.span' not in fb \
+        and 'u.setScale("y", { min: 0, max: a.yMax })' not in fb \
+        and "u.data[1][n - 1] = shown" not in fb \
+        and "u.data[2][n - 1] = shown" not in fb, \
+        "S5: 动画帧零二次 setScale / 零 u.data 尾点改写(data/scales 一拍一次真值)"
+    assert "_qbDrawBegin(u) {" in js and "_qbDrawTail(u, tk) {" in js \
+        and "drawClear: [(u) => this._qbDrawBegin(u)" in js \
+        and "(u) => this._qbDrawTail(u, tk)" in js \
+        and "(u) => this._qbDrawEnd(u)" in js, \
+        "L0/L1 显示插值必须落在 draw hooks(画布平移 + 尾点叠描), 不落提交面"
     vpfn = re.search(r"function _qbAnimAnchorAt\(a\) \{\n(.*?)\n\}", js, re.S)
     assert vpfn and "_qbFxEaseOut(a.clock / a.tl.shiftMs)" in vpfn.group(1) \
         and "a.anchorFrom + (a.anchorTo - a.anchorFrom) * e" in vpfn.group(1) \
@@ -1397,28 +1403,12 @@ def test_frontend_qb_beat_kernel_battery():
     assert "const _QB_FX_L0_SNAP_REM = 1e-3;" in js, \
         "L0 末帧 ulp 吸附阈值常量 _QB_FX_L0_SNAP_REM 缺位或未按第五次取证上调到 1e-3" \
         "(1e-4 不足: 真机 rem=1.71e-4 帧未钳零令 splits 首刻位单帧换格)"
-    # F5-2 契约适配(26-11-29): 判定帧钉值换本拍显示档 yMaxBeat(L1 收敛在途拍保持上拍显示档,
-    # 新档 defer 到收敛帧真值落袋同帧落地 —— S1-3 双跳根除), 帧循环钉值面 a.yMax 不变。
-    for name, blk, ypin in (
-        ("_qbBeatStart", start_blk.group(1), 'u.setScale("y", { min: 0, max: yMaxBeat });'),
-        ("_qbBeatFrame", frame_blk.group(1), 'u.setScale("y", { min: 0, max: a.yMax });')
-    ):
-        assert ypin in blk, \
-            f"{name} 缺 y 钉成对(x 提交不配 y 钉 = 动画期纵轴按偏置可视窗重推, I4 纵轴瞬时定档被破)"
-    sb, fb = start_blk.group(1), frame_blk.group(1)
+    assert 'u.setScale("y", { min: 0, max: yMaxBeat });' in start_blk.group(1), \
+        "判定帧 y 钉必须紧跟 x 显式视口(同一提交批, 缺 y = 该提交按可视窗重推 y)"
+    sb = start_blk.group(1)
     assert sb.index('u.setScale("x", { min: vAnchor - j.span') \
         < sb.index('u.setScale("y", { min: 0, max: yMaxBeat });'), \
-        "_qbBeatStart 的 y 钉必须紧跟 x 显式视口(同一提交批, 缺 y = 该提交按可视窗重推 y)"
-    assert fb.index('u.setScale("x", { min: anchor - a.span') \
-        < fb.index('u.setScale("y", { min: 0, max: a.yMax });'), \
-        "_qbBeatFrame 的 y 钉必须紧跟 x 提交(同一提交批)"
-    # 纯数值收敛帧必须先钉 y 再 redraw(S2-a 起 _qbBeatFrame 前段还有次区相位的清理 redraw,
-    # 全方法体首现下标比对失真 —— 改在 tailChanged 块内定位, 守的是同一对不变量)
-    tail_conv = re.search(r"if \(tailChanged && !dxChanged\) \{\n(.*?)\n      \}", frame_blk.group(1), re.S)
-    assert tail_conv and 'u.setScale("y", { min: 0, max: a.yMax });' in tail_conv.group(1) \
-        and tail_conv.group(1).index('u.setScale("y", { min: 0, max: a.yMax });') \
-        < tail_conv.group(1).index("u.redraw();"), \
-        "纯数值收敛帧必须先钉 y 再 redraw(redraw 内部 setScale(x, current) 同样触发 y 重推)"
+        "_qbBeatStart 的 y 钉必须紧跟 x 显式视口(同一提交批)"
     # S2d: yMax 计算迁入 store 快照(commit 落袋时按 points × yCap 算), chart 帧面只读快照,
     # 不在帧内现算峰值(也不按锚窗可视数据重推) —— 静态钉 store 定义 + chart 读点两侧。
     assert "function _qbYMaxOf(points, cap) {" in store_js \

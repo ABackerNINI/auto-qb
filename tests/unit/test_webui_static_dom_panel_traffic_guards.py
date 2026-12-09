@@ -550,13 +550,16 @@ def test_frontend_qb_traffic_yaxis_and_annotation():
     assert "function _qbYRange(" not in js, \
         "chart 侧残留 _qbYRange 副本(S2d r1-F2: 公式全库唯一在 store, 副本即两把尺)"
     # S2-a 起钩子序即 I6 图层序(vendor 1.6.32 实证: drawAxes 在 Dl.axes 末尾 = 网格后、系列前):
-    # drawClear = 斜纹(恒最底), drawAxes = 几何/N 层(网格后系列前), draw = 限速线 → 锚(系列之上)
-    assert "drawClear: [(u) => this._qbDrawGaps(u, tk)]" in js, \
-        "缺缺口斜纹 drawClear 钩子(恒最底, 与网格相互独立)"
+    # S5: drawClear = 画层变换起点(_qbDrawBegin) → 斜纹(恒最底), drawAxes = 几何/N 层(网格后系列前),
+    # draw = 尾点插值(_qbDrawTail) → 限速线 → 曲线辉光 → 锚(系列之上) → 画层还原(_qbDrawEnd)
+    assert "drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk)]" in js, \
+        "缺缺口斜纹 drawClear 钩子(恒最底, 与网格相互独立; S5 前置 _qbDrawBegin 画层变换)"
     assert "drawAxes: [(u) => this._qbDrawFx(u, tk)]" in js, \
         "缺 fx 装饰段 drawAxes 钩子(网格之后、系列原生之前 —— 挂 drawClear 会被网格盖住, I6 层序)"
-    assert "draw: [(u) => this._qbDrawLimits(u, tk), (u) => this._qbDrawFxCurveGlow(u, tk), (u) => this._qbDrawFxAnchor(u, tk)]" in js, \
-        "缺限速虚线 draw 钩子(画在系列之上; 曲线辉光常驻段居中, 锚段紧随其后)"
+    assert "draw: [(u) => this._qbDrawTail(u, tk), (u) => this._qbDrawLimits(u, tk)," in js, \
+        "缺限速虚线 draw 钩子(画在系列之上; S5 前置 _qbDrawTail 尾点插值)"
+    assert "(u) => this._qbDrawFxAnchor(u, tk),\n            (u) => this._qbDrawEnd(u)]" in js, \
+        "缺锚段/画层还原 draw 钩子(曲线辉光常驻段居中, 锚段紧随其后, S5 末位 _qbDrawEnd)"
 
     # 6. 重启缝提示(P4, plan 26-10-15-0829): 判据单点 + computed 消费单点 + 模板提示行
     #    (node 真跑在上面第 2 段电池里; 这里钉接线与文案单源)
