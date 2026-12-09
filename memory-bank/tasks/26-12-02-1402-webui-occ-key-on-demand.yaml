@@ -1,3 +1,4 @@
+key: webui-occ-key-on-demand
 topic: webui-occ-key-on-demand
 plan: ''
 issues:
@@ -20,5 +21,10 @@ events:
   step: ''
   from: ''
   to: 'issue 26-12-02-1321 被计划 26-12-05-0050 取代(S7 收口): issue HTML 状态与 badge 标 Superseded, kicker 与 §07 记 D1/D16 覆盖; 本计划已落地组短号+字段级协议, 该议题随之关闭'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 8c4ad9007139a88291cb873aa878dbe5c3eabe753e5b2ba8a704c7c948316ebc
+checksum: af761bd189a5f80a76aaf737c2d0cff3249e1cffa40f05f17b64be5beb8e214b

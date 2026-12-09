@@ -1,3 +1,4 @@
+key: relocate-anchor-handover-collision
 topic: relocate-anchor-handover-collision
 plan: ''
 issues:
@@ -59,5 +60,10 @@ events:
   step: ''
   from: ''
   to: '评审 r1 自查闭合对照表: 独立 reviewer pre PASS + findings=[] 真实交件, post/ingest 收件0; 首轮后增量7行(pack 口径) <=30, 无 blocker 修复且未触敏感面/红线 -> 自查通道; 无发现需修/入池; 计数 修0/入池0/检0/0/轮1; 基499394690d16; 全量 test.full 7559 passed+8 skipped 全绿, kb.check/doc.links/doc.caps strict 绿'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: '共享 topic 5 条 issue: docs-agents-md-stale-pitfall-writing 与 kb-cap-debt-flaky-guards-slices 两项已完成; 剩余 3 条 relocate bug(a8-alias-handover / foreign-detect-sibling-group / summ-ignores-started)未修, 保持 In Progress, 全部修完再清 hold'
-checksum: f4a507a1bf7669a60cbf6e9f0ff1f2405055302db9adab64a4d7fd8babf2e569
+checksum: 33b0f7924341e3769ad19e320998020a6b93bce53f4d0af37b51edf73bb720bd

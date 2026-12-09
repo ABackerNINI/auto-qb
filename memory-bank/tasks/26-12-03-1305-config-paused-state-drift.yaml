@@ -1,3 +1,4 @@
+key: config-paused-state-drift
 topic: config-paused-state-drift
 plan: ''
 issues:
@@ -9,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-03 13:05
-events: []
+events:
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 13f6834514b9a538a0e57ab2b0dba678fb1e54676a535f971029eb6a9ced925a
+checksum: 20fcc17f373f0cb0e49fee855b1e9903d8e2affda922ec0218a7a06c4ce43cca

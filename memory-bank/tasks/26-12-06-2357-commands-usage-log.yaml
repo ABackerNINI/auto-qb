@@ -1,3 +1,4 @@
+key: commands-usage-log
 topic: commands-usage-log
 plan: ''
 issues:
@@ -9,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-06 23:57
-events: []
+events:
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: ec72cc60e2f3888fc6b7ec06840c4634c3855ef3c3056f0c898881aea9623836
+checksum: b2251371f1ee9dd1f6c35635d73e66b043ecfe813a3c043b72afa478f276d90c

@@ -1,3 +1,4 @@
+key: webui-notice-panel-redesign
 topic: webui-notice-panel-redesign
 plan: memory-bank/plans/26-12-07-2105-plan-webui-notice-panel-redesign.html
 issues: []
@@ -90,5 +91,10 @@ events:
   step: ''
   from: ''
   to: '接缝批评审F1-F3修复: toast两行改SKINS_ALL四皮肤只读取证, 守阵拆成shared_typo/typo分面判据, 消除flux与共载面互相掩盖'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: de4a9488398c033ad02dc51297d2d3b5794490c2eccb3e27e78d81f220ac0dff
+checksum: 3af1a69bad6d9f669d9253e3e6da2783152a9f749ee2b81d0cb4a83f81e9f049

@@ -1,3 +1,4 @@
+key: webui-traffic-visible-beat
 topic: webui-traffic-visible-beat
 plan: memory-bank/plans/26-12-09-0651-plan-webui-traffic-visible-beat.html
 issues: []
@@ -92,5 +93,10 @@ events:
   step: ''
   from: ''
   to: '取证+判据修正批: 四皮肤双口径取证定位三条红为判据测错对象(非画面症状, 生产代码零改); 三条判据改 seq A/B-C对账/level分级周期/回场落地口径, 抽纯函数rm07_judges.py+11条可证伪单测(注入症状判红); 四皮肤判据修正后全PASS, 取证报告26-12-09-1707建并回写§04'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: 三条真机判据仍红(§08-1 每拍回零 19~25/64 且 Δt 越界 19; §08-3 辉光上升沿 1<4; §08-4 回场镜拍 10~11>1), 按 plan §08 DoD 任一红即不通过, 保持 In Progress 不收口
-checksum: b25e7dc635e445891f3376efc82c11ebe5312d1bd28d1b02f472fd5cdc1c0a7b
+checksum: fc313c862bc9b0bb66065bc60a4ae1dc3c9ce531507b54f902bb2fae2c90692b

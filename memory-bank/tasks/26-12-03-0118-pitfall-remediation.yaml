@@ -1,3 +1,4 @@
+key: pitfall-remediation
 topic: pitfall-remediation
 plan: memory-bank/plans/26-12-03-0106-plan-pitfall-remediation.html
 issues: []
@@ -106,5 +107,10 @@ events:
   step: ''
   from: ''
   to: 'P2 实施与验收: 子智能体分两路落地 S1(basetemp 根集登记)/S2-S3(combobox DOM 派生+按住时序守阵), S4 坑档外迁留一行指针; 主会话复核 diff 并跑定向/全量/e2e fast 全绿, 红验探针红转绿'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 37db3ec1caa916f4f502af010157bbdba2f5bc1be43867285a93462cbbe886b2
+checksum: 670df25f36dc7b82066ed1e7292d9d6427efc56caeda18595dfdf517c24a2738

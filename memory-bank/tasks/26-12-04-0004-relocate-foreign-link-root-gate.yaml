@@ -1,3 +1,4 @@
+key: relocate-foreign-link-root-gate
 topic: relocate-foreign-link-root-gate
 plan: memory-bank/plans/26-12-04-0004-plan-relocate-foreign-link-root-gate.html
 issues: []
@@ -60,5 +61,10 @@ events:
   step: ''
   from: ''
   to: '实施完成并验收: 建链锚+成员豁免+文案+WEBUI实际建链位置, 定向177P/全量7232P7S'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: fb1174f4f1c2e1ad2d9ddbff2b42f450b680aadb57bd7b38a019ad4dd2ab5840
+checksum: 9159b34bd5a8288e3395442afefe16693eebb8d9af34cfa44f06be61c94d9e38

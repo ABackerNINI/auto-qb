@@ -1,3 +1,4 @@
+key: webui-state-delivery-overhaul
 topic: webui-state-delivery-overhaul
 plan: memory-bank/plans/26-12-05-0050-plan-webui-state-delivery-overhaul.html
 issues: []
@@ -160,5 +161,10 @@ events:
   step: s7-closeout
   from: open
   to: done
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: a5a4a231482f36d56a8b523339193e723627831c8960abcdbc425a2b8dd4aafd
+checksum: a7fed087067bb4f07965bbb59e268eb128ce999d027e269c458dfa5fa12f0594

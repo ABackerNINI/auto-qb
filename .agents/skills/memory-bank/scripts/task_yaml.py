@@ -7,7 +7,12 @@ progress status. callers (`kb.new plan/issue/task`, `kb.step`, `kb.state`,
 status vocabulary.
 
 Fields (single point `SCHEMA_FIELDS`):
-    topic, plan, issues, status, steps_provisional, steps, events, hold, checksum
+    key, topic, plan, issues, status, steps_provisional, steps, events, hold, checksum
+
+`key` is the task identity (globally unique across all task YAMLs); `topic` is only a
+view grouping and never merges tasks. `new_document` derives `key=topic` when the
+caller omits it, so legacy call sites stay valid while the stored field is always
+non-empty. Global uniqueness is checked by `kb.state --check` (I1/I6).
 
 Step states (`STEP_STATES`) are the machine-zone vocabulary, deliberately
 separate from the 4-word archive status vocabulary (`_common.TASK_STATUSES`).
@@ -27,6 +32,7 @@ import timekit  # noqa: E402  (timestamp authority; injected via moment=None)
 from _common import TASK_STATUSES  # noqa: E402  (4-word archive vocabulary, single point)
 
 SCHEMA_FIELDS = (
+    "key",
     "topic",
     "plan",
     "issues",
@@ -63,6 +69,7 @@ def _canonical(data: dict) -> dict:
     for event in data.get("events") or []:
         events.append({key: str(event.get(key, "") or "") for key in EVENT_FIELDS})
     return {
+        "key": str(data.get("key", "") or ""),
         "topic": str(data.get("topic", "") or ""),
         "plan": str(data.get("plan", "") or ""),
         "issues": [str(ref) for ref in (data.get("issues") or [])],
@@ -86,6 +93,8 @@ def _validate(data: dict) -> dict:
     if missing:
         raise ValueError(f"task YAML missing field(s): {', '.join(missing)}")
     canonical = _canonical(data)
+    if not canonical["key"].strip():
+        raise ValueError("task YAML key must not be empty")
     if not canonical["topic"]:
         raise ValueError("task YAML topic must not be empty")
     if canonical["status"] not in TASK_STATUSES:
@@ -112,7 +121,7 @@ def verify_checksum(data: dict) -> bool:
 
 
 def document(data: dict) -> dict:
-    """Return a full document with a freshly computed checksum."""
+    """Return a full document (key included) with a freshly computed checksum."""
     canonical = _validate(data)
     canonical["checksum"] = compute_checksum(canonical)
     return canonical
@@ -121,6 +130,7 @@ def document(data: dict) -> dict:
 def new_document(
     topic: str,
     *,
+    key: str | None = None,
     plan: str = "",
     issues=(),
     status: str = "Open",
@@ -130,10 +140,17 @@ def new_document(
     hold: str = "",
     moment=None,
 ) -> dict:
-    """Create a task document. `moment` comes from `timekit.now()` at the call site."""
+    """Create a task document. `moment` comes from `timekit.now()` at the call site.
+
+    `key` defaults to `topic` so existing call sites keep working; an explicit empty
+    key is rejected by `_validate` rather than silently replaced.
+    """
     moment = moment or timekit.now()
+    if key is None:
+        key = topic
     return document(
         {
+            "key": key,
             "topic": topic,
             "plan": plan,
             "issues": list(issues),
@@ -179,6 +196,7 @@ def make_steps(ids, moment=None) -> list[dict]:
 def merge(
     existing: dict,
     *,
+    key: str | None = None,
     plan: str = "",
     issues=(),
     steps=(),
@@ -187,9 +205,13 @@ def merge(
     """Merge by step id: done steps keep their state/evidence/updated; new ids append.
 
     `plan` and `issues` only grow - a later issue must not erase a plan link and
-    a later plan must not erase already-claimed issues.
+    a later plan must not erase already-claimed issues. `key` is the task identity:
+    `None` keeps the existing value, an equal value is a no-op, a different value
+    is rejected (merge never silently rebinds a task to another identity).
     """
     data = _validate(existing)
+    if key is not None and key != data["key"]:
+        raise ValueError(f"task key mismatch: existing {data['key']!r} != requested {key!r}")
     if plan and plan != data["plan"]:
         data["plan"] = plan
     for ref in issues:

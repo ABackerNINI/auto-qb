@@ -1,3 +1,4 @@
+key: setup-logging-handler-clear-recheck
 topic: setup-logging-handler-clear-recheck
 plan: ''
 issues:
@@ -9,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-03 13:09
-events: []
+events:
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: b9d172af16bffa847b46fcc8b36e840fbf4f3e386b09328865bf4c3b1f744ad5
+checksum: 9458c086c579ace3c8588c785e9baf90426a520df4f4f6470b22bb76999c918e

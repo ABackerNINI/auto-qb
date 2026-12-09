@@ -1,3 +1,4 @@
+key: review-dispatch-open-round-guard
 topic: review-dispatch-open-round-guard
 plan: ''
 issues:
@@ -30,5 +31,10 @@ events:
   step: ''
   from: ''
   to: '评审 r1 三条按 fix 处置: anomaly 且 void 未落时 verify post 补落 void(脚本闭合路, 文案「已作废该轮」) + config note 与坑档 guard 口径同步(缺开工自检证据或已是 anomaly 判 void, 证据有效判 pass); 新增 1 条用例, review 包 279 passed; r2 复评 closed 3/new 0; 同步远端 10 笔后全量 7432 passed + 8 skipped; 基线切片数字更新'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 0ebb7c3dc3a0c405f1a91401e7f60ed8476b05d389c33fc941a69e0be9bcccc2
+checksum: 92ddd2895bfbe81dc8f5f599b9515e1d5c1b45e22bf33393535a3d6e941488cb

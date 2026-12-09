@@ -1,3 +1,4 @@
+key: dev-commands-surface-slim
 topic: dev-commands-surface-slim
 plan: memory-bank/plans/26-12-06-2359-plan-dev-commands-surface-slim.html
 issues: []
@@ -105,5 +106,10 @@ events:
   step: ''
   from: ''
   to: 'C5 评审与三轮复评收口: r1 三面(正确性零发现/安全1 minor/测试缺口1 minor), 发现x修复对照 —— F1 minor tests/unit/test_commands_engine.py:352 安全面 _FULL_FILE_ALLOWLIST 三文件整文件豁免过宽(未来在其中新增真退役 id 调用会漏检), 用户先拍板 A 扩白名单后二次拍板收紧为精确豁免, 修法=_EXACT_ALLOWED_FILES 三元组(path,lineno,tid)精确映射(:310)+_allowed_literal 按 (posix,lineno)->tid 判定(:348), 只放行 howto-add-command.md:22 / run.py:248 的 real.seed.list 与 why.md:183 的 mutants.run, 同文件其它行(含同字面量)判红, why.md C3 评审历史口径原文未改; F2 minor :459 测试缺口 decoy 边界探针只测前向点号与后向字母/下划线, 修法=补前后字母数字下划线点号连字符共10方向近似串+三文件已知行放行/下一行同字面量判红探针; r2 复评(触安全敏感面不能自查)三面, 正确性零发现/安全零发现确认 F1 过宽真消除/测试缺口 1 minor F3= decoy 缺前向连字符探针, 修法=:464 加 k=-release.tag 补第11条, 边界类5字符前后10方向全齐; r3 复评三面全零发现,F1/F2/F3 均未回退, 11 文件指纹与基线一致; 三轮 pre 首行为 offline note, 按现态 local 重跑判 PASS 后归一化。最终 counts 修3/入池0/检3/3/轮3; test.pkg 829 passed+78 subtests; test.full 闸门 467s 全绿'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 836ea8d9027c58663b10cba441cbd9f5174c486472d917658965de4cdb86e7d7
+checksum: 16a1315219ce051df915a33d56fbd0e8949909655d4e29df412fd7105a5bff17

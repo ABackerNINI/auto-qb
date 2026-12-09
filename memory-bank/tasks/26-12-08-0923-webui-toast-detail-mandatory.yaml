@@ -1,3 +1,4 @@
+key: webui-toast-detail-mandatory
 topic: webui-toast-detail-mandatory
 plan: memory-bank/plans/26-12-08-0923-plan-webui-toast-detail-mandatory.html
 issues: []
@@ -46,5 +47,10 @@ events:
   step: ''
   from: ''
   to: 'S1-S4 全落地: 调用点全量非空明细 + 模板恒两节点 + 写时守阵零基线 + e2e 节点级断言; test.quick 绿, targeted e2e 绿'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 3babfd0d7aedb531354b672d0748623d107ff87f01edd7b544437e17fcfa47a5
+checksum: 8cbc18c4d431699f8806c24f9b31fa3cd261240d2c158dea3399b704443ae873

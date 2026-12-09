@@ -1,3 +1,4 @@
+key: relocate-probe-sse-terminal-loss
 topic: relocate-probe-sse-terminal-loss
 plan: ''
 issues:
@@ -9,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-02 06:58
-events: []
+events:
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: c069f926262477c90ad5c3d92e052a9e3957e575eef0f61e1614c144e49e5b45
+checksum: 90388774cb4a6ea8555fd3fafa3ea4e680db492946f31de17ede1d33d3bb65e2

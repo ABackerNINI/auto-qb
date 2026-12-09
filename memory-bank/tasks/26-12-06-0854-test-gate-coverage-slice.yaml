@@ -1,3 +1,4 @@
+key: test-gate-coverage-slice
 topic: test-gate-coverage-slice
 plan: memory-bank/plans/26-12-06-0854-plan-test-gate-coverage-slice.html
 issues: []
@@ -51,5 +52,10 @@ events:
   step: ''
   from: ''
   to: '计划 0854 R4 追加: D13 临时降档已由覆盖债补测结清, 档位恢复 99.5/99.0, 正文/D13 冻结不改'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 5e22db2f53c01ab769b413b0b564a949f7592f0710ca5b902446dd1a861b013c
+checksum: 267d362f43e19642bbde482538ab3dd0c27595700b9463bfb0645acf3ebeb0de

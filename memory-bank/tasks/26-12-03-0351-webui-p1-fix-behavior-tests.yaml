@@ -1,3 +1,4 @@
+key: webui-p1-fix-behavior-tests
 topic: webui-p1-fix-behavior-tests
 plan: ''
 issues:
@@ -20,5 +21,10 @@ events:
   step: ''
   from: ''
   to: 补齐 WEB UI P1 改案 S2/S3 三处新增行为的静态守阵并逐条红验, 全量全绿(见 kb.baseline), 关联 issue 翻 Done
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 71830dd768705a4105be2f1341c8a0319c4c3bebf65e967a00c1b6201e774b5c
+checksum: c28af3454db7df11d99251c97081f1fce4304eaed3e2744e24a0c8ec89048419

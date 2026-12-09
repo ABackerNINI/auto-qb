@@ -1,3 +1,4 @@
+key: coverage-debt-99-26
 topic: coverage-debt-99-26
 plan: ''
 issues:
@@ -20,5 +21,10 @@ events:
   step: ''
   from: ''
   to: '覆盖债收口: 补测后抬回 99.5/99.0, issue 翻 Done, 8 缺口文件全闭, Windows 99.6220%/Linux 99.17%'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 2d5ade5c9acab1fbe9886293daf1bef6d293d282b2c7bbd40473be194fdd2c6b
+checksum: 0520300e0c716d8bd32d6d7b3e336a3669b4244819177dfd31fdf1e605e94553

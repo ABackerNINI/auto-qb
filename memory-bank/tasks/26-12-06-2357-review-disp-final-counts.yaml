@@ -1,3 +1,4 @@
+key: review-disp-final-counts
 topic: review-disp-final-counts
 plan: ''
 issues:
@@ -9,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-06 23:57
-events: []
+events:
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: a52bda5c64f736cf9f8016827d3eb353c1ddb566ed14fec234aadc641d956da4
+checksum: 7143ae4ef1d6128f9c7b0f1415a6fa66a67cce9efd7ead5e6e25ced59727e838

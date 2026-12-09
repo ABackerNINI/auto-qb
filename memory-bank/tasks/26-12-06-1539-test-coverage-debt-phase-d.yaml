@@ -1,3 +1,4 @@
+key: test-coverage-debt-phase-d
 topic: test-coverage-debt-phase-d
 plan: ''
 issues: []
@@ -10,5 +11,10 @@ events:
   step: ''
   from: ''
   to: 'Phase D 补测 traffic_sample_events 13 单位 + fastresume 11 单位: 纯函数/替身定向缺口全闭, quick 7486 passed'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 6363a20a5a0f7dfb55b2963adc23184c1e673bdf807a618d075c2e4d3cf926e2
+checksum: 68d4bedeb0dd07e297436fa27762b43233d13270c0684827a7d198593d1bf28e

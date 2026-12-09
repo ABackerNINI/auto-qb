@@ -1,3 +1,4 @@
+key: pitfall-migration-cleanup
 topic: pitfall-migration-cleanup
 plan: memory-bank/plans/26-12-04-0822-plan-pitfall-migration-cleanup.html
 issues: []
@@ -38,5 +39,10 @@ events:
   step: ''
   from: ''
   to: 在坑档结构化 0912 的 convention 步给 0822 前序计划加作废横幅，口径按 0912 R3 收窄：§05 与三档处置顺序作废，kb.history 与机制单点由新计划承接；仅改计划 HTML 加横幅，未改其它内容
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: b4f030e682bd4bcad896fc6e265f078c7486018e014d1644623194200de5745c
+checksum: 978a4b7231cafb56eb481bf13f8b0e8b8afb4a35259ef30586fc5493838181fc

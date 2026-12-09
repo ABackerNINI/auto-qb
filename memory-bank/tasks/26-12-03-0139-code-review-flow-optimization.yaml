@@ -1,3 +1,4 @@
+key: code-review-flow-optimization
 topic: code-review-flow-optimization
 plan: memory-bank/plans/26-12-03-0245-plan-code-review-flow-optimization.html
 issues: []
@@ -56,5 +57,10 @@ events:
   step: ''
   from: ''
   to: d73d6292f review 流程优化立项：本任务 plan 26-12-03-0245 再改 doc-refs 反向声明，仅元数据补链，非本任务实质改动
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: c4681180d0156a4dbfe2c3b423092b17909e7370ef76adede27eeb9a069c8d27
+checksum: 5bb091969f0f0d57926bc923f0fffca273ebb0a9cfb8888b687ea1c6d652d39d

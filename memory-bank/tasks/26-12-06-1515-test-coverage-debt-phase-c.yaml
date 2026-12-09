@@ -1,3 +1,4 @@
+key: test-coverage-debt-phase-c
 topic: test-coverage-debt-phase-c
 plan: ''
 issues: []
@@ -10,5 +11,10 @@ events:
   step: ''
   from: ''
   to: 'Phase C 补测 runtime_transfer 24 单位 + runtime_views 21 单位: 不改 src, 定向缺口全闭, quick 7478 passed'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: afb88b64e658767dd804feb0eb192168048c17f852d01f34511fa862e6890acc
+checksum: f26bbf16534dd2a84b4fcac28f0a8f8e337879776d061b0522b19f82609ed8a4

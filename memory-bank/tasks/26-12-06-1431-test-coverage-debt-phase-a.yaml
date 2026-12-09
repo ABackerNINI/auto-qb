@@ -1,3 +1,4 @@
+key: test-coverage-debt-phase-a
 topic: test-coverage-debt-phase-a
 plan: ''
 issues: []
@@ -10,5 +11,10 @@ events:
   step: ''
   from: ''
   to: Phase A 补测 open_path_diag/acc ledger/runtime_commands 三文件共 15 用例, 覆盖率 99.26->99.39
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: e29f44bf9b80d2f457d17399df75cbceec498edbb6b0d6d49fd3c45671e91a24
+checksum: 13c49c59f0827d574b7e3eb223efc0a4239bf74e34252273c9fe3685a8316fac

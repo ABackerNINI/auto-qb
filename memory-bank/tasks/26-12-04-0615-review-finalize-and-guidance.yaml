@@ -1,3 +1,4 @@
+key: review-finalize-and-guidance
 topic: review-finalize-and-guidance
 plan: memory-bank/plans/26-12-04-0615-plan-review-finalize-and-guidance.html
 issues: []
@@ -69,5 +70,10 @@ events:
   step: ''
   from: ''
   to: ff24e16e9 收尾：B2-B5 六步全 done，plan 级联 Done，补记本轮工位记账事件
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: a0bd735da51613ddd170ac551b6cece001698347105112e6f6d5db0b83510676
+checksum: 213267102c9eb23204d1c4524c1ffd8197fad88be342e206bc292f3e28f58992

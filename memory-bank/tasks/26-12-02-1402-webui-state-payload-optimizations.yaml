@@ -1,3 +1,4 @@
+key: webui-state-payload-optimizations
 topic: webui-state-payload-optimizations
 plan: ''
 issues:
@@ -20,5 +21,10 @@ events:
   step: ''
   from: ''
   to: 'issue 26-12-02-1322 被计划 26-12-05-0050 取代(S7 收口): issue HTML 状态与 badge 标 Superseded, kicker 与 §07 记 D1/D16 覆盖; 本计划已落地组短号+字段级+singles hash+gzip, 该议题随之关闭'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: ebcb67680bca9a6716d8c10cea2f14c1e57b6f48d68fca0a578434f4130c804d
+checksum: 2de9b48c96ce2de728c1ddbb23e432adc57fed42d97a911b7f1777ab185851d9

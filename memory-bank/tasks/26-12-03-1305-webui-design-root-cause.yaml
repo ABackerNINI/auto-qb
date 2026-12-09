@@ -1,3 +1,4 @@
+key: webui-design-root-cause
 topic: webui-design-root-cause
 plan: memory-bank/plans/26-12-03-1306-plan-webui-design-root-cause.html
 issues:
@@ -125,5 +126,10 @@ events:
   step: ''
   from: ''
   to: S5 后独立审查发现评审留痕诚信缺口（S5 r3 自评自审 / S4 r1 事后补 post / 检 0/0 解释错误），新增 review-integrity-retro.md 复盘并修正基线过时计数；重做 S5 独立评审两面零发现收口
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: bd48279c8a61f6d3340cf552e66ac7e6917bf4a4571fd3a6da1b2ed4b466eea6
+checksum: 8f1c03176ceb4163518e8361eca1d370099097bf053d507ee5e1b49e4e44e201

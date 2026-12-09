@@ -1,3 +1,4 @@
+key: webui-traffic-store-seam
 topic: webui-traffic-store-seam
 plan: memory-bank/plans/26-12-07-1911-plan-webui-traffic-store-seam.html
 issues: []
@@ -167,5 +168,10 @@ events:
   step: ''
   from: ''
   to: 旧计划 26-12-07-1911 已由新计划 26-12-09-0651 取代并翻 Superseded; 本条仅记状态翻转, 不改步骤与既有事件
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 9d59d2a30ed2d43298bb476ef6b4bcc05e3783749d0a59b13fcc995532d4b854
+checksum: 81fcff61846a70b4bdce24aa30daf363be9af69e99a01a9c7645065a4c9d7039

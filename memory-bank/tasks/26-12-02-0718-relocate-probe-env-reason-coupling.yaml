@@ -1,3 +1,4 @@
+key: relocate-probe-env-reason-coupling
 topic: relocate-probe-env-reason-coupling
 plan: ''
 issues:
@@ -9,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-02 06:58
-events: []
+events:
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 10c55d277f356ca9b4fd973c5028a2800eff65470a97d870e6ec9e7a9bcd2177
+checksum: 9185f22a22bc3ecbc1e46e2ef7ca36e6516ff2ff8e79a47f8662de9aabec7fe7

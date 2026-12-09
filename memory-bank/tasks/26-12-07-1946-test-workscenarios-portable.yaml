@@ -1,3 +1,4 @@
+key: test-workscenarios-portable
 topic: test-workscenarios-portable
 plan: memory-bank/plans/26-12-07-1946-plan-test-workscenarios-portable.html
 issues: []
@@ -46,5 +47,10 @@ events:
   step: ''
   from: ''
   to: 场景套件搬进 skill tests/ 并解除四处硬挂钩
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: c074d25dc0dfcf5b4194a3073ed0de1a094752fa2880d98a28ed53db051eda36
+checksum: fe54eb6d61aabaa633dd73c9ef885ada6b85202af438766fca4f45a9e8a9de0f

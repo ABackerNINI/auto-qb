@@ -1,3 +1,4 @@
+key: webui-occ-key-short-fingerprint
 topic: webui-occ-key-short-fingerprint
 plan: memory-bank/plans/26-12-02-1259-plan-webui-occ-key-short-fingerprint.html
 issues: []
@@ -51,5 +52,10 @@ events:
   step: ''
   from: ''
   to: 为 webui-state-delivery-overhaul 立项做 D4 双向补链，仅改计划件 26-12-02-1259 的 doc-refs 元数据行（反向声明），非本任务实质改动
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 1e06b508ec5c5974f79c0c9200a985e0afca3645f92e773cc77859df9befbc2e
+checksum: 62941ee05c4cb7f76fe145bd555996d415897819d94e6f2f836a90511d4142a7

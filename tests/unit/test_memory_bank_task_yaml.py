@@ -7,7 +7,13 @@ schema / 步骤合并 / checksum 的单点在 memory-bank skill 的 `scripts/tas
 
 ## 测试计划
 
-- test_task_yaml_schema_roundtrip_and_checksum: 九个字段齐; write/read 往返一致;
+- test_task_yaml_key_required_nonempty_and_derived: P0/I1 key 为独立身份字段; 缺省从 topic
+  派生, 显式空/空白/缺字段 fail-fast; key 进 checksum; merge 不得静默改身份
+- test_task_yaml_backfilled_key_document_validates: 存量 YAML 走 API 回填 key=topic 后重算
+  checksum, read/verify 全绿, 手改 key 必红
+- test_task_key_uniqueness_is_global_via_state_check: I6 全局唯一性由 kb.state --check 跨全库
+  判红(不在 _check_one); 不重复时复绿
+- test_task_yaml_schema_roundtrip_and_checksum: 十个字段齐; write/read 往返一致;
   verify_checksum 对正常件为真、对手改 step 为假; 非法状态(非 _common.TASK_STATUSES)、
   blocked 缺 reason、未知字段全 fail-fast (红绿双验: 证明绿不是恒绿)
 - test_new_doc_plan_creates_task_yaml_with_steps: `kb.new plan --steps` 原子建同 topic
@@ -61,7 +67,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from datetime import timedelta
 from pathlib import Path
 
-from kb_test_support import SKILL_SCRIPTS, _gen_doc_map, _new_doc, _p2_fixture
+from kb_test_support import SKILL_SCRIPTS, _gen_doc_map, _new_doc, _p2_fixture, _task_state
 
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
@@ -86,7 +92,7 @@ def _chain_is_green(docmap, root: Path, mb: Path) -> None:
 
 
 def test_task_yaml_schema_roundtrip_and_checksum(tmp_path: Path) -> None:
-    """九字段齐; 校验和只认机器区, 手改必红; 状态词表 reuse _common.TASK_STATUSES。"""
+    """十字段齐; 校验和只认机器区, 手改必红; 状态词表 reuse _common.TASK_STATUSES。"""
     doc = task_yaml.new_document(
         "docs-schema", issues=["memory-bank/issues/x.html"], steps=task_yaml.make_steps(["verify"])
     )
@@ -130,6 +136,76 @@ def test_task_yaml_schema_roundtrip_and_checksum(tmp_path: Path) -> None:
         assert "unknown field" in str(exc)
     else:
         raise AssertionError("SCHEMA_FIELDS 之外的键必须 fail-fast")
+
+
+def test_task_yaml_key_required_nonempty_and_derived() -> None:
+    """P0/I1: key 是 task 身份; 缺省从 topic 派生, 显式空值/缺字段 fail-fast。"""
+    derived = task_yaml.new_document("docs-key-derived")
+    assert derived["key"] == "docs-key-derived", "老调用点不传 key 时派生 topic, 但落地字段非空"
+    explicit = task_yaml.new_document("docs-key-explicit", key="chosen-key")
+    assert explicit["key"] == "chosen-key"
+    assert task_yaml.compute_checksum(derived) != task_yaml.compute_checksum(explicit), "key 必须进 checksum"
+
+    for label, key in (("缺失", None), ("空串", ""), ("纯空白", "   ")):
+        bad = dict(derived)
+        if key is None:
+            del bad["key"]
+        else:
+            bad["key"] = key
+        try:
+            task_yaml.document(bad)
+        except ValueError as exc:
+            assert "key" in str(exc), f"{label} key 必须报 key 字段: {exc}"
+        else:
+            raise AssertionError(f"{label} key 必须 fail-fast")
+
+    assert task_yaml.merge(derived, key=derived["key"]) == derived, "同 key 合并幂等"
+    try:
+        task_yaml.merge(derived, key="other-key")
+    except ValueError as exc:
+        assert "key mismatch" in str(exc)
+    else:
+        raise AssertionError("merge 不得静默改写 task 身份")
+
+
+def test_task_yaml_backfilled_key_document_validates(tmp_path: Path) -> None:
+    """§08 回填形态: 旧文档无 key -> 走 API 补 key=topic 并重算 checksum。"""
+    legacy = task_yaml.new_document("docs-backfilled", steps=task_yaml.make_steps(["verify"]))
+    del legacy["key"]
+    legacy["checksum"] = ""
+    legacy["key"] = legacy["topic"]
+    path = tmp_path / "26-12-09-0000-docs-backfilled.yaml"
+    task_yaml.write(path, legacy)
+    loaded = task_yaml.read(path)
+    assert loaded["key"] == "docs-backfilled"
+    assert task_yaml.verify_checksum(loaded), "回填必须重算 checksum"
+    tampered = dict(loaded)
+    tampered["key"] = "different-key"
+    assert not task_yaml.verify_checksum(tampered), "手改 key 不改 checksum 必红"
+
+
+def test_task_key_uniqueness_is_global_via_state_check(tmp_path: Path) -> None:
+    """I6: 跨全库 key 唯一性由 kb.state --check 判红, 单件体检不负责。"""
+    mb = _p2_fixture(tmp_path)
+    task_state = _task_state()
+
+    def check() -> tuple[int, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = task_state.main(["state", "--check", "--root", str(tmp_path), "--mb-dir", str(mb)])
+        return rc, out.getvalue() + err.getvalue()
+
+    first = mb / "tasks" / "26-12-09-0000-topic-a.yaml"
+    second = mb / "tasks" / "26-12-09-0001-topic-b.yaml"
+    task_yaml.write(first, task_yaml.new_document("topic-a", key="shared-key"))
+    task_yaml.write(second, task_yaml.new_document("topic-b", key="shared-key"))
+    rc, output = check()
+    assert rc == 1 and "key 重复" in output, f"全局重复 key 必须判红: {output}"
+    assert "topic-a.yaml" in output and "topic-b.yaml" in output, "重复诊断须列全两份路径"
+
+    task_yaml.write(second, task_yaml.new_document("topic-b", key="unique-key"))
+    rc, output = check()
+    assert rc == 0, f"改回唯一 key 后必须复绿: {output}"
 
 
 def test_new_doc_plan_creates_task_yaml_with_steps(tmp_path: Path) -> None:

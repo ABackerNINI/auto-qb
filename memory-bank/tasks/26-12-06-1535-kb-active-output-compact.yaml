@@ -1,3 +1,4 @@
+key: kb-active-output-compact
 topic: kb-active-output-compact
 plan: memory-bank/plans/26-12-06-1535-plan-kb-active-output-compact.html
 issues: []
@@ -60,5 +61,10 @@ events:
   step: gate
   from: open
   to: done
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 468df82d1a27dd49943955a92de3834c088c7aa2159ca01fb98aa89114be0a2b
+checksum: 59c59f3ab99dfedc35d4e73058a1880ef0df87b4b85669fde5b54f0a017c65fe

@@ -1,3 +1,4 @@
+key: pitfall-structure
 topic: pitfall-structure
 plan: memory-bank/plans/26-12-04-0912-plan-pitfall-structure.html
 issues: []
@@ -184,5 +185,10 @@ events:
   step: ''
   from: ''
   to: 'U10 verify 收口: test.full 全绿且数字只落新基线切片 26-12-05-0216-pitfall-structure.md; kb.check/doc.caps/ship.gate 全绿; 收口批仅记账与基线生成物可评 0 行, 跨批接口由 U9 四轮复评覆盖; 存量文档债务不新增'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: fb10b0d48e0abeee2c618ca1777a3a3d0dfdf3304df23ca2264c956d7b521628
+checksum: 0a964203fb65917b9124068174b817bf883f6aada79f29ec31eee5eb0e5c8fde

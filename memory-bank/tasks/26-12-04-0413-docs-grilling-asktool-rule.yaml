@@ -1,3 +1,4 @@
+key: docs-grilling-asktool-rule
 topic: docs-grilling-asktool-rule
 plan: ''
 issues: []
@@ -10,5 +11,10 @@ events:
   step: ''
   from: ''
   to: 'AGENTS.md 会话协议新增 grilling 口径: grilling 特指 grilling 技能, 用该技能时不要用 harness 内置 asktool(工具名随 harness 而异)'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: 227d2488b59655e1875524facc525cbf6254838566b86dd5df50c9d8ab3e9ee7
+checksum: 404b36c6c63342c385c2bfd9df607dcc7f3555940ed59c47cf980fe3c745d75d

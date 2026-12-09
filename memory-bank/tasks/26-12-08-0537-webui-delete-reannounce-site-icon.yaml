@@ -1,3 +1,4 @@
+key: webui-delete-reannounce-site-icon
 topic: webui-delete-reannounce-site-icon
 plan: ''
 issues: []
@@ -10,5 +11,10 @@ events:
   step: ''
   from: ''
   to: '对齐右键强制汇报: 删除前置汇报 job 带 hashes, 投递落 pending、回执按 truth.results 逐 hash 落终态; 含只读评审修复与全量闸门'
+- time: 2026-12-09 21:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P0 回填 task key=topic, 补本次工位记账
 hold: ''
-checksum: ba91b75a4035d07fb9bd9d4c708489739866268b27f486f677f311c1fbaffe22
+checksum: 353d8c8044f6c27c5ed446087af62327876822692d06d2832e322f195c0bc460

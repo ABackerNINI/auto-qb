@@ -451,6 +451,27 @@ def _check_one(path: Path, root: Path, mb: Path, require_wrap: bool = False) -> 
     return problems
 
 
+def _key_problems(mb: Path, root: Path) -> list[str]:
+    """Global key uniqueness across every task YAML (I1/I6); never in `_check_one`.
+
+    Uses the lenient reader so an unreadable/tampered file still contributes its
+    stored key; empty keys are left to `_check_one` (schema) to report.
+    """
+    tasks = mb / "tasks"
+    paths = sorted(p for p in tasks.glob("*.yaml") if not p.name.startswith("_")) if tasks.is_dir() else []
+    owners: dict[str, list[Path]] = {}
+    for path in paths:
+        key = task_yaml.read_lenient(path).get("key", "")
+        if key:
+            owners.setdefault(key, []).append(path)
+    problems: list[str] = []
+    for key, group in sorted(owners.items()):
+        if len(group) > 1:
+            labels = ", ".join(rel_posix(p, root) for p in group)
+            problems.append(f"task key 重复 {key!r}: {labels} —— 每个 task 必须全局唯一")
+    return problems
+
+
 def _check(root: Path, mb: Path, topic: str | None, require_wrap: bool = False) -> int:
     if topic:
         path, _, err = _task_for_topic(root, mb, topic)
@@ -464,6 +485,7 @@ def _check(root: Path, mb: Path, topic: str | None, require_wrap: bool = False) 
     problems: list[str] = []
     for path in paths:
         problems.extend(_check_one(path, root, mb, require_wrap))
+    problems.extend(_key_problems(mb, root))
     if problems:
         sys.stderr.write(f"[STOP] kb.state --check 判红 ({len(problems)} 条):\n")
         for problem in problems:
