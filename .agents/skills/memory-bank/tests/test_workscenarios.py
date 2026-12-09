@@ -11,7 +11,7 @@
 ## 测试计划
 
 - test_s1_plan_implement_commit_cascade_and_timeline: 计划→实施→提交; plan/task 双向关联、步骤级联、kb.wrap 事件、kb.active 时间流重建
-- test_s2_issue_then_plan_reuses_task_and_keeps_progress: issue→计划→实施→提交; 同 topic 复用一份 task YAML, blocked 步骤按 id 合并不被冲掉
+- test_s2_issue_then_plan_adopts_placeholder: issue 出生自带 key=slug 独立占位 task; plan --issues 显式收编, 原占位退休 Dropped, 原 slug 仍能寻址到 plan task
 - test_s3_issue_fix_without_plan_goes_done: issue→实施(无计划)→提交; 占位 verify 推到 Done, issue 自动级联
 - test_s4_direct_fix_wrap_zero_write_and_prompt: 无 issue/计划直接修→提交; kb.wrap 无 task 只提示且零写入
 - test_s4_no_task_check_is_red_for_gate: 场景 4 闸门部分; 无 task 时 kb.state --check <topic> 真红并指路 kb.new, P5 直接挂进闸门
@@ -91,40 +91,48 @@ def test_s1_plan_implement_commit_cascade_and_timeline(ws: Workstation) -> None:
     assert "ws-flow · 状态 Done" in timeline
 
 
-def test_s2_issue_then_plan_reuses_task_and_keeps_progress(ws: Workstation) -> None:
+def test_s2_issue_then_plan_adopts_placeholder(ws: Workstation) -> None:
+    # issue 出生自带独立 task: key=slug, issues 指向自己, 单步 verify 占位 (不与同 topic 计划合并)。
     ws.cmd(
         "kb.new", "issue", "bug-reuse", "--type", "bug", "--title", "复用场景问题", "--summary", "s", "--topic", "reuse-topic"
     )
-    task = ws.task_path("reuse-topic")
-    data = ws.task_data("reuse-topic")
-    assert data["steps_provisional"] is True
-    assert [step["id"] for step in data["steps"]] == ["verify"]
+    placeholder = ws.task_data("bug-reuse")
+    issue_rel = ws.issue_path("bug-reuse").relative_to(ws.repo).as_posix()
+    assert placeholder["key"] == "bug-reuse"
+    assert placeholder["issues"] == [issue_rel]
+    assert placeholder["steps_provisional"] is True
+    assert [step["id"] for step in placeholder["steps"]] == ["verify"]
+    assert placeholder["status"] == "Open"
 
-    ws.cmd("kb.step", "reuse-topic", "verify", "blocked", "--reason", "等计划")
-    data = ws.task_data("reuse-topic")
-    assert data["status"] == "In Progress"
-    assert data["steps"][0]["state"] == "blocked"
-    assert data["steps"][0]["evidence"] == "等计划"
-    assert ws.issue_meta("bug-reuse", "issue-status") == "In Progress"
+    # plan --issues 显式收编: 输出报收编 / 退休 / task key / NEXT。
+    out = ws.cmd(
+        "kb.new", "plan", "--title", "复用计划", "--topic", "reuse-topic", "--steps", "scan,verify", "--issues", "bug-reuse"
+    ).stdout
+    assert "已收编 issue" in out and "bug-reuse" in out
+    assert "已退休占位 task" in out and "task key: reuse-topic" in out and "NEXT:" in out
 
-    ws.cmd("kb.new", "plan", "--title", "复用计划", "--topic", "reuse-topic", "--steps", "verify,fix")
-    assert ws.task_paths("reuse-topic") == [task], "同 topic 复用同一 task YAML, 不建第二份"
+    # 收编后: 新 plan task key=reuse-topic, issues 指向 bug-reuse; 原占位 Dropped + issues 清空 + adopted by。
     data = ws.task_data("reuse-topic")
-    assert [step["id"] for step in data["steps"]] == ["verify", "fix"]
-    assert data["steps"][0]["state"] == "blocked" and data["steps"][0]["evidence"] == "等计划"
+    assert data["key"] == "reuse-topic"
+    assert data["issues"] == [issue_rel]
+    assert [step["id"] for step in data["steps"]] == ["scan", "verify"]
     assert data["steps_provisional"] is False
     assert data["plan"] == f"memory-bank/plans/{ws.plan_path('reuse-topic').name}"
+    old = ws.task_data("bug-reuse")
+    assert old["status"] == "Dropped" and old["issues"] == []
+    assert any("adopted by reuse-topic" in event["to"] for event in old["events"])
 
-    ws.cmd("kb.step", "reuse-topic", "fix", "done", "--evidence", "修复完成")
-    ws.cmd("kb.step", "reuse-topic", "verify", "done", "--evidence", "解除阻塞后复核")
+    # 原 slug 仍能寻址到 plan task (级联走显式绑定): verify 落在 plan task 上, issue 跟着翻进度。
+    ws.cmd("kb.step", "bug-reuse", "verify", "done", "--evidence", "复核完成")
     data = ws.task_data("reuse-topic")
-    assert data["status"] == "Done"
-    assert ws.plan_meta("reuse-topic", "doc-status") == "Done"
-    assert ws.issue_meta("bug-reuse", "issue-status") == "Done"
-    assert any(event["from"] == "blocked" and event["to"] == "done" for event in data["events"])
+    assert data["steps"][1]["state"] == "done" and data["steps"][1]["evidence"] == "复核完成"
+    assert any(event["command"] == "kb.step" and event["step"] == "verify" for event in data["events"])
+    assert data["status"] == "In Progress"
+    assert ws.issue_meta("bug-reuse", "issue-status") == "In Progress"
+    assert ws.task_data("bug-reuse")["status"] == "Dropped", "占位退休后不得被原 slug 写入复活"
 
     ws.cmd("kb.wrap", "--topic", "reuse-topic", "--did", "场景二收尾")
-    ws.commit("s2-reuse")
+    ws.commit("s2-adopt")
     _green(ws)
 
 
@@ -180,8 +188,8 @@ def test_s5_out_of_scope_issue_hold_keeps_main_flow_done(ws: Workstation) -> Non
         "kb.new", "issue", "out-of-scope", "--type", "bug", "--title", "计划外问题", "--summary", "s", "--topic",
         "side-issue"
     )
-    ws.cmd("kb.state", "side-issue", "--hold", "out-of-scope")
-    side = ws.task_data("side-issue")
+    ws.cmd("kb.state", "out-of-scope", "--hold", "out-of-scope")
+    side = ws.task_data("out-of-scope")
     assert side["hold"] == "out-of-scope"
     assert side["status"] == "Open", "hold 单独不认领工作"
     assert any(event["command"] == "kb.state --hold" and event["to"] == "out-of-scope" for event in side["events"])
@@ -192,7 +200,7 @@ def test_s5_out_of_scope_issue_hold_keeps_main_flow_done(ws: Workstation) -> Non
     assert main["status"] == "Done" and main["hold"] == ""
     assert ws.plan_meta("main-flow", "doc-status") == "Done"
     assert main["events"][:len(main_events_before)] == main_events_before, "范围外 issue 不得混进主 flow 事件"
-    assert ws.task_data("side-issue")["status"] == "Open", "主线完成不得误翻范围外 issue"
+    assert ws.task_data("out-of-scope")["status"] == "Open", "主线完成不得误翻范围外 issue"
 
     ws.commit("s5-main")
     _green(ws)
