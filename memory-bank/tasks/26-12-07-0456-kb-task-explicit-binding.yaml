@@ -85,5 +85,10 @@ events:
   step: ''
   from: ''
   to: B6a 改写 workscenarios s2 为 issue 出生独立 task 与 plan --issues 显式收编
+- time: 2026-12-10 04:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B6b 新增 task 显式绑定四场景测试文件
 hold: ''
-checksum: 8f090aa25458d4fc430a0f8aef95df42c54b66d66e890db131e11524a395792e
+checksum: 2d84eca23b813749b56c77b8e05309fae915bcc861b4b1144df192a099d6cab4
