@@ -69,6 +69,13 @@ plan/issue 保留 Superseded/Dropped)。全部进程内 import + 临时 memory-b
 - test_step_live_task_outranks_dropped_placeholder_by_slug: live 压过 Dropped; 仅 Dropped 回退、跨 tier live 胜出 (F7)
 - test_step_slug_ambiguity_lists_all_candidates_zero_writes: 两份 task 认领同一 issue 按 slug rc=1, 候选列全且零写入
 - test_wrap_key_issue_plan_addresses_all_bookkeep: kb.wrap 三形态先按 kind 命中目标再记账, 诱饵零写入 (F8)
+- test_multi_issue_requires_plan_or_adoption_gate: 多 issue 无 plan 且无 adoption 判红, 退休/改派事件不算认领, 两种正向 adoption 与恢复 plan 各复绿
+- test_dropped_task_skips_multi_issue_and_backref_gates: Dropped task 即使留着 plan + 多列 issue 且 issue 未回指, --check 与单专题同绿 (闸门 1/2)
+- test_dropped_task_skips_plan_issue_subset_gate: 闸门 3 非 Dropped 因 plan 多列未绑定 issue 判红, Dropped 后全量/单专题复绿
+- test_dropped_task_skips_reverse_backref_gate: 反向断链非 Dropped 判红, Dropped 后 --check 与 --check <topic> 同绿
+- test_bound_issue_must_backref_task_in_check_one: task.issues[] 的 issue 抹掉 task 回指后 --check 与 --check <topic> 同红, 还原复绿
+- test_issue_backref_problems_catches_cross_file_gate: issue 单方面认领 task 时跨文件反向闸门判红 (单专题也报), 断开认领复绿
+- test_plan_issue_refs_subset_gate: plan 列了回指本 task 却未进 issues[] 的 issue 判红, 补回 issues[] 复绿
 """
 
 from __future__ import annotations
@@ -161,6 +168,37 @@ def _rekey(task: Path, key: str) -> None:
     data = dict(task_yaml.read(task))
     data["key"] = key
     _write_raw(task, data)
+
+
+def _add_issue(tmp_path: Path, mb: Path, topic: str, slug: str) -> Path:
+    """给同 topic 的 task 再收编一份 issue (沿用 kb.new 的双向补链, 不手搓 meta)。"""
+    task = task_yaml.find_for_topic(mb, topic)
+    assert task is not None
+    key = task_yaml.read(task)["key"]
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = _new_doc().main(
+            [
+                ROOT_KEY,
+                str(tmp_path),
+                MB_KEY,
+                str(mb),
+                "issue",
+                slug,
+                "--type",
+                "bug",
+                "--title",
+                slug,
+                "--summary",
+                "s",
+                "--topic",
+                topic,
+                "--task-key",
+                key,
+            ]
+        )
+    assert rc == 0, err.getvalue()
+    return next((mb / "issues").glob(f"*-bug-{slug}.html"))
 
 
 def test_step_first_transition_cascades_to_in_progress(tmp_path: Path, monkeypatch) -> None:
@@ -1121,3 +1159,264 @@ def test_wrap_key_issue_plan_addresses_all_bookkeep(tmp_path: Path, monkeypatch)
         assert data["events"][-1]["command"] == "kb.wrap" and not data["events"][-1]["step"], data["events"][-1]
         assert data["events"][-1]["to"] == did
     assert decoy.read_bytes() == decoy_before, "kb.wrap 不得写错任务"
+
+
+def test_multi_issue_requires_plan_or_adoption_gate(tmp_path: Path, monkeypatch) -> None:
+    """P4 闸门 1: 多 issue 既无 plan 又无 adoption 判红; 退休去向不算认领, 两种正向形态与 plan 复绿。"""
+    mb, task, _, _, frozen = _build(tmp_path, monkeypatch)
+    _add_issue(tmp_path, mb, TOPIC, f"issue-{TOPIC}-extra")
+    good = task_yaml.read(task)
+    assert len(good["issues"]) > 1 and good["plan"].strip()
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "双 issue 夹具本底必须绿"
+
+    bad = dict(good)
+    bad["plan"] = ""
+    bad["events"] = []  # kb.new 自带的 adoption 事件也清掉, 造纯手改的红面
+    _write_raw(task, bad)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "多个绑定 issue" in err and "adoption" in err, err
+
+    stamp = frozen.strftime(_timekit().TIME_FMT)
+    # F1/F5: 退休/改派事件里也有 "adopted by <key>", 那是旧 task 的去向, 不能冒充当本 task 认领
+    retired = dict(bad)
+    retired["events"] = [
+        {
+            "time": stamp,
+            "command": "kb.status",
+            "step": "",
+            "from": ", ".join(good["issues"]),
+            "to": f"retired; issues[] cleared ({', '.join(good['issues'])}); adopted by {good['key']}",
+        },
+        {
+            "time": stamp,
+            "command": "kb.status",
+            "step": "",
+            "from": good["status"],
+            "to": f"Dropped; adopted by {good['key']} (memory-bank/tasks/{task.name})",
+        },
+    ]
+    _write_raw(task, retired)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "多个绑定 issue" in err, f"退休/改派去向不得放行: {err}"
+
+    # 正向形态 1: adopted by <key> (<path>)
+    adopted = dict(bad)
+    adopted["events"] = [
+        {
+            "time": stamp,
+            "command": "kb.status",
+            "step": "",
+            "from": "",
+            "to": f"adopted by {good['key']} (memory-bank/tasks/{task.name})",
+        }
+    ]
+    _write_raw(task, adopted)
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, f"adoption 事件应放行: {err}"
+
+    # F5: 正向形态 2: adopted issue <slug> by <key> (<path>)
+    slug = ISSUE_FILE_RE.match(Path(good["issues"][0]).name).group("slug")
+    adopted_issue = dict(bad)
+    adopted_issue["events"] = [
+        {
+            "time": stamp,
+            "command": "kb.status",
+            "step": "",
+            "from": good["key"],
+            "to": f"adopted issue {slug} by {good['key']} (memory-bank/plans/adopt-{slug}.html)",
+        }
+    ]
+    _write_raw(task, adopted_issue)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 0, f"adopted issue ... by <key> 应放行: {err}"
+
+    _write_raw(task, good)
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "恢复 plan 复绿"
+
+
+def test_dropped_task_skips_multi_issue_and_backref_gates(tmp_path: Path, monkeypatch) -> None:
+    """F2/F4: Dropped 终态豁免闸门 1/2 —— 留着 plan + 多列 issue 且 issue 抹掉回指, --check 与单专题同绿 (闸门 3/反向断链见下面两条)。"""
+    mb, task, _, _, frozen = _build(tmp_path, monkeypatch)
+    extra = _add_issue(tmp_path, mb, TOPIC, f"issue-{TOPIC}-dropped-extra")
+    good = task_yaml.read(task)
+    assert len(good["issues"]) > 1 and good["plan"].strip()
+
+    text = extra.read_text(encoding="utf-8")
+    refs = html_meta(text, "doc-refs") or ""
+    assert f"memory-bank/tasks/{task.name}" in refs
+    extra.write_text(text.replace(f'content="{refs}"', 'content=""', 1), encoding="utf-8", newline="\n")
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "绑定 issue 未回指本 task" in err, f"非 Dropped 时闸门 2 必须真红: {err}"
+
+    dropped = dict(good)
+    dropped["status"] = "Dropped"
+    dropped["events"] = [
+        *good["events"],
+        {
+            "time": frozen.strftime(_timekit().TIME_FMT),
+            "command": "kb.status",
+            "step": "",
+            "from": good["status"],
+            "to": "Dropped",
+        },
+    ]
+    _write_raw(task, dropped)
+    assert task_yaml.verify_checksum(task_yaml.read(task)), "测试夹具必须配平 checksum"
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 0, f"Dropped 应豁免闸门 1/2: {err}"
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 0, f"单专题 --check 同样豁免: {err}"
+
+
+def test_dropped_task_skips_plan_issue_subset_gate(tmp_path: Path, monkeypatch) -> None:
+    """F4 红面补齐: 闸门 3 非 Dropped 因 plan 多列未绑定 issue 判红, Dropped 后全量/单专题复绿。"""
+    mb, task, plan, _, frozen = _build(tmp_path, monkeypatch)
+    extra = _add_issue(tmp_path, mb, TOPIC, f"issue-{TOPIC}-plan-dropped")
+    good = task_yaml.read(task)
+    extra_ref = f"memory-bank/issues/{extra.name}"
+    plan_refs = html_meta(plan.read_text(encoding="utf-8"), "doc-refs") or ""
+    assert extra_ref in plan_refs and extra_ref in good["issues"], "夹具需 plan/issue/task 三方已对齐"
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "本底必须绿"
+
+    # 移出 issues[] 但保留 issue 回指 + plan 列单 -> 闸门 3 的红面 (issue 已回指本 task)。
+    bad = dict(good)
+    bad["issues"] = [ref for ref in good["issues"] if ref != extra_ref]
+    _write_raw(task, bad)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "plan doc-refs 多列未绑定 issue" in err and extra.name in err, err
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 1 and "plan doc-refs 多列未绑定 issue" in err, f"单专题也必须触到闸门 3: {err}"
+
+    # 同一份坏绑定置 Dropped: 闸门 3 的 `and status != "Dropped"` 必须放行。
+    dropped = dict(bad)
+    dropped["status"] = "Dropped"
+    dropped["events"] = [
+        *bad["events"],
+        {
+            "time": frozen.strftime(_timekit().TIME_FMT),
+            "command": "kb.status",
+            "step": "",
+            "from": bad["status"],
+            "to": "Dropped",
+        },
+    ]
+    _write_raw(task, dropped)
+    assert task_yaml.verify_checksum(task_yaml.read(task)), "Dropped 夹具 checksum 必须配平"
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 0, f"Dropped 应豁免闸门 3 (全量): {err}"
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 0, f"Dropped 应豁免闸门 3 (单专题): {err}"
+
+
+def test_dropped_task_skips_reverse_backref_gate(tmp_path: Path, monkeypatch) -> None:
+    """F4 红面补齐: 反向断链非 Dropped 判红, Dropped 后 --check 与 --check <topic> 同绿。"""
+    mb, task, _, _, frozen = _build(tmp_path, monkeypatch)
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "本底必须绿"
+    foreign_root = tmp_path / "foreign"
+    _, _, _, foreign_issue, _ = _build(foreign_root, monkeypatch, "foreign-topic")
+    source = foreign_issue.read_text(encoding="utf-8")
+    old_refs = html_meta(source, "doc-refs") or ""
+    assert old_refs, "异根 issue 必须自带 doc-refs 才能改指"
+    stray = mb / "issues" / foreign_issue.name
+    target_ref = f"memory-bank/tasks/{task.name}"
+    stray.write_text(
+        source.replace(f'content="{old_refs}"', f'content="{target_ref}"', 1), encoding="utf-8", newline="\n"
+    )
+
+    # issue 单方面认领 task, task.issues[] 未列它 -> _issue_backref_problems 的反向断链红面。
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "反向断链" in err and stray.name in err, err
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 1 and "反向断链" in err, f"单专题也须扫跨文件反向闸门: {err}"
+
+    # 同一份单向认领, task 置 Dropped -> 反向扫描跳过 (task_state.py:598)。
+    good = task_yaml.read(task)
+    dropped = dict(good)
+    dropped["status"] = "Dropped"
+    dropped["events"] = [
+        *good["events"],
+        {
+            "time": frozen.strftime(_timekit().TIME_FMT),
+            "command": "kb.status",
+            "step": "",
+            "from": good["status"],
+            "to": "Dropped",
+        },
+    ]
+    _write_raw(task, dropped)
+    assert task_yaml.verify_checksum(task_yaml.read(task)), "Dropped 夹具 checksum 必须配平"
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 0, f"Dropped 应豁免反向断链 (全量): {err}"
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 0, f"Dropped 应豁免反向断链 (单专题): {err}"
+
+
+def test_bound_issue_must_backref_task_in_check_one(tmp_path: Path, monkeypatch) -> None:
+    """P4 闸门 2 正向: task.issues[] 的 issue 抹掉回指, 全量/单专题 --check 同红。"""
+    mb, task, _, issue, _ = _build(tmp_path, monkeypatch)
+    assert _run_state(tmp_path, mb, "--check")[0] == 0
+    before = issue.read_bytes()
+    text = before.decode("utf-8")
+    refs = html_meta(text, "doc-refs") or ""
+    assert refs and f"memory-bank/tasks/{task.name}" in refs, f"夹具缺 task 回指: {refs}"
+    broken = text.replace(f'content="{refs}"', 'content=""', 1)
+    assert broken != text
+    issue.write_text(broken, encoding="utf-8", newline="\n")
+
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "绑定 issue 未回指本 task" in err and issue.name in err, err
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 1 and "绑定 issue 未回指本 task" in err, f"单专题也必须抓正向断链: {err}"
+    issue.write_bytes(before)
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "还原 issue doc-refs 复绿"
+
+
+def test_issue_backref_problems_catches_cross_file_gate(tmp_path: Path, monkeypatch) -> None:
+    """P4 闸门 2 反向: issue 单方面认领 task 时跨文件判红, --check <topic> 也不漏。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    assert _run_state(tmp_path, mb, "--check")[0] == 0
+    foreign_root = tmp_path / "foreign"
+    _, _, _, foreign_issue, _ = _build(foreign_root, monkeypatch, "foreign-topic")
+    source = foreign_issue.read_text(encoding="utf-8")
+    old_refs = html_meta(source, "doc-refs") or ""
+    assert old_refs, "异根 issue 必须自带 doc-refs 才能改指"
+    stray = mb / "issues" / foreign_issue.name
+    target_ref = f"memory-bank/tasks/{task.name}"
+    stray.write_text(
+        source.replace(f'content="{old_refs}"', f'content="{target_ref}"', 1), encoding="utf-8", newline="\n"
+    )
+
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 1 and "绑定 issue 未回指本 task 的反向断链" in err and stray.name in err, err
+    stray.write_text(source.replace(f'content="{old_refs}"', 'content=""', 1), encoding="utf-8", newline="\n")
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "断开无主认领后复绿"
+
+
+def test_plan_issue_refs_subset_gate(tmp_path: Path, monkeypatch) -> None:
+    """P4 闸门 3: plan 列了已回指本 task 却没进 issues[] 的 issue 判红, 补回绑定复绿。"""
+    mb, task, plan, _, _ = _build(tmp_path, monkeypatch)
+    extra = _add_issue(tmp_path, mb, TOPIC, f"issue-{TOPIC}-plan-extra")
+    good = task_yaml.read(task)
+    extra_ref = f"memory-bank/issues/{extra.name}"
+    plan_refs = html_meta(plan.read_text(encoding="utf-8"), "doc-refs") or ""
+    assert extra_ref in plan_refs and extra_ref in good["issues"], "夹具需 plan/issue/task 三方已对齐"
+    assert _run_state(tmp_path, mb, "--check")[0] == 0
+
+    bad = dict(good)
+    bad["issues"] = [ref for ref in good["issues"] if ref != extra_ref]
+    _write_raw(task, bad)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "plan doc-refs 多列未绑定 issue" in err and extra.name in err, err
+
+    # F3 绿面: plan 单方面列的 issue 若**没有**回指本 task, 闸门 3 的 `continue` 必须放行 ——
+    # 这是存量迁移期允许单向声明的分支, 不能因为它出现在 plan doc-refs 就一律判红。
+    extra_before = extra.read_bytes()
+    text = extra_before.decode("utf-8")
+    refs = html_meta(text, "doc-refs") or ""
+    assert f"memory-bank/tasks/{task.name}" in refs
+    extra.write_text(text.replace(f'content="{refs}"', 'content=""', 1), encoding="utf-8", newline="\n")
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 0, f"未回指的 plan-only issue 应放行: {err}"
+    extra.write_bytes(extra_before)
+
+    _write_raw(task, good)
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "补回 issues[] 复绿"

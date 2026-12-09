@@ -15,7 +15,9 @@
   形式完成但有意挂起时, 设 hold 重算为 In Progress, 清掉后自动回 Done; `kb.step` 仍不得写 Done
   任务, `Dropped` 任务拒绝一切写入。
 - `kb.state --check [<topic>] [--require-wrap]`: 只读校验 checksum / 事件形态 / step 词表 /
-  终态证据 / 状态与级联一致性(含关联 HTML), 不写任何文件。`--require-wrap` (P4) 额外要求
+  终态证据 / 状态与级联一致性(含关联 HTML) / task key 全局唯一 / 多 issue 的显式绑定
+  (plan 或 kb.status adoption) / issue 与 task 的 doc-refs 双向回指 / plan 所列 issue 必须是
+  本 task 已绑定且回指本 task 的 issue, 不写任何文件。`--require-wrap` (P4) 额外要求
   `Done` 的 task 必须有 `kb.wrap` 收尾事件 —— 漏记账从只读绿变成红, P5 提交闸门可直接挂接。
   已知记账命令 = `kb.step` / `kb.status` / `kb.state --hold|--clear-hold` / `kb.wrap`;
   `kb.wrap` 是 P2 加的零写面命令(只追加 bookkeeping 事件)。
@@ -53,11 +55,13 @@ from flip_status import (  # noqa: E402  (HTML 状态翻转单点, 不造第二�
 from _common import (  # noqa: E402
     DOC_KIND_ISSUE,
     DOC_KIND_PLAN,
+    ISSUE_FILE_RE,
     find_root,
     html_meta,
     rel_posix,
     resolve_doc_path,
     resolve_mb_dir,
+    split_refs,
 )
 
 STEP_TRANSITIONS = {
@@ -410,6 +414,43 @@ def _event_problems(data: dict) -> list[str]:
     return problems
 
 
+def _has_adoption_event(data: dict, task_rel: str = "") -> bool:
+    """多 issue 无 plan 时的合法豁免: kb.status 事件明确记过**本 task** 的认领。
+
+    只接受 new_doc.py 写出的正向形态 `adopted by <key> (<path>)` /
+    `adopted issue <slug> by <key> (<path>)`。退休/改派事件里的 `retired ... adopted by`
+    (flip_status.py:117) 与 `Dropped; adopted by ...` (new_doc.py:1213) 是旧 task 的去向
+    记账, 不能当成本 task 被认领 (F1/F5)。
+    """
+    key = str(data.get("key", ""))
+    for event in data["events"]:
+        if str(event.get("command", "")) != "kb.status":
+            continue
+        to = str(event.get("to", ""))
+        if "retired" in to or "Dropped" in to:
+            continue
+        if to.startswith("adopted by "):
+            owner, sep, tail = to[len("adopted by "):].partition(" (")
+            path = tail[:-1] if sep and tail.endswith(")") else ""
+            if owner == key or (task_rel and path == task_rel):
+                return True
+            continue
+        if to.startswith("adopted issue ") and " by " in to:
+            owner = to.split(" by ", 1)[1].split(" (", 1)[0]
+            if owner == key:
+                return True
+    return False
+
+
+def _doc_refs_of(path: Path, root: Path, mb: Path) -> set[Path]:
+    """HTML 的 doc-refs → 归一化绝对路径集合 (root 相对 / mb 相对两种写法同义)。"""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    return {resolve_doc_path(ref, root, mb).resolve() for ref in split_refs(html_meta(text, "doc-refs") or "")}
+
+
 def _check_one(path: Path, root: Path, mb: Path, require_wrap: bool = False) -> list[str]:
     """单份 task YAML 的只读体检; 返回问题行(空 = 绿)。"""
     problems: list[str] = []
@@ -437,6 +478,47 @@ def _check_one(path: Path, root: Path, mb: Path, require_wrap: bool = False) -> 
             f"{label}: Done 任务缺 kb.wrap 收尾事件 —— "
             "先 `commands run kb.wrap --topic <topic> --did '一句话'` 补记账 (P4/P5 闸门面)"
         )
+    task_path = path.resolve()
+    # Dropped 是显式终态: issues[] 由 I4/kb.status 管, 新加的绑定闸门 (1)/(2) 与闸门 (3)、
+    # _issue_backref_problems 同口径一并豁免, 不因历史遗留绑定判红 (F2/F4)。
+    if data["status"] != "Dropped":
+        # P4 绑定闸门 (1): 多 issue 必须有显式 plan 或 kb.status adoption 事件兜底。
+        if len(data["issues"]) > 1 and not data["plan"].strip() and not _has_adoption_event(data, label):
+            problems.append(
+                f"{label}: 多个绑定 issue ({len(data['issues'])}) 却无 plan 且无 kb.status adoption 事件 —— "
+                "补 plan 或显式认领记账, 不要靠隐含 topic 分组"
+            )
+        # P4 绑定闸门 (2): task.issues[] 里的 issue 必须回指本 task (越界/缺失由 _link_problems 报, 这里不重复)。
+        for ref in data["issues"]:
+            issue_path, _, _, problem = _link_target(ref, root, mb)
+            if problem or issue_path is None or not issue_path.is_file():
+                continue
+            if task_path not in _doc_refs_of(issue_path, root, mb):
+                problems.append(
+                    f"{label}: 绑定 issue 未回指本 task: {ref} 的 doc-refs 缺 {label} —— "
+                    "issue 与 task 的认领链必须双向一致"
+                )
+    # P4 绑定闸门 (3): plan 列的 issue 只在本 task 已绑定且该 issue 回指本 task 时才要求属于 issues[]。
+    if data["plan"].strip() and data["status"] != "Dropped":
+        plan_path, _, _, problem = _link_target(data["plan"], root, mb)
+        if not problem and plan_path is not None and plan_path.is_file():
+            bound = {resolve_doc_path(ref, root, mb).resolve() for ref in data["issues"]}
+            extra: list[str] = []
+            for ref in split_refs(html_meta(plan_path.read_text(encoding="utf-8"), "doc-refs") or ""):
+                if not ISSUE_FILE_RE.match(Path(ref).name):
+                    continue
+                issue_path, _, _, issue_problem = _link_target(ref, root, mb)
+                if issue_problem or issue_path is None or not issue_path.is_file():
+                    continue
+                if task_path not in _doc_refs_of(issue_path, root, mb):
+                    continue  # plan 单方面列的 issue 不算本 task 绑定 (存量迁移期允许)
+                if issue_path.resolve() not in bound:
+                    extra.append(ref)
+            if extra:
+                problems.append(
+                    f"{label}: plan doc-refs 多列未绑定 issue: {', '.join(extra)} —— "
+                    "这些 issue 已回指本 task, 必须同步进 task 的 issues[]"
+                )
     expected = task_yaml.progress_status(data)
     if data["status"] not in (expected, "Dropped"):
         problems.append(
@@ -484,6 +566,46 @@ def _key_problems(mb: Path, root: Path) -> list[str]:
     return problems
 
 
+def _issue_backref_problems(mb: Path, root: Path) -> list[str]:
+    """P4 绑定闸门 (2) 反向: issue 认领的 task 必须在 issues[] 里回指本 issue (跨文件扫)。
+
+    只认界内且真实存在的 mb/tasks/*.yaml; 越界/缺失交给既有链路校验, 这里不重复记账。
+    用 lenient reader 避免把 tampered checksum 的二次诊断混进绑定闸门。
+    """
+    problems: list[str] = []
+    issues = mb / "issues"
+    paths = sorted(p for p in issues.glob("*.html") if not p.name.startswith("_")) if issues.is_dir() else []
+    for issue in paths:
+        try:
+            refs = split_refs(html_meta(issue.read_text(encoding="utf-8"), "doc-refs") or "")
+        except OSError:
+            continue
+        for ref in refs:
+            task_path = resolve_doc_path(ref, root, mb).resolve()
+            try:
+                rel = task_path.relative_to(mb.resolve()).as_posix()
+            except ValueError:
+                continue
+            parent, sep, tail = rel.partition("/")
+            if not (sep and "/" not in tail and parent == "tasks" and tail.endswith(".yaml")):
+                continue
+            if tail.startswith("_") or not task_path.is_file():
+                continue
+            try:
+                data = task_yaml.read_lenient(task_path)
+            except (OSError, ValueError):
+                continue
+            if data.get("status") == "Dropped":
+                continue  # 显式退休: issues[] 按 I4 清空, 旧 doc-refs 由 kb.status 单独管
+            bound = {resolve_doc_path(r, root, mb).resolve() for r in data["issues"]}
+            if issue.resolve() not in bound:
+                problems.append(
+                    f"{rel_posix(issue, root)}: 绑定 issue 未回指本 task 的反向断链 —— "
+                    f"本件 doc-refs 认领 {rel}, 但该 task 的 issues[] 未列本件"
+                )
+    return problems
+
+
 def _check(root: Path, mb: Path, topic: str | None, require_wrap: bool = False, *, kind: str = "") -> int:
     if topic:
         path, _, err = _task_for_topic(root, mb, topic, kind=kind)
@@ -498,6 +620,7 @@ def _check(root: Path, mb: Path, topic: str | None, require_wrap: bool = False, 
     for path in paths:
         problems.extend(_check_one(path, root, mb, require_wrap))
     problems.extend(_key_problems(mb, root))
+    problems.extend(_issue_backref_problems(mb, root))
     if problems:
         sys.stderr.write(f"[STOP] kb.state --check 判红 ({len(problems)} 条):\n")
         for problem in problems:

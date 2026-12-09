@@ -60,5 +60,10 @@ events:
   step: p3-migrate
   from: open
   to: done
+- time: 2026-12-10 01:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B5a 绑定闸门与红绿双验
 hold: ''
-checksum: b4d858d969b4bf64cc630317071ce532654a7ee1b262a9fae175cb9cce802a5d
+checksum: 85c1bc0c84dce7d6b8588c2f510bf175f04855c79543a111cf4de0036568bd35
