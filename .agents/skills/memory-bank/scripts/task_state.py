@@ -5,7 +5,8 @@
 写 step.updated + events[] + checksum / 级联 plan + issues HTML, 全部派生; agent 不手改机器区,
 也不手动翻进度状态。
 
-- `kb.step <topic> <step-id> <state>`: `state` = open/done/blocked; `done` 必带 `--evidence`,
+- `kb.step <address> <step-id> <state>` (`address` = task key/path, issue slug/path,
+  plan topic/path 或旧 topic; 也可用 `--key/--issue/--plan` 显式给): `state` = open/done/blocked; `done` 必带 `--evidence`,
   `blocked` 必带 `--reason`(存进该 step 的 evidence)。同状态重复 = 幂等空操作(不写盘/不追加事件)。
   已知迁移: open→done/blocked, blocked→open/done; done 为步骤终态, 重开走显式迁移(本批不提供)。
 - `kb.state --hold "<理由>"` / `kb.state --clear-hold`: 只改 hold, 写自己的 bookkeeping 事件
@@ -20,6 +21,7 @@
   `kb.wrap` 是 P2 加的零写面命令(只追加 bookkeeping 事件)。
 - `kb.state --fix`: **P1 明确未实现**(仅迁移期才允许), 一律 rc=1, 绝不悄悄把手改 "洗白"。
 
+级联只遍历 task 的 `plan` + `issues[]` 显式绑定 (task_yaml.refs_of), 从不按 topic 分组。
 级联与 HTML 写入复用 `flip_status._flip_plan` / `_flip_issue`(它们内部只用 `_common` 的
 meta/badge/日志锚与 timekit 派生的时间戳), 本文件不建第二套状态实现。关联 ref 先过共享的
 路径边界守卫: 必须落在 memory-bank 内且直属 plans/reports/issues, 越界/缺失在写盘前判红
@@ -41,6 +43,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import task_address  # noqa: E402  (制品寻址单点: key/path/issue/plan/旧 topic + 歧义菜单)
 import task_yaml  # noqa: E402  (机器区 schema / checksum / 派生状态单点)
 import timekit  # noqa: E402  (时间单点: UTC+8 naive 墙钟)
 from check_status_drift import BADGE_RE  # noqa: E402  (issue 徽标锚: 写侧读侧同一份)
@@ -83,23 +86,21 @@ def _locations(args) -> tuple[Path, Path]:
     return root, resolve_mb_dir(root, args.mb_dir)
 
 
-def _task_for_topic(root: Path, mb: Path, topic: str) -> tuple[Path | None, dict | None, str]:
-    """定位 topic 的唯一 task YAML; 返回 (path, data, 错误文案)。"""
-    try:
-        path = task_yaml.find_for_topic(mb, topic)
-    except ValueError as exc:
-        # find_for_topic 内部逐份 read(); 手改件在这里就 fail-fast, 不进写路径重算 checksum
-        return None, None, f"task YAML 校验失败(手改/篡改拒绝写入): {exc}"
-    if path is None:
-        return None, None, (
-            f"找不到 topic {topic!r} 的 task YAML —— 先 `commands run kb.new -- plan|issue ...` "
-            "建件(同步建 task), 或核对 doc-topic 主键"
-        )
-    try:
-        data = task_yaml.read(path)
-    except ValueError as exc:
-        return path, None, f"task YAML 不可读/不合 schema: {exc}"
-    return path, data, ""
+def _task_for_topic(root: Path, mb: Path, address: str, *, kind: str = "") -> tuple[Path | None, dict | None, str]:
+    """Thin wrapper over the shared resolver; legacy topic is a unique-hit alias only."""
+    result = task_address.resolve_address(root, mb, address, kind=kind)
+    if result.state != "ok":
+        return None, None, result.error
+    return result.path, result.data, ""
+
+
+def _address_of(args) -> tuple[str, str]:
+    """CLI 地址: 显式 --key/--issue/--plan 优先, 否则位置参数是地址 (旧 topic 照旧)。"""
+    for flag, kind in (("key", "key"), ("issue", "issue"), ("plan", "plan")):
+        value = getattr(args, flag, "")
+        if value:
+            return value, kind
+    return (args.topic or ""), ""
 
 
 def _reject_terminal(data: dict, topic: str, *, allow_done: bool = False) -> str:
@@ -217,7 +218,14 @@ def _write_and_cascade(path: Path, data: dict, root: Path, mb: Path, moment, sou
 def do_step(args) -> int:
     _utf8_stdout()
     root, mb = _locations(args)
-    path, data, err = _task_for_topic(root, mb, args.topic)
+    address, kind = _address_of(args)
+    if not address:
+        return _fail(
+            "必须给寻址: task key/path、issue slug/path、plan topic/path 或旧 topic "
+            "(`commands run kb.step -- <key> <step-id> done --evidence '...'`)"
+        )
+    args.topic = address
+    path, data, err = _task_for_topic(root, mb, address, kind=kind)
     if err:
         return _fail(err)
     assert data is not None and path is not None
@@ -275,10 +283,11 @@ def do_step(args) -> int:
     if rc != 0:
         return rc
     print(
-        f"已记账 {args.topic}/{args.step_id}: {frm} → {to} "
+        f"已记账 {data['key']}/{args.step_id}: {frm} → {to} "
         f"(events+checksum 同落, task status={new_data['status']}; 级联 {len(changed)} 份关联文档)"
     )
     print("剩余人工 0 项(判断 0 · 条件 0 · 机械 0)")
+    print(f"NEXT: commands run kb.wrap --topic {data['key']} --did '一句话说清本轮做了什么'")
     return 0
 
 
@@ -292,18 +301,21 @@ def do_state(args) -> int:
         )
 
     root, mb = _locations(args)
-    # 只有显式 --hold(即便是空串)/--clear-hold 才是写操作; 裸 topic 和无参都走只读 _check,
+    address, kind = _address_of(args)
+    if address:
+        args.topic = address
+    # 只有显式 --hold(即便是空串)/--clear-hold 才是写操作; 裸地址和无参都走只读 _check,
     # 否则 args.hold=None 会被当成 "" 静默清掉已有 hold (F1/F2)。
     mutation = args.hold is not None or args.clear_hold
     if args.check or not mutation:
-        return _check(root, mb, args.topic, args.require_wrap)
+        return _check(root, mb, args.topic, args.require_wrap, kind=kind)
 
     if not args.topic:
         return _fail("设置/清除 hold 必须给 topic: `commands run kb.state -- <topic> --hold '理由'`")
     if args.hold is not None and args.clear_hold:
         return _fail("--hold 与 --clear-hold 互斥")
 
-    path, data, err = _task_for_topic(root, mb, args.topic)
+    path, data, err = _task_for_topic(root, mb, args.topic, kind=kind)
     if err:
         return _fail(err)
     assert data is not None and path is not None
@@ -472,9 +484,9 @@ def _key_problems(mb: Path, root: Path) -> list[str]:
     return problems
 
 
-def _check(root: Path, mb: Path, topic: str | None, require_wrap: bool = False) -> int:
+def _check(root: Path, mb: Path, topic: str | None, require_wrap: bool = False, *, kind: str = "") -> int:
     if topic:
-        path, _, err = _task_for_topic(root, mb, topic)
+        path, _, err = _task_for_topic(root, mb, topic, kind=kind)
         if err:
             return _fail(err)
         assert path is not None
@@ -499,8 +511,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
 
+    address_help = (
+        "寻址 (按制品): task key / task YAML 路径 / issue slug 或 .html 路径 / "
+        "plan topic 或 .html 路径 / 旧 task.topic (唯一命中才生效); 歧义列候选且零写入"
+    )
     p_step = sub.add_parser("step", help="kb.step: 写步骤状态 + events + checksum + 级联")
-    p_step.add_argument("topic")
+    p_step.add_argument("topic", nargs="?", help=address_help)
+    step_addr = p_step.add_mutually_exclusive_group()
+    step_addr.add_argument("--key", help="显式按 task key 寻址")
+    step_addr.add_argument("--issue", help="显式按 issue slug/路径寻址 (读 doc-refs)")
+    step_addr.add_argument("--plan", help="显式按 plan topic/路径寻址 (读 task.plan)")
     p_step.add_argument("step_id", metavar="step-id")
     p_step.add_argument("state", help="open / done / blocked")
     p_step.add_argument("--evidence", help="done 必填: 完成证据")
@@ -509,7 +529,11 @@ def main(argv: list[str] | None = None) -> int:
     p_step.add_argument("--mb-dir")
 
     p_state = sub.add_parser("state", help="kb.state: --check / --hold / --clear-hold / --fix(未实现)")
-    p_state.add_argument("topic", nargs="?")
+    p_state.add_argument("topic", nargs="?", help=address_help)
+    state_addr = p_state.add_mutually_exclusive_group()
+    state_addr.add_argument("--key", help="显式按 task key 寻址")
+    state_addr.add_argument("--issue", help="显式按 issue slug/路径寻址 (读 doc-refs)")
+    state_addr.add_argument("--plan", help="显式按 plan topic/路径寻址 (读 task.plan)")
     mode = p_state.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="只读校验 (可挂 kb.check)")
     mode.add_argument("--fix", action="store_true", help="P1 未实现, 一律 rc=1")

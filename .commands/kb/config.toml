@@ -80,14 +80,14 @@ timeout = 60
 [tasks."kb.step"]
 run     = ["python <skill-dir:memory-bank>/scripts/task_state.py step <args>"]
 when    = "推进 task 机器档案步骤: 原子写 step+events+checksum 并级联进度"
-note    = "用法 `commands run kb.step -- <topic> <step-id> <state> [--evidence '...'] [--reason '...']`; state 只认 open/done/blocked, done 必带 --evidence, blocked 必带 --reason(存进该 step.evidence); 迁移 open→done/blocked、blocked→open/done, done 为步骤终态; 同状态幂等不写盘。首步离开 open → task/plan/issue 自动 In Progress, 全 done+证据且无 hold → 自动 Done; blocked/hold 保持 In Progress。topic 按 doc-topic 主键找唯一 task YAML, 找不到/步骤不存在/非法迁移 rc=1 且不落半文件(P1 计划 26-12-01-2202) [原 when] 推进 task 机器档案的步骤(首次启动/完成/阻塞/解除): 一次命令原子写 step+events+checksum, 并自动级联 plan/issue 进度"
+note    = "用法 `commands run kb.step -- <address> <step-id> <state> [--evidence '...'] [--reason '...']`; <address> 按制品寻址: task key / task YAML 路径 / issue slug 或 .html 路径 / plan topic 或 .html 路径 / 旧 topic(唯一命中才生效), 也可用 --key/--issue/--plan 显式给; 命中多份 rc=1 列候选(key/绑定 issue/status/下一步)且零写入, topic 不再参与 task 合并。state 只认 open/done/blocked, done 必带 --evidence, blocked 必带 --reason(存进该 step.evidence); 迁移 open→done/blocked、blocked→open/done, done 为步骤终态; 同状态幂等不写盘。首步离开 open → task/plan/issue 自动 In Progress, 全 done+证据且无 hold → 自动 Done; blocked/hold 保持 In Progress; 级联只走 task 的 plan/issues[] 显式绑定; 成功后打 NEXT: kb.wrap 命令。找不到/步骤不存在/非法迁移 rc=1 且不落半文件(P1 计划 26-12-01-2202) [原 when] 推进 task 机器档案的步骤(首次启动/完成/阻塞/解除): 一次命令原子写 step+events+checksum, 并自动级联 plan/issue 进度"
 timeout = 60
 
 [tasks."kb.state"]
 tier = 2
 run     = ["python <skill-dir:memory-bank>/scripts/task_state.py state <args>"]
 when    = "task 机器档案的 hold 记账与只读体检: 设/清 hold 写 bookkeeping 事件; --check 查手改与级联漂移"
-note    = "`commands run kb.state -- <topic> --hold '理由'` / `--clear-hold` 只改 hold、写自己的事件(command=kb.state --hold|--clear-hold, step 留空, from/to 记 hold 旧新值)并重算 checksum, 同样触发级联;`commands run kb.state -- --check [<topic>]` 只读校验 checksum(手改必红)/事件形态/step 词表/终态证据/status 与关联 HTML 级联一致性, 不写任何文件, 已挂进 kb.check;`--check --require-wrap` 额外要求 Done 任务有 kb.wrap 收尾事件(漏记账判红, P4/P5 闸门面)。`--fix` 明确 P1 未实现(仅迁移期), 一律 rc=1 拒绝静默洗白。hold 单独不会认领工作: 无步骤启动时 task 仍 Open; 但 hold 非空会阻止自动 Done, 也允许自动 Done 后的任务设/清 hold(设=回 In Progress, 清=回 Done); kb.step 仍不得写 Done 任务, Dropped 任务拒绝一切写入(P1 计划 26-12-01-2202)"
+note    = "<address> 按制品寻址: task key / task YAML 路径 / issue slug 或 .html 路径 / plan topic 或 .html 路径 / 旧 topic(唯一命中才生效), 也可用 --key/--issue/--plan 显式给; 命中多份 rc=1 列候选(key/绑定 issue/status/下一步)且零写入。`commands run kb.state -- <address> --hold '理由'` / `--clear-hold` 只改 hold、写自己的事件(command=kb.state --hold|--clear-hold, step 留空, from/to 记 hold 旧新值)并重算 checksum, 同样沿 plan/issues[] 显式绑定触发级联;`commands run kb.state -- --check [<topic>]` 只读校验 checksum(手改必红)/事件形态/step 词表/终态证据/status 与关联 HTML 级联一致性, 不写任何文件, 已挂进 kb.check;`--check --require-wrap` 额外要求 Done 任务有 kb.wrap 收尾事件(漏记账判红, P4/P5 闸门面)。`--fix` 明确 P1 未实现(仅迁移期), 一律 rc=1 拒绝静默洗白。hold 单独不会认领工作: 无步骤启动时 task 仍 Open; 但 hold 非空会阻止自动 Done, 也允许自动 Done 后的任务设/清 hold(设=回 In Progress, 清=回 Done); kb.step 仍不得写 Done 任务, Dropped 任务拒绝一切写入(P1 计划 26-12-01-2202)"
 timeout = 60
 
 [tasks."kb.gate"]
@@ -125,7 +125,7 @@ timeout = 60
 [tasks."kb.wrap"]
 run     = ["python <skill-dir:memory-bank>/scripts/wrap_session.py <args>"]
 when    = "收尾机器区记账: 给同 topic task YAML 追加 kb.wrap bookkeeping 事件（events+checksum 同落）"
-note    = "P2 起不建/不抬 active-context 切片、不改存量 .md 档案（存量冻结只读；收尾视图走 kb.active）；--topic 按 doc-topic 找唯一 task YAML, --archive 仅作 topic 兜底键（仍接受且校验 kebab）；无 task YAML 只给建档提示且零写入；同 did 幂等不重复记账；尾部状态漂移清单只提示不拦截；基线数字不自动化(A4)"
+note    = "P2 起不建/不抬 active-context 切片、不改存量 .md 档案（存量冻结只读；收尾视图走 kb.active）；--topic/--key/--issue/--plan 四选一按制品寻址（task key / task YAML 路径 / issue slug 或 .html 路径 / plan topic 或 .html 路径 / 旧 topic 唯一命中），歧义 rc=1 列候选(key/绑定 issue/status/下一步)且零写入；--archive 仅作兜底地址（仍接受且校验 kebab 或路径）；无 task YAML 只给建档提示且零写入；同 did 幂等不重复记账；尾部状态漂移清单只提示不拦截；基线数字不自动化(A4)"
 timeout = 60
 
 [tasks."kb.pit"]

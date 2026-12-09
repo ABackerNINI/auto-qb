@@ -689,7 +689,7 @@ def test_wrap_archive_flag_is_accepted_but_writes_nothing(tmp_path: Path) -> Non
 
     # 无 task YAML: 只提示并零写入 (连存量 .md 档案也不碰)。
     rc, out = wrap_run("derived-slice", "不传锚点")
-    assert rc == 0 and "零写入" in out and "未找到 topic" in out, f"缺 task 必须指路且零写入: {out}"
+    assert rc == 0 and "零写入" in out and "未找到寻址" in out, f"缺 task 必须指路且零写入: {out}"
     assert archive.read_bytes() == before
     assert not list((mb / "active-context").glob("*-derived-slice.md"))
 

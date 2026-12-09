@@ -11,7 +11,8 @@
 - 任务档案 (`tasks/*.md`): `**Status:**` 4 词表, 翻转抬 `**Updated:**` (日期)
 - task 机器档案 (`tasks/*.yaml`, P1 计划 26-12-01-2202): 4 词表但**只允许显式落 `Dropped`** ——
   进度态 (Open / In Progress / Done) 由 `kb.step` 写 + 自动级联; `Superseded` 不属于 task 词表,
-  请翻 plan/issue HTML。翻转写 bookkeeping 事件并重算 checksum, 幂等不追加。
+  请翻 plan/issue HTML。翻转先清 `issues[]` 并写退休/去向事件、再写状态翻转, 一次落盘
+  (`--adopted-by` 给去向), 重算 checksum, 幂等不追加。
 - issue (`issues/*.html`): `issue-status` 5 词表 (与 doc-* 制品同一单点 `DOC_STATUSES`) ——
   状态徽标 + issue-status meta **两处一次改** (徽标锚 = check_status_drift.BADGE_RE, tier B
   机检的同一份正则, 漏改任一处当轮判红) + 「状态变更日志」节追加一行
@@ -83,8 +84,8 @@ TASK_YAML_PROGRESS_POINTER = {
 }
 
 
-def _flip_task_yaml(path: Path, to: str, moment, root: Path) -> int:
-    """task YAML 终态入口: 只接受 Dropped; 事件 + checksum 同落, 幂等不追加。"""
+def _flip_task_yaml(path: Path, to: str, moment, root: Path, adopted_by: str = "") -> int:
+    """task YAML 终态入口: 只接受 Dropped; 退休事件先于状态翻转, 一次写落盘。"""
     try:
         data = task_yaml.read(path)
     except ValueError as exc:
@@ -104,16 +105,33 @@ def _flip_task_yaml(path: Path, to: str, moment, root: Path) -> int:
         return 0
     new_data = dict(data)
     new_data["status"] = "Dropped"
-    new_data["events"] = [
-        *data["events"],
-        {
-            "time": moment.strftime(timekit.TIME_FMT),
-            "command": "kb.status",
-            "step": "",
-            "from": current,
-            "to": "Dropped",
-        },
-    ]
+    retired_issues = list(data["issues"])
+    new_data["issues"] = []  # I4: 退休 task 不再认领任何 issue, 避免状态级联误翻
+    stamp = moment.strftime(timekit.TIME_FMT)
+    events = list(data["events"])
+    # P2: 先写"清空 issues[] / 认领去向"事件, 再写状态翻转事件; 两者同一次 write() 落盘,
+    # 失败不落半文件. --adopted-by 由 P3 迁移/显式退休传入去向 (新 task key 或路径).
+    if retired_issues or adopted_by:
+        detail = f"retired; issues[] cleared ({', '.join(retired_issues) or '-'})"
+        if adopted_by:
+            detail += f"; adopted by {adopted_by}"
+        events.append(
+            {
+                "time": stamp,
+                "command": "kb.status",
+                "step": "",
+                "from": ", ".join(retired_issues),
+                "to": detail,
+            }
+        )
+    events.append({
+        "time": stamp,
+        "command": "kb.status",
+        "step": "",
+        "from": current,
+        "to": "Dropped",
+    })
+    new_data["events"] = events
     try:
         task_yaml.write(path, new_data)
     except ValueError as exc:
@@ -303,6 +321,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("path", help="文档路径 (绝对 / 仓库根相对 / memory-bank 相对, 三种都认)")
     parser.add_argument("to", help="目标状态 (计划/报告/issue 5 词表; 档案 4 词表; 单点 import 校验)")
+    parser.add_argument(
+        "--adopted-by",
+        default="",
+        help="task YAML 退休时写入去向事件 (新 task key/路径; 仅 Dropped 分支生效)",
+    )
     parser.add_argument("--root", help="仓库根 (默认向上找 .git)")
     parser.add_argument("--mb-dir", help="memory-bank 目录 (默认 <root>/memory-bank)")
     args = parser.parse_args(argv)
@@ -328,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         if "/" in rel_task or rel_task.startswith("_"):
             return _fail(f"拒绝改写 task YAML: {rel_posix(path, root)} 不在 memory-bank/tasks 直属层")
-        return _flip_task_yaml(path, args.to, moment, root)
+        return _flip_task_yaml(path, args.to, moment, root, adopted_by=(args.adopted_by or "").strip())
 
     kind = detect_doc_kind(path, mb)
     if kind == DOC_KIND_SLICE:

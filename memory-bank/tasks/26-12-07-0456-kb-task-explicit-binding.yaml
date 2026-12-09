@@ -14,9 +14,9 @@ steps:
   evidence: 'P1 建档语义落地: new_doc.py 支持 --issues/--key/--from-issue/--task-key, issue 固定 key=slug, plan 显式收编占位 task 并退休; test.one 26 passed, kb.state --check 与 kb.check 全绿'
   updated: 2026-12-09 21:43
 - id: p2-address
-  state: open
-  evidence: ''
-  updated: 2026-12-07 04:56
+  state: done
+  evidence: 'B3/P2a 落地: task_address.py 统一解析器(key/path/issue/plan/旧topic, 歧义列候选零写入); task_state/wrap_session 改薄封装并支持 --key/--issue/--plan; 级联只走 plan/issues[]; kb.status 退休先清 issues[] 再写去向事件后翻状态且一次落盘; 命令 note 更新。test.one task_state 22 passed + task_yaml 37 passed, kb.state --check 与 kb.check 全绿, 临时夹具冒烟覆盖五种寻址/歧义/收编后 slug 寻址'
+  updated: 2026-12-09 23:24
 - id: p3-migrate
   state: open
   evidence: ''
@@ -45,5 +45,10 @@ events:
   step: p1-create
   from: open
   to: done
+- time: 2026-12-09 23:24
+  command: kb.step
+  step: p2-address
+  from: open
+  to: done
 hold: ''
-checksum: 53f8a60bf5cda43d98c6b94e9e67c2043f3a35ea3712a9fba80cd41fbe7bd7e1
+checksum: 84231a293db0c5db013f75fdc1ba82ed2b5992d10f7a4302104014d5dbfa17d9

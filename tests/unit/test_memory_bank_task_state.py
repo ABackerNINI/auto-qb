@@ -48,6 +48,16 @@ plan/issue 保留 Superseded/Dropped)。全部进程内 import + 临时 memory-b
   kb.step 仍更新 task, 但那些 HTML 逐字节不变 (F6)
 - test_require_wrap_gate_flag_red_until_wrap: P4 闸门面 —— Done 任务缺 kb.wrap 时常规 --check 仍绿,
   --require-wrap 真红并指路 kb.wrap; 补记账后红绿双验复绿
+- test_task_address_missing_path_falls_back_and_archive_wins: 允许根内不存在的路径形态地址按未命中
+  续试, kb.wrap --archive 兜底命中并记账; 越界缺失路径仍 error
+- test_task_address_kind_task_rejected_with_corrected_message: kind=task 当场 rc=error 且纠错文案
+  只列 key/issue/plan, 不再把无实现的类型声称为合法
+- test_task_address_ambiguity_still_fatal_with_candidates: 两份 task 同 key 仍 rc=1 且列全部候选,
+  路径未命中降级不放松歧义零写入
+- test_step_rejects_multiple_address_flags_without_writes: kb.step 同传 --key/--issue 由 argparse
+  互斥当场 rc=2 带提示, task YAML 逐字节不变 (F3)
+- test_state_hold_rejects_multiple_address_flags_without_writes: kb.state --hold 同传 --key/--issue
+  同样互斥 rc=2 带提示, task YAML 逐字节不变 (F3)
 """
 
 from __future__ import annotations
@@ -65,6 +75,7 @@ from kb_test_support import SKILL_SCRIPTS, _flip_status, _new_doc, _p2_fixture, 
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
 
+import task_address  # noqa: E402
 import task_yaml  # noqa: E402
 from _common import html_meta  # noqa: E402
 
@@ -110,6 +121,17 @@ def _run_step(tmp_path: Path, mb: Path, topic: str, step: str, state: str, *extr
 
 def _run_state(tmp_path: Path, mb: Path, *argv: str) -> tuple[int, str, str]:
     return _run(_task_state(), tmp_path, mb, ["state", *argv])
+
+
+def _run_mutex(tmp_path: Path, mb: Path, argv: list[str]) -> tuple[int, str, str]:
+    """argparse 互斥冲突会 SystemExit(2); 捕获成 (rc, out, err) 以复用上面 _run 的断言风格。"""
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        try:
+            rc = _task_state().main([*argv, ROOT_KEY, str(tmp_path), MB_KEY, str(mb)])
+        except SystemExit as exc:
+            rc = exc.code
+    return rc, out.getvalue(), err.getvalue()
 
 
 def _write_raw(path: Path, data: dict) -> None:
@@ -719,3 +741,76 @@ def test_require_wrap_gate_flag_red_until_wrap(tmp_path: Path, monkeypatch) -> N
         assert wrap.main(["--root", str(tmp_path), "--mb-dir", str(mb), "--topic", TOPIC, "--did", "补记账"]) == 0
     rc, _, err = _run_state(tmp_path, mb, "--check", "--require-wrap")
     assert rc == 0, f"补记账后红绿双验复绿: {err}"
+
+
+def test_task_address_missing_path_falls_back_and_archive_wins(tmp_path: Path, monkeypatch) -> None:
+    """路径形态主寻址不存在时只算未命中, kb.wrap 的 --archive 兜底照常命中并记账。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    primary = f"memory-bank/tasks/26-12-09-0000-no-such-{TOPIC}.yaml"
+    assert task_address.resolve_address(tmp_path, mb, primary).state == "none"
+    first = task_address.resolve_first(tmp_path, mb, (primary, TOPIC))
+    assert first.state == "ok" and first.path == task, f"未命中主地址必须续试兜底: {first}"
+
+    # 越界缺失路径不因兜底放宽: 仍是 error (安全边界保留)
+    outside = tmp_path.parent / f"no-such-{TOPIC}.yaml"
+    oob = task_address.resolve_address(tmp_path, mb, str(outside))
+    assert oob.state == "error" and "越界" in oob.error, oob
+
+    wrap = _wrap()
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = wrap.main(
+            ["--root",
+             str(tmp_path), "--mb-dir",
+             str(mb), "--topic", primary, "--archive", TOPIC, "--did", "路径兜底"]
+        )
+    assert rc == 0 and "已追加 kb.wrap" in out.getvalue(), \
+        f"--archive 兜底对路径式主寻址必须生效: {err.getvalue() or out.getvalue()}"
+    assert task_yaml.read(task)["events"][-1]["to"] == "路径兜底"
+
+
+def test_task_address_kind_task_rejected_with_corrected_message(tmp_path: Path, monkeypatch) -> None:
+    """kind 声明与行为对齐: 无实现的 task 不再列为合法类型, 调用方当场拿到纠错文案。"""
+    mb, _, _, _, _ = _build(tmp_path, monkeypatch)
+    result = task_address.resolve_address(tmp_path, mb, TOPIC, kind="task")
+    assert result.state == "error"
+    assert "未知寻址类型 'task'" in result.error, result.error
+    assert "只认 key / issue / plan" in result.error, "纠错文案不得再广告 task"
+    assert task_address.KINDS == ("key", "issue", "plan")
+
+
+def test_task_address_ambiguity_still_fatal_with_candidates(tmp_path: Path, monkeypatch) -> None:
+    """两份 task 同 key 仍 rc=1 且候选全列出 —— 缺失路径降级不影响歧义零写入。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    key = task_yaml.read(task)["key"]
+    dup = mb / "tasks" / "26-12-09-0001-dup-key.yaml"
+    task_yaml.write(dup, task_yaml.new_document("dup-key-topic", key=key))
+    before = task.read_bytes(), dup.read_bytes()
+
+    rc, _, err = _run(_task_state(), tmp_path, mb, ["step", key, "scan", "done", "--evidence", "e"])
+    assert rc == 1 and "命中多份" in err, err
+    assert key in err and task.name in err and dup.name in err, f"歧义菜单必须列全候选: {err}"
+    assert task.read_bytes() == before[0] and dup.read_bytes() == before[1], "歧义判红不得落半文件"
+
+
+def test_step_rejects_multiple_address_flags_without_writes(tmp_path: Path, monkeypatch) -> None:
+    """F3: kb.step 同时传 --key/--issue 由 argparse 互斥当场 rc=2, task YAML 零写入。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    key = task_yaml.read(task)["key"]
+    before = task.read_bytes()
+    rc, _, err = _run_mutex(
+        tmp_path, mb, ["step", "--key", key, "--issue", key, TOPIC, "scan", "done", "--evidence", "e"]
+    )
+    assert rc != 0 and "not allowed with argument" in err, f"互斥提示缺失(rc={rc}): {err}"
+    assert "--key" in err and "--issue" in err, f"互斥双方都应出现在诊断里: {err}"
+    assert task.read_bytes() == before, "互斥判红必须零写入"
+
+
+def test_state_hold_rejects_multiple_address_flags_without_writes(tmp_path: Path, monkeypatch) -> None:
+    """F3: kb.state --hold 同时传 --key/--issue 同样由 argparse 互斥当场 rc=2, 零写入。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    key = task_yaml.read(task)["key"]
+    before = task.read_bytes()
+    rc, _, err = _run_mutex(tmp_path, mb, ["state", "--key", key, "--issue", key, "--hold", "parked"])
+    assert rc != 0 and "not allowed with argument" in err, f"互斥提示缺失(rc={rc}): {err}"
+    assert task.read_bytes() == before, "互斥判红必须零写入"
