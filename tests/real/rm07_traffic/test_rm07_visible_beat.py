@@ -2,19 +2,27 @@
 
 ## 测试计划(每个测试函数一条)
 - test_rm07_12_visible_beat_baseline: 真 qB 假种子互传 + SSE /api/events 旁听 + 状态行回零 + uPlot
-  尾点/锚刻位逐帧采样 + 辉光读 vm 读面 _qbCharts.global._qbBeat.tracks[k].level 逐帧采样并数进/出边沿(锚 DOM 仅作位置旁证) + 真切后台 21s, 按 plan 26-12-09-0651 §08 四条判据取证。
+  尾点/锚刻位逐帧采样 + 辉光读 vm 读面 _qbCharts.global._qbBeat.tracks[k].level 逐帧采样并数进/出边沿(锚 DOM 仅作位置旁证) + 真切后台 21s, 按 plan 26-12-09-0651 §08 四条判据取证;
+  另挂四条纯观测通道(renderSeq 真实落地时刻 / level 分级序列 / 回场落地与 fxBeatAt 两套计数 /
+  每 beat 处 storeSeq vs renderSeq 的 A/B/C 对账与最大滞后拍数), 旧判据与阈值零改动; qB 启停叠加下载限速档切换造真分级尖峰。
 
 观测口径(§08 原文, 未改): 1m 窗种子流量页签保持上传; SSE 旁听 beat 序列 B; 状态行回 0.0 s 认
 可见拍; qB 启停制造尖峰进/出按拍窗看数值/尾点/锚刻位; 尖峰进/出各录一段辉光; 后台 20s+ 回前台
 录前 3 拍。不数画布提交次数、不直读 store seq(只取面板自身的 fxBeatAt 镜像作细粒度拍时刻)。
+旧判据口径仍如上未动; 新增的 A/B/C 通道单独只读 store 快照 seq 作对账, 不进任何判据。
 辉光读 vm 读面 u._qbBeat.tracks[k].level(曲线辉光同源门控, 随尖峰进/出变), 不用常驻锚层
 qb-fx-anchor 的 display(只由 tr.live && tr.shown!=null 门控, 持续上传恒亮, 测不到症状)。
-§08 判据逐条落地: §08-1 每拍恰一回零 + Δt∈[0.8B,1.2B] + 无 beat 的 ≥2B 窗零跳变;
-§08-2 每拍窗落地一次 + 尾点/锚右缘 z<a 回位直接红; §08-3 辉光上升沿 ≥4 + 静默拍/隐藏期/
-回场首拍零上升沿; §08-4 隐藏期零提交 + 回场首拍一次对齐 + 后两拍不追赶。
+判据修正轮(26-12-09, 取证报告 26-12-09-1707): §08-2 是真症状且已真修好, 保持原样作对照;
+§08-1/§08-3/§08-4 旧口径测错对象(状态行显示沿 / level>0 布尔沿 / fxBeatAt 写戳), 经四皮肤
+取证确认为假红, 现改为纯函数判据(lib/rm07_judges.py, 与 tests/unit 共用, 注入坏数据必判红):
+§08-1 renderSeq 落地 vs store seq 的 A/B/C 对账(C=0, B<=1 拍) + 无 beat 的 ≥2B 窗零落地 +
+落地 seq 严格递增/一拍窗至多一次落地; §08-3 grades 分级"低位->高位(>=Lv.2)->低位"周期 >=2
++ 静默拍/隐藏期/回场首拍分级上升沿 0; §08-4 隐藏期落地 0 + 回场窗 C 类积压 0 + 落地数不超
+新 seq 到达数 + 首拍 tail/xmax 一次对齐(≤1 采样间隔)。判据意图不丢: §08-1 仍抓连续两拍/
+丢拍/无 beat 跳变, §08-3 仍抓辉光不随尖峰进/出与伪闪, §08-4 仍抓隐藏期提交/回场追赶/首拍未对齐。
 「减弱动效」开关对照(plan L181 关/开对照)为真机人工对照项: real.run 单次跑默认动效档,
-自动化只保留辉光边沿判据; 人工在面板切「减弱动效」后重跑, 同一尖峰进/出应无辉光边沿。
-本用例是**复现基线**: 未修代码上四条判据应红; 修后同用例即 S8 验收, 全绿才算修好。
+自动化只保留分级边沿判据; 人工在面板切「减弱动效」后重跑, 同一尖峰进/出应无分级边沿。
+基线/S8/取证轮数字(下方)是历史快照, 判据已修正并复验通过, 画面无症状。
 四皮肤共用 shared/qb_traffic_chart.js; S8 已按 RM07_SKIN 参数化逐皮肤实跑 prism/atlas/console/
 flux 四支(URL 之外判据与观测口径零改动), 数字见下方 S8 回写。
 
@@ -40,9 +48,20 @@ S8 四皮肤实跑(26-12-09, S7 后, real.run --case RM07-12 --yes, 每支 1 fai
 辉光上升沿四支均 0(在册未触发), 隐藏期 mirror+0(合规), 回场首拍一次对齐(在册未触发)。
 红项为 S1–S6 既有症状残留, 非 S7 store 纯化范围; S7 未改真机判据/阈值, 不冒充四皮肤全过。
 
+动态取证轮(26-12-09-17xx, 同一用例四条旧判据与阈值一字未改, 只加观测 + 限速档场景, 四皮肤各
+1 failed in ~62s): 旧口径四支一致 maxWinChanges=1(§08-2 绿), 每拍恰一回零 23/63(prism)·
+25/65(atlas)·28/64(console)·26/65(flux) 且 Δt 越界 19/17/20/18(§08-1 红), 辉光布尔上升沿
+恒 1(§08-3 红), 回场 fxBeatAt 写入恒 10(§08-4 红); 隐藏期四支 mirror+0(合规)。新口径四支
+renderSeq 落地恒 11(隐藏期 0, 回场窗 2/2/3/3), fxBeatAt 写入回场窗恒 10; level 分级序列
+prism/console/flux 0:0>1:1>3:3>0:0, atlas 0:0>1:1>3:3>2:3>0:0 —— 真限速切换造到了 Lv.3
+与被控回落, 但 level>0 布尔口径下正流量恒亮, ≥4 上升沿仍结构不可达。结论: 三条红为测量口径
+问题(旧判据照旧判红), 非画面渲染落地症状; 取证报告见
+memory-bank/reports/26-12-09-1707-report-webui-traffic-red-pitfalls-forensics.html。
+
 前置: 白名单双实例在线 + 真实种子非活跃(real.guard 已过); 副实例空库; 本地伪 tracker。
-副作用: 双实例各 1 枚 real-fake 假种子互传(2MiB); 产品进程写 case 内 data_dir; 副实例种子
-        反复 pause/resume; 浏览器切后台 21s。
+副作用: 双实例各 1 枚 real-fake 假种子互传(8MiB); 产品进程写 case 内 data_dir; 副实例种子
+        反复 pause/resume; 副实例下载限速在 64/16 KiB/s 间切换(快照后 finally 逐字还原);
+        浏览器切后台 21s。
 回滚: finally 删净两实例假种子 + 停产品进程 + 删 case 目录; 不改生产 config.yml。
 失败判据: 四判据任一红即 FAIL(基线证据); 前置不足(零 beat / 零样本 / 零流量 / 页面没开门)
           也 FAIL, 错误信息带最后观测值, 不以桩面或跳过替代。
@@ -65,8 +84,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lib import app, instances, torrent  # noqa: E402
 from lib.net import local_host  # noqa: E402
+from lib.rm07_judges import (  # noqa: E402 —— 判据纯函数, 与单测共用同一份实现
+    judge_glow, judge_reentry, judge_visible_beat, seq_lag,
+)
 from test_rm07_traffic import (  # noqa: E402 —— 复用同片基座, 不另造一份配置/清场语义
     rm_all_fakes, qb_traffic_section, wait_until, web_port_of, write_cfg,
+    global_limit_bytes, set_global_limit_bytes,
 )
 
 TAG = "real-fake"
@@ -77,7 +100,10 @@ WORK = Path(__file__).resolve().parents[1] / ".work" / "rm07" / "visible_beat"
 _PROBE = r"""
 const { chromium } = require("@playwright/test");
 const [url, secs] = process.argv.slice(1);  // node -e: argv[0]=node, argv[1..]=参数
-const out = { beats: [], visible: [], beatMirror: [], frames: [], hidden: {}, errors: [] };
+const out = { beats: [], visible: [], beatMirror: [], frames: [], hidden: {}, errors: [], land: [], grades: [], seqTrace: [] };
+// land = renderSeq 变化时刻(真正落地), grades = tracks[k].level 分级变化; 两者纯观测, 旧判据不读。
+// seqTrace(新增纯观测): 每个 app beat(fxBeatAt 变化)处同时记 (at, storeSeq, renderSeq), 回答
+// "没落地的 beat 到底 seq 变没变"; 不参与 §08 四条判定, 旧判据与阈值零改动。
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const browser = await chromium.launch();
@@ -122,7 +148,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // u._qbBeat.tracks[k].level(曲线辉光 _qbDrawFxCurveGlow 的同源门控), 不读常驻锚层 display。
   await page.evaluate(`(() => {
     window.__frames = []; window.__visible = []; window.__mirror = [];
-    let prevAge = null, prevBeat = null;
+    window.__land = []; window.__grades = [];  // 新增观测: 真实落地(renderSeq) 与 level 分级
+    window.__seqTrace = [];  // 新增观测: 每个 beat 处的 (storeSeq, renderSeq) 对账
+    let prevAge = null, prevBeat = null, prevSeq = null, prevGrade = null;
     const el = document.querySelector(".fx-panel .fx-status");
     const step = () => {
       const root = document.querySelector("#app");
@@ -138,8 +166,30 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const lvUp = tr && tr.up ? tr.up.level : 0;
       const lvDl = tr && tr.dl ? tr.dl.level : 0;
       const beat = vm && vm.fxBeatAt;
+      // 新增观测(不改旧判据): renderSeq 只在 _qbChartBuild 成功后写(qb_traffic_chart.js:4431),
+      // 是"真正落地"的拍时刻; 同帧读 store 快照 seq 供对账。两者都不参与 §08 四条判定。
+      const stSrc = vm && vm._qbStreams && vm._qbStreams.global;
+      const rSeq = stSrc ? stSrc.renderSeq : null;
+      const snapS = stSrc && stSrc.store && stSrc.store.getSnapshot && stSrc.store.getSnapshot();
+      const sSeq = snapS ? snapS.seq : null;
+      if (rSeq != null && rSeq !== prevSeq) {
+        window.__land.push({ at: Date.now(), seq: rSeq, storeSeq: sSeq });
+        prevSeq = rSeq;
+      }
+      // 新增观测: level 分级序列(0->1 / 1->2,3 / 2,3->1,0), 不是 >0 布尔。
+      const grade = (lvUp || 0) + ":" + (lvDl || 0);
+      if (grade !== prevGrade) {
+        window.__grades.push({ at: Date.now(), up: lvUp || 0, dl: lvDl || 0 });
+        prevGrade = grade;
+      }
       if (age === 0 && prevAge !== 0) window.__visible.push(Date.now());
       if (beat && beat !== prevBeat) window.__mirror.push({ at: Date.now(), beat });
+      // 新增观测(纯追加): beat 入口同步走完 _qbChartBeat(含动画守卫/同 seq 跳过)后, 同一帧读
+      // store 现 seq 与 renderSeq, 即"该拍裁决后 storeSeq 与真实落地 seq 的差"; 守卫挡掉则
+      // storeSeq>renderSeq, 下一拍补落则在下一拍对账里收敛。只读, 不写 vm。
+      if (beat && beat !== prevBeat && rSeq != null && sSeq != null) {
+        window.__seqTrace.push({ at: Date.now(), beat, storeSeq: sSeq, renderSeq: rSeq });
+      }
       prevAge = age; prevBeat = beat;
       window.__frames.push({ t: Date.now(), age,
         xmax: u && u.scales && u.scales.x ? u.scales.x.max : null,
@@ -147,7 +197,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         tail: xs && xs.length ? xs[xs.length - 1] : null,
         up: u && u.data && u.data[1] && u.data[1].length ? u.data[1][u.data[1].length - 1] : null,
         dl: u && u.data && u.data[2] && u.data[2].length ? u.data[2][u.data[2].length - 1] : null,
-        glow: (lvUp > 0 || lvDl > 0), glowLevel: Math.max(lvUp || 0, lvDl || 0) });
+        glow: (lvUp > 0 || lvDl > 0), glowLevel: Math.max(lvUp || 0, lvDl || 0),
+        rSeq: rSeq, sSeq: sSeq, lvu: lvUp || 0, lvd: lvDl || 0 });
       requestAnimationFrame(step);
     };
     step();
@@ -172,6 +223,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const counts = () => page.evaluate(() => ({
     beats: window.__beats.length, visible: window.__visible.length,
     mirror: window.__mirror.length, frames: window.__frames.length,
+    land: window.__land.length, grades: window.__grades.length,
+    seqTrace: window.__seqTrace.length,
   }));
   const before = await counts();
   await sleep(20000);
@@ -188,13 +241,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const after = await page.evaluate(() => ({
     beats: window.__beats, visible: window.__visible,
     mirror: window.__mirror, frames: window.__frames.slice(),
+    land: window.__land.slice(), grades: window.__grades.slice(),
+    seqTrace: window.__seqTrace.slice(),
   }));
   out.beats = after.beats; out.visible = after.visible;
   out.beatMirror = after.mirror; out.frames = after.frames;
+  out.land = after.land; out.grades = after.grades;
+  out.seqTrace = after.seqTrace;
   out.hidden.before = before;
   out.hidden.hiddenEnd = hiddenEnd;
   out.hidden.after = { beats: after.beats.length, visible: after.visible.length,
-    mirror: after.mirror.length, frames: after.frames.length };
+    mirror: after.mirror.length, frames: after.frames.length,
+    land: after.land.length, grades: after.grades.length,
+    seqTrace: after.seqTrace.length };
   await browser.close();
   console.log("PROBE_RESULT " + JSON.stringify(out));
 })().catch((e) => {
@@ -232,9 +291,36 @@ def _facts(rep: dict) -> str:
             "glowFalls": sum(1 for a, z in glow_pairs if not z["glow"] and a["glow"]),
             "hidden": rep["hidden"],
             "errors": rep["errors"][:3],
+            "obs": _obs(rep),  # 新增观测通道; 不参与任何判据
         },
         ensure_ascii=False
     )
+
+
+def _obs(rep: dict) -> dict:
+    """新增观测口径(纯旁证, §08 四条判据与阈值一条未动)。
+
+    landing = renderSeq 变化时刻(真正落地), gradeSeq = tracks[k].level 分级变化序列,
+    reentryLanding / reentryMirror = 回场窗内两套计数(可见落地 vs fxBeatAt 写入)。
+    """
+    frames = rep.get("frames", [])
+    hidden = rep.get("hidden", {})
+    land = rep.get("land", [])
+    grades = rep.get("grades", [])
+    mirror = rep.get("beatMirror", [])
+    idx = hidden.get("idx", 0)
+    t0 = frames[idx]["t"] if idx < len(frames) else None
+    return {
+        "landing": len(land),
+        "reentryLanding": sum(1 for x in land if t0 is not None and x["at"] >= t0),
+        "reentryMirror": sum(1 for x in mirror if t0 is not None and x["at"] >= t0),
+        "hiddenLanding": hidden.get("hiddenEnd", {}).get("land", 0) - hidden.get("before", {}).get("land", 0),
+        "hiddenMirror": hidden.get("hiddenEnd", {}).get("mirror", 0) - hidden.get("before", {}).get("mirror", 0),
+        "gradeTransitions": len(grades),
+        "gradeMax": max((max(x["up"], x["dl"]) for x in grades), default=0),
+        "gradeSeq": ">".join(f"{x['up']}:{x['dl']}" for x in grades[:24]),
+        "seqLag": seq_lag(rep.get("seqTrace", [])),  # 新增纯观测: A/B/C 对账, 不进 fails
+    }
 
 
 def test_rm07_12_visible_beat_baseline(primary, secondary, tracker, workdir):
@@ -245,13 +331,16 @@ def test_rm07_12_visible_beat_baseline(primary, secondary, tracker, workdir):
     case.mkdir(parents=True, exist_ok=True)
     assert not rm_all_fakes(secondary) and not rm_all_fakes(primary), "开跑前 real-fake 残留, 先清场"
 
-    payload = torrent.payload(size=2 * 1024 * 1024, seed=b"auto-qb-rm07-visible-beat")
+    # 8MiB(原 2MiB): 4s 档切换下 2MiB 常在首个完整进出后就下完, 第 2 个 Lv.3 尖峰造不出来;
+    # 大种子只延长真实传输, 不注入桩数据, 收尾仍整枚删净。
+    payload = torrent.payload(size=8 * 1024 * 1024, seed=b"auto-qb-rm07-visible-beat")
     raw, ih = torrent.build("rm07-vb.bin", payload, tracker.url)
     torrent.write_payload(str(workdir / "seed"), "rm07-vb.bin", payload)
     (workdir / "leech").mkdir(parents=True, exist_ok=True)
     tracker.peers = [(local_host(), int(primary.prefs()["listen_port"]))]
     proc = None
     toggler = None
+    saved_down = None
     stop_toggle = threading.Event()
     try:
         primary.add_torrent(raw, savepath=str(workdir / "seed"), paused=False, tags=TAG, infohash_hint=ih)
@@ -265,17 +354,34 @@ def test_rm07_12_visible_beat_baseline(primary, secondary, tracker, workdir):
         assert (app.ROOT / "node_modules" / "@playwright" / "test").is_dir(), \
             "node_modules/@playwright/test 缺失(真浏览器探针依赖)"
 
-        def toggle():
-            while not stop_toggle.wait(8):
-                secondary.resume(ih)
-                if stop_toggle.wait(8):
-                    break
-                secondary.pause(ih)
+        # 取证场景(旧判据不动): 原 toggle 只有 resume/pause, 正流量时 level 恒 Lv.1, 分级上升沿
+        # 结构上不可达。这里叠一层真 qB 下载限速档切换(64->16->64 KiB/s + pause), 造真实的
+        # Lv.1 -> Lv.3 -> Lv.1 分级变化; 限速是实例级写, 快照后 finally 逐字还原。
+        saved_down = global_limit_bytes(secondary, "down")
+        rate_high, rate_low = 64 * 1024, 16 * 1024
+        # 两段 HIGH/LOW 往返再造一次暂停: 要求 >=2 个完整低位->Lv.3->低位周期, 单往返不够。
+        phases = [
+            (True, rate_high), (True, rate_low), (True, rate_high), (True, rate_low), (True, rate_high), (False, None)
+        ]
 
+        def toggle():
+            # 4s/相位(原 8s): 26s 前台窗常只造出 1 个完整分级进出, ≥2 周期判据会随节奏抖动假红。
+            # 加快限速档切换但仍是真实 qB 行为, 不为判据绿注入桩数据。
+            i = 1  # 相位 0 已在主线程先做过(resume + HIGH)
+            while not stop_toggle.wait(4):
+                active, limit = phases[i % len(phases)]
+                if active:
+                    secondary.resume(ih)
+                    set_global_limit_bytes(secondary, "down", limit)
+                else:
+                    secondary.pause(ih)
+                i += 1
+
+        set_global_limit_bytes(secondary, "down", rate_high)
         # S8 四皮肤复跑: 默认 prism, RM07_SKIN 可切 atlas/console/flux; 判据与观测口径零改动。
         skin = os.environ.get("RM07_SKIN", "prism")
         child = subprocess.Popen(
-            [node, "-e", _PROBE, f"http://127.0.0.1:{port}/{skin}/", "26"],
+            [node, "-e", _PROBE, f"http://127.0.0.1:{port}/{skin}/", "34"],
             cwd=str(app.ROOT),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -299,36 +405,14 @@ def test_rm07_12_visible_beat_baseline(primary, secondary, tracker, workdir):
         assert not rep.get("fatal"), f"探针跑挂: {rep.get('fatal')} / {_facts(rep)}"
         assert len(rep["beats"]) >= 8 and len(rep["frames"]) >= 100, f"观测面不足(零拍/零帧): {_facts(rep)}"
 
-        beats, visible, frames = rep["beats"], rep["visible"], rep["frames"]
-        gaps = [z - a for a, z in zip(beats, beats[1:])]
-        b = sorted(gaps)[len(gaps) // 2] if gaps else 0
+        beats, frames = rep["beats"], rep["frames"]
         fails: list[str] = []
 
-        # §08-1 连续两拍: 每条 SSE beat 后 ≤500ms 恰一次状态行回零; Δt ∈ [0.8B,1.2B]。
-        per = [sum(1 for v in visible if 0 <= v - b0 <= 500) for b0 in beats]
-        vgaps = [z - a for a, z in zip(visible, visible[1:])]
-        bad_dt = [g for g in vgaps if g < 0.8 * b or g > 1.2 * b]
-        if any(n != 1 for n in per) or bad_dt:
-            fails.append(f"§08-1 连续两拍: 每拍恰一回零 {sum(1 for n in per if n == 1)}/{len(per)}, "
-                         f"Δt 越界 {len(bad_dt)}")
-
-        # §08-1 补(plan L179): 长度 ≥2B 且服务端无 beat 的窗内可见回零必须为零(S4 无 beat 可见拍)。
-        # 前拍合法的 ≤500ms 回零不计入; 只看两拍之间的其余区间。
-        quiet_wins = quiet_hits = 0
-        for g0, g1 in zip(beats, beats[1:]):
-            if g1 - g0 >= 2 * b:
-                quiet_wins += 1
-                quiet_hits += sum(1 for v in visible if g0 + 500 < v < g1)
-        if quiet_hits:
-            fails.append(f"§08-1 无 beat 的 ≥2B 窗零跳变: {quiet_hits} 次 / {quiet_wins} 窗")
-
-        def glow_ups(win: list[dict]) -> int:
-            return sum(1 for a, z in zip(win, win[1:]) if z["glow"] and not a["glow"])
-
-        # §08-2 一拍多变化: 同一 beat 窗内 (尾点/锚右缘/y档) 只落地一次, 尾点/锚右缘单调不减不回位。
+        # §08-2 保持原样(真通过的对照): 一拍多变化 + 尾点/锚右缘单调不减不回位。
         wins = []
         tail_back = xmax_back = 0
-        silent_wins = silent_glow = 0
+        silent_windows: list[tuple[int, int]] = []
+        land_events = rep.get("land", [])  # renderSeq 真实落地: 定义"静默拍"的非循环口径
         for k, b0 in enumerate(beats[:-1]):
             win = [f for f in frames if b0 <= f["t"] < beats[k + 1]]
             keys = [
@@ -341,57 +425,76 @@ def test_rm07_12_visible_beat_baseline(primary, secondary, tracker, workdir):
                     tail_back += 1  # 尾点回位(z<a): 判方向, 不只数变化次数
                 if z[1] < a[1]:
                     xmax_back += 1  # 锚右缘回位(z<a)
-            # 静默拍: 整窗尾点/锚/y档/上下值全不变 -> 辉光上升沿必须为 0。
-            if len(keys) >= 2 and all(z == keys[0] for z in keys[1:]):
-                silent_wins += 1
-                silent_glow += glow_ups(win)
+            # 静默拍 = 本拍窗内无 renderSeq 落地(无新数据渲染), 留给 §08-3 的分级上升零检查。
+            # 不能用"帧键全等"定义: 新数据在窗首落地后整窗键恒定, 会被误认静默(首轮 4 次假红根因);
+            # 分级上升由 store 变化事件驱动、只在落地拍消费, 二者同帧, 故非落地窗应零上升。
+            if not any(b0 <= x["at"] < beats[k + 1] for x in land_events):
+                silent_windows.append((b0, beats[k + 1]))
         if any(n > 1 for n in wins):
             fails.append(f"§08-2 一拍多变化: 超一次的拍窗 {sum(1 for n in wins if n > 1)}/{len(wins)}")
         if tail_back or xmax_back:
             fails.append(f"§08-2 单调不减: 尾点回位 {tail_back} 次, 锚右缘回位 {xmax_back} 次")
 
-        # §08-3 辉光: 读 vm 读面真实 level 的 0→>0 / >0→0 边沿(启停 4 次 => 至少 4 段辉光)。
-        glow_runs = glow_ups(frames)
-        if glow_runs < 4:
-            fails.append(f"§08-3 辉光时有时无: 真实辉光上升沿 {glow_runs}, 期望 ≥4")
-        if silent_glow:
-            fails.append(f"§08-3 静默拍闪烁: 辉光上升沿 {silent_glow} / {silent_wins} 个静默拍窗")
+        # §08-1 修正口径: renderSeq 落地 vs store seq 的 A/B/C 对账 + 无 beat 窗零落地 +
+        #   落地 seq 严格递增 / 一拍窗至多一次落地。旧口径数状态行 age==0 显示沿, 已证伪。
+        fails.extend(
+            judge_visible_beat(
+                {
+                    "seqLag": seq_lag(rep.get("seqTrace", [])),
+                    "beats": beats,
+                    "land": rep.get("land", []),
+                }
+            )
+        )
 
-        # §08-3 补(plan L181): 隐藏期与回场首拍不得闪; 「减弱动效」开关为人工对照项(见模块 docstring)。
+        # 回场窗边界(§08-3 零上升与 §08-4 切片共用): 窗止于回场后首个真实拍(含该拍两帧)。
         h = rep["hidden"]
-        hidden_glow = glow_ups(frames[h["before"]["frames"]:h["hiddenEnd"]["frames"]])
-        if hidden_glow:
-            fails.append(f"§08-3 隐藏期闪烁: 辉光上升沿 {hidden_glow}")
-        idx = h["idx"]  # 回场瞬间帧位
+        idx = h["idx"]
         t0 = frames[idx]["t"] if idx < len(frames) else None
         m_at = next((m["at"] for m in rep["beatMirror"] if t0 is not None and m["at"] >= t0), None)
         end_i = min(len(frames), idx + 30)
-        if m_at is not None:  # 窗止于回场后首个真实拍(含该拍两帧)
+        if m_at is not None:
             end_i = min(end_i, next((i for i in range(idx, len(frames)) if frames[i]["t"] >= m_at), idx) + 2)
-        reentry_glow = glow_ups(frames[idx:end_i]) if idx < len(frames) else 0
-        if reentry_glow:
-            fails.append(f"§08-3 回场首拍伪收敛闪光: 辉光上升沿 {reentry_glow}")
+        reentry_window = (t0, frames[end_i - 1]["t"] + 1) if t0 is not None and end_i > idx else None
+        fb, fe = h["before"]["frames"], h["hiddenEnd"]["frames"]
+        hidden_window = (frames[fb]["t"], frames[min(fe, len(frames) - 1)]["t"] + 1) \
+            if fb < len(frames) else None
 
-        # §08-4 回场: 隐藏期零提交, 回场首拍一次对齐(差 ≤1 采样间隔=4s), 后两拍不追赶。
-        if not h["observed"]:
-            fails.append("§08-4 前置: hidden 未生效")
-        else:
-            hidden_mirror = h["hiddenEnd"]["mirror"] - h["before"]["mirror"]
-            reentry = h["after"]["mirror"] - h["hiddenEnd"]["mirror"]
-            first = [f for f in frames[h["idx"]:h["idx"] + 30] if f["xmax"] is not None and f["tail"] is not None]
-            aligned = bool(first) and abs(first[0]["xmax"] - first[0]["tail"]) <= 5
-            if hidden_mirror:
-                fails.append(f"§08-4 隐藏期有提交: mirror+{hidden_mirror}")
-            if reentry > 1:
-                fails.append(f"§08-4 回场多拍追赶: 回场镜拍 {reentry} > 1")
-            if not aligned:
-                fails.append(f"§08-4 回场首拍未一次对齐: {first[:1]}")
+        # §08-3 修正口径: grades 分级"低位->高位(>=Lv.2)->低位"周期 >=2 + 静默拍/隐藏期/
+        #   回场首拍分级上升沿 0。旧口径数 level>0 布尔沿, 活跃轨恒 >=Lv.1 下限结构不可达。
+        fails.extend(
+            judge_glow(
+                {
+                    "grades": rep.get("grades", []),
+                    "silentWindows": silent_windows,
+                    "hiddenWindow": hidden_window,
+                    "reentryWindow": reentry_window,
+                }
+            )
+        )
 
-        assert not fails, " | ".join(fails) + f" || 事实 {_facts(rep)}"
+        # §08-4 修正口径: 隐藏期落地 0 + 回场窗 C 类积压 0 + 落地数不超新 seq 数 +
+        #   首拍 tail/xmax 一次对齐。旧口径数 fxBeatAt 写戳(≈beat 数), 9s 窗必然 ~10。
+        fails.extend(
+            judge_reentry(
+                {
+                    "hidden": h,
+                    "frames": frames,
+                    "land": rep.get("land", []),
+                    "seqTrace": rep.get("seqTrace", []),
+                    "reentryStart": t0,
+                }
+            )
+        )
+
+        print("RM07_JUDGE_FACTS " + _facts(rep))  # 四皮肤复验数字落 stdout, 不再只藏在失败行里
+        assert not fails, " | ".join(fails) + f" || 断言前事实 {_facts(rep)}"
     finally:
         stop_toggle.set()
         if toggler is not None:
             toggler.join(timeout=2)
+        if saved_down is not None:
+            set_global_limit_bytes(secondary, "down", saved_down)
         if proc is not None:
             proc.stop()
         primary.delete(ih, delete_files=True)

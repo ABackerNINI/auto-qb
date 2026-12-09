@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 流量图三条红判据动态根因取证</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="webui-traffic-red-pitfalls-forensics">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-09-1707">
+<meta name="doc-updated" content="26-12-09-1800">
+<meta name="doc-refs" content="memory-bank/plans/26-12-09-0651-plan-webui-traffic-visible-beat.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: webui-traffic-red-pitfalls-forensics</div>
+<h1>WEBUI 流量图三条红判据动态根因取证</h1>
+<p class="lede">本篇先用四皮肤真机双口径观测定位计划 26-12-09-0651 转绿 §08-2 后仍红的 §08-1/§08-3/§08-4 —— 取证结论是三条都是测错对象的假红; <b class="good">§04 记录判据修正与复验: 三条判据已改成真正观测画面落地的口径, 四皮肤复验全 PASS、画面无症状</b>, §02/§03 保留为当时的历史快照。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-09-1707 · <b>doc-updated</b> 26-12-09-1707 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户质疑「计划没解决三条红」+ 只读静态分析定位(批 B 把 fxBeatAt 从判定帧移到 beat 入口致显示沿口径漂移; 正流量 Lv.1 下限致 level&gt;0 布尔沿结构不可达; 镜拍数 ≈ beat 数致回场窗必然 ~10) —— 先用动态真机证据验证归因(§01-§03), 再按用户「解决问题不是只修计划」要求做判据修正与复验(§04)。
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<p><b>结论先行:</b> 取证轮四皮肤真机(26-12-09-17xx, 同一用例、四条旧判据与阈值一字未改, 各 1 failed in ~62s)——§08-2 仍绿(<code>maxWinChanges=1</code>, 尾点/锚右缘零回位), 其余三条按旧判据照旧判红。新增观测通道显示: <b class="good">§08-1/§08-3/§08-4 的红都是测量口径问题, 画面渲染落地未见对应症状</b>; 其中 §08-3 兼有「原场景没造到」的因素, 本轮已用真限速档切换造到分级尖峰。<b class="good">判据已修正并复验通过(见 §04)</b>: 修正后四皮肤四条判据全 PASS、画面无症状; §02/§03 数字是旧判据照旧判红的历史快照, 生产代码零改。</p>
+
+<h3>§08-1 状态行回零 —— 口径问题(不是画面问题)</h3>
+<ul>
+  <li>三套数互不相等: 服务端 beat 63~65 次, 旧判据数的 <code>age==0</code> 显示沿 28~30 次, 新增的 <code>renderSeq</code> 真实落地恒 11 次(隐藏期 0)。显示沿来自 <code>fxBeatAt</code>(<code>qb_traffic_chart.js:4403</code> 每拍写) + <code>fxNow</code>(<code>:1797</code> 1s setInterval) 经 <code>toFixed(1)</code>(<code>:1504</code>)量化; 同 seq 静默拍零渲染(<code>:4428</code>), 所以「每拍恰一回零」结构上不成立 —— 旧口径红是测量问题。</li>
+  <li>画面侧证据: 一拍多变化与回位判据四支全绿(<code>maxWinChanges=1</code>, 尾点/锚右缘回位 0), 未观察到重复落地或回位。没有真实症状。</li>
+</ul>
+
+<h3>§08-3 辉光上升沿 —— 口径问题 + 原场景没造到(本轮已造到)</h3>
+<ul>
+  <li>分级通道四支都出现 <code>0:0 &gt; 1:1 &gt; 3:3 &gt; 0:0</code>(atlas 多一段 <code>&gt;2:3</code>), <code>gradeMax=3</code>: 副实例下载限速 64→16→64 KiB/s 叠加启停造出了真实 Lv.1→Lv.3→Lv.1/0 分级变化, 不再是恒 Lv.1 —— 原「未触发」场景已造到, 不注入桩数据。</li>
+  <li>但旧判据数的是 <code>level&gt;0</code> 布尔上升沿(探针现 <code>:181</code>, 原 <code>:150</code>); 正流量下 <code>_qbFxChangeLevel</code>(<code>qb_traffic_store.js:341-346</code>)与 <code>_qbFxLevel</code>(<code>qb_traffic_chart.js:811/817</code>)都给活跃轨 Lv.1 下限, 布尔恒亮 ⇒ ≥4 上升沿结构不可达, 四支布尔上升沿仍恒 1。静默拍/隐藏期/回场首拍的布尔上升沿四支均 0, 分级通道里则有真实 0→1、3→2→0 事件且无伪闪 —— 旧口径红是测量问题, 辉光本身随分级变化。</li>
+</ul>
+
+<h3>§08-4 回场多拍追赶 —— 口径问题(不是画面问题)</h3>
+<ul>
+  <li>回场 9s 窗两套计数直接对撞: <code>fxBeatAt</code> 写入恒 10 次, 真实 <code>renderSeq</code> 落地仅 2/2/3/3 次; 隐藏期四支落地 0、mirror +0、辉光上升沿 0(冻结合规)。</li>
+  <li>旧镜拍判据数 <code>fxBeatAt</code> 变化(探针现 <code>:455/:460</code>), 批 B 后每拍都写(<code>:4403</code>)≈ beat 数, 9s 窗必然 ~10; 那是写戳次数不是落地次数。回场落地 2~3 次与新 seq 到达同量级, 未见多拍追赶真症状 —— 旧口径红是测量问题。</li>
+</ul>
+
+<p class="aside">分类口径: 「口径问题」= 新通道显示画面落地/分级正常而旧计数失真; 「场景没造到」= 旧判据要求的结构此前不可达, 本轮已用真事件补齐; 「真实症状」= 新通道仍红。本轮没有任何一条落入「真实症状」。</p>
+
+<h2><span class="no">§02</span>证据快照</h2>
+<p>四皮肤各跑一次 <code>real.run --case RM07-12 --yes</code> (<code>RM07_SKIN</code> 参数化), 均 1 failed in ~62s; 数字取自失败信息里的 <code>_facts(rep)</code> 逐字快照。四支 <code>maxWinChanges=1</code>、尾点/锚右缘回位 0、隐藏期 mirror +0、errors 空 —— §08-2 绿、隐藏冻结合规。</p>
+
+<table>
+<tr><th>皮肤</th><th>SSE beats<br>(中位 ms)</th><th>旧 §08-1<br>回零 / Δt越界</th><th>旧 §08-3<br>bool 上升/下降</th><th>旧 §08-4<br>回场镜拍</th><th>新: renderSeq 落地<br>总计 (隐藏/回场)</th><th>新: level 分级序列<br>(最大级)</th></tr>
+<tr><td><code>prism</code></td><td>63 (931)</td><td>23/63 · 19</td><td>1 / 1</td><td>10</td><td>11 (0 / 2)</td><td><code>0:0&gt;1:1&gt;3:3&gt;0:0</code> (Lv.3)</td></tr>
+<tr><td><code>atlas</code></td><td>65 (954)</td><td>25/65 · 17</td><td>1 / 1</td><td>10</td><td>11 (0 / 2)</td><td><code>0:0&gt;1:1&gt;3:3&gt;2:3&gt;0:0</code> (Lv.3)</td></tr>
+<tr><td><code>console</code></td><td>64 (962)</td><td>28/64 · 20</td><td>1 / 1</td><td>10</td><td>11 (0 / 3)</td><td><code>0:0&gt;1:1&gt;3:3&gt;0:0</code> (Lv.3)</td></tr>
+<tr><td><code>flux</code></td><td>65 (983)</td><td>26/65 · 18</td><td>1 / 1</td><td>10</td><td>11 (0 / 3)</td><td><code>0:0&gt;1:1&gt;3:3&gt;0:0</code> (Lv.3)</td></tr>
+</table>
+
+<p>同轮旧口径细目: 状态行 <code>age==0</code> 显示沿 29/30/28/28, <code>fxBeatAt</code> 写入总数 41/43/41/43, 逐帧 3368/3369/3366/3364(prism/atlas/console/flux)。回场 9s 窗两套计数: <b>落地 2/2/3/3 vs 写戳 10/10/10/10</b> —— 同一窗口差一个量级, 直接证伪「镜拍数 = 可见落地数」。</p>
+
+<p>定点补证(针对「63~65 beat 却只 11 次 renderSeq 落地」这个未解释数字): 同一用例四皮肤各再跑一次, 在 rAF 检测 <code>vm.fxBeatAt</code> 变化时同帧只读 <code>vm._qbStreams.global.store.getSnapshot().seq</code> 与 <code>vm._qbStreams.global.renderSeq</code>, 形成 (beat, storeSeq, renderSeq) 序列; A=同 seq 合法静默, B=新 seq 下一拍内被消费, C=新 seq 持续多拍未消费。结果 prism <b>A37/B6/C0</b>(对账拍 43)、atlas <b>36/6/0</b>(42)、console <b>37/4/0</b>(41)、flux <b>39/3/0</b>(42): <b>C 类四支均 0, C 类最大滞后拍数 0, 未消费拍 0</b>; 全部 B 类滞后恰 1 拍, 即动画未收敛守卫(<code>qb_traffic_chart.js:4422-4424</code>)挡掉后下一拍补落, 不是多拍积压或丢拍。对账拍 41~43 少于 SSE beat 63~65 是因为隐藏期骨架不转发 beat(<code>polling.js:140</code>), 该差值为隐藏期 beat 而非丢拍。读面取的是 store 快照 <code>seq</code> 字段(不是 <code>fxBeatAt</code> 镜像), 通道只经 <code>obs.seqLag</code> 带出, 不进 <code>fails</code>; §01 结论不变。</p>
+
+<h3>关键代码引文(原文 + 行号)</h3>
+<pre><code>// qb_traffic_chart.js:1500-1504 —— 显示沿的量化源头, 不是渲染落地
+qbFxBeatAgeText() {
+  if (!(this.fxBeatAt &gt; 0) || !(this.fxNow &gt; 0)) return "—";
+  return (Math.max(0, (this.fxNow - this.fxBeatAt) / 1000)).toFixed(1) + " s 前";
+}
+// qb_traffic_chart.js:1797 —— 1s 步进时钟(批 B 后 fxBeatAt 在 :4403 每拍写)
+this._qbFxClock = setInterval(() =&gt; { this.fxNow = Date.now(); }, 1000);
+// qb_traffic_chart.js:4403 —— beat 入口写墙钟, 与渲染裁决解耦
+this.fxBeatAt = Date.now();
+// qb_traffic_chart.js:4428/4431 —— 同 seq 静默拍零渲染; renderSeq 只在建图成功后推进
+if (st.renderSeq === snap.seq) return false;   // S4 同 seq 静默拍: 零渲染零裁决
+st.renderSeq = snap.seq;
+// qb_traffic_store.js:340-346 —— 正流量恒 ≥Lv.1, level&gt;0 布尔恒亮
+function _qbFxChangeLevel(prev, next) {
+  if (!(next &gt; 0)) return 0;
+  if (!(prev &gt; 0)) return 1;
+  const d = Math.abs(next - prev) / Math.max(prev, next * 0.02);
+  if (d &gt;= 0.30) return 3;
+  if (d &gt;= 0.05) return 2;
+  return 1;
+}
+// qb_traffic_chart.js:811/817 —— snapLevel 优先 + Lv.1 下限, 布尔沿结构不可达
+if (snapLevel != null) return live &amp;&amp; target &gt; 0 ? snapLevel : 0;
+if (!(delta &gt;= _QB_FX_DELTA_SILENT)) return hasTarget ? 1 : 0;
+// test_rm07_visible_beat.py:172 (原 :141) / :181 (原 :150) —— 旧口径采样点, 原样保留
+if (age === 0 &amp;&amp; prevAge !== 0) window.__visible.push(Date.now());
+glow: (lvUp &gt; 0 || lvDl &gt; 0), glowLevel: Math.max(lvUp || 0, lvDl || 0)
+// test_rm07_visible_beat.py:162-169 / :292 —— 本轮新增通道(只观测, 不参与判定)
+if (rSeq != null &amp;&amp; rSeq !== prevSeq) window.__land.push({ at: Date.now(), seq: rSeq, storeSeq: sSeq });
+if (grade !== prevGrade) window.__grades.push({ at: Date.now(), up: lvUp || 0, dl: lvDl || 0 });
+"reentryLanding": sum(1 for x in land if t0 is not None and x["at"] &gt;= t0),
+// test_rm07_visible_beat.py:334-336/349/471 —— 真限速档场景 + 快照还原
+saved_down = global_limit_bytes(secondary, "down")
+rate_high, rate_low = 64 * 1024, 16 * 1024
+phases = [(True, rate_high), (True, rate_low), (True, rate_high), (False, None)]
+set_global_limit_bytes(secondary, "down", rate_high)
+set_global_limit_bytes(secondary, "down", saved_down)</code></pre>
+
+<p class="aside">快照边界: 以上数字冻结于本轮四支实跑; 旧判据失败行(<code>:465</code> <code>assert not fails</code>)与阈值(<code>:385</code> 0.8B/1.2B、<code>:430</code> ≥4、<code>:460</code> &gt;1)均未改, 新增观测只作旁证。</p>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<h3>双口径怎么测的</h3>
+<ul>
+  <li>旧口径原样保留: <code>age==0</code> 显示沿(<code>:172</code>)、<code>level&gt;0</code> 布尔沿(<code>:181</code>)、镜拍 <code>fxBeatAt</code> 变化(<code>:455/:460</code>)与全部阈值一字未改, 四支照旧判红。新通道是并存追加: 同一 rAF 采样循环里读 <code>vm._qbStreams.global.renderSeq</code>(只在 <code>_qbChartBuild</code> 成功后写, <code>qb_traffic_chart.js:4431</code>)作「真正落地拍」, 读 <code>u._qbBeat.tracks[k].level</code> 记分级变化(0→1/1→2,3/2,3→1,0), 回场窗分别数落地与 <code>fxBeatAt</code> 写入。新数组只经 <code>_facts</code> 的 <code>obs</code> 键带出, 不进 <code>fails</code>。</li>
+  <li>触发场景是真实 qB 行为: 2MiB <code>real-fake</code> 假种子互传 + 副实例 resume/pause + 下载限速 64/16 KiB/s 切换(<code>:334-349</code>), 实例级限速开跑快照、<code>finally</code> 逐字还原(<code>:471</code>); 没有注入桩数据或改生产代码。</li>
+  <li>执行面: <code>my-commit-flow.sync</code> → <code>real.env</code>(环境2, 56589/56590) → <code>real.guard</code>(双实例 online、真实种子 0) → <code>real.run --case RM07-12 --yes</code> ×4。<code>test.fix -- tests/real/rm07_traffic/test_rm07_visible_beat.py</code> 返回 <code>1 deselected</code>(默认 <code>-m "not real_machine"</code> 过滤), 不能用来验真机可跑性; <code>py_compile</code> 通过, 可跑性由 <code>real.run</code> 实测证实。</li>
+</ul>
+
+<h3>边界与未覆盖</h3>
+<ul>
+  <li><b>real-fake 边界</b>: 只用本地伪 tracker + 2MiB 假种子, 零外连, 真实种子全程非活跃; 生产 <code>config.yml</code>/<code>auto-qb-data/</code> 零触碰, 配置由 case 目录派生, 收尾删净假种子与产品进程。副实例限速被临时改写, 范围仅下载档且已还原。</li>
+  <li><b>synthetic hidden 回退</b>: 无头 Chromium 的 <code>bringToFront</code> 没把 <code>document.hidden</code> 翻真(四支 <code>realObserved=false</code>), 用例按既有用径补 <code>defineProperty</code> + <code>visibilitychange</code>, 快照如实记 <code>synthetic=true</code>。隐藏期结论是在同一 lifecycle 路径上取得, 不是真实后台切换。</li>
+  <li><b>采样/统计局限</b>: rAF ~16ms 逐帧读面, 同一帧内的多次 level/renderSeq 变化会被合并; <code>gradeSeq</code> 只打前 24 次(本轮各支仅 3~5 次, 未截断)。每皮肤只跑一次, 无重复轮统计; 2MiB 种子下分级周期仅 1~2 轮(gradeMax 已到 Lv.3, 但 3→1 只在 atlas 的一次 <code>2:3</code> 中见到)。</li>
+  <li><b>未覆盖</b>: 「减弱动效」开关的人工对照(plan L181)未做; 真实前后台切换与长时窗口未覆盖; store 每条 fxChanges 事件与 renderSeq 落地的一一对账未逐事件核; 无截图人工目视, 故「画面正常」限定为上述可观测量的证据, 不等于全量视觉验收。</li>
+  <li><b>如实收口</b>: 本轮新口径没有出现仍红的画面症状; 若后续复核发现分级事件与落地不同步, 应改判为真实症状, 而不是沿用本报告的「口径问题」分类。本报告只取证, 不提交、不 rebase、不宣称修好。</li>
+</ul>
+
+<h2><span class="no">§04</span>判据修正与复验</h2>
+<p>§01-§03 冻结的是「旧判据照旧判红」的历史快照。用户要求解决问题而不是只修正计划, 本轮把三条假红判据换成真正观测画面落地的口径, 并把判据逻辑抽成纯函数 <code>tests/real/lib/rm07_judges.py</code> —— 真机用例与单测共用同一份实现, 不存在「真机一套、单测一套」的漂移空间。§08-2 是真症状且已真修好, <b>判据一字未动</b>, 作为对照组继续绿。生产代码、<code>config.yml</code>、<code>auto-qb-data/</code> 零改。</p>
+
+<h3>三条判据口径变更</h3>
+<table>
+<tr><th>判据</th><th>旧口径(测错对象)</th><th>新口径(测画面落地)</th><th>意图保留</th></tr>
+<tr><td>§08-1<br>连续两拍</td><td>状态行 <code>age==0</code> 显示沿: <code>fxBeatAt</code>(每拍写)+<code>fxNow</code>(1s 时钟)经 <code>toFixed(1)</code> 量化, 「每拍恰一回零」结构不成立。</td><td><code>seqLag</code> A/B/C 对账: C=0、未消费=0、B 滞后 ≤1 拍; 无 beat 的 ≥2B 窗零 <code>renderSeq</code> 落地(用 land 时刻而非显示沿); 落地 seq 严格递增、一个拍窗至多一次落地。</td><td>抓连续两拍 / 丢拍 / 无 beat 时跳变。</td></tr>
+<tr><td>§08-3<br>辉光时有时无</td><td><code>level&gt;0</code> 布尔上升沿 ≥4; 活跃轨恒 ≥Lv.1 下限, 布尔恒亮, 结构不可达。</td><td>数 grades 分级序列完整「低位→高位(≥Lv.2)→低位」周期, 要求 ≥2; 静默拍(本拍窗无 renderSeq 落地)/隐藏期/回场首拍分级上升沿 0。「减弱动效」仍为人工对照项, 不进自动判据。</td><td>抓辉光不随尖峰进/出、静默拍/隐藏期/回场首拍伪闪。</td></tr>
+<tr><td>§08-4<br>回场多拍追赶</td><td><code>fxBeatAt</code> 写戳变化 &gt;1; 批 B 后每拍都写, 9s 窗必然 ~10, 那是写戳数不是落地数。</td><td>隐藏期 renderSeq 落地 0(并保留 mirror 提交 0); 回场窗 C 类积压 0(<code>seqLag</code> 切片); 回场落地数不得多于新 seq 到达数; 首拍 tail/xmax 对齐 ≤1 采样间隔。删除基于 beatMirror 的 ≤1 阈值。</td><td>抓隐藏期有提交、回场多拍追赶、首拍未一次对齐。</td></tr>
+</table>
+<p class="aside">中途修正一处判据设计问题: 首轮用「帧键全等」定义静默拍, 新数据在窗首落地后整窗键恒定被误认静默, 造出 4 次假红; 改为以「本拍窗无 renderSeq 落地」定义静默(与 grades 独立的观测, 非循环), 分级上升由 store 变化事件驱动且只在落地拍消费, 非落地窗应零上升。另把场景从 2MiB 种子 / 8s 档切换 / 26s 前台窗加厚到 8MiB / 4s / 34s + 两段 HIGH/LOW 往返再造一次暂停 —— 全是真实 qB 行为(限速实例级写、快照后 <code>finally</code> 逐字还原), 未注入桩数据; 2MiB 常在首个完整进出后就下完, 第 2 个 Lv.3 尖峰造不出来, ≥2 周期判据会随节奏抖动。</p>
+
+<h3>可证伪单测(反向红验)</h3>
+<p><code>tests/unit/test_rm07_visible_beat_judges.py</code> 头部「测试计划」与 12 个用例一一对应。执行 <code>commands run test.fix -- tests/unit/test_rm07_visible_beat_judges.py</code> → <b class="good">12 passed in 0.09s</b>。其中 11 条做 green-to-red 双向断言(先喂正常观测确认 <code>fails == []</code> 判绿, 再注入坏观测确认返回非空 <code>fails</code> 判红); 第 12 条 <code>test_all_three_judges_green_on_realistic_observation</code> 是纯正常观测全绿防假红对照, 不注入坏观测:</p>
+<ul>
+  <li>§08-1 注入 C 类积压(新 seq 连续多拍未消费)→ 红 <code>C=2, 未消费=2</code>; 注入无 beat 窗落地 → 红 <code>1 次 / 1 窗</code>; 注入落地 seq 回退 → 红「非单调」; 同一 beat 窗两次落地 → 红「一拍多落地」。</li>
+  <li>§08-3 注入 level 恒 Lv.1 → 红 <code>周期 0 &lt; 2</code>; 注入无进出序列 → 红; 注入静默拍分级上升 → 红 <code>1 次 / 1 窗</code>; 注入隐藏期/回场首拍分级上升 → 两条各红。</li>
+  <li>§08-4 注入隐藏期落地 +1 → 红; 注入回场 C 类积压 → 红 <code>C=2</code>; 注入首拍 tail/xmax 差 4000 &gt; 5 → 红; 注入落地 5 次 &gt; 新 seq 2 个 → 红「多拍追赶」。</li>
+</ul>
+<p class="aside">「正常数据全绿 + 坏数据必红」证明判据不是改成恒绿: 判据函数本身保留完整失败路径, 真机与单测只共享这一份实现。</p>
+
+<h3>四皮肤复验数字</h3>
+<p>判据修正后 <code>commands run real.guard</code> 过(56589/56590 白名单、真实种子 0), 再按 <code>RM07_SKIN</code> 各跑一次 <code>commands run real.run --case RM07-12 --yes</code> —— <b class="good">prism/atlas/console/flux 四支全部 1 passed, 四条判据全绿</b>。数字取自用例 stdout 的 <code>RM07_JUDGE_FACTS</code>(addopts <code>-s</code> 透出):</p>
+<table>
+<tr><th>皮肤</th><th>SSE beats<br>(中位 ms)</th><th>seqLag A/B/C<br>(最大滞后拍)</th><th>level 分级序列<br>(最高级)</th><th>renderSeq 落地<br>总计(隐藏/回场)</th><th>回场 fxBeatAt 写戳<br>(对照)</th><th>maxWinChanges<br>(§08-2 对照)</th><th>结果</th></tr>
+<tr><td><code>prism</code></td><td>73 (944)</td><td>43/8/0 (0)</td><td><code>0:0&gt;1:1&gt;2:2&gt;3:3&gt;2:2&gt;1:1&gt;1:2&gt;3:3&gt;0:0</code> (Lv.3)</td><td>15 (0/4)</td><td>10</td><td>1</td><td class="good">PASS</td></tr>
+<tr><td><code>atlas</code></td><td>71 (997)</td><td>43/5/0 (0)</td><td><code>0:0&gt;1:1&gt;3:3&gt;2:2&gt;3:3&gt;1:1&gt;2:2&gt;3:3&gt;0:0</code> (Lv.3)</td><td>15 (0/3)</td><td>10</td><td>1</td><td class="good">PASS</td></tr>
+<tr><td><code>console</code></td><td>74 (927)</td><td>46/6/0 (0)</td><td><code>0:0&gt;1:1&gt;3:3&gt;1:1&gt;3:3&gt;2:2&gt;0:0</code> (Lv.3)</td><td>15 (0/3)</td><td>10</td><td>1</td><td class="good">PASS</td></tr>
+<tr><td><code>flux</code></td><td>72 (962)</td><td>44/6/0 (0)</td><td><code>0:0&gt;1:1&gt;1:2&gt;3:3&gt;1:1&gt;3:3&gt;0:0</code> (Lv.3)</td><td>15 (0/4)</td><td>10</td><td>1</td><td class="good">PASS</td></tr>
+</table>
+<p>四支共同事实: 逐帧 3845~3847、尾点全非空、<code>maxWinChanges=1</code> 且尾点/锚右缘回位 0(§08-2 原样绿); C 类积压四支均 0、B 类滞后均恰 1 拍、最大滞后 0(§08-1 绿); gradeMax=Lv.3 且每支都有 ≥2 个完整低位→Lv.3→低位周期、静默/隐藏/回场窗分级上升 0(§08-3 绿); 隐藏期落地 0 / mirror +0, 回场落地 3~4 次、新 seq 到达同量级, 首拍 tail/xmax 对齐(§08-4 绿)。回场 9s 窗「落地 3~4 vs 写戳 10」再次对撞: 旧判据数的那个 10 是写戳, 不是画面落地。四支 <code>errors</code> 空, 隐藏期 synthetic 回退口径同 §03 历史快照。</p>
+
+<h3>边界</h3>
+<ul>
+  <li>本轮只改测试侧: 判据纯函数、真机用例判据段、新单测与本报告; 生产代码 / <code>config.yml</code> / <code>auto-qb-data/</code> 零触碰, 双实例假种子与产品进程在 <code>finally</code> 删净停净, 无 taskkill。</li>
+  <li>「画面无症状」限定为上述可观测量的证据(落地对账 / 分级进出 / 单调不减 / 对齐), 不等于全量人工目视验收; 「减弱动效」人工对照与真实前后台切换仍未覆盖, 同 §03。</li>
+  <li>每皮肤复验各跑一次, 无重复轮统计; 判据可证伪性由单测的反向红验保证, 不依赖真机偶然红绿。</li>
+</ul>
+
+</div>
+</body>
+</html>
