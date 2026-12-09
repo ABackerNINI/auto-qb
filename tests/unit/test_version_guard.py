@@ -63,7 +63,7 @@ def test_bumpversion_wiring_gated_and_current() -> None:
     # current_version 与 __version__ 同步, search/replace 占位符在位。
     bump = _load_pyproject()["tool"]["bumpversion"]
     assert bump["commit"] is False, "bump-my-version 自动 commit 会绕开 ship.commit 闸门"
-    assert bump["tag"] is False, "bump-my-version 自动 tag 会绕开 release.tag 的 ls-remote 核验"
+    assert bump["tag"] is False, "bump-my-version 自动 tag 会绕开 release.step -- tag 的 ls-remote 核验"
     assert bump["current_version"] == auto_qb.__version__, "current_version 与 __version__ 漂移"
     (files, ) = bump["files"]
     assert files["filename"] == "src/auto_qb/__init__.py"

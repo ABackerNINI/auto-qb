@@ -2,7 +2,7 @@
 
 守什么: `scripts/hatch_build.py` 的两件事 —— build_id_from_git 三态(g<hash> 净树 / g<hash>.dirty 脏树 /
 None git 不可得)与 BuildHook.initialize 的 extra_metadata 映射方向({源文件: dist-info 相对目标},
-写反则 wheel 静默丢 BUILD_ID, 与 release.build note 记档的静默陷阱同型)。subprocess.run 经
+写反则 wheel 静默丢 BUILD_ID, 与 release.step -- build note 记档的静默陷阱同型)。subprocess.run 经
 monkeypatch 注入 —— 零真实 git 调用、零子进程; 钩子本体用 stub self(root=...) 调未绑定方法。
 
 ## 测试计划

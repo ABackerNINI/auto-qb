@@ -15,7 +15,7 @@ user-invocable: true
 
 - 触发词「发版」(与「提交/入库/推上去」同列显式触发清单):说一次, agent 全程跑完不再回问;
 - 平时**不自主发版**——收口时口头提议不算机制;
-- **major 永不自动**:决策表只产 patch/minor;major 只在用户显式拍板三判据全中后, `release.suggest --major` 显式旗标放行。
+- **major 永不自动**:决策表只产 patch/minor;major 只在用户显式拍板三判据全中后, `release.step -- suggest --major` 显式旗标放行。
 
 ## 管线八步(每步 = task id + 判断点)
 
@@ -23,12 +23,12 @@ user-invocable: true
 |---|---|---|---|
 | ① | `my-commit-flow.sync` | 同步(硬步骤) | — |
 | ② | `test.full` + `dev.e2e` + `real.suite`(`real.guard` 前置)+ `test.linux`(视平台改动) | 本地全测门;`mutants.step -- status` 只核验不进门 | 门红即停, 修完重走 |
-| ③ | `release.suggest` → 改判 → `release.bump` → (改 CHANGELOG 草稿) | 机器提案 + bump-my-version 改文件 + 刷元数据 | **改判窗**:可改档, 必留痕(CHANGELOG 注记 + commit body 一句原因);补发首版等特例在此定 |
+| ③ | `release.step -- suggest` → 改判 → `release.step -- bump` → (改 CHANGELOG 草稿) | 机器提案 + bump-my-version 改文件 + 刷元数据 | **改判窗**:可改档, 必留痕(CHANGELOG 注记 + commit body 一句原因);补发首版等特例在此定 |
 | ④ | `ship.commit`(专用发版提交, bump+CHANGELOG 同笔) | 闸门 + 提交 + 同步 + 推送 | 提交信息带 gitmoji 与动机/实测 |
-| ⑤ | `release.merge` ×2(先 `--remote gitee` 后 `--remote github`) | ff-only 显式 ref 推发布分支 + ls-remote 核验 | 分叉/非快进 → **停手要人**, 不自动 merge/rewind;github 这跑是发版轮唯一非静默推送(CI 门依赖它, 镜像口径见降级路径), 失败即停 |
-| ⑥ | `release.ci-gate` | GitHub check-runs 轮询至全绿 | 红 → 停 tag 前, 修复提交后重走(可重入);超时/零 run → 停手报告 |
-| ⑦ | `release.tag` | tag 锚发版提交 + 显式 ref 双远端推送 + 核验 | tag 名 `vX.Y.Z` 不带 hash;已存在 → 校验指向而非重建 |
-| ⑧ | `release.build` + `release.page` | wheel 构建(BUILD_ID 侧车)+ gitee 主线/github 镜像 Release 页(纯注记) | gitee token 未配 → 降级过渡(WARN 不失败, 口径=tag+CHANGELOG 即发布);镜像失败只报告一次;发布件停在 dist/ 由用户取用, 附件上传未实现(API 面待核) |
+| ⑤ | `release.step -- merge` ×2(先 `--remote gitee` 后 `--remote github`) | ff-only 显式 ref 推发布分支 + ls-remote 核验 | 分叉/非快进 → **停手要人**, 不自动 merge/rewind;github 这跑是发版轮唯一非静默推送(CI 门依赖它, 镜像口径见降级路径), 失败即停 |
+| ⑥ | `release.step -- ci-gate` | GitHub check-runs 轮询至全绿 | 红 → 停 tag 前, 修复提交后重走(可重入);超时/零 run → 停手报告 |
+| ⑦ | `release.step -- tag` | tag 锚发版提交 + 显式 ref 双远端推送 + 核验 | tag 名 `vX.Y.Z` 不带 hash;已存在 → 校验指向而非重建 |
+| ⑧ | `release.step -- build` + `release.step -- page` | wheel 构建(BUILD_ID 侧车)+ gitee 主线/github 镜像 Release 页(纯注记) | gitee token 未配 → 降级过渡(WARN 不失败, 口径=tag+CHANGELOG 即发布);镜像失败只报告一次;发布件停在 dist/ 由用户取用, 附件上传未实现(API 面待核) |
 
 收尾:切最后一刀 `kb.wrap` + 结果行回执(版本号/新 tag/页地址)。
 
@@ -42,7 +42,7 @@ user-invocable: true
 
 ## 降级路径
 
-- **gitee token 未配**:Release 页降级过渡, WARN 记入当轮报告;token 配好后补建(重跑 `release.page` 即可, 幂等);
+- **gitee token 未配**:Release 页降级过渡, WARN 记入当轮报告;token 配好后补建(重跑 `release.step -- page` 即可, 幂等);
 - **GitHub API 限额/不可达**(`ci_gate` rc=3):停手报告, 不换代理不重试;
 - **github 镜像 push/Release 失败**:只报告一次, 不重试不回滚主线(唯一例外口径:发版轮 develop/master 推送必须成功 —— develop 由 `ship.push` 保证, **master 的 github 推送由步骤 ⑤ 的第二跑保证**, 二者失败都即停)。
 
@@ -52,7 +52,7 @@ user-invocable: true
 
 ## 陷阱与约定(实施实证)
 
-- **wheel 构建必须走 `commands run release.build`**(内部即 `uv build` 加 `--wheel` 限定):全量 `uv build` 是 sdist→wheel 两段式, wheel 从解压 tarball 构建(无 .git), BUILD_ID 会被钩子静默跳过 —— 发布件溯源断裂;
-- CHANGELOG 草稿由 `release.suggest --emit-changelog` 生成, agent 精修;历史无 tag 区间用提交哈希区间;
+- **wheel 构建必须走 `commands run release.step -- build`**(内部即 `uv build` 加 `--wheel` 限定):全量 `uv build` 是 sdist→wheel 两段式, wheel 从解压 tarball 构建(无 .git), BUILD_ID 会被钩子静默跳过 —— 发布件溯源断裂;
+- CHANGELOG 草稿由 `release.step -- suggest --emit-changelog` 生成, agent 精修;历史无 tag 区间用提交哈希区间;
 - 版本号是兼容性契约不是进度条:补发大积压仍按 delta 算号, 积压量由 CHANGELOG 承载;
 - 本 skill 的 `.md` 面会被命令漂移检查扫描——文档内命令一律写 task id 形态(`commands run <id>`)。

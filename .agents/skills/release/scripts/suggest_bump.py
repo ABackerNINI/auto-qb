@@ -14,7 +14,7 @@
                            [--from-ref REF] [--major] [--json] [--emit-changelog]
 
 输出 (人读): 提案 / 计数 / next / 分段预览。
-    --json          完整结构 (机器消费, release.bump task 用)
+    --json          完整结构 (机器消费, release.step -- bump 用)
     --emit-changelog  可直接粘进 CHANGELOG.md [Unreleased] 的 markdown 段
 退出码: 0 正常 (含 bump=none) / 1 参数或环境错误。
 """

@@ -80,5 +80,15 @@ events:
   step: ''
   from: ''
   to: 'C3 评审修复(自查闭合): 发现x修复对照表 —— F1 minor .commands/mutants/references/why.md:183 引文逐字校验 pass(检1/1), 问题=排障表把现役 mutants.step run 的 timeout 误写成合并前的 7200, 修法=注明 7200 为合并前 mutants.run 历史口径且现役族命令为 14400, 测试行为=why.md 为文档不改测试且 test.pkg 814 passed 闸门全绿; 处置 fix, 增量 2 行(阈值30)无 blocker 未触敏感面, 按 code-review 规程自查闭合不重派复评, trailer 记 - 自查 2 行'
+- time: 2026-12-09 08:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'C4 第4批之二落地: release 七步并族 release.step(family/1800, 新增 release_step.py 分派脚本含七步步骤表+每步超时+未知步骤拒+--list-steps 只读入口); steps.md 承接七步 when/note 原文并补 doc 指针; 发行技能 3 处提示串+全库 release 旧 id 引用改写; test_release_pkg.py 断言改族命令+步骤表口径且步骤表逐字钉死旧七条; task 92→86, test.pkg 817 passed'
+- time: 2026-12-09 08:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'C4 评审修复与复评收口: 发现x修复对照表 —— F1 major .commands/release/scripts/release_step.py:132 引文逐字校验 pass, 问题=subprocess.run(timeout=) 到点只杀直接子进程 uv, 孙进程 git push/gh 成孤儿致报超时后 merge/tag 仍可能完成造成状态分叉, 修法=改 Popen+proc.wait(timeout) 与 _kill_tree(proc.pid) 的 taskkill /F /T /PID 整树杀(仅本次 Popen 明确 pid, 与引擎 run.py:277 同款豁免)+二次 wait 收尸+OSError 返1+非零 rc 透传, 测试行为=新增 DispatcherTest mock Popen 断言整树杀; F2 major test_release_pkg.py:41 分派行为零覆盖, 修法=新增 DispatcherTest 8 例覆盖无子命令/未知步骤 rc2、--list-steps 只读、参数透传、argv+cwd+timeout 构造、整树杀、启动失败、非零 rc; F3 minor :129 doc 指针只测存在, 修法=解析 steps.md 七节 when/note 与 STEPS 逐字同源比对并钉两处反引号; F4 minor :103 族 timeout 只查键存在, 修法=钉 timeout==1800 且 >=max(OLD_TIMEOUTS=ci-gate 1800)。处置全 fix, r2 三面 4 条检4/4 全过检; 修复增量 213 行触安全敏感面(.agents/skills/release/SKILL.md、steps.md、release_step.py)自查通道关闭, 重派 r3 三面复评(正确性/安全/测试缺口)pre 全 PASS、全部零发现、F1 语义等价与上轮契约未回退均复核; 最终 counts 修4/入池0/检4/4/轮2; test.pkg 827 passed+78 subtests, release 包 26 passed'
 hold: ''
-checksum: 066ad423f0c7fed48318ba2937b632be71b0327c11f17266b256ce51940c07f0
+checksum: 35ddc15f497c99b65e68829259a43edbac3305d28f60f738bcafd1f4726ce268

@@ -57,7 +57,7 @@ def remote_tag_sha(run_git, repo: str, remote: str, tag: str) -> str | None:
 def tag_message(message: str | None, prefix: str, tag: str) -> tuple[str, bool]:
     """tag 附注取值 (计划 26-11-17-0010 S11 批9b 外置): `--message` 显式指定恒胜;
     否则 `<prefix> <tag>` —— prefix 是**项目事实** (项目名前缀), 由 release 包 config.toml
-    的 release.tag run 行经 `--tag-note-prefix` 传入 (该包「项目事实全在 config.toml run 行」
+    的 release.step -- tag 展开命令经 `--tag-note-prefix` 传入 (该包「项目事实全在 config.toml run 行」
     的既有参数化模式, 不新增脚本读配置的机制); prefix 空 → 回落通用 `release <tag>` 并置
     fallback=True (调用方必打提示, D13/R-7 —— 项目附注前缀失效非静默)。返回 (附注, 是否回落)。"""
     if message:
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         if fallback_note:
             print(
                 "[tag_release] WARN tag 附注前缀未配置 (项目事实应由 release 包 config.toml 的"
-                " release.tag run 行经 --tag-note-prefix 传入) —— 回落通用附注, 不是静默降级",
+                " release.step -- tag 展开命令经 --tag-note-prefix 传入) —— 回落通用附注, 不是静默降级",
                 file=sys.stderr,
             )
 
