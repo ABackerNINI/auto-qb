@@ -58,6 +58,17 @@ plan/issue 保留 Superseded/Dropped)。全部进程内 import + 临时 memory-b
   互斥当场 rc=2 带提示, task YAML 逐字节不变 (F3)
 - test_state_hold_rejects_multiple_address_flags_without_writes: kb.state --hold 同传 --key/--issue
   同样互斥 rc=2 带提示, task YAML 逐字节不变 (F3)
+- test_step_explicit_key_flag_hits_bound_task: --key 显式按 key 命中唯一 task, 步骤/事件写对任务
+- test_step_task_yaml_path_address_hits_bound_task: task YAML 路径作位置参数命中自身, 步骤/事件可验证
+- test_step_issue_slug_and_html_path_address_hits: issue slug 与 issues/*.html 路径两形态各自命中绑定 task
+- test_step_plan_topic_and_html_path_address_hits: 异 key 下 plan topic/plan/reports 路径分别经 plan/path 层命中 (F1/F6)
+- test_step_legacy_topic_alias_unique_hit_still_works: 异 key 且断 plan 链后裸 TOPIC 走 topic 层, 独立别名仍唯一命中 (F2)
+- test_step_topic_alias_ambiguity_lists_all_candidates_zero_writes: 两份同 topic 别名按裸别名 rc=1, 候选列全且零写入 (F3)
+- test_step_plan_ambiguity_lists_all_candidates_zero_writes: 两份 task 指向同一 plan, topic/路径均 rc=1 且零写入 (F4)
+- test_state_explicit_flags_check_and_hold_target_only: --key/--issue(slug/路径)/--plan 的 --check 与 hold/clear 只落目标 (F5)
+- test_step_live_task_outranks_dropped_placeholder_by_slug: live 压过 Dropped; 仅 Dropped 回退、跨 tier live 胜出 (F7)
+- test_step_slug_ambiguity_lists_all_candidates_zero_writes: 两份 task 认领同一 issue 按 slug rc=1, 候选列全且零写入
+- test_wrap_key_issue_plan_addresses_all_bookkeep: kb.wrap 三形态先按 kind 命中目标再记账, 诱饵零写入 (F8)
 """
 
 from __future__ import annotations
@@ -77,7 +88,7 @@ if str(SKILL_SCRIPTS) not in sys.path:
 
 import task_address  # noqa: E402
 import task_yaml  # noqa: E402
-from _common import html_meta  # noqa: E402
+from _common import ISSUE_FILE_RE, html_meta  # noqa: E402
 
 TOPIC = "state-machine-smoke"
 ROOT_KEY = "--root"
@@ -143,6 +154,13 @@ def _write_raw(path: Path, data: dict) -> None:
         encoding="utf-8",
         newline="\n",
     )
+
+
+def _rekey(task: Path, key: str) -> None:
+    """显式改 task key 并同步 checksum —— merge 拒改 key, 这里只造测试夹具。"""
+    data = dict(task_yaml.read(task))
+    data["key"] = key
+    _write_raw(task, data)
 
 
 def test_step_first_transition_cascades_to_in_progress(tmp_path: Path, monkeypatch) -> None:
@@ -814,3 +832,292 @@ def test_state_hold_rejects_multiple_address_flags_without_writes(tmp_path: Path
     rc, _, err = _run_mutex(tmp_path, mb, ["state", "--key", key, "--issue", key, "--hold", "parked"])
     assert rc != 0 and "not allowed with argument" in err, f"互斥提示缺失(rc={rc}): {err}"
     assert task.read_bytes() == before, "互斥判红必须零写入"
+
+
+def test_step_explicit_key_flag_hits_bound_task(tmp_path: Path, monkeypatch) -> None:
+    """--key 显式按身份寻址: 只命中绑定 task, 步骤与事件落在它身上。"""
+    mb, task, _, _, frozen = _build(tmp_path, monkeypatch)
+    key = task_yaml.read(task)["key"]
+    result = task_address.resolve_address(tmp_path, mb, key, kind="key")
+    assert result.state == "ok" and result.path == task and result.source == "key", result
+    rc, _, err = _run(_task_state(), tmp_path, mb, ["step", "--key", key, "scan", "done", "--evidence", "e"])
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    assert data["status"] == "In Progress"
+    assert data["steps"][0]["state"] == "done" and data["steps"][0]["evidence"] == "e"
+    assert data["events"][-1] == {
+        "time": frozen.strftime(_timekit().TIME_FMT),
+        "command": "kb.step",
+        "step": "scan",
+        "from": "open",
+        "to": "done",
+    }
+
+
+def test_step_task_yaml_path_address_hits_bound_task(tmp_path: Path, monkeypatch) -> None:
+    """task YAML 路径作位置参数: path 层直接命中, 不借 key/topic 别名。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    address = f"memory-bank/tasks/{task.name}"
+    result = task_address.resolve_address(tmp_path, mb, address)
+    assert result.state == "ok" and result.path == task and result.source == "path", result
+    rc, _, err = _run(_task_state(), tmp_path, mb, ["step", address, "scan", "done", "--evidence", "path-e"])
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    assert data["steps"][0]["state"] == "done" and data["steps"][0]["evidence"] == "path-e"
+    assert data["events"][-1]["command"] == "kb.step" and data["events"][-1]["to"] == "done"
+
+
+def test_step_issue_slug_and_html_path_address_hits(tmp_path: Path, monkeypatch) -> None:
+    """issue slug 与 issues/*.html 路径两形态各自命中绑定 task (独立夹具)。"""
+    cases = (
+        (tmp_path / "slug", lambda issue: ISSUE_FILE_RE.match(issue.name).group("slug")),
+        (tmp_path / "path", lambda issue: f"memory-bank/issues/{issue.name}"),
+    )
+    for root, address_of in cases:
+        mb, task, _, issue, _ = _build(root, monkeypatch)
+        address = address_of(issue)
+        result = task_address.resolve_address(root, mb, address)
+        assert result.state == "ok" and result.path == task, f"{address}: {result}"
+        rc, _, err = _run(
+            _task_state(), root, mb, ["step", "--issue", address, "scan", "done", "--evidence", "issue-e"]
+        )
+        assert rc == 0, err
+        data = task_yaml.read(task)
+        assert data["steps"][0]["state"] == "done" and data["steps"][0]["evidence"] == "issue-e"
+        assert data["events"][-1]["command"] == "kb.step" and data["events"][-1]["to"] == "done"
+
+
+def test_step_plan_topic_and_html_path_address_hits(tmp_path: Path, monkeypatch) -> None:
+    """异 key 夹具: plan topic 经 plan 层, plans/reports 路径经 path 层 (F1/F6)。"""
+    cases = (
+        (tmp_path / "topic", None, "plan"),
+        (tmp_path / "path", "plans", "path"),
+        (tmp_path / "report", "reports", "path"),
+    )
+    for root, path_form, source in cases:
+        mb, task, plan, _, _ = _build(root, monkeypatch)
+        _rekey(task, "plan-bound-key")
+        if path_form == "reports":
+            report = mb / "reports" / plan.name.replace("-plan-", "-report-")
+            report.parent.mkdir(parents=True, exist_ok=True)
+            report.write_text(plan.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+            data = dict(task_yaml.read(task))
+            data["plan"] = f"memory-bank/reports/{report.name}"
+            _write_raw(task, data)
+            address = f"memory-bank/reports/{report.name}"
+        else:
+            address = TOPIC if path_form is None else f"memory-bank/plans/{plan.name}"
+        result = task_address.resolve_address(root, mb, address, kind="plan")
+        assert result.state == "ok" and result.path == task and result.source == source, result
+        rc, _, err = _run(_task_state(), root, mb, ["step", "--plan", address, "scan", "done", "--evidence", "plan-e"])
+        assert rc == 0, err
+        data = task_yaml.read(task)
+        assert data["steps"][0]["state"] == "done" and data["steps"][0]["evidence"] == "plan-e"
+        assert data["events"][-1]["command"] == "kb.step" and data["events"][-1]["to"] == "done"
+
+
+def test_step_legacy_topic_alias_unique_hit_still_works(tmp_path: Path, monkeypatch) -> None:
+    """异 key 且断 plan 链后裸 TOPIC 走 topic 层, 独立别名仍唯一命中 (F2)。"""
+    mb, task, _, _, _ = _build(tmp_path, monkeypatch)
+    _rekey(task, "legacy-key")
+    data = dict(task_yaml.read(task))
+    data["plan"] = ""
+    _write_raw(task, data)
+    result = task_address.resolve_address(tmp_path, mb, TOPIC)
+    assert result.state == "ok" and result.path == task and result.source == "topic", result
+    rc, _, err = _run(_task_state(), tmp_path, mb, ["step", TOPIC, "scan", "done", "--evidence", "legacy"])
+    assert rc == 0, err
+    assert task_yaml.read(task)["steps"][0]["state"] == "done"
+
+    alias = "legacy-topic-alias"
+    data = dict(task_yaml.read(task))
+    data["topic"] = alias
+    _write_raw(task, data)
+    result = task_address.resolve_address(tmp_path, mb, alias)
+    assert result.state == "ok" and result.path == task and result.source == "topic", result
+    rc, _, err = _run(_task_state(), tmp_path, mb, ["step", alias, "verify", "done", "--evidence", "alias-e"])
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    assert data["steps"][1]["state"] == "done" and data["events"][-1]["command"] == "kb.step"
+    assert data["status"] == "Done"
+
+
+def test_step_topic_alias_ambiguity_lists_all_candidates_zero_writes(tmp_path: Path, monkeypatch) -> None:
+    """F3: 两份 task topic 同为别名(非 TOPIC)时裸别名 rc=1, 候选列全且零写入。"""
+    mb, task, _, _, frozen = _build(tmp_path, monkeypatch)
+    alias = "ambiguous-topic-alias"
+    data = dict(task_yaml.read(task))
+    data["topic"] = alias
+    _write_raw(task, data)
+    dup = mb / "tasks" / "26-12-09-0007-dup-topic.yaml"
+    task_yaml.write(dup, task_yaml.new_document(alias, key="dup-topic-key", moment=frozen))
+    before = task.read_bytes(), dup.read_bytes()
+    rc, _, err = _run(_task_state(), tmp_path, mb, ["step", alias, "scan", "done", "--evidence", "e"])
+    assert rc == 1 and "命中多份" in err, err
+    assert task.name in err and dup.name in err and "dup-topic-key" in err, f"候选菜单必须列全: {err}"
+    assert task.read_bytes() == before[0] and dup.read_bytes() == before[1], "歧义判红必须零写入"
+
+
+def test_step_plan_ambiguity_lists_all_candidates_zero_writes(tmp_path: Path, monkeypatch) -> None:
+    """F4: 两份 task 指向同一 plan, plan topic 与路径均 rc=1 且零写入。"""
+    mb, task, plan, _, frozen = _build(tmp_path, monkeypatch)
+    dup = mb / "tasks" / "26-12-09-0008-dup-plan.yaml"
+    task_yaml.write(
+        dup,
+        task_yaml.new_document(
+            "dup-plan-view", key="dup-plan-key", plan=f"memory-bank/plans/{plan.name}", moment=frozen
+        ),
+    )
+    before = task.read_bytes(), dup.read_bytes()
+    for address in (TOPIC, f"memory-bank/plans/{plan.name}"):
+        result = task_address.resolve_address(tmp_path, mb, address, kind="plan")
+        assert result.state == "ambiguous", result
+        rc, _, err = _run(_task_state(), tmp_path, mb, ["step", "--plan", address, "scan", "done", "--evidence", "e"])
+        assert rc == 1 and "命中多份" in err, err
+        assert task.name in err and dup.name in err, f"候选菜单必须列全: {err}"
+    assert task.read_bytes() == before[0] and dup.read_bytes() == before[1], "歧义判红必须零写入"
+
+
+def test_state_explicit_flags_check_and_hold_target_only(tmp_path: Path, monkeypatch) -> None:
+    """F5: --key/--issue(slug/路径)/--plan 的 --check 与 hold/clear 只认目标 task。"""
+    mb, task, _, issue, frozen = _build(tmp_path, monkeypatch)
+    _rekey(task, "state-plan-bound-key")  # key 与 plan topic 脱钩: --plan 必须靠 plan 层命中
+    key = task_yaml.read(task)["key"]
+    slug = ISSUE_FILE_RE.match(issue.name).group("slug")
+    decoy = mb / "tasks" / "26-12-09-0009-state-decoy.yaml"
+    # 诱饵抢占更高优先的 key 层(TOPIC=plan topic); 若 --plan 的 kind 丢失成 auto, 会先撞到损坏诱饵
+    task_yaml.write(decoy, task_yaml.new_document("state-decoy-view", key=TOPIC, moment=frozen))
+    bad = task_yaml.read(decoy)["checksum"]
+    decoy.write_text(
+        decoy.read_text(encoding="utf-8").replace(f"checksum: {bad}", "checksum: tampered", 1),
+        encoding="utf-8",
+        newline="\n",
+    )  # 只损坏诱饵 checksum, key 仍为 TOPIC: 误寻址 --check 必红
+    assert yaml.safe_load(decoy.read_text(encoding="utf-8"))["key"] == TOPIC, "诱饵 key 必须保持 TOPIC 以抢占 key 层"
+    before = decoy.read_bytes()
+    cases = (
+        ("--key", key),
+        ("--issue", slug),
+        ("--issue", f"memory-bank/issues/{issue.name}"),
+        ("--plan", TOPIC),
+    )
+    for idx, (flag, address) in enumerate(cases):
+        if flag == "--plan":
+            resolved = task_address.resolve_address(tmp_path, mb, address, kind="plan")
+            assert resolved.state == "ok" and resolved.path == task and resolved.source == "plan", resolved
+        rc, _, err = _run_state(tmp_path, mb, flag, address, "--check")
+        assert rc == 0, (flag, address, err)
+        hold = f"hold-{flag}-{idx}"
+        rc, _, err = _run_state(tmp_path, mb, flag, address, "--hold", hold)
+        assert rc == 0, (flag, address, err)
+        data = task_yaml.read(task)
+        assert data["hold"] == hold and data["events"][-1]["command"] == "kb.state --hold", data
+        rc, _, err = _run_state(tmp_path, mb, flag, address, "--clear-hold")
+        assert rc == 0, (flag, address, err)
+        data = task_yaml.read(task)
+        assert data["hold"] == "" and data["events"][-1]["command"] == "kb.state --clear-hold", data
+        assert decoy.read_bytes() == before, "显式寻址不得写错任务"
+
+
+def test_step_live_task_outranks_dropped_placeholder_by_slug(tmp_path: Path, monkeypatch) -> None:
+    """同 issue slug: live task 压过 Dropped 占位命中, 占位文件逐字节不变。"""
+    mb, task, _, issue, frozen = _build(tmp_path, monkeypatch)
+    slug = ISSUE_FILE_RE.match(issue.name).group("slug")
+    issue_ref = f"memory-bank/issues/{issue.name}"
+    dropped = mb / "tasks" / "26-12-09-0002-dropped-placeholder.yaml"
+    task_yaml.write(
+        dropped,
+        task_yaml.new_document(slug, key="dropped-placeholder", issues=[issue_ref], status="Dropped", moment=frozen),
+    )
+    itext = issue.read_text(encoding="utf-8")
+    refs = html_meta(itext, "doc-refs") or ""
+    itext = itext.replace(f'content="{refs}"', f'content="memory-bank/tasks/{dropped.name}, {refs}"')
+    issue.write_text(itext, encoding="utf-8", newline="\n")
+    before = dropped.read_bytes()
+
+    result = task_address.resolve_address(tmp_path, mb, slug)
+    assert result.state == "ok" and result.path == task, f"live 必须压过 Dropped 占位: {result}"
+    rc, _, err = _run(_task_state(), tmp_path, mb, ["step", slug, "scan", "done", "--evidence", "live-e"])
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    assert data["steps"][0]["state"] == "done" and data["steps"][0]["evidence"] == "live-e"
+    assert data["events"][-1]["command"] == "kb.step" and data["events"][-1]["to"] == "done"
+    assert dropped.read_bytes() == before and task_yaml.read(dropped)["status"] == "Dropped"
+
+    # 仅留 Dropped task: prefer_live=False 回退仍解析到该 Dropped (F7)
+    solo_root = tmp_path / "dropped-only"
+    solo_mb, _, _, solo_issue, _ = _build(solo_root, monkeypatch, "dropped-only-topic")
+    solo_slug = ISSUE_FILE_RE.match(solo_issue.name).group("slug")
+    solo_task = task_address.resolve_address(solo_root, solo_mb, solo_slug).path  # issue 实际认领的 task
+    assert solo_task is not None
+    solo_data = dict(task_yaml.read(solo_task))
+    solo_data["status"] = "Dropped"
+    _write_raw(solo_task, solo_data)
+    result = task_address.resolve_address(solo_root, solo_mb, solo_slug)
+    assert result.state == "ok" and result.path == solo_task and result.source == "issue", result
+
+    # 跨 tier: key 层 Dropped、issue 层 live, prefer_live=True 必须选 live (F7)
+    cross_root = tmp_path / "cross-tier"
+    cross_mb, _, _, cross_issue, cross_frozen = _build(cross_root, monkeypatch, "cross-tier-topic")
+    cross_slug = ISSUE_FILE_RE.match(cross_issue.name).group("slug")
+    cross_task = task_address.resolve_address(cross_root, cross_mb, cross_slug).path  # issue 认领的 live task
+    assert cross_task is not None
+    task_yaml.write(
+        cross_mb / "tasks" / "26-12-09-0010-dropped-key.yaml",
+        task_yaml.new_document("dropped-key-view", key=cross_slug, status="Dropped", moment=cross_frozen),
+    )
+    result = task_address.resolve_address(cross_root, cross_mb, cross_slug)
+    assert result.state == "ok" and result.path == cross_task and result.source == "issue", result
+
+
+def test_step_slug_ambiguity_lists_all_candidates_zero_writes(tmp_path: Path, monkeypatch) -> None:
+    """两份 task 认领同一 issue: 按 slug rc=1, 候选列全且两份 task 零写入。"""
+    mb, task, _, issue, frozen = _build(tmp_path, monkeypatch)
+    slug = ISSUE_FILE_RE.match(issue.name).group("slug")
+    issue_ref = f"memory-bank/issues/{issue.name}"
+    dup = mb / "tasks" / "26-12-09-0003-dup-issue.yaml"
+    task_yaml.write(
+        dup, task_yaml.new_document("dup-issue-view", key="dup-issue-key", issues=[issue_ref], moment=frozen)
+    )
+    itext = issue.read_text(encoding="utf-8")
+    refs = html_meta(itext, "doc-refs") or ""
+    itext = itext.replace(f'content="{refs}"', f'content="memory-bank/tasks/{dup.name}, {refs}"')
+    issue.write_text(itext, encoding="utf-8", newline="\n")
+    before = task.read_bytes(), dup.read_bytes()
+
+    rc, _, err = _run(_task_state(), tmp_path, mb, ["step", slug, "scan", "done", "--evidence", "e"])
+    assert rc == 1 and "命中多份" in err, err
+    assert task.name in err and dup.name in err and "dup-issue-key" in err, f"候选菜单必须列全: {err}"
+    assert task.read_bytes() == before[0] and dup.read_bytes() == before[1], "歧义判红必须零写入"
+
+
+def test_wrap_key_issue_plan_addresses_all_bookkeep(tmp_path: Path, monkeypatch) -> None:
+    """F8: kb.wrap 三形态先按 kind 命中目标, 再记账; 诱饵逐字节不变。"""
+    mb, task, plan, issue, frozen = _build(tmp_path, monkeypatch)
+    _rekey(task, "wrap-plan-bound-key")  # key 与 plan topic 脱钩: --plan 必须靠 plan 层命中
+    key = task_yaml.read(task)["key"]
+    slug = ISSUE_FILE_RE.match(issue.name).group("slug")
+    plan_topic = html_meta(plan.read_text(encoding="utf-8"), "doc-topic") or TOPIC
+    decoy = mb / "tasks" / "26-12-09-0011-wrap-decoy.yaml"
+    # 诱饵故意占住更高优先的 key 层(= plan_topic); 若 kind 丢失成 auto/key 回退, 必命中诱饵并被逐字节断言判红
+    task_yaml.write(decoy, task_yaml.new_document("wrap-decoy-view", key=plan_topic, moment=frozen))
+    assert task_yaml.read(decoy)["key"] == plan_topic, "诱饵 key 必须等于 plan topic, 用于挡 auto/key 回退"
+    decoy_before = decoy.read_bytes()
+    wrap = _wrap()
+    cases = (
+        ("--key", key, "key", "显式 key 记账"),
+        ("--issue", slug, "issue", "issue slug 记账"),
+        ("--plan", plan_topic, "plan", "plan topic 记账"),
+    )
+    for flag, address, kind, did in cases:
+        resolved = task_address.resolve_address(tmp_path, mb, address, kind=kind)
+        assert resolved.state == "ok" and resolved.path == task and resolved.source == kind, resolved
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = wrap.main(["--root", str(tmp_path), "--mb-dir", str(mb), flag, address, "--did", did])
+        assert rc == 0, err.getvalue()
+        assert "已追加 kb.wrap" in out.getvalue(), out.getvalue()
+        data = task_yaml.read(task)
+        assert data["events"][-1]["command"] == "kb.wrap" and not data["events"][-1]["step"], data["events"][-1]
+        assert data["events"][-1]["to"] == did
+    assert decoy.read_bytes() == decoy_before, "kb.wrap 不得写错任务"

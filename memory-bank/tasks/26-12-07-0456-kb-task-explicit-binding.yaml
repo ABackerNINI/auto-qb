@@ -50,5 +50,10 @@ events:
   step: p2-address
   from: open
   to: done
+- time: 2026-12-10 00:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B4a 补齐统一寻址正向单测 8 条
 hold: ''
-checksum: 84231a293db0c5db013f75fdc1ba82ed2b5992d10f7a4302104014d5dbfa17d9
+checksum: b744b5bebfe021302c475e6796587d5ebc45ae7ce914d2ae40ce8595dcf1c714
