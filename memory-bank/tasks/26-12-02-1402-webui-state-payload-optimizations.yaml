@@ -1,9 +1,8 @@
 key: webui-state-payload-optimizations
 topic: webui-state-payload-optimizations
 plan: ''
-issues:
-- memory-bank/issues/26-12-02-1322-perf-webui-state-payload-optimizations.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -26,5 +25,15 @@ events:
   step: ''
   from: ''
   to: P0 回填 task key=topic, 补本次工位记账
+- time: 2026-12-10 07:58
+  command: kb.status
+  step: ''
+  from: memory-bank/issues/26-12-02-1322-perf-webui-state-payload-optimizations.html
+  to: retired; issues[] cleared (memory-bank/issues/26-12-02-1322-perf-webui-state-payload-optimizations.html); adopted by webui-state-delivery-overhaul
+- time: 2026-12-10 07:58
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped
 hold: ''
-checksum: 2de9b48c96ce2de728c1ddbb23e432adc57fed42d97a911b7f1777ab185851d9
+checksum: ce29af90503a43b1e3133392f11e7ff5eeb5d90904080ca961dd1a1b9033918c

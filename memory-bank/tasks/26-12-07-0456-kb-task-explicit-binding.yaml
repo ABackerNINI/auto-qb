@@ -90,5 +90,10 @@ events:
   step: ''
   from: ''
   to: B6b 新增 task 显式绑定四场景测试文件
+- time: 2026-12-10 04:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 收紧 P4 plan refs 子集闸门匹配计划口径
 hold: ''
-checksum: 2d84eca23b813749b56c77b8e05309fae915bcc861b4b1144df192a099d6cab4
+checksum: b4d5d1c6a3b5d2e5ae8563b29f4a1d9c178dc5b8663466fe583e2487c9181f0e

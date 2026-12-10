@@ -75,7 +75,8 @@ plan/issue 保留 Superseded/Dropped)。全部进程内 import + 临时 memory-b
 - test_dropped_task_skips_reverse_backref_gate: 反向断链非 Dropped 判红, Dropped 后 --check 与 --check <topic> 同绿
 - test_bound_issue_must_backref_task_in_check_one: task.issues[] 的 issue 抹掉 task 回指后 --check 与 --check <topic> 同红, 还原复绿
 - test_issue_backref_problems_catches_cross_file_gate: issue 单方面认领 task 时跨文件反向闸门判红 (单专题也报), 断开认领复绿
-- test_plan_issue_refs_subset_gate: plan 列了回指本 task 却未进 issues[] 的 issue 判红, 补回 issues[] 复绿
+- test_plan_issue_refs_subset_gate: plan 列了未进 issues[] 的 issue 判红(回指与否同红), 补回 issues[] 复绿
+- test_plan_issue_refs_subset_gate_ignores_backref: 闸门 3 红绿双验 —— 已绑定即放行(不看回指), 未绑定即使未回指也判红且指路 --issues
 """
 
 from __future__ import annotations
@@ -1392,7 +1393,7 @@ def test_issue_backref_problems_catches_cross_file_gate(tmp_path: Path, monkeypa
 
 
 def test_plan_issue_refs_subset_gate(tmp_path: Path, monkeypatch) -> None:
-    """P4 闸门 3: plan 列了已回指本 task 却没进 issues[] 的 issue 判红, 补回绑定复绿。"""
+    """P4 闸门 3: plan 列了没进 issues[] 的 issue 判红(回指与否同红), 补回绑定复绿。"""
     mb, task, plan, _, _ = _build(tmp_path, monkeypatch)
     extra = _add_issue(tmp_path, mb, TOPIC, f"issue-{TOPIC}-plan-extra")
     good = task_yaml.read(task)
@@ -1407,16 +1408,50 @@ def test_plan_issue_refs_subset_gate(tmp_path: Path, monkeypatch) -> None:
     rc, _, err = _run_state(tmp_path, mb, "--check")
     assert rc == 1 and "plan doc-refs 多列未绑定 issue" in err and extra.name in err, err
 
-    # F3 绿面: plan 单方面列的 issue 若**没有**回指本 task, 闸门 3 的 `continue` 必须放行 ——
-    # 这是存量迁移期允许单向声明的分支, 不能因为它出现在 plan doc-refs 就一律判红。
+    # F3 红面: plan 单方面列的 issue 即使**没有**回指本 task 也必须判红 ——
+    # 这正是计划点名的「建 plan 忘 --issues」失败模式 (issue 仍指原占位 task, 新 plan task 未绑定)。
     extra_before = extra.read_bytes()
     text = extra_before.decode("utf-8")
     refs = html_meta(text, "doc-refs") or ""
     assert f"memory-bank/tasks/{task.name}" in refs
     extra.write_text(text.replace(f'content="{refs}"', 'content=""', 1), encoding="utf-8", newline="\n")
     rc, _, err = _run_state(tmp_path, mb, "--check")
-    assert rc == 0, f"未回指的 plan-only issue 应放行: {err}"
+    assert rc == 1 and "plan doc-refs 多列未绑定 issue" in err and "--issues" in err, err
     extra.write_bytes(extra_before)
 
     _write_raw(task, good)
     assert _run_state(tmp_path, mb, "--check")[0] == 0, "补回 issues[] 复绿"
+
+
+def test_plan_issue_refs_subset_gate_ignores_backref(tmp_path: Path, monkeypatch) -> None:
+    """P4 闸门 3 红绿双验: 已绑定即放行(回指与否不管), 未绑定即使未回指也判红并指路 --issues。"""
+    mb, task, plan, _, _ = _build(tmp_path, monkeypatch)
+    extra = _add_issue(tmp_path, mb, TOPIC, f"issue-{TOPIC}-subset-nobackref")
+    good = task_yaml.read(task)
+    extra_ref = f"memory-bank/issues/{extra.name}"
+    assert extra_ref in (html_meta(plan.read_text(encoding="utf-8"), "doc-refs") or "")
+    assert extra_ref in good["issues"], "夹具需 plan/issue/task 三方已对齐"
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "本底绿: plan refs 是 issues[] 子集且双向回指"
+
+    # 绿面: issue 已进 issues[] 却抹掉回指 —— 闸门 3 不得因缺回指判红 (闸门 2 另管这条断链)。
+    before = extra.read_bytes()
+    text = before.decode("utf-8")
+    refs = html_meta(text, "doc-refs") or ""
+    assert f"memory-bank/tasks/{task.name}" in refs
+    extra.write_text(text.replace(f'content="{refs}"', 'content=""', 1), encoding="utf-8", newline="\n")
+    problems = _task_state()._check_one(task, tmp_path, mb)
+    assert not any("plan doc-refs 多列未绑定 issue" in p for p in problems), f"已绑定即放行闸门 3: {problems}"
+    assert any("绑定 issue 未回指本 task" in p for p in problems), "夹具须确实处于缺回指态 (由闸门 2 抓)"
+
+    # 红面: 同一条未回指 issue 从 issues[] 移出 -> 闸门 3 必红且指路 --issues (全量/单专题同红)。
+    bad = dict(good)
+    bad["issues"] = [ref for ref in good["issues"] if ref != extra_ref]
+    _write_raw(task, bad)
+    rc, _, err = _run_state(tmp_path, mb, "--check")
+    assert rc == 1 and "plan doc-refs 多列未绑定 issue" in err and "--issues" in err and extra.name in err, err
+    rc, _, err = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc == 1 and "plan doc-refs 多列未绑定 issue" in err and "--issues" in err, f"单专题也必须红: {err}"
+
+    extra.write_bytes(before)
+    _write_raw(task, good)
+    assert _run_state(tmp_path, mb, "--check")[0] == 0, "还原复绿"

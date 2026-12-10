@@ -498,7 +498,9 @@ def _check_one(path: Path, root: Path, mb: Path, require_wrap: bool = False) -> 
                     f"{label}: 绑定 issue 未回指本 task: {ref} 的 doc-refs 缺 {label} —— "
                     "issue 与 task 的认领链必须双向一致"
                 )
-    # P4 绑定闸门 (3): plan 列的 issue 只在本 task 已绑定且该 issue 回指本 task 时才要求属于 issues[]。
+    # P4 绑定闸门 (3): plan 列的合规 issue(文件存在) 必须属于 issues[] —— 不看 issue 是否回指本 task
+    # (计划 26-12-07-0456 §P4/失败模式: 建 plan 忘 --issues 而 plan refs 单方面认领 issue 必须判红)。
+    # 历史件豁免只保留「路径不存在/解析失败」这一支: 那种 issue 没有可核对的机器事实源, 跳过。
     if data["plan"].strip() and data["status"] != "Dropped":
         plan_path, _, _, problem = _link_target(data["plan"], root, mb)
         if not problem and plan_path is not None and plan_path.is_file():
@@ -509,15 +511,13 @@ def _check_one(path: Path, root: Path, mb: Path, require_wrap: bool = False) -> 
                     continue
                 issue_path, _, _, issue_problem = _link_target(ref, root, mb)
                 if issue_problem or issue_path is None or not issue_path.is_file():
-                    continue
-                if task_path not in _doc_refs_of(issue_path, root, mb):
-                    continue  # plan 单方面列的 issue 不算本 task 绑定 (存量迁移期允许)
+                    continue  # 无机器源的历史件豁免: 解析失败/文件不存在无从核对绑定
                 if issue_path.resolve() not in bound:
                     extra.append(ref)
             if extra:
                 problems.append(
                     f"{label}: plan doc-refs 多列未绑定 issue: {', '.join(extra)} —— "
-                    "这些 issue 已回指本 task, 必须同步进 task 的 issues[]"
+                    "这些 issue 未进 task 的 issues[], 建 plan 时漏了 --issues 请显式认领"
                 )
     expected = task_yaml.progress_status(data)
     if data["status"] not in (expected, "Dropped"):

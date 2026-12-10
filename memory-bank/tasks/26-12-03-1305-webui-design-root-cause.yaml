@@ -131,5 +131,10 @@ events:
   step: ''
   from: ''
   to: P0 回填 task key=topic, 补本次工位记账
+- time: 2026-12-10 08:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P4 plan refs 子集闸门收紧后的存量认领链迁移: 去/改 plan docrefs 双向链'
 hold: ''
-checksum: 8f1c03176ceb4163518e8361eca1d370099097bf053d507ee5e1b49e4e44e201
+checksum: 21baf0e038243a7cfa297824530a519a61fa5520d05b9b2fd63bdfb98ec9fbf7

@@ -1,7 +1,9 @@
 key: webui-state-delivery-overhaul
 topic: webui-state-delivery-overhaul
 plan: memory-bank/plans/26-12-05-0050-plan-webui-state-delivery-overhaul.html
-issues: []
+issues:
+- memory-bank/issues/26-12-02-1321-perf-webui-occ-key-on-demand.html
+- memory-bank/issues/26-12-02-1322-perf-webui-state-payload-optimizations.html
 status: Done
 steps_provisional: false
 steps:
@@ -166,5 +168,10 @@ events:
   step: ''
   from: ''
   to: P0 回填 task key=topic, 补本次工位记账
+- time: 2026-12-10 07:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P4 存量迁移: 收编 issue 26-12-02-1321-perf-webui-occ-key-on-demand 与 26-12-02-1322-perf-webui-state-payload-optimizations 进本 task issues[]; adopted by webui-state-delivery-overhaul (memory-bank/tasks/26-12-05-0050-webui-state-delivery-overhaul.yaml), 两条独立 task 26-12-02-1402 同步退休'
 hold: ''
-checksum: a7fed087067bb4f07965bbb59e268eb128ce999d027e269c458dfa5fa12f0594
+checksum: 392fbea5531a9a5ee20b98d693ade4a67aa246ec00dd0a3d690196b96f2acf6a

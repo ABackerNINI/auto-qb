@@ -1,9 +1,8 @@
 key: webui-occ-key-on-demand
 topic: webui-occ-key-on-demand
 plan: ''
-issues:
-- memory-bank/issues/26-12-02-1321-perf-webui-occ-key-on-demand.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -26,5 +25,15 @@ events:
   step: ''
   from: ''
   to: P0 回填 task key=topic, 补本次工位记账
+- time: 2026-12-10 07:58
+  command: kb.status
+  step: ''
+  from: memory-bank/issues/26-12-02-1321-perf-webui-occ-key-on-demand.html
+  to: retired; issues[] cleared (memory-bank/issues/26-12-02-1321-perf-webui-occ-key-on-demand.html); adopted by webui-state-delivery-overhaul
+- time: 2026-12-10 07:58
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped
 hold: ''
-checksum: af761bd189a5f80a76aaf737c2d0cff3249e1cffa40f05f17b64be5beb8e214b
+checksum: b48a41e6edf81021892139da75bf484b921b19c4f6bb76e21852c34bd725b0bc
