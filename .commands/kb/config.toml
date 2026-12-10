@@ -32,14 +32,15 @@ note    = "KB 内任何日期 (文件名前缀 / Added / Updated / 最后活动 
 run     = ["python <skill-dir:memory-bank>/scripts/gen_all.py --check",
            "python <skill-dir:memory-bank>/scripts/gen_active_recent.py --check",
            "python <skill-dir:memory-bank>/scripts/gen_baseline_recent.py --check",
-           "python <skill-dir:memory-bank>/scripts/check_wording.py --check",
-           "python <skill-dir:memory-bank>/scripts/check_doc_templates.py --check",
-           "python <skill-dir:memory-bank>/scripts/timekit.py --check",
-           "python <skill-dir:memory-bank>/scripts/check_status_drift.py --check",
+           "python <skill-dir:memory-bank>/scripts/check_wording.py --check --quiet",
+           "python <skill-dir:memory-bank>/scripts/check_doc_templates.py --check --quiet",
+           "python <skill-dir:memory-bank>/scripts/timekit.py --check --quiet",
+           "python <skill-dir:memory-bank>/scripts/check_status_drift.py --check --quiet",
            "python <skill-dir:memory-bank>/scripts/check_html.py --check",
            "python <skill-dir:memory-bank>/scripts/task_state.py state --check"]
 timeout = 120
 pin     = true
+quiet_ok = true
 when    = "改完知识库先自查，或提交前确认索引自洽"
 note    = "--check 只校验不写；要在回写代码**之后**跑，否则改到一半必然红。2026-10-03 起生成物四条收成 `gen_all.py --check`(集合单点, 同 kb.index; 2026-11-08 重构后生成集合收缩为 pitfalls 索引一家); 其余 = active-context/基线切片校验 + 回写措辞守卫(tasks/ 与 active-context/ 不得写「待提交」这类时点相对断言, 2026-10-07 加) + **新增面检查(check_doc_templates: 冻结线之后新建的族文件——命名/头部字段/状态词表/无残留 SLOT, 2026-10-17 P1 加; 存量豁免)** + timekit 日期守卫(文件名/元数据/正文三层, 2026-10-06 加) + 状态漂移守卫(check_status_drift: issue badge vs meta / status-unreadable 硬拦, 完成断言只提示, 2026-10-31 加; 2026-11-08 重构 W5: progress 判据节反链档随 progress/ 目录退役删除) + HTML 结构守卫(check_html: 闭合标签缺右尖括号静默吞正文类 —— 2026-11-01 两起实测事故, L1 行级正则 + L2 stdlib 解析器残缺名校验双网, script/style 区遮蔽防 JS 字面量误报, 全库 645 件 <2s; 更广的规范级伤害归 kb.html-audit 的 v.Nu 巡检)。**默认链成员资格**: 只收「对新空库恒绿」的成员 —— fail-closed 守卫(要求某文件必须存在/守阵有校验对象)属项目层, 不进默认链: 常驻锚防流水守卫(check_mutation_anchor, 2026-10-31 加)与主键+认领链守卫(gen_doc_map, 空库判红「认领链守阵失去校验对象」)2026-11-17 起摘出(计划 26-11-17-0010 S2, 用户拍板 2026-11-16), 本项目侧经下方 kb.anchor / kb.docmap 显式挂载; kb.state --check 已含 P4 绑定闸门(key 唯一 / 多 issue task 有 plan 或 adoption / 双向 / 子集)"
 

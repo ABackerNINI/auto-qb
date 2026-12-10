@@ -77,6 +77,9 @@ plan/issue 保留 Superseded/Dropped)。全部进程内 import + 临时 memory-b
 - test_issue_backref_problems_catches_cross_file_gate: issue 单方面认领 task 时跨文件反向闸门判红 (单专题也报), 断开认领复绿
 - test_plan_issue_refs_subset_gate: plan 列了未进 issues[] 的 issue 判红(回指与否同红), 补回 issues[] 复绿
 - test_plan_issue_refs_subset_gate_ignores_backref: 闸门 3 红绿双验 —— 已绑定即放行(不看回指), 未绑定即使未回指也判红且指路 --issues
+- test_step_zero_value_hidden_by_default_show_zero_restores: 命令成功静默 —— kb.step 默认隐藏零值行但保留 NEXT:, --show-zero 恢复明细
+- test_flip_status_zero_hidden_conditions_and_show_zero: kb.status 全零值行默认隐藏、【条件】照旧; 非 0 条件计数仍打印; --show-zero 恢复
+- test_bump_doc_zero_hidden_optional_and_show_zero: kb.bump 两条零值行(含【判断】无)默认隐藏, 【可选】照旧; --show-zero 恢复
 """
 
 from __future__ import annotations
@@ -89,7 +92,16 @@ from pathlib import Path
 
 import yaml
 
-from kb_test_support import SKILL_SCRIPTS, _flip_status, _new_doc, _p2_fixture, _task_state, _timekit, _wrap
+from kb_test_support import (
+    SKILL_SCRIPTS,
+    _bump_doc,
+    _flip_status,
+    _new_doc,
+    _p2_fixture,
+    _task_state,
+    _timekit,
+    _wrap,
+)
 
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
@@ -230,7 +242,7 @@ def test_step_first_transition_cascades_to_in_progress(tmp_path: Path, monkeypat
     assert '<span class="badge">In Progress</span>' in itext
     assert f"<li>{frozen.strftime('%Y-%m-%d')} — 状态 Open → In Progress（kb.step）</li>" in itext, \
         "机器级联的状态日志必须记真实命令 kb.step, 不能误记成 kb.status"
-    assert "机械 0" in out
+    assert "NEXT:" in out, "零值行默认隐藏, 但 NEXT 行动项必须可见"
     rc, _, err = _run_state(tmp_path, mb, "--check")
     assert rc == 0, err
 
@@ -317,14 +329,14 @@ def test_kb_status_task_yaml_dropped_allowed_and_others_rejected(tmp_path: Path,
         assert task.read_text(encoding="utf-8") == before, "拒绝分支不得落半文件"
     rc, out, err = _run(flip, tmp_path, mb, [target, "Dropped"])
     assert rc == 0, err
-    assert "剩余人工 0 项(判断 0 · 条件 0 · 机械 0)" in out, "终态成功也必须打固定收录断言"
+    assert "剩余人工 0 项" not in out, "零值行默认隐藏(显式 --show-zero 才恢复)"
     data = task_yaml.read(task)
     assert data["status"] == "Dropped"
     assert data["events"][-1]["command"] == "kb.status" and data["events"][-1]["to"] == "Dropped"
     assert task_yaml.verify_checksum(data)
     rc_idem, out_idem, _ = _run(flip, tmp_path, mb, [target, "Dropped"])
     assert rc_idem == 0 and "幂等" in out_idem, "同状态幂等"
-    assert "剩余人工 0 项(判断 0 · 条件 0 · 机械 0)" in out_idem, "幂等成功路径也要打固定断言"
+    assert "剩余人工 0 项" not in out_idem, "幂等成功路径也隐藏零值行"
     assert len(task_yaml.read(task)["events"]) == len(data["events"]), "幂等不追加事件"
     rc, _, err = _run_step(tmp_path, mb, TOPIC, "scan", "done", "--evidence", "e")
     assert rc == 1 and "Dropped" in err, err
@@ -1455,3 +1467,60 @@ def test_plan_issue_refs_subset_gate_ignores_backref(tmp_path: Path, monkeypatch
     extra.write_bytes(before)
     _write_raw(task, good)
     assert _run_state(tmp_path, mb, "--check")[0] == 0, "还原复绿"
+
+
+# ------------------------------------------------ 命令成功静默 (计划 26-12-10-1112 §04 第 3 步)
+
+
+def test_step_zero_value_hidden_by_default_show_zero_restores(tmp_path: Path, monkeypatch) -> None:
+    """kb.step 可证伪判据: 默认零值行消失但 NEXT: 行动项必须仍在; 显式 --show-zero 恢复明细。"""
+    _build(tmp_path, monkeypatch, "silent-step-topic")
+    rc, out, err = _run_step(tmp_path, tmp_path / "memory-bank", "silent-step-topic", "scan", "done", "--evidence", "e")
+    assert rc == 0, err
+    assert "NEXT:" in out and "已记账" in out
+    assert "剩余人工 0 项" not in out, "零值断言默认不上屏"
+
+    mb = tmp_path / "memory-bank"
+    rc2, out2, err2 = _run_step(tmp_path, mb, "silent-step-topic", "verify", "done", "--evidence", "e2", "--show-zero")
+    assert rc2 == 0, err2
+    assert "剩余人工 0 项(判断 0 · 条件 0 · 机械 0)" in out2, "--show-zero 恢复零值行"
+    assert "NEXT:" in out2, "明细开关不得吞掉 NEXT"
+
+
+def test_flip_status_zero_hidden_conditions_and_show_zero(tmp_path: Path, monkeypatch) -> None:
+    """kb.status 可证伪判据: 全零值行默认隐藏; 【条件】与非 0 条件计数照旧; --show-zero 恢复明细。"""
+    mb, _, plan, issue, _ = _build(tmp_path, monkeypatch, "silent-flip-topic")
+    flip = _flip_status()
+    plan_path = f"memory-bank/plans/{plan.name}"
+    issue_path = f"memory-bank/issues/{issue.name}"
+
+    rc, out, err = _run(flip, tmp_path, mb, [plan_path, "In Progress"])
+    assert rc == 0, err
+    assert "doc-status Open → In Progress" in out
+    assert "剩余人工" not in out, "条件 0 的零值行默认隐藏"
+
+    rc2, out2, err2 = _run(flip, tmp_path, mb, [plan_path, "Done"])
+    assert rc2 == 0, err2
+    assert "条件 1" in out2 and "【条件】" in out2, "非 0 条件计数与行动项必须可见"
+    assert "剩余人工 0 项(判断 0 · 条件 1 · 机械 0)" in out2
+
+    rc3, out3, err3 = _run(flip, tmp_path, mb, [issue_path, "In Progress", "--show-zero"])
+    assert rc3 == 0, err3
+    assert "剩余人工 0 项(判断 0 · 条件 0 · 机械 0)" in out3, "--show-zero 恢复全零值行"
+
+
+def test_bump_doc_zero_hidden_optional_and_show_zero(tmp_path: Path, monkeypatch) -> None:
+    """kb.bump 可证伪判据: 【判断】无 + 零值行默认隐藏, 【可选】必须保留; --show-zero 两条都恢复。"""
+    mb, _, plan, _, _ = _build(tmp_path, monkeypatch, "silent-bump-topic")
+    bump = _bump_doc()
+    plan_path = f"memory-bank/plans/{plan.name}"
+
+    rc, out, err = _run(bump, tmp_path, mb, [plan_path, "--note", "静默冒烟"])
+    assert rc == 0, err
+    assert "R1" in out and "【可选】" in out, "真实结果与可选行动项照旧"
+    assert "剩余人工 0 项" not in out and "【判断】无" not in out, "两条零值行默认隐藏"
+
+    rc2, out2, err2 = _run(bump, tmp_path, mb, [plan_path, "--note", "再改", "--show-zero"])
+    assert rc2 == 0, err2
+    assert "剩余人工 0 项(判断 0 · 条件 0 · 机械 0)" in out2 and "【判断】无" in out2
+    assert "【可选】" in out2, "明细开关不得吞掉【可选】"

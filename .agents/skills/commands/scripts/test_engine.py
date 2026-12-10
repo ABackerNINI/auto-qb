@@ -15,6 +15,12 @@ test.pkg 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(
 - test_conclusions_fallback_when_no_conclusion   无结论形态 → 退回末 N 行, 不变盲
 - test_conclusion_patterns_are_anchored          结论判据钉锚(行中 passed 不算)
 - test_silent_success_flag_parsed_from_config    test.full/quick/pkg 从配置解析 silent_success, 信息类不声明
+- test_quiet_ok_flag_parsed_from_config          kb.check 声明 quiet_ok, 信息类/test.full 不声明; 拼错键仍 STOP
+- test_quiet_ok_success_hides_ok_keeps_passthrough  quiet_ok 成功不打 [ok] 行, 全文透传逐字不变
+- test_quiet_ok_failure_keeps_fail_and_protocol  quiet_ok 失败 [FAIL] + 协议行 + 全文逐字保留
+- test_quiet_ok_independent_of_silent_success    两个旗标互不牵连: silent_success 仍打一个 [ok], quiet_ok 不影响结论行
+- test_quiet_ok_stream_success_hides_ok          stream 任务标 quiet_ok 成功也不打 [ok] (失败路径仍打 [FAIL])
+- test_info_class_still_emits_ok_and_full_text    信息类(kb.active)仍打 [ok] 且全文可见
 - test_stream_flag_parsed_from_config            kb.nav 声明 stream, 其余任务不声明
 - test_stream_mode_runs_attached                 stream 任务 stdio 直连(不捕获/不吃 timeout), 成功出 [ok]
 - test_stream_mode_ctrlc_is_clean_stop           stream 任务 Ctrl-C → rc 0 + [stop] 行, 不裸 traceback
@@ -102,6 +108,99 @@ def test_silent_success_flag_parsed_from_config():
     assert tree.tasks["test.quick"].silent_success is True
     assert tree.tasks["test.pkg"].silent_success is True
     assert tree.tasks["kb.active"].silent_success is False  # 信息类: 成功全文透传, 靠声明而非引擎摘要省 token
+
+
+def test_quiet_ok_flag_parsed_from_config(tmp_path):
+    """kb.check 声明 quiet_ok(只压引擎 [ok] 行); 信息类与 pytest 类不声明; 拼错键仍 fail-closed STOP。"""
+    tree = C.load_tree()
+    assert tree.tasks["kb.check"].quiet_ok is True
+    assert tree.tasks["kb.active"].quiet_ok is False
+    assert tree.tasks["test.full"].quiet_ok is False
+    on = _tree_at(tmp_path / "on", {"demo/config.toml": _cfg("demo", tasks=_task("demo.q", "quiet_ok = true"))})
+    assert on.tasks["demo.q"].quiet_ok is True
+    typo = lambda: _tree_at(
+        tmp_path / "typo", {"demo/config.toml": _cfg("demo", tasks=_task("demo.q", "quiet_okz = true"))}
+    )
+    assert "未知键" in _stop(typo)
+
+
+def test_quiet_ok_success_hides_ok_keeps_passthrough(monkeypatch, capsys):
+    """quiet_ok 成功: 引擎逐条 [ok] 全部不打; 子进程正文全文透传, 一个字不改。"""
+    out = "\n".join(f"chain line {i:02d}" for i in range(20))
+    monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
+    rc = engine.cmd_run(argparse.Namespace(task="kb.check", extra=[]))
+    captured = capsys.readouterr().out
+    assert rc == 0
+    assert "[ok] kb.check" not in captured
+    assert "chain line 00" in captured and "chain line 19" in captured  # 全文仍在
+    assert "chain line 10" in captured  # 中段不被截
+    assert "略过" not in captured
+
+
+def test_quiet_ok_failure_keeps_fail_and_protocol(monkeypatch, capsys):
+    """quiet_ok 失败: [FAIL] + 协议行转述 + 全文逐字保留 —— 静默只作用于成功路径。"""
+    out = "\n".join([
+        "chain line 00",
+        "  [STOP] 中段的具体原因",
+        "RESULT: FAIL 链上一条红了",
+        "NEXT: 处理后重跑",
+    ])
+    monkeypatch.setattr(engine, "_shell", _shell_returning(False, out))
+    rc = engine.cmd_run(argparse.Namespace(task="kb.check", extra=[]))
+    captured = capsys.readouterr().out
+    assert rc == engine.FAILED
+    assert "[FAIL] kb.check" in captured
+    assert "chain line 00" in captured and "[STOP] 中段的具体原因" in captured
+    assert captured.count("RESULT: FAIL 链上一条红了") == 1
+    assert captured.count("NEXT: 处理后重跑") == 1
+    assert "[ok] kb.check" not in captured
+
+
+def test_quiet_ok_independent_of_silent_success(monkeypatch, capsys):
+    """两个旗标互不牵连: silent_success 任务仍打自己的一个 [ok]; 给 quiet_ok 任务塞 pytest 形态输出也不改正文。"""
+    out = "\n".join(
+        [
+            "=" * 40, "1818 passed, 3 skipped in 20.17s", "TOTAL 12512 914 4204 388 91%",
+            *(f"cov row {i}" for i in range(30))
+        ]
+    )
+    monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
+    assert engine.cmd_run(argparse.Namespace(task="test.full", extra=[])) == 0
+    captured = capsys.readouterr().out
+    assert "[ok] test.full" in captured  # 不许顺手把 silent_success 的 [ok] 也藏了
+    assert "cov row" not in captured  # silent_success 的结论行收口照旧
+
+
+def test_quiet_ok_stream_success_hides_ok(monkeypatch, capsys):
+    """stream 分支的 [ok] 同样受 quiet_ok 控制; [FAIL] 分支不受影响。"""
+    tree = C.load_tree()
+    tree.tasks["kb.nav"].quiet_ok = True
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+
+    class _Proc:
+        returncode = 0
+
+    monkeypatch.setattr(engine.subprocess, "run", lambda cmd, **kwargs: _Proc())
+    rc = engine.cmd_run(argparse.Namespace(task="kb.nav", extra=[]))
+    captured = capsys.readouterr().out
+    assert rc == 0
+    assert "[ok] kb.nav" not in captured
+
+    tree.tasks["kb.nav"].quiet_ok = False
+    monkeypatch.setattr(engine.subprocess, "run", lambda cmd, **kwargs: _Proc())
+    assert engine.cmd_run(argparse.Namespace(task="kb.nav", extra=[])) == 0
+    assert "[ok] kb.nav" in capsys.readouterr().out
+
+
+def test_info_class_still_emits_ok_and_full_text(monkeypatch, capsys):
+    """信息类(kb.active)没声明 quiet_ok: [ok] 行与全文照旧, 不许被多命令任务的新旗标误伤。"""
+    out = "\n".join(f"info line {i:02d}" for i in range(10))
+    monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
+    rc = engine.cmd_run(argparse.Namespace(task="kb.active", extra=[]))
+    captured = capsys.readouterr().out
+    assert rc == 0
+    assert "[ok] kb.active" in captured
+    assert "info line 00" in captured and "info line 09" in captured
 
 
 def test_stream_flag_parsed_from_config():

@@ -14,8 +14,9 @@
   flip_status; bump 只管改版, 不翻状态)
 
 fail-fast (黄金法则): 载体不认识 / 缺状态行或变更记录段一律 rc=1 (原因与下一步打在输出里);
-HTML 变更记录只追加 li 行, 已有行零触碰。末尾固定输出「剩余人工 0 项(判断 0 · 条件 0 ·
-**机械 0**)」契约 (§5.4 收录断言, §5.3: kb.bump 判断 0 / 条件 0 / 机械 0)。
+HTML 变更记录只追加 li 行, 已有行零触碰。末尾的「剩余人工 0 项(判断 0 · 条件 0 · 机械 0)」与
+「【判断】无」两条零值行默认隐藏, 【可选】行动项照旧; 显式 `--show-zero` 恢复明细
+(§5.4 收录断言, §5.3: kb.bump 判断 0 / 条件 0 / 机械 0; 只加明细, 不改 rc/写盘语义)。
 (2026-11-08 重构 W3: bump 后重建索引的步骤已退役 —— 改面四族的 `_index.md` 随低价值层
 移除, kb.bump 不再重建任何索引, 见 `_common.rebuild_index` 的收口注记。)
 
@@ -142,10 +143,11 @@ def _bump_slice(path: Path, note: str, moment, root: Path) -> tuple[int, list[st
     return 0, []
 
 
-def _print_remaining() -> None:
-    """§5.4 输出契约: 三分类清单 + 「机械 0」收录断言 (§5.3: kb.bump 判断 0 / 条件 0 / 机械 0)。"""
-    print("剩余人工 0 项(判断 0 · 条件 0 · 机械 0)")
-    print("【判断】无 —— note 已随参数带入, 不为 bump 再开一次编辑")
+def _print_remaining(show_zero: bool = False) -> None:
+    """§5.4 输出契约: 【可选】行动项照旧; 两条零值行默认隐藏, --show-zero 恢复 (命令成功静默)。"""
+    if show_zero:
+        print("剩余人工 0 项(判断 0 · 条件 0 · 机械 0)")
+        print("【判断】无 —— note 已随参数带入, 不为 bump 再开一次编辑")
     print("【可选】变更记录行的措辞精修 (复杂改版, 不计步)")
 
 
@@ -154,6 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("path", help="文档路径 (绝对 / 仓库根相对 / memory-bank 相对, 三种都认)")
     parser.add_argument("--note", required=True, help="一句话: 这版改了什么 (HTML 进变更记录行, 不回显进正文)")
+    parser.add_argument("--show-zero", action="store_true", help="打印两条零值行(默认隐藏; 【可选】照旧)")
     parser.add_argument("--root", help="仓库根 (默认向上找 .git)")
     parser.add_argument("--mb-dir", help="memory-bank 目录 (默认 <root>/memory-bank)")
     args = parser.parse_args(argv)
@@ -191,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     # 移除 (D4/D5), kb.bump 不再重建任何索引, 也不会重新生已删索引。)
 
     print()
-    _print_remaining()
+    _print_remaining(show_zero=args.show_zero)
     return 0
 
 

@@ -10,7 +10,8 @@ EVIDENCE: 协议行收尾(语义单点在脚本), 失败时紧跟 [FAIL] 行转�
 退出码只走进程通道, 语义只在协议行, 免得调用方去查码表。
 输出**一律全文透传, 引擎不做有损摘要**: 「略过 N 行 + show 拿命令直接跑」的提示会把调用方逼成
 show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请求, 省几行换两轮 token 永远亏。
-省 token 走**声明式静默**: 任务自己在包配置里标 silent_success —— 成功只出结论行, 失败照旧全文。
+省 token 走**声明式静默**: 任务自己在包配置里标 silent_success —— 成功只出结论行, 失败照旧全文;
+标 quiet_ok 则只压引擎逐条 `[ok] <task> (耗时)` 行, 输出内容/结论行/失败路径完全不动。
 编码口径(2026-09-30): 引擎**自身**的 stdout/stderr 在 main() 入口锁 UTF-8 —— 管道下不再按
 本地码页出中文(否则部分终端乱码, 详单在 kb.pit show console-encoding-python-utf-8-text-true-locale)。
 """
@@ -112,7 +113,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             if proc.returncode != 0:
                 print(f"[FAIL] {task.id} (exit {proc.returncode}, {spent:.1f}s) —— 输出见上, 未捕获")
                 return FAILED
-            print(f"[ok] {task.id} ({spent:.1f}s)")
+            if not task.quiet_ok:
+                print(f"[ok] {task.id} ({spent:.1f}s)")
             continue
         try:
             ok, out = _shell(cmd, task.timeout, env=C.pack_env(task))
@@ -129,7 +131,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                 print(f"  {ln}")
             _passthrough(body)
             return FAILED
-        print(f"[ok] {task.id} ({spent:.1f}s)")
+        if not task.quiet_ok:
+            print(f"[ok] {task.id} ({spent:.1f}s)")
         _emit(out, silent_success=task.silent_success)
     return 0
 

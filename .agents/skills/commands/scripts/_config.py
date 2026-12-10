@@ -38,8 +38,8 @@ PACK_ENV = "COMMAND_FLOW_PACK_DIR"  # 调包脚本时注入: 本包目录(让脚
 PACK_KEYS = {"name", "when", "enabled", "version", "origin", "scripts_dir", "confirmed", "tier"}
 SUBPACK_KEYS = {"enabled"}
 TASK_KEYS = {
-    "run", "script", "args", "when", "note", "doc", "timeout", "requires", "risky", "pin", "silent_success", "stream",
-    "tier", "family"
+    "run", "script", "args", "when", "note", "doc", "timeout", "requires", "risky", "pin", "silent_success", "quiet_ok",
+    "stream", "tier", "family"
 }
 
 DEFAULT_TIMEOUT = 600
@@ -90,6 +90,9 @@ class Task:
     # W2-4(计划 26-09-28-0157 §10): 成功路径只出结论行、不打「略过 N 行」提示 —— 给"成功即静默"
     # 的任务(test.full / test.quick)声明; 信息类命令(kb.active 等)**不加**, 它们的有损摘要靠提示兜底。
     silent_success: bool = False
+    # 命令成功静默(计划 26-12-10-1112): 成功路径不逐条打引擎的 `[ok] <task> (耗时)` 行 ——
+    # 只压这一行, 不改输出内容/结论行/_emit/失败路径; 与 silent_success 相互独立(可只设其一或都设)。
+    quiet_ok: bool = False
     # 前台长跑任务(kb.nav 这类常驻服务): stdio 直连终端 —— 输出实时可见、Ctrl-C 直达子进程;
     # 与默认捕获式路径(capture_output=True, 跑完才见输出)互斥, 且 timeout 不生效。
     stream: bool = False
@@ -359,6 +362,7 @@ def _load_task(tid: str, raw: object, pack: Pack, cfg_path: Path) -> Task:
         risky=bool(raw.get("risky", False)),
         pin=bool(raw.get("pin", False)),
         silent_success=bool(raw.get("silent_success", False)),
+        quiet_ok=bool(raw.get("quiet_ok", False)),
         stream=bool(raw.get("stream", False)),
         tier=tier,
         family=raw_family is True,

@@ -1051,7 +1051,8 @@ def test_doc_templates_checker_is_wired() -> None:
 
 def test_flip_status_flips_bumps_and_fails_fast(tmp_path: Path) -> None:
     """kb.status: 计划/档案/issue 翻转 + 抬时间戳 (issue 走日志行留痕); 幂等不抬戳;
-    切片/未知载体/词表外值拒绝全 fail-fast; 终态带条件提醒; 输出含「机械 0」收录断言 (§5.3 / §5.4)。
+    切片/未知载体/词表外值拒绝全 fail-fast; 终态带条件提醒; --show-zero 恢复「机械 0」零值断言行
+    (默认隐藏, 命令成功静默; §5.3 / §5.4)。
     issue 分支的专项 battery (两处改/日志行/幂等/红绿双验) 在 test_flip_status_issue_branch_badge_meta_and_log。
     (2026-11-08 重构 W3: 重建索引断言已删 —— 改面四族 _index 退役, kb.status 不再重建任何索引。)"""
     import io
@@ -1064,14 +1065,14 @@ def test_flip_status_flips_bumps_and_fails_fast(tmp_path: Path) -> None:
     _write_slice(mb)
     issue = _write_issue(mb)
 
-    def run(path: str, to: str) -> tuple[int, str, str]:
+    def run(path: str, to: str, *extra: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            rc = flip.main(["--root", str(tmp_path), "--mb-dir", str(mb), path, to])
+            rc = flip.main(["--root", str(tmp_path), "--mb-dir", str(mb), path, to, *extra])
         return rc, out.getvalue(), err.getvalue()
 
     # --- 计划翻转: 状态 + doc-updated 都抬, 契约输出 (不再重建索引 —— 2026-11-08 W3)
-    rc, out, err = run("plans/26-10-17-0900-plan-p2.html", "In Progress")
+    rc, out, err = run("plans/26-10-17-0900-plan-p2.html", "In Progress", "--show-zero")
     assert rc == 0, err
     assert "doc-status Open → In Progress" in out and "已重建索引" not in out and "机械 0" in out, out
     assert out.count("剩余人工") == 1, "契约行只打一次"
@@ -1134,10 +1135,10 @@ def test_flip_status_issue_branch_badge_meta_and_log(tmp_path: Path) -> None:
     mb = _p2_fixture(tmp_path)
     issue = _write_issue(mb)
 
-    def run(path: str, to: str) -> tuple[int, str, str]:
+    def run(path: str, to: str, *extra: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            rc = flip.main(["--root", str(tmp_path), "--mb-dir", str(mb), path, to])
+            rc = flip.main(["--root", str(tmp_path), "--mb-dir", str(mb), path, to, *extra])
         return rc, out.getvalue(), err.getvalue()
 
     def drift_check() -> tuple[int, str]:
@@ -1147,7 +1148,7 @@ def test_flip_status_issue_branch_badge_meta_and_log(tmp_path: Path) -> None:
         return rc, out.getvalue() + err.getvalue()
 
     # --- Open → In Progress: badge 与 meta 双改 (类型徽标零触碰) + 日志行 (不再重建索引)
-    rc, out, err = run("issues/26-10-17-0900-bug-p2.html", "In Progress")
+    rc, out, err = run("issues/26-10-17-0900-bug-p2.html", "In Progress", "--show-zero")
     assert rc == 0, err
     assert "issue-status Open → In Progress" in out and "已重建索引" not in out and "机械 0" in out, out
     text = issue.read_text(encoding="utf-8")
@@ -1235,7 +1236,7 @@ def test_flip_status_issue_branch_badge_meta_and_log(tmp_path: Path) -> None:
 
 def test_bump_doc_appends_changelog_and_fails_fast(tmp_path: Path) -> None:
     """kb.bump: 计划 R 行追加 (编号递推/已有行零触碰/note 转义) + doc-updated 抬;
-    档案抬 Updated / 切片抬最后活动; 无变更记录段 fail-fast; 输出含「机械 0」。"""
+    档案抬 Updated / 切片抬最后活动; 无变更记录段 fail-fast; --show-zero 恢复零值行「机械 0」(默认隐藏)。"""
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
@@ -1246,13 +1247,13 @@ def test_bump_doc_appends_changelog_and_fails_fast(tmp_path: Path) -> None:
     slice_ = _write_slice(mb)
     _write_issue(mb)
 
-    def run(path: str, note: str) -> tuple[int, str, str]:
+    def run(path: str, note: str, *extra: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            rc = bump.main(["--root", str(tmp_path), "--mb-dir", str(mb), path, "--note", note])
+            rc = bump.main(["--root", str(tmp_path), "--mb-dir", str(mb), path, "--note", note, *extra])
         return rc, out.getvalue(), err.getvalue()
 
-    rc, out, err = run("plans/26-10-17-0900-plan-p2.html", "R1: 加冒烟")
+    rc, out, err = run("plans/26-10-17-0900-plan-p2.html", "R1: 加冒烟", "--show-zero")
     assert rc == 0 and "R1" in out and "机械 0" in out and "已重建索引" not in out, out
     ptext = plan.read_text(encoding="utf-8")
     assert '<li><span class="tag">R1 · ' in ptext and "R1: 加冒烟" in ptext

@@ -23,7 +23,8 @@
 先于写盘 (不落半文件 —— 徽标/meta 只改其一正是 tier B 要抓的病态)。
 (2026-11-08 重构 W3: 翻转后重建索引的步骤已退役 —— 改面四族的 `_index.md` 随低价值层
 移除, kb.status 不再重建任何索引, 见 `_common.rebuild_index` 的收口注记。)
-末尾固定输出「剩余人工 N 项(判断 0 · 条件 b · **机械 0**)」契约 (§5.4 收录断言)。
+末尾输出契约 (§5.4): 「【条件】」行动项照旧打印; 计数行「剩余人工 N 项(判断 0 · 条件 b · 机械 0)」
+在 b=0 (全零值)时默认隐藏, b 非 0 时照旧; `--show-zero` 恢复全零值行(只加明细, 不改 rc/写盘语义)。
 
 用法 (从仓库根; `<skill-dir>` = 加载 memory-bank skill 时它实际所在的目录):
     python <skill-dir>/scripts/flip_status.py <path> <to>
@@ -84,7 +85,7 @@ TASK_YAML_PROGRESS_POINTER = {
 }
 
 
-def _flip_task_yaml(path: Path, to: str, moment, root: Path, adopted_by: str = "") -> int:
+def _flip_task_yaml(path: Path, to: str, moment, root: Path, adopted_by: str = "", show_zero: bool = False) -> int:
     """task YAML 终态入口: 只接受 Dropped; 退休事件先于状态翻转, 一次写落盘。"""
     try:
         data = task_yaml.read(path)
@@ -101,7 +102,7 @@ def _flip_task_yaml(path: Path, to: str, moment, root: Path, adopted_by: str = "
     if current == "Dropped":
         print("状态已是 Dropped —— 幂等, 无改动 (不写盘、不追加事件)")
         print()
-        _print_remaining(0)
+        _print_remaining(0, show_zero=show_zero)
         return 0
     new_data = dict(data)
     new_data["status"] = "Dropped"
@@ -138,7 +139,7 @@ def _flip_task_yaml(path: Path, to: str, moment, root: Path, adopted_by: str = "
         return _fail(f"{rel_posix(path, root)}: 写入前校验失败(未落盘): {exc}")
     print(f"已翻转 {rel_posix(path, root)}: task status {current} → Dropped (bookkeeping 事件 + checksum 同落)")
     print()
-    _print_remaining(0)
+    _print_remaining(0, show_zero=show_zero)
     return 0
 
 
@@ -308,9 +309,10 @@ def _flip_issue(path: Path, to: str, moment, root: Path, *, source: str = "kb.st
     return 0, hints, True
 
 
-def _print_remaining(condition_count: int) -> None:
-    """§5.4 输出契约: 三分类清单 + 「机械 0」收录断言 (§5.3: kb.status 判断 0 / 条件 = 终态提醒)。"""
-    print(f"剩余人工 0 项(判断 0 · 条件 {condition_count} · 机械 0)")
+def _print_remaining(condition_count: int, show_zero: bool = False) -> None:
+    """§5.4 输出契约: 【条件】行动项永远打印; 计数行仅非 0 或显式 --show-zero 时打印 (命令成功静默)。"""
+    if show_zero or condition_count:
+        print(f"剩余人工 0 项(判断 0 · 条件 {condition_count} · 机械 0)")
     if condition_count:
         print("【条件】终态提醒见上 (切片迁出 / Summary 收口 / issue 修法·理由·指向) "
               "—— 做与不做都不拦提交, 但做完更干净")
@@ -326,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="task YAML 退休时写入去向事件 (新 task key/路径; 仅 Dropped 分支生效)",
     )
+    parser.add_argument("--show-zero", action="store_true", help="打印全零值计数行(默认隐藏; 非 0 条件计数与【条件】照旧)")
     parser.add_argument("--root", help="仓库根 (默认向上找 .git)")
     parser.add_argument("--mb-dir", help="memory-bank 目录 (默认 <root>/memory-bank)")
     args = parser.parse_args(argv)
@@ -351,7 +354,9 @@ def main(argv: list[str] | None = None) -> int:
             )
         if "/" in rel_task or rel_task.startswith("_"):
             return _fail(f"拒绝改写 task YAML: {rel_posix(path, root)} 不在 memory-bank/tasks 直属层")
-        return _flip_task_yaml(path, args.to, moment, root, adopted_by=(args.adopted_by or "").strip())
+        return _flip_task_yaml(
+            path, args.to, moment, root, adopted_by=(args.adopted_by or "").strip(), show_zero=args.show_zero
+        )
 
     kind = detect_doc_kind(path, mb)
     if kind == DOC_KIND_SLICE:
@@ -385,14 +390,14 @@ def main(argv: list[str] | None = None) -> int:
     if not changed:
         print(f"状态已是 {args.to} —— 幂等, 无改动 (不抬时间戳、不追加日志行)")
         print()
-        _print_remaining(0)
+        _print_remaining(0, show_zero=args.show_zero)
         return 0
 
     # (2026-11-08 重构 W3: 翻转后重建索引的步骤已退役 —— 改面四族的 `_index.md` 随低价值层
     # 移除 (D4/D5), kb.status 不再重建任何索引, 也不会重新生已删索引。)
 
     print()
-    _print_remaining(len(hints))
+    _print_remaining(len(hints), show_zero=args.show_zero)
     for hint in hints:
         print(f"【条件】{hint}")
     return 0

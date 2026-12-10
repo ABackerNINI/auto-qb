@@ -23,6 +23,9 @@
   `kb.wrap` 是 P2 加的零写面命令(只追加 bookkeeping 事件)。
 - `kb.state --fix`: **P1 明确未实现**(仅迁移期才允许), 一律 rc=1, 绝不悄悄把手改 "洗白"。
 
+命令成功静默(计划 26-12-10-1112 §04 第 3 步): `kb.step` 的零值断言行「剩余人工 0 项(判断 0 · 条件 0 · 机械 0)」
+默认不打印, `NEXT:` 行动项照旧; 传 `--show-zero` 恢复该零值行(只加明细, 不改 rc/写盘语义)。
+
 级联只遍历 task 的 `plan` + `issues[]` 显式绑定 (task_yaml.refs_of), 从不按 topic 分组。
 级联与 HTML 写入复用 `flip_status._flip_plan` / `_flip_issue`(它们内部只用 `_common` 的
 meta/badge/日志锚与 timekit 派生的时间戳), 本文件不建第二套状态实现。关联 ref 先过共享的
@@ -290,7 +293,8 @@ def do_step(args) -> int:
         f"已记账 {data['key']}/{args.step_id}: {frm} → {to} "
         f"(events+checksum 同落, task status={new_data['status']}; 级联 {len(changed)} 份关联文档)"
     )
-    print("剩余人工 0 项(判断 0 · 条件 0 · 机械 0)")
+    if getattr(args, "show_zero", False):
+        print("剩余人工 0 项(判断 0 · 条件 0 · 机械 0)")
     print(f"NEXT: commands run kb.wrap --topic {data['key']} --did '一句话说清本轮做了什么'")
     return 0
 
@@ -648,6 +652,7 @@ def main(argv: list[str] | None = None) -> int:
     p_step.add_argument("state", help="open / done / blocked")
     p_step.add_argument("--evidence", help="done 必填: 完成证据")
     p_step.add_argument("--reason", help="blocked 必填: 阻塞原因(存进 step.evidence)")
+    p_step.add_argument("--show-zero", action="store_true", help="打印零值断言行「剩余人工 0 项」(默认隐藏, NEXT 照旧)")
     p_step.add_argument("--root")
     p_step.add_argument("--mb-dir")
 

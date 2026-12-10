@@ -108,6 +108,7 @@ import**, tmp 夹具不碰真实 memory-bank/; B issue badge vs meta / 异常 st
 - test_status_drift_gate_d_exemptions: 否定前缀(未/尚未/没有)/日期行/围栏代码/行内代码豁免; Open/In Progress 正文裸完成词列出; Done 正文完成词不列
 - test_status_drift_anomaly_on_unreadable_status: issue-status meta 缺失 / 词表外值 → status-unreadable 异常, rc=1 (doc-status-meta.md: ring, 不静默丢)
 - test_status_drift_guard_is_wired_into_kb_check_and_gate: 守卫已挂进 kb.check 与提交闸门两侧(与 test_mutation_anchor_guard_is_wired_into_kb_check_and_gate 同旨)
+- test_status_drift_quiet_suppresses_only_all_clear_and_keeps_d_list: 命令成功静默 —— --quiet 只压全绿行, 低置信 D 清单照旧
 
 HTML 结构守卫 (检查器 memory-bank skill 的 `scripts/check_html.py`, 2026-11-01 加, **进程内
 import**; L1 行级正则 + L2 stdlib 解析器残缺标签名校验双网, script/style 区遮蔽防 JS 字面量
@@ -1584,6 +1585,23 @@ def test_status_drift_guard_is_wired_into_kb_check_and_gate() -> None:
 
     assert "check_status_drift.py --check" in kb_cfg, "check_status_drift.py 未挂进 kb.check"
     assert "check_status_drift.py --check" in gate_cfg, "check_status_drift.py 未挂进提交闸门 (静默红)"
+
+
+def test_status_drift_quiet_suppresses_only_all_clear_and_keeps_d_list(tmp_path: Path) -> None:
+    """kb.check 链的 --quiet 只压全绿行: 低置信 D 清单(要人判断)必须逐字保留。"""
+    mb = _drift_fixture(tmp_path)
+    task = _drift_task(mb, "quiet-d.md", "Open", body="- 已完成 首版\n")
+
+    rc, out, _err = _drift_run(tmp_path, mb, extra_args=["--quiet"])
+    assert rc == 0
+    assert "status drift guard: no hard drift" not in out, "--quiet 只压全绿行"
+    assert "== D list: done-style words in Open/In Progress bodies (low confidence): 1 (--verbose to unfold per-row detail) ==" in out
+    assert "quiet-d.md" not in out, "D 清单默认仍只出汇总行"
+
+    rc2, out2, _ = _drift_run(tmp_path, mb, extra_args=["--quiet", "--verbose"])
+    assert rc2 == 0
+    assert "status drift guard: no hard drift" not in out2
+    assert any("quiet-d.md" in line and "[done-assert]" in line for line in out2.splitlines()), "D 清单逐条不可被 --quiet 吞掉"
 
 
 def test_html_guard_flags_broken_endtag_and_passes_clean() -> None:
