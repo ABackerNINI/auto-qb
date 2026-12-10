@@ -11,5 +11,10 @@ events:
   step: ''
   from: ''
   to: 两轮 grilling + 80 条命令审计 + 源码验证，出计划并锁定 5 条要改名单（D8）
+- time: 2026-12-10 12:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 's2 doc.caps 试点落地: PASS 默认静默, 显式 --show-pass 恢复明细, 债务/WARN/STOP 与 --strict 不变; 同步修正生成物 ledger 行号漂移'
 hold: ''
-checksum: 129a97857ea931c5225569fde04e2cccdd410c8bed247871331248754356b0f3
+checksum: 53eba19449400f93a53bc6b3fb93dfd3169650b6de2379764a793f5b37c8a4f1

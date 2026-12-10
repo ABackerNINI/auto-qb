@@ -34,9 +34,10 @@ import 它**(与 `tests/unit/test_memory_bank.py` 同做法) —— 不在两处
 
 用法
 ----
-    python scripts/check_context_caps.py             # 默认: 只有 AGENTS.md 超限且本次改了它 -> 退出码 1
+    python scripts/check_context_caps.py             # 默认: 只打印结论与行动项(债务/WARN/STOP), PASS 静默; 只有 AGENTS.md 超限且本次改了它 -> 退出码 1
     python scripts/check_context_caps.py --strict    # 收口模式: 债务非空(或 AGENTS.md 超限) -> 退出码 1
-    python scripts/check_context_caps.py --quiet     # 只打印非 PASS 项
+    python scripts/check_context_caps.py --show-pass # 显式明细: 连 PASS 行一起打印(默认只出结论 + 行动项)
+    python scripts/check_context_caps.py --quiet     # 兼容旧用法的空操作 —— PASS 已默认静默, 不必再加
     python scripts/check_context_caps.py --files <路径...>  # 只算传入文件的 cap(闸门 <changed:> 通道, 2026-11-01 方案 D)
 """
 
@@ -235,7 +236,8 @@ def kb_cap_rows(only: set[str] | None = None) -> tuple[list[tuple[str, str]], st
 def main() -> int:
     parser = argparse.ArgumentParser(description="检查 IDE 上下文注入上限与包内文档的阅读预算(2026-09-30 起: 除 AGENTS.md 外均为债务)")
     parser.add_argument("--strict", action="store_true", help="收口模式: 债务非空(或 AGENTS.md 超限) -> 退出码 1")
-    parser.add_argument("--quiet", action="store_true", help="只打印非 PASS 项")
+    parser.add_argument("--show-pass", action="store_true", help="显式明细: 连 PASS 行一起打印(默认只出结论 + 行动项, PASS 静默)")
+    parser.add_argument("--quiet", action="store_true", help="兼容旧用法的空操作 —— PASS 现默认静默, 不必再加")
     parser.add_argument(
         "--files",
         nargs="*",
@@ -321,8 +323,8 @@ def main() -> int:
         if level == GROUP:
             print(f"{rel}:")
             continue
-        if args.quiet and level == PASS:
-            continue
+        if level == PASS and not args.show_pass:
+            continue  # 命令成功静默: PASS 是过程信息, 默认不上屏; 明细走 --show-pass
         print(f"  [{_pad(level, 4)}] {_pad(rel, width)}  {detail}")
 
     stops = [r for r in rows if r[0] == STOP]

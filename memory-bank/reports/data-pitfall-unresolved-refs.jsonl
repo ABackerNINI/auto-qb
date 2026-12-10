@@ -42,4 +42,4 @@
 {"path": "tests/unit/test_memory_bank_cli.py", "line": 1324, "pointer": "pitfalls/git/x-sync-pull.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_memory_bank_cli.py", "line": 1336, "pointer": "pitfalls/git/x-sync-pull.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_memory_bank_cli.py", "line": 1979, "pointer": "pitfalls/kb/old.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": "tests/unit/test_memory_bank_docs.py", "line": 620, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": "tests/unit/test_memory_bank_docs.py", "line": 735, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}

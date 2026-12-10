@@ -33,6 +33,11 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_context_caps_hard_and_debt_split: `check_context_caps.py` 的 AGENTS.md 只在 `HARD_CAPS`、不进债务组
 - test_skill_caps_values_are_locked: `SKILL_CAPS` 13 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值)
 - test_context_caps_files_mode_wiring: `check_context_caps.py` 认 `--files`(闸门收窄方案 D) —— 非帽点传入时空组不打印、rc 0
+- test_context_caps_default_hides_pass_keeps_debt_and_warn: 命令成功静默 —— 默认无 `[PASS]`, 但债务行(含 guards.md 那条)、`[WARN]` 与汇总行照旧
+- test_context_caps_default_keeps_stop_and_summary: 默认仍打 `[STOP]` 行与超限汇总、rc=1 —— 失败路径不静默
+- test_context_caps_show_pass_restores_detail: 显式 `--show-pass` 恢复完整 PASS 明细, 行动项一条不丢
+- test_context_caps_strict_rc_and_clean_mode: `--strict` 有债务 rc=1 / 无债务 rc=0, 默认模式有债务仍 rc=0
+- test_context_caps_quiet_is_noop: `--quiet` 退化为兼容空操作, 与 `--show-pass` 同用时明细优先
 - test_check_caps_only_scopes_kb_walk: `check_caps(only=)` 只算传入文件(方案 D) —— 集内报债务、集外不读不报, None=全量不变
 - test_doc_links_are_not_broken: 全库相对链接存在性 (检查器 memory-bank skill 的 `scripts/check_doc_links.py`, 2026-10-06 从根 `scripts/` 迁入)
 - test_doc_links_rejects_windows_normalized_targets: 存在性按 Linux 口径判 —— 结尾点(`kb/...`) / 大小写不符 判坏链, 本机 Windows 的路径归一化不得让它恒绿 (2026-10-11 CI 单条红的根因)
@@ -564,6 +569,116 @@ def test_context_caps_files_mode_wiring(monkeypatch) -> None:
     assert rc == 0, out
     assert "硬规定" not in out, "AGENTS.md 不在改动集时硬规定组必须整组跳过"
     assert "无阻塞项" in out
+
+
+def _caps_silent_fixture(monkeypatch, tmp_path: Path, *, debt: bool, warn: bool, stop: bool):
+    """在 tmp 目录搭一套完全受控的 caps 数据 —— 不碰真实 cap 文件、不起子进程。
+
+    四类行各有确定来源: PASS 来自硬规定组(AGENTS.md)与债务组(fake/skill.md);
+    WARN 来自硬规定组「文件不存在」与 kb 软提示; 债务来自 kb 单点(故意用计划 §02 那条
+    真实行动项路径 memory-bank/testing/guards.md —— 它是静默陷阱, 藏掉即本末倒置);
+    STOP 来自硬规定组超限且改动命中。返回的 run() 直接调 main() 并收 stdout。
+    """
+    import importlib.util
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    spec = importlib.util.spec_from_file_location(
+        "check_context_caps_silent", ROOT / "scripts" / "check_context_caps.py"
+    )
+    assert spec and spec.loader, "缺少 scripts/check_context_caps.py"
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
+    hard = {"AGENTS.md": 10}
+    if stop:
+        hard["stop.md"] = 5
+    if warn:
+        hard["ghost.md"] = 10  # 故意不落盘 -> WARN
+    monkeypatch.setattr(module, "HARD_CAPS", hard)
+    monkeypatch.setattr(module, "SKILL_CAPS", {"fake/skill.md": 10})
+    monkeypatch.setattr(module, "READ_BUDGET_CAPS", {})
+    for rel, size in (("AGENTS.md", 5), ("fake/skill.md", 5)) + ((("stop.md", 9), ) if stop else ()):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x" * size, encoding="utf-8")
+    monkeypatch.setattr(module, "changed_files", lambda: {"stop.md"} if stop else set())
+
+    kb_rows = [("memory-bank/testing/guards.md", "超 cap 9000/8000")] if debt else []
+    kb_hard = "check_kb_structure 硬规则被绕过" if stop else ""
+    kb_soft = "check_kb_structure 结构提示" if warn else ""
+    monkeypatch.setattr(module, "kb_cap_rows", lambda scope=None: (kb_rows, kb_hard, kb_soft))
+
+    def run(*argv: str):
+        monkeypatch.setattr(sys, "argv", ["check_context_caps.py", *argv])
+        buf = StringIO()
+        with redirect_stdout(buf):
+            rc = module.main()
+        return rc, buf.getvalue()
+
+    return run
+
+
+def test_context_caps_default_hides_pass_keeps_debt_and_warn(monkeypatch, tmp_path: Path) -> None:
+    """默认模式(成功静默): PASS 行不打印, 债务/WARN/汇总行与分组标题一条不丢。
+
+    计划 §04 第 2 步的验收核心: `[债务] memory-bank/testing/guards.md` 是全库唯一
+    要人立即行动的行, 静默只收过程信息, 不能把它一起藏了。债务不拦提交 → rc=0 不变。
+    """
+    run = _caps_silent_fixture(monkeypatch, tmp_path, debt=True, warn=True, stop=False)
+    rc, out = run()
+    assert rc == 0, out
+    assert "[PASS" not in out, f"默认必须静默 PASS 行: {out}"
+    assert "[债务] memory-bank/testing/guards.md" in out, f"债务行动项不得被静默: {out}"
+    assert "[WARN]" in out, f"WARN 行动项不得被静默: {out}"
+    assert "cap 债务 1 项" in out, f"债务汇总行必须在: {out}"
+    assert "无阻塞项" not in out, f"有债务时不该报无阻塞项: {out}"
+    assert "上下文上限检查:" in out and "硬规定" in out, f"分组标题照旧打印: {out}"
+
+
+def test_context_caps_default_keeps_stop_and_summary(monkeypatch, tmp_path: Path) -> None:
+    """默认模式遇 STOP 仍全文打印超限行 + 汇总, rc=1 —— 失败路径不进静默通道。"""
+    run = _caps_silent_fixture(monkeypatch, tmp_path, debt=True, warn=True, stop=True)
+    rc, out = run()
+    assert rc == 1, out
+    assert "[PASS" not in out, f"成功静默对 STOP 组无效: {out}"
+    assert "[STOP]" in out, f"STOP 行不得被静默: {out}"
+    assert "[WARN]" in out and "[债务]" in out, f"STOP 时其余行动项也照旧打印: {out}"
+    assert "项超限且本次改动命中" in out, f"STOP 汇总行必须在: {out}"
+
+
+def test_context_caps_show_pass_restores_detail(monkeypatch, tmp_path: Path) -> None:
+    """显式 `--show-pass` 恢复完整 PASS 明细 —— 隐藏可按需取回, 不是删除。"""
+    run = _caps_silent_fixture(monkeypatch, tmp_path, debt=True, warn=False, stop=False)
+    rc_default, out_default = run()
+    rc_detail, out_detail = run("--show-pass")
+    assert rc_default == 0 and rc_detail == 0
+    assert "[PASS]" not in out_default, out_default
+    assert "[PASS]" in out_detail, f"--show-pass 必须恢复 PASS 行: {out_detail}"
+    assert "[债务] memory-bank/testing/guards.md" in out_detail, "明细模式也不许丢行动项"
+
+
+def test_context_caps_strict_rc_and_clean_mode(monkeypatch, tmp_path: Path) -> None:
+    """`--strict` 语义不变: 有债务 rc=1、无债务 rc=0; 默认模式有债务仍 rc=0。"""
+    run_debt = _caps_silent_fixture(monkeypatch, tmp_path, debt=True, warn=False, stop=False)
+    assert run_debt()[0] == 0, "默认模式债务不拦提交"
+    assert run_debt("--strict")[0] == 1, "--strict 有债务 rc=1"
+
+    run_clean = _caps_silent_fixture(monkeypatch, tmp_path / "clean", debt=False, warn=False, stop=False)
+    rc, out = run_clean("--strict")
+    assert rc == 0, out
+    assert "无阻塞项" in out, out
+
+
+def test_context_caps_quiet_is_noop(monkeypatch, tmp_path: Path) -> None:
+    """`--quiet` 保留为兼容别名(空操作); 与显式明细同用时, 明细参数优先。"""
+    run = _caps_silent_fixture(monkeypatch, tmp_path, debt=True, warn=False, stop=False)
+    rc_quiet, out_quiet = run("--quiet")
+    assert rc_quiet == 0, out_quiet
+    assert "[PASS]" not in out_quiet and "[债务] memory-bank/testing/guards.md" in out_quiet
+    _, out_both = run("--show-pass", "--quiet")
+    assert "[PASS]" in out_both, f"显式明细优先于兼容空操作: {out_both}"
 
 
 def test_check_caps_only_scopes_kb_walk(tmp_path: Path) -> None:
