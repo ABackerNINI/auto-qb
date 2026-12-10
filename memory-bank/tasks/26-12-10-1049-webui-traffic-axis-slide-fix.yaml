@@ -1,0 +1,20 @@
+key: webui-traffic-axis-slide-fix
+topic: webui-traffic-axis-slide-fix
+plan: memory-bank/plans/26-12-10-1049-plan-webui-traffic-axis-slide-fix.html
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-10 10:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 验证三症状机理并用 grilling 三轮六问定稿修补计划(轴单域贯穿/辉光末段去重/回场收口重绘+三条真机判据)
+- time: 2026-12-10 11:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review r1 自查闭合: F1(major,相关,''辉光LineTo末点采集判据无法落地'')→S3补探针扩展步骤+变更记录R1留痕; 修复增量约3行<=30, 无blocker, 未触敏感面/红线, 按skill⑤自查闭合不重派'
+hold: ''
+checksum: e61ad4ffa35766c3c8dab98e5f0d608bc0ea6f2c7bd6c9943114ecdd7eec7f17

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 流量图三症状修补：轴随内容滑移、辉光末段去重、回场强制落地</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-traffic-axis-slide-fix">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-10-1049">
+<meta name="doc-updated" content="26-12-10-1100">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-10-1049-webui-traffic-axis-slide-fix.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-traffic-axis-slide-fix</div>
+<h1>WEBUI 流量图三症状修补：轴随内容滑移、辉光末段去重、回场强制落地</h1>
+<p class="lede">本篇只回答: 在「一拍一次真值提交」不变量下, 怎么把轴瞬移、偶尔 4 条曲线、回场冻结三症状从代码机理上修掉, 并把三条真机判据从零覆盖变成可验收。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-10-1049 · <b>doc-updated</b> 26-12-10-1049 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户报障「轴瞬移不可接受, 需要修改」+ 前序轮次只读取证(代码钉链 + uPlot 1.6.32 子代理取证) + grilling 三轮六问(Q1–Q6 全按推荐拍板)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>为什么做</b>: 上一轮 <code>e17f6ead9</code> 修的是「一拍多落地 / 刻度弹回」, 本轮三症状是换了形态的残余, 外加一条从未被判据覆盖的隐藏期窗口。轴刻度左移瞬移不是漏网 bug, 而是那次修「刻度弹回」时主动选的取舍 —— 把轴留在画布 translate 域外, 并用 e2e 钉死「轴标签 CTM.e 恒 0」; 用户已明确判定这个取舍不可接受。</p>
+<p><b>做到什么程度算成</b>: 四皮肤(atlas/console/flux/prism)真机三条判据全过 —— ① 滑动拍里轴/网格/刻度标签随内容平移、且与曲线用同一 translate 量(不再瞬移、不回跳、不被裁); ② L1 动画拍右端每轨只有一组终点, 辉光末点与原生同止 n-2(不再偶发 4 条); ③ 合成 hidden→visible 且 seq 未变时, 画布仍被提交一次真值帧(不再冻结 1–2 拍)。桩面全绿不再算通过。</p>
+<h3>不变量(违反即方案作废)</h3>
+<ul>
+  <li><b>一拍一次 setScale</b>: <code>u.setScale("x"/"y")</code> 仍只在判定帧落地一次, 动画帧零数据面改写 —— 这是 Q1 选 A(画布变换域)而非 B(逐帧写 scales)的根本前提。</li>
+  <li><b>data / scales 逐帧零触碰</b>: 滑动只走 <code>ctx.translate</code> 绘制层变换(Q1=A), 刻度值整块随画布滑入、不逐帧重算 splits/values(Q5=A)。</li>
+  <li><b>save/restore 配平</b>: 变换域改动后 <code>_qbDrawBegin</code>/<code>_qbDrawEnd</code> 的 save/restore 必须逐帧成对 —— 已记坑 <code>canvas-ctx-transform-leak</code>(pxRatio&gt;1 逐帧放大错位)。</li>
+  <li><b>单一拍源 + seq 静默拍语义</b>: 回场修法走「隐藏收口后 redraw 一次」, 不改 <code>_qbChartBeat</code> 的 <code>renderSeq === snap.seq</code> 早退门, 不动 SSE beat 唯一拍源与降级 GET 只写 store 的契约。</li>
+  <li><b>辉光去重对齐原生门</b>: 辉光末段收窄必须与 <code>_qbSeriesPathsTrimTail</code> / <code>_qbDrawTail</code> 的落笔门逐字同条件 —— 静止拍仍描到 n-1, 否则静止态缺尾段(2026-12-10 已发生过的 blocker)。</li>
+  <li><b>范围守恒 / 生产标准</b>: 计划外缺陷一行不改, 入池 <code>memory-bank/issues/</code>; 兼容/报错文案/默认值按 prod 口径评估, 每批可独立回退。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>症状</th><th>机制(当前代码)</th><th>为什么判据没抓到</th></tr>
+  <tr><td>横坐标与刻度左移瞬移</td><td>判定帧 <code>setScale("x",{min:anchorTo−span,max:anchorTo})</code> 一次钉最终锚(<code>qb_traffic_chart.js:3947</code>); 动画帧只改 <code>st.dispAnchor</code>, <code>_qbDrawBegin</code>(:3749) 做 <code>ctx.translate</code>。钩子接线(:4577–4581)把轴/网格/刻度夹在两次 translate 之间, 恒不位移。uPlot 1.6.32 实测序: <code>drawClear → axes → drawAxes → series → draw</code>, <code>drawAxes</code> 在 axes 末尾, 放 begin 盖不到轴。</td><td><code>traffic-fx-frames.spec.mjs:1934–1937</code> 明确断言非 Lv 标签 CTM.e 恒 0 —— 瞬移是既定取舍, 不是盲区。</td></tr>
+  <tr><td>偶尔 4 条曲线</td><td><code>_qbDrawFxCurveGlow</code>(:3599–3652) 对所有 level&gt;0 轨用 <code>u.data</code> 真值整曲描到 <code>target</code>, 不读 <code>tr.shown</code>; <code>_qbDrawTail</code>(:3810) 描到 <code>shown</code>。L1 期 <code>shown≠target</code>, 两轨右端各两组终点。<code>a.yMax = yMaxBeat = u.scales.y.max</code>(:4016/:3948) 故只末段分叉; calm 档 blurCap=0 无模糊, 更像第二条实线。</td><td>帧探针相位门(:1821–1822)只记 <code>_qbDrawTail</code> 的 <code>ctx.lineTo</code>, 辉光的 <code>lineTo</code> 被排除 —— 这一面从没进判据。</td></tr>
+  <tr><td>回场 1–2 拍冻结</td><td>隐藏时 <code>_qbTrafficVisibility(true)</code>(:4409–4416) 摘 rAF、清 anim、<code>shown=target</code>, 但<b>不 redraw</b>, 画布停在离开前那帧(可能带 translate 位移与 trimmed 尾段)。回场(:4424)调 <code>_qbChartBeat</code>, seq 未变在 :4459 早退、零重绘; 降级 GET / 看门狗只写 store 不起拍。</td><td>e2e 对 <code>visibility</code>/<code>renderSeq</code>/<code>_qbTrafficVisibility</code> 是 0 匹配; 旧取证自承「真实前后台切换未覆盖」。</td></tr>
+</table>
+<p class="aside">取证底线: uPlot 1.6.32 的轴/网格/刻度/轴标签绘制<b>不用</b> <code>ctx.rect/clip</code>(坐标由 bbox 派生, series 才走 <code>Path2D.rect+clip</code>)。现有 <code>_qbDrawBegin</code> 包装的是 <code>ctx.rect</code>, 所以把轴纳入 translate 域<b>不会</b>被反平移 clip 裁掉 —— 这是 Q1=A 成立的关键事实。历史「刻度弹回 / tick freeze」是「值冻了刻位没冻」的错相, 已整体退役, 不在本轮复辟范围。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线: 三症状各自收敛到一个绘制/调度层的单点 —— 轴用<b>一层贯穿 translate</b>跟随内容(Q1=A/Q5=A), 辉光末段<b>与原生同门收窄</b>(Q2), 隐藏收口<b>补一次 redraw</b>(Q3)。全程不碰 data/scales 逐帧写入, 不改单一拍源与 seq 静默拍语义。</p>
+<table>
+  <tr><th>批次</th><th>解决什么</th><th>验收重心</th></tr>
+  <tr><td>批一(轴域)</td><td>钩子接线改单域贯穿: <code>drawClear</code> 段首 begin、去掉该段 end; <code>drawAxes</code> 段去掉 begin; <code>draw</code> 段末保留 end 一次 restore。轴/网格/刻度随内容滑移。</td><td>轴标签 CTM.e 判据反转 + 轴与曲线同 translate 量; save/restore 配平。</td></tr>
+  <tr><td>批二(去重与回场)</td><td>辉光在 L1 动画拍末段止 n-2(与原生同门); 隐藏 <code>shown=target</code> 后补一次 <code>u.redraw()</code>。</td><td>右端每轨仅一组终点; 合成 hidden→visible(seq 未变)必有一次重绘。</td></tr>
+  <tr><td>批三(验收收口)</td><td>四皮肤真机三判据全跑, 静态守阵降级为护栏, 事实回写与收口。</td><td>四皮肤全过; 基线数字只进最新切片。</td></tr>
+</table>
+<h3>被否的备选</h3>
+<table>
+  <tr><th>备选</th><th>否决理由</th></tr>
+  <tr><td>B: 逐帧写 <code>u.scales.x.min/max</code></td><td>破坏「一拍一次 setScale 真值提交」, tooltip/锚/取数全跟着逐帧动 —— 大面积语义改动(D1)。</td></tr>
+  <tr><td>双域分段(轴单独 begin/end)</td><td>两次算 rem, 轴与曲线相位/位移量易错开, 正是已退役错相的回归路径(D4)。</td></tr>
+  <tr><td>逐帧重算 splits/values 让刻度值渐变</td><td>走 <code>Dn()</code> 重算即 tick freeze 错相回归, 且引入逐帧数据面写入(D5)。</td></tr>
+  <tr><td>改 <code>renderSeq===snap.seq</code> 早退门</td><td>破坏同 seq 静默拍零渲染语义; 隐藏收口 redraw 已覆盖冻结, 无需动门(D3/D6)。</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>S1 · 轴域改造</td><td><code>qb_traffic_chart.js:4577–4581</code>: <code>drawClear</code> 去掉末尾 <code>_qbDrawEnd</code>; <code>drawAxes</code> 去掉首位 <code>_qbDrawBegin</code>; <code>draw</code> 段末 <code>_qbDrawEnd</code> 保留。改 :4565–4576 层序注释为「单域贯穿」。</td><td>滑动拍 <code>fillText</code>(非 Lv)的 CTM.e &gt; 2; 轴标签与曲线 stroke 的 CTM.e 相等(同一 rem); 一帧恰好一次 translate 增量、一次 restore。</td></tr>
+  <tr><td>S2 · 判据反转</td><td><code>traffic-fx-frames.spec.mjs:1928–1939</code>: 把「轴刻度零位移」反转为「轴刻度随位移」, 加「轴/曲线同 translate 量」断言; 保留斜纹/曲线仍在平移域。</td><td>旧断言改为正断言; 四皮肤跑过; 不靠 Lv 角标混淆。</td></tr>
+  <tr><td>S3 · 辉光末段去重</td><td><code>_qbDrawFxCurveGlow</code>(:3634–3645) 末段收窄: 与 <code>_qbSeriesPathsTrimTail</code>:169–178 同门(<code>phase!=="tail" &amp;&amp; needsTail &amp;&amp; shown!==target &amp;&amp; col[n−2]!=null</code>)时循环止于 n−2, 否则照常到 n−1。</td><td><b>探针扩展(本步必做, 否则判据落不了地)</b>: 现 <code>traffic-fx-frames.spec.mjs</code> 的 <code>ctx.lineTo</code> 记账受 tail 相位门(:1821–1822)约束、把辉光 <code>lineTo</code> 排除在外, 须在 draw hook 内<b>脱离相位门单独采集辉光 <code>lineTo</code> 末点</b>(在 <code>_qbDrawFxCurveGlow</code> 钩子上独立包一层, 与 tail 段记账分开)。逐帧记账: 原生 Path2D 末点 x=n−2、辉光 lineTo 末点 x=n−2、尾段 lineTo 末点 x=n−1 且 y=shown; 静止拍辉光末点回到 n−1(缺尾段回归钉)。</td></tr>
+  <tr><td>S4 · 隐藏收口重绘</td><td><code>_qbTrafficVisibility(true)</code>(:4409–4416): <code>shown=target</code> 与 <code>_qbBeatCancel</code> 之后补一次 <code>u.redraw()</code>, 把画面画到真值帧(translate 归零、尾段补全)。</td><td>合成 hidden→visible 且 <code>snap.seq===renderSeq</code> 时, <code>redraw</code> 计数 ≥1 且画布像素为收敛真值; 不改 seq 早退门。</td></tr>
+  <tr><td>S5 · 回场判据</td><td><code>traffic-fx-frames.spec.mjs</code> 新增: <code>defineProperty(document,"hidden")</code> 合成切换, 记 <code>renderSeq</code>/<code>snap.seq</code>/<code>u.redraw</code> 调用数/末帧像素。</td><td>seq 未变也必须重绘一次; 隐藏期零 rAF 残留; 四皮肤跑过。</td></tr>
+  <tr><td>S6 · 收口</td><td>四皮肤真机全跑, 静态守阵降级护栏, 事实回写 <code>architecture/webui.md</code> 与附件, 收尾 test.full。</td><td>四皮肤三判据全绿; 新坑建档 / 复发计数; 基线数字只写最新切片。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无剩余待拍板项 —— Q1–Q6 已在 grilling 三轮全部按推荐拍板, 结论见 §06。本件只执行, 不再回头问。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>问题</th><th>结论(推荐, 已采纳)</th><th>日期</th></tr>
+  <tr><td>D1 / Q1</td><td>轴瞬移修复路线</td><td>选 A: 轴/网格/刻度进画布 translate 域, 数据面零改写; 否 B(逐帧写 scales)。</td><td>26-12-10</td></tr>
+  <tr><td>D2 / Q2</td><td>4 条曲线是否纳入</td><td>纳入, 最小修法: 辉光末段止 n−2, 不重构整条曲线。</td><td>26-12-10</td></tr>
+  <tr><td>D3 / Q3</td><td>回场冻结是否纳入</td><td>纳入, 隐藏收口 <code>shown=target</code> 后补一次 redraw, 不改 seq 门。</td><td>26-12-10</td></tr>
+  <tr><td>D4 / Q4</td><td>轴进 translate 域的接法</td><td>单域贯穿(一层 translate, rem 单点算, draw 段末一次 restore); 否双域分段。</td><td>26-12-10</td></tr>
+  <tr><td>D5 / Q5</td><td>刻度值语义</td><td>整块滑入, 刻度值不逐帧重算 splits/values; 否逐帧重算(tick freeze 回归)。</td><td>26-12-10</td></tr>
+  <tr><td>D6 / Q6</td><td>判据改写范围</td><td>全改: 轴 CTM.e 反转 + 同 translate 量、辉光末段去重、回场重绘, 三条进 <code>traffic-fx-frames.spec.mjs</code>。</td><td>26-12-10</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>轴被反平移 clip 裁掉</td><td>有人给轴绘制引入 <code>ctx.rect+clip</code>(当前轴不用 clip, 风险低)。</td><td>保持轴绘制零 <code>ctx.rect/clip</code>; 若必须加 clip, 给 <code>_qbDrawBegin</code> 的 rect 包装加白名单, 勿让轴 clip 被钉在真视口。</td></tr>
+  <tr><td>save/restore 泄漏(逐帧放大)</td><td>单域贯穿后 begin/end 不配对, pxRatio&gt;1(125%/150% 显示缩放)时全图逐帧放大错位。</td><td>S1 用计数面断言每帧 save/restore 成对; 真机 CTM.a 逐帧恒等; 命中 <code>kb.pit show canvas-ctx-transform-leak</code> 记复发。</td></tr>
+  <tr><td>静止态辉光缺尾段</td><td>辉光末段收窄未与 <code>_qbDrawTail</code> 同门, 静止拍也止 n−2。</td><td>S3 门逐字对齐 :169–178; 加静止拍回归钉(辉光末点 x=n−1)。2026-12-10 同名 blocker 已发生过, 不得重犯。</td></tr>
+  <tr><td>滑动期右缘刻度不对齐</td><td>轴整块滑入时右缘可能露旧刻度/空白。</td><td>沿用现有右缘 splits 过滤(<code>_qbDropRightEdgeSplits</code>, :742–747/:4609); 真机看右缘一拍边界 ≤1px。</td></tr>
+  <tr><td>回场 redraw 时机错</td><td>redraw 在 <code>_qbBeatCancel</code> 清 anim 之前、或 <code>shown=target</code> 之前调用, 会画出半帧。</td><td>S4 严格排在 cancel 与收口之后; S5 判据核末帧像素为收敛真值而非半帧。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-10-1049</span> 初版: 依据用户报障 + 代码钉链 + uPlot 1.6.32 只读取证, 经 grilling 三轮六问(Q1–Q6 全按推荐拍板)定稿; 三症状的机理、修法、判据与风险全部落位。</li>
+  <li><span class="tag">R1 · 26-12-10-1100</span> 评审 r1 F1(major, 相关): S3 原判据要求采集辉光 lineTo 末点, 但现探针按 tail 相位门排除辉光 lineTo、判据无法落地 —— S3 补「探针扩展」步骤(在辉光钩子上脱离相位门独立采集), 不留悬空判据。</li>
+</ul>
+
+</div>
+</body>
+</html>
