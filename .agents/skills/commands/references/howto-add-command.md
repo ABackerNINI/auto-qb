@@ -131,10 +131,10 @@ add ... --write          # 核对落点与片段后才落盘; 落盘后自动 sh
 | **信息类** | 输出本身就是被查询的答案; 藏掉等于不答 | 全文透传, 不声明 `silent_success` / `quiet_ok` | `kb.active`、`list`、`show`、`kb.find` |
 | **过程型** | 输出在汇报「检查做了什么」, 结论与行动项才是目的 | 脚本层默认隐藏 PASS / 零值计数, 用显式明细开关(如 `--show-pass` / `--show-zero`)按需取回; 行动项(债务 / `WARN` / `STOP` / `NEXT` / `【条件】` / `【可选】`)永远打印 —— 值为 0 的计数不是行动项 | `doc.caps`、`kb.check`、`kb.step/status/bump` |
 | **交付语句型** | 那句 `成功 <hash>` 本身就是交付物, 不是过程 chatter | 全文照旧, 不声明静默旗标 | `my-commit-flow.sync`、`ship.commit/push/gate` |
-| **结论 + pytest 类** | 结论形态明确、引擎已有锚点 | 保留 `silent_success = true`, 只出结论行(`N passed` / `TOTAL`) | `test.full/quick/perf/pkg/gtm` —— 信息类绝不可打此旗标 |
+| **结论 + pytest 类** | 结论形态明确、引擎已有锚点 | 保留 `silent_success = true`, 只出结论行(`N passed` / `TOTAL`) + 引擎一条 `[ok] <task>` | `test.full/quick/perf/pkg/gtm` —— 信息类绝不可打此旗标 |
 
 引擎旗标只有两个, 都是声明式任务配置、收录时定: `silent_success` 只给上表 pytest 类(收结论行);
-`quiet_ok` 只压多命令过程型任务逐条的 `[ok] <task> (耗时)` 行, 正文与失败路径一字不动。分类缺失不猜默认值, 保持原样(fail-closed)。
+`quiet_ok` 凡声明了的任务都生效(含 stream / 单命令; 多命令过程型任务只是最常见情形), 只压逐条 `[ok] <task> (耗时)` 行, 正文与失败路径一字不动。分类缺失不猜默认值, 保持原样(fail-closed)。
 
 **收完自检四句**: ①这条每次跑会往上下文灌多少行? ②真出错时, 调用方**只看摘要**能不能看出死在哪一步?
 ③下次有人遇到同样场景, 光看 `list` 那行 `when` 认不认得出它? ④默认跑一次, 数数输出里有几行只是过程 chatter(PASS / 零值 / `[ok]`)?

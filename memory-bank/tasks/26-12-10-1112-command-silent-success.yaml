@@ -26,5 +26,10 @@ events:
   step: ''
   from: ''
   to: 's4 收口: howto-add-command.md 落成功静默分类(信息类/过程型/交付语句型/结论+pytest 四类, 判据看结果是过程, 明示 silent_success 与 quiet_ok 两旗标且 info 类禁打); 收录动作加必答分类项, 过程型须点名 PASS/零值明细开关, 缺分类 fail-closed 保持原输出; 自检补第四句过程 chatter; 加两处守卫: 引导内容单点 + 引擎旗标面, 同步两份测试计划清单'
+- time: 2026-12-10 14:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝终审 3 条文档修正: quiet_ok 旗标面描述对齐实现(含 stream/单命令), pytest 类补引擎一条 [ok], 计划变更记录补 R4 旗标拆分'
 hold: ''
-checksum: 862a4ffa48e6f4e3d7f51c0fab11b3ef9d9856a775df76f8b9bd0c621cca1d29
+checksum: 79ab507be2f6ddb24433965f9457fbf2e276987bb1967894ab0133433b54092e
