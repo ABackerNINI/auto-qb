@@ -2,7 +2,7 @@ key: kb-task-explicit-binding
 topic: kb-task-explicit-binding
 plan: memory-bank/plans/26-12-07-0456-plan-kb-task-explicit-binding.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: p0-schema
@@ -22,13 +22,13 @@ steps:
   evidence: 'P3 事故迁移: 5 issue 拆 5 task(3 Open/2 Done), 原 task Dropped'
   updated: 2026-12-10 01:24
 - id: p4-guard-docs
-  state: open
-  evidence: ''
-  updated: 2026-12-07 04:56
+  state: done
+  evidence: P4 三类绑定闸门+key唯一进 kb.state --check, kb.active/docmap 显 key/slug, 全族文档口径同步; 接缝终审 plan refs 子集分叉已收紧并迁移 6 份存量, kb.check/kb.docmap 全绿
+  updated: 2026-12-10 08:25
 - id: p5-verify
-  state: open
-  evidence: ''
-  updated: 2026-12-07 04:56
+  state: done
+  evidence: 五场景测试 test.workscenarios 22 passed, 新基线切片见 kb.baseline, test.full 全绿, 接缝终审 1 major 已修, 双面评审零新增
+  updated: 2026-12-10 08:25
 events:
 - time: 2026-12-07 05:14
   command: kb.wrap
@@ -95,5 +95,20 @@ events:
   step: ''
   from: ''
   to: 收紧 P4 plan refs 子集闸门匹配计划口径
+- time: 2026-12-10 08:25
+  command: kb.step
+  step: p4-guard-docs
+  from: open
+  to: done
+- time: 2026-12-10 08:25
+  command: kb.step
+  step: p5-verify
+  from: open
+  to: done
+- time: 2026-12-10 08:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝终审结论: 10+ 批跨批接口/数据结构一致, adoption 事件与闸门对得上, 5-issue 事故拆 3 Open/2 Done 核实, 五条 agent 路径均有场景测试, 活文档无旧口径回潮; 1 major(plan refs 子集分叉)已按用户裁决收紧+迁移 6 份存量修复; F2 基线切片由收尾提交链自动落; F3 _issue_slugs 三处薄重复当前口径一致, 留待后续消费方增多再收进 _common'
 hold: ''
-checksum: b4d5d1c6a3b5d2e5ae8563b29f4a1d9c178dc5b8663466fe583e2487c9181f0e
+checksum: 366b8aa42cc5001fce798f19c87cfc1793964b6d8d665d3078931ba940bda84e
