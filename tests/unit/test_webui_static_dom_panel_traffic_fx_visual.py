@@ -1972,10 +1972,10 @@ def test_frontend_qb_fx_visual_engine_battery():
     #      Pl.forEach(axes -> series) -> Ci("draw"), 且 Ci("drawAxes") 在 Dl.axes 函数末尾 = 网格
     #      之后、系列之前 —— fx 挂 drawClear 会被网格盖住, 必须挂 drawAxes) ——
     #      S5: drawClear 前置画层变换起点 _qbDrawBegin, draw 首尾加 _qbDrawTail/_qbDrawEnd(尾点插值)
-    assert "drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk)]" in js, \
-        "drawClear 挂画层变换起点 + 缺口斜纹(恒最底, 与网格相互独立; S5 动效落画布层)"
-    assert "drawAxes: [(u) => this._qbDrawFx(u, tk)]" in js, \
-        "fx 装饰段必须挂 drawAxes(uPlot 网格之后、系列原生之前 —— 挂 drawClear 被网格盖住违 I6)"
+    assert "drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk), (u) => this._qbDrawEnd(u)]" in js, \
+        "drawClear 须 begin→斜纹→end(斜纹随数据滑; 轴绘制不平移)"
+    assert "drawAxes: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawFx(u, tk)]" in js, \
+        "fx 装饰段必须挂 drawAxes(本段 translate 覆盖系列与 draw hook —— 挂 drawClear 被网格盖住违 I6)"
     assert "draw: [(u) => this._qbDrawTail(u, tk), (u) => this._qbDrawLimits(u, tk)," in js, \
         "draw 层序首: 尾点插值(S5 画层叠加, 系列原生之后)"
     assert "(u) => this._qbDrawFxAnchor(u, tk),\n            (u) => this._qbDrawEnd(u)]" in js, \

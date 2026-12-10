@@ -772,13 +772,15 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   u._qbBeat = mkBeat(1000, 30, 120, 10, 55);
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("S9 真换档(组距 30->60 + 窗长 120->240 -> rewin): 瞬时落地新窗长锚视口 [1000,1240]"
-    + "(尾桶已非同一桶, 不造假 morph) + shown 直落真值 + fx 环境层在场(F6 解绑)",
+  ok("S9 真换档(组距 30->60 + 窗长 120->240 -> rewin): 落新窗长锚视口 [1000,1240]"
+    + "(尾桶已非同一桶, 不造假 morph) + 数据一次落地 + 显示锚钳一格滑入(from=1180,to=1240)"
+    + " + fx 环境层在场(F6 解绑)",
     rafMap.size === 1 && u.setScaleLog.length === 2 && u.setScaleLog[0][0] === "x"
     && u.setScaleLog[0][1] === 1000 && u.setScaleLog[0][2] === 1240
-    && u._qbBeat.tracks.up.shown === 50 && u._qbBeat.anim !== null
-    && u._qbBeat.anim.fx !== null && u._qbBeat.anim.needsShift === false
-    && u._qbBeat.anim.needsTail === false && u._qbBeat.step === 60 && u._qbBeat.span === 240);
+    && u._qbBeat.tracks.up.shown === 10 && u._qbBeat.anim !== null
+    && u._qbBeat.anim.fx !== null && u._qbBeat.anim.needsShift === true
+    && close_(u._qbBeat.anim.anchorFrom, 1180) && close_(u._qbBeat.anim.anchorTo, 1240)
+    && u._qbBeat.anim.needsTail === true && u._qbBeat.step === 60 && u._qbBeat.span === 240);
   drain();
   self.qbHistData = undefined;
 }
@@ -789,10 +791,12 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   u._qbBeat = mkBeat(1000, 30, SPAN1, 30, 60);
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("S9b 积压 7 格(cells = 7 > 4)rewin: 瞬时落地目标锚视口 [1090,1210] + fx 照常在场",
+  ok("S9b 积压 7 格(cells = 7 > 4)rewin: 落目标锚视口 [1090,1210] + 显示锚钳一格滑入(from=1180,to=1210)"
+    + " + fx 照常在场",
     rafMap.size === 1 && u.setScaleLog.length === 2 && u.setScaleLog[0][1] === 1090
     && u.setScaleLog[0][2] === 1210 && u._qbBeat.tracks.up.shown === 30
-    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false);
+    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === true
+    && close_(u._qbBeat.anim.anchorFrom, 1180) && close_(u._qbBeat.anim.anchorTo, 1210));
   drain();
 }
 {
@@ -1101,10 +1105,11 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   u.data = [[1000, 1060, 1120, 1180, 1240], [7, 0, 0, 0, 80], [9, 0, 0, 0, 60]];
   self._qbBeatStart("global", u);
   const jx16 = u.setScaleLog[logLenE];
-  ok("S16 rewin 打断不续滑: 瞬时落地新窗长锚视口 [1000,1240](尾 1240 - span 240, 不落打断位)"
-    + " + anim 无 needsShift + step/span 重定标", rafMap.size === 1 && !!jx16 && jx16[0] === "x"
+  ok("S16 rewin 打断不续滑: 落新窗长锚视口 [1000,1240](尾 1240 - span 240, 不落打断位)"
+    + " + 显示锚钳一格滑入(from=1180,to=1240) + step/span 重定标", rafMap.size === 1 && !!jx16 && jx16[0] === "x"
     && jx16[1] === 1000 && jx16[2] === 1240
-    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false
+    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === true
+    && close_(u._qbBeat.anim.anchorFrom, 1180) && close_(u._qbBeat.anim.anchorTo, 1240)
     && u._qbBeat.step === 60 && u._qbBeat.span === 240);
   drain();
   ok("S16 rewin 打断收敛: fx-only 拍照常收口 + 显式视口保持", u._qbBeat.anim === null
@@ -1295,8 +1300,8 @@ def test_frontend_qb_beat_kernel_battery():
       隐藏暂停(时钟冻结零变化)与恢复接续(不吞隐藏时长不重播)/reduce 短路(零 rAF 零 setScale
       真值面) vs enabled=false 不短路(L0/L1 照常)/零变化拍 F6 环境层解绑(只跑 fx 的 impact
       窗, 数据面零 x 提交零改写; 真 0 全静默归 S7a)/长窗 0.75px(零 setScale 但尾点
-      真变化仍收敛)/跨窗换档瞬时(数据/视口面 —— fx 照常在场, F6)/积压 > 4 格(cells > 4)
-      rewin 瞬时(同 F6 口径; INV-2 cells 口径, 旧「roll 上界 dx0>2x step」判据退役)/
+      真变化仍收敛)/跨窗换档一次落地+显示锚钳一格滑入(视口一次钉 —— fx 照常在场, F6)/积压 > 4 格(cells > 4)
+      rewin 数据一次落地(同 F6 口径; INV-2 cells 口径, 旧「roll 上界 dx0>2x step」判据退役)/
       _qbChartDestroy 先摘 rAF
       后销毁无残余帧;
     8. I4 纵轴定档电池级(评审 #1 回归钉): 起拍与每个 shift 帧 setScale("x") 成对补 setScale("y",
@@ -1556,10 +1561,12 @@ def test_frontend_qb_beat_kernel_battery():
         and "if (dl != null && dl > dmax) dmax = dl;" in store_js \
         and "function _qbYMaxOf(" not in js_code, \
         "S2d: yMax 全列扫描迁入 store._qbYMaxOf(up/dl 两列逐点), chart 帧面零扫描(列即真值)"
-    assert "const anchorPrev = anchorHold != null ? anchorHold : anchorTo - j.delta;" in start_blk.group(1) \
+    assert "const fromAnchor = anchorHold != null ? anchorHold : anchorTo - j.delta;" in start_blk.group(1) \
+        and "const anchorPrev = j.rewin && j.step > 0" in start_blk.group(1) \
+        and "? Math.max(fromAnchor, anchorTo - j.step) : fromAnchor;" in start_blk.group(1) \
         and "const disp = anchorTo - anchorPrev;" in start_blk.group(1), \
-        "判定帧视口锚三态必须经 anchorPrev/disp 单点(打断续滑 anchorHold 与上一收敛锚统一" \
-        " —— 全新位移拍与打断续滑拍同路, 旧 roll 伪真继承特判退役)"
+        "判定帧视口锚三态必须经 fromAnchor/anchorPrev/disp 单点(打断续滑 anchorHold 与上一收敛锚统一;" \
+        " rewin 钳一格滑入 —— 全新位移拍与打断续滑拍同路, 旧 roll 伪真继承特判退役)"
     # 取数窗口分量钉(不变量(3))在 test_frontend_qb_traffic_chart_wiring(_qbLoad 块在该电池钉)。
     assert "function _qbRetainHistory(" not in js_code \
         and store_js.count("function _qbRetainHistory(") == 1 \

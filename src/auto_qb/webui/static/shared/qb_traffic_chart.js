@@ -150,6 +150,35 @@
 const _QB_POLL_MIN_MS = 1500;
 const _QB_POLL_MAX_MS = 600000;
 const _QB_POLL_FALLBACK_MS = 30000;
+/* L1 尾线去重(2026-12-09): L1 动画拍原生 series 只描到 n-2, 末段由 _qbDrawTail 唯一描出到 shown;
+ * 静止拍(收敛/reduce/零变化/tail 相位 —— _qbDrawTail 不落笔)原生照常描到 n-1, 否则最后一段永久
+ * 消失(2026-12-10 验收 blocker: 原生恒止 n-2 + 叠描门关 = 静止态缺尾段)。收窄判据须与
+ * _qbDrawTail 的实际落笔条件逐字对齐 —— 条件门: a && a.phase !== "tail" && a.needsTail &&
+ * tr.live && tr.shown != null && tr.shown !== tr.target && col[n-2] != null && i1 === n-1。
+ * uPlot 1.6.32 默认 paths = uPlot.paths.linear(); 惰性预建同一 builder(顶层不碰 uPlot 全局 ——
+ * node 探针 eval 本文件时 vendor 未必在), 包装只把 i1 收窄一格, spanGaps/缺口语义与默认同款。 */
+let _qbLinearPathBuilder = null;
+function _qbSeriesPathsTrimTail(u, sIdx, i0, i1) {
+  if (!_qbLinearPathBuilder && typeof uPlot !== "undefined"
+    && uPlot.paths && typeof uPlot.paths.linear === "function") {
+    _qbLinearPathBuilder = uPlot.paths.linear();
+  }
+  if (!_qbLinearPathBuilder) return null;
+  const n = u && u.data && u.data[0] ? u.data[0].length : 0;
+  let end = i1;
+  if (n > 1 && i1 === n - 1) {
+    const st = u._qbBeat;
+    const a = st && st.anim;
+    const tr = st && st.tracks && st.tracks[sIdx === 1 ? "up" : "dl"];
+    const col = u.data[sIdx];
+    // 与 _qbDrawTail 同门: 只有叠描确实会补末段时, 原生才让出最后一格
+    if (a && a.phase !== "tail" && a.needsTail && tr && tr.live
+      && tr.shown != null && tr.shown !== tr.target && col && col[n - 2] != null) {
+      end = n - 2;
+    }
+  }
+  return _qbLinearPathBuilder(u, sIdx, i0, Math.max(i0, end));
+}
 /* F10(r3) 断流恢复固定窗(6s): 数倍 SSE beat 间隔(B≈1.5~2s)的秒级窗口, 不跟随采样间隔 ——
  * 旧 3×_qbPollMs 在 3s 档压 9s、600s 档压 30min, 图可见面冻结; 该窗只判「beat 断没断」,
  * 用 polling.js 配对的 performance.now() 单调活戳(_lastBeatMono), 墙钟 Date.now() 仅展示。 */
@@ -3798,7 +3827,7 @@ window.AQB_QB_TRAFFIC = {
      *   L0 视口平移(I8, 数据刷新语义): 真值已 setData 落袋(data / _qbAnchors / tooltip 全部
      *     真值), 绘制视口从滑动起点([anchorPrev − span, anchorPrev] —— 上一收敛视口或打断在途
      *     位)按 easeOut 平移到 [anchorTo − span, anchorTo]; 过渡期不重建 xs、不改 up/dl、
-     *     不碰 _qbAnchors; rewin(换窗/重定标/积压 ≥ 2 格)一次落地不播动画(不逐格追平)。
+     *     不碰 _qbAnchors; rewin(换窗/重定标/积压 ≥ 2 格)数据一次落地, 显示锚钳一格滑入(不逐格追平)。
      *   L1 双轨数值收敛(纯数据语义, 非装饰): 两列独立 {prev,target,shown,delta,level,live},
      *     尾点 n-1 在收敛窗(0-0.6 beat, t=0 起步 —— B5/D1)内按 easeOut 从 prev 收敛到 target(u.data 绘制面,
      *     tooltip/悬停锚仍读 Vue points 真值 —— I4, 读数面与本插值面零交集), 收敛帧写回真值。
@@ -3887,25 +3916,27 @@ window.AQB_QB_TRAFFIC = {
       // 视口锚三态(尾锚显式视口核心):
       //   anchorTo = j.anchor(本拍目标 —— 单调, 恒对齐最新尾点); anchorPrev = 本帧视口锚
       //   = 打断在途位(anchorHold)或上一收敛锚(j.anchor − delta); disp = anchorTo − anchorPrev
-      //   (恒 ≥ 0 —— j.anchor ≥ 上拍锚 ≥ 在途锚; 一格位移拍 disp = 恰一格)。滑动(slide) = 非换窗
-      //   且有剩余位移 —— 全新位移拍与打断续滑拍(零 delta 打断: 剩余位移照滑)统一走同一条路,
-      //   旧「roll 伪真继承」特判随统一语义退役; rewin 或零位移 -> 视口一次落笔到目标(瞬时/
-      //   静止)。积压 >= 2 格恒走 rewin 一次落地(不逐格, 见 _qbAnchorJudge)。
+      //   (恒 ≥ 0 —— j.anchor ≥ 上拍锚 ≥ 在途锚; rewin 钳后 disp = 恰一格)。滑动(slide) = 有剩余位移
+      //   —— 全新位移拍与打断续滑拍(零 delta 打断: 剩余位移照滑)统一走同一条路,
+      //   旧「roll 伪真继承」特判随统一语义退役; 零位移 -> 视口一次落笔到目标(静止)。积压 >= 2 格
+      //   恒走 rewin 一次数据落地(不逐格, 见 _qbAnchorJudge), 显示锚从当前可见锚钳一格滑入。
       //   gate 拒绝(instant 档/亚可见长窗)同落瞬时: 显式目标视口(方向A的 auto 落地面退役
       //   —— instant/reduce 档恒定压缩变体随补点退役自然消失, 上档案 D4 就此收口)。
       const haveVp = j.span > 0;
       const anchorTo = j.anchor;
-      const anchorPrev = anchorHold != null ? anchorHold : anchorTo - j.delta;
+      const fromAnchor = anchorHold != null ? anchorHold : anchorTo - j.delta;
+      const anchorPrev = j.rewin && j.step > 0
+        ? Math.max(fromAnchor, anchorTo - j.step) : fromAnchor;
       const disp = anchorTo - anchorPrev;
       const nWin = j.step > 0 && j.span > 0 ? Math.max(1, Math.round(j.span / j.step)) : n;
       // reduce 拍不播滑动(瞬时落地目标锚 —— I7): slide 分量含 !reduce, 否则 reduce 早退前
       // 显式视口会落在滑动起点, 剩余位移滞留到下一拍(电池 S5 钉面)。
-      const slide = !reduce && !j.rewin && disp > 0 && haveVp && _qbFxShiftGate(cfg, u, nWin);
+      const slide = !reduce && disp > 0 && haveVp && _qbFxShiftGate(cfg, u, nWin);
       // F1: x 视口判定帧一次钉**最终锚** anchorTo(不是滑动起点); 收敛帧清 anim 后平移归零,
       // 视口自然与真值重合 —— 全仓无第二处 setScale。滑动只发生在绘制层(见 _qbDrawBegin)。
       const vAnchor = anchorTo;
-      const needsTail = !j.rewin && ((tr.up.live && tr.up.prev !== tr.up.target)
-        || (tr.dl.live && tr.dl.prev !== tr.dl.target));
+      const needsTail = (tr.up.live && tr.up.prev !== tr.up.target)
+        || (tr.dl.live && tr.dl.prev !== tr.dl.target);
       // 本拍钉档 = store 快照真值档(钉档/装饰几何/DOM 锚同尺 —— 显示面恒一把尺 I4, 全程
       // 一档到底, 收敛帧不再换档)。
       const yMaxBeat = yMax;
@@ -4518,12 +4549,14 @@ window.AQB_QB_TRAFFIC = {
           {
             label: "上传", stroke: tk.up, width: curveW,
             spanGaps: false,  // null 桶断线不连线(§5.2 拍板: 纯断线, 无最大跨越)
+            paths: _qbSeriesPathsTrimTail,  // 原生止于 n-2, 末段交 _qbDrawTail 唯一描出
             points: { show: false, size: 6, filter: (u, sIdx) => _qbIsolatedIdxs(u, sIdx) },
             value: (u, v) => this.fmtSpeed(v),
           },
           {
             label: "下载", stroke: tk.down, width: curveW,
             spanGaps: false,
+            paths: _qbSeriesPathsTrimTail,
             points: { show: false, size: 6, filter: (u, sIdx) => _qbIsolatedIdxs(u, sIdx) },
             value: (u, v) => this.fmtSpeed(v),
           },
@@ -4538,8 +4571,11 @@ window.AQB_QB_TRAFFIC = {
           // 常驻段 _qbDrawFxCurveGlow → lead 从属轨加亮 + 末点菱形锚)。曲线描边由 uPlot 系列原生画在 drawAxes 之后 = 装饰永远
           // 不压曲线(语义色一行不动 —— I10/D1)。tk 由本次建图捕获 —— 令牌换肤走整图重建,
           // 钩子随新图换新 tk。
-          drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk)],
-          drawAxes: [(u) => this._qbDrawFx(u, tk)],
+          // L0 变换作用域(2026-12-09): drawClear 内 begin→缺口斜纹→end(斜纹随数据滑);
+          // drawAxes 内 begin→装饰, series 与 draw hook 均在 translate 内, draw 末尾 end restore
+          // —— 轴/网格/刻度夹在两次 translate 之间, 恒不位移。
+          drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk), (u) => this._qbDrawEnd(u)],
+          drawAxes: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawFx(u, tk)],
           draw: [(u) => this._qbDrawTail(u, tk), (u) => this._qbDrawLimits(u, tk),
             (u) => this._qbDrawFxCurveGlow(u, tk), (u) => this._qbDrawFxAnchor(u, tk),
             (u) => this._qbDrawEnd(u)],

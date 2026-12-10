@@ -1047,9 +1047,9 @@ def test_frontend_qb_fx_panel_wiring_battery():
         "滑动门缺 cfg.shift === instant 消费(面板左移策略对照档零消费即字段贯通缺口)"
     bsb = re.search(r"_qbBeatStart\(scope, u\) \{\n(.*?)\n    \},", js, re.S)
     assert bsb, "缺 _qbBeatStart(判定帧)"
-    assert "const slide = !reduce && !j.rewin && disp > 0 && haveVp && _qbFxShiftGate(cfg, u, nWin);" in bsb.group(1), \
+    assert "const slide = !reduce && disp > 0 && haveVp && _qbFxShiftGate(cfg, u, nWin);" in bsb.group(1), \
         "判定帧缺滑动门消费(instant 判据不在判定帧链路 = 字段贯通缺口; 尾锚显式视口下滑动门 = " \
-        " _qbFxShiftGate(cfg, u, nWin), reduce/rewin/零位移/亚可见四分量在位 —— 打断续滑同门)"
+        " _qbFxShiftGate(cfg, u, nWin), reduce/零位移/亚可见三分量在位, rewin 钳一格后同门滑入)"
     # —— d. 预览接缝(令牌门/末帧分支/重排支路/取消清镜像) + 预览收口 x 重申 + y 成对钉在位 ——
     frb = re.search(r"_qbBeatFrame\(scope\) \{\n(.*?)\n    \},", js, re.S)
     assert frb, "缺 _qbBeatFrame"

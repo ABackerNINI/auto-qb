@@ -1764,3 +1764,264 @@ test.describe('节拍动效 · A3 零变化拍环境层解绑(F6/D3, plan 26-11-
     });
   }
 });
+
+test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换作用域 / L1 尾线唯一 / rewin 一格滑入)', () => {
+  installRuntimeErrorGuard(test);
+
+  /**
+   * 直接调渲染入口造「积压 10 格 rewin + 尾值 L1 变化」一拍 —— 自然拍源有节拍守卫, 探针拿不到
+   * 指定帧(见文件头经验)。画布局部包装只读记账: ctx.translate/fillText/stroke/moveTo/lineTo +
+   * Path2D.prototype.moveTo/lineTo + draw hook 首函数(标 _qbDrawTail 相位), 调用完逐项复原。
+   */
+  async function probeTrafficFixes(page) {
+    return page.evaluate(`(async () => {
+      const vm = ${INST};
+      const u = vm._qbCharts && vm._qbCharts.torrent;
+      if (!u || !u.ctx || !u.data || !u.data[0] || !u._qbBeat) return { error: 'unbuilt' };
+      if (u._qbBeat.raf) { cancelAnimationFrame(u._qbBeat.raf); u._qbBeat.raf = 0; }
+      const xs0 = u.data[0];
+      const n = xs0.length;
+      const step = xs0[1] - xs0[0];
+      const anchor0 = u._qbBeat.anchor;
+      // 10 格积压: 数据一次落最终快照, 尾值改 116.52 触发 L1 叠描
+      const pts = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const t = anchor0 + 10 * step + (i - (n - 1)) * step;
+        pts[i] = { t: t, up: 1000, dl: 2000 };
+      }
+      pts[n - 1].up = 116.52;
+      pts[n - 1].dl = 116.52;
+      // 首帧 GET 落袋会留下 swap 标记, _qbBeatStart 会据此把 shown 重基到 target -> L1 静默;
+      // 这里只清该单柄, 让 L1 从旧 shown=1000 向 116.52 收敛(探针要叠描实料)
+      const stQ = vm._qbStreams && vm._qbStreams.torrent;
+      if (stQ) stQ.swap = false;
+      if (!vm._qbChartBuild('torrent', pts)) return { error: 'craft build failed' };
+      const u2 = vm._qbCharts.torrent;
+      const st = u2._qbBeat;
+      if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+      const a = st.anim;
+      if (!a) return { error: 'no anim after craft' };
+      const n2 = u2.data[0].length;
+      const ctx = u2.ctx;
+      const rec = { translate: [], fillText: [], stroke: [], tailMoves: [], tailLines: [], paths: [] };
+      let phase = '';
+      const eOf = () => { const m = ctx.getTransform ? ctx.getTransform() : null; return m ? m.e : 0; };
+      const tr0 = ctx.translate, ft0 = ctx.fillText, sk0 = ctx.stroke;
+      const mv0 = ctx.moveTo, lt0 = ctx.lineTo;
+      ctx.translate = function (x, y) { rec.translate.push({ x: x, e: eOf() }); return tr0.call(this, x, y); };
+      ctx.fillText = function () {
+        rec.fillText.push({ e: eOf(), s: String(arguments[0]) });
+        return ft0.apply(this, arguments);
+      };
+      ctx.stroke = function () { rec.stroke.push({ e: eOf() }); return sk0.apply(this, arguments); };
+      ctx.moveTo = function (x, y) {
+        if (phase === 'tail') rec.tailMoves.push({ x: x, y: y, e: eOf() });
+        return mv0.call(this, x, y);
+      };
+      ctx.lineTo = function (x, y) {
+        if (phase === 'tail') rec.tailLines.push({ x: x, y: y, e: eOf() });
+        return lt0.call(this, x, y);
+      };
+      // draw hook 首函数 = _qbDrawTail, 标相位以隔离两轨叠描指令
+      const hooks = u2.hooks && u2.hooks.draw;
+      const h0 = hooks && hooks[0];
+      if (h0) {
+        hooks[0] = function (uu) {
+          phase = 'tail';
+          try { return h0(uu); } finally { phase = ''; }
+        };
+      }
+      // Path2D 指令 = uPlot 原生 series 路径(叠描走 ctx.moveTo/lineTo, 不在此列)
+      const PP = window.Path2D && Path2D.prototype;
+      const pm0 = PP && PP.moveTo, pl0 = PP && PP.lineTo;
+      if (PP) {
+        PP.moveTo = function (x, y) { rec.paths.push({ x: x, y: y }); return pm0.call(this, x, y); };
+        PP.lineTo = function (x, y) { rec.paths.push({ x: x, y: y }); return pl0.call(this, x, y); };
+      }
+      // 逼 uPlot 重算原生路径(_paths 缓存命中就不会走 paths builder)
+      const ser1 = u2.series[1], ser2 = u2.series[2];
+      const p1 = ser1._paths, p2 = ser2._paths;
+      ser1._paths = null;
+      ser2._paths = null;
+      // uPlot 1.6.32 的 redraw() 走 queueMicrotask 才真正绘制 —— 记账须跨过该微任务再复原
+      u2.redraw();
+      await new Promise((resolve) => queueMicrotask(resolve));
+      const redrawError = null;
+      ctx.translate = tr0; ctx.fillText = ft0; ctx.stroke = sk0;
+      ctx.moveTo = mv0; ctx.lineTo = lt0;
+      if (h0) hooks[0] = h0;
+      if (PP) { PP.moveTo = pm0; PP.lineTo = pl0; }
+      ser1._paths = p1; ser2._paths = p2;
+      const sx = u2.scales.x, sy = u2.scales.y;
+      const px = (v) => u2.bbox.left + (v - sx.min) / (sx.max - sx.min) * u2.bbox.width;
+      const py = (v) => u2.bbox.top + u2.bbox.height - (v - sy.min) / (sy.max - sy.min) * u2.bbox.height;
+      return {
+        error: null, redrawError: redrawError,
+        n: n2, step: step, cellPx: u2.bbox.width / Math.max(1, Math.round(a.span / st.step)),
+        anchorFrom: a.anchorFrom, anchorTo: a.anchorTo, needsShift: a.needsShift, needsTail: a.needsTail,
+        tailDataT: u2.data[0][n2 - 1],
+        shownUp: st.tracks.up.shown, targetUp: st.tracks.up.target,
+        shownDl: st.tracks.dl.shown, targetDl: st.tracks.dl.target,
+        xN2: px(u2.data[0][n2 - 2]), xN1: px(u2.data[0][n2 - 1]),
+        yUp: py(st.tracks.up.shown), yDl: py(st.tracks.dl.shown),
+        rec: rec,
+      };
+    })()`);
+  }
+
+  /** 同一拍 anim 上逐帧钉 >2px 中间帧: 直接推进 _qbBeatFrame 的时钟, ctx.translate 记账 */
+  async function probeSlideFrames(page) {
+    return page.evaluate(`(async () => {
+      const vm = ${INST};
+      const u = vm._qbCharts && vm._qbCharts.torrent;
+      const st = u && u._qbBeat;
+      const a = st && st.anim;
+      if (!u || !st || !a || !a.needsShift) return { error: 'no sliding anim' };
+      const ctx = u.ctx;
+      const tr0 = ctx.translate;
+      const frames = [];
+      let cur = null;
+      ctx.translate = function (x, y) { if (cur) cur.px.push(x); return tr0.call(this, x, y); };
+      const from = a.anchorFrom, to = a.anchorTo, disp0 = st.dispAnchor;
+      const clocks = [0, 60, 120, 180, 240, 300];
+      try {
+        for (const c of clocks) {
+          if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+          cur = { clock: c, px: [] };
+          frames.push(cur);
+          a.clock = c;
+          a.lastT = 0;
+          a.lastAnchor = null;
+          vm._qbBeatFrame('torrent');
+          await new Promise((resolve) => queueMicrotask(resolve));
+        }
+      } finally {
+        ctx.translate = tr0;
+        cur = null;
+      }
+      return { frames: frames, from: from, to: to, disp0: disp0,
+        dispEnd: st.dispAnchor, animEndMs: a.tl && a.tl.animEndMs };
+    })()`);
+  }
+
+  const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+  for (const skin of SKINS) {
+    test(`[${skin}] 轴刻度零位移 + 每轨尾线唯一 + rewin 一格滑入有中间帧 @fast`, async ({ page, request }) => {
+      test.setTimeout(90_000);
+      await pumpStop(request).catch(() => null);
+      await stubFlags(page);
+      await stubTrafficColumn(page, 2);
+      await openApp(page, skin);
+      await openTorrentTraffic(page);
+
+      const p = await probeTrafficFixes(page);
+      expect(p.error, '构造 rewin 帧失败: ' + p.error).toBe(null);
+      expect(p.redrawError, '受控 redraw 抛错: ' + p.redrawError).toBe(null);
+      expect(p.needsShift, 'rewin 拍应播 L0 一格滑入(needsShift=true)').toBe(true);
+      expect(near(p.anchorTo - p.anchorFrom, p.step, 1e-6),
+        'rewin 行程须钳一格: 实测 ' + (p.anchorTo - p.anchorFrom) + ', step=' + p.step).toBe(true);
+      expect(near(p.tailDataT, p.anchorTo, 1e-6),
+        '数据必须一次落最终快照(列尾 t = 目标锚)').toBe(true);
+      expect(p.cellPx, '一格像素须 > 2px(判据有效前提)').toBeGreaterThan(2);
+
+      /* 钉 1: L0 变换作用域 —— 轴/刻度 fillText 的 CTM.e 恒 0; 斜纹/系列仍两段 translate */
+      const tx = p.rec.translate.filter((t) => Math.abs(t.x) > 2);
+      expect(tx.length, '一帧须有 >= 2 段 >2px translate(斜纹段 + 系列段), 实测 ' + tx.length)
+        .toBeGreaterThanOrEqual(2);
+      expect(p.rec.fillText.length, '本帧须画出 x/y 轴标签(fillText 判据非空)').toBeGreaterThan(0);
+      // _qbDrawFx 的 "Lv..." 角标属装饰层, 本就该随数据滑; 轴刻度标签必须零位移
+      const shiftedLabels = p.rec.fillText.filter((t) => Math.abs(t.e) > 1e-6
+        && !/^Lv\./.test(t.s));
+      expect(shiftedLabels.length, '轴刻度随 L0 平移的标签数须为 0, 实测 ' + shiftedLabels.length
+        + ' (样本=' + JSON.stringify(shiftedLabels.slice(0, 3)) + ')').toBe(0);
+      expect(p.rec.stroke.some((s) => s.e > 2), '曲线/装饰段须仍在平移域内(stroke CTM.e > 2)')
+        .toBe(true);
+
+      /* 钉 2: 每轨尾线唯一 —— 原生 Path2D 止于 n-2, ctx 叠描每轨恰一段到 n-1 */
+      expect(p.shownUp !== p.targetUp && p.shownDl !== p.targetDl,
+        '两轨 shown != target(L1 叠描前提): up=' + p.shownUp + '/' + p.targetUp
+        + ' dl=' + p.shownDl + '/' + p.targetDl + ' needsTail=' + p.needsTail).toBe(true);
+      const nativeLastX = Math.max(...p.rec.paths.map((q) => q.x));
+      expect(nativeLastX, '原生 series 路径末点须止于 n-2 的 x=' + p.xN2.toFixed(2)
+        + ', 实测 ' + nativeLastX.toFixed(2)).toBeLessThanOrEqual(p.xN2 + 1);
+      expect(nativeLastX, '原生 series 不得描到 n-1 的 x=' + p.xN1.toFixed(2)).toBeLessThan(p.xN1 - 2);
+      expect(p.rec.tailLines.length, '两轨叠描尾段须恰 2 条 ctx.lineTo, 实测 ' + p.rec.tailLines.length)
+        .toBe(2);
+      for (const y of [p.yUp, p.yDl]) {
+        expect(p.rec.tailLines.filter((q) => near(q.x, p.xN1, 1) && near(q.y, y, 1)).length,
+          '尾段终点须落在 x(n-1)=' + p.xN1.toFixed(2) + ' / y(shown)=' + y.toFixed(2)
+          + ' 上恰一条').toBe(1);
+      }
+      for (const q of p.rec.tailMoves) {
+        expect(near(q.x, p.xN2, 1), '叠描须从 n-2 起笔(实测 ' + q.x.toFixed(2) + ')').toBe(true);
+      }
+
+      /* 钉 3: rewin 中间帧 —— 同一拍时钟推进出 >2px 平移, 显示锚朝目标收敛 */
+      const f = await probeSlideFrames(page);
+      expect(Array.isArray(f.frames), '滑入帧探针失败: ' + (f.error || '无帧序列')).toBe(true);
+      const mids = f.frames.filter((fr) => fr.clock > 0 && fr.clock < (f.animEndMs || 600));
+      const maxPx = Math.max(...mids.flatMap((fr) => fr.px.map(Math.abs)));
+      expect(maxPx, 'rewin 中间帧须有 >2px 平移(实测 ' + maxPx.toFixed(2) + ')').toBeGreaterThan(2);
+      const pxSeq = mids.map((fr) => Math.max(0, ...fr.px)).filter((v) => v > 0);
+      expect(pxSeq[0] > pxSeq[pxSeq.length - 1],
+        '平移须单调收敛: ' + JSON.stringify(pxSeq)).toBe(true);
+      expect(f.dispEnd > f.disp0 && f.dispEnd <= f.to,
+        '显示锚须从起点滑向目标: ' + f.disp0 + ' -> ' + f.dispEnd + ' (to=' + f.to + ')').toBe(true);
+    });
+
+    /**
+     * 静止态回归钉(2026-12-10 blocker): 原生 series 的 n-2 收窄必须与 _qbDrawTail 落笔条件同门。
+     * 收敛后 st.anim=null / tail 相位 needsTail=false / reduce 与零变化拍 shown=target —— 叠描门
+     * 全关, 此时原生必须画回 n-1, 否则曲线最后一段永久消失。指令级取证: Path2D 末点 x 到达 n-1
+     * 且 _qbDrawTail 零 lineTo。
+     */
+    test(`[${skin}] 静止态曲线末段不缺(原生画到 n-1, 叠描零落笔) @fast`, async ({ page, request }) => {
+      test.setTimeout(90_000);
+      await pumpStop(request).catch(() => null);
+      await stubFlags(page);
+      await stubTrafficColumn(page, 2);
+      await openApp(page, skin);
+      await openTorrentTraffic(page);
+      const res = await page.evaluate(`(async () => {
+        const vm = ${INST};
+        const u = vm._qbCharts && vm._qbCharts.torrent;
+        if (!u || !u.ctx || !u.data || !u.data[0]) return { error: 'unbuilt' };
+        if (u._qbBeat.raf) { cancelAnimationFrame(u._qbBeat.raf); u._qbBeat.raf = 0; }
+        // 造静止态: anim 清空 + 两轨 shown 收口到 target(_qbDrawTail 两道门全关)
+        u._qbBeat.anim = null;
+        u._qbBeat.tracks.up.shown = u._qbBeat.tracks.up.target;
+        u._qbBeat.tracks.dl.shown = u._qbBeat.tracks.dl.target;
+        const ctx = u.ctx;
+        const rec = { pathX: [], tailLines: 0 };
+        let phase = '';
+        const PP = window.Path2D && Path2D.prototype;
+        const pm0 = PP && PP.moveTo, pl0 = PP && PP.lineTo;
+        if (PP) {
+          PP.moveTo = function (x, y) { if (!phase) rec.pathX.push(x); return pm0.call(this, x, y); };
+          PP.lineTo = function (x, y) { if (!phase) rec.pathX.push(x); return pl0.call(this, x, y); };
+        }
+        const lt0 = ctx.lineTo;
+        ctx.lineTo = function (x, y) { if (phase) rec.tailLines++; return lt0.call(this, x, y); };
+        const hooks = u.hooks && u.hooks.draw;
+        const h0 = hooks && hooks[0];
+        if (h0) hooks[0] = function (uu) { phase = 'tail'; try { return h0(uu); } finally { phase = ''; } };
+        for (const i of [1, 2]) if (u.series[i]) u.series[i]._paths = null;
+        u.redraw();
+        await new Promise((r) => queueMicrotask(r));
+        if (PP) { PP.moveTo = pm0; PP.lineTo = pl0; }
+        ctx.lineTo = lt0;
+        if (h0) hooks[0] = h0;
+        const xs = u.data[0], sx = u.scales.x;
+        const xn1 = u.bbox.left + (xs[xs.length - 1] - sx.min) / (sx.max - sx.min) * u.bbox.width;
+        return { error: null, xn1: xn1,
+          maxPathX: rec.pathX.length ? Math.max(...rec.pathX) : -1,
+          tailLines: rec.tailLines, n: xs.length };
+      })()`);
+      expect(res.error, '静止态探针失败: ' + res.error).toBe(null);
+      expect(res.tailLines, '静止态 _qbDrawTail 须零落笔, 实测 ' + res.tailLines).toBe(0);
+      expect(res.maxPathX, '静止态原生末点须到 n-1 x=' + res.xn1.toFixed(1)
+        + ', 实测 ' + res.maxPathX.toFixed(1) + ' (缺尾段!)').toBeGreaterThanOrEqual(res.xn1 - 2);
+    });
+  }
+});

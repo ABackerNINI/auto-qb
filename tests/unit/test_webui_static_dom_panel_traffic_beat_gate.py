@@ -17,19 +17,18 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
   钉面变异红见其场景节注) ——
   G1 稳态单帧(收敛锚 +1 格: cells=1 正常起拍不拆步/零自发起拍柄/视口连续零回跳/单拍位移恰
     1 格/新增线段恰 1) +
-  G2 恰停 2 拍(+2 格: 一次落地钉面 —— 目标直接对齐最新尾 1210(不钳一格)+ 积压同拍归零
-    + 视口瞬时 [1090,1210] + setData 恰一笔) +
-  G3 积压 3 格(一次落地到最新尾 1240: 视口瞬时 [1120,1240] + setData 恰一笔 —— 不再三拍各一格) +
-  G4 积压 5 格(cells=5 -> rewin 一次落地: 判定帧单笔 x+y 落目标锚视口/无滑动帧/零自发起拍柄
-    零挂/shown 直落真值) +
-  G5 隐藏 30s 回场(delta=20 格, S0b 实测口径: 隐藏期积压 > 4 格回场 rewin 诚实瞬时落地保留,
-    与现状一致不劣化; 判定帧瞬时落尾 + 零自发起拍柄) +
+  G2 恰停 2 拍(+2 格: 一次落地钉面 —— 目标直接对齐最新尾 1210(显示锚钳一格滑入)+ 积压同拍归零
+    + 视口一次钉 [1090,1210] + setData 恰一笔) +
+  G3 积压 3 格(一次落地到最新尾 1240: 视口一次钉 [1120,1240] + setData 恰一笔 —— 不再三拍各一格) +
+  G4 积压 5 格(cells=5 -> rewin 数据一次落地: 判定帧单笔 x+y 落目标锚视口/显示锚钳一格滑入
+    /零自发起拍柄零挂/shown 经 L1 收敛) +
+  G5 隐藏 30s 回场(delta=20 格, S0b 实测口径: 数据一次落尾 + 显示锚钳一格滑入, 零自发起拍柄) +
   G6 断档帧+对账 GET 同拍(一格位移拍在途被 GET 同拍判定帧打断: 积压从在途显示位重算 >=2 格
     -> 一次落地整份快照到 GET 尾 1210 + 零自发起拍柄(count 恒 0)) +
   G7 重连积压连发(首拍 3 格积压一次落地到 1240; 期间新数据继续到达(尾 1270)按新尾裁决 ——
     一格位移滑动落地, 积压不跨拍累积) +
   G8 stride 翻动(meta.interval_s 组距标称 30->60 = stride 翻 k: 名义变化 rewin 优先于拆步
-    (2 格积压也 rewin)/step 记账换档/瞬时落地/零自发起拍柄) +
+    (2 格积压也 rewin)/step 记账换档/数据一次落地+显示锚钳一格滑入/零自发起拍柄) +
   G9 预览×落地抢占(r1#1 major 探针场景转正: 空窗预览 old=null 零自发起拍柄 -> 下一拍 beat 到来撞在途预览,
     守卫跳过本拍, 等预览还原真值后由后续 beat 落地新真值; 判据 = 显示列终值 == 真值, 假值不进
     setData —— 修复前假值经收敛帧提交进显示列) +
@@ -370,16 +369,18 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   u._qbBeat = mkBeat(1150, STEP, SPAN, 30, 60);
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("G4 积压 5 格 rewin: 判定帧单笔 x+y 瞬时落目标锚视口 [1180,1300] + 无滑动帧 + 零自发起拍柄"
-    + "零挂 + shown 直落真值(诚实瞬时落地)",
+  ok("G4 积压 5 格 rewin: 判定帧单笔 x+y 落目标锚视口 [1180,1300] + 数据一次落地 + 显示锚钳一格滑入"
+    + "(from=1270,to=1300) + 零自发起拍柄零挂 + shown 仍在 prev(L1 尾段收敛中)",
     u.setScaleLog.length === 2 && u.setScaleLog[0][0] === "x"
     && u.setScaleLog[0][1] === 1180 && u.setScaleLog[0][2] === 1300
-    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false
+    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === true
+    && close_(u._qbBeat.anim.anchorFrom, 1270) && close_(u._qbBeat.anim.anchorTo, 1300)
     && u._qbBeat.anchor === 1300 && timerCount() === 0
-    && u._qbBeat.tracks.up.shown === 40 && u._qbBeat.tracks.dl.shown === 80);
+    && u._qbBeat.tracks.up.shown === 30 && u._qbBeat.tracks.dl.shown === 60);
   drain();
-  ok("G4 rewin 收敛: fx-only 拍收口 + 显式视口保持 [1180,1300]", u._qbBeat.anim === null
+  ok("G4 rewin 收敛: L1 收口到真值 + 显式视口保持 [1180,1300]", u._qbBeat.anim === null
     && u.scales.x.min === 1180 && u.scales.x.max === 1300 && u.setDataCount === 1
+    && u._qbBeat.tracks.up.shown === 40 && u._qbBeat.tracks.dl.shown === 80
     && timerCount() === 0);
   ok("G4 判据: 单判定帧(不拆步)", beats.length === 1 && close_(beats[0].to - beats[0].from, 150));
   invAll(u, STEP, [0], "G4");
@@ -395,14 +396,17 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   u._qbBeat = mkBeat(1150, STEP, SPAN, 30, 60);
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  ok("G5 隐藏 30s 回场(20 格)rewin: 瞬时落尾锚视口 [1630,1750] + 无滑动帧 + 零自发起拍柄"
-    + "(与现状一致不劣化 —— 诚实瞬时落地保留)",
+  ok("G5 隐藏 30s 回场(20 格)rewin: 落尾锚视口 [1630,1750] + 数据一次落地 + 显示锚钳一格滑入"
+    + "(from=1720,to=1750) + 零自发起拍柄",
     u.setScaleLog.length === 2 && u.setScaleLog[0][1] === 1630 && u.setScaleLog[0][2] === 1750
-    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false
+    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === true
+    && close_(u._qbBeat.anim.anchorFrom, 1720) && close_(u._qbBeat.anim.anchorTo, 1750)
     && u._qbBeat.anchor === 1750 && timerCount() === 0);
   drain();
-  ok("G5 收敛: 显式视口保持 [1630,1750]", u._qbBeat.anim === null
-    && u.scales.x.min === 1630 && u.scales.x.max === 1750 && timerCount() === 0);
+  ok("G5 收敛: 显式视口保持 [1630,1750] + L1 收口", u._qbBeat.anim === null
+    && u.scales.x.min === 1630 && u.scales.x.max === 1750
+    && u._qbBeat.tracks.up.shown === 40 && u._qbBeat.tracks.dl.shown === 80
+    && timerCount() === 0);
   ok("G5 判据: 单判定帧", beats.length === 1 && close_(beats[0].to - beats[0].from, 600));
   invAll(u, STEP, [0], "G5");
 }
@@ -473,15 +477,17 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   self._qbCharts = { global: u };
   self.qbHistData = { meta: { interval_s: 60, span_s: SPAN } };   // stride 翻 k: 组距 30 -> 60
   self._qbBeatStart("global", u);
-  ok("G8 stride 翻动: 名义变化 rewin 优先于拆步(2 格积压也瞬时落地)+ step 记账换档 60"
-    + "+ 瞬时落新尾锚视口 [1090,1210] + 零自发起拍柄",
+  ok("G8 stride 翻动: 名义变化 rewin 优先于拆步(2 格积压一次落地)+ step 记账换档 60"
+    + "+ 落新尾锚视口 [1090,1210] + 显示锚钳一格滑入(from=1150,to=1210) + 零自发起拍柄",
     u.setScaleLog.length === 2 && u.setScaleLog[0][1] === 1090 && u.setScaleLog[0][2] === 1210
-    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false
+    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === true
+    && close_(u._qbBeat.anim.anchorFrom, 1150) && close_(u._qbBeat.anim.anchorTo, 1210)
     && u._qbBeat.step === 60 && u._qbBeat.anchor === 1210 && timerCount() === 0
-    && u._qbBeat.tracks.up.shown === 40);
+    && u._qbBeat.tracks.up.shown === 30);
   drain();
-  ok("G8 rewin 收敛: 显式视口保持 [1090,1210]", u._qbBeat.anim === null
-    && u.scales.x.min === 1090 && u.scales.x.max === 1210 && timerCount() === 0);
+  ok("G8 rewin 收敛: 显式视口保持 [1090,1210] + L1 收口", u._qbBeat.anim === null
+    && u.scales.x.min === 1090 && u.scales.x.max === 1210
+    && u._qbBeat.tracks.up.shown === 40 && timerCount() === 0);
   self.qbHistData = undefined;
   ok("G8 判据: 单判定帧(换档不拆步)", beats.length === 1
     && close_(beats[0].to - beats[0].from, 60));
@@ -825,16 +831,18 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   ok("G16 前置: 回场前 2 格积压在场(旧拆步路径会拆两拍)", u._qbBeat.hiddenPhase === true);
   u._qbBeat.hiddenPhase = false;  // 翻转即一次落地, 无打标/消费柄
   self._qbBeatStart("global", u);
-  ok("G16 回场首拍: 一次 rewin 到尾 1210(瞬时落 [1090,1210])+ 零自发柄",
+  ok("G16 回场首拍: 一次 rewin 到尾 1210(落 [1090,1210])+ 显示锚钳一格滑入(from=1180,to=1210)+ 零自发柄",
     beats.length === 1 && close_(beats[0].to - beats[0].from, 2 * STEP)
-    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === false
+    && u._qbBeat.anim !== null && u._qbBeat.anim.needsShift === true
+    && close_(u._qbBeat.anim.anchorFrom, 1180) && close_(u._qbBeat.anim.anchorTo, 1210)
     && u._qbBeat.anchor === 1210 && u._qbBeat.hiddenPhase === false
     && u.setScaleLog[0][0] === "x" && u.setScaleLog[0][1] === 1090
     && u.setScaleLog[0][2] === 1210 && timerCount() === 0);
   drain();
   ok("G16 单次收口: 后续同 seq 静默拍零判定帧零渲染(视口保持 [1090,1210])",
     self._qbChartBeat("global") === false && beats.length === 1 && u.setDataCount === 1
-    && u._qbBeat.anim === null && u.scales.x.min === 1090 && u.scales.x.max === 1210);
+    && u._qbBeat.anim === null && u.scales.x.min === 1090 && u.scales.x.max === 1210
+    && u._qbBeat.tracks.up.shown === 40 && u._qbBeat.tracks.dl.shown === 80);
   invAll(u, STEP, [0], "G16");
 }
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
