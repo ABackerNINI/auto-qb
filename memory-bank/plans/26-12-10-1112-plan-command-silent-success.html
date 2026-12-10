@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>本篇只回答: 怎么把「命令成功静默原则」从口号变成默认行为 —— 过程型命令只留结论与行动项，信息类命令照常全文，并把原则写进收录引导防止回潮</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="command-silent-success">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-10-1112">
+<meta name="doc-updated" content="26-12-10-1134">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-10-1112-command-silent-success.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: command-silent-success</div>
+<h1>本篇只回答: 怎么把「命令成功静默原则」从口号变成默认行为 —— 过程型命令只留结论与行动项，信息类命令照常全文，并把原则写进收录引导防止回潮</h1>
+<p class="lede">怎么把「成功时只出结论与行动项、PASS/进度/计数默认不上屏」做成可验证的默认行为：先查清谁在违反，再按命令类型分流修，最后把原则写进收录文档并加守卫防回潮。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-10-1112 · <b>doc-updated</b> 26-12-10-1134 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-10 会话 · 用户指令「<code>doc.caps</code> 输出违背命令成功静默原则，先查清还有谁违背、写入技能文档、grilling 后出计划」· 两轮 grilling（结论见 §06）· 全量审计 80 条 task + 本机复跑取证
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>目标是让「成功信息默认静默」成为可验证的默认行为，而不是靠调用方记着加参数。范围只到「命令输出」这一层，不改命令的退出码语义、不改失败路径的全文透传、不改任务的定义本身。</p>
+<h3>原则的精确措辞（D1）</h3>
+<p>成功路径只输出<strong>命令自身的结论或交付物</strong>，加上<strong>需要人立即行动的项</strong>（债务、警告、漂移、失败）；PASS、进度、计数、逐条检查通过等过程信息默认隐藏，明细用 <code>commands show</code> 取命令自跑或命令自带的显式明细参数按需取。<strong>不引入全局 <code>--verbose</code> 开关</strong>。</p>
+<h3>验收项</h3>
+<table>
+  <tr><th>#</th><th>验收项</th><th>现状（2026-12-10）</th><th>目标</th></tr>
+  <tr><td>1</td><td>验证后确认要改的五条命令的默认成功输出（<code>doc.caps</code> · <code>kb.check</code> · <code>kb.step/status/bump</code>）</td><td><code>doc.caps</code> 15 行 PASS、<code>kb.check</code> 9 行引擎 <code>[ok]</code>、<code>kb.step/status/bump</code> 各一句零值「剩余人工 0 项」；<code>kb.docmap</code>（6 行各是一维结果）、<code>kb.index</code>（一行结论）、<code>kb.wrap</code>（输出是行动项）经源码验证判<span class="good">不改</span>，逐字保留</td><td>要改的五条只留结论 + 实际存在的行动项；行动项一行不丢；判不改的输出逐字不变</td></tr>
+  <tr><td>2</td><td>信息类命令的输出</td><td>全文透传</td><td>逐字不变（53 条，名单见 §02）</td></tr>
+  <tr><td>3</td><td>那句「成功」就是交付物的命令</td><td>全文透传</td><td>逐字不变（4 条，名单见 §02）</td></tr>
+  <tr><td>4</td><td>收录引导</td><td>commands SKILL.md 与 <code>howto-add-command.md</code> 都没有「信息类 / 过程型」分类要求</td><td>原则落在 <code>howto-add-command.md</code>，新命令收录时被引导声明分类</td></tr>
+  <tr><td>5</td><td>防回潮</td><td>无</td><td>收录协议加一条分类检查；引擎测试守住现有静默语义不被改坏</td></tr>
+</table>
+<h3>设计底线</h3>
+<ul>
+  <li><strong>隐藏不等于删除。</strong>过程信息仍在脚本与输出里，只是默认不上屏；明细随时可按需取回。</li>
+  <li><strong>行动项永远可见。</strong>债务、警告、漂移这类「要人做事」的行不进静默通道；藏掉它们就本末倒置。</li>
+  <li><strong>判据看语义不看措辞。</strong>「这行是结果还是过程」决定要不要静默，命令名里有没有「成功」两字不算。</li>
+  <li><strong>失败照旧全文。</strong>只收紧成功路径；失败路径的 <code>[FAIL]</code>、协议行转述与全文透传一字不改。</li>
+  <li><strong>不静默降级。</strong>配置写错、分类缺失一律停手或保持原样，不靠猜一个默认分类放行。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>全量审计覆盖 11 个包 <code>config.toml</code> 的 80 条 task。只有 5 条声明了 <code>silent_success = true</code>，全在 <code>.commands/test/config.toml</code>：<code>test.full</code>、<code>test.quick</code>、<code>test.perf</code>、<code>test.pkg</code>、<code>test.gtm</code>。引擎的 <code>_emit()</code> 对静默任务只保留结论行（<code>N passed</code> / <code>TOTAL</code> / <code>no tests ran</code>），没匹配上就退回末 3 行；<code>[ok] &lt;task&gt; (耗时)</code> 由引擎逐条命令打印，不受静默旗标控制。</p>
+<p>下表是源码级验证后的<strong>最终分类</strong>（不是审计初分）。验证把审计初分的三处判断改掉了：<code>kb.index</code> 只有一行结论、<code>kb.docmap</code> 的 6 行全是结果、<code>kb.wrap</code> 的输出几乎全是行动项 —— 三条都不改。</p>
+<table>
+  <tr><th>分类</th><th>命令</th><th>证据与处置</th></tr>
+  <tr><td class="bad">要改：过程 chatter（2）</td><td><code>doc.caps</code> · <code>kb.check</code></td><td><code>doc.caps</code> 默认打 15 行 <code>[PASS]</code>，而 <code>--quiet</code> 只压 PASS（源码 <code>check_context_caps.py:324</code>）；<code>kb.check</code> 的 9 条链里 3 条成功时静默、5 条各 1–2 行、1 条（<code>check_status_drift</code>）另有低置信 D 清单，但引擎给它打了 9 行 <code>[ok] kb.check</code>。两处分别走脚本默认静默与引擎 <code>[ok]</code> 收口。</td></tr>
+  <tr><td class="wr">要改：零值人工项（3）</td><td><code>kb.step</code> · <code>kb.status</code> · <code>kb.bump</code></td><td>三者都打一句「剩余人工 0 项(判断 0 · 条件 0 · 机械 0)」的零值噪声；<code>kb.bump</code> 另有一句「【判断】无 —— note 已随参数带入」。默认隐藏这两类零值行，<code>NEXT</code> / <code>【条件】</code> / <code>【可选】</code> 等真实行动项保留。判据：值为 0 的计数不是行动项。</td></tr>
+  <tr><td class="good">不改：输出即结果（含审计初分的误判）</td><td><code>kb.index</code> · <code>kb.docmap</code> · <code>kb.wrap</code> · <code>kb.new</code> · <code>kb.pit</code> · <code>kb.ref</code> · <code>test.ascii</code> · <code>kb.state</code></td><td><code>kb.index</code> 只有「已生成 N 个生成物」一行，本身就是结论；<code>kb.docmap</code> 的 6 行各是一个校验维度的结果，藏掉就不知道哪一维失败；<code>kb.wrap</code> 的「剩余人工 1 项」和「【条件】涉码轮 → test.full」、状态漂移硬拦提示都是要人做事的；<code>kb.new</code> 的 SLOT / task key / NEXT 全是交付物；<code>kb.pit show</code> 是数据查询；<code>test.ascii</code> 与 <code>kb.state --check</code> 默认只出一行结论。</td></tr>
+  <tr><td class="good">不改：外部或族命令</td><td><code>env.sync</code> · <code>mutants.step</code> · <code>release.step</code> · <code>review.lane</code> · <code>test.linux-env</code></td><td><code>env.sync</code> 的 chatter 全来自 uv，项目侧无控制面；三个族命令按子命令表现不同，且 <code>[下一步]</code> / <code>[结果]</code> / <code>[verify]</code> 汇总 / <code>NEXT</code> 都是操作产物；<code>test.linux-env</code> 的构建输出是首次诊断依据。整族一刀切会误伤，本期不动。</td></tr>
+  <tr><td class="good">已静默（5）</td><td><code>test.full/quick/perf/pkg/gtm</code></td><td>配置里有 <code>silent_success = true</code>，成功只出结论行；结论行锚点守住，不许连结论也省。</td></tr>
+  <tr><td class="good">一行即交付物（4）</td><td><code>my-commit-flow.sync</code> · <code>ship.commit</code> · <code>ship.push</code> · <code>ship.gate</code></td><td>「同步成功 / 提交推送成功 / 推送成功 / 闸门全绿 &lt;hash&gt;」这句就是产物；按「有没有成功二字」判会误杀。</td></tr>
+  <tr><td class="good">输出即结果（其余 40+）</td><td><code>kb.active/time/baseline/find/nav</code>、<code>doc.links/d drift</code>、<code>review.*</code>、<code>real.*</code>、<code>dev.*</code> 等</td><td>输出本身就是被查询的答案，逐字不改；引擎测试已把 <code>kb.active.silent_success == False</code> 钉住。</td></tr>
+</table>
+<h3>痛点</h3>
+<ul>
+  <li>Commands SKILL.md 只举 <code>test.full/quick/pkg</code> 作静默例子，漏了 <code>test.perf</code> 与 <code>test.gtm</code>，且「内部命令能静默尽量静默」没有可执行的分类判据 —— 这是用户说的「引导没做到位」的实证。</li>
+  <li><code>doc.caps</code> 脚本自带 <code>--quiet</code>（只打印非 PASS 行，源码 <code>scripts/check_context_caps.py:324</code>），但默认模式仍把 15 行 PASS 灌进每次提交闸门的输出。</li>
+  <li><code>[ok]</code> 行是引擎逐条命令打的，多命令 task 天然多 chatter。验证发现 <code>kb.check</code> 的 9 条脚本成功时大多只打 0–2 行，真正的噪声来自引擎那 9 行 <code>[ok] kb.check</code> —— 所以它的主战场在引擎层，不在脚本层。</li>
+  <li>「剩余人工 0 项(判断 0 · 条件 0 · 机械 0)」这句零值断言在 <code>kb.step/status/bump/ref/wrap</code> 里反复出现；值为 0 不构成行动项，但和真正的 NEXT / 【条件】 混在一起输出。</li>
+  <li><strong>陷阱：</strong>直接给 <code>doc.caps</code> 打 <code>silent_success = true</code> 会把 <code>[债务] memory-bank/testing/guards.md 超 cap</code> 藏掉 —— 那是唯一要人行动的行。必须用脚本层可控的方式，而非引擎兜底末 3 行。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>三层分工：脚本层负责「默认说什么」，引擎层负责「chatter 怎么收」，文档层负责「新命令别再犯」。决策编号见 §06。</p>
+<table>
+  <tr><th>层</th><th>做法</th><th>落点</th><th>决策</th></tr>
+  <tr><td>脚本层：默认静默</td><td>把过程型输出的 PASS / 零值计数收进显式明细开关，默认只出结论 + 行动项；行动项（债务/告警/漂移/NEXT/【条件】）永远打印</td><td><code>scripts/check_context_caps.py</code>（PASS）、<code>task_state.py</code>/<code>flip_status.py</code>/<code>bump_doc.py</code>（零值人工项）</td><td>D3 D8</td></tr>
+  <tr><td>引擎层：<code>[ok]</code> 收口</td><td>给 <code>silent_success</code> 任务补一条：逐条命令的 <code>[ok]</code> 行聚合或隐藏，成功只留最终结论；失败路径逐字不变</td><td><code>.agents/skills/commands/scripts/run.py</code> + <code>test_engine.py</code>（用户已授权，D4）</td><td>D4</td></tr>
+  <tr><td>引擎层：配置分离</td><td>继续保持 <code>silent_success</code> 只给「结论形态明确」的任务（现 5 条）；信息类不声明，验证性命令先走脚本层</td><td>各包 <code>config.toml</code></td><td>D3</td></tr>
+  <tr><td>文档层：收录引导</td><td>原则写进 <code>howto-add-command.md</code>，加一条必答分类（信息类 / 过程型 / 交付语句型）；commands SKILL.md 与 AGENTS.md 不动（D6）</td><td><code>.agents/skills/commands/references/howto-add-command.md</code></td><td>D6 D7</td></tr>
+  <tr><td>守卫：防回潮</td><td>引擎测试守住静默语义、结论行锚点、信息类不静默；收录协议把分类变成必答项。不改引擎配置校验（D7）</td><td><code>test_engine.py</code>（随 <code>test.full</code> 跑）+ 收录协议</td><td>D7</td></tr>
+</table>
+<h3>命令分类判据（D2）</h3>
+<table>
+  <tr><th>类型</th><th>判据</th><th>默认输出</th><th>例子</th></tr>
+  <tr><td>信息类</td><td>输出本身就是被查询的答案；隐藏就等于不答</td><td>全文透传，不声明 <code>silent_success</code></td><td><code>kb.active</code>、<code>kb.time</code>、<code>list</code>、<code>show</code>、<code>kb.find</code></td></tr>
+  <tr><td>过程型</td><td>输出在汇报「检查做了什么」，结论与行动项才是目的；关键边界：值为 0 的计数不是行动项，每维 OK 若各自是结果则不能并成一句</td><td>脚本层默认只出结论 + 行动项；PASS/零值计数收进显式明细</td><td><code>doc.caps</code>、<code>kb.check</code>；零值行见于 <code>kb.step/status/bump</code></td></tr>
+  <tr><td>交付语句型</td><td>那句「成功 &lt;hash&gt;」本身就是产物，不是过程 chatter</td><td>全文照旧，和现行为逐字一致</td><td><code>my-commit-flow.sync</code>、<code>ship.commit/push/gate</code></td></tr>
+  <tr><td>既是结论又是 pytest 类</td><td>结论形态明确、引擎已有锚点</td><td>保留 <code>silent_success = true</code></td><td><code>test.full/quick/perf/pkg/gtm</code></td></tr>
+</table>
+<p>判据看语义：问「这行是结果还是过程」，不是看命令名里有没有「成功」二字，也不是看输出里有没有「成功」字样。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>四步，按序执行。第 1 步是 Q4 明确要求的「先验证再决定」，<strong>已于 2026-12-10 完成并锁定名单</strong>；第 2 步做试点，第 3 步批量，第 4 步收口。实际提交切分与分支安排见 §07 R1。</p>
+<table>
+  <tr><th>步</th><th>步骤 id</th><th>内容</th><th>做完后的态</th></tr>
+  <tr><td>1</td><td><code>s1-verify</code></td><td class="good">已完成：验证 5 疑似 + 9 待验证 + 3 重验（<code>kb.check/index/docmap</code>），共 17 条，定案名单见下</td><td class="good">名单锁定</td></tr>
+  <tr><td>2</td><td><code>s2-pilot</code></td><td><code>doc.caps</code> 试点：脚本层默认静默</td><td>一条命令达标，联动测试绿</td></tr>
+  <tr><td>3</td><td><code>s3-batch</code></td><td><code>kb.step/status/bump</code> 零值行 + 引擎 <code>[ok]</code> 收口（含 <code>kb.check</code>）</td><td>5 条要改的命令全达标</td></tr>
+  <tr><td>4</td><td><code>s4-wrapup</code></td><td>文档、守卫、收尾</td><td>全绿</td></tr>
+</table>
+
+<h3>第 1 步：验证与定案（Q4，已完成）</h3>
+<p>验证方式：读脚本成功路径的 print 语句（用户已授权读 skill 代码），只读方式复跑 <code>commands show</code> 与只读子命令，不跑写盘命令。17 条命令逐条定案如下（原 9 待验证 + 5 疑似 + 从确认违例里重验的 <code>kb.check</code> / <code>kb.index</code> / <code>kb.docmap</code>）。</p>
+<table>
+  <tr><th>命令</th><th>定案</th><th>理由</th></tr>
+  <tr><td><code>kb.step</code> · <code>kb.status</code> · <code>kb.bump</code></td><td class="bad">改</td><td>零值「剩余人工 0 项」与「【判断】无」是过程噪声；NEXT / 【条件】 / 【可选】行保留</td></tr>
+  <tr><td><code>kb.check</code></td><td class="bad">改（引擎层为主）</td><td>噪声是引擎 9 行 <code>[ok]</code>；脚本侧只把 4 条支持 <code>--quiet</code> 的守卫在链里传该参数，D 清单与债务行照旧</td></tr>
+  <tr><td><code>kb.wrap</code></td><td class="good">不改</td><td>「剩余人工 1 项」「【条件】涉码轮 → test.full」和状态漂移硬拦提示都是行动项</td></tr>
+  <tr><td><code>kb.index</code></td><td class="good">不改</td><td>只有一行「已生成 N 个生成物」，本身就是结论</td></tr>
+  <tr><td><code>kb.docmap</code></td><td class="good">不改</td><td>6 行各是一个校验维度的结果；并成一句会丢失「哪一维失败」</td></tr>
+  <tr><td><code>kb.new</code> · <code>kb.pit</code> · <code>kb.ref</code></td><td class="good">不改</td><td>族命令输出因子命令而异；SLOT / task key / NEXT / <code>show</code> 数据都是交付物或答案</td></tr>
+  <tr><td><code>env.sync</code></td><td class="good">不改</td><td>chatter 来自 uv，项目侧无控制面</td></tr>
+  <tr><td><code>mutants.step</code> · <code>release.step</code> · <code>review.lane</code> · <code>test.linux-env</code></td><td class="good">不改</td><td>族命令按子命令输出不同；<code>[下一步]</code> / <code>[结果]</code> / <code>[verify]</code> 汇总是操作产物；构建输出是首次诊断依据</td></tr>
+  <tr><td><code>test.ascii</code> · <code>kb.state</code></td><td class="good">不改</td><td>默认只出一行结论</td></tr>
+</table>
+<p><strong>验收已满足：</strong>17 条逐条有定案、无遗漏；判改的 5 条指出了具体输出行；判不改的给出判据归属。名单锁定，后续步骤不再重新讨论范围。</p>
+
+<h3>第 2 步：doc.caps 试点</h3>
+<p>授权前提：用户已授权修改 skill 代码（D4），本步动的 <code>scripts/check_context_caps.py</code> 是项目脚本，不在禁读范围。</p>
+<ul>
+  <li><code>scripts/check_context_caps.py</code>：把 <code>--quiet</code> 的语义翻转为默认（PASS 行默认不打印），显式参数（如 <code>--verbose</code> / <code>--all</code>，名字实现时定）恢复完整 PASS 明细。<code>--strict</code> 语义不变（债务非空即 rc=1）。债务汇总行、<code>[WARN]</code>、<code>[STOP]</code> 三类照旧打印。</li>
+  <li>相关测试（<code>tests/unit/test_memory_bank_docs.py</code> 等引用 <code>check_context_caps</code> 的用例）同步断言：默认无 PASS 行、债务行仍在、<code>[WARN]</code> 与 <code>[STOP]</code> 行仍在、<code>--strict</code> 行为不变。</li>
+  <li>包配置 <code>.commands/doc/config.toml</code> 的 <code>doc.caps</code> 说明补一句默认静默与明细参数；不给它打 <code>silent_success = true</code>（D3）。</li>
+</ul>
+<p><strong>验收：</strong>无参跑 <code>doc.caps</code> 只剩分组标题、债务行、汇总行（当前环境下即 <code>[债务] memory-bank/testing/guards.md</code> 一行 + 3 行处置指引）；<code>--strict</code> 仍 rc=1；<code>test.pkg</code> 全绿。</p>
+
+<h3>第 3 步：批量修 + 引擎收口</h3>
+<p>第 1 步已把名单从「4 确认 + 5 疑似」收窄到 <strong>5 条要改</strong>：<code>kb.check</code>（引擎层为主）+ <code>kb.step/status/bump</code>（零值行）。其余全部不改。</p>
+<ul>
+  <li><code>kb.check</code> 的脚本链：9 条里 <code>check_wording</code>、<code>check_doc_templates</code>、<code>timekit</code>、<code>check_status_drift</code> 四条支持自己的 <code>--quiet</code>（已验证：分别压掉「回写守卫无违规」「新增面检查全部通过」「日期守卫无违规」「status drift guard」四句全绿行），在链的对应命令上把参数传进去。<code>check_status_drift</code> 的低置信 D 清单只压全绿句、D 清单照旧；<code>gen_baseline_recent</code> 的 <code>[债务]</code> 行、三条静默脚本的失败输出都不动。<span class="good">不改</span> <code>kb.docmap</code>（6 行是结果）与 <code>kb.index</code>（一行结论）。</li>
+  <li><code>task_state.py</code>（<code>step</code>）、<code>flip_status.py</code>、<code>bump_doc.py</code>：把「剩余人工 0 项(判断 0 · 条件 0 · 机械 0)」这句零值断言和 <code>kb.bump</code> 的「【判断】无 —— note 已随参数带入」收进显式明细开关；值为非 0 的项、NEXT / 【条件】 / 【可选】行照旧打印。判据：值为 0 的计数不是行动项。</li>
+  <li>引擎 <code>run.py</code>：<code>silent_success</code> 任务的成功路径把逐条 <code>[ok] &lt;task&gt; (耗时)</code> 聚合为一条最终结论行或不再逐条打；失败路径的 <code>[FAIL]</code> 与协议行转述逐字不变。<code>_conclusions()</code> 的结论行锚点与末 N 行兜底保持不动。</li>
+  <li><code>test_engine.py</code> 加/改测试：静默任务成功不打逐条 <code>[ok]</code>；信息类（<code>kb.active</code>）仍全文；失败路径全文不变。按项目纪律同步文件头「测试计划」清单。</li>
+  <li><strong>红线：</strong>5 条已静默测试命令的结论行（<code>N passed</code> / <code>TOTAL</code>）必须保留，引擎测试钉住；不许以省 token 为名把结论也省掉。</li>
+</ul>
+<p><strong>验收：</strong>5 条要改命令的默认输出都只剩结论 + 实际存在的行动项；判不改的命令输出逐字不变；<code>test.full</code> / <code>test.pkg</code> 全绿。</p>
+<p><strong>行动项不丢的可证伪判据（逐项命名测试）：</strong>改脚本时同步加单测，断言下列行在默认静默后<strong>仍打印</strong> —— ① <code>scripts/check_context_caps.py</code> 的 <code>[债务]</code> 与 <code>[WARN]</code> / <code>[STOP]</code> 行（致 <code>tests/unit/test_memory_bank_docs.py</code>，可复用第 2 步的「债务行仍在」「WARN/STOP 仍在」断言）；② <code>check_status_drift</code> 的低置信 D 清单行；③ <code>task_state.py step</code> 的 <code>NEXT:</code> 行；④ <code>flip_status.py</code> 与 <code>bump_doc.py</code> 的 <code>【条件】</code> / <code>【可选】</code> 行。任一行被过滤过宽而消失，对应单测必须变红，并纳入 <code>test.full</code> 闸门。失败路径另由 <code>test_engine.py</code> 的 <code>test_run_failure_*</code> 系列守门（<code>[FAIL]</code> + 协议行逐字不变）。</p>
+
+<h3>第 4 步：文档、守卫、收尾</h3>
+<ul>
+  <li><code>.agents/skills/commands/references/howto-add-command.md</code>：在「低噪音包」小节新增「成功静默分类」：信息类 / 过程型 / 交付语句型三类的定义与默认输出，判据是「这行是结果还是过程」；在「第 4 步写法」的收录动作里加一条必答分类项；在「收完自检三句」后补一句「默认跑一次看输出有几行是过程 chatter」。</li>
+  <li><strong>不动的：</strong>commands SKILL.md（现 2945/3000，仅余 55 字符）、AGENTS.md（4978/5000 自限）、引擎配置校验（D7）。原则单点在 <code>howto-add-command.md</code>，不另造第二张表。</li>
+  <li>守卫收口：引擎测试随 <code>test.full</code> 每次提交跑；收录协议把分类变成必答项。凡非确定性的分类缺失按 D7 不静默降级，保持原输出。</li>
+  <li>收尾按项目规程：code-review 分批评审 → <code>kb.wrap</code> 记账 → 事实回写 → <code>test.full</code> 闸门。</li>
+</ul>
+<p><strong>验收：</strong>docs-sync-audit 与 <code>doc.drift</code> 不报漂移；<code>doc.caps</code>、<code>kb.check</code>、<code>kb.docmap</code>、<code>test.full</code> 全绿；commit 闸门的 Review trailer 齐备。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>已全部拍板，无未决项。两轮 grilling 的结论见 §06；第 1 步验证后若出现新的改/不改判断，按 §04 写入定案表并在变更记录追加一行，不再回炉拍板（Q4 已授权「验证后再决定」）。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>D1–D6 拍板于 2026-12-10 两轮 grilling；D7 为用户对本轮推荐的全量确认；D8 为第 1 步源码验证后按 Q4 授权落定的名单。</p>
+<table>
+  <tr><th>编号</th><th>结论</th><th>出处</th></tr>
+  <tr><td>D1</td><td>原则措辞：成功只出结论/交付物 + 行动项；PASS/进度/计数默认隐藏；明细走 <code>show</code> 或命令自带明细参数；不新增全局 <code>--verbose</code>。</td><td>第 1 轮 Q1（两轮同题，第 2 轮重述后采纳）</td></tr>
+  <tr><td>D2</td><td>两类豁免：输出即结果的命令、那句「成功」就是交付物的命令，都保持全文；判据是「结果是过程」的语义，不是措辞。</td><td>第 2 轮 Q2</td></tr>
+  <tr><td>D3</td><td>机制：校验类命令走脚本层默认静默（PASS 进显式参数、行动项永远显示），<code>silent_success</code> 旗标仍只留给 pytest 类；不给 <code>doc.caps</code> 打旗标（会藏掉债务行）。</td><td>第 2 轮 Q3(a)</td></tr>
+  <tr><td>D4</td><td>引擎逐条 <code>[ok]</code> chatter 真正消掉需要动 skill 代码 —— <strong>用户已显式授权修改 skill 代码</strong>，列入计划并随第 3 步实施。</td><td>用户 2026-12-10 指令「Q3 授权修改skill代码」</td></tr>
+  <tr><td>D5</td><td>范围（由 D8 收敛）：初定 4 个确认违例 + 5 个疑似纳入、9 个不确定先验证再决定；验证后收窄为 5 条要改。</td><td>第 1 轮 Q4 + 用户「Q4 不确定的先验证再决定」</td></tr>
+  <tr><td>D6</td><td>文档落点：原则只写进 <code>howto-add-command.md</code>；commands SKILL.md 与 AGENTS.md 不动。</td><td>用户「Q5 加到howto-add-command.md中应该就可以了」</td></tr>
+  <tr><td>D7</td><td>防回潮：收录协议加一条必答分类、引擎测试守住静默语义；不改引擎配置校验；其余按推荐。</td><td>第 2 轮 Q5/Q6 + 用户「其余按推荐」</td></tr>
+  <tr><td>D8</td><td>验证定案：要改名单收窄为 <code>doc.caps</code>、<code>kb.check</code>、<code>kb.step/status/bump</code> 五条。<code>kb.index</code>（一行结论）、<code>kb.docmap</code>（6 行各是一维结果）、<code>kb.wrap</code>（输出是行动项）、<code>env.sync</code>（外部 uv）与四个族命令全部不改；零值「剩余人工 0 项」判为过程噪声、NEXT / 【条件】判为行动项。名单锁定，除非实测行为与源码不一致不改。</td><td>2026-12-10 第 1 步源码验证 + Q4 授权「验证后再决定」</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>行动项被一起静默掉</td><td>脚本「默认静默」一刀切，把债务/告警/漂移的打印也删了</td><td>第 2、3 步验收都要求「行动项一条不丢」；<code>doc.caps</code> 的债务行逐字核对；测试钉住</td></tr>
+  <tr><td>信息类命令被误静默</td><td>按命令名或输出里的「成功」字样判类型</td><td>D2 的语义判据；引擎测试钉住 <code>kb.active.silent_success == False</code>；信息类名单逐字不改验收</td></tr>
+  <tr><td>直接给 <code>doc.caps</code> 打 <code>silent_success</code></td><td>图省事用引擎旗标代替脚本层改造</td><td>D3 明确禁止；引擎结论行锚点不匹配时兜底末 3 行，会藏掉债务行（§02 已写为陷阱）</td></tr>
+  <tr><td>失败路径被静默</td><td>引擎收口时改动分支过宽，把 <code>[FAIL]</code> 与协议行一并压掉</td><td>第 3 步红线：失败路径逐字不变；<code>test_run_failure_*</code> 系列测试守门</td></tr>
+  <tr><td>验证写盘</td><td>第 1 步若实跑 <code>kb.step/status/bump/wrap</code> 的带写参数会改状态</td><td>第 1 步已按源码验证完成、零写盘；后续复验也只读脚本或跑只读子命令，不实跑写命令</td></tr>
+  <tr><td>文档数字超 cap</td><td><code>howto-add-command.md</code> 增内容后越过阅读预算</td><td>增补前先看 <code>doc.caps</code>；超了按触顶固定动作外迁 <code>attachments/</code>，不压文案</td></tr>
+  <tr><td id="r1">R1 · 提交切分</td><td>多文件改动挤在一笔提交里</td><td>第 1 步验证一笔（纯记录）；第 2 步试点一笔；第 3 步脚本批与引擎收口各一笔；第 4 步文档与守卫一笔。每笔单独走评审，全部落地后补一次接缝终审</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-10-1112</span> 初版：依据两轮 grilling（D1–D7）与 80 条命令审计 + 本机复跑取证；四步实施（验证 → 试点 → 批量 → 收口）。</li>
+  <li><span class="tag">R1 · 26-12-10-1120</span> 第 1 步源码验证完成（D8）：名单收窄为 5 条要改，<code>kb.index</code>/<code>kb.docmap</code>/<code>kb.wrap</code>/<code>env.sync</code> 与四族命令改判不改；<code>kb.check</code> 的战场从脚本移到引擎 <code>[ok]</code> 与四条守卫的 <code>--quiet</code>；§02 分类表、§04 第 1/3 步、§06 D8 同步更新。</li>
+  <li><span class="tag">R2 · 26-12-10-1128</span> 提交前评审三处修正：§01 验收表第 1 行改写为五条要改名单并按 D8 明示 <code>kb.docmap</code> 不改；§04 第 3 步补「行动项不丢」的逐项命名测试判据（债务/D 清单/NEXT/【条件】）；§04 第 1 步的「14 条」改为「17 条」并注明构成。全部经 <code>review.check</code> 引文逐字通过。</li>
+  <li><span class="tag">R3 · 26-12-10-1134</span> 复评三处修正：§04 第 1 步表补「+ 3 重验，共 17 条」；可证伪测试判据与第 2 步断言各补 <code>[WARN]</code>/<code>[STOP]</code> 不被静默；正文 meta <code>doc-updated</code> 与头部对齐到 1128→1134。全部经 <code>review.check</code> 引文逐字通过。</li>
+</ul>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,15 @@
+key: command-silent-success
+topic: command-silent-success
+plan: memory-bank/plans/26-12-10-1112-plan-command-silent-success.html
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-10 11:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 两轮 grilling + 80 条命令审计 + 源码验证，出计划并锁定 5 条要改名单（D8）
+hold: ''
+checksum: 129a97857ea931c5225569fde04e2cccdd410c8bed247871331248754356b0f3
