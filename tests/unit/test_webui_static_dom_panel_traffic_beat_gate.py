@@ -43,6 +43,9 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
     抢跑 —— S3 一拍一次钉档: 判定帧从 store 快照一次钉真值档 84, 本拍 y 钉序列全程恒 84,
     收敛帧不再落档; 记账 st.yMax 判定帧即换; 红绿双验: 旧两段式(判定帧显示档 -> 收敛帧真值档)
     红 4 项见场景节注) +
+  G13b 偶发 4 曲线根治(26-12-11 评审 major): span 缺席(haveVp=false)判定帧仍钉 y 真值档 42,
+    u.scales.y.max === anim.yMax(两把尺根治, I4 一把尺), x 仍交 auto(x/y 解耦); 红绿双验: 修复前
+    y 钉档绑在 haveVp 门内 -> 红 2 项, 修复后绿 +
   G14 F5-3 GET 换列重基(plan §03 F5-3, S4-1: 换列尾点对齐断言 —— 换列后末段端点无一帧错位;
     评审 r1-F1 增「记账缝」检查点): GET 落袋标记 swap 置位(_qbStreamOnLoad)后首判定帧 L1 prev
     取新列尾同 t 点(尾位真值自身)重基 —— 旧 shown 不跨换列写进新列尾(尾点即真值,
@@ -718,6 +721,31 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
     u._qbBeat.anim === null && u.data[1][6] === 80 && u.scales.y.max === 84
     && ySeqEnd.every((v) => v === 84) && u._qbBeat.yMax === 84);
   invAll(u, STEP, [], "G13");
+}
+// —— G13b 偶发 4 曲线根治(26-12-11 评审 major): span 缺席(haveVp=false)判定帧仍钉 y 真值档 ——
+//          根因 = 旧代码把 y setScale 绑在 haveVp(x 视口)门内, span 缺席时 y 交 auto 按可视窗重推,
+//          与 anim.yMax=yMaxBeat(全列快照)两把尺分叉 —— 原生 series/辉光走 scale 尺、锚点/粒子/
+//          尾光点走 anim 尺, 同一列画到两个 y = 偶发整条重影(4 曲线, calm 档 blurCap=0 退清晰实线)。
+//          修复后 y 无条件钉真值档, u.scales.y.max === anim.yMax 恒成立(I4 一把尺), x 仍只在
+//          haveVp 时钉(span 缺席退 auto, x/y 解耦)。红绿双验: 修复前(y 钉档在 haveVp 门内)
+//          本场景红 2 项(判定帧零 y 钉档 / scales≠anim); 修复后绿。 ——
+{
+  beats.length = 0; timerMap.clear();
+  const col = mkCol(1030, 6, 40, 20);          // 全列峰 40 -> 真值档 42
+  const u = mkU(col[0], col[1], col[2]);
+  u._qbBeat = mkBeat(1180, STEP, 0, 30, 20);   // span=0 -> haveVp=false(meta 缺席回落 st.span=0)
+  self._qbCharts = { global: u };
+  self.qbHistData = undefined;                 // span_s 缺席 -> spanNom=0
+  const yCnt = u.setScaleLog.filter((e) => e[0] === "y").length;
+  self._qbBeatStart("global", u);
+  const ySeq = u.setScaleLog.filter((e) => e[0] === "y").slice(yCnt);
+  const a = u._qbBeat && u._qbBeat.anim;
+  ok("G13b 根治 haveVp=false: 判定帧仍钉 y 真值档 42(y 钉档不随 x 视口 span 缺席跳过)",
+    ySeq.length === 1 && ySeq[0][1] === 0 && ySeq[0][2] === 42);
+  ok("G13b 根治 haveVp=false: u.scales.y.max === anim.yMax(显示面一把尺, 无两把尺分叉)",
+    !!a && a.yMax === 42 && u.scales.y.max === 42);
+  ok("G13b 根治 haveVp=false: x 视口仍交 auto(span 缺席不钉 x, x/y 钉档解耦)",
+    u.setScaleLog.slice(yCnt).filter((e) => e[0] === "x").length === 0);
 }
 // —— G14 F5-3 GET 换列重基(plan 26-11-26-2333 §03 F5-3, S4-1): GET 落袋重建显示列后, L1
 //          prev 不再取旧 shown 跨换列收敛(t=0 把旧显示值写进新列尾 —— 末段端点错位一拍,

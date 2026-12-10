@@ -555,8 +555,8 @@ def test_frontend_qb_traffic_yaxis_and_annotation():
     # draw = 尾点插值(_qbDrawTail) → 限速线 → 曲线辉光 → 锚(系列之上) → 画层还原(_qbDrawEnd)
     assert "drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk)]" in js, \
         "缺缺口斜纹 drawClear 钩子(恒最底; S1 单域贯穿: begin→斜纹, end 在 draw 段末)"
-    assert "drawAxes: [(u) => this._qbDrawFx(u, tk)]" in js, \
-        "drawAxes 只挂 fx 装饰段(轴/网格/刻度同域随数据滑; 不得再 begin)"
+    assert "drawAxes: [(u) => this._qbDrawYAxisResume(u), (u) => this._qbDrawFx(u, tk)]" in js, \
+        "drawAxes 段首须 _qbDrawYAxisResume(Y 轴固定后补回 translate) 再挂 fx 装饰段"
     assert "draw: [(u) => this._qbDrawTail(u, tk), (u) => this._qbDrawLimits(u, tk)," in js, \
         "缺限速虚线 draw 钩子(画在系列之上; S5 前置 _qbDrawTail 尾点插值)"
     assert "(u) => this._qbDrawFxAnchor(u, tk),\n            (u) => this._qbDrawEnd(u)]" in js, \

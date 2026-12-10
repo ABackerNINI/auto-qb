@@ -21,5 +21,10 @@ events:
   step: ''
   from: ''
   to: 'S1-S5 实施落地+主验收: 单域贯穿/判据反转/辉光末段去重/隐藏收口redraw/回场判据; 修 n 未定义+xsN 基线笔误+测试桩 redraw 缺口+清 tests_workscenarios 残留; e2e 四判据与全量闸全绿'
+- time: 2026-12-11 07:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '收尾回归修复: Y轴刻度axis.stroke回调抵消本帧位移(drawAxes段首恢复)只钉速度刻度; 偶发4曲线整条重影根治=判定帧y档无条件钉真值档移出haveVp门使u.scales.y.max恒等anim.yMax+辉光yOf改u.valToPos同源; 新增beat_gate G13b(span缺席仍钉y)与e2e重影判据, 反向验证G13b精准红; test.full 7671pass/99%, code-review复评零新增'
 hold: ''
-checksum: 607942c0a89177f303e5bc59169bc0d9bf0b2ff3964c0eeab1f4f5925060917d
+checksum: 984ddacf296f93cf0fd7702d0e02caf76a2dd830b402b628aa774fc926d4a6fe

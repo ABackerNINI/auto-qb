@@ -141,10 +141,14 @@ installRouteCleanup(test);   // 本文件全部用例收尾时卸载全部 route
  *     = 从在途位续滑的重启拍(disp>0、needsShift=true, dxN>0 过滤不掉), 进推进拍段被归为
  *     追平拍并吃 per-run 断言(行程下限按本拍自身位移折算, 见该案注)。
  *
- * 三症状判据改写(plan 26-12-10-1049 S1-S5): 轴刻度由「零位移」反转为「随 L0 同量滑移」
- * (非 Lv 标签 CTM.e > 2 且与 stroke 同量, 一帧一次 translate + 一对 save/restore); 辉光
- * lineTo 脱离 tail 相位门独立采集, L1 拍止 n-2 / 静止拍回 n-1; 新增 hidden->visible 同 seq
- * 回场用例(隐藏收口一次 redraw、零残留 rAF、末帧像素=真值帧), 四皮肤覆盖。
+ * 三症状判据改写(plan 26-12-10-1049 S1-S5): 轴刻度由「零位移」反转为「随 L0 同量滑移」;
+ * 26-12-11 Y 轴固定回归再校: X 轴时间刻度随 L0 滑(CTM.e > 2 且与 stroke 同量), Y 轴速度
+ * 刻度钉左缘(CTM.e≈0, axis.stroke 回调抵消 translate), 一帧 +px/-px/+px 三段 translate +
+ * 一对 save/restore; 辉光 lineTo 脱离 tail 相位门独立采集, L1 拍止 n-2 / 静止拍回 n-1;
+ * hidden->visible 同 seq 回场用例(隐藏收口一次 redraw、零残留 rAF、末帧像素=真值帧), 四皮肤覆盖。
+ * 26-12-11 偶发 4 曲线(整条重影)回归钉: 强制 anim.yMax 与 u.scales.y.max 分叉(制造"两把尺"),
+ * 逐点比辉光 lineTo 的 y 与原生 Path2D 同点 y —— 必须逐点贴合(辉光 y 映射走 valToPos 与原生同源),
+ * 修复前同一数据点错开数十 px(截图实证每轨双线), 修复后 y 差 < 1px。
  */
 
 const N = 60;
@@ -956,7 +960,11 @@ test.describe('节拍动效 · 裁剪面机制探针(F5+P6/A6, plan 26-11-14-131
         const u = vm._qbCharts && vm._qbCharts.torrent;
         if (!u || !u.ctx || !u.bbox) throw new Error('unbuilt');
         window.__cp = { frames: [], sawPreview: false, done: false };
-        const orig = u.hooks.drawAxes[0];
+        // drawAxes[0] 自 26-12-11 起是 _qbDrawYAxisResume(Y轴固定恢复), fx 装饰段顺移到 [1];
+        // 按函数名定位真 fx 钩子, 避免钩子顺序再变时包错(包到 resume 会记不到 clip 恒空)。
+        const fxIdx = u.hooks.drawAxes.findIndex((h) => String(h).includes("_qbDrawFx"));
+        const oi = fxIdx >= 0 ? fxIdx : 0;
+        const orig = u.hooks.drawAxes[oi];
         const kc = u.ctx;
         const oRect = kc.rect.bind(kc);
         kc.rect = function (x, y, w, h) {
@@ -966,7 +974,7 @@ test.describe('节拍动效 · 裁剪面机制探针(F5+P6/A6, plan 26-11-14-131
           }
           return oRect(x, y, w, h);
         };
-        u.hooks.drawAxes[0] = function (uu) {
+        u.hooks.drawAxes[oi] = function (uu) {
           window.__cp.rects = [];
           const r = orig.apply(this, arguments);
           try {
@@ -1813,14 +1821,21 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
       const rec = { translate: [], fillText: [], stroke: [], tailMoves: [], tailLines: [],
         glowLines: [], paths: [], saves: 0, restores: 0 };
       let phase = '';
+      let axis = '';
       const eOf = () => { const m = ctx.getTransform ? ctx.getTransform() : null; return m ? m.e : 0; };
       const tr0 = ctx.translate, ft0 = ctx.fillText, sk0 = ctx.stroke;
       const mv0 = ctx.moveTo, lt0 = ctx.lineTo, sv0 = ctx.save, rs0 = ctx.restore;
       ctx.translate = function (x, y) { rec.translate.push({ x: x, e: eOf() }); return tr0.call(this, x, y); };
       ctx.fillText = function () {
-        rec.fillText.push({ e: eOf(), s: String(arguments[0]) });
+        rec.fillText.push({ e: eOf(), s: String(arguments[0]), axis: axis });
         return ft0.apply(this, arguments);
       };
+      // 轴归属: uPlot 每轴绘制开头调 axis.stroke(u,i); i===1 是 Y 轴(26-12-11 Y轴固定回调同一时机)。
+      // 包一层标记 axis, 后面 fillText 据此判 X/Y, 不用猜文本格式。
+      const ax0 = u2.axes && u2.axes[1] && u2.axes[1].stroke;
+      const ax1 = u2.axes && u2.axes[0] && u2.axes[0].stroke;
+      if (ax1) u2.axes[0].stroke = function () { axis = 'x'; return ax1.apply(this, arguments); };
+      if (ax0) u2.axes[1].stroke = function () { axis = 'y'; return ax0.apply(this, arguments); };
       ctx.stroke = function () { rec.stroke.push({ e: eOf() }); return sk0.apply(this, arguments); };
       ctx.save = function () { rec.saves++; return sv0.apply(this, arguments); };
       ctx.restore = function () { rec.restores++; return rs0.apply(this, arguments); };
@@ -1871,6 +1886,8 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
       const redrawError = null;
       ctx.translate = tr0; ctx.fillText = ft0; ctx.stroke = sk0;
       ctx.moveTo = mv0; ctx.lineTo = lt0; ctx.save = sv0; ctx.restore = rs0;
+      if (ax1) u2.axes[0].stroke = ax1;
+      if (ax0) u2.axes[1].stroke = ax0;
       if (h0) hooks[0] = h0;
       if (hg) hooks[2] = hg;
       if (PP) { PP.moveTo = pm0; PP.lineTo = pl0; }
@@ -2013,7 +2030,7 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
   const near = (a, b, tol) => Math.abs(a - b) <= tol;
 
   for (const skin of SKINS) {
-    test(`[${skin}] 轴刻度随内容滑移 + 每轨尾线唯一 + rewin 一格滑入有中间帧 @fast`, async ({ page, request }) => {
+    test(`[${skin}] X轴刻度随内容滑移/Y轴速度刻度固定 + 每轨尾线唯一 + rewin 一格滑入有中间帧 @fast`, async ({ page, request }) => {
       test.setTimeout(90_000);
       await pumpStop(request).catch(() => null);
       await stubFlags(page);
@@ -2031,23 +2048,35 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
         '数据必须一次落最终快照(列尾 t = 目标锚)').toBe(true);
       expect(p.cellPx, '一格像素须 > 2px(判据有效前提)').toBeGreaterThan(2);
 
-      /* 钉 1: L0 单域贯穿 —— 轴/刻度与曲线同滑, 一帧一次 translate + 一对 save/restore */
-      const tx = p.rec.translate.filter((t) => Math.abs(t.x) > 2);
-      expect(tx.length, '单域贯穿后一帧恰一段 >2px translate, 实测 ' + tx.length).toBe(1);
+      /* 钉 1: L0 单域贯穿 + Y 轴固定(26-12-11) —— begin 起 +px, Y 轴 stroke 期间临时
+       * -px(速度刻度钉左缘), drawAxes 段首 +px 恢复; 曲线/装饰/X 轴刻度全程在滑移域,
+       * save/restore 仍逐帧一对。 */
+      const pxMoves = p.rec.translate.filter((t) => Math.abs(t.x) > 2);
+      expect(pxMoves.length, '一帧须 +px/-px/+px 三段 translate(begin/Y轴抵消/恢复), 实测 '
+        + pxMoves.length + ' 段=' + JSON.stringify(pxMoves.map((t) => Math.round(t.x)))).toBe(3);
+      expect(pxMoves[0].x > 2 && pxMoves[1].x < -2 && pxMoves[2].x > 2,
+        'translate 序列须为正/负/正(净 +px 供曲线滑, Y 轴段临时归零)').toBe(true);
       expect(p.rec.saves, 'save/restore 须逐帧配平: save=' + p.rec.saves
         + ' restore=' + p.rec.restores).toBe(p.rec.restores);
       expect(p.rec.fillText.length, '本帧须画出 x/y 轴标签(fillText 判据非空)').toBeGreaterThan(0);
-      // _qbDrawFx 的 "Lv..." 角标属装饰层(本就该滑), 判据只看轴刻度非 Lv 标签
-      const axisLabels = p.rec.fillText.filter((t) => !/^Lv\./.test(t.s));
-      const shiftedLabels = axisLabels.filter((t) => t.e > 2);
-      expect(shiftedLabels.length, '全部轴刻度须随 L0 平移(CTM.e > 2), 实测 '
-        + shiftedLabels.length + '/' + axisLabels.length
-        + ' (样本=' + JSON.stringify(axisLabels.slice(0, 3)) + ')').toBe(axisLabels.length);
-      const labelE = shiftedLabels.reduce((sum, t) => sum + t.e, 0) / shiftedLabels.length;
+      // 轴归属由探针包 axis.stroke 标记(非文本猜测)。drawAxes 装饰段(_qbDrawFx 的 Lv 角标)在
+      // Y 轴 stroke 之后、resume 之前执行, 会继承 axis='y' 标记 —— 用 Lv 前缀排除(装饰本就该滑)。
+      const axisLabels = p.rec.fillText.filter((t) => (t.axis === 'x' || t.axis === 'y')
+        && !/^Lv\./.test(t.s));
+      const xLabels = axisLabels.filter((t) => t.axis === 'x');
+      const yLabels = axisLabels.filter((t) => t.axis === 'y');
+      expect(xLabels.length > 0 && yLabels.length > 0,
+        '须同时采到 X/Y 轴刻度 (x=' + xLabels.length + ' y=' + yLabels.length + ')').toBe(true);
+      expect(xLabels.filter((t) => t.e > 2).length,
+        'X 轴时间刻度须随 L0 平移(CTM.e > 2)').toBe(xLabels.length);
+      expect(yLabels.filter((t) => Math.abs(t.e) < 1).length,
+        'Y 轴速度刻度须固定(CTM.e ~ 0, 样本=' + JSON.stringify(yLabels.slice(0, 3)) + ')')
+        .toBe(yLabels.length);
+      const labelE = xLabels.reduce((sum, t) => sum + t.e, 0) / xLabels.length;
       const strokes = p.rec.stroke.filter((s) => s.e > 2);
       expect(strokes.length, '斜纹/曲线/装饰仍须在平移域内(stroke CTM.e > 2)').toBeGreaterThan(0);
       const strokeE = strokes.reduce((sum, s) => sum + s.e, 0) / strokes.length;
-      expect(near(labelE, strokeE, 1), '轴标签与曲线 stroke 须共用同一 translate 量: '
+      expect(near(labelE, strokeE, 1), 'X 轴标签与曲线 stroke 须共用同一 translate 量: '
         + labelE.toFixed(2) + ' vs ' + strokeE.toFixed(2)).toBe(true);
 
       /* 钉 2: 每轨尾线唯一 —— 原生 Path2D 止于 n-2, ctx 叠描每轨恰一段到 n-1 */
@@ -2153,6 +2182,70 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
       expect(res.maxGlowX, '静止态辉光末点须回到 n-1 x=' + res.xn1.toFixed(1)
         + ', 实测 ' + res.maxGlowX.toFixed(1) + ' (缺尾段回归钉)')
         .toBeGreaterThanOrEqual(res.xn1 - 2);
+    });
+
+
+    /**
+     * 偶发 4 曲线(整条重影, 26-12-11)回归钉: 截图实证每轨两条形态完全相同、上下偏移的实线。
+     * 根因 = _qbDrawFxCurveGlow 用 a.yMax 映射整条曲线, uPlot 原生 series 用 u.scales.y.max;
+     * setData 后 auto-y 与 anim 钉档"两把尺"分叉时, 同一列被画到两个 y -> 整条重影(calm 档
+     * blurCap=0 退化为清晰实线, 视觉即 4 条)。本用例强制 a.yMax = scale.max×3 制造分叉,
+     * 逐点比辉光 lineTo 的 y 与原生 Path2D 同列点 y: 修复前错开数十 px, 修复后 < 1px。
+     */
+    test(`[${skin}] 辉光 y 与原生 series 同源(强制 anim/scale 分叉, 整条重影不回归) @fast`, async ({ page, request }) => {
+      test.setTimeout(90_000);
+      await pumpStop(request).catch(() => null);
+      await stubFlags(page);
+      await stubTrafficColumn(page, 2);
+      await openApp(page, skin);
+      await openTorrentTraffic(page);
+      const r = await page.evaluate(`(async () => {
+        const vm = ${INST};
+        const base = vm._qbCharts && vm._qbCharts.torrent;
+        if (!base || !base.data || !base.data[0]) return { error: 'unbuilt' };
+        const xs0 = base.data[0], n = xs0.length, step = xs0[1] - xs0[0], anchor0 = base._qbBeat.anchor;
+        const pts = new Array(n);
+        for (let i = 0; i < n; i++) pts[i] = { t: anchor0 + step + (i - (n - 1)) * step, up: 1000, dl: 2000 };
+        pts[n - 1].up = 116.52; pts[n - 1].dl = 116.52;
+        const stQ = vm._qbStreams && vm._qbStreams.torrent; if (stQ) stQ.swap = false;
+        if (!vm._qbChartBuild('torrent', pts)) return { error: 'craft build failed' };
+        const u = vm._qbCharts.torrent, st = u._qbBeat;
+        if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+        const a = st.anim;
+        if (!a || !(a.yMax > 0)) return { error: 'no anim yMax' };
+        const scaleMax = u.scales.y.max, animMax = a.yMax;
+        a.yMax = animMax * 3;   // 制造 anim 钉档与 scale 可视档分叉(重影触发条件)
+        const ctx = u.ctx;
+        const pxRatio = (typeof uPlot !== 'undefined' && uPlot.pxRatio) || 1;
+        const rec = { pathY: [], glowY: [] };
+        let phase = '';
+        const PP = window.Path2D && Path2D.prototype;
+        const pm0 = PP && PP.moveTo, pl0 = PP && PP.lineTo;
+        if (PP) {
+          PP.moveTo = function (x, y) { rec.pathY.push(y); return pm0.call(this, x, y); };
+          PP.lineTo = function (x, y) { rec.pathY.push(y); return pl0.call(this, x, y); };
+        }
+        const lt0 = ctx.lineTo;
+        ctx.lineTo = function (x, y) { if (phase === 'glow') rec.glowY.push(y); return lt0.call(this, x, y); };
+        const hooks = u.hooks && u.hooks.draw, hg = hooks && hooks[2];
+        if (hg) hooks[2] = function (uu) { phase = 'glow'; try { return hg(uu); } finally { phase = ''; } };
+        for (const i of [1, 2]) if (u.series[i]) u.series[i]._paths = null;
+        u.redraw();
+        await new Promise((r) => queueMicrotask(r));
+        if (PP) { PP.moveTo = pm0; PP.lineTo = pl0; }
+        ctx.lineTo = lt0; if (hg) hooks[2] = hg;
+        a.yMax = animMax;
+        return { error: null, scaleMax, animMax, fakeAnim: animMax * 3,
+          pathN: rec.pathY.length, glowN: rec.glowY.length,
+          // 取中段同列点(避开裁掉的末段): 同一 v=1000/2000 在两层的 y 必须一致
+          pathMidY: rec.pathY.length ? rec.pathY[Math.floor(rec.pathY.length * 0.3)] : -1,
+          glowMidY: rec.glowY.length ? rec.glowY[Math.floor(rec.glowY.length * 0.3)] : -1 };
+      })()`);
+      expect(r.error, '重影探针失败: ' + r.error).toBe(null);
+      expect(r.glowN, '辉光须有 lineTo 实料').toBeGreaterThan(0);
+      expect(Math.abs(r.pathMidY - r.glowMidY), '强制 anim/scale 分叉后辉光 y 仍须贴合原生 series: '
+        + 'pathMidY=' + r.pathMidY.toFixed(2) + ' glowMidY=' + r.glowMidY.toFixed(2)
+        + ' (修复前错开数十 px = 整条重影 4 曲线)').toBeLessThan(1);
     });
 
     test(`[${skin}] hidden->visible 同 seq 回场: 收口必重绘 + 无残留 rAF @fast`, async ({ page, request }) => {

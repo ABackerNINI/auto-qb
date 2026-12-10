@@ -3603,15 +3603,19 @@ window.AQB_QB_TRAFFIC = {
       const tracks = st && st.tracks;
       if (!tracks || (!(tracks.up.level > 0) && !(tracks.dl.level > 0))) return;
       const a = st.anim && st.anim.phase !== "tail" ? st.anim : null;
-      const yMax = a && a.yMax > 0 ? a.yMax
-        : (u.scales && u.scales.y && u.scales.y.max > 0 ? u.scales.y.max : 1);
       const px = this._qbCanvasScale(u);
       const ctx = u.ctx;
       const L = u.bbox.left / px;
       const T = u.bbox.top / px;
       const W = u.bbox.width / px;
       const H = u.bbox.height / px;
-      const yOf = (v) => T + H * (1 - Math.min(v, yMax) / yMax);
+      /* 4 曲线重影修复(26-12-11): 辉光必须画在 uPlot 原生 series 同一把 y 尺上。原实现用
+       * anim.yMax 自算 T+H(1-v/yMax), 但原生 series 用 u.scales.y(判定帧 setData 后可能被
+       * auto-y 重推, 与 anim 钉档两把尺) —— 两尺不同源时同一列被画到两个 y, 整条错开 = 每轨
+       * 双线(calm 档 blurCap=0 退化为清晰实线即用户看到的偶发 4 曲线)。改用 valToPos 直接吃
+       * 原生 scale, 与 uPlot 内部 series 路径同一映射, 恒贴合; 越界值由下方严格绘图区 clip 收掉。
+       * valToPos 回 CSS 像素且相对绘图区(见 _qbCanvasScale 注), 绝对 y 加 T。 */
+      const yOf = (v) => T + u.valToPos(v, "y");
       const xs = u.data[0];
       const blurCap = _QB_FX_BLUR_CAPS[cfg.palette] != null
         ? _QB_FX_BLUR_CAPS[cfg.palette] : _QB_FX_BLUR_CAPS.neon;
@@ -3765,6 +3769,10 @@ window.AQB_QB_TRAFFIC = {
       const rect0 = ctx.rect;
       ctx.save();
       ctx.translate(px, 0);
+      // Y 轴固定(26-12-11): 记下本帧位移量, 供 Y 轴 stroke 回调临时抵消(左侧速度刻度不滑),
+      // drawAxes 段首恢复。X 轴/网格/曲线/装饰仍随本 translate 一起滑。
+      u._qbDrawShiftPx = px;
+      u._qbDrawYAxisUnshifted = false;
       // F7: 反平移必须落在 clip **路径构建之前** —— rect/moveTo 角点在调用时即按当前 CTM
       // 变换并存为设备坐标, 事后 translate 不回溯已建路径(旧 clip 包装下错时机)。这里在
       // rect() 里把 x 预退 back(=px / CTM.a), 视口级 clip 恒钉真视口(pxRatio>1 亦正确);
@@ -3782,10 +3790,38 @@ window.AQB_QB_TRAFFIC = {
     },
     _qbDrawEnd(u) {
       if (!u || !u._qbDrawShifted) return;
+      // 防御: 若 Y 轴抵消回调后 drawAxes 恢复未落地(异常帧), 这里兜底补回 translate,
+      // 保证 restore 前 CTM 与 begin 之后一致, 不把半程位移漏给下一帧。
+      if (u._qbDrawYAxisUnshifted && u._qbDrawShiftPx > 0) {
+        u.ctx.translate(u._qbDrawShiftPx, 0);
+        u._qbDrawYAxisUnshifted = false;
+      }
+      u._qbDrawShiftPx = 0;
       if (u._qbDrawClipRect0) u.ctx.rect = u._qbDrawClipRect0;
       u._qbDrawClipRect0 = null;
       u._qbDrawShifted = false;
       u.ctx.restore();
+    },
+    /* Y 轴固定: uPlot 轴循环(X 刻度 → Y 刻度 → 网格 → ticks)只在每轴绘制**开头**调用
+     * axis.stroke(k, i)(vendor 1.6.32 源实证 Dl.axes 循环体 f=e.stroke(k,l)), 且循环末尾
+     * 才触发 drawAxes hook —— 这是 X/Y 轴之间唯一可用的插入点。i===1 是 Y 轴: 此刻把
+     * _qbDrawBegin 施加的 translate(px) 临时抵消, 让 Y 轴速度刻度/轴标/ticks 钉在左缘;
+     * drawAxes hook 段首由 _qbDrawYAxisResume 补回, 其后网格/系列/装饰继续随内容滑。
+     * stroke 回调必须返回颜色(被当 axis strokeStyle 用), 副作用只改 CTM 不动 save/restore ——
+     * 配平仍 begin/end 各一次。 */
+    _qbYAxisStroke(u, i, color) {
+      if (i === 1 && u && u._qbDrawShifted && u._qbDrawShiftPx > 0
+        && !u._qbDrawYAxisUnshifted) {
+        u.ctx.translate(-u._qbDrawShiftPx, 0);
+        u._qbDrawYAxisUnshifted = true;
+      }
+      return color;
+    },
+    _qbDrawYAxisResume(u) {
+      if (u && u._qbDrawYAxisUnshifted && u._qbDrawShiftPx > 0) {
+        u.ctx.translate(u._qbDrawShiftPx, 0);
+        u._qbDrawYAxisUnshifted = false;
+      }
     },
     /* L1 尾点插值叠描: uPlot 系列按 u.data 真值描边, 这里用同款语义色描末段到 tracks.shown
      * (绘制面, 零 data/scales 写); 无插值(prev==target)或缺口轨零落笔。 */
@@ -3951,8 +3987,14 @@ window.AQB_QB_TRAFFIC = {
       // y —— 列全宽 auto 与锚视口的可视窗差异同样会重推)。span 缺席(防御)退回 auto。
       if (haveVp) {
         u.setScale("x", { min: vAnchor - j.span, max: vAnchor });
-        u.setScale("y", { min: 0, max: yMaxBeat });
       }
+      /* 4 曲线重影根治(26-12-11, 评审 major): y 档无条件钉真值档, 不随 x 视口的 haveVp 门跳过。
+       * haveVp=false(span 缺席防御分支)旧代码 y 交 auto 按可视窗重推, 与 anim.yMax=yMaxBeat
+       * 全列快照两把尺分叉: 原生 series/辉光走 u.scales.y 尺, 锚点/粒子/尾光点走 anim.yMax 尺
+       * —— 同一列被画到两个 y = 偶发整条重影(calm 档 blurCap=0 退化清晰实线即用户所见 4 曲线)。
+       * 无条件钉档使 u.scales.y.max === anim.yMax 恒成立(I4 显示面恒一把尺), 与 x 视口钉档解耦。
+       * x 视口仍只在 haveVp 时钉(span 缺席退回 auto), 该分支 x/y 不必再成对。 */
+      u.setScale("y", { min: 0, max: yMaxBeat });
       // S5 绘制层显示锚: 判定帧播种滑动起点(剩余位移 = anchorTo − dispAnchor 达最大), 动画帧
       // 只更新本字段(不写 scales), 绘制钩子按剩余位移正向平移 —— 一拍一次 setScale 语义不变。
       st.dispAnchor = slide ? anchorPrev : anchorTo;
@@ -4551,7 +4593,10 @@ window.AQB_QB_TRAFFIC = {
           { ...axis, values: (u, splits) => splits.map((ts) => this._qbTickLabel(ts, scope)) },
           // y 轴槽宽 84: fmtSpeed 轴标最长形("999.9 KiB/s"/"3.86 MiB/s" = 11 字符 x 10px 等宽
           // + 内边距), 60 会把标签左缘截掉(实测 "3.86 MiB/s" 只剩 "86 MiB/s") —— 三主题截图自查发现
-          { ...axis, size: 84, values: (u, splits) => splits.map(fmtAxisSpeed) },
+          // stroke 回调包裹 Y 轴固定(26-12-11): uPlot 规整 bl(stroke)=函数并每轴绘制开头以 (u,i) 调,
+          // 借此在 i===1(Y轴)把外层 translate(px) 抵消, 速度刻度钉左缘; drawAxes 段首恢复。
+          { ...axis, size: 84, values: (u, splits) => splits.map(fmtAxisSpeed),
+            stroke: (uu, i) => this._qbYAxisStroke(uu, i, tk.axis) },
         ],
         series: [
           { label: "时刻", value: (u, ts) => this.fmtTime(ts) },
@@ -4583,9 +4628,11 @@ window.AQB_QB_TRAFFIC = {
           // L0 变换作用域(单域贯穿, plan 26-12-10-1049 S1): drawClear 段首 _qbDrawBegin
           // 起一层 translate, 缺口斜纹 -> axes/网格/刻度/轴标 -> drawAxes 装饰 -> 系列原生 ->
           // draw hook(尾段/限速/辉光/锚)全在同一域内滑移; draw 段末 _qbDrawEnd 一次 restore。
-          // 轴/网格/刻度与曲线共用同一 rem, save/restore 逐帧恰好各一次。
+          // Y 轴固定(26-12-11): Y 轴 stroke 回调(i===1)期间临时抵消 translate, 速度刻度/轴标
+          // 钉左缘; drawAxes 段首 _qbDrawYAxisResume 补回 —— X 轴时间刻度/网格/曲线/装饰照滑。
+          // save/restore 逐帧恰好各一次(抵消/恢复只改 CTM 不碰栈)。
           drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk)],
-          drawAxes: [(u) => this._qbDrawFx(u, tk)],
+          drawAxes: [(u) => this._qbDrawYAxisResume(u), (u) => this._qbDrawFx(u, tk)],
           draw: [(u) => this._qbDrawTail(u, tk), (u) => this._qbDrawLimits(u, tk),
             (u) => this._qbDrawFxCurveGlow(u, tk), (u) => this._qbDrawFxAnchor(u, tk),
             (u) => this._qbDrawEnd(u)],
