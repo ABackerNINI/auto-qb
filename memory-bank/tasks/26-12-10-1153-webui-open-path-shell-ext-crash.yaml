@@ -1,0 +1,30 @@
+key: webui-open-path-shell-ext-crash
+topic: webui-open-path-shell-ext-crash
+plan: memory-bank/plans/26-12-10-1153-plan-webui-open-path-shell-ext-crash.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: impl
+  state: open
+  evidence: ''
+  updated: 2026-12-10 11:53
+- id: receive
+  state: open
+  evidence: ''
+  updated: 2026-12-10 11:53
+- id: tests
+  state: open
+  evidence: ''
+  updated: 2026-12-10 11:53
+- id: review
+  state: open
+  evidence: ''
+  updated: 2026-12-10 11:53
+- id: accept
+  state: open
+  evidence: ''
+  updated: 2026-12-10 11:53
+events: []
+hold: ''
+checksum: b2d03b5965708109764a077441e3ea9eb71b6e18a8d76661fbc8f62e54ce50c2

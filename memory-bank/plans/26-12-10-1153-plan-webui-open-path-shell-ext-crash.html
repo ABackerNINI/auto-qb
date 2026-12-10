@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 打开目标文件夹触发 360 Shell 扩展原生崩溃：进程外隔离修复计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-open-path-shell-ext-crash">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-10-1153">
+<meta name="doc-updated" content="26-12-10-1153">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-10-1153-webui-open-path-shell-ext-crash.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-open-path-shell-ext-crash</div>
+<h1>WEBUI 打开目标文件夹触发 360 Shell 扩展原生崩溃：进程外隔离修复计划</h1>
+<p class="lede">本篇只回答一件事：把「打开目标文件夹」的目录进入动作从 auto-qb 进程内的 ShellExecuteExW+PIDL 改为外部 explorer.exe 进程，让 360 的 Shell 扩展崩在子进程而非 python.exe；并给出无法真机验收条件下的契约测试与验收清单。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-10-1153 · <b>doc-updated</b> 26-12-10-1153 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-10 会话 grilling 两轮(Q1-Q7) + 三份 WER Report.wer 取证 + 子代理只读事实清单(utils.py / open_path_diag.py / 命令队列 / 测试面 / 配置面) + 用户逐项拍板
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>问题</b>：WEBUI 点「打开目标文件夹」，Windows 弹 WER「调试/关闭」对话框，点关闭后 python.exe 退出、WEBUI 断联。三份 Report.wer（2026-12-10 11:20:28–31）签名一致：故障模块 <code>C:\Program Files (x86)\360\360sd\MenuEx.dll</code> v5.0.0.8091，异常码 <code>c0000005</code>，其中一份 BEX64 且 <code>MenuEx.dll_unloaded</code>——360 右键菜单扩展以 in-process COM 加载进调用进程，扩展自身生命周期有 bug。</p>
+<p><b>完成定义</b>：目录进入由外部 explorer.exe 执行；auto-qb 进程内不再出现带 <code>lpIDList</code> 的 <code>ShellExecuteExW</code> 调用；explorer 启动失败回执 WEBUI 失败态而非降级回进程内 Shell；契约测试与 mock 全绿；真机验收清单随计划交付并标注未执行。</p>
+<p><b>不变量（违反即破坏设计）</b>：</p>
+<ul>
+  <li>单一写线程：daemon 回调用结果队列，终态仍由主循环 drain 写 <code>set_result</code>，handler 内不写回执（黄金法则 5）。</li>
+  <li>daemon 线程 + 8s Shell / 5s 置前 deadline + faulthandler 看门狗 + deferred 回执全部保留；只换最内层打开动作。</li>
+  <li>文件 select 分支、长路径祖先上溯、置前四层链路逐字不动。</li>
+  <li>不新增 config 键（黄金法则 4）；诊断继续走环境变量 <code>AQB_OPEN_PATH_DIAG=1</code>。</li>
+  <li>真机未验不写「已修复」——本轮交付为代码层修复 + 待验清单，不是闭环验收。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+<thead><tr><th>面</th><th>事实（文件:行号）</th><th>后果</th></tr></thead>
+<tbody>
+<tr><td>崩点</td><td><code>utils.py:471-516</code> <code>_win_shell_enter</code>：<code>fMask=0x0C</code>（SEE_MASK_INVOKEIDLIST）+ <code>lpIDList</code>，微软文档明确该标志走所选项目的 IContextMenu 扩展</td><td>360 MenuEx.dll 被加载进 python.exe，扩展内 <code>c0000005</code> 直接带走宿主进程</td></tr>
+<tr><td>安全对照</td><td><code>utils.py:453-468</code> <code>_win_shell_open</code> = <code>SHOpenFolderAndSelectItems</code>，传 PIDL 但不走 IContextMenu</td><td>文件 select 分支本来就不加载右键菜单扩展，不是本次修复对象</td></tr>
+<tr><td>目录兜底链</td><td><code>utils.py:1004-1027</code>：目录 enter → <code>_win_shell_open</code>（父窗口选中目录）→ <code>_win_string_open</code>（<code>os.startfile</code>）</td><td>三级全是进程内调用；前两级是 Shell COM，末级是进程内 ShellExecuteW</td></tr>
+<tr><td>两个失败模式</td><td>11-28 issue <code>webui-open-path-hang</code>（已 Done）：同步 Shell 占死 worker = 线程卡住；本次：扩展原生异常 + WER 挂起 = 进程冻结</td><td>加固解决了卡死，挡不住进程内 DLL 崩溃；同一动作两个机理</td></tr>
+<tr><td>回执形态</td><td><code>utils.py:1100-1104</code> 失败 = <code>{"ok": False, "error": ...}</code>；<code>commands.py:142-145</code> 结果队列 → <code>runtime_commands.py:109-135</code> 主循环 drain</td><td>失败回执有现成通道，不需要新机制</td></tr>
+<tr><td>测试 / 配置</td><td><code>test_utils_windows.py</code> / <code>test_utils_open_path_isolated.py</code> / <code>test_web_open_path_hang_s0.py</code> / <code>sidefx.py</code> LAUNCH+POPEN 记账；config 无 open-path 键</td><td>改外部进程要同步 sidefx 放行清单；配置面零改动</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线（D1/D2/D6）</b>：在 <code>utils.py</code> 新增一个内部函数（建议 <code>_win_external_enter(path)</code>），用 <code>subprocess.Popen(["explorer.exe", path])</code> 启动外部进程、不等待不 join；<code>_open_path</code> 的 <code>if _exists_dir(path)</code> 分支只调它，移除 <code>_win_shell_enter</code> 与两级进程内兜底。Shell 扩展只可能崩在 explorer.exe 子进程，auto-qb 不受影响。</p>
+<p><b>失败路径（D6）</b>：<code>Popen</code> 抛 <code>OSError</code>/<code>FileNotFoundError</code> 时不降级，直接上抛 → <code>open_path_isolated._run</code> 的 <code>except Exception</code> 捕获 → <code>_finish({"ok": False, "error": ...})</code> → 主循环 drain 写 WEBUI 失败态。<code>finally</code> 里的置前线程不动。</p>
+<p><b>分期</b>：impl（代码）→ receive（失败回执）→ tests（契约 + mock + sidefx）→ review（闸门 + 事实回写）→ accept（清单交付）。对应伴随 task 的 5 个 step id。</p>
+<p class="aside">被否决的路线：进程内字符串 <code>ShellExecuteW</code>/<code>os.startfile</code>（A）——仍是进程内 Shell 调用，防不住别的扩展；「A 为主 B 兜底」（C）——原生崩溃时兜底没机会执行；保留 A 作自动降级——无法真机验证其安全性，不该留在会自动触发的路径上。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<thead><tr><th>步</th><th>内容</th><th>验收判据</th></tr></thead>
+<tbody>
+<tr><td>impl</td><td>新增 <code>_win_external_enter</code>；目录分支接入；移除目录分支的 <code>_win_shell_enter</code>、<code>_win_shell_open</code> 与 <code>_win_string_open</code>（<code>os.startfile</code>）全部进程内兜底；Popen 成功后立即返回，失败上抛不降级</td><td>目录分支源码中无 <code>lpIDList</code> 的 <code>ShellExecuteExW</code> 调用、无 <code>_win_string_open</code>/<code>os.startfile</code> 降级；文件 select 分支逐字未变</td></tr>
+<tr><td>receive</td><td>explorer 启动失败不降级，异常上抛走既有失败回执</td><td>mock Popen 抛错时 result <code>ok=False</code> 且 error 非空；WEBUI 显示失败态</td></tr>
+<tr><td>tests</td><td>单测锁契约 + mock 参数构造/失败回执/deadline + sidefx 放行清单同步</td><td>现有测试不红；新增用例覆盖三条；全量绿（数字见 kb.baseline）</td></tr>
+<tr><td>review</td><td>code-review skill 闸门 + DoD + <code>memory-bank/</code> 事实回写</td><td>Review trailer 到位；结论回写到本文与既有 issue</td></tr>
+<tr><td>accept</td><td>交付下方真机验收清单，明确标注未执行</td><td>清单随计划落地；不写「已修复」</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单与真机验收清单</h2>
+<p><span class="good">无剩余待拍板</span>：Q1-Q7 全部已拍（见 §06）。</p>
+<p><b>C 档交付物（写在计划内，不另造文件）——真机验收清单</b>：目标机器须装有 360 安全卫士且 <code>MenuEx.dll</code> 版本 5.0.0.8091（或任意会触发该扩展的版本）。</p>
+<ol>
+  <li>用修复后构建启动 auto-qb，WEBUI 进入种子列表。</li>
+  <li>连开目录 20 次（每次确认资源管理器窗口出现）。</li>
+  <li>全程观察：是否出现 WER「调试/关闭」对话框；python.exe 是否存活；WEBUI 是否断联。</li>
+  <li>360 实时防护开启 / 关闭各 10 次，重复步骤 2-3。</li>
+  <li>补一条 &gt;MAX_PATH 长路径目录进入，确认 explorer.exe 能打开（见 §07 长路径风险）。</li>
+</ol>
+<p><b>判据</b>：0 次 WER 弹窗 + 进程全程存活 + WEBUI 未断联 + 长路径可打开。<span class="bad">本轮未执行：目标机器无法操作</span>；以上清单为待办，不得记为通过。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<thead><tr><th>编号</th><th>决策</th><th>结论（2026-12-10）</th></tr></thead>
+<tbody>
+<tr><td>D1 / Q1</td><td>隔离级别</td><td>外部 explorer.exe 为主路径；进程内字符串路线仅留作 explorer 启动失败的讨论选项，不落代码</td></tr>
+<tr><td>D2 / Q2</td><td>改动范围</td><td>只换目录 enter 分支；文件 select、长路径上溯、字符串兜底全不动</td></tr>
+<tr><td>D3 / Q3</td><td>框架去留</td><td>daemon + 8s/5s deadline + watchdog + deferred 回执全保留，只换最内层动作</td></tr>
+<tr><td>D4 / Q4</td><td>配置面</td><td>不新增 config 键；诊断走 <code>AQB_OPEN_PATH_DIAG</code> 环境变量</td></tr>
+<tr><td>D5 / Q5</td><td>验收条件</td><td>目标机器无法执行真机验收，计划内附清单，待用户方便时执行</td></tr>
+<tr><td>D6 / Q6</td><td>兜底路线</td><td>去掉 os.startfile 自动降级；explorer 启动失败 → 回执错误给 WEBUI 失败态</td></tr>
+<tr><td>D7 / Q7</td><td>验证口径</td><td>C 档：契约测试 + sidefx 记账 + mock 参数/失败/deadline + 计划内真机清单</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>长路径退化</b>（触发：目录路径 &gt;MAX_PATH）：原 PIDL 路线专为长路径设计，<code>explorer.exe &lt;path&gt;</code> 对超长路径的支持未在目标机确认。对策：真机清单第 5 项专测；若不支持，回炉 grilling，不在本计划内自行决断。</li>
+  <li><b>崩点分支假设</b>（触发：用户实际操作是文件 select 而非目录 enter）：根因定位在 <code>_win_shell_enter</code>（唯一确认走 IContextMenu 的路径）；文件分支走 <code>SHOpenFolderAndSelectItems</code> 不加载右键菜单扩展。若文件场景仍崩，说明另有加载渠道，回炉重查，不在本计划扩范围。</li>
+  <li><b>sidefx 记账</b>（触发：新增 <code>subprocess.Popen</code>）：<code>sidefx.py</code> 把 LAUNCH/POPEN 计入副作用，放行清单只含 node/临时 wrapper。对策：同步放行 explorer.exe，逐条改断言不删断言。</li>
+  <li><b>explorer 转发语义</b>（触发：<code>explorer.exe &lt;path&gt;</code> 转发给已运行实例后立即退出）：不依赖子进程存活判成功，以 <code>Popen</code> 无异常为准；置前链路沿用现有窗口快照机制。</li>
+  <li><b>未真机验收即宣称修复</b>（触发：D5 条件未满足）：本轮只能写「代码层修复 + 待验」，不得写「已修复/已验证」。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-10-1153</span> 初版：两轮 grilling(Q1-Q7) 拍板 + 三份 WER 取证定案(360 MenuEx.dll / c0000005) + 子代理只读事实清单；主线为进程外 explorer.exe 隔离，附失败回执、契约测试口径与五步真机验收清单（未执行）。</li>
+</ul>
+
+</div>
+</body>
+</html>
