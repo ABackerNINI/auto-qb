@@ -42,6 +42,7 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_shell_injects_env_and_captures_bytes: `_shell` 真把 _CHILD_ENV 合并进子进程环境(pack env 仍可覆盖), 且按字节收输出(不再 text 模式硬解)
 - test_shell_decodes_gbk_child_output: 子进程交回 GBK 字节(kb.index 实测形态)时, `_shell` 返回的文本必须可读
 - test_shell_failure_keeps_rc: 非 0 退出码照旧传出去(解码改动不能吞掉失败)
+- test_engine_flag_surface_has_both_quiet_flags: 引擎旗标面守阵 —— silent_success / quiet_ok 都在 TASK_KEYS 且从真实配置解析得出, 收录引导点名的两个旗标不能凭空消失(计划 26-12-10 第4步)
 """
 from __future__ import annotations
 
@@ -794,3 +795,19 @@ def test_wrapper_end_to_end_passes_args(tmp_path):
             errors="replace"
         )
     assert proc.returncode == 0 and "STUB list" in proc.stdout
+
+
+# ---------------------------------------------------------------- 成功静默旗标面(计划 26-12-10-1112 第 4 步 / D7)
+
+
+def test_engine_flag_surface_has_both_quiet_flags():
+    """引擎旗标面守阵: 收录引导要求声明的 silent_success / quiet_ok 都在 TASK_KEYS 且能从真实配置解析。
+
+    两个旗标是「成功静默分类」的落点, 少一个引导里点名的声明式配置就成了空话; 从真实包树取值,
+    不钉当前哪条命令设了旗标以外的细节。
+    """
+    mod = _engine()
+    assert {"silent_success", "quiet_ok"} <= mod.C.TASK_KEYS
+    tree = mod.C.load_tree()
+    assert tree.tasks["test.full"].silent_success is True
+    assert tree.tasks["kb.check"].quiet_ok is True

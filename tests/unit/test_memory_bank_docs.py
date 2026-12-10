@@ -124,6 +124,10 @@ import**; L1 行级正则 + L2 stdlib 解析器残缺标签名校验双网, scri
 - test_html_vnu_main_wires_skip_flag_and_stable_base: main 传开关到 run_vnu, 合流两轮 diff 基线钉成同一提交
 - test_html_meta_only_changes_pairs_diff_and_fails_closed: meta 行/纯路径平移才豁免, 正文实质改动不豁免, git 失败关闭
 - test_html_vnu_skips_vue_template_fragments: `shared/tpl/` 下的 Vue 模板分片不送 v.Nu(`v-if`/`@click`/`:prop` 是指令, 必然被判 Attribute not allowed; 26-11-02 首次提交改分片实测 22 条); 判据只认路径, 全被摘掉时不碰 java/vnu.jar
+
+成功静默分类收录守卫 (计划 26-12-10-1112 第4步 / D6 D7, 单点在 commands 收录引导):
+
+- test_silent_success_classification_guide_is_single_point: 四类 + fail-closed 句 + 两个明细开关在 howto-add-command.md, commands SKILL.md / AGENTS.md 不复制分类表且仍在上限内
 """
 
 from __future__ import annotations
@@ -1844,3 +1848,31 @@ def test_html_vnu_skips_vue_template_fragments(tmp_path) -> None:
     assert not m.is_webui_skin_shell(tpl, root), "tpl 分片被误判成皮肤壳 —— 该走 tpl 判据"
     assert m.run_vnu([tpl, shell], root, True,
                      "java-does-not-exist") == 0, ("全是 Vue 承载面时仍应 rc=0, 且不得调用 java (调用即抛/下载 jar)")
+
+
+# ---------------------------------------------------------------- 成功静默分类收录守卫(计划 26-12-10-1112 第4步 / D6 D7)
+
+
+def test_silent_success_classification_guide_is_single_point() -> None:
+    """成功静默原则单点守阵: 四类判据 + fail-closed 句 + 两个引擎旗标在收录引导里, commands SKILL.md 与
+    AGENTS.md 不得复制同一张表(它们余量极小, 也不该成为第二张分类表), 且两份仍在上限内。
+    """
+    guide = (ROOT / ".agents/skills/commands/references/howto-add-command.md").read_text(encoding="utf-8")
+    for token in (
+        "成功静默分类",
+        "信息类",
+        "过程型",
+        "交付语句型",
+        "pytest",
+        "分类缺失不猜默认值",
+        "--show-pass",
+        "--show-zero",
+        "silent_success",
+        "quiet_ok",
+    ):
+        assert token in guide, f"收录引导缺成功静默分类要素: {token}"
+    for path in (ROOT / ".agents/skills/commands/SKILL.md", ROOT / "AGENTS.md"):
+        text = path.read_text(encoding="utf-8")
+        assert "成功静默分类" not in text and "交付语句型" not in text, (f"分类原则只能单点在 howto-add-command.md, 不得复制进 {path.name} (D6)")
+    assert len((ROOT / ".agents/skills/commands/SKILL.md").read_text(encoding="utf-8")) <= 3000
+    assert len((ROOT / "AGENTS.md").read_text(encoding="utf-8")) <= 5000

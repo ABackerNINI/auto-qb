@@ -21,5 +21,10 @@ events:
   step: ''
   from: ''
   to: 's3 批量: kb.step/status/bump 零值行收进 --show-zero; kb.check 四守卫 --quiet + 引擎 quiet_ok 旗标隐藏逐条 [ok]; 行动项逐项命名测试'
+- time: 2026-12-10 13:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 's4 收口: howto-add-command.md 落成功静默分类(信息类/过程型/交付语句型/结论+pytest 四类, 判据看结果是过程, 明示 silent_success 与 quiet_ok 两旗标且 info 类禁打); 收录动作加必答分类项, 过程型须点名 PASS/零值明细开关, 缺分类 fail-closed 保持原输出; 自检补第四句过程 chatter; 加两处守卫: 引导内容单点 + 引擎旗标面, 同步两份测试计划清单'
 hold: ''
-checksum: 490fc8885cd6282e398c9ec6f4a5500594bf3cef936b972e5cfa870767122088
+checksum: 862a4ffa48e6f4e3d7f51c0fab11b3ef9d9856a775df76f8b9bd0c621cca1d29

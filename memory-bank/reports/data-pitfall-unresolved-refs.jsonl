@@ -23,7 +23,7 @@
 {"path": "tests/unit/test_command_drift.py", "line": 57, "pointer": "pitfalls/git/x.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_command_drift.py", "line": 68, "pointer": "pitfalls/git/x.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_command_drift.py", "line": 69, "pointer": "pitfalls/git/x.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": "tests/unit/test_commands_engine.py", "line": 84, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": "tests/unit/test_commands_engine.py", "line": 85, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_kb_nav_data.py", "line": 133, "pointer": "pitfalls/kb/note.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_kb_nav_data.py", "line": 198, "pointer": "pitfalls/kb/note.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_kb_nav_data.py", "line": 204, "pointer": "pitfalls/kb/note.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
@@ -42,4 +42,4 @@
 {"path": "tests/unit/test_memory_bank_cli.py", "line": 1325, "pointer": "pitfalls/git/x-sync-pull.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_memory_bank_cli.py", "line": 1337, "pointer": "pitfalls/git/x-sync-pull.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_memory_bank_cli.py", "line": 1980, "pointer": "pitfalls/kb/old.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": "tests/unit/test_memory_bank_docs.py", "line": 736, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": "tests/unit/test_memory_bank_docs.py", "line": 740, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
