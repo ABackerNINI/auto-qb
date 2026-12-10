@@ -13,7 +13,7 @@
 - test_register_basetemp_wiring_and_hook_pin: 接线守阵(评审 F1) —— 假 config 验 _register_basetemp 真读 option.basetemp 并登记/越界打 WARN; 静态钉 pytest_configure 保留调用与快照早于 bootstrap(删接线原语单测照旧绿)
 - test_path_under_any_boundaries_and_ref_roots: 参照集边界(评审 F5) —— 根/子路径/同前缀兄弟/尾分隔符 + 参照集合成来源(快照 + /tmp + /var/tmp)
 - test_sidefx_is_loopback: 回环地址判定(放行 127.* / ::1 / localhost, 拒绝 0.0.0.0 与局域网)
-- test_sidefx_policy_allows_known_effects: 放行清单逐条 —— node 子进程 / autostart Run 键 / 临时目录删除与建链 / 回环监听
+- test_sidefx_policy_allows_known_effects: 放行清单逐条 —— node 子进程 / 外部 explorer.exe / autostart Run 键 / 临时目录删除与建链 / 回环监听
 - test_sidefx_policy_flags_unknown_effects: 越界判定逐条 —— 通知器进程 / AUMID 键 / 其它值名 / 非临时目录删除与建链 / 非回环监听
 - test_sidefx_recorder_installed_and_records: 会话夹具已安装且真在记账(删临时文件应留 FSDEL 记录)
 - test_sidefx_rmtree_dir_fd_entries_not_flagged: rmtree 的 dir_fd 相对条目不判越界(POSIX fd 版实现传纯文件名, 不补 dir_fd 会全误判)
@@ -191,6 +191,7 @@ def test_sidefx_is_loopback():
 def test_sidefx_policy_allows_known_effects(tmp_path):
     """放行清单逐条(与 2026-09-18 普查实测一一对应)"""
     assert not sidefx.is_violation(("POPEN", ["node", "--check", "app.js"])), "前端静态守阵的 node 语法校验"
+    assert not sidefx.is_violation(("POPEN", ["explorer.exe", "C:/dir with space"])), "目录进入的外部 explorer.exe"
     assert not sidefx.is_violation(("REG", r"Software\Microsoft\Windows\CurrentVersion\Run")), "autostart(自清理)"
     assert not sidefx.is_violation(("REGVAL", "auto-qb")), "autostart 自己那个值"
     assert not sidefx.is_violation(("FSDEL", tmp_path / "x")), "临时目录内删除"

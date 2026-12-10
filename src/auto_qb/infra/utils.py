@@ -516,6 +516,28 @@ def _win_shell_enter(path: str) -> bool:
     return _win_shell_with_pidl(path, _enter)
 
 
+def _win_external_enter(path: str) -> None:
+    """Windows 专用: 由**外部 explorer.exe** 进入目录, 不等待子进程, 失败一律上抛。
+
+    360 MenuEx.dll 一类 Shell 扩展会以 in-process COM 加载进调用进程: 旧的
+    `_win_shell_enter` 用 ShellExecuteExW + lpIDList(IContextMenu), 扩展自身 c0000005
+    直接带走 python.exe。改为 `Popen(["explorer.exe", path])` 后扩展只可能崩在子进程;
+    explorer 常把请求转发给已运行实例后立即退出, 所以不 wait/join、不按子进程存活判成功,
+    Popen 不抛错即成功。Popen 抛错不降级, 由 `open_path_isolated` 的既有异常通道写失败回执。
+
+    长路径: 本轮不改语义 —— 与 `_win_string_open` 相同的上溯策略(先剥 `\\\\?\\` 前缀,
+    再退到长度 < WIN_MAX_PATH 的祖先); 目标机对 >MAX_PATH 的支持由计划内真机清单待验。
+    """
+    cand = os.path.normpath(path)
+    if cand.startswith("\\\\?\\UNC\\"):
+        cand = "\\\\" + cand[8:]
+    elif cand.startswith("\\\\?\\"):
+        cand = cand[4:]
+    while len(cand) >= WIN_MAX_PATH and os.path.dirname(cand) != cand:
+        cand = os.path.dirname(cand)
+    subprocess.Popen(["explorer.exe", cand])  # noqa: S603  固定可执行名 + 单参数路径
+
+
 def _win_string_open(path: str, select: bool) -> None:
     """Windows 字符串路线(`os.startfile` / `explorer /select,`) —— PIDL 不可用时的兜底。
 
@@ -947,14 +969,15 @@ def open_path(path: str, select: bool = False) -> None:
 
     `select=False` + **目录** = "打开**进入**该目录"(显示其中内容) —— 目录里有多条内容条目,
     在父目录里高亮目录本身对用户无用(2026-10-11 用户诉求):
-    - Windows: Shell PIDL 传**目录** pidl -> `_win_shell_enter`(`ShellExecuteExW` + PIDL 走
-      `open` 默认动作)。**不能**用 `_win_shell_open`(SHOpenFolderAndSelectItems)代替 ——
-      实测它对目录 pidl 也是"打开**父**窗口并选中该目录"(见其 docstring); 它只作为 enter
-      失败时的降级(至少把用户带到该目录所在处);
+    - Windows: 外部进程 `explorer.exe <dir>` 进入(`_win_external_enter`, `Popen` 不等待)。
+      进程内不再用 `_win_shell_enter`(`ShellExecuteExW` + lpIDList / IContextMenu), Popen
+      失败也不降级回 `_win_shell_open` / `_win_string_open`; 失败经 `open_path_isolated`
+      既有回执通道报给 WEBUI(同步 `open_path` 则直接上抛);
     - macOS/Linux: `open <dir>` / `xdg-open <dir>` 本就是进入语义(分支逐字未变)。
 
-    长路径(>MAX_PATH, Windows): 字符串路线对超长路径一个抛错、一个静默开错地方, 故
-    **进入目录**与**定位选中**两种语义都走 Shell PIDL; 目录判定一律经 `_exists_dir`(带前缀)。
+    长路径(>MAX_PATH, Windows): 进入目录沿用字符串路线的上溯策略(剥 `\\\\?\\` 前缀后退到
+    MAX_PATH 以内的祖先), 目标机能否由 explorer 直接进入超长目录由真机清单待验; **定位选中**
+    仍走 Shell PIDL; 目录判定一律经 `_exists_dir`(带前缀)。
     macOS/Linux 无 260 限制(PATH_MAX 1024 / 4096), 分支**逐字保持改动前行为**。
 
     !`_win_shell_open` 只在 `is_windows()` 分支内调用 —— 它在 POSIX 上是空转, 而测试期副作用
@@ -1002,24 +1025,15 @@ def _open_path(path, select, *, shell_deadline=None, fg_timeout=None):
                 return
             _check_shell_deadline(shell_deadline)
             if _exists_dir(path):
-                # 目录 = 多条内容条目: **进入**该目录; enter 不可用时退"定位选中"(至少把用户
-                # 带到该目录所在处), 两者都不行才落字符串路线
+                # 目录 = **进入**该目录: 交外部 explorer.exe, Shell 扩展只可能崩在子进程。
+                # Popen 成功立即返回, 不降级到任何进程内 Shell / os.startfile; 失败上抛由
+                # open_path_isolated 既有异常通道写回执。
                 t_step = SYSTEM_CLOCK.monotonic()
-                logger.debug(f"打开目标文件夹: 调用 _win_shell_enter(SHParseDisplayName+ShellExecuteExW) | {path}")
+                logger.debug(f"打开目标文件夹: 调用 _win_external_enter(Popen explorer.exe) | {path}")
                 _check_shell_deadline(shell_deadline)
-                entered = _win_shell_enter(path)
-                logger.debug(
-                    f"打开目标文件夹: _win_shell_enter 返回 {entered}(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}"
-                )
-                if entered:
-                    return
-                t_step = SYSTEM_CLOCK.monotonic()
-                logger.debug(f"打开目标文件夹: 调用 _win_shell_open(SHParseDisplayName+SHOpenFolderAndSelectItems) | {path}")
-                _check_shell_deadline(shell_deadline)
-                if _win_shell_open(path):
-                    logger.debug(f"打开目标文件夹: _win_shell_open 成功(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
-                    return
-                logger.debug(f"打开目标文件夹: _win_shell_open 失败(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
+                _win_external_enter(path)
+                logger.debug(f"打开目标文件夹: _win_external_enter 返回(耗时 {SYSTEM_CLOCK.monotonic() - t_step:.3f}s) | {path}")
+                return
             t_step = SYSTEM_CLOCK.monotonic()
             _check_shell_deadline(shell_deadline)
             _win_string_open(path, select=False)  # os.startfile / explorer

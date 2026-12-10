@@ -2,29 +2,49 @@ key: webui-open-path-shell-ext-crash
 topic: webui-open-path-shell-ext-crash
 plan: memory-bank/plans/26-12-10-1153-plan-webui-open-path-shell-ext-crash.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: impl
-  state: open
-  evidence: ''
-  updated: 2026-12-10 11:53
+  state: done
+  evidence: 新增 _win_external_enter(Popen explorer.exe) utils.py:519; 目录分支 1025-1037 移除 _win_shell_enter/_win_shell_open/_win_string_open 全部进程内兜底, Popen 失败上抛; 文件 select 与 POSIX 分支逐字未变, 置前保留
+  updated: 2026-12-10 12:36
 - id: receive
-  state: open
-  evidence: ''
-  updated: 2026-12-10 11:53
+  state: done
+  evidence: Popen 异常经 open_path_isolated._run 既有 except Exception 通道写 {ok:False,error}; test_open_path_isolated_explorer_popen_success_and_failure_receipt 钉住 ok=False 且无降级
+  updated: 2026-12-10 12:36
 - id: tests
-  state: open
-  evidence: ''
-  updated: 2026-12-10 11:53
+  state: done
+  evidence: test.full 7659 passed/9 skipped/覆盖率99%; 新增外部explorer契约/目录不触进程内Shell/Popen失败回执/deadline守阵四组用例; sidefx 放行 explorer.exe 且保留 LAUNCH 覆盖
+  updated: 2026-12-10 12:36
 - id: review
-  state: open
-  evidence: ''
-  updated: 2026-12-10 11:53
+  state: done
+  evidence: code-review 全能档1评审员 pre PASS; 正确性1 minor(置前四层测试漏patch新入口)已修, test.one 8 passed 副作用0越界; 修1/检1/1/入池0/自查1行; 基 c17d28d9ac25
+  updated: 2026-12-10 12:36
 - id: accept
   state: open
   evidence: ''
   updated: 2026-12-10 11:53
-events: []
+events:
+- time: 2026-12-10 12:36
+  command: kb.step
+  step: impl
+  from: open
+  to: done
+- time: 2026-12-10 12:36
+  command: kb.step
+  step: receive
+  from: open
+  to: done
+- time: 2026-12-10 12:36
+  command: kb.step
+  step: tests
+  from: open
+  to: done
+- time: 2026-12-10 12:36
+  command: kb.step
+  step: review
+  from: open
+  to: done
 hold: ''
-checksum: b2d03b5965708109764a077441e3ea9eb71b6e18a8d76661fbc8f62e54ce50c2
+checksum: 008262053464cf6b562b8b352a9c53d40d746a404d2ed18d833c5d2c502fc3f7

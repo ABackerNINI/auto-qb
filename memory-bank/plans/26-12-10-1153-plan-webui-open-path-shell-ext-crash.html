@@ -7,9 +7,9 @@
 <title>WEBUI 打开目标文件夹触发 360 Shell 扩展原生崩溃：进程外隔离修复计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-open-path-shell-ext-crash">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-10-1153">
-<meta name="doc-updated" content="26-12-10-1153">
+<meta name="doc-updated" content="26-12-10-1236">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-10-1153-webui-open-path-shell-ext-crash.yaml">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>WEBUI 打开目标文件夹触发 360 Shell 扩展原生崩溃：进程外隔离修复计划</h1>
 <p class="lede">本篇只回答一件事：把「打开目标文件夹」的目录进入动作从 auto-qb 进程内的 ShellExecuteExW+PIDL 改为外部 explorer.exe 进程，让 360 的 Shell 扩展崩在子进程而非 python.exe；并给出无法真机验收条件下的契约测试与验收清单。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-10-1153 · <b>doc-updated</b> 26-12-10-1153 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-10-1153 · <b>doc-updated</b> 26-12-10-1236 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-10 会话 grilling 两轮(Q1-Q7) + 三份 WER Report.wer 取证 + 子代理只读事实清单(utils.py / open_path_diag.py / 命令队列 / 测试面 / 配置面) + 用户逐项拍板
 </div>
 
@@ -133,6 +133,7 @@
   <li>补一条 &gt;MAX_PATH 长路径目录进入，确认 explorer.exe 能打开（见 §07 长路径风险）。</li>
 </ol>
 <p><b>判据</b>：0 次 WER 弹窗 + 进程全程存活 + WEBUI 未断联 + 长路径可打开。<span class="bad">本轮未执行：目标机器无法操作</span>；以上清单为待办，不得记为通过。</p>
+<p><b>代码层状态（R1）</b>：impl / receive / tests / review 四步已落地并记账（见任务档案），accept 步因真机条件不满足保持 open；本计划不因代码完成而翻 Done。</p>
 
 <h2><span class="no">§06</span>拍板记录</h2>
 <table>
@@ -160,6 +161,7 @@
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-10-1153</span> 初版：两轮 grilling(Q1-Q7) 拍板 + 三份 WER 取证定案(360 MenuEx.dll / c0000005) + 子代理只读事实清单；主线为进程外 explorer.exe 隔离，附失败回执、契约测试口径与五步真机验收清单（未执行）。</li>
+  <li><span class="tag">R1 · 26-12-10-1240</span> 实施与验收：新增 <code>_win_external_enter</code>(Popen explorer.exe) 换掉目录分支的 PIDL/字符串兜底，失败上抛走既有回执，文件 select/POSIX/置前逐字未变；6 文件落地。<code>test.full</code> 7659 passed / 9 skipped / 覆盖率 99%；code-review 1 minor(置前测试漏 patch 新入口)已修、1 行自查闭合。任务四步 done、accept open(真机未验)，计划保持 In Progress，不写已修复。</li>
 </ul>
 
 </div>

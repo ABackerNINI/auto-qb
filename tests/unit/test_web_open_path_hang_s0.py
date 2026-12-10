@@ -1,7 +1,7 @@
 """S0.1 看门狗 + S0.2 确定性复现 -> S1.1 修复守阵: Shell 挂死不再占住 open-path 请求线程
 
 ## 测试计划(每个测试函数一条)
-- test_open_path_enqueue_returns_immediately_under_shell_hang: 把 _win_shell_open 换成
+- test_open_path_enqueue_returns_immediately_under_shell_hang: 把目录外部进入 _win_external_enter 换成
   Event.wait 挂起 -> POST 立即返回 {queued, cmd_id}、GET /api/state 仍响应、daemon 未完成
   不提前写 ok; 放闸后 daemon 完成, 命令线 drain 才写终态(ok + truth)
 - test_open_path_endpoint_diag_mode_watchdog_only_at_daemon_entry: 诊断模式下端点不再 arm/
@@ -110,11 +110,11 @@ def _prepare_one_torrent(web_env, tmp_path):
 def test_open_path_enqueue_returns_immediately_under_shell_hang(web_env, tmp_path, monkeypatch):
     """S1.1 验收: 故障注入 Shell 挂起后, enqueue 立即返回 cmd_id 且 WEBUI 不停摆。
 
-    旧 S0.2 判据(请求线程被占死、请求无响应)已被本批修复: 请求线程只 enqueue, 真正的 Shell
+    旧 S0.2 判据(请求线程被占死、请求无响应)已被本批修复: 请求线程只 enqueue, 真正的打开
     链路在主循环投递的 daemon 线程跑。证明链: POST 立即返回 {queued, cmd_id} -> GET /api/state
     仍响应、touch 心跳刷新 -> daemon 未完成时回执不提前 ok -> 放闸后 daemon 完成, 命令线 drain
-    才写终态(ok + truth)。用 sidefx.py 的两个 Shell patch 点做确定性注入, Windows 分支替身让
-    POSIX 也可复现。
+    才写终态(ok + truth)。目录进入改为进程外 explorer 后, 用 `_win_external_enter` 做确定性
+    注入, Windows 分支替身让 POSIX 也可复现。
     """
     from clock import wait_until
 
@@ -136,14 +136,15 @@ def test_open_path_enqueue_returns_immediately_under_shell_hang(web_env, tmp_pat
         release.wait(_HANG_FALLBACK_S)
         return False
 
-    # 让 Windows 分支在 Linux/Windows 上同样可达; _win_string_open 也替换掉, 放闸后不弹窗
+    # 让 Windows 分支在 Linux/Windows 上同样可达; 目录进入只走外部 explorer, 挂起点随之迁移
     monkeypatch.setattr(aq_utils, "is_windows", lambda: True)
     monkeypatch.setattr(aq_utils, "_exists_dir", lambda p: True)
     monkeypatch.setattr(aq_utils, "_win_explorer_hwnds", lambda: set())
     monkeypatch.setattr(aq_utils, "_win_foreground_explorer_async", lambda *a, **kw: None)
     monkeypatch.setattr(aq_utils, "_win_shell_enter", lambda path: False)
+    monkeypatch.setattr(aq_utils, "_win_shell_open", lambda path: False)
     monkeypatch.setattr(aq_utils, "_win_string_open", lambda *a, **kw: None)
-    monkeypatch.setattr(aq_utils, "_win_shell_open", _hang)
+    monkeypatch.setattr(aq_utils, "_win_external_enter", _hang)
 
     # 轻量 manager 替身挂上真实 handler: 主循环消费时投递 open_path_isolated(daemon)
     host = SimpleNamespace(web=mgr.web)

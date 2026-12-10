@@ -10,7 +10,7 @@ r"""测试期"真实系统副作用"**记账器与判定策略**(2026-09-18 普�
 
 | 类别 | 记账入口 | 放行条件(不在放行条件内 = 越界) |
 |---|---|---|
-| `POPEN` | `subprocess.Popen.__init__` | 可执行名 ∈ `ALLOWED_EXECUTABLES`, 或**临时目录里的 wrapper**(`commands` / `commands.cmd`) |
+| `POPEN` | `subprocess.Popen.__init__` | 可执行名 ∈ `ALLOWED_EXECUTABLES`(`node` / `explorer.exe`), 或**临时目录里的 wrapper**(`commands` / `commands.cmd`) |
 | `REG` | `winreg.CreateKeyEx` / `DeleteKey` | 键路径 ∈ `ALLOWED_REG_KEYS` |
 | `REGVAL` | `winreg.SetValueEx` / `DeleteValue` | 值名 ∈ `ALLOWED_REG_VALUES` |
 | `FSDEL` | `os.remove` / `unlink` / `rmdir` + `shutil.rmtree` | 路径落在临时目录(带 `dir_fd` 的先补齐为绝对路径)或 `RAM_SCRATCH_ROOTS`(内存盘纯写面, 26-11-28) |
@@ -21,11 +21,13 @@ r"""测试期"真实系统副作用"**记账器与判定策略**(2026-09-18 普�
 
 `LAUNCH` 是单列的一类: 它们**不走 `subprocess`**(所以 `POPEN` 抓不到), 但同样会"弹个窗口"
 (资源管理器 / 浏览器 / shell), 和用户最初报的"测试时弹出系统通知框"是同一族问题。
-`open_path()` 在 Windows 上走 `utils._win_shell_open`(定位选中)/ `utils._win_shell_enter`
-(进入目录)两条 Shell PIDL 长路径路线, 都失败才退回 `os.startfile`; `/api/open-path` 能触达三者。
-!这两个入口都是 **ctypes 直调 shell32**, 不经过任何 stdlib 入口 —— 所以必须像 `os.startfile`
-一样**各自单列进 LAUNCH**, 否则"长路径打开"这两条新路线在守阵里是**盲区**:
-用一个守阵看不见的 API 换掉它看得见的 API, 等于把守卫废掉。
+`open_path()` 在 Windows 上: 文件定位选中走 `utils._win_shell_open`(Shell PIDL), 目录进入
+走 `utils._win_external_enter`(`Popen(["explorer.exe", path])`, 由 `POPEN` 覆盖并放行),
+两者都不再自动降级回 `os.startfile` 之外的进程内路线; `/api/open-path` 能触达这些入口。
+`_win_shell_enter` 已从目录分支下线, 但函数本身仍被单测直接覆盖, 故保留 LAUNCH 记账。
+!`_win_shell_open` / `_win_shell_enter` 都是 **ctypes 直调 shell32**, 不经过任何 stdlib 入口
+—— 所以必须像 `os.startfile` 一样**各自单列进 LAUNCH**, 否则"长路径打开"这两条路线在守阵里
+是**盲区**: 用一个守阵看不见的 API 换掉它看得见的 API, 等于把守卫废掉。
 (`subprocess.call/check_output/run` 内部都会走到 `Popen`, 由 `POPEN` 覆盖, 不必单列。)
 
 **不做什么**: 1.**不阻断**任何操作(只记账, 语义不变); 2.不记录只读操作
@@ -51,8 +53,8 @@ from typing import Any, List, Optional, Tuple
 
 # ============================ 放行清单(与普查实测一一对应) ============================
 
-# 测试期允许启动的外部进程: 目前只有前端静态守阵的 node 语法校验
-ALLOWED_EXECUTABLES = frozenset({"node", "node.exe"})
+# 测试期允许启动的外部进程: 前端静态守阵的 node 语法校验 + 打开目标文件夹的外部 explorer.exe
+ALLOWED_EXECUTABLES = frozenset({"explorer.exe", "node", "node.exe"})
 
 # 测试期允许启动的 **wrapper 脚本** —— 且必须落在临时目录里。
 # 为什么必须开这个口: `commands` wrapper 的核心承诺就是"`commands run <task>` 真能敲",

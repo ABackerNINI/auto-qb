@@ -7,10 +7,10 @@
 - test_platform_detect_single_point_static_guard: 静态守阵(issue 26-10-11-0352-refactor-infra-platform-detect-bypass-dup)——src/ 全域禁止裸 sys.platform.startswith 另立判据, 平台判定只走 utils.is_* 单点(单点自身豁免)
 - test_add_long_path_prefix_non_windows: 非 Windows 原样返回
 - test_open_path_select_file_per_platform: open_path(select=True) 单文件定位选中(PIDL 不可用时 win explorer /select, · mac open -R · linux 退化父目录 · 非文件退化为普通打开)
-- test_open_path_windows_long_path_uses_shell_pidl: Windows 长路径"进入目录"(enter)/"定位选中"走 Shell PIDL, 绝不触达 os.startfile 与 explorer
-- test_open_path_windows_falls_back_to_string_route: PIDL 返回 False 时退回字符串路线(不静默什么都不做)
-- test_open_path_non_windows_never_calls_shell_pidl: 非 Windows 平台绝不触达 PIDL 路线(防守阵假阳性)
-- test_open_path_windows_schedules_foreground_bringup: Windows 打开后调度后台置前(参数 = 打开前快照 + 目录名), 非 Windows 不调度
+- test_open_path_windows_long_path_uses_external_explorer: Windows 长路径目录进入只调 Popen(explorer.exe, path), 文件定位选中仍走 Shell PIDL, 绝不触达 os.startfile 与 explorer /select,
+- test_open_path_windows_no_fallback_for_directory: 目录 Popen 不降级(无 Shell PIDL / os.startfile); 文件 select 分支 PIDL 失败仍退 explorer /select,
+- test_open_path_non_windows_never_calls_shell_pidl: 非 Windows 平台绝不触达 PIDL 路线与外部 explorer(防守阵假阳性)
+- test_open_path_windows_schedules_foreground_bringup: Windows 打开后调度后台置前(参数 = 打开前快照 + 目录名), 目录走外部 explorer 也一样; 非 Windows 不调度
 - test_win_foreground_new_explorer_new_window: 快照差集命中新窗口 -> 抬到顶层
 - test_win_foreground_new_explorer_reused_window_title_match: 无新窗口(复用已有窗口) -> 按标题匹配抬到顶层; 标题不匹配不置前
 - test_win_explorer_hwnds_non_windows_empty: 非 Windows 快照恒空集(不碰 ctypes)
@@ -27,7 +27,9 @@
 
 ### P1 覆盖率提升轮: infra 长尾
 - test_win_shell_open_pidl_routes: PIDL 三分支(成功/解析失败/打开失败/COM 异常) + 前缀剥离 + 配对卸载
-- test_win_shell_enter_pidl_routes: 进入目录经 ShellExecuteExW(结构体契约 fMask/lpVerb/PIDL/nShow/cbSize) + 失败降级 + 无导出兜底
+- test_win_shell_enter_pidl_routes: 已从目录分支下线的 `_win_shell_enter` 函数本体仍守住 ShellExecuteExW 结构体契约(fMask/lpVerb/PIDL/nShow/cbSize) + 失败分支 + 无导出兜底
+- test_win_external_enter_popen_contract: 外部 explorer.exe 启动契约(Popen 单参数/不等待/含空格路径/长路径剥前缀并上溯/失败上抛)
+- test_open_path_directory_never_uses_in_process_shell: 目录分支不触达 lpIDList ShellExecuteExW / SHOpenFolderAndSelectItems / os.startfile
 - test_win_user32_and_kernel32_bind_signatures: user32/kernel32 惰性句柄绑定与缓存
 - test_win_explorer_hwnds_and_topmost_and_switch: Explorer 枚举/TOPMOST 开关/SwitchToThisWindow + 失败静默
 - test_win_alt_unlock_foreground_contract: ALT 解锁层契约(VK_MENU 按下-抬起成对 + SFG 重试 + 真拿到前台才 True; 缺导出/缺席静默 False)
@@ -184,22 +186,26 @@ def test_open_path_select_file_per_platform(tmp_path, monkeypatch):
     # 置前调度一并 stub: 真跑会起后台线程去枚举/推前台真实窗口(测试期不得碰)
     _fake_windows(monkeypatch)
     with mock.patch.object(utils, "_win_shell_open", return_value=False), \
-            mock.patch.object(utils, "_win_shell_enter", return_value=False), \
+            mock.patch.object(utils, "_win_external_enter") as external, \
+            mock.patch.object(utils, "_win_shell_enter") as enter, \
             mock.patch.object(utils, "_win_foreground_explorer_async"), \
             mock.patch.object(utils.os, "startfile", create=True) as sfile, \
             mock.patch.object(utils.subprocess, "run") as run:
         utils.open_path(str(f), select=True)
         assert sfile.call_count == 0
         run.assert_called_once_with(["explorer", "/select,", os.path.normpath(str(f))], check=False)
-        # 目标不是文件(目录) -> 进入该目录(两个 PIDL 入口都不可用时退字符串路线)
+        # 目标是目录 -> 外部 explorer 进入, 不再走 PIDL 或字符串兜底
         run.reset_mock()
         utils.open_path(str(tmp_path), select=True)
+        external.assert_called_once_with(str(tmp_path))
+        assert enter.call_count == 0, "目录分支不得再调进程内 ShellExecuteExW+PIDL"
         assert run.call_count == 0
-        sfile.assert_called_once_with(os.path.normpath(str(tmp_path)))
+        assert sfile.call_count == 0
         # 目标文件不存在 -> 退化为普通打开(避免"点了没反应"还报错)
         sfile.reset_mock()
         utils.open_path(str(missing), select=True)
         sfile.assert_called_once_with(os.path.normpath(str(missing)))
+        assert external.call_count == 1, "非文件非目录不调外部进入"
 
     # macOS: open -R(Reveal in Finder)
     monkeypatch.setattr(sys, "platform", "darwin")
@@ -218,65 +224,73 @@ def test_open_path_select_file_per_platform(tmp_path, monkeypatch):
         run.assert_called_once_with(["xdg-open", os.path.dirname(str(f))], check=False)
 
 
-def test_open_path_windows_long_path_uses_shell_pidl(tmp_path, monkeypatch):
-    """Windows 长路径: **进入目录** / 定位选中都走 Shell PIDL, **绝不触达** os.startfile 与 explorer
+def test_open_path_windows_long_path_uses_external_explorer(tmp_path, monkeypatch):
+    """Windows 长路径: 目录进入只交给外部 explorer.exe(Popen), 文件定位选中仍走 Shell PIDL
 
-    本次修复的核心断言 —— 实测超长路径下 `os.startfile` 抛 `FileNotFoundError`、
-    `explorer /select,` **静默打开"桌面"**, 所以这两条路径对长路径必须完全不被触达。
-    目录目标是"进入"语义(`_win_shell_enter`), 它不可用时才退"定位选中"(`_win_shell_open`)。
-    存在性判定与两个 PIDL 入口都 mock 掉(真调会弹资源管理器; 长路径在 POSIX 宿主上也不成立)。
+    核心断言 —— 目录分支不再触达 `_win_shell_enter`(lpIDList ShellExecuteExW)、
+    `_win_shell_open`(SHOpenFolderAndSelectItems) 与 `os.startfile`; Popen 抛错也不降级。
+    文件 select 分支逐字不动, 仍由 PIDL 承接。存在性判定与入口全 mock, 不弹真窗口。
     """
     _fake_windows(monkeypatch)
     long_dir = str(tmp_path) + "/" + "d" * 150 + "/" + "e" * 150
     long_file = long_dir + "/a.mkv"
     assert len(long_dir) >= utils.WIN_MAX_PATH, "用例前提: 目标确实是超长路径"
 
-    with mock.patch.object(utils, "_win_shell_enter", return_value=True) as enter, \
+    with mock.patch.object(utils, "_win_external_enter") as external, \
+            mock.patch.object(utils, "_win_shell_enter") as enter, \
             mock.patch.object(utils, "_win_shell_open") as pidl, \
+            mock.patch.object(utils, "_win_string_open") as fallback, \
             mock.patch.object(utils, "_exists_dir", return_value=True), \
             mock.patch.object(utils, "_win_foreground_explorer_async"), \
             mock.patch.object(utils.os, "startfile", create=True) as sfile, \
             mock.patch.object(utils.subprocess, "run") as run:
-        utils.open_path(long_dir)  # 目录 -> 进入该目录
-        enter.assert_called_once_with(long_dir)
-        assert pidl.call_count == 0, "enter 成功即不再退'定位选中'"
-        assert sfile.call_count == 0, "长路径目录不得退回 os.startfile"
-        assert run.call_count == 0, "长路径目录不得退回 explorer"
+        utils.open_path(long_dir)  # 目录 -> 外部 explorer 进入
+        external.assert_called_once_with(long_dir)
+        assert enter.call_count == 0 and pidl.call_count == 0, "长路径目录不得走进程内 Shell"
+        assert fallback.call_count == 0 and sfile.call_count == 0 and run.call_count == 0
 
-    # enter 不可用 -> 退"定位选中"(目录 pidl), 仍不得落字符串路线
-    with mock.patch.object(utils, "_win_shell_enter", return_value=False), \
-            mock.patch.object(utils, "_win_shell_open", return_value=True) as pidl, \
+    # Popen 抛错也不降级: 同步入口直接上抛, 四类进程内兜底一个都不许碰
+    with mock.patch.object(utils, "_win_external_enter", side_effect=OSError("explorer boom")), \
+            mock.patch.object(utils, "_win_shell_enter") as enter, \
+            mock.patch.object(utils, "_win_shell_open") as pidl, \
+            mock.patch.object(utils, "_win_string_open") as fallback, \
             mock.patch.object(utils, "_exists_dir", return_value=True), \
             mock.patch.object(utils, "_win_foreground_explorer_async"), \
-            mock.patch.object(utils.os, "startfile", create=True) as sfile, \
-            mock.patch.object(utils.subprocess, "run") as run:
-        utils.open_path(long_dir)
-        pidl.assert_called_once_with(long_dir)
-        assert sfile.call_count == 0
-        assert run.call_count == 0
+            mock.patch.object(utils.os, "startfile", create=True) as sfile:
+        with pytest.raises(OSError, match="explorer boom"):
+            utils.open_path(long_dir)
+        assert enter.call_count == 0 and pidl.call_count == 0
+        assert fallback.call_count == 0 and sfile.call_count == 0
 
     with mock.patch.object(utils, "_win_shell_open", return_value=True) as pidl, \
             mock.patch.object(utils, "_win_foreground_explorer_async"), \
             mock.patch.object(utils, "_exists_file", return_value=True), \
             mock.patch.object(utils.os, "startfile", create=True) as sfile, \
             mock.patch.object(utils.subprocess, "run") as run:
-        utils.open_path(long_file, select=True)  # 单文件种子 -> 打开父目录并选中
+        utils.open_path(long_file, select=True)  # 单文件种子 -> 打开父目录并选中(逐字未变)
         pidl.assert_called_once_with(long_file)
         assert sfile.call_count == 0
         assert run.call_count == 0
 
 
-def test_open_path_windows_falls_back_to_string_route(tmp_path, monkeypatch):
-    """PIDL 路线返回 False 时, Windows 退回字符串路线 —— 不能静默什么都不做"""
+def test_open_path_windows_no_fallback_for_directory(tmp_path, monkeypatch):
+    """目录 Popen 不降级; 文件 select 的 PIDL -> 字符串兜底逐字不变
+
+    旧语义(enter/PIDL 失败后落 os.startfile)已按计划移除: 目录只调外部 explorer,
+    失败上抛; 文件 select 分支仍保持 `_win_shell_open` 失败后走 `_win_string_open`。
+    """
     _fake_windows(monkeypatch)
     d = str(tmp_path)
-    with mock.patch.object(utils, "_win_shell_open", return_value=False), \
-            mock.patch.object(utils, "_win_shell_enter", return_value=False), \
+    with mock.patch.object(utils, "_win_external_enter") as external, \
+            mock.patch.object(utils, "_win_shell_enter") as enter, \
+            mock.patch.object(utils, "_win_shell_open") as pidl, \
             mock.patch.object(utils, "_exists_dir", return_value=True), \
             mock.patch.object(utils, "_win_foreground_explorer_async"), \
             mock.patch.object(utils, "_win_string_open") as fallback:
         utils.open_path(d)
-        fallback.assert_called_once_with(d, select=False)
+        external.assert_called_once_with(d)
+        assert enter.call_count == 0 and pidl.call_count == 0
+        assert fallback.call_count == 0, "目录 Popen 后不得回退任何进程内字符串路线"
     with mock.patch.object(utils, "_win_shell_open", return_value=False), \
             mock.patch.object(utils, "_exists_file", return_value=True), \
             mock.patch.object(utils, "_win_foreground_explorer_async"), \
@@ -285,11 +299,64 @@ def test_open_path_windows_falls_back_to_string_route(tmp_path, monkeypatch):
         fallback.assert_called_once_with(d + "/a.mkv", select=True)
 
 
+def test_win_external_enter_popen_contract(monkeypatch):
+    """外部进入契约: Popen(["explorer.exe", path]) 单参数/不等待/不降级; 长路径沿用上溯策略"""
+    monkeypatch.setattr(sys, "platform", "win32")
+    spaced = r"C:\Users\me\My Downloads\Target"
+    with mock.patch.object(utils.subprocess, "Popen") as popen, \
+            mock.patch.object(utils.os, "startfile", create=True) as sfile:
+        proc = popen.return_value
+        utils._win_external_enter(spaced)
+        # 含空格路径必须作为 list 的单个参数传入, 不经 shell 拆分
+        popen.assert_called_once_with(["explorer.exe", spaced])
+        assert sfile.call_count == 0, "外部启动不得回退 os.startfile"
+        assert proc.wait.call_count == 0 and proc.communicate.call_count == 0, "不等待/join 子进程"
+
+    # 长路径: 与 `_win_string_open` 一致的上溯策略, 且不把 \\?\ 前缀交给 explorer
+    long_path = "\\\\?\\C:/" + "/".join(["d" * 40] * 8)
+    expected = long_path[4:]
+    while len(expected) >= utils.WIN_MAX_PATH and os.path.dirname(expected) != expected:
+        expected = os.path.dirname(expected)
+    expected = os.path.normpath(expected)
+    with mock.patch.object(utils.subprocess, "Popen") as popen:
+        utils._win_external_enter(long_path)
+        args = popen.call_args.args[0]
+        assert args[0] == "explorer.exe"
+        assert args[1] == expected, "长路径上溯结果必须与字符串兜底一致"
+        assert not args[1].startswith("\\\\?\\"), "不得把扩展长度前缀传给 explorer"
+
+    with mock.patch.object(utils.subprocess, "Popen", side_effect=FileNotFoundError("no explorer")), \
+            mock.patch.object(utils.os, "startfile", create=True) as sfile:
+        with pytest.raises(FileNotFoundError, match="no explorer"):
+            utils._win_external_enter(spaced)
+        assert sfile.call_count == 0, "Popen 失败绝不降级"
+
+
+def test_open_path_directory_never_uses_in_process_shell(tmp_path, monkeypatch):
+    """目录分支只允许 Popen(explorer.exe): 无 lpIDList ShellExecuteExW / 无 os.startfile 降级"""
+    _fake_windows(monkeypatch)
+    with mock.patch.object(utils, "_exists_dir", return_value=True), \
+            mock.patch.object(utils.subprocess, "Popen") as popen, \
+            mock.patch.object(utils.subprocess, "run") as run, \
+            mock.patch.object(utils, "_win_shell_enter") as enter, \
+            mock.patch.object(utils, "_win_shell_open") as pidl, \
+            mock.patch.object(utils, "_win_string_open") as fallback, \
+            mock.patch.object(utils.os, "startfile", create=True) as sfile, \
+            mock.patch.object(utils, "_win_foreground_explorer_async") as fg:
+        utils.open_path(str(tmp_path))
+        popen.assert_called_once_with(["explorer.exe", str(tmp_path)])
+        assert enter.call_count == 0 and pidl.call_count == 0, "目录分支不得触达任何进程内 Shell PIDL"
+        assert fallback.call_count == 0 and sfile.call_count == 0 and run.call_count == 0
+        assert fg.call_count == 1, "置前链路保留"
+        assert popen.return_value.wait.call_count == 0, "不等待 explorer 子进程"
+
+
 def test_open_path_non_windows_never_calls_shell_pidl(tmp_path, monkeypatch):
-    """非 Windows 平台绝不触达 PIDL 路线
+    """非 Windows 平台绝不触达 PIDL 路线与外部 explorer
 
     守阵意义: 测试期副作用记账器把 `_win_shell_open` **整体计入 LAUNCH**(放行清单为空) ——
-    若 POSIX 分支也去调它(哪怕它自己空转返回 False), 每次 `open_path` 都会记一条假阳性越界。
+    若 POSIX 分支也去调它(哪怕它自己空转返回 False), 每次 `open_path` 都会记一条假阳性越界;
+    外部 explorer 同理(POPEN 记账), POSIX 分支不得越界启动。
     """
     f = tmp_path / "a.mkv"
     f.write_bytes(b"x")
@@ -297,11 +364,13 @@ def test_open_path_non_windows_never_calls_shell_pidl(tmp_path, monkeypatch):
         monkeypatch.setattr(sys, "platform", plat)
         with mock.patch.object(utils, "_win_shell_open") as pidl, \
                 mock.patch.object(utils, "_win_shell_enter") as enter, \
+                mock.patch.object(utils, "_win_external_enter") as external, \
                 mock.patch.object(utils.subprocess, "run"):
             utils.open_path(str(f))
             utils.open_path(str(tmp_path), select=True)
             assert pidl.call_count == 0, f"{plat} 不得触达 PIDL 路线"
             assert enter.call_count == 0, f"{plat} 不得触达 PIDL 路线(进入目录)"
+            assert external.call_count == 0, f"{plat} 不得启动外部 explorer"
 
 
 def test_open_path_windows_schedules_foreground_bringup(tmp_path, monkeypatch):
@@ -319,14 +388,16 @@ def test_open_path_windows_schedules_foreground_bringup(tmp_path, monkeypatch):
             mock.patch.object(utils, "_win_foreground_explorer_async") as fg:
         utils.open_path(str(f), select=True)
         fg.assert_called_once_with({7, 8}, os.path.normpath(str(f)))
-    # 目录目标同样调度(且走"进入目录"的 PIDL 入口)
+    # 目录目标同样调度(且走外部 explorer 进入, 不再经 PIDL)
     with mock.patch.object(utils, "_win_explorer_hwnds", return_value=set()), \
-            mock.patch.object(utils, "_win_shell_enter", return_value=True) as enter, \
-            mock.patch.object(utils, "_win_shell_open", return_value=True), \
+            mock.patch.object(utils, "_win_external_enter") as external, \
+            mock.patch.object(utils, "_win_shell_enter") as enter, \
+            mock.patch.object(utils, "_win_shell_open") as pidl, \
             mock.patch.object(utils, "_exists_dir", return_value=True), \
             mock.patch.object(utils, "_win_foreground_explorer_async") as fg:
         utils.open_path(str(tmp_path))
-        enter.assert_called_once_with(str(tmp_path))
+        external.assert_called_once_with(str(tmp_path))
+        assert enter.call_count == 0 and pidl.call_count == 0, "目录置前链路不得再依赖进程内 Shell"
         fg.assert_called_once_with(set(), os.path.normpath(str(tmp_path)))
     # 非 Windows: 不调度(也不做快照)
     for plat in ("linux", "darwin"):

@@ -1,17 +1,20 @@
 """S1.1 批次1: open_path_isolated daemon 隔离执行入口 + 硬超时
 
 ## 测试计划(每个测试函数一条)
-- test_open_path_isolated_hung_shell_times_out_without_blocking_caller: _win_shell_open 挂起时 on_done 在 shell_timeout 内收到失败回执, 调用线程不阻塞(try/finally 放闸 + join)
+- test_open_path_isolated_hung_shell_times_out_without_blocking_caller: 目录外部 explorer 进入挂起时 on_done 在 shell_timeout 内收到失败回执, 调用线程不阻塞(try/finally 放闸 + join)
 - test_open_path_isolated_success_truth_shape: 成功路径 truth = {opened: <target>, select: <bool>}, 置前照常调度
 - test_open_path_isolated_foreground_four_layers_preserved: 隔离入口的置前仍逐层走 TOPMOST/AttachThreadInput/ALT 解锁/SwitchToThisWindow, 失败静默
 - test_open_path_isolated_foreground_deadline_caps_wait_and_retry: 置前等待+重试共用 deadline, 总时长不超 fg_timeout(直接调用与入口接线两侧)
 - test_open_path_isolated_watchdog_arm_cancel_on_success_and_exception: daemon 入口 arm, 完成/异常都 cancel 同一 token
-- test_open_path_isolated_deadline_stops_fallback_chain: Shell 关键点检查 deadline, 超时后不再起下一段字符串路线
+- test_open_path_isolated_deadline_stops_fallback_chain: Shell 关键点检查 deadline, 超时后不再起下一段字符串路线(文件 select 分支)
+- test_open_path_isolated_explorer_popen_success_and_failure_receipt: 目录 Popen 成功 truth 正常; Popen 抛错 ok=False 且无 Shell/字符串降级
+- test_open_path_isolated_deadline_blocks_directory_external_enter: 目录 deadline 过期后不再启动外部 explorer, 也不落字符串兜底
 """
 import sys
 import threading
 import time
 from types import SimpleNamespace
+from unittest import mock
 
 from auto_qb.infra import utils as aq_utils
 
@@ -31,9 +34,22 @@ def _join_isolated_threads(timeout=_JOIN_BUDGET_S):
 
 
 def _patch_win_target(
-    monkeypatch, tmp_path, *, shell_open=None, shell_enter=None, string_open=None, hwnds=None, fg_async=None
+    monkeypatch,
+    tmp_path,
+    *,
+    shell_open=None,
+    shell_enter=None,
+    external_enter=None,
+    patch_external=True,
+    string_open=None,
+    hwnds=None,
+    fg_async=None,
 ):
-    """把 Windows Shell 全链路钉成替身, 避免测试期真弹资源管理器。"""
+    """把 Windows Shell 全链路钉成替身, 避免测试期真弹资源管理器。
+
+    `patch_external=False` 留给 Popen 契约用例: 保留真实 `_win_external_enter`, 只替换
+    `subprocess.Popen` 本身, 才能验证 explorer 启动参数与失败上抛。
+    """
     target = str(tmp_path / "target")
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(aq_utils, "add_long_path_prefix_for_win", lambda p: p)
@@ -43,6 +59,8 @@ def _patch_win_target(
     monkeypatch.setattr(aq_utils, "_win_explorer_hwnds", lambda: set() if hwnds is None else hwnds)
     monkeypatch.setattr(aq_utils, "_win_shell_open", shell_open or (lambda path: True))
     monkeypatch.setattr(aq_utils, "_win_shell_enter", shell_enter or (lambda path: False))
+    if patch_external:
+        monkeypatch.setattr(aq_utils, "_win_external_enter", external_enter or (lambda path: None))
     monkeypatch.setattr(aq_utils, "_win_string_open", string_open or (lambda *a, **kw: None))
     monkeypatch.setattr(aq_utils, "_win_foreground_explorer_async", fg_async or (lambda *a, **kw: None))
     monkeypatch.delenv("AQB_OPEN_PATH_DIAG", raising=False)
@@ -94,7 +112,7 @@ class _FakeUser32:
 
 
 def test_open_path_isolated_hung_shell_times_out_without_blocking_caller(monkeypatch, tmp_path):
-    """Shell 挂死时 on_done 必须在 shell_timeout 内报失败, 且入口立即返回(不 join 线程)。"""
+    """目录外部 explorer 进入挂死时 on_done 必须在 shell_timeout 内报失败, 入口立即返回。"""
     entered = threading.Event()
     release = threading.Event()
     done = threading.Event()
@@ -112,8 +130,7 @@ def test_open_path_isolated_hung_shell_times_out_without_blocking_caller(monkeyp
     target = _patch_win_target(
         monkeypatch,
         tmp_path,
-        shell_open=_hang,
-        shell_enter=lambda path: False,
+        external_enter=_hang,
     )
     try:
         t0 = time.monotonic()
@@ -174,6 +191,7 @@ def test_open_path_isolated_foreground_four_layers_preserved(monkeypatch, tmp_pa
     monkeypatch.setattr(aq_utils, "_win_explorer_hwnds", lambda: next(seq, {42}))
     monkeypatch.setattr(aq_utils, "_win_shell_enter", lambda path: False)
     monkeypatch.setattr(aq_utils, "_win_shell_open", lambda path: True)
+    monkeypatch.setattr(aq_utils, "_win_external_enter", lambda path: None)
     monkeypatch.setattr(aq_utils, "_win_string_open", lambda *a, **kw: None)
     monkeypatch.setattr(aq_utils, "_EXPLORER_FG_RETRY", 1)
     monkeypatch.delenv("AQB_OPEN_PATH_DIAG", raising=False)
@@ -254,7 +272,7 @@ def test_open_path_isolated_watchdog_arm_cancel_on_success_and_exception(monkeyp
     def _boom(path):
         raise RuntimeError("shell boom")
 
-    target = _patch_win_target(monkeypatch, tmp_path, shell_open=_boom, shell_enter=lambda p: False)
+    target = _patch_win_target(monkeypatch, tmp_path, external_enter=_boom)
     done = threading.Event()
     results = []
     aq_utils.open_path_isolated(
@@ -286,10 +304,13 @@ def test_open_path_isolated_deadline_stops_fallback_chain(monkeypatch, tmp_path)
         shell_enter=lambda p: False,
         string_open=lambda *a, **kw: string_calls.append(a),
     )
+    # 目录分支已无字符串兜底; 本用例保留对文件 select 分支兜底链的 deadline 守阵。
+    monkeypatch.setattr(aq_utils, "_exists_dir", lambda p: False)
     done = threading.Event()
     results = []
     aq_utils.open_path_isolated(
         target,
+        select=True,
         shell_timeout=0.01,
         on_done=lambda r: (results.append(r), done.set()),
     )
@@ -299,3 +320,74 @@ def test_open_path_isolated_deadline_stops_fallback_chain(monkeypatch, tmp_path)
         release.set()
         _join_isolated_threads()
     assert not string_calls, "deadline 已过, 不该再起字符串路线"
+
+
+def test_open_path_isolated_explorer_popen_success_and_failure_receipt(monkeypatch, tmp_path):
+    """目录 Popen 成功 -> truth; Popen 抛错 -> ok=False, 不降级到任何进程内路线。"""
+    calls = {"shell": [], "string": [], "enter": []}
+    target = _patch_win_target(
+        monkeypatch,
+        tmp_path,
+        patch_external=False,
+        shell_open=lambda path: calls["shell"].append(path),
+        shell_enter=lambda path: calls["enter"].append(path),
+        string_open=lambda *a, **kw: calls["string"].append(a),
+    )
+
+    done = threading.Event()
+    results = []
+    with mock.patch.object(aq_utils.subprocess, "Popen") as popen:
+        aq_utils.open_path_isolated(target, shell_timeout=1.0, on_done=lambda r: (results.append(r), done.set()))
+        try:
+            assert done.wait(1.0), "Popen 成功路径未回调"
+            assert results == [{"ok": True, "truth": {"opened": target, "select": False}}], results
+            popen.assert_called_once_with(["explorer.exe", target])
+            assert popen.return_value.wait.call_count == 0, "不等待子进程"
+        finally:
+            _join_isolated_threads()
+    assert calls == {"shell": [], "string": [], "enter": []}, "目录分支不得触达进程内 Shell/字符串兜底"
+
+    done = threading.Event()
+    results = []
+    with mock.patch.object(aq_utils.subprocess, "Popen", side_effect=OSError("explorer boom")):
+        aq_utils.open_path_isolated(target, shell_timeout=1.0, on_done=lambda r: (results.append(r), done.set()))
+        try:
+            assert done.wait(1.0), "Popen 失败路径未回调"
+            assert len(results) == 1 and results[0]["ok"] is False, results
+            assert "explorer boom" in results[0]["error"], results
+        finally:
+            _join_isolated_threads()
+    assert calls["string"] == [] and calls["shell"] == [] and calls["enter"] == [], "Popen 失败不降级"
+
+
+def test_open_path_isolated_deadline_blocks_directory_external_enter(monkeypatch, tmp_path):
+    """目录 deadline 过期后不再启动外部 explorer, 也不落字符串兜底/无谓置前。"""
+    release = threading.Event()
+    entered = threading.Event()
+    string_calls = []
+    fg_calls = []
+
+    def _hanging_enter(path):
+        entered.set()
+        release.wait(_JOIN_BUDGET_S)
+        return None
+
+    target = _patch_win_target(
+        monkeypatch,
+        tmp_path,
+        external_enter=_hanging_enter,
+        string_open=lambda *a, **kw: string_calls.append(a),
+        fg_async=lambda *a, **kw: fg_calls.append(a),
+    )
+    done = threading.Event()
+    results = []
+    aq_utils.open_path_isolated(target, shell_timeout=0.15, on_done=lambda r: (results.append(r), done.set()))
+    try:
+        assert entered.wait(1.0), "未触达外部进入点(测试装配失败)"
+        assert done.wait(0.5), "超时未回调"
+        assert results[0]["ok"] is False and "超时" in results[0]["error"], results
+    finally:
+        release.set()
+        _join_isolated_threads()
+    assert not string_calls, "deadline 已过, 不该再起字符串路线"
+    assert not fg_calls, "超时未开成不做无谓置前"
