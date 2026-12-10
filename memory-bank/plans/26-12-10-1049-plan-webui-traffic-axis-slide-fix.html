@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="webui-traffic-axis-slide-fix">
 <meta name="doc-status" content="Open">
 <meta name="doc-added" content="26-12-10-1049">
-<meta name="doc-updated" content="26-12-10-1100">
+<meta name="doc-updated" content="26-12-10-1318">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-10-1049-webui-traffic-axis-slide-fix.yaml">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>WEBUI 流量图三症状修补：轴随内容滑移、辉光末段去重、回场强制落地</h1>
 <p class="lede">本篇只回答: 在「一拍一次真值提交」不变量下, 怎么把轴瞬移、偶尔 4 条曲线、回场冻结三症状从代码机理上修掉, 并把三条真机判据从零覆盖变成可验收。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-10-1049 · <b>doc-updated</b> 26-12-10-1049 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-10-1049 · <b>doc-updated</b> 26-12-10-1318 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户报障「轴瞬移不可接受, 需要修改」+ 前序轮次只读取证(代码钉链 + uPlot 1.6.32 子代理取证) + grilling 三轮六问(Q1–Q6 全按推荐拍板)
 </div>
 
@@ -157,6 +157,7 @@
 <ul>
   <li><span class="tag">R0 · 26-12-10-1049</span> 初版: 依据用户报障 + 代码钉链 + uPlot 1.6.32 只读取证, 经 grilling 三轮六问(Q1–Q6 全按推荐拍板)定稿; 三症状的机理、修法、判据与风险全部落位。</li>
   <li><span class="tag">R1 · 26-12-10-1100</span> 评审 r1 F1(major, 相关): S3 原判据要求采集辉光 lineTo 末点, 但现探针按 tail 相位门排除辉光 lineTo、判据无法落地 —— S3 补「探针扩展」步骤(在辉光钩子上脱离相位门独立采集), 不留悬空判据。</li>
+  <li><span class="tag">R2 · 26-12-10-1318</span> 实施批落地与验收: S1 单域贯穿(drawClear begin→gaps / drawAxes fx / draw 段末 end)、S2 判据反转、S3 辉光末段去重(主验收修子代理 <code>n</code> 未定义笔误)、S4 隐藏收口 <code>u.redraw()</code>、S5 回场判据全落地。主验收另修两处测试桩缺 <code>redraw</code> 与基线 <code>xsN</code> 笔误, 清掉未跟踪的 <code>tests_workscenarios/__pycache__</code> 残留(旧守卫红项)。四皮肤两条 e2e 判据 prism/atlas 全过; 全量闸与 ASCII 全库扫描通过(数字见 kb.baseline)。</li>
 </ul>
 
 </div>

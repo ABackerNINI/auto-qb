@@ -807,7 +807,7 @@ const S7T = (v) => {
     ok("H6 下一拍 beat 再渲染一次", builds === 3);
     // S6: 隐藏期数据层继续合并(commit seq 递增), 渲染仍由 beat 门控; 隐藏态由 lifecycle
     // 经 _qbTrafficVisibility 注入 hiddenPhase, 数据帧不再打回场标记(resumeRewin 已删)
-    vz._qbCharts = { global: { _qbBeat: {} } };
+    vz._qbCharts = { global: { _qbBeat: {}, redraw() {} } };
     global.document.hidden = true;
     vz._qbTrafficVisibility(true);
     const seqH = vz._qbStreams.global.store.getSnapshot().seq;

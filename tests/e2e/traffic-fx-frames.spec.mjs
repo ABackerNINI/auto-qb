@@ -140,6 +140,11 @@ installRouteCleanup(test);   // 本文件全部用例收尾时卸载全部 route
  *     仅受 3s 节流)。拉的是同列 GET: 落在拍间 = 零变化拍段(dxN=0, 被过滤); 落在在途滑动上
  *     = 从在途位续滑的重启拍(disp>0、needsShift=true, dxN>0 过滤不掉), 进推进拍段被归为
  *     追平拍并吃 per-run 断言(行程下限按本拍自身位移折算, 见该案注)。
+ *
+ * 三症状判据改写(plan 26-12-10-1049 S1-S5): 轴刻度由「零位移」反转为「随 L0 同量滑移」
+ * (非 Lv 标签 CTM.e > 2 且与 stroke 同量, 一帧一次 translate + 一对 save/restore); 辉光
+ * lineTo 脱离 tail 相位门独立采集, L1 拍止 n-2 / 静止拍回 n-1; 新增 hidden->visible 同 seq
+ * 回场用例(隐藏收口一次 redraw、零残留 rAF、末帧像素=真值帧), 四皮肤覆盖。
  */
 
 const N = 60;
@@ -481,6 +486,7 @@ test.describe('节拍动效 · 步进连续性(G2/R1 帧级探针; 26-11-18-0037
               armed: (() => {
                 const from = a && a.needsShift && a.anchorFrom > 0 ? a.anchorFrom : u._qbBeat.anchor;
                 const step = u._qbBeat.step > 0 ? u._qbBeat.step : 0;
+                const xsN = xs[n - 1];  // fr 尚在初始化(TDZ), 用局部 xs/n 取末样本
                 if (!(step > 0) || !(xsN > from)) return false;
                 const cells = Math.ceil((xsN - from) / step);
                 return cells >= 2 && cells <= 4;
@@ -1803,32 +1809,48 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
       if (!a) return { error: 'no anim after craft' };
       const n2 = u2.data[0].length;
       const ctx = u2.ctx;
-      const rec = { translate: [], fillText: [], stroke: [], tailMoves: [], tailLines: [], paths: [] };
+      const pxRatio = (typeof uPlot !== 'undefined' && uPlot.pxRatio) || 1;
+      const rec = { translate: [], fillText: [], stroke: [], tailMoves: [], tailLines: [],
+        glowLines: [], paths: [], saves: 0, restores: 0 };
       let phase = '';
       const eOf = () => { const m = ctx.getTransform ? ctx.getTransform() : null; return m ? m.e : 0; };
       const tr0 = ctx.translate, ft0 = ctx.fillText, sk0 = ctx.stroke;
-      const mv0 = ctx.moveTo, lt0 = ctx.lineTo;
+      const mv0 = ctx.moveTo, lt0 = ctx.lineTo, sv0 = ctx.save, rs0 = ctx.restore;
       ctx.translate = function (x, y) { rec.translate.push({ x: x, e: eOf() }); return tr0.call(this, x, y); };
       ctx.fillText = function () {
         rec.fillText.push({ e: eOf(), s: String(arguments[0]) });
         return ft0.apply(this, arguments);
       };
       ctx.stroke = function () { rec.stroke.push({ e: eOf() }); return sk0.apply(this, arguments); };
+      ctx.save = function () { rec.saves++; return sv0.apply(this, arguments); };
+      ctx.restore = function () { rec.restores++; return rs0.apply(this, arguments); };
       ctx.moveTo = function (x, y) {
         if (phase === 'tail') rec.tailMoves.push({ x: x, y: y, e: eOf() });
         return mv0.call(this, x, y);
       };
       ctx.lineTo = function (x, y) {
         if (phase === 'tail') rec.tailLines.push({ x: x, y: y, e: eOf() });
+        // 辉光独立于 tail 相位门采集(plan 26-12-10-1049 S3 评审 F1);
+        // review r1 F1: _qbDrawFxCurveGlow 的 ctx.lineTo 传 CSS 像素(L=bbox.left/px + valToPos),
+        // 而 xN2/xN1 由设备像素 bbox 算, dpr>1 须乘 pxRatio 统一口径(dpr=1 时等价不变)
+        else if (phase === 'glow') rec.glowLines.push({ x: x * pxRatio, y: y, e: eOf() });
         return lt0.call(this, x, y);
       };
-      // draw hook 首函数 = _qbDrawTail, 标相位以隔离两轨叠描指令
+      // draw hook 首函数 = _qbDrawTail(标 tail 相位); 第三函数 = _qbDrawFxCurveGlow
+      // (标 glow 相位), 两路记账互不干扰。
       const hooks = u2.hooks && u2.hooks.draw;
       const h0 = hooks && hooks[0];
+      const hg = hooks && hooks[2];
       if (h0) {
         hooks[0] = function (uu) {
           phase = 'tail';
           try { return h0(uu); } finally { phase = ''; }
+        };
+      }
+      if (hg) {
+        hooks[2] = function (uu) {
+          phase = 'glow';
+          try { return hg(uu); } finally { phase = ''; }
         };
       }
       // Path2D 指令 = uPlot 原生 series 路径(叠描走 ctx.moveTo/lineTo, 不在此列)
@@ -1848,8 +1870,9 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
       await new Promise((resolve) => queueMicrotask(resolve));
       const redrawError = null;
       ctx.translate = tr0; ctx.fillText = ft0; ctx.stroke = sk0;
-      ctx.moveTo = mv0; ctx.lineTo = lt0;
+      ctx.moveTo = mv0; ctx.lineTo = lt0; ctx.save = sv0; ctx.restore = rs0;
       if (h0) hooks[0] = h0;
+      if (hg) hooks[2] = hg;
       if (PP) { PP.moveTo = pm0; PP.lineTo = pl0; }
       ser1._paths = p1; ser2._paths = p2;
       const sx = u2.scales.x, sy = u2.scales.y;
@@ -1904,10 +1927,93 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
     })()`);
   }
 
+  /**
+   * S5 回场判据(plan 26-12-10-1049 S5): 在受控半帧上合成 hidden -> visible,
+   * 记 renderSeq / snap.seq / u.redraw 次数 / 在途 rAF / 末帧像素指纹。
+   */
+  async function probeVisibilityReturn(page) {
+    return page.evaluate(`(async () => {
+      const vm = ${INST};
+      const u = vm._qbCharts && vm._qbCharts.torrent;
+      const sq = vm._qbStreams && vm._qbStreams.torrent;
+      if (!u || !u.ctx || !u._qbBeat || !sq || !sq.store) return { error: 'unbuilt' };
+      const ctx = u.ctx;
+      const st = u._qbBeat;
+      const snap = sq.store.getSnapshot();
+      if (!snap) return { error: 'no snapshot' };
+      sq.renderSeq = snap.seq;  // 钉住同 seq 场景: 回场早退门不得靠新数据绕过
+      for (const i of [1, 2]) if (u.series[i]) u.series[i]._paths = null;
+      const rd0 = u.redraw;
+      let redraws = 0;
+      u.redraw = function () { redraws++; return rd0.apply(this, arguments); };
+      st.raf = requestAnimationFrame(() => vm._qbBeatFrame('torrent'));
+      const rafBefore = !!st.raf;
+      const checksum = () => {
+        // ctx.canvas 的 width/height 恒为整数设备像素; u.over 在测试桩里可能缺席
+        const cw = ctx.canvas.width, ch = ctx.canvas.height;
+        const d = ctx.getImageData(0, 0, cw, ch).data;
+        let h = 2166136261;
+        for (let i = 0; i < d.length; i += 4) {
+          h = Math.imul(h ^ d[i], 16777619);
+          h = Math.imul(h ^ d[i + 1], 16777619);
+          h = Math.imul(h ^ d[i + 2], 16777619);
+          h = Math.imul(h ^ d[i + 3], 16777619);
+        }
+        return h >>> 0;
+      };
+      const tick = () => new Promise((r) => queueMicrotask(r));
+      const hadOwn = Object.prototype.hasOwnProperty.call(document, 'hidden');
+      const ownDesc = Object.getOwnPropertyDescriptor(document, 'hidden');
+      let hiddenVal = false;
+      const out = { error: null };
+      try {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => hiddenVal });
+        out.pixelHalf = checksum();
+        out.seqBefore = { render: sq.renderSeq, snap: snap.seq, redraws: redraws };
+        hiddenVal = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        await tick();
+        out.rafBefore = rafBefore;
+        out.rafHidden = st.raf;
+        out.animHidden = st.anim === null;
+        out.hiddenPhaseHidden = st.hiddenPhase;
+        out.shownHidden = { up: st.tracks.up.shown, dl: st.tracks.dl.shown };
+        out.targetHidden = { up: st.tracks.up.target, dl: st.tracks.dl.target };
+        out.redrawsHidden = redraws;
+        out.pixelHidden = checksum();
+        out.seqHidden = { render: sq.renderSeq, snap: sq.store.getSnapshot().seq };
+        // 参考真值帧: 静止态再画一次, 隐藏收口帧须逐像素等同
+        vm._qbBeatCancel(u);
+        st.tracks.up.shown = st.tracks.up.target;
+        st.tracks.dl.shown = st.tracks.dl.target;
+        u.redraw();
+        await tick();
+        out.redrawsRef = redraws;
+        out.pixelTruth = checksum();
+        hiddenVal = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        await tick();
+        out.redrawsVisible = redraws;
+        out.pixelVisible = checksum();
+        out.seqVisible = { render: sq.renderSeq, snap: sq.store.getSnapshot().seq };
+        out.hiddenPhaseVisible = st.hiddenPhase;
+        out.rafVisible = st.raf;
+      } catch (e) {
+        out.error = String(e && e.message ? e.message : e);
+      } finally {
+        if (hadOwn && ownDesc) Object.defineProperty(document, 'hidden', ownDesc);
+        else if (Object.prototype.hasOwnProperty.call(document, 'hidden')) delete document.hidden;
+        u.redraw = rd0;
+        if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+      }
+      return out;
+    })()`);
+  }
+
   const near = (a, b, tol) => Math.abs(a - b) <= tol;
 
   for (const skin of SKINS) {
-    test(`[${skin}] 轴刻度零位移 + 每轨尾线唯一 + rewin 一格滑入有中间帧 @fast`, async ({ page, request }) => {
+    test(`[${skin}] 轴刻度随内容滑移 + 每轨尾线唯一 + rewin 一格滑入有中间帧 @fast`, async ({ page, request }) => {
       test.setTimeout(90_000);
       await pumpStop(request).catch(() => null);
       await stubFlags(page);
@@ -1925,18 +2031,24 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
         '数据必须一次落最终快照(列尾 t = 目标锚)').toBe(true);
       expect(p.cellPx, '一格像素须 > 2px(判据有效前提)').toBeGreaterThan(2);
 
-      /* 钉 1: L0 变换作用域 —— 轴/刻度 fillText 的 CTM.e 恒 0; 斜纹/系列仍两段 translate */
+      /* 钉 1: L0 单域贯穿 —— 轴/刻度与曲线同滑, 一帧一次 translate + 一对 save/restore */
       const tx = p.rec.translate.filter((t) => Math.abs(t.x) > 2);
-      expect(tx.length, '一帧须有 >= 2 段 >2px translate(斜纹段 + 系列段), 实测 ' + tx.length)
-        .toBeGreaterThanOrEqual(2);
+      expect(tx.length, '单域贯穿后一帧恰一段 >2px translate, 实测 ' + tx.length).toBe(1);
+      expect(p.rec.saves, 'save/restore 须逐帧配平: save=' + p.rec.saves
+        + ' restore=' + p.rec.restores).toBe(p.rec.restores);
       expect(p.rec.fillText.length, '本帧须画出 x/y 轴标签(fillText 判据非空)').toBeGreaterThan(0);
-      // _qbDrawFx 的 "Lv..." 角标属装饰层, 本就该随数据滑; 轴刻度标签必须零位移
-      const shiftedLabels = p.rec.fillText.filter((t) => Math.abs(t.e) > 1e-6
-        && !/^Lv\./.test(t.s));
-      expect(shiftedLabels.length, '轴刻度随 L0 平移的标签数须为 0, 实测 ' + shiftedLabels.length
-        + ' (样本=' + JSON.stringify(shiftedLabels.slice(0, 3)) + ')').toBe(0);
-      expect(p.rec.stroke.some((s) => s.e > 2), '曲线/装饰段须仍在平移域内(stroke CTM.e > 2)')
-        .toBe(true);
+      // _qbDrawFx 的 "Lv..." 角标属装饰层(本就该滑), 判据只看轴刻度非 Lv 标签
+      const axisLabels = p.rec.fillText.filter((t) => !/^Lv\./.test(t.s));
+      const shiftedLabels = axisLabels.filter((t) => t.e > 2);
+      expect(shiftedLabels.length, '全部轴刻度须随 L0 平移(CTM.e > 2), 实测 '
+        + shiftedLabels.length + '/' + axisLabels.length
+        + ' (样本=' + JSON.stringify(axisLabels.slice(0, 3)) + ')').toBe(axisLabels.length);
+      const labelE = shiftedLabels.reduce((sum, t) => sum + t.e, 0) / shiftedLabels.length;
+      const strokes = p.rec.stroke.filter((s) => s.e > 2);
+      expect(strokes.length, '斜纹/曲线/装饰仍须在平移域内(stroke CTM.e > 2)').toBeGreaterThan(0);
+      const strokeE = strokes.reduce((sum, s) => sum + s.e, 0) / strokes.length;
+      expect(near(labelE, strokeE, 1), '轴标签与曲线 stroke 须共用同一 translate 量: '
+        + labelE.toFixed(2) + ' vs ' + strokeE.toFixed(2)).toBe(true);
 
       /* 钉 2: 每轨尾线唯一 —— 原生 Path2D 止于 n-2, ctx 叠描每轨恰一段到 n-1 */
       expect(p.shownUp !== p.targetUp && p.shownDl !== p.targetDl,
@@ -1956,6 +2068,13 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
       for (const q of p.rec.tailMoves) {
         expect(near(q.x, p.xN2, 1), '叠描须从 n-2 起笔(实测 ' + q.x.toFixed(2) + ')').toBe(true);
       }
+      // 辉光脱离 tail 相位门独立采集: L1 动画拍两轨末点同样止于 n-2, 与原生同门
+      const glowLastX = p.rec.glowLines.length ? Math.max(...p.rec.glowLines.map((q) => q.x)) : -1;
+      expect(glowLastX, '辉光末点须止于 n-2 的 x=' + p.xN2.toFixed(2)
+        + ', 实测 ' + glowLastX.toFixed(2)).toBeLessThanOrEqual(p.xN2 + 1);
+      expect(glowLastX, '辉光不得描到 n-1 的 x=' + p.xN1.toFixed(2)).toBeLessThan(p.xN1 - 2);
+      expect(p.rec.glowLines.filter((q) => near(q.x, p.xN2, 1)).length,
+        'up/dl 两轨辉光末点须各止于 n-2').toBeGreaterThanOrEqual(2);
 
       /* 钉 3: rewin 中间帧 —— 同一拍时钟推进出 >2px 平移, 显示锚朝目标收敛 */
       const f = await probeSlideFrames(page);
@@ -1993,7 +2112,8 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
         u._qbBeat.tracks.up.shown = u._qbBeat.tracks.up.target;
         u._qbBeat.tracks.dl.shown = u._qbBeat.tracks.dl.target;
         const ctx = u.ctx;
-        const rec = { pathX: [], tailLines: 0 };
+        const pxRatio = (typeof uPlot !== 'undefined' && uPlot.pxRatio) || 1;
+        const rec = { pathX: [], tailLines: 0, glowX: [] };
         let phase = '';
         const PP = window.Path2D && Path2D.prototype;
         const pm0 = PP && PP.moveTo, pl0 = PP && PP.lineTo;
@@ -2002,26 +2122,73 @@ test.describe('节拍动效 · 流量图三症状像素/指令级钉(L0 变换�
           PP.lineTo = function (x, y) { if (!phase) rec.pathX.push(x); return pl0.call(this, x, y); };
         }
         const lt0 = ctx.lineTo;
-        ctx.lineTo = function (x, y) { if (phase) rec.tailLines++; return lt0.call(this, x, y); };
+        ctx.lineTo = function (x, y) {
+          if (phase === 'tail') rec.tailLines++;
+          // review r1 F2: lineTo 传 CSS 像素, xn1 由设备像素 bbox 算, dpr>1 乘 pxRatio 统一口径
+          else if (phase === 'glow') rec.glowX.push(x * pxRatio);
+          return lt0.call(this, x, y);
+        };
         const hooks = u.hooks && u.hooks.draw;
-        const h0 = hooks && hooks[0];
+        const h0 = hooks && hooks[0], hg = hooks && hooks[2];
         if (h0) hooks[0] = function (uu) { phase = 'tail'; try { return h0(uu); } finally { phase = ''; } };
+        if (hg) hooks[2] = function (uu) { phase = 'glow'; try { return hg(uu); } finally { phase = ''; } };
         for (const i of [1, 2]) if (u.series[i]) u.series[i]._paths = null;
         u.redraw();
         await new Promise((r) => queueMicrotask(r));
         if (PP) { PP.moveTo = pm0; PP.lineTo = pl0; }
         ctx.lineTo = lt0;
         if (h0) hooks[0] = h0;
+        if (hg) hooks[2] = hg;
         const xs = u.data[0], sx = u.scales.x;
         const xn1 = u.bbox.left + (xs[xs.length - 1] - sx.min) / (sx.max - sx.min) * u.bbox.width;
         return { error: null, xn1: xn1,
           maxPathX: rec.pathX.length ? Math.max(...rec.pathX) : -1,
+          maxGlowX: rec.glowX.length ? Math.max(...rec.glowX) : -1,
           tailLines: rec.tailLines, n: xs.length };
       })()`);
       expect(res.error, '静止态探针失败: ' + res.error).toBe(null);
       expect(res.tailLines, '静止态 _qbDrawTail 须零落笔, 实测 ' + res.tailLines).toBe(0);
       expect(res.maxPathX, '静止态原生末点须到 n-1 x=' + res.xn1.toFixed(1)
         + ', 实测 ' + res.maxPathX.toFixed(1) + ' (缺尾段!)').toBeGreaterThanOrEqual(res.xn1 - 2);
+      expect(res.maxGlowX, '静止态辉光末点须回到 n-1 x=' + res.xn1.toFixed(1)
+        + ', 实测 ' + res.maxGlowX.toFixed(1) + ' (缺尾段回归钉)')
+        .toBeGreaterThanOrEqual(res.xn1 - 2);
+    });
+
+    test(`[${skin}] hidden->visible 同 seq 回场: 收口必重绘 + 无残留 rAF @fast`, async ({ page, request }) => {
+      test.setTimeout(90_000);
+      await pumpStop(request).catch(() => null);
+      await stubFlags(page);
+      await stubTrafficColumn(page, 2);
+      await openApp(page, skin);
+      await openTorrentTraffic(page);
+      // 先造带 L0 位移 + L1 尾差的半帧(probeTrafficFixes 自身会摘 rAF, 本用例再挂真 rAF)
+      const half = await probeTrafficFixes(page);
+      expect(half.error, '构造半帧失败: ' + half.error).toBe(null);
+      expect(half.needsShift && half.shownUp !== half.targetUp,
+        '半帧前提: L0 在途且 L1 未收口').toBe(true);
+      const r = await probeVisibilityReturn(page);
+      expect(r.error, '回场探针失败: ' + r.error).toBe(null);
+      expect(r.rafBefore, '回场前提: 隐藏前须有在途 rAF').toBe(true);
+      expect(r.seqBefore.render, '回场前提: renderSeq 须等于 snap.seq').toBe(r.seqBefore.snap);
+      expect(r.rafHidden, '隐藏收口须摘掉在途 rAF, 零残留动画').toBe(0);
+      expect(r.animHidden, '隐藏收口 anim 须清空').toBe(true);
+      expect(r.hiddenPhaseHidden, 'hiddenPhase 须在隐藏期置位').toBe(true);
+      expect(r.shownHidden.up, '隐藏收口 up.shown 须 = target').toBe(r.targetHidden.up);
+      expect(r.shownHidden.dl, '隐藏收口 dl.shown 须 = target').toBe(r.targetHidden.dl);
+      expect(r.redrawsHidden, '同 seq 隐藏收口必须补一次 redraw, 实测 ' + r.redrawsHidden).toBe(1);
+      expect(r.redrawsRef, '参考真值帧须恰好一次额外 redraw').toBe(2);
+      expect(r.redrawsVisible, 'seq 未变回场不得额外建图/重绘(由隐藏收口真值帧兜底), 实测 '
+        + r.redrawsVisible).toBe(2);
+      expect(r.seqHidden.render, '隐藏期 renderSeq 不得前进').toBe(r.seqBefore.render);
+      expect(r.seqVisible.render, '回场同 seq 早退门须保持, renderSeq 不变').toBe(r.seqBefore.render);
+      expect(r.seqVisible.snap, '观察窗 snap.seq 须保持同 seq').toBe(r.seqBefore.snap);
+      expect(r.hiddenPhaseVisible, '回场 hiddenPhase 须翻转归位').toBe(false);
+      expect(r.rafVisible, '同 seq 回场不得残留 rAF').toBe(0);
+      expect(r.pixelHidden === r.pixelTruth, '隐藏收口末帧像素须为收敛真值帧: '
+        + r.pixelHidden + ' vs ' + r.pixelTruth).toBe(true);
+      expect(r.pixelVisible === r.pixelTruth, '回场末帧像素须保持收敛真值帧: '
+        + r.pixelVisible + ' vs ' + r.pixelTruth).toBe(true);
     });
   }
 });

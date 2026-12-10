@@ -1570,7 +1570,7 @@ ok("轨道推进把快照 level 带入 tracks(辉光门控读它)",
       bbox: { left: 60, top: 10, width: 800, height: 300 },
       scales: { y: { max: 105 } }, ctx: ctxStub(),
       valToPos(v, k) { return k === "x" ? (v - 10) * 400 : 300 * (1 - v / 105); },
-      setScale() {} };
+      setScale() {}, redraw() {} };
     const st = { raf: 0, anim: null, anchor: 10, step: 30, span: 120,
       tracks: { up: { prev: 100, target: 100, shown: 100, delta: 0, level: 0, live: true },
         dl: { prev: 50, target: 50, shown: 50, delta: 0, level: 0, live: true } },
@@ -1641,7 +1641,7 @@ ok("轨道推进把快照 level 带入 tracks(辉光门控读它)",
       set shadowColor(v) {}, set strokeStyle(v) {}, set lineWidth(v) {}, set globalAlpha(v) {} });
     const u = { root: { isConnected: true }, data: [[10], [100], [50]],
       bbox: { left: 60, top: 10, width: 800, height: 300 },
-      scales: { y: { max: 420 } }, ctx: ctxStub(), setScale() {},
+      scales: { y: { max: 420 } }, ctx: ctxStub(), setScale() {}, redraw() {},
       valToPos(v, k) { return k === "x" ? (v - 10) * 400 : 300 * (1 - v / 420); } };
     const st = { raf: 0, anim: null, anchor: 10, step: 30, span: 120,
       tracks: { up: { prev: 100, target: 100, shown: 100, delta: 0, level: 0, live: true },
@@ -1705,7 +1705,7 @@ ok("轨道推进把快照 level 带入 tracks(辉光门控读它)",
       set shadowColor(v) {}, set strokeStyle(v) {}, set lineWidth(v) {}, set globalAlpha(v) {} });
     const u = { root: { isConnected: true }, data: [[10], [100], [50]],
       bbox: { left: 60, top: 10, width: 800, height: 300 },
-      scales: { y: { max: 420 } }, ctx: ctxStub(), setScale() {},
+      scales: { y: { max: 420 } }, ctx: ctxStub(), setScale() {}, redraw() {},
       valToPos(v, k) { return k === "x" ? (v - 30) * 400 : 300 * (1 - v / 420); } };
     const st = { raf: 0, anim: null, anchor: 10, step: 600, span: 86400,
       tracks: { up: { prev: 100, target: 100, shown: 100, delta: 0, level: 0, live: true },
@@ -1972,10 +1972,10 @@ def test_frontend_qb_fx_visual_engine_battery():
     #      Pl.forEach(axes -> series) -> Ci("draw"), 且 Ci("drawAxes") 在 Dl.axes 函数末尾 = 网格
     #      之后、系列之前 —— fx 挂 drawClear 会被网格盖住, 必须挂 drawAxes) ——
     #      S5: drawClear 前置画层变换起点 _qbDrawBegin, draw 首尾加 _qbDrawTail/_qbDrawEnd(尾点插值)
-    assert "drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk), (u) => this._qbDrawEnd(u)]" in js, \
-        "drawClear 须 begin→斜纹→end(斜纹随数据滑; 轴绘制不平移)"
-    assert "drawAxes: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawFx(u, tk)]" in js, \
-        "fx 装饰段必须挂 drawAxes(本段 translate 覆盖系列与 draw hook —— 挂 drawClear 被网格盖住违 I6)"
+    assert "drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk)]" in js, \
+        "drawClear 须 begin→斜纹且不在此 restore(单域须贯穿到 draw 段末)"
+    assert "drawAxes: [(u) => this._qbDrawFx(u, tk)]" in js, \
+        "drawAxes 只挂 fx 装饰段(轴/网格/刻度已在同域随数据滑; 不得再 begin)"
     assert "draw: [(u) => this._qbDrawTail(u, tk), (u) => this._qbDrawLimits(u, tk)," in js, \
         "draw 层序首: 尾点插值(S5 画层叠加, 系列原生之后)"
     assert "(u) => this._qbDrawFxAnchor(u, tk),\n            (u) => this._qbDrawEnd(u)]" in js, \

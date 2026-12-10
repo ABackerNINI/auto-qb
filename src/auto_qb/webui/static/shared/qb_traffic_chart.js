@@ -3631,7 +3631,13 @@ window.AQB_QB_TRAFFIC = {
         ctx.globalAlpha = 1;
         ctx.beginPath();
         let gStarted = false;
-        for (let i = 0; i < xs.length; i++) {
+        // 末段与 _qbSeriesPathsTrimTail / _qbDrawTail 同门(plan 26-12-10-1049 S3): L1 动画拍
+        // 止于 n-2, 最后一格交尾段唯一描出; 静止/tail 相位照常到 n-1, 防缺尾段回归。
+        const trK = tracks[k];
+        const cutTail = !!(a && a.phase !== "tail" && a.needsTail && trK && trK.live
+          && trK.shown != null && trK.shown !== trK.target && col[xs.length - 2] != null);
+        const iEnd = cutTail ? xs.length - 1 : xs.length;
+        for (let i = 0; i < iEnd; i++) {
           const v = col[i];
           if (v == null) { gStarted = false; continue; }
           const x = L + u.valToPos(xs[i], "x");
@@ -4413,6 +4419,9 @@ window.AQB_QB_TRAFFIC = {
             const tr = st.tracks && st.tracks[k];
             if (tr && tr.live) tr.shown = tr.target;  // 显示态收口(data/scales 零触碰)
           }
+          // 隐藏收口补画真值帧(plan 26-12-10-1049 S4): cancel 与 shown=target 之后才落笔,
+          // 画面不留半程 translate / trimmed 尾段; 回场同 seq 早退也已有真值像素。
+          u.redraw();
           continue;
         }
         if (!st.hiddenPhase) { st.hiddenPhase = false; continue; }
@@ -4571,11 +4580,12 @@ window.AQB_QB_TRAFFIC = {
           // 常驻段 _qbDrawFxCurveGlow → lead 从属轨加亮 + 末点菱形锚)。曲线描边由 uPlot 系列原生画在 drawAxes 之后 = 装饰永远
           // 不压曲线(语义色一行不动 —— I10/D1)。tk 由本次建图捕获 —— 令牌换肤走整图重建,
           // 钩子随新图换新 tk。
-          // L0 变换作用域(2026-12-09): drawClear 内 begin→缺口斜纹→end(斜纹随数据滑);
-          // drawAxes 内 begin→装饰, series 与 draw hook 均在 translate 内, draw 末尾 end restore
-          // —— 轴/网格/刻度夹在两次 translate 之间, 恒不位移。
-          drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk), (u) => this._qbDrawEnd(u)],
-          drawAxes: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawFx(u, tk)],
+          // L0 变换作用域(单域贯穿, plan 26-12-10-1049 S1): drawClear 段首 _qbDrawBegin
+          // 起一层 translate, 缺口斜纹 -> axes/网格/刻度/轴标 -> drawAxes 装饰 -> 系列原生 ->
+          // draw hook(尾段/限速/辉光/锚)全在同一域内滑移; draw 段末 _qbDrawEnd 一次 restore。
+          // 轴/网格/刻度与曲线共用同一 rem, save/restore 逐帧恰好各一次。
+          drawClear: [(u) => this._qbDrawBegin(u), (u) => this._qbDrawGaps(u, tk)],
+          drawAxes: [(u) => this._qbDrawFx(u, tk)],
           draw: [(u) => this._qbDrawTail(u, tk), (u) => this._qbDrawLimits(u, tk),
             (u) => this._qbDrawFxCurveGlow(u, tk), (u) => this._qbDrawFxAnchor(u, tk),
             (u) => this._qbDrawEnd(u)],
