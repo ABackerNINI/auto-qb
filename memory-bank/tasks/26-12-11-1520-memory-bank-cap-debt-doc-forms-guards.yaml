@@ -1,0 +1,15 @@
+key: memory-bank-cap-debt-doc-forms-guards
+topic: memory-bank-cap-debt-doc-forms-guards
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-11 15:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '清理 doc-forms.md 与 guards.md 两项 evergreen cap 债务: doc-forms 导航页口径整段逐字外迁既有 attachments(原位留指针), guards 删除三条与顶部指针重复的死段并把 2026-11 五专题并入顶部指针; doc.caps --strict 零债务(7818/7594 字符), 迁移段落逐字比对一致, kb.check/doc.drift 绿, 评审零发现'
+hold: ''
+checksum: 7047c3213919dd3adf49616ba124130fe31414ecb50f236e46b3050cfb2ae4ca

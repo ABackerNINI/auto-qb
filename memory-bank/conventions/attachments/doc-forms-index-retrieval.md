@@ -18,3 +18,7 @@
   = `gen_doc_map.py --check`(fail-closed: 空库判红, 2026-11-17 计划 26-11-17-0010 S2 摘出
   `kb.check` 默认链、经 `kb.docmap` 显式挂载, 提交闸门经 commands 引擎指向该 task, 纯文档轮也覆盖)。
 
+## 导航页口径 (2026-11-07, 2026-12-11 修订)
+
+- **导航页口径 (2026-11-07)**: `kb.nav` 五态渲染: `ok`(可下钻)/`ext`(KB 非台账, 可打开)/`repo`(仓库根如 `resources/`, 不可点)/`basename`(失效按 basename 在 `testing/baselines/attachments/` 找回)/`dead`(真失效; 含历史预期死链 35 条, 计划 §07 R1, 非机检故障)。解析只在 `nav_data`, 不改 `collect()` 扫描面与「台账件」定义; 判据对齐 `check_claim_chain` (ref=仓库根相对; 归档回退仅 `testing/baselines/`), 页面「未入库」≠丢件。**该 `basename` 归档回退随旧归档口径一并退役**(2026-12-11, 计划 26-12-11-1024): `attachments/` 已全清、不再外迁, 这条回退仅对历史残留目录生效, 新裁掉的切片引用直接判 `dead` (按拍板接受死链)。
+

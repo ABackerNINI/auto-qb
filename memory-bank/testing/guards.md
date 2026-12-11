@@ -9,7 +9,7 @@
 > **登记规则**: 新增守阵必须同时 ①在本表加一行 ②在被测文件头部 docstring 的「测试计划」清单加一行
 > ③**做一次红验**(把被测修复临时还原 / 注入违例, 确认它真的变红)。
 
-> **批次守阵外迁存档**: 主循环/WEB解耦 · 后端高风险动作 · S2-S6 四批次 · 仿真/语料/平台语义 · src 结构卫生 · 规则表达式内核 · 配置键面 · 提交流水线包 · 流量聚合封口 · 种子状态 A 系 —— 原文 → [attachments/guards-batches-archive.md](attachments/guards-batches-archive.md) (节标题同名, 检索按守阵名)。
+> **批次守阵外迁存档**: 主循环/WEB解耦 · 后端高风险动作 · S2-S6 四批次 · 仿真/语料/平台语义 · src 结构卫生 · 规则表达式内核 · 配置键面 · 提交流水线包 · 流量聚合封口 · 种子状态 A 系 · 2026-11 五专题(任务队列 dry_run / flaky 治理 / mypy allowlist / infra AST / xdist 隔离, 含红验与判据链接) —— 原文 → [attachments/guards-batches-archive.md](attachments/guards-batches-archive.md) (节标题同名, 检索按守阵名)。
 
 ## 知识库结构(`tests/unit/test_memory_bank_*.py`)
 
@@ -38,18 +38,6 @@
 | `test_api_readonly_endpoints_short_cache` | 短缓存四边界: 窗口内合并 / **写命令后立即失效** / 断连仍 503 | 去掉失效接线 |
 | `test_view_rebuild_waits_for_client_consume` | 上一版没被取走就不产下一版; **脏标记必须保留** + **`force=True` 必须绕过** | 去掉门控 |
 | `test_api_fs_dirs_case_sibling_is_outside_whitelist` | 大小写兄弟目录判越界(**仅 Linux 真跑**, win32 skip) | 让 `_fs_real` 做 NTFS 折叠 |
-
-## 流量聚合封口批次守阵 (26-10-13, 红验 26-10-13 @工作区)
-
-> 已外迁: 5 条守阵(小时 cov 下限 / 亚秒跨日封口 / 同 epoch 重封 / 迟到补记 / 逐系列隔离) → [attachments/guards-batches-archive.md](attachments/guards-batches-archive.md) 「流量聚合封口批次守阵」。
-
-## 种子状态 A 系批次守阵 (26-10-13-0540 S1 值层 / S2 deferral / S3 收尾, 红验 26-10-13 @工作区)
-
-> 已外迁: 15 条守阵(own_writes 逐出/TTL/组判据/不落盘 · run_due defer_gate · 跳检与决策链让位 · 值层/值域/发射/一致性/端到端/幂等) + 语义主线与口径链接 → [attachments/guards-batches-archive.md](attachments/guards-batches-archive.md) 「种子状态 A 系批次守阵」。
-
-## 2026-11 专题守阵(已外迁)
-
-> 任务队列 dry_run 契约 / flaky 治理批次 / 类型注解 mypy allowlist / infra 依赖纪律 AST / xdist 临时脚本隔离 —— 五节原文(含红验与判据链接) → [attachments/guards-batches-archive.md](attachments/guards-batches-archive.md)。
 
 ## 通用纪律
 

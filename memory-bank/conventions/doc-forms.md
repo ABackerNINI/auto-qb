@@ -70,7 +70,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 
 - **声明方式**: HTML 用 `<meta name="doc-refs">`, md (任务档案/切片/坑档) 用首个 `**Refs:**` 行; 值=仓库根相对路径, 多目标英文逗号全写一行; `·`/`、`/`;`/`|` 会整串当单一路径判「目标不存在」。只校验声明过的件, 未声明豁免。
 - **合法目标**: 能反向声明的文件 (四形态件/基线切片/坑档/active-context 切片) 都合法; 反向声明=目标件写一行 `**Refs:** <引用方路径>` (md 建议三行头后); 引向无法反向声明的文件判红。
-- **导航页口径 (2026-11-07)**: `kb.nav` 五态渲染: `ok`(可下钻)/`ext`(KB 非台账, 可打开)/`repo`(仓库根如 `resources/`, 不可点)/`basename`(失效按 basename 在 `testing/baselines/attachments/` 找回)/`dead`(真失效; 含历史预期死链 35 条, 计划 §07 R1, 非机检故障)。解析只在 `nav_data`, 不改 `collect()` 扫描面与「台账件」定义; 判据对齐 `check_claim_chain` (ref=仓库根相对; 归档回退仅 `testing/baselines/`), 页面「未入库」≠丢件。**该 `basename` 归档回退随旧归档口径一并退役**(2026-12-11, 计划 26-12-11-1024): `attachments/` 已全清、不再外迁, 这条回退仅对历史残留目录生效, 新裁掉的切片引用直接判 `dead` (按拍板接受死链)。
+> 已外迁: 导航页口径(kb.nav 五态渲染 / basename 归档回退退役) → [attachments/doc-forms-index-retrieval.md](attachments/doc-forms-index-retrieval.md)「导航页口径」(2026-12-11 cap 清零)
 - **机检单点**: `gen_doc_map.py --check` (提交闸门 memory-bank/ 与 kb 包 kb.docmap; 2026-11-17 S2 摘出 kb.check 默认链 —— fail-closed 空库判红; 2026-10-03 自 test_docs_forms 下沉同函数复验), 声明方=四形态全量; P4 另挂 `kb.state --check` 绑定闸: key 唯一 / 多 issue task 有 plan 或 adoption / issue ref ↔ task.issues[] 双向 / plan refs 是 task.issues[] 子集。
 
 ## 创建/更新方式 (命令化, 2026-10-17)
