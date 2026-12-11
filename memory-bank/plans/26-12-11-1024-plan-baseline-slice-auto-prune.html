@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试基线切片自动裁剪与旧归档口径退役</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="baseline-slice-auto-prune">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-11-1024">
+<meta name="doc-updated" content="26-12-11-1024">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-11-1024-baseline-slice-auto-prune.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: baseline-slice-auto-prune</div>
+<h1>测试基线切片自动裁剪与旧归档口径退役</h1>
+<p class="lede">本篇只回答: 怎么把自动生成的基线切片从「只增不减」改成「每次真跑 full 后机械裁剪到只留最新 N 条」, 并同步退役「老切片外迁 attachments」的旧口径。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-11-1024 · <b>doc-updated</b> 26-12-11-1024 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令「基线切片保留太多无意义, 需要一个机械清理机制, grilling, 然后出一个计划」+ 三轮 grilling 七问(Q1–Q7 全按推荐; Q2 另申明「引用的也无意义, 旧的一并删, 不专设里程碑, 统一一并清理, 不监测重复」) + 两轮只读勘查(切片盘点 / 增长 / 生成链 / 引用守卫 / 插入点 / 配置面)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>为什么做</b>: <code>baselines/</code> 顶层 539 条 + <code>attachments/</code> 724 条, 合计约 3.8 MB, 仍以约 6.8 条/天增长。最新一条才是事实源, 其余只是堆积 —— <code>kb.baseline</code> 默认只看 3 条, 539 条没有任何消费面。旧口径「外迁归档」只是把堆积换个目录, 没有解决增长。</p>
+<p><b>做到什么程度算成</b>: 真跑 <code>test.full</code> 的提交之后, 工作树 <code>baselines/</code> 顶层只剩最新 N 条(默认 1), <code>attachments/</code> 清空; <code>kb.baseline --all</code> 与目录实测一致; 同一提交重跑不重复删、无副作用; 提交闸门与各机检全绿。</p>
+<h3>不变量(违反即方案作废)</h3>
+<ul>
+  <li><b>最新一条永不删</b>: 裁剪只在新切片成功写盘后运行, 本次新切片强制进保留集 —— 唯一权威不能被自己的清理机制删掉。</li>
+  <li><b>非 full / 闸门复用轮零裁剪</b>: 没生成新切片就没有触发点, 不碰任何旧切片 —— 保证「只在真跑 full 后生效」。</li>
+  <li><b>幂等</b>: 已删路径不再出现在待暂存清单; 重跑同指纹提交不产生第二次删除。</li>
+  <li><b>范围守恒</b>: 只动裁剪机制 + 旧口径文档; 死链按 Q6 接受, 不重写 212+334 处引用, 不改计划外缺陷 —— 需要修的另立 issue。</li>
+  <li><b>红线不碰</b>: <code>config.yml</code> / <code>auto-qb-data/</code> 一字不改; 可调参数只进 <code>.my-commit-flow.toml</code>。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>面</th><th>事实(只读勘查)</th><th>后果</th></tr>
+  <tr><td>体量</td><td>顶层 539 条 / 1.13 MB, attachments 724 条 / 2.66 MB; 日期跨度 26-10-31 → 26-12-11; 增长 9 月 145 → 10 月 586 → 11 月 457 → 12 月 75(11 天); 12 月约 6.8 条/天。</td><td>只增不减, 仓库与工作树持续膨胀。</td></tr>
+  <tr><td>生成链</td><td><code>commit.py:592-602</code> 真跑 full 后调 <code>_slice_auto.auto_attach</code> 写盘并把路径 append 进 <code>to_stage</code>; 暂存循环 <code>:604-621</code> 对不存在路径走 <code>git rm --cached</code>; 闸门复用轮只打跳过行。</td><td>生成是单点, 裁剪落点就在 602 与 604 之间, 复用既有暂存路径即可进同一笔提交。</td></tr>
+  <tr><td>读取面</td><td><code>kb.baseline</code> 默认最近 3 条; <code>--check</code> 只验命名正则与三行头, 不查条数; 超 8,000 字符仅记债务不判红; 无切片条数守阵。</td><td>保留 1 条不破坏消费面; 裁剪无需改读取侧。</td></tr>
+  <tr><td>引用面</td><td>顶层 539 中 212 条被按名引用、327 未引用; attachments 中 334 条被引用; <code>kb.nav</code> 有 basename 归档回退(实现在 skill 脚本 <code>nav_data.py</code>); check_claim_chain 也有归档回退; <code>check_doc_links</code> 明确不扫 <code>baselines/</code> 与 <code>attachments/</code>。</td><td>删除会让引用变死链; Q6 已拍板接受, 但需在首次批量删后实测闸门是否仍绿(D8)。</td></tr>
+  <tr><td>配置面</td><td><code>.my-commit-flow.toml</code> 顶层键白名单 = <code>_ship_config.py:51-76</code> 的 <code>KEY_DEFAULTS</code>; 未知键被 <code>load_config</code> 静默丢弃, <code>config_problems:495-497</code> 对未知键 STOP; <code>commit.py:488-491</code> 消费该结论。</td><td>新参数必须同时进 TOML + KEY_DEFAULTS + 类型守卫, 否则静默失效或提交被拦。</td></tr>
+  <tr><td>暂存上限</td><td><code>commit.py:506-510</code> 的 <code>staged_panic = 200</code> 只查 <code>changed_files()</code>, 在裁剪之前算; 裁剪追加的路径不进该检查。</td><td>一次性删千余条不会被 <code>staged_panic</code> 拦住, 但要实测千次 <code>git rm --cached</code> 的耗时与 Windows 占锁。</td></tr>
+</table>
+<p class="aside">旧口径出处: <code>testing/baseline.md:17-18</code>「最近 3 条外的历史切片逐字节原样归档在 attachments」; 计划 <code>26-10-31-0534</code> D4「本轮只外迁 + 打标, 一个文件都不删」。两条都是本篇要退役的对象。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线: 在 <code>_slice_auto.py</code> 增裁剪函数, <code>commit.py</code> 在新切片写盘后(602)、暂存循环(604)前调用; 删除物理文件并把路径追加进 <code>to_stage</code>, 走既有 <code>git rm --cached</code> 进同一笔提交。保留条数做成配置键, 默认 1。最后回写旧口径文档。</p>
+<table>
+  <tr><th>批次</th><th>解决什么</th><th>验收重心</th></tr>
+  <tr><td>批一(机制)</td><td>裁剪函数 + 提交链插入 + 配置键与类型守卫。</td><td>只留最新 N、attachments 清空、复用轮零删、删失败停手。</td></tr>
+  <tr><td>批二(守阵)</td><td>包内测试: 裁剪单元面 + 配置键面。</td><td><code>test.pkg</code> 全绿; 类型写错 STOP。</td></tr>
+  <tr><td>批三(口径 + 验收)</td><td>回写 baseline.md / doc-forms.md / 旧计划状态 / 坑档事实面; 首次真跑 full 触发批量裁剪后全闸验收。</td><td>闸门与机检全绿; 死链未判红; <code>kb.baseline --all</code> 与目录一致。</td></tr>
+</table>
+<h3>被否的备选</h3>
+<table>
+  <tr><th>备选</th><th>否决理由</th></tr>
+  <tr><td>独立手工清理命令 + dry-run</td><td>Q3 拍板 b「直接挂进 ship.commit」, Q4「自动清理机制自动清理」; 手工命令会跟每天 +6.8 条的生成链赛跑, 清完又长回来。</td></tr>
+  <tr><td>继续外迁到 attachments</td><td>Q2/Q7「旧的一并删, 统一一并清理」; 外迁只是换目录, 不解决 3.8 MB 堆积。</td></tr>
+  <tr><td>批量重写 212+334 处引用</td><td>Q6 拍板 a「接受死链, 不重写文档」; 触及冻结存量切片与大量 issue/task, 代价远大于收益。</td></tr>
+  <tr><td>新增死链守卫 / 豁免机制</td><td>Q6「不加新守卫」; 若既有闸门判红按 D8 处置, 不借清理专题扩守场面。</td></tr>
+  <tr><td>N 做成 0 或无上限配置</td><td>0 会把本次新切片也删掉(破坏「最新永不丢」); 无上限留不住旧行为, 必须 int 且 ≥ 1。</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>S1 裁剪函数</td><td><code>_slice_auto.py</code> 增 <code>prune_slices(root, keep_recent)</code>: 枚举顶层匹配 <code>YY-MM-DD-HHMM-*.md</code> 的文件 + <code>attachments/</code> 全量; 顶层按文件名前缀(定宽 = 时间序)取最新 <code>keep_recent</code> 条, 本次新切片强制纳入保留集; 其余物理删除, 返回被删路径 + 一行日志「[prune] 删除 N 条旧切片(顶层 x / 归档 y), 保留最新 K 条」。删除抛错(占锁/权限)按 SliceError 语义停手, 不静默跳过。</td><td>单测覆盖: 保留 N / 双目录全清 / 无新切片不调 / 重复调用无二次删除 / 失败面报错。</td></tr>
+  <tr><td>S2 提交链插入</td><td><code>commit.py:602</code> 后、暂存循环前, 仅在 <code>slice_path</code> 非空时调 <code>prune_slices</code>, 把返回路径 append 进 <code>to_stage</code>。不另起 git 命令, 复用 <code>:604-621</code> 的 <code>git rm --cached</code>。</td><td>真跑 full 的一笔提交里同时含新切片与旧切片删除; 复用轮日志无 prune 行。</td></tr>
+  <tr><td>S3 配置键</td><td><code>.my-commit-flow.toml</code> 显式写 <code>baseline_keep_recent = 1</code>; <code>_ship_config.py</code> 的 <code>KEY_DEFAULTS</code> 加同名键(默认 1); 仿 <code>GENERATED_KEY_TYPES</code> 加类型守卫(正整数, 拒绝 bool/字符串/0/负数)并在 <code>config_problems</code> 消费。</td><td>写错类型 → 提交 STOP 并指名该键; 省略时用默认 1; <code>test.pkg</code> 覆盖。</td></tr>
+  <tr><td>S4 守阵</td><td>在 <code>test_slice_auto.py</code> 加裁剪单测, 在 <code>test_commit.py</code>/配置面测试加新键的默认值与类型守卫断言。</td><td><code>commands run test.pkg</code> 全绿(包内脚本不在 testpaths, 必须走该入口)。</td></tr>
+  <tr><td>S5 口径回写</td><td><code>testing/baseline.md:17-18</code> 改为「自动裁剪只留最新 N, 无 attachments 归档」; <code>conventions/doc-forms.md</code> 的 kb.nav basename 状态行标注该回退随归档退役; 旧计划 <code>26-10-31-0534</code> 用 <code>kb.status</code> 翻 Superseded(闸门拒则改在新计划 meta 记取代关系); 坑档 <code>nav-ref-guard-mismatch</code> 注明归档回退事实面退役。编辑前先跑 <code>doc.caps</code> 查 cap, 触顶按固定动作外迁/删死段/合并, 不压文案。</td><td><code>kb.check</code> / <code>kb.docmap</code> 绿; 旧口径无残留表述。</td></tr>
+  <tr><td>S6 首次验收</td><td>下一笔真跑 full 的提交触发批量裁剪后: 跑 <code>test.pkg</code>、<code>test.full</code>、<code>kb.check</code>、<code>kb.docmap</code>、<code>doc.links</code>、<code>kb.baseline --all</code>; 核对顶层条数 = N、attachments 为空; 确认死链未判红(红则走 D8)。</td><td>全绿 + 目录实测一致 + 闸门未因死链判红。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<table>
+  <tr><th>编号</th><th>问题</th><th>默认(推荐)</th><th>备选</th></tr>
+  <tr><td>D8</td><td>首次批量删后若 <code>kb.docmap</code>/<code>doc.links</code> 因 baseline 死链判红, 怎么收口?</td><td>先确认命中面确实是 baseline 引用; 是则最小化放宽既有 baseline carve-out(需用户显式授权读改 skill 内守卫脚本), 仍不重写文档、不新增守卫。</td><td>保留被引用切片不删(违背 Q2/Q7) 或 批量加豁免标记(违背 Q6)。</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1 (Q1)</td><td>成功口径 = 工作树只留少量切片、最新权威永不丢; 仓库体积与 git 历史不列目标。</td><td>2026-12-11</td></tr>
+  <tr><td>D2 (Q2)</td><td>引用不构成保留理由; 旧的一并删; 不专设里程碑概念; 统一一并清理; 不监测重复。</td><td>2026-12-11</td></tr>
+  <tr><td>D3 (Q3)</td><td>机制直接挂 <code>ship.commit</code>(选项 b), 不做独立手工命令。</td><td>2026-12-11</td></tr>
+  <tr><td>D4 (Q4)</td><td>存量积压由同一套自动机制清理, 不另写一次性脚本。</td><td>2026-12-11</td></tr>
+  <tr><td>D5 (Q5)</td><td>N 做成可配置, 默认 1(选项 c)。</td><td>2026-12-11</td></tr>
+  <tr><td>D6 (Q6)</td><td>接受死链; 不重写文档、不加新守卫(选项 a)。</td><td>2026-12-11</td></tr>
+  <tr><td>D7 (Q7)</td><td><code>attachments/</code> 724 条一并清(选项 a)。</td><td>2026-12-11</td></tr>
+  <tr><td>D9 (用户追加)</td><td>同步修改旧的清理口径(「搬入 attachments」「一个文件都不删」等表述)。</td><td>2026-12-11</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>R1 死链判红</td><td>批量删后 <code>kb.docmap</code>/<code>doc.links</code> 红。</td><td>走 D8: 确认命中面后最小化放宽既有 carve-out, 需用户授权读改 skill 守卫脚本; 不重写 212+334 处引用。</td></tr>
+  <tr><td>R2 新切片不在保留集</td><td>时间戳前缀排序后新切片被当成「旧」。</td><td>保留集强制纳入本次 <code>slice_path</code>, 排序只作用于其余条目。</td></tr>
+  <tr><td>R3 删除失败</td><td>Windows 占锁 / 权限不足导致 unlink 抛错。</td><td>按 SliceError 语义停手并给出原因; 已删部分幂等, 重跑不重复删。</td></tr>
+  <tr><td>R4 配置静默失效</td><td>新键漏进 KEY_DEFAULTS 或类型守卫。</td><td><code>config_problems</code> 对未知键/错类型 STOP, 包内测试钉死默认值与类型面。</td></tr>
+  <tr><td>R5 文档 cap 触顶</td><td><code>doc.caps</code> 报目标件超标。</td><td>按固定动作外迁 <code>attachments/</code> → 删死段 → 合并邻近件; 禁止压文案; 债务另会话清理。</td></tr>
+  <tr><td>R6 大批量删除性能</td><td>单次约 1,262 条 <code>git rm --cached</code> 在 Windows 上过慢或占锁。</td><td>首次真跑 full 时实测耗时; 失败走 R3 停手, 不引入绕过单一写线程的并发删除。</td></tr>
+  <tr><td>R7 跨 clone 误写</td><td>回写件在其它工作 clone 被改动。</td><td>绝对不跨仓写; 同步一律走 Gitee <code>develop</code>, 由用户决定。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-11-1024</span> 初版: grilling 三轮七问(Q1–Q7 全按推荐, Q2 追加申明, 用户追加旧口径修改) + 两轮只读勘查; 主线 = 提交链裁剪 + N 可配默认 1 + attachments 全清 + 旧口径退役; 留 D8 一个待拍板项。</li>
+</ul>
+
+</div>
+</body>
+</html>

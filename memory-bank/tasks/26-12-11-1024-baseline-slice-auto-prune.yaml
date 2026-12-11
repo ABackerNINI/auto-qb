@@ -1,0 +1,15 @@
+key: baseline-slice-auto-prune
+topic: baseline-slice-auto-prune
+plan: memory-bank/plans/26-12-11-1024-plan-baseline-slice-auto-prune.html
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-11 10:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R0 出计划: 三轮 grilling 七问全按推荐 + 两轮只读勘查; 双批评审(173 行, 正确性面 0 发现)通过; 主线提交链裁剪+N可配默认1+attachments全清+旧口径退役; 待派实现子代理'
+hold: ''
+checksum: c29b34b172732909878383395eacdfbb872490c337178cddba088d0133f761d5
