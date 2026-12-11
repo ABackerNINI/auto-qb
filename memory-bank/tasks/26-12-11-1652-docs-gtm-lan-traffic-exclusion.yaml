@@ -1,0 +1,20 @@
+key: docs-gtm-lan-traffic-exclusion
+topic: docs-gtm-lan-traffic-exclusion
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-11 16:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '调查常见网络配置下 GTM 排除局域网流量的可行性: 代码取证确认网卡级计数无对端 IP, 按 A/B/C 三档整理十种常用拓扑, 对比 Linux nftables/eBPF、Windows ESTATS/WFP/Npcap、macOS PF/NEFilter 的能力与提权代价, 产出单文件 dark HTML 报告'
+- time: 2026-12-11 16:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: F1(minor) 报告 §01 把 sampler.read_counters() 误写成 Windows GetIfTable2 生产路径 -> 改为 nic.py 整表路径为主、read_counters() 为回退, 与 §02 证据表一致; 修 1/入池 0/检 1/1/轮 1; 自查闭合增量 2 行'
+hold: ''
+checksum: 36b9e09e40b2bde72f11248f38d9523c52caf0c434e35f570abc4c7e6e5efb3c

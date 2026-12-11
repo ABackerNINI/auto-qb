@@ -1,0 +1,20 @@
+key: docs-gtm-windows-lan-subtraction
+topic: docs-gtm-windows-lan-subtraction
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-11 17:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '调研 Windows 上「网卡总量减 LAN 统计值」的可行性: 确认连接表枚举无法只筛 LAN 省成本, 对比 GetIfTable2/ESTATS/ETW/pktmon/Npcap/WFP 的实测开销与权限, 指出 L2/L4 层级混算误差与同层分桶更优, 产出单文件 dark HTML 报告'
+- time: 2026-12-11 17:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: F2(minor) ETW 0.23us/事件误写成常态 -> 区分常态约1.0us/事件(0.04%单核)与压测0.23us/事件(0.7%单核); F3(minor) 误差公式「全部包的协议头开销」->「LAN包的协议头开销」; r3 复评零发现; 修 2/入池 0/检 3/3/轮 3'
+hold: ''
+checksum: dd630249ee64dfda4dcf4033bb5444c113bc97f6feb86c0650fc1f0c70b9062d
