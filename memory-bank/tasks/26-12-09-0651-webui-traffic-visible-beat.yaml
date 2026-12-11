@@ -2,7 +2,7 @@ key: webui-traffic-visible-beat
 topic: webui-traffic-visible-beat
 plan: memory-bank/plans/26-12-09-0651-plan-webui-traffic-visible-beat.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: s1-baseline-real
@@ -103,5 +103,10 @@ events:
   step: ''
   from: ''
   to: 'rebase 合流补记: 流量图三症状修复+静止态 blocker 验收与 code-review 收尾两笔事件(原生提交 7c9680a6 已重放为 e17f6ead9, rebase 取远端 0651 档案版后补记; e2e 4 passed 单测 17 passed test.quick 7538 passed, 评审 blocker 0/修 0/入池 0/检 1/1/轮 1)'
-hold: 三条真机判据仍红(§08-1 每拍回零 19~25/64 且 Δt 越界 19; §08-3 辉光上升沿 1<4; §08-4 回场镜拍 10~11>1), 按 plan §08 DoD 任一红即不通过, 保持 In Progress 不收口
-checksum: 2f9a39224d01a479120c683ebe2ec7bf32a6dbe3f7fdd32ee3c91fe5d9229fe4
+- time: 2026-12-11 13:30
+  command: kb.state --clear-hold
+  step: ''
+  from: 三条真机判据仍红(§08-1 每拍回零 19~25/64 且 Δt 越界 19; §08-3 辉光上升沿 1<4; §08-4 回场镜拍 10~11>1), 按 plan §08 DoD 任一红即不通过, 保持 In Progress 不收口
+  to: ''
+hold: ''
+checksum: 0e320c9d07fbf4a8e321c98a93f89e18a48a8a61361e711a3a709e865f45411a

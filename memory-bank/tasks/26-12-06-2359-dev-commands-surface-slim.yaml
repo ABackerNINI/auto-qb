@@ -2,7 +2,7 @@ key: dev-commands-surface-slim
 topic: dev-commands-surface-slim
 plan: memory-bank/plans/26-12-06-2359-plan-dev-commands-surface-slim.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: s1-engine
@@ -22,9 +22,9 @@ steps:
   evidence: '四族全并: real.seed(4→1)/mutants(6→1) 见 C3, release(7→1) 见 C4, review.lane(7→1) 见 C5; task 100→80(一级32/二级48), 七步说明迁 references 并逐字等价, 代码保留; 退役 id 守卫与终验见 C5'
   updated: 2026-12-09 09:00
 - id: s5-wrapup
-  state: open
-  evidence: ''
-  updated: 2026-12-06 23:59
+  state: done
+  evidence: '收尾批落地: AGENTS.md:12 写法含 list --all; guards.md 新起小节登记三条防回潮守卫(一级条数/when长度/退役id, 既有超cap债务未清理另开会话); 最终 一级32/二级48/共80条, commands list 默认 4422 字符(≤4500), list --all 100 条全展开; C5 评审三轮复评收口 counts 修3/入池0/检3/3/轮3; 26-12-11 复核 kb.check/doc.caps/doc.links/doc.drift/kb.docmap 全绿(doc.caps 两项cap债务不拦)'
+  updated: 2026-12-11 13:30
 events:
 - time: 2026-12-07 00:09
   command: kb.wrap
@@ -116,5 +116,10 @@ events:
   step: ''
   from: ''
   to: 'P4 plan refs 子集闸门收紧后的存量认领链迁移: 去/改 plan docrefs 双向链'
+- time: 2026-12-11 13:30
+  command: kb.step
+  step: s5-wrapup
+  from: open
+  to: done
 hold: ''
-checksum: b3e1edc716675b8f67738828236da18ed1dabde97d86b554d7821046c6bafc76
+checksum: 0970b50019c5d26e72cba3823bd8c14f1e7c24709d0b8ab33ff0617712ce2e95
