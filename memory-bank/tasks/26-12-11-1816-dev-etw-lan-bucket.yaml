@@ -1,0 +1,20 @@
+key: dev-etw-lan-bucket
+topic: dev-etw-lan-bucket
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-11 18:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 实现独立ETW LAN/WAN分桶工具初版：C++17源码+vendored krabsetw+CMake+中文交接文档；本机不编译，交给目标机器自检
+- time: 2026-12-11 18:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭环: 首轮7条minor(会话名冲突/输出路径符号链接/duration过冲/首窗丢事件/纯逻辑自检/自检WARN判据/回传签收)全修; r2复评零新增且上轮7/7闭合; 全量复核全绿(见 kb.baseline)'
+hold: ''
+checksum: 735d73d4c7fee80f7620c415837d02dcd9edd5f4603f6472389537e8318a5500
