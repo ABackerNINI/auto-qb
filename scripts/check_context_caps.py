@@ -66,20 +66,20 @@ HARD_CAPS: dict[str, int] = {
 # 2026-09-29 用户定调过一次翻倍: 旧值频繁触顶, 每次触顶都逼出一轮"压文案"返工,
 # 返工轮次的 token 成本远大于文件变长; 2026-09-30 再往前一步 —— 连"必须当场返工"都取消。
 # 2026-11-28 起自建 skill 全量入册(计划 26-11-28-2037 B1): 锁值=现值+15% 取整到百, 瘦身后只紧不松;
-# agent-docs 4000 档是新件迭代期余量放宽(issue 26-11-28-1931)。
+# agent-docs 档位见 issue 26-11-28-1931; 瘦身后各档只紧不松, 现值见下表。
 SKILL_CAPS: dict[str, int] = {
-    ".agents/skills/agent-docs/SKILL.md": 4000,
-    ".agents/skills/code-review/SKILL.md": 9200,
+    ".agents/skills/agent-docs/SKILL.md": 2900,
+    ".agents/skills/code-review/SKILL.md": 8100,
     ".agents/skills/commands/SKILL.md": 3000,
     ".agents/skills/create-issue/SKILL.md": 5500,
-    ".agents/skills/deps-upgrade/SKILL.md": 3700,
+    ".agents/skills/deps-upgrade/SKILL.md": 3200,
     ".agents/skills/docs-sync-audit/SKILL.md": 13600,
     ".agents/skills/gitmoji/SKILL.md": 2300,
-    ".agents/skills/memory-bank/SKILL.md": 11500,
-    ".agents/skills/mutation-testing/SKILL.md": 16800,
+    ".agents/skills/memory-bank/SKILL.md": 10800,
+    ".agents/skills/mutation-testing/SKILL.md": 13500,
     ".agents/skills/pytest-coverage/SKILL.md": 1300,
-    ".agents/skills/release/SKILL.md": 3300,
-    ".agents/skills/scope-guard/SKILL.md": 1700,
+    ".agents/skills/release/SKILL.md": 3000,
+    ".agents/skills/scope-guard/SKILL.md": 1450,
     ".agents/skills/test-gap-audit/SKILL.md": 13900,
 }
 

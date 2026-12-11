@@ -11,3 +11,12 @@
 
 - **新项目绿地**: 拷 skill + 照 SKILL.md schema 新写 `project/` 两件。
 - **开发中途存量(重点)**: 从现有 lockfile/pyproject 盘点依赖起稿 `project/deps.toml`(watch 型逐个挑、pin 型默认全扫), 支持矩阵留待首轮分析回填 —— 联合分析 runbook 模板照 `project/impact-map.md` 结构填。
+
+## 从 SKILL 外迁的实现细节(正文只留调用方判据)
+
+- **检测输出契约**: `scripts/check_updates.py` 的 stdout markdown —— watch 型按分支线(stable vs dev)报最新 tag / 发布时间; pin 型从 `uv.lock` 读当前钉定版、PyPI 查最新, 列「当前→最新」+ 版本线 + 是否已支持(对照 `deps.toml` 支持矩阵); 单源失败标 `[unreachable]` 不炸整体。脚本无缓存无 state、不写任何文件, Python 标准库 only、不引入新依赖、自身禁 emoji 纯 ASCII, 移植零改动。
+- **三特殊联动的取舍理由**: qbittorrent / libtorrent / qbittorrent-api 任何一者有更新都要联合分析 —— 一个的升级会影响另两个的适配; 四工位 runbook 在 `project/impact-map.md` §3。
+- **分档表来源**: 四条件全绿自动 bump 借鉴 Renovate automerge checklist。
+- **单包 bump 的理由**: 一次只动一个包 —— uv 锁粘性、diff 最小, 回滚 = revert 一个变更单元。
+- **新能力处置**: 🟡/🔵 举例含新端点合并请求、性能修正; 新能力的正确做法是加探测项(字段存在性 / 响应双形态), 不是抬版本下界 —— 最终目的为支持 qB v5.2.3 及之后所有版本。
+- **两件 schema**: `deps.toml` = watch 条目(上游 repo / 分支线 / tag 过滤) + pin 扫描开关与豁免 + `[joint]` 联动清单 + `[[support]]` 支持矩阵锚点(检测脚本数据源, 改这里不改脚本); `impact-map.md` = 依赖盘点 / 影响面指要(写路径引用, 不整抄) / 联合分析 runbook / 本仓库 task id / 报告与 issue 落盘口径。

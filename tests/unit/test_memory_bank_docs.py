@@ -529,18 +529,18 @@ def test_skill_caps_values_are_locked() -> None:
     spec.loader.exec_module(module)
 
     expected = {
-        ".agents/skills/agent-docs/SKILL.md": 4000,
-        ".agents/skills/code-review/SKILL.md": 9200,
+        ".agents/skills/agent-docs/SKILL.md": 2900,
+        ".agents/skills/code-review/SKILL.md": 8100,
         ".agents/skills/commands/SKILL.md": 3000,
         ".agents/skills/create-issue/SKILL.md": 5500,
-        ".agents/skills/deps-upgrade/SKILL.md": 3700,
+        ".agents/skills/deps-upgrade/SKILL.md": 3200,
         ".agents/skills/docs-sync-audit/SKILL.md": 13600,
         ".agents/skills/gitmoji/SKILL.md": 2300,
-        ".agents/skills/memory-bank/SKILL.md": 11500,
-        ".agents/skills/mutation-testing/SKILL.md": 16800,
+        ".agents/skills/memory-bank/SKILL.md": 10800,
+        ".agents/skills/mutation-testing/SKILL.md": 13500,
         ".agents/skills/pytest-coverage/SKILL.md": 1300,
-        ".agents/skills/release/SKILL.md": 3300,
-        ".agents/skills/scope-guard/SKILL.md": 1700,
+        ".agents/skills/release/SKILL.md": 3000,
+        ".agents/skills/scope-guard/SKILL.md": 1450,
         ".agents/skills/test-gap-audit/SKILL.md": 13900,
     }
     assert module.SKILL_CAPS == expected, (

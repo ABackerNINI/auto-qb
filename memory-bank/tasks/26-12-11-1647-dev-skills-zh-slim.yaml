@@ -2,7 +2,7 @@ key: dev-skills-zh-slim
 topic: dev-skills-zh-slim
 plan: memory-bank/plans/26-12-11-1647-plan-dev-skills-zh-slim.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: pilot
@@ -10,9 +10,9 @@ steps:
   evidence: 'create-issue 5940->4996(降15.89%), cap 6200->5500 两处成对改, 4判据全适用; 验收绿: 守卫3条/doc.links/drift/strict cap/评审零发现/全量7674 passed 99%'
   updated: 2026-12-11 18:01
 - id: rollout
-  state: open
-  evidence: ''
-  updated: 2026-12-11 16:47
+  state: done
+  evidence: 'P2 主批 7 技能瘦身完成: 各 10.4-13.6% 降幅, cap 7 条成对下调; 验收绿(守卫18passed/doc检查/strict cap无债务/评审三轮检3/3修3入池0/全量7674 passed 99%)'
+  updated: 2026-12-11 18:42
 events:
 - time: 2026-12-11 17:09
   command: kb.wrap
@@ -29,5 +29,15 @@ events:
   step: ''
   from: ''
   to: 'P1 试点 create-issue 完成: 子智能体实施(8节归4/细节外迁PORTING实现面/硬锚全留), 主agent验收(读diff+守卫+doc检查+只读评审零发现+全量闸门); 实测4996偏离计划目标4800, cap按实测取5500(计划区间上沿); 判据四条全适用无需修正, 可铺开P2'
+- time: 2026-12-11 18:42
+  command: kb.step
+  step: rollout
+  from: open
+  to: done
+- time: 2026-12-11 18:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'P2 主批完成: 7 个技能(agent-docs/code-review/deps-upgrade/memory-bank/mutation-testing/release/scope-guard)各派子智能体实施, 主agent验收(读diff+守卫+doc检查+分面评审2代理三轮+全量闸门); 评审抓出并修复5处(cap注释残留4000/mutation两处见下节失准/PORTING导语节数错/旧锚点坑未改名); cap 7条两处成对改(源值+expected), 实测比率1.117-1.132落1.10-1.15; 判据四条全适用, 计划全批收口'
 hold: ''
-checksum: 2e592bf5bb33284d4b131aa9dd8322b682dba2689ead2ded4a35facc35886ed4
+checksum: 4c21ec680a3b7f43ae1594ae5b3709ff226a18ae6f9118b1c2fc1a4eaa4f9afc
