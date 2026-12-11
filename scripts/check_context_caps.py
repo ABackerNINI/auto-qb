@@ -71,7 +71,7 @@ SKILL_CAPS: dict[str, int] = {
     ".agents/skills/agent-docs/SKILL.md": 4000,
     ".agents/skills/code-review/SKILL.md": 9200,
     ".agents/skills/commands/SKILL.md": 3000,
-    ".agents/skills/create-issue/SKILL.md": 6200,
+    ".agents/skills/create-issue/SKILL.md": 5500,
     ".agents/skills/deps-upgrade/SKILL.md": 3700,
     ".agents/skills/docs-sync-audit/SKILL.md": 13600,
     ".agents/skills/gitmoji/SKILL.md": 2300,
