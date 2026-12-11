@@ -1,0 +1,20 @@
+id: "sse-event-payload-double-unwrap"
+class: "web-ui"
+title: "SSE 事件载荷二次解包致成功事件误报失败"
+triggers:
+  - "skip_check"
+  - "onSkipCheckEvent"
+  - "ev.payload"
+  - "SSE 载荷层级"
+  - "成功显示失败"
+tags:
+  - webui
+  - false-signal
+trigger: "SSE 事件浮条出现「未知原因 / 事件未给原因」且目标名为空，或被提示的操作实际成功；前端 handler 写了 ev.payload 取字段"
+diagnose: "三层对照：后端 web.notify(etype, payload) 的 payload 形状 -> SSE 帧 frame() 把 ev['payload'] 直接 json.dumps 成 data（外层 {type,payload,ts} 不出网）-> polling.js JSON.parse(e.data) 后直传 handler。若 handler 再读 ev.payload，拿到的一定是 undefined；用真实成功载荷 {ok:true,name,message} 跑一次 handler，复现出 ok 读不到的假失败浮条"
+fix: "handler 直接读传入对象（const p = ev || {}），与 onCmdEvent/onTruthEvent/onErrlogEvent 同口径；失败判定只认显式 p.ok === false，坏帧/空载荷静默不弹；补 node 电池覆盖 ok=true 静默、空载荷静默、ok=false 带真名真因、hash 兜底前 12 位，红绿双验"
+guard: "tests/unit/test_webui_skip_check_event_payload.py::test_skip_check_event_payload_shape"
+
+recurrence_log: []
+notes: ""
+status: open

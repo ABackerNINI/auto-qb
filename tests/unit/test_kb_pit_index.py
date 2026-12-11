@@ -21,8 +21,8 @@
 - test_search_rank_trigger_over_tag_over_title_over_body: 排序触发词精确 > tag > 标题 > 正文, body-only 条目确实出现且垫底且 score>0, 同分按复发降序 (F4)
 - test_public_api_signatures: U5 依赖的四个 API 签名保持不变
 - test_build_stats_counts: build_stats 给出总数、各类计数、守阵计数与指纹
-- test_full_rebuild_under_two_seconds: 复制 847 条真仓树到 tmp, 全量强制重建在无插桩面 2s / 插桩面 8s 内 (后者只防量级回归, 2s 判据由 test.perf 在 --no-cov 面执行)
-- test_key_scan_under_half_second: 847 条读取+yaml 解析+key_of+check_cross 全链路 < 0.5s 且零问题 (F6)
+- test_full_rebuild_under_two_seconds: 复制 848 条真仓树到 tmp, 全量强制重建在无插桩面 2s / 插桩面 8s 内 (后者只防量级回归, 2s 判据由 test.perf 在 --no-cov 面执行)
+- test_key_scan_under_half_second: 848 条读取+yaml 解析+key_of+check_cross 全链路 < 0.5s 且零问题 (F6)
 - test_key_scan_detects_duplicate_trigger: 注入一条重复 (class, trigger) 后 check_cross 真报问题, 避免空断言恒真 (F6)
 - test_gitignore_ignores_index_db: 从 .gitignore 读出的行推导匹配对象, 精确路径 _index.db 被覆盖且无通配符误伤 kb/alpha.yaml (F5)
 - test_no_tracked_db_in_real_data: 真仓 _data 下不存在未被忽略的 .db
@@ -373,7 +373,7 @@ def test_full_rebuild_under_two_seconds(tmp_path):
     # temp copy's first rebuild is cold disk IO, not index work; reading bytes alone does
     # not cover parsing/FTS write-back, so an un-timed force rebuild is the warm-up.
     warm_conn = pi.ensure_index(tmp_path, force=True)
-    assert pi.build_stats(warm_conn)["total"] == 847
+    assert pi.build_stats(warm_conn)["total"] == 848
     warm_conn.close()
     # Take the min of 3 timed rebuilds: under the loaded full gate a single sample can be
     # pushed past 2s by transient IO jitter (once measured 6.2s). Min is the standard
@@ -383,7 +383,7 @@ def test_full_rebuild_under_two_seconds(tmp_path):
         started = time.perf_counter()
         conn = pi.ensure_index(tmp_path, force=True)
         samples_ms.append((time.perf_counter() - started) * 1000)
-        assert pi.build_stats(conn)["total"] == 847, "空跑不算数"
+        assert pi.build_stats(conn)["total"] == 848, "空跑不算数"
         conn.close()
     # 2026-12-06 计划 26-12-06-0854: 提交闸门改跑带覆盖率的 full 后, 这条计时用例在满负载
     # xdist + coverage 插桩下三次采样全部 >2s(单跑或无插桩均 <2s) —— 与 A4 基准同性质:
@@ -392,14 +392,14 @@ def test_full_rebuild_under_two_seconds(tmp_path):
     budget_ms = 8000 if _COV_MEASURING else 2000
     best_ms = min(samples_ms)
     assert best_ms < budget_ms, (
-        f"847 条全量重建 3 次耗时 "
+        f"848 条全量重建 3 次耗时 "
         f"{[f'{m:.0f}ms' for m in samples_ms]}, min {best_ms:.0f}ms, "
         f"预算 {budget_ms}ms(插桩={_COV_MEASURING})"
     )
 
 
 def _real_key_entries() -> list[ps.KeyEntry]:
-    """Read + yaml-load + key_of the real 847-entry corpus; no writes and no git subprocess."""
+    """Read + yaml-load + key_of the real 848-entry corpus; no writes and no git subprocess."""
     return [
         ps.key_of(
             yaml.load(path.read_text(encoding="utf-8"), Loader=pi._LOADER),
@@ -411,22 +411,22 @@ def _real_key_entries() -> list[ps.KeyEntry]:
 @pytest.mark.perf
 def test_key_scan_under_half_second():
     # 计划 §04 index 行的判据对象是 key_of + check_cross 的键扫描, 不是磁盘加载:
-    # 847 文件读取 + yaml 解析会被机器 IO 抖动左右 (实测 509ms / 737ms), 只记录不设阈值。
+    # 848 文件读取 + yaml 解析会被机器 IO 抖动左右 (实测 509ms / 737ms), 只记录不设阈值。
     load_started = time.perf_counter()
     entries = _real_key_entries()
     load_ms = (time.perf_counter() - load_started) * 1000
-    assert len(entries) == 847
-    print(f"847 条读取+解析+key_of 耗时 {load_ms:.0f}ms (仅记录, 不入判据)")
+    assert len(entries) == 848
+    print(f"848 条读取+解析+key_of 耗时 {load_ms:.0f}ms (仅记录, 不入判据)")
 
     # 硬阈值段: 真值已加载, 只计词表检查 + check_cross 的键扫描耗时。
     scan_started = time.perf_counter()
     vocab, vocab_problems = ps.parse_tag_vocab((REAL_DATA / "_tags.yaml").read_text(encoding="utf-8"))
     problems = ps.check_cross(entries, vocab)
     scan_ms = (time.perf_counter() - scan_started) * 1000
-    print(f"847 条词表检查+check_cross 键扫描耗时 {scan_ms:.0f}ms (硬阈值 < 500ms)")
+    print(f"848 条词表检查+check_cross 键扫描耗时 {scan_ms:.0f}ms (硬阈值 < 500ms)")
     assert not vocab_problems, vocab_problems[:3]
     assert not problems, problems[:3]
-    assert scan_ms < 500, f"847 条 check_cross 键扫描耗时 {scan_ms:.0f}ms (加载 {load_ms:.0f}ms 仅记录)"
+    assert scan_ms < 500, f"848 条 check_cross 键扫描耗时 {scan_ms:.0f}ms (加载 {load_ms:.0f}ms 仅记录)"
 
 
 def test_key_scan_detects_duplicate_trigger():

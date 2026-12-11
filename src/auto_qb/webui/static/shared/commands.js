@@ -365,10 +365,14 @@ window.AQB_COMMANDS = {
      *   由此收敛, 不再依赖"预测 == 真值"这种严格相等), prev 的值 = **最后已知真值** ——
      *   兜底回滚必须回这里: 回命令前的旧值等于把一个已暂停的种子显示成做种。
      */
-    /* 跳检终态事件(计划 26-10-21-1857 S4): 失败才提示, 成功交给回执/行状态 */
+    /* 跳检终态事件(计划 26-10-21-1857 S4): 失败才提示, 成功交给回执/行状态。
+     * !载荷层级: SSE 帧 data 就是 payload 本体(events.py frame(ev.type, ev.payload)),
+     *   polling.js 解析后直传 —— 这里必须直接读 ev, 不能再套一层 ev.payload(否则成功事件
+     *   的 ok=true 读不到, 空对象走失败分支弹假失败浮条)。与 onCmdEvent/onTruthEvent 同口径。
+     * !只认显式 ok=false: 坏帧/空载荷不弹失败提示(没有真失败证据, 不制造假警报)。 */
     onSkipCheckEvent(ev) {
-      const p = (ev && ev.payload) || {};
-      if (p.ok) return;
+      const p = ev || {};
+      if (p.ok !== false) return;
       const name = p.name || (p.hash || "").slice(0, 12);
       this.toast(`跳检失败: ${name} —— ${p.message || "未知原因"}`, "error", 8000, { detail: `事件载荷 p.ok=false，目标 ${name} 的强制校验未执行（${p.message || "事件未给原因"}）；种子状态未改变。` });
     },
