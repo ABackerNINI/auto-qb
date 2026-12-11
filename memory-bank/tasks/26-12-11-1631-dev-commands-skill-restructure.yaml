@@ -1,0 +1,15 @@
+key: dev-commands-skill-restructure
+topic: dev-commands-skill-restructure
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-11 16:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按用户多轮 grilling 拍板重塑 commands SKILL: 删错位的引擎输出契约段与 list tier 渲染细节(权威落点在引擎测试/坑档/计划), 六节压四节(核心原则/怎么调用/调用纪律/收录协议), 入口压一句去孤儿 skill-dir 定义, add 用法外迁 howto, 1950→1689 字符; test 五条 when 去「判定表见 run.md」空指针改自包含; wrapper.md 补回 Glob 定位+完整安装命令(评审 minor); 包名≠目录名归到引擎加载守卫行; 驳回 when 去指针一条(用户明确拍板非缺陷)。守卫三条+漂移/链接/caps 全绿, 评审四轮收敛修0入池0检0/0轮3, 全量 7674 passed 99%'
+hold: ''
+checksum: d9214e08dc3b6580bf37a1ef14147d76af392ba0aada1240264076962cccbe39

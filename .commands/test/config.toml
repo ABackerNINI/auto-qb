@@ -15,7 +15,7 @@ scripts_dir = "scripts"
 run     = ['uv run python .commands/test/scripts/test_full_reason.py <args>']
 timeout = 1800
 pin     = true
-when    = "提交闸门全量复核; 判定表见 testing/run.md"
+when    = "提交闸门全量复核,带覆盖率;别在迭代期用"
 note    = "**--reason 必填(26-11-30 测试提速改造, D5)**: 无 reason 直接 rc=1 拒跑(用法见 wrapper 自述); 传法 `commands run test.full -- --reason \"提交前全量复核\"`。**26-12-06 起本命令是提交闸门的执行体**(计划 26-12-06-0854 D1/D2): quick 退回迭代期, full 成为唯一把关点 —— 覆盖率闸只在全量收集面生效, 阈值单点 `tests/unit/_covgate.py`(临时降档 Windows 99.2 / 其余 98.5, 见 issue 26-12-06-0925-test-coverage-debt-99-26, 补测后抬回 99.5/99.0)。跑完落 `.test-reports/last.json`(passed/skipped/耗时/覆盖率/head/平台/reason)供提交链生成基线切片; 跑前清上一轮 junit/coverage 产物, 避免假数字。CI 不走本 task(CI 直接 `uv run pytest tests -q`)。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); timeout 900→1800(2026-11-02: B 环境四 clone 并发机载实测全量 1519s); silent_success: 成功只出结论行(TOTAL/passed), 覆盖率明细按需 show [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 silent_success = true
 
@@ -25,7 +25,7 @@ run     = ['uv run pytest tests -q --no-cov --dist=worksteal -n 8 -m "not real_m
 # 实测 365~480s、单跑 729s+ 逼近旧限 900,600s 截断×2 见坑档 multi-clone-gate-load;
 # test.full 26-11-02 有 900→1800 同款先例 b8f7e870)
 timeout = 1200
-when    = "迭代期快速反馈; 判定表见 testing/run.md"
+when    = "迭代期本地快跑,无覆盖率;不能当提交依据"
 note    = "**--dist=worksteal(26-11-30 P3 A/B 定案)**: 空载同负载两采中位数 —— load -n8 70.6s / worksteal -n8 61.4s(-13%) / worksteal -n12 60.1s / load -n12 66.5s / load -n16 73.8s(更慢); worksteal 下 n8 与 n12 差 1.3s 在噪声内, 取 n8 最小改动且收益近最优; -n auto(32) 已知打满机器挂, 不用。只改本 task 的 run, **不动 pyproject addopts**(full/CI 共用入口, D6 CI 零改动): full 与 CI 仍走默认 load -n8; 回退位 = 删本行 `--dist=worksteal`。**-m 表达式必须合并写全(26-11-30 测试提速改造, 评审 F1)**: `-m \"not real_machine and not slow and not perf\"` —— pytest 命令行 -m **覆盖** pyproject addopts 里的 `-m \"not real_machine\"`, 只写 `not slow and not perf` 会让 real_machine 用例重新进闸门, 故三者合并; 分模块重跑 slow/perf 族见 my-commit-flow 闸门映射表。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03。silent_success: 成功只出结论行 [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 silent_success = true
 
@@ -36,7 +36,7 @@ silent_success = true
 tier = 2
 run     = ['uv run pytest tests/unit/test_traffic_qb_bucket_cache_perf.py tests/unit/test_kb_pit_index.py::test_full_rebuild_under_two_seconds -q --no-cov -n 0']
 timeout = 900
-when    = "计时基准与索引重建; 判定表见 testing/run.md"
+when    = "计时基准与索引重建;无插桩环境跑"
 note    = "**计时基准必须无插桩环境**(pytest-cov 行追踪使 CPU 密集冷路径膨胀 ~4.6x, 阈值断言失真): 故 --no-cov。含两条——A4 基准(整文件 skipif(_COV_MEASURING))与 kb 索引重建 2s 判据(插桩面放宽到 8s 只防量级回归, 2s 真判据在这里)。full 带覆盖率与 CI 全量都跑不到真判据; 改 webui.server.traffic_qb 时模块映射闸门会重跑 A4(test.one 内置 --no-cov)。**CI 的 test-perf job 只判可执行性、不判阈值**(镜像滞后兜底, 阈值判定留本地)。timeout 900: 两条分钟级。silent_success: 成功只出结论行 [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 silent_success = true
 
@@ -81,7 +81,7 @@ note    = "wrapper 归并规则: 改动文件按 `.commands/<包>/` 前缀归并
 run     = ['uv run pytest <args> -q -n 0 --no-cov']
 timeout = 900
 pin     = true
-when    = "单文件或 -k 定向跑; 判定表见 testing/run.md"
+when    = "单文件/-k 定向排查;内置 --no-cov"
 note    = "<args> 填文件路径或 -k 表达式；单文件用 -n 0（并行会慢在 worker 启动上）。**内置 --no-cov**（2026-10-05, issue 26-10-05-0922-chore-pytest-cov-gate-test-one）: 覆盖率闸是对**全量收集面**设的（阈值单点在 tests/unit/_covgate.py, 2026-12-06 临时降档 Windows 99.2 / 其它 98.5, 见 issue 26-12-06-0925）, 单文件/筛选收集面小 ⇒ 覆盖率必然远低于门槛, 会把「用例全绿」打成覆盖率 FAIL（假红, 实测 11 passed + Total 18.52%）；覆盖率闸只归 test.full（及 CI 全量跑）, 要覆盖率报表用 test.full。详见 kb.pit show single-file-coverage-gate [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 
 # 失败回路(计划 26-12-01-0327 P1 D3/D4/D9): 迭代期改完代码先重跑上次失败用例, 绿了再提交。
@@ -89,7 +89,7 @@ note    = "<args> 填文件路径或 -k 表达式；单文件用 -n 0（并行�
 [tasks."test.fix"]
 run     = ['uv run pytest <args> -q --no-cov -n 0 --lf']
 timeout = 900
-when    = "上次失败集红转绿; 判定表见 testing/run.md"
+when    = "改完先重跑失败集红转绿,绿了再提交;非提交闸门"
 note    = "**--lf 保留默认 --lfnf=all**(无历史失败时 pytest 跑全量, 绝不写 --lfnf=none —— 后者会 0 用例假绿, 见计划 26-12-01-0327 §04/§06 D3)。--lf 只做迭代期红转绿反馈(D3/D4): 上一轮失败集存在则只重跑那批, 上一轮全绿则回落到全量, 不缩样本; 提交闸门仍按全量/按指纹复用判定, 本 task 不是提交闸门的替代品。**内置 --no-cov**(同 test.one: 覆盖率闸只对全量收集面设, 窄化重跑必然假红, 详见 kb.pit show single-file-coverage-gate)。-n 0 串行: 失败集小且要稳, 避免并行掩盖竞态; pytest-xdist 是已装 dev 依赖, 零新依赖。<args> 可填文件路径 / -k 表达式 / 直接留空(只靠 .pytest_cache 的 lastfailed)。用法: `commands run test.fix -- <args>` [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 
 [tasks."test.keys-update"]

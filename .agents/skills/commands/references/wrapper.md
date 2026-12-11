@@ -5,7 +5,8 @@
 ## 使用流程: 先试跑, 失败才装(2026-09-25 起)
 
 bare `commands run <task>` **直接试跑** —— PATH 那份是用户级文件, 装过一次就一直在, 多数会话免装;
-报 command not found 才跑 `install_wrapper.py`(幂等)。装了却不正常(找不到引擎 / 转发异常)→ 重装一次
+报 command not found 才装(幂等): 先 Glob 定位 skill 目录(`**/commands/scripts/install_wrapper.py`), 再
+`python <skill-dir>/scripts/install_wrapper.py`。装了却不正常(找不到引擎 / 转发异常)→ 重装一次
 幂等覆盖, 或先 `--dry-run` 看落点。
 
 ⚠ **「装过就命中」的前提是 `~/bin` 真在 PATH 上**(2026-09-28 实测, 症状是用户报「明明装了却
