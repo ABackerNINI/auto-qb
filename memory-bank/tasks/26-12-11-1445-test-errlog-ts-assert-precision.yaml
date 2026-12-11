@@ -1,0 +1,15 @@
+key: test-errlog-ts-assert-precision
+topic: test-errlog-ts-assert-precision
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-11 14:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 test_r4_errlog_event_and_reconcile_probe 无 ts 到达时刻断言: 精确 indexOf 比对改为 epoch 毫秒量级(>1e12)+当前时刻 5s 邻域窗口, 消除跨毫秒偶发; 目标用例 12/12 + test.full 7675 passed 全绿'
+hold: ''
+checksum: c7197fe4d923170fee5592ff6a4547eca27825a43edd330f802c52aa01ab5626

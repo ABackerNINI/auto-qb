@@ -540,10 +540,13 @@ const seed = (c, upto) => { for (let s = 1; s <= upto; s++) c.onErrlogEvent({ se
     c._errHistory[0].detail === "d7" && c._errHistory[0].src === "webui");
   ok("面板关闭计未读", c._errUnread === 1);
   ok("游标推进到 seq", c._errLogCursor === 7);
-  const sec = Date.now() / 1000;
-  const clocks = [_errBackendClock(sec), _errBackendClock(sec - 1), _errBackendClock(sec + 1)];
-  ok("无 ts 载荷补到达时刻(epoch 毫秒, 不落 1970)", clocks.indexOf(c._errHistory[0].ts) >= 0 &&
-    typeof c._errHistory[0].ts === "number");
+  // 到达时刻是浮点秒乘积((Date.now()/1000)*1000), 与此处 Date.now() 差毫秒级; 精确数值 indexOf
+  // 跨毫秒即落空(原 ±1s 容差只盖整秒边界, 盖不住毫秒漂移)。改量级+邻域窗口: epoch 毫秒(>1e12,
+  // 排除秒级 1.7e9 与 1970 的 0)且落在当前时刻几秒内 —— 仍钉「无 ts 载荷补的是到达时刻」语义。
+  const nowMs = Date.now();
+  const gotTs = c._errHistory[0].ts;
+  ok("无 ts 载荷补到达时刻(epoch 毫秒, 不落 1970)", typeof gotTs === "number" &&
+    gotTs > 1e12 && Math.abs(gotTs - nowMs) < 5000);
   c.onErrlogEvent({ seq: 7, level: "WARNING", title: "w7 dup", detail: "d7 dup", src: "webui" });
   ok("重复 seq 不重复入列/计未读", c._errHistory.length === 1 && c._errUnread === 1);
 
