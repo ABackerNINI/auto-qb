@@ -600,6 +600,18 @@ def main(argv: list[str] | None = None) -> int:
     print(slice_line)
     if slice_path:
         to_stage.append(slice_path)
+        # 计划 26-12-11-1024 S2: 新切片成功写盘后机械裁剪 (顶层只留最新 N + attachments 全清)。
+        # 仅真跑 full 才走到这里(slice_path 非空), 复用轮不裁剪。删失败按 SliceError 停手,
+        # 不带着半截裁剪走到 git commit; 被删路径 append 进 to_stage, 复用下方 rm --cached 同一条路。
+        try:
+            pruned, prune_line = _slice_auto.prune_slices(
+                root, cfg.get("baseline_keep_recent", 1), new_slice=slice_path
+            )
+        except _slice_auto.SliceError as exc:
+            emit(steps, f"提交失败: 基线切片裁剪失败 —— {exc}")
+            return 1
+        print(prune_line)
+        to_stage.extend(pruned)
 
     # 2 逐路径暂存 —— 工作区已不存在的路径: 索引里还有 → rm --cached; 都不在(已暂存的删除)→ 无事可做
     for path in to_stage:

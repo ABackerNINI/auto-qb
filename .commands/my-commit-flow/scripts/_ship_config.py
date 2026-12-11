@@ -64,6 +64,9 @@ KEY_DEFAULTS: dict = {
     # 摆到执行者眼前 —— 库里的约束不接到决策点上就等于没写。留空 = 不打印。
     "pitfalls_index": "",
     "each_limit": 99,  # <each:GLOB> 的展开条数上限; 超了说明提交范围该拆, 不该静默跑下去
+    # 基线切片自动裁剪保留条数(计划 26-12-11-1024): 顶层只留最新 N 条 + 本次新切片;
+    # 必须 >=1 —— 0 会连新切片一起删, 破坏「最新永不丢」。省略即 1。
+    "baseline_keep_recent": 1,
     # 生成物冲突自动化解(计划 26-10-03-1544): 白名单来自生成器的 --list, 重跑与自证同一入口。
     # 默认开 —— 只在「冲突 / 重叠**全部**落在可重跑的生成物上」时才动作, 手写冲突行为逐字不变。
     "auto_resolve_generated": True,
@@ -81,6 +84,10 @@ GENERATED_KEY_TYPES = {
     "generated_list_cmd": str,
     "generated_regen_cmd": str,
 }
+
+# 必须为正整数(>=1)的顶层键 —— 0 / 负数 / bool / 非 int 会让裁剪删掉本次新切片(最新永不丢被破),
+# 与 timeout 同级 STOP。仿 GENERATED_KEY_TYPES 集中声明, config_problems 统一消费。
+POSITIVE_INT_KEYS = ("baseline_keep_recent",)
 
 # 一个 [[gates]] 条目允许出现的键。出现在配置里的其它键一律 STOP ——
 # gate 级原样透传、不做键过滤, `auto` 拼成 `auto_run` 会**静默**退回 "只打印":
@@ -525,6 +532,13 @@ def config_problems(cfg: dict, path: Path | None = None) -> list[tuple[str, str]
             bad = not isinstance(value, str)
         if bad:
             problems.append(("STOP", f"{key} 类型非法: {value!r}(应为 {want.__name__})"))
+
+    # 正整数键(计划 26-12-11-1024 S3): bool 是 int 子类必须显式拒, 0/负数会让裁剪丢掉本次新切片。
+    # 省略时用 KEY_DEFAULTS(=1) —— 与 load_config 的合并口径一致, 不因缺键误 STOP。
+    for key in POSITIVE_INT_KEYS:
+        value = cfg.get(key, KEY_DEFAULTS.get(key))
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            problems.append(("STOP", f"{key} 非法: {value!r}(>=1 整数)"))
 
     # 提交消息机检白名单(计划 26-11-06-0124, 拍板 D5): 未知 id = STOP 而不是静默忽略 ——
     # 拼错 id 会让人以为某条已放行而它照拦(撞硬拦才知道), 与顶层未知键同级停手。

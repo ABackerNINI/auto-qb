@@ -51,5 +51,8 @@ notes: '[文件头]
   - **复发**: 0
 
 
+  退役注 (2026-12-11, 计划 26-12-11-1024): 上述「归档回退」的事实面已随旧归档口径退役 —— 真跑 full 后 baselines 顶层只留最新 N 条、attachments/ 全清, 不再外迁归档。存量残留目录仍可按 basename 回退, 新裁掉的切片引用按拍板接受死链, 直接判 dead, 不重写引用。
+
+
   Refs: memory-bank/tasks/26-11-07-0423-memory-bank-nav-relation-graph.md'
 status: open

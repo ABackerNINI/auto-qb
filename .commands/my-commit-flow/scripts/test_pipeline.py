@@ -45,6 +45,7 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
 - NoTrackingRefTest            判落后一律 ls-remote 真值 —— 静态扫描禁止 refs/remotes 快照与 status -sb
 - StaticNameTest               AST 找未定义名(冷门分支 NameError, push.py 曾潜伏过一例)
 - ConfigProblemsTest           未知键 / timeout 非法 / 生成物自动化解键类型 → STOP
+                               + baseline_keep_recent 默认值 1 / 正整数守卫(拒 0/负/bool/字符串/浮点)
 """
 
 from __future__ import annotations
@@ -944,6 +945,26 @@ class ConfigProblemsTest(unittest.TestCase):
     def test_valid_config_has_no_stop(self) -> None:
         problems = self._problems(self.BASE + '[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nauto = true\ntimeout = 60\n')
         self.assertFalse([p for p in problems if p[0] == "STOP"])
+
+    def test_baseline_keep_recent_defaults_to_one(self) -> None:
+        # 省略配置键 → load_config 合并 KEY_DEFAULTS → 默认 1, 不 STOP
+        self.path.write_text(self.BASE, encoding="utf-8")
+        cfg, _ = load_config(explicit=str(self.path))
+        self.assertEqual(cfg["baseline_keep_recent"], 1)
+        self.assertFalse([p for p in config_problems(cfg, self.path) if p[0] == "STOP"])
+
+    def test_baseline_keep_recent_valid_no_stop(self) -> None:
+        problems = self._problems(self.BASE + "baseline_keep_recent = 3\n")
+        self.assertFalse([p for p in problems if p[0] == "STOP"])
+
+    def test_bad_baseline_keep_recent_is_stop(self) -> None:
+        # 0 会删掉本次新切片(破坏「最新永不丢」), bool 是 int 子类, 字符串/浮点/负数同拒
+        for bad in ("0", "-1", "true", "false", '"2"', "1.5"):
+            with self.subTest(bad=bad):
+                problems = self._problems(self.BASE + f"baseline_keep_recent = {bad}\n")
+                self.assertTrue(
+                    any(lvl == "STOP" and "baseline_keep_recent" in msg for lvl, msg in problems), bad
+                )
 
     def test_unconfirmed_draft_is_warn(self) -> None:
         problems = self._problems('confirmed = false\nred_lines = ["a"]\n')

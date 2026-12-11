@@ -11,5 +11,10 @@ events:
   step: ''
   from: ''
   to: 'R0 出计划: 三轮 grilling 七问全按推荐 + 两轮只读勘查; 双批评审(173 行, 正确性面 0 发现)通过; 主线提交链裁剪+N可配默认1+attachments全清+旧口径退役; 待派实现子代理'
+- time: 2026-12-11 11:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R1 实施 S1-S5: 裁剪函数 prune_slices(顶层定宽前缀留最新N+强制纳入新切片+attachments全清+失败SliceError停手); 提交链607行接线走既有git rm--cached; 配置键baseline_keep_recent三处齐备拒0/bool/字符串/负; 包内测试裁剪6+接线3+配置3; 旧口径四处退役(旧计划翻Superseded); test.full 7670 passed/99%; 交叉审计四类硬伤零命中; 主代理独立复核四闸全绿'
 hold: ''
-checksum: c29b34b172732909878383395eacdfbb872490c337178cddba088d0133f761d5
+checksum: f2d3fe2395acdd4e898f3890ddae75264740e02a4970300fb29bba5aba91a9be

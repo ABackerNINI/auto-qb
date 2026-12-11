@@ -12,6 +12,10 @@
 
 `stamp` 是测试注入点: 不传时分钟戳取报告 `ts` 的墙上时间; 传 ISO datetime 串时同时替换可见
 「基线时间」行; 传其它串时只替换文件名分钟戳 (须为 `YY-MM-DD-HHMM` 形态), 可见时间仍取报告 `ts`。
+
+`prune_slices` (计划 26-12-11-1024 S1): 新切片写盘后机械裁剪 —— baselines 顶层按定宽时间前缀
+只留最新 `keep_recent` 条, `attachments/` 全清; 本次新切片强制进保留集 (排序只作用于其余条目,
+防 backdated 报告时间把新切片当成「旧」而删掉)。删除失败按 SliceError 停手, 不静默跳过。
 """
 
 from __future__ import annotations
@@ -26,6 +30,8 @@ REPORT_REL = ".test-reports/last.json"
 TEMPLATE_REL = ".agents/skills/memory-bank/templates/baseline.md"
 STAMP_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}$")
 HEAD_RE = re.compile(r"^[0-9a-fA-F]{8,}$")
+# baselines 顶层切片名前缀: YY-MM-DD-HHMM- (定宽 = 时间序, 见计划 26-12-11-1024 S1)
+SLICE_NAME_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-.+\.md$")
 
 
 class SliceError(RuntimeError):
@@ -162,3 +168,62 @@ def auto_attach(*, root: Path, full_gate_hit: bool, full_gate_reuse_lines: list[
         raise SliceError(f"闸门报告不是合法 JSON: {REPORT_REL}") from None
     rel = write(report, root=root)
     return rel, f"[slice] 已自动生成 {rel}"
+
+
+def prune_slices(
+    root: Path, keep_recent: int, *, new_slice: str | None = None
+) -> tuple[list[str], str]:
+    """新切片写盘后机械裁剪: 顶层只留最新 keep_recent 条, attachments/ 全清。
+
+    `root` 为仓库根; 顶层枚举 `baselines/` 下匹配 `YY-MM-DD-HHMM-*.md` 的文件, 按定宽文件名
+    前缀(即时间序)排序取最新 `keep_recent` 条, 其余物理删除; `attachments/` 下全部文件无条件
+    删除(归档口径已退役)。`new_slice` 是本次新切片的仓库根相对路径, 强制纳入保留集 ——
+    排序只作用于其余条目, 防 backdated 报告时间把新切片误判成「旧」而删掉(计划 R2)。
+
+    返回 (被删文件的仓库根相对路径列表 (POSIX 分隔符, 供 commit.py 直接 append 进 to_stage),
+    一行日志)。keep_recent 必须是 int >= 1: 0 会连新切片一起删, 破坏「最新永不丢」, 一律
+    SliceError; 删除抛 OSError(占锁/权限)同样按 SliceError 停手, 不静默跳过。重跑时已删路径
+    不在枚举里, 不会二次删除(幂等)。
+    """
+    if isinstance(keep_recent, bool) or not isinstance(keep_recent, int) or keep_recent < 1:
+        raise SliceError(
+            f"keep_recent 必须是 >=1 的整数(bool / 非整数 / 0 / 负数无效): {keep_recent!r}"
+        )
+
+    base = root / REL_DIR
+    attach = base / "attachments"
+
+    top = sorted(
+        (p for p in base.iterdir() if p.is_file() and SLICE_NAME_RE.match(p.name)),
+        key=lambda p: p.name,  # 定宽前缀 = 时间序
+    ) if base.is_dir() else []
+
+    # 保留集: 最新 keep_recent 条 + 本次新切片强制纳入(R2, 排序只作用于其余条目)
+    keep = set(top[-keep_recent:])
+    if new_slice:
+        forced_name = Path(new_slice).name
+        for p in top:
+            if p.name == forced_name:
+                keep.add(p)
+                break
+
+    victims_top = [p for p in top if p not in keep]
+    victims_attach = sorted(
+        (p for p in attach.rglob("*") if p.is_file()), key=lambda p: p.as_posix()
+    ) if attach.is_dir() else []
+
+    deleted: list[str] = []
+    for path in victims_top + victims_attach:
+        try:
+            path.unlink()
+        except OSError as exc:
+            raise SliceError(
+                f"删除旧切片失败: {path.relative_to(root).as_posix()} ({exc})"
+            ) from None
+        deleted.append(path.relative_to(root).as_posix())
+
+    line = (
+        f"[prune] 删除 {len(deleted)} 条旧切片(顶层 {len(victims_top)} / "
+        f"归档 {len(victims_attach)}), 保留最新 {len(keep)} 条"
+    )
+    return deleted, line

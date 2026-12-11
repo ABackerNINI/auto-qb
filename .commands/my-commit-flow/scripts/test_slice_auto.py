@@ -4,6 +4,21 @@
 
 只用 pytest tmp_path, 无网络 / 无子进程 / 不改真仓库 —— 模板从真模板复制进私有根,
 所有落盘断言都限定在用例自己的 tmp_path 内 (-n 并行安全)。
+
+## 测试计划(每个测试函数一条)
+- test_render_valid / test_render_stamp_injection / test_render_invalid_reports_raise: 渲染面(含坏报告 SliceError)
+- test_write_creates_once_and_refuses_overwrite: 落盘一次且拒覆盖(切片不可变)
+- test_auto_attach_no_full_gate_does_not_touch_report / test_auto_attach_full_gate_reuse_does_not_touch_report
+                                          两档跳过不读报告
+- test_auto_attach_valid_writes_slice: 真跑 full 落切片
+- test_auto_attach_missing_or_bad_report_raises: 报告缺失/坏 JSON 停手
+- test_template_shape: 模板占位符/无「本改动面」
+- test_prune_keeps_latest_n: 顶层按定宽前缀只留最新 N, 非切片名不动
+- test_prune_clears_both_dirs_to_single_new_slice: 双目录裁剪到 1 条新切片 + attachments 全清
+- test_prune_force_keeps_new_slice_even_when_sort_would_drop: 新切片强制纳入(R2, 排序不作用于它)
+- test_prune_repeat_call_has_no_second_deletion: 重复调用无二次删除(幂等)
+- test_prune_delete_error_raises_slice_error: 删除抛错按 SliceError 停手, 一行原因
+- test_prune_rejects_bad_keep_recent: keep_recent 拒 0/负数/bool/字符串/浮点/None
 """
 
 from __future__ import annotations
@@ -184,3 +199,135 @@ def test_template_shape() -> None:
     for key in PLACEHOLDERS:
         assert f"@@{key}@@" in text
     assert text.splitlines()[0] == "# @@TOTAL@@ —— @@TITLE@@"
+
+
+# ---------------------------------------------------------------- 自动裁剪(S1, 计划 26-12-11-1024)
+
+
+def _seed_baselines(root: Path, tops: list[str], attached: list[str] | None = None) -> Path:
+    """私有 baselines 根: 顶层放切片名文件 + attachments/ 放归档文件。"""
+    base = root / sa.REL_DIR
+    base.mkdir(parents=True, exist_ok=True)
+    for name in tops:
+        (base / name).write_text(f"# {name}\n", encoding="utf-8")
+    if attached:
+        adir = base / "attachments"
+        adir.mkdir(parents=True, exist_ok=True)
+        for name in attached:
+            (adir / name).write_text(f"# {name}\n", encoding="utf-8")
+    return base
+
+
+def _names(directory: Path) -> list[str]:
+    return sorted(p.name for p in directory.iterdir() if p.is_file())
+
+
+def test_prune_keeps_latest_n(tmp_path: Path) -> None:
+    base = _seed_baselines(
+        tmp_path,
+        ["26-12-08-0900-auto-aaaaaaaa.md", "26-12-09-1000-auto-bbbbbbbb.md",
+         "26-12-10-1100-auto-cccccccc.md", "26-12-11-1200-auto-dddddddd.md",
+         "notes.md"],  # 非切片名不动
+    )
+    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    deleted, log = sa.prune_slices(tmp_path, 2, new_slice=new_slice)
+
+    assert _names(base) == [
+        "26-12-10-1100-auto-cccccccc.md", "26-12-11-1200-auto-dddddddd.md", "notes.md"
+    ]
+    assert deleted == [
+        f"{sa.REL_DIR}/26-12-08-0900-auto-aaaaaaaa.md",
+        f"{sa.REL_DIR}/26-12-09-1000-auto-bbbbbbbb.md",
+    ]
+    assert log == "[prune] 删除 2 条旧切片(顶层 2 / 归档 0), 保留最新 2 条"
+
+
+def test_prune_clears_both_dirs_to_single_new_slice(tmp_path: Path) -> None:
+    base = _seed_baselines(
+        tmp_path,
+        ["26-12-09-1000-auto-bbbbbbbb.md", "26-12-11-1200-auto-dddddddd.md"],
+        ["old-a.md", "old-b.md", "old-c.md"],
+    )
+    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    deleted, log = sa.prune_slices(tmp_path, 1, new_slice=new_slice)
+
+    assert _names(base) == ["26-12-11-1200-auto-dddddddd.md"]
+    assert _names(base / "attachments") == []
+    assert len(deleted) == 4
+    assert log == "[prune] 删除 4 条旧切片(顶层 1 / 归档 3), 保留最新 1 条"
+
+
+def test_prune_force_keeps_new_slice_even_when_sort_would_drop(tmp_path: Path) -> None:
+    # backdated 新切片: 文件名前缀比旧的还旧, 纯排序会把它删掉 —— 强制纳入保留集(R2)
+    base = _seed_baselines(
+        tmp_path,
+        ["26-12-01-0100-auto-11111111.md", "26-12-02-0200-auto-22222222.md"],
+    )
+    new_slice = f"{sa.REL_DIR}/26-12-01-0100-auto-11111111.md"
+    deleted, log = sa.prune_slices(tmp_path, 1, new_slice=new_slice)
+
+    assert _names(base) == [
+        "26-12-01-0100-auto-11111111.md", "26-12-02-0200-auto-22222222.md"
+    ]
+    assert deleted == []
+    assert log == "[prune] 删除 0 条旧切片(顶层 0 / 归档 0), 保留最新 2 条"
+
+
+def test_prune_repeat_call_has_no_second_deletion(tmp_path: Path) -> None:
+    base = _seed_baselines(
+        tmp_path,
+        ["26-12-08-0900-auto-aaaaaaaa.md", "26-12-11-1200-auto-dddddddd.md"],
+        ["old-a.md"],
+    )
+    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    first, first_log = sa.prune_slices(tmp_path, 1, new_slice=new_slice)
+    assert len(first) == 2
+    assert "删除 2 条" in first_log
+
+    second, second_log = sa.prune_slices(tmp_path, 1, new_slice=new_slice)
+    assert second == []
+    assert second_log == "[prune] 删除 0 条旧切片(顶层 0 / 归档 0), 保留最新 1 条"
+    assert _names(base) == ["26-12-11-1200-auto-dddddddd.md"]
+
+
+def test_prune_delete_error_raises_slice_error(tmp_path: Path, monkeypatch) -> None:
+    _seed_baselines(
+        tmp_path,
+        ["26-12-09-1000-auto-bbbbbbbb.md", "26-12-11-1200-auto-dddddddd.md"],
+        ["old-a.md"],
+    )
+    real_unlink = Path.unlink
+
+    def _locked_unlink(path: Path) -> None:
+        if path.name == "old-a.md":
+            raise OSError("占锁: 模拟 Windows 文件被占用")
+        return real_unlink(path)
+
+    monkeypatch.setattr(Path, "unlink", _locked_unlink)
+    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    with pytest.raises(sa.SliceError) as exc:
+        sa.prune_slices(tmp_path, 1, new_slice=new_slice)
+    assert "删除旧切片失败" in str(exc.value) and "old-a.md" in str(exc.value)
+    assert "\n" not in str(exc.value)
+    monkeypatch.undo()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(0, id="zero-deletes-new-slice"),
+        pytest.param(-1, id="negative"),
+        pytest.param(True, id="bool-is-int-subclass"),
+        pytest.param("2", id="string"),
+        pytest.param(1.5, id="float"),
+        pytest.param(None, id="none"),
+    ],
+)
+def test_prune_rejects_bad_keep_recent(tmp_path: Path, bad) -> None:
+    base = _seed_baselines(tmp_path, ["26-12-11-1200-auto-dddddddd.md"])
+    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    with pytest.raises(sa.SliceError) as exc:
+        sa.prune_slices(tmp_path, bad, new_slice=new_slice)
+    assert "keep_recent" in str(exc.value)
+    assert "\n" not in str(exc.value)
+    assert _names(base) == ["26-12-11-1200-auto-dddddddd.md"]  # 校验失败前不删任何东西

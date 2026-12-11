@@ -35,6 +35,12 @@ platform_hints = ["winreg", "dir_fd", "socket", "subprocess"]
 staged_panic = 200
 each_limit = 99                 # <each:GLOB> 的展开条数上限(超了说明提交范围该拆)
 
+# 基线切片自动裁剪(计划 26-12-11-1024): 真跑 full 写盘后, baselines 顶层只留最新 N 条,
+# attachments/ 全清; 本次新切片强制纳入保留集。必须是 >=1 整数 —— 0 会连新切片一起删,
+# 破坏「最新永不丢」; 写错类型/范围由 _ship_config.config_problems STOP。
+# 省略时用默认 1(KEY_DEFAULTS), 两项都改才不会静默失效或被未知键拦。
+baseline_keep_recent = 1
+
 # ---------------------------------------------------------------------------
 # 生成物冲突自动化解(计划 memory-bank/plans/26-10-03-1544):
 # 同步时若冲突 / 重叠**全部**落在可重跑的生成物上, 自动「任取一侧 + 重跑生成器 + 自证」,

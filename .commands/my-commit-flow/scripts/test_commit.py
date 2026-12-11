@@ -90,6 +90,9 @@
 - test_commit_full_gate_reuse_forwarded_no_slice
                                           F4: full 闸门自身复用行原样转发, 不落切片(未真跑 full)
 - test_commit_slice_error_blocks_commit     S3b: SliceError 一行原因停手, git commit 前返回 1
+- test_commit_prune_appends_deleted_to_stage  S2(26-12-11-1024): 新切片写盘后裁剪, 被删路径进 to_stage 走 rm --cached
+- test_commit_reuse_round_skips_prune      S2: 复用轮(slice_path 空)零裁剪, 不打 prune 行
+- test_commit_prune_error_blocks_commit    S2: 裁剪 SliceError 一行原因停手, git commit 前返回 1
 """
 
 from __future__ import annotations
@@ -431,6 +434,7 @@ _CFG_ALLOW = {
     "staged_panic": 200,
     "pitfalls_index": "",
     "each_limit": 99,
+    "baseline_keep_recent": 1,  # 计划 26-12-11-1024 S2: 裁剪键, 省略也默认 1
     "auto_resolve_generated": True,
     "generated_list_cmd": "x",
     "generated_regen_cmd": "x",
@@ -1439,5 +1443,109 @@ def test_commit_slice_error_blocks_commit(repo, monkeypatch, capsys):
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
     assert commit_mod.main([]) == 1
     assert capsys.readouterr().out == ("提交失败: 自动基线切片未生成 —— 闸门报告缺失或不可读: .test-reports/last.json\n")
+    assert msg.exists()  # 提交未发生 → 消息文件保留
+    assert _git(repo, "rev-list", "--count", "HEAD") == "1"
+
+
+# ------------------------------------------------------------------ 基线切片裁剪(S2, 计划 26-12-11-1024)
+
+# 必须比 SLICE_REL(26-12-06)更旧, 否则保留集把它一起留下(新切片强制纳入)
+PRUNE_OLD_REL = "memory-bank/testing/baselines/26-11-01-0000-auto-11111111.md"
+
+
+def _stub_full_gate(monkeypatch) -> None:
+    """让闸门替身报 full 命中(无复用), 使 main 走到 auto_attach 的落切片分支。"""
+    def _gates(hits, ctx, *, force, emit=print, runner=None):
+        return [], [], 0, []
+
+    monkeypatch.setattr(commit_mod, "run_gates_with_reuse", _gates)
+
+
+def test_commit_prune_appends_deleted_to_stage(repo, monkeypatch, capsys):
+    """真跑 full 的提交: 裁剪删掉的物理路径进 to_stage, 复用既有 rm --cached 路径进同一笔提交。"""
+    _patch_ok_flow(monkeypatch)
+    _stub_full_gate(monkeypatch)
+    # 旧切片已落盘 + 已在 git 索引里, 供裁剪删除后走 rm --cached 登记删除
+    old = repo / PRUNE_OLD_REL
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text("# old\n", encoding="utf-8")
+    _git(repo, "add", PRUNE_OLD_REL)
+
+    def _recorder(**kw):
+        return SLICE_REL, f"[slice] 已自动生成 {SLICE_REL}"
+
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
+    removed: list[str] = []
+    real_git_run = commit_mod.git_run
+
+    def _record_rm(*args, **kwargs):
+        if args[:2] == ("rm", "--cached"):
+            removed.append(args[3])  # git rm --cached -- <path>
+        return real_git_run(*args, **kwargs)
+
+    monkeypatch.setattr(commit_mod, "git_run", _record_rm)
+    slice_file = repo / SLICE_REL
+    slice_file.parent.mkdir(parents=True, exist_ok=True)
+    slice_file.write_text("# 1 passed —— auto\n", encoding="utf-8")
+    _write_msg(repo)
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests" / "t.py").write_text("def test_x(): pass\n", encoding="utf-8")
+
+    assert commit_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert "[prune]" in out
+    assert PRUNE_OLD_REL in removed  # 被删路径复用了 rm --cached
+    assert PRUNE_OLD_REL not in _git(repo, "show", "--name-only", "--format=", "HEAD").split()
+    assert SLICE_REL in _git(repo, "show", "--name-only", "--format=", "HEAD").split()
+
+
+def test_commit_reuse_round_skips_prune(repo, monkeypatch, capsys):
+    """复用轮(slice_path 空)不裁剪, 不打 prune 行。"""
+    _patch_ok_flow(monkeypatch)
+
+    def _gates_with_reuse(hits, ctx, *, force, emit=print, runner=None):
+        return [], [], 0, [f"  - 闸门复用「test.full」: 凭据有效"]
+
+    monkeypatch.setattr(commit_mod, "run_gates_with_reuse", _gates_with_reuse)
+
+    def _recorder(**kw):
+        return None, "[slice] 本轮闸门复用, 未真跑 full, 不落切片"
+
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
+
+    def _must_not_prune(*args, **kwargs):
+        raise AssertionError("复用轮不该触发裁剪")
+
+    monkeypatch.setattr(commit_mod._slice_auto, "prune_slices", _must_not_prune)
+    _write_msg(repo)
+    (repo / "x.txt").write_text("x\n", encoding="utf-8")
+    assert commit_mod.main([]) == 0
+    assert "[prune]" not in capsys.readouterr().out
+
+
+def test_commit_prune_error_blocks_commit(repo, monkeypatch, capsys):
+    """裁剪失败 = 一行原因 + 立即停手, 不带着半截裁剪走到 git commit。"""
+    _patch_ok_flow(monkeypatch)
+    _stub_full_gate(monkeypatch)
+
+    def _recorder(**kw):
+        return SLICE_REL, f"[slice] 已自动生成 {SLICE_REL}"
+
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
+
+    def _raise(*args, **kwargs):
+        raise commit_mod._slice_auto.SliceError("删除旧切片失败: x.md (占锁)")
+
+    monkeypatch.setattr(commit_mod._slice_auto, "prune_slices", _raise)
+    msg = _write_msg(repo)
+    slice_file = repo / SLICE_REL
+    slice_file.parent.mkdir(parents=True, exist_ok=True)
+    slice_file.write_text("# 1 passed —— auto\n", encoding="utf-8")
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests" / "t.py").write_text("def test_x(): pass\n", encoding="utf-8")
+
+    assert commit_mod.main([]) == 1
+    out = capsys.readouterr().out
+    assert out.endswith("提交失败: 基线切片裁剪失败 —— 删除旧切片失败: x.md (占锁)\n"), out
     assert msg.exists()  # 提交未发生 → 消息文件保留
     assert _git(repo, "rev-list", "--count", "HEAD") == "1"
