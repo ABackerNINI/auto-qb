@@ -24,8 +24,7 @@ user-invocable: true
 
 ## 记法
 
-- **文档记法** `commands run <task>` —— 文档与回复一律用它; 子包两种写法都认(`ship.commit` / `包/子包.<task>`)。
-- **真实入口** 装 wrapper 即它本身; 没装时展开 `python <skill-dir:commands>/scripts/run.py <子命令> [参数]`。
+- `commands run <task>` —— 文档与回复一律用此写法; 子包两种都认(`ship.commit` / `包/子包.<task>`)。
 
 ## 四个子命令
 

@@ -26,5 +26,10 @@ events:
   step: ''
   from: ''
   to: '引导方向纠正: commands SKILL.md 主引导只教项目根跑(先 cd 再 commands run), 项目外全路径写法降级为 wrapper.md 诊断; 守卫反向断言钉死方向; doc 包裸 python 改 uv run python; 上游死链放宽后 test.full 7674 passed'
+- time: 2026-12-11 14:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: SKILL 记法节删真实入口冗余句(半句与入口节重复), 两条并一条只留书写约定; 守卫反转钉死冗余句不回潮; SKILL.md 2870 字符
 hold: ''
-checksum: b8668c760ed1ca45527a38c32ddeba668301dbdcabd1ae0e825508bb842f4ed1
+checksum: f696fc95d3910d32c4f19a623e9b30aa44338b52cd7c2a5d30e342b2a0407a26
