@@ -8,6 +8,7 @@
 #include <evntcons.h>
 #include <iphlpapi.h>
 #include <netioapi.h>
+#include <psapi.h>
 #include <ws2tcpip.h>
 
 #include <algorithm>
@@ -27,6 +28,7 @@
 #include <limits>
 #include <optional>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -228,6 +230,25 @@ bool is_loopback_nic_name(const std::wstring& name)
         L"^(lo|lo\\d+|loopback\\b.*)$",
         std::regex_constants::ECMAScript | std::regex_constants::icase);
     return std::regex_search(name, pattern);
+}
+
+// An IPv4 peer reached through a dual-stack socket is reported as ::ffff:a.b.c.d;
+// it is IPv4 traffic on the wire and must be bucketed by the IPv4 prefixes.
+krabs::ip_address normalize_peer(const krabs::ip_address& address)
+{
+    if (!address.is_ipv6) {
+        return address;
+    }
+    bool mapped = address.v6[10] == 0xFF && address.v6[11] == 0xFF;
+    for (size_t i = 0; mapped && i < 10; ++i) {
+        mapped = address.v6[i] == 0;
+    }
+    if (!mapped) {
+        return address;
+    }
+    uint32_t v4 = 0;
+    std::memcpy(&v4, address.v6 + 12, sizeof(v4));
+    return krabs::ip_address::from_ipv4(v4);
 }
 
 struct Options {
@@ -507,7 +528,7 @@ void on_network_event(
 
         // Send events carry the peer in daddr; receive events carry it in saddr.
         const wchar_t* peer_field = transmit ? L"daddr" : L"saddr";
-        const krabs::ip_address peer = parser.parse<krabs::ip_address>(peer_field);
+        const krabs::ip_address peer = normalize_peer(parser.parse<krabs::ip_address>(peer_field));
 
         if (options.skip_loopback_events && is_loopback_address(peer)) {
             counters.loopback_skipped_events.fetch_add(1, std::memory_order_relaxed);
@@ -515,12 +536,13 @@ void on_network_event(
             return;
         }
 
-        bool lan = false;
+        // --include-loopback promises loopback is counted as LAN whatever the prefix list holds.
+        bool lan = is_loopback_address(peer);
         for (const Cidr& prefix : options.lan) {
-            if (prefix.matches(peer)) {
-                lan = true;
+            if (lan) {
                 break;
             }
+            lan = prefix.matches(peer);
         }
         counters.add(tcp, transmit, lan, bytes);
     } catch (...) {
@@ -534,15 +556,91 @@ struct NicTotals {
     uint64_t tx = 0;
     uint64_t rows = 0;
     ULONG status = ERROR_SUCCESS;
+    // Which call produced a non-success status; empty while status is NO_ERROR.
+    const char* failed_call = "";
 };
 
-NicTotals read_nic_totals(const Options& options)
+std::string nic_read_failure(const NicTotals& nic)
+{
+    return std::string("NIC table read failed at ") + nic.failed_call +
+           ", status=" + std::to_string(nic.status);
+}
+
+// GTM's NIC universe is psutil.net_if_stats(), i.e. the adapters GetAdaptersAddresses
+// lists (psutil/arch/windows/net.c, psutil_net_if_stats). GetIfTable2 alone also lists
+// NDIS filter instances ("<alias>-QoS Packet Scheduler-0000", WFP lightweight filters)
+// whose octets mirror the base adapter, so summing the raw table counts the same wire
+// bytes once per filter. Octets still come from GetIfTable2, same call as GTM's native path.
+ULONG read_adapter_aliases(std::set<std::wstring>& aliases)
+{
+    std::vector<uint8_t> buffer(16 * 1024);
+    ULONG status = ERROR_SUCCESS;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        ULONG size = static_cast<ULONG>(buffer.size());
+        status = ::GetAdaptersAddresses(
+            AF_UNSPEC, 0, nullptr,
+            reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data()), &size);
+        if (status != ERROR_BUFFER_OVERFLOW) {
+            break;
+        }
+        buffer.resize(size);
+    }
+    if (status != NO_ERROR) {
+        return status;
+    }
+    aliases.clear();
+    for (auto* adapter = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+         adapter != nullptr;
+         adapter = adapter->Next) {
+        if (adapter->FriendlyName != nullptr && adapter->FriendlyName[0] != L'\0') {
+            aliases.insert(adapter->FriendlyName);
+        }
+    }
+    return status;
+}
+
+// Pure row rule shared by read_nic_totals and the self-test. An alias is counted at
+// most once: GTM treats an alias that hits several table rows as an unmappable name.
+bool selects_nic_alias(
+    const std::wstring& alias,
+    bool up,
+    const Options& options,
+    const std::set<std::wstring>& universe,
+    std::set<std::wstring>& counted)
+{
+    if (universe.find(alias) == universe.end()) {
+        return false;
+    }
+    if (!options.include_down_nics && !up) {
+        return false;
+    }
+    if (!options.include_loopback_nics && is_loopback_nic_name(alias)) {
+        return false;
+    }
+    if (options.nic_include && !std::regex_search(alias, *options.nic_include)) {
+        return false;
+    }
+    if (options.nic_exclude && std::regex_search(alias, *options.nic_exclude)) {
+        return false;
+    }
+    return counted.insert(alias).second;
+}
+
+NicTotals read_nic_totals(const Options& options, std::vector<std::wstring>* names = nullptr)
 {
     NicTotals result;
+    std::set<std::wstring> universe;
+    result.status = read_adapter_aliases(universe);
+    if (result.status != NO_ERROR) {
+        result.failed_call = "GetAdaptersAddresses";
+        return result;
+    }
+
     PMIB_IF_TABLE2 table = nullptr;
     result.status = ::GetIfTable2(&table);
     if (result.status != NO_ERROR || table == nullptr) {
         result.status = result.status == NO_ERROR ? ERROR_OUTOFMEMORY : result.status;
+        result.failed_call = "GetIfTable2";
         return result;
     }
 
@@ -551,25 +649,20 @@ NicTotals read_nic_totals(const Options& options)
         ~TableGuard() { if (value != nullptr) ::FreeMibTable(value); }
     } guard{table};
 
+    std::set<std::wstring> counted;
     for (ULONG i = 0; i < table->NumEntries; ++i) {
         const MIB_IF_ROW2& row = table->Table[i];
         const std::wstring alias(row.Alias);
         const bool up = row.OperStatus == IfOperStatusUp && row.AdminStatus == 1;
-        if (!options.include_down_nics && !up) {
-            continue;
-        }
-        if (!options.include_loopback_nics && is_loopback_nic_name(alias)) {
-            continue;
-        }
-        if (options.nic_include && !std::regex_search(alias, *options.nic_include)) {
-            continue;
-        }
-        if (options.nic_exclude && std::regex_search(alias, *options.nic_exclude)) {
+        if (!selects_nic_alias(alias, up, options, universe, counted)) {
             continue;
         }
         result.rx += row.InOctets;
         result.tx += row.OutOctets;
         ++result.rows;
+        if (names != nullptr) {
+            names->push_back(alias);
+        }
     }
     return result;
 }
@@ -609,6 +702,32 @@ uint64_t delta_or_zero(uint64_t current, uint64_t previous, bool& reset)
     return current - previous;
 }
 
+struct ProcessLoad {
+    uint64_t cpu_ms = 0;
+    uint64_t working_set = 0;
+};
+
+// Own-process cost, so an unattended long run can answer "is resident sampling acceptable".
+ProcessLoad read_process_load()
+{
+    ProcessLoad result;
+    FILETIME creation{};
+    FILETIME exit_time{};
+    FILETIME kernel{};
+    FILETIME user{};
+    if (::GetProcessTimes(::GetCurrentProcess(), &creation, &exit_time, &kernel, &user)) {
+        const auto to_ms = [](const FILETIME& value) {
+            return ((static_cast<uint64_t>(value.dwHighDateTime) << 32) | value.dwLowDateTime) / 10000;
+        };
+        result.cpu_ms = to_ms(kernel) + to_ms(user);
+    }
+    PROCESS_MEMORY_COUNTERS memory{};
+    if (::K32GetProcessMemoryInfo(::GetCurrentProcess(), &memory, sizeof(memory))) {
+        result.working_set = memory.WorkingSetSize;
+    }
+    return result;
+}
+
 std::string local_timestamp()
 {
     const auto now = std::chrono::system_clock::now();
@@ -633,7 +752,8 @@ std::string csv_header()
            "etw_lan_bytes,etw_wan_bytes,etw_total_bytes,"
            "etw_lan_cumulative,etw_wan_cumulative,etw_total_cumulative,"
            "etw_lost_delta,etw_buffers_lost_delta,"
-           "etw_events_lost_total,etw_buffers_lost_total,etw_query_status\n";
+           "etw_events_lost_total,etw_buffers_lost_total,etw_query_status,"
+           "proc_cpu_ms_delta,proc_cpu_ms_cumulative,proc_working_set_bytes\n";
 }
 
 void write_header(std::ostream& csv)
@@ -678,6 +798,9 @@ struct CsvRow {
     uint32_t etw_events_lost_total = 0;
     uint32_t etw_buffers_lost_total = 0;
     ULONG etw_query_status = ERROR_SUCCESS;
+    uint64_t proc_cpu_ms_delta = 0;
+    uint64_t proc_cpu_ms_cumulative = 0;
+    uint64_t proc_working_set_bytes = 0;
 };
 
 void write_row(std::ostream& csv, const CsvRow& row)
@@ -718,7 +841,10 @@ void write_row(std::ostream& csv, const CsvRow& row)
         << row.etw_buffers_lost_delta << ','
         << row.etw_events_lost_total << ','
         << row.etw_buffers_lost_total << ','
-        << row.etw_query_status << '\n';
+        << row.etw_query_status << ','
+        << row.proc_cpu_ms_delta << ','
+        << row.proc_cpu_ms_cumulative << ','
+        << row.proc_working_set_bytes << '\n';
     csv.flush();
 }
 
@@ -792,6 +918,40 @@ void run_self_test()
         throw std::runtime_error("self-test failed: loopback detection");
     }
 
+    const krabs::ip_address mapped = normalize_peer(ipv6("::ffff:192.168.1.42"));
+    if (mapped.is_ipv6 || !lan.matches(mapped) || link_local.matches(mapped) ||
+        !is_loopback_address(normalize_peer(ipv6("::ffff:127.0.0.1"))) ||
+        !normalize_peer(ipv6("2001:db8::1")).is_ipv6) {
+        throw std::runtime_error("self-test failed: IPv4-mapped peer normalization");
+    }
+
+    {
+        // U+4EE5 U+592A U+7F51 is the alias of the base adapter; NDIS filter rows
+        // append a suffix to it and mirror its octets.
+        const std::wstring base = L"\u4ee5\u592a\u7f51";
+        Options options;
+        std::set<std::wstring> counted;
+        const std::set<std::wstring> universe{base, L"Loopback Pseudo-Interface 1", L"down0"};
+        const auto selected = [&](const std::wstring& alias, bool up) {
+            return selects_nic_alias(alias, up, options, universe, counted);
+        };
+        if (!selected(base, true)) {
+            throw std::runtime_error("self-test failed: NIC universe selection");
+        }
+        if (selected(base + L"-QoS Packet Scheduler-0000", true) ||
+            selected(base, true) ||
+            selected(L"Loopback Pseudo-Interface 1", true) ||
+            selected(L"down0", false) ||
+            selected(L"unlisted", true)) {
+            throw std::runtime_error("self-test failed: NIC universe selection");
+        }
+        options.include_down_nics = true;
+        options.include_loopback_nics = true;
+        if (!selected(L"down0", false) || !selected(L"Loopback Pseudo-Interface 1", true)) {
+            throw std::runtime_error("self-test failed: NIC include switches");
+        }
+    }
+
     bool reset = false;
     if (delta_or_zero(100, 40, reset) != 60 || reset) {
         throw std::runtime_error("self-test failed: normal delta");
@@ -833,13 +993,18 @@ void run_reporter(
     ULONG last_nic_status = ERROR_SUCCESS;
     ULONG last_query_status = ERROR_SUCCESS;
     uint64_t tick = 1;
+    uint64_t proc_cpu_previous = 0;
 
     const auto emit = [&](steady_clock::time_point now) {
         const Counters::Snapshot snapshot = counters.snapshot_and_reset();
+        const ProcessLoad load = read_process_load();
+        bool cpu_reset = false;
+        const uint64_t proc_cpu_ms_delta = delta_or_zero(load.cpu_ms, proc_cpu_previous, cpu_reset);
+        proc_cpu_previous = load.cpu_ms;
         const NicTotals nic = read_nic_totals(options);
         if (nic.status != last_nic_status) {
             if (nic.status != NO_ERROR) {
-                warn("GetIfTable2 failed, status=" + std::to_string(nic.status));
+                warn(nic_read_failure(nic));
             }
             last_nic_status = nic.status;
         }
@@ -930,6 +1095,9 @@ void run_reporter(
         row.etw_events_lost_total = stats.events_lost;
         row.etw_buffers_lost_total = stats.buffers_lost;
         row.etw_query_status = stats.status;
+        row.proc_cpu_ms_delta = proc_cpu_ms_delta;
+        row.proc_cpu_ms_cumulative = load.cpu_ms;
+        row.proc_working_set_bytes = load.working_set;
         write_row(csv, row);
         last_report = now;
     };
@@ -1002,18 +1170,55 @@ int wmain(int argc, wchar_t** argv)
         if (!parent.empty()) {
             std::filesystem::create_directories(parent);
         }
+        // Decide on the existing file before opening for append: tellp() on an append stream
+        // reports 0 for a non-empty file, which used to write the header twice on a restart.
+        // Only a missing or empty file may get a header; a non-empty file must be readable and
+        // start with this build's header, because a file left by another build may carry a
+        // different column set and appending to it would shift every value under the wrong name.
+        std::error_code size_error;
+        const uintmax_t existing_size = std::filesystem::file_size(output_path, size_error);
+        const bool exists = !size_error || std::filesystem::exists(output_path);
+        const bool non_empty = exists && (size_error || existing_size > 0);
+        if (non_empty) {
+            std::ifstream existing(output_path);
+            std::string first_line;
+            if (!existing || !std::getline(existing, first_line)) {
+                throw std::runtime_error(
+                    "Cannot read the header of the existing CSV; use another --output or remove the old file: " +
+                    wide_to_utf8(options.output));
+            }
+            if (trim(first_line) + "\n" != csv_header()) {
+                throw std::runtime_error(
+                    "Existing CSV header does not match this build; use another --output or remove the old file: " +
+                    wide_to_utf8(options.output));
+            }
+        }
+
         std::ofstream csv(output_path, std::ios::app);
         if (!csv) {
-            throw std::runtime_error("Cannot open CSV output: " + options.output.string());
+            throw std::runtime_error("Cannot open CSV output: " + wide_to_utf8(options.output));
         }
-        if (csv.tellp() == std::streampos(0)) {
+        if (!non_empty) {
             write_header(csv);
         }
 
-        const NicTotals nic_start = read_nic_totals(options);
+        std::vector<std::wstring> selected_nic_aliases;
+        const NicTotals nic_start = read_nic_totals(options, &selected_nic_aliases);
         if (nic_start.status != NO_ERROR) {
-            warn("Initial GetIfTable2 failed, status=" + std::to_string(nic_start.status));
+            warn(nic_read_failure(nic_start));
         }
+
+        std::cout << "Session: " << wide_to_utf8(options.session) << "\n"
+                  << "Output: " << wide_to_utf8(options.output) << "\n"
+                  << "Interval: " << options.interval_ms / 1000 << "s\n"
+                  << "Duration: " << options.duration_seconds << "s (0=until Ctrl+C)\n"
+                  << "LAN prefixes: " << options.lan.size() << "\n"
+                  << "Loopback IP events: " << (options.skip_loopback_events ? "skipped" : "counted as LAN") << "\n"
+                  << "Selected NICs at start: " << nic_start.rows << "\n";
+        for (const std::wstring& alias : selected_nic_aliases) {
+            std::cout << "  NIC: " << wide_to_utf8(alias) << "\n";
+        }
+        std::cout << std::flush;
 
         const krabs::guid network_guid(L"{7dd42a49-5329-4832-8dfd-43d979153a88}");
         krabs::provider<> provider(network_guid);
@@ -1037,7 +1242,7 @@ int wmain(int argc, wchar_t** argv)
         const SessionStats preflight = query_session_stats(options.session);
         if (preflight.status == ERROR_SUCCESS) {
             throw std::runtime_error(
-                "ETW session already exists: " + options.session.string() +
+                "ETW session already exists: " + wide_to_utf8(options.session) +
                 "; stop it explicitly before retrying");
         }
         if (preflight.status != ERROR_WMI_INSTANCE_NOT_FOUND) {
@@ -1054,14 +1259,7 @@ int wmain(int argc, wchar_t** argv)
             warn("Initial ETW stats query failed, status=" + std::to_string(baseline_stats.status));
         }
 
-        std::cout << "Session: " << options.session.string() << "\n"
-                  << "Output: " << options.output.string() << "\n"
-                  << "Interval: " << options.interval_ms / 1000 << "s\n"
-                  << "Duration: " << options.duration_seconds << "s (0=until Ctrl+C)\n"
-                  << "LAN prefixes: " << options.lan.size() << "\n"
-                  << "Loopback IP events: " << (options.skip_loopback_events ? "skipped" : "counted as LAN") << "\n"
-                  << "Selected NICs at start: " << nic_start.rows << "\n"
-                  << "Press Ctrl+C to stop and flush.\n";
+        std::cout << "Press Ctrl+C to stop and flush.\n" << std::flush;
 
         std::exception_ptr consumer_error = nullptr;
         std::exception_ptr reporter_error = nullptr;
@@ -1099,7 +1297,7 @@ int wmain(int argc, wchar_t** argv)
         if (reporter_error) {
             std::rethrow_exception(reporter_error);
         }
-        std::cout << "Done. CSV: " << options.output.string() << "\n";
+        std::cout << "Done. CSV: " << wide_to_utf8(options.output) << "\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "ERROR: " << error.what() << "\n";

@@ -8,11 +8,11 @@
 
 1. 实时订阅 ETW provider `Microsoft-Windows-Kernel-Network`，只处理 8 个收发事件 ID。
 2. 按事件的远端地址把字节数分为 LAN / WAN 两桶，每 5 秒写一行 CSV。
-3. 同时用 `GetIfTable2` 每 5 秒读一次物理网卡累计字节，给出与 GTM 网卡总量同层的对照列。
+3. 按 GTM 的网卡名单每 5 秒读一次网卡累计字节（名单来自 `GetAdaptersAddresses`，字节数来自 `GetIfTable2`），给出与 GTM 同层、同名单的对照列。
 
 设计目标是判断「ETW 分桶采可行性 + 性能开销 + 与 GTM 总数的量级关系」，不是精确计费工具，也不是生产采集器。
 
-本机没有编译环境，交付的是未编译源码；编译与运行交给带 VS Build Tools + Windows SDK 的那台机器。
+已在目标机器编译并跑通 5 分钟短测：Windows 11 专业版 build 26300、VS 2022 Community 17.8（v143）、Windows SDK 10.0.22621、CMake 4.0。签收仍以第 9 节的回传证据为准。
 
 ## 2. 文件清单
 
@@ -43,7 +43,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 `ctest` 只跑纯逻辑自检（CIDR / 事件映射 / 回环判定 / CSV 列数），不需要管理员权限；它必须通过后才进入采集。
 
-如果那台机器是 VS 2019 Build Tools，把 generator 换成 `"Visual Studio 16 2019"`。如果提示找不到 `comsuppw.lib` / `comsuppwd.lib`，安装 VS Build Tools 的 “C++ ATL for latest v143 build tools” 组件后重新配置。
+如果那台机器是 VS 2019 Build Tools，把 generator 换成 `"Visual Studio 16 2019"`。krabsetw 头文件用 `#pragma comment` 引入的 `comsuppw.lib` / `comsuppwd.lib` 随 MSVC 核心库装在 `VC\Tools\MSVC\<版本>\lib\x64`，不需要 ATL 组件（VS 2022 17.8 实测，没装 ATL 也能链接）。
 
 产物：
 
@@ -51,7 +51,9 @@ ctest --test-dir build -C Release --output-on-failure
 build\Release\etw-lan-bucket.exe
 ```
 
-必须用管理员权限运行：
+必须用管理员权限运行。微软文档写 Performance Log Users 组员也可以建会话，但 build 26300 上该组普通账号不提权启动 `StartTrace` 仍返回拒绝访问（实测，原因未查明），所以按「必须提权」对待。不提权时程序会打印 `ERROR: Need to be an admin` 并以退出码 1 结束，不会留下会话。
+
+网卡别名可能含中文。要把控制台输出看对，先执行 `chcp 65001`；重定向到文件时内容本来就是 UTF-8。
 
 ```bat
 build\Release\etw-lan-bucket.exe --duration 86400 --interval 5 --output 1day.csv
@@ -91,7 +93,9 @@ logman stop auto-qb-etw-lan-bucket -ets
 etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600 --output custom.csv
 ```
 
-内置 LAN 前缀：`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`169.254.0.0/16`、`127.0.0.0/8`、`fc00::/7`、`fe80::/10`、`::1/128`。默认即使前缀命中，回环地址也会先被跳过，这与 GTM 默认排除回环网卡的口径一致。
+内置 LAN 前缀：`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`169.254.0.0/16`、`127.0.0.0/8`、`fc00::/7`、`fe80::/10`、`::1/128`。默认即使前缀命中，回环地址也会先被跳过，这与 GTM 默认排除回环网卡的口径一致。组播（`224.0.0.0/4`、`ff00::/8`）与 `100.64.0.0/10` 不在内置前缀里，默认算 WAN；IPv6 全球单播地址的局域网对端（家用 IPv6 常见）也会算 WAN，需要时用 `--lan` 追加。
+
+网卡对照列的名单与 GTM 默认口径一致：只收 `GetAdaptersAddresses` 列出的适配器（也就是 GTM 所用 psutil `net_if_stats()` 的键集），再排除回环名和 down 状态。不能直接加 `GetIfTable2` 全表——它还列出 `以太网-QoS Packet Scheduler-0000`、`以太网-WFP ... Lightweight Filter` 这类轻量过滤实例，字节数与基础网卡完全相同，全加会把同一块网卡算多遍。本机实测：全表 18 行，物理网卡被算 4 遍；按名单只有 3 张，与 GTM 一致。启动时会逐行打印选中的网卡别名，启动后名单每 5 秒重取一次，插拔网卡会被感知。
 
 ## 5. 采集口径
 
@@ -110,11 +114,15 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 
 明确不计：TCP 重传 14/30、TCP 本地拷贝 18/34。发送事件的对端在 `daddr`，接收事件的对端在 `saddr`，这一点与旧 MOF 文档一致，代码按方向选择字段。
 
-每个事件只做一次远端地址匹配和一次原子加法；回调线程不做文件 IO、`GetIfTable2` 或正则匹配。`GetIfTable2`、CSV 写入、ETW 丢失统计查询都在单独的报告线程，每 5 秒一次。
+两个补充口径：双栈套接字访问 IPv4 对端时，对端以 IPv4 映射地址 `::ffff:a.b.c.d` 出现，会先还原成 IPv4 再分桶；`--include-loopback` 下回环地址直接计入 LAN，不看前缀表，所以和 `--lan-reset` 同用时也不会被算成 WAN。
+
+每个事件只做一次远端地址匹配和一次原子加法；回调线程不做文件 IO、系统 API 调用或正则匹配。`GetAdaptersAddresses`、`GetIfTable2`、进程 CPU 采样、CSV 写入、ETW 丢失统计查询都在单独的报告线程，每 5 秒一次。
 
 ## 6. CSV 列
 
 每行是一个报告窗口。所有 `*_delta` / `*_bytes` 列是本窗口增量；`*_cumulative` 列是进程启动以来累计。
+
+同一个 `--output` 再次启动会续写，不重复写表头。文件已有表头但与当前版本的列不一致时拒绝启动，旧版本留下的 CSV 要换文件名或删掉。
 
 | 列组 | 列 | 说明 |
 | --- | --- | --- |
@@ -126,27 +134,28 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 | 分桶汇总 | `etw_lan_bytes`, `etw_wan_bytes`, `etw_total_bytes` | 本窗口 LAN / WAN / 合计 |
 | 累计汇总 | `etw_lan_cumulative`, `etw_wan_cumulative`, `etw_total_cumulative` | 进程启动以来累计 |
 | 丢事件 | `etw_lost_delta`, `etw_buffers_lost_delta`, `etw_events_lost_total`, `etw_buffers_lost_total`, `etw_query_status` | ETW 会话丢事件/缓冲区；`query_status=0` 为查询成功 |
+| 进程开销 | `proc_cpu_ms_delta`, `proc_cpu_ms_cumulative`, `proc_working_set_bytes` | 本进程用户态加内核态 CPU 时间（毫秒）与工作集字节数；`GetProcessTimes` 按 15.6 ms 计数，短窗口的 delta 多为 0，看长窗口的累计列 |
 
 `etw_total_bytes` 不是 NIC 总字节的等价物：它来自内核网络事件的 `size` 字段，且已排除重传、本地拷贝和默认回环。它用于看趋势和量级，不用于替代 GTM 总数。
 
 ## 7. 与 GTM 对比
 
 1. 同一台机器同时运行 GTM 和本工具，GTM 用默认适配器过滤（排除回环/down），本工具也保持默认。
-2. 1 天后，把 CSV 的 `nic_total_delta` 全部相加，与 GTM 同一天记录的总字节（注意 GTM dat 是 KB 整数）比较；这一路是同层对照，应该比较接近。
+2. 1 天后，把 CSV 的 `nic_total_delta` 全部相加，与 GTM 同一天记录的总字节（注意 GTM dat 是 KB 整数）比较；这一路是同层对照，应该比较接近。要按字节精确对账，读 GTM 数据目录 `state.json` 的 `last_up_bytes` / `last_down_bytes`（同一批网卡的累计计数器），取两个时刻的差，与 `nic_tx_cumulative` / `nic_rx_cumulative` 比。两边各按自己的 5 秒节拍采样，边界不会重合，上行这类突发流量会让短窗口的差值达到一次突发的大小，所以要对整段总量，不要逐行对。
 3. 把 `etw_lan_bytes` 全部相加得到 L4/事件层 LAN 量；`etw_wan_bytes` 是同一事件流里的公网量。优先直接看 `etw_wan_bytes`，不要用 `nic_total - etw_lan` 当精确公网数。
 4. 如果任一行 `etw_lost_delta` 或 `etw_buffers_lost_delta` 非 0，该行标记不可信；若持续非 0，这次采集不能用于性能结论，应增大 trace buffer 或降低负载后重跑。
 5. 若 GTM 配了 `adapter_include` / `adapter_exclude`，本工具用 `--nic-include` / `--nic-exclude` 尽量对齐；两边正则语法不同（Python vs ECMAScript），简单别名/子串模式一致，复杂模式需人工核对 `nic_rows` 和选中别名。
 
-建议同时记录：CPU 占用、运行时长、`etw_lost_total`、`nic_total_cumulative`、`etw_total_cumulative`。这几个数足以判断「长时间常驻是否可接受」。
+长测结束后读 CSV 末行即可：`elapsed_seconds`（运行时长）、`etw_events_lost_total`、`nic_total_cumulative`、`etw_total_cumulative`、`proc_cpu_ms_cumulative`（除以运行秒数得单核占用）、`proc_working_set_bytes`（与首行比看有没有增长）。这几个数足以判断「长时间常驻是否可接受」。
 
 ## 8. 自检清单
 
 在目标机器上先跑 5 分钟短测：
 
-1. 管理员启动，确认输出里 `Selected NICs at start > 0`，且控制台没有任何 `ERROR` 或 `WARN`。三类 WARN（初始 `GetIfTable2` 失败、`SetConsoleCtrlHandler` 失败、ETW 查询失败）任一条出现都算自检不通过，不能把「没有 ERROR」当通过。
-2. `ping <内网网关>` 或向内网 NAS 拷贝大文件：`tcp_lan_rx_bytes` / `tcp_lan_tx_bytes` 应明显增长。
-3. `curl https://www.example.com` 或公网 iperf3：`tcp_wan_tx_bytes` / `tcp_wan_rx_bytes` 应明显增长。
-4. 本机回环 iperf3：默认应体现在 `etw_loopback_skipped_bytes`，不进入 LAN/WAN。
+1. 管理员启动，确认输出里 `Selected NICs at start > 0`，且控制台没有任何 `ERROR` 或 `WARN`。三类 WARN（初始网卡表读取失败、`SetConsoleCtrlHandler` 失败、ETW 查询失败）任一条出现都算自检不通过，不能把「没有 ERROR」当通过。
+2. 用 TCP 访问局域网设备，例如把 `curl http://<内网网关>/` 连续执行几十次，或向内网 NAS 拷贝大文件：`tcp_lan_rx_bytes` / `tcp_lan_tx_bytes` 应明显增长。`ping` 是 ICMP，不在这 8 个事件里，不能用来验证。
+3. `curl https://www.example.com` 或公网 iperf3：`tcp_wan_tx_bytes` / `tcp_wan_rx_bytes` 应明显增长。页面只有几百字节，背景流量大时改用一段几 MB 的公网下载。
+4. 本机回环 TCP 传输（回环 iperf3，或任意 `127.0.0.1` / `::1` 上的本机服务）：默认应体现在 `etw_loopback_skipped_bytes`，不进入 LAN/WAN。这个数对收发各记一次，约为实际发送量的两倍。
 5. 每一行 `etw_query_status=0`、`etw_lost_delta=0`、`etw_parse_fail_events=0`。
 6. `nic_total_delta` 与同时段 GTM 的 5 秒增量趋势一致，量级差异可用 KB 取整和采样边界解释。
 
@@ -154,7 +163,7 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 
 ## 9. 回传与签收
 
-本机没有编译或运行过这个工具，交付不等于验收。目标机器完成后请回传以下证据：
+交付不等于验收。目标机器完成后请回传以下证据：
 
 1. `ctest --test-dir build -C Release --output-on-failure` 的完整输出（必须全绿）。
 2. 采集启动时的控制台输出（stdout + stderr 原文，含 `Selected NICs at start`、session、output、interval、duration 五行配置）。
@@ -168,7 +177,8 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 
 - 需要管理员权限；ETW real-time session 是机器级资源。程序会先 preflight 查询同名 session：已存在即拒绝启动并提示人工处理，不会像 krabsetw 默认行为那样顺手停掉现有 session。
 - `--output` 会先解析成绝对路径，并拒绝路径上任一级（含目标文件本身）的符号链接/重解析点；仍应放在仅管理员可写的目录中，不依赖这个检查防 TOCTOU 竞态。
-- 5 秒分桶按报告线程的原子交换边界，不按每个事件时间戳归属；边界附近有秒级偏差，长时间累计不受影响。
+- 5 秒分桶按报告线程的原子交换边界，不按每个事件时间戳归属；边界附近有秒级偏差，长时间累计不受影响。ETW 事件约每秒批量送到用户态，一次大流量传输会被分到相邻两行。
+- 分桶只看对端地址。经本机自己的非回环地址访问本机服务的流量不上网卡，但会按对端前缀归入 LAN 或 WAN。
 - ETW `size` 与 NIC `InOctets`/`OutOctets` 不是同一层：前者不含以太网头、重传和某些本地拷贝；两者只做趋势对照，不做减法定义。
 - Hyper-V / WSL / Docker vSwitch、IPsec 隧道、代理类软件会改变可见的远端地址；隧道流量按外层地址分桶。
 - `--include-loopback` 只改变 IP 事件口径；若要让网卡对照列也含回环网卡，需另加 `--include-loopback-nic`。
