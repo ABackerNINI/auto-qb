@@ -11,6 +11,7 @@
 - test_pit_check_all_reads_worktree_and_runs_l3: check --all 从真实工作树读条目(校验次数==条目数), 且 L3 旧 md 必须判红
 - test_kb_pit_is_registered: kb.pit 已收录进 .commands/kb (收录协议; 不接线 = 没人跑)
 - test_kb_pit_find_routes_are_registered: kb.find/kb.pit 注册与接线(kb.find run/timeout=120); AGENTS/README/kb-structure 出现的 kb.* 路由 id 全部对账 config.toml
+- test_kb_memory_bank_scripts_use_uv_run_python: kb 包所有 memory-bank 脚本命令必须走 uv run python(裸 python 不保证项目 venv, 从项目外 cwd 启动会缺 yaml)
 
 git 子进程一律用内存索引替身 (sidefx 守卫只允许 node, 真起 git 会越界)。替身覆盖命令实际调用的四类
 git 入口: rev-parse / ls-files / show :blob / diff --cached / grep --cached, 且只返回暂存侧内容。
@@ -325,7 +326,7 @@ def test_kb_pit_find_routes_are_registered() -> None:
     assert '[tasks."kb.pit"]' in config_text, "kb.pit 必须收录进 .commands/kb"
     tasks = tomllib.loads(config_text)["tasks"]
     find_task = tasks["kb.find"]
-    assert find_task["run"] == ["python <skill-dir:memory-bank>/scripts/pitfall_find.py <args>"]
+    assert find_task["run"] == ["uv run python <skill-dir:memory-bank>/scripts/pitfall_find.py <args>"]
     assert find_task["timeout"] == 120
 
     route_ids: set[str] = set()
@@ -336,6 +337,23 @@ def test_kb_pit_find_routes_are_registered() -> None:
         missing = sorted(ids - tasks.keys())
         assert not missing, f"{rel} 提到的路由 task 未注册: {missing}"
     assert {"kb.find", "kb.pit"} <= route_ids, "README/AGENTS/kb-structure 必须保留坑档路由 id"
+
+
+def test_kb_memory_bank_scripts_use_uv_run_python() -> None:
+    """kb 包所有指向 memory-bank skill 脚本的命令必须走 `uv run python`。
+
+    裸 python 从 PATH 解析, 不保证项目 venv —— 从项目外 cwd 用全路径 run.py 启动引擎时,
+    子进程继承不到 venv, `import yaml` 直接 ModuleNotFoundError (2026-12-11 实测 kb.active /
+    kb.gate 都因此红)。引擎子进程 cwd 已是项目根, `uv run python` 会从项目 pyproject 套上 venv。
+    """
+    config_text = (ROOT / ".commands" / "kb" / "config.toml").read_text(encoding="utf-8")
+    tasks = tomllib.loads(config_text)["tasks"]
+    script_cmds = [
+        cmd for task in tasks.values() for cmd in task.get("run", []) if "<skill-dir:memory-bank>/scripts/" in cmd
+    ]
+    assert script_cmds, "kb 包应有指向 memory-bank 脚本的命令"
+    bare = [cmd for cmd in script_cmds if not cmd.lstrip().startswith("uv run python")]
+    assert not bare, "禁止裸 python <skill-dir:memory-bank>, 会丢项目 venv 缺 yaml: %s" % bare
 
 
 # --------------------------------------------------------------------------- check --all

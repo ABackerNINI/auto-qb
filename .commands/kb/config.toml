@@ -5,39 +5,39 @@ confirmed = true
 
 [tasks."kb.index"]
 tier = 2
-run     = ["python <skill-dir:memory-bank>/scripts/gen_all.py"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/gen_all.py"]
 timeout = 120
 when    = "兼容空跑入口：索引生成物已全部退役（改面四族 _index 与坑档索引已删，gen_all 生成集合为空），收尾回写不再需要重建索引"
 note    = "生成器的集合单点在 memory-bank skill 的 scripts/gen_all.py(它同时是 sync 自动化解白名单的 --list 来源) —— 集合从此只有一处, 不再在包配置里再列一遍; 2026-09-24 的教训(漏项导致报错文案指到跑完仍红的命令)由 gen_all 的 GENERATORS 单点防住; 2026-11-08 重构后生成集合收缩为 pitfalls 索引一家(D5), 其余族的 _index 已退役不再重建; 2026-12-04 坑档迁 yaml(计划 26-12-04-0912)后该家也退役 —— FTS 库 _data/_index.db 读时重建、gitignore 不入库, gen_all 生成集合为空, 本命令保留为兼容空跑"
 
 [tasks."kb.active"]
-run     = ["python <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/gen_active_recent.py <args>"]
 timeout = 60
 when    = "看最近变更时间流（每来源文件一行 + 摘要取文档原文 + 冻结切片，按时间倒序现算）"
 note    = "P2 零文件视图: 不建/不抬 active-context 切片, 每次现算, 任何模式都不落盘; task 行显示 key 与绑定 issue slug, topic 只做视图不合并; 默认 4000 unicode 字符硬上限(解码后 len(), 含页脚, 从最旧行丢起至少留 1 行); 无 --all / -n N 逃生口(要看步骤细节直接读档案); <args> 仅剩 --check 只校验存量切片结构(已挂进 kb.check)"
 
 [tasks."kb.baseline"]
-run     = ["python <skill-dir:memory-bank>/scripts/gen_baseline_recent.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/gen_baseline_recent.py <args>"]
 timeout = 60
 when    = "看测试基线 / 最新数字 / 历史基线排障（默认列最近 3 条）"
 note    = "只打印不写文件；<args> 可传 --all 或 -n N 看全量/改条数、--check 只校验（--check 已同时挂进 kb.check）"
 
 [tasks."kb.time"]
-run     = ["python <skill-dir:memory-bank>/scripts/timekit.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/timekit.py <args>"]
 timeout = 30
 when    = "取当前时间戳 (UTC+8 钉死, 与机器时区无关): 无参三行全打; 子命令 date / time / stamp; check 走日期守卫"
 note    = "KB 内任何日期 (文件名前缀 / Added / Updated / 最后活动 / doc-added / doc-updated / 正文) 一律取自它的输出, 禁用模型上下文里的日期与手工推算 —— 这是「时间戳用命令取当前值」那条约定的落地点。生成器/脚本内部取时**不**调它 (各自钉 UTC+8, 见 skill 的 references/PORTING.md)。"
 
 [tasks."kb.check"]
-run     = ["python <skill-dir:memory-bank>/scripts/gen_all.py --check",
-           "python <skill-dir:memory-bank>/scripts/gen_active_recent.py --check",
-           "python <skill-dir:memory-bank>/scripts/gen_baseline_recent.py --check",
-           "python <skill-dir:memory-bank>/scripts/check_wording.py --check --quiet",
-           "python <skill-dir:memory-bank>/scripts/check_doc_templates.py --check --quiet",
-           "python <skill-dir:memory-bank>/scripts/timekit.py --check --quiet",
-           "python <skill-dir:memory-bank>/scripts/check_status_drift.py --check --quiet",
-           "python <skill-dir:memory-bank>/scripts/check_html.py --check",
-           "python <skill-dir:memory-bank>/scripts/task_state.py state --check"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/gen_all.py --check",
+           "uv run python <skill-dir:memory-bank>/scripts/gen_active_recent.py --check",
+           "uv run python <skill-dir:memory-bank>/scripts/gen_baseline_recent.py --check",
+           "uv run python <skill-dir:memory-bank>/scripts/check_wording.py --check --quiet",
+           "uv run python <skill-dir:memory-bank>/scripts/check_doc_templates.py --check --quiet",
+           "uv run python <skill-dir:memory-bank>/scripts/timekit.py --check --quiet",
+           "uv run python <skill-dir:memory-bank>/scripts/check_status_drift.py --check --quiet",
+           "uv run python <skill-dir:memory-bank>/scripts/check_html.py --check",
+           "uv run python <skill-dir:memory-bank>/scripts/task_state.py state --check"]
 timeout = 120
 pin     = true
 quiet_ok = true
@@ -52,91 +52,91 @@ note    = "主键校验 + 认领链双向守卫(2026-10-03 下沉单点): 缺 do
 
 [tasks."kb.anchor"]
 tier = 2
-run     = ["python <skill-dir:memory-bank>/scripts/check_mutation_anchor.py --check"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/check_mutation_anchor.py --check"]
 timeout = 60
 when    = "改了变异测试常驻锚 (issues/*test-mutation-audit-standing.html) 或其节白名单后自查"
 note    = "常驻锚防流水守卫(2026-10-31 加): 排期锚只记「包/模块·时间·大致成果·指针」, 台账/逐轮日志写回 = 红。2026-11-17 (计划 26-11-17-0010 S2) 摘出 kb.check 默认链、本项目侧显式挂载 —— 它是 fail-closed 守卫(锚文件缺失即红, 见 collect_violations), 不满足「对新空库恒绿」; 判据与本项目挂载清单单点在 skill 的 references/PORTING.md「项目可选守卫勿默认移植」。提交闸门(memory-bank/)经 commands 引擎指向本 task, 本仓拦截行为不变。"
 
 [tasks."kb.html-audit"]
 tier = 2
-run     = ["python <skill-dir:memory-bank>/scripts/check_html.py --vnu --all <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/check_html.py --vnu --all <args>"]
 timeout = 300
 when    = "全库 HTML 规范级巡检(W3C v.Nu): 嵌套违规/未转义尖括号/烂属性等 L1+L2 抓不到的伤害; jar 在 .tools/(gitignored, 缺时自动下载, 需 java)"
 note    = "只报告不拦(存量 error 属债务, 清理走专门会话); 闸门侧另有增量 --strict 行只查本次改动的 HTML(改谁谁达标)"
 
 [tasks."kb.nav"]
 tier = 2
-run     = ["python <skill-dir:memory-bank>/scripts/nav_server.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/nav_server.py <args>"]
 timeout = 3600
 stream  = true
 when    = "人的知识库导航页: 本地服务现算三视图(台账/控制台/卡片墙)浏览; --gen-static 走静态导出"
 note    = "stream 前台长跑: 输出直连终端(timeout 不生效), Ctrl-C 干净停; 启动即开浏览器(--no-open 关); 精简 log: 只留启动行 + 错误/静态映射请求, /api/data 轮询不上屏; 默认绑 127.0.0.1:8765、浏览器开 localhost:8765(127.0.0.1 这个 origin 有历史遗留), 端口被占时报错行内提示 --port; --gen-static [DIR] 不起服务落盘单文件(默认 tmp-analysis/nav/, 已 gitignored); 服务模式零落盘, 数据每请求现算; 顶栏「拉取」按钮 = POST /api/pull 仅快进同步本仓库(ls-remote 取远端真值 + merge --ff-only; 分叉/本地改动重叠/离线一律失败并提示, 绝不 rebase; Gitee 抖动由 git 层有界重试 3 次自愈, 口径同 my-commit-flow), 成功即刷新数据; 静态导出与 file:// 无服务端故隐藏该按钮"
 
 [tasks."kb.new"]
-run     = ["python <skill-dir:memory-bank>/scripts/new_doc.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/new_doc.py <args>"]
 when    = "建计划/任务/issue/坑档, 一次命令+一次填空; 时间戳等派生"
 note    = "传参统一(issue 26-11-08-1131): 专题主键位置参数与 --topic 两形态全族等价, 跨族套形态不再 rc=1; 非 issue 族同给异值即拒, issue 缺位置时 --topic 兼作 slug、位置给足时 --topic 仍是 doc-topic 覆盖; 建后必填 SLOT(守卫拦残留); issue 族 2026-11-07 收编(计划 26-11-07-0549 W3, new_issue.py 退役): slug 位置参数 + --type/--title/--summary 必填, --tier/--module/--reporter/--topic 可选, 出厂恒 Open(翻状态走 kb.status), 模板零 SLOT 按档位填正文; --refs 走 D4 双向补链(2026-10-17 P2: 目标件自动反向声明, 只动元数据行, 幂等); 目标已存在即 rc=1; 档案撞名按 slug 查重(.md 与 .yaml 双格式, 跨 clone 范围单点在 skill 配置 config/project.toml 的 [siblings] tasks_dirs, 2026-11-17 S1 配置化); P0 机器区(计划 26-12-01-2202): plan 默认独立 task(key=plan topic), --issues a,b,c 只收编全 open 的 steps_provisional 占位、原占位 Dropped; 无 --issues 不吞 issue; --no-task '理由' 把豁免写进计划 meta doc-task-waiver; issue 出生固定 key=slug、issues=[自己]、不查同 topic, --task-key adoption 认领历史 task, key 撞车 rc=1; task 新建默认 .yaml --legacy-md 显式走冻结的 .md 模板; schema/checksum 单点在 memory-bank skill scripts/task_yaml.py [原 when] 新建计划/任务档案/issue/坑档: 一次逻辑动作 = 一条命令 + 一次填空(时间戳/命名/头部/SLOT 全派生; 反例: 同 topic 连建两条 issue 得两份独立 task, 不合并; 坑档族落 pitfalls/_data/<7 类>/<id>.yaml)"
 timeout = 60
 
 [tasks."kb.step"]
-run     = ["python <skill-dir:memory-bank>/scripts/task_state.py step <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/task_state.py step <args>"]
 when    = "推进 task 机器档案步骤: 原子写 step+events+checksum 并级联进度"
 note    = "用法 `commands run kb.step -- <address> <step-id> <state> [--evidence '...'] [--reason '...']`; <address> 按制品寻址: task key / task YAML 路径 / issue slug 或 .html 路径 / plan topic 或 .html 路径 / 旧 topic(唯一命中才生效), 也可用 --key/--issue/--plan 显式给; 命中多份 rc=1 列候选(key/绑定 issue/status/下一步)且零写入, topic 不再参与 task 合并。state 只认 open/done/blocked, done 必带 --evidence, blocked 必带 --reason(存进该 step.evidence); 迁移 open→done/blocked、blocked→open/done, done 为步骤终态; 同状态幂等不写盘。首步离开 open → task/plan/issue 自动 In Progress, 全 done+证据且无 hold → 自动 Done; blocked/hold 保持 In Progress; 级联只走 task 的 plan/issues[] 显式绑定; 多 issue task 整批同翻, 需分批就拆 task。成功后打 NEXT: kb.wrap 命令。找不到/步骤不存在/非法迁移 rc=1 且不落半文件(P1 计划 26-12-01-2202) [原 when] 推进 task 机器档案的步骤(首次启动/完成/阻塞/解除): 一次命令原子写 step+events+checksum, 并自动级联 plan/issue 进度"
 timeout = 60
 
 [tasks."kb.state"]
 tier = 2
-run     = ["python <skill-dir:memory-bank>/scripts/task_state.py state <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/task_state.py state <args>"]
 when    = "task 机器档案的 hold 记账与只读体检: 设/清 hold 写 bookkeeping 事件; --check 查手改与级联漂移"
 note    = "<address> 按制品寻址: task key / task YAML 路径 / issue slug 或 .html 路径 / plan topic 或 .html 路径 / 旧 topic(唯一命中才生效), 也可用 --key/--issue/--plan 显式给; 命中多份 rc=1 列候选(key/绑定 issue/status/下一步)且零写入。`commands run kb.state -- <address> --hold '理由'` / `--clear-hold` 只改 hold、写自己的事件(command=kb.state --hold|--clear-hold, step 留空, from/to 记 hold 旧新值)并重算 checksum, 同样沿 plan/issues[] 显式绑定触发级联;`commands run kb.state -- --check [<topic>]` 只读校验 checksum(手改必红)/事件形态/step 词表/终态证据/status 与关联 HTML 级联一致性, 不写任何文件, 已挂进 kb.check;`--check --require-wrap` 额外要求 Done 任务有 kb.wrap 收尾事件(漏记账判红, P4/P5 闸门面)。`--fix` 明确 P1 未实现(仅迁移期), 一律 rc=1 拒绝静默洗白。P4 红绿判据: 无 owner / 双向不一致 / key 重复 / plan refs 非子集任一命中即红, 全绿才过。hold 单独不会认领工作: 无步骤启动时 task 仍 Open; 但 hold 非空会阻止自动 Done, 也允许自动 Done 后的任务设/清 hold(设=回 In Progress, 清=回 Done); kb.step 仍不得写 Done 任务, Dropped 任务拒绝一切写入(P1 计划 26-12-01-2202)"
 timeout = 60
 
 [tasks."kb.gate"]
-run     = ["python <skill-dir:memory-bank>/scripts/check_commit_gate.py check <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/check_commit_gate.py check <args>"]
 timeout = 60
 when    = "提交前只读判改动是否有工位档案与本次记账事件（闸门挂 ship.commit/ship.gate，位置参数 = 本次改动文件）"
 note    = "P5 D15-D20: 无关联 task 机器 YAML 且无存量 .md 档案 -> rc=1 指路 kb.new; 有机器区改动但无新已知事件 -> rc=1 指路补记账; P4 的 kb.state --check --require-wrap 检查面直接复用; 存量档案参与只出清单不改、不判红; 全程零写入"
 
 [tasks."kb.legacy"]
 tier = 2
-run     = ["python <skill-dir:memory-bank>/scripts/check_commit_gate.py inventory <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/check_commit_gate.py inventory <args>"]
 timeout = 60
 when    = "看存量 .md 档案只读清单（总数 / 子任务全 Done 仍 In Progress 条数与抽样路径）；--all 展开全量"
 note    = "P5 存量兼容: 只读现算, 不改冻结档案/切片; 默认只列前 5 条抽样, --all 展开; kb.gate 的存量清单输出与本命令同口径"
 
 [tasks."kb.ref"]
 tier = 2
-run     = ["python <skill-dir:memory-bank>/scripts/set_doc_refs.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/set_doc_refs.py <args>"]
 when    = "认领链回填一条命令: 声明方原位并值 + 目标自动反向声明 (双向义务机器保证, 人只给值)"
 note    = "拦死两类复发形态: 目标未落盘整笔拒写(先回填后落盘, 复发 6) / 声明方已有重复声明行拒写(另插一行, 复发 8); plans/reports 不作目标(复发 5 收敛法); 幂等, 只动元数据行; <args> = <path> --add <ref>[,<ref>...] [--no-reverse]"
 timeout = 60
 
 [tasks."kb.status"]
-run     = ["python <skill-dir:memory-bank>/scripts/flip_status.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/flip_status.py <args>"]
 when    = "翻转文档状态: 计划/档案/issue 词表校验与时间戳全派生"
 note    = "词表单点 import(_common), 别凭记忆写 —— 词表纪律的活体校验挂 kb.docmap(gen_doc_map --check, 见 kb.pit show doc-status-meta); 存量切片冻结只读, 一律拒绝改切片; issue 的 Open/In Progress/Done 由 task 机器区派生, 本命令只走 Dropped/Superseded 终态; issue 已收编(2026-11-07 W4, 计划 26-11-07-0549): badge+meta 两处一起改+追加状态日志行; 同状态翻转幂等(不抬时间戳不追加日志行); 路径三形态(绝对/仓库根相对/mb 相对)都认; 输出带「机械 0」收录断言; 2026-11-08 重构起不再重建索引(改面四族 _index 已退役, D4/D5) [原 when] 翻转文档状态 (计划/报告 doc-status 5 词表 · 档案 **Status:** 4 词表 · issue 徽标+meta 两处): 词表校验/抬时间戳全派生, 终态带提醒"
 timeout = 60
 
 [tasks."kb.bump"]
-run     = ["python <skill-dir:memory-bank>/scripts/bump_doc.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/bump_doc.py <args>"]
 when    = "文档改版一次落盘: 抬时间 + 变更记录 R 行; 切片冻结"
 note    = "R 行编号 = 段内最大 + 1(只追加, 已有行零触碰; note 自动 HTML 转义); 报告多数无变更记录段 —— 缺段即 fail-fast 指路, 不猜位置硬塞; 进度由 kb.step 写 task 机器区, kb.wrap 只写 task 事件(不改切片/存量档案); 输出带「机械 0」收录断言; 2026-11-08 重构起不再重建索引(改面四族 _index 已退役, D4/D5) [原 when] 文档改版一次落盘: HTML 抬 doc-updated + 变更记录追加 R 行 / 档案抬 Updated (note 随参数带入, 不再开一次编辑); 存量切片冻结, 不用来抬活动"
 timeout = 60
 
 [tasks."kb.wrap"]
-run     = ["python <skill-dir:memory-bank>/scripts/wrap_session.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/wrap_session.py <args>"]
 when    = "收尾机器区记账: 给制品寻址到的 task 追加 kb.wrap bookkeeping 事件（events+checksum 同落）"
 note    = "P2 起不建/不抬 active-context 切片、不改存量 .md 档案（存量冻结只读；收尾视图走 kb.active）；--topic/--key/--issue/--plan 四选一按制品寻址（task key / task YAML 路径 / issue slug 或 .html 路径 / plan topic 或 .html 路径 / 旧 topic 唯一命中），歧义 rc=1 列候选(key/绑定 issue/status/下一步)且零写入；--archive 仅作兜底地址（仍接受且校验 kebab 或路径）；无 task YAML 只给建档提示且零写入；同 did 幂等不重复记账；尾部状态漂移清单只提示不拦截；基线数字不自动化(A4); 反例: 同 topic 多份不接受裸 topic, rc=1 列候选"
 timeout = 60
 
 [tasks."kb.pit"]
-run     = ["python <skill-dir:memory-bank>/scripts/pitfall_cmd.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/pitfall_cmd.py <args>"]
 when    = "坑档五命令: recur/tag-add/tag-rm/show/check --staged|--all (结构化数据层)"
 note    = "<args> 传子命令; check --staged 只走暂存快照 (git show/grep --cached), 禁读工作树与 _index.db; recur 日期走 kb.time 的 UTC+8 约定"
 timeout = 120
 
 [tasks."kb.find"]
-run     = ["python <skill-dir:memory-bank>/scripts/pitfall_find.py <args>"]
+run     = ["uv run python <skill-dir:memory-bank>/scripts/pitfall_find.py <args>"]
 when    = "坑档单跳检索: 用现象句一条命令定位一条坑(类必选; --classes 看七类条目数)"
 note    = "类必选; 该类命中 0 必须自动回退全库并显式提示, 不能静默返回空; 单命中才打印全文, 多命中只给 id/类/标题/复发/守阵列表不返回正文; 空结果追加 _data/_misses.jsonl; 不提供 add/set/rm"
 timeout = 120

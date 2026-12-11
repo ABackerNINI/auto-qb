@@ -11,5 +11,10 @@ events:
   step: ''
   from: ''
   to: 'skip_check SSE 载荷层级修复: 前端直读 payload 本体, 成功静默/失败带真名真因; 7 条 node 电池红绿验证; 坑档标签与计数口径同步'
+- time: 2026-12-11 12:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '配套环境修复: kb 包 memory-bank 脚本命令统一 uv run python(裸 python 丢 venv 缺 yaml), 新增守卫+坑档, 坑档计数 848->849'
 hold: ''
-checksum: 8e7145b901649c86436e834bafd53f9482d72db6375ef199cfa8dad20352d243
+checksum: 15ee8267b0539e75c66a45c52cab08b9143dd8bca9e7f36c7b68032ab6671a63

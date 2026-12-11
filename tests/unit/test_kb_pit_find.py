@@ -11,11 +11,11 @@
 - test_ascii_typo_tmpdri_hits: ASCII 错拼 tmpdri 命中与正确拼写同一批条目
 - test_wrong_class_falls_back_with_hint: 错类查询回退全库且输出含显式提示行, 回退有命中不写 _misses.jsonl
 - test_single_hit_prints_full_text: 单命中打印全文(触发/判别/处置/守阵/复发)
-- test_real_corpus_single_hit_prints_full_text: 真仓 848 条上经 pf.main 走单命中全文分支, 五字段标签齐
+- test_real_corpus_single_hit_prints_full_text: 真仓 849 条上经 pf.main 走单命中全文分支, 五字段标签齐
 - test_multi_hit_prints_list_without_bodies: 多命中只给列表且正文 diagnose/fix 不出现
 - test_empty_result_logs_miss_once: 空结果追加 _misses.jsonl 一条(词/类/UTC+8 时间)且不覆盖既有记录
 - test_zero_hit_message_reflects_miss_logged: 0 命中提示依 miss_logged 区分已记入/未记入
-- test_classes_lists_seven_classes_and_848: --classes 输出 7 类且条目数合计 == 848
+- test_classes_lists_seven_classes_and_849: --classes 输出 7 类且条目数合计 == 849
 - test_tag_filter_only_returns_tagged: --tag 只返回带该 tag 的条目
 - test_guard_none_filter_only_returns_unguarded: --guard none 只返回无守阵条目
 - test_recur_min_boundary: --recur-min 1 边界(0 条不进 / 1 条进)
@@ -106,7 +106,7 @@ def _make_repo(tmp_path: Path, entries: list[dict], tag_names: tuple[str, ...] =
 
 
 def _real_repo(tmp_path: Path) -> Path:
-    """Read the real 848-entry corpus, copy bytes into tmp, and index there (no real writes)."""
+    """Read the real 849-entry corpus, copy bytes into tmp, and index there (no real writes)."""
     shutil.copytree(REAL_DATA, pi.data_dir_of(tmp_path), ignore=shutil.ignore_patterns("*index.db"))
     return tmp_path
 
@@ -201,7 +201,7 @@ def test_real_corpus_single_hit_prints_full_text(tmp_path, capsys):
     assert pf.main(["--root", str(root), "ops", "通知太多 弹窗 告警疲劳"]) == 0
     out = capsys.readouterr().out
     assert "1 命中" in out and "alert-levels" in out, out
-    # 真仓 848 条 YAML 每条都带 trigger/diagnose/fix/guard/recurrence_log 键,
+    # 真仓 849 条 YAML 每条都带 trigger/diagnose/fix/guard/recurrence_log 键,
     # 单命中分支把权威原文整段返回, 五个字段标签必须都在。
     for label in ("trigger:", "diagnose:", "fix:", "guard:", "recurrence_log:"):
         assert label in out, (label, out)
@@ -268,14 +268,14 @@ def test_zero_hit_message_reflects_miss_logged():
 # --------------------------------------------------------------------------- filters
 
 
-def test_classes_lists_seven_classes_and_848(tmp_path, capsys):
+def test_classes_lists_seven_classes_and_849(tmp_path, capsys):
     root = _real_repo(tmp_path)
     assert pf.main(["--root", str(root), "--classes"]) == 0
     out = capsys.readouterr().out
     lines = [line for line in out.splitlines() if line.startswith("  ")]
     assert len(lines) == 7, out
     counts = [int(line.split()[1]) for line in lines]
-    assert sum(counts) == 848, counts
+    assert sum(counts) == 849, counts
     for name in ps.CLASSES:
         assert any(line.strip().startswith(name) for line in lines), name
 

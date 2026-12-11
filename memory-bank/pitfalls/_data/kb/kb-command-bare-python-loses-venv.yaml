@@ -1,0 +1,21 @@
+id: "kb-command-bare-python-loses-venv"
+class: "kb"
+title: "commands 包裸 python 丢项目 venv 致 import yaml 失败"
+triggers:
+  - "裸 python"
+  - "uv run python"
+  - "ModuleNotFoundError yaml"
+  - "kb.active"
+  - "kb.gate"
+  - "项目外 cwd"
+tags:
+  - kb-cli
+  - config
+trigger: "commands 引擎跑 kb.* 命令报 ModuleNotFoundError: No module named 'yaml', 尤其从项目外 cwd 用全路径 run.py 启动引擎时(AI 工具 shell 常见), 而直接 commands run 从项目根调用却正常"
+diagnose: "两处解释器要分清: wrapper(C:\\Users\\<user>\\bin\\commands.cmd) 从 cwd 向上找 .commands, 在项目内调用时它用 uv run -q python 启动引擎, 子进程继承 venv PATH 所以裸 python 也有 yaml; 从项目外用 uv run python <全路径 run.py> 启动则 uv 不套项目 venv, 引擎子进程的裸 python 解析到 PATH 上无 yaml 的解释器。验: 在项目根 `uv run python -c 'import yaml'` 有, 从别处裸 python 没有"
+fix: "命令包配置里凡指向 skill 脚本的 run 一律写 `uv run python <skill-dir>/scripts/*.py`(引擎子进程 cwd 已是项目根, uv 从项目 pyproject 套 venv), 不写裸 python; 同步改钉死该 run 写法的守卫测试。注意与 console-script trampoline 坑(vv venv-trampoline-clone-copy)区分: 那条只对 pytest/yapf 等 .exe trampoline 生效, uv run python 本身正常。AI 调用侧更稳的做法是从项目根用 wrapper 或 uv run --project <root> python run.py 启动引擎"
+guard: "tests/unit/test_kb_pit_cmd.py::test_kb_memory_bank_scripts_use_uv_run_python"
+
+recurrence_log: []
+notes: ""
+status: open
