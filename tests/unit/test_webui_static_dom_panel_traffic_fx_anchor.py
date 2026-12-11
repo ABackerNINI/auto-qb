@@ -480,8 +480,9 @@ def test_frontend_qb_fx_anchor_battery():
     锚段 clip 放宽(F5)与 lead 从属轨加亮保留(ctx.clip() 在位);
     b2. 曲线宽/palette 联动(D4): 建图两轨 width 走 _qbFxCurveWidth()(常规 2.4 / calm 2),
     _qbFxCfgSync 现写 u.series[1/2].width + redraw(不重建/destroy/碰 loading —— 下一拍才生效会与面板即时契约错拍);
-    曲线辉光(plan 26-11-26-0227 §3.1 缺陷一+二重构): 独立函数 _qbDrawFxCurveGlow(锚段内零辉光残留),
-    判据 cfg.on===true 且 tracks[k].level>0(无 t<beat 拍内窗 / 无 phase==="tail" 门), "ctx.shadowColor = trackCol"
+    曲线辉光(plan 26-11-26-0227 §3.1 缺陷一+二重构; 2026-12-11 门控改判): 独立函数 _qbDrawFxCurveGlow
+    (锚段内零辉光残留), 判据 cfg.on===true 且该轨 live && shown != null(含 target=0 零流量; 不再看 level,
+    level 只管冲击装饰), 无 t<beat 拍内窗 / 无 phase==="tail" 门, "ctx.shadowColor = trackCol"
     + shadowBlur=blurCap*(lead/both?1:0.45)(calm 0 自然退化) + 缺口 "gStarted = false; continue;" 断段不桥接 + 帧末 shadowBlur=0;
     c. 四处同步点在位: 判定帧(_qbBeatStart 块内 sync 在轨道推进之后)/收敛帧(_qbBeatConverge
     redraw(false,true) 轴重申之后 —— 收敛帧不再 setData)/锚钩子(_qbDrawFxAnchor 块首行)/
@@ -538,16 +539,18 @@ def test_frontend_qb_fx_anchor_battery():
         "palette 切换必须经 _qbFxCfgSync 现写 series.width + redraw(不重建/destroy/碰 loading —— D4)"
     # 曲线辉光已抽独立常驻函数: 锚段内不得残留旧拍内窗/辉光段(缺陷一+二重构回潮即红) ——
     assert "if (t < fx.beatMs)" not in anb_code, \
-        "锚段不得残留拍内辉光独立窗(顶门 0.7 粗滤保留 —— 曲线辉光已抽独立常驻函数, 旧窗式回潮即红)"
+        "锚段不得残留拍内辉光独立窗(顶门 0.95 粗滤保留 —— 曲线辉光已抽独立常驻函数, 旧窗式回潮即红)"
     assert "shadowBlur" not in anb_code and "gStarted" not in anb_code, \
         "锚段不得残留曲线辉光重描段(blur/gStarted 面已全部迁出)"
     glow_blk = re.search(r"_qbDrawFxCurveGlow\(u, tk\) \{\n(.*?)\n    \},", js, re.S)
     assert glow_blk, "缺 _qbDrawFxCurveGlow(曲线辉光常驻独立函数)"
     glow_code = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", glow_blk.group(1), flags=re.S))
     assert "t < fx.beatMs" not in glow_code and 'phase === "tail"' not in glow_code, \
-        "曲线辉光必须全程常驻: 无拍内时间窗、无 tail 门(缺陷一: level 判据不依赖 anim/窗)"
-    assert "if (!(tracks[k].level > 0)) continue;" in glow_code, \
-        "曲线辉光判据必须逐轨 level>0(拍间仍在, 不依赖 a.fx)"
+        "曲线辉光必须全程常驻: 无拍内时间窗、无 tail 门(缺陷一: 常驻判据不依赖 anim/窗)"
+    assert "if (!trK || !trK.live || trK.shown == null) continue;" in glow_code, \
+        "曲线辉光判据必须是逐轨 live && shown != null(真 0 常驻, 缺口不画; level 门回潮即红)"
+    assert "tracks[k].level > 0" not in glow_code, \
+        "曲线辉光不得再挂 level 门(2026-12-11 改判: 真 0 无辉光是错误设计)"
     assert "ctx.save();" in glow_code and "ctx.restore();" in glow_code \
         and "ctx.rect(L, T, W, H);" in glow_code \
         and "Math.max(W, canvasW" not in glow_code, \

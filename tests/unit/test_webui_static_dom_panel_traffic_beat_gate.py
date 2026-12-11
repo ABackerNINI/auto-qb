@@ -6,13 +6,13 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
 「恰 2 格拆两拍」断言在阵; 隐藏期积压 > 4 格回场 rewin 诚实瞬时落地保留。
 
 ## 测试计划(每个测试函数一条)
-- test_frontend_qb_beat_gate_battery: INV-2 拍门 14 确定性场景行为电池(node 调度器真跑: 真 mixin
+- test_frontend_qb_beat_gate_battery: INV-2 拍门 17 确定性场景行为电池(node 调度器真跑: 真 mixin
   方法 + 提交语义忠实 vendor 的桩 uPlot + 假 rAF 时钟 + 手动触发定时器桩, 同节拍内核 S 电池范式;
-  红绿双验(86 检查点, 修后实测口径; F5 点修束批 26-11-29 增 G13/G14 两场景 17 检查点 -> 103, 评审 r1-F1 再增 1 -> 104; 批 B 返工(F3 一次落地)合并逐格追平场景 -> 119): 基线 7f909a18(拆步缺失面)红 44/86 —— G2×7+G3×6+G6×4+
+  红绿双验(86 检查点, 修后实测口径; F5 点修束批 26-11-29 增 G13/G14 两场景 17 检查点 -> 103, 评审 r1-F1 再增 1 -> 104; 批 B 返工(F3 一次落地)合并逐格追平场景 -> 119; 评审同 seq 静默拍回归 G17 再增 6 -> 125): 基线 7f909a18(拆步缺失面)红 44/86 —— G2×7+G3×6+G6×4+
   G7×5 = 22(拆步缺失主面: 旧形态单拍滑全积压/恰 2 格单拍滑两段, 每拍位移判据与拆两拍判据双红)
   + G9×5+G10a×5+G10b×5+G11×3+G12×4 = 22(拆步机件缺失时守阵场景连带); 基线 55d8bb07(B3
   首轮, 守卫缺失面)红 11/86 —— G9×3+G10a×3+G10b×2+G11×3, 全部落在守卫/重挂面(G12 钉面绿:
-  无守卫形态下尾相位起拍本就照常); 修后(本轮)86/86 全过 0 红(F5 批修后 103/103, r1-F1 修后 104/104, 批 B 返工后 119/119)。变异红 M-B(阈值回退 2 格)/
+  无守卫形态下尾相位起拍本就照常); 修后(本轮)86/86 全过 0 红(F5 批修后 103/103, r1-F1 修后 104/104, 批 B 返工后 119/119, G17 回归后 125/125)。变异红 M-B(阈值回退 2 格)/
   M-C(拆步摘除)/M-D(自触发摘除)/M-E(换档 rewin 摘除)/M-F(全量 rewin) 见批次台账; G12 的
   钉面变异红见其场景节注) ——
   G1 稳态单帧(收敛锚 +1 格: cells=1 正常起拍不拆步/零自发起拍柄/视口连续零回跳/单拍位移恰
@@ -29,13 +29,13 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
     一格位移滑动落地, 积压不跨拍累积) +
   G8 stride 翻动(meta.interval_s 组距标称 30->60 = stride 翻 k: 名义变化 rewin 优先于拆步
     (2 格积压也 rewin)/step 记账换档/数据一次落地+显示锚钳一格滑入/零自发起拍柄) +
-  G9 预览×落地抢占(r1#1 major 探针场景转正: 空窗预览 old=null 零自发起拍柄 -> 下一拍 beat 到来撞在途预览,
-    守卫跳过本拍, 等预览还原真值后由后续 beat 落地新真值; 判据 = 显示列终值 == 真值, 假值不进
-    setData —— 修复前假值经收敛帧提交进显示列) +
-  G10 收口无自发起拍柄(r1#2 两路: G10a 预览接管次区相位收口后由下一拍 beat 重裁决 + beat 遇在途预览跳过;
+  G9 预览×落地抢占(r1#1 major 探针场景转正; 2026-12-11 节奏修复翻正: 空窗预览 old=null 零自发起拍柄
+    -> 下一拍 beat 撞在途预览时先还原真值再同拍起拍; 判据 = 显示列终值 == 真值, 假值不进 setData,
+    且 beats+1 不白等一拍) +
+  G10 收口无自发起拍柄(r1#2 两路: G10a 预览接管次区相位收口后由下一拍 beat 同拍重裁决(先还原预览);
     G10b rescale 收口后不再自发起拍(S3 单一拍源), 落地由下一拍 beat 驱动) +
-  G11 未收敛 L1 遇 beat 跳过(r1#3: 守卫等收敛帧落真值后再由后续 beat 落地, 不拿半程插值当目标;
-    判据 = 恢复可见后真值最终展示) +
+  G11 未收敛 L1 遇 beat 抢占(r1#3 场景; 2026-12-11 翻正: 半程 shown 先钉到本拍 target 并关尾段插值门,
+    L0 在途锚保留续滑, 同拍起拍; 判据 = 半程值不作 prev/target, 真值最终展示且不丢拍) +
   G12 尾相位中下一拍 beat 到来直接起拍(r1-F3 守阵缺口: 生产默认 tail:true 下续拍 beat 到来时前拍必已
     收敛入尾相位, 守卫两态对尾相位不命中 -> 判定帧照常起拍(beats+1 不推迟)+ 视口连续零回跳
     + 收口零自发起拍柄; 钉面变异红与证据见场景节注) +
@@ -63,6 +63,8 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
   (不靠静默拍续裁), 新提交(new seq)的 beat 一次落地整份快照到最新尾(3 格积压同拍归零),
   收口后同 seq 零判定帧零渲染。F3 修复前本场景 6 项红。S4 追加 G16 回场首拍: 2 格积压一次
   rewin 到尾 + 后续静默拍零判定帧; S6 起回场由 hiddenPhase 翻转直接驱动一次落地(无打标消费)。
+  G17 同 seq 静默拍不碰在途态(评审 r1-F1/F2 回归): 预览在途不还原不取消、L1 半程不钉 target
+  且 needsTail 保持, beats/setData 零增; 只有新 seq 才收口抢占。
   无 node 静默跳过(同 _NODE_QB_TRAFFIC_PROBE 口径)。
 - test_r4_visible_beat_get_recovery_landing: F1/F2 恢复性一次性落地(非拍源) —— 降级 GET 落袋骨架
   只 _qbLoad 不转发拍(旧 relay 回潮即红), 落袋成功后只经 _qbRecoverLand 单点补拍; 条件 = 活图
@@ -118,6 +120,9 @@ const timerCount = () => timerMap.size;   // S3: 生产不再挂自发起拍柄,
 // _qbBeatStart), 每拍 seq 递增避开同 seq 早退; 快路 setData 由 _qbBeatStart wrapper 模拟。
 // 拆步追平只由新提交的 beat 驱动, 不再靠静默拍残余重裁决; 同 seq 静默拍零裁决由 G15/G16
 // 直接调真 _qbChartBeat 钉面。
+const setBeatTruth = (col) => {
+  self._beatTruth = [col[0].slice(), col[1].slice(), col[2].slice()];
+};
 const fireTimer = () => {
   const u = self._qbCharts.global;
   if (!u || !u._qbBeat) return false;
@@ -126,14 +131,21 @@ const fireTimer = () => {
     self._qbBeatStart(scope, u);
     return true;
   };
-  const xs = u.data && u.data[0] || [];
-  const points = xs.map((t, i) => ({ t: t, up: (u.data[1] || [])[i], dl: (u.data[2] || [])[i] }));
-  const snapF = () => ({ seq: seq + 1, points: points, yMax: snapYMax() });
+  // 生产 store 快照独立于显示面: _qbChartBeat 先取快照判 seq, 再按需要还原预览/L1。
+  // 测试桩用 _beatTruth 显式给落袋真值(预览/插值在途时不能读 u.data 假值/半程值)。
+  const snapF = () => {
+    const src = self._beatTruth || [u.data[0], u.data[1], u.data[2]];
+    const xs = src[0] || [];
+    const points = xs.map((t, i) => ({ t: t, up: (src[1] || [])[i], dl: (src[2] || [])[i] }));
+    return { seq: seq + 1, points: points, yMax: snapYMax() };
+  };
   self._qbStreams = { global: {
     store: { getSnapshot: snapF, commit: snapF, updateConfig: snapF },
     renderSeq: seq,
   } };
-  return self._qbChartBeat("global");
+  const fired = self._qbChartBeat("global");
+  self._beatTruth = null;
+  return fired;
 };
 let nowMs = 0;
 Object.defineProperty(global, "performance", { value: { now: () => nowMs }, configurable: true });
@@ -496,13 +508,11 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
     && close_(beats[0].to - beats[0].from, 60));
   invAll(u, 60, [0], "G8");
 }
-// —— G9 预览×拆步追平抢占(评审 r1#1 major 探针场景转正): 拆步拍收敛后的 anim 空窗点「预览
-//          一拍」(old=null 不走取消分支、零自发起拍柄), 下一拍 beat 到来撞在途预览 —— 修复前起拍取消预览但
-//          跳过 _qbPreviewRestore, 追平拍以显示尾假值为轨目标(prev==target 收敛死掉), 收敛
-//          帧 setData 提交假值(评审探针实测: 真值 40/80 被替换为 34.02/81.69)。守卫语义:
-//          定时器回调是全文件唯一没有先行真值 setData 的 _qbBeatStart 入口 —— §05.4 第 4
-//          条「真值抢占 = 新真值已落袋」前提在此不成立, fire 时遇在途预览推迟起拍下一拍 beat,
-//          等预览自身收口还原真值后再追平。判据: 显示列终值 == 真值, 假值不进 setData。 ——
+// —— G9 预览×拆步追平抢占(评审 r1#1 major 探针场景转正; 2026-12-11 节奏修复翻正):
+//          拆步拍收敛后的 anim 空窗点「预览一拍」(old=null 不走取消分支、零自发起拍柄), 下一拍
+//          beat 到来撞在途预览 —— 旧守卫推迟整拍, 新路径先 _qbPreviewRestore 还原真值显示面再
+//          取消预览, 同拍用真值快照起拍(假值不进轨/不进 setData)。判据: 显示列终值 == 真值,
+//          不再白等一拍。 ——
 {
   beats.length = 0; timerMap.clear();
   const col = mkCol(1030, 5, 30, 60);
@@ -523,12 +533,14 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
     && self.fxPreviewing === true && timerCount() === 0);
   for (let i = 0; i < 3; i++) { nowMs += 50; pump(); }   // 预览插值中: 假值已上显示列
   ok("G9 预览假值上屏(触发前提): 显示尾偏离真值", u._qbBeat.tracks.up.shown !== 40 && u._qbBeat.tracks.dl.shown !== 80);
-  fireTimer();                      // 下一拍 beat 到来撞在途预览: 前置守卫推迟起拍下一拍 beat(修复点)
-  ok("G9 守卫: 下一拍 beat 到来遇在途预览推迟(预览不被取消、无判定帧起拍、下一拍 beat 重裁决)",
-    u._qbBeat.anim !== null && u._qbBeat.anim.preview !== undefined
-    && self.fxPreviewing === true && timerCount() === 0 && beats.length === 1);
-  drain();                          // 预览播完: 末帧还原真值显示面
-  ok("G9 预览收口还原: 真值 40/80 回显示列(假值不落任何真值面 —— §05.4 第 5 条)",
+  setBeatTruth(col);                // 生产 store 真值与显示面分离: 假值不得进新拍快照
+  fireTimer();                      // 下一拍 beat 撞在途预览: 先还原真值再同拍起拍(不再丢拍)
+  ok("G9 抢占: 在途预览先还原真值再取消, 本拍即起判定帧(beats=2, 预览令牌清, 假值不进轨)",
+    self.fxPreviewing === false && beats.length === 2
+    && (u._qbBeat.anim === null || u._qbBeat.anim.preview === undefined)
+    && u._qbBeat.tracks.up.shown === 40 && u._qbBeat.tracks.dl.shown === 80);
+  drain();                          // 抢占拍(若带 fx-only 装饰)收口
+  ok("G9 收口还原: 真值 40/80 在整个显示面(假值不落任何真值面 —— §05.4 第 5 条)",
     u._qbBeat.anim === null && self.fxPreviewing === false
     && u.data[1][6] === 40 && u.data[2][6] === 80);
   global.window.AQB_FX_CFG = cfgSaved9;
@@ -543,9 +555,8 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   invAll(u, STEP, [0], "G9");
 }
 // —— G10 收口无自发起拍柄(评审 r1#2): 预览接管次区相位 / rescale 两路经 _qbBeatCancel 清拆步
-//          零自发起拍柄, 而这两路没有新真值 setData 不会立刻有判定帧重挂 —— 积压仍在时追平停
-//          摆至下一笔数据(≤1 采样周期)。守卫面: 下一拍 beat 重裁决单点(_qbCatchArm)按积压重挂, 到期
-//          遇在途预览由回调前置守卫推迟(G9 同面)。 ——
+//          零自发起拍柄, 而这两路没有新真值 setData 不会立刻有判定帧重挂 —— 2026-12-11 起
+//          下一拍 beat 不再被在途预览推迟: 先还原真值显示面再起拍, 同拍完成重裁决(G9 同面)。 ——
 {
   beats.length = 0; timerMap.clear();
   const col = mkCol(1030, 5, 30, 60);
@@ -564,12 +575,14 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   ok("G10a 接管重挂: 预览起拍(接管次区)收口后由下一拍 beat 重裁决",
     u._qbBeat.anim !== null && u._qbBeat.anim.preview !== undefined
     && self.fxPreviewing === true && timerCount() === 0);
-  fireTimer();                      // 下一拍 beat遇在途预览: 前置守卫推迟(不起拍不清预览)
-  ok("G10a 守卫: 下一拍 beat 到来遇在途预览推迟重挂(预览存活、无判定帧)",
-    u._qbBeat.anim !== null && u._qbBeat.anim.preview !== undefined
-    && self.fxPreviewing === true && timerCount() === 0 && beats.length === 1);
-  drain();                          // 预览播完: 还原真值
-  ok("G10a 预览收口还原: 真值 40/80 回显示列", u._qbBeat.anim === null
+  setBeatTruth(col);                // 生产 store 真值与显示面分离: 假值不得进新拍快照
+  fireTimer();                      // 下一拍 beat 撞在途预览: 还原真值后同拍起拍
+  ok("G10a 抢占: 在途预览先还原再取消, 本拍即重裁决(beats=2, 预览令牌清)",
+    self.fxPreviewing === false && beats.length === 2
+    && (u._qbBeat.anim === null || u._qbBeat.anim.preview === undefined)
+    && u._qbBeat.tracks.up.shown === 40 && u._qbBeat.tracks.dl.shown === 80);
+  drain();                          // 抢占拍(若带 fx-only 装饰)收口
+  ok("G10a 收口还原: 真值 40/80 回显示列", u._qbBeat.anim === null
     && self.fxPreviewing === false && u.data[1][5] === 40 && u.data[2][5] === 80);
   global.window.AQB_FX_CFG = cfgSaved10;
   col[0].push(1210); col[1].push(40); col[2].push(80);   // 新样本: 尾 1210(+1 格)
@@ -605,10 +618,9 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
     && u.data[1][6] === 40 && u.data[2][6] === 80);
   invAll(u, STEP, [], "G10b");
 }
-// —— G11 未收敛 L1 遇 beat 跳过(评审 r1#3 语义迁入拍源): 起拍会把 L1 半程插值当目标
-//          (prev==target 收敛死掉), 真值不展示直到下一笔数据(旧形态在途拍恢复可见后续播,
-//          属回归面)。守卫语义: 值收敛未完成 -> _qbChartBeat 跳过本拍, 等收敛帧落真值后
-//          由下一拍重裁决, 不拿半程值当目标; 隐藏期 setTimeout 自发起拍路已随 catchArm 删除。 ——
+// —— G11 未收敛 L1 遇 beat 抢占(评审 r1#3 场景; 2026-12-11 节奏修复翻正): 旧守卫整拍跳过
+//          造成间隔忽长。新路径先把半程 shown 钉到本拍已落袋的 target 并关掉尾段插值门,
+//          再以真值起拍; L0 在途锚保留供新拍续滑, 半程值不作新拍 prev。 ——
 {
   beats.length = 0; timerMap.clear();
   const col = mkCol(1030, 5, 30, 60);
@@ -621,13 +633,16 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
   ok("G11 前置: 拍 1 L1 半程(显示尾插值中偏离真值)", u._qbBeat.anim !== null
     && u._qbBeat.tracks.up.shown > 30 && u._qbBeat.tracks.up.shown < 40);
   global.document.hidden = true;    // 隐藏页: rAF 冻结(时钟不推进), 骨架本不转发 beat
-  fireTimer();                      // 竞态 beat 到达撞未收敛 L1: 守卫跳过本拍(等收敛后下一拍重裁决)
-  ok("G11 守卫: beat 遇未收敛 L1 跳过本拍(无新判定帧、拍 1 仍在途、目标锚不变)",
+  setBeatTruth(col);                // 生产 store 真值与显示面分离: 半程值不得进新拍快照
+  fireTimer();                      // 竞态 beat 撞未收敛 L1: 收口真值后同拍抢占(不再丢拍)
+  ok("G11 抢占: 未收敛 L1 先收口到真值再起拍(beats=2, 半程值不作 prev, 目标锚不变)",
     u._qbBeat.anim !== null && u._qbBeat.anim.preview === undefined
-    && close_(u._qbBeat.anim.anchorTo, 1180) && timerCount() === 0 && beats.length === 1);
+    && close_(u._qbBeat.anim.anchorTo, 1180) && beats.length === 2
+    && u._qbBeat.tracks.up.shown === 40 && u._qbBeat.tracks.up.prev === 40
+    && u._qbBeat.tracks.dl.shown === 80 && u._qbBeat.tracks.dl.prev === 80);
   global.document.hidden = false;
-  drain();                          // 恢复可见: 拍 1 从当前显示值接续, 收敛帧落真值
-  ok("G11 拍 1 收敛: 真值 40/80 落袋(半程值只作显示接续不作目标)", u._qbBeat.anim === null
+  drain();                          // 抢占拍收口: 真值落袋
+  ok("G11 抢占收敛: 真值 40/80 落袋(半程值未作目标)", u._qbBeat.anim === null
     && u.data[1][5] === 40 && u.data[2][5] === 80);
   col[0].push(1210); col[1].push(40); col[2].push(80);   // 新样本: 尾 1210(+1 格)
   u.data = [col[0], col[1], col[2]];
@@ -873,20 +888,66 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 400) { nowMs += 50;
     && u._qbBeat.tracks.up.shown === 40 && u._qbBeat.tracks.dl.shown === 80);
   invAll(u, STEP, [0], "G16");
 }
+// —— G17 同 seq 静默拍不碰在途态(评审 r1-F1/F2 回归): 预览/L1 在途时静默 beat 只写状态行
+//     时间戳, 不还原预览、不钉半程值、不清 needsTail; 只有新 seq 才收口抢占。 ——
+{
+  beats.length = 0; timerMap.clear();
+  const col = mkCol(1030, 5, 30, 60);
+  col[0].push(1180); col[1].push(40); col[2].push(80);
+  const u = mkU(col[0], col[1], col[2]);
+  u._qbBeat = mkBeat(1150, STEP, SPAN, 30, 60);
+  self._qbCharts = { global: u };
+  const silent = () => { self._qbStreams = { global: {
+    store: { getSnapshot: () => ({ seq: 7, points: col[0].map((t, i) => ({
+      t: t, up: col[1][i], dl: col[2][i] })) }) }, renderSeq: 7,
+  } }; };
+  silent();
+  const cfgSaved17 = global.window.AQB_FX_CFG;
+  global.window.AQB_FX_CFG = Object.assign({}, CFG_ON, { particles: 0.5 });
+  self._qbPreviewBeat("global");
+  for (let i = 0; i < 3; i++) { nowMs += 50; pump(); }
+  const anim17 = u._qbBeat.anim;
+  const shown17 = u._qbBeat.tracks.up.shown;
+  const beats17 = beats.length;
+  const set17 = u.setDataCount;
+  ok("G17 预览静默拍: 同 seq 不还原不取消, 假值/预览令牌原样保留(beats/setData 零增)",
+    self._qbChartBeat("global") === false && u._qbBeat.anim === anim17
+    && self.fxPreviewing === true && u._qbBeat.tracks.up.shown === shown17
+    && beats.length === beats17 && u.setDataCount === set17);
+  global.window.AQB_FX_CFG = cfgSaved17;
+  self._qbPreviewRestore(u, anim17);
+  self._qbBeatCancel(u);
+  col[0].push(1210); col[1].push(80); col[2].push(20);   // 新样本: L1 半程 40 -> 80
+  u.data = [col[0], col[1], col[2]];
+  self._qbBeatStart("global", u);
+  for (let i = 0; i < 3; i++) { nowMs += 50; pump(); }
+  const animL1 = u._qbBeat.anim;
+  const half17 = u._qbBeat.tracks.up.shown;
+  const beatsL1 = beats.length;
+  silent();
+  ok("G17 L1 静默拍: 同 seq 不钉半程不关尾段门, 在途动画原样保留(beats 零增)",
+    self._qbChartBeat("global") === false && u._qbBeat.anim === animL1
+    && u._qbBeat.tracks.up.shown === half17 && u._qbBeat.tracks.up.shown < 80
+    && u._qbBeat.tracks.up.prev === 40 && animL1.needsTail === true
+    && beats.length === beatsL1);
+  self._qbBeatCancel(u);
+  invAll(u, STEP, [0], "G17");
+  self._qbStreams = undefined;
+}
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
   failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
 """
 
 
 def test_frontend_qb_beat_gate_battery():
-    """INV-2 拍门 14 确定性场景行为电池(plan 26-11-26-2333 §04 S3 行验收判据)
+    """INV-2 拍门 17 确定性场景行为电池(plan 26-11-26-2333 §04 S3 行验收判据)
 
     红绿双验(实测口径, 86 检查点; F5 批 26-11-29 增 G13/G14 两场景 17 检查点 -> 103, 评审 r1-F1 再增 1 -> 104; 批 B 返工(F3 一次落地)合并逐格追平场景 -> 119): 基线 7f909a18(拆步缺失面)跑本电池 -> 红 44/86, 其中
     G2×7+G3×6+G6×4+G7×5 = 22(旧形态单拍滑全积压/恰 2 格单拍滑两段, 每拍位移判据与拆两拍
     判据双红)+ G9/G10/G11 守阵场景连带 18 + G12 连带 4; 基线 55d8bb07(B3 首轮, 守卫缺失面)
     跑本电池 -> 红 11/86(G9×3+G10a×3+G10b×2+G11×3, 全部落在守卫/重挂面 —— 守卫摘除即红的
-    钉面; G12 钉面绿 —— 无守卫形态下尾相位起拍本就照常); 绿 = 全部 12 场景 + 共用不变量
-    三断言全过 0 红(修后实测 86/86; F5 批修后 103/103, r1-F1 修后 104/104, 批 B 返工后 119/119)。变异红跑 -> M-B(rewin 阈值回退 cells>2)/M-C(拆步摘除)/
+    钉面; G12 钉面绿 —— 无守卫形态下尾相位起拍本就照常); 绿 = 全部 17 场景 + 共用不变量
+    三断言全过 0 红(修后实测 86/86; F5 批修后 103/103, r1-F1 修后 104/104, 批 B 返工后 119/119, G17 回归后 125/125)。变异红跑 -> M-B(rewin 阈值回退 cells>2)/M-C(拆步摘除)/
     M-D(自触发摘除)/M-E(换档 rewin 摘除)/M-F(全量 rewin) 各令对应场景红; G12 的钉面变异红
     (守卫误伤尾相位分支)见其场景节注。G13(F5-2 纵轴过渡)红绿双验: 现行代码(判定帧即钉全列
     新档)红 4 项 —— G13 前置记账(st.yMax 缺)/G13 判定帧钉档(84 != 42)/G13 过渡帧序(收敛期
@@ -896,7 +957,7 @@ def test_frontend_qb_beat_gate_battery():
     绿。评审 r1-F1(F5-2 记账缝)红绿双验: 现行代码(主路真值即落拍记账不等收敛帧不同步)红 1 项
     —— G14 记账缝(重基拍记账未换 42, 收敛前判定帧 y 钉/anim.yMax 滞留陈旧 21); 修复后绿
     (104/104)。评审 r2-F5: fireTimer 全场景改真 _qbChartBeat(桩 store seq 恒定), 新增 G15
-    一次落地钉面(总 119 项, 修后 119/119 —— r2 前 104 项; 批 B 返工 F3 合并 G2/G3/G6/G7/G15
+    一次落地钉面(总 125 项, 修后 125/125 —— r2 前 104 项; 批 B 返工 F3 合并 G2/G3/G6/G7/G15
     的逐格追平断言为一次落地)。场景面见模块 docstring 测试计划。
     """
     shared = os.path.join(STATIC_ROOT, "shared")

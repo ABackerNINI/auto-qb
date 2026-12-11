@@ -687,7 +687,10 @@ function _qbBeatTimeline(period, shiftRatio) {
     impactMs: impact,
     shiftMs: ratio * beat,
     convergeMs: convEnd,   // 0.6×beat: p=clock/convergeMs 自 t=0 起步(impact 窗不再钉 prev)
-    animEndMs: Math.max(ratio * beat, convEnd),
+    /* 2026-12-11 粒子留存延长: animEnd 必须覆盖粒子活动窗, 否则粒子 0.9×beat 的尾段被
+     * 收敛帧清 anim 截断(旧 0.55 时 animEnd 0.6 刚好包住)。L0/L1 收敛窗不动, 只把
+     * 主区 rAF 延长到粒子自然归零; I1「animEnd <= beat」仍成立(0.9 < 1)。 */
+    animEndMs: Math.max(ratio * beat, convEnd, beat * _QB_FX_PART_RATIO),
     tailMs: beat < pr ? Math.min(pr - beat, _QB_FX_TAIL_MAX_MS) : 0,
   };
 }
@@ -827,15 +830,16 @@ function _qbFxShiftGate(cfg, u, nWin) {
  *   level  = Δ 分档: live 且 target>0 时恒 ≥Lv.1(F1/D1, plan 26-11-14-1313: 生产尾桶是未完成
  *            桶, 同桶内相邻轮询速率漂移恒 <0.5%, 旧「Δ<0.5% 静默」让稳态流整段静默 —— 下限
  *            只是把既有视觉预算用起来, Δ 分档上限语义不变: <5% Lv.1 / <30% Lv.2 / 其余 Lv.3);
- *            真 0(target==0, 零流量)与缺口轨(live=false)维持 Lv.0 静默(D2/A3) */
+ *            真 0(target==0, 零流量)与缺口轨(live=false)维持 Lv.0(D2/A3) —— 这里的 Lv.0 只
+ *            表示「不喷冲击装饰」; 曲线辉光不看 level, 真 0 仍常驻(2026-12-11 改判) */
 const _QB_FX_DELTA_SILENT = 0.005;
 const _QB_FX_LEVEL1_DELTA = 0.05;
 const _QB_FX_LEVEL2_DELTA = 0.30;
 /* 可视下限占 y 轴可视顶值的比例(S1 状态机无装饰消费面, 数值 S2 联调时可调) */
 const _QB_FX_VIS_FLOOR_RATIO = 0.02;
 function _qbFxLevel(delta, live, target, snapLevel) {
-  // S5: 快照变化事件派生的 level 优先(输入来源改) —— 辉光门控不再由渲染过程反写的 delta 决定;
-  // 无快照事件(旧桩/首拍)回落既有分档, 电池口径不变。
+  // S5: 快照变化事件派生的 level 优先(输入来源改) —— 冲击装饰门不再由渲染过程反写的 delta 决定;
+  // level 与曲线辉光已解耦(真 0 Lv.0 但辉光常驻); 无快照事件(旧桩/首拍)回落既有分档。
   if (snapLevel != null) return live && target > 0 ? snapLevel : 0;
   if (!live) return 0;   // 缺口轨(live=false)静默(D2)
   if (target != null && !(target > 0)) return 0;   // 真 0(target==0)与异常负值静默(D2/A3)
@@ -944,21 +948,22 @@ const _QB_FX_RING_SIDES = { 1: 3, 2: 6, 3: 8 };
 const _QB_FX_ANCHOR_SPIN_MS = 2639;
 
 /* I9 视觉预算常量(R3: 全部按 up + dl 两轨合计, 不每轨各配一套): 粒子 ≤32 / 每轨半套 ≤16 /
- * N 层 ≤0.33×beat 回落 / 粒子活跃窗 ≤0.55×beat / 末点 y 间距 <26px 反馈按比例缩小(下限 0.4
+ * N 层 ≤0.33×beat 回落 / 粒子活跃窗 ≤0.9×beat(2026-12-11 留存延长, 仍严格拍内) / 末点 y 间距 <26px 反馈按比例缩小(下限 0.4
  * —— 不合并不取消, D4) / 切片 ≤5 条(R6)且微震 ≤5px(实际 ±3px) / 次区光点每轨 ≤2(合计 ≤4)。
  * 冲击类窗 I9 逐元素窗改判(模板保真二轮, plan §01 修订表): 旧「>0.55×beat 冲击类叠加层零
- * 绘制」单一判据退役, 改逐元素窗 —— 粒子 0.55(不动) / 环 0.6(B3) / 切片 0.25(C2) / 束体+
- * 彗尾+梳齿 0.7(B2) / 光带 0.7 顶门内画 alpha 0.6×beat 后自然归零(B1); 顶层门 0.7×beat 只做
- * 「最大窗」粗滤, 逐元素窗在各自块内。 */
+ * 绘制」单一判据退役, 改逐元素窗 —— 粒子 0.9(2026-12-11 留存延长: 旧 0.55 只亮约三分之一拍,
+ * 观感「一闪就没」) / 环 0.6(B3) / 切片 0.25(C2) / 束体+
+ * 彗尾+梳齿 0.7(B2) / 光带 0.7 顶门内画 alpha 0.6×beat 后自然归零(B1); 顶层门 0.95×beat 只做
+ * 「最大窗」粗滤, 逐元素窗在各自块内; 抬顶门只为覆盖延长后的粒子, 其余元素旧窗不变。 */
 const _QB_FX_PART_MAX = 32;
 const _QB_FX_SHARD_MAX = 16;
 const _QB_FX_NEON_RATIO = 0.33;
-const _QB_FX_PART_RATIO = 0.55;
-/* 冲击环窗(B3 模板保真二轮): 0.6×beat(模板 demo:1294; 粒子仍 0.55 不动 —— I9 逐元素窗改判) */
+const _QB_FX_PART_RATIO = 0.9;
+/* 冲击环窗(B3 模板保真二轮): 0.6×beat(模板 demo:1294; 粒子窗 2026-12-11 独立延长至 0.9) */
 const _QB_FX_RING_RATIO = 0.6;
-/* 顶层门最大窗(B 类改判): 0.7×beat —— 三个装饰段(_qbDrawFx/_qbDrawFxScan/_qbDrawFxAnchor)
+/* 顶层门最大窗(B 类改判): 0.95×beat —— 三个装饰段(_qbDrawFx/_qbDrawFxScan/_qbDrawFxAnchor)
  * 共用的粗滤门, 只做「最大窗」, 各元素窗在各自块内(I9 逐元素窗改判) */
-const _QB_FX_TOP_RATIO = 0.7;
+const _QB_FX_TOP_RATIO = 0.95;
 /* 撕裂切片独立窗(C2 模板保真二轮): 0.25×beat(模板 demo:1091 同式), q 由绘制侧现算 */
 const _QB_FX_SLICE_RATIO = 0.25;
 /* 束体 fade 窗(B2 模板保真二轮): 0.7×beat(模板 demo:1173 fade=(1−t/(0.7beat))^1.4 同式) */
@@ -1053,10 +1058,10 @@ function _qbFxPartCap(level, particles) {
  *   - 冲击闪光/几何环/N 判定线段/小菱形(门 = imp>0 或 neon —— 闪光与环不挂配色/层门,
  *     calm 档亦显, D7/I11 例外注记; NaN impact(Number(undefined))视同 0);
  *   - 撕裂切片(门 = 非 calm 且 (glitch || lv>=2), 独立窗 0.25xbeat);
- *   - 粒子(门 = layers.particles + 非 calm + partCap>0, 窗 0.55xbeat);
+ *   - 粒子(门 = layers.particles + 非 calm + partCap>0, 窗 0.9xbeat);
  *   - 扫描束/回声(门 = layers.scan + 非 calm, 窗 <=0.7xbeat, 提交面受装饰帧保障窗约束);
  *   - 锚钩子 lead 从属轨末段加亮(_qbDrawFxAnchor, 门 = dual==="lead" 且从属轨 act ——
- *     alpha 0.45xens 随 t 衰减至 0.55xbeat, 时变可见且不挂 imp/neon/配色门, 评审 r1-F1)。
+ *     alpha 0.45xens 随 t 衰减至 0.9xbeat, 时变可见且不挂 imp/neon/配色门, 评审 r1-F1)。
  * 静态元素(Lv 徽标/梳齿/切片几何冻结面/常驻菱形锚本体)不构成动画活动 —— 它们经 t=0
  * 显式视口提交与收敛帧落墨, 不依赖循环。**保守方向(D7)**: 拿不准即算活动(误判 true 只
  * 多跑循环, 误判 false 会砍动效) —— 门镜像随绘制侧演进同步维护, 两处漂移只允许朝 true 侧。 */
@@ -1117,7 +1122,7 @@ function _qbFxRingAt(t, beat, rScale, gapScale, impact) {
 }
 
 /* V3 粒子三阶段运动/亮度(纯函数): 爆发期 [0, burstMs) 速度 ×4.5(= impact 窗), 拖尾期
- * [burstMs, 0.55×beat) 名义速度 ×1 并 easeOut 减速; t ≥ 0.55×beat -> null(零绘制)。
+ * [burstMs, 0.9×beat) 名义速度 ×1 并 easeOut 减速; t ≥ 0.9×beat -> null(零绘制, 严格拍内不跨拍)。
  * 速度 v 由末态行程反解: 4.5v×burstMs + v×trailMs = dist(easeOut(1)=1)。亮度(C8 模板式)
  * 0.78×(1 − t/T)×impact(模板 demo:1073 同式, t=0 首帧最亮与判定线闪光同帧 —— I9); life = 1 − t/T
  * 与 alpha 同源(绘制侧尺寸 = size×life 随寿命线性缩小 —— 模板 demo:1064/1073, P10); y 位移
@@ -3097,7 +3102,7 @@ window.AQB_QB_TRAFFIC = {
       const cfg = window.AQB_FX_CFG;
       if (!cfg || cfg.on !== true) return;
       const t = a.clock;
-      // I9 逐元素窗改判(模板保真二轮): 顶门改 0.7×beat「最大窗」粗滤 —— 粒子(0.55)/N(0.33)/
+      // I9 逐元素窗改判(模板保真二轮): 顶门 0.95×beat「最大窗」粗滤 —— 粒子(0.9)/N(0.33)/
       // 切片(0.25)/环(0.6)/束(0.7)各自保留独立窗检查(在各自块内), 光带无独立窗(顶门内画,
       // alpha 0.6×beat 后自然归零 —— B1)。
       if (!(t < fx.beatMs * _QB_FX_TOP_RATIO)) return;
@@ -3134,7 +3139,7 @@ window.AQB_QB_TRAFFIC = {
       const neon = cfg.neon === true && q > 0;
       // —— T2 光带爬升层(cfg.layers.band; S2-b, plan §03 T2 行 + L1 aside): 末点插值 shown
       //     的视觉表达 —— 末点从 prev 爬向 shown 的渐变光带(轨道语义色, 底透明 -> 顶峰值),
-      //     **两轨都必须画**(读数过渡, 不占 I9 装饰预算; 无独立窗 —— 顶门 0.7×beat 内画,
+      //     **两轨都必须画**(读数过渡, 不占 I9 装饰预算; 无独立窗 —— 顶门 0.95×beat 内画,
       //     alpha 随收敛进度 pConv 在 0.6×beat 处自然归零, B1 模板保真二轮)。
       //     impact 窗 shown=prev 时光带零长, <0.75px 不落笔。N 数值光带辉光
       //     bandHalo(白名单)只 lead 轨一道 —— 同帧 blur 描边 = 环外圈(<=2) + 光带(1), I9 辉光
@@ -3239,7 +3244,7 @@ window.AQB_QB_TRAFFIC = {
         ctx.shadowColor = "transparent";
       }
       // —— 粒子(V3: 三/四/五边碎片本体轨道语义色, N 外圈描边着 Lv 色 —— 白名单 partOuter;
-      //     三阶段: 爆发 ×4.5 / 拖尾减速透明 / 0.55×beat 后零绘制; t=0 首帧最亮与判定线同帧;
+      //     三阶段: 爆发 ×4.5 / 拖尾减速透明 / 0.9×beat 后零绘制(拍内不跨拍); t=0 首帧最亮与判定线同帧;
       //     尺寸 = size×life 随寿命线性缩小(P10, 模板 demo:1073)。底缘镜像反弹(P3 拍板/F5 的
       //     2*(T+H)-y 折回)已随 26-11-26-0227 §03.3 P6 删除 —— 几何回归模板式: y 恒走
       //     _qbFxParticleAt 真位, 贴底粒子不被折回也不被裁(clip 上下缘已放宽到画布边缘)。
@@ -3370,7 +3375,7 @@ window.AQB_QB_TRAFFIC = {
      * 0.78(R5 D17), 双轨共享同一道束。色相走 T5 联动单点(grade 关恒 Lv.1 色)。
      * 预算(I9-R5/R6): 束体逐帧 ≤23 条绘制指令(6 晕 + 1 核 + 2 色散 + 5 彗尾 + ≤7 梳齿 +
      * 2 回声); 零整块 fillRect 铺底(梳齿是 1px 级 fillRect, 高度字面量 1); 束 fade 窗
-     * 0.7×beat(B2 模板保真二轮改判 —— 旧 0.55×beat 提前消失), 顶门最大窗 0.7×beat(I9 逐
+     * 0.7×beat(B2 模板保真二轮改判 —— 旧 0.55×beat 提前消失), 顶门最大窗 0.95×beat(I9 逐
      * 元素窗改判); calm 配色零束体(plan §10 束体探针第 6 条); cfg.layers.scan 逐帧门
      * (拍内改参下一帧生效); 回声按曲线包络着色(扫过曲线时最亮)。亮束止于判定线不横穿数据:
      * 除回声外全部竖笔 x ≥ 绘图区右缘(晕/彗尾以 lineWidth 向两侧渗, 探针断言的是落笔 x)。
@@ -3388,7 +3393,10 @@ window.AQB_QB_TRAFFIC = {
       if (cfg.palette === "calm") return;   // 克制档束体零绘制(plan §10 束体探针第 6 条)
       const fx = a.fx;
       const t = a.clock;
-      if (!(t < fx.beatMs * _QB_FX_TOP_RATIO)) return;   // 顶门最大窗 0.7×beat(I9 逐元素窗改判)
+      if (!(t < fx.beatMs * _QB_FX_TOP_RATIO)) return;   // 顶门最大窗 0.95×beat(I9 逐元素窗改判)
+      // 束体独立窗(B2): 0.7×beat 后 fade=0。顶门抬到 0.95 覆盖粒子后这里必须显式收口 ——
+      // 否则 fade=0 仍落 23 笔零 alpha 描边(不可见但指令耗尽/守阵计数回潮)。
+      if (!(t < fx.beatMs * _QB_FX_BEAM_RATIO)) return;
       const px = (typeof uPlot !== "undefined" && uPlot.pxRatio) || 1;
       const L = u.bbox.left / px;
       const T = u.bbox.top / px;
@@ -3646,7 +3654,13 @@ window.AQB_QB_TRAFFIC = {
       if (!cfg || cfg.on !== true || !u.bbox || !u.ctx || !u.data || !u.data.length) return;
       const st = u._qbBeat;
       const tracks = st && st.tracks;
-      if (!tracks || (!(tracks.up.level > 0) && !(tracks.dl.level > 0))) return;
+      /* 2026-12-11 用户改判: 零流量无辉光是错误设计。level 只表示「变化冲击等级」,
+       * 真 0 时 level=0 是对的(不该喷粒子), 但曲线辉光是常驻数据标记, 只要该轨有真值
+       * (live && shown != null, 含 target=0)就必须常驻。缺口轨(target=null/live=false)
+       * 才不画 —— 那条线上根本没有数据, 不是「零流量」。 */
+      const liveUp = tracks && tracks.up && tracks.up.live && tracks.up.shown != null;
+      const liveDl = tracks && tracks.dl && tracks.dl.live && tracks.dl.shown != null;
+      if (!liveUp && !liveDl) return;
       const a = st.anim && st.anim.phase !== "tail" ? st.anim : null;
       const px = this._qbCanvasScale(u);
       const ctx = u.ctx;
@@ -3671,7 +3685,8 @@ window.AQB_QB_TRAFFIC = {
       ctx.clip();
       ctx.shadowBlur = glowBlur;   // 单一施加点(两轨共用), 帧末清零 —— I9 非零赋值点恰 1
       for (const k of ["up", "dl"]) {
-        if (!(tracks[k].level > 0)) continue;
+        const trK = tracks[k];
+        if (!trK || !trK.live || trK.shown == null) continue;   // 缺口轨不画; 真 0 照画
         const col = u.data[k === "up" ? 1 : 2];
         const trackCol = k === "up" ? tk.up : tk.down;
         ctx.strokeStyle = trackCol;
@@ -3682,7 +3697,6 @@ window.AQB_QB_TRAFFIC = {
         let gStarted = false;
         // 末段与 _qbSeriesPathsTrimTail / _qbDrawTail 同门(plan 26-12-10-1049 S3): L1 动画拍
         // 止于 n-2, 最后一格交尾段唯一描出; 静止/tail 相位照常到 n-1, 防缺尾段回归。
-        const trK = tracks[k];
         const cutTail = !!(a && a.phase !== "tail" && a.needsTail && trK && trK.live
           && trK.shown != null && trK.shown !== trK.target && col[xs.length - 2] != null);
         const iEnd = cutTail ? xs.length - 1 : xs.length;
@@ -3739,7 +3753,7 @@ window.AQB_QB_TRAFFIC = {
       const W = u.bbox.width / px;
       const H = u.bbox.height / px;
       const yOf = (v) => T + H * (1 - Math.min(v, a.yMax) / a.yMax);
-      if (!(t < fx.beatMs * _QB_FX_TOP_RATIO)) return;   // 顶门最大窗 0.7xbeat(仅锚段装饰)
+      if (!(t < fx.beatMs * _QB_FX_TOP_RATIO)) return;   // 顶门最大窗 0.95xbeat(仅锚段粗滤)
       // F5(plan 26-11-14-1313): clip 右缘放宽到画布右缘(同 _qbDrawFx/_qbDrawFxScan 口径) ——
       // 末点在绘图区右缘的 N 锚辉光右半不再被切(F2 后画布只留辉光, 菱形本体在 DOM 常驻层);
       // 辉光位置取末点滑动 x(tipX, C7 改判); 与 DOM 常驻锚短暂分离属预期, 近底不钳。
@@ -4309,21 +4323,19 @@ window.AQB_QB_TRAFFIC = {
       st.anim = null;
       st.raf = 0;
       const tr = st.tracks;
-      // 轨 shown 收口到 target(显示面记账, 非 data/scales 写): _qbChartBeat 前置守卫的两态
-      // 判据靠它确认本拍已收敛, 下一拍才敢拿新真值进轨裁决。
+      // 轨 shown 收口到 target(显示面记账, 非 data/scales 写): 正常拍末的显示面归位;
+      // 若下一拍 beat 来得更早, _qbChartBeat 会自行做同样的收口再抢占, 不靠丢拍等待。
       tr.up.shown = tr.up.live ? tr.up.target : null;
       tr.dl.shown = tr.dl.live ? tr.dl.target : null;
       u.redraw(false, true);
       // F2 常驻菱形锚 · 同步点 2/4(收敛帧): 拍间常驻位置与曲线尾点对齐 —— 显式落笔钉住
       // 计划四处之一(R3)。
       this._qbFxAnchorSync(u);
-      // S2-a 次区相位衔接(tail 开启且有活性轨): 主区装饰在本帧已全部回落(粒子 ≤0.55×beat、
-      // 环 0.6×beat、N ≤0.33×beat —— 收敛帧零残留)。束 fade 窗 0.7×beat 与调度 animEnd 的
-      // 交界(S5 核实结论): animEnd = max(shiftRatio,0.6)×beat 不变(I1); 缺省 shiftRatio=0.6
-      // 即 animEnd=0.6×beat, 束 fade 残余 = (1−0.6/0.7)^1.4 ≈ 0.0656, 乘强度 a0=0.78×0.7
-      // =0.546 后晕峰 ≈0.036 / 1px 硬核 ≈0.031(绝对 alpha ≈3%, 肉眼不可见), 收敛帧提交即
-      // 自然收口无可见截断; shiftRatio≥0.7 时 animEnd 已越 0.7×beat, fade 自然归零。故不改
-      // 调度(不动 I1/拍长), 此处转入 tail 相位让次区光点沿整条曲线全宽巡回到下一拍前
+      // S2-a 次区相位衔接(tail 开启且有活性轨): 主区装饰在本帧已全部回落(粒子 ≤0.9×beat、
+      // 环 0.6×beat、束 fade 0.7×beat、N ≤0.33×beat —— 收敛帧零残留)。2026-12-11 粒子
+      // 留存延长后 animEnd = max(shiftRatio×beat, 0.6×beat, 0.9×beat) = 0.9×beat(缺省档),
+      // 覆盖全部主区装饰窗; L0/L1 自身仍在 0.6×beat 收敛完毕, 只让 rAF 多跑尾段等粒子自然归零。
+      // 此处转入 tail 相位让次区光点沿整条曲线全宽巡回到下一拍前
       // (窗长 tail = min(period − beat, 2000), 600s 长窗也只铺 2s, 非常驻)。拍内 cfg 在
       // _qbTailFrame 逐帧重读 —— 关闭即下一帧收尾(补一帧清理提交)。n 取落袋后显示列长。
       const tl = a.tl;
@@ -4385,8 +4397,8 @@ window.AQB_QB_TRAFFIC = {
       const old = st.anim;
       if (old) this._qbBeatCancel(u);  // 连点重启(作废当前预览)/接管次区相位: 装饰性在途态
       // S3 单一拍源: 预览接管次区相位经 _qbBeatCancel 收口在途拍后, 不再重挂自发起拍柄 ——
-      // 若有剩余积压, 下一拍 beat 由 _qbChartBeat 统一裁决(其前置守卫避开在途预览/未收敛值,
-      // 不与预览抢显示面); 隐藏期无 beat, 渲染冻结, 回场首拍一次裁决。
+      // 若有剩余积压, 下一拍 beat 由 _qbChartBeat 统一裁决(先还原在途预览/收口在途 L1 再起拍,
+      // 真值抢占不再推迟到下一拍); 隐藏期无 beat, 渲染冻结, 回场首拍一次裁决。
       const xs = u.data[0];
       const n = xs.length;
       if (!n) {
@@ -4547,24 +4559,39 @@ window.AQB_QB_TRAFFIC = {
     /* beat -> render(snapshot): 同 seq 静默拍零渲染零裁决(静默 beat 只写状态行时间戳);
      * 新 seq beat 一次落地整份快照(尾点即最新样本、锚直接对齐右沿, 积压同拍归零 —— 旧残余
      * 追平与逐格拆步整条删除)。图被销毁/换肤后即使 seq 未变也重建首图(渲染成功才记账 seq,
-     * 失败下拍重试)。裁决前置守卫: 在途预览 / L1 未收敛时跳过渲染与起拍(renderSeq 不动,
-     * 下一拍取最新快照重试) —— 真值抢占前提是「新真值已落袋」, 假值/半程值不得当真值进轨;
+     * 失败下拍重试)。裁决前置收口(2026-12-11 节奏修复 + 评审 r1-F1/F2): 旧「在途预览 /
+     * L1 未收敛就跳过整拍」会让一个新真值白等下一拍 => 间隔忽长。现在先取快照并用 seq 确认
+     * **确有新真值落袋**, 只有新拍才把在途显示态收口到真值再起拍: 预览先还原真值显示面再
+     * 取消(假值不进轨), L1 半程值直接钉到本拍已落袋的 target 并关掉尾段插值门(半程值不作
+     * 下一拍 prev), L0 在途锚保留供新拍续滑。同 seq 静默拍在上面已早退 —— 不碰在途预览/L1。
      * 隐藏期骨架不转发 beat。 */
     _qbChartBeat(scope) {
       const st = this._qbStreams && this._qbStreams[scope];
       if (!st || !st.store) return false;
+      const snap = st.store.getSnapshot();
+      if (!snap || !snap.points.length) return false;
+      if (st.renderSeq === snap.seq) return false;   // S4 同 seq 静默拍: 零渲染零裁决
       const uB = this._qbCharts && this._qbCharts[scope];
       const stB = uB && uB._qbBeat;
       if (stB) {
         const aB = stB.anim;
-        const trB = stB.tracks;
-        if ((aB && aB.preview !== undefined)
-          || (trB && ((trB.up && trB.up.live && trB.up.shown !== trB.up.target)
-            || (trB.dl && trB.dl.live && trB.dl.shown !== trB.dl.target)))) return false;
+        if (aB && aB.preview !== undefined) {
+          this._qbPreviewRestore(uB, aB);   // 先还原 u.data 尾点, 假值不进真值面
+          this._qbBeatCancel(uB);
+        } else {
+          const trB = stB.tracks;
+          if (trB) {
+            for (const k of ["up", "dl"]) {
+              const tr = trB[k];
+              if (tr && tr.live && tr.shown !== tr.target) {
+                tr.shown = tr.target;
+                tr.prev = tr.target;
+              }
+            }
+            if (aB && aB.needsTail) aB.needsTail = false;   // 半程插值已作废, 尾段交原生画
+          }
+        }
       }
-      const snap = st.store.getSnapshot();
-      if (!snap || !snap.points.length) return false;
-      if (st.renderSeq === snap.seq) return false;   // S4 同 seq 静默拍: 零渲染零裁决
       // S7 快照唯一真值: 直接传 snap.points 进建图, 不镜像回数据面
       if (!this._qbChartBuild(scope, snap.points)) return false;
       st.renderSeq = snap.seq;

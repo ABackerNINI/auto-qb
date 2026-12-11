@@ -69,8 +69,8 @@ ok("period 非法(NaN/0/负)回落下限 320", _qbBeatMs(NaN) === 320 && _qbBeat
 //       (t=0 起步 —— B5/D1, 旧 [0.12,0.6] 退役) / tail = min(period-beat, 2000) 封顶非常驻) ——
 let tl = _qbBeatTimeline(1500, 0.6);
 ok("1.5s 拍: beat 600 / impact 72 / shift 360", tl.beat === 600 && close(tl.impactMs, 72) && close(tl.shiftMs, 360));
-ok("1.5s 拍: 收敛窗 360ms(0-0.6 beat, t=0 起步), animEnd=360(I1 不变)",
-  close(tl.convergeMs, 360) && close(tl.animEndMs, 360));
+ok("1.5s 拍: 收敛窗 360ms(0-0.6 beat, t=0 起步), animEnd=540(2026-12-11 粒子窗 0.9 覆盖; <=beat 不变)",
+  close(tl.convergeMs, 360) && close(tl.animEndMs, 540));
 ok("1.5s 拍: 次区 tail 900ms", tl.tailMs === 900);
 tl = _qbBeatTimeline(3000, 0.6);
 ok("3s 拍: beat 夹顶 1000 / impact 120 / shift 600", tl.beat === 1000 && close(tl.impactMs, 120) && close(tl.shiftMs, 600));
@@ -895,7 +895,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
 }
 // —— S12c/S12d: 零变化拍 fx-only 循环止于动画活动窗(S4-5, plan 26-11-26-2333 §02 S4-5,
 //            S5 收编修复)—— 活动 fx 循环服务冲击窗(装饰帧保障 = 唯一提交源)且止于
-//            beatMs x _QB_FX_PART_RATIO, animEndMs 尾段空转帧根除; 静态 fx(冲击窗内无任何
+//            beatMs x _QB_FX_PART_RATIO(2026-12-11 抬到 0.9, animEnd 同步覆盖), animEndMs 尾段空转帧根除; 静态 fx(冲击窗内无任何
 //            可见动画元素)首帧即收敛(循环即退)。D7: 判据保守方向, 活动拍照常; 收敛帧
 //            次区衔接(tail 光点, cfg.tail 开)不受影响。 ——
 {
@@ -906,8 +906,8 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   global.window.AQB_FX_CFG = Object.assign({}, CFG_ON, { impact: 0.7 });
   self._qbBeatStart("global", u);
   const a21 = u._qbBeat.anim;
-  ok("S12c 活动 fx 起拍: anim.fx 在场 + fxEndMs = beat x PART_RATIO(550 < animEndMs 600)",
-    a21 !== null && a21.fx !== null && a21.fxEndMs === 550);
+  ok("S12c 活动 fx 起拍: anim.fx 在场 + fxEndMs = beat x PART_RATIO(900 = animEndMs)",
+    a21 !== null && a21.fx !== null && a21.fxEndMs === 900);
   const redrawAtStart = u.redrawCount;
   let lastClock = -1;
   let g = 0;
@@ -917,9 +917,9 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
     if (u._qbBeat.anim) lastClock = u._qbBeat.anim.clock;
     else break;
   }
-  ok("S12c 活动 fx 收敛: 循环止于冲击窗末(lastClock < 550, 旧形态空转至 animEnd 600)"
+  ok("S12c 活动 fx 收敛: 循环止于粒子窗末(lastClock < 900, 旧形态止于 550)"
     + " + 装饰帧保障 redraw 在场(动画被服务 —— D7) + 收敛帧 setData 清场",
-    lastClock < 550 && u.redrawCount - redrawAtStart >= 10 && u.setDataCount === 1
+    lastClock < 900 && u.redrawCount - redrawAtStart >= 10 && u.setDataCount === 1
     && u._qbBeat.anim === null && u.data[1][4] === 30);
   global.window.AQB_FX_CFG = CFG_ON;
 }
@@ -950,15 +950,15 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
 {
   // S12e(评审 r1-F1): dual="lead" + impact=0 + neon/粒子/束/切片门全关 —— 判据其余分支
   // 全 false, 但锚钩子从属轨末段加亮(0.45xens 随 t 衰减, 不挂 imp/neon 门)仍在动画 ->
-  // fxEndMs 必须为冲击窗(550)而非 0, 修前(漏锚钩子镜像)首帧收 = 砍该淡出动效(D7)。
+  // fxEndMs 必须为冲击窗(2026-12-11 起 900)而非 0, 修前(漏锚钩子镜像)首帧收 = 砍该淡出动效(D7)。
   const u = mkU(XS1, [0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
   u._qbBeat = mkBeat(1150, 30, SPAN1, 30, 60);
   self._qbCharts = { global: u };
   global.window.AQB_FX_CFG = { enabled: true, on: true, shiftRatio: 0.6, impact: 0, dual: "lead" };
   self._qbBeatStart("global", u);
   const aE = u._qbBeat.anim;
-  ok("S12e lead 从属轨加亮面: anim.fx 在场 + fxEndMs = beat x PART_RATIO(550, 锚钩子加亮动画被服务 —— D7)",
-    aE !== null && aE.fx !== null && aE.fxEndMs === 550);
+  ok("S12e lead 从属轨加亮面: anim.fx 在场 + fxEndMs = beat x PART_RATIO(900, 锚钩子加亮动画被服务 —— D7)",
+    aE !== null && aE.fx !== null && aE.fxEndMs === 900);
   drain();
   ok("S12e lead 收敛: 循环服务加亮窗后正常收敛清场", u._qbBeat.anim === null && u.data[1][4] === 30);
   global.window.AQB_FX_CFG = CFG_ON;
@@ -967,7 +967,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   // S12f(评审 r4-F12): 判据切片(glitch)/粒子/扫描束三分支变异钉面 —— S12c 只钉 imp>0、
   // S12e 只钉 lead 钩子, 三分支此前无任何零变化拍场景携对应配置, 向 false 侧漂移(判据
   // 漏判静态 = 砍对应动效, D7 危险方向)全绿存活。三 cfg 变体共用同一循环骨架, 各变体
-  // 仅对应分支成立(其余门全关), fxEndMs === 550 缺该分支即误落 0。
+  // 仅对应分支成立(其余门全关), fxEndMs === 900 缺该分支即误落 0。
   const mkVariant = (extra) => {
     const u = mkU(XS1, [0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
     u._qbBeat = mkBeat(1150, 30, SPAN1, 30, 60);
@@ -979,10 +979,10 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
     return a;
   };
   ok("S12f 判据分支钉面: glitch 档(切片分支, palette=glitch || lv>=2)/particles(layers.particles"
-    + "+partCap>0)/scan(layers.scan)三变体 fxEndMs = 550(对应动效被服务 —— D7)",
-    mkVariant({ palette: "glitch" }).fxEndMs === 550
-    && mkVariant({ layers: { particles: true }, particles: 0.7 }).fxEndMs === 550
-    && mkVariant({ layers: { scan: true } }).fxEndMs === 550);
+    + "+partCap>0)/scan(layers.scan)三变体 fxEndMs = 900(对应动效被服务 —— D7)",
+    mkVariant({ palette: "glitch" }).fxEndMs === 900
+    && mkVariant({ layers: { particles: true }, particles: 0.7 }).fxEndMs === 900
+    && mkVariant({ layers: { scan: true } }).fxEndMs === 900);
 }
 // —— S13: 动画中悬停读数面(I4 行为化, 静态钉 i 的运行时等价): tooltip 读 points 真值,
 //          与 L1 插值写面(u.data)零交集; 索引钳制(越界/负值 -> null) ——

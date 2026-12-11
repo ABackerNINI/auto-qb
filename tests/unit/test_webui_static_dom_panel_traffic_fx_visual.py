@@ -93,13 +93,13 @@ ok("V2 环边数映射: Lv.1 三边 / Lv.2 六边 / Lv.3 八边",
 ok("锚旋转周期常量 2639ms(C1/D6: 2πx420 取整 —— 模板 rot=t/420 一圈时长; CSS 接线/注释改写在后续阶段)",
   _QB_FX_ANCHOR_SPIN_MS === 2639);
 // —— D. I9 预算常量(全部两轨合计) ——
-ok("I9 预算常量: 粒子 32 / 半套 16 / N 0.33 / 粒子窗 0.55 / 环窗 0.6 / y 间距 26 / 切片 5 / 微震 3px / 光点 2(每轨, 全宽巡回 —— 旧末段 6 桶常量退役)",
+ok("I9 预算常量: 粒子 32 / 半套 16 / N 0.33 / 粒子窗 0.9(2026-12-11 留存延长, 仍拍内) / 环窗 0.6 / y 间距 26 / 切片 5 / 微震 3px / 光点 2(每轨, 全宽巡回 —— 旧末段 6 桶常量退役)",
   _QB_FX_PART_MAX === 32 && _QB_FX_SHARD_MAX === 16 && _QB_FX_NEON_RATIO === 0.33
-  && _QB_FX_PART_RATIO === 0.55 && _QB_FX_RING_RATIO === 0.6 && _QB_FX_Y_GAP_PX === 26 && _QB_FX_SLICES_MAX === 5
+  && _QB_FX_PART_RATIO === 0.9 && _QB_FX_RING_RATIO === 0.6 && _QB_FX_Y_GAP_PX === 26 && _QB_FX_SLICES_MAX === 5
   && _QB_FX_SLICE_SHAKE_PX === 3 && _QB_FX_TAIL_PTS_MAX === 2);
-ok("I9 逐元素窗常量(模板保真二轮改判): 顶门最大窗 0.7 / 切片独立窗 0.25 / 束 fade 窗 0.7"
-  + "(粒子 0.55 / 环 0.6 各自独立窗保留 —— 顶门只做最大窗粗滤, 逐元素窗在各自块内)",
-  EXTRA._QB_FX_TOP_RATIO === 0.7 && EXTRA._QB_FX_SLICE_RATIO === 0.25 && EXTRA._QB_FX_BEAM_RATIO === 0.7);
+ok("I9 逐元素窗常量(模板保真二轮改判): 顶门最大窗 0.95 / 切片独立窗 0.25 / 束 fade 窗 0.7"
+  + "(粒子 0.9 / 环 0.6 各自独立窗保留 —— 顶门只做最大窗粗滤, 抬到 0.95 只为覆盖粒子窗)",
+  EXTRA._QB_FX_TOP_RATIO === 0.95 && EXTRA._QB_FX_SLICE_RATIO === 0.25 && EXTRA._QB_FX_BEAM_RATIO === 0.7);
 // —— E. D3 lead 仲裁(argmax, 优先非缺口非静默轨) ——
 const mkTr = (delta, level, live) => ({ prev: 100, target: 100, shown: 100, delta, level, live: live !== false });
 ok("lead = argmax: up 0.5 > dl 0.3 -> up", _qbFxLead(mkTr(0.5, 3), mkTr(0.3, 2)) === "up");
@@ -181,11 +181,11 @@ ok("ring 半套系数 both 0.5: r/alpha 各半(lead/merge 1 —— 模板 demo:1
 ok("ring >=0.6×beat -> null(B3 环窗放宽 0.55->0.6)+ 负 t -> null",
   _qbFxRingAt(600, 1000, 1, 1, 1) === null && _qbFxRingAt(601, 1000, 1, 1, 1) === null
   && _qbFxRingAt(-1, 1000, 1, 1, 1) === null);
-// —— K. V3 粒子三阶段(爆发 x4.5 / 拖尾减速透明 / 0.55×beat 后零绘制; alpha=0.78×(1−t/T)×impact
+// —— K. V3 粒子三阶段(爆发 x4.5 / 拖尾减速透明 / 0.9×beat 后零绘制(拍内不跨拍); alpha=0.78×(1−t/T)×impact
 //          与 rot=t/260+idx 匀速单向系 C8 模板式 —— rot0/vr 字段退役) ——
 const spec = { x0: 100, y0: 50, ang: Math.PI, dist: 100, size: 2, sides: 4 };
 const IMP = 0.7;
-const V = 100 / (4.5 * 120 + 430);   // beat 1000 / burst 120 / T 550: v = dist/(4.5×burst + trail)
+const V = 100 / (4.5 * 120 + 780);   // beat 1000 / burst 120 / T 900: v = dist/(4.5×burst + trail)
 ok("粒子 t=0: 原点起喷 alpha=0.78ximpact(首帧最亮与判定线闪光同帧 —— I9), rot=idx(t/260+idx —— C8)", (() => {
   const p = _qbFxParticleAt(0, 1000, 120, spec, 0, 3, IMP);
   return p && p.x === 100 && p.y === 50 && Math.abs(p.alpha - 0.78 * IMP) <= 1e-12
@@ -203,7 +203,7 @@ ok("爆发/拖尾交接连续: d(burst) 恒 4.5v×burst", (() => {
 ok("拖尾期减速: 等距采样位移步单调收缩(easeOut 减速)", (() => {
   let prevStep = Infinity;
   let prevD = null;
-  for (let t = 120; t < 550; t += 30) {
+  for (let t = 120; t < 900; t += 30) {
     const p = _qbFxParticleAt(t, 1000, 120, spec, 0, 0, IMP);
     if (prevD != null) {
       const step = p.d - prevD;
@@ -214,12 +214,12 @@ ok("拖尾期减速: 等距采样位移步单调收缩(easeOut 减速)", (() => 
   }
   return true;
 })());
-ok("末态: d(T-1) 收敛到 dist / alpha(T/2)=0.78x0.5ximpact(C8) / t>=T -> null(0.55×beat 后零绘制)", (() => {
-  const near = _qbFxParticleAt(549, 1000, 120, spec, 0, 0, IMP);
-  const mid = _qbFxParticleAt(275, 1000, 120, spec, 0, 0, IMP);
+ok("末态: d(T-1) 收敛到 dist / alpha(T/2)=0.78x0.5ximpact(C8) / t>=T -> null(0.9×beat 后零绘制, 拍内不跨拍)", (() => {
+  const near = _qbFxParticleAt(899, 1000, 120, spec, 0, 0, IMP);
+  const mid = _qbFxParticleAt(450, 1000, 120, spec, 0, 0, IMP);
   return near && Math.abs(near.d - 100) <= 1e-6 && mid && Math.abs(mid.alpha - 0.78 * 0.5 * IMP) <= 1e-12
-    && _qbFxParticleAt(550, 1000, 120, spec, 0, 0, IMP) === null
-    && _qbFxParticleAt(551, 1000, 120, spec, 0, 0, IMP) === null;
+    && _qbFxParticleAt(900, 1000, 120, spec, 0, 0, IMP) === null
+    && _qbFxParticleAt(901, 1000, 120, spec, 0, 0, IMP) === null;
 })());
 ok("rot 匀速单向: rot(520,idx=0)=2 且 rot(520,idx=5)=7(t/260 —— C8 模板自旋; 不随种子漂移)", (() => {
   const a = _qbFxParticleAt(520, 1000, 120, spec, 0, 0, IMP);
@@ -245,12 +245,12 @@ ok("粒子纵向压 0.7(P9, 模板 demo:1072 椭圆喷雾): 同帧同 ang, y 行
 })());
 ok("life = 1 - t/T 线性衰减(P10, 模板 demo:1064): 起点 1 / 中点 0.5 / 单调递减, 且与 alpha 同源(alpha = 0.78 x life x impact)", (() => {
   const a = _qbFxParticleAt(0, 1000, 120, spec, 0, 0, IMP);
-  const m = _qbFxParticleAt(275, 1000, 120, spec, 0, 0, IMP);
-  const n = _qbFxParticleAt(549, 1000, 120, spec, 0, 0, IMP);
+  const m = _qbFxParticleAt(450, 1000, 120, spec, 0, 0, IMP);
+  const n = _qbFxParticleAt(899, 1000, 120, spec, 0, 0, IMP);
   let prev = Infinity;
-  for (let t = 0; t < 550; t += 25) {
+  for (let t = 0; t < 900; t += 25) {
     const p = _qbFxParticleAt(t, 1000, 120, spec, 0, 0, IMP);
-    if (!p || !(p.life < prev) || Math.abs(p.life - (1 - t / 550)) > 1e-12) return false;
+    if (!p || !(p.life < prev) || Math.abs(p.life - (1 - t / 900)) > 1e-12) return false;
     prev = p.life;
   }
   return a && a.life === 1 && m && Math.abs(m.life - 0.5) <= 1e-12
@@ -659,7 +659,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   u._qbBeat = mkBeat(87340, 30, 86400, 10, 5);
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  for (let i = 0; i < 13; i++) { nowMs += 50; pump(); }   // clock 600: 收敛帧
+  for (let i = 0; i < 19; i++) { nowMs += 50; pump(); }   // clock 950: 粒子窗末(900)后收敛帧
   ok("F5 收敛帧转次区相位(tail=true + 双轨活性) + 真值已落袋", u._qbBeat.anim
     && u._qbBeat.anim.phase === "tail" && u.data[1][2879] === 30 && u.data[2][2879] === 20);
   // 1px 量化去重零空转: 同一相位时钟连调两次, 第二次 sig 不变不提交(sig 比较行删除即红)
@@ -704,7 +704,7 @@ const drain = () => { let g = 0; while (rafMap.size && g++ < 200) { nowMs += 50;
   u._qbBeat = mkBeat(1120, 30, 120, 10, 55);
   self._qbCharts = { global: u };
   self._qbBeatStart("global", u);
-  for (let i = 0; i < 13; i++) { nowMs += 50; pump(); }
+  for (let i = 0; i < 19; i++) { nowMs += 50; pump(); }
   ok("F6 前置: 次区相位已挂", u._qbBeat.anim && u._qbBeat.anim.phase === "tail");
   global.window.AQB_FX_CFG = CFG;   // tail 回 false(拍内改参, 下一帧生效)
   nowMs += 50;
@@ -1149,7 +1149,7 @@ const at = (u, t) => { u._qbBeat.anim.clock = t; draw(u); };
   const u = mkDrawU([0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
   u._qbBeat = mkBeatSt(ZERO_UP, LIVE_DL);
   u._qbBeat.anim = mkAnim(mkFx({ lead: "dl", lv: 3, act: { up: false, dl: true } }));
-  at(u, 100);   // t=100 < 0.55xbeat: 活粒子窗内, dl 半套 13 全活(D5 基数 27)
+  at(u, 100);   // t=100 < 0.9xbeat: 活粒子窗内, dl 半套 13 全活(D5 基数 27)
   const silent = u.ctx.fillCnt;
   const u2 = mkDrawU([0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
   u2._qbBeat = mkBeatSt(ZERO_UP, LIVE_DL);
@@ -1212,9 +1212,10 @@ const at = (u, t) => { u._qbBeat.anim.clock = t; draw(u); };
 }
 // —— G12: 粒子底缘去镜像(P6, 26-11-26-0227 §03.3 —— 旧 F5/P3 折回退役): y 恒走
 //          _qbFxParticleAt 真位, 越底不折回(贴底粒子可见域由 clip 上下缘放宽承接)。构造 90°(正
-//          下)单粒子 spec: t=130 时 ps.y>310(T+H)。观测 = ops 里 y>278 的顶点(环心 147/r<=13.2
-//          的环、judgeFlash/小菱形顶点都在其下; scan 域 y=310 的竖笔由 layers.scan=false 摘除;
-//          t=130 >= impactMs=120 闪光窗已过)—— 三顶点均值 == 真位 ps.y, 旧镜像回潮即红。 ——
+//          下)单粒子 spec: t=200 时 ps.y>310(T+H)(粒子窗延到 0.9 beat 后, t=130 只越界 2px,
+//          镜像折回差 <5px 不足以判别 —— 取 t=200 拉开观测余量)。观测 = ops 里 y>278 的顶点
+//          (环心 147/r<=13.2 的环、judgeFlash/小菱形顶点都在其下; scan 域 y=310 的竖笔由
+//          layers.scan=false 摘除; t=200 >= impactMs=120 闪光窗已过)—— 三顶点均值 == 真位 ps.y。 ——
 {
   const spec = { x0: 860, y0: 300, ang: Math.PI / 2, sides: 3, size: 2, dist: 40 };
   const u = mkDrawU([0, 0, 0, 0, 30], [0, 0, 0, 0, null]);
@@ -1223,9 +1224,9 @@ const at = (u, t) => { u._qbBeat.anim.clock = t; draw(u); };
     specs: { up: [spec] }, act: { up: true, dl: false } }));
   global.window.AQB_FX_CFG = Object.assign({}, CFG0, { dual: "lead",
     layers: Object.assign({}, CFG0.layers, { scan: false }) });
-  at(u, 130);
+  at(u, 200);
   global.window.AQB_FX_CFG = CFG0;
-  const ps = _qbFxParticleAt(130, 1000, 120, spec, 0, 0, 1);
+  const ps = _qbFxParticleAt(200, 1000, 120, spec, 0, 0, 1);
   const folded = 2 * (10 + 300) - ps.y;
   const vy = u.ctx.ops.filter((o) => o[1] > 278).map((o) => o[1]);
   const avg = vy.reduce((a, b) => a + b, 0) / vy.length;
@@ -1297,9 +1298,12 @@ const at = (u, t) => { u._qbBeat.anim.clock = t; draw(u); };
     u.ctx.fillAlphas.length === 2 && Math.abs(u.ctx.fillAlphas[0] - 0.7 * qD * 0.7) <= 1e-9
     && u.ctx.fillAlphas[1] === 0.35);
 }
-// —— G14: 顶门 0.7×beat 行为采样(S2 模板保真二轮): t=570 ∈ (0.55, 0.7)×beat —— 环仍在画
-//          (strokeMeta lw2 alpha>0)+ lvBadge 常显 fillText 恰 1 —— 顶门接线回退 0.55 即红
-//          (I9 逐元素窗改判的行为面锚点; 0.55-0.7 段此前只被 S1 扫描计数面覆盖) ——
+// —— G14: 顶门 0.95×beat 行为采样(S2 模板保真二轮; 2026-12-11 抬顶门覆盖粒子窗):
+//          t=570 ∈ (粒子旧窗 0.55, 束 fade 0.7)×beat —— 环仍在画(strokeMeta lw2 alpha>0)
+//          + lvBadge 常显 fillText 恰 1 —— 顶门回退 0.7 以前即红;
+//          t=800 ∈ (束窗 0.7, 粒子新窗 0.9)×beat —— 顶门内、束窗外粒子仍在画(fillCnt>4)
+//          + lvBadge 常显 —— 顶门回退 0.7 让新粒子窗无绘制路径即红(0.8 已在顶门内)
+//          (I9 逐元素窗改判的行为面锚点; 0.55-0.9 段此前只被 S1 扫描计数面覆盖) ——
 {
   const u = mkDrawU([0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
   u._qbBeat = mkBeatSt(LIVE_UP, LIVE_DL);
@@ -1309,10 +1313,21 @@ const at = (u, t) => { u._qbBeat.anim.clock = t; draw(u); };
     layers: Object.assign({}, CFG0.layers, { scan: false }) });
   at(u, 570);
   global.window.AQB_FX_CFG = CFG0;
-  ok("G14 顶门 0.7 行为采样: t=570(0.55-0.7xbeat 之间)环仍落笔(strokeMeta lw2 alpha>0)+ lvBadge 常显"
-    + " fillText 恰 1(顶门回退 0.55 即红 —— I9 逐元素窗)",
+  ok("G14 顶门 0.95 行为采样: t=570(0.55-0.7xbeat 之间)环仍落笔(strokeMeta lw2 alpha>0)+ lvBadge 常显"
+    + " fillText 恰 1(顶门回退 0.7 以前即红 —— I9 逐元素窗)",
     u.ctx.fillTexts.length === 1 && u.ctx.fillTexts[0].s === "Lv.3 · lead 上传"
     && u.ctx.strokeMeta.some((s) => s.w === 2 && s.alpha > 0));
+  const u2 = mkDrawU([0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
+  u2._qbBeat = mkBeatSt(LIVE_UP, LIVE_DL);
+  u2._qbBeat.anim = mkAnim(mkFx({ lead: "up", act: { up: true, dl: false } }));   // 满额粒子清单
+  global.window.AQB_FX_CFG = Object.assign({}, CFG0, { dual: "lead",
+    layers: Object.assign({}, CFG0.layers, { scan: false }) });
+  at(u2, 800);
+  global.window.AQB_FX_CFG = CFG0;
+  ok("G14 粒子新窗行为采样: t=800(0.7-0.9xbeat)顶门内、束窗外粒子仍落笔(fillCnt>4)"
+    + " + lvBadge fillText 恰 1(顶门回退 0.7 即红; 不再只靠常量字面钉)",
+    u2.ctx.fillCnt > 4 && u2.ctx.fillTexts.length === 1
+    && u2.ctx.fillTexts[0].s === "Lv.3 · lead 上传");
 }
 // —— G15/G16(A1/D4 + C7 机检归属: 本视觉引擎电池; CSS 逐字钉在锚电池) ——
 // G15 曲线辉光: 常驻(无 t<beat 窗 / 无 tail 门 —— 缺陷一重构, plan 26-11-26-0227 §3.1) /
@@ -1328,7 +1343,7 @@ const at = (u, t) => { u._qbBeat.anim.clock = t; draw(u); };
     && u.ctx.shadowBlur === 0);
   const u2 = mkDrawU([0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
   u2._qbBeat = mkBeatSt(LIVE_UP, LIVE_DL);
-  u2._qbBeat.anim = mkAnim(mkFx(), { clock: 800 });   // 0.8xbeat: 顶门外、拍内
+  u2._qbBeat.anim = mkAnim(mkFx(), { clock: 800 });   // 0.8xbeat: 顶门内、束窗外、拍内
   drawGlow(u2);
   ok("G15 常驻 t=800(0.8xbeat): 辉光仍在(无时间窗 —— 旧拍内窗回潮即红)",
     u2.ctx.strokesWhileBlur === 2 && u2.ctx.strokeVals.length === 2);
@@ -1560,31 +1575,33 @@ ok("无快照 level 回落既有分档(电池口径不变)", _qbFxLevel(0.9, tru
 ok("轨道推进把快照 level 带入 tracks(辉光门控读它)",
   _qbFxTrackNext({ shown: 10 }, 10, 0.1, 0).level === 0
   && _qbFxTrackNext({ shown: 10 }, 10, 0.1, 2).level === 2);
-// C. 辉光绘制: 快照派生 level=0 时零 stroke(不闪), level>0 常驻绘制。
+// C. 辉光绘制(2026-12-11 改判): 曲线辉光与 level 解耦 —— 真 0(Lv.0)照常驻绘制,
+//    只有缺口轨(live=false / shown=null)零 stroke; level>0 仍常驻绘制。
 {
   const mkCtx = () => ({ blurSets: [], strokes: 0, _blur: 0, save() {}, restore() {}, scale() {},
     beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {}, stroke() { this.strokes++; },
     set shadowBlur(v) { this._blur = v; this.blurSets.push(v); }, get shadowBlur() { return this._blur; },
     set shadowColor(v) {}, set strokeStyle(v) {}, set lineWidth(v) {}, set globalAlpha(v) {} });
-  const mkU = () => ({ root: { isConnected: true }, data: [[1, 2], [10, 12], [20, 22]],
+  const mkU = (zero) => ({ root: { isConnected: true },
+    data: [[1, 2], zero ? [0, 0] : [10, 12], [20, 22]],
     scales: { y: { max: 63 } }, bbox: { left: 60, top: 10, width: 800, height: 300 },
     valToPos(v, k) { return k === "x" ? (v - 1) * 400 : 300 * (1 - v / 63); },
     ctx: mkCtx() });
   global.window.AQB_FX_CFG = { on: true, palette: "neon", dual: "both" };
   const TK = { up: "#UP", down: "#DN" };
-  const silent = mkU();
-  silent._qbBeat = { tracks: {
-    up: _qbFxTrackNext({ shown: 10 }, 10, 0.1, 0),
+  const zero = mkU(true);
+  zero._qbBeat = { tracks: {
+    up: _qbFxTrackNext({ shown: 0 }, 0, 0.1, 0),
     dl: _qbFxTrackNext({ shown: 20 }, 20, 0.1, 0) } };
-  methods._qbDrawFxCurveGlow.call(methods, silent, TK);
-  ok("快照 level=0: 曲线辉光零 stroke(过期/静默不闪)", silent.ctx.strokes === 0);
-  const live = mkU();
-  live._qbBeat = { tracks: {
-    up: _qbFxTrackNext({ shown: 10 }, 10, 0.1, 2),
-    dl: _qbFxTrackNext({ shown: 20 }, 20, 0.1, 0) } };
-  methods._qbDrawFxCurveGlow.call(methods, live, TK);
-  ok("快照 level=2: 曲线辉光常驻绘制(恰好 1 条轨 stroke)", live.ctx.strokes === 1
-    && live.ctx.blurSets.some((v) => v > 0));
+  methods._qbDrawFxCurveGlow.call(methods, zero, TK);
+  ok("真 0 轨快照 level=0: 曲线辉光照常驻(两轨各 1 stroke; 零流量无辉光是错误设计)", zero.ctx.strokes === 2
+    && zero.ctx.blurSets.some((v) => v > 0));
+  const gap = mkU(false);
+  gap._qbBeat = { tracks: {
+    up: { prev: null, target: null, shown: null, delta: 0, level: 0, live: false },
+    dl: _qbFxTrackNext({ shown: 20 }, 20, 0.1, 2) } };
+  methods._qbDrawFxCurveGlow.call(methods, gap, TK);
+  ok("缺口轨 live=false: 该轨零 stroke, 另一活性轨照画(恰好 1 条)", gap.ctx.strokes === 1);
 }
 // D. 隐藏期 SSE commit 落袋 + 回场首拍: 隐藏态经 _qbTrafficVisibility(true) 单点注入(st.hiddenPhase),
 //    旧 at 事件照常随快照落袋(fxTrack 连续), 回场 hiddenPhase 翻转前移 fxConsumedSeq 跳过隐藏期事件
@@ -1880,11 +1897,11 @@ def test_frontend_qb_fx_visual_engine_battery():
     1. I6 图层顺序常量逐字 + 序断言(geometry/neon 恒在 curve 之前, anchor 之后);
     2. I11 N 层白名单六元素(S2-b 增 bandHalo 数值光带辉光)/黑名单八元素逐字且零交集;
     3. V1 Lv 色表逐字(#7AD9FF/#FEFFA9/#FF6BD6) + 三档配色 blur 上限(10/14/0) + V2 环边数(3/6/8);
-    4. I9 预算常量(32/16/0.33/0.55/环窗 0.6/26/5/3px/2(每轨, 全宽巡回 —— 旧末段 6 桶常量退役), 全部两轨合计口径)
+    4. I9 预算常量(32/16/0.33/粒子窗 0.9(2026-12-11 留存延长)/环窗 0.6/26/5/3px/2(每轨, 全宽巡回 —— 旧末段 6 桶常量退役), 全部两轨合计口径)
        + 锚旋转周期常量 2639ms(C1/D6, 本阶段只立常量)
-       + I9 逐元素窗常量(模板保真二轮 S2: 顶门最大窗 _QB_FX_TOP_RATIO 0.7 / 切片独立窗
+       + I9 逐元素窗常量(模板保真二轮 S2: 顶门最大窗 _QB_FX_TOP_RATIO 0.95 / 切片独立窗
        _QB_FX_SLICE_RATIO 0.25 / 束 fade 窗 _QB_FX_BEAM_RATIO 0.7 —— 旧 0.55 单一顶门退役,
-       粒子 0.55 / 环 0.6 各自独立窗保留; 顶门只做最大窗粗滤, 逐元素窗在各自块内);
+       粒子 0.9 / 环 0.6 各自独立窗保留; 顶门抬到 0.95 只为覆盖粒子窗, 逐元素窗仍在各自块内);
     5. D3 lead 仲裁(argmax 优先非缺口非静默/双轨静默 null/恰等取 up);
     6. partCap(D5 模板基数 6+7×lv = 13/20/27 x 密度, clamp 32 保留, 密度 <=0 零粒子;
        P9 兼容 Lv.1 仍发射; 等级超 3 基数钳 Lv.3);
@@ -1937,10 +1954,11 @@ def test_frontend_qb_fx_visual_engine_battery():
         判定线小菱形 4(P4, r2.6 rot=t/420 钉判定线 x=L+W, fill rgba(trackCol,0.35) 与 C10 并存)/
         冲击闪光 2 —— 闪光全高几何含在内), 主环 lw2 alpha=0.85×(1−pf)×impact / 外圈 lw1
         alpha=0.55×(1−pf)×impact Lv 色 / 短亮段 lw3 alpha=0.55×q×impact(P2) —— 旧 q 衰减与恒 +3px 外圈回潮即红)
-        + 顶门 0.7 行为采样(G14: t=570 ∈ (0.55,0.7)×beat 环仍落笔 lw2 alpha>0 + lvBadge fillText
-        恰 1 —— 顶门接线回退 0.55 即红) + 小菱形 alpha(fill 记录面: G13 恰 2 笔(C10 0.7×q×impact + P4 恒 0.35)/G10 calm 恰 4 笔
+        + 顶门 0.95 行为采样(G14: t=570 ∈ (0.55,0.7)×beat 环仍落笔 lw2 alpha>0 + lvBadge fillText
+        恰 1; t=800 ∈ (0.7,0.9)×beat 顶门内束窗外粒子仍落笔 fillCnt>4 + lvBadge fillText 恰 1
+        —— 顶门接线回退 0.7 以前即红; 新粒子窗不再只靠常量字面钉) + 小菱形 alpha(fill 记录面: G13 恰 2 笔(C10 0.7×q×impact + P4 恒 0.35)/G10 calm 恰 4 笔
         (C10 = 0.7×q×impact + P4 = 0.35))+ lvBadge 位置右对齐(G4: x=L+W-4/y=T+4)
-        + S3 轮 G15/G16 机检归属本电池(G15 曲线辉光常驻: 两轨 level>0 -> 2 道 trackCol blur 描边
+        + S3 轮 G15/G16 机检归属本电池(G15 曲线辉光常驻: 两轨 live -> 2 道 trackCol blur 描边(真 0 level=0 亦画)
         帧末清零, t=800 拍内 / anim=null 拍间 / tail 相位均仍画(无时间窗无 tail 门 —— 缺陷一),
         calm 档 blurCap=0 退化为普通描边; G16 N 锚辉光 C7:
         两轨各 6 顶点共 12 ops, alpha=0.5xqximpact=0.35, rot=t/320 首顶点随 t 滑动, tipX 末点换算);
@@ -1987,9 +2005,9 @@ def test_frontend_qb_fx_visual_engine_battery():
         "缺/漂移 V1 三档配色 blur 上限"
     assert "_QB_FX_RING_SIDES = { 1: 3, 2: 6, 3: 8 }" in js, "缺/漂移 V2 环边数映射"
     for line in (
-        "_QB_FX_PART_MAX = 32;", "_QB_FX_SHARD_MAX = 16;", "_QB_FX_NEON_RATIO = 0.33;", "_QB_FX_PART_RATIO = 0.55;",
-        "_QB_FX_RING_RATIO = 0.6;", "_QB_FX_TOP_RATIO = 0.7;", "_QB_FX_SLICE_RATIO = 0.25;", "_QB_FX_BEAM_RATIO = 0.7;",
-        "_QB_FX_Y_GAP_PX = 26;", "_QB_FX_ANCHOR_SPIN_MS = 2639;"
+        "_QB_FX_PART_MAX = 32;", "_QB_FX_SHARD_MAX = 16;", "_QB_FX_NEON_RATIO = 0.33;", "_QB_FX_PART_RATIO = 0.9;",
+        "_QB_FX_RING_RATIO = 0.6;", "_QB_FX_TOP_RATIO = 0.95;", "_QB_FX_SLICE_RATIO = 0.25;",
+        "_QB_FX_BEAM_RATIO = 0.7;", "_QB_FX_Y_GAP_PX = 26;", "_QB_FX_ANCHOR_SPIN_MS = 2639;"
     ):
         assert line in js, f"缺/漂移 I9 预算常量 {line}"
     seg = re.search(r"N 判定线短亮段.*?ctx\.lineWidth = 3;", js, re.S)

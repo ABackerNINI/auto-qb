@@ -455,7 +455,7 @@ ok("A 收敛插值终点/起点与曲线无关(p=1 -> target, p<0 -> prev)",
   u3._qbBeat = mkBeat(1120, 30, 120, 10, 55);
   self._qbCharts = { global: u3 };
   self._qbBeatStart("global", u3);
-  for (let i = 0; i < 14; i++) { nowMs += 50; pump(); }  // 有界推进: 过收敛帧(600)入次区相位, 不抽干
+  for (let i = 0; i < 20; i++) { nowMs += 50; pump(); }  // 有界推进: 过收敛帧(2026-12-11 起 900)入次区相位, 不抽干
   ok("E 前置: 真拍收敛后转入次区相位(tail=true)", u3._qbBeat.anim !== null
     && u3._qbBeat.anim.phase === "tail");
   self._qbPreviewBeat("global");

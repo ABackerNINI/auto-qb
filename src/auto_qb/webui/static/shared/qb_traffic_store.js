@@ -335,7 +335,9 @@ function _qbFoldColumn(base, tail, fp) {
     return Object.freeze(out);
   }
 
-  /* S5 辉光派生: 变化等级(纯函数, chart 判定帧与 node 电池同口径)。真 0/负值静默;
+  /* S5 冲击等级派生(纯函数, chart 判定帧与 node 电池同口径)。真 0/负值给 Lv.0:
+   * 这里只决定「这一拍有没有冲击装饰(粒子/环等)」, **不是曲线辉光门** —— 曲线是常驻
+   * 数据标记, 真 0 仍由 chart 的 _qbDrawFxCurveGlow 照常描边(2026-12-11 用户改判)。
    * prev 非正(缺口/复活)只给 Lv.1 下限, 不造 0->大 的假尖峰; 阈值与 chart _qbFxLevel 同档。 */
   function _qbFxChangeLevel(prev, next) {
     if (!(next > 0)) return 0;

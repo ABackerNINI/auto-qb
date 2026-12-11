@@ -11,5 +11,15 @@ events:
   step: ''
   from: ''
   to: '四缺陷修补落地+守阵+权威口径回写: 粒子钳只收右向分量(全向≤25px->25~37px自然行程)、尾段并入同一笔辉光、DOM锚读u.scales同一把尺且判定帧同步移到setScale之后、换窗落袋即起拍并先收口在途拍(10~15ms); 守阵B3/钳语义/落袋布尔静态钉; 评审纠正根因记录(context记录tipX0偏置为误判, dxPx恒0), r3零新增; test.full覆盖率99.62%'
+- time: 2026-12-11 11:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '直接修四缺陷复发(用户指示不建plan): 曲线辉光改按逐轨live && shown!=null, 真0照画、缺口轨不画; 尾段辉光随之覆盖零流量; 粒子窗0.55->0.9且animEnd覆盖自然归零, 顶门0.95、束体仍0.7显式收口; _qbChartBeat不再因在途预览/L1跳拍, 先收口显示态再同拍判定, 消除间隔忽长; 同步行为电池/静态钉, test.quick 7598 passed 3 skipped'
+- time: 2026-12-11 12:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review 自查闭合对照表: F1(minor, tests/unit/test_webui_static_dom_panel_traffic_fx_visual.py:1301, 引文逐字 PASS) G14 只采样 t=570, 顶门 0.95 抬升覆盖 0.7-0.9xbeat 粒子窗缺行为钉 -> 增 t=800 满额粒子清单采样, 断言 fillCnt>4 + lvBadge fillText 恰 1, 顶门回退 0.7 即红; 同步修 0.8xbeat 顶门外陈旧注释。旧锚点 r1 两条 major(同 seq 静默拍误收口在途预览/L1)已改为快照 seq 守卫先行 + G17 回归钉, 本轮复评确认未回退。无 blocker、无敏感面/红线, 末轮 pack 增量 22 行<=30 -> 自查通道允许不重派; 计数 修 1/入池 0/检 1/1/轮 1; 基 cf1437984bca; 全绿(见 kb.baseline)'
 hold: ''
-checksum: 5b8c6acfee0747455a6949023db9d68a5c323fef8972f8331b43c6ac0868d73f
+checksum: b29e3c2e9af7bf4da9c5e6ce14cfd4541c42104214b9a63ae87036ee1a49b0fc
