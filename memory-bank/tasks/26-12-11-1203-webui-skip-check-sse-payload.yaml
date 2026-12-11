@@ -16,5 +16,15 @@ events:
   step: ''
   from: ''
   to: '配套环境修复: kb 包 memory-bank 脚本命令统一 uv run python(裸 python 丢 venv 缺 yaml), 新增守卫+坑档, 坑档计数 848->849'
+- time: 2026-12-11 13:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '配套环境修复续: doc 包 3 条命令统一 uv run python; commands SKILL.md 补项目外 cwd 的 uv run --project 写法(3000 字符上限内), wrapper.md 展开 cwd 找项目与 venv 两陷阱; 守卫覆盖 kb/doc 两包并钉 SKILL 引导'
+- time: 2026-12-11 13:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '引导方向纠正: commands SKILL.md 主引导只教项目根跑(先 cd 再 commands run), 项目外全路径写法降级为 wrapper.md 诊断; 守卫反向断言钉死方向; doc 包裸 python 改 uv run python; 上游死链放宽后 test.full 7674 passed'
 hold: ''
-checksum: 15ee8267b0539e75c66a45c52cab08b9143dd8bca9e7f36c7b68032ab6671a63
+checksum: b8668c760ed1ca45527a38c32ddeba668301dbdcabd1ae0e825508bb842f4ed1

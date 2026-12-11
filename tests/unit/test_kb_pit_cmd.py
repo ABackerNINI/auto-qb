@@ -11,7 +11,8 @@
 - test_pit_check_all_reads_worktree_and_runs_l3: check --all 从真实工作树读条目(校验次数==条目数), 且 L3 旧 md 必须判红
 - test_kb_pit_is_registered: kb.pit 已收录进 .commands/kb (收录协议; 不接线 = 没人跑)
 - test_kb_pit_find_routes_are_registered: kb.find/kb.pit 注册与接线(kb.find run/timeout=120); AGENTS/README/kb-structure 出现的 kb.* 路由 id 全部对账 config.toml
-- test_kb_memory_bank_scripts_use_uv_run_python: kb 包所有 memory-bank 脚本命令必须走 uv run python(裸 python 不保证项目 venv, 从项目外 cwd 启动会缺 yaml)
+- test_kb_memory_bank_scripts_use_uv_run_python: kb/doc 两包所有脚本命令必须走 uv run python(裸 python 不保证项目 venv, 从项目外 cwd 启动会缺 yaml)
+- test_commands_skill_guides_project_root: commands SKILL.md 只教项目根跑(wrapper 从 cwd 找项目), wrapper.md 把 cwd 跑偏降级为诊断
 
 git 子进程一律用内存索引替身 (sidefx 守卫只允许 node, 真起 git 会越界)。替身覆盖命令实际调用的四类
 git 入口: rev-parse / ls-files / show :blob / diff --cached / grep --cached, 且只返回暂存侧内容。
@@ -340,20 +341,36 @@ def test_kb_pit_find_routes_are_registered() -> None:
 
 
 def test_kb_memory_bank_scripts_use_uv_run_python() -> None:
-    """kb 包所有指向 memory-bank skill 脚本的命令必须走 `uv run python`。
+    """kb/doc 两包所有指向脚本的命令必须走 `uv run python`。
 
     裸 python 从 PATH 解析, 不保证项目 venv —— 从项目外 cwd 用全路径 run.py 启动引擎时,
     子进程继承不到 venv, `import yaml` 直接 ModuleNotFoundError (2026-12-11 实测 kb.active /
-    kb.gate 都因此红)。引擎子进程 cwd 已是项目根, `uv run python` 会从项目 pyproject 套上 venv。
+    kb.gate / doc.caps 都因此红)。引擎子进程 cwd 已是项目根, `uv run python` 会从项目 pyproject 套上 venv。
     """
-    config_text = (ROOT / ".commands" / "kb" / "config.toml").read_text(encoding="utf-8")
-    tasks = tomllib.loads(config_text)["tasks"]
-    script_cmds = [
-        cmd for task in tasks.values() for cmd in task.get("run", []) if "<skill-dir:memory-bank>/scripts/" in cmd
-    ]
-    assert script_cmds, "kb 包应有指向 memory-bank 脚本的命令"
-    bare = [cmd for cmd in script_cmds if not cmd.lstrip().startswith("uv run python")]
-    assert not bare, "禁止裸 python <skill-dir:memory-bank>, 会丢项目 venv 缺 yaml: %s" % bare
+    for pack, marker in (("kb", "<skill-dir:memory-bank>/scripts/"), ("doc", "scripts/")):
+        config_text = (ROOT / ".commands" / pack / "config.toml").read_text(encoding="utf-8")
+        tasks = tomllib.loads(config_text)["tasks"]
+        script_cmds = [cmd for task in tasks.values() for cmd in task.get("run", []) if marker in cmd]
+        assert script_cmds, f"{pack} 包应有指向脚本的命令"
+        bare = [cmd for cmd in script_cmds if not cmd.lstrip().startswith("uv run python")]
+        assert not bare, f"{pack} 包禁止裸 python 脚本命令, 会丢项目 venv 缺 yaml: %s" % bare
+
+
+def test_commands_skill_guides_project_root() -> None:
+    """commands SKILL.md 是 AI 跑命令的第一入口, 主引导只能教正道: 先 cd 到项目根, 再 commands run。
+
+    wrapper 从 cwd 向上找 .commands, 设计前提就是"人在项目里"; 项目外写法只是异常诊断, 不得进主引导
+    (进主引导等于给非正道开绿灯, 2026-12-11 实测踩过)。细则放 references/wrapper.md(SKILL.md 3000 字符硬限)。
+    """
+    skill = (ROOT / ".agents" / "skills" / "commands" / "SKILL.md").read_text(encoding="utf-8")
+    wrapper = (ROOT / ".agents" / "skills" / "commands" / "references" / "wrapper.md").read_text(encoding="utf-8")
+    assert "命令只在项目根跑" in skill, "SKILL.md 主引导必须钉死项目根跑"
+    assert "先 cd 过去" in skill, "SKILL.md 缺先 cd 到项目根的动作"
+    assert "cwd 不在根见 wrapper.md" in skill, "SKILL.md 缺 cwd 跑偏的下钻指针"
+    assert "uv run --project" not in skill, "项目外写法不得进主引导, 只能在 wrapper.md 作诊断"
+    assert "cwd 不在项目根" in wrapper, "wrapper.md 缺 cwd 跑偏诊断节"
+    assert "正道只有一条" in wrapper, "wrapper.md 必须把 cd 到项目根标为正道"
+    assert "裸 `python`" in wrapper, "wrapper.md 缺裸 python 丢 venv 的判据"
 
 
 # --------------------------------------------------------------------------- check --all

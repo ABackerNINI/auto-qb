@@ -59,6 +59,24 @@ not recognized」): 生成器判的是**当前进程的 PATH** 里有没有 `~/b
 就决定了包里 `script =` 那些任务跑在哪个环境。有 `pyproject.toml` + `uv` 时走 `uv run -q python`(项目环境),
 否则退回 `python`。**这不是可有可无的优化** —— 它决定包脚本跑在系统 python 还是项目 venv。
 
+## cwd 不在项目根(wrapper 报 not inside a project)
+
+**正道只有一条**: 先 `Push-Location <项目根>`(POSIX 用 `cd`)切到项目根再 `commands run`。wrapper 从 `$PWD`
+向上找 `.commands/`, 它的设计前提就是"人在项目里"—— 下面是在这个前提被破坏时的**诊断**, 不是日常入口。
+
+AI 工具 shell 的 cwd 常停在工具安装目录, 会踩两个叠加陷阱, 症状都是"明明依赖装了却报 ModuleNotFoundError":
+
+1. **wrapper 找不到项目**: cwd 不在项目里时 bare `commands run <task>` 直接报 not inside a project。
+   切到项目根即可, 不需要别的写法。
+2. **硬展开 run.py 时 uv 不套 venv**: 若绕过 wrapper 直接 `uv run python <绝对路径>/run.py`, uv 只看**当前 cwd**
+   的 `pyproject.toml`; cwd 不在项目里时引擎起在 uv 基础解释器上, 引擎子进程的裸 `python` 就解析到 PATH 上那个
+   没装项目依赖的解释器(本项目症状: `kb.active` / `kb.check` / `kb.gate` / `doc.caps` 报 `No module named 'yaml'`)。
+   这正是"没切到项目根"的代价 —— 切过去后 `commands run` 自己会用 `uv run -q python` 起引擎, 不需手动兜底。
+
+**包配置侧**: 引擎子进程 cwd 已是项目根, 所以凡指向脚本的 `run` 一律写 `uv run python <skill-dir>/scripts/*.py`
+或 `uv run python scripts/*.py`, 不写裸 `python`。kb/doc 两包已统一。这与 console-script trampoline 坑
+(`kb.pit show venv-trampoline-clone-copy`) 边界不同: 那条只对 pytest/yapf 等 `.exe` 生效, `uv run python` 本身正常。
+
 ## 批处理(`.cmd`)的三个坑(都是实测踩出来的)
 
 1. **`rem` 行里别出现引号 / 括号 / 反引号**: 带这些字符的 rem 版实测**静默退出 2、且无任何输出**;
