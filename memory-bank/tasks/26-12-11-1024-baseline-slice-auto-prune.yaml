@@ -16,5 +16,10 @@ events:
   step: ''
   from: ''
   to: 'R1 实施 S1-S5: 裁剪函数 prune_slices(顶层定宽前缀留最新N+强制纳入新切片+attachments全清+失败SliceError停手); 提交链607行接线走既有git rm--cached; 配置键baseline_keep_recent三处齐备拒0/bool/字符串/负; 包内测试裁剪6+接线3+配置3; 旧口径四处退役(旧计划翻Superseded); test.full 7670 passed/99%; 交叉审计四类硬伤零命中; 主代理独立复核四闸全绿'
+- time: 2026-12-11 12:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R2 D8首次真实裁剪: 直接调prune_slices删1262条(顶层538+归档724), 顶层留最新1; kb.docmap(484条)与doc.links(2条)因死链判红=D8命中; 用户授权读改skill守卫: check_doc_links+gen_doc_map对baselines面已知死亡跳过(不重写文档/不新增守卫); 补1条守卫测试+同步清单; test_kb_pit_migrate因清单行号漂移红, 精确修ledger行号740→741; doc.links/kb.docmap已转绿'
 hold: ''
-checksum: f2d3fe2395acdd4e898f3890ddae75264740e02a4970300fb29bba5aba91a9be
+checksum: 37801dd157bf676ee962bf845be3171cb42981f60de5d8c18c2ad0fca4e07fb3

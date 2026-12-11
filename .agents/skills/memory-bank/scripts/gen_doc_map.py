@@ -482,6 +482,11 @@ def check_claim_chain(items: list[dict], root: Path, mb: Path) -> list[str]:
             if not target.exists() and _is_retired_ref(ref, mb_rel):
                 # 2026-11-08 重构: 目标在已退役根下 —— 历史件不修(D2), 按「已知死亡」跳过 (见 RETIRED_REF_ROOTS)。
                 continue
+            if not target.exists() and ref.startswith(f"{mb_rel}/testing/baselines/"):
+                # 2026-12-11 基线切片自动裁剪(计划 26-12-11-1024 D8): 顶层只留最新 N + attachments
+                # 全清后, 历史件 doc-refs/Refs 仍写被删切片的顶层路径 —— 归档回退上面也落空。
+                # 冻结的历史正文不改写(Q6), 按「已知死亡」跳过存在性; 反向声明对现存目标照常校验。
+                continue
             if not target.exists():
                 hint = ""
                 if VISUAL_SEP_RE.search(ref):

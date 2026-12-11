@@ -44,6 +44,7 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_doc_links_scan_covers_agents_skills: `.agents/skills/` 在默认扫描面 —— skill 文件的相对链接改名/删件后机检不再恒绿 (issue 26-11-28-2317 条 10)
 - test_doc_links_freezes_transplanted_skill_subtrees: 第三方移植语料子树冻结排除 (`FROZEN_SKILL_SUBTREES` 三前缀钉死), 排除面外的新 skill 照常入扫 (issue 26-11-28-2317 条 10)
 - test_doc_links_all_mode_collects_docs_once: `--all` 下 docs/ 只收一遍 (`EXTRA_DIRS` 与 all_dirs 分支去重), 坏链不成对; 默认面仍不含 docs/ (issue 26-11-29-2032 条 6)
+- test_doc_links_deleted_baseline_slice_is_known_dead: 指向已裁 baselines 旧切片的坏链按已知死亡跳过 (计划 26-12-11-1024 D8), 现存切片坏链照常判红
 
 文档族注册表与 kb.new / kb.wrap (2026-10-17 P1, 计划 26-10-17-0527; 实现与检查器在
 memory-bank skill 的 `scripts/new_doc.py` / `wrap_session.py` / `check_doc_templates.py`,
@@ -895,6 +896,31 @@ def test_doc_links_freezes_transplanted_skill_subtrees(tmp_path: Path) -> None:
     first_party.write_text("- 坏链 [x](NOPE.md)\n", encoding="utf-8")
     assert not m.is_frozen(first_party), "排除面外的新 skill 不冻结"
     assert [(n, t) for _, n, t in m.scan_all(tmp_path)] == [(1, "NOPE.md")], "排除面外照常入扫"
+
+
+def test_doc_links_deleted_baseline_slice_is_known_dead(tmp_path: Path) -> None:
+    """指向已裁 baselines 旧切片的坏链按「已知死亡」跳过 (计划 26-12-11-1024 D8)。
+
+    裁剪(顶层只留最新 N + attachments 全清)后, 活体文档里指向被删切片的历史相对链接
+    目标已不存在 —— 冻结正文不改写(Q6), baselines 面整体按已知死亡跳过, 同 pitfalls /
+    历史留档哲学。切片是不可变快照且会自动裁剪, 面内不存在目标的链接一律按已裁处理
+    (无法也不必区分「被裁」「名字写错」); 面外坏链照常判红 —— 豁免只到 baselines 面。
+    红验: 摘掉 check_doc_links.scan_file 里 baselines 的 skip 分支 ⇒ 本用例立刻红。
+    """
+    mb = tmp_path / "memory-bank"
+    keeper = mb / "testing" / "baselines" / "26-12-11-0718-live.md"
+    keeper.parent.mkdir(parents=True)
+    keeper.write_text("# live\n", encoding="utf-8")
+    doc = mb / "testing" / "ledger.md"
+    doc.write_text(
+        "- 已裁切片 [gone](testing/baselines/26-10-31-0518-old.md)\n"
+        "- 面内写错名 [bad](testing/baselines/26-12-11-0718-nope.md)\n"
+        "- 面外坏链 [out](NOPE.md)\n",
+        encoding="utf-8",
+    )
+
+    broken = _doc_links_module().scan_all(tmp_path)
+    assert [(n, t) for _, n, t in broken] == [(3, "NOPE.md")], broken
 
 
 def test_doc_links_all_mode_collects_docs_once(tmp_path: Path) -> None:

@@ -21,6 +21,10 @@
   连过三道本机防线(doc.links 闸门 / test.quick 闸门 / 手工 test.full), 根因就是这个:
   详见 `kb.pit show patching-linux`「路径归一化」条。
 - 允许"锚点"后缀(`path.md#sec`)—— 只校验 `path.md` 是否存在。
+- **已知死亡的目标面**: 指向 `pitfalls/` 与 `testing/baselines/` 且目标已不存在的相对链接跳过 ——
+  前者是 2026-12-04 坑档结构化删掉的 516 md, 后者是基线切片自动裁剪(2026-12-11 计划 26-12-11-1024
+  D8, 顶层只留最新 N + attachments 全清)删掉的历史切片; 两者都是不可变 / 冻结正文, 历史引用不改写,
+  按已知死亡跳过(同下面历史留档哲学)。现存目标照常校验, 面外坏链照常判红。
 - **历史留档例外**: `memory-bank/plans/*.html` · `memory-bank/reports/*.html` 与 `memory-bank/issues/*.html` 不扫(它们冻结在成文那天,
   允许指向早已不存在的旧路径 —— 死链兜底 = grep 文件名 + `git log -- <旧路径>`); `memory-bank/tasks/` 的档案与附件 md 同不扫(历史件正文零改动, 2026-11-08 重构起);
   `memory-bank/testing/baselines/attachments/` 下的归档切片同样不扫 ——
@@ -160,6 +164,11 @@ def scan_file(path: pathlib.Path, root: pathlib.Path) -> list[tuple[str, int, st
                 # 2026-12-04 坑档结构化: pitfalls 下 516 md 全删, 冻结档案里的历史链接
                 # 按「已知死亡」跳过; 活体引用已改写成 kb.pit show <id>, 不再走链接面。
                 if rel.startswith("pitfalls/") or "/pitfalls/" in rel:
+                    continue
+                # 2026-12-11 基线切片自动裁剪(计划 26-12-11-1024 D8): 历史活体文档里指向
+                # testing/baselines/ 旧切片的相对链接, 裁剪后目标已不存在 —— 按「已知死亡」
+                # 跳过, 不改写冻结的历史正文(同 pitfalls / 历史留档哲学)。现存切片照常校验。
+                if rel.startswith("baselines/") or "/baselines/" in rel:
                     continue
                 broken.append((str(path.relative_to(root)), lineno, target))
     return broken
