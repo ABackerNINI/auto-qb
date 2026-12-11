@@ -1,0 +1,23 @@
+key: dev-skills-zh-slim
+topic: dev-skills-zh-slim
+plan: memory-bank/plans/26-12-11-1647-plan-dev-skills-zh-slim.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: pilot
+  state: open
+  evidence: ''
+  updated: 2026-12-11 16:47
+- id: rollout
+  state: open
+  evidence: ''
+  updated: 2026-12-11 16:47
+events:
+- time: 2026-12-11 17:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '六轮 grilling 拍板(Q1-Q6 按推荐)后产出技能瘦身计划: 圈定 8 个自制中文技能(commands 已瘦完), 定 4 条通用判据(细节外迁权威落点/同类合并按读者问题组织/硬规则原样保留/细节下放references)+每技能单独影子清单, 试点 create-issue 跑通后其余7个一批, 两批各自验收提交; 含每技能瘦后目标点值与新cap区间(算术校验8行全过)、实施步骤、踩坑对策。评审5轮收敛(前4轮抓出并修正: 守卫用例名test_skill_caps_values_are_locked、余量最紧4个排序、瘦后区间超1.15倍与降幅不足、cap超限是债务非红灯且上调无人拦、cap真正源在check_context_caps.py的SKILL_CAPS须与expected成对改), 最终零发现; doc.links/drift绿, 全量7674 passed 99%'
+hold: ''
+checksum: 006a1daf9e2b77662fac2e0b7bd5a7d1a0f3c755e2d85da8fc04d318ae71a42f
