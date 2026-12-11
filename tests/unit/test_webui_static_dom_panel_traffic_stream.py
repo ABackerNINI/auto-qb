@@ -991,6 +991,23 @@ def test_frontend_qb_stream_merge_degrade_and_badge_battery():
     sw = re.search(r"async _qbSetWindow\(scope, w\) \{\n(.*?)\n    \},", js, re.S)
     assert sw and "_qbStreamStart" not in sw.group(1) and "_qbStreamStop" not in sw.group(1), \
         "换窗不得动流(窗口是 GET 参数, 流 scope 不变 —— 换窗只首拉 + 流续)"
+    # 换窗跟手(2026-12-11 报障「切换时间视图不跟手, 延迟很高」): 落袋必须立即渲染一拍, 不能等
+    # 主循环 tick 转发的 beat(main_tick 1.5s 起 = 点击后最多白等一拍才换图); 且在途拍必须先收口
+    # (旧列 L1 显示值/在途锚作废), 否则 _qbChartBeat 的「在途拍不抢」守卫会退让 —— 一拍播放中
+    # 切窗(约一半概率)又回到等一拍的老毛病。
+    swb = sw.group(1)
+    assert "await this._qbLoad(scope)" in swb, "换窗必须等落袋结果(立即落地的前提是数据已到手)"
+    # 落袋布尔是上面那个 if 的输入: 少一行 return, landed 恒 undefined -> 立即渲染永不触发,
+    # 换窗又回到等一拍的老毛病, 而 _qbSetWindow 的其余断言照绿(守阵必须钉住来源, 不能只钉消费)。
+    load_blk = re.search(r"async _qbLoad\(scope\) \{\n(.*?)\n    \},", js, re.S)
+    assert load_blk and "return landed;" in load_blk.group(1), \
+        "_qbLoad 必须返回落袋布尔(换窗立即渲染的输入; 缺则 landed 恒 undefined = 静默退化)"
+    assert "this._qbChartBeat(scope);" in swb, \
+        "换窗落袋必须立即渲染(_qbSetWindow -> _qbChartBeat) —— 等主循环 beat 转发即换窗不跟手"
+    assert swb.index("this._qbBeatCancel(u0);") < swb.index("this._qbChartBeat(scope);"), \
+        "换窗必须先收口在途拍(旧列显示值作废)再起新拍 —— 否则被在途守卫挡回, 仍要等一拍"
+    assert "t.shown = t.live ? t.target : null;" in swb, \
+        "换窗收口必须把双轨显示值写回真值(与 _qbChartRescale 同款语义)"
     # —— 徽标接线(建面/同步搭车/销毁清记录)——
     assert "this._qbStallBadgeEnsure(u);" in js and "u._qbScope = scope;" in js, \
         "建图缺徽标幂等建面(_qbStallBadgeEnsure)或图记录缺 scope 反查标记(_qbSync 点无 scope 参数)"

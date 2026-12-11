@@ -1149,21 +1149,30 @@ function _qbFxParticleAt(t, beat, burstMs, spec, carryPx, idx, impact) {
  * 边数 = 3+(i%3) 按清单序号规律轮换(P11, 模板 demo:944 同式; 伪随机分配退役 —— 视觉节奏可辨),
  * 喷射角 360° 全向(模板 demo:941 TAU*(i+0.5)/n + (rnd-0.5)*0.6 弧度抖动 —— P1, 旧左向 270°
  * 弧随 26-11-26-0227 §03.3 改判退役; 右向碎片的可见域由 F5 clip 右缘放宽 + 行程钳承接), 尺寸
- * 1.6-4.2px(C8 模板式 1.6+rnd×2.6)/ 行程 1.1-1.6 × 环最大半径; 传入 maxDist(画布右缘到 tip
- * 的可用余量, R6)时行程上限静态钳到余量 —— 生成时一次算定, 不逐帧(方向性不变, 只收行程);
- * 缺省(桩/直调面)不钳。自旋不进清单: rot = t/260+idx 绘制侧现算(C8 匀速单向, rot0/vr
- * 伪随机双向自旋字段退役)。确定性: 同种子恒同清单(node 电池真跑)。 */
+ * 1.6-4.2px(C8 模板式 1.6+rnd×2.6)/ 行程 1.1-1.6 × 环最大半径; 传入 maxDist(画布右缘到静止
+ * 末点的可用余量, R6)时按**右向分量**静态钳行程(x 投影 = dist×cos(ang) 不越出画布右缘),
+ * 生成时一次算定不逐帧; 左向/纵向碎片无右缘约束, 行程恒为自然值。旧「整体行程钳到余量」
+ * 把**全向**喷射压成余量本身(该余量 = uPlot 右留白, 与图宽无关且恒 ~25px —— 1265px 宽的
+ * 绘图区里 25px 行程 = 2%, 观感即「几乎没有粒子」, 2026-12-11 报障), 该式退役。余量低于
+ * 环半径一半(窄画布/末点贴边)同样不钳 —— 行程钳的目的是省掉画布外空跑, 不是把喷射压平。
+ * 缺省(桩/直调面)不钳。自旋不进清单:
+ * rot = t/260+idx 绘制侧现算(C8 匀速单向, rot0/vr 伪随机双向自旋字段退役)。确定性: 同种子
+ * 恒同清单(node 电池真跑)。 */
 function _qbFxSpawnSpecs(n, x0, y0, rMax, seed, maxDist) {
   const rnd = _qbFxRand(seed);
   const out = [];
+  const room = typeof maxDist === "number" && maxDist > rMax * 0.5 ? maxDist : Infinity;
   for (let i = 0; i < n; i++) {
     const ang = ((Math.PI * 2 * (i + 0.5)) / n + (rnd() - 0.5) * 0.6);   // P1: 模板 demo:941 同式
     const d = rMax * (1.1 + 0.5 * rnd());
+    // 右向分量才吃右缘余量(ca <= 0.05 视作无右向行程); 余量按 cos 反解成该方向的行程上限
+    const ca = Math.cos(ang);
+    const cap = ca > 0.05 ? room / ca : Infinity;
     out.push({
       x0, y0, ang,
       sides: 3 + (i % 3),
       size: 1.6 + rnd() * 2.6,
-      dist: typeof maxDist === "number" ? Math.max(0, Math.min(d, maxDist)) : d,
+      dist: Math.max(0, Math.min(d, cap)),
     });
   }
   return out;
@@ -1679,7 +1688,29 @@ window.AQB_QB_TRAFFIC = {
       if (this[def.window] === w) return;
       this[def.window] = w;
       this.persistQbWindow(scope, w);  // 视图选择是用户意图: 换窗即落盘, 刷新后保持(见文件头)
-      return this._qbLoad(scope);
+      const landed = await this._qbLoad(scope);
+      /* 换窗 = 用户意图的几何换代(组距/窗长名义变化 -> 判定帧必走 rewin), 不能等下一拍:
+       * beat 由主循环 tick 转发(main_tick 1.5s 起), 等它 = 点击后最多再白等一拍才换图
+       * (2026-12-11 报障「切换时间视图不跟手, 延迟很高」)。落袋即一次落地。
+       * 在途拍必须先收口: 换窗 = 整列换代, 旧列的 L1 显示值/在途锚全部作废 —— 不收口则
+       * _qbChartBeat 的「在途拍不抢」守卫会退让, 换窗又回到等一拍的老毛病(用户在一拍播放
+       * 中切窗 = 一半概率踩中)。收口语义与 _qbChartRescale 同款(显示值写回真值), 但换窗后
+       * 该列即将被新列整列替换, 写回只是把显示面归位, 不落任何旧值到新列。 */
+      if (landed) {
+        const u0 = this._qbCharts && this._qbCharts[scope];
+        const st0 = u0 && u0._qbBeat;
+        if (st0) {
+          this._qbBeatCancel(u0);
+          if (st0.tracks) {
+            for (const k of ["up", "dl"]) {
+              const t = st0.tracks[k];
+              if (t) t.shown = t.live ? t.target : null;
+            }
+          }
+        }
+        this._qbChartBeat(scope);
+      }
+      return landed;
     },
     /* 窗口选择落盘(与 persistDrawerTab 同纪律: 只落"选了哪档"这个意图, 写失败吞异常)。
      * 键单点 qbWinStoreKey: 全局一份 / 分组与种子共用一份。 */
@@ -2162,6 +2193,8 @@ window.AQB_QB_TRAFFIC = {
       // 下一次 beat 由 _qbChartBeat 取快照渲染(数据到达 0 拍)。唯一例外 = 恢复性一次性落地
       // (F1/F2: 未建图或流已断时补一拍, 见 _qbRecoverLand —— 不是拍源)。
       if (landed) this._qbRecoverLand(scope);
+      // 返回值 = 本次 GET 是否成功落袋(换窗路径据此做一次立即落地, 见 _qbSetWindow)。
+      return landed;
     },
     /* F2: 每拍 store.commit 落袋递增版本戳(computed 依赖它失效); 不回写镜像数据。 */
     _qbStoreRevBump() {
@@ -2949,11 +2982,15 @@ window.AQB_QB_TRAFFIC = {
       const alloc = _qbFxAlloc(cfg.dual, cap, lead);
       const seed = Math.floor(xs[n - 1]) || 1;
       const tipX0 = g.L + g.W + dxPx;
-      // P1/R6(plan 26-11-26-0227 §03.3): 360° 全向后右向碎片可见, 行程上限静态钳到画布右缘到
-      // tip 的可用余量(生成时一次算定, 不逐帧; 方向性不变)。canvas 宽不可知(桩环境)不钳 ——
-      // 行程界断言走无 maxDist 直调面。
+      // P1/R6(plan 26-11-26-0227 §03.3): 360° 全向后右向碎片可见, 行程上限静态钳到画布右缘的
+      // 可用余量(生成时一次算定, 不逐帧; 只收右向分量 —— 见 _qbFxSpawnSpecs)。余量基准 = 静止
+      // 末点 L+W(与 tipX0 同值 —— 三处调用点 dxPx = (needsShift ? dxTip : 0)×pxPerT 恒 0:
+      // 两处传 0, fx-only 支 needsShift=false; 滑动位移全由 _qbDrawBegin 承担)。该式只是口径显式化; 真修法在
+      // _qbFxSpawnSpecs: 旧式把余量(恒 ~25px 右留白)当全向上限, 全向喷射被压成 25px(1265px
+      // 绘图区 = 2% 行程, 2026-12-11 报障「默认配置粒子几乎不可见」), 现只钳右向分量。
+      // canvas 宽不可知(桩环境)不钳 —— 行程界断言走无 maxDist 直调面。
       const maxDist = u.ctx && u.ctx.canvas && u.ctx.canvas.width
-        ? Math.max(0, u.ctx.canvas.width / g.px - tipX0) : undefined;
+        ? Math.max(0, u.ctx.canvas.width / g.px - (g.L + g.W)) : undefined;
       // merge 落位 y: 两轨皆 live 才取中点; 任一缺口退 lead 轨末点 y —— 缺口轨 shown=null 会被
       // yOf 换算成绘图区底边 T+H, 中点成了「与真实末点无关的假落位」(I10/D4)
       const yMerge = bothLive ? (yUp + yDl) / 2 : yOf(tr[lead].shown);
@@ -3542,19 +3579,27 @@ window.AQB_QB_TRAFFIC = {
         const W = u.bbox.width / px;
         const H = u.bbox.height / px;
         const a = st.anim && st.anim.phase !== "tail" ? st.anim : null;
-        const yMax = a && a.yMax > 0 ? a.yMax
-          : (u.scales && u.scales.y && u.scales.y.max > 0 ? u.scales.y.max : 1);
-        // P5(26-11-26-0227 §03.3/R5): 动画期 x = tipX(末点像素 x, 与画布装饰 tipX/N 锚辉光同源),
-        // 静止期回落判定线 x = L+W。无新增 rAF —— 四处同步点原位搭车(锚钩子每次画布提交顺路
-        // 重写); pxPerT 与画布装饰同源读 fx.pxPerT, 缺 fx(桩 anim)退 W/span 现算。
-        let x = L + W;   // 判定线 x(静止位)
-        if (a) {
-          const dxTip = a.needsShift === true ? a.anchorTo - _qbAnimAnchorAt(a) : 0;
-          const pxPerT = a.fx && a.fx.pxPerT != null ? a.fx.pxPerT
-            : (a.span > 0 ? W / a.span : 0);
-          x = L + W + dxTip * pxPerT;
-        }
-        const yOf = (v) => T + H * (1 - Math.min(v, yMax) / yMax);
+        // 位置口径(2026-12-11 报障「尾端旋转方框偶尔脱离曲线」结构性收口): 锚位不再自算
+        // 「判定线 x + 自建 yOf」两套公式, 一律读**画布同一把尺** —— u.scales.x/y 现算
+        // (与 uPlot series / 曲线辉光 valToPos 同源), 外加与 _qbDrawBegin 完全同源的剩余
+        // 位移(anchorTo − dispAnchor, 同一记账字段)。旧式两个漂移源就此消灭:
+        //   (1) x 恒钉 L+W 假设末点必在右缘 —— 末点落后视口锚(agg 桶对齐/换窗重基)时方框
+        //       会浮在曲线右侧;
+        //   (2) y 自建 v/yMax 假设 y.min=0 且 yMax 与 scales.y 同值 —— 任一不等即整体错开。
+        // dispAnchor 缺席(桩/异常 anim)回落 _qbAnimAnchorAt(同一单点的解析式)。
+        const sx = u.scales && u.scales.x;
+        const sy = u.scales && u.scales.y;
+        const xs = u.data && u.data[0];
+        const xRange = sx && sx.max > sx.min ? sx.max - sx.min : 0;
+        const yRange = sy && sy.max > sy.min ? sy.max - sy.min : 0;
+        const remPx = a && a.needsShift === true && xRange > 0
+          ? (a.anchorTo - (st.dispAnchor != null ? st.dispAnchor : _qbAnimAnchorAt(a)))
+            * (u.bbox.width / xRange) : 0;
+        const tailT = xs && xs.length ? xs[xs.length - 1] : null;
+        const x = xRange > 0 && tailT != null
+          ? L + ((tailT - sx.min) / xRange) * W + remPx / px
+          : L + W;   // 视口尺度不可知(首绘前/桩)回落判定线 —— 不猜位置
+        const yOf = (v) => (yRange > 0 ? T + H * (1 - (v - sy.min) / yRange) : T + H);
         for (const k of ["up", "dl"]) {
           const tr = st.tracks && st.tracks[k];
           if (tr && tr.live && tr.shown != null) pos[k] = [x, yOf(tr.shown)];
@@ -3653,7 +3698,16 @@ window.AQB_QB_TRAFFIC = {
             ctx.lineTo(x, y);
           }
         }
-        if (gStarted) ctx.stroke();
+        if (gStarted) {
+          // 尾段并入辉光(2026-12-11 报障「尾段辉光一拍结束后才补上」): L1 动画拍末段由
+          // _qbDrawTail 描到显示值 shown, 辉光若只到 n-2 则该段整拍无辉光、收敛帧整条重描时
+          // 才「补上」—— 观感突兀。这里用与 _qbDrawTail 同一显示值把末段接进同一笔辉光
+          // (同一 stroke, 不新增 blur 描边 —— I9 预算不变), 拍内末段即带辉光。
+          if (cutTail && trK && trK.shown != null) {
+            ctx.lineTo(L + u.valToPos(xs[xs.length - 1], "x"), yOf(trK.shown));
+          }
+          ctx.stroke();
+        }
       }
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
@@ -3954,7 +4008,8 @@ window.AQB_QB_TRAFFIC = {
         floor, fxSnap.levels.dl);
       // F2 常驻菱形锚 · 同步点 1/4(判定帧): 轨道推进后同帧写锚位 —— 摆在 reduce/零变化早退
       // 之前, 早退拍(瞬时落地)锚位也跟新值/新档走, 不落旧值(显示面 —— I4/I8, 真值面零触碰)。
-      this._qbFxAnchorSync(u);
+      // 2026-12-11: 同步挪到下方 setScale("x"/"y") **之后** —— 锚位读 u.scales 现算, 在钉档前
+      // 同步会用 setData 交还的 auto 尺(整列含余量)算一次, 锚先跳到旧尺再被重绘纠正 = 单帧错位。
       // 视口锚三态(尾锚显式视口核心):
       //   anchorTo = j.anchor(本拍目标 —— 单调, 恒对齐最新尾点); anchorPrev = 本帧视口锚
       //   = 打断在途位(anchorHold)或上一收敛锚(j.anchor − delta); disp = anchorTo − anchorPrev
@@ -3998,6 +4053,8 @@ window.AQB_QB_TRAFFIC = {
       // S5 绘制层显示锚: 判定帧播种滑动起点(剩余位移 = anchorTo − dispAnchor 达最大), 动画帧
       // 只更新本字段(不写 scales), 绘制钩子按剩余位移正向平移 —— 一拍一次 setScale 语义不变。
       st.dispAnchor = slide ? anchorPrev : anchorTo;
+      // F2 常驻菱形锚 · 同步点 1/4(判定帧): 见上方注 —— 钉档之后落笔(锚位读 scales 现算)。
+      this._qbFxAnchorSync(u);
       if (reduce) {
         // I7: 真值已由快路 setData 落袋(u.data 即真值), 瞬时平移 = 显式锚视口一次落笔(上方),
         // 无 rAF(旧 auto 落地随显式视口换代); F5-2: 真值即落拍判定帧同帧换账 —— reduce 拍

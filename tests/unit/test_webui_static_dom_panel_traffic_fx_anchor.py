@@ -222,6 +222,10 @@ function mkCtx() {
 {
   const u = mkU([0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
   u._qbBeat = mkBeat(10, 55);
+  // 尺: 2026-12-11 起锚 x 不再读 anim.fx.pxPerT, 一律读 u.scales 现算(与画布同源)。把视口设成
+  // 1600 时间单位 / 800px(= 0.5 px 每单位), 与本电池期望值(100*0.5=50)同尺 —— 数字不变, 但口径
+  // 变成「画布尺换算」: 若回退到按列全宽 auto(120 单位)或 pxPerT 自算, 期望值立刻红。
+  u.scales.x = { min: -450, max: 1150 };   // 末点 1150 恰在右缘(比例 1) -> L+W = 860
   self._qbCharts = { global: u };
   self._qbFxAnchorEnsure(u, TK);
   u._qbBeat.anim = { dx0: 0, needsShift: true, needsTail: false, n: 5, clock: 0, lastT: 0,
@@ -230,7 +234,7 @@ function mkCtx() {
     yMax: YMAX, easeF: null, fx: { pxPerT: 0.5 } };
   self._qbFxAnchorSync(u);
   const eu2 = u._qbFxAnchors.up;
-  ok("B2 动画期(P5): 锚 x = tipX = L+W+(anchorTo-在途锚)*pxPerT = 860+100*0.5 = 910(与画布装饰同源)",
+  ok("B2 动画期(P5): 锚 x = tipX = L+W+(anchorTo-在途锚)*画布尺 = 860+100*0.5 = 910(与画布装饰同源)",
     Math.abs(num(eu2.style.left) - (60 + 800 + (1100 - 1000) * 0.5)) < 1e-9
     && Math.abs(num(eu2.style.top) - yOfT(10)) < 1e-9);
   u._qbBeat.anim.phase = "tail";
@@ -253,8 +257,33 @@ function mkCtx() {
   u._qbBeat.anim.fx = { pxPerT: 0.5 };
   self._qbFxAnchorSync(u);
   const at300 = 1000 + 100 * (1 - Math.pow(1 - 300 / 600, 3));   // easeOut 三次多项式(节拍内核 D9)
-  ok("B2 拍中帧(needsShift=true): 锚 x = L+W+(anchorTo-在途锚)*pxPerT, 在途锚随时钟推进(与 L0 同源)",
+  ok("B2 拍中帧(needsShift=true): 锚 x = L+W+(anchorTo-在途锚)*画布尺, 在途锚随时钟推进(与 L0 同源)",
     Math.abs(num(eu2.style.left) - (60 + 800 + (1100 - at300) * 0.5)) < 1e-6);
+}
+// —— B3(2026-12-11 报障「尾端的旋转方框偶尔会脱离曲线」回归钉): 末点落后视口锚时锚 x 必须跟末点,
+//      不得钉右缘 L+W。旧式 x = L+W 假设末点恰在右缘 —— agg 桶对齐/换窗重基/尾点补格未到都会让
+//      末点左移若干格, 方框就浮在曲线右侧。新口径 x = L + 末点比例 * W(与画布 series 同尺)。
+//      y 同理: 旧式自建 v/yMax 假设 y.min=0 且 yMax===scales.y.max, 本档 y.min=20 直接验。 ——
+{
+  const u = mkU([0, 0, 0, 0, 30], [0, 0, 0, 0, 60]);
+  u._qbBeat = mkBeat(10, 55);
+  self._qbCharts = { global: u };
+  self._qbFxAnchorEnsure(u, TK);
+  u.data = [[1000, 1050, 1100, 1120], [0, 0, 0, 30], [0, 0, 0, 60]];   // 末点 1120, 视口锚 1150
+  u.scales.x = { min: 1000, max: 1150 };   // 末点比例 = 120/150 = 0.8
+  u.scales.y = { min: 20, max: 80 };       // 非零底档: 旧 yOf 会把整条错开 20/60 * H
+  self._qbFxAnchorSync(u);
+  const eu3 = u._qbFxAnchors.up;
+  const yOf3 = (v) => 10 + 300 * (1 - (v - 20) / 60);
+  ok("B3 末点落后视口锚: 锚 x 跟末点(60+0.8*800=700), 不钉右缘 860",
+    Math.abs(num(eu3.style.left) - 700) < 1e-9);
+  ok("B3 y 读画布 y 尺(y.min=20 起算): 锚 y = yOf3(shown) 而非自建 v/yMax",
+    Math.abs(num(eu3.style.top) - yOf3(10)) < 1e-9
+    && Math.abs(num(u._qbFxAnchors.dl.style.top) - yOf3(55)) < 1e-9);
+  // 视口尺不可知(首绘前/桩)回落判定线 —— 不猜位置
+  u.scales.x = { min: 0, max: 0 };
+  self._qbFxAnchorSync(u);
+  ok("B3 视口尺不可知(x 零宽)回落判定线 x = 860(不猜位置)", Math.abs(num(eu3.style.left) - 860) < 1e-9);
 }
 // —— C: 门三态(enabled=false / reduce) + 图不活跃 + 死轨 ——
 {
@@ -419,12 +448,13 @@ def test_frontend_qb_fx_anchor_battery():
     行为面(node 电池, 无 node 静默跳过, 同 _NODE_QB_TRAFFIC_PROBE 口径; DOM 桩 + 真 mixin 方法):
     A ensure 幂等建(恰两枚 .qb-fx-anchor 挂 .u-wrap, 类名 up/dl 可寻址; 颜色 = tk 语义色内联
     I10; 初始隐藏; 再调零操作 —— 与 _qbFxBound 同款纪律)
-    + 同步单点位置公式(P5: 动画期 x = tipX = L+W+剩余锚位移x pxPerT 与画布装饰同源, 静止期回落
+    + 同步单点位置公式(P5: 动画期 x = tipX = L+W+剩余锚位移x 画布尺 与画布装饰同源, 静止期回落
     判定线 x = bbox 右缘 860 + 末点 y = yOf(shown) 对当前 y 轴档; px 后缀;
     门全开复显; calm 类默认不在; 同位置重同步零改写 —— 变值才写)
     + K RO 面等价(bbox 宽 800->700 判定线 x 860->760 立即跟随)
     + B2 P5 动画期面(clock=0 tipX=910 / tail 相位回落 860 / fx-only 拍恒 860 / 拍中在途锚随时钟
-    推进 —— 与 L0 同源) + 四处同步点全覆盖且无新 rAF(c2 静态钉)
+    推进 —— 与 L0 同源) + B3 末点落后视口锚(锚 x 跟末点不钉右缘 700 vs 860 / y 读画布 y 尺
+    y.min=20 起算 / 视口尺不可知回落判定线) + 四处同步点全覆盖且无新 rAF(c2 静态钉)
     + C 门三态(enabled=false / reduce(on=false) 隐藏, 翻回复显; root 拆走隐藏; 死轨该轨隐藏
     活性轨照显 —— I10 模板 live 门同款; 真 0(live=true, shown=0)显形且 top=yOf(0)=T+H
     —— A3 零流量菱形旋转仍在的门面 closure, 门真值化变异即红)
@@ -528,10 +558,14 @@ def test_frontend_qb_fx_anchor_battery():
         "ctx.shadowColor = trackCol;",
         "ctx.shadowBlur = glowBlur;",
         "gStarted = false; continue;",
-        "if (gStarted) ctx.stroke();",
+        "if (cutTail && trK && trK.shown != null) {",
+        "ctx.stroke();",
         "ctx.shadowBlur = 0;",
     ):
         assert frag in glow_code, f"曲线辉光(常驻)缺/漂移: {frag}"
+    assert "lineTo(L + u.valToPos(xs[xs.length - 1], \"x\"), yOf(trK.shown));" in glow_code, \
+        "尾段必须并入同一笔辉光(2026-12-11: 末段与 _qbDrawTail 同显示值, 拍内即带辉光 —— " \
+        "辉光止于 n-2 会让尾段整拍无辉光、收敛帧才补上)"
     # —— c. 四处同步点 ——
     bsb = re.search(r"_qbBeatStart\(scope, u\) \{\n(.*?)\n    \},", js, re.S)
     assert bsb and "this._qbFxAnchorSync(u);" in bsb.group(1), \
@@ -550,17 +584,29 @@ def test_frontend_qb_fx_anchor_battery():
     ro_m = re.search(r"u\.setSize\(\{ width: w, height: h \}\);.*?this\._qbFxAnchorSync\(u\);", js, re.S)
     assert ro_m and len(ro_m.group(0)) < 600, \
         "缺 ResizeObserver 同步点(u.setSize 之后同回调内重写锚位 —— R3 resize 遗漏即像素漂移)"
-    # —— c2. P5 锚 x 新口径 + 无新 rAF(R5): 动画期 tipX 在同步单点内实现, 四处同步点原位搭车 ——
+    # —— c2. P5 锚 x/y 口径(2026-12-11 起一律读 u.scales 同一把尺, 不再自算 pxPerT/v-yMax) +
+    #    无新 rAF(R5): 动画期 tipX 在同步单点内实现, 四处同步点原位搭车 ——
     sync_m = re.search(r"_qbFxAnchorSync\(u\) \{\n(.*?)\n    \},", js, re.S)
     assert sync_m, "缺 _qbFxAnchorSync(位置/门同步单点)"
     sync_code = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", sync_m.group(1), flags=re.S))
     for frag in (
-        "a.needsShift === true ? a.anchorTo - _qbAnimAnchorAt(a) : 0",
-        "a.fx && a.fx.pxPerT != null ? a.fx.pxPerT",
+        "const sx = u.scales && u.scales.x;",
+        "const sy = u.scales && u.scales.y;",
+        "(a.anchorTo - (st.dispAnchor != null ? st.dispAnchor : _qbAnimAnchorAt(a)))",
+        "? L + ((tailT - sx.min) / xRange) * W + remPx / px",
+        "(v - sy.min) / yRange",
     ):
         assert frag in sync_code, f"P5 动画期 tipX 口径缺/漂移: {frag}(静止期 L+W 回落 + 与画布装饰同源)"
+    assert "a.fx.pxPerT" not in sync_code, \
+        "锚 x 不得回退到 a.fx.pxPerT 自算口径(2026-12-11: 与画布同一把尺, 读 u.scales 现算)"
     assert "requestAnimationFrame" not in sync_code, \
         "P5/R5: 锚同步不得新增独立 rAF(动画期 tipX 只在四处既有同步点内顺路重写)"
+    # 判定帧同步点必须落在 x/y 钉档之后 —— 锚位读 u.scales 现算, 钉档前同步会用 setData 交还的
+    # auto 尺(整列含余量)算一次, 锚先跳到旧尺再被重绘纠正 = 单帧错位(2026-12-11 报障修法)。
+    bsb_body = bsb.group(1)
+    assert bsb_body.index('u.setScale("y", { min: 0, max: yMaxBeat });') \
+        < bsb_body.index("this._qbFxAnchorSync(u);"), \
+        "判定帧锚同步必须在 setScale(x/y) 钉档之后(锚位与画布同尺, 否则单帧错位)"
     # —— d. 门面/建图/销毁接线 ——
     cfg_blk = re.search(r"_qbFxCfgSync\(\) \{\n(.*?)\n    \},", js, re.S)
     assert cfg_blk and "_qbFxAnchorSync" in cfg_blk.group(1), \

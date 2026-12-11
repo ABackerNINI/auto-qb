@@ -1,0 +1,15 @@
+key: webui-traffic-fx-four-defects
+topic: webui-traffic-fx-four-defects
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-11 09:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '四缺陷修补落地+守阵+权威口径回写: 粒子钳只收右向分量(全向≤25px->25~37px自然行程)、尾段并入同一笔辉光、DOM锚读u.scales同一把尺且判定帧同步移到setScale之后、换窗落袋即起拍并先收口在途拍(10~15ms); 守阵B3/钳语义/落袋布尔静态钉; 评审纠正根因记录(context记录tipX0偏置为误判, dxPx恒0), r3零新增; test.full覆盖率99.62%'
+hold: ''
+checksum: 5b8c6acfee0747455a6949023db9d68a5c323fef8972f8331b43c6ac0868d73f

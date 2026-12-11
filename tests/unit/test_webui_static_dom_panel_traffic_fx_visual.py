@@ -292,16 +292,31 @@ ok("喷射角 360° 全向(P1, 模板 demo:941 TAU*(i+0.5)/n + (rnd-0.5)*0.6 弧
 })());
 ok("行程 = 1.1-1.6 x 环最大半径(无 maxDist 直调面 —— 桩/电池缺省不钳)",
   _qbFxSpawnSpecs(16, 0, 0, 40, 3).every((s) => s.dist >= 40 * 1.1 - 1e-9 && s.dist <= 40 * 1.6 + 1e-9));
-ok("行程上限静态钳(P1/R6): maxDist 提供时 dist 钳到可用余量, 方向性/尺寸/确定性字段不变(生成时一次算定)", (() => {
-  const clamped = _qbFxSpawnSpecs(16, 0, 0, 40, 3, 25);
+ok("行程上限静态钳(P1/R6 + 2026-12-11 报障「粒子几乎没有」): 只钳右向分量(dist×cos <= 余量), "
+  + "左/上/下向不吃右缘余量 —— 余量按 cos 反解成该方向行程上限, 非右向粒子行程与无钳面逐字相等", (() => {
+  const ROOM = 25;
+  const clamped = _qbFxSpawnSpecs(16, 0, 0, 40, 3, ROOM);
   const natural = _qbFxSpawnSpecs(16, 0, 0, 40, 3);
   const loose = _qbFxSpawnSpecs(16, 0, 0, 40, 3, 1000);
-  return clamped.every((s) => s.dist >= 0 && s.dist <= 25 + 1e-9)
-    && clamped.some((s) => Math.abs(s.dist - 25) <= 1e-9)
+  return clamped.every((s) => s.dist >= 0 && s.dist * Math.max(0, Math.cos(s.ang)) <= ROOM + 1e-9)
+    // 右向分量吃余量(cos > 0.05): dist = min(自然行程, 余量/cos) —— 恰是行程上限
+    && clamped.every((s, i) => {
+      const ca = Math.cos(s.ang);
+      const want = ca > 0.05 ? Math.min(natural[i].dist, ROOM / ca) : natural[i].dist;
+      return Math.abs(s.dist - want) <= 1e-9;
+    })
+    // 回归钉: 旧式一律钳到 min(d, 余量) 让全向行程都塌到 25px(= 视觉上无粒子); 新式必有粒子
+    // 保留完整行程(左/上/下向), 且右向钳后行程 > 余量(斜向 cos 反解)
+    && clamped.some((s) => Math.cos(s.ang) <= 0.05 && s.dist === natural[clamped.indexOf(s)].dist)
+    && clamped.some((s) => s.dist > ROOM + 1e-9)
+    // 方向性/尺寸/边数/确定性字段不受钳影响(生成时一次算定)
     && clamped.every((s, i) => s.ang === natural[i].ang && s.size === natural[i].size
-      && s.sides === natural[i].sides && Math.abs(s.dist - Math.min(natural[i].dist, 25)) <= 1e-9)
+      && s.sides === natural[i].sides)
+    // 余量充裕(>= 自然行程)时等价无钳面
     && loose.every((s, i) => s.dist === natural[i].dist);
 })());
+ok("余量不足环半径一半(<= rMax x 0.5)视作不可用 -> 不钳(防近右缘拍把行程压成 0 = 视觉空拍)",
+  _qbFxSpawnSpecs(16, 0, 0, 40, 3, 10).every((s, i) => s.dist === _qbFxSpawnSpecs(16, 0, 0, 40, 3)[i].dist));
 ok("不同种子清单不同(跨拍随尾桶时刻自然变化)",
   JSON.stringify(_qbFxSpawnSpecs(8, 0, 0, 29, 1)) !== JSON.stringify(_qbFxSpawnSpecs(8, 0, 0, 29, 2)));
 // —— M. R6 撕裂切片(S2-b 重写; 完整面在 scan_band 电池; C2/D3: 微震回 x 向 offX, dy0/ph 退役) ——
