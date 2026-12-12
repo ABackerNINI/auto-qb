@@ -2,17 +2,17 @@ key: plan-steps-required
 topic: plan-steps-required
 plan: memory-bank/plans/26-12-12-1538-plan-plan-steps-required.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: guard
-  state: open
-  evidence: ''
-  updated: 2026-12-12 15:38
+  state: done
+  evidence: new_doc.py 参数校验层加 --steps 必填守卫, 写盘前 fail-fast, --no-task 豁免保留
+  updated: 2026-12-12 16:27
 - id: tests
-  state: open
-  evidence: ''
-  updated: 2026-12-12 15:38
+  state: done
+  evidence: 新增三态测试并同步清单, 回归夹具补 steps/清空改用机器区 API, 未解析引用台账行号收敛
+  updated: 2026-12-12 16:27
 - id: docs
   state: open
   evidence: ''
@@ -23,5 +23,15 @@ events:
   step: ''
   from: ''
   to: '两轮grilling(D1-D8)出计划: kb.new plan的--steps改必填防空steps卡死状态机, --no-task豁免保留, 不动issue/独立task/19条存量, 校验前置参数层; 建档自带guard/tests/docs三步践行结论'
+- time: 2026-12-12 16:27
+  command: kb.step
+  step: guard
+  from: open
+  to: done
+- time: 2026-12-12 16:27
+  command: kb.step
+  step: tests
+  from: open
+  to: done
 hold: ''
-checksum: 4ed126f90c6b59d24646b59997c1463265d9a13876f24773cc0c84c1b7673ca6
+checksum: c0c482dd7ebc6957ba3f65fce794905e535c9166913c55238a7f90d67e225da4

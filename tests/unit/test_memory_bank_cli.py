@@ -78,6 +78,9 @@ P0 机器区 task YAML (计划 26-12-01-2202): `kb.new task` 新建默认落 `.y
 针对存量 `.md` 模板/认领链/翻转的用例显式带 `--legacy-md` 钉住冻结格式; YAML schema、
 步骤合并、`--no-task` 豁免与 issue 伴随件由 `tests/unit/test_memory_bank_task_yaml.py`
 专项覆盖 (两份夹具互不替代: 旧格式回归 + 新格式机检)。
+- test_new_doc_plan_requires_steps_zero_writes: plan 建 task 缺 --steps → rc=1 且指路 --steps id1,id2, 目标目录零新增 (计划 26-12-12-1538 步1 fail-fast)
+- test_new_doc_plan_with_steps_creates_matching_task: 带 --steps id1,id2 正常建档, 伴随 task steps 与传入 id 一一对应 (步2/D8)
+- test_new_doc_plan_no_task_exempts_steps_required: --no-task "理由" 豁免必填、不建 task, 与 --steps 互斥语义不变 (D5)
 - test_new_doc_templates_lead_with_only_answer_slot: md/html 三族 (plan/task/report) 模板的第一个
   SLOT 必须是「本篇只回答」+ 预算/触顶固定动作 (2026-11-05 计划 §07 P1/P2); 坑档已改 yaml 骨架,
   零 HTML SLOT + TODO 占位, 结构归校验内核
@@ -250,6 +253,8 @@ def test_new_doc_creates_valid_plan_and_task(tmp_path: Path) -> None:
                 "冒烟计划标题",
                 "--topic",
                 "smoke-plan",
+                "--steps",
+                "scan,verify",
             ]
         )
     assert rc == 0
@@ -298,6 +303,123 @@ def test_new_doc_creates_valid_plan_and_task(tmp_path: Path) -> None:
     assert checker.validate_file(task[0], "task") == [], f"填完必须绿: {checker.validate_file(task[0], 'task')}"
 
 
+def test_new_doc_plan_requires_steps_zero_writes(tmp_path: Path) -> None:
+    """计划 26-12-12-1538 步1/2: kb.new plan 缺 --steps rc=1 拒绝、目标目录零新增,
+    诊断指路 --steps id1,id2 (fail-fast, 主件 / 伴随 task / 派生面都不落半件);
+    显式空 --steps 同样拒。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    new_doc = _new_doc()
+    mb = tmp_path / "memory-bank"
+    mb.mkdir()
+
+    def run(*extra: str) -> tuple[int, str]:
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            rc = new_doc.main(["--root", str(tmp_path), "--mb-dir", str(mb), *extra])
+        return rc, err.getvalue()
+
+    # 缺 --steps
+    rc, err = run("plan", "--title", "缺步计划", "--topic", "steps-required")
+    assert rc == 1 and "--steps id1,id2" in err, f"缺 steps 必须 rc=1 且指路 --steps id1,id2: {err}"
+    assert not list((mb / "plans").glob("*.html")), "缺 steps 不得落主件 HTML"
+    assert not list((mb / "tasks").glob("*.yaml")), "缺 steps 不得落伴随 task YAML"
+    # 显式空 --steps (含纯逗号) 同样视为空
+    rc, err = run("plan", "--title", "空步计划", "--topic", "steps-empty", "--steps", " , ")
+    assert rc == 1 and "--steps id1,id2" in err, f"空 steps 必须 rc=1 且指路: {err}"
+    assert not list((mb / "plans").glob("*-plan-steps-empty.html")), "空 steps 不得落主件"
+
+
+def test_new_doc_plan_with_steps_creates_matching_task(tmp_path: Path) -> None:
+    """计划 26-12-12-1538 步2/D8: 带 --steps id1,id2 正常建档, 伴随 task 的 steps 与传入 id
+    一一对应 (顺序与去重同 _parse_step_ids), 且 doc-refs 双向认领链照常。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    import task_yaml  # helper 已把 SKILL_SCRIPTS 插进 sys.path
+
+    new_doc = _new_doc()
+    mb = _p2_fixture(tmp_path)
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = new_doc.main(
+            [
+                "--root",
+                str(tmp_path),
+                "--mb-dir",
+                str(mb),
+                "plan",
+                "--title",
+                "分步计划",
+                "--topic",
+                "steps-matched",
+                "--steps",
+                "scan,implement,verify",
+            ]
+        )
+    assert rc == 0, err.getvalue()
+    task = next((mb / "tasks").glob("*-steps-matched.yaml"))
+    data = task_yaml.read(task)
+    assert [step["id"] for step in data["steps"]] == ["scan", "implement", "verify"], data["steps"]
+    assert all(step["state"] == "open" for step in data["steps"]), data["steps"]
+    plan = next((mb / "plans").glob("*-plan-steps-matched.html"))
+    assert f"memory-bank/tasks/{task.name}" in plan.read_text(encoding="utf-8"), "计划须声明伴随 task"
+
+
+def test_new_doc_plan_no_task_exempts_steps_required(tmp_path: Path) -> None:
+    """计划 26-12-12-1538 步1/D5: --no-task "理由" 是必填守卫的正规豁免, 缺 steps 也能建 plan,
+    写 doc-task-waiver、不建伴随 task; 与 --steps/--issues 的互斥语义不变。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    new_doc = _new_doc()
+    mb = _p2_fixture(tmp_path)
+    reason = "纯叙述性计划, 无需实施步骤"
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = new_doc.main(
+            [
+                "--root",
+                str(tmp_path),
+                "--mb-dir",
+                str(mb),
+                "plan",
+                "--title",
+                "豁免计划",
+                "--topic",
+                "steps-waived",
+                "--no-task",
+                reason,
+            ]
+        )
+    assert rc == 0, err.getvalue()
+    plan = next((mb / "plans").glob("*-plan-steps-waived.html"))
+    assert 'name="doc-task-waiver"' in plan.read_text(encoding="utf-8")
+    assert not list((mb / "tasks").glob("*.yaml")), "豁免路径不得建伴随 task"
+    # 互斥语义不变: --no-task + --steps 仍 rc=1
+    err2 = io.StringIO()
+    with redirect_stdout(io.StringIO()), redirect_stderr(err2):
+        rc2 = new_doc.main(
+            [
+                "--root",
+                str(tmp_path),
+                "--mb-dir",
+                str(mb),
+                "plan",
+                "--title",
+                "冲突计划",
+                "--topic",
+                "steps-waived-conflict",
+                "--no-task",
+                "理由",
+                "--steps",
+                "scan",
+            ]
+        )
+    assert rc2 == 1 and "互斥" in err2.getvalue(), "--no-task 与 --steps 互斥不变"
+
+
 def test_new_doc_refuses_slice_and_duplicates(tmp_path: Path, monkeypatch) -> None:
     """拒绝路径全 fail-fast: slice 族指路 kb.wrap / 重复建幂等拒绝 / 坏 topic 与坏领域当场拒
     (之后假定输入合法 —— 黄金法则 fail-fast)。--refs 的拒绝路径已随 D4 消失 (P2 起自动
@@ -330,8 +452,8 @@ def test_new_doc_refuses_slice_and_duplicates(tmp_path: Path, monkeypatch) -> No
     rc, _, err = run("task", "--title", "x", "--topic", "unknown-domain-slug")
     assert rc == 1 and "领域枚举" in err, f"坏领域必须拒绝: {err}"
 
-    assert run("plan", "--title", "重复计划", "--topic", "dup-plan")[0] == 0
-    rc, _, err = run("plan", "--title", "重复计划", "--topic", "dup-plan")
+    assert run("plan", "--title", "重复计划", "--topic", "dup-plan", "--steps", "scan")[0] == 0
+    rc, _, err = run("plan", "--title", "重复计划", "--topic", "dup-plan", "--steps", "scan")
     assert rc == 1 and "已存在" in err, f"同路径重复建必须幂等拒绝: {err}"
 
 
@@ -1321,7 +1443,8 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
 
     # 四类目标 (仓库根相对) —— 本件正向声明 + 目标件反向声明
     rc, out, err = run(
-        "plan", "--title", "引用计划", "--topic", "refs-plan", "--refs", "memory-bank/tasks/26-10-17-backend-p2.md,"
+        "plan", "--title", "引用计划", "--topic", "refs-plan", "--steps", "scan", "--refs",
+        "memory-bank/tasks/26-10-17-backend-p2.md,"
         "memory-bank/pitfalls/git/x-sync-pull.md,"
         "memory-bank/issues/26-10-17-0900-bug-p2.html,"
         "memory-bank/active-context/26-10-17-0900-p2-topic.md"
@@ -1362,12 +1485,12 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
     (tmp_path / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
     (mb / "plans" / "_index.md").write_text("# idx\n", encoding="utf-8")
     for bad_refs, why in (("tasks/nope.md", "目标不存在"), ("AGENTS.md", "不在 memory-bank 下"), ("plans/_index.md", "生成物")):
-        rc, _, err = run("plan", "--title", "坏", "--topic", "bad-refs", "--refs", bad_refs)
+        rc, _, err = run("plan", "--title", "坏", "--topic", "bad-refs", "--steps", "scan", "--refs", bad_refs)
         assert rc == 1 and why in err, f"{bad_refs} 必须拒绝 ({why}): {err}"
         assert not list((mb / "plans").glob("*-plan-bad-refs.html")), "fail-fast 不得落半文件"
 
     # 无 --refs -> 无反向补链行; P0 起 doc-refs 非空: 自带同 topic 伴随 task YAML。
-    rc, out, err = run("plan", "--title", "无引用", "--topic", "no-refs")
+    rc, out, err = run("plan", "--title", "无引用", "--topic", "no-refs", "--steps", "scan")
     assert rc == 0, err
     noref = list((mb / "plans").glob("*-plan-no-refs.html"))
     noref_refs = re.search(r'<meta name="doc-refs" content="([^"]*)">', noref[0].read_text(encoding="utf-8")).group(1)
@@ -1397,7 +1520,9 @@ def test_p2_full_chain_drill(tmp_path: Path) -> None:
     task = list((mb / "tasks").glob("*-docs-drill.md"))
     assert len(task) == 1
     task_rel = f"memory-bank/tasks/{task[0].name}"
-    rc, out, err = run(new_doc, ["plan", "--title", "演练计划", "--topic", "drill-topic", "--refs", task_rel])
+    rc, out, err = run(
+        new_doc, ["plan", "--title", "演练计划", "--topic", "drill-topic", "--steps", "scan", "--refs", task_rel]
+    )
     assert rc == 0, err
     plan = list((mb / "plans").glob("*-plan-drill-topic.html"))
     assert len(plan) == 1
@@ -1732,7 +1857,7 @@ def test_new_doc_key_arg_unified_positional(tmp_path: Path, monkeypatch) -> None
         return rc, err.getvalue()
 
     # 非 issue 族位置单传 (原「不接受位置参数」拒收面翻正; baseline 手建已 S3b 下线)
-    rc, err = run("plan", "uni-pos-plan", "--title", "t")
+    rc, err = run("plan", "uni-pos-plan", "--title", "t", "--steps", "scan")
     assert rc == 0, f"plan 位置单传必须可建: {err}"
     plan_html = next((mb / "plans").glob("*plan-uni-pos-plan.html"))
     assert '<meta name="doc-topic" content="uni-pos-plan">' in plan_html.read_text(encoding="utf-8")

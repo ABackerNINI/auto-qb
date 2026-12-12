@@ -289,7 +289,7 @@ def test_new_doc_plan_task_key_is_honored(tmp_path: Path) -> None:
         new_doc,
         tmp_path,
         mb,
-        ["plan", "--title", "显式 key", "--topic", "docs-task-key-topic", "--task-key", "chosen-key"],
+        ["plan", "--title", "显式 key", "--topic", "docs-task-key-topic", "--steps", "scan", "--task-key", "chosen-key"],
     )
     assert rc == 0, err
     assert "task key: chosen-key" in out, out
@@ -903,7 +903,7 @@ def test_new_doc_plan_issues_adopts_placeholders_and_retires(tmp_path: Path) -> 
             new_doc,
             tmp_path,
             mb,
-            ["plan", "--title", "解析拒收", "--topic", f"docs-resolve-fail-{idx}", "--issues", raw],
+            ["plan", "--title", "解析拒收", "--topic", f"docs-resolve-fail-{idx}", "--steps", "scan", "--issues", raw],
         )
         assert rc == 1 and expected in err and "零写入" in err, f"{raw!r}: {err}"
         assert _snapshot(tmp_path) == before, f"{raw!r} 拒收必须逐字节零写入"
@@ -989,7 +989,7 @@ def test_new_doc_key_collision_is_rc1_no_writes(tmp_path: Path) -> None:
     """I1/I6: issue 撞已有 task key / task --key 撞车均 rc=1, 提示 --issues 收编或换 topic。"""
     new_doc = _new_doc()
     mb = _p2_fixture(tmp_path)
-    assert _run(new_doc, tmp_path, mb, ["plan", "--title", "占位", "--topic", "docs-collide"])[0] == 0
+    assert _run(new_doc, tmp_path, mb, ["plan", "--title", "占位", "--topic", "docs-collide", "--steps", "scan"])[0] == 0
     before = _snapshot(tmp_path)
 
     rc, _, err = _new_issue(new_doc, tmp_path, mb, "docs-collide", "docs-other-topic")
@@ -1018,7 +1018,7 @@ def test_new_doc_key_collision_is_rc1_no_writes(tmp_path: Path) -> None:
         )
     dup_before = _snapshot(dup_root)
     dup_cases = [
-        ["plan", "--title", "x", "--topic", "shared-key"],  # plan 身份 = topic, 撞重复 key
+        ["plan", "--title", "x", "--topic", "shared-key", "--steps", "scan"],  # plan 身份 = topic, 撞重复 key
         [
             "issue", "dup-issue", "--type", "bug", "--title", "x", "--summary", "y", "--topic", "docs-dup-issue",
             "--task-key", "shared-key"
@@ -1373,7 +1373,10 @@ def test_new_doc_plan_task_key_refuses_frozen_md_by_view_topic(tmp_path: Path) -
         new_doc,
         tmp_path,
         mb,
-        ["plan", "--title", "撞冻结题", "--topic", "docs-frozen-plan-topic", "--task-key", "chosen-plan-key"],
+        [
+            "plan", "--title", "撞冻结题", "--topic", "docs-frozen-plan-topic", "--steps", "scan", "--task-key",
+            "chosen-plan-key"
+        ],
     )
     assert rc == 1 and "第二个机器源" in err, err
     assert _snapshot(tmp_path) == before, "撞冻结 .md 必须逐字节零写入"
@@ -1386,7 +1389,10 @@ def test_new_doc_plan_task_key_refuses_frozen_md_by_view_topic(tmp_path: Path) -
         new_doc,
         tmp_path,
         mb,
-        ["plan", "--title", "正常", "--topic", "docs-frozen-plan-topic", "--task-key", "chosen-plan-key"],
+        [
+            "plan", "--title", "正常", "--topic", "docs-frozen-plan-topic", "--steps", "scan", "--task-key",
+            "chosen-plan-key"
+        ],
     )
     assert rc == 0, err
     assert "task key: chosen-plan-key" in out, out

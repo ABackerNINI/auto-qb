@@ -1537,16 +1537,23 @@ def test_bump_doc_zero_hidden_optional_and_show_zero(tmp_path: Path, monkeypatch
 
 
 def _build_stepless(tmp_path: Path, monkeypatch, topic: str = TOPIC):
-    """无 --steps 的 plan 夹具: task steps 为空 —— 状态机对这类 task 无合法 Done 通道 (26-12-12-0713 漏洞面)。"""
+    """无步骤 task 夹具: task steps 为空 —— 状态机对这类 task 无合法 Done 通道 (26-12-12-0713 漏洞面)。
+
+    kb.new plan 自 26-12-12-1538 起 --steps 必填, 不再产出空 steps; 夹具改走机器区 API
+    建后清空 steps (write 重算 checksum), 精确复现存量空步骤 task 面, 供 --define 专项测试。
+    """
     tk = _timekit()
     frozen = tk.now()
     monkeypatch.setattr(tk, "now", lambda: frozen)
     new_doc = _new_doc()
     base = [ROOT_KEY, str(tmp_path), MB_KEY]
     mb = _p2_fixture(tmp_path)
-    assert new_doc.main([*base, str(mb), "plan", "--title", "无步骤冒烟", "--topic", topic]) == 0
+    assert new_doc.main([*base, str(mb), "plan", "--title", "无步骤冒烟", "--topic", topic, "--steps", "verify"]) == 0
     task = task_yaml.find_for_topic(mb, topic)
     assert task is not None, "P0 必须原子建同 topic task YAML"
+    stepless = task_yaml.read(task)
+    stepless["steps"] = []
+    task_yaml.write(task, stepless)  # write() 内 document() 重算 checksum, kb.state --check 保持绿
     assert task_yaml.read(task)["steps"] == [], "夹具必须是无步骤 task"
     plan = next((mb / "plans").glob(f"*-plan-{topic}.html"))
     return mb, task, plan

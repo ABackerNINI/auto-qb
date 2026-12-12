@@ -44,7 +44,7 @@
   时间戳取 `timekit.now()` (不引入第二套词表/时间/链逻辑)。
 
 用法 (从仓库根; `<skill-dir>` = 加载 memory-bank skill 时它实际所在的目录):
-    python <skill-dir>/scripts/new_doc.py plan [<topic>] --title ".." [--steps "id1,id2"] [--no-task "理由"] [--refs p1,p2]
+    python <skill-dir>/scripts/new_doc.py plan [<topic>] --title ".." --steps "id1,id2" [--no-task "理由"] [--refs p1,p2]
     python <skill-dir>/scripts/new_doc.py task [<topic>] --title ".." [--legacy-md]     # 默认 .yaml; --legacy-md 走冻结的 .md 模板
     python <skill-dir>/scripts/new_doc.py issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier light|standard] [--module ".."] [--reporter ".."] [--topic <kebab>] [--refs p1,p2]
     python <skill-dir>/scripts/new_doc.py report [<topic>] --title ".." [--refs p1,p2]
@@ -974,6 +974,15 @@ def main(argv: list[str] | None = None) -> int:
                 step_ids = _parse_step_ids(args.steps)
             except ValueError as exc:
                 return _fail(str(exc))
+            # 计划 26-12-12-1538 §04 步1 (D1/D3/D7): 建伴随 task 必须给 --steps。
+            # 参数校验层 fail-fast —— 在任何写盘之前拒绝, plan HTML / 伴随 task /
+            # 头部派生面一律零落盘 (黄金法则 fail-fast)。--no-task "理由" 是唯一
+            # 豁免路径 (互斥已在 P0 门禁校验, 不在此另造第二套)。
+            if not waiver_reason and not step_ids:
+                return _fail(
+                    "kb.new plan 建伴随 task 必须带 --steps id1,id2 (steps 不可为空); "
+                    '确不需 task 请用 --no-task "理由" 显式豁免 —— 本次零写入'
+                )
             # --issues 收编态身份固定 plan topic (与 --task-key 互斥); 否则显式 --task-key 优先。
             # 后续预检/落盘/输出统一读 task_key, 不得再回退到 args.topic。
             task_key = args.topic if args.issues else (args.task_key or args.topic)  # plan 身份缺省 = plan topic (I1)

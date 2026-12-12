@@ -39,7 +39,7 @@
 {"path": "tests/unit/test_kb_pit_import.py", "line": 319, "pointer": "pitfalls/ops/audit.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_kb_pit_import.py", "line": 352, "pointer": "pitfalls/docs/readback.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_kb_pit_import.py", "line": 370, "pointer": "pitfalls/git/shared-triggers.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": "tests/unit/test_memory_bank_cli.py", "line": 1325, "pointer": "pitfalls/git/x-sync-pull.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": "tests/unit/test_memory_bank_cli.py", "line": 1337, "pointer": "pitfalls/git/x-sync-pull.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": "tests/unit/test_memory_bank_cli.py", "line": 1980, "pointer": "pitfalls/kb/old.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": "tests/unit/test_memory_bank_cli.py", "line": 1448, "pointer": "pitfalls/git/x-sync-pull.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": "tests/unit/test_memory_bank_cli.py", "line": 1460, "pointer": "pitfalls/git/x-sync-pull.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": "tests/unit/test_memory_bank_cli.py", "line": 2105, "pointer": "pitfalls/kb/old.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": "tests/unit/test_memory_bank_docs.py", "line": 741, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
