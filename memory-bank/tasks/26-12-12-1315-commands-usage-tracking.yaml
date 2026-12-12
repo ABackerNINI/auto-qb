@@ -22,5 +22,10 @@ events:
   step: ''
   from: ''
   to: '第1批写入侧: dispatch钩子覆盖成功/执行失败/前置失败/未知id四类结局, 按clone分目录按天分片单行append, source识别gate/test/human, 90天滚动静默清理'
+- time: 2026-12-12 13:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '第2批读取侧: 新增只读usage子命令, 默认近30天human跨clone合并Top10与全量零调用清单, --days/--by-repo按自然日窗口与仓库分组, 二级登记dev.usage不动一级守卫'
 hold: ''
-checksum: 356d15a37fdbe9f64562e6cdd793f2c32d9919ad8f79f7a9f36e29f7757a4b37
+checksum: 41674f1a6c5a0a227c72e161b4f443e5cc86c194911d1c89a36cb1d6ac27a668

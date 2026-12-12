@@ -330,6 +330,97 @@ def _record_usage(task: str, rc: int, elapsed_ms: float) -> None:
         pass  # 旁路绝不反噬主流程: 写失败一律静默跳过
 
 
+# ------------------------------------------------------------------ 本地调用流水(只读视图)
+
+USAGE_DEFAULT_DAYS = 30  # 默认近 30 天(自然日边界, 与 state.prune_day_keys 同口径)
+USAGE_TOP_N = 10         # Top N 排行条数
+
+
+def _usage_files(cutoff: str) -> list[Path]:
+    """取窗口内分片: 跨 clone 子目录, 只读 YYYY-MM-DD.jsonl, 按自然日字符串比边界。"""
+    base = _usage_base_dir()
+    if not base.is_dir():
+        return []
+    found = []
+    for repo_dir in base.iterdir():
+        if not repo_dir.is_dir():
+            continue
+        for path in repo_dir.glob("*.jsonl"):
+            if _USAGE_DAY_RE.match(path.name) and path.name[:-6] >= cutoff:
+                found.append(path)
+    return sorted(found)
+
+
+def _usage_rows(files: list[Path]) -> list[tuple[str, str]]:
+    """逐行读流水: 只认 human, 丢弃坏行/半行; 返回 (task, repo) 序列。"""
+    rows: list[tuple[str, str]] = []
+    for path in files:
+        try:
+            with path.open("r", encoding="utf-8-sig", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except ValueError:
+                        continue  # 尾部半行 / 撕裂行: 丢弃, 不让读侧失败
+                    if not isinstance(rec, dict) or rec.get("source") != "human":
+                        continue
+                    task = rec.get("task")
+                    if not isinstance(task, str) or not task:
+                        continue
+                    repo = rec.get("repo")
+                    rows.append((task, str(repo) if repo else path.parent.name))
+        except (OSError, UnicodeError):
+            continue
+    return rows
+
+
+def cmd_usage(args: argparse.Namespace) -> int:
+    """只读汇总: 默认近 30 天 human 调用, Top N + 以当前 tier 名单为全集的零调用清单。"""
+    from datetime import date, timedelta
+
+    today = date.today()
+    days = max(0, args.days)
+    cutoff = (today - timedelta(days=days)).isoformat()
+    rows = _usage_rows(_usage_files(cutoff))
+    by_task: dict[str, int] = {}
+    by_repo_task: dict[tuple[str, str], int] = {}
+    for task, repo in rows:
+        by_task[task] = by_task.get(task, 0) + 1
+        key = (repo, task)
+        by_repo_task[key] = by_repo_task.get(key, 0) + 1
+
+    print(f"调用流水: 近 {days} 天(自然日 >= {cutoff}) / source=human / 共 {len(rows)} 次")
+    top = sorted(by_task.items(), key=lambda kv: (-kv[1], kv[0]))[:USAGE_TOP_N]
+    if top:
+        print(f"Top {USAGE_TOP_N}:")
+        for task, n in top:
+            print(f"  {n:>5}  {task}")
+    else:
+        print(f"Top {USAGE_TOP_N}: (无调用)")
+
+    if args.by_repo:
+        grouped: dict[str, list[tuple[str, int]]] = {}
+        for (repo, task), n in by_repo_task.items():
+            grouped.setdefault(repo, []).append((task, n))
+        print("按仓库根分组:")
+        if not grouped:
+            print("  (无调用)")
+        for repo in sorted(grouped):
+            print(f"  {repo}")
+            for task, n in sorted(grouped[repo], key=lambda kv: (-kv[1], kv[0]))[:USAGE_TOP_N]:
+                print(f"    {n:>5}  {task}")
+
+    tasks = C.load_tree().tasks
+    for tier, label in ((C.TIER1, "一级"), (C.TIER2, "二级")):
+        zero = sorted(t.id for t in tasks.values() if t.tier == tier and t.id not in by_task)
+        ids = " ".join(zero) if zero else "无"
+        print(f"零调用{label}({len(zero)}): {ids}")
+    return 0
+
+
 def _extra(args: argparse.Namespace) -> list[str]:
     """调用方给的额外参数, 以 **argv 列表**直达脚本(2026-09-27 P2) —— 不再 join 成字符串,
     免得后面 `split()` 把含空格的路径拆碎; 引号由调用方 shell 层负责。"""
@@ -522,6 +613,10 @@ def main(argv: list[str] | None = None) -> int:
     p_show.add_argument("task")
     p_show.add_argument("extra", nargs=argparse.REMAINDER)
 
+    p_usage = sub.add_parser("usage", help="只读汇总近 N 天 human 调用: Top N + 零调用清单(升降级依据)")
+    p_usage.add_argument("--days", type=int, default=USAGE_DEFAULT_DAYS, help="自然日窗口天数(默认 30)")
+    p_usage.add_argument("--by-repo", action="store_true", help="Top N 按仓库根哈希分组(默认跨 clone 合并)")
+
     p_add = sub.add_parser("add", help="收录一条命令进包(默认 dry-run, 默认二级)")
     p_add.add_argument("--id", required=True)
     p_add.add_argument("--pack", required=True)
@@ -548,6 +643,7 @@ def main(argv: list[str] | None = None) -> int:
         "run": cmd_run,
         "list": cmd_list,
         "show": cmd_show,
+        "usage": cmd_usage,
         "add": cmd_add,
     }
     if args.cmd == "run":

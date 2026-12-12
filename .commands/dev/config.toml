@@ -93,3 +93,10 @@ when    = "本 clone 后台进程残留要定点清理时(dev.run 干跑探针/�
 note    = "杀必须 --match + --yes 双闸(--yes 单独给 rc=2 拒跑): clone 域候选混有 bash 瞬态与并发会话活体, 无 match 的「杀全部」不是合法表达。判据/实杀单点 import 复用 port_kill(in_clone_domain cmdline 归属 fail-closed + _kill_pid); uv 相对 cmdline 包装杀不到是已接受盲区(子死后自退); 自身与祖先链硬排除, 后代连坐但逐个过闸。--dry-run 残留=守护循环孤儿(见 doc), 本脚本是 AGENTS taskkill 红线第三处脚本内豁免, shell 直跑 taskkill 仍禁"
 doc     = "../../memory-bank/pitfalls/_data/ops/dev-run-dry-run-daemon-orphan.yaml"
 timeout = 60
+
+[tasks."dev.usage"]
+tier    = 2
+run     = ["python .agents/skills/commands/scripts/run.py usage <args>"]
+timeout = 60
+when    = "看命令调用频率与零调用清单（升降级/瘦身的真实依据）"
+note    = "只读; 默认近 30 天 human、按自然日边界; --days 调窗口, --by-repo 按仓库根哈希分组; 直接 commands usage 是同一视图, 本 task 只作二级登记"
