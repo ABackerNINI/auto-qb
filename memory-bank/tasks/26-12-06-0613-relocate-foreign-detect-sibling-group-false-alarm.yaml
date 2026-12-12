@@ -1,9 +1,8 @@
 key: relocate-foreign-detect-sibling-group-false-alarm
 topic: relocate-anchor-handover-collision
 plan: ''
-issues:
-- memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -16,5 +15,10 @@ events:
   step: ''
   from: ''
   to: 'P3 事故迁移建件: 从 memory-bank/tasks/26-12-06-0613-relocate-anchor-handover-collision.yaml 拆出独立 task relocate-foreign-detect-sibling-group-false-alarm (Open), 绑定 memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html'
+- time: 2026-12-12 22:11
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped; adopted by relocate-judgement-single-source (memory-bank/tasks/26-12-12-2211-relocate-judgement-single-source.yaml)
 hold: ''
-checksum: 632ef917d5e94668bbc4038f356888ab16bab974cba07a90abb63fc2e6df9118
+checksum: e51ba290cb08a6115ca367355e1e3d87bc0af4a577ae95c8753549d3626758ad

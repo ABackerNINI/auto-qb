@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>组内身份与依赖判据单点化：收口四个判定面并纳入 foreign 兄弟组误告警</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="relocate-judgement-single-source">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-12-2211">
+<meta name="doc-updated" content="26-12-12-2211">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-12-2211-relocate-judgement-single-source.yaml, memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: relocate-judgement-single-source</div>
+<h1>组内身份与依赖判据单点化：收口四个判定面并纳入 foreign 兄弟组误告警</h1>
+<p class="lede">本篇只回答: 怎么把「组内身份 / 删链门依赖」这条判据收成唯一权威，让添加预检、删链门候选、删链门消费、foreign 侦测四个面都消费它，从而终止同类误拦的第 4 次复发。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-12-2211 · <b>doc-updated</b> 26-12-12-2211 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 三轮九问（2026-12-12，用户拍板 D1–D9）· 坑档 <code>save-path-equality-sibling-trap</code> · issue 26-12-06-0613 · 今日真机误拦现场
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>同一条业务判据在四个判定面各写一遍、且组合方式不一致，是同类误拦反复出现的根因。目标是把这条判据收成<strong>一个纯函数权威</strong>，四个面只消费它的结构化裁决，各自保留特有动作（弹窗 / 候选过滤 / 删链判定 / 告警分类）。</p>
+<ul>
+  <li><strong>不变量</strong>：底层路径谓词（<code>content_root_of</code> / <code>under_alias_root</code> / <code>scope_hit</code> / <code>layout_of</code> / <code>_within</code>）已是单点，本次不重构它们——它们是资产不是债。</li>
+  <li><strong>判据正确优先</strong>（D3）：用户可见文案与弹窗触发条件可随判据一起改；不设"行为冻结"约束，但每次变更必须能落到判据正确性上，不做无关改动。</li>
+  <li><strong>候选 / 消费分层保留</strong>：<code>chain_gate_hits</code> 继续做便宜候选面，权威裁决在消费侧落地；收口的是判据来源，不是合并所有面。</li>
+  <li><strong>幂等与保守默认</strong>沿用黄金法则：清单不可得仍保守判依赖（宁拦勿漏），不因本次收口放宽。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>坑档 <code>save-path-equality-sibling-trap</code> 已记三踩（① 11-07 删链门旧锚、② 11-21 foreign 候选门、③ 11-22 删链门等值面残留），<code>recurrence_log</code> 却是空的。今天（12-12）是第 4 踩，性质完全相同：</p>
+<table>
+  <tr><th>面</th><th>当前判据</th><th>状态</th></tr>
+  <tr><td><code>evaluate_add</code> 添加预检 <span class="tag">units.py:1556</span></td><td>收尾窗目录等值面只看 <code>save_path == job.src</code>（1622），兄弟种子也 confirm；<code>actual</code> 拼成迁移组镜像根</td><td class="bad">今日误拦 · 未修</td></tr>
+  <tr><td><code>chain_gate_hits</code> 候选面 <span class="tag">units.py:2411</span></td><td>scope 前缀 + src 等值面预筛</td><td class="wr">候选面，无精判</td></tr>
+  <tr><td><code>_chain_gate_deps</code> 消费侧 <span class="tag">exec.py:2034</span></td><td>11-22 F1 已改 per-file「任一文件落 scope 下」精判（commit 153d7c3e6）</td><td class="good">已修</td></tr>
+  <tr><td><code>foreign_gate_passes</code> <span class="tag">units.py:1970</span> / <code>_foreign_gate_pass</code> <span class="tag">foreign.py:544</span></td><td>内容根相等判据，不经 <code>scope_hit</code>；兄弟组记 mismatch 告警</td><td class="bad">issue 26-12-06-0613 Open</td></tr>
+</table>
+<p><strong>今日证据</strong>：请求添加 <code>[SA]His Bad Thoughts…</code> 到 <code>R:/Download/PTing/</code>，弹出确认框却显示"实际落点 <code>R:/Download/待删/明明是来当卧底…SKIT</code>"——那是迁移组自己的内容根名。因 <code>actual = dst + rel(anchor,src) + rel(landing,anchor)</code>，兄弟种子的 <code>rel(landing,anchor)</code> 为空，整个式子塌成镜像根。它不但是误拦，展示也是错的。</p>
+<p><strong>为何修了还有</strong>：前三次每次只修当时被踩到的那一面。坑档写明"新判定面立项时先对齐删链门先例，别再从 save_path 入门"，但这只是约定，没有机制强制；<code>evaluate_add</code> 那段 <code>git blame</code> 停在 6686b25ee（11-14），比第 3 次修复（11-22）还早，从未同步。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>在 <code>relocate_units.py</code> 新增纯函数判据（建议名 <code>alias_dependency_of</code>，D4）：输入 job + 落点事实（save_path / name / 文件清单，清单可缺省），输出结构化裁决 <code>{depends, form, actual_path, reason_code}</code>。四个面消费同一裁决，只保留各自动作。落点分段见 §04；拍板依据 D1–D9 见 §06。</p>
+<p class="aside">收口判据来源 ≠ 合并面。候选面仍做便宜预筛，权威裁决在真正需要结论的地方（消费侧、添加预检、foreign 分类）生效；这样既统一语义，又不把便宜面变成重计算。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>authority</code></td><td>实现 <code>alias_dependency_of</code> 纯函数 + 结构裁决；穷举真值表（布局 × 别名形态 dir/file/direct × 落点关系 等值/前缀内/兄弟/无关 × 清单可得/不可得）</td><td>红转绿；真值表覆盖上述组合，兄弟种子判 <code>depends=false</code>，清单不可得仍保守 true</td></tr>
+  <tr><td><code>faces</code></td><td>四个面接线到权威：<code>evaluate_add</code> 收尾窗/作用域分支、<code>chain_gate_hits</code> 候选判据来源、<code>_chain_gate_deps</code> 消费裁决、foreign 侦测分类；候选/消费分层保留</td><td>四面不再各自拼 save_path 等值判据；每面至少一条集成用例证明消费同一裁决</td></tr>
+  <tr><td><code>text</code></td><td>按新裁决改文案与弹窗触发条件：等值面兄弟种子不再误报"别名永不删"；<code>actual_path</code> 只在真重定向面显示、落原盘则不显示镜像根；四皮肤同一文案源同轮改齐</td><td>今日场景不再弹出误导落点；四皮肤文案一致，静态扫描校验文案常量同源</td></tr>
+  <tr><td><code>gate</code></td><td>守阵收口 + 验收：静态禁令（禁四面裸写 save_path 等值/前缀当组内判据，白名单显式列理由）+ 行为守阵（证明四面消费同一裁决）+ 真机相关面用例 + 今日场景新增用例 + <code>test.full</code></td><td>静态禁令与行为守阵均入 CI；真机相关面全 PASS；今日场景用例固化；test.full 全绿</td></tr>
+</table>
+<p class="aside">今日场景真机用例（D5）：armed 相位、job <code>jr-ebead437e180</code> 类布局，向旧根 <code>R:/Download/PTing</code> 添加同根兄弟种子 <code>[SA]His Bad Thoughts…</code>，断言不弹确认、落点不串到另一组种子名。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。九项决策 D1–D9 已在 grilling 三轮中拍板，结论迁 §06。执行期若出现新分叉，按"新判定面立项先对齐本权威"处理，不再回炉拍板。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>问题</th><th>结论</th></tr>
+  <tr><td>D1</td><td>今日误拦是否新建 issue</td><td class="good">不新建；只作本篇场景，计划仅收编 12-06（否决推荐 A）</td></tr>
+  <tr><td>D2</td><td>一次收口还是分批</td><td class="good">四个面一次收口</td></tr>
+  <tr><td>D3</td><td>用户可见边界</td><td class="good">不设限，判据正确优先（否决推荐 A）</td></tr>
+  <tr><td>D4</td><td>权威落点与契约</td><td class="good"><code>relocate_units.py</code> 纯函数 + 结构化裁决</td></tr>
+  <tr><td>D5</td><td>真机与验收范围</td><td class="good">相关面真机 + 今日场景新用例 + test.full</td></tr>
+  <tr><td>D6</td><td>文案与弹窗改到什么程度</td><td class="good">判据与文案同轮改齐，四皮肤同步</td></tr>
+  <tr><td>D7</td><td>漂移守阵形态</td><td class="good">静态禁令 + 行为真值表双层</td></tr>
+  <tr><td>D8</td><td>坑档与 issue 记账</td><td class="good">坑档补复发、issue 保持 Open 由计划收编、记账随主提交</td></tr>
+  <tr><td>D9</td><td>步骤拆分</td><td class="good">四步（authority / faces / text / gate）</td></tr>
+</table>
+<p class="hint">拍板日期 2026-12-12。D1、D3 为用户明确否决推荐项，按用户选择执行。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>触发条件</th><th>处置</th></tr>
+  <tr><td>四面语义不同（弹窗/候选/删链/告警），强行统一可能过度抽象或与面特有能力冲突</td><td>结构化裁决按需消费字段；候选/消费分层保留；每面集成用例兜住特有行为</td></tr>
+  <tr><td>真机回归面大，四层都动</td><td>authority 先穷举真值表红转绿再逐面接线；每面单独跑相关真机用例，最后 test.full 一次收口</td></tr>
+  <tr><td>四皮肤文案漂移（历史多发区）</td><td>同一文案源、四皮肤同轮改；静态扫描校验文案常量同源，漂移即 CI 红</td></tr>
+  <tr><td>坑档复发记账再漏（本次已发生过一次）</td><td>D8：随主提交补 <code>recurrence_log</code> 并写明 12-06 面漏记原因，不另起一笔</td></tr>
+  <tr><td>改动邻生产数据红线，误伤落点导致数据风险</td><td>本次只改"是否提示 / 提示什么"，不改数据实际落点；真机全链复验跨组交叉；保守默认不放宽</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-12-2211</span> 初版，来源 grilling 三轮九问（用户拍板 D1–D9）；纳入坑档第 4 踩与 issue 26-12-06-0613 收编；四步拆分 + 双层守阵。</li>
+</ul>
+
+</div>
+</body>
+</html>

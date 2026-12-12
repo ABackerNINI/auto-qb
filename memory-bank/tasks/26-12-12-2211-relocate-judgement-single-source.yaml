@@ -1,0 +1,37 @@
+key: relocate-judgement-single-source
+topic: relocate-judgement-single-source
+plan: memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html
+issues:
+- memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html
+status: Open
+steps_provisional: false
+steps:
+- id: authority
+  state: open
+  evidence: ''
+  updated: 2026-12-12 22:11
+- id: faces
+  state: open
+  evidence: ''
+  updated: 2026-12-12 22:11
+- id: text
+  state: open
+  evidence: ''
+  updated: 2026-12-12 22:11
+- id: gate
+  state: open
+  evidence: ''
+  updated: 2026-12-12 22:11
+events:
+- time: 2026-12-12 22:11
+  command: kb.status
+  step: ''
+  from: relocate-foreign-detect-sibling-group-false-alarm
+  to: adopted issue relocate-foreign-detect-sibling-group-false-alarm by relocate-judgement-single-source (memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html)
+- time: 2026-12-12 22:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 三轮九问(D1-D9)拍板后建计划并收编 issue 26-12-06-0613; 坑档补第4踩复发; 评审 r1 零发现
+hold: ''
+checksum: b53b374270e6ce26b7606518b0c402b179e8659d90bb793c1e63f365e72ac51a
