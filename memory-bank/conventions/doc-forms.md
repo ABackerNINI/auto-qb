@@ -79,7 +79,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 
 | 动作 | 命令 (task id) | 派生 (零手写) |
 |---|---|---|
-| 新建计划 | `commands run kb.new plan --title ".." --topic <kebab>` | 戳 / 命名 / 头部 / SLOT + 默认独立 plan task(key=plan topic); `--issues a,b,c` 只收编全 open 的 steps_provisional 占位、原占位 Dropped; 无 `--issues` 不吞 issue; `--no-task "理由"` 豁免 |
+| 新建计划 | `commands run kb.new plan --title ".." --topic <kebab>` | 戳 / 命名 / 头部 / SLOT + 默认独立 plan task(key=plan topic); 建 task 时 `--steps` 必填(缺则 rc=1 零落盘), `--no-task "理由"` 豁免 steps 必填; `--issues a,b,c` 只收编全 open 的 steps_provisional 占位、原占位 Dropped; 无 `--issues` 不吞 issue |
 | 新建任务档案 | `commands run kb.new task --title ".." --topic <领域>-<专题>` | 同上 + Summary 预填 (裁定 A1) + key 全局唯一(撞车 rc=1) + 查重(含跨 clone); `--from-issue` 按需认领历史 issue; 不按 topic 合并; 新档 `.yaml`, 存量 `.md` 冻结 |
 | 新建报告 | `commands run kb.new report --title ".." --topic <kebab>` | 同上; **出厂即 Done** (快照终态) |
 | 新建 issue | `commands run kb.new issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier|--module|--reporter|--topic]` | 戳 / 命名 / 头部 / badge + 独立 task(key=slug, issues=[自己], verify 占位, steps_provisional true); 不查同 topic; `--task-key` 才显式共享; 流程语义见 create-issue skill |
