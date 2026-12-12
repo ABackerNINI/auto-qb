@@ -4,30 +4,41 @@
 只读判据(不写 task YAML / 档案 / 切片, 不补事件):
 
   1. 本次改动没有任何关联的 task 机器 YAML, 也没有参与本次改动的**冻结存量 .md 档案**
-     (HEAD 里已存在) -> rc=1 指路 kb.new plan/issue/task (D15 无档案提交硬拦)。新建 .md 不算存量。
-  2. 有 task 机器 YAML (自身被改或其 plan/issues 关联件被改), 但相对 HEAD 没有新增
+     (基线里已存在) -> rc=1 指路 kb.new plan/issue/task (D15 无档案提交硬拦)。新建 .md 不算存量。
+  2. 有 task 机器 YAML (自身被改或其 plan/issues 关联件被改), 但相对基线没有新增
      已知记账事件 (kb.step / kb.wrap / kb.state --hold|--clear-hold / kb.status)
      -> rc=1 指路补记账; 同时复用 task_state._check_one 的 --require-wrap 只读体检面。
-     HEAD 中不存在的新建 task YAML 档案本身就是本次机器产物, 即使零事件也不误拦。
-  3. 存量兼容: 本次改动含 HEAD 里已存在的 tasks/*.md 档案 -> 不批量改、不判红, 只列清单;
+     基线中不存在的新建 task YAML 档案本身就是本次机器产物, 即使零事件也不误拦。
+  3. 存量兼容: 本次改动含基线里已存在的 tasks/*.md 档案 -> 不批量改、不判红, 只列清单;
      机器 YAML 仍按第 2 条判 (存量通路只豁免「无机器档案」那一红)。
 
-「本次事件」= 当前机器 YAML 的事件 multiset 减 HEAD 中同名文件的事件 multiset; 新增文件
-整份事件都算本次。HEAD 存在性是三态(True 存在 / False 明确不存在 / None 读失败):
-只有明确不存在才算新档并允许零事件建档; 事件基线或存在性读失败都 **fail-closed** 判红。
-checksum / --require-wrap 体检照跑。诊断只给仓库相对路径与错误类别, 不外显原始异常文本。
+「本次事件」= 当前机器 YAML 的事件 multiset 减**基线**中同名文件的事件 multiset; 新增文件整份
+事件都算本次。基线缺省是 HEAD; 提交流水线(ship.commit)经 COMMIT_FLOW_GATE_BASE 把**提交前 HEAD**
+钉进来 —— 合流复跑那一轮 HEAD 已含本批提交, 不钉基线本批事件就全不算新增(假红)。基线存在性是
+三态(True 存在 / False 明确不存在 / None 读失败): 只有明确不存在才算新档并允许零事件建档; 事件
+基线或存在性读失败都 **fail-closed** 判红。checksum / --require-wrap 体检照跑。诊断只给仓库相对
+路径与错误类别, 不外显原始异常文本。
 
-退出码: 0 通过 / 1 拒绝(诊断与下一步打 stderr, 无 traceback、零写入)。
+清单来源(issue 26-12-12-1310): 位置参数(调用方给), 或 --from-git 从 `git status --porcelain -uall`
+现算(与提交流水线 changed_files 同源; 删除件不入检查面)。ship.commit 合流复跑那一轮提交后树已净,
+status 看不到本批文件, 由 commit.py 经 COMMIT_FLOW_GATE_BATCH_FILE 指向的清单文件递本批清单, 与
+status 合并去重。可判清单为空时按来源裁决: git 确认无改动 -> 放行并明示; 有改动但全是删除或悬空符号链接 ->
+判红(这类批次同样要有记账事件); 调用方没给清单 -> 判红。清单文件设了却读不到、清单里有路径不在工作区、
+或 git status 有行解析不出路径/对不上工作区 -> fail-closed(rc=2): 这些等于「本批文件被悄悄漏掉」,
+复跑轮就会少判本批、甚至不判本批直接放行。
+
+退出码: 0 通过 / 1 拒绝 / 2 清单读不到或参数误用(诊断与下一步打 stderr, 无 traceback、零写入)。
 """
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import re
 import subprocess
 import sys
 from collections import Counter
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import yaml
 
@@ -37,40 +48,84 @@ import task_state  # noqa: E402  (P4 --require-wrap 只读检查面, 不复制�
 import task_yaml  # noqa: E402  (机器区 schema / 事件字段单点)
 from _common import find_root, rel_posix, resolve_mb_dir  # noqa: E402
 
-# 合流复跑时 `<changed:>` 专属的 changed_extra 补集(远端 rebase 合入的文件不产生本地 diff,
-# git status 看不到)经此文件注入 --from-git —— 否则第二轮闸门扫不到那批文件。
-# commit.py 写文件 + 设环境变量, 闸门子进程继承; 用完即删。与 COMMIT_FLOW_MSG_FILE 同款通道。
-CHANGED_EXTRA_ENV = "COMMIT_FLOW_CHANGED_EXTRA_FILE"
-CHANGED_EXTRA_MAX_BYTES = 1_000_000
-CHANGED_EXTRA_MAX_LINES = 100_000
+# ship.commit 的合流复跑轮把**本批清单**经此文件递进 --from-git: 提交之后树已净, git status 看不到
+# 本批文件。commit.py 写文件 + 设环境变量, 闸门子进程继承; 用完即删。与 COMMIT_FLOW_MSG_FILE 同款通道。
+# 设了环境变量 = 调用方承诺清单在文件里: 读不到即 fail-closed, 不得当空表 —— 空清单在「git 确认
+# 无改动」时是放行的, 读不到被当成空就等于复跑轮不判本批(issue 26-12-12-1310)。
+BATCH_FILE_ENV = "COMMIT_FLOW_GATE_BATCH_FILE"
+BATCH_FILE_MAX_BYTES = 1_000_000
+BATCH_FILE_MAX_LINES = 100_000
+# 对比基线的钉子: commit.py 把提交前 HEAD 放在这里, 首轮与合流复跑两轮用同一基线(与 check_html 的
+# v.Nu 豁免同源通道)。只认 40 位提交哈希且对象在本仓读得到, 否则回落 HEAD。
+GATE_BASE_ENV = "COMMIT_FLOW_GATE_BASE"
+_COMMIT_SHA_RE = re.compile(r"[0-9a-f]{40}")
 
 
-def _read_changed_extra(root: Path, env: dict[str, str] | None = None) -> list[str]:
-    """读合流补集路径(每行一条); 只认 root/.git 内的普通文件, 越界/符号链接/超大/坏编码 => 空表。
+class BatchFileError(Exception):
+    """清单文件设了却读不到或不合规 —— 调用方按 fail-closed 处理。"""
 
-    fail-open 是安全的: 补集只影响「多扫哪些文件」, 拿不到就退回单轮本地清单, 不会放行新改动。
+
+def _read_batch_file(root: Path, env: dict[str, str] | None = None) -> list[str]:
+    """本批清单(每行一条仓库相对路径); 未设环境变量 = 调用方没递清单 => 空表。
+
+    设了就必须整份读到: 只认 root/.git 内的普通文件; 越界 / 符号链接 / 超大 / 非 UTF-8 / 非相对
+    路径一律抛 BatchFileError —— 缺一条路径就是少判一个本批文件, 不能带着残缺清单继续。
     """
     environ = os.environ if env is None else env
-    raw = environ.get(CHANGED_EXTRA_ENV, "").strip()
+    raw = environ.get(BATCH_FILE_ENV, "").strip()
     if not raw:
         return []
     path = Path(raw)
     if not path.is_absolute():
         path = root / path
     try:
-        if path.is_symlink() or not path.is_file():
-            return []
-        resolved = path.resolve()
-        git_dir = (root / ".git").resolve()
-        if resolved.parent != git_dir:
-            return []
-        if path.stat().st_size > CHANGED_EXTRA_MAX_BYTES:
-            return []
-        data = path.read_bytes().decode("utf-8", errors="replace")
-        lines = [line.strip() for line in data.splitlines() if line.strip()]
-        return lines if len(lines) <= CHANGED_EXTRA_MAX_LINES else []
-    except (OSError, ValueError):
-        return []
+        is_regular = path.is_file() and not path.is_symlink()
+        inside_git = path.resolve().parent == (root / ".git").resolve()
+        # 先看大小再读: 超大文件不整份读进内存。
+        if is_regular and inside_git and path.stat().st_size > BATCH_FILE_MAX_BYTES:
+            raise BatchFileError("清单文件超过字节上限")
+        raw_bytes = path.read_bytes() if is_regular and inside_git else None
+    except OSError as exc:
+        raise BatchFileError("清单文件不可读") from exc
+    if not inside_git:
+        raise BatchFileError("清单文件不在本仓 .git 目录内")
+    if raw_bytes is None:
+        raise BatchFileError("清单文件不存在或不是普通文件")
+    if b"\x00" in raw_bytes:
+        raise BatchFileError("清单文件含 NUL 字节")
+    try:
+        data = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise BatchFileError("清单文件不是 UTF-8") from exc
+    lines = [line.strip() for line in data.splitlines() if line.strip()]
+    if len(lines) > BATCH_FILE_MAX_LINES:
+        raise BatchFileError("清单文件超过行数上限")
+    for index, line in enumerate(lines, start=1):
+        posix, win = PurePosixPath(line), PureWindowsPath(line)
+        if (
+            posix.is_absolute() or win.is_absolute() or win.drive or win.root or ".." in posix.parts or
+            ".." in win.parts
+        ):
+            # 只报行号, 不回显内容: 清单路径是外部输入, 不往诊断里带。
+            raise BatchFileError(f"清单第 {index} 行不是仓库相对路径")
+    return lines
+
+
+def _gate_base(root: Path, env: dict[str, str] | None = None) -> str:
+    """对比基线: COMMIT_FLOW_GATE_BASE 钉的 40 位提交哈希(且本仓读得到)才用, 否则 HEAD。
+
+    钉子不可用回落而不是报错: 回落只会让判定更严(本批事件相对提交后 HEAD 不算新增 => 判红), 放不过
+    该红的; 并且闸门自测跑在 ship.commit 的测试闸门里时会继承到别的仓库的哈希, 那里必须当没钉过。
+    """
+    environ = os.environ if env is None else env
+    sha = environ.get(GATE_BASE_ENV, "").strip()
+    if not _COMMIT_SHA_RE.fullmatch(sha):
+        return "HEAD"
+    try:
+        proc = _git("rev-parse", "--verify", "-q", f"{sha}^{{commit}}", cwd=root)
+    except (OSError, subprocess.SubprocessError):
+        return "HEAD"
+    return sha if proc.returncode == 0 else "HEAD"
 
 
 KNOWN_EVENT_COMMANDS = frozenset(task_state.KNOWN_EVENT_COMMANDS)
@@ -78,6 +133,7 @@ _STATUS_RE = re.compile(r"(?m)^\*\*Status:\*\*\s*(.+)$")
 _SUBTASK_ROW_RE = re.compile(r"(?m)^\|\s*\d+\s*\|[^|]*\|\s*([^|]*)\|")
 _SUBTASK_SECTION_RE = re.compile(r"(?ms)^## 子任务状态表\s*\n(.*?)(?=^## |\Z)")
 INVENTORY_SAMPLE = 5
+MISSING_SAMPLE = 5
 
 
 def _utf8_stdout() -> None:
@@ -118,51 +174,48 @@ def _event_keys(data: dict) -> list[tuple[str, ...]]:
     ]
 
 
-def _git_head_has_file(root: Path, rel: str) -> bool | None:
-    """HEAD 里是否已有该路径: True 存在 / False 明确不存在 / None 读失败(fail-closed)。"""
+def _git(*args: str, cwd: Path, timeout: int = 20) -> subprocess.CompletedProcess:
+    """闸门内 git 调用的单点: 输出一律按 UTF-8 解码。
+
+    git 输出是 UTF-8(core.quotepath=off 之后路径原样输出), 不能用裸 text=True 让 locale 去猜 ——
+    非 UTF-8 模式的宿主上中文路径会被解坏, 路径对不上盘就被静默跳过(少判一个本批文件)。
+    """
+    return subprocess.run(
+        ["git", *args],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
+
+
+def _git_head_has_file(root: Path, rel: str, base: str = "HEAD") -> bool | None:
+    """基线(base, 缺省 HEAD)里是否已有该路径: True 存在 / False 明确不存在 / None 读失败(fail-closed)。"""
     try:
-        head = subprocess.run(
-            ["git", "rev-parse", "--verify", "-q", "HEAD^{commit}"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
+        head = _git("rev-parse", "--verify", "-q", f"{base}^{{commit}}", cwd=root)
         if head.returncode != 0:
             return None
-        proc = subprocess.run(
-            ["git", "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", rel],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
+        proc = _git("ls-tree", "-r", "--name-only", "-z", base, "--", rel, cwd=root)
     except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return None
-    # HEAD 可读且 ls-tree 成功: 输出为空即明确「无此路径」; 不能用 cat-file 的
+    # 基线可读且 ls-tree 成功: 输出为空即明确「无此路径」; 不能用 cat-file 的
     # 128 —— 它在缺路径和对象库异常之间不作区分。
     return any(line.strip() == rel for line in proc.stdout.split("\0") if line.strip())
 
 
-def _git_head_events(root: Path, rel: str) -> list[tuple[str, ...]] | None:
-    """HEAD 中同名文件的事件; 仅明确新增 -> 空表; 任何读取异常 -> None。"""
-    exists = _git_head_has_file(root, rel)
+def _git_head_events(root: Path, rel: str, base: str = "HEAD") -> list[tuple[str, ...]] | None:
+    """基线(base, 缺省 HEAD)中同名文件的事件; 仅明确新增 -> 空表; 任何读取异常 -> None。"""
+    exists = _git_head_has_file(root, rel, base)
     if exists is None:
         return None
     if exists is False:
         return []
     try:
-        proc = subprocess.run(
-            ["git", "show", f"HEAD:{rel}"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=20,
-        )
+        proc = _git("show", f"{base}:{rel}", cwd=root)
     except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
@@ -235,8 +288,16 @@ def _associate(
     return machine, legacy
 
 
-def _check_machine(path: Path, root: Path, mb: Path, head_reader, head_has_file) -> tuple[list[str], bool]:
+def _check_machine(
+    path: Path,
+    root: Path,
+    mb: Path,
+    head_reader,
+    head_has_file,
+    base: str = "HEAD",
+) -> tuple[list[str], bool]:
     """返回 (问题行, 本次是否有已知事件)。两个 reader 可注入, 便于确定性单测。"""
+    label = "HEAD" if base == "HEAD" else f"基线 {base[:8]}"
     problems: list[str] = []
     rel = rel_posix(path, root)
     try:
@@ -246,13 +307,13 @@ def _check_machine(path: Path, root: Path, mb: Path, head_reader, head_has_file)
                 "请跑 commands run kb.state -- --check 查看详情"], False
     exists = head_has_file(root, rel)
     if exists is None:
-        return [f"{rel}: HEAD 档案存在性不可读, 无法判定新档/存量 —— fail-closed; "
-                "请确认 HEAD 可读后重试, 不要用本闸门放行"], False
+        return [f"{rel}: {label} 档案存在性不可读, 无法判定新档/存量 —— fail-closed; "
+                f"请确认 {label} 可读后重试, 不要用本闸门放行"], False
     is_new = not exists
     head = head_reader(root, rel)
     if head is None:
-        problems.append(f"{rel}: HEAD 事件基线不可读, 无法证明事件属于本次提交 —— fail-closed; "
-                        "请确认 HEAD 可读后重试, 不要用本闸门放行")
+        problems.append(f"{rel}: {label} 事件基线不可读, 无法证明事件属于本次提交 —— fail-closed; "
+                        f"请确认 {label} 可读后重试, 不要用本闸门放行")
     new_events = _new_known_events(_event_keys(data), head)
     # HEAD 明确无此路径 = 新建档案, 档案本身就是本次机器产物(零事件也不误拦);
     # 但存在性或事件读失败(None)绝不算新档, 上面的 fail-closed 问题行已判红。
@@ -311,11 +372,19 @@ def _inventory_lines(mb: Path, root: Path, changed_legacy: list[Path] | None, al
     return lines
 
 
-def check(root: Path, mb: Path, changed: list[str], *, head_reader=None, head_has_file=None) -> int:
+def check(
+    root: Path,
+    mb: Path,
+    changed: list[str],
+    *,
+    head_reader=None,
+    head_has_file=None,
+    base: str = "HEAD",
+) -> int:
     if head_reader is None:
-        head_reader = _git_head_events  # 运行期解析, 便于测试注入而不改调用面
+        head_reader = functools.partial(_git_head_events, base=base)  # 运行期解析, 便于测试注入而不改调用面
     if head_has_file is None:
-        head_has_file = _git_head_has_file  # 同上: 存量/新档判定的单点
+        head_has_file = functools.partial(_git_head_has_file, base=base)  # 同上: 存量/新档判定的单点
     machine, legacy = _associate(root, mb, changed, head_has_file)
     if not machine and not legacy:
         sys.stderr.write(
@@ -328,7 +397,7 @@ def check(root: Path, mb: Path, changed: list[str], *, head_reader=None, head_ha
     problems: list[str] = []
     event_count = 0
     for path in machine:
-        found, has_event = _check_machine(path, root, mb, head_reader, head_has_file)
+        found, has_event = _check_machine(path, root, mb, head_reader, head_has_file, base)
         problems.extend(found)
         event_count += int(has_event)
         if not has_event:
@@ -346,10 +415,29 @@ def check(root: Path, mb: Path, changed: list[str], *, head_reader=None, head_ha
             sys.stderr.write(f"  {problem}\n")
         return 1
 
+    base_note = "" if base == "HEAD" else f", 基线 {base[:8]}(提交前 HEAD)"
     print(f"提交闸门 OK: 机器档案 {len(machine)} 份(本次新增事件 {event_count} 份)/"
-          f"存量档案 {len(legacy)} 份, 只读零写入")
+          f"存量档案 {len(legacy)} 份, 只读零写入{base_note}")
     for line in _inventory_lines(mb, root, legacy, all_rows=False):
         print(line)
+    return 0
+
+
+def _empty_verdict(deleted: list[str], dangling: list[str]) -> int:
+    """--from-git 可判清单为空时的裁决 —— 按「空是怎么来的」分, 不一刀切放行也不一刀切判红。
+
+    放行只留给 git status 一行都没报的真·无改动; 删除件与悬空符号链接不入检查面, 但它们是改动,
+    整批只有它们时同样要有记账事件(与纯删除批次同一口径)。
+    """
+    if deleted or dangling:
+        kinds = [f"{len(bucket)} 个{label}" for bucket, label in ((deleted, "删除件"), (dangling, "悬空符号链接")) if bucket]
+        sys.stderr.write(
+            f"[STOP] 提交闸门: 本批只有 {' 与 '.join(kinds)}, 没有任何记账事件(它们不入检查面)\n"
+            "  下一步: 这类批次同样要有工位档案 —— 同一条提交里带上 kb.step / kb.wrap 事件"
+            "(commands run kb.step / kb.wrap), 再提交\n"
+        )
+        return 1
+    print("提交闸门 OK: 本次改动 0 个文件(git 无改动), 无可判对象 —— 放行")
     return 0
 
 
@@ -371,7 +459,8 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument(
         "--from-git",
         action="store_true",
-        help="本次改动清单改从 `git status --porcelain -uall` 现算 (与 gate 引擎同源); "
+        help="本次改动清单改从 `git status --porcelain -uall` 现算 (与 gate 引擎同源), 并入 "
+        "COMMIT_FLOW_GATE_BATCH_FILE 指向的本批清单(提交流水线合流复跑用); "
         "供全库改名这类超长清单的聚合闸门使用, 零位置参数场景专用"
     )
     p_check.add_argument("--root")
@@ -389,50 +478,84 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         return 0
     files = list(args.files)
+    base = _gate_base(root)
     if args.from_git:
         if files:
             sys.stderr.write("--from-git 与位置参数互斥: 二选一。\n")
             return 2
+        # 先读清单文件再跑 status: 调用方承诺了清单却读不到时, 不拿一份残缺/空清单往下判。
+        try:
+            batch = _read_batch_file(root)
+        except BatchFileError as exc:
+            sys.stderr.write(f"--from-git: 本批清单文件读不到({exc}) —— fail-closed, 不按空清单继续。\n")
+            return 2
         # 与 gate 引擎 changed_files() 同源: porcelain -uall, rename 取新路径,
         # staged 与 unstaged 合并 (提交前两者都在本批内)。
-        proc = subprocess.run(
-            ["git", "-c", "core.quotepath=off", "status", "--porcelain", "-uall"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
+        proc = _git("-c", "core.quotepath=off", "status", "--porcelain", "-uall", cwd=root, timeout=60)
         if proc.returncode != 0:
             sys.stderr.write("--from-git: git status 读取失败 (rc 非 0)。\n")
             return 2
         seen: set[str] = set()
+        deleted: list[str] = []
+        dangling: list[str] = []
+        rows = 0  # status 输出的非空行数
+        unparsed = 0  # 其中解析不出路径的行数
         for line in proc.stdout.splitlines():
-            if not line.strip() or len(line) < 4:
+            if not line.strip():
                 continue
-            path = line[3:].strip()
+            rows += 1
+            path = line[3:].strip() if len(line) >= 4 else ""
             if " -> " in path:
                 path = path.split(" -> ")[-1].strip()
+            if not path:
+                unparsed += 1
+                continue
+            if path in seen:
+                continue
             # 与 ctx["changed"] = present 同口径: 已删除的工作树件不入检查面 ——
             # 否则 _associate 认成 task-yaml 后 read 读不到, 误判「机器区被手改」。
-            if path and path not in seen and (root / path).exists():
+            if (root / path).exists():
                 seen.add(path)
                 files.append(path)
-        # 合流复跑补集: 与 <changed:> 的 changed_for_expand 同源, 补回 git status 看不到的
-        # 远端合入文件(它们不产生本地 diff)。去重保序, 同样过滤已删除件。
-        for path in _read_changed_extra(root):
+            elif "D" in line[:2]:
+                seen.add(path)
+                deleted.append(path)
+            elif os.path.lexists(root / path):
+                # 悬空符号链接: 盘上有链接、目标不存在。不入检查面, 但它是改动, 不能算进「无改动」。
+                seen.add(path)
+                dangling.append(path)
+            else:
+                # 不是删除件却不在盘上: 路径多半被解坏了(或 status 与树对不上)。
+                unparsed += 1
+        if unparsed:
+            # status 有行解析不出路径、或对不上工作区: 清单已不可信, 不是「无改动」。
+            sys.stderr.write(
+                f"--from-git: git status 有 {unparsed}/{rows} 行解析不出路径或对不上工作区 —— "
+                "fail-closed, 不按空清单放行。\n"
+            )
+            return 2
+        # 合流复跑轮的本批清单: 提交之后树已净, status 看不到它。去重保序, 同样过滤已删除件。
+        for path in batch:
             if path not in seen and (root / path).exists():
                 seen.add(path)
                 files.append(path)
-        # 一次性取 HEAD 全路径集合, 注入查表闭包 —— 否则 _git_head_has_file 对每个
+        missing = [path for path in batch if not (root / path).exists()]
+        if missing:
+            # 承诺了清单却有路径不在工作区(合流时被远端改名/删除?): 清单与树对不上。少一条就是少判一个
+            # 本批文件, 全少就是「不判本批直接放行」—— 两种都不能当空清单继续。
+            sample = "、".join(missing[:MISSING_SAMPLE]
+                             ) + (f" 等 {len(missing)} 条" if len(missing) > MISSING_SAMPLE else "")
+            sys.stderr.write(
+                f"--from-git: 本批清单 {len(missing)}/{len(batch)} 条不在工作区({sample}), "
+                "清单与工作区对不上 —— fail-closed, 不按残缺清单继续。\n"
+            )
+            return 2
+        if not files:
+            return _empty_verdict(deleted, dangling)
+        # 一次性取基线全路径集合, 注入查表闭包 —— 否则 _git_head_has_file 对每个
         # 改动文件调一次 git ls-tree, 1793 件就 1793 次进程, 60s 闸门必超时。
         try:
-            tree = subprocess.run(
-                ["git", "-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", "-z", "HEAD"],
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                timeout=60,
-            )
+            tree = _git("-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", "-z", base, cwd=root, timeout=60)
             if tree.returncode == 0:
                 head_paths = {p for p in tree.stdout.split("\0") if p}
                 head_has_file = lambda r, rel: rel in head_paths
@@ -440,8 +563,12 @@ def main(argv: list[str] | None = None) -> int:
                 head_has_file = None  # 读失败不注入, check 内部逐文件走 fail-closed 原判据
         except (OSError, subprocess.SubprocessError):
             head_has_file = None
-        return check(root, mb, files, head_has_file=head_has_file) if head_has_file else check(root, mb, files)
-    return check(root, mb, files)
+        return check(root, mb, files, head_has_file=head_has_file,
+                     base=base) if head_has_file else check(root, mb, files, base=base)
+    if not files:
+        sys.stderr.write("[STOP] 提交闸门: 未给改动清单(位置参数为空) —— 传入本次改动文件, 或改用 --from-git\n")
+        return 1
+    return check(root, mb, files, base=base)
 
 
 if __name__ == "__main__":

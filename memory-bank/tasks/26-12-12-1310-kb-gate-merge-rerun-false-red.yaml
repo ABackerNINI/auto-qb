@@ -3,13 +3,55 @@ topic: kb-gate-merge-rerun-false-red
 plan: ''
 issues:
 - memory-bank/issues/26-12-12-1310-bug-kb-gate-merge-rerun-false-red.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
+  state: done
+  evidence: '复验仍复现(2026-12-12 16:4x): 合流复跑轮三种输入(补集含他人 task 档案 / 补集含不挂档案 KB 文件 / 补集为空)与纯删除批次均判红, 黑盒实测; 设计经两轮 grilling 拍板'
+  updated: 2026-12-12 16:44
+- id: fix
+  state: done
+  evidence: 复跑轮清单换回本批(经清单文件递入), 基线钉提交前 HEAD, 远端合入面不再喂给 kb.gate; 清单文件读不到判红; 空清单按来源分三种(git 无改动放行 / 全是删除判红 / 没给清单判红); 流水线文档、流程约定、两处配置注释同步
+  updated: 2026-12-12 17:10
+- id: guard
+  state: done
+  evidence: '端到端守阵六条(临时仓库真跑编排与真闸门脚本, 修复前红修复后绿); 闸门单元测试改钉并新增; 变异验证: 废掉基线钉子后两条守阵即红; 坑档 commit-gate-rerun-false-red 入库并同步坑档计数'
+  updated: 2026-12-12 17:10
+- id: close
   state: open
   evidence: ''
-  updated: 2026-12-12 13:10
-events: []
+  updated: 2026-12-12 16:44
+events:
+- time: 2026-12-12 16:44
+  command: kb.step
+  step: fix
+  from: open
+  to: open
+- time: 2026-12-12 16:44
+  command: kb.step
+  step: guard
+  from: open
+  to: open
+- time: 2026-12-12 16:44
+  command: kb.step
+  step: close
+  from: open
+  to: open
+- time: 2026-12-12 16:44
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-12 17:10
+  command: kb.step
+  step: fix
+  from: open
+  to: done
+- time: 2026-12-12 17:10
+  command: kb.step
+  step: guard
+  from: open
+  to: done
 hold: ''
-checksum: 5af6f1ee3b31797812e7caf6ac36784e59e1fe57b07106c9bb818569ebc8e855
+checksum: 32f136022d055a8ea4d6f64141ab910fff771ecc418fc68cab3981d0ce77f255

@@ -1,0 +1,63 @@
+id: "commit-gate-rerun-false-red"
+class: "git"
+title: "聚合语义闸门在合流复跑里被喂了别人的改动面"
+triggers:
+  - "合流复跑判红"
+  - "没有新增已知记账事件"
+  - "提交成功未推送"
+  - "分叉提交推送被挂"
+  - "闸门复跑误判"
+  - "本次改动 0 个文件"
+  - "纯删除批次提交不了"
+tags:
+  - git
+  - ship-commit
+  - false-signal
+trigger: >-
+  ship.commit 内部同步把远端提交 rebase 进来之后复跑闸门(结果行上面有「同步: ... → rebase 重放本地 N 笔」那行),
+  kb.gate 这一轮报「本次改动了机器区/关联工位件, 但没有新增已知记账事件」, 点名的却是远端作者刚记过账的 task 档案;
+  或者报「本次改动 0 个文件, 未关联任何 task 机器档案」; 结果行停在「提交成功 <hash>(未推送)」。
+  同根的另外两处: 干净树上手跑 kb.gate --from-git 判红; 一批改动只有删除时提交不了。
+diagnose: >-
+  先看点名的是不是别人的档案: git show --stat <本批提交> 里没有这些路径, 就不是本批漏记账。
+  再看阶段: 红出现在「合并远端后复跑」那一轮 = 提交之后树已净, 闸门自己从 git status 拿不到本批清单。
+  复跑轮的输入有两样: 清单(本批文件, 经 COMMIT_FLOW_GATE_BATCH_FILE 指向的 .git/kb_gate_batch 递进去)
+  和基线(提交前 HEAD, COMMIT_FLOW_GATE_BASE)。基线缺了必红(本批事件相对提交后 HEAD 不算新增); 清单缺了
+  则相反 —— 树净被读成空清单, 复跑等于没判本批(修之前只有补集非空时才红)。两样都要核。
+  kb.gate 是「每次提交都命中」的闸门, 绿结果缓存从不复用, 两轮都真跑, 别指望凭据复用把它绕过去。
+fix: >-
+  2026-12-12 起已修(issue 26-12-12-1310): 复跑轮 commit.py 递给 kb.gate 的是本批清单, 基线钉在提交前 HEAD;
+  远端合入面只喂 <changed:> 的逐文件闸门。修后的三条边界: 清单文件设了却读不到、清单里有路径不在工作区、
+  或 git status 有行解析不出路径/对不上工作区, 一律判红退出(不当空清单);
+  空清单 git 确认无改动才放行, 全是删除或悬空符号链接判红, 没给清单判红; 基线钉子不可用回落 HEAD(只会更严)。
+  再遇到同类红先分清是哪一种: 点名本批档案且本批确实没补 kb.step/kb.wrap 事件 = 真漏记账, 补事件再重跑
+  ship.commit; 纯删除批次 = 同一条提交里带上记账事件; 干净树上手跑 = 现在直接放行。
+  设计教训(给以后加闸门的人): 聚合语义闸门(判「本批有没有 X」)的输入必须是本批 + 同一基线, 不能靠闸门自查
+  git status, 更不能把远端合入面并进它的清单 —— 那是别人的提交, 相对本批基线必然没有本批事件。
+  逐文件闸门(日期/HTML 检查)吃远端合入面是对的, 两者别混。
+guard: ".commands/my-commit-flow/scripts/test_commit.py::test_post_rebase_rerun_real_kb_gate_catches_broken_batch_archive"
+
+recurrence_log: []
+notes: >-
+  根因两层: 1) 清单主体错 —— 12-03 全库改名适配(提交 2d41e3001)把 kb.gate 改成 --from-git 自查 git status,
+  提交后树已净算不出本批文件, 于是加了条补丁把远端合入的文件写进清单文件喂给它; 2) 对比基线错 —— 判新增事件是和 HEAD 比,
+  复跑时 HEAD 已含本批事件。入池时的修法建议(保留补集只免记账判定 / 空清单一刀切放行 / 输出分层)都没覆盖第二层, 故改道。
+  守阵取真红对照而不是绿用例: 复跑轮不递清单、或改递远端补集, 树都是净的, 绿用例照样绿(变异实测只有真红对照先红)。
+  其它守阵: 同文件 test_post_rebase_rerun_real_kb_gate_judges_own_batch_not_remote /
+  test_post_rebase_rerun_real_kb_gate_green_when_remote_skips_kb /
+  test_post_rebase_rerun_real_kb_gate_new_archive_stays_green /
+  test_post_rebase_rerun_real_kb_gate_catches_broken_batch_archive(真红对照: 坏档折进提交、树净, 红只可能来自清单通道; 主守阵) /
+  test_post_rebase_rerun_hands_own_batch_to_kb_gate /
+  test_post_rebase_rerun_cleanup_survives_gate_crash /
+  test_first_round_real_kb_gate_delete_only_batch_is_red_with_count /
+  test_first_round_real_kb_gate_keeps_non_ascii_path_in_list(闸门内 git 输出钉 UTF-8 解码) /
+  test_kb_gate_through_commands_engine_honours_batch_channel(经命令引擎真跑);
+  闸门单元测试 tests/unit/test_memory_bank_commit_gate.py 的 test_rerun_contract_pinned_base_restores_first_round_verdict /
+  test_rerun_contract_new_archive_needs_pinned_base / test_batch_file_is_authoritative_when_promised /
+  test_from_git_batch_partially_missing_fails_closed_in_main / test_from_git_status_rows_unparseable_fails_closed_in_main。
+  绿用例证明不了清单通道在干活(不递清单时树净也会放行): 这条通道靠真红对照守, 变异实测不递清单 / 递补集都是它先红。
+  通道变量会随进程树传进闸门里的测试: test_memory_bank_commit_gate.py 用 autouse 夹具清掉继承值, 否则本文件在复跑轮
+  当闸门跑时会拿真实仓库的清单路径判「读不到」。
+  原守阵全把闸门引擎换成空壳, 所以这个 bug 能一路绿着上线 —— 涉及「两轮之间状态变化」的闸门, 守阵必须真跑闸门脚本。
+  同族: self-rewrite-config(同样是提交后 rebase 引起的复跑语义问题)。
+status: solved

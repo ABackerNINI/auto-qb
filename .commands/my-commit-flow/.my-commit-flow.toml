@@ -273,11 +273,16 @@ match = [""]
 # 2026-12-03 全库改名适配: `<changed:*>` 展开 1793 个路径 = 15 万字符, 超过 cmd.exe
 # 8191 上限; 本闸门 shard=false(聚合语义, 分片会让子集各自判红), 故改由脚本自带
 # --from-git 从 git 现算同一份清单 (changed_files 同源), 判据/诊断一字未动。
+# 2026-12-12 (issue 26-12-12-1310): 提交后的合流复跑那一轮树已净, --from-git 算不出本批文件 --
+# commit.py 经清单文件递本批清单, 基线钉提交前 HEAD(COMMIT_FLOW_GATE_BASE); 远端合入面不喂给它
+# (那是别人的提交, 喂进去会把远端作者的档案判成本批漏记账)。空清单按来源裁决: git 确认无改动放行 /
+# 全是删除或悬空符号链接判红 / 没给清单判红; 清单文件设了却读不到、或有路径不在工作区则判红, 不当空清单。
+# 细则见 references/pipeline.md。
 run   = ["python <skill-dir:commands>/scripts/run.py run kb.gate -- --from-git"]
 auto  = true
 shard = false
 timeout = 120
-note  = "工位档案闸门: 改了文件却无关联 task 机器 YAML/存量 .md 档案即红(D15), 指路 kb.new; 有机器区改动却无本次记账事件即红, 指路 kb.step/kb.wrap, 复用 P4 的 kb.state --check --require-wrap; 存量 .md 参与只出清单不批量改; 整条闸门只读零写入; 清单走 --from-git 以容纳全库改名的大批量提交"
+note  = "工位档案闸门: 改了文件却无关联 task 机器 YAML/存量 .md 档案即红(D15), 指路 kb.new; 有机器区改动却无本次记账事件即红, 指路 kb.step/kb.wrap, 复用 P4 的 kb.state --check --require-wrap; 存量 .md 参与只出清单不批量改; 整条闸门只读零写入; 清单走 --from-git 以容纳全库改名的大批量提交; 合流复跑吃本批清单 + 提交前 HEAD 基线(不吃远端合入面); 空清单: git 确认无改动放行 / 全是删除或悬空符号链接判红 / 没给清单判红"
 
 [[gates]]
 # 空串 = 每次提交都命中(哨兵, 由 gates_for 在 glob 匹配前短路 —— 空串不是 glob, 匹配不到任何路径)。

@@ -94,8 +94,8 @@ timeout = 60
 [tasks."kb.gate"]
 run     = ["uv run python <skill-dir:memory-bank>/scripts/check_commit_gate.py check <args>"]
 timeout = 60
-when    = "提交前只读判改动是否有工位档案与本次记账事件（闸门挂 ship.commit/ship.gate，位置参数 = 本次改动文件）"
-note    = "P5 D15-D20: 无关联 task 机器 YAML 且无存量 .md 档案 -> rc=1 指路 kb.new; 有机器区改动但无新已知事件 -> rc=1 指路补记账; P4 的 kb.state --check --require-wrap 检查面直接复用; 存量档案参与只出清单不改、不判红; 全程零写入"
+when    = "提交前只读判改动是否有工位档案与本次记账事件（闸门挂 ship.commit/ship.gate；清单 = 位置参数或 --from-git）"
+note    = "P5 D15-D20: 无关联 task 机器 YAML 且无存量 .md 档案 -> rc=1 指路 kb.new; 有机器区改动但无新已知事件 -> rc=1 指路补记账; P4 的 kb.state --check --require-wrap 检查面直接复用; 存量档案参与只出清单不改、不判红; 全程零写入。清单与基线两条通道(issue 26-12-12-1310): --from-git 的清单 = git status + COMMIT_FLOW_GATE_BATCH_FILE 指向的本批清单(ship.commit 合流复跑那一轮递进来, 提交后树已净 status 看不到本批); 对比基线缺省 HEAD, COMMIT_FLOW_GATE_BASE 钉的提交前哈希(本仓读得到)优先。空清单按来源裁决: git 确认无改动放行并明示 / 全是删除或悬空符号链接判红(这类批次同样要有记账事件) / 调用方没给清单判红; 清单文件设了却读不到、清单里有路径不在工作区、或 git status 有行解析不出路径 rc=2, 不当空清单"
 
 [tasks."kb.legacy"]
 tier = 2

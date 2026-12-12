@@ -12,9 +12,22 @@
 - test_legacy_md_participation_is_green_with_inventory: 存量 .md 参与 -> 放行并出清单, 存量件零改动
 - test_inventory_counts_drift_and_samples_paths: 只读清单给总数/漂移数/抽样路径, --all 展开
 - test_gate_wiring_uses_commands_task_id_and_aggregate_shard: 闸门走 kb.gate task id, 配置标 shard=false, 清单钉死 --from-git(超长清单不能回退 <changed:*>)
-- test_from_git_merges_changed_extra_from_env_file: 合流复跑补集经环境变量文件并入 --from-git 清单(去重保序), 越界/符号链接/坏编码 fail-open
-- test_from_git_collects_rename_new_path_dedups_and_injects_head: --from-git 取 rename 新路径/去重/注入 HEAD 查表, 失败与混参 fail-closed
-- test_from_git_merges_extra_in_main_and_skips_deleted: main 级补集合并与已删除件过滤, ls-tree 失败回落原判据
+- test_batch_file_is_authoritative_when_promised: 合流复跑轮本批清单文件: 没设环境变量=没递清单; 设了必须整份读到, 越界/符号链接/超大/坏编码/非法路径一律抛错
+- test_from_git_batch_file_unreadable_fails_closed_in_main: 清单文件读不到 rc=2 且不进入判定(空清单会放行, 不能当空继续)
+- test_from_git_batch_all_missing_fails_closed_in_main: 承诺了非空清单却一条都不在工作区 rc=2, 不按「无改动」放行
+- test_from_git_batch_partially_missing_fails_closed_in_main: 清单一部分不在工作区同样 rc=2(残缺清单 = 少判本批), 缺得多只抽样点名
+- test_from_git_status_rows_unparseable_fails_closed_in_main: git status 行解析不出路径/对不上工作区 rc=2, 不当「无改动」放行
+- test_from_git_dangling_symlink_only_is_red_not_clean: 只有悬空符号链接的批次判红并点名 —— 放行只留给 status 一行都没报的真·无改动
+- test_gate_script_pins_utf8_on_git_output: 闸门内 git 输出显式 UTF-8 解码(裸 text=True 会把中文路径解坏而漏判)
+- test_from_git_collects_rename_new_path_dedups_and_injects_head: --from-git 取 rename 新路径/去重/注入基线查表, 失败与混参 fail-closed
+- test_from_git_merges_batch_in_main_and_skips_deleted: main 级清单文件合并与已删除件过滤, ls-tree 失败回落原判据
+- test_from_git_clean_tree_passes_with_explicit_line: git 确认无改动 -> 放行并明示「无可判对象」
+- test_from_git_delete_only_is_red_with_count: 有改动但全是删除 -> 判红并指明删除件数, 不误报「未关联」
+- test_positional_empty_list_is_red_as_missing: 位置参数零个文件 -> 判红指路(多半是漏传)
+- test_gate_base_pin_rules: 基线钉子只认「40 位哈希且本仓读得到」, 否则回落 HEAD; git 超时/起不来也回落
+- test_pinned_base_fail_closed_messages_name_the_baseline: 钉了基线的 fail-closed 文案点名基线短哈希, 不写死 HEAD
+- test_rerun_contract_pinned_base_restores_first_round_verdict: 树已净 + 清单文件 + 钉基线 => 本批追加的事件算本次新增(与首轮同一结论); 不钉基线 => 假红
+- test_rerun_contract_new_archive_needs_pinned_base: 同契约的新档路: 钉基线才算新档(零事件放行), 不钉 => 被当成存量且零事件判红
 
 - test_new_md_cannot_impersonate_frozen_legacy: 新建 tasks/*.md 不算存量, 不能绕开无档案硬拦
 - test_unreadable_head_baseline_fails_closed: HEAD 事件基线读不到时不能把旧事件算本次, 判红
@@ -29,6 +42,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,6 +50,7 @@ from types import SimpleNamespace
 import pytest
 
 from kb_test_support import ROOT, SKILL_SCRIPTS, _p2_fixture, _timekit
+from test_platform_tolerance_guards import check_text_subprocess
 
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
@@ -46,6 +61,18 @@ import timekit  # noqa: E402
 import check_commit_gate as gate  # noqa: E402
 
 TOPIC = "gate-topic"
+
+
+@pytest.fixture(autouse=True)
+def _no_inherited_gate_channel(monkeypatch) -> None:
+    """清掉可能从外层 ship.commit 合流复跑轮继承来的两条闸门通道变量。
+
+    本文件会在 ship.commit 的复跑轮里当闸门真跑(test.full) —— 那时进程环境里带着**真实仓库**的清单文件
+    路径与基线哈希。闸门设了清单变量就必须读到、读不到即 fail-closed: 不清的话临时目录里每条 --from-git
+    用例都以「清单读不到」判红, 且只在分叉提交的复跑轮冒头。
+    """
+    monkeypatch.delenv(gate.BATCH_FILE_ENV, raising=False)
+    monkeypatch.delenv(gate.GATE_BASE_ENV, raising=False)
 
 
 def _snap(root: Path) -> dict[str, bytes]:
@@ -206,36 +233,314 @@ def test_gate_wiring_uses_commands_task_id_and_aggregate_shard() -> None:
     assert "shard = false" in block[1].split("[[gates]]", 1)[0], "聚合语义闸门不可分片"
 
 
-def test_from_git_merges_changed_extra_from_env_file(tmp_path: Path) -> None:
-    """合流复跑补集: 远端 rebase 合入文件不产生本地 diff, 须经补集文件并入闸门清单。
+class _Proc:
+    def __init__(self, rc: int, out: str) -> None:
+        self.returncode, self.stdout, self.stderr = rc, out, ""
 
-    git status 看不到它们; 若漏掉, 合流后第二轮闸门(唯一能扫到的一轮)形同虚设。
+
+def _git_ok(argv, **_kwargs) -> _Proc:
+    """git 全部成功且无输出(干净树 / 空基线)的替身。"""
+    return _Proc(0, "")
+
+
+def test_batch_file_is_authoritative_when_promised(tmp_path: Path, monkeypatch) -> None:
+    """合流复跑轮的本批清单: 没设环境变量 = 调用方没递清单; 设了就必须整份读到, 读不到抛错。
+
+    不能 fail-open(issue 26-12-12-1310): 空清单在「git 确认无改动」时放行, 读不到被当成空就等于
+    复跑轮不判本批。
     """
     git_dir = tmp_path / ".git"
     git_dir.mkdir()
-    extra = git_dir / "kb_gate_changed_extra"
-    extra.write_text("memory-bank/tasks/a.yaml\nmemory-bank/plans/b.html\n", encoding="utf-8")
-    env = {gate.CHANGED_EXTRA_ENV: str(extra)}
-    assert gate._read_changed_extra(tmp_path,
-                                    env) == ["memory-bank/tasks/a.yaml", "memory-bank/plans/b.html"], "补集路径逐条读入且保序"
-    assert gate._read_changed_extra(tmp_path, {}) == [], "未设环境变量 => 首轮闸门不注入补集"
-    assert gate._read_changed_extra(tmp_path, {gate.CHANGED_EXTRA_ENV: str(git_dir / "missing")
-                                              }) == [], ("补集文件读不到时 fail-open 为空表, 不打断首轮闸门")
-    # 越界路径 / 符号链接 / 坏编码 / 超大文件都不许注入
-    outside = tmp_path.parent / "outside-extra"
+    batch = git_dir / "kb_gate_batch"
+    batch.write_text("memory-bank/tasks/a.yaml\nmemory-bank/plans/b.html\n", encoding="utf-8")
+    env = {gate.BATCH_FILE_ENV: str(batch)}
+    assert gate._read_batch_file(tmp_path, env) == ["memory-bank/tasks/a.yaml", "memory-bank/plans/b.html"], "清单逐条读入且保序"
+    assert gate._read_batch_file(tmp_path, {}) == [], "未设环境变量 => 调用方没递清单"
+    relative = {gate.BATCH_FILE_ENV: str(Path(".git") / "kb_gate_batch")}
+    assert gate._read_batch_file(tmp_path,
+                                 relative) == ["memory-bank/tasks/a.yaml", "memory-bank/plans/b.html"], "相对路径按仓库根解"
+    batch.write_text("\n\n", encoding="utf-8")
+    assert gate._read_batch_file(tmp_path, env) == [], "清单文件为空 = 本批确实没有可判文件"
+
+    def refused(env_override: dict, why: str) -> None:
+        with pytest.raises(gate.BatchFileError) as excinfo:
+            gate._read_batch_file(tmp_path, env_override)
+        assert why in str(excinfo.value), "拒绝原因要指名是哪一条不合规"
+
+    refused({gate.BATCH_FILE_ENV: str(git_dir / "missing")}, "清单文件不存在或不是普通文件")
+    refused({gate.BATCH_FILE_ENV: str(tmp_path / "kb_gate_batch")}, "清单文件不在本仓 .git 目录内")  # 仓库根下也不行
+    outside = tmp_path.parent / "outside-batch"
     outside.write_text("memory-bank/tasks/x.md\n", encoding="utf-8")
-    assert gate._read_changed_extra(tmp_path,
-                                    {gate.CHANGED_EXTRA_ENV: str(outside)}) == [], ("只认 root/.git 内的补集文件, 拒绝仓库外任意路径")
-    link = git_dir / "linked-extra"
+    refused({gate.BATCH_FILE_ENV: str(outside)}, "清单文件不在本仓 .git 目录内")
+    link = git_dir / "linked-batch"
     try:
         link.symlink_to(outside)
-        assert gate._read_changed_extra(tmp_path, {gate.CHANGED_EXTRA_ENV: str(link)}) == [], ("符号链接不认, 防绕界读")
+        refused({gate.BATCH_FILE_ENV: str(link)}, "不在本仓 .git 目录内")  # 符号链接按解析后的真实位置判
     except OSError:  # 平台不支持符号链接时跳过该分支
         pass
-    extra.write_bytes(b"\xff\xfe\x00bad")
-    assert gate._read_changed_extra(tmp_path, env) == ["\ufffd\ufffd\x00bad"], "坏字节 replace 解码不抛异常"
-    extra.write_text("x" * (gate.CHANGED_EXTRA_MAX_BYTES + 1), encoding="utf-8")
-    assert gate._read_changed_extra(tmp_path, env) == [], "超字节上限的补集文件整份拒绝, 不拖垮闸门"
+    monkeypatch.setattr(gate, "BATCH_FILE_MAX_BYTES", 16)
+    batch.write_text("memory-bank/tasks/a.yaml\n", encoding="utf-8")
+    read_calls: list[Path] = []
+    real_read_bytes = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: read_calls.append(self) or real_read_bytes(self))
+    refused(env, "清单文件超过字节上限")
+    assert read_calls == [], "超大清单先看大小再拒, 不整份读进内存"
+    monkeypatch.setattr(Path, "read_bytes", real_read_bytes)
+    monkeypatch.setattr(gate, "BATCH_FILE_MAX_LINES", 2)
+    batch.write_text("a\nb\nc\n", encoding="utf-8")
+    refused(env, "清单文件超过行数上限")
+    batch.write_bytes(b"a\x00b")
+    refused(env, "清单文件含 NUL 字节")
+    batch.write_bytes(b"\xff\xfebad")
+    refused(env, "清单文件不是 UTF-8")
+    for bad in (
+        b"/etc/passwd\n",
+        b"C:/x\n",
+        b"C:\\x\n",
+        b"\\\\srv\\share\\x\n",
+        b"../x\n",
+        b"..\\x\n",
+        b"C:x\n",
+    ):
+        batch.write_bytes(bad)
+        refused(env, "不是仓库相对路径")  # 绝对路径 / 盘符相对 / UNC / 上跳
+    batch.write_bytes(b"../SECRET-TOKEN\n")
+    with pytest.raises(gate.BatchFileError) as excinfo:
+        gate._read_batch_file(tmp_path, env)
+    assert "SECRET-TOKEN" not in str(excinfo.value), "拒绝信息只报行号, 不回显清单内容"
+
+
+def test_from_git_batch_file_unreadable_fails_closed_in_main(tmp_path: Path, monkeypatch, capsys) -> None:
+    """设了清单文件却读不到: rc=2 且不进入判定 —— 不能把读不到当成空清单放行。"""
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir()
+    monkeypatch.setenv(gate.BATCH_FILE_ENV, str(git_dir / "missing"))
+    monkeypatch.setattr(gate.subprocess, "run", _git_ok)
+    judged = []
+    monkeypatch.setattr(gate, "check", lambda *a, **kw: judged.append(1) or 0)
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 2
+    assert "本批清单文件读不到" in capsys.readouterr().err
+    assert judged == [], "清单读不到时不得进入判定(空清单会被放行)"
+
+
+def test_from_git_batch_all_missing_fails_closed_in_main(tmp_path: Path, monkeypatch, capsys) -> None:
+    """承诺了非空清单却一条都不在工作区: 不是「无改动」, 是清单与树对不上 —— rc=2, 不按空清单放行。"""
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir()
+    (git_dir / "kb_gate_batch").write_text("memory-bank/tasks/gone.yaml\n", encoding="utf-8")
+    monkeypatch.setenv(gate.BATCH_FILE_ENV, str(git_dir / "kb_gate_batch"))
+    monkeypatch.setattr(gate.subprocess, "run", _git_ok)
+    judged = []
+    monkeypatch.setattr(gate, "check", lambda *a, **kw: judged.append(1) or 0)
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "本批清单 1/1 条不在工作区(memory-bank/tasks/gone.yaml)" in err
+    assert judged == [], "清单与树对不上时不得进入判定(空清单会被放行)"
+
+
+def test_from_git_batch_partially_missing_fails_closed_in_main(tmp_path: Path, monkeypatch, capsys) -> None:
+    """清单里只有一部分不在工作区(合流时被远端改名/删除)同样 rc=2: 带着残缺清单往下判 = 少判本批文件。
+    缺得多了只抽样点名并给总数。"""
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir()
+    (tmp_path / "memory-bank").mkdir()
+    (tmp_path / "memory-bank" / "live.yaml").write_text("x", encoding="utf-8")
+    gone = [f"memory-bank/plans/gone-{index}.html" for index in range(7)]
+    batch = git_dir / "kb_gate_batch"
+    batch.write_text("memory-bank/live.yaml\n" + "\n".join(gone) + "\n", encoding="utf-8")
+    monkeypatch.setenv(gate.BATCH_FILE_ENV, str(batch))
+    monkeypatch.setattr(gate.subprocess, "run", _git_ok)
+    judged = []
+    monkeypatch.setattr(gate, "check", lambda *a, **kw: judged.append(1) or 0)
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "本批清单 7/8 条不在工作区(memory-bank/plans/gone-0.html" in err and "等 7 条" in err, err
+    assert "gone-5.html" not in err, "抽样只点名前 5 条"
+    assert judged == [], "残缺清单不得进入判定"
+
+
+def test_from_git_status_rows_unparseable_fails_closed_in_main(tmp_path: Path, monkeypatch, capsys) -> None:
+    """git status 有行解析不出路径、或路径对不上工作区: rc=2 —— 当成「无改动」放行等于不判本批。
+
+    对不上工作区的典型: 非 UTF-8 宿主上中文路径被按 locale 解坏, 盘上找不到那个路径。
+    """
+    judged = []
+    monkeypatch.setattr(gate, "check", lambda *a, **kw: judged.append(1) or 0)
+    for status in (" M memory-bank/tasks/\ufffd\ufffd.yaml\n", "M \n"):
+        monkeypatch.setattr(gate.subprocess, "run", lambda argv, status=status, **kw: _Proc(0, status))
+        assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 2, status
+        assert "git status 有 1/1 行解析不出路径或对不上工作区" in capsys.readouterr().err
+    assert judged == []
+
+
+def test_from_git_dangling_symlink_only_is_red_not_clean(tmp_path: Path, monkeypatch, capsys) -> None:
+    """只有悬空符号链接的批次: 它不入检查面, 但 git 有改动 —— 判红并点名。
+
+    放行只留给 status 一行都没报的真·无改动: 把它报成「git 无改动」等于这种批次不经任何记账就能提交。
+    """
+    dangling = tmp_path / "dangling"
+    try:
+        dangling.symlink_to(tmp_path / "nowhere")
+    except OSError:
+        pytest.skip("平台不支持符号链接, 造不出悬空链接形态")
+    monkeypatch.setattr(gate.subprocess, "run", lambda argv, **kw: _Proc(0, "?? dangling\n"))
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 1
+    captured = capsys.readouterr()
+    assert "本批只有 1 个悬空符号链接" in captured.err, captured.err
+    assert "无可判对象" not in captured.out
+    # 删除件与悬空链接混在一批: 两种都点名
+    monkeypatch.setattr(gate.subprocess, "run", lambda argv, **kw: _Proc(0, "?? dangling\n D a.txt\n"))
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 1
+    assert "本批只有 1 个删除件 与 1 个悬空符号链接" in capsys.readouterr().err
+
+
+def test_gate_script_pins_utf8_on_git_output(tmp_path: Path, monkeypatch) -> None:
+    """闸门内 git 输出一律按 UTF-8 解码: git 输出的是 UTF-8 路径, 裸 text=True 交给 locale 猜 —— 中文
+    Windows 宿主上中文路径被解坏, 对不上盘就被漏判(kb.pit show console-encoding-python-utf-8-text-true-locale)。"""
+    source = Path(gate.__file__).resolve().read_text(encoding="utf-8")
+    assert check_text_subprocess(Path(gate.__file__).resolve(), source) == [], "闸门脚本的文本子进程必须显式 utf-8 + replace"
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(gate.subprocess, "run", lambda argv, **kw: seen.update(kw) or _Proc(0, ""))
+    gate._git("status", cwd=tmp_path)
+    assert seen["encoding"] == "utf-8" and seen["errors"] == "replace", "单点 _git 的解码口径"
+
+
+def test_from_git_clean_tree_passes_with_explicit_line(tmp_path: Path, monkeypatch, capsys) -> None:
+    """git 确认无改动(干净树上手跑): 放行并明示「无可判对象」, 不再报「未关联任何 task, 先去建档」。"""
+    monkeypatch.setattr(gate.subprocess, "run", _git_ok)
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 0
+    captured = capsys.readouterr()
+    assert "本次改动 0 个文件" in captured.out and "无可判对象" in captured.out
+    assert "未关联" not in captured.err
+
+
+def test_from_git_delete_only_is_red_with_count(tmp_path: Path, monkeypatch, capsys) -> None:
+    """有改动但全是删除: 判红(纯删除批次同样要有记账事件), 文案指明删除件数, 不误报「未关联」。"""
+    monkeypatch.setattr(
+        gate.subprocess,
+        "run",
+        lambda argv, **kw: _Proc(0, " D a.txt\nD  memory-bank/tasks/old.yaml\n"),  # 未暂存删除 + 已暂存删除
+    )
+    assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert "本批只有 2 个删除件" in err and "未关联" not in err and "kb.step" in err
+
+
+def test_positional_empty_list_is_red_as_missing(tmp_path: Path, monkeypatch, capsys) -> None:
+    """位置参数模式零个文件 = 调用方没给清单(多半漏传): 判红并指路, 不当成「无改动」放行。"""
+    assert gate.main(["check", "--root", str(tmp_path)]) == 1
+    assert "未给改动清单" in capsys.readouterr().err
+
+
+def test_gate_base_pin_rules(monkeypatch, tmp_path: Path) -> None:
+    """基线钉子只认「40 位哈希且本仓读得到」: 没设 / 非法值 / 对象读不到 => 回落 HEAD。"""
+    readable = {"ok": True}
+
+    def fake_run(argv, **_kwargs):
+        return SimpleNamespace(returncode=0 if readable["ok"] else 128, stdout="")
+
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    assert gate._gate_base(tmp_path, {}) == "HEAD", "没设 => HEAD"
+    assert gate._gate_base(tmp_path, {gate.GATE_BASE_ENV: "HEAD"}) == "HEAD"
+    assert gate._gate_base(tmp_path, {gate.GATE_BASE_ENV: "--upload-pack=evil"}) == "HEAD", "非法值不进 git argv"
+    assert gate._gate_base(tmp_path, {gate.GATE_BASE_ENV: sha[:8]}) == "HEAD"
+    assert gate._gate_base(tmp_path, {gate.GATE_BASE_ENV: sha}) == sha
+    readable["ok"] = False
+    assert gate._gate_base(tmp_path, {gate.GATE_BASE_ENV: sha}) == "HEAD", "对象在本仓读不到 => 回落 HEAD"
+
+    def git_hangs(argv, **_kwargs):
+        raise subprocess.TimeoutExpired(argv, 20)
+
+    monkeypatch.setattr(gate.subprocess, "run", git_hangs)
+    assert gate._gate_base(tmp_path, {gate.GATE_BASE_ENV: sha}) == "HEAD", "git 超时 => 回落 HEAD, 不抛"
+    monkeypatch.setattr(gate.subprocess, "run", lambda argv, **kw: (_ for _ in ()).throw(OSError("git 不在")))
+    assert gate._gate_base(tmp_path, {gate.GATE_BASE_ENV: sha}) == "HEAD", "git 起不来 => 回落 HEAD, 不抛"
+
+
+def test_pinned_base_fail_closed_messages_name_the_baseline(tmp_path: Path, capsys) -> None:
+    """钉了基线时的 fail-closed 文案点名那条基线(短哈希), 不再写死 HEAD —— 否则排障的人会去查错的提交。"""
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    root, mb, path = _task(tmp_path)
+    rel = path.relative_to(root).as_posix()
+    rc = gate.check(root, mb, [rel], head_reader=_head_unreadable, head_has_file=_head_has_file_true, base=sha)
+    err = capsys.readouterr().err
+    assert rc == 1 and f"{rel}: 基线 {sha[:8]} 事件基线不可读" in err and "不要用本闸门放行" in err, err
+    rc = gate.check(root, mb, [rel], head_reader=_head_empty, head_has_file=_head_has_file_none, base=sha)
+    err = capsys.readouterr().err
+    assert rc == 1 and f"{rel}: 基线 {sha[:8]} 档案存在性不可读" in err and "不要用本闸门放行" in err, err
+    assert "HEAD 档案存在性不可读" not in err, "钉了基线就不该再说是 HEAD 读不到"
+
+
+def test_rerun_contract_pinned_base_restores_first_round_verdict(tmp_path: Path, monkeypatch, capsys) -> None:
+    """合流复跑轮的契约(issue 26-12-12-1310): 树已净 + 清单来自清单文件 + 基线钉在提交前 HEAD。
+
+    HEAD 已含本批提交: 拿 HEAD 当基线, 本批追加的事件不算新增、本批新建的档案成了「存量且零事件」,
+    两种都是首轮绿、复跑红的假红; 钉回提交前 HEAD => 与首轮同一结论。
+    """
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    root, mb, path = _task(tmp_path)  # 现状: 档案里已有本批追加的 kb.wrap 事件
+    rel = path.relative_to(root).as_posix()
+    current = path.read_text(encoding="utf-8")
+    before = tmp_path / "before.yaml"
+    task_yaml.write(
+        before, task_yaml.new_document(TOPIC, steps=task_yaml.make_steps(["verify"]), moment=_timekit().now())
+    )
+    baseline = before.read_text(encoding="utf-8")  # 提交前 HEAD 里的同一份档案: 还没有那条事件
+    git_dir = root / ".git"
+    git_dir.mkdir()
+    (git_dir / "kb_gate_batch").write_text(rel + "\n", encoding="utf-8")
+    monkeypatch.setenv(gate.BATCH_FILE_ENV, str(git_dir / "kb_gate_batch"))
+
+    def fake_run(argv, **_kwargs):
+        if "status" in argv:
+            return _Proc(0, "")  # 提交之后树已净, git status 看不到本批文件
+        if "ls-tree" in argv:
+            return _Proc(0, f"{rel}\0")
+        if "show" in argv:
+            return _Proc(0, baseline if argv[2].startswith(sha) else current)
+        return _Proc(0, "")  # rev-parse --verify
+
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    monkeypatch.setenv(gate.GATE_BASE_ENV, sha)
+    assert gate.main(["check", "--from-git", "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "本次新增事件 1 份" in out and f"基线 {sha[:8]}" in out, out
+    monkeypatch.delenv(gate.GATE_BASE_ENV)
+    assert gate.main(["check", "--from-git", "--root", str(root)]) == 1
+    assert "没有新增已知记账事件" in capsys.readouterr().err, "不钉基线 = 复跑轮的假红"
+
+
+def test_rerun_contract_new_archive_needs_pinned_base(tmp_path: Path, monkeypatch, capsys) -> None:
+    """同契约的新档那条路: 基线里没有这份档案才算新档(零事件放行)。提交后 HEAD 已有它 —— 不钉基线,
+    它就成了「存量且零事件」而判红。"""
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    root, mb, path = _task(tmp_path)
+    task_yaml.write(  # 本批刚建的档案: 还没走首步, 零事件
+        path, task_yaml.new_document(TOPIC, steps=task_yaml.make_steps(["verify"]), moment=_timekit().now())
+    )
+    rel = path.relative_to(root).as_posix()
+    git_dir = root / ".git"
+    git_dir.mkdir()
+    (git_dir / "kb_gate_batch").write_text(rel + "\n", encoding="utf-8")
+    monkeypatch.setenv(gate.BATCH_FILE_ENV, str(git_dir / "kb_gate_batch"))
+
+    def fake_run(argv, **_kwargs):
+        if "status" in argv:
+            return _Proc(0, "")  # 提交之后树已净
+        if "ls-tree" in argv:
+            return _Proc(0, "" if sha in argv else f"{rel}\0")  # 提交前 HEAD 里还没有这份档案
+        if "show" in argv:
+            return _Proc(0, path.read_text(encoding="utf-8"))
+        return _Proc(0, "")  # rev-parse --verify
+
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    monkeypatch.setenv(gate.GATE_BASE_ENV, sha)
+    assert gate.main(["check", "--from-git", "--root", str(root)]) == 0
+    assert "新建 task 档案即本次机器产物" in capsys.readouterr().out
+    monkeypatch.delenv(gate.GATE_BASE_ENV)
+    assert gate.main(["check", "--from-git", "--root", str(root)]) == 1, "不钉基线: 新档被当成存量且零事件"
+    assert "没有新增已知记账事件" in capsys.readouterr().err
 
 
 def test_from_git_collects_rename_new_path_dedups_and_injects_head(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -263,14 +568,13 @@ def test_from_git_collects_rename_new_path_dedups_and_injects_head(tmp_path: Pat
             )
         return _Proc(0, "memory-bank/tasks/new.md\0memory-bank/tasks/old.md\0")
 
-    def fake_check(root, mb, files, *, head_has_file=None, head_reader=None):
+    def fake_check(root, mb, files, *, head_has_file=None, head_reader=None, base="HEAD"):
         seen_check["files"] = files
         seen_check["head_has_file"] = head_has_file
         return 0
 
     monkeypatch.setattr(gate.subprocess, "run", fake_run)
     monkeypatch.setattr(gate, "check", fake_check)
-    monkeypatch.delenv(gate.CHANGED_EXTRA_ENV, raising=False)
 
     rc = gate.main(["check", "--from-git", "--root", str(tmp_path)])
     assert rc == 0, capsys.readouterr()
@@ -291,21 +595,21 @@ def test_from_git_collects_rename_new_path_dedups_and_injects_head(tmp_path: Pat
     assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 2
 
 
-def test_from_git_merges_extra_in_main_and_skips_deleted(tmp_path: Path, monkeypatch) -> None:
-    """main 级: 补集真并入 check、与 status 重叠去重、已删除件不进清单、ls-tree 失败回落。"""
+def test_from_git_merges_batch_in_main_and_skips_deleted(tmp_path: Path, monkeypatch) -> None:
+    """main 级: 清单文件真并入 check、与 status 重叠去重、已删除件不进清单、ls-tree 失败回落。"""
     git_dir = tmp_path / ".git"
     git_dir.mkdir()
     (tmp_path / "memory-bank").mkdir()
     live = tmp_path / "memory-bank" / "live.yaml"
     live.write_text("x", encoding="utf-8")
-    extra = git_dir / "kb_gate_changed_extra"
-    extra.write_text(
-        "memory-bank/live.yaml\nmemory-bank/deleted.yaml\nmemory-bank/only-extra.yaml\n",
+    batch = git_dir / "kb_gate_batch"
+    batch.write_text(
+        "memory-bank/live.yaml\nmemory-bank/only-batch.yaml\n",
         encoding="utf-8",
-    )  # 第一条与 status 重叠(去重), 第二条已删(过滤), 第三条仅补集有且真在盘
-    only_extra = tmp_path / "memory-bank" / "only-extra.yaml"
-    only_extra.write_text("x", encoding="utf-8")
-    monkeypatch.setenv(gate.CHANGED_EXTRA_ENV, str(extra))
+    )  # 第一条与 status 重叠(去重), 第二条仅清单文件有且真在盘
+    only_batch = tmp_path / "memory-bank" / "only-batch.yaml"
+    only_batch.write_text("x", encoding="utf-8")
+    monkeypatch.setenv(gate.BATCH_FILE_ENV, str(batch))
 
     class _Proc:
         def __init__(self, rc: int, out: str) -> None:
@@ -317,7 +621,7 @@ def test_from_git_merges_extra_in_main_and_skips_deleted(tmp_path: Path, monkeyp
                 0,
                 " M memory-bank/live.yaml\n"
                 " D memory-bank/deleted.yaml\n"
-                " D memory-bank/extra.yaml\n",  # extra 这条在补集里但工作树已删 -> 两条都不得入
+                " D memory-bank/gone.yaml\n",  # 已删除件一律不入清单(status 报的删除也不入)
             )
         return _Proc(0, "memory-bank/live.yaml\0")
 
@@ -326,12 +630,12 @@ def test_from_git_merges_extra_in_main_and_skips_deleted(tmp_path: Path, monkeyp
     monkeypatch.setattr(
         gate,
         "check",
-        lambda root, mb, files, *, head_has_file=None, head_reader=None:
+        lambda root, mb, files, *, head_has_file=None, head_reader=None, base="HEAD":
         (seen.update(files=files, head_has_file=head_has_file) or 0),
     )
     assert gate.main(["check", "--from-git", "--root", str(tmp_path)]) == 0
-    # 仅补集有的路径必须进来 —— 删掉 main 的合并循环, 这条断言立即变红(不再假绿)
-    assert seen["files"] == ["memory-bank/live.yaml", "memory-bank/only-extra.yaml"], seen
+    # 仅清单文件有的路径必须进来 —— 删掉 main 的合并循环, 这条断言立即变红(不再假绿)
+    assert seen["files"] == ["memory-bank/live.yaml", "memory-bank/only-batch.yaml"], seen
 
     # ls-tree 读失败 => 不注入查表闭包, 走 check 原 fail-closed 判据
     def fake_run_ls_fail(argv, **kwargs):
@@ -426,7 +730,7 @@ def test_head_existence_failure_is_tri_state_none(monkeypatch, tmp_path: Path) -
 
 def test_head_events_fail_closed_when_path_exists_but_show_fails(monkeypatch, tmp_path: Path) -> None:
     """路径已确认存在却读不出 HEAD 内容时返回 None, 不能伪装成新档空基线。"""
-    monkeypatch.setattr(gate, "_git_head_has_file", lambda _root, _rel: True)
+    monkeypatch.setattr(gate, "_git_head_has_file", lambda _root, _rel, _base="HEAD": True)
 
     def fake_run(argv, **_kwargs):
         assert argv[:2] == ["git", "show"]

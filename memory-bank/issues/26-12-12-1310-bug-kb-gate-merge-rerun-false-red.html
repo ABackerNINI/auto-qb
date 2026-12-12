@@ -11,9 +11,9 @@
 <meta name="doc-topic" content="kb-gate-merge-rerun-false-red">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-12-1310-kb-gate-merge-rerun-false-red.yaml">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="In Progress">
 <meta name="issue-title" content="kb.gate 合并后复跑误判: 远端 task 档案被当本次改动要求补记账">
-<meta name="issue-summary" content="ship.commit 合并远端后复跑 kb.gate --from-git, 把远端两笔提交改过的 5 个 task YAML 列为本批改动并判「无新增记账事件」, 推送被挂; 干净树下同命令又以「本次改动 0 个文件」判红, 说明它读的是待提交面而非提交范围">
+<meta name="issue-summary" content="ship.commit 合并远端后复跑 kb.gate --from-git 时, 闸门拿到的是远端合入面而不是本批清单, 把远端作者记过账的 5 个 task YAML 判成「无新增记账事件」, 推送被挂; 干净树下同命令又以「本次改动 0 个文件」判红, 两处同根: 复跑轮没有「本批清单 + 提交前基线」这组输入">
 <style>
   :root {
     --bg: #10151a;
@@ -86,12 +86,12 @@
 
 <div class="kicker">计划外问题（未修）· bug</div>
 <h1>kb.gate 合并后复跑误判: 远端 task 档案被当本次改动要求补记账</h1>
-<p class="lede">ship.commit 合并远端后复跑 kb.gate --from-git, 把远端两笔提交改过的 5 个 task YAML 列为本批改动并判「无新增记账事件」, 推送被挂; 干净树下同命令又以「本次改动 0 个文件」判红, 说明它读的是待提交面而非提交范围</p>
+<p class="lede">ship.commit 合并远端后复跑 kb.gate --from-git 时, 闸门拿到的是远端合入面而不是本批清单, 把远端作者记过账的 5 个 task YAML 判成「无新增记账事件」, 推送被挂; 干净树下同命令又以「本次改动 0 个文件」判红, 两处同根: 复跑轮没有「本批清单 + 提交前基线」这组输入</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-12-1310-bug-kb-gate-merge-rerun-false-red</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-12 13:10</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">memory-bank</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
@@ -99,8 +99,8 @@
 <section id="s1">
   <h2><span class="no">§01</span>现象与发现场景</h2>
   <p>2026-12-12 提交 <code>b8d71063</code>（report 状态机机检）时撞见：<code>ship.commit</code> 前段闸门通过、提交落定，随后的内部同步把远端 2 笔（<code>914741544</code> zwork / <code>e75b6b53c</code> abacker）rebase 进来，复跑 <code>kb.gate</code> 时列出 5 个 task YAML 判「本次改动了机器区/关联工位件, 但没有新增已知记账事件」，推送被挂起，结果行只到「提交成功 b8d71063(未推送)」。</p>
-  <p>触发条件两条同时成立：① 走 <code>ship.commit</code> 的「合并远端后复跑」分支（本地提交 + 远端领先 ≥1 笔）；② 本批改动面落在 memory-bank 制品上。与本机平台无关，Windows 侧复现。</p>
-  <p>机制（2026-12-12 评审核实）：复跑清单 = <code>git status</code> ∪ <b>合流补集</b> —— <code>commit.py</code> 把合流进本地的远端笔次改过的路径写进 <code>.git/kb_gate_changed_extra</code>，经 <code>COMMIT_FLOW_CHANGED_EXTRA_FILE</code> 注入闸门（源码注释明说 <code>--from-git</code> 看不到这批文件）。所以那 5 个 YAML 不是工作区改动，而是合流补集；工作区干净时单独跑没有这层注入，才表现为「本次改动 0 个文件」判红。</p>
+  <p><strong>触发条件（2026-12-12 复验更正；原文为「两条同时成立：① 走复跑分支；② 本批改动面落在 memory-bank 制品上」）</strong>：只要走 <code>ship.commit</code> 的「合并远端后复跑」分支（本地提交 + 远端领先 ≥1 笔）就会判红，与本批改没改 memory-bank 制品无关。与本机平台无关，Windows 侧复现。</p>
+  <p>修复前的机制（2026-12-12 评审核实；当日已修复，见 §07）：复跑清单 = <code>git status</code> ∪ <b>合流补集</b> —— <code>commit.py</code> 把合流进本地的远端笔次改过的路径写进 <code>.git/kb_gate_changed_extra</code>，经 <code>COMMIT_FLOW_CHANGED_EXTRA_FILE</code> 注入闸门（源码注释明说 <code>--from-git</code> 看不到这批文件）。所以那 5 个 YAML 不是工作区改动，而是合流补集；工作区干净时单独跑没有这层注入，才表现为「本次改动 0 个文件」判红。</p>
 </section>
 
 <section id="s2">
@@ -143,9 +143,9 @@ git show e75b6b53c -- memory-bank/tasks/26-12-11-1816-dev-etw-lan-bucket.yaml
   <h2><span class="no">§03</span>影响面</h2>
   <table>
     <tr><th>维度</th><th>结论</th></tr>
-    <tr><td>触发条件</td><td>本地有提交 + 远端领先（ship.commit 内部 sync 后复跑闸门），且本批含 memory-bank 制品；单独在工作区干净时跑也会红（0 文件判红）</td></tr>
+    <tr><td>触发条件</td><td>本地有提交 + 远端领先（ship.commit 内部 sync 后复跑闸门）即触发，与本批是否含 memory-bank 制品无关（2026-12-12 复验更正）。复跑轮三种输入都红：远端合入面含 task 档案 / 含不挂档案的 KB 文件 / 为空。同一根源还有两处：干净树上单跑红（0 文件），纯删除批次提交不了</td></tr>
     <tr><td>影响范围</td><td>所有走 ship.commit 的分叉提交：提交能落，推送被挂；需要人工判断这是误判还是真漏记账，容易误伤远端作者的档案</td></tr>
-    <tr><td>严重度</td><td>中（阻塞推送链路，但不丢数据；合法出口只有一条：先修判据再重跑 <code>ship.commit</code>，或按流程补 <code>ship.push</code> —— 没有绕闸门的逃逸口）</td></tr>
+    <tr><td>严重度</td><td>中（阻塞推送链路，但不丢数据；合法出口只有一条：先修判据再重跑 <code>ship.commit</code>，或按流程补 <code>ship.push</code> —— 没有绕闸门的逃逸口）。更实际的危害：判红后给的「下一步」是让 agent 去 <code>kb.wrap</code> 别人的 task，照做就写坏远端作者的档案；不照做的话，每次分叉提交都得绕过一道红闸门</td></tr>
   </table>
 </section>
 
@@ -164,6 +164,14 @@ git show e75b6b53c -- memory-bank/tasks/26-12-11-1816-dev-etw-lan-bucket.yaml
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
   <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
   <div class="callout">待查收敛到一处：记账判据没有区分<b>合流补集</b>与本批改动 —— 对补集里的远端文件也要求「本批新增事件」。已排除：① 远端那两笔提交漏记账 —— 它们的 diff 里 <code>kb.wrap</code> / <code>kb.step</code> 事件与 checksum 都在；② 本批改动误碰他人档案 —— <code>git show --stat b8d71063</code> 只有 5 个文件，不含被点名的 5 个 YAML。</div>
+  <div class="callout">
+    <p><b>2026-12-12 复验定案</b>：根因有两层，上面那句只说对了第一层。</p>
+    <ol>
+      <li><b>清单的主体错了。</b>提交之后树是干净的，<code>kb.gate --from-git</code> 自己从 <code>git status</code> 算不出本批文件。12-03 的全库改名适配（提交 <code>2d41e3001</code>）改成让闸门自查 git，同时加了这条补丁：把远端合入的文件写进 <code>.git/kb_gate_changed_extra</code> 喂给闸门。于是别人的提交被当成本批改动；远端没碰 memory-bank 和 HTML 时清单为空，落到「0 个文件」判红。</li>
+      <li><b>对比基线也错了。</b>闸门判「新增记账事件」是拿工作区文件和 HEAD 比，而复跑时 HEAD 已经包含本批的事件。所以就算喂的是本批文件，不换基线一样会红。</li>
+    </ol>
+    <p>绿结果缓存救不了：<code>kb.gate</code> 属于「每次提交都命中」的闸门，按设计从不复用，两轮都真跑。入池时摘要末尾的推断「它读的是待提交面而非提交范围」不成立（摘要已更正）：闸门首轮读的就是待提交面，这没有错；错在复跑轮树已净、拿不到本批清单，还被喂了远端合入面。</p>
+  </div>
 </section>
 
 <section id="s6">
@@ -176,11 +184,28 @@ git show e75b6b53c -- memory-bank/tasks/26-12-11-1816-dev-etw-lan-bucket.yaml
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-12 13:10 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-12 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-12 17:03 — 复验仍复现；修复落地，§01 / §03 / §05 按复验结果更正，修法见「修复后补充」</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p><span class="bad">复验：2026-12-12 16:4x 仍复现。</span>黑盒实测四种输入全红：合流复跑轮喂远端改过的 5 个 task 档案（与上面证据 1 同样的 5 条）、喂不挂档案的 KB 文件（<code>memory-bank/README.md</code>，「未关联」）、清单为空（「0 个文件」）、纯删除批次（同样是「0 个文件」）。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法</b>（2026-12-12，经两轮 grilling 拍板；与 §06 的三条建议都不同）：把闸门的输入还原成显式输入，让它在复跑轮真判本批。</p>
+  <ul>
+    <li>复跑轮递给 <code>kb.gate</code> 的清单换回<b>本批文件</b>（与首轮同一份），不再喂远端合入面；逐文件闸门（日期检查、HTML 检查）的扩面不变。</li>
+    <li>对比基线钉在<b>提交前的 HEAD</b>（复用 <code>commit.py</code> 本来就在传的 <code>COMMIT_FLOW_GATE_BASE</code>），两轮同一基线；钉子不可用时回落 HEAD，只会更严。</li>
+    <li>清单通道改名（<code>COMMIT_FLOW_GATE_BATCH_FILE</code> 与 <code>.git/kb_gate_batch</code>），不再和逐文件闸门的 <code>changed_extra</code> 混用一个词。</li>
+    <li>清单文件设了却读不到、清单里有路径不在工作区、或 git status 有行解析不出路径，一律判红退出（原来读不到当空表继续）：空清单现在可以放行，读不到被当成空就等于复跑轮不判本批。后两条是评审轮补的：合流时被远端改名的本批文件、非 UTF-8 宿主上被解坏的中文路径，都会让清单悄悄少一条而没人知道。</li>
+    <li>闸门内的 git 调用统一按 UTF-8 解码（原来裸 <code>text=True</code>，交给系统码页猜）：git 输出的是 UTF-8 路径，中文 Windows 上按 cp936 解码会把中文文件名解坏、对不上盘。</li>
+    <li>空清单按来源分三种：git 确认无改动，放行并明示；全是删除或悬空符号链接，判红并说明「只有 N 个删除件」（这类改动不入检查面，但同样要有记账事件）；调用方没给清单，判红。</li>
+  </ul>
+  <p><b>为什么改道</b>：建议 ① 保留补集注入、只免掉记账判定，留着一条已被证明只会产红的通路；建议 ② 一刀切放行空清单，会让纯删除批次不挂任何档案也能提交；建议 ③ 只是把输出分层，没有修掉判据本身。读码后还发现第二层（基线），三条建议都没有覆盖。</p>
+  <p><b>验证方式</b>：先写守阵再改实现。提交流水线的测试里加了不打桩的端到端用例，在临时仓库里真跑 <code>ship.commit</code> 编排和真 <code>kb.gate</code> 脚本：远端改了他人档案和不挂档案的文件、远端没碰 KB、本批新建的零事件档案，三种复跑都绿并走到推送，并断言闸门真跑了两轮、远端的最新提交已是本地 HEAD 的祖先；纯删除批次首轮红并给出新文案；中文文件名的存量档案与代码件同批提交，闸门子进程关掉 UTF-8 模式跑，仍然绿。另有经命令引擎真跑 <code>kb.gate</code> 的用例，守清单文件与基线钉子这两条通道穿过引擎后照样生效。</p>
+  <p><b>真红对照</b>（评审轮重写）：原来的做法是把工作区里的本批档案弄坏，但那样只能证明闸门会看 <code>git status</code>，证明不了清单通道在干活。现在改成提交落库之后、复跑之前把档案校验和弄坏并折进提交，树恢复干净，复跑仍须红且不推送，点名的就是本批这份档案。绿用例本身证明不了这条通道：不递清单时树是净的，闸门按「无改动」放行，一样是绿。</p>
+  <p><b>变异实测</b>（临时改坏实现再还原）：不递清单、复跑轮不钉基线、复跑结束不清理通道变量、清单里放远端补集、闸门内 git 调用退回裸 <code>text=True</code>，每一种都有守阵判红。其中「不递清单」和「放远端补集」只有真红对照能抓到。</p>
+  <p><b>评审轮补的另一个洞</b>：两条通道变量会随进程树传进闸门里的测试。提交闸门的单元测试会在复跑轮当闸门真跑，那时环境里带着真实仓库的清单路径，闸门按「清单读不到」判红，而且只在分叉提交的复跑轮冒头。单元测试加了自动生效的夹具清掉继承值，并在模拟复跑轮环境（清单文件存在、基线已钉）下整组跑通。</p>
+  <p><b>测试数字</b>：全量结果见 <code>commands run kb.baseline</code>。</p>
+  <p><b>没做的验证</b>：没有在真实的多 clone 环境里制造一次分叉提交来复现整条链路，因为那需要往共享远端推一笔专门的提交；依据是端到端守阵在临时仓库里跑的是同一条编排、同一个闸门脚本。</p>
 </section>
 
 <footer>

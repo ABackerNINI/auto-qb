@@ -36,7 +36,10 @@
      (远端文件不产生本地 diff, 纯增量会漏扫它们; 计划 26-11-09-0559 §04 S4-1); fmt 类闸门若又
      改了文件 → 逐路径 add + commit --amend 折进未推送的 tip(与 sync.py 生成物收尾同款)。规则仍是
      **启动版本那份** —— 快照语义下不重取配置(那正是撕裂的来源); 合流若改动了本包, 登记一行提示重跑;
-     复跑过后再登记一行「评审边界」—— 组合树只过了测试闸门, 评审未覆盖远端合入(计划 26-11-07-0201)
+     复跑过后再登记一行「评审边界」—— 组合树只过了测试闸门, 评审未覆盖远端合入(计划 26-11-07-0201)。
+     聚合语义的 kb.gate 不吃上面的扩面: 它判的是「本批有没有记账事件」, 复跑输入 = 首轮同一份清单(经
+     清单文件递进去, 提交后树已净 status 看不到)+ 同一基线(提交前 HEAD); 喂远端合入面就是把别人的
+     档案判成本批漏记账(issue 26-12-12-1310)
   8. 内联推送(run_push): 自带同步核对(竞态窗口兜底) / 推主线 20s×3 次(见 `_pipeline.run_git`) / 镜像 attempts=1 全程静默
 消息文件不删的时机: commit 失败, 或 ref 核对失败**且** HEAD 消息与文件不一致(提交真没落到
 ref, 修好重跑还能用同一份)。核对失败但 HEAD 消息与文件一致 = 提交已落稳(packed-refs 滞后类
@@ -721,10 +724,14 @@ def main(argv: list[str] | None = None) -> int:
                 f"memory-bank 全量 + 全仓 HTML 参与 <changed:> 展开({len(merged_paths)} 个文件)"
             )
         ctx_rerun = dict(ctx, changed_extra=merged_paths)
-        #    --from-git 的 kb.gate 不能从 git status 看到这批远端合入文件(无本地 diff) ——
-        #    经环境变量指向的补集文件注入, 与 <changed:> 的 changed_for_expand 同源。
+        #    聚合语义的 kb.gate(--from-git 自查 git status)在复跑轮的输入 = 首轮同一份清单 + 同一基线:
+        #    提交之后树已净, git status 看不到本批文件 —— 经环境变量指向的清单文件把**本批**(present)
+        #    递给它; 基线由外层 _gate_base 钉在提交前 HEAD(闸门自己读, 两轮同一值)。
+        #    ! 清单里放本批文件, 不放远端合入的补集 merged_paths(issue 26-12-12-1310): 补集是别人的
+        #      提交, 相对本批基线没有「本批事件」, 喂进去就是把远端作者的档案判成本批漏记账; 补集为空时
+        #      闸门又拿到空清单判红 —— 复跑轮因此没有能判绿的输入。补集只喂 <changed:> 的逐文件闸门。
         #    只在本轮复跑期间存在, finally 即删; 首轮闸门读不到环境变量, 行为不变。
-        changed_extra_file = root / ".git" / "kb_gate_changed_extra"
+        batch_file = root / ".git" / "kb_gate_batch"
         #    ! 阶段标记: 评审留痕闸门(review.trace)按"锚点→工作树"算行数, 复跑时 rebase 进来的远端
         #    提交会被算进本批 → 假红。**用文件标记, 不用环境变量**: 闸门里会跑 pytest, 子进程继承
         #    env —— 实测 `COMMIT_FLOW_GATE_PHASE` 传下去后, 包里"跑闸门脚本并断言它判红"的自测全部
@@ -732,8 +739,8 @@ def main(argv: list[str] | None = None) -> int:
         post_marker = root / ".git" / "review_trace_post"
         #    写文件 / 设 env 一并进 try: 中途抛异常时 finally 仍清理, 长驻进程不残留污染后续调用。
         try:
-            changed_extra_file.write_text("\n".join(merged_paths), encoding="utf-8")
-            os.environ["COMMIT_FLOW_CHANGED_EXTRA_FILE"] = str(changed_extra_file)
+            batch_file.write_text("\n".join(present), encoding="utf-8")
+            os.environ["COMMIT_FLOW_GATE_BATCH_FILE"] = str(batch_file)
             post_marker.write_text(sha_full, encoding="utf-8")
             # 合流后复跑走同一套凭据判定/记账(同一 force) —— 树未变时不再重复真跑。
             with _gate_base(gate_base):
@@ -746,8 +753,8 @@ def main(argv: list[str] | None = None) -> int:
             gate_reuse_lines.extend(reuse_r)
         finally:
             post_marker.unlink(missing_ok=True)
-            changed_extra_file.unlink(missing_ok=True)
-            os.environ.pop("COMMIT_FLOW_CHANGED_EXTRA_FILE", None)
+            batch_file.unlink(missing_ok=True)
+            os.environ.pop("COMMIT_FLOW_GATE_BATCH_FILE", None)
         if failures_r:
             note, cmd, rc, secs, tail = failures_r[0]
             _boundary("组合树测试闸门未过")
