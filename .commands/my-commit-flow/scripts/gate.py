@@ -156,6 +156,9 @@ def run_gate_prerun(steps: list[str], force: bool = False) -> tuple[bool, str, l
 
 
 def main(argv: list[str] | None = None) -> int:
+    # 闸门内部经命令串直调 run.py, 不经 wrapper —— 入口设一次, 由进程树继承,
+    # usage 视图据此把闸门内部调用标 gate 而非 human。
+    os.environ["AUTOQB_USAGE_SKIP"] = "1"
     import argparse
 
     # ! 参数入口的判据照 sync.py(2026-10-03 定性): `argv is None` = CLI 直跑, 必须吃真实

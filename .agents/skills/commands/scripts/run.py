@@ -268,6 +268,68 @@ def _family_hints(tree: C.Tree, short: str) -> list[str]:
     return families if len(families) == 1 else []
 
 
+# ------------------------------------------------------------------ 本地调用流水(写入侧)
+
+USAGE_DIR_ENV = "AUTOQB_COMMANDS_USAGE_FILE"  # 覆盖根目录(测试隔离用), 不是单文件路径
+USAGE_SKIP_ENV = "AUTOQB_USAGE_SKIP"          # 闸门脚本入口设置, 经进程树继承
+USAGE_KEEP_DAYS = 90                          # 滚动保留期: 只删过期天文件
+_USAGE_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.jsonl$")
+
+
+def _usage_base_dir() -> Path:
+    """流水根目录: 默认 ~/.auto-qb/commands-usage, 环境变量整体覆盖。"""
+    override = os.environ.get(USAGE_DIR_ENV)
+    return Path(override).expanduser() if override else Path.home() / ".auto-qb" / "commands-usage"
+
+
+def _repo_hash12(root: Path | None = None) -> str:
+    """仓库根哈希前 12 位 —— C.find_root() 返回的是 Path, 不是哈希。"""
+    import hashlib  # 延后导入: 顶层行数钉住退役 id 守卫的字面量行号
+
+    return hashlib.sha256(str((root or C.find_root()).resolve()).encode("utf-8")).hexdigest()[:12]
+
+
+def _usage_source() -> str:
+    """闸门内部调用标 gate; pytest 进程下的调用标 test; 其余标 human(读侧默认只看 human)。"""
+    if os.environ.get(USAGE_SKIP_ENV) == "1":
+        return "gate"
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        return "test"
+    return "human"
+
+
+def _record_usage(task: str, rc: int, elapsed_ms: float) -> None:
+    """单行 append 本地流水; 整体静默, 不 print / 不抛错 / 不改退出码。
+
+    rc 取 dispatch 拿到的返回码: Ctrl-C 时 cmd_run 在 stream 路径返回 0, 按 rc 记成功
+    (dispatch 拿不到内部 spent, 这是已知近似, 不改返回值)。
+    """
+    try:
+        from datetime import date, datetime, timedelta
+
+        repo = _repo_hash12()
+        day = date.today()
+        target = _usage_base_dir() / repo / (day.isoformat() + ".jsonl")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        rec = {
+            "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "task": task,
+            "rc": rc,
+            "ms": round(max(0.0, elapsed_ms), 1),
+            "repo": repo,
+            "source": _usage_source(),
+        }
+        with target.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        # 90 天滚动: 只清本 clone 的过期天文件, 不重写正在写的当天分片。
+        cutoff = (day - timedelta(days=USAGE_KEEP_DAYS)).isoformat() + ".jsonl"
+        for old in target.parent.glob("*.jsonl"):
+            if _USAGE_DAY_RE.match(old.name) and old.name < cutoff and old != target:
+                old.unlink()
+    except (Exception, KeyboardInterrupt):
+        pass  # 旁路绝不反噬主流程: 写失败一律静默跳过
+
+
 def _extra(args: argparse.Namespace) -> list[str]:
     """调用方给的额外参数, 以 **argv 列表**直达脚本(2026-09-27 P2) —— 不再 join 成字符串,
     免得后面 `split()` 把含空格的路径拆碎; 引号由调用方 shell 层负责。"""
@@ -482,13 +544,34 @@ def main(argv: list[str] | None = None) -> int:
     p_add.add_argument("--write", action="store_true", help="真的落盘(默认只打印)")
 
     args = parser.parse_args(argv)
+    dispatch = {
+        "run": cmd_run,
+        "list": cmd_list,
+        "show": cmd_show,
+        "add": cmd_add,
+    }
+    if args.cmd == "run":
+        # 唯一能同时覆盖成功 / 执行失败 / 前置失败 / 未知 id(SystemExit)的落点:
+        # cmd_run 有三个 return 出口, 未知 id 在 _pick 里 raise SystemExit 不经 return。
+        started = time.perf_counter()
+        rc = STOP
+        pending: BaseException | None = None
+        try:
+            rc = dispatch[args.cmd](args)
+        except SystemExit:
+            raise  # 停手行原样输出; rc 保持 STOP(未知 id)
+        except (C.ConfigError, subprocess.TimeoutExpired) as exc:
+            pending = exc
+            rc = STOP if isinstance(exc, C.ConfigError) else FAILED
+        finally:
+            _record_usage(args.task, rc, (time.perf_counter() - started) * 1000)
+        if isinstance(pending, C.ConfigError):
+            print(str(pending))
+        elif isinstance(pending, subprocess.TimeoutExpired):
+            print(f"[FAIL] 超时(按失败计, 不让卡死的命令挂住调用方)")
+        return rc
     try:
-        return {
-            "run": cmd_run,
-            "list": cmd_list,
-            "show": cmd_show,
-            "add": cmd_add,
-        }[args.cmd](args)
+        return dispatch[args.cmd](args)
     except C.ConfigError as exc:
         print(str(exc))
         return STOP

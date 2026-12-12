@@ -465,6 +465,9 @@ def _gate_base(base: str):
 
 
 def main(argv: list[str] | None = None) -> int:
+    # 闸门经 .my-commit-flow.toml 的命令串直调 run.py, 不经 wrapper —— 在进程入口设一次,
+    # 由进程树继承, usage 视图据此把闸门内部调用标 gate 而非 human。
+    os.environ["AUTOQB_USAGE_SKIP"] = "1"
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
