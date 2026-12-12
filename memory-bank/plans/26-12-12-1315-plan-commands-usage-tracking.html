@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>本篇只回答: 怎么给 commands 引擎加一层不抛错的本地调用流水与只读 usage 视图，让命令面升降级有真实调用数据可依</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="commands-usage-tracking">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-12-1315">
+<meta name="doc-updated" content="26-12-12-1315">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-12-1315-commands-usage-tracking.yaml, memory-bank/issues/26-12-06-2357-feat-commands-usage-log.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: commands-usage-tracking</div>
+<h1>本篇只回答: 怎么给 commands 引擎加一层不抛错的本地调用流水与只读 usage 视图，让命令面升降级有真实调用数据可依</h1>
+<p class="lede">给引擎加一条「写失败也绝不影响 run」的本地调用流水和一个只读 <code>usage</code> 视图，让命令一级/二级的升降级与瘦身第一次有真实调用数据可依——不必再靠扒各家 harness 的会话转录。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-12-1315 · <b>doc-updated</b> 26-12-12-1315 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-12 会话 · 用户指令「对 issue 26-12-06-2357 grilling 然后出计划」· 三轮 grilling（Q1–Q5 / Q1–Q7 / Q1–Q3，结论见 §06）· 两轮只读代码调查（引擎 + 闸门链路，用户已显式授权读 commands 代码）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>只解决一件事：给命令面的升降级与瘦身提供调用频率依据。范围严格限定于此，不做性能分析、调用审计、失败率监控。做到什么程度算成——一次 <code>commands run</code> 对应一行流水，<code>commands usage</code> 能按 task 汇总出「谁常用、谁零调用」，且这套观测不引入任何新的失败点。</p>
+<h3>设计底线（不变量）</h3>
+<ul>
+  <li><strong>旁路绝不反噬主流程。</strong>流水写入失败静默跳过，不往 stdout/stderr 吐字，不改 run 的退出码；<code>usage</code> 是纯只读，不触发流水。</li>
+  <li><strong>不记敏感数据。</strong>只记结构化字段，不记命令行参数（可能含 qB 凭据与路径）；不记 harness 类型（引擎看不到调用方）。</li>
+  <li><strong>物理隔离代替锁。</strong>每 clone 一个子目录、按天分片，写入单行 append，不引入文件锁——并发靠隔离消解，不靠同步原语。</li>
+  <li><strong>失败可观测不等于失败上报。</strong><code>source</code> 字段照写、读时过滤，漏排可审计；但闸门与测试的写入不污染默认统计。</li>
+</ul>
+<h3>验收项</h3>
+<table>
+  <tr><th>#</th><th>验收项</th><th>判据</th></tr>
+  <tr><td>1</td><td>四类结局都留痕</td><td>成功、执行失败、前置校验失败、未知 task id（<code>SystemExit</code>）各产生一行流水，成败字段正确</td></tr>
+  <tr><td>2</td><td>写入失败不影响 run</td><td>把流水根目录指向不可写路径，run 的成功/失败输出与退出码逐字不变，stderr 无新增</td></tr>
+  <tr><td>3</td><td>source 识别与读时过滤</td><td><code>AUTOQB_USAGE_SKIP=1</code> 与 pytest 进程下的调用记为 <code>gate</code>/<code>test</code>；默认 <code>usage</code> 只统计 <code>human</code></td></tr>
+  <tr><td>4</td><td>零调用呈现</td><td><code>usage</code> 以当前 tier 名单为全集，列出窗口内零调用的一级/二级命令</td></tr>
+  <tr><td>5</td><td>跨 clone 汇总与分仓</td><td>多子目录数据默认合并计数；<code>--by-repo</code> 按仓库根哈希分组</td></tr>
+  <tr><td>6</td><td>静默与 tier 守卫不回潮</td><td><code>test_commands_engine.py</code> 既有断言全绿；<code>usage</code> 登记二级，一级条数守卫不变</td></tr>
+</table>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>引擎无观测面。<code>cmd_run</code>（<code>run.py:67</code> 起）执行完只打印 <code>[ok]</code> 或 <code>[FAIL]</code>，跑完即走、不落任何盘。命令面从约 30 条涨到现有 <strong>80 条 task（45 一级 / 35 二级）</strong>期间，没有任何使用数据留下来。</p>
+<p>issue 26-12-06-2357 的取证方式是扒本机会话转录：ZCode 的 sqlite 与 WorkBuddy 的 jsonl 各写一套解析，才得到近 9 天 100 个会话 / 2318 次调用、102 条 task 里 57 条被调用、前 10 条占 59.5%。这套做法依赖各家 harness 的存储格式，换机器或换工具就失效。注意快照里的「102 条」是当时的口径，现配为 80 条，本篇一律以现配为准。</p>
+<h3>痛点</h3>
+<ul>
+  <li>一级命令的条数守卫只管数量，没有使用依据；新收录命令的升降级全靠人判断。</li>
+  <li>转录取证有盲区：闸门内部触发的调用（如 <code>ship.commit</code> 里的 <code>test.full</code>）不在工具调用串里，本机窗口之前与别的机器的会话都没有数据。</li>
+  <li>转取证方式不可复用——每次做分级都要重写一遍解析脚本。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>三层：写入侧在引擎 dispatch 挂钩子，存储侧按 clone 分目录按天分片，读取侧新增 <code>usage</code> 只读子命令。决策编号见 §06。</p>
+<table>
+  <tr><th>层</th><th>做法</th><th>落点</th><th>决策</th></tr>
+  <tr><td>写入：dispatch 钩子</td><td>包裹 <code>main</code> 的子命令 dispatch，按 <code>args.cmd=="run"</code> 过滤，捕获 <code>SystemExit</code> 以覆盖未知 id；四类结局统一记一行</td><td><code>.agents/skills/commands/scripts/run.py</code>（486–491）</td><td>D4 D6 D12</td></tr>
+  <tr><td>存储：分 clone 分片</td><td>仓库外用户目录下每 clone 一子目录（哈希前 12 位），内按天 <code>YYYY-MM-DD.jsonl</code>，单行 append、无锁</td><td><code>~/.auto-qb/commands-usage/&lt;hash12&gt;/</code></td><td>D7 D9 D10 D13</td></tr>
+  <tr><td>识别：source</td><td>闸门入口设 skip env、pytest 自带 <code>PYTEST_CURRENT_TEST</code>；照写 source，读时过滤 human</td><td><code>.commands/my-commit-flow/scripts/commit.py</code> / <code>gate.py</code></td><td>D8 D11</td></tr>
+  <tr><td>读取：usage 子命令</td><td>按 task 汇总近 30 天 human 调用 + 零调用清单；<code>--days</code> / <code>--by-repo</code>；登记二级</td><td><code>run.py</code> 子命令注册 + 新 <code>cmd_usage</code></td><td>D1 D2 D14</td></tr>
+  <tr><td>保留期</td><td>删过期天文件，只读窗口内分片，90 天滚动</td><td>同存储侧</td><td>D10</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>三步，按序。每步单独走评审，全部落地后补一次接缝终审。实际提交切分见 §07。</p>
+<table>
+  <tr><th>步</th><th>步骤 id</th><th>内容</th><th>做完后的态</th></tr>
+  <tr><td>1</td><td><code>s1-write</code></td><td>写入钩子 + 存储分片 + source 识别</td><td>四类调用都留痕，写入失败无感</td></tr>
+  <tr><td>2</td><td><code>s2-read</code></td><td><code>usage</code> 子命令 + 零调用清单 + 保留期</td><td>汇总视图可用，窗口语义正确</td></tr>
+  <tr><td>3</td><td><code>s3-wrapup</code></td><td>文档、守卫、收尾</td><td>闸门全绿，评审闭环</td></tr>
+</table>
+
+<h3>第 1 步：写入钩子与存储</h3>
+<ul>
+  <li><strong>钩子落点</strong>：<code>cmd_run</code> 内部没有单行能同时拦到成功（137）、执行失败（115/124/133）、前置失败（89）三个 return，且 <code>_pick</code> 未知 id 走 <code>SystemExit</code>（243）不经 return。故在 <code>main</code> 的 dispatch（486–491）包裹 <code>{...}[args.cmd](args)</code>，按 <code>args.cmd=="run"</code> 过滤并捕获 <code>SystemExit</code>。dispatch 层拿不到内部的 <code>spent</code>，耗时取包裹调用的墙钟时间。</li>
+  <li><strong>字段</strong>：时间(ISO)、task id（<code>args.task</code>）、成败（返回码 0 / 非 0）、耗时(ms)、仓库根哈希、<code>source</code>。仓库根由 <code>C.find_root()</code> 取到 <code>Path</code>，对该路径求哈希后取前 12 位才是入库值（<code>find_root()</code> 本身返回路径而非哈希）。不确定 task id 时取原始 <code>args.task</code> 值。Ctrl-C 时 <code>cmd_run</code> 返回 0，按 rc 记成功——已知近似，写进代码注释，不改返回值。</li>
+  <li><strong>写入</strong>：目标 <code>~/.auto-qb/commands-usage/&lt;hash12&gt;/YYYY-MM-DD.jsonl</code>；<code>AUTOQB_COMMANDS_USAGE_FILE</code> 覆盖根目录（测试隔离用，覆盖形态随分目录调整，不再是单文件路径）。单行 append，无锁。整体包 try/except，失败静默跳过、不写 stdout/stderr、不改退出码。</li>
+  <li><strong>source 识别</strong>：闸门侧在 <code>commit.py</code> / <code>gate.py</code> 入口各设一次 <code>AUTOQB_USAGE_SKIP=1</code>（闸门经 <code>.my-commit-flow.toml</code> 直调 run.py、不经 wrapper，故必须设在闸门侧，靠进程树继承覆盖闸门内部调用）；测试侧靠 pytest 自动设的 <code>PYTEST_CURRENT_TEST</code>。命中者照写一行并标 <code>gate</code>/<code>test</code>，读时过滤。</li>
+</ul>
+<p><strong>验收：</strong>验收项 1/2/3 成立；写入失败注入测试证明 run 输出与退出码不变。<code>test.pkg</code> 绿。</p>
+
+<h3>第 2 步：usage 只读视图与保留期</h3>
+<ul>
+  <li><strong>注册</strong>：在 <code>run.py</code> 子命令解析处加 <code>usage</code>（参照 <code>cmd_show</code>）与 dispatch 表项；登记为二级，不改一级条数守卫。<code>usage</code> 自身不触发流水（dispatch 已按 <code>args.cmd=="run"</code> 过滤）。</li>
+  <li><strong>汇总</strong>：默认近 30 天、<code>source=human</code>，跨 clone 子目录合并计数；<code>--days</code> 调窗口、<code>--by-repo</code> 按哈希分组。「近 N 天」按自然日边界（<code>date.today() - timedelta(days=N)</code>），与 <code>state.py:95-107</code> 的 <code>prune_day_keys</code> 同口径。输出含按次数的 Top N 排行，以及以当前那条命中的 tier 名单为全集、窗口内零调用的一级/二级清单。</li>
+  <li><strong>保留期</strong>：90 天滚动，删过期天文件；不重写在写文件。<code>usage</code> 只读窗口内分片。</li>
+</ul>
+<p><strong>验收：</strong>验收项 4/5 成立；零调用清单覆盖全部一级/二级；窗口边界按自然日不按滚动 24h。</p>
+
+<h3>第 3 步：文档、守卫、收尾</h3>
+<ul>
+  <li>commands SKILL.md 增一句 <code>usage</code> 的用途与「engine 现在记本地流水」的事实；不动 tier 守卫与静默语义。</li>
+  <li>测试按项目纪律同步 <code>tests/unit/test_commands_engine.py</code> 头部「测试计划」清单；新用例覆盖四类结局留痕、写入失败无感、source 过滤、零调用、跨 clone 汇总。</li>
+  <li>收尾按项目规程：code-review 分批评审 → <code>kb.wrap</code> 记账 → 事实回写 → <code>test.full</code> 闸门。</li>
+</ul>
+<p><strong>验收：</strong>验收项 6 成立；<code>kb.check</code> / <code>doc.drift</code> / <code>test.full</code> 全绿；commit 闸门 Review trailer 齐备。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>已全部拍板，无未决项。三轮 grilling 的 Q1–Q3（第三轮）逐条「按推荐」确认，结论见 §06；实施中若代码事实与计划假设不符，按 §07 的风险处置记录改道，不回炉重拍。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>三轮 grilling 的题号范围分别是第 1 轮 Q1–Q5、第 2 轮 Q1–Q7、第 3 轮 Q1–Q3。D1–D5、D7、D8、D11、D14 由前两轮拍板（D7/D8 含第 2 轮 Q3/Q4 的用户改判），D9、D10、D12 由第 3 轮逐条确认；D4、D6、D13 中代码事实可回答的部分（钩子落点、墙钟耗时、闸门调用链、tier 守卫）由两轮只读调查查清并随题导语消解，未单独设题。下表逐条给出出处。</p>
+<table>
+  <tr><th>编号</th><th>结论</th><th>出处</th></tr>
+  <tr><td>D1</td><td>范围严格限定为「给命令升降级/瘦身提供调用频率依据」，不做性能分析/调用审计/失败率监控。</td><td>第 1 轮 Q2</td></tr>
+  <tr><td>D2</td><td><code>usage</code> 为独立只读子命令，不接入 <code>list</code> 渲染或 tier 判定；登记二级，不动一级条数守卫。</td><td>第 2 轮 Q1（tier 二级由代码事实消解）</td></tr>
+  <tr><td>D3</td><td><code>usage</code> 除 Top N 排行，还以当前 tier 名单为全集列窗口内零调用的一级/二级命令。</td><td>第 2 轮 Q2</td></tr>
+  <tr><td>D4</td><td>钩子落 <code>main</code> dispatch（<code>run.py:486-491</code>），按 <code>args.cmd=="run"</code> 过滤并捕获 <code>SystemExit</code>——唯一覆盖成功/执行失败/前置失败/未知 id 四类的点。</td><td>代码调查（随第 3 轮导语消解，未单独设题）</td></tr>
+  <tr><td>D5</td><td>字段 = 时间、task id、成败、耗时(ms)、仓库根哈希，加 <code>source</code>；不记参数、不记 harness 类型。</td><td>第 2 轮 Q5</td></tr>
+  <tr><td>D6</td><td>耗时取 dispatch 包裹调用的墙钟时间（拿不到内部 <code>spent</code>）；Ctrl-C 按 rc 记成功，作为已知近似。</td><td>代码事实（随第 3 轮导语消解，未单独设题）</td></tr>
+  <tr><td>D7</td><td>落点在仓库外用户目录，每 clone 一个子目录、分析时汇总——用户改判，消解多 clone 并发写。</td><td>第 2 轮 Q3/Q4 用户改判</td></tr>
+  <tr><td>D8</td><td>写入包 try/except，失败静默跳过；单行 append，读侧容忍尾部半行；不往 stdout/stderr 吐字。</td><td>第 2 轮 Q4</td></tr>
+  <tr><td>D9</td><td>每 clone 子目录名 = 仓库根哈希前 12 位；不额外加仓库名字段，<code>--by-repo</code> 按哈希分组。</td><td>第 3 轮 Q3</td></tr>
+  <tr><td>D10</td><td>子目录内按天分片 <code>YYYY-MM-DD.jsonl</code>；90 天保留靠删过期天文件，不重写在写文件。</td><td>第 3 轮 Q2</td></tr>
+  <tr><td>D11</td><td>闸门内部调用靠闸门脚本入口设 <code>AUTOQB_USAGE_SKIP=1</code> 排除（非 task id 白名单）；测试调用靠 pytest 的 <code>PYTEST_CURRENT_TEST</code>。</td><td>第 2 轮 Q7 + 代码调查</td></tr>
+  <tr><td>D12</td><td><code>source</code> 照写、读时过滤：<code>gate</code>/<code>test</code> 仍落一行，<code>usage</code> 默认只统计 <code>human</code>。</td><td>第 3 轮 Q1</td></tr>
+  <tr><td>D13</td><td>环境变量 <code>AUTOQB_COMMANDS_USAGE_FILE</code> 覆盖根目录用于测试隔离；<code>--days</code> / <code>--by-repo</code> 为汇总开关，跨 clone 默认合并。</td><td>第 2 轮 Q3/Q6</td></tr>
+  <tr><td>D14</td><td>「近 N 天」按自然日边界，与 <code>state.py:95-107</code> 的 <code>prune_day_keys</code> 同口径。</td><td>第 2 轮 Q6</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>写入反噬 run</td><td>流水目录不可写、磁盘满、并发追加同一文件</td><td>整体 try/except 静默吞；分 clone + 按天分片 + 单行 append 消灭并发；写入失败注入测试守门</td></tr>
+  <tr><td>输出契约被破坏</td><td>钩子往 stdout/stderr 写了失败提示</td><td>钩子内部不 print；验收项 2 逐字比对 run 输出与退出码</td></tr>
+  <tr><td>闸门调用漏排</td><td><code>AUTOQB_USAGE_SKIP</code> 只在 wrapper 设，闸门经 <code>.my-commit-flow.toml</code> 直调 run.py 绕过 wrapper</td><td>设在 <code>commit.py</code>/<code>gate.py</code> 入口，靠进程树继承；<code>source=gate</code> 落盘供审计，漏排可查</td></tr>
+  <tr><td>敏感信息入库</td><td>把命令行参数或环境变量写进流水</td><td>字段白名单锁死，不记参数；评审逐字段核对</td></tr>
+  <tr><td>多会话并发撕裂</td><td>同一 clone 内多会话同一天写同一分片</td><td>单行 append 且读侧丢弃尾部半行；若实测撕裂率不可接受，再评估按会话进一步分片（D7 的备选，届时按变更记录改道）</td></tr>
+  <tr><td>依赖 skill 代码授权</td><td>实施要改 <code>run.py</code>，受 AGENTS.md「Skill代码禁读」约束</td><td>用户已在本次会话显式授权读 commands 代码；实施前确认授权延续，否则停下重问</td></tr>
+  <tr><td>提交切分</td><td>多文件改动挤一笔</td><td>第 1 步写入一笔、第 2 步读取一笔、第 3 步文档守卫一笔；每笔单独评审，全部落地后接缝终审</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-12-1315</span> 初版：依据三轮 grilling（D1–D14）与两轮只读代码调查（引擎落点 + 闸门调用链）；三步实施（写入 → 读取 → 收口）。建档时因 plan topic 与 issue 占位 task key 撞名，专题键改 <code>commands-usage-tracking</code>，经 <code>--issues</code> 收编 issue 26-12-06-2357 并退休原占位 task。</li>
+</ul>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,21 @@
+key: commands-usage-tracking
+topic: commands-usage-tracking
+plan: memory-bank/plans/26-12-12-1315-plan-commands-usage-tracking.html
+issues:
+- memory-bank/issues/26-12-06-2357-feat-commands-usage-log.html
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-12 13:15
+  command: kb.status
+  step: ''
+  from: commands-usage-log
+  to: adopted issue commands-usage-log by commands-usage-tracking (memory-bank/plans/26-12-12-1315-plan-commands-usage-tracking.html)
+- time: 2026-12-12 13:32
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '三轮 grilling(D1-D14)出计划: 写入侧dispatch钩子四类结局留痕+每clone单目录按天分片+source读时过滤, 只读usage子命令+零调用清单+90天滚动; 建档收编issue26-12-06-2357并退休原占位task; 评审修2(出处轮次/哈希取数)'
+hold: ''
+checksum: 2f301d13d5a38ebdc8bbf05288b88d4fba965e3f7b00f7989c63859502bf36d5

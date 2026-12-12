@@ -1,9 +1,8 @@
 key: commands-usage-log
 topic: commands-usage-log
 plan: ''
-issues:
-- memory-bank/issues/26-12-06-2357-feat-commands-usage-log.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -21,5 +20,10 @@ events:
   step: ''
   from: ''
   to: 'P4 plan refs 子集闸门收紧后的存量认领链迁移: 去/改 plan docrefs 双向链'
+- time: 2026-12-12 13:15
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped; adopted by commands-usage-tracking (memory-bank/tasks/26-12-12-1315-commands-usage-tracking.yaml)
 hold: ''
-checksum: eb13be4a99e227408354956ec6a597a4f75dc06a4d72fde6861ef9045339c35c
+checksum: 23bf366a956e65b2b7d3ace8912dcb38aef314f2f41dc3eee57201c62e81247c
