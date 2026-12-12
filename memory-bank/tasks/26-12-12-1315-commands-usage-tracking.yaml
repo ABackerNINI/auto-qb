@@ -3,9 +3,25 @@ topic: commands-usage-tracking
 plan: memory-bank/plans/26-12-12-1315-plan-commands-usage-tracking.html
 issues:
 - memory-bank/issues/26-12-06-2357-feat-commands-usage-log.html
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: impl-delivered
+  state: done
+  evidence: '三批实施完成并推送: 7a286f37 写入侧 / 026ba55e usage视图 / d2d8f819 文档与六条验收测试 / f80f9930 补记账; 我亲自复跑 test_commands_engine.py 37 passed 1 skipped 并独立实跑 usage 验证四类结局/写失败无感/source过滤/跨clone合并/自然日窗口/零调用清单; 子代理 test.full 7685 passed 9 skipped 全绿; kb.check 与 doc.drift 全绿'
+  updated: 2026-12-12 15:24
+- id: write-hook-storage
+  state: done
+  evidence: '第1批写入侧提交 7a286f37: dispatch 钩子覆盖成功/执行失败/前置失败/未知id四类结局, 每clone子目录按天分片单行append, source 三值识别, 90天滚动静默清理, 写失败无感'
+  updated: 2026-12-12 15:26
+- id: usage-view-retention
+  state: done
+  evidence: '第2批读取侧提交 026ba55e: 新增只读 usage 子命令, 默认近30天 human 跨clone合并 Top10 与全量零调用清单, --days/--by-repo 自然日窗口与仓库分组, dev.usage 二级登记不动一级守卫'
+  updated: 2026-12-12 15:26
+- id: docs-guard-closeout
+  state: done
+  evidence: '第3批文档守卫提交 d2d8f819 与补记账 f80f9930: SKILL.md 增 usage 用途, 测试头部清单同步并新增六条验收用例, AGENTS.md 自限按裁决5000改5100; test.full 7685 passed 全绿, kb.check/doc.drift 全绿'
+  updated: 2026-12-12 15:26
 events:
 - time: 2026-12-12 13:15
   command: kb.status
@@ -37,5 +53,45 @@ events:
   step: ''
   from: ''
   to: '第三批收口: commands SKILL.md 增 usage 用途与本地流水事实; 测试计划同步并新增六条验收用例; AGENTS.md 自限预算按用户裁决5000→5100(实测5088); 死链报告指针行号随前移更新。评审: ship.gate全绿, review.pack 188行/基8e15fd073b19, 无子代理按降级自查落pre-all与findings-all([]), post PASS, ingest 0条, counts 修0/入池0/检0/0/轮1, blocker0; ship.commit d2d8f819 已推送。'
+- time: 2026-12-12 15:24
+  command: kb.step
+  step: impl-delivered
+  from: open
+  to: done
+- time: 2026-12-12 15:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '验收通过收尾: 计划/issue/task 三处状态级联至 Done; 六条验收判据逐条实测通过(四类留痕/写失败无感/source过滤/零调用全集/跨clone自然日/二级登记), 复跑引擎测试37 passed 1 skipped, test.full 7685 passed全绿, 独立实跑usage验证汇总与分组'
+- time: 2026-12-12 15:26
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: 补登记计划§04三批实施步骤(建档时漏传--steps,steps为空)
+- time: 2026-12-12 15:26
+  command: kb.step
+  step: write-hook-storage
+  from: open
+  to: done
+- time: 2026-12-12 15:26
+  command: kb.step
+  step: usage-view-retention
+  from: open
+  to: done
+- time: 2026-12-12 15:26
+  command: kb.step
+  step: docs-guard-closeout
+  from: open
+  to: done
+- time: 2026-12-12 15:26
+  command: kb.state --clear-hold
+  step: ''
+  from: 补登记计划§04三批实施步骤(建档时漏传--steps,steps为空)
+  to: ''
+- time: 2026-12-12 15:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '补登记计划§04三步机器轨迹(建档时漏传--steps致steps为空): write-hook-storage/usage-view-retention/docs-guard-closeout 各带三批提交与验收证据, hold重开→补步→清hold级联三处回Done'
 hold: ''
-checksum: 2c3f360deaca45de81039ba2620c5766481df8a98c87bb38116c5fe1c35a1954
+checksum: bcb328ef40b4a1aa20c9e29054103cb215072507899cfa9b2c848ee62de943d6

@@ -1,0 +1,27 @@
+key: plan-steps-required
+topic: plan-steps-required
+plan: memory-bank/plans/26-12-12-1538-plan-plan-steps-required.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: guard
+  state: open
+  evidence: ''
+  updated: 2026-12-12 15:38
+- id: tests
+  state: open
+  evidence: ''
+  updated: 2026-12-12 15:38
+- id: docs
+  state: open
+  evidence: ''
+  updated: 2026-12-12 15:38
+events:
+- time: 2026-12-12 15:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '两轮grilling(D1-D8)出计划: kb.new plan的--steps改必填防空steps卡死状态机, --no-task豁免保留, 不动issue/独立task/19条存量, 校验前置参数层; 建档自带guard/tests/docs三步践行结论'
+hold: ''
+checksum: 4ed126f90c6b59d24646b59997c1463265d9a13876f24773cc0c84c1b7673ca6

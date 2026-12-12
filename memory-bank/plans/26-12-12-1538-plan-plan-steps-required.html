@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>本篇只回答: 怎么让 kb.new plan 建档时强制提供 steps,避免空 steps 的 task 卡死状态机</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="plan-steps-required">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-12-1538">
+<meta name="doc-updated" content="26-12-12-1538">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-12-1538-plan-steps-required.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: plan-steps-required</div>
+<h1>本篇只回答: 怎么让 kb.new plan 建档时强制提供 steps,避免空 steps 的 task 卡死状态机</h1>
+<p class="lede">本篇只回答: 怎么把 <code>kb.new plan</code> 的 <code>--steps</code> 从可选改成建档必填,让空 steps 的 task 不再被造出来;只管新增、不清存量、不动 issue 与独立 task。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-12-1538 · <b>doc-updated</b> 26-12-12-1538 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 / 两轮 grilling（2026-12-12）· 用户指令「命令改为创建时必须提供 steps」· 前序轮次 commands-usage-log 建档遗漏的亲历复盘
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><strong>目标</strong>：<code>kb.new plan</code> 不传 <code>--steps</code> 时直接拒绝、零文件落盘；传了则 task 的 steps 与之一一对应；<code>--no-task "理由"</code> 的 plan 不受必填限制。做到这三条即算成。</p>
+<p><strong>设计底线</strong>：</p>
+<ul>
+  <li><strong>fail-fast</strong>：必填校验在 <code>kb.new plan</code> 参数校验层完成，与 <code>--title</code> 同级；缺 steps 在写任何文件前 rc=1，不落半文件。不靠 post-hoc <code>kb.state --check</code> 拦——那是事后，文件已生成。</li>
+  <li><strong>范围守恒</strong>：只改 plan 族；issue 的 verify 占位与独立 task 建档不动；存量空 steps 不入本轮范围。</li>
+  <li><strong>与现有豁免共存</strong>：<code>--no-task</code> 是"明确不要 task"的正规出口，必填不能把它堵死；现有 <code>--no-task</code> 与 <code>--steps</code>/<code>--issues</code> 的互斥关系不变。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>当前 <code>--steps</code> 是 <code>kb.new plan</code> 的可选参数（<code>kb.new --help</code>：<code>--steps STEPS  plan 族专用, 逗号分隔的 step id</code>），不传就原子建出 steps 为空的伴随 task YAML。</p>
+<p><strong>空 steps 是状态机死角</strong>：两条自动级联都依赖步骤——首步离开 open 翻 In Progress、全 done + 证据翻 Done（<code>memory-bank/conventions/doc-forms.md:89</code>）。空 steps 两条都不触发，task 只能停在 Open。本次 commands-usage-log 建档即漏传 <code>--steps</code>，收尾时不得不 <code>kb.state --hold</code> 重开 → 补三步 → 清 hold 回 Done，多绕一整轮状态事件。</p>
+<p><strong>不是个例</strong>：仓库现有 <strong>19 条</strong> <code>steps: []</code> 的 task YAML（如 <code>26-12-03-0018-webui-ui-design-audit.yaml</code>、<code>26-12-12-1329-test-nonsandbox-rule.yaml</code> 等）。必填只能防新增，存量不由此计划处理。</p>
+<p><strong>issue 族是对照组</strong>：<code>kb.new issue</code> 无条件建带单个 <code>verify</code> 占位步的 task（<code>steps_provisional: true</code>，doc-forms.md:85）。该占位正当——处理 issue 的第一步就是复验，是真步骤；它证明"task 至少一步"在项目里已有先例。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>单点头：在 <code>kb.new plan</code> 的参数校验处加一条"要建 task 就必须给 <code>--steps</code>"的守卫，其余全部沿用现有机制（steps 逗号分隔解析、伴随 task 原子写、checksum）。决策编号见 §06。</p>
+<table>
+  <tr><th>层</th><th>做法</th><th>落点</th><th>决策</th></tr>
+  <tr><td>校验</td><td><code>--steps</code> 对 plan 族必填；缺则 rc=1 拒绝、写文件前 fail-fast</td><td><code>kb.new</code> 参数校验层（与 <code>--title</code> 同级）</td><td>D1 D3 D7</td></tr>
+  <tr><td>豁免</td><td><code>--no-task "理由"</code> 的 plan 不校验 steps；与 <code>--steps</code>/<code>--issues</code> 互斥不变</td><td>同上</td><td>D5</td></tr>
+  <tr><td>范围</td><td>issue 保持 verify 占位；独立 task 建档不加门槛</td><td>不动</td><td>D2 D4</td></tr>
+  <tr><td>测试</td><td>覆盖"缺 steps 拒 / 给 steps 建 / no-task 豁免"三态</td><td><code>tests/unit/test_memory_bank_cli.py</code></td><td>D8</td></tr>
+  <tr><td>存量</td><td>19 条空 steps 不处理，仅在本篇 §02 立档为已知面</td><td>本篇文档</td><td>D6</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>三步，按序；逐步走评审，全部落地后接缝终审。</p>
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>1 <code>guard</code></td><td>在 <code>kb.new plan</code> 参数校验层加 <code>--steps</code> 必填守卫</td><td>缺 steps 时 rc=1、零文件落盘、诊断指路 <code>--steps</code></td></tr>
+  <tr><td>2 <code>tests</code></td><td>守卫测试三态 + 头部测试计划清单同步</td><td>三态用例全绿；既有断言不回潮</td></tr>
+  <tr><td>3 <code>docs</code></td><td>doc-forms.md 创建表补"steps 必填"口径；收尾守卫</td><td><code>kb.check</code> / <code>doc.drift</code> / <code>test.full</code> 全绿</td></tr>
+</table>
+
+<h3>第 1 步：必填守卫 <code>guard</code></h3>
+<ul>
+  <li>在 <code>kb.new plan</code> 的参数校验（与 <code>--title</code> 同级）加：若未指定 <code>--no-task</code> 且 <code>--steps</code> 缺失/为空 → rc=1 拒绝，错误信息指路 <code>--steps id1,id2</code>。</li>
+  <li>校验必须在写文件前完成——文件、伴随 task YAML、头部派生面一律不落半件（fail-fast 黄金法则）。</li>
+  <li><code>--no-task "理由"</code> 存在时跳过 steps 校验，维持现有互斥语义；不新增第二套豁免路径。</li>
+</ul>
+<p><strong>验收：</strong>§04 步表第 1 行判据成立——缺 <code>--steps</code> 时 rc=1、零文件落盘、诊断指路；<code>--no-task</code> 的 plan 仍可建。</p>
+
+<h3>第 2 步：守卫测试 <code>tests</code></h3>
+<ul>
+  <li>在 <code>tests/unit/test_memory_bank_cli.py</code> 加三条：<code>kb.new plan</code> 缺 <code>--steps</code> 被拒且目录零新增；带 <code>--steps</code> 正常建档且 task steps 对应；<code>--no-task "理由"</code> 不受必填限制。</li>
+  <li>按项目纪律同步该文件头部「测试计划」清单。</li>
+</ul>
+<p><strong>验收：</strong>三条新用例绿，既有用例全绿。</p>
+
+<h3>第 3 步：文档与守卫收口 <code>docs</code></h3>
+<ul>
+  <li><code>memory-bank/conventions/doc-forms.md</code> 创建表（:82）"新建计划"行补记"建 task 时 <code>--steps</code> 必填、<code>--no-task</code> 豁免"；不抄命令本体（<code>doc.drift</code> 判红）。</li>
+  <li>收尾按规程：分批评审 → <code>kb.wrap</code> 记账 → <code>test.full</code> 闸门。</li>
+</ul>
+<p><strong>验收：</strong><code>kb.check</code> / <code>doc.drift</code> / <code>test.full</code> 全绿；commit Review trailer 齐备。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>已全部拍板，无未决项。两轮 grilling 的结论见 §06；实施中若代码事实与计划假设不符，按 §07 处置记录改道，不回炉重拍。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>2026-12-12 两轮 grilling：第 1 轮 Q1/Q2（用户就 Q2 给出裁定：issue 占位正当、plan 必填），第 2 轮 Q1–Q3 全部按推荐。下表逐条给出出处。</p>
+<table>
+  <tr><th>编号</th><th>结论</th><th>出处</th></tr>
+  <tr><td>D1</td><td>空 steps 对 plan 不合法：无独立语义，只是建档没想清楚的副产品；状态机两条级联都依赖步骤。</td><td>第 1 轮 Q1（按裁定推定）</td></tr>
+  <tr><td>D2</td><td>issue 的 <code>verify</code> 占位保留：处理 issue 第一步就是复验，是真步骤、有语义；issue 族不动。</td><td>第 1 轮 Q2 用户裁定</td></tr>
+  <tr><td>D3</td><td>plan 至少 1 步，<code>--steps</code> 必填：plan 是"怎么修"的正式承诺，一步起步是合理门槛。</td><td>第 1 轮 Q2 用户裁定</td></tr>
+  <tr><td>D4</td><td>强制范围只管 <code>kb.new plan</code>；<code>kb.new issue</code> 不动（有 verify 占位），<code>kb.new task</code> 不动（轻量入口不设门槛）。</td><td>第 2 轮 Q1 按推荐</td></tr>
+  <tr><td>D5</td><td><code>--no-task "理由"</code> 豁免保留，与 <code>--steps</code>/<code>--issues</code> 互斥关系不变。</td><td>第 2 轮 Q1 导语 + 事实消解</td></tr>
+  <tr><td>D6</td><td>存量 19 条空 steps 本轮不处理，仅在 §02 立档为已知面；逐条补步另开计划。</td><td>第 2 轮 Q2 按推荐</td></tr>
+  <tr><td>D7</td><td>校验落在 <code>kb.new plan</code> 参数校验层（与 <code>--title</code> 同级），写文件前 rc=1、不落半文件；不靠 post-hoc <code>kb.state --check</code>。</td><td>第 2 轮 Q3 按推荐</td></tr>
+  <tr><td>D8</td><td>测试覆盖"缺 steps 拒 / 给 steps 建 / no-task 豁免"三态，同步头部测试计划清单。</td><td>第 2 轮 Q3 按推荐</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>必填堵死 no-task 出口</td><td>把 <code>--steps</code> 无条件设为必填，忽略 <code>--no-task</code></td><td>校验时先判 <code>--no-task</code>；豁免路径受测试 D8 守护；现有互斥关系不变</td></tr>
+  <tr><td>半文件落盘</td><td>校验发生在写文件之后</td><td>校验前置到参数层（D7）；测试断言目标目录零新增</td></tr>
+  <tr><td>守卫回潮</td><td>有人改回可选或放宽词表</td><td>三条测试钉住三态；<code>kb.check</code> 与测试同步扫描</td></tr>
+  <tr><td>存量被误当本轮范围</td><td>实施时顺手补存量 19 条空 steps</td><td>范围守恒（D6）——发现即停手，另开计划</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-12-1538</span> 初版：两轮 grilling（D1–D8）；用户裁定 plan 必填 steps、issue verify 占位保留；依据 commands-usage-log 建档遗漏的亲历复盘与 19 条存量事实。建档自带 <code>--steps guard,tests,docs</code>，践行本篇结论。</li>
+</ul>
+
+</div>
+</body>
+</html>
