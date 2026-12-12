@@ -1,0 +1,15 @@
+key: test-nonsandbox-rule
+topic: test-nonsandbox-rule
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-12 13:29
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: testing/run.md 新增「所有测试命令必须走非沙箱 shell」节(覆盖 full/quick/fix/one/perf/e2e/linux), AGENTS.md 命令节加指针; 既有坑档 sandbox-full-run 记复发 1 次并加指针; 评审 r1 5 条(1 major/2 minor/2 nit)全修, 含删除手抄基线数字、补 .test-reports 路径、倍数表述收敛
+hold: ''
+checksum: 31b975597c1691c432b080a0fc25d2d44be9d605b1f6f82190b765c85db1c2ac

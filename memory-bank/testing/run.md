@@ -1,7 +1,7 @@
 # 怎么跑测试
 
 > 摘要: 跑全量的完整命令、内置的 `TMPDIR`、耗时口径、WSL 侧复现与并行默认这类环境纪律。
-> 触发: 跑测试, 全量, pytest, uv sync, TMPDIR, 覆盖率, 耗时, 并发, WSL, 图形化配置编辑器
+> 触发: 跑测试, 全量, pytest, uv sync, TMPDIR, 覆盖率, 耗时, 并发, WSL, 图形化配置编辑器, 沙箱, 超时
 
 ## 命令
 
@@ -36,6 +36,16 @@ commands run test.perf                             # 性能基准: 无插桩环�
 - **当前基线数字** → [baseline.md](baseline.md)(口径段; 看数字 `commands run kb.baseline`); **逐次增量流水** → `testing/baselines/` 切片。
 - `pyproject [tool.pytest.ini_options]`: `pythonpath = src`(env.sync 也会把项目 editable 装入 venv, 双保险), `testpaths = tests`, addopts 含覆盖率。
 - **覆盖率闸只归全量, 且分平台**: 阈值**不在 `pyproject [tool.pytest.ini_options]` addopts**, 单点在 `tests/unit/_covgate.py` 的 `COVERAGE_FLOOR_WIN` / `COVERAGE_FLOOR_OTHER`(当前 Windows 99.2 / 其它平台 98.5, 2026-12-06 临时降档, 见 issue 26-12-06-0925-test-coverage-debt-99-26; 补测后抬回 99.5 / 99.0); `tests/unit/conftest.py::pytest_configure` 只负责转调 `_covgate.apply`, 真正的启动期接线在 `tests/conftest.py`。它是对**全量收集面**设的门槛。`test.one`(单文件/筛选)已**内置 `--no-cov`** —— 部分运行收集面小, 覆盖率必然远低于门槛, 不关闸就会把「用例全绿」打成覆盖率 FAIL(假红); 裸跑 `uv run pytest tests/unit/x.py -q` 仍会撞这条(需手工 `--no-cov`)。判据与处置见 `kb.pit show single-file-coverage-gate`, 分平台阈值为何必需见 `kb.pit show coverage-floor-platform`。
+
+## ⚠️ 所有测试命令必须走非沙箱 shell
+
+工具 shell 的沙箱会把 pytest 的文件 IO 拖慢数倍以上, 表现为「全量永远跑不完」, **不是死锁也不是回归**。因此 `test.full` / `test.quick` / `test.fix` / `test.one` / `test.perf`、e2e、Linux testbed(docker exec) 面**一律在非沙箱 shell 里跑**; 沙箱只留给读写文件、grep、git 只读这类轻操作。
+
+- **实测(2026-12-12, 同一份代码)**: `test.full` 在沙箱内三轮全部超过 1800s 上限且 `.test-reports/junit.xml`、`.test-reports/coverage.json` 始终不落地; 非沙箱同代码数分钟量级即全绿(耗时/通过数/覆盖率一律看 `commands run kb.baseline`, 本处不抄数字)。单元面 `tests/unit -n 8 --no-cov` 沙箱内同样撞满超时并伴随 tmp 下 symlink/删除的 sidefx 越界误报, 非沙箱恢复正常。
+- **症状识别**: pytest 长时间无输出 + 报告产物不落地 + 累计 CPU 很低, 即按沙箱处理, 不要当死锁排查。
+- **没有自检标记**: `TOOLHOST_SANDBOX_DISABLED` 在开关沙箱两侧都是 `false`, 令牌完整性两侧都是 Medium, 子进程无法自判; 想靠「检测到沙箱就拒跑」只能做耗时探针, 属经验阈值, 故本仓**不做代码级拦截**, 靠执行前声明。
+- **怎么关**: agent 侧 shell 调用显式关闭沙箱; 用户侧 Settings → Permission Approval(配置文件 `%USERPROFILE%\.trae-cn\permission\global.json`)关掉该工作区的 shell 沙箱。
+- **同族坑**: 判据与历史复发见 `kb.pit show sandbox-full-run`。
 
 ## ⚠️ `TMPDIR` 已内置在 task 里 —— 不要再手工加前缀
 
