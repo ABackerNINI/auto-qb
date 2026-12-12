@@ -3,7 +3,7 @@ topic: kb-gate-merge-rerun-false-red
 plan: ''
 issues:
 - memory-bank/issues/26-12-12-1310-bug-kb-gate-merge-rerun-false-red.html
-status: In Progress
+status: Done
 steps_provisional: true
 steps:
 - id: verify
@@ -19,9 +19,9 @@ steps:
   evidence: '端到端守阵六条(临时仓库真跑编排与真闸门脚本, 修复前红修复后绿); 闸门单元测试改钉并新增; 变异验证: 废掉基线钉子后两条守阵即红; 坑档 commit-gate-rerun-false-red 入库并同步坑档计数'
   updated: 2026-12-12 17:10
 - id: close
-  state: open
-  evidence: ''
-  updated: 2026-12-12 16:44
+  state: done
+  evidence: 补评审收尾与收口记账:闸门脚本(check_commit_gate.py)修复+提交流水线(commit.py)修复经评审确认,守卫(闸门单测+端到端用例)经评审确认,全量闸门 ship.gate 全绿,本步记账收口
+  updated: 2026-12-12 21:33
 events:
 - time: 2026-12-12 16:44
   command: kb.step
@@ -53,5 +53,15 @@ events:
   step: guard
   from: open
   to: done
+- time: 2026-12-12 21:33
+  command: kb.step
+  step: close
+  from: open
+  to: done
+- time: 2026-12-12 21:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补评审收尾与收尾记账:闸门脚本修复+守卫经评审确认,记账收口,task/issue 翻 Done
 hold: ''
-checksum: 32f136022d055a8ea4d6f64141ab910fff771ecc418fc68cab3981d0ce77f255
+checksum: d5df91c528985e4c502daf2381794926b41de28e6e83078d45f5b1254523fc43

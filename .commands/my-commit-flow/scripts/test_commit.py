@@ -124,6 +124,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _gate_cache as cache  # noqa: E402
+import _pipeline as pipeline_mod  # noqa: E402
 import commit as commit_mod  # noqa: E402
 import msg_check as msg_check_mod  # noqa: E402
 import push as push_mod  # noqa: E402
@@ -1030,6 +1031,25 @@ def _wire_real_kb_gate(repo: Path, monkeypatch, script: Path) -> tuple[list[int]
     return pushed, rounds
 
 
+def _wire_gate_stdout_probe(monkeypatch, script: Path) -> list[str]:
+    """把真闸门子进程的 stdout 留痕 —— 成功闸门按 v3 契约静默, 不探针就看不到它判了什么。
+
+    只拦 `run_capture` 并原样转发, 闸门仍真跑; 用脚本路径认出闸门命令, git 等其它子进程不记。
+    """
+    real = pipeline_mod.run_capture
+    seen: list[str] = []
+
+    def _capture(*args, **kwargs):
+        proc = real(*args, **kwargs)
+        cmd = args[0] if args else kwargs.get("args", "")
+        if str(script) in str(cmd):
+            seen.append((proc.stdout or "") + (proc.stderr or ""))
+        return proc
+
+    monkeypatch.setattr(pipeline_mod, "run_capture", _capture)
+    return seen
+
+
 def _assert_remote_merged(repo: Path) -> None:
     """远端 develop 的 tip 已是 HEAD 的祖先: 这条提交真的分叉过、合流过。"""
     remote = _git(repo, "ls-remote", "origin", "refs/heads/develop").split()[0]
@@ -1051,6 +1071,7 @@ def test_post_rebase_rerun_real_kb_gate_judges_own_batch_not_remote(repo, tmp_pa
     if script is None:
         pytest.skip(_NO_GATE_SCRIPT)
     pushed, rounds = _wire_real_kb_gate(repo, monkeypatch, script)
+    gate_out = _wire_gate_stdout_probe(monkeypatch, script)
     task_yaml = _kb_task_yaml(script)
     mine = _seed_kb_task(repo, script, "26-12-01-0000-my-task.yaml", "my-task")
     other = _seed_kb_task(repo, script, "26-12-02-0000-other-task.yaml", "other-task")
@@ -1068,6 +1089,10 @@ def test_post_rebase_rerun_real_kb_gate_judges_own_batch_not_remote(repo, tmp_pa
     assert "合并远端后复跑" not in out, out  # 复跑轮没有把远端合入面当成本批判红
     assert pushed == [1]
     assert rounds["n"] == 2, "首轮 + 合流后的复跑, 两轮都真跑了闸门"
+    # F1 发现×修复对照: 只断言 rc/pushed/rounds 时, 清单通道整段失效 -> 复跑走 _empty_verdict
+    # 放行也会全绿。两轮闸门都必须真判到本批那条事件(不能出现空清单放行句)。
+    assert len(gate_out) == 2, (len(gate_out), out)
+    assert all("无可判对象" not in text and "本次新增事件 1 份" in text for text in gate_out), gate_out
     _assert_remote_merged(repo)
 
 
@@ -1078,6 +1103,7 @@ def test_post_rebase_rerun_real_kb_gate_green_when_remote_skips_kb(repo, tmp_pat
     if script is None:
         pytest.skip(_NO_GATE_SCRIPT)
     pushed, rounds = _wire_real_kb_gate(repo, monkeypatch, script)
+    gate_out = _wire_gate_stdout_probe(monkeypatch, script)
     task_yaml = _kb_task_yaml(script)
     mine = _seed_kb_task(repo, script, "26-12-01-0000-my-task.yaml", "my-task")
     b = _remote_work(tmp_path)
@@ -1091,6 +1117,9 @@ def test_post_rebase_rerun_real_kb_gate_green_when_remote_skips_kb(repo, tmp_pat
     assert rc == 0 and _result(out).startswith("提交推送成功 "), out
     assert "合并远端后复跑" not in out, out
     assert pushed == [1] and rounds["n"] == 2, out
+    # F1 同旨: 远端不碰 KB 时最容易靠空清单放行蒙绿; 两轮都必须判到本批事件。
+    assert len(gate_out) == 2, (len(gate_out), out)
+    assert all("无可判对象" not in text and "本次新增事件 1 份" in text for text in gate_out), gate_out
     _assert_remote_merged(repo)
 
 
@@ -1144,6 +1173,7 @@ def test_post_rebase_rerun_real_kb_gate_new_archive_stays_green(repo, tmp_path, 
     if script is None:
         pytest.skip(_NO_GATE_SCRIPT)
     pushed, rounds = _wire_real_kb_gate(repo, monkeypatch, script)
+    gate_out = _wire_gate_stdout_probe(monkeypatch, script)
     task_yaml = _kb_task_yaml(script)
     b = _remote_work(tmp_path)
     (b / "b.txt").write_text("b\n", encoding="utf-8")
@@ -1156,6 +1186,9 @@ def test_post_rebase_rerun_real_kb_gate_new_archive_stays_green(repo, tmp_path, 
     out = capsys.readouterr().out
     assert rc == 0 and _result(out).startswith("提交推送成功 "), out
     assert pushed == [1] and rounds["n"] == 2, out
+    # F1 同旨: 零事件新档按「机器产物」计 1 份, 两轮都必须判本批, 不能因清单失效走 _empty_verdict。
+    assert len(gate_out) == 2, (len(gate_out), out)
+    assert all("无可判对象" not in text and "本次新增事件 1 份" in text for text in gate_out), gate_out
     _assert_remote_merged(repo)
 
 

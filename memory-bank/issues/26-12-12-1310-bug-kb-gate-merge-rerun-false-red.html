@@ -11,7 +11,7 @@
 <meta name="doc-topic" content="kb-gate-merge-rerun-false-red">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-12-1310-kb-gate-merge-rerun-false-red.yaml">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="kb.gate 合并后复跑误判: 远端 task 档案被当本次改动要求补记账">
 <meta name="issue-summary" content="ship.commit 合并远端后复跑 kb.gate --from-git 时, 闸门拿到的是远端合入面而不是本批清单, 把远端作者记过账的 5 个 task YAML 判成「无新增记账事件」, 推送被挂; 干净树下同命令又以「本次改动 0 个文件」判红, 两处同根: 复跑轮没有「本批清单 + 提交前基线」这组输入">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-12-1310-bug-kb-gate-merge-rerun-false-red</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-12 13:10</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">memory-bank</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
@@ -186,6 +186,7 @@ git show e75b6b53c -- memory-bank/tasks/26-12-11-1816-dev-etw-lan-bucket.yaml
     <li>2026-12-12 13:10 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-12 — 状态 Open → In Progress（kb.step）</li>
     <li>2026-12-12 17:03 — 复验仍复现；修复落地，§01 / §03 / §05 按复验结果更正，修法见「修复后补充」</li>
+    <li>2026-12-12 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
   <p><span class="bad">复验：2026-12-12 16:4x 仍复现。</span>黑盒实测四种输入全红：合流复跑轮喂远端改过的 5 个 task 档案（与上面证据 1 同样的 5 条）、喂不挂档案的 KB 文件（<code>memory-bank/README.md</code>，「未关联」）、清单为空（「0 个文件」）、纯删除批次（同样是「0 个文件」）。</p>
