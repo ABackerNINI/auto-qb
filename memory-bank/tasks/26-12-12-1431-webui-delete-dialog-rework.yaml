@@ -1,0 +1,15 @@
+key: webui-delete-dialog-rework
+topic: webui-delete-dialog-rework
+plan: memory-bank/plans/26-12-12-1431-plan-webui-delete-dialog-rework.html
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-12 15:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划 R0-R3: 锁钮定稿(密封胶囊/静默锁定态) + 回执错误码方案 + 待拍板清零; 另入池两条 issue'
+hold: ''
+checksum: e9be817299406cf427a8671945bdcf15580ec3b1d68522059928186732607afb

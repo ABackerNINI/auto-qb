@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>KB 只有认领链, 缺「相关但不认领」的件间引用形态 · feat · 计划外问题</title>
+<meta name="issue-slug" content="kb-related-ref">
+<meta name="issue-stamp" content="26-12-12-1506">
+<meta name="issue-type" content="feat">
+<meta name="doc-topic" content="kb-related-ref">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-12-1506-kb-related-ref.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="KB 只有认领链, 缺「相关但不认领」的件间引用形态">
+<meta name="issue-summary" content="计划与它派生但明确不修的 issue 无法互相引用: 计划 doc-refs 列 issue 即被判定为认领, 而 issue 自带独立 task 撞基数闸; 只能靠正文点名">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· feat</div>
+<h1>KB 只有认领链, 缺「相关但不认领」的件间引用形态</h1>
+<p class="lede">计划与它派生但明确不修的 issue 无法互相引用: 计划 doc-refs 列 issue 即被判定为认领, 而 issue 自带独立 task 撞基数闸; 只能靠正文点名</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-12-1506-feat-kb-related-ref</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-12 15:06</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">memory-bank</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>kb 的件间关系只有一种 —— <b>认领</b>（<code>task.issues[]</code>）。没有「相关但不认领」的引用形态：计划一旦在 <code>doc-refs</code> 里列某个 issue，机器就判定为"这个 issue 归本计划的 task 管"，而不是"这两件有关"。</p>
+  <p>撞见场景（取证 26-12-12 15:00）：写「WEB UI 删除确认框重做」计划（<code>26-12-12-1431</code>）时派生出「回执按文本关键词分流」这条 issue，按范围守恒本轮<b>不修</b>（计划 D19 明确推迟）。想让两件互相引用，两条路都堵死 —— 见 §02。最终只能靠正文互相点名：issue 的 §03 写计划路径，计划的 D19 写 issue 编号，机器零链。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 步骤 1: kb.new issue ... --refs &lt;计划&gt; 自动给计划补了反向声明, 随后 kb.check
+[STOP] kb.state --check 判红 (1 条):
+  memory-bank/tasks/26-12-12-1431-webui-delete-dialog-rework.yaml:
+  plan doc-refs 多列未绑定 issue: memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html
+  —— 这些 issue 未进 task 的 issues[], 建 plan 时漏了 --issues 请显式认领
+
+# 步骤 2: 把 issue 写进 plan task 的 issues[] 并重算 checksum
+[FAIL] kb.docmap (1.8s)
+  认领链不闭环:
+    tasks/26-12-12-1431-...yaml -&gt; issues/26-12-12-1456-...html: 目标未反向声明本件 (认领链单向)
+  机器区认领链基数不闭环:
+    task YAML issues[] 声明 issues/26-12-12-1456-...html, 但该件声明的是
+    tasks/26-12-12-1456-webui-receipt-text-branch.yaml
+    —— 一个 issue 最多一个 task YAML (基数冲突)
+
+[FAIL] kb.check (1.2s)
+  memory-bank/tasks/26-12-12-1431-...yaml: 绑定 issue 未回指本 task:
+  ... 的 doc-refs 缺 tasks/26-12-12-1431-...yaml —— issue 与 task 的认领链必须双向一致</code></pre>
+  <p class="hint">不是手改出错，是规则如此：<code>memory-bank/conventions/doc-forms.md</code>「认领链」原文 ——「默认每 issue 自带独立 task(key=slug, issues=[自己]); 共享只由 <code>kb.new plan --issues</code> / <code>--task-key</code> 显式认领; 双向引用须与 task.issues[] 一致」，机检项「plan refs 是 task.issues[] 子集」。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>计划派生出一条 issue，且该 issue 明确不在本计划内修（范围守恒下的常规情形，不是边缘场景）。<code>kb.new issue</code> 出生即建伴随 task YAML，所以<b>必现</b>。</td></tr>
+    <tr><td>影响范围</td><td>四工位件的引用面（plan ↔ issue）· <code>kb.docmap</code> 认领链校验 · <code>kb.state --check</code> 绑定闸 · 提交闸门。不影响运行时。</td></tr>
+    <tr><td>严重度</td><td>低 —— 不阻断任何流程，丢的是<b>机器可追溯性</b>：计划与它派生的债之间只能人工 grep 正文，导航与检索串不起来。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>memory-bank/conventions/doc-forms.md:65</code>「认领链」节（取证 26-12-12 15:06）· grep <code>认领链</code>；关键两句在第 68 行与第 74 行</li>
+    <li><code>.agents/skills/memory-bank/scripts/gen_doc_map.py</code> 的 <code>check_claim_chain</code>（取证 26-12-12 15:06）· grep <code>check_claim_chain</code> · 命令 <code>kb.docmap</code></li>
+    <li><code>.agents/skills/memory-bank/scripts/task_state.py</code> 的 <code>--check</code> 绑定闸（取证 26-12-12 15:06）· grep <code>未绑定 issue</code>（<code>子集</code> 在该脚本里零命中，只在 <code>doc-forms.md:74</code>）· 命令 <code>kb.state --check</code></li>
+    <li><code>commands run kb.new</code> 的 <code>--issues</code>：只收编「全 open 的 steps_provisional 占位」，对已存在 issue 没有回填入口（取证 26-12-12 15:06）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查（已排除：doc-refs 解析缺陷 —— 双向链本身能建，issue 自带 task 与计划 task 各自闭环都正常；checksum 手改出错 —— 重算后 <code>verify_checksum</code> 为 True 仍撞闸）。初步观察：认领关系被复用为唯一的件间关系，于是「引用」与「归属」被绑死，凡是"相关但不归属"的关系都无处表达。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>三条候选，代价递增、语义递减：</p>
+  <ul>
+    <li><b>A 加非认领引用形态</b>：新增 <code>doc-see</code>（或 <code>doc-related</code>）meta，生成器只校验「目标存在 + 反向也写了 <code>doc-see</code>」，<b>不参与</b> <code>task.issues[]</code> 子集判定。代价：多一个 meta 面 + 生成器与模板各改一处；收益：认领与相关分离，语义清晰。</li>
+    <li><b>B 放宽 plan refs 子集规则</b>：允许 plan refs 里出现未认领 issue。代价：削弱 P4 绑定闸（正是它挡住了"计划偷偷吞 issue"），不建议。</li>
+    <li><b>C 不改工具，写进约定</b>：派生但不在本计划修的 issue，一律在正文互相点名。代价：零成本，但机器检索与导航永远串不起来。</li>
+  </ul>
+  <p class="hint">倾向 A。落地前先确认 <code>doc-see</code> 不撞既有 meta 命名，且不影响 <code>kb.nav</code> 的专题视图。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-12 15:06 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-12-1506-feat-kb-related-ref.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

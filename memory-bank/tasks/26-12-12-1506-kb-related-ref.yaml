@@ -1,0 +1,15 @@
+key: kb-related-ref
+topic: kb-related-ref
+plan: ''
+issues:
+- memory-bank/issues/26-12-12-1506-feat-kb-related-ref.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-12 15:06
+events: []
+hold: ''
+checksum: f56894581c794b6a38fcc54ca52bbcc8d77ec8be63a140e15304be875098ba18

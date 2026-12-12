@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEB UI 删除确认框重做: 信息层级 / 部分组出口 / 回执文案</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-delete-dialog-rework">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-12-1431">
+<meta name="doc-updated" content="26-12-12-1528">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-12-1431-webui-delete-dialog-rework.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-delete-dialog-rework</div>
+<h1>WEB UI 删除确认框重做: 信息层级 / 部分组出口 / 回执文案</h1>
+<p class="lede">本篇只回答: 怎么把删除确认框从「七行平铺、整片红、点下去才被拦」改成「主对象 + 元信息 + 风险区」三段式, 把部分组冲突在框内就地解决(整组补全), 把汇报项的默认值做成框内可锁定的浏览器偏好, 并把失败回执拆成互不重复的三档文案。<b>§03 是可直接施工的规格</b>: 字段名、类名、文案、状态机、文件落点逐项给定。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-12-1431 · <b>doc-updated</b> 26-12-12-1528 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling(2026-12-12)四轮: 现状取证(真浏览器截图 + 四皮肤实测) → 方案 A/B 交互原型对比 → 排版修正(长名 / 风险块 / 长路径) → 锁钮形态与默认值载体; D1-D17 全部拍板
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+
+<h3>背景</h3>
+<p>删除是<b>六个入口共用</b>的不可逆动作(<code>delGroup</code> / <code>delTorrent</code> / <code>bulkDelete</code> / 整集整剧 / 抽屉 / Delete 键), 全部汇入 <code>delete_flow.js::_deleteFlow</code>。确认框是最后一道闸门, 但今天它既不突出重点, 也不给出口, 事后回执还自相矛盾。</p>
+
+<h3>做成判据</h3>
+<ol>
+  <li><b>开框一眼看出删什么</b>: 单目标显示名字(不是「1 个辅种 · 2 个种子」), 多目标显示计数 + 构成。</li>
+  <li><b>风险只在有风险时出现, 且是框内唯一的红</b>: 中性信息一律回中性色。</li>
+  <li><b>部分组冲突在框内可解</b>: 用户不需要「点删除 → 被拒 → 关框重选」这一圈。</li>
+  <li><b>汇报项的默认值可配</b>: 在框内一次点击锁定, 存在浏览器侧, 不影响别人。</li>
+  <li><b>回执一句结论一句原因</b>: 同一句不出现两遍, 不把「整批未执行」说成「未完全成功」。</li>
+  <li><b>失败不清空选择</b>: 保留原选择, 用户能就地把事办完。</li>
+</ol>
+
+<h3>设计底线 / 不变量</h3>
+<ul>
+  <li><code>_openModal</code> 的既有 17 处调用点视觉零变化 —— 新结构由 <code>modal.kind === "delete"</code> 分支隔离, 不改通用契约。</li>
+  <li><code>/api/torrents/bulk</code> 请求/回执形状不动; <b>后端部分组硬拒保持 fail-closed</b>(<code>commands_torrents.py:859-868</code>) —— 前端有出口不等于后端放宽, 第三方直发照旧被拦。</li>
+  <li>部分组谓词仍是双侧单点: 前端 <code>selection.js::_partialGroupsOf</code>、后端 <code>commands_torrents.py::_partial_groups_of</code>, 不新造第三处判定。</li>
+  <li>不新增色值, 只用 <code>--error</code> / <code>--warn</code> / <code>--ok</code> 及 <code>-soft</code> / <code>-line</code> 三件套。</li>
+  <li><b>不改 <code>shared/console_hub_panels.css</code> 的框级兜底</b>: 删除框改用自己的结构后自然不再命中 <code>.modal-detail-row</code>, 那条规则只剩余跳检预检框受益, 动它等于替另一个框改配色。</li>
+  <li>本轮只做删除; 迁移(<code>move</code>)与重命名的同款「已知冲突不导流」入池另案。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+
+<table>
+  <tr><th>#</th><th>现象</th><th>证据(取证于 26-12-12, 行号会漂, 按符号重定位)</th></tr>
+  <tr><td>1</td><td><b>七行全红, 层级被抹平</b></td><td><code>shared/console_hub_panels.css:399-402</code> 的「框级兜底」让 strip+tone-error 框内<b>所有</b>行的图标与 label 继承 error 色; 风险行只多一层淡底。该兜底是计划 26-10-19-2341 的 L3 有意为之, 治的是「整片灰」, 结果成了「整片红」。</td></tr>
+  <tr><td>2</td><td><b>主对象名字缺席</b></td><td><code>delete_flow.js:127-128</code>: 只有 <code>single &amp;&amp; members.length === 1</code> 才用名字, 组删除(最常见)退化成「1 个辅种 · 2 个种子」, 真名只活在 body 那句散文里。</td></tr>
+  <tr><td>3</td><td><b>body 与选项重复</b></td><td>四个入口都写「建议删除前先向 tracker 汇报, 避免留下未汇报的 H&amp;R 记录」, 而汇报已是默认开启的开关。</td></tr>
+  <tr><td>4</td><td><b>选项视觉权重倒挂</b></td><td>汇报胶囊把「选项名 + 动态注记」拼成一句(<code>…则不删除）; 1 个非活跃目标将跳过</code>), 默认 ON 时是整行蓝条, 压过「同时删除磁盘文件」。</td></tr>
+  <tr><td>5</td><td><b>部分组「知道但不导流」</b></td><td><code>delete_flow.js:151-158</code> 已渲染「部分组」行, 却不约束 <code>delete_files</code>; 勾上文件点删除 → 后端 fail-closed 整批硬拒, <b>一个种子都没删</b>。</td></tr>
+  <tr><td>6</td><td><b>拒后清空选择</b></td><td><code>delete_flow.js:233</code> 无条件 <code>clearSelection()</code>; 想「改选整组」得从头再选一遍。</td></tr>
+  <tr><td>7</td><td><b>回执三重错</b></td><td><code>delete_flow.js:229</code>: 同一句原因在 title 与 detail 各出现一遍; 而此路是「整批未执行」, <code>删除未完全成功</code> 与 <code>部分种子可能仍在列表中</code> 两句都不成立。</td></tr>
+  <tr><td>8</td><td><b>默认值写死</b></td><td><code>delete_flow.js::_confirmDelete</code> 里 <code>checked: !gate.disabled</code> —— 汇报项恒默认勾选, 用户无法把默认改成不勾选(实测四皮肤点击都能切换, 所以不是点击失效, 是默认值不可配)。</td></tr>
+  <tr><td>9</td><td><b>三处排版硬伤</b></td><td>长名字两行截断断在任意字符(实测 <code>…x265-GROU</code> / <code>P38</code>); 风险行长句在「其余 5 个」与「成员共享…」之间乱折; 长路径被尾部截断, 丢掉最关键的末级目录。</td></tr>
+</table>
+
+<div class="aside">取证方式: 起 <code>scripts/ui_harness.py</code> 桩服务 + 真浏览器, 四皮肤(atlas / console / prism / flux)逐一打开删除框并点击两枚胶囊 —— 汇报胶囊 <code>on → off</code> 四皮肤均正常。</div>
+
+<h2><span class="no">§03</span>实施规格(方案 B 定稿)</h2>
+
+<h3>3.1 文件改动地图</h3>
+<table>
+  <tr><th>文件</th><th>改动</th><th>说明</th></tr>
+  <tr><td><code>shared/delete_flow.js</code></td><td>重写 <code>_deleteDetails</code> → <code>_deleteView</code>; 新增 <code>DEL_TXT</code> / <code>_delLockRead</code> / <code>_delLockWrite</code> / <code>_delWbr</code> / <code>_delMid</code>(helpers), <code>toggleExpand</code> / <code>toggleChips</code> / <code>delExpandBtnText</code> / <code>shownSites</code> / <code>shownPaths</code> / <code>moreCount</code>(混入 <code>AQB_DELETE.methods</code> / <code>.computed</code>); 改 <code>_deleteFlow</code> / <code>_confirmDelete</code></td><td>唯一的逻辑落点, 六个入口不改签名</td></tr>
+  <tr><td><code>shared/tpl/popovers.html</code></td><td>现有 body 包进 <code>&lt;template v-if="modal.kind !== 'delete'"&gt;</code>; 新增 <code>&lt;template v-else&gt;</code> 的 <code>.del-*</code> 分片; <code>#actions</code> 加左钮</td><td>其余对话框走旧分支, 零变化</td></tr>
+  <tr><td><code>shared/ui_feedback.js</code></td><td><code>_modalInit()</code> 增 <code>kind: ""</code> / <code>delView: null</code> / <code>delLocked: null</code> / <code>delExpanded: false</code> / <code>delChipsOpen: false</code>(后两个是纯 UI 态, 不进 <code>delView</code>); <code>resolveModal</code> <b>不动</b>(见下)</td><td>空值 = 不挂载, 既有调用点不受影响</td></tr>
+  <tr><td><code>shared/ui_prefs.js</code></td><td><code>PREF_KEYS</code> 增 <code>autoqb.ui.delReannounce</code></td><td>守卫 <code>test_webui_static_ui_prefs.py</code> 会对账</td></tr>
+  <tr><td><code>shared/commands.js</code></td><td><code>_cmdRecToResult</code> 返回值带出 <code>code</code></td><td>回执词汇转换单点, 一处改完两路(SSE/轮询)都生效</td></tr>
+  <tr><td><code>webui/runtime_commands.py</code><br><code>webui/commands.py</code><br><code>webui/commands_common.py</code><br><code>webui/commands_torrents.py</code></td><td><code>set_result</code>/<code>_set_web_result</code> 增可选 <code>code</code>; 常量落 <code>RC_PARTIAL_GROUP</code>/<code>RC_MISSING</code>; 部分组闸与缺失分支打码</td><td>纯加法, 路由与 SSE 零改动(§3.8 详述)</td></tr>
+  <tr><td><code>scripts/ui_harness.py</code><br><code>tests/e2e/harness.mjs</code></td><td><code>--cmd-result reject</code> 模式 —— <b>三处一起改</b>: argparse 的 <code>choices</code>(约 :1445) + 文件头参数节 docstring + <code>MODE_CHOICES.CMD_RESULT</code>(约 :82)</td><td>两处白名单都会把 reject 挡在启动前; 漏改则"e2e 首次可达"落空</td></tr>
+  <tr><td><code>{atlas,console,prism,flux}/css/*.css</code></td><td>各加一段 <code>.del-*</code></td><td>四皮肤成对, 由静态守阵断言</td></tr>
+  <tr><td>测试</td><td>见 §04 清单</td><td>—</td></tr>
+</table>
+
+<h3>3.2 视图模型: <code>_deleteView(targets)</code></h3>
+<pre><code>{
+  strip:  "删除该辅种" | "删除该种子" | "删除 N 个种子",
+  hero:   { kind: "name" | "count", text: "Some.Show…GROUP0" | "40 个种子" },
+  meta:   ["2 个辅种", "1 个未归组种子", "255.0 GiB", "实际占用 127.5 GiB"],  // 用 " · " 连接
+  chips:  { sites: ["HHan","HDSky"], paths: ["R:\\Downloads\\Set019"] },  // 全量; 截断在模板侧按 D12
+  chipMore: { sites: 2, paths: 0 },          // 各列被收起「+N」的数量; 0 = 不出「+N」按钮
+  blocks: [                                  // 顺序固定: 部分组 -> H&amp;R; 空数组 = 不渲染风险区
+    { tone: "error", title: "部分组", note: "5 个成员缺文件",
+      rows: [{ name: "Some.Show…GROUP0", count: "已选 4/9" }],
+      foot: "组内共享同一份文件，删文件会破坏未选中的成员。" },
+    { tone: "error", title: "H&amp;R 风险", note: "2 个仍在管束",
+      rows: [], foot: "删除可能触发站点 H&amp;R 惩罚。" }
+  ],
+  partials: [{ key, name, sel, total }],     // 判定单点 = selection.js::_partialGroupsOf
+  gap: 5,                                    // Σ(total - sel); 补全后为 0
+  gap0: 5,                                   // 点左钮那一刻的 gap 快照(绿块文案用); 未补全时 == gap
+  hr: { count: 2 },
+  hasPartial: true,                          // 当前选择是否仍有部分组(补全后转 false)
+  expanded: false,                           // 用户点过「整组一起删除」; 补全集合 = 各部分组在册成员并集
+  canExpand: true,                           // = expanded || (hasPartial &amp;&amp; 勾了删除文件); 见 §3.5
+  hint: "",                                  // 页脚提示一句; 空串 = 不渲染 .del-hint
+  gateDisabled: false                        // = 汇报闸门 disabled(目标全非活跃); 锁钮据此禁用
+}</code></pre>
+<p class="aside"><b>补全态怎么表达</b>: <code>expanded</code> 是独立字段, <b>不是</b> <code>hasPartial</code> 的反面 —— 补全后 <code>hasPartial</code> 转 false(部分组已消解), 但 <code>blocks</code> 换上一块 <code>tone: "ok"</code>: <code>{ tone:"ok", title:"已补全", note:"整组 · 已补入 {gap0} 个成员", rows:[], foot:"补进来的成员共享同一份物理文件，实际占用不变。" }</code>, 同时 <code>canExpand</code> 因 <code>expanded</code> 保持 true, 左钮文案切成「撤销补全」(D13)。</p>
+
+<p>五种目标形态的取值(实现时照这张表写, 不要临场发挥):</p>
+<table>
+  <tr><th>形态</th><th>hero.kind / text</th><th>meta</th><th>blocks</th></tr>
+  <tr><td>单种子(未归组)</td><td>name / 种子名</td><td>1 个种子 · 大小</td><td>仅 H&amp;R(有则出)</td></tr>
+  <tr><td>单辅种整组</td><td>name / 辅种名</td><td>N 个种子 · 总大小 · 实际占用</td><td>仅 H&amp;R</td></tr>
+  <tr><td>单辅种部分</td><td>name / 辅种名</td><td>已选 N 个种子 · 总大小</td><td>部分组 + H&amp;R</td></tr>
+  <tr><td>多组/混选</td><td>count / 「N 个种子」</td><td>G 个辅种 · U 个未归组种子 · 大小 [· 实际占用]</td><td>部分组 + H&amp;R</td></tr>
+  <tr><td>大批量</td><td>count / 「N 个种子」</td><td>同上</td><td>部分组(≤3 组 + 「等 K 个组」) + H&amp;R</td></tr>
+</table>
+<p class="aside">「实际占用」只在 <code>occupy &lt; total</code> 时追加(辅种组多站点副本共一份文件); 单份文件时不显示, 避免每框挂个等值数字。数值一律复用 <code>selSizeSummaryOf</code> 与 <code>fmtSize</code>, 不新写算法。</p>
+
+<h3>3.3 DOM 结构(模板分片)</h3>
+<pre><code>&lt;template v-if="modal.kind === 'delete'"&gt;
+  &lt;div class="del-hero"&gt;
+    &lt;div class="del-name" v-if="modal.delView.hero.kind === 'name'"&gt;{{ … }}&lt;/div&gt;
+    &lt;div class="del-count" v-else&gt;{{ modal.delView.hero.text }}&lt;/div&gt;
+    &lt;button class="del-copy" @click="copyText(…)"&gt;复制&lt;/button&gt;
+  &lt;/div&gt;
+  &lt;div class="del-meta"&gt;{{ modal.delView.meta.join(" · ") }}&lt;/div&gt;
+  &lt;div class="del-chips"&gt;
+    &lt;span v-for="s in shownSites" class="del-chip"&gt;{{ s }}&lt;/span&gt;
+    &lt;span v-for="p in shownPaths" class="del-chip mono" :title="p"&gt;{{ p }}&lt;/span&gt;
+    &lt;button v-if="moreCount" class="del-chip more" @click="toggleChips()"&gt;+{{ moreCount }}&lt;/button&gt;
+    &lt;!-- shownSites / shownPaths / moreCount 是 computed: 读 modal.delChipsOpen 决定 slice(0,3) / slice(0,2);
+         收起时 moreCount = 被藏掉的总数, 展开后为 0(按钮消失); toggleChips() 翻 modal.delChipsOpen --&gt;
+  &lt;/div&gt;
+  &lt;div class="del-risk" v-if="modal.delView.blocks.length"&gt;
+    &lt;div v-for="b in modal.delView.blocks" class="del-block" :class="'is-' + b.tone"&gt;
+      &lt;div class="del-block-hd"&gt;&lt;span class="t"&gt;{{ b.title }}&lt;/span&gt;&lt;span class="n"&gt;{{ b.note }}&lt;/span&gt;&lt;/div&gt;
+      &lt;div v-for="r in b.rows" class="del-block-row"&gt;&lt;span class="g"&gt;{{ r.name }}&lt;/span&gt;&lt;span class="c"&gt;{{ r.count }}&lt;/span&gt;&lt;/div&gt;
+      &lt;p class="del-block-ft"&gt;{{ b.foot }}&lt;/p&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class="del-opts"&gt;
+    &lt;!-- 外壳 = 胶囊本体: 带 .opt-pill 类, on / is-gated 语义与既有完全一致 --&gt;
+    &lt;div class="del-opt opt-pill" :class="{ on: …, 'is-gated': … }"&gt;
+      &lt;button class="del-opt-main"&gt;&lt;i class="opt-dot"&gt;&lt;/i&gt;&lt;span&gt;…&lt;/span&gt;&lt;/button&gt;
+      &lt;button class="del-lock" :class="{ 'is-on': modal.delLocked !== null }"
+              :disabled="modal.delView.gateDisabled" :aria-pressed="…" :title="…"&gt;&lt;svg&gt;&lt;/svg&gt;&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;div class="del-opt opt-pill dg" :class="{ on: … }"&gt;
+      &lt;button class="del-opt-main"&gt;&lt;i class="opt-dot"&gt;&lt;/i&gt;&lt;span&gt;…&lt;/span&gt;&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;p class="del-hint" v-if="modal.delView.hint"&gt;{{ modal.delView.hint }}&lt;/p&gt;
+&lt;/template&gt;
+
+&lt;!-- #actions 插槽内, 取消钮之前; 框内切换, 不关框 --&gt;
+&lt;button v-if="modal.kind === 'delete' &amp;&amp; modal.delView.canExpand"
+        class="bt del-more" @click="toggleExpand()"&gt;
+  {{ delExpandBtnText }}&lt;/button&gt;
+    &lt;!-- delExpandBtnText 是 computed: 读 modal.delView.expanded / gap 返回 DEL_TXT 对应值;
+         Vue 模板只解析组件实例上的字段, 直读模块级 const DEL_TXT 会未定义 --&gt;</code></pre>
+
+<p><b>四个必须遵守的技术约束</b>:</p>
+<ul>
+  <li><b>左钮是框内切换, 不能走 <code>resolveModal</code></b>: 该函数第一步就 <code>this.modal = this._modalInit()</code> 关框并结算 Promise, 拿它的返回值做"框内展开"等于关框。左钮直接改 <code>modal.delExpanded</code> 并重算 <code>modal.delView</code>, 与取消/删除两个出口无关。</li>
+  <li>胶囊是 <code>&lt;button&gt;</code>, 锁不能嵌进去 —— 外壳退成 <code>&lt;div class="del-opt opt-pill"&gt;</code>, 里面放两个 button(<code>.del-opt-main</code> + <code>.del-lock</code>)。<b>外壳必须带 <code>.opt-pill</code> 类</b>: 这样 <code>.opt-pill.on</code> / <code>.opt-pill.is-gated</code> / <code>:hover</code> 全部原样生效, 闸门守阵 <code>test_frontend_reannounce_inactive_gate_wiring</code> 的锚点不动。</li>
+  <li>内距下放: <code>.del-opt.opt-pill { padding: 0; gap: 0 }</code>, 由 <code>.del-opt-main</code> 承担 <code>padding: 8px 12px</code>, 由 <code>.del-lock</code> 承担右侧 <code>12px</code>。这样"删文件行"与"汇报行"是同一个外壳 + 同样内距, <b>左边缘/高度/圆角/边框逐像素一致</b>, 锁不需要额外的框或底色。</li>
+  <li>左钮必须留在 <code>#actions</code> 插槽里并加 <code>margin-right: auto</code>(取消/删除在右侧靠 <code>margin-left:auto</code> 的容器里), 否则三钮挤在右边。</li>
+</ul>
+
+<h3>3.4 文案单点 <code>DEL_TXT</code></h3>
+<p>全部文案收进 <code>delete_flow.js</code> 顶部一个常量对象, 测试断言它而不是断言散落字面量:</p>
+<table>
+  <tr><th>键</th><th>文案</th></tr>
+  <tr><td><code>optReport</code></td><td>删除前强制重新汇报 / 等待 tracker 确认；失败或未确认则不删除</td></tr>
+  <tr><td><code>optFiles</code></td><td>同时删除磁盘文件 / 不可恢复</td></tr>
+  <tr><td><code>lockOn</code> / <code>lockOff</code></td><td>锁定为默认：当前为勾选 · 点击锁定 / 已锁定默认：勾选 · 点击解除</td></tr>
+  <tr><td><code>lockToast</code></td><td>已锁定默认：{勾选|不勾选} / 已解除锁定，恢复内置默认</td></tr>
+  <tr><td><code>expandBtn</code> / <code>unexpandBtn</code></td><td>整组一起删除（补入 {n} 个） / 撤销补全 —— <code>expandBtn</code> 是 <code>(n) =&gt; string</code>, <code>unexpandBtn</code> 是常量</td></tr>
+  <tr><td><code>hintPartial</code></td><td>部分组共享文件：先「整组一起删除」，或取消「同时删除磁盘文件」</td></tr>
+  <tr><td><code>blockPartial</code></td><td>部分组 / {n} 个成员缺文件 / 组内共享同一份文件，删文件会破坏未选中的成员。</td></tr>
+  <tr><td><code>blockHr</code></td><td>H&amp;R 风险 / {n} 个仍在管束 / 删除可能触发站点 H&amp;R 惩罚。</td></tr>
+  <tr><td><code>toastReject</code></td><td>删除被拒绝（未执行）</td></tr>
+  <tr><td><code>toastMissing</code></td><td>已删除 {n} 个，{m} 个不在列表</td></tr>
+  <tr><td><code>toastFail</code></td><td>删除失败</td></tr>
+  <tr><td><code>toastOk</code></td><td>已删除 {n} 个种子（含文件 | 保留文件）</td></tr>
+</table>
+<p class="aside">body 那句「建议删除前先向 tracker 汇报…」整段删除(D4) —— 语义由 <code>optReport</code> 的副说明承载。<code>DEL_TXT</code> 仍是文案断言单点, 但要经 <code>delExpandBtnText</code> 这个 computed 暴露给模板, 模板不得直读模块级常量。</p>
+
+<h3>3.5 交互状态机</h3>
+<table>
+  <tr><th>状态</th><th>触发</th><th>风险区</th><th>页脚左钮</th><th>删除钮</th></tr>
+  <tr><td>无部分组</td><td>单种子 / 整组全选 / 未归组</td><td>无或仅 H&amp;R</td><td>不渲染</td><td>可用</td></tr>
+  <tr><td>有部分组, 未勾文件</td><td>部分选中</td><td>部分组块(红)</td><td>不渲染</td><td>可用(不带文件删除是合法退役路径)</td></tr>
+  <tr><td>有部分组, 勾了文件</td><td>勾「同时删除磁盘文件」</td><td>部分组块(红)</td><td><b>出现</b></td><td><b>禁用</b> + <code>del-hint</code></td></tr>
+  <tr><td>已补全</td><td>点左钮</td><td>变绿: 整组 · 已补入 N 个成员</td><td>变<b>撤销补全</b></td><td>解禁</td></tr>
+</table>
+<p>补全后 <code>members</code> 与总大小实时增长, <b>实际占用不变</b> —— 补进来的成员共享同一份物理文件。补全集合 = 各部分组在册成员的并集, 提交时并入 <code>hashes</code>(<code>keys</code> 仍为空), 后端因此看到 <code>sel == total</code> 而放行。</p>
+
+<h4>汇报项默认值的优先级</h4>
+<pre><code>gate.disabled(目标全非活跃)  &gt;  锁定值(浏览器偏好)  &gt;  内置默认(勾选)
+</code></pre>
+<p>闸门命中时强制不勾选并禁用, <b>锁不覆盖闸门</b>; 锁定值只在闸门放行时生效。</p>
+
+<h3>3.6 排版规则(CSS 意图, 四皮肤各实现一遍)</h3>
+<table>
+  <tr><th>对象</th><th>规则</th><th>实现要点</th></tr>
+  <tr><td>长名字</td><td>只在分隔符后换行, 最多两行, 溢出省略</td><td><code>_delWbr(s)</code> 返回<b>段数组</b>(在 <code>.</code> <code>-</code> <code>_</code> <code>]</code> <code>[</code> 后切分), 模板用 <code>v-for</code> 渲染各段并在段间放一个真实的 <code>&lt;wbr&gt;</code> 元素; <b>禁止 <code>v-html</code></b> —— 种子名/组名是用户可控内容, 插值进 HTML 就是 XSS 面。容器 <code>-webkit-line-clamp:2</code> + <code>overflow-wrap:anywhere</code>(无分隔符超长串兜底) + <code>padding-right:46px</code>(让开复制钮)</td></tr>
+  <tr><td>风险块</td><td>块头 + 逐组行 + 短脚注, <b>不写长句</b></td><td><code>.del-block-hd</code> flex + <code>.n{margin-left:auto;white-space:nowrap}</code>; <code>.del-block-row .g{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</code>; 组名中段省略(<code>_delMid(s,26,14)</code>)</td></tr>
+  <tr><td>长路径</td><td>中段省略, 保头 10 / 尾 20</td><td><code>_delMid(p,10,20)</code> + <code>title</code> 全文 + 等宽字体; chip <code>max-width:100%</code></td></tr>
+  <tr><td>chips 截断</td><td>站点 ≤3 / 路径 ≤2, 超出收「+N」</td><td>点「+N」展开全部, 再点收起(翻 <code>modal.delChipsOpen</code>); 展开态不持久化(关框即复位)</td></tr>
+  <tr><td>选项行对齐</td><td>汇报行与删文件行<b>同一外壳规格</b>: 左边缘 / 高度 / 圆角 / 边框完全一致</td><td>两行都是 <code>.del-opt.opt-pill</code>; 内距下放给 <code>.del-opt-main</code>(<code>8px 12px</code>)与 <code>.del-lock</code>(右 <code>12px</code>); 外壳 <code>padding:0;gap:0</code>。锁不画框、不填底色、不加分隔线</td></tr>
+  <tr><td>锁定态</td><td>只有图标变: 形状 开→闭, 颜色 → warn。胶囊底色与边框<b>不动</b></td><td><code>.del-lock{color:var(--fg-muted);opacity:.45}</code>; <code>.del-opt:hover .del-lock{opacity:1}</code>; <code>.del-lock.is-on{opacity:1;color:var(--warn)}</code>; 闸门命中时 <code>disabled</code> + <code>opacity:.25</code>。图标 12px, 开锁=缺一条腿的弧, 闭锁=完整弧, 两态共用同一 viewBox 换 <code>path</code></td></tr>
+  <tr><td>补全态块</td><td>补全后风险区换绿块, 与红块同结构, 只换色族</td><td><code>.del-block.is-ok</code>: 边框/标题用 ok 色, <code>.n</code> 仍右对齐; 与 <code>.is-error</code> 共用 <code>.del-block</code> 的 padding 与圆角, 只覆盖 <code>--tone</code> 变量, 不复制一份布局规则</td></tr>
+</table>
+
+<h3>3.7 偏好键</h3>
+<pre><code>key    : autoqb.ui.delReannounce        // PREF_KEYS 登记
+value  : "on" | "off"                   // 缺失 = 未锁定, 用内置默认(勾选)
+读     : _delLockRead()  -&gt; true | false | null
+写     : _delLockWrite(v)               // null = 删除该键(解除锁定)
+点击语义: 未锁定 -&gt; 写入当前勾选值; 已锁定且同值 -&gt; 删除键; 已锁定且异值 -&gt; 改写为新值</code></pre>
+<p>只对汇报项显示锁; 文件删除项无锁(D16)。点击后给一次 <code>toast(info, 2500)</code> 轻提示, 文案见 <code>DEL_TXT.lockToast</code>。</p>
+
+<h3>3.8 回执三档</h3>
+<table>
+  <tr><th>结局</th><th>判据</th><th>title</th><th>detail</th></tr>
+  <tr><td>整批被拒</td><td><code>r.code === "partial_group"</code></td><td>删除被拒绝(未执行)</td><td>原因一句 + 下一步: 改「整组一起删除」或取消「同时删除磁盘文件」后重试</td></tr>
+  <tr><td>部分目标缺失</td><td>error 且 <code>r.code === "missing"</code></td><td>已删除 {N} 个, {M} 个不在列表</td><td>缺失的不影响已删部分, 列表下一轮轮询刷新</td></tr>
+  <tr><td>其他失败</td><td>其余 error(<code>code</code> 缺失或未知)</td><td>删除失败</td><td>原因一句 + 种子可能仍在列表, 下一轮轮询刷新真实状态</td></tr>
+  <tr><td>成功</td><td>ok</td><td>已删除 N 个种子(含文件 / 保留文件)</td><td>—</td></tr>
+</table>
+<p class="aside"><b>N / M 从哪来</b>: 缺失分支回执同时带 <code>truth={"deleted": N, "missing": M}</code>(<code>set_result</code> 已支持 <code>truth</code> 形参, <code>_cmdRecToResult</code> 已把 <code>truth</code> 透出), 前端从 <code>r.truth</code> 取数填充文案。<b>不许从错误文本里解析计数</b> —— 那正是本节反对的文本判据。没有 <code>truth</code> 时该档退化为不带数字的结论句。</p>
+<p class="aside"><b>为什么不用文本判据</b>: 拒单文案把组名拼进正文(<code>辅种组「{name}」还有 {gap} 个成员未包含…</code>), 组名是用户可控内容 —— 名字里带上关键词就会误命中, 而且是<b>静默</b>误判(文案对、分流错)。同一类缺陷已经存在于非活跃汇报闸门(<code>_reannounceWarnInactive</code> 认「非活跃」二字), <code>delete_flow.js</code> 的注释自己写着「web 回执没有错误码, 这是文本判据」—— 缺口是既有的, 本轮不复制它。</p>
+
+<h4>错误码怎么加(零破坏的加法)</h4>
+<p>回执记录是 <code>{"status","error","ts"[,"truth"]}</code>, 由 <code>runtime_commands.py::set_result</code> 组装。加一个可选 <code>code</code> 字段即可, <b>路由与 SSE 都不用改</b>: <code>routes/system.py::api_cmd_result</code> 返回 <code>dict(result)</code>, <code>set_result</code> 的推送是 <code>notify("cmd", {**rec, "cmd_id": ...})</code>, 两处都是整体摊开, 新键自动透出。</p>
+<table>
+  <tr><th>文件</th><th>改动</th></tr>
+  <tr><td><code>webui/runtime_commands.py::set_result</code></td><td>增可选形参 <code>code: str = ""</code>; 非空才写进 <code>rec</code>(缺失即"无码", 旧调用点零改动)</td></tr>
+  <tr><td><code>webui/commands.py::_set_web_result</code></td><td>同形参透传</td></tr>
+  <tr><td><code>webui/commands_common.py</code></td><td>错误码常量单点: <code>RC_PARTIAL_GROUP = "partial_group"</code> / <code>RC_MISSING = "missing"</code>(与 <code>RC_UNCONFIRMED_PREFIX</code> 同一处)</td></tr>
+  <tr><td><code>webui/commands_torrents.py</code></td><td>部分组闸 <code>_set_web_result(cmd_id, "error", msg, code=RC_PARTIAL_GROUP)</code>; 缺失分支 <code>code=RC_MISSING</code></td></tr>
+  <tr><td><code>static/shared/commands.js::_cmdRecToResult</code></td><td>两个返回分支都带 <code>code: r.code || ""</code> —— 回执词汇转换的单点, 改这里一处即可</td></tr>
+  <tr><td><code>scripts/ui_harness.py::_start_command_pump</code></td><td>新增 <code>--cmd-result reject</code> 模式: 直接写 <code>{"status":"error","error":…,"code":"partial_group"}</code>, 让拒单分支在 e2e 里<b>可达</b>(此前不可达)</td></tr>
+</table>
+<p class="aside">兼容性: 新字段是<b>加法</b>。已核 <code>results</code> 只有两个读者(<code>api_cmd_result</code> 与 SSE 推送), 都是摊开整条记录; 全仓唯一一条整条回执的全等断言是 <code>tests/unit/test_webui_static_dom_page_layout.py:1262</code>, 它比对的是<b>用例自己注入</b>的那条记录(<code>mgr.web.results[cmd_id] = {...}</code> 在上一行), 不经过生产写入路径, 加键不受影响。</p>
+
+
+<h2><span class="no">§04</span>实施步骤</h2>
+
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>S1<br>视图模型</td><td><code>_deleteDetails</code> → <code>_deleteView</code>(字段见 §3.2), 六个入口只交目标集合; <code>DEL_TXT</code> 落地</td><td>node 电池断言五种形态逐字段(hero.kind / meta 数组 / blocks 顺序 / gap); 多目标 hero 为 count、单目标为 name</td></tr>
+  <tr><td>S2<br>模板</td><td><code>popovers.html</code> 加 <code>kind</code> 分支与 <code>.del-*</code> 分片(§3.3); <code>_modalInit</code> 加 <code>kind</code>/<code>delView</code>/<code>delLocked</code>/<code>delExpanded</code>; 左钮走框内切换(改 <code>modal.delExpanded</code> 并重算 <code>modal.delView</code>), <code>resolveModal</code> 不动</td><td>静态 DOM 守阵: 旧分支对非 delete 框逐字节不变; 新分支四段顺序固定; <code>blocks</code> 为空时风险区不渲染</td></tr>
+  <tr><td>S3<br>交互</td><td>整组补全/撤销(§3.5) + 锁钮(§3.7) + 删除钮门控 + 计数实时反映</td><td>电池覆盖状态机四态 + 锁三态(未锁/锁同值/锁异值); 断言补全后 <code>hashes</code> 含缺口成员、<code>delete_files</code> 仍 true、删除钮解禁; 断言闸门优先于锁定值</td></tr>
+  <tr><td>S4<br>文案与回执</td><td>body 去重; 选项标题 + 副说明; 错误码链路(§3.8) + 回执三档; 失败保留选择</td><td>电池断言三档按 <code>code</code> 分流且文案互不重复、不含「未完全成功」; 断言无 <code>code</code> 的 error 落第三档; 失败路径 <code>clearSelection</code> 调用 0 次, 成功路径 1 次</td></tr>
+  <tr><td>S5<br>样式</td><td>四皮肤 <code>.del-*</code> + 排版三规则(§3.6); <b>不动</b> <code>console_hub_panels.css</code></td><td>四皮肤真浏览器截图比对(单种子/部分组/长名深路径三态); 静态 CSS 守阵断言四皮肤成对定义</td></tr>
+</table>
+
+<h3>受影响测试清单(开工前先看, 避免逐个红)</h3>
+<ul>
+  <li><code>tests/unit/test_webui_static_r4_node_batteries.py::test_r4_delete_details_partial_group_row</code> —— 逐字钉住部分组行文案, 视图模型改写后必须同步。</li>
+  <li><code>tests/unit/test_webui_static_r4_drawer.py</code> —— 删除链电池, 断言 toast 含「删除未完全成功」, 三档改写后同步。</li>
+  <li><code>tests/unit/test_webui_static_dom_panel_misc.py::test_frontend_reannounce_inactive_gate_wiring</code> —— 钉住 <code>.opt-pill.is-gated</code> 三件套与置灰规则, 锁钮不改变该判据。</li>
+  <li><code>tests/e2e/menus.spec.mjs</code> 两条删除框用例 —— 定位器依赖 <code>.modal-opts .opt-pill</code> 与 <code>.modal-actions .bt.danger-solid</code>, 结构变更后改 <code>.del-opts .del-opt-main</code>(选项本体) / <code>.del-opts .del-lock</code>(锁) / <code>.bt.del-more</code>(左钮); 注意全仓没有独立的 <code>.pill</code> 类(只有 <code>.pill-limit</code>), 别写 <code>.del-opts .pill</code>。</li>
+  <li><code>tests/unit/test_webui_static_ui_prefs.py</code> —— 新键 <code>autoqb.ui.delReannounce</code> 必须登记并过对账。</li>
+  <li><code>scripts/ui_harness.py</code>(argparse <code>choices</code> + 文件头 docstring)/ <code>tests/e2e/harness.mjs</code>(<code>MODE_CHOICES.CMD_RESULT</code>) —— 新增 reject 模式必须同步这两处白名单, 否则桩服务启动即拒。</li>
+  <li><b>新增测试硬约束</b>: 按 <code>AGENTS.md</code>, 每个新增 <code>def test_*</code> 都要同步所属测试文件头部 docstring 的「## 测试计划」段; <code>test_test_plan_docstring_guard.py::test_repo_plan_matches_defs</code> 会逐一核对, 漏写即红。</li>
+  <li><code>tests/unit/test_web_commands_bulk.py</code> —— 部分组闸门现在多写一个 <code>code</code> 键: 该文件按 <code>status</code>/<code>error</code> 断言的用例不受影响, 但需<b>补</b>一条「拒单回执带 <code>code="partial_group"</code>」的断言, 否则错误码没有后端侧的守阵。</li>
+  <li><code>tests/unit/test_web_commands_dispatch.py</code> / <code>test_web_longtail_runtime.py</code> —— 只读 <code>status</code>/<code>truth</code>, 预期不动; 若因 <code>set_result</code> 签名变化报错, 说明有调用点用了位置参数, 改回关键字。</li>
+</ul>
+
+<div class="aside"><b>e2e 覆盖边界(本轮被缩小)</b>: 桩服务不执行命令(<code>ui_harness.py::_start_command_pump</code> 直接按 mode 写回执), 所以后端<b>判定逻辑</b>在 e2e 里仍不可达。但错误码让「拒单回执」这种<b>形状</b>可以伪造 —— 新增 <code>--cmd-result reject</code> 模式后, 前端的第三档分流、文案、以及"失败不清空选择"都能在真浏览器里跑一遍。分工: 后端判定与打码走单测; 前端按码分流与渲染走 e2e; 视图模型字段走 node 电池。</div>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p><b>本轮无待拍板项。</b>原 P1(回执三档如何识别「整批被拒」)已在 R2 拍为 B —— 后端回执加 <code>code</code> 字段。原先按「契约变更、成本过高」否掉 B 的判断是错的: 回执只有两个读者且都整体摊开记录, 加键是纯加法, 生产代码改动合计约 10 行(见 §3.8 表)。文本判据方案(原推荐)已废弃, 理由见 §3.8 的 aside。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>汇报项默认值可配: <b>框内锁钮</b>(非设置页项、非「记住此选择」勾选框), 值存浏览器偏好 <code>autoqb.ui.delReannounce</code>; 语义 = 锁定当前勾选状态</td><td>26-12-12<br>R1 改判</td></tr>
+  <tr><td>D2</td><td>部分组出口 = 整组补全开关(而非二次确认弹窗、也不只做前置禁用)</td><td>26-12-12</td></tr>
+  <tr><td>D3</td><td>信息区采用<b>方案 B 重构</b>(hero + meta + chips + 风险区), 不用小改</td><td>26-12-12</td></tr>
+  <tr><td>D4</td><td>body 去掉「建议先向 tracker 汇报」那句, 只留事实; 汇报语义交给选项副说明</td><td>26-12-12</td></tr>
+  <tr><td>D5</td><td>失败保留选择, 仅成功清空</td><td>26-12-12</td></tr>
+  <tr><td>D6</td><td>回执拆三档、同一句不重复; 不加 toast 内动作钮</td><td>26-12-12</td></tr>
+  <tr><td>D7</td><td>本轮只做删除; 迁移与重命名同款问题入池另案</td><td>26-12-12</td></tr>
+  <tr><td>D8</td><td>整组补全<b>默认关</b>: 勾了删除文件后必须再点一次才放行</td><td>26-12-12</td></tr>
+  <tr><td>D9</td><td>页脚左钮只在「勾了删除文件且仍有部分组」<b>或「已补全」</b>时出现; 补全后文案改「撤销补全」(与 D13 一致, <code>canExpand = expanded || (hasPartial &amp;&amp; 勾文件)</code>)</td><td>26-12-12<br>R4 补</td></tr>
+  <tr><td>D10</td><td><s>框内「记住此选择」勾选框 + 设置页入口</s> —— 被 D15 取代(锁钮即唯一入口)</td><td>26-12-12<br>R1 作废</td></tr>
+  <tr><td>D11</td><td>多目标 hero 用「N 个种子」计数, 不写「第一个名字 + 等 N 个」</td><td>26-12-12</td></tr>
+  <tr><td>D12</td><td>chips 截断阈值: 站点 3 / 路径 2, 超出收「+N」可展开</td><td>26-12-12</td></tr>
+  <tr><td>D13</td><td>补全后保留绿色「已补入 N 个成员」行, 左钮改「撤销补全」而非消失</td><td>26-12-12</td></tr>
+  <tr><td>D14</td><td>排版三规则: 名字段级换行(<code>&lt;wbr&gt;</code>) / 风险块拆行 / 长路径中段省略</td><td>26-12-12</td></tr>
+  <tr><td>D15</td><td><b>定稿(R3)</b>: 密封胶囊 —— 外壳 <code>.del-opt.opt-pill</code>(即胶囊本体), 右端 24px 段(12px 图标 + 胶囊右内距)放锁; 锁<b>不画框、不填底色、不加分隔线</b>, 与「同时删除磁盘文件」按钮同规格对齐。<b>锁定态只动图标</b>(开→闭 + warn 色), 胶囊底色与边框不变。未锁定压到 45% 对比, hover 胶囊时提亮; 闸门命中时锁 <code>disabled</code>。原「34×34 独立方钮 + 锁定态整块 warn 实底」已废(R2 判定孤立、误读为警告)</td><td>26-12-12<br>R3 定稿</td></tr>
+  <tr><td>D16</td><td>「同时删除磁盘文件」的默认值<b>不做</b>可配 —— 不可逆项不给「默认勾上」的口子</td><td>26-12-12</td></tr>
+  <tr><td>D17</td><td>删除框不再消费 <code>.modal-detail-row</code>; <code>console_hub_panels.css</code> 的框级兜底<b>保持原样</b>(规则自然不再命中删除框)</td><td>26-12-12</td></tr>
+  <tr><td>D18</td><td>回执三档改用<b>错误码</b> <code>r.code</code>(<code>partial_group</code> / <code>missing</code>), 不用文本关键词 —— 拒单文案拼组名, 名字带关键词即静默误命中; 错误码是加法, 路由/SSE 零改</td><td>26-12-12<br>R2 改判</td></tr>
+  <tr><td>D19</td><td>既有 <code>_reannounceWarnInactive</code> 的文本判据判定为设计缺陷, <b>不在本轮修</b>(范围守恒), 已入池 <code>26-12-12-1456-refactor-webui-receipt-text-branch</code> —— 错误码机制本轮建好后, 该 issue 顺势改为按码分流并撤掉字符串守阵</td><td>26-12-12<br>R2</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>补全等于扩大删除范围</td><td>用户没看清就点了左钮</td><td>默认关(D8) + 按钮文案带数量 + 补全后绿色行明示 + 可撤销(D13)</td></tr>
+  <tr><td>开框到提交之间组结构变化</td><td>轮询把成员删/加, 补全集合过期</td><td>后端仍硬拒 → 落回执第 1 档, 文案指向「改选整组」; 不静默重试</td></tr>
+  <tr><td>锁定值把危险默认固化</td><td>用户锁成「不勾选」后忘了</td><td>每次开框 <code>title</code> 明示当前锁定值 + 锁定动作给一次 toast; 闸门仍可覆盖</td></tr>
+  <tr><td>静默锁定态太弱</td><td>只靠 12px 图标变色, 用户看不出自己锁过, 下次开框勾选状态与预期不符却找不到原因</td><td>形状信号(开→闭)与颜色并用, 不只靠色相; 开框 <code>title</code> 写全句; 实机验收若仍觉隐晦, 只加一级 —— 胶囊右内沿 1px warn 短线, 不回到整块变色</td></tr>
+  <tr><td>DOM 结构变更撞既有守阵</td><td>静态锚测试逐字比对确认钮 / busy 行 / verdict 区</td><td>§04 清单先行; 结构守阵随改随更, 不放宽为「包含即可」</td></tr>
+  <tr><td>四皮肤样式漂移</td><td>只改 atlas 忘 console/prism/flux</td><td>四皮肤成对定义由静态守阵断言; 收尾四皮肤真机截图比对</td></tr>
+  <tr><td>回执加码撞既有断言</td><td>某处对回执 dict 做全等比较</td><td>已核: <code>results</code> 仅两个读者且都摊开记录; 全仓唯一一条整条回执全等断言是 <code>test_webui_static_dom_page_layout.py:1262</code>, 比对的是用例自注入记录, 加键不受影响; 若仍红, 修断言而非回退字段</td></tr>
+  <tr><td>错误码无人打 / 打了无人读</td><td>后端忘了打码或前端忘了读码</td><td>后端 <code>test_web_commands_bulk.py</code> 断言打码, 前端电池断言按码分流; 常量单点在 <code>commands_common.py</code></td></tr>
+  <tr><td>名字切分对无分隔符超长串</td><td>中文名 / 无点号命名的种子</td><td>段内兜底 <code>overflow-wrap:anywhere</code>; 两行截断 + 复制钮给全文</td></tr>
+  <tr><td>新增浏览器偏好键</td><td>忘记登记 <code>PREF_KEYS</code></td><td>守卫测试会红; 键名与读写点在同一提交内登记</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-12-1431</span> 初版: 三轮 grilling 定稿 —— 现状八条痛点取证、方案 B 三段式、部分组整组补全出口、回执三档、排版三规则; D1-D14 拍板。</li>
+  <li><span class="tag">R1 · 26-12-12-1444</span> 两处改判: D1 从「框内记住为默认 + 设置页」改为<b>框内锁钮 + 浏览器偏好</b>(D10 作废, 新增 D15/D16/D17); §03 由「方案总览」重写为<b>可施工规格</b>(文件地图 / 视图模型字段 / DOM 分片 / 文案单点 / 状态机与优先级 / 排版实现要点 / 偏好键 / 回执判据), 并明确「删除框不再用行表 → 框级兜底不改」。</li>
+  <li><span class="tag">R2 · 26-12-12-1452</span> 回执判据改判: P1 拍为 B —— 文本关键词方案作废, 改后端<b>错误码</b>(D18)。§3.8 重写并补错误码加法清单, 核实「路由与 SSE 都整体摊开记录、加键零破坏」, 生产改动约 10 行(此前把 B 判为"成本过高"是错的); §3.1 文件地图、S4、受影响测试清单、§07 风险同步; e2e 新增 <code>--cmd-result reject</code> 让拒单分支首次可达。既有 <code>_reannounceWarnInactive</code> 文本判据定为设计缺陷、不入本轮, 已入池 <code>26-12-12-1456-refactor-webui-receipt-text-branch</code>(D19)。</li>
+  <li><span class="tag">R3 · 26-12-12-1457</span> 锁钮定稿(D15): 从「独立方钮 + 锁定态整块 warn 实底」改为<b>密封胶囊 + 静默锁定态</b> —— 锁并进胶囊右端, 不画框/不填底色/不加分隔线; 锁定只让图标变色并闭合, 胶囊底色与边框不动; 外壳带 <code>.opt-pill</code> 类以复用 <code>on</code>/<code>is-gated</code> 语义(闸门守阵锚点不动), 内距下放给子元素, 使汇报行与删文件行逐像素对齐。§3.3 分片与三约束、§3.6 排版表(选项行对齐 / 锁定态)、§07 风险同步; 新增「静默锁定态太弱」风险与一级可调增强(右内沿 1px warn 短线)。</li>
+  <li><span class="tag">R4 · 26-12-12-1514</span> 评审批次修订(7 条 finding 全采纳): <b>两条 major</b> —— ①§3.3 分片引用了不存在的字段(<code>modal.delSites/delPaths/delChipMore/delHint</code>、裸 <code>gap</code>/<code>n</code>), 统一改回 <code>modal.delView.*</code> 并把 <code>chipMore</code>/<code>hint</code> 补进 §3.2; ②补全态自相矛盾 —— <code>canExpand</code> 在补全后必假, 与 D13「左钮改撤销补全」冲突, 且视图模型无绿色块, 现引入独立字段 <code>expanded</code> + <code>tone:"ok"</code> 块 + §3.6 的 <code>.del-block.is-ok</code> 规则, D9 同步。<b>三条 minor</b> —— ③§3.1 删掉「<code>resolveModal</code> 返回值加 <code>expand</code>」(该函数第一步就关框, 拿返回值做框内展开等于关框), 左钮改框内切换并补 <code>@click</code>; ④「单测无回执全等断言」的绝对说法不成立, 改为点名 <code>test_webui_static_dom_page_layout.py:1262</code> 是注入式; ⑤e2e 替换定位器里的 <code>.pill</code> 全仓不存在, 改 <code>.del-opt-main</code>。<b>两条 nit</b> —— ⑥封面 <code>doc-updated</code> 与头部 meta 对齐; ⑦issue 的 grep 关键词 <code>子集</code> 在 <code>task_state.py</code> 零命中, 换 <code>未绑定 issue</code>。</li>
+  <li><span class="tag">R5 · 26-12-12-1520</span> 复评轮(r2) 5 条 finding 全采纳, 修的都是 R4 改一半留下的内部矛盾: ①§04 的 S2 还写着「<code>resolveModal</code> 返回值加 <code>expand</code>」, 照它施工会把框内补全做成关框 —— 改成框内切换口径; ②§07 风险表仍留着被否掉的「单测无全等断言」, 与 §3.8 结论相反 —— 改为点名 <code>test_webui_static_dom_page_layout.py:1262</code> 的注入式断言; ③锁钮 <code>:disabled="gate.disabled"</code> 取的是 <code>_confirmDelete</code> 的局部常量, 模板拿不到 —— 改为视图模型字段 <code>gateDisabled</code> 并在 §3.2 定义; ④chips 分片对全量 <code>v-for</code> 与「+N」并存、且「+N」无 <code>@click</code>, §3.6 的展开收起无处落地 —— 补 <code>shownSites/shownPaths/moreCount</code> computed 与 <code>toggleChips()</code>, 展开态落 <code>modal.delChipsOpen</code>(纯 UI 态, 不进 <code>delView</code>); ⑤绿块文案用 <code>{gap0}</code> 但全篇无此字段, 实现者填 <code>gap</code> 会渲染成「已补入 0 个」—— 补 <code>gap0</code>(点左钮时的缺口快照)。</li>
+  <li><span class="tag">R6 · 26-12-12-1528</span> 第二视角复评(r3, 可实施性) 7 条 finding 全采纳: <b>四条 major</b> —— ①模板直读模块级 <code>DEL_TXT</code> 在 Vue 里未定义, 改 computed <code>delExpandBtnText</code> 暴露; ②桩服务 reject 模式漏改 <code>ui_harness.py</code> 的 argparse <code>choices</code> + 头注释与 <code>harness.mjs</code> 的 <code>MODE_CHOICES</code>, 两处白名单都会挡在启动前; ③「已删除 N 个, M 个不在列表」没有数据源, 规定缺失回执带 <code>truth={deleted, missing}</code> 并从 <code>r.truth</code> 取数, 禁止解析错误文本; ④issue 建议整条删守阵会连带丢掉七组接线断言(删除框计划还要求其锚点不动), 改为只换文本关键词断言。<b>三条 minor</b> —— ⑤<code>&lt;wbr&gt;</code> 不能插进 <code>{{ }}</code> 插值(会被转义成字面量), 也不许用 <code>v-html</code>(用户可控名 = XSS 面), 改段数组 + <code>v-for</code> + 真实 <code>&lt;wbr&gt;</code> 元素; ⑥文件地图补齐 <code>toggleExpand</code>/<code>toggleChips</code>/<code>shownSites</code>/<code>shownPaths</code>/<code>moreCount</code>/<code>_delWbr</code>/<code>_delMid</code> 的落点; ⑦§04 补硬约束「新增 <code>def test_*</code> 必须同步文件头 docstring 的『测试计划』段」。</li>
+</ul>
+
+</div>
+</body>
+</html>

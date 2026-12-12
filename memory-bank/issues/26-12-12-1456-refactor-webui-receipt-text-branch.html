@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEB UI 回执按文本关键词分流: 判据锚在用户可控文案上 · refactor · 计划外问题（便签）</title>
+<meta name="issue-slug" content="webui-receipt-text-branch">
+<meta name="issue-stamp" content="26-12-12-1456">
+<meta name="issue-type" content="refactor">
+<meta name="doc-topic" content="webui-receipt-text-branch">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-12-1456-webui-receipt-text-branch.yaml">
+<meta name="issue-tier" content="light">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="WEB UI 回执按文本关键词分流: 判据锚在用户可控文案上">
+<meta name="issue-summary" content="非活跃汇报闸门用「非活跃」二字判回执类型; 组名等用户可控内容进正文, 误命中静默分流错; 错误码机制建好后可改为按码分流">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（便签）· refactor</div>
+<h1>WEB UI 回执按文本关键词分流: 判据锚在用户可控文案上</h1>
+<p class="lede">非活跃汇报闸门用「非活跃」二字判回执类型; 组名等用户可控内容进正文, 误命中静默分流错; 错误码机制建好后可改为按码分流</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-12-1456-refactor-webui-receipt-text-branch</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-12 14:56</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象</h2>
+  <p>前端按回执的<strong>文本</strong>判断结局类型（<code>error.includes("非活跃")</code>），而回执正文会把用户可控内容拼进去 —— 组名、种子名一旦含该关键词就<strong>误命中</strong>，分流到错误分支，且没有任何报错：文案看起来合理，只是分类错了。正确做法是后端回执带错误码，前端按码分流。</p>
+  <p class="hint">已实测的拼接点：部分组拒单文案 <code>辅种组「{name}」还有 {gap} 个成员未包含…</code>（组名来自种子记录）。非活跃闸门的文案本身是固定串，不含插值，但同一类判据的失效方式一样：后端改一个字，前端静默掉进兜底分支。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>位置</h2>
+  <ul>
+    <li><code>src/auto_qb/webui/static/shared/delete_flow.js:25</code> <code>_reannounceWarnInactive</code>（取证 26-12-12 14:56）· grep <code>非活跃</code>；消费点同文件 <code>:282</code></li>
+    <li><code>src/auto_qb/webui/commands_common.py:48</code> <code>RC_UNCONFIRMED_PREFIX</code> / <code>:90</code> <code>REANNOUNCE_INACTIVE_SKIP</code>（取证 26-12-12 14:56）· grep <code>REANNOUNCE_INACTIVE_SKIP</code></li>
+    <li>文案拼用户内容的实例：<code>src/auto_qb/webui/commands_torrents.py:720</code> <code>_partial_group_reject_msg</code>（取证 26-12-12 14:56）· grep <code>未包含</code></li>
+    <li>现有守阵（把后端常量与前端关键词双向钉住，等于用测试维护这个问题）：<code>tests/unit/test_webui_static_dom_panel_misc.py::test_frontend_reannounce_inactive_gate_wiring</code></li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
+  <p>错误码机制落地后（见 <code>memory-bank/plans/26-12-12-1431-plan-webui-delete-dialog-rework.html</code> §3.8：<code>set_result</code> 加可选 <code>code</code>，路由与 SSE 因整体摊开记录而零改动），把非活跃闸门改为 <code>code="reannounce_inactive"</code>，前端改按码分流。<b>不要整条删除</b> <code>test_frontend_reannounce_inactive_gate_wiring</code> —— 它同时钉住 <code>REANNOUNCE_BLOCKED_STATES</code>、<code>.opt-pill.is-gated</code> 四皮肤三件套、reannouncePlan、skip 桶等七组接线断言，且删除框计划 §3.3/§04 明确要求其锚点不动。只把其中的文本关键词断言换成按码断言，其余保留。修复时先复验：重跑 <code>grep -n "非活跃" src/auto_qb/webui/static/</code> 确认判据仍在。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-12 14:56 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+</section>
+
+<footer>
+  26-12-12-1456-refactor-webui-receipt-text-branch.html · 便签档（light）· 由 create-issue skill 入池；入池不等于已修，改动状态在上面的「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

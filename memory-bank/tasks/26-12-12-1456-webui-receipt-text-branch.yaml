@@ -1,0 +1,15 @@
+key: webui-receipt-text-branch
+topic: webui-receipt-text-branch
+plan: ''
+issues:
+- memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-12 14:56
+events: []
+hold: ''
+checksum: 21a6c70bf813599d9c71229cb087eae9ef6123e73074274d86271263810ffd84
