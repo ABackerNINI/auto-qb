@@ -538,6 +538,7 @@ window.AQB_DELETE = {
         cls: "del-compact",  // 原型定稿的紧凑档(540px), 覆盖 wide 的 920px
         wide: true,  // 删除类确认框沿用既有 wide 语义, 宽度由 .del-compact 覆盖
         okDisabled: blocked,
+        okTitle: blocked && view ? view.hint : "",  // 禁用原因移到确认钮 tooltip(不再预留 hint 空行)
         checks: [
           {
             key: "reannounce",
@@ -601,6 +602,7 @@ window.AQB_DELETE = {
       // 与 _confirmDelete 的开框判据同一式: 部分组未补全且勾了文件时删除钮必须禁用。
       // 左钮补全 / 撤销 / 取消勾文件都经这里重算, 禁用态跟着视图走, 不留"看着能点实则被拒"的口。
       m.okDisabled = !!(m.delView.hasPartial && m.delView.canExpand && !m.delView.expanded);
+      m.okTitle = m.okDisabled ? m.delView.hint : "";
     },
     /* 左钮是**框内切换**: 只改 modal.delExpanded + 重算 modal.delView, 绝不走 resolveModal
      * (后者第一步就关框并结算 Promise)。补集留实例字段供提交并入 hashes, 撤销即清空。 */

@@ -1068,7 +1068,7 @@ for (const skin of SKINS) {
       });
 
       /* 版式回归(用户实测): 提示区预留固定高度, 勾「删除文件」只换文案不撑高窗口。 */
-      test('删除确认框: 勾选删文件只换提示不撑高窗口 @fast', async ({ page }) => {
+      test('删除确认框: 勾选删文件只换禁用提示不撑高窗口 @fast', async ({ page }) => {
         requireMode(test, { cmdResult: ['ok'] });
         await openApp(page, skin);
         await tab(page, 'torrents').click();
@@ -1082,9 +1082,11 @@ for (const skin of SKINS) {
         await page.locator('.modal').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
         const height = () => page.locator('.modal').evaluate((el) => el.getBoundingClientRect().height);
         const before = await height();
+        const ok = page.locator('.modal-actions .bt.danger-solid');
         await page.locator('.del-opts .del-opt').nth(1).locator('.del-opt-main').click();
-        await expect(page.locator('.del-hint')).not.toBeEmpty();
-        expect(Math.abs((await height()) - before), '提示区预留高度, 勾选前后窗口高度不变').toBeLessThan(1);
+        await expect(ok).toBeDisabled();
+        await expect(ok).toHaveAttribute('data-aq-tip', /整组一起删除.*取消.*删除磁盘文件/);
+        expect(Math.abs((await height()) - before), '禁用原因走 tooltip, 勾选前后窗口高度不变').toBeLessThan(1);
       });
 
       /* §3.8 拒单档(e2e 可达性): 桩 --cmd-result reject 只伪造「status=error +

@@ -561,11 +561,12 @@ ok("部分组未勾文件 -> 删除钮可用 + 左钮不出现",
    sc.modal.okDisabled === false && sc.modal.delView.canExpand === false);
 sc.modal.checks[1].checked = true;
 DE.refreshDelView.call(sc);
-ok("勾文件 -> 删除钮禁用 + hint + 左钮出现",
-   sc.modal.okDisabled === true && !!sc.modal.delView.hint && sc.modal.delView.canExpand === true);
+ok("勾文件 -> 删除钮禁用 + hint 落到 tooltip + 左钮出现",
+   sc.modal.okDisabled === true && !!sc.modal.delView.hint &&
+   sc.modal.okTitle === sc.modal.delView.hint && sc.modal.delView.canExpand === true);
 DE.delToggleExpand.call(sc);
-ok("补全 -> 绿块 + 删除钮解禁 + 左钮仍在(撤销态)",
-   sc.modal.delExpanded === true && sc.modal.okDisabled === false &&
+ok("补全 -> 绿块 + 删除钮解禁 + tooltip 清空 + 左钮仍在(撤销态)",
+   sc.modal.delExpanded === true && sc.modal.okDisabled === false && sc.modal.okTitle === "" &&
    sc.modal.delView.blocks[0].tone === "ok" && sc.modal.delView.canExpand === true);
 DE.toggleDelCheck.call(sc, 1);   // 补全态取消勾文件, toggleDelCheck 内部已 refresh
 ok("补全态取消勾文件 -> 仍保持解禁", sc.modal.okDisabled === false && sc.modal.delExpanded === true);

@@ -243,7 +243,7 @@ window.AQB_FEEDBACK = {
     /* ------------------------------------------- 站内确认/输入框(替代 confirm/prompt) */
     _modalInit() {
       return {
-        visible: false, title: "", body: "", okText: "", cancelText: "",
+        visible: false, title: "", body: "", okText: "", okTitle: "", cancelText: "",
         extraText: "",  // 第三个按钮文案(三选一框, 见 confirmThreeDialog); 空 = 不渲染该钮
         extraStyle: "", // 第三钮样式位(计划 26-11-03-2337 M4): "" | "ghost"。空 = 缺省 danger-solid
                         // (现状破坏性分支, 既有调用点零变化); "ghost" = 非破坏性第三钮按次钮渲染,

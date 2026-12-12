@@ -1,0 +1,20 @@
+key: webui-delete-dialog-refine
+topic: webui-delete-dialog-refine
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-12 20:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '删除确认框交互精修: 移除页脚分隔条与预留空 hint 行, 禁用原因改为确认钮 tooltip(data-aq-tip), 补 chip/风险行/选项/页脚钮的 hover 过渡与 prefers-reduced-motion 兜底'
+- time: 2026-12-12 20:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1: 33 行全能单评; F1(major, 称禁用钮 tooltip 不显示)经验证伪 drop —— Playwright 实测 hover 禁用确认钮 .aq-tip 可见且文案与 data-aq-tip 一致(capture mouseover 对禁用钮有效); 零 actionable; 修 0/入池 0/检 1/1/轮 1'
+hold: ''
+checksum: ec5f742f5b61c3d1ee89380a590d6051e3b6c22aa0e1fcba63513fea172745c8
