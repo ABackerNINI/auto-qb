@@ -31,8 +31,10 @@ function _reannounceWarnInactive(err) {
  * (delExpandBtnText / delLockTitle), 需要进选项标题的经 _confirmDelete 写进 modal.checks[].label。
  * 用户可控的名字/路径一律不进本对象。 */
 const DEL_TXT = {
-  optReport: "删除前强制重新汇报 / 等待 tracker 确认；失败或未确认则不删除",
-  optFiles: "同时删除磁盘文件 / 不可恢复",
+  optReport: "删除前强制重新汇报",
+  optNote: "等待 tracker 确认；失败或未确认则不删除",
+  optFiles: "同时删除磁盘文件",
+  optFilesNote: "不可恢复",
   lockOn: "锁定为默认：当前为勾选 · 点击锁定",
   lockOff: "已锁定默认：勾选 · 点击解除",  // 标题按锁定值动态替换「勾选」->「不勾选」
   lockToast: {
@@ -533,19 +535,20 @@ window.AQB_DELETE = {
         delLocked: lock,
         delExpanded: false,
         delChipsOpen: false,
-        wide: true,  // 删除类确认框一律加宽(宽度见 --modal-wide-w)
+        cls: "del-compact",  // 原型定稿的紧凑档(540px), 覆盖 wide 的 920px
+        wide: true,  // 删除类确认框沿用既有 wide 语义, 宽度由 .del-compact 覆盖
         okDisabled: blocked,
         checks: [
           {
             key: "reannounce",
             label: DEL_TXT.optReport,
-            note: gate.note || "",
+            note: gate.disabled || !gate.note ? DEL_TXT.optNote : gate.note,
             // gate.disabled > 锁定偏好 > 内置默认(勾选); 闸门命中时恒不勾选
             checked: !gate.disabled && (lock === null ? true : lock),
             disabled: !!gate.disabled,
             title: gate.title || "",
           },
-          { key: "delete_files", label: DEL_TXT.optFiles, checked: false },
+          { key: "delete_files", label: DEL_TXT.optFiles, note: DEL_TXT.optFilesNote, checked: false },
         ],
         okText: "删除",
         cancelText: "取消",

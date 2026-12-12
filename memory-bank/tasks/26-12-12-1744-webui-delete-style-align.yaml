@@ -1,0 +1,15 @@
+key: webui-delete-style-align
+topic: webui-delete-style-align
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-12 17:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '删除确认框按原型重排: 540px 紧凑档/16px 目标名/12px 元信息与胶囊/分层选项副说明; 四皮肤同款并过守阵'
+hold: ''
+checksum: 758d4427c6e3cfffcd835deca528ef210149b607101c333cf895911e052754d9
