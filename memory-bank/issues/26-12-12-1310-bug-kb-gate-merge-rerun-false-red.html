@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>kb.gate 合并后复跑误判: 远端 task 档案被当本次改动要求补记账 · bug · 计划外问题</title>
+<meta name="issue-slug" content="kb-gate-merge-rerun-false-red">
+<meta name="issue-stamp" content="26-12-12-1310">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="kb-gate-merge-rerun-false-red">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-12-1310-kb-gate-merge-rerun-false-red.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="kb.gate 合并后复跑误判: 远端 task 档案被当本次改动要求补记账">
+<meta name="issue-summary" content="ship.commit 合并远端后复跑 kb.gate --from-git, 把远端两笔提交改过的 5 个 task YAML 列为本批改动并判「无新增记账事件」, 推送被挂; 干净树下同命令又以「本次改动 0 个文件」判红, 说明它读的是待提交面而非提交范围">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>kb.gate 合并后复跑误判: 远端 task 档案被当本次改动要求补记账</h1>
+<p class="lede">ship.commit 合并远端后复跑 kb.gate --from-git, 把远端两笔提交改过的 5 个 task YAML 列为本批改动并判「无新增记账事件」, 推送被挂; 干净树下同命令又以「本次改动 0 个文件」判红, 说明它读的是待提交面而非提交范围</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-12-1310-bug-kb-gate-merge-rerun-false-red</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-12 13:10</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">memory-bank</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-12 提交 <code>b8d71063</code>（report 状态机机检）时撞见：<code>ship.commit</code> 前段闸门通过、提交落定，随后的内部同步把远端 2 笔（<code>914741544</code> zwork / <code>e75b6b53c</code> abacker）rebase 进来，复跑 <code>kb.gate</code> 时列出 5 个 task YAML 判「本次改动了机器区/关联工位件, 但没有新增已知记账事件」，推送被挂起，结果行只到「提交成功 b8d71063(未推送)」。</p>
+  <p>触发条件两条同时成立：① 走 <code>ship.commit</code> 的「合并远端后复跑」分支（本地提交 + 远端领先 ≥1 笔）；② 本批改动面落在 memory-bank 制品上。与本机平台无关，Windows 侧复现。</p>
+  <p>机制（2026-12-12 评审核实）：复跑清单 = <code>git status</code> ∪ <b>合流补集</b> —— <code>commit.py</code> 把合流进本地的远端笔次改过的路径写进 <code>.git/kb_gate_changed_extra</code>，经 <code>COMMIT_FLOW_CHANGED_EXTRA_FILE</code> 注入闸门（源码注释明说 <code>--from-git</code> 看不到这批文件）。所以那 5 个 YAML 不是工作区改动，而是合流补集；工作区干净时单独跑没有这层注入，才表现为「本次改动 0 个文件」判红。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 1) ship.commit 合并远端后复跑（2026-12-12 12:5x）
+[FAIL] kb.gate (5.8s)
+  [STOP] 提交闸门判红 (5 条):
+    memory-bank/tasks/26-12-10-1049-webui-traffic-axis-slide-fix.yaml: 本次改动了机器区/关联工位件, 但没有新增已知记账事件
+    memory-bank/tasks/26-12-10-1112-command-silent-success.yaml: 同上
+    memory-bank/tasks/26-12-11-1024-baseline-slice-auto-prune.yaml: 同上
+    memory-bank/tasks/26-12-11-1816-dev-etw-lan-bucket.yaml: 同上
+    memory-bank/tasks/26-12-12-0713-kb-step-define.yaml: 同上
+  下一步: commands run kb.step -- &lt;key&gt; &lt;step&gt; done --evidence '...' 或 commands run kb.wrap --topic &lt;key&gt; --did '...'
+
+# 2) 工作区干净时同一命令（2026-12-12 13:0x）
+[FAIL] kb.gate (0.5s)
+  [STOP] 提交闸门: 本次改动 0 个文件, 未关联任何 task 机器档案或存量档案
+
+# 3) 反证: 被点名的两笔远端提交自身带了记账事件与 Review trailer
+git show 914741544 -- memory-bank/tasks/26-12-10-1049-webui-traffic-axis-slide-fix.yaml
++- time: 2026-12-12 07:02
++  command: kb.wrap
++  step: ''
++  from: ''
++  to: '计划doc-status翻Done: S1-S5实施+主验收+回归修复(Y轴速度刻度钉+重影根治G13b)全落地; ...'
++- time: 2026-12-12 08:02
++  command: kb.step
++  step: close
+git show e75b6b53c -- memory-bank/tasks/26-12-11-1816-dev-etw-lan-bucket.yaml
++- time: 2026-12-12 07:05
++  command: kb.wrap
++- time: 2026-12-12 07:29
++  command: kb.wrap
+-checksum: 735d73d4c7fee80f7620c415835d02dcd9edd5f4603f6472389537e8318a5500
++checksum: 018a8e34d3f7a8cc6da44ce481383593f3d4b82e2b16b3b43316b362a0fed556</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>本地有提交 + 远端领先（ship.commit 内部 sync 后复跑闸门），且本批含 memory-bank 制品；单独在工作区干净时跑也会红（0 文件判红）</td></tr>
+    <tr><td>影响范围</td><td>所有走 ship.commit 的分叉提交：提交能落，推送被挂；需要人工判断这是误判还是真漏记账，容易误伤远端作者的档案</td></tr>
+    <tr><td>严重度</td><td>中（阻塞推送链路，但不丢数据；合法出口只有一条：先修判据再重跑 <code>ship.commit</code>，或按流程补 <code>ship.push</code> —— 没有绕闸门的逃逸口）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li>入口命令：<code>commands run kb.gate -- --from-git</code>（task 定义在 <code>.commands/kb/config.toml</code>，实现脚本在 memory-bank skill 的 <code>scripts/</code> 下；取证 2026-12-12 13:10，skill 代码默认禁读，未展开实现）</li>
+    <li>grep 关键词：「本次改动」「没有新增已知记账事件」「--from-git」</li>
+    <li>调用链：<code>.commands/my-commit-flow/ship/config.toml</code> 的 <code>ship.commit</code> → 合并远端后复跑闸门</li>
+    <li>指纹复用旁证：同次 ship.commit 前段打印「闸门复用 1 条(同指纹凭据, 未真跑)」，复用与实际改动面的对应关系也需要一并核对</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查收敛到一处：记账判据没有区分<b>合流补集</b>与本批改动 —— 对补集里的远端文件也要求「本批新增事件」。已排除：① 远端那两笔提交漏记账 —— 它们的 diff 里 <code>kb.wrap</code> / <code>kb.step</code> 事件与 checksum 都在；② 本批改动误碰他人档案 —— <code>git show --stat b8d71063</code> 只有 5 个文件，不含被点名的 5 个 YAML。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>候选方向（均未实施）：① 在记账判据侧区分来源 —— 合流补集里的文件不要求本批事件（换清单取法不成立：取分叉点时远端两笔仍在 <code>base..HEAD</code> 内，取远端 tip 又会砍掉「合流后唯一能扫到远端合入面」的那一轮）；② 工作区 0 文件时按 no-op 放行（幂等），不要以「无关联 task」判红；③ 合流补集与本批事件分开统计，闸门输出里标明每条红属于哪一类。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-12 13:10 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-12-1310-bug-kb-gate-merge-rerun-false-red.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

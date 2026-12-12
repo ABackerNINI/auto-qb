@@ -1,0 +1,15 @@
+key: kb-gate-merge-rerun-false-red
+topic: kb-gate-merge-rerun-false-red
+plan: ''
+issues:
+- memory-bank/issues/26-12-12-1310-bug-kb-gate-merge-rerun-false-red.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-12 13:10
+events: []
+hold: ''
+checksum: 5af6f1ee3b31797812e7caf6ac36784e59e1fe57b07106c9bb818569ebc8e855
