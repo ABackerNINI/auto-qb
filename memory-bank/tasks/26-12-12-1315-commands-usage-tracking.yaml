@@ -32,5 +32,10 @@ events:
   step: ''
   from: ''
   to: '第3批文档与守卫: commands SKILL.md 增usage用途与本地流水事实, 测试头部清单同步并新增六条用例覆盖四类结局/写失败无感/source过滤/零调用/跨clone自然日窗口/二级登记'
+- time: 2026-12-12 14:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '第三批收口: commands SKILL.md 增 usage 用途与本地流水事实; 测试计划同步并新增六条验收用例; AGENTS.md 自限预算按用户裁决5000→5100(实测5088); 死链报告指针行号随前移更新。评审: ship.gate全绿, review.pack 188行/基8e15fd073b19, 无子代理按降级自查落pre-all与findings-all([]), post PASS, ingest 0条, counts 修0/入池0/检0/0/轮1, blocker0; ship.commit d2d8f819 已推送。'
 hold: ''
-checksum: 55804adc1b44dc2e34586666b6d3e70b1ac56f78c2629515241e82ebbf86f136
+checksum: 2c3f360deaca45de81039ba2620c5766481df8a98c87bb38116c5fe1c35a1954
