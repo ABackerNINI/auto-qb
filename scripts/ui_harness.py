@@ -29,8 +29,10 @@
     --groups G     前 Gx2 个种子两两归组(默认 200 组), 其余为未归组单种子
     --port P       监听端口(默认 0 = 由 OS 分配; 显式指定具体口仍可用)
     --no-groups    不建分组(纯平铺, 测种子页窗口化最快)
-    --cmd-result   ok|error|hang(默认 ok): 兜底命令泵给每条命令的回执 ——
-                   error 用于验证 P0-3 乐观 UI 的**失败回滚**, hang 用于验证 3s 回落真值
+    --cmd-result   ok|error|hang|reject(默认 ok): 兜底命令泵给每条命令的回执 ——
+                   error 用于验证 P0-3 乐观 UI 的**失败回滚**, hang 用于验证 3s 回落真值,
+                   reject 写 status=error + code="partial_group" 的拒单形状(让删除框「整批被拒」
+                   回执档在 e2e 里可达 —— 桩不执行后端判定, 只能伪造回执形状, plan 26-12-12-1431 §3.8)
                    (例外: 非活跃目标的 reannounce 恒回 warn —— 后端第二道闸同口径,
                     issue 26-10-17-1703; 否则 warn 路径在桩上不可达)
     --skip-check-menu on|off(默认 on): web.skip_check_menu 桩值两态 ——
@@ -1259,7 +1261,9 @@ def _start_command_pump(mgr, mode: str, revert_ms: int = 0, wait_ms: int = 0):
 
     这里不**执行**命令(合成数据没有真实 qB 可打), 只按 mode 直接写回执, 让前端的命令
     闭环可测: ok = 正常完成(乐观值被真值取代), error = 失败(乐观值必须**回滚**),
-    hang = 不回执(验证 3s 回落真值, 不留假状态)。
+    hang = 不回执(验证 3s 回落真值, 不留假状态), reject = 拒单形状(status=error +
+    code="partial_group", 无状态变更) —— 让删除框按码分流的「整批被拒」档首次可达
+    (plan 26-12-12-1431 §3.8; 后端判定本身仍只在单测里覆盖)。
     """
     if mode == "hang":
         return None
@@ -1318,6 +1322,17 @@ def _start_command_pump(mgr, mode: str, revert_ms: int = 0, wait_ms: int = 0):
             if mode == "error":
                 # 失败**不改状态**: 前端必须回滚到原值(回滚干净由冒烟 error 模式断言)
                 mgr.web.results[cmd_id] = {"status": "error", "error": "桩服务注入的失败(用于验证乐观 UI 回滚)"}
+            elif mode == "reject":
+                # 整批被拒形状(plan 26-12-12-1431 §3.8): status=error + code="partial_group",
+                # 文案刻意沿用真实拒单口径(组名是用户可控内容) —— 前端必须按 code 分流,
+                # 不能靠文本关键词, 否则这个「名字里带关键词」的坑在 e2e 里测不出来。
+                # 不改状态、不带 truth: 拒单意味着整批未执行, 前端该档不渲染计数。
+                mgr.web.results[cmd_id] = {
+                    "status": "error",
+                    "error": ("辅种组「Show」还有 1 个成员未包含: 删除文件会破坏它们共享的文件(不可逆), "
+                              "请改选整组后重试"),
+                    "code": "partial_group",
+                }
             else:
                 if wait_ms:
                     # !模拟真机「主循环正忙着, 命令排在后面」: 回执与真值是**同一轮主循环**里
@@ -1443,7 +1458,7 @@ def main() -> int:
         " _sync_line 在主线程跑(提前发布基础代), 归组 files 单发在闸口挂起, 由"
         " /__harness__/boot_go 与 /__harness__/boot_gate 分两跳放行。配套 e2e 轮 E2E_BOOT_FIRST",
     )
-    ap.add_argument("--cmd-result", choices=["ok", "error", "hang"], default="ok", help="命令泵回执(默认 ok)")
+    ap.add_argument("--cmd-result", choices=["ok", "error", "hang", "reject"], default="ok", help="命令泵回执(默认 ok)")
     ap.add_argument(
         "--skip-check-menu",
         choices=["on", "off"],

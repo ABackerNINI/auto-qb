@@ -47,6 +47,13 @@ RC_FAIL_PREFIX = "失败: tracker 未接受汇报(not working): "
 RC_DEFERRED_PREFIX = "已受理: 最小间隔未过期, 推迟至 "
 RC_UNCONFIRMED_PREFIX = "未确认: "
 
+# 回执错误码(plan 26-12-12-1431 §3.8 D18): 前端按 code 分流回执三档, 不再从人类可读的
+# error 文本里判据 —— 拒单文案拼用户可控的组名, 文本判据会静默误命中。
+# 回执记录 = {"status","error","ts"[,"timing/truth","code"]}, 加 code 是纯加法:
+# api_cmd_result 摊开 dict(result)、SSE 摊开 {**rec, "cmd_id":...}, 两处读者都零改动。
+RC_PARTIAL_GROUP = "partial_group"
+RC_MISSING = "missing"
+
 # ---------------------------------------------------------------------------------------
 # 强制汇报"非活跃"状态集(qB 口径, 判据单点): 与前端 `decorate.js::REANNOUNCE_BLOCKED_STATES`
 # **逐项同表**(守阵 test_frontend_reannounce_inactive_gate_wiring 钉住两边 key 集合相等, 防漂移)。

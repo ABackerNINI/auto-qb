@@ -734,7 +734,7 @@ def test_frontend_selection_size_summary_wiring():
          的 total/occupy 与 fmtSize; Y 段条件 = occupy < total; 不复活 .bulk-* 符号;
       2. selection.js: selSizeSummaryOf 算法单点 + selectedSize computed(无选中早退,
          经 memberByHash 解析 selHashSet);
-      3. delete_flow.js: _deleteDetails 的「实际占用」条件行复用 selSizeSummaryOf(不另写
+      3. delete_flow.js: _deleteView 的「实际占用」条件行复用 selSizeSummaryOf(不另写
          求和) + popovers.html 详情行 title 吃 d.hint(口径说明)。
     """
     for ui in _UI_ALL:
@@ -760,8 +760,8 @@ def test_frontend_selection_size_summary_wiring():
     assert "this.selectedCount" in body, "selectedSize 必须早退(无选中不建成员索引)"
 
     dfl = open(os.path.join(STATIC_ROOT, "shared", "delete_flow.js"), encoding="utf-8").read()
-    m = re.search(r"_deleteDetails\(keys, hashes\) \{(.*?)\n    \},", dfl, re.S)
-    assert m, "delete_flow.js 缺 _deleteDetails"
+    m = re.search(r"_deleteView\(keys, hashes, opts = \{\}\) \{(.*?)\n    \},", dfl, re.S)
+    assert m, "delete_flow.js 缺 _deleteView"
     det = m.group(1)
     assert "this.selSizeSummaryOf(members)" in det, "删除框实际占用行必须复用 selSizeSummaryOf 单点"
     assert "实际占用" in det, "删除框缺「实际占用」条件行(D12)"

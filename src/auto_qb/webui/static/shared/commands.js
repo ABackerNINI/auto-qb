@@ -284,9 +284,12 @@ window.AQB_COMMANDS = {
       // (warn = 已受理·推迟/未确认, 不等于失败); 其余消费方只读 ok/error, 添字段零影响。
       // SSE 与轮询两路都经这里转换, 终结语义单点(改回执词汇只动这一处 + 后端契约测试)。
       const truth = r.truth || null;
+      /* `code` = 后端错误码(计划 26-12-12-1431 §3.8): partial_group / missing, 缺失即"无码"。
+       * 两个返回分支都带出, SSE 与轮询两路共用本转换点 —— 回执词汇改动只此一处。 */
+      const code = r.code || "";
       return r.status === "ok"
-        ? { ok: true, truth, status: "ok" }
-        : { ok: false, error: r.error || "执行失败", status: r.status || "", truth };
+        ? { ok: true, truth, status: "ok", code }
+        : { ok: false, error: r.error || "执行失败", status: r.status || "", truth, code };
     },
     /* ---------------- P2 事件驱动: 订阅式等回执 ----------------
      * 由 app.js 的 EventSource(/api/events)收 `cmd` 事件后回调这里兑现。

@@ -510,18 +510,15 @@ for (const skin of SKINS) {
       const modal = page.locator('.modal-mask .modal');
       await expect(modal).toBeVisible({ timeout: 5_000 });
 
-      await expect(modal.locator('.modal-detail-row', { hasText: '总大小' })).toContainText(giB(expTotal));
-      const occRow = modal.locator('.modal-detail-row', { hasText: '实际占用' });
+      // 计划 26-12-12-1431: 删除框改为三段式, 大小不再是带标签的 .modal-detail-row,
+      // 而是 .del-meta 里用 " · " 连接的一串元信息(X 恒在, Y 仅 occupy<total 时追加)。
+      const meta = modal.locator('.del-meta');
+      await expect(meta).toContainText(giB(expTotal));
       if (grouped) {
-        await expect(occRow, '同组两副本(X≠Y)必须出现「实际占用」行').toBeVisible();
-        await expect(occRow).toContainText(giB(expOccupy));
-        // 口径说明入口: 该行 value 的提示挂 hint —— 全站 title 由 ui_feedback 拦截层**单向迁移**
-        // 成 data-aq-tip 并删掉原属性( menus.spec 同款读法, 断供式原生气泡), 故两者都试
-        const tip = (await occRow.locator('.d-value').getAttribute('data-aq-tip'))
-          || (await occRow.locator('.d-value').getAttribute('title'));
-        expect(tip, '「实际占用」行应挂口径说明提示').toBe('辅种组内多站点副本只计一份(取最完整副本)');
+        await expect(meta, '同组两副本(X≠Y)必须出现「实际占用」').toContainText('实际占用');
+        await expect(meta).toContainText(giB(expOccupy));
       } else {
-        await expect(occRow, '未归组(X=Y)不得出现「实际占用」行(既有结构不变)').toHaveCount(0);
+        await expect(meta, '未归组(X=Y)不得出现「实际占用」(既有口径不变)').not.toContainText('实际占用');
       }
 
       // 取消(不真删): 走 ghost 钮, 断言框收起且未发出任何删除请求

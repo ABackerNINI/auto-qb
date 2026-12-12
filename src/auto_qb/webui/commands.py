@@ -150,13 +150,15 @@ class WebCommandsMixin(TorrentsMixin, ConfigMixin, LimitMixin, LogsMixin):
         status: str,
         error: str = "",
         timing: Optional[dict] = None,
-        truth: Optional[dict] = None
+        truth: Optional[dict] = None,
+        code: str = ""
     ) -> None:
         """写回执(转发到 WebUIRuntime) —— 命令处理器内部写回执走这里, 实现不分家
 
         真实存储与过期清理在 `WebUIRuntime.set_result`。
+        code 是纯加法错误码, 透传给 set_result(见 §3.8); 位置参数顺序不变, 旧调用点零改动。
         """
-        self.web.set_result(cmd_id, status, error, timing, truth)
+        self.web.set_result(cmd_id, status, error, timing, truth, code=code)
 
     def _trackers_baseline(self, hashes: List[str]) -> Tuple[dict, bool]:
         """读取汇报前各种子的 tracker 状态基线 -> (baseline, epoch_mode)

@@ -57,7 +57,7 @@ export function baseUrl() {
  * 模式矩阵: 默认值 + env 覆盖(计划 26-10-06-0708 §3.2 示意, 逐字落地) *
  * ------------------------------------------------------------------ */
 
-/** 命令泵回执形态 —— 对应 ui_harness.py `--cmd-result`(ok | error | hang)。 */
+/** 命令泵回执形态 —— 对应 ui_harness.py `--cmd-result`(ok | error | hang | reject)。 */
 export const CMD_RESULT = process.env.E2E_CMD_RESULT || 'ok';
 
 /** 跳检菜单旗标桩值 —— 对应 ui_harness.py `--skip-check-menu`(on | off)。 */
@@ -79,7 +79,7 @@ export const TORRENTS = Number(process.env.E2E_TORRENTS || 300);
 
 /** 四个模式维度的合法取值(与 ui_harness.py 的 argparse choices 逐字对齐)。 */
 const MODE_CHOICES = {
-  CMD_RESULT: ['ok', 'error', 'hang'],
+  CMD_RESULT: ['ok', 'error', 'hang', 'reject'],
   SKIP_CHECK: ['on', 'off'],
   HR_SCENE: ['on', 'empty', 'off'],
   BOOT_FIRST: ['on', 'off'],

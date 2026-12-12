@@ -2,14 +2,89 @@ key: webui-delete-dialog-rework
 topic: webui-delete-dialog-rework
 plan: memory-bank/plans/26-12-12-1431-plan-webui-delete-dialog-rework.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: s1
+  state: done
+  evidence: delete_flow.js 落地 _deleteView(keys,hashes,opts={}) + DEL_TXT/_delWbr/_delMid; node 电池逐字段断言 hero/meta/blocks/gap, test.quick 7616 passed 3 skipped
+  updated: 2026-12-12 16:50
+- id: s2
+  state: done
+  evidence: popovers.html 增 delete 分支与 .del-* 分片, ui_feedback.js 增 6 个 modal 态字段; 非 delete 分支按 HEAD 逐字节还原, 静态 DOM 守阵通过, popovers.html 439 行 <= 440
+  updated: 2026-12-12 16:50
+- id: s3
+  state: done
+  evidence: 整组补全/撤销、锁三态、删除钮门控、chips 展开落地; drawer 状态机与锁电池 + node F5/F6 电池通过, 定向 e2e 默认 4/4 与 reject 2/2
+  updated: 2026-12-12 16:50
+- id: s4
+  state: done
+  evidence: 后端 RC_PARTIAL_GROUP/RC_MISSING + code/truth 转发与三档回执; test_web_commands_bulk 断言码与 truth, reject-mode e2e 断言整批未执行/文案去重/选择保留, 复评 6/6 闭合且零新增
+  updated: 2026-12-12 16:50
+- id: s5
+  state: done
+  evidence: 四皮肤 .del-* 同款, atlas 700/console 626/prism 694/flux 654 行均 <=700; 静态皮肤守阵通过, ship.gate 全绿 10 命中 17 命令, test.quick 7616 passed 3 skipped
+  updated: 2026-12-12 16:50
 events:
 - time: 2026-12-12 15:07
   command: kb.wrap
   step: ''
   from: ''
   to: '计划 R0-R3: 锁钮定稿(密封胶囊/静默锁定态) + 回执错误码方案 + 待拍板清零; 另入池两条 issue'
+- time: 2026-12-12 15:34
+  command: kb.step
+  step: s1
+  from: open
+  to: open
+- time: 2026-12-12 15:34
+  command: kb.step
+  step: s2
+  from: open
+  to: open
+- time: 2026-12-12 15:34
+  command: kb.step
+  step: s3
+  from: open
+  to: open
+- time: 2026-12-12 15:34
+  command: kb.step
+  step: s4
+  from: open
+  to: open
+- time: 2026-12-12 15:34
+  command: kb.step
+  step: s5
+  from: open
+  to: open
+- time: 2026-12-12 16:50
+  command: kb.step
+  step: s1
+  from: open
+  to: done
+- time: 2026-12-12 16:50
+  command: kb.step
+  step: s2
+  from: open
+  to: done
+- time: 2026-12-12 16:50
+  command: kb.step
+  step: s3
+  from: open
+  to: done
+- time: 2026-12-12 16:50
+  command: kb.step
+  step: s4
+  from: open
+  to: done
+- time: 2026-12-12 16:50
+  command: kb.step
+  step: s5
+  from: open
+  to: done
+- time: 2026-12-12 16:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 删除确认框改为三段式视图, 部分组框内整组补全, 汇报默认值框内可锁定, 回执按错误码分三档不重复; 复评零新增
 hold: ''
-checksum: e9be817299406cf427a8671945bdcf15580ec3b1d68522059928186732607afb
+checksum: c389dfc5dd3f160020f34e2e12c9efbba17f83f02470b2a7610f4877f176ca8c

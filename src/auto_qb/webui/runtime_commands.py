@@ -322,11 +322,14 @@ class CommandsMixin:
         error: str = "",
         timing: Optional[dict] = None,
         truth: Optional[dict] = None,
+        code: str = "",
     ) -> None:
         """写入命令执行结果回执(主循环线程唯一写者); 顺手清理过期回执防无限增长
 
         timing: 埋点(wait_ms 排队等主循环 / exec_ms 执行耗时), 由 /api/cmd/{id} 一并返回。
         truth: 受影响种子的当前真值, 前端拿到即可撤下乐观态, 省掉一次全量 refresh。
+        code: 机器分流错误码(plan 26-12-12-1431 §3.8); 非空才写进 rec, 缺省即"无码" —— 旧
+              调用点零改动; 路由与 SSE 都整体摊开 rec, 新键自动透出, 两处都不用改。
         """
         now = self._clock.now()
         if len(self.results) > WEB_RESULT_MAX:
@@ -336,6 +339,8 @@ class CommandsMixin:
             rec.update(timing)
         if truth:
             rec["truth"] = truth
+        if code:
+            rec["code"] = code
         self.results[cmd_id] = rec
         # 事件驱动(P2): 回执**主动推**给前端, 前端不必再轮询 /api/cmd/{id}。
         # 轮询退避 0→150→300→500ms 的粒度是撤下延迟的一部分, 推送把它压到 ~1ms。

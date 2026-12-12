@@ -56,6 +56,9 @@ const PREF_KEYS = [
   "autoqb.ui.qbFx",
   /* 键位提示常驻开关(lifecycle.js:18 键, :496 读 / :476 写; 计划 26-11-14-0041 W2) */
   "autoqb.ui.kbdPersist",
+  /* 删除框汇报项锁定值(delete_flow.js::_delLockRead/_delLockWrite 读写点;
+   * 计划 26-12-12-1431 §3.7): "on" | "off", 缺键 = 未锁定, 用内置默认(勾选) */
+  "autoqb.ui.delReannounce",
   /* 列状态意图存储(app.js:395 键, app.js:721-725 读 / columns_persist.js:78 唯一写漏斗;
    * v3/v4 遗留键经 LEGACY_COLS_KEYS 迁移, 不带走) */
   "autoqb_cols_v5",

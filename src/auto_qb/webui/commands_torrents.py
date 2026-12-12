@@ -12,6 +12,8 @@ from ..infra.utils import VIRTUAL_TRACKER_PREFIXES, mask_tracker_url, sanitize_t
 from .commands_common import (
     RC_DEFERRED_PREFIX,
     RC_FAIL_PREFIX,
+    RC_MISSING,
+    RC_PARTIAL_GROUP,
     RC_UNCONFIRMED_PREFIX,
     REANNOUNCE_BACKGROUND_MAX,
     REANNOUNCE_CONFIRM_TIMEOUT,
@@ -864,7 +866,8 @@ class TorrentsMixin:
             if msg:
                 logger.warning(f"WEB UI | 批量 {action} 部分组拦截: {msg}")
                 if cmd_id:
-                    self._set_web_result(cmd_id, "error", msg)
+                    # 错误码(§3.8 D18): 前端据此落「整批被拒(未执行)」档, 不解析组名文案。
+                    self._set_web_result(cmd_id, "error", msg, code=RC_PARTIAL_GROUP)
                 return
         if known:
             try:
@@ -883,7 +886,20 @@ class TorrentsMixin:
         if msgs:
             msg = "; ".join(msgs)
             if cmd_id:
-                self._set_web_result(cmd_id, "error", msg)
+                # 错误码(§3.8 D18 + review F1): 缺失档前端只读 truth, 不从 error 文本解析计数。
+                # N = 实际下发 qB 的目标数(known 已含组展开成员), M = 请求 hash 中不在册的个数,
+                # G = 请求组键中不存在/成员为空的个数 —— 只报 M 会让「纯组键缺失」显示 0 个不在列表。
+                self._set_web_result(
+                    cmd_id,
+                    "error",
+                    msg,
+                    code=RC_MISSING,
+                    truth={
+                        "deleted": len(known),
+                        "missing": missing,
+                        "missing_groups": missing_groups
+                    },
+                )
             logger.info(f"WEB UI | 批量 {action}({len(known)}个种子): {msg}")
         else:
             # !pause/resume 是例外(见 is_deferred_receipt): 它们的回执 + 真值登记由 drain 的

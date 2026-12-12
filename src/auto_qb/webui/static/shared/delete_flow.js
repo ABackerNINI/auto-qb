@@ -26,6 +26,46 @@ function _reannounceWarnInactive(err) {
   return typeof err === "string" && err.includes("非活跃");
 }
 
+/* 删除确认框文案单点(计划 26-12-12-1431 §3.4): 全部文案收在本对象, 测试断言它而非散落字面量。
+ * 模板**不得直读**本常量(Vue 模板只解析组件实例字段) —— 需要进模板的文案经 computed 暴露
+ * (delExpandBtnText / delLockTitle), 需要进选项标题的经 _confirmDelete 写进 modal.checks[].label。
+ * 用户可控的名字/路径一律不进本对象。 */
+const DEL_TXT = {
+  optReport: "删除前强制重新汇报 / 等待 tracker 确认；失败或未确认则不删除",
+  optFiles: "同时删除磁盘文件 / 不可恢复",
+  lockOn: "锁定为默认：当前为勾选 · 点击锁定",
+  lockOff: "已锁定默认：勾选 · 点击解除",  // 标题按锁定值动态替换「勾选」->「不勾选」
+  lockToast: {
+    on: (label) => `已锁定默认：${label}`,
+    off: "已解除锁定，恢复内置默认",
+  },
+  expandBtn: (n) => `整组一起删除（补入 ${n} 个）`,
+  unexpandBtn: "撤销补全",
+  hintPartial: "部分组共享文件：先「整组一起删除」，或取消「同时删除磁盘文件」",
+  blockPartial: {
+    title: "部分组",
+    note: (n) => `${n} 个成员缺文件`,
+    foot: "组内共享同一份文件，删文件会破坏未选中的成员。",
+  },
+  blockHr: {
+    title: "H&R 风险",
+    note: (n) => `${n} 个仍在管束`,
+    foot: "删除可能触发站点 H&R 惩罚。",
+  },
+  blockOk: {
+    title: "已补全",
+    note: (n) => `整组 · 已补入 ${n} 个成员`,
+    foot: "补进来的成员共享同一份物理文件，实际占用不变。",
+  },
+  toastReject: "删除被拒绝（未执行）",
+  // (n, m, g): review F1 —— g = 组键缺失数, 纯组缺失不能说成「0 个不在列表」
+  toastMissing: (n, m, g = 0) => g
+    ? (m ? `已删除 ${n} 个，${m} 个种子与 ${g} 个组不在列表` : `已删除 ${n} 个，${g} 个组不在列表`)
+    : `已删除 ${n} 个，${m} 个不在列表`,
+  toastFail: "删除失败",
+  toastOk: (n, files) => `已删除 ${n} 个种子（${files ? "含文件" : "保留文件"}）`,
+};
+
 window.AQB_DELETE = {
   methods: {
     /* DLG-02: 批量删除文案按选择构成计数(仅辅种=N 个辅种 / 仅种子=N 个种子)。
@@ -69,7 +109,7 @@ window.AQB_DELETE = {
         keys: groupKeys,
         hashes: memberHashes,
         title: `删除 ${countText}`,
-        body: `将删除选中目标内的全部种子, 共 ${seen.size} 个。建议删除前先向 tracker 汇报, 避免留下未汇报的 H&R 记录。`,
+        body: `将删除选中目标内的全部种子, 共 ${seen.size} 个。`,
         countText,
         label: countText,
       });
@@ -113,50 +153,185 @@ window.AQB_DELETE = {
       const names = risky.slice(0, 3).map((m) => m.name || m.hash.slice(0, 12)).join("、");
       return { count: risky.length, srcs, names, more: risky.length > 3 ? ` 等 ${risky.length} 个` : "" };
     },
-    _deleteDetails(keys, hashes) {
-      const members = this._deleteMembers(keys, hashes);
+    /* ---------- 删除框排版 helpers(计划 26-12-12-1431 §3.6) ----------
+     * _delWbr: 长名只在分隔符后换行 —— 返回**段数组**(每段以分隔符收尾), 模板 v-for 逐段渲染
+     *   并在段间插真实 <wbr>。禁止 v-html: 组名/种子名是用户可控内容, 插值进 HTML 即 XSS 面。
+     * _delMid: 中段省略, 保头 head / 尾 tail; 路径与风险行组名共用(阈值 10/20 与 26/14)。
+     * _delLockRead/_delLockWrite: 汇报项默认值的浏览器偏好(autoqb.ui.delReannounce, 已在
+     *   ui_prefs.js::PREF_KEYS 登记); null = 未锁定, 用内置默认(勾选)。读写都吞隐私模式异常。 */
+    _delWbr(s) {
+      const str = String(s == null ? "" : s);
+      const parts = [];
+      let cur = "";
+      for (const ch of str) {
+        cur += ch;
+        if (".-_][".indexOf(ch) >= 0) { parts.push(cur); cur = ""; }
+      }
+      if (cur) parts.push(cur);
+      return parts.length ? parts : [""];
+    },
+    _delMid(s, head, tail) {
+      const str = String(s == null ? "" : s);
+      if (str.length <= head + tail + 1) return str;
+      return str.slice(0, head) + "…" + str.slice(-tail);
+    },
+    _delLockRead() {
+      let v = null;
+      try { v = localStorage.getItem("autoqb.ui.delReannounce"); } catch (e) { v = null; }
+      if (v === "on") return true;
+      if (v === "off") return false;
+      return null;
+    },
+    _delLockWrite(v) {
+      try {
+        if (v === null || v === undefined) localStorage.removeItem("autoqb.ui.delReannounce");
+        else localStorage.setItem("autoqb.ui.delReannounce", v ? "on" : "off");
+      } catch (e) { /* 隐私模式: 锁不住也不打断删除 */ }
+    },
+    /* 补全集合 = 各部分组在册成员的并集(减去已选); 判定单点仍是 selection.js::_partialGroupsOf。
+     * 提交时并入 hashes(keys 仍为空), 后端看到 sel == total 即放行(前端出口 != 后端放宽)。 */
+    _delExpandHashes(keys, hashes) {
+      const sel = new Set(hashes || []);
+      const out = [];
+      for (const p of this._partialGroupsOf(keys, hashes) || []) {
+        const g = this._findGroup(p.key);
+        if (!g || g.virtual) continue;
+        for (const m of g.members || []) {
+          if (m && m.hash && !sel.has(m.hash)) { sel.add(m.hash); out.push(m.hash); }
+        }
+      }
+      return out;
+    },
+    /* ---------- 视图模型(计划 §3.2): 目标集合 -> 三段式信息 ----------
+     * 五个目标形态照 §3.2 表逐字段取值; 数值一律复用 selSizeSummaryOf / fmtSize, 不新写算法。
+     * opts: {deleteFiles, expanded, gap0, gateDisabled} —— 前两项是交互态, gap0 是点左钮那刻
+     * 的缺口快照, gateDisabled 来自 _deleteReannounceGate。 */
+    _deleteView(keys, hashes, opts = {}) {
+      keys = keys || [];
+      hashes = hashes || [];
+      const deleteFiles = !!opts.deleteFiles;
+      const expanded = !!opts.expanded;
+      const basePartials = (this._partialGroupsOf(keys, hashes) || []).map((p) => ({
+        key: p.key, name: p.name || p.key, sel: p.sel, total: p.total,
+      }));
+      const baseGap = basePartials.reduce((n, p) => n + Math.max(0, p.total - p.sel), 0);
+      const gap0 = opts.gap0 == null ? baseGap : opts.gap0;
+
+      // 补全后把缺口成员并入 hashes(keys 保持不变), 成员/大小/站点/路径随之实时增长;
+      // 实际占用不变(补进来的成员共享同一份物理文件)。
+      const effHashes = expanded ? hashes.concat(this._delExpandHashes(keys, hashes)) : hashes.slice();
+      const members = this._deleteMembers(keys, effHashes);
       const sites = [...new Set(members.map((m) => m.site).filter(Boolean))];
       const paths = [...new Set(members.map((m) => m.save_path).filter(Boolean))];
-      // 总大小 = X(Σ 成员 size); 实际占用 = Y(occ_key 内容单元去重, 单元取 max) ——
-      // 与筛选行选中摘要**同一函数同一口径**(selection.js::selSizeSummaryOf, 计划
-      // 26-10-18-2013 D12): 删除同辅种组多站点副本时, 磁盘只释放一份。"实际占用"行仅
-      // Y<X 时追加(常态单目标/未归组种子不出现, 不扰动既有五行结构)。
       const sizeSum = this.selSizeSummaryOf(members);
-      const single = (keys || []).length + (hashes || []).length <= 1 && members.length <= 1;
-      // 目标: 单目标退化为**它的名字**(单辅种 = 辅种名, 单种子 = 种子名), 多目标走集合摘要
-      const target = single && members.length === 1 ? (members[0].name || members[0].hash.slice(0, 12))
-        : `${(keys || []).length} 个${L10N_GROUP} · ${members.length} 个种子`;
-      const rows = [
-        { icon: "#i-cards", label: "目标", value: target, wide: true },
-        { icon: "#i-layers", label: "成员", value: `${members.length} 个种子` },
-        { icon: "#i-globe", label: "站点", value: sites.join(", ") || "—" },
-        { icon: "#i-folder-open", label: "保存路径", value: paths.join(" · ") || "—", wide: true },
-        { icon: "#i-hdd", label: "总大小", value: this.fmtSize(sizeSum.total) },
-      ];
-      if (sizeSum.occupy < sizeSum.total) {
-        rows.push({
-          icon: "#i-hdd", label: "实际占用", value: this.fmtSize(sizeSum.occupy),
-          hint: "辅种组内多站点副本只计一份(取最完整副本)",
+      const partials = expanded ? [] : basePartials;
+      const gap = expanded ? 0 : baseGap;
+      const hasPartial = partials.length > 0;
+      const risk = this._hrRiskOf(members);
+
+      // hero / strip / meta: 单目标显示名字, 多目标显示计数 + 构成。
+      // 用 basePartials 判形态(不是补全后的 partials) —— 补全后 hero 仍是那个辅种的名字,
+      // 构成也不会把刚补进来的成员误报成「未归组种子」。
+      const onlyKey = keys.length === 1 && !hashes.length;
+      const onlyHash = !keys.length && hashes.length === 1;
+      // review F3: 单辅种 hero 只在「全部选中 hash 都属该部分组」时成立; 混了未归组种子时
+      // 退回多目标计数, 否则主对象名只显示组名而 meta 又把散种子算进去, 严重误导。
+      let singlePartial = false;
+      if (!keys.length && basePartials.length === 1 && basePartials[0].total > 1 && hashes.length) {
+        const g = this._findGroup(basePartials[0].key);
+        const memberHashes = new Set(((g && g.members) || []).map((m) => m && m.hash).filter(Boolean));
+        singlePartial = hashes.every((h) => memberHashes.has(h));
+      }
+      let hero, strip, meta;
+      if (onlyKey || onlyHash || singlePartial) {
+        let name;
+        if (onlyKey) {
+          const g = this._findGroup(keys[0]);
+          name = (g && g.name) || (members[0] && (members[0].name || String(members[0].hash).slice(0, 12))) || keys[0];
+        } else if (singlePartial) {
+          name = basePartials[0].name;
+        } else {
+          name = (members[0] && (members[0].name || String(members[0].hash).slice(0, 12))) || String(hashes[0] || "").slice(0, 12);
+        }
+        hero = { kind: "name", text: String(name) };
+        if (basePartials.length) {
+          strip = `删除该${L10N_GROUP}`;
+          meta = [expanded ? `${members.length} 个种子` : `已选 ${members.length} 个种子`, this.fmtSize(sizeSum.total)];
+          if (expanded && sizeSum.occupy < sizeSum.total) meta.push(`实际占用 ${this.fmtSize(sizeSum.occupy)}`);
+        } else if (onlyKey) {
+          strip = `删除该${L10N_GROUP}`;
+          meta = [`${members.length} 个种子`, this.fmtSize(sizeSum.total)];
+          if (sizeSum.occupy < sizeSum.total) meta.push(`实际占用 ${this.fmtSize(sizeSum.occupy)}`);
+        } else {
+          strip = "删除该种子";
+          meta = ["1 个种子", this.fmtSize(sizeSum.total)];
+        }
+      } else {
+        hero = { kind: "count", text: `${members.length} 个种子` };
+        strip = `删除 ${members.length} 个种子`;
+        const covered = new Set();
+        let groupCount = 0;
+        for (const k of keys) {
+          const g = this._findGroup(k);
+          if (!g) continue;
+          if (!g.virtual) groupCount++;
+          for (const m of g.members || []) if (m && m.hash) covered.add(m.hash);
+        }
+        for (const p of basePartials) {
+          groupCount++;
+          const g = this._findGroup(p.key);
+          if (g) for (const m of g.members || []) if (m && m.hash) covered.add(m.hash);
+        }
+        const ungrouped = effHashes.filter((h) => !covered.has(h)).length;
+        meta = [];
+        if (groupCount) meta.push(`${groupCount} 个${L10N_GROUP}`);
+        if (ungrouped) meta.push(`${ungrouped} 个未归组种子`);
+        meta.push(this.fmtSize(sizeSum.total));
+        if (sizeSum.occupy < sizeSum.total) meta.push(`实际占用 ${this.fmtSize(sizeSum.occupy)}`);
+      }
+
+      // 风险区顺序固定: 部分组 -> H&R; 补全后部分组块换 tone:ok, 与红块同结构只换色族。
+      const blocks = [];
+      if (hasPartial) {
+        const names = partials.slice(0, 3).map((p) => p.name);
+        const more = partials.length > 3 ? `等 ${partials.length - 3} 个组` : "";
+        const sel = partials.reduce((n, p) => n + p.sel, 0);
+        const total = partials.reduce((n, p) => n + p.total, 0);
+        blocks.push({
+          tone: "error", title: DEL_TXT.blockPartial.title, note: DEL_TXT.blockPartial.note(gap),
+          rows: [{ name: names.join("、") + (more ? ` ${more}` : ""), count: `已选 ${sel}/${total}` }],
+          foot: DEL_TXT.blockPartial.foot,
+        });
+      } else if (expanded) {
+        blocks.push({
+          tone: "ok", title: DEL_TXT.blockOk.title, note: DEL_TXT.blockOk.note(gap0),
+          rows: [], foot: DEL_TXT.blockOk.foot,
         });
       }
-      // 部分组警示行(计划 26-11-11-0820 S2, 拍板 D5): 删除目标含「只选中一部分」的辅种组时,
-      // 确认框恒显一行(tone error / wide / #i-warn, 与 _deleteFlow 追加的 HR 风险行同款邻位) ——
-      // 组内成员共享同一份物理文件, 勾选「同时删除磁盘文件」会物理删除共享文件, 组内其余未选中
-      // 成员必然缺文件(不可逆)。!与 delete_files 勾选状态无关恒显(D5): details 是静态结构,
-      // 不随 checkbox 联动 —— 文案用「若勾选…」陈述条件, 勾与不勾两种状态下都成立, 整组删除/
-      // 成员全选/单成员组/虚拟行(判定不触发)与不带文件删除整组退役路径都不出此行。
-      // 判定单点 = selection.js 的 _partialGroupsOf 谓词(带接收者调用, 消费方不得另写判定);
-      // 多组聚合单点 = _partialGroupsSummary(组名上限 3 个 +「等 K 个」, 已选/总数与缺口用合计,
-      // 与迁移关确认框 S3 共用同一份聚合)。
-      const agg = this._partialGroupsSummary(this._partialGroupsOf(keys, hashes));
-      if (agg) {
-        rows.push({
-          icon: "#i-warn", label: "部分组", wide: true, tone: "error",
-          value: `辅种组${agg.names}: 已选 ${agg.sel}/${agg.total} 个`
-            + ` —— 若勾选『同时删除磁盘文件』,其余 ${agg.gap} 个成员将缺文件`,
+      if (risk) {
+        blocks.push({
+          tone: "error", title: DEL_TXT.blockHr.title, note: DEL_TXT.blockHr.note(risk.count),
+          rows: [], foot: DEL_TXT.blockHr.foot,
         });
       }
-      return rows;
+
+      return {
+        strip,
+        hero,
+        meta,
+        chips: { sites, paths },
+        chipMore: { sites: Math.max(0, sites.length - 3), paths: Math.max(0, paths.length - 2) },
+        blocks,
+        partials,
+        gap,
+        gap0,
+        hr: { count: risk ? risk.count : 0 },
+        hasPartial,
+        expanded,
+        canExpand: expanded || (hasPartial && deleteFiles),
+        hint: hasPartial && deleteFiles && !expanded ? DEL_TXT.hintPartial : "",
+        gateDisabled: !!opts.gateDisabled,
+      };
     },
     async _deleteFlow(targets) {
       this._auditScope("delete", targets);  // S4 运行时审计(默认关, 只记账)
@@ -164,73 +339,94 @@ window.AQB_DELETE = {
       const hashes = targets.hashes || [];
       if (!keys.length && !hashes.length) return false;
       const members = this._deleteMembers(keys, hashes);
-      const details = this._deleteDetails(keys, hashes);
-      // P2 HR 风险点名(2026-09-25): 目标含「不能删」(HR_NO_DELETE: danger)种子时, 确认框点名
-      // 数量 + 来源档位 + 前几个名字 —— 最后一道防误删闸门(来源短语由后端算好, 前端只拼)
-      const risk = this._hrRiskOf(members);
-      if (risk) {
-        details.push({
-          // tone(计划 26-10-19-2341): HR 风险行是最后一道防误删闸门, 行级标 error ——
-          // 此前与"目标/成员/站点"等中性行共用同一个灰, 点名被视觉抹平
-          icon: "#i-warn", label: "H&R 风险", wide: true, tone: "error",
-          value: `${risk.count} 个仍在 H&R 管束(${risk.srcs}): ${risk.names}${risk.more}，删除可能导致站点 H&R 惩罚`,
-        });
-      }
-      /* reannounce-inactive-gate 闸门层(issue 26-10-17-1703): 删除链是「非活跃禁强制汇报」
-       * 专题(坑档 kb.pit show reannounce-inactive-gate-qb-state-kind)入口清单中唯一漏接的入口 ——
-       * 目标全非活跃时「删除前强制汇报」不可能有回执(后端第二道闸必回 warn「种子非活跃」),
-       * 旧实现请求照发 -> _reannounceAll 的 warn 不放行 -> 删除被整体中止, 用户须手动取消
-       * 勾选才能删。这里在开框前先把复选框禁用+取消勾选(D3); 混选的投递收敛见下方
-       * reannouncePlan(两层分工: 闸门判"允不允许", 计划判"发给谁")。 */
+      /* reannounce-inactive-gate 闸门层(issue 26-10-17-1703): 全非活跃目标时汇报项禁用 +
+       * 取消勾选(D3); 混选的投递收敛见下方 reannouncePlan。闸门只判"允不允许", 且永远
+       * **优先于**锁定的浏览器偏好(§3.5)。 */
       const reannounceGate = this._deleteReannounceGate(members);
+      /* 视图模型单点: 信息区三段式由 _deleteView 派生, 六个入口只交目标集合; HR 风险点名
+       * (2026-09-25)与部分组警示都在 blocks 里, 顺序固定(部分组 -> H&R), 空数组不渲染风险区。 */
+      const view = this._deleteView(keys, hashes, { gateDisabled: !!reannounceGate.disabled });
+      this._delExtraHashes = null;  // 关框/重开不残留上一次的补全集合
       const res = await this._confirmDelete({
         title: targets.title,
         body: targets.body,
-        // R10-16: 入口不再传 details(传了也忽略) —— 四入口看到的窗口结构完全一致
-        details,
+        delView: view,
+        delCtx: { keys, hashes, gap0: view.gap, gateDisabled: !!reannounceGate.disabled },
         reannounceGate,
       });
       if (!res) return false;
-      const deleteFiles = res.checks.delete_files;
-      if (res.checks.reannounce) {
+      const deleteFiles = !!(res.checks && res.checks.delete_files);
+      /* 框内「整组一起删除」的补集记在实例字段: resolveModal 第一步就重置 this.modal,
+       * 所以不能从 modal 里读; 提交时并入 hashes(keys 仍为空)让后端看到 sel == total。 */
+      const extra = this._delExtraHashes || [];
+      const submitHashes = extra.length ? [...new Set(hashes.concat(extra))] : hashes;
+      this._delExtraHashes = null;
+      if (res.checks && res.checks.reannounce) {
         /* 投递层(与右链同源单点 decorate.js::reannouncePlan, D1): 非活跃目标收敛掉再投 ——
          * 照发只会命中后端第二道闸回 warn, 而 warn 不放行删除 => 删除被中止(本 issue 的现象)。
          * 解析不出(组行已消失)的目标原样走组端点, 由后端给显式回执。 */
-        const plan = this.reannouncePlan({ keys, hashes });
+        // 未补全时走原形状(与守阵/其它消费点同口径), 补全后才把缺口成员并入 hashes 投递
+        const plan = extra.length
+          ? this.reannouncePlan({ keys, hashes: submitHashes })
+          : this.reannouncePlan({ keys, hashes });
         /* 与右键强制汇报(_actCore)同形状 {url, hashes}: 站点 chip 图标按 hash 落, 组级 job
-         * 带成员 hash 才能在 truth 缺失时兜底(坑档 overlays-tracker-api / 计划 26-10-19-2007 S6)。
-         * 旧实现只带 URL, _reannounceAll 无从落图标 —— 勾选"删除前强制汇报"时徽章全程空白,
-         * 与右键同款操作的视觉反馈不一致(本 issue 的现象)。 */
+         * 带成员 hash 才能在 truth 缺失时兜底(坑档 overlays-tracker-api / 计划 26-10-19-2007 S6)。 */
         const jobs = [
           ...plan.keys.map((k) => ({ url: `/api/groups/${k}/reannounce`, hashes: this._jobHashes(k) })),
           ...plan.hashes.map((h) => ({ url: `/api/torrents/${h}/reannounce`, hashes: [h] })),
         ];
         if (!jobs.length) {
-          /* 闸门放行但计划为空(渲染到点击之间全转为非活跃的竞态, D6): 无可投递目标 ——
-           * 汇报整体跳过, 不挡删除(D4: 非活跃 warn 降级为 skip 的同一口径; 空计划且零跳过
-           * 时不打扰用户, 删除自身的回执会说明结果)。 */
+          /* 闸门放行但计划为空(渲染到点击之间全转为非活跃的竞态, D6): 汇报整体跳过, 不挡删除。 */
           if (plan.skipped) this.toast("跳过强制重新汇报", "ok", 3000, { detail: "目标均非活跃, 跳过强制重新汇报, 直接删除" });
         } else {
           const ok = await this._reannounceAll(jobs, targets.label, plan.skipped);
-          if (!ok) return false;  // 活跃目标汇报失败/未确认: 已提示且保留未删除(保守口径不放宽)
+          if (!ok) return false;  // 活跃目标汇报失败/未确认: 已提示且保留未删除(失败不清选择)
         }
       }
-      // 投递删除: 统一走 bulk 单命令并等聚合回执(比旧右键的"已投递"更可信: 失败可见);
-      // 回执 ok 返回 true(R5#61: 抽屉删除按回执收口, 不再等下一轮轮询的 memberByHash 落地)
+      // 投递删除: 统一走 bulk 单命令并等聚合回执(比旧右键的"已投递"更可信: 失败可见)
       let ok = false;
       try {
         const resp = await this.api("/api/torrents/bulk", {
           method: "POST",
-          body: JSON.stringify({ action: "delete", keys, hashes, delete_files: deleteFiles }),
+          body: JSON.stringify({ action: "delete", keys, hashes: submitHashes, delete_files: deleteFiles }),
         });
         const r = await this.waitCmd(resp.cmd_id);
         ok = !!(r && r.ok);
-        if (ok) this.toast("已删除", "ok", 3000, { detail: `${targets.countText}${deleteFiles ? "（含文件）" : ""}` });
-        else this.toast(`删除未完全成功: ${r.error}`, "error", 8000, { detail: `qB 删除命令回执 r.ok=false（${r.error}）；部分种子可能仍在列表中，下一轮轮询会刷新真实状态。` });
+        if (ok) {
+          const t = (r && r.truth) || {};
+          const n = typeof t.deleted === "number" ? t.deleted : this._deleteMembers(keys, submitHashes).length;
+          this.toast(DEL_TXT.toastOk(n, deleteFiles), "ok", 3000, {
+            detail: `本次提交 ${submitHashes.length + keys.length} 个目标，列表交下一轮轮询刷新真实状态`,
+          });
+        } else {
+          const rr = r || {};
+          const code = rr.code || "";
+          if (code === "partial_group") {
+            // 整批被拒: 一句结论 + 一句原因 + 一句下一步。后端拒单文本自带「请改选整组后重试」,
+            // 与本档给出的具体出口重复 —— 只削掉句尾那半句, 不解析组名、不影响其它错误。
+            const reason = String(rr.error || "部分组未包含全部成员")
+              .replace(/[,，]\s*请改选整组后重试。?$/, "");
+            this.toast(DEL_TXT.toastReject, "error", null, {
+              detail: `${reason}；改「整组一起删除」或取消「同时删除磁盘文件」后重试`,
+            });
+          } else if (code === "missing") {
+            // 缺失档计数只从 truth 取, 禁止解析错误文本(组名是用户可控内容)
+            const t = rr.truth || {};
+            const hasCounts = typeof t.deleted === "number" && typeof t.missing === "number";
+            const missingGroups = typeof t.missing_groups === "number" ? t.missing_groups : 0;
+            this.toast(hasCounts ? DEL_TXT.toastMissing(t.deleted, t.missing, missingGroups) : "已删除部分目标，部分目标不在列表",
+              "warn", null, { detail: "缺失的不影响已删部分，列表下一轮轮询刷新" });
+          } else {
+            this.toast(DEL_TXT.toastFail, "error", null, {
+              detail: `${rr.error || "未知原因"}；种子可能仍在列表，下一轮轮询刷新真实状态`,
+            });
+          }
+        }
       } catch (e) {
-        if (!e.auth) this.toast("删除命令发送失败: " + e.message, "error", null, { detail: "删除 POST 在送达后端前抛错: " + e.message + "；未投递删除命令，选择已清除。" });
+        if (!e.auth) this.toast("删除命令发送失败: " + e.message, "error", null, { detail: "删除 POST 在送达后端前抛错: " + e.message + "；未投递删除命令，选择已保留。" });
       }
-      this.clearSelection();  // 列表交下一轮 rid 轮询自然刷新(不主动 refresh)
+      // D5: 失败保留选择(用户能就地改选重试), 只有成功才清空
+      if (ok) this.clearSelection();
       return ok;
     },
     /* 汇报前置: 逐目标投递并**全部等回执**; 全部确认成功(ok)或跳过(非活跃)才返回 true。
@@ -317,38 +513,108 @@ window.AQB_DELETE = {
       }
       return { disabled: false, title: "", note: "" };
     },
-    /* ---------------- 删除确认框: 目标信息 + 强制重新汇报(默认勾选)/删除文件两选项 ---------------- */
+    /* ---------------- 删除确认框: 三段式信息 + 两选项 + 框内左钮(§3.5) ----------------
+     * 唯一逻辑落点, 不改 _openModal 通用契约。checks 两项仍是 resolveModal 的返回源
+     * (成功时 resolve {checked, checks:{reannounce, delete_files}}), _deleteFlow 契约不变。
+     * 汇报项默认优先级: gate.disabled > 锁定偏好 > 内置默认(勾选)。 */
     _confirmDelete(opts) {
-      /* reannounce-inactive-gate 闸门(issue 26-10-17-1703): 全非活跃目标时汇报项禁用 +
-       * 取消勾选(模板 tpl/popovers.html 的 opt-pill.is-gated 样式层真禁点击), 混选时
-       * 勾选状态不变, 只在标签上带跳过说明。 */
       const gate = opts.reannounceGate || {};
-      const reLabel = "删除前先强制重新汇报（等待 tracker 确认，失败或未确认则不删除）";
+      const lock = this._delLockRead();
+      const view = opts.delView || null;
+      // 部分组 + 勾文件 + 未补全 = 整批必被后端硬拒; 开框即禁用删除钮(初始未勾文件故恒 false,
+      // 选项切换由 refreshDelView 同步), 用户只能取消 / 取消勾文件 / 点左钮补全。
+      const blocked = !!(view && view.hasPartial && view.canExpand && !view.expanded);
       return this._openModal({
         title: opts.title,
         body: opts.body,
-        details: opts.details || null,
-        wide: true,  // 删除类确认框一律加宽: 摘要与选项宽松可读(DLG-01 成员明细已移除, 宽度见 --modal-wide-w)
+        kind: "delete",
+        delView: view,
+        delCtx: opts.delCtx || null,
+        delLocked: lock,
+        delExpanded: false,
+        delChipsOpen: false,
+        wide: true,  // 删除类确认框一律加宽(宽度见 --modal-wide-w)
+        okDisabled: blocked,
         checks: [
           {
             key: "reannounce",
-            label: gate.note ? `${reLabel}; ${gate.note}` : reLabel,
-            checked: !gate.disabled,
+            label: DEL_TXT.optReport,
+            note: gate.note || "",
+            // gate.disabled > 锁定偏好 > 内置默认(勾选); 闸门命中时恒不勾选
+            checked: !gate.disabled && (lock === null ? true : lock),
             disabled: !!gate.disabled,
             title: gate.title || "",
           },
-          { key: "delete_files", label: "同时删除磁盘文件(不可恢复)", checked: false },
+          { key: "delete_files", label: DEL_TXT.optFiles, checked: false },
         ],
         okText: "删除",
         cancelText: "取消",
         danger: true,
         icon: "#i-trash-x",
         // 语义配色分级(计划 26-10-19-2341): 删除不可逆 -> error 档 + 标题区警示条。
-        // tone 本可由 danger 派生得同一结果, 此处显式写死 —— 免日后调整 danger 语义时
-        // 把删除框悄悄降级而无人察觉; strip 是「范围内仅删除/跳检两框」开启的警示条开关(D7)
         tone: "error",
         strip: true,
       });
+    },
+    /* ---------- 模板可调用的非下划线出口(Vue 模板不解析 _ 前缀方法) ---------- */
+    delMid(s, head, tail) { return this._delMid(s, head, tail); },
+    /* 汇报项锁定三态(§3.7): 未锁 -> 写当前勾选值; 已锁且同值 -> 删键; 已锁且异值 -> 改写。
+     * 闸门命中时锁 disabled, 本方法再守一次(行为层不让绕过)。 */
+    toggleDelLock() {
+      const m = this.modal;
+      if (!m || m.kind !== "delete" || !m.checks || !m.checks[0] || m.checks[0].disabled) return;
+      const cur = this._delLockRead();
+      const checked = !!m.checks[0].checked;
+      let next;
+      if (cur === null) next = checked;
+      else if (cur === checked) next = null;
+      else next = checked;
+      this._delLockWrite(next);
+      m.delLocked = next;
+      const label = checked ? "勾选" : "不勾选";
+      this.toast(next === null ? DEL_TXT.lockToast.off : DEL_TXT.lockToast.on(label), "info", 2500, {
+        detail: "锁定值只保存在本机浏览器偏好，不影响其它用户；闸门命中时仍以闸门为准",
+      });
+    },
+    /* 选项本体: 点 main 切勾选; 删文件项切换后重算视图(左钮/hint 随状态机出现或消失)。 */
+    toggleDelCheck(i) {
+      const m = this.modal;
+      if (!m || m.kind !== "delete" || !m.checks || !m.checks[i]) return;
+      const c = m.checks[i];
+      if (c.disabled) return;
+      c.checked = !c.checked;
+      if (i === 1) this.refreshDelView();
+    },
+    refreshDelView() {
+      const m = this.modal;
+      if (!m || m.kind !== "delete" || !m.delCtx) return;
+      const ctx = m.delCtx;
+      m.delView = this._deleteView(ctx.keys, ctx.hashes, {
+        deleteFiles: !!(m.checks && m.checks[1] && m.checks[1].checked),
+        expanded: !!m.delExpanded,
+        gap0: ctx.gap0,
+        gateDisabled: !!ctx.gateDisabled,
+      });
+      // 与 _confirmDelete 的开框判据同一式: 部分组未补全且勾了文件时删除钮必须禁用。
+      // 左钮补全 / 撤销 / 取消勾文件都经这里重算, 禁用态跟着视图走, 不留"看着能点实则被拒"的口。
+      m.okDisabled = !!(m.delView.hasPartial && m.delView.canExpand && !m.delView.expanded);
+    },
+    /* 左钮是**框内切换**: 只改 modal.delExpanded + 重算 modal.delView, 绝不走 resolveModal
+     * (后者第一步就关框并结算 Promise)。补集留实例字段供提交并入 hashes, 撤销即清空。 */
+    /* !不叫 toggleExpand: AQB_MENU 已注册同名方法(组行展开明细, selection.js:277 调用),
+     *   AQB_DELETE 在 app.js 里晚于 AQB_MENU 注册, 同名会把组行展开覆盖掉。 */
+    delToggleExpand() {
+      const m = this.modal;
+      if (!m || m.kind !== "delete" || !m.delCtx || !m.delView) return;
+      const ctx = m.delCtx;
+      const next = !m.delExpanded;
+      m.delExpanded = next;
+      this._delExtraHashes = next ? this._delExpandHashes(ctx.keys, ctx.hashes) : null;
+      this.refreshDelView();
+    },
+    toggleChips() {
+      const m = this.modal;
+      if (m && m.kind === "delete") m.delChipsOpen = !m.delChipsOpen;
     },
     /* 删除前汇报编排已被 _reannounceAll 取代(FX-16: 右键/批量/整集/整剧 四条入口统一走
      * _deleteFlow -> _reannounceAll 一套链), 旧单目标版本删除 —— 不再保留两条链。 */
@@ -366,7 +632,7 @@ window.AQB_DELETE = {
         keys: [key],
         hashes: [],
         title: `删除该${L10N_GROUP}`,
-        body: `将删除"${g.name}"的全部 ${g.count} 个种子。建议删除前先向 tracker 汇报, 避免留下未汇报的 H&R 记录。`,
+        body: `将删除"${g.name}"的全部 ${g.count} 个种子。`,
         countText: `该${L10N_GROUP}(${g.count} 个种子)`,
         label: `"${g.name}"`,
       });
@@ -396,10 +662,48 @@ window.AQB_DELETE = {
         keys: [],
         hashes: [target],
         title: "删除该种子",
-        body: "将删除该种子。建议删除前先向 tracker 汇报, 避免留下未汇报的 H&R 记录。",
+        body: "将删除该种子。",
         countText: "该种子",
         label: m.name || hash.slice(0, 12),
       });
+    },
+  },
+  computed: {
+    /* DEL_TXT 只经这里暴露给模板(R6 批): Vue 模板直读模块级 const 会未定义。 */
+    delExpandBtnText() {
+      const v = this.modal && this.modal.delView;
+      if (!v) return "";
+      return v.expanded ? DEL_TXT.unexpandBtn : DEL_TXT.expandBtn(v.gap);
+    },
+    delLockTitle() {
+      const m = this.modal;
+      if (!m || m.kind !== "delete") return "";
+      if (m.checks && m.checks[0] && m.checks[0].disabled) return m.checks[0].title || "";
+      if (m.delLocked === null || m.delLocked === undefined) return DEL_TXT.lockOn;
+      return DEL_TXT.lockOff.replace("勾选", m.delLocked ? "勾选" : "不勾选");
+    },
+    /* 长名段数组: 段间由模板插真实 <wbr>, 不用 v-html(用户可控名 = XSS 面)。 */
+    delNameSegs() {
+      const v = this.modal && this.modal.delView;
+      return v && v.hero && v.hero.kind === "name" ? this._delWbr(v.hero.text) : [];
+    },
+    shownSites() {
+      const v = this.modal && this.modal.delView;
+      if (!v) return [];
+      const all = v.chips.sites || [];
+      return this.modal.delChipsOpen ? all : all.slice(0, 3);
+    },
+    shownPaths() {
+      const v = this.modal && this.modal.delView;
+      if (!v) return [];
+      const all = v.chips.paths || [];
+      return this.modal.delChipsOpen ? all : all.slice(0, 2);
+    },
+    moreCount() {
+      const v = this.modal && this.modal.delView;
+      if (!v || !v.chipMore) return 0;
+      // review F2: 展开态也返回隐藏数 —— 「+N」原地变「收起」, 否则折叠分支不可达。
+      return (v.chipMore.sites || 0) + (v.chipMore.paths || 0);
     },
   },
 };

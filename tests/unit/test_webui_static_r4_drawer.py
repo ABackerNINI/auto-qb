@@ -7,20 +7,19 @@
   (ratio_limit/seeding_time_limit/inactive_seeding_time_limit)、其它值透传原值(小时 x3600 转
   秒)、校验域 [-2, 0..] 之外(-1/-3/非数字)拒收且零投递、空输入 = 不修改零投递、文案与占位符
   钉 -2(「输 -2 = 恢复全局默认」, 不再出现 -1)与取消零投递
-- test_r4_drawer_del_receipt_close: R5#61 修复回归 —— drawerDel 按删除回执 ok 收口且只收
-  「仍是同一 hash」的抽屉: 回执 ok+hash 未变(memberByHash 仍列被删 hash = 主轮询未落地的
-  竞态形态)必收、回执 ok+期间换目标不收、回执失败不收、抽屉已关不收、回执 ok+memberByHash
-  已移除(轮询已落地)也收; _deleteFlow 回执契约四出口(取消/汇报前置失败/发送异常 => false,
-  回执 ok => true; bulk 载荷 action/hashes/delete_files 齐全; 未知目标 falsy 零投递)
+- test_r4_drawer_del_receipt_close: R5#61 修复回归 + 26-12-12-1431 §3.8 —— drawerDel 按删除回执 ok
+  收口且只收「仍是同一 hash」的抽屉: 回执 ok+hash 未变(主轮询未落地)必收、期间换目标不收、
+  失败不收、已关不收、memberByHash 已移除也收; _deleteFlow 回执按 code 分三档
+  (partial_group / missing / 通用 error), 失败不清选择、成功恰好清一次, 文案不重复
 - test_r4_deco_fingerprint_pair: R5#56 —— 组行装饰记忆化指纹对 build->hit 往返: 未脏行必命中、
   fp 长度不变量(n*9+3)、逐槽必失配(kind/size/category/site/tags 引用/site_alert/site_alert_msg/
   site_provisional/成员 relocate 签名字段/首成员 save_path/members 引用/成员数增减/组 relocate 签名)、
   失配后恢复原值复命中(逐槽值比对而非一次性)、重算回填后的新指纹对往返命中、
   无 relocate 字段与空成员组边界
-- test_r4_delete_details_rows: R5#145 —— 删除确认框行拼装: _hrRiskOf(HR_NO_DELETE 只认 danger,
-  failed/warning 不点名; 来源短语去重; 名字最多 3 个 + " 等 N 个" 后缀; 无名回落 hash 前 12)
-  与 _deleteDetails(单目标退化名字/多目标计数摘要、站点与路径去重拼接、空集合回落 —、
-  实际占用条件行仅 occupy<total 时出现带 hint、组展开含 virtual、keys/hashes 交叠去重)
+- test_r4_delete_details_rows: R5#145 + 计划 26-12-12-1431 §3.1/3.5/3.7 + review F5/F6 —— 删除框:
+  _hrRiskOf/_deleteView(hero/meta/chips) + 交互状态机(禁删/解禁/再禁、优先级、锁三态)
+  + _delExpandHashes 真实算法(并集/已选排除/virtual 豁免/去重)
+  + 排版纯函数与模板出口(_delWbr/_delMid/chips 两态/标题文案)
 - test_r4_relocate_confirm_rows: R5#69 + 26-12-02-0054 S3 + 26-12-04-0004 S4 ——
   _relocateConfirmRows 纯函数(目录别名「未来种子」分支/非别名分支/未知 form 回落/reasons 以
   "; " 拼接/notes 取首个/多项 #n 前缀/cls 过滤/空结果空表; link_path 非空才渲染「实际建链
@@ -251,8 +250,8 @@ const mkCtx = ({ confirm = {}, receipt = {}, known = ["H1"], apiFail = false,
   c = mkCtx({ confirm: OKCONFIRM, receipt: { ok: false, error: "qB 拒绝" }, known: ["H1"] });
   c.drawerDel();
   await settle();
-  ok("回执失败 -> 不收(且报删除未完全成功)",
-     c.closed === 0 && /删除未完全成功/.test(c.toasts.map((t) => t.msg).join("|")));
+  ok("回执失败 -> 不收(且报删除失败)",
+     c.closed === 0 && c.toasts.some((t) => t.kind === "error" && /删除失败/.test(t.msg)));
 
   // 4. 抽屉已关 -> 不收(回执慢于手动关面板)
   c = mkCtx({ confirm: OKCONFIRM, receipt: { ok: true }, known: ["H1"] });
@@ -282,6 +281,55 @@ const mkCtx = ({ confirm = {}, receipt = {}, known = ["H1"], apiFail = false,
   // 9. 未知目标(找不到成员) -> falsy
   c = mkCtx({ known: [], singles: [] });
   ok("未知目标 -> falsy 不投递", !(await c.delTorrent("H1")) && c.posts.length === 0);
+
+  // ---- §3.8 回执三档: 只按 code 分流, 不从组名/错误文本猜, 失败一律不清选择 ----
+  // 10. 整批被拒: 拒单文本带组名(用户可控), 前端不得靠关键词分流; 结论不说"未完全成功"
+  c = mkCtx({ confirm: OKCONFIRM, receipt: { ok: false, code: "partial_group",
+              error: "辅种组「Show」还有 1 个成员未包含: 删除文件会破坏共享文件" } });
+  await c.delTorrent("H1");
+  ok("拒单码 -> 整批未执行文案 + 下一步 + 选择保留",
+     c.cleared === 0 && c.toasts.some((t) => t.title === "删除被拒绝（未执行）" &&
+       /改「整组一起删除」/.test(t.detail) && !t.detail.includes("请改选整组后重试") &&
+       !/未完全成功/.test(t.msg) && !/部分种子可能仍在列表/.test(t.msg)));
+
+  // 11. 部分缺失: N/M 只读 truth, error 文本里的 "2/3" 不得被拿来解析
+  c = mkCtx({ confirm: OKCONFIRM, receipt: { ok: false, code: "missing",
+              error: "2/3 个种子不存在或已被删除", truth: { deleted: 2, missing: 1 } } });
+  await c.delTorrent("H1");
+  ok("缺失码 -> 结论只用 truth 的 N/M + 选择保留",
+     c.cleared === 0 && c.toasts.some((t) => t.title === "已删除 2 个，1 个不在列表" &&
+       /下一轮轮询/.test(t.detail)));
+
+  // 11b. 纯组键缺失(G>0/M=0) -> 不得显示「0 个不在列表」(review F1)
+  c = mkCtx({ confirm: OKCONFIRM, receipt: { ok: false, code: "missing",
+              error: "1/1 个组不存在或成员为空", truth: { deleted: 1, missing: 0, missing_groups: 1 } } });
+  await c.delTorrent("H1");
+  ok("缺失码组分支 -> 结论报组数而非 0 个不在列表",
+     c.cleared === 0 && c.toasts.some((t) => t.title === "已删除 1 个，1 个组不在列表"));
+
+  // 12. 无码/未知码的 error -> 通用失败档, 不说"未完全成功"
+  c = mkCtx({ confirm: OKCONFIRM, receipt: { ok: false, error: "qB 下线（组名含非活跃也不改档）" } });
+  await c.delTorrent("H1");
+  ok("无码 error -> 通用失败档 + 选择保留",
+     c.cleared === 0 && c.toasts.some((t) => t.title === "删除失败" &&
+       /种子可能仍在列表/.test(t.detail)));
+
+  // 13. 成功 -> 成功档 + 恰好清一次选择
+  c = mkCtx({ confirm: OKCONFIRM, receipt: { ok: true } });
+  await c.delTorrent("H1");
+  ok("成功档 -> 恰好清一次选择", c.cleared === 1 &&
+     c.toasts.some((t) => /^已删除 1 个种子/.test(t.title)));
+
+  // 14. review F5: 用户点了「整组一起删除」后, 补集必须并入 bulk 投递的 hashes
+  c = mkCtx({ confirm: { checks: { reannounce: false, delete_files: true } },
+              receipt: { ok: true }, known: ["H1", "H2"] });
+  c._confirmDelete = async () => {
+    c._delExtraHashes = ["H2"];
+    return { checks: { reannounce: false, delete_files: true } };
+  };
+  await c.delTorrent("H1");
+  ok("补全态提交 -> bulk hashes 含补入成员",
+     c.posts.length === 1 && c.posts[0].body.hashes.slice().sort().join() === "H1,H2");
 })().then(() => {
   console.log(JSON.stringify({
     ok: checks.filter((x) => x[1]).length, total: checks.length,
@@ -387,14 +435,23 @@ console.log(JSON.stringify({
 }));
 """
 
-# R5#145: 删除确认框行拼装(_hrRiskOf/_deleteDetails) ------------------------------------------
+# R5#145 + 计划 26-12-12-1431 §3.1: 删除框视图模型(_hrRiskOf/_deleteView) -----------------
 _NODE_DELETE_DETAILS_PROBE = r"""
 const fs = require("fs");
 global.window = {};
 global.L10N_GROUP = "辅种";   // app.js 单点(电池自给)
+/* 锁偏好读写走浏览器 localStorage; 电池内用内存桩(_delLockRead/_delLockWrite 的阈值是
+ * "on|off|缺键", 与真浏览器行为同形), 沙箱里不碰真存储。 */
+const prefStore = {};
+global.localStorage = {
+  getItem: (k) => (k in prefStore ? prefStore[k] : null),
+  setItem: (k, v) => { prefStore[k] = String(v); },
+  removeItem: (k) => { delete prefStore[k]; },
+};
 const src = fs.readFileSync(process.argv[1], "utf8");
 eval(src + "\n;globalThis.__W3__ = window.AQB_DELETE;");
 const DE = globalThis.__W3__.methods;
+const DC = globalThis.__W3__.computed;
 
 const checks = [];
 const ok = (name, cond) => checks.push([name, !!cond]);
@@ -408,15 +465,13 @@ const mkCtx = (groups, members, summary) => Object.assign({}, DE, {
   memberByHash: new Map(members.map((m) => [m.hash, m])),
   selSizeSummaryOf: () => summary || { total: 300, occupy: 300 },
   fmtSize: (n) => n + "B",
-  // S2(计划 26-11-11-0820)起 _deleteDetails 末尾消费 selection.js 的部分组谓词追加警示行;
-  // 本电池不加载 selection.js, 桩空返回=「无部分组」负例口径(真跑集成见 node_batteries
-  // 的 test_r4_delete_details_partial_group_row 电池); S3 起谓词与聚合(_partialGroupsSummary)
-  // 成对消费, 桩同给(空聚合 = 不加行, 与桩空谓词同口径)
+  // _deleteView 消费 selection.js 的部分组谓词; 本电池不加载 selection.js, 桩空返回=「无部分组」
+  // 负例口径(真跑集成见 node_batteries 的 test_r4_delete_details_partial_group_row 电池)。
   _partialGroupsOf: () => [],
   _partialGroupsSummary: () => null,
 });
-const rowOf = (rows, label) => rows.find((r) => r.label === label);
-const val = (rows, label) => (rowOf(rows, label) || {}).value;
+const V = (groups, members, summary, keys, hashes, opts) =>
+  DE._deleteView.call(mkCtx(groups, members, summary), keys, hashes, opts || {});
 
 // ---- _hrRiskOf: HR_NO_DELETE 只认 danger ----
 const c = mkCtx([], [], null);
@@ -441,44 +496,170 @@ ok("名字最多列 3 个 + 「 等 4 个」后缀", risk.names === "种子甲�
 risk = DE._hrRiskOf.call(c, [mkMember({ hash: "abcdefghij1234", name: "", hr_safety: "danger", hr_safety_text: "T" })]);
 ok("无名成员回落 hash 前 12 位", risk.names === "abcdefghij12");
 
-// ---- _deleteDetails: 行拼装 ----
-// 单目标: 退化成名字, 五行基准面
+// ---- _deleteView: 三段式视图模型(§3.1) ----
+// 单目标: hero 退化成名字; meta 基准; chips 站点/路径去重
 const groups = [];
 const members = [mkMember()];
-let rows = DE._deleteDetails.call(mkCtx(groups, members), [], ["h1"]);
-ok("单目标: 目标行退化成名字", val(rows, "目标") === "种子甲");
-ok("单目标: 五行基准(成员/站点/保存路径/总大小)",
-   rows.length === 5 && val(rows, "成员") === "1 个种子" && val(rows, "站点") === "s1" &&
-   val(rows, "保存路径") === "R:/a" && val(rows, "总大小") === "300B");
-ok("occupy==total 不加实际占用行", !rowOf(rows, "实际占用"));
+let v = V(groups, members, null, [], ["h1"]);
+ok("单目标: hero 退化成名字", v.hero.kind === "name" && v.hero.text === "种子甲");
+ok("单目标: meta 基准(成员/总大小) + chips 站点/路径",
+   v.meta[0] === "1 个种子" && v.meta[1] === "300B" &&
+   v.chips.sites.join() === "s1" && v.chips.paths.join() === "R:/a");
+ok("occupy==total 无实际占用段", !v.meta.some((s) => s.indexOf("实际占用") === 0));
 
-// 实际占用条件行: occupy<total 才出现, 带 hint
-rows = DE._deleteDetails.call(mkCtx(groups, members, { total: 300, occupy: 100 }), [], ["h1"]);
-const occ = rowOf(rows, "实际占用");
-ok("occupy<total 追加实际占用行 + hint", !!occ && occ.value === "100B" &&
-   /多站点副本只计一份/.test(occ.hint || ""));
+// 实际占用条件段: occupy<total 才追加(单份文件恒不出现, 故用多目标走 count 分支触发)
+v = V(groups, members, { total: 300, occupy: 100 }, [], ["h1", "h2"]);
+ok("occupy<total -> meta 含实际占用段", v.meta.some((s) => s === "实际占用 100B"));
 
-// 站点/路径去重与拼接; 空集合回落 —
+// 站点/路径去重; 异值各自成数组; 空集合回落空数组(模板层回落 —)
 const two = [mkMember(), mkMember({ hash: "h2", name: "种子乙", site: "s1", save_path: "R:/a" })];
-rows = DE._deleteDetails.call(mkCtx(groups, two), [], ["h1", "h2"]);
-ok("站点/路径去重(重复值只列一次)", val(rows, "站点") === "s1" && val(rows, "保存路径") === "R:/a");
-ok("双目标多 hash 走计数摘要", val(rows, "成员") === "2 个种子" && val(rows, "目标") === "0 个辅种 · 2 个种子");
+v = V(groups, two, null, [], ["h1", "h2"]);
+ok("站点/路径去重(重复值只列一次)",
+   v.chips.sites.length === 1 && v.chips.sites[0] === "s1" &&
+   v.chips.paths.length === 1 && v.chips.paths[0] === "R:/a");
+ok("双目标多 hash 走计数摘要",
+   v.hero.kind === "count" && v.hero.text === "2 个种子" &&
+   v.meta.some((s) => s === "2 个未归组种子"));
 const diff = [mkMember(), mkMember({ hash: "h2", name: "种子乙", site: "s2", save_path: "R:/b" })];
-rows = DE._deleteDetails.call(mkCtx(groups, diff), [], ["h1", "h2"]);
-ok("异值站点 ', ' 拼接 / 路径 ' · ' 拼接", val(rows, "站点") === "s1, s2" && val(rows, "保存路径") === "R:/a · R:/b");
-rows = DE._deleteDetails.call(mkCtx(groups, [mkMember({ site: "", save_path: "" })]), [], ["h1"]);
-ok("空站点/路径回落 —", val(rows, "站点") === "—" && val(rows, "保存路径") === "—");
+v = V(groups, diff, null, [], ["h1", "h2"]);
+ok("异值站点/路径各自成数组", v.chips.sites.join() === "s1,s2" && v.chips.paths.join() === "R:/a,R:/b");
+v = V(groups, [mkMember({ site: "", save_path: "" })], null, [], ["h1"]);
+ok("空站点/路径 -> chips 空数组(模板层回落 —)",
+   v.chips.sites.length === 0 && v.chips.paths.length === 0);
 
 // 组展开: 常规组展到成员; virtual 组取 members[0]; keys/hashes 交叠去重
 const gNormal = { key: "g1", members: [mkMember(), mkMember({ hash: "h2", name: "种子乙" })] };
 const gVirtual = { key: "u-h9", virtual: true, members: [mkMember({ hash: "h9", name: "虚拟" })] };
 const all = [mkMember(), mkMember({ hash: "h2", name: "种子乙" }), mkMember({ hash: "h9", name: "虚拟" })];
-rows = DE._deleteDetails.call(mkCtx([gNormal, gVirtual], all), ["g1"], []);
-ok("常规组展开到成员级(2 个)", val(rows, "成员") === "2 个种子");
-rows = DE._deleteDetails.call(mkCtx([gNormal, gVirtual], all), ["u-h9"], []);
-ok("virtual 组只取 members[0]", val(rows, "成员") === "1 个种子" && val(rows, "目标") === "虚拟");
-rows = DE._deleteDetails.call(mkCtx([gNormal, gVirtual], all), ["g1"], ["h1"]);
-ok("keys/hashes 交叠按 hash 去重(仍 2 个)", val(rows, "成员") === "2 个种子");
+v = V([gNormal, gVirtual], all, null, ["g1"], []);
+ok("常规组展开到成员级(2 个)", v.meta[0] === "2 个种子");
+v = V([gNormal, gVirtual], all, null, ["u-h9"], []);
+ok("virtual 组只取 members[0]", v.meta[0] === "1 个种子" && v.hero.text === "虚拟");
+v = V([gNormal, gVirtual], all, null, ["g1"], ["h1"]);
+ok("keys/hashes 交叠按 hash 去重(仍 2 个)", v.hero.text === "2 个种子");
+
+// 形参形态: keys/hashes + opts 默认值(opts 是交互态袋, 无必填勾选入参)
+ok("_deleteView 形参恰 keys/hashes + 默认 opts", DE._deleteView.length === 2);
+
+// ---- 交互状态机(§3.5): 部分组 + 勾文件 -> 删除钮禁用; 补全解禁; 撤销再禁 ----
+const pg = { key: "g1", name: "组A", members: [mkMember(), mkMember({ hash: "h2", name: "种子乙" })] };
+const sc = mkCtx([pg], pg.members, null);
+sc._partialGroupsOf = () => [{ key: "g1", name: "组A", sel: 1, total: 2 }];
+sc._delExpandHashes = () => ["h2"];
+sc.modal = {
+  kind: "delete",
+  delCtx: { keys: [], hashes: ["h1"], gap0: 1, gateDisabled: false },
+  checks: [
+    { key: "reannounce", label: "汇报", checked: true, disabled: false, title: "" },
+    { key: "delete_files", label: "文件", checked: false, disabled: false, title: "" },
+  ],
+  delView: DE._deleteView.call(sc, [], ["h1"], {}),
+  delExpanded: false, delChipsOpen: false, okDisabled: false,
+};
+DE.refreshDelView.call(sc);
+ok("部分组未勾文件 -> 删除钮可用 + 左钮不出现",
+   sc.modal.okDisabled === false && sc.modal.delView.canExpand === false);
+sc.modal.checks[1].checked = true;
+DE.refreshDelView.call(sc);
+ok("勾文件 -> 删除钮禁用 + hint + 左钮出现",
+   sc.modal.okDisabled === true && !!sc.modal.delView.hint && sc.modal.delView.canExpand === true);
+DE.delToggleExpand.call(sc);
+ok("补全 -> 绿块 + 删除钮解禁 + 左钮仍在(撤销态)",
+   sc.modal.delExpanded === true && sc.modal.okDisabled === false &&
+   sc.modal.delView.blocks[0].tone === "ok" && sc.modal.delView.canExpand === true);
+DE.toggleDelCheck.call(sc, 1);   // 补全态取消勾文件, toggleDelCheck 内部已 refresh
+ok("补全态取消勾文件 -> 仍保持解禁", sc.modal.okDisabled === false && sc.modal.delExpanded === true);
+DE.delToggleExpand.call(sc);     // 撤销补全(delete_files 此刻未勾)
+ok("撤销补全 -> 回到红块且删除钮不误禁",
+   sc.modal.delExpanded === false && sc.modal.delView.blocks[0].tone === "error" &&
+   sc.modal.okDisabled === false);
+sc.modal.checks[1].checked = true;
+DE.refreshDelView.call(sc);
+ok("撤销后再勾文件 -> 删除钮再次禁用", sc.modal.okDisabled === true);
+
+// ---- 汇报项默认值优先级(§3.5)与锁三态(§3.7) ----
+const cc = mkCtx([], [], null);
+let cfg = null;
+cc._openModal = (c) => { cfg = c; return Promise.resolve(false); };
+prefStore["autoqb.ui.delReannounce"] = "off";
+DE._confirmDelete.call(cc, { reannounceGate: { disabled: false }, delView: {} });
+ok("锁定 off -> 开框默认不勾选 + 开框即禁冲突态",
+   cfg.checks[0].checked === false && cfg.checks[0].disabled === false && cfg.okDisabled === false);
+DE._confirmDelete.call(cc, { reannounceGate: { disabled: true, title: "全非活跃" }, delView: {} });
+ok("闸门优先于锁定: 禁用且不勾选", cfg.checks[0].disabled === true && cfg.checks[0].checked === false);
+delete prefStore["autoqb.ui.delReannounce"];
+DE._confirmDelete.call(cc, { reannounceGate: { disabled: false }, delView: {} });
+ok("未锁定 -> 内置默认勾选", cfg.checks[0].checked === true);
+
+const lc = mkCtx([], [], null);
+lc.modal = { kind: "delete", checks: [{ key: "reannounce", checked: true, disabled: false, title: "" }], delLocked: null };
+lc.toast = () => {};
+DE.toggleDelLock.call(lc);
+ok("锁三态1: 未锁 -> 写入当前勾选值(on)",
+   prefStore["autoqb.ui.delReannounce"] === "on" && lc.modal.delLocked === true);
+DE.toggleDelLock.call(lc);
+ok("锁三态2: 已锁且同值 -> 删键解除",
+   prefStore["autoqb.ui.delReannounce"] === undefined && lc.modal.delLocked === null);
+prefStore["autoqb.ui.delReannounce"] = "on";
+lc.modal.delLocked = true;
+lc.modal.checks[0].checked = false;
+DE.toggleDelLock.call(lc);
+ok("锁三态3: 已锁且异值 -> 改写为当前值(off)",
+   prefStore["autoqb.ui.delReannounce"] === "off" && lc.modal.delLocked === false);
+prefStore["autoqb.ui.delReannounce"] = "on";
+lc.modal.delLocked = true;
+lc.modal.checks[0].disabled = true;
+DE.toggleDelLock.call(lc);
+ok("闸门命中 -> 锁不改写偏好",
+   prefStore["autoqb.ui.delReannounce"] === "on" && lc.modal.delLocked === true);
+
+// ---- review F5: 补全集合真实算法(多组并集 / 已选排除 / virtual 豁免 / 去重) ----
+const ep = mkCtx([], [], null);
+const ga = { key: "ga", members: [mkMember({ hash: "a1" }), mkMember({ hash: "a2" }), mkMember({ hash: "a2" }), mkMember({ hash: "a3" })] };
+const gb = { key: "gb", members: [mkMember({ hash: "b1" }), mkMember({ hash: "b2" })] };
+const gv = { key: "u-z", virtual: true, members: [mkMember({ hash: "z1" })] };
+ep._findGroup = (k) => [ga, gb, gv].find((g) => g.key === k) || null;
+ep._partialGroupsOf = () => [
+  { key: "ga", name: "A", sel: 1, total: 3 },
+  { key: "gb", name: "B", sel: 1, total: 2 },
+  { key: "u-z", name: "V", sel: 1, total: 2 },  // virtual 必须豁免
+];
+ok("补全集合 = 各组成员并集减已选 + 去重 + virtual 豁免",
+   DE._delExpandHashes.call(ep, [], ["a1", "b1", "b1"]).slice().sort().join() === "a2,a3,b2");
+ep._partialGroupsOf = () => [];
+ok("无部分组 -> 补全集合为空", DE._delExpandHashes.call(ep, [], ["a1"]).length === 0);
+
+// ---- review F6: 排版纯函数与模板出口(段切分 / 中段省略 / chips 两态 / 标题文案) ----
+const uc = mkCtx([], [], null);
+ok("_delWbr 按分隔符切段", DE._delWbr.call(uc, "[A].B-C").join("|") === "[|A]|.|B-|C");
+ok("_delWbr 空值回落单空段", DE._delWbr.call(uc, "").join("|") === "");
+ok("_delMid 超阈值保头尾加省略号", DE._delMid.call(uc, "abcdefghij", 4, 3) === "abcd…hij");
+ok("_delMid 阈值内原样", DE._delMid.call(uc, "abcde", 2, 2) === "abcde");
+uc.modal = {
+  kind: "delete", delChipsOpen: false, delLocked: null,
+  checks: [{ key: "reannounce", checked: true, disabled: false, title: "" }],
+  delView: {
+    hero: { kind: "name", text: "[A].B" },
+    chips: { sites: ["s1", "s2", "s3", "s4"], paths: ["p1", "p2", "p3"] },
+    chipMore: { sites: 1, paths: 1 }, gap: 2, expanded: false,
+  },
+};
+ok("chips 折叠态: 站点 3 / 路径 2 / 隐藏数 2",
+   DC.shownSites.call(uc).length === 3 && DC.shownPaths.call(uc).length === 2 && DC.moreCount.call(uc) === 2);
+uc.modal.delChipsOpen = true;
+ok("chips 展开态: 全量 + 隐藏数仍 2(「收起」入口可达)",
+   DC.shownSites.call(uc).length === 4 && DC.shownPaths.call(uc).length === 3 && DC.moreCount.call(uc) === 2);
+ok("delExpandBtnText 两态文案",
+   DC.delExpandBtnText.call(uc) === "整组一起删除（补入 2 个）" &&
+   (uc.modal.delView.expanded = true, DC.delExpandBtnText.call(uc) === "撤销补全"));
+uc.modal.delView.expanded = false;
+ok("delLockTitle 未锁/锁勾选/锁不勾选",
+   DC.delLockTitle.call(uc) === "锁定为默认：当前为勾选 · 点击锁定" &&
+   (uc.modal.delLocked = true, DC.delLockTitle.call(uc) === "已锁定默认：勾选 · 点击解除") &&
+   (uc.modal.delLocked = false, DC.delLockTitle.call(uc) === "已锁定默认：不勾选 · 点击解除"));
+uc.modal.checks[0].disabled = true;
+uc.modal.checks[0].title = "全非活跃";
+ok("闸门优先: 锁标题让位禁用原因", DC.delLockTitle.call(uc) === "全非活跃");
 console.log(JSON.stringify({
   ok: checks.filter((x) => x[1]).length, total: checks.length,
   failed: checks.filter((x) => !x[1]).map((x) => x[0]),
@@ -971,7 +1152,9 @@ def test_r4_share_limits_sentinel():
 
 
 def test_r4_drawer_del_receipt_close():
-    """R5#61 修复回归: drawerDel 按删除回执 ok 收口且只收同一 hash 的抽屉 + _deleteFlow 回执契约"""
+    """R5#61 修复回归 + 26-12-12-1431 §3.8 + review F5: drawerDel 按删除回执 ok 收口
+    且只收同一 hash 的抽屉; _deleteFlow 回执按 code 分三档(partial_group/missing/通用 error),
+    失败不清选择、成功恰好清一次; 补全态提交的 bulk hashes 含补入成员"""
     report = _run_probe(_NODE_DRAWER_DEL_PROBE, bundle_file("drawer.js"), _shared_path("delete_flow.js"))
     _assert_battery(report, "抽屉删除回执收口电池")
 
@@ -983,7 +1166,9 @@ def test_r4_deco_fingerprint_pair():
 
 
 def test_r4_delete_details_rows():
-    """R5#145: 删除确认框行拼装(_hrRiskOf danger 点名/名字截 3 + _deleteDetails 去重与条件行)"""
+    """R5#145 + 26-12-12-1431 §3.1/3.5/3.7 + review F5/F6: 删除框视图模型
+    (_hrRiskOf/_deleteView) + 交互状态机 + 汇报默认优先级与锁三态 + 补全集合真实算法
+    (并集/去重/virtual 豁免) + 排版纯函数与模板出口(chips 两态/锁标题/段切分/中段省略)"""
     report = _run_probe(_NODE_DELETE_DETAILS_PROBE, _shared_path("delete_flow.js"))
     _assert_battery(report, "删除明细行电池")
 

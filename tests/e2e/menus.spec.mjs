@@ -966,7 +966,7 @@ for (const skin of SKINS) {
         expect(hits.targets, '活跃目标必须被投递').toContain(activeHash);
         expect(hits.targets, '非活跃目标不得被投递(混选时必须收敛掉)').not.toContain(pausedHash);
         await expect.poll(async () => {
-          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.text)");
+          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.title)");
           return (ts || []).some((x) => x.includes('跳过 1 个非活跃'));
         }, { message: '回执应体现被跳过的非活跃目标数(用户要看得懂"选了 2 个为什么只汇报了 1 个")',
           timeout: 8_000 }).toBe(true);
@@ -992,14 +992,16 @@ for (const skin of SKINS) {
         await clickRow(page, pausedRow, { button: 'right' });
         await ctxItemById(page, 'delete').click();
         await expect(page.locator('.modal')).toBeVisible({ timeout: 5_000 });
-        const pill = page.locator('.modal-opts .opt-pill').first();
+        // 删除框改走 .del-* 三段式(计划 26-12-12-1431): 外壳 .del-opt 仍是胶囊本体,
+        // 带 .opt-pill 类故 is-gated/on 语义不变; 选项本体是 .del-opt-main, 锁是 .del-lock。
+        const pill = page.locator('.del-opts .del-opt').first();
         await expect(pill, '全非活跃目标的汇报项应禁用(is-gated)').toHaveClass(/is-gated/);
         expect(String(await pill.getAttribute('class')), '禁用即取消勾选(不得保持 on)').not.toMatch(/(^|\s)on(\s|$)/);
         await expect(pill, '禁用态应有 aria-disabled(辅助技术可感知)').toHaveAttribute('aria-disabled', 'true');
         /* 模板 @click 短路(第二层保险): aria-disabled 让 Playwright 按 actionability 拒绝真实
          * 点击(禁用语义为真), 故用合成 click 事件验"事件真到了也不切换" —— 与坑档口径相反,
          * 复选框点下去要有确定反馈(菜单项是"置灰仍可点、行为层再拦", 这里两层都拦)。 */
-        await pill.dispatchEvent('click');
+        await pill.locator('.del-opt-main').dispatchEvent('click');
         expect(String(await pill.getAttribute('class')), '禁用项收到点击事件也不得变为 on').not.toMatch(/(^|\s)on(\s|$)/);
         const tip = (await pill.getAttribute('data-aq-tip')) || (await pill.getAttribute('title'));
         expect(tip, '禁用原因应可见(data-aq-tip)').toMatch(/无法强制重新汇报/);
@@ -1014,7 +1016,7 @@ for (const skin of SKINS) {
         off();
         expect(hits.n, '全非活跃目标不得发出任何 reannounce 请求(删除不再被「汇报未确认」中止)').toBe(0);
         await expect.poll(async () => {
-          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.text)");
+          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.title)");
           return (ts || []).some((x) => x.startsWith('ok|已删除'));
         }, { message: '删除应照常成功(toast「已删除」)', timeout: 8_000 }).toBe(true);
       });
@@ -1039,7 +1041,7 @@ for (const skin of SKINS) {
         await clickRow(page, activeRow, { button: 'right' });
         await ctxItemById(page, 'delete').click();
         await expect(page.locator('.modal')).toBeVisible({ timeout: 5_000 });
-        const pill = page.locator('.modal-opts .opt-pill').first();
+        const pill = page.locator('.del-opts .del-opt').first();
         // 混选按 qB 口径放行(任一活跃即可用): 不禁用、保持默认勾选, 只在 pill 上报跳过数(D5)
         expect(String(await pill.getAttribute('class')), '混选含活跃目标 -> 汇报项不得禁用').not.toMatch(/is-gated/);
         await expect(pill, '混选时汇报项保持默认勾选').toHaveClass(/(^|\s)on(\s|$)/);
@@ -1056,13 +1058,46 @@ for (const skin of SKINS) {
         expect(hits.targets, '活跃目标必须被投递').toContain(activeHash);
         expect(hits.targets, '非活跃目标不得被投递(混选时必须收敛掉)').not.toContain(pausedHash);
         await expect.poll(async () => {
-          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.text)");
+          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.title)");
           return (ts || []).some((x) => x.includes('跳过 1 个非活跃'));
         }, { message: '跳过数应在等待态就报出来(D5)', timeout: 8_000 }).toBe(true);
         await expect.poll(async () => {
-          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.text)");
+          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.title)");
           return (ts || []).some((x) => x.startsWith('ok|已删除'));
         }, { message: '删除应照常成功(toast「已删除」)', timeout: 8_000 }).toBe(true);
+      });
+
+      /* §3.8 拒单档(e2e 可达性): 桩 --cmd-result reject 只伪造「status=error +
+       * code=partial_group」回执, 不跑后端判定。前端必须按 code 分流(拒单文本带用户可控
+       * 组名, 文本关键词不可靠), 一句结论 + 一句下一步, 且整批未执行时选择必须留下。 */
+      test('删除确认框: 拒单码落整批未执行档且保留选择 @fast', async ({ page }) => {
+        requireMode(test, { cmdResult: ['reject'] });
+        await openApp(page, skin);
+        await tab(page, 'torrents').click();
+        await expect(page.locator('.torrent-row').first()).toBeVisible({ timeout: 15_000 });
+        const row = page.locator('.torrent-row.s-seeding, .torrent-row.s-downloading').first();
+        expect(await row.count(), '首屏应有活跃行').toBeGreaterThan(0);
+
+        await clickRow(page, row, { modifiers: ['Control'] });
+        expect(await readInst(page, '(vm.selMembers || []).length'), '删前应选中 1 个').toBe(1);
+        await clickRow(page, row, { button: 'right' });
+        await ctxItemById(page, 'delete').click();
+        await expect(page.locator('.modal')).toBeVisible({ timeout: 5_000 });
+        // 拒单桩对所有命令生效: 取消汇报项, 让唯一投递的 bulk 命令走拒单档
+        await page.locator('.del-opts .del-opt').first().locator('.del-opt-main').click();
+        await expect(page.locator('.del-opts .del-opt').first()).not.toHaveClass(/(^|\s)on(\s|$)/);
+        await page.locator('.modal-actions .bt.danger-solid').click();
+
+        await expect.poll(async () => {
+          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.title)");
+          return (ts || []).some((x) => x === '删除被拒绝（未执行）');
+        }, { message: '拒单码应落「整批未执行」结论句', timeout: 8_000 }).toBe(true);
+        const detail = await readInst(page,
+          "(vm.toasts || []).filter((t) => t.title === '删除被拒绝（未执行）').map((t) => t.detail)[0] || ''");
+        expect(detail, '一句原因 + 一句下一步, 不重复结论').toMatch(/改「整组一起删除」|取消「同时删除磁盘文件」/);
+        expect(detail, '后端拒单文案里的旧建议不得与本档出口重复').not.toMatch(/请改选整组后重试/);
+        expect(detail, '整批未执行不得说成“未完全成功”').not.toMatch(/未完全成功|部分种子可能仍在列表/);
+        expect(await readInst(page, '(vm.selMembers || []).length'), '失败不清空选择').toBe(1);
       });
     });
   });

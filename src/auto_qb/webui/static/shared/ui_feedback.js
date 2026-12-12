@@ -267,6 +267,16 @@ window.AQB_FEEDBACK = {
                            // 故既有全部调用点零变化; 只在 _openModal 单点派生, 不各写各的
         strip: false,      // 标题区警示条形态(-soft 底 + 左侧 3px 色条 + 圆角); false = 既有框外观
                            // 零变化 —— 仅删除确认框与跳检预检框显式开启(范围守恒 D7)
+        /* 删除确认框专属态(计划 26-12-12-1431 S2): 空值 = 不挂载, 其余 17 处 _openModal
+         * 调用点零变化 —— 新结构全靠 popovers.html 的 modal.kind === "delete" 分支隔离。
+         * delExpanded / delChipsOpen 是纯 UI 态, 不进 delView; delLocked = 浏览器偏好快照
+         * (null|true|false); delCtx 存重算视图所需的目标集合与 gap 快照。 */
+        kind: "",          // "" | "delete"; 只有删除框挂三段式信息区
+        delView: null,     // _deleteView 视图模型(§3.2), null = 不渲染 .del-*
+        delCtx: null,      // {keys, hashes, gap0, gateDisabled}: 框内重算视图的输入
+        delLocked: null,   // 汇报项锁定偏好: null=未锁定 / true=勾选 / false=不勾选
+        delExpanded: false,// 「整组一起删除」框内开关(点左钮翻, 不关框)
+        delChipsOpen: false,// chips「+N」展开态; 关框即复位, 不持久化
       };
     },
     confirmDialog(title, body, opts = {}) {

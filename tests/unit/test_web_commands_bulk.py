@@ -17,7 +17,7 @@
 
 - test_relocate_receipt_direct_branches: 迁移回执单点 —— 无 cmd_id 早退 / 全 blocked 带首条原因 / 无原因回落通用文案 / 混合态 ok
 - test_relocate_armed_false_when_module_absent: ctx 无 relocate 模块 -> False(走旧 setLocation 路)
-- test_bulk_missing_group_receipt: bulk 组键缺失计组数 -> error 回执点名
+- test_bulk_missing_group_receipt: bulk 缺失档(code=missing)组键与 hash 两分支 truth 计数分别落 G/M, 不靠 error 文本
 - test_bulk_recheck_via_ops_aggregates_skip_and_fail: 批量 recheck 经 ops 逐个提交, 跳过/失败计数进聚合文案
 - test_add_torrents_files_only_and_urls_only: _cmd_add_torrents files/urls 两分支各自一次调用
 - test_add_torrents_registers_expect_landing: add 回执的 added_torrent_ids 登记为「待落地」(issue 26-10-30-0626 追平); 老版 qB 纯文本回执拿不到 id -> 静默跳过不报错
@@ -315,7 +315,8 @@ def test_relocate_armed_false_when_module_absent(monkeypatch):
 
 
 def test_bulk_missing_group_receipt():
-    """bulk 组键缺失: 缺失组计组数 -> error 回执点名组数(纯 hash 列表不变)"""
+    """bulk 缺失档: 组键缺失与 hash 缺失都走 code=missing, truth 分别带 missing_groups/missing
+    (前端按码分流并按 truth 渲染 N/M/G, 不从 error 文本解析计数)"""
     from helpers import FakeTorrent
 
     with tempfile.TemporaryDirectory() as td:
@@ -334,6 +335,24 @@ def test_bulk_missing_group_receipt():
         mgr.web.consume_commands()
         rec = mgr.web.results["c-mg"]
         assert rec["status"] == "error" and "组不存在" in rec["error"]
+        # review F1/F4: 缺失组不能伪装成「0 个不在列表」, 计数必须走 truth 的 G 位
+        assert rec["code"] == "missing", rec
+        assert rec["truth"] == {"deleted": 1, "missing": 0, "missing_groups": 1}, rec
+
+        # 同一缺失档的 hash 分支: M>0/G=0, 前端据 M 渲染且不得读 error 文本
+        mgr.web.commands.put(
+            ("bulk_torrents", {
+                "hashes": ["HA", "ZZ-NO-SUCH"],
+                "keys": [],
+                "action": "pause",
+                "cmd_id": "c-mh",
+            })
+        )
+        mgr.web.consume_commands()
+        rec2 = mgr.web.results["c-mh"]
+        assert rec2["status"] == "error" and rec2["code"] == "missing", rec2
+        assert "不存在" in rec2["error"], rec2
+        assert rec2["truth"] == {"deleted": 1, "missing": 1, "missing_groups": 0}, rec2
 
 
 def test_bulk_recheck_via_ops_aggregates_skip_and_fail(monkeypatch):
@@ -480,6 +499,8 @@ def test_bulk_partial_group_delete_files_hard_rejected():
         assert r["status"] == "error", r
         assert "辅种组「Show」还有 1 个成员未包含" in r["error"], r["error"]
         assert "删除文件会破坏" in r["error"] and "请改选整组后重试" in r["error"], r["error"]
+        # §3.8 D18: 拒单必须带机器可读错误码, 前端据此落「整批被拒」档, 不解析组名文案
+        assert r["code"] == "partial_group", r
         assert client.calls == [], f"硬拒不得触碰 qB: {client.calls}"
         assert any("部分组拦截" in m for m in cap.messages), cap.messages
 
