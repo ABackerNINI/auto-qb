@@ -1,0 +1,30 @@
+key: webui-delete-layout-breathing
+topic: webui-delete-layout-breathing
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-12 18:29
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 删除确认框加宽到 600px、标题与分组间距放大; 提示区预留固定高度并加回归测试, 勾选删文件不再撑高窗口
+- time: 2026-12-12 18:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按原型逐项校色排版: 红条标题/填充无边框胶囊/红色风险注与提示/等宽组名/16-13-12px 字号; 删除框改用内联红条替掉厚重外壳标题'
+- time: 2026-12-12 20:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '删除框配色改为跟随皮肤令牌: 去掉硬编码白底, 深色皮肤出深窗/浅色皮肤出浅窗, 危险实心钮文字走 on-error'
+- time: 2026-12-12 20:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按用户模板截图逐色取样对齐深色主题: 底 #1f1f1f/危险 #f09595/风险面 #382d2d/胶囊 #292929/勾选 #2b3137, 恢复 2px salmon 左条, prism 浅色主题保持令牌跟随'
+hold: ''
+checksum: 879750143dca1bd73cba00dd979e711f9568b33cac4e29c5c12cd76b0751356c
