@@ -79,7 +79,7 @@ TASK_YAML_PROGRESS_POINTER = {
     "In Progress":
         "进度由 kb.step 自动级联, 不要手动翻",
     "Done":
-        "步骤全 done + 证据 + 无 hold 时由 kb.step 自动 Done; 请用 `commands run kb.step -- <topic> <step-id> done --evidence '...'` 补齐步骤, 不要手动翻",
+        "步骤全 done + 证据 + 无 hold 时由 kb.step 自动 Done; 请用 `commands run kb.step -- <topic> <step-id> done --evidence '...'` 补齐步骤, 不要手动翻; 建档时未定义步骤(steps 为空)的 task 加 `--define` 旗标登记收口步 (计划 26-12-12-0713)",
     "Superseded":
         "Superseded 不属于 task 4 词表 —— 请翻 plan/issue HTML (`kb.status <html> Superseded`)",
 }

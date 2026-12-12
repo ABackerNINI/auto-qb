@@ -7,9 +7,9 @@
 <title>测试基线切片自动裁剪与旧归档口径退役</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="baseline-slice-auto-prune">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-11-1024">
-<meta name="doc-updated" content="26-12-11-1024">
+<meta name="doc-updated" content="26-12-12-0802">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-11-1024-baseline-slice-auto-prune.yaml">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>测试基线切片自动裁剪与旧归档口径退役</h1>
 <p class="lede">本篇只回答: 怎么把自动生成的基线切片从「只增不减」改成「每次真跑 full 后机械裁剪到只留最新 N 条」, 并同步退役「老切片外迁 attachments」的旧口径。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-11-1024 · <b>doc-updated</b> 26-12-11-1024 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-11-1024 · <b>doc-updated</b> 26-12-12-0802 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令「基线切片保留太多无意义, 需要一个机械清理机制, grilling, 然后出一个计划」+ 三轮 grilling 七问(Q1–Q7 全按推荐; Q2 另申明「引用的也无意义, 旧的一并删, 不专设里程碑, 统一一并清理, 不监测重复」) + 两轮只读勘查(切片盘点 / 增长 / 生成链 / 引用守卫 / 插入点 / 配置面)
 </div>
 

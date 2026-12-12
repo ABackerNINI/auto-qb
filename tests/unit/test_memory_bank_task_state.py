@@ -80,6 +80,13 @@ plan/issue 保留 Superseded/Dropped)。全部进程内 import + 临时 memory-b
 - test_step_zero_value_hidden_by_default_show_zero_restores: 命令成功静默 —— kb.step 默认隐藏零值行但保留 NEXT:, --show-zero 恢复明细
 - test_flip_status_zero_hidden_conditions_and_show_zero: kb.status 全零值行默认隐藏、【条件】照旧; 非 0 条件计数仍打印; --show-zero 恢复
 - test_bump_doc_zero_hidden_optional_and_show_zero: kb.bump 两条零值行(含【判断】无)默认隐藏, 【可选】照旧; --show-zero 恢复
+- test_step_define_registers_step_and_cascades_done: --define 一次登记即 done → task 自动 Done + plan 级联 Done,
+  事件形态 from=open → to=done 过 --check; 无旗标未知步 rc=1 且逐字节不变 (计划 26-12-12-0713)
+- test_step_define_validation_red_faces: --define 的 done 缺 evidence / blocked 缺 reason / 词表外 state 全 rc=1 零写盘
+- test_step_define_idempotent_and_existing_step_ignores_flag: 同 id 同状态重复登记幂等不写盘;
+  已存在步骤带 --define 走既有迁移校验 (done 终态重开仍拒, 旗标不绕过词表)
+- test_step_define_blocked_green_path_and_terminal_rejects: --define blocked 绿路径(reason 必填照旧, In Progress 级联)
+  与终态拒登记(Done 后 --define 补步 rc=1, 旗标不豁免终态闸)
 """
 
 from __future__ import annotations
@@ -1524,3 +1531,115 @@ def test_bump_doc_zero_hidden_optional_and_show_zero(tmp_path: Path, monkeypatch
     assert rc2 == 0, err2
     assert "剩余人工 0 项(判断 0 · 条件 0 · 机械 0)" in out2 and "【判断】无" in out2
     assert "【可选】" in out2, "明细开关不得吞掉【可选】"
+
+
+# -------------------------------------- kb.step --define 显式登记步骤 (计划 26-12-12-0713)
+
+
+def _build_stepless(tmp_path: Path, monkeypatch, topic: str = TOPIC):
+    """无 --steps 的 plan 夹具: task steps 为空 —— 状态机对这类 task 无合法 Done 通道 (26-12-12-0713 漏洞面)。"""
+    tk = _timekit()
+    frozen = tk.now()
+    monkeypatch.setattr(tk, "now", lambda: frozen)
+    new_doc = _new_doc()
+    base = [ROOT_KEY, str(tmp_path), MB_KEY]
+    mb = _p2_fixture(tmp_path)
+    assert new_doc.main([*base, str(mb), "plan", "--title", "无步骤冒烟", "--topic", topic]) == 0
+    task = task_yaml.find_for_topic(mb, topic)
+    assert task is not None, "P0 必须原子建同 topic task YAML"
+    assert task_yaml.read(task)["steps"] == [], "夹具必须是无步骤 task"
+    plan = next((mb / "plans").glob(f"*-plan-{topic}.html"))
+    return mb, task, plan
+
+
+def test_step_define_registers_step_and_cascades_done(tmp_path: Path, monkeypatch) -> None:
+    """--define 一次登记即 done → task 自动 Done + plan 级联 Done; 无旗标未知步 rc=1 且逐字节不变。"""
+    mb, task, plan = _build_stepless(tmp_path, monkeypatch)
+    raw_before = task.read_bytes()
+
+    # 红面: 无 --define 对未知步骤 rc=1, task 逐字节不变
+    rc, out, err = _run_step(tmp_path, mb, TOPIC, "close", "done", "--evidence", "收口证据")
+    assert rc == 1 and "无步骤" in err and "--define" in err, err
+    assert task.read_bytes() == raw_before, "拒绝面必须零写盘"
+
+    # 绿面: 带 --define 一次登记即 done → task 自动 Done, plan doc-status 级联 Done
+    rc, out, err = _run_step(tmp_path, mb, TOPIC, "close", "done", "--evidence", "收口证据", "--define")
+    assert rc == 0, err
+    assert "已登记" in out and "status=Done" in out, out
+    data = task_yaml.read(task)
+    assert data["status"] == "Done"
+    assert [(s["id"], s["state"], s["evidence"]) for s in data["steps"]] == [("close", "done", "收口证据")]
+    last = data["events"][-1]
+    assert last["command"] == "kb.step" and last["step"] == "close"
+    assert last["from"] == "open" and last["to"] == "done", "登记事件 from 取词表内语义起点"
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "Done", "plan 必须被级联"
+    rc2, _, err2 = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc2 == 0, f"登记后 --check 必须绿: {err2}"
+
+
+def test_step_define_validation_red_faces(tmp_path: Path, monkeypatch) -> None:
+    """--define 不放松必填与词表: done 缺 evidence / blocked 缺 reason / 词表外 state 全 rc=1 零写盘。"""
+    mb, task, plan = _build_stepless(tmp_path, monkeypatch)
+    raw_before = task.read_bytes()
+
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "close", "done", "--define")
+    assert rc == 1 and "evidence" in err, err
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "close", "blocked", "--define")
+    assert rc == 1 and "reason" in err, err
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "close", "dropped", "--define")
+    assert rc == 1 and "词表" in err, err
+
+    assert task.read_bytes() == raw_before, "三个红面都不得写盘"
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "Open"
+
+
+def test_step_define_blocked_green_path_and_terminal_rejects(tmp_path: Path, monkeypatch) -> None:
+    """F3 两个组合面: --define blocked 绿路径(reason 必填照旧, task In Progress); --define 对终态任务拒登记。"""
+    mb, task, plan = _build_stepless(tmp_path, monkeypatch)
+    # blocked 绿路径: --define + --reason 登记即 blocked, task In Progress
+    rc, out, err = _run_step(tmp_path, mb, TOPIC, "gate", "blocked", "--reason", "等上游", "--define")
+    assert rc == 0, err
+    data = task_yaml.read(task)
+    assert data["status"] == "In Progress"
+    assert [(s["id"], s["state"], s["evidence"]) for s in data["steps"]] == [("gate", "blocked", "等上游")]
+    assert html_meta(plan.read_text(encoding="utf-8"), "doc-status") == "In Progress", "plan 被级联"
+
+    # 清掉 blocked 步再登记 done → task Done; 之后 --define 拒登记(终态拒一切写入, 旗标不豁免)
+    assert _run_step(tmp_path, mb, TOPIC, "gate", "done", "--evidence", "解除")[0] == 0
+    rc2, _, err2 = _run_step(tmp_path, mb, TOPIC, "extra", "done", "--evidence", "补步", "--define")
+    # 终态拒登记: task Done 后 --define 补步 rc=1, 旗标不豁免终态闸
+    raw_before_terminal = task.read_bytes()
+    rc2, _, err2 = _run_step(tmp_path, mb, TOPIC, "extra", "done", "--evidence", "补步", "--define")
+    assert rc2 == 1 and "已自动 Done (终态)" in err2, err2
+    assert task.read_bytes() == raw_before_terminal, "终态拒绝零写盘"
+    rc3, _, err3 = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc3 == 0, f"blocked→done 后 --check 必须绿: {err3}"
+
+
+def test_step_define_idempotent_and_existing_step_ignores_flag(tmp_path: Path, monkeypatch) -> None:
+    """同 id 同状态重复登记幂等不写盘; 已存在步骤带 --define 走既有迁移校验, 旗标不绕过词表。
+
+    注: 登记唯一 done 步会立即级联 Done, 而 Done 任务拒绝一切写入 (_reject_terminal,
+    既有正确行为) —— 所以幂等与非法迁移面必须在 task 保持 In Progress 时验:
+    先登记一个 open 步压住状态, 再对 done 步重复登记/非法重开。
+    """
+    mb, task, _ = _build_stepless(tmp_path, monkeypatch)
+    # 先登记一个 open 步: 全 open 步不触发首步离开(task 仍 Open), 后续写入不被终态拒
+    assert _run_step(tmp_path, mb, TOPIC, "gate", "open", "--define")[0] == 0
+    # 登记第二个步为 done: 首步离开 open → In Progress, 全部未完不到 Done
+    assert _run_step(tmp_path, mb, TOPIC, "close", "done", "--evidence", "第一次", "--define")[0] == 0
+    data1 = task_yaml.read(task)
+    assert data1["status"] == "In Progress"
+
+    # 同 id 同状态重复登记 = 既有幂等路径, 不写盘不追加事件
+    rc, out, err = _run_step(tmp_path, mb, TOPIC, "close", "done", "--evidence", "第二次", "--define")
+    assert rc == 0 and "幂等" in out, out
+    assert task_yaml.read(task) == data1, "同状态重复登记不得追加事件"
+
+    # done 是步骤终态: 带旗标重开仍走既有非法迁移拒绝 (旗标不绕过词表)
+    rc, _, err = _run_step(tmp_path, mb, TOPIC, "close", "open", "--define")
+    assert rc == 1 and "非法迁移" in err, err
+    assert task_yaml.read(task) == data1
+
+    rc2, _, err2 = _run_state(tmp_path, mb, "--check", TOPIC)
+    assert rc2 == 0, f"多步登记后 --check 必须绿: {err2}"

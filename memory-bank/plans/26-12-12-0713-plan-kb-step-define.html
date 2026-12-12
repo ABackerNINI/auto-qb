@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>kb.step 显式登记步骤: 修复无步骤 task 永远无法到 Done 的状态机漏洞</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="kb-step-define">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-12-0713">
+<meta name="doc-updated" content="26-12-12-0832">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-12-0713-kb-step-define.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: kb-step-define</div>
+<h1>kb.step 显式登记步骤: 修复无步骤 task 永远无法到 Done 的状态机漏洞</h1>
+<p class="lede">本篇只回答: 怎么给 <code>kb.step</code> 加显式登记步骤能力, 让建档时未定义步骤(<code>steps: []</code>)的 task 恢复一条合法、带证据、走级联的 Done 通道, 并用该通道收口三份已完成但状态卡 Open 的计划。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-12-0713 · <b>doc-updated</b> 26-12-12-0832 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-12 会话: 用户指令「确认三份计划完成后更新文档状态」→ 收口撞上协议空档 → 用户拍板「这是机制漏洞, 先读原设计文档确定意图, grilling, 然后改」→ 一轮 grilling 四问全按推荐
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>为什么做</b>: 工位状态机(计划 <code>26-12-01-2202</code>)的目标是「从结构上消灭完成不翻 Done」, 完成判据 = 全步骤 done + 终态证据 + 无 hold, 且明文否决手动翻 task Done(I3)。但步骤的合法入口只有建档时刻(<code>kb.new plan --steps</code> / issue 占位): <code>kb.new plan</code> 不带 <code>--steps</code> 生成的 task(<code>steps_provisional: false</code>、<code>steps: []</code>)既无步骤可推进, 又被 <code>kb.step</code> 未知步 rc=1、<code>flip_status</code> 手动翻 STOP、<code>kb.state --check</code> 级联一致性三面拦死 —— 永远到不了 Done, 状态机目标对这一类失效。实测全库 19 份 Open 无步骤 task。</p>
+<p><b>做到什么程度算成</b>: <code>kb.step</code> 带 <code>--define</code> 可对现有 task 登记新步骤(id 任意、state 走 open/done/blocked 词表、done 必带 evidence), 走既有 events/checksum/级联; 无旗标时未知步骤仍 rc=1; 守阵钉住两面; 三份卡 Open 的计划(<code>baseline-slice-auto-prune</code> / <code>command-silent-success</code> / <code>webui-traffic-axis-slide-fix</code>)经该通道级联 Done, 计划 doc-status 翻 Done, <code>kb.check</code> 全绿。</p>
+<h3>设计底线/不变量(违反即方案作废)</h3>
+<ul>
+  <li><b>无显式 close 命令</b>(I4/D3-D4): 登记的是「步骤」, 不是 close; Done 仍由级联派生, 不新增直翻 Done 的命令面。</li>
+  <li><b>手动翻仍是禁区</b>(I3): <code>flip_status</code> 对 task 档案 Open→Done 继续拒绝; 本计划不动 <code>kb.status</code> 词表域。</li>
+  <li><b>fail-fast 不静默降级</b>: 登记必须显式 <code>--define</code>; 拼错已有步骤 id 或漏旗标都 rc=1, 不隐式创建。</li>
+  <li><b>证据与账本纪律不变</b>: 登记即写 events + 重算 checksum, done 必带 evidence, blocked 必带 reason; 手改机器区仍必红。</li>
+  <li><b>词表域一致</b>: 新登记步骤的 id/state 词表与既有 steps 完全同源(task_yaml 校验单点), 不造第二套。</li>
+  <li><b>范围守恒</b>: 只收口三份已核实完成的计划; 其余 16 份无步骤 Open task 留待各自专题收尾处理, 不在本计划盘点。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>面</th><th>事实(本轮只读核实)</th><th>后果</th></tr>
+  <tr><td>受影响面</td><td>全库 task YAML 共 61 份; <code>status: Open</code> 且 <code>steps: []</code> 的 19 份(含近一周 8 份已 kb.wrap 记账完成的工作流); 25 份 Done 档案全部有步骤 —— 正规 Done 无一例外经 <code>kb.step</code> 级联。</td><td>一类制品永远卡 Open; <code>kb.active</code> 时间流被 Open 噪声稀释。</td></tr>
+  <tr><td>三份卡死样本</td><td><code>26-12-11-1024-baseline-slice-auto-prune</code> / <code>26-12-10-1112-command-silent-success</code> / <code>26-12-10-1049-webui-traffic-axis-slide-fix</code>: 计划 HTML 变更记录与 task events 均已记实施+验收收口, 仅状态字段停留 Open。</td><td>计划 doc-status 与实际进度脱节; 人工翻 Done 被 <code>flip_status</code> STOP(<code>task YAML 不能手动翻 Done</code>), 计划先翻则被 <code>kb.state --check</code> 判级联漂移红(本轮实测, 已回翻恢复绿)。</td></tr>
+  <tr><td>守卫面</td><td><code>flip_status.py</code>: task Open→Done 一律 STOP 并指路 <code>kb.step</code>; <code>task_state.py step</code>: 步骤不存在 rc=1(<code>无步骤 's-close' —— 现有步骤: (空)</code>); <code>kb.state --check</code>: plan doc-status 与 task 状态级联不一致判红(已挂 <code>kb.check</code> 与提交闸门)。</td><td>三条守卫各自正确, 合起来把无步骤 task 封死 —— 漏洞在入口断链, 不在任何单点守卫。</td></tr>
+  <tr><td>设计缺口</td><td>计划 <code>26-12-01-2202</code> §05/风险条目明文允许「追加新步骤、保留已完成状态、删除需显式参数」, 但追加入口只接在 <code>kb.new plan --steps</code> 的建档/收编时刻; 事后无补录通道。后续计划 <code>26-12-07-0456</code> 收编面也只处理 provisional 占位, 未覆盖 <code>steps_provisional: false</code> 的无步骤真 task。</td><td>设计意图(追加合法)与实现(入口断链)之间的缝, 就是本计划要修的对象。</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线: 在 <code>kb.step</code>(<code>task_state.py</code>)加显式登记旗标 <code>--define</code>: 目标步骤不存在且带旗标 → 原子登记新步骤并按 state 落位(open/done/blocked), 复用既有 step+events+checksum 写盘与 plan/issues[] 级联; 不带旗标时行为逐字不变(未知步 rc=1, 文案追加 --define 指路)。done/blocked 的 evidence/reason 必填约束、词表校验、幂等语义全部继承。随后用该通道给三份样本 task 登记收口步, 级联 Done 后再 <code>kb.status</code> 翻计划 doc-status, 恢复级联一致。</p>
+<table>
+  <tr><th>批次</th><th>解决什么</th><th>验收重心</th></tr>
+  <tr><td>批一(引擎)</td><td><code>--define</code> 登记路径 + 词表/必填校验 + 级联。</td><td>登记 done 即级联 Done; 漏旗标 rc=1; checksum/events 形态与既有步骤一致。</td></tr>
+  <tr><td>批二(守阵)</td><td>包内测试钉住登记与拒绝两面。</td><td>红绿双验: 缺 evidence 拒 / 非法 state 拒 / 同 id 幂等 / 无旗标未知步仍拒 / 级联翻转断言。</td></tr>
+  <tr><td>批三(文档+收口)</td><td>SKILL.md 用法行更新; 三份计划经新通道收口; 全闸自查。</td><td><code>doc.caps</code> 不触顶; <code>kb.check</code> 全绿; 三份计划 Done。</td></tr>
+</table>
+<h3>被否的备选</h3>
+<table>
+  <tr><th>备选</th><th>否决理由</th></tr>
+  <tr><td>扩 <code>kb.new plan</code> 事后补录</td><td>Q1 拍板 a 否 b: 建档命令族管「建」, 事后补录是「推进」语义, 应落 <code>kb.step</code>; 且计划 HTML 已存在时 <code>kb.new</code> 按幂等 rc=1, 还得给它开口子。</td></tr>
+  <tr><td><code>kb.wrap</code> 加收口旗标</td><td>wrap 是记账命令, 给它加级联职责越权; 且 wrap 事件无 step 结构, 证据落不进 steps[]。</td></tr>
+  <tr><td>放行 <code>kb.status</code> 翻 task</td><td>被 I3 明文否决的「手动翻」; 绕开 steps[] 证据结构。</td></tr>
+  <tr><td>隐式创建(找不到就建)</td><td>Q3 拍板 a: 违 fail-fast; 拼错已有 id 会静默造出错误步骤。</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>s1-engine</td><td><code>task_state.py</code> 的 step 子命令增 <code>--define</code>: 目标步骤在 task.steps 中不存在且带旗标时, 按 state 登记新步骤(open/done/blocked 词表 + evidence/reason 必填约束)并入既有原子写盘(events 追加登记事件 + checksum 重算), 再走既有 plan/issues[] 级联; 无旗标且步骤不存在保持 rc=1(rc=1 行为与零写盘不变, 文案追加 --define 指路); 已存在步骤带旗标不报错(幂等走既有迁移/幂等路径)。</td><td>登记 done 即 task Done + plan 期望翻转; 漏旗标未知步 rc=1 零写盘(文案追加 --define 指路); 同 id 重复登记幂等零写盘。</td></tr>
+  <tr><td>s2-guards</td><td>包内守阵(挂现有 task_state 测试文件): ①无旗标未知步 rc=1 零写盘; ②--define done 缺 evidence 拒; ③--define blocked 缺 reason 拒; ④非法 state 拒; ⑤登记 done 级联 task Done 且 plan doc-status 期望翻转; ⑥同 id 幂等; ⑦checksum 与 events 形态校验过 <code>kb.state --check</code>。同步文件头「测试计划」清单。</td><td>全部红绿双验(先证旧行为红); 走 <code>test.pkg</code> 入口。</td></tr>
+  <tr><td>s3-docs</td><td>memory-bank SKILL.md「tasks/」节与 <code>.commands/kb/config.toml</code> 的 kb.step when/doc 补 <code>--define</code> 用法一行; 跑 <code>doc.caps</code> 自查不触顶; AGENTS.md 不动(kb.step 用法单点在 SKILL.md, AGENTS 预算紧)。</td><td><code>doc.caps</code> 零新增债务; <code>doc.drift</code> 不判红。</td></tr>
+  <tr><td>s4-close</td><td>用新通道给三份样本 task 各登记收口步(<code>close</code>, done+证据摘自各自 events), 级联 Done 后 <code>kb.status</code> 翻三份计划 doc-status Done; 跑 <code>kb.check</code> / <code>kb.docmap</code> / <code>kb.baseline</code> 全绿收口。</td><td>三份 task Done + 三份计划 doc-status Done; <code>kb.state --check</code> 级联全自洽; <code>kb.check</code> 零红。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无剩余待拍板项 —— 2026-12-12 一轮 grilling 四问(Q1-Q4)全部按推荐拍板, 结论见 §06。本件只执行, 不再回头问。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>问题</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1 (Q1)</td><td>修复路线</td><td>扩 <code>kb.step</code> 登记步骤(选项 a); 否 <code>kb.new plan</code> 事后补录 / <code>kb.wrap</code> 收口旗标 / <code>kb.status</code> 放行。</td><td>2026-12-12</td></tr>
+  <tr><td>D2 (Q2)</td><td>登记形态</td><td>任意条、词表与既有 steps 同源(选项 a); 否固定单收口步。</td><td>2026-12-12</td></tr>
+  <tr><td>D3 (Q3)</td><td>防拼错</td><td>显式旗标(<code>--define</code>), 无旗标保持 rc=1(选项 a); 否隐式创建。</td><td>2026-12-12</td></tr>
+  <tr><td>D4 (Q4)</td><td>收口范围</td><td>仅三份已核实完成的计划; 其余 16 份无步骤 Open task 留各自专题收尾(选项 a)。</td><td>2026-12-12</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>R1 登记被滥用成免证据收口</td><td>agent 用 <code>--define</code> 空转造步翻 Done</td><td>done 必带 evidence 与既有路径同一校验单点; 守阵钉「缺 evidence 拒」; 证据内容进 events 可审计。</td></tr>
+  <tr><td>R2 破坏既有调用</td><td>旗标解析改动波及无旗标路径</td><td>无旗标路径行为逐字不变, 守阵先证旧红再证新绿; <code>test.pkg</code> 全量过。</td></tr>
+  <tr><td>R3 级联误伤</td><td>登记步触发 plan/issues[] 级联到不该动的文档</td><td>级联只走显式绑定(26-12-07-0456 既有语义), 三份样本 task 的 plan 绑定各自唯一; 收口后 <code>kb.state --check</code> 验证全自洽。</td></tr>
+  <tr><td>R4 文档触顶</td><td>SKILL.md 增行越 cap</td><td>先 <code>doc.caps</code> 看余量; 触顶按固定动作外迁/删死段, 禁止压文案。</td></tr>
+  <tr><td>R5 skill 代码授权面</td><td><code>task_state.py</code> 属 <code>.agents/skills/</code> 代码</td><td>本计划由用户显式拍板「grilling, 然后改」授权修改, 授权范围限 kb.step 登记路径与其守阵、文档行。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-12-0713</span> 初版: 三份计划收口撞上无步骤 task 协议空档(人工翻被 STOP、先翻计划被判级联红), 用户拍板「读原设计文档定意图, grilling, 然后改」; 设计意图核实(26-12-01-2202 I3/I4/D3-D4 + 26-12-07-0456 收编面)与全库 19 份无步骤 Open task 盘点后, 一轮 grilling 四问全按推荐定案。</li>
+  <li><span class="tag">R1 · 26-12-12-0832</span> 评审r1三条fix落地: F1(rc=1文案追加--define指路为有意增强,§03/§04三处验收表述对齐) + F2(测试注释对齐progress_status语义) + F3(补blocked绿路径与终态拒登记两组合面守阵test_step_define_blocked_green_path_and_terminal_rejects); 修3/入池0</li>
+</ul>
+
+</div>
+</body>
+</html>

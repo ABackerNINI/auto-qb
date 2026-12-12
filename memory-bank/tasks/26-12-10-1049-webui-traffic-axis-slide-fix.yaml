@@ -2,9 +2,13 @@ key: webui-traffic-axis-slide-fix
 topic: webui-traffic-axis-slide-fix
 plan: memory-bank/plans/26-12-10-1049-plan-webui-traffic-axis-slide-fix.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: close
+  state: done
+  evidence: '计划S1-S5实施+主验收+回归修复全落地: 轴单域贯穿/判据反转/辉光末段去重/隐藏收口redraw/回场判据; Y轴速度刻度钉+重影根治G13b; code-review复评零新增(计划26-12-12-0713收口)'
+  updated: 2026-12-12 08:02
 events:
 - time: 2026-12-10 10:55
   command: kb.wrap
@@ -26,5 +30,15 @@ events:
   step: ''
   from: ''
   to: '收尾回归修复: Y轴刻度axis.stroke回调抵消本帧位移(drawAxes段首恢复)只钉速度刻度; 偶发4曲线整条重影根治=判定帧y档无条件钉真值档移出haveVp门使u.scales.y.max恒等anim.yMax+辉光yOf改u.valToPos同源; 新增beat_gate G13b(span缺席仍钉y)与e2e重影判据, 反向验证G13b精准红; test.full 7671pass/99%, code-review复评零新增'
+- time: 2026-12-12 07:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划doc-status翻Done: S1-S5实施+主验收+回归修复(Y轴速度刻度钉+重影根治G13b)全落地; task YAML无步骤, Done由机器级联管住不手动翻'
+- time: 2026-12-12 08:02
+  command: kb.step
+  step: close
+  from: open
+  to: done
 hold: ''
-checksum: 984ddacf296f93cf0fd7702d0e02caf76a2dd830b402b628aa774fc926d4a6fe
+checksum: e276bcaa68628c76fc81a20b775e34cb8e639c4ad90a7fc2aa71743784c33501

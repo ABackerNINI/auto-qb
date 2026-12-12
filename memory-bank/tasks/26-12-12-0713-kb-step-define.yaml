@@ -1,0 +1,56 @@
+key: kb-step-define
+topic: kb-step-define
+plan: memory-bank/plans/26-12-12-0713-plan-kb-step-define.html
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: s1-engine
+  state: done
+  evidence: 'task_state.py step 子命令增 --define: step 不存在+旗标时原子登记(id任意/state词表同源/evidence·reason必填照旧), 事件from=open过_event_problems, 走既有events+checksum+级联; 无旗标未知步rc=1文案带指路; 既有迁移校验块包进step非空分支(首版遗漏致NoneType崩溃,守阵抓到已修)'
+  updated: 2026-12-12 08:03
+- id: s2-guards
+  state: done
+  evidence: 'tests/unit/test_memory_bank_task_state.py 增3用例+文件头测试计划同步: 登记即Done+plan级联Done+事件形态过--check / 缺evidence·reason与词表外state全rc=1零写盘 / 幂等不写盘+done终态重开仍拒(旗标不绕过词表); 红绿双验(无旗标拒绝面逐字节不变); test.one 52 passed全绿'
+  updated: 2026-12-12 08:03
+- id: s3-docs
+  state: done
+  evidence: kb包config.toml kb.step note与memory-bank SKILL.md tasks节补--define用法一行; flip_status拦行Done指路文案加--define; doc.caps零债务
+  updated: 2026-12-12 08:03
+- id: s4-close
+  state: done
+  evidence: '新通道收口三份卡死计划: baseline-slice-auto-prune/command-silent-success/webui-traffic-axis-slide-fix 各登记close步(done+证据)自动级联Done, 三份task与三份计划doc-status全Done, 无一处手动翻'
+  updated: 2026-12-12 08:03
+events:
+- time: 2026-12-12 08:03
+  command: kb.step
+  step: s1-engine
+  from: open
+  to: done
+- time: 2026-12-12 08:03
+  command: kb.step
+  step: s2-guards
+  from: open
+  to: done
+- time: 2026-12-12 08:03
+  command: kb.step
+  step: s3-docs
+  from: open
+  to: done
+- time: 2026-12-12 08:03
+  command: kb.step
+  step: s4-close
+  from: open
+  to: done
+- time: 2026-12-12 08:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'kb.step增--define显式登记修复无步骤task无法Done的状态机漏洞(计划26-12-12-0713): 引擎+守阵3用例+文档面落地, 三份卡死计划经新通道级联Done, test.one 52 passed'
+- time: 2026-12-12 08:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审0blocker: 2条值得考虑当场修(SKILL.md口径对齐已有步骤task补步同走/flag help与note补终态拒登记), 5条仅记录; test.one 52 passed复绿'
+hold: ''
+checksum: 7937f0f1c9637658c32fe931b0dc9de3a995a04f1d60ed74831819b5b0b18f1f

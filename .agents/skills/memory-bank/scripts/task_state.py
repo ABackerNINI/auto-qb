@@ -9,6 +9,9 @@
   plan topic/path 或旧 topic; 也可用 `--key/--issue/--plan` 显式给): `state` = open/done/blocked; `done` 必带 `--evidence`,
   `blocked` 必带 `--reason`(存进该 step 的 evidence)。同状态重复 = 幂等空操作(不写盘/不追加事件)。
   已知迁移: open→done/blocked, blocked→open/done; done 为步骤终态, 重开走显式迁移(本批不提供)。
+  建档时未定义步骤(计划 `26-12-12-0713`): 带 `--define` 旗标可对现有 task **显式登记新步骤**
+  (id 任意、state 词表同源、done/blocked 必填约束照旧), 走同一套 events+checksum+级联;
+  无旗标对未知步骤保持 rc=1 (fail-fast, 拼错 id 不静默建档)。
 - `kb.state --hold "<理由>"` / `kb.state --clear-hold`: 只改 hold, 写自己的 bookkeeping 事件
   (`step` 留空, `from`/`to` 记 hold 旧值/新值), 重算 checksum; 与 `kb.step` 同一套级联。
   hold 必须配 topic (`kb.state <topic> --hold ...`)。**自动 Done 的任务仍可设/清 hold** —— 工作
@@ -241,9 +244,13 @@ def do_step(args) -> int:
         return _fail(terminal)
 
     step = next((s for s in data["steps"] if s["id"] == args.step_id), None)
-    if step is None:
+    defining = step is None and getattr(args, "define", False)
+    if step is None and not defining:
         known = ", ".join(s["id"] for s in data["steps"]) or "(空)"
-        return _fail(f"topic {args.topic!r} 无步骤 {args.step_id!r} —— 现有步骤: {known}")
+        return _fail(
+            f"topic {args.topic!r} 无步骤 {args.step_id!r} —— 现有步骤: {known}; "
+            "确需登记新步骤用 --define 显式旗标 (计划 26-12-12-0713, 拼错 id 不静默建档)"
+        )
 
     to = args.state
     if to not in task_yaml.STEP_STATES:
@@ -254,24 +261,34 @@ def do_step(args) -> int:
     if to == "blocked" and not (args.reason or "").strip():
         return _fail("blocked 必须带 --reason '阻塞原因' —— 原因会存进该 step 的 evidence")
 
-    frm = step["state"]
-    if frm == to:
-        print(f"步骤 {args.topic}/{args.step_id} 已是 {to} —— 幂等, 无改动 (不写盘、不追加事件)")
-        return 0
-    if to not in STEP_TRANSITIONS.get(frm, ()):
-        allowed = " / ".join(STEP_TRANSITIONS.get(frm, ())) or "无(终态)"
-        return _fail(f"非法迁移 {args.topic}/{args.step_id}: {frm} → {to} —— {frm} 只允许: {allowed}; "
-                     "重开已完成步骤属显式迁移(本批未提供)")
+    if step is not None:
+        frm = step["state"]
+        if frm == to:
+            print(f"步骤 {args.topic}/{args.step_id} 已是 {to} —— 幂等, 无改动 (不写盘、不追加事件)")
+            return 0
+        if to not in STEP_TRANSITIONS.get(frm, ()):
+            allowed = " / ".join(STEP_TRANSITIONS.get(frm, ())) or "无(终态)"
+            return _fail(
+                f"非法迁移 {args.topic}/{args.step_id}: {frm} → {to} —— {frm} 只允许: {allowed}; "
+                "重开已完成步骤属显式迁移(本批未提供)"
+            )
 
     moment = timekit.now()
     stamp = moment.strftime(timekit.TIME_FMT)
     evidence = (args.evidence or "").strip() if to == "done" else (args.reason or "").strip() if to == "blocked" else ""
-    steps = []
-    for item in data["steps"]:
-        if item["id"] == args.step_id:
-            steps.append({"id": item["id"], "state": to, "evidence": evidence, "updated": stamp})
-        else:
-            steps.append(dict(item))
+    if step is None:
+        # --define 登记路径: 新步骤一次落位到目标 state; 事件 from 取词表内语义起点 open
+        # (_event_problems 要求 kb.step 事件的 from/to 都在 STEP_STATES, 不引入空串新形态)
+        frm = "open"
+        steps = [dict(item) for item in data["steps"]]
+        steps.append({"id": args.step_id, "state": to, "evidence": evidence, "updated": stamp})
+    else:
+        steps = []
+        for item in data["steps"]:
+            if item["id"] == args.step_id:
+                steps.append({"id": item["id"], "state": to, "evidence": evidence, "updated": stamp})
+            else:
+                steps.append(dict(item))
     new_data = dict(data)
     new_data["steps"] = steps
     new_data["events"] = [
@@ -289,10 +306,11 @@ def do_step(args) -> int:
     rc, changed = _write_and_cascade(path, new_data, root, mb, moment, "kb.step")
     if rc != 0:
         return rc
-    print(
-        f"已记账 {data['key']}/{args.step_id}: {frm} → {to} "
-        f"(events+checksum 同落, task status={new_data['status']}; 级联 {len(changed)} 份关联文档)"
-    )
+    if step is None:
+        head = f"已登记 {data['key']}/{args.step_id}: 登记即 {to}"
+    else:
+        head = f"已记账 {data['key']}/{args.step_id}: {frm} → {to}"
+    print(f"{head} (events+checksum 同落, task status={new_data['status']}; 级联 {len(changed)} 份关联文档)")
     if getattr(args, "show_zero", False):
         print("剩余人工 0 项(判断 0 · 条件 0 · 机械 0)")
     print(f"NEXT: commands run kb.wrap --topic {data['key']} --did '一句话说清本轮做了什么'")
@@ -652,6 +670,12 @@ def main(argv: list[str] | None = None) -> int:
     p_step.add_argument("state", help="open / done / blocked")
     p_step.add_argument("--evidence", help="done 必填: 完成证据")
     p_step.add_argument("--reason", help="blocked 必填: 阻塞原因(存进 step.evidence)")
+    p_step.add_argument(
+        "--define",
+        action="store_true",
+        help="显式登记新步骤: 目标步骤不存在时按 state 登记(仍受 evidence/reason 必填约束); "
+        "漏旗标对未知步骤保持 rc=1; 终态(Done/Dropped)任务拒登记"
+    )
     p_step.add_argument("--show-zero", action="store_true", help="打印零值断言行「剩余人工 0 项」(默认隐藏, NEXT 照旧)")
     p_step.add_argument("--root")
     p_step.add_argument("--mb-dir")

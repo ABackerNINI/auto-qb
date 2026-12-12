@@ -2,9 +2,13 @@ key: command-silent-success
 topic: command-silent-success
 plan: memory-bank/plans/26-12-10-1112-plan-command-silent-success.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: close
+  state: done
+  evidence: '计划s2试点/s3批量/s4收口+接缝终审全落地: doc.caps默认静默/kb.step·status·bump零值行收进--show-zero/kb.check四守卫--quiet+引擎quiet_ok/howto收录分类必答(计划26-12-12-0713收口)'
+  updated: 2026-12-12 08:02
 events:
 - time: 2026-12-10 11:22
   command: kb.wrap
@@ -31,5 +35,15 @@ events:
   step: ''
   from: ''
   to: '接缝终审 3 条文档修正: quiet_ok 旗标面描述对齐实现(含 stream/单命令), pytest 类补引擎一条 [ok], 计划变更记录补 R4 旗标拆分'
+- time: 2026-12-12 07:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划doc-status翻Done: s2试点/s3批量/s4收口/接缝终审全落地; task YAML无步骤, Done由机器级联管住不手动翻'
+- time: 2026-12-12 08:02
+  command: kb.step
+  step: close
+  from: open
+  to: done
 hold: ''
-checksum: 79ab507be2f6ddb24433965f9457fbf2e276987bb1967894ab0133433b54092e
+checksum: 362cf580ac42872838b185d4f59f02c4e0a703a57d144fc5af695e4890af4806
