@@ -22,9 +22,10 @@ user-invocable: true
 | `run <task>`          | 校验前置后执行,超时按失败计; **常规路径只用它**          |
 | `list [包路径] [--all]` | 列出可用 task 与「何时用」; `--all` 或给包路径展开全部    |
 | `show <task>`         | 打印展开命令与 `doc` 指针,不执行(排障/自证)           |
+| `usage [--days N] [--by-repo]` | 只读汇总近 N 天 human 调用的 Top N 与零调用清单,给命令升降级/瘦身做依据 |
 | `add`                 | 收录新命令进包(默认 dry-run)                     |
 
-首次 `commands run <task>` **直接试跑**, 报 command not found 才按 [wrapper.md](references/wrapper.md) 装一次(幂等); 安装本体见该文。
+首次 `commands run <task>` **直接试跑**, 报 command not found 才按 [wrapper.md](references/wrapper.md) 装一次(幂等); 安装本体见该文。引擎现在为每次 `run` 静默记一条本地流水(成败/耗时/仓库哈希/source), 写失败不影响 run; `usage` 默认只数 human。
 
 ## 调用纪律
 

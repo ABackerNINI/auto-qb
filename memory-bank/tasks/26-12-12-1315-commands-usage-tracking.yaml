@@ -27,5 +27,10 @@ events:
   step: ''
   from: ''
   to: '第2批读取侧: 新增只读usage子命令, 默认近30天human跨clone合并Top10与全量零调用清单, --days/--by-repo按自然日窗口与仓库分组, 二级登记dev.usage不动一级守卫'
+- time: 2026-12-12 14:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '第3批文档与守卫: commands SKILL.md 增usage用途与本地流水事实, 测试头部清单同步并新增六条用例覆盖四类结局/写失败无感/source过滤/零调用/跨clone自然日窗口/二级登记'
 hold: ''
-checksum: 41674f1a6c5a0a227c72e161b4f443e5cc86c194911d1c89a36cb1d6ac27a668
+checksum: 55804adc1b44dc2e34586666b6d3e70b1ac56f78c2629515241e82ebbf86f136

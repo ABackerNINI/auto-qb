@@ -43,14 +43,22 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_shell_decodes_gbk_child_output: 子进程交回 GBK 字节(kb.index 实测形态)时, `_shell` 返回的文本必须可读
 - test_shell_failure_keeps_rc: 非 0 退出码照旧传出去(解码改动不能吞掉失败)
 - test_engine_flag_surface_has_both_quiet_flags: 引擎旗标面守阵 —— silent_success / quiet_ok 都在 TASK_KEYS 且从真实配置解析得出, 收录引导点名的两个旗标不能凭空消失(计划 26-12-10 第4步)
+- test_usage_records_four_outcomes: 调用流水四类结局(成功 / 执行失败 / 前置失败 / 未知 id)各留一行, rc 记 0/1, 字段白名单不记参数
+- test_usage_write_failure_does_not_change_run_output: 流水根目录不可写时 run 成功/失败的输出与退出码逐字不变, stderr 无新增
+- test_usage_source_filtering: gate(skip 环境变量) / test(PYTEST_CURRENT_TEST) / human 照实记 source, usage 默认只数 human
+- test_usage_zero_call_lists_full_tier_universe: 零调用一级/二级清单以当前 tier 全集为底, 有调用的那条不进清单
+- test_usage_cross_repo_merge_and_natural_day_window: 跨 clone 合并计数, --by-repo 按仓库根哈希分组, 近 N 天按自然日边界(窗口外/test 源不计)
+- test_usage_registered_tier2_without_touching_tier1_guard: usage 登记二级, 一级条数上限守卫原样保持
 """
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import subprocess
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -811,3 +819,174 @@ def test_engine_flag_surface_has_both_quiet_flags():
     tree = mod.C.load_tree()
     assert tree.tasks["test.full"].silent_success is True
     assert tree.tasks["kb.check"].quiet_ok is True
+
+
+# ---------------------------------------------------------------- 本地调用流水(计划 26-12-12-1315)
+
+
+def _usage_cfg() -> str:
+    """合成包树: 成功 / 执行失败 / 前置失败三条, 子进程由假 _shell 接管。"""
+    return _cfg(
+        "demo",
+        '\n[tasks."demo.ok"]\nrun = ["echo OK"]\nwhen = "ok"\n'
+        '\n[tasks."demo.fail"]\nrun = ["echo FAIL"]\nwhen = "fail"\n'
+        '\n[tasks."demo.pre"]\nrun = ["echo PRE_OK"]\nwhen = "pre"\nrequires = ["echo GATE"]\n',
+    )
+
+
+def _usage_setup(monkeypatch, tmp_path, cfg: str | None = None):
+    """临时目录合成包树 + 临时流水根 + 固定仓库根; 不碰真实 ~/.auto-qb 与真实 .commands/。"""
+    mod = _engine()
+    tree = _tree_at(tmp_path, {"demo/config.toml": cfg or _usage_cfg()})
+    repo = tmp_path / "repo"
+    repo.mkdir(exist_ok=True)
+    usage_root = tmp_path / "usage"
+    monkeypatch.setattr(mod.C, "load_tree", lambda: tree)
+    monkeypatch.setattr(mod.C, "find_root", lambda: repo)
+    monkeypatch.setattr(mod, "_utf8_self_stdio", lambda *a, **k: None)
+    monkeypatch.setenv(mod.USAGE_DIR_ENV, str(usage_root))
+    monkeypatch.delenv(mod.USAGE_SKIP_ENV, raising=False)
+    return mod, tree, repo, usage_root
+
+
+def _patch_usage_shell(monkeypatch, mod) -> None:
+    def fake(cmd, timeout, env=None):
+        if cmd == "echo GATE":
+            return False, "前置炸了"
+        if cmd == "echo FAIL":
+            return False, "boom"
+        return True, "ok"
+
+    monkeypatch.setattr(mod, "_shell", fake)
+
+
+def _usage_lines(root: Path, repo: str) -> list[dict]:
+    path = root / repo / (date.today().isoformat() + ".jsonl")
+    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+
+def _write_usage_line(root: Path, repo: str, day: date, task: str, source: str = "human") -> None:
+    target = root / repo / (day.isoformat() + ".jsonl")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    rec = {"ts": day.isoformat() + "T00:00:00+08:00", "task": task, "rc": 0, "ms": 1, "repo": repo, "source": source}
+    with target.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+def test_usage_records_four_outcomes(monkeypatch, tmp_path):
+    """dispatch 钩子覆盖四类结局: 成功 / 执行失败 / 前置失败 / 未知 id(SystemExit)各一行, rc 正确。"""
+    mod, _tree, repo, usage_root = _usage_setup(monkeypatch, tmp_path)
+    _patch_usage_shell(monkeypatch, mod)
+    assert mod.main(["run", "demo.ok"]) == 0
+    assert mod.main(["run", "demo.fail"]) == mod.FAILED
+    assert mod.main(["run", "demo.pre"]) == mod.STOP
+    with pytest.raises(SystemExit):
+        mod.main(["run", "demo.no-such-task"])
+    rows = _usage_lines(usage_root, mod._repo_hash12(repo))
+    assert [(r["task"], r["rc"])
+            for r in rows] == [("demo.ok", 0), ("demo.fail", 1), ("demo.pre", 1), ("demo.no-such-task", 1)]
+    assert all(set(r) == {"ts", "task", "rc", "ms", "repo", "source"} for r in rows), "字段白名单: 不记参数/harness"
+    assert all(r["repo"] == mod._repo_hash12(repo) for r in rows)
+
+
+def test_usage_write_failure_does_not_change_run_output(monkeypatch, tmp_path, capsys):
+    """写入根不可写时, 成功与失败两条路径的输出/退出码逐字等于可写时, stderr 无新增。"""
+    mod, _tree, _repo, usage_root = _usage_setup(monkeypatch, tmp_path)
+    _patch_usage_shell(monkeypatch, mod)
+
+    class _Clock:
+        @staticmethod
+        def time():
+            return 1000.0  # 钉住 [ok]/[FAIL] 行里的耗时, 让逐字比对成立
+
+        @staticmethod
+        def perf_counter():
+            return 2000.0
+
+    monkeypatch.setattr(mod, "time", _Clock)
+    blocked = tmp_path / "not-a-dir"
+    blocked.write_text("file", encoding="utf-8")
+
+    def once(root: Path, task: str):
+        monkeypatch.setenv(mod.USAGE_DIR_ENV, str(root))
+        rc = mod.main(["run", task])
+        out, err = capsys.readouterr()
+        return rc, out, err
+
+    for task in ("demo.ok", "demo.fail"):
+        bad = once(blocked / "child", task)
+        good = once(usage_root, task)
+        assert bad == good, f"{task}: 写失败改变了 run 的输出或退出码"
+        assert bad[2] == "", "钩子不得往 stderr 吐字"
+    assert _usage_lines(usage_root, mod._repo_hash12(tmp_path / "repo")), "可写侧确实落了流水, 对照有效"
+
+
+def test_usage_source_filtering(monkeypatch, tmp_path, capsys):
+    """skip 环境变量标 gate, pytest 环境变量标 test, 其余 human; 默认 usage 只数 human。"""
+    mod, _tree, repo, usage_root = _usage_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(mod, "cmd_run", lambda args: 0)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    assert mod.main(["run", "demo.ok"]) == 0
+    monkeypatch.setenv(mod.USAGE_SKIP_ENV, "1")
+    assert mod.main(["run", "demo.ok"]) == 0
+    monkeypatch.delenv(mod.USAGE_SKIP_ENV, raising=False)
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/unit/demo.py::test_x")
+    assert mod.main(["run", "demo.ok"]) == 0
+    rows = _usage_lines(usage_root, mod._repo_hash12(repo))
+    assert [r["source"] for r in rows] == ["human", "gate", "test"]
+    capsys.readouterr()
+    assert mod.main(["usage", "--days", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "/ source=human / 共 1 次" in out
+    assert "    1  demo.ok" in out
+
+
+def test_usage_zero_call_lists_full_tier_universe(monkeypatch, tmp_path, capsys):
+    """零调用清单以当前 tier 名单为全集: 有调用的删掉, 其余一级/二级全列出。"""
+    cfg = _cfg(
+        "demo",
+        _task("demo.called", "pin = true") + _task("demo.one") + _task("demo.two", "tier = 2"),
+    )
+    mod, _tree, _repo, usage_root = _usage_setup(monkeypatch, tmp_path, cfg)
+    _write_usage_line(usage_root, mod._repo_hash12(tmp_path / "repo"), date.today(), "demo.called")
+    assert mod.main(["usage"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    zero1 = next(ln for ln in lines if ln.startswith("零调用一级"))
+    zero2 = next(ln for ln in lines if ln.startswith("零调用二级"))
+    assert "demo.one" in zero1 and "demo.called" not in zero1
+    assert "demo.two" in zero2 and "demo.called" not in zero2
+    assert "(1)" in zero1 and "(1)" in zero2
+
+
+def test_usage_cross_repo_merge_and_natural_day_window(monkeypatch, tmp_path, capsys):
+    """跨 clone 合并 / --by-repo 分仓 / 自然日窗口: 边界当天计入, 前一天与 test 源不计。"""
+    mod, _tree, _repo, usage_root = _usage_setup(monkeypatch, tmp_path)
+    repo_a, repo_b = mod._repo_hash12(Path("clone-A")), mod._repo_hash12(Path("clone-B"))
+    today = date.today()
+    edge = today - timedelta(days=2)
+    for repo in (repo_a, repo_b):
+        _write_usage_line(usage_root, repo, today, "demo.ok")
+    _write_usage_line(usage_root, repo_b, edge, "demo.ok")
+    _write_usage_line(usage_root, repo_a, edge, "demo.ok", source="test")
+    _write_usage_line(usage_root, repo_a, today - timedelta(days=3), "demo.ok")
+    _write_usage_line(usage_root, repo_b, today - timedelta(days=1), "demo.fail")
+
+    assert mod.main(["usage", "--days", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "/ source=human / 共 4 次" in out
+    assert "    3  demo.ok" in out and "    1  demo.fail" in out
+    assert "/ source=human / 共 5 次" not in out
+
+    assert mod.main(["usage", "--days", "2", "--by-repo"]) == 0
+    grouped = capsys.readouterr().out
+    assert repo_a in grouped and repo_b in grouped
+    assert f"  {repo_b}" in grouped
+    assert "按仓库根分组:" in grouped
+
+
+def test_usage_registered_tier2_without_touching_tier1_guard():
+    """usage 只做二级登记; 一级条数守卫的口径与上限保持原样。"""
+    mod = _engine()
+    assert mod.C.load_tree().tasks["dev.usage"].tier == mod.C.TIER2
+    one = _default_view_tier1()
+    assert one and len(one) <= MAX_TIER1_TASKS
