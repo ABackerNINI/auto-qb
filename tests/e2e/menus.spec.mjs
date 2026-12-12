@@ -1,6 +1,6 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { baseUrl, SKINS } from './harness.mjs';
+import { baseUrl, SKINS, SKINS_ALL } from './harness.mjs';
 import { CMD_RESULT, requireMode } from './lib/mode.mjs';
 import { collectRuntimeErrors, installRuntimeErrorGuard } from './lib/errors.mjs';
 import { readInst } from './lib/vm.mjs';
@@ -168,6 +168,76 @@ const reannounceTap = (/** @type {import('@playwright/test').Page} */ page) => {
   };
   page.on('request', onReq);
   return { hits, off: () => page.off('request', onReq) };
+};
+
+/** 删除确认框视觉精修回归主体: 由 SKINS 默认矩阵与 SKINS_ALL 补足矩阵共用, 避免四皮肤 CSS 改动只验两套。 */
+const hoverLayerRegression = async (page, skin) => {
+  requireMode(test, { cmdResult: ['ok'] });
+  await openApp(page, skin);
+  await tab(page, 'torrents').click();
+  await expect(page.locator('.torrent-row').first()).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => {
+    const vm = document.querySelector('#app')._vnode.component.proxy;
+    const g = vm.decoratedGroups.find((x) => x && !x.virtual && x.members && x.members.length > 1);
+    return void vm._deleteFlow({ keys: [], hashes: [g.members[0].hash], title: '删除该种子' });
+  });
+  await expect(page.locator('.modal')).toBeVisible({ timeout: 5_000 });
+  await page.locator('.modal').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  const report = page.locator('.del-opts .del-opt').first();
+  const lock = report.locator('.del-lock');
+  const danger = page.locator('.del-opts .del-opt.danger');
+
+  // 读取 hover 态颜色前等过渡落定(否则读到过渡起点的透明色)
+  const settle = (loc) => loc.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))));
+  await report.locator('.del-opt-main').hover();
+  await settle(report);
+  const hover = await page.evaluate(() => {
+    const row = document.querySelector('.del-opts .del-opt:not(.is-gated)');
+    const m = row.querySelector('.del-opt-main');
+    const l = row.querySelector('.del-lock');
+    const cs = (el) => getComputedStyle(el);
+    return {
+      mainBg: cs(m).backgroundColor, lockBg: cs(l).backgroundColor,
+      mainH: m.getBoundingClientRect().height, lockH: l.getBoundingClientRect().height,
+    };
+  });
+  expect(hover.mainBg, 'hover 时锁格与主按钮底色一致').toBe(hover.lockBg);
+  expect(hover.mainBg, 'hover 底色不得透明').not.toBe('rgba(0, 0, 0, 0)');
+  expect(Math.abs(hover.mainH - hover.lockH), '锁格与主按钮等高').toBeLessThan(1);
+  await lock.hover();
+  await settle(report);
+  expect(await lock.evaluate((el) => getComputedStyle(el).backgroundColor),
+    'hover 锁本体时与整行同底色').toBe(hover.mainBg);
+
+  // 颜色令牌按当前皮肤现算, 不写死 RGB —— 四套皮肤同口径。
+  const token = (name) => page.evaluate((n) => {
+    const probe = document.createElement('span');
+    probe.style.borderColor = `var(${n})`;
+    document.querySelector('.modal.del-compact').appendChild(probe);
+    const value = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    return value;
+  }, name);
+  const info = await token('--del-info');
+  const dangerColor = await token('--del-danger');
+  const borderOf = (loc) => loc.evaluate((el) => getComputedStyle(el).borderTopColor);
+  await report.hover();
+  await settle(report);
+  expect(await borderOf(report), '汇报项 hover 边框用信息色而非危险色').toBe(info);
+  await danger.hover();
+  await settle(danger);
+  expect(await borderOf(danger), '删除文件项 hover 边框保留危险色').toBe(dangerColor);
+
+  await page.locator('.del-opts .del-opt').nth(1).locator('.del-opt-main').click();
+  const ok = page.locator('.modal-actions .bt.danger-solid');
+  await expect(ok).toBeDisabled();
+  await ok.hover();
+  await expect(page.locator('.aq-tip')).toBeVisible({ timeout: 3_000 });
+  const layers = await page.evaluate(() => ({
+    tip: Number(getComputedStyle(document.querySelector('.aq-tip')).zIndex),
+    mask: Number(getComputedStyle(document.querySelector('.modal-mask')).zIndex),
+  }));
+  expect(layers.tip, 'tooltip 层级须高于确认框遮罩').toBeGreaterThan(layers.mask);
 };
 
 for (const skin of SKINS) {
@@ -1089,6 +1159,10 @@ for (const skin of SKINS) {
         expect(Math.abs((await height()) - before), '禁用原因走 tooltip, 勾选前后窗口高度不变').toBeLessThan(1);
       });
 
+      /* 视觉精修回归(用户实测): 锁与主按钮 hover 同底色同高、非危险项 hover 不吃危险色边框、
+       * 框内 tooltip 层级高于模态遮罩 —— 三者都是"看着不对但功能没坏"的静默回归面。 */
+      test('删除确认框: hover 底色/边框语义与 tooltip 层级 @fast', async ({ page }) => hoverLayerRegression(page, skin));
+
       /* §3.8 拒单档(e2e 可达性): 桩 --cmd-result reject 只伪造「status=error +
        * code=partial_group」回执, 不跑后端判定。前端必须按 code 分流(拒单文本带用户可控
        * 组名, 文本关键词不可靠), 一句结论 + 一句下一步, 且整批未执行时选择必须留下。 */
@@ -1122,5 +1196,12 @@ for (const skin of SKINS) {
         expect(await readInst(page, '(vm.selMembers || []).length'), '失败不清空选择').toBe(1);
       });
     });
+  });
+}
+
+/* 四皮肤同口径补足: console/flux 不在默认 SKINS 矩阵, 样式/几何回归用 SKINS_ALL 补跑。 */
+for (const skin of SKINS_ALL.filter((s) => !SKINS.includes(s))) {
+  test(`皮肤 ${skin} · 删除确认框 hover 底色/边框语义与 tooltip 层级 @fast`, async ({ page }) => {
+    await hoverLayerRegression(page, skin);
   });
 }

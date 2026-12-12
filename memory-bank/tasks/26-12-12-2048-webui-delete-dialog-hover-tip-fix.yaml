@@ -1,0 +1,20 @@
+key: webui-delete-dialog-hover-tip-fix
+topic: webui-delete-dialog-hover-tip-fix
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-12 20:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '删除确认框三项视觉修复: 锁格 hover 与主按钮同底色且等高, 汇报项 hover 改信息色边框(仅删文件项保留危险色), 全局 .aq-tip z-index 90->136 高于确认框 130 避免遮挡; 四皮肤同步 + e2e 回归'
+- time: 2026-12-12 21:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 发现测试只覆盖两套皮肤: 抽出 hoverLayerRegression 供 SKINS_ALL 补跑 console/flux; r2 复评双面零发现; 修 1/入池 0/检 1/1/轮 2'
+hold: ''
+checksum: c880f189781564747f638f99ec1aee941ab9cccda6f8d0c19e78a0c32516c4db

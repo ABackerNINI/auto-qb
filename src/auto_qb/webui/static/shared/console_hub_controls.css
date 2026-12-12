@@ -330,7 +330,7 @@
    ========================================================================== */
 .aq-tip {
   position: fixed;
-  z-index: 90; /* 高于 .hb-pop(60)/抽屉(80), 低于确认框一族(100+): 提示不盖住点开的上层 */
+  z-index: 136; /* 高于确认框(130)/above-full-modal 菜单(135), 低于 HR 浮层(140): 框内禁用原因等提示不再被模态遮住 */
   max-width: min(360px, calc(100vw - 16px));
   padding: 7px 11px;
   background: var(--bg-elev);
