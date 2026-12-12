@@ -1,0 +1,15 @@
+key: memory-bank-report-status-guard
+topic: memory-bank-report-status-guard
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-12 12:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 两份坑档报告 doc-status 翻 Done; 新增 test_docs_forms::test_reports_are_done 守卫; doc-forms 状态词节同步机检指针; 评审 r1 两条发现已修
+hold: ''
+checksum: b4ea7b36a9f6e05094a310afd52065e662eb66035c1c7c288c2f1b579f3c7962

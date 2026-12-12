@@ -11,6 +11,7 @@
 - test_plans_reports_have_no_md: `plans/` 与 `reports/` 里除 `_index.md` 外没有 `.md` (制品一律单文件 HTML); 点名存档特例白名单 `ARCHIVE_MD_EXCEPTIONS` 例外且特例文件必须真实在场 (2026-11-17 用户拍板, 保真优先保 .md)
 - test_artifacts_meta_complete: 每份计划/报告的 `doc-*` meta 齐且 `doc-type` 与所在目录一致
 - test_status_vocabulary: `doc-status` ∈ 5 词表 (`Open` / `In Progress` / `Done` / `Dropped` / `Superseded`)
+- test_reports_are_done: report 出厂即 `Done`, 停在 `Open`/`In Progress` 判红 (退役走 `Dropped`/`Superseded`); 手写头部把 report 写成 `In Progress` 的漏翻在此判红 (2026-12-12)
 - test_doc_map_flags_unknown_status: `gen_doc_map.check_status_vocabulary` 表外值退码 1 / 合法值与空值放行
 - test_status_vocabulary_is_single_point: 生成器与守卫引用同一份 `_common.DOC_STATUSES` (不手抄副本)
 - test_new_artifact_naming: `doc-added ≥ 26-09-24` 的新件必须带 type token (`YY-MM-DD-HHMM-<type>-<topic>.html`)
@@ -109,6 +110,18 @@ def test_status_vocabulary() -> None:
         if status not in STATUSES:
             bad.append(f"{path.name}: doc-status={status!r}")
     assert not bad, f"状态词不在 5 词表 {STATUSES} 内:\n  " + "\n  ".join(bad)
+
+
+def test_reports_are_done() -> None:
+    """report 出厂即 `Done` (`doc-forms.md` 状态词节): 停在 `Open`/`In Progress` 判红, 退役只走 `Dropped`/`Superseded`。"""
+    bad = []
+    for path in sorted(REPORTS.glob("*.html")):
+        status = _meta(path).get("doc-status")
+        if status is None:
+            bad.append(f"{path.name}: 缺 doc-status meta")
+        elif status not in ("Done", "Dropped", "Superseded"):
+            bad.append(f"{path.name}: doc-status={status!r}")
+    assert not bad, "report 不得停在 Open/In Progress (出厂即 Done, 退役只走 Dropped/Superseded):\n  " + "\n  ".join(bad)
 
 
 def test_new_artifact_naming() -> None:
