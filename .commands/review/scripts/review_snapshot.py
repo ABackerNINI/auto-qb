@@ -2,25 +2,34 @@
 
 pack 每轮把当前工作树拍成快照(tree hash: 临时 index `read-tree HEAD` + `add -A` + `write-tree`,
 不碰真实 index, 尊重 .gitignore), 落 clone 本地 gitignored 缓存 `.review-cache/snapshot.json`;
-下一轮 pack 现算「自本批首轮快照累计的可评增量行数 + 本轮批级敏感面/红线」:
+下一轮 pack 现算「自本批首轮快照累计的可评增量行数 + 本轮批级红线」(批级敏感面照记进记录, 只作信息):
 
 - 增量行数 = **本批首条有效树 -> 当前工作树树** 的 numstat 增+删 和(首条有效树 = 首轮 pack
   快照, 即评审看到的那棵树; 增量是"自评审以来累计改了多少", 只随修复单调增长), 只数可评路径
   (review_content._counted, 与闸门行数实算同源); 二进制("-")不计行、其内容不做关键词扫描
   (跟踪态; 未跟踪二进制走批级全文扫描 —— 与 pack 预警面同口径)。
-- 阈值 30 行(计划 D2): 增量 ≤30 且批级敏感面/红线为空 -> 自查通道允许; 超线或触面 -> 关闭
-  (必须重派复评)。批级敏感面/红线由 pack 现算传入(与本轮 pack 的预警行同源)。
+- 阈值 SELFCHECK_LINE_LIMIT(100 行; 计划 26-11-29-0135 D2 定 30, 26-12-13-1355 D6 提到 100): 增量
+  ≤阈值 且批级红线为空 -> 自查通道允许; 超线或触红线 -> 关闭(首轮后须复评一轮; 复评之后不看行数,
+  见下面「去向行」)。批级敏感面不再否决自查(D6), 快照记录里照旧记 sensitive(信息用; 「触敏感面必须评」
+  那条规则不变)。两者由 pack 现算传入。
 - **累计口径防洗**(评审 blocker): 大修判关闭后, 补 1 行再 pack 不会把增量洗成 1 —— 增量恒按
-  首轮评审树累计。复评轮之后的再修同样按累计口径放不放行(多算不少算, fail-closed 方向安全)。
+  首轮评审树累计。复评轮之后的再修同样按累计口径记(多算不少算; 但复评后的去向不看行数, 见「去向行」)。
 - fail-closed: 快照捕获失败 / 上轮快照缺失 / 缓存损坏 / 增量不可判定 -> 增量记 None, 自查通道
   关闭 —— 闸门见 None 判红, 不猜、不按「疑似小改」放行。缓存曾损坏的批次另有专用状态
   baseline_invalid: 本批基线永久失效(到换锚点), 输出行明说「重跑 pack 不会恢复」。
-- 「本轮无 blocker 修复」不在这里判: 那是 SKILL 侧条件, 由提交闸门从 trailer 的 `blocker N` 机检
-  (blocker ≥ 1 时 `· 自查` 一律无效)。
+- 去向行(selfcheck_line, 计划 26-12-13-1355 D6 修复循环封顶两轮): 快照记录只答「累计修复多少行、
+  自查资格有没有被快照层面否决」; 评过几轮、最新一轮有没有修 blocker 来自台账(轮次历史不在快照里),
+  由 review_pack 取好后当参数传进来(本模块不能 import review_handoff: handoff 模块级 import pack,
+  pack 模块级 import 本模块, 再反向就是环)。去向判定单点 review_content.resolve_after_fix:
+  首轮后 可自查闭合 / 复评一轮; 复评后 直接收批 / 又修 blocker 再核一轮。没有已收的轮不下结论 ——
+  首轮记录照旧给首轮行, 最新一轮未收件或台账不可读时打「去向待定, 先收轮」。
+  旧口径「超线一律必须重派复评」从此不再出现: 复评之后超线也是直接收批(复评后的修复不设行数上限)。
+- 「本轮有没有修 blocker」不在这里判: 那是台账事实(review_handoff.round_facts); 提交闸门则从 trailer
+  的 `blocker N` 机检(blocker ≥ 1 时 `· 自查` 无效)。
 - 缓存是 clone 本地缓存: `.review-cache/` 在 review_content 排除面里(它自己的写入永不计入评审
   内容); 跨 clone 不存在 -> 按首批处理(自查不适用, 首轮评审照旧走全量)。
 
-消费方: review_pack.py(写 + 回显) 与 check_review_trace.py(读末条记录机检 trailer `· 自查 <N> 行`)。
+消费方: review_pack.py(写 + 回显去向行) 与 check_review_trace.py(读末条记录机检 trailer `· 自查 <N> 行`)。
 """
 
 from __future__ import annotations
@@ -33,10 +42,19 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from review_content import _counted, generated_paths  # noqa: E402
+from review_content import (  # noqa: E402
+    DEST_CLOSE,
+    DEST_SELFCHECK,
+    FACTS_NONE,
+    FACTS_OPEN,
+    FACTS_UNREADABLE,
+    _counted,
+    generated_paths,
+    resolve_after_fix,
+)
 
 SNAPSHOT_REL = ".review-cache/snapshot.json"
-SELFCHECK_LINE_LIMIT = 30  # 自查通道阈值(行); 超过必须重派复评 —— 计划 26-11-29-0135 D2
+SELFCHECK_LINE_LIMIT = 100  # 自查通道阈值(行); 超过不能自查(首轮后须复评一轮) —— 计划 26-11-29-0135 D2 定 30, 26-12-13-1355 D6 提到 100
 KEEP_ENTRIES = 20  # 缓存只留最近 N 条(每轮一条, 跨批自动被新批次挤出)
 
 
@@ -151,9 +169,15 @@ def last_entry(root: Path, anchor: str) -> dict | None:
 def _record(**overrides) -> dict:
     """快照记录的统一构造器 —— 字段表集中此处(record_pack / corrupt_record 都从这里出发)。"""
     rec: dict = {
-        "anchor": None, "base_hash": None, "tree": None, "increment": None,
-        "first_round": False, "corrupt": False, "baseline_invalid": False,
-        "sensitive": [], "red": [],
+        "anchor": None,
+        "base_hash": None,
+        "tree": None,
+        "increment": None,
+        "first_round": False,
+        "corrupt": False,
+        "baseline_invalid": False,
+        "sensitive": [],
+        "red": [],
     }
     rec.update(overrides)
     return rec
@@ -164,8 +188,7 @@ def corrupt_record() -> dict:
     return _record(corrupt=True)
 
 
-def record_pack(root: Path, anchor: str, base_hash: str, sensitive_hits: list[str],
-                red_hits: list[str]) -> dict:
+def record_pack(root: Path, anchor: str, base_hash: str, sensitive_hits: list[str], red_hits: list[str]) -> dict:
     """pack 收尾调用: 拍快照 + 现算增量, 追加缓存并返回判据字典。
 
     返回 {"anchor", "base_hash", "tree", "increment", "first_round", "corrupt", "sensitive", "red"}:
@@ -184,7 +207,7 @@ def record_pack(root: Path, anchor: str, base_hash: str, sensitive_hits: list[st
     same_anchor = [] if corrupt else [e for e in entries if e.get("anchor") == anchor]
     # 本批基线一旦失效(任意一轮缓存损坏), 该批不再重新建立基线: 损坏 -> 重跑 pack 不得把
     # 未经验证的当前树变成基线(否则增量 0 -> 允许, 与累计口径要防的洗基线同型)。失效直到换锚点
-    # (新批次)或人工处理 —— fail-closed 方向安全, 大额修复只能走重派复评。
+    # (新批次)或人工处理 —— fail-closed 方向安全, 大额修复不能自查, 只能走复评一轮。
     baseline_invalid = corrupt or any(e.get("corrupt") for e in same_anchor)
     baseline = None if baseline_invalid else next((e for e in same_anchor if e.get("tree")), None)
     tree = None if baseline_invalid else worktree_tree(root)
@@ -227,29 +250,77 @@ def _append_entry(root: Path, info: dict) -> None:
         pass  # 缓存写失败不拦 pack(提示面); 下一轮按"上轮快照缺失"fail-closed, 方向安全
 
 
-def selfcheck_line(info: dict) -> str:
-    """pack 输出面的自查通道判据行(判定单点在这里; 闸门侧读 last_entry 的同一份记录)。"""
-    limit = SELFCHECK_LINE_LIMIT
+def _snapshot_facts(info: dict) -> tuple[str, int | None, str | None]:
+    """单条快照记录 -> (增量事实文案, 累计修复行数, 快照层面否决自查的原因); 只看这一条记录, 不下去向结论。
+
+    去向还要叠加台账的轮次事实(评过几轮、最新一轮有没有修 blocker), 那在 selfcheck_line 里合。三个返回值:
+    - 文案: 首轮记录返回空串(没有增量可言; 调用方按台账状态决定打首轮行还是按「不可核对」处理);
+    - 累计修复行数: None = 不可判定(缓存损坏 / 基线失效 / 捕获失败), 不猜 —— 具体是哪种只写在文案里;
+    - 否决原因: 行数可判定但批级红线非空(触红线的批不能自查), None = 快照层面不否决。
+    不可判定的几种不另给否决原因: 去向段统一报「累计修复行数不可判定」, 原因看前面的文案, 不重复。
+    批级敏感面不在这里否决(计划 26-12-13-1355 D6): 记录里的 sensitive 只作信息, 闸门同口径。
+    """
     if info.get("corrupt"):
-        return "增量: 不可用(快照缓存损坏) -> 自查通道: 关闭(必须重派复评)"
+        return "增量: 不可用(快照缓存损坏)", None, None
     if info.get("baseline_invalid"):
-        return ("增量: 不可用(本批基线已失效: 缓存曾损坏, 换锚点前不重建) -> "
-                "自查通道: 关闭(重跑 pack 不会恢复, 必须重派复评)")
+        return ("增量: 不可用(本批基线已失效: 缓存曾损坏, 换锚点前不重建; 重跑 pack 不会恢复)", None, None)
     if info.get("first_round"):
-        return f"增量: 首轮(无上轮快照) -> 自查通道: 不适用(首轮评审, 阈值 {limit} 行只约束修复轮)"
+        return "", None, None
     inc = info.get("increment")
-    sens = info.get("sensitive") or []
+    if inc is None:
+        return "增量: 不可用(快照捕获失败或上轮快照缺失)", None, None
     red = info.get("red") or []
-    inc_txt = f"{inc} 行" if inc is not None else "不可用"
     if red:
         shown = "; ".join(red[:3]) + (f" 等 {len(red)} 个" if len(red) > 3 else "")
-        return f"增量: {inc_txt} -> 自查通道: 关闭(本批触红线: {shown}, 必须重派复评)"
-    if sens:
-        shown = "; ".join(sens[:3]) + (f" 等 {len(sens)} 个" if len(sens) > 3 else "")
-        return f"增量: {inc_txt} -> 自查通道: 关闭(本批触安全敏感面: {shown}, 必须重派复评)"
+        return f"增量: {inc} 行", inc, f"本批触红线: {shown}"
+    return f"增量: {inc} 行(阈值 {SELFCHECK_LINE_LIMIT})", inc, None
+
+
+def _channel_text(fact: str, inc: int | None, blocked: str | None, rereviewed: bool) -> str:
+    """去向行的自查资格段(`增量: … -> 自查通道: …`): 只陈述事实, 不含去留结论(结论由去向段给)。"""
+    limit = SELFCHECK_LINE_LIMIT
+    if rereviewed:
+        return f"{fact} -> 自查通道: 不适用(已复评, 去向只看有没有再修 blocker)"
     if inc is None:
-        return "增量: 不可用(快照捕获失败或上轮快照缺失) -> 自查通道: 关闭(必须重派复评)"
+        return f"{fact} -> 自查通道: 关闭"  # 增量不可判定: 自查无从核对(哪种原因见前面的文案)
+    if blocked is not None:
+        return f"{fact} -> 自查通道: 关闭({blocked})"
     if inc > limit:
-        return f"增量: {inc} 行(阈值 {limit}) -> 自查通道: 关闭(超 {limit} 行, 必须重派复评)"
-    return (f"增量: {inc} 行(阈值 {limit}) -> 自查通道: 允许(≤{limit} 行且未触敏感面/红线; "
-            "若有 blocker 修复仍须重派复评, 提交闸门机检)")
+        return f"{fact} -> 自查通道: 关闭(超 {limit} 行)"
+    return f"{fact} -> 自查通道: 允许(≤{limit} 行且未触红线)"
+
+
+def selfcheck_line(info: dict, facts: tuple[str, int, int]) -> str:
+    """pack 输出面的去向行: 增量与自查资格的事实 + 修复后的去向。
+
+    facts = review_handoff.ledger_facts 的返回 (状态, 已收轮数, 最新一轮 blocker 修复条数), 由 review_pack
+    取好传进来(本模块不能 import review_handoff, 见模块头)。去向判定走 review_content.resolve_after_fix;
+    没有已收的轮就不下结论(fail-closed):
+    - 首轮记录且台账里没有已收的轮: 与从前一样给首轮行(首批首轮之前);
+    - 其余没有已收的轮(没开过轮 / 最新一轮未收件): 事实照打, 去向待定, 先收轮;
+    - 台账不可读: 事实照打, 去向待定。
+    提交闸门的 `· 自查` 机检与这里同源(复评后不带自查字段, 超线不得自查): 改口径两处一起改。
+    """
+    state, rounds, blocker_fix = facts
+    fact, inc, blocked = _snapshot_facts(info)
+    if state in (FACTS_NONE, FACTS_OPEN):
+        if not fact:  # 首轮记录: 评审还没发生, 去向无从谈起
+            return (f"增量: 首轮(无上轮快照) -> 自查通道: 不适用"
+                    f"(首轮评审, 阈值 {SELFCHECK_LINE_LIMIT} 行只约束修复轮)")
+        return f"{_channel_text(fact, inc, blocked, False)} -> 本轮评审未收件, 去向待定, 先收轮"
+    if not fact:
+        # 快照是首轮记录、台账里却已有已收的轮: 快照缓存被重建过, 累计修复无从累计 -> 按不可判定走(不猜)
+        fact, inc, blocked = "增量: 不可用(本批无首轮快照, 缓存被重建过)", None, None
+    if state == FACTS_UNREADABLE:
+        return f"{_channel_text(fact, inc, blocked, False)} -> 台账不可读, 去向待定(修好台账后重跑 pack)"
+    dest, reason = resolve_after_fix(rounds, inc, blocker_fix > 0, SELFCHECK_LINE_LIMIT, blocked=blocked)
+    head = _channel_text(fact, inc, blocked, rounds > 1)
+    if dest == DEST_SELFCHECK:
+        return (f"{head} -> 去向: 可自查闭合(已收 {rounds} 轮, {reason}) -> "
+                f"填发现×修复对照表收批, trailer 记 `· 自查 {inc} 行`")
+    if dest == DEST_CLOSE:
+        return (f"{head} -> 去向: 复评后收批(已收 {rounds} 轮, {reason}) -> "
+                "发现修完填对照表直接收批, trailer 不带 `· 自查`")
+    label = "再核一轮" if rounds > 1 else "复评一轮"
+    return (f"{head} -> 去向: {label}(已收 {rounds} 轮; {reason}) -> "
+            "下一步: commands run review.dispatch --kind rereview")

@@ -20,6 +20,16 @@ pack 的评审规模/分档与 trailer `<N> 行`(闸门实算)恒同源。
 - 生成物: `gen_all.py --list` 的权威清单(generated_paths); 取不到时退回 `_index*.md` 兜底,
   不静默失效成"索引重排也算改动"。
 
+## 安全敏感面(sensitive_batch, 计划 26-12-13-1355 D11)
+路径词 / 新增行关键词 / 未跟踪文件全文三路输入都只对「代码或配置」路径生效(is_code_or_config: 扩展名
+清单 + 目录排除写死在本模块)。扫描单点 sensitive_batch: review.pack 预警面、提交闸门「不论行数必须评」面、
+review.dispatch 派遣单共用同一个函数; 路径词表只在本模块定义一处(闸门原持同值抄本, 现改 import)。
+
+## 修复后的去向(resolve_after_fix, 计划 26-12-13-1355 D6)
+修复循环封顶两轮的判定单点: 纯函数、不读盘, 输入是别处取好的事实(已收轮数 / 累计修复行数 / 最新一轮是否
+修了 blocker / 上限), 输出去向与原因。pack 的去向行(review_snapshot.selfcheck_line)与提交闸门的
+`· 自查` 判据同引这一处口径: 首轮后可自查闭合或复评一轮, 复评后直接收批, 又修 blocker 才再核一轮。
+
 ## 基哈希(batch_base_hash)
 对「anchor -> 工作树」的**过滤后 diff** 构造确定性规范文本再取 sha256 前 12 个 hex 字符:
   已跟踪部分 = `git diff <anchor> -- <可评变更路径>` 的原文输出(--no-renames, 与闸门行数实算
@@ -50,6 +60,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 # 记账类: 结构由 check_doc_templates / check_status_drift / gen_active_recent 三道守卫管,
@@ -71,11 +82,40 @@ BOOKKEEPING_PREFIXES = (
     SNAPSHOT_CACHE_PREFIX,
 )
 
-# 安全敏感面判定(路径标记词 / 新增行关键词): review.pack 的预警面与提交闸门"不论行数必须评"面
-# 共用(2026-11-29 收编; 闸门仍持同值抄本 —— 跨包维持双抄先例, 下次改标记词表须两处同改, 否则两个
-# 面会静默漂移)。
+# 安全敏感面(计划 26-12-13-1355 D11): 路径标记词 / 新增行关键词 / 未跟踪文件全文三路输入, 只对「代码或
+# 配置」路径生效; 扫描单点 sensitive_batch, review.pack 预警面、提交闸门「不论行数必须评」面、review.dispatch
+# 派遣单共用。路径词表只在这里定义(闸门原持同值抄本, 2026-12-13 起改 import); 大小写不敏感、子串语义。
+# `state` 已去掉(用户拍板): 主线近 500 笔里只因它判敏感的约 3 个百分点; 代价是 core/state.py 这类真代码
+# 不再判敏感。新增行关键词词表不动。
 SENSITIVE_LINE_RE = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_-]?key)")
-SENSITIVE_PATH_MARKERS = ("state", "credential", "auth", "token", "secret", "password")
+SENSITIVE_PATH_MARKERS = ("credential", "auth", "token", "secret", "password")
+
+# 「代码或配置」路径清单(扩展名写死, 小写比较): 按已跟踪文件的扩展名分布定(git ls-files, 2026-12-13:
+# html / md / yaml / py / json / js / mjs / css / hpp / toml / yml / jsx / ts / sh / cmd), 今天为零的常见代码
+# 与配置扩展名一并列入 —— 新增一类源码时不至于静默漏扫。md / txt / 图片不进敏感面。
+# 目录排除: memory-bank/(文档与记账, 大量路径带 token 的 html/yaml)、docs/、.review-cache/ 整目录不算代码
+# 或配置, 不看扩展名。tests/ 不设特例: 夹具数据按扩展名算配置(实测 498 笔里只多命中 1 笔, 不值一条子树
+# 特例; 方向也安全 —— 夹具里带凭据样内容时多一个评审者看一眼)。
+# 命中率实测(主线最近 498 笔单亲提交, 按提交自己的改动近似): 旧规则 172 笔(35%) -> 新规则 88 笔(18%)。
+CODE_EXTENSIONS = frozenset(
+    "py pyi js mjs cjs jsx ts tsx vue css scss less html htm "
+    "sh bash zsh ps1 psm1 bat cmd sql c h cpp cc cxx hpp hh "
+    "rs go java kt swift m cs rb php lua r".split()
+)
+CONFIG_EXTENSIONS = frozenset(
+    "toml yml yaml json ini cfg conf env xml properties plist npmrc pypirc netrc "
+    "editorconfig gitignore gitattributes dockerignore".split()
+)
+# 按文件名识别(小写, 可带 .<后缀>): Dockerfile / Makefile / CMakeLists.txt 与 .env 系
+_FILENAME_MARKS = ("dockerfile", "makefile", "cmakelists.txt", ".env")
+NON_CODE_PREFIXES = ("memory-bank/", "docs/", SNAPSHOT_CACHE_PREFIX)
+SENSITIVE_SCAN_BYTE_LIMIT = 8 * 1024 * 1024  # 未跟踪文件全文扫描的单文件上限: 超出只扫前段, 不整块进内存
+_HUNK_HEAD_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+# 单批评审建议上限(行): 依据是产出密度实验(发现数 ≈ 派发次数 × 5.6, 与批次大小无关; 切细发现多但每次
+# 派发有成本) —— reports/26-11-06-0723-report-review-capacity-experiment.html。超限不拆批(计划
+# 26-12-13-1355 D3), 只决定派几个评审者; pack 的分档提示与提交闸门的 `· 派发 <K>` 判据同引这一个值。
+TIER_LINE_LIMIT = 400
 
 # pathspec 一律加 :(literal) 前缀(评审二轮 nit): 裸字符串按 git glob 语义解释, 文件名里的
 # [ ] * ? 会被当通配符误匹配别的路径 —— 分块下被误匹配路径的 diff 段会跨块重复吐出; literal
@@ -444,3 +484,185 @@ def untracked_batch(root: Path, gen: set[str]) -> tuple[int, list[str], dict[str
         by_file[rel] = n
         total += n
     return total, files, by_file
+
+
+# ---------------------------------------------------------------------------
+# 安全敏感面扫描(计划 26-12-13-1355 D11): 路径词 / 新增行关键词 / 未跟踪全文三路只对代码或配置路径生效;
+# review.pack(预警面)、提交闸门(不论行数必须评)、review.dispatch(派遣单)共用同一个函数, 不各持口径。
+
+
+def is_code_or_config(path: str) -> bool:
+    """路径是不是「代码或配置」—— 敏感面三路输入的共同作用域。只看扩展名与文件名, 不读内容。"""
+    if path.startswith(NON_CODE_PREFIXES):
+        return False
+    name = path.rsplit("/", 1)[-1].lower()
+    if name in _FILENAME_MARKS or any(name.startswith(mark + ".") for mark in _FILENAME_MARKS):
+        return True
+    _stem, dot, ext = name.rpartition(".")
+    return bool(dot) and (ext in CODE_EXTENSIONS or ext in CONFIG_EXTENSIONS)
+
+
+def added_lines(root: Path, base: str) -> dict[str, list[tuple[int, str]]]:
+    """`git diff -U0 <base>` 按文件归因的新增行: {新路径: [(新文件行号, 行内容), ...]}。
+
+    敏感面对已跟踪文件只看新增行。只认 hunk 内以 '+' 起头的行: `+++ b/` 头只在 hunk 外认, 内容以 '++'
+    开头不会被误当元数据; 新路径取 +++ 头(不从 diff --git 行 rsplit), 含空格路径在头末尾的 TAB 必须剥掉。
+    rename 检测保持 git 默认(开): 改名只把真正改动的行算新增 —— --no-renames 会把整份文件算成新增,
+    搬个文件就误报敏感面。
+    """
+    added: dict[str, list[tuple[int, str]]] = {}
+    current: str | None = None
+    in_hunk = False
+    new_no = 0
+    for line in _git_text(root, "-c", "core.quotepath=off", "diff", "-U0", base).splitlines():
+        if line.startswith("diff --git "):
+            current, in_hunk = None, False
+        elif line.startswith("@@"):
+            head = _HUNK_HEAD_RE.match(line)
+            in_hunk = True
+            new_no = int(head.group(1)) if head else 0
+        elif not in_hunk and line.startswith("+++ b/"):
+            current = line[len("+++ b/"):].rstrip("\t")
+        elif not in_hunk and line.startswith("+++ "):
+            current = None
+        elif in_hunk and line.startswith("+") and current:
+            added.setdefault(current, []).append((new_no, line[1:]))
+            new_no += 1
+        elif in_hunk and line.startswith(" ") and current:
+            new_no += 1  # 上下文行: -U0 下不出现, 留着让行号在任何上下文宽度下都对
+    return added
+
+
+def _untracked_sensitive_lines(path: Path, rel: str) -> tuple[list[int], str | None]:
+    """未跟踪代码/配置文件的全文扫描 -> (命中行号, 提示行或 None)。
+
+    逐行流式, 单文件超过 SENSITIVE_SCAN_BYTE_LIMIT 只扫前段; 不可读按空结果 —— 两件事都不静默, 交调用方
+    决定打不打(闸门「通过即静默」不打, 派遣单照打), 单个坏文件不卡整道扫描。
+    """
+    flat = "".join(ch if ch.isprintable() else " " for ch in rel)  # 路径进提示行前单行化, 堵输出行注入
+    limit_mib = SENSITIVE_SCAN_BYTE_LIMIT // (1024 * 1024)
+    try:
+        with open(path, "rb") as fh:
+            hits: list[int] = []
+            consumed = 0
+            for lineno, raw in enumerate(fh, 1):
+                consumed += len(raw)
+                if consumed > SENSITIVE_SCAN_BYTE_LIMIT:
+                    return hits, f"[note] 敏感面扫描截断: {flat}(> {limit_mib} MiB, 只扫前段)"
+                if SENSITIVE_LINE_RE.search(raw.decode("utf-8", "replace")):
+                    hits.append(lineno)
+        return hits, None
+    except OSError as exc:
+        return [], f"[warn] 敏感面扫描跳过(文件不可读): {flat}: {exc}"
+
+
+def sensitive_batch(
+    root: Path,
+    tracked: Iterable[str],
+    untracked: Iterable[str],
+    base: str,
+    note: Callable[[str], None] | None = None
+) -> list[tuple[str, int]]:
+    """安全敏感面扫描(单点) -> 按 (路径, 行号) 排序的命中项; 行号 0 = 路径词命中(整文件)。
+
+    只在调用方给的路径集里找, 且只看其中的代码或配置路径(is_code_or_config)。三路输入: 路径词(大小写
+    不敏感); 已跟踪文件只看 `base -> 工作树` diff 的新增行(added_lines); 未跟踪文件看全文。路径集由调用方
+    按各自口径给(pack 给全量路径含排除面, 闸门给计行路径, 派遣单给可评清单) —— 作用域与三路口径都在本
+    函数里, 不会分叉。note 收截断 / 不可读的提示行(None = 静默)。红线是另一套机制(fnmatch glob), 不在本函数。
+    """
+    tracked, untracked = list(tracked), list(untracked)
+    in_scope = {rel for rel in (*tracked, *untracked) if is_code_or_config(rel)}
+    hits: set[tuple[str, int]] = set()
+    hits.update((rel, 0) for rel in in_scope if any(mark in rel.lower() for mark in SENSITIVE_PATH_MARKERS))
+    if any(rel in in_scope for rel in tracked):  # 没有已跟踪的代码/配置路径(纯文档/纯未跟踪批)就不必跑 diff
+        hits.update(
+            (rel, lineno) for rel, lines in added_lines(root, base).items() if rel in in_scope
+            for lineno, text in lines if SENSITIVE_LINE_RE.search(text)
+        )
+    for rel in untracked:
+        if rel not in in_scope:
+            continue
+        found, notice = _untracked_sensitive_lines(root / rel, rel)
+        hits.update((rel, lineno) for lineno in found)
+        if notice and note:
+            note(notice)
+    return sorted(hits)
+
+
+def dispatch_faces(total_lines: int, sensitive: bool) -> tuple[str, ...]:
+    """按固定表定派哪几个评审面(计划 26-12-13-1355 D3): 超 400 行不拆批、不切段, 每个评审者都读整批。
+
+    不超 400 行且不敏感 -> 1 个(正确性); 超 400 行或敏感 -> 2 个(敏感加安全, 只超行数加测试缺口);
+    两者都中 -> 3 个。面名可直接作 `review.dispatch --faces` 的值。
+    """
+    over = total_lines > TIER_LINE_LIMIT
+    if not over and not sensitive:
+        return ("正确性", )
+    if over and sensitive:
+        return ("正确性", "安全", "测试缺口")
+    return ("正确性", "安全") if sensitive else ("正确性", "测试缺口")
+
+
+# ---------------------------------------------------------------------------
+# 修复后的去向(计划 26-12-13-1355 D6): 修复循环封顶两轮 —— 非 blocker 的发现最多复评一轮, blocker 修复
+# 不受封顶限制。判定是纯函数: 不读盘, 输入是别处取好的事实(pack 把快照记录与台账事实整理后传入),
+# pack 去向行与提交闸门的 `· 自查` 判据同引这一处口径, 不各写一套。
+
+# 去向取值。rereview 在两个位置出现(首轮后须复评 / 复评后再核一轮), 都走 review.dispatch --kind rereview;
+# selfcheck 与 close 都不再派评审, 区别只在 trailer 带不带 `· 自查`。
+DEST_SELFCHECK = "selfcheck"  # 可自查闭合: 填发现×修复对照表收批, trailer 记 `· 自查 <累计修复> 行`
+DEST_REREVIEW = "rereview"  # 复评一轮 / 再核一轮
+DEST_CLOSE = "close"  # 复评后收批: 发现修完填对照表直接收批, trailer 不带自查字段
+
+# 台账轮次事实的状态(review_handoff.ledger_facts 的返回)。常量定义在这里而不是 review_handoff: pack 的
+# 去向行落在 review_snapshot, 它不能 import review_handoff(模块级成环, 见 review_handoff 模块头),
+# 两边必须共用同一份字面量。
+FACTS_COLLECTED = "collected"  # 已收: 轮数与 blocker 修复数可用
+FACTS_OPEN = "open"  # 未收: 有非 void 轮没收(或一条都没有), 轮数恒 0, 不得据此判去向
+FACTS_NONE = "none"  # 没有台账: 首批首轮之前
+FACTS_UNREADABLE = "unreadable"  # 台账在但读不出 / 结构损坏
+
+
+def resolve_after_fix(
+    rounds: int,
+    fixed_lines: int | None,
+    blocker_fixed: bool,
+    limit: int,
+    *,
+    blocked: str | None = None
+) -> tuple[str, str]:
+    """修复后的去向判定 -> (去向, 原因)。四种情形, 以已收轮数分两段:
+
+    - 已收 1 轮(首轮之后): 累计修复 ≤ limit 行、没修 blocker、快照层面没有否决 -> DEST_SELFCHECK
+      (可自查闭合, trailer 带 `· 自查 <累计修复> 行`); 否则 DEST_REREVIEW(复评一轮), 原因把命中的
+      扳机逐条列出。
+    - 已收 ≥ 2 轮(复评之后): 没再修 blocker -> DEST_CLOSE(复评后的发现修完直接收批, trailer 不带
+      自查字段); 又修了 blocker -> DEST_REREVIEW(再核一轮)。这一段不看行数: 封顶只约束非 blocker
+      的发现, blocker 修复不受限。
+
+    fixed_lines = 自首轮评审快照累计的修复行数; None = 不可判定(按不能自查处理, 不猜)。
+    blocked = 快照层面与行数无关的否决原因(触红线: 行数合规也不能自查); 给了就当不能自查, 只在首轮后
+    起作用(复评后不走自查, 行数与否决都不再看)。
+    入参不合法直接抛 ValueError, 不落成任何一个去向: rounds < 1 说明最新一轮还没收(事实函数此时给的
+    轮数是 0), 没有已收的轮就谈不上「修复后的去向」—— 调用方漏判未收态时会在这里被拦下(fail-closed)。
+    """
+    if rounds < 1:
+        raise ValueError(f"去向判定要求已收轮数 ≥ 1, 收到 {rounds}")
+    if limit < 0 or (fixed_lines is not None and fixed_lines < 0):
+        raise ValueError(f"行数不能为负: fixed_lines={fixed_lines!r}, limit={limit!r}")
+    if rounds > 1:
+        if blocker_fixed:
+            return DEST_REREVIEW, "复评后又修了 blocker"
+        return DEST_CLOSE, "复评后未再修 blocker"
+    reasons = []
+    if blocked:
+        reasons.append(blocked)
+    if fixed_lines is None:
+        reasons.append("累计修复行数不可判定")
+    elif fixed_lines > limit:
+        reasons.append(f"累计修复 {fixed_lines} 行 > 上限 {limit} 行")
+    if blocker_fixed:
+        reasons.append("最新一轮修了 blocker")
+    if reasons:
+        return DEST_REREVIEW, "; ".join(reasons)
+    return DEST_SELFCHECK, f"累计修复 {fixed_lines} 行 ≤ 上限 {limit} 行且未修 blocker"
