@@ -70,5 +70,10 @@ events:
   step: ''
   from: ''
   to: '实施六步全落地并由主agent验收: 子agent改8文件(gate退役D16/anchor新增anchor_mover_hashes纯函数+删除追加mover/text三处注释); 主agent逐文件复核零残留0823完好, test.full 7726passed/99%, 端到端真机三形态(junction/symlink/hardlink)全PASS新位置数据删净且组外幸存(report 1616)'
+- time: 2026-12-13 17:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: §07补归组口径澄清:mover搬迁窗内与成员同组(RM04-15并组),异组说法属qB账面视角;anchor幂等追加不依赖选整组,终态裂组不在范围
 hold: ''
-checksum: cab71c0434dcbc3c59425f2f0d72fc5631a8604a532719eab0db1ddb1af22752
+checksum: 6ab7fcd21c717180e38633b8636486e17e82c4eea50d11a5cbab146bb3a6ab86

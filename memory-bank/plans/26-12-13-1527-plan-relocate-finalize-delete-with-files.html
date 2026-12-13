@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="relocate-finalize-delete-with-files">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-13-1527">
-<meta name="doc-updated" content="26-12-13-1616">
+<meta name="doc-updated" content="26-12-13-1759">
 <meta name="doc-refs" content="memory-bank/plans/26-11-05-0808-plan-relocate-fastresume-finalize.html, memory-bank/plans/26-11-13-0448-plan-relocate-form-aware-gates.html, memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/tasks/26-12-13-1527-relocate-finalize-delete-with-files.yaml, memory-bank/reports/26-12-13-1616-report-relocate-finalize-delete-acceptance.html">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>收尾窗成员带文件删除放开：D16 成员分支退役，以 mover 新位置为锚删净数据</h1>
 <p class="lede">本篇只回答: 怎么让收尾窗内「勾删除文件 + 全组一起删」真正把数据（含新位置那份）删净——D16 成员分支退役、组外独立数据不误删、hardlink/symlink 形态也删得掉。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-13-1527 · <b>doc-updated</b> 26-12-13-1616 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-13-1527 · <b>doc-updated</b> 26-12-13-1759 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-13 用户会话决策链（D16 拦截是否误拦的反复质询）+ grilling 三轮（Q1 实测 / Q2 无二次确认 / Q3 hardlink）+ R: 盘跨盘真机实测 + 前序 0808 / 0448 / 2211 / 0823
 </div>
 
@@ -169,6 +169,7 @@
   <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
   <tr><td>删错数据：把 mover 新位置误认成别组数据</td><td>链式再迁移（D15）中 mover 账面 save_path 非当前 job.dst</td><td>用 <code>_physical_anchor</code> 经活跃 job 作用域解析物理根，不裸用 job.dst；补链式再迁移边界用例</td></tr>
   <tr><td>mover 不在删除集合 / 只删部分成员</td><td>单发 API 直发绕过 WebUI，或 0823 闸门失效</td><td>如实标注（实施后口径）：anchor 为<b>自动追加 mover</b>（非 fail-closed「选整组」核验），mover 在快照即追加、删该 job 全组新位置数据；<b>0823 部分组硬拒仅覆盖 bulk 端点</b>，单发直发不经该闸门，是 0823 已定性的既有纵深防御缺口 / 残余边界，本次不改 anchor 语义、不扩闸门</td></tr>
+  <tr><td>把「mover 搬迁后与成员异组、用户无法一起选」当成方案前提</td><td>只看 qB 账面 <code>save_path</code>：mover 经 <code>setLocation</code> 已到 dst，成员仍记 src；或 job 已进终态</td><td>归组口径澄清：产品 UI 组行取 <code>store.groups</code>，组键首元经活跃 job 作用域物理解析，搬迁窗内 mover 与成员<b>同组不裂组</b>（<code>regroup_scope</code> / RM04-15 并组断言），点组行可一次选全。anchor 自动追加是幂等兜底（mover 已在删除集合即零追加），不依赖异组、与「选整组」不冲突；真正裂组只发生在 job 终态后，而 anchor 也跳过终态 job，不在本次范围</td></tr>
   <tr><td>删数据后组账不收敛（悬挂）</td><td>删除证据锚定只认增量轮、停机期证据被弃（0401 历史坑）</td><td>沿用 728d6ac8 恢复确认账三拍闭账；真机 E5 收缩用例回归</td></tr>
   <tr><td>跨 job 共用一份物理文件</td><td>两个不同 job 的种子声明同一物理文件（非 0823 同组场景）</td><td>实测组外物理独立；此形态为范围外新场景，若出现按 create-issue 入池另案，本计划不改判据</td></tr>
   <tr><td>离线 / 停机期执行删除</td><td>qB 不在线</td><td>删除为在线操作，fail-fast 报错，不排队、不半删</td></tr>
@@ -178,6 +179,7 @@
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-13-1527</span> 初版：由用户会话决策链（D16 拦截是否误拦的反复质询）+ grilling 三轮 + R: 盘跨盘真机实测形成；核心决定 = D16 成员分支退役、以 mover 新位置为锚删净数据、组外独立数据不误删、无二次确认；推翻 0808 D16 / 0448 D6 保守拍板。</li>
+  <li><span class="tag">R1 · 26-12-13-1759</span> 补 §07 归组口径澄清：mover 搬迁窗内与成员同组，异组说法是 qB 账面视角；anchor 幂等兜底不依赖「选整组」。</li>
 </ul>
 
 </div>
