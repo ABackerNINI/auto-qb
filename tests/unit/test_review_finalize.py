@@ -8,7 +8,7 @@ disp 是 agent 判断面, 留在链外。本文件只测编排层, 三个原子�
 (3) ingest 失败(抛 SystemExit 或返回非 0): counts 不被调用, 退出码透传。
 (4) counts 非 0: 退出码透传, 不打印提示行。
 (5) 幂等: 重跑三次都完整调用三步(finalize 不做状态短路, post PASS 由 verify 自身保证)。
-(6) 签名: --control-manifest 必填(argparse required=True)。
+(6) 签名: --control-manifest 可选(D5 缺省读 control/manifest.sha256, 不传仍走完整链)。
 (7) ingest 载荷带 window=DEFAULT_WINDOW(引文校验依赖 args.window, 手工 Namespace 不得漏字段)。
 
 测试用 importlib 按文件路径加载脚本(非包), monkeypatch 模块内的 cmd_verify /
@@ -22,7 +22,7 @@ cmd_ingest / cmd_counts, 全程不真跑 git、不写台账。
 - test_counts_nonzero_propagates: counts 非 0 退出码透传且不打印提示行
 - test_rerun_three_times_calls_all_steps: 连跑三次各完整调用三步, 幂等无状态短路
 - test_ingest_payload_carries_default_window: ingest 载荷带 window=DEFAULT_WINDOW(引文校验依赖)
-- test_finalize_requires_control_manifest: 缺 --control-manifest 时 rc=2 且三步零调用
+- test_finalize_allows_missing_control_manifest: 不传 --control-manifest 仍走完整三步且 post 的 control_manifest=None(下游读 sidecar)
 """
 
 from __future__ import annotations
@@ -149,13 +149,12 @@ def test_ingest_payload_carries_default_window(monkeypatch):
     assert ingest_args.window == m.DEFAULT_WINDOW
 
 
-def test_finalize_requires_control_manifest(monkeypatch, capsys):
-    """(6) 签名: --control-manifest 必填, 缺参时 usage 报错且三步都不调用。"""
+def test_finalize_allows_missing_control_manifest(monkeypatch, capsys):
+    """(6) 签名: --control-manifest 可选(D5 缺省读 sidecar), 不传仍走完整三步, post 收到 None。"""
     m = _load_dispatch()
     calls = []
     _wire(monkeypatch, m, calls)
-    with pytest.raises(SystemExit) as caught:
-        m.main(["finalize"])
-    assert caught.value.code == 2
-    assert "--control-manifest" in capsys.readouterr().err
-    assert calls == []
+    assert m.main(["finalize"]) == 0
+    assert [name for name, _ in calls] == ["post", "ingest", "counts"]
+    post_args = next(args for name, args in calls if name == "post")
+    assert post_args.control_manifest is None

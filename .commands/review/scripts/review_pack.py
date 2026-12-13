@@ -151,24 +151,25 @@ def _round_facts(root: Path, anchor: str) -> tuple[str, int, int]:
 # --------------------------------------------------------------------------- pack
 
 
-def cmd_pack(args: argparse.Namespace) -> int:
-    root = _resolve_root(args.root)
+def run_pack(root: Path, base_arg: str | None) -> dict:
+    """pack 的核心(计划 26-12-13-1355 第 2 批): 现算 + 打印评审包 + 拍快照, 返回供开轮命令复用的事实。
+
+    cmd_pack 是它的 CLI 包装; review.dispatch 在开轮时直接调它, 一个调用完成「pack + 派遣单」
+    —— agent 不再需要先单独跑 review.pack。返回字典含 base/head/total/faces/sensitive/base_hash/
+    info(快照记录), 开轮命令据此定面、写基哈希、判修复后去向。调用方须保证仓库可解析出 base
+    (cmd_pack 在 unborn 仓库未给 --base 时先拦), 否则 _git 走 rc=2。
+    """
     # 锚点核对(2026-11-11): 闸门的批次范围恒从最近一条 Review:/Review-Skip: 提交现算; pack 若按
     # 别的 --base 算规模, 与闸门实算必分叉, trailer `<N> 行` 过不了闸 —— 可见警告不拦提交
     # (pack 是提示面, rc=0), 让 agent 当场换锚点重跑。
     # 2026-11-19 起 --base 可选: 缺省自动现算锚点并回显 —— 与 review.trace 的锚点法同哲学
     # (agent 手填 hash, 填错就是假账); 显式给值时 ≠ 锚点仍警告。
     anchor = anchor_commit(root)
-    if args.base is None:
-        if not anchor:
-            # unborn 仓库(零提交): 锚点探不出 rev(anchor_commit 容忍空串正是为它), 无批可言
-            # —— 用法错, 不猜(闸门 main 对它走「无批跳过」, pack 这边没有可降级的输出面)。
-            print("review.pack: 仓库还没有任何提交且未给 --base —— 无批可言, 不生成评审包")
-            return 2
+    if base_arg is None:
         base = anchor
         print(f"[pack] 批次锚点(自动现算) = {base[:12]}(最近一条 Review:/Review-Skip: 提交; 冷启动无则退 HEAD)")
     else:
-        base = _git(root, "rev-parse", "--verify", args.base).strip()
+        base = _git(root, "rev-parse", "--verify", base_arg).strip()
         if anchor != base:
             print(
                 f"[warn] --base {base[:12]} ≠ 闸门锚点 {anchor[:12]}(最近一条 Review:/Review-Skip: 提交) "
@@ -258,7 +259,8 @@ def cmd_pack(args: argparse.Namespace) -> int:
     # 未收件、台账不可读时只打「去向待定」(fail-closed)。增量与批级红线由 pack 现算传入, 判定单点在
     # review_content.resolve_after_fix(批级敏感面不再否决自查)。
     # 放在预警行之后: 快照捕获失败也先让两条必看预警输出, 且去向行与敏感面行相邻可对账。
-    print(selfcheck_line(record_pack(root, base, base_hash, sensitive_hits, red_hits), _round_facts(root, base)))
+    info = record_pack(root, base, base_hash, sensitive_hits, red_hits)
+    print(selfcheck_line(info, _round_facts(root, base)))
     if warn_hits:
         print(f"警告清单: {'; '.join(warn_hits)}")
     if excluded:
@@ -278,6 +280,26 @@ def cmd_pack(args: argparse.Namespace) -> int:
     for p in untracked_all:
         if p in untracked_disp:
             print(f"  {p} [未跟踪 +{untracked_disp[p]} 行]")
+    return {
+        "base": base,
+        "head": head,
+        "total": total,
+        "faces": faces,
+        "sensitive": sensitive_hits,
+        "base_hash": base_hash,
+        "info": info,
+        "changed": changed,
+        "untracked": untracked_disp,
+    }
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    """pack 的 CLI 包装: unborn 仓库未给 --base 时 rc=2(无批可言), 其余交给 run_pack。"""
+    root = _resolve_root(args.root)
+    if args.base is None and not anchor_commit(root):
+        print("review.pack: 仓库还没有任何提交且未给 --base —— 无批可言, 不生成评审包")
+        return 2
+    run_pack(root, args.base)
     return 0
 
 

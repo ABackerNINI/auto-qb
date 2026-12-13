@@ -71,7 +71,8 @@ from review_content import (  # noqa: E402
     SNAPSHOT_CACHE_PREFIX,
 )
 from review_pack import (  # noqa: E402
-    DEFAULT_WINDOW, RELEVANCES, SEVERITIES, _resolve_root, _verify,
+    DEFAULT_WINDOW, RELEVANCES, SEVERITIES, _resolve_root, _verify, anchor_commit, batch_base_hash,
+    generated_paths, numstat_batch, untracked_batch,
 )
 
 FINDINGS_ROOT_REL = f"{SNAPSHOT_CACHE_PREFIX}findings"
@@ -535,9 +536,7 @@ def _initial_state(finding: dict) -> str | None:
 def _is_agent_disposition(disposition: object) -> bool:
     """处置是不是 agent 写的: by=agent, 或旧台账没有 by 键(一律按 agent 处理, 与 _seed_disposition
     同口径) —— 只有 by=script 的才是脚本初值。"""
-    return disposition is not None and not (
-        isinstance(disposition, dict) and disposition.get("by") == DISP_BY_SCRIPT
-    )
+    return disposition is not None and not (isinstance(disposition, dict) and disposition.get("by") == DISP_BY_SCRIPT)
 
 
 def _seed_disposition(finding: dict) -> None:
@@ -828,7 +827,7 @@ def _brief_text(
         f"- 台账(唯一权威, 不要手抄 JSON): {_rel(root, ledger_path)}",
         f"- 本轮收件面: {_rel(root, run_dir / 'inbox')}/",
         f"- 本单: {_rel(root, run_dir / f'brief-{form}.md')}",
-        f"- 派遣单(契约/三钉/pre 自检命令): {dispatch_rel}",
+        f"- 派遣单(契约/三钉/阅读范围/加固类约定): {dispatch_rel}",
         "",
         "## 清单",
         scope,
@@ -855,9 +854,6 @@ def _brief_text(
         lines += [
             f"- 只读: 除 {_rel(root, run_dir / 'inbox')}/ 内文件外不得写任何文件; 零发现也必须交 []。",
             "- 不提交; 不跑 pytest/uv; 单条命令预期 <= 2 分钟; 不碰 config.yml / auto-qb-data/。",
-            "- 先按派遣单跑 pre 自检, **首行**(PASS/STOP/无法核实)写进 "
-            f"{_rel(root, run_dir / 'inbox')}/pre-<face>.txt —— 缺文件/STOP/空文件会让 "
-            "post 判该轮无效并作废; 首行「无法核实」按 unverified 放行, 照常交件。",
             f"- findings 交件: {_rel(root, run_dir / 'inbox')}/findings-<face>.json",
         ]
     lines += [
@@ -900,6 +896,98 @@ def cmd_brief(args: argparse.Namespace) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- 计数与 trailer 生成
+
+
+def _live_runs(ledger: dict) -> dict:
+    """非 void 有效轮(_run_no>=0 且为 dict 且未作废): counts_of 五值与 trailer blocker 共用口径。
+
+    修 blocker / 计五值 / 判 blocker_fix 都只认这批活轮 —— void 轮的发现不参与, 否则自查闭合的
+    trailer 会带 void 轮的旧 blocker 被提交闸门误判红(code-review 评审 C1)。
+    """
+    return {
+        key: run
+        for key, run in ledger["runs"].items() if _run_no(key) >= 0 and isinstance(run, dict) and not run.get("void")
+    }
+
+
+def counts_of(ledger: dict) -> tuple[int, int, int, int, int]:
+    """台账 -> (修, 入池, 检P, 检T, 轮): 与 cmd_counts 同口径, 但不做 fail-closed 校验。
+
+    抽出来给 trailer 生成器复用(计划 26-12-13-1355 D7/D14): 打印 trailer 的命令现算五值, 不另抄
+    一套派生规则。只数非 void 轮; 轮 = 非 void 的 review+rereview run 数。
+    """
+    live = _live_runs(ledger)
+    findings = [f for f in ledger["findings"] if f.get("run") in live]
+    total = len(findings)
+    passed = sum(1 for f in findings if _state_of(f.get("verdict")) == "pass")
+    fixing = sum(
+        1 for f in findings if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "fix"
+    )
+    pooled = sum(
+        1 for f in findings if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "issue"
+    )
+    rounds = sum(1 for run in live.values() if run.get("kind") in ROUND_KINDS)
+    return fixing, pooled, passed, total, rounds
+
+
+def build_trailer(
+    root: Path,
+    anchor12: str,
+    *,
+    scope: str = "代码配置",
+    selfcheck_lines: int | None = None,
+    rereview_fix_lines: int | None = None,
+    behind: int | None = None,
+) -> str:
+    """从台账与当前工作树现算一整行 `Review:` trailer(计划 26-12-13-1355 D7/D14, 第 3 批复用)。
+
+    字段与提交闸门(check_review_trace.decide)逐一对齐: `<N> 行` = 闸门实算口径(锚点→工作树,
+    numstat_batch + untracked_batch), blocker = 过检且处置 fix 的 blocker 条数, 修/入池/检P/T/轮 =
+    counts_of; `· 基` = batch_base_hash; `· 派发 K` = 首轮拓扑派遣数(台账 runs.r1, 修复轮不计入,
+    缺省退 faces 长度); `· 轮 R` 缺省 1。信息字段: `· 自查 <N> 行`(可自查闭合) /
+    `· 复评后修 <N> 行`(复评后收批, 不判红) / `· 落后 <N>`(现算落后笔数, behind=None 记不可核实)。
+
+    打印这条命令 = 收批命令, 落后笔数在打印时现算(D8), 随 trailer 进 git 历史; 本地分支无远端时
+    调用方传 behind=None, 这里给「不可核实」而不判红。不写分面字段(D14)。调用方须确保台账已建、
+    至少一条非 void 轮(否则 counts_of 给全 0, 不构成合法收批)。
+    """
+    ledger = _load_ledger(_ledger_path(root, anchor12), create=False)
+    fixing, pooled, passed, total_findings, rounds = counts_of(ledger)
+    # blocker 与 counts_of 五值同口径: 只数非 void 有效轮的发现(void 轮残留 blocker 不得让自查闭合
+    # 的 trailer 写出 blocker>=1 被提交闸门误判红, code-review 评审 C1)。
+    live = _live_runs(ledger)
+    findings = [f for f in ledger["findings"] if f.get("run") in live]
+    blocker = sum(
+        1 for f in findings if f.get("severity") == "blocker" and _state_of(f.get("verdict")) == "pass" and
+        _state_of(f.get("disposition")) == "fix"
+    )
+    anchor = str(ledger.get("anchor") or anchor12)
+    base = anchor if re.fullmatch(r"[0-9a-f]{40}", anchor) else anchor_commit(root)
+    gen = generated_paths(root)
+    batch_lines, _ = numstat_batch(root, base, gen)
+    untracked_lines, _, _ = untracked_batch(root, gen)
+    batch_total = batch_lines + untracked_lines
+    base_hash = batch_base_hash(root, base)
+    first_run = ledger["runs"].get("r1")
+    dispatch_k = 1
+    if isinstance(first_run, dict):
+        if isinstance(first_run.get("派发"), int) and first_run["派发"] >= 1:
+            dispatch_k = first_run["派发"]
+        elif isinstance(first_run.get("faces"), list) and first_run["faces"]:
+            dispatch_k = len(first_run["faces"])
+    parts = [
+        f"Review: {scope} · {batch_total} 行 · blocker {blocker} · 修 {fixing} · 入池 {pooled} · "
+        f"检 {passed}/{total_findings} · 基 {base_hash} · 派发 {dispatch_k} · 轮 {max(rounds, 1)}",
+    ]
+    if selfcheck_lines is not None:
+        parts.append(f"· 自查 {selfcheck_lines} 行")
+    if rereview_fix_lines is not None:
+        parts.append(f"· 复评后修 {rereview_fix_lines} 行")
+    parts.append(f"· 落后 {behind}" if behind is not None else "· 落后 不可核实")
+    return " ".join(parts)
+
+
 # --------------------------------------------------------------------------- counts
 
 
@@ -935,16 +1023,7 @@ def cmd_counts(args: argparse.Namespace) -> int:
         )
         return 1
 
-    findings = [f for f in ledger["findings"] if f.get("run") in live]
-    total = len(findings)
-    passed = sum(1 for f in findings if _state_of(f.get("verdict")) == "pass")
-    fixing = sum(
-        1 for f in findings if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "fix"
-    )
-    pooled = sum(
-        1 for f in findings if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "issue"
-    )
-    rounds = sum(1 for run in live.values() if run.get("kind") in ROUND_KINDS)
+    fixing, pooled, passed, total, rounds = counts_of(ledger)
 
     if not (fixing + pooled <= passed <= total):
         print(
