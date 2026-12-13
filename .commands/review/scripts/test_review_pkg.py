@@ -37,7 +37,7 @@
 - ReviewDispatchPreTest verify pre(临时真仓 + 本地 bare 当远端, 零网络): 远端未推进 PASS 且 verify.pre=pass / 落后远端 STOP / offline「无法核实」rc=0 且文案为「离线不算态翻转」不见「分支态翻转」并记 unverified / 派遣 offline -> 现在 remote 只打 note 不判翻转 / 本地态 ref 不存在 PASS / 态翻转(派遣 local -> 现在 remote) STOP / HEAD≠单上 head STOP / base_hash≠单上值 STOP; HEAD 与 base_hash 两个 STOP 用例断言 verify 仍为空、void 为 false; 需重派的三例(派遣 offline 后转 remote / 本地态 / 态翻转)先 void 上一轮再开新轮(开新轮前置)
 - ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / D10 开工自检退役: 未传 --control-manifest 时缺省读另存的 sidecar 锚照常 PASS / sidecar 内容损坏(非 64 位小写 hex)rc=1「外部锚损坏」不写 void(code-review 评审 F1) / 锚与 sidecar 都缺才 STOP / 缺 pre 文件或 pre 首行 STOP 不再影响 post(只看越界与探针) / 探针离线记 unverified 且 counts 能出数 / 判红仍优先且越界路径必打印 / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
 - OpenRoundBatch2Test 开轮命令(计划 26-12-13-1355 第 2 批 D1/D3/D5/D7/D13): 自带 pack 现算基哈希与面数、不带 --faces 时按固定表定面且 派发 K 写进台账(超 400 行派 2 个)、--faces 仍是覆盖口、缺 snapshot 自建 / 另存 manifest.sha256 与 stdout 锚同值 / --seam 加接缝终审段(只跨批接缝不重评)/ 复评轮自动落 brief-rereview.md / 修复后 selfcheck 直接打印带 `· 自查` 的 trailer 且过提交闸门 / 复评后 close 打印带 `· 复评后修` 不带自查的 trailer / 首轮修 blocker 或超阈值改开 rereview 轮(带 brief) / 本地态落后给不可核实不判红 / void 轮残留 blocker+pass+fix 不计入 trailer 的 blocker 数(自查闭合 trailer blocker=0 且过闸, code-review 评审 C1) / 复评后又修 blocker 经 cmd_dispatch 整链开 r3 rereview 带 brief 不发 trailer(评审 F2) / 离线探针下 selfcheck trailer 带「· 落后 不可核实」rc=0 不判红(评审 F3)
-- ReviewFinalizeTest finalize 机械链端到端(review_dispatch cmd_finalize, code-review 评审 F4): dispatch + inbox 交件后不传 --control-manifest 跑 finalize 读 sidecar 成功、counts 出五值 / inbox 无 pre 文件仍成功(D10 缺 pre 不作废)
+- ReviewFinalizeTest finalize 收轮命令端到端(review_dispatch cmd_finalize, 第3批 收轮命令与留痕): dispatch + inbox 交件后不传 --control-manifest 读 sidecar 走完整链、counts 出五值 + 全闭合打印整行 Review: trailer(含 基/落后/轮)+ 收批提示且 trailer 过提交闸门 / inbox 无 pre 文件仍成功(D10 缺 pre 不作废) / 缺任一契约面 findings 即 rc=1 + 作废重派 + 落 void + 无 trailer(点名缺的文件名与下一步) / 对象变经 post 判红由 finalize 转作废重派且无 trailer / 改过处置(by=agent)重跑得最终 trailer 且处置不被 ingest 覆盖
 - CrossBatchIntegrationTest B1×B2 端到端接缝(不手捏 runs/verify): 真 dispatch --faces 正确性 -> verify post(缺省读另存锚) -> inbox 写两条引用真实源码行的 findings -> review_handoff ingest -> 断言 runs.r1 的 kind/faces/verify.post 原样保留、findings 带 verdict -> counts 输出真实条数(检 2/2 / 轮 1); 负向: ingest 后手改 verify.post=anomaly -> counts rc=1(证明 counts 真读 B2 写的状态)
 """
 
@@ -6370,9 +6370,15 @@ class OpenRoundBatch2Test(_DispatchFixture):
 
 
 class ReviewFinalizeTest(_DispatchFixture):
-    """finalize 机械链端到端(code-review 评审 F4): 缺省读 sidecar + 缺 pre 不作废(D10)。"""
+    """finalize 收轮命令端到端(第3批): 缺省读 sidecar + 全闭合打印 trailer + 三类作废重派。"""
     def _finalize(self, *args: str) -> subprocess.CompletedProcess:
         return _run_dispatch("finalize", "--root", str(self.root), *args)
+
+    @staticmethod
+    def _trailer(stdout: str) -> str:
+        lines = [l for l in stdout.splitlines() if l.startswith("Review: ")]
+        assert len(lines) == 1, f"应恰好一条收批 trailer, 得 {lines!r}"
+        return lines[0]
 
     def _submit(self) -> None:
         inbox = self.batch / "r1" / "inbox"
@@ -6421,6 +6427,93 @@ class ReviewFinalizeTest(_DispatchFixture):
         self.assertRegex(fin.stdout, r"修 \d+ / 入池 \d+ / 检 \d+/\d+ / 轮 \d+")
         self.assertFalse(self.ledger()["runs"]["r1"]["void"], "缺 pre 不作废")
         self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("pass"))
+
+    def test_finalize_all_closed_prints_trailer_and_passes_gate(self):
+        # 第3批: 全闭合支 —— 发现清单 + 整行 trailer + 收批提示; 生成的 trailer 过提交闸门
+        dispatched = self.dispatch("--faces", "正确性")
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        self._submit()
+        fin = self._finalize()  # 不传锚, 读 sidecar
+        self.assertEqual(fin.returncode, 0, fin.stdout + fin.stderr)
+        self.assertRegex(fin.stdout, r"修 \d+ / 入池 \d+ / 检 \d+/\d+ / 轮 \d+")
+        self.assertIn("逐字写进提交信息", fin.stdout)
+        trailer = self._trailer(fin.stdout)
+        self.assertRegex(trailer, r"^Review: .* · \d+ 行 · blocker \d+ · 修 \d+ · 入池 \d+ · 检 \d+/\d+ · 基 ")
+        self.assertIn("· 派发 1", trailer)
+        self.assertIn("· 轮 1", trailer)
+        self.assertIn("· 落后 ", trailer)  # 本地分支有远端且已推, 给实测笔数
+        self.assertNotIn("· 自查 ", trailer)
+        self.assertNotIn("· 复评后修 ", trailer)
+        # 收批 trailer 逐字写进提交信息, 过闸门(声明行数与基哈希均为打印时现算, 与闸门同口径)
+        msg = self.root / ".git" / "COMMIT_MSG_AI.txt"
+        msg.write_text(trailer + "\n", encoding="utf-8")
+        clean_env = dict(os.environ)
+        clean_env.pop("COMMIT_FLOW_MSG_FILE", None)
+        gated = subprocess.run(
+            [sys.executable, str(PKG / "scripts" / "check_review_trace.py"), "--root",
+             str(self.root)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=clean_env,
+        )
+        self.assertEqual(gated.returncode, 0, gated.stdout + gated.stderr)
+
+    def test_finalize_missing_findings_voids_and_redispatch(self):
+        # 第3批没交件: 缺任一面的 findings 即作废重派 + 落 void + 无 trailer, 给下一步
+        dispatched = self.dispatch("--faces", "正确性,安全")
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        inbox = self.batch / "r1" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        (inbox / "findings-正确性.json").write_text("[]", encoding="utf-8")  # 只交一面, 缺 安全
+        self.assertFalse(list(inbox.glob("pre-*.txt")), "D10: 不查 pre")
+        fin = self._finalize()
+        self.assertEqual(fin.returncode, 1, fin.stdout + fin.stderr)
+        self.assertIn("作废重派: 本轮没交件", fin.stdout)
+        self.assertIn("findings-安全.json", fin.stdout)
+        self.assertIn("零发现也要交 []", fin.stdout)
+        self.assertIn("下一步:", fin.stdout)
+        self.assertFalse([l for l in fin.stdout.splitlines() if l.startswith("Review: ")], "作废不打收批 trailer")
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"], "没交件即落 void")
+        self.assertFalse(list(inbox.glob("*.tmp")), "原子写不留 .tmp")
+
+    def test_finalize_object_changed_is_redispatch_no_trailer(self):
+        # 第3批对象变: 改可评面指纹 -> verify.post 判红落 void, finalize 转作废重派且不打 trailer
+        dispatched = self.dispatch("--faces", "正确性")
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        self.write_pre()
+        self._submit()
+        (self.root / "src" /
+         "app.py").write_text((self.root / "src" / "app.py").read_text(encoding="utf-8") + "越界新增行\n", encoding="utf-8")
+        fin = self._finalize()
+        self.assertNotEqual(fin.returncode, 0)
+        self.assertIn("作废重派: 收尾复核未通过", fin.stdout)
+        self.assertFalse([l for l in fin.stdout.splitlines() if l.startswith("Review: ")], "判红不打 trailer")
+        self.assertTrue(self.ledger()["runs"]["r1"]["void"], "对象变 post 已落 void")
+
+    def test_finalize_rerun_after_disposition_change_gets_final_trailer(self):
+        # 第3批可重入: 改处置后重跑 finalize 得最终 trailer, 重跑不重置 by=agent 的处置
+        dispatched = self.dispatch("--faces", "正确性")
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        self._submit()
+        first = self._finalize()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        trailer1 = self._trailer(first.stdout)
+        fid = self.ledger()["findings"][0]["id"]
+        # 模拟 agent 改处置(入池): 与 HandoffFindingsTest 的 disp 同 schema, by=agent
+        ledger = self.ledger()
+        target = next(f for f in ledger["findings"] if f["id"] == fid)
+        target["disposition"] = {"state": "issue", "note": "", "at": "26-12-14-0000", "by": "agent"}
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        second = self._finalize()
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        trailer2 = self._trailer(second.stdout)
+        self.assertNotEqual(trailer1, trailer2, "改处置后重跑得最终 trailer")
+        self.assertRegex(trailer2, r"· 入池 [1-9]\d*", "最终 trailer 反映改后的入池处置")
+        after = next(f for f in self.ledger()["findings"] if f["id"] == fid)
+        self.assertEqual(after["disposition"]["state"], "issue")
+        self.assertEqual(after["disposition"]["by"], "agent", "重跑 ingest 不覆盖 agent 处置")
 
 
 if __name__ == "__main__":

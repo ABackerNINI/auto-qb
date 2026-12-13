@@ -32,6 +32,19 @@
             探针离线记 unverified 放行; 态翻转记 anomaly 并作废; 远端正常推进只打印。
       输出三态一行: PASS / STOP <原因> + <下一步> / 无法核实 <原因>。
       退出码: 0 通过(含无法核实) / 1 STOP(含判红与 anomaly) / 2 用法与环境错误。
+  finalize (收轮命令, 计划 26-12-13-1355 第 3 批): 读另存哈希(缺省 sidecar) -> 收尾复核(verify.post)
+      -> 没交件检测 -> 收件校验(ingest) -> 发现清单与初值处置(counts) -> 全部闭合直接打印 trailer。
+      只有两种结果: 通过(打印发现清单 + 整行 Review: trailer, agent 逐字写进提交信息即收批) /
+      作废重派(打印作废行写明下一步)。三类都落作废: 没交件 / 对象变了(HEAD 变或可评面指纹变) /
+      越界写 —— 后两类由 verify.post 判红并 atomically 落 void, finalize 收其非 0 转作废重派,
+      没交件由 finalize 自己按台账最新轮 faces 查 findings-<face>.json 后落 void。
+      面取台账 runs.<latest>.faces(D10: 只查 findings, 不查 pre); 零发现也必须交 []。
+      "全部闭合" = 本批非 void 轮全部过 verify.post 且至少一条已收轮(counts 的 fail-closed 口径),
+      全部闭合时调 review_handoff.build_trailer 现算落后笔数(_behind_count)与复评后修复行数,
+      一次打印整行; 不闭合则原样透传 counts 的拒出码, 不打 trailer。
+      可重入: 重跑不重置 agent 已改的处置(ingest 的 by 标记保证, 第 1 批已实测);
+      改过处置再跑一次 finalize 得最终 trailer。改处置与重跑之间的树变化不管 —— 与现有信任模型
+      一致(trailer 的 <N> 行 / · 基 在打印那一刻现算; post 对已 PASS 的轮有幂等短路, 不再复查树)。
 
 只读证明的四条判红条件(单点在计划 §03 机件三):
   1) base_hash 变; 2) control/ 与外部锚不符; 3) 相对 status.txt 出现可评面新路径或指纹变;
@@ -89,7 +102,7 @@ from review_handoff import (  # noqa: E402
 from review_pack import (  # noqa: E402
     DEFAULT_WINDOW, _load_gate_lines, _match_rule, _resolve_root, anchor_commit, run_pack,
 )
-from review_snapshot import SELFCHECK_LINE_LIMIT  # noqa: E402
+from review_snapshot import SELFCHECK_LINE_LIMIT, last_entry  # noqa: E402
 
 KINDS = ("review", "rereview")  # 定点核验(kind=verify)已并入复评: 首轮 review, 其后一律 rereview(计划 26-12-13-1355 D6)
 PROBE_STATES = ("remote", "local", "offline")
@@ -1267,12 +1280,84 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return cmd_verify_post(root, args, anchor12, run_key, run_no, pins, ledger, ledger_path, run)
 
 
-def cmd_finalize(args: argparse.Namespace) -> int:
-    """机械动作编排: verify.post -> ingest -> counts; 任一非 0 立即止步。
+# --------------------------------------------------------------------------- finalize(收轮命令)
 
-    disp 是 agent 判断面, 留在链外。post 判红时 verify 自己原子写 void 并 return 1,
-    本层不写任何台账; ingest 失败时 _die() 抛 SystemExit, 原样透传不吞; counts 的返回码原样透传。
+
+def _void_redispatch(reason: str, nxt: str) -> int:
+    """作废重派行(收轮只有两种结果里的非通过支): 作废行写明下一步。"""
+    print(f"作废重派: {reason}")
+    print(f"下一步: {nxt}")
+    return 1
+
+
+def _finalize_resolve(args: argparse.Namespace) -> tuple[Path, str, Path, dict]:
+    """收轮共用的批解析: -> (root, anchor12, ledger_path, ledger)。post 已校验控制面, 这里只读。"""
+    root = _resolve_root(args.root, require_git=True)
+    anchor12, _ = _resolve_batch(root, args.batch)
+    ledger_path = _ledger_path(root, anchor12)
+    return root, anchor12, ledger_path, _load_ledger(ledger_path, create=False)
+
+
+def _missing_findings_faces(root: Path, anchor12: str, ledger: dict) -> list[str]:
+    """本轮每个面是否交了 findings-<face>.json(D10: 只查 findings, 不查 pre)。
+
+    面取台账最新轮 runs.<latest>.faces(dispatch 写入的交件契约面); 缺任一即作废。
+    面名非白名单按缺件处理(fail-closed), 不据它构造路径。零发现也必须交 [] —— 文件在即可。
     """
+    latest = _latest_run(ledger.get("runs") or {})
+    if latest is None:
+        return []
+    run_key, _ = latest
+    run = (ledger.get("runs") or {}).get(run_key) or {}
+    inbox = _batch_dir(root, anchor12) / run_key / "inbox"
+    missing: list[str] = []
+    for face in (run.get("faces") or []):
+        if not isinstance(face, str) or not FACE_RE.fullmatch(face):
+            missing.append(_flat(face))
+        elif not (inbox / f"findings-{face}.json").is_file():
+            missing.append(face)
+    return missing
+
+
+def _finalize_missing(args: argparse.Namespace) -> list[str]:
+    """没交件检测: 缺任一面的 findings 即给最新轮原子落 void, 返回缺的面名(空 = 交齐)。"""
+    root, anchor12, ledger_path, ledger = _finalize_resolve(args)
+    missing = _missing_findings_faces(root, anchor12, ledger)
+    if missing:
+        latest = _latest_run(ledger.get("runs") or {})
+        run = (ledger.get("runs") or {}).get(latest[0]) if latest else None
+        if isinstance(run, dict):
+            _record_void(ledger, ledger_path, run)
+    return missing
+
+
+def _finalize_trailer(args: argparse.Namespace) -> None:
+    """全部闭合(整链全绿)时: 现算落后笔数与复评后修复行数, 调第 2 批生成器打印整行 trailer。"""
+    root, anchor12, _ledger_path, ledger = _finalize_resolve(args)
+    branch = _branch(root)
+    probe, tip, _reason = _probe(root, branch)
+    behind = _behind_count(root, branch, tip, probe)
+    # 复评后收批(轮 >= 2)带复评后修复行数(信息字段, 不判红): 取本批末条 pack 快照 increment,
+    # 与第 2 批 _destination 的 DEST_CLOSE 同口径 —— 读不到/非整数即不带该字段, 不猜。
+    rereview_fix_lines = None
+    _state, rounds, _blocker = ledger_facts(root, anchor12)
+    if rounds >= 2:
+        entry = last_entry(root, str(ledger.get("anchor") or ""))
+        inc = entry.get("increment") if isinstance(entry, dict) else None
+        if isinstance(inc, int) and not isinstance(inc, bool) and inc >= 0:
+            rereview_fix_lines = inc
+    print(build_trailer(root, anchor12, behind=behind, rereview_fix_lines=rereview_fix_lines))
+
+
+def cmd_finalize(args: argparse.Namespace) -> int:
+    """收轮命令(第 3 批): 读另存哈希(缺省 sidecar) -> verify.post -> 没交件检测 -> ingest
+    -> counts -> 全部闭合打印 trailer。只有两种结果: 通过(发现清单 + 整行 trailer) / 作废重派。
+
+    三类作废: 没交件(本层查 faces 并落 void) / 对象变与越界写(verify.post 判红已 atomically 落 void,
+    本层收其非 0 并转一句作废重派)。disp 是 agent 判断面, 留链外; 改过处置重跑本命令即得最终
+    trailer(重跑不重置 by=agent 的处置)。ingest 失败 _die() 的 SystemExit 与 counts 的 rc 原样透传。
+    """
+    # 1) 收尾复核: 外部锚缺省读 control/manifest.sha256(D5); 判红/对象变/越界 post 自己落 void
     verify_args = argparse.Namespace(
         phase="post",
         control_manifest=args.control_manifest,
@@ -1281,19 +1366,34 @@ def cmd_finalize(args: argparse.Namespace) -> int:
     )
     rc = cmd_verify(verify_args)
     if rc != 0:
+        # post 已打印 STOP + 下一步; 本层补一句作废重派口径, 退出码原样透传(post 的 1 原样出)
+        print("作废重派: 收尾复核未通过(对象变 / 越界写 / 外部锚问题), 本轮不能收批")
+        print("下一步: 见上面 STOP 行的指引, 确认弃用后重跑 commands run review.dispatch 开新轮")
         return rc
 
+    # 2) 没交件检测: 每个契约面都要交 findings-<face>.json(D10: 不查 pre), 缺任一即作废重派
+    missing = _finalize_missing(args)
+    if missing:
+        return _void_redispatch(
+            f"本轮没交件: 缺 {', '.join(f'findings-{face}.json' for face in missing)}(零发现也要交 [])",
+            "让评审者逐面交齐 findings-<face>.json, 确认弃用本轮则重跑 commands run review.dispatch 开新轮",
+        )
+
+    # 3) 收件校验: 逐条引文校验 + 初值处置
     ingest_args = argparse.Namespace(file=None, strict=False, batch=args.batch, root=args.root, window=DEFAULT_WINDOW)
     rc = cmd_ingest(ingest_args)
     if rc != 0:
         return rc
 
+    # 4) 发现清单与初值处置(五值): fail-closed 不自洽则原样透传, 不打 trailer
     counts_args = argparse.Namespace(batch=args.batch, root=args.root)
     rc = cmd_counts(counts_args)
     if rc != 0:
         return rc
 
-    print("提示: 以上计数按入账初值处置, 改过处置后重跑 review.findings.counts 取最终五值写 trailer")
+    # 5) 全部闭合 -> 整行 trailer(收批); agent 逐字写进提交信息
+    _finalize_trailer(args)
+    print("提示: 上面 Review: 整行即收批 trailer, 逐字写进提交信息; 改过处置后重跑本命令得最终 trailer")
     return 0
 
 
@@ -1331,7 +1431,7 @@ def main(argv: list[str] | None = None) -> int:
     p_verify.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_verify.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
 
-    p_finalize = sub.add_parser("finalize", help="机械链: verify.post -> ingest -> counts (disp 由 agent 裁决, 在链外)")
+    p_finalize = sub.add_parser("finalize", help="收轮: post -> 没交件检测 -> ingest -> counts -> 全闭合打印 trailer")
     p_finalize.add_argument("--control-manifest", help="外部锚(64 位 sha256); 缺省读 control/manifest.sha256")
     p_finalize.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_finalize.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")

@@ -56,8 +56,8 @@ note    = "--phase pre|post 必填。开工自检已退役（D10）：pre 保留
 [tasks."review.finalize"]
 run     = ["python .commands/review/scripts/review_dispatch.py finalize <args>"]
 timeout = 60
-when    = "交接链收尾: verify post -> ingest -> counts 一次调用, post 红整链止步"
-note    = "--control-manifest <dispatch 打印的 sha256，64 位 hex> 可选（外部锚；缺省读开轮另存的 control/manifest.sha256，D5；两者都缺才 STOP）；--batch/--root 可选。按序一次调用 verify post → ingest → counts 三个机械动作，复用现成 cmd 不复制逻辑；post 判红整链止步、不写台账；开工自检已退役（D10），post 不因缺 pre 证据作废。disp 留链外（处置初值由 ingest 入账时写，finalize 输出的 counts 按入账初值处置；agent 改过处置后重跑 counts 取最终五值写 trailer）。三原子命令（review.dispatch.verify / review.findings.ingest / review.findings.counts）保留供单步排障。WARN: 用裸 python 不用 uv run（与 review.dispatch.verify 同例：本仓有 uv trampoline 坏掉的先例）"
+when    = "收轮命令: post -> 没交件检测 -> ingest -> counts -> 全闭合打印 trailer 一次调用, 通过即收批/否则作废重派"
+note    = "--control-manifest <dispatch 打印的 sha256，64 位 hex> 可选（外部锚；缺省读开轮另存的 control/manifest.sha256，D5；两者都缺才 STOP）；--batch/--root 可选。收轮命令按序一条链：verify post → 没交件检测 → ingest → counts → 全部闭合时调 build_trailer 打印整行 Review: trailer（现算落后笔数，本地分支无远端记不可核实不判红；复评后收批另带复评后修复行数），agent 把该行逐字写进提交信息即收批。只有两种结果：通过（发现清单 + trailer）/ 作废重派（作废行写明下一步）。三类作废：没交件（按台账最新轮 faces 逐面查 findings-<face>.json，缺任一即落 void，零发现也要交 []；D10 不查 pre）、对象变（HEAD 变/可评面指纹变）、越界写；后两类由 post 判红并 atomically 落 void，本命令收其非 0 转作废重派。开工自检已退役（D10），不因缺 pre 证据作废。disp 留链外；可重入：重跑不重置 by=agent 的处置，改过处置重跑本命令取最终 trailer，改处置与重跑之间的树变化不管（与现有信任模型一致）。复用现成 cmd 与第 2 批 build_trailer 不复制逻辑。三原子命令（review.dispatch.verify / review.findings.ingest / review.findings.counts）保留供单步排障。WARN: 用裸 python 不用 uv run（与 review.dispatch.verify 同例：本仓有 uv trampoline 坏掉的先例）"
 
 [tasks."review.trace"]
 tier = 2

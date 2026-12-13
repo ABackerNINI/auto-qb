@@ -86,5 +86,15 @@ events:
   step: ''
   from: ''
   to: '批次2提交闸门修补: ship.commit 内 test.pkg.scoped 两条 OpenRoundBatch2Test 用例(selfcheck trailer过闸门)继承提交引擎env COMMIT_FLOW_MSG_FILE 指向真仓库COMMIT_MSG_AI.txt(1081行声明), 而夹具仓库实算3行致断言红; 两处 gated subprocess.run 加 env=clean_env 剔除该变量隔离, 带env复验2 passed, ascii0, pack去向仍复评后收批(基99199e321591/1087行)'
+- time: 2026-12-14 03:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次3收轮命令与留痕(A/B/C三段, 4文件+267/-53, 未提交): A段 cmd_finalize从三步链升级收轮命令(verify.post->没交件检测->ingest->counts->全闭合打印trailer), _finalize_trailer复用第2批build_trailer+_behind_count现算落后笔数、轮>=2经ledger_facts+last_entry带复评后修复行数, 改处置与重跑间树变化不管的信任模型写进模块头; B段只有通过/作废重派两结果, 新写_missing_findings_faces按台账最新轮faces查各面findings文件、缺任一作废落void(D10不查pre), _finalize_missing原子落void无tmp残留, 对象变/越界写由post既有判红转作废输出; C段config.toml finalize note改收轮命令, check_review_trace信息字段正则(batch2已备)核验对齐, 命令id仍11个未增; 偏离: sidecar损坏/缺失遵循verify.post既有F1口径(损坏rc1不写void)未按计划措辞一律作废; test.pkg.scoped 365 passed/81 subtests, ReviewFinalizeTest 6 passed, test_review_finalize 8 passed, test.ascii 0命中'
+- time: 2026-12-14 03:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次3评审闭环(收轮命令与留痕): 单面正确性评审0发现(交空数组), 收尾链收0条/检0/0/轮1; 六项重点逐项核验自洽: faces来源与零发现交空数组判已交、_finalize_missing原子落void无tmp残留、_finalize_trailer复用build_trailer/counts_of现算落后与复评后修复行数、改处置重跑幂等得最终trailer、post非0转作废重派不打trailer、sidecar损坏遵循F1口径无漏洞; 发现×修复对照表: 本批评审零发现故无发现×修复条目(空表); 收轮命令打印收批trailer(基d614b8b758aa/321行/轮1/落后0)经check_review_trace验证rc0; 坑档指针重生成46行无变化, 坑档测试9 passed; test.pkg.scoped 365 passed/81 subtests, test.ascii 0命中'
 hold: ''
-checksum: ddcfd70c044292ef2593d40e98f6e896fa22741a7111ef72e7cb7b2d5d39088e
+checksum: 991ee3dc5524c39654424e17ff365813b771e6d658da455067901fb46e84e77e
