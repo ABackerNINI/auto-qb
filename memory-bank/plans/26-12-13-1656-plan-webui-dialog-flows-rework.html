@@ -337,7 +337,7 @@
              rows: [{ name, count?, text?, mono? }],  // count = 右侧计数; text = 换行说明; 二选一
              foot }],                                 // 空数组 = 不渲染风险区
   fields: [{ key, label, unit, value, placeholder, help, multiline,
-             validate }],                             // validate(值, 全部字段值) 返回错误文案, 合法返回空串
+             rule }],                                 // rule: 指向 RULES 的键名(字符串), 对应函数(值, 全部字段值) 返回错误文案, 合法返回空串
   errors: { key: "需为非负数字" },                      // 字段错误, 框内即时校验的结果
   opts:   [{ key, label, note, checked, danger, gated, tip }],   // gated = 禁用(置灰 + 提示)
   lock:   null | { pref: "autoqb.ui.transferKeepSource", value: null | true | false },  // 锁只给第一个选项
@@ -492,7 +492,7 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
   <tr><td>探测进行中</td><td>点“关闭窗口(后台继续)”</td><td>关框; 收口人保留; 晚到终态用 toast 告知并在通知面板留一条</td><td>不发后端取消; 不自动续做任何需要确认的动作, 终态若是“需确认”只留档并提示重新发起</td></tr>
   <tr><td>探测失败</td><td>点左钮“重新设定位置”</td><td>关框, 重开设定位置框并带回原路径</td><td>与确认框取消分支同一个重开函数</td></tr>
 </table>
-<p class="aside"><b>探测窗关闭后遇到“需确认”的终态怎么办</b>: 今天这个分支会弹迁移方式确认框接着走。窗口已被用户关掉的情况下不弹, 只留档并提示“迁移在等确认，请重新发起移动”。代价是多走一步, 换来“关了窗就不再被弹窗打断”的确定感。这一条是本计划新引入的取舍, 见 §05 的 P5。</p>
+<p class="aside"><b>探测窗关闭后遇到“需确认”的终态怎么办</b>: 今天这个分支会弹迁移方式确认框接着走。窗口已被用户关掉的情况下不弹, 只留档并提示“迁移在等确认，请重新发起移动”。代价是多走一步, 换来“关了窗就不再被弹窗打断”的确定感。这一条是本计划新引入的取舍, 见 §05 的 Q28。</p>
 
 <h3>3.9 通知面板记录通道</h3>
 <p>通知面板现在只收错误和超时两档(<code>ui_feedback.js:36</code>), 普通 warn 不进。本计划只给一个场景开记录: 用户关掉探测窗之后到达的晚到终态。<code>_recordNotice(title, detail)</code> 已存在(<code>ui_feedback.js:154</code>), 现有唯一调用方是列设置持久化; 给它加一个可选的等级参数, 面板按等级着色。静态扫描要求它的两个实参非空。</p>
@@ -546,14 +546,14 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
   <tr><td>S2<br>有流程衔接的高危框<br><code>s2-high-risk</code></td><td>§3.10 第 2 波的 10 处; 结构化字段三处; 通知面板记录通道; 桩服务新能力</td><td>状态机电池: 跳检六态、部分组补全与撤销、导入零段禁用、重登记运行中禁用、转移锁三态、探测关窗后的晚到终态。后端打码单测。e2e: 可达的形状真浏览器跑一遍, 四皮肤截图与模板比对。test.full</td></tr>
   <tr><td>S3<br>普通确认与防误触<br><code>s3-confirm</code></td><td>§3.10 第 3 波的 17 处; 重新汇报非活跃改码</td><td>危险等级逐框断言(等级 × 确认钮样式 × 默认焦点); 回执文案断言; 四皮肤截图。test.full</td></tr>
   <tr><td>S4<br>表单类<br><code>s4-form</code></td><td>§3.10 第 4 波的 9 处</td><td>即时校验电池: 每个字段的合法与非法样例; 校验失败不关框、输入保留; 四皮肤截图。test.full</td></tr>
-  <tr><td>S5<br>可选收尾<br><code>s5-optional</code></td><td>删除框迁到骨架(做不做由你届时决定); 全部迁完后删旧通用分支</td><td>删除框既有守阵不改断言继续通过; 静态扫描确认旧分支零消费者</td></tr>
+  <tr><td>S5<br>可选收尾<br><code>s5-optional</code></td><td>删除框迁到骨架(做不做由你届时决定); 全部迁完后删旧通用分支</td><td>删除框既有守阵不改断言继续通过; 静态扫描确认旧分支零消费者; node 电池、e2e 钉关键几何、四皮肤真浏览器截图与模板比对、test.full</td></tr>
 </table>
 
 <h3>4.2 受影响测试清单</h3>
 <p>开工前先看, 避免逐个红。结构守阵随改随更, 不放宽为“包含即可”。</p>
 <h4>结构与接线守阵</h4>
 <ul>
-  <li><code>tests/unit/test_webui_static_dom_panel_dialogs.py</code>: <code>test_skip_check_dialog_precheck_wiring</code>(逐字钉 busy 行、明细区容器、第三钮的 danger-solid、确认钮的禁用绑定) · <code>test_skip_check_dialog_verdict_render</code>(钉预检六分支的语句表与“强制跳检全部 N”) · <code>test_relocate_probe_modal_wiring</code>(逐字钉取消钮与探测行) · <code>test_frontend_dialog_shell_single_point</code>(<code>class="modal-actions"</code> 只许出现在两个分片; 四个分片里 <code>&lt;aq-modal </code> 共 9 处; popovers 里 <code>class="modal-details"</code> 恰好 1 处) · <code>test_frontend_rename_dialog_width_wiring</code> · <code>test_frontend_busy_skeleton_single_point</code>(三个 helper 的签名逐字 + 调用次数) · <code>test_modal_identity_stamp_landing_guard</code></li>
+  <li><code>tests/unit/test_webui_static_dom_panel_dialogs.py</code>: <code>test_skip_check_dialog_precheck_wired</code>(逐字钉 busy 行、明细区容器、第三钮的 danger-solid、确认钮的禁用绑定) · <code>test_skip_check_dialog_verdict_render</code>(钉预检六分支的语句表与“强制跳检全部 N”) · <code>test_relocate_probe_modal_wiring</code>(逐字钉取消钮与探测行) · <code>test_frontend_dialog_shell_single_point</code>(<code>class="modal-actions"</code> 只许出现在两个分片; 四个分片里 <code>&lt;aq-modal </code> 共 9 处; popovers 里 <code>class="modal-details"</code> 恰好 1 处) · <code>test_frontend_rename_dialog_width_wiring</code> · <code>test_frontend_busy_skeleton_single_point</code>(三个 helper 的签名逐字 + 调用次数) · <code>test_modal_identity_stamp_landing_guard</code></li>
   <li><code>tests/unit/test_webui_static_skins_skin.py</code>: <code>test_frontend_template_split_wiring</code>(壳 258 行、分片上限、清单四皮肤相等、孤儿分片) · <code>test_frontend_skin_css_token_parity</code></li>
   <li><code>tests/unit/test_webui_static_skins_table.py</code>: <code>test_frontend_hscroll_indicator_wiring</code>(共用样式链接四皮肤同序)</li>
   <li><code>tests/unit/webui_static_scan_css.py</code> 的排版棘轮守卫: 新样式文件自动进扫描面</li>
@@ -632,7 +632,7 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
   <tr><td>D28</td><td>模板只画目标态, 不画现状对照</td><td>26-12-13<br>默认处理</td></tr>
   <tr><td>D29</td><td>可选收尾不预设做或不做</td><td>26-12-13<br>默认处理</td></tr>
 </table>
-<p class="aside">“默认处理”的五条是第 2 轮末尾列出、用户未提异议的惯例做法。</p>
+<p class="aside">“默认处理”的六条是第 2 轮末尾列出、用户未提异议的惯例做法。</p>
 
 <h2><span class="no">§07</span>风险与对策</h2>
 <table class="tight">
@@ -654,7 +654,7 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
 
 <h2><span class="no">§08</span>可交互模板</h2>
 <p>模板只画目标态。上排切皮肤、切弹窗、切状态; 右下角的“点确认后的回执”选一档, 再点确认钮, 就能看到那一档回执的样子。模板里的数据就是 §3.3 的视图模型, 施工时照搬。</p>
-<p>深色三皮肤共用模板色板, 外观只有外窗圆角和字体不同; prism 跟随主题, 这里展示浅色主题。§05 的 P1 到 P4 四个视觉值都在这里看。</p>
+<p>深色三皮肤共用模板色板, 外观只有外窗圆角和字体不同; prism 跟随主题, 这里展示浅色主题。§05 的 Q24 到 Q27 四个视觉值都在这里看。</p>
 <div class="tpl" id="tpl">
   <div class="tpl-bar">
     <span class="tpl-k">皮肤</span>

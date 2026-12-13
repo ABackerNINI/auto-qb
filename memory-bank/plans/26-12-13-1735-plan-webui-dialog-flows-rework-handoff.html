@@ -82,7 +82,7 @@
   <tr><td><code>memory-bank/tasks/26-12-13-1655-webui-overlay-known-issues.yaml</code></td><td>新增</td><td>浮层 issue 的任务档(provisional)。</td></tr>
   <tr><td><code>memory-bank/tasks/26-12-12-1456-webui-receipt-text-branch.yaml</code></td><td>修改</td><td>已被计划收编, 置 Dropped(机器派生)。</td></tr>
   <tr><td><code>memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html</code></td><td>修改</td><td>反向链接指向新计划(机器派生)。</td></tr>
-  <tr><td><code>memory-bank/pitfalls/_data/_misses.jsonl</code></td><td>修改</td><td>kb.find 零命中记录(3 条), 工具自动追加。</td></tr>
+  <tr><td><code>memory-bank/pitfalls/_data/_misses.jsonl</code></td><td>修改</td><td>kb.find 零命中记录(4 条), 工具自动追加。</td></tr>
 </table>
 
 <h2>4. 已拍定的关键口径(摘自计划 §06, 施工时必须遵守)</h2>
@@ -90,7 +90,7 @@
   <li><b>D1</b> 范围: 全部走通用弹窗的对话框与它们之间的流程衔接; 非模态浮层本轮不动。</li>
   <li><b>D2</b> 路线: 新抽结构化骨架, 删除框保持不动, 视觉向删除框看齐; 删除框迁入是可选收尾(S5)。</li>
   <li><b>D4</b> 四类固定形态: 确认 / 表单 / 通知 / 进行中。</li>
-  <li><b>D6/D7</b> 危险等级三条口径与四个边界个案: 转移升 danger; 删除站点/规则/曲线保持 danger; 放弃键位改动升 danger; 迁移方式确认保持中性。</li>
+  <li><b>D6/D7</b> 危险等级三条口径与四个边界个案: 转移升 danger; 删除站点/规则集/规则/曲线保持 danger; 放弃键位改动升 danger; 迁移方式确认保持中性。</li>
   <li><b>D8</b> 回执四规则: 一句结论一句原因; 失败固定句式; 超时不当失败; 分流只认结构化字段。</li>
   <li><b>D9</b> 收编 26-12-12-1456(文本关键词分流改结构化码)。</li>
   <li><b>D10</b> 失败保留: 不清选择、不丢输入、不关正在填的框。</li>
@@ -130,7 +130,7 @@
   <li><code>test.full</code>: 本轮跑过一次, 全绿(通过数与覆盖率看 <code>commands run kb.baseline</code> 最新切片, 本文不抄数字)。批次是纯文档, 代码面未变。</li>
   <li>文档守卫: <code>test_docs_forms.py</code> 17 条全绿; <code>kb.check</code> 1187 个 HTML 零命中; <code>kb.state --check</code> 79 份 task YAML 自洽。</li>
   <li>引用核验: 计划与 issue 里 67 个 <code>文件:行号</code> 锚点全部存在且在行范围内; 引用的行内容已逐条比对(唯一错处已修: <code>drawer.js:904</code> → <code>877</code>)。</li>
-  <li>模板: 39 个「对话框×状态」组合渲染零报错; 交互 sweep 零异常; 真实键盘输入验证过焦点保留与校验; 四皮肤截图看过。</li>
+  <li>模板(可复跑): 在真浏览器打开计划 §08 模板, 逐一走过 atlas / console / flux / prism 四皮肤下的全部「对话框×状态」组合(39 个), 渲染零报错; 交互 sweep 零异常; 真实键盘输入验证过焦点保留与校验。截图与结果未归档在仓库内, 复跑即按上述步骤在浏览器逐皮肤逐状态查看。</li>
 </ul>
 
 <h2>8. 下一步(S1 起) — 给接手 agent 的具体起点</h2>
@@ -188,7 +188,7 @@
 </ul>
 
 <h2>12. 给接手者的第一段话(可直接照做)</h2>
-<pre><code>读 AGENTS.md → memory-bank/plans/26-12-13-1735-handoff-webui-dialog-flows-rework.html(本文)
+<pre><code>读 AGENTS.md → memory-bank/plans/26-12-13-1735-plan-webui-dialog-flows-rework-handoff.html(本文)
 → 计划 26-12-13-1656 的 §01–§05 与 §08 模板 → README 细路由。
 确认用户是否已说「模板定稿」; 未定稿只改计划, 不动代码。
 定稿后从 S1 开工, 步骤 id s1-skeleton, 用 commands run kb.step 推进。
