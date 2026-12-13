@@ -11,6 +11,7 @@
 
    数据契约 (nav_data.collect_nav 的加法字段, 不改 collect() 本体):
      data.items[].targets = [{t, st, raw}]   st: ok | ext | basename | dead
+     data.items[].see_targets = [{t, st, raw}]   相关边 (doc-see, 单开字段, 不写回 targets/refs)
      data.ext = {库外件路径: [声明了它的台账 link]}
 
    为什么不用 item.refs 直接画: refs 是**声明原值**, 1811 条里 578 条目标"看起来不存在"
@@ -78,6 +79,12 @@
         edges.push(e);
         node(tg.t, tg.st);
       });
+      /* 相关边单开来源 (see_targets), 只打标记不混进认领 targets —— 整批删掉此段即回退到旧行为 */
+      (item.see_targets || []).forEach(function (tg) {
+        var e = { s: item.link, t: tg.t, st: tg.st, raw: tg.raw || "", see: true };
+        edges.push(e);
+        node(tg.t, tg.st);
+      });
     });
     /* 库外件的反向边: 坑档 / 基线 / 切片声明了某件 —— 没有这一步,「一个坑档被谁认领」永远看不见 */
     Object.keys(data.ext || {}).forEach(function (path) {
@@ -131,6 +138,11 @@
     return o.out && o.in ? "ok" : "single";
   }
 
+  /* 该邻居只有相关边时才走相关线型; 同时有认领边的优先按认领画 (认领是义务, 权重大) */
+  function onlySee(o) {
+    return o.edges.length > 0 && o.edges.every(function (e) { return e.see; });
+  }
+
   function radius(n, scale) {
     return ((4.2 + Math.min(8, Math.sqrt(n.deg || 1) * 1.3)) * (scale || 1));
   }
@@ -161,7 +173,7 @@
       var n = { node: o.node, x: cx + Math.cos(a) * r1, y: cy + Math.sin(a) * r1, r: radius(o.node, rs), ring: 1, angle: a };
       nodes.push(n);
       pos.set(o.node.link, n);
-      edges.push({ from: { x: cx, y: cy }, to: n, st: relState(o), kind: "spoke" });
+      edges.push({ from: { x: cx, y: cy }, to: n, st: relState(o), kind: "spoke", see: onlySee(o) });
     });
 
     if (steps >= 2 && ns.length) {
@@ -181,7 +193,7 @@
           var a = base + (j - (take.length - 1) / 2) * spread;
           var n = { node: q.node, x: cx + Math.cos(a) * r2, y: cy + Math.sin(a) * r2, r: radius(q.node, rs) - 0.8, ring: 2 };
           nodes.push(n);
-          edges.push({ from: pos.get(o.node.link), to: n, st: relState(q), kind: "outer" });
+          edges.push({ from: pos.get(o.node.link), to: n, st: relState(q), kind: "outer", see: onlySee(q) });
         });
       });
     }
@@ -238,7 +250,7 @@
       if (keep.length) byId.set(fr.id, fr);   /* 空泳道整条不画, 它的碎片节点也不该参与连边 (无坐标) */
     });
 
-    var agg = new Map();
+    var agg = new Map(), seeAgg = new Map();
     function anchor(c) { return c.members.length >= 2 ? c : lanes[c.form].frag; }
     idx.edges.forEach(function (e) {
       if (e.st !== "ok") return;
@@ -250,18 +262,21 @@
       a.ext++;
       b.ext++;
       var k = a.id < b.id ? a.id + "\u0000" + b.id : b.id + "\u0000" + a.id;
-      var o = agg.get(k);
-      if (!o) { o = { a: a, b: b, w: 0 }; agg.set(k, o); }
+      var map = e.see ? seeAgg : agg;   /* 相关边单开聚合, 不与认领边混色 (整批删掉 seeAgg 即回退) */
+      var o = map.get(k);
+      if (!o) { o = { a: a, b: b, w: 0 }; map.set(k, o); }
       o.w++;
     });
-    var pairs = [];
-    agg.forEach(function (o) {
+    var pairs = [], seePairs = [];
+    function visible(o, out) {
       var a = byId.get(o.a.id), b = byId.get(o.b.id);
       if (!a || !b) return;
       o.a = a;
       o.b = b;
-      pairs.push(o);
-    });
+      out.push(o);
+    }
+    agg.forEach(function (o) { visible(o, pairs); });
+    seeAgg.forEach(function (o) { visible(o, seePairs); });
 
     /* 走货架式布局: 每个团一个气泡, 面积 ~ 件数 */
     var PAD_L = W < 760 ? 54 : 74, PAD_R = 22, GAP = W < 760 ? 9 : 13, ROW_GAP = 16, HEAD = 30, TAIL = 24, FRAG_W = 66;
@@ -297,8 +312,8 @@
       if (right > contentRight) contentRight = right;
       y += laneH + 6;
     });
-    return { W: W, H: y + 12, lanes: lanes, pairs: pairs, cById: byId, scope: scope, focus: focus, related: related,
-             contentW: Math.max(contentRight + 70, PAD_L + 200) };
+    return { W: W, H: y + 12, lanes: lanes, pairs: pairs, seePairs: seePairs, cById: byId, scope: scope, focus: focus,
+             related: related, contentW: Math.max(contentRight + 70, PAD_L + 200) };
   }
 
   /* ---------- 渲染器 ---------- */
@@ -356,6 +371,7 @@
         '<span><i class="hollow"></i>库外件(可跳)</span>' +
         '<span><i class="line solid"></i>双向闭环</span>' +
         '<span><i class="line dash"></i>单向认领</span>' +
+        '<span><i class="line see"></i>相关(see)</span>' +
         "</div>";
     }
 
@@ -376,7 +392,8 @@
         x2 -= dx / L * pad; y2 -= dy / L * pad;
         x1 += dx / L * (e.kind === "spoke" ? 9 : 2); y1 += dy / L * (e.kind === "spoke" ? 9 : 2);
         var stroke, dash = "", mk = "";
-        if (e.kind === "outer") { stroke = "rgba(255,255,255,.12)"; dash = ' stroke-dasharray="2 4"'; }
+        if (e.see) { stroke = "rgba(197,134,224,.8)"; dash = ' stroke-dasharray="6 3"'; }
+        else if (e.kind === "outer") { stroke = "rgba(255,255,255,.12)"; dash = ' stroke-dasharray="2 4"'; }
         else if (e.st === "ok") stroke = "rgba(86,200,215,.55)";
         else if (e.st === "single") { stroke = "rgba(226,165,90,.6)"; dash = ' stroke-dasharray="5 4"'; mk = ' marker-end="url(#mg-ar)"'; }
         else { stroke = "rgba(107,118,129,.45)"; dash = ' stroke-dasharray="1 4"'; }
@@ -435,6 +452,17 @@
         p.push('<path class="mgedge" data-a="' + esc(pr.a.id) + '" data-b="' + esc(pr.b.id) + '" d="M' + ax.toFixed(1) + "," + ay.toFixed(1) +
           " Q" + mx.toFixed(1) + "," + my.toFixed(1) + " " + bx.toFixed(1) + "," + by.toFixed(1) + '" fill="none" stroke="#56c8d7"' +
           ' stroke-opacity="' + Math.min(0.5, 0.08 + pr.w * 0.07).toFixed(3) + '" stroke-width="' + Math.min(2.4, 0.5 + pr.w * 0.3).toFixed(2) + '"/>');
+      });
+      (g.seePairs || []).forEach(function (pr) {
+        if (!isFinite(pr.a.x) || !isFinite(pr.b.x)) return;
+        if (!state.showFrag && (pr.a.frag || pr.b.frag)) return;
+        var ax = pr.a.x, ay = pr.a.y, bx = pr.b.x, by = pr.b.y;
+        var dx = bx - ax, dy = by - ay, L = Math.sqrt(dx * dx + dy * dy) || 1;
+        var bow = Math.min(52, L * 0.12) * (ax < bx ? 1 : -1);
+        var mx = (ax + bx) / 2 + (-dy / L) * bow, my = (ay + by) / 2 + (dx / L) * bow;
+        p.push('<path class="mgedge" d="M' + ax.toFixed(1) + "," + ay.toFixed(1) +
+          " Q" + mx.toFixed(1) + "," + my.toFixed(1) + " " + bx.toFixed(1) + "," + by.toFixed(1) + '" fill="none" stroke="#c586e0"' +
+          ' stroke-opacity="0.62" stroke-width="1.2" stroke-dasharray="6 3"/>');
       });
       LANES.forEach(function (f) {
         var arr = g.lanes[f];

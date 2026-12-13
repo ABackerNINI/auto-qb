@@ -23,6 +23,7 @@
   派生面不跟着抬 = 渲染页显示过期值
 - `html_set_refs` / `md_set_refs`: 认领链声明 (doc-refs meta / `**Refs:**` 行) 的插入/合并单点
   (D4 反向补链; 值 = 仓库根相对路径, 英文逗号; md 只动**首个** `**Refs:**` 行; 幂等)
+- `html_set_see`: 相关引用声明 (doc-see meta) 的插入/合并单点 (单向相关, 不补反向; 幂等)
 - `rebuild_index`: 改后重建受影响索引的共同落点 —— 2026-11-08 重构 W3 起只服务 pitfalls 索引
   (gen_kb_index; `kb.new pitfall` 的建后落点; 与 `gen_all` 的集合单点同一 build 实现)
 - `TYPES` / `TIERS` / `TIER_BY_TYPE` / `SLUG_RE` / `ISSUE_FILE_RE`: issue 族常量
@@ -740,6 +741,20 @@ def html_set_refs(text: str, target_rel: str) -> str:
             return text
         return set_html_meta(text, "doc-refs", ", ".join([*refs, target_rel]))
     return set_html_meta(text, "doc-refs", target_rel)
+
+
+def html_set_see(text: str, target_rel: str) -> str:
+    """HTML 相关引用: 在 `doc-see` meta 里并入 target_rel (仓库根相对 posix)。
+
+    与 `html_set_refs` 同形 (只动元数据行, 幂等), 但语义是**单向相关**而非认领 ——
+    写盘面只有声明方一处, 绝不改目标件 (D6: 单向声明 + 读时对称闭包)。无 meta 时
+    由 `set_html_meta` 在 `doc-updated` 后插入 (模板已带空值行, 存量件走此兜底)。
+    """
+    existing = html_meta(text, "doc-see")
+    refs = split_refs(existing or "")
+    if target_rel in refs:
+        return text
+    return set_html_meta(text, "doc-see", ", ".join([*refs, target_rel]))
 
 
 def md_set_refs(text: str, target_rel: str) -> str:

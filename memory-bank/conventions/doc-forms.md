@@ -53,13 +53,7 @@
 - issue: 保留 `issue-*` meta (生成器数据源), 新增 `doc-topic` / `doc-refs`。
 - **不做字段改名** —— 漂移源是状态词, 不是字段名; 生成器里一张映射表 (单点)。
 
-## 状态词 (5 词, 四形态共用)
-
-`Open` → `In Progress` → `Done` | `Dropped` | `Superseded`
-
-映射: issue `Fixed`→Done / `WontFix`→Dropped / `Duplicate`→Superseded; 档案 `Pending`→Open / `Completed`→Done / `Abandoned`→Dropped; plan Open/In Progress/Superseded; report 出厂即 `Done`(不得停在 Open/In Progress, 退役只走 Dropped/Superseded; 机检 `test_docs_forms.py::test_reports_are_done`)。
-
-> **单点**: 5 词表定义在 `_common.DOC_STATUSES` (gen_doc_map 与 test_docs_forms import 同源, 不手抄); 表外值被 `kb.status` 与 `gen_doc_map --check` 拒 (2026-10-16, `kb.pit show doc-status-meta`)。与档案 4 词表 (`In Progress/Open/Done/Dropped`) 不同, 别套用。
+> 已外迁: 状态词 (5 词, 四形态共用) → [attachments/doc-forms-status-vocabulary.md](attachments/doc-forms-status-vocabulary.md)(2026-12-13 cap 清零)
 
 > 已外迁: 索引与检索(kb.nav / 索引退役 / pitfalls 生成索引 / 机检) → [attachments/doc-forms-index-retrieval.md](attachments/doc-forms-index-retrieval.md)(2026-11-22 cap 清零)
 
@@ -83,7 +77,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 - **单向声明 + 读时对称闭包**: 写盘面只有声明方一处; 反向边由 `gen_doc_map` 在输出时补齐 (`--all` / `--topic` / 默认视图每行末追加 `see` 段), 不写盘、不改 items 本体。
 - **与认领互斥**: 同一对件既写 `doc-see` 又出现在本件 `doc-refs` 里 → 判红; 相关与认领二选一。
 - **校验三条** (只对声明过 `doc-see` 的件生效): ①目标在 memory-bank 内且存在 ②非自我引用 ③不与本件 `doc-refs` 重叠。
-- **命令面**: `kb.ref --see` / `kb.new --see` 待 S3 落地 (本批未实装, 见 [26-12-13-1836 计划](../plans/26-12-13-1836-plan-kb-see-form.html) §04 cmd 步)。
+- **命令面**: `commands run kb.ref <path> --see <ref>[,<ref>...]` (存量回填) / `commands run kb.new plan|report|issue ... --see <ref>` (新建); 两者单向不补反向。
 
 ## 创建/更新方式 (命令化, 2026-10-17)
 
@@ -108,16 +102,4 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 - **存量切片冻结只读** (kb.new 不建); issues 已入列 (2026-11-07 D2): 入池 `kb.new issue` / 终态 `kb.status`, 流程语义见 create-issue skill。
 - **伞形档案与派生计划各持不同 key 时用档案锚点**: `kb.wrap -- --topic <slug> --archive <档案 Topics 键>` 中 `--archive` 仅兜底地址 (地址亦可用 --key/--issue/--plan 显式给出; topic 仅唯一命中兼容; 多份 rc=1 列候选; 不猜 key); **不要改档案 Topics** —— 档案键是件自身身份, 不随计划变。
 
-## task 寻址
-
-`<address>` 按制品定位 task，不按 topic 合并身份；顺序固定：
-1. task key 或 YAML 路径；
-2. issue slug 或 .html 路径；
-3. plan topic 或 .html 路径；
-4. 旧 topic 仅唯一别名。
-多份命中=歧义: rc=1 列候选(key/绑定 issue/status/下一步)，零写入。
-显式绑定只认 task 的 plan 与 `issues[]`；级联/认链/wrap 沿此边。
-doc-topic、位置参数、`--topic` 只做视图，不产生共享或认领。
-共享只由显式动作建立: plan `--issues` 收编 issue, issue/plan `--task-key` 指定伴随 task, task `--from-issue` 认领历史 issue。
-
-- 剩余人工步骤的量化口径 (判断 / 条件 / **机械 0**) 与输出契约: 计划 §05。
+> 已外迁: task 寻址 (解析顺序 / 显式绑定) → [attachments/doc-forms-task-addressing.md](attachments/doc-forms-task-addressing.md)(2026-12-13 cap 清零)

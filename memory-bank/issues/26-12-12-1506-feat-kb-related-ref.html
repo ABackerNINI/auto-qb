@@ -11,7 +11,7 @@
 <meta name="doc-topic" content="kb-related-ref">
 <meta name="doc-refs" content="memory-bank/plans/26-12-13-1836-plan-kb-see-form.html, memory-bank/tasks/26-12-13-1836-kb-see-form.yaml">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="KB 只有认领链, 缺「相关但不认领」的件间引用形态">
 <meta name="issue-summary" content="计划与它派生但明确不修的 issue 无法互相引用: 计划 doc-refs 列 issue 即被判定为认领, 而 issue 自带独立 task 撞基数闸; 只能靠正文点名">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-12-1506-feat-kb-related-ref</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-12 15:06</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">memory-bank</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -170,11 +170,12 @@
   <ul>
     <li>2026-12-12 15:06 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-13 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-13 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-13 20:08 已消失 —— 本件对（1431 计划派生 1456 issue）已用 <code>kb.ref --see</code> 单向回填，<code>kb.docmap</code> 可见相关边，正文不再靠互点维系机器链。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：新增 <code>doc-see</code> meta（非认领），单向声明 + 读时对称闭包；与认领互斥，机检三条为目标在库内且存在、非自引用、不与本件 <code>doc-refs</code> 重叠。验证方式：<code>kb.docmap</code> 报两对相关边、<code>kb.check</code> 绿、相关测试文件全绿；<code>kb.ref --see</code> / <code>kb.new --see</code> 目标未落盘整笔拒写且重跑幂等（测试数字以 <code>kb.baseline</code> 最新切片为准，不在此抄）。与 §06 建议 A 不同处：建议写「反向也写 doc-see」，改道为单向 + 读时闭包（D6）—— 目标常是冻结的计划/报告，强制双向等于要求改冻结件。</p>
 </section>
 
 <footer>

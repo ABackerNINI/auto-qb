@@ -86,5 +86,10 @@ events:
   step: ''
   from: ''
   to: 删除确认框改为三段式视图, 部分组框内整组补全, 汇报默认值框内可锁定, 回执按错误码分三档不重复; 复评零新增
+- time: 2026-12-13 21:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S5 首例回填: 计划 1431 对 issue 1456 落 doc-see(相关但不认领), 只改声明方 meta'
 hold: ''
-checksum: c389dfc5dd3f160020f34e2e12c9efbba17f83f02470b2a7610f4877f176ca8c
+checksum: 2c9c28fcb73d95d9270772a21e2bb63f17ee2b0fa88a7050eeeb4317be9d7efe

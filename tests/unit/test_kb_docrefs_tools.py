@@ -21,6 +21,17 @@
 - test_set_doc_refs_refuses_missing_target: 目标未落盘整笔拒写(复发 6), 声明方零改动
 - test_set_doc_refs_refuses_frozen_targets: plans/ 目标拒绝 (复发 5 收敛法)
 - test_set_doc_refs_refuses_duplicate_declaration: 声明方已有重复 meta 拒写 (复发 8)
+- test_set_doc_refs_see_is_one_way: --see 只写声明方 doc-see, 不补目标反向声明 (D6)
+- test_set_doc_refs_see_allows_frozen_targets: --see 目标可指 plans/reports (不受 FROZEN_REF_DIRS 限制)
+- test_set_doc_refs_see_refuses_missing_target: --see 目标未落盘整笔拒写零改动 (复发 6)
+- test_set_doc_refs_see_refuses_refs_overlap: --see 与本件 doc-refs 重叠拒写 (相关与认领互斥)
+- test_set_doc_refs_see_is_idempotent: --see 重跑幂等无改动
+- test_set_doc_refs_see_refuses_add_and_see: --add 与 --see 双给 rc=1 零改动 (不静默取其一)
+- test_set_doc_refs_see_refuses_md_declarer: md 声明方 rc=1 零改动 (声明方限 HTML 三形态, D8)
+- test_set_doc_refs_see_refuses_outside_mb_and_self: 库外目标 / 自我引用两条预检各 rc=1 零改动
+- test_set_doc_refs_see_refuses_duplicate_doc_see: 声明方两行 doc-see meta 拒写 (复发 8), 逐字未动
+- test_set_doc_refs_see_merges_multiple_targets: --see a,b 逗号分隔两目标并入单一 meta 且顺序稳定
+- test_set_doc_refs_see_refuses_no_reverse: --see 与 --no-reverse 同给 rc=1 零改动 (互斥纪律)
 """
 
 from __future__ import annotations
@@ -44,6 +55,23 @@ ISSUE_HTML = """<!DOCTYPE html>
 <meta name="doc-topic" content="t">
 <meta name="doc-refs" content="">
 <meta name="doc-updated" content="26-10-31-2340">
+</head>
+<body></body>
+</html>
+"""
+
+PLAN_SEE_HTML = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="t">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-13-1000">
+<meta name="doc-updated" content="26-12-13-1000">
+<meta name="doc-refs" content="{refs}">
+<meta name="doc-see" content="{see}">
+<title>stub plan</title>
 </head>
 <body></body>
 </html>
@@ -172,3 +200,190 @@ def test_set_doc_refs_refuses_duplicate_declaration(tmp_path: Path) -> None:
     rc = sdr.main(["--root", str(root), str(issue), "--add", "memory-bank/tasks/t.md"])
     assert rc == 1
     assert issue.read_text(encoding="utf-8") == before
+
+
+def test_set_doc_refs_see_is_one_way(tmp_path: Path) -> None:
+    """--see 只写声明方 doc-see, 绝不补目标反向声明 (D6: 相关是事实, 单向)。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    dst = mb / "issues" / "b.html"
+    src.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    dst.write_text(ISSUE_HTML, encoding="utf-8")
+    before = dst.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(src), "--see", "memory-bank/issues/b.html"])
+    assert rc == 0
+    assert 'content="memory-bank/issues/b.html"' in src.read_text(encoding="utf-8")
+    assert dst.read_text(encoding="utf-8") == before, "目标件不得被反向写入"
+
+
+def test_set_doc_refs_see_allows_frozen_targets(tmp_path: Path) -> None:
+    """--see 目标可指 plans/reports (不受 FROZEN_REF_DIRS 限制), 且同样不碰目标。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "issues" / "a.html"
+    tgt = mb / "plans" / "p.html"
+    src.write_text(ISSUE_HTML, encoding="utf-8")
+    tgt.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    before = tgt.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(src), "--see", "memory-bank/plans/p.html"])
+    assert rc == 0
+    assert 'content="memory-bank/plans/p.html"' in src.read_text(encoding="utf-8")
+    assert tgt.read_text(encoding="utf-8") == before
+
+
+def test_set_doc_refs_see_refuses_missing_target(tmp_path: Path) -> None:
+    """--see 目标未落盘: 整笔拒写, 声明方零改动 (复发 6 同款 fail-fast)。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    src.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    before = src.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(src), "--see", "memory-bank/issues/nope.html"])
+    assert rc == 1
+    assert src.read_text(encoding="utf-8") == before
+
+
+def test_set_doc_refs_see_refuses_refs_overlap(tmp_path: Path) -> None:
+    """--see 与本件 doc-refs 重叠: 拒写 (相关与认领互斥)。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    dst = mb / "issues" / "b.html"
+    src.write_text(PLAN_SEE_HTML.format(refs="memory-bank/issues/b.html", see=""), encoding="utf-8")
+    dst.write_text(ISSUE_HTML, encoding="utf-8")
+    before = src.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(src), "--see", "memory-bank/issues/b.html"])
+    assert rc == 1
+    assert src.read_text(encoding="utf-8") == before
+
+
+def test_set_doc_refs_see_is_idempotent(tmp_path: Path, capsys) -> None:
+    """--see 重跑幂等: 第二次零改动, 且 meta 仍只有一处声明。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    dst = mb / "issues" / "b.html"
+    src.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    dst.write_text(ISSUE_HTML, encoding="utf-8")
+    argv = ["--root", str(root), str(src), "--see", "memory-bank/issues/b.html"]
+    assert sdr.main(argv) == 0
+    first = src.read_text(encoding="utf-8")
+    capsys.readouterr()
+    assert sdr.main(argv) == 0
+    assert src.read_text(encoding="utf-8") == first
+    assert "幂等, 无改动" in capsys.readouterr().out
+    assert len([ln for ln in first.splitlines() if '<meta name="doc-see"' in ln]) == 1
+
+
+def test_set_doc_refs_see_refuses_add_and_see(tmp_path: Path, capsys) -> None:
+    """--add 与 --see 双给: rc=1 且声明方零改动 (两模式互斥, 不静默取其一)。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    dst = mb / "issues" / "b.html"
+    src.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    dst.write_text(ISSUE_HTML, encoding="utf-8")
+    before = src.read_text(encoding="utf-8")
+    rc = sdr.main(
+        [
+            "--root",
+            str(root),
+            str(src),
+            "--add",
+            "memory-bank/issues/b.html",
+            "--see",
+            "memory-bank/issues/b.html",
+        ]
+    )
+    assert rc == 1
+    assert "互斥" in capsys.readouterr().err
+    assert src.read_text(encoding="utf-8") == before, "双给时必须零改动 (两模式都未走写盘)"
+
+
+def test_set_doc_refs_see_refuses_md_declarer(tmp_path: Path, capsys) -> None:
+    """--see 声明方限 HTML 三形态 (D8): md 声明方 rc=1 零改动 (写进 md 会永久隐形于 collect_see)。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "tasks" / "t.md"
+    dst = mb / "issues" / "b.html"
+    src.write_text(TASK_MD, encoding="utf-8")
+    dst.write_text(ISSUE_HTML, encoding="utf-8")
+    before = src.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(src), "--see", "memory-bank/issues/b.html"])
+    assert rc == 1
+    assert "HTML 三形态" in capsys.readouterr().err
+    assert src.read_text(encoding="utf-8") == before
+
+
+def test_set_doc_refs_see_refuses_outside_mb_and_self(tmp_path: Path, capsys) -> None:
+    """--see 另两条预检: 库外目标 (仓内库外) / 自我引用, 均 rc=1 零改动 (writer 早失败)。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    src.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+    before = src.read_text(encoding="utf-8")
+
+    rc = sdr.main(["--root", str(root), str(src), "--see", "AGENTS.md"])
+    assert rc == 1
+    assert "不在 memory-bank 内" in capsys.readouterr().err
+    assert src.read_text(encoding="utf-8") == before
+
+    rc = sdr.main(["--root", str(root), str(src), "--see", "memory-bank/plans/a.html"])
+    assert rc == 1
+    assert "自我引用" in capsys.readouterr().err
+    assert src.read_text(encoding="utf-8") == before
+
+
+def test_set_doc_refs_see_refuses_duplicate_doc_see(tmp_path: Path, capsys) -> None:
+    """声明方已有两行 doc-see meta: 拒写 (复发 8), 声明方逐字未动。
+
+    与 --add 的 test_set_doc_refs_refuses_duplicate_declaration 对称 —— _run_see 的 self_dups 守卫
+    被删时会在首条空 meta 上并值后假成功, 本用例拦截。
+    """
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    dst = mb / "issues" / "b.html"
+    html = PLAN_SEE_HTML.format(refs="", see="").replace(
+        '<meta name="doc-see" content="">',
+        '<meta name="doc-see" content="">\n<meta name="doc-see" content="memory-bank/issues/b.html">',
+    )
+    src.write_text(html, encoding="utf-8")
+    dst.write_text(ISSUE_HTML, encoding="utf-8")
+    before = src.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(src), "--see", "memory-bank/issues/b.html"])
+    assert rc == 1
+    assert "doc-see" in capsys.readouterr().err
+    assert src.read_text(encoding="utf-8") == before, "重复声明拒写时声明方必须逐字未动"
+
+
+def test_set_doc_refs_see_merges_multiple_targets(tmp_path: Path) -> None:
+    """--see a,b 逗号分隔多目标: split_refs + html_set_see 逐目标并入单一 meta, 顺序稳定。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    b = mb / "issues" / "b.html"
+    c = mb / "issues" / "c.html"
+    src.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    b.write_text(ISSUE_HTML, encoding="utf-8")
+    c.write_text(ISSUE_HTML, encoding="utf-8")
+    b_before, c_before = b.read_text(encoding="utf-8"), c.read_text(encoding="utf-8")
+    rc = sdr.main([
+        "--root",
+        str(root),
+        str(src),
+        "--see",
+        "memory-bank/issues/b.html,memory-bank/issues/c.html",
+    ])
+    assert rc == 0
+    see_lines = [ln for ln in src.read_text(encoding="utf-8").splitlines() if '<meta name="doc-see"' in ln]
+    assert len(see_lines) == 1, f"多目标必须并进同一行 doc-see: {see_lines}"
+    assert see_lines[0].index("issues/b.html") < see_lines[0].index("issues/c.html"), "顺序须稳定"
+    assert 'content="memory-bank/issues/b.html, memory-bank/issues/c.html"' in see_lines[0]
+    assert b.read_text(encoding="utf-8") == b_before and c.read_text(encoding="utf-8") == c_before, "单向不碰目标"
+
+
+def test_set_doc_refs_see_refuses_no_reverse(tmp_path: Path, capsys) -> None:
+    """--see + --no-reverse: rc=1 零改动 (--no-reverse 仅 --add 有意义, --see 本就单向)。"""
+    root, mb = _mb(tmp_path)
+    src = mb / "plans" / "a.html"
+    dst = mb / "issues" / "b.html"
+    src.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    dst.write_text(ISSUE_HTML, encoding="utf-8")
+    before = src.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(src), "--see", "memory-bank/issues/b.html", "--no-reverse"])
+    assert rc == 1
+    assert "no-reverse" in capsys.readouterr().err
+    assert src.read_text(encoding="utf-8") == before

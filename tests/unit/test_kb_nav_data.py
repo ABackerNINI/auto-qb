@@ -50,6 +50,7 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_collect_nav_stamp_from_data_not_clock: stamp == 桩数据 doc-updated 最大值, 与当前时钟无关
 - test_collect_nav_stale_hint_respects_frozen_forms: doc-age-days / doc-stale 只提示不拦截; plan/report 冻结不审, 其余按 90 天 (2026-11-05 计划 §07 P4)
 - test_doc_map_collect_keys_unchanged: gen_doc_map.collect() 输出键集合不变 (enrich 不动本体)
+- test_collect_nav_see_targets_separate_from_refs: 相关边单开 see_targets, 不写回 refs/targets (认领边与相关边不混)
 - test_nav_stamp_keeps_minute_precision: 台账戳保留到分 (26-12-03 统一口径); plans/reports 的 doc-added 不再被 _date_stamp 截成 YY-MM-DD, collect 与 nav 两层同时钉住
 - test_titles_and_meta_unescaped_in_data_layer: HTML 源里的实体 (issue-title / issue-summary / <title>) 在数据层反转义, 前端 esc 只转义一次 (否则 nav 显示 "-&gt;", 2026-10-31 用户报)
 - test_repo_deny_reads_project_config: [nav] repo_deny 读配置即生效, 显式列表整体替换通用默认 (批9b 外置)
@@ -279,6 +280,24 @@ def test_doc_map_collect_keys_unchanged(tmp_path: Path) -> None:
     expected = {"form", "topic", "status", "stamp", "title", "link", "refs"}
     for item in gen_doc_map.collect(mb):
         assert set(item) == expected, f"collect() 本体键集合变了: {sorted(item)}"
+
+
+def test_collect_nav_see_targets_separate_from_refs(tmp_path: Path) -> None:
+    """相关边 (doc-see) 单开 `see_targets`: 不写回 refs/targets, 认领边与相关边不混 (计划 §07 风险表)。"""
+    mb = _stub_mb(tmp_path)
+    (mb / "plans" / "p1.html").write_text(
+        PLAN_HTML.format(topic="t-alpha", status="Open", added="26-10-01-1000", updated="26-10-03-1200").replace(
+            '<meta name="doc-refs" content="">',
+            '<meta name="doc-refs" content="memory-bank/tasks/26-10-01-0000-t1.md">\n'
+            '<meta name="doc-see" content="memory-bank/reports/r2.html">'
+        ),
+        encoding="utf-8",
+    )
+    item = {i["link"]: i for i in nav_data.collect_nav(mb)["items"]}["plans/p1.html"]
+    assert item["refs"] == ["memory-bank/tasks/26-10-01-0000-t1.md"], f"refs 被相关边污染: {item['refs']}"
+    assert [t["t"] for t in item["targets"]] == ["tasks/26-10-01-0000-t1.md"], f"targets 被污染: {item['targets']}"
+    assert [t["t"] for t in item["see_targets"]] == ["reports/r2.html"], f"相关边丢了: {item['see_targets']}"
+    assert all(t["st"] == "ok" for t in item["see_targets"]), f"相关边目标态不对: {item['see_targets']}"
 
 
 def test_nav_stamp_keeps_minute_precision(tmp_path: Path) -> None:

@@ -3,7 +3,7 @@ topic: kb-see-form
 plan: memory-bank/plans/26-12-13-1836-plan-kb-see-form.html
 issues:
 - memory-bank/issues/26-12-12-1506-feat-kb-related-ref.html
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: proto
@@ -15,17 +15,17 @@ steps:
   evidence: gen_doc_map 增 collect_see / check_see_links(库内+存在+非自引用+不与 doc-refs 重叠) / 多行 doc-see 判红 / 读时对称闭包; 守卫用例全绿
   updated: 2026-12-13 19:30
 - id: cmd
-  state: open
-  evidence: ''
-  updated: 2026-12-13 18:36
+  state: done
+  evidence: kb.ref --see 单向模式 + kb.new --see + .commands/kb note; 守卫用例覆盖互斥/单向/预检/幂等
+  updated: 2026-12-13 20:14
 - id: nav
-  state: open
-  evidence: ''
-  updated: 2026-12-13 18:36
+  state: done
+  evidence: nav_data 单开 see_targets 字段 + nav_graph 虚线边与图例; 与认领边不混, 可整批回退
+  updated: 2026-12-13 20:14
 - id: firstuse
-  state: open
-  evidence: ''
-  updated: 2026-12-13 18:36
+  state: done
+  evidence: 两对首例走 kb.ref --see 回填; doc-forms 命令面与 issue 1506 复验回写; doc-forms 决策树外迁清债; kb.docmap/kb.check/doc.caps 绿
+  updated: 2026-12-13 20:14
 events:
 - time: 2026-12-13 18:36
   command: kb.status
@@ -52,5 +52,25 @@ events:
   step: ''
   from: ''
   to: 'S1/S2 落地: doc-see 协议(约定+四模板+check_html 豁免)与机检(collect_see/check_see_links/重复声明/读时闭包)+守卫用例; 评审 4 轮 6 条发现全修'
+- time: 2026-12-13 20:14
+  command: kb.step
+  step: cmd
+  from: open
+  to: done
+- time: 2026-12-13 20:14
+  command: kb.step
+  step: nav
+  from: open
+  to: done
+- time: 2026-12-13 20:14
+  command: kb.step
+  step: firstuse
+  from: open
+  to: done
+- time: 2026-12-13 20:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S3-S5 落地: kb.ref/kb.new 的 --see 单向命令面 + nav 相关边呈现 + 两对首例回填 + doc-forms 外迁清债; 计划五步全 done'
 hold: ''
-checksum: 3aa25e0512552b0d1c627dbb0fe3fb5b870e5a159843701e35541cf734d9f0d5
+checksum: 3489a1f2e0eb57adff68c08a8c18be7615b86ecb11b3d62feb994686062fa92d

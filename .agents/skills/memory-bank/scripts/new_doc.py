@@ -19,6 +19,9 @@
 - `--refs` **D4 反向认领自动补链 (P2 交付)**: 目标件**自动补/并** `doc-refs` meta (HTML) 或
   `**Refs:**` 行 (md) —— 只动元数据行, 合并为英文逗号列表, 幂等; 杀「单向链闸门红」整类问题。
   目标必须存在且在 memory-bank 内 (fail-fast; 生成物 `_` 前缀文件不作目标)
+- `--see` **相关引用 (单向, 不补反向, D6/D8)**: 仅 plan/report/issue 三族; 写本件 `doc-see` meta,
+  **不碰目标件** (目标常是冻结件); 目标须已存在且在 memory-bank 内 (可指 plans/reports/task yaml/
+  坑档), 且不得与本件 `doc-refs`(含 `--refs`/伴随 task) 重叠 —— 相关与认领互斥
 - `slice` 族不由本命令建 (拍板: 切片统一由 `kb.wrap` 收尾处理) —— 传了即拒绝并指路
 - **P3 二期族** (计划 §04): pitfall (`--class` 7 类枚举 + `--triggers`, 头部零 SLOT 契约 ——
   触发词是路由判断不可派生, 走参数, 裁定 A7 参数分支) / report (出厂即 Done 终态)。
@@ -44,10 +47,10 @@
   时间戳取 `timekit.now()` (不引入第二套词表/时间/链逻辑)。
 
 用法 (从仓库根; `<skill-dir>` = 加载 memory-bank skill 时它实际所在的目录):
-    python <skill-dir>/scripts/new_doc.py plan [<topic>] --title ".." --steps "id1,id2" [--no-task "理由"] [--refs p1,p2]
+    python <skill-dir>/scripts/new_doc.py plan [<topic>] --title ".." --steps "id1,id2" [--no-task "理由"] [--refs p1,p2] [--see p3]
     python <skill-dir>/scripts/new_doc.py task [<topic>] --title ".." [--legacy-md]     # 默认 .yaml; --legacy-md 走冻结的 .md 模板
-    python <skill-dir>/scripts/new_doc.py issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier light|standard] [--module ".."] [--reporter ".."] [--topic <kebab>] [--refs p1,p2]
-    python <skill-dir>/scripts/new_doc.py report [<topic>] --title ".." [--refs p1,p2]
+    python <skill-dir>/scripts/new_doc.py issue <slug> --type <8 类之一> --title ".." --summary ".." [--tier light|standard] [--module ".."] [--reporter ".."] [--topic <kebab>] [--refs p1,p2] [--see p3]
+    python <skill-dir>/scripts/new_doc.py report [<topic>] --title ".." [--refs p1,p2] [--see p3]
     python <skill-dir>/scripts/new_doc.py pitfall [<slug>] --class <7 类之一> --title ".." --triggers "词, 词, 词" [--guard <node-id>]
     # baseline 族已下线: 基线切片由提交链自动生成, 不手建 (见 memory-bank/testing/baseline.md)
     python <skill-dir>/scripts/new_doc.py --root <dir> --mb-dir <dir> <family> ...   # 覆盖探测
@@ -86,6 +89,7 @@ from _common import (  # noqa: E402
     find_root,
     html_meta,
     html_set_refs,
+    html_set_see,
     ISSUE_FILE_RE,
     load_project_config,
     match_domain,
@@ -235,6 +239,30 @@ def _resolve_refs(raw: str, root: Path, mb: Path) -> tuple[list[str], list[Path]
                 f"refs 目标不能是 task YAML: {raw_ref} —— 伴随 task 由 kb.new 自动双向声明, "
                 "或用 task 的 plan/issues 字段; --refs 只串 HTML / 冻结 .md"
             )
+        rel = rel_posix(path, root)
+        if rel not in refs:
+            refs.append(rel)
+            targets.append(path)
+    return refs, targets
+
+
+def _resolve_see(raw: str, root: Path, mb: Path) -> tuple[list[str], list[Path]] | str:
+    """`--see` 解析 (相关引用, 单向): 目标必须存在、在 memory-bank 内 (可指 plans/reports/task yaml/坑档)。
+
+    与 `--resolve_refs` 的差别: 不受 `FROZEN_REF_DIRS` 限制、不拒 task YAML (D8 目标范围放开到
+    库内任意件); 同样接受绝对 / 仓库根相对 / mb 相对三形态。返回 (规范化 refs, 目标路径);
+    失败返回错误消息字符串 (调用方 rc=1)。
+    """
+    refs: list[str] = []
+    targets: list[Path] = []
+    for raw_ref in split_refs(raw):
+        path = resolve_doc_path(raw_ref, root, mb)
+        if not path.is_file():
+            return f"see 目标不存在: {raw_ref} (三形态都不命中) —— 先建好目标件再建本件"
+        try:
+            path.resolve().relative_to(mb.resolve())
+        except ValueError:
+            return f"see 目标不在 memory-bank 下: {raw_ref} —— doc-see 目标限库内件"
         rel = rel_posix(path, root)
         if rel not in refs:
             refs.append(rel)
@@ -607,6 +635,12 @@ def main(argv: list[str] | None = None) -> int:
         "本件写 doc-refs / **Refs:**, 目标件反向声明本件 (只动元数据行, 幂等)"
     )
     parser.add_argument(
+        "--see",
+        default="",
+        help="相关引用目标 (英文逗号分隔; 绝对/仓库根相对/mb 相对三形态) —— 仅 plan/report/issue: "
+        "本件写 doc-see, 单向不补反向; 目标须已存在且在库内, 可指 plans/reports; 不得与 --refs 重叠"
+    )
+    parser.add_argument(
         "--steps",
         default="",
         help="plan 族专用: 逗号分隔的 step id (如 'scan,implement,verify'), 原子写进伴随 task YAML; "
@@ -714,6 +748,8 @@ def main(argv: list[str] | None = None) -> int:
             return _fail(f"{flag} 必须是 kebab (小写英文数字 + 短横线): {value!r}")
     if args.legacy_md and family != "task":
         return _fail("--legacy-md 仅 task 族可用 (存量档案兼容路径)")
+    if args.see and family not in ("plan", "report", "issue"):
+        return _fail("--see 仅 plan/report/issue 三族可用 (doc-see 声明方限 HTML 三形态, D8)")
     yaml_task = family == "task" and not args.legacy_md
     if yaml_task and args.refs:
         return _fail("--refs 不适用于 .yaml task 档案: 机器区用 plan/issues 字段表达认领链 "
@@ -1131,6 +1167,20 @@ def main(argv: list[str] | None = None) -> int:
         if ref and ref not in refs:
             refs.append(ref)
 
+    # --- 相关引用 (--see): 单向, 不补反向 (D6); 目标须已存在且在库内, 不得与认领 refs 重叠
+    see_refs: list[str] = []
+    if args.see:
+        resolved = _resolve_see(args.see, root, mb)
+        if isinstance(resolved, str):
+            return _fail(resolved)
+        see_refs, _see_targets = resolved
+        self_rel_see = rel_posix(target, root)
+        for rel in see_refs:
+            if rel == self_rel_see:
+                return _fail(f"--see 目标不能是本件自身: {rel}")
+            if rel in refs:
+                return _fail(f"--see 目标与本件 doc-refs 重叠: {rel} —— 相关与认领互斥, 二选一")
+
     if yaml_task:
         # 机器区档案零 SLOT: 真正落盘统一走后面的伴随 task 写入口 (key/绑定/事件同源)。
         # 认领已有 task 时落点是既有 YAML (task_rel), target 只是派生出的时间戳文件名、从不写入 ——
@@ -1147,6 +1197,8 @@ def main(argv: list[str] | None = None) -> int:
             rendered = set_html_meta(rendered, "doc-task-waiver", html.escape(waiver_reason, quote=True))
         if refs:
             rendered = _chain_refs(rendered, refs, spec.ext)
+        for rel in see_refs:
+            rendered = html_set_see(rendered, rel)
 
         slots = [s.strip() for s in SLOT_RE.findall(rendered)]
         target.parent.mkdir(parents=True, exist_ok=True)

@@ -18,6 +18,9 @@ tmp-analysis/nav-design/ 三套原型已验证的数据装配逻辑, 计划 26-1
                不用 collect() 的 refs 原值直接画图: 实测 1811 条 ref 里 578 条目标"看起来不存在",
                其中 325 条其实在库内、253 条是被归档搬走的基线 —— 页面渲染成灰字「(未入库)」而
                守卫是绿的 (kb.check 有归档回退), 图会有一半是悬空边。
+               see_targets[] (2026-12-13 doc-see 相关边): **单开字段**, 形状同 targets (复用同一套
+                   四态判据), 只解析声明方自己的 doc-see, **不写回 refs** —— 认领边与相关边必须
+                   可区分 (计划 26-12-13-1836 §07 风险表)。
      ext      : {库外件路径: [声明了它的台账 link]} —— 库外件 (坑档 / 基线 / 切片) 的 Ref 反向边。
                 只扫**已被台账件引用到的**库外件 (有界集合, 实测 ~320 个), 不扩 collect() 的扫描面:
                 那是 kb.check / 索引生成共同消费的单点, 动它等于改「台账件」的定义。
@@ -38,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _common import STALE_DAYS_REFERENCE, config_nav_repo_deny, load_project_config  # noqa: E402
 from gen_doc_map import (  # noqa: E402
-    FORM_ORDER, META_RE, _refs_of, collect, group_by_topic, is_live,
+    FORM_ORDER, META_RE, _refs_of, collect, collect_see, group_by_topic, is_live,
 )
 
 NO_STATUS = "(无状态)"
@@ -183,14 +186,42 @@ def _basename_index(mb: Path) -> dict[str, str]:
     return index
 
 
-def _resolve_targets(items: list[dict], mb: Path) -> None:
-    """就地把每条 ref 解析成 {t, st, raw}; 只在命中时才建归档索引 (绝大多数库用不上)。
+def _resolve_ref(
+    raw: str,
+    mb: Path,
+    root: Path,
+    mb_real: Path,
+    root_real: Path,
+    links: set[str],
+    index: dict[str, str] | None,
+) -> tuple[dict, dict[str, str] | None]:
+    """单条 ref -> {t, st, raw}; 五态判据单点 (认领边 targets 与相关边 see_targets 共用)。
 
     判据与 gen_doc_map.check_claim_chain 对齐 (ref 是**仓库根相对**路径, 不是 memory-bank 相对):
     先剥前缀查台账件, 再按 memory-bank 定位查库内文件, 再按仓库根定位 (resources/ 这类库内但
     导航页不代理的文件), 最后才是 baselines 归档回退 —— 回退同样**只对 testing/baselines/ 开头的
     ref 生效** (守卫同款闸门), 否则台账件被删而同名基线切片还在时, 会把真死链说成"可打开"。
+    `index` 为归档索引的惰性缓存 (无命中时为 None), 原样回传供下一跳复用。
     """
+    rel = _rel_of(raw)
+    if rel in links:
+        state, path = "ok", rel
+    elif _inside(mb_real, mb / rel) and (mb / rel).is_file():
+        state, path = "ext", rel
+    elif _inside(root_real, root / raw) and (root / raw).is_file() and not _denied(raw, root):
+        state, path = "repo", raw
+    else:
+        hit = None
+        if raw.startswith(MB_PREFIX + "testing/baselines/"):
+            if index is None:
+                index = _basename_index(mb)
+            hit = index.get(Path(rel).name)
+        state, path = ("basename", hit) if hit else ("dead", rel)
+    return {"t": path, "st": state, "raw": raw}, index
+
+
+def _resolve_targets(items: list[dict], mb: Path) -> None:
+    """就地把每条 ref 解析成 {t, st, raw}; 只在命中时才建归档索引 (绝大多数库用不上)。"""
     root = mb.parent
     mb_real = mb.resolve()
     root_real = root.resolve()
@@ -199,22 +230,31 @@ def _resolve_targets(items: list[dict], mb: Path) -> None:
     for item in items:
         targets: list[dict] = []
         for raw in item["refs"]:
-            rel = _rel_of(raw)
-            if rel in links:
-                state, path = "ok", rel
-            elif _inside(mb_real, mb / rel) and (mb / rel).is_file():
-                state, path = "ext", rel
-            elif _inside(root_real, root / raw) and (root / raw).is_file() and not _denied(raw, root):
-                state, path = "repo", raw  # 仓库根相对: 文件在库内但不在 memory-bank/ 下
-            else:
-                hit = None
-                if raw.startswith(MB_PREFIX + "testing/baselines/"):
-                    if index is None:
-                        index = _basename_index(mb)
-                    hit = index.get(Path(rel).name)
-                state, path = ("basename", hit) if hit else ("dead", rel)
-            targets.append({"t": path, "st": state, "raw": raw})
+            target, index = _resolve_ref(raw, mb, root, mb_real, root_real, links, index)
+            targets.append(target)
         item["targets"] = targets
+
+
+def _resolve_see_targets(items: list[dict], mb: Path) -> None:
+    """相关边 (doc-see) 单开字段 `item["see_targets"]`: 形状同 targets, **不写回 refs**。
+
+    认领边与相关边必须可区分 (计划 §07 风险表: see 边混进 refs 会与认领边同色同权重),
+    故单开一字段; 前端据此画可辨线型。四态判据复用 `_resolve_ref`, 只是数据源换成
+    `gen_doc_map.collect_see`。只解析声明方自己的 doc-see —— 读时对称闭包在 gen_doc_map
+    文本视图做, 导航图靠边的 out/inn 天然双向可见, 不必在这里补反向条目。
+    """
+    root = mb.parent
+    mb_real = mb.resolve()
+    root_real = root.resolve()
+    links = {item["link"] for item in items}
+    see_map = collect_see(mb)
+    index: dict[str, str] | None = None
+    for item in items:
+        targets: list[dict] = []
+        for raw in see_map.get(item["link"], []):
+            target, index = _resolve_ref(raw, mb, root, mb_real, root_real, links, index)
+            targets.append(target)
+        item["see_targets"] = targets
 
 
 def _ext_backrefs(items: list[dict], mb: Path) -> dict[str, list[str]]:
@@ -257,6 +297,7 @@ def collect_nav(mb: Path, now: datetime | None = None) -> dict:
     for item in items:
         _enrich_item(item, mb, now)
     _resolve_targets(items, mb)
+    _resolve_see_targets(items, mb)
     ext = _ext_backrefs(items, mb)
     stamp = max((i["doc-updated"] for i in items), default="")
     return {

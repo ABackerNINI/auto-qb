@@ -106,6 +106,12 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
 - test_new_doc_refs_auto_chains_bidirectionally: D4 反向认领 —— 本件写 doc-refs / **Refs:**,
   目标件 (HTML/md 四类载体) 自动反向声明, 幂等合并 (逗号); 坏 refs (不存在/库外/生成物)
   全 fail-fast 且不落半文件; 无 --refs 与 P1 行为一致
+- test_new_doc_see_writes_one_way_for_three_families: kb.new --see 端到端 —— plan/report/issue
+  三族真落 doc-see, 单向不补反向 (目标件逐字未动), 目标可指冻结 plans/reports
+- test_new_doc_see_refuses_bad_families: --see 仅 plan/report/issue, task/pitfall 拒写 (D8)
+- test_new_doc_see_refuses_bad_targets: --see 目标不存在 / 库外 / 与 --refs 重叠三条均 fail-fast 零落盘
+- test_new_doc_see_refuses_self_reference: --see 自引用守卫 (注入同派生路径) rc=1 零落盘
+- test_new_doc_see_merges_multiple_targets: --see a,b 逗号分隔两目标并入单一 meta 且顺序稳定, 单向不补反向
 - test_p2_full_chain_drill: P2 验收演练 (计划 §07) —— kb.new(--refs) → 填空 → kb.status →
   kb.bump → gen_doc_map --check 双向机检绿; 改过的件再过新增面守卫仍绿
 - test_kb_status_and_bump_are_registered: kb.status / kb.bump 已收录进 .commands/kb (收录
@@ -1496,6 +1502,167 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
     noref_refs = re.search(r'<meta name="doc-refs" content="([^"]*)">', noref[0].read_text(encoding="utf-8")).group(1)
     assert noref_refs.startswith("memory-bank/tasks/") and noref_refs.endswith("-no-refs.yaml"), noref_refs
     assert "已双向补链" not in out
+
+
+def test_new_doc_see_writes_one_way_for_three_families(tmp_path: Path) -> None:
+    """kb.new --see (D6): plan/report/issue 三族真落 doc-see, 单向不补反向 (目标件逐字未动)。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    new_doc = _new_doc()
+    mb = _p2_fixture(tmp_path)
+    target_issue = _write_issue(mb)
+    target_plan = _write_plan(mb)
+    issue_before = target_issue.read_text(encoding="utf-8")
+    plan_before = target_plan.read_text(encoding="utf-8")
+
+    def run(*extra: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = new_doc.main(["--root", str(tmp_path), "--mb-dir", str(mb), *extra])
+        return rc, out.getvalue(), err.getvalue()
+
+    rc, _, err = run(
+        "plan", "--title", "相关计划", "--topic", "see-plan", "--steps", "scan", "--see",
+        "memory-bank/issues/26-10-17-0900-bug-p2.html"
+    )
+    assert rc == 0, err
+    plan = next((mb / "plans").glob("*-plan-see-plan.html"))
+    assert 'content="memory-bank/issues/26-10-17-0900-bug-p2.html"' in plan.read_text(encoding="utf-8")
+    assert target_issue.read_text(encoding="utf-8") == issue_before, "目标 issue 不得被反向写入"
+
+    rc, _, err = run(
+        "report", "--title", "相关报告", "--topic", "see-report", "--see", "memory-bank/plans/26-10-17-0900-plan-p2.html"
+    )
+    assert rc == 0, err
+    report = next((mb / "reports").glob("*-report-see-report.html"))
+    assert 'content="memory-bank/plans/26-10-17-0900-plan-p2.html"' in report.read_text(encoding="utf-8")
+    assert target_plan.read_text(encoding="utf-8") == plan_before, "目标 plan 不得被反向写入"
+
+    rc, _, err = run(
+        "issue", "see-issue", "--type", "feat", "--title", "相关问题", "--summary", "x", "--see",
+        "memory-bank/plans/26-10-17-0900-plan-p2.html"
+    )
+    assert rc == 0, err
+    issue = next((mb / "issues").glob("*-feat-see-issue.html"))
+    assert 'content="memory-bank/plans/26-10-17-0900-plan-p2.html"' in issue.read_text(encoding="utf-8")
+    assert target_plan.read_text(encoding="utf-8") == plan_before
+
+
+def test_new_doc_see_refuses_bad_families(tmp_path: Path) -> None:
+    """--see 声明方限 plan/report/issue (D8): task / pitfall 均 rc=1 零落盘。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    new_doc = _new_doc()
+    mb = _p2_fixture(tmp_path)
+    target = _write_issue(mb)
+
+    def run(*extra: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = new_doc.main(["--root", str(tmp_path), "--mb-dir", str(mb), *extra])
+        return rc, out.getvalue(), err.getvalue()
+
+    see = f"memory-bank/issues/{target.name}"
+    rc, _, err = run("task", "--title", "x", "--topic", "see-task", "--see", see)
+    assert rc == 1 and "仅 plan/report/issue" in err, err
+    rc, _, err = run(
+        "pitfall", "--title", "x", "--topic", "see-pit", "--class", "git", "--triggers", "a, b, c", "--see", see
+    )
+    assert rc == 1 and "仅 plan/report/issue" in err, err
+    assert not list((mb / "tasks").glob("*-see-task.yaml"))
+    assert not list((mb / "pitfalls").rglob("see-pit.yaml"))
+
+
+def test_new_doc_see_refuses_bad_targets(tmp_path: Path) -> None:
+    """--see fail-fast 三分支: 目标不存在 / 库外 / 与 --refs 重叠, 均零落盘。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    new_doc = _new_doc()
+    mb = _p2_fixture(tmp_path)
+    target = _write_issue(mb)
+    (tmp_path / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+
+    def run(*extra: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = new_doc.main(["--root", str(tmp_path), "--mb-dir", str(mb), *extra])
+        return rc, out.getvalue(), err.getvalue()
+
+    base = ("plan", "--title", "坏", "--steps", "scan")
+    rc, _, err = run(*base, "--topic", "bad-see-1", "--see", "tasks/nope.md")
+    assert rc == 1 and "see 目标不存在" in err, err
+    rc, _, err = run(*base, "--topic", "bad-see-2", "--see", "AGENTS.md")
+    assert rc == 1 and "不在 memory-bank 下" in err, err
+    rc, _, err = run(
+        *base, "--topic", "bad-see-3", "--refs", f"memory-bank/issues/{target.name}", "--see",
+        f"memory-bank/issues/{target.name}"
+    )
+    assert rc == 1 and "重叠" in err, err
+    assert not list((mb / "plans").glob("*-plan-bad-see-*.html")), "fail-fast 不得落半文件"
+
+
+def test_new_doc_see_refuses_self_reference(tmp_path: Path, monkeypatch) -> None:
+    """--see 自引用守卫: 注入与派生目标同路径的 see, 期望 rc=1 零落盘。
+
+    命令行寻常路径下 target.exists() 的幂等拒绝先触发, 该分支需桩掉 `_resolve_see` 才可达。
+    """
+    import datetime
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    new_doc = _new_doc()
+    mb = _p2_fixture(tmp_path)
+    fixed = datetime.datetime(2026, 12, 13, 20, 30)
+    monkeypatch.setattr(new_doc.timekit, "now", lambda: fixed)
+    self_rel = f"memory-bank/plans/{fixed.strftime('%y-%m-%d-%H%M')}-plan-see-self.html"
+    monkeypatch.setattr(new_doc, "_resolve_see", lambda raw, root, mb: ([self_rel], []))
+
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = new_doc.main(
+            [
+                "--root",
+                str(tmp_path), "--mb-dir",
+                str(mb), "plan", "--title", "自引用", "--topic", "see-self", "--steps", "scan", "--see", self_rel
+            ]
+        )
+    assert rc == 1 and "不能是本件自身" in err.getvalue(), err.getvalue()
+    assert not list((mb / "plans").glob("*-plan-see-self.html"))
+
+
+def test_new_doc_see_merges_multiple_targets(tmp_path: Path) -> None:
+    """kb.new --see a,b: 逗号分隔两目标并入单一 doc-see meta, 顺序稳定, 单向不补反向。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    new_doc = _new_doc()
+    mb = _p2_fixture(tmp_path)
+    target_issue = _write_issue(mb)
+    target_plan = _write_plan(mb)
+    issue_before = target_issue.read_text(encoding="utf-8")
+    plan_before = target_plan.read_text(encoding="utf-8")
+
+    def run(*extra: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = new_doc.main(["--root", str(tmp_path), "--mb-dir", str(mb), *extra])
+        return rc, out.getvalue(), err.getvalue()
+
+    see = "memory-bank/issues/26-10-17-0900-bug-p2.html,memory-bank/plans/26-10-17-0900-plan-p2.html"
+    rc, _, err = run("plan", "--title", "多目标", "--topic", "see-multi", "--steps", "scan", "--see", see)
+    assert rc == 0, err
+    created = next((mb / "plans").glob("*-plan-see-multi.html"))
+    see_lines = [ln for ln in created.read_text(encoding="utf-8").splitlines() if '<meta name="doc-see"' in ln]
+    assert len(see_lines) == 1, f"多目标必须并进同一行 doc-see: {see_lines}"
+    assert see_lines[0].index("issues/26-10-17-0900-bug-p2.html"
+                             ) < see_lines[0].index("plans/26-10-17-0900-plan-p2.html"), "顺序须稳定"
+    want = "memory-bank/issues/26-10-17-0900-bug-p2.html, memory-bank/plans/26-10-17-0900-plan-p2.html"
+    assert f'content="{want}"' in see_lines[0]
+    assert target_issue.read_text(encoding="utf-8") == issue_before, "单向不碰目标 issue"
+    assert target_plan.read_text(encoding="utf-8") == plan_before, "单向不碰目标 plan"
 
 
 def test_p2_full_chain_drill(tmp_path: Path) -> None:
