@@ -525,8 +525,11 @@ uint64_t read_event_size(krabs::parser& parser)
 // Which event property holds the remote address. TCP events name the endpoints from the
 // local socket's side in both directions: saddr is this machine and daddr the peer, so a
 // receive event carries the peer in daddr as well. UDP receive events keep packet order and
-// carry the sender in saddr. Measured on build 26300 with IPv4 traffic: reading saddr on TCP
-// receive put a direct public download in the LAN bucket, because saddr was the local address.
+// carry the sender in saddr. Measured on build 26300: IPv4 and IPv6 on actively opened
+// connections, IPv6 on an accepted one, and an IPv4 accepted connection was checked against
+// a PerfView event trace. Reading saddr on TCP receive put a direct public download in the
+// LAN bucket, because saddr was the local address. The provider's own event messages word
+// TCP receive like UDP receive, so they cannot be followed literally.
 const wchar_t* peer_field_name(bool tcp, bool transmit) noexcept
 {
     return transmit || tcp ? L"daddr" : L"saddr";

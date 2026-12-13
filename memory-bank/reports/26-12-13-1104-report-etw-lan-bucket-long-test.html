@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="etw-lan-bucket-long-test">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-13-1104">
-<meta name="doc-updated" content="26-12-13-1104">
+<meta name="doc-updated" content="26-12-13-1634">
 <meta name="doc-refs" content="">
 <style>
   :root {
@@ -73,20 +73,21 @@
 
 <div class="kicker">REPORT · memory-bank · doc-topic: etw-lan-bucket-long-test</div>
 <h1>ETW LAN/WAN 分桶工具 24 小时长测结果与验收报告</h1>
-<p class="lede">本篇只回答: 这 24 小时里工具跑得稳不稳、开销多大、与 GTM 对不对得上，以及这次长测给出的内外网拆分能不能用来签收任务 <code>dev-etw-lan-bucket</code>。</p>
+<p class="lede">本篇只回答: 工具跑得稳不稳、开销多大、与 GTM 对不对得上，长测给出的内外网拆分能不能用来签收，以及修正后的版本靠什么复核与签收。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-13-1104 · <b>doc-updated</b> 26-12-13-1104 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
-  <b>来源</b> 任务 <code>dev-etw-lan-bucket</code> 的 1 天长测于 2026-12-13 07:01 结束，按工具 README 第 9 节做验收复核；收尾冒烟时发现公网 IPv4 下载进了 LAN 桶，追查出 TCP 接收方向的对端字段取错。
+  <b>doc-added</b> 26-12-13-1104 · <b>doc-updated</b> 26-12-13-1634 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 任务 <code>dev-etw-lan-bucket</code> 的 1 天长测于 2026-12-13 07:01 结束，按工具 README 第 9 节做验收复核；收尾冒烟时发现公网 IPv4 下载进了 LAN 桶，追查出 TCP 接收方向的对端字段取错；出厂后补测了 IPv6 与被接受的连接，并核对了字段口径的资料。
 </div>
 
 <h2><span class="no">§01</span>结论</h2>
 <ol>
-<li><b>任务不签收。</b>长测所用的版本在 TCP 接收方向读错了字段：读到的是本机地址而不是对端地址，TCP 下行实际是按本机地址分桶。长测的内外网拆分因此不成立，README 第 9 节要求的内外网证据，要等修正后的版本重新长测。</li>
+<li><b>任务不签收。</b>长测所用的版本在 TCP 接收方向读错了字段：读到的是本机地址而不是对端地址，TCP 下行实际是按本机地址分桶。长测的内外网拆分因此不成立，README 第 9 节要求的内外网证据，要等修正后的版本重新长测。后续处置：修正后的版本按 README 第 8 节清单加一轮 2 小时采集复核（用户决定以 2 小时替代 1 天），任务据此签收，见「2 小时验收采集」。</li>
 <li><b>长测的其余四项都过。</b>24 小时零丢事件、零解析失败；进程 CPU 单核 0.047%，工作集稳定在 10.8 MiB 左右；网卡对照列与 GTM 逐段对账，234 段全部落在包络内。</li>
-<li><b>缺陷已修正并验证。</b>三构建对照实验确定了字段口径：TCP 收发两个方向的对端都在 <code>daddr</code>，UDP 接收的在 <code>saddr</code>。修正后的最终二进制在七个流量阶段和一次空前缀表采集中分桶全部正确。IPv6 的 TCP 下行因为复验时本机 IPv6 不通，没有直接验证。</li>
+<li><b>缺陷已修正并验证。</b>三构建对照实验确定了字段口径：TCP 收发两个方向的对端都在 <code>daddr</code>，UDP 接收的在 <code>saddr</code>。修正后的最终二进制在七个流量阶段和一次空前缀表采集中分桶全部正确。复验时本机 IPv6 不通，IPv6 的 TCP 下行当时没有直接验证；出厂后补测，IPv6 的口径与 IPv4 相同，被接受的连接（服务端那一侧）方向也不反，见「补测：IPv6 与被接受的连接」。</li>
 <li><b>仍然成立的量。</b>TCP 与 UDP 上行的内外网拆分、UDP 下行的拆分、ETW 字节与网卡字节的比例、稳定性与开销数据、与 GTM 的对账方法和结果。</li>
+<li><b>字段口径有资料佐证，官方文档却没有定义参照系。</b>Microsoft Learn 只写了 <code>saddr</code> 是源地址、<code>daddr</code> 是目的地址；Windows 自带的事件文案把 TCP 接收也写成“从 <code>saddr</code> 到 <code>daddr</code>”，与实际数据相反。本机实测、System Informer 的 issue 与修法、PerfView 仓库里的真实事件三者一致，见「字段口径的资料核对」。</li>
 </ol>
-<div class="aside">取舍：发现缺陷时用户已经要求签收。签收的前提是证据成立，而 README 第 8 节自检第 3 条在上一次短测里很可能只是碰巧通过（见「局限」），所以不签收，改为修正、验证，并把重新长测的条件写清。下一步是用修正后的二进制按 README 第 8 节重做短测，再跑 1 天长测，至少覆盖一个夜间。</div>
+<div class="aside">取舍：发现缺陷时用户已经要求签收。签收的前提是证据成立，而 README 第 8 节自检第 3 条在上一次短测里很可能只是碰巧通过（见「局限」），所以不签收，改为修正、验证。后续处置：修正后的二进制按第 8 节清单做了一次复核采集，并按用户决定用一轮 2 小时采集替代 1 天长测，见「2 小时验收采集」。</div>
 
 <h2><span class="no">§02</span>证据快照</h2>
 <h3>长测设置</h3>
@@ -202,14 +203,81 @@
 <tr><td>双栈访问网关 100 次</td><td>收到 1,064,300</td><td><code>tcp_lan_rx_bytes</code></td><td>1,064,300</td></tr>
 </table>
 <p>工具记到的量是触碰阶段窗口的几行之和，含背景流量。内网流量阶段之外，<code>tcp_lan_rx_bytes</code> 除一行 72 字节的背景外为 0。空前缀表那次采集里，脚本发出 8,965,324,800 字节回环流量，<code>tcp_lan_tx_bytes</code> 与 <code>tcp_lan_rx_bytes</code> 各记到 8,966,888,472，回环跳过数为 0，非回环流量全部进 WAN；另有 2,555 字节回环 UDP 接收，按口径计入 <code>udp_lan_rx_bytes</code>。GTM 包络对账上行、下行各 25 个行边界，全部在包络内。</p>
-<div class="aside">没有直接验证的一项：IPv6 的 TCP 下行分类。复验时本机 IPv6 不通，事件 27 没有在真实公网对端上跑过；它和事件 11 走同一段取字段的代码。</div>
+<div class="aside">复验时没有直接验证的一项：IPv6 的 TCP 下行分类。当时本机 IPv6 不通，事件 27 没有在真实公网对端上跑过；它和事件 11 走同一段取字段的代码。这一项已在出厂后补测，见下一节。</div>
+
+<h3>补测：IPv6 与被接受的连接</h3>
+<p>补测在出厂后进行，2026-12-13 12:50 至 14:01，那时本机 IPv6 已恢复，有默认路由。用的是入库的二进制 <code>8b841c3e6bbe91dc</code>，另加对照实验里的构建 A、B。做法是把前缀表缩到只剩一个本机地址：接收事件落进 LAN 桶，就说明读到的那个字段等于这个地址。有效的那几路采集健康列全 0、退出码全 0，结束后没有残留会话。</p>
+<p><b>IPv6，公网对端。</b>前缀表只留本机的稳定全球地址 <code>2409:8a63:…:bb51</code>，WAN 桶就是别的任何地址。四路采集跑同一份流量：一次 3,000,000 字节的 TLS 下载，对端 <code>2606:4700:7::da</code>；400 次 DNS over IPv6，对端 <code>2400:3200::1</code>。表里的数是阶段窗口内几行之和，含背景流量。</p>
+<table>
+<tr><th>接收时读哪个字段</th><th>TCP 下载，应进 WAN 桶</th><th>DNS 应答，应进 WAN 桶</th></tr>
+<tr><td>TCP 与 UDP 都读 <code>saddr</code>（构建 A）</td><td><span class="bad">LAN 桶 2,810,628 字节，错</span></td><td>WAN 桶 206,974 字节，对</td></tr>
+<tr><td>TCP 与 UDP 都读 <code>daddr</code>（构建 B）</td><td>WAN 桶 3,272,688 字节，对</td><td><span class="bad">LAN 桶 188,102 字节，错</span></td></tr>
+<tr><td>TCP 读 <code>daddr</code>，UDP 读 <code>saddr</code>（入库版）</td><td>WAN 桶 3,628,768 字节，对</td><td>WAN 桶 222,532 字节，对</td></tr>
+</table>
+<p>构建 B 那一路记到 LAN 桶的 188,102 字节，与编排脚本收到的 DNS 应答字节数 188,102 逐字节相等。入库版用默认前缀表另跑一路：下载记到 <code>tcp_wan_rx_bytes</code> 3,292,688 字节，<code>tcp_lan_rx_bytes</code> 整场为 0；DNS 记到 <code>udp_wan_rx_bytes</code> 201,078 字节。这是 README 第 8 节自检第 3 条里 <code>curl -6</code> 那一半，复验时没能跑。</p>
+<p><b>被接受的连接。</b>客户端与服务端各用一个本机 IPv6 地址互连，前缀表只留客户端地址，WAN 桶就是别的地址，实验流量里就是服务端的地址。分两个时间窗各传 64 MiB（67,108,864 字节）：先服务端发、客户端收，再客户端发、服务端收。服务端那一侧就是被接受的连接。表里取的是阶段流量落进去的那一行，单位字节。</p>
+<table>
+<tr><th>采集</th><th>服务端发：服务端的发送事件</th><th>服务端发：客户端的接收事件</th><th>客户端发：服务端的接收事件</th></tr>
+<tr><td>入库版；客户端用稳定全球地址，服务端用临时全球地址</td><td>LAN 桶 67,108,864</td><td>WAN 桶 67,199,194</td><td>LAN 桶 67,108,864</td></tr>
+<tr><td>入库版；客户端用链路本地地址，服务端用稳定全球地址</td><td>LAN 桶 67,108,864</td><td>WAN 桶 67,192,056</td><td>LAN 桶 67,108,864</td></tr>
+<tr><td>接收读 <code>saddr</code> 的构建 A；地址同第一行</td><td>LAN 桶 67,108,864</td><td>LAN 桶 67,115,431</td><td>WAN 桶 67,192,516</td></tr>
+</table>
+<p>服务端发送时 <code>daddr</code> 是客户端地址，服务端接收时 <code>daddr</code> 还是客户端地址；构建 A 里服务端接收时 <code>saddr</code> 是服务端自己的地址。被接受的连接与主动连接口径相同，没有反向。表里等于 67,108,864 的数正好是 64 MiB，说明阶段流量单独占了一行，没有混入背景流量；其余的数含背景流量。</p>
+
+<h3>字段口径的资料核对</h3>
+<p>下面的引文都对着原文核过，只有“为什么不一致”一条是推断。</p>
+<ul>
+<li><b>官方文档没有定义参照系。</b>Microsoft Learn 的 <code>TcpIp_TypeGroup1</code> 等四个类的页面，对这两个字段只有 “Source IP address.” 与 “Destination IP address.” 两句，接收事件里哪个是本机没有写，也没有备注。<br><code>https://learn.microsoft.com/en-us/windows/win32/etw/tcpip-typegroup1</code></li>
+<li><b>Windows 自带的事件文案在 TCP 接收上写反了。</b>本机 manifest（<code>wevtutil gp Microsoft-Windows-Kernel-Network /ge:true /gm:true</code>）里，事件 11 是 <code>TCPv4: %2 bytes received from %4:%6 to %3:%5.</code>，事件 27、43、59 是同一句式。本机 WMI 类的属性序是 PID、size、daddr、saddr、dport、sport，所以这句读作“从 <code>saddr:sport</code> 到 <code>daddr:dport</code>”。对 UDP 接收这与实测相符，对 TCP 接收相反。照着文案实现就会取错，长测版本正是这样错的。</li>
+<li><b>System Informer（原 Process Hacker）。</b>issue #427（2019-06-09，Windows 10 1903）：“for incoming UDP packets the endpoints are swapped”；维护者确认 “ETW uses the local adapter address instead of the inaddr_any address”，它的 <code>plugins/ExtendedTools/etwmon.c</code> 只在 UDP 接收处交换端点（IPv4、IPv6 各一处），TCP 的收发事件不换。<br><code>https://github.com/winsiderss/systeminformer/issues/427</code></li>
+<li><b>PerfView 仓库里的真实事件。</b><code>microsoft/perfview</code> 的 <code>src/TraceEvent/TraceEvent.Tests/inputs/net.4.5.2.x86.baseline.txt</code> 第 344 至 348 行是一条被接受的 IPv4 连接，Accept、Recv、Send、Disconnect 四类事件都是 <code>saddr=10.128.0.55; sport=2,869</code>；同文件第 154 行的 UDP 发送事件 <code>saddr=10.128.0.55</code>，说明抓包的机器就是它，所以这一端是本机。第 193 行的 UDP 接收事件是 <code>saddr=10.128.0.77</code>、<code>daddr=239.255.255.250</code>，目的地址是组播地址，按包序。</li>
+<li><b>其他一致的来源。</b>CostGraph 的文章（2026-12-10）写明 “For TCP events, <code>daddr</code> is always the remote end, for sends and receives”，代码对事件 43 和 59 两个 UDP 接收改读 <code>saddr</code>。<code>yaklang/OpenXDR</code> 的 <code>netwatch_win.rs</code> 注明实机勘定于 Windows 10 22H2，“saddr/sport 恒为本机一侧，daddr/dport 恒为对端（入站时也是）”。magicsplat 教材里 Windows 8 上的实例，TCP 收发两个事件方向一致；TCP 接收的这个行为至少从 Windows 8 起就存在。<br><code>https://blog.costgraph.ai/etw-in-go</code><br><code>https://www.magicsplat.com/book/event_tracing.html</code></li>
+<li><b>两个各错一半的实现。</b><code>domcyrus/rustnet</code> 按包序理解 TCP 接收，UDP 对、TCP 错；<code>rana-gmbh/NetFluss</code> 认为 <code>daddr</code> 恒为对端，TCP 对、UDP 错。</li>
+<li><b>为什么不一致：推断，没有官方解释。</b>证据指向两种填法。UDP 接收按数据报本身填，目的地址可以是组播地址，绑定到通配地址的套接字给的是实际收包的网卡地址。TCP 按连接的固定两端填：PerfView 那 5 行里四类事件的四个字段完全不变，本机实测里被接受连接的收发也不变。</li>
+</ul>
+<p><b>IPv4 与 IPv6 的差别。</b>方向口径没有差别，上一节两次补测的都是 IPv6。其余几项差别都有出处：</p>
+<table>
+<tr><th>项</th><th>差别</th><th>依据</th></tr>
+<tr><td>方向口径</td><td>没有差别</td><td>「缺陷的发现与定位」的三构建对照是 IPv4，上一节两次补测是 IPv6，结论相同；System Informer 与 CostGraph 对两族同样处理</td></tr>
+<tr><td>事件编号</td><td>IPv6 整体加 16：TCP 的 10、11 对 26、27，UDP 的 42、43 对 58、59</td><td>本机 manifest</td></tr>
+<tr><td>关键字</td><td>0x10 选 IPv4，0x20 选 IPv6</td><td>本机 manifest</td></tr>
+<tr><td>地址字段</td><td>4 字节对 16 字节；事件里没有链路本地地址的 scope id</td><td>本机 <code>Get-CimClass</code></td></tr>
+<tr><td>双栈套接字</td><td>IPv4 对端出现在 IPv6 事件里，写成 <code>::ffff:a.b.c.d</code></td><td>「最终复验」里的“双栈访问网关”一行</td></tr>
+</table>
+<p>还有一个编号陷阱。本机 WMI 类 <code>UdpIp_TypeGroup2</code>（UDP IPv6）标注的 EventType 是 26、27，那是旧式内核记录器（NT Kernel Logger）那一路的编号；manifest 这个 provider 发的是 58、59，而 26、27 在它这里是 TCP IPv6。照文档里的 EventType 去过滤 manifest provider，会把 UDP IPv6 当成 TCP IPv6。</p>
+
+<h3>2 小时验收采集</h3>
+<p>用户决定用一轮 2 小时采集替代 1 天长测。采集用重建后的二进制 <code>4f41f0844fda209f</code>（与 8b841c3e6bbe91dc 只差一段注释；评审改注释后重新链接为 <code>fb83d7f7289a037b</code>，代码没有变化），默认参数，<code>--duration 7200 --interval 5</code>，2026-12-13 14:22:44 至 16:22:44，退出码 0，stderr 为空。开头三分钟内把 README 第 8 节的流量项全部跑了一遍；IPv6 的两项在采集开始时已恢复默认路由，得以实测。全程每秒采样 GTM 的 <code>state.json</code>。</p>
+<table>
+<tr><th>项</th><th>结果</th></tr>
+<tr><td>行数与窗口</td><td>1,440 行，覆盖 7,200.003 秒，每行 4.985 至 5.014 秒</td></tr>
+<tr><td>事件数</td><td>2,274,916 个，均值每秒 316.0 个，单行峰值 26,317，最忙一分钟 149,214</td></tr>
+<tr><td>丢事件、解析失败、provider 错误、查询失败、网卡回退</td><td><span class="good">全部 0</span>，1,440 行逐行核对；行内恒等式零违例；三张网卡全程在列</td></tr>
+<tr><td>进程开销</td><td>CPU 3,937 毫秒，单核 0.0547%；工作集 10.16 至 10.66 MiB，峰值 10.67 MiB</td></tr>
+<tr><td>速率</td><td>均值 2.02 Mbit/s，最忙的 5 秒 92.9 Mbit/s</td></tr>
+</table>
+<p>第 8 节流量项的结果，每项取触碰阶段窗口的几行之和，含背景流量：</p>
+<table>
+<tr><th>阶段</th><th>脚本发出的量</th><th>应落在</th><th>工具记到的量（字节）</th></tr>
+<tr><td>内网 HTTP 60 次</td><td>收到 621,720</td><td><code>tcp_lan_rx_bytes</code></td><td>638,580</td></tr>
+<tr><td>强制 IPv4 公网下载 2×10 MB</td><td>两次成功</td><td><code>tcp_wan_rx_bytes</code></td><td>20,434,440；<code>tcp_lan_rx_bytes</code> 425,720，含内网 HTTP 尾段与背景</td></tr>
+<tr><td><code>curl -6</code> 公网下载 2×3 MB</td><td>两次成功</td><td><code>tcp_wan_rx_bytes</code></td><td>7,115,831；<code>tcp_lan_rx_bytes</code> 为 0</td></tr>
+<tr><td>公网 DNS 400 次（IPv4）</td><td>全部应答，收到 190,723</td><td><code>udp_wan_rx_bytes</code></td><td>220,216</td></tr>
+<tr><td>公网 DNS 400 次（IPv6）</td><td>全部应答，收到 189,013</td><td><code>udp_wan_rx_bytes</code></td><td>254,829</td></tr>
+<tr><td>网关 DNS 400 次</td><td>全部应答，收到 24,400</td><td><code>udp_lan_rx_bytes</code></td><td>26,316</td></tr>
+<tr><td>回环 100 MiB</td><td>发出 104,857,600</td><td>跳过回环</td><td>209,793,196</td></tr>
+<tr><td><code>::1</code> 回环 20 MiB</td><td>发出 20,971,520</td><td>跳过回环</td><td>42,030,665</td></tr>
+<tr><td>双栈访问网关 100 次</td><td>收到 1,064,300</td><td><code>tcp_lan_rx_bytes</code></td><td>1,064,300</td></tr>
+</table>
+<p>与 GTM 对账：整段网卡计数与 GTM 当日计数的差，上行 +32,848 字节（+0.0028%），下行 +89,187 字节（+0.013%）。逐 5 秒边界比包络，上行 1,330/1,438、下行 1,403/1,438 在包络内；超出包络的都是小额，最大上行 48,362 字节、下行 954,104 字节，集中在突发窗口。两边各按 5 秒节拍采样、边界不重合，README 第 7 节的口径是对整段总量，不对逐行。整段 ETW 字节与网卡字节的比例，下行 76.9%、上行 78.9%；本轮 UDP 上行占 ETW 上行的一半以上，比例与长测不可直接比，只作趋势口径，不参与签收判定。</p>
 
 <h3>其他发现</h3>
 <ul>
 <li><b>遗留的 ETW 会话。</b>上一轮的一次 <code>logman</code> 探针被记成失败，实际建出了名为 <code>auto-qb-etw-probe</code> 的会话并一直运行。它没有启用任何 provider，只写过 1 个缓冲区，不影响长测。2026-12-13 由用户停掉，已复核不在活动会话列表里。</li>
 <li><b>系统时钟被调整两次。</b>2026-12-12 12:15 前后与 2026-12-13 00:39 至 00:44，各净回拨 1 秒，调整期间各有约 20 行的时间戳在正负 1 秒间跳动。系统日志在该时段没有时间变更记录，原因没有查明。工具用单调钟计时，不受影响。</li>
 <li><b>长测二进制早于入库源码。</b>见「长测设置」。那两处评审修复不在计量路径上；长测二进制和对照实验里的现版构建 A，在接收方向是同一段读取逻辑。</li>
-<li><b>IPv6 状态变化。</b>长测期间有 IPv6 的 TCP 下行，复核当天 11 时本机 IPv6 已经没有默认路由。</li>
+<li><b>IPv6 状态变化。</b>长测期间有 IPv6 的 TCP 下行，复核当天 11 时本机 IPv6 已经没有默认路由；同日 12 时 50 分补测开始时已恢复，有默认路由。</li>
+<li><b>一次退出码 3。</b>补测期间入库二进制跑了 8 次，7 次退出码 0，13:40:36 那一次是 3。3 是 MSVC 运行库 <code>abort()</code> 的退出码，<code>std::terminate</code> 或运行库的隐式 abort 都会走到它；源码里没有显式调用，应用日志与 WER 归档里也没有该进程当天的记录。当时没有实验流量，CSV 12 行写满，stdout 正常收尾，stderr 为空。数据完整，退出码异常的原因没有查明。</li>
 </ul>
 
 <h2><span class="no">§03</span>方法与局限</h2>
@@ -218,11 +286,13 @@
 <li><b>长测分析。</b>全程只读：逐行核对健康列与 11 条行内恒等式；按 <code>elapsed_seconds</code> 切小时与三小时段；夜间下载按“单分钟内 TCP 下行 IPv4 不低于 20 MB”取连续区间。</li>
 <li><b>GTM 对账。</b>读 GTM 数据目录的 <code>gtm.log</code> 与 <code>history_traffic.dat</code>，只读不改。整段对账用当日累计加 dat 的全天值，dat 按 KiB 向下取整，上下界各放宽 1 KiB。逐段对账取同一天内相邻两条日志；时刻落在工具两行之间时，用前后两行的累计做包络。</li>
 <li><b>对照实验与最终复验。</b>每个构建各跑一次采集，流量由一个不提权的脚本按时点发出并记下阶段边界；阶段归因取触碰阶段窗口的几行。提权采集由批处理包起来启动，每次都会弹 UAC；脚本同时每秒读一次 GTM 的 <code>state.json</code> 做包络对账。</li>
+<li><b>补测。</b>同样是不提权的脚本发流量、提权采集。前缀表用 <code>--lan-reset --lan</code> 缩到只剩一个本机地址，几种读取方式跑同一份流量，按接收事件落进哪个桶判断字段含义。被接受的连接用两个本机 IPv6 地址互连来造，每阶段 64 MiB，取阶段流量落进去的那一行。编排脚本先后出过两次错，一次是采集名与输出文件名不一致，一次是上一轮留下的日志和退出码文件被当成新一轮的信号；那两轮的数据作废，没有使用。修正后在仓库外用不提权的替身空跑验证过才重跑。</li>
 </ul>
 <h3>局限</h3>
 <ul>
 <li>单机单日。夜间那段下载是不是每天都有的定时任务，一天的数据判断不了。</li>
-<li>IPv6 的 TCP 下行没有在真实公网对端上验证。</li>
+<li>IPv4 上被接受的连接没有在本机实测。本机每块网卡只有一个 IPv4 地址，跨网卡的自连被系统拒绝；依据是 PerfView 仓库里别人抓到的那条真实被动连接。</li>
+<li>补测只用了公网对端和本机自连，IPv6 的内网对端、UDP 作为服务端收包这两种情形没有单独跑。</li>
 <li>上一次 5 分钟短测里公网下载进了 WAN 桶，按实测的字段含义反推，是那次下载走了 IPv6。这是推断，没有当场的连接记录。</li>
 <li>工具不记录对端地址，短阶段的归因依赖时间窗口，背景流量会混入。</li>
 <li>默认前缀表下，经全球 IPv6 的内网对端和组播（mDNS、SSDP 一类）仍算 WAN，这次没有量化。</li>
@@ -236,7 +306,17 @@
 <tr><td><code>smoke.csv</code></td><td>触发缺陷的 150 秒冒烟</td><td><code>47c96bba20546df0</code></td></tr>
 <tr><td><code>diag-a.csv</code>、<code>diag-b.csv</code>、<code>diag-c.csv</code></td><td>对照实验三个构建</td><td><code>cf13211f2ca66c03</code>、<code>6b93661de7becfa4</code>、<code>48daa78c20471305</code></td></tr>
 <tr><td><code>final.csv</code>、<code>final-loopback.csv</code></td><td>最终复验的两次采集</td><td><code>e3048f8f57a98d53</code>、<code>b065b31d03407ce1</code></td></tr>
+<tr><td><code>v6-a.csv</code>、<code>v6-b.csv</code>、<code>v6-pinned.csv</code>、<code>v6-default.csv</code></td><td>补测 IPv6 公网对端的四路采集：构建 A、构建 B、入库版、入库版默认前缀表</td><td><code>66bc5f3dc71a7142</code>、<code>eefa95965b552887</code>、<code>c67f1159bb54f5e1</code>、<code>c344b7afe19a6b45</code></td></tr>
+<tr><td><code>v6accept-gua.csv</code>、<code>v6accept-ll.csv</code>、<code>v6accept-old.csv</code></td><td>补测被接受的连接的三路采集：入库版两路、构建 A 一路</td><td><code>d298c6241b822452</code>、<code>6da3e731a6db897b</code>、<code>d5f67f58dff860ff</code></td></tr>
+<tr><td><code>long2h.csv</code>、<code>long2h-gtm-snapshots.csv</code>、<code>long2h-phases.log</code></td><td>2 小时验收采集、GTM 每秒采样、流量阶段边界</td><td><code>e78e49ec2f4e1319</code>、<code>02a8e609b8aafe61</code>、<code>97c7c9460fc5f87c</code></td></tr>
 </table>
+
+<h2><span class="no">§04</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R1 · 26-12-13-1414</span> 出厂后补测与资料核对: §01 结论第 3 条末句改为 IPv6 已补测, 新增第 5 条; §02 新增「补测: IPv6 与被接受的连接」「字段口径的资料核对」两节, 「最终复验」旁注补一句, 「其他发现」补退出码 3 一条并更新 IPv6 状态; §03 方法补「补测」一条, 局限里 IPv6 未验证一条换成两条, 证据文件表补两行</li>
+  <li><span class="tag">R2 · 26-12-13-1624</span> 验收处置: 用户决定以 2 小时采集替代 1 天长测; lede 与 §01 结论第 1 条、取舍旁注补后续处置; §02 新增「2 小时验收采集」一节(采集完整性/第 8 节流量项/GTM 对账)</li>
+  <li><span class="tag">R3 · 26-12-13-1634</span> 评审修复: 证据文件表补 2 小时采集三件(CSV/GTM 每秒采样/阶段日志)的 sha256; 退出码 3 一条补 abort 退出码与 WER 记录的说明; 2 小时验收节补评审后重新链接的二进制哈希</li>
+</ul>
 
 </div>
 </body>

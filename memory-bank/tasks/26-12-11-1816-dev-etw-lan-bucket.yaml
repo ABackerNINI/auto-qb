@@ -2,9 +2,25 @@ key: dev-etw-lan-bucket
 topic: dev-etw-lan-bucket
 plan: ''
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: source-and-selftest
+  state: done
+  evidence: 源码与纯逻辑自检交付：tools/etw-lan-bucket（C++17 + vendored krabsetw + CMake + 中文交接 README），ctest 1/1 通过，产物 build/Release/etw-lan-bucket.exe
+  updated: 2026-12-13 16:37
+- id: long-test-and-defect
+  state: done
+  evidence: 1 天长测 2026-12-12 07:01:46 至 2026-12-13 07:01:47 完成：17,280 行 / 86,400 秒，丢事件与解析失败全 0，CPU 单核 0.047%；分析发现 TCP 接收方向读 saddr 导致 IPv4 下行全部按本机地址分桶，长测的内外网拆分不成立；报告 memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html
+  updated: 2026-12-13 16:37
+- id: field-fix-and-evidence
+  state: done
+  evidence: 修正 peer_field_name（TCP 接收读 daddr、UDP 接收读 saddr）并重建；IPv4 三构建对照、IPv6 公网对端四路、IPv6 被动连接三路实测均按预期落桶；README 第 5/10 节与报告已回写（含官方文档/第三方实现的资料核对）
+  updated: 2026-12-13 16:37
+- id: acceptance-2h
+  state: done
+  evidence: 2 小时验收采集（用户决定替代 1 天长测）：1,440 行 / 7,200 秒，退出码 0，健康列全 0，CPU 单核 0.0547%；README 第 8 节自检全项通过（含 curl -6 下载与 IPv6 DNS）；与 GTM 同日计数差上行 +0.0028% / 下行 +0.013%；证据 long2h.csv 与报告「2 小时验收采集」节；据此签收
+  updated: 2026-12-13 16:37
 events:
 - time: 2026-12-11 18:28
   command: kb.wrap
@@ -36,5 +52,55 @@ events:
   step: ''
   from: ''
   to: '评审闭环(1 轮, 自查闭合): 首轮 3 条发现全在长测报告的数字口径, 逐条核对后当场修 —— F1(minor) 夜间下载表的网卡收一列误填成收发合计, 改为只收值并补一句占比; F2(nit) 空前缀表采集并非其余流量全部进 WAN, 补上 2555 字节回环 UDP 接收计入 LAN; F3(nit) 内网阶段之外 tcp_lan_rx 并非全为 0, 两处表述补上 72 字节背景例外; 源码与 README 零发现; 修复增量远小于 30 行, 无 blocker, 未触敏感面, 自查闭合不重派; 累计修 3 入池 0 检 3/3 轮 1'
+- time: 2026-12-13 16:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '2 小时验收采集(用户决定以 2 小时替代 1 天长测): 重建后的二进制 4f41f0844fda209f 按默认参数跑满 1440 行/7200 秒, 退出码 0, 丢事件/解析失败/provider 错误/查询失败/网卡回退全 0, CPU 单核 0.0547%, 工作集 10.7MiB; 开头三分钟按 README 第 8 节跑全流量项: 内网 HTTP 60 次进 tcp_lan_rx, 强制 IPv4 下载 2x10MB 进 tcp_wan_rx, curl -6 下载 2x3MB 也进 tcp_wan_rx(tcp_lan_rx 为 0), 公网 DNS IPv4/IPv6 进 udp_wan_rx, 网关 DNS 进 udp_lan_rx, 回环跳过量约为发出量 2 倍, 双栈访问精确进 tcp_lan_rx 1064300; 整段网卡计数与 GTM 当日计数差上行 +32848 字节(+0.0028%)/下行 +89187(+0.013%), 逐 5 秒边界 1330/1438 与 1403/1438 在包络内(超出均为小额且集中在突发窗口); 源码注释改为 IPv4 与 IPv6、主动与被接受连接均已实测; README 第 1 节签收依据改为 2 小时验收采集; 报告新增「2 小时验收采集」一节(R2, doc-updated 26-12-13-1624)'
+- time: 2026-12-13 16:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭环(1 轮, 自查闭合): 首轮 4 条(2 major 2 minor)全部相关并当场修 —— F1(major) README 第 8/9 节仍按 1 天长测给验收标准, 与第 1 节的 2 小时口径互斥, 统一为 2 小时口径(第 7/8/9 节同步); F2(major) 报告证据文件表缺 2 小时验收采集的 CSV/GTM 采样/阶段日志, 补三件 sha256; F3(minor) main.cpp 注释把 IPv4 被动连接写成也经本机实测, 收窄为 IPv6 被动本机实测 + IPv4 被动按 PerfView 事件核对; F4(minor) 报告退出码 3 一条可能掩盖 abort, 补 MSVC abort 退出码与 WER/应用日志无记录的说明; 修复增量 27 行(≤30), 无 blocker, 未触敏感面, 自查闭合不重派; 累计修 4 入池 0 检 4/4 轮 1; 批 117 行'
+- time: 2026-12-13 16:37
+  command: kb.step
+  step: source-and-selftest
+  from: open
+  to: open
+- time: 2026-12-13 16:37
+  command: kb.step
+  step: long-test-and-defect
+  from: open
+  to: open
+- time: 2026-12-13 16:37
+  command: kb.step
+  step: field-fix-and-evidence
+  from: open
+  to: open
+- time: 2026-12-13 16:37
+  command: kb.step
+  step: acceptance-2h
+  from: open
+  to: open
+- time: 2026-12-13 16:37
+  command: kb.step
+  step: source-and-selftest
+  from: open
+  to: done
+- time: 2026-12-13 16:37
+  command: kb.step
+  step: long-test-and-defect
+  from: open
+  to: done
+- time: 2026-12-13 16:37
+  command: kb.step
+  step: field-fix-and-evidence
+  from: open
+  to: done
+- time: 2026-12-13 16:37
+  command: kb.step
+  step: acceptance-2h
+  from: open
+  to: done
 hold: ''
-checksum: f4d0bd0c4a7600342569d6918ff89e94128093a2210f06b4311acf28a8ccf144
+checksum: b03d170a0fb4d130bb5093960415200962eb737e7c40d0e245c5589da05d00f3

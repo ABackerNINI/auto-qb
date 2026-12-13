@@ -12,7 +12,7 @@
 
 设计目标是判断「ETW 分桶采可行性 + 性能开销 + 与 GTM 总数的量级关系」，不是精确计费工具，也不是生产采集器。
 
-已在目标机器编译并实跑 5 分钟短测与 24 小时长测：Windows 11 专业版 build 26300、VS 2022 Community 17.8（v143）、Windows SDK 10.0.22621、CMake 4.0。长测证明了运行稳定性、开销和网卡对照列与 GTM 一致，但长测所用的版本在 TCP 接收方向取错了对端字段（见第 5 节），内外网拆分要在修正后的版本上重新长测才能签收。记录见 `memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html`。
+已在目标机器编译并实跑 5 分钟短测、24 小时长测和 2 小时验收采集：Windows 11 专业版 build 26300、VS 2022 Community 17.8（v143）、Windows SDK 10.0.22621、CMake 4.0。长测证明了运行稳定性、开销和网卡对照列与 GTM 一致，但长测所用的版本在 TCP 接收方向取错了对端字段（见第 5 节）。修正后的版本按第 8 节清单加一轮 2 小时采集复核（用户决定以 2 小时替代 1 天），签收以此为依据；记录见 `memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html`。
 
 ## 2. 文件清单
 
@@ -141,7 +141,7 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 ## 7. 与 GTM 对比
 
 1. 同一台机器同时运行 GTM 和本工具，GTM 用默认适配器过滤（排除回环/down），本工具也保持默认。
-2. 1 天后，把 CSV 的 `nic_total_delta` 全部相加，与 GTM 同一天记录的总字节（注意 GTM dat 是 KB 整数）比较；这一路是同层对照，应该比较接近。要按字节精确对账，读 GTM 数据目录 `state.json` 的 `last_up_bytes` / `last_down_bytes`（同一批网卡的累计计数器），取两个时刻的差，与 `nic_tx_cumulative` / `nic_rx_cumulative` 比。两边各按自己的 5 秒节拍采样，边界不会重合，上行这类突发流量会让短窗口的差值达到一次突发的大小，所以要对整段总量，不要逐行对。`state.json` 只留最新一个采样点，采集期间没留快照时改用 `gtm.log`：每次推送通知记一行 `day=... up=... down=...`，是记日志那一刻的当日累计。同一天内相邻两行相减，与工具在同样两个时刻的累计值比；时刻落在两行之间时，工具的真值在它前后两行的累计之间，GTM 的差值落进这个区间就算对上。
+2. 采集结束后，把 CSV 的 `nic_total_delta` 全部相加，与 GTM 同一窗口记录的总字节（注意 GTM dat 是 KB 整数）比较；这一路是同层对照，应该比较接近。要按字节精确对账，读 GTM 数据目录 `state.json` 的 `last_up_bytes` / `last_down_bytes`（同一批网卡的累计计数器），取两个时刻的差，与 `nic_tx_cumulative` / `nic_rx_cumulative` 比。两边各按自己的 5 秒节拍采样，边界不会重合，上行这类突发流量会让短窗口的差值达到一次突发的大小，所以要对整段总量，不要逐行对。`state.json` 只留最新一个采样点，采集期间没留快照时改用 `gtm.log`：每次推送通知记一行 `day=... up=... down=...`，是记日志那一刻的当日累计。同一天内相邻两行相减，与工具在同样两个时刻的累计值比；时刻落在两行之间时，工具的真值在它前后两行的累计之间，GTM 的差值落进这个区间就算对上。
 3. 把 `etw_lan_bytes` 全部相加得到 L4/事件层 LAN 量；`etw_wan_bytes` 是同一事件流里的公网量。优先直接看 `etw_wan_bytes`，不要用 `nic_total - etw_lan` 当精确公网数。
 4. 如果任一行 `etw_lost_delta` 或 `etw_buffers_lost_delta` 非 0，该行标记不可信；若持续非 0，这次采集不能用于性能结论，应增大 trace buffer 或降低负载后重跑。
 5. 若 GTM 配了 `adapter_include` / `adapter_exclude`，本工具用 `--nic-include` / `--nic-exclude` 尽量对齐；两边正则语法不同（Python vs ECMAScript），简单别名/子串模式一致，复杂模式需人工核对 `nic_rows` 和选中别名。
@@ -159,7 +159,7 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 5. 每一行 `etw_query_status=0`、`etw_lost_delta=0`、`etw_parse_fail_events=0`。
 6. `nic_total_delta` 与同时段 GTM 的 5 秒增量趋势一致，量级差异可用 KB 取整和采样边界解释。
 
-通过后即可按第 7 节跑 1 天长测。
+通过后即可按第 7 节跑长测；验收采集的时长以需求方约定为准，本项目为 2 小时（见第 1 节）。
 
 ## 9. 回传与签收
 
@@ -167,8 +167,8 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 
 1. `ctest --test-dir build -C Release --output-on-failure` 的完整输出（必须全绿）。
 2. 采集启动时的控制台输出（stdout + stderr 原文，含 `Selected NICs at start`、session、output、interval、duration 五行配置）。
-3. 完整 CSV；长测至少包含首尾各一行、一天中若干个抽样行。
-4. GTM 同日总数（dat 原文或 WebUI 截图）与 `nic_total_delta` 全日合计的对照值。dat 每行是 `YYYY/MM/DD 上行KB/下行KB`，按 KiB 向下取整，且按自然日统计，与采集窗口不对齐时只能看量级。
+3. 完整 CSV；至少包含首尾各一行，采集超过几小时另附若干抽样行。
+4. GTM 同窗口的总数（dat 原文、`state.json` 快照或 WebUI 截图）与 `nic_total_delta` 合计的对照值；短于一天的采集用同日 GTM 当日计数的首尾差。dat 每行是 `YYYY/MM/DD 上行KB/下行KB`，按 KiB 向下取整，且按自然日统计，与采集窗口不对齐时只能看量级。
 5. 第 8 节 6 条自检逐项结果，按「通过 / 不通过 / 不适用 + 证据行号」写清。
 
 判定人：运行机器的操作者逐项勾选，需求方确认对照值可接受。只有收到以上回传且无 blocker 项，才把任务 `dev-etw-lan-bucket` 签收为完成；在此之前该任务保持 Open，不把「源码已交付」写成「自检已通过」。
