@@ -2603,7 +2603,7 @@ def test_foreign_file_links_job_integration_a_and_b():
         dst=NEW,
         plan={"files": list(PLAN_FILES)},
         alias_kind="file",
-        alias_paths=("R:/link-e00", ),
+        alias_paths=(f"{OLD}/f.bin", ),  # 真同内容: 撞 _seed() 的 f.bin, file 形态过门
     )
     client.files_map["FL"] = _seed()
     store.refresh([FakeTorrent(hash="FL", name="file-links-a", save_path=OLD)])
@@ -2618,7 +2618,7 @@ def test_foreign_file_links_job_integration_a_and_b():
         dst=NEW,
         plan={"files": list(PLAN_FILES)},
         alias_kind="file",
-        alias_paths=("R:/link-e00", ),
+        alias_paths=(f"{OLD}/f.bin", ),  # 同上: B 面真同内容
     )
     client_b.files_map["FB2"] = _seed()
     store_b.refresh([FakeTorrent(hash="FB2", name="file-links-b", save_path=OLD)])
@@ -2645,7 +2645,7 @@ def test_foreign_legacy_form_fallback_job_integration_a_and_b():
         dst=NEW,
         plan={"files": list(PLAN_FILES)},
         alias_kind="",
-        alias_paths=("R:/legacy-link", ),
+        alias_paths=(f"{OLD}/f.bin", ),  # 兜底 file 形态: 真同内容撞 f.bin
     )
     client_b.files_map["LB2"] = _seed()
     store_b.refresh([FakeTorrent(hash="LB2", name="legacy-paths-b", save_path=OLD)])
@@ -2668,7 +2668,7 @@ def test_foreign_direct_owner_linked_inherited_entry_still_gate():
                     "dst": NEW,
                     "scope": OLD,
                     "alias_kind": "dir",
-                    "alias_paths": ("R:/legacy-link", ),
+                    "alias_paths": (f"{OLD}/f.bin", ),  # 真同内容: 撞 _seed() 的 f.bin
                 }
             ],
     }
@@ -2704,7 +2704,7 @@ def test_foreign_inherited_entry_alias_paths_fallback_gate():
                     "dst": NEW,
                     "scope": OLD,
                     "alias_kind": "",
-                    "alias_paths": ("R:/legacy-link", ),
+                    "alias_paths": (f"{OLD}/f.bin", ),  # 兜底 file 形态: 真同内容撞 f.bin
                 }
             ],
     }

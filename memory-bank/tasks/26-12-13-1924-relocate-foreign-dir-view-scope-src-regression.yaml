@@ -1,0 +1,82 @@
+key: relocate-foreign-dir-view-scope-src-regression
+topic: relocate-foreign-dir-view-scope-src-regression
+plan: ''
+issues:
+- memory-bank/issues/26-12-13-1924-bug-relocate-foreign-dir-view-scope-src-regression.html
+status: Done
+steps_provisional: true
+steps:
+- id: verify
+  state: done
+  evidence: '真机 Z:\R\Data 复验: state.json foreign.notified 35 条 mismatch 全挂 armed job jr-03fb5d55bbf1, auto-qb.log 18:46:00-09 批量告警; 判据实证 OLD=False NEW dir=True NEW file-view=False'
+  updated: 2026-12-13 19:25
+- id: fix
+  state: done
+  evidence: '_foreign_gate_pass 视图改用真实 alias_kind/alias_paths/plan, 三形态实证: 兄弟=False 真内容=True 清单不可得=True'
+  updated: 2026-12-13 19:26
+- id: test
+  state: done
+  evidence: 单测 test.one 112 passed(新增 file_links+scope==src 回归用例 + 3 处 fixture alias_paths 校正); 真机 RM04-43 1 passed(真 qB 种子三形态 + 旧 dir 视图可证伪对照), RM04-41 基线 1 passed
+  updated: 2026-12-13 19:31
+- id: real-verify
+  state: done
+  evidence: real.guard 双实例全绿; real.run RM04-41 1 passed / RM04-43 1 passed(环境2 C盘机 真 qB 5.2.3); 证据落 .work/rm04/judgement_same_disk_evidence.json
+  updated: 2026-12-13 19:31
+events:
+- time: 2026-12-13 19:25
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-13 19:25
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: verify 占位步骤提前收口, 需补修复与真机实测步骤后再闭合
+- time: 2026-12-13 19:25
+  command: kb.step
+  step: fix
+  from: open
+  to: open
+- time: 2026-12-13 19:25
+  command: kb.step
+  step: test
+  from: open
+  to: open
+- time: 2026-12-13 19:25
+  command: kb.step
+  step: real-verify
+  from: open
+  to: open
+- time: 2026-12-13 19:26
+  command: kb.step
+  step: fix
+  from: open
+  to: done
+- time: 2026-12-13 19:31
+  command: kb.step
+  step: test
+  from: open
+  to: done
+- time: 2026-12-13 19:31
+  command: kb.step
+  step: real-verify
+  from: open
+  to: done
+- time: 2026-12-13 19:48
+  command: kb.state --clear-hold
+  step: ''
+  from: verify 占位步骤提前收口, 需补修复与真机实测步骤后再闭合
+  to: ''
+- time: 2026-12-13 19:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 _foreign_gate_pass 硬编码 dir 视图回归: 改用 job 真实 alias_kind/alias_paths, file 形态兄弟种子静默丢弃; 补单测+真机 RM04-43, 入池 issue 并补坑档第5踩'
+- time: 2026-12-13 20:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 评审 r1 一条 minor(F1 继承条目被 owner.plan 误裁)已修+r2 复评零新增闭合; test.full 全绿, 真机 RM04-43/RM04-41 各1 passed; kb.check/doc.caps 通过(1项既有cap债务转告)
+hold: ''
+checksum: 31ea7d3830f563c25c0de19490b1f848031f87f01cd56e85eb3f28decfbad993

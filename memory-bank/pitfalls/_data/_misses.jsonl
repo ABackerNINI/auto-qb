@@ -45,3 +45,5 @@
 {"query": "删除误拦 别名 成员 组外 文案", "class": "web-ui", "time": "2026-12-13T14:35:43+08:00"}
 {"query": "部分组 删除文件 全组一起删 共享物理文件 delete_files", "class": "web-ui", "time": "2026-12-13T15:22:20+08:00"}
 {"query": "open_path_isolated deadline 偶发 flaky 并发竞态", "class": "testing", "time": "2026-12-13T17:42:10+08:00"}
+{"query": "整组移动 收尾窗 旧路径外部种子 告警", "class": "ops", "time": "2026-12-13T18:50:27+08:00"}
+{"query": "成员被记外部种子mismatch误判告警", "class": "ops", "time": "2026-12-13T19:01:37+08:00"}

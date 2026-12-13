@@ -83,5 +83,10 @@ events:
   step: ''
   from: ''
   to: 关联plan被新计划26-12-13-1527双向补反向认领链(doc-refs); 仅元数据补链, 本档状态/步骤/证据不变
+- time: 2026-12-13 21:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '关联文档事后更正: issue 26-12-06-0613 的 dir 视图修法在 scope 等于 src 平铺 job 上失效, 由新 issue 26-12-13-1924 修复; report 26-12-13-1132 同步改链, 本 task 判据本体不改'
 hold: ''
-checksum: eaa6e8da9963a39f28b028a4c75f333b444a04dc9011638872521a56900f5f5b
+checksum: 3e7fc1f61b867e7df7f873cfdfff68686fe5b27f6fb01587dfd855d90b29e96d

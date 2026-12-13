@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>foreign 判据改用 dir 视图后在 scope 等于 src 的平铺 job 上回归误告警 · bug · 计划外问题</title>
+<meta name="issue-slug" content="relocate-foreign-dir-view-scope-src-regression">
+<meta name="issue-stamp" content="26-12-13-1924">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="relocate-foreign-detect-sibling-group-false-alarm">
+<meta name="doc-refs" content="memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html, memory-bank/reports/26-12-13-1132-report-relocate-judgement-same-disk-real-verify.html, memory-bank/tasks/26-12-13-1924-relocate-foreign-dir-view-scope-src-regression.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Done">
+<meta name="issue-title" content="foreign 判据改用 dir 视图后在 scope 等于 src 的平铺 job 上回归误告警">
+<meta name="issue-summary" content="14819314d 把 _foreign_gate_pass 的 job 视图硬编码 alias_kind=dir, scope 等于 src 时权威 dir 分支的前缀包含语义把同根异内容兄弟种子全判成真重定向, 18:46 入池候选 68 条中 35 条误记 mismatch 告警">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>foreign 判据改用 dir 视图后在 scope 等于 src 的平铺 job 上回归误告警</h1>
+<p class="lede">14819314d 把 _foreign_gate_pass 的 job 视图硬编码 alias_kind=dir, scope 等于 src 时权威 dir 分支的前缀包含语义把同根异内容兄弟种子全判成真重定向, 18:46 入池候选 68 条中 35 条误记 mismatch 告警</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-13-1924-bug-relocate-foreign-dir-view-scope-src-regression</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-13 19:24</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>用户报「整组移动问题回归」：WebUI 待收尾种子里出现「旧路径外部种子 / 同内容根目录下内容不一致，不处置只告警(D4)，请人工核对(R5)」，旧路径 <code>r:/download/pting5</code>，数据现位置 <code>R:/Download/待删</code>，首见 12-13 18:46。取证 <code>Z:\R\Data\state.json</code> 与 <code>auto-qb.log</code>（用户提供真机数据，2026-12-13 19:15 落盘）：这不是一颗，是 18:46:00–18:46:09 九秒内批量落的 <b>35 条</b> <code>kind=mismatch</code>，全挂同一 armed job <code>jr-03fb5d55bbf1</code>。该 job 的 <code>alias_kind=file</code>、<code>src=scope=R:\Download\PTing5</code>、<code>plan.files</code> 只有一个 692MB zip；35 个 hash 与全部 job 成员集（72 个）<b>零交集</b>，全是同保存根、异内容根的兄弟种子。用户判定为最近改动引入的回归，非外部种子。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># Z:\R\Data\logs\auto-qb.log（取证 2026-12-13 19:18）
+2026-12-13 18:46:00,349 - INFO - relocate | foreign | 全量兜底扫描(activation): 入池候选 68 条
+2026-12-13 18:46:00,352 - WARNING - relocate | foreign | 旧路径种子 07444a78 与 job jr-03fb5d55bbf1 同内容根目录下内容不一致, 不处置只告警(D4) —— 旧根 R:\Download\PTing5, 请人工核对(R5)
+... （35 条同形 WARNING，18:46:00–18:46:09）
+
+# Z:\R\Data\state.json  foreign.notified（取证 2026-12-13 19:18）
+"07444a780516ccc583ccf204f3a0682294186f87": {
+  "root": "r:/download/pting5", "kind": "mismatch",
+  "job_id": "jr-03fb5d55bbf1", "phase": "armed",
+  "location": "R:/Download/待删", "first_seen": 1797158760.3525383
+}
+
+# 判据实证（项目环境直跑纯函数，取证 2026-12-13 19:17）
+sp=scope=R:\Download\PTing5, files=[种子名子目录/a.mkv, ...]
+OLD gate (pre-14819314d, job=None): False   -> 静默丢弃，不告警
+NEW verdict (forced dir view): depends=True, reason_code=dir_redirect  -> 告警
+NEW gate with real alias_kind=file view: False (reason=file_no_intersect) -> 不告警
+
+# D4 告警日志时间分布（取证 2026-12-13 19:18）
+total 38 条: 2026-12-03 有 3 条, 2026-12-13 有 35 条（重构 14819314d 在 12-12 10:46 提交）</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>job 为 file_links 形态且 scope 恰等 src（单文件平铺退化），同保存根下存在内容根在子目录的兄弟种子；四时机全量兜底扫（本次 activation）或 added 差集入池即触发。</td></tr>
+    <tr><td>影响范围</td><td>foreign.notified 记 kind=mismatch + WARNING + WebUI R5 呈现；无自动处置动作（不纳入/不删/不移动）。本例 35 条误告警噪声，全部指向同一 armed job。</td></tr>
+    <tr><td>严重度</td><td>中：误告警不损坏数据，但整组迁移时几十条噪声淹没真实告警，且与 26-12-06-0613「兄弟组误告警」的已修结论直接矛盾（该 issue 记为 Done）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>src/auto_qb/core/modules/relocate_foreign.py:575</code>（取证 2026-12-13 19:17）· <code>_foreign_gate_pass</code> · grep <code>alias_kind\": \"dir\"</code> —— 伪造 dir 视图，本次回归直接改动点（commit 14819314d）。</li>
+    <li><code>src/auto_qb/core/modules/relocate_units.py:2434</code>（取证 2026-12-13 19:17）· <code>alias_dependency_of</code> dir 分支 · grep <code>if _within(anchor, landing)</code> —— anchor=scope=src 时 landing 恒落锚内，判 <code>dir_redirect</code>。</li>
+    <li><code>src/auto_qb/core/modules/relocate_units.py:1972</code>（取证 2026-12-13 19:17）· <code>foreign_gate_passes</code> · grep <code>def foreign_gate_passes</code> —— 传 job 时改走权威裁决，是行为切换点。</li>
+    <li><code>src/auto_qb/core/modules/relocate_foreign.py:209</code>（取证 2026-12-13 19:16）· <code>_foreign_full_scan</code> · grep <code>全量兜底扫描</code> —— activation 触发面。</li>
+    <li><code>tests/unit/test_relocate_judgement_faces.py:36</code> / <code>tests/unit/test_relocate_judgement_gate.py:165</code>（取证 2026-12-13 19:19）· <code>_job_dir</code> / 测试 job · grep <code>alias_kind=\"dir\"</code> —— 新增守阵全用 dir 形态 + scope 不等于 src，盲区所在。</li>
+    <li><code>tests/real/rm04_relocate/test_rm04_judgement_same_disk.py</code>（取证 2026-12-13 19:19）· RM04-41 · grep <code>RM04-41</code> —— 真机补验同样只覆盖 dir_alias + scope 为 src 子段。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">已查明（2026-12-13 实证）：commit <code>14819314d</code> 为「不把逐文件交集语义误套到 foreign 面」，在 <code>_foreign_gate_pass</code> 里把 job 视图的 <code>alias_kind</code> <b>硬编码成 dir</b>。但权威 <code>alias_dependency_of</code> dir 分支用 <code>_within(anchor, landing)</code> 前缀包含判「真重定向」，anchor = scope or src；当 file_links 平铺 job 的 <code>scope==src</code> 时，anchor 退化成 save_path 本身，任何同根兄弟种子的 <code>landing=save_path/name</code> 都落在锚内 → <code>dir_redirect</code> → depends=True → 全放进 D4。旧判据 <code>_norm(content_root_of(...))==_norm(scope)</code> 是<b>等值</b>比对，能滤掉异内容根兄弟。作者意图（内容根维度）与权威 dir 分支语义（落点前缀包含）在退化形态下不等价。已排除：qB hash v1/v2 形态不一致（35 个 hash 与全部 job 成员集零交集，不是成员漏过盾）、删除放开提交 3336015c1（只动 qbapi，未触判据）。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>候选 A（最小、推荐）：<code>_foreign_gate_pass</code> 构造的视图改用 job 真实 <code>alias_kind</code>（及真实 <code>alias_paths</code>），让权威按 file/dir 实际形态裁决——file 形态走 <code>file_alias_intersects</code>，异内容根兄弟 <code>file_no_intersect</code> 静默丢弃；代价是需确认 file 形态下真同内容根种子仍能被 D4 比对到。候选 B：保留 dir 视图但在 <code>scope==src</code> 退化形态下回落到旧内容根等值判据；代价是权威出现面特例，违反判据单点化初衷。补守阵：新增 file_links + scope==src + 异内容根兄弟的单测与真机用例（现有守阵全在 dir + scope 为 src 子段，未覆盖此格）。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-13 19:24 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-13 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-13 — 状态 Done → In Progress（kb.state --hold）</li>
+    <li>2026-12-13 — 状态 In Progress → Done（kb.state --clear-hold）</li>
+</ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-13 19:18 仍复现（真机 <code>Z:\R\Data\state.json</code> 35 条 mismatch + 日志 18:46 批量告警，判据实证 OLD=False / NEW dir=True / NEW file-view=False）。</p>
+  <h3>修复后补充</h3>
+  <p>实际修法：<code>_foreign_gate_pass</code> 的权威视图改用 job 真实 <code>alias_kind</code> / <code>alias_paths</code> / <code>plan</code>（不再硬编码 dir），file 形态走 <code>file_alias_intersects</code>，异内容根兄弟 <code>file_no_intersect</code> 静默丢弃；清单不可得仍保守放行。与建议修法 A 一致。另校正三处复评 F5/F6/F7 集成用例的 fixture：<code>alias_paths</code> 改为真撞种子文件（旧假想链接路径与种子清单脱节，旧 dir 视图恰好掩盖了脱节）。验证方式：单测新增 file_links+scope==src 回归用例（三形态）、真机 RM04-43（真 qB 种子 + 旧 dir 视图可证伪对照）、RM04-41 基线 + <code>real.guard</code> 双实例全绿；test.quick / test.full 全绿。测试数字：见 <code>kb.baseline</code> 最新切片，本件不抄裸数。状态 Done 由 kb.step 四步 + 清 hold 机器级联而至。</p>
+  <p>评审补记（2026-12-13 19:46）：分批评审 r1 一条 minor —— 继承条目命中且 <code>alias_kind</code> 空时视图塞 owner.plan 会把 file 条目误裁成 dir 重演本回归（F7 历史账依赖 owner.plan.form 兜底，不能一刀切丢弃）。修法：<code>_foreign_hit_facts</code> 返回 <code>is_inherited</code> 标志，owner 命中时保留 plan.form 兜底、继承条目命中时不带 owner.plan，让权威按条目自身 alias_paths 兜底为 file；补 <code>test_foreign_gate_pass_inherited_file_entry_not_shadowed_by_owner_plan</code> 锁形。r2 复评零新增、F1 闭合；修复后 test.full 全绿 + RM04-43/RM04-41 真机各 1 passed。</p>
+</section>
+
+<footer>
+  26-12-13-1924-bug-relocate-foreign-dir-view-scope-src-regression.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

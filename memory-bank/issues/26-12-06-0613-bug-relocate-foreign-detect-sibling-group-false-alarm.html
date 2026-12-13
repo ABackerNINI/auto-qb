@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-12-06-0613">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="relocate-anchor-handover-collision">
-<meta name="doc-refs" content="memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/tasks/26-12-12-2211-relocate-judgement-single-source.yaml, memory-bank/reports/26-12-13-1052-report-relocate-judgement-real-verify.html">
+<meta name="doc-refs" content="memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/tasks/26-12-12-2211-relocate-judgement-single-source.yaml, memory-bank/reports/26-12-13-1052-report-relocate-judgement-real-verify.html, memory-bank/issues/26-12-13-1924-bug-relocate-foreign-dir-view-scope-src-regression.html">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="foreign 侦测: 只迁一个组时同文件夹兄弟组被记 mismatch 并误告警">
@@ -169,6 +169,7 @@ logger.warning(
   <h3>修复后补充</h3>
   <p>修完时写「实际修法 / 验证方式 / 测试数字」; 与建议修法不同则保留建议原文并说明改道原因。</p>
   <p>实际修法: 计划 26-12-12-2211 把组内身份 / 删链门依赖收口为纯函数权威 <code>alias_dependency_of</code>(relocate_units.py), 结构裁决 <code>{depends, form, actual_path, reason_code}</code>; 四个判定面(含本 issue 的 foreign 侦测)一律消费同一裁决, 各留特有能力。与建议修法一致(按内容根维度构造 dir 形态视图消费权威, 不套逐文件交集语义)。验证方式: test.full 全量闸门 + 行为守阵用例(四面对同一兄弟输入 depends=False)。测试数字: test.full 7728 passed / 8 skipped / 14 warnings / 99%(验收独立复核, 357.53s); 新增四面守阵 26 passed。状态 Done 由 kb.step 四步完成级联而至; 六条跨盘真机因物理 R: 前置 BLOCKED 见上, 判据面已由同盘用例 RM04-41(1 passed)真机补验见"复验更正"。</p>
+  <p class="wr">事后更正(2026-12-13 19:46): 上段"构造 dir 形态视图"这一修法在 <b>file_links 且 scope 恰等 src 的平铺退化 job</b> 上并不成立 —— 权威 dir 分支的落点前缀包含把同根异内容兄弟全判真重定向, 12-13 18:46 真机 35 条误告警回归。RM04-41 与四面守阵都建在 dir + scope 为 src 子段的布局, 没覆盖这一格, 故当时判 PASS 是盲区内的 PASS, 不推翻其证据本身。该形态已由 issue <code>26-12-13-1924-bug-relocate-foreign-dir-view-scope-src-regression</code> 另案修复(视图改用 job 真实 alias_kind/alias_paths, file 形态走逐文件交集), 本件"已消失"结论的适用范围据此收敛为"dir + scope 为 src 子段的布局", 不再覆盖平铺退化形态。坑档 <code>save-path-equality-sibling-trap</code> 已记第 5 踩。</p>
 </section>
 
 <footer>

@@ -534,21 +534,23 @@ class ForeignMixin:
         return facts[2] if facts is not None else None
 
     def _foreign_hit_facts(self, hit: ForeignHit) -> Optional[tuple]:
-        """命中面账面事实单点: (job, 命中旧根, scope, alias_kind, alias_paths); 不可判 None
+        """命中面账面事实单点: (job, 命中旧根, scope, alias_kind, alias_paths, is_inherited); 不可判 None
 
         _foreign_hit_scope(B1 比对锚)与 _foreign_gate_pass(权威裁决的 job 视图)共用这一份
         选择逻辑 —— 同根兄弟面的判据来源因此只有一处, 不在两个面各拼一次 save_path 等值。
+        is_inherited 标出命中来自继承条目: 其 alias_kind/alias_paths 属于条目自身, 不能让
+        owner 的 plan.form 覆盖(评审 F1)。
         """
         job = self.get_job(hit.job_id)
         if job is None:
             return None
         n_root = ru._norm(hit.old_root)
         if ru._norm(job.src) == n_root:
-            return (job, hit.old_root, job.scope or None, job.alias_kind, job.alias_paths)
+            return (job, hit.old_root, job.scope or None, job.alias_kind, job.alias_paths, False)
         for entry in job.inherited:
             if entry.src and ru._norm(entry.src) == n_root:
                 # scope 缺失 = 不可靠: None 恒过, 不回落 entry.src(评审 minor)
-                return (job, entry.src, entry.scope or None, entry.alias_kind, entry.alias_paths)
+                return (job, entry.src, entry.scope or None, entry.alias_kind, entry.alias_paths, True)
         return None
 
     def _foreign_gate_pass(self, rec: Any, hit: ForeignHit) -> bool:
@@ -568,11 +570,26 @@ class ForeignMixin:
         facts = self._foreign_hit_facts(hit)
         if facts is None or facts[2] is None:
             return True  # scope 不可靠(账不在/两面对不上): 不可判定, 保守回落 D4
-        _job, old_root, scope, _kind, _alias_paths = facts
-        # 同一权威裁决的 job 视图: foreign 面的身份锚是**内容根**(B1 既有口径), 不是删链门
-        # 的建链形态 —— 传 dir 形态视图让权威按 landing 是否落内容根锚裁决(同内容根放行、
-        # 同保存根兄弟种子滤掉), 不把逐文件链接的 alias_paths 交集语义误套到本面。
-        view = {"src": old_root, "scope": scope, "dst": getattr(_job, "dst", ""), "alias_kind": "dir"}
+        _job, old_root, scope, kind, alias_paths, is_inherited = facts
+        # 权威裁决的 job 视图必须用 job 真实形态(issue 26-12-13-1924): 旧版在此硬编码
+        # alias_kind="dir", 想借 dir 分支的 landing 前缀包含做"同内容根放行/同保存根兄弟滤掉",
+        # 但 scope==src 的 file_links 平铺退化形态下 anchor 退化为 save_path 本身, 任何同根兄弟
+        # 的 landing 都落锚内 -> dir_redirect -> 全放行 D4(12-13 真机 35 条误告警)。按真实形态
+        # 裁决: file 走 file_alias_intersects(撞 alias_paths 才算依赖), dir 维持 landing 前缀
+        # 判据; 清单不可得仍由权威保守 True 兜底, 不放宽也不收紧既有守阵。
+        view = {
+            "src": old_root,
+            "scope": scope,
+            "dst": getattr(_job, "dst", ""),
+            "alias_kind": kind,
+            "alias_paths": alias_paths,
+        }
+        # plan.form 兜底: owner 命中时给 owner.plan(其 kind 空靠 plan.form 兜底的历史账,
+        # F7 依赖此路); 继承条目命中时不给 —— owner.plan 属于 owner, 塞进去会把 kind 空的
+        # file 条目(dir owner + file 继承)误裁成 dir 重演 scope==src 回归(评审 F1), 此时
+        # 留空让权威按条目自身 alias_paths 非空兜底为 file。
+        if not is_inherited:
+            view["plan"] = getattr(_job, "plan", None)
         got = self._file_map(rec, client)  # 记录级惰性缓存: D4 复用同一次拉取, 零附加 API
         return ru.foreign_gate_passes(str(getattr(rec, "save_path", "") or ""), list(got.keys()), scope, job=view)
 
