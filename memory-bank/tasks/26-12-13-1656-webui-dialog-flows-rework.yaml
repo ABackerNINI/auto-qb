@@ -66,5 +66,20 @@ events:
   step: ''
   from: ''
   to: 'S1a 合规评审: 3 面只读(正确性/安全/测试缺口)检 3 条(blocker 1 + minor 2)引文 3/3 过全相关全修 —— F1 新分片 width-class 缺冒号致 .dlg-modal 样式全失效(改 :width-class); F2/F3 新分片漏进两处硬编码 aq-modal 守阵清单(补 dialog-structured.html 针+n_calls 9→10); blocker 修复+触敏感面故重派 r2 双复评零新增, 修 3/入池 0/检 3/3/轮 2, 基 dc900457d43f, 558 行'
+- time: 2026-12-14 02:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1b JS 行为层: structured_dialog.js 397 行(_dlgOpen/_dlgView 视图模型四类/帧内出口/即时校验/回车禁用法则/锁偏好), ui_receipt.js 82 行三档 helper, app.js 混入登记, ui_feedback.js 认 structured + dlg/dlgActs, auth.js 登出哨兵按类别返 null; 新电池 test_webui_structured_dialog_battery.py 548 行 10 测(视图四类逐字段/回执三档/与删除框主对象对照); 电池 10 过+守阵 252 过+test.ascii 零命中, 投递层与 D13/D14 留 S1c'
+- time: 2026-12-14 02:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1b 闸门修复: test_webui_error_history 的 STORAGE_WRITE_BASELINE 补 structured_dialog.js:1(转移锁偏好 on/off 落盘, 测试 docstring 明定的合法演化口径), 定点测试 1 过'
+- time: 2026-12-14 03:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1b 合规评审: 3 面只读检 3 条(major 2 + minor 1)引文 3/3 过全相关全修 —— F1 chips 展开后 more 置空无收起入口(改展开态显 collapseLabel), F2 主对象对照复刻恒真重言式(改独立双侧实现), F3 登出哨兵 null 分支零覆盖(补 5 个输入类样例); 修复中同步 Python chips 复刻与断言; 触敏感面重派 r2 双复评零新增(unverified 离线放行), 修 3/入池 0/检 3/3/轮 2, 基 8523020e53ae'
 hold: ''
-checksum: 98521039ec753427226abcd1212db1790838a6e32bc270388ebba86e65350e32
+checksum: 037095381199852027a41c6acf9b9e857433de9f797ea0ec4ee16628d9aad250

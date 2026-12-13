@@ -181,6 +181,8 @@ STORAGE_WRITE_BASELINE = {
     # 内的既有偏好键原文字符串, 键面由双清单守阵(tests/test_webui_static_ui_prefs.py)对账, 零新键
     "delete_flow.js": 1,  # 删除框汇报项锁定偏好(计划 26-12-12-1431 §3.7, _delLockWrite): autoqb.ui.delReannounce
     # 的 on/off 落盘, 键已在 ui_prefs.js::PREF_KEYS 登记; 锁不住(隐私模式)吞异常不影响删除
+    "structured_dialog.js":
+        1,  # 转移确认「仅本次保留源种子」锁(计划 26-12-13-1656 §3.3; dlgToggleLock/_dlgPrefWrite): autoqb.ui.transferKeepSource 的 on/off 落盘, 键已在 ui_prefs.js::PREF_KEYS 登记, localStorage 不可用时吞异常
 }
 
 

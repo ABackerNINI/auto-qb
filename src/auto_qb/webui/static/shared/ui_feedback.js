@@ -271,7 +271,11 @@ window.AQB_FEEDBACK = {
          * 调用点零变化 —— 新结构全靠 popovers.html 的 modal.kind === "delete" 分支隔离。
          * delExpanded / delChipsOpen 是纯 UI 态, 不进 delView; delLocked = 浏览器偏好快照
          * (null|true|false); delCtx 存重算视图所需的目标集合与 gap 快照。 */
-        kind: "",          // "" | "delete"; 只有删除框挂三段式信息区
+        kind: "",          // "" | "delete" | "structured"; 只有删除框挂三段式信息区, structured 走独立分片
+        /* 结构化弹窗骨架态(计划 26-12-13-1656 S1b): 与通用框共用单例 modal; dlg 是纯数据视图模型
+         * (§3.3), dlgActs 是帧内动作回调(不进视图模型)。两者空 = 非 structured 框零变化。 */
+        dlg: null,         // structured 框的视图模型(模板 dialog-structured.html 消费 modal.dlg.*)
+        dlgActs: null,     // structured 框的动作回调(dlg* 方法经此回调调用方), 由 _dlgOpen 注入
         delView: null,     // _deleteView 视图模型(§3.2), null = 不渲染 .del-*
         delCtx: null,      // {keys, hashes, gap0, gateDisabled}: 框内重算视图的输入
         delLocked: null,   // 汇报项锁定偏好: null=未锁定 / true=勾选 / false=不勾选
@@ -343,6 +347,20 @@ window.AQB_FEEDBACK = {
           // 见 _applyExtraBtnGhost; 缺省 "" 完全不走这段, 既有框零变化。先换类再定焦点,
           // 焦点语义不变(仍落 modalOk, Enter = 确认钮 = 推荐分支)。
           if (this.modal.extraStyle === "ghost") this._applyExtraBtnGhost();
+          /* 结构化框(S1b): 字段/焦点/回车由 dialog-structured.html 的 .dlg-in + dlgValidate/dlgEnter
+           * 与 dlgOk 自理, 通用 modalInput/modalFields 聚焦不介入。这里只接默认焦点规则:
+           * tone=danger 或确认钮禁用 -> 落取消钮(禁用钮 .focus() 无效, 不把 Enter 打在空焦点上),
+           * 否则落确认钮。既有 17 处调用点不进本分支, 焦点语义逐字节不变。 */
+          if (this.modal.kind === "structured") {
+            const confirmBtn = this.$refs.modalOk;
+            if (!confirmBtn) return;
+            const sDlg = this.modal.dlg || {};
+            if (confirmBtn.disabled || sDlg.tone === "danger") {
+              const cancelBtn = confirmBtn.parentElement ? confirmBtn.parentElement.querySelector(".bt.ghost") : null;
+              if (cancelBtn) cancelBtn.focus();
+            } else confirmBtn.focus();
+            return;
+          }
           // 多字段形态聚焦第一个输入框(fields), 单输入形态聚焦 modalInput;
           // 确认类(计划 26-09-28-0354 §08): 默认焦点在「确定」钮 —— Enter 即确认(按钮原生行为),
           // Esc 取消走 lifecycle 退栈链。破坏性确认框(删除类, modal.danger)例外: 焦点落「取消」钮,
@@ -400,6 +418,16 @@ window.AQB_FEEDBACK = {
      * 既有调用点全走 true/false 两态, "extra" 只有三选一框会传, 老契约不变。 */
     resolveModal(choice) {
       if (!this.modal.visible) return;
+      /* 结构化框(S1b): 出口由 dlgOk/dlgCancel/dlgExtra 直接给出结果(true / false / "extra" /
+       * {字段值}), 不再从通用 input/fields/checks 派生 —— 对象结果在这里必须原样透传, 否则
+       * 会被下面的 ok 判定当成取消。单例重置与身份戳语义照旧, 既有调用点不进本分支。 */
+      if (this.modal.kind === "structured") {
+        const sr = this._modalResolve;
+        this._modalResolve = null;
+        this.modal = this._modalInit();
+        if (sr) sr(choice);
+        return;
+      }
       const { input, value, checkbox, checked, checks, fields } = this.modal;
       const resolve = this._modalResolve;
       this._modalResolve = null;

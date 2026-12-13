@@ -731,6 +731,26 @@ const mk = () => Object.assign({}, A, {
   await drain();
   ok("await 侧恢复: 取消(false)且框已复位", !!saw && saw[0] === false && saw[1] === false);
 
+  // 5. 取消哨兵按类别结算(P15, auth.js:132-134): 输入/字段/勾选类给 null(与 resolveModal
+  //    取消分支同口径, 调用方据此判「没拿到值」), 含 structured 框 dlg.fields / dlg.opts;
+  //    与第 1 条非输入类给 false 对照, 两类哨兵不串味。
+  const inputShapes = [
+    ["prompt input", { input: true }],
+    ["prompt fields", { fields: [{ key: "up" }] }],
+    ["checkbox", { checkbox: true }],
+    ["structured dlg.fields", { kind: "structured", dlg: { fields: [{ key: "up" }] } }],
+    ["structured dlg.opts", { kind: "structured", dlg: { opts: [{ key: "force" }] } }],
+  ];
+  for (const [label, shape] of inputShapes) {
+    let called = 0;
+    resolvedWith = "unset";
+    const ci = mk();
+    ci.modal = Object.assign({ visible: true, mid: 2 }, shape);
+    ci._modalResolve = (v) => { called += 1; resolvedWith = v; };
+    A._logout.call(ci, "");
+    ok(`登出输入类模态结算 null(${label})`, called === 1 && resolvedWith === null);
+  }
+
   console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
     failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
 })().catch((e) => { console.error(e && e.stack || e); process.exit(1); });

@@ -122,8 +122,17 @@ window.AQB_AUTH = {
       this.toasts = [];
       // R4 清池(row36): 悬空模态先结算再复位 —— 直接丢弃 _modalResolve 会让 confirmDialog/
       // promptDialog 的 Promise 永远 pending(删除流程在 await 处永久挂起, 该框被新框顶替后旧
-      // resolve 也永久丢失); resolve(false) = 取消语义, 调用方走安全分支。无框时为 null, no-op。
-      if (this._modalResolve) { const r = this._modalResolve; this._modalResolve = null; r(false); }
+      // resolve 也永久丢失); 取消哨兵按类别结算(P15): 输入/字段/勾选类给 null(与 resolveModal
+      // 的取消分支同口径, 调用方据此判「没拿到值」), 其余给 false。无框时为 null, no-op。
+      if (this._modalResolve) {
+        const r = this._modalResolve;
+        this._modalResolve = null;
+        const m = this.modal || {};
+        const d = m.dlg || {};
+        const takesInput = !!(m.input || (m.fields && m.fields.length) || m.checkbox
+          || (m.kind === "structured" && ((d.fields && d.fields.length) || (d.opts && d.opts.length))));
+        r(takesInput ? null : false);
+      }
       this.modal = this._modalInit();
       this.clearSelection();
       this.historyOpen = false;

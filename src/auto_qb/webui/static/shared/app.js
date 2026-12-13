@@ -959,6 +959,7 @@ const app = createApp({
 
 // 图形化配置编辑器以全局 mixin 注入(设置页控件/状态/接口全在其中)
 app.mixin(window.AQB_FEEDBACK);
+app.mixin(window.AQB_DLG);  // 结构化弹窗骨架方法域(计划 26-12-13-1656 S1b): 模板 dialog-structured.html 的 dlg* 动作在此, 须排在消费方片段之前
 app.mixin(window.AQB_FILTERS);
 app.mixin(window.AQB_COLUMNS);
 app.mixin(window.AQB_FORMAT);
