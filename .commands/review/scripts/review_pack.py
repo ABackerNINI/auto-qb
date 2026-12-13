@@ -7,10 +7,13 @@ code-review skill 的配套脚本(八节规程见 .agents/skills/code-review/SKI
          回显, 显式给值 ≠ 锚点时打可见警告) /
          基哈希(「base -> 工作树」过滤后 diff 的确定性哈希, 与闸门同源) / 可评文件清单(树差口径,
          --no-renames 与实算同口径: rename 拆 D 旧路径 + A 新路径两行, 另出「改名对」提示行供对账;
-         记账类/生成物列进排除面行, 不进清单) / 红线与安全敏感面预警(全量路径, 排除面文件命中也
-         必须亮出来) / 修复增量回显(每轮把工作树拍成快照落 .review-cache/, 现算自本批首轮快照累计的增量
-         行数并结合批级敏感面/红线, 输出「自查通道: 允许/关闭」—— 计划 26-11-29-0135 第 5 节修复循环
-         扳机比例化; 判据实现在 review_snapshot.py, 提交闸门读同一份缓存机检 trailer 的
+         记账类/生成物列进排除面行, 不进清单) / 红线预警(全量路径, 排除面文件命中也必须亮出来)与
+         安全敏感面预警(只扫代码或配置路径, 扫描单点 review_content.sensitive_batch) / 修复去向行(每轮把工作树
+         拍成快照落 .review-cache/, 现算自本批首轮快照累计的增量行数并结合批级红线, 再叠加台账的已收轮数与
+         最新一轮 blocker 修复数, 输出 `增量: … -> 自查通道: … -> 去向: …` 一行 —— 去向 = 可自查闭合 /
+         复评一轮 / 复评后收批 / 再核一轮, 计划 26-11-29-0135 第 5 节修复循环 + 26-12-13-1355 D6 封顶两轮;
+         最新一轮未收件时只打「去向待定, 先收轮」。行文案在 review_snapshot.py, 去向判定单点
+         review_content.resolve_after_fix, 提交闸门读同一份缓存机检 trailer 的
          `· 自查 <N> 行`)。红线清单与 my-commit-flow 闸门同源(读
          .commands/my-commit-flow/.my-commit-flow.toml 的 red_lines / warn_lines),
          这里只做提示, 拦截仍归提交闸门; 闸门配置读不到/解析失败给可见警告并降级。
@@ -39,34 +42,33 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# 同目录共享模块: 锚点/可评路径判定/逐笔行数实算/基哈希, 与提交闸门单点同源
+# 同目录共享模块: 锚点/可评路径判定/逐笔行数实算/基哈希/敏感面扫描/分档固定表, 与提交闸门单点同源
 from review_content import (  # noqa: E402
-    SENSITIVE_LINE_RE,
-    SENSITIVE_PATH_MARKERS,
     SNAPSHOT_CACHE_PREFIX,
     _counted,
     anchor_commit,
     batch_base_hash,
+    dispatch_faces,
     generated_paths,
     numstat_batch,
+    sensitive_batch,
     untracked_batch,
 )
-# 修复循环增量快照(计划 26-11-29-0135): 自查通道阈值的机械判据, 与提交闸门读同一份缓存
+# 修复循环增量快照(计划 26-11-29-0135): 自查通道阈值的机械判据, 与提交闸门读同一份缓存;
+# 去向行还叠加台账的轮次事实(计划 26-12-13-1355 D6), 取数见 _round_facts
 from review_snapshot import record_pack, selfcheck_line  # noqa: E402
 
 SEVERITIES = ("blocker", "major", "minor", "nit")
 RELEVANCES = ("相关", "不相关")
 REQUIRED_FIELDS = ("file", "line", "quote", "severity", "claim", "relevance", "fix")
 MIN_QUOTE = 4  # 过短引文无法定位, 视同无效证据
-TIER_LIMIT = 400  # 单批评审建议上限: 依据是产出密度实验(发现数 ≈ 派发次数 × 5.6, 与批次大小无关;
-# 切细发现多但每次派发有成本) —— reports/26-11-06-0723-report-review-capacity-experiment.html;
-# 超 400 先拆批, 确实不可拆的残余批 trailer 记 `· 派发 <K>` 且 K ≥ 2(提交闸门机检)
 DEFAULT_WINDOW = 3  # quote 实际行与声称行允许的邻近偏差
 
 GATE_CONFIG = ".commands/my-commit-flow/.my-commit-flow.toml"
 
-# 安全敏感面判定词(凭据/网络/状态写入)收编到 review_content 单点(2026-11-29): 新增行命中正则,
-# 或路径含标记词 —— 是提示不是闸门; 与提交闸门的"不论行数必须评"面同源(闸门持同值抄本)。
+# 安全敏感面(凭据/网络/状态写入)的路径分类、词表与扫描都在 review_content 单点(2026-11-29 收编词表,
+# 2026-12-13 收编扫描为 sensitive_batch): 路径词 + 已跟踪新增行关键词 + 未跟踪全文, 只对代码或配置路径生效
+# —— 是提示不是闸门; 与提交闸门的「不论行数必须评」面、派遣单共用同一个函数。
 
 
 def _die(msg: str) -> None:
@@ -134,6 +136,18 @@ def _hit_rules(paths: list[str], rules: list[str]) -> list[str]:
     return sorted({f"{p} (命中 {r})" for p in paths for r in rules if _match_rule(p, r)})
 
 
+def _round_facts(root: Path, anchor: str) -> tuple[str, int, int]:
+    """本批台账的轮次事实(去向行的另一半输入): (状态, 已收轮数, 最新一轮 blocker 修复条数)。
+
+    批键 = 锚点前 12 位(与 review_handoff 按 snapshot 派生批键同法: record_pack 刚把本锚点写成末条)。
+    函数内局部 import: review_handoff 在模块级 import 本模块, 本模块若在模块级反向 import 它就成环
+    (handoff -> pack -> handoff); 只在 pack 收尾走一次, 不发生在模块加载期。
+    """
+    from review_handoff import ledger_facts
+
+    return ledger_facts(root, anchor[:12].lower())
+
+
 # --------------------------------------------------------------------------- pack
 
 
@@ -189,10 +203,9 @@ def cmd_pack(args: argparse.Namespace) -> int:
     # 忽略清单排除的可评未跟踪文件会被计行, 却不进文件清单/排除面/敏感面扫描 —— reviewer 的
     # 窗口看不到 pack 自己计了行的文件。
     # 快照缓存目录(review_snapshot 机件)一并剔除: 它的记录里含 sensitive/red 路径字符串, 无
-    # .gitignore 的 clone 里被全文扫描会把它自己算成敏感面, 下一轮自查通道永久关闭。
+    # .gitignore 的 clone 里被全文扫描会把它自己算成敏感面, 分档与预警被自己的记录带偏。
     untracked_all = [
-        p
-        for p in _git(root, "-c", "core.excludesFile=", "ls-files", "--others", "--exclude-standard").splitlines()
+        p for p in _git(root, "-c", "core.excludesFile=", "ls-files", "--others", "--exclude-standard").splitlines()
         if p and not p.startswith(SNAPSHOT_CACHE_PREFIX)
     ]
 
@@ -216,64 +229,36 @@ def cmd_pack(args: argparse.Namespace) -> int:
         if len(parts) >= 3 and parts[0].startswith("R") and (_counted(parts[1], gen) or _counted(parts[2], gen)):
             rename_pairs.append((parts[1], parts[2], parts[0]))
 
-    # 按文件归因的新增行: 只认 hunk 内的 '+' 行(+++ 头在 hunk 外, 内容以 ++ 开头也不会被误当元数据);
-    # 新路径取 +++ b/<path> 头, 不再从 diff --git 行 rsplit(新旧路径本身含 " b/" 都能正确归属)。
-    current: str | None = None
-    in_hunk = False
-    per_file_added: dict[str, list[str]] = {}
-    for line in _git(root, "diff", "-U0", base).splitlines():
-        if line.startswith("diff --git "):
-            current = None
-            in_hunk = False
-        elif line.startswith("@@"):
-            in_hunk = True
-        elif not in_hunk and line.startswith("+++ b/"):
-            # git 对含空格的路径在 +++ 头末尾补一个 TAB —— 必须剥掉, 否则归因键带尾随 TAB 且与 name-status 重名
-            current = line[len("+++ b/"):].rstrip("\t")
-        elif not in_hunk and line.startswith("+++ /dev/null"):
-            current = None
-        elif in_hunk and line.startswith("+") and current:
-            per_file_added.setdefault(current, []).append(line[1:])
-    sensitive_hits = {
-        p
-        for p in changed_all + untracked_all if any(mark in p.lower() for mark in SENSITIVE_PATH_MARKERS)
-    }
-    sensitive_hits |= {
-        p
-        for p, added in per_file_added.items() if any(SENSITIVE_LINE_RE.search(line) for line in added)
-    }
-    for p in untracked_all:
-        if p in sensitive_hits:
-            continue
-        try:
-            content = (root / p).read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        if any(SENSITIVE_LINE_RE.search(line) for line in content.splitlines()):
-            sensitive_hits.add(p)
-    sensitive_hits = sorted(sensitive_hits)
+    # 安全敏感面(计划 26-12-13-1355 D11): 路径词 / 新增行关键词 / 未跟踪全文三路只对代码或配置路径生效,
+    # 扫描单点 review_content.sensitive_batch —— 与提交闸门、派遣单是同一个函数同一套口径。路径集照给
+    # 全量(含排除面文件), 过滤在扫描函数里做。
+    sensitive_hits = sorted({p for p, _ in sensitive_batch(root, changed_all, untracked_all, base)})
 
     all_paths = changed_all + untracked_all
     red_rules, warn_rules = _load_gate_lines(root)
     red_hits = _hit_rules(all_paths, red_rules)
     warn_hits = _hit_rules(all_paths, warn_rules)
 
-    # 分档两判据与 skill 第 3 步一致: 行数超限 或 触安全敏感面 -> 分面
-    tier = "分面 (2-3 个: 正确性 / 安全 / 测试缺口)" if total > TIER_LIMIT or sensitive_hits else "全能 (1 个子代理)"
+    # 分档 = 固定表(计划 26-12-13-1355 D3, 单点 review_content.dispatch_faces): 超 400 行不拆批, 行数与
+    # 敏感面只决定派几个、派哪些面, 每个评审者都读整批。
+    faces = dispatch_faces(total, bool(sensitive_hits))
 
     print(f"基线: {base}")
     print(f"HEAD: {head}" + (" (== 基线, 只有未提交改动)" if head == base else ""))
-    print(f"评审规模: {total} 行(闸门实算口径, 与 trailer `<N> 行` 同源) -> 分档: {tier}")
+    print(f"评审规模: {total} 行(闸门实算口径, 与 trailer `<N> 行` 同源) -> "
+          f"分档: 派 {len(faces)} 个 ({' + '.join(faces)})")
     # 基哈希(计划 26-11-08-1240 §03 3.3): 「base -> 工作树」过滤后 diff 的确定性哈希 —— 过滤判定与
     # 提交闸门共用 review_content 单点, 末轮评审后补写记账类/生成物不影响它(不误红, D6/R4)。
     base_hash = batch_base_hash(root, base)
     print(f"基哈希: {base_hash}")
     print(f"安全敏感面: {'; '.join(sensitive_hits) if sensitive_hits else '无'}")
     print(f"红线预警: {'; '.join(red_hits) if red_hits else '无'}" + ("  <-- 出现即停, 移出评审范围并回滚" if red_hits else ""))
-    # 修复循环增量快照(计划 26-11-29-0135): 拍工作树快照 + 现算自本批首轮累计的增量, 回显自查通道判据 ——
-    # ≤30 行且批级敏感面/红线为空才允许自查闭合; 超线/触面/不可判定一律"必须重派复评"。
-    # 放在预警行之后: 快照捕获失败也先让两条必看预警输出, 且判据行与敏感面行相邻可对账。
-    print(selfcheck_line(record_pack(root, base, base_hash, sensitive_hits, red_hits)))
+    # 修复循环去向行(计划 26-11-29-0135 / 26-12-13-1355 D6): 拍工作树快照 + 现算自本批首轮累计的增量,
+    # 再叠加台账的轮次事实给出修复后的去向 —— 可自查闭合 / 复评一轮 / 复评后收批 / 再核一轮; 最新一轮
+    # 未收件、台账不可读时只打「去向待定」(fail-closed)。增量与批级红线由 pack 现算传入, 判定单点在
+    # review_content.resolve_after_fix(批级敏感面不再否决自查)。
+    # 放在预警行之后: 快照捕获失败也先让两条必看预警输出, 且去向行与敏感面行相邻可对账。
+    print(selfcheck_line(record_pack(root, base, base_hash, sensitive_hits, red_hits), _round_facts(root, base)))
     if warn_hits:
         print(f"警告清单: {'; '.join(warn_hits)}")
     if excluded:

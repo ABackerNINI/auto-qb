@@ -3,17 +3,17 @@ topic: code-review-flow-slim
 plan: memory-bank/plans/26-12-13-1355-plan-code-review-flow-slim.html
 issues:
 - memory-bank/issues/26-12-06-2357-feat-review-disp-final-counts.html
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: constants-defaults
-  state: open
-  evidence: ''
-  updated: 2026-12-13 13:55
+  state: done
+  evidence: 敏感面只扫代码与配置路径并去掉 state 路径词(命中率 35% 降到 18%, 主线 498 笔), pack 与闸门与派遣单共用一个扫描函数; pack 按固定表给人数和面, 超限不拆批; 分面默认并行; 入账即带初值处置, by 标记区分脚本初值与 agent 裁决
+  updated: 2026-12-13 20:35
 - id: fix-loop
-  state: open
-  evidence: ''
-  updated: 2026-12-13 13:55
+  state: done
+  evidence: '自查上限 30 提到 100 行, 去掉敏感面否决(红线否决保留); 定点核验并入复评(kind 只剩 review 与 rereview); 去向判定 resolve_after_fix 覆盖四种情形并接进 pack 去向行; 闸门: 复评后带自查字段判红; 随提交 1 的评审收批'
+  updated: 2026-12-13 20:35
 - id: open-round
   state: open
   evidence: ''
@@ -46,5 +46,15 @@ events:
   step: ''
   from: ''
   to: '计划经 3 轮评审加 1 轮定点核验后提交: 23 条发现全部当批修完; 中途因远端推进换过评审锚点(192a20a4 到 794c2b91), trailer 五值取自旧锚点台账的累计'
+- time: 2026-12-13 20:35
+  command: kb.step
+  step: constants-defaults
+  from: open
+  to: done
+- time: 2026-12-13 20:35
+  command: kb.step
+  step: fix-loop
+  from: open
+  to: done
 hold: ''
-checksum: 954267d1e5d3f92be201b33eaea5c495ffdd8d6e614d1004f6610ab62bbc8873
+checksum: 0fdb071c5383c10aac6eabefef546829aaccd1bf2699f95da6e0c1a2b8334939

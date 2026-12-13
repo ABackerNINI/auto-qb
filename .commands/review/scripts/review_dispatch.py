@@ -11,7 +11,9 @@
     r<N>/inbox/        <- reviewer 唯一可写面
 
 子命令:
-  dispatch [--kind review|rereview|verify] [--faces 正确性,安全] [--base <rev>] [--batch B] [--root DIR]
+  dispatch [--kind review|rereview] [--faces 正确性,安全] [--base <rev>] [--batch B] [--root DIR]
+      kind 只有两种(计划 26-12-13-1355 D6: 定点核验已并入复评): 首轮 review, 其后一律 rereview;
+      传 --kind verify 报用法错误 rc=2 并提示改用 rereview(旧台账里的 verify 轮照常解析, 只是不计轮)。
       建 control/ 与 r<N>/inbox/(N = 台账当前轮 + 1, 台账不存在建 r1, 绝不复用旧轮);
       前置校验: 台账最新轮仍「非 void 且 post 不是 pass|unverified」-> rc=2 拒开新轮
       (verify 只锚最新轮, 开了新轮旧轮就再没有脚本路径补 post 或落 void; 坑 review-void-before-redispatch);
@@ -54,11 +56,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from review_content import (  # noqa: E402
-    SENSITIVE_LINE_RE,
-    SENSITIVE_PATH_MARKERS,
-    SNAPSHOT_CACHE_PREFIX,
-    _counted,
-    generated_paths,
+    SNAPSHOT_CACHE_PREFIX, _counted, generated_paths, sensitive_batch,
 )
 from review_handoff import (  # noqa: E402
     _batch_dir,
@@ -79,7 +77,7 @@ from review_handoff import (  # noqa: E402
 )
 from review_pack import DEFAULT_WINDOW, _load_gate_lines, _match_rule, _resolve_root  # noqa: E402
 
-KINDS = ("review", "rereview", "verify")
+KINDS = ("review", "rereview")  # 定点核验(kind=verify)已并入复评: 首轮 review, 其后一律 rereview(计划 26-12-13-1355 D6)
 PROBE_STATES = ("remote", "local", "offline")
 DEFAULT_FACES = ("正确性", )  # 单面缺省; 分面档由调用方显式 --faces 正确性,安全
 PASS_STATES = ("pass", "unverified")  # counts 闸同款: anomaly 不在此列
@@ -103,7 +101,6 @@ PIN_KEYS = (
 MANIFEST_NAME = "manifest.txt"
 PRINT_LIMIT = 10  # 判红/放行清单最多逐行打印条数(其余给总数)
 GIT_TIMEOUT = 60  # 所有 git 子进程的硬超时(秒): 派遣/核验不得因网络或大仓无限挂
-SCAN_BYTES_LIMIT = 8 * 1024 * 1024  # 敏感面扫描单文件上限; 超出只扫前段并打印一行说明
 FACE_RE = re.compile(r"[\w\u4e00-\u9fff-]+")  # 面名白名单: 字母/数字/下划线/中文/连字符
 CHUNK = 1024 * 1024  # 哈希分块读的块大小
 
@@ -446,37 +443,22 @@ def _reviewable_files(root: Path, base_rev: str, entries: list[tuple[str, str]],
     return sorted(p for p in paths if _is_reviewable(p, gen))
 
 
-def _sensitive_hits(root: Path, files: list[str], red_lines: list[str]) -> tuple[list[str], list[str]]:
-    """(敏感面命中, 红线命中); 敏感面 = 路径标记词 + 文件行内关键词(提示面, 不是闸门)。
+def _sensitive_hits(root: Path, base_rev: str, files: list[str], untracked: set[str],
+                    red_lines: list[str]) -> tuple[list[str], list[str]]:
+    """(敏感面命中, 红线命中); 都是提示面, 不是闸门。
 
-    逐行流式扫描, 单文件超过 SCAN_BYTES_LIMIT 只扫前段并打印一行说明(不整块读进内存);
-    单文件不可读跳过并打印, 不让一个坏文件打挂派遣。
+    敏感面走 review_content.sensitive_batch 单点(与 pack、提交闸门同一个函数): 只扫代码或配置路径, 路径词
+    大小写不敏感, 已跟踪文件只看 base -> 工作树的新增行, 未跟踪文件看全文。行号给 reviewer 直接定位:
+    路径词命中记 `<路径> (路径标记)`, 行命中记 `<路径>:<行号>`; 截断/不可读照打一行(派遣是交互面, 不像
+    闸门要求通过即静默), 单个坏文件不打挂派遣。
     """
-    hits: list[str] = []
-    red: list[str] = []
-    for rel in files:
-        if any(marker in rel for marker in SENSITIVE_PATH_MARKERS):
-            hits.append(f"{rel} (路径标记)")
-        for pattern in red_lines:
-            if _match_rule(rel, pattern):
-                red.append(f"{rel} (红线 {pattern})")
-        path = root / rel
-        if not path.is_file():
-            continue
-        consumed = 0
-        try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                for lineno, line in enumerate(fh, 1):
-                    consumed += len(line.encode("utf-8", "replace"))
-                    if consumed > SCAN_BYTES_LIMIT:
-                        print(f"[note] 敏感面扫描截断: {_flat(rel)}"
-                              f"(> {SCAN_BYTES_LIMIT // (1024 * 1024)} MiB, 只扫前段)")
-                        break
-                    if SENSITIVE_LINE_RE.search(line):
-                        hits.append(f"{rel}:{lineno}")
-        except OSError as exc:
-            print(f"[warn] 敏感面扫描跳过(文件不可读): {_flat(rel)}: {exc}")
-    return hits, red
+    red = [f"{rel} (红线 {pattern})" for rel in files for pattern in red_lines if _match_rule(rel, pattern)]
+    tracked = [rel for rel in files if rel not in untracked]
+    sensitive = [
+        f"{rel} (路径标记)" if lineno == 0 else f"{rel}:{lineno}"
+        for rel, lineno in sensitive_batch(root, tracked, untracked, base_rev, note=print)
+    ]
+    return sensitive, red
 
 
 def _bullets(items: list[str], empty: str = "无") -> list[str]:
@@ -644,6 +626,17 @@ def _open_round_blocker(runs: dict) -> tuple[str, str] | None:
     return run_key, state
 
 
+def _kind_arg(value: str) -> str:
+    """--kind 取值校验: verify 已并入复评, 传它单独给一句去向(其余非法值交给 choices 的通用报错)。
+
+    放在 argparse 的 type 上而不是 cmd_dispatch 里: 用法错误在任何 IO(读 snapshot / 探针 / 建目录)之前
+    就以 rc=2 止步, 不存在「先建了轮目录再发现 kind 不认」的半成品。
+    """
+    if value == "verify":
+        raise argparse.ArgumentTypeError("verify 已退役(定点核验已并入复评), 用 --kind rereview")
+    return value
+
+
 def _valid_faces(raw: str | None) -> list[str]:
     if raw is None:
         return list(DEFAULT_FACES)
@@ -718,7 +711,9 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     gen = generated_paths(root)
     files = _reviewable_files(root, base_rev, entries, gen)
     red_lines, _warn_lines = _load_gate_lines(root)
-    sensitive, red = _sensitive_hits(root, files, red_lines)
+    # status 码 `??` = 未跟踪: 敏感面对未跟踪的代码/配置文件看全文, 已跟踪的只看新增行
+    untracked = {path for code, path in entries if code == "??"}
+    sensitive, red = _sensitive_hits(root, base_rev, files, untracked, red_lines)
     generated = sorted(gen)
 
     ledger = _load_ledger(ledger_path, create=True, anchor=anchor, base_hash=base_hash)
@@ -1181,7 +1176,7 @@ def cmd_finalize(args: argparse.Namespace) -> int:
     if rc != 0:
         return rc
 
-    print("提示: 以上是裁决前快照，disp 后须重跑 review.findings.counts 取最终五值写 trailer")
+    print("提示: 以上计数按入账初值处置, 改过处置后重跑 review.findings.counts 取最终五值写 trailer")
     return 0
 
 
@@ -1200,7 +1195,13 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_dispatch = sub.add_parser("dispatch", help="生成派遣单: 建两面目录 + 三份基线 + 三态判定 + 外部锚")
-    p_dispatch.add_argument("--kind", choices=KINDS, default="review", help="review / rereview / verify")
+    p_dispatch.add_argument(
+        "--kind",
+        type=_kind_arg,
+        choices=KINDS,
+        default="review",
+        help="review(首轮) / rereview(复评, 含定点核验); 缺省 review",
+    )
     p_dispatch.add_argument("--faces", help="逗号分隔的面名(缺省 正确性)")
     p_dispatch.add_argument("--base", help="评审基准修订(缺省取 snapshot 末条 anchor)")
     p_dispatch.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")

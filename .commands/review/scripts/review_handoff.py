@@ -1,7 +1,7 @@
 """评审交接机械面: findings 台账内核(计划 26-11-29-0639 机件一 / B1)。
 
-一份台账、全程引用路径 -- reviewer 只写一次 findings JSON, 之后所有消费方(引文校验 / 修复 /
-定点核验 / 档案 / trailer 计数)都从同一份 `control/ledger.json` 读, 谁也不重述。
+一份台账、全程引用路径 -- reviewer 只写一次 findings JSON, 之后所有消费方(引文校验 / 修复 / 复评 /
+档案 / trailer 计数 / 去向事实)都从同一份 `control/ledger.json` 读, 谁也不重述。
 
 落点(机械派生, 不由 agent 起名):
   .review-cache/findings/<anchor12>/            <- anchor12 = snapshot.json 末条记录 anchor 前 12 位
@@ -14,20 +14,31 @@
           收件 -> 校验字段/枚举 -> 赋 id F1..Fn -> 按 (run, file, quote) 合并去重 ->
           合并键只在同一轮内生效(claims 并列, severity 取高, line 取较小者);
           跨轮同 (file, quote) 各成一条, 由复评核对闭合而不重报(重报记 dup_of 旧 id) ->
-          复用 review_pack._verify 做引文校验并回写 verdict -> 打印逐条 PASS/REFUTE 与汇总。
+          复用 review_pack._verify 做引文校验并回写 verdict -> 给本次入账的发现写初值处置
+          (计划 26-12-13-1355 D12, 规则见 _initial_state; by=script) -> 打印逐条 PASS/REFUTE 与汇总。
           无 --file 时读当前轮 <批>/r<N>/inbox/findings-*.json; N = 台账编号最大的 run
           (runs 为空退 r1); 同一轮分面多次 ingest 都落这一轮, 不另开轮。
           台账不存在时建账(runs 为空), 但绝不伪造 runs.<N>.verify.*(B2 的 verify 写入)。
   disp    --set F3=fix F5=issue [F7=drop] [--note TEXT] [--batch B] [--root DIR]
-          回写 disposition(state 取 fix|issue|drop|nit); 未知 id / 非法枚举 rc=2。
-  brief   --for fix|verify|rereview [--batch B] [--root DIR]
+          回写 disposition(state 取 fix|issue|drop|nit, by=agent); 未知 id / 非法枚举 rc=2。
+          agent 写过的处置任何一次入账都不覆盖(主 agent 不同意初值才改)。
+  brief   --for fix|rereview [--batch B] [--root DIR]
           生成 <批>/r<N>/brief-<for>.md(清单路径 + 增量 diff 取法 + 纪律 + 回报格式)。
+          形态只有两种(计划 26-12-13-1355 D6: 定点核验已并入复评): fix = 过检且处置 fix 的清单;
+          rereview = 上轮存活发现(过检且处置不是 drop)+ 增量 diff, 只答闭合与否与增量新问题, 不重开
+          全批清单。传 --for verify 报用法错误 rc=2 并提示改用 rereview。
   counts  [--batch B] [--root DIR]
           输出 trailer 五个值: 修 / 入池 / 检 P/T / 轮。派生规则(单点在计划 §03 机件一):
           检T = 入账条数(含 REFUTE); 检P = verdict=pass 条数; 修 = disposition=fix 且 pass;
           入池 = disposition=issue 且 pass; 前四只数非 void run; 轮 = 非 void 的 review+rereview
           run 计数(verify 与作废重派不计)。
           fail-closed: 本批任一非 void run 没有 verify.post 的 pass|unverified -> rc=1 拒出。
+
+去向事实(round_facts / ledger_facts, 计划 26-12-13-1355 D6): 读台账取「修复后的去向」判定要的三件事实 ——
+已收轮数、最新一轮的 blocker 修复条数、最新一轮是否已收; 判定本身是 review_content.resolve_after_fix,
+消费方是 review.pack 的去向行(未收 / 没有台账 / 台账不可读都不下结论)。import 方向: 本文件模块级
+import review_pack, review_pack 只能在函数内局部 import 本文件(模块级反向 import 会成环), 所以去向行
+落在 review_snapshot, 事实由 review_pack 取好后当参数传进去。
 
 退出码: 0 成功 / 1 判据不通过(counts 拒出, 或 ingest --strict 遇 REFUTE) / 2 用法或环境错误。
 用法错误一律多打一行「下一步」。台账写入一律 .tmp + replace 原子落盘; 写失败不静默。
@@ -40,6 +51,8 @@ review_content.py / check_review_trace.py。
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import re
 import shutil
@@ -50,22 +63,28 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # 共享判定面: 批目录落在 .review-cache/ 下(该前缀已在可评排除面里); 引文校验复用同一份 _verify,
 # 不造第二个校验器(计划 §03 命令面末段)。
-from review_content import SNAPSHOT_CACHE_PREFIX  # noqa: E402
+from review_content import (  # noqa: E402
+    FACTS_COLLECTED,
+    FACTS_NONE,
+    FACTS_OPEN,
+    FACTS_UNREADABLE,
+    SNAPSHOT_CACHE_PREFIX,
+)
 from review_pack import (  # noqa: E402
-    DEFAULT_WINDOW,
-    RELEVANCES,
-    SEVERITIES,
-    _resolve_root,
-    _verify,
+    DEFAULT_WINDOW, RELEVANCES, SEVERITIES, _resolve_root, _verify,
 )
 
 FINDINGS_ROOT_REL = f"{SNAPSHOT_CACHE_PREFIX}findings"
 SNAPSHOT_REL = f"{SNAPSHOT_CACHE_PREFIX}snapshot.json"
 KEEP_BATCHES = 20  # 建新批目录时按 mtime 保留最近 N 个(本批恒保留)
 DISPOSITIONS = ("fix", "issue", "drop", "nit")
+# 处置写入方(disposition.by): script = ingest 写的初值, 同一轮再次入账时按新值重算; agent = disp 回写,
+# 任何一次入账都不覆盖。没有 by 键的处置来自旧台账, 一律按 agent 写的处理(宁可不覆盖)。
+DISP_BY_SCRIPT = "script"
+DISP_BY_AGENT = "agent"
 VERIFY_PASS_STATES = ("pass", "unverified")  # counts 闸只认这两态(anomaly 态翻转拒出)
-ROUND_KINDS = ("review", "rereview")  # 轮 = 非 void 的这两类 run 计数
-BRIEF_FORMS = ("fix", "verify", "rereview")
+ROUND_KINDS = ("review", "rereview")  # 轮 = 非 void 的这两类 run 计数(旧台账的 verify 轮照常解析, 只是不计)
+BRIEF_FORMS = ("fix", "rereview")  # 定点核验(verify)已并入复评: 计划 26-12-13-1355 D6
 MAX_WINDOW = 100  # --window 上界: 再大就等于放弃行号定位, 只留引文全等
 _SEV_RANK = {name: idx for idx, name in enumerate(SEVERITIES)}  # blocker=0 最高
 
@@ -95,6 +114,16 @@ def _window_arg(value: str) -> int:
     if not 1 <= window <= MAX_WINDOW:
         raise argparse.ArgumentTypeError(f"必须在 1..{MAX_WINDOW} 之间: {window}")
     return window
+
+
+def _brief_form_arg(value: str) -> str:
+    """--for 取值校验: verify 已并入复评, 传它单独给一句去向(其余非法值交给 choices 的通用报错)。
+
+    放在 argparse 的 type 上: 用法错误在任何 IO(解析批键 / 读台账 / 写 brief)之前就以 rc=2 止步。
+    """
+    if value == "verify":
+        raise argparse.ArgumentTypeError("verify 已退役(定点核验已并入复评), 用 --for rereview")
+    return value
 
 
 def _read_json(path: Path, what: str) -> object:
@@ -198,9 +227,8 @@ def _resolve_batch(root: Path, batch_arg: str | None) -> tuple[str, dict | None]
             _die(f"批键不存在: {raw}", "先跑 commands run review.pack 或检查批键")
         base = _findings_root(root)
         matches = (
-            sorted(p.name for p in base.iterdir() if p.is_dir() and p.name.lower().startswith(raw))
-            if base.is_dir()
-            else []
+            sorted(p.name
+                   for p in base.iterdir() if p.is_dir() and p.name.lower().startswith(raw)) if base.is_dir() else []
         )
         if len(matches) > 1:
             _die(
@@ -352,6 +380,68 @@ def _verify_post_state(run: object) -> str:
     return token[0].lower() if token else ""
 
 
+# --------------------------------------------------------------------------- 去向事实
+
+
+def _ledger_for_facts(path: Path) -> dict | None:
+    """去向事实面的台账软读取 -> 台账, 或 None(读不出 / 结构损坏)。
+
+    形态校验复用 _load_ledger(不另抄一份); create=True 让「文件不在 / 空壳」直接得到空台账。_die 的
+    rc=2 与它的 [FAIL] 行在这里拦掉: 留着会出现「[FAIL] 前缀 + rc=0」的组合, 误导读输出的 agent。
+    """
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            return _load_ledger(path, create=True)
+    except SystemExit as exc:
+        if exc.code != 2:
+            raise
+        return None
+
+
+def round_facts(ledger: dict) -> tuple[str, int, int]:
+    """已解析的台账 -> (状态, 已收轮数, 最新一轮 blocker 修复条数); 口径见 ledger_facts。不读盘。"""
+    runs = ledger.get("runs") or {}
+    live = sorted(
+        (key for key, run in runs.items() if _run_no(key) >= 0 and isinstance(run, dict) and not run.get("void")),
+        key=_run_no,
+    )
+    if not live:
+        return (FACTS_NONE if not runs else FACTS_OPEN), 0, 0
+    # 与 counts 同口径(fail-closed): 任一非 void 轮没收都算未收, 不只看编号最大的那条 —— 收尾出不了
+    # 五值的台账, 去向也不该先下结论。
+    if any(_verify_post_state(runs[key]) not in VERIFY_PASS_STATES for key in live):
+        return FACTS_OPEN, 0, 0
+    rounds = sum(1 for key in live if runs[key].get("kind") in ROUND_KINDS)
+    if not rounds:
+        return FACTS_OPEN, 0, 0  # 活着的只有不计轮的旧 verify 轮: 没有可据以判去向的已收轮
+    latest = live[-1]
+    blocker_fix = sum(
+        1 for f in ledger.get("findings") or []
+        if isinstance(f, dict) and f.get("run") == latest and f.get("severity") == "blocker" and
+        _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "fix"
+    )
+    return FACTS_COLLECTED, rounds, blocker_fix
+
+
+def ledger_facts(root: Path, anchor12: str) -> tuple[str, int, int]:
+    """读台账取修复后去向判定要的事实(计划 26-12-13-1355 D6) -> (状态, 已收轮数, 最新一轮 blocker 修复条数)。
+
+    - 已收轮数 = 非 void 的 review + rereview run 数, 与 counts 的「轮」同口径(作废重派与旧台账的
+      verify 轮不计);
+    - 最新一轮 = 编号最大的非 void run(不论 kind): 只数它里面「严重度 blocker、过检、处置 fix」的发现
+      —— 更早几轮的发现已经被后一轮核过, 不算「本轮之后修了 blocker」; 作废轮的条目一律不算;
+    - 已收 = 每条非 void 轮的 verify.post 都是 pass|unverified。未收(评审者还没交件 / post 没跑 / 只有
+      作废轮)返回 (FACTS_OPEN, 0, 0): 轮数恒 0, 交给 resolve_after_fix 会被拒 —— 调用方不得据此判
+      去向(fail-closed)。
+    台账不在或还是空壳 -> (FACTS_NONE, 0, 0); 台账在但读不出 / 结构损坏 -> (FACTS_UNREADABLE, 0, 0)。
+    本函数不走 _die 的 rc=2: pack 是提示面, 台账坏了不该打挂它; 真正消费台账的命令(ingest/counts)照常 rc=2。
+    """
+    ledger = _ledger_for_facts(_ledger_path(root, anchor12))
+    if ledger is None:
+        return FACTS_UNREADABLE, 0, 0
+    return round_facts(ledger)
+
+
 # --------------------------------------------------------------------------- ingest
 
 
@@ -427,6 +517,37 @@ def _verify_finding(finding: dict, root: Path, window: int) -> tuple[bool, str]:
     return _verify(probe, root, window)
 
 
+def _initial_state(finding: dict) -> str | None:
+    """处置初值(计划 26-12-13-1355 D12): 从上往下第一条命中为准; None = 不写处置。
+
+    引文没过校验(refute)不写处置, 它本来就不进 修/入池; nit 不论相关性只留痕; 不相关入池;
+    其余(相关且不是 nit)当场修。只看台账里已有的 verdict/severity/relevance, 不另做判断。
+    """
+    if _state_of(finding.get("verdict")) != "pass":
+        return None
+    if finding.get("severity") == "nit":
+        return "nit"
+    if finding.get("relevance") == "不相关":
+        return "issue"
+    return "fix"
+
+
+def _seed_disposition(finding: dict) -> None:
+    """给本次入账的发现落初值处置; 只动脚本自己写的(by=script), agent 写过的一律不碰。
+
+    初值是 (verdict, severity, relevance) 的函数: 同一轮再次入账时按合并与引文校验后的新值重算,
+    不停在旧值上(引文校验翻成 refute 时脚本初值随之撤掉, 与「refute 不带处置」一致)。
+    """
+    current = finding.get("disposition")
+    if current is not None and not (isinstance(current, dict) and current.get("by") == DISP_BY_SCRIPT):
+        return  # agent 用 disp 写的, 或旧台账里没有 by 键的: 都按 agent 写的处理
+    state = _initial_state(finding)
+    if state is None:
+        finding.pop("disposition", None)
+        return
+    finding["disposition"] = {"state": state, "note": "", "at": _now(), "by": DISP_BY_SCRIPT}
+
+
 def cmd_ingest(args: argparse.Namespace) -> int:
     root = _resolve_root(args.root, require_git=False)
     anchor12, _ = _resolve_batch(root, args.batch)
@@ -499,11 +620,8 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         # 行号本就一致); 跨轮各成一条 —— 复评应核对闭合而不重报, 真重报则记 dup_of 并照实计数。
         hit = next(
             (
-                f
-                for f in working
-                if f.get("run") == run_key
-                and f.get("file") == rec["file"]
-                and f.get("quote") == rec["quote"]
+                f for f in working
+                if f.get("run") == run_key and f.get("file") == rec["file"] and f.get("quote") == rec["quote"]
             ),
             None,
         )
@@ -539,11 +657,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             # 跨轮同 (file, quote) 不合并: 新条目入当前 run, 用 dup_of 留一条追溯线索
             # (不参与任何计数), 避免把活轮重报并回已作废的旧轮后被永久排除。
             dup = next(
-                (
-                    f
-                    for f in working
-                    if f.get("file") == rec["file"] and f.get("quote") == rec["quote"] and f.get("id")
-                ),
+                (f for f in working if f.get("file") == rec["file"] and f.get("quote") == rec["quote"] and f.get("id")),
                 None,
             )
             new = {
@@ -566,11 +680,8 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             new_count += 1
 
     ids = [
-        int(m.group(1))
-        for f in working
-        if isinstance(f.get("id"), str)
-        for m in [re.fullmatch(r"F(\d+)", f["id"])]
-        if m
+        int(m.group(1)) for f in working if isinstance(f.get("id"), str)
+        for m in [re.fullmatch(r"F(\d+)", f["id"])] if m
     ]
     next_id = 1 + max(ids, default=0)
     for finding in working:
@@ -595,6 +706,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             passed += 1
         else:
             refuted += 1
+
+    # 初值处置在引文校验之后写(初值看的就是本次校验出的 verdict); 只动本次入账的条目, 早先轮次里
+    # 没被再次入账的条目原样不动。
+    for finding in touched:
+        _seed_disposition(finding)
 
     _write_ledger(ledger_path, ledger)
     # 裁剪放在台账写盘成功之后: 契约错误/引文校验前失败的 rc=2 路径不得删任何旧批目录。
@@ -637,7 +753,8 @@ def cmd_disp(args: argparse.Namespace) -> int:
 
     at = _now()
     for finding, state in updates:
-        finding["disposition"] = {"state": state, "note": args.note or "", "at": at}
+        # by=agent: 之后任何一次入账都不覆盖这条裁决(ingest 的初值只重算脚本自己写的)
+        finding["disposition"] = {"state": state, "note": args.note or "", "at": at, "by": DISP_BY_AGENT}
         note = f" note={_flat(args.note)}" if args.note else ""
         print(f"{finding['id']} disposition={state}{note}")
 
@@ -675,24 +792,18 @@ def _brief_text(
 ) -> str:
     anchor_rev = ledger.get("anchor") if re.fullmatch(r"[0-9a-f]{40}", str(ledger.get("anchor") or "")) else "HEAD"
     # 作废轮的发现不进入任何下游清单(与 counts 只数非 void run 同口径)
-    live = {
-        key for key, run in ledger.get("runs", {}).items()
-        if isinstance(run, dict) and not run.get("void")
-    }
-    findings = [
-        f for f in ledger["findings"] if isinstance(f, dict) and f.get("run") in live
-    ]
+    live = {key for key, run in ledger.get("runs", {}).items() if isinstance(run, dict) and not run.get("void")}
+    findings = [f for f in ledger["findings"] if isinstance(f, dict) and f.get("run") in live]
     passed = [f for f in findings if _state_of(f.get("verdict")) == "pass"]
     if form == "fix":
         selected = [f for f in passed if _state_of(f.get("disposition")) == "fix"]
         scope = "只修 disposition=fix 且 verdict=pass 的条目; 不扩面, 不改无关文件。"
-    elif form == "verify":
-        # 存活 = 未被显式 drop 的 pass 条目(未裁决也算存活, 不替 agent 猜)
+    else:
+        # rereview 采用原「定点核验」的形态(计划 26-12-13-1355 D6: 两种复评形态合一, 复评最多一轮,
+        # 只核上轮发现闭合没有、修复有没有引入新问题, 不再整批重报)。存活 = 过检且未被显式 drop 的条目
+        # (未裁决也算存活, 不替 agent 猜); 作废轮与 REFUTE 的条目已被上面的 live / passed 滤掉。
         selected = [f for f in passed if _state_of(f.get("disposition")) != "drop"]
         scope = "只答上轮存活发现是否闭合 + 增量 diff 里的新问题; 不重开全批清单。"
-    else:
-        selected = passed
-        scope = "只报新增改动里的新问题, 并校验上轮发现未被回退; 不重抄上轮清单正文。"
 
     dispatch_rel = _rel(root, run_dir.parent / "control" / "dispatch.md")
     lines = [
@@ -722,7 +833,8 @@ def _brief_text(
         lines += [
             "- 只改清单内文件; 不提交, 不跑 pytest/uv; 单条命令预期 <= 2 分钟。",
             "- 不碰 config.yml / auto-qb-data/(红线); 不重命名或删除清单外文件。",
-            "- 改完按 code-review skill 的修复循环扳机判是否复评; 需要复评/定点核验时另跑 review.dispatch 开新 run(不复用本轮)。",
+            "- 改完再跑一次 review.pack 看去向行; 去向是复评时另跑 review.dispatch 开新 run"
+            "(--kind rereview, 不复用本轮)。",
         ]
     else:
         lines += [
@@ -746,6 +858,12 @@ def _brief_text(
 
 
 def cmd_brief(args: argparse.Namespace) -> int:
+    # 形态守卫(与 dispatch 的 --kind 同款): CLI 面由 argparse 的 type 先拦, 这里兜住编程面直调
+    # (后续批次的开轮命令会自动带上轮清单, 走的就是这条直调路径)。
+    if args.for_ == "verify":
+        _die("--for verify 已退役(定点核验已并入复评)", "改用 commands run review.findings.brief --for rereview")
+    if args.for_ not in BRIEF_FORMS:
+        _die(f"--for 非法: {args.for_!r}", f"改用 {'|'.join(BRIEF_FORMS)} 之一")
     root = _resolve_root(args.root, require_git=False)
     anchor12, _ = _resolve_batch(root, args.batch)
     batch_dir = _batch_dir(root, anchor12)
@@ -778,8 +896,7 @@ def cmd_counts(args: argparse.Namespace) -> int:
     runs = ledger["runs"]
     live = {
         key: run
-        for key, run in runs.items()
-        if _run_no(key) >= 0 and isinstance(run, dict) and not run.get("void")
+        for key, run in runs.items() if _run_no(key) >= 0 and isinstance(run, dict) and not run.get("void")
     }
     if not live:
         print("[FAIL] 本批没有有效的 review/rereview run, 拒出计数", file=sys.stderr)
@@ -789,8 +906,7 @@ def cmd_counts(args: argparse.Namespace) -> int:
     # 只放行"整批都验过"的台账, 不猜某一轮可以跳过。
     bad_posts = [
         (key, _verify_post_state(live[key]))
-        for key in sorted(live, key=_run_no)
-        if _verify_post_state(live[key]) not in VERIFY_PASS_STATES
+        for key in sorted(live, key=_run_no) if _verify_post_state(live[key]) not in VERIFY_PASS_STATES
     ]
     if bad_posts:
         shown = ", ".join(f"{key}({state or '缺失'})" for key, state in bad_posts)
@@ -808,14 +924,10 @@ def cmd_counts(args: argparse.Namespace) -> int:
     total = len(findings)
     passed = sum(1 for f in findings if _state_of(f.get("verdict")) == "pass")
     fixing = sum(
-        1
-        for f in findings
-        if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "fix"
+        1 for f in findings if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "fix"
     )
     pooled = sum(
-        1
-        for f in findings
-        if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "issue"
+        1 for f in findings if _state_of(f.get("verdict")) == "pass" and _state_of(f.get("disposition")) == "issue"
     )
     rounds = sum(1 for run in live.values() if run.get("kind") in ROUND_KINDS)
 
@@ -850,7 +962,9 @@ def main(argv: list[str] | None = None) -> int:
     p_ingest.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_ingest.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
     p_ingest.add_argument(
-        "--window", type=_window_arg, default=DEFAULT_WINDOW,
+        "--window",
+        type=_window_arg,
+        default=DEFAULT_WINDOW,
         help=f"引文行号邻近窗口(1..{MAX_WINDOW}, 默认 {DEFAULT_WINDOW})",
     )
     p_ingest.add_argument("--strict", action="store_true", help="存在 REFUTE 时 rc=1")
@@ -864,7 +978,14 @@ def main(argv: list[str] | None = None) -> int:
     p_disp.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
 
     p_brief = sub.add_parser("brief", help="生成下游 prompt 文件 r<N>/brief-<for>.md")
-    p_brief.add_argument("--for", dest="for_", choices=BRIEF_FORMS, required=True, help="fix / verify / rereview")
+    p_brief.add_argument(
+        "--for",
+        dest="for_",
+        type=_brief_form_arg,
+        choices=BRIEF_FORMS,
+        required=True,
+        help="fix(修复) / rereview(复评, 含定点核验)",
+    )
     p_brief.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_brief.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
 

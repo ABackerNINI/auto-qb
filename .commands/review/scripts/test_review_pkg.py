@@ -20,16 +20,20 @@
   route 子命令): 合法 id(字母/数字开头结尾, 中间字母/数字/-/_)放行/穿越段·路径分隔符·非法字符·
   空串拒 rc=2/校验先于一切 IO(坏 root 上也报 route 非法; claim/start/verify/batch/done/smoke 全覆盖)/
   合法 id 过守卫后流程继续(走到仓库体检才停)
-- PackTest            敏感 fixture: 基线/HEAD 后缀; 敏感面 -> 分面档; 文件清单精确行(rename 拆删增两行与实算同口径: 旧路径带 [已删除]、新路径单独一行; 改名对提示行含两侧路径与相似度码, 不动实算行数); 红线命中行含"出现即停"; 警告清单; 敏感面按元素归因(新增行/已跟踪路径标记/未跟踪内容/未跟踪路径/+++ 头归因, 且无幻影键); 评审规模=闸门逐笔实算口径(15 行金值 + 多笔提交逐笔和≠树差 7/6 + 记账类/生成物排除面不计行不入清单 + 二进制 0 行 + --base≠锚点可见警告 + repo excludesFile 不改写未跟踪集合, 2026-11-11 统计口径对齐闸门); 尾斜杠目录规则; +++ 头不算内容; 空文件 0 行; 默认 root; 大 diff 用独立无敏感仓库证明分面来自行数
-- BenignPackTest      无敏感内容的小 diff -> 全能档(纯行数路径); 红线/警告清单仍命中
-- CleanPackTest      干净树 -> 评审规模 0 行(闸门实算口径)且全能; 缺/坏闸门配置 -> 可见降级 + 红线预警"无"; 坏 --base / 非 git --root / 非仓库 cwd -> rc=2; 提交后 HEAD!=base 无后缀且已提交改动仍在范围内; 裸跑(缺省)自动现算锚点并回显(2026-11-19)+ 零提交仓库裸跑 rc=2
-- SnapshotTest        修复循环增量快照(review_snapshot, 计划 26-11-29-0135): 首轮无上轮快照 -> 自查通道不适用 + 缓存记录结构(anchor/tree 40hex/increment None/first_round) + 快照树不含 .review-cache/(ls-tree 负例); 第二轮现算修复增量 1 行 -> 允许自查; 缓存自身不计入评审规模(.review-cache/ 排除面) + .gitignore 排除层(缓存不进规模/未跟踪面, git status 无缓存条目; 中性被忽略路径 ignored-dir/x.py 不计行不入清单, 钉 git --exclude-standard); 增量 40 行 -> 关闭(超 30 行) + 阈值边界(30 行允许/31 行关闭); 批级敏感面(password 行)-> 关闭并点名文件; 批级红线(config.yml)-> 关闭; 累计口径防洗(blocker 钉面: 40 行判关闭后重跑仍 40、补 1 行 -> 41 仍关闭); 无改动重跑 -> 增量 0 允许; 缓存损坏 -> fail-closed 且本批基线永久失效到换锚点(连续重跑仍关闭, 换锚点回首轮: 首轮/不适用 + first_round=True/baseline_invalid=False); 捕获失败条目不毒化链(基线取首条有效树) + 基线树对象失效 -> 增量真实不可判定(不可用/关闭); 换锚点 -> 首轮; 记账类/生成物(gen_all --list 清单面)补写不产生增量
+- PackTest            敏感 fixture: 基线/HEAD 后缀; 敏感面 -> 派 2 个(正确性 + 安全); 文件清单精确行(rename 拆删增两行与实算同口径: 旧路径带 [已删除]、新路径单独一行; 改名对提示行含两侧路径与相似度码, 不动实算行数); 红线命中行含"出现即停"; 警告清单; 敏感面按元素归因(新增行/已跟踪路径标记/未跟踪内容/+++ 头归因, 且无幻影键; state 不再是路径词) + 文档/记账目录与非代码扩展名不进敏感面; 评审规模=闸门逐笔实算口径(15 行金值 + 多笔提交逐笔和≠树差 7/6 + 记账类/生成物排除面不计行不入清单 + 二进制 0 行 + --base≠锚点可见警告 + repo excludesFile 不改写未跟踪集合, 2026-11-11 统计口径对齐闸门); 尾斜杠目录规则; +++ 头不算内容; 空文件 0 行; 默认 root; 大 diff 用独立无敏感仓库证明派 2 个(正确性 + 测试缺口)只来自行数; 超行数且敏感 -> 派 3 个
+- BenignPackTest      无敏感内容的小 diff -> 派 1 个(正确性); 红线/警告清单仍命中
+- CleanPackTest      干净树 -> 评审规模 0 行(闸门实算口径)且派 1 个; 缺/坏闸门配置 -> 可见降级 + 红线预警"无"; 坏 --base / 非 git --root / 非仓库 cwd -> rc=2; 提交后 HEAD!=base 无后缀且已提交改动仍在范围内; 裸跑(缺省)自动现算锚点并回显(2026-11-19)+ 零提交仓库裸跑 rc=2
+- SensitiveSurfaceTest 敏感面收窄(计划 26-12-13-1355 D11): 路径分类写死(代码/配置扩展名 + Dockerfile/Makefile/.env 文件名识别; memory-bank/、docs/、.review-cache/ 目录排除; tests/ 夹具按扩展名算配置) / 路径词表单一来源(闸门转出的是 review_content 的同一个对象、state 已去掉、review 包内再无第二份字面量定义) / sensitive_batch 三路只对代码或配置路径生效(已跟踪只看新增行且行号正确、路径词大小写不敏感、state 不命中、文档与记账目录不扫、未跟踪代码/配置看全文; 路径词与行命中同时报) + 未改动的旧关键词行不报、删掉关键词行不报、改名不把整份文件算新增、hunk 内 +++ b/ 开头的新增行不当文件头 / 未跟踪文件截断与不可读经 note 回调可见、不传即静默
+- DispatchFacesTest   固定表(计划 26-12-13-1355 D3): 400 行以内不敏感派 1 个(正确性) / 只超行数派 2 个(正确性 + 测试缺口) / 只敏感派 2 个(正确性 + 安全) / 两者都中派 3 个; 400/401 边界; 阈值单点(闸门的 CEILING 与 pack 分档同引 review_content.TIER_LINE_LIMIT)
+- AfterFixResolveTest 修复后的去向判定(review_content.resolve_after_fix, 计划 26-12-13-1355 D6; 纯函数不读盘): 首轮后(轮数 1)累计修复 ≤ 上限且未修 blocker -> selfcheck / 101 行 -> rereview 且原因报实数(边界: 恰好 100 行放行) / 修了 blocker 不论行数 -> rereview, 两个扳机同时命中原因逐条给 / 增量不可判定与快照否决(blocked: 触红线这类与行数无关的否决)-> rereview / 复评后(轮数 ≥ 2)未再修 blocker -> close 且不看行数(0/100/101/500/None 都收批, blocked 也不再参与) / 又修 blocker -> rereview(轮数 3 同段) / 轮数 1 与 2 落在不同段(同一组输入两种结论) / 上限是入参不是常量(换上限边界跟着走) / 轮数 0 或负、负行数 -> ValueError 不落成任何去向(未收 fail-closed 的另一半) / 去向三种与事实状态四种常量钉值, review_handoff 用 import 而非同值抄本
+- PackDestinationLineTest pack 去向行端到端(计划 26-12-13-1355 D6; §04 第 2 批验收项「去向判定覆盖四种情形」): 真 pack + 手写台账 —— 首轮行不变 / 没开过轮(pack 跑多次)事实照打、去向待定 / 首轮后 5 行无 blocker -> 可自查闭合且给出 `· 自查 5 行` / 首轮后 101 行 -> 复评一轮(报实数 + 下一步命令) / 首轮后修 blocker 行数再小也复评(入池·drop 的 blocker 不算) / 复评后 120 行超线 -> 直接收批、不再说「必须重派复评」(旧缺陷回归) / 复评后小修也收批且不带 `· 自查` / 复评后又修 blocker -> 再核一轮 / 最新一轮未收 -> 去向待定先收轮 / 台账不可读 -> pack 仍 rc=0、无 [FAIL]、不改台账 / 最新编号轮作废时退到最新非 void 轮; 直调 selfcheck_line —— 快照层面四种否决(缓存损坏·基线失效·增量不可判定·触红线)首轮后只能复评、复评后不再参与 / 首轮记录叠加已收台账不当成首批 / 上限取 SELFCHECK_LINE_LIMIT 不是写死 / import 方向无模块级环(review_pack 只在函数内局部 import review_handoff)
+- SnapshotTest        修复循环增量快照(review_snapshot, 计划 26-11-29-0135): 首轮无上轮快照 -> 自查通道不适用 + 缓存记录结构(anchor/tree 40hex/increment None/first_round) + 快照树不含 .review-cache/(ls-tree 负例); 第二轮现算修复增量 1 行 -> 允许自查; 缓存自身不计入评审规模(.review-cache/ 排除面) + .gitignore 排除层(缓存不进规模/未跟踪面, git status 无缓存条目; 中性被忽略路径 ignored-dir/x.py 不计行不入清单, 钉 git --exclude-standard); 增量 120 行 -> 关闭(超 100 行) + 阈值边界(100 行允许/101 行关闭; 阈值 30 提到 100, 计划 26-12-13-1355 D6); 批级敏感面(password 行)不再否决 -> 允许, 敏感面照记进快照、预警行照报(D6); 批级红线(config.yml)-> 关闭; 累计口径防洗(blocker 钉面: 120 行判关闭后重跑仍 120、补 1 行 -> 121 仍关闭); 无改动重跑 -> 增量 0 允许; 缓存损坏 -> fail-closed 且本批基线永久失效到换锚点(连续重跑仍关闭, 换锚点回首轮: 首轮/不适用 + first_round=True/baseline_invalid=False); 捕获失败条目不毒化链(基线取首条有效树) + 基线树对象失效 -> 增量真实不可判定(不可用/关闭); 换锚点 -> 首轮; 记账类/生成物(gen_all --list 清单面)补写不产生增量
 - CheckTest           PASS(rc=0); 幻觉引文/超窗/缺字段/坏枚举/过短引文/非字符串字段/缺文件 REFUTE(rc=1); 窗口边界与 --window; stdin; 根外与穿越 REFUTE; 快照 root(无 .git)放行; 非 UTF-8 兜底; 行注入单行化; 非 JSON/非数组/非 UTF-8 输入 rc=2; 空数组 rc=0; 元素非对象 rc=1
 - BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值; generated_paths 优先 gen_all --list 清单(反斜杠归一)
-- TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基复评」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 30 过 31 红/触安全敏感面红/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与 `· 轮`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截)
-- TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 判红落在敏感面; 损坏缓存 → 闸门经 corrupt_record() 判「损坏」)
-- HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(verify 与作废重派不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / brief 三形态各生成一次并断言含台账清单路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; verify/rereview 带 pre 首行纪律且离线 unverified 放行, fix 带复评另开新 run 纪律) / brief 三形态按 disposition 分化(fix 只含 fix / verify 含 fix+未裁决不含 drop / rereview 含全部)且带「修法:」 / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪)
-- ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(闭合上一轮后第二次 dispatch 建 r2, r1 inbox 原样) / 开新轮前置校验(issue 26-12-05-0528): 最新轮「非 void 且无 post」拒开 rc=2 且失败行点名轮次·post 态并给两条出路(等交件走 post→ingest / 先 verify post 闭合它)、零副作用(台账字节与 runs 不变、不建 r2) / post=pass、post=unverified、已 void 三种闭合态放行开新轮 / post=anomaly 拒开(与 counts 闸同口径) / anomaly 且 void 未落时 verify post 补落 void(rc=1, 文案「已作废该轮」)后 dispatch 可开 r2 / kind 写入(review/rereview) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步
+- TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段; 失败文案不再说先拆批, D3); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基, 按去向行定去留」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 100 过 101 红/触安全敏感面不再红(D6: 与红线同时非空仍红, 且只因红线)/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与显式 `· 轮 1`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截); 2026-12-13 D6 复评封顶: `· 轮 R` ≥ 2 时 `· 自查` 判红「复评后收批不带自查字段」并给删字段的出路(字段先后与齐平同现都红; 先于 blocker 判, 复评后 + blocker ≥ 1 也报这条、去掉自查即放行; 不带自查时轮 2/3/5 放行 —— 轮数只查形状不设硬上限) / 自查失败文案随新循环改口(blocker → 「必须再评一轮」, 红线 → 「须复评一轮」, 其余出路 → 「重跑 pack 取新基, 按去向行定去留」, 基哈希不符同)
+- TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 照常放行(D6: 敏感面不再否决, 记录照旧带 sensitive); 复评后收批的 trailer 带 `· 轮 2 · 自查 5 行` → rc=1「复评后收批不带自查字段」, 去掉自查即静默放行(D6); 损坏缓存 → 闸门经 corrupt_record() 判「损坏」; 2026-12-13 D11: 0 行批触敏感面(未跟踪空 auth.py)无主张 rc=3 点名路径、带全字段 trailer rc=0 / 新增行关键词 pack 与闸门同值(同一批两处亮同一路径, 同一句写进 md 两处都不亮))
+- HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 入账初值处置 fix(by=script) + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(作废重派不计; 旧台账里合一前的 verify 轮照常解析、照旧不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写(by=agent)与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / 处置初值(计划 26-12-13-1355 D12: 入账即写 disposition, 主 agent 不同意才用 disp 改): 相关非 nit 不论严重度(blocker/major/minor)记 fix / 不相关记 issue / nit 不论相关性记 nit / refute 不写处置 / 同轮再次入账合并后严重度或相关性变了初值跟着重算 / 引文校验翻 refute 时脚本初值撤掉、agent 写的照留 / agent 用 disp 改成入池后再次入账不被覆盖(没有 by 键的旧处置同样不覆盖) / brief --for fix 不经 disp 就列出初值 fix / 入账后 counts 的 修/入池 就是初值计数 / brief 两形态各生成一次并断言含台账清单路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; rereview 带 pre 首行纪律且离线 unverified 放行、回报按闭合/未闭合/新增, fix 带复评另开新 run 纪律与「看去向行」) / brief 两形态按 disposition 分化(fix 只含 fix / rereview = 过检且处置不是 drop: 含 fix+未裁决+issue+nit, 不含 drop/REFUTE/作废轮条目)且带「修法:」, rereview 范围句钉「只答上轮存活发现是否闭合 + 增量新问题, 不重开全批清单」(定点核验已并入复评, 计划 26-12-13-1355 D6) / brief --for verify rc=2 提示改用 rereview 且不落文件(CLI 面与直调 cmd_brief 面各一例) / 去向事实(计划 26-12-13-1355 D6): round_facts 纯函数面(已收轮数 = 非 void 的 review+rereview / 最新一轮 blocker 修复数只数「blocker、过检、处置 fix」, 入池·未裁决·没过检·非 blocker 不算 / blocker 在最新一轮算、在更早一轮不算 / 未收(缺 post·anomaly·只有作废轮·无轮)-> open|none 且轮数恒 0, 交去向判定被拒 ValueError(fail-closed) / 跳过作废轮取最新非 void 轮、unverified 算已收、任一非 void 轮没收都算未收(与 counts 同口径) / 旧台账 verify 轮照常解析但不计轮数、只有 verify 轮活着按未收处理) + ledger_facts 读盘面(没有台账与空壳 -> none / 结构损坏 -> unreadable 且不留 [FAIL] 行、不改写台账 / 正常台账与 round_facts 同值) / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪)
+- ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(闭合上一轮后第二次 dispatch 建 r2, r1 inbox 原样) / 开新轮前置校验(issue 26-12-05-0528): 最新轮「非 void 且无 post」拒开 rc=2 且失败行点名轮次·post 态并给两条出路(等交件走 post→ingest / 先 verify post 闭合它)、零副作用(台账字节与 runs 不变、不建 r2) / post=pass、post=unverified、已 void 三种闭合态放行开新轮 / post=anomaly 拒开(与 counts 闸同口径) / anomaly 且 void 未落时 verify post 补落 void(rc=1, 文案「已作废该轮」)后 dispatch 可开 r2 / kind 只剩 review/rereview 且逐字写入台账与派遣单(定点核验已并入复评, 计划 26-12-13-1355 D6) / --kind verify rc=2 提示改用 rereview 且零副作用(不建批目录) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步 / 敏感面与 pack、闸门同一个扫描函数(D11: 已跟踪只报新增行、未跟踪全文带行号、路径词大小写不敏感、文档与记账目录不扫)
 - ReviewDispatchPreTest verify pre(临时真仓 + 本地 bare 当远端, 零网络): 远端未推进 PASS 且 verify.pre=pass / 落后远端 STOP / offline「无法核实」rc=0 且文案为「离线不算态翻转」不见「分支态翻转」并记 unverified / 派遣 offline -> 现在 remote 只打 note 不判翻转 / 本地态 ref 不存在 PASS / 态翻转(派遣 local -> 现在 remote) STOP / HEAD≠单上 head STOP / base_hash≠单上值 STOP; HEAD 与 base_hash 两个 STOP 用例断言 verify 仍为空、void 为 false; 需重派的三例(派遣 offline 后转 remote / 本地态 / 态翻转)先 void 上一轮再开新轮(开新轮前置)
 - ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / 开工自检证据只认首行 PASS(pre-<face>.txt 首行 STOP / 空 / 读不出 按无效作废; 首行 无法核实 = 按 unverified 放行且 counts 能出数) / 缺 pre-<face>.txt = 该轮作废(void) 后 STOP 且文案含「作废」/ 判红优先于缺 pre 证据闸(越界+缺 pre 同时出现仍打印越界路径) / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
 - CrossBatchIntegrationTest B1×B2 端到端接缝(不手捏 runs/verify): 真 dispatch --faces 正确性 -> pre 首行 PASS -> verify post(外部锚) -> inbox 写两条引用真实源码行的 findings -> review_handoff ingest -> 断言 runs.r1 的 kind/faces/verify.post 原样保留、findings 带 verdict -> counts 输出真实条数(检 2/2 / 轮 1); 负向: ingest 后手改 verify.post=anomaly -> counts rc=1(证明 counts 真读 B2 写的状态)
@@ -145,7 +149,7 @@ def _make_repo(tmp: Path, *, with_gate: bool = True, dirty: bool = True, sensiti
     """临时 git 仓库, 返回基线 commit hash。
 
     with_gate=False 不拷闸门配置(测读不到时的降级); dirty=False 不产生改动(测干净树);
-    sensitive=False 不放凭据类内容(测「仅行数」的全能档)。
+    sensitive=False 不放凭据类内容(测分档只由行数决定)。
     敏感模式: app.py 新增 password 行; 重命名 a b/old name.py -> new name.py 且新增 TOKEN_R 行
     (旧路径在目录 a b/ 下、新路径含空格, 测 +++ 头归因不被 " b/" 截断也不带尾随 TAB); extra.py 删除; 未跟踪 new_mod.py / state.json /
     config.yml(红线) / 想法.md(警告清单)。
@@ -892,7 +896,7 @@ class LaneSmokeRouteGuardTest(unittest.TestCase):
 
 
 class PackTest(unittest.TestCase):
-    """敏感 fixture: 敏感面命中 -> 分面档; 红线/警告/重命名/删除全在输出里。"""
+    """敏感 fixture: 敏感面命中 -> 派 2 个(正确性 + 安全); 红线/警告/重命名/删除全在输出里。"""
     def setUp(self):
         self._tmpdir = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmpdir.name)
@@ -908,7 +912,8 @@ class PackTest(unittest.TestCase):
         self.assertIn("== 基线", self.proc.stdout)  # 只有未提交改动时的后缀
 
     def test_sensitive_diff_tiers_faceted(self):
-        self.assertIn("分面", self.proc.stdout)  # 小 diff 但触安全敏感面 -> 仍分面(D14 两判据)
+        # 小 diff 但触安全敏感面 -> 派 2 个; 面由固定表定(单点 review_content.dispatch_faces, D3)
+        self.assertIn("分档: 派 2 个 (正确性 + 安全)", _line_of(self.proc.stdout, "评审规模:"))
 
     def test_lists_changed_renamed_deleted_untracked(self):
         listing = self.proc.stdout.split("文件清单:", 1)[1]
@@ -947,20 +952,43 @@ class PackTest(unittest.TestCase):
         self.assertIn("app.py", items)  # 已跟踪: 新增行 password 关键词
         self.assertIn("auth_store.py", items)  # 已跟踪: 路径标记词 auth
         self.assertIn("new_mod.py", items)  # 未跟踪: 行内 token
-        self.assertIn("state.json", items)  # 未跟踪: 路径标记词正命中
+        self.assertNotIn("state.json", items)  # state 已不是路径词(D11), 内容 "{}" 也没有关键词
         self.assertIn("new name.py", items)  # 重命名后新路径(含空格): 新增行 token(+++ 头归因)
         self.assertNotIn("old name.py b/new name.py", sensitive_line)  # split 误实现的幻影键
 
     def test_huge_diff_tiers_faceted_by_line_count(self):
-        # 独立仓库且无敏感面: 分面只能来自 400 行判据(沿用敏感 fixture 会让本用例恒真)
+        # 独立仓库且无敏感面: 多派的那个面只能来自 400 行判据(沿用敏感 fixture 会让本用例恒真)
         other = self.tmp / "big_repo"
         other.mkdir()
         base = _make_repo(other, sensitive=False)
         (other / "big.py").write_text("\n".join(f"line {i}" for i in range(500)) + "\n", encoding="utf-8")
         proc = _run_script("pack", "--base", base, "--root", str(other))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("分档: 分面", proc.stdout)
-        self.assertIn("安全敏感面: 无", proc.stdout)  # 分面来自行数, 不是敏感面
+        self.assertIn("分档: 派 2 个 (正确性 + 测试缺口)", proc.stdout)
+        self.assertIn("安全敏感面: 无", proc.stdout)  # 多派来自行数, 不是敏感面
+
+    def test_huge_and_sensitive_dispatches_three(self):
+        # 固定表第四格(D3): 超 400 行且触安全敏感面 -> 派 3 个; 在敏感 fixture 上再叠 500 行
+        (self.tmp / "big.py").write_text("\n".join(f"line {i}" for i in range(500)) + "\n", encoding="utf-8")
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("分档: 派 3 个 (正确性 + 安全 + 测试缺口)", proc.stdout)
+
+    def test_sensitive_surface_scans_only_code_or_config(self):
+        # D11: 敏感面只扫代码或配置路径 —— 文档/记账目录里的 password/token、非代码扩展名照计行入清单,
+        # 但不进敏感面(负例不是「文件没被看见」)
+        (self.tmp / "memory-bank" / "pitfalls").mkdir(parents=True, exist_ok=True)
+        (self.tmp / "memory-bank" / "pitfalls" / "token_flow.html").write_text("password = 'x'\n", encoding="utf-8")
+        (self.tmp / "memory-bank" / "pitfalls" / "auth.yaml").write_text("password: x\n", encoding="utf-8")
+        (self.tmp / "docs").mkdir()
+        (self.tmp / "docs" / "auth.html").write_text("token = 'x'\n", encoding="utf-8")
+        (self.tmp / "secrets.txt").write_text("password = 'x'\n", encoding="utf-8")
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(_line_of(proc.stdout, "安全敏感面:"), "安全敏感面: app.py; auth_store.py; new name.py; new_mod.py")
+        self.assertIn("memory-bank/pitfalls/auth.yaml [未跟踪 +1 行]", proc.stdout)
+        self.assertIn("docs/auth.html [未跟踪 +1 行]", proc.stdout)
+        self.assertIn("secrets.txt [未跟踪 +1 行]", proc.stdout)
 
     def test_scale_is_gate_basis_not_tree_diff(self):
         # 评审规模 = 闸门实算口径(逐笔+未跟踪, review_content 单点, 2026-11-11 统计口径对齐):
@@ -1041,7 +1069,7 @@ class PackTest(unittest.TestCase):
         proc = _run_script("pack", "--base", base, "--root", str(other))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("评审规模: 0 行(闸门实算口径", _line_of(proc.stdout, "评审规模:"))
-        self.assertIn("全能", proc.stdout)
+        self.assertIn("分档: 派 1 个 (正确性)", proc.stdout)
         self.assertTrue(any(l.strip().startswith("tracked.bin") for l in proc.stdout.splitlines()))
         self.assertIn("fresh.bin [未跟踪 +0 行]", proc.stdout)
 
@@ -1121,7 +1149,7 @@ class PackTest(unittest.TestCase):
 
 
 class BenignPackTest(unittest.TestCase):
-    """无敏感内容的小 diff -> 全能档(纯行数路径); 红线/警告清单仍工作。"""
+    """无敏感内容的小 diff -> 派 1 个(正确性); 红线/警告清单仍工作。"""
     def setUp(self):
         self._tmpdir = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmpdir.name)
@@ -1133,7 +1161,7 @@ class BenignPackTest(unittest.TestCase):
 
     def test_small_benign_diff_tiers_single_agent(self):
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr)
-        self.assertIn("全能", self.proc.stdout)
+        self.assertIn("分档: 派 1 个 (正确性)", self.proc.stdout)
 
     def test_redline_and_warn_still_hit(self):
         # 红线条目已是 glob 口径(2026-11-17 S4): 预警面照实显示命中的条目原文
@@ -1154,7 +1182,7 @@ class CleanPackTest(unittest.TestCase):
         proc = _run_script("pack", "--base", base, "--root", str(self.tmp))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("评审规模: 0 行(闸门实算口径", proc.stdout)
-        self.assertIn("全能", proc.stdout)
+        self.assertIn("分档: 派 1 个 (正确性)", proc.stdout)
 
     def test_missing_gate_config_degrades_visibly(self):
         base = _make_repo(self.tmp, with_gate=False, dirty=False)
@@ -1384,6 +1412,14 @@ def _load_content():
     return mod
 
 
+def _load_handoff():
+    """按路径加载 review_handoff.py(非包): 直调它的纯函数面(去向事实等), 不经子进程。"""
+    spec = importlib.util.spec_from_file_location("review_handoff_under_test", HANDOFF_SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 class BatchBaseHashTest(unittest.TestCase):
     """基哈希(batch_base_hash): 确定性与过滤一致(计划 26-11-08-1240 §03 3.3)。
 
@@ -1597,6 +1633,268 @@ class BatchBaseHashTest(unittest.TestCase):
         )
 
 
+class SensitiveSurfaceTest(unittest.TestCase):
+    """敏感面收窄(计划 26-12-13-1355 D11): 路径分类写死 + 三路输入只对代码或配置路径生效 + 词表单一来源。
+
+    扫描单点 review_content.sensitive_batch 在真临时仓库里钉住(函数面); pack / 闸门 / 派遣单三处接线
+    另由 PackTest / TraceGateTest / ReviewDispatchTest 端到端覆盖。
+    """
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load_content()
+
+    def setUp(self):
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        self.tmp = Path(self._tmpdir.name)
+        self.base = self._init_repo()
+
+    def _git(self, *args: str) -> str:
+        proc = subprocess.run(
+            ["git", *args], cwd=self.tmp, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        assert proc.returncode == 0, f"git {args}: {proc.stderr}"
+        return proc.stdout
+
+    def _init_repo(self) -> str:
+        """基线: legacy.py 自带一行旧 token(本批不动它 —— 「已跟踪只看新增行」的反例), plain.py 待改名。"""
+        self._git("init")
+        self._git("config", "user.email", "t@example.test")
+        self._git("config", "user.name", "t")
+        (self.tmp / "legacy.py").write_text("token = 'old'\n", encoding="utf-8")
+        (self.tmp / "plain.py").write_text("token = 'kept'\n", encoding="utf-8")
+        self._git("add", "-A")
+        self._git("commit", "-m", "base")
+        return self._git("rev-parse", "HEAD").strip()
+
+    def _tracked(self) -> list[str]:
+        out = self._git("-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", self.base)
+        return [p for p in out.splitlines() if p.strip()]
+
+    def _untracked(self) -> list[str]:
+        out = self._git("-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard")
+        return [p for p in out.splitlines() if p.strip()]
+
+    def _write(self, rel: str, text: str) -> None:
+        path = self.tmp / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def _scan(self) -> list[tuple[str, int]]:
+        return self.mod.sensitive_batch(self.tmp, self._tracked(), self._untracked(), self.base)
+
+    def test_code_or_config_by_extension_filename_and_dir(self):
+        ok = self.mod.is_code_or_config
+        for path in (
+            "a.py SRC/UPPER.PY src/x.js web/app.mjs s.ts x.tsx ui.css v.html run.sh x.ps1 build.bat q.sql "
+            "m.cpp k/k.hpp r.rs g.go A.java c.toml w.yml d.json x.ini x.cfg x.conf x.env x.xml "
+            "Dockerfile docker/Dockerfile.dev Makefile .env .env.example .gitignore "
+            "tests/unit/fixtures/cfg.json"  # tests/ 夹具数据按扩展名算配置, 不设特例
+        ).split():
+            self.assertTrue(ok(path), f"{path} 应算代码或配置")
+        for path in (
+            "README.md notes.txt img.png v.svg data.jsonl x.tsv LICENSE a.py.bak state.json.bak dir.py/file "
+            "docs/auth.py docs/x.yml .review-cache/findings/abc/r1/inbox/findings-x.py "
+            "memory-bank/plans/26-12-13-1355-plan-x.html memory-bank/pitfalls/_data/kb/x.yaml "
+            "memory-bank/tasks/x.json memory-bank/issues/token.py"  # 文档与记账目录: 扩展名对也不算
+        ).split():
+            self.assertFalse(ok(path), f"{path} 不该算代码或配置")
+
+    def test_path_markers_single_source_without_state(self):
+        self.assertNotIn("state", self.mod.SENSITIVE_PATH_MARKERS, "D11: state 已不是路径词")
+        # 闸门转出的是 review_content 的同一个对象(不是值相等的抄本): 改词表只改一处
+        self.assertIs(_load_trace().SENSITIVE_PATH_MARKERS, sys.modules["review_content"].SENSITIVE_PATH_MARKERS)
+        # 包内再无第二份字面量定义(手抄回来就红): 只认定义处 review_content.py(比对前去掉空白, 不受排版影响)
+        needle = '"credential","auth","token"'
+        holders = [
+            p.name for p in CONTENT_SCRIPT.parent.glob("*.py")
+            if p.name != Path(__file__).name and needle in "".join(p.read_text(encoding="utf-8").split())
+        ]
+        self.assertEqual(holders, ["review_content.py"])
+
+    def test_scan_only_code_or_config_paths(self):
+        self._write("app.py", "x = 1\npassword = 'p'\n")  # 已跟踪代码: 新增行命中, 行号是新文件里的行号
+        self._write("notes.md", "password = 'doc'\n")  # 文档不扫
+        self._write("AUTH_store.py", "AUTH_MODE = 'on'\npassword = 'x'\n")  # 路径词大小写不敏感; 与行命中并报
+        self._write("state_store.py", "n = 1\n")  # state 不再是路径词
+        self._write("docs/auth.md", "token = 'x'\n")
+        self._write("memory-bank/pitfalls/token_flow.html", "password = 'x'\n")
+        self._write("legacy.py", "token = 'old'\nn = 2\n")  # 旧 token 行不是新增行
+        self._write("fresh.py", "a\nb\nTOKEN = 'x'\n")  # 未跟踪代码: 看全文
+        self._write("readme.md", "password = 'x'\n")  # 未跟踪文档不扫
+        self._write("memory-bank/issues/token.json", '{"password": "x"}\n')
+        self.assertEqual(self._scan(), [("AUTH_store.py", 0), ("AUTH_store.py", 2), ("app.py", 2), ("fresh.py", 3)])
+
+    def test_unchanged_keyword_lines_and_renames_do_not_report(self):
+        # 删掉旧关键词行、给别的文件加一行普通代码: 新增行里没有关键词, 整批不该判敏感
+        self._write("legacy.py", "n = 1\n")
+        self._write("app.py", "x = 1\n")
+        self._git("mv", "plain.py", "moved.py")  # 内容原样搬家(里面有一行旧 token): rename 检测不把它算成整份新增
+        self.assertEqual(self._scan(), [])
+
+    def test_added_line_looking_like_diff_header_keeps_attribution(self):
+        # hunk 内以 +++ b/ 开头的内容行(diff 里是 ++++ b/...)不得被当成文件头: 后面的新增行仍归本文件, 行号连续
+        self._write("legacy.py", "x = 1\n+++ b/decoy.py\npassword = 'p'\n")
+        self.assertEqual(self._scan(), [("legacy.py", 3)])
+
+    def test_untracked_scan_truncates_and_skips_unreadable_via_note(self):
+        limit = self.mod.SENSITIVE_SCAN_BYTE_LIMIT
+        filler = b"x = 1\n" * (limit // 6 + 1)  # 略超上限; 关键词放在上限之外 -> 只扫前段, 不命中
+        (self.tmp / "big.py").write_bytes(filler + b"password = 'late'\n")
+        notes: list[str] = []
+        self.assertEqual(self.mod.sensitive_batch(self.tmp, [], ["big.py"], self.base, note=notes.append), [])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("敏感面扫描截断", notes[0])
+        self.assertEqual(self.mod.sensitive_batch(self.tmp, [], ["big.py"], self.base), [])  # 不给回调: 静默不抛
+        (self.tmp / "dir.py").mkdir()  # 不可读(是目录): 按空结果, 经 note 可见
+        notes.clear()
+        self.assertEqual(self.mod.sensitive_batch(self.tmp, [], ["dir.py"], self.base, note=notes.append), [])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("文件不可读", notes[0])
+
+
+class DispatchFacesTest(unittest.TestCase):
+    """固定表(计划 26-12-13-1355 D3): 行数与敏感面只决定派几个、派哪些面, 超限不拆批; 阈值单点。"""
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load_content()
+
+    def test_table_covers_four_combinations(self):
+        faces = self.mod.dispatch_faces
+        self.assertEqual(faces(0, False), ("正确性", ))  # 400 行以内且不敏感 -> 1 个
+        self.assertEqual(faces(400, False), ("正确性", ))
+        self.assertEqual(faces(401, False), ("正确性", "测试缺口"))  # 只是超行数 -> 正确性 + 测试缺口
+        self.assertEqual(faces(12, True), ("正确性", "安全"))  # 只是敏感 -> 正确性 + 安全
+        self.assertEqual(faces(400, True), ("正确性", "安全"))
+        self.assertEqual(faces(401, True), ("正确性", "安全", "测试缺口"))  # 两者都中 -> 3 个
+
+    def test_threshold_shared_with_pack_and_gate(self):
+        limit = self.mod.TIER_LINE_LIMIT
+        self.assertEqual(limit, 400)
+        self.assertEqual(_load_trace().CEILING, limit)  # 闸门不抄字面量, 与 pack 分档固定表同引一个值
+        self.assertEqual(len(self.mod.dispatch_faces(limit, False)), 1)  # 边界落在同一个数上
+        self.assertEqual(len(self.mod.dispatch_faces(limit + 1, False)), 2)
+
+
+class AfterFixResolveTest(unittest.TestCase):
+    """修复后的去向判定(review_content.resolve_after_fix, 计划 26-12-13-1355 D6): 纯函数, 不读盘。
+
+    四种情形以已收轮数分两段: 首轮后(轮数 1)可自查闭合 / 复评一轮; 复评后(轮数 >= 2)直接收批 / 再核一轮。
+    钉边界: 恰好 100 行放行、101 行复评; 轮数 1 与 2 落在不同段; 复评后不再看行数。
+    """
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load_content()
+
+    def _resolve(self, rounds: int, fixed_lines: int | None, blocker_fixed: bool, limit: int = 100, **kw):
+        return self.mod.resolve_after_fix(rounds, fixed_lines, blocker_fixed, limit, **kw)
+
+    def test_first_round_small_fix_without_blocker_selfchecks(self):
+        """已收 1 轮、累计修复不超过上限、没修 blocker -> 可自查闭合(trailer 带 `· 自查 <累计修复> 行`)。"""
+        dest, reason = self._resolve(1, 0, False)
+        self.assertEqual(dest, self.mod.DEST_SELFCHECK)
+        self.assertEqual(reason, "累计修复 0 行 ≤ 上限 100 行且未修 blocker")
+        self.assertEqual(self._resolve(1, 1, False)[0], self.mod.DEST_SELFCHECK)
+        self.assertEqual(self._resolve(1, 99, False)[0], self.mod.DEST_SELFCHECK)
+
+    def test_line_limit_boundary_100_ok_101_rereviews(self):
+        """上限边界: 恰好 100 行仍可自查, 101 行复评 —— 边界差一行不能模糊, 原因里报出实数。"""
+        dest, reason = self._resolve(1, 100, False)
+        self.assertEqual(dest, self.mod.DEST_SELFCHECK)
+        self.assertIn("100 行 ≤ 上限 100 行", reason)
+        dest, reason = self._resolve(1, 101, False)
+        self.assertEqual(dest, self.mod.DEST_REREVIEW)
+        self.assertIn("累计修复 101 行 > 上限 100 行", reason)
+        self.assertNotIn("blocker", reason)  # 没修 blocker 就不提它
+
+    def test_first_round_blocker_fix_rereviews_whatever_the_lines(self):
+        """已收 1 轮、修了 blocker -> 复评一轮: 行数再小也不能自查(修了 blocker 必须再评一轮)。"""
+        for lines in (0, 1, 100):
+            dest, reason = self._resolve(1, lines, True)
+            self.assertEqual(dest, self.mod.DEST_REREVIEW, lines)
+            self.assertIn("最新一轮修了 blocker", reason)
+        # 两个扳机同时命中: 原因逐条都给, 不互相吞掉
+        dest, reason = self._resolve(1, 120, True)
+        self.assertEqual(dest, self.mod.DEST_REREVIEW)
+        self.assertIn("累计修复 120 行 > 上限 100 行", reason)
+        self.assertIn("最新一轮修了 blocker", reason)
+
+    def test_snapshot_blocked_or_undeterminable_rereviews_after_first_round(self):
+        """首轮后快照层面不能自查的两种: 增量不可判定按不能自查处理(不猜); 与行数无关的否决(触红线)由
+        blocked 传入, 行数再小也不能自查。"""
+        dest, reason = self._resolve(1, None, False)
+        self.assertEqual(dest, self.mod.DEST_REREVIEW)
+        self.assertEqual(reason, "累计修复行数不可判定")
+        dest, reason = self._resolve(1, 3, False, blocked="本批触红线: config.yml")
+        self.assertEqual(dest, self.mod.DEST_REREVIEW)
+        self.assertEqual(reason, "本批触红线: config.yml")
+        self.assertNotIn("上限", reason)  # 行数合规, 原因里不栽赃给行数
+
+    def test_after_rereview_closes_unless_blocker_fixed_again(self):
+        """已收 2 轮: 没再修 blocker -> 直接收批(trailer 不带自查字段), 行数再大也不复评(复评后的修复
+        不设上限); 又修了 blocker -> 再核一轮, 行数再小也不放行。"""
+        for lines in (0, 100, 101, 500, None):
+            dest, reason = self._resolve(2, lines, False)
+            self.assertEqual(dest, self.mod.DEST_CLOSE, lines)
+            self.assertEqual(reason, "复评后未再修 blocker")
+        for lines in (0, 5, 500):
+            dest, reason = self._resolve(2, lines, True)
+            self.assertEqual(dest, self.mod.DEST_REREVIEW, lines)
+            self.assertEqual(reason, "复评后又修了 blocker")
+        # 轮数 3 及以上同段(再核一轮之后仍然只看 blocker)
+        self.assertEqual(self._resolve(3, 900, False)[0], self.mod.DEST_CLOSE)
+        self.assertEqual(self._resolve(3, 0, True)[0], self.mod.DEST_REREVIEW)
+
+    def test_blocked_is_ignored_after_rereview(self):
+        """复评后不走自查: 快照层面的否决(触红线等)与行数一样不再参与, 只看有没有再修 blocker。"""
+        dest, _reason = self._resolve(2, 500, False, blocked="本批触红线: config.yml")
+        self.assertEqual(dest, self.mod.DEST_CLOSE)
+
+    def test_rounds_one_and_two_fall_in_different_segments(self):
+        """同一组(行数, blocker)在轮数 1 与 2 上的结论: 超线在首轮后是复评、复评后是收批; 修 blocker
+        在两段都是复评。"""
+        self.assertEqual(self._resolve(1, 101, False)[0], self.mod.DEST_REREVIEW)
+        self.assertEqual(self._resolve(2, 101, False)[0], self.mod.DEST_CLOSE)
+        self.assertEqual(self._resolve(1, 101, True)[0], self.mod.DEST_REREVIEW)
+        self.assertEqual(self._resolve(2, 101, True)[0], self.mod.DEST_REREVIEW)
+        # 行数合规且没修 blocker 在两段都不再派评审, 区别只在 trailer 带不带自查字段
+        self.assertEqual(self._resolve(1, 5, False)[0], self.mod.DEST_SELFCHECK)
+        self.assertEqual(self._resolve(2, 5, False)[0], self.mod.DEST_CLOSE)
+
+    def test_limit_is_an_input_not_a_constant(self):
+        """上限由调用方传入(pack 传 review_snapshot.SELFCHECK_LINE_LIMIT): 换一个上限, 边界跟着走。"""
+        self.assertEqual(self._resolve(1, 7, False, limit=7)[0], self.mod.DEST_SELFCHECK)
+        self.assertEqual(self._resolve(1, 8, False, limit=7)[0], self.mod.DEST_REREVIEW)
+        self.assertEqual(self._resolve(1, 0, False, limit=0)[0], self.mod.DEST_SELFCHECK)
+
+    def test_zero_rounds_is_rejected_not_decided(self):
+        """未收轮 fail-closed 的另一半: 事实函数在未收时给的轮数是 0, 这里必须拒绝而不是落成某个去向
+        (落成 selfcheck 会让没评过的批「自查闭合」; 落成 rereview / close 同样是没有依据的结论)。"""
+        for rounds in (0, -1):
+            with self.subTest(rounds=rounds), self.assertRaises(ValueError):
+                self._resolve(rounds, 5, False)
+        with self.assertRaises(ValueError):
+            self._resolve(1, -1, False)
+        with self.assertRaises(ValueError):
+            self._resolve(1, 5, False, limit=-1)
+
+    def test_destination_and_state_constants(self):
+        """去向三种取值 / 事实状态四种: pack 去向行按它们分支, 改名即红。"""
+        self.assertEqual(
+            (self.mod.DEST_SELFCHECK, self.mod.DEST_REREVIEW, self.mod.DEST_CLOSE),
+            ("selfcheck", "rereview", "close"),
+        )
+        self.assertEqual(
+            (self.mod.FACTS_COLLECTED, self.mod.FACTS_OPEN, self.mod.FACTS_NONE, self.mod.FACTS_UNREADABLE),
+            ("collected", "open", "none", "unreadable"),
+        )
+        # review_handoff 用的是 review_content 的同一份常量(import 而不是同值抄本): 它要 import 回 handoff 会成环,
+        # 两边各写一份字面量迟早漂移
+        handoff_source = HANDOFF_SCRIPT.read_text(encoding="utf-8")
+        self.assertRegex(handoff_source, r"from review_content import \([^)]*\bFACTS_COLLECTED\b")
+        self.assertNotIn('FACTS_COLLECTED = "', handoff_source)
+
+
 TRACE_SCRIPT = Path(__file__).with_name("check_review_trace.py")
 
 
@@ -1606,7 +1904,8 @@ class SnapshotTest(unittest.TestCase):
     fixture 用 with_gate=False(无红线清单)隔离增量判据 —— 默认 fixture 的 config.yml 是红线,
     会让「自查通道: 允许」路径永远不可达; 红线否决单独一例。
     钉面: 首轮无上轮快照 -> 不适用; 修复增量按首轮评审树累计(单调, 补小行洗不白大修);
-    超 30 行/批级敏感面 -> 关闭; 缓存损坏 fail-closed 且本批基线永久失效到换锚点; 换锚点回首轮;
+    超 100 行/批级红线 -> 关闭(阈值 30 提到 100、批级敏感面不再否决自查: 计划 26-12-13-1355 D6,
+    敏感面照记进快照); 缓存损坏 fail-closed 且本批基线永久失效到换锚点; 换锚点回首轮;
     缓存不计入评审内容。
     """
     def setUp(self):
@@ -1677,51 +1976,56 @@ class SnapshotTest(unittest.TestCase):
 
     def test_over_limit_disables_selfcheck(self):
         self._pack()
-        extra = "".join(f"extra line {i}\n" for i in range(40))
+        extra = "".join(f"extra line {i}\n" for i in range(120))
         (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\n" + extra, encoding="utf-8")
         line = _line_of(self._pack(), "增量:")
-        self.assertIn("增量: 40 行", line)
+        self.assertIn("增量: 120 行", line)
         self.assertIn("自查通道: 关闭", line)
-        self.assertIn("超 30 行", line)
+        self.assertIn("超 100 行", line)
 
-    def test_threshold_boundary_allows_30_blocks_31(self):
-        """阈值边界(D2「≤30 允许」): 恰好 30 行放行, 31 行关闭 —— 边界差一行不能模糊。"""
+    def test_threshold_boundary_allows_100_blocks_101(self):
+        """阈值边界(D6「≤100 允许」, 原 30): 恰好 100 行放行, 101 行关闭 —— 边界差一行不能模糊。"""
         self._pack()
         head = APP_V1 + "line four\nline five\n"
-        (self.tmp / "app.py").write_text(head + "".join(f"fix line {i}\n" for i in range(30)), encoding="utf-8")
+        (self.tmp / "app.py").write_text(head + "".join(f"fix line {i}\n" for i in range(100)), encoding="utf-8")
         line = _line_of(self._pack(), "增量:")
-        self.assertIn("增量: 30 行", line)
+        self.assertIn("增量: 100 行", line)
         self.assertIn("自查通道: 允许", line)
-        (self.tmp / "app.py").write_text(head + "".join(f"fix line {i}\n" for i in range(31)), encoding="utf-8")
+        self.assertIn("未触红线", line)
+        (self.tmp / "app.py").write_text(head + "".join(f"fix line {i}\n" for i in range(101)), encoding="utf-8")
         line = _line_of(self._pack(), "增量:")
-        self.assertIn("增量: 31 行", line)
+        self.assertIn("增量: 101 行", line)
         self.assertIn("自查通道: 关闭", line)
-        self.assertIn("超 30 行", line)
+        self.assertIn("超 100 行", line)
 
-    def test_sensitive_batch_disables_selfcheck(self):
-        """批级敏感面(本批新增 password 行)一票否决自查通道 —— 增量再小也关闭(计划 D8)。"""
+    def test_sensitive_batch_no_longer_disables_selfcheck(self):
+        """批级敏感面不再一票否决自查通道(计划 26-12-13-1355 D6): 增量 1 行 -> 允许, 不提「触安全敏感面」;
+        敏感面照记进快照(信息用), pack 预警行照报。"""
         self._pack()
         (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\npassword = 'x'\n", encoding="utf-8")
-        line = _line_of(self._pack(), "增量:")
-        self.assertIn("自查通道: 关闭", line)
-        self.assertIn("本批触安全敏感面", line)
-        self.assertIn("app.py", line)
+        out = self._pack()
+        line = _line_of(out, "增量:")
+        self.assertIn("增量: 1 行", line)
+        self.assertIn("自查通道: 允许", line)
+        self.assertNotIn("触安全敏感面", line)
+        self.assertIn("安全敏感面: app.py", _line_of(out, "安全敏感面:"))  # 预警行不受影响
+        self.assertEqual(self._snapshot()["entries"][-1]["sensitive"], ["app.py"])  # 记录照旧, 闸门同口径放行
 
     def test_repeated_pack_does_not_reset_baseline(self):
-        """评审 blocker 钉面: 增量按「首轮评审树」累计 —— 已判关闭的大额修复再跑 pack 仍是 40 行,
-        补 1 行再跑仍是 41 行累计(洗不成「增量 1 -> 允许」)。"""
+        """评审 blocker 钉面: 增量按「首轮评审树」累计 —— 已判关闭的大额修复再跑 pack 仍是 120 行,
+        补 1 行再跑仍是 121 行累计(洗不成「增量 1 -> 允许」)。"""
         self._pack()
-        extra = "".join(f"extra line {i}\n" for i in range(40))
+        extra = "".join(f"extra line {i}\n" for i in range(120))
         (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\n" + extra, encoding="utf-8")
         first = _line_of(self._pack(), "增量:")
-        self.assertIn("增量: 40 行", first)
+        self.assertIn("增量: 120 行", first)
         self.assertIn("关闭", first)
         second = _line_of(self._pack(), "增量:")
-        self.assertIn("增量: 40 行", second)  # 累计基线不变, 不是 0
+        self.assertIn("增量: 120 行", second)  # 累计基线不变, 不是 0
         self.assertIn("关闭", second)
         (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\n" + extra + "one more\n", encoding="utf-8")
         third = _line_of(self._pack(), "增量:")
-        self.assertIn("增量: 41 行", third)  # 单调累计, 补 1 行不会把大修洗小
+        self.assertIn("增量: 121 行", third)  # 单调累计, 补 1 行不会把大修洗小
         self.assertIn("关闭", third)
 
     def test_repeated_pack_without_changes_reports_zero_increment(self):
@@ -1787,7 +2091,8 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("首轮", _line_of(proc.stdout, "增量:"))
 
     def test_red_line_batch_disables_selfcheck(self):
-        """批级红线(默认 fixture 的 config.yml)一票否决自查通道 —— 与敏感面同权(修复轮才判)。"""
+        """批级红线(默认 fixture 的 config.yml)一票否决自查通道 —— 修复轮才判; 敏感面否决已去掉(D6),
+        触红线的结论不变。"""
         other = self.tmp / "red_repo"
         other.mkdir()
         base = _make_repo(other, sensitive=False)  # with_gate=True: 红线清单在场
@@ -1912,6 +2217,306 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("自查通道: 允许", _line_of(out, "增量:"))
 
 
+SNAPSHOT_SCRIPT = Path(__file__).with_name("review_snapshot.py")
+
+
+def _load_snapshot():
+    """按路径加载 review_snapshot.py(非包): 直调去向行 selfcheck_line, 不经子进程。"""
+    spec = importlib.util.spec_from_file_location("review_snapshot_under_test", SNAPSHOT_SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class PackDestinationLineTest(unittest.TestCase):
+    """pack 去向行端到端(计划 26-12-13-1355 D6; 计划 §04 第 2 批验收项「去向判定覆盖四种情形」)。
+
+    真 pack 跑在临时仓库里: 首轮 pack 立基线, 之后手写台账(control/ledger.json)模拟「首轮后」「复评后」
+    两种台账, 改 app.py 制造修复增量, 逐个核去向行。盯的旧缺陷: pack 的去向行只看单条快照记录, 不知道
+    评过几轮 —— 复评之后累计修复超线, 它仍然说「必须重派复评」, 与规程「复评后直接收批」打架。
+    快照层面的否决(缓存损坏 / 触红线等)与已收台账叠加的分支走直调 selfcheck_line(不必每个都起子进程)。
+    """
+    LIMIT = 100  # review_snapshot.SELFCHECK_LINE_LIMIT 的现值; 与闸门阈值同源由 test_line_uses_snapshot_limit_constant 钉
+
+    def setUp(self):
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        self.tmp = Path(self._tmpdir.name)
+        self.base = _make_repo(self.tmp, with_gate=False, sensitive=False)
+        self.ledger_path = self.tmp / ".review-cache" / "findings" / self.base[:12] / "control" / "ledger.json"
+
+    def _pack(self) -> str:
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return _line_of(proc.stdout, "增量:")
+
+    def _fix(self, lines: int) -> None:
+        """首轮评审之后又修了 lines 行(追加不重写: 重写会让增量变成删+增)。"""
+        extra = "".join(f"fix {i}\n" for i in range(lines))
+        (self.tmp / "app.py").write_text(APP_V1 + "line four\nline five\n" + extra, encoding="utf-8")
+
+    def _round(self, kind: str, post: str | None = "pass", void: bool = False) -> dict:
+        run = {"kind": kind, "faces": ["正确性"], "void": void}
+        if post is not None:
+            run["verify"] = {"post": post}
+        return run
+
+    def _blocker_fix(self, fid: str, run: str, disposition: str = "fix") -> dict:
+        return {
+            "id": fid,
+            "run": run,
+            "face": "正确性",
+            "file": "app.py",
+            "line": 2,
+            "quote": "line two",
+            "severity": "blocker",
+            "claims": [fid],
+            "fix": fid,
+            "verdict": {
+                "state": "pass"
+            },
+            "disposition": {
+                "state": disposition,
+                "note": "",
+                "at": "26-12-13-1900"
+            },
+        }
+
+    def _ledger(self, runs: dict, findings: list = ()) -> None:
+        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        ledger = {"anchor": self.base, "base_hash": "", "runs": runs, "findings": list(findings)}
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False), encoding="utf-8")
+
+    def _record(self, **overrides) -> dict:
+        """review_snapshot.record_pack 那条记录的同 schema 副本(直调 selfcheck_line 用)。"""
+        record = {
+            "anchor": self.base,
+            "base_hash": "abc123abc123",
+            "tree": "b" * 40,
+            "increment": 5,
+            "first_round": False,
+            "corrupt": False,
+            "baseline_invalid": False,
+            "sensitive": [],
+            "red": [],
+        }
+        record.update(overrides)
+        return record
+
+    def _line(self, record: dict, facts: tuple[str, int, int], limit: int | None = None) -> str:
+        mod = _load_snapshot()
+        if limit is not None:
+            mod.SELFCHECK_LINE_LIMIT = limit
+        return mod.selfcheck_line(record, facts)
+
+    # ---- 端到端: 真 pack + 手写台账
+
+    def test_first_round_line_unchanged(self):
+        """首批首轮之前(没有台账、快照是首轮): 与从前一样给首轮行, 不多出任何去向。"""
+        self.assertEqual(
+            self._pack(),
+            "增量: 首轮(无上轮快照) -> 自查通道: 不适用(首轮评审, 阈值 100 行只约束修复轮)",
+        )
+
+    def test_no_round_opened_keeps_destination_pending(self):
+        """没有台账、快照已非首轮(pack 跑过不止一次还没开轮): 增量与自查资格照打, 不下去向结论。"""
+        self._pack()
+        self._fix(5)
+        line = self._pack()
+        self.assertEqual(
+            line,
+            "增量: 5 行(阈值 100) -> 自查通道: 允许(≤100 行且未触红线) -> 本轮评审未收件, 去向待定, 先收轮",
+        )
+
+    def test_after_first_round_small_fix_without_blocker_selfchecks(self):
+        """首轮后: 累计修复 5 行 ≤ 100 且没修 blocker -> 可自查闭合, 去向行直接给出要记的 trailer 字段。"""
+        self._pack()
+        self._ledger({"r1": self._round("review")})
+        self._fix(5)
+        self.assertEqual(
+            self._pack(),
+            "增量: 5 行(阈值 100) -> 自查通道: 允许(≤100 行且未触红线) -> 去向: 可自查闭合"
+            "(已收 1 轮, 累计修复 5 行 ≤ 上限 100 行且未修 blocker) -> "
+            "填发现×修复对照表收批, trailer 记 `· 自查 5 行`",
+        )
+
+    def test_after_first_round_over_limit_rereviews(self):
+        """首轮后超线: 复评一轮, 原因报出实数, 下一步直接给命令。"""
+        self._pack()
+        self._ledger({"r1": self._round("review")})
+        self._fix(101)
+        line = self._pack()
+        self.assertEqual(
+            line,
+            "增量: 101 行(阈值 100) -> 自查通道: 关闭(超 100 行) -> 去向: 复评一轮"
+            "(已收 1 轮; 累计修复 101 行 > 上限 100 行) -> 下一步: commands run review.dispatch --kind rereview",
+        )
+
+    def test_after_first_round_blocker_fix_rereviews_even_when_small(self):
+        """首轮后修了 blocker: 行数再小也复评一轮(修了 blocker 必须再评一轮); 入池的 blocker 不算修。"""
+        self._pack()
+        self._ledger({"r1": self._round("review")}, [self._blocker_fix("F1", "r1")])
+        self._fix(5)
+        line = self._pack()
+        self.assertIn("增量: 5 行(阈值 100) -> 自查通道: 允许(≤100 行且未触红线)", line)
+        self.assertIn("去向: 复评一轮(已收 1 轮; 最新一轮修了 blocker)", line)
+        self.assertTrue(line.endswith("下一步: commands run review.dispatch --kind rereview"), line)
+        self.assertNotIn("必须重派复评", line)
+        # 同一条 blocker 改成入池: 没修 -> 不触发, 回到可自查闭合
+        self._ledger(
+            {"r1": self._round("review")},
+            [self._blocker_fix("F1", "r1", disposition="issue"),
+             self._blocker_fix("F2", "r1", disposition="drop")],
+        )
+        self.assertIn("去向: 可自查闭合", self._pack())
+
+    def test_after_rereview_over_limit_closes_without_selfcheck(self):
+        """复评后(旧缺陷回归): 累计修复 120 行超线, pack 不再声称「必须重派复评」—— 复评后的发现修完
+        直接收批, trailer 不带自查字段; 首轮修过的 blocker 已被复评核过, 不触发再核一轮。"""
+        self._pack()
+        self._ledger(
+            {
+                "r1": self._round("review"),
+                "r2": self._round("rereview")
+            },
+            [self._blocker_fix("F1", "r1")],
+        )
+        self._fix(120)
+        line = self._pack()
+        self.assertEqual(
+            line,
+            "增量: 120 行(阈值 100) -> 自查通道: 不适用(已复评, 去向只看有没有再修 blocker) -> "
+            "去向: 复评后收批(已收 2 轮, 复评后未再修 blocker) -> "
+            "发现修完填对照表直接收批, trailer 不带 `· 自查`",
+        )
+        for gone in ("必须重派复评", "复评一轮", "再核一轮", "review.dispatch"):
+            self.assertNotIn(gone, line, gone)
+
+    def test_after_rereview_small_fix_closes_too(self):
+        """复评后没再修 blocker: 行数合规也是直接收批(不是自查闭合 —— `· 自查` 只在首轮后有效)。"""
+        self._pack()
+        self._ledger({"r1": self._round("review"), "r2": self._round("rereview")})
+        self._fix(3)
+        line = self._pack()
+        self.assertIn("增量: 3 行(阈值 100) -> 自查通道: 不适用(已复评", line)
+        self.assertIn("去向: 复评后收批(已收 2 轮, 复评后未再修 blocker)", line)
+        self.assertNotIn("`· 自查 3 行`", line)
+
+    def test_after_rereview_blocker_fixed_again_needs_another_round(self):
+        """复评后又修了 blocker: 再核一轮(blocker 修复不受封顶限制), 即使行数很小。"""
+        self._pack()
+        self._ledger(
+            {
+                "r1": self._round("review"),
+                "r2": self._round("rereview")
+            },
+            [self._blocker_fix("F1", "r2")],
+        )
+        self._fix(5)
+        line = self._pack()
+        self.assertEqual(
+            line,
+            "增量: 5 行(阈值 100) -> 自查通道: 不适用(已复评, 去向只看有没有再修 blocker) -> "
+            "去向: 再核一轮(已收 2 轮; 复评后又修了 blocker) -> 下一步: commands run review.dispatch --kind rereview",
+        )
+
+    def test_latest_round_uncollected_keeps_destination_pending(self):
+        """最新一轮未收(复评轮派了还没跑 post): 不下结论 —— 既不说复评也不说收批, 先收轮。"""
+        self._pack()
+        self._ledger({"r1": self._round("review"), "r2": self._round("rereview", post=None)})
+        self._fix(5)
+        line = self._pack()
+        self.assertEqual(
+            line,
+            "增量: 5 行(阈值 100) -> 自查通道: 允许(≤100 行且未触红线) -> 本轮评审未收件, 去向待定, 先收轮",
+        )
+
+    def test_unreadable_ledger_keeps_pack_alive_and_destination_pending(self):
+        """台账读不出: pack 照常 rc=0(提示面不被台账打挂)、stderr 不留 [FAIL] 行、不改写台账; 去向待定。"""
+        self._pack()
+        self._fix(5)
+        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        self.ledger_path.write_text("{broken", encoding="utf-8")
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("[FAIL]", proc.stderr)
+        line = _line_of(proc.stdout, "增量:")
+        self.assertEqual(
+            line,
+            "增量: 5 行(阈值 100) -> 自查通道: 允许(≤100 行且未触红线) -> 台账不可读, 去向待定(修好台账后重跑 pack)",
+        )
+        self.assertEqual(self.ledger_path.read_text(encoding="utf-8"), "{broken", "软读取不得改写台账")
+
+    def test_void_latest_round_falls_back_to_latest_live_round(self):
+        """最新编号的轮作废了(作废重派后还没开新轮): 去向按最新一条非 void 轮算, 不把作废轮当「未收」。"""
+        self._pack()
+        self._ledger({"r1": self._round("review", post="unverified"), "r2": self._round("rereview", void=True)})
+        self._fix(5)
+        self.assertIn("去向: 可自查闭合(已收 1 轮, 累计修复 5 行 ≤ 上限 100 行且未修 blocker)", self._pack())
+
+    # ---- 直调 selfcheck_line: 快照层面的否决与已收台账叠加(不必每个分支都起子进程)
+
+    def test_snapshot_vetoes_rereview_after_first_round_only(self):
+        """首轮后, 快照层面不能自查的四种(缓存损坏 / 基线失效 / 增量不可判定 / 触红线)都只能复评一轮:
+        前三种的去向段统一报「累计修复行数不可判定」(具体原因在前面的增量文案里, 不重复), 触红线报出
+        命中的红线; 复评之后它们都不再参与去向(不看行数, 只看有没有再修 blocker)。"""
+        content = _load_content()
+        cases = (
+            ("corrupt", self._record(corrupt=True), "累计修复行数不可判定", "增量: 不可用(快照缓存损坏) -> 自查通道: 关闭"),
+            (
+                "baseline_invalid", self._record(baseline_invalid=True, increment=None), "累计修复行数不可判定",
+                "增量: 不可用(本批基线已失效: 缓存曾损坏, 换锚点前不重建; 重跑 pack 不会恢复)"
+            ),
+            ("increment None", self._record(increment=None), "累计修复行数不可判定", "增量: 不可用(快照捕获失败或上轮快照缺失) -> 自查通道: 关闭"),
+            (
+                "red line", self._record(red=["config.yml (命中 config.yml)"]), "本批触红线: config.yml (命中 config.yml)",
+                "增量: 5 行 -> 自查通道: 关闭(本批触红线: "
+            ),
+        )
+        for name, record, reason, fact_text in cases:
+            with self.subTest(case=name):
+                line = self._line(record, (content.FACTS_COLLECTED, 1, 0))
+                self.assertIn(fact_text, line)
+                self.assertIn(f"去向: 复评一轮(已收 1 轮; {reason})", line)
+                self.assertNotIn("可自查闭合", line)
+                after = self._line(record, (content.FACTS_COLLECTED, 2, 0))
+                self.assertIn("去向: 复评后收批(已收 2 轮, 复评后未再修 blocker)", after, name)
+        self.assertNotIn("不可判定", self._line(cases[3][1], (content.FACTS_COLLECTED, 1, 0)))  # 触红线时行数可判定
+        # 增量合规且没被否决: 才是可自查闭合(对照)
+        self.assertIn("去向: 可自查闭合", self._line(self._record(), (content.FACTS_COLLECTED, 1, 0)))
+
+    def test_first_round_record_with_collected_ledger_is_not_a_first_round(self):
+        """快照是首轮记录、台账里却已有已收的轮(快照缓存被重建过): 不得当成首批给首轮行 —— 累计修复无从
+        累计, 按不可判定走(首轮后复评一轮 / 复评后收批)。没有已收的轮时仍是首轮行。"""
+        content = _load_content()
+        record = self._record(first_round=True, increment=None)
+        line = self._line(record, (content.FACTS_COLLECTED, 1, 0))
+        self.assertIn("增量: 不可用(本批无首轮快照, 缓存被重建过) -> 自查通道: 关闭", line)
+        self.assertIn("去向: 复评一轮(已收 1 轮; 累计修复行数不可判定)", line)
+        self.assertIn("去向: 复评后收批", self._line(record, (content.FACTS_COLLECTED, 2, 0)))
+        first_round_line = "增量: 首轮(无上轮快照) -> 自查通道: 不适用(首轮评审, 阈值 100 行只约束修复轮)"
+        self.assertEqual(self._line(record, (content.FACTS_NONE, 0, 0)), first_round_line)
+        self.assertEqual(self._line(record, (content.FACTS_OPEN, 0, 0)), first_round_line)
+
+    def test_line_uses_snapshot_limit_constant(self):
+        """去向行里的上限取 review_snapshot.SELFCHECK_LINE_LIMIT(提交闸门同一份), 不是写死的 100。"""
+        self.assertEqual(_load_snapshot().SELFCHECK_LINE_LIMIT, self.LIMIT)
+        record = self._record(increment=30)
+        self.assertIn("去向: 可自查闭合", self._line(record, (_load_content().FACTS_COLLECTED, 1, 0)))
+        line = self._line(record, (_load_content().FACTS_COLLECTED, 1, 0), limit=20)
+        self.assertIn("增量: 30 行(阈值 20) -> 自查通道: 关闭(超 20 行)", line)
+        self.assertIn("累计修复 30 行 > 上限 20 行", line)
+
+    def test_no_module_level_import_cycle(self):
+        """import 方向: review_handoff 模块级 import review_pack, review_pack 只在函数内局部 import
+        review_handoff(模块级反向 import 会成环); review_snapshot 两边都不 import。"""
+        pack_source = SCRIPT.read_text(encoding="utf-8")
+        self.assertNotRegex(pack_source, r"(?m)^(from|import) review_handoff\b")
+        self.assertIn("    from review_handoff import ledger_facts", pack_source)  # 局部 import 确实在
+        snapshot_code = SNAPSHOT_SCRIPT.read_text(encoding="utf-8").split('"""', 2)[2]  # 去掉模块 docstring
+        self.assertNotIn("review_handoff", snapshot_code.split("def _git_soft", 1)[0])
+
+
 def _load_trace():
     spec = importlib.util.spec_from_file_location("check_review_trace", TRACE_SCRIPT)
     mod = importlib.util.module_from_spec(spec)
@@ -1973,12 +2578,14 @@ class TraceDecideTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("缺 `<N> 行`", why)
 
-    def test_oversize_needs_split_or_facet(self):
-        """>400 行只认 `· 派发 ≥ 2`(计划 26-11-07-0441 D1); `· 分面` 降级为信息字段, 不再放行超限(D8)。"""
+    def test_oversize_not_split_but_needs_dispatch(self):
+        """>400 行只认 `· 派发 ≥ 2`(计划 26-11-07-0441 D1); `· 分面` 降级为信息字段, 不再放行超限(D8)。
+        失败文案随 D3 改口: 超限不拆批、多派评审者, 不再说「先拆批」。"""
         base = "Review: S3 · 800 行 · blocker 0 · 修 3 · 入池 0 · 检 3/3 · 基 a1b2c3d4e5f6"
         ok, why = self._decide(800, base)
         self.assertFalse(ok)
-        self.assertIn("拆批", why)
+        self.assertIn("超限不拆批", why)
+        self.assertNotIn("先拆批", why)
         self.assertIn("派发 ≥ 2", why)  # 失败行给出可操作判据
         self.assertIn("检 ?/?", why)  # 尾附可粘贴整行骨架
         self.assertFalse(self._decide(800, base + " · 分面")[0])  # 带分面无派发仍判红
@@ -2125,7 +2732,7 @@ class TraceDecideTest(unittest.TestCase):
         )
         self.assertFalse(ok)
         self.assertIn("重跑", why)
-        self.assertIn("复评", why)
+        self.assertIn("去向行", why)  # 出路按新循环: 去留由 pack 去向行给, 不再写死「补一轮复评」
         ok, _ = self._decide(
             0,
             "Review: 二进制批 · 0 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 a1b2c3d4e5f6\n",
@@ -2154,7 +2761,8 @@ class TraceDecideTest(unittest.TestCase):
             self.assertIn("基(形状不对", why)
 
     def test_base_hash_mismatch_red_with_rerun_hint(self):
-        """申报的 基 与闸门重算值不一致 → 红, 失败行给出路(重跑 pack 取新基 + 补一轮复评)。"""
+        """申报的 基 与闸门重算值不一致 → 红, 失败行给出路(重跑 pack 取新基, 按去向行定去留 —— 计划
+        26-12-13-1355 D6: 去留可能是自查闭合、复评一轮或复评后收批, 不再写死「补一轮复评」)。"""
         ok, why = self._decide(
             120,
             "Review: S3 · 120 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 a1b2c3d4e5f6\n",
@@ -2164,7 +2772,8 @@ class TraceDecideTest(unittest.TestCase):
         self.assertIn("a1b2c3d4e5f6", why)
         self.assertIn("0123abcd4567", why)
         self.assertIn("重跑", why)
-        self.assertIn("复评", why)
+        self.assertIn("去向行", why)
+        self.assertNotIn("复评", why)
 
     def test_base_hash_match_passes(self):
         """申报的 基 与闸门重算值一致 → 放行(比对走 main 传入的重算值, 这里同源注入)。"""
@@ -2223,40 +2832,54 @@ class TraceDecideTest(unittest.TestCase):
         self.assertIn("自查 12 行", why)
 
     def test_selfcheck_limit_boundary(self):
-        """阈值边界取 review_snapshot.SELFCHECK_LINE_LIMIT(30): 30 行允许, 31 行判红并给出路。"""
-        ok, _ = self._decide(120, self.SC_BASE + " · 自查 30 行\n", selfcheck=self._rec(increment=30))
+        """阈值边界取 review_snapshot.SELFCHECK_LINE_LIMIT(100): 100 行允许, 101 行判红并给出路。"""
+        ok, _ = self._decide(120, self.SC_BASE + " · 自查 100 行\n", selfcheck=self._rec(increment=100))
         self.assertTrue(ok)
-        ok, why = self._decide(120, self.SC_BASE + " · 自查 31 行\n", selfcheck=self._rec(increment=31))
+        ok, why = self._decide(120, self.SC_BASE + " · 自查 101 行\n", selfcheck=self._rec(increment=101))
         self.assertFalse(ok)
-        self.assertIn("30 行", why)
-        self.assertIn("重派复评", why)
+        self.assertIn("100 行", why)
+        self.assertIn("去向行", why)
 
-    def test_selfcheck_sensitive_batch_red(self):
-        """批级敏感面非空 → 自查无效(与 pack 判定行同源: 触面批必须重派复评)。"""
+    def test_selfcheck_sensitive_batch_not_red(self):
+        """批级敏感面不再否决自查(计划 26-12-13-1355 D6): 记录里 sensitive 非空、增量合规 -> 放行
+        (与 pack 判定行同源); 「触敏感面必须评」是 decide 的 sensitive 入参那条规则, 不在这里。
+        敏感面与红线同时非空时仍红, 且只因红线。"""
         ok, why = self._decide(
             120,
             self.SC_BASE + " · 自查 3 行\n",
             selfcheck=self._rec(increment=3, sensitive=["src/auth_token.py"]),
         )
-        self.assertFalse(ok)
-        self.assertIn("安全敏感面", why)
-        self.assertIn("src/auth_token.py", why)
-        self.assertIn("重跑 commands run review.pack", why)
+        self.assertTrue(ok, why)
+        self.assertIn("自查 3 行", why)
+        # 与红线同时非空: 仍红, 且只因红线(红线否决保留)
+        both = self._decide(
+            120,
+            self.SC_BASE + " · 自查 3 行\n",
+            selfcheck=self._rec(increment=3, sensitive=["src/auth_token.py"], red=["config.yml"])
+        )
+        self.assertFalse(both[0])
+        self.assertIn("触红线", both[1])
+        self.assertNotIn("安全敏感面", both[1])
 
     def test_selfcheck_red_line_batch_red(self):
-        """批级红线非空 → 自查无效(一票否决)。"""
+        """批级红线非空 → 自查无效(一票否决); 文案按新循环说「须复评一轮」, 不再是「必须重派复评」。"""
         ok, why = self._decide(120, self.SC_BASE + " · 自查 3 行\n", selfcheck=self._rec(increment=3, red=["config.yml"]))
         self.assertFalse(ok)
         self.assertIn("红线", why)
         self.assertIn("config.yml", why)
+        self.assertIn("须复评一轮", why)
+        self.assertNotIn("必须重派复评", why)
 
     def test_selfcheck_blocker_fix_red(self):
-        """trailer 的 blocker ≥ 1 → 自查无效(blocker 修复必须复评, D4), 即使增量很小。"""
+        """trailer 的 blocker ≥ 1(首轮后) → 自查无效: 修了 blocker 必须再评一轮(计划 26-12-13-1355 D6 的
+        说法), 即使增量很小。"""
         msg = "Review: S3 · 120 行 · blocker 1 · 修 1 · 入池 0 · 检 1/1 · 基 a1b2c3d4e5f6 · 自查 12 行\n"
         ok, why = self._decide(120, msg, selfcheck=self._rec())
         self.assertFalse(ok)
         self.assertIn("blocker", why)
-        self.assertIn("重派复评", why)
+        self.assertIn("必须再评一轮", why)
+        self.assertNotIn("重派复评", why)
+        self.assertIn("去向行", why)
 
     def test_selfcheck_without_cache_red(self):
         """selfcheck=None(缓存缺失/不可读/本批无 pack 记录) → fail-closed 判红, 不猜增量。"""
@@ -2402,15 +3025,57 @@ class TraceDecideTest(unittest.TestCase):
         self.assertTrue(ok, why)
         self.assertIn("自查 0 行", why)
 
-    def test_selfcheck_coexists_with_round_and_flush(self):
-        """共存形态: `· 轮 2 · 自查 12 行 · 齐平 abcdef12` 与自查在 `· 轮` 之前, 均放行且无 [warn]。"""
+    def test_selfcheck_after_rereview_is_red_whatever_the_order(self):
+        """`· 自查` 只在没有复评轮时有效(计划 26-12-13-1355 D6): `· 轮 2` + `· 自查` 判红 —— 本用例原先钉的
+        是「轮 2 + 自查 12 行能通过」, 复评封顶后翻过来: 复评后的发现修完直接收批, trailer 不带自查字段。
+        字段先后顺序与 `· 齐平` 同现都不影响; 原因写「复评后收批不带自查字段」并给删字段的出路, 不落成
+        blocker 那条(本例 blocker 0), 也不再叫人去重派复评。"""
         for msg in (
             self.SC_BASE + " · 轮 2 · 自查 12 行 · 齐平 abcdef12\n",
             self.SC_BASE + " · 自查 12 行 · 轮 2\n",
+            self.SC_BASE + " · 轮 3 · 自查 0 行\n",
+        ):
+            ok, why = self._decide(120, msg, selfcheck=self._rec())
+            self.assertFalse(ok, msg)
+            self.assertIn("复评后收批不带自查字段", why)
+            self.assertIn("删掉 `· 自查` 字段", why)
+            self.assertNotIn("必须再评一轮", why)
+            self.assertNotIn("重派复评", why)
+            self.assertIsNone(self.mod.flush_field_warn(msg))  # 齐平仍是弱字段, 不因它报 warn
+
+    def test_selfcheck_round_one_explicit_still_passes(self):
+        """轮数缺省与显式 `· 轮 1` 都是首轮后: 自查照常机检放行(通过说明带自查行数), `· 齐平` 同现无 [warn]。"""
+        for msg in (
+            self.SC_BASE + " · 自查 12 行 · 齐平 abcdef12\n",
+            self.SC_BASE + " · 轮 1 · 自查 12 行 · 齐平 abcdef12\n",
+            self.SC_BASE + " · 齐平 abcdef12 · 自查 12 行\n",
         ):
             ok, why = self._decide(120, msg, selfcheck=self._rec())
             self.assertTrue(ok, why)
+            self.assertIn("自查 12 行", why)
             self.assertIsNone(self.mod.flush_field_warn(msg))
+
+    def test_round_field_has_no_upper_bound(self):
+        """`· 轮 R` 的值只查形状(整数 ≥ 1), 不设硬上限: 评审后又改了可评内容逼出的补轮不在本计划处理,
+        硬上限会造出新的死路。不带 `· 自查` 时轮 2 / 轮 5 照常放行。"""
+        for round_no in (2, 3, 5):
+            ok, why = self._decide(120, self.SC_BASE + f" · 轮 {round_no}\n")
+            self.assertTrue(ok, why)
+
+    def test_selfcheck_after_rereview_wins_over_blocker_rule(self):
+        """复评后 + `blocker N` ≥ 1 + `· 自查`(首轮修过 blocker、复评后收批的批最容易写成这样): 报的是
+        「复评后收批不带自查字段」而不是 blocker 那条 —— 按 blocker 报会把人引去再评一轮, 而正路是
+        删掉该字段直接收批。"""
+        msg = "Review: S3 · 120 行 · blocker 1 · 修 2 · 入池 0 · 检 2/2 · 基 a1b2c3d4e5f6 · 轮 2 · 自查 12 行\n"
+        ok, why = self._decide(120, msg, selfcheck=self._rec())
+        self.assertFalse(ok)
+        self.assertIn("复评后收批不带自查字段", why)
+        self.assertNotIn("必须再评一轮", why)
+        self.assertNotIn("本批有 blocker 修复", why)
+        # 同一份 trailer 去掉 `· 自查` 就是复评后收批的合法形态(首轮修过 blocker 也放行)
+        ok, why = self._decide(120, msg.replace(" · 自查 12 行", ""))
+        self.assertTrue(ok, why)
+        self.assertNotIn("自查", why)
 
     def test_snapshot_guard_small_cache_ok(self):
         """缓存守卫正面: 仓库内正常小缓存 → 不拦截(False), 允许后续正常解析。"""
@@ -2554,7 +3219,8 @@ class TraceGateTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertIn(stale, proc.stdout)
         self.assertIn("重跑", proc.stdout)
-        self.assertIn("复评", proc.stdout)
+        self.assertIn("去向行", proc.stdout)  # 出路按去向行定去留, 不再写死「补一轮复评」
+        self.assertNotIn("复评", proc.stdout)
 
     def test_sensitive_batch_with_trailer_and_matching_base_passes(self):
         """敏感面 x 基比对(端到端): 敏感路径在场 + trailer 齐全 + 基与闸门同源现算一致 -> 放行。
@@ -2587,6 +3253,43 @@ class TraceGateTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 3, proc.stdout)
         self.assertIn("安全敏感面", proc.stdout)
         self.assertIn("评审留痕[待评审]:", proc.stdout)
+
+    def test_zero_line_sensitive_batch_without_claim_is_pending_rc3(self):
+        """0 行批触敏感面仍须 `Review:` trailer(D11 收窄后保留), 端到端经 sensitive_hit/main: 未跟踪的空
+        auth.py 实算 0 行, 路径词命中 -> 不走 0 行静默短路, 无评审主张 -> rc=3 待评审并点名路径; 写全字段
+        trailer -> rc=0(敏感面强制的是「必须评」而非「必红」)。"""
+        (self.tmp / "auth.py").write_text("", encoding="utf-8")
+        proc = _run_trace(self.tmp, self._msg("加了个空壳\n"))
+        self.assertEqual(proc.returncode, 3, proc.stdout)
+        self.assertIn("安全敏感面", proc.stdout)
+        self.assertIn("auth.py", proc.stdout)
+        msg = f"评\n\nReview: 空壳 · 0 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 {self._batch_hash()}\n"
+        proc = _run_trace(self.tmp, self._msg(msg))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "")
+
+    def test_gate_and_pack_report_same_sensitive_surface(self):
+        """闸门与 pack 同值(D11: 两处共用 review_content.sensitive_batch): 新增行关键词(路径不含标记词)
+        在 pack 亮敏感面, 闸门无主张时点名同一路径; 同一句写进 md 就两处都不亮。"""
+        self._append(3)
+        path = self.tmp / "app.py"
+        path.write_text(path.read_text(encoding="utf-8") + 'PASSWORD_HASH = "x"\n', encoding="utf-8")
+        pack = _run_script("pack", "--root", str(self.tmp))
+        self.assertEqual(pack.returncode, 0, pack.stderr)
+        self.assertEqual(_line_of(pack.stdout, "安全敏感面:"), "安全敏感面: app.py")
+        proc = _run_trace(self.tmp, self._msg("改\n"))
+        self.assertEqual(proc.returncode, 3, proc.stdout)
+        self.assertIn("触碰安全敏感面: app.py", proc.stdout)
+        self.assertNotIn("未留痕", proc.stdout)
+        path.write_text("A = 1\n", encoding="utf-8")  # 撤掉代码里的那一行
+        (self.tmp / "notes.md").write_text("password = 'doc'\n", encoding="utf-8")  # 同一句写进文档
+        pack = _run_script("pack", "--root", str(self.tmp))
+        self.assertEqual(pack.returncode, 0, pack.stderr)
+        self.assertEqual(_line_of(pack.stdout, "安全敏感面:"), "安全敏感面: 无")
+        proc = _run_trace(self.tmp, self._msg("改\n"))
+        self.assertEqual(proc.returncode, 3, proc.stdout)  # 仍有 1 行可评改动, 照样待评审
+        self.assertIn("未留痕", proc.stdout)
+        self.assertNotIn("安全敏感面", proc.stdout)
 
     def test_historical_skip_still_anchors_without_retroaction(self):
         """D8 回归: 历史 Review-Skip 提交在锚点 walk 照旧识别(不追溯重判) —— 它之后的无 trailer
@@ -2744,7 +3447,7 @@ class TraceGateTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertIn(stale, proc.stdout)
         self.assertIn("重跑", proc.stdout)
-        self.assertIn("复评", proc.stdout)
+        self.assertIn("去向行", proc.stdout)
         msg = f"换图\n\nReview: 换图 · 0 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 {fresh}\n"
         proc = _run_trace(self.tmp, self._msg(msg))
         self.assertEqual(proc.returncode, 0, proc.stdout)
@@ -2795,11 +3498,12 @@ class TraceGateTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertEqual(proc.stdout.strip(), "")  # 通过仍静默(v3 契约不变)
 
-    def test_selfcheck_sensitive_batch_from_pack_blocks(self):
-        """pack 真写批级敏感面 → 闸门真读同一份缓存 → `· 自查` 判红(敏感面整链, 不只 increment)。
+    def test_selfcheck_sensitive_batch_from_pack_allows_selfcheck(self):
+        """pack 真写批级敏感面 → 闸门真读同一份缓存 → 敏感面不再否决 `· 自查`(计划 26-12-13-1355 D6):
+        两轮 pack 取「允许」, trailer 声明增量与 pack 现算一致 -> rc=0 且静默。
 
-        与上一例同结构: 两轮 pack 取「关闭」, trailer 声明增量与 pack 现算一致 —— 此时唯一红因
-        必须是记录里的批级敏感面, 而不是增量/形状/无记录。
+        与上一例同结构, 唯一差异是首轮批里有敏感行: pack 照旧把敏感面记进快照(前置自证),
+        闸门读到 sensitive 非空的记录也放行 —— 否决只剩红线与增量/形状/无记录。
         """
         self._append(9)
         path = self.tmp / "app.py"
@@ -2810,13 +3514,14 @@ class TraceGateTest(unittest.TestCase):
         self._append(5)
         second = _run_script("pack", "--root", str(self.tmp))
         self.assertEqual(second.returncode, 0, second.stderr)
-        self.assertIn("自查通道: 关闭", _line_of(second.stdout, "增量:"))
+        self.assertIn("自查通道: 允许", _line_of(second.stdout, "增量:"))
+        snapshot = json.loads((self.tmp / ".review-cache" / "snapshot.json").read_text(encoding="utf-8"))
+        self.assertEqual(snapshot["entries"][-1]["sensitive"], ["app.py"])  # 记录照旧带着敏感面
         msg = (f"修\n\nReview: 本批 · 15 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · "
                f"基 {self._batch_hash()} · 自查 5 行\n")
         proc = _run_trace(self.tmp, self._msg(msg))
-        self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertIn("安全敏感面", proc.stdout)
-        self.assertIn("app.py", proc.stdout)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "")  # 通过仍静默(v3 契约不变)
 
     def test_selfcheck_without_cache_blocks(self):
         """删掉 .review-cache 后同一份 `· 自查 5 行` trailer → rc=1(fail-closed, 不猜增量)。"""
@@ -2860,6 +3565,26 @@ class TraceGateTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertIn("无 pack 快照记录", proc.stdout)
         self.assertNotIn("首轮", proc.stdout)  # 不是误用 A 的记录(那会报「只有首轮快照」)
+
+    def test_selfcheck_trailer_after_rereview_blocks(self):
+        """复评后收批的 trailer 不带自查字段(端到端): `· 轮 2 · 自查 5 行` → rc=1 且原因写「复评后收批不带
+        自查字段」(计划 26-12-13-1355 D6); 同一批去掉 `· 自查` → rc=0 且静默(复评后收批是合法形态)。"""
+        self._append(10)
+        self.assertEqual(_run_script("pack", "--root", str(self.tmp)).returncode, 0)
+        self._append(5)
+        second = _run_script("pack", "--root", str(self.tmp))
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("增量: 5 行", _line_of(second.stdout, "增量:"))
+        with_selfcheck = (
+            f"修\n\nReview: 本批 · 15 行 · blocker 0 · 修 2 · 入池 0 · 检 2/2 · "
+            f"基 {self._batch_hash()} · 轮 2 · 自查 5 行\n"
+        )
+        proc = _run_trace(self.tmp, self._msg(with_selfcheck))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("复评后收批不带自查字段", proc.stdout)
+        proc = _run_trace(self.tmp, self._msg(with_selfcheck.replace(" · 自查 5 行", "")))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "")
 
     # ---- 齐平字段弱校验(计划 26-11-07-0201 落点 3): 不强制存在、不验真值, 只查格式; 异常仅 [warn] 不判红
 
@@ -3005,7 +3730,11 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertEqual(finding["claims"], ["问题一句话"])
         self.assertEqual(finding["verdict"]["state"], "pass")
         self.assertTrue(finding["verdict"]["at"])
-        self.assertNotIn("disposition", finding)
+        # 入账即带初值处置(计划 26-12-13-1355 D12): 相关 + major -> fix, 写入方是脚本
+        self.assertEqual(finding["disposition"]["state"], "fix")
+        self.assertEqual(finding["disposition"]["note"], "")
+        self.assertTrue(finding["disposition"]["at"])
+        self.assertEqual(finding["disposition"]["by"], "script")
 
     def test_ingest_initializes_dispatch_shell_ledger(self):
         # B2 dispatch 契约: 先建空台账(0 字节 / {} / 只写 findings=[])纳入 manifest,
@@ -3060,12 +3789,14 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertEqual(strict.returncode, 1, strict.stdout + strict.stderr)
         ledger = self._ledger()
         self.assertEqual([f["verdict"]["state"] for f in ledger["findings"]], ["pass", "refute"])
+        # refute 不写处置(它本来就不进 修/入池); 过检的那条带初值 fix -> 入账后 修 已是 1
+        self.assertNotIn("disposition", ledger["findings"][1])
 
         self._set_post("r1", "pass")
         counted = self._handoff("counts")
         self.assertEqual(counted.returncode, 0, counted.stderr)
         # 检T 含 REFUTE, 检P 只数 pass: 两值可不等(P < T)
-        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 1/2 / 轮 1")
+        self.assertEqual(counted.stdout.strip(), "修 1 / 入池 0 / 检 1/2 / 轮 1")
 
     def test_empty_array_is_legal(self):
         self._write_inbox(1, "正确性", [])
@@ -3190,7 +3921,8 @@ class HandoffFindingsTest(unittest.TestCase):
         self._set_post("r1", "pass")
         counted = self._handoff("counts")
         self.assertEqual(counted.returncode, 0, counted.stderr)
-        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 2/2 / 轮 1")
+        # 两条都是 相关 + major: 入账初值 fix, 不经 disp 修 就是 2
+        self.assertEqual(counted.stdout.strip(), "修 2 / 入池 0 / 检 2/2 / 轮 1")
 
     def test_ingest_defaults_to_latest_existing_run_without_new_run(self):
         self._write_inbox(1, "正确性", [self._finding()])
@@ -3233,7 +3965,8 @@ class HandoffFindingsTest(unittest.TestCase):
         self._set_post("r2", "pass")
         counted = self._handoff("counts")
         self.assertEqual(counted.returncode, 0, counted.stderr)
-        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 2/2 / 轮 2")
+        # R1 minor + R2 major, 都相关: 两条初值都是 fix
+        self.assertEqual(counted.stdout.strip(), "修 2 / 入池 0 / 检 2/2 / 轮 2")
 
     def test_live_re_report_is_not_merged_into_void_run(self):
         self._write_ledger(
@@ -3286,8 +4019,8 @@ class HandoffFindingsTest(unittest.TestCase):
 
         counted = self._handoff("counts")
         self.assertEqual(counted.returncode, 0, counted.stderr)
-        # void 轮条目被排除, 活轮重报照实计数
-        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 1/1 / 轮 1")
+        # void 轮条目被排除, 活轮重报照实计数(活轮这条 相关 + major, 入账初值 fix)
+        self.assertEqual(counted.stdout.strip(), "修 1 / 入池 0 / 检 1/1 / 轮 1")
 
     def test_explicit_file_under_r2_lands_r2_and_brief_stays_current(self):
         self._write_inbox(1, "正确性", [self._finding()])
@@ -3301,11 +4034,12 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertEqual(sorted(ledger["runs"]), ["r1", "r2"])
         self.assertEqual(ledger["findings"][-1]["run"], "r2")
 
-        # brief 落当前轮 r2, 不再预开到 r3
-        brief = self._handoff("brief", "--for", "verify")
+        # brief 落当前轮 r2, 不再预开到 r3(复评形态的文件名仍是 brief-rereview.md)
+        brief = self._handoff("brief", "--for", "rereview")
         self.assertEqual(brief.returncode, 0, brief.stdout + brief.stderr)
         out = Path(brief.stdout.strip())
         self.assertEqual(out.parent.name, "r2")
+        self.assertEqual(out.name, "brief-rereview.md")
         self.assertTrue(out.is_file())
 
     # ---- counts 闸
@@ -3479,6 +4213,11 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertEqual(proc.stdout.strip(), "修 1 / 入池 0 / 检 1/1 / 轮 1")
 
     def test_rounds_count_only_review_and_rereview(self):
+        """轮口径不变: 非 void 的 review + rereview 才计轮。
+
+        形态合一(计划 26-12-13-1355 D6)之后新台账里不会再有 kind=verify 的轮; 这里钉的是**旧台账**:
+        合一之前留下的 verify 轮照常解析(不报错、不挡计数), 照旧不计入轮数。
+        """
         self._write_ledger(
             {
                 "anchor":
@@ -3661,6 +4400,7 @@ class HandoffFindingsTest(unittest.TestCase):
         for fid in ("F1", "F2"):
             self.assertEqual(findings[fid]["disposition"]["note"], "复核后裁决")
             self.assertTrue(findings[fid]["disposition"]["at"])
+            self.assertEqual(findings[fid]["disposition"]["by"], "agent", "disp 回写的处置, 写入方记 agent")
 
         # 未知 id -> rc=2, 且不落任何新裁决
         before = self._ledger()
@@ -3679,6 +4419,7 @@ class HandoffFindingsTest(unittest.TestCase):
             (),
             ("disp", ),
             ("brief", "--for", "bogus"),
+            ("brief", "--for", "verify"),
             ("ingest", "--window", "0"),
             ("ingest", "--window", "101"),
             ("ingest", "--window", "x"),
@@ -3689,14 +4430,140 @@ class HandoffFindingsTest(unittest.TestCase):
                 self.assertIn("下一步:", proc.stderr)
         self.assertEqual(self._handoff("--help").returncode, 0)
 
+    # ---- 处置初值(计划 26-12-13-1355 D12): 入账即带初值, 主 agent 不同意才用 disp 改
+
+    def _counts_line(self) -> str:
+        """post 置 pass 后取 counts 那一行(处置初值是否进了 修/入池 由它作证)。"""
+        self._set_post("r1", "pass")
+        proc = self._handoff("counts")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.strip()
+
+    def test_ingest_seeds_initial_disposition_by_rule(self):
+        """初值规则(从上往下第一条命中): 引文没过校验(refute)不写处置; nit 不论相关性记 nit;
+        不相关记 issue(严重度再高也一样); 其余(相关且非 nit, 不论 blocker/major/minor)记 fix。
+        写入方一律 script, note 留空, at 有值。"""
+        spec = (  # (quote, line, severity, relevance, 期望处置; None = 不写处置)
+            ("line one", 1, "blocker", "相关", "fix"),
+            ("line two", 2, "major", "相关", "fix"),
+            ("line three", 3, "minor", "相关", "fix"),
+            ("line four", 4, "blocker", "不相关", "issue"),
+            ("line five", 5, "minor", "不相关", "issue"),
+            ("line six", 6, "nit", "相关", "nit"),
+            ("line seven", 7, "nit", "不相关", "nit"),
+            ("no such quote in app", 1, "major", "相关", None),
+        )
+        self._write_inbox(1, "正确性", [self._finding(quote=q, line=n, severity=s, relevance=r) for q, n, s, r, _ in spec])
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        findings = self._ledger()["findings"]
+        for finding, (quote, _line, severity, relevance, expected) in zip(findings, spec):
+            with self.subTest(quote=quote, severity=severity, relevance=relevance):
+                self.assertEqual(finding["verdict"]["state"], "refute" if expected is None else "pass")
+                if expected is None:
+                    self.assertNotIn("disposition", finding)  # refute 不写处置, 本来就不进 修/入池
+                    continue
+                self.assertEqual(finding["disposition"]["state"], expected)
+                self.assertEqual(finding["disposition"]["by"], "script")
+                self.assertEqual(finding["disposition"]["note"], "")
+                self.assertTrue(finding["disposition"]["at"])
+        # 修 3(fix) / 入池 2(issue); nit 与 refute 不进这两个数, 检P 只数 pass(7)、检T 含 refute(8)
+        self.assertEqual(self._counts_line(), "修 3 / 入池 2 / 检 7/8 / 轮 1")
+
+    def test_reingest_reseeds_when_merge_changes_severity_or_relevance(self):
+        """同轮再次入账: 合并后严重度或相关性变了, 脚本初值按新值重算(写入方仍是 script)。"""
+        def pair(severity: str, relevance: str) -> list[dict]:
+            return [
+                self._finding(quote="line two", line=2, severity=severity, claim="A 视角"),
+                self._finding(quote="line six", line=6, relevance=relevance, claim="C 视角"),
+            ]
+
+        self._write_inbox(1, "正确性", pair("nit", "不相关"))
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        self.assertEqual([f["disposition"]["state"] for f in self._ledger()["findings"]], ["nit", "issue"])
+        # 另一面交件: 同引文报 major(合并取高) / 标相关(合并取相关); 正确性旧件重放不改值
+        self._write_inbox(1, "安全", pair("major", "相关"))
+        second = self._handoff("ingest")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        findings = self._ledger()["findings"]
+        self.assertEqual([(f["severity"], f["relevance"]) for f in findings], [("major", "相关")] * 2)
+        self.assertEqual(
+            [(f["disposition"]["state"], f["disposition"]["by"]) for f in findings], [("fix", "script")] * 2
+        )
+        self.assertEqual(self._counts_line(), "修 2 / 入池 0 / 检 2/2 / 轮 1")
+
+    def _ingest_pair_then_disp_first(self) -> Path:
+        """两条 相关+major 入账(初值都是 fix), 再用 disp 把 F1 改成入池; 返回收件路径供再次入账。"""
+        path = self._write_inbox(
+            1, "正确性", [self._finding(quote="line two", line=2),
+                       self._finding(quote="line six", line=6)]
+        )
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        self.assertEqual(self._handoff("disp", "--set", "F1=issue", "--note", "计划外, 入池").returncode, 0)
+        return path
+
+    def test_agent_disposition_survives_reingest(self):
+        """agent 用 disp 改成入池后再次入账不被覆盖(可重入收轮依赖的性质):
+        agent 写过的处置整块原样保留(含 note 与 at); 没有 by 键的旧处置同样按 agent 写的处理。"""
+        path = self._ingest_pair_then_disp_first()
+        # 旧台账形态: F2 的处置没有 by 键(初值机制落地之前由 disp 写入)
+        ledger = self._ledger()
+        ledger["findings"][1]["disposition"] = {"state": "drop", "note": "旧台账裁决", "at": "26-11-29-0700"}
+        self._write_ledger(ledger)
+        before = [f["disposition"] for f in self._ledger()["findings"]]
+
+        again = self._handoff("ingest", "--file", str(path))
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertEqual([f["disposition"] for f in self._ledger()["findings"]], before, "再次入账不得覆盖 agent 写的处置")
+        self.assertEqual(self._counts_line(), "修 0 / 入池 1 / 检 2/2 / 轮 1")
+
+    def test_reingest_refute_withdraws_script_disposition_only(self):
+        """引文校验从 pass 翻成 refute: 脚本初值随之撤掉(refute 不带处置); agent 写过的处置照留。"""
+        path = self._ingest_pair_then_disp_first()
+        # 两条引文所在的行都被改掉 -> 再次入账两条都翻 refute
+        self.app.write_text(
+            "line one\nchanged two\nline three\nline four\nline five\nchanged six\n"
+            "line seven\nline eight\n",
+            encoding="utf-8",
+        )
+        proc = self._handoff("ingest", "--file", str(path))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(proc.stdout.count("[REFUTE]"), 2, proc.stdout)
+        agent_written, script_written = self._ledger()["findings"]
+        self.assertEqual(
+            (agent_written["disposition"]["state"], agent_written["disposition"]["by"]), ("issue", "agent")
+        )
+        self.assertNotIn("disposition", script_written)
+        self.assertEqual(self._counts_line(), "修 0 / 入池 0 / 检 0/2 / 轮 1")
+
+    def test_brief_fix_lists_initial_fix_without_disp(self):
+        """brief --for fix 不经 disp 就列出初值为 fix 的发现; 初值 issue / nit 的不进清单。"""
+        self._write_inbox(
+            1,
+            "正确性",
+            [
+                self._finding(quote="line two", line=2, claim="要修"),
+                self._finding(quote="line six", line=6, relevance="不相关", claim="计划外"),
+                self._finding(quote="line eight", line=8, severity="nit", claim="风格"),
+            ],
+        )
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        proc = self._handoff("brief", "--for", "fix")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        text = Path(proc.stdout.strip()).read_text(encoding="utf-8")
+        self.assertEqual({fid for fid in ("F1", "F2", "F3") if f"- {fid} " in text}, {"F1"}, text)
+
     # ---- brief
 
-    def test_brief_three_forms(self):
+    def test_brief_two_forms(self):
+        """形态合一(计划 26-12-13-1355 D6): brief 只剩 fix 与 rereview 两种, 各生成一次并断言含台账清单
+        路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; rereview 带 pre 首行
+        纪律且离线 unverified 放行, fix 带复评另开新 run 纪律)。"""
         self._write_inbox(1, "正确性", [self._finding()])
         self.assertEqual(self._handoff("ingest").returncode, 0)
         self.assertEqual(self._handoff("disp", "--set", "F1=fix").returncode, 0)
 
-        for form in ("fix", "verify", "rereview"):
+        for form in ("fix", "rereview"):
             with self.subTest(form=form):
                 proc = self._handoff("brief", "--for", form)
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -3711,18 +4578,28 @@ class HandoffFindingsTest(unittest.TestCase):
                 self.assertIn("回报格式", text)  # 回报格式
                 self.assertIn("F1", text)
                 self.assertIn("control/dispatch.md", text)  # 派遣单互认(B2 的 pre 自检/契约入口)
+                self.assertNotIn("定点核验", text)  # 形态合一后 brief 里不再有这个分支
                 if form == "fix":
                     self.assertIn("另跑 review.dispatch 开新 run", text)
+                    self.assertIn("--kind rereview", text)  # 复评只有 rereview 一种 kind
+                    self.assertIn("看去向行", text)  # 修完的去留由 pack 去向行给, 不再让修复者自己套扳机
                 else:
                     self.assertIn("pre-<face>.txt", text)
                     self.assertIn("首行", text)
                     self.assertIn("unverified", text)  # 离线首行按 unverified 放行, 不与作废混写
+                    self.assertIn("例: 闭合 2 / 未闭合 1 / 新增 0", text)  # 回报按闭合/未闭合/新增, 不是整批重报
 
     def test_brief_forms_split_by_disposition(self):
-        def finding(fid: str, disposition: str | None) -> dict:
+        """两种形态按 disposition 分化, rereview 钉合并后的新清单口径(计划 26-12-13-1355 D6)。
+
+        fix = 只列处置 fix 的过检条目; rereview = 上轮存活发现 = 过检且处置不是 drop(未裁决也算存活),
+        显式 drop 的不列, REFUTE 不列, 作废轮的条目不列。范围句 = 只答闭合与否 + 增量新问题, 不重开
+        全批清单 —— 原 rereview 的「整批过滤 diff + 只报新增 + 校验上轮未回退」形态已并入这一种, 不再出现。
+        """
+        def finding(fid: str, run: str, disposition: str | None, verdict: str = "pass") -> dict:
             item = {
                 "id": fid,
-                "run": "r1",
+                "run": run,
                 "file": "src/app.py",
                 "line": 2,
                 "quote": "line two",
@@ -3730,7 +4607,7 @@ class HandoffFindingsTest(unittest.TestCase):
                 "claims": [f"{fid} claim"],
                 "fix": f"{fid} 修法",
                 "verdict": {
-                    "state": "pass"
+                    "state": verdict
                 },
             }
             if disposition is not None:
@@ -3739,34 +4616,89 @@ class HandoffFindingsTest(unittest.TestCase):
 
         self._write_ledger(
             {
-                "anchor": self.ANCHOR,
-                "base_hash": "",
-                "runs": {
-                    "r1": {
-                        "kind": "review",
-                        "void": False,
-                        "verify": {
-                            "post": "pass"
-                        }
-                    }
-                },
-                "findings": [finding("F1", "fix"), finding("F2", None),
-                             finding("F3", "drop")],
+                "anchor":
+                    self.ANCHOR,
+                "base_hash":
+                    "",
+                "runs":
+                    {
+                        # 作废重派的老轮: 它的条目不进任何下游清单(与 counts 只数非 void run 同口径)
+                        "r1": {
+                            "kind": "review",
+                            "void": True
+                        },
+                        "r2": {
+                            "kind": "review",
+                            "void": False,
+                            "verify": {
+                                "post": "pass"
+                            }
+                        },
+                    },
+                "findings":
+                    [
+                        finding("F1", "r2", "fix"),
+                        finding("F2", "r2", None),
+                        finding("F3", "r2", "drop"),
+                        finding("F4", "r2", "issue"),
+                        finding("F5", "r2", "nit"),
+                        finding("F6", "r2", "fix", verdict="refute"),
+                        finding("F7", "r1", "fix"),
+                    ],
             }
         )
         texts = {}
-        for form in ("fix", "verify", "rereview"):
+        for form in ("fix", "rereview"):
             proc = self._handoff("brief", "--for", form)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            texts[form] = Path(proc.stdout.strip()).read_text(encoding="utf-8")
+            out = Path(proc.stdout.strip())
+            self.assertEqual(out.parent.name, "r2", "brief 落台账当前轮 r2")
+            texts[form] = out.read_text(encoding="utf-8")
 
         def listed(text: str) -> set[str]:
-            return {fid for fid in ("F1", "F2", "F3") if f"- {fid} " in text}
+            return {fid for fid in ("F1", "F2", "F3", "F4", "F5", "F6", "F7") if f"- {fid} " in text}
 
         self.assertEqual(listed(texts["fix"]), {"F1"}, texts["fix"])
-        self.assertEqual(listed(texts["verify"]), {"F1", "F2"}, texts["verify"])
-        self.assertEqual(listed(texts["rereview"]), {"F1", "F2", "F3"}, texts["rereview"])
+        self.assertEqual(listed(texts["rereview"]), {"F1", "F2", "F4", "F5"}, texts["rereview"])
         self.assertIn("修法: F1 修法", texts["fix"])
+        rereview = texts["rereview"]
+        self.assertIn("# 评审下游单: rereview", rereview)
+        self.assertIn("brief-rereview.md", rereview)
+        self.assertNotIn("brief-verify", rereview)
+        self.assertIn("只答上轮存活发现是否闭合 + 增量 diff 里的新问题; 不重开全批清单。", rereview)
+        self.assertNotIn("只报新增改动里的新问题", rereview)  # 旧的整批复评形态不再出现
+        self.assertNotIn("校验上轮发现未被回退", rereview)
+        self.assertIn("例: 闭合 2 / 未闭合 1 / 新增 0", rereview)
+
+    def test_brief_rejects_retired_verify_form(self):
+        """--for verify 已并入 rereview(D6): rc=2 用法错误, 提示改用 rereview, 且不落任何 brief 文件。"""
+        self._write_inbox(1, "正确性", [self._finding()])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        proc = self._handoff("brief", "--for", "verify")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("定点核验已并入复评", proc.stderr)
+        self.assertIn("--for rereview", proc.stderr)
+        self.assertIn("下一步:", proc.stderr)
+        self.assertEqual([p.name for p in (self.batch / "r1").iterdir()], ["inbox"], "不得落 brief-verify.md")
+
+    def test_brief_direct_call_rejects_retired_verify_form(self):
+        """编程面直调 cmd_brief(绕过 argparse): 同样 rc=2 并给去向 —— 后续批次的开轮命令自动带上轮清单
+        时走的就是这条路径, 不能因为没经过 choices 就把 verify 当成合法形态生成文件。"""
+        self._write_inbox(1, "正确性", [self._finding()])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        mod = _load_handoff()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+            mod.cmd_brief(argparse.Namespace(for_="verify", batch=None, root=str(self.root)))
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("定点核验已并入复评", err.getvalue())
+        self.assertIn("--for rereview", err.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+            mod.cmd_brief(argparse.Namespace(for_="bogus", batch=None, root=str(self.root)))
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("--for 非法", err.getvalue())
+        self.assertEqual([p.name for p in (self.batch / "r1").iterdir()], ["inbox"])
 
     def test_brief_refuses_void_current_run(self):
         self._write_ledger(
@@ -3787,6 +4719,196 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertIn("本轮已作废, 不得写入 brief", proc.stderr)
         self.assertIn("先跑 review.dispatch 开新轮", proc.stderr)
         self.assertFalse((self.batch / "r1" / "brief-fix.md").exists())
+
+    # ---- 去向事实(计划 26-12-13-1355 D6): 已收轮数 / 最新一轮 blocker 修复数 / 最新一轮是否已收
+
+    def _run_record(self, kind: str, post: str | None = "pass", void: bool = False) -> dict:
+        run = {"kind": kind, "faces": [], "void": void}
+        if post is not None:
+            run["verify"] = {"post": post}
+        return run
+
+    def _ledger_finding(
+        self,
+        fid: str,
+        run: str,
+        severity: str = "major",
+        disposition: str | None = "fix",
+        verdict: str = "pass"
+    ) -> dict:
+        item = {
+            "id": fid,
+            "run": run,
+            "file": "src/app.py",
+            "line": 2,
+            "quote": "line two",
+            "severity": severity,
+            "claims": [fid],
+            "fix": fid,
+            "verdict": {
+                "state": verdict
+            },
+        }
+        if disposition is not None:
+            item["disposition"] = {"state": disposition, "note": "", "at": "26-11-29-0700"}
+        return item
+
+    def _facts_of(self, mod, runs: dict, findings: list) -> tuple[str, int, int]:
+        return mod.round_facts({"anchor": self.ANCHOR, "base_hash": "", "runs": runs, "findings": findings})
+
+    def test_round_facts_count_collected_rounds_and_latest_blocker_fixes(self):
+        """round_facts: 已收轮数 = 非 void 的 review + rereview; blocker 修复数只数最新一条非 void 轮里
+        「严重度 blocker、过检、处置 fix」的发现 —— 入池的 / 未裁决的 / 没过检的 / 非 blocker 的都不算。"""
+        mod = _load_handoff()
+        runs = {"r1": self._run_record("review"), "r2": self._run_record("rereview")}
+        facts = self._facts_of(
+            mod,
+            runs,
+            [
+                self._ledger_finding("F1", "r1", severity="blocker"),  # 首轮的 blocker: 已被复评核过, 不算
+                self._ledger_finding("F2", "r2", severity="major"),
+                self._ledger_finding("F3", "r2", severity="blocker"),
+                self._ledger_finding("F4", "r2", severity="blocker", disposition="issue"),  # 入池的 blocker 不算修
+                self._ledger_finding("F5", "r2", severity="blocker", disposition=None),  # 未裁决不算修
+                self._ledger_finding("F6", "r2", severity="blocker", verdict="refute"),  # 没过检不算
+                self._ledger_finding("F7", "r2", severity="minor"),
+            ]
+        )
+        self.assertEqual(facts, (mod.FACTS_COLLECTED, 2, 1), facts)
+
+    def test_round_facts_blocker_counts_only_in_latest_live_round(self):
+        """blocker 在最新一轮算、在更早一轮不算: 同一条 blocker 修复, 落在首轮 -> 不算(复评已核过),
+        落在复评轮 -> 算(之后又修了 blocker, 须再核一轮)。"""
+        mod = _load_handoff()
+        runs = {"r1": self._run_record("review"), "r2": self._run_record("rereview")}
+        early = self._facts_of(mod, runs, [self._ledger_finding("F1", "r1", severity="blocker")])
+        self.assertEqual(early, (mod.FACTS_COLLECTED, 2, 0), early)
+        latest = self._facts_of(mod, runs, [self._ledger_finding("F1", "r2", severity="blocker")])
+        self.assertEqual(latest, (mod.FACTS_COLLECTED, 2, 1), latest)
+        # 两条都在最新一轮: 计 2
+        both = self._facts_of(
+            mod, runs, [
+                self._ledger_finding("F1", "r2", severity="blocker"),
+                self._ledger_finding("F2", "r2", severity="blocker")
+            ]
+        )
+        self.assertEqual(both, (mod.FACTS_COLLECTED, 2, 2), both)
+
+    def test_round_facts_uncollected_is_open_and_fail_closed(self):
+        """未收(有非 void 轮没有 pass|unverified 的 post / 只有作废轮 / 一条轮都没有) -> (open|none, 0, 0):
+        轮数恒 0, 交给去向判定直接被拒(ValueError) —— 调用方拿不到可以据以下结论的轮数(fail-closed)。"""
+        mod = _load_handoff()
+        content = _load_content()
+        cases = (
+            ("首轮没跑 post", {
+                "r1": self._run_record("review", post=None)
+            }, mod.FACTS_OPEN),
+            (
+                "复评轮没跑 post", {
+                    "r1": self._run_record("review"),
+                    "r2": self._run_record("rereview", post=None)
+                }, mod.FACTS_OPEN
+            ),
+            ("post 是 anomaly", {
+                "r1": self._run_record("review", post="anomaly")
+            }, mod.FACTS_OPEN),
+            ("只有作废轮", {
+                "r1": self._run_record("review", void=True)
+            }, mod.FACTS_OPEN),
+            ("一条轮都没有", {}, mod.FACTS_NONE),
+        )
+        for name, runs, expected in cases:
+            with self.subTest(case=name):
+                facts = self._facts_of(mod, runs, [self._ledger_finding("F1", "r1", severity="blocker")])
+                self.assertEqual(facts, (expected, 0, 0), facts)
+                state, rounds, blocker_fix = facts
+                self.assertIn(state, (mod.FACTS_OPEN, mod.FACTS_NONE))
+                with self.assertRaises(ValueError):
+                    content.resolve_after_fix(rounds, 5, blocker_fix > 0, 100)  # 0 轮: 判定拒绝, 不落成任何去向
+
+    def test_round_facts_skips_void_rounds_and_follows_counts_fail_closed(self):
+        """编号最大的轮作废了(作废重派后还没开新轮): 事实取自最新一条非 void 轮, post=unverified 也算已收;
+        与 counts 同口径的 fail-closed —— 任一非 void 轮没收都算未收, 不只看编号最大的那条。"""
+        mod = _load_handoff()
+        runs = {
+            "r1": self._run_record("review", post="unverified"),
+            "r2": self._run_record("rereview", void=True),
+        }
+        facts = self._facts_of(
+            mod,
+            runs,
+            [
+                self._ledger_finding("F1", "r1", severity="blocker"),
+                self._ledger_finding("F2", "r2", severity="blocker"),  # 作废轮的条目不算
+            ]
+        )
+        self.assertEqual(facts, (mod.FACTS_COLLECTED, 1, 1), facts)
+        stale = self._facts_of(
+            mod,
+            {
+                "r1": self._run_record("review", post=None),
+                "r2": self._run_record("rereview")
+            },
+            [self._ledger_finding("F1", "r2", severity="blocker")],
+        )
+        self.assertEqual(stale, (mod.FACTS_OPEN, 0, 0), stale)
+
+    def test_round_facts_old_verify_rounds_parse_but_do_not_count(self):
+        """旧台账(形态合一之前留下的 kind=verify 轮): 照常解析不报错; 不计入已收轮数; 它是最新一条非 void
+        轮时 blocker 修复数看它(那时它之后还没有轮核过); 活着的只有 verify 轮时按未收处理。"""
+        mod = _load_handoff()
+        runs = {
+            "r1": self._run_record("review"),
+            "r2": self._run_record("verify"),
+            "r3": self._run_record("rereview"),
+        }
+        facts = self._facts_of(mod, runs, [self._ledger_finding("F1", "r2", severity="blocker")])
+        self.assertEqual(facts, (mod.FACTS_COLLECTED, 2, 0), facts)  # 轮数只数 r1 + r3; 最新是 r3, 无 blocker 修复
+        facts = self._facts_of(mod, runs, [self._ledger_finding("F1", "r3", severity="blocker")])
+        self.assertEqual(facts, (mod.FACTS_COLLECTED, 2, 1), facts)
+        only_verify = self._facts_of(
+            mod,
+            {
+                "r1": self._run_record("review", void=True),
+                "r2": self._run_record("verify")
+            },
+            [self._ledger_finding("F1", "r2", severity="blocker")],
+        )
+        self.assertEqual(only_verify, (mod.FACTS_OPEN, 0, 0), only_verify)
+
+    def test_ledger_facts_reads_disk_and_never_dies(self):
+        """ledger_facts(读盘面): 没有台账 / 空壳 -> none; 结构损坏 -> unreadable —— 不走 _die 的 rc=2、
+        stderr 不留 [FAIL] 行、不改写台账(pack 是提示面); 正常台账与 round_facts 同值。"""
+        mod = _load_handoff()
+        self.assertEqual(mod.ledger_facts(self.root, self.A12), (mod.FACTS_NONE, 0, 0))  # setUp 里没有台账
+        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        for shell in ("", "{}", '{"runs": {}, "findings": []}'):
+            with self.subTest(shell=shell):
+                self.ledger_path.write_text(shell, encoding="utf-8")
+                self.assertEqual(mod.ledger_facts(self.root, self.A12), (mod.FACTS_NONE, 0, 0))
+        for broken in (
+            "not json", "[]", '{"runs": {}, "findings": "oops"}', '{"runs": {"r1": "oops"}, "findings": []}'
+        ):
+            with self.subTest(broken=broken):
+                self.ledger_path.write_text(broken, encoding="utf-8")
+                before = self.ledger_path.read_bytes()
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    facts = mod.ledger_facts(self.root, self.A12)
+                self.assertEqual(facts, (mod.FACTS_UNREADABLE, 0, 0), facts)
+                self.assertEqual(err.getvalue(), "", "软读取不得往 stderr 留 [FAIL] 行")
+                self.assertEqual(self.ledger_path.read_bytes(), before, "软读取不得改写台账")
+        self._write_ledger(
+            {
+                "anchor": self.ANCHOR,
+                "base_hash": "",
+                "runs": {
+                    "r1": self._run_record("review")
+                },
+                "findings": [self._ledger_finding("F1", "r1", severity="blocker")],
+            }
+        )
+        self.assertEqual(mod.ledger_facts(self.root, self.A12), (mod.FACTS_COLLECTED, 1, 1))
 
 
 def _run_dispatch(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
@@ -3943,6 +5065,36 @@ class ReviewDispatchTest(_DispatchFixture):
         self.assertIn("findings/aaaaaaaaaaaa/control/ledger.json", cache_text)
         self.assertNotIn("findings/{}/control/".format(self.a12), cache_text)
 
+    def test_sensitive_hits_share_scan_with_pack_and_gate(self):
+        """派遣单的敏感面与 pack、闸门是同一个扫描函数(D11): 已跟踪只报新增行(没动过的旧 token 行不报)、
+        未跟踪代码/配置看全文并给行号、路径词大小写不敏感; 文档与记账目录不扫。"""
+        (self.root / "src" / "legacy.py").write_text("token = 'old'\n", encoding="utf-8")
+        self.git("add", "src/legacy.py")  # 只提交它: .review-cache/ 与既有脏文件原样留在工作树
+        self.git("commit", "-q", "-m", "legacy")
+        base = self.git("rev-parse", "HEAD")
+        (self.root / "src" / "legacy.py").write_text("token = 'old'\nn = 2\n", encoding="utf-8")
+        (self.root / "src" / "app.py").write_text("line one\nline two\nline three\nSECRET = 'x'\n", encoding="utf-8")
+        (self.root / "src" / "new_mod.py").write_text("a\nb\nTOKEN = 'x'\n", encoding="utf-8")
+        (self.root / "src" / "Token_store.py").write_text("", encoding="utf-8")
+        (self.root / "src" / "AUTH_store.py").write_text("AUTH_MODE = 'off'\n", encoding="utf-8")
+        (self.root / "src" / "notes.md").write_text("password = 'doc'\n", encoding="utf-8")
+        (self.root / "memory-bank" / "issues").mkdir(parents=True)
+        (self.root / "memory-bank" / "issues" / "token_flow.html").write_text("password\n", encoding="utf-8")
+        proc = self.dispatch("--base", base)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        text = (self.control / "dispatch.md").read_text(encoding="utf-8")
+        section = text.split("### 安全敏感面", 1)[1].split("### 红线", 1)[0]
+        self.assertEqual(
+            [l for l in section.splitlines() if l.startswith("- ")],
+            [
+                "- src/AUTH_store.py (路径标记)",
+                "- src/Token_store.py (路径标记)",
+                "- src/app.py:4",
+                "- src/new_mod.py:3",
+            ],
+        )
+        self.assertIn("src/legacy.py", text.split("## 可评文件清单", 1)[1].split("## 敏感面与红线", 1)[0])  # 在清单里, 只是没命中
+
     def test_status_baseline_has_blob_fingerprints(self):
         proc = self.dispatch()
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -4076,14 +5228,36 @@ class ReviewDispatchTest(_DispatchFixture):
         self.assertEqual(sorted(self.ledger()["runs"]), ["r1", "r2"])
 
     def test_kind_recorded_in_ledger_and_pins(self):
-        proc = self.dispatch("--kind", "verify")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        """kind 只剩 review / rereview 两种(定点核验已并入复评): 各开一轮, 台账 runs.<N>.kind 与派遣单
+        KIND 钉逐字一致, 其余 run 形状(faces/void/verify 空壳)不随 kind 变。"""
+        first = self.dispatch()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         run = self.ledger()["runs"]["r1"]
-        self.assertEqual(run["kind"], "verify")
+        self.assertEqual(run["kind"], "review")
         self.assertEqual(run["faces"], ["正确性"])
         self.assertFalse(run["void"])
         self.assertEqual(run["verify"], {}, "dispatch 不得伪造 PASS")
-        self.assertIn("KIND verify", (self.control / "dispatch.md").read_text(encoding="utf-8"))
+        self.assertIn("KIND review", (self.control / "dispatch.md").read_text(encoding="utf-8"))
+        self.close_round(1, self.anchor(first))
+
+        second = self.dispatch("--kind", "rereview")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        run = self.ledger()["runs"]["r2"]
+        self.assertEqual(run["kind"], "rereview", "合并后的复评轮在台账里记 rereview")
+        self.assertEqual(run["faces"], ["正确性"])
+        self.assertFalse(run["void"])
+        self.assertEqual(run["verify"], {}, "dispatch 不得伪造 PASS")
+        self.assertIn("KIND rereview", (self.control / "dispatch.md").read_text(encoding="utf-8"))
+
+    def test_dispatch_rejects_retired_verify_kind(self):
+        """定点核验已并入复评(计划 26-12-13-1355 D6): --kind verify 报用法错误 rc=2 并提示改用 rereview;
+        零副作用(不建批目录), 与其它 rc=2 路径同款 —— 用法错误先于一切 IO。"""
+        proc = self.dispatch("--kind", "verify")
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("定点核验已并入复评", proc.stderr)
+        self.assertIn("--kind rereview", proc.stderr)
+        self.assertIn("下一步:", proc.stderr)
+        self.assertFalse(self.batch.exists(), "退役 kind 的 rc=2 路径不得建批目录")
 
     def test_dispatch_records_offline_probe(self):
         # 远端不可达时派遣不得失败: 记 PROBE offline + TIP -, 由 pre/post 的「无法核实」承接
@@ -4116,6 +5290,7 @@ class ReviewDispatchTest(_DispatchFixture):
     def test_usage_and_contract_errors_have_no_side_effects(self):
         for args in (
             ("--kind", "bogus"),
+            ("--kind", "verify"),
             ("--faces", "a/b"),
             ("--faces", ","),
             ("--faces", "a b"),
@@ -4637,7 +5812,8 @@ class CrossBatchIntegrationTest(_DispatchFixture):
 
         counted = _run_handoff("counts", "--root", str(self.root))
         self.assertEqual(counted.returncode, 0, counted.stdout + counted.stderr)
-        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 2/2 / 轮 1")
+        # 两条都 相关(major + minor): 入账初值 fix, 未经 disp
+        self.assertEqual(counted.stdout.strip(), "修 2 / 入池 0 / 检 2/2 / 轮 1")
 
     def test_counts_reads_b2_verify_state(self):
         self._round()

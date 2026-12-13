@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = ROOT / ".commands" / "review" / "scripts" / "review_dispatch.py"
 _MOD_NAME = "review_dispatch_finalize_test"
 _ANCHOR = "a" * 64
-HINT = "提示: 以上是裁决前快照，disp 后须重跑 review.findings.counts 取最终五值写 trailer"
+HINT = "提示: 以上计数按入账初值处置, 改过处置后重跑 review.findings.counts 取最终五值写 trailer"
 
 
 def _load_dispatch():
