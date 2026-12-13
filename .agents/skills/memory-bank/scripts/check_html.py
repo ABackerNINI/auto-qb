@@ -241,7 +241,10 @@ def is_test_fixture(path: Path, root: Path) -> bool:
 
 # 只有这些 meta 行被改动时, 正文逐字未动 —— v.Nu 的 document 级 error 与本次改动无关。
 # 时间戳改名会同时改 doc-added/doc-updated (补分) 与 doc-refs (改名后的路径), 均在此列。
-_META_ONLY_LINE_RE = re.compile(r'^\s*<meta\s+name="(?:doc-added|doc-updated|doc-refs)"\s+content="[^"]*"\s*>\s*$')
+# doc-see 是相关引用声明 (S1 协议), 只改它同样不动正文, 一并豁免。
+_META_ONLY_LINE_RE = re.compile(
+    r'^\s*<meta\s+name="(?:doc-added|doc-updated|doc-refs|doc-see)"\s+content="[^"]*"\s*>\s*$'
+)
 # 正文中嵌入的 KB 路径也会随改名平移 (<a href>, 认领链文字等)。把日期戳与时刻
 # 归一后比较, 相同即属纯路径平移, 不算正文实质改动 —— v.Nu 的 error 与它无关。
 # 新旧两侧都要抹平: 旧名 `YY-MM-DD-<slug>` / 新名 `YY-MM-DD-HHMM-<slug>`。
@@ -340,7 +343,7 @@ def run_vnu(files: list[Path], root: Path, strict: bool, java: str, *, skip_meta
         files = [p for p in files if p not in meta_only]
         print(
             f"[--] check_html --vnu: 跳过 {len(meta_only)} 个「仅 meta 行改动」HTML "
-            "(diff 只有 doc-refs/doc-added/doc-updated, 正文逐字未动; 存量 error 不重新判): " +
+            "(diff 只有 doc-refs/doc-see/doc-added/doc-updated, 正文逐字未动; 存量 error 不重新判): " +
             ", ".join(rel_posix(p, root) for p in sorted(meta_only, key=lambda p: rel_posix(p, root))[:8]) +
             (" ..." if len(meta_only) > 8 else "")
         )
@@ -414,7 +417,7 @@ def main(argv: list[str] | None = None) -> int:
     vnu = "--vnu" in args
     strict = "--strict" in args
     check_all = "--check" in args or "--all" in args
-    # 全库改名批专用: 跳过「只改 doc-refs/doc-added/doc-updated meta 行」的 HTML。
+    # 全库改名批专用: 跳过「只改 doc-refs/doc-see/doc-added/doc-updated meta 行」的 HTML。
     # 默认关闭 —— 脚本自身/单测行为不变, 只有提交闸门显式开启时才走 git diff 判据
     # (git 子进程在测试期会被 sidefx 台账判越界, 故不能默认跑)。
     skip_meta_only = "--skip-meta-only" in args

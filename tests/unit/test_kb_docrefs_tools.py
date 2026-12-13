@@ -16,7 +16,7 @@
 - test_md_set_refs_fills_empty_placeholder_in_place: 空 `**Refs:**` 占位行原位并值, 全文仅一行声明
 - test_md_set_refs_merges_into_existing: 已有声明行并值不丢旧值, 仍仅一行
 - test_html_set_refs_fills_empty_meta_in_place: 空 doc-refs meta 原位并值, 全文仅一处 meta
-- test_doc_map_flags_duplicate_declarations: 多行声明判红(HTML+md), 干净目录无报
+- test_doc_map_flags_duplicate_declarations: 多行声明判红(HTML doc-refs / doc-see + md), 干净目录无报
 - test_set_doc_refs_claims_bidirectionally: 双向补链 + 幂等重跑无改动 + 声明各仅一处
 - test_set_doc_refs_refuses_missing_target: 目标未落盘整笔拒写(复发 6), 声明方零改动
 - test_set_doc_refs_refuses_frozen_targets: plans/ 目标拒绝 (复发 5 收敛法)
@@ -101,14 +101,18 @@ def test_doc_map_flags_duplicate_declarations(tmp_path: Path) -> None:
         ISSUE_HTML.replace(
             '<meta name="doc-refs" content="">',
             '<meta name="doc-refs" content="">\n<meta name="doc-refs" content="memory-bank/tasks/x.md">'
+        ).replace(
+            "</head>",
+            '<meta name="doc-see" content="">\n<meta name="doc-see" content="memory-bank/plans/p.html">\n</head>'
         ),
         encoding="utf-8"
     )
     (mb / "tasks" / "bad.md").write_text(TASK_MD + "**Refs:** memory-bank/issues/bad.html\n", encoding="utf-8")
     problems = check_duplicate_declarations(mb)
-    assert len(problems) == 2, problems
+    assert len(problems) == 3, problems  # doc-refs 多行 + doc-see 多行 + md **Refs:** 多行
     joined = "\n".join(problems)
     assert "issues/bad.html" in joined and "tasks/bad.md" in joined
+    assert "doc-see" in joined  # doc-see 与 doc-refs 同口径判红
     assert "复发 8" in joined  # 报错必须指向病根形态, 不只报条数
 
 

@@ -19,6 +19,10 @@ kb.pit show cap-counting-index-auto-cap「生成式跨形态视图」条的收�
                       --check 校验双向闭环, 2026-10-03 起; 单点自 tests/test_docs_forms.py 下沉;
                       P2 基数守卫: 机器区 plan/issue 最多一个 task YAML ref, YAML 的 plan/issues
                       必须与该声明一致 (豁免/存量零 ref 不算错)
+    相关引用        : HTML `<meta name="doc-see">` (非认领的相关引用, 仓库根相对, 逗号分隔);
+                      collect_see() 独立收集, 不进 collect() 本体键集合 (本体 7 键是闸门/守阵单点);
+                      单向声明 + 读时对称闭包; --check 校验目标在库内 / 目标存在 / 非自引用 / 不与本件
+                      doc-refs 重叠 (见 check_see_links)
 
 用法 (从仓库根; `<skill-dir>` = 加载 memory-bank skill 时它实际所在的目录):
     python <skill-dir>/scripts/gen_doc_map.py                   默认: 活跃多件专题全行, 完结/单件专题只列名
@@ -66,6 +70,8 @@ KEBAB_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 TASK_UPDATED_RE = re.compile(r"\*\*Updated:\*\*\s*(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?)")
 STAMP_RE = re.compile(r"^(\d\d-\d\d-\d\d)-(\d{4})-")
 HTML_REFS_RE = re.compile(r'<meta name="doc-refs" content="([^"]*)">')
+# 相关引用 (非认领): 形态与 doc-refs 对齐, 只认 HTML 三形态的 meta (见 collect_see / check_see_links)。
+HTML_SEE_RE = re.compile(r'<meta name="doc-see" content="([^"]*)">')
 # `\s*` 会跨行: 空 **Refs:** 行(旧模板默认形态)后随的下一行标题被吞成 ref, 认领链机检误红
 # (issue 26-11-06-0415) —— 只吃同行空白 `[^\S\n]`(含 \r, CRLF 不受影响), 空行即视为未声明。
 TASK_REFS_RE = re.compile(r"^\*\*Refs:\*\*[^\S\n]*(.+)$", re.MULTILINE)
@@ -211,6 +217,23 @@ def collect(mb: Path, problems: list[str] | None = None) -> list[dict]:
     return items
 
 
+def collect_see(mb: Path) -> dict[str, list[str]]:
+    """收集 HTML 三形态声明的 `doc-see` (mb 相对 link -> 相关引用列表, 仓库根相对路径)。
+
+    独立于 collect(): collect() 本体键集合是闸门/守阵消费单点 (7 键), 不得增键
+    (tests/unit/test_kb_nav_data.py::test_doc_map_collect_keys_unchanged 钉死)。
+    声明方只限 plan/report/issue 三族; 未声明或空值的件不进结果。
+    """
+    out: dict[str, list[str]] = {}
+    for kind in ("plans", "reports", "issues"):
+        for path in sorted((mb / kind).glob("*.html")):
+            m = HTML_SEE_RE.search(path.read_text(encoding="utf-8"))
+            refs = split_refs(m.group(1)) if m else []
+            if refs:
+                out[f"{kind}/{path.name}"] = refs
+    return out
+
+
 def group_by_topic(items: list[dict]) -> dict[str, list[dict]]:
     groups: dict[str, list[dict]] = {}
     for item in items:
@@ -233,7 +256,30 @@ def _issue_slugs(refs: list[str]) -> list[str]:
     return slugs
 
 
-def _segments(group: list[dict]) -> str:
+def _see_closure(items: list[dict], see_map: dict[str, list[str]], mb_rel: str) -> dict[str, list[tuple[str, str]]]:
+    """读时对称闭包: 每条 `doc-see` 边正反两向都登记 (声明方 -> 目标, 目标 -> 声明方)。
+
+    只在渲染层算, 不改 items 本体、不写盘 (D6: 单向声明 + 读时对称闭包)。目标可以是
+    memory-bank 内任意件 (task yaml / 坑档 / 切片), 未必在台账 items 里 —— 在册用其 stamp
+    作显示文本, 不在册退回目标 link 本身。返回值: mb 相对 link -> [(显示文本, 目标 link)]。
+    """
+    stamp_by_link = {item["link"]: item["stamp"] for item in items}
+    prefix = f"{mb_rel}/"
+    edges: dict[str, list[str]] = {}
+    for src, sees in see_map.items():
+        for ref in sees:
+            dst = ref[len(prefix):] if ref.startswith(prefix) else ref
+            if dst == src:
+                continue  # 自引用由 check_see_links 判红, 渲染层不画
+            edges.setdefault(src, []).append(dst)
+            edges.setdefault(dst, []).append(src)
+    out: dict[str, list[tuple[str, str]]] = {}
+    for link, related in edges.items():
+        out[link] = [(stamp_by_link.get(r, r), r) for r in sorted(set(related))]
+    return out
+
+
+def _segments(group: list[dict], see_closure: dict[str, list[tuple[str, str]]] | None = None) -> str:
     group = sorted(group, key=lambda i: FORM_ORDER.index(i["form"]))
     parts = []
     for item in group:
@@ -243,6 +289,10 @@ def _segments(group: list[dict]) -> str:
         key = " ".join(str(item.get("key") or "").split())
         if item["form"] == "task" and item["link"].endswith(".yaml") and key:
             seg += f" key={key} issues={','.join(_issue_slugs(item.get('issues') or []))}"
+        # 相关边 (读时闭包, 双向): 每行末追加 see 段, 与认领 (refs) 视觉分开。
+        related = see_closure.get(item["link"]) if see_closure else None
+        if related:
+            seg += " see " + ", ".join(f"[{text}]({link})" for text, link in related)
         parts.append(seg)
     return " ".join(parts)
 
@@ -273,7 +323,7 @@ def _name_list(names: list[str]) -> list[str]:
     return out
 
 
-def render_live(items: list[dict]) -> str:
+def render_live(items: list[dict], see_closure: dict[str, list[tuple[str, str]]] | None = None) -> str:
     """默认视图: **活跃多件专题全行** + 已完结多件专题与单件专题只列名 (轮转)。
 
     只列名的口径沿旧物化版: 单件专题没有跨形态材料可对照, 详细行在各自形态的 `_index.md`;
@@ -292,7 +342,10 @@ def render_live(items: list[dict]) -> str:
         f"## 活跃专题 ({len(live_multi)})",
         "",
     ]
-    out += [f"- **{t}** — {_segments(g)}" for t, g in sorted(live_multi.items(), key=lambda kv: (-len(kv[1]), kv[0]))]
+    out += [
+        f"- **{t}** — {_segments(g, see_closure)}"
+        for t, g in sorted(live_multi.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    ]
     for title, names in ((f"已完结专题 ({len(done_multi)})", done_multi), (f"单件专题 ({len(single)})", single)):
         out += ["", f"## {title}"]
         if names:
@@ -300,7 +353,7 @@ def render_live(items: list[dict]) -> str:
     return "\n".join(out) + "\n"
 
 
-def render_all(items: list[dict]) -> str:
+def render_all(items: list[dict], see_closure: dict[str, list[tuple[str, str]]] | None = None) -> str:
     """全量视图: 等价退役的 `_doc-map.md` 渲染 (多件专题全行 + 单件专题名录)。"""
     groups = group_by_topic(items)
     multi = {t: g for t, g in groups.items() if len(g) > 1}
@@ -313,14 +366,17 @@ def render_all(items: list[dict]) -> str:
         f"## 跨形态专题 (≥2 件) · {len(multi)}",
         "",
     ]
-    out += [f"- **{t}** — {_segments(g)}" for t, g in sorted(multi.items(), key=lambda kv: (-len(kv[1]), kv[0]))]
+    out += [
+        f"- **{t}** — {_segments(g, see_closure)}"
+        for t, g in sorted(multi.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    ]
     out += ["", f"## 单件专题 ({len(single)})"]
     if single:
         out += [""] + _name_list(single)
     return "\n".join(out) + "\n"
 
 
-def render_topic(items: list[dict], key: str) -> int:
+def render_topic(items: list[dict], key: str, see_closure: dict[str, list[tuple[str, str]]] | None = None) -> int:
     groups = group_by_topic(items)
     if key not in groups:
         sys.stderr.write(f"无此专题: {key}\n现有专题 ({len(groups)} 个, 按件数降序):\n")
@@ -329,7 +385,7 @@ def render_topic(items: list[dict], key: str) -> int:
         return 1
     group = groups[key]
     print(f"{key} ({len(group)} 件, {'活跃' if is_live(group) else '已完结'})")
-    print(f"  {_segments(group)}")
+    print(f"  {_segments(group, see_closure)}")
     return 0
 
 
@@ -414,6 +470,7 @@ def check_status_vocabulary(items: list[dict]) -> int:
 
 
 HTML_DOCREFS_ANCHOR = '<meta name="doc-refs"'
+HTML_DOCSEE_ANCHOR = '<meta name="doc-see"'
 MD_REFS_LINE_RE = re.compile(r"^\*\*Refs:\*\*", re.MULTILINE)
 
 
@@ -421,15 +478,23 @@ def check_duplicate_declarations(mb: Path) -> list[str]:
     """重复声明检测 (复发 8 根因的机检, 2026-10-31): 解析器 (search / dict(findall))
 
     只读第一个声明, 多余行静默塌缩 —— 「翻状态时另插一行 doc-refs meta, 模板空值赢过新插行」
-    就是这样静默失效的。HTML 多行 `doc-refs` meta / md 多行 `**Refs:**` 都判红; 病根在
-    声明方: 原位改值 (kb.ref / set_html_meta / md_set_refs 都只动已有声明行), 删多余行。
+    就是这样静默失效的。HTML 多行 `doc-refs` / `doc-see` meta / md 多行 `**Refs:**` 都判红
+    (doc-see 与 doc-refs 同口径); 病根在声明方: 原位改值 (kb.ref / set_html_meta / md_set_refs
+    都只动已有声明行), 删多余行。
     """
     problems: list[str] = []
     for path in sorted(mb.rglob("*.html")):
-        n = path.read_text(encoding="utf-8").count(HTML_DOCREFS_ANCHOR)
+        text = path.read_text(encoding="utf-8")
+        n = text.count(HTML_DOCREFS_ANCHOR)
         if n > 1:
             problems.append(
                 f"{path.relative_to(mb.parent).as_posix()}: {n} 行 doc-refs meta —— 解析器只读第一条"
+                "(空值/旧值赢过新插行, 复发 8 形态); 病根在声明方: 原位改值, 删多余行"
+            )
+        n_see = text.count(HTML_DOCSEE_ANCHOR)
+        if n_see > 1:
+            problems.append(
+                f"{path.relative_to(mb.parent).as_posix()}: {n_see} 行 doc-see meta —— 解析器只读第一条"
                 "(空值/旧值赢过新插行, 复发 8 形态); 病根在声明方: 原位改值, 删多余行"
             )
     for path in sorted(mb.rglob("*.md")):
@@ -496,6 +561,53 @@ def check_claim_chain(items: list[dict], root: Path, mb: Path) -> list[str]:
                 problems.append(f"{self_rel} → {ref}: 目标未反向声明本件 (认领链单向)")
     if not checked:
         problems.append("没有任何件声明引用 —— 认领链守阵失去校验对象")
+    return problems
+
+
+def check_see_links(items: list[dict], root: Path, mb: Path) -> list[str]:
+    """相关引用 (`doc-see`) 校验: 目标在库内 / 存在 / 非自我引用 / 不与本件 `doc-refs` 重叠。
+
+    只对声明过 `doc-see` 的 HTML 三形态件生效 (plan/report/issue), 未声明天然豁免 ——
+    存量 1700+ 文档里零 doc-see 时本函数恒空, 不改既有判据。单向声明: 不校验反向
+    (反向边是读时闭包算出来的, 不是写出来的, 见 `_see_closure`)。目标须落在 memory-bank 内
+    (与「相关引用」目标范围一致, 域外目标在视图里会渲染成错误相对链接); 存在性复用认领链
+    的两支豁免 (`_is_retired_ref` 已知死亡根 / `testing/baselines/` 归档回退与裁剪跳过),
+    但 pitfalls/ 是 doc-see 支持的**活**目标族, 不按死亡根豁免 (指向不存在坑档照常判红)。
+    """
+    problems: list[str] = []
+    mb_rel = mb.relative_to(root).as_posix()
+    see_map = collect_see(mb)
+    for item in items:
+        sees = see_map.get(item["link"])
+        if not sees:
+            continue
+        self_rel = f"{mb_rel}/{item['link']}"
+        refs = item["refs"]
+        for see in sees:
+            if not see.startswith(f"{mb_rel}/"):
+                problems.append(f"{self_rel}: doc-see 目标须在 memory-bank 内 → {see} (见「相关引用」目标范围)")
+                continue
+            if see == self_rel:
+                problems.append(f"{self_rel}: doc-see 指向自己 (自我引用)")
+                continue
+            if see in refs:
+                problems.append(f"{self_rel}: doc-see 与 doc-refs 重叠 → {see} (相关与认领互斥, 二选一)")
+                continue
+            target = root / see
+            if not target.exists() and see.startswith(f"{mb_rel}/testing/baselines/"):
+                # 归档回退 (口径同 check_claim_chain): baselines 老切片外迁进 attachments 后仍写顶层路径。
+                archived = root / f"{mb_rel}/testing/baselines/attachments" / see.rsplit("/", 1)[1]
+                if archived.is_file():
+                    target = archived
+            if (not target.exists() and _is_retired_ref(see, mb_rel) and not see.startswith(f"{mb_rel}/pitfalls/")):
+                continue  # 已知死亡根 (2026-11-08 重构移除); pitfalls/ 是活目标族, 不豁免
+            if not target.exists() and see.startswith(f"{mb_rel}/testing/baselines/"):
+                continue  # 基线切片自动裁剪 (2026-12-11 D8), 按「已知死亡」跳过
+            if not target.exists():
+                hint = ""
+                if VISUAL_SEP_RE.search(see):
+                    hint = " (doc-see 内含视觉分隔符 —— 多目标须英文逗号分隔, 整串被当成了单一路径)"
+                problems.append(f"{self_rel}: doc-see 目标不存在 → {see}{hint}")
     return problems
 
 
@@ -601,7 +713,7 @@ def main() -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="主键纪律 + 认领链双向 + 机器区基数: 缺 doc-topic/Topics、单向链或一个 plan/issue 多个 task YAML 即退码 1 (闸门/守卫用)"
+        help="主键纪律 + 认领链双向 + 机器区基数 + 相关引用: 缺 doc-topic/Topics、单向链、一个 plan/issue 多个 task YAML 或 doc-see 违规即退码 1 (闸门/守卫用)"
     )
     parser.add_argument("--forks", action="store_true", help="近似主键提示 (stderr), 只提示不判红")
     parser.add_argument("--root", help="仓库根 (默认向上找 .git)")
@@ -660,14 +772,30 @@ def main() -> int:
                 sys.stderr.write(f"  {p}\n")
             rc = 1
         elif rc == 0:
-            print("重复声明 OK: 无多行 doc-refs meta / 多行 **Refs:**")
+            print("重复声明 OK: 无多行 doc-refs / doc-see meta / 多行 **Refs:**")
+        sees = check_see_links(items, root, mb)
+        if sees:
+            sys.stderr.write(
+                "相关引用不合法 (声明 doc-see 的件: 目标在库内且存在、不得自引用、不得与本件 doc-refs 重叠; "
+                "协议见 memory-bank/conventions/doc-forms.md「相关引用」):\n"
+            )
+            for p in sees:
+                sys.stderr.write(f"  {p}\n")
+            rc = 1
+        elif rc == 0:
+            print("相关引用 OK: doc-see 目标在库内且存在, 无自引用, 未与 doc-refs 重叠")
         return rc
+    try:
+        see_closure = _see_closure(items, collect_see(mb), mb.relative_to(root).as_posix())
+    except ValueError:
+        # --mb-dir 指到 root 外: 不算相关边闭包, 渲染照常 (不因越界 mb 崩栈; 闭包只是附加展示)。
+        see_closure = None
     if args.topic:
-        return render_topic(items, args.topic)
+        return render_topic(items, args.topic, see_closure)
     if args.all:
-        print(render_all(items))
+        print(render_all(items, see_closure))
         return 0
-    print(render_live(items))
+    print(render_live(items, see_closure))
     return 0
 
 

@@ -3,17 +3,17 @@ topic: kb-see-form
 plan: memory-bank/plans/26-12-13-1836-plan-kb-see-form.html
 issues:
 - memory-bank/issues/26-12-12-1506-feat-kb-related-ref.html
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: proto
-  state: open
-  evidence: ''
-  updated: 2026-12-13 18:36
+  state: done
+  evidence: doc-forms 新增「相关引用」节 + meta 协议加 doc-see; 四模板加空值 doc-see 行; check_html _META_ONLY_LINE_RE 扩 doc-see
+  updated: 2026-12-13 19:30
 - id: checker
-  state: open
-  evidence: ''
-  updated: 2026-12-13 18:36
+  state: done
+  evidence: gen_doc_map 增 collect_see / check_see_links(库内+存在+非自引用+不与 doc-refs 重叠) / 多行 doc-see 判红 / 读时对称闭包; 守卫用例全绿
+  updated: 2026-12-13 19:30
 - id: cmd
   state: open
   evidence: ''
@@ -37,5 +37,20 @@ events:
   step: ''
   from: ''
   to: grilling 两轮定案 D1-D12; 建计划 26-12-13-1836-plan-kb-see-form + 回填 issue 26-12-13-1836-docs-kb-see-backfill; 认领上游 issue 26-12-12-1506
+- time: 2026-12-13 19:30
+  command: kb.step
+  step: proto
+  from: open
+  to: done
+- time: 2026-12-13 19:30
+  command: kb.step
+  step: checker
+  from: open
+  to: done
+- time: 2026-12-13 19:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1/S2 落地: doc-see 协议(约定+四模板+check_html 豁免)与机检(collect_see/check_see_links/重复声明/读时闭包)+守卫用例; 评审 4 轮 6 条发现全修'
 hold: ''
-checksum: 3800203754c5e9628af6dec7f2302ce957911335e9aabbdd697c2157d9d46650
+checksum: 3aa25e0512552b0d1c627dbb0fe3fb5b870e5a159843701e35541cf734d9f0d5

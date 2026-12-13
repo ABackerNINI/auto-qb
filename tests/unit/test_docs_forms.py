@@ -25,6 +25,13 @@
 - test_claim_chain_missing_target_hints_separator: ref 含视觉分隔符报「目标不存在」时, 报错自带英文逗号分隔提示 (issue 26-10-03-0746)
 - test_empty_refs_line_is_not_a_ref: 空 `**Refs:**` 行视为未声明不吞下一行 (issue 26-11-06-0415), 带值行含 CRLF 正常取值; 模板不再输出空 Refs 行
 - test_doc_map_task_binding_slugs_boundaries: docmap task 段 `_issue_slugs` 两边界, 多 issue 逗号分隔一字不丢、零 issue 留空值不猜身份 (26-12-10)
+- test_doc_see_forward_edge_visible: doc-see 正向 (A see B) 机检全绿, 读时闭包在视图画出 A->B 与 B->A 两条边 (单向声明不要求 B 反向声明)
+- test_doc_see_missing_target_flagged: doc-see 目标不存在判红
+- test_doc_see_self_reference_flagged: doc-see 指向自己判红
+- test_doc_see_overlaps_doc_refs_flagged: doc-see 与本件 doc-refs 重叠判红 (相关与认领互斥)
+- test_doc_see_out_of_mb_target_flagged: doc-see 指向 memory-bank 外的件判红 (与「目标范围」一致)
+- test_doc_see_missing_pitfall_flagged: 指向不存在的坑档判红 (pitfalls/ 是活目标族, 不按死亡根豁免)
+- test_doc_see_duplicate_meta_flagged: 多行 doc-see meta 判红 (与多行 doc-refs 同口径)
 
 (2026-11-08 重构 W3: 原 CLOSED_KEEP 出口 2 条守阵与 plans/reports 索引退役同批删除 —— 无生成物可守。)
 """
@@ -317,3 +324,126 @@ def test_status_vocabulary_is_single_point() -> None:
     """5 词表只有 `_common.DOC_STATUSES` 一处 —— 生成器与守卫 import 同一对象, 不手抄副本。"""
     assert _load_generator("gen_doc_map").DOC_STATUSES is _common.DOC_STATUSES
     assert STATUSES is _common.DOC_STATUSES
+
+
+def _see_stub(tmp_path: Path) -> tuple[Path, Path]:
+    """最小 memory-bank: plan a / issue b / task t.md, 且 b <-> t.md 是闭合认领链。
+
+    给 `check_claim_chain` 留一个校验对象 (空库 fail-closed 判红), 让 `--check` 能整体跑绿;
+    doc-see 用例只在 plan a 上按需加声明。
+    """
+    root = tmp_path
+    mb = root / "memory-bank"
+    for sub in ("plans", "reports", "issues", "tasks"):
+        (mb / sub).mkdir(parents=True, exist_ok=True)
+    (mb / "issues" / "b.html").write_text(
+        "<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><meta charset=\"UTF-8\">\n"
+        "<meta name=\"issue-slug\" content=\"b\">\n"
+        "<meta name=\"issue-stamp\" content=\"26-12-13-1100\">\n"
+        "<meta name=\"issue-type\" content=\"bug\">\n"
+        "<meta name=\"doc-topic\" content=\"t\">\n"
+        "<meta name=\"issue-status\" content=\"Open\">\n"
+        "<meta name=\"doc-refs\" content=\"memory-bank/tasks/t.md\">\n"
+        "<meta name=\"doc-see\" content=\"\">\n"
+        "<title>stub issue b</title></head><body></body></html>\n",
+        encoding="utf-8",
+    )
+    (mb / "tasks" / "t.md").write_text(
+        "# t — stub\n\n**Status:** In Progress\n**Topics:** t\n**Refs:** memory-bank/issues/b.html\n",
+        encoding="utf-8",
+    )
+    return root, mb
+
+
+def _plan_html(refs: str = "", see: str = "") -> str:
+    return (
+        "<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><meta charset=\"UTF-8\">\n"
+        "<meta name=\"doc-type\" content=\"plan\">\n"
+        "<meta name=\"doc-topic\" content=\"t\">\n"
+        "<meta name=\"doc-status\" content=\"Open\">\n"
+        "<meta name=\"doc-added\" content=\"26-12-13-1000\">\n"
+        "<meta name=\"doc-updated\" content=\"26-12-13-1000\">\n"
+        f"<meta name=\"doc-refs\" content=\"{refs}\">\n"
+        f"<meta name=\"doc-see\" content=\"{see}\">\n"
+        "<title>stub plan a</title></head><body></body></html>\n"
+    )
+
+
+def test_doc_see_forward_edge_visible(tmp_path: Path) -> None:
+    """正向: A 写 doc-see B, 机检全绿 (等价 --check); 读时闭包在视图里画出 A->B 与 B->A (单向声明, 不要求 B 反向声明)。"""
+    gen = _load_generator("gen_doc_map")
+    root, mb = _see_stub(tmp_path)
+    (mb / "plans" / "a.html").write_text(_plan_html(see="memory-bank/issues/b.html"), encoding="utf-8")
+    items = gen.collect(mb)
+    # 等价 `--check` 的几条判据 (gen_doc_map.main 只读 sys.argv, 进程内直调 check 函数, 同既有守卫做法)
+    assert gen.check_see_links(items, root, mb) == [], "合法 doc-see 不得判红"
+    assert gen.check_claim_chain(items, root, mb) == [], "桩认领链必须闭合"
+    assert gen.check_task_cardinality(items, root, mb) == [], "桩无多 task 声明"
+    assert gen.check_duplicate_declarations(mb) == [], "无多行声明"
+    # 读时对称闭包: A 行出现 see 段指向 B; B 行也出现反向 see 段指向 A
+    closure = gen._see_closure(items, gen.collect_see(mb), "memory-bank")
+    text = gen.render_all(items, closure)
+    assert "see [26-12-13-1100](issues/b.html)" in text, f"plan a 行缺 see 段指向 B: {text}"
+    assert "see [26-12-13-1000](plans/a.html)" in text, f"issue b 行缺反向 see 段指向 A: {text}"
+
+
+def test_doc_see_missing_target_flagged(tmp_path: Path) -> None:
+    """目标不存在: doc-see 指向不存在的件判红。"""
+    gen = _load_generator("gen_doc_map")
+    root, mb = _see_stub(tmp_path)
+    (mb / "plans" / "a.html").write_text(_plan_html(see="memory-bank/issues/nope.html"), encoding="utf-8")
+    problems = gen.check_see_links(gen.collect(mb), root, mb)
+    assert len(problems) == 1 and "目标不存在" in problems[0], problems
+
+
+def test_doc_see_self_reference_flagged(tmp_path: Path) -> None:
+    """自我引用: doc-see 指向本件判红。"""
+    gen = _load_generator("gen_doc_map")
+    root, mb = _see_stub(tmp_path)
+    (mb / "plans" / "a.html").write_text(_plan_html(see="memory-bank/plans/a.html"), encoding="utf-8")
+    problems = gen.check_see_links(gen.collect(mb), root, mb)
+    assert len(problems) == 1 and "自我引用" in problems[0], problems
+
+
+def test_doc_see_overlaps_doc_refs_flagged(tmp_path: Path) -> None:
+    """与认领互斥: 同一对件既写 doc-see 又进本件 doc-refs 判红。"""
+    gen = _load_generator("gen_doc_map")
+    root, mb = _see_stub(tmp_path)
+    (mb / "plans" / "a.html"
+    ).write_text(_plan_html(refs="memory-bank/issues/b.html", see="memory-bank/issues/b.html"), encoding="utf-8")
+    problems = gen.check_see_links(gen.collect(mb), root, mb)
+    assert len(problems) == 1 and "重叠" in problems[0], problems
+
+
+def test_doc_see_out_of_mb_target_flagged(tmp_path: Path) -> None:
+    """目标须在 memory-bank 内: doc-see 指向库外件判红 (即使该件真实存在, 与「相关引用」目标范围一致)。"""
+    gen = _load_generator("gen_doc_map")
+    root, mb = _see_stub(tmp_path)
+    (root / "config.yml").write_text("redline: true\n", encoding="utf-8")
+    (mb / "plans" / "a.html").write_text(_plan_html(see="config.yml"), encoding="utf-8")
+    problems = gen.check_see_links(gen.collect(mb), root, mb)
+    assert len(problems) == 1 and "memory-bank 内" in problems[0], problems
+
+
+def test_doc_see_missing_pitfall_flagged(tmp_path: Path) -> None:
+    """坑档是活目标族: 指向不存在的坑档 doc-see 判红, 不得被 pitfalls/ 死亡根豁免吞掉。"""
+    gen = _load_generator("gen_doc_map")
+    root, mb = _see_stub(tmp_path)
+    (mb / "pitfalls" / "_data" / "testing").mkdir(parents=True, exist_ok=True)
+    (mb / "plans" /
+     "a.html").write_text(_plan_html(see="memory-bank/pitfalls/_data/testing/nope.yaml"), encoding="utf-8")
+    problems = gen.check_see_links(gen.collect(mb), root, mb)
+    assert len(problems) == 1 and "目标不存在" in problems[0], problems
+
+
+def test_doc_see_duplicate_meta_flagged(tmp_path: Path) -> None:
+    """多行 doc-see meta 判红 (与多行 doc-refs 同口径, 复发 8 形态)。"""
+    gen = _load_generator("gen_doc_map")
+    root, mb = _see_stub(tmp_path)
+    html = _plan_html().replace(
+        '<meta name="doc-see" content="">',
+        '<meta name="doc-see" content="">\n<meta name="doc-see" content="memory-bank/issues/b.html">',
+    )
+    (mb / "plans" / "a.html").write_text(html, encoding="utf-8")
+    problems = gen.check_duplicate_declarations(mb)
+    assert any("doc-see" in p and "plans/a.html" in p for p in problems), problems

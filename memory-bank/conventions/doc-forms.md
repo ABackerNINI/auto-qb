@@ -45,6 +45,7 @@
 <meta name="doc-added" content="26-09-23-1959">
 <meta name="doc-updated" content="26-09-23-1959">
 <meta name="doc-refs" content="认领链目标的仓库根相对路径 (逗号分隔, 见「认领链」)">
+<meta name="doc-see" content="相关引用目标的仓库根相对路径 (逗号分隔, 见「相关引用」)">
 ```
 
 - 档案 (md): `**Status:**` / `**Added:**` / `**Updated:**` / `**Summary:**` 承载同义字段 + `**Topics:** <专题>` 视图主键, 引用他件写 `**Refs:**` (多对多仍走 Refs)。
@@ -72,6 +73,17 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 - **合法目标**: 能反向声明的文件 (四形态件/基线切片/坑档/active-context 切片) 都合法; 反向声明=目标件写一行 `**Refs:** <引用方路径>` (md 建议三行头后); 引向无法反向声明的文件判红。
 > 已外迁: 导航页口径(kb.nav 五态渲染 / basename 归档回退退役) → [attachments/doc-forms-index-retrieval.md](attachments/doc-forms-index-retrieval.md)「导航页口径」(2026-12-11 cap 清零)
 - **机检单点**: `gen_doc_map.py --check` (提交闸门 memory-bank/ 与 kb 包 kb.docmap; 2026-11-17 S2 摘出 kb.check 默认链 —— fail-closed 空库判红; 2026-10-03 自 test_docs_forms 下沉同函数复验), 声明方=四形态全量; P4 另挂 `kb.state --check` 绑定闸: key 唯一 / 多 issue task 有 plan 或 adoption / issue ref ↔ task.issues[] 双向 / plan refs 是 task.issues[] 子集。
+
+## 相关引用
+
+「相关但不认领」的件间引用, 与认领 (归属) 严格区分: 认领是义务 (双向), 相关是事实 (单向)。写盘面只有声明方一处, 反向边由生成器读时补齐 —— 绝不写回目标件 (目标常是冻结件, 强制双向等于要求改冻结件)。
+
+- **声明方式**: HTML 三形态 (plan/report/issue) 用 `<meta name="doc-see">`; 值=仓库根相对路径, 多目标英文逗号全写一行。md / task yaml 本期不作声明方。
+- **目标范围**: memory-bank 内任意件 (含 task yaml / 坑档 / 切片), 不限四形态。
+- **单向声明 + 读时对称闭包**: 写盘面只有声明方一处; 反向边由 `gen_doc_map` 在输出时补齐 (`--all` / `--topic` / 默认视图每行末追加 `see` 段), 不写盘、不改 items 本体。
+- **与认领互斥**: 同一对件既写 `doc-see` 又出现在本件 `doc-refs` 里 → 判红; 相关与认领二选一。
+- **校验三条** (只对声明过 `doc-see` 的件生效): ①目标在 memory-bank 内且存在 ②非自我引用 ③不与本件 `doc-refs` 重叠。
+- **命令面**: `kb.ref --see` / `kb.new --see` 待 S3 落地 (本批未实装, 见 [26-12-13-1836 计划](../plans/26-12-13-1836-plan-kb-see-form.html) §04 cmd 步)。
 
 ## 创建/更新方式 (命令化, 2026-10-17)
 
