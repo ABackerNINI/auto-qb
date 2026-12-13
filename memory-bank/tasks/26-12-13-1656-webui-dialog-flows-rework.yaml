@@ -46,5 +46,15 @@ events:
   step: ''
   from: ''
   to: '交接批次合规评审: 三面只读评审 13 发现(12 minor/1 nit/1 major)全修, 计划与交接文档自洽修复, 产品代码未动(S1 未授权)'
+- time: 2026-12-14 00:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S0 模板微调: flux 直角切角、空心取消钮视觉对齐、按钮 hover 反馈与 filter 80ms 干脆过渡'
+- time: 2026-12-14 01:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review 自查闭合对照表: F1(minor, plan:425, 引文逐字 PASS) 悬停过渡规格表 160ms 过时 -> 改为背景/边框/字色/opacity 160ms + 实心钮 filter 亮度反馈 80ms, 减少动效全关; F2(minor, plan:663, 引文逐字 PASS) §08 三皮肤只差外窗圆角/字体 过时 -> 补明 flux 内部方角(元素 0 圆角, 弹窗 14px 切角, 小标签 3px 切角); 两条均本批 CSS 引入的事实性漂移, 全相关当场修, 无 blocker、无敏感面/红线, 末轮 pack 增量 4 行<=30 -> 自查通道允许不重派; 计数 修 2/入池 0/检 2/2/轮 1; 基 f08a075ce39c'
 hold: ''
-checksum: a6a7d461748895bf41bb2eef226e6b135aeaca1984726f90aaa034fb2686b183
+checksum: 34772c526b76f4d703363d6a4ec99e5d2161bd20b51f5b708974055d5dbd965a

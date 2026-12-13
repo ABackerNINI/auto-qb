@@ -183,18 +183,24 @@
 
   .dlg-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
   .dlg-actions .dlg-l { margin-right: auto; }
-  .tpl-stage .bt { box-sizing: border-box; padding: 7px 14px; border: 1px solid var(--d-border); border-radius: 4px; background: transparent; color: var(--d-fg); font: inherit; font-size: 13px; line-height: 1.4; cursor: pointer; transition: background-color var(--d-dur) var(--d-ease), border-color var(--d-dur) var(--d-ease), color var(--d-dur) var(--d-ease), opacity var(--d-dur) var(--d-ease); }
+  .tpl-stage .bt { box-sizing: border-box; padding: 7px 14px; border: 1px solid var(--d-border); border-radius: 4px; background: transparent; color: var(--d-fg); font: inherit; font-size: 13px; line-height: 1.4; cursor: pointer; transition: background-color var(--d-dur) var(--d-ease), border-color var(--d-dur) var(--d-ease), color var(--d-dur) var(--d-ease), opacity var(--d-dur) var(--d-ease), filter 80ms var(--d-ease); }
   .tpl-stage .bt:hover { background: var(--d-surface); }
   .tpl-stage .bt:active { transform: translateY(1px); }
+  .tpl-stage .bt.ghost { padding: 7px 14px; border-color: var(--d-muted); border-radius: 4px; background: var(--d-surface); color: var(--d-fg); font: inherit; font-size: 13px; line-height: 1.4; }
+  .tpl-stage .bt.ghost:hover { background: var(--d-info-bg); border-color: var(--d-info); color: var(--d-fg); }
   .tpl-stage .bt.primary { background: var(--d-primary); border-color: var(--d-primary); color: var(--d-on-primary); }
-  .tpl-stage .bt.primary:hover { background: var(--d-primary); }
+  .tpl-stage .bt.primary:hover { filter: brightness(.88); }
   .tpl-stage .bt.danger-solid { background: var(--d-danger); border-color: var(--d-danger); color: var(--d-on-danger); }
-  .tpl-stage .bt.danger-solid:hover { background: var(--d-danger); }
+  .tpl-stage .bt.danger-solid:hover { filter: brightness(1.08); }
   .tpl-stage .bt.danger-solid:disabled { opacity: .45; cursor: not-allowed; }
   .tpl-stage .bt.danger-line { border-color: var(--d-danger); color: var(--d-danger); }
   .tpl-stage .bt.danger-line:hover { background: var(--d-surface); }
   .tpl-stage .bt.small { font-size: 12px; }
   .tpl-stage .bt:focus-visible, .dlg-opt-main:focus-visible, .dlg-copy:focus-visible { outline: 2px solid var(--d-info); outline-offset: 2px; }
+  /* flux 方角皮肤: 按钮与框内元素直角, 外框切左上/右下角, 小标签 3px 切角 */
+  .tpl-stage[data-skin="flux"] .bt, .tpl-stage[data-skin="flux"] .dlg-in, .tpl-stage[data-skin="flux"] .dlg-opt, .tpl-stage[data-skin="flux"] .dlg-opt-main, .tpl-stage[data-skin="flux"] .dlg-block, .tpl-stage[data-skin="flux"] .dlg-strip, .tpl-stage[data-skin="flux"] .dlg-copy, .tpl-stage[data-skin="flux"] .tpl-toast { border-radius: 0; }
+  .tpl-stage[data-skin="flux"] .dlg { border-radius: 0; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+  .tpl-stage[data-skin="flux"] .dlg-chip { border-radius: 0; clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px); }
   @media (prefers-reduced-motion: reduce) { .dlg-spin { animation: none; } .tpl-stage * { transition: none; } }
 </style>
 </head>
@@ -416,7 +422,7 @@
   <tr><td>选项胶囊</td><td colspan="2">1px 边线, 圆角 4px, 内距上下 7px 左右 10px; 选中 = 信息底 + 信息边, 危险项选中 = 危险底 + 危险边; 锁在右端 20px</td></tr>
   <tr><td>页脚钮</td><td>1px 边线, 圆角 4px, 内距 7px 14px; 主色钮白底深字(待拍板 Q26); 危险实心钮危险底 + on-error 字; 禁用 45% 不透明</td><td>主色钮 accent 底白字</td></tr>
   <tr><td>字段输入</td><td colspan="2">胶囊底 + 边线, 圆角 4px, 内距 7px 10px; 聚焦信息色边线; 出错危险色边线 + 字段下红字(待拍板 Q27)</td></tr>
-  <tr><td>悬停过渡</td><td colspan="2">160ms; 系统开启减少动效时关闭</td></tr>
+  <tr><td>悬停过渡</td><td colspan="2">背景/边框/字色/opacity 160ms, 实心钮 filter 亮度反馈 80ms; 系统开启减少动效时全部关闭</td></tr>
 </table>
 <p>与删除框的两处有意差异: 块标题不再固定 56px 宽(通用块的标题有长有短, 固定宽会溢出); 块内行多一种“名称 + 换行说明”的形态(固定警示那类一句话的值, 删除框的“名称 + 右侧计数”放不下)。</p>
 
@@ -654,7 +660,7 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
 
 <h2><span class="no">§08</span>可交互模板</h2>
 <p>模板只画目标态。上排切皮肤、切弹窗、切状态; 右下角的“点确认后的回执”选一档, 再点确认钮, 就能看到那一档回执的样子。模板里的数据就是 §3.3 的视图模型, 施工时照搬。</p>
-<p>深色三皮肤共用模板色板, 外观只有外窗圆角和字体不同; prism 跟随主题, 这里展示浅色主题。§05 的 Q24 到 Q27 四个视觉值都在这里看。</p>
+<p>深色三皮肤共用模板色板, 外观差异为外窗圆角、字体, 以及 flux 的内部方角(元素 0 圆角、弹窗 14px 切角、小标签 3px 切角, 与真实 flux 皮肤一致); prism 跟随主题, 这里展示浅色主题。§05 的 Q24 到 Q27 四个视觉值都在这里看。</p>
 <div class="tpl" id="tpl">
   <div class="tpl-bar">
     <span class="tpl-k">皮肤</span>
