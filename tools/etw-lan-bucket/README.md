@@ -12,7 +12,7 @@
 
 设计目标是判断「ETW 分桶采可行性 + 性能开销 + 与 GTM 总数的量级关系」，不是精确计费工具，也不是生产采集器。
 
-已在目标机器编译并跑通 5 分钟短测：Windows 11 专业版 build 26300、VS 2022 Community 17.8（v143）、Windows SDK 10.0.22621、CMake 4.0。签收仍以第 9 节的回传证据为准。
+已在目标机器编译并实跑 5 分钟短测与 24 小时长测：Windows 11 专业版 build 26300、VS 2022 Community 17.8（v143）、Windows SDK 10.0.22621、CMake 4.0。长测证明了运行稳定性、开销和网卡对照列与 GTM 一致，但长测所用的版本在 TCP 接收方向取错了对端字段（见第 5 节），内外网拆分要在修正后的版本上重新长测才能签收。记录见 `memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html`。
 
 ## 2. 文件清单
 
@@ -41,7 +41,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-`ctest` 只跑纯逻辑自检（CIDR / 事件映射 / 回环判定 / CSV 列数），不需要管理员权限；它必须通过后才进入采集。
+`ctest` 只跑纯逻辑自检（CIDR / 事件映射 / 对端字段 / 回环判定 / LAN-WAN 归属 / 双栈对端还原 / 网卡名单 / CSV 列数），不需要管理员权限；它必须通过后才进入采集。
 
 如果那台机器是 VS 2019 Build Tools，把 generator 换成 `"Visual Studio 16 2019"`。krabsetw 头文件用 `#pragma comment` 引入的 `comsuppw.lib` / `comsuppwd.lib` 随 MSVC 核心库装在 `VC\Tools\MSVC\<版本>\lib\x64`，不需要 ATL 组件（VS 2022 17.8 实测，没装 ATL 也能链接）。
 
@@ -101,18 +101,18 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 
 只计这 8 个事件 ID：
 
-| ID | 方向 | 协议 | 远端字段 |
+| ID | 方向 | 协议 | 对端字段 |
 | --- | --- | --- | --- |
 | 10 | send | TCP IPv4 | `daddr` |
-| 11 | receive | TCP IPv4 | `saddr` |
+| 11 | receive | TCP IPv4 | `daddr` |
 | 26 | send | TCP IPv6 | `daddr` |
-| 27 | receive | TCP IPv6 | `saddr` |
+| 27 | receive | TCP IPv6 | `daddr` |
 | 42 | send | UDP IPv4 | `daddr` |
 | 43 | receive | UDP IPv4 | `saddr` |
 | 58 | send | UDP IPv6 | `daddr` |
 | 59 | receive | UDP IPv6 | `saddr` |
 
-明确不计：TCP 重传 14/30、TCP 本地拷贝 18/34。发送事件的对端在 `daddr`，接收事件的对端在 `saddr`，这一点与旧 MOF 文档一致，代码按方向选择字段。
+明确不计：TCP 重传 14/30、TCP 本地拷贝 18/34。对端地址在哪个字段是实测出来的（build 26300，对照方法见第 8 节）：TCP 事件两个方向都以本机套接字为视角命名，`saddr` 是本机地址、`daddr` 是对端，所以 TCP 接收事件也从 `daddr` 取对端；UDP 接收事件保持数据包顺序，发送方在 `saddr`。旧 MOF 文档把两个字段笼统写成源地址和目的地址，按“接收一律看 `saddr`”实现时，TCP 下行实际是按本机地址分桶：本机地址是内网段时 IPv4 的 TCP 下行全部进 LAN 桶，本机地址是全球 IPv6 时 IPv6 的 TCP 下行全部进 WAN 桶。
 
 两个补充口径：双栈套接字访问 IPv4 对端时，对端以 IPv4 映射地址 `::ffff:a.b.c.d` 出现，会先还原成 IPv4 再分桶；`--include-loopback` 下回环地址直接计入 LAN，不看前缀表，所以和 `--lan-reset` 同用时也不会被算成 WAN。
 
@@ -141,7 +141,7 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 ## 7. 与 GTM 对比
 
 1. 同一台机器同时运行 GTM 和本工具，GTM 用默认适配器过滤（排除回环/down），本工具也保持默认。
-2. 1 天后，把 CSV 的 `nic_total_delta` 全部相加，与 GTM 同一天记录的总字节（注意 GTM dat 是 KB 整数）比较；这一路是同层对照，应该比较接近。要按字节精确对账，读 GTM 数据目录 `state.json` 的 `last_up_bytes` / `last_down_bytes`（同一批网卡的累计计数器），取两个时刻的差，与 `nic_tx_cumulative` / `nic_rx_cumulative` 比。两边各按自己的 5 秒节拍采样，边界不会重合，上行这类突发流量会让短窗口的差值达到一次突发的大小，所以要对整段总量，不要逐行对。
+2. 1 天后，把 CSV 的 `nic_total_delta` 全部相加，与 GTM 同一天记录的总字节（注意 GTM dat 是 KB 整数）比较；这一路是同层对照，应该比较接近。要按字节精确对账，读 GTM 数据目录 `state.json` 的 `last_up_bytes` / `last_down_bytes`（同一批网卡的累计计数器），取两个时刻的差，与 `nic_tx_cumulative` / `nic_rx_cumulative` 比。两边各按自己的 5 秒节拍采样，边界不会重合，上行这类突发流量会让短窗口的差值达到一次突发的大小，所以要对整段总量，不要逐行对。`state.json` 只留最新一个采样点，采集期间没留快照时改用 `gtm.log`：每次推送通知记一行 `day=... up=... down=...`，是记日志那一刻的当日累计。同一天内相邻两行相减，与工具在同样两个时刻的累计值比；时刻落在两行之间时，工具的真值在它前后两行的累计之间，GTM 的差值落进这个区间就算对上。
 3. 把 `etw_lan_bytes` 全部相加得到 L4/事件层 LAN 量；`etw_wan_bytes` 是同一事件流里的公网量。优先直接看 `etw_wan_bytes`，不要用 `nic_total - etw_lan` 当精确公网数。
 4. 如果任一行 `etw_lost_delta` 或 `etw_buffers_lost_delta` 非 0，该行标记不可信；若持续非 0，这次采集不能用于性能结论，应增大 trace buffer 或降低负载后重跑。
 5. 若 GTM 配了 `adapter_include` / `adapter_exclude`，本工具用 `--nic-include` / `--nic-exclude` 尽量对齐；两边正则语法不同（Python vs ECMAScript），简单别名/子串模式一致，复杂模式需人工核对 `nic_rows` 和选中别名。
@@ -153,8 +153,8 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 在目标机器上先跑 5 分钟短测：
 
 1. 管理员启动，确认输出里 `Selected NICs at start > 0`，且控制台没有任何 `ERROR` 或 `WARN`。三类 WARN（初始网卡表读取失败、`SetConsoleCtrlHandler` 失败、ETW 查询失败）任一条出现都算自检不通过，不能把「没有 ERROR」当通过。
-2. 用 TCP 访问局域网设备，例如把 `curl http://<内网网关>/` 连续执行几十次，或向内网 NAS 拷贝大文件：`tcp_lan_rx_bytes` / `tcp_lan_tx_bytes` 应明显增长。`ping` 是 ICMP，不在这 8 个事件里，不能用来验证。
-3. `curl https://www.example.com` 或公网 iperf3：`tcp_wan_tx_bytes` / `tcp_wan_rx_bytes` 应明显增长。页面只有几百字节，背景流量大时改用一段几 MB 的公网下载。
+2. 用 TCP 访问局域网设备，例如把 `curl http://<内网网关>/` 连续执行几十次，或向内网 NAS 拷贝大文件：`tcp_lan_rx_bytes` / `tcp_lan_tx_bytes` 应明显增长。`ping` 是 ICMP，不在这 8 个事件里，不能用来验证。再向网关查几十次 DNS（`nslookup example.com <内网网关>`），`udp_lan_rx_bytes` 应增长。
+3. `curl -4 https://www.example.com` 或公网 iperf3，再用 `curl -4` 下载一段几 MB 的公网文件：`tcp_wan_tx_bytes` / `tcp_wan_rx_bytes` 应明显增长，`tcp_lan_rx_bytes` 不应跟着涨。必须用 `-4` 强制 IPv4：本机 IPv6 可用时下载会走 IPv6，而取错字段的实现会把 IPv6 下行算成 WAN，不强制地址族时这一条会假通过；本机 IPv6 可用时再用 `-6` 重复一次。向公网 DNS（如 `nslookup example.com 223.5.5.5`）查几十次，`udp_wan_rx_bytes` 应增长。
 4. 本机回环 TCP 传输（回环 iperf3，或任意 `127.0.0.1` / `::1` 上的本机服务）：默认应体现在 `etw_loopback_skipped_bytes`，不进入 LAN/WAN。这个数对收发各记一次，约为实际发送量的两倍。
 5. 每一行 `etw_query_status=0`、`etw_lost_delta=0`、`etw_parse_fail_events=0`。
 6. `nic_total_delta` 与同时段 GTM 的 5 秒增量趋势一致，量级差异可用 KB 取整和采样边界解释。
@@ -168,7 +168,7 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 1. `ctest --test-dir build -C Release --output-on-failure` 的完整输出（必须全绿）。
 2. 采集启动时的控制台输出（stdout + stderr 原文，含 `Selected NICs at start`、session、output、interval、duration 五行配置）。
 3. 完整 CSV；长测至少包含首尾各一行、一天中若干个抽样行。
-4. GTM 同日总数（dat 原文或 WebUI 截图）与 `nic_total_delta` 全日合计的对照值。
+4. GTM 同日总数（dat 原文或 WebUI 截图）与 `nic_total_delta` 全日合计的对照值。dat 每行是 `YYYY/MM/DD 上行KB/下行KB`，按 KiB 向下取整，且按自然日统计，与采集窗口不对齐时只能看量级。
 5. 第 8 节 6 条自检逐项结果，按「通过 / 不通过 / 不适用 + 证据行号」写清。
 
 判定人：运行机器的操作者逐项勾选，需求方确认对照值可接受。只有收到以上回传且无 blocker 项，才把任务 `dev-etw-lan-bucket` 签收为完成；在此之前该任务保持 Open，不把「源码已交付」写成「自检已通过」。
@@ -183,4 +183,6 @@ etw-lan-bucket.exe --lan-reset --lan 192.168.1.0/24,10.10.0.0/16 --duration 3600
 - Hyper-V / WSL / Docker vSwitch、IPsec 隧道、代理类软件会改变可见的远端地址；隧道流量按外层地址分桶。
 - `--include-loopback` 只改变 IP 事件口径；若要让网卡对照列也含回环网卡，需另加 `--include-loopback-nic`。
 - 本工具没有自动重连：ETW session 被外部停止后不会自行恢复，CSV 会继续写零值行，需人工检查 `etw_query_status` / 事件数。
-- 没有接入 auto-qb，也没有任何 commit/push 动作；交付范围仅本目录源码与说明。
+- 提交 `e75b6b53c` 及更早的版本在 TCP 接收方向读的是 `saddr`，实际按本机地址分桶：本机地址是内网段时 IPv4 的 TCP 下行全部被算成 LAN，本机地址是全球 IPv6 时 IPv6 的 TCP 下行全部被算成 WAN。那些版本产出的 CSV 里，`tcp_lan_rx_bytes` 与 `tcp_wan_rx_bytes` 两列不能用于内外网拆分；TCP 上行两列和 UDP 各列不受影响。
+- `timestamp_local` 取自系统时钟，系统校时会直接体现在时间戳上（实测 24 小时内被回拨两次、各 1 秒）；算时长或速率用 `elapsed_seconds`。
+- 没有接入 auto-qb；范围仅本目录源码与说明。

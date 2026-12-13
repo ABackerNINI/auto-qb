@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>ETW LAN/WAN 分桶工具 24 小时长测结果与验收报告</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="etw-lan-bucket-long-test">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-13-1104">
+<meta name="doc-updated" content="26-12-13-1104">
+<meta name="doc-refs" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: etw-lan-bucket-long-test</div>
+<h1>ETW LAN/WAN 分桶工具 24 小时长测结果与验收报告</h1>
+<p class="lede">本篇只回答: 这 24 小时里工具跑得稳不稳、开销多大、与 GTM 对不对得上，以及这次长测给出的内外网拆分能不能用来签收任务 <code>dev-etw-lan-bucket</code>。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-13-1104 · <b>doc-updated</b> 26-12-13-1104 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 任务 <code>dev-etw-lan-bucket</code> 的 1 天长测于 2026-12-13 07:01 结束，按工具 README 第 9 节做验收复核；收尾冒烟时发现公网 IPv4 下载进了 LAN 桶，追查出 TCP 接收方向的对端字段取错。
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<ol>
+<li><b>任务不签收。</b>长测所用的版本在 TCP 接收方向读错了字段：读到的是本机地址而不是对端地址，TCP 下行实际是按本机地址分桶。长测的内外网拆分因此不成立，README 第 9 节要求的内外网证据，要等修正后的版本重新长测。</li>
+<li><b>长测的其余四项都过。</b>24 小时零丢事件、零解析失败；进程 CPU 单核 0.047%，工作集稳定在 10.8 MiB 左右；网卡对照列与 GTM 逐段对账，234 段全部落在包络内。</li>
+<li><b>缺陷已修正并验证。</b>三构建对照实验确定了字段口径：TCP 收发两个方向的对端都在 <code>daddr</code>，UDP 接收的在 <code>saddr</code>。修正后的最终二进制在七个流量阶段和一次空前缀表采集中分桶全部正确。IPv6 的 TCP 下行因为复验时本机 IPv6 不通，没有直接验证。</li>
+<li><b>仍然成立的量。</b>TCP 与 UDP 上行的内外网拆分、UDP 下行的拆分、ETW 字节与网卡字节的比例、稳定性与开销数据、与 GTM 的对账方法和结果。</li>
+</ol>
+<div class="aside">取舍：发现缺陷时用户已经要求签收。签收的前提是证据成立，而 README 第 8 节自检第 3 条在上一次短测里很可能只是碰巧通过（见「局限」），所以不签收，改为修正、验证，并把重新长测的条件写清。下一步是用修正后的二进制按 README 第 8 节重做短测，再跑 1 天长测，至少覆盖一个夜间。</div>
+
+<h2><span class="no">§02</span>证据快照</h2>
+<h3>长测设置</h3>
+<table>
+<tr><th>项</th><th>值</th></tr>
+<tr><td>时段</td><td>2026-12-12 07:01:46 至 2026-12-13 07:01:47，进程退出码 0</td></tr>
+<tr><td>二进制</td><td>2026-12-12 06:50:04 构建，早于提交 <code>e75b6b53c</code> 里的两处评审修复（CSV 续写表头校验、网卡表读取失败告警带 API 名）；sha256 前 16 位 <code>f4cc19f246f8af2b</code></td></tr>
+<tr><td>采集参数</td><td>默认口径，间隔 5 秒，会话名 <code>auto-qb-etw-lan-bucket</code>；网卡对照列选中以太网、VMnet1、VMnet8</td></tr>
+<tr><td>同时运行</td><td>GTM 默认适配器过滤，同样三张网卡，全程没有重启</td></tr>
+<tr><td>数据文件</td><td><code>tools/etw-lan-bucket/build/runs/long-1day.csv</code>（该目录不入库）；stdout 12 行，没有 WARN、ERROR；stderr 为空</td></tr>
+</table>
+
+<h3>运行完整性</h3>
+<table>
+<tr><th>项</th><th>结果</th></tr>
+<tr><td>行数与窗口</td><td><span class="good">17,280 行</span>，覆盖 86,400.009 秒，每行 4.985 至 5.015 秒，没有缺行和停顿</td></tr>
+<tr><td>事件数</td><td>11,646,365 个，均值每秒 134.8 个，最忙一分钟 225,825 个，单行峰值 40,394 个</td></tr>
+<tr><td>丢事件、丢缓冲区</td><td><span class="good">0</span></td></tr>
+<tr><td>解析失败、provider 错误、查询失败</td><td><span class="good">全部 0</span>，17,280 行逐行核对</td></tr>
+<tr><td>网卡名单与计数器</td><td>全程 3 张，计数器回退 0 次</td></tr>
+<tr><td>行内恒等式</td><td>11 条（分桶之和等于合计、累计等于逐行增量之和等），违例 0 行</td></tr>
+</table>
+
+<h3>进程开销</h3>
+<table>
+<tr><th>项</th><th>结果</th></tr>
+<tr><td>CPU</td><td>累计 40,484 毫秒，单核 0.047%；按 24 个小时点拟合，固定部分约每小时 1.4 秒，另加每事件约 0.6 微秒</td></tr>
+<tr><td>工作集</td><td>首行 10.15 MiB，峰值 10.93 MiB，末行 10.81 MiB；后 12 小时持平在 10.81 MiB</td></tr>
+<tr><td>当时负载</td><td>平均 2.4 Mbit/s，最忙的 5 秒 106 Mbit/s</td></tr>
+</table>
+
+<h3>流量总量，以及按实测字段含义重读</h3>
+<p>“实际含义”一列按本节后面「缺陷的发现与定位」里实测出来的字段含义重读：TCP 接收方向读到的是本机地址，所以两列 TCP 下行实际是按本机地址分桶。本机的 IPv4 地址是 192.168.1.122，落在内网段；IPv6 地址是全球单播地址。</p>
+<table>
+<tr><th>CSV 列</th><th>长测累计（MB，按 10^6 字节）</th><th>实际含义</th><th>能否用于内外网拆分</th></tr>
+<tr><td><code>tcp_lan_rx_bytes</code></td><td>19,364.1</td><td>本机地址在内网段的 TCP 下行，即 IPv4 的 TCP 下行，内网与公网没有分开</td><td><span class="bad">不能</span></td></tr>
+<tr><td><code>tcp_wan_rx_bytes</code></td><td>689.2</td><td>本机地址是全球 IPv6 的 TCP 下行</td><td><span class="bad">不能</span></td></tr>
+<tr><td><code>tcp_lan_tx_bytes</code></td><td>44.7</td><td>发往内网对端的 TCP 上行</td><td><span class="good">能</span></td></tr>
+<tr><td><code>tcp_wan_tx_bytes</code></td><td>2,150.4</td><td>发往公网对端的 TCP 上行</td><td><span class="good">能</span></td></tr>
+<tr><td><code>udp_lan_rx_bytes</code> 与 <code>udp_lan_tx_bytes</code></td><td>14.2 与 3.4</td><td>内网 UDP 收与发</td><td><span class="good">能</span></td></tr>
+<tr><td><code>udp_wan_rx_bytes</code> 与 <code>udp_wan_tx_bytes</code></td><td>698.7 与 846.6</td><td>公网 UDP 收与发</td><td><span class="good">能</span></td></tr>
+<tr><td>ETW 合计</td><td>23,811.3</td><td>八个分桶之和</td><td>不涉及</td></tr>
+<tr><td>网卡收与发</td><td>21,928.7 与 3,959.4</td><td>三张网卡的字节计数，与 GTM 同层</td><td>不涉及</td></tr>
+</table>
+<p>不受缺陷影响的一个比例：ETW 字节是网卡字节的 92.0%，其中下行 94.7%、上行 76.9%。大流量时段下行差约 3.8%，与以太网头加帧校验的开销相当；上行缺口是下载量的 2% 到 5%，量级与不带载荷的 TCP ACK 帧相符。这是解释，不是实测。</p>
+
+<h3>分时段</h3>
+<p>三小时一段，单位 MB。“TCP 下行 IPv4”对应 <code>tcp_lan_rx_bytes</code>，“TCP 下行 IPv6”对应 <code>tcp_wan_rx_bytes</code>，两列表头按实际含义写。</p>
+<table>
+<tr><th>时段</th><th>网卡收 / 发</th><th>TCP 下行 IPv4</th><th>TCP 下行 IPv6</th><th>TCP 上行内网 / 公网</th><th>UDP 内网收 / 发</th><th>UDP 公网收 / 发</th></tr>
+<tr><td><code>12-12 07:01</code> 至 <code>12-12 10:01</code></td><td>550.6 / 584.3</td><td>240.1</td><td>224.2</td><td>5.3 / 290.3</td><td>1.8 / 0.4</td><td>24.1 / 231.0</td></tr>
+<tr><td><code>12-12 10:01</code> 至 <code>12-12 13:01</code></td><td>1092.9 / 170.8</td><td>374.7</td><td>87.6</td><td>5.3 / 99.0</td><td>1.7 / 0.4</td><td>551.0 / 25.7</td></tr>
+<tr><td><code>12-12 13:01</code> 至 <code>12-12 16:01</code></td><td>368.2 / 499.0</td><td>214.2</td><td>53.0</td><td>6.1 / 419.9</td><td>2.1 / 0.4</td><td>18.2 / 13.3</td></tr>
+<tr><td><code>12-12 16:01</code> 至 <code>12-12 19:01</code></td><td>532.3 / 601.4</td><td>272.3</td><td>152.6</td><td>5.3 / 519.0</td><td>2.3 / 0.5</td><td>12.5 / 10.2</td></tr>
+<tr><td><code>12-12 19:01</code> 至 <code>12-12 22:01</code></td><td>1003.5 / 922.2</td><td>785.2</td><td>61.1</td><td>6.0 / 543.5</td><td>2.8 / 0.5</td><td>43.6 / 273.2</td></tr>
+<tr><td><code>12-12 22:01</code> 至 <code>12-13 01:01</code></td><td>5528.7 / 614.1</td><td>5205.0</td><td>43.5</td><td>5.3 / 189.9</td><td>1.3 / 0.4</td><td>38.3 / 277.4</td></tr>
+<tr><td><code>12-13 01:01</code> 至 <code>12-13 04:01</code></td><td>12656.6 / 488.9</td><td>12146.7</td><td>27.6</td><td>6.0 / 44.4</td><td>1.0 / 0.3</td><td>5.5 / 7.9</td></tr>
+<tr><td><code>12-13 04:01</code> 至 <code>12-13 07:01</code></td><td>196.0 / 78.7</td><td>125.9</td><td>39.5</td><td>5.3 / 44.4</td><td>1.2 / 0.4</td><td>5.5 / 7.9</td></tr>
+<tr><td>合计</td><td>21928.7 / 3959.4</td><td>19364.1</td><td>689.2</td><td>44.7 / 2150.4</td><td>14.2 / 3.4</td><td>698.7 / 846.6</td></tr>
+</table>
+<div class="aside">指纹：<code>tcp_lan_rx_bytes</code> 在 17,280 行里没有一行是 0，<code>tcp_wan_rx_bytes</code> 有 2,921 行是 0。真正的内网流量不该这么恒定；按本机地址分桶则解释得通，因为公网 IPv4 的 TCP 下行全天都有，IPv6 的 TCP 下行时有时无。修正后的二进制在内网流量阶段之外，<code>tcp_lan_rx_bytes</code> 除一行 72 字节的背景外为 0，见「最终复验」。</div>
+
+<h3>夜间下载</h3>
+<p>2026-12-13 00:00 起有三段各约 5 GB 和一段 2.15 GB 的 TCP 下载，速率稳定在约 1.5 MB/s，合计 17,142.8 MB，占 <code>tcp_lan_rx_bytes</code> 的 88.5%。</p>
+<table>
+<tr><th>起止</th><th>时长</th><th>TCP 下行（MB）</th><th>网卡收（MB）</th></tr>
+<tr><td>00:00 至 00:56</td><td>56 分钟</td><td>5,027.8</td><td>5,251.0</td></tr>
+<tr><td>01:10 至 02:05</td><td>55 分钟</td><td>4,976.1</td><td>5,173.6</td></tr>
+<tr><td>02:24 至 03:20</td><td>56 分钟</td><td>4,987.4</td><td>5,190.4</td></tr>
+<tr><td>03:32 至 03:57</td><td>25 分钟</td><td>2,151.5</td><td>2,244.6</td></tr>
+</table>
+<p>四段里 TCP 下行占网卡收的 95.7% 到 96.2%，与全天大流量时段的比例一致。</p>
+<p>这段流量走的是 IPv4，来自内网还是公网，现有数据无法判定：读取方向分错了字段；上行方向，01:01 至 04:01 这三小时里发往内网和公网的 TCP 上行分别是 6.0 MB 和 44.4 MB，与紧接着的安静时段（5.3 MB 和 44.4 MB）相同，看不出请求发往哪一边。这正是重新长测要回答的问题。</p>
+
+<h3>与 GTM 对账</h3>
+<p>两边读的是同一批网卡的字节计数，这一路与分桶无关，不受缺陷影响。GTM 只在推送通知时往 <code>gtm.log</code> 记一行当日累计，所以用包络法对账：落在工具某两行之间的 GTM 读数，真值介于这两行的累计之间。</p>
+<table>
+<tr><th>范围</th><th>GTM（字节）</th><th>工具（字节）</th><th>结果</th></tr>
+<tr><td>整段上行</td><td>3,922,083,286 至 3,978,611,534</td><td>3,959,449,315</td><td><span class="good">在区间内</span></td></tr>
+<tr><td>整段下行</td><td>21,880,949,676 至 22,034,278,818</td><td>21,928,734,454</td><td><span class="good">在区间内</span></td></tr>
+<tr><td>逐段上行，234 段</td><td>合计 3,884,092,137</td><td>中点合计 3,884,265,498</td><td><span class="good">234 段全部在包络内</span></td></tr>
+<tr><td>逐段下行，234 段</td><td>合计 21,724,280,640</td><td>中点合计 21,725,381,828</td><td><span class="good">234 段全部在包络内</span></td></tr>
+</table>
+<p>整段区间较宽，是因为起点两侧的 GTM 读数在 07:00:53 和 07:02:59，终点两侧在 05:54:55 和 07:27:53，中间的流量只能给出上下界。逐段对账不受这个影响：窗口内的 236 个 GTM 读数构成 234 段，包络宽度的中位数是上行 0.7 MB、下行 15.5 MB。最长的一段是 2026-12-13 03:55:58 至 04:59:32，GTM 上行 27,428,346 字节，工具区间 27,249,399 至 27,493,008 字节。</p>
+
+<h3>缺陷的发现与定位</h3>
+<ol>
+<li><b>触发。</b>长测结束后用重建的二进制做 150 秒冒烟，一次 10 MB 的公网下载进了 <code>tcp_lan_rx_bytes</code>，150 秒内 <code>tcp_wan_rx_bytes</code> 恒为 0。</li>
+<li><b>排除网络原因。</b>没有代理进程和代理环境变量，系统代理关闭；事后用同样的下载查系统 TCP 表，是 <code>192.168.1.122</code> 直连 <code>162.159.140.220:443</code>。</li>
+<li><b>假设。</b>TCP 接收事件的 <code>saddr</code> 是本机地址，对端在 <code>daddr</code>。本机 IPv4 地址在内网段，所以 IPv4 的 TCP 下行全部进 LAN；本机 IPv6 是全球地址，所以 IPv6 的 TCP 下行全部进 WAN。复核当天本机 IPv6 不通（没有默认路由），所以 <code>tcp_wan_rx_bytes</code> 为 0。</li>
+<li><b>长测数据里的指纹。</b>见「分时段」下面的旁注。</li>
+<li><b>对照实验。</b>三个构建在同样的流量下各跑 70 秒。A 是现版；B 把 TCP 与 UDP 的接收方向都改读 <code>daddr</code>；C 只把 TCP 改读 <code>daddr</code>。公网下载用 <code>curl -4</code> 强制 IPv4。</li>
+</ol>
+<table>
+<tr><th>构建</th><th>TCP 接收读 / UDP 接收读</th><th>内网 HTTP 60 次，应记到 TCP 下行内网</th><th>强制 IPv4 公网下载 2×10 MB，应记到 TCP 下行公网</th><th>公网 DNS 600 次，应记到 UDP 下行公网</th></tr>
+<tr><td>A 现版</td><td><code>saddr</code> / <code>saddr</code></td><td>内网 1,063,275 字节，对</td><td><span class="bad">内网 20,257,137 字节，错</span></td><td>公网 951,127 字节，对</td></tr>
+<tr><td>B</td><td><code>daddr</code> / <code>daddr</code></td><td>内网 638,580 字节，对</td><td>公网 20,339,784 字节，对</td><td><span class="bad">内网 847,649 字节，错</span></td></tr>
+<tr><td>C</td><td><code>daddr</code> / <code>saddr</code></td><td>内网 638,580 字节，对</td><td>公网 20,342,306 字节，对</td><td>公网 315,335 字节，对</td></tr>
+</table>
+<p>结论：TCP 收发两个方向的对端都在 <code>daddr</code>，<code>saddr</code> 是本机地址；UDP 接收事件保持数据包顺序，发送方在 <code>saddr</code>。表里的数字是触碰阶段窗口的几行之和，含背景流量，各次之间不可直接比大小。</p>
+<div class="aside">对照实验里的内网 DNS 阶段没有拿到数据：网关不回答 TXT 查询，每次查询都要等到超时，阶段远超 70 秒的采集窗口，没有记到结束行。内网 UDP 的验证放在最终复验里补做，改用网关能回答的 A 记录查询。</div>
+
+<h3>最终复验</h3>
+<p>修正写入源码后重建，复验用的二进制 sha256 前 16 位 <code>aea37cc68c4c551a</code>。复验之后源码只改了一段注释，重新链接出的二进制是 <code>8b841c3e6bbe91dc</code>，代码没有变化。修正内容是把“对端在哪个字段”抽成纯函数 <code>peer_field_name</code> 并加 4 条自检断言；同一批还做了评审遗留的 F3，把 LAN/WAN 判定抽成纯函数并补自检。用这个二进制跑了 130 秒默认口径采集和 30 秒空前缀表采集，健康列全 0，stderr 为空。</p>
+<table>
+<tr><th>阶段</th><th>脚本发出的量</th><th>应落在</th><th>工具记到的量（字节）</th></tr>
+<tr><td>内网 HTTP 60 次</td><td>收到 621,720</td><td><code>tcp_lan_rx_bytes</code></td><td>638,652</td></tr>
+<tr><td>强制 IPv4 公网下载 2×10 MB</td><td>两次成功</td><td><code>tcp_wan_rx_bytes</code></td><td>20,374,169；<code>tcp_lan_rx_bytes</code> 为 0</td></tr>
+<tr><td>公网 DNS 400 次</td><td>全部应答，收到 189,579</td><td><code>udp_wan_rx_bytes</code></td><td>2,244,049；<code>udp_lan_rx_bytes</code> 1,505</td></tr>
+<tr><td>网关 DNS 400 次</td><td>全部应答，收到 24,400</td><td><code>udp_lan_rx_bytes</code></td><td>27,938</td></tr>
+<tr><td>回环 100 MiB</td><td>发出 104,857,600</td><td>跳过回环</td><td>209,733,719，约为发出量的 2 倍</td></tr>
+<tr><td><code>::1</code> 回环 20 MiB</td><td>发出 20,971,520</td><td>跳过回环</td><td>41,957,766，约为发出量的 2 倍</td></tr>
+<tr><td>双栈访问网关 100 次</td><td>收到 1,064,300</td><td><code>tcp_lan_rx_bytes</code></td><td>1,064,300</td></tr>
+</table>
+<p>工具记到的量是触碰阶段窗口的几行之和，含背景流量。内网流量阶段之外，<code>tcp_lan_rx_bytes</code> 除一行 72 字节的背景外为 0。空前缀表那次采集里，脚本发出 8,965,324,800 字节回环流量，<code>tcp_lan_tx_bytes</code> 与 <code>tcp_lan_rx_bytes</code> 各记到 8,966,888,472，回环跳过数为 0，非回环流量全部进 WAN；另有 2,555 字节回环 UDP 接收，按口径计入 <code>udp_lan_rx_bytes</code>。GTM 包络对账上行、下行各 25 个行边界，全部在包络内。</p>
+<div class="aside">没有直接验证的一项：IPv6 的 TCP 下行分类。复验时本机 IPv6 不通，事件 27 没有在真实公网对端上跑过；它和事件 11 走同一段取字段的代码。</div>
+
+<h3>其他发现</h3>
+<ul>
+<li><b>遗留的 ETW 会话。</b>上一轮的一次 <code>logman</code> 探针被记成失败，实际建出了名为 <code>auto-qb-etw-probe</code> 的会话并一直运行。它没有启用任何 provider，只写过 1 个缓冲区，不影响长测。2026-12-13 由用户停掉，已复核不在活动会话列表里。</li>
+<li><b>系统时钟被调整两次。</b>2026-12-12 12:15 前后与 2026-12-13 00:39 至 00:44，各净回拨 1 秒，调整期间各有约 20 行的时间戳在正负 1 秒间跳动。系统日志在该时段没有时间变更记录，原因没有查明。工具用单调钟计时，不受影响。</li>
+<li><b>长测二进制早于入库源码。</b>见「长测设置」。那两处评审修复不在计量路径上；长测二进制和对照实验里的现版构建 A，在接收方向是同一段读取逻辑。</li>
+<li><b>IPv6 状态变化。</b>长测期间有 IPv6 的 TCP 下行，复核当天 11 时本机 IPv6 已经没有默认路由。</li>
+</ul>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<h3>怎么测的</h3>
+<ul>
+<li><b>长测分析。</b>全程只读：逐行核对健康列与 11 条行内恒等式；按 <code>elapsed_seconds</code> 切小时与三小时段；夜间下载按“单分钟内 TCP 下行 IPv4 不低于 20 MB”取连续区间。</li>
+<li><b>GTM 对账。</b>读 GTM 数据目录的 <code>gtm.log</code> 与 <code>history_traffic.dat</code>，只读不改。整段对账用当日累计加 dat 的全天值，dat 按 KiB 向下取整，上下界各放宽 1 KiB。逐段对账取同一天内相邻两条日志；时刻落在工具两行之间时，用前后两行的累计做包络。</li>
+<li><b>对照实验与最终复验。</b>每个构建各跑一次采集，流量由一个不提权的脚本按时点发出并记下阶段边界；阶段归因取触碰阶段窗口的几行。提权采集由批处理包起来启动，每次都会弹 UAC；脚本同时每秒读一次 GTM 的 <code>state.json</code> 做包络对账。</li>
+</ul>
+<h3>局限</h3>
+<ul>
+<li>单机单日。夜间那段下载是不是每天都有的定时任务，一天的数据判断不了。</li>
+<li>IPv6 的 TCP 下行没有在真实公网对端上验证。</li>
+<li>上一次 5 分钟短测里公网下载进了 WAN 桶，按实测的字段含义反推，是那次下载走了 IPv6。这是推断，没有当场的连接记录。</li>
+<li>工具不记录对端地址，短阶段的归因依赖时间窗口，背景流量会混入。</li>
+<li>默认前缀表下，经全球 IPv6 的内网对端和组播（mDNS、SSDP 一类）仍算 WAN，这次没有量化。</li>
+<li>GTM 没有逐采样点的历史，整段对账只能给出上下界。</li>
+</ul>
+<h3>证据文件</h3>
+<p>以下文件都在 <code>tools/etw-lan-bucket/build/runs/</code> 下，该目录不入库。</p>
+<table>
+<tr><th>文件</th><th>内容</th><th>sha256 前 16 位</th></tr>
+<tr><td><code>long-1day.csv</code></td><td>24 小时长测，17,280 行</td><td><code>fc66d349fe13b82d</code></td></tr>
+<tr><td><code>smoke.csv</code></td><td>触发缺陷的 150 秒冒烟</td><td><code>47c96bba20546df0</code></td></tr>
+<tr><td><code>diag-a.csv</code>、<code>diag-b.csv</code>、<code>diag-c.csv</code></td><td>对照实验三个构建</td><td><code>cf13211f2ca66c03</code>、<code>6b93661de7becfa4</code>、<code>48daa78c20471305</code></td></tr>
+<tr><td><code>final.csv</code>、<code>final-loopback.csv</code></td><td>最终复验的两次采集</td><td><code>e3048f8f57a98d53</code>、<code>b065b31d03407ce1</code></td></tr>
+</table>
+
+</div>
+</body>
+</html>

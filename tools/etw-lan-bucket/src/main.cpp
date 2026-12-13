@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstring>
 #include <ctime>
+#include <cwchar>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -249,6 +250,21 @@ krabs::ip_address normalize_peer(const krabs::ip_address& address)
     uint32_t v4 = 0;
     std::memcpy(&v4, address.v6 + 12, sizeof(v4));
     return krabs::ip_address::from_ipv4(v4);
+}
+
+// --include-loopback promises loopback is counted as LAN whatever the prefix list holds,
+// so --lan-reset must not turn it into WAN; every other peer follows the list.
+bool is_lan_peer(const krabs::ip_address& peer, const std::vector<Cidr>& lan)
+{
+    if (is_loopback_address(peer)) {
+        return true;
+    }
+    for (const Cidr& prefix : lan) {
+        if (prefix.matches(peer)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 struct Options {
@@ -506,6 +522,16 @@ uint64_t read_event_size(krabs::parser& parser)
     throw std::runtime_error("Event property size was not found");
 }
 
+// Which event property holds the remote address. TCP events name the endpoints from the
+// local socket's side in both directions: saddr is this machine and daddr the peer, so a
+// receive event carries the peer in daddr as well. UDP receive events keep packet order and
+// carry the sender in saddr. Measured on build 26300 with IPv4 traffic: reading saddr on TCP
+// receive put a direct public download in the LAN bucket, because saddr was the local address.
+const wchar_t* peer_field_name(bool tcp, bool transmit) noexcept
+{
+    return transmit || tcp ? L"daddr" : L"saddr";
+}
+
 void on_network_event(
     const EVENT_RECORD& record,
     const krabs::trace_context& context,
@@ -526,8 +552,7 @@ void on_network_event(
         krabs::parser parser(schema);
         bytes = read_event_size(parser);
 
-        // Send events carry the peer in daddr; receive events carry it in saddr.
-        const wchar_t* peer_field = transmit ? L"daddr" : L"saddr";
+        const wchar_t* peer_field = peer_field_name(tcp, transmit);
         const krabs::ip_address peer = normalize_peer(parser.parse<krabs::ip_address>(peer_field));
 
         if (options.skip_loopback_events && is_loopback_address(peer)) {
@@ -536,15 +561,7 @@ void on_network_event(
             return;
         }
 
-        // --include-loopback promises loopback is counted as LAN whatever the prefix list holds.
-        bool lan = is_loopback_address(peer);
-        for (const Cidr& prefix : options.lan) {
-            if (lan) {
-                break;
-            }
-            lan = prefix.matches(peer);
-        }
-        counters.add(tcp, transmit, lan, bytes);
+        counters.add(tcp, transmit, is_lan_peer(peer, options.lan), bytes);
     } catch (...) {
         counters.parse_fail_events.fetch_add(1, std::memory_order_relaxed);
         counters.parse_fail_bytes.fetch_add(bytes, std::memory_order_relaxed);
@@ -912,6 +929,13 @@ void run_self_test()
     if (map_event_id(14, tcp, transmit)) {
         throw std::runtime_error("self-test failed: retransmit event must be excluded");
     }
+    // TCP receive carries the peer in daddr like a send; only UDP receive uses saddr.
+    if (std::wcscmp(peer_field_name(true, true), L"daddr") != 0 ||
+        std::wcscmp(peer_field_name(true, false), L"daddr") != 0 ||
+        std::wcscmp(peer_field_name(false, true), L"daddr") != 0 ||
+        std::wcscmp(peer_field_name(false, false), L"saddr") != 0) {
+        throw std::runtime_error("self-test failed: peer field per protocol and direction");
+    }
 
     if (!is_loopback_address(ipv4("127.0.0.1")) || !is_loopback_address(ipv6("::1")) ||
         is_loopback_address(ipv4("8.8.8.8"))) {
@@ -923,6 +947,21 @@ void run_self_test()
         !is_loopback_address(normalize_peer(ipv6("::ffff:127.0.0.1"))) ||
         !normalize_peer(ipv6("2001:db8::1")).is_ipv6) {
         throw std::runtime_error("self-test failed: IPv4-mapped peer normalization");
+    }
+
+    {
+        // An empty list is --lan-reset: loopback stays LAN, every other peer is WAN.
+        const std::vector<Cidr> empty;
+        if (!is_lan_peer(ipv4("127.0.0.1"), empty) || !is_lan_peer(ipv6("::1"), empty) ||
+            !is_lan_peer(normalize_peer(ipv6("::ffff:127.0.0.1")), empty) ||
+            is_lan_peer(ipv4("192.168.1.42"), empty) || is_lan_peer(ipv4("8.8.8.8"), empty)) {
+            throw std::runtime_error("self-test failed: LAN/WAN decision with an empty prefix list");
+        }
+        const std::vector<Cidr> one{lan};
+        if (!is_lan_peer(ipv4("192.168.1.42"), one) || is_lan_peer(ipv4("192.168.2.42"), one) ||
+            !is_lan_peer(ipv6("::1"), one)) {
+            throw std::runtime_error("self-test failed: LAN/WAN decision with a prefix list");
+        }
     }
 
     {
