@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>code review 使用面简化: 每轮两条命令、判断三处、分支一种</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="code-review-flow-slim">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-13-1355">
+<meta name="doc-updated" content="26-12-13-1550">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-13-1355-code-review-flow-slim.yaml, memory-bank/issues/26-12-06-2357-feat-review-disp-final-counts.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: code-review-flow-slim</div>
+<h1>code review 使用面简化: 每轮两条命令、判断三处、分支一种</h1>
+<p class="lede">本篇只回答: 怎么把 code review 对使用者的要求压到每轮两条命令、三处判断、一种分支, 并把修复循环封顶在两轮, 同时不动「每批必评、blocker 清零、引文校验、台账记账」这些底线。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-13-1355 · <b>doc-updated</b> 26-12-13-1550 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling(2026-12-13, 五轮)。起点是 2026-12-12 的会话复盘报告 <code>memory-bank/reports/attachments/session-report-kb-gate-fix-detours-26-12-12.md</code>; 第四轮回到 2026-11-04 至 2026-12-04 的 12 份设计原稿逐项核对当初的理由, 对照表见 <code>memory-bank/plans/attachments/26-12-13-1358-code-review-flow-slim-design-compare.md</code>
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><strong>背景</strong>: 2026-12-12 的会话复盘显示, 时间主要花在评审流程自身: 四轮共 11 个评审面只有 6 个跑完, 两轮因落后远端整轮作废, 全量闸门至少跑了 6 次。用户定的方向是: 从使用这个 skill 的 agent 看, 步骤更少、判断更少、分支更少; 不新增复杂的机制。</p>
+<p><strong>做到什么算成</strong>:</p>
+<ol>
+  <li>一轮评审 agent 只跑两条命令: 开轮与收轮。</li>
+  <li>agent 要做的判断只剩三处: 发现怎么处置(默认不用动)、收轮通过还是作废、是否收口批。</li>
+  <li>修复循环封顶: 非 blocker 的发现最多复评一轮。</li>
+  <li>落地两周后复查: 3 轮以上的批次占比下降, 入池件里标「评审漏检」的数量不上升。</li>
+</ol>
+<p><strong>设计底线(不动)</strong>: 每批必评; blocker 清零才能收尾; 引文逐字校验; 台账与五值计数; 评审者只读, 以及收尾复核的四条判红。</p>
+<p><strong>方法约束</strong>: 只做减法和合并。规则要么删掉, 要么并进现有的两条命令; 不新增命令 id, 不新增判断。每条改动都对照过设计原稿当初的理由(见附件对照表)。其中三处是按原稿本意改过的: 修复循环的方向、处置初值的来源、超限批次不切段。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p><strong>现状: agent 的一轮评审</strong>。要跑七条左右命令(同步、全量闸门、pack、开轮、收尾复核、收件、计数), 按需还有裁决回写与清单生成。要做的判断有七类: 档位三选一; 选哪几个面; 每条发现的相关性、严重度与处置; 修复后自查还是复评; 复评找旧评审者还是新派; 是否收口批; 分支三态。要记要拼三样: 64 位控制面哈希、最多 12 个字段的 trailer、档案 review 行。会绕回头的循环有四种: 落后作废、评审者自检停手、并发拒收改串行、复核的四种结果。</p>
+<p><strong>数据</strong>(近五周半 979 笔带评审 trailer 的主线提交, 取数口径见附件第四节; 命令调用流水只有约一天半, 只作旁证):</p>
+<table>
+  <tr><th>项</th><th>数字</th></tr>
+  <tr><td>2 轮以上 / 3 轮以上</td><td>77% / 34%(写出轮次字段的 774 笔)</td></tr>
+  <tr><td>超过 400 行</td><td>26%, 都没有拆批</td></tr>
+  <tr><td>自查闭合</td><td>不到 4%; 自查通道落地后有修复的 159 笔里是 21%</td></tr>
+  <tr><td>入池大于 0</td><td>1.3%</td></tr>
+  <tr><td>分面字段 / 齐平字段</td><td>16% / 18%, 都是不判红的信息字段</td></tr>
+  <tr><td>被判安全敏感</td><td>35%(近 500 笔); 只因 state 或 token 命中的占 20%</td></tr>
+</table>
+<p>按同一口径, 自查通道 2026-11-29 落地前 2 轮以上的批次占 65%, 落地后占 49%(落地后 270 笔; 原稿当时 40 批实测是 60%)。但落地后有修复的 159 笔里 74% 仍要 2 轮以上、37% 要 3 轮以上; 没有修复也没有入池的 109 笔里也有 14% 评了 2 轮以上。</p>
+<p><strong>痛点与对应的改法</strong>:</p>
+<table>
+  <tr><th>痛点</th><th>改法</th></tr>
+  <tr><td>修复量按累计算、只增不减, 复评还会再提发现, 修完很难回到 30 行以内; 被判敏感的批一律不能自查。两条叠加, 轮数滚上去。</td><td>修复循环封顶两轮(D6)</td></tr>
+  <tr><td>落后远端就整轮作废, 而每次 pack 前都要同步加全量闸门(改代码的批次现在 8 到 10 分钟, 原稿估的是 2 到 3 分钟; 只改文档的批次十几秒)。</td><td>同步与闸门只在批首做, 不再检查落后(D8)</td></tr>
+  <tr><td>每个评审面拿到同一份整批清单; checklist 外置后派遣单里没有引用, 实际断了。</td><td>阅读范围写进派遣单(D16)</td></tr>
+  <tr><td>哈希只在开轮输出里出现一次, 丢了这一轮关不掉也作废不了。</td><td>开轮时另存一份(D5)</td></tr>
+  <tr><td>处置要逐条回写; 收轮打出的计数是裁决前快照, 裁决后要再跑一次计数。</td><td>初值由脚本写, trailer 由命令生成(D4、D12)</td></tr>
+</table>
+<p>每条现行规则当初为什么这么设计、哪条理由现在不再成立, 见附件对照表。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><strong>主线</strong>: 两条命令, 一句修复规则, 规程一条直线。落点与决策编号:</p>
+<table>
+  <tr><th>面</th><th>做法</th><th>决策</th></tr>
+  <tr><td>开轮</td><td>开轮命令自带 pack, 按固定表定派几个评审者, 派遣单带阅读范围和可逐字粘贴的派遣词; 复评轮自动带上轮清单。</td><td>D1 D3</td></tr>
+  <tr><td>收轮</td><td>收轮命令自带收尾复核与收件校验, 打印发现清单与初值处置; 发现全部闭合时直接打印 trailer。可重入: 改过处置再跑一次就得到最终 trailer, 重跑不重置已改的处置。</td><td>D1 D4 D12</td></tr>
+  <tr><td>修复后的去向</td><td>修完再跑一次开轮命令: 该复评就开轮; 可自查闭合就直接打印带自查字段的 trailer; 复评后的发现修完也由它打印 trailer(不带自查字段)。打印 trailer 时连同两个信息字段一起现算。</td><td>D6 D7 D8 D14</td></tr>
+  <tr><td>哈希</td><td>开轮时另存一份到控制目录, 收轮命令缺省读它。</td><td>D5</td></tr>
+  <tr><td>同步与闸门</td><td>只在批首做一次; 不再检查落后。落后笔数写进 trailer 的信息字段, 由打印 trailer 的那条命令现算并顺带报告一行: 直接收批时是收轮命令, 修复后收批时是开轮命令。</td><td>D8</td></tr>
+  <tr><td>并行</td><td>分面默认并行, 被并发上限拒收的面单独重派。</td><td>D9</td></tr>
+  <tr><td>开工自检</td><td>取消。收轮只有通过和作废重派两种结果, 作废行写明下一步。</td><td>D10</td></tr>
+  <tr><td>敏感面</td><td>只扫代码和配置路径, 路径词去掉 state。</td><td>D11</td></tr>
+  <tr><td>超限批次</td><td>不拆批、不切段。400 行以内且不敏感派 1 个全能评审者; 超 400 行或敏感派 2 个(正确性, 再加安全或测试缺口); 两者都中派 3 个(正确性、安全、测试缺口)。每个评审者都读整批。</td><td>D3</td></tr>
+  <tr><td>接缝终审</td><td>并入收口那一批, 开轮时加一个旗标。</td><td>D13</td></tr>
+  <tr><td>留痕与分级</td><td>trailer 整行由命令生成: 删分面字段, 齐平字段换成实测的落后笔数, 另带复评后修复行数; 两个都是不判红的信息字段, 都由打印 trailer 的那条命令现算。评审包一级命令只留开轮与收轮。</td><td>D14 D15</td></tr>
+  <tr><td>规程</td><td>SKILL 写成一条直线; 降级自查移到单独文件; 不再要求手写档案 review 行。对照表是唯一保留的手写件。</td><td>D16</td></tr>
+</table>
+<p><strong>处置初值</strong>(入账时由脚本写, 主 agent 不同意才改): 相关且不是 nit 记为修; 不相关记为入池; nit 留痕不动; 引文没过校验的驳回。加固类发现照报, 处置仍是当场修。用户裁定: 评审提出的加固类建议属于本批范围, 不算计划外缺陷, 所以不写成例外, 黄金法则 6、scope-guard 和评审 checklist 第 13 条都不动(法则 6 把「该不该现在修」交给 scope-guard, scope-guard 的适用范围写明不适用于评审清单)。要防的是评审者和主 agent 各按各的口径判, 所以相关性定义写明「加固类建议属于本批范围」, 派遣单带同一条约定: 加固类测试建议标为相关, 严重度不低于 minor, 不受「只报本次改动引入的问题」的限制。</p>
+<p><strong>两种收批形态</strong>: 可自查闭合时, trailer 带自查字段(行数取累计修复量); 复评之后收批, trailer 不带自查字段, 改带一个复评后修复行数的信息字段, 与现行「复评后省略该字段」一致。两种情况都要填对照表, 落点不变, 仍是档案 review 行。</p>
+<p><strong>落地后的流程</strong>:</p>
+<ol>
+  <li>收净自查: 格式化、ASCII 符号、数字核对、文档回写。</li>
+  <li>同步, 全量闸门(每批一次)。</li>
+  <li>开轮, 并行派评审者。</li>
+  <li>收轮。打印了 trailer 就收批。</li>
+  <li>改过处置的(比如改成入池), 再跑一次收轮拿最终的 trailer, 然后收批。</li>
+  <li>没打印就修, 再跑一次开轮: 开了复评轮就回到第 3 步; 打印了 trailer 就填对照表收批。</li>
+</ol>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>六批, 对应伴随 task 的六步。每批自带它的文档与测试, 评完再进下一批。前四批仍按现行流程评审, 所以小而稳的放前面, 风险最大的开轮与收轮命令放中间, 规程放最后等行为落地。</p>
+<table>
+  <tr><th>批</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>1 常数与默认值</td><td>敏感面收窄(评审包与提交闸门两处同值词表同批改); 处置初值; 并行派遣的文字; pack 超限提示文案。</td><td>路径分类清单(扩展名与目录)写死并有测试; 两处词表同批改完; 0 行批触敏感面仍须 trailer 的用例保留; 入账即带初值处置的用例通过; 收窄前后的命中率各记一次。</td></tr>
+  <tr><td>2 修复循环</td><td>自查上限 30 提到 100; 去掉敏感面否决; 复评封顶一轮; 两种复评形态合一。</td><td>去向判定覆盖四种情形(可自查、须复评、复评后收批、又修了 blocker); 提交闸门的对应判据同步改完。</td></tr>
+  <tr><td>3 开轮命令</td><td>自带 pack; 脚本定人数和面; 取消开工自检段, 同时让收轮不再因缺自检证据作废(两件事同批落地, 否则本批自己的评审每轮都会被作废); 哈希另存; 自动带上轮清单; 阅读范围和加固类约定进派遣单; 修复后的去向(打印 trailer 时现算落后笔数, 复评后收批再带复评后修复行数); 接缝旗标。</td><td>一个调用完成 pack 加派遣单; 派遣单里没有自检段; 缺自检文件时收轮照常通过; 加固类发现入账初值是修; 另存的哈希读得回来; 修复后收批的 trailer 带落后笔数, 复评后收批的还带复评后修复行数; 现有越界写与对象变更的用例继续判红。</td></tr>
+  <tr><td>4 收轮命令与留痕</td><td>不要求转交哈希; 结果只有两种; 发现全部闭合时打印 trailer; 删分面字段, 齐平换成实测的落后笔数(只管直接收批这一条路径); 收轮可重入, 重跑不重置已改的处置。</td><td>没交件、对象变了、越界写三类都落作废并给出下一步; 另存哈希缺失、不可读或不是 64 位十六进制时同样落作废并给出下一步(现有「未传锚即停手」的用例改钉到这条); 直接收批的 trailer 带落后笔数; 把处置改成入池后重跑收轮能拿到最终 trailer 的用例; 生成的 trailer 能过提交闸门。</td></tr>
+  <tr><td>5 规程改写</td><td>SKILL 写成直线; 降级自查单独文件; 规则只写一处, 相关性定义写明加固类建议属于本批范围; 命令分级。</td><td>评审包一级只有两条命令, 「何时用」各不超过 80 字符; 文档守卫与反漂移闸门全绿。</td></tr>
+  <tr><td>6 收尾</td><td>关掉收编的 issue(它的诉求是裁决后的最终计数, 落点是可重入的收轮命令); 更新坑档; 回写约定文档; 记下两周后的观察口径。</td><td>2026-12-06 那条 issue 翻 Done, 翻之前核对改处置后重跑收轮给出的五值是裁决后的; 观察口径写进档案。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>实施中若代码事实与计划假设不符, 按 §07 处置并记录改道, 不回炉重拍。</p>
+<div class="aside">有一处是由已定结论推出来的落法, 建档时用户没有单独过目: D7「修完再跑一次开轮命令」。它由「每轮两条命令」(D1)、「修复循环封顶」(D6) 和「trailer 由命令生成」(D14) 推出, 开工第 3 批之前确认一次。</div>
+<div class="aside">首跑评审重开一项: D11 里「路径词去掉 state」。评审指出 <code>core/state.py</code>、<code>routes/state.py</code>、<code>state.js</code> 这类真代码会随之不再判敏感, 而这一步的收益只有 3 个百分点。建档会话的建议是只做路径收窄、保留 state, 留用户在第 1 批开工前定。</div>
+<div class="aside">评审引出的另一处调整: D14 由「删齐平字段」改成「换成实测的落后笔数字段」。原因是 D8 的落后报告需要一个随提交走的落点, 而台账是 clone 本地文件, 两周后读不到。</div>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>2026-12-13 五轮 grilling。第三轮用户纠正方向(简化指使用者视角), 第四轮逐项回到设计原稿并撤回「有修复就复评」, 第五轮收敛。</p>
+<table>
+  <tr><th>编号</th><th>结论</th><th>出处</th></tr>
+  <tr><td>D1</td><td>每轮两条命令: 开轮与收轮各自把固定顺序的步骤并进来; pack、复核、ingest、brief、counts 保留为排障命令; 不新增命令 id。</td><td>用户: 流程基本符合设想; 按推荐</td></tr>
+  <tr><td>D2</td><td>「简化」指使用者视角: 步骤更少、判断更少、分支更少; 不新增复杂的机制。</td><td>用户裁定</td></tr>
+  <tr><td>D3</td><td>超 400 行不拆批、不切段: 脚本按固定表定人数和面, 每个评审者都读整批; 删「超 400 先拆批」。</td><td>用户否掉按文件组切段: 400 行的 token 不是大头, 硬切限制视野</td></tr>
+  <tr><td>D4</td><td>收轮命令自带收尾复核与收件校验, 打印发现清单; 发现全部闭合时直接打印 trailer; 可重入, 改过处置重跑即得最终 trailer。</td><td>按推荐; 可重入经复评补充</td></tr>
+  <tr><td>D5</td><td>哈希纯机械: 开轮时另存一份, 收轮缺省读它, 不再经 agent 转交; 接受「蓄意且自洽的篡改抓不出」这一代价。</td><td>用户问能否机械, 答复后按推荐</td></tr>
+  <tr><td>D6</td><td>修复循环最多两轮: 累计修复不超过 100 行且没修 blocker, 填对照表收批; 否则复评一轮, 只核上轮发现闭合没有、修复有没有引入新问题; 复评后的发现修完直接收批, 又修 blocker 才再核一轮, 这时 trailer 不带自查字段; 去掉敏感面否决; 两种复评形态合一。</td><td>用户否掉「有修复就复评」后按推荐</td></tr>
+  <tr><td>D7</td><td>修完再跑一次开轮命令: 该复评就开轮, 可自查闭合就打印带自查字段的 trailer, 复评后的发现修完也由它打印 trailer; 打印时连同落后笔数(复评后收批还有复评后修复行数)一起现算。</td><td>由 D1、D6、D14 推出(见 §05)</td></tr>
+  <tr><td>D8</td><td>同步与全量闸门只在批首做一次; 之后不再检查落后, 落后笔数写进 trailer 的信息字段, 由打印 trailer 的那条命令现算, 随提交走, 供两周复查按是否落后分组。</td><td>按推荐</td></tr>
+  <tr><td>D9</td><td>分面默认并行, 被并发上限拒收的面单独重派。</td><td>按推荐</td></tr>
+  <tr><td>D10</td><td>取消评审者开工自检; 收轮只有通过和作废重派两种结果, 作废行写明下一步; 分支态翻转归入作废, 离线照常通过。</td><td>按推荐</td></tr>
+  <tr><td>D11</td><td>敏感面只扫代码和配置路径, 路径词去掉 state; 新增行关键词不动。</td><td>按推荐; 去掉 state 这半条经首跑评审重开(见 §05)</td></tr>
+  <tr><td>D12</td><td>处置初值由脚本写, 主 agent 不同意才改, 不再重新定级; 加固类发现照报, 仍当场修。加固类建议属于本批范围, 不算计划外缺陷, 写进相关性定义; 识别靠派遣单对全体评审者的约定(标为相关, 严重度不低于 minor)。</td><td>用户裁定: 加固当场修, 且不算计划外、不写例外; 其余按推荐</td></tr>
+  <tr><td>D13</td><td>接缝终审并入收口那一批, 不单独开轮。</td><td>按推荐</td></tr>
+  <tr><td>D14</td><td>trailer 整行由命令生成: 删分面字段, 齐平字段换成实测的落后笔数(信息字段), 另带复评后修复行数(信息字段), 两个都由打印 trailer 的那条命令现算; 不让提交命令自动带 trailer。</td><td>按推荐; 齐平字段的处置经两轮评审调整(见 §05)</td></tr>
+  <tr><td>D15</td><td>评审包一级命令只留开轮与收轮, 其余降二级。</td><td>用户提出</td></tr>
+  <tr><td>D16</td><td>SKILL 写成一条直线; 降级自查移到单独文件; 不再要求手写档案 review 行和粘贴同步、闸门的结果行, 对照表除外; 阅读范围写进派遣单; 不设时间与工具调用预算。</td><td>用户: 阅读范围引导可以加, 不定硬预算; 其余按推荐</td></tr>
+  <tr><td>D17</td><td>不做: review.lane 保留不动; 投入上限、token 预算检查点、未经评审的交接提交通道、偶红台账超限都不进本计划。</td><td>按推荐</td></tr>
+  <tr><td>D18</td><td>分批顺序: 常数与默认值, 修复循环, 开轮命令, 收轮命令与留痕, 规程改写, 收尾。</td><td>按推荐</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>不经第二双眼睛的修复量变大</td><td>自查上限从 30 行放到 100 行; 复评后的修复不设行数上限</td><td>两种情况都填对照表; 提交时的全量闸门兜底; 两周后看入池件里「评审漏检」的数量, 并看 trailer 里记的复评后修复行数, 上升就把上限调回或收紧资格。</td></tr>
+  <tr><td>开轮与收轮命令改坏评审诚信面</td><td>第 3、4 批改动 1200 行的核心脚本</td><td>动手前先列出开工自检、探针、哈希的全部依赖点; 每批评审照常; 越界写、对象变更、没交件三类的现有用例必须继续判红。</td></tr>
+  <tr><td>蓄意篡改不再被外部哈希拦住</td><td>评审者把源码、基线、清单、哈希一起重写</td><td>已接受(D5)。意外误写照旧抓得出; 主 agent 自己造假原本就不在哈希的防护范围内。</td></tr>
+  <tr><td>评审看到的树比远端旧</td><td>一批做得久, 提交时合流差异大</td><td>提交时合流后的全量闸门兜底; 闸门红了, 修复作为新的一批评审; 落后笔数随 trailer 进 git 历史, 复查时按是否落后分组。</td></tr>
+  <tr><td>超限批次整批阅读的召回没有实验支持</td><td>超 400 行的批次, 每个评审者都读整批</td><td>对照实验只证明过分段评优于整块评; 把超限批的漏检纳入两周复查。</td></tr>
+  <tr><td>复评封顶后漏掉二级问题</td><td>复评提的发现修完不再评</td><td>对照表逐条写修法与验证方式; blocker 修复不受封顶限制。</td></tr>
+  <tr><td>敏感面收窄漏掉真敏感的改动</td><td>词表收窄</td><td>仍每批必评; 新增行关键词不动; 收窄前后各记一次命中率。</td></tr>
+  <tr><td>规程与代码不同步</td><td>第 5 批之前文档先行</td><td>规程改写排在行为全部落地之后; 反漂移闸门与文档守卫兜底。</td></tr>
+  <tr><td>没有修复的批次仍出现多轮</td><td>评审后又改了可评内容, 现在占 14%</td><td>本计划不处理, 记为已知面, 观察时一并看。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-13-1355</span> 初版: 五轮 grilling 收敛(D1 至 D18)。起点是 2026-12-12 的会话复盘报告; 第四轮回到 2026-11-04 至 2026-12-04 的设计原稿核对当初理由, 撤回「有修复就复评」。建档自带六步, 对应 §04 的六批; 收编 issue review-disp-final-counts。</li>
+  <li><span class="tag">R1 · 26-12-13-1444</span> 首跑评审修订: 两个评审面 15 条发现(minor 10、nit 5)全部落地。收轮不再因缺自检证据作废并入第 3 批; 写明复评后收批的 trailer 形态与对照表落点; 写明加固类的识别方式; 另存哈希缺失时的判据补进验收; 敏感词表两处同批改; 统计口径与原稿清单补齐。去掉 state 这半条重开给用户</li>
+  <li><span class="tag">R2 · 26-12-13-1512</span> 复评轮修订: 4 条发现(minor 3、nit 1)全部落地。落后笔数与复评后修复行数改落命令生成的 trailer 信息字段; 加固类约定改为对全体评审者生效并写明各档派哪些面; 统计改用写明口径的主线数据</li>
+  <li><span class="tag">R3 · 26-12-13-1550</span> 复评第 3 轮修订: 4 条发现(minor 3、nit 1)全部落地。两个信息字段改由打印 trailer 的那条命令现算, 第 3 批补上内容与验收, 第 4 批只留直接收批的路径; 流程补上改处置后重跑收轮, 收轮可重入; 加固类按用户裁定属于本批范围、不算计划外缺陷, 写进相关性定义, 不给法则 6 写例外; 入池占比改 1.3%</li>
+</ul>
+
+</div>
+</body>
+</html>

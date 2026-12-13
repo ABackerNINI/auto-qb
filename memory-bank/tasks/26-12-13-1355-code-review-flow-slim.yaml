@@ -1,0 +1,50 @@
+key: code-review-flow-slim
+topic: code-review-flow-slim
+plan: memory-bank/plans/26-12-13-1355-plan-code-review-flow-slim.html
+issues:
+- memory-bank/issues/26-12-06-2357-feat-review-disp-final-counts.html
+status: Open
+steps_provisional: false
+steps:
+- id: constants-defaults
+  state: open
+  evidence: ''
+  updated: 2026-12-13 13:55
+- id: fix-loop
+  state: open
+  evidence: ''
+  updated: 2026-12-13 13:55
+- id: open-round
+  state: open
+  evidence: ''
+  updated: 2026-12-13 13:55
+- id: close-round-trace
+  state: open
+  evidence: ''
+  updated: 2026-12-13 13:55
+- id: skill-rewrite
+  state: open
+  evidence: ''
+  updated: 2026-12-13 13:55
+- id: wrap-up
+  state: open
+  evidence: ''
+  updated: 2026-12-13 13:55
+events:
+- time: 2026-12-13 13:55
+  command: kb.status
+  step: ''
+  from: review-disp-final-counts
+  to: adopted issue review-disp-final-counts by code-review-flow-slim (memory-bank/plans/26-12-13-1355-plan-code-review-flow-slim.html)
+- time: 2026-12-13 14:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '五轮 grilling 收敛出计划: code review 使用面简化为每轮两条命令、判断三处、分支一种, 修复循环封顶两轮(D1-D18), 对照 11-04 至 12-04 设计原稿后撤回三处提议; 建档自带六步, 收编 issue review-disp-final-counts'
+- time: 2026-12-13 16:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划经 3 轮评审加 1 轮定点核验后提交: 23 条发现全部当批修完; 中途因远端推进换过评审锚点(192a20a4 到 794c2b91), trailer 五值取自旧锚点台账的累计'
+hold: ''
+checksum: 954267d1e5d3f92be201b33eaea5c495ffdd8d6e614d1004f6610ab62bbc8873

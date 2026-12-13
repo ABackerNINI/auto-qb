@@ -1,9 +1,8 @@
 key: review-disp-final-counts
 topic: review-disp-final-counts
 plan: ''
-issues:
-- memory-bank/issues/26-12-06-2357-feat-review-disp-final-counts.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -21,5 +20,10 @@ events:
   step: ''
   from: ''
   to: 'P4 plan refs 子集闸门收紧后的存量认领链迁移: 去/改 plan docrefs 双向链'
+- time: 2026-12-13 13:55
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped; adopted by code-review-flow-slim (memory-bank/tasks/26-12-13-1355-code-review-flow-slim.yaml)
 hold: ''
-checksum: 67ce6555d4e6b230a155f620452aad1bb59294a8419392d3d17eb4c8445a4b2e
+checksum: 62f7f632272f730f4318a8a6f1fc63c3922aea0c1eaa024cab430c5f761923c0
