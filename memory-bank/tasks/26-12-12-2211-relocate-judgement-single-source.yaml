@@ -78,5 +78,10 @@ events:
   step: ''
   from: ''
   to: 方法1补判据专用同盘真机用例RM04-41(test_rm04_judgement_same_disk.py),四面读真qB种子/真文件清单逐条PASS,今日同根兄弟误拦在判据层证伪; 主agent独立复跑real.run 1 passed(2.62s),guard/核净/down全绿; 两份真机报告(1052六条跨盘BLOCKED,1132判据面PASS)互补; issue复验段更正末行过时表述; 评审r1三面(正确性/安全/测试缺口)零发现; 遗留六条跨盘仍BLOCKED待环境1物理R:重跑
+- time: 2026-12-13 15:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 关联plan被新计划26-12-13-1527双向补反向认领链(doc-refs); 仅元数据补链, 本档状态/步骤/证据不变
 hold: ''
-checksum: 4628ab63fcf9eb536b8b23709d296c6c2360e917e32cac1bdb69de563c91f925
+checksum: eaa6e8da9963a39f28b028a4c75f333b444a04dc9011638872521a56900f5f5b

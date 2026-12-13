@@ -1,0 +1,39 @@
+key: relocate-finalize-delete-with-files
+topic: relocate-finalize-delete-with-files
+plan: memory-bank/plans/26-12-13-1527-plan-relocate-finalize-delete-with-files.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: gate
+  state: open
+  evidence: ''
+  updated: 2026-12-13 15:27
+- id: anchor
+  state: open
+  evidence: ''
+  updated: 2026-12-13 15:27
+- id: outsider
+  state: open
+  evidence: ''
+  updated: 2026-12-13 15:27
+- id: text
+  state: open
+  evidence: ''
+  updated: 2026-12-13 15:27
+- id: test
+  state: open
+  evidence: ''
+  updated: 2026-12-13 15:27
+- id: gatefull
+  state: open
+  evidence: ''
+  updated: 2026-12-13 15:27
+events:
+- time: 2026-12-13 15:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'grilling三轮(Q1实测/Q2无二次确认/Q3 hardlink)+R盘跨盘真机实测收敛: D16成员分支退役, 以mover真实新位置为锚删净数据, 组外独立数据不误删; 推翻0808 D16/0448 D6保守拍板; 建计划+6步task, 双链4份前序件'
+hold: ''
+checksum: 3569762839b49c26a5c8d0419fd7a6f7a1e208af923007083e9409c6ae0b910c
