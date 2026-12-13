@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>D16 退役与 mover 锚点端到端真机验收</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="relocate-finalize-delete-acceptance">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-13-1616">
+<meta name="doc-updated" content="26-12-13-1616">
+<meta name="doc-refs" content="memory-bank/plans/26-12-13-1527-plan-relocate-finalize-delete-with-files.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: relocate-finalize-delete-acceptance</div>
+<h1>D16 退役与 mover 锚点端到端真机验收</h1>
+<p class="lede">本篇只回答: 实施后的产品代码路径（QbApi.torrents_delete + mover 锚点）在真机三种别名形态下，是否真把新位置数据删净、且不误删组外种子。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-13-1616 · <b>doc-updated</b> 26-12-13-1616 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 计划 26-12-13-1527 实施完成后的主 agent 验收；子智能体实施报告点名需真机确认「三形态真删净 + 链式再迁移落点」。
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<p><span class="good">验收通过。</span>三形态全部 PASS：junction / symlink / hardlink 下，经产品代码删成员（带文件），mover hash 被追加进下发集合、从 qB 消失，<b>新位置真实数据均被删净</b>；组外种子仍在 qB、数据完好。D3（hardlink/symlink 删不掉数据）与 D5（组外不误删）均达成。</p>
+<p>全量测试闸门同批通过：7726 passed / 8 skipped / 覆盖率 99%（数字权威在 testing/baselines 最新切片）。单元面 anchor 网格（命中追加 / 去重 / 组外零追加 / 终态不认 / 链式只认活跃 job / fail-open）全绿。</p>
+
+<h2><span class="no">§02</span>证据快照</h2>
+<table>
+  <tr><th>别名形态</th><th>成员从 qB 消失</th><th>mover 被追加下发并消失</th><th>新位置数据删净</th><th>组外种子在 qB</th><th>组外数据幸存</th><th>判定</th></tr>
+  <tr><td><code>junction</code>（目录 junction）</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">PASS</td></tr>
+  <tr><td><code>symlink</code>（文件级符号链接）</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">PASS</td></tr>
+  <tr><td><code>hardlink</code>（文件级硬链接）</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">true</td><td class="good">PASS</td></tr>
+</table>
+<p>证据出处：入库真机用例 <code>tests/real/rm04_relocate/test_rm04_mover_anchor_delete.py</code>（环境2/C盘可跑，不依赖 R:；随 <code>uv run pytest tests/real/rm04_relocate/test_rm04_mover_anchor_delete.py -q</code> 复跑）。该用例用真 <code>QbApi</code> + 真 <code>TorrentStore</code> + 注入带活动 job 的 ctx，三形态逐一走产品删除代码路径（<code>api.torrents_delete([成员], delete_files=True)</code>），断言成员与 mover 从 qB 消失、新位置数据删净、组外种子与数据幸存；取证副本落 <code>.work/rm04/mover_anchor_delete_evidence.json</code>（gitignored）。原 <code>.zcode-tmp/d16_acceptance.py</code> / <code>d16_acceptance_result.json</code> 临时件不再作为唯一证据依赖。</p>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<ul>
+  <li>环境：真机环境2（C盘机），测试 qB 副实例 56590，C 盘真文件系统建 junction/symlink/hardlink（R: 盘未用于本次，三形态在 C 盘同构可判）。</li>
+  <li>造种：mover save_path = 新位置真目录，成员 save_path = 旧别名位置，组外种子 save_path = 独立真实目录；activity job 的 hashes 含成员、mover 指向 mover hash。</li>
+  <li>触发：只调 <code>api.torrents_delete([成员], delete_files=True)</code>，观察 mover 是否被追加下发、qB 与磁盘的真实结果。</li>
+  <li>未覆盖：链式再迁移（前任 superseded + 活跃 job）的真机双跳场景——单元面已用纯函数网格验证「只认活跃 job 的 mover、不裸用 job.dst」，真机双跳留后续；「物理文件被多 hash 共用」不在本次范围（计划 D7 定性为全组删除下的正确后果）。</li>
+  <li>边界（如实）：正常 UI 删除走 bulk 端点，有 0823 部分组闸门；但 anchor 是<b>自动追加 mover</b>（非 fail-closed「mover∈删除集合 / 选整组」核验）——mover 仍在快照即追加、删该 job 全组新位置数据，已被单独删出快照则按 fail-open 不追加。<b>单发 API 直发（single/route delete）不经 0823</b>，是 0823 已定性的既有纵深防御缺口（非行为 bug）：只删部分成员时 anchor 自动追加 mover 会删同组新位置数据。本次如实标注、不改 anchor 语义、不扩 0823 闸门。</li>
+</ul>
+
+</div>
+</body>
+</html>

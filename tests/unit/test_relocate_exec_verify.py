@@ -1,5 +1,5 @@
-"""test_relocate_exec_verify 测试计划: S4 后半核验+删链门 + D16 删种拦截(计划 26-11-05-0808
-§3.1「qB 重启 → 主循环核验」段 / §2.3 N5 教训 / §06 D16)
+"""test_relocate_exec_verify 测试计划: S4 后半核验+删链门 + 带文件删除 mover 锚点(计划 26-12-13-1527;
+原 D16 删种拦截已退役 —— 删除放行 + mover 追加删净 + 组外零追加 + 无二次确认)
 
 ## 测试计划(每个测试函数一条)
 ### 纯函数层(relocate_units)
@@ -68,35 +68,23 @@
 - test_chain_deps_text_form_aware_wording: 文件级 job 文案随 R2 语义改措辞「N 个种子的文件
   与别名链接重叠」+ 出路带立即收尾加速器(依赖清零即自动收尾); 目录级/direct 保留现行
   save_path 面措辞(scope 前缀 + src 等值), 不带立即收尾句
-### D16 删种拦截(qbapi.torrents_delete 单点, 两条删除路径共用判据)
-- test_qbapi_delete_guard_blocks_delete_files: 目录别名形态(junction 根=src)——等值与前缀
-  成员都拦(整批不发 qB, R5(1) 成员文案: 收缩自愈出路); delete_files=False(纯删除)放行
-- test_qbapi_delete_guard_message_member_vs_out_group: R5(1) D16 文案按拦截对象分型 ——
-  成员出路 = 仅删种子 -> 组账自动收缩自愈 + 立即收尾; 组外撞根出路 = 迁出旧根或仅删种子
-  (其本身即删链门依赖, 「等收尾」循环句退场) + 立即收尾降为次选(加速改写窗);
-  混批分型各一句; 成员集缺省空 = 全部按组外文案分型(替身兼容面)
-- test_qbapi_delete_guard_file_links_form: 文件级形态(成员/同名撞链接)相交拦(文件级
-  symlink deleteFiles 跟随直删; R3 后放行面单测在 file_kind_intersection 行)
-- test_qbapi_delete_guard_allows_outside_and_unregistered: 门外种子放行; 无活动别名登记放行
-- test_qbapi_delete_guard_file_kind_intersection_verdict: R3 文件级 verdict(计划
-  26-11-13-0448 §03 R3)—— 不相交(组外异名带文件)放行 / 相交(成员/同名撞链接根)拦 /
-  不可得(取数抛错/空清单)保守拦 / 目录级全量拦原样 / 多根重叠两序仍拦(file 豁免根
-  不短路 dir 全量拦, 评审轮 1 修 1)(S5: 登记旧形(str)兼容面随派生查询退役 —— 只产四元组)
-- test_qbapi_delete_guard_allows_probe_tagged_seeds: 探测种子(tag 含 TAG_PROBE)落在活动别名
-  根下也放行(评审 #5, 自造探针非组成员数据; 拦截会让探测清理 deleteFiles 恒失败)/ 普通种子
-  同根仍拦
-- test_qbapi_delete_guard_ancestor_savepath_grid: 0535 祖先方向候选格 D16 半边 —— 组外
-  种子 save_path 为登记根严格祖先且内容根恰覆盖 -> 带文件删除拦(文件级相交/目录级即拦/
-  异名不相交精判放行/清单不可得该格不命中候选面不猜/祖先不覆盖不拦), 候选面单点复用
-  chain_gate_hits
-### WebUI 删除命令面(第二条路径, 经命令队列全链)
-- test_webui_delete_blocked_receipt_single_and_group: delete_torrent / delete_group 撞拦截 →
-  error 回执带解法文案(R5(1) 成员出路句: 仅删种子 + 组账收缩)+ qB 客户端未收到 delete;
-  纯删除照常发
+### 带文件删除 mover 锚点(计划 26-12-13-1527; D16 退役后的新语义)
+- test_qbapi_delete_with_files_reaches_qb: D16 退役 —— 成员/组外整批带文件删照常发 qB、快照
+  摘净; delete_files=False 与 keep_record 语义零行为差
+- test_qbapi_delete_files_anchor_appends_mover: 成员命中活动 job -> mover hash 追加进下发集合
+  且快照一并摘净(junction/symlink/hardlink 三形态由 qB 对新位置删真身)
+- test_qbapi_delete_files_anchor_pure_function: anchor 纯函数网格 —— 命中追加 / mover 已在集合
+  不重复 / 组外无 job 零追加 / resume_hashes 与 extra_members 命中 / 多 job 去重 / 终态不认 /
+  链式再迁移只认活跃 job 的 mover、不裸用 job.dst
+- test_qbapi_delete_files_anchor_fail_open: mover 不在快照不追加; ctx 未注入 / 无 job / 组外
+  种子零行为差(放行); delete_files=False 内部流程不触发 anchor
+### WebUI 删除命令面(D16 退役: 删除直达 qB, 不再有拦截回执)
+- test_webui_delete_with_files_reaches_qb_single_and_group: 单发 / 整组带文件删均 ok 回执 +
+  qB 收到 delete; 纯删除照常发
 
 覆盖率缺口清偿(26-11-07, test.full 99.31% -> 99.5% 闸):
-- test_webui_delete_blocked_receipt_bulk_and_no_cmd_id: 批量删除拦截 error 回执 + 单发/组发无
-  cmd_id 静默回执(拦截不依赖结果页)
+- test_webui_delete_with_files_bulk_and_no_cmd_id: 批量带文件删 ok + 单发/组发无 cmd_id 静默直达
+  qB(回执不依赖拦截)
 - test_verify_hang_unchanged_state_is_debug_only: 悬挂同参重放只落 DEBUG(不重复清账/刷警告)
 - test_qb_side_check_self_failure_is_skipped: qB 侧自检自身炸 => skipped 不挡武装
 
@@ -118,7 +106,7 @@ from dataclasses import replace
 import pytest
 
 from auto_qb.core.modules import relocate_units as ru
-from auto_qb.core.qbapi import DeleteBlockedError, QbApi
+from auto_qb.core.qbapi import QbApi, anchor_mover_hashes
 from auto_qb.infra import relocate_journal as rj
 
 from helpers import FakeClient, capture_logs
@@ -816,11 +804,11 @@ def test_chain_deps_text_form_aware_wording(tmp_path):
     assert mod._chain_deps_text(direct, deps) == dtext, "direct 与目录级同文案"
 
 
-# ---------------------------------------------------------------- D16 删种拦截(qbapi 单点)
+# -------------------------------------------- 带文件删除 mover 锚点(D16 退役后新语义)
 
 
 class _GuardStore:
-    """QbApi 拦截判定的最小 store 替身: get/remove_torrent(S5 起登记集不在 store 上)"""
+    """QbApi 删除判定的最小 store 替身: get/remove_torrent"""
     def __init__(self, records):
         self._records = dict(records)
         self.removed = []
@@ -832,278 +820,159 @@ class _GuardStore:
         self.removed.append(h)
 
 
-def _guard_api(records, roots=None, members=()):
-    """QbApi + ctx 假 relocate 模块(S5 派生查询替身): roots 入参沿用旧 dict 形
-    {src: (job_id, kind, alias_paths)}(调用点零改), 此处转 (src, job_id, kind, alias_paths)
-    四元组序列(ru.alias_roots_of 同形)喂替身; members = relocating 成员面(R5(1) 文案分型,
-    计划 26-11-13-0448); 缺省空 = 全部按组外文案分型(拦截判定不受影响)。"""
-    client = FakeClient()
-    root_items = tuple((src, jid, kind, paths) for src, (jid, kind, paths) in (roots or {}).items())
-    api = QbApi(
-        client,
-        _GuardStore(records),
-        ctx=types.SimpleNamespace(relocate=FakeRelocateQueries(roots=root_items, members=members)),
-    )
+class _SpyClient(FakeClient):
+    """FakeClient + 记录实际下发的 hash 集与 delete_files(anchor 追加面断言)"""
+    def __init__(self):
+        super().__init__()
+        self.delete_hashes = []
+
+    def torrents_delete(self, torrent_hashes=None, delete_files=False, **kwargs):
+        hs = [torrent_hashes] if isinstance(torrent_hashes, str) else list(torrent_hashes or [])
+        self.delete_hashes.append((tuple(hs), delete_files))
+        super().torrents_delete(torrent_hashes=torrent_hashes, delete_files=delete_files, **kwargs)
+
+
+def _guard_api(records, jobs=(), with_ctx=True):
+    """QbApi + ctx 假 relocate 模块: jobs = active_jobs() 返回值(anchor 数据源);
+    with_ctx=False = ctx 未注入(fail-open 零行为差对照)。"""
+    client = _SpyClient()
+    relocate = FakeRelocateQueries()
+    relocate.active_jobs = lambda: tuple(jobs)
+    ctx = types.SimpleNamespace(relocate=relocate) if with_ctx else None
+    api = QbApi(client, _GuardStore(records), ctx=ctx)
     return api, client
 
 
-def test_qbapi_delete_guard_blocks_delete_files():
-    """目录别名形态(根=src): 等值与前缀命中都拦(整批不发 qB); 纯删除(delete_files=False)放行
-    (R3 后目录级全量拦原样, D6; 登记值 = (job_id, alias_kind, alias_paths) 新形;
-    R5(1) 成员文案: 出路 = 仅删种子 -> 组账收缩自愈 + 立即收尾加速器)"""
+def test_qbapi_delete_with_files_reaches_qb():
+    """D16 退役(计划 26-12-13-1527 D2): 成员/组外整批带文件删照常发 qB, 不再有拦截异常。
+    无活动 job -> anchor 零追加, 下发集合与入参逐字一致; delete_files=False 与 keep_record
+    语义零行为差(内部 transfer/skip/probe 流程不受影响)。"""
     records = {
-        "HA": _rec("HA", r"R:\src"),  # 等值(N5 形态)
-        "HB": _rec("HB", r"R:\src\sub"),  # 前缀
-        "HZ": _rec("HZ", r"R:\elsewhere"),  # 门外
+        "HA": _rec("HA", r"R:\src"),  # 旧根等值成员
+        "HB": _rec("HB", r"R:\src\sub"),  # 旧根前缀成员
+        "HZ": _rec("HZ", r"R:\elsewhere"),  # 组外独立种子
     }
-    api, client = _guard_api(records, {r"R:\src": ("j1", "dir", ())}, members={"HA", "HB"})
-    with pytest.raises(DeleteBlockedError) as ei:
-        api.torrents_delete(torrent_hashes=["HA", "HB", "HZ"], delete_files=True)
-    assert [b[0] for b in ei.value.blocked] == ["HA", "HB"], ei.value.blocked
-    assert ei.value.blocked[0][2] == "j1", "命中根必须能追到 job"
-    msg = str(ei.value)
-    assert "2 个种子是迁移收尾窗口中活动迁移组的成员" in msg, msg
-    assert "仅删除种子(不含文件)" in msg and "组账自动收缩" in msg, "文案必须给出收缩自愈出路"
-    assert "数据留新位置待收尾后清理" in msg and "立即收尾" in msg, msg
-    assert "等迁移收尾完成后重试" not in msg, "成员出路已是收缩自愈, 旧「等收尾重试」句必须退场"
-    assert not any(c[0] == "delete" for c in client.calls), "拦截必须整批不发 qB"
-    api.torrents_delete(torrent_hashes=["HZ"], delete_files=True)  # 门外照删
-    assert ("delete", True) in client.calls
-    api.torrents_delete(torrent_hashes=["HA"], delete_files=False)  # 纯删除 = 去文件化出口
-    assert ("delete", False) in client.calls
-    assert api.store.removed == ["HZ", "HA"], api.store.removed
+    api, client = _guard_api(records)  # 无活动 job
+    api.torrents_delete(torrent_hashes=["HA", "HB", "HZ"], delete_files=True)
+    assert client.delete_hashes == [(("HA", "HB", "HZ"), True)], client.delete_hashes
+    assert api.store.removed == ["HA", "HB", "HZ"], api.store.removed
+    # 纯删除: 照发, 不触发 anchor
+    api.torrents_delete(torrent_hashes=["HA"], delete_files=False)
+    assert client.delete_hashes[-1] == (("HA", ), False)
+    # keep_record: 下发但不摘快照(跳检专用语义保留)
+    before = list(api.store.removed)
+    api.torrents_delete(torrent_hashes=["HZ"], delete_files=True, keep_record=True)
+    assert api.store.removed == before, "keep_record 不得摘快照"
 
 
-def test_qbapi_delete_guard_ancestor_savepath_grid():
-    """0535 祖先方向候选格 D16 半边(issue 26-11-13-0535, 计划 26-11-15-2340 刀2):
-    组外种子 save_path 为登记根严格祖先且内容根恰覆盖登记根 -> 带文件删除拦(修复前
-    该形态两头不命中不拦 = D16 空窗, deleteFiles 穿链接删 dst 数据); verdict 与既有
-    形态分流同构 —— 文件级过 file_alias_intersects 精判(异名不相交放行, 不放宽) /
-    目录级祖先覆盖即拦(junction 树) / 清单不可得该格不命中(候选面不猜) / 祖先不覆盖
-    登记根(name 换了)不拦。候选面单点复用 chain_gate_hits, 不造第二份祖先口径。"""
-    # 红->绿主行(0535 issue 原形): 登记根 R:/Download/PTing, HZ save_path = R:/Download
-    # 且 name=PTing -> 内容根恰覆盖登记根, 清单 PTing/e00.mkv 撞链接
-    records = {"HZ": _rec_files("HZ", "R:/Download", ("PTing/e00.mkv", ))}
-    api, client = _guard_api(records, {"R:/Download/PTing": ("j1", "file", ("R:/Download/PTing/e00.mkv", ))})
-    with pytest.raises(DeleteBlockedError) as ei:
-        api.torrents_delete(torrent_hashes=["HZ"], delete_files=True)
-    assert [b[0] for b in ei.value.blocked] == ["HZ"] and ei.value.blocked[0][2] == "j1", ei.value.blocked
-    assert not any(c[0] == "delete" for c in client.calls), "祖先方向依赖的带文件删除必须拦(0535 红->绿)"
-    # 文件级精判豁免面: 祖先覆盖但清单与链接不相交(异名) -> 放行(不因祖先格放宽)
-    client.calls.clear()
-    api.store._records["HY"] = _rec_files("HY", "R:/Download", ("PTing/other.bin", ))
-    api.torrents_delete(torrent_hashes=["HY"], delete_files=True)
-    assert ("delete", True) in client.calls, "祖先覆盖但异名不相交: 精判放行(R3 契约)"
-    # 目录级: 祖先覆盖即拦(数据落 junction 树)
-    client.calls.clear()
-    api.ctx.relocate.roots = (("R:/Download/PTing", "j2", "dir", ()), )
-    with pytest.raises(DeleteBlockedError):
-        api.torrents_delete(torrent_hashes=["HZ"], delete_files=True)
-    assert not any(c[0] == "delete" for c in client.calls)
-    # 清单不可得(空表): 内容根不可判 -> 该格不命中, 候选面不猜(放行; 精判面保守拦只
-    # 作用于路径面候选, 祖先格无清单即无覆盖事实)
-    client.calls.clear()
-    api.ctx.relocate.roots = (("R:/Download/PTing", "j1", "file", ("R:/Download/PTing/e00.mkv", )), )
-    api.store._records["HN"] = _rec_files("HN", "R:/Download", ())
-    api.torrents_delete(torrent_hashes=["HN"], delete_files=True)
-    assert ("delete", True) in client.calls, "清单不可得: 祖先格不命中(候选面不猜)"
-    # 祖先但内容根不覆盖登记根: 不相关祖先不拦
-    client.calls.clear()
-    api.store._records["HM"] = _rec_files("HM", "R:/Download", ("OtherStuff/x.bin", ))
-    api.torrents_delete(torrent_hashes=["HM"], delete_files=True)
-    assert ("delete", True) in client.calls, "祖先不覆盖登记根 = 不相关, 不拦"
+def test_qbapi_delete_files_anchor_appends_mover():
+    """成员命中活动 job -> mover hash 追加进实际下发集合, 且快照一并摘净。
 
-
-def test_qbapi_delete_guard_message_member_vs_out_group():
-    """R5(1) D16 文案按拦截对象分型(计划 26-11-13-0448 §03 R5, D6): 成员出路 = 仅删种子 ->
-    组账自动收缩自愈 + 立即收尾; 组外撞根出路 = 迁出旧根或仅删种子(其本身即删链门依赖,
-    「等收尾」不收敛 —— 循环句退场) + 立即收尾降为次选(只加速改写窗);
-    混批分型各给一句; 成员集缺省空 = 全部按组外文案分型(替身兼容面, 拦截判定不受影响)"""
-    records = {
-        "HA": _rec_files("HA", "R:/src", ("rlfn.bin", )),  # 成员(清单与链接全等, 相交)
-        "HB": _rec_files("HB", "R:/src", ("rlfn.bin", )),  # 组外同名撞链接(相交, E3 形态)
-    }
-    roots = {"R:/src": ("j9", "file", ("R:/src/rlfn.bin", ))}
-    api, client = _guard_api(records, roots, members={"HA"})
-    # 混批: 成员句 + 组外句并存(分型各一)
-    with pytest.raises(DeleteBlockedError) as ei:
-        api.torrents_delete(torrent_hashes=["HA", "HB"], delete_files=True)
-    msg = str(ei.value)
-    assert "1 个种子是迁移收尾窗口中活动迁移组的成员" in msg, msg
-    assert "组账自动收缩" in msg and "数据留新位置待收尾后清理" in msg, msg
-    assert "1 个种子位于迁移收尾窗口的活动别名之下" in msg and "不是该迁移组的成员" in msg, msg
-    assert "请把这些种子迁出旧根" in msg and "或改用「仅删除种子(不含文件)」" in msg, msg
-    assert "依赖清零收尾自动完成后, 带文件删除自然可重试" in msg and "「立即收尾」按钮加速改写窗" in msg, msg
-    assert "请等迁移收尾完成后重试" not in msg, "组外「等收尾」循环句必须退场(被拦组外种子自身即删链门依赖)"
-    assert not any(c[0] == "delete" for c in client.calls), "整批不发 qB"
-    # 纯成员批: 只有成员句(组外句与旧「等收尾重试」出路退场)
-    client.calls.clear()
-    with pytest.raises(DeleteBlockedError) as ei2:
-        api.torrents_delete(torrent_hashes=["HA"], delete_files=True)
-    m2 = str(ei2.value)
-    assert "活动迁移组的成员" in m2 and "不是该迁移组的成员" not in m2, m2
-    assert "等迁移收尾完成后重试" not in m2, m2
-    # 纯组外批: 只有组外句(成员分型语义不出现; 出路可落地: 迁出/仅删种子 -> 依赖清零自动收尾)
-    client.calls.clear()
-    with pytest.raises(DeleteBlockedError) as ei3:
-        api.torrents_delete(torrent_hashes=["HB"], delete_files=True)
-    m3 = str(ei3.value)
-    assert "不是该迁移组的成员" in m3, m3
-    assert "请把这些种子迁出旧根" in m3 and "或改用「仅删除种子(不含文件)」" in m3, m3
-    assert "依赖清零收尾自动完成后, 带文件删除自然可重试" in m3, m3
-    assert "「立即收尾」按钮加速改写窗" in m3, "立即收尾保留为次选(只加速改写窗)"
-    assert "请等迁移收尾完成后重试" not in m3 and "等迁移收尾完成后重试" not in m3, m3
-    assert "组账自动收缩" not in m3 and "活动迁移组的成员" not in m3, "组外句不得带成员收缩语义"
-    # 成员集缺省空(替身未带成员账): 全部按组外文案分型(兼容面), 拦截本身不松动
-    api2, _client2 = _guard_api({"HA": records["HA"]}, roots)
-    with pytest.raises(DeleteBlockedError) as ei4:
-        api2.torrents_delete(torrent_hashes=["HA"], delete_files=True)
-    assert "不是该迁移组的成员" in str(ei4.value), str(ei4.value)
-
-
-def test_qbapi_delete_guard_file_links_form():
-    """文件级形态(成员/同名撞链接): 相交拦(文件级 symlink deleteFiles 跟随直删, D16);
-    R3 后的放行面(组外异名不相交)单测在 test_qbapi_delete_guard_file_kind_intersection_verdict"""
-    records = {"HA": _rec_files("HA", "R:/src", ("l", ))}
-    api, client = _guard_api(records, {"R:/src": ("j9", "file", ("R:/src/l", ))})
-    with pytest.raises(DeleteBlockedError):
-        api.torrents_delete(torrent_hashes=["HA"], delete_files=True)
-    assert not any(c[0] == "delete" for c in client.calls)
-
-
-def test_qbapi_delete_guard_file_kind_intersection_verdict():
-    """R3 文件级 D16 verdict 交集判据(计划 26-11-13-0448 §03 R3, D4/D6)
-
-    候选面不变(save_path 在登记根等值/前缀面); 文件级 verdict 换「文件清单 x alias_paths
-    交集」—— 不相交(组外异名带文件, 误拦2 修正面)放行 / 相交(成员身份面/同名撞链接根
-    E3 形态)拦 / 清单不可得(取数抛错/空清单)保守拦(宁拦勿漏, E8) / 目录级全量拦原样
-    (N5 junction 通路) / 多根重叠两序仍拦(任一后根命中即拦, 目录级全量拦不被先扫到的
-    file 豁免根短路, 评审轮 1 修 1) / 登记旧形(str)按目录级保守拦(兼容面)。
+    mover 的 qB save_path 已是真实新位置(setLocation 落位), qB 对它执行一次 deleteFiles
+    即在 junction/symlink/hardlink 三形态下都删到真身; 本 facade 不拼物理路径、不 unlink。
     """
-    # 放行: 组外异名带文件, 清单与链接不相交(R3 修正面 —— R3 前该形态被拦)
-    records = {"HZ": _rec_files("HZ", "R:/src", ("other.bin", ))}
-    api, client = _guard_api(records, {"R:/src": ("j9", "file", ("R:/src/rlfn.bin", ))})
-    api.torrents_delete(torrent_hashes=["HZ"], delete_files=True)
-    assert ("delete", True) in client.calls, "组外异名带文件删除必须放行(R3)"
-    # 拦: 成员身份面(清单与链接全等)
-    client.calls.clear()
-    api.store._records["HA"] = _rec_files("HA", "R:/src", ("rlfn.bin", ))
-    with pytest.raises(DeleteBlockedError) as ei:
-        api.torrents_delete(torrent_hashes=["HA"], delete_files=True)
-    assert [b[0] for b in ei.value.blocked] == ["HA"] and ei.value.blocked[0][2] == "j9", ei.value.blocked
-    assert not any(c[0] == "delete" for c in client.calls), "整批不发 qB"
-    # 拦: 同名撞链接根(E3 同名跨种形态, 嵌套成员形)
-    client.calls.clear()
-    api.store._records["HB"] = _rec_files("HB", "R:/src", ("Show/e00.mkv", ))
-    api.ctx.relocate.roots = (("R:/src", "j9", "file", ("R:/src/Show/e00.mkv", )), )
-    with pytest.raises(DeleteBlockedError):
-        api.torrents_delete(torrent_hashes=["HB"], delete_files=True)
-    assert not any(c[0] == "delete" for c in client.calls)
-    # 保守拦: 清单不可得(取数抛错 / 空清单) -> 宁拦勿漏(E8)
-    for bad in (_rec_files("HX", "R:/src", files_error=True), _rec_files("HX", "R:/src", ())):
-        client.calls.clear()
-        api.store._records["HX"] = bad
-        with pytest.raises(DeleteBlockedError):
-            api.torrents_delete(torrent_hashes=["HX"], delete_files=True)
-        assert not any(c[0] == "delete" for c in client.calls), "清单不可得必须保守拦"
-    # 目录级原样: 全量拦(清单不相交也拦, N5 junction 通路)
-    client.calls.clear()
-    api.store._records["HD"] = _rec_files("HD", "R:/src", ("other.bin", ))
-    api.ctx.relocate.roots = (("R:/src", "j1", "dir", ()), )
-    with pytest.raises(DeleteBlockedError):
-        api.torrents_delete(torrent_hashes=["HD"], delete_files=True)
-    assert not any(c[0] == "delete" for c in client.calls)
-    # 多根重叠(评审轮 1 修 1): save_path 同时落在 file 根(不相交)与 dir 根(前缀)之下,
-    # file 根在前 -> 豁免只跳过该根, 后面的 dir 根仍必须拦(评审员实复现的序敏感放行洞)
-    client.calls.clear()
-    api.store._records["HZ"] = _rec_files("HZ", "R:/src/d1/z.bin", ("z.bin", ))
-    api.ctx.relocate.roots = (
-        ("R:/src", "jA", "file", ("R:/src/rlfn.bin", )),
-        ("R:/src/d1", "jB", "dir", ()),
-    )
-    with pytest.raises(DeleteBlockedError) as ei:
-        api.torrents_delete(torrent_hashes=["HZ"], delete_files=True)
-    assert ei.value.blocked[0][1:] == ("R:/src/d1", "jB"), ei.value.blocked
-    assert not any(c[0] == "delete" for c in client.calls)
-    # 反序: dir 根在前(file 根在后) -> 同样拦(两序钉死, 防序敏感回归)
-    client.calls.clear()
-    api.ctx.relocate.roots = (
-        ("R:/src/d1", "jB", "dir", ()),
-        ("R:/src", "jA", "file", ("R:/src/rlfn.bin", )),
-    )
-    with pytest.raises(DeleteBlockedError) as ei2:
-        api.torrents_delete(torrent_hashes=["HZ"], delete_files=True)
-    assert ei2.value.blocked[0][1:] == ("R:/src/d1", "jB"), ei2.value.blocked
-    assert not any(c[0] == "delete" for c in client.calls)
-    # 登记值旧形(str job_id)兼容面用例已退役(S5 派生查询只产四元组, 旧形分支结构性消失,
-    # 计划 26-11-15-2340 刀3) —— 拦截判定面不再有「形态不可判」输入形态。
+    job = _job("j1", hashes=("HA", "HB"), mover="HM")
+    records = {
+        "HA": _rec("HA", "R:/src"),
+        "HB": _rec("HB", "R:/src"),
+        "HM": _rec("HM", "R:/dst"),  # mover 仍在快照
+    }
+    api, client = _guard_api(records, jobs=[job])
+    api.torrents_delete(torrent_hashes=["HA", "HB"], delete_files=True)
+    assert client.delete_hashes == [(("HA", "HB", "HM"), True)], client.delete_hashes
+    assert api.store.removed == ["HA", "HB", "HM"], "追加 mover 后快照须摘干净"
 
 
-def test_qbapi_delete_guard_allows_outside_and_unregistered():
-    """无活动别名登记(未启用迁移/全部终态)与快照缺席的种子: 不拦(fail-open, 判据只判事实)"""
-    records = {"HA": _rec("HA", r"R:\src")}
-    api, client = _guard_api(records, None)  # 无登记
+def test_qbapi_delete_files_anchor_pure_function():
+    """anchor 纯函数网格(便于单测, 不触 qB/不触盘): 成员面取 relocating_hashes_of 单点
+    (hashes ∪ resume_hashes ∪ plan.extra_members), 终态 job 不认, mover 已在不重复,
+    多 job 按序去重。链式再迁移只认当前活跃 job 的 mover —— 终态前任(账面旧根)的 mover
+    不追加, job.dst 是路径不是 hash, 不裸用、不拼路径去 unlink(D3)。"""
+    job = _job("j1", hashes=("HA", "HB"), mover="HM")
+    # 成员命中 -> 追加; mover 已在集合 -> 不重复; 组外 / 无 job -> 零追加
+    assert anchor_mover_hashes(["HA"], [job]) == ["HM"]
+    assert anchor_mover_hashes(["HA", "HM"], [job]) == []
+    assert anchor_mover_hashes(["HZ"], [job]) == []
+    assert anchor_mover_hashes(["HA"], []) == []
+    # resume_hashes / plan.extra_members 命中同口径
+    j_resume = _job("j2", hashes=("HA", ), resume_hashes=("HR", ), mover="HM2")
+    assert anchor_mover_hashes(["HR"], [j_resume]) == ["HM2"]
+    j_extra = _job("j3", hashes=("HA", ), plan={"extra_members": ("HE", )}, mover="HM3")
+    assert anchor_mover_hashes(["HE"], [j_extra]) == ["HM3"]
+    # 多 job 同 mover 去重, 按 jobs 顺序
+    j_same = _job("j4", hashes=("HB", ), mover="HM")
+    j_other = _job("j5", hashes=("HA", ), mover="HN")
+    assert anchor_mover_hashes(["HA", "HB"], [job, j_same, j_other]) == ["HM", "HN"]
+    # 终态 job 不认
+    j_done = _job("jd", hashes=("HA", ), mover="HMD", phase=ru.PHASE_DONE)
+    assert anchor_mover_hashes(["HA"], [j_done]) == []
+    # 链式再迁移: 前任已 superseded(账面旧根 B), 活跃 job 的 mover 才是锚(C 物理落点)
+    pred = _job("p", hashes=("HA", ), mover="MB", dst="B:/old", phase=ru.PHASE_SUPERSEDED)
+    active = _job(
+        "a",
+        hashes=("HB", ),
+        mover="MC",
+        dst="C:/new",
+        phase=ru.PHASE_REWRITTEN,
+        plan={"extra_members": ("HA", )},
+    )
+    assert anchor_mover_hashes(["HA"], [pred, active]) == ["MC"], "只认活跃 job mover, 不取前任/dst"
+
+
+def test_qbapi_delete_files_anchor_fail_open():
+    """fail-open 面: mover 不在快照不追加(无真身可删); ctx 未注入 / 无 job / 组外种子
+    全部零追加零拦截(fail-open 与旧门一致); delete_files=False 内部流程不触发 anchor。"""
+    job = _job("j1", hashes=("HA", ), mover="HM")
+    # mover 不在快照: 不追加, 原 hash 照发
+    api, client = _guard_api({"HA": _rec("HA", "R:/src")}, jobs=[job])
     api.torrents_delete(torrent_hashes=["HA"], delete_files=True)
-    assert ("delete", True) in client.calls
-    api2, client2 = _guard_api({}, {r"R:\src": ("j1", "dir", ())})  # 有登记但种子不在快照: 不可判, 放行
-    api2.torrents_delete(torrent_hashes=["HX"], delete_files=True)
-    assert ("delete", True) in client2.calls
-
-
-def test_qbapi_delete_guard_allows_probe_tagged_seeds():
-    """探测种子(tag 含 TAG_PROBE)落在活动别名根下也放行(评审 #5): 自造探针非组成员数据,
-    拦截会让 _cleanup/启动残留扫描的 deleteFiles 恒失败(探针滞留每次启动重复告警);
-    普通种子(无探测标签)同根仍拦(拦截面对成员数据不松动)"""
-    from auto_qb.core.modules.relocate_probe import TAG_PROBE
-
-    probe = types.SimpleNamespace(hash="HP", save_path=r"R:\src\probe-x", tags_set=frozenset({TAG_PROBE}))
-    normal = _rec("HA", r"R:\src")  # 无 tags_set 属性(旧形态替身也判得出: 非探针)
-    api, client = _guard_api({"HP": probe, "HA": normal}, {r"R:\src": ("j1", "dir", ())})  # 四元组形(S5 派生口径)
-    # (评审轮 1 修 4)
-    api.torrents_delete(torrent_hashes=["HP"], delete_files=True)  # 探针: 放行
-    assert ("delete", True) in client.calls
-    with pytest.raises(DeleteBlockedError) as ei:  # 普通成员种子同根: 照拦
-        api.torrents_delete(torrent_hashes=["HA"], delete_files=True)
-    assert [b[0] for b in ei.value.blocked] == ["HA"]
-    # 混批: 探针不进拦截名单, 拦截只点名普通种子
-    client.calls.clear()
-    with pytest.raises(DeleteBlockedError) as ei2:
-        api.torrents_delete(torrent_hashes=["HP", "HA"], delete_files=True)
-    assert [b[0] for b in ei2.value.blocked] == ["HA"], ei2.value.blocked
-    assert not any(c[0] == "delete" for c in client.calls), "整批仍不发 qB(同批有被拦种子)"
+    assert client.delete_hashes == [(("HA", ), True)], client.delete_hashes
+    # ctx 未注入: 零行为差
+    api2, client2 = _guard_api({"HA": _rec("HA", "R:/src")}, jobs=[job], with_ctx=False)
+    api2.torrents_delete(torrent_hashes=["HA"], delete_files=True)
+    assert client2.delete_hashes == [(("HA", ), True)], client2.delete_hashes
+    # 组外独立种子: job 在场但不命中, 零追加零拦截(2211 判据权威, 不新增删种门)
+    api3, client3 = _guard_api({"HZ": _rec("HZ", "R:/other")}, jobs=[job])
+    api3.torrents_delete(torrent_hashes=["HZ"], delete_files=True)
+    assert client3.delete_hashes == [(("HZ", ), True)], client3.delete_hashes
+    # delete_files=False 即使命中 job 也不追加(transfer/skip/probe 零行为差)
+    api4, client4 = _guard_api({"HA": _rec("HA", "R:/src"), "HM": _rec("HM", "R:/dst")}, jobs=[job])
+    api4.torrents_delete(torrent_hashes=["HA"], delete_files=False)
+    assert client4.delete_hashes == [(("HA", ), False)], client4.delete_hashes
+    assert api4.store.removed == ["HA"], api4.store.removed
 
 
 # ---------------------------------------------------------------- WebUI 删除命令面(第二条路径)
 
 
-def test_webui_delete_blocked_receipt_single_and_group(tmp_path):
-    """delete_torrent / delete_group 撞 D16 拦截 → error 回执带解法文案 + qB 未收到 delete;
-    纯删除(delete_files=False)照常发(两条 WebUI 删除命令路径共用 qbapi 单点判;
-    R5(1) 成员分型: HA 登记进成员账, 回执文案走成员出路句)"""
+def test_webui_delete_with_files_reaches_qb_single_and_group(tmp_path):
+    """D16 退役: delete_torrent / delete_group 带文件删均直达 qB + ok 回执, 无拦截专属文案;
+    纯删除(delete_files=False)照常发。两条 WebUI 删除路径都不再捕获删种异常。"""
     from webui_helpers import _make_grouped_manager
 
+    # 整组路径
     mgr, client, key = _make_grouped_manager(str(tmp_path))
-    # S5 派生查询替身: 拦截数据面经 ctx.relocate 查询喂入(目录别名根 R:\Downloads + 成员 HA)
-    mgr.ctx.relocate.alias_roots = lambda: ((r"R:\Downloads", "j1", "dir", (r"R:\Downloads", )), )
-    mgr.ctx.relocate.relocating_hashes = lambda: frozenset({"HA"})
-    # 单发路径
-    mgr.web.commands.put(("delete_torrent", {"hash": "HA", "delete_files": True, "cmd_id": "d1"}))
-    mgr.web.consume_commands()
-    r1 = mgr.web.results["d1"]
-    assert r1["status"] == "error" and "仅删除种子(不含文件)" in r1["error"], r1
-    assert "组账自动收缩" in r1["error"], "成员出路句必须带收缩自愈语义(R5(1))"
-    assert not any(c[0] == "delete" for c in client.calls), "拦截不得发 qB"
-    # 组路径
+    mgr.ctx.relocate.active_jobs = lambda: ()
     mgr.web.commands.put(("delete_group", {"key": key, "delete_files": True, "cmd_id": "d2"}))
     mgr.web.consume_commands()
     r2 = mgr.web.results["d2"]
-    assert r2["status"] == "error" and "仅删除种子(不含文件)" in r2["error"], r2
-    assert not any(c[0] == "delete" for c in client.calls)
-    # 纯删除: 放行(去文件化出口)
-    mgr.web.commands.put(("delete_torrent", {"hash": "HA", "delete_files": False, "cmd_id": "d3"}))
-    mgr.web.consume_commands()
-    assert mgr.web.results["d3"]["status"] == "ok", mgr.web.results["d3"]
-    assert ("delete", False) in client.calls
+    assert r2["status"] == "ok", r2
+    assert ("delete", True) in client.calls, "整组带文件删须直达 qB"
+    # 单发路径(另起 fresh manager, 避免前一路径已摘净快照)
+    sub = tmp_path / "b"
+    sub.mkdir()
+    mgr2, client2, _key2 = _make_grouped_manager(str(sub))
+    mgr2.ctx.relocate.active_jobs = lambda: ()
+    mgr2.web.commands.put(("delete_torrent", {"hash": "HA", "delete_files": True, "cmd_id": "d1"}))
+    mgr2.web.consume_commands()
+    r1 = mgr2.web.results["d1"]
+    assert r1["status"] == "ok", r1
+    assert ("delete", True) in client2.calls
+    # 纯删除: 照常发
+    mgr2.web.commands.put(("delete_torrent", {"hash": "HB", "delete_files": False, "cmd_id": "d3"}))
+    mgr2.web.consume_commands()
+    assert mgr2.web.results["d3"]["status"] == "ok", mgr2.web.results["d3"]
+    assert ("delete", False) in client2.calls
 
 
 # ---------------------------------------------------------------------------
@@ -1164,16 +1033,13 @@ def test_qb_side_check_self_failure_is_skipped(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_webui_delete_blocked_receipt_bulk_and_no_cmd_id(tmp_path):
-    """D16 拦截回执全路径: 批量 delete 撞拦截 -> error 回执; 单发/组发无 cmd_id -> 静默回执
-    (不炸不写结果页, qB 未收到 delete)"""
+def test_webui_delete_with_files_bulk_and_no_cmd_id(tmp_path):
+    """D16 退役全路径: 批量带文件删 ok 回执 + qB 收到 delete; 单发/组发无 cmd_id 静默直达 qB
+    (无结果页可写, 但删除照发 —— 回执不依赖拦截)。"""
     from webui_helpers import _make_grouped_manager
 
     mgr, client, key = _make_grouped_manager(str(tmp_path))
-    # S5 派生查询替身: 拦截数据面经 ctx.relocate 查询喂入(R5(1) 成员分型: 整批按成员出路句回显)
-    mgr.ctx.relocate.alias_roots = lambda: ((r"R:\Downloads", "j1", "dir", (r"R:\Downloads", )), )
-    mgr.ctx.relocate.relocating_hashes = lambda: frozenset({"HA", "HB"})
-    # 批量路径(cmd_id 在场): 整批不发 qB, error 回执
+    mgr.ctx.relocate.active_jobs = lambda: ()
     mgr.web.commands.put(
         ("bulk_torrents", {
             "hashes": ["HA", "HB"],
@@ -1184,16 +1050,19 @@ def test_webui_delete_blocked_receipt_bulk_and_no_cmd_id(tmp_path):
     )
     mgr.web.consume_commands()
     r1 = mgr.web.results["d-bulk"]
-    assert r1["status"] == "error" and "仅删除种子" in r1["error"], r1
-    assert not any(c[0] == "delete" for c in client.calls)
-    # 单发无 cmd_id: 拦截仍生效, 静默返回(无结果页可写)
-    mgr.web.commands.put(("delete_torrent", {"hash": "HA", "delete_files": True}))
-    mgr.web.consume_commands()
-    assert not any(c[0] == "delete" for c in client.calls), "无 cmd_id 也必须拦(防误删)"
-    # 组发无 cmd_id: 同上
-    mgr.web.commands.put(("delete_group", {"key": key, "delete_files": True}))
-    mgr.web.consume_commands()
-    assert not any(c[0] == "delete" for c in client.calls), "无 cmd_id 组发同样拦"
+    assert r1["status"] == "ok", r1
+    assert ("delete", True) in client.calls, "整批带文件删须发 qB"
+    # 无 cmd_id: 单发/组发静默直达(另起 fresh manager)
+    sub = tmp_path / "c"
+    sub.mkdir()
+    mgr2, client2, key2 = _make_grouped_manager(str(sub))
+    mgr2.ctx.relocate.active_jobs = lambda: ()
+    mgr2.web.commands.put(("delete_torrent", {"hash": "HA", "delete_files": True}))
+    mgr2.web.consume_commands()
+    assert ("delete", True) in client2.calls, "无 cmd_id 单发同样发 qB"
+    mgr2.web.commands.put(("delete_group", {"key": key2, "delete_files": True}))
+    mgr2.web.consume_commands()
+    assert client2.calls.count(("delete", True)) >= 2, "无 cmd_id 组发同样发 qB"
 
 
 # ---------------------------------------------------------------- 覆盖率缺口清偿(26-11-21 接缝终审 + test.full 闸门收敛)

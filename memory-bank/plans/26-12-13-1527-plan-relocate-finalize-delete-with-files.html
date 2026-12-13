@@ -7,10 +7,10 @@
 <title>收尾窗成员带文件删除放开：D16 成员分支退役，以 mover 新位置为锚删净数据</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="relocate-finalize-delete-with-files">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-13-1527">
-<meta name="doc-updated" content="26-12-13-1527">
-<meta name="doc-refs" content="memory-bank/plans/26-11-05-0808-plan-relocate-fastresume-finalize.html, memory-bank/plans/26-11-13-0448-plan-relocate-form-aware-gates.html, memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/tasks/26-12-13-1527-relocate-finalize-delete-with-files.yaml">
+<meta name="doc-updated" content="26-12-13-1616">
+<meta name="doc-refs" content="memory-bank/plans/26-11-05-0808-plan-relocate-fastresume-finalize.html, memory-bank/plans/26-11-13-0448-plan-relocate-form-aware-gates.html, memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/tasks/26-12-13-1527-relocate-finalize-delete-with-files.yaml, memory-bank/reports/26-12-13-1616-report-relocate-finalize-delete-acceptance.html">
 <style>
   :root {
     --bg: #10151a;
@@ -75,7 +75,7 @@
 <h1>收尾窗成员带文件删除放开：D16 成员分支退役，以 mover 新位置为锚删净数据</h1>
 <p class="lede">本篇只回答: 怎么让收尾窗内「勾删除文件 + 全组一起删」真正把数据（含新位置那份）删净——D16 成员分支退役、组外独立数据不误删、hardlink/symlink 形态也删得掉。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-13-1527 · <b>doc-updated</b> 26-12-13-1527 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-13-1527 · <b>doc-updated</b> 26-12-13-1616 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-13 用户会话决策链（D16 拦截是否误拦的反复质询）+ grilling 三轮（Q1 实测 / Q2 无二次确认 / Q3 hardlink）+ R: 盘跨盘真机实测 + 前序 0808 / 0448 / 2211 / 0823
 </div>
 
@@ -124,7 +124,7 @@
 <p><b>主线</b>：把删除数据的落点从"被删成员的旧路径别名"改为"mover 的真实新位置"（数据真身所在），再退役 D16 成员分支的拦截。三步落点：</p>
 <ol>
   <li><b>退役 D16 成员分支</b>：<code>qbapi.py</code> 移除闸门调用（:236-240）、判定本体与取数（:267-338）、异常类（:41-74）；WebUI 三个 <code>except DeleteBlockedError</code> 与 import 清理；<code>commands_common.py:207-208</code> 专用回执集合按需摘除。组外支随成员支一并退役——组外物理独立种子实测不误删，且 2211 已把依赖判据收口到权威函数，无需删种门兜底。</li>
-  <li><b>以 mover 为锚删净数据（解决 Q3）</b>：收尾窗内全组带文件删除时，除让 qB 按各成员 save_path 正常删之外，额外对组内 mover 的真实新位置执行一次数据删除。锚点取 <code>job.mover</code> + <code>_physical_anchor(mover.save_path, files, hashes)</code>（<code>relocate_exec.py:1203</code> 已有链式再迁移的物理根解析），不裸用 <code>job.dst</code>（链式再迁移下 mover 账面可能是上一跳）。这样无论别名是 junction / symlink / hardlink，删除都落到同一份真实数据上。mover 必须由 0823 全组闸门保证在删除集合内。</li>
+  <li><b>以 mover 为锚删净数据（解决 Q3）</b>：收尾窗内全组带文件删除时，除让 qB 按各成员 save_path 正常删之外，额外对组内 mover 的真实新位置执行一次数据删除。锚点取 <code>job.mover</code> + <code>_physical_anchor(mover.save_path, files, hashes)</code>（<code>relocate_exec.py:1203</code> 已有链式再迁移的物理根解析），不裸用 <code>job.dst</code>（链式再迁移下 mover 账面可能是上一跳）。这样无论别名是 junction / symlink / hardlink，删除都落到同一份真实数据上。实施后如实口径：anchor 是<b>自动追加 mover</b>（命中成员即在快照内追加，删该 job 全组新位置数据），非 fail-closed「选整组」核验；0823 部分组闸门仅覆盖 bulk 端点，单发 API 直发不经该闸门，属 0823 已定性的既有纵深防御缺口 / 残余边界（详见 §07）。</li>
   <li><b>组外不误删 + 收敛不回退</b>：沿用 2211 <code>alias_dependency_of</code> 权威判据；成员删除照旧走 <code>relocate_exec.py:1457 _step_absence_shrink</code>（缺席判定不看 delete_files，带文件删同样产生 <code>last_removed</code> 证据 → 收缩 → 空集核验 → 删链门 → 收尾）。</li>
 </ol>
 <p><b>分期</b>：单批 6 步（gate / anchor / outsider / text / test / gatefull），评审 + 全测 + 真机自检后随主提交入库。不拆多期——D16 退役与锚点删除必须同批落地，否则中间态出现"放行但删不掉数据"。</p>
@@ -134,7 +134,7 @@
 <table>
   <tr><th>步骤 id</th><th>内容</th><th>验收判据</th></tr>
   <tr><td><code>gate</code></td><td>摘除 D16 闸门本体与异常类（qbapi.py :41-74 / :236-240 / :267-338）；清理 WebUI 三个 except（commands_torrents.py :177-182 / :288-293 / :875-880）与 import(:9)、commands_common.py :207-208；同步 qbapi.py docstring :221-233。</td><td>收尾窗成员带文件删除不再抛 <code>DeleteBlockedError</code>，删除请求照常发给 qB；内部 <code>delete_files=False</code> 流程（transfer / skip / probe）零行为差；0823 部分组硬拒仍在。</td></tr>
-  <tr><td><code>anchor</code></td><td>实现"以 mover 新位置为锚删净数据"：全组带文件删除时解析 job 的 mover 物理根（<code>_physical_anchor</code>），对真身数据执行删除。mover 不在删除集合时 fail-closed 提示"选整组"。</td><td>三种别名形态（junction / symlink / hardlink）真机删后新位置数据均不存在；mover 缺失/非全组场景不放行删数据；组账收缩与收尾完成链路不回退。</td></tr>
+  <tr><td><code>anchor</code></td><td>实现"以 mover 新位置为锚删净数据"：带文件删除命中活动 job 成员面时，经 <code>anchor_mover_hashes</code> 纯函数自动追加该 job 的 mover hash 进下发集合（qB 对 mover 的真实新位置执行 deleteFiles），幂等 / 终态不认 / 链式只认当前活跃 job mover；mover 不在快照则零追加、原 hashes 照发（fail-open）。</td><td>三种别名形态（junction / symlink / hardlink）入库真机用例断言新位置数据删净、组外幸存；纯函数网格覆盖命中追加 / 去重 / 组外零追加 / 终态不认 / 链式 / fail-open；组账收缩与收尾完成链路不回退。</td></tr>
   <tr><td><code>outsider</code></td><td>固化组外不误删：以 2211 <code>alias_dependency_of</code> 权威判据为准，补组外独立种子的回归真机用例。</td><td>§02 实测矩阵中"其它组 / 新种子 / 同内容独立文件 / 同根不同文件"全幸存；2211 判据相关用例零回归。</td></tr>
   <tr><td><code>text</code></td><td>退役成员/组外两段错误文案；改 <code>relocate_exec.py:1489-1490</code> 出口说明（原指 D16"仅删种子"）；同步 README.md:57 部分组预警段、TODO.md:92-94 现场记录按历史档保留。前端 <code>delete_flow.js</code> DEL_TXT 为通用文案，保留。</td><td>全库无"仅删除种子(不含文件)"误导性出口文案；用户删除确认框保持通用"不可恢复"提示，无 D16 专属拦截语。</td></tr>
   <tr><td><code>test</code></td><td>反转 <code>tests/unit/test_relocate_exec_verify.py:850-1196</code> 约 10 个 D16 用例（拦截 → 放行 / 文案断言作废 / 探针豁免退化）并同步文件头测试计划清单（守卫 <code>test_test_plan_docstring_guard.py</code>）；E8 真机两门断言（<code>test_rm04_e8_undecidable_conservative.py:315-336</code>）反转；新增"mover 锚点删净 × 三形态"真机用例（不依赖物理 R:盘，环境2 可跑）。</td><td>test.full 全绿（见 kb.baseline）；新增真机用例实跑通过，三种形态数据删净且组外幸存；测试计划清单与实际 def 一一对应。</td></tr>
@@ -158,7 +158,7 @@
   <tr><td>D3 ★</td><td>hardlink / symlink 删不掉数据（Q3）</td><td>本次解决：以 mover 锚点删除落到真实数据；不做的是"只删自己一份、不碰同组共享"（0823 全组删下无意义）</td></tr>
   <tr><td>D4</td><td>二次确认（Q2）</td><td>不加：待收尾种子与其它种子地位平等，删除为显式操作</td></tr>
   <tr><td>D5</td><td>组外物理独立种子</td><td>不误删：保持 2211 <code>alias_dependency_of</code> 权威判据，不新增删种门</td></tr>
-  <tr><td>D6</td><td>0823 部分组硬拒</td><td>不动：本计划依赖它保证"删数据必全组"，是锚点删除的安全前提</td></tr>
+  <tr><td>D6</td><td>0823 部分组硬拒</td><td>不动：其部分组硬拒仅覆盖 bulk 端点（正常 UI 删除路径），是主要防线；anchor 自动追加 mover 兜底；单发 API 直发绕过属既有残余边界（见 §07），本次不改闸门、不改 anchor 语义</td></tr>
   <tr><td>D7</td><td>一份物理文件被多 hash 共用</td><td>视为同组共享数据：全组一起删时其消失属正确下线后果，非误删（实测证伪"串到别组"）</td></tr>
   <tr><td>D8</td><td>实测证据落点</td><td>并入本篇 §02，不单独出 report（见 P1）</td></tr>
   <tr><td>D9</td><td>步骤拆分</td><td>六步：gate / anchor / outsider / text / test / gatefull，单批落地</td></tr>
@@ -168,7 +168,7 @@
 <table>
   <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
   <tr><td>删错数据：把 mover 新位置误认成别组数据</td><td>链式再迁移（D15）中 mover 账面 save_path 非当前 job.dst</td><td>用 <code>_physical_anchor</code> 经活跃 job 作用域解析物理根，不裸用 job.dst；补链式再迁移边界用例</td></tr>
-  <tr><td>mover 不在删除集合 / 只删部分成员</td><td>用户绕过 WebUI 或部分组闸门失效</td><td>anchor 步前置核验 mover  ∈ 删除集合，缺失 fail-closed 提示"选整组"；0823 硬拒为第一道</td></tr>
+  <tr><td>mover 不在删除集合 / 只删部分成员</td><td>单发 API 直发绕过 WebUI，或 0823 闸门失效</td><td>如实标注（实施后口径）：anchor 为<b>自动追加 mover</b>（非 fail-closed「选整组」核验），mover 在快照即追加、删该 job 全组新位置数据；<b>0823 部分组硬拒仅覆盖 bulk 端点</b>，单发直发不经该闸门，是 0823 已定性的既有纵深防御缺口 / 残余边界，本次不改 anchor 语义、不扩闸门</td></tr>
   <tr><td>删数据后组账不收敛（悬挂）</td><td>删除证据锚定只认增量轮、停机期证据被弃（0401 历史坑）</td><td>沿用 728d6ac8 恢复确认账三拍闭账；真机 E5 收缩用例回归</td></tr>
   <tr><td>跨 job 共用一份物理文件</td><td>两个不同 job 的种子声明同一物理文件（非 0823 同组场景）</td><td>实测组外物理独立；此形态为范围外新场景，若出现按 create-issue 入池另案，本计划不改判据</td></tr>
   <tr><td>离线 / 停机期执行删除</td><td>qB 不在线</td><td>删除为在线操作，fail-fast 报错，不排队、不半删</td></tr>

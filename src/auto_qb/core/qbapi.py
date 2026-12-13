@@ -18,7 +18,7 @@ store 为必传参数(QbManager 恒持有数据层): "无 store 则透明透传"
   文件优先级/重命名文件(夹)均透传, 由下轮 refresh 校准; tracker 写操作额外失效记录级惰性缓存)
 """
 import logging
-from typing import Any, Collection, List, Optional, Union
+from typing import Any, Collection, Iterable, List, Optional, Union
 
 from qbittorrentapi import (
     Client,
@@ -31,55 +31,52 @@ from qbittorrentapi import (
 from ..infra.utils import mask_tracker_entry
 from ..torrents import TorrentStore
 from . import curves
-from .modules.relocate_units import chain_gate_hits, file_alias_intersects, is_probe_torrent
+from .modules.relocate_units import relocating_hashes_of
 
 logger = logging.getLogger(__name__)
 
 HashType = Union[str, List[str]]
 
 
-class DeleteBlockedError(RuntimeError):
-    """D16 删种拦截的拒绝异常(带文件删除会经活动别名删到已迁移数据, N5 实测)
+def anchor_mover_hashes(hashes: Collection[str], jobs: Iterable[Any]) -> List[str]:
+    """给定待删 hash + 活动 job -> 需追加进删除集合的 mover hash(anchor 语义, 纯函数)
 
-    blocked = [(hash, 命中根, job_id), ...]; members = 拦截种子里属于任一活动迁移组账的
-    hash 集(relocate 模块派生查询 relocating_hashes(), R4 成员收缩语义的成员面)。文案按拦截对象分型
-    (成员 / 组外撞根, R5(1) 计划 26-11-13-0448, D6): 成员出路 = 「仅删除种子(不含文件)」
-    —— 收尾窗内删成员后组账自动收缩、收尾自动完成(数据留新位置待收尾后清理); 组外撞根
-    出路 = 迁出旧根或仅删种子 —— 它们本身是删链门依赖(R2 交集命中), 等收尾不收敛
-    (依赖未清别名永不删), 依赖清零收尾自动完成后带文件删除自然可重试; 「立即收尾」只加速
-    改写窗不清依赖, 降为次选。文案面向用户可直接回显(WebUI 删除命令据此写 error 回执);
-    混批(成员与组外并存)分型各给一句。
+    解决的问题(计划 26-12-13-1527): 收尾窗内 qB 对成员 save_path 的旧别名执行
+    deleteFiles 时, 目录 junction 能删到新位置真数据, 但文件 symlink 只删链接、
+    hardlink 只减引用计数 —— 新位置那份真数据删不掉。qB 的 mover 经 setLocation
+    已落在真实新位置, 对它的 hash 执行一次 deleteFiles 即删到真身。所以本函数不改
+    save_path、不拼物理路径、不 unlink 任何文件(D3 明确不做「精确删 dst 树」进取案),
+    只挑出「命中本次删除的活动 job 的 mover hash」交给 QbApi.torrents_delete 追加进
+    实际下发集合, qB 按其当前 save_path 删真实数据。
+
+    job 命中口径 = 本次删除 hash 与 job 成员面相交, 成员面取 ru.relocating_hashes_of
+    单点(hashes ∪ resume_hashes ∪ plan.extra_members), 与删种让路/成员收缩同一份口径;
+    非终态 job 才认(active_jobs() 已过滤, 这里再防一手防替身直接塞终态 job)。
+    mover 已在本次 hashes 里不重复追加; 多个 job 命中按 jobs 顺序去重。
+    ctx/relocate 未挂载或没有命中 job -> 空列表, 调用侧零行为差(fail-open)。
+    链式再迁移: 只认**当前活跃 job 的 mover**(其 qB save_path 已是物理落点);
+    终态前任 job 的 mover 与 job.dst 都不参与 —— dst 是路径不是 hash, 不裸用。
     """
-    def __init__(self, blocked: List[tuple], members: Collection[str] = ()) -> None:
-        self.blocked = list(blocked or [])
-        self.members = frozenset(members or ())
-        mem = [b for b in self.blocked if b[0] in self.members]
-        out = [b for b in self.blocked if b[0] not in self.members]
-        parts = []
-        if mem:
-            parts.append(
-                f"{len(mem)} 个种子是迁移收尾窗口中活动迁移组的成员(别名根 {mem[0][1]}): "
-                "带文件删除会经别名删到已迁往新位置的数据 —— 请改用「仅删除种子(不含文件)」: "
-                "收尾窗内删成员后组账自动收缩、收尾自动完成, 数据留新位置待收尾后清理; "
-                "或用「立即收尾」按钮加速收尾后重试"
-            )
-        if out:
-            parts.append(
-                f"{len(out)} 个种子位于迁移收尾窗口的活动别名之下({out[0][1]}), 不是该迁移组的成员: "
-                "带文件删除会经别名链接删到已迁往新位置的数据 —— "
-                "请把这些种子迁出旧根, 或改用「仅删除种子(不含文件)」"
-                "—— 依赖清零收尾自动完成后, 带文件删除自然可重试; "
-                "也可用「立即收尾」按钮加速改写窗"
-            )
-        super().__init__("; ".join(parts) if parts else "带文件删除被迁移收尾窗拦截")
+    hs = set(hashes or ())
+    out: List[str] = []
+    for job in jobs or ():
+        if getattr(job, "is_terminal", False):
+            continue
+        if not (relocating_hashes_of((job, )) & hs):
+            continue
+        mover = str(getattr(job, "mover", "") or "")
+        if not mover or mover in hs or mover in out:
+            continue
+        out.append(mover)
+    return out
 
 
 class QbApi:
     """qB API Facade: 封装客户端调用 + store 快照同步
 
     ctx 为可选注入(QbManager 装配时传; 缺省 None 保既有测试构造形态): relocate 依赖面
-    (S5 派生查询 relocating_hashes/alias_roots)经它现取 —— 装配时序无关, 调用时才解析
-    ctx.relocate(热重载不换 ctx, 模块句柄常在)。
+    (带文件删除的 mover 锚点: 活动 job 视图 active_jobs())经它现取 —— 装配时序无关,
+    调用时才解析 ctx.relocate(热重载不换 ctx, 模块句柄常在); 未挂载即零行为差。
     """
     def __init__(self, client: Optional[Client], store: TorrentStore, ctx: Any = None) -> None:
         self._client: Optional[Client] = client
@@ -218,124 +215,54 @@ class QbApi:
         摘了记录, apply_sync 会拿残缺 patch 新建记录(缺 name/save_path 等必填字段)。窗口内记录
         由下一轮上报原地校正, 状态一个字不写(计划 26-10-21-1857 §5)。
 
-        D16 删种拦截(计划 26-11-05-0808 §3.2「删种拦截」行; R3 形态感知, 计划
-        26-11-13-0448 §03 R3): delete_files=True 时, save_path 位于**活动别名作用域**下的
-        种子按形态分流(抛 DeleteBlockedError, 整批不发 qB; 文案按拦截对象分型成员/组外,
-        R5(1))—— 目录别名存续期 deleteFiles
-        会穿目录 junction(误删新位置共享数据, N5 实测)全量拦; 文件级别名按「文件清单 x
-        alias_paths 交集」精判(相交 = 拦 / 不相交 = 组外异名放行)。两条删除路径(WebUI
-        删除命令与内部删种流程)都经本入口, 候选面判据单点 = relocate_units.chain_gate_hits
-        (等值 OR 前缀 + 0535 祖先方向内容根覆盖格, 与删链门共用同一候选面单点);
-        活动别名根集来自 relocate 模块的派生查询 alias_roots()(S5, 非终态且确有别名
-        记录的 job)。
-        例外(收口评审 #5): tag 含探测标签(TAG_PROBE)的种子放行 —— 自造探针非组成员
-        数据, 拦截会让探测清理的 deleteFiles 永远失败(探针滞留, 见 _relocate_delete_blocked)。
-        delete_files=False 不拦: 纯删除不触盘, 正是 D16 要求的「去文件化」出口。
+        D16 删种拦截已退役(计划 26-12-13-1527 D2): delete_files=True 不再有任何
+        relocate 判据拦截, 整批 hash 照常发给 qB; 组外物理独立种子实测不误删(D5),
+        0823 部分组「删文件必须全组」硬拒在 WebUI 入口独立生效, 不在本 facade。
+
+        anchor 补删(计划 26-12-13-1527 D1/D3): 带文件删时, 若待删 hash 命中活动
+        迁移 job 的成员面, 把该 job 的 mover hash 追加进实际下发集合(仍在快照才追加,
+        已在集合不重复)—— mover 的 qB save_path 是真实新位置, 让 qB 对它执行一次
+        deleteFiles 即可在 junction/symlink/hardlink 三种别名形态下都删净真数据。
+        ctx/relocate 未挂载、无活动 job、无成员交集 -> 零追加, 原 hashes 照发(fail-open);
+        delete_files=False 的内部流程(transfer/skip)完全不走本分支; probe 清理虽走
+        delete_files=True 也会进本分支, 但探针 hash 不属任何活动 job 成员面故零追加。
+        追加后快照同步一并对 mover 摘记录, 不留悬挂。
+
+        边界(0823 已定性「纵深防御缺口, 非行为 bug」, 如实标注、不改 anchor 语义):
+        anchor 是自动追加 mover(非 fail-closed「mover∈删除集合」全组核验), 命中成员即
+        追加并删该 job 全组新位置数据; 0823 部分组「删文件必须全组」闸门只挂在 bulk
+        (rename_fs) 端点, 单发 API 直发(single/route delete, commands_torrents.py:278)
+        不经该闸门 —— 调用方若用单发端点只删部分成员, anchor 自动追加 mover 会删该 job
+        全组新位置数据。正常 UI 删除走 bulk 端点, 有 0823 闸门; 单发直发绕过是既有边界,
+        不在本 facade 修。
         """
         hashes = self._to_list(torrent_hashes)
+        effective = torrent_hashes
         if delete_files and hashes:
-            blocked = self._relocate_delete_blocked(hashes)
-            if blocked:
-                # 成员面取 relocating 派生查询(非终态 job 成员并集): 文案按成员/组外分型
-                raise DeleteBlockedError(blocked, members=self._relocating_hashes())
-        self._client.torrents_delete(torrent_hashes=torrent_hashes, delete_files=delete_files, **kwargs)
+            appended = False
+            for mover in anchor_mover_hashes(hashes, self._anchor_jobs()):
+                if self.store.get(mover) is not None:
+                    hashes.append(mover)
+                    appended = True
+            if appended:
+                effective = list(hashes)
+        self._client.torrents_delete(torrent_hashes=effective, delete_files=delete_files, **kwargs)
         if keep_record:
             return
         for h in hashes:
             self.store.remove_torrent(h)
 
-    def _relocating_hashes(self) -> frozenset:
-        """活动迁移成员并集(D16 文案成员面): 经 ctx 现取 relocate 模块的派生查询
+    def _anchor_jobs(self) -> tuple:
+        """现取活动迁移 job(anchor 数据源): 经 ctx.relocate 派生, 装配时序无关
 
         ctx 未注入(既有测试构造形态)或 ctx.relocate 尚未挂载(装配序裸窗: api 先建、
-        relocate 后挂 qbmanager 装配清单; 生产 ctx.relocate 无条件挂载, enabled=false 也
-        是挂载态, 空集来自 _jobs 空)一律空集 —— 派生查询缺位 = 无迁移在途, 拦截判定
-        不受影响(成员分型文案退化为组外)。
+        relocate 后挂 qbmanager 装配清单; 生产 ctx.relocate 无条件挂载, enabled=false
+        也是挂载态, 空集来自 _jobs 空)一律空元组 —— 派生查询缺位 = 无迁移在途,
+        删除按原 hashes 照发, 零行为差(fail-open)。替身未带 active_jobs 同口径。
         """
         relocate = getattr(self.ctx, "relocate", None)
-        return relocate.relocating_hashes() if relocate is not None else frozenset()
-
-    def _alias_roots(self) -> tuple:
-        """活动别名根四元组序列(D16 拦截候选面): 经 ctx 现取 relocate 模块的派生查询
-
-        条目 = (src, job_id, alias_kind, alias_paths)(ru.alias_roots_of 单点产出, 含移交
-        条目的继承根); ctx 未注入/句柄尚未挂载 = 空元组(无登记即放行, fail-open)。
-        """
-        relocate = getattr(self.ctx, "relocate", None)
-        return relocate.alias_roots() if relocate is not None else ()
-
-    def _relocate_delete_blocked(self, hashes: List[str]) -> List[tuple]:
-        """D16 拦截判定: 待删种子里位于活动别名根(等值/之下/祖先覆盖)的明细(R3 形态感知
-        verdict, 计划 26-11-13-0448 §03 R3, D4/D6; 0535 祖先格计划 26-11-15-2340 刀2)
-
-        候选面单点复用 chain_gate_hits(与删链门同一份, issue 26-11-13-0535): save_path
-        位于登记根(等值 OR 前缀, under_alias_root 判据)或为登记根严格祖先且内容根恰覆盖
-        登记根(content_root_of 口径)才进判定 —— 祖先格取数只对严格祖先形态发生(走
-        _relocate_file_names 既有惰性缓存单点), 清单不可得该格不命中(候选面不猜; 精判面
-        的「宁拦勿漏」契约在下方 file_alias_intersects);
-        verdict 按别名形态分流:
-        - 文件级(alias_kind="file"): 「文件清单 x job.alias_paths 交集」谓词精判
-          (relocate_units.file_alias_intersects 单点)—— 相交(成员身份面 / 同名撞链接根,
-          E3 实证) = 拦, 不相交(组外异名, 数据为真实文件、删除不经链接) = 放行(误拦2
-          修正面), 清单不可得(取数失败/空清单) = 保守拦(宁拦勿漏, E8 口径);
-        - 目录级(alias_kind="dir"): 全量拦原样(N5 实测 junction 穿透通路, D6 拍板保留)。
-        多根重叠登记同一 save_path 时**逐根判**: 任一命中根判拦即拦(先到先拦), **全部**
-        匹配根都文件级且不相交才放行 —— 目录级全量拦不可被先扫到的 file 豁免根短路
-        (评审轮 1 修 1: 豁免只跳过当前根, 必须继续扫余根)。
-        无登记(relocate 未挂载/派生空集)/种子不在快照(save_path 不可判, 快照是
-        qB 镜像)一律放行 —— 判据只对「能判的事实」生效, 不猜。探测种子(tag 含 TAG_PROBE,
-        收口评审 #5)放行: 它们是 relocate 探针自造自删的种子, 不是组成员数据 —— save_path
-        可能落在活动别名根下(别组共享同一平铺根 / armed 态 supersede 探测用旧根), 拦截会让
-        探测清理(_cleanup/启动残留扫描)的 deleteFiles 永远失败(吞掉只告警), 探针滞留 qB
-        每次启动重复告警; 且真探针删除即便穿别名删到的也只是探针自己的 4KiB 文件, 无成员
-        数据风险 —— 该豁免按 tag 单判是**最小方案**: TAG_PROBE 是普通用户标签可被伪造,
-        伪造者本就有 qB WebUI 直删通路(本拦截不覆盖), 不为此加第二判据。命中返回
-        (hash, 命中根原值, job_id) —— 根以登记原值回显(判据内部的归一形不进文案)。
-        DeleteBlockedError 文案按拦截对象分型(成员/组外, R5(1) 计划 26-11-13-0448): 成员集
-        由调用侧(torrents_delete)取 relocating 派生查询传入, 本判定不改文案。"""
-        roots = self._alias_roots()
-        if not roots:
-            return []
-        blocked = []
-        for h in hashes:
-            rec = self.store.get(h)
-            sp = str(getattr(rec, "save_path", "") or "") if rec is not None else ""
-            if not sp:
-                continue
-            if is_probe_torrent(rec):
-                continue  # 自造探针: 不在 D16 拦截面内(见 docstring)
-            for raw_root, job_id, kind, alias_paths in roots:
-                # 候选面单点(chain_gate_hits, 删链门共用): 等值 OR 前缀 + 0535 祖先格
-                # (save_path 为登记根严格祖先且内容根恰覆盖登记根); files_of 只对严格
-                # 祖先形态被调用(取数走 _relocate_file_names 惰性缓存单点), 清单不可得
-                # 该格不命中 —— 候选面不猜。
-                if sp not in chain_gate_hits(
-                    [sp], raw_root, equal_root=raw_root, files_of=lambda _p: self._relocate_file_names(rec)
-                ):
-                    continue
-                # R3 豁免: 文件级 + 清单与该根链接不相交 -> 该根不拦; 多根重叠时必须 continue
-                # 扫余根(任一后根命中即拦 —— 目录级全量拦不可被先扫到的 file 豁免根短路,
-                # 评审轮 1 修 1), 全部匹配根都 file+不相交才放行; 单根语义不变。
-                if kind == "file" and file_alias_intersects(sp, self._relocate_file_names(rec), alias_paths) is False:
-                    continue
-                blocked.append((h, str(raw_root), str(job_id or "")))
-                break
-        return blocked
-
-    def _relocate_file_names(self, rec: Any) -> List[str]:
-        """待删种子的文件相对路径清单(R3 交集判据取数; TorrentRecord.files 惰性缓存单点)
-
-        取数模式与 relocate_plan.PlanMixin._file_map 同款(files API + 异常按不可得保守
-        处理), 不直接 import 规划 mixin —— qbapi 的 relocate 依赖面收在纯判定层
-        (relocate_units), 缓存本体单点在 TorrentRecord.files(惰性持久缓存), 不造第二份
-        缓存口径。清单不可得(异常/空)返回 [](谓词判 None -> 保守拦, 宁拦勿漏); 文件名
-        不做预归一: 谓词内部 _norm 单点归一(斜杠/大小写平台口径)。"""
-        try:
-            files = rec.files(self._client)
-        except Exception as e:  # noqa: BLE001 - 拦截边界: 读不到清单按不可得保守拦, 不漏真相
-            logger.warning(f"qbapi | D16 交集判据取文件清单失败({getattr(rec, 'hash', '?')}): {e}")
-            return []
-        return [str(f.name) for f in files or []]
+        active = getattr(relocate, "active_jobs", None) if relocate is not None else None
+        return tuple(active() or ()) if active is not None else ()
 
     # ---------- 写操作: 无快照变化(下轮 refresh 校准) ----------
 

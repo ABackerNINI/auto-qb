@@ -1,5 +1,6 @@
 """
-[RM04-33] [E8] 不可判定保守回归: 注入清单取数失败 -> 删链门计依赖 + D16 照旧拦(宁拦勿漏), 负向对照内建。
+[RM04-33] [E8] 不可判定保守回归: 注入清单取数失败 -> 删链门计依赖(宁拦勿漏); D16 已退役,
+注入 hash 带文件删除放行并删净真数据(计划 26-12-13-1527), 负向对照内建。
 
 同源声明: _write_cfg_fast_tick/_assert_healthy/_readlink_norm 复用
 test_rm04_e2_alias_add_pass.py(E2 单侧实现, 本文件 import 复用零拷贝);
@@ -8,19 +9,20 @@ test_rm04_relocate_window.py(W 单点); 造种/清场/断言助手复用 test_rm
 _runners 同源声明: _RUNNER_BYPASS_E8 = W._RUNNER_BYPASS 逐字派生(旁路授权先例沿
 test_rm04_e4_outsider_delete.py 模块 docstring: RM04-20/21/27/34), 单侧差异三处且仅三处 ——
 a) 增加对 auto_qb.torrents.record.TorrentRecord.files 的进程内注入包装(对 TRIGGER 文件指名的
-   hash raise, 其余 hash 与无 trigger 时逐字走原实现; raise 落在门级消费方 relocate_plan.
-   PlanMixin._file_map / qbapi._relocate_file_names 各自 try/except 之内, 产品「清单不可得 ->
-   保守」分支原码消费 —— 用例卡 P4 定稿形态);
+   hash raise, 其余 hash 与无 trigger 时逐字走原实现; raise 落在删链门消费方 relocate_plan.
+   PlanMixin._file_map 的 try/except 之内, 产品「清单不可得 -> 保守」分支原码消费
+   (D16 退役后不再有第二门级消费方 —— 用例卡 P4 定稿形态的存活半边);
 b) patch 装配后写 MARKER 文件(用例侧断言注入面在位的确定性证据);
 c) runner 文件名/占位符本地化(__WRAP__/__TRIGGER__/__MARKER__, 原 {wrap} 同款 replace 装配)。
 daemon 旁路与 sentinel 优雅退出通路与 W 逐字一致, 零新增旁路面。
 
 计划 plans/26-11-17-0636-plan-real-rm04-relocate-refactor-verify.html §03.4 RM04-33 用例卡
 (L3, 新建即 L3: 保守两门 = 负向对照内建): armed 组在场, 进程内对注入 hash 的
-TorrentRecord.files raise -> 断言: (1) 删链门计依赖(宁拦勿漏, 不豁免不误删); (2) D16 删种
-拦截照旧拦; (3) 产品不崩、日志有保守留痕。负向对照内建 = 取数成功时正常放行: X0(取数成功)
-带文件删除当场放行 vs X1(注入)同位置删除被拒 —— 同拓扑同判据只差取数可得性, 保守分支因果
-钉死; X2(取数成功)在删链门悬挂期同位置在场而不被计依赖(依赖计数恰 1 不膨胀)。
+TorrentRecord.files raise -> 断言: (1) 删链门计依赖(宁拦勿漏, 不豁免不误删); (2) D16 删种拦截已退役 —— 注入 hash 带文件删除
+照常放行、真数据删净, 不再有拦截专属回执/WARNING; (3) 产品不崩、日志有删链门保守留痕。
+负向对照内建 = 取数成功时删链门豁免: X0(取数成功)与 X1(注入)带文件删除均放行, 删净后
+重建 X1(新 hash, TRIGGER 同步改指)供删链门消费 —— 同拓扑只差取数可得性, 保守分支因果钉死;
+X2(取数成功)在删链门悬挂期同位置在场而不被计依赖(依赖计数恰 1 不膨胀)。
 
 切分: 与 RM04-25 C 腿(同名真依赖)机制不同(清单不可得 vs 依赖存在); 与 RM04-28/29(异名豁免)
 互补(豁免要求清单可得)。
@@ -29,20 +31,20 @@ TorrentRecord.files raise -> 断言: (1) 删链门计依赖(宁拦勿漏, 不豁
 - S1 造现场 + 注入面在位: 产品起(E8 旁路 runner, fast tick 1S, MARKER 落盘即注入面装配证据)
   -> FILE_LINKS 双成员共享文件组(R:/qbt-fake/rm04/rm04_33/src)完成/归组 -> 搬迁 armed
   (form=file_links + job_id) -> 已武装收尾 + symlink 指 dst + 成员详情 relocate 相位 armed。
-- S2 组外异名三枚(带数据落旧根, 与成员零文件交集): X0/D16 负向对照、X1/注入目标、
+- S2 组外异名三枚(带数据落旧根, 与成员零文件交集): X0/组外独立对照、X1/注入目标、
   X2/删链门负向对照 -> 各自健康(1.0 做种)+ 不入成员组 + 实文件在盘 + 落点=旧根。
-- S3 D16 两门对照(注入激活: TRIGGER 写入 X1 hash):
-  负向对照 X0 带文件删除回执 ok(取数成功 -> 交集不相交 -> 豁免放行, qB 无 X0 + 实文件清净);
-  正向 X1 带文件删除回执 error(D16 照旧拦, 清单不可得 -> 不豁免) + qB 仍有 X1 + 实文件原样
-  + 日志增「D16 交集判据取文件清单失败」WARNING(带 X1 hash)+ 产品存活 + WEB 可响应。
-- S4 删链门保守(注入保持): 删光成员(仅删种子, qB 直删不经产品)-> 收缩(R4, 1S 拍)-> 空集
-  核验顺 VERIFY -> 删链门: X1 取数失败 -> file_alias_intersects None -> 保守计依赖, 日志
-  「删链门依赖未清(1 个)」(恰 1: X2 同位置取数成功不被计, 负向对照内建)+ 磁盘账
-  reason=chain_deps + last_error 带 X1 样例 + symlink 原样指 dst + X1 文件/种子原样(不误删)
-  + 日志增「读取文件列表失败」WARNING(带 X1 hash 前缀)+ 产品存活。
-- S5 注入解除 -> 依赖清零收敛(负向对照完成): 删 TRIGGER -> X1 带文件删除回执 ok(取数成功
-  -> 豁免放行, X1 实文件清净)-> 「收尾完成(删链门依赖清零, 已在线删除别名)」-> 磁盘账
-  done/finalized + symlink 删除 + X2 存活到终态零扰动(健康 + 实文件在盘 + 落点=旧根)。
+- S3 D16 退役对照(注入激活: TRIGGER 写入 X1 hash):
+  负向对照 X0 带文件删除回执 ok(组外独立种子不误删, qB 无 X0 + 实文件清净);
+  正向反转 X1 带文件删除回执 ok(D16 已退役, 清单不可得不再拦删) + qB 无 X1 + 实文件清净
+  + 产品存活 + WEB 可响应; 随后重建 X1(新 hash)并同步改指 TRIGGER, 供 S4 删链门保守消费。
+- S4 删链门保守(注入保持, 目标为重建的 X1): 删光成员(仅删种子, qB 直删不经产品)-> 收缩
+  (R4, 1S 拍)-> 空集核验顺 VERIFY -> 删链门: X1 取数失败 -> file_alias_intersects None ->
+  保守计依赖, 日志「删链门依赖未清(1 个)」(恰 1: X2 同位置取数成功不被计, 负向对照内建)
+  + 磁盘账 reason=chain_deps + last_error 带 X1 样例 + symlink 原样指 dst + X1 文件/种子原样
+  (不误删) + 日志增「读取文件列表失败」WARNING(带 X1 hash 前缀)+ 产品存活。
+- S5 注入解除 -> 依赖清零收敛(负向对照完成): 删 TRIGGER -> 重建的 X1 带文件删除回执 ok
+  (取数成功 -> 豁免放行, X1 实文件清净)-> 「收尾完成(删链门依赖清零, 已在线删除别名)」
+  -> 磁盘账 done/finalized + symlink 删除 + X2 存活到终态零扰动(健康 + 实文件在盘 + 落点=旧根)。
 - Z 收尾: 产品优雅退出 -> real-fake 删净(连数据)-> BT_backup 本用例哈希残留清除 + 开工快照
   逐文件比对 -> case 树与 R: 子树删净 + symlink lstat 零残留。
 
@@ -51,14 +53,14 @@ TorrentRecord.files raise -> 断言: (1) 删链门计依赖(宁拦勿漏, 不豁
       进程内旁路启动(E8 注入沿用例卡 P4 定稿形态 + RM04-20/21 start_bypass_app 先例,
       零新增旁路面); 独占约 3-4 分钟, conftest serial 锁串行保护。R: 缺席 => skip 不回退。
 副作用: armed 组 + 注入 hash 的 raise(用例进程内, 不落盘; TRIGGER/MARKER 在 case 树随清理)
-      + 组外种子带文件删除三次(S3 X0/S4 无/S5 X1)+ state 账。
-回滚: 产品优雅退出(sentinel 通路); 双实例保持在线; real-fake 种子删净(连数据, X0/X1 已在
-      S3/S5 删除, X2 由 rm_all_fakes 删); BT_backup 只清本用例哈希残留 + 逐文件比对开工快照
-      (queue 豁免); case 树与 R:/qbt-fake/rm04/rm04_33 子树删净(purge_tree 不递归删穿链接);
+      + 组外种子带文件删除三次(S3 X0 + X1/S5 重建的 X1)+ state 账。
+回滚: 产品优雅退出(sentinel 通路); 双实例保持在线; real-fake 种子删净(连数据, X0/X1 及重建
+      X1 已在 S3/S5 删除, X2 由 rm_all_fakes 删); BT_backup 只清本用例哈希残留 + 逐文件比对
+      开工快照(queue 豁免); case 树与 R:/qbt-fake/rm04/rm04_33 子树删净(purge_tree 不递归删穿链接);
       symlink lstat 零残留。
-失败判据: 取数失败被当「无依赖」豁免(删链门放行/误删链接 = 宁拦勿漏失守); D16 失守放行;
-      产品崩或 raise 逃逸到顶层(无保守留痕/进程死); X2 同位置被误计依赖(负向对照红);
-      收敛需人工干预; 收尾有残留。
+失败判据: 取数失败被当「无依赖」豁免(删链门放行/误删链接 = 宁拦勿漏失守); D16 退役后仍拦
+      (注入 hash 带文件删回执 error 或真数据残留 = 回归); 产品崩或 raise 逃逸到顶层(无保守
+      留痕/进程死); X2 同位置被误计依赖(负向对照红); 收敛需人工干预; 收尾有残留。
 
 跑法: `commands run real.run -- --case RM04-33 --yes`(不要裸 pytest)。
 """
@@ -93,12 +95,11 @@ FILE_SIZE = 1024 * 1024
 PIECE_LENS = (16384, 32768)  # 同文件异 infohash 的区分面(两颗成员)
 SALT = "rm04c33"
 # 组外异名三枚(带数据落旧根; 名/量各异 -> 各自单例组, 与成员零文件交集)
-X0_NAME, X0_SIZE = "rm04c33x0.bin", 128 * 1024  # S3 D16 负向对照(取数成功放行, 删)
-X1_NAME, X1_SIZE = "rm04c33x1.bin", 192 * 1024  # S3/S4 注入目标(清单不可得 -> 保守), S5 解除后删
+X0_NAME, X0_SIZE = "rm04c33x0.bin", 128 * 1024  # S3 组外独立种子对照(取数成功, 删)
+X1_NAME, X1_SIZE = "rm04c33x1.bin", 192 * 1024  # S3 D16 退役反转(注入也放行, 删净)+ S4 重建注入目标
 X2_NAME, X2_SIZE = "rm04c33x2.bin", 160 * 1024  # S4/S5 删链门负向对照(取数成功不计依赖, 存活到终态)
 
 # 保守留痕锚(产品「清单不可得 -> 保守」分支的日志面, 单点见源码 docstring)
-WARN_D16 = "D16 交集判据取文件清单失败"  # qbapi._relocate_file_names except(带完整 hash)
 WARN_FILEMAP = "读取文件列表失败"  # relocate_plan._file_map except(log_repr 带 hash 前 8 位)
 GATE_LINE = "删链门依赖未清"  # relocate_exec._step_verify logger.info
 FIN_LINE = "收尾完成"  # relocate_exec._finalize_verified logger.info
@@ -262,6 +263,7 @@ def test_rm04_33_e8_undecidable_conservative():
     h2 = None
     hx0 = None
     hx1 = None
+    hx1b = None  # S3 删净 X1 后重建的注入目标(S4/S5 删链门消费), finally 两枚一并清账
     hx2 = None
     link = SRC / FILE_NAME  # finally 的别名零残留检查用(早退时按"建没建"如实判)
     dst = case / "dst"
@@ -305,41 +307,44 @@ def test_rm04_33_e8_undecidable_conservative():
         assert len({hx0, hx1, hx2}) == 3, "组外种子 infohash 撞车"
         M.wait_complete(qb, [hx0, hx1, hx2], 120)
         scene = {
-            "x0": _assert_outsider_scene(qb, web_port, hx0, X0_NAME, "X0(D16 负向对照)"),
+            "x0": _assert_outsider_scene(qb, web_port, hx0, X0_NAME, "X0(组外独立对照)"),
             "x1": _assert_outsider_scene(qb, web_port, hx1, X1_NAME, "X1(注入目标)"),
             "x2": _assert_outsider_scene(qb, web_port, hx2, X2_NAME, "X2(删链门负向对照)"),
         }
         ev["S2_outsiders"] = scene
         _flush(ev, case, "S2")
 
-        # ---- S3 D16 两门对照(注入激活: TRIGGER 写入 X1 hash)
+        # ---- S3 D16 退役对照(注入激活: TRIGGER 写入 X1 hash): 带文件删两枚均放行
         assert p.alive(), "S3 前 product 进程已死"
         trigger.write_text(hx1, encoding="utf-8")
-        d16_c0 = len(_warn_lines(case, WARN_D16, hx1))
-        # 负向对照: X0 取数成功 -> 交集不相交 -> 豁免放行(误拦2修正面, 取数成功对照)
+        # 负向对照: X0 组外独立种子带文件删除放行(不误删其它数据)
         result_x0 = M.cmd_post_and_wait(web_port, f"/api/torrents/{hx0}/delete", {"delete_files": True})
         assert (result_x0 or {}).get("status") == "ok", \
-            f"负向对照失守: 取数成功的 X0 带文件删除被拒: {json.dumps(result_x0, ensure_ascii=False)[:500]}"
+            f"负向对照失守: 组外独立的 X0 带文件删除被拒: {json.dumps(result_x0, ensure_ascii=False)[:500]}"
         M.wait_until(lambda: qb.torrent(hx0) is None, 30, "X0 删除回执 ok 但 qB 仍有 X0")
         M.wait_until(lambda: True if not (SRC / X0_NAME).exists() else None, 30, "X0 实文件残留(磁盘清净失守)")
-        # 正向: X1 注入(清单不可得) -> D16 照旧拦(宁拦勿漏, 不豁免)
+        # 正向反转: X1 注入(清单不可得)—— D16 已退役, 带文件删除照常放行、真数据删净。
+        # 注入 raise 只还应被删链门的 _file_map 消费, 不再产生任何 D16 拦截/WARNING。
         result_x1 = M.cmd_post_and_wait(web_port, f"/api/torrents/{hx1}/delete", {"delete_files": True})
         receipt_txt = json.dumps(result_x1, ensure_ascii=False)
-        assert (result_x1 or {}).get("status") == "error", \
-            f"D16 失守: 清单不可得的 X1 带文件删除被放行: {receipt_txt[:500]}"
-        assert "别名" in receipt_txt, f"D16 拦截文案缺失(活动别名面): {receipt_txt[:500]}"
-        assert qb.torrent(hx1) is not None, "D16 拦截回执 error 但 qB 侧 X1 被删(整批不发失守)"
-        assert (SRC / X1_NAME).is_file(), "D16 拦截后 X1 实文件被删(不误删失守)"
-        d16_lines = _warn_lines(case, WARN_D16, hx1)
-        assert len(d16_lines) > d16_c0, \
-            f"保守留痕缺失: 「{WARN_D16}」WARNING 未增长(注入面未生效?): {d16_lines[-1:] or '(无)'}"
-        assert p.alive(), "D16 拦截后产品进程死亡(raise 逃逸/崩溃)"
+        assert (result_x1 or {}).get("status") == "ok", \
+            f"D16 退役回归: 清单不可得的 X1 带文件删除仍被拒: {receipt_txt[:500]}"
+        M.wait_until(lambda: qb.torrent(hx1) is None, 30, "X1 删除回执 ok 但 qB 仍有 X1")
+        M.wait_until(lambda: True if not (SRC / X1_NAME).exists() else None, 30, "X1 实文件残留(带文件删未删净失守)")
+        assert p.alive(), "D16 退役放行后产品进程死亡(raise 逃逸/崩溃)"
         M.wait_until(
             lambda: ((M.member_detail(web_port, h1) or {}).get("relocate") or {}).get("phase") == "armed" or None, 15,
-            lambda: f"拦截后产品 WEB 不可响应/相位受扰: "
+            lambda: f"删除后产品 WEB 不可响应/相位受扰: "
             f"{((M.member_detail(web_port, h1) or {}).get('relocate') or {}).get('phase')}"
         )
-        ev["S3_d16"] = {
+        # S4 删链门仍需一个「清单不可得」的在场种子: 重建 X1(新 hash)并同步改指 TRIGGER,
+        # 注入面继续对它的文件清单 raise, 供删链门「宁拦勿漏」分支消费。
+        hx1b = _add_outsider(qb, X1_NAME, X1_SIZE, "rm04c33x1b")
+        assert hx1b != hx1, "重建注入目标 hash 撞车(TRIGGER 改指会误伤原 hash)"
+        trigger.write_text(hx1b, encoding="utf-8")
+        M.wait_complete(qb, [hx1b], 120)
+        x1b_scene = _assert_outsider_scene(qb, web_port, hx1b, X1_NAME, "X1(重建注入目标)")
+        ev["S3_d16_retired"] = {
             "trigger": hx1,
             "x0_negative": {
                 "status": (result_x0 or {}).get("status"),
@@ -347,16 +352,17 @@ def test_rm04_33_e8_undecidable_conservative():
             },
             "x1_positive": {
                 "status": (result_x1 or {}).get("status"),
-                "kept": True
+                "hash": hx1,
+                "file_gone": True
             },
-            "warn_d16_lines": len(d16_lines),
+            "x1_revived": x1b_scene,
             "product_alive": True,
         }
         _flush(ev, case, "S3")
 
         # ---- S4 删链门保守(注入保持): 删光成员 -> 收缩 -> 空集核验顺 VERIFY -> 保守计依赖
         gate_c0 = M.log_text(case).count(GATE_LINE)
-        fm_c0 = len(_warn_lines(case, WARN_FILEMAP, hx1[:8]))
+        fm_c0 = len(_warn_lines(case, WARN_FILEMAP, hx1b[:8]))
         qb.delete(h1, delete_files=False)
         qb.delete(h2, delete_files=False)
         M.wait_until(
@@ -366,7 +372,7 @@ def test_rm04_33_e8_undecidable_conservative():
         dep_line = [ln for ln in M.log_text(case).splitlines() if GATE_LINE in ln][-1]
         assert "(1 个)" in dep_line, \
             f"依赖计数非 1(恰 1 = X2 同位置取数成功不被计的负向对照面): {dep_line}"
-        fm_lines = _warn_lines(case, WARN_FILEMAP, hx1[:8])
+        fm_lines = _warn_lines(case, WARN_FILEMAP, hx1b[:8])
         assert len(fm_lines) > fm_c0, \
             f"保守留痕缺失: 「{WARN_FILEMAP}」WARNING 未增长(删链门未消费注入面?): {fm_lines[-1:] or '(无)'}"
 
@@ -378,12 +384,12 @@ def test_rm04_33_e8_undecidable_conservative():
             chain_deps_on_disk, 100,
             lambda: f"磁盘账未落 chain_deps: {(M.jobs_on_disk(case).get(job_id) or {}).get('reason')}"
         )
-        assert hx1[:8] in str(jobrow.get("last_error") or ""), \
-            f"依赖账样例缺 X1: {jobrow.get('last_error')}"
-        # 宁拦勿漏面: 别名原样 + X1 原样(不豁免不误删) + X2 零扰动
+        assert hx1b[:8] in str(jobrow.get("last_error") or ""), \
+            f"依赖账样例缺 X1(重建): {jobrow.get('last_error')}"
+        # 宁拦勿漏面: 别名原样 + 重建的 X1 原样(不豁免不误删) + X2 零扰动
         assert M.reparse_kind(link) == "symlink", f"删链门悬挂期别名被删(误删链接): {link}"
         assert M.norm(_readlink_norm(link)).startswith(M.norm(dst)), f"悬挂期 symlink 指向被改: {_readlink_norm(link)}"
-        assert qb.torrent(hx1) is not None, "删链门悬挂期 X1 被删"
+        assert qb.torrent(hx1b) is not None, "删链门悬挂期重建的 X1 被删"
         assert (SRC / X1_NAME).is_file(), "删链门悬挂期 X1 实文件被删(不误删失守)"
         x2row = _assert_outsider_scene(qb, web_port, hx2, X2_NAME, "X2(悬挂期负向对照)")
         assert p.alive(), "删链门悬挂期产品进程死亡"
@@ -399,12 +405,13 @@ def test_rm04_33_e8_undecidable_conservative():
         }
         _flush(ev, case, "S4")
 
-        # ---- S5 注入解除 -> 依赖清零收敛(负向对照完成: 取数成功 -> 豁免 -> 放行 -> 收尾)
+        # ---- S5 注入解除 -> 依赖清零收敛(删链门负向对照完成: 取数成功 -> 豁免 -> 放行 -> 收尾)
+        # D16 已退役, 这里的「放行」只指删链门不再计依赖, 不是删种门解冻。
         trigger.unlink(missing_ok=True)
-        result_x1b = M.cmd_post_and_wait(web_port, f"/api/torrents/{hx1}/delete", {"delete_files": True})
+        result_x1b = M.cmd_post_and_wait(web_port, f"/api/torrents/{hx1b}/delete", {"delete_files": True})
         assert (result_x1b or {}).get("status") == "ok", \
-            f"负向对照失守: 注入解除后 X1 带文件删除仍被拒: {json.dumps(result_x1b, ensure_ascii=False)[:500]}"
-        M.wait_until(lambda: qb.torrent(hx1) is None, 30, "X1 删除回执 ok 但 qB 仍有 X1")
+            f"负向对照失守: 注入解除后重建的 X1 带文件删除仍被拒: {json.dumps(result_x1b, ensure_ascii=False)[:500]}"
+        M.wait_until(lambda: qb.torrent(hx1b) is None, 30, "重建的 X1 删除回执 ok 但 qB 仍有 X1")
         M.wait_until(lambda: True if not (SRC / X1_NAME).exists() else None, 30, "X1 实文件残留(磁盘清净失守)")
         M.wait_until(lambda: True if FIN_LINE in M.log_text(case) else None, 180, "收尾完成行未出现(依赖清零后收尾未恢复)")
         fin = [ln for ln in M.log_text(case).splitlines() if FIN_LINE in ln][-1]
@@ -453,7 +460,7 @@ def test_rm04_33_e8_undecidable_conservative():
             errs.append(f"real-fake 种子清理失败: {e!r}")
         try:
             removed = []
-            my_hashes = [h for h in (h1, h2, hx0, hx1, hx2) if h]
+            my_hashes = [h for h in (h1, h2, hx0, hx1, hx1b, hx2) if h]
             for ih in my_hashes:
                 for suffix in (".fastresume", ".torrent", ".fastresume.bak", ".torrent.bak"):
                     fp = W.BT_BACKUP / f"{ih}{suffix}"

@@ -48,7 +48,7 @@ IYUU 等外部工具按其缓存的旧 save_path 经 qB WEBUI 直接添加辅种
 读-改-写 spec["members"](hash_v1/v2 双 hash, arm_members_of 单点口径; journal 零写 ——
 改写清单 = pending_members(spec, rewrites) 现算, daemon 每窗口现读)+ pre-armed 到达暂停
 挂恢复账(D10: arm 随成员恢复走既有 _resume_members/确认账)+ pending_tag 增量补打。纳入后的自动覆盖面
-(核验覆盖/删链门成员豁免/缺文件扫描让路/跳检让路/D16 拦截成员面)实时派生自 job.hashes,
+(核验覆盖/删链门成员豁免/缺文件扫描让路/跳检让路/带文件删 mover 锚点成员面)实时派生自 job.hashes,
 零额外接线。
 
 **场景 B 接缝(T5/S5)= 只通知(D8)**: 清单一致命中终态账旧根即 WARNING(D14 呈现面之一,

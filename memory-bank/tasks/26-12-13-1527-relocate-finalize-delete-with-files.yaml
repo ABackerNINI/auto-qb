@@ -2,38 +2,73 @@ key: relocate-finalize-delete-with-files
 topic: relocate-finalize-delete-with-files
 plan: memory-bank/plans/26-12-13-1527-plan-relocate-finalize-delete-with-files.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
 steps:
 - id: gate
-  state: open
-  evidence: ''
-  updated: 2026-12-13 15:27
+  state: done
+  evidence: qbapi.py 删 DeleteBlockedError 类/闸门调用/判定辅助/import(docstring 改写为 anchor 语义); commands_torrents.py 去 import 与三处 except; commands_common.py 摘 delete_torrent 回执键; 0823 部分组硬拒原样保留。全库 DeleteBlockedError 源码零残留(仅 pyc 缓存); test.one test_relocate_exec_verify.py 37 passed
+  updated: 2026-12-13 16:16
 - id: anchor
-  state: open
-  evidence: ''
-  updated: 2026-12-13 15:27
+  state: done
+  evidence: qbapi.py 新增纯函数 anchor_mover_hashes(relocating_hashes_of 成员面相交/终态不认/mover 去重/链式只认活跃 job); torrents_delete 带文件删追加 mover 进下发集合与快照同步(仍须在 store、幂等、fail-open、keep_record 保留); 真机三形态端到端 PASS 见 report 26-12-13-1616
+  updated: 2026-12-13 16:16
 - id: outsider
-  state: open
-  evidence: ''
-  updated: 2026-12-13 15:27
+  state: done
+  evidence: '组外零追加零拦截: anchor 纯函数网格 组外无 job 命中 -> []; 真机三 case 组外种子仍在 qB 且数据幸存(report 1616); 2211 判据权威未改'
+  updated: 2026-12-13 16:16
 - id: text
-  state: open
-  evidence: ''
-  updated: 2026-12-13 15:27
+  state: done
+  evidence: relocate_exec.py:1489_absence_shrink 出口说明/ qbmanager.py:212 ctx 注释 / relocate_foreign.py:51 覆盖面注释 三处改为 mover 锚点语义; README 未提 D16 保留, TODO 历史档保留, 前端通用文案保留
+  updated: 2026-12-13 16:16
 - id: test
-  state: open
-  evidence: ''
-  updated: 2026-12-13 15:27
+  state: done
+  evidence: test_relocate_exec_verify.py 反转 D16 九例为六例 + 新增 _SpyClient 下发集合断言与 anchor 网格四例, 头部测试计划清单同步(守阵过); E8 真机两门断言反转并重建 X1; test.one 主文件 37 passed; test.full 7726 passed/8 skipped/99%(见 kb.baseline 最新切片)
+  updated: 2026-12-13 16:16
 - id: gatefull
-  state: open
-  evidence: ''
-  updated: 2026-12-13 15:27
+  state: done
+  evidence: '主 agent 验收: 逐文件复核 8 改动面(DeleteBlockedError 零残留/0823 硬拒完好/anchor 逻辑自洽/测试非空转); 全测闸门绿; 端到端真机三形态 PASS 报告 26-12-13-1616; 评审见本批 Review trailer'
+  updated: 2026-12-13 16:16
 events:
 - time: 2026-12-13 15:45
   command: kb.wrap
   step: ''
   from: ''
   to: 'grilling三轮(Q1实测/Q2无二次确认/Q3 hardlink)+R盘跨盘真机实测收敛: D16成员分支退役, 以mover真实新位置为锚删净数据, 组外独立数据不误删; 推翻0808 D16/0448 D6保守拍板; 建计划+6步task, 双链4份前序件'
+- time: 2026-12-13 16:16
+  command: kb.step
+  step: gate
+  from: open
+  to: done
+- time: 2026-12-13 16:16
+  command: kb.step
+  step: anchor
+  from: open
+  to: done
+- time: 2026-12-13 16:16
+  command: kb.step
+  step: outsider
+  from: open
+  to: done
+- time: 2026-12-13 16:16
+  command: kb.step
+  step: text
+  from: open
+  to: done
+- time: 2026-12-13 16:16
+  command: kb.step
+  step: test
+  from: open
+  to: done
+- time: 2026-12-13 16:16
+  command: kb.step
+  step: gatefull
+  from: open
+  to: done
+- time: 2026-12-13 16:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '实施六步全落地并由主agent验收: 子agent改8文件(gate退役D16/anchor新增anchor_mover_hashes纯函数+删除追加mover/text三处注释); 主agent逐文件复核零残留0823完好, test.full 7726passed/99%, 端到端真机三形态(junction/symlink/hardlink)全PASS新位置数据删净且组外幸存(report 1616)'
 hold: ''
-checksum: 3569762839b49c26a5c8d0419fd7a6f7a1e208af923007083e9409c6ae0b910c
+checksum: cab71c0434dcbc3c59425f2f0d72fc5631a8604a532719eab0db1ddb1af22752

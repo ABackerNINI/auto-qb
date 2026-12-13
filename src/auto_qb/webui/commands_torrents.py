@@ -6,7 +6,6 @@ import time
 from typing import List, Optional, Tuple
 
 from ..core.modules.relocate_units import PROBE_GATE_PROBING_KEY
-from ..core.qbapi import DeleteBlockedError
 from ..infra.utils import VIRTUAL_TRACKER_PREFIXES, mask_tracker_url, sanitize_tracker_url
 
 from .commands_common import (
@@ -172,14 +171,7 @@ class TorrentsMixin:
     def _cmd_delete_group(self, key: tuple, delete_files: bool = False, cmd_id: str = ""):
         hashes = self._group_hashes(key)
         if hashes:
-            try:
-                self.api.torrents_delete(torrent_hashes=hashes, delete_files=delete_files)
-            except DeleteBlockedError as e:
-                # D16 删种拦截: 活动别名作用域下的种子拒绝带文件删除(qbapi 单点判, 这里只回执)
-                logger.warning(f"WEB UI | 删除整组被拦截: {e}")
-                if cmd_id:
-                    self._set_web_result(cmd_id, "error", str(e))
-                return
+            self.api.torrents_delete(torrent_hashes=hashes, delete_files=delete_files)
             logger.info(f"WEB UI | 删除整组({len(hashes)}个种子, delete_files={delete_files})")
         else:
             self._group_empty_receipt(cmd_id, key, "删除")
@@ -283,14 +275,7 @@ class TorrentsMixin:
 
     def _cmd_delete_torrent(self, hash: str, delete_files: bool = False, cmd_id: str = ""):
         if self.store.get(hash) is not None:
-            try:
-                self.api.torrents_delete(torrent_hashes=[hash], delete_files=delete_files)
-            except DeleteBlockedError as e:
-                # D16 删种拦截: 活动别名作用域下的种子拒绝带文件删除(qbapi 单点判, 这里只回执)
-                logger.warning(f"WEB UI | 删除种子被拦截: {e}")
-                if cmd_id:
-                    self._set_web_result(cmd_id, "error", str(e))
-                return
+            self.api.torrents_delete(torrent_hashes=[hash], delete_files=delete_files)
             logger.info(f"WEB UI | 删除种子 {hash[:8]}(delete_files={delete_files})")
 
     def _cmd_recheck_torrent(self, hash: str, cmd_id: str = ""):
@@ -870,14 +855,7 @@ class TorrentsMixin:
                     self._set_web_result(cmd_id, "error", msg, code=RC_PARTIAL_GROUP)
                 return
         if known:
-            try:
-                fn(self.api, known, delete_files, extra)
-            except DeleteBlockedError as e:
-                # D16 删种拦截: delete 动作撞上活动别名作用域(qbapi 单点判), 整批不发 qB
-                logger.warning(f"WEB UI | 批量 {action} 被拦截: {e}")
-                if cmd_id:
-                    self._set_web_result(cmd_id, "error", str(e))
-                return
+            fn(self.api, known, delete_files, extra)
         msgs = []
         if missing:
             msgs.append(f"{missing}/{len(req)} 个种子不存在或已被删除")
