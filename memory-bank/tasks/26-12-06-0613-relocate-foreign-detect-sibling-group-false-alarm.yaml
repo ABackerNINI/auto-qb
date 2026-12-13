@@ -20,5 +20,10 @@ events:
   step: ''
   from: Open
   to: Dropped; adopted by relocate-judgement-single-source (memory-bank/tasks/26-12-12-2211-relocate-judgement-single-source.yaml)
+- time: 2026-12-13 10:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '真机qB复验补记(2026-12-13, 环境2/C盘机): 复核此前issue复验段记的真机BLOCKED——实跑六条判定面用例RM04-31/34/25/33/28/29确认全部各1 skipped(~1.3s), G0 _require_r_topology()硬断言物理R:, 本机无R:盘(WinError3)钉死skip不回退, BLOCKED属实(非PASS非FAIL)。foreign组外误拦消失仍仅代码层证据(alias_dependency_of权威+四面守阵26passed), 真机未执行故不宣称已真机验证。详见report 26-12-13-1052; 解锁=环境1物理R:盘环境重跑'
 hold: ''
-checksum: e51ba290cb08a6115ca367355e1e3d87bc0af4a577ae95c8753549d3626758ad
+checksum: 0cf71dcc0b53086f5651db8d227a3240c95431f4a6908518c9b6ebd1342aa879

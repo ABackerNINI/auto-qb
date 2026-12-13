@@ -58,5 +58,25 @@ events:
   step: ''
   from: ''
   to: 实施四步(authority/faces/text/gate)落地判据权威alias_dependency_of并四面接线; 验收评审r1抓1条major(chain_gate_hits候选面按rec_by_sp首条清单代判,同save_path兄弟种子连累真依赖致删链门漏拦),已修(消费侧不传job恢复几何预筛+逐记录精判)并补回归用例test_same_save_path_sibling_does_not_shadow_real_dependency; r2复评闭合1/新增0; test.full 7729 passed/8 skipped/99%; 真机因R:盘缺席与测试qB未起BLOCKED如实记; issue 12-06复验段补齐
+- time: 2026-12-13 10:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 真机qB复验(环境2\C盘机, HEAD 14819314); 六条点名用例RM04-31\34\25\33\28\29全部BLOCKED(各1 skipped ~1.3s)——G0 _require_r_topology()硬断言物理R;, 本机无R;盘(WinError3)钉死skip不回退, Z;\R可写但G0不认; 纠正派单口径『R盘非必须』与用例前置冲突, 作为关键发现回报。今日误拦场景(R;\Download\PTing\添加被拦且落点串组)真机未能验证消失, 代码层今日场景断言仍在test_relocate_judgement_text.py。guard双实例firewalled绿\真实种子0, 收尾real.down优雅关闭+进程归零, token零落盘, 未改用例未强杀。报告 memory-bank\reports\26-12-13-1052-report-relocate-judgement-real-verify.html; 解锁=环境1有物理R;盘重跑
+- time: 2026-12-13 10:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '真机qB复验补记(2026-12-13): 六条判定面用例实跑全1 skipped(G0硬断言物理R:, 环境2无R:盘), BLOCKED属实; foreign误拦消失仍仅代码层证据; 详见report 26-12-13-1052'
+- time: 2026-12-13 11:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '新增判据专用同盘真机用例 RM04-41(不依赖物理 R:), 真跑 1 passed: 四判定面 alias_dependency_of/evaluate_add/chain_gate_hits(+_chain_gate_deps)/foreign_gate_passes 全用真 qB 种子+真文件清单逐条 PASS; 今日同根兄弟误拦在判据层证伪(job=None 进 hits, 传权威返回空); 补上上轮六条 BLOCKED 留下的判据面真机覆盖缺口; 见报告 26-12-13-1132'
+- time: 2026-12-13 11:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 方法1补判据专用同盘真机用例RM04-41(test_rm04_judgement_same_disk.py),四面读真qB种子/真文件清单逐条PASS,今日同根兄弟误拦在判据层证伪; 主agent独立复跑real.run 1 passed(2.62s),guard/核净/down全绿; 两份真机报告(1052六条跨盘BLOCKED,1132判据面PASS)互补; issue复验段更正末行过时表述; 评审r1三面(正确性/安全/测试缺口)零发现; 遗留六条跨盘仍BLOCKED待环境1物理R:重跑
 hold: ''
-checksum: d748af66ab7f85747f01df99504c23c931c677dcff4305ff926bf201045be930
+checksum: 4628ab63fcf9eb536b8b23709d296c6c2360e917e32cac1bdb69de563c91f925

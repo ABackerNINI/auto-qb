@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>判据权威单点化·真机 qB 复验(环境2/C盘机·R:缺席 BLOCKED)</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="relocate-judgement-real-verify">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-13-1052">
+<meta name="doc-updated" content="26-12-13-1052">
+<meta name="doc-refs" content="memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html, memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: relocate-judgement-real-verify</div>
+<h1>判据权威单点化·真机 qB 复验(环境2/C盘机·R:缺席 BLOCKED)</h1>
+<p class="lede">本篇只回答一个现场问题: commit <code>14819314</code>(判据权威 <code>alias_dependency_of</code> 收口四判定面)在真机 qB 上能不能验证行为正确 —— 结论是不能, 六条点名用例全部因环境2 无物理 <code>R:</code> 盘而在 G0 拓扑闸 <code>skipped</code>, 真机行为面本轮零覆盖, 如实记 BLOCKED。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-13-1052 · <b>doc-updated</b> 26-12-13-1052 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 计划 26-12-12-2211(判据权威单点化)收尾派生的真机复验 · 复验对象 commit <code>14819314ded03ffa0204fd7c85a8288e08f2d164</code> · 执行代理 real-verifier · 环境2(C盘机) 主/副 <code>56589</code>/<code>56590</code>
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<p><b>本轮真机 qB 复验六条点名用例全部 BLOCKED(各 <code>1 skipped in ~1.3s</code>), 零 PASS / 零 FAIL / 六 BLOCKED。</b>根因单一且确定: 六条用例的 G0 开工闸都调用 <code>_require_r_topology()</code> 硬断言物理 <code>R:</code> 盘可写(<code>R:/qbt-fake/rm04</code> mkdir + 写探针), 本机(环境2/C盘机)无 <code>R:</code> 盘符, 抛 <code>[WinError 3] 系统找不到指定的路径。: 'R:\'</code>, <code>pytest.skip</code>, 按用例钉死口径「R: 缺席 => skip 不回退落点」直接跳过。</p>
+<p>关键发现(需 team-lead 裁决): 任务派单口径称「R 盘不是必须的(当前环境2/C盘机)」并预期 <code>real.seed</code> 落点会自动探测 <code>Z:/R/qbt-fake → .work</code> 退化。实测证实该退化只存在于<b>种子造法层</b>(<code>test_rm04_relocate.py:_ram_root()</code>), 而六条用例的 <b>G0 拓扑闸用的是另一套独立实现</b> —— <code>test_rm04_relocate_window.py:380 _require_r_topology()</code>(E6/E9/E8/E2/E4)与 <code>test_rm04_chain_gate_candidates.py:140</code>(RM04-25), 两者都钉死物理 <code>R:</code>、明确「skip 不回退」,<code>Z:\R</code>(VMware 共享挂载)虽可写但 G0 不认、无 env2 退路。因此「R 盘不是必须的」与用例实际前置不一致, 不是用例缺陷、按派单边界不改用例去迁就环境。</p>
+<p>今日误拦场景(向 <code>R:/Download/PTing/</code> 添加 <code>[SA]His Bad Thoughts Were Heard by Him ... - StageAbove</code> 被误拦且落点串成另一组种子): 本轮<b>未能真机复现也未能真机验证消失</b> —— 场景前提就在 <code>R:</code> 盘, 环境2 无该盘符; 现有最贴用例 E6(RM04-31)的 S3 同构面(scope 外兄弟/前缀同串目录零弹窗 + 不串落点)同样卡在 G0 未执行。代码层证据(task/issue 已记)成立: <code>test_relocate_judgement_text.py</code> 固化了「jr-ebead437e180 / <code>R:/Download/PTing/</code> 同根兄弟名, 不弹窗且 actual_path 不串另一组种子名」的今日场景断言, <code>test.full 7728 passed / 8 skipped / 99%</code>、四面守阵 26 passed; 但这是单测/行为守阵面,<b>不等于真机 qB 已验证</b>, 本报告不混同两种证据。</p>
+<div class="aside">结论口径: 六条真机用例的状态是 <b>BLOCKED(环境不满足)</b>, 不是 PASS 也不是 FAIL。无真机行为证据即不宣称「误拦已消失」—— 这是诚信边界, 与派单「绝不把没跑的说成跑了」一致。</div>
+
+<h2><span class="no">§02</span>证据快照</h2>
+
+<h3>2.1 环境与开工(real.env / real.guard / 进程)</h3>
+<pre><code><span class="cm"># commands run my-commit-flow.sync</span>
+[ok] 已同步 14819314   (HEAD = 14819314ded03ffa0204fd7c85a8288e08f2d164, 工作树净)
+
+<span class="cm"># commands run real.env</span>
+当前环境: 环境2(C盘机)  [QBT_REAL_ENV=(未设, 按 EXE 探测)]
+  主实例 PRIMARY   = 56589  exe: C:\Programs\qBittorrent-testing\qbittorrent.exe
+  副实例 SECONDARY = 56590  exe: C:\Programs\qBittorrent-testing2\qbittorrent.exe
+  BT 监听端口(实测): {56589: 27049, 56590: 32719}
+  免鉴权口径 @56589/@56590: 本机直连零凭据
+
+<span class="cm"># 盘符探测(PowerShell Get-PSDrive / Test-Path)</span>
+FileSystem 盘符: C:\  D:\  Z:\        R:\ 不存在 (Test-Path R:\ = False)
+Z:\R 存在 = True；Z: DisplayRoot = \\vmware-host\Shared Folders (VMware 共享挂载)
+Z:/R/qbt-fake/rm04 mkdir+写探针 = OK (可写, 但用例 G0 不认此路径)
+
+<span class="cm"># commands run real.up -- --port 56589 / 56590</span>
+[ok] 56589 启动成功   [ok] 56590 启动成功
+
+<span class="cm"># commands run real.guard (开工第一步)</span>
+[ok] 56589 pid=2276 v5.2.3 firewalled 真实种子 0 个已全部暂停, 自造(real-fake) 0 个不计入
+[ok] 56590 pid=16968 v5.2.3 firewalled 真实种子 0 个已全部暂停, 自造(real-fake) 0 个不计入
+开工前 qB 进程 0 个 → 排除其它 clone 正在跑 real.* (单 clone 独占纪律成立)</code></pre>
+
+<h3>2.2 用例清单与结果(逐条真跑 --yes, 真实数字)</h3>
+<table>
+  <tr><th>用例</th><th>判定面 / 文件</th><th>结果</th><th>真实数字</th><th>skip 来源行</th></tr>
+  <tr><td><code>RM04-31</code></td><td>E6 目录级添加预检(含今日误拦同构面 S3)<br><code>test_rm04_e6_dir_alias_preflight.py</code></td><td class="wr">BLOCKED</td><td><code>1 skipped in 1.48s</code></td><td><code>test_rm04_relocate_window.py:388</code></td></tr>
+  <tr><td><code>RM04-34</code></td><td>E9 自愈全链·误拦消失(异名添加零弹窗 + 组外删除放行)<br><code>test_rm04_e9_selfheal_nomisfire.py</code></td><td class="wr">BLOCKED</td><td><code>1 skipped in 1.28s</code></td><td><code>test_rm04_relocate_window.py:388</code></td></tr>
+  <tr><td><code>RM04-25</code></td><td>删链门候选面三腿(祖先/direct/同名依赖账)<br><code>test_rm04_chain_gate_candidates.py</code></td><td class="wr">BLOCKED</td><td><code>1 skipped in 1.27s</code></td><td><code>test_rm04_chain_gate_candidates.py:148</code></td></tr>
+  <tr><td><code>RM04-33</code></td><td>E8 不可判定保守(清单取数失败仍计依赖+拦)<br><code>test_rm04_e8_undecidable_conservative.py</code></td><td class="wr">BLOCKED</td><td><code>1 skipped in 1.33s</code></td><td><code>test_rm04_relocate_window.py:388</code></td></tr>
+  <tr><td><code>RM04-28</code></td><td>E2 异名添加放行(附加项)<br><code>test_rm04_e2_alias_add_pass.py</code></td><td class="wr">BLOCKED</td><td><code>1 skipped in 1.25s</code></td><td><code>test_rm04_relocate_window.py:388</code></td></tr>
+  <tr><td><code>RM04-29</code></td><td>E4 组外异名带文件删除放行(附加项)<br><code>test_rm04_e4_outsider_delete.py</code></td><td class="wr">BLOCKED</td><td><code>1 skipped in 1.26s</code></td><td><code>test_rm04_relocate_window.py:388</code></td></tr>
+</table>
+<p>命令形态(每条均显式 <code>--yes</code> 真跑, 非 dry-run): <code>commands run real.run -- --case RM04-31 --yes</code>。runner 返回 <code>[ok] real.run</code> 指命令执行成功, 用例内部结论以 pytest 的 <code>1 skipped</code> 为准; 已额外用 <code>.venv/Scripts/python.exe -m pytest ... -rs</code> 取回 skip 原文佐证(见 2.3), 不修改任何用例。</p>
+
+<h3>2.3 skip 原文(-rs, 快照逐字)</h3>
+<pre><code>SKIPPED [1] tests\real\rm04_relocate\test_rm04_relocate_window.py:388:
+  R: 盘缺席/不可写, 跨盘拓扑(src R: vs dst D:)不成立 —— 本用例钉死环境1 D盘机拓扑:
+  [WinError 3] 系统找不到指定的路径。: 'R:\'
+
+SKIPPED [1] tests\real\rm04_relocate\test_rm04_chain_gate_candidates.py:148:
+  R: 盘缺席/不可写, 三腿拓扑(src R: vs dst D:)不成立 —— 本用例钉死环境1:
+  [WinError 3] 系统找不到指定的路径。: 'R:\'</code></pre>
+<p>两处 G0 定义原文: <code>test_rm04_relocate_window.py:380-388</code>「拓扑钉死的第一半: R: 必须在(环境1 D盘机)。缺席 = 拓扑不成立, skip 不回退(模块 docstring)」; <code>test_rm04_chain_gate_candidates.py:140-148</code> 同口径。用例 docstring 逐条注明「前置: 环境1(R: 在, src=<code>R:/qbt-fake/rm04/...</code> 与 dst=<code>D:</code> 异盘)... R: 缺席 => skip 不回退落点(钉死口径)」(例: E6 文件第 69-72 行、E9 文件第 50-53 行)。</p>
+
+<h3>2.4 今日误拦场景的现有代码层锚点(引 task/issue 已记, 非本轮真机证据)</h3>
+<ul>
+  <li>issue <code>26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html</code> §复验: 「2026-12-12 已消失(代码层)」 —— foreign 面 <code>_foreign_gate_pass</code> 收敛到权威 <code>alias_dependency_of</code>, 兄弟组 <code>depends=False</code>, 四面共享裁决由 <code>test_behavior_guard_faces_share_verdict</code> 钉住。</li>
+  <li>task <code>26-12-12-2211-relocate-judgement-single-source.yaml</code> step gate: 「今日场景用例固化(jr-ebead437e180/<code>R:/Download/PTing/</code> 同根兄弟名, 不弹窗且 actual_path 不串另一组种子名)」; 相关数字 <code>test.full 7728 passed / 8 skipped / 99%</code>、四面守阵 26 passed。</li>
+  <li>这些是单测/行为守阵面的既有结论, 本轮真机因 R: 缺席未执行到对应断言面, 两者不互相替代。</li>
+</ul>
+
+<h3>2.5 收尾核净(guard 复跑 / 种子残留 / 进程比对)</h3>
+<pre><code><span class="cm"># commands run real.seed -- list</span>
+[56590] pid=16968 firewalled 共 0 个种子, 其中自造 0 个(标签 real-fake)
+
+<span class="cm"># commands run real.guard (收尾复跑)</span>
+[ok] 56589 pid=2276 v5.2.3 firewalled 真实种子 0 个已全部暂停, 自造 0 个不计入
+[ok] 56590 pid=16968 v5.2.3 firewalled 真实种子 0 个已全部暂停, 自造 0 个不计入
+
+<span class="cm"># commands run real.down -- --port 56589 / 56590 (WebAPI 优雅关闭, 无外部强杀)</span>
+[ok] 56589 优雅退出 pid=2276   [ok] 56590 优雅退出 pid=16968
+
+<span class="cm"># 最终进程比对</span>
+qB 进程 0 个(与开工一致)</code></pre>
+<p>全程无 taskkill / 外部强杀; 未碰真实种子(真实种子恒 0); 未改 config.yml / auto-qb-data / 任何测试代码; token 零落盘(免鉴权直连)。</p>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<h3>3.1 方法</h3>
+<ol>
+  <li>开工同步 <code>my-commit-flow.sync</code> 确认 HEAD=<code>14819314</code>、工作树净。</li>
+  <li>读 AGENTS.md 红线、常设规程 <code>26-10-31-0641</code>、real-machine.md、commands skill; 确认单 clone 独占(开工 qB 进程 0)。</li>
+  <li><code>real.env</code> 确认环境2; <code>real.up</code> 经 explorer.exe 拉起 56589/56590; <code>real.guard</code> 守卫自检(端口/镜像白名单 + 真实种子归零)。</li>
+  <li>逐条 <code>real.run -- --case &lt;RMxx&gt; --yes</code> 真跑六条点名用例, 记录 pytest 三态与真实数字; 用 <code>-rs</code> 取 skip 原文佐证。</li>
+  <li>收尾 <code>real.seed -- list</code> / guard 复跑 / <code>real.down</code> 优雅关闭 / 进程比对。</li>
+  <li>本报告用 <code>kb.new report</code> 建档(非 Write 硬写模板), 正文一次填完。issue/task 复验记录用 <code>kb.wrap</code> 追加事件, 不手改 checksum/steps。</li>
+</ol>
+<h3>3.2 局限与未完成</h3>
+<ul>
+  <li><b>真机行为面零覆盖</b>: 六条用例 G0 全 skipped, 「四判定面行为收口后是否正确」本轮无真机实证; 既不能证真也不能证伪。今日误拦场景未在真机复现/验证消失。</li>
+  <li><b>BLOCKED 解锁条件</b>: 需在环境1(D盘机, 有物理 <code>R:</code> 内存盘, 端口 36595/36596)重跑; 或在环境2 为 G0 拓扑闸补一条等价于 <code>_ram_root()</code> 的 <code>Z:/R → .work</code> 退化分支 —— 后者属改测试代码, 派单明确禁止「改用例去迁就环境」, 需 team-lead / 用户另行授权, 本执行人不自行改。</li>
+  <li><b>环境假设与用例前置冲突</b>: 「R 盘不是必须的」是派单口径, 但六条用例 docstring 钉死「环境1 R: 在、R: 缺席 skip 不回退」; 该冲突已作为关键发现回报 team-lead 裁决, 不在本轮强行打通。</li>
+  <li>附加项 RM04-28(E2)/RM04-29(E4) 同因 BLOCKED; 未再扩大到其它 RM04 用例(派单范围外且同样依赖 R: 拓扑与否需另判)。</li>
+</ul>
+<h3>3.3 证据路径</h3>
+<ul>
+  <li>本报告: <code>memory-bank/reports/26-12-13-1052-report-relocate-judgement-real-verify.html</code></li>
+  <li>计划: <code>memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html</code></li>
+  <li>task: <code>memory-bank/tasks/26-12-12-2211-relocate-judgement-single-source.yaml</code></li>
+  <li>issue: <code>memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html</code></li>
+  <li>用例: <code>tests/real/rm04_relocate/test_rm04_{e6_dir_alias_preflight,e9_selfheal_nomisfire,chain_gate_candidates,e8_undecidable_conservative,e2_alias_add_pass,e4_outsider_delete}.py</code></li>
+  <li>G0 拓扑闸单点: <code>tests/real/rm04_relocate/test_rm04_relocate_window.py:380</code>、<code>tests/real/rm04_relocate/test_rm04_chain_gate_candidates.py:140</code></li>
+</ul>
+
+</div>
+</body>
+</html>

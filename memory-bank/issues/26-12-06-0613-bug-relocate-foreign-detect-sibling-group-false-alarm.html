@@ -9,7 +9,7 @@
 <meta name="issue-stamp" content="26-12-06-0613">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="relocate-anchor-handover-collision">
-<meta name="doc-refs" content="memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/tasks/26-12-12-2211-relocate-judgement-single-source.yaml">
+<meta name="doc-refs" content="memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/tasks/26-12-12-2211-relocate-judgement-single-source.yaml, memory-bank/reports/26-12-13-1052-report-relocate-judgement-real-verify.html">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="foreign 侦测: 只迁一个组时同文件夹兄弟组被记 mismatch 并误告警">
@@ -164,9 +164,11 @@ logger.warning(
   <h3>复验</h3>
   <p>待认领后补: 先重跑 §04 锚点并复现场景, 再补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。本会话(2026-12-06)只入池, 未重跑。</p>
   <p>复验：2026-12-12 已消失（代码层）—— foreign 面 <code>_foreign_gate_pass</code> 判据收敛到权威 <code>alias_dependency_of</code>(计划 26-12-12-2211, D2/D4), 同保存根但内容根不同的兄弟组即 <code>depends=False</code>, 不再记 mismatch 误告警; 四面共享裁决由 <code>test_behavior_guard_faces_share_verdict</code> 钉住, 相关面 test_relocate_units / test_relocate_exec_verify / test_web_relocate 共 155 passed。真机 qB 复验未跑: 本机 R: 盘缺席且测试 qB 未起, 环境 BLOCKED 如实记, 以产品码集成用例固化。</p>
+  <p>复验补记：2026-12-13 实跑确认上条 BLOCKED 属实(非 PASS 非 FAIL)—— 环境2/C盘机 <code>real.up</code> 起 56589/56590、guard 全绿(真实种子 0), 六条判定面用例 RM04-31/34/25/33/28/29 <code>real.run --yes</code> 全部各 <code>1 skipped(~1.3s)</code>: G0 <code>_require_r_topology()</code> 硬断言物理 <code>R:</code>(WinError 3 找不到 <code>R:\</code>), 本机无 R: 盘、钉死 skip 不回退(Z:/R 可写但 G0 不认)。foreign 误拦消失仍仅代码层证据, 真机未执行不宣称已真机验证; 解锁=环境1 物理 R: 盘环境重跑。详见 <code>memory-bank/reports/26-12-13-1052-report-relocate-judgement-real-verify.html</code>。</p>
+  <p>复验更正：2026-12-13 新增判据专用同盘真机用例 <code>RM04-41</code>(不依赖物理 R:, src/dst 全在 C 盘 .work/), <code>real.run -- --case RM04-41 --yes</code> 真跑 <code class="good">1 passed</code> —— 上条 foreign 面"真机未执行"已由本用例补验: 真 qB 5.2.3 种子 + 真文件清单驱动, 兄弟组 <code>foreign_gate_passes=False</code>(不误告警)、清单不可得 <code>True</code>(保守过门)、真依赖 <code>True</code>, 真消费 <code>_foreign_gate_pass</code> 兄弟组 <code>False</code>; 与 match 的 <code>evaluate_add</code>/<code>chain_gate_hits</code>/权威四面对同一真输入的裁决一致。今日同根兄弟误拦在判据层证伪(旧面 <code>job=None</code> 把兄弟算进 hits, 传权威返回空)。<b>此前"真机未执行"的 BLOCKED 记录就判据面而言已更正为 PASS</b>; 六条跨盘搬迁行为用例仍因 G0 物理 R: 前置维持 BLOCKED, 两者不互相替代。详见 <code>memory-bank/reports/26-12-13-1132-report-relocate-judgement-same-disk-real-verify.html</code>。</p>
   <h3>修复后补充</h3>
   <p>修完时写「实际修法 / 验证方式 / 测试数字」; 与建议修法不同则保留建议原文并说明改道原因。</p>
-  <p>实际修法: 计划 26-12-12-2211 把组内身份 / 删链门依赖收口为纯函数权威 <code>alias_dependency_of</code>(relocate_units.py), 结构裁决 <code>{depends, form, actual_path, reason_code}</code>; 四个判定面(含本 issue 的 foreign 侦测)一律消费同一裁决, 各留特有能力。与建议修法一致(按内容根维度构造 dir 形态视图消费权威, 不套逐文件交集语义)。验证方式: test.full 全量闸门 + 行为守阵用例(四面对同一兄弟输入 depends=False)。测试数字: test.full 7728 passed / 8 skipped / 14 warnings / 99%(验收独立复核, 357.53s); 新增四面守阵 26 passed。状态 Done 由 kb.step 四步完成级联而至; 真机环境 BLOCKED 见上, 未做 qB 真机复验。</p>
+  <p>实际修法: 计划 26-12-12-2211 把组内身份 / 删链门依赖收口为纯函数权威 <code>alias_dependency_of</code>(relocate_units.py), 结构裁决 <code>{depends, form, actual_path, reason_code}</code>; 四个判定面(含本 issue 的 foreign 侦测)一律消费同一裁决, 各留特有能力。与建议修法一致(按内容根维度构造 dir 形态视图消费权威, 不套逐文件交集语义)。验证方式: test.full 全量闸门 + 行为守阵用例(四面对同一兄弟输入 depends=False)。测试数字: test.full 7728 passed / 8 skipped / 14 warnings / 99%(验收独立复核, 357.53s); 新增四面守阵 26 passed。状态 Done 由 kb.step 四步完成级联而至; 六条跨盘真机因物理 R: 前置 BLOCKED 见上, 判据面已由同盘用例 RM04-41(1 passed)真机补验见"复验更正"。</p>
 </section>
 
 <footer>
