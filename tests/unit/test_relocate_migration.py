@@ -8,7 +8,7 @@
   前任 J1 携带 plan.superseded_from, 在途链顶 J2 混合) -> _load_jobs 迁移: 三账一条不丢,
   前任转 superseded 历史(原始落点还原进 dst, superseded_from 摘除), 移交条目展平归集到
   链顶 plan.inherited, 前任成员并入 extra_members, journal 投影翻 superseded(已终态的
-  不动), 在途链顶相位语义原样(交既有启动对账接管), model_version 盖章, 备份目录落盘。
+  不动), 在途链顶相位语义原样(交既有启动对账接管), 无 model_version 章(26-12-13-2231 退役), 备份目录落盘。
 - test_migration_armed_successor_spec_rewritten_and_daemon_converges: 继任已 armed
   (旧机器时代 spec 已落盘, 不含前任成员/extra_srcs)迁移后断言继任 spec 被重写
   (members 并入前任成员、extra_srcs 取移交条目 src 根), 且 daemon 续跑按重写后的
@@ -29,14 +29,14 @@
 - test_migration_successor_cycle_orphans_both: 环形继任(J0<->J1 互为继任)按孤儿收口:
   条目不归集(无 inherited)、无 superseded_by=自身、两账零丢失转 superseded
   (评审轮 2 minor-5)。
-- test_migration_marked_state_skips: model_version 已盖章的 state 不再迁移(幂等),
-  legacy 字段残留原样(新代码不读)。
-- test_migration_no_legacy_stamps_marker_without_backup: 有账无 legacy 标记 -> 只盖章,
-  不建备份目录。
+- test_migration_marked_state_skips: 已转换态(superseded_from 被摘除)重跑不再迁移、不建
+  第二份备份(数据驱动幂等, 26-12-13-2231 标记退役)。
+- test_migration_no_legacy_stamps_marker_without_backup: 有账无 legacy -> 零动作零写盘,
+  不建备份目录、不产生 model_version 字段。
 - test_migration_dry_run_skips: dry-run 启动不动手(迁移留给下一次真启动)。
 - test_takeover_write_through_stamp_and_ledger_converge_disk: 接管面写穿(真机缺陷1)——
-  盖章+转换后盘面(state.json)已是迁移后真相; 模拟 run() 的 _reload_state 整体重读章仍在;
-  落一笔 job 账 + 周期刷盘后章仍在; 二启迁移器幂等跳过(无第二份备份)。
+  转换后盘面(state.json)已是迁移后真相; 模拟 run() 的 _reload_state 整体重读后转换账仍在;
+  落一笔 job 账 + 周期刷盘后转换账仍在、无 model_version; 二启迁移器幂等跳过(无第二份备份)。
 - test_prune_write_through_periodic_flush_disk_matches_memory: 接管面写穿(真机缺陷2)——
   _load_jobs -> prune 滚出超限 done 后盘面与内存一致; 模拟 reload 整体重读 + 多次周期
   刷盘, 滚出账不复活(真机曾三次刷盘仍写滚出前账面)。
@@ -48,7 +48,7 @@
 
 覆盖率补测(2026-11-17, 迁移器/写穿/对账回写剩余分支; 补测轮到闸门绿):
 - test_probe_salt_and_stamp_degenerate_state_shapes: 退化 state 形态 —— probe_salt_ensure
-  上下文缺失返回空串不生成 / model_version 坏形按未盖章 / jobs 箱非 dict 直接盖章零备份 /
+  上下文缺失返回空串不生成 / jobs 箱非 dict 零动作零备份(标记退役后坏形 model_version 残留不再读) /
   store 为 None 的登记面空转
 - test_migration_successor_matching_skips_and_prefers: 继任判定跳过面(哈希不交集/dst 不等)
   与多候选择优(非终态优先, 同分取 updated_at 最新; 落选候选让位回环)
@@ -65,6 +65,7 @@
   ts 不可解析: 锚定不上搁置不采纳, state 相位原样
 """
 
+import copy
 import json
 import logging
 import os
@@ -220,7 +221,7 @@ def test_migration_converts_legacy_redirect_chain_zero_loss(tmp_path):
 
     assert n == 3, "一条不丢: 三账全部恢复"
     data = mod._ctx.state.data["relocate"]
-    assert data["model_version"] == ru.MODEL_VERSION, "版本标记盖章"
+    assert "model_version" not in data, "私有版本标记已退役, 迁移不再盖章(26-12-13-2231)"
     # 前任账转 superseded 历史: 原始落点还原, 改道字段摘除
     j0 = data["jobs"]["jr-0"]
     j1 = data["jobs"]["jr-1"]
@@ -486,26 +487,36 @@ def test_migration_successor_cycle_orphans_both(tmp_path):
 
 
 def test_migration_marked_state_skips(tmp_path):
-    """model_version 已盖章 = 幂等跳过, 不再迁移不再备份"""
+    """已迁移态幂等(数据驱动): 无 superseded_from 的账 = 已转换, 不再迁移不再备份
+
+    26-12-13-2231 标记退役后, 幂等判据从 model_version 章改为 superseded_from 在场 ——
+    转换后该字段被摘除, 重跑零动作。本用例构造「已转换」账箱验证同一幂等契约。
+    """
+    # 先把 legacy 账真迁移一遍, 得到「已转换」账箱(superseded_from 已摘除)
     box = _legacy_box()
     mod, data_dir, state_path = _migration_env(tmp_path, box)
-    mod._ctx.state.data["relocate"]["model_version"] = ru.MODEL_VERSION
-    state_path.write_text(json.dumps(mod._ctx.state.data, ensure_ascii=False), encoding="utf-8")
-
     mod._load_jobs()
+    converted = copy.deepcopy(mod._ctx.state.data["relocate"]["jobs"])
+    assert all("superseded_from" not in (d.get("plan") or {}) for d in converted.values()), "转换完成"
 
-    assert mod._ctx.state.data["relocate"]["jobs"]["jr-0"]["plan"]["superseded_from"] == "R:/dstA", "原样不迁移"
-    assert not os.path.exists(os.path.join(data_dir, "relocate-migration-backup")), "无备份(未触发迁移)"
+    # 用已转换账箱重建环境, 重跑迁移器: 零动作零备份
+    mod2, data_dir2, _ = _migration_env(tmp_path / "rerun", converted)
+    mod2._load_jobs()
+    assert not os.path.exists(os.path.join(data_dir2, "relocate-migration-backup")), "无备份(幂等跳过)"
+    assert mod2._ctx.state.data["relocate"]["jobs"]["jr-0"]["phase"] == ru.PHASE_SUPERSEDED, "已转换态原样"
 
 
 def test_migration_no_legacy_stamps_marker_without_backup(tmp_path):
-    """有账无 legacy 标记 -> 只盖章, 不建备份目录"""
+    """有账无 legacy(无 superseded_from) -> 零动作零写盘, 不建备份目录
+
+    26-12-13-2231 起不再「盖章」: 无账可迁即纯跳过, 盘面不产生任何标记字段。
+    """
     box = {"jr-x": _legacy_job("jr-x", "R:/src", "R:/dst", "armed", 100.0)}
     mod, data_dir, state_path = _migration_env(tmp_path, box)
 
     mod._load_jobs()
 
-    assert mod._ctx.state.data["relocate"]["model_version"] == ru.MODEL_VERSION
+    assert "model_version" not in mod._ctx.state.data["relocate"], "标记退役后不写任何章"
     assert not os.path.exists(os.path.join(data_dir, "relocate-migration-backup"))
     assert mod.get_job("jr-x").phase == ru.PHASE_ARMED
 
@@ -532,12 +543,12 @@ def test_takeover_write_through_stamp_and_ledger_converge_disk(tmp_path):
 
     # 写穿: 接管收敛即落盘(在任何周期刷盘之前), 盘面已是迁移后真相
     disk = _disk(state_path)
-    assert disk["relocate"]["model_version"] == ru.MODEL_VERSION, "版本标记随接管写穿落盘"
+    assert "model_version" not in disk["relocate"], "标记退役: 接管写穿不产生 model_version"
     assert disk["relocate"]["jobs"]["jr-0"]["phase"] == ru.PHASE_SUPERSEDED, "转换账随写穿落盘"
     assert "superseded_from" not in (disk["relocate"]["jobs"]["jr-0"].get("plan") or {}), "改道字段已摘除"
     # 模拟 run() 启动序列的 _reload_state: state.data 从磁盘整体重读替换(启动期突变曾在此被丢弃)
     svc.data = svc.load()
-    assert svc.data["relocate"]["model_version"] == ru.MODEL_VERSION, "reload 重读后章仍在"
+    assert "model_version" not in svc.data["relocate"], "reload 重读后仍无标记"
     assert svc.data["relocate"]["jobs"]["jr-1"]["dst"] == "R:/dstB", "原始落点还原随重读保持"
     # 二启(新模块同一 state 服务): 迁移器幂等跳过, 不建第二份备份
     mod2 = _bare_mod(data_dir=data_dir)
@@ -550,7 +561,7 @@ def test_takeover_write_through_stamp_and_ledger_converge_disk(tmp_path):
     mod2._set_job(replace(mod2.get_job("jr-2"), phase=ru.PHASE_WATCHING))
     svc.maybe_flush(svc.next_flush_at + 10.0, 30.0)
     disk2 = _disk(state_path)
-    assert disk2["relocate"]["model_version"] == ru.MODEL_VERSION, "落账+刷盘后章仍在(_persist 不抹章)"
+    assert "model_version" not in disk2["relocate"], "落账+刷盘后仍无标记(退役字段不复活)"
     assert disk2["relocate"]["jobs"]["jr-2"]["phase"] == ru.PHASE_WATCHING, "账面动作照常落盘"
 
 
@@ -568,14 +579,14 @@ def test_prune_write_through_periodic_flush_disk_matches_memory(tmp_path, monkey
     assert mem == {"jr-live", "jr-done-2", "jr-done-3"}, "内存账已滚出最老 2 条 done"
     disk = _disk(state_path)
     assert set(disk["relocate"]["jobs"]) == mem, "写穿: 盘面与内存一致(不写滚出前账面)"
-    assert disk["relocate"]["model_version"] == ru.MODEL_VERSION, "章随写穿落盘"
+    assert "model_version" not in disk["relocate"], "标记退役: 写穿不产生该字段"
     # 模拟 run() reload 整体重读 + 三次周期刷盘: 盘面不回滚到滚出前
     svc.data = svc.load()
     for _ in range(3):
         svc.maybe_flush(svc.next_flush_at + 40.0, 40.0)
         disk = _disk(state_path)
         assert set(disk["relocate"]["jobs"]) == mem, "周期刷盘不再写回滚出前账面"
-        assert disk["relocate"]["model_version"] == ru.MODEL_VERSION, "章随每次刷盘保留"
+        assert "model_version" not in disk["relocate"], "退役字段不随刷盘复活"
 
 
 def test_migrated_successor_cancel_semantics_moving_window(tmp_path):
@@ -631,15 +642,15 @@ def test_migrated_successor_cancel_semantics_moving_window(tmp_path):
     disk = _disk(state_path)
     assert disk["relocate"]["jobs"]["jr-p"]["phase"] == ru.PHASE_SUPERSEDED, "前任历史零触碰"
     assert disk["relocate"]["jobs"]["jr-s"]["phase"] == ru.PHASE_CANCELLED, "撤销账落盘"
-    assert disk["relocate"]["model_version"] == ru.MODEL_VERSION, "章保留"
+    assert "model_version" not in disk["relocate"], "标记退役: 落盘无该字段"
 
 
 # ---------- 覆盖率补测(2026-11-17, 迁移器/写穿/对账回写剩余分支): 行为有意义面 ----------
 
 
 def test_probe_salt_and_stamp_degenerate_state_shapes(tmp_path):
-    """退化 state 形态不炸: probe_salt_ensure 上下文缺失返回空串 / model_version 坏形按
-    未盖章处理(尝试迁移) / jobs 箱非 dict 直接盖章零备份(store 为 None 的登记面同样空转)"""
+    """退化 state 形态不炸: probe_salt_ensure 上下文缺失返回空串 / jobs 箱非 dict 零动作
+    零备份(标记退役后不再盖章, store 为 None 的登记面同样空转)"""
     # 上下文缺失(state.data 非 dict): 读盐/保盐返回空串, 绝不生成不落盘
     mod = _bare_mod(data_dir=str(tmp_path))
     mod._ctx.state = types.SimpleNamespace(data=None)
@@ -649,7 +660,8 @@ def test_probe_salt_and_stamp_degenerate_state_shapes(tmp_path):
     mod._ctx = types.SimpleNamespace(state=types.SimpleNamespace(data=None))
     assert mod.resuming_hashes() == frozenset() and mod.relocating_hashes() == frozenset()
     assert mod.alias_roots() == ()
-    # model_version 坏形(list)+ jobs 箱非 dict: 按未盖章 -> 尝试迁移 -> 无账可迁直接盖章
+    # 旧账里可能残留坏形 model_version(list)+ jobs 箱非 dict: StateService.load 走 v3→v4
+    # patch 清掉退役标记, 迁移器对坏形 jobs 箱零动作零备份(容错收口在迁移器)
     # (直调迁移器: _load_jobs 的账恢复循环按 dict 箱为前提, 坏形箱的容错收口在迁移器)
     data_dir = str(tmp_path / "data")
     state_path = tmp_path / "state.json"
@@ -660,8 +672,8 @@ def test_probe_salt_and_stamp_degenerate_state_shapes(tmp_path):
     mod2 = _bare_mod(data_dir=data_dir)
     mod2._ctx.state = svc
     mod2._migrate_legacy_accounts()
-    assert svc.data["relocate"]["model_version"] == ru.MODEL_VERSION, "坏形版本号按未盖章, 空账直接盖章"
-    assert not os.path.isdir(os.path.join(data_dir, "relocate-migration-backup")), "盖章路径零备份目录"
+    assert "model_version" not in svc.data["relocate"], "v3→v4 patch 连坏形残留标记一并清掉"
+    assert not os.path.isdir(os.path.join(data_dir, "relocate-migration-backup")), "无账可迁零备份目录"
 
 
 def test_migration_successor_matching_skips_and_prefers(tmp_path):

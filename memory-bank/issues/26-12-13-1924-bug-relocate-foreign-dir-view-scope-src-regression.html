@@ -10,6 +10,7 @@
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="relocate-foreign-detect-sibling-group-false-alarm">
 <meta name="doc-refs" content="memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html, memory-bank/reports/26-12-13-1132-report-relocate-judgement-same-disk-real-verify.html, memory-bank/tasks/26-12-13-1924-relocate-foreign-dir-view-scope-src-regression.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-13-2231-plan-relocate-schema-patch-version.html">
 <meta name="issue-tier" content="standard">
 <meta name="issue-status" content="Done">
 <meta name="issue-title" content="foreign 判据改用 dir 视图后在 scope 等于 src 的平铺 job 上回归误告警">
@@ -174,6 +175,7 @@ total 38 条: 2026-12-03 有 3 条, 2026-12-13 有 35 条（重构 14819314d 在
   <h3>修复后补充</h3>
   <p>实际修法：<code>_foreign_gate_pass</code> 的权威视图改用 job 真实 <code>alias_kind</code> / <code>alias_paths</code> / <code>plan</code>（不再硬编码 dir），file 形态走 <code>file_alias_intersects</code>，异内容根兄弟 <code>file_no_intersect</code> 静默丢弃；清单不可得仍保守放行。与建议修法 A 一致。另校正三处复评 F5/F6/F7 集成用例的 fixture：<code>alias_paths</code> 改为真撞种子文件（旧假想链接路径与种子清单脱节，旧 dir 视图恰好掩盖了脱节）。验证方式：单测新增 file_links+scope==src 回归用例（三形态）、真机 RM04-43（真 qB 种子 + 旧 dir 视图可证伪对照）、RM04-41 基线 + <code>real.guard</code> 双实例全绿；test.quick / test.full 全绿。测试数字：见 <code>kb.baseline</code> 最新切片，本件不抄裸数。状态 Done 由 kb.step 四步 + 清 hold 机器级联而至。</p>
   <p>评审补记（2026-12-13 19:46）：分批评审 r1 一条 minor —— 继承条目命中且 <code>alias_kind</code> 空时视图塞 owner.plan 会把 file 条目误裁成 dir 重演本回归（F7 历史账依赖 owner.plan.form 兜底，不能一刀切丢弃）。修法：<code>_foreign_hit_facts</code> 返回 <code>is_inherited</code> 标志，owner 命中时保留 plan.form 兜底、继承条目命中时不带 owner.plan，让权威按条目自身 alias_paths 兜底为 file；补 <code>test_foreign_gate_pass_inherited_file_entry_not_shadowed_by_owner_plan</code> 锁形。r2 复评零新增、F1 闭合；修复后 test.full 全绿 + RM04-43/RM04-41 真机各 1 passed。</p>
+  <p>存量自愈补充（2026-12-13 23:23）：首轮修法只阻止新误报，升级后 <code>foreign.notified</code> 里的 35 条存量 mismatch 仍被 <code>_foreign_drain</code> 的 hash 去重短路，旧告警照旧显示。第二轮按计划 26-12-13-2231 把存量处置登记为 <code>state.schema_version</code> v3→v4 一次性 patch：只清 <code>kind=mismatch</code> 告警账、A/B 动作账原样保留、同时退役 <code>relocate.model_version</code> 私有标记；旧账迁移器改靠 <code>superseded_from</code> 在场数据驱动幂等。生产 <code>Z:\R\Data\state.json</code> 只读副本实测 schema 3→4、mismatch 36→0、model_version 键消失，二次迁移零动作；真机 RM04-44 验证停机注入 v3 账启动自愈，RM04-43/23/24 复验判据与迁移链（其中两处发现的真机测试助手漂移——组键已改 32 位短号、dir_alias 探测受理转 warn——已同步纠偏）。测试闸门全绿（见 <code>kb.baseline</code>）。</p>
 </section>
 
 <footer>

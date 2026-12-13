@@ -27,7 +27,7 @@ from .errors import SchemaVersionError
 VERSION_KEY = "schema_version"
 
 CURRENT_VERSIONS: Dict[str, int] = {
-    "state": 3,  # <data_dir>/state.json 顶层 schema_version
+    "state": 4,  # <data_dir>/state.json 顶层 schema_version; v4 = 清 foreign mismatch 存量账 + 退役 relocate.model_version
     "hr_site": 2,  # hr/<site>.json 的 schema_version; v2 = HR 波次模型 v3(迁移在本模块 _migrate_hr_site_1_2)
     # v4 = 站点级「显式空 = 覆盖为空」三态(report 26-10-03-0504 方案 B 阶段 1; 迁移在 config/migrations.py)
     # v5 = 数据源并入顶层 traffic_source 段(计划 26-10-17-0339 S15; 迁移在 config/migrations.py)
@@ -100,6 +100,30 @@ def _migrate_state_2_3(data: dict) -> dict:
     return data
 
 
+def _migrate_state_3_4(data: dict) -> dict:
+    """v3→v4: foreign mismatch 存量账自愈 + 退役 relocate.model_version(计划 26-12-13-2231)。
+
+    - 清 relocate.foreign.notified 里所有 kind="mismatch" 条目: 在账 hash 被去重短路
+      (_foreign_drain 不重判), 12-13 file 视图判据修复前落的存量误报不会因升级自行消失;
+      清掉后下次全量扫按新判据重判, 同根异内容兄弟静默丢弃。kind=A(纳入)/B(通知)是
+      动作账, 一律原样保留 —— 重判会重复纳入/重复通知。
+    - 移除 relocate.model_version: legacy 迁移器改靠 superseded_from 在场识别幂等,
+      该标记真机实证永不落盘且非必要(见 relocate_mod 迁移器注释)。
+    - 纯 dict 手术, 无 IO / 无业务 import; 备份与原子写仍在调用方(框架纪律)。
+    """
+    relocate = data.get("relocate")
+    if isinstance(relocate, dict):
+        relocate.pop("model_version", None)
+        foreign = relocate.get("foreign")
+        if isinstance(foreign, dict):
+            notified = foreign.get("notified")
+            if isinstance(notified, dict):
+                stale = [h for h, ent in notified.items() if isinstance(ent, dict) and ent.get("kind") == "mismatch"]
+                for h in stale:
+                    notified.pop(h, None)
+    return data
+
+
 # MIGRATIONS[kind][from_version] = fn(data: dict) -> dict | (dict, notes)
 # 纪律见模块 docstring; 首个破坏性结构变更出现时, 在对应表注册 migrate_<kind>_<n>_<n+1>。
 # 返回形态: 裸 dict(无明细)或 (dict, notes)(附带逐键人读变更明细, 见 migrate_with_notes)。
@@ -108,6 +132,7 @@ MIGRATIONS: Dict[str, Dict[int, MigrationFn]] = {
     "state": {
         1: _migrate_state_1_2,
         2: _migrate_state_2_3,
+        3: _migrate_state_3_4,
     },
     "hr_site": {
         1: _migrate_hr_site_1_2,

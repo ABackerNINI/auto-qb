@@ -555,10 +555,11 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
     def _migrate_legacy_accounts(self) -> None:
         """重构版上线时自动迁移存量账(D8): 一条不丢, 失败 fail-fast 绝不带损入新模型
 
-        触发与幂等: state.json 的 relocate.model_version 标记(ru.MODEL_VERSION; 缺失/0 =
-        旧账), 两个接管点(lifecycle start / 热启用 apply)都经 _load_jobs 进入本方法。
-        无 relocate 箱 / 无 jobs 箱 / 无 legacy 账 = 直接盖章跳过(零备份零写盘面, 只动
-        内存 state.data, 落盘随 state 服务周期)。
+        触发与幂等(计划 26-12-13-2231, model_version 退役): 靠 plan.superseded_from 在场
+        识别 legacy 账 —— 转换后该字段被摘除(_migrate_convert), 重跑即零动作, 纯数据驱动
+        幂等, 不再读写私有版本标记(该标记真机实证永不落盘)。两个接管点(lifecycle start /
+        热启用 apply)都经 _load_jobs 进入本方法。无 relocate 箱 / 无 jobs 箱 / 无 legacy
+        账 = 直接跳过(零备份零写盘面, 只动内存 state.data, 落盘随 state 服务周期)。
 
         迁移内容(映射规则, 计划 26-11-15-2340 §03.5/§07-R1):
         - 识别面 = plan.superseded_from 在场的账(改道机器唯一落账证据; 该字段写入面已随
@@ -582,7 +583,8 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
         盖章与转换的落盘时机(真机验收缺陷1, 2026-11-17): 本方法只动内存 state.data, 落盘
         单点在 _load_jobs 尾部的接管面写穿 —— 接管面突变即刻落盘, 不等「state 服务周期刷盘」
         (内核曾把 run() 的 _reload_state 挂在 start_all 之后, 刷盘前的盖章/转换会被那次
-        整体替换静默丢弃 —— 真机实测 relocate.model_version 永不落盘; 该丢弃窗口已随
+        整体替换静默丢弃 —— 真机实测当年 relocate.model_version 永不落盘(标记已于
+        26-12-13-2231 退役); 该丢弃窗口已随
         issue 26-11-17-0214 在内核面消除, 写穿保留为「接管即持久」语义面, 见 _load_jobs
         尾部注释)。
 
@@ -601,23 +603,16 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
         relocate_box = data.get("relocate")
         if not isinstance(relocate_box, dict):
             return
-        try:
-            marked = int(relocate_box.get("model_version") or 0)
-        except (TypeError, ValueError):
-            marked = 0
-        if marked >= ru.MODEL_VERSION:
-            return
         jobs_box = relocate_box.get("jobs")
         if not isinstance(jobs_box, dict):
-            relocate_box["model_version"] = ru.MODEL_VERSION  # 空箱直接盖章(无账可迁)
-            return
+            return  # 空箱: 无账可迁, 零动作零写盘
+        # 幂等唯一判据 = superseded_from 在场(转换后被摘除), 不靠私有版本标记
         legacy_ids = [
             jid for jid, d in jobs_box.items()
             if isinstance(d, dict) and isinstance(d.get("plan"), dict) and d["plan"].get("superseded_from")
         ]
         if not legacy_ids:
-            relocate_box["model_version"] = ru.MODEL_VERSION  # 无 legacy 账, 只补版本标记
-            return
+            return  # 无 legacy 账: 零动作零写盘(数据驱动幂等, 无标记可盖)
         data_dir = self._data_dir()
         snapshot = copy.deepcopy(jobs_box)  # 内存快照: 回滚时还原内存(热启用吞异常面, R1)
         backup_dir = None
@@ -632,10 +627,9 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
             head = f"已回滚备份 {backup_dir}" if backup_dir else "备份未完成(无转换写面, 仅还原内存快照; 现场留人工核处)"
             raise RuntimeError(f"relocate 旧账迁移失败({e}); {head}, 启动拦截 —— "
                                "绝不带损入单活模型, 请检查备份后人工核处") from e
-        relocate_box["model_version"] = ru.MODEL_VERSION
         logger.warning(
             f"relocate | 旧账迁移完成: {len(legacy_ids)} 个改道机器前任转 superseded 历史记录"
-            f"(接管关系归集 {converted} 条), 备份在 {backup_dir}(model_version={ru.MODEL_VERSION})"
+            f"(接管关系归集 {converted} 条), 备份在 {backup_dir}"
         )
 
     def _migration_successor_of(self, jobs_box: dict, jid: str, d: dict) -> str:
@@ -984,7 +978,8 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
         # 回写、prune 滚出)在内存收敛完成后立即写盘一次, 不等 state 服务周期刷盘 —— 非优雅
         # 终止时这些突变的丢失窗口压到零。历史背景(issue 26-11-17-0214): 内核曾把 run() 的
         # _reload_state 挂在 start_all 之后, 本阶段写点会被那次整体替换静默丢弃(真机实测:
-        # prune 滚出后三次刷盘仍是滚出前账面、relocate.model_version 永不落盘, 直到首个账面
+        # prune 滚出后三次刷盘仍是滚出前账面、当年 relocate.model_version 永不落盘(标记已
+        # 于 26-12-13-2231 退役), 直到首个账面
         # 动作 _persist 才收敛), 写穿当时是规避手段; 丢弃窗口已随内核修复(加载挪到
         # start_all 之前)消除, 写穿保留为持久化语义面。save 原子写+.bak, 持锁已在
         # QbManager.__init__, 单一写线程不变; 运行期接管点(热启用 apply)多付一次落盘, 换

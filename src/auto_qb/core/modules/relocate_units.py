@@ -81,7 +81,6 @@ __all__ = [
     "PHASE_FAILED",
     "PHASE_CANCELLED",
     "PHASE_SUPERSEDED",
-    "MODEL_VERSION",
     "DONE_HISTORY_KEEP",
     "RESUME_RETRY_MAX",
     "TERMINAL_PHASES",
@@ -253,10 +252,9 @@ PHASE_CANCELLED = "cancelled"
 # 其未完成的别名工作整体移交新任务(plan.inherited); 记录随新任务存在而保留, 随新任务
 # 整链消亡。journal 侧同值入 STOP_PHASES(daemon 即时退休, 前任 spec 不再驱动改写)。
 PHASE_SUPERSEDED = "superseded"
-# 单活任务模型的账面版本标记(state.json relocate.model_version, S1b 旧账迁移器 D8):
-# 缺失/0 = 重构前旧账(可能携带改道机器的 plan.superseded_from 等退役字段), 1 = 已迁移
-# 到单活模型表示。新写账恒 >= 1, 迁移器据此幂等跳过(不重复转换、不重复备份)。
-MODEL_VERSION = 1
+# 单活任务模型旧账迁移的幂等识别(计划 26-12-13-2231, model_version 退役):
+# 迁移器不再靠私有版本标记, 改靠 plan.superseded_from 在场识别 legacy 账 —— 转换后该字段
+# 被摘除(_migrate_convert), 重跑即零动作, 数据驱动幂等。版本变更统一走 state.schema_version。
 # 成功记录滚动保留条数(D3 拍板 + Q11 修正, 计划 26-11-15-2340 §03.4): done 终态账自动
 # 滚动保留最近 20 条, 更老的经整链清理基元消亡; failed/cancelled 永不自动清(Q11: 批量
 # 搬迁不得冲掉失败账), superseded 随接管任务整链消亡不经本计数。常量非配置键(保留策略

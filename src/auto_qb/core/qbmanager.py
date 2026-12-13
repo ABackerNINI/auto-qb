@@ -528,7 +528,8 @@ class QbManager(
             # state 加载 + 挂起写物化必须在 start_all 之前(issue 26-11-17-0214): start_all
             # 是模块启动期写点(迁移器盖章/启动对账回写/prune 滚出...)的发生地, _reload_state
             # 把 ctx.state.data 整体替换 —— 写点若发生在它之前会被静默丢弃, 周期刷盘随后把
-            # 磁盘旧版原样写回(真机实证: relocate.model_version 永不落盘)。reload 只依赖
+            # 磁盘旧版原样写回(真机实证: 当年 relocate.model_version 永不落盘, 该标记已于
+            # 26-12-13-2231 退役)。reload 只依赖
             # 磁盘与 ctx.store(构造期已有), 与 qB 连接无关 —— 历史上挂在 connect 循环之后
             # 纯属「主循环开跑前加载」的摆位; 模块化(start_all 插到连接之前)后摆位成了
             # 丢弃窗口。WebUI 随 start_all 启动: 连接重试窗口内经 WebUI 的 state 写点同受益。

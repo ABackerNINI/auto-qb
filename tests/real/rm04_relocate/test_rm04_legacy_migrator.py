@@ -3,7 +3,8 @@
 
 - good: 空 state 骨架 + 手工注入旧格式账(产品 RelocateJob 真实类构造, 照 RM04-21 配方;
   done 历史 + 在途 + 改道机器前任)后启动 -> 一条不丢(逐条字段对照)、新格式可读(job_from_dict
-  全通)、状态行有迁移记录(「旧账迁移完成」WARNING + 备份目录) + model_version 盖章。
+  全通)、状态行有迁移记录(「旧账迁移完成」WARNING + 备份目录) + 转换账落盘, 无 model_version
+  (26-12-13-2231 标记退役)。
   **断言点(评审 R2 补): 旧格式部署须含 v7 顶层 bt_backup 表形态样本(config 旧形状), 断言
   v7->v8 迁移链把顶层表唯一非空条目搬运成 relocate.bt_backup 标量到位**(075dd418 触面)。
 - bad: 故意损坏两条旧账(一条整值非 JSON 账形态的串值 / 一条缺 job_id 字段)不崩, 坏账隔离
@@ -35,12 +36,12 @@ config v7 形态的构造纪律: 本用例模板里 schema_version 用占位符�
 - G2 迁移启动: 产品带 v7 配置 + 旧账启动 -> 断言 config v7->v8 搬运(日志 WARNING「旧表唯一
   非空条目已收编为单实例标量」+ 盘上 config.yml 已 v8 且 relocate.bt_backup=标量 + 顶层表
   键消失 + 版本号备份 config.yml.v7.bak 落盘)-> 断言旧账迁移(「旧账迁移完成: 1 个改道机器
-  前任转 superseded 历史记录(接管关系归集 1 条)」+ model_version==1 + 三条账一条不丢 +
+  前任转 superseded 历史记录(接管关系归集 1 条)」+ 转换账落盘/无 model_version + 三条账一条不丢 +
   前任转 superseded/dst 还原原始落点/superseded_from 退役字段摘除/继任 plan.inherited 归集
   条目 + extra_members 并入 + 无关 done 账逐字不动)-> job_from_dict 全通(新格式可读)+
   备份目录(relocate-migration-backup/<ts>/state.json)在位。
 - B1 损坏注入: 同骨架 + 好账(前任/继任/done)再添两条坏账(串值 / 缺 job_id) -> 启动不崩
-  (WEB 起 + 进程活 + 零 Traceback)-> model_version 盖章 + 好账迁移断言全数成立(前任转
+  (WEB 起 + 进程活 + 零 Traceback)-> 转换账落盘 + 好账迁移断言全数成立(前任转
   superseded/继任归集)-> 两条坏账在 state.json 原样保留(隔离留痕, 逐字对照注入值)。
 - R1 在途接管: 真机现场(两颗共享文件假种子落 R: -> qB 原生 set_location 自搬 mover 到 dst
   -> src 内容根建 junction 且穿透可读)-> 注入 failed/armed_at==0 旧账(产品 RelocateJob
@@ -56,8 +57,8 @@ config v7 形态的构造纪律: 本用例模板里 schema_version 用占位符�
       与 dst=D: 异盘, fastresume 保存键绝对形态与 junction 拓扑同 RM04-20/21 口径), R: 缺席
       => restart 腿拓扑不成立 => 整条 skip 不回退落点(钉死口径, 不做环境自适应); good/bad
       腿零种子零 R: 依赖。独占约 3-5 分钟, conftest serial 锁串行保护。
-副作用: 三次产品启停(各腿独立 case 目录); state.json relocate.jobs 迁移改写 + model_version
-      盖章 + 迁移备份目录; config.yml v7->v8 改写落盘 + 版本号备份; 副实例加 2 枚 real-fake
+副作用: 三次产品启停(各腿独立 case 目录); state.json relocate.jobs 迁移改写 + 迁移备份目录
+      (model_version 已于 26-12-13-2231 退役, 不再盖章); config.yml v7->v8 改写落盘 + 版本号备份; 副实例加 2 枚 real-fake
       种子(restart 腿)且 mover 被 qB 原生搬 R:->D:; src 出现 junction 再被删链门删除; 副实例
       BT_backup 新增本用例哈希的 fastresume/torrent。
 回滚: 产品优雅退出(骨架经 graceful_after 自发 SIGTERM; 三腿主启走 sentinel 优雅通路
@@ -89,7 +90,9 @@ import test_rm04_relocate_window as W  # noqa: E402  (BT_BACKUP 单点/qb_up/快
 
 from lib import app, guard, instances  # noqa: E402
 from auto_qb.infra import alias_fs  # noqa: E402  (产品码: 建链单点)
+from auto_qb.infra import utils as _utils  # noqa: E402  (产品码: 组键短号)
 from auto_qb.core.modules import relocate_units as ru  # noqa: E402  (产品码: job 类与序列化)
+from auto_qb.core.modules.grouping_mod import group_key_of  # noqa: E402  (产品码: 组键权威公式)
 
 pytestmark = [
     pytest.mark.skipif(sys.platform != "win32", reason="本片断言含 Windows 特有语义(junction/优雅退出通路)"),
@@ -366,22 +369,35 @@ def test_rm04_23_legacy_ledger_migrator_good_bad_restart():
         bak = case_g / "data" / f"{cfg_g.name}.v{V7}.bak"
         assert bak.is_file(), f"版本号备份缺失: {bak}"
         ev["G2_config"] = {"schema": 8, "backup": str(bak)}
+
         # ---- 旧账迁移(一条不丢 + 字段对照 + 状态行 + 备份)
-        mig_lines = [ln for ln in M.log_text(case_g).splitlines() if "旧账迁移完成" in ln]
-        assert mig_lines, "日志缺「旧账迁移完成」状态行(迁移器没跑)"
+        # 启动期日志与 config 物化是两条独立时序: 先在 config v8 落盘点取过一次日志快照,
+        # 迁移行随后才落, 直接读会假红(真机 26-12-13 复现)。轮询到状态行再断言。
+        def migration_log_seen():
+            lines = [ln for ln in M.log_text(case_g).splitlines() if "旧账迁移完成" in ln]
+            if lines:
+                return lines
+            if not p.alive():
+                raise AssertionError(f"good 腿产品进程提前退出(旧账迁移失败?):\n{p.log()[-800:]}")
+            return None
+
+        mig_lines = M.wait_until(
+            migration_log_seen, 30, lambda: ("30s 内未见「旧账迁移完成」状态行(迁移器没跑?):\n" + M.log_text(case_g)[-1200:])
+        )
         assert "1 个改道机器前任" in mig_lines[-1] and "归集 1 条" in mig_lines[-1], \
             f"迁移状态行计数不符: {mig_lines[-1]}"
         sp = case_g / "data" / "state.json"
 
-        def model_version_stamped():
+        def migration_landed():
+            # 26-12-13-2231 model_version 退役: 用「前任账转 superseded 且落盘」作接管面写穿信号
             data = json.loads(sp.read_text(encoding="utf-8"))
-            mv = (data.get("relocate") or {}).get("model_version")
-            return data if mv == ru.MODEL_VERSION else None
+            jb = ((data.get("relocate") or {}).get("jobs") or {})
+            d = jb.get("jr_g_legacy") or {}
+            return data if d.get("phase") == ru.PHASE_SUPERSEDED else None
 
-        data = M.wait_until(model_version_stamped, 30, "state.json 未盖章 model_version(接管面写穿未完成?)")  # 迁移行先于接管面落盘
+        data = M.wait_until(migration_landed, 30, "state.json 转换账未落盘(接管面写穿未完成?)")  # 迁移行先于接管面落盘
         box = data.get("relocate") or {}
-        assert box.get("model_version") == ru.MODEL_VERSION, \
-            f"model_version 未盖章: {box.get('model_version')}"
+        assert "model_version" not in box, f"model_version 已退役却仍在账: {box.get('model_version')}"
         jbox = box.get("jobs") or {}
         assert set(jbox.keys()) == set(jobs_g.keys()), \
             f"账面条目数不符(一条不丢失守): {sorted(jbox.keys())} vs {sorted(jobs_g.keys())}"
@@ -423,7 +439,7 @@ def test_rm04_23_legacy_ledger_migrator_good_bad_restart():
             if (case_g / "data" / "relocate-migration-backup").is_dir() else []
         assert backups, "迁移备份目录缺 state.json(R1 备份面失守)"
         ev["G2_ledger"] = {
-            "model_version": box.get("model_version"),
+            "schema_version": data.get("schema_version"),
             "line": mig_lines[-1],
             "backup": str(backups[0].parent),
             "legacy_dst_restored": True
@@ -471,13 +487,15 @@ def test_rm04_23_legacy_ledger_migrator_good_bad_restart():
             "bad 腿好账照迁状态行缺失(或坏账被误计入迁移数)"
         assert not any("旧账迁移失败" in ln for ln in log_b.splitlines()), "bad 腿出现迁移失败行(回滚被触发)"
 
-        def model_version_stamped_b():
+        def migration_landed_b():
+            # 26-12-13-2231 model_version 退役: 用前任账转 superseded 落盘作写穿信号
             data_b = json.loads((case_b / "data" / "state.json").read_text(encoding="utf-8"))
-            return data_b if (data_b.get("relocate") or {}).get("model_version") == ru.MODEL_VERSION else None
+            jb = ((data_b.get("relocate") or {}).get("jobs") or {})
+            return data_b if (jb.get("jr_b_legacy") or {}).get("phase") == ru.PHASE_SUPERSEDED else None
 
-        data_b = M.wait_until(model_version_stamped_b, 30, "bad 腿 state.json 未盖章 model_version(接管面写穿未完成?)")
+        data_b = M.wait_until(migration_landed_b, 30, "bad 腿 state.json 转换账未落盘(接管面写穿未完成?)")
         box_b = data_b.get("relocate") or {}
-        assert box_b.get("model_version") == ru.MODEL_VERSION, "bad 腿 model_version 未盖章"
+        assert "model_version" not in box_b, "bad 腿 model_version 已退役却仍在账"
         jbox_b = box_b.get("jobs") or {}
         assert set(jbox_b.keys()) == set(jobs_b.keys()), \
             f"bad 腿账面条目数不符(坏账隔离 ≠ 删除): {sorted(jbox_b.keys())}"
@@ -591,8 +609,8 @@ def test_rm04_23_legacy_ledger_migrator_good_bad_restart():
         assert rjob.get("phase") == "armed", f"job 相位非 armed: {rjob.get('phase')}/{rjob.get('reason')}"
         assert float(rjob.get("armed_at") or 0) > 0, "重入落账未置 armed_at(A1 语义丢失)"
         data_r = json.loads((case_r / "data" / "state.json").read_text(encoding="utf-8"))
-        assert (data_r.get("relocate") or {}).get("model_version") == ru.MODEL_VERSION, \
-            "restart 腿 model_version 未盖章(旧格式账未迁)"
+        assert "model_version" not in (data_r.get("relocate") or {}), \
+            "restart 腿 model_version 已退役却仍在账(应随 v3→v4 patch 清除)"
         ev["R1_reentered"] = {"reenter": reenter[-1], "summary": summary[-1], "armed_at": rjob.get("armed_at")}
         _flush(ev, case_r, "R1c")
 
@@ -614,10 +632,11 @@ def test_rm04_23_legacy_ledger_migrator_good_bad_restart():
             st = str(t.get("state") or "").lower()
             assert "error" not in st and "missing" not in st and "checking" not in st, \
                 f"{h[:8]} 异常态: {t.get('state')}"
-        g2 = M.wait_group(web_r, h1, {h1, h2}, 60, "组未归一(两颗不同组 = 裂组)")
-        k2 = M.decode_key(g2["key"])
-        assert M.norm(k2[0]) == M.norm(dst_str), f"终态组键首元不是 dst: {k2[0]}"
-        assert tuple(sorted(k2[1])) == (REL, ), f"终态组键文件列表不符: {k2[1]}"
+            g2 = M.wait_group(web_r, h1, {h1, h2}, 60, "组未归一(两颗不同组 = 裂组)")
+            # 组行 key 自 P7 起是 32 位短号(group_key_fingerprint), 不再是可反解的 base64 组键元组;
+            # 断言改走产品权威公式现算短号, 与组行 key 直接比对(不再 decode_key 解二进制)。
+            expected_key = _utils.group_key_fingerprint(group_key_of(dst_str, {REL: FILE_SIZE}))
+            assert g2["key"] == expected_key, f"终态组键短号不符: {g2['key']} != {expected_key}"
         ev["R1_final"] = {
             "phase": fjob.get("phase"),
             "reason": fjob.get("reason"),

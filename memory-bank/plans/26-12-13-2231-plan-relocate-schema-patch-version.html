@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>foreign 存量账自愈与版本标记收敛：复用 state schema_version 一次性 patch, 退役 model_version</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="relocate-schema-patch-version">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-13-2231">
+<meta name="doc-updated" content="26-12-13-2324">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-13-2231-relocate-schema-patch-version.yaml">
+<meta name="doc-see" content="memory-bank/issues/26-12-13-1924-bug-relocate-foreign-dir-view-scope-src-regression.html, memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: relocate-schema-patch-version</div>
+<h1>foreign 存量账自愈与版本标记收敛：复用 state schema_version 一次性 patch, 退役 model_version</h1>
+<p class="lede">本篇只回答: 怎么把 foreign 存量 mismatch 账的自愈、以及 model_version 私有版本标记的退役，统一纳入 state.json 的 schema_version 逐级迁移链，用「bump 版本 + 一次性 patch」取代另造版本字段。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-13-2231 · <b>doc-updated</b> 26-12-13-2324 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话（用户 26-12-13 22:19–22:28 三轮拍板）· issue 26-12-13-1924 · 前序计划 26-12-12-2211 · 真机 Z:\R\Data（state.json v3 / model_version=1 / mismatch 36 条）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>本批只解决「升级后存量误告警不自愈」与「版本标记重复」两件事，不改 foreign 判据本体（file 视图修复已在 commit 3ceb34b2 提交）。</p>
+<ul>
+  <li><strong>统一版本锚</strong>：state.json 顶层 <code>schema_version</code> 是唯一的「数据结构/判据变更需要一次性数据处置」触发锚；不新建 judge_version，也不保留 relocate 私有 model_version。</li>
+  <li><strong>不变量</strong>：迁移函数保持纯函数（dict→dict，无 IO、无业务 import）；备份/回滚等 IO 仍留在调用方。kind=A / kind=B 条目一律不动，只清 mismatch（纯告警、零副作用）。</li>
+  <li><strong>幂等</strong>：迁移链按版本边沿跑一次（v3→v4），重复启动/重复加载不重跑；legacy 迁移器去掉标记后靠 <code>superseded_from</code> 在场识别，数据驱动幂等。</li>
+  <li><strong>完成标准</strong>：v3 老 state 加载后 mismatch 条目清空、model_version 字段消失、schema_version 盖 v4；下次全量扫按已修复判据重判，兄弟种子静默丢弃；单测 + 真机副本验证通过。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>三个 version 字段散落三层，性质混乱：</p>
+<table>
+  <tr><th>字段</th><th>位置/当前值</th><th>职责</th><th>问题</th></tr>
+  <tr><td><code>schema_version</code></td><td>state.json 顶层 = 3</td><td>结构化文件破坏性变更的逐级迁移（<code>infra/versioning.py</code> 统一框架，state 已注册 v1→v2→v3）</td><td class="good">机制健全，复用它</td></tr>
+  <tr><td><code>model_version</code></td><td><code>relocate.model_version</code> = 1</td><td>单活任务模型 legacy 账迁移的「已迁移」标记</td><td class="bad">真机实证永不落盘（<code>qbmanager.py:531</code> / <code>relocate_mod.py:987</code>）；幂等实际靠 <code>superseded_from</code> 在场，标记是多余且不可靠的加速位</td></tr>
+  <tr><td><code>judge_version</code></td><td>不存在</td><td>上一轮为 foreign 判据自愈提议的新字段</td><td class="bad">用户否决——判据变更不是数据形态变更，不需要新版本字段</td></tr>
+</table>
+<p><strong>痛点实证</strong>：真机 <code>Z:\R\Data\state.json</code> 为 schema_version=3、model_version=1、foreign.notified 36 条（其中 35 条 18:46 误报挂在 armed job <code>jr-03fb5d55bbf1</code>）。3ceb34b2 修了判据，但去重短路（<code>_foreign_drain:467</code>）让在账 hash 永不重判，误告警升级后照旧显示。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线：把「判据变更后的存量数据处置」登记为一次 state schema 迁移——bump <code>CURRENT_VERSIONS["state"]</code> 3→4，新增 <code>_migrate_state_3_4</code>，注册进 <code>MIGRATIONS["state"][3]</code>。该函数做三件纯数据动作：</p>
+<ol>
+  <li>清 <code>relocate.foreign.notified</code> 中所有 <code>kind="mismatch"</code> 条目（A/B 原样保留）；</li>
+  <li>移除退役的 <code>relocate.model_version</code> 字段；</li>
+  <li>（框架负责）盖 <code>schema_version=4</code> 章。</li>
+</ol>
+<p>落点时序（已核）：<code>state.py:219 migrate("state", data)</code> 在 <code>_reload_state</code> 内、<code>start_all</code> 之前跑；迁移结果在 <code>qbmanager.py:536</code> 的物化点写盘。故清账先于 foreign 启动首轮全量扫发生，被清的 hash 会被重新入池、按已修复判据判定。</p>
+<p>配套：<code>_migrate_legacy_accounts</code> 去掉 model_version 读写，改为纯数据驱动幂等——无 <code>superseded_from</code> 账即零动作零写盘（现成的 <code>legacy_ids</code> 判据已是这个语义，只是被标记提前短路）。</p>
+<div class="aside">model_version 移除后幂等性不降反升：它当年「永不落盘」意味着每次启动其实都靠数据识别在兜底；去掉这个不可靠标记，等于把事实上的幂等口径写成唯一口径。</div>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>design</td><td>本篇计划拍板</td><td class="good">D1/D2 已由用户拍板；P1–P4 按推荐口径落地</td></tr>
+  <tr><td>schema</td><td><code>versioning.py</code> bump state 3→4 + <code>_migrate_state_3_4</code> + 注册迁移表</td><td class="good">纯函数；v3→v4 清 mismatch、去 model_version、盖章；非 v3 输入零动作</td></tr>
+  <tr><td>retire</td><td><code>relocate_units.py</code> 删 MODEL_VERSION 常量与 <code>__all__</code> 项；<code>relocate_mod.py</code> 去 model_version 读写；<code>qbmanager.py</code> 注释更新</td><td class="good">grep 无 model_version / MODEL_VERSION 活跃引用（历史注释除外）</td></tr>
+  <tr><td>test</td><td>versioning 单测加 v3→v4 用例；migration / startup_reconcile 测试去旧断言；真机用 Z:\R\Data 只读副本验迁移结果</td><td class="good">定向单测全绿；副本迁移后 mismatch=0、model_version 键消失、schema_version=4</td></tr>
+  <tr><td>gate</td><td>test.quick / test.full / code-review / kb.wrap</td><td class="good">闸门全绿；评审无 blocker</td></tr>
+</table>
+<p>归入已有 issue 26-12-13-1924 的收尾，不另立 issue；本计划伴随 task 26-12-13-2231 承载步骤记账。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<table>
+  <tr><th>编号</th><th>待拍板</th><th>默认（推荐）</th><th>备选</th></tr>
+  <tr><td>P1</td><td>清账范围</td><td>清空全部 <code>kind=mismatch</code>（统一、幂等、走版本链）</td><td>只清 armed job 的条目（更保守，但留下 done job 的存量误报）</td></tr>
+  <tr><td>P2</td><td>model_version 字段处置</td><td>在 v3→v4 patch 里 <code>pop</code> 掉，磁盘不留孤儿字段</td><td>保留字段不再读（兼容旧工具，但留垃圾）</td></tr>
+  <tr><td>P3</td><td>真 mismatch 重发一次</td><td>接受（一次性升级代价，D4 语义本就是如实提醒）</td><td>要求零重发 → 需按 hash 指纹判定，成本高很多</td></tr>
+  <tr><td>P4</td><td>真机验证载体</td><td>Z:\R\Data 的只读副本（不碰生产数据）</td><td>只跑合成 fixture（够快但说服力弱）</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>移除 model_version 与 judge_version，统一用 schema_version 作版本变更触发锚</td><td>用户指令 26-12-13 22:28</td></tr>
+  <tr><td>D2</td><td>走 auto-qb 配置版本升级路线，即版本变更一次性 patch（bump + 迁移函数），不新增版本字段</td><td>用户指令 26-12-13 22:28</td></tr>
+  <tr><td>P1</td><td>清空全部 <code>kind=mismatch</code>，A/B 动作账不动</td><td>推荐口径落地；真机 RM04-44 断言 B 保留</td></tr>
+  <tr><td>P2</td><td>v3→v4 patch 里 <code>pop</code> 掉 <code>relocate.model_version</code></td><td>推荐口径落地；生产副本实测键消失</td></tr>
+  <tr><td>P3</td><td>接受真 mismatch 一次性重发</td><td>按推荐口径接受，issue 已写明一次性代价</td></tr>
+  <tr><td>P4</td><td>用 <code>Z:\R\Data</code> 只读副本验迁移结果</td><td>推荐口径落地；生产 state 零写入</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>触发条件</th><th>风险</th><th>处置</th></tr>
+  <tr><td>老用户 state 还有未迁移 legacy 账但 model_version=0</td><td>去掉标记后迁移器是否漏迁</td><td>不会：识别靠 <code>superseded_from</code> 在场，与标记无关；单测覆盖</td></tr>
+  <tr><td>升级后真 mismatch 重发一次 WARNING</td><td>用户看到「旧告警又来一遍」</td><td>P3 默认接受；在 issue 里写明一次性代价</td></tr>
+  <tr><td>schema 已到 v4 的用户升级到未来判据变更</td><td>v3→v4 patch 不再跑，存量误报不清</td><td>每次判据变更按本协议 bump 下一版本（v5…）并新增对应 patch——正是 D2 的设计意图</td></tr>
+  <tr><td>迁移中途崩溃</td><td>清账做一半</td><td>纯函数全有全无（内存 dict 操作），写盘由 state 原子写 + .bak 兜底；重放同一条链幂等</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-13-2231</span> 会话用户指令 + 真机 Z:\R\Data 取证；确立「版本变更一次性 patch 统一版」路线，D1/D2 已拍板，P1–P4 待确认</li>
+  <li><span class="tag">R1 · 26-12-13-2233</span> 设计、迁移、退役、测试、真机验证五步落地；P1–P4 按推荐口径闭合，生产只读副本迁移与 RM04-44 自愈实测通过</li>
+</ul>
+
+</div>
+</body>
+</html>

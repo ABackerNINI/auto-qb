@@ -78,5 +78,10 @@ events:
   step: ''
   from: ''
   to: 评审 r1 一条 minor(F1 继承条目被 owner.plan 误裁)已修+r2 复评零新增闭合; test.full 全绿, 真机 RM04-43/RM04-41 各1 passed; kb.check/doc.caps 通过(1项既有cap债务转告)
+- time: 2026-12-13 23:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: issue 26-12-13-1924 回写存量 mismatch 自愈与 RM04-44/43/23/24 真机复验
 hold: ''
-checksum: 31ea7d3830f563c25c0de19490b1f848031f87f01cd56e85eb3f28decfbad993
+checksum: ace1c5e0eb8ac744415354e8c60ce78e78404435c75253ba58333042b313aa4d

@@ -12,6 +12,7 @@
 - test_migrate_state_v1_v3_strips_upload_snapshots: 生产迁移 v1→v3 清 upload_snapshots + 补 field_snapshots
 - test_migrate_state_v2_v3_adds_field_snapshots: 生产迁移 v2→v3 补空 field_snapshots(升级零事件风暴)
 - test_migrate_state_v3_field_snapshots_preserved: v3 数据已有 field_snapshots 时迁移/重读不覆盖
+- test_migrate_state_v3_v4_clears_mismatch_and_retires_model_version: v3→v4 清 foreign mismatch 存量账、保留 A/B 动作账、移除 model_version、盖 v4 章; 非 dict 箱/notified/条目容错不炸且动作账不误伤; 幂等
 - test_migrate_chain_runs_stepwise: 临时注册 v1→v2→v3, 断言沿链逐级执行、中间态不被跳过
 - test_migrate_stamps_version_each_step: 每完成一级由框架盖 schema_version 章(迁移函数不必自己改)
 - test_migrate_idempotent: 对已迁移数据重复 apply 无二次变更(崩溃后重放同一条链即幂等)
@@ -114,8 +115,8 @@ def test_migrate_state_v2_v3_adds_field_snapshots():
     """生产迁移 v2→v3: 仅补空 field_snapshots 表, 其余结构不动(升级即按首见落基线)"""
     data = {"schema_version": 2, "exec_history": {"r:h": {"ts": 1.0}}}
     out, desc = migrate("state", data)
-    assert desc == "v2→v3"
-    assert out["schema_version"] == 3
+    assert desc == "v2→v4"  # 生产链现为 v2→v3→v4 逐级
+    assert out["schema_version"] == 4
     assert out["field_snapshots"] == {}
     assert out["exec_history"] == data["exec_history"]
 
@@ -132,8 +133,106 @@ def test_migrate_state_v3_field_snapshots_preserved():
         },
     }
     out, desc = migrate("state", data)
-    assert desc == ""
+    assert desc == "v3→v4"  # v3 数据仍要过 v4 patch(清 mismatch), 但 field_snapshots 不动
+    assert out["schema_version"] == 4
     assert out["field_snapshots"] == {"H1": {"tags": ["R"], "category": "pass"}}
+
+
+def test_migrate_state_v3_v4_clears_mismatch_and_retires_model_version():
+    """v3→v4(计划 26-12-13-2231): 清 foreign mismatch 存量账 + 退役 model_version。
+
+    只清 kind=mismatch(纯告警零副作用), kind=A/B 动作账原样; 非 dict 箱容错不炸;
+    v4 数据重放幂等(v4 章数据不再触发 patch)。
+    """
+    data = {
+        "schema_version": 3,
+        "field_snapshots": {
+            "H": {
+                "tags": []
+            }
+        },
+        "relocate":
+            {
+                "model_version": 1,
+                "foreign":
+                    {
+                        "notified":
+                            {
+                                "MIS1": {
+                                    "kind": "mismatch",
+                                    "root": "r:/download/pting5",
+                                    "first_seen": 1.0
+                                },
+                                "MIS2": {
+                                    "kind": "mismatch",
+                                    "root": "r:/download/pting5",
+                                    "first_seen": 2.0
+                                },
+                                "A1": {
+                                    "kind": "A",
+                                    "root": "r:/other"
+                                },
+                                "B1": {
+                                    "kind": "B",
+                                    "root": "r:/another"
+                                },
+                            }
+                    },
+            },
+    }
+    out, desc = migrate("state", data)
+    assert desc == "v3→v4" and out["schema_version"] == 4
+    notified = out["relocate"]["foreign"]["notified"]
+    assert "MIS1" not in notified and "MIS2" not in notified, "mismatch 存量账清空"
+    assert notified["A1"] == {"kind": "A", "root": "r:/other"}, "kind=A 动作账原样"
+    assert notified["B1"] == {"kind": "B", "root": "r:/another"}, "kind=B 动作账原样"
+    assert "model_version" not in out["relocate"], "私有版本标记退役"
+    assert out["field_snapshots"] == {"H": {"tags": []}}, "无关结构不动"
+    # 幂等: v4 数据重放不再触发 patch
+    again, desc2 = migrate("state", out)
+    assert desc2 == "" and again == out
+    # 非 dict 箱容错: 缺 relocate / 箱为坏形 / notified 非 dict / 条目非 dict 都不炸
+    bad_notified = {"schema_version": 3, "relocate": {"foreign": {"notified": "oops"}}}
+    bad_entry = {
+        "schema_version": 3,
+        "relocate":
+            {
+                "foreign":
+                    {
+                        "notified":
+                            {
+                                "BAD": "oops",
+                                "A1": {
+                                    "kind": "A",
+                                    "root": "r:/other"
+                                },
+                                "B1": {
+                                    "kind": "B",
+                                    "root": "r:/another"
+                                }
+                            }
+                    }
+            }
+    }
+    for bad in (
+        {
+            "schema_version": 3
+        }, {
+            "schema_version": 3,
+            "relocate": "oops"
+        }, {
+            "schema_version": 3,
+            "relocate": {
+                "foreign": "oops"
+            }
+        }, bad_notified, bad_entry
+    ):
+        migrated, _ = migrate("state", bad)
+        assert migrated["schema_version"] == 4
+    assert migrate("state", bad_notified)[0]["relocate"]["foreign"]["notified"] == "oops"
+    kept = migrate("state", bad_entry)[0]["relocate"]["foreign"]["notified"]
+    assert kept["BAD"] == "oops" and kept["A1"] == {"kind": "A", "root": "r:/other"} \
+        and kept["B1"] == {"kind": "B", "root": "r:/another"}, "非 dict 条目与 A/B 动作账原样保留"
 
 
 def test_migrate_chain_runs_stepwise(monkeypatch):

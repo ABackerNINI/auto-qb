@@ -1,0 +1,60 @@
+key: relocate-schema-patch-version
+topic: relocate-schema-patch-version
+plan: memory-bank/plans/26-12-13-2231-plan-relocate-schema-patch-version.html
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: design
+  state: done
+  evidence: '计划 26-12-13-2231 正文填完: D1/D2 用户已拍板(退役 model_version/judge_version, 统一 schema_version 一次性 patch), P1-P4 待确认; kb.check 全绿(kb-see 单向引用已理顺)'
+  updated: 2026-12-13 22:33
+- id: migrate
+  state: done
+  evidence: 'versioning.py state 3->4 + _migrate_state_3_4 registered; production read-only state copy: schema 3->4, mismatch 36->0, model_version absent, second migrate no-op'
+  updated: 2026-12-13 23:24
+- id: retire
+  state: done
+  evidence: MODEL_VERSION constant and export removed; relocate_mod drops model_version read/write and relies on superseded_from data-driven idempotence; qbmanager comments updated; no active references
+  updated: 2026-12-13 23:24
+- id: test
+  state: done
+  evidence: versioning v3->v4 case added; migration assertions updated; targeted unit tests and test.quick all green
+  updated: 2026-12-13 23:24
+- id: real-verify
+  state: done
+  evidence: real.guard clean; RM04-44/43/23/24 real cases verified; one stale aqb-probe seed removed; production Z:\R\Data state verified on read-only copy
+  updated: 2026-12-13 23:24
+events:
+- time: 2026-12-13 22:33
+  command: kb.step
+  step: design
+  from: open
+  to: done
+- time: 2026-12-13 23:24
+  command: kb.step
+  step: migrate
+  from: open
+  to: done
+- time: 2026-12-13 23:24
+  command: kb.step
+  step: retire
+  from: open
+  to: done
+- time: 2026-12-13 23:24
+  command: kb.step
+  step: test
+  from: open
+  to: done
+- time: 2026-12-13 23:24
+  command: kb.step
+  step: real-verify
+  from: open
+  to: done
+- time: 2026-12-13 23:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: state v3->v4 patch 退役 model_version 并完成生产副本与真机自愈验证
+hold: ''
+checksum: fd6a90c4f5f3742f0aefd257f5135f2f07ba198b77e5057f6bc9195d19955c9c

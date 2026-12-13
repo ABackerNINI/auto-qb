@@ -165,14 +165,14 @@ def _failed_job_dict() -> dict:
 
 
 def _inject_failed(case: Path) -> None:
-    """向骨架 state.json 的 relocate.jobs 注入 failed 账(v8 新格式账: 盖 model_version 章 ——
-    空骨架不带该章(迁移器只对旧格式账动手), 注入面按「已迁移新格式账」的盘上形态补齐;
+    """向骨架 state.json 的 relocate.jobs 注入 failed 账(新格式账: 无 superseded_from。
+
+    26-12-13-2231 起 model_version 退役, 新格式账按「无改道字段」识别, 注入面不再盖章;
     区别于 RM04-23 的旧格式整盒重写)。"""
     sp = case / "data" / "state.json"
     data = json.loads(sp.read_text(encoding="utf-8"))
     box = data.setdefault("relocate", {})
     box.setdefault("jobs", {})[FAILED_JOB_ID] = _failed_job_dict()
-    box["model_version"] = ru.MODEL_VERSION
     sp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -193,9 +193,32 @@ def _wait_direct_done(web_port: int, h: str, job_id: str, timeout: float) -> dic
     return M.wait_until(probe, timeout, lambda: f"{h[:8]} 未落 done/direct: {_live_relocate(web_port, h)}")
 
 
+def _cmd_started(web_port: int, path: str, body: dict, timeout: float = 90.0) -> dict:
+    """POST 命令并轮询到 started 终态回执。
+
+    dir_alias 同机探测异步化后, 首份非 pending 回执可能是 warn(探测受理),
+    产品 verdict 消费后才把同一 cmd_id 覆盖成 ok(started)。这里跳过 warn 继续等,
+    不把受理态当成 started 使用。
+    """
+    receipt = M.web_req(web_port, "POST", path, body)
+    cmd_id = str(receipt.get("cmd_id") or "")
+    assert cmd_id, f"命令未入队(缺 cmd_id): {json.dumps(receipt, ensure_ascii=False)[:300]}"
+
+    def probe():
+        r = M.web_req(web_port, "GET", f"/api/cmd/{cmd_id}")
+        status = r.get("status")
+        if status in ("pending", "warn"):
+            return None
+        if status == "error":
+            raise AssertionError(f"命令终态为 error: {json.dumps(r, ensure_ascii=False)[:600]}")
+        return r
+
+    return M.wait_until(probe, timeout, lambda: f"cmd {cmd_id[:8]} 未落 started 终态: {path}")
+
+
 def _migrate_one(web_port: int, h: str, dst: Path, expect_form: str) -> str:
     """发起单组搬迁并回 started 项(断言形态), 返回 job_id。"""
-    result = M.cmd_post_and_wait(web_port, f"/api/torrents/{h}/location", {"location": str(dst), "confirm": True})
+    result = _cmd_started(web_port, f"/api/torrents/{h}/location", {"location": str(dst), "confirm": True})
     item = M.one_started_item(result)
     assert item.get("form") == expect_form, f"形态非 {expect_form}: {json.dumps(item, ensure_ascii=False)[:400]}"
     job_id = item.get("job_id")
@@ -300,11 +323,11 @@ def test_rm04_24_batch_retention_terminal_grading():
         fitems = ((first or {}).get("truth") or {}).get("results") or []
         assert any(it.get("cls") == "confirm" for it in fitems), \
             f"续迁首投未回确认面: {json.dumps(first, ensure_ascii=False)[:500]}"
-        result2 = M.cmd_post_and_wait(
+        result2 = _cmd_started(
             web_port, f"/api/torrents/{sup_mover}/location", {
                 "location": str(dst_b),
                 "confirm": True
-            }, timeout=60
+            }, timeout=90
         )
         item2 = M.one_started_item(result2)
         job_b = item2.get("job_id")
