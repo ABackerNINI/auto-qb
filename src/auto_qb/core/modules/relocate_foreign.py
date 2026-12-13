@@ -530,15 +530,25 @@ class ForeignMixin:
         - job 账已不在(get_job 未命中, 撤销/清账竞态)或两面对不上(脏数据): None —— 不可
           判定保守恒过(D4 对账不在同样出 None 出队待时机重扫, 口径一致)。
         """
+        facts = self._foreign_hit_facts(hit)
+        return facts[2] if facts is not None else None
+
+    def _foreign_hit_facts(self, hit: ForeignHit) -> Optional[tuple]:
+        """命中面账面事实单点: (job, 命中旧根, scope, alias_kind, alias_paths); 不可判 None
+
+        _foreign_hit_scope(B1 比对锚)与 _foreign_gate_pass(权威裁决的 job 视图)共用这一份
+        选择逻辑 —— 同根兄弟面的判据来源因此只有一处, 不在两个面各拼一次 save_path 等值。
+        """
         job = self.get_job(hit.job_id)
         if job is None:
             return None
         n_root = ru._norm(hit.old_root)
         if ru._norm(job.src) == n_root:
-            return job.scope or None
+            return (job, hit.old_root, job.scope or None, job.alias_kind, job.alias_paths)
         for entry in job.inherited:
             if entry.src and ru._norm(entry.src) == n_root:
-                return entry.scope or None  # scope 缺失 = 不可靠: None 恒过, 不回落 entry.src(评审 minor)
+                # scope 缺失 = 不可靠: None 恒过, 不回落 entry.src(评审 minor)
+                return (job, entry.src, entry.scope or None, entry.alias_kind, entry.alias_paths)
         return None
 
     def _foreign_gate_pass(self, rec: Any, hit: ForeignHit) -> bool:
@@ -555,11 +565,16 @@ class ForeignMixin:
         client = getattr(api, "client", None) if api is not None else None
         if client is None:
             return True  # qB 缺席: 不可判定(D4 同口径 None 出队, 时机兜底重扫)
-        scope = self._foreign_hit_scope(hit)
-        if scope is None:
+        facts = self._foreign_hit_facts(hit)
+        if facts is None or facts[2] is None:
             return True  # scope 不可靠(账不在/两面对不上): 不可判定, 保守回落 D4
+        _job, old_root, scope, _kind, _alias_paths = facts
+        # 同一权威裁决的 job 视图: foreign 面的身份锚是**内容根**(B1 既有口径), 不是删链门
+        # 的建链形态 —— 传 dir 形态视图让权威按 landing 是否落内容根锚裁决(同内容根放行、
+        # 同保存根兄弟种子滤掉), 不把逐文件链接的 alias_paths 交集语义误套到本面。
+        view = {"src": old_root, "scope": scope, "dst": getattr(_job, "dst", ""), "alias_kind": "dir"}
         got = self._file_map(rec, client)  # 记录级惰性缓存: D4 复用同一次拉取, 零附加 API
-        return ru.foreign_gate_passes(str(getattr(rec, "save_path", "") or ""), list(got.keys()), scope)
+        return ru.foreign_gate_passes(str(getattr(rec, "save_path", "") or ""), list(got.keys()), scope, job=view)
 
     def _foreign_files_match(self, rec: Any, hit: ForeignHit) -> Optional[bool]:
         """种子文件清单 vs 命中 job 的 plan.files(D4: 同归一口径含大小)

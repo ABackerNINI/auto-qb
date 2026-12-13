@@ -24,6 +24,10 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 - tests/unit/test_webui_s3_client_seam.py: S3 前端合并缝叠加语义、成员补丁反查重物化与真值快照 node 电池
 - tests/unit/test_web_state_gzip.py: S5 /api/state 端点内 gzip 的触发条件、1 KB 边界、参数不回显与 SSE 隔离守阵
 - tests/unit/test_webui_s6_view_cursor.py: B8 / S6-view-cursor 300 代窗口常量、分视图游标接线与 node 实跑电池
+- tests/unit/test_relocate_alias_dependency.py: 组内身份/删链门依赖权威 alias_dependency_of 真值表 pytest (计划 26-12-12-2211: 布局 x dir/file/direct x 等值/前缀内/兄弟/无关 x 清单可得/不可得; 兄弟种子不依赖, 清单不可得保守依赖)
+- tests/unit/test_relocate_judgement_faces.py: 四判定面消费同一权威裁决接线守阵 pytest (计划 26-12-12-2211: evaluate_add / chain_gate_hits / _chain_gate_deps / foreign_gate_pass, spy 钉权威调用)
+- tests/unit/test_relocate_judgement_text.py: 添加预检文案单点与四皮肤同源静态扫描 pytest (计划 26-12-12-2211: 常量同源、兄弟种子不误报别名永不删除、prism/atlas/console/flux 无文案副本)
+- tests/unit/test_relocate_judgement_gate.py: AST 静态禁令 + 四面行为守阵 + 今日场景用例 pytest (计划 26-12-12-2211: save_path 裸判据白名单列理由、jr-ebead437e180 同根兄弟添加不弹窗不串落点、同 save_path 多记录兄弟种子不连累真依赖)
 - tests/unit/test_relocate_scope_membership.py: 作用域命中的成员判据 pytest (issue 26-12-05-0530:
   判据 = hash 成员或声明文件恰是 job 的 plan 文件; 同文件夹多辅种组批量迁移 src==dst 的复现 /
   scope_hit / _physical_anchor / 组键 / 添加预检 / 两层自链接兜底 / rebuild_exhausted 文案)

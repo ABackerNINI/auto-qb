@@ -2082,9 +2082,25 @@ class ExecMixin:
         # 标志(F1): 旧账 scope 缺失(anchor 回落 src)不精判维持保守 —— 与旧锚同口径。
         surfaces = []
         if job.alias_kind:
-            surfaces.append((job.scope or job.src, job.src, job.alias_kind, job.alias_paths, bool(job.scope)))
+            surfaces.append((job.scope or job.src, job.src, job.alias_kind, job.alias_paths, bool(job.scope), job))
+        # 继承条目按自己的账面构造 job 视图(权威 alias_dependency_of 消费同一份结构化裁决):
+        # 前任的门由活任务承接, src/scope/alias_kind/alias_paths 取条目自身, dst 取接管 job。
         surfaces += [
-            (e.scope or e.src, e.src, e.alias_kind, e.alias_paths, bool(e.scope)) for e in job.inherited if e.alias_kind
+            (
+                e.scope or e.src,
+                e.src,
+                e.alias_kind,
+                e.alias_paths,
+                bool(e.scope),
+                {
+                    "src": e.src,
+                    "scope": e.scope,
+                    "dst": job.dst,
+                    "plan": None,
+                    "alias_kind": e.alias_kind,
+                    "alias_paths": e.alias_paths,
+                },
+            ) for e in job.inherited if e.alias_kind
         ]
         api = getattr(self._ctx, "api", None)
         client = getattr(api, "client", None) if api is not None else None
@@ -2104,29 +2120,34 @@ class ExecMixin:
 
         deps = []
         seen = set()
-        for anchor, equal_root, kind, alias_paths, scope_present in surfaces:
+        for anchor, equal_root, kind, alias_paths, scope_present, job_view in surfaces:
+            # 候选/消费分层(计划 26-12-12-2211 §01 不变量): chain_gate_hits 只做便宜的几何
+            # 预筛, **不传 job** —— 等值面无条件并列进 hits。权威裁决留在下方逐记录做,
+            # 每条 r 用自己的 _file_map 清单独立裁决(评审回归: 候选侧按 rec_by_sp 首条清单
+            # 代判会连累同 save_path 的真依赖种子, 被消费侧 continue 挡在精判之外)。
             hits = set(ru.chain_gate_hits(save_paths, anchor, equal_root=equal_root, files_of=_ancestor_files_of))
             if not hits:
                 continue
-            file_job = kind == "file"
             eq = ru._norm(equal_root)
             for r, sp in zip(records, save_paths):
                 if sp not in hits or r.hash in members:
                     continue
-                if file_job:
-                    fmap = self._file_map(r, client)
-                    if ru.file_alias_intersects(sp, list(fmap.keys()), alias_paths) is False:
-                        continue  # R2 交集豁免: 组外异名种子数据不经别名, 不是删链门依赖
-                elif scope_present and ru.under_alias_root(sp, (anchor, )) is None and ru._norm(sp) == eq:
-                    # 等值面精判(F1, 计划 26-11-22-1714 §03): 目录级 job 命中恰等旧根的并列面时
-                    # 「命中即依赖」会顶进同根兄弟假依赖(数据不经别名, 0905 收尾自锁)—— 逐记录
-                    # 取文件清单按「任一文件落 scope 下」判别: 任一命中 = 经别名的真依赖保留;
-                    # 全不命中 = 兄弟假依赖豁免; 清单不可得/空(fmap 空) = 保守计依赖(宁拦勿漏,
-                    # D10)。其余命中不进本支: scope 前缀面按几何即真依赖(数据落 junction 树);
-                    # 祖先格在候选面已带内容根覆盖判别; scope 缺失旧账(scope_present=False)
-                    # 维持保守(与旧锚同口径)。
-                    fmap = self._file_map(r, client)
-                    if fmap and not any(ru.under_alias_root(ru._join(sp, rel), (anchor, )) for rel in fmap):
+                n_sp = ru._norm(sp)
+                # 白名单只对目录级成立: 文件级的祖先格仍须走交集精判(异名不相交不依赖)。
+                ancestor = bool(kind == "dir" and eq and n_sp != eq and eq.startswith(n_sp + "/"))
+                if ancestor:
+                    # 白名单(显式理由): 0535 祖先格候选面已判内容根恰覆盖旧根 = 数据落 junction
+                    # 树真依赖, 权威的落点几何面在此形态天然不命中(sp 是旧根祖先, 不在 anchor 内)
+                    # —— 不重复精判, 维持既有保守依赖语义(消费侧不另造第二份口径)。
+                    pass
+                else:
+                    # 同一权威裁决覆盖文件级交集与目录级等值/前缀面(D4)。目录级 scope 前缀面
+                    # 按几何即真依赖, 权威不需要清单即可裁决(零附加取数); 等值面与文件级面
+                    # 传文件清单, 兄弟种子被滤、清单不可得保守计依赖(宁拦勿漏)。
+                    geo_hit = ru.under_alias_root(sp, (anchor, )) is not None
+                    files_arg = None if kind == "dir" and geo_hit else list(self._file_map(r, client).keys())
+                    verdict = ru.alias_dependency_of(job_view, sp, "", files_arg)
+                    if not verdict["depends"]:
                         continue
                 key = (r.hash, sp)
                 if key not in seen:

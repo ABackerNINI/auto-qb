@@ -3,25 +3,25 @@ topic: relocate-judgement-single-source
 plan: memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html
 issues:
 - memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html
-status: Open
+status: Done
 steps_provisional: false
 steps:
 - id: authority
-  state: open
-  evidence: ''
-  updated: 2026-12-12 22:11
+  state: done
+  evidence: alias_dependency_of 纯函数+结构化裁决落地(relocate_units.py:2350 起); 9 种 reason_code 真值表覆盖布局x形态x落点关系x清单可得, 兄弟种子 depends=false、清单不可得保守 true、actual_path 仅真重定向面非空; 测试 test_relocate_alias_dependency.py 16 passed, test.quick 7645 passed/3 skipped
+  updated: 2026-12-12 22:33
 - id: faces
-  state: open
-  evidence: ''
-  updated: 2026-12-12 22:11
+  state: done
+  evidence: '四消费面接线权威: evaluate_add dir 收尾窗改调 alias_dependency_of(兄弟种子不 confirm/actual 空); chain_gate_hits 等值面经权威候选过滤并保留 job=None 零行为差; _chain_gate_deps 同一裁决覆盖文件级交集与目录级等值面, 祖先格显式白名单; foreign_hit_facts 单点 + _foreign_gate_pass 经权威滤兄弟组误告警。每面 spy 接线用例(test_relocate_judgement_faces.py 4 passed); 相关单元 275 passed; test.quick 7649 passed/3 skipped'
+  updated: 2026-12-12 22:40
 - id: text
-  state: open
-  evidence: ''
-  updated: 2026-12-12 22:11
+  state: done
+  evidence: '文案源单点: TEXT_ADD_ALIAS_KEEP 常量收口确认文案, 旧绝对断言「旧路径别名将永不删除」退役; 兄弟种子不弹窗且 actual_path=None(不串迁移组镜像根); 四皮肤 prism/atlas/console/flux 均引 shared/add_torrent.js, 静态扫描确认零文案副本。test_relocate_judgement_text.py 3 passed, test.quick 7652 passed/3 skipped'
+  updated: 2026-12-12 22:43
 - id: gate
-  state: open
-  evidence: ''
-  updated: 2026-12-12 22:11
+  state: done
+  evidence: 'AST 静态禁令四面裸 save_path 判据清零(白名单逐条带理由)+行为守阵四面对同一兄弟输入 depends=False+今日场景用例固化(jr-ebead437e180/R:/Download/PTing/同根兄弟名, 不弹窗且 actual_path 不串另一组种子名); test.full 7728 passed/8 skipped, 覆盖率 99%; 真机执行因本机 R: 盘缺席且测试 qB 未起未跑, 如实记环境 BLOCKED'
+  updated: 2026-12-12 22:51
 events:
 - time: 2026-12-12 22:11
   command: kb.status
@@ -33,5 +33,30 @@ events:
   step: ''
   from: ''
   to: grilling 三轮九问(D1-D9)拍板后建计划并收编 issue 26-12-06-0613; 坑档补第4踩复发; 评审 r1 零发现
+- time: 2026-12-12 22:33
+  command: kb.step
+  step: authority
+  from: open
+  to: done
+- time: 2026-12-12 22:40
+  command: kb.step
+  step: faces
+  from: open
+  to: done
+- time: 2026-12-12 22:43
+  command: kb.step
+  step: text
+  from: open
+  to: done
+- time: 2026-12-12 22:51
+  command: kb.step
+  step: gate
+  from: open
+  to: done
+- time: 2026-12-13 00:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 实施四步(authority/faces/text/gate)落地判据权威alias_dependency_of并四面接线; 验收评审r1抓1条major(chain_gate_hits候选面按rec_by_sp首条清单代判,同save_path兄弟种子连累真依赖致删链门漏拦),已修(消费侧不传job恢复几何预筛+逐记录精判)并补回归用例test_same_save_path_sibling_does_not_shadow_real_dependency; r2复评闭合1/新增0; test.full 7729 passed/8 skipped/99%; 真机因R:盘缺席与测试qB未起BLOCKED如实记; issue 12-06复验段补齐
 hold: ''
-checksum: b53b374270e6ce26b7606518b0c402b179e8659d90bb793c1e63f365e72ac51a
+checksum: d748af66ab7f85747f01df99504c23c931c677dcff4305ff926bf201045be930

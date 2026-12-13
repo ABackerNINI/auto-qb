@@ -178,6 +178,9 @@ __all__ = [
     "relocating_hashes_of",
     "resuming_hashes_of",
     "chain_gate_hits",
+    # 组内身份/删链门依赖权威(计划 26-12-12-2211): 四个判定面消费同一结构化裁决
+    "alias_dependency_of",
+    "TEXT_ADD_ALIAS_KEEP",
 ]
 
 # ---------------------------------------------------------------- 常量
@@ -1445,6 +1448,10 @@ def evaluate_group_unit(facts: GroupFacts) -> Tuple[dict, Optional[RelocateUnitP
 
 # ---------------------------------------------------------------- 添加种子预检(§3.6.1)
 
+# 添加预检确认文案的**唯一文案源**(计划 26-12-12-2211 §04 text): 四个皮肤共用
+# shared/add_torrent.js 的后端 reason 原文, 不再在各皮肤复制「别名将永不删除」的绝对断言。
+TEXT_ADD_ALIAS_KEEP = "依赖清零前旧路径别名不会删除"
+
 
 @dataclass(frozen=True)
 class AddFacts:
@@ -1559,13 +1566,12 @@ def evaluate_add(facts: AddFacts) -> dict:
     落点 = save_path/内容根(种子名)。判定顺序(§3.6 行号; D16 收尾窗重定义到 {armed,
     rewritten} 且**变更承重**; 收尾窗分支形态感知, 计划 26-11-13-0448 R1):
     1. 收尾窗口(armed/rewritten: 数据已在新位置、成员经别名做种), 按别名形态分流:
-       - 目录别名: 双面真值(评审轮 1 勘误)—— 恰等 src(删链门等值面的账面依赖面)或 landing
-         落在 anchor(job.scope or job.src, = junction 所在内容根)内的写入 ⇒ confirm; landing
-         在 anchor 内 = 真重定向面(actual = dst 侧 scope 镜像 + rel-to-scope, 文案「经别名
-         落到」); 仅等值面 landing 在 junction 外不经重定向, actual 展示按 D16 契约取账面
-         建模镜像根、文案走账面/依赖语义; src 下 scope 外兄弟/前缀同串目录写入落真实目录、
-         删链门不计依赖 ⇒ 不拦。账面记旧根 = 删链门(等值 OR 前缀)的**永久依赖**, confirm
-         是唯一预防面;
+       - 目录别名: 判据来源唯一权威 alias_dependency_of(计划 26-12-12-2211)—— landing
+         落在 anchor(job.scope or job.src, = junction 所在内容根)内 = 真重定向面 ⇒ confirm,
+         actual = dst 侧 scope 镜像 + rel-to-scope, 文案「经别名落到」; 同保存根兄弟种子
+         (内容根不在 anchor 内)落原盘真实目录、不经别名 ⇒ depends=False 静默放行, actual
+         恒空(不再误报「别名将永不删除」、不再串到迁移组镜像根); 清单不可得时保守 confirm
+         走账面/依赖语义、不展示镜像根;
        - 文件级别名: 旧根是真实目录, 别名只是成员内容里的逐文件链接 —— 落点按名字判定:
          (1) 撞链接路径(同名文件, §3.6 场景 2/3)confirm; (2) 撞成员链接根(alias_paths 在
          src 下第一段派生; 同名目录碰撞在此接住)confirm(保守); (3) 其余(异名, 含
@@ -1617,28 +1623,24 @@ def evaluate_add(facts: AddFacts) -> dict:
             # 删链门等值面的账面依赖(D16 契约, confirm 照旧承重)。src 下 scope 外兄弟/前缀同串
             # 目录: 写入落真实目录不经重定向、删链门也不计依赖 —— 不拦(原前缀扩面在该形态误拦,
             # 文案「经别名落到 actual」「删链门永久依赖」双双失实)。
-            anchor = job.scope or job.src
-            hit_redirect = under_alias_root(landing, (anchor, )) is not None
-            if _norm(facts.save_path) != _norm(job.src) and not hit_redirect:
+            # 判据来源收敛到权威 alias_dependency_of(D4, 计划 26-12-12-2211): 添加对话框
+            # 已知落点名(name = 候选内容根首段), 传 (name,) 作为清单可得事实 —— 兄弟名与
+            # job.scope 不同段即判 dir_sibling(depends=False, 不再 confirm、actual 为空);
+            # 落进 anchor 的真重定向面仍 confirm 且 actual 按权威的真实映射展示。
+            verdict = alias_dependency_of(job, facts.save_path, facts.name, (facts.name, ))
+            if not verdict["depends"]:
                 continue
-            # actual: 重定向面(hit_redirect)按真实落点算 —— junction target = dst+scope_rel, 写入
-            # 映射 = dst 侧 scope 镜像 + landing 相对 anchor 的尾段(恰等 anchor = 镜像根; scope==src
-            # 时镜像根 = dst, 与旧 rel-to-src 口径重合)。仅等值面(save_path 恰等 src 而 landing 不在
-            # anchor 内): 账面 save_path 恒记 src → 删链门等值面必命中 ⇒ confirm 承重; 该形态 landing
-            # 在 junction 外、写入不经别名落真实目录, actual 按 D16 契约取账面建模落点(镜像根)展示
-            # —— 不把「恰等 src」推成「内容根=scope」(等值面建模前提是「经别名落进作用域」, 即
-            # landing 在 anchor 内, 见 chain_gate_hits 等值面), 文案随之分流(下方)。
-            actual = _join(_join(job.dst, _rel_under(anchor, job.src)), _rel_under(landing, anchor))
-            if hit_redirect:
+            actual = verdict["actual_path"]
+            if verdict["reason_code"] == DEP_DIR_REDIRECT:
                 text = (
                     f"该目录的迁移待收尾(job {job.job_id} 相位 {job.phase}, 数据已迁到 {job.dst}): "
                     f"新种子将经别名落到 {actual}, 但账面会记在旧路径 —— 成为删链门的永久依赖"
-                    "(旧路径别名将永不删除) —— 请等 qB 重启收尾完成后再添加, 或确认接受依赖后继续"
+                    f"({TEXT_ADD_ALIAS_KEEP}) —— 请等 qB 重启收尾完成后再添加, 或确认接受依赖后继续"
                 )
             else:
                 text = (
                     f"该目录的迁移待收尾(job {job.job_id} 相位 {job.phase}, 数据已迁到 {job.dst}): "
-                    f"新种子账面将记在旧根 {job.src} —— 成为删链门等值面依赖(旧路径别名将永不删除)"
+                    f"新种子账面将记在旧根 {job.src} —— 成为删链门等值面依赖({TEXT_ADD_ALIAS_KEEP})"
                     " —— 请等 qB 重启收尾完成后再添加, 或确认接受依赖后继续"
                 )
             return {
@@ -1665,7 +1667,7 @@ def evaluate_add(facts: AddFacts) -> dict:
                                 "finalize_window", CLS_CONFIRM,
                                 f"该目录的迁移待收尾(job {job.job_id} 相位 {job.phase}, 数据已迁到 {job.dst}, "
                                 "成员经别名做种): 现在添加的种子账面会记在旧路径, 成为删链门的永久依赖"
-                                "(旧路径别名将永不删除) —— 请等 qB 重启收尾完成后再添加, 或确认接受依赖后继续"
+                                f"({TEXT_ADD_ALIAS_KEEP}) —— 请等 qB 重启收尾完成后再添加, 或确认接受依赖后继续"
                             )
                         ],
                     "notes": [],
@@ -1967,7 +1969,12 @@ def content_root_of(save_path: str, files: Sequence[str]) -> str:
     return _join(save_path, rel) if rel else save_path
 
 
-def foreign_gate_passes(save_path: str, files: Sequence[str], scope: str) -> bool:
+def foreign_gate_passes(
+    save_path: str,
+    files: Sequence[str],
+    scope: str,
+    job: Any = None,
+) -> bool:
     """外部候选门内容根预筛(计划 26-11-21-1600 B1): 候选内容根与命中 job 的 scope 同根才放行
 
     外部旧路径种子侦测面的判定门收窄(pitfall: save-path-equality-sibling-trap)—— qB 的
@@ -1991,7 +1998,14 @@ def foreign_gate_passes(save_path: str, files: Sequence[str], scope: str) -> boo
     """
     if not save_path or not files or not scope:
         return True  # 不可判定形态(空文件表/scope 不可靠/save_path 退化): 保守放行回落 D4
-    return _norm(content_root_of(save_path, files)) == _norm(scope)
+    if job is None:
+        return _norm(content_root_of(save_path, files)) == _norm(scope)
+    # 判据来源收敛(计划 26-12-12-2211 §04 faces): 传 job 时经同一权威裁决, 内容根从
+    # 文件清单现算成 name(候选内容根相对保存根的段), 兄弟组内容根不同 => False(不进
+    # D4 清单比对, 不再误记 mismatch 告警); 清单不可得保守放行由权威的保守分支兜住。
+    content_root = content_root_of(save_path, files)
+    name = _rel_under(content_root, save_path) or ""
+    return bool(alias_dependency_of(job, save_path, name, files)["depends"])
 
 
 def resolve_physical(
@@ -2342,6 +2356,117 @@ def file_alias_intersects(save_path: str, files: Sequence[str], alias_paths: Seq
     return False
 
 
+# ---------------------------------------------------------------- 组内身份/依赖权威(计划 26-12-12-2211)
+
+# reason_code 词表单点(机器码, 进测试断言与文案分流; 不进 state/界面文案)。
+DEP_DIRECT_NO_ALIAS = "direct_no_alias"  # 直搬: 无别名即无依赖, 恒不拦
+DEP_DIR_REDIRECT = "dir_redirect"  # landing 落在目录别名锚内: 真重定向, actual 有效
+DEP_DIR_SCOPE_FILE = "dir_scope_file"  # 等值/兄弟面: 文件清单有文件落 scope 内 -> 真依赖
+DEP_DIR_SIBLING = "dir_sibling"  # 等值面兄弟种子: 清单可得且全在 scope 外 -> 无依赖
+DEP_DIR_UNRELATED = "dir_unrelated"  # 旧根外且不经别名: 无依赖
+DEP_FILE_INTERSECT = "file_alias_intersect"  # 文件级: 文件清单撞 alias_paths -> 真依赖
+DEP_FILE_NO_INTERSECT = "file_no_intersect"  # 文件级: 清单可得且不相交 -> 无依赖
+DEP_FILES_UNAVAILABLE = "files_unavailable"  # 清单不可得: 保守计依赖(宁拦勿漏)
+DEP_NO_JOB = "no_job"  # 无可判定 job: 无别名信息 -> 保守计依赖
+
+
+def alias_dependency_of(
+    job: Any,
+    save_path: str,
+    name: str,
+    files: Optional[Sequence[str]] = None,
+) -> dict:
+    """组内身份/删链门依赖的**唯一权威**(计划 26-12-12-2211, D4): 四个判定面消费同一裁决
+
+    输入(job 账面 + 候选落点事实) -> 输出结构化裁决 dict:
+    ``{depends: bool, form: str, actual_path: Optional[str], reason_code: str}``。
+    纯函数: 不触盘、不读 qB、不写 state。form ∈ {"dir", "file", "direct"}(与
+    job.alias_kind 词表一致; 历史账用 plan.form 兜底); reason_code 取上方 DEP_* 单点。
+
+    判据分层(收口的是**判据来源**, 不是合并四个面):
+
+    1. form=direct(无别名): 恒 ``depends=False`` —— 无链可删, 无重定向; 清单不可得也
+       不放宽成依赖(旧口径 direct 收尾自锁已随 0711 修法 b 退役)。
+    2. form=dir(目录别名): ``anchor = job.scope or job.src``(别名真实落点)。
+       - ``landing = _join(save_path, name)`` 落在 anchor 内(含等于)= **真重定向面**:
+         depends=True, ``actual_path = dst 侧 scope 镜像 + rel-to-anchor``;
+       - 等值/兄弟面(landing 在 anchor 外且 save_path 归一恰等 job.src): 兄弟种子
+         的内容根不同, 数据落原盘不经别名 —— 清单可得且无文件落 anchor 内 =>
+         depends=False(本坑第 4 踩的修正面); 任一文件落 anchor 内 => 真依赖;
+         **清单不可得(None/空表)仍保守 depends=True**(宁拦勿漏);
+       - 旧根外且不经别名: depends=False。
+       ``actual_path`` 只在真重定向面非空 —— 落原盘的等值/兄弟面 **不显示迁移组镜像根**
+       (今日 bug: 把同根兄弟种子的落点显示成另一组种子名的内容根)。
+    3. form=file(逐文件链接): 走 ``file_alias_intersects`` 单点(文件清单 x alias_paths):
+       相交 True / 不相交 False / 清单不可得 None => 保守 True。无目录重定向,
+       ``actual_path`` 恒 None(链接目标由展示面独立取, 不冒充目录镜像根)。
+    4. job 缺失/不可判定 => 保守 depends=True(宁拦勿漏), form="direct", reason=no_job。
+
+    真值表覆盖: 布局(job.scope == job.src 平铺退化 / scope=src/<段> 嵌套) x 形态
+    (dir/file/direct) x 落点关系(等值/前缀内/兄弟/无关) x 清单可得/不可得; 见
+    tests/unit/test_relocate_alias_dependency.py。
+    """
+    if job is None:
+        return {
+            "depends": True,
+            "form": "direct",
+            "actual_path": None,
+            "reason_code": DEP_NO_JOB,
+        }
+    kind = str(_job_field(job, "alias_kind", "") or "")
+    if not kind:
+        kind = {"dir_alias": "dir", "file_links": "file"}.get(_job_form(job), "")
+    if not kind and any(str(p or "").strip() for p in (_job_field(job, "alias_paths", ()) or ())):
+        # 历史账 alias_kind/plan.form 双缺但 alias_paths 非空 = 建过逐文件链(linked_job_of
+        # 同款兜底), 按 file 形态保守判, 不因字段缺失静默降级成 direct 放行。
+        kind = "file"
+    form = kind if kind in ("dir", "file") else "direct"
+    verdict = {"depends": False, "form": form, "actual_path": None, "reason_code": DEP_DIRECT_NO_ALIAS}
+    if form == "direct":
+        return verdict
+
+    src = str(_job_field(job, "src", "") or "")
+    dst = str(_job_field(job, "dst", "") or "")
+    anchor = str(_job_field(job, "scope", "") or "") or src
+    landing = _join(save_path, name)
+    has_files = bool(files) and any(str(f or "").strip() for f in files)
+
+    if form == "dir":
+        if _within(anchor, landing):
+            tail = _rel_under(landing, anchor) or ""
+            root_rel = _rel_under(anchor, src) or ""
+            verdict.update(
+                {
+                    "depends": True,
+                    "actual_path": _join(_join(dst, root_rel), tail),
+                    "reason_code": DEP_DIR_REDIRECT,
+                }
+            )
+            return verdict
+        if _norm(save_path) != _norm(src):
+            verdict["reason_code"] = DEP_DIR_UNRELATED
+            return verdict
+        # 等值面: 只有内容根证据能证明「不经别名」才放行; 清单不可得保守计依赖。
+        if not has_files:
+            verdict.update({"depends": True, "reason_code": DEP_FILES_UNAVAILABLE})
+            return verdict
+        if any(_within(anchor, _join(save_path, str(rel))) for rel in files):
+            verdict.update({"depends": True, "reason_code": DEP_DIR_SCOPE_FILE})
+        else:
+            verdict["reason_code"] = DEP_DIR_SIBLING
+        return verdict
+
+    # form == file: 逐文件链接无目录重定向, 只按文件清单交集判定。
+    hit = file_alias_intersects(save_path, files, _job_field(job, "alias_paths", ()) or ())
+    if hit is True:
+        verdict.update({"depends": True, "reason_code": DEP_FILE_INTERSECT})
+    elif hit is None:
+        verdict.update({"depends": True, "reason_code": DEP_FILES_UNAVAILABLE})
+    else:
+        verdict["reason_code"] = DEP_FILE_NO_INTERSECT
+    return verdict
+
+
 def alias_roots_of(jobs: Iterable[RelocateJob]) -> tuple:
     """活动别名根集(删种拦截 D16 的数据源; 纯函数): [(src, job_id, alias_kind, alias_paths), ...]
 
@@ -2413,7 +2538,8 @@ def chain_gate_hits(
     root: str,
     equal_root: str = "",
     *,
-    files_of: Optional[Callable[[str], Sequence[str]]] = None
+    files_of: Optional[Callable[[str], Sequence[str]]] = None,
+    job: Any = None,
 ) -> tuple:
     """删链门/D16 删种拦截**共用候选面**(纯函数): 作用域根上/内的 save_path 集合 + 恰等
     旧根的并列等值面(N5 双判据, 判据单点 under_alias_root)+ 祖先方向候选格
@@ -2452,8 +2578,18 @@ def chain_gate_hits(
     for sp in save_paths or ():
         if not sp:
             continue
-        if under_alias_root(sp, (root, )) is not None or (eq and _norm(sp) == eq):
+        if under_alias_root(sp, (root, )) is not None:
             out.append(sp)
+            continue
+        if eq and _norm(sp) == eq:
+            # 判据来源收敛(计划 26-12-12-2211): 等值面是**候选**, 不再裸按 save_path 等值
+            # 当组内结论 —— 传 job 时先问权威(清单可得则兄弟种子被滤掉, 清单不可得保守
+            # 保留)。job=None(qbapi D16 单点/旧调用面)维持几何并列面, 零行为差。
+            if job is None or alias_dependency_of(
+                job, sp, "",
+                list(files_of(sp) or ()) if files_of is not None else None
+            )["depends"]:
+                out.append(sp)
             continue
         # 0535 祖先方向候选格: save_path 为旧根严格祖先且内容根恰覆盖旧根
         if files_of is not None and eq:

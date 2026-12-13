@@ -831,7 +831,7 @@ def test_relocate_module_precheck_add(tmp_path):
     r = mod.precheck_add(src, "Show")
     assert r["cls"] == "confirm" and r["reasons"][0]["gate"] == "finalize_window", r
     assert _fwd(r["actual_path"]) == _fwd(os.path.join(dst, "Show")) and r["volume_free"] is not None
-    # 收尾窗口(rewritten): confirm 警示删链门永久依赖(D16)
+    # 收尾窗口(rewritten) + 同根兄弟种子: 权威判 dir_sibling, 不再误报删链门永久依赖(D16)
     mod.register_job(
         RelocateJob(
             job_id="j2",
@@ -845,7 +845,7 @@ def test_relocate_module_precheck_add(tmp_path):
         )
     )
     r = mod.precheck_add(src, "Late.Show")
-    assert r["cls"] == "confirm" and r["reasons"][0]["gate"] == "finalize_window"
+    assert r["cls"] == "ok" and r["actual_path"] is None
     # 同名链接覆盖(前段相位 moved): 落点是真硬链接 -> confirm alias_file
     # (前段相位不进分支 1 finalize_window; 收尾窗判据已形态感知(计划 26-11-13-0448 R1-R3):
     #  添加预检目录级双面真值/文件级落点名判定, 删种拦截 R3 文件级按「文件清单 x alias_paths

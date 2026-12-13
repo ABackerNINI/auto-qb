@@ -1267,11 +1267,11 @@ def test_chain_gate_deps_ancestor_lookup_missing_record_returns_empty(tmp_path, 
     real_hits = ru.chain_gate_hits
     probed = []
 
-    def _spy_hits(save_paths, root, equal_root="", *, files_of=None):
+    def _spy_hits(save_paths, root, equal_root="", *, files_of=None, job=None):
         if files_of is not None:
             probed.append("R:/ghost")
             assert files_of("R:/ghost") == [], "不在账上的 save_path -> 空清单"
-        return real_hits(save_paths, root, equal_root, files_of=files_of)
+        return real_hits(save_paths, root, equal_root, files_of=files_of, job=job)
 
     monkeypatch.setattr(ru, "chain_gate_hits", _spy_hits)
     assert mod._chain_gate_deps(job) == []

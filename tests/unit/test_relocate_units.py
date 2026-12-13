@@ -682,9 +682,10 @@ def test_evaluate_add_rows():
     )
     assert r["cls"] == ru.CLS_CONFIRM and r["reasons"][0]["gate"] == "alias_file"
     assert r["actual_path"] == "H:/reloc/S01E01.mkv" and "覆盖" in r["reasons"][0]["text"]
-    # 行 8: 收尾窗口(armed/rewritten, D16 变更承重) -> confirm 警示删链门永久依赖
+    # 行 8: 收尾窗口 + 同根兄弟种子(内容根不在 job.scope 内) -> 静默放行(计划 26-12-12-2211
+    # 权威裁决 dir_sibling: 落原盘不经别名, 不弹确认、actual 不拼迁移组镜像根)
     r = ru.evaluate_add(ru.AddFacts(save_path=S, name="Whatever", jobs=(_dir_job(phase=ru.PHASE_REWRITTEN), )))
-    assert r["cls"] == ru.CLS_CONFIRM and r["reasons"][0]["gate"] == "finalize_window"
+    assert r["cls"] == ru.CLS_OK and r["actual_path"] is None
     # 无 job + 落点是第三方链接 -> confirm 警示
     r = ru.evaluate_add(
         ru.AddFacts(
@@ -957,21 +958,19 @@ def test_evaluate_add_finalize_window_form_aware():
 def test_evaluate_add_finalize_ok_scan_and_link_pending():
     """(3) 的 ok 不即刻返回(先扫完其余 job 的 confirm 面, 宁拦勿漏); 落点是账外链接交分支 4 拦
 
-    - 文件级 job 判「异名」后, 同落点撞后续目录级 job 的旧根面 -> confirm 胜出(不被 (3) 吞);
+    - 文件级 job 判「异名」后, 同落点撞后续目录级 job 的真重定向面 -> confirm 胜出(不被 (3) 吞);
     - 落点本身是链接但不在认领 job 账上(第三方/他组) -> link_pending -> 落到分支 4
       alias_path confirm(不静默放行穿链接写入);
     - 反序同理(confirm 面优先与 job 顺序无关)。
     """
     fjob = _file_job()
-    djob = _dir_job()
-    # 文件级 (3) 放行(R2 落地后等值面不再 confirm)+ 目录级等值面命中: confirm 胜出
-    # (save_path 恰等 src 而落点不在 anchor 内: 目录级账面记 src -> 删链门等值面必命中 =>
-    # confirm; actual 按 D16 契约取账面建模镜像根, 文案走账面/依赖语义不带「经别名」——
-    # 评审轮 2 勘误)。两序的 confirm 都由目录级等值面命中产出(文件级异名放行不拦), 断言通用。
+    # 计划 26-12-12-2211: 同根兄弟种子不再由「save_path 恰等 src」触发 confirm —— 用
+    # scope=save_path 的平铺目录别名构造真重定向面(权威 dir_redirect), 验扫描顺序与竞态。
+    djob = dataclasses.replace(_dir_job(), scope=S)
     r = ru.evaluate_add(ru.AddFacts(save_path=S, name="Other", jobs=(fjob, djob)))
     assert r["cls"] == ru.CLS_CONFIRM and r["reasons"][0]["gate"] == "finalize_window", r
-    assert _fwd(r["actual_path"]) == _fwd(os.path.join(T, "Show"))
-    assert "账面将记在旧根" in _reason_text(r) and "经别名" not in _reason_text(r), r
+    assert _fwd(r["actual_path"]) == _fwd(os.path.join(T, "Other"))
+    assert "经别名" in _reason_text(r), r
     # 反序: 同一结论(job 顺序无关)
     r = ru.evaluate_add(ru.AddFacts(save_path=S, name="Other", jobs=(djob, fjob)))
     assert r["cls"] == ru.CLS_CONFIRM and r["reasons"][0]["gate"] == "finalize_window", r
@@ -1646,8 +1645,10 @@ def test_evaluate_group_receipt_contract_keys():
     )
     assert r["save_path"] == S and r["name"] == "Show" and r["volume_free"] is None  # 非 dir 分支不透卷剩余
     assert r["notes"] == ["落在原盘真实目录, 与别名作用域无交叉"]
+    r = ru.evaluate_add(ru.AddFacts(save_path=S, name="Show", jobs=(_dir_job(phase=ru.PHASE_REWRITTEN), )))
+    assert r["actual_path"] and r["actual_path"].replace("\\", "/").startswith(T)  # 真重定向面给实际落点
     r = ru.evaluate_add(ru.AddFacts(save_path=S, name="Whatever", jobs=(_dir_job(phase=ru.PHASE_REWRITTEN), )))
-    assert r["actual_path"] and r["actual_path"].replace("\\", "/").startswith(T)  # 收尾窗 dir 分支给实际落点
+    assert r["cls"] == ru.CLS_OK and r["actual_path"] is None  # 同根兄弟: 不弹窗不拼镜像根
     r = ru.evaluate_add(
         ru.AddFacts(
             save_path=S,
@@ -1702,7 +1703,7 @@ def test_evaluate_add_flow_faces():
     r = ru.evaluate_add(ru.AddFacts(save_path=S, name="Show", jobs=(done, rewritten)))
     assert r["reasons"][0]["gate"] == "finalize_window"
     r = ru.evaluate_add(ru.AddFacts(save_path=S, name="Other", jobs=(_dir_job(), )))
-    assert r["cls"] == ru.CLS_CONFIRM and r["reasons"][0]["gate"] == "finalize_window"  # D16: 账面记旧根即依赖
+    assert r["cls"] == ru.CLS_OK and r["actual_path"] is None  # 权威 dir_sibling: 同根兄弟不拦不串落点
     r = ru.evaluate_add(ru.AddFacts(save_path=S, name="Other", jobs=(_dir_job(phase=ru.PHASE_MOVED), )))
     assert r["cls"] == ru.CLS_OK  # 前段相位 + 落点不在作用域内 -> 不进分支
     for sp in (S + "/", "R:\\Download\\Testing"):
