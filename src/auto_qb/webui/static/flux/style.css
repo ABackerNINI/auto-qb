@@ -135,6 +135,7 @@
   --modal-w-base: 520px;
   --modal-w-form: 560px;
   --modal-w-add: 860px;
+  --modal-w-structured: 600px; /* 结构化弹窗骨架(计划 26-12-13-1656 D24): 四皮肤同轮补名 */
   --modal-wide-w: 920px;
   --statusbar-h: 34px;
   --shadow-1: 0 1px 2px rgba(0, 0, 0, .16);

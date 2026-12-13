@@ -1155,7 +1155,10 @@ def test_frontend_add_combo_label_clear_mask_and_refit():
     assert '$root.maskDownSelf($event)' in masks[0] and '$root.maskCloseIfArmed(close, ...closeArgs)' in masks[0], \
         ("aq-modal 的遮罩没接「mousedown 记臂位 + mouseup.self 才关」—— @click.self 会被"
          "『拖选文字终点落在遮罩上抬手』误判成点空白关窗; 手势经 $root 回调根方法(读根 _maskArmed)")
-    for name in ("dialogs-mgr.html", "dialogs.html", "popovers.html", "move-dialog.html", "dialog-shell.html"):
+    for name in (
+        "dialogs-mgr.html", "dialogs.html", "popovers.html", "move-dialog.html", "dialog-shell.html",
+        "dialog-structured.html"
+    ):
         txt = open(os.path.join(shared, "tpl", name), encoding="utf-8").read()
         live = re.sub(r"<!--[\s\S]*?-->", "", txt)  # 注释里讲原理不算(只查真接线)
         assert "@click.self" not in live, \
@@ -1175,12 +1178,17 @@ def test_frontend_add_combo_label_clear_mask_and_refit():
             ),
         "popovers.html":
             (
-                ':close="closeMgr"', ':open="metaOpen"', ':close="closeMeta"', ':open="modal.visible"',
-                ':close="resolveModal"', ':close-args="[false]"', ':x="false"', ':open="historyOpen"',
-                ':close="closeHistory"', 'icon-class="ico-history"', '<template #extra>', ':open="kbHelpOpen"',
-                ':close="closeKbHelp"'
+                ':close="closeMgr"', ':open="metaOpen"', ':close="closeMeta"',
+                ':open="modal.visible && modal.kind !== \'structured\'"', ':close="resolveModal"',
+                ':close-args="[false]"', ':x="false"', ':open="historyOpen"', ':close="closeHistory"',
+                'icon-class="ico-history"', '<template #extra>', ':open="kbHelpOpen"', ':close="closeKbHelp"'
             ),
         "move-dialog.html": (':open="moveOpen"', ':close="closeMove"'),
+        "dialog-structured.html":
+            (
+                ':open="modal.visible && modal.kind === \'structured\'"', ':close="dlgCancel"', ':close-args="[false]"',
+                ':x="false"', ":width-class=\"['dlg-modal', 'is-' + modal.dlg.tone, { 'is-wide': modal.dlg.wide }]\""
+            ),
     }
     n_calls = 0
     for name, needles in callsites.items():
@@ -1188,7 +1196,7 @@ def test_frontend_add_combo_label_clear_mask_and_refit():
         for needle in needles:
             assert needle in ctxt, f"{name} 缺 {needle}(对话框没走 <aq-modal>? 手抄外壳回潮)"
         n_calls += ctxt.count("<aq-modal ")
-    assert n_calls == 9, f"<aq-modal> 调用点应 9 处(mgr 两态共用一份), 实数 {n_calls}"
+    assert n_calls == 10, f"<aq-modal> 调用点应 10 处(mgr 两态共用一份), 实数 {n_calls}"
     arm = re.search(r"maskDownSelf\(e\) \{(.*?)\n    \},", dg, re.S)
     assert arm and "e.target === e.currentTarget" in arm.group(1), \
         "dialogs.js::maskDownSelf 必须判 target === currentTarget(只有按在遮罩上才算起手)"
@@ -1580,15 +1588,21 @@ def test_frontend_dialog_shell_single_point():
             ),
         "popovers.html":
             (
-                ':close="closeMgr"', ':open="metaOpen"', ':close="closeMeta"', ':open="modal.visible"',
-                ':close="resolveModal"', ':close-args="[false]"', ':x="false"', ':open="historyOpen"',
-                ':close="closeHistory"', 'icon-class="ico-history"', '<template #extra>', ':open="kbHelpOpen"',
-                ':close="closeKbHelp"', '<template #title><h3>键盘快捷键</h3></template>', 'body-class="kb-help-body"'
+                ':close="closeMgr"', ':open="metaOpen"', ':close="closeMeta"',
+                ':open="modal.visible && modal.kind !== \'structured\'"', ':close="resolveModal"',
+                ':close-args="[false]"', ':x="false"', ':open="historyOpen"', ':close="closeHistory"',
+                'icon-class="ico-history"', '<template #extra>', ':open="kbHelpOpen"', ':close="closeKbHelp"',
+                '<template #title><h3>键盘快捷键</h3></template>', 'body-class="kb-help-body"'
             ),
         "move-dialog.html":
             (
                 ':open="moveOpen"', ':close="closeMove"',
                 ":width-class=\"['add-dialog move-dialog', { 'pop-open': movePathMenu }]\""
+            ),
+        "dialog-structured.html":
+            (
+                ':open="modal.visible && modal.kind === \'structured\'"', ':close="dlgCancel"', ':close-args="[false]"',
+                ':x="false"', ":width-class=\"['dlg-modal', 'is-' + modal.dlg.tone, { 'is-wide': modal.dlg.wide }]\""
             ),
     }
     n_calls = 0
@@ -1596,7 +1610,7 @@ def test_frontend_dialog_shell_single_point():
         for needle in needles:
             assert needle in live[name], f"{name} 缺 {needle}(对话框没走 <aq-modal>? 手抄外壳回潮)"
         n_calls += live[name].count("<aq-modal ")
-    assert n_calls == 9, f"<aq-modal> 调用点应 9 处(mgr 两态共用一份), 实数 {n_calls}"
+    assert n_calls == 10, f"<aq-modal> 调用点应 10 处(mgr 两态共用一份), 实数 {n_calls}"
     assert 'v-if="mgrDef"' in live["popovers.html"], "管理对话框必须 v-if=mgrDef(表驱动单份)"
 
     # 3. 数据表与明细并一的单点

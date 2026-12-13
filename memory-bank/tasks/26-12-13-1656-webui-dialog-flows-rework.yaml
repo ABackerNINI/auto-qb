@@ -56,5 +56,15 @@ events:
   step: ''
   from: ''
   to: 'review 自查闭合对照表: F1(minor, plan:425, 引文逐字 PASS) 悬停过渡规格表 160ms 过时 -> 改为背景/边框/字色/opacity 160ms + 实心钮 filter 亮度反馈 80ms, 减少动效全关; F2(minor, plan:663, 引文逐字 PASS) §08 三皮肤只差外窗圆角/字体 过时 -> 补明 flux 内部方角(元素 0 圆角, 弹窗 14px 切角, 小标签 3px 切角); 两条均本批 CSS 引入的事实性漂移, 全相关当场修, 无 blocker、无敏感面/红线, 末轮 pack 增量 4 行<=30 -> 自查通道允许不重派; 计数 修 2/入池 0/检 2/2/轮 1; 基 f08a075ce39c'
+- time: 2026-12-14 01:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1a 骨架静态面: 新增 dialog-structured.html 分片(79 行)与 structured_dialog.css(403 行, 令牌零字面量/flux 方角切角); 四皮肤 index.html 登记新分片+2脚本+1样式(flux 258/258 不增物理行)、--modal-w-structured:600px 令牌四皮肤同轮、popovers.html 通用框 :open 互斥改 1 行(439 行不变)、ui_prefs.js 登记 prefs 键; 同步 2 处静态守阵针; test.quick 7681 通过/3 跳过, test.ascii 零命中。产品行为 JS 与投递层未动(S1b/S1c)'
+- time: 2026-12-14 02:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1a 合规评审: 3 面只读(正确性/安全/测试缺口)检 3 条(blocker 1 + minor 2)引文 3/3 过全相关全修 —— F1 新分片 width-class 缺冒号致 .dlg-modal 样式全失效(改 :width-class); F2/F3 新分片漏进两处硬编码 aq-modal 守阵清单(补 dialog-structured.html 针+n_calls 9→10); blocker 修复+触敏感面故重派 r2 双复评零新增, 修 3/入池 0/检 3/3/轮 2, 基 dc900457d43f, 558 行'
 hold: ''
-checksum: 34772c526b76f4d703363d6a4ec99e5d2161bd20b51f5b708974055d5dbd965a
+checksum: 98521039ec753427226abcd1212db1790838a6e32bc270388ebba86e65350e32

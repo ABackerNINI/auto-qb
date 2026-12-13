@@ -1,0 +1,79 @@
+<!-- 结构化弹窗骨架(计划 26-12-13-1656 §3.4; S1a 静态骨架, 动作方法由 S1b 的 structured_dialog.js 注入)
+     与通用框共存单例 modal: 本片 :open 认 modal.kind === 'structured', popovers.html 的通用框认 !== 'structured'。
+     不复用 .modal-actions / .modal-details(守阵钉死它们的落点), 页脚用 .dlg-actions 走 #actions 插槽。
+     所有句子来自视图模型 modal.dlg(S1b 按 §3.3 组装), 本片只写结构与插值; 名字段用真实 <wbr> 断行, 禁 v-html。 -->
+<aq-modal :open="modal.visible && modal.kind === 'structured'" :close="dlgCancel" :close-args="[false]" :x="false"
+          :width-class="['dlg-modal', 'is-' + modal.dlg.tone, { 'is-wide': modal.dlg.wide }]">
+  <!-- 标题条: 左条与底色按 tone, 文字来自 modal.dlg.title -->
+  <div class="dlg-strip"><span>{{ modal.dlg.title }}</span></div>
+
+  <!-- 主对象: name 走段数组 + 真实 <wbr>(可断行), count 直接文字; 右侧复制钮 -->
+  <div class="dlg-hero" v-if="modal.dlg.hero">
+    <div class="dlg-name" v-if="modal.dlg.hero.kind === 'name'" :title="modal.dlg.hero.text"><template v-for="(seg, si) in (modal.dlg.hero.segs || [])"><span>{{ seg }}</span><wbr v-if="si < modal.dlg.hero.segs.length - 1"></template></div>
+    <div class="dlg-count" v-else>{{ modal.dlg.hero.text }}</div>
+    <button type="button" class="dlg-copy" :title="modal.dlg.hero.text" @click="dlgCopyHero()">{{ modal.dlg.copyLabel }}</button>
+  </div>
+
+  <!-- 元信息: 数组 join 由视图模型给 " · " 口径, 空数组不渲染 -->
+  <div class="dlg-meta" v-if="modal.dlg.meta && modal.dlg.meta.length">{{ modal.dlg.meta.join(' · ') }}</div>
+
+  <!-- 标签: 站点普通胶囊 / 路径 mono 胶囊; 超出 N 个给展开钮(文案与计数来自视图模型) -->
+  <div class="dlg-chips" v-if="modal.dlg.chips && (modal.dlg.chips.sites.length || modal.dlg.chips.paths.length)">
+    <span class="dlg-chip" v-for="site in modal.dlg.chips.sites" :title="site">{{ site }}</span>
+    <span class="dlg-chip mono" v-for="path in modal.dlg.chips.paths" :title="path">{{ path }}</span>
+    <button type="button" class="dlg-chip more" v-if="modal.dlg.chips.more" :data-aq-tip="modal.dlg.chips.moreTip" @click="dlgToggleChips()">{{ modal.dlg.chips.more }}</button>
+  </div>
+
+  <!-- 正文一段: 通知类 / 进行中类 -->
+  <p class="dlg-lead" v-if="modal.dlg.lead">{{ modal.dlg.lead }}</p>
+
+  <!-- 进行中转圈: role=status, 文案来自视图模型 -->
+  <div class="dlg-prog" v-if="modal.dlg.busy" role="status"><span class="dlg-spin" aria-hidden="true"></span>{{ modal.dlg.busy }}</div>
+
+  <!-- 风险区: 四种色调(error/warn/ok/info)由 data-tone 驱动, 空数组不渲染 -->
+  <div class="dlg-risk" v-if="modal.dlg.blocks && modal.dlg.blocks.length">
+    <div v-for="b in modal.dlg.blocks" class="dlg-block" :data-tone="b.tone">
+      <div class="dlg-block-hd"><span class="t">{{ b.title }}</span><span class="n" v-if="b.note">{{ b.note }}</span></div>
+      <div v-for="r in b.rows" class="dlg-row" :class="{ 'is-text': r.text != null, mono: r.mono }">
+        <span class="g">{{ r.name }}</span>
+        <span class="c" v-if="r.count != null">{{ r.count }}</span>
+        <span class="x" v-else>{{ r.text }}</span>
+      </div>
+      <p class="dlg-ft" v-if="b.foot">{{ b.foot }}</p>
+    </div>
+  </div>
+
+  <!-- 字段区: 单行 input / 多行 textarea 由 f.multiline 决定; 校验结果走 modal.dlg.errors -->
+  <div class="dlg-fields" v-if="modal.dlg.fields && modal.dlg.fields.length">
+    <label v-for="f in modal.dlg.fields" class="dlg-field" :class="{ 'is-error': modal.dlg.errors[f.key] }">
+      <span class="dlg-field-label">{{ f.label }}<span class="u" v-if="f.unit">{{ f.unit }}</span></span>
+      <textarea class="dlg-in" v-if="f.multiline" v-model="f.value" :placeholder="f.placeholder" @input="dlgValidate()" @keyup.enter="dlgEnter()"></textarea>
+      <input class="dlg-in" v-else v-model="f.value" :placeholder="f.placeholder" @input="dlgValidate()" @keyup.enter="dlgEnter()">
+      <span class="dlg-err" v-if="modal.dlg.errors[f.key]">{{ modal.dlg.errors[f.key] }}</span>
+      <span class="dlg-help" v-else-if="f.help">{{ f.help }}</span>
+    </label>
+  </div>
+
+  <!-- 选项区: role=switch 的胶囊; 危险项 / 禁用项(gated)按字段着色; 首项带偏好锁 -->
+  <div class="dlg-opts" v-if="modal.dlg.opts && modal.dlg.opts.length">
+    <div v-for="(o, i) in modal.dlg.opts" class="dlg-opt" :class="{ on: o.checked, danger: o.danger, 'is-gated': o.gated }">
+      <button type="button" class="dlg-opt-main" role="switch" :aria-checked="o.checked" :disabled="o.gated" :data-aq-tip="o.tip" @click="dlgToggleOpt(i)">
+        <i class="dlg-dot" aria-hidden="true"></i><span class="dlg-opt-label">{{ o.label }}</span><span class="dlg-opt-note" v-if="o.note">{{ o.note }}</span>
+      </button>
+      <button v-if="i === 0 && modal.dlg.lock" type="button" class="dlg-lock" :class="{ 'is-on': modal.dlg.lock.value !== null }" :data-aq-tip="modal.dlg.lock.tip" @click="dlgToggleLock()">
+        <svg class="ico ico-sm" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-lock"></use></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 页脚: 左钮(回到原处/补全/先关闭工具)靠左, 取消+第三钮+确认靠右; 确认钮保留 ref=modalOk 接默认焦点 -->
+  <template #actions>
+    <div class="dlg-actions">
+      <button v-if="modal.dlg.left" type="button" class="bt dlg-l" :data-aq-tip="modal.dlg.left.tip" @click="dlgLeft()">{{ modal.dlg.left.text }}</button>
+      <button v-if="modal.dlg.expand" type="button" class="bt dlg-l" :data-aq-tip="modal.dlg.expand.tip" @click="dlgToggleExpand()">{{ modal.dlg.expand.text }}</button>
+      <button v-if="modal.dlg.cancel" type="button" class="bt ghost" @click="dlgCancel()">{{ modal.dlg.cancel }}</button>
+      <button v-if="modal.dlg.extra" type="button" class="bt" :class="modal.dlg.extra.kind" @click="dlgExtra()">{{ modal.dlg.extra.text }}</button>
+      <button ref="modalOk" type="button" class="bt" :class="dlgOkClass" :data-aq-tip="modal.dlg.ok.tip" :disabled="modal.dlg.ok.disabled" @click="dlgOk()">{{ modal.dlg.ok.text }}</button>
+    </div>
+  </template>
+</aq-modal>

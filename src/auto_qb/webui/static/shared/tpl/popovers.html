@@ -86,7 +86,7 @@
           <button class="bt primary" @click="closeMeta">完成</button>
       </template>
     </aq-modal>
-    <aq-modal :open="modal.visible" :close="resolveModal" :close-args="[false]" :x="false"
+    <aq-modal :open="modal.visible && modal.kind !== 'structured'" :close="resolveModal" :close-args="[false]" :x="false"
               :icon="modal.icon || (modal.danger ? '#i-warn' : '#i-info')" :title="modal.title"
               :width-class="[modal.cls, { danger: modal.danger, wide: modal.wide, strip: modal.strip }, modal.tone && 'tone-' + modal.tone]">
         <!-- cls(2026-10-19): 按对话框定制形态的附加类名(如重命名 rename-dialog 宽档);

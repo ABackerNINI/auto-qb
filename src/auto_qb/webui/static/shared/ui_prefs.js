@@ -59,6 +59,9 @@ const PREF_KEYS = [
   /* 删除框汇报项锁定值(delete_flow.js::_delLockRead/_delLockWrite 读写点;
    * 计划 26-12-12-1431 §3.7): "on" | "off", 缺键 = 未锁定, 用内置默认(勾选) */
   "autoqb.ui.delReannounce",
+  /* 转移确认「仅本次保留源种子」锁(计划 26-12-13-1656 §3.3; structured_dialog.js 占位,
+   * S1b 的 dlgToggleLock 读写): null = 未锁定, true/false = 用户勾选态 */
+  "autoqb.ui.transferKeepSource",
   /* 列状态意图存储(app.js:395 键, app.js:721-725 读 / columns_persist.js:78 唯一写漏斗;
    * v3/v4 遗留键经 LEGACY_COLS_KEYS 迁移, 不带走) */
   "autoqb_cols_v5",
