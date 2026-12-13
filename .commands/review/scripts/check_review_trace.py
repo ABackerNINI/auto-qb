@@ -210,6 +210,14 @@ SELFCHECK_PRESENT_RE = re.compile(r"自查\s*(?:\d|\?|行|[^\s·]+\s*行)")
 # `自查 120 行` 同样要被剔除, 否则会以批行数身份漏过形状校验。
 SELFCHECK_FIELD_RE = re.compile(r"自查\s*\d+\s*行")
 
+# 复评后修复行数(计划 26-12-13-1355 D14): trailer 的信息字段, 不判红。它的值形如 `<N> 行`,
+# 采批 `<N> 行` 前必须与自查字段一并整段剔除, 否则「只写了复评后修 N 行」会被冒名顶替成批行数。
+REREVIEW_FIX_RE = re.compile(r"·\s*复评后修\s*(\d+)\s*行")
+REREVIEW_FIX_FIELD_RE = re.compile(r"复评后修\s*\d+\s*行")
+# 落后笔数(计划 26-12-13-1355 D8): trailer 的信息字段, 由打印 trailer 的命令现算, 不判红;
+# 本地态/离线时写「不可核实」。齐平字段(弱校验)已由 trailer 生成器停用, 本正则只识别不拦。
+BEHIND_RE = re.compile(r"·\s*落后\s*(?:\d+|不可核实)")
+
 # 自查失败的统一出路(计划 26-11-29-0135 D8; 去留口径按 26-12-13-1355 D6): 声明与 pack 现算对不上时重取
 # 新基, 去留由 pack 去向行给(首轮后可自查闭合或复评一轮, 复评后直接收批) —— 不再写死「重派复评」。
 # 与 pack 去向行(review_snapshot.selfcheck_line, 判定同引 review_content.resolve_after_fix)同口径:
@@ -412,7 +420,7 @@ def decide(count: int,
         line = review.group(1)
         # 采批行数用剔除自查字段后的副本(模块头「自查判据」末段): `· 自查 30 行` 也匹配 LINES_RE,
         # 不剔除的话「没写批 `<N> 行`、只写了自查」会被当成批声明放行(采集污染), 其余字段仍读原行。
-        batch_line = SELFCHECK_FIELD_RE.sub("", line)
+        batch_line = REREVIEW_FIX_FIELD_RE.sub("", SELFCHECK_FIELD_RE.sub("", line))
         if count > CEILING:
             # 超限判据只认派发(0441 D1): `· 分面` 降级为信息字段(D8), 不再是合法通路 —— 原「分面」条件已删。
             dispatch = DISPATCH_RE.search(line)

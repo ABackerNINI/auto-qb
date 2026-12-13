@@ -1,36 +1,35 @@
-"""派遣单与三钉机检: dispatch / verify(计划 26-11-29-0639 机件二 / 机件三, B2)。
+"""开轮命令与三钉机检: dispatch / verify(计划 26-11-29-0639 B2, 26-12-13-1355 第 2 批改写)。
 
 落点(与 B1 共用批目录, 控制面 reviewer 不可写):
   .review-cache/findings/<anchor12>/
     control/
-      dispatch.md      <- 派遣单(契约/三钉/纪律/清单/裸 python 自检行)
+      dispatch.md      <- 派遣单(契约/三钉/阅读范围/加固类约定/纪律/清单)
       manifest.txt     <- 控制面清单: 逐文件 sha256 + 存在性集合(条件2 基线)
+      manifest.sha256  <- 开轮另存的外部锚(D5): manifest.txt 的 sha256, 收轮缺省读它
       status.txt       <- 工作树基线: 路径清单 + 逐脏文件 blob 指纹(条件3 基线)
       cache.txt        <- 缓存基线: .review-cache 全树快照(条件4 基线)
       ledger.json      <- 单一累积台账(B1), 本命令只登记本轮 run 与 verify/void
-    r<N>/inbox/        <- reviewer 唯一可写面
+    r<N>/inbox/        <- reviewer 唯一可写面(findings-<face>.json; 开工自检已退役, 不写 pre)
+    r<N>/brief-<for>.md <- 复评轮自动带上的上轮清单(D1, 复用 review_handoff 的 brief)
 
 子命令:
-  dispatch [--kind review|rereview] [--faces 正确性,安全] [--base <rev>] [--batch B] [--root DIR]
-      kind 只有两种(计划 26-12-13-1355 D6: 定点核验已并入复评): 首轮 review, 其后一律 rereview;
-      传 --kind verify 报用法错误 rc=2 并提示改用 rereview(旧台账里的 verify 轮照常解析, 只是不计轮)。
-      建 control/ 与 r<N>/inbox/(N = 台账当前轮 + 1, 台账不存在建 r1, 绝不复用旧轮);
-      前置校验: 台账最新轮仍「非 void 且 post 不是 pass|unverified」-> rc=2 拒开新轮
-      (verify 只锚最新轮, 开了新轮旧轮就再没有脚本路径补 post 或落 void; 坑 review-void-before-redispatch);
-      落三份基线; 台账写 runs.<N>={kind, faces, void:false, verify:{}};
-      按 mtime 裁剪批目录(保留最近 20 个, 本批恒保留);
-      stdout 打印派遣单路径 / inbox 绝对路径 / `CONTROL-MANIFEST <anchor12>/r<N> <sha256>` 一行。
-      manifest 的 sha256 = manifest 全表内容哈希, 交主 agent 持有作外部锚(不落 control/)。
+  dispatch [--kind review|rereview] [--faces 正确性,安全] [--base <rev>] [--batch B] [--root DIR] [--seam]
+      **开轮自带 pack(D1)**: 先调 review_pack.run_pack 现算锚点/规模/分档/基哈希并拍快照, 再落派遣单,
+      一个调用完成「pack + 派遣单」; 同步与全量闸门只在批首做一次, 开轮不检查落后(D8)。
+      人数与面由脚本按固定表定(D3): review_content.dispatch_faces(total, sensitive), --faces 只作覆盖口;
+      派发 K 写进台账 runs.<N>.派发 供 trailer 用。kind 只有 review / rereview(verify 退役, rc=2);
+      建 control/ 与 r<N>/inbox/(N = 台账最大轮 + 1, 不复用旧轮);
+      前置校验: 台账最新轮仍「非 void 且 post 不是 pass|unverified」-> rc=2 拒开新轮(坑 review-void-before-redispatch);
+      --kind rereview 轮自动落 brief-rereview.md; --seam 给派遣单加接缝终审段(D13);
+      修复后去向(D7): 有已收轮且工作区有修复时, ledger_facts + resolve_after_fix 判去向 ——
+      selfcheck / close 直接打印整行 trailer(自查行 / 复评后修复行 + 现算落后笔数), 不开新轮;
+      rereview 改开复评轮。stdout 打印 `CONTROL-MANIFEST <anchor12>/r<N> <sha256>` 作外部锚备份。
   verify --phase pre|post [--control-manifest <sha256>] [--batch B] [--root DIR]
-      pre : HEAD == 单上 head; base_hash == 单上值; 现查 ls-remote 判定分支态三态 ——
-            远端态且 HEAD..tip > 0 STOP; 三态与单上记录不符(态翻转) STOP; 离线 -> 「无法核实」rc=0;
-            本地态只验该 ref 不存在(用于翻转检测), 不比对 tip。
-      post: 同 pre 的 HEAD / base_hash; 必须传 --control-manifest(未传 STOP);
+      pre : (排障命令, 派遣单已不引用) HEAD/base_hash/三态探针核验, 离线记 unverified 放行。
+      post: 外部锚缺省读 control/manifest.sha256(D5), 显式 --control-manifest 优先;
             控制面哈希比对前先剥掉本 run 的 verify.*(幂等); 四条判红条件任一命中即红 ->
-            原子写 runs.<N>.void = true(判红后唯一允许的写入); 判红优先于开工自检证据闸
-            (越界清单不得被"缺 pre"短路吞掉); 开工自检首行 STOP / 缺失 = 该轮不可信, 作废(void)
-            后 STOP; 首行 无法核实(离线) = 按 unverified 放行(counts 接受该态), 不留僵尸轮;
-            探针三态翻转 -> 打 anomaly 交人工; 远端正常推进只打印; 判绿写 verify.<phase>。
+            原子写 runs.<N>.void = true; 开工自检已退役(D10): 不读 pre-<face>.txt, 不因缺它作废;
+            探针离线记 unverified 放行; 态翻转记 anomaly 并作废; 远端正常推进只打印。
       输出三态一行: PASS / STOP <原因> + <下一步> / 无法核实 <原因>。
       退出码: 0 通过(含无法核实) / 1 STOP(含判红与 anomaly) / 2 用法与环境错误。
 
@@ -38,8 +37,8 @@
   1) base_hash 变; 2) control/ 与外部锚不符; 3) 相对 status.txt 出现可评面新路径或指纹变;
   4) 相对 cache.txt 的 .review-cache 全树变化(排除本批 control/ + 本 run inbox/ + 本 run brief-*.md)。
 
-零改动面: review_pack.py / review_snapshot.py / review_content.py / check_review_trace.py(只 import),
-          review_handoff.py(B1 既有行为不动, 只复用其批键/台账/裁剪 helper)。
+改动面: review_pack.py 抽 run_pack 供开轮调用; review_handoff.py 加 build_trailer/counts_of 供 trailer 生成
+        (第 3 批复用); review_dispatch.py 自助开轮; check_review_trace.py 认 `· 复评后修`/`· 落后` 信息字段。
 """
 
 from __future__ import annotations
@@ -56,7 +55,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from review_content import (  # noqa: E402
-    SNAPSHOT_CACHE_PREFIX, _counted, generated_paths, sensitive_batch,
+    DEST_CLOSE,
+    DEST_REREVIEW,
+    DEST_SELFCHECK,
+    FACTS_COLLECTED,
+    SNAPSHOT_CACHE_PREFIX,
+    _counted,
+    dispatch_faces,
+    generated_paths,
+    resolve_after_fix,
+    sensitive_batch,
 )
 from review_handoff import (  # noqa: E402
     _batch_dir,
@@ -72,10 +80,16 @@ from review_handoff import (  # noqa: E402
     _snapshot_entry_soft,
     _snapshot_meta,
     _write_ledger,
+    build_trailer,
+    cmd_brief,
     cmd_counts,
     cmd_ingest,
+    ledger_facts,
 )
-from review_pack import DEFAULT_WINDOW, _load_gate_lines, _match_rule, _resolve_root  # noqa: E402
+from review_pack import (  # noqa: E402
+    DEFAULT_WINDOW, _load_gate_lines, _match_rule, _resolve_root, anchor_commit, run_pack,
+)
+from review_snapshot import SELFCHECK_LINE_LIMIT  # noqa: E402
 
 KINDS = ("review", "rereview")  # 定点核验(kind=verify)已并入复评: 首轮 review, 其后一律 rereview(计划 26-12-13-1355 D6)
 PROBE_STATES = ("remote", "local", "offline")
@@ -99,6 +113,9 @@ PIN_KEYS = (
     "INBOX",
 )
 MANIFEST_NAME = "manifest.txt"
+# 开轮时另存的外部锚(D5): control/ 里放 manifest.txt 的 sha256, 收轮命令缺省读它; 清单哈希显式跳过
+# 这个文件自身(否则 manifest 内容含锚、锚又取自 manifest, 自咬无解)。外部锚只在开轮 stdout 打印一次备份。
+MANIFEST_HASH_NAME = "manifest.sha256"
 PRINT_LIMIT = 10  # 判红/放行清单最多逐行打印条数(其余给总数)
 GIT_TIMEOUT = 60  # 所有 git 子进程的硬超时(秒): 派遣/核验不得因网络或大仓无限挂
 FACE_RE = re.compile(r"[\w\u4e00-\u9fff-]+")  # 面名白名单: 字母/数字/下划线/中文/连字符
@@ -369,9 +386,15 @@ def _control_files(control_dir: Path) -> list[str]:
 
 
 def _manifest_text(control_dir: Path, overrides: dict[str, bytes] | None = None) -> str:
-    """控制面清单: 存在性集合 + 逐文件 sha256(manifest.txt 自身记 "-", 由外部锚兜底)。"""
+    """控制面清单: 存在性集合 + 逐文件 sha256。
+
+    manifest.txt 自身记 "-" 由外部锚兜底; manifest.sha256(开轮另存的外部锚, D5)也跳过 —— 它的内容
+    就是 manifest.txt 的哈希, 收进清单会与锚互咬(清单含锚、锚取自清单), 无确定解。两文件都被
+    verify post 的哈希比对自然隔离: 外部锚读 sidecar, manifest 比对读清单本身。
+    """
     files = set(_control_files(control_dir)) | set(overrides or {})
     files.discard(MANIFEST_NAME)
+    files.discard(MANIFEST_HASH_NAME)
     names = sorted(files | {MANIFEST_NAME})
     lines = [
         f"# control manifest ({len(names)} 个文件)",
@@ -482,6 +505,8 @@ def _dispatch_text(
     sensitive: list[str],
     red: list[str],
     generated: list[str],
+    total_lines: int = 0,
+    seam: bool = False,
 ) -> str:
     run_key = f"r{run_no}"
     pins = {
@@ -502,18 +527,13 @@ def _dispatch_text(
         "local": f"ls-remote 成功但远端没有 refs/heads/{branch}(本地态)",
         "offline": "ls-remote 本身失败(离线/远端不可达, 派遣时无法核实 tip)",
     }[probe]
-    check_cmd = (
-        f'python "{(root / DISPATCH_REL).as_posix()}" verify --phase pre '
-        f'--root "{root.as_posix()}" --batch {anchor12}'
-    )
     lines = [
         f"# 评审派遣单 {anchor12}/{run_key} ({kind})",
         "",
         _pins_block(pins),
         "",
         "## 只读契约(唯一写面)",
-        f"- 禁止一切写操作; **唯一例外** = 写 `{inbox.as_posix()}/` 内的文件"
-        "(findings-<face>.json 与 pre-<face>.txt)。",
+        f"- 禁止一切写操作; **唯一例外** = 写 `{inbox.as_posix()}/` 内的 findings-<face>.json。",
         "- **零发现也必须交 `[]`**(没写文件与零发现无法区分, 会变成无限重派)。",
         "- control/ 与缓存其余路径一律不可写; 越界由 verify post 判红, 该轮作废重派。",
         "",
@@ -527,6 +547,17 @@ def _dispatch_text(
         "## 可评文件清单",
         *_bullets(files),
         "",
+        "## 阅读范围(计划 26-12-13-1355 D16)",
+        f"- 读哪些: 上方「可评文件清单」{len(files)} 个文件, 每个评审者读整批(不按文件组切段)。",
+        f"- 读多少: 本批实算 {total_lines} 行; 超限只多派评审者, 不切段(D3)。",
+        "- 不读什么: 「不报清单」里的记账类/生成物、.review-cache/、control/ 控制面、台账与旧轮 findings; "
+        "红线文件(config.yml / auto-qb-data/)只认路径不读内容(出现即停)。",
+        f"- 取法: `git -c core.quotepath=off diff {base_rev} -- <path>`(工作树改动不在提交里, 不用 git show)。",
+        "",
+        "## 加固类约定(计划 26-12-13-1355 D12)",
+        "- 加固类建议属于本批范围, 不算计划外缺陷: relevance 标「相关」, severity 不低于 minor;",
+        "- 不受「只报本次改动引入的问题」限制 —— 照报并给修法, 入账初值即修(主 agent 不同意才改)。",
+        "",
         "## 敏感面与红线",
         "### 安全敏感面(命中即重点看, 不豁免评审)",
         *_bullets(sensitive),
@@ -536,8 +567,7 @@ def _dispatch_text(
         "",
         "## git diff 取法",
         f"- 全批: `git -c core.quotepath=off diff {base_rev} -- .`",
-        "- 单文件: `git -c core.quotepath=off diff "
-        f"{base_rev} -- <path>`",
+        f"- 单文件: `git -c core.quotepath=off diff {base_rev} -- <path>`",
         "- 只看改动行: 加 `--unified=3`; 不要用 `git show` 代替(工作树改动不在提交里)。",
         "",
         "## 不报清单(已排除)",
@@ -545,7 +575,7 @@ def _dispatch_text(
         "memory-bank/tasks/ · memory-bank/active-context/ · memory-bank/testing/*baselines/ · "
         "memory-bank/reports/attachments/legacy-review4/ · .review-cache/。",
         *_bullets([f"生成物: {p}" for p in generated], empty="生成物清单: 无(本仓库无 gen_all 清单)"),
-        "- 本批台账与旧轮 findings 不重报; 只报本次改动引入的问题。",
+        "- 本批台账与旧轮 findings 不重报; 只报本次改动引入的问题(加固类除外, 见上)。",
         "",
         "## findings schema(数组; 零发现交 `[]`)",
         "```json",
@@ -566,8 +596,16 @@ def _dispatch_text(
         "## 交件面(绝对路径)",
         f"- inbox: `{inbox.as_posix()}`",
         f"- 逐面 findings: {', '.join(f'{inbox.as_posix()}/findings-{face}.json' for face in faces)}",
-        f"- 逐面 pre 判据行: {', '.join(f'{inbox.as_posix()}/pre-{face}.txt' for face in faces)}",
         "",
+    ]
+    if seam:
+        lines += [
+            "## 接缝终审(收口批旗标 --seam, 计划 26-12-13-1355 D13)",
+            "- 只看跨批接缝: 接口/数据结构漂移、同一机制两套、测试面遗漏、偏离计划; 不重评已评代码。",
+            "- 本轮发现只报上述四类接缝问题; 已评过的代码不重复报, 零接缝发现照交 `[]`。",
+            "",
+        ]
+    lines += [
         "## 指路四件",
         f"- 档案: `memory-bank/`(本批评审记录与交接单在此, 按目录内索引找)",
         f"- 计划: `{PLAN_REL}`",
@@ -580,15 +618,7 @@ def _dispatch_text(
         "- 禁 pytest / 禁 uv(本仓 uv trampoline 有坏掉的先例)。",
         "- 任何命令预期 <= 2 分钟; 超时就停手并在回报里说明, 不要反复重试。",
         "- 不提交, 不 sync, 不改任何文件(除 inbox)。",
-        "",
-        "## pre 自检(裸 python, 不走 commands wrapper 的 uv 通道)",
-        "```",
-        check_cmd,
-        "```",
-        "- 先跑它, 把结果的**首行**写进 `pre-<face>.txt`: 只有 PASS 开头才算有效开工证据。",
-        "- **STOP / 无法核实 也必须写进该文件首行** —— 它是 post 判定本轮有效性的唯一证据。",
-        "- STOP = 该轮作废重派; 无法核实(离线) = 按 unverified 放行, 仍可交件。",
-        "- 输出 STOP 就停手回报, 不要开始审读。",
+        "- 开工自检已退役(D10): 不跑 pre、不写 pre-<face>.txt; 交件只看 findings-<face>.json。",
     ]
     return "\n".join(lines) + "\n"
 
@@ -653,78 +683,163 @@ def _valid_faces(raw: str | None) -> list[str]:
     return list(dict.fromkeys(faces))  # 去重保序: 重复面不得要求两份同名 pre 文件
 
 
+def _behind_count(root: Path, branch: str, tip: str, probe: str) -> int | None:
+    """现算 HEAD 落后远端笔数(D8): 仅 remote 态且 tip 可比时给实数; 本地态/离线给 None(不可核实)。
+
+    打印 trailer 的命令现算它(随提交进 git 历史供两周复查分组); 不据此判红 —— 齐平字段已退役,
+    落后只是信息字段。
+    """
+    if probe != "remote" or not tip:
+        return None
+    proc = _git(root, "rev-list", "--count", f"HEAD..{tip}")
+    if proc.returncode != 0:
+        return None
+    return int(proc.stdout.decode("ascii", "replace").strip() or "0")
+
+
+def _destination(root: Path, anchor12: str, info: dict, behind: int | None) -> tuple[str | None, str | None]:
+    """修复后去向(D7) -> (去向, trailer 或 None)。
+
+    selfcheck / close 给出整行 trailer, 调用方只打印不开新轮; rereview 给出 (DEST_REREVIEW, None),
+    调用方据此开复评轮(即便用户传的是 --kind review)。未收轮、没有台账、台账不可读、工作区无修复
+    都给 (None, None): 不下结论, 按普通开轮处理(fail-closed)。
+    """
+    state, rounds, blocker_fix = ledger_facts(root, anchor12)
+    if state != FACTS_COLLECTED:
+        return None, None
+    inc = info.get("increment")
+    if not isinstance(inc, int) or isinstance(inc, bool):
+        inc = None
+    if not ((inc or 0) > 0 or blocker_fix > 0):
+        return None, None
+    red = info.get("red") or []
+    blocked = f"本批触红线: {', '.join(red[:3])}" if red else None
+    dest, _reason = resolve_after_fix(rounds, inc, blocker_fix > 0, SELFCHECK_LINE_LIMIT, blocked=blocked)
+    if dest == DEST_SELFCHECK:
+        return dest, build_trailer(root, anchor12, selfcheck_lines=inc, behind=behind)
+    if dest == DEST_CLOSE:
+        return dest, build_trailer(root, anchor12, rereview_fix_lines=inc, behind=behind)
+    return dest, None  # DEST_REREVIEW: 开复评轮
+
+
 def cmd_dispatch(args: argparse.Namespace) -> int:
     root = _resolve_root(args.root, require_git=True)
-    anchor12, _ = _resolve_batch(root, args.batch)
+    # 用法错误先于任何写入(零副作用): kind / faces 先校验, 再跑自带 pack
     kind = args.kind
     if kind not in KINDS:
         _die(f"--kind 非法: {kind!r}", f"改用 {'|'.join(KINDS)} 之一")
-    faces = _valid_faces(args.faces)
+    override = _valid_faces(args.faces) if args.faces is not None else None
+    seam = bool(getattr(args, "seam", False))
 
+    if args.base is None and not anchor_commit(root):
+        _die("仓库还没有任何提交且未给 --base —— 无批可言", "先提交一笔, 或显式 --base <rev>")
+
+    # 拒开零副作用前置校验(code-review 评审 C2): run_pack 会拍快照(有副作用), 先用只读台账判定
+    # 最新轮是否已闭合。锚点口径与 run_pack 之后的权威 _resolve_batch 一致: --batch 走解析;
+    # 无 --batch 但给了 --base 时按 run_pack 拍快照的 base(rev-parse --verify 解析)前 12 位;
+    # 只有两者都没给才取 anchor_commit 前 12 位。全程不落盘、不提前建批目录。
+    # --base 解析失败时这里跳过, 交给后续 run_pack 报错(与它同一解析法, 不抢它的错误文案)。
+    if args.batch:
+        early_anchor12, _ = _resolve_batch(root, args.batch)
+    elif args.base:
+        base_proc = _git(root, "rev-parse", "--verify", args.base)
+        early_anchor12 = (base_proc.stdout.decode("ascii", "replace").strip()[:12] if base_proc.returncode == 0 else "")
+    else:
+        anchor = anchor_commit(root)
+        early_anchor12 = anchor[:12] if anchor else ""
+    if early_anchor12:
+        early_ledger = _ledger_path(root, early_anchor12)
+        if early_ledger.is_file():
+            # 开新轮的前提(坑 review-void-before-redispatch 的守阵): verify 只锚台账最新轮, 开了新轮
+            # 旧轮就再没有脚本路径能补 post 或落 void。拒开时把两条出路一起写进失败行, 免得反复重试。
+            blocked_round = _open_round_blocker(_load_ledger(early_ledger, create=False).get("runs") or {})
+            if blocked_round:
+                stale_key, stale_state = blocked_round
+                _die(
+                    f"台账最新轮 {stale_key} 还是「非 void 且无 post」(post={stale_state or '缺失'}), 拒开新轮",
+                    "评审者还活着就等它交件并走完 post 与 ingest; 确定弃用它, 趁它还是台账最新轮先跑 "
+                    f"commands run review.dispatch.verify --phase post --control-manifest "
+                    f"<{stale_key} 派遣单打印的 sha256> 闭合它(守阵判红或 anomaly 判 void, 证据有效判 pass), "
+                    "再重跑本命令开新轮",
+                )
+
+    # 开轮自带 pack(计划 26-12-13-1355 第 2 批): 一个调用完成 pack + 派遣单。
+    # 同步与全量闸门只在本批首轮做一次(D8), 这里不检查落后 —— 复评轮更不再查(pre 已退役, post 只报告)。
+    pack = run_pack(root, args.base)
+    base_rev = pack["base"]
+    base_hash = pack["base_hash"]
+    total = pack["total"]
+
+    # 权威锚点在 pack 之后解析(run_pack 刚把本锚点写成快照末条): 派生批目录/台账路径供开轮落盘。
+    anchor12, _ = _resolve_batch(root, args.batch)
     batch_dir = _batch_dir(root, anchor12)
     control_dir = batch_dir / "control"
     ledger_path = _ledger_path(root, anchor12)
-
-    # 台账先读(rc=2 全部发生在任何写入之前)
     peek = _load_ledger(ledger_path, create=True, anchor=anchor12, base_hash="")
-    # 开新轮的前提(坑 review-void-before-redispatch 的守阵): verify 只锚台账最新轮, 开了新轮旧轮就
-    # 再没有脚本路径能补 post 或落 void。拒开时必须把两条出路一起写进失败行, 否则用户只会反复重试。
-    blocked = _open_round_blocker(peek.get("runs") or {})
-    if blocked:
-        stale_key, stale_state = blocked
+
+    # C2 第二道闸: 早期校验按多种锚点口径派生批键, 权威锚点解析后再只读复校一次, 堵住
+    # --base != anchor_commit 等口径缝隙(早期查的可能是别的批, 权威批的未闭合轮会漏判)。
+    # 此处在 pack 之后、快照可能已拍, 但覆盖的是早期漏判的缝隙, 不再放行带未闭合轮的开轮。
+    blocked_round = _open_round_blocker(peek.get("runs") or {})
+    if blocked_round:
+        stale_key, stale_state = blocked_round
         _die(
             f"台账最新轮 {stale_key} 还是「非 void 且无 post」(post={stale_state or '缺失'}), 拒开新轮",
             "评审者还活着就等它交件并走完 post 与 ingest; 确定弃用它, 趁它还是台账最新轮先跑 "
             f"commands run review.dispatch.verify --phase post --control-manifest "
-            f"<{stale_key} 派遣单打印的 sha256> 闭合它(缺开工自检证据或已是 anomaly 判 void, 证据有效判 pass), "
+            f"<{stale_key} 派遣单打印的 sha256> 闭合它(守阵判红或 anomaly 判 void, 证据有效判 pass), "
             "再重跑本命令开新轮",
         )
-    anchor, base_hash = _snapshot_meta(root, anchor12)
+
     if not base_hash:
         base_hash = str(peek.get("base_hash") or "")
     if not base_hash:
         _die(
             "无法确定 base_hash(snapshot 末条缺值且台账无记录)",
-            "先跑 commands run review.pack, 或显式 --batch 指向已有台账的批",
+            "检查 .review-cache/snapshot.json 后重跑本命令(pack 会现算基哈希)",
         )
-    run_no = _run_no_next(peek.get("runs") or {})
-
-    entry = _snapshot_entry_soft(root)
-    anchor_full = ""
-    if isinstance(entry, dict):
-        raw_anchor = entry.get("anchor")
-        if isinstance(raw_anchor, str) and raw_anchor.strip().lower()[:12] == anchor12:
-            anchor_full = raw_anchor.strip().lower()
-    base_input = args.base or anchor_full
-    if not base_input:
-        _die("无法确定评审 base 修订", "先跑 commands run review.pack, 或显式 --base <rev>")
-    proc = _git(root, "rev-parse", "--verify", "--quiet", f"{base_input}^{{commit}}")
-    if proc.returncode != 0:
-        _die(f"--base 修订不存在: {base_input}", "给一个仓库内可解析的 commit / 分支 / 标签")
-    base_rev = proc.stdout.decode("ascii", "replace").strip().lower()
 
     head = _head(root)
     branch = _branch(root)
     probe, tip, _probe_reason = _probe(root, branch)
 
+    # 修复后去向(D7): 仅首轮 kind=review 时判; 命中自查/收批就只打印 trailer, 不开新轮。
+    # 落后笔数在打印 trailer 时现算(D8); 本地态/离线给「不可核实」, 不判红。
+    if kind == "review":
+        behind = _behind_count(root, branch, tip, probe)
+        dest, trailer = _destination(root, anchor12, pack.get("info") or {}, behind)
+        if trailer is not None:
+            print("去向: 修复后收批(不发新派遣单)")
+            print(trailer)
+            print("提示: 把上面 Review: 整行逐字写进提交信息; 落后笔数为信息字段, 不判红")
+            return 0
+        if dest == DEST_REREVIEW:
+            print("[note] 去向: 复评一轮(修了 blocker 或超自查阈值), 改开 rereview 轮")
+            kind = "rereview"
+
+    # 人数与面由脚本定(D3): dispatch_faces 固定表, --faces 只作覆盖口; 派发 K 写进台账供 trailer 用
+    faces = override if override is not None else list(dispatch_faces(total, bool(pack["sensitive"])))
+    run_no = _run_no_next(peek.get("runs") or {})
+    run_key = f"r{run_no}"
+
     entries = _status_entries(root)
     gen = generated_paths(root)
     files = _reviewable_files(root, base_rev, entries, gen)
     red_lines, _warn_lines = _load_gate_lines(root)
-    # status 码 `??` = 未跟踪: 敏感面对未跟踪的代码/配置文件看全文, 已跟踪的只看新增行
     untracked = {path for code, path in entries if code == "??"}
     sensitive, red = _sensitive_hits(root, base_rev, files, untracked, red_lines)
     generated = sorted(gen)
 
+    anchor, _ = _snapshot_meta(root, anchor12)
     ledger = _load_ledger(ledger_path, create=True, anchor=anchor, base_hash=base_hash)
     if anchor:  # 空壳台账(0 字节/{}): anchor 取 snapshot 的 40 位全值, 不是 12 位批键
         ledger["anchor"] = anchor
     if not ledger.get("base_hash"):
         ledger["base_hash"] = base_hash
-    run_key = f"r{run_no}"
     ledger.setdefault("runs", {})[run_key] = {
         "kind": kind,
         "faces": list(faces),
+        "派发": len(faces),
         "void": False,
         "verify": {},
     }
@@ -750,6 +865,8 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         sensitive,
         red,
         generated,
+        total_lines=total,
+        seam=seam,
     )
     status_text = _status_text(root, anchor12, run_no, entries)
 
@@ -766,15 +883,21 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         _write_text(control_dir / "cache.txt", cache_text)
         manifest_text = _manifest_text(control_dir, {ledger_path.name: ledger_bytes})
         _write_text(control_dir / MANIFEST_NAME, manifest_text)
+        manifest_hash = _sha256_bytes(manifest_text.encode("utf-8", "surrogateescape"))
+        _write_text(control_dir / MANIFEST_HASH_NAME, manifest_hash + "\n")  # 另存外部锚(D5), 收轮缺省读它
         _write_text(ledger_path, ledger_bytes.decode("utf-8", "surrogateescape"))  # 台账最后落
     except OSError as exc:
         if created_batch:
             shutil.rmtree(batch_dir, ignore_errors=True)  # 失败不留半成品批目录
         _die(f"派遣单落盘失败: {exc}", "检查 .review-cache/findings 目录权限后重试")
 
+    # 复评轮自动带上轮清单(D1): brief 落在台账当前轮(刚写入的 run), 直接复用 handoff 的 brief 逻辑
+    if kind == "rereview":
+        cmd_brief(argparse.Namespace(for_="rereview", batch=anchor12, root=args.root))
+
     print(f"派遣单: {_flat(dispatch_path)}")
     print(f"inbox: {_flat(inbox)}")
-    print(f"CONTROL-MANIFEST {anchor12}/{run_key} {_sha256_bytes(manifest_text.encode('utf-8', 'surrogateescape'))}")
+    print(f"CONTROL-MANIFEST {anchor12}/{run_key} {manifest_hash}")
     return 0
 
 
@@ -975,12 +1098,27 @@ def cmd_verify_post(
     ledger_path: Path,
     run: dict,
 ) -> int:
+    # 外部锚缺省读开轮另存的 sidecar(D5); 显式 --control-manifest 优先(排障/备份用)。
+    # 两者都没有才 STOP —— 不再要求 agent 手工转交哈希。
     anchor = args.control_manifest
+    batch_dir = _batch_dir(root, anchor12)
+    control_dir = batch_dir / "control"
     if not anchor:
-        return _stop(
-            "--control-manifest 未传(post 不认 control/ 里的自证清单, 只认外部锚)",
-            "把 dispatch 打印的 CONTROL-MANIFEST 行末 sha256 传入 --control-manifest 重试",
-        )
+        sidecar = control_dir / MANIFEST_HASH_NAME
+        if sidecar.is_file():
+            raw = _read_text_soft(sidecar)
+            if raw is not None:
+                anchor = raw.strip().lower()
+        if not anchor:
+            return _stop(
+                "--control-manifest 未传且 control/manifest.sha256 缺失/不可读(收轮无法核对外部锚)",
+                "重跑 review.dispatch 开新轮重建 sidecar, 或把 CONTROL-MANIFEST 行末 sha256 传入 --control-manifest",
+            )
+        if not re.fullmatch(r"[0-9a-f]{64}", anchor):
+            return _stop(
+                f"control/manifest.sha256 不是 64 位小写 hex: {anchor[:12]!r}(外部锚损坏)",
+                "重跑 review.dispatch 开新轮重建 sidecar, 或显式传正确的 --control-manifest",
+            )
 
     # 幂等: 已 PASS 相位直接返回, 不再写(重跑不判红)
     state = _post_state(run)
@@ -996,8 +1134,6 @@ def cmd_verify_post(
             "重跑 review.dispatch 开新轮",
         )
 
-    batch_dir = _batch_dir(root, anchor12)
-    control_dir = batch_dir / "control"
     red: list[str] = []
     allowed: list[str] = []
 
@@ -1064,24 +1200,8 @@ def cmd_verify_post(
             "停手并打印增量路径交用户裁决, 再 review.dispatch 开新 r<M+1> 重派",
         )
 
-    # 开工自检证据必须"真的 PASS": 只判文件存在会把 reviewer 开工就 STOP 的轮当有效轮。
-    # STOP / 缺文件 / 空文件 / 读不出 -> 该轮不可信, 作废(否则 counts 恒拒出, 本批永久出不了五值)。
-    # 无法核实(离线)不算无效: 全线口径是"离线继续评", 按 unverified 放行(counts 本就接受该态)。
-    pre_unverified = False
-    for face in _faces_of(pins or {}):
-        evidence = batch_dir / run_key / "inbox" / f"pre-{face}.txt"
-        state, first_line = _pre_evidence(evidence)
-        if state == "pass":
-            continue
-        if state == "unverified":
-            pre_unverified = True
-            continue
-        _record_void(ledger, ledger_path, run)
-        if state == "stop":
-            reason = f"开工自检为 STOP({_flat(first_line)}), 该轮作废"
-        else:
-            reason = f"缺开工自检证据({evidence.name}), 该轮作废"
-        return _stop(reason, "用 review.dispatch 开新轮重派")
+    # 开工自检已退役(D10): post 不再读 pre-<face>.txt, 不因缺它判 void —— 派遣单不再要求 reviewer 写它,
+    # 否则本批自己的每一轮都会被 post 作废。unverified 只由探针离线给出(见下), 与 pre 证据无关。
 
     probe, tip, reason = _probe(root, pins["BRANCH"])
     if probe != "offline":
@@ -1106,14 +1226,11 @@ def cmd_verify_post(
             else:
                 print(f"[warn] 远端 tip {tip[:12]} 本地缺对象: 只报告不可比, 不判红")
 
-    # 三态对齐: 探针离线 或 开工自检首行为「无法核实」-> 判绿但记 unverified(不是 void)
-    if probe == "offline" or pre_unverified:
+    # 三态对齐: 探针离线 -> 判绿但记 unverified(不是 void), 全线口径「离线继续评」
+    if probe == "offline":
         _record_state(ledger, ledger_path, run, "post", "unverified")
         print("[note] 离线未核实, 记 unverified")
-        if probe == "offline":
-            print(f"无法核实 ls-remote 失败({reason}); 派遣时记录 {pins['PROBE']}, 放行")
-        else:
-            print("无法核实 开工自检首行为无法核实(离线), 本相位按 unverified 放行")
+        print(f"无法核实 ls-remote 失败({reason}); 派遣时记录 {pins['PROBE']}, 放行")
         return 0
 
     _record_state(ledger, ledger_path, run, "post", "pass")
@@ -1202,19 +1319,20 @@ def main(argv: list[str] | None = None) -> int:
         default="review",
         help="review(首轮) / rereview(复评, 含定点核验); 缺省 review",
     )
-    p_dispatch.add_argument("--faces", help="逗号分隔的面名(缺省 正确性)")
-    p_dispatch.add_argument("--base", help="评审基准修订(缺省取 snapshot 末条 anchor)")
+    p_dispatch.add_argument("--faces", help="覆盖口: 逗号分隔的面名(缺省由脚本按行数与敏感面定, D3)")
+    p_dispatch.add_argument("--base", help="评审基准修订(缺省取自动现算的闸门锚点)")
     p_dispatch.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_dispatch.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
+    p_dispatch.add_argument("--seam", action="store_true", help="收口批接缝终审旗标(D13): 派遣单加接缝终审段")
 
     p_verify = sub.add_parser("verify", help="三钉机检: --phase pre|post")
     p_verify.add_argument("--phase", choices=("pre", "post"), required=True, help="pre / post")
-    p_verify.add_argument("--control-manifest", help="dispatch 打印的外部锚(64 位 sha256); post 必填")
+    p_verify.add_argument("--control-manifest", help="外部锚(64 位 sha256); 缺省读 control/manifest.sha256")
     p_verify.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_verify.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
 
     p_finalize = sub.add_parser("finalize", help="机械链: verify.post -> ingest -> counts (disp 由 agent 裁决, 在链外)")
-    p_finalize.add_argument("--control-manifest", required=True, help="dispatch 打印的外部锚(64 位 sha256); 交 verify.post")
+    p_finalize.add_argument("--control-manifest", help="外部锚(64 位 sha256); 缺省读 control/manifest.sha256")
     p_finalize.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_finalize.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
 

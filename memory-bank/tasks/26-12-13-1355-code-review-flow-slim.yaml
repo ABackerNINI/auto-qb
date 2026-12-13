@@ -66,5 +66,25 @@ events:
   step: ''
   from: ''
   to: '批次1评审闭环(补审第1批+评审4条minor修复): r1三面(正确性/安全/测试缺口)交回4条minor全过检(检4/4), 处置初值全fix; F1 MEDIA_EXTENSIONS收窄到图片音视频字体, F2新增KEYSTORE_ONLY_EXTENSIONS(仅pem/p12/pfx/jks/keystore/kdbx直接命中, 通用db/sqlite/key仍靠标记词守D11), F3三条BOM快路径补真BOM用例, F4跨轮重报无by键旧处置整块继承; 修复增量130行>100触发复评, r2正确性面定点核4条全闭合零新增; 发现×修复对照: F1=review_content.py118收窄媒体面+0行xlsx/zip rc3用例=引文通过, F2=review_content.py679专用密钥库扩展名直接命中+收窄断言=通过, F3=test_review_pkg.py1767真BOM样本=通过, F4=test_review_pkg.py4075无by键继承=通过; test.pkg.scoped 347 passed/81 subtests, test.ascii 0命中'
+- time: 2026-12-13 23:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次2开轮命令改造(A/B/C三段, 6文件+546/-229, 未提交): A段 review_pack.py抽run_pack()供cmd_dispatch开轮自带pack, 面由dispatch_faces脚本定(--faces仅覆盖口), manifest.sha256另存sidecar且_manifest_text跳过自身(D5自咬), rereview自动落brief; B段 _dispatch_text加阅读范围/加固类约定/接缝终审(--seam)删pre自检, cmd_verify_post不再因缺pre判void(D10), --control-manifest缺省读sidecar, verify pre保留排障; C段 review_handoff新增build_trailer/counts_of供第3批复用, _destination用ledger_facts+resolve_after_fix判selfcheck/close/rereview+现算落后笔数, check_review_trace加REREVIEW_FIX/BEHIND信息字段正则; test.pkg.scoped 353 passed/81 subtests, test.ascii 6文件0命中, 越界写/HEAD变/base_hash变/anomaly判红6/6'
+- time: 2026-12-14 01:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次2评审闭环(开轮命令改造+评审6条minor修复+C2缝隙补修): r1双路(正确性/测试缺口)交回6条minor全过检(检6/6), 初值全fix; C1抽_live_runs统一counts_of与build_trailer活轮过滤(void轮blocker不污染trailer), C2拒开零副作用(早期只读锚点对齐--base+pack后权威兜底复校), F1 sidecar损坏用例/F2 r3整链/F3本地态落后不可核实/F4 finalize端到端; r2复评因主agent漏先入账直接派修致verify post判4项red作废(void), r3重派复评6条全闭合零新增+校验C2两道闸门口径一致; 发现×修复对照: F1=review_handoff.py953抽_live_runs=引文通过, F2=review_dispatch.py738早期校验+pack后兜底=通过, F3=review_dispatch.py1069 corrupt sidecar用例=通过, F4=review_dispatch.py722 r3整链用例=通过, F5=review_handoff.py981离线trailer用例=通过, F6=review_dispatch.py1287 finalize端到端用例=通过; 末轮去向复评后收批(轮2, r2作废不计), 基dfa4e3b909a7, 996行; test.pkg.scoped 361 passed/81 subtests, test.ascii 0命中'
+- time: 2026-12-14 01:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次2 test.full兜底修补: 旧用例 test_review_finalize.py::test_finalize_requires_control_manifest 断言--control-manifest必填(D5前契约), 与批次2改可选(缺省读sidecar)冲突致全量判红; 改为 test_finalize_allows_missing_control_manifest 断言不传锚仍走完整三步且post.control_manifest=None, 同步头部测试计划(6)与清单条目; 复验7 passed+ascii0, test.full 7729 passed/8 skipped覆盖率99.61%; 末轮pack基哈希更新b82859340586, 262行, 去向仍复评后收批'
+- time: 2026-12-14 02:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次2提交闸门修补: ship.commit 内 test.pkg.scoped 两条 OpenRoundBatch2Test 用例(selfcheck trailer过闸门)继承提交引擎env COMMIT_FLOW_MSG_FILE 指向真仓库COMMIT_MSG_AI.txt(1081行声明), 而夹具仓库实算3行致断言红; 两处 gated subprocess.run 加 env=clean_env 剔除该变量隔离, 带env复验2 passed, ascii0, pack去向仍复评后收批(基99199e321591/1087行)'
 hold: ''
-checksum: 8046da308c4bb56d623b9b6febaee48e310f2bbc107bd0b0ec39d1149ed0fe08
+checksum: ddcfd70c044292ef2593d40e98f6e896fa22741a7111ef72e7cb7b2d5d39088e

@@ -33,10 +33,12 @@
 - TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段; 失败文案不再说先拆批, D3); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基, 按去向行定去留」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 100 过 101 红/触安全敏感面不再红(D6: 与红线同时非空仍红, 且只因红线)/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与显式 `· 轮 1`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截); 2026-12-13 D6 复评封顶: `· 轮 R` ≥ 2 时 `· 自查` 判红「复评后收批不带自查字段」并给删字段的出路(字段先后与齐平同现都红; 先于 blocker 判, 复评后 + blocker ≥ 1 也报这条、去掉自查即放行; 不带自查时轮 2/3/5 放行 —— 轮数只查形状不设硬上限) / 自查失败文案随新循环改口(blocker → 「必须再评一轮」, 红线 → 「须复评一轮」, 其余出路 → 「重跑 pack 取新基, 按去向行定去留」, 基哈希不符同)
 - TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 照常放行(D6: 敏感面不再否决, 记录照旧带 sensitive); 复评后收批的 trailer 带 `· 轮 2 · 自查 5 行` → rc=1「复评后收批不带自查字段」, 去掉自查即静默放行(D6); 损坏缓存 → 闸门经 corrupt_record() 判「损坏」; 2026-12-13 D11: 0 行批触敏感面(未跟踪空 auth.py)无主张 rc=3 点名路径、带全字段 trailer rc=0 / 新增行关键词 pack 与闸门同值(同一批两处亮同一路径, 同一句写进 md 两处都不亮)); 2026-12-13 评审交回回归: 0 行二进制密钥库 credentials.db 无 trailer rc=3 点名路径、带全字段 trailer rc=0 / 0 行文档归档(passwords.xlsx/secrets.zip)带标记词无 trailer rc=3 点名路径、带全字段 trailer rc=0 / 未跟踪超 8 MiB 截断的 note 透到闸门输出
 - HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 入账初值处置 fix(by=script) + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(作废重派不计; 旧台账里合一前的 verify 轮照常解析、照旧不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写(by=agent)与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / 处置初值(计划 26-12-13-1355 D12: 入账即写 disposition, 主 agent 不同意才用 disp 改): 相关非 nit 不论严重度(blocker/major/minor)记 fix / 不相关记 issue / nit 不论相关性记 nit / refute 不写处置 / 同轮再次入账合并后严重度或相关性变了初值跟着重算 / 引文校验翻 refute 时脚本初值撤掉、agent 写的照留 / agent 用 disp 改成入池后再次入账不被覆盖(没有 by 键的旧处置同样不覆盖) / brief --for fix 不经 disp 就列出初值 fix / 入账后 counts 的 修/入池 就是初值计数 / brief 两形态各生成一次并断言含台账清单路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; rereview 带 pre 首行纪律且离线 unverified 放行、回报按闭合/未闭合/新增, fix 带复评另开新 run 纪律与「看去向行」) / brief 两形态按 disposition 分化(fix 只含 fix / rereview = 过检且处置不是 drop: 含 fix+未裁决+issue+nit, 不含 drop/REFUTE/作废轮条目)且带「修法:」, rereview 范围句钉「只答上轮存活发现是否闭合 + 增量新问题, 不重开全批清单」(定点核验已并入复评, 计划 26-12-13-1355 D6) / brief --for verify rc=2 提示改用 rereview 且不落文件(CLI 面与直调 cmd_brief 面各一例) / 去向事实(计划 26-12-13-1355 D6): round_facts 纯函数面(已收轮数 = 非 void 的 review+rereview / 最新一轮 blocker 修复数只数「blocker、过检、处置 fix」, 入池·未裁决·没过检·非 blocker 不算 / blocker 在最新一轮算、在更早一轮不算 / 未收(缺 post·anomaly·只有作废轮·无轮)-> open|none 且轮数恒 0, 交去向判定被拒 ValueError(fail-closed) / 跳过作废轮取最新非 void 轮、unverified 算已收、任一非 void 轮没收都算未收(与 counts 同口径) / 旧台账 verify 轮照常解析但不计轮数、只有 verify 轮活着按未收处理) + ledger_facts 读盘面(没有台账与空壳 -> none / 结构损坏 -> unreadable 且不留 [FAIL] 行、不改写台账 / 正常台账与 round_facts 同值) / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪) / 2026-12-13 评审交回回归: 跨轮重报同一 (file, quote) 且旧条目已被 agent 改成 issue/drop/nit 时, 新条目带 dup_of 并整块继承 agent 处置(不被脚本初值翻回 fix), counts 修/入池随之正确 / 旧台账处置无 by 键(只有 state/note/at)时同样按 agent 处理, 跨轮重报整块继承该处置不被翻回 fix
-- ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(闭合上一轮后第二次 dispatch 建 r2, r1 inbox 原样) / 开新轮前置校验(issue 26-12-05-0528): 最新轮「非 void 且无 post」拒开 rc=2 且失败行点名轮次·post 态并给两条出路(等交件走 post→ingest / 先 verify post 闭合它)、零副作用(台账字节与 runs 不变、不建 r2) / post=pass、post=unverified、已 void 三种闭合态放行开新轮 / post=anomaly 拒开(与 counts 闸同口径) / anomaly 且 void 未落时 verify post 补落 void(rc=1, 文案「已作废该轮」)后 dispatch 可开 r2 / kind 只剩 review/rereview 且逐字写入台账与派遣单(定点核验已并入复评, 计划 26-12-13-1355 D6) / --kind verify rc=2 提示改用 rereview 且零副作用(不建批目录) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步 / 敏感面与 pack、闸门同一个扫描函数(D11: 已跟踪只报新增行、未跟踪全文带行号、路径词大小写不敏感、文档与记账目录不扫)
+- ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(闭合上一轮后第二次 dispatch 建 r2, r1 inbox 原样) / 开新轮前置校验(issue 26-12-05-0528): 最新轮「非 void 且无 post」拒开 rc=2 且失败行点名轮次·post 态并给两条出路(等交件走 post→ingest / 先 verify post 闭合它)、零副作用(台账字节与 runs 不变、不建 r2、snapshot.json 条目数不变 —— code-review 评审 C2: pack 副作用必须排在拒开校验之后) / 显式 --base ≠ anchor_commit 时按 base 批键定位台账拒开(code-review 复评 r2 C2: 早期口径对齐权威 + pack 后权威锚点解析后再只读兜底, 早批未闭合轮不再漏判) / post=pass、post=unverified、已 void 三种闭合态放行开新轮 / post=anomaly 拒开(与 counts 闸同口径) / anomaly 且 void 未落时 verify post 补落 void(rc=1, 文案「已作废该轮」)后 dispatch 可开 r2 / kind 只剩 review/rereview 且逐字写入台账与派遣单(定点核验已并入复评, 计划 26-12-13-1355 D6) / --kind verify rc=2 提示改用 rereview 且零副作用(不建批目录) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步 / 敏感面与 pack、闸门同一个扫描函数(D11: 已跟踪只报新增行、未跟踪全文带行号、路径词大小写不敏感、文档与记账目录不扫)
 - ReviewDispatchPreTest verify pre(临时真仓 + 本地 bare 当远端, 零网络): 远端未推进 PASS 且 verify.pre=pass / 落后远端 STOP / offline「无法核实」rc=0 且文案为「离线不算态翻转」不见「分支态翻转」并记 unverified / 派遣 offline -> 现在 remote 只打 note 不判翻转 / 本地态 ref 不存在 PASS / 态翻转(派遣 local -> 现在 remote) STOP / HEAD≠单上 head STOP / base_hash≠单上值 STOP; HEAD 与 base_hash 两个 STOP 用例断言 verify 仍为空、void 为 false; 需重派的三例(派遣 offline 后转 remote / 本地态 / 态翻转)先 void 上一轮再开新轮(开新轮前置)
-- ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / 开工自检证据只认首行 PASS(pre-<face>.txt 首行 STOP / 空 / 读不出 按无效作废; 首行 无法核实 = 按 unverified 放行且 counts 能出数) / 缺 pre-<face>.txt = 该轮作废(void) 后 STOP 且文案含「作废」/ 判红优先于缺 pre 证据闸(越界+缺 pre 同时出现仍打印越界路径) / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
-- CrossBatchIntegrationTest B1×B2 端到端接缝(不手捏 runs/verify): 真 dispatch --faces 正确性 -> pre 首行 PASS -> verify post(外部锚) -> inbox 写两条引用真实源码行的 findings -> review_handoff ingest -> 断言 runs.r1 的 kind/faces/verify.post 原样保留、findings 带 verdict -> counts 输出真实条数(检 2/2 / 轮 1); 负向: ingest 后手改 verify.post=anomaly -> counts rc=1(证明 counts 真读 B2 写的状态)
+- ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / D10 开工自检退役: 未传 --control-manifest 时缺省读另存的 sidecar 锚照常 PASS / sidecar 内容损坏(非 64 位小写 hex)rc=1「外部锚损坏」不写 void(code-review 评审 F1) / 锚与 sidecar 都缺才 STOP / 缺 pre 文件或 pre 首行 STOP 不再影响 post(只看越界与探针) / 探针离线记 unverified 且 counts 能出数 / 判红仍优先且越界路径必打印 / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
+- OpenRoundBatch2Test 开轮命令(计划 26-12-13-1355 第 2 批 D1/D3/D5/D7/D13): 自带 pack 现算基哈希与面数、不带 --faces 时按固定表定面且 派发 K 写进台账(超 400 行派 2 个)、--faces 仍是覆盖口、缺 snapshot 自建 / 另存 manifest.sha256 与 stdout 锚同值 / --seam 加接缝终审段(只跨批接缝不重评)/ 复评轮自动落 brief-rereview.md / 修复后 selfcheck 直接打印带 `· 自查` 的 trailer 且过提交闸门 / 复评后 close 打印带 `· 复评后修` 不带自查的 trailer / 首轮修 blocker 或超阈值改开 rereview 轮(带 brief) / 本地态落后给不可核实不判红 / void 轮残留 blocker+pass+fix 不计入 trailer 的 blocker 数(自查闭合 trailer blocker=0 且过闸, code-review 评审 C1) / 复评后又修 blocker 经 cmd_dispatch 整链开 r3 rereview 带 brief 不发 trailer(评审 F2) / 离线探针下 selfcheck trailer 带「· 落后 不可核实」rc=0 不判红(评审 F3)
+- ReviewFinalizeTest finalize 机械链端到端(review_dispatch cmd_finalize, code-review 评审 F4): dispatch + inbox 交件后不传 --control-manifest 跑 finalize 读 sidecar 成功、counts 出五值 / inbox 无 pre 文件仍成功(D10 缺 pre 不作废)
+- CrossBatchIntegrationTest B1×B2 端到端接缝(不手捏 runs/verify): 真 dispatch --faces 正确性 -> verify post(缺省读另存锚) -> inbox 写两条引用真实源码行的 findings -> review_handoff ingest -> 断言 runs.r1 的 kind/faces/verify.post 原样保留、findings 带 verdict -> counts 输出真实条数(检 2/2 / 轮 1); 负向: ingest 后手改 verify.post=anomaly -> counts rc=1(证明 counts 真读 B2 写的状态)
 """
 
 from __future__ import annotations
@@ -57,6 +59,9 @@ import tomllib
 import unittest
 import importlib.util
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from review_content import batch_base_hash, dispatch_faces  # noqa: E402  # 自带 pack 后写真实基哈希/面数
 
 PKG = Path(__file__).resolve().parents[1]  # .commands/review/scripts/ -> .commands/review/
 ROOT = PKG.parents[1]  # -> 仓库根
@@ -1718,9 +1723,7 @@ class SensitiveSurfaceTest(unittest.TestCase):
         ).split():
             self.assertTrue(ok(path), f"{path} 密钥库扩展名应算代码或配置")
         scope = self.mod._sensitive_path_word_scope
-        for path in (
-            "credentials.db", "token.dat", "auth.bin", "secrets.yaml.bak", "passwords.csv", "auth.log"
-        ):
+        for path in ("credentials.db", "token.dat", "auth.bin", "secrets.yaml.bak", "passwords.csv", "auth.log"):
             self.assertTrue(scope(path), f"{path} 路径带标记词且非媒体, 应进路径词作用域")
         for path in ("token.png", "assets/auth-logo.svg", "demo/token.mp4", "说明/secret.png"):
             self.assertFalse(scope(path), f"{path} 图片/媒体素材不进路径词作用域")
@@ -1782,9 +1785,7 @@ class SensitiveSurfaceTest(unittest.TestCase):
         UTF-8 解码, 关键词读不出且被当二进制计 0 行, 无 trailer 静默放行。三条 BOM 快路径
         (FF FE / FE FF / EF BB BF)各钉一条, 另留无 BOM 的 NUL 分布分支。"""
         # UTF-16LE 带 BOM(FF FE, PowerShell 5.1 Out-File 默认), 路径无标记词, 靠全文关键词这一路
-        (self.tmp / "settings.ini").write_bytes(
-            b"\xff\xfe" + "user = admin\npassword = hunter2\n".encode("utf-16-le")
-        )
+        (self.tmp / "settings.ini").write_bytes(b"\xff\xfe" + "user = admin\npassword = hunter2\n".encode("utf-16-le"))
         # UTF-16BE 带 BOM(FE FF)
         (self.tmp / "conf.cfg").write_bytes(b"\xfe\xff" + "n = 1\ntoken = abc\n".encode("utf-16-be"))
         # UTF-8 带 BOM(EF BB BF)
@@ -3054,6 +3055,25 @@ class TraceDecideTest(unittest.TestCase):
         ok, _ = self._decide(120, self.SC_BASE + " · 自查 12 行\n", selfcheck=self._rec())
         self.assertTrue(ok)
 
+    def test_new_info_fields_are_recognized_and_not_red(self):
+        # 计划 26-12-13-1355 D8/D14: `· 复评后修 N 行` 与 `· 落后 N`(含不可核实)都是信息字段, 不判红;
+        # 复评后修的值含「行」, 采批行数前必须剔除, 否则顶替 `<N> 行`。
+        base = "Review: S3 · 120 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · 基 a1b2c3d4e5f6"
+        ok, why = self._decide(120, base + " · 复评后修 5 行 · 落后 3 · 轮 2\n")
+        self.assertTrue(ok, why)
+        ok, why = self._decide(120, base + " · 复评后修 5 行 · 落后 不可核实 · 轮 2\n")
+        self.assertTrue(ok, why)
+        # 没写批行数、只写复评后修 5 行: 必须报缺 `<N> 行`, 不得把 5 当批声明放行
+        no_decl = "Review: S3 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 a1b2c3d4e5f6 · 复评后修 120 行\n"
+        ok, why = self._decide(120, no_decl)
+        self.assertFalse(ok)
+        self.assertIn("缺 `<N> 行`", why)
+        # 信息字段的正则可在模块里取到(闸门认字段的钉子)
+        mod = _load_trace()
+        self.assertIsNotNone(mod.REREVIEW_FIX_RE.search("· 复评后修 5 行"))
+        self.assertIsNotNone(mod.BEHIND_RE.search("· 落后 3"))
+        self.assertIsNotNone(mod.BEHIND_RE.search("· 落后 不可核实"))
+
     # ---- 2026-11-29 评审补: base_hash 漂移 / 类型守卫 / 在场收窄 / 离行不判红 / 优先级 / 共存 / 缓存守卫 ----
 
     def test_selfcheck_record_base_hash_mismatch_red(self):
@@ -4160,9 +4180,7 @@ class HandoffFindingsTest(unittest.TestCase):
         ledger = self._ledger()
         ledger["runs"]["r2"] = {"kind": "rereview", "faces": ["安全"], "void": False}
         self._write_ledger(ledger)
-        self._write_inbox(
-            2, "安全", [self._finding(quote=q, line=i + 2, claim="复评重报") for i, q in enumerate(quotes)]
-        )
+        self._write_inbox(2, "安全", [self._finding(quote=q, line=i + 2, claim="复评重报") for i, q in enumerate(quotes)])
         proc = self._handoff("ingest")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
@@ -4772,8 +4790,8 @@ class HandoffFindingsTest(unittest.TestCase):
 
     def test_brief_two_forms(self):
         """形态合一(计划 26-12-13-1355 D6): brief 只剩 fix 与 rereview 两种, 各生成一次并断言含台账清单
-        路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; rereview 带 pre 首行
-        纪律且离线 unverified 放行, fix 带复评另开新 run 纪律)。"""
+        路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; D10 后 rereview
+        不再带 pre 自检纪律, fix 带复评另开新 run 纪律)。"""
         self._write_inbox(1, "正确性", [self._finding()])
         self.assertEqual(self._handoff("ingest").returncode, 0)
         self.assertEqual(self._handoff("disp", "--set", "F1=fix").returncode, 0)
@@ -4792,16 +4810,14 @@ class HandoffFindingsTest(unittest.TestCase):
                 self.assertIn("增量 diff", text)  # 增量 diff 取法
                 self.assertIn("回报格式", text)  # 回报格式
                 self.assertIn("F1", text)
-                self.assertIn("control/dispatch.md", text)  # 派遣单互认(B2 的 pre 自检/契约入口)
+                self.assertIn("control/dispatch.md", text)  # 派遣单互认(B2 的契约入口)
                 self.assertNotIn("定点核验", text)  # 形态合一后 brief 里不再有这个分支
+                self.assertNotIn("pre-<face>.txt", text)  # D10: 开工自检退役, brief 不再引用 pre
                 if form == "fix":
                     self.assertIn("另跑 review.dispatch 开新 run", text)
                     self.assertIn("--kind rereview", text)  # 复评只有 rereview 一种 kind
                     self.assertIn("看去向行", text)  # 修完的去留由 pack 去向行给, 不再让修复者自己套扳机
                 else:
-                    self.assertIn("pre-<face>.txt", text)
-                    self.assertIn("首行", text)
-                    self.assertIn("unverified", text)  # 离线首行按 unverified 放行, 不与作废混写
                     self.assertIn("例: 闭合 2 / 未闭合 1 / 新增 0", text)  # 回报按闭合/未闭合/新增, 不是整批重报
 
     def test_brief_forms_split_by_disposition(self):
@@ -5164,17 +5180,19 @@ class _DispatchFixture(unittest.TestCase):
         self.old_batch = self.root / ".review-cache" / "findings" / "aaaaaaaaaaaa"
         (self.old_batch / "control").mkdir(parents=True)
         (self.old_batch / "control" / "ledger.json").write_text('{"runs": {}, "findings": []}', encoding="utf-8")
+        # 派遣时点就存在的可评脏文件(条件3 的「既有脏文件指纹」/「被回退或删除」面)
+        (self.root / "src" / "app.py").write_text("line one\nline two\nline three\n", encoding="utf-8")
+        (self.root / "src" / "scratch.py").write_text("scratch = 1\n", encoding="utf-8")  # 未跟踪可评脏文件
+        # 开轮自带 pack(D1): dispatch 会现算基哈希并拍快照, fixture 的快照写真实值(脏文件落定后算), 测试逐字断言。
+        self.base_hash = batch_base_hash(self.root, self.head)
         self.snapshot = self.root / ".review-cache" / "snapshot.json"
         self.snapshot.write_text(
             json.dumps({"entries": [{
                 "anchor": self.head,
-                "base_hash": "abc123abc123"
+                "base_hash": self.base_hash
             }]}, ensure_ascii=False),
             encoding="utf-8",
         )
-        # 派遣时点就存在的可评脏文件(条件3 的「既有脏文件指纹」/「被回退或删除」面)
-        (self.root / "src" / "app.py").write_text("line one\nline two\nline three\n", encoding="utf-8")
-        (self.root / "src" / "scratch.py").write_text("scratch = 1\n", encoding="utf-8")  # 未跟踪可评脏文件
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         proc = subprocess.run(
@@ -5229,15 +5247,16 @@ class _DispatchFixture(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def void_latest(self, anchor: str) -> None:
-        """把台账最新轮作废(缺开工自检证据即判 void): 弃用当前轮后重派的正路。
+        """把台账最新轮作废: 弃用当前轮后重派的正路。
 
+        开工自检已退役(D10), 不再靠缺 pre 证据触发 void; 这里直接落 void(test 直控台账状态)。
         见坑 review-void-before-redispatch: 先落 void 再开新轮, 顺序反了想保的轮会被误 void。
         """
-        proc = self.verify("post", "--control-manifest", anchor)
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        runs = self.ledger()["runs"]
+        ledger = self.ledger()
+        runs = ledger["runs"]
         latest = max(runs, key=lambda key: int(key[1:]))
-        self.assertTrue(runs[latest]["void"], "缺 pre 证据的轮必须作废")
+        runs[latest]["void"] = True
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 class ReviewDispatchTest(_DispatchFixture):
@@ -5249,7 +5268,7 @@ class ReviewDispatchTest(_DispatchFixture):
         inbox = self.batch / "r1" / "inbox"
         self.assertTrue(self.control.is_dir(), proc.stdout)
         self.assertTrue(inbox.is_dir(), proc.stdout)
-        for name in ("dispatch.md", "manifest.txt", "status.txt", "cache.txt", "ledger.json"):
+        for name in ("dispatch.md", "manifest.txt", "manifest.sha256", "status.txt", "cache.txt", "ledger.json"):
             self.assertTrue((self.control / name).is_file(), f"缺基线 {name}")
 
         text = (self.control / "dispatch.md").read_text(encoding="utf-8")
@@ -5263,15 +5282,18 @@ class ReviewDispatchTest(_DispatchFixture):
         self.assertIn(f"TIP {self.head}", text)
         self.assertIn(f"CONTROL {self.control.as_posix()}", text)
         self.assertIn("PROBE remote", text)
-        self.assertIn("BASE_HASH abc123abc123", text)
+        self.assertIn(f"BASE_HASH {self.base_hash}", text)  # 自带 pack 现算的真实基哈希
         self.assertIn("零发现也必须交", text)
         self.assertIn(inbox.as_posix(), text)  # inbox 绝对路径
-        # 裸 python 自检行: 整条命令行形态(绝对脚本路径 + verify --phase pre), 且不得写成 uv run
-        check_line = next(l for l in text.splitlines() if "verify --phase pre" in l)
-        self.assertIn((self.root / ".commands/review/scripts/review_dispatch.py").as_posix(), check_line)
-        self.assertIn("verify --phase pre", check_line)
-        self.assertNotIn("uv run", check_line)
-        self.assertNotIn("uv run", text)
+        # D16: 阅读范围 / 加固类约定进派遣单; D10: pre 自检命令行与自检段都不出现
+        self.assertIn("## 阅读范围", text)
+        self.assertIn("读哪些", text)
+        self.assertIn("不读什么", text)
+        self.assertIn("## 加固类约定", text)
+        self.assertIn("不低于 minor", text)
+        self.assertNotIn("verify --phase pre", text)
+        self.assertNotIn("pre-<face>.txt", text.split("## 防挂死纪律")[0])
+        self.assertIn("开工自检已退役", text)
         self.assertIn("纯静态审读", text)
         self.assertIn("禁 pytest", text)
         # 三份基线的排除面口径: 本批 control/ 与 inbox/ 不进 cache.txt
@@ -5297,7 +5319,9 @@ class ReviewDispatchTest(_DispatchFixture):
         (self.root / "memory-bank" / "issues" / "token_flow.html").write_text("password\n", encoding="utf-8")
         proc = self.dispatch("--base", base)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        text = (self.control / "dispatch.md").read_text(encoding="utf-8")
+        # 自带 pack 以 base 为锚拍快照, 批键随 base 派生(新 HEAD), 不在旧 fixture 的 self.control
+        control = self.root / ".review-cache" / "findings" / base[:12] / "control"
+        text = (control / "dispatch.md").read_text(encoding="utf-8")
         section = text.split("### 安全敏感面", 1)[1].split("### 红线", 1)[0]
         self.assertEqual(
             [l for l in section.splitlines() if l.startswith("- ")],
@@ -5336,6 +5360,10 @@ class ReviewDispatchTest(_DispatchFixture):
             {"cache.txt", "dispatch.md", "ledger.json", "manifest.txt", "status.txt"},
         )
         self.assertIn("-  manifest.txt", text, "manifest 自身不能自证哈希")
+        self.assertNotIn("manifest.sha256", text, "另存的外部锚不得进清单(否则与自身哈希互咬)")
+        # D5: 外部锚另存 control/manifest.sha256, 缺省读得回来, 值与 stdout 打印的一致
+        sidecar = (self.control / "manifest.sha256").read_text(encoding="utf-8").strip()
+        self.assertEqual(sidecar, line.split()[-1])
 
     def test_new_dispatch_opens_new_run_and_keeps_old_inbox(self):
         # 开新轮的前置: 上一轮必须已闭合(post=pass|unverified 或已 void), 见 review-void-before-redispatch
@@ -5371,10 +5399,70 @@ class ReviewDispatchTest(_DispatchFixture):
         self.assertIn("缺失", again.stderr, "post 态缺失要在失败行里点名")
         self.assertIn("等它交件", again.stderr, "出路一: 等它交件并走完 post")
         self.assertIn("verify --phase post", again.stderr, "出路二: 趁它还是最新轮先跑 post 闭合它")
-        self.assertIn("闭合它(缺开工自检证据或已是 anomaly 判 void, 证据有效判 pass)", again.stderr, "出路二不得把 post 说成必然 void")
+        self.assertIn("闭合它(守阵判红或 anomaly 判 void, 证据有效判 pass)", again.stderr, "出路二不得把 post 说成必然 void")
         self.assertEqual(self.ledger_path.read_bytes(), before, "拒开不得改台账")
         self.assertEqual(sorted(self.ledger()["runs"]), ["r1"], "拒开不得登记新轮")
         self.assertFalse((self.batch / "r2").exists(), "拒开不得建轮目录")
+
+    def test_dispatch_reject_keeps_snapshot_entries(self):
+        # C2: run_pack 拍快照有副作用, 必须排在拒开校验之后 —— 否则拒开残留末条, 污染提交闸门 last_entry
+        first = self.dispatch()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        snap_before = len(json.loads(self.snapshot.read_text(encoding="utf-8"))["entries"])
+        ledger_before = self.ledger_path.read_bytes()
+
+        again = self.dispatch()
+        self.assertEqual(again.returncode, 2, again.stdout + again.stderr)
+        self.assertIn("拒开新轮", again.stderr)
+        snap_after = len(json.loads(self.snapshot.read_text(encoding="utf-8"))["entries"])
+        self.assertEqual(snap_after, snap_before, "拒开不得追加快照条目(pack 副作用须排在校验之后)")
+        self.assertEqual(self.ledger_path.read_bytes(), ledger_before, "拒开不得改台账")
+        self.assertFalse((self.batch / "r2").exists(), "拒开不得建轮目录")
+
+    def test_dispatch_refuses_unclosed_round_in_explicit_base_batch(self):
+        """C2 复评 r2 缝隙: 显式 --base != anchor_commit 时, 早期校验必须按 base 批键定位台账,
+        权威段再只读兜底, 不能因早期查 anchor_commit 批而漏过未闭合轮。"""
+        # 造一笔带 Review: 的提交推进锚点, 让 --base(旧 commit) != anchor_commit(新 HEAD)。
+        self.git("commit", "--allow-empty", "-q", "-m", "Review: 5 lines base deadbeef")
+        anchor_head = self.git("rev-parse", "HEAD")
+        self.assertNotEqual(anchor_head, self.head)
+        base = self.head
+        batch = self.root / ".review-cache" / "findings" / base[:12]
+        control = batch / "control"
+        control.mkdir(parents=True, exist_ok=True)
+        ledger = control / "ledger.json"
+        ledger.write_text(
+            json.dumps(
+                {
+                    "anchor": base,
+                    "base_hash": "",
+                    "runs": {
+                        "r1": {
+                            "kind": "review",
+                            "faces": ["正确性"],
+                            "派发": 1,
+                            "void": False,
+                            "verify": {}
+                        },
+                    },
+                    "findings": [],
+                },
+                ensure_ascii=False
+            ),
+            encoding="utf-8",
+        )
+        before = ledger.read_bytes()
+        snap_before = self.snapshot.read_bytes()
+
+        proc = self.dispatch("--base", base)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("拒开新轮", proc.stderr)
+        self.assertIn("r1", proc.stderr)
+        self.assertIn("缺失", proc.stderr)
+        self.assertIn("等它交件", proc.stderr)
+        self.assertIn("verify --phase post", proc.stderr)
+        self.assertEqual(ledger.read_bytes(), before, "拒开不得改台账")
+        self.assertEqual(self.snapshot.read_bytes(), snap_before, "早期拒开不得拍快照")
 
     def test_dispatch_allows_new_round_after_post_pass(self):
         first = self.dispatch()
@@ -5387,11 +5475,10 @@ class ReviewDispatchTest(_DispatchFixture):
         self.assertTrue((self.batch / "r2" / "inbox").is_dir())
 
     def test_dispatch_allows_new_round_after_void(self):
-        # 作废重开的正路: 先 post 把弃用的轮落 void(缺 pre 证据即作废), 再开新轮
+        # 作废重开的正路: 先把弃用的轮落 void(D10 后不再靠缺 pre 证据), 再开新轮
         first = self.dispatch()
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        voided = self.verify("post", "--control-manifest", self.anchor(first))
-        self.assertEqual(voided.returncode, 1, voided.stdout + voided.stderr)
+        self.void_latest(self.anchor(first))
         self.assertTrue(self.ledger()["runs"]["r1"]["void"])
 
         second = self.dispatch()
@@ -5401,8 +5488,8 @@ class ReviewDispatchTest(_DispatchFixture):
     def test_dispatch_allows_new_round_after_unverified_post(self):
         first = self.dispatch()
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        inbox = self.batch / "r1" / "inbox"
-        (inbox / "pre-正确性.txt").write_text("无法核实 ls-remote 失败\n", encoding="utf-8")
+        # D10: unverified 只由探针离线给出, 不再读 pre 证据
+        self.git("remote", "set-url", "origin", str(self.tmp / "no-such-remote"))
         closed = self.verify("post", "--control-manifest", self.anchor(first))
         self.assertEqual(closed.returncode, 0, closed.stdout + closed.stderr)
         self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("unverified"))
@@ -5518,11 +5605,12 @@ class ReviewDispatchTest(_DispatchFixture):
                 self.assertIn("下一步:", proc.stderr)
                 self.assertFalse(self.batch.exists(), f"{args} 的 rc=2 路径不得建批目录")
 
+        # 自带 pack: 缺 snapshot 不再是错误, dispatch 自己现算锚点并拍快照开轮(D1)
         self.snapshot.unlink()
         proc = self.dispatch()
-        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("review.pack", proc.stderr)
-        self.assertFalse(self.batch.exists(), "缺 snapshot 的 rc=2 路径不得建批目录")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue(self.snapshot.is_file(), "自带 pack 应重建快照")
+        self.assertTrue(self.batch.exists(), "自建快照后正常开轮")
 
     def test_verify_usage_and_environment_errors_are_rc2(self):
         # 四例: 未 dispatch 就跑 pre / post, 缺 --phase, 非法 --control-manifest
@@ -5659,13 +5747,33 @@ class ReviewDispatchPostTest(_DispatchFixture):
     def post(self, *args: str) -> subprocess.CompletedProcess:
         return self.verify("post", "--control-manifest", self.manifest, *args)
 
-    def test_post_requires_control_manifest(self):
+    def test_post_reads_sidecar_when_no_control_manifest(self):
+        # D5: 未传 --control-manifest 时缺省读开轮另存的 sidecar, 照常 PASS, 不再要求 agent 转交哈希
+        proc = self.verify("post")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("pass"))
+
+    def test_post_stops_when_anchor_absent(self):
+        # 外部锚与 sidecar 都没有才 STOP(fail-closed, 不是越界)
+        (self.control / "manifest.sha256").unlink()
         proc = self.verify("post")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("STOP", proc.stdout)
         self.assertIn("--control-manifest", proc.stdout)
         self.assertIn("下一步:", proc.stdout)
-        self.assertFalse(self.ledger()["runs"]["r1"]["void"], "未传锚是停手, 不是越界")
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"], "无锚是停手, 不是越界")
+        self.assertEqual(self.ledger()["runs"]["r1"]["verify"], {})
+
+    def test_post_stops_on_corrupt_sidecar(self):
+        # F1: sidecar 内容损坏(非 64 位小写 hex)= fail-closed STOP, 不写 void
+        (self.control / "manifest.sha256").write_text("zzz\n", encoding="utf-8")
+        proc = self.verify("post")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("STOP", proc.stdout)
+        self.assertIn("外部锚损坏", proc.stdout)
+        self.assertIn("下一步:", proc.stdout)
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"], "损坏锚是停手, 不是越界")
         self.assertEqual(self.ledger()["runs"]["r1"]["verify"], {})
 
     def test_first_round_passes_with_inbox_files(self):
@@ -5830,33 +5938,40 @@ class ReviewDispatchPostTest(_DispatchFixture):
         self.assertTrue(self.ledger()["runs"]["r1"]["void"], "态翻转的轮不可信, 必须作废")
         self.assertIn("已记 anomaly 并作废该轮", proc.stdout)
 
-    def test_post_missing_pre_evidence_voids_run(self):
-        # 纯缺开工自检证据(无越界): 该轮不可信 -> 作废(void), 不留"非 void 且无 post"的僵尸轮
-        (self.batch / "r1" / "inbox" / "pre-正确性.txt").unlink()
+    def test_post_ignores_pre_evidence_files(self):
+        # D10: 开工自检退役 —— 缺 pre 文件 / 首行 STOP / 无法核实都不再影响 post, 只看越界与探针
+        inbox = self.batch / "r1" / "inbox"
+        (inbox / "pre-正确性.txt").unlink()
         proc = self.post()
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("STOP", proc.stdout)
-        self.assertIn("缺开工自检证据", proc.stdout)
-        self.assertIn("该轮作废", proc.stdout)
-        self.assertIn("用 review.dispatch 开新轮重派", proc.stdout)
-        run = self.ledger()["runs"]["r1"]
-        self.assertTrue(run["void"], "缺开工自检证据的轮必须作废")
-        self.assertEqual(run["verify"], {})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS", proc.stdout)
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"])
+        self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("pass"))
 
-    def test_post_pre_evidence_stop_voids_run(self):
-        # reviewer 开工自检就 STOP: 首行 STOP 不是有效证据, 该轮作废(不能当有效轮计进 轮)
-        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text("STOP 落后远端 2 个提交\n", encoding="utf-8")
-        proc = self.post()
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("开工自检为 STOP", proc.stdout)
-        self.assertIn("该轮作废", proc.stdout)
-        run = self.ledger()["runs"]["r1"]
-        self.assertTrue(run["void"])
-        self.assertEqual(run["verify"], {})
+        (inbox / "pre-正确性.txt").write_text("STOP 落后远端 2 个提交\n", encoding="utf-8")
+        self.ledger_path.write_text(
+            json.dumps(
+                {
+                    **self.ledger(), "runs":
+                        {
+                            **self.ledger()["runs"], "r1": {
+                                **self.ledger()["runs"]["r1"], "verify": {},
+                                "void": False
+                            }
+                        }
+                },
+                ensure_ascii=False,
+                indent=1
+            ) + "\n",
+            encoding="utf-8"
+        )
+        proc2 = self.post()
+        self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
+        self.assertIn("PASS", proc2.stdout)
 
-    def test_post_pre_evidence_unverified_passes_as_unverified(self):
-        # 离线不算无效: 首行 无法核实 -> rc=0, 记 verify.post=unverified, 不 void; counts 能出数
-        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text("无法核实 ls-remote 失败\n", encoding="utf-8")
+    def test_post_offline_marks_unverified_and_counts_work(self):
+        # 离线(探针)不算无效: rc=0, 记 verify.post=unverified, 不 void; counts 能出数
+        self.git("remote", "set-url", "origin", str(self.tmp / "no-such-remote"))
         proc = self.post()
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("离线未核实, 记 unverified", proc.stdout)
@@ -5869,30 +5984,19 @@ class ReviewDispatchPostTest(_DispatchFixture):
         self.assertEqual(counted.returncode, 0, counted.stdout + counted.stderr)
         self.assertEqual(counted.stdout.strip(), "修 0 / 入池 0 / 检 0/0 / 轮 1")
 
-    def test_post_pre_evidence_pass_first_line(self):
-        # 正例: 首行 PASS(后可跟说明)仍是有效证据
-        (self.batch / "r1" / "inbox" / "pre-正确性.txt").write_text("PASS 三钉一致\n补充说明\n", encoding="utf-8")
-        proc = self.post()
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("PASS", proc.stdout)
-        self.assertFalse(self.ledger()["runs"]["r1"]["void"])
-
     def test_post_red_wins_over_missing_pre_evidence(self):
-        # 越界与缺 pre 同时出现: 判红优先, 越界路径必须打印并落 void, 不能被缺 pre 短路吞掉
+        # 越界与缺 pre 同时出现: 判红优先, 越界路径必须打印并落 void(D10 后 pre 不参与判定)
         (self.batch / "r1" / "inbox" / "pre-正确性.txt").unlink()
         (self.root / "src" / "new_mod.py").write_text("X = 1\n", encoding="utf-8")
         proc = self.post()
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("可评面新路径", proc.stdout)
         self.assertIn("src/new_mod.py", proc.stdout)
-        self.assertNotIn("缺开工自检证据", proc.stdout, "判红必须优先于缺 pre 证据闸")
         self.assertTrue(self.ledger()["runs"]["r1"]["void"])
 
     def test_voided_run_does_not_block_counts_after_redispatch(self):
         # 作废老轮后开新轮: 新轮正常 PASS, counts 排除 void 老轮并能出五值(无死结)
-        (self.batch / "r1" / "inbox" / "pre-正确性.txt").unlink()
-        blocked = self.post()
-        self.assertEqual(blocked.returncode, 1, blocked.stdout + blocked.stderr)
+        self.void_latest(self.manifest)
         self.assertTrue(self.ledger()["runs"]["r1"]["void"])
 
         second = self.dispatch()
@@ -6038,6 +6142,285 @@ class CrossBatchIntegrationTest(_DispatchFixture):
         counted = _run_handoff("counts", "--root", str(self.root))
         self.assertEqual(counted.returncode, 1, counted.stdout + counted.stderr)
         self.assertIn("anomaly", counted.stderr)
+
+
+class OpenRoundBatch2Test(_DispatchFixture):
+    """第 2 批开轮命令: 自带 pack / 脚本定面 / 另存哈希 / 自动 brief / 接缝旗标 / 修复后去向与 trailer(D1/D3/D5/D7/D13)。"""
+    def _round(self, run: int, kind: str = "review", findings: list[dict] | None = None) -> None:
+        """开一轮并闭合(post PASS), 可选交件+ingest; 开下一轮的前置。"""
+        args = ["--kind", kind] if kind != "review" else []
+        proc = self.dispatch(*args)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        anchor = self.anchor(proc)
+        if findings is not None:
+            inbox = self.batch / f"r{run}" / "inbox"
+            inbox.mkdir(parents=True, exist_ok=True)
+            (inbox / "findings-正确性.json").write_text(json.dumps(findings, ensure_ascii=False), encoding="utf-8")
+        post = self.verify("post", "--control-manifest", anchor)
+        self.assertEqual(post.returncode, 0, post.stdout + post.stderr)
+        if findings is not None:
+            ing = _run_handoff("ingest", "--root", str(self.root))
+            self.assertEqual(ing.returncode, 0, ing.stdout + ing.stderr)
+
+    @staticmethod
+    def _finding(sev: str = "major", line: int = 1, quote: str = "line one") -> dict:
+        return {
+            "file": "src/app.py",
+            "line": line,
+            "quote": quote,
+            "severity": sev,
+            "claim": "开轮测试发现",
+            "relevance": "相关",
+            "fix": "示例修法",
+        }
+
+    def test_faces_from_script_and_dispatch_count_in_ledger(self):
+        # D3: 不带 --faces 时按固定表定面, 派发 K 写进台账; --faces 仍是覆盖口
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        expected = list(dispatch_faces(2, False))
+        self.assertEqual(self.ledger()["runs"]["r1"]["faces"], expected)
+        self.assertEqual(self.ledger()["runs"]["r1"]["派发"], len(expected))
+        self.assertIn("FACES " + ",".join(expected), (self.control / "dispatch.md").read_text(encoding="utf-8"))
+
+        # 超 400 行: 脚本派 2 个(正确性 + 测试缺口), 不需 agent 手算 --faces
+        (self.root / "src" / "big.py").write_text("".join(f"v{i} = {i}\n" for i in range(450)), encoding="utf-8")
+        self.void_latest(self.anchor(proc))
+        proc2 = self.dispatch()
+        self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
+        faces2 = self.ledger()["runs"]["r2"]["faces"]
+        self.assertEqual(faces2, ["正确性", "测试缺口"])  # 只超行数不敏感
+        self.assertEqual(self.ledger()["runs"]["r2"]["派发"], 2)
+
+    def test_seam_flag_adds_final_section(self):
+        proc = self.dispatch("--seam")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        text = (self.control / "dispatch.md").read_text(encoding="utf-8")
+        self.assertIn("## 接缝终审", text)
+        self.assertIn("接口/数据结构漂移", text)
+        self.assertIn("不重评已评代码", text)
+        self.assertFalse(self.ledger()["runs"]["r1"].get("seam", False), "旗标只进派遣单, 不伪造台账状态")
+
+        # 不带旗标: 无接缝终审段
+        self.void_latest(self.anchor(proc))
+        proc2 = self.dispatch()
+        self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
+        self.assertNotIn("## 接缝终审", (self.control / "dispatch.md").read_text(encoding="utf-8"))
+
+    def test_rereview_auto_brief(self):
+        self._round(1, findings=[])
+        proc = self.dispatch("--kind", "rereview")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        brief = self.batch / "r2" / "brief-rereview.md"
+        self.assertTrue(brief.is_file(), "复评轮自动带上轮清单(brief-rereview 落新轮)")
+        self.assertIn("只答上轮存活发现是否闭合", brief.read_text(encoding="utf-8"))
+
+    def test_selfcheck_after_fix_prints_trailer_and_passes_gate(self):
+        findings = [self._finding("major", 1, "line one"), self._finding("minor", 2, "line two")]
+        self._round(1, findings=findings)
+        # 工作区有修复: 追加一行 => 快照增量 > 0
+        (self.root / "src" / "app.py"
+        ).write_text((self.root / "src" / "app.py").read_text(encoding="utf-8") + "fix line\n", encoding="utf-8")
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        trailer = next(l for l in proc.stdout.splitlines() if l.startswith("Review: "))
+        self.assertIn("· 自查 ", trailer)
+        self.assertIn("· 落后 ", trailer)
+        self.assertNotIn("派发 ?", trailer)
+        self.assertEqual(sorted(self.ledger()["runs"]), ["r1"], "自查收批不发新派遣单")
+        # 生成的 trailer 过提交闸门( declarations 与 pack 现算一致, 自查字段合法)
+        msg = self.root / ".git" / "COMMIT_MSG_AI.txt"
+        msg.write_text(trailer + "\n", encoding="utf-8")
+        clean_env = dict(os.environ)
+        clean_env.pop("COMMIT_FLOW_MSG_FILE", None)  # 提交引擎 env 会指向真仓库消息, 夹具须隔离
+        gated = subprocess.run(
+            [sys.executable, str(PKG / "scripts" / "check_review_trace.py"), "--root",
+             str(self.root)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=clean_env,
+        )
+        self.assertEqual(gated.returncode, 0, gated.stdout + gated.stderr)
+
+    def test_close_after_rereview_prints_trailer_without_selfcheck(self):
+        self._round(1, findings=[self._finding("major", 1, "line one")])
+        self._round(2, kind="rereview", findings=[])
+        (self.root / "src" / "app.py").write_text(
+            (self.root / "src" / "app.py").read_text(encoding="utf-8") + "post-review fix\n", encoding="utf-8"
+        )
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        trailer = next(l for l in proc.stdout.splitlines() if l.startswith("Review: "))
+        self.assertIn("· 复评后修 ", trailer)
+        self.assertNotIn("· 自查 ", trailer)
+        self.assertIn("· 轮 2", trailer)
+        self.assertEqual(sorted(self.ledger()["runs"]), ["r1", "r2"], "复评后收批不发新轮")
+
+    def test_blocker_fix_after_round_opens_rereview(self):
+        self._round(1, findings=[self._finding("blocker", 1, "line one")])
+        (self.root / "src" / "app.py"
+        ).write_text((self.root / "src" / "app.py").read_text(encoding="utf-8") + "blocker fix\n", encoding="utf-8")
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("复评一轮", proc.stdout)
+        self.assertEqual(self.ledger()["runs"]["r2"]["kind"], "rereview")
+        self.assertTrue((self.batch / "r2" / "inbox").is_dir())
+        self.assertTrue((self.batch / "r2" / "brief-rereview.md").is_file())
+
+    def test_rereview_then_blocker_again_opens_r3_rereview(self):
+        # F2: 复评后又修 blocker 再开一轮 —— 整链经 cmd_dispatch, 不只纯函数层
+        self._round(1, findings=[self._finding("blocker", 1, "line one")])
+        self._round(2, kind="rereview", findings=[self._finding("blocker", 2, "line two")])
+        (self.root / "src" / "app.py").write_text(
+            (self.root / "src" / "app.py").read_text(encoding="utf-8") + "post-rereview blocker fix\n",
+            encoding="utf-8"
+        )
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("复评一轮", proc.stdout)
+        self.assertEqual(self.ledger()["runs"]["r3"]["kind"], "rereview")
+        self.assertTrue((self.batch / "r3" / "brief-rereview.md").is_file())
+        self.assertFalse(any(l.startswith("Review: ") for l in proc.stdout.splitlines()), "开复评轮不发 trailer")
+
+    def test_trailer_blocker_excludes_void_round(self):
+        # C1: void 轮残留 blocker+pass+fix 不计入 trailer 的 blocker(否则自查闭合被闸门误判红)
+        proc = self.dispatch()  # 建真批/台账/快照, 供 build_trailer 现算 anchor/base_hash/行数
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        ledger = self.ledger()
+        ledger["runs"] = {
+            "r1": {
+                "kind": "review",
+                "faces": ["正确性"],
+                "派发": 1,
+                "void": True,
+                "verify": {
+                    "post": "pass"
+                }
+            },
+            "r2": {
+                "kind": "review",
+                "faces": ["正确性"],
+                "派发": 1,
+                "void": False,
+                "verify": {
+                    "post": "pass"
+                }
+            },
+        }
+        ledger["findings"] = [
+            {
+                "id": "F1",
+                "run": "r1",
+                "file": "src/app.py",
+                "line": 1,
+                "quote": "line one",
+                "severity": "blocker",
+                "claims": ["F1"],
+                "fix": "示例修法",
+                "verdict": {
+                    "state": "pass"
+                },
+                "disposition": {
+                    "state": "fix",
+                    "note": "",
+                    "at": ""
+                },
+            }
+        ]
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False), encoding="utf-8")
+
+        trailer = _load_handoff().build_trailer(self.root, self.a12, selfcheck_lines=1)
+        self.assertIn("· blocker 0", trailer)
+        self.assertNotIn("· blocker 1", trailer)
+        self.assertIn("· 自查 1 行", trailer)
+        # 生成的 trailer 过闸门自查机检: blocker 口径与 counts_of 统一后不再命中「修 blocker 须再评一轮」
+        blocker = int(re.search(r"blocker\s*(\d+)", trailer).group(1))
+        self.assertEqual(blocker, 0)
+        self.assertIsNone(_load_trace()._selfcheck_fail(trailer, blocker, {"increment": 1}))
+
+    def test_selfcheck_offline_trailer_marks_behind_unverifiable(self):
+        # F3: 离线探针下 selfcheck trailer 带「· 落后 不可核实」且 rc=0 不判红
+        self._round(1, findings=[self._finding("major", 1, "line one")])
+        (self.root / "src" / "app.py"
+        ).write_text((self.root / "src" / "app.py").read_text(encoding="utf-8") + "fix line\n", encoding="utf-8")
+        self.git("remote", "set-url", "origin", str(self.tmp / "no-such-remote"))  # 远端不可达 -> PROBE offline
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        trailer = next(l for l in proc.stdout.splitlines() if l.startswith("Review: "))
+        self.assertIn("· 自查 ", trailer)
+        self.assertIn("· 落后 不可核实", trailer)
+        self.assertNotIn("[FAIL]", proc.stdout + proc.stderr)
+        # 不判红: 生成的 trailer 过提交闸门(落后只是信息字段)
+        msg = self.root / ".git" / "COMMIT_MSG_AI.txt"
+        msg.write_text(trailer + "\n", encoding="utf-8")
+        clean_env = dict(os.environ)
+        clean_env.pop("COMMIT_FLOW_MSG_FILE", None)  # 提交引擎 env 会指向真仓库消息, 夹具须隔离
+        gated = subprocess.run(
+            [sys.executable, str(PKG / "scripts" / "check_review_trace.py"), "--root",
+             str(self.root)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=clean_env,
+        )
+        self.assertEqual(gated.returncode, 0, gated.stdout + gated.stderr)
+
+
+class ReviewFinalizeTest(_DispatchFixture):
+    """finalize 机械链端到端(code-review 评审 F4): 缺省读 sidecar + 缺 pre 不作废(D10)。"""
+    def _finalize(self, *args: str) -> subprocess.CompletedProcess:
+        return _run_dispatch("finalize", "--root", str(self.root), *args)
+
+    def _submit(self) -> None:
+        inbox = self.batch / "r1" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        (inbox / "findings-正确性.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "file": "src/app.py",
+                        "line": 1,
+                        "quote": "line one",
+                        "severity": "major",
+                        "claim": "示例问题",
+                        "relevance": "相关",
+                        "fix": "示例修法",
+                    }
+                ],
+                ensure_ascii=False
+            ),
+            encoding="utf-8"
+        )
+
+    def test_finalize_reads_sidecar_and_counts_five(self):
+        # F4: 不传 --control-manifest 也能读 sidecar 走完 verify.post -> ingest -> counts, 出五值
+        dispatched = self.dispatch("--faces", "正确性")
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        self.write_pre()  # 正常路径: 有 pre 证据
+        self._submit()
+        fin = self._finalize()  # 不传锚
+        self.assertEqual(fin.returncode, 0, fin.stdout + fin.stderr)
+        self.assertIn("PASS", fin.stdout)
+        self.assertIn("轮次: r1", fin.stdout)
+        self.assertRegex(fin.stdout, r"修 \d+ / 入池 \d+ / 检 \d+/\d+ / 轮 \d+")
+        self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("pass"))
+
+    def test_finalize_without_pre_still_succeeds(self):
+        # F4: D10 缺 pre 不作废 —— inbox 无 pre 文件 finalize 仍成功
+        dispatched = self.dispatch("--faces", "正确性")
+        self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
+        inbox = self.batch / "r1" / "inbox"
+        self.assertFalse(list(inbox.glob("pre-*.txt")), "本例故意不写 pre")
+        self._submit()
+        fin = self._finalize()
+        self.assertEqual(fin.returncode, 0, fin.stdout + fin.stderr)
+        self.assertIn("PASS", fin.stdout)
+        self.assertRegex(fin.stdout, r"修 \d+ / 入池 \d+ / 检 \d+/\d+ / 轮 \d+")
+        self.assertFalse(self.ledger()["runs"]["r1"]["void"], "缺 pre 不作废")
+        self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("pass"))
 
 
 if __name__ == "__main__":
