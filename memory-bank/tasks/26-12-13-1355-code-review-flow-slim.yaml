@@ -56,5 +56,15 @@ events:
   step: fix-loop
   from: open
   to: done
+- time: 2026-12-13 22:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '补审第1批(会话交接续做): 上一轮评审交回的4条安全发现全部当批修复 -- major 路径词路由独立于扩展名并纳管密钥库/数据库扩展名(pem/key/p12/pfx/jks/keystore/kdbx/db/sqlite, state 仍去掉); added_lines 改走 _git_bytes 全量 diff 钉子加120s超时; 未跟踪全文扫描探 BOM/NUL 再解码且不可读/截断 note 接到闸门输出; 跨轮重报 dup_of 条目若旧条目已有 agent 处置则整块继承不翻回 fix; 新增7条回归用例, test.pkg.scoped 344 passed/78 subtests, test_review_finalize 7 passed'
+- time: 2026-12-13 22:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次1评审闭环(补审第1批+评审4条minor修复): r1三面(正确性/安全/测试缺口)交回4条minor全过检(检4/4), 处置初值全fix; F1 MEDIA_EXTENSIONS收窄到图片音视频字体, F2新增KEYSTORE_ONLY_EXTENSIONS(仅pem/p12/pfx/jks/keystore/kdbx直接命中, 通用db/sqlite/key仍靠标记词守D11), F3三条BOM快路径补真BOM用例, F4跨轮重报无by键旧处置整块继承; 修复增量130行>100触发复评, r2正确性面定点核4条全闭合零新增; 发现×修复对照: F1=review_content.py118收窄媒体面+0行xlsx/zip rc3用例=引文通过, F2=review_content.py679专用密钥库扩展名直接命中+收窄断言=通过, F3=test_review_pkg.py1767真BOM样本=通过, F4=test_review_pkg.py4075无by键继承=通过; test.pkg.scoped 347 passed/81 subtests, test.ascii 0命中'
 hold: ''
-checksum: 0fdb071c5383c10aac6eabefef546829aaccd1bf2699f95da6e0c1a2b8334939
+checksum: 8046da308c4bb56d623b9b6febaee48e310f2bbc107bd0b0ec39d1149ed0fe08

@@ -20,10 +20,10 @@
   route 子命令): 合法 id(字母/数字开头结尾, 中间字母/数字/-/_)放行/穿越段·路径分隔符·非法字符·
   空串拒 rc=2/校验先于一切 IO(坏 root 上也报 route 非法; claim/start/verify/batch/done/smoke 全覆盖)/
   合法 id 过守卫后流程继续(走到仓库体检才停)
-- PackTest            敏感 fixture: 基线/HEAD 后缀; 敏感面 -> 派 2 个(正确性 + 安全); 文件清单精确行(rename 拆删增两行与实算同口径: 旧路径带 [已删除]、新路径单独一行; 改名对提示行含两侧路径与相似度码, 不动实算行数); 红线命中行含"出现即停"; 警告清单; 敏感面按元素归因(新增行/已跟踪路径标记/未跟踪内容/+++ 头归因, 且无幻影键; state 不再是路径词) + 文档/记账目录与非代码扩展名不进敏感面; 评审规模=闸门逐笔实算口径(15 行金值 + 多笔提交逐笔和≠树差 7/6 + 记账类/生成物排除面不计行不入清单 + 二进制 0 行 + --base≠锚点可见警告 + repo excludesFile 不改写未跟踪集合, 2026-11-11 统计口径对齐闸门); 尾斜杠目录规则; +++ 头不算内容; 空文件 0 行; 默认 root; 大 diff 用独立无敏感仓库证明派 2 个(正确性 + 测试缺口)只来自行数; 超行数且敏感 -> 派 3 个
+- PackTest            敏感 fixture: 基线/HEAD 后缀; 敏感面 -> 派 2 个(正确性 + 安全); 文件清单精确行(rename 拆删增两行与实算同口径: 旧路径带 [已删除]、新路径单独一行; 改名对提示行含两侧路径与相似度码, 不动实算行数); 红线命中行含"出现即停"; 警告清单; 敏感面按元素归因(新增行/已跟踪路径标记/未跟踪内容/+++ 头归因, 且无幻影键; state 不再是路径词) + 文档/记账目录不进敏感面、非代码扩展名不带标记词不进敏感面(带标记词的 secrets.txt 经路径词这一路进, 评审交回 major); 评审规模=闸门逐笔实算口径(15 行金值 + 多笔提交逐笔和≠树差 7/6 + 记账类/生成物排除面不计行不入清单 + 二进制 0 行 + --base≠锚点可见警告 + repo excludesFile 不改写未跟踪集合, 2026-11-11 统计口径对齐闸门); 尾斜杠目录规则; +++ 头不算内容; 空文件 0 行; 默认 root; 大 diff 用独立无敏感仓库证明派 2 个(正确性 + 测试缺口)只来自行数; 超行数且敏感 -> 派 3 个
 - BenignPackTest      无敏感内容的小 diff -> 派 1 个(正确性); 红线/警告清单仍命中
 - CleanPackTest      干净树 -> 评审规模 0 行(闸门实算口径)且派 1 个; 缺/坏闸门配置 -> 可见降级 + 红线预警"无"; 坏 --base / 非 git --root / 非仓库 cwd -> rc=2; 提交后 HEAD!=base 无后缀且已提交改动仍在范围内; 裸跑(缺省)自动现算锚点并回显(2026-11-19)+ 零提交仓库裸跑 rc=2
-- SensitiveSurfaceTest 敏感面收窄(计划 26-12-13-1355 D11): 路径分类写死(代码/配置扩展名 + Dockerfile/Makefile/.env 文件名识别; memory-bank/、docs/、.review-cache/ 目录排除; tests/ 夹具按扩展名算配置) / 路径词表单一来源(闸门转出的是 review_content 的同一个对象、state 已去掉、review 包内再无第二份字面量定义) / sensitive_batch 三路只对代码或配置路径生效(已跟踪只看新增行且行号正确、路径词大小写不敏感、state 不命中、文档与记账目录不扫、未跟踪代码/配置看全文; 路径词与行命中同时报) + 未改动的旧关键词行不报、删掉关键词行不报、改名不把整份文件算新增、hunk 内 +++ b/ 开头的新增行不当文件头 / 未跟踪文件截断与不可读经 note 回调可见、不传即静默
+- SensitiveSurfaceTest 敏感面收窄(计划 26-12-13-1355 D11): 路径分类写死(代码/配置扩展名 + Dockerfile/Makefile/.env 文件名识别; memory-bank/、docs/、.review-cache/ 目录排除; tests/ 夹具按扩展名算配置) / 路径词表单一来源(闸门转出的是 review_content 的同一个对象、state 已去掉、review 包内再无第二份字面量定义) / sensitive_batch 三路只对代码或配置路径生效(已跟踪只看新增行且行号正确、路径词大小写不敏感、state 不命中、文档与记账目录不扫、未跟踪代码/配置看全文; 路径词与行命中同时报) + 未改动的旧关键词行不报、删掉关键词行不报、改名不把整份文件算新增、hunk 内 +++ b/ 开头的新增行不当文件头 / 未跟踪文件截断与不可读经 note 回调可见、不传即静默 / 2026-12-13 评审交回四项回归: 密钥库/数据库扩展名进代码配置清单且带标记词的非媒体路径(token.dat/auth.bin/secrets.yaml.bak/passwords.csv/auth.log)仍进路径词作用域、图片媒体与排除目录不进 / 0 行二进制与文本形态凭据库路径词命中 / added_lines 在全局 diff.noprefix/dstPrefix/mnemonicPrefix/color 干扰下仍认 +++ b/ 头 / 未跟踪 UTF-16LE(FF FE)/UTF-16BE(FE FF)/UTF-8(EF BB BF)三条 BOM 快路径与无 BOM 含 NUL 文本扫得到关键词 / 文档归档扩展名(pdf/xlsx/zip)带标记词进路径词作用域, 专用密钥库扩展名(server.kdbx/vault.p12)无标记词也直接命中而通用 db/sqlite/key(data.db/cache.sqlite/server.key)不命中(守 D11 收窄)
 - DispatchFacesTest   固定表(计划 26-12-13-1355 D3): 400 行以内不敏感派 1 个(正确性) / 只超行数派 2 个(正确性 + 测试缺口) / 只敏感派 2 个(正确性 + 安全) / 两者都中派 3 个; 400/401 边界; 阈值单点(闸门的 CEILING 与 pack 分档同引 review_content.TIER_LINE_LIMIT)
 - AfterFixResolveTest 修复后的去向判定(review_content.resolve_after_fix, 计划 26-12-13-1355 D6; 纯函数不读盘): 首轮后(轮数 1)累计修复 ≤ 上限且未修 blocker -> selfcheck / 101 行 -> rereview 且原因报实数(边界: 恰好 100 行放行) / 修了 blocker 不论行数 -> rereview, 两个扳机同时命中原因逐条给 / 增量不可判定与快照否决(blocked: 触红线这类与行数无关的否决)-> rereview / 复评后(轮数 ≥ 2)未再修 blocker -> close 且不看行数(0/100/101/500/None 都收批, blocked 也不再参与) / 又修 blocker -> rereview(轮数 3 同段) / 轮数 1 与 2 落在不同段(同一组输入两种结论) / 上限是入参不是常量(换上限边界跟着走) / 轮数 0 或负、负行数 -> ValueError 不落成任何去向(未收 fail-closed 的另一半) / 去向三种与事实状态四种常量钉值, review_handoff 用 import 而非同值抄本
 - PackDestinationLineTest pack 去向行端到端(计划 26-12-13-1355 D6; §04 第 2 批验收项「去向判定覆盖四种情形」): 真 pack + 手写台账 —— 首轮行不变 / 没开过轮(pack 跑多次)事实照打、去向待定 / 首轮后 5 行无 blocker -> 可自查闭合且给出 `· 自查 5 行` / 首轮后 101 行 -> 复评一轮(报实数 + 下一步命令) / 首轮后修 blocker 行数再小也复评(入池·drop 的 blocker 不算) / 复评后 120 行超线 -> 直接收批、不再说「必须重派复评」(旧缺陷回归) / 复评后小修也收批且不带 `· 自查` / 复评后又修 blocker -> 再核一轮 / 最新一轮未收 -> 去向待定先收轮 / 台账不可读 -> pack 仍 rc=0、无 [FAIL]、不改台账 / 最新编号轮作废时退到最新非 void 轮; 直调 selfcheck_line —— 快照层面四种否决(缓存损坏·基线失效·增量不可判定·触红线)首轮后只能复评、复评后不再参与 / 首轮记录叠加已收台账不当成首批 / 上限取 SELFCHECK_LINE_LIMIT 不是写死 / import 方向无模块级环(review_pack 只在函数内局部 import review_handoff)
@@ -31,8 +31,8 @@
 - CheckTest           PASS(rc=0); 幻觉引文/超窗/缺字段/坏枚举/过短引文/非字符串字段/缺文件 REFUTE(rc=1); 窗口边界与 --window; stdin; 根外与穿越 REFUTE; 快照 root(无 .git)放行; 非 UTF-8 兜底; 行注入单行化; 非 JSON/非数组/非 UTF-8 输入 rc=2; 空数组 rc=0; 元素非对象 rc=1
 - BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值; generated_paths 优先 gen_all --list 清单(反斜杠归一)
 - TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段; 失败文案不再说先拆批, D3); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基, 按去向行定去留」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 100 过 101 红/触安全敏感面不再红(D6: 与红线同时非空仍红, 且只因红线)/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与显式 `· 轮 1`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截); 2026-12-13 D6 复评封顶: `· 轮 R` ≥ 2 时 `· 自查` 判红「复评后收批不带自查字段」并给删字段的出路(字段先后与齐平同现都红; 先于 blocker 判, 复评后 + blocker ≥ 1 也报这条、去掉自查即放行; 不带自查时轮 2/3/5 放行 —— 轮数只查形状不设硬上限) / 自查失败文案随新循环改口(blocker → 「必须再评一轮」, 红线 → 「须复评一轮」, 其余出路 → 「重跑 pack 取新基, 按去向行定去留」, 基哈希不符同)
-- TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 照常放行(D6: 敏感面不再否决, 记录照旧带 sensitive); 复评后收批的 trailer 带 `· 轮 2 · 自查 5 行` → rc=1「复评后收批不带自查字段」, 去掉自查即静默放行(D6); 损坏缓存 → 闸门经 corrupt_record() 判「损坏」; 2026-12-13 D11: 0 行批触敏感面(未跟踪空 auth.py)无主张 rc=3 点名路径、带全字段 trailer rc=0 / 新增行关键词 pack 与闸门同值(同一批两处亮同一路径, 同一句写进 md 两处都不亮))
-- HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 入账初值处置 fix(by=script) + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(作废重派不计; 旧台账里合一前的 verify 轮照常解析、照旧不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写(by=agent)与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / 处置初值(计划 26-12-13-1355 D12: 入账即写 disposition, 主 agent 不同意才用 disp 改): 相关非 nit 不论严重度(blocker/major/minor)记 fix / 不相关记 issue / nit 不论相关性记 nit / refute 不写处置 / 同轮再次入账合并后严重度或相关性变了初值跟着重算 / 引文校验翻 refute 时脚本初值撤掉、agent 写的照留 / agent 用 disp 改成入池后再次入账不被覆盖(没有 by 键的旧处置同样不覆盖) / brief --for fix 不经 disp 就列出初值 fix / 入账后 counts 的 修/入池 就是初值计数 / brief 两形态各生成一次并断言含台账清单路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; rereview 带 pre 首行纪律且离线 unverified 放行、回报按闭合/未闭合/新增, fix 带复评另开新 run 纪律与「看去向行」) / brief 两形态按 disposition 分化(fix 只含 fix / rereview = 过检且处置不是 drop: 含 fix+未裁决+issue+nit, 不含 drop/REFUTE/作废轮条目)且带「修法:」, rereview 范围句钉「只答上轮存活发现是否闭合 + 增量新问题, 不重开全批清单」(定点核验已并入复评, 计划 26-12-13-1355 D6) / brief --for verify rc=2 提示改用 rereview 且不落文件(CLI 面与直调 cmd_brief 面各一例) / 去向事实(计划 26-12-13-1355 D6): round_facts 纯函数面(已收轮数 = 非 void 的 review+rereview / 最新一轮 blocker 修复数只数「blocker、过检、处置 fix」, 入池·未裁决·没过检·非 blocker 不算 / blocker 在最新一轮算、在更早一轮不算 / 未收(缺 post·anomaly·只有作废轮·无轮)-> open|none 且轮数恒 0, 交去向判定被拒 ValueError(fail-closed) / 跳过作废轮取最新非 void 轮、unverified 算已收、任一非 void 轮没收都算未收(与 counts 同口径) / 旧台账 verify 轮照常解析但不计轮数、只有 verify 轮活着按未收处理) + ledger_facts 读盘面(没有台账与空壳 -> none / 结构损坏 -> unreadable 且不留 [FAIL] 行、不改写台账 / 正常台账与 round_facts 同值) / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪)
+- TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 照常放行(D6: 敏感面不再否决, 记录照旧带 sensitive); 复评后收批的 trailer 带 `· 轮 2 · 自查 5 行` → rc=1「复评后收批不带自查字段」, 去掉自查即静默放行(D6); 损坏缓存 → 闸门经 corrupt_record() 判「损坏」; 2026-12-13 D11: 0 行批触敏感面(未跟踪空 auth.py)无主张 rc=3 点名路径、带全字段 trailer rc=0 / 新增行关键词 pack 与闸门同值(同一批两处亮同一路径, 同一句写进 md 两处都不亮)); 2026-12-13 评审交回回归: 0 行二进制密钥库 credentials.db 无 trailer rc=3 点名路径、带全字段 trailer rc=0 / 0 行文档归档(passwords.xlsx/secrets.zip)带标记词无 trailer rc=3 点名路径、带全字段 trailer rc=0 / 未跟踪超 8 MiB 截断的 note 透到闸门输出
+- HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 入账初值处置 fix(by=script) + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(作废重派不计; 旧台账里合一前的 verify 轮照常解析、照旧不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写(by=agent)与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / 处置初值(计划 26-12-13-1355 D12: 入账即写 disposition, 主 agent 不同意才用 disp 改): 相关非 nit 不论严重度(blocker/major/minor)记 fix / 不相关记 issue / nit 不论相关性记 nit / refute 不写处置 / 同轮再次入账合并后严重度或相关性变了初值跟着重算 / 引文校验翻 refute 时脚本初值撤掉、agent 写的照留 / agent 用 disp 改成入池后再次入账不被覆盖(没有 by 键的旧处置同样不覆盖) / brief --for fix 不经 disp 就列出初值 fix / 入账后 counts 的 修/入池 就是初值计数 / brief 两形态各生成一次并断言含台账清单路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; rereview 带 pre 首行纪律且离线 unverified 放行、回报按闭合/未闭合/新增, fix 带复评另开新 run 纪律与「看去向行」) / brief 两形态按 disposition 分化(fix 只含 fix / rereview = 过检且处置不是 drop: 含 fix+未裁决+issue+nit, 不含 drop/REFUTE/作废轮条目)且带「修法:」, rereview 范围句钉「只答上轮存活发现是否闭合 + 增量新问题, 不重开全批清单」(定点核验已并入复评, 计划 26-12-13-1355 D6) / brief --for verify rc=2 提示改用 rereview 且不落文件(CLI 面与直调 cmd_brief 面各一例) / 去向事实(计划 26-12-13-1355 D6): round_facts 纯函数面(已收轮数 = 非 void 的 review+rereview / 最新一轮 blocker 修复数只数「blocker、过检、处置 fix」, 入池·未裁决·没过检·非 blocker 不算 / blocker 在最新一轮算、在更早一轮不算 / 未收(缺 post·anomaly·只有作废轮·无轮)-> open|none 且轮数恒 0, 交去向判定被拒 ValueError(fail-closed) / 跳过作废轮取最新非 void 轮、unverified 算已收、任一非 void 轮没收都算未收(与 counts 同口径) / 旧台账 verify 轮照常解析但不计轮数、只有 verify 轮活着按未收处理) + ledger_facts 读盘面(没有台账与空壳 -> none / 结构损坏 -> unreadable 且不留 [FAIL] 行、不改写台账 / 正常台账与 round_facts 同值) / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪) / 2026-12-13 评审交回回归: 跨轮重报同一 (file, quote) 且旧条目已被 agent 改成 issue/drop/nit 时, 新条目带 dup_of 并整块继承 agent 处置(不被脚本初值翻回 fix), counts 修/入池随之正确 / 旧台账处置无 by 键(只有 state/note/at)时同样按 agent 处理, 跨轮重报整块继承该处置不被翻回 fix
 - ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(闭合上一轮后第二次 dispatch 建 r2, r1 inbox 原样) / 开新轮前置校验(issue 26-12-05-0528): 最新轮「非 void 且无 post」拒开 rc=2 且失败行点名轮次·post 态并给两条出路(等交件走 post→ingest / 先 verify post 闭合它)、零副作用(台账字节与 runs 不变、不建 r2) / post=pass、post=unverified、已 void 三种闭合态放行开新轮 / post=anomaly 拒开(与 counts 闸同口径) / anomaly 且 void 未落时 verify post 补落 void(rc=1, 文案「已作废该轮」)后 dispatch 可开 r2 / kind 只剩 review/rereview 且逐字写入台账与派遣单(定点核验已并入复评, 计划 26-12-13-1355 D6) / --kind verify rc=2 提示改用 rereview 且零副作用(不建批目录) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步 / 敏感面与 pack、闸门同一个扫描函数(D11: 已跟踪只报新增行、未跟踪全文带行号、路径词大小写不敏感、文档与记账目录不扫)
 - ReviewDispatchPreTest verify pre(临时真仓 + 本地 bare 当远端, 零网络): 远端未推进 PASS 且 verify.pre=pass / 落后远端 STOP / offline「无法核实」rc=0 且文案为「离线不算态翻转」不见「分支态翻转」并记 unverified / 派遣 offline -> 现在 remote 只打 note 不判翻转 / 本地态 ref 不存在 PASS / 态翻转(派遣 local -> 现在 remote) STOP / HEAD≠单上 head STOP / base_hash≠单上值 STOP; HEAD 与 base_hash 两个 STOP 用例断言 verify 仍为空、void 为 false; 需重派的三例(派遣 offline 后转 remote / 本地态 / 态翻转)先 void 上一轮再开新轮(开新轮前置)
 - ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / 开工自检证据只认首行 PASS(pre-<face>.txt 首行 STOP / 空 / 读不出 按无效作废; 首行 无法核实 = 按 unverified 放行且 counts 能出数) / 缺 pre-<face>.txt = 该轮作废(void) 后 STOP 且文案含「作废」/ 判红优先于缺 pre 证据闸(越界+缺 pre 同时出现仍打印越界路径) / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
@@ -975,8 +975,9 @@ class PackTest(unittest.TestCase):
         self.assertIn("分档: 派 3 个 (正确性 + 安全 + 测试缺口)", proc.stdout)
 
     def test_sensitive_surface_scans_only_code_or_config(self):
-        # D11: 敏感面只扫代码或配置路径 —— 文档/记账目录里的 password/token、非代码扩展名照计行入清单,
-        # 但不进敏感面(负例不是「文件没被看见」)
+        # D11: 敏感面行/全文两路只扫代码或配置路径 —— 文档/记账目录里的 password/token 照计行入清单,
+        # 但整目录排除不进敏感面(负例不是「文件没被看见」)。2026-12-13 评审交回 major 补: 路径词这一路
+        # 独立放宽到「带标记词且非图片媒体」, 所以根目录 secrets.txt 现在也进敏感面(非代码扩展名仍照计行)。
         (self.tmp / "memory-bank" / "pitfalls").mkdir(parents=True, exist_ok=True)
         (self.tmp / "memory-bank" / "pitfalls" / "token_flow.html").write_text("password = 'x'\n", encoding="utf-8")
         (self.tmp / "memory-bank" / "pitfalls" / "auth.yaml").write_text("password: x\n", encoding="utf-8")
@@ -985,7 +986,10 @@ class PackTest(unittest.TestCase):
         (self.tmp / "secrets.txt").write_text("password = 'x'\n", encoding="utf-8")
         proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(_line_of(proc.stdout, "安全敏感面:"), "安全敏感面: app.py; auth_store.py; new name.py; new_mod.py")
+        self.assertEqual(
+            _line_of(proc.stdout, "安全敏感面:"),
+            "安全敏感面: app.py; auth_store.py; new name.py; new_mod.py; secrets.txt",
+        )
         self.assertIn("memory-bank/pitfalls/auth.yaml [未跟踪 +1 行]", proc.stdout)
         self.assertIn("docs/auth.html [未跟踪 +1 行]", proc.stdout)
         self.assertIn("secrets.txt [未跟踪 +1 行]", proc.stdout)
@@ -1699,6 +1703,105 @@ class SensitiveSurfaceTest(unittest.TestCase):
             "memory-bank/tasks/x.json memory-bank/issues/token.py"  # 文档与记账目录: 扩展名对也不算
         ).split():
             self.assertFalse(ok(path), f"{path} 不该算代码或配置")
+
+    def test_secret_store_extensions_and_path_word_scope(self):
+        """2026-12-13 评审交回 major: 路径词路由不再被扩展名清单整体短路。
+
+        - 密钥库/数据库扩展名(pem/key/p12/pfx/jks/keystore/kdbx/db/sqlite)进 is_code_or_config;
+        - 其余扩展名只要路径带标记词且非图片媒体仍判敏感(token.dat / auth.bin / secrets.yaml.bak /
+          passwords.csv / auth.log), 图片媒体(token.png / logo/token.mp4)与记目录(docs/memory-bank)不判。
+        - F1 minor: 文档归档扩展名(pdf/xlsx/zip 等)不属媒体, 带标记词仍判敏感, 堵 0 行静默窗。
+        """
+        ok = self.mod.is_code_or_config
+        for path in (
+            "credentials.db token.sqlite cert.pem server.key wallet.p12 trust.jks vault.kdbx key/vault.keystore"
+        ).split():
+            self.assertTrue(ok(path), f"{path} 密钥库扩展名应算代码或配置")
+        scope = self.mod._sensitive_path_word_scope
+        for path in (
+            "credentials.db", "token.dat", "auth.bin", "secrets.yaml.bak", "passwords.csv", "auth.log"
+        ):
+            self.assertTrue(scope(path), f"{path} 路径带标记词且非媒体, 应进路径词作用域")
+        for path in ("token.png", "assets/auth-logo.svg", "demo/token.mp4", "说明/secret.png"):
+            self.assertFalse(scope(path), f"{path} 图片/媒体素材不进路径词作用域")
+        # F1 minor: 文档/归档扩展名已从 MEDIA_EXTENSIONS 移出, 带标记词照样进路径词作用域
+        for path in ("说明/secret.pdf", "reports/passwords.xlsx", "backup/secrets.zip"):
+            self.assertTrue(scope(path), f"{path} 文档归档带标记词应进路径词作用域(堵 0 行静默窗)")
+        for path in ("docs/auth.py", "memory-bank/issues/token.json", ".review-cache/secret/token.py"):
+            self.assertFalse(scope(path), f"{path} 排除目录不进路径词作用域")
+
+    def test_binary_and_text_marker_files_hit_path_word_route(self):
+        """评审交回 major 端到端(函数面): 0 行二进制与文本形态凭据库, 路径词这一路都命中(行号 0)。
+
+        二进制内容含 NUL, untracked_batch 实算 0 行; 旧逻辑判不敏感 -> 闸门走静默窗。这里钉
+        sensitive_batch 把它们报成 (路径, 0), 与行号命中分开。
+        """
+        (self.tmp / "credentials.db").write_bytes(b"\x00\x01\x02\xff\x00" * 32)
+        (self.tmp / "secrets.yaml.bak").write_text("host: localhost\n", encoding="utf-8")
+        (self.tmp / "passwords.csv").write_text("user,hash\na,b\n", encoding="utf-8")
+        (self.tmp / "auth.bin").write_bytes(b"\x00secret\x00")
+        self.assertEqual(
+            self._scan(),
+            [
+                ("auth.bin", 0),
+                ("credentials.db", 0),
+                ("passwords.csv", 0),
+                ("secrets.yaml.bak", 0),
+            ],
+        )
+
+    def test_keystore_only_extensions_hit_without_marker_and_db_stays_narrow(self):
+        """2026-12-13 评审交回 minor: 专用密钥库扩展名无标记词也直接命中(server.kdbx / vault.p12);
+        通用 db/sqlite/key 无标记词不命中(data.db / cache.sqlite / server.key), 守 D11 收窄成果。"""
+        (self.tmp / "server.kdbx").write_bytes(b"\x00\x01\x02\xff" * 8)
+        (self.tmp / "vault.p12").write_bytes(b"\x00\x01\x02\xff" * 8)
+        (self.tmp / "data.db").write_bytes(b"\x00\x01\x02\xff" * 8)
+        (self.tmp / "cache.sqlite").write_bytes(b"\x00\x01\x02\xff" * 8)
+        (self.tmp / "server.key").write_text("-----BEGIN PRIVATE KEY-----\n", encoding="utf-8")
+        self.assertEqual(
+            self._scan(),
+            [("server.kdbx", 0), ("vault.p12", 0)],
+        )
+
+    def test_added_lines_robust_against_diff_config_noise(self):
+        """评审交回 minor: 用户仓库 diff 配置干扰(noprefix/dstPrefix/mnemonicPrefix/color)下,
+        added_lines 仍认 `+++ b/` 头、仍报新增行关键词 —— 旧实现只钉 quotepath 会三路静默失效。"""
+        for key, value in (
+            ("diff.noprefix", "true"),
+            ("diff.dstPrefix", "x/"),
+            ("diff.mnemonicPrefix", "true"),
+            ("color.diff", "always"),
+        ):
+            self._git("config", key, value)
+        self._write("legacy.py", "token = 'old'\npassword = 'p'\n")  # legacy.py 是基线已跟踪文件
+        self.assertEqual(self.mod.added_lines(self.tmp, self.base), {"legacy.py": [(2, "password = 'p'")]})
+        self.assertEqual(self._scan(), [("legacy.py", 2)])
+
+    def test_untracked_utf16_and_nul_text_decoded(self):
+        """评审交回 minor: 未跟踪 UTF-16/UTF-8 BOM 与无 BOM 含 NUL 文本扫得到关键词 —— 旧实现只按
+        UTF-8 解码, 关键词读不出且被当二进制计 0 行, 无 trailer 静默放行。三条 BOM 快路径
+        (FF FE / FE FF / EF BB BF)各钉一条, 另留无 BOM 的 NUL 分布分支。"""
+        # UTF-16LE 带 BOM(FF FE, PowerShell 5.1 Out-File 默认), 路径无标记词, 靠全文关键词这一路
+        (self.tmp / "settings.ini").write_bytes(
+            b"\xff\xfe" + "user = admin\npassword = hunter2\n".encode("utf-16-le")
+        )
+        # UTF-16BE 带 BOM(FE FF)
+        (self.tmp / "conf.cfg").write_bytes(b"\xfe\xff" + "n = 1\ntoken = abc\n".encode("utf-16-be"))
+        # UTF-8 带 BOM(EF BB BF)
+        (self.tmp / "ubom.py").write_bytes(b"\xef\xbb\xbf" + "x = 1\nsecret = 's'\n".encode("utf-8"))
+        # 无 BOM UTF-16LE / BE: 走 NUL 分布分支(奇数位/偶数位为 0)
+        (self.tmp / "nole.ini").write_bytes("v = 1\npasswd = p\n".encode("utf-16-le"))
+        (self.tmp / "nobe.cfg").write_bytes("v = 1\ncredential = c\n".encode("utf-16-be"))
+        self.assertEqual(
+            self._scan(),
+            [
+                ("conf.cfg", 2),
+                ("nobe.cfg", 2),
+                ("nole.ini", 2),
+                ("settings.ini", 2),
+                ("ubom.py", 2),
+            ],
+        )
 
     def test_path_markers_single_source_without_state(self):
         self.assertNotIn("state", self.mod.SENSITIVE_PATH_MARKERS, "D11: state 已不是路径词")
@@ -3268,6 +3371,46 @@ class TraceGateTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertEqual(proc.stdout.strip(), "")
 
+    def test_zero_line_binary_marker_without_trailer_rc3(self):
+        """2026-12-13 评审交回 major 端到端: 二进制密钥库 credentials.db 实算 0 行, 扩展名不在旧
+        代码配置清单 -> 旧逻辑判不敏感, 闸门走 0 行静默窗无 trailer 放行。补密钥库扩展名后 rc=3
+        待评审并点名路径; 写全字段 trailer 且基一致 -> rc=0。"""
+        (self.tmp / "credentials.db").write_bytes(b"\x00\x01\x02\xff\x00" * 32)
+        proc = _run_trace(self.tmp, self._msg("加了个密钥库\n"))
+        self.assertEqual(proc.returncode, 3, proc.stdout)
+        self.assertIn("安全敏感面", proc.stdout)
+        self.assertIn("credentials.db", proc.stdout)
+        msg = f"评\n\nReview: 密钥库 · 0 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 {self._batch_hash()}\n"
+        proc = _run_trace(self.tmp, self._msg(msg))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "")
+
+    def test_zero_line_document_archive_marker_without_trailer_rc3(self):
+        """2026-12-13 评审交回 minor 端到端: 文档/归档扩展名已从 MEDIA_EXTENSIONS 移出, passwords.xlsx /
+        secrets.zip 这类带标记词的 0 行文件不再走 0 行静默窗 —— 无 trailer rc=3 点名路径, 带全字段
+        trailer 且基一致 -> rc=0。"""
+        (self.tmp / "passwords.xlsx").write_bytes(b"PK\x03\x04\x00\x01\x02" * 16)
+        (self.tmp / "secrets.zip").write_bytes(b"PK\x03\x04\x00\x01\x02" * 16)
+        proc = _run_trace(self.tmp, self._msg("加两个文档归档\n"))
+        self.assertEqual(proc.returncode, 3, proc.stdout)
+        self.assertIn("安全敏感面", proc.stdout)
+        self.assertIn("passwords.xlsx", proc.stdout)
+        self.assertIn("secrets.zip", proc.stdout)
+        msg = f"评\n\nReview: 文档归档 · 0 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 {self._batch_hash()}\n"
+        proc = _run_trace(self.tmp, self._msg(msg))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "")
+
+    def test_scan_note_reaches_gate_output(self):
+        """2026-12-13 评审交回 minor 端到端: 未跟踪超 8 MiB 截断时 note 必须透到闸门输出, 不静默
+        等于不敏感(不传 note 的直调面仍静默, 由 SensitiveSurfaceTest 钉)。"""
+        limit = self.content.SENSITIVE_SCAN_BYTE_LIMIT
+        filler = b"x = 1\n" * (limit // 6 + 1)  # 略超上限
+        (self.tmp / "big.py").write_bytes(filler)
+        proc = _run_trace(self.tmp, self._msg("大文件\n"))
+        self.assertIn("敏感面扫描截断", proc.stdout)
+        self.assertIn("big.py", proc.stdout)
+
     def test_gate_and_pack_report_same_sensitive_surface(self):
         """闸门与 pack 同值(D11: 两处共用 review_content.sensitive_batch): 新增行关键词(路径不含标记词)
         在 pack 亮敏感面, 闸门无主张时点名同一路径; 同一句写进 md 就两处都不亮。"""
@@ -3967,6 +4110,78 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertEqual(counted.returncode, 0, counted.stderr)
         # R1 minor + R2 major, 都相关: 两条初值都是 fix
         self.assertEqual(counted.stdout.strip(), "修 2 / 入池 0 / 检 2/2 / 轮 2")
+
+    def test_cross_round_rereport_inherits_agent_disposition(self):
+        """2026-12-13 评审交回 minor: 旧条目已被 agent 改成 issue/drop/nit, 复评重报同一引文时
+        新条目继承该裁决, 不被 _seed_disposition 按「相关非 nit」翻回 fix(推翻 agent 判断)。"""
+        quotes = ("line two", "line three", "line four")
+        self._write_inbox(1, "正确性", [self._finding(quote=q, line=i + 2) for i, q in enumerate(quotes)])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        spec = ["F1=issue", "F2=drop", "F3=nit"]
+        proc = self._handoff("disp", "--set", *spec, "--note", "agent 裁决")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+        ledger = self._ledger()
+        ledger["runs"]["r2"] = {"kind": "rereview", "faces": ["安全"], "void": False}
+        self._write_ledger(ledger)
+        self._write_inbox(2, "安全", [self._finding(quote=q, line=i + 2, claim="复评重报") for i, q in enumerate(quotes)])
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+        findings = self._ledger()["findings"]
+        self.assertEqual(len(findings), 6)
+        for old, new, state in zip(findings[:3], findings[3:], ("issue", "drop", "nit")):
+            with self.subTest(state=state):
+                self.assertEqual(new["dup_of"], old["id"])
+                self.assertEqual(new["disposition"]["state"], state, "重报不得推翻 agent 裁决")
+                self.assertEqual(new["disposition"]["by"], "agent")
+                self.assertEqual(new["disposition"]["note"], "agent 裁决")
+        self._set_post("r1", "pass")
+        self._set_post("r2", "pass")
+        counted = self._handoff("counts")
+        self.assertEqual(counted.returncode, 0, counted.stderr)
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 2 / 检 6/6 / 轮 2")
+
+    def test_cross_round_rereport_inherits_legacy_disposition_without_by(self):
+        """2026-12-13 评审交回 minor: 历史台账没有 by 键的旧处置同样按 agent 裁决处理(_is_agent_disposition),
+        跨轮重报同一引文时新条目整块继承该处置、不被脚本初值 _seed_disposition 翻回 fix。"""
+        quotes = ("line two", "line three", "line four")
+        self._write_inbox(1, "正确性", [self._finding(quote=q, line=i + 2) for i, q in enumerate(quotes)])
+        self.assertEqual(self._handoff("ingest").returncode, 0)
+        # 旧台账形态: 手工把三条处置写成没有 by 键的 dict(只有 state/note/at, 初值机制落地之前由 disp 写入)
+        ledger = self._ledger()
+        for finding, state, note in zip(
+            ledger["findings"],
+            ("issue", "drop", "nit"),
+            ("旧裁决一", "旧裁决二", "旧裁决三"),
+        ):
+            finding["disposition"] = {"state": state, "note": note, "at": "26-11-29-0700"}
+        self._write_ledger(ledger)
+        ledger = self._ledger()
+        ledger["runs"]["r2"] = {"kind": "rereview", "faces": ["安全"], "void": False}
+        self._write_ledger(ledger)
+        self._write_inbox(
+            2, "安全", [self._finding(quote=q, line=i + 2, claim="复评重报") for i, q in enumerate(quotes)]
+        )
+        proc = self._handoff("ingest")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+        findings = self._ledger()["findings"]
+        self.assertEqual(len(findings), 6)
+        for old, new, state, note in zip(
+            findings[:3], findings[3:], ("issue", "drop", "nit"), ("旧裁决一", "旧裁决二", "旧裁决三")
+        ):
+            with self.subTest(state=state):
+                self.assertEqual(new["dup_of"], old["id"])
+                self.assertEqual(new["disposition"], old["disposition"], "无 by 键旧处置整块继承")
+                self.assertEqual(new["disposition"]["state"], state)
+                self.assertNotIn("by", new["disposition"])
+                self.assertEqual(new["disposition"]["note"], note)
+        self._set_post("r1", "pass")
+        self._set_post("r2", "pass")
+        counted = self._handoff("counts")
+        self.assertEqual(counted.returncode, 0, counted.stderr)
+        self.assertEqual(counted.stdout.strip(), "修 0 / 入池 2 / 检 6/6 / 轮 2")
 
     def test_live_re_report_is_not_merged_into_void_run(self):
         self._write_ledger(
