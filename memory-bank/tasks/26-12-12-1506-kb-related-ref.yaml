@@ -1,15 +1,19 @@
 key: kb-related-ref
 topic: kb-related-ref
 plan: ''
-issues:
-- memory-bank/issues/26-12-12-1506-feat-kb-related-ref.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
   state: open
   evidence: ''
   updated: 2026-12-12 15:06
-events: []
+events:
+- time: 2026-12-13 18:36
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped; adopted by kb-see-form (memory-bank/tasks/26-12-13-1836-kb-see-form.yaml)
 hold: ''
-checksum: f56894581c794b6a38fcc54ca52bbcc8d77ec8be63a140e15304be875098ba18
+checksum: 2078dbd2f6ecf128181302d98578bd85a9eddf04b4339e90f1c9d0914e0f8db8

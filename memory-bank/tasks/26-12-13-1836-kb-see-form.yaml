@@ -1,0 +1,41 @@
+key: kb-see-form
+topic: kb-see-form
+plan: memory-bank/plans/26-12-13-1836-plan-kb-see-form.html
+issues:
+- memory-bank/issues/26-12-12-1506-feat-kb-related-ref.html
+status: Open
+steps_provisional: false
+steps:
+- id: proto
+  state: open
+  evidence: ''
+  updated: 2026-12-13 18:36
+- id: checker
+  state: open
+  evidence: ''
+  updated: 2026-12-13 18:36
+- id: cmd
+  state: open
+  evidence: ''
+  updated: 2026-12-13 18:36
+- id: nav
+  state: open
+  evidence: ''
+  updated: 2026-12-13 18:36
+- id: firstuse
+  state: open
+  evidence: ''
+  updated: 2026-12-13 18:36
+events:
+- time: 2026-12-13 18:36
+  command: kb.status
+  step: ''
+  from: kb-related-ref
+  to: adopted issue kb-related-ref by kb-see-form (memory-bank/plans/26-12-13-1836-plan-kb-see-form.html)
+- time: 2026-12-13 18:40
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 两轮定案 D1-D12; 建计划 26-12-13-1836-plan-kb-see-form + 回填 issue 26-12-13-1836-docs-kb-see-backfill; 认领上游 issue 26-12-12-1506
+hold: ''
+checksum: 3800203754c5e9628af6dec7f2302ce957911335e9aabbdd697c2157d9d46650

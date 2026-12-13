@@ -1,0 +1,15 @@
+key: kb-see-backfill
+topic: kb-see-backfill
+plan: ''
+issues:
+- memory-bank/issues/26-12-13-1836-docs-kb-see-backfill.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-13 18:36
+events: []
+hold: ''
+checksum: 8d02cd25f87f461d0356a3fea81dba9c43dc3c860374bbe555b692b57c51472d

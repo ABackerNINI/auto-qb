@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>KB 加「相关但不认领」的件间引用形态 (doc-see)</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="kb-see-form">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-13-1836">
+<meta name="doc-updated" content="26-12-13-1836">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-13-1836-kb-see-form.yaml, memory-bank/issues/26-12-12-1506-feat-kb-related-ref.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: kb-see-form</div>
+<h1>KB 加「相关但不认领」的件间引用形态 (doc-see)</h1>
+<p class="lede">本篇只回答: 怎么给 KB 补上「相关但不认领」的件间引用形态（<code>doc-see</code>），让"计划派生但明确不修"的件对也进机器链。存量回填不在本篇（见 §06 D3）。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-13-1836 · <b>doc-updated</b> 26-12-13-1836 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令 + grilling 两轮（2026-12-13）· 上游 issue <code>26-12-12-1506-feat-kb-related-ref</code>
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 件间关系从「只有认领」扩成「认领 + 相关」两类。<code>doc-see</code> 表达的"相关"必须机器可校验、可导航、可检索, 但<b>不参与</b> P4 绑定闸, 也不改变认领语义。</p>
+<p><b>成算判据</b>（四条全中才算成）:</p>
+<ol>
+  <li>带 <code>doc-see</code> 的件能通过 <code>kb.docmap --check</code>, 且既有全部 <code>doc-refs</code>（近千处）的判据一字不改。</li>
+  <li>回填一条相关关系是一条命令（<code>kb.ref --see</code>）, 不需要手写 meta。</li>
+  <li>导航页上相关边与认领边可辨（不同色/线型）。</li>
+  <li>首例两对在 docmap 与 nav 上都查得到。</li>
+</ol>
+<p><b>不变量</b>（违反即破坏设计）:</p>
+<ul>
+  <li><b>认领单点不动</b>: <code>doc-refs</code> 仍是唯一认领声明; 三处判据（<code>check_claim_chain</code> / P4 闸门(3) / <code>_doc_refs_of</code>）继续只读 <code>doc-refs</code>, 一行不改。</li>
+  <li><b>单向声明 + 读时对称闭包</b>: 写盘面只有声明方一处; 反向边由生成器在输出时补齐。理由见 D6 —— 目标常常是冻结件, 强制双向等于要求改冻结件。</li>
+  <li><b>相关与认领互斥</b>: 同一对件既写 <code>doc-see</code> 又写 <code>doc-refs</code> 判红（D7）。</li>
+  <li><b>不新增第二套写盘路径</b>: 只经 <code>kb.ref</code> / <code>kb.new</code> 写入, 手写 meta 不是正常路径。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>KB 的件间关系只有一种 —— <b>认领</b>（<code>task.issues[]</code> + 两侧 <code>doc-refs</code> 双向链）。没有「相关但不认领」的形态, 于是"引用"与"归属"被绑死: 计划一旦在 <code>doc-refs</code> 列某条 issue, 机器就判定该 issue 归本计划管。</p>
+<p><b>痛点现场</b>（issue 26-12-12-1506 §02 原文）: 计划 <code>26-12-12-1431</code> 派生出 issue <code>26-12-12-1456</code>, 按范围守恒本轮不修。想互相引用, 两条路都堵死 ——</p>
+<ul>
+  <li>写进计划 <code>doc-refs</code>: <code>kb.state --check</code> 判「plan doc-refs 多列未绑定 issue」。</li>
+  <li>再把它塞进 task 的 <code>issues[]</code>: <code>kb.docmap</code> 判「认领链单向」+「基数冲突」（该 issue 自带独立 task）。</li>
+</ul>
+<p>最终只能正文互点: issue 的 §03 写计划路径、计划的 D19 写 issue 编号, 机器零链。</p>
+<p><b>规模</b>（取证 2026-12-13 18:36, 探针统计"正文提及但未进 doc-refs"的差集）: 343 份计划中 <b>10</b> 份、738 条 issue 中 <b>48</b> 份存在这类件对 —— 是常规情形, 不是边缘场景。</p>
+<p><b>代码面事实</b>（2026-12-13 读 <code>gen_doc_map.py</code> / <code>task_state.py</code> / <code>set_doc_refs.py</code> / <code>nav_data.py</code> / <code>check_html.py</code> / <code>check_doc_templates.py</code> + 四模板）:</p>
+<table>
+  <tr><th>事实</th><th>对方案的含义</th></tr>
+  <tr><td><code>check_claim_chain</code>、P4 闸门(3)、<code>_doc_refs_of</code> 只读 <code>doc-refs</code></td><td>新 meta 天然不进认领判定; 认领侧零改动</td></tr>
+  <tr><td>无 meta 白名单: <code>META_RE</code> 泛型, 模板校验只认 doc-type/topic/status/added/updated</td><td><code>doc-see</code> 不会被"未知 meta"判红</td></tr>
+  <tr><td><code>check_html.py</code> 的 <code>_META_ONLY_LINE_RE</code> 只豁免 doc-added/doc-updated/doc-refs</td><td>必须扩一条, 否则只改 doc-see 的 diff 会被拉进 v.Nu 重验</td></tr>
+  <tr><td><code>kb.ref</code> 显式拒 <code>plans/</code> <code>reports/</code> 作目标（<code>FROZEN_REF_DIRS</code>）</td><td>强制双向会破这条收敛法, 且要求改冻结件</td></tr>
+  <tr><td>四模板均带空值 <code>doc-refs</code> meta 行</td><td>新 meta 必须进模板, 否则只能"另插一行"（复发 8 形态）</td></tr>
+  <tr><td><code>nav_data.py</code> 用 <code>item["refs"]</code> 造 <code>targets</code> 与边</td><td>see 边要单开字段, 不写回 <code>refs</code>, 否则与认领边同色</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线</b>: 新增 HTML meta <code>&lt;meta name="doc-see" content="路径,路径"&gt;</code>, 与 <code>doc-refs</code> 同形态（仓库根相对、英文逗号分隔、多目标一行）。</p>
+<table>
+  <tr><th>维度</th><th>定案</th><th>决策</th></tr>
+  <tr><td>形态</td><td>新增非认领引用 meta（不选"放宽 plan refs 子集", 不选"只写约定"）</td><td>D1</td></tr>
+  <tr><td>命名</td><td><code>doc-see</code></td><td>D5</td></tr>
+  <tr><td>对称性</td><td>单向声明 + 生成器读时对称闭包</td><td>D6</td></tr>
+  <tr><td>与认领</td><td>互斥: 同一对件既 see 又 ref 判红</td><td>D7</td></tr>
+  <tr><td>声明方 / 目标</td><td>声明方限 HTML 三形态（plan/report/issue）; 目标放开到 memory-bank 内任意件（含 task yaml、坑档、切片）</td><td>D8</td></tr>
+  <tr><td>命令面</td><td><code>kb.ref --see</code> + <code>kb.new --see</code></td><td>D9</td></tr>
+  <tr><td>呈现</td><td>做到 <code>kb.nav</code>, 独立边源, 最后一批可整批回退</td><td>D10</td></tr>
+</table>
+<p><b>校验三条</b>（生成器单点, 只对声明过的件生效）: ①目标存在 ②非自我引用 ③不与本件 <code>doc-refs</code> 重叠。不校验反向 —— 反向边是读时算出来的, 不是写出来的。</p>
+<p><b>分期</b>: S1 协议与模板 → S2 校验与闭包 → S3 命令面 → S4 nav 呈现（可砍）→ S5 首例回填与守卫。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步（step id）</th><th>内容</th><th>验收判据</th></tr>
+  <tr>
+    <td><code>proto</code></td>
+    <td>① <code>conventions/doc-forms.md</code>「认领链」节旁新增「相关引用」小节 + 「meta 协议」代码块加一行; ② 四个模板（plan / report / issue-standard / issue-light）在 <code>doc-refs</code> 行旁加空值 <code>doc-see</code> 行; ③ <code>check_html.py</code> 的 <code>_META_ONLY_LINE_RE</code> 扩进 <code>doc-see</code></td>
+    <td>新件模板自带空 <code>doc-see</code>; 只改 doc-see 的 diff 不进 v.Nu 重验; <code>kb.check</code> 绿</td>
+  </tr>
+  <tr>
+    <td><code>checker</code></td>
+    <td>① <code>gen_doc_map.collect()</code> 增 <code>see</code> 字段（HTML 读 <code>doc-see</code>）; ② 新增校验函数（存在 / 自引用 / 与 <code>doc-refs</code> 重叠）挂进 <code>--check</code>; ③ <code>check_duplicate_declarations</code> 扩到多行 <code>doc-see</code>; ④ 读时对称闭包供 <code>--all</code> / <code>--topic</code> 输出; ⑤ pytest 守卫（正向 / 目标缺失 / 自引用 / 与 refs 重叠 / 重复声明五例）</td>
+    <td><code>kb.docmap</code> 能报出四类违规且不误报存量 996 处 <code>doc-refs</code>; 新增守卫用例全绿</td>
+  </tr>
+  <tr>
+    <td><code>cmd</code></td>
+    <td>① <code>set_doc_refs.py</code> 加 <code>--see</code>: 单向写入、不碰目标、不受 <code>FROZEN_REF_DIRS</code> 限制, 但保留"目标必须已落盘 / 声明方不得重复声明行 / 幂等"三条 fail-fast; ② <code>new_doc.py</code> 加 <code>--see</code>（plan/report/issue 三族）</td>
+    <td>一条命令完成回填; 目标未落盘整笔拒写零改动; 重跑幂等; <code>kb.ref --help</code> 与 <code>.commands/kb</code> 的 note 同步</td>
+  </tr>
+  <tr>
+    <td><code>nav</code></td>
+    <td><code>nav_data.py</code> 单开 see 边源（<code>item["see_targets"]</code>, 不写回 <code>item["refs"]</code>）+ 前端图例区分线型/颜色</td>
+    <td>nav 页两类边可辨; 关掉该批改动即回到今天行为（可整批回退）</td>
+  </tr>
+  <tr>
+    <td><code>firstuse</code></td>
+    <td>① 回填 <code>26-12-12-1431</code> ↔ <code>26-12-12-1456</code>（历史真实痛点）; ② 本计划 ↔ <code>26-12-13-1836-docs-kb-see-backfill</code>（"派生但不认领"的天然样本）; ③ 回写 doc-forms 实测段与 issue 26-12-12-1506 的复验行; ④ <code>kb.check</code> + <code>kb.docmap</code> + <code>test.full</code> 全绿</td>
+    <td>两对在 docmap 与 nav 上都能查到; 全绿（见 <code>kb.baseline</code>）</td>
+  </tr>
+</table>
+<p class="aside">每步收尾按 code-review skill 走评审（有改动即 DoD）, 提交信息带 <code>Review:</code> trailer。S4 与其余步无耦合, 若工期紧可单独砍掉不影响 S1–S3/S5 的价值。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。两轮 grilling 已清空 frontier（Q1–Q11 全部拍板）, 结论见 §06。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>D</th><th>结论</th><th>理由 / 否掉的备选</th></tr>
+  <tr><td>D1</td><td>走 A: 新增非认领引用形态</td><td>B（放宽 plan refs 子集）会削弱 P4 绑定闸; C（只写约定）等于承认机器可追溯性永久缺失, 而缺口实测 58 件</td></tr>
+  <tr><td>D2</td><td>授权读 skill 脚本, 把改动点定到函数级</td><td>要在这些脚本上做加法, 不先确认 meta 白名单/解析面就会 S1 返工</td></tr>
+  <tr><td>D3</td><td>存量回填<b>不进本计划</b>, 另挂 issue <code>26-12-13-1836-docs-kb-see-backfill</code></td><td>全量回填要逐对判定归属, 是独立工程; 本计划只做形态落地 + 首例</td></tr>
+  <tr><td>D4</td><td>本计划<b>认领</b>上游 issue <code>26-12-12-1506</code>（<code>kb.new plan --issues</code>）</td><td>不收编就得两份 task 并存, 且计划与 issue 之间又只能正文点名 —— 恰好复现本 issue 要修的病</td></tr>
+  <tr><td>D5</td><td>命名 <code>doc-see</code></td><td>与 <code>doc-refs</code> 同族同长度; <code>doc-related</code> 形容词形与 doc-* 名词族不齐</td></tr>
+  <tr><td>D6</td><td><b>单向声明 + 读时对称闭包</b>（推翻 issue §06 A 的"反向也写 doc-see"）</td><td>目标常是冻结的计划/报告, 强制双向 = 要求改冻结件, 还要破 <code>kb.ref</code> 的 <code>FROZEN_REF_DIRS</code> 收敛法; 认领是义务（双向）, 相关是事实（单向）</td></tr>
+  <tr><td>D7</td><td>与认领<b>互斥</b>: 同一对件既 see 又 ref 判红</td><td>重叠即语义重复, 且会让"这条 issue 到底归不归本计划"重新模糊</td></tr>
+  <tr><td>D8</td><td>声明方限 HTML 三形态; 目标放开到 memory-bank 任意件</td><td>声明方只需处理 meta 一处; md 侧要新增 <code>**See:**</code> 行与解析分支, 本期不值; "计划 → 某条坑档"这类目标却很常用</td></tr>
+  <tr><td>D9</td><td>命令面三处: <code>kb.ref --see</code>（S3）+ <code>kb.new --see</code>（S3）+ 生成器校验（S2）</td><td>只改生成器、让人手写 meta 等于把复发 8（另插一行）的口子留着</td></tr>
+  <tr><td>D10</td><td>呈现做到 <code>kb.nav</code>, 单开边源, 最后一批可整批回退</td><td>只到 grep 等于把机器可追溯性又交回给人; nav 边源与前三批无耦合</td></tr>
+  <tr><td>D11</td><td>回填 issue 现在建; 首例两对（历史痛点 + 本计划 ↔ 回填 issue）</td><td>先有件才能写链; 回填 issue 正是"派生但不认领"的天然样本</td></tr>
+  <tr><td>D12</td><td>计划 <code>doc-topic</code> 用 <code>kb-see-form</code>, 不用 <code>kb-related-ref</code></td><td>收编要求"plan topic 作 task key", 而 issue 占位 task 已占 <code>kb-related-ref</code> 键（<code>kb.new</code> 撞 key 即拒）; 计划与派生 issue 分属不同 doc-topic 是既有常态（如 1431 计划 vs 1456 issue）</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>相关关系被当"软认领"用, 绕开 P4 绑定闸</td><td>本该认领的 issue 被写成 <code>doc-see</code>, 于是没人跟它的状态</td><td>D7 互斥判红 + code-review 口径; see 不进 <code>task.issues[]</code>, 级联与状态派生完全不受影响, 不会产生"假归属"</td></tr>
+  <tr><td>冻结件被写</td><td>对已拍板计划回填 see</td><td>只写元数据行, 唯一路径是 <code>kb.ref --see</code>（不碰正文）; 内容改版仍走 <code>kb.bump</code></td></tr>
+  <tr><td>新 meta 与模板漂移</td><td>模板有、doc-forms 无（或反之）</td><td>模板是唯一渲染单点, 由 <code>check_doc_templates</code> 守卫; S1 同批改两处</td></tr>
+  <tr><td>nav 边源混色</td><td>see 边写回 <code>item["refs"]</code>, 与认领边同色同权重</td><td>S4 单开 <code>see_targets</code> 字段, 禁止写回 refs</td></tr>
+  <tr><td>回填成本失控</td><td>有人在本计划内顺手清 58 件</td><td>D3 边界; 回填走独立 issue, 按专题逐件判定</td></tr>
+  <tr><td>校验过严导致存量变红</td><td>新校验误扫存量 <code>doc-refs</code> 或把已退役根当死链</td><td>只对声明过 <code>doc-see</code> 的件生效, 复用 <code>_is_retired_ref</code> / baselines 归档回退两支豁免</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-13-1836</span> 初版 —— 来源 grilling 两轮（Q1–Q11 全部按推荐拍板）, 结论 D1–D12; 代码面事实取自当日读 <code>gen_doc_map</code> / <code>task_state</code> / <code>set_doc_refs</code> / <code>nav_data</code> / <code>check_html</code> / <code>check_doc_templates</code> 与四模板</li>
+</ul>
+
+</div>
+</body>
+</html>
