@@ -44,6 +44,10 @@
 {"query": "收尾窗 删成员 组账收缩 别名 带文件删除拦截 N5", "class": "backend", "time": "2026-12-13T14:35:37+08:00"}
 {"query": "删除误拦 别名 成员 组外 文案", "class": "web-ui", "time": "2026-12-13T14:35:43+08:00"}
 {"query": "部分组 删除文件 全组一起删 共享物理文件 delete_files", "class": "web-ui", "time": "2026-12-13T15:22:20+08:00"}
+{"query": "弹窗 模板 守阵 逐字比对 结构变更", "class": "web-ui", "time": "2026-12-13T16:16:46+08:00"}
+{"query": "确认框 危险 禁用 提示", "class": "web-ui", "time": "2026-12-13T16:16:47+08:00"}
+{"query": "回执 文案 文本判据 关键词", "class": "web-ui", "time": "2026-12-13T16:16:47+08:00"}
+{"query": "kb.find 零命中 追加 _misses.jsonl 工作区变脏 同步被挡 树脏", "class": "kb", "time": "2026-12-13T17:18:20+08:00"}
 {"query": "open_path_isolated deadline 偶发 flaky 并发竞态", "class": "testing", "time": "2026-12-13T17:42:10+08:00"}
 {"query": "整组移动 收尾窗 旧路径外部种子 告警", "class": "ops", "time": "2026-12-13T18:50:27+08:00"}
 {"query": "成员被记外部种子mismatch误判告警", "class": "ops", "time": "2026-12-13T19:01:37+08:00"}

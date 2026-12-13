@@ -1,0 +1,45 @@
+key: webui-dialog-flows-rework
+topic: webui-dialog-flows-rework
+plan: memory-bank/plans/26-12-13-1656-plan-webui-dialog-flows-rework.html
+issues:
+- memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html
+status: Open
+steps_provisional: false
+steps:
+- id: s0-template
+  state: open
+  evidence: ''
+  updated: 2026-12-13 16:56
+- id: s1-skeleton
+  state: open
+  evidence: ''
+  updated: 2026-12-13 16:56
+- id: s2-high-risk
+  state: open
+  evidence: ''
+  updated: 2026-12-13 16:56
+- id: s3-confirm
+  state: open
+  evidence: ''
+  updated: 2026-12-13 16:56
+- id: s4-form
+  state: open
+  evidence: ''
+  updated: 2026-12-13 16:56
+- id: s5-optional
+  state: open
+  evidence: ''
+  updated: 2026-12-13 16:56
+events:
+- time: 2026-12-13 16:56
+  command: kb.status
+  step: ''
+  from: webui-receipt-text-branch
+  to: adopted issue webui-receipt-text-branch by webui-dialog-flows-rework (memory-bank/plans/26-12-13-1656-plan-webui-dialog-flows-rework.html)
+- time: 2026-12-13 17:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 立计划 26-12-13-1656(§01-§10 含四皮肤可交互模板 §08)并收编 issue 26-12-12-1456; 评审自查 3 条(锚点/编号/错字)已修, 收件 0 入池; 未动产品代码
+hold: ''
+checksum: 29dbade60dcdb30c6a1c227b5dd65cec7392d51576c29d6e3fba837174332b7b

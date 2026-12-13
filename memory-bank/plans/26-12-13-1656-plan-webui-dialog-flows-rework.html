@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEB UI 其它弹窗与流程重做: 通用结构化骨架 / 四类形态 / 回执口径</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-dialog-flows-rework">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-13-1656">
+<meta name="doc-updated" content="26-12-13-1656">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-13-1656-webui-dialog-flows-rework.yaml, memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+  .tight td, .tight th { padding: 6px 8px; font-size: 12.5px; }
+  .tight td code { white-space: normal; overflow-wrap: anywhere; }
+
+  /* ===== §08 可交互模板: 样式只作用于 .tpl 内; 弹窗类名前缀 dlg-, 外壳前缀 tpl-, 与计划正文零冲突 ===== */
+  .tpl { border: 1px solid var(--hair); border-radius: 8px; margin: 18px 0 10px; overflow: hidden; }
+  .tpl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 14px; border-bottom: 1px solid var(--hair); font-size: 13px; color: var(--dim); }
+  .tpl-k { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--faint); }
+  .tpl-seg { display: inline-flex; border: 1px solid var(--hair); border-radius: 6px; overflow: hidden; }
+  .tpl-seg button { padding: 4px 10px; border: 0; border-right: 1px solid var(--hair); background: transparent; color: var(--dim); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .tpl-seg button:last-child { border-right: 0; }
+  .tpl-seg button[aria-pressed="true"] { background: var(--code-bg); color: var(--ink); }
+  .tpl-select { max-width: 280px; padding: 4px 8px; border: 1px solid var(--hair); border-radius: 6px; background: var(--code-bg); color: var(--ink); font: inherit; font-size: 12.5px; }
+  .tpl-stage { position: relative; height: 680px; overflow: hidden; background: var(--d-page); color: var(--d-fg); font-family: var(--d-font); font-size: 13px; line-height: 1.5;
+    --d-page: #151b24; --d-mask: rgba(4, 10, 22, .72); --d-r-lg: 14px; --d-dur: 160ms; --d-ease: cubic-bezier(.2, .8, .3, 1);
+    --d-font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; --d-mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
+    --d-bg: #1f1f1f; --d-fg: #ffffff; --d-muted: #b9b5b5; --d-border: #3e3e3e; --d-surface: #292929;
+    --d-danger: #f09595; --d-danger-bg: #382d2d; --d-warn: #e5c07b; --d-warn-bg: #38331f;
+    --d-info: #85b7eb; --d-info-bg: #2b3137; --d-success: #81c995; --d-success-bg: #2a3a2e;
+    --d-on-danger: #2b0d0d; --d-primary: #ffffff; --d-on-primary: #1f1f1f; }
+  .tpl-stage[data-skin="console"] { --d-page: #0d1724; --d-r-lg: 0px; --d-font: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .tpl-stage[data-skin="flux"] { --d-page: #0b111b; --d-r-lg: 0px; --d-font: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .tpl-stage[data-skin="prism"] { --d-page: #f2f6fb; --d-mask: rgba(27, 42, 58, .45); --d-r-lg: 8px; --d-font: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --d-bg: #fdfeff; --d-fg: #1b2a3a; --d-muted: #52708c; --d-border: #d3e0ee; --d-surface: #eef3f9;
+    --d-danger: #bc4438; --d-danger-bg: rgba(188, 68, 56, .12); --d-warn: #a86f08; --d-warn-bg: rgba(168, 111, 8, .12);
+    --d-info: #3d6aa3; --d-info-bg: rgba(61, 106, 163, .10); --d-success: #178a5c; --d-success-bg: rgba(23, 138, 92, .12);
+    --d-on-danger: #ffffff; --d-primary: #3d6aa3; --d-on-primary: #ffffff; }
+  .tpl-page { position: absolute; inset: 0; padding: 28px 40px; display: flex; flex-direction: column; gap: 10px; }
+  .tpl-page span { display: block; height: 30px; border-radius: 6px; background: rgba(127, 127, 127, .10); }
+  .tpl-page span:nth-child(3n) { width: 72%; }
+  .tpl-mask { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--d-mask); }
+  .tpl-reopen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  .tpl-tip { position: fixed; z-index: 20; max-width: 300px; padding: 7px 11px; border-radius: 6px; border: 1px solid #2c3944; background: #0b1015; color: #e4eaef; font-size: 12px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); pointer-events: none; }
+  .tpl-toast { position: absolute; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 2px; width: 380px; max-width: calc(100% - 40px); padding: 12px 16px; border: 1px solid var(--d-border); border-left-width: 3px; border-radius: var(--d-r-lg); background: var(--d-bg); color: var(--d-fg); font-size: 13px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .tpl-tip[hidden], .tpl-toast[hidden], .tpl-reopen[hidden] { display: none; }
+  .tpl-stage[data-skin="prism"] .dlg-strip { padding-left: 0; border-left: 0; background: transparent; color: var(--d-fg); }
+  .tpl-stage[data-skin="prism"] .dlg-block { border: 1px solid var(--b-tone); border-left-width: 1px; }
+  .tpl-toast[data-tone="ok"] { border-left-color: var(--d-success); }
+  .tpl-toast[data-tone="error"] { border-left-color: var(--d-danger); }
+  .tpl-toast[data-tone="timeout"], .tpl-toast[data-tone="warn"] { border-left-color: var(--d-warn); }
+  .tpl-toast[data-tone="info"] { border-left-color: var(--d-info); }
+  .tpl-toast .tt { font-weight: 600; }
+  .tpl-toast .td { margin-top: 2px; color: var(--d-muted); font-size: 12px; line-height: 1.5; }
+  .tpl-note { margin: 0; padding: 10px 14px; border-top: 1px solid var(--hair); font-size: 13px; color: var(--dim); }
+
+  .dlg { box-sizing: border-box; width: 600px; max-width: 100%; max-height: 100%; overflow-y: auto; padding: 20px 24px; border: 1px solid var(--d-border); border-radius: var(--d-r-lg); background: var(--d-bg); color: var(--d-fg); }
+  .dlg.is-wide { width: 860px; }
+  .dlg[data-tone="danger"] { --d-tone: var(--d-danger); --d-tone-bg: var(--d-danger-bg); --d-tone-text: var(--d-danger); }
+  .dlg[data-tone="warn"] { --d-tone: var(--d-warn); --d-tone-bg: var(--d-warn-bg); --d-tone-text: var(--d-warn); }
+  .dlg[data-tone="neutral"] { --d-tone: var(--d-info); --d-tone-bg: var(--d-surface); --d-tone-text: var(--d-fg); }
+  .dlg-strip { display: flex; align-items: center; margin-bottom: 14px; padding: 7px 12px; border-left: 2px solid var(--d-tone); border-radius: 4px; background: var(--d-tone-bg); color: var(--d-tone-text); font-size: 15px; font-weight: 500; line-height: 1.5; }
+  .dlg-hero { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+  .dlg-hero > div { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: 16px; font-weight: 500; line-height: 1.4; }
+  .dlg-hero > .dlg-count { font-weight: 600; }
+  .dlg-hero > .dlg-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .dlg-copy { flex: 0 0 auto; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--d-muted); font: inherit; font-size: 12px; cursor: pointer; transition: color var(--d-dur) var(--d-ease), background-color var(--d-dur) var(--d-ease); }
+  .dlg-copy:hover { background: var(--d-surface); color: var(--d-fg); }
+  .dlg-meta { margin-bottom: 10px; color: var(--d-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  .dlg-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .dlg-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 4px; background: var(--d-surface); color: var(--d-fg); font-size: 12px; transition: background-color var(--d-dur) var(--d-ease), border-color var(--d-dur) var(--d-ease), color var(--d-dur) var(--d-ease); }
+  .dlg-chip.mono { font-family: var(--d-mono); }
+  .dlg-chip.more { border: 1px solid var(--d-border); background: transparent; color: var(--d-muted); font: inherit; cursor: pointer; }
+  .dlg-chip.more:hover { background: var(--d-surface); border-color: var(--d-danger); color: var(--d-danger); }
+  .dlg-chip.more:active { transform: translateY(1px); }
+  .dlg-lead { margin: 0 0 14px; color: var(--d-fg); font-size: 13px; line-height: 1.65; }
+  .dlg-prog { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: var(--d-muted); font-size: 13px; }
+  .dlg-spin { flex: 0 0 auto; width: 14px; height: 14px; border: 2px solid var(--d-border); border-top-color: var(--d-info); border-radius: 50%; animation: dlg-spin .8s linear infinite; }
+  @keyframes dlg-spin { to { transform: rotate(360deg); } }
+
+  .dlg-risk { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .dlg-block { --b-tone: var(--d-danger); --b-bg: var(--d-danger-bg); margin: 0; padding: 7px 9px; border: 0; border-left: 2px solid var(--b-tone); border-radius: 4px; background: var(--b-bg); font-size: 12px; line-height: 1.5; transition: border-color var(--d-dur) var(--d-ease), background-color var(--d-dur) var(--d-ease); }
+  .dlg-block[data-tone="error"] { --b-tone: var(--d-danger); --b-bg: var(--d-danger-bg); }
+  .dlg-block[data-tone="warn"] { --b-tone: var(--d-warn); --b-bg: var(--d-warn-bg); }
+  .dlg-block[data-tone="ok"] { --b-tone: var(--d-success); --b-bg: var(--d-success-bg); }
+  .dlg-block[data-tone="info"] { --b-tone: var(--d-info); --b-bg: var(--d-info-bg); }
+  .dlg-block-hd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+  .dlg-block-hd .t { flex: 0 0 auto; min-width: 56px; color: var(--b-tone); font-size: 13px; font-weight: 600; }
+  .dlg-block-hd .n { flex: 1 1 auto; min-width: 0; color: var(--b-tone); }
+  .dlg-row { display: flex; align-items: baseline; gap: 8px; margin-top: 3px; transition: background-color var(--d-dur) var(--d-ease); }
+  .dlg-row:hover { background: rgba(127, 127, 127, .07); }
+  .dlg-row .g { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--d-fg); }
+  .dlg-row .c { flex: 0 0 auto; color: var(--d-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dlg-row .x { flex: 2 1 0; min-width: 0; color: var(--d-muted); overflow-wrap: anywhere; }
+  .dlg-row.is-text .g { flex: 0 0 auto; white-space: nowrap; }
+  .dlg-row.mono .g { font-family: var(--d-mono); }
+  .dlg-ft { margin: 6px 0 0; color: var(--d-muted); font-size: 10.5px; line-height: 1.5; }
+
+  .dlg-fields { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
+  .dlg-field { display: flex; flex-direction: column; gap: 4px; }
+  .dlg-field-label { color: var(--d-fg); font-size: 13px; font-weight: 500; }
+  .dlg-field-label .u { margin-left: 6px; color: var(--d-muted); font-size: 12px; font-weight: 400; }
+  .dlg-in { box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid var(--d-border); border-radius: 4px; background: var(--d-surface); color: var(--d-fg); font: inherit; font-size: 13px; line-height: 1.5; transition: border-color var(--d-dur) var(--d-ease); }
+  .dlg-in:focus { outline: none; border-color: var(--d-info); }
+  textarea.dlg-in { min-height: 78px; resize: vertical; }
+  .dlg-field.is-error .dlg-in { border-color: var(--d-danger); }
+  .dlg-help { margin: 0; color: var(--d-muted); font-size: 12px; line-height: 1.5; }
+  .dlg-err { margin: 0; color: var(--d-danger); font-size: 12px; line-height: 1.5; }
+
+  .dlg-opts { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
+  .dlg-opt { display: flex; align-items: stretch; border: 1px solid var(--d-border); border-radius: 4px; background: transparent; color: var(--d-fg); transition: background-color var(--d-dur) var(--d-ease), border-color var(--d-dur) var(--d-ease); }
+  .dlg-opt:not(.is-gated):hover { border-color: var(--d-info); }
+  .dlg-opt.danger:not(.is-gated):hover { border-color: var(--d-danger); }
+  .dlg-opt.on { background: var(--d-info-bg); border-color: var(--d-info); }
+  .dlg-opt.danger.on { background: var(--d-danger-bg); border-color: var(--d-danger); }
+  .dlg-opt.is-gated { opacity: .45; }
+  .dlg-opt-main { display: grid; grid-template-columns: 8px 1fr; grid-template-rows: auto auto; column-gap: 8px; row-gap: 0; align-items: start; flex: 1 1 auto; min-width: 0; padding: 7px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--d-dur) var(--d-ease); }
+  .dlg-opt-main:disabled { cursor: default; }
+  .dlg-opt:not(.is-gated):hover .dlg-opt-main { background: var(--d-surface); }
+  .dlg-dot { grid-column: 1; grid-row: 1; box-sizing: border-box; width: 8px; height: 8px; margin-top: 3px; border: 1px solid var(--d-muted); border-radius: 50%; background: transparent; }
+  .dlg-opt.on .dlg-dot { background: var(--d-fg); border-color: var(--d-fg); }
+  .dlg-opt.danger.on .dlg-dot { background: var(--d-danger); border-color: var(--d-danger); }
+  .dlg-opt-label { grid-column: 2; grid-row: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 500; }
+  .dlg-opt-note { grid-column: 2; grid-row: 2; margin-top: 2px; color: var(--d-muted); font-size: 12px; line-height: 1.5; }
+  .dlg-lock { display: inline-flex; align-items: center; justify-content: flex-end; flex: 0 0 20px; padding: 0 8px 0 0; border: 0; background: transparent; color: var(--d-muted); opacity: .45; cursor: pointer; transition: opacity var(--d-dur) var(--d-ease), color var(--d-dur) var(--d-ease), background-color var(--d-dur) var(--d-ease); }
+  .dlg-opt:not(.is-gated):hover .dlg-lock, .dlg-lock:focus-visible { opacity: 1; background: var(--d-surface); }
+  .dlg-lock.is-on { opacity: 1; color: var(--d-danger); }
+  .dlg-lock.is-on:not(:hover) { background: transparent; }
+  .dlg-lock svg { width: 12px; height: 12px; }
+
+  .dlg-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
+  .dlg-actions .dlg-l { margin-right: auto; }
+  .tpl-stage .bt { box-sizing: border-box; padding: 7px 14px; border: 1px solid var(--d-border); border-radius: 4px; background: transparent; color: var(--d-fg); font: inherit; font-size: 13px; line-height: 1.4; cursor: pointer; transition: background-color var(--d-dur) var(--d-ease), border-color var(--d-dur) var(--d-ease), color var(--d-dur) var(--d-ease), opacity var(--d-dur) var(--d-ease); }
+  .tpl-stage .bt:hover { background: var(--d-surface); }
+  .tpl-stage .bt:active { transform: translateY(1px); }
+  .tpl-stage .bt.primary { background: var(--d-primary); border-color: var(--d-primary); color: var(--d-on-primary); }
+  .tpl-stage .bt.primary:hover { background: var(--d-primary); }
+  .tpl-stage .bt.danger-solid { background: var(--d-danger); border-color: var(--d-danger); color: var(--d-on-danger); }
+  .tpl-stage .bt.danger-solid:hover { background: var(--d-danger); }
+  .tpl-stage .bt.danger-solid:disabled { opacity: .45; cursor: not-allowed; }
+  .tpl-stage .bt.danger-line { border-color: var(--d-danger); color: var(--d-danger); }
+  .tpl-stage .bt.danger-line:hover { background: var(--d-surface); }
+  .tpl-stage .bt.small { font-size: 12px; }
+  .tpl-stage .bt:focus-visible, .dlg-opt-main:focus-visible, .dlg-copy:focus-visible { outline: 2px solid var(--d-info); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .dlg-spin { animation: none; } .tpl-stage * { transition: none; } }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-dialog-flows-rework</div>
+<h1>WEB UI 其它弹窗与流程重做: 通用结构化骨架 / 四类形态 / 回执口径</h1>
+<p class="lede">本篇只回答: 怎么把删除确认框的做法(主对象 + 元信息 + 风险区、框内出口、回执一句结论一句原因、失败保留)铺到其余 38 处调用、约 44 个对话框和它们参与的流程上。做法是三件事: 一个通用的结构化弹窗骨架, 对话框归成四类各定一种固定形态, 回执按统一口径并只认结构化字段。§03 是骨架与各框的施工规格; §08 是可直接点的模板, 同时是视觉与交互的规格单点。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-13-1656 · <b>doc-updated</b> 26-12-13-1656 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling(2026-12-12 至 12-13)三轮 23 问全部拍板; 现状取证 = 两路只读子代理全量清单, 关键缺陷逐条读代码复核; 参照 = 计划 26-12-12-1431(删除确认框重做)及其后四笔精修提交
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+
+<h3>背景</h3>
+<p>删除确认框已按计划 26-12-12-1431 重做, 并经四笔精修定稿: 600px 紧凑档、标题条带 2px 左条、主对象 16px、元信息与选项 12/13px、深色皮肤一套模板色板、禁用原因挂在确认钮的提示上。其余对话框仍走 2026-10 的通用行表形态, 当初在删除框上取证到的同类痛点成片存在, 另有一批硬伤文案和流程断点。</p>
+<p>本篇的范围是走通用弹窗的全部对话框, 以及它们之间的流程衔接。非模态浮层(右键菜单、悬停浮窗、路径链浮窗、限速气泡)不在本篇, 已单独入池, 见 §09。</p>
+
+<h3>做成判据</h3>
+<ol>
+  <li><b>开框一眼看出作用对象</b>: 单目标显示名字, 多目标显示计数和构成。</li>
+  <li><b>风险只在有风险时出现, 且是框内唯一的红</b>: 中性信息回中性色。</li>
+  <li><b>已知冲突在框内可解</b>: 跳检的需强制项、部分组移动、重登记时的“工具运行中”、导入配置的零段勾选, 都不需要“点下去才被拦”。</li>
+  <li><b>选项默认值可锁定</b>: 转移的“保留源种子”, 存在浏览器侧。</li>
+  <li><b>回执一句结论一句原因</b>: 超时不说“未生效”, 分流只认结构化字段。</li>
+  <li><b>失败保留</b>: 不清空选择, 不丢已输入内容, 不关用户正在填的框。</li>
+  <li><b>通知类干净</b>: 不出空的取消钮, 不用红色实心钮当“知道了”, 不出两个效果相同的钮。</li>
+  <li><b>模板先行</b>: 施工前模板定稿, 施工后用真浏览器四皮肤截图与模板比对。</li>
+</ol>
+
+<h3>设计底线 / 不变量</h3>
+<ul>
+  <li>删除确认框(<code>modal.kind === 'delete'</code>)零变化, 可选收尾步除外。</li>
+  <li><code>_openModal</code> / <code>confirmDialog</code> / <code>confirmThreeDialog</code> / <code>promptDialog</code> 的对外签名不变; 骨架以加法接入。</li>
+  <li>后端的 fail-closed 闸门不因为前端给了出口而放宽: 第三方直发请求照旧被拦。</li>
+  <li>部分组判定仍是双侧单点: 前端 <code>selection.js::_partialGroupsOf</code>、后端 <code>_partial_groups_of</code>, 不新造第三处。</li>
+  <li>不新增色值: 深色皮肤用删除框已定的模板色板(同一组变量), prism 走皮肤令牌; 例外只有 §05 的待拍板项。</li>
+  <li>四皮肤成对; 600px 登记为新的弹窗宽度档位令牌, 四皮肤同轮补名。</li>
+  <li>用户可控内容(种子名、组名、路径、站点名)一律插值, 禁用 <code>v-html</code>。</li>
+  <li>强制重新汇报两条路径保持现状: 键盘路径有确认(防误触), 右键菜单路径直接执行。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+
+<h3>2.1 规模</h3>
+<p>除删除框外, 走通用弹窗的有 <b>38 处调用</b>: 14 处直接调 <code>_openModal</code>, 24 处经三个封装进入(<code>confirmDialog</code> 17、<code>confirmThreeDialog</code> 2、<code>promptDialog</code> 5)。按对话框实际个数约 <b>44 个</b>。下表的编号是取证编号, §3.10 的对照表沿用。</p>
+<table>
+  <tr><th>类别</th><th>个数</th><th>代表</th><th>共同点</th></tr>
+  <tr><td>确认类</td><td>22</td><td>跳检 D1、部分组移动 D5、转移 D11、导入配置 D12、删除分类 C8、删除标签 C9、删除 tracker C10、立即收尾 C11、清空迁移历史 C12、配置增删 C2、放弃改动 C3</td><td>有后果的动作, 需要用户点头</td></tr>
+  <tr><td>防误触类</td><td>6</td><td>迁移方式确认 D2、落点确认 D10、重新校验 C1、强制重新汇报 C13、键位未保存 C14/C15、刷新守卫 T1</td><td>后果轻但值得停一下</td></tr>
+  <tr><td>表单类</td><td>12</td><td>速度限制 D6/D8、分享率限制 D7、重命名 D9、添加 tracker P5、改分类路径 P4、配置实体重命名 P1、新增 P2、表达式试算 P3</td><td>要输入</td></tr>
+  <tr><td>通知与进行中</td><td>4</td><td>导入完成 D13、导入失败 D14、探测失败 D4、探测进行中 D3</td><td>只需要告知</td></tr>
+</table>
+<p class="aside">“防误触类”只是取证时的分组。施工时它并入确认类: 迁移方式确认、落点确认、重新校验、强制重新汇报、刷新守卫都用确认类形态(警示标题 + 中性钮), 键位未保存按 §06 的 D7 升为 danger。四类固定形态见 §3.2。</p>
+
+<h3>2.2 痛点证据</h3>
+<p>路径相对 <code>src/auto_qb/webui/static/shared/</code>; 行号是取证时(2026-12-12 至 12-13)的值, 会漂, 按符号名重定位。</p>
+<table class="tight">
+  <tr><th>#</th><th>现象</th><th>证据</th></tr>
+  <tr><td>P1</td><td>主对象名字缺席, 只有计数或什么都没有</td><td><code>drawer.js:382</code> 跳检 body “将删除该种子并以跳过校验方式重加。”; <code>drawer.js:648</code> 迁移确认 “后端已拦截 N 个目标”; <code>drawer.js:889</code> 限速框标题只有“速度限制”; <code>transfer_flow.js:294</code> “将转移 N 个种子”</td></tr>
+  <tr><td>P2</td><td>知道冲突却不给出口, 点下去才被拦</td><td><code>drawer.js:822-835</code> 部分组移动只有“仍要移动 / 取消”; <code>config_hub_tm.js:237-240</code> 重登记写着“工具正在运行时会被拒绝(请先「关闭工具」)”却照样可点; <code>ui_prefs.js:307-316</code> 导入配置一段没勾也能点“导入”, 关框后才提示</td></tr>
+  <tr><td>P3</td><td>跳检混合态两个红色实心钮</td><td><code>popovers.html:157</code> 第三钮写死 <code>danger-solid</code>, 确认钮因 <code>danger: true</code> 也是 <code>danger-solid</code>; <code>drawer.js:452-456</code> 混合态同时给出两钮</td></tr>
+  <tr><td>P4</td><td>回执硬伤文案</td><td><code>drawer.js:539/552/554</code> 跳检的回执把操作叫“强制校验”, 与实际相反; <code>drawer.js:1265</code> 批量限速失败明细“部分目标可能未迁移”; <code>drawer_files.js</code> 用 <code>${okText}失败</code> 拼出“tracker 已删除失败”“已添加 2 条 tracker失败”; <code>drawer.js:877</code> 一族“限速已更新失败 / 已重命名失败”</td></tr>
+  <tr><td>P5</td><td>回执重复, 超时当失败</td><td><code>drawer.js:877</code> 失败明细 “${okText} 未生效，目标保持原状态。” 对等待超时照样这么说; <code>commands.js:217</code> 超时返回 <code>ok:false</code>, 与真失败同形</td></tr>
+  <tr><td>P6</td><td>按文案关键词分流 4 处</td><td><code>drawer.js:766-780</code> 探测失败分类(两组关键词); <code>transfer_flow.js:394-395</code> 认状态词“成功 / 失败”; <code>delete_flow.js:26</code> 认“非活跃”; <code>drawer_files.js:106</code> 认“执行等待超时”</td></tr>
+  <tr><td>P7</td><td>通知类硬伤</td><td><code>ui_prefs.js:344/360</code> 两个结果框没给取消文案, 而 <code>popovers.html:154</code> 无条件渲染取消钮, 出来一个空钮; <code>ui_prefs.js:352</code> 文案说“确认后刷新”, 实际任意关闭都刷新; <code>drawer.js:812</code> 探测失败框“知道了”与“关闭”效果相同</td></tr>
+  <tr><td>P8</td><td>探测框的“取消”不取消</td><td><code>drawer.js:663-690</code>: 只关前端窗, 后台探测继续, 前端把收口人撤掉, 之后结果不再告知</td></tr>
+  <tr><td>P9</td><td>校验在关框之后才跑</td><td><code>drawer.js:904/938/947/1203/1290</code> 限速、分享率、重命名的合法性校验在对话框 resolve 之后, 输错要重敲</td></tr>
+  <tr><td>P10</td><td>失败后清空选择或丢输入</td><td><code>transfer_flow.js:427</code> 转移只要有一个成功就清空全部选择; <code>drawer.js:783-814</code> 探测失败后不重开设定位置框, 手输的路径丢了</td></tr>
+  <tr><td>P11</td><td>危险等级倒挂</td><td><code>ui_prefs.js:298</code> 导入配置覆盖不是 danger; <code>config_hub_tm.js:237</code> 重登记不是 danger; <code>shortcuts_panel.js:30/79</code> 放弃键位改动不是 danger; 反过来 <code>config_editor.js:680-682</code> 良性的“跟随全局”是红色实心钮</td></tr>
+  <tr><td>P12</td><td>添加 tracker 的占位符与控件不符</td><td><code>drawer_files.js:12</code> 占位符“多条用换行/逗号分隔”, 控件是单行输入 <code>popovers.html:125-126</code>, 换行打不进去</td></tr>
+  <tr><td>P13</td><td>转移框重复的列表键</td><td><code>transfer_flow.js:263/270</code> 最多推 7 行同名“改写预览”, <code>state.js:575</code> 用标签当键</td></tr>
+  <tr><td>P14</td><td>同一句话在正文和明细行各出现一遍</td><td><code>drawer.js:648-651</code> 与 <code>628-631</code> 目录别名的后果写了两遍</td></tr>
+  <tr><td>P15</td><td>登出清池的取消哨兵不一致</td><td><code>auth.js:126</code> 登出时把开着的对话框结算成 <code>false</code>, 而 <code>ui_feedback.js:424</code> 规定输入类、字段类、勾选类的取消哨兵是 <code>null</code>; 三个调用方只判 <code>null</code>, 输入类对话框开着时登出会对 <code>false</code> 调 <code>.trim()</code>。读代码得出, 未执行复现</td></tr>
+  <tr><td>P16</td><td>输入框里按回车直接确认, 不看确认钮是否禁用</td><td><code>popovers.html:126/131</code>。今天没有对话框同时用这两样, 表单类改成“框内即时校验 + 确认钮禁用”后必须处理</td></tr>
+</table>
+
+<h3>2.3 硬约束</h3>
+<ul>
+  <li><code>shared/tpl/popovers.html</code> 已到 439 行, 守阵上限 440 行; 删除框分支整块挤在一行里。</li>
+  <li><code>atlas/css/dialogs.css</code> 已到 700 行, 守阵上限 700 行(Prism 694); 删除框样式整块约 1.1 万字符, 挤在一行里。四皮肤的删除框样式各自成对。</li>
+  <li>四皮肤令牌名集必须相等, 新增令牌四皮肤同轮补名; 字号、行高、间距走令牌族, 散写字面量由棘轮守阵冻结基线, 只拦新增。</li>
+  <li>模板分片有接线清单守卫, 新增分片必须在四个皮肤的清单里登记; 单分片上限 400 行。</li>
+  <li>四个皮肤的页面壳上限 258 行, <code>flux/index.html</code> 已到 258/258, atlas 242、console 246、prism 247。往 flux 壳里加东西只能并到相邻行。</li>
+  <li>共用样式文件(<code>shared/*.css</code>)不受 700 行限制, 但棘轮守阵扫描它们: 字号、行高、字距、内外边距、间距里出现任何字面量(包括 <code>0</code>)都拦, 必须走令牌或 <code>var()</code> 兜底。</li>
+  <li>删除框在 prism 上是另一种处理: 标题条没有左条和底色, 风险块是四边 1px 细边线, 配色全部映射到主题令牌, 五个主题共用。</li>
+  <li>既有静态守阵逐字钉住大量对话框的文案和结构, 清单见 §04。</li>
+</ul>
+<div class="aside">取证方式: 两路只读子代理分别清点通用弹窗调用点和其它浮层与多步流程; 严重项逐条读代码复核(本文引用的行号都是复核过的)。没有起浏览器实测, 现状外观以代码为准。</div>
+
+<h2><span class="no">§03</span>方案总览</h2>
+
+<h3>3.1 主线</h3>
+<p>调用方只交一份意图, 组装器把它变成一份固定形状的数据, 模板分片按数据渲染, 页脚动作回调调用方。删除框那条 <code>kind === 'delete'</code> 分支原样保留。骨架走新的 <code>kind === 'structured'</code>, 有自己的模板分片和样式文件, 不往已经顶格的 <code>popovers.html</code> 和皮肤 <code>dialogs.css</code> 里塞。</p>
+<pre><code>调用方(各流程文件)
+  └─ _dlgOpen(spec)                      意图 = 视图模型(纯数据) + 动作(回调)
+       ├─ _dlgView(spec)                 视图模型, 字段见 §3.3; 主对象与元信息的取数复用 selection.js 现有函数
+       ├─ _openModal({ kind: "structured", dlg: view, dlgActs: acts })    签名不变, 纯加法
+       └─ Promise&lt;结果&gt;                  true(确认) / false(取消) / "extra"(第三钮) / {字段值}
+模板分片  shared/tpl/dialog-structured.html    渲染 .dlg-*, 结构见 §3.4
+样式      shared/structured_dialog.css          四皮肤共用, 色板按皮肤分组, 规格见 §3.5</code></pre>
+
+<p><b>六条必须遵守的技术约束</b>:</p>
+<ol>
+  <li><b>骨架弹窗是独立的 <code>&lt;aq-modal&gt;</code>, 与通用框共用单例状态 <code>modal</code>, 开合条件互斥</b>: 通用框改成 <code>:open="modal.visible &amp;&amp; modal.kind !== 'structured'"</code>, 骨架框是 <code>:open="modal.visible &amp;&amp; modal.kind === 'structured'"</code>。单例语义(再开新框把旧框结算成取消、身份戳 <code>mid</code>、Esc 链、登出清池)全部沿用, 不写第二套。这样 <code>popovers.html</code> 只改一个属性, 行数不变。</li>
+  <li><b>框内动作不走 <code>resolveModal</code></b>: 该函数第一步就关框(删除框计划 R4 的教训)。框内出口直接改 <code>modal.dlg</code> 并重算。</li>
+  <li><b>页脚不用 <code>modal-actions</code> 类名</b>: 守卫钉死它只出现在 <code>dialog-shell.html</code> 和 <code>dialogs.html</code>。骨架页脚用 <code>.dlg-actions</code>。确认钮保留 <code>ref="modalOk"</code>, 取消钮保留 <code>.bt.ghost</code>, 既有的默认焦点规则才接得上。</li>
+  <li><b>输入框内回车先看确认钮是否禁用</b>: 禁用时不提交, 把校验错误显示出来(P16)。</li>
+  <li><b>新样式文件里字号、行高、字距、内外边距、间距一律走令牌或 <code>var()</code> 兜底</b>: 棘轮守阵连 <code>0</code> 都拦。数值集中定义在 <code>.modal.dlg-modal</code> 的局部变量上, 删除框同法。</li>
+  <li><b>文案单点</b>: 每个流程一个常量对象(照 <code>DEL_TXT</code>), 经视图模型交给模板; 模板里不写死句子。用户可控内容一律插值。</li>
+</ol>
+
+<h3>3.2 四类形态</h3>
+<p>每个对话框归且只归一类, 同一类只有一种形态。</p>
+<table>
+  <tr><th>类别</th><th>固定结构(自上而下)</th><th>页脚</th><th>配色</th></tr>
+  <tr><td>确认类</td><td>标题条 → 主对象 → 元信息 → 标签 → 风险块 → 选项</td><td>左: 框内出口钮(可选)。右: 取消 + 确认; 三选一框多一个第三钮</td><td>按后果等级(D6): danger 是红色实心确认钮, 开框焦点落取消; 警示是警示色标题条 + 主色钮; 中性是中性标题条 + 主色钮</td></tr>
+  <tr><td>表单类</td><td>标题条 → 主对象 → 字段区(标签 + 输入 + 说明或错误) → 风险块(可选)</td><td>取消 + 确认; 有非法输入时确认禁用</td><td>一律中性</td></tr>
+  <tr><td>通知类</td><td>标题条 → 主对象(一句结论) → 正文一段 → 块</td><td>左: “回到原处”钮(可选, D5)。右: 只有一个钮, 中性</td><td>标题条按内容着色, 钮不着色</td></tr>
+  <tr><td>进行中类</td><td>标题条 → 转圈 + 一句进行中说明 → 正文</td><td>只有一个钮: “关闭窗口(后台继续)”</td><td>中性</td></tr>
+</table>
+<p>风险块有四种色调: error(危险)、warn(警示)、ok(已补全、已应用)、info(说明)。空数组时不渲染风险区。</p>
+
+<h3>3.3 视图模型</h3>
+<p>视图模型是纯数据, 可以被 node 电池逐字段断言。回调单独放在 <code>dlgActs</code> 里, 不进视图模型。</p>
+<pre><code>{
+  cls:    "confirm" | "form" | "notice" | "progress",   // 四类之一
+  tone:   "danger" | "warn" | "neutral",               // 后果等级, 决定标题条与确认钮(D6)
+  wide:   false,                                       // true = 860 宽档(重命名)
+  title:  "跳检",                                      // 标题条
+  hero:   { kind: "name", text: "Some.Show…GROUP0" }   // 单目标显示名字
+        | { kind: "count", text: "4 个种子" },         // 多目标显示计数
+  meta:   ["可跳检 3", "需强制 2", "禁止 0"],            // 用 " · " 连接; 空数组不渲染
+  chips:  { sites: ["HHan", "HDSky"], paths: ["R:\\Downloads\\Set019"] },  // 截断同删除框: 站点 3 / 路径 2
+  lead:   "",                                          // 通知类、进行中类的正文一段
+  busy:   "",                                          // 非空 = 渲染转圈行(预检在途)
+  blocks: [{ tone: "error" | "warn" | "ok" | "info", title, note,
+             rows: [{ name, count?, text?, mono? }],  // count = 右侧计数; text = 换行说明; 二选一
+             foot }],                                 // 空数组 = 不渲染风险区
+  fields: [{ key, label, unit, value, placeholder, help, multiline,
+             validate }],                             // validate(值, 全部字段值) 返回错误文案, 合法返回空串
+  errors: { key: "需为非负数字" },                      // 字段错误, 框内即时校验的结果
+  opts:   [{ key, label, note, checked, danger, gated, tip }],   // gated = 禁用(置灰 + 提示)
+  lock:   null | { pref: "autoqb.ui.transferKeepSource", value: null | true | false },  // 锁只给第一个选项
+  expand: null | { text, on, tip },                    // 框内补全钮(页脚左)
+  left:   null | { text, tip },                        // 其它左钮: 先关闭工具 / 重新设定位置
+  ok:     { text, disabled: false, tip: "" },          // 禁用原因挂 tip, 显示为确认钮的悬浮提示
+  cancel: "取消",                                      // 空串 = 不渲染取消钮
+  extra:  null | { text, kind: "danger-solid" | "ghost" }   // 第三钮: 刷新守卫 / 合并拆分导入
+}</code></pre>
+<p class="aside"><b>主对象与元信息怎么取</b>: 单目标取名字, 多目标取“N 个种子”加构成(辅种数、未归组数、大小), 算法复用 <code>selection.js</code> 现有的计数与大小函数, 不新写。它与删除框 <code>_deleteView</code> 里的同一段逻辑暂时并存: 用一条对照测试钉住“同一组目标, 两边的主对象与元信息逐字段相同”, 等可选收尾把删除框迁到骨架后再合一。</p>
+
+<h3>3.4 DOM 结构(模板分片)</h3>
+<pre><code>&lt;aq-modal :open="modal.visible &amp;&amp; modal.kind === 'structured'" :close="dlgCancel" :close-args="[false]" :x="false"
+          width-class="['dlg-modal', 'is-' + modal.dlg.tone, { 'is-wide': modal.dlg.wide }]"&gt;
+  &lt;div class="dlg-strip"&gt;&lt;span&gt;{{ modal.dlg.title }}&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="dlg-hero" v-if="modal.dlg.hero"&gt;
+    &lt;div class="dlg-name" v-if="modal.dlg.hero.kind === 'name'"&gt;  &lt;!-- 段数组 + v-for + 真实 &lt;wbr&gt;, 禁 v-html --&gt;
+    &lt;div class="dlg-count" v-else&gt;{{ modal.dlg.hero.text }}&lt;/div&gt;
+    &lt;button type="button" class="dlg-copy" @click="copyText(...)"&gt;复制&lt;/button&gt;
+  &lt;/div&gt;
+  &lt;div class="dlg-meta" v-if="modal.dlg.meta.length"&gt;{{ modal.dlg.meta.join(' · ') }}&lt;/div&gt;
+  &lt;div class="dlg-chips" v-if="..."&gt;  &lt;span class="dlg-chip [mono]"&gt;…&lt;/span&gt;  &lt;button class="dlg-chip more"&gt;+N&lt;/button&gt;  &lt;/div&gt;
+  &lt;p class="dlg-lead" v-if="modal.dlg.lead"&gt;{{ modal.dlg.lead }}&lt;/p&gt;
+  &lt;div class="dlg-prog" v-if="modal.dlg.busy" role="status"&gt;&lt;span class="dlg-spin"&gt;&lt;/span&gt;{{ modal.dlg.busy }}&lt;/div&gt;
+  &lt;div class="dlg-risk" v-if="modal.dlg.blocks.length"&gt;
+    &lt;div v-for="b in modal.dlg.blocks" class="dlg-block" :data-tone="b.tone"&gt;
+      &lt;div class="dlg-block-hd"&gt;&lt;span class="t"&gt;{{ b.title }}&lt;/span&gt;&lt;span class="n"&gt;{{ b.note }}&lt;/span&gt;&lt;/div&gt;
+      &lt;div v-for="r in b.rows" class="dlg-row"&gt;&lt;span class="g"&gt;{{ r.name }}&lt;/span&gt;&lt;span class="c"|"x"&gt;{{ r.count | r.text }}&lt;/span&gt;&lt;/div&gt;
+      &lt;p class="dlg-ft" v-if="b.foot"&gt;{{ b.foot }}&lt;/p&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class="dlg-fields" v-if="modal.dlg.fields.length"&gt;
+    &lt;label v-for="f in modal.dlg.fields" class="dlg-field" :class="{ 'is-error': modal.dlg.errors[f.key] }"&gt;
+      &lt;span class="dlg-field-label"&gt;{{ f.label }}&lt;span class="u" v-if="f.unit"&gt;{{ f.unit }}&lt;/span&gt;&lt;/span&gt;
+      &lt;input | textarea class="dlg-in" v-model="f.value" @input="dlgValidate()" @keyup.enter="dlgEnter()"&gt;
+      &lt;span class="dlg-err" v-if="modal.dlg.errors[f.key]"&gt;{{ modal.dlg.errors[f.key] }}&lt;/span&gt;
+      &lt;span class="dlg-help" v-else-if="f.help"&gt;{{ f.help }}&lt;/span&gt;
+    &lt;/label&gt;
+  &lt;/div&gt;
+  &lt;div class="dlg-opts" v-if="modal.dlg.opts.length"&gt;
+    &lt;div v-for="(o, i) in modal.dlg.opts" class="dlg-opt" :class="{ on: o.checked, danger: o.danger, 'is-gated': o.gated }"&gt;
+      &lt;button type="button" class="dlg-opt-main" role="switch" :aria-checked="o.checked" :disabled="o.gated" @click="dlgToggleOpt(i)"&gt;
+        &lt;i class="dlg-dot"&gt;&lt;/i&gt;&lt;span class="dlg-opt-label"&gt;{{ o.label }}&lt;/span&gt;&lt;span class="dlg-opt-note" v-if="o.note"&gt;{{ o.note }}&lt;/span&gt;
+      &lt;/button&gt;
+      &lt;button v-if="i === 0 &amp;&amp; modal.dlg.lock" type="button" class="dlg-lock" :class="{ 'is-on': modal.dlg.lock.value !== null }" ...&gt;&lt;svg&gt;...&lt;/svg&gt;&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;template #actions&gt;
+    &lt;div class="dlg-actions"&gt;
+      &lt;button v-if="modal.dlg.left" type="button" class="bt dlg-l" @click="dlgLeft()"&gt;{{ modal.dlg.left.text }}&lt;/button&gt;
+      &lt;button v-if="modal.dlg.expand" type="button" class="bt dlg-l" @click="dlgToggleExpand()"&gt;{{ modal.dlg.expand.text }}&lt;/button&gt;
+      &lt;button v-if="modal.dlg.cancel" type="button" class="bt ghost" @click="dlgCancel()"&gt;{{ modal.dlg.cancel }}&lt;/button&gt;
+      &lt;button v-if="modal.dlg.extra" type="button" class="bt" :class="modal.dlg.extra.kind" @click="dlgExtra()"&gt;{{ modal.dlg.extra.text }}&lt;/button&gt;
+      &lt;button ref="modalOk" type="button" class="bt" :class="dlgOkClass" :data-aq-tip="modal.dlg.ok.tip" :disabled="modal.dlg.ok.disabled" @click="dlgOk()"&gt;{{ modal.dlg.ok.text }}&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/template&gt;
+&lt;/aq-modal&gt;</code></pre>
+<p class="aside"><code>data-aq-tip</code> 是既有的自绘提示通道, 对禁用的确认钮有效(删除框精修时已实测); 层级 136, 高于确认框遮罩 130。骨架的禁用原因一律走它, 不再另设提示行。</p>
+
+<h3>3.5 视觉规格</h3>
+<p>数值的权威是 §08 的模板, 这里只列口径。深色三皮肤共用删除框已定的模板色板, prism 映射到主题令牌。</p>
+<table class="tight">
+  <tr><th>对象</th><th>深色三皮肤</th><th>prism</th></tr>
+  <tr><td>窗底 / 字色 / 次要字色 / 边线 / 胶囊底</td><td>#1f1f1f / #ffffff / #b9b5b5 / #3e3e3e / #292929</td><td>卡片底 / 正文色 / 次要字色 / 强边线 / 表面二</td></tr>
+  <tr><td>危险</td><td>#f09595, 底 #382d2d</td><td>error 与 error-soft</td></tr>
+  <tr><td>警示</td><td>#e5c07b, 底 #38331f(新值, 待拍板 Q24)</td><td>warn 与 warn-soft</td></tr>
+  <tr><td>信息(中性)</td><td>#85b7eb, 底 #2b3137</td><td>accent 与 accent-soft</td></tr>
+  <tr><td>成功</td><td>#81c995, 底 #2a3a2e</td><td>green 与 green-soft</td></tr>
+  <tr><td>宽度</td><td colspan="2">600px, 登记为 <code>--modal-w-structured</code>; 重命名用 860px(<code>--modal-w-add</code>)。外窗圆角跟皮肤: atlas 14px, console 与 flux 0, prism 8px</td></tr>
+  <tr><td>标题条</td><td>15px 中等字重; 2px 左条按等级着色, 底色同族; 中性条是信息色左条 + 胶囊底 + 正文色字; 内距上下 7px 左右 12px; 下距 14px</td><td>纯文字, 无左条无底色(与删除框一致)</td></tr>
+  <tr><td>主对象</td><td colspan="2">16px 中等字重, 行高 1.4; 段级换行, 最多两行; 右侧复制钮 12px</td></tr>
+  <tr><td>元信息 / 标签 / 选项副说明 / 块 / 字段说明</td><td colspan="2">12px</td></tr>
+  <tr><td>选项标题 / 块标题 / 页脚钮 / 字段标签 / 正文</td><td colspan="2">13px(正文行高 1.65)</td></tr>
+  <tr><td>块脚注</td><td colspan="2">10.5px</td></tr>
+  <tr><td>风险块</td><td>2px 左条 + 同族底色, 圆角 4px, 内距上下 7px 左右 9px; 标题宽度自适应, 最小 56px</td><td>四边 1px 边线 + 同族底色</td></tr>
+  <tr><td>选项胶囊</td><td colspan="2">1px 边线, 圆角 4px, 内距上下 7px 左右 10px; 选中 = 信息底 + 信息边, 危险项选中 = 危险底 + 危险边; 锁在右端 20px</td></tr>
+  <tr><td>页脚钮</td><td>1px 边线, 圆角 4px, 内距 7px 14px; 主色钮白底深字(待拍板 Q26); 危险实心钮危险底 + on-error 字; 禁用 45% 不透明</td><td>主色钮 accent 底白字</td></tr>
+  <tr><td>字段输入</td><td colspan="2">胶囊底 + 边线, 圆角 4px, 内距 7px 10px; 聚焦信息色边线; 出错危险色边线 + 字段下红字(待拍板 Q27)</td></tr>
+  <tr><td>悬停过渡</td><td colspan="2">160ms; 系统开启减少动效时关闭</td></tr>
+</table>
+<p>与删除框的两处有意差异: 块标题不再固定 56px 宽(通用块的标题有长有短, 固定宽会溢出); 块内行多一种“名称 + 换行说明”的形态(固定警示那类一句话的值, 删除框的“名称 + 右侧计数”放不下)。</p>
+
+<h3>3.6 文件落点</h3>
+<table class="tight">
+  <tr><th>文件</th><th>改动</th><th>说明</th></tr>
+  <tr><td><code>shared/tpl/dialog-structured.html</code>(新)</td><td>骨架弹窗: 独立的 <code>&lt;aq-modal&gt;</code> 与 <code>.dlg-*</code> 分片</td><td>正常换行书写, 单分片上限 400 行</td></tr>
+  <tr><td>四皮肤 <code>index.html</code></td><td>清单三处登记: 新分片(紧挨 popovers 那条)、两个新脚本、新样式链接</td><td>分片登记点 atlas:154 / console:158 / prism:159 / flux:166; 样式链接接在 <code>/shared/dt_table.css</code> 之后, 四皮肤顺序必须相同。<b>flux 壳已 258/258 行, 三处都并到相邻行, 不新增物理行</b></td></tr>
+  <tr><td><code>shared/structured_dialog.css</code>(新)</td><td>色板 + <code>.dlg-*</code></td><td>色板分组: 默认规则写模板色板(深色三皮肤); <code>html[data-theme] .modal.dlg-modal</code> 映射到令牌。这个属性只有 prism 的主题脚本会写, <code>shared/row_lang.css:76-261</code> 已有按它分叉的先例。flux 下它会排在动效样式之前, 选择器带 <code>.modal.dlg-modal</code> 保证特异性</td></tr>
+  <tr><td><code>shared/structured_dialog.js</code>(新) + <code>shared/app.js</code></td><td><code>window.AQB_DLG = { methods, computed }</code>: <code>_dlgOpen</code>、视图重算、选项与锁、补全、即时校验、回车</td><td>按既有混入登记; 方法名全包唯一</td></tr>
+  <tr><td><code>shared/ui_receipt.js</code>(新)</td><td><code>window.AQB_RECEIPT</code>: 回执 helper 与通用文案常量</td><td>常量对象形态同 <code>shared/wording.js</code></td></tr>
+  <tr><td><code>shared/ui_feedback.js</code></td><td><code>_modalInit</code> 增 <code>dlg</code> / <code>dlgActs</code>; <code>_openModal</code> 认 <code>kind: 'structured'</code>; 通知面板记录通道(§3.9)</td><td>对外签名不变; 默认焦点规则不改, 靠约束 3 接上</td></tr>
+  <tr><td><code>shared/tpl/popovers.html</code></td><td>只改通用框的 <code>:open</code> 条件</td><td>行数不变(439)</td></tr>
+  <tr><td><code>shared/ui_prefs.js</code></td><td><code>PREF_KEYS</code> 登记 <code>autoqb.ui.transferKeepSource</code></td><td>守卫会对账</td></tr>
+  <tr><td><code>shared/auth.js</code></td><td>登出清池按对话框类别结算取消哨兵: 输入、字段、勾选类给 <code>null</code>, 其余 <code>false</code></td><td>修 P15</td></tr>
+  <tr><td>四皮肤宽度令牌</td><td>各加 <code>--modal-w-structured: 600px</code></td><td><code>atlas/style.css:145-149</code>、<code>console/style.css:126-130</code>、<code>flux/style.css:134-138</code>、<code>prism/css/tokens.css:28-32</code>; 令牌对账守卫要求四皮肤同轮</td></tr>
+  <tr><td>各流程文件</td><td>调用点改走 <code>_dlgOpen</code>; 文案收进常量对象</td><td>逐框见 §3.10</td></tr>
+  <tr><td>后端与桩服务</td><td>结构化字段与新桩能力</td><td>§3.7 与 §04</td></tr>
+</table>
+
+<h3>3.7 回执统一口径</h3>
+<p><b>四条规则</b>(D8): 一句结论一句原因, 同一句不出现两遍; 失败固定为“{动作}失败”加“{动作}未生效，目标保持原状态”; 超时不当失败, 说“结果未知, 可能仍在执行”; 分流只认结构化字段。</p>
+<p>今天没有共用的回执文案函数: 17 条“什么都没变”明细和 6 条“命令没送达”明细都是各调用点的内联模板。新模块给三个 helper, 每个流程的常量对象提供两个词: <code>done</code>(完成态短语, 如“限速已更新”)和 <code>verb</code>(动作短语, 如“更新限速”)。</p>
+<pre><code>_rcOk(verb, done, extra)        -&gt; { title: done,                  detail: done + "，目标状态以本轮回执为准。" }
+_rcFail(verb, done, r, extra)   -&gt; 按 r.timeout / r.code 分三档:
+     r.timeout                -&gt; { title: verb + "结果未知",   detail: "等待回执超时（N 秒），命令可能仍在执行；列表下一轮轮询会反映真实状态。" }
+     r.code 命中该流程的已知码 -&gt; 流程自己的两句(如跳检被闸门拒绝)
+     其余                     -&gt; { title: verb + "失败",       detail: 原因一句 + "；" + verb + "未生效，目标保持原状态。" }
+_rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M 个", detail: 该流程的下一步 }</code></pre>
+<p>投递层改调 helper 的清单(签名与调用次数被 <code>test_frontend_busy_skeleton_single_point</code> 钉住, 只改函数体里的文案):</p>
+<table class="tight">
+  <tr><th>投递函数</th><th>位置</th><th>改什么</th></tr>
+  <tr><td><code>_editPost</code></td><td><code>drawer.js:877</code></td><td>失败走 <code>_rcFail</code>; <code>okText</code> 从完成态短语换成 <code>verb</code> + <code>done</code> 两个词</td></tr>
+  <tr><td><code>_bulkEditPost</code></td><td><code>drawer.js:1265</code></td><td>同上; 删掉写死的“部分目标可能未迁移”</td></tr>
+  <tr><td><code>torrentCmd</code></td><td><code>drawer.js:328</code></td><td>同上</td></tr>
+  <tr><td><code>_actCore</code></td><td><code>commands_send.js:174/178</code></td><td>同上; <code>:151</code> 剥文案头的正则随重新汇报改码后删除</td></tr>
+  <tr><td><code>_postWaitCmd</code></td><td><code>dialogs.js:174</code></td><td>同上; 删掉对四个调用方都不成立的“弹窗保持打开便于重试”</td></tr>
+  <tr><td><code>_mgrRun</code></td><td><code>dialogs.js:126</code></td><td>只统一“没送达”一句</td></tr>
+  <tr><td><code>_drawerFilePriority</code></td><td><code>drawer_files.js:106-108</code></td><td>认 <code>r.timeout</code>, 不再认文案</td></tr>
+  <tr><td>其余直接调 <code>waitCmd</code> 的 9 处</td><td><code>drawer.js:539/555</code>、<code>add_torrent.js:761</code>、<code>relocate_pop.js:269</code>、<code>menu.js:509</code>、<code>transfer_flow.js:404</code> 等</td><td>失败档走 <code>_rcFail</code>; 跳检的两句顺带去掉“强制校验”</td></tr>
+</table>
+
+<h4>四处文本判据换成结构化字段</h4>
+<table class="tight">
+  <tr><th>判据</th><th>今天</th><th>改成</th><th>落点</th></tr>
+  <tr><td>等待超时</td><td>返回对象没有 <code>status</code>, 只有文案能认</td><td><code>waitCmd</code> 的超时返回加 <code>timeout: true</code></td><td><code>commands.js:216-218</code>; <code>drawer_files.js:106</code> 改读字段</td></tr>
+  <tr><td>探测失败分类</td><td>认 15 个关键词</td><td>回执带 <code>code</code>: <code>probe_env</code>(环境性, 未缓存) / <code>probe_fs</code>(文件系统不可达, 已缓存)</td><td>标记在源头产生(<code>verdict.env</code>, <code>relocate_exec.py:344</code> 已在手), 带到 web 回执: 环境性在 <code>runtime_commands.py:451-453</code> 的 <code>set_result</code> 传 <code>code</code>; 文件系统性在 <code>commands_torrents.py:497</code> 的 <code>_set_web_result</code> 传。前端 <code>_relocateProbeTerminal</code> 收到的是原始回执, 直接读 <code>rec.code</code>; <code>_relocateProbeFailClass</code> 的关键词表删除</td></tr>
+  <tr><td>转移结果状态</td><td>认“成功 / 失败”字样</td><td><code>to_receipt()</code> 加机器键 <code>status</code>(success / skipped / failed)与 <code>code</code>(结果码)</td><td><code>transfer/orchestrator.py:112-114</code>; 数据类上这两个值本来就有, 只是没带进回执。中文键保留。前端 <code>transfer_flow.js:388-403</code> 改读 <code>it.status</code></td></tr>
+  <tr><td>重新汇报非活跃</td><td>认“非活跃”</td><td>常量 <code>RC_REANNOUNCE_INACTIVE</code>, 两处打码</td><td>常量加在 <code>commands_common.py:54-55</code> 旁; <code>commands_torrents.py:150-155</code> 与 <code>:203-204</code>; 前端 <code>delete_flow.js:480</code> 读 <code>r.value.code</code>; 桩服务 <code>ui_harness.py:1251/1255</code> 同步</td></tr>
+</table>
+<p class="aside"><b>边界</b>: 探测失败有三种错误形状, 第三种(结论重放异常, <code>relocate_exec.py:343</code>)今天与改后都不带码, 落普通的“移动失败”档。出局记录加键会撞 <code>test_relocate_probe_async.py:502</code> 的全等断言, 改断言不改口径。池里另有一条 <code>26-12-02-0658</code>(探测环境与原因文案耦合)与本项是同一件事, 尚未收编, 见 §05。</p>
+
+<h3>3.8 框内出口</h3>
+<h4>跳检的状态机</h4>
+<table class="tight">
+  <tr><th>预检结果</th><th>风险区</th><th>强制选项</th><th>确认钮</th></tr>
+  <tr><td>在途</td><td>代价块 + 转圈行</td><td>不出</td><td>禁用, 提示“正在检查前置条件”</td></tr>
+  <tr><td>预检失败(降级)</td><td>代价块 + 警示块“预检未完成”: 原因 + “后端闸门仍会在执行时拦截”</td><td>不出</td><td>可用, “跳检 N 个”(全量, 不带强制)</td></tr>
+  <tr><td>全部可跳检</td><td>代价块</td><td>不出</td><td>可用, “跳检 N 个”</td></tr>
+  <tr><td>可跳检 + 需强制</td><td>代价块 + 警示块“需强制 N 个”(按原因分组)</td><td>出, 默认关</td><td>关: “跳检 N 个可跳检”, 只送可跳检的子集。开: “强制跳检全部 N 个”, 全量加强制</td></tr>
+  <tr><td>只有需强制</td><td>同上</td><td>出, 默认关</td><td>关: 禁用, 提示“只能强制跳检，先勾选强制”。开: “强制跳检全部 N 个”</td></tr>
+  <tr><td>含禁止项</td><td>代价块 + 危险块“禁止 N 个”(按原因分组)</td><td>不出</td><td>禁用, 提示“有 N 个目标被禁止跳检，先解决原因”</td></tr>
+</table>
+<p class="aside">“含禁止项一律不可执行”是现状, 不变: 禁止和需强制是两回事, 需强制可以赌, 禁止只能先解决。提交端点的三种取值(ok 子集 / 全量 / 全量加强制)与今天一一对应。代价块的四行(统计清零 / 未哈希校验 / 无参考 / H&amp;R 在管)内容照搬, 用“名称 + 换行说明”的行形态。</p>
+
+<h4>其余五个出口</h4>
+<table class="tight">
+  <tr><th>对话框</th><th>触发</th><th>框内变化</th><th>不变量</th></tr>
+  <tr><td>部分组移动</td><td>点左钮“整组一起移动(补入 N 个)”</td><td>选中补全到整组, 主对象计数实时变大; 部分组块换成绿色“已补全 · 已补入 N 个成员”; 左钮变“撤销补全”; 确认钮文案变“开始移动”</td><td>补全集合 = 各部分组在册成员的并集, 判定沿用 <code>_partialGroupsOf</code>; 默认不补全, 必须再点一次才放行</td></tr>
+  <tr><td>转移</td><td>点选项右端的锁</td><td>锁定只让图标变(开 → 闭, 颜色变危险色), 胶囊底色与边线不动</td><td>优先级: 显式操作 &gt; 锁定值 &gt; 内置默认(不保留)</td></tr>
+  <tr><td>导入配置</td><td>所有段都取消勾选</td><td>确认钮禁用, 提示“至少勾选一段”</td><td>缺段的选项禁用并提示; 浏览器偏好写回只在 POST 成功之后</td></tr>
+  <tr><td>以本安装重登记</td><td>前端已持有工具运行状态</td><td>运行中: 确认钮禁用并提示; 左钮“先关闭工具”关掉本框、进入关闭工具的确认, 关闭成功后重开本框(此时可用), 取消或失败也重开(仍禁用)</td><td>不发新请求; 后端对运行中的拒绝照旧</td></tr>
+  <tr><td>探测进行中</td><td>点“关闭窗口(后台继续)”</td><td>关框; 收口人保留; 晚到终态用 toast 告知并在通知面板留一条</td><td>不发后端取消; 不自动续做任何需要确认的动作, 终态若是“需确认”只留档并提示重新发起</td></tr>
+  <tr><td>探测失败</td><td>点左钮“重新设定位置”</td><td>关框, 重开设定位置框并带回原路径</td><td>与确认框取消分支同一个重开函数</td></tr>
+</table>
+<p class="aside"><b>探测窗关闭后遇到“需确认”的终态怎么办</b>: 今天这个分支会弹迁移方式确认框接着走。窗口已被用户关掉的情况下不弹, 只留档并提示“迁移在等确认，请重新发起移动”。代价是多走一步, 换来“关了窗就不再被弹窗打断”的确定感。这一条是本计划新引入的取舍, 见 §05 的 P5。</p>
+
+<h3>3.9 通知面板记录通道</h3>
+<p>通知面板现在只收错误和超时两档(<code>ui_feedback.js:36</code>), 普通 warn 不进。本计划只给一个场景开记录: 用户关掉探测窗之后到达的晚到终态。<code>_recordNotice(title, detail)</code> 已存在(<code>ui_feedback.js:154</code>), 现有唯一调用方是列设置持久化; 给它加一个可选的等级参数, 面板按等级着色。静态扫描要求它的两个实参非空。</p>
+
+<h3>3.10 全部对话框对照表</h3>
+<p>编号沿用 §2.2 的取证编号。主对象一栏里“名字”的取数与删除框同源。“回执”一栏写的是相对现状的变化, “同现在”指只换成统一句式。</p>
+<table class="tight">
+  <tr><th>#</th><th>对话框</th><th>类 · 等级</th><th>主对象与内容</th><th>框内出口 / 选项</th><th>回执与保留</th><th>波</th></tr>
+  <tr><td>D13</td><td>导入完成(自动)</td><td>通知 · 成功</td><td>主对象“已应用 N 段”; 块: 已应用(成功) / 未应用(警示, 带原因) / 提示(说明)</td><td>单钮“刷新页面”, 不出取消钮</td><td>无回执</td><td>1</td></tr>
+  <tr><td>D14</td><td>导入失败(自动)</td><td>通知 · 危险</td><td>主对象“配置一字未改”; 正文“整体拒绝，没有半应用”; 块: 原因(危险, 多行, 可复制)</td><td>单钮“知道了”, 中性</td><td>无回执</td><td>1</td></tr>
+  <tr><td>D1</td><td>跳检</td><td>确认 · danger</td><td>种子名或“N 个种子”; 元信息: 可跳检 / 需强制 / 禁止; 块见 §3.8</td><td>强制选项(危险, 默认关)</td><td>去掉“强制校验”; 选择保留</td><td>2</td></tr>
+  <tr><td>D11</td><td>转移</td><td>确认 · danger</td><td>“N 个种子”; 元信息: 目标; 标签: 改写后的路径; 块: 将跳过 / 跳检警示 / 路径映射</td><td>选项“仅本次保留源种子”带锁</td><td>按状态码结算; 只把成功且源任务已删的行移出选择</td><td>2</td></tr>
+  <tr><td>D5</td><td>部分组移动</td><td>确认 · danger</td><td>“N 个种子”; 元信息: 目标位置; 块: 部分组(危险, 逐组“已选 x/y”)</td><td>左钮“整组一起移动(补入 N 个)”</td><td>取消与失败都回到设定位置框并带回原路径</td><td>2</td></tr>
+  <tr><td>D2</td><td>迁移方式确认</td><td>确认 · 警示</td><td>“N 个目标”; 块: 目录别名(警示)或现有文件(说明); 行: 来源 → 目标, 可复制</td><td>取消回到设定位置框</td><td>同移动</td><td>2</td></tr>
+  <tr><td>D3</td><td>探测进行中</td><td>进行中 · 中性</td><td>正文两段: 在做什么 / 本轮未动什么</td><td>单钮“关闭窗口(后台继续)”</td><td>晚到结果 toast + 通知面板留档</td><td>2</td></tr>
+  <tr><td>D4</td><td>探测失败</td><td>通知 · 危险</td><td>“本轮未移动”; 块: 原因(危险: 分类一句 + 结论原文) / 三条路径(说明, 各带代价)</td><td>左钮“重新设定位置”; 右单钮“知道了”</td><td>按 <code>code</code> 分流</td><td>2</td></tr>
+  <tr><td>D12</td><td>导入配置(含脏态闸 C17)</td><td>确认 · danger</td><td>备份文件名; 元信息: 创建时间 · 来源程序; 块: 注意(警示: 含机器相关路径)</td><td>四个选项: 三段 + 浏览器偏好; 缺段禁用并提示; 零段时确认禁用</td><td>脏态闸沿用</td><td>2</td></tr>
+  <tr><td>C11</td><td>立即收尾</td><td>确认 · danger</td><td>组名; 块: 关闭 qB 的后果(警示)</td><td>无</td><td>同现在</td><td>2</td></tr>
+  <tr><td>C12</td><td>清空迁移历史</td><td>确认 · danger</td><td>“迁移历史”; 块: 后端说明(警示; 为空时兜底“清空后不可恢复”)</td><td>无</td><td>同现在</td><td>2</td></tr>
+  <tr><td>C8 / C9</td><td>删除分类 / 删除标签</td><td>确认 · danger</td><td>名称; 块: 影响(警示: 不删种子与文件 / 自动规则可能重新打上)</td><td>无</td><td>去掉与正文重复的句子</td><td>3</td></tr>
+  <tr><td>C10</td><td>删除 tracker</td><td>确认 · danger</td><td>种子名; 标签: tracker 地址</td><td>无</td><td>修失败句</td><td>3</td></tr>
+  <tr><td>C16</td><td>删除转移目标</td><td>确认 · danger</td><td>目标名; 块: 说明(保存后生效)</td><td>无</td><td>同现在</td><td>3</td></tr>
+  <tr><td>C2</td><td>删除站点配置 / 规则集 / 规则 / 关闭曲线</td><td>确认 · danger</td><td>名称; 块: 影响(说明, 统一写明保存后生效)</td><td>无</td><td>补成功回执</td><td>3</td></tr>
+  <tr><td>C3 / C14 / C15</td><td>放弃改动 / 放弃键位改动</td><td>确认 · danger</td><td>“未保存的修改”; 块: 后果(警示)</td><td>焦点落在“留在此页 / 留在面板”</td><td>无回执</td><td>3</td></tr>
+  <tr><td>C4</td><td>跟随全局</td><td>确认 · 中性</td><td>站点名 + 字段名; 块: 说明(保存后跟随全局配置)</td><td>无</td><td>同现在</td><td>3</td></tr>
+  <tr><td>C5</td><td>关闭工具</td><td>确认 · danger</td><td>“流量监控工具”; 块: 将停止的功能(警示) / 其它未保存改动会一并保存(警示, 有脏改动才出)</td><td>无</td><td>同现在</td><td>3</td></tr>
+  <tr><td>C6</td><td>以本安装重登记</td><td>确认 · danger</td><td>“本安装”; 块: 重登记的含义(警示)</td><td>运行中: 确认禁用 + 提示; 左钮“先关闭工具”</td><td>同现在</td><td>3</td></tr>
+  <tr><td>T2 / C7</td><td>导入缺失站点(合并 / 拆分)</td><td>确认 · 中性</td><td>“N 个站点”; 标签: 站点名</td><td>第三钮“拆分导入”, 不再二次确认</td><td>同现在</td><td>3</td></tr>
+  <tr><td>T1</td><td>刷新守卫</td><td>确认 · 警示</td><td>“未保存的修改”; 块: 刷新会丢弃什么(警示)</td><td>三钮: 留在此页 / 放弃改动并刷新(危险实心) / 保存并刷新(主色)</td><td>无回执</td><td>3</td></tr>
+  <tr><td>C1</td><td>重新校验</td><td>确认 · 警示</td><td>种子名或“N 个种子”; 块: 耗时且不可中断(警示)</td><td>四个入口同一个框</td><td>在途提示四个入口一致</td><td>3</td></tr>
+  <tr><td>C13</td><td>强制重新汇报(仅键盘路径)</td><td>确认 · 警示</td><td>对象; 块: 限流风险(警示)</td><td>菜单路径不变</td><td>同现在</td><td>3</td></tr>
+  <tr><td>D10</td><td>落点确认</td><td>确认 · 警示</td><td>种子名; 元信息: 目标卷剩余; 标签: 请求路径 / 实际落点, 可复制; 块: 原因(警示)</td><td>无</td><td>同现在</td><td>3</td></tr>
+  <tr><td>D6 / D8</td><td>速度限制 / 批量速度限制</td><td>表单 · 中性</td><td>种子名或“N 个种子”; 字段: 上传 / 下载, 单位 KiB/s, 说明“留空 = 保持不变，0 = 不限”</td><td>框内即时校验</td><td>失败句式修正</td><td>4</td></tr>
+  <tr><td>D7</td><td>分享率限制</td><td>表单 · 中性</td><td>种子名; 字段: 分享率 / 做种时间 / 不活跃做种, 每个字段写明“-2 = 恢复全局默认”</td><td>框内即时校验</td><td>同上</td><td>4</td></tr>
+  <tr><td>D9</td><td>重命名</td><td>表单 · 中性</td><td>当前名; 字段: 新名称; 860 宽档</td><td>框内即时校验“不能为空”</td><td>同上</td><td>4</td></tr>
+  <tr><td>P5</td><td>添加 tracker</td><td>表单 · 中性</td><td>种子名; 字段: 地址(多行), 实时显示“将添加 N 条”</td><td>逐条校验</td><td>修失败句</td><td>4</td></tr>
+  <tr><td>P4</td><td>改分类路径</td><td>表单 · 中性</td><td>分类名; 字段: 保存路径</td><td>框内即时校验</td><td>同现在</td><td>4</td></tr>
+  <tr><td>P1 / P2</td><td>重命名站点 / 规则; 新增站点 / 规则集 / 规则</td><td>表单 · 中性</td><td>字段: 名称</td><td>名称冲突改为框内即时校验, 文案去掉术语</td><td>补成功回执</td><td>4</td></tr>
+  <tr><td>P3</td><td>表达式试算</td><td>表单 · 中性</td><td>表达式原文; 字段: hash(可选)</td><td>无</td><td>同现在</td><td>4</td></tr>
+</table>
+<p class="aside">转移的代码注释写明它当初刻意不设 danger(只删任务, 不动数据)。本表按 D7 把它升为 danger, 施工时同步改那条注释。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+
+<h3>4.1 分期表</h3>
+<p>每一波的开工都等你单独说一声, 模板定稿之后才开始第 1 波。每波先迁一个消费者把骨架走通, 再铺开; 每波回执里附四皮肤截图。</p>
+<table class="tight">
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>S0<br>模板定稿<br><code>s0-template</code></td><td>只改本计划 §08。看到想改的地方回到模板改, 不直接改代码</td><td>你明确说模板定稿; 模板在四皮肤下全部状态都能点开, 交互点都能操作</td></tr>
+  <tr><td>S1<br>骨架与口径<br><code>s1-skeleton</code></td><td>① 新分片、样式、组装器、回执模块、宽度令牌与四皮肤登记。② <code>_openModal</code> 接 structured, 回车先看确认钮是否禁用。③ 投递层改调回执 helper, 修硬伤文案, 超时口径, <code>waitCmd</code> 加 <code>timeout</code>。④ 登出清池哨兵(P15)。⑤ 首批消费者: 导入完成、导入失败</td><td>静态守阵: 分片四皮肤登记、共用样式链接四皮肤同序、令牌对账、新样式零字面量。node 电池: 视图模型四类逐字段、回执 helper 三档、与删除框的主对象对照。e2e: 两个通知框四皮肤截图。test.full</td></tr>
+  <tr><td>S2<br>有流程衔接的高危框<br><code>s2-high-risk</code></td><td>§3.10 第 2 波的 10 处; 结构化字段三处; 通知面板记录通道; 桩服务新能力</td><td>状态机电池: 跳检六态、部分组补全与撤销、导入零段禁用、重登记运行中禁用、转移锁三态、探测关窗后的晚到终态。后端打码单测。e2e: 可达的形状真浏览器跑一遍, 四皮肤截图与模板比对。test.full</td></tr>
+  <tr><td>S3<br>普通确认与防误触<br><code>s3-confirm</code></td><td>§3.10 第 3 波的 17 处; 重新汇报非活跃改码</td><td>危险等级逐框断言(等级 × 确认钮样式 × 默认焦点); 回执文案断言; 四皮肤截图。test.full</td></tr>
+  <tr><td>S4<br>表单类<br><code>s4-form</code></td><td>§3.10 第 4 波的 9 处</td><td>即时校验电池: 每个字段的合法与非法样例; 校验失败不关框、输入保留; 四皮肤截图。test.full</td></tr>
+  <tr><td>S5<br>可选收尾<br><code>s5-optional</code></td><td>删除框迁到骨架(做不做由你届时决定); 全部迁完后删旧通用分支</td><td>删除框既有守阵不改断言继续通过; 静态扫描确认旧分支零消费者</td></tr>
+</table>
+
+<h3>4.2 受影响测试清单</h3>
+<p>开工前先看, 避免逐个红。结构守阵随改随更, 不放宽为“包含即可”。</p>
+<h4>结构与接线守阵</h4>
+<ul>
+  <li><code>tests/unit/test_webui_static_dom_panel_dialogs.py</code>: <code>test_skip_check_dialog_precheck_wiring</code>(逐字钉 busy 行、明细区容器、第三钮的 danger-solid、确认钮的禁用绑定) · <code>test_skip_check_dialog_verdict_render</code>(钉预检六分支的语句表与“强制跳检全部 N”) · <code>test_relocate_probe_modal_wiring</code>(逐字钉取消钮与探测行) · <code>test_frontend_dialog_shell_single_point</code>(<code>class="modal-actions"</code> 只许出现在两个分片; 四个分片里 <code>&lt;aq-modal </code> 共 9 处; popovers 里 <code>class="modal-details"</code> 恰好 1 处) · <code>test_frontend_rename_dialog_width_wiring</code> · <code>test_frontend_busy_skeleton_single_point</code>(三个 helper 的签名逐字 + 调用次数) · <code>test_modal_identity_stamp_landing_guard</code></li>
+  <li><code>tests/unit/test_webui_static_skins_skin.py</code>: <code>test_frontend_template_split_wiring</code>(壳 258 行、分片上限、清单四皮肤相等、孤儿分片) · <code>test_frontend_skin_css_token_parity</code></li>
+  <li><code>tests/unit/test_webui_static_skins_table.py</code>: <code>test_frontend_hscroll_indicator_wiring</code>(共用样式链接四皮肤同序)</li>
+  <li><code>tests/unit/webui_static_scan_css.py</code> 的排版棘轮守卫: 新样式文件自动进扫描面</li>
+  <li><code>tests/unit/test_webui_static_dom_page_layout.py</code>: <code>test_frontend_unsaved_changes_guard_wiring</code>(三选一框) · <code>test_frontend_template_no_reserved_prefix_identifiers</code></li>
+  <li>钉“这个入口走 <code>confirmDialog</code> 或 <code>_openModal</code>”的一组: <code>test_webui_static_dom_panel_misc.py::test_frontend_reannounce_inactive_gate_wiring</code>(只把三条文本关键词断言换成码断言, 其余接线断言保留) · <code>test_web_backend_misc_sites.py::test_frontend_sites_import_wiring</code> · <code>test_web_traffic_monitor.py::test_frontend_claim_wiring</code> · <code>test_webui_relocate_chain.py::test_finalize_button_and_hint_static</code> · <code>test_transfer_flow_confirm.py::test_tf_wiring_static</code> · <code>test_webui_optimistic_rename_alt.py</code> 的两条</li>
+  <li>焦点与回车: <code>test_web_shortcuts_drawer.py::test_modal_default_focus_and_enter</code> · <code>test_webui_p1_fix_behavior_tests.py::test_danger_modal_focus_lands_on_cancel</code> · <code>test_web_shortcuts_registry.py::test_danger_kbact_has_confirm</code></li>
+</ul>
+<h4>后端</h4>
+<ul>
+  <li>回执字典的全等断言, 加键后同步: <code>test_transfer_orchestrator.py::test_result_receipt_shape</code> · <code>test_transfer_routes.py</code> 两条 · <code>test_transfer_verify_center.py</code> 九条 · <code>test_qbmanager_loop.py</code> 一条 · <code>test_relocate_probe_async.py</code> 的出局记录全等</li>
+  <li>只钉文案、加码不影响: <code>test_web_relocate.py</code> · <code>test_relocate_exec_probe_gate.py</code> · <code>test_relocate_probe_consume.py</code> · <code>test_web_commands_reannounce.py</code></li>
+  <li>钉超时: <code>test_webui_drawer_fileprio_optimistic.py::test_w6a_static_optimistic_write_precedes_post</code>(钉正则字面量, 改读字段后同步) · <code>test_webui_static_r4_static_batteries.py</code>(超时文案本身不变)</li>
+</ul>
+<h4>e2e</h4>
+<ul>
+  <li>定位器随结构变更同步: <code>settings-backup.spec.mjs</code>(6 条) · <code>missing-sites-import.spec.mjs</code>(4 条) · <code>rename-dialog-fit.spec.mjs</code> · <code>optimistic-rename-alt.spec.mjs</code> · <code>drawer-trackers-variant-tables.spec.mjs</code> · <code>menus.spec.mjs</code> 里跳检与限速的用例。删除框的用例不动。</li>
+  <li>夹具补新键: <code>transfer-two-hop.spec.mjs</code> 里的“状态”键</li>
+</ul>
+<div class="aside"><b>硬约束</b>: 新增的每个 <code>def test_*</code> 都要同步所属测试文件头部 docstring 的「测试计划」段, 守卫会逐个核对。</div>
+
+<h3>4.3 e2e 可达性</h3>
+<p>桩服务现状: <code>--cmd-result</code> 只有 ok / error / hang / reject 四档; 它直接写结果表, 不发 SSE; 没有跳检预检结果、迁移探测与确认、转移的开关。</p>
+<table class="tight">
+  <tr><th>分支</th><th>今天可达吗</th><th>怎么办</th></tr>
+  <tr><td>等待超时</td><td>可达: hang 档让 <code>waitCmd</code> 超时</td><td>补一条断言超时口径的用例</td></tr>
+  <tr><td>整批被拒</td><td>可达: reject 档</td><td>沿用</td></tr>
+  <tr><td>重新汇报非活跃</td><td>桩服务有假回执</td><td>给假回执补 <code>code</code></td></tr>
+  <tr><td>跳检预检的各分流</td><td>只到“预检失败降级”</td><td>加 <code>--skip-precheck</code> 开关(ok / 需强制 / 禁止 / 混合), 四处白名单同步: argparse 的 choices、文件头参数节、<code>tests/e2e/harness.mjs</code> 的 <code>MODE_CHOICES</code>、该常量的说明注释</td></tr>
+  <tr><td>探测晚到终态</td><td>不可达: 只由 SSE 的续期分派触发</td><td>桩服务改经 <code>set_result</code> 写结果, 让 SSE 真的发出去, 加 <code>probe</code> 档。S2 第一步先打通; 打不通则该分支以 node 电池为准, 档案里记明</td></tr>
+  <tr><td>转移结算</td><td>只能在页面内打桩</td><td>后端形状走单测, 前端分流走 node 电池</td></tr>
+</table>
+<p class="aside">分工: 后端判定与打码走单测; 前端按码分流与渲染走 node 电池; 视觉与可达的交互走真浏览器。桩服务两处白名单没有守卫比对, 漏改会在启动时被拒, 这是删除框计划踩过的坑。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>编号续 grilling 的 Q23。前四项是删除框没有定过的视觉值, 在模板上看着定; 后两项是流程与范围, 需要你一句话。</p>
+<table class="tight">
+  <tr><th>编号</th><th>问题</th><th>推荐</th><th>备选</th></tr>
+  <tr><td>Q24</td><td>警示色。深色模板色板只有危险、信息、成功三族, 删除框没用到警示色</td><td>#e5c07b, 底 #38331f(与现有三族同一调子)</td><td>直接用皮肤的警示令牌 #fbbf24 / #f5bb42, 更饱和</td></tr>
+  <tr><td>Q25</td><td>中性对话框的标题条长什么样</td><td>信息色左条 + 胶囊底 + 正文色字</td><td>无左条的纯文字(prism 上删除框的做法)</td></tr>
+  <tr><td>Q26</td><td>主色钮在深色模板色板下的样子</td><td>白底深字</td><td>信息色底深字</td></tr>
+  <tr><td>Q27</td><td>字段输入框的样子</td><td>胶囊底 + 边线, 聚焦信息色边线, 出错危险色边线加红字</td><td>在模板上改</td></tr>
+  <tr><td>Q28</td><td>探测窗被用户关掉之后, 晚到的终态是“需要确认”。今天这个分支会接着弹迁移方式确认框</td><td>不弹: 在通知面板留档并提示“迁移在等确认，请重新发起移动”。用户关了窗, 就不再被弹窗打断</td><td>照旧弹确认框</td></tr>
+  <tr><td>Q29</td><td>池里的 <code>26-12-02-0658</code>(探测环境与原因文案耦合)与 §3.7 的探测结构化是同一件事</td><td>收编进本计划</td><td>不收编, 两条各自走</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table class="tight">
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>范围: 走通用弹窗的全部对话框, 加上它们之间的流程衔接; 非模态浮层本轮不动手, 入池一张汇总</td><td>26-12-12<br>Q1 / Q20</td></tr>
+  <tr><td>D2</td><td>实现路线: 抽通用结构化骨架, 删除框保持不动, 新骨架的视觉向删除框看齐</td><td>26-12-12<br>Q2</td></tr>
+  <tr><td>D3</td><td>删除框迁到骨架是可选收尾, 四波之后由用户决定</td><td>26-12-12<br>Q2</td></tr>
+  <tr><td>D4</td><td>对话框归四类: 确认、表单、通知、进行中, 每类只有一种固定形态</td><td>26-12-12<br>Q3</td></tr>
+  <tr><td>D5</td><td>通知类允许一个例外: 流程断在通知框且有内容会丢时, 多给一个“回到原处”钮</td><td>26-12-13<br>Q15</td></tr>
+  <tr><td>D6</td><td>危险等级三条口径, 逐框重判: 不可逆、影响 qB 运行或会丢数据用 danger(红色实心钮, 焦点落取消); 可撤销的编辑用中性主色钮; 需要提示后果但仍可撤销的用警示标题加中性钮</td><td>26-12-12<br>Q4</td></tr>
+  <tr><td>D7</td><td>四个边界个案: 转移升 danger; 删除站点/规则集/规则/曲线保持 danger; 放弃键位改动升 danger; 迁移方式确认保持中性</td><td>26-12-13<br>Q22</td></tr>
+  <tr><td>D8</td><td>回执四条规则: 一句结论一句原因; 失败固定句式; 超时不当失败; 分流只认结构化字段</td><td>26-12-12<br>Q5</td></tr>
+  <tr><td>D9</td><td>收编 <code>26-12-12-1456</code>(回执按文本关键词分流)</td><td>26-12-13<br>Q23</td></tr>
+  <tr><td>D10</td><td>失败保留: 不清空选择、不丢已输入内容、不关用户正在填的框</td><td>26-12-12<br>Q6</td></tr>
+  <tr><td>D11</td><td>模板内嵌在计划里, 四皮肤可切; 深色三皮肤共用模板色板, prism 走令牌</td><td>26-12-12<br>Q7</td></tr>
+  <tr><td>D12</td><td>模板先定稿再施工; 验收用真浏览器四皮肤截图与模板比对</td><td>26-12-12<br>Q8</td></tr>
+  <tr><td>D13</td><td>分波: 模板定稿 → 骨架与口径 → 有流程衔接的高危框 → 普通确认与防误触 → 表单类 → 可选收尾; 每波独立评审、提交、全量测试</td><td>26-12-13<br>Q9</td></tr>
+  <tr><td>D14</td><td>模板覆盖度: 四个基础形态画全状态, 另画 18 个有独立内容的框, 其余在对照表里标归属</td><td>26-12-13<br>Q10</td></tr>
+  <tr><td>D15</td><td>跳检: 风险块 + 默认关的危险选项 + 单个确认钮, 文案随选项变; 含禁止项时确认禁用</td><td>26-12-13<br>Q11</td></tr>
+  <tr><td>D16</td><td>转移: “保留源种子”的默认值框内可锁; 部分失败时只把成功且源任务已删的行移出选择</td><td>26-12-13<br>Q12</td></tr>
+  <tr><td>D17</td><td>部分组移动: 页脚左钮“整组一起移动(补入 N 个)”, 可撤销, 判定沿用现有函数</td><td>26-12-13<br>Q13</td></tr>
+  <tr><td>D18</td><td>探测进行中: 钮改“关闭窗口(后台继续)”, 晚到结果用 toast 告知并在通知面板留档; 不锁用户在框里</td><td>26-12-13<br>Q14</td></tr>
+  <tr><td>D19</td><td>导入配置: 升 danger; 零段勾选时确认禁用; 浏览器偏好写回改成框内选项, 默认勾选</td><td>26-12-13<br>Q16</td></tr>
+  <tr><td>D20</td><td>以本安装重登记: 工具运行中确认禁用并提示, 页脚给“先关闭工具”钮</td><td>26-12-13<br>Q17</td></tr>
+  <tr><td>D21</td><td>表单类: 校验搬到框内; 显示作用对象; 添加 tracker 改多行; “-2 = 全局默认”的语义不动</td><td>26-12-13<br>Q18</td></tr>
+  <tr><td>D22</td><td>强制重新汇报的路径差异保留: 键盘路径有确认(防误触), 右键菜单路径直接执行</td><td>26-12-13<br>Q19</td></tr>
+  <tr><td>D23</td><td>立档: 一份计划任务档案, 步骤为模板定稿、四波、可选收尾</td><td>26-12-13<br>Q21</td></tr>
+  <tr><td>D24</td><td>600px 登记为新的弹窗宽度档位令牌 <code>--modal-w-structured</code>, 四皮肤同轮补名</td><td>26-12-13<br>默认处理</td></tr>
+  <tr><td>D25</td><td>骨架以加法接入, 旧通用分支等各框迁完再删</td><td>26-12-13<br>默认处理</td></tr>
+  <tr><td>D26</td><td>四处文本判据换结构化字段: 探测失败带码、转移结果带状态码、重新汇报非活跃带码、超时带标记</td><td>26-12-13<br>默认处理</td></tr>
+  <tr><td>D27</td><td>每波验收四件: node 电池、静态守阵、e2e 钉关键几何、四皮肤真浏览器截图与模板比对</td><td>26-12-13<br>默认处理</td></tr>
+  <tr><td>D28</td><td>模板只画目标态, 不画现状对照</td><td>26-12-13<br>默认处理</td></tr>
+  <tr><td>D29</td><td>可选收尾不预设做或不做</td><td>26-12-13<br>默认处理</td></tr>
+</table>
+<p class="aside">“默认处理”的五条是第 2 轮末尾列出、用户未提异议的惯例做法。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table class="tight">
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr><td>骨架铺开面大, 一波之内出了回归难定位</td><td>44 个框分四波迁移, 每波仍有十来个</td><td>每波先迁一个消费者走通骨架; 每波单独评审、提交、全量测试; 对照表逐框打勾</td></tr>
+  <tr><td>模板与实现不一致</td><td>删除框上次施工后又按模板截图调了四轮</td><td>模板是规格单点, 先定稿再施工; 模板里的数据就是施工用的视图模型; 每波 e2e 钉关键几何, 四皮肤截图与模板逐项比对</td></tr>
+  <tr><td>页面壳与皮肤样式文件顶格</td><td>flux 壳 258/258 行; atlas 的 dialogs.css 700/700 行</td><td>新内容一律进新分片、新样式文件; flux 壳里三处登记并到相邻行, 不抬守阵上限</td></tr>
+  <tr><td>新样式撞排版棘轮守阵</td><td>守阵连 <code>margin: 0</code> 都拦</td><td>数值集中在 <code>.modal.dlg-modal</code> 的局部变量上, 其余全走令牌或 <code>var()</code> 兜底; 基线不放宽</td></tr>
+  <tr><td>flux 的磨砂弹窗盖住骨架样式</td><td>flux 下动效样式排在共用样式之后, 且会覆盖 <code>.modal</code> 与 <code>.bt</code></td><td>骨架选择器带 <code>.modal.dlg-modal</code>; flux 四皮肤截图单独看</td></tr>
+  <tr><td>两套并存漂移</td><td>骨架与删除框各自一份色板、各自一段主对象逻辑</td><td>配对测试钉住色板逐值相等; 对照测试钉住主对象与元信息同输入同输出; 可选收尾合一</td></tr>
+  <tr><td>结构化字段有人打没人读</td><td>后端忘了打码, 或前端仍在认文案</td><td>后端单测断言打码, 前端电池断言按码分流; 常量单点在 <code>commands_common.py</code>; 关键词表与正则删除后不留兜底</td></tr>
+  <tr><td>撤掉文本判据时连带丢了接线断言</td><td>整条守阵删除</td><td>只把文本关键词断言换成码断言, 接线断言保留(删除框计划评审的教训)</td></tr>
+  <tr><td>危险等级重判改变默认焦点</td><td>升 danger 的框, 开框焦点从确认钮移到取消钮</td><td>焦点规则随等级, 每波断言; 三选一框焦点落在“留在此页”</td></tr>
+  <tr><td>框内即时校验与后端口径分叉</td><td>前端放行了后端拒绝的值</td><td>前端只做格式校验, 后端闸不变; 两端读同一份常量; 后端拒绝时按失败档回执并保留输入</td></tr>
+  <tr><td>探测窗可关之后用户错过结果</td><td>关窗后不再有模态提示</td><td>toast 加通知面板留档; “需确认”的终态不自动续做(Q28)</td></tr>
+  <tr><td>回执加键撞全等断言</td><td>转移回执、出局记录都有全等比较</td><td>改断言不回退字段; 先跑 §4.2 点名的那几条</td></tr>
+  <tr><td>旧通用分支残留消费者</td><td>删分支时还有框没迁</td><td>删除前静态扫描确认零消费者, 守阵兜底</td></tr>
+</table>
+
+<h2><span class="no">§08</span>可交互模板</h2>
+<p>模板只画目标态。上排切皮肤、切弹窗、切状态; 右下角的“点确认后的回执”选一档, 再点确认钮, 就能看到那一档回执的样子。模板里的数据就是 §3.3 的视图模型, 施工时照搬。</p>
+<p>深色三皮肤共用模板色板, 外观只有外窗圆角和字体不同; prism 跟随主题, 这里展示浅色主题。§05 的 P1 到 P4 四个视觉值都在这里看。</p>
+<div class="tpl" id="tpl">
+  <div class="tpl-bar">
+    <span class="tpl-k">皮肤</span>
+    <div class="tpl-seg" id="tpl-skins">
+      <button type="button" data-skin="atlas" aria-pressed="true">atlas</button>
+      <button type="button" data-skin="console" aria-pressed="false">console</button>
+      <button type="button" data-skin="flux" aria-pressed="false">flux</button>
+      <button type="button" data-skin="prism" aria-pressed="false">prism 浅色</button>
+    </div>
+    <span class="tpl-k">弹窗</span>
+    <select class="tpl-select" id="tpl-dlg" aria-label="选择弹窗"></select>
+    <span class="tpl-k">状态</span>
+    <div class="tpl-seg" id="tpl-states"></div>
+    <span class="tpl-k">点确认后的回执</span>
+    <select class="tpl-select" id="tpl-rcpt" aria-label="选择点确认后的回执">
+      <option value="ok">成功</option>
+      <option value="fail">失败</option>
+      <option value="timeout">超时</option>
+      <option value="partial">部分成功</option>
+    </select>
+  </div>
+  <div class="tpl-stage" id="tpl-stage" data-skin="atlas">
+    <div class="tpl-page" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="tpl-mask" id="tpl-mask"></div>
+    <div class="tpl-reopen" id="tpl-reopen" hidden><button type="button" class="bt" id="tpl-reopen-btn">重新打开</button></div>
+    <div class="tpl-toast" id="tpl-toast" role="status" hidden><span class="tt" id="tpl-toast-t"></span><span class="td" id="tpl-toast-d"></span></div>
+  </div>
+  <div class="tpl-tip" id="tpl-tip" role="tooltip" hidden></div>
+  <p class="tpl-note" id="tpl-note"></p>
+</div>
+<div class="aside"><b>模板里值得特意去看的几处</b>: 选项胶囊右端的锁(切到“转移”的第二个状态); “+N”标签展开(“确认类”的无风险状态); 整组补全与撤销(“部分组移动”的两个状态来回点); 确认钮禁用时把鼠标悬停在钮上看原因(跳检的“含禁止项”“只有需强制”); 表单里输入非法值看即时校验(“速度限制”的上传框); 回执四档的措辞(右下角的回执选择)。</div>
+<script>
+(function () {
+  "use strict";
+  var stage = document.getElementById("tpl-stage");
+  var mask = document.getElementById("tpl-mask");
+  var dlgSel = document.getElementById("tpl-dlg");
+  var stateBox = document.getElementById("tpl-states");
+  var rcptSel = document.getElementById("tpl-rcpt");
+  var noteEl = document.getElementById("tpl-note");
+  var toastEl = document.getElementById("tpl-toast");
+  var toastT = document.getElementById("tpl-toast-t");
+  var toastD = document.getElementById("tpl-toast-d");
+  var reopenEl = document.getElementById("tpl-reopen");
+  var tipEl = document.getElementById("tpl-tip");
+  var NAME = "Some.Show.S02E01.2160p.UHD.BluRay.Remux.TrueHD.Atmos.7.1-GROUP0";
+  var NAME2 = "Another.Show.S01E05.1080p.WEB.H264-GROUP1";
+  var NAME3 = "Third.Show.S03E12.720p.WEBRip.x264-GROUP2";
+
+  /* ---------- 构造器: 与 §3.3 的视图模型同形 ---------- */
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function base(o) {
+    o = o || {};
+    return { cls: o.cls || "confirm", tone: o.tone || "neutral", wide: !!o.wide, title: o.title || "", hero: o.hero || null,
+      meta: o.meta || [], chips: o.chips || { sites: [], paths: [] }, lead: o.lead || "", busy: o.busy || "", blocks: o.blocks || [],
+      fields: o.fields || [], errors: {}, opts: o.opts || [], lock: o.lock || null, expand: o.expand || null, left: o.left || null,
+      ok: o.ok || { text: "确定", disabled: false, tip: "" }, cancel: "cancel" in o ? o.cancel : "取消", extra: o.extra || null };
+  }
+  function opt(key, label, note, o) { var r = { key: key, label: label, note: note || "", checked: false, danger: false, gated: false, tip: "" }; if (o) for (var k in o) r[k] = o[k]; return r; }
+  function blk(tone, title, note, rows, foot) { return { tone: tone, title: title, note: note || "", rows: rows || [], foot: foot || "" }; }
+  function row(name, count) { return { name: name, count: count }; }
+  function line(name, text) { return { name: name, text: text, mono: false }; }
+  function field(key, label, o) { o = o || {}; return { key: key, label: label, unit: o.unit || "", value: o.value || "", placeholder: o.placeholder || "", help: o.help || "", multiline: !!o.multiline, rule: o.rule || "" }; }
+  function chk(st, key, def) { return st.on && Object.prototype.hasOwnProperty.call(st.on, key) ? st.on[key] : def; }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  var RULES = {
+    nonempty: function (v, f) { return v ? "" : "不能为空"; },
+    nonneg: function (v, f) { return v === "" || /^\d+(\.\d+)?$/.test(v) ? "" : "需为非负数字" + (f.unit ? "(" + f.unit + ")" : ""); },
+    hours: function (v, f) { return v === "" || v === "-2" || /^\d+(\.\d+)?$/.test(v) ? "" : "需为非负小时数或 -2"; },
+    global: function (v, f) { return v === "" || v === "-2" || /^\d+(\.\d+)?$/.test(v) ? "" : "需为非负数字或 -2"; },
+    urls: function (v, f) { var ls = v.split(/[\s,]+/).filter(Boolean); for (var i = 0; i < ls.length; i++) if (ls[i].indexOf("://") < 0) return "第 " + (i + 1) + " 条不像 tracker 地址(缺少协议头)"; return ""; }
+  };
+  var st = {};   /* 当前对话框的交互状态 */
+  function withForm(v) {
+    v.fields.forEach(function (f) { if (st.values && has(st.values, f.key)) f.value = st.values[f.key]; });
+    var errs = {}, first = "";
+    v.fields.forEach(function (f) { if (f.rule) { var e = RULES[f.rule](String(f.value).trim(), f); if (e) { errs[f.key] = e; if (!first) first = e; } } });
+    v.errors = errs;
+    if (first) v.ok = { text: v.ok.text, disabled: true, tip: first };
+    return v;
+  }
+  function countLines(v) { return String(v).split(/[\s,]+/).filter(Boolean).length; }
+
+  /* ---------- 跳检: 六态共用一个组装器 ---------- */
+  var COST = [ line("统计清零", "本地统计(上传/下载量、做种时间)将被清空"), line("未哈希校验", "数据未经哈希校验"),
+    line("无参考", "无参考对照的跳检属高风险操作"), line("H&R 在管", "未放行的 H&R 种子：做种时间锚点会倒退、超额线(3×)推迟") ];
+  function skipVm(o) {
+    var blocks = [blk("warn", "跳检的代价", "", COST, "")], opts = [], ok;
+    var forceOn = chk(st, "force", false);
+    if (o.mode === "mixed" || o.mode === "force") {
+      blocks.push(blk("warn", "需强制", o.force + " 个", [line("已完成", NAME2 + "、" + NAME3), line("tracker 汇报不足", "Fourth.Show.S01…")], "可强制跳检，强制后的风险自担。"));
+      opts = [opt("force", "仍要强制跳检 " + o.force + " 个", "", { danger: true, checked: forceOn })];
+      if (forceOn) ok = { text: "强制跳检全部 " + o.total + " 个", disabled: false, tip: "" };
+      else if (o.mode === "force") ok = { text: "强制跳检全部 " + o.total + " 个", disabled: true, tip: "只能强制跳检，先勾选强制" };
+      else ok = { text: "跳检 " + (o.total - o.force) + " 个可跳检", disabled: false, tip: "" };
+    } else if (o.mode === "blocked") {
+      blocks.push(blk("error", "禁止", o.blocked + " 个", [line("tracker 汇报不足", NAME2 + "、" + NAME3)], ""));
+      ok = { text: "跳检 " + o.total + " 个", disabled: true, tip: "有 " + o.blocked + " 个目标被禁止跳检，先解决原因" };
+    } else if (o.mode === "busy") {
+      ok = { text: "跳检 " + o.total + " 个", disabled: true, tip: "正在检查前置条件" };
+    } else ok = { text: "跳检 " + o.total + " 个", disabled: false, tip: "" };
+    return base({ tone: "danger", title: "跳检", hero: o.total > 1 ? { kind: "count", text: o.total + " 个种子" } : { kind: "name", text: NAME },
+      meta: o.mode === "busy" ? [] : ["可跳检 " + (o.total - o.force - o.blocked), "需强制 " + o.force, "禁止 " + o.blocked],
+      busy: o.mode === "busy" ? "正在检查前置条件…" : "", blocks: blocks, opts: opts, ok: ok });
+  }
+  function sk(mode, total, force, blocked) { return { mode: mode, total: total, force: force || 0, blocked: blocked || 0 }; }
+
+  /* ---------- 18 个有独立内容的框 + 4 个基础形态 ---------- */
+  var DLGS = [
+    { id: "base-confirm", group: "基础形态", label: "确认类", verb: "执行示例动作", done: "示例动作已完成",
+      note: "确认类的骨架: 标题条、主对象、元信息、标签、风险块、页脚。危险等级决定标题条和确认钮的颜色。",
+      states: [
+        { label: "无风险", vm: function () { return base({ tone: "neutral", title: "示例动作", hero: { kind: "name", text: NAME }, meta: ["2 个辅种", "255.0 GiB"], chips: { sites: ["HHan", "HDSky", "PTP", "BLU", "FNP"], paths: ["R:\\Downloads\\Set019"] }, ok: { text: "确定" } }); } },
+        { label: "有风险块", vm: function () { return base({ tone: "danger", title: "示例动作", hero: { kind: "count", text: "40 个种子" }, meta: ["3 个辅种", "2 个未归组种子", "1.2 TiB"], blocks: [blk("error", "部分组", "5 个成员缺文件", [row("辅种组 " + NAME, "已选 4/9")], "组内共享同一份文件，删文件会破坏未选中的成员。")], ok: { text: "删除" } }); } },
+        { label: "确认钮禁用", vm: function () { return base({ tone: "danger", title: "示例动作", hero: { kind: "count", text: "40 个种子" }, blocks: [blk("error", "部分组", "5 个成员缺文件", [row("辅种组 " + NAME, "已选 4/9")], "")], ok: { text: "删除", disabled: true, tip: "这里写禁用的原因，悬停在确认钮上看" } }); } }
+      ] },
+    { id: "base-form", group: "基础形态", label: "表单类", verb: "保存示例表单", done: "示例表单已保存",
+      note: "表单类的骨架: 字段区在框内即时校验, 有非法输入时确认钮禁用, 原因挂在确认钮的提示上。回车先看确认钮是否禁用。",
+      states: [
+        { label: "正常", vm: function () { return withForm(base({ cls: "form", tone: "neutral", title: "示例表单", hero: { kind: "name", text: NAME }, fields: [field("name", "名称", { value: "示例", rule: "nonempty" }), field("count", "数量", { unit: "个", value: "3", rule: "nonneg" })], ok: { text: "保存" } })); } },
+        { label: "校验出错", init: function () { return { values: { count: "abc" } }; }, vm: function () { return withForm(base({ cls: "form", tone: "neutral", title: "示例表单", hero: { kind: "name", text: NAME }, fields: [field("name", "名称", { value: "示例", rule: "nonempty" }), field("count", "数量", { unit: "个", value: "3", rule: "nonneg" })], ok: { text: "保存" } })); } }
+      ] },
+    { id: "base-notice", group: "基础形态", label: "通知类", verb: "", done: "",
+      note: "通知类的骨架: 只有一个钮, 不出取消钮, 不用红色实心钮当“知道了”。左钮“回到原处”是可选的例外。",
+      states: [
+        { label: "单钮", vm: function () { return base({ cls: "notice", tone: "neutral", title: "示例通知", hero: { kind: "name", text: "操作已有结果" }, lead: "这里是一段说明。", blocks: [blk("info", "说明", "", [], "通知类只有一个钮，不出取消钮。")], ok: { text: "知道了" }, cancel: "" }); } },
+        { label: "带回原处钮", vm: function () { return base({ cls: "notice", tone: "danger", title: "示例通知", hero: { kind: "name", text: "操作没有完成" }, lead: "这里是一段说明。", blocks: [blk("error", "原因", "", [row("结论原文", "qB 拒绝了请求")], "标题条按内容着色，钮不着色。")], left: { text: "回到原处" }, ok: { text: "知道了" }, cancel: "" }); } }
+      ] },
+    { id: "base-progress", group: "基础形态", label: "进行中类", verb: "", done: "",
+      note: "进行中类的骨架: 转圈 + 一句进行中说明 + 一个语义明确的退出钮。点钮看关窗后的回执。",
+      states: [
+        { label: "进行中", vm: function () { return base({ cls: "progress", tone: "neutral", title: "示例进行中", hero: { kind: "name", text: NAME }, busy: "正在处理，请稍候…", lead: "这里说明在做什么、这一轮没有动什么。", ok: { text: "关闭窗口(后台继续)" }, cancel: "" }); } }
+      ] },
+    { id: "import-result", group: "第 1 波", label: "导入结果(完成 / 失败)", verb: "", done: "",
+      note: "通知类的两个真实消费者: 没有空取消钮, 失败框的“知道了”不是红色实心钮。",
+      states: [
+        { label: "导入完成", vm: function () { return base({ cls: "notice", tone: "neutral", title: "导入完成", hero: { kind: "name", text: "已应用 2 段" }, blocks: [blk("ok", "已应用", "", [row("主配置(config.yml)", "已应用"), row("WebUI 快捷键", "已应用")], ""), blk("warn", "未应用", "", [row("流量监控工具配置(gtm)", "版本不匹配")], "")], ok: { text: "刷新页面" }, cancel: "" }); } },
+        { label: "导入失败", vm: function () { return base({ cls: "notice", tone: "danger", title: "导入失败", hero: { kind: "name", text: "配置一字未改" }, lead: "整体拒绝，没有半应用。", blocks: [blk("error", "原因", "", [row("config.yml 第 42 行", "未知配置键 rename.auto_suffix"), row("gtm 配置", "工具版本与备份不一致")], "")], ok: { text: "知道了" }, cancel: "" }); } }
+      ] },
+    { id: "skip", group: "第 2 波", label: "跳检", verb: "跳检", done: "已跳检 5 个种子", reason: "3 个目标被前置闸门拒绝",
+      note: "勾选“仍要强制跳检”后确认钮的文案会变。禁用时把鼠标悬停在确认钮上看原因。含禁止项时一律不可执行。",
+      states: [
+        { label: "全部可跳检", vm: function () { return skipVm(sk("ok", 5)); } },
+        { label: "可跳检 + 需强制", vm: function () { return skipVm(sk("mixed", 5, 2)); } },
+        { label: "只有需强制", vm: function () { return skipVm(sk("force", 2, 2)); } },
+        { label: "含禁止项", vm: function () { return skipVm(sk("blocked", 5, 0, 2)); } },
+        { label: "预检在途", vm: function () { return skipVm(sk("busy", 1)); } }
+      ] },
+    { id: "transfer", group: "第 2 波", label: "转移", verb: "转移", done: "已转移 3 个种子", partial: { ok: 2, fail: 1 }, partialDetail: "失败的 1 个仍保持选中，可以就地重试；成功且源任务已删的 2 个已移出选择。",
+      note: "选项右端是锁: 点一下锁定当前勾选状态为默认值, 再点解除。只影响浏览器本机。",
+      states: [
+        { label: "常规", vm: function () { return transferVm(false, false); } },
+        { label: "已锁定保留源", init: function () { return { on: { keep: true }, locked: true }; }, vm: function () { return transferVm(true, true); } }
+      ] },
+    { id: "partial-move", group: "第 2 波", label: "部分组移动", verb: "移动", done: "已执行: 移动", partialTitle: "已执行: 移动 — 已发起 3 项 / 跳过 1 项 / 拒绝 2 项", partialDetail: "被闸门拒绝的 2 项没有被改动，仍在选中集里。",
+      note: "点页脚左钮“整组一起移动”看补全态, 再点“撤销补全”回到风险态。取消与失败都会回到设定位置框并带回原路径。",
+      states: [
+        { label: "有部分组", vm: function () { return moveVm(chk(st, "expanded", false)); } },
+        { label: "已补全", init: function () { return { on: { expanded: true } }; }, vm: function () { return moveVm(true); } }
+      ] },
+    { id: "relocate-confirm", group: "第 2 波", label: "迁移方式确认", verb: "迁移", done: "已发起 3 项移动",
+      note: "警示等级: 警示色标题条 + 主色钮。同一句话只在块里出现一次, 不再在正文里重复。",
+      states: [
+        { label: "含目录别名", vm: function () { return relocateVm(true); } },
+        { label: "仅现有文件", vm: function () { return relocateVm(false); } }
+      ] },
+    { id: "probe", group: "第 2 波", label: "探测进行中", verb: "移动", done: "已执行: 移动",
+      note: "进行中类。点“关闭窗口(后台继续)”: 先提示后台仍在进行, 稍后到达的结果用回执条告知(回执档位用右下角的选择)。",
+      states: [
+        { label: "探测中", vm: function () { return base({ cls: "progress", tone: "neutral", title: "同机探测进行中", hero: { kind: "count", text: "3 个目标" }, busy: "正在同机探测，请稍候…", lead: "正在核对 qB 与本机是否共享文件系统。本轮未建账、未下发 setLocation，数据未移动。", ok: { text: "关闭窗口(后台继续)" }, cancel: "" }); } }
+      ] },
+    { id: "probe-fail", group: "第 2 波", label: "探测失败", verb: "", done: "",
+      note: "通知类加一个“回到原处”钮: 点它关框并回到设定位置框, 原路径已带回。原因是按回执里的码分出来的, 不再认文案。",
+      states: [
+        { label: "环境性失败", vm: function () { return probeFailVm("环境性", "add_rejected: qB 拒绝了校验用种子", "qB 连接、权限、磁盘或队列等临时故障，与文件系统可达性无关；结论未缓存，下次触发自动重试。", "排查 qB 连接、权限、磁盘与队列后重新发起本次移动。"); } },
+        { label: "文件系统不可达", vm: function () { return probeFailVm("文件系统", "write_proof_timeout: 写入校验超时", "qB 读不到本机源路径或写不进目标路径，通常是容器挂载或路径映射没覆盖；结论已缓存，同指纹不再重试。", "修正路径映射使其覆盖源与目标路径(改配置需重启生效)，确认确实共享文件系统后重新发起。"); } }
+      ] },
+    { id: "import", group: "第 2 波", label: "导入配置", verb: "导入配置", done: "已导入 2 段",
+      note: "升为 danger: 红色实心钮, 开框焦点落在取消。缺段的选项禁用(悬停看原因)。把三段都取消勾选, 确认钮禁用。",
+      states: [
+        { label: "默认", vm: function () { return importVm(); } },
+        { label: "零段勾选", init: function () { return { on: { config_yaml: false, webui_keys: false, ui_prefs: false } }; }, vm: function () { return importVm(); } }
+      ] },
+    { id: "delete-tag", group: "第 3 波", label: "删除类(删除标签)", verb: "删除标签", done: "已删除标签「hd」", okDetail: "标签已从 qB 移除，种子与文件未删除。",
+      note: "删除分类、删除标签、删除 tracker、删除转移目标、删除配置实体都是这个形态: 主对象是要删的名字, 影响写成一个块, 不再在正文里重复。",
+      states: [
+        { label: "删除标签", vm: function () { return base({ tone: "danger", title: "删除标签", hero: { kind: "name", text: "hd" }, blocks: [blk("warn", "影响", "", [], "自动规则可能重新打上这个标签。")], ok: { text: "删除" } }); } }
+      ] },
+    { id: "finalize", group: "第 3 波", label: "立即收尾", verb: "收尾", done: "收尾指令已下达", okDetail: "已下达关闭指令，改写完成后请手动重启 qB。",
+      note: "影响 qB 运行, danger。主对象是组名(现状没有名字)。",
+      states: [
+        { label: "立即收尾", vm: function () { return base({ tone: "danger", title: "立即收尾", hero: { kind: "name", text: "Set019" }, meta: ["路径链 3 跳", "成员 9 个"], blocks: [blk("warn", "关闭 qB", "", [], "qB 退出后由回收进程改写成员记录，改完需要手动重启 qB，期间该组不可用。")], ok: { text: "关闭 qB" } }); } }
+      ] },
+    { id: "claim", group: "第 3 波", label: "以本安装重登记", verb: "重登记", done: "已以本安装重登记",
+      note: "工具运行中: 确认钮禁用并提示原因, 页脚多一个“先关闭工具”直接进入关闭流程。",
+      states: [
+        { label: "工具未运行", vm: function () { return claimVm(false); } },
+        { label: "工具运行中", vm: function () { return claimVm(true); } }
+      ] },
+    { id: "recheck", group: "第 3 波", label: "重新校验", verb: "重新校验", done: "已执行: 重新校验",
+      note: "防误触: 警示色标题条 + 主色钮。四个入口(多选、整组、单个、Shift+Y)是同一个框。",
+      states: [
+        { label: "重新校验", vm: function () { return base({ tone: "warn", title: "重新校验", hero: { kind: "name", text: NAME }, blocks: [blk("warn", "耗时", "", [], "全量重读磁盘并校验完整性，大库上耗时长且不可中断。")], ok: { text: "开始校验" } }); } }
+      ] },
+    { id: "reload-guard", group: "第 3 波", label: "刷新守卫(三选一)", verb: "", done: "",
+      note: "三选一: 留在此页 / 放弃改动并刷新(危险实心) / 保存并刷新(主色)。开框焦点落在“留在此页”。这两个动作没有命令回执。",
+      okNote: "已保存并刷新",
+      states: [
+        { label: "刷新守卫", vm: function () { return base({ tone: "warn", title: "有改动还没保存", hero: { kind: "name", text: "未保存的修改" }, meta: ["配置 3 处", "键位 1 处"], blocks: [blk("warn", "刷新", "", [], "刷新会丢弃当前编辑的配置与未保存的键位改动，不做草稿恢复，回到磁盘上的配置。")], ok: { text: "保存并刷新" }, cancel: "留在此页", extra: { text: "放弃改动并刷新", kind: "danger-solid" } }); } }
+      ] },
+    { id: "discard", group: "第 3 波", label: "放弃改动", verb: "", done: "",
+      note: "丢的是未保存的草稿, 按危险等级口径用 danger; “放弃键位改动”同样处理(现状不是 danger)。这个动作没有命令回执。",
+      okNote: "已放弃修改，配置回到磁盘原样",
+      states: [
+        { label: "放弃未保存的修改", vm: function () { return base({ tone: "danger", title: "放弃未保存的修改", hero: { kind: "name", text: "未保存的修改" }, blocks: [blk("warn", "后果", "", [], "当前编辑内容将丢失，配置保持磁盘原样。")], ok: { text: "放弃修改" } }); } }
+      ] },
+    { id: "limits", group: "第 4 波", label: "速度限制", verb: "更新限速", done: "限速已更新", failTitle: "更新限速失败", failDetail: "qB 回执 r.ok=false；更新限速未生效，目标保持原状态。",
+      note: "表单类: 主对象是种子名, 校验在框内做。在上传框里输入字母看效果: 字段下出红字, 确认钮禁用。",
+      states: [
+        { label: "正常", vm: function () { return withForm(base({ cls: "form", tone: "neutral", title: "速度限制", hero: { kind: "name", text: NAME }, fields: [field("up", "上传限制", { unit: "KiB/s", placeholder: "留空不修改，0 = 不限", rule: "nonneg" }), field("dl", "下载限制", { unit: "KiB/s", value: "2048", placeholder: "留空不修改，0 = 不限", rule: "nonneg" })], ok: { text: "应用" } })); } },
+        { label: "校验出错", init: function () { return { values: { up: "abc" } }; }, vm: function () { return withForm(base({ cls: "form", tone: "neutral", title: "速度限制", hero: { kind: "name", text: NAME }, fields: [field("up", "上传限制", { unit: "KiB/s", placeholder: "留空不修改，0 = 不限", rule: "nonneg" }), field("dl", "下载限制", { unit: "KiB/s", value: "2048", placeholder: "留空不修改，0 = 不限", rule: "nonneg" })], ok: { text: "应用" } })); } }
+      ] },
+    { id: "share", group: "第 4 波", label: "分享率限制", verb: "更新分享率限制", done: "分享率限制已更新",
+      note: "三个字段, 每个字段的说明里写明“-2 = 恢复全局默认”, 语义不动。",
+      states: [
+        { label: "分享率限制", vm: function () { return withForm(base({ cls: "form", tone: "neutral", title: "分享率限制", hero: { kind: "name", text: NAME }, lead: "达到任一限制后该种子将停止做种。", fields: [field("ratio", "分享率上限", { value: "2.0", help: "-2 = 恢复全局默认", rule: "global" }), field("time", "做种时间上限", { unit: "小时", help: "-2 = 恢复全局默认", rule: "hours" }), field("inactive", "不活跃做种上限", { unit: "小时", value: "-2", help: "-2 = 恢复全局默认", rule: "hours" })], ok: { text: "应用" } })); } }
+      ] },
+    { id: "rename", group: "第 4 波", label: "重命名", verb: "重命名", done: "已重命名",
+      note: "860 宽档。主对象是当前名, 清空输入框看即时校验。",
+      states: [
+        { label: "重命名", vm: function () { return withForm(base({ cls: "form", tone: "neutral", wide: true, title: "重命名种子", hero: { kind: "name", text: NAME }, fields: [field("name", "新名称", { value: NAME, help: "只改显示名，不影响磁盘上的文件和目录名。", rule: "nonempty" })], ok: { text: "重命名" } })); } }
+      ] },
+    { id: "tracker", group: "第 4 波", label: "添加 tracker", verb: "添加 tracker", done: "已添加 2 条 tracker", failTitle: "添加 tracker 失败", failDetail: "qB 回执 r.ok=false；添加 tracker 未生效，目标保持原状态。",
+      note: "改成多行文本域: 每行一条, 逗号分隔也认; 逐条校验, 说明行实时显示“将添加 N 条”。回车换行, Ctrl+回车确认。",
+      states: [
+        { label: "已填两条", vm: function () { return trackerVm(); } },
+        { label: "空", init: function () { return { values: { urls: "" } }; }, vm: function () { return trackerVm(); } }
+      ] }
+  ];
+
+  function transferVm(keep, locked) {
+    var k = chk(st, "keep", keep);
+    return base({ tone: "danger", title: "转移", hero: { kind: "count", text: "3 个种子" }, meta: ["目标「NAS-qB」(qBittorrent)", "转移字段: 保存路径、分类、标签"],
+      chips: { sites: [], paths: ["D:\\Downloads\\Set019 → /mnt/pool/Set019", "D:\\Downloads\\Set044 → /mnt/pool/Set044", "E:\\Misc → /mnt/pool/Misc"] },
+      blocks: [blk("warn", "将跳过", "1 个", [row(NAME2, "目标已存在")], "跳过的不会被改动，源保留。"),
+        blk("warn", "跳检警示", "", [], "目标开启了“跳过校验”：未完成种子在执行时自动降级为校验添加。")],
+      opts: [opt("keep", "仅本次保留源种子", "转移成功后也不删除源任务", { checked: k })],
+      lock: { pref: "autoqb.ui.transferKeepSource", value: st.locked ? k : null }, ok: { text: "开始转移" } });
+  }
+  function moveVm(expanded) {
+    var target = "目标位置 R:\\Downloads\\Set019";
+    if (expanded) return base({ tone: "danger", title: "移动", hero: { kind: "count", text: "9 个种子" }, meta: [target],
+      blocks: [blk("ok", "已补全", "整组 · 已补入 5 个成员", [], "补进来的成员共享同一份物理文件，实际占用不变。")],
+      expand: { text: "撤销补全", on: true }, ok: { text: "开始移动" } });
+    return base({ tone: "danger", title: "移动", hero: { kind: "count", text: "4 个种子" }, meta: [target],
+      blocks: [blk("error", "部分组", "5 个成员缺文件", [row("辅种组 " + NAME, "已选 4/9")], "组内共享同一份文件，搬走后其余成员会缺文件。")],
+      expand: { text: "整组一起移动(补入 5 个)", on: false }, ok: { text: "仍要移动" } });
+  }
+  function relocateVm(alias) {
+    var rows = [row("R:\\Downloads\\Set019", "→ S:\\Pool\\Set019"), row("R:\\Downloads\\Set044", "→ S:\\Pool\\Set044")];
+    var blocks = alias
+      ? [blk("warn", "目录别名", "影响以后新增", [], "该目录会指向新位置，以后新增或写入的文件也会落到新目标路径。"), blk("info", "目标", "", rows, "")]
+      : [blk("info", "现有文件", "不影响以后新增", [], "只链接本组现有文件，以后新增的种子仍按各自保存路径落盘。"), blk("info", "目标", "", rows, "")];
+    return base({ tone: "warn", title: "迁移方式需确认", hero: { kind: "count", text: "3 个目标" }, meta: ["确认前不做任何改动: 不建任务，不动 qB"], blocks: blocks, ok: { text: "确认迁移" } });
+  }
+  function probeFailVm(kind, verdict, why, third) {
+    return base({ cls: "notice", tone: "danger", title: "同机探测失败", hero: { kind: "name", text: "本轮未移动" },
+      lead: "同机探测未通过。本轮未建账、未下发 setLocation，种子数据未移动。",
+      blocks: [blk("error", "原因", kind, [line("探测结论", verdict)], why),
+        blk("info", "路径一", "", [], "关闭 relocate.enabled，移动退化为普通 setLocation，可立即搬。代价: 不再建任务、目录别名与收尾管理。"),
+        blk("info", "路径二", "", [], "relocate.assume_shared=true 跳过探测。代价: 由你声明共享文件系统，未经实测。"),
+        blk("info", "路径三", "", [], third)],
+      left: { text: "重新设定位置" }, ok: { text: "知道了" }, cancel: "" });
+  }
+  function importVm() {
+    var on = function (k, d) { return chk(st, k, d); };
+    var any = on("config_yaml", true) || on("webui_keys", true) || on("ui_prefs", true);
+    return base({ tone: "danger", title: "导入配置备份", hero: { kind: "name", text: "auto-qb-backup-2026-12-12.json" }, meta: ["创建于 2026-12-12 20:08", "来源 auto-qb 1.7.3"],
+      blocks: [blk("warn", "注意", "", [], "备份含机器相关路径(工具目录、保存路径、转移目标路径等)，导入后请核对。")],
+      opts: [opt("config_yaml", "主配置(config.yml)", "整份替换，覆盖本机现有值", { checked: on("config_yaml", true) }),
+        opt("webui_keys", "WebUI 快捷键", "整份替换，覆盖本机现有值", { checked: on("webui_keys", true) }),
+        opt("gtm", "流量监控工具配置(gtm)", "整份替换，覆盖本机现有值", { gated: true, tip: "备份不含这一段，无法导入" }),
+        opt("ui_prefs", "浏览器偏好", "不经服务端，确认后在本机写回", { checked: on("ui_prefs", true) })],
+      ok: any ? { text: "导入", disabled: false, tip: "" } : { text: "导入", disabled: true, tip: "至少勾选一段" } });
+  }
+  function claimVm(running) {
+    return base({ tone: "danger", title: "以本安装重登记", hero: { kind: "name", text: "本安装" },
+      blocks: [blk("warn", "影响", "", [], "把本安装登记为整机唯一写数据的安装，并原子重写正主记录。数据目录属于其它安装时会被拒绝。")],
+      left: running ? { text: "先关闭工具" } : null,
+      ok: running ? { text: "重登记", disabled: true, tip: "工具正在运行，先关闭工具再重登记" } : { text: "重登记" } });
+  }
+  function trackerVm() {
+    var urls = st.values && has(st.values, "urls") ? st.values.urls : "https://tracker.example.com/announce\nudp://tracker2.example.com:80/announce";
+    var n = countLines(urls), ok = n ? { text: "添加", disabled: false, tip: "" } : { text: "添加", disabled: true, tip: "至少填一条 tracker 地址" };
+    return withForm(base({ cls: "form", tone: "neutral", title: "添加 tracker", hero: { kind: "name", text: NAME },
+      fields: [field("urls", "tracker 地址", { value: urls, multiline: true, placeholder: "每行一条，逗号分隔也认", help: n ? "将添加 " + n + " 条" : "", rule: "urls" })], ok: ok }));
+  }
+
+  /* ---------- 渲染 ---------- */
+  function svgEl(tag, attrs) { var n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (var k in attrs) n.setAttribute(k, attrs[k]); return n; }
+  function lockIcon(closed) {
+    var s = svgEl("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+    s.appendChild(svgEl("path", { d: closed ? "M4 7V5a4 4 0 0 1 8 0v2" : "M4 7V5a4 4 0 0 1 7.5-2" }));
+    s.appendChild(svgEl("rect", { x: "3", y: "7", width: "10", height: "7", rx: "1.5" }));
+    return s;
+  }
+  function mid(s, head, tail) { s = String(s); return s.length <= head + tail + 1 ? s : s.slice(0, head) + "…" + s.slice(s.length - tail); }
+  function nameSegs(s) { var out = [], cur = "", i, c; s = String(s); for (i = 0; i < s.length; i++) { c = s.charAt(i); cur += c; if (".-_]".indexOf(c) >= 0) { out.push(cur); cur = ""; } } if (cur) out.push(cur); return out; }
+  var ui = { chipsOpen: false, open: true };
+  var cur = DLGS[0], curState = DLGS[0].states[0];
+  function vm() { return curState.vm(st); }
+
+  function build(v) {
+    var d = el("div", "dlg" + (v.wide ? " is-wide" : "")), i;
+    d.setAttribute("data-tone", v.tone); d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", v.title);
+    d.appendChild(el("div", "dlg-strip")).appendChild(el("span", "", v.title));
+    if (v.hero) {
+      var h = el("div", "dlg-hero"), t = el("div", v.hero.kind === "name" ? "dlg-name" : "dlg-count");
+      if (v.hero.kind === "name") { var segs = nameSegs(v.hero.text); for (i = 0; i < segs.length; i++) { t.appendChild(el("span", "", segs[i])); if (i < segs.length - 1) t.appendChild(document.createElement("wbr")); } t.title = v.hero.text; } else t.textContent = v.hero.text;
+      h.appendChild(t);
+      var cp = el("button", "dlg-copy", "复制"); cp.type = "button"; cp.title = v.hero.text;
+      cp.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(v.hero.text); flash("info", "已复制", v.hero.text); };
+      h.appendChild(cp); d.appendChild(h);
+    }
+    if (v.meta.length) d.appendChild(el("div", "dlg-meta", v.meta.join(" · ")));
+    var sites = v.chips.sites, paths = v.chips.paths, sN = ui.chipsOpen ? sites.length : Math.min(3, sites.length), pN = ui.chipsOpen ? paths.length : Math.min(2, paths.length);
+    var more = (sites.length - sN) + (paths.length - pN);
+    if (sites.length + paths.length) {
+      var c = el("div", "dlg-chips");
+      for (i = 0; i < sN; i++) c.appendChild(el("span", "dlg-chip", sites[i]));
+      for (i = 0; i < pN; i++) { var pc = el("span", "dlg-chip mono", mid(paths[i], 10, 20)); pc.title = paths[i]; c.appendChild(pc); }
+      if (more || ui.chipsOpen) { var mb = el("button", "dlg-chip more", ui.chipsOpen ? "收起" : "+" + more); mb.type = "button"; mb.onclick = function () { ui.chipsOpen = !ui.chipsOpen; render(); }; c.appendChild(mb); }
+      d.appendChild(c);
+    }
+    if (v.lead) d.appendChild(el("p", "dlg-lead", v.lead));
+    if (v.busy) { var pr = el("div", "dlg-prog"); pr.setAttribute("role", "status"); pr.appendChild(el("span", "dlg-spin")); pr.appendChild(el("span", "", v.busy)); d.appendChild(pr); }
+    if (v.blocks.length) {
+      var rk = el("div", "dlg-risk");
+      v.blocks.forEach(function (b) {
+        var bl = el("div", "dlg-block"); bl.setAttribute("data-tone", b.tone);
+        var hd = el("div", "dlg-block-hd"); hd.appendChild(el("span", "t", b.title)); if (b.note) hd.appendChild(el("span", "n", b.note)); bl.appendChild(hd);
+        b.rows.forEach(function (r) {
+          var isText = r.text != null, rw = el("div", "dlg-row" + (isText ? " is-text" : " mono"));
+          rw.appendChild(el("span", "g", r.name)); rw.appendChild(el("span", isText ? "x" : "c", isText ? r.text : r.count));
+          rw.title = isText ? (r.name ? r.name + ": " + r.text : r.text) : r.name;
+          bl.appendChild(rw);
+        });
+        if (b.foot) bl.appendChild(el("p", "dlg-ft", b.foot));
+        rk.appendChild(bl);
+      });
+      d.appendChild(rk);
+    }
+    if (v.fields.length) {
+      var fs = el("div", "dlg-fields");
+      v.fields.forEach(function (f) {
+        var lb = el("label", "dlg-field" + (v.errors[f.key] ? " is-error" : "")), lab = el("span", "dlg-field-label", f.label);
+        if (f.unit) lab.appendChild(el("span", "u", f.unit));
+        lb.appendChild(lab);
+        var inp = document.createElement(f.multiline ? "textarea" : "input");
+        inp.className = "dlg-in"; inp.setAttribute("data-f", f.key);
+        if (!f.multiline) inp.type = "text";
+        inp.value = f.value || ""; if (f.placeholder) inp.placeholder = f.placeholder;
+        inp.oninput = function () { st.values = st.values || {}; st.values[f.key] = inp.value; render(true); };
+        inp.onkeydown = function (e) {
+          if (e.key !== "Enter" || e.isComposing) return;
+          if (f.multiline && !(e.ctrlKey || e.metaKey)) return;
+          e.preventDefault(); okDialog();
+        };
+        lb.appendChild(inp);
+        if (v.errors[f.key]) lb.appendChild(el("span", "dlg-err", v.errors[f.key])); else if (f.help) lb.appendChild(el("span", "dlg-help", f.help));
+        fs.appendChild(lb);
+      });
+      d.appendChild(fs);
+    }
+    if (v.opts.length) {
+      var os = el("div", "dlg-opts");
+      v.opts.forEach(function (o, idx) {
+        var w = el("div", "dlg-opt" + (o.checked ? " on" : "") + (o.danger ? " danger" : "") + (o.gated ? " is-gated" : ""));
+        if (o.tip) w.title = o.tip;
+        var m = el("button", "dlg-opt-main"); m.type = "button"; m.setAttribute("role", "switch"); m.setAttribute("aria-checked", o.checked ? "true" : "false");
+        if (o.gated) m.disabled = true; else m.onclick = function () { st.on = st.on || {}; st.on[o.key] = !o.checked; render(); };
+        m.appendChild(el("i", "dlg-dot")); m.appendChild(el("span", "dlg-opt-label", o.label)); if (o.note) m.appendChild(el("span", "dlg-opt-note", o.note));
+        w.appendChild(m);
+        if (idx === 0 && v.lock) {
+          var on = v.lock.value !== null, lk = el("button", "dlg-lock" + (on ? " is-on" : ""));
+          lk.type = "button"; lk.setAttribute("aria-pressed", on ? "true" : "false");
+          lk.title = on ? "已锁定默认：" + (o.checked ? "勾选" : "不勾选") + " · 点击解除" : "锁定为默认：当前为" + (o.checked ? "勾选" : "不勾选") + " · 点击锁定";
+          lk.onclick = function () { st.locked = !st.locked; render(); flash("info", st.locked ? "已锁定默认：" + (o.checked ? "勾选" : "不勾选") : "已解除锁定，恢复内置默认", "只保存在这台浏览器的偏好里"); };
+          lk.appendChild(lockIcon(on)); w.appendChild(lk);
+        }
+        os.appendChild(w);
+      });
+      d.appendChild(os);
+    }
+    var ac = el("div", "dlg-actions");
+    if (v.left) { var lf = el("button", "bt dlg-l", v.left.text); lf.type = "button"; lf.onclick = leftDialog; ac.appendChild(lf); }
+    if (v.expand) { var ex = el("button", "bt dlg-l small danger-line", v.expand.text); ex.type = "button"; ex.onclick = function () { st.on = st.on || {}; st.on.expanded = !v.expand.on; render(); }; ac.appendChild(ex); }
+    if (v.cancel) { var ca = el("button", "bt ghost", v.cancel); ca.type = "button"; ca.onclick = closeDialog; ac.appendChild(ca); }
+    if (v.extra) { var xa = el("button", "bt " + v.extra.kind, v.extra.text); xa.type = "button"; xa.onclick = function () { closeDialog(); flash("info", "已" + v.extra.text, ""); }; ac.appendChild(xa); }
+    var okb = el("button", "bt" + okClass(v), v.ok.text); okb.type = "button";
+    if (v.ok.disabled) { okb.disabled = true; okb.setAttribute("data-tip", v.ok.tip || "当前不可执行"); }
+    okb.onclick = okDialog; ac.appendChild(okb);
+    d.appendChild(ac);
+    return d;
+  }
+  function okClass(v) { if (v.cls === "notice" || v.cls === "progress") return ""; return v.tone === "danger" ? " danger-solid" : " primary"; }
+  function render(keepFocus) {
+    var ae = document.activeElement, fk = ae && ae.getAttribute ? ae.getAttribute("data-f") : null, pos = ae && typeof ae.selectionStart === "number" ? ae.selectionStart : null;
+    hideTip(); mask.innerHTML = "";
+    if (!ui.open) return;
+    mask.appendChild(build(vm()));
+    if (keepFocus && fk) { var n = mask.querySelector('[data-f="' + fk + '"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { /* 单行控件才支持选区 */ } } }
+  }
+
+  /* ---------- 交互 ---------- */
+  function closeDialog() { ui.open = false; render(); reopenEl.hidden = false; }
+  function leftDialog() {
+    var v = vm(), text = v.left ? v.left.text : "";
+    closeDialog();
+    if (text === "重新设定位置") flash("info", "回到设定位置框", "原来手输的路径已带回。");
+    else if (text === "先关闭工具") flash("info", "进入“关闭工具”的确认", "关闭成功后回到这里，这时就可以重登记。");
+    else flash("info", "已" + text, "关掉当前框，回到原来的位置，已填的内容都还在。");
+  }
+  function jv(verb, tail) { return /[A-Za-z0-9]$/.test(verb) ? verb + " " + tail : verb + tail; }
+  function receipt(def, kind) {
+    var verb = def.verb, done = def.done;
+    if (kind === "ok") return { tone: "ok", title: done, detail: def.okDetail || (done + "，目标状态以本轮回执为准。") };
+    if (kind === "timeout") return { tone: "timeout", title: jv(verb, "结果未知"), detail: "等待回执超时（40 秒），命令可能仍在执行；列表下一轮轮询会反映真实状态。" };
+    if (kind === "partial") { var p = def.partial || { ok: 2, fail: 1 }; return { tone: "warn", title: def.partialTitle || jv(verb, "完成 " + p.ok + " 个，失败 " + p.fail + " 个"), detail: def.partialDetail || "失败的仍保持选中，可以就地重试。" }; }
+    return { tone: "error", title: def.failTitle || jv(verb, "失败"), detail: def.failDetail || ((def.reason || "qB 拒绝了请求") + "；" + jv(verb, "未生效，目标保持原状态。")) };
+  }
+  function okDialog() {
+    var v = vm();
+    if (v.ok.disabled) { flash("info", "确认钮被禁用", v.ok.tip); return; }
+    closeDialog();
+    if (v.cls === "notice") return;
+    if (v.cls === "progress") {
+      flash("info", "探测仍在后台进行", "有结论后会在这里通知，并记进通知面板。");
+      later(1800, function () { var r = receipt(cur, rcptSel.value === "partial" ? "ok" : rcptSel.value); flash(r.tone, r.title, r.detail); });
+      return;
+    }
+    if (!cur.verb) { flash("info", cur.okNote || "已" + v.ok.text, "这个动作没有命令回执。"); return; }
+    var r = receipt(cur, rcptSel.value);
+    flash(r.tone, r.title, r.detail);
+  }
+  var toastTimer = 0, laterTimers = [];
+  function later(ms, fn) { laterTimers.push(setTimeout(fn, ms)); }
+  function flash(tone, title, detail) { clearTimeout(toastTimer); toastEl.setAttribute("data-tone", tone); toastT.textContent = title; toastD.textContent = detail || ""; toastD.hidden = !detail; toastEl.hidden = false; toastTimer = setTimeout(function () { toastEl.hidden = true; }, 7000); }
+  function showTip(target) {
+    var t = target.getAttribute("data-tip"); if (!t) return;
+    tipEl.textContent = t; tipEl.hidden = false;
+    var r = target.getBoundingClientRect(), left = Math.max(8, Math.min(r.left, window.innerWidth - tipEl.offsetWidth - 8));
+    tipEl.style.left = left + "px"; tipEl.style.top = Math.max(8, r.top - tipEl.offsetHeight - 8) + "px";
+  }
+  function hideTip() { tipEl.hidden = true; }
+  function tipTarget(e) { var n = e.target; return n && n.closest ? n.closest("[data-tip]") : null; }
+
+  /* ---------- 控件 ---------- */
+  function pickState() { st = curState.init ? curState.init() : {}; ui.chipsOpen = false; ui.open = true; laterTimers.forEach(clearTimeout); laterTimers = []; toastEl.hidden = true; render(); reopenEl.hidden = true; }
+  function fillStates() {
+    stateBox.innerHTML = "";
+    cur.states.forEach(function (s) { var b = el("button", "", s.label); b.type = "button"; b.setAttribute("aria-pressed", s === curState ? "true" : "false"); b.onclick = function () { curState = s; fillStates(); pickState(); }; stateBox.appendChild(b); });
+  }
+  function pickDialog(id) {
+    DLGS.forEach(function (d) { if (d.id === id) cur = d; });
+    curState = cur.states[0]; noteEl.textContent = cur.note || ""; fillStates(); pickState();
+  }
+  var groups = [];
+  DLGS.forEach(function (d) { if (groups.indexOf(d.group) < 0) groups.push(d.group); });
+  groups.forEach(function (g) {
+    var og = document.createElement("optgroup"); og.label = g;
+    DLGS.forEach(function (d) { if (d.group !== g) return; var op = el("option", "", d.label); op.value = d.id; og.appendChild(op); });
+    dlgSel.appendChild(og);
+  });
+  dlgSel.onchange = function () { pickDialog(dlgSel.value); };
+  rcptSel.onchange = function () { toastEl.hidden = true; };
+  Array.prototype.forEach.call(document.querySelectorAll("#tpl-skins button"), function (b) {
+    b.onclick = function () {
+      stage.setAttribute("data-skin", b.getAttribute("data-skin"));
+      Array.prototype.forEach.call(document.querySelectorAll("#tpl-skins button"), function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+    };
+  });
+  document.getElementById("tpl-reopen-btn").onclick = pickState;
+  stage.addEventListener("mouseover", function (e) { var t = tipTarget(e); if (t) showTip(t); }, true);
+  stage.addEventListener("mouseout", function (e) { if (tipTarget(e)) hideTip(); }, true);
+  pickDialog("base-confirm");
+})();
+</script>
+
+
+<h2><span class="no">§09</span>范围外的浮层问题</h2>
+<p>按 D1, 非模态浮层本轮不动手。取证时看到的五条已入池一张汇总便签: <code>memory-bank/issues/26-12-13-1655-refactor-webui-overlay-known-issues.html</code>, 里面有位置和检索关键词。</p>
+<ol>
+  <li>路径链浮窗的层级(141)高于确认框遮罩(130)和自绘提示层(136), 它自己打开的确认框按数值会被盖住。</li>
+  <li>H&amp;R 与迁移两个悬停浮窗、图表提示只绑了鼠标事件, 键盘用户拿不到这些信息。</li>
+  <li>“清空迁移历史”作用于全局且不可逆, 入口却在单个终态行的悬停浮窗底部。</li>
+  <li>HR 站点状态页有一处原生确认、两处原生警告, 不走统一弹窗。</li>
+  <li>限速气泡打开时点空白处直接关闭, 已输入未提交的数值不提示就丢了。</li>
+</ol>
+<div class="aside"><b>顺带看到的三处漂移</b>, 与本计划无关, 没动也没入池: <code>shared/delete_flow.js:538</code> 的注释写紧凑档是 540px, 样式里是 600px; <code>tests/unit/test_webui_static_skins_skin.py</code> 文件头写壳上限 256 行, 代码里是 258; <code>scripts/ui_content_map.py:37</code> 的皮肤清单缺 flux。</div>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-13-1656</span> 初版: 三轮 grilling 共 23 问全部拍板(D1 至 D29); 两路只读子代理做全量清单, 关键缺陷逐条读代码复核。§03 给出骨架规格、回执口径、框内出口和 38 处调用的对照表; §04 给出分波、受影响测试与 e2e 可达性; §08 内嵌可交互模板(四个基础形态加 18 个框, 四皮肤可切)。浮层问题入池一张汇总; 收编 <code>26-12-12-1456</code>。</li>
+</ul>
+</div>
+</body>
+</html>

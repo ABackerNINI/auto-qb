@@ -1,0 +1,20 @@
+key: webui-overlay-known-issues
+topic: webui-overlay-known-issues
+plan: ''
+issues:
+- memory-bank/issues/26-12-13-1655-refactor-webui-overlay-known-issues.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-13 16:55
+events:
+- time: 2026-12-13 17:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池浮层已知问题汇总: 层叠序/仅鼠标悬停/悬停浮层内危险动作/HR 原生 confirm/限速浮层丢输入'
+hold: ''
+checksum: a7e16faaaae70674e0ce79d0ab4b538838056a24d5b5a8936bdb8559aeb11c69

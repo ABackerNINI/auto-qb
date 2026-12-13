@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>交接: WEB UI 弹窗与流程重做（计划已立、模板已做、产品代码未动）</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-dialog-flows-rework">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-13-1735">
+<meta name="doc-updated" content="26-12-13-1735">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #10151a; --ink: #e4eaef; --dim: #a2b0bd; --faint: #6f7d8a;
+    --hair: #26313a; --card: #161d24; --accent: #6db3c9; --warn: #e5c07b; --bad: #f09595;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.7 "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font-size: 24px; line-height: 1.4; margin: 0 0 8px; }
+  h2 { font-size: 18px; margin: 34px 0 10px; padding-top: 14px; border-top: 1px solid var(--hair); }
+  h3 { font-size: 15px; margin: 20px 0 6px; color: var(--accent); }
+  p, li { color: var(--ink); }
+  .lede { color: var(--dim); margin: 0 0 6px; }
+  .meta { color: var(--faint); font-size: 12.5px; margin: 0 0 8px; }
+  code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px;
+    background: #1c242c; border: 1px solid var(--hair); border-radius: 4px; padding: 1px 5px; }
+  pre { background: var(--card); border: 1px solid var(--hair); border-radius: 6px;
+    padding: 12px 14px; overflow-x: auto; font-size: 13px; line-height: 1.6; }
+  pre code { background: none; border: 0; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 13.5px; }
+  th, td { border: 1px solid var(--hair); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--card); color: var(--dim); font-weight: 600; }
+  .box { border: 1px solid var(--hair); border-left: 3px solid var(--accent); background: var(--card);
+    border-radius: 6px; padding: 12px 14px; margin: 14px 0; }
+  .box.warn { border-left-color: var(--warn); }
+  .box.bad { border-left-color: var(--bad); }
+  .box p:first-child { margin-top: 0; }
+  .box p:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 22px; }
+  li { margin: 4px 0; }
+  .tag { display: inline-block; font-size: 12px; color: var(--dim); border: 1px solid var(--hair);
+    border-radius: 3px; padding: 0 6px; margin-right: 6px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>交接: WEB UI 弹窗与流程重做</h1>
+<p class="lede">计划与可交互模板已完成; 产品代码、产品样式、测试一律未动。下一会话按本文从 S1 开工。</p>
+<p class="meta"><b>doc-added</b> 26-12-13-1735 · <b>doc-updated</b> 26-12-13-1735 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)</p>
+
+<div class="box warn">
+<p><b>先读这三份, 再动代码:</b></p>
+<ol>
+  <li><code>memory-bank/plans/26-12-13-1656-plan-webui-dialog-flows-rework.html</code> —— 规格单点(§01 目标, §02 现状, §03 方案, §04 步骤, §05 待拍板, §06 拍板记录, §08 可交互模板)。</li>
+  <li><code>AGENTS.md</code> + <code>memory-bank/README.md</code> 细路由 —— 命令一律走 task id, 不拼裸命令。</li>
+  <li>删除框参照样板(已完工): 计划 <code>memory-bank/plans/26-12-12-1431-plan-webui-delete-dialog-rework.html</code>, 实现 <code>shared/tpl/popovers.html</code> 的 <code>modal.kind === "delete"</code> 分支与各皮肤 <code>css/dialogs.css</code> 的 <code>.del-*</code>。</li>
+</ol>
+</div>
+
+<h2>1. 当前状态一句话</h2>
+<p>grilling 三轮 23 问全部拍定; 计划正文 §01–§10 写完; §08 内嵌四皮肤可交互模板(4 个基础形态 + 18 个独立框, 可切状态与回执档); 历史 issue <code>26-12-12-1456</code> 已收编; 浮层类问题另入池 <code>26-12-13-1655</code>。六步任务全部 open, 第一步 S0(模板定稿)等用户验收。</p>
+
+<h2>2. 分支与提交</h2>
+<ul>
+  <li>本交接分支: <code>wip/webui-dialog-flows-rework</code>, 从 <code>develop</code>(<code>09cd7c23</code>) 切出, 内容为计划/issue/task/记账四类文件, <b>无产品代码</b>。</li>
+  <li>该提交按用户当轮显式授权用原始 git 命令提交, <b>跳过了 code-review 闸门</b>(子代理配额不可用, 主会话降级自查不被用户接受)。</li>
+  <li><b>合并回 develop 之前必须补一次合规评审</b>: 按 <code>.agents/skills/code-review/SKILL.md</code> 走 pack → dispatch → post → ingest → 裁决, 提交信息写 <code>Review:</code> trailer。计划批次规模约 1300 行, 属「分面」档(2–3 个子代理)。</li>
+</ul>
+
+<h2>3. 文件清单</h2>
+<table>
+  <tr><th>文件</th><th>状态</th><th>说明</th></tr>
+  <tr><td><code>memory-bank/plans/26-12-13-1656-plan-webui-dialog-flows-rework.html</code></td><td>新增</td><td>主交付物。§08 是模板, 直接浏览器打开即可交互。</td></tr>
+  <tr><td><code>memory-bank/issues/26-12-13-1655-refactor-webui-overlay-known-issues.html</code></td><td>新增</td><td>范围外浮层问题五条(层级/纯鼠标/悬停浮窗内危险入口/HR 原生 confirm/限速浮层丢输入), 建议待定。</td></tr>
+  <tr><td><code>memory-bank/tasks/26-12-13-1656-webui-dialog-flows-rework.yaml</code></td><td>新增</td><td>计划任务; 步骤 s0-template … s5-optional 全 open; issues 指向 26-12-12-1456。</td></tr>
+  <tr><td><code>memory-bank/tasks/26-12-13-1655-webui-overlay-known-issues.yaml</code></td><td>新增</td><td>浮层 issue 的任务档(provisional)。</td></tr>
+  <tr><td><code>memory-bank/tasks/26-12-12-1456-webui-receipt-text-branch.yaml</code></td><td>修改</td><td>已被计划收编, 置 Dropped(机器派生)。</td></tr>
+  <tr><td><code>memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html</code></td><td>修改</td><td>反向链接指向新计划(机器派生)。</td></tr>
+  <tr><td><code>memory-bank/pitfalls/_data/_misses.jsonl</code></td><td>修改</td><td>kb.find 零命中记录(3 条), 工具自动追加。</td></tr>
+</table>
+
+<h2>4. 已拍定的关键口径(摘自计划 §06, 施工时必须遵守)</h2>
+<ul>
+  <li><b>D1</b> 范围: 全部走通用弹窗的对话框与它们之间的流程衔接; 非模态浮层本轮不动。</li>
+  <li><b>D2</b> 路线: 新抽结构化骨架, 删除框保持不动, 视觉向删除框看齐; 删除框迁入是可选收尾(S5)。</li>
+  <li><b>D4</b> 四类固定形态: 确认 / 表单 / 通知 / 进行中。</li>
+  <li><b>D6/D7</b> 危险等级三条口径与四个边界个案: 转移升 danger; 删除站点/规则/曲线保持 danger; 放弃键位改动升 danger; 迁移方式确认保持中性。</li>
+  <li><b>D8</b> 回执四规则: 一句结论一句原因; 失败固定句式; 超时不当失败; 分流只认结构化字段。</li>
+  <li><b>D9</b> 收编 26-12-12-1456(文本关键词分流改结构化码)。</li>
+  <li><b>D10</b> 失败保留: 不清选择、不丢输入、不关正在填的框。</li>
+  <li><b>D11/D12</b> 模板内嵌计划、四皮肤可切; 先定稿再施工; 验收靠真浏览器四皮肤截图与模板比对。</li>
+  <li><b>D15–D21</b> 跳检/转移/部分组/探测/导入配置/重登记/表单七组具体交互, 细节见计划 §3.8 与 §3.10。</li>
+  <li><b>D22</b> 强制重新汇报的路径差异保留: 键盘有确认, 右键菜单直接执行(用户明确不改)。</li>
+  <li><b>D24</b> 新增宽度令牌 <code>--modal-w-structured: 600px</code>, 四皮肤同轮补名。</li>
+  <li><b>D26</b> 四处文本判据换结构化字段: 探测失败带 <code>code</code>、转移结果带 <code>status</code>/<code>code</code>、重新汇报非活跃带 <code>code</code>、<code>waitCmd</code> 超时带 <code>timeout: true</code>。</li>
+</ul>
+
+<h2>5. 待用户拍板 Q24–Q29(计划 §05)</h2>
+<table>
+  <tr><th>编号</th><th>问题</th><th>推荐</th></tr>
+  <tr><td>Q24</td><td>警示色(深色模板色板没有第四族)</td><td>#e5c07b / 底 #38331f; prism 用皮肤令牌</td></tr>
+  <tr><td>Q25</td><td>中性框标题条</td><td>信息色左条 + 胶囊底</td></tr>
+  <tr><td>Q26</td><td>主色钮</td><td>白底深字</td></tr>
+  <tr><td>Q27</td><td>字段输入框</td><td>胶囊底 + 边线, 聚焦信息色, 出错危险色 + 红字</td></tr>
+  <tr><td>Q28</td><td>探测窗被关掉后晚到终态是「需要确认」</td><td>不弹框; 通知面板留档 + 提示重新发起</td></tr>
+  <tr><td>Q29</td><td>池里 <code>26-12-02-0658</code>(探测环境与原因文案耦合)</td><td>收编进本计划</td></tr>
+</table>
+<p>Q24–Q27 是视觉值, 在模板上改到满意即可; Q28/Q29 需要用户一句话。</p>
+
+<h2>6. 模板怎么用(给下一会话的验收指引)</h2>
+<ul>
+  <li>打开计划 HTML, 拉到 <code>§08 可交互模板</code>。控制条从左到右: 皮肤(atlas/console/flux/prism 浅色) → 对话框(4 基础 + 18 独立) → 状态 → 回执档(成功/失败/超时/部分)。</li>
+  <li>模板是纯静态 HTML + 内联 IIFE, 无外部依赖; 本地静态服务已关闭也没关系, 双击文件即可。</li>
+  <li>值得点的地方: 跳检勾强制项后文案与钮色变化; 部分组「整组一起移动(补入 N 个)」与「撤销」; 转移「仅本次保留源种子」锁; 表单输错后确认钮禁用且输入保留; 导入零段勾选禁用; 探测进行中的「关闭窗口(后台继续)」; chips「+N」展开与收起。</li>
+  <li>模板里的数据就是施工用的视图模型(计划 §3.3 字段表), 照抄字段名, 不要另造。</li>
+</ul>
+
+<h2>7. 评审与验证的真实状态</h2>
+<div class="box bad">
+<p>本轮<b>没有完成合规的 code-review</b>。真实经过: 派了 4 个只读子代理(正确性/安全/测试缺口/模板), 三个撞「Start Plan 余额不足」, 一个撞并发上限, 只留下开工自检; 按 skill ⑧ 降级主会话自查, 自查出 3 条(锚点指错行/编号三重撞车/错字)并修掉, 复评轮零新增, 计数 修 3 / 入池 0 / 检 3/3 / 轮 2 —— 但用户明确表示该降级自查不符合流程, 已接受此结论。</p>
+<p><b>结论: 合并 develop 前必须重做评审。</b>评审台账在 <code>.review-cache/findings/09cd7c231656/</code>(gitignored, 不在分支里), 可作历史参考, 不能当合规证据。</p>
+</div>
+<ul>
+  <li><code>test.full</code>: 本轮跑过一次, 全绿(通过数与覆盖率看 <code>commands run kb.baseline</code> 最新切片, 本文不抄数字)。批次是纯文档, 代码面未变。</li>
+  <li>文档守卫: <code>test_docs_forms.py</code> 17 条全绿; <code>kb.check</code> 1187 个 HTML 零命中; <code>kb.state --check</code> 79 份 task YAML 自洽。</li>
+  <li>引用核验: 计划与 issue 里 67 个 <code>文件:行号</code> 锚点全部存在且在行范围内; 引用的行内容已逐条比对(唯一错处已修: <code>drawer.js:904</code> → <code>877</code>)。</li>
+  <li>模板: 39 个「对话框×状态」组合渲染零报错; 交互 sweep 零异常; 真实键盘输入验证过焦点保留与校验; 四皮肤截图看过。</li>
+</ul>
+
+<h2>8. 下一步(S1 起) — 给接手 agent 的具体起点</h2>
+<ol>
+  <li><b>等用户定稿</b>(S0)。用户说「模板定稿」之后才能动代码; 没定稿前只改计划 §08。</li>
+  <li><b>S1 骨架与口径</b>(任务步骤 id <code>s1-skeleton</code>):
+    <ul>
+      <li>新增 <code>shared/tpl/dialog-structured.html</code> 分片(与 <code>popovers.html</code> 并存, 用 <code>modal.kind</code> 或独立 <code>:open</code> 条件互斥), 四个皮肤 <code>index.html</code> 的 <code>tpl-manifest</code> 登记。</li>
+      <li>新增 <code>shared/structured_dialog.css</code>(色板按 <code>html[data-theme]</code> 分组给 prism) 与 <code>shared/structured_dialog.js</code>(<code>window.AQB_DLG</code>); 新增 <code>shared/ui_receipt.js</code>(<code>window.AQB_RECEIPT</code>, 三档 helper)。</li>
+      <li>四皮肤 <code>style.css</code> 加 <code>--modal-w-structured: 600px</code>。</li>
+      <li><code>_openModal</code> 接 structured 字段; 回车先判确认钮禁用(P16/§3.2)。</li>
+      <li>投递层改调回执 helper: <code>drawer.js</code> 的 <code>_editPost</code>/<code>_bulkEditPost</code>/<code>_actCore</code>/<code>torrentCmd</code>, 修 §02 P4 的五处硬伤文案; <code>waitCmd</code> 超时返回加 <code>timeout: true</code>。</li>
+      <li>登出清池哨兵(P15): <code>auth.js:126</code> 改成按输入类返回 <code>null</code>。</li>
+      <li>首批消费者: 导入完成 D13、导入失败 D14。</li>
+    </ul>
+  </li>
+  <li><b>S2</b>(<code>s2-high-risk</code>): §3.10 第 2 波 10 处 + 后端三处打码 + 通知面板记录通道 + 桩服务新能力(<code>--skip-precheck</code>、<code>probe</code> 档, 见计划 §4.3)。</li>
+  <li><b>S3</b>(<code>s3-confirm</code>): 第 3 波 17 处; 重新汇报非活跃改读 <code>code</code>。</li>
+  <li><b>S4</b>(<code>s4-form</code>): 第 4 波 9 处; 表单框内即时校验。</li>
+  <li><b>S5</b>(<code>s5-optional</code>): 删除框迁骨架(用户届时决定); 迁完删旧分支。</li>
+  <li>每波收口: <code>kb.step</code> 记步骤 → code-review skill 评审 → <code>ship.commit</code> → <code>test.full</code>。步骤地址用 task key <code>webui-dialog-flows-rework</code>。</li>
+</ol>
+
+<h2>9. 接手时必须知道的硬约束(踩过或差点踩)</h2>
+<table>
+  <tr><th>约束</th><th>数字 / 位置</th><th>后果</th></tr>
+  <tr><td>popovers 分片行数</td><td>439 / 上限 440(专属例外; 其它分片 400)</td><td>删除框分支整块挤在一行里, 别格式化它</td></tr>
+  <tr><td>atlas dialogs.css</td><td>700 / 700(prism 694)</td><td>新样式只能进新文件</td></tr>
+  <tr><td>四皮肤页面壳</td><td>flux 258/258, atlas 242, console 246, prism 247; 上限 258</td><td>flux 壳里新登记并到相邻行</td></tr>
+  <tr><td>排版棘轮</td><td>字号/行高/字距/内外边距/间距禁一切字面量(含 0), 扫描皮肤 CSS 与 shared/*.css</td><td>用令牌或 var(); 数值集中在 <code>.modal.dlg-modal</code> 局部变量</td></tr>
+  <tr><td>令牌对账</td><td>四皮肤令牌名集必须相等</td><td>新增令牌四皮肤同轮补名</td></tr>
+  <tr><td>共用 CSS 链接顺序</td><td>四皮肤 <code>index.html</code> 必须同序</td><td>插错顺序守卫判红</td></tr>
+  <tr><td>flux 磨砂样式</td><td>排在共用样式之后, 会盖 <code>.modal</code>/<code>.bt</code></td><td>骨架选择器带 <code>.modal.dlg-modal</code> 提高特异性</td></tr>
+  <tr><td>结构化回执</td><td><code>set_result(..., code=)</code> 在 <code>runtime_commands.py:318</code>; 前端单点 <code>commands.js:286-292</code></td><td>加键会撞多处全等断言, 清单见计划 §4.2</td></tr>
+  <tr><td>新增测试</td><td>必须同步测试文件头 docstring「测试计划」段</td><td>守卫逐个核对</td></tr>
+</table>
+
+<h2>10. 环境与命令陷阱(本轮实例)</h2>
+<ul>
+  <li><b>所有测试走非沙箱 shell</b>; Linux 三面走 Docker 常驻容器 <code>auto-qb-testbed</code>(<code>docker exec</code>), 容器不在先跑 <code>test.linux-env</code>。</li>
+  <li><code>kb.find</code> 零命中会往 <code>memory-bank/pitfalls/_data/_misses.jsonl</code> 追加一行 → 工作树变脏 → <code>my-commit-flow.sync</code> 被「树脏」挡住。处置: <code>git stash push -u</code> → sync → <code>git stash pop</code>(冲突时保留双方按时间排序) → <code>git restore --staged</code> → <code>git stash drop</code>。</li>
+  <li>子代理可能因配额不可用(本轮四个全部失败)。失败时不要用降级自查冒充合规评审, 直接告知用户。</li>
+  <li>zsh 里 <code>grep</code> 是 ugrep, 通配符报「no matches found」; 用 <code>git grep</code> 并给路径加引号。</li>
+  <li>浏览器自动化用 <code>mcp__node_repl__js</code>; 本地静态服务 <code>python3 -m http.server 8765 --bind 127.0.0.1 --directory memory-bank/plans</code>; 截图用 <code>scrollIntoView</code> + 整屏截, 不要用 <code>clip</code>。</li>
+  <li>提交口径: 触发词只认「提交/入库/推上去」; 本轮用户另行显式授权了原始 git 提交与推送。</li>
+</ul>
+
+<h2>11. 范围外、已记录但不要顺手改</h2>
+<ul>
+  <li><code>shared/delete_flow.js:538</code> 注释写 <code>540px</code>, 实际类 <code>.del-compact</code> 是 600px。</li>
+  <li><code>tests/unit/test_webui_static_skins_skin.py</code> docstring 写壳 256 行, 实际守 258。</li>
+  <li><code>scripts/ui_content_map.py:37</code> 的 <code>SKINS</code> 少 <code>flux</code>。</li>
+  <li>浮层五条见 issue <code>26-12-13-1655</code>; 计划 §09 也列了。</li>
+  <li>文档 cap 债务: <code>memory-bank/testing/flaky-ledger.md</code> 8,004 &gt; 8,000 字符, 需另开会话清理。</li>
+</ul>
+
+<h2>12. 给接手者的第一段话(可直接照做)</h2>
+<pre><code>读 AGENTS.md → memory-bank/plans/26-12-13-1735-handoff-webui-dialog-flows-rework.html(本文)
+→ 计划 26-12-13-1656 的 §01–§05 与 §08 模板 → README 细路由。
+确认用户是否已说「模板定稿」; 未定稿只改计划, 不动代码。
+定稿后从 S1 开工, 步骤 id s1-skeleton, 用 commands run kb.step 推进。
+每波收口按 code-review skill 走完整评审再提交。</code></pre>
+
+</main>
+</body>
+</html>

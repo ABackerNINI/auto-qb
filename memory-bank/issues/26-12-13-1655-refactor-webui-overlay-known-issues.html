@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEB UI 非模态浮层已知问题汇总: 层级倒挂 / 纯鼠标入口 / 悬停浮窗里的全局破坏性入口 / 原子弹窗 / 气泡丢输入 · refactor · 计划外问题（便签）</title>
+<meta name="issue-slug" content="webui-overlay-known-issues">
+<meta name="issue-stamp" content="26-12-13-1655">
+<meta name="issue-type" content="refactor">
+<meta name="doc-topic" content="webui-overlay-known-issues">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-13-1655-webui-overlay-known-issues.yaml">
+<meta name="issue-tier" content="light">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="WEB UI 非模态浮层已知问题汇总: 层级倒挂 / 纯鼠标入口 / 悬停浮窗里的全局破坏性入口 / 原子弹窗 / 气泡丢输入">
+<meta name="issue-summary" content="弹窗重做计划范围外的浮层问题清单: 路径链浮窗盖住自己打开的确认框、悬停信息只支持鼠标、清空迁移历史藏在悬停浮窗、HR 页用浏览器原生 confirm/alert、限速气泡点外面静默丢弃输入">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（便签）· refactor</div>
+<h1>WEB UI 非模态浮层已知问题汇总: 层级倒挂 / 纯鼠标入口 / 悬停浮窗里的全局破坏性入口 / 原子弹窗 / 气泡丢输入</h1>
+<p class="lede">弹窗重做计划范围外的浮层问题清单: 路径链浮窗盖住自己打开的确认框、悬停信息只支持鼠标、清空迁移历史藏在悬停浮窗、HR 页用浏览器原生 confirm/alert、限速气泡点外面静默丢弃输入</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-13-1655-refactor-webui-overlay-known-issues</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-13 16:55</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">会话</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象</h2>
+  <p>非模态浮层（悬停浮窗、路径链浮窗、限速气泡、图表提示）的层级、入口和可达性各自为政，与统一弹窗体系脱节。应有的样子：浮层层级不低于它自己打开的确认框，信息入口对键盘可达，全局破坏性动作不藏在悬停浮层里，所有确认都走统一弹窗。</p>
+  <p>本件是汇总便签，共五条，全部读自代码，未在浏览器里复现。来源：为「其它弹窗与流程重做」计划（专题 <code>webui-dialog-flows-rework</code>）取证时顺带发现；按该计划的范围裁定，浮层本轮不动手，只入池。</p>
+  <ol>
+    <li><strong>路径链浮窗层级倒挂。</strong>路径链浮窗（z-index 141）高于确认框遮罩（130）和自绘提示层（136）。浮窗里的「立即收尾」钮会打开确认框，按数值这个确认框会被浮窗盖住。</li>
+    <li><strong>悬停信息只支持鼠标。</strong>H&amp;R 悬停浮窗和迁移悬停浮窗只绑了鼠标进入/离开事件，图表提示只绑了鼠标移动事件；键盘用户拿不到这些信息。</li>
+    <li><strong>全局破坏性入口藏在悬停浮窗。</strong>「清空迁移历史」作用于全局且不可逆，入口却挂在单个终态行的悬停浮窗底部。</li>
+    <li><strong>HR 页用浏览器原生弹窗。</strong>HR 站点状态页有一处原生确认、两处原生警告，是前端仅有的三处原生对话框，不走统一弹窗，没有四皮肤样式。</li>
+    <li><strong>限速气泡点外面静默丢弃输入。</strong>限速气泡打开时点空白处直接关闭，已输入未提交的数值不提示就丢了。</li>
+  </ol>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>位置</h2>
+  <p class="hint">路径相对 <code>src/auto_qb/webui/static/</code>；行号为取证时（2026-12-13 16:55）的值，漂移后靠符号名与 grep 关键词重定位。</p>
+  <ul>
+    <li>层级倒挂：<code>shared/row_lang.css:563-566</code>（透明背板 <code>z-index: 140</code>，浮窗 <code>z-index: 141</code>）· <code>atlas/css/components.css:540</code>（<code>.modal-mask</code> 的 <code>z-index: 130</code>）· <code>shared/relocate_chain.js</code> 的 <code>relChainFinalizeNow</code>（打开确认框的入口）· grep 关键词 <code>z-index: 141</code>、<code>relChainFinalizeNow</code></li>
+    <li>纯鼠标入口：<code>shared/tpl/xtpl-cells.html:130、222、250</code> 与 <code>shared/tpl/xtpl.html:286</code>（只有 <code>@mouseenter</code> / <code>@mouseleave</code>）· <code>shared/tpl/popovers.html:190</code> 与 <code>shared/tpl/traffic-card.html:203</code>（只有 <code>@mousemove</code>）· grep 关键词 <code>hrPopEnter</code>、<code>relPopEnter</code>、<code>@mousemove</code></li>
+    <li>悬停浮窗里的破坏性入口：<code>shared/relocate_pop.js:242</code>（<code>relPopClearHistory</code>）· <code>shared/row_lang.css:715</code>（注释写明是「终态行浮窗的 footer 动作」）· grep 关键词 <code>relPopClearHistory</code>、<code>清空迁移历史</code></li>
+    <li>原生弹窗：<code>shared/hr_status.js:609</code>（确认）、<code>:617</code> 与 <code>:637</code>（警告）· grep 关键词 <code>confirm(</code>、<code>alert(</code>（限定在该文件）</li>
+    <li>气泡丢输入：<code>shared/lifecycle.js:137</code>（点空白处关闭限速气泡）· <code>shared/dialogs_meta.js:175、196</code>（关闭路径）· grep 关键词 <code>closeSpeedDialog</code>、<code>speedOpen</code></li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
+  <p>待定。方向：另出一份浮层专项计划，先定一张浮层层级表和各入口的归属，再逐条处理；开工前先复验上面五条是否仍在。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-13 16:55 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+</section>
+
+<footer>
+  26-12-13-1655-refactor-webui-overlay-known-issues.html · 便签档（light）· 由 create-issue skill 入池；入池不等于已修，改动状态在上面的「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
