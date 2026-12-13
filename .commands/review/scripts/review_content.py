@@ -106,6 +106,24 @@ CONFIG_EXTENSIONS = frozenset(
     "toml yml yaml json ini cfg conf env xml properties plist npmrc pypirc netrc "
     "editorconfig gitignore gitattributes dockerignore".split()
 )
+# 密钥库/数据库类扩展名(2026-12-13 评审交回 major 补): 这是凭据的实体存放处, 多为二进制 ->
+# numstat/untracked 实算恒 0 行。旧清单没有它们, 路径带 credential/token/auth 词也判不敏感,
+# 单独成批时闸门走 0 行静默窗无 trailer 放行。进 is_code_or_config 后路径词这一路必抓到。
+SECRET_STORE_EXTENSIONS = frozenset("pem key p12 pfx jks keystore kdbx db sqlite".split())
+# 图片/媒体扩展名(路径词路由的排除面): auth-logo.png / token-demo.mp4 这类是素材不是凭据。
+# 扩展名不在代码/配置(含密钥库)清单里, 但路径带标记词 —— 不能只因文件名就把它们判敏感。
+# 2026-12-13 评审交回 minor 收窄: 只留真图片/音视频/字体素材; pdf/doc/xls/ppt/zip/gz 等文档归档
+# 不是素材 —— passwords.xlsx / credentials.pdf / secrets.zip 这类带标记词的 0 行文件必须走路径词命中,
+# 留在排除面里会走 0 行静默窗无 trailer 放行。NON_CODE_PREFIXES 排除不变。
+MEDIA_EXTENSIONS = frozenset(
+    "png jpg jpeg gif bmp svg ico webp tif tiff avif heic "
+    "mp3 wav ogg flac aac m4a mp4 avi mov mkv webm wmv flv mpeg mpg "
+    "ttf otf woff woff2 eot".split()
+)
+# 专用密钥库扩展名(2026-12-13 评审交回 minor): server.kdbx / vault.p12 这类几乎只用来放凭据,
+# 路径没有标记词也直接命中(行号 0)。通用的 db/sqlite/key 刻意不纳入 —— data.db / cache.sqlite
+# 太常见, 纳入会把 D11 收窄的命中率顶回去; 这几类仍靠路径带标记词命中(credentials.db 照抓)。
+KEYSTORE_ONLY_EXTENSIONS = frozenset("pem p12 pfx jks keystore kdbx".split())
 # 按文件名识别(小写, 可带 .<后缀>): Dockerfile / Makefile / CMakeLists.txt 与 .env 系
 _FILENAME_MARKS = ("dockerfile", "makefile", "cmakelists.txt", ".env")
 NON_CODE_PREFIXES = ("memory-bank/", "docs/", SNAPSHOT_CACHE_PREFIX)
@@ -160,6 +178,11 @@ _DIFF_PINS = (
     "core.bigFileThreshold=2048m",
 )
 
+# 单次 git 子进程的墙上时钟上限(秒): 2026-12-13 评审交回 minor —— added_lines 的 diff 没有超时,
+# 外部驱动/损坏仓库可把闸门与 pack 挂死。_git_bytes(哈希面与 added_lines 共用)统一钉这个上限;
+# 超时按环境错误 rc=2 退出(fail-closed, 不静默当空 diff)。120s 远大于任何正常 diff, 只兜异常挂起。
+GIT_CALL_TIMEOUT = 120
+
 
 def _isolated_git_env() -> dict:
     """git 配置三层(system/global/repo)的前两层在这里整体掐断; repo 层由各调用的 -c 逐键钉
@@ -174,8 +197,14 @@ def _isolated_git_env() -> dict:
 
 def _git_bytes(root: Path, args: list[str]) -> bytes:
     """跑 git 取原始字节输出(哈希面要字节精确, 不经文本解码), env 按 _isolated_git_env 隔离;
-    失败可见报错并按用法/环境错误退出 2。"""
-    proc = subprocess.run(["git", *args], cwd=str(root), capture_output=True, env=_isolated_git_env())
+    失败可见报错并按用法/环境错误退出 2; 超时(GIT_CALL_TIMEOUT)同样 rc=2, 不静默当空输出。"""
+    try:
+        proc = subprocess.run(
+            ["git", *args], cwd=str(root), capture_output=True, env=_isolated_git_env(), timeout=GIT_CALL_TIMEOUT
+        )
+    except subprocess.TimeoutExpired:
+        print(f"[FAIL] review_content: git {' '.join(args)} 超时({GIT_CALL_TIMEOUT}s)", file=sys.stderr)
+        raise SystemExit(2) from None
     if proc.returncode != 0:
         detail = proc.stderr.decode("utf-8", "replace").strip()
         print(f"[FAIL] review_content: git {' '.join(args)} 失败: {detail}", file=sys.stderr)
@@ -492,14 +521,44 @@ def untracked_batch(root: Path, gen: set[str]) -> tuple[int, list[str], dict[str
 
 
 def is_code_or_config(path: str) -> bool:
-    """路径是不是「代码或配置」—— 敏感面三路输入的共同作用域。只看扩展名与文件名, 不读内容。"""
+    """路径是不是「代码或配置」—— 敏感面三路输入的共同作用域。只看扩展名与文件名, 不读内容。
+
+    扩展名清单包含代码 / 配置 / 密钥库数据库(SECRET_STORE_EXTENSIONS)三类: 后一类在评审交回 major
+    前缺失, 导致 credentials.db / token.dat 这类实算 0 行的凭据库判不敏感。注意 dat / bin / bak /
+    csv / log 这类既不在代码配置清单也不在密钥库清单里的扩展名, 靠下面的 _sensitive_path_word_scope
+    在路径词这一路兜住(不进新增行/全文两路, 避免对二进制做文本扫描)。
+    """
     if path.startswith(NON_CODE_PREFIXES):
         return False
     name = path.rsplit("/", 1)[-1].lower()
     if name in _FILENAME_MARKS or any(name.startswith(mark + ".") for mark in _FILENAME_MARKS):
         return True
     _stem, dot, ext = name.rpartition(".")
-    return bool(dot) and (ext in CODE_EXTENSIONS or ext in CONFIG_EXTENSIONS)
+    return bool(dot) and (
+        ext in CODE_EXTENSIONS or ext in CONFIG_EXTENSIONS or ext in SECRET_STORE_EXTENSIONS
+    )
+
+
+def _sensitive_path_word_scope(path: str) -> bool:
+    """路径词这一路的作用域(2026-12-13 评审交回 major): 代码/配置路径, 或路径带标记词且不是图片媒体。
+
+    路径词路由原先整体挂在 is_code_or_config 后面 —— 扩展名不在清单的文件(二进制凭据库 credentials.db
+    之外的 token.dat / auth.bin, 文本形态 secrets.yaml.bak / passwords.csv / auth.log)连路径词都不判,
+    0 行批因此走静默窗无 trailer 放行。这里把路径词的作用域单独放宽: 标记词在路径里出现且文件不是
+    图片/媒体素材(MEDIA_EXTENSIONS)就算命中, 与行关键词/全文两路分开 —— 后两路继续只扫 is_code_or_config
+    的文本, 不对任意二进制做文本解码。NON_CODE_PREFIXES(docs/、memory-bank/、.review-cache/)照旧排除,
+    否则文档/记账里带 token 的路径会把 D11 收窄的命中率又顶回去。
+    """
+    if path.startswith(NON_CODE_PREFIXES):
+        return False
+    if is_code_or_config(path):
+        return True
+    name = path.rsplit("/", 1)[-1].lower()
+    _stem, dot, ext = name.rpartition(".")
+    if dot and ext in MEDIA_EXTENSIONS:
+        return False
+    low = path.lower()
+    return any(mark in low for mark in SENSITIVE_PATH_MARKERS)
 
 
 def added_lines(root: Path, base: str) -> dict[str, list[tuple[int, str]]]:
@@ -509,12 +568,30 @@ def added_lines(root: Path, base: str) -> dict[str, list[tuple[int, str]]]:
     开头不会被误当元数据; 新路径取 +++ 头(不从 diff --git 行 rsplit), 含空格路径在头末尾的 TAB 必须剥掉。
     rename 检测保持 git 默认(开): 改名只把真正改动的行算新增 —— --no-renames 会把整份文件算成新增,
     搬个文件就误报敏感面。
+
+    2026-12-13 评审交回 minor: 这里原先只钉 core.quotepath=off, 用户全局 diff.noprefix /
+    diff.dstPrefix / diff.mnemonicPrefix / color.diff=always 任一存在都会让 `+++ b/` 头认不出,
+    新增行关键词三路同时静默失效。现与 _tracked_diff 同一套钉子(_DIFF_PINS) + --no-color /
+    --no-ext-diff / --no-textconv / --src-prefix=a/ / --dst-prefix=b/, 并统一走带超时的 _git_bytes
+    (防止外部驱动/损坏仓库挂死闸门与 pack)。
     """
     added: dict[str, list[tuple[int, str]]] = {}
     current: str | None = None
     in_hunk = False
     new_no = 0
-    for line in _git_text(root, "-c", "core.quotepath=off", "diff", "-U0", base).splitlines():
+    flags = [
+        "diff",
+        "-U0",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--ignore-cr-at-eol",
+        base,
+    ]
+    text = _git_bytes(root, [*_DIFF_PINS, *flags]).decode("utf-8", "replace")
+    for line in text.splitlines():
         if line.startswith("diff --git "):
             current, in_hunk = None, False
         elif line.startswith("@@"):
@@ -533,11 +610,39 @@ def added_lines(root: Path, base: str) -> dict[str, list[tuple[int, str]]]:
     return added
 
 
+def _decode_scan_bytes(raw: bytes) -> str:
+    """敏感面全文扫描的解码(2026-12-13 评审交回 minor): 探 BOM / NUL 再解码, 不再只按 UTF-8。
+
+    PowerShell 5.1 `Out-File` 默认写 UTF-16LE(带 FF FE BOM), UTF-16BE 带 FE FF, UTF-8 可带 EF BB BF;
+    无 BOM 的 UTF-16 按头 64 字节 NUL 分布判 LE(奇数位为 0)/BE(偶数位为 0), 要求 ≥2 个且另一侧 0 个,
+    避免把偶发含 NUL 的 UTF-8 文本误判成 UTF-16。这些文件旧实现按 UTF-8 解码后关键词读不出, 同时
+    untracked_batch 因含 NUL 当二进制计 0 行 —— 扫不出、0 行、无 trailer 静默放行。这里只管关键词
+    文本扫描; 行数实算口径(untracked_batch)刻意不动, 命中由路径词/关键词这一路给出。
+    """
+    if raw.startswith(b"\xff\xfe"):
+        return raw.decode("utf-16-le", "replace")
+    if raw.startswith(b"\xfe\xff"):
+        return raw.decode("utf-16-be", "replace")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig", "replace")
+    head = raw[:64]
+    if len(head) >= 4 and b"\x00" in head:
+        zeros_odd = sum(1 for i in range(1, len(head), 2) if head[i] == 0)
+        zeros_even = sum(1 for i in range(0, len(head), 2) if head[i] == 0)
+        if zeros_odd >= 2 and zeros_even == 0:
+            return raw.decode("utf-16-le", "replace")
+        if zeros_even >= 2 and zeros_odd == 0:
+            return raw.decode("utf-16-be", "replace")
+    return raw.decode("utf-8", "replace")
+
+
 def _untracked_sensitive_lines(path: Path, rel: str) -> tuple[list[int], str | None]:
     """未跟踪代码/配置文件的全文扫描 -> (命中行号, 提示行或 None)。
 
     逐行流式, 单文件超过 SENSITIVE_SCAN_BYTE_LIMIT 只扫前段; 不可读按空结果 —— 两件事都不静默, 交调用方
-    决定打不打(闸门「通过即静默」不打, 派遣单照打), 单个坏文件不卡整道扫描。
+    决定打不打(闸门「通过即静默」不打, 派遣单照打), 单个坏文件不卡整道扫描。每行按 _decode_scan_bytes
+    探 BOM/NUL 解码: 流式按 0x0A 切行在 UTF-16LE 下块首恒对齐(偶数位), UTF-16BE 下 BOM 只在首行,
+    后续行按 NUL 分布判定, 两款都不会因 NUL 把关键词整段吞掉。
     """
     flat = "".join(ch if ch.isprintable() else " " for ch in rel)  # 路径进提示行前单行化, 堵输出行注入
     limit_mib = SENSITIVE_SCAN_BYTE_LIMIT // (1024 * 1024)
@@ -549,7 +654,7 @@ def _untracked_sensitive_lines(path: Path, rel: str) -> tuple[list[int], str | N
                 consumed += len(raw)
                 if consumed > SENSITIVE_SCAN_BYTE_LIMIT:
                     return hits, f"[note] 敏感面扫描截断: {flat}(> {limit_mib} MiB, 只扫前段)"
-                if SENSITIVE_LINE_RE.search(raw.decode("utf-8", "replace")):
+                if SENSITIVE_LINE_RE.search(_decode_scan_bytes(raw)):
                     hits.append(lineno)
         return hits, None
     except OSError as exc:
@@ -565,15 +670,28 @@ def sensitive_batch(
 ) -> list[tuple[str, int]]:
     """安全敏感面扫描(单点) -> 按 (路径, 行号) 排序的命中项; 行号 0 = 路径词命中(整文件)。
 
-    只在调用方给的路径集里找, 且只看其中的代码或配置路径(is_code_or_config)。三路输入: 路径词(大小写
-    不敏感); 已跟踪文件只看 `base -> 工作树` diff 的新增行(added_lines); 未跟踪文件看全文。路径集由调用方
-    按各自口径给(pack 给全量路径含排除面, 闸门给计行路径, 派遣单给可评清单) —— 作用域与三路口径都在本
-    函数里, 不会分叉。note 收截断 / 不可读的提示行(None = 静默)。红线是另一套机制(fnmatch glob), 不在本函数。
+    只在调用方给的路径集里找。三路输入各有作用域, 都在本函数里, 不会在调用方分叉:
+      - 路径词(大小写不敏感)：_sensitive_path_word_scope —— 代码/配置(含密钥库)路径, 或路径带标记词
+        且非图片媒体; 独立于另两路, 否则二进制凭据库/文本形态凭据的 0 行批走静默窗(评审交回 major)。
+        另外专用密钥库扩展名(KEYSTORE_ONLY_EXTENSIONS: pem/p12/pfx/jks/keystore/kdbx)无标记词也直接
+        命中(server.kdbx / vault.p12); 通用 db/sqlite/key 不直接命中, 仍靠标记词(评审交回 minor)。
+      - 已跟踪文件只看 `base -> 工作树` diff 的新增行(added_lines), 只扫 is_code_or_config 的文本。
+      - 未跟踪文件看全文, 只扫 is_code_or_config 的文本; 解码探 BOM/NUL(评审交回 minor)。
+    路径集由调用方按各自口径给(pack 给全量路径含排除面, 闸门给计行路径, 派遣单给可评清单)。
+    note 收截断 / 不可读的提示行(None = 静默)。红线是另一套机制(fnmatch glob), 不在本函数。
     """
     tracked, untracked = list(tracked), list(untracked)
     in_scope = {rel for rel in (*tracked, *untracked) if is_code_or_config(rel)}
     hits: set[tuple[str, int]] = set()
-    hits.update((rel, 0) for rel in in_scope if any(mark in rel.lower() for mark in SENSITIVE_PATH_MARKERS))
+    for rel in set((*tracked, *untracked)):
+        low = rel.lower()
+        _stem, dot, ext = low.rpartition(".")
+        # 专用密钥库扩展名: 无标记词也直接命中; 排除目录照旧不进(D11 收窄), 通用 db/sqlite/key 不在这里
+        keystore_only = bool(dot) and ext in KEYSTORE_ONLY_EXTENSIONS and not rel.startswith(NON_CODE_PREFIXES)
+        if keystore_only or (
+            _sensitive_path_word_scope(rel) and any(mark in low for mark in SENSITIVE_PATH_MARKERS)
+        ):
+            hits.add((rel, 0))
     if any(rel in in_scope for rel in tracked):  # 没有已跟踪的代码/配置路径(纯文档/纯未跟踪批)就不必跑 diff
         hits.update(
             (rel, lineno) for rel, lines in added_lines(root, base).items() if rel in in_scope

@@ -248,15 +248,22 @@ def red_lines(root: Path) -> list[str]:
     return list(data.get("red_lines", []))
 
 
-def sensitive_hit(root: Path, base: str, tracked: list[str], untracked: list[str], reds: list[str]) -> list[str]:
+def sensitive_hit(root: Path,
+                  base: str,
+                  tracked: list[str],
+                  untracked: list[str],
+                  reds: list[str],
+                  note=None) -> list[str]:
     """批的敏感面命中路径 = 红线命中 ∪ 安全敏感面命中(排序去重)。
 
     reds 条目是 fnmatch glob(2026-11-17 S4 起, 与提交闸门 _pipeline.hit 同口径: 大小写敏感, `*` 跨 `/`)。
     安全敏感面走 review_content.sensitive_batch 单点(路径词大小写不敏感 + 已跟踪只看新增行 + 未跟踪
     代码/配置看全文, 只对代码或配置路径生效) —— 计行路径上与 review.pack 报的是同一份结果。
+    note: 敏感面扫描截断/不可读的提示行回调(None = 静默; 2026-12-13 评审交回 minor: 生产面由 main
+    传 print, 让「扫不出」不静默等于不敏感, 单测直调不传即保持旧静默行为)。
     """
     hits = {f for f in tracked + untracked if any(fnmatch.fnmatchcase(f, r) for r in reds)}
-    hits.update(rel for rel, _lineno in sensitive_batch(root, tracked, untracked, base))
+    hits.update(rel for rel, _lineno in sensitive_batch(root, tracked, untracked, base, note=note))
     return sorted(hits)
 
 
@@ -550,7 +557,8 @@ def main(argv: list[str] | None = None) -> int:
     untracked_lines, untracked_files, _ = untracked_batch(root, gen)
     count = tracked_lines + untracked_lines
     # 敏感面 = 红线 ∪ 安全敏感面扫描(与 review.pack 同一个函数, D11): 0 行批触敏感面不静默, 失败行点名路径
-    sensitive = sensitive_hit(root, base, tracked_files, untracked_files, red_lines(root))
+    # 扫描截断/不可读的提示行透到输出(2026-12-13 评审交回 minor): 扫不出时不静默等于不敏感。
+    sensitive = sensitive_hit(root, base, tracked_files, untracked_files, red_lines(root), note=print)
 
     if msg_source == "HEAD":
         # 无消息文件可读、退到 HEAD 消息(0441 落点 4): 手工预览不再静默假装 —— 上一笔是 Skip 时按 HEAD

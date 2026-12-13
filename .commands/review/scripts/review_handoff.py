@@ -532,6 +532,14 @@ def _initial_state(finding: dict) -> str | None:
     return "fix"
 
 
+def _is_agent_disposition(disposition: object) -> bool:
+    """处置是不是 agent 写的: by=agent, 或旧台账没有 by 键(一律按 agent 处理, 与 _seed_disposition
+    同口径) —— 只有 by=script 的才是脚本初值。"""
+    return disposition is not None and not (
+        isinstance(disposition, dict) and disposition.get("by") == DISP_BY_SCRIPT
+    )
+
+
 def _seed_disposition(finding: dict) -> None:
     """给本次入账的发现落初值处置; 只动脚本自己写的(by=script), agent 写过的一律不碰。
 
@@ -539,7 +547,7 @@ def _seed_disposition(finding: dict) -> None:
     不停在旧值上(引文校验翻成 refute 时脚本初值随之撤掉, 与「refute 不带处置」一致)。
     """
     current = finding.get("disposition")
-    if current is not None and not (isinstance(current, dict) and current.get("by") == DISP_BY_SCRIPT):
+    if _is_agent_disposition(current):
         return  # agent 用 disp 写的, 或旧台账里没有 by 键的: 都按 agent 写的处理
     state = _initial_state(finding)
     if state is None:
@@ -675,6 +683,13 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             }
             if dup is not None:
                 new["dup_of"] = dup["id"]
+                # 2026-12-13 评审交回 minor: 旧条目已有 agent 裁决(issue/drop/nit)时继承它, 不给新条目
+                # 落脚本初值 —— 否则复评把同一引文再报一次(相关、非 nit)就被 _seed_disposition 翻回 fix,
+                # agent 上一轮的判断被推翻。by=agent / 旧台账无 by 键都算 agent, 按原样整块继承。
+                # 旧条目只有脚本初值(by=script)时不继承: 它本就该按本次的 verdict/severity/relevance 重算。
+                if _is_agent_disposition(dup.get("disposition")):
+                    old = dup["disposition"]
+                    new["disposition"] = dict(old) if isinstance(old, dict) else old
             working.append(new)
             touched.append(new)
             new_count += 1
