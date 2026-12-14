@@ -146,5 +146,10 @@ events:
   step: ''
   from: ''
   to: 'S2 收口: 接缝终审零发现(回执机器键/SOURCE_DELETE_FAILED/D11/D12+D32/D30/结构化骨架/计划事实七面对齐), s2-high-risk 标 done, 本地 develop rebase 至 0919f762 线性, 待用户提交指令不推送'
+- time: 2026-12-14 20:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段1 doc-see 回填: 本批仅在本 task 关联的 plan 26-12-13-1656 上加了一行 doc-see(指向 issue 1655 浮层), 未改本 task 的 steps/status/业务, 仅为满足 kb.gate 关联记账(rebase 到 develop 时该事件行与远端新事件冲突, 取远端全量后按原话重新追加)'
 hold: ''
-checksum: e15486f5001a32b64b596df7d1edafed44c6aaca3352206c380d733dff3cc8c0
+checksum: f5af68438e0843b14ff4756488fbc82a5263c11f5805acf1226ed854ea35659d
