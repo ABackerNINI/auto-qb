@@ -51,3 +51,6 @@
 {"query": "open_path_isolated deadline 偶发 flaky 并发竞态", "class": "testing", "time": "2026-12-13T17:42:10+08:00"}
 {"query": "整组移动 收尾窗 旧路径外部种子 告警", "class": "ops", "time": "2026-12-13T18:50:27+08:00"}
 {"query": "成员被记外部种子mismatch误判告警", "class": "ops", "time": "2026-12-13T19:01:37+08:00"}
+{"query": "修复后重跑 finalize ingest 引文 hallucination refute", "class": "ops", "time": "2026-12-14T11:34:30+08:00"}
+{"query": "引文 修复 消失 refute", "class": "kb", "time": "2026-12-14T11:34:49+08:00"}
+{"query": "重跑 收尾 ingest 引文", "class": "ops", "time": "2026-12-14T11:34:50+08:00"}

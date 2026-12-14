@@ -1,0 +1,20 @@
+id: "review-ingest-rerun-after-fix-refute"
+class: "ops"
+title: "修复后重跑完整 finalize/ingest 会把已修引文判 hallucination-refute"
+triggers:
+  - "review.finalize"
+  - "review.findings.ingest"
+  - "引文 refute"
+  - "修复后重跑"
+  - "hallucination-refute"
+  - "收轮命令重入"
+tags:
+  - kb-cli
+trigger: "评审交回 findings 后首轮收尾链已经 post→ingest→disp 拿到 verdict 并完成修复；为了复核又重跑一次完整 review.finalize（内含 ingest）。引文校验读工作树当前文件，刚修掉的原文已不在，旧 finding 全被判 hallucination-refute。2026-12-14 批次4a r1 修完 4 条 minor 后重跑收尾链，4 条全翻 refute（台账修 0/检 0/4）。"
+diagnose: "台账 verdict 由 pass 翻 refute、理由为「引文不在文件中(幻觉引文, 直接弃)」，但这些 finding 本身是真的、确实刚按它们改过文件；对照 git diff 可见引文对应原文被本次修复删除或改写。与「先修后验」区别：本坑首轮 ingest 已跑过且 verdict 已落，是修复后的重复 ingest 把旧引文重校验作废。"
+fix: "①只在评审交回时跑一次 post→ingest：收轮命令 review.finalize 负责首轮 verdict 与 trailer，修完复核不重跑首轮 ingest。②修复后要核验改走复评轮：重新 review.dispatch --kind rereview（或开轮命令按去向判 rereview），让 reviewer 在新树上重新报发现，新轮单独 post→ingest；不要在旧轮重跑 ingest。③已翻 refute 的旧条目不回滚造假：保留 refute 事实，复评轮用新引文重新入账闭合；trailer 取最终轮五值（复评后收批、带复评后修复行数）。④若已在修复后重跑完整 finalize，按作废重派处理该轮并重开复评核验，别把 refute 当「发现是幻觉」。"
+guard: null
+no_guard_reason: "无专门机检: 命令面按工作树当前文件校验引文, 不区分首轮 ingest 与修复后重 ingest; 流程纪律已记入本档, 并在 code-review-flow-slim 观察口径与 review-check-after-fix 复发记录中留痕。"
+recurrence_log: []
+notes: "家族: 与 kb/review-check-after-fix 同属「引文校验时机」坑, 但本条专指首轮 verdict 已落之后、修复完成再重跑完整 finalize/ingest 的复核误操作; 首轮先修后验走 review-check-after-fix。教训: 引文是工作树快照, 修复必然让旧引文失效, refute 只说明引文不在当前文件, 不说明发现是幻觉。批次4a r1 的处置: 按用户拍板重派 r2 复评, 在新树上核验 4 条全闭合零新增, 最终五值取 r2(修 0/入池 0/检 0/4/轮 2, trailer 带复评后修 16 行)。"
+status: open
