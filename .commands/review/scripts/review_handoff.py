@@ -449,7 +449,7 @@ def ledger_facts(root: Path, anchor12: str) -> tuple[str, int, int]:
 def _normalize(item: object, source: Path, index: int, face: str) -> dict:
     """收件归一: 契约错误(缺字段/坏枚举/坏类型)一律 rc=2, 不写半条。"""
     if not isinstance(item, dict):
-        _die(f"{source.name} 第 {index} 条不是 JSON 对象", "按 skill 第 4 步 findings schema 重写该条")
+        _die(f"{source.name} 第 {index} 条不是 JSON 对象", "按 skill 收轮·产出 findings schema 重写该条")
     missing = [k for k in ("file", "line", "quote", "severity", "relevance", "fix") if k not in item]
     if "claim" not in item and "claims" not in item:
         missing.append("claim")
@@ -604,7 +604,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     for path in files:
         data = _read_json(path, f"收件 {path.name}")
         if not isinstance(data, list):
-            _die(f"收件 {path.name} 必须是 JSON 数组(零发现交 [])", "按 skill 第 4 步 schema 重写收件")
+            _die(f"收件 {path.name} 必须是 JSON 数组(零发现交 [])", "按 skill 收轮·产出 schema 重写收件")
         face = _flat(_face_of(path))  # 文件名不可信: 写 runs.faces 与打印前先单行化
         if face not in faces:
             faces.append(face)

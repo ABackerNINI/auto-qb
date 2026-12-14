@@ -6,7 +6,7 @@ user-invocable: true
 
 # 分批评审 (Code Review)
 
-**判断与机械分离**: 批次判定、相关性裁决、severity 定级是 agent 判断; 引文校验、规模分档、锚点推进是脚本机械。机械面命令: `commands run review.pack`(评审包生成)、`commands run review.check`(引文校验); 机械细则见 `references/mechanics.md`。
+**判断与机械分离**: 批次判定、相关性裁决、severity 定级是 agent 判断; 引文校验、规模分档、锚点推进是脚本机械。两条主命令即主线 —— `commands run review.dispatch`(开轮) 与 `commands run review.finalize`(收轮); 单步排障命令见包内清单。逐字段细则见 `references/mechanics.md`, 20 条 checklist 见 `references/checklist.md`。
 
 ## 何时评、评什么
 
@@ -16,8 +16,6 @@ user-invocable: true
 
 评审单元是**批**, 不是任务; 批次边界由"上一次评审过的提交"机械决定, 不由 agent 感觉决定。残余窗口见 `references/mechanics.md`。
 
-**① 触发与豁免**
-
 | 触发 (必须评审) | 不触发 (跳过) |
 |---|---|
 | **任何修改**(代码/文档/记账/生成物) —— 只要有修改就 DoD, 无记账豁免, 不论行数 | 无免评通道(Review-Skip 已退役); 闸门 0 行静默窗只短路提交器(纯记账 0 行批别写 `Review:` 触发全链), 不等于 DoD 免评 |
@@ -25,84 +23,62 @@ user-invocable: true
 | 任务**收口**: 另加一次接缝终审 —— 仅**批数 ≥2**(单批无接缝, D11; 计划 `26-11-29-0135`) | |
 
 - 取消按任务类型/立档阈值的豁免: 判据看**是否有修改与改动面**; 可评行数只定闸门分档, 0 行记账走静默窗。
-- **Review-Skip 已退役**(计划 `26-11-08-1240` D8): 新提交写 `Review-Skip:` 闸门判红, 历史 trailer 不追溯 —— 判据见 ⑦。
+- **Review-Skip 已退役**(计划 `26-11-08-1240` D8): 新提交写 `Review-Skip:` 闸门判红, 历史 trailer 不追溯 —— 判据见「收轮·留痕」。
 - 取消"中途提交不触发": 中途提交正是批次边界 —— 每批收尾都要评。
 - 纯文档任务也要评; 记账类改动同样跑完整 DoD(无记账豁免), 既有守卫只作兜底。
-- 收口判定由 agent 判("本次收尾是否该任务最后一次"), 拿不准问用户; 收口那次**不重评代码**, 只做 ②的接缝终审。
+- 收口判定由 agent 判("本次收尾是否该任务最后一次"), 拿不准问用户; 收口那次**不重评代码**, 只做接缝终审。
 - 评审固定在该批**提交之前**; 已推送的提交不回头重评。
+- **建议上限 400 行/批**; 依据见 `references/mechanics.md`。**超 400 行不拆批**: pack 的 `分档:` 行按固定表给出人数和面(见「开轮·派遣拓扑」), trailer 记 `· 派发 <K>`, 闸门要求超 400 行时 K ≥ 2(`· 分面` 只是信息字段, 不是超限通路)。
+- **收口接缝终审 ≤200 行**: 只看跨批接缝 —— 接口/数据结构漂移、同一机制两批各造一套、测试面遗漏、偏离计划; **不重评已评代码**。单批(批数=1)豁免(D11)。发现处置与批次轮拉齐: blocker/major/minor 修完才可收尾, 计划外入池; 接缝修复引出的改动照「修完再跑开轮」的扳机复评。
 
-**② 批次与容量**
+## 一条直线: 开轮 → 收轮 → 修完再跑开轮
 
-- **批次范围** = 上一条带 `Review:`(或 `Review-Skip:`)的提交 → 当前工作树; 锚点由脚本现算, 冷启动时退化为 HEAD。细节见 `references/mechanics.md`。
-- **齐平时点**: 评审上下文必须含**远端全部最新代码**; 锚点在 sync 后现算, diff 仍只含本批改动。
-- **建议上限 400 行/批**; 依据见 `references/mechanics.md`。**超 400 行不拆批**: pack 的 `分档:` 行按固定表给出人数和面(④), trailer 记 `· 派发 <K>`, 闸门要求超 400 行时 K ≥ 2(`· 分面` 只是信息字段, 不是超限通路)。
-- **收口接缝终审 ≤200 行**: 只看跨批接缝 —— 接口/数据结构漂移、同一机制两批各造一套、测试面遗漏、偏离计划; **不重评已评代码**。单批(批数=1)豁免(D11, 见 ①)。发现处置与批次轮拉齐: blocker/major/minor 修完才可收尾, 计划外入池; 接缝修复引出的改动照 ⑤ 扳机复评。
+### 1. 开轮 = `commands run review.dispatch`
 
-## 怎么评
+一条命令自带 pack + 派遣单(不再先跑 `commands run review.pack`): 现算闸门锚点/规模/分档/基哈希并拍快照, 再建派遣单与 `control/`、`r<N>/inbox/`; 同步与全量闸门只在**批首**做一次(复评轮不重复, D8)。复评/修完再跑它时按去向判去留(见第 3 步)。机械五件(基线/分档/清单/红线预警/基哈希)与去向行、齐平/本地分支态探针、rename 口径见 `references/mechanics.md`。
 
-**③ 评审包**
+- pack 前先跑净一切会改可评面的自查(ASCII 符号 / 数字核对 / 文档回写); pack 后再改必然基哈希判红逼出补轮 —— 设计使然, 不是 bug。禁整库扫描; reviewer 可读周边代码判调用面, 发现只收评审包范围内改动。
+- **派遣拓扑**(固定表, 与 pack `分档:` 行同源; 多面时主 agent 合并去重):
 
-`commands run review.pack` 生成机械五件(基哈希 / 规模分档 / 清单 / 红线预警 / 基线哈希)与去向行(修复后的去留, 见 ⑤); 前置必须 sync + ship.gate; 机械细则(五件口径 / 齐平 / 本地分支态探针 / rename)见 `references/mechanics.md`。
-
-- pack 前先跑净一切会改可评面的自查(ASCII 符号 / 数字核对 / 文档回写); pack 后再改必然基哈希判红逼出补轮 —— 设计使然, 不是 bug。
-- 禁整库扫描; reviewer 可读周边代码判调用面, 发现只收评审包范围内改动。
-
-**④ 派遣协议**
-
-| 档 | 条件 | 拓扑(固定表, 与 pack `分档:` 行同源; 多面时主 agent 合并去重) |
+| 档 | 条件 | 拓扑 |
 |---|---|---|
 | 单面 | 批 ≤400 行且未触安全敏感面 | 1 个子代理全量评审(正确性) |
 | 双面 | 只超 400 行, 或只触安全敏感面 | 2 个: 只超行数 = 正确性 + 测试缺口; 只敏感 = 正确性 + 安全 |
 | 三面 | 超 400 行且触安全敏感面 | 3 个: 正确性 / 安全 / 测试缺口 |
 
-**派遣单取代手抄**: 每批派遣前主 agent 跑 `commands run review.dispatch`(复评轮加 `--kind rereview`, 定点核验已并入复评; 多面时按 pack `分档:` 行加 `--faces`, 如 `--faces 正确性,安全`)。它一次成文(只读契约 / 三钉值 / 分支态三态 / base_hash / 可评清单 / 敏感面与红线 / 不报清单 / findings schema / inbox 绝对路径 / 指路四件 / 防挂死纪律 / pre 命令行), 同时建好 `control/` 与 `r<N>/inbox/`; 清单见 `references/mechanics.md`。**主 agent 的派遣词只有两行**: 读那张单 + 交回时正文只给一行摘要。三钉不再由人抄, 分支态不再由 reviewer 判。
+- **派遣单取代手抄**: 它一次成文(只读契约 / 三钉值 / 阅读范围 / 加固类约定 / 分支态三态 / base_hash / 可评清单 / 敏感面与红线 / 不报清单 / findings schema / inbox 绝对路径 / 指路四件 / 防挂死纪律), 复评轮带 `--kind rereview` 并自动附上轮清单。主 agent 派遣词只有两行: 读那张单 + 交回时正文只给一行摘要。三钉与分支态不再由人抄、不再由 reviewer 判。
+- **reviewer 只读**: 唯一可写 = `r<N>/inbox/findings-<face>.json`; **零发现也必须交 `[]`**; `control/` 与缓存其余路径一律不可写。越界由收轮 post 判红, 该轮作废重派。
+- **加固类约定**: 判据见「收轮·相关性裁决」—— 加固类标相关、severity ≥ minor, 不受「只报本次改动引入」限制(派遣单同步写这条约定)。
+- **修复执行** = 修复子智能体(委派)或主会话(亲修); **自查核验** = 未动手的一方(委派模式=主会话, 亲修模式=同眼自查 + 三重机械兜底 ≤100 行 / 基哈希闸门 / test.full)。委派模式下修复者不得自查自己的修复。复评轮优先复用首轮 reviewer, 不支持则新派 + 上轮清单随包 —— 只写能力, 不钉死 API。
 
-**reviewer 只读**不变, 例外面写死: 唯一可写 = `r<N>/inbox/` 内的 `findings-<face>.json` 与 `pre-<face>.txt`; **零发现也必须交 `[]`**; `control/` 与缓存其余路径一律不可写。越界由 post 判红, 该轮作废重派。
+### 2. 收轮 = `commands run review.finalize`
 
-**修复执行** = 修复子智能体(委派)或主会话(亲修); **自查核验** = 未动手的一方(委派模式=主会话, 亲修模式=同眼自查 + 三重机械兜底 ≤100 行 / 基哈希闸门 / test.full)。**委派模式下修复者不得自查自己的修复**。子代理续跑: 复评轮优先复用首轮 reviewer, 不支持则新派 + 上轮清单随包 —— 只写能力, 不钉死 API。
+一条链: verify post → 没交件检测 → ingest → counts → 全闭合时打印整行 `Review:` trailer(现算落后笔数, 本地分支无远端记不可核实不判红; 复评后收批另带复评后修复行数)。只有两种结果: 通过(发现清单 + trailer) / 作废重派(作废行写明下一步)。三类作废: 没交件(逐面查 `findings-<face>.json`, 缺任一即 void, 零发现也交 `[]`)、对象变(HEAD 变/可评面指纹变)、越界写。开工自检已退役(D10), 不因缺 pre 证据作废。disp 留链外; 可重入: 重跑不重置 `by=agent` 的处置。三原子命令(`commands run review.dispatch.verify` / `commands run review.findings.ingest` / `commands run review.findings.counts`)保留供单步排障; disp 改初值、brief 生成修复/复评清单亦在包内。
 
-**⑤ 产出与裁决**
-
-**产出 schema**(reviewer 输出 JSON 数组, 逐条):
+- **产出 schema**(reviewer 写进 `r<N>/inbox/findings-<face>.json`, 不是回正文):
 
 ```json
 {"file": "相对路径", "line": 42, "quote": "单行内连续引文", "severity": "blocker|major|minor|nit", "claim": "问题一句话", "relevance": "相关|不相关", "fix": "修法一句话"}
 ```
 
-- reviewer **写进 `r<N>/inbox/findings-<face>.json`**(不是回正文), 零发现也交 `[]`; 主 agent 用 `commands run review.findings.ingest` 收件(校验+赋号+同轮合并+回写 verdict)。**refute 的条目直接弃, 不复核** —— 幻觉引文是头号失效模式。
-- **收到即校验, 不许先修后验**, 顺序是**先 post 再 ingest**; 收尾 `post → ingest → counts` 可一次 `commands run review.finalize`(post 判红整链止步、disp 留链外)。
-- reviewer 指令里显式写"**不报清单**": 理论风险 / 未改动代码 / 风格偏好 / 库推荐, 一律不报。
-- **相关性裁决**(主 agent, reviewer 初判仅参考): 相关 = 本批计划目标之内, **或**由本批改动直接引入/暴露; 其余一律按 create-issue skill 入池, 拿不准默认入池(与 scope-guard 同口径)。**处置初值由 ingest 入账时写**(相关且非 nit 记 fix / 不相关记 issue / nit 留痕; 引文没过不写), 不同意才用 `commands run review.findings.disp --set F3=fix F5=issue` 改, **不另抄一份清单**。
+- **收到即校验, 不许先修后验**: 顺序 post → ingest → verdict 到手才动手; refute 的条目直接弃、不复核(幻觉引文是头号失效模式)。reviewer 指令里显式写"不报清单": 理论风险 / 未改动代码 / 风格偏好 / 库推荐, 一律不报。
+- **相关性裁决**(主 agent, reviewer 初判仅参考; **单一来源, 别处只引用不重抄**): 相关 = 本批计划目标之内, **或**由本批改动直接引入/暴露, **或加固类建议 —— 加固类建议属于本批范围(用户裁定, 不算计划外缺陷; relevance 标「相关」、severity ≥ minor、不受「只报本次改动引入」限制; 不给黄金法则 6 写例外)**; 其余一律按 create-issue skill 入池, 拿不准默认入池。处置初值由 ingest 入账时写(相关且非 nit 记 fix / 不相关记 issue / nit 留痕; 引文没过不写), 不同意才用 `commands run review.findings.disp --set F3=fix F5=issue` 改, **不另抄一份清单**。
 - **分级处置**: blocker(真缺陷/违反黄金法则/碰红线风险)**必修完才可收尾**(硬门槛); major/minor 裁量修或入池; nit 通常忽略。test.full 兜底。
-- **修/入池 计数口径**: 只数**过检且未被 REFUTE 的发现**; 数字由 `commands run review.findings.counts` 现算输出(见 ⑦), **不手算、不跨轮叠加**。
-- **修复循环**(封顶两轮): **首轮后**增量 **>100 行** / **修了 blocker** / **本批触红线**, 任一命中 → 复评一轮; 全不命中 → **自查闭合**。**复评后**发现修完直接收批, 又修了 blocker 才再核一轮。**增量** = 自本批首轮评审快照累计, 非"自上轮"; **去留以 `commands run review.pack` 去向行为准**(`去向: 可自查闭合 / 复评一轮 / 复评后收批 / 再核一轮`), 不自己估行数; 缓存损坏 → 首轮后只能复评。**收批都填发现×修复对照表**(发现位置/修法/引文是否通过/测试行为), 写进档案 `review:` 行; 缺表 = 自查无效。**trailer 两态**: 自查闭合记 `· 自查 <N> 行`(N 取 pack, ⑦), 只在首轮后有效; 复评后收批省略该字段。阈值细节见 `references/mechanics.md`。
-- **复评轮**: 优先复用首轮 reviewer(见 ④); 失败则新派 + 上轮清单随包(`commands run review.findings.brief --for rereview` 生成, 落该轮目录, 子智能体读文件; 清单 = 上轮存活发现, 只答闭合与否 + 增量 diff 里的新问题, 不重开全批清单 —— 定点核验已并入复评, `--for verify` 报用法错); 修复用 `brief --for fix`。**每轮都先跑 `review.dispatch --kind rereview` 开新 run**。
-- **出口** = 裁决后**零 actionable**(refute 弃/入池算闭合/当场修完; nit 留痕); **复评封顶一轮**: 非 blocker 的发现最多复评一轮, blocker 修复不受封顶限制(又修 blocker 才再核一轮); 修/入池/检 全轮累计(⑦)。
+- **计数口径**: 只数过检且未被 REFUTE 的发现; 修/入池/检 P/T/轮 五值一律取 `commands run review.findings.counts` 输出, 不手算、不跨轮叠加; 入账即带初值, 改过处置重跑取最终五值。
+- **留痕(trailer 是唯一闸门键)**: 提交信息写 `Review: <范围> · <N> 行 · blocker <N> · 修 <N> · 入池 <N> · 检 P/T[ · 轮 R][ · 自查 <N> 行] · 基 <hash>[ · 派发 K][ · 分面][ · 齐平 <远端tip前8位>]`。`<N> 行` = 闸门实算(±0); `· 基` = 末轮 pack 输出的基哈希, 不一致判红(出路: 重跑 pack 取新基, 按去向行定去留); `· 检 P/T` 必填且 `P ≥ 修 + 入池`; `· 派发 K` 缺省 1, >400 行要求 ≥2; `· 自查 <N> 行` 只在首轮后有效; `· 分面`/`· 齐平` 是信息字段不判红。闸门是记账闸门(声明与实算一致), 不是质量闸门; 逐字段机检判据见 `references/mechanics.md`。档案 `review:` 行仍写但不作闸门键。
 
-## 留痕与降级
+### 3. 修完再跑开轮 = 判去向
 
-**⑥ checklist**
+修复完成(或处置闭合)后**再跑一次 `commands run review.dispatch`**: 它用 `ledger_facts` + `resolve_after_fix` 判去向并打印 —— selfcheck/close 直接打印整行 trailer(自查行/复评后修复行数都按去向给), 不开新轮; rereview 改开复评轮。
 
-⑥ checklist 20 条(评审与降级自查共用)见 `references/checklist.md`; 按派遣单按需加载。
+- **修复循环**(封顶两轮): 首轮后增量 >100 行 / 修了 blocker / 本批触红线, 任一命中 → 复评一轮; 全不命中 → 自查闭合。复评后发现修完直接收批, 又修了 blocker 才再核一轮。增量 = 自本批首轮快照累计(非"自上轮"); 缓存损坏 → 首轮后只能复评。**去留以 pack 去向行为准**(`可自查闭合 / 复评一轮 / 复评后收批 / 再核一轮`), 不自己估行数。阈值单点 = `review_snapshot.SELFCHECK_LINE_LIMIT`(100 行按 numstat 增删合计, 一行修改算 2)。批级敏感面不再否决自查(触敏感面强制的是「必须评」, 不是「必须复评」)。
+- **收批都填发现×修复对照表**(发现位置/修法/引文是否通过/测试行为), 写进档案 `review:` 行; 缺表 = 自查无效。trailer 两态: 自查闭合记 `· 自查 <N> 行`(只首轮后有效), 复评后收批省略。
+- **出口** = 裁决后零 actionable(refute 弃/入池算闭合/当场修完; nit 留痕); 非 blocker 发现最多复评一轮, blocker 修复不受封顶; 修/入池/检全轮累计。
 
-**⑦ 留痕**
+## checklist 与降级
 
-**提交信息 trailer 是唯一闸门键**(随提交走、跨 clone 一致、`git log --grep` 可统计); **提交闸门是记账闸门**(声明与实算一致), 不是质量闸门 —— 人工抽查看 git log 比例:
-
-```
-Review: <范围> · <N> 行 · blocker <N> · 修 <N> · 入池 <N> · 检 P/T[ · 轮 R][ · 自查 <N> 行] · 基 <hash>[ · 派发 K][ · 分面][ · 齐平 <远端tip前8位>]
-```
-
-- `<N> 行` 必须等于闸门实算的批内改动行数(±0); **`· 检 P/T` 必填**: T=送检发现数, P=引文逐字通过数, 全轮累计, 校验 `0 ≤ P ≤ T` 且 `P ≥ 修 + 入池`。**五个值一律取 `commands run review.findings.counts` 的输出**, 不手算、不跨轮叠加; 入账即带初值处置, finalize 的 counts 按初值出数, 改过处置后重跑取最终五值写 trailer。
-- **`· 轮 <R>` 可缺省(缺省 1)**, 出现时整数 ≥ 1。**`· 基 <hash>` 必填**: 值 = **末轮 `review.pack` 输出的基哈希**(③); 闸门现算比对, 不一致 → 判红, 出路 = 重跑 pack 取新基, 按去向行定去留。
-- **`· 自查 <N> 行` 可缺省**, 出现即机检, **只在首轮后有效**(没有复评轮): `· 轮 R` ≥ 2 时写了判红, 复评后收批不带自查字段; 缓存 `.review-cache/snapshot.json` 与 trailer **同权**。**`· 派发 <K>` 缺省 1**: K = 首轮拓扑派遣数, 修复轮不计入; 批 >400 行要求 K ≥ 2; ≤400 只查形状。**`· 分面` 与 `· 齐平 <远端tip前8位>` 都是信息字段**(不判红): 超限只认 `派发 ≥2`, 齐平只查格式、绝不因齐平判红。
-- **Review-Skip 已退役**: 新提交写 `Review-Skip:` 闸门判红。生效日: `· 基` 必填、`· 轮 R`、全轮累计、50 行下限退役, 落地起新批全适用; `检 P/T` 与 `派发 K` 自 2026-11-07 起要求 —— 老 trailer 不追溯、不重判。
-- **档案进度日志的 `review:` 行仍写**(叙事与结论), 但**不当闸门键** —— 只认提交信息一处。闸门: `.commands/review/scripts/check_review_trace.py`(挂 my-commit-flow, 每次提交跑, 无待评改动即静默)。
-- 逐字段细则(机检判据 / 自查九条判红 / 派发·分面·齐平)见 `references/mechanics.md`。
-
-**⑧ 降级自查**
-
-无子代理能力的工具环境: 主 agent 按 `references/checklist.md` **逐条**自查, 产出同 schema 的发现列表 —— **仍写进 `r<N>/inbox/findings-all.json` 再 `review.findings.ingest`**, 不走"贴正文"老路(⑧ 不是绕过台账的口子, 只是把 reviewer 换成自己)。`review.dispatch --faces all` 照常生成派遣单, **`review.dispatch.verify --phase pre` 也得自己跑一次并落 `pre-all.txt`**; `post` 照跑。自我裁决**从严**(相关性与严重度取保守侧); **基哈希照常要求**, trailer 的 `· 基` 照填(⑦)。
+- 20 条 checklist(评审与降级自查共用)见 `references/checklist.md`, 按派遣单按需加载。
+- 无子代理能力的工具环境: 按 `references/selfcheck.md` 降级自查 —— 仍走台账, 不是绕过。
 
 ## 反模式
 
@@ -111,9 +87,9 @@ Review: <范围> · <N> 行 · blocker <N> · 修 <N> · 入池 <N> · 检 P/T[ 
 - ❌ 评审快照后又改可评内容不带新基直接提交 —— 基哈希机检判红; 重跑 pack 取新基, 按去向行定去留。
 - ❌ 自查/数字核对留到 pack 之后 —— 必然基哈希判红逼出补轮, pack 前跑净。
 - ❌ 只写 trailer 不真评 —— `检 P/T` 下界(`P ≥ 修+入池`)让凭空写 `修 N` 编不出来; 漏评的提交滚进下一批连坐。
-- ❌ 拿「会话开工 sync 过」当免齐平理由 —— 窗口在会话中途; 每批派遣前照样走 ③ pack 前置 sync + ④ 三钉自检。
-- ❌ reviewer 顺手修 —— 它只读; **委派模式下**修复者不得自查(④), 否则等于没有第二双眼睛。
+- ❌ 拿「会话开工 sync 过」当免齐平理由 —— 窗口在会话中途; 每批开轮前照样走批首 sync + 闸门预跑。
+- ❌ reviewer 顺手修 —— 它只读; 委派模式下修复者不得自查, 否则等于没有第二双眼睛。
 - ❌ reviewer 越界写(改源码 / 派遣单或台账 / control 面) —— 可写面只有 `r<N>/inbox/`; post 四条判红抓出来, 该轮 void、重派。
 - ❌ 把 findings JSON 抄进派遣词/修复词 —— 抄丢一条没有机检能发现(review.check 只验引文, 不验条数)。一律传路径, 子智能体读文件。
 - ❌ 先修后验 —— 顺序是 post 先过 → 立刻 ingest → verdict 到手才动手; 提前 ingest 让 post 控制面比对失败, 该轮作废。
-- ❌ 自查造假 / 引文没过 `review.check` 就采信 / 超 400 行拿 `· 分面` 蒙混 —— 闸门只认 `派发 ≥2`, 分面不放行; 缺对照表 = 自查无效; 复评后仍写 `· 自查` = 假账, 判红。
+- ❌ 自查造假 / 引文没过 `commands run review.check` 就采信 / 超 400 行拿 `· 分面` 蒙混 —— 闸门只认 `派发 ≥2`, 分面不放行; 缺对照表 = 自查无效; 复评后仍写 `· 自查` = 假账, 判红。

@@ -1,40 +1,45 @@
 [pack]
 name      = "review"
-when      = "收口评审：评审包生成 / 发现引文校验（code-review skill 的机械面）"
+when      = "收口评审：开轮 / 收轮两主命令，其余为单步排障（code-review skill 的机械面）"
 confirmed = true
 
 [tasks."review.pack"]
+tier    = 2
 run     = ["uv run python .commands/review/scripts/review_pack.py pack <args>"]
 timeout = 120
-when    = "code-review skill 第 3 步 评审包：每批收尾、派遣评审子代理之前；修复后再跑一次看去向行"
+when    = "code-review 机械面：单步看评审包/去向行（开轮已自带 pack，通常不必单独跑）"
 note    = "--base 可选：缺省自动现算闸门锚点（最近一条 Review:/Review-Skip: 提交，冷启动退 HEAD）并回显——与 review.trace 的锚点法同哲学（手填 hash 填错就是假账）；显式给值 ≠ 锚点仍打可见警告（改用锚点重跑）。输出基线与 HEAD hash、评审规模与分档提示（固定表：400 行以内且不敏感派 1 个（正确性）；超行数或敏感派 2 个（只超行数=正确性+测试缺口，只敏感=正确性+安全）；两者都中派 3 个；超限不拆批，计划 26-12-13-1355 D3）、文件清单、改名对提示（rename 在实算里按删+增展开：清单旧路径带 [已删除]、提示行列旧→新，规模构成当场可对账）、红线/安全敏感面预警 —— 红线清单与 my-commit-flow 闸门同源（读 .commands/my-commit-flow/.my-commit-flow.toml 的 red_lines/warn_lines，缺文件给可见警告不静默降级）；安全敏感面只扫代码与配置路径（路径词 + 已跟踪新增行关键词 + 未跟踪文件全文），与 review.trace、review.dispatch 共用同一个扫描函数 review_content.sensitive_batch（计划 26-12-13-1355 D11）。输出含基哈希（=整批过滤 diff 哈希，提交闸门据此与 trailer 的 `· 基` 比对，评审后有新改动会判红）。末行是去向行 `增量: … -> 自查通道: … -> 去向: …`：修复之后修完再跑一次 pack 看它定去留（计划 26-12-13-1355 D6 修复循环封顶两轮）—— 首轮后：累计修复 ≤100 行且没修 blocker、未触红线 -> 可自查闭合（填对照表收批，trailer 记 `· 自查 N 行`），否则复评一轮；复评之后：发现修完直接收批（trailer 不带自查字段），又修了 blocker 才再核一轮；最新一轮未收件 / 没开过轮 / 台账不可读时只打「去向待定」，不下结论。分档与预警是提示不是闸门，拦截仍归提交闸门。pack 前应先完成一切会改可评面的自查（ASCII 符号修正、数字核对、文档回写等）；pack 之后再改可评面必然触发基哈希判红与补轮，这是设计使然的代价，不是 bug"
 
 [tasks."review.check"]
+tier    = 2
 run     = ["uv run python .commands/review/scripts/review_pack.py check <args>"]
 timeout = 120
-when    = "code-review skill 第 5 步 产出裁决：reviewer 交回 findings JSON 后、采信任何一条之前"
+when    = "code-review 机械面：单步校验 findings JSON 引文（收轮链内置，排障才单独跑）"
 note    = "--findings <json文件|-> 必填（- 指 stdin），--root 可指定仓库根（默认 cwd）。逐条校验：字段齐全（file/line/quote/severity/claim/relevance/fix）、severity/relevance 枚举合法、quote 与源码逐字比对（单行内连续片段 ≥4 字符，行号允许 ±3 邻近，--window 可调）。REFUTE 的发现直接弃、不复核；rc=0 全部通过 / rc=1 存在被弃条目 / rc=2 用法或环境错误。存量评审 R4 用法：--root <快照目录>（路线会话的 review.lane -- start 产物），引文对快照逐字比对"
 
 [tasks."review.findings.ingest"]
 tier = 2
 run     = ["uv run python .commands/review/scripts/review_handoff.py ingest <args>"]
 timeout = 120
-when    = "code-review 交接链第 6 步：verify post 通过后，收 reviewer 写在 r<N>/inbox/ 的 findings"
+when    = "code-review 交接链：verify post 通过后，收 reviewer 写在 r<N>/inbox/ 的 findings"
 note    = "批键机械派生：.review-cache/snapshot.json 末条记录的 anchor 前 12 位（缺失/不可解析/空记录 rc=2 并提示先跑 review.pack；--batch 可显式指定 12 位或唯一前缀，多匹配按锚点歧义 rc=2）。缺省读 <批>/r<N>/inbox/findings-*.json，N = 台账 runs 里的当前轮（最大编号，不新建；runs 为空时建 r1）—— 分面档同轮多次交件都落同一轮，--file 落在 r<N>/inbox/ 下时按路径定轮并回显。收件零发现也必须交 []。处理：校验字段/枚举（rc=2）-> 赋 id F1..Fn -> 按 (run, file, quote) 合并去重（同轮分面才合并；跨轮同引文各成一条并记 dup_of）-> 复用 review_pack._verify 做引文校验并回写 verdict（pass/refute 带 at）-> 给本次入账的发现写初值处置 disposition（计划 26-12-13-1355 D12，从上往下第一条命中：引文没过校验(refute)不写处置；nit 不论相关性记 nit；不相关记 issue；其余记 fix；note 留空、at 取当前时间、by=script）-> 打印逐条 PASS/REFUTE 与汇总。台账不存在时建账（runs 为空，不伪造 verify）。处置入账即带，主 agent 不同意才用 review.findings.disp 改：disp 写的处置 by=agent，之后任何一次入账都不覆盖；脚本初值在同一轮再次入账（合并后严重度或相关性变了）时按新值重算；没有 by 键的旧处置按 agent 写的处理（宁可不覆盖）。REFUTE 仍入账但不进 修/入池；--strict 时存在 REFUTE 则 rc=1"
 
 [tasks."review.findings.disp"]
+tier    = 2
 run     = ["uv run python .commands/review/scripts/review_handoff.py disp <args>"]
 timeout = 120
 when    = "code-review 交接链：主 agent 不同意 ingest 写的初值处置时才改（同意不用跑）"
 note    = "处置初值由 review.findings.ingest 入账时写好，本命令只在主 agent 不同意某条初值时才跑，不用逐条回写。--set F3=fix F5=issue [F7=drop] 必填（多个值一次给），disposition.state 只认 fix|issue|drop|nit；--note 写进同批每条 disposition.note；--batch 省略时按 snapshot.json 派生。未知 finding id 或非法枚举 rc=2（并给下一步）。回写原子落盘（.tmp + replace），不改 verdict；写入的处置带 by=agent，之后任何一次入账都不覆盖（没有 by 键的旧处置同样不动）"
 
 [tasks."review.findings.brief"]
+tier    = 2
 run     = ["uv run python .commands/review/scripts/review_handoff.py brief <args>"]
 timeout = 120
 when    = "code-review 交接链：post PASS 且 ingest 后（改过处置则 disp 后），给修复/复评子智能体生成 prompt 文件"
 note    = "--for fix|rereview 必填（定点核验已并入复评，计划 26-12-13-1355 D6：传 verify 报 rc=2 并提示改用 rereview），生成 <批>/r<N>/brief-<for>.md（N = 台账 runs 里的当前轮，与 ingest 同源，不另开轮），打印生成路径。两种形态分开：fix=disposition=fix 且过检的清单+修法+纪律（处置初值入账即带，不必先跑 disp）；rereview=上轮存活发现（过检且 disposition 不是 drop）+增量 diff，只答闭合与否与增量新问题，不重开全批清单。内容含台账清单路径、增量 diff 取法、纪律、回报格式；子智能体读文件，不在 prompt 里看 JSON 正文"
 
 [tasks."review.findings.counts"]
+tier    = 2
 run     = ["uv run python .commands/review/scripts/review_handoff.py counts <args>"]
 timeout = 120
 when    = "写 Review: trailer 之前：取 修/入池/检P-T/轮 五个值，逐字粘贴不手算"

@@ -1,6 +1,6 @@
 """收口评审的机械面: 评审包生成(review.pack)与发现引文校验(review.check)。
 
-code-review skill 的配套脚本(八节规程见 .agents/skills/code-review/SKILL.md):
+code-review skill 的配套脚本(一条直线规程见 .agents/skills/code-review/SKILL.md):
 - pack:  基线与 HEAD hash / 评审规模与分档提示(行数 = **闸门实算口径**: 主线逐笔 + 侧分支无
          trailer 提交 + 工作树已跟踪 + 未跟踪可评, 排除面/锚点/实算与提交闸门共用 review_content.py
          单点 —— trailer `<N> 行` 与 `· 基` 过闸用的就是这一个数; --base 缺省自动现算闸门锚点并
@@ -11,7 +11,7 @@ code-review skill 的配套脚本(八节规程见 .agents/skills/code-review/SKI
          安全敏感面预警(只扫代码或配置路径, 扫描单点 review_content.sensitive_batch) / 修复去向行(每轮把工作树
          拍成快照落 .review-cache/, 现算自本批首轮快照累计的增量行数并结合批级红线, 再叠加台账的已收轮数与
          最新一轮 blocker 修复数, 输出 `增量: … -> 自查通道: … -> 去向: …` 一行 —— 去向 = 可自查闭合 /
-         复评一轮 / 复评后收批 / 再核一轮, 计划 26-11-29-0135 第 5 节修复循环 + 26-12-13-1355 D6 封顶两轮;
+         复评一轮 / 复评后收批 / 再核一轮, 计划 26-11-29-0135 修复循环 + 26-12-13-1355 D6 封顶两轮;
          最新一轮未收件时只打「去向待定, 先收轮」。行文案在 review_snapshot.py, 去向判定单点
          review_content.resolve_after_fix, 提交闸门读同一份缓存机检 trailer 的
          `· 自查 <N> 行`)。红线清单与 my-commit-flow 闸门同源(读
@@ -368,7 +368,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     except (json.JSONDecodeError, RecursionError, ValueError) as exc:
         _die(f"findings 不是合法 JSON: {exc}")
     if not isinstance(findings, list):
-        _die("findings 必须是 JSON 数组(skill 第 4 步 schema)")
+        _die("findings 必须是 JSON 数组(skill 收轮·产出 schema)")
 
     passed: dict[str, int] = dict.fromkeys(SEVERITIES, 0)
     refuted = 0
@@ -391,7 +391,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         f" (blocker {passed['blocker']} / major {passed['major']} / minor {passed['minor']} / nit {passed['nit']})"
     )
     if refuted:
-        print("被弃条目不进入裁决; 引文约定的单行连续片段与 ±%d 行邻近窗口见 code-review skill 第 4 步" % args.window)
+        print("被弃条目不进入裁决; 引文约定的单行连续片段与 ±%d 行邻近窗口见 code-review skill 收轮·产出" % args.window)
     return 1 if refuted else 0
 
 
