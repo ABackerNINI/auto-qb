@@ -3,7 +3,7 @@
 ## 测试计划(每个测试函数一条)
 
 - test_removed_redundant_tooltips_stay_removed: 复述型 tooltip 不得复活守阵(报告 26-10-04-0815 + 详情面板二轮清理) —— 模板已移除的复述型原生 title 文案(statusbar「点击修改」「数据状态」/ topbar 页签「按分组展示」「全部种子一行一条」/ drawer「关闭(Esc)」/ dialogs 族 title="关闭" / settings-detail·xtpl「点击收起」/ columns.js H1 横幅「点击关闭」/ drawer_tpl 二轮: 05 图例五色与条级顺序说明·06 等待响应与仅看异常说明·07-09 求和口径/客户端 Top 复述/qB flags 前缀/会话累计/对端整行复述·10-11 展开折叠全部目录与全选与目录文件数·12 优先级跳过与占比细条·13-15 kpis 容器派生口径与窗口累计复述)不得写回, 悬浮提示一律走 shared/ui_feedback.js 拦截层
-- test_recheck_confirm_wired_all_mouse_entries: 重新校验确认框三入口接线守阵(T13, 计划 26-10-05-0314 S3) —— commands.js _recheckConfirm 单点(helper 存在 + 文案与 okText 调用形态沿键盘路径原样)+ bulkAct 批量通道 / drawer.js torrentCmd 单选通道各含 recheck 确认分支 + shortcuts.js _kbAct 改调共用 helper 不再内联 confirmDialog 文案 + 共用文案字符串全仓只此一份, 任一接入点被重构摘除即红
+- test_recheck_confirm_wired_all_mouse_entries: 重新校验确认框四入口接线守阵(T13, 计划 26-10-05-0314 S3 + S3 第 3 波 C1) —— commands.js _recheckConfirm 单点改 _dlgOpen(tone:warn + hero 主对象 + warn 块「耗时」 + ok 确定), 共用文案字符串全仓只此一份; bulkAct 批量 / recheckGroup 整组 / drawer.js torrentCmd 单选 / shortcuts.js _kbAct 键盘四通道各含 recheck 确认分支且都调同一 helper, 任一接入点被重构摘除即红
 - test_skip_check_dialog_precheck_wired: 跳检预检对话框接线守阵(T23 + S2-C 结构化迁移) —— ui_feedback.js _modalInit 声明 okDisabled/busy/verdict 三字段(通用框零变化) + popovers.html 通用确认钮 :disabled="modal.okDisabled"/busy 行/verdict 渲染区仍原样; drawer.js 两入口(skipCheckTorrent/skipCheckMulti)均交棒 _skipCheckDialog 且不再自带 _openModal + _skipCheckDialog 改走 _dlgOpen(进框 _skipDialogView(gate.state) 的 busy 态: 代价块 + busy + ok 禁用)并以 dlgActs.recompute 承接勾选, 并发预检(_skipPrecheck), 任一被重构摘除即红
 - test_relocate_probe_modal_wiring: 探测中反馈与两层失败窗接线守阵(计划 26-12-02-0054 S3/S4 + D18 + S2-C 结构化迁移) —— popovers.html 通用 busy 行/probeBusy 行零变化(通用框仍只认 modal.okDisabled 与 modal.cancelAction); drawer.js _openRelocateProbeModal 改走 _dlgOpen(cls=progress/tone=neutral/hero 计数/busy/lead 两段 + 单钮「关闭窗口(后台继续)」cancel 空串), 关窗经 dlgActs.onOk -> _relocateProbeBackgroundClose 先清旗标保留收口人, p.then 原样接 false 取消; _openRelocateProbeFailModal 结构化两层给 relocate.enabled / assume_shared / fs.path_map / 清 probes 四条指引且无一键写调用
 - test_skip_check_dialog_verdict_render: 跳检六态渲染逻辑守阵(T24 + S2-C 结构化迁移) —— _skipPrecheck 按 seq+mid 守卫后只改 gate.state.mode(degraded/blocked/mixed/force/ok)再 gate.apply(this.modal.dlg), 不 resolveModal; 六态视图字段由 _skipDialogView 逐字钉住(代价块四行/需强制块与危险项默认关/禁止块禁用提示/预检失败块+OK 可用/busy 提示/ok 文案); ok 子集派生(cls==="ok" 过滤)+ 强制勾选映射 "extra" 后确认路径送 ok 子集而强制路径送全量+force(_skipExec 单发 body 仅 force 时带 force 键, 批量确认只走 hashes 通道)+ 降级尾句单点 SKIP_PRECHECK_FALLBACK + _skipVerdictRows 计数行与分组上限截断(slice(0,5)+等 X 个), 任一分支被改写即红
@@ -167,31 +167,36 @@ def test_removed_redundant_tooltips_stay_removed():
 
 
 def test_recheck_confirm_wired_all_mouse_entries():
-    """重新校验确认框三入口接线守阵(T13, 计划 26-10-05-0314 S3)
+    """重新校验确认框四入口接线守阵(T13 + S3 第 3 波 C1 结构化迁移)
 
-    键盘路径原有确认框(shortcuts.js _kbAct), 鼠标路径(批量右键/单选右键/抽屉)点下即执行
-    (issue 26-10-05-0254: 防护不对称)。S3 抽共用 helper(commands.js _recheckConfirm, 文案与
-    调用形态逐字沿键盘路径)后四处同一文案。本守阵读 JS 源码钉住三个接入点 + 文案单点,
-    任一被重构摘除即红:
-    1. commands.js _recheckConfirm 存在, 且 confirmDialog/okText 调用形态与文案逐字原样;
-    2. bulkAct(批量右键 ctxAct 的落点, 批量浮条退役后仍是批量通道单点)含 recheck 确认分支;
-    3. drawer.js torrentCmd(单选右键与抽屉内命令共同通道)含 recheck 确认分支;
-    4. shortcuts.js _kbAct 改调共用 helper, 不再内联 confirmDialog 文案;
-    5. 共用文案字符串全仓只在 commands.js 出现一次(防三处各抄一份漂移)。
+    键盘 + 批量右键 + 单组右键 + 单选右键/抽屉共用一份结构化警示框(_dlgOpen):
+    helper 存在 + tone:warn + hero=what + warn 块「耗时」 + ok 确定。本守阵读 JS 源码钉住
+    四个接入点 + 文案单点, 任一被重构摘除即红:
+    1. commands.js _recheckConfirm 走 _dlgOpen + tone:warn + hero + blocks + ok 确定;
+    2. bulkAct(批量右键 ctxAct 的落点)含 recheck 确认分支;
+    3. recheckGroup(整组右键菜单入口)含 recheck 确认分支;
+    4. drawer.js torrentCmd(单选右键与抽屉内命令共同通道)含 recheck 确认分支;
+    5. shortcuts.js _kbAct 改调共用 helper, 不再内联旧确认框文案;
+    6. 共用文案字符串全仓只在 commands.js 出现一次(防四处各抄一份漂移)。
     """
     cmds = read_shared("commands.js")
     drawer = read_shared("drawer.js")
     shortcuts = read_shared("shortcuts.js")
     text = "全量重读磁盘并校验完整性, 大库上耗时长且不可中断。"
 
-    # 1. 共用 helper 单点: 调用形态(标题/okText)与文案逐字沿键盘路径原样
+    # 1. 共用 helper 单点: 结构化警示框字段级钉死(标题/tone/hero/块/ok)
     m = re.search(r"async _recheckConfirm\(what\)\s*\{(.*?)\n    \},", cmds, re.S)
     assert m, "commands.js 找不到 _recheckConfirm(改名或挪走了? 同步本守阵)"
     helper = m.group(1)
-    assert 'confirmDialog("重新校验"' in helper and '{ okText: "确定" }' in helper, (
-        "共用 helper 未沿键盘路径原调用形态(confirmDialog + okText 确定) —— 入口间确认形态漂移"
+    assert "return this._dlgOpen({" in helper, "共用 helper 未改走结构化骨架 _dlgOpen"
+    assert 'cls: "confirm"' in helper and 'tone: "warn"' in helper and 'title: "重新校验"' in helper, (
+        "共用 helper 缺结构化确认帧字段(cls confirm / tone warn / title 重新校验)"
     )
-    assert text in helper, "共用 helper 丢失键盘路径既有文案(重新校验确认框文案必须逐字保留)"
+    assert 'hero: { kind: "name", text: what }' in helper, ("共用 helper 主对象未取 what(种子名/目标数), 入口间主对象会漂移")
+    assert 'tone: "warn", title: "耗时"' in helper and "rows: []" in helper and ('foot: "' + text + '"') in helper, (
+        "共用 helper 的 warn「耗时」块或原文案被改写 —— C1 块必须保留耗时且不可中断"
+    )
+    assert 'ok: { text: "确定" }' in helper, "共用 helper 确认钮不是「确定」"
 
     # 2. 共用文案字符串只此一份(三入口共用, 防各抄一份漂移)
     for name, src in (("commands.js", cmds), ("drawer.js", drawer), ("shortcuts.js", shortcuts)):
@@ -211,6 +216,16 @@ def test_recheck_confirm_wired_all_mouse_entries():
         m.group(1),
         re.M,
     ), "bulkAct 的 recheck 确认分支被摘除/改写 —— 批量右键重新校验恢复裸奔(计划 26-10-05-0314 S3; 接入点改写须同步本守阵)"
+
+    # 3b. 整组通道(recheckGroup): 单组右键「重新校验」也走同一个 helper
+    m = re.search(r"async recheckGroup\(\)\s*\{(.*?)\n    \},", cmds, re.S)
+    assert m, "commands.js 找不到 recheckGroup(整组右键入口改名或挪走了? 同步本守阵)"
+    assert re.search(
+        r'^      const ok = await this\._recheckConfirm\("整组"\);\n'
+        r"      if \(!ok\) return;",
+        m.group(1),
+        re.M,
+    ), "recheckGroup 未调共用 helper —— 整组右键重新校验绕过警示确认框"
 
     # 4. 单选通道(torrentCmd): 单选右键与抽屉内命令入口, 只拦 recheck 其它命令不受影响
     # 2026-10-10(S3): 签名加第 4 参 hash(显式传参, 抽屉/键盘路径不再写 menu.hash 借道)

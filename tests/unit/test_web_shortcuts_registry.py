@@ -22,8 +22,8 @@ Delete 直连注册表外, 均为已拍板的口径, 逐条落断言。W5 局部
   引擎 keydown 注册在 lifecycle.js Esc 退栈链之后且 unmounted 撤除
 - test_delete_direct_outside_registry: 注册表无 def="Delete" 条目; 引擎 Delete 直连 _kbDelete;
   _kbDelete 走 _deleteFlow(与批量浮条同链, 确认框 + HR 点名不可绕过)
-- test_danger_kbact_has_confirm: _kbAct 对 recheck / reannounce 先 confirmDialog 再 _actCore
-  (键盘路径新增确认框, 鼠标路径不变的 §08 口径)
+- test_danger_kbact_has_confirm: _kbAct 对 recheck / reannounce 先结构化确认(_dlgOpen)再 _actCore
+  (键盘路径有确认框、右键菜单路径直接执行的 §08/D22 口径; reannounce 确认框字段级钉死 warn + 限流风险块)
 """
 
 from __future__ import annotations
@@ -173,9 +173,26 @@ def test_danger_kbact_has_confirm() -> None:
     body = re.search(r"async _kbAct\(action\) \{(.*?)\n    \},", eng, re.S)
     assert body, "shortcuts.js 找不到 _kbAct(危险档键盘路径确认框的落点)"
     text = body.group(1)
-    # §08: 重新校验/强制汇报键盘路径新增确认框(默认确定/Enter 确认); 鼠标路径不变
+    # §08/D22: 重新校验/强制汇报键盘路径先结构化确认(_dlgOpen, Enter 默认确认), 再进 _actCore
     for action in ("recheck", "reannounce"):
         confirm_at = text.find(f'if (action === "{action}")')
         core_at = text.find("this._actCore(")
-        assert 0 <= confirm_at < core_at, f"{action} 必须先 confirmDialog 再进 _actCore(§08 危险档口径)"
-        assert "confirmDialog(" in text, "确认框走站内 confirmDialog(默认焦点在确定, Enter 确认)"
+        assert 0 <= confirm_at < core_at, f"{action} 必须先结构化确认再进 _actCore(§08 危险档口径)"
+        assert "_dlgOpen(" in text, "键盘确认框必须走结构化骨架 _dlgOpen"
+    # C13 字段级: reannounce 分支 tone:warn + 主对象 what + 限流风险 warn 块 + ok 确定
+    ra_at = text.index('action === "reannounce"')
+    ra_body = text[ra_at:text.index("this._actCore(", ra_at)]
+    assert 'tone: "warn"' in ra_body and 'title: "强制重新汇报"' in ra_body, \
+        "C13 强制重新汇报键盘确认框必须是 warn 警示框"
+    assert 'hero: { kind: "name", text: what }' in ra_body, \
+        "C13 主对象未取 what —— 确认框丢目标描述"
+    assert 'tone: "warn", title: "限流风险"' in ra_body and "频繁误触可能触发站点限流或警告。" in ra_body, \
+        "C13 限流风险警示块缺失或文案漂移"
+    assert 'ok: { text: "确定" }' in ra_body, "C13 确认钮不是「确定」"
+    # 右键菜单路径直接执行: 四支 reannounce 入口只走动作链路, 不挂任何确认框
+    menu = _read("ctx_menu.js")
+    ra_items = [ln for ln in menu.splitlines() if 'id: "reannounce"' in ln]
+    assert len(ra_items) == 4, f"右键 reannounce 入口应有四支, 实得 {len(ra_items)}"
+    for ln in ra_items:
+        assert "_dlgOpen(" not in ln and "confirmDialog(" not in ln, \
+            "右键菜单 reannounce 不得加确认框(D22: 只有键盘路径防误触)"

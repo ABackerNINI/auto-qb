@@ -681,27 +681,27 @@ window.AQB_ADD = {
       // 用该句; alias_file(文件级逐文件链接)/ alias_path(第三方账外链接)虽有 actual_path
       // (=链接目标), 该断言与语义错位(目录并未建别名); 文件级收尾窗分支与 direct 无
       // actual_path —— 以上各形态 body 都用后端 reason 原文, 行表不再重复「落点提示」行
-      // (reason 全文已在 body)。
+      // (reason 全文已在 body)。S3 第 3 波 D10: 通用框改结构化 warn 框, icon:#i-warn 的语义
+      // 由 tone:warn 表达; 请求路径/实际落点进 chips.paths(mono + title 可复制)与行表,
+      // 目标卷剩余进 meta, 原因原文进 warn 块 foot。
       const reasons = (r.reasons || []).map((x) => String((x && x.text) || "")).filter(Boolean);
       const gate = String(((r.reasons || [])[0] || {}).gate || "");
       const aliasFace = !!r.actual_path && (gate === "finalize_window" || gate === "alias_scope");
       const body = aliasFace
         ? `「${name}」的落点与请求路径不一致(该目录已在整组迁移中建了别名)。`
         : (reasons.join(" ") || `「${name}」的落点需确认(该目录的迁移待收尾)。`);
-      const rows = (aliasFace ? reasons.map((x) => ({ icon: "#i-warn", label: "落点提示", value: x, wide: true })) : []);
-      rows.push({ icon: "#i-info", label: "请求路径", value: r.requested_path, wide: true });
-      if (r.actual_path) rows.push({ icon: "#i-warn", label: "实际落点", value: r.actual_path, wide: true });
-      if (r.volume_free != null) {
-        rows.push({ icon: "#i-info", label: "目标卷剩余", value: `${Math.round(r.volume_free / (1024 ** 3))} GiB`, wide: true });
-      }
-      const choice = await this._openModal({
-        title: "落点确认",
-        body,
-        okText: "确认添加",
-        cancelText: "取消",
-        icon: "#i-warn",
-        wide: true,
-        verdict: rows,
+      const rows = (aliasFace ? reasons.map((x) => ({ name: "落点提示", text: x, mono: true })) : []);
+      rows.push({ name: "请求路径", text: r.requested_path, mono: true });
+      if (r.actual_path) rows.push({ name: "实际落点", text: r.actual_path, mono: true });
+      const meta = [];
+      if (r.volume_free != null) meta.push(`目标卷剩余 ${Math.round(r.volume_free / (1024 ** 3))} GiB`);
+      const choice = await this._dlgOpen({
+        cls: "confirm", tone: "warn", title: "落点确认", wide: true,
+        hero: { kind: "name", text: name },
+        meta,
+        chips: { sites: [], paths: [r.requested_path, r.actual_path].filter(Boolean) },
+        blocks: [{ tone: "warn", title: "原因", note: "", rows, foot: body }],
+        ok: { text: "确认添加" },
       });
       return !!choice;
     },

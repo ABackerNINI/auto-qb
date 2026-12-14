@@ -777,8 +777,13 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
         /* 非活跃目标先拦(与右键/详情面板同一闸门): 早于确认框 —— 先问"确定?"再回"不行"是坏体感。
          * _actCore 里还有同一道兜底(键盘不是唯一入口), 这里前置只为省掉无谓的一问。 */
         if (!this._guardReannounce({ keys: t.groupKeys, hashes: t.memberHashes })) return;
-        const ok = await this.confirmDialog("强制重新汇报",
-          `将向 tracker 强制重新汇报${what}。频繁误触可能触发站点限流或警告。`, { okText: "确定" });
+        const ok = await this._dlgOpen({
+          cls: "confirm", tone: "warn", title: "强制重新汇报",
+          hero: { kind: "name", text: what },
+          blocks: [{ tone: "warn", title: "限流风险", note: "", rows: [],
+            foot: "频繁误触可能触发站点限流或警告。" }],
+          ok: { text: "确定" },
+        });
         if (!ok) return;
       }
       return this._actCore(action, { keys: t.groupKeys, hashes: t.memberHashes });

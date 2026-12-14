@@ -199,16 +199,27 @@ Object.assign(window.CONFIG_HUB.methods, {
         prefill,
       });
     },
-    /* 逐域名导入(现状路径单点, 计划 26-11-03-2337 M4 抽出): confirmDialog 列清单 ->
+    /* T2/C7(§3.10 第3波): 导入缺失站点合并/拆分两框共用一份结构化骨架 —— 主对象「N 个站点」+
+     * 站点名标签, tone:neutral(只填编辑器待审, 非破坏性)。两框只差标题/说明/页脚, 共用本构造器,
+     * 不把 _dlgOpen 复制两份。 */
+    _hubImportView(sites, foot) {
+      return {
+        cls: "confirm", tone: "neutral",
+        hero: { kind: "count", text: `${sites.length} 个站点` },
+        chips: { sites: sites.map((s) => s.name), paths: [] },
+        blocks: [{ tone: "warn", title: "填入编辑器", note: "", rows: [], foot }],
+      };
+    },
+    /* 逐域名导入(现状路径单点, 计划 26-11-03-2337 M4 抽出): 结构化两钮确认 ->
      * 逐域名各填一条(键 = sites[i].name)。分支2(全单域名组/无 groups)与分支3的「拆分导入」
-     * 同走这一份, 不留两份拷贝; 逻辑与拆分前 hubImportSites 逐行一致。 */
+     * 同走这一份骨架与落袋逻辑, 不留两份拷贝。 */
     async _hubImportPerDomain(sites) {
       const list = sites.map((s) => `${s.name}(${s.domain})`).join("、");
-      const ok = await this.confirmDialog(
-        `导入 ${sites.length} 个缺失站点`,
-        `将按默认配置填入编辑器: ${list}。默认限速为不限、H&R 为示例值 —— 保存前请在编辑器中核对。`,
-        { okText: "导入" }
-      );
+      const ok = await this._dlgOpen({
+        ...this._hubImportView(sites, `将按默认配置填入编辑器: ${list}。默认限速为不限、H&R 为示例值 —— 保存前请在编辑器中核对。`),
+        title: `导入 ${sites.length} 个缺失站点`,
+        ok: { text: "导入" },
+      });
       if (!ok) return;
       const trackers = { ...(this.cfgConfig().trackers || {}) };
       let added = 0;
@@ -236,11 +247,11 @@ Object.assign(window.CONFIG_HUB.methods, {
        *   1. sites 空 -> 现状「无需导入」toast(不变);
        *   2. 不存在 >=2 域名的组(groups 缺省/为空/全单元素) -> 现状 confirmDialog
        *      逐域名导入(_hubImportPerDomain, 路径零变化);
-       *   3. 存在 >=2 域名的组 -> 三钮 confirmThreeDialog 引导:
+       *   3. 存在 >=2 域名的组 -> 三钮结构化框(_dlgOpen + extra ghost)引导:
        *      ok=「合并导入」(Enter 默认, 推荐; 键 = groups[i].name, 值 = groups[i].entry,
        *      entry.domains 已含组内全域名, 后端单点产出)、extra=「拆分导入」(ghost 样式
-       *      —— 拆分不是破坏性动作, 走现状逐域名路径)、cancel=「取消」(什么都不做)。
-       *      两种导入都只填编辑器待审, 保存仍走既有 PUT /api/config。 */
+       *      —— 拆分不是破坏性动作, 走现状逐域名路径, 不再二次确认)、cancel=「取消」(什么都不做)。
+       *      两框共用 _hubImportView 骨架; 两种导入都只填编辑器待审, 保存仍走既有 PUT /api/config。 */
       if (this.hub.importing) return;
       await this._panelLoad(this.hub, async () => {
         const res = await this.api("/api/sites/missing");
@@ -255,18 +266,20 @@ Object.assign(window.CONFIG_HUB.methods, {
           await this._hubImportPerDomain(sites);
           return;
         }
-        /* 合并明细: 列前 10 组 Name(d1、d2), 超出折叠一行(单行文案, .modal-body 无
+        /* 合并明细: 列前 10 组 Name(d1、d2), 超出折叠一行(单行文案, .dlg-ft 无
          * white-space 预处理, 不靠换行排版) */
         const DETAIL_MAX = 10;
         const detail = groups.slice(0, DETAIL_MAX)
           .map((g) => `${g.name}(${(g.domains || []).join("、")})`).join("、");
         const fold = groups.length > DETAIL_MAX ? `…另有 ${groups.length - DETAIL_MAX} 组` : "";
-        const choice = await this.confirmThreeDialog(
-          `导入 ${sites.length} 个缺失站点(含多域名站点)`,
-          `同站多个 tracker 域名可合并为一个站点条目, 合并后共享标签/限速/H&R 配置; 拆分则逐域名各一条(旧行为)。推荐合并。` +
-          `合并明细: ${detail}${fold}。合并/拆分都只填入编辑器待审, 保存前请逐条核对。`,
-          { okText: "合并导入", extraText: "拆分导入", extraStyle: "ghost" }
-        );
+        const choice = await this._dlgOpen({
+          ...this._hubImportView(sites,
+            `同站多个 tracker 域名可合并为一个站点条目, 合并后共享标签/限速/H&R 配置; 拆分则逐域名各一条(旧行为)。推荐合并。` +
+            `合并明细: ${detail}${fold}。合并/拆分都只填入编辑器待审, 保存前请逐条核对。`),
+          title: `导入 ${sites.length} 个缺失站点(含多域名站点)`,
+          ok: { text: "合并导入" },
+          extra: { text: "拆分导入", kind: "ghost" },
+        });
         if (choice === true) {
           const trackers = { ...(this.cfgConfig().trackers || {}) };
           let added = 0, domains = 0;

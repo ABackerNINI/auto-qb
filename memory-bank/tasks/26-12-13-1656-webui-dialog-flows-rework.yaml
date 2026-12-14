@@ -161,5 +161,10 @@ events:
   step: ''
   from: ''
   to: 'S3 批2 config_editor 三框迁移 + T1 焦点补齐: C3 cfgDiscard(danger)/C4 followGlobal 危险降级 neutral/C5 无关, T1 cfgReloadGuard 三选一(warn + extra danger-solid); 按用户拍板给骨架加纯加法 focusCancel 字段(structured_dialog.js 透传 + ui_feedback.js 焦点条件 + T1 spec focusCancel:true)使三选一焦点落''留在此页'', 默认框零回归; 守阵加字段级断言未放宽, test.quick 7709 过 4 跳过, test.ascii 零命中, node --check 3 文件过; 评审与提交待编排'
+- time: 2026-12-15 01:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S3 批3 警示框与改码: T2/C7 导入缺失站点两框共用构造器(neutral + extra ghost 拆分导入)、C1 重新校验(warn 四入口共用)、C13 强制重新汇报键盘路径(warn 右键路径不变)、D10 落点确认(warn wide + chips.paths 可复制)共 5 框全走 _dlgOpen; 非活跃改码前端改读 r.value.code(reannounce_inactive), 删文本识别函数与剥文案头正则, 后端未动; 三条文本断言换 code 判据其余接线保留, 各守阵字段级同步未放宽, e2e missing-sites 改 dlg 定位器; test.quick 7709 过 4 跳过, e2e 8 过, test.ascii 零命中, node --check 6 文件过; 评审与提交待编排'
 hold: ''
-checksum: d10a8806d7ed83a83539eb579c501f57b462dad6fdccf3c305c6f3b93b6ff0b9
+checksum: d3ab9fd9061a54c29b13ecba4e57fc6d179d2cf852d757a24eabd04358857fb1

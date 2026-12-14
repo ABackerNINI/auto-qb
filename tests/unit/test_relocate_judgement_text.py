@@ -3,8 +3,7 @@
 ## 测试计划(每个测试函数一条)
 - test_add_confirm_text_uses_single_source: 后端确认文案走同一常量, 绝对断言已退役
 - test_sibling_seed_never_claims_alias_forever: 同根兄弟种子不弹窗, 不出现「别名永不删除」
-- test_four_skins_share_add_torrent_text: prism/atlas/console/flux 四皮肤都引 shared 单源,
-  皮肤目录无文案副本(静态扫描漂移即红)
+- test_four_skins_share_add_torrent_text: D10 落点确认改结构化 warn 框后 title/「实际落点」仍全仓单点(行 name 字段), 并钉 hero/meta/chips/blocks 字段级; prism/atlas/console/flux 四皮肤都引 shared 单源, 皮肤目录无文案副本(静态扫描漂移即红)
 """
 from pathlib import Path
 
@@ -50,8 +49,15 @@ def test_sibling_seed_never_claims_alias_forever():
 
 def test_four_skins_share_add_torrent_text():
     js = SHARED_JS.read_text(encoding="utf-8")
-    assert js.count('label: "实际落点"') == 1
+    assert js.count('name: "实际落点"') == 1
     assert js.count('title: "落点确认"') == 1
+    assert 'tone: "warn"' in js and 'title: "落点确认", wide: true' in js, \
+        "D10 落点确认必须走结构化 warn 宽框(旧 icon:#i-warn 语义由 tone 表达)"
+    assert 'hero: { kind: "name", text: name }' in js \
+        and 'meta.push(`目标卷剩余 ${Math.round(r.volume_free / (1024 ** 3))} GiB`)' in js \
+        and "chips: { sites: [], paths: [r.requested_path, r.actual_path].filter(Boolean) }" in js \
+        and 'blocks: [{ tone: "warn", title: "原因", note: "", rows, foot: body }]' in js, \
+        "D10 结构化字段缺失(主对象/卷剩余 meta/可复制路径标签/警示原因块)"
     for skin in SKINS:
         index = (STATIC / skin / "index.html").read_text(encoding="utf-8")
         assert index.count('"/shared/add_torrent.js"') == 1, skin

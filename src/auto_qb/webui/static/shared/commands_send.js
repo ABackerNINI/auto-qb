@@ -146,8 +146,9 @@ Object.assign(window.AQB_COMMANDS.methods, {
           const kind = errN ? "error" : "timeout";
           /* head 不带跳过数: 投递条已报过, 重复会把说明挤成两行(与投递条不同高) */
           const head = `强制重新汇报: 成功 ${okN}, 失败 ${errN}, 未确认 ${warnN}`;
-          /* 后端聚合 msg 头部「成功 X, 失败 Y, 未确认 Z: 」与前端三桶计数重复(格式被契约测试
-           * 钉住), 剥头只留原因段; 投递失败/等待超时无头部, 原样保留。 */
+          /* 两件事分开: 1. 非活跃判据已在 delete_flow 侧改读结构化 code, 本文案不参与分类;
+           * 2. 此处剥头仅为 toast 展示去重(head 已报三桶), 后端 runtime_commands.py:212-215 仍发
+           * 「成功 X, 失败 Y, 未确认 Z: 」头, 剥头只留原因段; 投递失败/等待超时无头原样展示。 */
           const detail = firstMsg.replace(/^成功 [0-9]+, 失败 [0-9]+, 未确认 [0-9]+: /, "");
           await this._settleRunningToast(reToast, kind, detail ? `${head} (${detail})` : head, 6000, 900,
             `后端逐目标回执原因: ${detail || "未返回可读原因"}；${errN} 个失败 / ${warnN} 个未确认，成功 ${okN} 个已汇报。`);
@@ -211,8 +212,13 @@ Object.assign(window.AQB_COMMANDS.methods, {
      * 文案字符串全仓只此一份(静态守阵 T13 钉死, 防多入口漂移); 不放 _actCore —— 那里是
      * 键盘与批量共同出口, 会造成键盘路径双重确认, 且 torrentCmd 不走 _actCore 覆盖不全。 */
     async _recheckConfirm(what) {
-      return this.confirmDialog("重新校验",
-        `将对${what}重新校验: 全量重读磁盘并校验完整性, 大库上耗时长且不可中断。`, { okText: "确定" });
+      return this._dlgOpen({
+        cls: "confirm", tone: "warn", title: "重新校验",
+        hero: { kind: "name", text: what },
+        blocks: [{ tone: "warn", title: "耗时", note: "", rows: [],
+          foot: "全量重读磁盘并校验完整性, 大库上耗时长且不可中断。" }],
+        ok: { text: "确定" },
+      });
     },
     /* 批量动作(右键批量菜单入口): 目标集合 = _bulkTargets, 动作链交 _actCore 统一出口。
      * pause/resume/recheck 合单语义由 _actCore 的 bulk 路由承担(一次 POST + 一个聚合回执);

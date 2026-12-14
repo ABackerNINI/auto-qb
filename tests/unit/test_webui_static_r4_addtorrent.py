@@ -11,8 +11,9 @@
   新建文件夹后不会跳进新目录): 正常创建与幂等已存在两条回执都断言 loadDir 落到 created,
   输入框清空/busy 复位/ok toast 文案带新目录名; mkdir 失败不跳目录 + error toast + busy 复位
 - test_r4_add_relocate_gate_vm_battery: R5#139(major) 落点预检关键分支(照 test_tf_open_flow_vm_probe
-  的 node 真 vm 桩范式, 与 test_web_relocate.py 的字符串锚互补): 后端 cls==="confirm" 弹「落点确认」
-  (verdict 行表: 落点提示/请求路径/实际落点/目标卷剩余 GiB 换算) + 确认放行后提交载荷逐字段核对
+  的 node 真 vm 桩范式, 与 test_web_relocate.py 的字符串锚互补): 后端 cls==="confirm" 弹结构化 warn
+  「落点确认」(hero=种子名 / meta=目标卷剩余 GiB / chips.paths=请求路径+实际落点可复制 /
+  warn 原因块 rows: 落点提示/请求路径/实际落点 + foot 原文) + 确认放行后提交载荷逐字段核对
   (files_b64 去 dataURL 前缀/urls 逐行 trim/save_path/category/tags/paused 取反/四开关透传);
   R5(3) body 分流(计划 26-11-13-0448, 判别式接缝终审 J 收窄按 reasons[0].gate):
   actual_path 在场 + 迁移面 gate(finalize_window/alias_scope)= 「落点与请求路径不一致」句;
@@ -87,6 +88,7 @@ function makeVm(over) {
     },
     waitCmd(id, ms) { vm.waitCalls.push([id, ms]); return Promise.resolve(vm.cmdResult); },
     _openModal(cfg) { vm.modalCfg = cfg; return Promise.resolve(vm.confirmRes); },
+    _dlgOpen(spec) { vm.modalCfg = spec; return Promise.resolve(vm.confirmRes); },  // D10 结构化确认框
     _popBlurCancel() {}, _fitAddPop() {},
   };
   Object.assign(vm, M);  // 真方法(this=vm, 方法体互调与真实例等价)
@@ -248,19 +250,27 @@ const CONFIRM_TRUTH = {
   vm.cmdResult = { ok: true, truth: CONFIRM_TRUTH };
   vm.confirmRes = { ok: true };  // 用户在落点确认弹窗点「确认添加」
   await vm.submitAddTorrent();
-  ok("confirm: 弹「落点确认」", !!vm.modalCfg && vm.modalCfg.title === "落点确认");
-  const labels = (vm.modalCfg.verdict || []).map((r) => r.label);
-  ok("verdict 行表: 落点提示/请求路径/实际落点/目标卷剩余",
-     JSON.stringify(labels) === JSON.stringify(["落点提示", "请求路径", "实际落点", "目标卷剩余"]));
-  ok("卷剩余字节换算 GiB", (vm.modalCfg.verdict.find((r) => r.label === "目标卷剩余") || {}).value === "3 GiB");
+  ok("confirm: 弹结构化 warn「落点确认」", !!vm.modalCfg && vm.modalCfg.title === "落点确认"
+     && vm.modalCfg.cls === "confirm" && vm.modalCfg.tone === "warn" && vm.modalCfg.ok.text === "确认添加");
+  ok("D10 主对象/卷剩余 meta/可复制路径 chips/警示原因块",
+     vm.modalCfg.hero.kind === "name" && vm.modalCfg.hero.text === "Ubuntu"
+     && JSON.stringify(vm.modalCfg.meta) === JSON.stringify(["目标卷剩余 3 GiB"])
+     && JSON.stringify(vm.modalCfg.chips.paths) === JSON.stringify(["/downloads/req", "/data/alias"])
+     && vm.modalCfg.blocks[0].tone === "warn" && vm.modalCfg.blocks[0].title === "原因");
+  const rows = vm.modalCfg.blocks[0].rows || [];
+  const labels = rows.map((r) => r.name);
+  ok("结构化行表: 落点提示/请求路径/实际落点(字段级 name/text)",
+     JSON.stringify(labels) === JSON.stringify(["落点提示", "请求路径", "实际落点"])
+     && rows.every((r) => r.mono === true && typeof r.text === "string"));
+  ok("卷剩余字节换算 GiB 进 meta", vm.modalCfg.meta[0] === "目标卷剩余 3 GiB");
   const preBody = JSON.parse(vm.apiCalls[0][1].body);
   ok("预检 POST 携带 save_path + name(首个文件名去 .torrent 后缀)",
      preBody.save_path === "/downloads/req" && preBody.name === "Ubuntu");
   ok("预检 waitCmd 20s 上限", vm.waitCalls.some((w) => w[1] === 20000));
   const addCall = vm.apiCalls.find((c) => c[0] === "/api/torrents/add");
   ok("confirm: 确认后提交放行", !!addCall);
-  ok("body: actual_path 在场 + 迁移面 gate(alias_scope) = 「落点与请求路径不一致」句(R5(3) 分流)",
-     vm.modalCfg.body === "「Ubuntu」的落点与请求路径不一致(该目录已在整组迁移中建了别名)。");
+  ok("原因块: actual_path 在场 + 迁移面 gate(alias_scope) = 「落点与请求路径不一致」句(R5(3) 分流)",
+     vm.modalCfg.blocks[0].foot === "「Ubuntu」的落点与请求路径不一致(该目录已在整组迁移中建了别名)。");
   const body = JSON.parse(addCall[1].body);
   ok("载荷 files_b64: 去 dataURL 前缀只留 base64", JSON.stringify(body.files_b64) === JSON.stringify(["QUE="]));
   ok("载荷 urls: 逐行 trim 去空行", JSON.stringify(body.urls) === JSON.stringify(["magnet:?xt=a", "https://x.example/y"]));
@@ -293,10 +303,10 @@ const CONFIRM_TRUTH = {
   };
   vm.confirmRes = { ok: true };
   await vm._relocateAddGate();
-  ok("body 分流(无 actual_path): body = 后端 reason 原文",
-     vm.modalCfg.body === "该目录的迁移待收尾(job j1 相位 armed): 落点与成员别名链接同名 —— 确认接受依赖后继续");
-  ok("body 分流(无 actual_path): 行表无「落点提示」(不与 body 重复)",
-     JSON.stringify((vm.modalCfg.verdict || []).map((r) => r.label)) === JSON.stringify(["请求路径"]));
+  ok("原因块分流(无 actual_path): foot = 后端 reason 原文",
+     vm.modalCfg.blocks[0].foot === "该目录的迁移待收尾(job j1 相位 armed): 落点与成员别名链接同名 —— 确认接受依赖后继续");
+  ok("原因块分流(无 actual_path): 行表无「落点提示」(不与原因重复)",
+     JSON.stringify((vm.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify(["请求路径"]));
   // 多条 reason: 空格拼接为 body; reasons 缺失: 兜底句仍可确认(弹窗不哑)
   const vm2 = makeVm();
   vm2.addSavePath = "/downloads/req";
@@ -308,7 +318,7 @@ const CONFIRM_TRUTH = {
   };
   vm2.confirmRes = { ok: true };
   await vm2._relocateAddGate();
-  ok("body 分流: 多条 reason 空格拼接为 body", vm2.modalCfg.body === "第一条 第二条");
+  ok("原因块分流: 多条 reason 空格拼接为 foot", vm2.modalCfg.blocks[0].foot === "第一条 第二条");
   const vm3 = makeVm();
   vm3.addSavePath = "/downloads/req";
   vm3.addFiles = [{ name: "A.torrent", size: 1 }];
@@ -316,7 +326,7 @@ const CONFIRM_TRUTH = {
   vm3.cmdResult = { ok: true, truth: { cls: "confirm", reasons: [], requested_path: "/downloads/req/A" } };
   vm3.confirmRes = { ok: true };
   await vm3._relocateAddGate();
-  ok("body 分流: reasons 缺失走兜底句(弹窗不哑)", vm3.modalCfg.body === "「A」的落点需确认(该目录的迁移待收尾)。");
+  ok("原因块分流: reasons 缺失走兜底句(弹窗不哑)", vm3.modalCfg.blocks[0].foot === "「A」的落点需确认(该目录的迁移待收尾)。");
 }
 
 // ---- 1c. body 分流判别式收窄(接缝终审 J): 有 actual_path 但非目录级别名迁移面 ----
@@ -341,10 +351,10 @@ const CONFIRM_TRUTH = {
   };
   vm.confirmRes = { ok: true };
   await vm._relocateAddGate();
-  ok("body 分流(alias_path 第三方面): body = reason 原文, 不用「整组迁移建了别名」句",
-     vm.modalCfg.body === "该路径当前是一条链接(symlink -> /data/other): 添加将写入链接目标而非请求路径");
-  ok("body 分流(alias_path 第三方面): 行表 = 请求路径 + 实际落点(无落点提示)",
-     JSON.stringify((vm.modalCfg.verdict || []).map((r) => r.label)) === JSON.stringify(["请求路径", "实际落点"]));
+  ok("原因块分流(alias_path 第三方面): foot = reason 原文, 不用「整组迁移建了别名」句",
+     vm.modalCfg.blocks[0].foot === "该路径当前是一条链接(symlink -> /data/other): 添加将写入链接目标而非请求路径");
+  ok("原因块分流(alias_path 第三方面): 行表 = 请求路径 + 实际落点(无落点提示)",
+     JSON.stringify((vm.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify(["请求路径", "实际落点"]));
   // alias_file(文件级逐文件链接迁移面): 同不用该句(目录未建别名, 逐文件链接语义)
   const vm2 = makeVm();
   vm2.addSavePath = "/downloads/req";
@@ -363,10 +373,10 @@ const CONFIRM_TRUTH = {
   };
   vm2.confirmRes = { ok: true };
   await vm2._relocateAddGate();
-  ok("body 分流(alias_file 文件级链接面): body = reason 原文(断言错位面不用迁移别名句)",
-     vm2.modalCfg.body === "该路径当前是迁移别名链接: 写入将直接覆盖已迁到新位置的数据 —— 确认是同内容辅种再继续");
-  ok("body 分流(alias_file): 行表 = 请求路径 + 实际落点",
-     JSON.stringify((vm2.modalCfg.verdict || []).map((r) => r.label)) === JSON.stringify(["请求路径", "实际落点"]));
+  ok("原因块分流(alias_file 文件级链接面): foot = reason 原文(断言错位面不用迁移别名句)",
+     vm2.modalCfg.blocks[0].foot === "该路径当前是迁移别名链接: 写入将直接覆盖已迁到新位置的数据 —— 确认是同内容辅种再继续");
+  ok("原因块分流(alias_file): 行表 = 请求路径 + 实际落点",
+     JSON.stringify((vm2.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify(["请求路径", "实际落点"]));
 }
 
 // ---- 2. cls==="confirm" + 弹窗取消: 预检 false, 零提交 ----

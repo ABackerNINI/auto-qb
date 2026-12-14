@@ -16,15 +16,9 @@
  * HR 风险点名(_hrRiskOf) —— 与删除链同一目标集合派生。 */
 const HR_NO_DELETE = new Set(["danger"]);
 
-/* 非活跃类 warn 的识别(D6 竞态兜底, issue 26-10-17-1703): 后端第二道闸的回执文案两种形态 ——
- *   单种: "未确认: 种子非活跃(暂停/停止/排队/校验中/错误), qB 静默忽略强制汇报"
- *         (commands.py::REANNOUNCE_INACTIVE_SKIP)
- *   组:   "未确认: 组内 N 个种子均非活跃, 已跳过"
- * 二者都含「非活跃」二字。web 回执没有错误码, 这是**文本**判据 —— 后端常量与本函数关键词由
- * 静态守阵 test_frontend_reannounce_inactive_gate_wiring 双向钉住, 防悄悄漂移。 */
-function _reannounceWarnInactive(err) {
-  return typeof err === "string" && err.includes("非活跃");
-}
+/* 非活跃类 warn 的识别(D6 竞态兜底, issue 26-10-17-1703): 后端第二道闸已打结构化 code
+ * (commands_common.py::RC_REANNOUNCE_INACTIVE = "reannounce_inactive"), 前端只读 r.value.code
+ * 分流, 不再解析「非活跃」文案。静态守阵 test_frontend_reannounce_inactive_gate_wiring 钉住。 */
 
 /* 删除确认框文案单点(计划 26-12-12-1431 §3.4): 全部文案收在本对象, 测试断言它而非散落字面量。
  * 模板**不得直读**本常量(Vue 模板只解析组件实例字段) —— 需要进模板的文案经 computed 暴露
@@ -477,7 +471,7 @@ window.AQB_DELETE = {
           for (const h of jobs[i].hashes) this.setRowIcon(h, status === "ok" ? "warn" : status, msg || "未收到逐目标结果");
         }
         if (r.status === "rejected") errs.push((r.reason && r.reason.message) || "投递失败");
-        else if (!r.value.ok && r.value.status === "warn" && _reannounceWarnInactive(r.value.error)) inactive += 1;
+        else if (!r.value.ok && r.value.status === "warn" && r.value.code === "reannounce_inactive") inactive += 1;
         else if (!r.value.ok) (r.value.status === "warn" ? warns : errs).push(r.value.error || "执行失败");
       });
       if (errs.length || warns.length) {

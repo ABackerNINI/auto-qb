@@ -15,9 +15,10 @@ import { openApp } from './lib/gestures.mjs';
  *
  * 三分支(代码单点 src/auto_qb/webui/static/shared/config_hub_tracker.js::hubImportSites):
  *   1. sites 空            → 「无需导入」toast, 不弹框;
- *   2. 无 >=2 域名组        → 两钮 confirmDialog(okText=导入), 逐域名各填一条;
- *   3. 存在 >=2 域名组      → 三钮 confirmThreeDialog(ok=合并导入 / extra=拆分导入 ghost / 取消),
+ *   2. 无 >=2 域名组        → 结构化两钮 _dlgOpen(ok=导入, neutral), 逐域名各填一条;
+ *   3. 存在 >=2 域名组      → 结构化三钮 _dlgOpen(neutral, ok=合并导入 / extra=拆分导入 ghost / 取消),
  *                            Enter 默认 = 合并(键=groups[i].name); 拆分 = 逐域名旧路径。
+ * 两框共用 _hubImportView 骨架(.dlg-strip/.dlg-hero/.dlg-chip/.dlg-ft/.dlg-actions)。
  * 两条分支都只填编辑器待审 —— 全程不得 PUT /api/config(保存是用户显式动作), 本 spec 逐条计数。
  *
  * 断言口径: 文案 + 按钮类 + 默认焦点 + 请求计数 + 填入后的 pill 集合。只验文案会漏掉
@@ -25,7 +26,7 @@ import { openApp } from './lib/gestures.mjs';
  *
  * 旧断言名 → 本 spec 映射:
  *   tests/test_web_backend_misc_sites.py::test_frontend_sites_import_wiring
- *     (静态子串 confirmThreeDialog( / trackers[g.name] = g.entry / 三钮模板)
+ *     (静态子串 _dlgOpen( + extra.kind:ghost / trackers[g.name] = g.entry / 结构化骨架)
  *     → 本 spec 的分支选型(分支 2 两钮 vs 分支 3 三钮)、ghost 类、默认焦点与填入 pill 行为断言;
  *       静态断言仍保留(改字即红的低成本第一层), 本 spec 是行为层回归。
  */
@@ -131,11 +132,13 @@ for (const skin of SKINS) {
       await importBtn.click();
 
       const modal = page.locator('.modal');
-      await expect(modal.locator('.modal-title')).toContainText('导入 2 个缺失站点');
-      await expect(modal.locator('.modal-title')).not.toContainText('含多域名站点');
+      await expect(modal.locator('.dlg-strip')).toContainText('导入 2 个缺失站点');
+      await expect(modal.locator('.dlg-strip')).not.toContainText('含多域名站点');
+      await expect(modal.locator('.dlg-hero')).toContainText('2 个站点');
+      await expect(modal.locator('.dlg-chip')).toHaveCount(2);
       // 两钮形态: 取消 + 导入, 不该出现第三钮(拆分只属于多域名组分支)
-      await expect(modal.locator('.modal-actions .bt')).toHaveCount(2);
-      const ok = modal.locator('.modal-actions .bt.primary');
+      await expect(modal.locator('.dlg-actions .bt')).toHaveCount(2);
+      const ok = modal.locator('.dlg-actions .bt.primary');
       await expect(ok).toHaveText('导入');
       await expect(ok, '默认焦点必须落在确认钮(Enter = 导入)').toBeFocused();
 
@@ -157,12 +160,14 @@ for (const skin of SKINS) {
       await importBtn.click();
 
       const modal = page.locator('.modal');
-      await expect(modal.locator('.modal-title')).toContainText('导入 3 个缺失站点(含多域名站点)');
-      await expect(modal.locator('.modal-body')).toContainText('合并明细');
-      const ok = modal.locator('.modal-actions .bt.primary');
+      await expect(modal.locator('.dlg-strip')).toContainText('导入 3 个缺失站点(含多域名站点)');
+      await expect(modal.locator('.dlg-ft')).toContainText('合并明细');
+      await expect(modal.locator('.dlg-hero')).toContainText('3 个站点');
+      await expect(modal.locator('.dlg-chip')).toHaveCount(3);
+      const ok = modal.locator('.dlg-actions .bt.primary');
       await expect(ok).toHaveText('合并导入');
       await expect(ok, '默认焦点必须落在确认钮(Enter = 合并, 推荐分支)').toBeFocused();
-      const splitBtn = modal.locator('.modal-actions .bt', { hasText: '拆分导入' });
+      const splitBtn = modal.locator('.dlg-actions .bt', { hasText: '拆分导入' });
       // 拆分不丢数据 ⇒ 按次钮渲染(ghost), 不得沿用缺省的破坏性红钮
       await expect(splitBtn).toHaveClass(/\bghost\b/);
       await expect(splitBtn).not.toHaveClass(/danger-solid/);
@@ -185,15 +190,15 @@ for (const skin of SKINS) {
       await importBtn.click();
 
       const modal = page.locator('.modal');
-      await expect(modal.locator('.modal-title')).toContainText('含多域名站点');
-      const splitBtn = modal.locator('.modal-actions .bt', { hasText: '拆分导入' });
+      await expect(modal.locator('.dlg-strip')).toContainText('含多域名站点');
+      const splitBtn = modal.locator('.dlg-actions .bt', { hasText: '拆分导入' });
       await expect(splitBtn).toHaveClass(/\bghost\b/);
       await splitBtn.click();
 
-      // 拆分走逐域名旧路径: 二次两钮确认框(不是直接落编辑器)
-      await expect(modal.locator('.modal-title')).toContainText('导入 3 个缺失站点');
-      await expect(modal.locator('.modal-title')).not.toContainText('含多域名站点');
-      await modal.locator('.modal-actions .bt.primary', { hasText: '导入' }).click();
+      // 拆分走逐域名路径: 复用同一骨架的二次两钮确认框(不是直接落编辑器)
+      await expect(modal.locator('.dlg-strip')).toContainText('导入 3 个缺失站点');
+      await expect(modal.locator('.dlg-strip')).not.toContainText('含多域名站点');
+      await modal.locator('.dlg-actions .bt.primary', { hasText: '导入' }).click();
 
       await expectPills(page, ['e2e_multi_a_pt', 'e2e_multi_b_pt', 'e2e_gamma_io']);
       await expect(page.locator('.hb-pill', { hasText: 'e2e_multi_group' }), '拆分不得留下合并组名')
