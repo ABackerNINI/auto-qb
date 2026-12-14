@@ -78,5 +78,10 @@ events:
   step: ''
   from: ''
   to: 'review: 收口接缝终审(批数 2)发现 4 条(major 2/minor 2), 全相关全修 —— F1 0039 正文两处点名 architecture/main-loop-queue.md+webui.md 未覆盖 -> 补 see(2 目标); F2 0641 规程单点 testing/real-machine.md 正文点名 4 次未覆盖 -> 补 see(同件 baselines 切片已在 doc-refs, 按互斥跳过); F3 0611 正文点名 conventions/doc-forms.md 且无 see 行 -> 新建 see 行; F4 0613 证据来源根 HANDOFF-relocate-shared-folder-anchor-collision.md 未覆盖 -> 新建 see 行。引文校验 4/4 逐字通过; 修复只动 4 行 meta 无正文改动; 主 agent 自查闭合(增量 6 行), kb.docmap/kb.check/kb.state --check/ship.gate 四闸门绿'
+- time: 2026-12-14 20:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '数字纠正(实测对账): 本任务实际新增 doc-see 目标 55 个, 分布 25 件声明方 = 4 份活跃 plan 12 个 + 21 份活跃 issue 43 个(原 19 件候选 + 接缝终审补的 0611/0613 两件)。收口证据里的「37 对」按件对判类计数, 与目标条目数不同口径, 以本条实测为准。'
 hold: ''
-checksum: bd16bd38650198a86f3eeabf6275f90809d878dc437b266fc1874fe4170b71b3
+checksum: dbb480468a1716246ce8c07de82a1f97d51f7107c10f113d149be5929d5b8421
