@@ -179,16 +179,11 @@ Object.assign(window.CONFIG_HUB.methods, {
     },
 
     /* ---------------------------------------------------------- 站点 / 规则集 / 规则 增删 */
-    /* 「新增实体」的命名交互单点(报告 26-10-20-2231 R20-C-02): 取消 / 空名 / 查重的判据只写一遍,
-     * 三个入口只声明文案 —— 改命名交互(如加长度提示、二次确认)不必再改三处。
-     * def 额外带 title / placeholder / prefill, 其余字段原样交给 cfgEntityAdd 的骨架。 */
+    /* 「新增实体」唯一入口(报告 26-10-20-2231 R20-C-02): 三个入口只声明文案 / 初始值。
+     * S4-B(P2)起开框 / 空名 / 查重 / 成功回执全部收进 cfgEntityAdd 的结构化表单骨架 ——
+     * 本方法只透传 def, 不再自己 promptDialog, 也不在关框后拼冲突 toast。 */
     async hubAddEntity(def) {
-      const { title, placeholder, prefill, ...entity } = def;
-      const input = await this.promptDialog(title, prefill || "", { placeholder, okText: "添加" });
-      if (input === null || input === undefined) return;
-      const name = String(input).trim();
-      if (!name) return;
-      this.cfgEntityAdd({ ...entity, name });
+      return this.cfgEntityAdd(def);
     },
     async hubAddTracker(prefill) {
       /* prefill: 聚焦搜索层面板尾的「新增站点「词」」把当前搜索词带进命名框(方案C, 搜不到就当场建) */

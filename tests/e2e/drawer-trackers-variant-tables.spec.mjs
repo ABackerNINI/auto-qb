@@ -373,12 +373,14 @@ for (const skin of SKINS) {
       await expect(drawer.locator('[data-dt-table-anchor="drawerTrackerV04"]')
         .locator('.group-row[data-table="drawerTrackerV04"]').first()).toBeVisible({ timeout: 10_000 });
 
-      // add: 概览条「添加 Tracker」→ prompt 对话框开 → 填 URL 提交 → trackers/add 命令链回执
+      // add: 概览条「添加 Tracker」→ 结构化表单框开 → 多行填 URL(实时条数) → trackers/add 命令链回执
       await drawer.locator('.dt04-add').click();
       const addModal = page.locator('.modal-mask .modal');
-      await expect(addModal.locator('.modal-title'), 'add 钮开 prompt 对话框').toHaveText('添加 Tracker');
-      await addModal.locator('.modal-input').fill('https://tracker-new.example.org/announce.php');
-      await addModal.locator('.modal-actions .bt.primary').click();
+      await expect(addModal.locator('.dlg-strip'), 'add 钮开结构化表单框').toHaveText('添加 Tracker');
+      await expect(addModal.locator('.dlg-fields textarea.dlg-in')).toBeVisible();
+      await addModal.locator('.dlg-fields textarea.dlg-in').fill('https://tracker-new.example.org/announce.php');
+      await expect(addModal.locator('.dlg-fields .dlg-help')).toContainText('将添加 1 条');
+      await addModal.locator('.dlg-actions .bt.primary').click();
       await expectActionToast(page, '已执行: tracker 已添加', '命令已由 qB 执行成功',
         'add 走 trackerAdd→trackers/add 命令链(回执 toast 为证)');
 
@@ -420,12 +422,14 @@ for (const skin of SKINS) {
         .locator('.group-row[data-table="drawerTrackerV06"]').first()).toBeVisible({ timeout: 10_000 });
       const firstRow = drawer.locator('.group-row[data-table="drawerTrackerV06"]').first();
 
-      // add: 工具条「添加 Tracker」→ prompt 对话框开 → 提交 → 命令链回执
+      // add: 工具条「添加 Tracker」→ 结构化表单框开 → 多行填 URL(实时条数) → 命令链回执
       await drawer.locator('.dt06-add').click();
       const addModal = page.locator('.modal-mask .modal');
-      await expect(addModal.locator('.modal-title'), 'add 钮开 prompt 对话框').toHaveText('添加 Tracker');
-      await addModal.locator('.modal-input').fill('https://tracker-new.example.org/announce.php');
-      await addModal.locator('.modal-actions .bt.primary').click();
+      await expect(addModal.locator('.dlg-strip'), 'add 钮开结构化表单框').toHaveText('添加 Tracker');
+      await expect(addModal.locator('.dlg-fields textarea.dlg-in')).toBeVisible();
+      await addModal.locator('.dlg-fields textarea.dlg-in').fill('https://tracker-new.example.org/announce.php');
+      await expect(addModal.locator('.dlg-fields .dlg-help')).toContainText('将添加 1 条');
+      await addModal.locator('.dlg-actions .bt.primary').click();
       await expectActionToast(page, '已执行: tracker 已添加', '命令已由 qB 执行成功');
 
       // report: 首行(sev 升序 = 异常置顶)行内重报钮 → 命令链回执

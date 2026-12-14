@@ -276,12 +276,17 @@ window.AQB_DIALOGS = {
     },
     async mgrEditCatPath(name) {
       const cur = (this.mgrCategories.find((c) => c.name === name) || {}).save_path || "";
-      const p = await this.promptDialog("修改分类保存路径", cur, {
-        body: `分类: ${name}`, placeholder: "如 D:\\Torrents\\TV", okText: "保存",
+      /* S4(D4/P4): 表单类走结构化骨架 —— 主对象=分类名, 保存路径预填现值并 rule:nonempty
+       * 框内即时校验; 空值不再关框后 toast。「未作修改」短路与 _mgrRun 回执文案原样保留。 */
+      const res = await this._dlgOpen({
+        cls: "form", tone: "neutral", title: "修改分类保存路径",
+        hero: { kind: "name", text: name },
+        fields: [{ key: "savePath", label: "保存路径", value: cur, placeholder: "如 D:\\Torrents\\TV", rule: "nonempty" }],
+        ok: { text: "保存" },
       });
-      if (p === null) return;  // 取消/遮罩/Esc 均不写
-      const savePath = p.trim();
-      if (!savePath) { this.toast("保存路径不能为空", "warn", null, { detail: "请输入或选择一个目录" }); return; }
+      if (!res) return;  // 取消/遮罩/Esc 均不写
+      const savePath = String(res.savePath == null ? "" : res.savePath).trim();
+      if (!savePath) return;  // 框内已拦空值, 这里只作防御
       if (savePath === cur) { this.toast("未作修改", "ok", 2000, { detail: "输入与当前值一致" }); return; }
       await this._mgrRun(
         () => this.api("/api/categories/edit", { method: "POST", body: JSON.stringify({ name, save_path: savePath }) }),

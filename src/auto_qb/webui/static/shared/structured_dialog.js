@@ -38,8 +38,18 @@ const STRUCT_DLG_WORD = {
 /* 即时校验规则单点(口径照 §08 模板 RULES; 错误文案是文案常量, 规则函数不含业务流程句)。
  * 字段的 rule 只是指向本表的键名; 函数签名 (值, 字段对象, 全部字段值) -> 错误文案 / 空串。 */
 const STRUCT_DLG_RULES = {
-  nonempty(v) {
-    return v ? "" : "不能为空";
+  /* S4-B(P1/P2): 非空之外还承载命名冲突 —— 名集合经字段对象传入(f.names), f.suffix 把用户输入
+   * 归一到名集合坐标(规则集 _rules 后缀), f.entity 是实体名。整条口径留在本表, 不另造规则表,
+   * 错误文案去掉「cfg 树同名键」术语并保留「操作已中止，配置未改动」。 */
+  nonempty(v, f) {
+    if (!v) return "不能为空";
+    if (f && f.names && f.names.length) {
+      const key = f.suffix && !v.endsWith(f.suffix) ? v + f.suffix : v;
+      if (f.names.indexOf(key) >= 0) {
+        return (f.entity || "名称") + "「" + v + "」已存在；操作已中止，配置未改动。";
+      }
+    }
+    return "";
   },
   nonneg(v, f) {
     return v === "" || /^\d+(\.\d+)?$/.test(v) ? "" : "需为非负数字" + (f.unit ? "(" + f.unit + ")" : "");
@@ -97,6 +107,11 @@ window.AQB_DLG = {
           help: f.help || "",
           multiline: !!f.multiline,
           rule: f.rule || "",
+          /* S4-B: 命名冲突规则的入参走字段对象(纯数据, 不把函数塞进视图模型)。仅在调用方
+           * 提供时透传, 既有字段的逐字段断言零变化。 */
+          ...(f.names != null ? { names: f.names.slice() } : {}),
+          ...(f.suffix ? { suffix: f.suffix } : {}),
+          ...(f.entity ? { entity: f.entity } : {}),
         })),
         errors: {},
         opts: (s.opts || []).map((o) => ({

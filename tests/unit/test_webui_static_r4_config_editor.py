@@ -34,12 +34,16 @@
   不省/area 闭合与 baseY/单档无有限刻度)、cfgCurveAddPeriod 新档展开、cfgCurveRemovePeriod
   openCurves 序号搬移(删中段后移前移/删尾清键/删空收 curves 段)、cfgCurvePointSet 重建档对象
   (改阈值保速度/省参沿用现值)
-- test_r4_entity_skeleton_battery: R5#171(major) —— 命名实体三骨架 + hubAddEntity 入口:
-  cfgEntityAdd(新增+select 回调/空白名拒绝/同名冲突 toast 且不覆盖)、cfgEntityRename(重建对象
-  保序且值随迁/同名与空白与取消拒绝/冲突拒绝)、cfgEntityRemove(确认删键+after 回调/取消保留/
+- test_r4_entity_skeleton_battery: R5#171(major) + S4-B(P1/P2) —— 命名实体三骨架 + hubAddEntity 入口:
+  cfgEntityAdd/cfgEntityRename 走结构化表单(hero/name 字段/names+suffix 逐字段、空名与冲突由
+  STRUCT_DLG_RULES.nonempty 框内拦、成功回执 _rcOk 且 detail 逐字保留「保存后生效」)且增改仍
+  select 回调/重建对象保序/取消与未改名零写树、cfgEntityRemove(确认删键+after 回调/取消保留/
   无 name 删容器本身——曲线关闭路径)、cfgTrackerRemove 非末站点删后选中回落首项、最后站点删空
   收走 trackers 段且 trackerKey 归 null、cfgRuleGroupDef normalize 补 _rules 后缀且既有后缀不
-  双写、hubAddTracker 入口(prompt 透传 title/prefill/取消与空白零写树/正常喂骨架并选中)
+  双写、hubAddTracker 入口(spec 透传 title/prefill/取消与空白零写树/正常喂骨架并选中)
+- test_r4_expr_try_struct_form_battery: S4-B 修复轮 F1 —— cfgExprTry 真 JS 探测: 桩
+  cfgText/_dlgOpen/api 调真方法, form spec 逐字段钉 hero=原文与 hash 无 rule, 取消零 API
+  零 toast, 成功 POST body 逐字 {text, hash:trim} 且空 hash 落空串
 - test_r4_cfg_flatten_battery: R5#176 —— cfgFlatten 字段树展开: 四种 item.type 全产出
   (field/section/group/subcard)+open 平铺段同级拼接、group_of 分桶(bool→父行 inline/其余→子卡)、
   hidden 单点跳过(顶层与嵌套层)、allowGrouping=false 不再二次分组、_attachGrey greyBy 只在本层
@@ -52,9 +56,11 @@ config_rules.js(真文件并入, 与 config_normalize_parity_support 同口径);
 config_hub 域(bundle 聚合, 尾部 HUB_FIELD_COMPONENT 依赖 CE_FIELD_BASE 先行); 曲线图轴标依赖
 format.js 的 _fmtLadder(单位梯数据单点, 禁另抄)。方法经 window.CONFIG_EDITOR.methods /
 window.CE_FIELD_BASE.methods 取出后 Object.assign 到最小状态 vm —— 方法体之间的 this 互调与
-真实例等价(与 P03/P04 电池同范式)。confirmDialog/_dlgOpen/confirmThreeDialog/promptDialog/toast/
-api/location.reload/window.addEventListener 按 ui_feedback/浏览器契约给桩(_dlgOpen 桩收集 spec 供
-C3/T1/C4 字段级断言)。无 node 静默跳过(与既有 node 电池同口径, 不引入 pytest skip)。
+真实例等价(与 P03/P04 电池同范式)。S4-B 实体电池额外 eval structured_dialog.js / ui_receipt.js
+(取 RULES 单点与真 _rcOk 文案); confirmDialog/_dlgOpen/confirmThreeDialog/toast/api/
+location.reload/window.addEventListener 按 ui_feedback/浏览器契约给桩(_dlgOpen 桩收集 spec 供
+C3/T1/C4/P1/P2 字段级断言, 表单 spec 回 {name: 答案})。无 node 静默跳过(与既有 node 电池同口径,
+不引入 pytest skip)。
 """
 
 import os
@@ -66,6 +72,8 @@ _EDITOR_BUNDLE = bundle_file("config_editor.js")
 _HUB_BUNDLE = bundle_file("config_hub.js")
 _RULES_JS = os.path.join(STATIC_ROOT, "shared", "config_rules.js")
 _FORMAT_JS = os.path.join(STATIC_ROOT, "shared", "format.js")
+_STRUCT_JS = os.path.join(STATIC_ROOT, "shared", "structured_dialog.js")
+_RECEIPT_JS = os.path.join(STATIC_ROOT, "shared", "ui_receipt.js")
 
 # node v24 的 -e 对「顶层 await + require」报 ERR_AMBIGUOUS_MODULE_SYNTAX: 电池体一律包 IIFE
 # (与 P04 add_torrent 电池同款包装; 同步体包进去无副作用)。收尾报告 {ok, total, failed} 逐条带断言名
@@ -742,13 +750,18 @@ ok("全省参 = 原值重建(幂等)", JSON.stringify(vmP.cfgCurvePoints(0, "dow
    JSON.stringify({ "7GiB": { download_speed_limit: "9MiB/s" } }));
 """ + "\n" + _IIFE_CLOSE
 
-# R5#171(major): 命名实体三骨架 + hubAddEntity 入口 ----------------------------------------------
+# R5#171(major) + S4-B(P1/P2): 命名实体三骨架 + hubAddEntity 入口 -------------------------------
 _NODE_ENTITY_PROBE = _IIFE_OPEN + r"""
 const fs = require("fs");
 global.window = {};
 eval(fs.readFileSync(process.argv[1], "utf8"));  // config_editor bundle(CE_FIELD_BASE 先行)
 eval(fs.readFileSync(process.argv[2], "utf8"));  // config_hub bundle(hubAddEntity 入口)
+eval(fs.readFileSync(process.argv[3], "utf8"));  // structured_dialog.js: RULES 单点
+eval(fs.readFileSync(process.argv[4], "utf8"));  // ui_receipt.js: 真 _rcOk 文案
 const M = Object.assign({}, window.CONFIG_EDITOR.methods, window.CONFIG_HUB.methods);
+const RULES = window.AQB_DLG.RULES;
+const conflict = (entity, name) => entity + "「" + name + "」已存在；操作已中止，配置未改动。";
+const detailOf = (done) => done + "，保存后生效，配置树下一轮刷新即反映。";
 
 function makeVm(tree, over) {
   const vm = Object.assign({}, M, {
@@ -763,10 +776,14 @@ function makeVm(tree, over) {
     toast(msg, kind, ms, extra) { vm.toasts.push([msg, kind, extra]); },
     confirms: [],
     async confirmDialog(title, body, opts) { vm.confirms.push([title, opts && opts.okText]); return vm.confirmAnswer !== false; },
-    dlgSpecs: [],
-    async _dlgOpen(spec) { vm.dlgSpecs.push(spec); return vm.confirmAnswer !== false; },
-    prompts: [],
-    async promptDialog(title, value, opts) { vm.prompts.push([title, value, opts]); return vm.promptAnswer; },
+    dlgSpecs: [], dlgAnswer: "NewSite",
+    async _dlgOpen(spec) {
+      vm.dlgSpecs.push(spec);
+      const f = (spec.fields || [])[0];
+      if (!f) return vm.confirmAnswer !== false;  // 确认类骨架: 返回布尔
+      if (vm.dlgAnswer === null || vm.dlgAnswer === undefined || vm.dlgAnswer === false) return false;
+      return { [f.key]: vm.dlgAnswer };  // 表单类骨架: 返回 {name: 输入}
+    },
   }, over);
   return vm;
 }
@@ -774,44 +791,67 @@ const checks = [];
 const ok = (name, cond) => checks.push([name, !!cond]);
 const keysOf = (vm, path) => Object.keys(vm.cfgRaw(path) || {});
 
-// --- cfgEntityAdd ---
+// --- cfgEntityAdd: 表单 spec / 写树 / 回执 ---
 const vm1 = makeVm({ config: { trackers: {} } });
 const sel1 = [];
-ok("新增: 成功返回真", vm1.cfgEntityAdd({ path: ["config", "trackers"], name: "  NewSite  ", label: "站点",
+vm1.dlgAnswer = "  NewSite  ";
+ok("新增: 成功返回真", await vm1.cfgEntityAdd({ path: ["config", "trackers"], name: "", label: "站点",
   initial: { tags: [] }, select: (n, o) => sel1.push([n, o]) }) === true);
+const as = vm1.dlgSpecs[0];
+ok("新增: form spec 逐字段钉住", as.cls === "form" && as.tone === "neutral" && as.title === "新增配置" &&
+   as.hero.kind === "name" && as.hero.text === "站点" && as.fields[0].key === "name" &&
+   as.fields[0].label === "名称" && as.fields[0].rule === "nonempty" &&
+   JSON.stringify(as.fields[0].names) === "[]" && as.fields[0].entity === "站点" && as.ok.text === "添加");
 ok("新增: 键 trim 后写树带初值", JSON.stringify(vm1.cfgRaw(["config", "trackers", "NewSite"])) === JSON.stringify({ tags: [] }));
 ok("新增: select 回调(新名, null)", JSON.stringify(sel1) === JSON.stringify([["NewSite", null]]));
-ok("新增: 空白名拒绝", vm1.cfgEntityAdd({ path: ["config", "trackers"], name: "   ", label: "站点" }) === false &&
-   keysOf(vm1, ["config", "trackers"]).join(",") === "NewSite");
+ok("新增: 成功回执走 _rcOk 且 detail 保留保存后生效", vm1.toasts.length === 1 &&
+   vm1.toasts[0][0] === "站点「NewSite」已新增" && vm1.toasts[0][1] === "ok" &&
+   vm1.toasts[0][2].detail === detailOf("站点「NewSite」已新增"));
+vm1.dlgAnswer = "   ";
+vm1.toasts = [];
+ok("新增: 空白名拒绝", await vm1.cfgEntityAdd({ path: ["config", "trackers"], name: "   ", label: "站点" }) === false &&
+   keysOf(vm1, ["config", "trackers"]).join(",") === "NewSite" && vm1.toasts.length === 0);
+ok("新增: 空名框内规则文案", RULES.nonempty("", {}) === "不能为空");
 vm1.cfgRaw(["config", "trackers", "NewSite"]).marker = 1;
 vm1.toasts = [];
-ok("新增: 同名冲突拒绝且不覆盖", vm1.cfgEntityAdd({ path: ["config", "trackers"], name: "NewSite", label: "站点",
-  initial: {} }) === false && vm1.cfgRaw(["config", "trackers", "NewSite"]).marker === 1 &&
-   vm1.toasts.length === 1 && vm1.toasts[0][1] === "error" && vm1.toasts[0][0].indexOf("名称冲突") >= 0);
+vm1.dlgAnswer = "NewSite";
+ok("新增: 同名冲突拒绝且不覆盖(框内规则 + 防御短路, 无 toast)",
+   await vm1.cfgEntityAdd({ path: ["config", "trackers"], name: "NewSite", label: "站点", initial: {} }) === false &&
+   vm1.cfgRaw(["config", "trackers", "NewSite"]).marker === 1 && vm1.toasts.length === 0);
+ok("新增: 冲突文案去 cfg 术语且保留中止语义",
+   RULES.nonempty("NewSite", { names: ["NewSite"], entity: "站点" }) === conflict("站点", "NewSite"));
 
-// --- cfgEntityRename: 重建对象保序 ---
-const vm2 = makeVm({ config: { trackers: { A: { v: "1" }, C: { v: "2" } } }, });
+// --- cfgEntityRename: 重建对象保序 + 表单 spec + 框内冲突 ---
+const vm2 = makeVm({ config: { trackers: { A: { v: "1" }, C: { v: "2" } } } });
 vm2.cfg.trackerKey = "A";
-vm2.promptAnswer = " B ";
+vm2.dlgAnswer = " B ";
 ok("重命名: 成功返回真", await vm2.cfgTrackerRename("A") === true);
+const rs = vm2.dlgSpecs[0];
+ok("重命名: form spec 逐字段钉住(hero=旧名/names 排除旧名)", rs.cls === "form" && rs.title === "重命名站点配置" &&
+   rs.hero.kind === "name" && rs.hero.text === "A" && rs.fields[0].value === "A" &&
+   JSON.stringify(rs.fields[0].names) === "[\"C\"]" && rs.fields[0].entity === "站点" && rs.ok.text === "重命名");
 ok("重命名: 重建对象保序(B 占原 A 位)", JSON.stringify(keysOf(vm2, ["config", "trackers"])) === JSON.stringify(["B", "C"]));
 ok("重命名: 值随迁", JSON.stringify(vm2.cfgRaw(["config", "trackers", "B"])) === JSON.stringify({ v: "1" }));
 ok("重命名: 选中键同步到新名", vm2.cfg.trackerKey === "B");
-vm2.promptAnswer = "B";
+ok("重命名: 成功回执走 _rcOk 且 detail 保留保存后生效", vm2.toasts.some((t) => t[0] === "站点已重命名为「B」" &&
+   t[1] === "ok" && t[2].detail === detailOf("站点已重命名为「B」")));
+vm2.dlgAnswer = "B";
 ok("重命名: 同名拒绝(无变化)", await vm2.cfgTrackerRename("B") === false &&
    JSON.stringify(keysOf(vm2, ["config", "trackers"])) === JSON.stringify(["B", "C"]));
-vm2.promptAnswer = "   ";
+ok("旧名豁免冲突规则", RULES.nonempty("B", { names: ["C"], entity: "站点" }) === "");
+vm2.dlgAnswer = "   ";
 ok("重命名: 空白名拒绝", await vm2.cfgTrackerRename("B") === false);
-vm2.promptAnswer = null;
+vm2.dlgAnswer = false;
 ok("重命名: 取消拒绝", await vm2.cfgTrackerRename("B") === false);
-vm2.promptAnswer = "C";
+vm2.dlgAnswer = "C";
 vm2.toasts = [];
-ok("重命名: 冲突拒绝 + toast", await vm2.cfgTrackerRename("B") === false &&
-   keysOf(vm2, ["config", "trackers"]).join(",") === "B,C" &&
-   vm2.toasts.some((t) => t[0].indexOf("名称冲突") >= 0));
+ok("重命名: 冲突拒绝(框内规则 + 防御短路, 无 toast)", await vm2.cfgTrackerRename("B") === false &&
+   keysOf(vm2, ["config", "trackers"]).join(",") === "B,C" && vm2.toasts.length === 0);
+ok("重命名: 冲突文案去 cfg 术语且保留中止语义",
+   RULES.nonempty("C", { names: ["C"], entity: "站点" }) === conflict("站点", "C"));
 // 规则重命名同骨架: 保序
 const vm2r = makeVm({ config: { mygroup_rules: { r1: { enabled: "true" }, r0: { enabled: "false" } } } });
-vm2r.promptAnswer = "r2";
+vm2r.dlgAnswer = "r2";
 ok("规则重命名: 同骨架保序", await vm2r.cfgRuleRename("mygroup_rules", "r1") === true &&
    JSON.stringify(keysOf(vm2r, ["config", "mygroup_rules"])) === JSON.stringify(["r2", "r0"]));
 
@@ -852,15 +892,23 @@ vm3c.confirmAnswer = false;
 await vm3c.cfgEntityRemove({ path: ["config", "global_speed_limit_curve"], title: "t", body: "b" });
 ok("无 name 删除: 取消保留整段", vm3c.cfgExists(["config", "global_speed_limit_curve"]) === true);
 
-// --- _rules 后缀 normalize(补后缀; 既有后缀不双写) ---
+// --- _rules 后缀 normalize(补后缀; 既有后缀不双写; 框内归一判冲突) ---
 const vm4 = makeVm({ config: {} });
-ok("规则集新增: 补 _rules 后缀", vm4.cfgEntityAdd({ ...vm4.cfgRuleGroupDef(""), name: "mygroup" }) === true &&
+vm4.dlgAnswer = "mygroup";
+ok("规则集新增: 补 _rules 后缀", await vm4.cfgEntityAdd({ ...vm4.cfgRuleGroupDef("") }) === true &&
    vm4.cfgExists(["config", "mygroup_rules"]) === true && vm4.cfg.ruleGroupKey === "mygroup_rules");
-ok("规则集新增: 既有后缀不双写", vm4.cfgEntityAdd({ ...vm4.cfgRuleGroupDef(""), name: "other_rules" }) === true &&
+ok("规则集新增: spec 带 suffix=_rules 供框内归一", vm4.dlgSpecs[0].fields[0].suffix === "_rules" &&
+   vm4.dlgSpecs[0].fields[0].entity === "规则集");
+vm4.dlgAnswer = "other_rules";
+ok("规则集新增: 既有后缀不双写", await vm4.cfgEntityAdd({ ...vm4.cfgRuleGroupDef("") }) === true &&
    vm4.cfgExists(["config", "other_rules"]) === true && !vm4.cfgExists(["config", "other_rules_rules"]));
 vm4.toasts = [];
-ok("规则集新增: 规范名冲突也拒绝", vm4.cfgEntityAdd({ ...vm4.cfgRuleGroupDef(""), name: "mygroup" }) === false &&
-   vm4.toasts.length === 1);
+vm4.dlgAnswer = "mygroup";
+ok("规则集新增: 规范名冲突也拒绝(无 toast)", await vm4.cfgEntityAdd({ ...vm4.cfgRuleGroupDef("") }) === false &&
+   vm4.toasts.length === 0);
+ok("规则集: 输入名归一后判冲突(去 cfg 术语)",
+   RULES.nonempty("mygroup", { names: ["mygroup_rules"], suffix: "_rules", entity: "规则集" }) ===
+   conflict("规则集", "mygroup"));
 // 删除规则集: after 回落首项
 const vm4r = makeVm({ config: { a_rules: {}, b_rules: {} } });
 vm4r.cfg.ruleGroupKey = "b_rules";
@@ -882,23 +930,79 @@ ok("规则删除: ctx.hero=规则名 + 入口 okText 差异保留", vm4rr.dlgSpe
 ok("规则删除: foot 剥句号再拼、统一句号收尾", vm4rr.dlgSpecs[0].blocks[0].foot ===
    "该规则的条件与动作配置将一并移除；保存后生效。");
 
-// --- hubAddEntity 入口(命名交互单点, cfgEntityAdd 只收骨架) ---
+// --- hubAddEntity 入口(唯一新增调用方, 只透传文案/prefill) ---
 const vm5 = makeVm({ config: { trackers: {} } });
-vm5.promptAnswer = "NewB";
+vm5.dlgAnswer = "NewB";
 await vm5.hubAddTracker("pref");
-ok("入口: prompt 带标题与预填词", vm5.prompts.length === 1 && vm5.prompts[0][0] === "新增站点配置" &&
-   vm5.prompts[0][1] === "pref");
+ok("入口: spec 透传标题与预填词", vm5.dlgSpecs.length === 1 && vm5.dlgSpecs[0].title === "新增站点配置" &&
+   vm5.dlgSpecs[0].fields[0].value === "pref" && vm5.dlgSpecs[0].fields[0].placeholder === "站点名(如 HHan)");
 ok("入口: 正常喂骨架并选中", vm5.cfgExists(["config", "trackers", "NewB"]) === true && vm5.cfg.trackerKey === "NewB");
-vm5.promptAnswer = null;
+ok("入口: 成功回执保留保存后生效", vm5.toasts.some((t) => t[0] === "站点「NewB」已新增" &&
+   t[2].detail === detailOf("站点「NewB」已新增")));
+vm5.dlgAnswer = false;
 await vm5.hubAddTracker();
 ok("入口: 取消零写树", keysOf(vm5, ["config", "trackers"]).join(",") === "NewB");
-vm5.promptAnswer = "   ";
+vm5.dlgAnswer = "   ";
 await vm5.hubAddTracker();
 ok("入口: 空白名零写树", keysOf(vm5, ["config", "trackers"]).join(",") === "NewB");
-vm5.promptAnswer = "NewB";
+vm5.dlgAnswer = "NewB";
 vm5.toasts = [];
 await vm5.hubAddTracker();
-ok("入口: 重复名经骨架查重拒绝", vm5.toasts.some((t) => t[0].indexOf("名称冲突") >= 0));
+ok("入口: 重复名经骨架查重拒绝(无 toast)", keysOf(vm5, ["config", "trackers"]).join(",") === "NewB" &&
+   vm5.toasts.length === 0);
+""" + "\n" + _IIFE_CLOSE
+
+# S4-B 修复轮 F1: cfgExprTry 结构化表单真调用接线 -----------------------------------------------
+_NODE_EXPR_TRY_PROBE = _IIFE_OPEN + r"""
+const fs = require("fs");
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));  // config_rules.js(真 cfgExprTry)
+const M = Object.assign({}, window.CONFIG_RULES.methods);
+const RAW = "(tor.size >= 1GiB)  &&  tor.name contains 'X'";
+const PATH = ["config", "example_rules", "r1", "conditions", 0, "expr"];
+
+function makeVm(answer) {
+  return Object.assign({}, M, {
+    pathCalls: [], specs: [], apiCalls: [], toasts: [],
+    cfgText(p, d) { this.pathCalls.push([p, d]); return RAW; },
+    async _dlgOpen(spec) { this.specs.push(spec); return answer; },
+    async api(url, opts) {
+      this.apiCalls.push([url, opts]);
+      return { ok: true, value: null, used: ["tor.size", "tor.name"], trace: [] };
+    },
+    toast(msg, kind, ms, extra) { this.toasts.push([msg, kind, extra]); },
+  });
+}
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+
+// 取消: 骨架结算 false -> 直接 return, 零请求零 toast
+const vmCancel = makeVm(false);
+await vmCancel.cfgExprTry(PATH);
+const spec = vmCancel.specs[0];
+ok("取消: 只开一次表单且零 API 零 toast", vmCancel.specs.length === 1 &&
+   vmCancel.apiCalls.length === 0 && vmCancel.toasts.length === 0);
+ok("取消: cfgText 路径与缺省值透传", JSON.stringify(vmCancel.pathCalls[0]) === JSON.stringify([PATH, ""]));
+ok("表单 spec 逐字段钉住(hero=原文/hash 无 rule)", spec.cls === "form" &&
+   spec.tone === "neutral" && spec.title === "表达式试算" && spec.hero.kind === "name" &&
+   spec.hero.text === RAW && spec.fields.length === 1 &&
+   Object.keys(spec.fields[0]).join(",") === "key,label,placeholder" &&
+   spec.fields[0].key === "hash" && spec.fields[0].label === "种子 hash" &&
+   spec.fields[0].placeholder === "种子 hash(留空 = 只校验语法与取值名)" && spec.ok.text === "试算");
+
+// 成功: 消费 input.hash(trim) 且 POST body 逐字只带 text/hash
+const vmOk = makeVm({ hash: "  abcdef  " });
+await vmOk.cfgExprTry(PATH);
+ok("成功: POST 路径/method/body 逐字", vmOk.apiCalls.length === 1 &&
+   vmOk.apiCalls[0][0] === "/api/expr/eval" && vmOk.apiCalls[0][1].method === "POST" &&
+   vmOk.apiCalls[0][1].body === JSON.stringify({ text: RAW, hash: "abcdef" }));
+ok("成功: 校验通过 toast 语义不变", vmOk.toasts.length === 1 &&
+   vmOk.toasts[0][0] === "校验通过" && vmOk.toasts[0][1] === "ok");
+
+const vmEmpty = makeVm({});
+await vmEmpty.cfgExprTry(PATH);
+ok("空 hash: body hash 为空串", vmEmpty.apiCalls.length === 1 &&
+   vmEmpty.apiCalls[0][1].body === JSON.stringify({ text: RAW, hash: "" }));
 """ + "\n" + _IIFE_CLOSE
 
 # R5#176: cfgFlatten 字段树展开 ------------------------------------------------------------------
@@ -1041,9 +1145,15 @@ def test_r4_curve_editor_battery():
 
 
 def test_r4_entity_skeleton_battery():
-    """R5#171(major): 命名实体三骨架(增/改/删保序与查重) + hubAddEntity 入口 + _rules normalize"""
-    report = _run_probe(_NODE_ENTITY_PROBE, _EDITOR_BUNDLE, _HUB_BUNDLE)
+    """R5#171 + S4-B: 命名实体三骨架(增改表单/框内冲突/删除保序) + hubAddEntity 入口 + _rules normalize"""
+    report = _run_probe(_NODE_ENTITY_PROBE, _EDITOR_BUNDLE, _HUB_BUNDLE, _STRUCT_JS, _RECEIPT_JS)
     _assert_battery(report, "命名实体三骨架电池")
+
+
+def test_r4_expr_try_struct_form_battery():
+    """S4-B F1: cfgExprTry 真 JS 探测 —— 表单 spec/取消零请求/POST body 逐字/空 hash"""
+    report = _run_probe(_NODE_EXPR_TRY_PROBE, _RULES_JS)
+    _assert_battery(report, "表达式试算表单电池")
 
 
 def test_r4_cfg_flatten_battery():

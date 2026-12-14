@@ -4,7 +4,7 @@ shared/structured_dialog.js 与 shared/ui_receipt.js, 本文件逐函数复刻�
 前端、不启浏览器), 用固定目标集与固定 spec 逐字段钉住形状与文案。
 
 复刻面: 视图模型 base 默认值 + chips 截断(站点 3 / 路径 2) + 主对象分段; 四类形态
-(confirm/form/notice/progress)逐字段; 即时校验五规则(nonempty/nonneg/hours/global/urls)
+(confirm/form/notice/progress)逐字段; 即时校验规则(nonempty 含命名冲突/nonneg/hours/global/urls)
 填 errors 并禁用确认钮; 回执三档(成功/失败三子档/部分); 主对象与元信息取数复用
 selection.js 的 selSizeSummaryOf 与 delete_flow.js 的 _deleteMembers/_partialGroupsOf,
 对照测试在同一批目标上断言与 _deleteView 的 hero.kind/hero.text/meta 逐字段相同。
@@ -30,6 +30,7 @@ selection.js 的 selSizeSummaryOf 与 delete_flow.js 的 _deleteMembers/_partial
 - test_probe_progress_background_close: S2-C 批 A 探测进行中 —— progress/tone 与单钮视图字段逐态; 点确认保留收口人、Esc 撤待续的行为由 test_r4_relocate_confirm_rows 电池与 e2e 断言
 - test_partial_move_expand_undo: S2-C 批 A 部分组补全 —— 默认不补全的 error 块与左钮, 补全/撤销逐字段重算(hero/块/左钮/确认)与选中集并集一致
 - test_form_validation_failure_keeps_open_preserves_input: S4 表单类验收(§4.1) —— 校验失败不关框、输入保留: D6/D8/D7/D9 非法值只填 errors+禁用确认钮+tip 首条错误, 字段值原样保留, dlgOk 在禁用时只重跑校验不结算(框仍开); 改正后从 base 复位确认钮, dlgOk 才结算字段值
+- test_s4b_form_fields_five_entries: S4-B 波4 余下五表单逐字段 —— P5 多行 urls + 实时 help 计数(空值禁用/非法逐条报错)、P4 savePath 预填 + nonempty、P1/P2 name 字段 names+suffix 冲突在框内(归一化坐标/旧名豁免)、P3 hash 可选无 rule; 各框合法/非法样例逐条钉住
 """
 
 GIB = 2**30
@@ -371,6 +372,16 @@ def dlg_view(spec):
                     "help": f.get("help") or "",
                     "multiline": bool(f.get("multiline")),
                     "rule": f.get("rule") or "",
+                    # S4-B: 命名冲突规则入参(纯数据), 仅在调用方提供时透传
+                    **({
+                        "names": list(f["names"])
+                    } if f.get("names") is not None else {}),
+                    **({
+                        "suffix": f["suffix"]
+                    } if f.get("suffix") else {}),
+                    **({
+                        "entity": f["entity"]
+                    } if f.get("entity") else {}),
                 } for f in (s.get("fields") or [])
             ],
         "errors": {},
@@ -424,8 +435,15 @@ def dlg_validate(view):
     """structured_dialog.js dlgValidate + STRUCT_DLG_RULES 复刻: 错误填 errors, 首条禁用确认钮。"""
     import re
     rules = {
+        # nonempty 同时承载命名冲突: names 是既有键集合, suffix 把输入归一到名集合坐标
         "nonempty":
-            lambda val, f: "" if val else "不能为空",
+            lambda val, f: (
+                "不能为空" if not val else (
+                    f"{f.get('entity') or '名称'}「{val}」已存在；操作已中止，配置未改动。" if f.get("names") and
+                    ((val + f["suffix"]
+                      if f.get("suffix") and not val.endswith(f["suffix"]) else val) in f["names"]) else ""
+                )
+            ),
         "nonneg":
             lambda val, f: ""
             if val == "" or re.fullmatch(r"\d+(\.\d+)?", val) else "需为非负数字" + (f"({f['unit']})" if f["unit"] else ""),
@@ -1701,3 +1719,183 @@ def test_form_validation_failure_keeps_open_preserves_input():
         assert v["ok"] == {"text": ok_text, "disabled": False, "tip": ""}, f"{title}: 改正后确认钮未复位"
         settled = {f["key"]: str(f["value"]).strip() for f in v["fields"]}
         assert settled == want_result, f"{title}: 结算字段值不符: {settled} != {want_result}"
+
+
+def test_s4b_form_fields_five_entries():
+    """S4-B 五表单逐字段: P5 urls 多行/实时计数, P4 savePath, P1/P2 name 冲突, P3 hash 可选。"""
+    import re
+
+    conflict = lambda entity, name: f"{entity}「{name}」已存在；操作已中止，配置未改动。"
+
+    # ---- P5 添加 tracker: 多行字段 + urls 逐条校验 + help 实时计数(空值禁用确认钮) ----
+    p5 = dlg_view(
+        base_spec(
+            cls="form",
+            title="添加 Tracker",
+            hero={
+                "kind": "name",
+                "text": "Alpha.Show.S01E01.1080p-GROUP"
+            },
+            fields=[
+                {
+                    "key": "urls",
+                    "label": "Tracker 地址",
+                    "multiline": True,
+                    "placeholder": "每行一条，逗号分隔也认",
+                    "value": "",
+                    "help": "",
+                    "rule": "urls",
+                }
+            ],
+            ok={
+                "text": "添加",
+                "disabled": True,
+                "tip": "至少填一条 tracker 地址"
+            },
+        )
+    )
+    assert p5["hero"]["text"] == "Alpha.Show.S01E01.1080p-GROUP"
+    assert p5["fields"][0]["multiline"] is True and p5["fields"][0]["rule"] == "urls"
+    assert p5["ok"] == {"text": "添加", "disabled": True, "tip": "至少填一条 tracker 地址"}
+
+    def tracker_recompute(v):
+        """drawer_files.js::trackerAdd 的 dlgActs.recompute 复刻: 条数回写 help 与确认钮。"""
+        f = v["fields"][0]
+        n = len([x for x in re.split(r"[\s,]+", str(f["value"] or "")) if x])
+        f["help"] = f"将添加 {n} 条" if n else ""
+        v["ok"]["disabled"] = not n
+        v["ok"]["tip"] = "" if n else "至少填一条 tracker 地址"
+        return n
+
+    p5["_okBase"] = dict(p5["ok"])
+    assert tracker_recompute(p5) == 0 and p5["fields"][0]["help"] == "" and p5["ok"]["disabled"] is True
+    p5["fields"][0]["value"] = "https://ok.example/a\nbad.example"  # 逐条: 第二条缺协议头
+    dlg_validate(p5)
+    assert p5["errors"]["urls"] == "第 2 条不像 tracker 地址(缺少协议头)"
+    assert p5["ok"]["disabled"] is True and p5["ok"]["tip"] == p5["errors"]["urls"]
+    p5["fields"][0]["value"] = "https://a.example/x\nhttps://b.example/y, udp://c.example:80/z"
+    dlg_validate(p5)
+    assert p5["errors"] == {} and tracker_recompute(p5) == 3
+    assert p5["fields"][0]["help"] == "将添加 3 条" and p5["ok"]["disabled"] is False and p5["ok"]["tip"] == ""
+
+    # ---- P4 改分类路径: 主对象=分类名, savePath 预填现值 + nonempty 框内校验 ----
+    p4 = dlg_view(
+        base_spec(
+            cls="form",
+            title="修改分类保存路径",
+            hero={
+                "kind": "name",
+                "text": "纪录片"
+            },
+            fields=[
+                {
+                    "key": "savePath",
+                    "label": "保存路径",
+                    "value": "D:\\Torrents\\TV",
+                    "placeholder": "如 D:\\Torrents\\TV",
+                    "rule": "nonempty",
+                }
+            ],
+            ok={"text": "保存"},
+        )
+    )
+    assert p4["hero"]["text"] == "纪录片" and p4["fields"][0]["value"] == "D:\\Torrents\\TV"
+    assert p4["fields"][0]["rule"] == "nonempty"
+    p4["_okBase"] = dict(p4["ok"])
+    p4["fields"][0]["value"] = "   "
+    dlg_validate(p4)
+    assert p4["errors"]["savePath"] == "不能为空" and p4["ok"]["disabled"] is True
+    p4["fields"][0]["value"] = "D:\\Torrents\\TV2"
+    dlg_validate(p4)
+    assert p4["errors"] == {} and p4["ok"] == {"text": "保存", "disabled": False, "tip": ""}
+
+    # ---- P1/P2 命名实体: names 走字段对象; 旧名豁免, 后缀归一后判冲突 ----
+    p1 = dlg_view(
+        base_spec(
+            cls="form",
+            title="重命名站点配置",
+            hero={
+                "kind": "name",
+                "text": "A"
+            },
+            fields=[{
+                "key": "name",
+                "label": "名称",
+                "value": "A",
+                "rule": "nonempty",
+                "names": ["C"],
+                "entity": "站点",
+            }],
+            ok={"text": "重命名"},
+        )
+    )
+    f1 = p1["fields"][0]
+    assert f1["names"] == ["C"] and f1["entity"] == "站点" and "suffix" not in f1
+    p1["_okBase"] = dict(p1["ok"])
+    f1["value"] = "A"  # 旧名已从 names 排除 => 同名不算冲突(操作中止走调用方短路)
+    dlg_validate(p1)
+    assert p1["errors"] == {}
+    f1["value"] = "C"
+    dlg_validate(p1)
+    assert p1["errors"]["name"] == conflict("站点", "C")
+    assert p1["ok"]["disabled"] is True and p1["ok"]["tip"] == conflict("站点", "C")
+    f1["value"] = ""
+    dlg_validate(p1)
+    assert p1["errors"]["name"] == "不能为空"
+    f1["value"] = "B"
+    dlg_validate(p1)
+    assert p1["errors"] == {} and p1["ok"]["disabled"] is False
+
+    p2 = dlg_view(
+        base_spec(
+            cls="form",
+            title="新增规则集",
+            fields=[
+                {
+                    "key": "name",
+                    "label": "名称",
+                    "value": "",
+                    "rule": "nonempty",
+                    "names": ["example_rules"],
+                    "suffix": "_rules",
+                    "entity": "规则集",
+                }
+            ],
+            ok={"text": "添加"},
+        )
+    )
+    f2 = p2["fields"][0]
+    assert f2["suffix"] == "_rules" and f2["names"] == ["example_rules"]
+    p2["_okBase"] = dict(p2["ok"])
+    f2["value"] = "example"  # 输入名归一为 example_rules 后命中
+    dlg_validate(p2)
+    assert p2["errors"]["name"] == conflict("规则集", "example")
+    f2["value"] = "other"
+    dlg_validate(p2)
+    assert p2["errors"] == {} and p2["ok"]["disabled"] is False
+
+    # ---- P3 表达式试算: hero=原文, hash 可选无 rule, 任意输入都不拦(取消不发请求由调用方保证) ----
+    p3 = dlg_view(
+        base_spec(
+            cls="form",
+            title="表达式试算",
+            hero={
+                "kind": "name",
+                "text": "(tor.size >= 1GiB)"
+            },
+            fields=[{
+                "key": "hash",
+                "label": "种子 hash",
+                "placeholder": "种子 hash(留空 = 只校验语法与取值名)"
+            }],
+            ok={"text": "试算"},
+        )
+    )
+    assert p3["hero"]["text"] == "(tor.size >= 1GiB)"
+    assert len(p3["fields"]) == 1 and p3["fields"][0]["key"] == "hash"
+    assert p3["fields"][0]["rule"] == "" and "names" not in p3["fields"][0]
+    for val in ("", "not-a-hash", "h1"):
+        p3["fields"][0]["value"] = val
+        p3["_okBase"] = dict(p3["ok"])
+        dlg_validate(p3)
+        assert p3["errors"] == {} and p3["ok"]["disabled"] is False, f"P3 hash 不应被拦: {val}"

@@ -181,18 +181,22 @@ window.CONFIG_RULES = {
      * 取消/关闭对话框一律不发请求(与项目其它确认/输入原语同口径)。 */
     async cfgExprTry(path) {
       const text = this.cfgText(path, "");
-      const input = await this.promptDialog("表达式试算", "", {
-        placeholder: "种子 hash(留空 = 只校验语法与取值名)",
-        okText: "试算",
+      /* S4(P3): 表单类走结构化骨架 —— 主对象=表达式原文, hash 字段可选(无 rule);
+       * 取消 / 遮罩 / Esc 由骨架结算 false, 这里直接 return, 不发 /api/expr/eval 请求。 */
+      const input = await this._dlgOpen({
+        cls: "form", tone: "neutral", title: "表达式试算",
+        hero: { kind: "name", text },
+        fields: [{ key: "hash", label: "种子 hash", placeholder: "种子 hash(留空 = 只校验语法与取值名)" }],
+        ok: { text: "试算" },
       });
-      if (input === null || input === undefined) return;
+      if (!input) return;
       let data;
       try {
         data = await this.api("/api/expr/eval", {
           method: "POST",
           body: JSON.stringify({
             text: text,
-            hash: String(input || "").trim()
+            hash: String(input.hash || "").trim()
           }),
         });
       } catch (e) {

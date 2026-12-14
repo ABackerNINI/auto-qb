@@ -15,21 +15,46 @@ const TRACKER_REMOVE_TXT = {
   done: "tracker 已删除",
 };
 
+/* 添加 tracker 表单文案(S4-B/P5): 主对象=种子名, 地址多行输入; 实时计数走字段 help 的
+ * recompute(框内), 空值与非法地址由 STRUCT_DLG_RULES(urls) 在框内即时拦, 关框后不再 toast。 */
+const TRACKER_ADD_TXT = {
+  title: "添加 Tracker",
+  label: "Tracker 地址",
+  placeholder: "每行一条，逗号分隔也认",
+  ok: "添加",
+  emptyTip: "至少填一条 tracker 地址",
+  count: (n) => `将添加 ${n} 条`,
+  done: (n) => (n > 1 ? `已添加 ${n} 条 tracker` : "tracker 已添加"),
+};
+const TRACKER_URL_SPLIT = /[\s,]+/;
+
 Object.assign(window.AQB_DRAWER.methods, {
     /* ---------------- 抽屉 Tracker 页签编辑(D 轮): 添加/删除 ---------------- */
     async trackerAdd() {
       const hash = this.drawer.hash;
       if (!hash) return;
-      const raw = await this.promptDialog("添加 Tracker", "", {
-        placeholder: "announce URL（多条用换行/逗号分隔）", okText: "添加",
+      const t = TRACKER_ADD_TXT;
+      /* S4(D5/P5): 表单类走结构化骨架 —— 多行地址字段 rule:urls 框内逐条校验; 条数随输入
+       * 由 recompute 回写 help(空值禁用确认钮), 不在关框后再算/再提示。 */
+      const res = await this._dlgOpen({
+        cls: "form", tone: "neutral", title: t.title,
+        hero: { kind: "name", text: this.drawerTitle ? this.drawerTitle() : hash },
+        fields: [{ key: "urls", label: t.label, multiline: true, placeholder: t.placeholder, help: "", rule: "urls" }],
+        ok: { text: t.ok, disabled: true, tip: t.emptyTip },
+        dlgActs: {
+          recompute: (dlg) => {
+            const f = dlg.fields[0];
+            const n = String(f.value == null ? "" : f.value).split(TRACKER_URL_SPLIT).filter(Boolean).length;
+            f.help = n ? t.count(n) : "";
+            dlg.ok.disabled = !n;
+            dlg.ok.tip = n ? "" : t.emptyTip;
+          },
+        },
       });
-      if (raw === null) return;
-      const urls = raw.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
-      if (!urls.length) {
-        this.toast("tracker 为空", "warn", null, { detail: "请至少输入一条 announce URL" });
-        return;
-      }
-      await this._editPost(hash, "trackers/add", { urls }, urls.length > 1 ? `已添加 ${urls.length} 条 tracker` : "tracker 已添加");
+      if (!res) return;
+      const urls = String(res.urls || "").split(TRACKER_URL_SPLIT).map((s) => s.trim()).filter(Boolean);
+      if (!urls.length) return;  // 框内已拦空值, 这里只作防御, 不再关框后 toast
+      await this._editPost(hash, "trackers/add", { urls }, t.done(urls.length));
     },
     async trackerRemove(url) {
       // url 为 mask 值(详情 API 只回 mask), 后端当场重取原文比对后再删

@@ -14,6 +14,20 @@ const CFG_ENT_TXT = {
   doneDetail: (label) => `${label}已从配置中移除，${CFG_ENT_TXT.saveAfter}，配置树下一轮刷新即反映。`,
 };
 
+/* 命名实体增/改表单文案(S4-B/P1/P2): 名称冲突的判据在 STRUCT_DLG_RULES.nonempty 单点,
+ * 名集合经字段对象传入; 这里只放文案。成功回执走 _rcOk 单点, detail 逐字保留「保存后生效」,
+ * 不用 helper 的默认尾句覆盖旧原因(S4-A 的教训)。 */
+const CFG_NAME_TXT = {
+  fieldLabel: "名称",
+  okAdd: "添加",
+  okRename: "重命名",
+  verbAdd: (label) => `新增${label}`,
+  verbRename: (label) => `重命名${label}`,
+  added: (label, name) => `${label}「${name}」已新增`,
+  renamed: (label, name) => `${label}已重命名为「${name}」`,
+  detail: (done) => `${done}，${CFG_ENT_TXT.saveAfter}，配置树下一轮刷新即反映。`,
+};
+
 Object.assign(window.CONFIG_EDITOR.methods, {
 
     /* ---------------------------------------------------------- 命名实体增/改/删(单点骨架)
@@ -35,38 +49,73 @@ Object.assign(window.CONFIG_EDITOR.methods, {
      *   title / body / okText: 重命名与删除对话框的文案
      * }
      *
-     * 入口分工: 增的命名交互在 config_hub.js 的 hubAddEntity(唯一调用方); 改 / 删的入口留在
-     * 本文件(模板直接调 cfg*Rename / cfg*Remove)。两侧都只把 def 交给这三个骨架, 骨架只有一份。
+     * 入口分工: 增 / 改的命名交互(开框 + 空名 + 查重)现在都在本文件的 cfgEntityAdd /
+     * cfgEntityRename(S4-B), 唯一新增调用方 config_hub.js::hubAddEntity 只透传文案 / 初始值;
+     * 删的入口仍在本文件(模板直接调 cfg*Remove)。三骨架只有一份。
      */
-    cfgEntityAdd(def) {
-      let name = String(def.name || "").trim();
+    async cfgEntityAdd(def) {
+      /* S4(D2/P2): 新增命名交互收进本骨架(唯一调用方 hubAddEntity 只透传文案/prefill)。
+       * 名集合与后缀走字段对象, 空名/冲突在框内由 STRUCT_DLG_RULES.nonempty 即时拦。 */
+      const raw = this.cfgRaw(def.path);
+      const names = raw && typeof raw === "object" && !Array.isArray(raw) ? Object.keys(raw) : [];
+      const t = CFG_NAME_TXT;
+      const label = def.label || "配置";
+      const res = await this._dlgOpen({
+        cls: "form", tone: "neutral", title: def.title || "新增配置",
+        hero: { kind: "name", text: label },
+        fields: [{
+          key: "name", label: t.fieldLabel, value: String(def.prefill || def.name || ""),
+          placeholder: def.placeholder || "", rule: "nonempty",
+          names, suffix: def.nameSuffix || "", entity: label,
+        }],
+        ok: { text: def.okText || t.okAdd },
+      });
+      if (!res) return false;
+      let name = String(res.name == null ? "" : res.name).trim();
       if (def.normalize) name = def.normalize(name);
       if (!name) return false;
       const path = [...def.path, name];
-      if (this.cfgExists(path)) {
-        this.toast(`名称冲突: ${def.label}「${name}」已存在`, "error", null, { detail: `cfg 树同名键 ${name} 已存在，继续会覆盖既有条目；操作已中止，配置未改动。` });
-        return false;
-      }
+      if (this.cfgExists(path)) return false;  // 框内已拦冲突, 这里只作防御(操作中止, 配置未改动)
       this.cfgSetPath(path, def.initial);
       if (def.select) def.select(name, null);
+      // 补成功回执: _rcOk 单点, detail 逐字保留「保存后生效」旧说明
+      const done = t.added(label, name);
+      const rc = window.AQB_RECEIPT._rcOk(t.verbAdd(label), done);
+      rc.detail = t.detail(done);
+      this.toast(rc.title, "ok", 2500, { detail: rc.detail });
       return true;
     },
     async cfgEntityRename(def) {
-      const input = await this.promptDialog(def.title, def.name, { okText: def.okText || "重命名" });
-      if (input === null || input === undefined) return false;
-      const name = String(input).trim();
-      if (!name || name === def.name) return false;
+      /* S4(D1/P1): 重命名走结构化表单 —— 主对象=旧名, 名称字段 rule:nonempty;
+       * 除旧名外的既有键经 f.names 传入做框内冲突校验, 无「同名也算冲突」的误拦。 */
       const container = this.cfgRaw(def.path);
+      const names = container && typeof container === "object" && !Array.isArray(container)
+        ? Object.keys(container).filter((k) => k !== def.name) : [];
+      const t = CFG_NAME_TXT;
+      const label = def.label || "配置";
+      const res = await this._dlgOpen({
+        cls: "form", tone: "neutral", title: def.title || "重命名配置",
+        hero: { kind: "name", text: String(def.name || "") },
+        fields: [{
+          key: "name", label: t.fieldLabel, value: String(def.name || ""),
+          rule: "nonempty", names, entity: label,
+        }],
+        ok: { text: def.okText || t.okRename },
+      });
+      if (!res) return false;
+      const name = String(res.name == null ? "" : res.name).trim();
+      if (!name || name === def.name) return false;  // 未改名 = 操作中止, 配置未改动
       if (!container || typeof container !== "object") return false;
-      if (container[name]) {
-        this.toast(`名称冲突: ${def.label}「${name}」已存在`, "error", null, { detail: `cfg 树同名键 ${name} 已存在，继续会覆盖既有条目；操作已中止，配置未改动。` });
-        return false;
-      }
+      if (names.indexOf(name) >= 0) return false;  // 框内已拦冲突, 这里只作防御
       // 换键靠重建对象: 直接把值搬到新键会挪到末尾, 而列表顺序就是用户看到的实体顺序
       const rebuilt = {};
       for (const [k, v] of Object.entries(container)) rebuilt[k === def.name ? name : k] = v;
       this.cfgSetPath(def.path, rebuilt);
       if (def.select) def.select(name, def.name);
+      const done = t.renamed(label, name);
+      const rc = window.AQB_RECEIPT._rcOk(t.verbRename(label), done);
+      rc.detail = t.detail(done);
+      this.toast(rc.title, "ok", 2500, { detail: rc.detail });
       return true;
     },
     async cfgEntityRemove(def) {
@@ -157,13 +206,16 @@ Object.assign(window.CONFIG_EDITOR.methods, {
     },
     /* 规则集实体差异清单: 集合在 config 根下, 选中键 ruleGroupKey; _rules 后缀是识别口径 */
     cfgRuleGroupDef(name) {
+      const suffix = "_rules";
       return {
         path: this.cfgConfigPath(),
         name,
         label: "规则集",
         initial: {},
-        // 后缀规范化放在骨架调用点(新增时才知道用户输入), 不预改 def.name —— 删除走的是既有键
-        normalize: (n) => (n && !n.endsWith("_rules") ? n + "_rules" : n),
+        // 后缀规范化放在骨架调用点(新增时才知道用户输入), 不预改 def.name —— 删除走的是既有键。
+        // nameSuffix 让框内冲突校验归一到同一坐标(输入 foo 与既有 foo_rules 判为同名)。
+        nameSuffix: suffix,
+        normalize: (n) => (n && !n.endsWith(suffix) ? n + suffix : n),
         select: (x) => { this.cfg.ruleGroupKey = x; },
       };
     },

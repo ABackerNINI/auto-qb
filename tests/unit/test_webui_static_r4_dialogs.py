@@ -24,6 +24,9 @@
   空输入 warn 零投递)、
   submitMgrCategory(名称必填/保存路径可空 = payload 无 save_path 键/路径 trim 随投递/成功清双草稿)、
   mgrBusy 在飞双入口拒绝重复投递
+- test_r4_dialogs_edit_cat_path_form: S4-B(P4) 改分类路径走结构化表单 —— spec 逐字段(form/neutral/
+  hero=分类名/savePath 预填现值/rule:nonempty/ok 保存)、空值与取消零投递零 toast、未作修改短路原样、
+  成功 POST 载荷与 _mgrRun 成功 detail 逐字、失败仍走 _rcFail 单点逐字
 - test_r4_dialogs_history_math_battery: R5#147 历史流量弹层聚合数学 —— node 电池喂 historyData 断言
   三档桶: 天档 slice(-30)(标签 MM-DD/条数/首尾桶值)、月档 slice(-12)(按月键聚合/标签 YY-MM/裁旧月)、
   年档按年汇总(标签 YYYY/tip 带「年」)、historyMax/historySummary(up/down/peak=单桶 up+down 最大/
@@ -704,6 +707,80 @@ _NODE_SPEED_BODY = r"""
 
 _NODE_SPEED_PROBE = _COMMON_PRELUDE + _NODE_SPEED_BODY
 
+# S4-B(P4): 改分类路径结构化表单(spec/空值/未作修改/成功与失败回执) -----------------------------
+_NODE_CAT_PATH_BODY = r"""
+(async () => {
+  function makeVm(answer, failPost) {
+    const vm = mkVm({
+      mgrCategories: [{ name: "纪录片", save_path: "D:\\Torrents\\TV" }],
+      mgrOpen: "category", mgrBusy: false,
+      dlgSpecs: [],
+      _dlgOpen: async (spec) => {
+        vm.dlgSpecs.push(spec);
+        return answer === false ? false : { savePath: answer };
+      },
+    });
+    vm.toasts = [];
+    vm.toast = (msg, kind, ms, extra) => { vm.toasts.push([msg, kind, ms || 0, extra]); };
+    vm.api = async (url, opt) => {
+      const method = (opt && opt.method) || "GET";
+      vm.apiLog.push(method + " " + url);
+      if (method === "POST") {
+        vm.posts.push({ url, body: JSON.parse(opt.body) });
+        if (failPost) throw new Error("boom");
+      }
+      return { categories: { 纪录片: { save_path: "D:\\Torrents\\TV" } } };
+    };
+    return vm;
+  }
+
+  // 1. spec 逐字段钉住(表单类, 主对象=分类名, 路径预填 + nonempty)
+  const vm1 = makeVm("D:\\Torrents\\TV2");
+  await D.mgrEditCatPath.call(vm1, "纪录片");
+  const s = vm1.dlgSpecs[0];
+  ok("改分类路径: form spec 逐字段钉住", s.cls === "form" && s.tone === "neutral" &&
+     s.title === "修改分类保存路径" && s.hero.kind === "name" && s.hero.text === "纪录片" &&
+     s.fields.length === 1 && s.fields[0].key === "savePath" && s.fields[0].label === "保存路径" &&
+     s.fields[0].value === "D:\\Torrents\\TV" && s.fields[0].placeholder === "如 D:\\Torrents\\TV" &&
+     s.fields[0].rule === "nonempty" && s.ok.text === "保存");
+  const edit = vm1.posts.filter((p) => p.url === "/api/categories/edit");
+  ok("改分类路径: 成功 POST 载荷逐字段", edit.length === 1 &&
+     JSON.stringify(edit[0].body) === JSON.stringify({ name: "纪录片", save_path: "D:\\Torrents\\TV2" }));
+  ok("改分类路径: 成功回执保留 _mgrRun 旧 detail 逐字", vm1.toasts.some((t) =>
+     t[0] === "已更新分类路径: 纪录片" && t[1] === "ok" &&
+     t[3].detail === "分类「纪录片」的保存路径已更新为 D:\\Torrents\\TV2，管理列表已重新拉取。"));
+
+  // 2. 未作修改短路(原 toast 文案与 detail 逐字, 零投递)
+  const vm2 = makeVm("D:\\Torrents\\TV");
+  await D.mgrEditCatPath.call(vm2, "纪录片");
+  ok("改分类路径: 未作修改短路零投递且旧文案逐字", vm2.posts.length === 0 &&
+     vm2.toasts.length === 1 && vm2.toasts[0][0] === "未作修改" && vm2.toasts[0][1] === "ok" &&
+     vm2.toasts[0][3].detail === "输入与当前值一致");
+
+  // 3. 取消 / 空值: 零投递零 toast(空值由框内 nonempty 拦, 不在关框后提示)
+  const vm3 = makeVm(false);
+  await D.mgrEditCatPath.call(vm3, "纪录片");
+  const vm4 = makeVm("   ");
+  await D.mgrEditCatPath.call(vm4, "纪录片");
+  ok("改分类路径: 取消零投递零 toast", vm3.posts.length === 0 && vm3.toasts.length === 0);
+  ok("改分类路径: 空值零投递零 toast(框内已拦)", vm4.posts.length === 0 && vm4.toasts.length === 0);
+
+  // 4. 失败仍走 _rcFail 单点, 文案逐字不放宽
+  const vm5 = makeVm("D:\\Torrents\\TV2", true);
+  await D.mgrEditCatPath.call(vm5, "纪录片");
+  ok("改分类路径: 失败走 _rcFail 单点逐字", vm5.toasts.length === 1 &&
+     vm5.toasts[0][0] === "修改分类路径失败" && vm5.toasts[0][1] === "error" &&
+     vm5.toasts[0][3].detail === "boom；修改分类路径未生效，目标保持原状态。");
+
+  process.stdout.write(JSON.stringify({
+    title: "catPathForm",
+    ok: checks.filter((c) => c[1]).length, total: checks.length,
+    failed: checks.filter((c) => !c[1]).map((c) => c[0]),
+  }) + "\n");
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+_NODE_CAT_PATH_PROBE = _COMMON_PRELUDE + _NODE_CAT_PATH_BODY
+
 
 def test_r4_dialogs_meta_chain_battery():
     """R5#140(major) + R5#133: meta 编辑对话框全链 —— 交集方向/toggle 方向/先建后设/候选并回/载荷 + metaBusy 入口闸"""
@@ -721,6 +798,12 @@ def test_r4_dialogs_mgr_crud_battery():
     """R5#144: 管理对话框 CRUD —— 拆分/可空路径/字典展开字典序/清态 + busy 闸"""
     report = _run_probe(_NODE_MGR_PROBE, _DLGS_JS)
     _assert_battery(report, "管理对话框电池")
+
+
+def test_r4_dialogs_edit_cat_path_form():
+    """S4-B(P4): 改分类路径表单 —— spec 逐字段/空值取消零投递/未作修改短路/成功与失败回执逐字"""
+    report = _run_probe(_NODE_CAT_PATH_PROBE, _DLGS_JS)
+    _assert_battery(report, "改分类路径表单电池")
 
 
 def test_r4_dialogs_history_math_battery():

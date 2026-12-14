@@ -186,5 +186,15 @@ events:
   step: ''
   from: ''
   to: 'S4-A 评审收口(自查闭合): 单面正确性 r1 检 1/1 引文逐字 PASS 修 1 入池 0 轮 1; 发现×修复对照表 —— F1(major, drawer.js:995, 引文 PASS, 相关): 成功回执改走 _rcOk 后丢旧文案「命令已由 qB 执行成功」-> 在 detail 出口逐字还原该片段, tracker 成功回执断言未放宽, 定向 133 过 0 失败 / e2e 54 过 8 跳过 0 失败; 自查另核出同机制批量路径(drawer.js:1400)丢「已对 N 个目标执行成功」detail, 按 develop 原文逐字补回, 非新增独立缺陷; 两次修复累计 4 行 <=100 行, 无 blocker 未触红线 -> 去向可自查闭合; 末轮 pack 395 行 基 748498355e1c 派发 1, trailer 自查 4 行'
+- time: 2026-12-15 04:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4-B 表单框迁移: P5 trackerAdd 多行地址+将添加N条实时+urls 校验, P4 mgrEditCatPath 分类名 hero+nonempty, P1/P2 cfgEntityRename/cfgEntityAdd/hubAddEntity 改框内唯一性校验(STRUCT_DLG_RULES 加 unique 规则单点, 文案去 cfg 术语)+成功回执, P3 cfgExprTry 表达式原文 hero+可选 hash; 守阵/e2e 定位器同步未放宽, 电池补字段合法/非法样例; 单测定向 43 过, quick 7712 过 4 跳过, e2e 12 过, node --check 7 文件过, 576 行; 评审与提交待编排'
+- time: 2026-12-15 05:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4-B 评审收口(自查闭合): 双面(正确性/测试缺口) r1 检 1/1 引文逐字 PASS 修 1 入池 0 轮 1; 发现×修复对照表 —— F1(minor, config_rules.js:199, 引文 PASS, 相关): cfgExprTry 结构表单化后无真实调用测试(Python replica 恒过) -> 在 test_webui_static_r4_config_editor.py 新增真 JS 探测 test_r4_expr_try_struct_form_battery, 桩 cfgText/_dlgOpen/api 直调 cfgExprTry, 逐字段钉 hero=原文/hash 无 rule/取消零请求零 toast/POST body 逐字与空 hash; test.one 8 过 0 失败; 修复 62 行 <=100 行, 无 blocker 未触红线 -> 自查闭合; 末轮 pack 699 行 基 884c13694a75 派发 2, trailer 自查 62 行'
 hold: ''
-checksum: fdead133008d2e860cf9215b21ab0104073df1a75923692b55cef57cf033b627
+checksum: 9751a39d2ca6d3b9e5abc5bf5ff06febc2ea2ba362741bd9eab9795b571bd16c
