@@ -75,6 +75,13 @@ PROBE_PENDING_MAX_AGE_S = 120.0
 # 每轮排空, 常态在飞 0~几条)。64 对齐 WEB_RESULT_MAX 的护栏精神, 非调优值。
 PROBE_RECEIPT_OUTBOX_MAX = 64
 
+# 探测失败的机器分流码(D26 / Q29, plan 26-12-13-1656 §3.7): 取代前端按 15 个文本关键词
+# 猜 env/fs 的旧口径(issue 26-12-02-0658 收编)。env=环境性失败未缓存, fs=文件系统不可达
+# 已缓存; 只打到 env=True 探测终态与 fs 失败的 blocked 明细 reason 上, 不改人类可读 reason。
+# 与 web 命令线回执的 code 键同值透出(api_cmd_result 与 SSE 都摊开 rec, 前端读 rec.code)。
+PROBE_CODE_ENV = "probe_env"
+PROBE_CODE_FS = "probe_fs"
+
 # 探测结论合法取值(与 relocate_mod._PROBE_STATUSES 对齐)
 STATUS_PASSED = "passed"
 STATUS_FAILED = "failed"

@@ -13,6 +13,7 @@ from .commands_common import (
     RC_FAIL_PREFIX,
     RC_MISSING,
     RC_PARTIAL_GROUP,
+    RC_REANNOUNCE_INACTIVE,
     RC_UNCONFIRMED_PREFIX,
     REANNOUNCE_BACKGROUND_MAX,
     REANNOUNCE_CONFIRM_TIMEOUT,
@@ -151,6 +152,7 @@ class TorrentsMixin:
                         cmd_id,
                         "warn",
                         RC_UNCONFIRMED_PREFIX + f"组内 {len(hashes)} 个种子均非活跃, 已跳过",
+                        code=RC_REANNOUNCE_INACTIVE,
                     )
                 logger.info(f"WEB UI | 强制汇报跳过整组({len(hashes)}个种子均非活跃)")
                 return
@@ -193,7 +195,12 @@ class TorrentsMixin:
             # 第二道闸(与 _cmd_reannounce_group 同判据): 前端 reannouncePlan 已收敛投递集合,
             # 走到这里说明"渲染到点击之间状态变了"或其它调用方直连端点 —— 不发指令, 给显式回执。
             if cmd_id:
-                self._set_web_result(cmd_id, "warn", RC_UNCONFIRMED_PREFIX + REANNOUNCE_INACTIVE_SKIP)
+                self._set_web_result(
+                    cmd_id,
+                    "warn",
+                    RC_UNCONFIRMED_PREFIX + REANNOUNCE_INACTIVE_SKIP,
+                    code=RC_REANNOUNCE_INACTIVE,
+                )
             logger.info(f"WEB UI | 强制汇报跳过种子 {hash[:8]}: 非活跃(state={rec.state})")
             return
         self.api.torrents_reannounce(torrent_hashes=[hash])
@@ -473,13 +480,30 @@ class TorrentsMixin:
             return
         if summary["blocked"] and not (summary["started"] or summary["skip"] or summary["confirm"]):
             reason = ""
+            code = ""
             for it in items:
                 for r in it.get("reasons") or []:
-                    reason = r.get("text") or reason
+                    # D26/Q29: 文案与机器码必须取自同一条 reason: 优先取首条有文案或有码的,
+                    # 否则早期非探测 reason 带文案、后期探测 reason 带 code 时会错配。
+                    # 探测失败的 blocked 明细带机器码(probe_env/probe_fs), 原样透传给 code;
+                    # 其它闸门无码(code="") -> 前端仍按 reason 文案兜底分流。
+                    if not r.get("text") and not r.get("code"):
+                        continue
+                    reason = r.get("text") or ""
+                    code = str(r.get("code") or "")
                     break
-                if reason:
+                if reason or code:
                     break
-            self._set_web_result(cmd_id, "error", reason or "整组迁移被闸门拒绝", truth={"results": items, "summary": summary})
+            self._set_web_result(
+                cmd_id,
+                "error",
+                reason or "整组迁移被闸门拒绝",
+                truth={
+                    "results": items,
+                    "summary": summary
+                },
+                code=code,
+            )
             return
         self._set_web_result(cmd_id, "ok", truth={"results": items, "summary": summary})
         # 探测中段(T4): 混合形态(部分组已发起 + 部分组探测中)日志不吞受理事实

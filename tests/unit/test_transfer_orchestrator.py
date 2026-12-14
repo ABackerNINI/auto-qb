@@ -46,7 +46,7 @@
   结算 UNEXPECTED, 源保留, 批次不中断
 - test_ignored_fields_noted_in_reason: 目标降级忽略字段 -> 成功回执注明「目标不支持已忽略字段」
 - test_field_collection_skips_missing_maindata_values: 开关开但源 maindata 值为 None/缺失 -> 该键不下发, 其余照常
-- test_result_receipt_shape: to_receipt() = {hash, 状态(中文三态), 原因}; label 单点
+- test_result_receipt_shape: to_receipt() = {hash, 状态(中文三态), 原因, status(英文三态), code(结果码/成功空)}; label 单点
 - test_empty_hashes_skips_adapter: 空 hashes -> 空结果且不实例化适配器
 - test_auth_failure_classified: 添加失败原因含"登录失败" -> AUTH_FAILED; 其余 -> ADD_FAILED
 
@@ -768,9 +768,9 @@ def test_result_receipt_shape():
     ok = TorrentTransferResult(HASH_A, TransferStatus.SUCCESS, "目标已受理")
     skip = TorrentTransferResult(HASH_B, TransferStatus.SKIPPED, "目标已存在", TransferOutcomeCode.DUPLICATE)
     fail = TorrentTransferResult(HASH_C, TransferStatus.FAILED, "验证超时", TransferOutcomeCode.VERIFY_TIMEOUT)
-    assert ok.to_receipt() == {"hash": HASH_A, "状态": "成功", "原因": "目标已受理"}
-    assert skip.to_receipt() == {"hash": HASH_B, "状态": "跳过", "原因": "目标已存在"}
-    assert fail.to_receipt() == {"hash": HASH_C, "状态": "失败", "原因": "验证超时"}
+    assert ok.to_receipt() == {"hash": HASH_A, "状态": "成功", "原因": "目标已受理", "status": "success", "code": ""}
+    assert skip.to_receipt() == {"hash": HASH_B, "状态": "跳过", "原因": "目标已存在", "status": "skipped", "code": "duplicate"}
+    assert fail.to_receipt() == {"hash": HASH_C, "状态": "失败", "原因": "验证超时", "status": "failed", "code": "verify_timeout"}
     assert [s.label for s in TransferStatus] == ["成功", "跳过", "失败"]
 
 

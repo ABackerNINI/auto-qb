@@ -68,7 +68,7 @@ test_relocate_probe_gate_async 的注入形态(独立 runner: 独立结果队列
   键)消费时出站面零动作(键的存在性 = 判别面, 规则路径回执形态不变)
 - test_consume_env_failure_publishes_error_terminal: 防自环形态的终态补发 —— env=True 失败
   未缓存 -> 条目丢弃终止自动链, 出站面投 error 文案(带 verdict reason)且 items 空
-  (「探测中」明细不冒充终态)
+  (「探测中」明细不冒充终态); 机器码 probe_env 由生产 env 判定选出(非字面透传)
 - test_consume_replay_exception_publishes_error_when_not_rearmed: 重放异常且未重武装(槽被本
   指纹占着的自然路径 + 尾部汇总位抛异常)-> 条目照常清 + 出站面投 error 文案(items 空);
   重武装形态(re_armed)不投, 终态待新 verdict 正常消费
@@ -538,6 +538,7 @@ def test_consume_env_failure_publishes_error_terminal(monkeypatch):
     assert out[0]["items"] == [], "「探测中」明细不冒充终态(items 空)"
     assert "add_rejected" in out[0]["error"] and "终止" in out[0]["error"
                                                                ], f"error 带 verdict reason 与终止语义: {out[0]['error']}"
+    assert out[0]["code"] == "probe_env", "D26/Q29: env=True 失败终态带 probe_env 码(生产判定, 非字面透传)"
     assert mod.probe_pending_list() == () and calls == [], "防自环行为不变(条目丢弃不再自动链)"
 
 

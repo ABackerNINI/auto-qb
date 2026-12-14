@@ -9,6 +9,7 @@
  *     requireMode(test, { cmdResult: 'error' });          // 单值
  *     requireMode(test, { cmdResult: ['error', 'hang'] }); // 多值任一即跑
  *     requireMode(test, { skipCheck: 'off', hrScene: 'on' });
+ *     requireMode(test, { skipPrecheck: ['need-force', 'forbidden', 'mixed'] }); // 跳检预检三分流
  *     test('...', async ({ page }) => { ... });
  *   });
  *
@@ -26,6 +27,7 @@ import {
   CMD_RESULT,
   HR_SCENE,
   SKIP_CHECK,
+  SKIP_PRECHECK,
   TORRENTS,
   assertModesValid,
 } from '../harness.mjs';
@@ -33,14 +35,15 @@ import {
 /** module load 即自检 —— env 写错在本批任何 spec 加载瞬间就炸, 不等到 webServer 起。 */
 assertModesValid();
 
-/** 当前模式五元组(与 ui_harness.py 桩形态同源, 桩与断言不会漂)。 */
-export { BOOT_FIRST, CMD_RESULT, SKIP_CHECK, HR_SCENE, TORRENTS };
+/** 当前模式六元组(与 ui_harness.py 桩形态同源, 桩与断言不会漂)。 */
+export { BOOT_FIRST, CMD_RESULT, SKIP_CHECK, SKIP_PRECHECK, HR_SCENE, TORRENTS };
 
 /** env 键的可读标签(skip 消息里直接引用, 排障照着抄就能改 env)。 */
 const ENV_KEYS = {
   bootFirst: 'E2E_BOOT_FIRST',
   cmdResult: 'E2E_CMD_RESULT',
   skipCheck: 'E2E_SKIP_CHECK',
+  skipPrecheck: 'E2E_SKIP_PRECHECK',
   hrScene: 'E2E_HR_SCENE',
   torrents: 'E2E_TORRENTS',
 };
@@ -50,6 +53,7 @@ const CURRENT = {
   bootFirst: BOOT_FIRST,
   cmdResult: CMD_RESULT,
   skipCheck: SKIP_CHECK,
+  skipPrecheck: SKIP_PRECHECK,
   hrScene: HR_SCENE,
   torrents: TORRENTS,
 };
@@ -57,14 +61,14 @@ const CURRENT = {
 const asList = (v) => (Array.isArray(v) ? v : [v]);
 
 /** @type {readonly (keyof typeof CURRENT)[]} —— 不标注则 dim: string, req[dim] 会报 ts(7053)。 */
-const DIMS = ['bootFirst', 'cmdResult', 'skipCheck', 'hrScene', 'torrents'];
+const DIMS = ['bootFirst', 'cmdResult', 'skipCheck', 'skipPrecheck', 'hrScene', 'torrents'];
 
 /**
  * 模式门控: 任一维度不满足当前 env 就把整组 skip, 消息带当前值与要求值。
  *
  * @param {import('@playwright/test').Test} test —— 调用方传入的 test 对象(describe 回调内可用)。
  * @param {{bootFirst?: string|string[], cmdResult?: string|string[], skipCheck?: string|string[],
- *          hrScene?: string|string[], torrents?: number}} req —— 各维度要求(多值 = 任一即跑)。
+ *          skipPrecheck?: string|string[], hrScene?: string|string[], torrents?: number}} req —— 各维度要求(多值 = 任一即跑)。
  */
 export function requireMode(test, req) {
   const reasons = [];

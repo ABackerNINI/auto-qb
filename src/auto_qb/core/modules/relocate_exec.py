@@ -13,6 +13,8 @@ from .. import fastresume
 from . import relocate_proof as rp
 from . import relocate_units as ru
 from .relocate_probe import (
+    PROBE_CODE_ENV,
+    PROBE_CODE_FS,
     PROBE_PENDING_MAX_AGE_S,
     STATUS_FAILED,
     STATUS_PASSED,
@@ -342,7 +344,12 @@ class ExecMixin:
                 if replay_error:
                     self._probe_receipt_publish(rids, [], f"同机探测结论重放异常({replay_error}): 本意图自动链终止, 已发起部分由任务线照常接管")
                 elif verdict.status == STATUS_FAILED and verdict.env:
-                    self._probe_receipt_publish(rids, [], f"同机探测失败({verdict.reason}): 自动续跑已终止(环境性失败未缓存), 下次迁移触发重试")
+                    self._probe_receipt_publish(
+                        rids,
+                        [],
+                        f"同机探测失败({verdict.reason}): 自动续跑已终止(环境性失败未缓存), 下次迁移触发重试",
+                        code=PROBE_CODE_ENV,
+                    )
                 else:
                     self._probe_receipt_publish(rids, replay_items, "")
         # (4) 单飞槽释放 -> kick 下一条: 只在槽空闲或被「本 verdict 的已完结探测」占着时做
@@ -2600,6 +2607,7 @@ class ExecMixin:
                             "gate": ru.GATE_SAME_FS,
                             "cls": ru.CLS_BLOCKED,
                             "text": "qB 连接配置缺失, 无法执行同机探测(环境性失败, 未缓存, 下次迁移将重试)",
+                            "code": PROBE_CODE_ENV,
                         }
                     ],
             }
@@ -2627,6 +2635,7 @@ class ExecMixin:
                             "text":
                                 f"上次同机探测失败({reason}): 已缓存(FS 不可达方向, 同指纹不重试) —— 出路: 检查 fs.path_map 映射是否覆盖源/目标路径, "
                                 "或确认 qB 与 auto-qb 确实共享文件系统后配置 relocate.assume_shared; 确已修复可清除 state.relocate.probes 后重试",
+                            "code": PROBE_CODE_FS,
                         }
                     ],
             }
@@ -2647,6 +2656,7 @@ class ExecMixin:
                     "(磁盘满/队列满/权限/连接; 容器部署检查 fs.path_map), 或配置 relocate.assume_shared 显式越权"
                     "(未经 auto-qb 验证, 由用户承担)"
                 )
+                probe_code = PROBE_CODE_ENV
             else:
                 # FS 不可达(证读/证写超时): 硬拦 + 缓存失败(D7 1 同指纹不重试 —— 探测要真写一次
                 # 目标盘, 缓存免得每次迁移都白搬一遍探针); 坏缓存可经 probe_put 覆盖写修复
@@ -2655,6 +2665,7 @@ class ExecMixin:
                     "qB 读不到本机 src 或写不进 dst: " + probe.reason + " —— 出路: 检查 fs.path_map 映射是否覆盖源/目标路径, "
                     "或确认 qB 与 auto-qb 确实共享文件系统后配置 relocate.assume_shared"
                 )
+                probe_code = PROBE_CODE_FS
             return {
                 **verdict,
                 "cls":
@@ -2665,6 +2676,7 @@ class ExecMixin:
                         "gate": ru.GATE_SAME_FS,
                         "cls": ru.CLS_BLOCKED,
                         "text": text,
+                        "code": probe_code,
                     }],
             }
         # 生产异步形态: 先落意图再 kick。同意图(同指纹同源同目标)把 hashes 并进既有条目

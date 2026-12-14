@@ -449,7 +449,9 @@ class CommandsMixin:
                 continue  # 无 cmd_id 的出站条目不可达(relocate 侧空 id 零投递), 防御跳过
             error = str(rec.get("error") or "")
             if error:
-                self.set_result(cmd_id, "error", error)
+                # D26/Q29: env=True 失败的终态带 probe_env 码, 前端按码分流不再认文本关键词;
+                # 重放异常/防自环终止的 error 无码(code="") -> 前端落普通「移动失败」档。
+                self.set_result(cmd_id, "error", error, code=str(rec.get("code") or ""))
                 logger.warning(f"WEB UI | relocate 探测终态补发(失败): {cmd_id}: {error}")
             else:
                 items = list(rec.get("items") or [])

@@ -55,7 +55,8 @@
   混合计数; precheck_add 回执 truth=单 item
 - test_relocate_receipt_probing_acceptance_not_error: T4 受理段(D8) —— 仅探测中回 warn
   「已受理」非 blocked 错误(probing 桶独立计数, blocked 桶排除探测中); 探测中+真实拒绝
-  仍 warn 带「另有 N 项被闸门拒绝」; 探测中+已发起混合走 ok; 缺失计数文案带探测中段
+  仍 warn 带「另有 N 项被闸门拒绝」; 探测中+已发起混合走 ok; 缺失计数文案带探测中段;
+  纯 blocked 回执 code == reason.code(文案与码取自同一条 reason, 不跨条错配)
 - test_web_relocate_probe_receipt_cmd_id_wired: 受理段绑定接线 —— 单种/批量两个调用点把
   cmd_id 传给 relocate_execute(receipt_cmd_id), 探测中 items 经命令全链出 warn 受理回执
 - test_web_relocate_probe_two_phase_full_chain: 两段回执全链 —— web 命令受理(warn + cmd_id
@@ -1280,6 +1281,45 @@ def test_relocate_receipt_probing_acceptance_not_error(tmp_path, monkeypatch):
     mgr._relocate_receipt("c-blocked", [blocked], "测试拒绝")
     assert mgr.web.results["c-blocked"]["status"] == "error"
     assert mgr.web.results["c-blocked"]["error"] == "目标已存在"
+    # blocked 回执 code = 同一条 reason 的 code(F1: 文案与机器码同源, 不跨 reason 错配)
+    coded_blocked = {
+        "cls": "blocked",
+        "hashes": ["HC"],
+        "reasons": [{
+            "gate": "same_fs",
+            "cls": "blocked",
+            "text": "同机探测失败(FS 不可达)",
+            "code": "probe_fs",
+        }],
+    }
+    mgr._relocate_receipt("c-blocked-code", [coded_blocked], "测试拒绝带码")
+    rec_coded = mgr.web.results["c-blocked-code"]
+    assert rec_coded["status"] == "error" and rec_coded["error"] == "同机探测失败(FS 不可达)", rec_coded
+    assert rec_coded["code"] == coded_blocked["reasons"][0]["code"] == "probe_fs", rec_coded
+    # F1 接缝负例: 早期 reason 有文案无码 + 后期 reason 有码 -> 码不串位(取首条有文案或有码的)
+    mixed_blocked = {
+        "cls":
+            "blocked",
+        "hashes": ["HD"],
+        "reasons":
+            [
+                {
+                    "gate": "target_conflict",
+                    "cls": "blocked",
+                    "text": "目标已存在"
+                },
+                {
+                    "gate": "same_fs",
+                    "cls": "blocked",
+                    "text": "同机探测失败",
+                    "code": "probe_fs"
+                },
+            ],
+    }
+    mgr._relocate_receipt("c-blocked-code-mixed", [mixed_blocked], "测试拒绝码错配")
+    rec_mixed = mgr.web.results["c-blocked-code-mixed"]
+    assert rec_mixed["error"] == "目标已存在", rec_mixed
+    assert rec_mixed.get("code", "") == "", "码不得来自后一条 reason(否则文案与码错配)"
     # 缺失计数契约(批量): error 文案追加「同机探测进行中」段
     mgr._relocate_receipt("c-missing", [_probing_item()], "测试缺失", missing_msgs=["1 个 hash 不在快照"])
     rec5 = mgr.web.results["c-missing"]

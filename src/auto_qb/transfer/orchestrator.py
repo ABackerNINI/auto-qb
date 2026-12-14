@@ -110,8 +110,20 @@ class TorrentTransferResult:
     code: Optional[TransferOutcomeCode] = None
 
     def to_receipt(self) -> Dict[str, str]:
-        """W3 回执形态 {hash, 状态, 原因}(中文三态)"""
-        return {"hash": self.hash, "状态": self.status.label, "原因": self.reason}
+        """W3 回执形态 {hash, 状态, 原因}(中文三态) + 机器键 status/code(D26)
+
+        status 取 TransferStatus 的英文值(success/skipped/failed), code 取结果码的
+        英文值(成功为 None -> 空串); 中文键原样保留, 前端按 status/code 分流不再认
+        「成功/失败」字样。两键都是纯加法, 旧消费者零影响。
+        """
+        code = self.code.value if isinstance(self.code, TransferOutcomeCode) else str(self.code or "")
+        return {
+            "hash": self.hash,
+            "状态": self.status.label,
+            "原因": self.reason,
+            "status": self.status.value,
+            "code": code,
+        }
 
 
 # ---------- 状态门(计划 §03; 判据用 qB 状态名, 放行集白名单 + 未知保守拦截) ----------

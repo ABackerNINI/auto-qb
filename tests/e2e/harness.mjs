@@ -6,9 +6,9 @@
  * + 合成种子(端点/鉴权/静态挂载全是生产代码, 只有数据是人造的)。它是**长驻**进程
  * (uvicorn.run 阻塞), 正好交给 Playwright 的 webServer 托管 —— 不要指望它自己返回。
  *
- * 模式矩阵走 env 参数化(计划 26-10-06-0708 §3.2 D1): E2E_CMD_RESULT / E2E_SKIP_CHECK /
- * E2E_HR_SCENE / E2E_TORRENTS, 参数名与 ui_harness.py 的 CLI(--cmd-result / --skip-check-menu /
- * --hr-scene / --torrents)一一对应。默认档 = ok/on/on/300(旧冒烟轨默认轮口径, 沿用不改);
+ * 模式矩阵走 env 参数化(计划 26-10-06-0708 §3.2 D1): E2E_CMD_RESULT / E2E_SKIP_PRECHECK /
+ * E2E_SKIP_CHECK / E2E_HR_SCENE / E2E_TORRENTS, 参数名与 ui_harness.py 的 CLI(--cmd-result /
+ * --skip-precheck / --skip-check-menu / --hr-scene / --torrents)一一对应。默认档 = ok/ok/on/on/300(旧冒烟轨默认轮口径, 沿用不改);
  * 模式轮是**串行人跑**(env 组合决定桩形态, 每轮独立起桩), 不是并行实例。
  *
  * S7 终态(2026-10-06): 旧单页冒烟脚本已退役, tests/e2e/ 是 WEB UI 浏览器断言的**全量单点**;
@@ -57,8 +57,13 @@ export function baseUrl() {
  * 模式矩阵: 默认值 + env 覆盖(计划 26-10-06-0708 §3.2 示意, 逐字落地) *
  * ------------------------------------------------------------------ */
 
-/** 命令泵回执形态 —— 对应 ui_harness.py `--cmd-result`(ok | error | hang | reject)。 */
+/** 命令泵回执形态 —— 对应 ui_harness.py `--cmd-result`(ok | error | hang | reject | probe)。
+ *  probe: 移动命令先 warn+probing 受理, 再经 set_result 补发 ok+confirm 晚到终态(SSE 可达)。 */
 export const CMD_RESULT = process.env.E2E_CMD_RESULT || 'ok';
+
+/** 跳检预检三分流桩值 —— 对应 ui_harness.py `--skip-precheck`(ok | need-force | forbidden | mixed)。
+ *  ok 全可跳检 / need-force 混 ok+force / forbidden 含 blocked / mixed 三种 cls 全含。 */
+export const SKIP_PRECHECK = process.env.E2E_SKIP_PRECHECK || 'ok';
 
 /** 跳检菜单旗标桩值 —— 对应 ui_harness.py `--skip-check-menu`(on | off)。 */
 export const SKIP_CHECK = process.env.E2E_SKIP_CHECK || 'on';
@@ -77,9 +82,10 @@ export const BOOT_FIRST = process.env.E2E_BOOT_FIRST || 'off';
 /** 合成种子总数 —— 与 ui_harness.py 的 `--torrents` 同值, 供数据契约/轮询分档断言使用。 */
 export const TORRENTS = Number(process.env.E2E_TORRENTS || 300);
 
-/** 四个模式维度的合法取值(与 ui_harness.py 的 argparse choices 逐字对齐)。 */
+/** 五个模式维度的合法取值(与 ui_harness.py 的 argparse choices 逐字对齐)。 */
 const MODE_CHOICES = {
-  CMD_RESULT: ['ok', 'error', 'hang', 'reject'],
+  CMD_RESULT: ['ok', 'error', 'hang', 'reject', 'probe'],
+  SKIP_PRECHECK: ['ok', 'need-force', 'forbidden', 'mixed'],
   SKIP_CHECK: ['on', 'off'],
   HR_SCENE: ['on', 'empty', 'off'],
   BOOT_FIRST: ['on', 'off'],
@@ -93,6 +99,8 @@ export function assertModesValid() {
   const bad = [];
   if (!MODE_CHOICES.CMD_RESULT.includes(CMD_RESULT))
     bad.push(`E2E_CMD_RESULT=${CMD_RESULT}(允许: ${MODE_CHOICES.CMD_RESULT.join('|')})`);
+  if (!MODE_CHOICES.SKIP_PRECHECK.includes(SKIP_PRECHECK))
+    bad.push(`E2E_SKIP_PRECHECK=${SKIP_PRECHECK}(允许: ${MODE_CHOICES.SKIP_PRECHECK.join('|')})`);
   if (!MODE_CHOICES.SKIP_CHECK.includes(SKIP_CHECK))
     bad.push(`E2E_SKIP_CHECK=${SKIP_CHECK}(允许: ${MODE_CHOICES.SKIP_CHECK.join('|')})`);
   if (!MODE_CHOICES.HR_SCENE.includes(HR_SCENE))
@@ -133,6 +141,7 @@ export const HARNESS_CMD = [
   `--torrents ${TORRENTS}`,
   '--port 0',
   CMD_RESULT !== 'ok' ? `--cmd-result ${CMD_RESULT}` : '',
+  SKIP_PRECHECK !== 'ok' ? `--skip-precheck ${SKIP_PRECHECK}` : '',
   SKIP_CHECK !== 'on' ? '--skip-check-menu off' : '',
   HR_SCENE !== 'on' ? `--hr-scene ${HR_SCENE}` : '',
   BOOT_FIRST !== 'off' ? '--boot-first on' : '',

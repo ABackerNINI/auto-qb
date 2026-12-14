@@ -53,6 +53,9 @@ RC_UNCONFIRMED_PREFIX = "未确认: "
 # api_cmd_result 摊开 dict(result)、SSE 摊开 {**rec, "cmd_id":...}, 两处读者都零改动。
 RC_PARTIAL_GROUP = "partial_group"
 RC_MISSING = "missing"
+# 强制汇报"非活跃"回执码(plan 26-12-13-1656 §3.7 D26): 前端删除链读 r.value.code
+# 判非活跃档, 不再从 warn/error 文案里认「非活跃」关键词; 文案保持原样只加机器码。
+RC_REANNOUNCE_INACTIVE = "reannounce_inactive"
 
 # ---------------------------------------------------------------------------------------
 # 强制汇报"非活跃"状态集(qB 口径, 判据单点): 与前端 `decorate.js::REANNOUNCE_BLOCKED_STATES`

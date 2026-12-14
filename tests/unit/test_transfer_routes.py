@@ -255,7 +255,7 @@ def test_transfer_run_drain_receipt(tmp_path, monkeypatch):
     # 单种子失败不中断批次: 3 条全结, 顺序 = 入参顺序
     assert [r["hash"] for r in truth["results"]] == ["HA", "HB", "HC"], truth["results"]
     # 逐种子结果结构与 orchestrator 分类一致(to_receipt 直出: {hash, 状态中文三态, 原因})
-    assert truth["results"][0] == {"hash": "HA", "状态": "成功", "原因": ""}
+    assert truth["results"][0] == {"hash": "HA", "状态": "成功", "原因": "", "status": "success", "code": ""}
     assert truth["results"][1]["状态"] == "跳过" and "已存在" in truth["results"][1]["原因"]
     assert truth["results"][2]["状态"] == "失败" and "导出失败" in truth["results"][2]["原因"]
     assert truth["summary"] == {"success": 1, "skipped": 1, "failed": 1}, truth["summary"]
@@ -344,8 +344,8 @@ def test_transfer_run_submit_path_mixed_batch(tmp_path, monkeypatch):
     assert rec["status"] == "ok", rec
     truth = rec["truth"]
     assert [r["hash"] for r in truth["results"]] == ["HA", "HB", "HC"], "truth 按入参顺序(D5)"
-    assert truth["results"][0] == {"hash": "HA", "状态": "跳过", "原因": "目标已存在"}
-    assert truth["results"][1] == {"hash": "HB", "状态": "成功", "原因": "目标已受理"}
+    assert truth["results"][0] == {"hash": "HA", "状态": "跳过", "原因": "目标已存在", "status": "skipped", "code": "duplicate"}
+    assert truth["results"][1] == {"hash": "HB", "状态": "成功", "原因": "目标已受理", "status": "success", "code": ""}
     assert truth["results"][2]["状态"] == "失败" and "导出失败" in truth["results"][2]["原因"]
     assert truth["summary"] == {"success": 1, "skipped": 1, "failed": 1}
     assert truth["target"] == "目标A"

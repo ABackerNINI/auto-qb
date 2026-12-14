@@ -288,6 +288,7 @@ window.AQB_STATE = {
       modal: {                // 站内确认/输入框(替代 confirm/prompt); 结构见 _modalInit
         visible: false, title: "", body: "", okText: "", cancelText: "",
         danger: false, input: false, value: "", placeholder: "",
+        dlg: null,              // structured 框视图模型, 与 _modalInit 对齐(模板根 v-if 按此短路)
       },
       _toastSeq: 0,           // 提示条自增 id
       // 通知(会话内环形缓冲, WEBUI 通知 S1 数据层; 收集钩子在 ui_feedback.js):

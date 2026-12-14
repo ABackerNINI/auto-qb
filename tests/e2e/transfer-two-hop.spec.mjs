@@ -46,7 +46,7 @@ for (const skin of SKINS) {
         vm.__tfResolve = null;
         vm.waitCmd = () => new Promise((r) => {
           vm.__tfResolve = () => r({ ok: true, truth: { results: [
-            { hash: 'ee01', '状态': '成功', '原因': '' },
+            { hash: 'ee01', '状态': '成功', '原因': '', status: 'success', code: '' },
           ] } });
         });
         vm._transferRunning = false;

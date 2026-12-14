@@ -11,7 +11,8 @@
 - test_probe_fs_unreachable_blocks_without_job_or_setlocation: run_probe env=False => 无 job、
   零 setLocation、缓存里是 failed(带 reason)
 - test_second_migration_hits_failed_cache_without_reprobe: 二次迁移命中 failed 缓存 =>
-  run_probe 不再被调、直接 blocked(文案带「已缓存」语义 + path_map/assume_shared 两条出路)
+  run_probe 不再被调、直接 blocked(文案带「已缓存」语义 + path_map/assume_shared 两条出路);
+  failed 缓存分支的 reason code == probe_fs(生产判定, 非字面透传)
 - test_env_failure_not_cached_and_retried_next_time: env=True 失败 => 无缓存写入、下次迁移再探
   (blocked 文案区分环境性语义并带两条出路)
 - test_cached_passed_hits_with_zero_probe_calls: 缓存 passed 命中 => 零 run_probe 调用(D4 组合口径;
@@ -24,7 +25,7 @@
 - test_missing_qb_config_blocks_without_caching: qbittorrent 连接配置缺失 => 按环境性失败
   短路 blocked(gate same_fs, 文案「qB 连接配置缺失, 无法执行同机探测」), 不触发探测、不写缓存
   (经 _ensure_probe 直测 —— 无 qbittorrent 段的 config 在执行体现在先被部署闸 D 格拦下,
-  S1 部署闸在前是正确顺序, 本用例聚焦探测闸自身分支)
+  S1 部署闸在前是正确顺序, 本用例聚焦探测闸自身分支); reason code == probe_env(生产判定)
 - test_weak_positive_still_probes_and_strong_d_positive_skips: 弱证据任何方向都不短路探测闸
   —— src B′ positive / dst visibility_only positive / src B′ negative(+dst visibility
   positive)三种桩面 run_probe 都照走一次(R1#35, issue 26-11-07-0527);
@@ -198,6 +199,7 @@ def test_second_migration_hits_failed_cache_without_reprobe(monkeypatch):
     assert "上次同机探测失败(write_proof_timeout)" in it["reasons"][-1]["text"], it["reasons"]
     assert "已缓存" in it["reasons"][-1]["text"] and "state.relocate.probes" in it["reasons"][-1]["text"], it["reasons"]
     assert "path_map" in it["reasons"][-1]["text"] and "assume_shared" in it["reasons"][-1]["text"], it["reasons"]
+    assert it["reasons"][-1]["code"] == "probe_fs", "D26/Q29: failed 缓存 blocked 明细带 probe_fs 码(生产判定, 非字面透传)"
     assert len(calls) == 1, "缓存 failed 命中不得再探(D7-1 同指纹不重试)"
 
 
@@ -302,6 +304,7 @@ def test_missing_qb_config_blocks_without_caching(monkeypatch):
     assert gate is not None and gate["cls"] == "blocked", gate
     assert gate["reasons"][-1]["gate"] == "same_fs" and gate["reasons"][-1]["cls"] == "blocked", gate["reasons"]
     assert "qB 连接配置缺失, 无法执行同机探测" in gate["reasons"][-1]["text"], gate["reasons"]
+    assert gate["reasons"][-1]["code"] == "probe_env", "D26/Q29: qB 配置缺失 blocked 明细带 probe_env 码(生产判定, 非字面透传)"
     assert calls == [], "配置缺失不得触发探测"
     assert mod._ctx.state.data == {}, "环境性失败不得写探测缓存"
 

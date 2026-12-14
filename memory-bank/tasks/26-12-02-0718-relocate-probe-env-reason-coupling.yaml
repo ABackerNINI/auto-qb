@@ -1,9 +1,8 @@
 key: relocate-probe-env-reason-coupling
 topic: relocate-probe-env-reason-coupling
 plan: ''
-issues:
-- memory-bank/issues/26-12-02-0658-refactor-relocate-probe-env-reason-coupling.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -16,5 +15,15 @@ events:
   step: ''
   from: ''
   to: P0 回填 task key=topic, 补本次工位记账
+- time: 2026-12-14 12:52
+  command: kb.status
+  step: ''
+  from: memory-bank/issues/26-12-02-0658-refactor-relocate-probe-env-reason-coupling.html
+  to: retired; issues[] cleared (memory-bank/issues/26-12-02-0658-refactor-relocate-probe-env-reason-coupling.html); adopted by webui-dialog-flows-rework
+- time: 2026-12-14 12:52
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped
 hold: ''
-checksum: 9185f22a22bc3ecbc1e46e2ef7ca36e6516ff2ff8e79a47f8662de9aabec7fe7
+checksum: 620fddaa89e1a2856c6f93c61be2a6b816da034c252b0159c6f39d38bb0303a1

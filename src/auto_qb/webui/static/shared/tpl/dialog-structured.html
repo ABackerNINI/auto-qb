@@ -1,8 +1,9 @@
 <!-- 结构化弹窗骨架(计划 26-12-13-1656 §3.4; S1a 静态骨架, 动作方法由 S1b 的 structured_dialog.js 注入)
      与通用框共存单例 modal: 本片 :open 认 modal.kind === 'structured', popovers.html 的通用框认 !== 'structured'。
      不复用 .modal-actions / .modal-details(守阵钉死它们的落点), 页脚用 .dlg-actions 走 #actions 插槽。
-     所有句子来自视图模型 modal.dlg(S1b 按 §3.3 组装), 本片只写结构与插值; 名字段用真实 <wbr> 断行, 禁 v-html。 -->
-<aq-modal :open="modal.visible && modal.kind === 'structured'" :close="dlgCancel" :close-args="[false]" :x="false"
+     所有句子来自视图模型 modal.dlg(S1b 按 §3.3 组装), 本片只写结构与插值; 名字段用真实 <wbr> 断行, 禁 v-html。
+     根 v-if=modal.dlg 短路挂载期的 modal.dlg.* 取值(初值 null, 见 state.js / _modalInit); 开框时 _dlgOpen 注入视图模型。 -->
+<aq-modal v-if="modal.dlg" :open="modal.visible && modal.kind === 'structured'" :close="dlgCancel" :close-args="[false]" :x="false"
           :width-class="['dlg-modal', 'is-' + modal.dlg.tone, { 'is-wide': modal.dlg.wide }]">
   <!-- 标题条: 左条与底色按 tone, 文字来自 modal.dlg.title -->
   <div class="dlg-strip"><span>{{ modal.dlg.title }}</span></div>

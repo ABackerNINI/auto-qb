@@ -26,7 +26,7 @@ src, dst, origin, ts}...](FIFO, 只存意图不存快照 D6, 持久化 D7, 补�
 - test_probe_pending_bad_shapes_tolerated: 坏箱(非 list)读空 + 写路径原位修复; 上下文整体缺失全静默; 坏条目(非 dict)读跳过/pop 丢弃续弹
 - test_probe_pending_receipt_ids_optional_field: T4 可选回执提示字段(relocate_execute receipt_cmd_id 的容器落点) —— 无 id 键不出现(6 键面不变); 带 id 落 receipt_ids=[id]; merge_intent 同意图并入去重/异意图不串/空 id 只并 hashes; 副本与真身 receipts 列表不别名; state 真身含键
 - test_probe_pending_receipt_ids_bad_values_tolerated: receipt_ids 值级容错(R5 评审修复 #2) —— 真身坏值(int/str)读/合并/弹出按空处理不炸; 容器迭代 str 归一+空白丢弃; merge 直读真身顺带修复; 出站面 ids 推导非容器零动作
-- test_probe_receipt_outbox_take_and_drop_oldest: 出站面(T4 补发通道) —— publish 空 ids 零动作; FIFO 排空式 take; 超 PROBE_RECEIPT_OUTBOX_MAX drop-oldest 封顶不破
+- test_probe_receipt_outbox_take_and_drop_oldest: 出站面(T4 补发通道) —— publish 空 ids 零动作; FIFO 排空式 take; 超 PROBE_RECEIPT_OUTBOX_MAX drop-oldest 封顶不破; code 机器码原样透传(env 带码/缺省空/与 merge 并存, D26/Q29)
 - test_probe_pending_max_age_constant_groundwork: 超龄兜底常量位(T3 清扫接线前置): >= 探测预算上界(证读x2+证写+清理)x2, 钉 120.0 文档值
 - test_probe_pending_merge_intent_confirm_evidence: confirm_evidence 合并语义(评审 F2) —— 同意图带新摘要 merge 覆盖旧摘要 / 空摘要不抹旧摘要 / 旧条目无摘要时 merge 不补键
 - test_probe_pending_copy_confirm_evidence_deepcopy: confirm_evidence 副本深拷(评审 F3) —— 改 probe_pending_list() 副本的子字段不穿透 state 真身 / 无键旧条目副本不补键
@@ -499,7 +499,14 @@ def test_probe_receipt_outbox_take_and_drop_oldest():
     # error 形态: items 空带文案(防自环/重放异常的终态定形)
     assert mod._probe_receipt_publish(["c3"], [], "boom") == 1
     rec = mod.probe_receipts_take()[0]
-    assert rec == {"cmd_id": "c3", "items": [], "error": "boom"}
+    assert rec == {"cmd_id": "c3", "items": [], "error": "boom", "code": ""}
+    # D26/Q29: code 原样透传(env 失败带 probe_env, 缺省空; merge 标记并存不互相吞)
+    assert mod._probe_receipt_publish(["c4"], [], "同机探测失败(env)", code="probe_env") == 1
+    rec = mod.probe_receipts_take()[0]
+    assert rec == {"cmd_id": "c4", "items": [], "error": "同机探测失败(env)", "code": "probe_env"}
+    assert mod._probe_receipt_publish(["c5"], [{"cls": "started"}], "", merge=True, code="probe_fs") == 1
+    rec = mod.probe_receipts_take()[0]
+    assert rec == {"cmd_id": "c5", "items": [{"cls": "started"}], "error": "", "code": "probe_fs", "merge": True}
 
 
 def test_probe_pending_max_age_constant_groundwork():

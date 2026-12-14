@@ -101,5 +101,15 @@ events:
   step: ''
   from: ''
   to: 'S1 收口: s1-skeleton 步骤 done + 证据, 级联计划/issue Open→In Progress(S2-S5 未开工), 三笔 S1 提交已 rebase 入 develop 线性; 待用户提交指令'
+- time: 2026-12-14 12:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2-A 后端结构化+桩服务: A1 探测失败打 probe_env/probe_fs 码(源码 verdict.env 与 blocked reason 两端, 经 _probe_receipt_publish 的 code 键 + drain_probe_receipts 的 set_result(code=) 与 _relocate_receipt 的 code 透传, 不改 reason 文案; test_relocate_probe_async 全等断言加 code 键+码透传断言); A2 to_receipt 加 status/code 机器键, 同步 test_transfer_orchestrator/routes(2)/verify_center(9)/qbmanager_loop(1)+e2e transfer-two-hop 夹具; A3 RC_REANNOUNCE_INACTIVE 常量+commands_torrents 组/单两处+ui_harness 假回执; A4 ui_harness 加 --cmd-result probe (经 set_result 两段回执让 SSE 晚到终态 e2e 可达, 计划 §4.3 第一步打通成功) 与 --skip-precheck (ok/need-force/forbidden/mixed, 四处白名单逐字同步: argparse/文件头/harness.mjs MODE_CHOICES+注释), 命令泵全档改经 set_result 发 SSE; A5 D30(Q28)/D31(Q29)入计划 §06, 0658 issue 收编(In Progress)+provisional task Dropped adopted-by; test.quick 7690 通过/4 跳过, test.ascii 零命中, 定向 137+144+94+22 全绿'
+- time: 2026-12-14 14:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2-A 后端打码+桩能力+Q28/Q29 拍板: 探测 code(probe_env/probe_fs)/转移 status/code/非活跃回执 code 生产端齐, 桩 --skip-precheck 四档与 probe 两段经 set_result 使 SSE 晚到可达, D30/D31 入计划 §06 并收编 issue 0658; 顺手修 S1 存量 modal.dlg mount TypeError; 4 轮评审检 6/6 修 6 入池 0 全闭; test.quick 7694 过 4 跳过, test.ascii 零命中, e2e 四模式 2 过/4 跳过(其中 D30 skip 留 S2-C)'
 hold: ''
-checksum: 6621e47a775232e49e29b0337cebf7f8e2ddaf654d1883a04aad06505b3cad49
+checksum: fcb91e9bc2b37fe343d6cd709b394256b6538942cc65cda645702102ddf94862

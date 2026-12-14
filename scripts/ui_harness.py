@@ -29,12 +29,20 @@
     --groups G     前 Gx2 个种子两两归组(默认 200 组), 其余为未归组单种子
     --port P       监听端口(默认 0 = 由 OS 分配; 显式指定具体口仍可用)
     --no-groups    不建分组(纯平铺, 测种子页窗口化最快)
-    --cmd-result   ok|error|hang|reject(默认 ok): 兜底命令泵给每条命令的回执 ——
+    --cmd-result   ok|error|hang|reject|probe(默认 ok): 兜底命令泵给每条命令的回执 ——
                    error 用于验证 P0-3 乐观 UI 的**失败回滚**, hang 用于验证 3s 回落真值,
                    reject 写 status=error + code="partial_group" 的拒单形状(让删除框「整批被拒」
-                   回执档在 e2e 里可达 —— 桩不执行后端判定, 只能伪造回执形状, plan 26-12-12-1431 §3.8)
+                   回执档在 e2e 里可达 —— 桩不执行后端判定, 只能伪造回执形状, plan 26-12-12-1431 §3.8),
+                   probe 对移动命令先写「探测中」受理(warn+probing)再经 set_result 补发同 cmd_id
+                   的「需确认」终态(ok+confirm), 让探测窗关闭后的晚到终态分支在 e2e 可达
+                   (plan 26-12-13-1656 §4.3; 桩不发 SSE 则该分支永不可达, 故回执统一走 set_result)
                    (例外: 非活跃目标的 reannounce 恒回 warn —— 后端第二道闸同口径,
                     issue 26-10-17-1703; 否则 warn 路径在桩上不可达)
+    --skip-precheck ok|need-force|forbidden|mixed(默认 ok): 跳检预检的三分流桩值 ——
+                   ok 全可跳检, need-force 混合可跳检/需强制, forbidden 含禁止项(确认双钮禁用),
+                   mixed 三种 cls 全含; 经命令泵伪造 truth.results 回执(桩无真 ops 判定),
+                   让计划 §3.8 跳检六分支在 e2e 可达; 白名单与 argparse choices /
+                   tests/e2e/harness.mjs MODE_CHOICES / 该常量说明注释四处逐字同步
     --skip-check-menu on|off(默认 on): web.skip_check_menu 桩值两态 ——
                    on 走「跳检...」菜单项/确认链断言(计划 26-10-02-1955 W3/W5),
                    off 验 fail-closed 门控(菜单两处都不渲染; 配套 e2e 轮 E2E_SKIP_CHECK=off)
@@ -85,6 +93,7 @@ from auto_qb.config.loaders import load_config  # noqa: E402
 from auto_qb.infra.versioning import CURRENT_VERSIONS  # noqa: E402
 from auto_qb.webui import create_app  # noqa: E402
 from auto_qb.webui.commands import REANNOUNCE_BLOCKED_STATES, REANNOUNCE_INACTIVE_SKIP  # noqa: E402
+from auto_qb.webui.commands_common import RC_REANNOUNCE_INACTIVE  # noqa: E402
 from tests.unit.helpers import (  # noqa: E402
     FakeClient,
     FakeTorrent,
@@ -752,6 +761,9 @@ _RESUME_TODO = "downloading"
 # 见 webui/commands.py)。前端"回执后立刻拉真值"第一次会扑空(rid 还没变),
 # 必须靠退避重试才拿得到 —— 这段延迟就是为了让重试逻辑被测到(issue 26-09-19-2024)。
 _TRUTH_DELAY = 0.12
+# probe 档: 探测中受理回执到晚到需确认终态之间的间隔(plan 26-12-13-1656 §4.3) —— 给
+# e2e 足够时间关掉「探测中」窗、让前端登记同 cmd_id 的晚到收口人; 经 set_result 发 SSE。
+_PROBE_LATE_DELAY_S = 2.0
 
 
 def _inject_hr_site(torrents):
@@ -1248,22 +1260,91 @@ def _reannounce_receipt(mgr, cmd: str, body: dict):
         h = body.get("hash")
         rec = mgr.store.by_hash.get(h) if h else None
         if rec is not None and getattr(rec, "state", None) in REANNOUNCE_BLOCKED_STATES:
-            return {"status": "warn", "error": "未确认: " + REANNOUNCE_INACTIVE_SKIP}
+            return {"status": "warn", "error": "未确认: " + REANNOUNCE_INACTIVE_SKIP, "code": RC_REANNOUNCE_INACTIVE}
     elif cmd == "reannounce_group":
         members = mgr.store.groups.get(body.get("key") or (), [])
         if members and all(getattr(m, "state", None) in REANNOUNCE_BLOCKED_STATES for m in members):
-            return {"status": "warn", "error": f"未确认: 组内 {len(members)} 个种子均非活跃, 已跳过"}
+            return {
+                "status": "warn",
+                "error": f"未确认: 组内 {len(members)} 个种子均非活跃, 已跳过",
+                "code": RC_REANNOUNCE_INACTIVE,
+            }
     return None
 
 
-def _start_command_pump(mgr, mode: str, revert_ms: int = 0, wait_ms: int = 0):
+def _skip_precheck_receipt(mgr, cmd: str, body: dict, mode: str):
+    """跳检预检三分流桩回执(plan 26-12-13-1656 §3.8/§4.3): 桩无真 ops 判定, 按 mode
+    伪造 truth.results(每行 {hash, name, cls, reasons}), 让跳检六分支在 e2e 可达。
+    ok 全可跳检 / need-force 混 ok+force / forbidden 含 blocked / mixed 三种 cls 全含。
+    返回 None = 非预检命令, 照旧按 cmd-result 写回执。"""
+    if cmd != "skip_check_precheck" or mode == "ok":
+        return None
+    hashes = [str(h) for h in (body.get("hashes") or []) if h]
+    if not hashes:
+        return None
+    results = []
+    for i, h in enumerate(hashes):
+        name = getattr(mgr.store.by_hash.get(h), "name", "") or h[:8]
+        cls, reasons = "ok", []
+        if mode == "need-force" and i == len(hashes) - 1:
+            cls = "force"
+            reasons = [{"gate": "dedup", "cls": "force", "text": "桩值: 需强制跳检"}]
+        elif mode == "forbidden":
+            cls = "blocked"
+            reasons = [{"gate": "filelist", "cls": "blocked", "text": "桩值: 禁止跳检"}]
+        elif mode == "mixed":
+            if i % 3 == 0:
+                cls = "blocked"
+                reasons = [{"gate": "filelist", "cls": "blocked", "text": "桩值: 禁止跳检"}]
+            elif i % 3 == 1:
+                cls = "force"
+                reasons = [{"gate": "dedup", "cls": "force", "text": "桩值: 需强制跳检"}]
+        results.append({"hash": h, "name": name, "cls": cls, "reasons": reasons})
+    summary = {
+        "ok": sum(1 for r in results if r["cls"] == "ok"),
+        "force": sum(1 for r in results if r["cls"] == "force"),
+        "blocked": sum(1 for r in results if r["cls"] == "blocked"),
+    }
+    return {"status": "ok", "error": "", "truth": {"results": results, "summary": summary}}
+
+
+def _probe_terminal_late(mgr, cmd_id: str, hashes: list, target: str, delay_s: float):
+    """probe 档晚到终态(plan 26-12-13-1656 §4.3): 延迟后经 set_result 补发同 cmd_id
+    的 ok+confirm 回执, SSE 的 cmd 事件触发前端 _relocateProbeTerminal 待续分派。"""
+    time.sleep(delay_s)
+    mgr.web.set_result(
+        cmd_id,
+        "ok",
+        "",
+        truth={
+            "results": [{
+                "cls": "confirm",
+                "hashes": hashes,
+                "target": target,
+                "form": "dir_alias"
+            }],
+            "summary": {
+                "confirm": 1
+            },
+        },
+    )
+
+
+def _start_command_pump(mgr, mode: str, revert_ms: int = 0, wait_ms: int = 0, skip_precheck: str = "ok"):
     """兜底命令泵: 桩服务没有主循环, 命令没人消费 => 前端 waitCmd 会一直轮询到超时。
 
-    这里不**执行**命令(合成数据没有真实 qB 可打), 只按 mode 直接写回执, 让前端的命令
+    这里不**执行**命令(合成数据没有真实 qB 可打), 只按 mode 写回执, 让前端的命令
     闭环可测: ok = 正常完成(乐观值被真值取代), error = 失败(乐观值必须**回滚**),
     hang = 不回执(验证 3s 回落真值, 不留假状态), reject = 拒单形状(status=error +
     code="partial_group", 无状态变更) —— 让删除框按码分流的「整批被拒」档首次可达
-    (plan 26-12-12-1431 §3.8; 后端判定本身仍只在单测里覆盖)。
+    (plan 26-12-12-1431 §3.8; 后端判定本身仍只在单测里覆盖), probe = 移动命令两段
+    回执(plan 26-12-13-1656 §4.3: 先 warn+probing 受理开探测中窗, 再经 set_result
+    补发 ok+confirm 终态触发晚到收口)。
+
+    !所有回执统一经 mgr.web.set_result 写(不再直写 results 字典) —— set_result 内部
+    notify("cmd") 才发 SSE; 直写只有轮询能读到, 探测晚到终态只由 SSE 待续分派触发,
+    桩不发 SSE 则该分支永不可达(计划 §4.3 S2 第一步打通点)。
+    skip_precheck 仅拦截 skip_check_precheck 命令, 伪造 truth.results 的三分流形状。
     """
     if mode == "hang":
         return None
@@ -1282,11 +1363,49 @@ def _start_command_pump(mgr, mode: str, revert_ms: int = 0, wait_ms: int = 0):
             cmd_id = (body or {}).get("cmd_id")
             if not cmd_id:
                 continue
+            # 跳检预检桩值(plan 26-12-13-1656 §4.3): 伪造 truth.results 三分流, 让跳检
+            # 六分支在 e2e 可达(桩无真 ops 判定); 非预检命令返回 None 照旧走下面各档。
+            pre = _skip_precheck_receipt(mgr, _cmd, body or {}, skip_precheck)
+            if pre is not None:
+                mgr.web.set_result(cmd_id, pre["status"], pre["error"], truth=pre["truth"])
+                continue
+            # probe 档: 移动命令两段回执 —— warn+probing 受理(前端开探测中窗+登记收口人),
+            # 再延迟补发 ok+confirm 终态(SSE 触发 _relocateProbeTerminal)。非移动命令不受影响。
+            is_move = _cmd == "set_torrent_location" or (
+                _cmd == "bulk_torrents" and (body or {}).get("action") == "location"
+            )
+            if mode == "probe" and is_move:
+                mh = [str(h) for h in ((body or {}).get("hashes") or []) if h]
+                if not mh and (body or {}).get("hash"):
+                    mh = [str(body["hash"])]
+                target = str((body or {}).get("location") or "")
+                mgr.web.set_result(
+                    cmd_id,
+                    "warn",
+                    "已受理: 同机探测进行中 1 项, 探测结论到达后自动续跑",
+                    truth={
+                        "results": [{
+                            "cls": "probing",
+                            "hashes": mh,
+                            "target": target
+                        }],
+                        "summary": {
+                            "probing": 1
+                        }
+                    },
+                )
+                threading.Thread(
+                    target=_probe_terminal_late,
+                    args=(mgr, cmd_id, mh, target, _PROBE_LATE_DELAY_S),
+                    name="harness-probe-terminal",
+                    daemon=True,
+                ).start()
+                continue
             # 非活跃目标的 reannounce 先过第二道闸(与后端同判据): 回 warn 而非 ok ——
             # 否则删除链「照发->warn->不放行->删除被中止」的旧 bug 在桩上永不可达
             gate = _reannounce_receipt(mgr, _cmd, body or {})
             if gate is not None:
-                mgr.web.results[cmd_id] = gate
+                mgr.web.set_result(cmd_id, gate["status"], gate["error"], code=gate.get("code", ""))
                 continue
             # 强制汇报的逐目标回执(计划 26-10-19-2007 S5/S6): 与后端 check_pending 同形 ——
             # truth.results 带出每个 hash 的结论, 前端据此把结果落到**行上**(站点 chip 右槽)。
@@ -1311,39 +1430,42 @@ def _start_command_pump(mgr, mode: str, revert_ms: int = 0, wait_ms: int = 0):
                 reasons = [r["reason"] for r in results if r["reason"]]
                 if reasons:
                     msg += ": " + "; ".join(reasons[:3])
-                mgr.web.results[cmd_id] = {
-                    "status": "error" if err_n else "ok",
-                    "error": msg if err_n else "",
-                    "truth": {
-                        "results": results
-                    },
-                }
+                mgr.web.set_result(
+                    cmd_id,
+                    "error" if err_n else "ok",
+                    msg if err_n else "",
+                    truth={"results": results},
+                )
                 continue
             if mode == "error":
                 # 失败**不改状态**: 前端必须回滚到原值(回滚干净由冒烟 error 模式断言)
-                mgr.web.results[cmd_id] = {"status": "error", "error": "桩服务注入的失败(用于验证乐观 UI 回滚)"}
+                mgr.web.set_result(cmd_id, "error", "桩服务注入的失败(用于验证乐观 UI 回滚)")
             elif mode == "reject":
                 # 整批被拒形状(plan 26-12-12-1431 §3.8): status=error + code="partial_group",
                 # 文案刻意沿用真实拒单口径(组名是用户可控内容) —— 前端必须按 code 分流,
                 # 不能靠文本关键词, 否则这个「名字里带关键词」的坑在 e2e 里测不出来。
                 # 不改状态、不带 truth: 拒单意味着整批未执行, 前端该档不渲染计数。
-                mgr.web.results[cmd_id] = {
-                    "status": "error",
-                    "error": ("辅种组「Show」还有 1 个成员未包含: 删除文件会破坏它们共享的文件(不可逆), "
-                              "请改选整组后重试"),
-                    "code": "partial_group",
-                }
+                mgr.web.set_result(
+                    cmd_id,
+                    "error",
+                    ("辅种组「Show」还有 1 个成员未包含: 删除文件会破坏它们共享的文件(不可逆), "
+                     "请改选整组后重试"),
+                    code="partial_group",
+                )
             else:
                 if wait_ms:
                     # !模拟真机「主循环正忙着, 命令排在后面」: 回执与真值是**同一轮主循环**里
                     # 出来的, 所以两者一起延后 —— 不是只延后回执。本地桩没有主循环, wait_ms 恒为 0,
                     # 于是"命令投递到回执"这一段在本地从来测不到, 而真机上它恰恰是最长的那一段。
                     time.sleep(wait_ms / 1000.0)
-                mgr.web.results[cmd_id] = {
-                    "status": "ok",
-                    "wait_ms": round(wait_ms, 1),  # 埋点口径与后端 _timing() 一致: 排队等主循环
-                    "exec_ms": 1,
-                }
+                mgr.web.set_result(
+                    cmd_id,
+                    "ok",
+                    timing={
+                        "wait_ms": round(wait_ms, 1),
+                        "exec_ms": 1
+                    },  # 埋点口径与后端 _timing() 一致
+                )
                 # 先回执、后改状态(复刻真机补刷新的错位, 见 _TRUTH_DELAY 注释)
                 time.sleep(_TRUTH_DELAY)
                 try:
@@ -1458,7 +1580,18 @@ def main() -> int:
         " _sync_line 在主线程跑(提前发布基础代), 归组 files 单发在闸口挂起, 由"
         " /__harness__/boot_go 与 /__harness__/boot_gate 分两跳放行。配套 e2e 轮 E2E_BOOT_FIRST",
     )
-    ap.add_argument("--cmd-result", choices=["ok", "error", "hang", "reject"], default="ok", help="命令泵回执(默认 ok)")
+    ap.add_argument(
+        "--cmd-result",
+        choices=["ok", "error", "hang", "reject", "probe"],
+        default="ok",
+        help="命令泵回执(默认 ok; probe = 移动命令探测中受理 + 晚到需确认终态, 见文件头参数节)",
+    )
+    ap.add_argument(
+        "--skip-precheck",
+        choices=["ok", "need-force", "forbidden", "mixed"],
+        default="ok",
+        help="跳检预检三分流桩值(默认 ok; 见文件头参数节)",
+    )
     ap.add_argument(
         "--skip-check-menu",
         choices=["on", "off"],
@@ -1666,7 +1799,7 @@ def main() -> int:
     _inject_relocate_jobs(mgr, torrents)
     if not boot_first:
         mgr.web.rebuild_views()
-    _start_command_pump(mgr, args.cmd_result, args.state_revert_ms, args.cmd_wait_ms)
+    _start_command_pump(mgr, args.cmd_result, args.state_revert_ms, args.cmd_wait_ms, args.skip_precheck)
 
     app = create_app(mgr)
     # 搜索自动更新 e2e 的控制面(plan 26-11-03-0120 P3; 仅回环测试桩, 不进生产)
@@ -1680,7 +1813,7 @@ def main() -> int:
     # 必须形如 `[harness] http://127.0.0.1:<实端口>/...` 且 flush=True。
     print(
         f"[harness] http://127.0.0.1:{actual}/atlas/  /prism/  种子={args.torrents} 组={len(mgr.store.groups)} "
-        f"命令回执={args.cmd_result} 跳检菜单={args.skip_check_menu} HR场景={args.hr_scene}",
+        f"命令回执={args.cmd_result} 跳检预检={args.skip_precheck} 跳检菜单={args.skip_check_menu} HR场景={args.hr_scene}",
         flush=True
     )
 
