@@ -121,5 +121,10 @@ events:
   step: ''
   from: ''
   to: 'S2-B 收口落档: 提交 60a880d3(本地未推), 探测 probe_env/probe_fs 按码分流删关键词表, D30 关窗后台继续使晚到需确认不弹框只 warn 通知+toast, 通知通道加等级兼容旧调用, C11/C12/C6 走结构化骨架含 D20 运行中禁用; r1-r4 四轮评审 修5 检5/5 零入池, F1(D30 真路径不可达 major)与 r3 两处假绿全修闭合; 终审 test.full 7772 过 9 跳过 覆盖率 99%, e2e probe/D30 双皮肤过; 814 行 基 fa3cf92dbb6e'
+- time: 2026-12-14 17:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2-C 批 A 复杂状态机迁移: D1 跳检六态/D2 迁移方式确认/D3 探测进行中/D5 部分组移动全迁结构化骨架; D5 补全-撤销-取消保持显示集=提交集并保留单种子上下文; 修复 r2 三条(显示/提交脱节, mixed 未勾选重言式, 关窗手写自断言), r3 双复评闭合 3 新增 0; test.full 全绿(见 kb.baseline), test.ascii 零命中'
 hold: ''
-checksum: 459a63592cbac99153aba3fbae240d8449e898f8c7ce7a40ca76d944fdcba414
+checksum: db8c717e03d955b0cc542ff455521c3a4db784276bf52f2ef9e6b44e21778c37

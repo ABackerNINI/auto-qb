@@ -13,8 +13,8 @@ import { readInst, withVm } from './lib/vm.mjs';
  * 2) E2E_CMD_RESULT=probe —— 移动命令两段回执: warn+probing 受理登记待续收口人,
  *    桩延迟 2s 经 set_result 补发同 cmd_id 的 ok+confirm 终态, SSE 触发
  *    _relocateProbeTerminal -> D30 关窗分支只落通知面板 + toast; 关窗走真
- *    「关闭窗口(后台继续)」钮(cancelAction), 不直接改 vm 状态; 窗仍开着才走
- *    「需确认: 迁移方式」二次确认框(node 电池断言)。
+ *    「关闭窗口(后台继续)」钮(结构化骨架 dlgOk -> dlgActs.onOk), 不直接改 vm 状态;
+ *    窗仍开着才走「需确认: 迁移方式」二次确认框(node 电池断言)。
  *
  * 门控走 requireMode(lib/mode.mjs), skip 消息带当前 env 值; 判定主体(三分流渲染语句/命令
  * 载荷)另有 node 电池与单测守阵, 本 spec 只钉真浏览器里"桩回执到前端渲染"这条接缝。
@@ -24,23 +24,26 @@ const H = (i) => i.toString(16).padStart(40, '0');
 const TARGETS = [H(0), H(1), H(2)];
 
 /** 三枚目标在桩 case 分支下的确定性分流: need-force 末枚 force; forbidden 全 blocked;
- *  mixed 依 i%3 = blocked/force/ok。按钮态与计数行文案 _skipVerdictRows/_skipPrecheck 同形。 */
+ *  mixed 依 i%3 = blocked/force/ok。结构化视图字段与 _skipDialogView/_skipPrecheck 同形。 */
 const VERDICT = {
-  // gate 码经 drawer.js SKIP_GATE_LABELS 翻成短标签再拼进 verdict 行: dedup -> 今日已跳检,
-  // filelist -> 丢失文件(计划 26-10-05-0314 S4 既有口径, §3.8「按原因分组」未改文案)。
+  // gate 码经 drawer.js SKIP_GATE_LABELS 翻成短标签再拼进分组行: dedup -> 今日已跳检,
+  // filelist -> 丢失文件(既有口径, §3.8「按原因分组」未改文案)。
   'need-force': {
-    summary: '可跳检 2 / 需强制 1 / 禁止 0', tone: 'warn',
-    okDisabled: false, okText: '跳检 2 个可跳检的', extraText: '强制跳检全部 3',
+    summary: '可跳检 2 / 需强制 1 / 禁止 0', tone: 'warn', blockTitle: '需强制', blockNote: '1 个',
+    meta: ['可跳检 2', '需强制 1', '禁止 0'],
+    ok: { text: '跳检 2 个可跳检', disabled: false, tip: '' }, forceOpt: '仍要强制跳检 1 个',
     gates: ['需强制 · 今日已跳检 ×1'],
   },
   forbidden: {
-    summary: '可跳检 0 / 需强制 0 / 禁止 3', tone: 'error',
-    okDisabled: true, extraText: '',
+    summary: '可跳检 0 / 需强制 0 / 禁止 3', tone: 'error', blockTitle: '禁止', blockNote: '3 个',
+    meta: ['可跳检 0', '需强制 0', '禁止 3'],
+    ok: { text: '跳检 3 个', disabled: true, tip: '有 3 个目标被禁止跳检，先解决原因' }, forceOpt: '',
     gates: ['禁止 · 丢失文件 ×3'],
   },
   mixed: {
-    summary: '可跳检 1 / 需强制 1 / 禁止 1', tone: 'error',
-    okDisabled: true, extraText: '',
+    summary: '可跳检 1 / 需强制 1 / 禁止 1', tone: 'error', blockTitle: '禁止', blockNote: '1 个',
+    meta: ['可跳检 1', '需强制 1', '禁止 1'],
+    ok: { text: '跳检 3 个', disabled: true, tip: '有 1 个目标被禁止跳检，先解决原因' }, forceOpt: '',
     gates: ['禁止 · 丢失文件 ×1', '需强制 · 今日已跳检 ×1'],
   },
 };
@@ -63,25 +66,36 @@ for (const skin of SKINS) {
           );
           return true;
         `);
-        // 进框即 okDisabled + busy; 回执落袋后 busy 清掉 —— 以 busy 翻转作同步点(不睡等).
+        // 进框即 dlg.busy 非空 + ok 禁用; 回执落袋后 dlg.busy 清空 —— 以该翻转作同步点(不睡等).
         await expect.poll(
-          () => readInst(page, 'vm.modal && vm.modal.busy === false'),
-          { message: '跳检预检回执未落袋(modal.busy 仍 true)', timeout: 15_000 },
+          () => readInst(page, 'vm.modal && vm.modal.kind === "structured" && vm.modal.dlg.busy === ""'),
+          { message: '跳检预检回执未落袋(modal.dlg.busy 仍非空)', timeout: 15_000 },
         ).toBe(true);
 
-        const rows = await readInst(page,
-          'vm.modal.verdict.map((r) => ({ label: r.label, value: r.value, tone: r.tone }))');
-        expect(Array.isArray(rows)).toBe(true);
-        const countRow = rows.find((r) => r.label === '预检');
-        expect(countRow, `预检计数行失踪: ${JSON.stringify(rows)}`).toBeTruthy();
-        expect(countRow.value).toBe(want.summary);
-        expect(countRow.tone).toBe(want.tone);
+        const dlg = await readInst(page, `({
+          blocks: vm.modal.dlg.blocks.map((b) => ({
+            title: b.title, note: b.note, tone: b.tone,
+            rows: b.rows.map((r) => ({ name: r.name, text: r.text })),
+          })),
+          ok: vm.modal.dlg.ok, meta: vm.modal.dlg.meta,
+          opts: vm.modal.dlg.opts.map((o) => ({ label: o.label, checked: o.checked, danger: o.danger })),
+        })`);
+        expect(dlg.blocks[0].title, '固定代价块必须始终在').toBe('跳检的代价');
+        expect(dlg.blocks[0].rows.length).toBe(4);
+        const verdictBlock = dlg.blocks.find((b) => b.title === want.blockTitle);
+        expect(verdictBlock, `预检分流块失踪: ${JSON.stringify(dlg.blocks)}`).toBeTruthy();
+        expect(verdictBlock.note).toBe(want.blockNote);
+        expect(verdictBlock.tone).toBe(want.tone);
+        expect(verdictBlock.rows.some((r) => r.name === '预检' && r.text === want.summary),
+          `预检计数行失踪: ${JSON.stringify(verdictBlock.rows)}`).toBe(true);
         for (const gate of want.gates)
-          expect(rows.some((r) => r.label.startsWith(gate)), `缺原因行 ${gate}`).toBe(true);
-
-        expect(await readInst(page, 'vm.modal.okDisabled')).toBe(want.okDisabled);
-        expect(await readInst(page, 'vm.modal.extraText')).toBe(want.extraText);
-        if (want.okText) expect(await readInst(page, 'vm.modal.okText')).toBe(want.okText);
+          expect(verdictBlock.rows.some((r) => r.name.startsWith(gate)), `缺原因行 ${gate}`).toBe(true);
+        expect(dlg.ok).toEqual(want.ok);
+        expect(dlg.meta).toEqual(want.meta);
+        if (want.forceOpt)
+          expect(dlg.opts).toEqual([{ label: want.forceOpt, checked: false, danger: true }]);
+        else
+          expect(dlg.opts).toEqual([]);
         await withVm(page, 'vm.resolveModal(false); return true;');
       });
     });
@@ -126,7 +140,7 @@ for (const skin of SKINS) {
       // D30 / Q28 (plan 26-12-13-1656 §3.8 / §06 D30): 用户关闭探测窗后, 晚到的
       // "需确认" 终态不得再弹二次确认框; 只落通知面板(warn) + toast「迁移在等确认，请重新发起移动」。
       // S2-B 的旧用例直接改 vm._relocateProbingOpen 绕开了真 UI —— 那条路径线上不可达。
-      // 现在开真探测中模态并点「关闭窗口(后台继续)」钮, 走 cancelAction -> p.then 真路径。
+      // 现在开真探测中模态并点「关闭窗口(后台继续)」钮, 走 dlgOk -> dlgActs.onOk -> p.then 真路径。
       test(`D30 关探测窗后晚到 confirm 不弹框只提示 (${skin})`, async ({ page }) => {
         await openApp(page, skin);
         await withVm(page, `
@@ -152,7 +166,8 @@ for (const skin of SKINS) {
           vm._openRelocateProbeModal(vm._relocateProbeCmdId);
           return true;
         `);
-        const closeBtn = page.locator('.modal-actions .bt.ghost', { hasText: '关闭窗口(后台继续)' });
+        // 结构化骨架的确认钮在 .dlg-actions 内(中性样式, 不再是通用框的 ghost 次钮)。
+        const closeBtn = page.locator('.modal-actions .dlg-actions .bt', { hasText: '关闭窗口(后台继续)' });
         await expect(closeBtn, '探测中模态应渲染后台继续关闭钮').toBeVisible();
         // 给待续收口人挂号: 证明晚到 confirm 真被 SSE 分派进 _relocateProbeTerminal。
         await withVm(page, `

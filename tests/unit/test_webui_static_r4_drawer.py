@@ -26,11 +26,23 @@
   位置」行显示 link_path -> link_target, 空则回退两根显示) + submitMoveDialog confirm 回路桩驱动(首投递 "confirm" ->
   收设定位置框 -> 确认框 true -> confirm=true 重发; 取消 -> 不重发带原路径重开; 再 confirm 仍
   "confirm" -> warn + 重开; 一次成功不经确认框; 批量走 _bulkEditPost; 空路径拒发) + 探测受理
-  "probing" -> 收框开探测中模态(确认禁用/关闭窗口(后台继续)保留收口人/定性文案)、点关闭钮
+  "probing" -> 收框开探测中模态(progress 结构化单钮「关闭窗口(后台继续)」/定性文案)、经 dlgOk
+  -> dlgActs.onOk 点关闭钮保留收口人
   只清旗标不撤待续零后端请求, Esc/替换仍撤待续; 晚到 ok 收口、晚到 error 两层失败窗按 reason
   文案分流 fs/env 并给三路径; F1(major) 晚到 ok+
   confirm>0 先读 confirm 桶走确认回路(确认带 confirm=true 重发/取消留提示/闭包丢失用回执
   hashes+target 兜底 bulk 重发)、confirm=0 才成功 toast + 刷新抽屉
+- test_r4_skip_check_structured_six_states: S2-C 批 A —— 跳检六态结构化视图逐字段(busy/全 ok/
+  混合/force-only/blocked/降级) + 危险项勾选经 dlgActs.recompute 重算文案与禁用且不结算 Promise
+  + 提交端点三取值(混合未勾选直接确认只送 ok 子集且 force=false/勾选走全量 force/全 ok 无 force)
+  + seq 代际与 modal 身份戳双守卫
+- test_r4_relocate_gate_structured: S2-C 批 A —— 迁移方式确认两分支(目录别名警示块/现有文件
+  说明块)逐字段 + lead 单点 + 目标明细沿用 _relocateConfirmRows + 取消经 dlgActs.onCancel 回
+  设定位置框带原路径、确认零重开、无明细不弹框
+- test_r4_partial_move_expand_structured: S2-C 批 A —— 部分组移动默认不补全、error 部分组块
+  逐组已选 x/y、expand 左钮补全/撤销逐字段重算(hero 变大/ok 块/左钮与确认文案)与选中集同步、
+  取消回设定位置框带原路径、聚合缺失静默直发、单种子补全清 moveSingleHash 切 bulk 提交通道
+  且撤销/取消还原
 - test_r4_relocate_probe_continuation_dispatch: 26-12-02-0054 S3 —— commands.js onCmdEvent
   按 cmd_id 的跨 waitCmd 待续分派: warn 不提前收口/异 id 不误收/终态一次性消费/二次写丢弃/
   waiter 与待续并存各兑现一次/取消后晚到事件丢弃
@@ -764,25 +776,49 @@ const mkMoveCtx = (script) => {
   c.loadMoveOptions = () => {};
   // issue 26-11-11-0633: openMoveDialog 开框时补拉 flags —— 本电池只验确认回路, 计数替身
   c.ensureWebFlags = () => { c.ensures = (c.ensures || 0) + 1; };
-  c._relocateConfirmGate = async () => { c.gates += 1; return script.gate; };
+  // 本电池只钉 submitMoveDialog 回路, 确认框自身由 _NODE_RELOCATE_GATE_PROBE 真跑;
+  // 这里按新语义在取消分支模拟 gate 的 dlgActs.onCancel(带原路径重开)副作用。
+  c._relocateConfirmGate = async () => {
+    c.gates += 1;
+    if (!script.gate) {
+      c.moveOpen = true;
+      c.movePathInput = "R:/dst";
+      c.ensures = (c.ensures || 0) + 1;
+    }
+    return script.gate;
+  };
   // 探测中模态: 留 resolve 句柄让真 p.then 在关窗/终态结算时跑(不再桩成永不结算),
-  // 初始不结算 —— 只有走 cancelAction / resolveModal 才结算, 与真 _openModal 同序。
+  // 初始不结算 —— 只有走页脚出口(resolveModal)才结算, 与真 _openModal 同序。
   c._openModal = (cfg) => {
     c.probeModals.push(cfg);
     c.modal = { visible: true };
     return new Promise((resolve) => { c._probeResolve = resolve; });
   };
-  // S2-B: 探测失败窗迁结构化骨架, 桩 _dlgOpen 收同样的 spec(含 dlgActs), 不加载 structured_dialog.js
+  // S2-B/S2-C: 结构化框统一桩 _dlgOpen(收 spec + dlgActs), 不加载 structured_dialog.js
   c._dlgOpen = (spec) => {
     c.probeModals.push(spec);
     c.modal = { visible: true, kind: "structured", dlg: spec, dlgActs: spec.dlgActs || {} };
-    return new Promise(() => {});
+    return new Promise((resolve) => { c._dlgResolve = resolve; });
   };
+  // 真页脚出口: 先 resolve 再回调(与 dlgOk/dlgCancel 同序), 供关窗/确认用例真点按钮
+  c.clickDlgOk = () => {
+    const acts = (c.modal && c.modal.dlgActs) || {};
+    c.resolveModal(true);
+    if (typeof acts.onOk === "function") acts.onOk(true);
+  };
+  c.clickDlgCancel = () => {
+    const acts = (c.modal && c.modal.dlgActs) || {};
+    c.resolveModal(false);
+    if (typeof acts.onCancel === "function") acts.onCancel();
+  };
+  c._deleteMembers = () => [];  // 探测窗 hero 计数取数桩(本电池只钉关窗回路)
   c._recordNotice = (...args) => { c.notices = c.notices || []; c.notices.push(args); };
   c.resolveModal = (choice) => {
+    if (!c.modal.visible) return;  // 与真 ui_feedback.resolveModal 同序: 重复关窗不再结算
     c.resolved += 1;
     c.modal = { visible: false };
     if (c._probeResolve) { const r = c._probeResolve; c._probeResolve = null; r(choice); }
+    if (c._dlgResolve) { const r = c._dlgResolve; c._dlgResolve = null; r(choice); }
   };
   c._probeContinuationRegister = (cid, fn) => c._probeContinuations.set(cid, fn);
   c._probeContinuationCancel = (cid) => c._probeContinuations.delete(cid);
@@ -848,19 +884,19 @@ const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
   await c.submitMoveDialog();
   ok("回路 7: 探测受理只投递一次且收设定位置框",
      c.posts.length === 1 && c.moveOpen === false && c.gates === 0);
-  ok("回路 7: 探测中模态开框(确认禁用/后台继续钮/定性文案)",
-     c.probeModals.length === 1 && c.probeModals[0].probeBusy === true &&
-     c.probeModals[0].okDisabled === true &&
-     c.probeModals[0].cancelText === "关闭窗口(后台继续)" &&
-     typeof c.probeModals[0].cancelAction === "function" &&
-     /探测/.test(c.probeModals[0].body) && !/%/.test(c.probeModals[0].body));
+  ok("回路 7: 探测中模态开结构化 progress 框(单钮后台继续/定性文案)",
+     c.probeModals.length === 1 && c.probeModals[0].cls === "progress" &&
+     c.probeModals[0].tone === "neutral" && c.probeModals[0].cancel === "" &&
+     c.probeModals[0].ok.text === "关闭窗口(后台继续)" &&
+     typeof c.probeModals[0].dlgActs.onOk === "function" &&
+     /探测/.test(c.probeModals[0].lead) && !/%/.test(c.probeModals[0].lead));
   ok("回路 7: 不落失败 toast、不重开设定位置框", !/失败/.test(msgs(c)) && !c.ensures);
   ok("回路 7: cmd_id 待续收口人已登记", c._probeContinuations.has("c-probe") && c._relocateProbingOpen === true);
 
-  // 8. D18: 真点「关闭窗口(后台继续)」—— cancelAction 先清旗标再 resolveModal(false),
+  // 8. D18: 真点「关闭窗口(后台继续)」—— dlgOk 结算 true 后 dlgActs.onOk 清旗标,
   //     p.then 见旗标已清即不撤待续; 零后端请求。
   const postsBefore = c.posts.length;
-  c.probeModals[0].cancelAction();
+  c.clickDlgOk();
   await Promise.resolve();  // 让 p.then 在同轮 microtask 落袋
   ok("回路 8: 后台继续关窗只清旗标, 待续与投递保持",
      c._relocateProbingOpen === false && c._probeContinuations.has("c-probe") &&
@@ -979,7 +1015,7 @@ const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
   c = mkMoveCtx({ first: "probing", gate: true, second: true, cmdId: "c-d30" });
   await c.submitMoveDialog();
   const postsBeforeD30 = c.posts.length;
-  c.probeModals[c.probeModals.length - 1].cancelAction();  // 真实关窗路径, 不直接改 vm 状态
+  c.clickDlgOk();  // 真实关窗路径: dlgOk -> onOk -> 清旗标, 不直接改 vm 状态
   await Promise.resolve();
   ok("回路 16: D30 真关窗只清旗标、待续仍在册", c._relocateProbingOpen === false &&
      c._probeContinuations.has("c-d30") && c.resolved === 1);
@@ -1205,6 +1241,349 @@ const ok = (name, cond) => checks.push([name, !!cond]);
 }).catch((e) => { console.error(e && e.stack || e); process.exit(1); });
 """
 
+# S2-C 批 A: 跳检六态结构化视图电池(逐字段 + 强制勾选重算 + 代际/身份戳守卫) ---------------
+_NODE_SKIP_STRUCTURED_PROBE = r"""
+const fs = require("fs");
+global.window = { AQB_DRAWER_TPL_REG: { helpers: {} } };
+const src = fs.readFileSync(process.argv[1], "utf8");
+eval(src + "\n;globalThis.__W2__ = window.AQB_DRAWER;");
+const DM = globalThis.__W2__.methods;
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const land = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const rs = (n, cls, gate, start) => Array.from({ length: n }, (_, i) => ({
+  cls, hash: "H" + (start + i + 1), name: "N" + (start + i + 1),
+  reasons: cls === "ok" ? [] : [{ cls, gate, text: "原因" }],
+}));
+const mkCtx = (results, precheckOk) => {
+  const c = Object.assign({}, DM, {
+    memberByHash: new Map([["H1", { hash: "H1", name: "Alpha" }], ["H2", { hash: "H2", name: "Beta" }], ["H3", { hash: "H3", name: "Gamma" }]]),
+    modal: { visible: false }, _skipCheckSeq: 0, midSeq: 0, dialogs: [], execs: [],
+  });
+  c.api = async () => ({ cmd_id: "c-pre" });
+  c.waitCmd = async () => precheckOk === false ? { ok: false, error: "qB 拒绝" } : { ok: true, truth: { results: results || [] } };
+  c._dlgOpen = (spec) => {
+    c.dialogs.push(spec);
+    c.modal = { visible: true, kind: "structured", dlg: spec, dlgActs: spec.dlgActs || {}, mid: ++c.midSeq };
+    return new Promise((r) => { c._dlgResolve = r; });
+  };
+  c.resolveModal = (choice) => {
+    if (!c.modal.visible) return;
+    c.modal = { visible: false };
+    const r = c._dlgResolve; c._dlgResolve = null;
+    if (r) r(choice);
+  };
+  c.dlgOk = () => {
+    const acts = (c.modal && c.modal.dlgActs) || {};
+    c.resolveModal(true);
+    if (typeof acts.onOk === "function") acts.onOk(true);
+  };
+  c._modalIsCurrent = (mid) => !!(mid && c.modal.visible && c.modal.mid === mid);
+  c._skipExec = async (exec, hashes, force) => { c.execs.push({ hashes: hashes.slice(), force }); };
+  return c;
+};
+
+(async () => {
+  const hashes = ["H1", "H2", "H3"];
+  const exec = { mode: "bulk", groupKeys: [], memberHashes: hashes };
+  // 1. 进框 busy 态: 固定代价块四行 + busy + ok 禁用 + meta 空 + 无强制项
+  let c = mkCtx(rs(3, "ok", "", 0), true);
+  const p1 = c._skipCheckDialog(hashes, exec);
+  const v0 = c.dialogs[0];
+  ok("进框 busy: 代价块四行逐字段", v0.blocks[0].title === "跳检的代价" && v0.blocks[0].tone === "warn" &&
+     v0.blocks[0].rows.length === 4 && v0.blocks[0].rows[0].name === "统计清零" &&
+     v0.blocks[0].rows[3].name === "H&R 在管");
+  ok("进框 busy: busy 文案 + ok 禁用 + meta 空 + 无强制项", v0.busy === "正在检查前置条件…" &&
+     v0.ok.disabled === true && v0.ok.text === "跳检 3 个" && v0.meta.length === 0 && v0.opts.length === 0);
+  ok("进框 hero 为计数", v0.hero.kind === "count" && v0.hero.text === "3 个种子");
+  await land();
+  ok("全 ok 落袋: busy 清空 + 只留代价块 + ok 可用", c.modal.dlg.busy === "" &&
+     c.modal.dlg.blocks.length === 1 && c.modal.dlg.ok.text === "跳检 3 个" &&
+     !c.modal.dlg.ok.disabled && c.modal.dlg.meta.join("|") === "可跳检 3|需强制 0|禁止 0");
+  c.dlgOk(); await p1;
+  ok("全 ok 提交: 全量 hashes 不带 force", c.execs.length === 1 && c.execs[0].force === false &&
+     c.execs[0].hashes.join(",") === "H1,H2,H3");
+
+  // 2. 混合态: 需强制块 + 危险项默认关; 勾选经 recompute 重算, 不结算 Promise
+  c = mkCtx([...rs(2, "ok", "", 0), ...rs(1, "force", "dedup", 2)], true);
+  const p2 = c._skipCheckDialog(hashes, exec);
+  await land();
+  let v = c.modal.dlg;
+  ok("混合态: 需强制块 + 危险项默认关 + ok 只数可跳检", v.blocks.length === 2 &&
+     v.blocks[1].title === "需强制" && v.blocks[1].note === "1 个" &&
+     v.opts[0].label === "仍要强制跳检 1 个" && v.opts[0].checked === false && v.opts[0].danger === true &&
+     v.ok.text === "跳检 2 个可跳检" && !v.ok.disabled);
+  v.opts[0].checked = true;
+  c.modal.dlgActs.recompute(v);
+  ok("勾选后重算: 强制文案 + 可用, 不结算(框内动作硬约束)", v.ok.text === "强制跳检全部 3 个" &&
+     !v.ok.disabled && c.execs.length === 0);
+  c.dlgOk(); await p2;
+  ok("强制提交: 全量 hashes + force=true", c.execs.length === 1 && c.execs[0].force === true &&
+     c.execs[0].hashes.join(",") === "H1,H2,H3");
+
+  // 2b. 混合态未勾选: 危险项默认关, 直接确认只送 ok 子集且不带 force
+  c = mkCtx([...rs(2, "ok", "", 0), ...rs(1, "force", "dedup", 2)], true);
+  const p2b = c._skipCheckDialog(hashes, exec);
+  await land();
+  v = c.modal.dlg;
+  ok("混合态未勾选: 危险项关 + ok 只数可跳检", v.opts[0].checked === false &&
+     v.ok.text === "跳检 2 个可跳检" && !v.ok.disabled);
+  c.dlgOk(); await p2b;
+  ok("混合未勾选提交: 只送 ok 子集且 force=false", c.execs.length === 1 &&
+     c.execs[0].force === false && c.execs[0].hashes.join(",") === "H1,H2");
+
+  // 3. force-only: 确认默认禁用并给提示; 勾选后才解禁
+  c = mkCtx(rs(2, "force", "dedup", 0), true);
+  const p3 = c._skipCheckDialog(["H1", "H2"], { mode: "single", hash: "H1" });
+  await land();
+  v = c.modal.dlg;
+  ok("只有需强制: ok 禁用 + 提示 + 危险项 2 个", v.ok.disabled === true &&
+     v.ok.tip === "只能强制跳检，先勾选强制" && v.opts[0].label === "仍要强制跳检 2 个");
+  v.opts[0].checked = true; c.modal.dlgActs.recompute(v);
+  ok("force-only 勾选后解禁", !v.ok.disabled && v.ok.text === "强制跳检全部 2 个");
+  c.dlgOk(); await p3;
+
+  // 4. 含 blocked: error 块 + 硬闸禁用 + 无强制项; 取消零提交
+  c = mkCtx([...rs(1, "blocked", "filelist", 0), ...rs(2, "ok", "", 1)], true);
+  const p4 = c._skipCheckDialog(hashes, exec);
+  await land();
+  v = c.modal.dlg;
+  ok("含禁止: error 禁止块 + 硬闸提示 + 无强制项", v.blocks[1].tone === "error" &&
+     v.blocks[1].title === "禁止" && v.blocks[1].note === "1 个" && v.ok.disabled === true &&
+     v.ok.tip === "有 1 个目标被禁止跳检，先解决原因" && v.opts.length === 0);
+  c.resolveModal(false); await p4;
+  ok("禁止态取消零提交", c.execs.length === 0);
+
+  // 5. D10 降级: 预检失败块 + 尾句 + ok 可用不带强制项 + 提交全量
+  c = mkCtx(null, false);
+  const p5 = c._skipCheckDialog(hashes, exec);
+  await land();
+  v = c.modal.dlg;
+  ok("降级: 预检失败块 + 尾句 + ok 可用无强制项", v.blocks[1].title === "预检失败" &&
+     v.blocks[1].rows[0].text === "qB 拒绝" &&
+     v.blocks[1].foot === "后端闸门仍会在执行时拦截" &&
+     v.ok.text === "跳检 3 个" && !v.ok.disabled && v.opts.length === 0);
+  c.dlgOk(); await p5;
+  ok("降级提交: 全量 hashes 不带 force", c.execs.length === 1 && c.execs[0].force === false);
+
+  // 6. 代际/身份戳守卫: 迟到回执不得污染已失效的框
+  c = mkCtx(rs(3, "ok", "", 0), true);
+  const p6 = c._skipCheckDialog(hashes, exec);
+  c._skipCheckSeq++;
+  await land();
+  ok("seq 代际守卫: 迟到回执不落框", c.modal.dlg.busy === "正在检查前置条件…");
+  c.resolveModal(false); await p6;
+  c = mkCtx(rs(3, "ok", "", 0), true);
+  const p7 = c._skipCheckDialog(hashes, exec);
+  c.resolveModal(false); await Promise.resolve();
+  c.modal = { visible: true, mid: 999 };  // 取消跳检框后开无关 modal
+  await land();
+  ok("身份戳守卫: 新框不被旧回执覆写", c.modal.dlg === undefined);
+})().then(() => {
+  console.log(JSON.stringify({
+    ok: checks.filter((x) => x[1]).length, total: checks.length,
+    failed: checks.filter((x) => !x[1]).map((x) => x[0]),
+  }));
+}).catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+# S2-C 批 A: 迁移方式确认结构化视图电池(目录别名/仅现有文件两分支 + 取消回设定位置框) --------
+_NODE_RELOCATE_GATE_PROBE = r"""
+const fs = require("fs");
+global.window = { AQB_DRAWER_TPL_REG: { helpers: {} } };
+const src = fs.readFileSync(process.argv[1], "utf8");
+eval(src + "\n;globalThis.__W2__ = window.AQB_DRAWER;");
+const DM = globalThis.__W2__.methods;
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const land = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+const item = (over) => Object.assign({ cls: "confirm", form: "file_links", save_path: "R:/src", target: "R:/dst", reasons: [], notes: [] }, over);
+const rcpt = (items) => ({ truth: { summary: { confirm: items.length }, results: items } });
+const mkCtx = () => {
+  const c = Object.assign({}, DM, {
+    modal: { visible: false }, midSeq: 0, opens: [], reopens: [],
+    moveTargets: { groupKeys: [], memberHashes: ["H1"] }, moveScope: "bulk", moveSingleHash: null,
+    movePathInput: "R:/orig", toasts: [],
+  });
+  c._dlgOpen = (spec) => {
+    c.opens.push(spec);
+    c.modal = { visible: true, kind: "structured", dlg: spec, dlgActs: spec.dlgActs || {}, mid: ++c.midSeq };
+    return new Promise((r) => { c._dlgResolve = r; });
+  };
+  c.resolveModal = (choice) => {
+    if (!c.modal.visible) return;
+    c.modal = { visible: false };
+    const r = c._dlgResolve; c._dlgResolve = null;
+    if (r) r(choice);
+  };
+  c.openMoveDialog = (...args) => { c.reopens.push(args); };
+  c.toast = (title, kind, ms, opts) => c.toasts.push({ title, kind, detail: (opts && opts.detail) || "" });
+  return c;
+};
+
+(async () => {
+  // 1. 目录别名分支: 警示块 + 目标明细块 + lead 单点 + 取消回设定位置框带原路径
+  let c = mkCtx();
+  const g1 = c._relocateConfirmGate(rcpt([item({ form: "dir_alias" })]));
+  await land();
+  let v = c.modal.dlg;
+  ok("别名分支: confirm/warn/标题/hero/单钮", v.cls === "confirm" && v.tone === "warn" &&
+     v.title === "需确认: 迁移方式" && v.hero.text === "1 个目标" &&
+     v.ok.text === "确认迁移" && v.cancel === "取消");
+  ok("lead 单点: 确认前不改动句子只在 lead", v.lead === "确认前不做任何改动(不建任务、不动 qB)。" &&
+     v.blocks.every((b) => b.foot.indexOf("确认前不做任何改动") < 0));
+  ok("别名块逐字段 + 目标明细沿用 _relocateConfirmRows", v.blocks.length === 2 &&
+     v.blocks[0].tone === "warn" && v.blocks[0].title === "目录别名" &&
+     v.blocks[0].note === "影响以后新增" &&
+     v.blocks[0].foot === "该目录会指向新位置，以后新增或写入的文件也会落到新目标路径。" &&
+     v.blocks[1].title === "目标" &&
+     v.blocks[1].rows.some((r) => r.name === "迁移形态" && /目录别名/.test(r.text)));
+  c.resolveModal(false);
+  v = c.opens[0].dlgActs;  // resolve 后从 spec 取回调, 与 dlgCancel 同序
+  v.onCancel();
+  ok("取消回设定位置框: 同一重开函数带原路径", (await g1) === false && c.reopens.length === 1 &&
+     c.reopens[0][1] === "bulk" && c.reopens[0][3] === "R:/orig");
+
+  // 2. 仅现有文件分支: info 说明块; 确认不重开
+  c = mkCtx();
+  const g2 = c._relocateConfirmGate(rcpt([item()]));
+  await land();
+  v = c.modal.dlg;
+  ok("现有文件分支: info 说明块逐字段", v.blocks.length === 2 && v.blocks[0].tone === "info" &&
+     v.blocks[0].title === "现有文件" && v.blocks[0].note === "不影响以后新增" &&
+     v.blocks[0].foot === "只链接本组现有文件，以后新增的种子仍按各自保存路径落盘。" &&
+     v.blocks[1].rows.some((r) => r.name === "未来种子" && /不受影响/.test(r.text)));
+  c.resolveModal(true);
+  ok("确认结算 true 且零重开", (await g2) === true && c.reopens.length === 0);
+
+  // 3. 无明细: 不弹框, 只 warn toast, 零重开
+  c = mkCtx();
+  const g3 = c._relocateConfirmGate({ truth: { results: [] } });
+  ok("无明细: 不弹框 + warn 提示 + 返回 false", (await g3) === false &&
+     c.opens.length === 0 && c.toasts.length === 1 && c.toasts[0].kind === "warn");
+})().then(() => {
+  console.log(JSON.stringify({
+    ok: checks.filter((x) => x[1]).length, total: checks.length,
+    failed: checks.filter((x) => !x[1]).map((x) => x[0]),
+  }));
+}).catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+# S2-C 批 A: 部分组移动补全/撤销电池(默认不补全 + 逐字段重算 + 取消回设定位置框) -------------
+_NODE_PARTIAL_MOVE_PROBE = r"""
+const fs = require("fs");
+global.window = { AQB_DRAWER_TPL_REG: { helpers: {} } };
+const src = fs.readFileSync(process.argv[1], "utf8");
+eval(src + "\n;globalThis.__W2__ = window.AQB_DRAWER;");
+const DM = globalThis.__W2__.methods;
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const land = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+const partials = [{ key: "gA", name: "Alpha", sel: 1, total: 2 }];
+const mkCtx = () => {
+  const c = Object.assign({}, DM, {
+    modal: { visible: false }, midSeq: 0, opens: [], reopens: [],
+    moveTargets: { groupKeys: [], memberHashes: ["H1"] }, moveScope: "", moveSingleHash: null,
+    movePathInput: "R:/orig",
+  });
+  c._partialGroupsSummary = (ps) => ps && ps.length
+    ? { names: ps.slice(0, 3).map((p) => "「" + p.name + "」").join(""), sel: 1, total: 2, gap: 1 } : null;
+  c._delExpandHashes = (keys, hashes) => ["H2"];
+  c._deleteMembers = (keys, hashes) => (hashes || []).map((h) => ({ hash: h }));
+  c._dlgOpen = (spec) => {
+    c.opens.push(spec);
+    c.modal = { visible: true, kind: "structured", dlg: spec, dlgActs: spec.dlgActs || {}, mid: ++c.midSeq };
+    return new Promise((r) => { c._dlgResolve = r; });
+  };
+  c.resolveModal = (choice) => {
+    if (!c.modal.visible) return;
+    c.modal = { visible: false };
+    const r = c._dlgResolve; c._dlgResolve = null;
+    if (r) r(choice);
+  };
+  c.openMoveDialog = (...args) => { c.reopens.push(args); };
+  return c;
+};
+
+(async () => {
+  // 1. 初始态: 默认不补全, error 块逐组已选 x/y, 左钮补入数来自 _delExpandHashes
+  let c = mkCtx();
+  const g1 = c._partialMoveConfirmGate(partials);
+  await land();
+  let v = c.modal.dlg;
+  ok("初始: confirm/danger + hero 1 个种子 + 目标位置", v.cls === "confirm" && v.tone === "danger" &&
+     v.title === "需确认: 部分组移动" && v.hero.text === "1 个种子" &&
+     v.meta.join("") === "目标位置 R:/orig");
+  ok("初始: error 部分组块逐字段", v.blocks.length === 1 && v.blocks[0].tone === "error" &&
+     v.blocks[0].title === "部分组" && v.blocks[0].note === "1 个成员缺文件" &&
+     v.blocks[0].rows[0].name === "辅种组 Alpha" && v.blocks[0].rows[0].count === "已选 1/2" &&
+     v.blocks[0].foot === "组内成员共享同一份文件，搬走后其余成员将缺文件。" &&
+     /整组迁移/.test(v.lead));
+  ok("初始: 补全左钮 + 仍要移动 + 默认未补全", v.expand.text === "整组一起移动(补入 1 个)" &&
+     v.expand.on === false && v.ok.text === "仍要移动" && v.cancel === "取消");
+
+  // 2. 点左钮补全: 只改 modal.dlg + 调用方目标集, 不结算 Promise
+  const acts = c.opens[0].dlgActs;
+  acts.onExpand(v);
+  ok("补全: hero 变大 + ok 块 + 左钮变撤销 + 确认变开始移动", v.hero.text === "2 个种子" &&
+     v.blocks[0].tone === "ok" && v.blocks[0].title === "已补全" &&
+     v.blocks[0].note === "整组 · 已补入 1 个成员" &&
+     v.blocks[0].foot === "补进来的成员共享同一份物理文件，实际占用不变。" &&
+     v.expand.text === "撤销补全" && v.expand.on === true && v.ok.text === "开始移动" &&
+     c.reopens.length === 0);
+  ok("补全: 调用方选中集并入补入成员", c.moveTargets.memberHashes.join(",") === "H1,H2");
+  c.resolveModal(true);
+  ok("补全后确认: gate 返回 true", (await g1) === true);
+
+  // 3. 再点撤销: 回到初始态, 选中集复原
+  c = mkCtx();
+  const g2 = c._partialMoveConfirmGate(partials);
+  await land();
+  v = c.modal.dlg;
+  const acts2 = c.opens[0].dlgActs;
+  acts2.onExpand(v);
+  acts2.onExpand(v);
+  ok("撤销补全: hero/块/左钮/确认/选中集全部回初始", v.hero.text === "1 个种子" &&
+     v.blocks[0].tone === "error" && v.expand.text === "整组一起移动(补入 1 个)" &&
+     v.expand.on === false && v.ok.text === "仍要移动" &&
+     c.moveTargets.memberHashes.join(",") === "H1");
+  c.resolveModal(false);
+  acts2.onCancel();
+  ok("取消: gate false + 回设定位置框带原路径 + 选中集复原", (await g2) === false &&
+     c.reopens.length === 1 && c.reopens[0][3] === "R:/orig" &&
+     c.moveTargets.memberHashes.join(",") === "H1");
+
+  // 4. 聚合解析不出: 静默直发, 不弹框
+  c = mkCtx();
+  ok("无部分组聚合: 不弹框直发", (await c._partialMoveConfirmGate([])) === true && c.opens.length === 0);
+
+  // 5. 单种子入口: 补全必须切 bulk 通道, 撤销/取消还原单种子 hash
+  c = mkCtx();
+  c.moveSingleHash = "H1";
+  const g5 = c._partialMoveConfirmGate(partials);
+  await land();
+  v = c.modal.dlg;
+  const acts5 = c.opens[0].dlgActs;
+  acts5.onExpand(v);
+  ok("单种子补全: 清 moveSingleHash 走 bulk, 显示集与提交集一致", c.moveSingleHash === "" &&
+     c.moveTargets.memberHashes.join(",") === "H1,H2");
+  acts5.onExpand(v);
+  ok("单种子撤销: 还原 moveSingleHash 与单种子集", c.moveSingleHash === "H1" &&
+     c.moveTargets.memberHashes.join(",") === "H1");
+  acts5.onExpand(v);
+  c.resolveModal(false);
+  acts5.onCancel();
+  ok("单种子补全后取消: 还原 moveSingleHash 重开", c.moveSingleHash === "H1" &&
+     c.reopens.length === 1 && c.reopens[0][2] === "H1");
+  await g5;
+})().then(() => {
+  console.log(JSON.stringify({
+    ok: checks.filter((x) => x[1]).length, total: checks.length,
+    failed: checks.filter((x) => !x[1]).map((x) => x[0]),
+  }));
+}).catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
 
 def test_r4_share_limits_sentinel():
     """R5#60(major) 修复回归: editShareLimits 哨兵 -2 与后端 commands_limit.py 对齐 + 校验域 + 文案"""
@@ -1241,6 +1620,26 @@ def test_r4_relocate_confirm_rows():
     (确认重发/取消提示/回执兜底/confirm=0 成功); D30 真关窗后晚到 confirm 只通知不弹框"""
     report = _run_probe(_NODE_RELOCATE_CONFIRM_PROBE, bundle_file("drawer.js"))
     _assert_battery(report, "迁移确认回路电池")
+
+
+def test_r4_skip_check_structured_six_states():
+    """S2-C 批 A: 跳检六态结构化视图逐字段 + 强制勾选经 recompute 重算 + 混合未勾选只送 ok 子集
+    且 force=false + 代际/身份戳守卫"""
+    report = _run_probe(_NODE_SKIP_STRUCTURED_PROBE, bundle_file("drawer.js"))
+    _assert_battery(report, "跳检六态结构化电池")
+
+
+def test_r4_relocate_gate_structured():
+    """S2-C 批 A: 迁移方式确认两分支结构化字段 + 取消经 dlgActs.onCancel 回设定位置框带原路径"""
+    report = _run_probe(_NODE_RELOCATE_GATE_PROBE, bundle_file("drawer.js"))
+    _assert_battery(report, "迁移方式确认结构化电池")
+
+
+def test_r4_partial_move_expand_structured():
+    """S2-C 批 A: 部分组移动默认不补全 + expand 补全/撤销逐字段重算 + 选中集同步 + 取消回原路径
+    + 单种子补全清 moveSingleHash 切 bulk 提交通道且撤销/取消还原"""
+    report = _run_probe(_NODE_PARTIAL_MOVE_PROBE, bundle_file("drawer.js"))
+    _assert_battery(report, "部分组补全撤销结构化电池")
 
 
 def test_r4_relocate_probe_continuation_dispatch():

@@ -872,11 +872,13 @@ const fs = require("fs");
 global.window = { AQB_DRAWER_TPL_REG: { helpers: {} } };
 const selSrc = fs.readFileSync(process.argv[1], "utf8");
 eval(selSrc + "\n;globalThis.__SEL__ = window.AQB_SELECTION;");
+const delSrc = fs.readFileSync(process.argv[3], "utf8");
+eval(delSrc + "\n;globalThis.__DEL__ = window.AQB_DELETE;");
 const drawerSrc = fs.readFileSync(process.argv[2], "utf8");
 eval(drawerSrc + "\n;globalThis.__DRW__ = window.AQB_DRAWER;");
-// 两 mixin 方法合并进同一 ctx(生产是 app.mixin 逐个注入同一 Vue 实例, this 等价):
-// submitMoveDialog 经 this._partialGroupsOf/_partialGroupsSummary 跨模块消费 selection.js
-const M = Object.assign({}, globalThis.__SEL__.methods, globalThis.__DRW__.methods);
+// 三 mixin 方法合并进同一 ctx(生产是 app.mixin 逐个注入同一 Vue 实例, this 等价):
+// S2-C 起结构化部分组闸经 this._delExpandHashes/_deleteMembers 复用删除链单点算法
+const M = Object.assign({}, globalThis.__SEL__.methods, globalThis.__DEL__.methods, globalThis.__DRW__.methods);
 
 const memberHashesOf = (list) => (list || []).map((m) => (typeof m === "string" ? m : (m && m.hash) || "")).filter(Boolean);
 // 组族谱与 S2 电池同款: A(两成员)/C(三成员)/E/F(各两成员)/B(单成员)+ 虚拟行 u-h9
@@ -891,6 +893,7 @@ const GROUPS = [
 const mkCtx = (over) => {
   const c = Object.assign({}, M, {
     memberHashesOf,
+    memberByHash: new Map(GROUPS.flatMap((g) => g.members).map((m) => [m.hash, m])),
     decoratedGroups: GROUPS,
     filteredGroups: GROUPS,
     flags: { relocate_enabled: false },
@@ -900,7 +903,12 @@ const mkCtx = (over) => {
     modalCalls: [], posts: [], reopens: [], toasts: [],
   }, over);
   c.toast = (title, kind, ms, opts) => c.toasts.push({ msg: title + ((opts && opts.detail) || ""), title, detail: (opts && opts.detail) || "", kind });
-  c._openModal = async (cfg) => { c.modalCalls.push({ cfg, moveOpenAtCall: c.moveOpen }); return c.modalResult; };
+  // S2-C: 部分组闸迁结构化骨架 —— 桩 _dlgOpen(spec) 并在 false 时真走 dlgActs.onCancel
+  c._dlgOpen = async (spec) => {
+    c.modalCalls.push({ cfg: spec, moveOpenAtCall: c.moveOpen });
+    if (!c.modalResult && spec.dlgActs && typeof spec.dlgActs.onCancel === "function") spec.dlgActs.onCancel();
+    return c.modalResult;
+  };
   c.openMoveDialog = (targets, scope, singleHash, prefill) => {
     c.reopens.push({ targets, scope, singleHash, prefill });
     c.moveOpen = true;
@@ -919,14 +927,17 @@ const ok = (name, cond) => checks.push([name, !!cond]);
   ok("部分组+迁移关: 恰弹一次确认框, 投递恰一次", c.modalCalls.length === 1 && c.posts.length === 1);
   ok("弹层顺序(R3): 确认框打开时设定位置框已先收", c.modalCalls[0].moveOpenAtCall === false);
   const cfg = c.modalCalls[0].cfg;
-  ok("确认框形态: tone error / danger 钮 / wide / #i-warn",
-     cfg.tone === "error" && cfg.danger === true && cfg.wide === true);
-  const row = cfg.details[0];
-  ok("行形态: label=部分组 / tone=error / wide / icon=#i-warn",
-     row.label === "部分组" && row.tone === "error" && row.wide === true && row.icon === "#i-warn");
-  ok("文案钉住词: 「将缺文件」+「整组迁移」", /将缺文件/.test(row.value) && /整组迁移/.test(row.value));
-  ok("单组文案逐字段(组名/已选 1/2/其余 1/建议语)",
-     row.value === "辅种组「组A」: 已选 1/2 个,其余 1 个成员将缺文件;建议改选整组或开启整组迁移");
+  ok("确认框形态: confirm/danger + hero 1 个种子 + expand 左钮默认未补全",
+     cfg.cls === "confirm" && cfg.tone === "danger" && cfg.title === "需确认: 部分组移动" &&
+     cfg.hero.text === "1 个种子" && cfg.expand.text === "整组一起移动(补入 1 个)" &&
+     cfg.expand.on === false && cfg.ok.text === "仍要移动");
+  const block = cfg.blocks[0];
+  ok("块形态: error / 部分组 / 逐组行 + 缺口 note",
+     block.tone === "error" && block.title === "部分组" &&
+     block.note === "1 个成员缺文件" && block.rows.length === 1);
+  ok("文案钉住词: 「将缺文件」+「整组迁移」", /将缺文件/.test(block.foot) && /整组迁移/.test(cfg.lead));
+  ok("单组行逐字段(组名/已选 1/2)",
+     block.rows[0].name === "辅种组 组A" && block.rows[0].count === "已选 1/2");
   ok("确认后首发带 confirm=true(后端部分组闸放行位, issue 26-11-11-0823)",
      c.posts[0].via === "single" && c.posts[0].body.location === "/dst" && c.posts[0].body.confirm === true);
   ok("发单成功后设定位置框保持收起, 确认框不重开", c.moveOpen === false && c.modalCalls.length === 1);
@@ -950,19 +961,23 @@ const ok = (name, cond) => checks.push([name, !!cond]);
   // --- 多组聚合(与 S2 共用 _partialGroupsSummary 单点): 前 3 + 等 K 个, 合计口径 ---
   c = mkCtx({ moveTargets: { groupKeys: [], memberHashes: ["h1", "h4", "e1", "f1"] }, moveSingleHash: "" });
   await c.submitMoveDialog();
-  ok("四组聚合: 组名前 3 + 等 4 个, 合计 4/9 缺口 5",
-     c.modalCalls[0].cfg.details[0].value ===
-       "辅种组「组A」「组C」「组E」等 4 个: 已选 4/9 个,其余 5 个成员将缺文件;建议改选整组或开启整组迁移");
+  ok("四组聚合: 4 行 + 合计缺口 5 + hero 4 个种子",
+     c.modalCalls[0].cfg.blocks[0].rows.length === 4 &&
+     c.modalCalls[0].cfg.blocks[0].note === "5 个成员缺文件" &&
+     c.modalCalls[0].cfg.hero.text === "4 个种子" &&
+     c.modalCalls[0].cfg.blocks[0].rows[0].name === "辅种组 组A");
   ok("批量目标(无 singleHash)确认后走 _bulkEditPost", c.posts.length === 1 && c.posts[0].via === "bulk");
 
   // --- 跨组混合(D2 触发面, S5 落点级钉): 整组 A 组键入选 + 部分组 C 散员 -> 闸照触发且只列 C ---
   // (落点若引入「keys 非空即短路」类回归, S1 谓词电池不红, 本断言兜住)
   c = mkCtx({ moveTargets: { groupKeys: ["A"], memberHashes: ["h4"] }, moveSingleHash: "" });
   await c.submitMoveDialog();
-  ok("跨组混合(整组 A 组键入选 + 部分组 C 散员): 闸照触发, 文案只列 C(整组 A 不进文案)",
+  ok("跨组混合(整组 A 组键入选 + 部分组 C 散员): 闸照触发, 行只列 C(整组 A 不进块)",
      c.modalCalls.length === 1 && c.posts.length === 1 &&
-     c.modalCalls[0].cfg.details[0].value ===
-       "辅种组「组C」: 已选 1/3 个,其余 2 个成员将缺文件;建议改选整组或开启整组迁移");
+     c.modalCalls[0].cfg.blocks[0].rows.length === 1 &&
+     c.modalCalls[0].cfg.blocks[0].rows[0].name === "辅种组 组C" &&
+     c.modalCalls[0].cfg.blocks[0].rows[0].count === "已选 1/3" &&
+     c.modalCalls[0].cfg.blocks[0].note === "2 个成员缺文件");
 
   // --- 负例(D3): 非部分组直发零新增弹层 ---
   c = mkCtx({ moveTargets: { groupKeys: ["A"], memberHashes: [] } });
@@ -1620,9 +1635,10 @@ def test_r4_move_dialog_partial_group_gate():
     """迁移关部分组确认框落点级真跑(计划 26-11-11-0820 S3, 拍板 D3) ---
 
     submitMoveDialog(drawer.js)在目标含部分组且明确知道整组迁移关
-    (flags.relocate_enabled === false)时, 首次投递前弹确认框(tone error/danger/wide),
-    确认才发, 取消留在设定位置框; 判定单点消费 selection.js::_partialGroupsOf、聚合单点消费
-    _partialGroupsSummary(与删除链 S2 行共用同一份实现, 电池经合并 mixin 的 this 真跑接线)。
+    (flags.relocate_enabled === false)时, 首次投递前弹结构化确认框(confirm/danger, error 部分组块),
+    确认才发, 取消经 dlgActs.onCancel 带原路径重开设定位置框; 判定单点消费
+    selection.js::_partialGroupsOf、聚合/补全算法复用 _partialGroupsSummary/_delExpandHashes
+    (与删除链 S2 行共用同一份实现, 电池经合并 mixin 的 this 真跑接线)。
 
     正例: 部分组+迁移关 -> 恰弹一次确认框且弹层顺序为先收 moveOpen 再开确认框(R3 防双遮罩
           互盖, 照 confirm 回路先例), 行文案钉住词「将缺文件」+「整组迁移」逐字段, 确认后
@@ -1643,6 +1659,7 @@ def test_r4_move_dialog_partial_group_gate():
         _NODE_MOVE_PARTIAL_GATE_PROBE,
         os.path.join(STATIC_ROOT, "shared", "selection.js"),
         os.path.join(STATIC_ROOT, "shared", "drawer.js"),
+        os.path.join(STATIC_ROOT, "shared", "delete_flow.js"),
     )
     _assert_battery(report, "迁移关部分组确认框电池")
 

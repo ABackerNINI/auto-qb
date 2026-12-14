@@ -19,6 +19,15 @@ const SKIP_GATE_LABELS = {
   G7: "组内校验在途", G8: "组内校验失败", partial: "部分下载", dedup: "今日已跳检",
   filelist: "丢失文件", gone: "已不在客户端",
 };
+/* 跳检结构化视图的固定文案(计划 26-12-13-1656 §08 skipVm / §3.8): 四处代价行与降级尾句
+ * 单点, 方法内不另拼业务句; 行形态 name + text 对齐 dialog-structured.html 的 dlg-row。 */
+const SKIP_COST_ROWS = [
+  { name: "统计清零", text: "本地统计(上传/下载量、做种时间)将被清空" },
+  { name: "未哈希校验", text: "数据未经哈希校验" },
+  { name: "无参考", text: "无参考对照的跳检属高风险操作" },
+  { name: "H&R 在管", text: "未放行的 H&R 种子: 做种时间锚点会倒退、超额线(3×)推迟" },
+];
+const SKIP_PRECHECK_FALLBACK = "后端闸门仍会在执行时拦截";
 
 /* 设定位置对话框: 下拉开层后「限高重测」的延时(2026-10-29)。开层时 body 的 padding-bottom 走
  * 200ms 过渡(三皮肤 dialogs.css `.modal.move-dialog .add-dialog-body`), 过渡**进行中**量到的净空
@@ -370,14 +379,15 @@ window.AQB_DRAWER = {
     /* 跳检预检对话框状态机(S4, 计划 26-10-05-0314 §04; 单发/批量两入口共用):
      * 进框(确认禁用 + busy + 固定警示区) -> 发预检(POST /api/torrents/skip-check/precheck,
      * 后端 ops 同谓词 dry-run) -> 回执后按三分流切换:
-     *   全 ok        -> 启用确认「跳检 N 个」(送全量, 不带 force);
-     *   ok+force 混合 -> 确认「跳检 N 个可跳检的」(只送 ok 子集, 不带 force) + 强制钮
-     *                    (复用 extraText 第三钮, 模板本就是 danger-solid 破坏性分支)
-     *                    「强制跳检全部 N」(送全量 + force=true);
-     *   force-only    -> 确认保持禁用, 只有强制钮;
-     *   含 blocked    -> 无可执行钮(blocked 硬闸, force 只豁瞬态闸门救不回), 按原因分组列出;
+     *   全 ok        -> 确认「跳检 N 个」(送全量, 不带 force);
+     *   ok+force 混合 -> 确认「跳检 N 个可跳检」(只送 ok 子集) + 危险项「仍要强制跳检 M 个」,
+     *                    勾选后确认变「强制跳检全部 N」(送全量 + force=true);
+     *   force-only    -> 确认保持禁用, 勾选危险项才可执行;
+     *   含 blocked    -> 确认禁用(blocked 硬闸, force 只豁瞬态闸门救不回), 按原因分组列出;
      *   预检失败      -> D10 降级: 启用普通确认(= 旧 danger 确认框行为: 确认后执行, 后端闸门
-     *                    执行时照拦), 永不出强制钮 —— force 必须先见赌注才出现(plan §07)。
+     *                    执行时照拦), 永不出强制项 —— force 必须先见赌注才出现(plan §07)。
+     * 结构化骨架: 六态共用 _skipDialogView, 回执/勾选只 mutate modal.dlg 经 gate.apply 重算;
+     * 只有页脚出口经骨架结算(强制勾选映射回历史 "extra" 语义), 框内动作不 resolveModal。
      * 执行路径闸门原样全跑, 预检与执行之间没有信任传递(plan §03 callout)。
      * exec: {mode:"single", hash} | {mode:"bulk", groupKeys, memberHashes} —— 提交端点与 toast
      * 形态两入口各异, 由 _skipExec 按 mode 分派; 本方法只管对话框与预检状态机。 */
@@ -386,38 +396,35 @@ window.AQB_DRAWER = {
       // 代际: 单例 modal 下再开新框会把旧 Promise 结算为取消 —— 旧框在途的预检回执
       // 不得污染新框, 落袋前一律按 seq 复核
       const seq = (this._skipCheckSeq = (this._skipCheckSeq || 0) + 1);
-      // 固定警示区(plan §03 callout: case 3 不代表没有代价): 统计清零 / 未哈希校验 /
-      // 无参考高风险 / HR 在管(D5) —— 进框即显示, 与分流结果并列不互斥
-      // (旧 danger 确认框文案区里的警示迁入于此)
-      // tone: "warn"(计划 26-10-19-2341): 这 4 行写的是 #i-warn(警告图标), 但此前被通用的
-      // .modal-detail-row .ico{color:var(--fg-dim)} 一律压成灰 —— 「case 3 不代表没有代价」
-      // 这句 design intent 在视觉上一直是缺席的, 行级标 tone 才把它找回
-      const warnRows = [
-        { icon: "#i-warn", tone: "warn", label: "统计清零", value: "本地统计(上传/下载量、做种时间)将被清空", wide: true },
-        { icon: "#i-warn", tone: "warn", label: "未哈希校验", value: "数据未经哈希校验", wide: true },
-        { icon: "#i-warn", tone: "warn", label: "无参考", value: "无参考对照的跳检属高风险操作", wide: true },
-        { icon: "#i-warn", tone: "warn", label: "H&R 在管", value: "未放行的 H&R 种子: 做种时间锚点会倒退、超额线(3×)推迟", wide: true },
-      ];
-      const p = this._openModal({
-        title: n > 1 ? "批量跳检(跳过校验重加)" : "跳检(跳过校验重加)",
-        body: n > 1 ? `将删除选中的 ${n} 个种子并以跳过校验方式重加。` : "将删除该种子并以跳过校验方式重加。",
-        okText: `跳检 ${n} 个`,
-        cancelText: "取消",
-        danger: true,
-        icon: "#i-bolt",
-        wide: true,          // 原因/名称行宽松可读(与删除确认框同形态)
-        // 语义配色分级(计划 26-10-19-2341): 跳检有代价但可重来 -> warn 档(与不可逆的删除拉开
-        // 一档); 整框 tone 不随预检结果升级 —— 升级由 verdict 行级 is-error 表达。这样取舍
-        // 一半是被 T24 逼的: _skipPrecheck 六分支被逐语句等值断言钉死, 加一行就红, 故派生
-        // 只能落在构造参数里
-        tone: "warn",
-        strip: true,
-        okDisabled: true,    // 进框即禁用: 预检回执前无任何可执行钮(强制必须先看到赌注)
-        busy: true,
-        verdict: warnRows,
+      const member = n === 1 ? (this.memberByHash.get(hashes[0]) || {}) : null;
+      // 六态共用一份交互态: 预检回执与框内强制项都只改它, 再经 apply 重算同一份 modal.dlg。
+      const gate = {
+        state: { total: n, name: (member && member.name) || String(hashes[0] || ""), mode: "busy", force: 0, blocked: 0, rows: [], reason: "", forceOn: false },
+        apply: (dlg) => {
+          const v = this._skipDialogView(gate.state);
+          dlg.hero = { ...v.hero };
+          dlg.meta = v.meta.slice();
+          dlg.busy = v.busy;
+          dlg.blocks = v.blocks;
+          dlg.opts = v.opts;
+          dlg.ok = { ...v.ok };
+          dlg._okBase = { ...v.ok };
+        },
+      };
+      const p = this._dlgOpen({
+        ...this._skipDialogView(gate.state),
+        dlgActs: {
+          // 强制项勾选只 mutate modal.dlg, 经 recompute 重算文案/禁用; 不结算 Promise
+          recompute: (dlg) => {
+            gate.state.forceOn = !!(dlg.opts && dlg.opts[0] && dlg.opts[0].checked);
+            gate.apply(dlg);
+          },
+        },
       });
-      this._skipPrecheck(seq, this.modal.mid, hashes, warnRows);  // 不 await: 对话框已开, 回执异步落框; mid = 本框身份戳
-      const choice = await p;
+      this._skipPrecheck(seq, this.modal.mid, hashes, gate);  // 不 await: 对话框已开, 回执异步落框; mid = 本框身份戳
+      let choice = await p;
+      // 骨架 dlgOk 只结算 true; 危险项勾选态映射回历史的 "extra"(强制作业端点语义不变)
+      if (choice === true && gate.state.forceOn) choice = "extra";
       if (!choice) return;  // 取消/Esc/遮罩: 零副作用(此时未发任何执行请求)
       // 走到这说明点的是确认/强制钮 —— _skipVerdict 只在 seq 复核通过后写入, 故取值必属
       // 当前这框(新框会先把旧 Promise 结算成取消); 兜底按降级(全量不带 force)处理
@@ -426,10 +433,44 @@ window.AQB_DRAWER = {
       // 确认: 降级 = 全量不带 force(= 旧确认框行为); 正常 = ok 子集(全 ok 时即全量)
       return this._skipExec(exec, v.degraded ? hashes : v.okHashes, false);
     },
+    /* 跳检六态结构化视图(计划 §08 skipVm / §3.8): 纯数据组装, 句子只在常量/本函数单点;
+     * 交互态(强制项勾选)由 _skipCheckDialog 的 gate 持有时不进视图模型。 */
+    _skipDialogView(o) {
+      const total = o.total || 0;
+      const force = o.force || 0;
+      const blocked = o.blocked || 0;
+      const mode = o.mode || "ok";
+      const blocks = [{ tone: "warn", title: "跳检的代价", note: "", rows: SKIP_COST_ROWS.slice(), foot: "" }];
+      let opts = [], ok;
+      if (mode === "mixed" || mode === "force") {
+        blocks.push({ tone: "warn", title: "需强制", note: `${force} 个`, rows: o.rows || [], foot: "可强制跳检，强制后的风险自担。" });
+        opts = [{ key: "force", label: `仍要强制跳检 ${force} 个`, note: "", checked: !!o.forceOn, danger: true, gated: false, tip: "" }];
+        if (o.forceOn) ok = { text: `强制跳检全部 ${total} 个`, disabled: false, tip: "" };
+        else if (mode === "force") ok = { text: `强制跳检全部 ${total} 个`, disabled: true, tip: "只能强制跳检，先勾选强制" };
+        else ok = { text: `跳检 ${total - force} 个可跳检`, disabled: false, tip: "" };
+      } else if (mode === "blocked") {
+        blocks.push({ tone: "error", title: "禁止", note: `${blocked} 个`, rows: o.rows || [], foot: "" });
+        ok = { text: `跳检 ${total} 个`, disabled: true, tip: `有 ${blocked} 个目标被禁止跳检，先解决原因` };
+      } else if (mode === "degraded") {
+        blocks.push({ tone: "warn", title: "预检失败", note: "", rows: [{ name: "原因", text: o.reason || "" }], foot: SKIP_PRECHECK_FALLBACK });
+        ok = { text: `跳检 ${total} 个`, disabled: false, tip: "" };
+      } else if (mode === "busy") {
+        ok = { text: `跳检 ${total} 个`, disabled: true, tip: "正在检查前置条件" };
+      } else {
+        ok = { text: `跳检 ${total} 个`, disabled: false, tip: "" };
+      }
+      return {
+        tone: "danger", title: "跳检",
+        hero: total > 1 ? { kind: "count", text: `${total} 个种子` } : { kind: "name", text: String(o.name || "") },
+        meta: mode === "busy" ? [] : [`可跳检 ${total - force - blocked}`, `需强制 ${force}`, `禁止 ${blocked}`],
+        busy: mode === "busy" ? "正在检查前置条件…" : "",
+        blocks, opts, ok,
+      };
+    },
     /* 预检投递与落框(不 await 调用): 回执后把三分流结果接在固定警示区之后, 并按态切换
      * 确认/强制钮。非 ok 回执与请求异常一律走 D10 降级; 403(web.skip_check_menu 关)同形 ——
      * 文案自解释, 执行端点同样有 403 兜底(fail-closed, 前端降级不构成绕过)。 */
-    async _skipPrecheck(seq, mid, hashes, warnRows) {
+    async _skipPrecheck(seq, mid, hashes, gate) {
       let rows = [], okHashes = [], counts = null, degraded = false;
       try {
         const resp = await this.api("/api/torrents/skip-check/precheck", {
@@ -448,43 +489,41 @@ window.AQB_DRAWER = {
           rows = this._skipVerdictRows(results);
         } else {
           degraded = true;
-          rows = [{ icon: "#i-warn", tone: "warn", label: "预检失败", value: `${r.ok ? "回执缺少预检数据" : r.error}, 后端闸门仍会在执行时拦截`, wide: true }];
+          rows = [{ label: "预检失败", value: r.ok ? "回执缺少预检数据" : r.error }];
         }
       } catch (e) {
         if (e.auth) return;  // 401 已由 _logout 收口(modal 一并清空), 无需也不得再动
         degraded = true;
-        rows = [{ icon: "#i-warn", tone: "warn", label: "预检失败", value: `${e.message}, 后端闸门仍会在执行时拦截`, wide: true }];
+        rows = [{ label: "预检失败", value: e.message }];
       }
       // 迟到回执 / 框已关 / 已被新框取代: 不落袋(防旧结果驱动新框的按钮)。seq 复核跳检
       // 代际, 身份戳复核弹窗本身(F1-01 守卫单点 ui_feedback._modalIsCurrent) —— 取消跳检框
       // 后 seq 不递增, 用户再开限速/重命名等无关 modal(共用单例)时只有身份戳拦得住
       if (seq !== this._skipCheckSeq || !this._modalIsCurrent(mid)) return;
-      this.modal.busy = false;
-      this.modal.verdict = [...warnRows, ...rows];
       this._skipVerdict = { degraded, okHashes };
+      gate.state.counts = counts;
+      gate.state.force = counts ? counts.force : 0;
+      gate.state.blocked = counts ? counts.blocked : 0;
+      gate.state.rows = rows.map((x) => ({ name: x.label, text: x.value }));
+      gate.state.reason = degraded ? ((rows[0] && rows[0].value) || "") : "";
+      // 六态只切交互态, 再经 gate.apply 一次性重算 modal.dlg(不 resolveModal)
       if (degraded) {
-        // D10 降级: 启用普通确认(确认后执行, 后端闸门照拦); 强制钮永不出现
-        this.modal.okDisabled = false;
-        this.modal.extraText = "";
+        // D10 降级: 可用普通确认(= 全量不带 force), 永不出现强制项
+        gate.state.mode = "degraded";
       } else if (counts.blocked) {
-        // 含 blocked: 一律不可执行 —— 确认/强制双钮全收, 用户须先解决原因
-        this.modal.okDisabled = true;
-        this.modal.extraText = "";
+        // 含 blocked: 一律不可执行, 用户须先解决原因
+        gate.state.mode = "blocked";
       } else if (counts.ok && counts.force) {
-        // ok+force 混合: 确认只送 ok 子集(不带 force); 强制钮送全量 + force=true
-        this.modal.okDisabled = false;
-        this.modal.okText = `跳检 ${counts.ok} 个可跳检的`;
-        this.modal.extraText = `强制跳检全部 ${counts.ok + counts.force}`;
+        // ok+force 混合: 确认只送 ok 子集, 勾选危险项才送全量 + force=true
+        gate.state.mode = "mixed";
       } else if (counts.force) {
-        // force-only: 确认保持禁用, 只有强制钮
-        this.modal.okDisabled = true;
-        this.modal.extraText = `强制跳检全部 ${counts.ok + counts.force}`;
+        // force-only: 确认保持禁用, 只有勾选危险项才可执行
+        gate.state.mode = "force";
       } else {
-        // 全 ok: 启用确认(送全量, 不带 force), 无强制钮
-        this.modal.okDisabled = false;
-        this.modal.okText = `跳检 ${counts.ok} 个`;
-        this.modal.extraText = "";
+        // 全 ok: 启用确认(送全量, 不带 force)
+        gate.state.mode = "ok";
       }
+      gate.apply(this.modal.dlg);
     },
     /* 预检回执 -> verdict 行式明细(不含固定警示区): 批量 = 计数行 + 按原因分组行
      * (同 (cls, gate) 聚合, 「禁止 · 已完成 ×3: 名A, 名B, …」单行省略, 组内名称上限
@@ -663,7 +702,9 @@ window.AQB_DRAWER = {
       });
       return rows;
     },
-    /* 二次确认框(返回 Promise<boolean>); 取消 = 不重发、零副作用 */
+    /* 二次确认框(返回 Promise<boolean>); 取消 = 不重发、零副作用, 回设定位置框带原路径。
+     * 结构化确认(计划 §08 relocateVm): 警示色标题条 + 主色钮; 那一句「确认前不做任何改动」
+     * 只住 lead, 不在块里重复; 明细行沿用 _relocateConfirmRows 单点, 只换结构化行形态。 */
     async _relocateConfirmGate(r) {
       const items = ((r && r.truth && r.truth.results) || []).filter((it) => it && it.cls === "confirm");
       if (!items.length) {  // 回执只有计数没有明细: 不猜、不弹无信息框
@@ -671,40 +712,45 @@ window.AQB_DRAWER = {
         return false;
       }
       const hasAlias = items.some((it) => it.form === "dir_alias");
-      const body = `后端已拦截 ${items.length} 个目标, 确认前不做任何改动(不建任务、不动 qB)。`
-        + (hasAlias
-          ? " 其中含目录别名: 确认后该目录会指向新位置, 目录里以后新增/写入的文件也会落到新目标路径。"
-          : " 确认后仅链接本组现有文件, 不影响未来新增。");
-      return (await this._openModal({
-        title: "需确认: 迁移方式",
-        body,
-        icon: "#i-warn",
-        verdict: this._relocateConfirmRows(r),
-        okText: "确认迁移",
-        cancelText: "取消",
-        tone: "warn",
-        wide: true,
+      const rows = this._relocateConfirmRows(r).map((x) => ({ name: x.label, text: x.value }));
+      const blocks = [
+        hasAlias
+          ? { tone: "warn", title: "目录别名", note: "影响以后新增", rows: [], foot: "该目录会指向新位置，以后新增或写入的文件也会落到新目标路径。" }
+          : { tone: "info", title: "现有文件", note: "不影响以后新增", rows: [], foot: "只链接本组现有文件，以后新增的种子仍按各自保存路径落盘。" },
+        { tone: "info", title: "目标", note: "", rows: rows, foot: "" },
+      ];
+      return (await this._dlgOpen({
+        cls: "confirm", tone: "warn", title: "需确认: 迁移方式",
+        hero: { kind: "count", text: `${items.length} 个目标` },
+        lead: "确认前不做任何改动(不建任务、不动 qB)。",
+        blocks: blocks,
+        ok: { text: "确认迁移" }, cancel: "取消",
+        dlgActs: {
+          onCancel: () => {
+            // 与探测失败框左钮同一个重开函数, 带回设定位置时手输的原路径
+            this.openMoveDialog(this.moveTargets, this.moveScope, this.moveSingleHash, this.movePathInput || "");
+          },
+        },
       })) === true;
     },
-    /* 探测中模态(D5/D18): 复用 _openModal + 四皮肤已有 .relc-state/.relc-spin, 不造裸 sticky
-     * toast、不原位改字(webui.md:13)。确认钮禁用(okDisabled), 退出钮改「关闭窗口(后台继续)」
-     * 并经 cancelAction 先清 probing 旗标再结算模态 —— p.then 见旗标已清即不撤待续,
-     * 后端探测继续(D8/D18)。Esc / 被替换等直接 resolveModal(false) 的路径仍走取消。
+    /* 探测中模态(D5/D18): 结构化进行中框(计划 §08 base-progress), 不造裸 sticky toast、
+     * 不原位改字(webui.md:13)。单钮「关闭窗口(后台继续)」经 dlgActs.onOk 先清 probing 旗标
+     * 再结算 —— 骨架 dlgOk 结算 true, p.then 见旗标已清即不撤待续, 后端探测继续(D8/D18)。
+     * Esc / 被替换等仍走 dlgCancel -> resolveModal(false), 旗标未清故照旧撤待续。
      * 文案定性: 无 ETA、无百分比, 后端没有时长字段。 */
     _openRelocateProbeModal(cmdId) {
       this._relocateProbingOpen = true;
-      const p = this._openModal({
-        title: "同机探测进行中",
-        body: "迁移已受理, 正在核对 qB 与本机是否共享文件系统。结论到达后自动完成, 无需再次确认; 本轮未建账、未下发 setLocation, 数据未移动。若确认对象在探测窗内发生变化, 仍会再次询问, 不代你点头。",
-        icon: "#i-pulse",
-        probeBusy: true,
-        probeText: "正在同机探测, 请稍候…",
-        okDisabled: true,
-        okText: "探测中",
-        cancelText: "关闭窗口(后台继续)",
-        cancelAction: () => this._relocateProbeBackgroundClose(),
-        tone: "warn",
-        wide: true,
+      const targets = this.moveTargets || { groupKeys: [], memberHashes: [] };
+      const count = this._deleteMembers(targets.groupKeys, targets.memberHashes).length;
+      const p = this._dlgOpen({
+        cls: "progress", tone: "neutral", title: "同机探测进行中",
+        hero: { kind: "count", text: `${count} 个目标` },
+        busy: "正在同机探测, 请稍候…",
+        lead: "正在核对 qB 与本机是否共享文件系统。本轮未建账、未下发 setLocation, 数据未移动。若确认对象在探测窗内发生变化, 仍会再次询问, 不代你点头。",
+        ok: { text: "关闭窗口(后台继续)" }, cancel: "",
+        dlgActs: {
+          onOk: () => this._relocateProbeBackgroundClose(),
+        },
       });
       p.then((choice) => {
         // 背景关闭/终态收口都先把 _relocateProbingOpen 置 false 再 resolveModal,
@@ -853,23 +899,64 @@ window.AQB_DRAWER = {
     /* 部分组迁移关确认框(S3, 计划 26-11-11-0820 D3): 目标含「只选中一部分」的辅种组且整组
      * 迁移关闭时, 设定位置提交前弹(error 档 + danger 钮), 列受影响组与缺口成员数 —— 迁移关
      * 直发会把组内共享文件搬走, 其余未选中成员仍指向旧路径, 缺文件是必然结局且原本全程静默。
-     * 确认才发; 取消留在设定位置框(重开由调用方带原路径做, 与 _relocateConfirmGate 的
-     * confirm 回路同分工)。判定单点 = selection.js::_partialGroupsOf, 聚合单点 =
+     * 确认才发; 取消由 dlgActs.onCancel 回设定位置框并带原路径(与 _relocateConfirmGate 的
+     * confirm 回路同分工)。结构化补全态走 expand 左钮, 默认不补全。判定单点 = selection.js::_partialGroupsOf, 聚合单点 =
      * _partialGroupsSummary(与删除链 S2 行共用); 文案钉住词「将缺文件」与「整组迁移」
      * (S5 守阵双向钉)。 */
     async _partialMoveConfirmGate(partials) {
       const agg = this._partialGroupsSummary(partials);
       if (!agg) return true;  // R6: 聚合解析不出不误拦, 静默直发
-      return (await this._openModal({
-        title: "需确认: 部分组移动",
-        body: "当前未开启整组迁移, 只搬选中的种子; 组内成员共享同一份物理文件, 共享文件随选中成员搬走后, 组内其余成员仍指向旧路径。",
-        details: [{
-          icon: "#i-warn", label: "部分组", wide: true, tone: "error",
-          value: `辅种组${agg.names}: 已选 ${agg.sel}/${agg.total} 个,其余 ${agg.gap} 个成员将缺文件;建议改选整组或开启整组迁移`,
-        }],
-        okText: "仍要移动", cancelText: "取消",
-        tone: "error", danger: true, wide: true,
-      })) === true;
+      const targets = this.moveTargets || { groupKeys: [], memberHashes: [] };
+      const keys = (targets.groupKeys || []).slice();
+      const baseHashes = (targets.memberHashes || []).slice();
+      // 补全集合沿用删除链单点算法, 判定仍是 selection.js::_partialGroupsOf; 默认不补全
+      const extra = this._delExpandHashes(keys, baseHashes);
+      const fullHashes = baseHashes.concat(extra);
+      const state = { expanded: false };
+      const origSingle = this.moveSingleHash;  // 取消/撤销补全要还原的单种子上下文
+      const viewOf = (expanded) => {
+        const hs = expanded ? fullHashes : baseHashes;
+        const count = this._deleteMembers(keys, hs).length;
+        return {
+          cls: "confirm", tone: "danger", title: "需确认: 部分组移动",
+          hero: { kind: "count", text: `${count} 个种子` },
+          meta: [`目标位置 ${this.movePathInput || ""}`],
+          lead: "当前未开启整组迁移, 只搬选中的种子; 组内成员共享同一份物理文件, 共享文件随选中成员搬走后, 组内其余成员仍指向旧路径。",
+          blocks: expanded
+            ? [{ tone: "ok", title: "已补全", note: `整组 · 已补入 ${extra.length} 个成员`, rows: [], foot: "补进来的成员共享同一份物理文件，实际占用不变。" }]
+            : [{ tone: "error", title: "部分组", note: `${agg.gap} 个成员缺文件`,
+              rows: partials.map((p) => ({ name: `辅种组 ${p.name}`, count: `已选 ${p.sel}/${p.total}` })),
+              foot: "组内成员共享同一份文件，搬走后其余成员将缺文件。" }],
+          expand: { text: expanded ? "撤销补全" : `整组一起移动(补入 ${extra.length} 个)`, on: expanded },
+          ok: { text: expanded ? "开始移动" : "仍要移动" }, cancel: "取消",
+        };
+      };
+      const p = this._dlgOpen({
+        ...viewOf(false),
+        dlgActs: {
+          // 页脚左钮(expand)只改 modal.dlg 与调用方目标集, 不结算 Promise
+          onExpand: (dlg) => {
+            state.expanded = !state.expanded;
+            this.moveTargets = { groupKeys: keys.slice(), memberHashes: (state.expanded ? fullHashes : baseHashes).slice() };
+            // 补全必须换提交通道, 否则显示整组实际只搬一个: 进补全态清空单种子 hash, 让 post 走 bulk。
+            // 撤销补全则还原, 保持未补全时仍按单种子提交。
+            this.moveSingleHash = state.expanded ? "" : origSingle;
+            const v = viewOf(state.expanded);
+            dlg.hero = { ...v.hero };
+            dlg.meta = v.meta.slice();
+            dlg.blocks = v.blocks;
+            dlg.expand = { ...v.expand };
+            dlg.ok = { ...v.ok };
+            dlg._okBase = { ...v.ok };
+          },
+          onCancel: () => {
+            this.moveTargets = { groupKeys: keys.slice(), memberHashes: baseHashes.slice() };
+            this.moveSingleHash = origSingle;  // 补全后取消也不能丢单种子上下文
+            this.openMoveDialog(this.moveTargets, this.moveScope, this.moveSingleHash, this.movePathInput || "");
+          },
+        },
+      });
+      return (await p) === true;
     },
     /* 成功 toast 按真实回执计数(整组迁移回执带 truth.summary; 其余动作无 summary 走原文案) */
     _relocateDoneText(r, okText) {
@@ -1153,10 +1240,8 @@ window.AQB_DRAWER = {
            * 确认框, 取消带原路径重开(可改路径/改选整组再试), 确认则落回下方正常投递链。 */
           this.moveOpen = false;
           const reopen = () => this.openMoveDialog(this.moveTargets, this.moveScope, this.moveSingleHash, location);
-          if (!(await this._partialMoveConfirmGate(partials))) {
-            reopen();
-            return;
-          }
+          // 取消的重开由确认框 dlgActs.onCancel 统一做(带回原路径), 此处只收口零副作用返回
+          if (!(await this._partialMoveConfirmGate(partials))) return;
           gated = reopen;  // 确认后投递若失败, 框已被闸先收 —— 末尾带原路径重开, 手输路径不丢
         }
       }
@@ -1192,10 +1277,8 @@ window.AQB_DRAWER = {
         this._pendingRelocateConfirm = null;
         this.moveOpen = false;
         const reopen = () => this.openMoveDialog(this.moveTargets, this.moveScope, this.moveSingleHash, location);
-        if (!(await this._relocateConfirmGate(receipt))) {
-          reopen();
-          return;
-        }
+        // 取消的重开由确认框 dlgActs.onCancel 统一做(带回原路径), 此处只收口零副作用返回
+        if (!(await this._relocateConfirmGate(receipt))) return;
         this.moveBusy = true;
         let final = false;
         try {

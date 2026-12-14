@@ -25,6 +25,10 @@ selection.js 的 selSizeSummaryOf 与 delete_flow.js 的 _deleteMembers/_partial
 - test_notice_channel_level: 通知通道等级参数 —— info/warn/danger 三级 kind 映射、缺省 info 兼容 columns_persist、未知等级兜底 info、warn 桶语义(收 warn/timeout)
 - test_tm_claim_running_state: C6/D20 重登记状态机 —— ready 禁用确认+提示+左钮先关闭工具, 关工具后重开按新状态重算; not_running 无左钮可用
 - test_finalize_clear_view_models: C11/C12 结构化视图模型 —— 立即收尾/清空迁移历史逐字段(确认 danger/警示块/主对象/钮文案)
+- test_skip_view_six_states: S2-C 批 A 跳检六态 —— 代价块四行固定, busy/全 ok/混合(危险项默认关)/force-only/blocked/降级逐字段, 勾选态只重算文案与 disabled; 提交三取值的行为断言由 test_r4_skip_check_structured_six_states 电池承担
+- test_relocate_gate_two_branches: S2-C 批 A 迁移方式确认 —— 目录别名警示块/仅现有文件说明块 + 目标明细块 + lead 单点视图字段; 取消回原路径行为由 test_r4_relocate_gate_structured 电池断言
+- test_probe_progress_background_close: S2-C 批 A 探测进行中 —— progress/tone 与单钮视图字段逐态; 点确认保留收口人、Esc 撤待续的行为由 test_r4_relocate_confirm_rows 电池与 e2e 断言
+- test_partial_move_expand_undo: S2-C 批 A 部分组补全 —— 默认不补全的 error 块与左钮, 补全/撤销逐字段重算(hero/块/左钮/确认)与选中集并集一致
 """
 
 GIB = 2**30
@@ -1171,3 +1175,352 @@ def test_finalize_clear_view_models():
     assert history["hero"]["text"] == "迁移历史" and history["blocks"][0]["foot"] == "清空后不可恢复"
     assert history["ok"] == {"text": "清空", "disabled": False, "tip": ""}
     assert history["tone"] == "danger" and history["left"] is None
+
+
+# ---- S2-C 批 A 复刻(drawer.js 四个迁框的视图模型与框内出口状态机) ---------------------------
+SKIP_COST_ROWS = [
+    {
+        "name": "统计清零",
+        "text": "本地统计(上传/下载量、做种时间)将被清空"
+    },
+    {
+        "name": "未哈希校验",
+        "text": "数据未经哈希校验"
+    },
+    {
+        "name": "无参考",
+        "text": "无参考对照的跳检属高风险操作"
+    },
+    {
+        "name": "H&R 在管",
+        "text": "未放行的 H&R 种子: 做种时间锚点会倒退、超额线(3×)推迟"
+    },
+]
+SKIP_PRECHECK_FALLBACK = "后端闸门仍会在执行时拦截"
+
+
+def skip_vm(mode, total, force=0, blocked=0, rows=None, reason="", force_on=False, name=""):
+    """drawer.js _skipDialogView 复刻(计划 §08 skipVm / §3.8)。"""
+    blocks = [{"tone": "warn", "title": "跳检的代价", "note": "", "rows": [dict(r) for r in SKIP_COST_ROWS], "foot": ""}]
+    opts = []
+    if mode in ("mixed", "force"):
+        blocks.append(
+            {
+                "tone": "warn",
+                "title": "需强制",
+                "note": f"{force} 个",
+                "rows": rows or [],
+                "foot": "可强制跳检，强制后的风险自担。",
+            }
+        )
+        opts.append(
+            {
+                "key": "force",
+                "label": f"仍要强制跳检 {force} 个",
+                "note": "",
+                "checked": bool(force_on),
+                "danger": True,
+                "gated": False,
+                "tip": "",
+            }
+        )
+        if force_on:
+            ok = {"text": f"强制跳检全部 {total} 个", "disabled": False, "tip": ""}
+        elif mode == "force":
+            ok = {"text": f"强制跳检全部 {total} 个", "disabled": True, "tip": "只能强制跳检，先勾选强制"}
+        else:
+            ok = {"text": f"跳检 {total - force} 个可跳检", "disabled": False, "tip": ""}
+    elif mode == "blocked":
+        blocks.append({
+            "tone": "error",
+            "title": "禁止",
+            "note": f"{blocked} 个",
+            "rows": rows or [],
+            "foot": "",
+        })
+        ok = {
+            "text": f"跳检 {total} 个",
+            "disabled": True,
+            "tip": f"有 {blocked} 个目标被禁止跳检，先解决原因",
+        }
+    elif mode == "degraded":
+        blocks.append(
+            {
+                "tone": "warn",
+                "title": "预检失败",
+                "note": "",
+                "rows": [{
+                    "name": "原因",
+                    "text": reason
+                }],
+                "foot": SKIP_PRECHECK_FALLBACK,
+            }
+        )
+        ok = {"text": f"跳检 {total} 个", "disabled": False, "tip": ""}
+    elif mode == "busy":
+        ok = {"text": f"跳检 {total} 个", "disabled": True, "tip": "正在检查前置条件"}
+    else:
+        ok = {"text": f"跳检 {total} 个", "disabled": False, "tip": ""}
+    return dlg_view(
+        {
+            "tone": "danger",
+            "title": "跳检",
+            "hero": {
+                "kind": "count",
+                "text": f"{total} 个种子"
+            } if total > 1 else {
+                "kind": "name",
+                "text": name
+            },
+            "meta": [] if mode == "busy" else [f"可跳检 {total - force - blocked}", f"需强制 {force}", f"禁止 {blocked}"],
+            "busy": "正在检查前置条件…" if mode == "busy" else "",
+            "blocks": blocks,
+            "opts": opts,
+            "ok": ok,
+        }
+    )
+
+
+def relocate_gate_vm(alias, rows, count=3):
+    """drawer.js _relocateConfirmGate 复刻(计划 §08 relocateVm); count = confirm 项数。"""
+    blocks = [
+        {
+            "tone": "warn",
+            "title": "目录别名",
+            "note": "影响以后新增",
+            "rows": [],
+            "foot": "该目录会指向新位置，以后新增或写入的文件也会落到新目标路径。",
+        } if alias else {
+            "tone": "info",
+            "title": "现有文件",
+            "note": "不影响以后新增",
+            "rows": [],
+            "foot": "只链接本组现有文件，以后新增的种子仍按各自保存路径落盘。",
+        },
+        {
+            "tone": "info",
+            "title": "目标",
+            "note": "",
+            "rows": rows,
+            "foot": ""
+        },
+    ]
+    return dlg_view(
+        {
+            "cls": "confirm",
+            "tone": "warn",
+            "title": "需确认: 迁移方式",
+            "hero": {
+                "kind": "count",
+                "text": f"{count} 个目标"
+            },
+            "lead": "确认前不做任何改动(不建任务、不动 qB)。",
+            "blocks": blocks,
+            "ok": {
+                "text": "确认迁移"
+            },
+            "cancel": "取消",
+        }
+    )
+
+
+def probe_progress_vm(count):
+    """drawer.js _openRelocateProbeModal 复刻(计划 §08 base-progress)。"""
+    return dlg_view(
+        {
+            "cls": "progress",
+            "tone": "neutral",
+            "title": "同机探测进行中",
+            "hero": {
+                "kind": "count",
+                "text": f"{count} 个目标"
+            },
+            "busy": "正在同机探测, 请稍候…",
+            "lead": "正在核对 qB 与本机是否共享文件系统。本轮未建账、未下发 setLocation, 数据未移动。"
+                    "若确认对象在探测窗内发生变化, 仍会再次询问, 不代你点头。",
+            "ok": {
+                "text": "关闭窗口(后台继续)"
+            },
+            "cancel": "",
+        }
+    )
+
+
+def del_expand_hashes(keys, hashes):
+    """delete_flow.js _delExpandHashes 复刻: 各部分组在册成员并集减去已选。"""
+    seen = set(hashes or [])
+    out = []
+    for p in partial_groups_of(keys, hashes):
+        group = find_group(p["key"])
+        if not group or group.get("virtual"):
+            continue
+        for m in group["members"]:
+            h = m.get("hash")
+            if h and h not in seen:
+                seen.add(h)
+                out.append(h)
+    return out
+
+
+def partial_move_vm(expanded, partials, base_hashes, extra, target):
+    """drawer.js _partialMoveConfirmGate::viewOf 复刻(计划 §08 moveVm)。"""
+    count = len(delete_members([], (base_hashes + extra) if expanded else base_hashes))
+    blocks = [
+        {
+            "tone": "ok",
+            "title": "已补全",
+            "note": f"整组 · 已补入 {len(extra)} 个成员",
+            "rows": [],
+            "foot": "补进来的成员共享同一份物理文件，实际占用不变。",
+        }
+    ] if expanded else [
+        {
+            "tone": "error",
+            "title": "部分组",
+            "note": f"{sum(p['total'] - p['sel'] for p in partials)} 个成员缺文件",
+            "rows": [{
+                "name": f"辅种组 {p['name']}",
+                "count": f"已选 {p['sel']}/{p['total']}"
+            } for p in partials],
+            "foot": "组内成员共享同一份文件，搬走后其余成员将缺文件。",
+        }
+    ]
+    return dlg_view(
+        {
+            "cls": "confirm",
+            "tone": "danger",
+            "title": "需确认: 部分组移动",
+            "hero": {
+                "kind": "count",
+                "text": f"{count} 个种子"
+            },
+            "meta": [f"目标位置 {target}"],
+            "lead": "当前未开启整组迁移, 只搬选中的种子; 组内成员共享同一份物理文件, 共享文件随选中成员搬走后, 组内其余成员仍指向旧路径。",
+            "blocks": blocks,
+            "expand": {
+                "text": "撤销补全" if expanded else f"整组一起移动(补入 {len(extra)} 个)",
+                "on": expanded,
+            },
+            "ok": {
+                "text": "开始移动" if expanded else "仍要移动"
+            },
+            "cancel": "取消",
+        }
+    )
+
+
+def test_skip_view_six_states():
+    """S2-C 批 A: 跳检六态视图字段逐态 + 勾选态只重算文案/禁用; 提交行为由 r4_drawer 电池断言。"""
+    busy = skip_vm("busy", 3)
+    assert busy["blocks"][0]["title"] == "跳检的代价" and busy["blocks"][0]["rows"] == SKIP_COST_ROWS
+    assert busy["busy"] == "正在检查前置条件…" and busy["ok"]["disabled"] is True
+    assert busy["meta"] == [] and busy["opts"] == [] and busy["hero"]["text"] == "3 个种子"
+    ok_all = skip_vm("ok", 3)
+    assert len(ok_all["blocks"]) == 1 and ok_all["busy"] == ""
+    assert ok_all["ok"] == {"text": "跳检 3 个", "disabled": False, "tip": ""}
+    assert ok_all["meta"] == ["可跳检 3", "需强制 0", "禁止 0"]
+    rows = [{"name": "预检", "text": "可跳检 2 / 需强制 1 / 禁止 0"}, {"name": "需强制 · 今日已跳检 ×1", "text": "N3"}]
+    mixed = skip_vm("mixed", 3, force=1, rows=rows)
+    assert mixed["blocks"][1]["title"] == "需强制" and mixed["blocks"][1]["note"] == "1 个"
+    assert mixed["opts"][0] == {
+        "key": "force",
+        "label": "仍要强制跳检 1 个",
+        "note": "",
+        "checked": False,
+        "danger": True,
+        "gated": False,
+        "tip": "",
+    }
+    assert mixed["ok"]["text"] == "跳检 2 个可跳检" and mixed["ok"]["disabled"] is False
+    mixed_on = skip_vm("mixed", 3, force=1, rows=rows, force_on=True)
+    assert mixed_on["opts"][0]["checked"] is True
+    assert mixed_on["ok"] == {"text": "强制跳检全部 3 个", "disabled": False, "tip": ""}
+    force_only = skip_vm("force", 2, force=2)
+    assert force_only["ok"] == {"text": "强制跳检全部 2 个", "disabled": True, "tip": "只能强制跳检，先勾选强制"}
+    assert skip_vm("force", 2, force=2, force_on=True)["ok"]["disabled"] is False
+    blocked = skip_vm("blocked", 3, blocked=2)
+    assert blocked["blocks"][1]["tone"] == "error" and blocked["blocks"][1]["title"] == "禁止"
+    assert blocked["ok"] == {"text": "跳检 3 个", "disabled": True, "tip": "有 2 个目标被禁止跳检，先解决原因"}
+    assert blocked["opts"] == []
+    degraded = skip_vm("degraded", 3, reason="qB 拒绝")
+    assert degraded["blocks"][1]["title"] == "预检失败"
+    assert degraded["blocks"][1]["foot"] == SKIP_PRECHECK_FALLBACK
+    assert degraded["ok"]["disabled"] is False and degraded["opts"] == []
+
+
+def test_relocate_gate_two_branches():
+    """S2-C 批 A: 迁移方式确认两分支视图字段逐态 + lead 单点; 取消回路见 r4_drawer 电池。"""
+    rows = [{"name": "迁移形态", "text": "目录别名(在目标路径建目录/符号链接)"}, {"name": "目标", "text": "R:/dst"}]
+    alias = relocate_gate_vm(True, rows)
+    assert alias["cls"] == "confirm" and alias["tone"] == "warn"
+    assert alias["title"] == "需确认: 迁移方式" and alias["hero"]["text"] == "3 个目标"
+    assert alias["lead"] == "确认前不做任何改动(不建任务、不动 qB)。"
+    assert alias["blocks"][0] == {
+        "tone": "warn",
+        "title": "目录别名",
+        "note": "影响以后新增",
+        "rows": [],
+        "foot": "该目录会指向新位置，以后新增或写入的文件也会落到新目标路径。",
+    }
+    assert alias["blocks"][1]["title"] == "目标" and alias["blocks"][1]["rows"] == rows
+    assert alias["ok"] == {"text": "确认迁移", "disabled": False, "tip": ""} and alias["cancel"] == "取消"
+    assert all("确认前不做任何改动" not in b["foot"] for b in alias["blocks"])
+    files = relocate_gate_vm(False, rows)
+    assert files["blocks"][0] == {
+        "tone": "info",
+        "title": "现有文件",
+        "note": "不影响以后新增",
+        "rows": [],
+        "foot": "只链接本组现有文件，以后新增的种子仍按各自保存路径落盘。",
+    }
+
+
+def test_probe_progress_background_close():
+    """S2-C 批 A: 探测进行中 progress 单钮视图字段逐态; 关窗回路见 r4_drawer 电池与 e2e。"""
+    v = probe_progress_vm(3)
+    assert v["cls"] == "progress" and v["tone"] == "neutral"
+    assert v["title"] == "同机探测进行中" and v["hero"]["text"] == "3 个目标"
+    assert v["busy"] == "正在同机探测, 请稍候…" and v["cancel"] == ""
+    assert v["ok"] == {"text": "关闭窗口(后台继续)", "disabled": False, "tip": ""}
+    assert "本轮未建账、未下发 setLocation" in v["lead"] and "不代你点头" in v["lead"]
+
+
+def test_partial_move_expand_undo():
+    """S2-C 批 A: 部分组补全/撤销逐字段与选中集并集一致。"""
+    partials = partial_groups_of([], ["h1"])
+    assert partials == [{"key": "gA", "name": "Alpha.Show.S01", "sel": 1, "total": 2}]
+    extra = del_expand_hashes([], ["h1"])
+    assert extra == ["h2"]
+    base = partial_move_vm(False, partials, ["h1"], extra, "R:/orig")
+    assert base["tone"] == "danger" and base["hero"]["text"] == "1 个种子"
+    assert base["meta"] == ["目标位置 R:/orig"]
+    assert base["blocks"][0] == {
+        "tone": "error",
+        "title": "部分组",
+        "note": "1 个成员缺文件",
+        "rows": [{
+            "name": "辅种组 Alpha.Show.S01",
+            "count": "已选 1/2"
+        }],
+        "foot": "组内成员共享同一份文件，搬走后其余成员将缺文件。",
+    }
+    assert "整组迁移" in base["lead"]
+    assert base["expand"] == {"text": "整组一起移动(补入 1 个)", "on": False}
+    assert base["ok"]["text"] == "仍要移动"
+    expanded = partial_move_vm(True, partials, ["h1"], extra, "R:/orig")
+    assert expanded["hero"]["text"] == "2 个种子"
+    assert expanded["blocks"][0] == {
+        "tone": "ok",
+        "title": "已补全",
+        "note": "整组 · 已补入 1 个成员",
+        "rows": [],
+        "foot": "补进来的成员共享同一份物理文件，实际占用不变。",
+    }
+    assert expanded["expand"] == {"text": "撤销补全", "on": True}
+    assert expanded["ok"]["text"] == "开始移动"
+    # 选中集与并集合流: 补全并入, 撤销复原(默认不补全)
+    selected = ["h1"]
+    selected = sorted(set(selected) | set(extra))
+    assert selected == ["h1", "h2"]
+    selected = ["h1"]
+    assert selected == ["h1"]

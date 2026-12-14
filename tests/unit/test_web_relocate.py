@@ -23,8 +23,8 @@
 - test_relocate_confirm_loop_wired_in_move_dialog: 前端静态守阵(issue 26-11-04-0734 / 计划
   26-12-02-0054 S3): _editPost / _bulkEditPost 在 r.ok 且 truth.summary.confirm > 0 时返回
   "confirm" 且不弹成功; warn + truth.summary.probing>0 返回独立哨兵 "probing" 并登记 cmd_id
-  待续收口人; submitMoveDialog 先收设定位置框 -> confirm 框 / 探测中模态二选一, 探测中框次钮
-  为「关闭窗口(后台继续)」且 cancelAction 先清旗标保留收口人(D18); confirm = 0
+  待续收口人; submitMoveDialog 先收设定位置框 -> confirm 框 / 探测中模态二选一, 探测中框单钮
+  为「关闭窗口(后台继续)」且 dlgActs.onOk 先清旗标保留收口人(D18); confirm = 0
   仍走原成功路径; 晚到终态经 commands.js _probeContinuations 分派 + 两层失败窗; 整组语义披露(计划 26-11-07-1300 R6): R6a move-dialog 常驻提示
   (relocate_enabled 旗标门控, flags 通路 fail-closed) + R6b 来源行接 member_count(>1 披露整组 N 个成员)
 - test_web_relocate_confirm_passthrough_routes: 路由 confirm 透传契约 —— 缺省/False 载荷无 confirm
@@ -1106,8 +1106,15 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
     assert "members > 1" in rows, "披露阈值 >1 必须钉死(单成员/缺字段不得披露)"
     assert 'label: p + "来源"' in rows, "来源行标签不得改名(R6b 只扩 value)"
     gate = _drawer_body(drawer, "async _relocateConfirmGate(r) {", "/* 成功 toast")
-    assert "this._openModal({" in gate and "verdict:" in gate and "确认迁移" in gate
-    assert "目录别名" in gate, "确认框正文必须讲清目录别名会影响未来落点"
+    # S2-C: 二次确认框迁结构化骨架 —— lead 单点、警示/说明两块、目标行沿用 _relocateConfirmRows
+    assert "this._dlgOpen({" in gate and "cls: \"confirm\", tone: \"warn\"" in gate
+    assert 'lead: "确认前不做任何改动(不建任务、不动 qB)。"' in gate
+    assert "this._relocateConfirmRows(r).map(" in gate and "ok: { text: \"确认迁移\" }" in gate
+    assert 'title: "目录别名"' in gate and 'title: "现有文件"' in gate and 'title: "目标"' in gate, \
+        "确认框两块分支与目标明细块必须齐全"
+    assert "onCancel: () =>" in gate and \
+        "this.openMoveDialog(this.moveTargets, this.moveScope, this.moveSingleHash, this.movePathInput || \"\")" in gate, \
+        "取消须回设定位置框并带原路径(与探测失败框同一重开函数)"
     # 提交点: 先收设定位置框(两层遮罩同 z-index) -> 确认框 -> 带 confirm=true 重发
     sub = _drawer_body(drawer, "async submitMoveDialog() {", "/* ---------------- 批量编辑")
     assert "await this._relocateConfirmGate(receipt)" in sub
@@ -1126,10 +1133,14 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
         "探测中模态开框前必须先收设定位置框(两层遮罩同 z-index)"
     # 探测中模态 + 晚到终态收口 + 两层失败窗: 方法体在位且复用既有骨架
     probe_modal = _drawer_body(drawer, "_openRelocateProbeModal(cmdId) {", "    _relocateProbeCancel(cmdId) {")
-    assert "this._openModal({" in probe_modal and "probeBusy: true" in probe_modal
-    assert "okDisabled: true" in probe_modal and 'cancelText: "关闭窗口(后台继续)"' in probe_modal
-    assert "cancelAction: () => this._relocateProbeBackgroundClose()" in probe_modal, \
-        "探测中关闭钮必须走后台继续(cancelAction 清旗标保留 cmd_id 收口人)"
+    # S2-C: 探测中框迁结构化骨架 —— 无 cancelAction, 关窗走 dlgActs.onOk; p.then 原样接 false 取消
+    assert "this._dlgOpen({" in probe_modal and 'cls: "progress", tone: "neutral"' in probe_modal
+    assert '"正在同机探测, 请稍候…"' in probe_modal and "cancel: \"\"" in probe_modal
+    assert 'ok: { text: "关闭窗口(后台继续)" }' in probe_modal
+    assert "onOk: () => this._relocateProbeBackgroundClose()" in probe_modal, \
+        "探测中关闭钮必须经 dlgActs.onOk 清旗标保留 cmd_id 收口人(骨架无 cancelAction)"
+    assert "if (choice === false && this._relocateProbingOpen) this._relocateProbeCancel(cmdId);" in probe_modal, \
+        "Esc/被替换仍走 dlgCancel -> resolveModal(false) 撤待续(D30 语义不变)"
     assert "relc-spin" not in probe_modal, "spinner 在模板里复用, 不在 JS 内联样式"
     terminal = _drawer_body(drawer, "_relocateProbeTerminal(rec) {", "    _relocateProbeLateConfirmNotice() {")
     assert "this.resolveModal(false)" in terminal and "this._relocateDoneText(" in terminal

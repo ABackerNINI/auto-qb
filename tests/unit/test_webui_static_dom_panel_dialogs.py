@@ -4,10 +4,10 @@
 
 - test_removed_redundant_tooltips_stay_removed: 复述型 tooltip 不得复活守阵(报告 26-10-04-0815 + 详情面板二轮清理) —— 模板已移除的复述型原生 title 文案(statusbar「点击修改」「数据状态」/ topbar 页签「按分组展示」「全部种子一行一条」/ drawer「关闭(Esc)」/ dialogs 族 title="关闭" / settings-detail·xtpl「点击收起」/ columns.js H1 横幅「点击关闭」/ drawer_tpl 二轮: 05 图例五色与条级顺序说明·06 等待响应与仅看异常说明·07-09 求和口径/客户端 Top 复述/qB flags 前缀/会话累计/对端整行复述·10-11 展开折叠全部目录与全选与目录文件数·12 优先级跳过与占比细条·13-15 kpis 容器派生口径与窗口累计复述)不得写回, 悬浮提示一律走 shared/ui_feedback.js 拦截层
 - test_recheck_confirm_wired_all_mouse_entries: 重新校验确认框三入口接线守阵(T13, 计划 26-10-05-0314 S3) —— commands.js _recheckConfirm 单点(helper 存在 + 文案与 okText 调用形态沿键盘路径原样)+ bulkAct 批量通道 / drawer.js torrentCmd 单选通道各含 recheck 确认分支 + shortcuts.js _kbAct 改调共用 helper 不再内联 confirmDialog 文案 + 共用文案字符串全仓只此一份, 任一接入点被重构摘除即红
-- test_skip_check_dialog_precheck_wired: 跳检预检对话框接线守阵(T23, 计划 26-10-05-0314 S4) —— ui_feedback.js _modalInit 声明 okDisabled/busy/verdict 三字段 + popovers.html 确认钮 :disabled="modal.okDisabled" 绑定 / busy 行 / verdict 行式渲染区(强制钮复用 extraText 第三钮 danger-solid) + drawer.js 两入口(skipCheckTorrent/skipCheckMulti, 后者带可选 targets 供单组入口 skipCheckGroup 复用)均交棒 _skipCheckDialog 且不再自带 _openModal + _skipCheckDialog 进框即禁用(busy + 固定警示区)并发预检(_skipPrecheck), 任一被重构摘除即红
-- test_relocate_probe_modal_wiring: 探测中反馈与两层失败窗接线守阵(计划 26-12-02-0054 S3/S4 + D18) —— popovers.html 既有 busy 行零变化 + 新增 probeBusy 行复用 .relc-state/.relc-spin + role=status + modal.probeText, 确认钮仍只认 modal.okDisabled 单点且次钮恒在并可走 modal.cancelAction 自定义关窗; drawer.js _openRelocateProbeModal 进框 okDisabled/probeBusy/关闭窗口(后台继续)文案 + cancelAction 先清旗标保留待续, 无 sticky toast 或原位改字, _openRelocateProbeFailModal verdict+details 两层给 relocate.enabled / assume_shared / fs.path_map / 清 probes 四条指引且无一键写调用
-- test_skip_check_dialog_verdict_render: 跳检预检三分流渲染逻辑守阵(T24, 计划 26-10-05-0314 S4) —— _skipPrecheck 状态机分支(预检失败降级=启用普通确认且无强制钮 / 含 blocked=确认强制双钮全收 / ok+force 混合=确认钮文案「跳检 N 个可跳检的」+ 强制钮「强制跳检全部」/ force-only=确认保持禁用 / 全 ok=只启用确认)+ ok 子集派生(cls==="ok" 过滤)+ 确认路径送 ok 子集而强制路径送全量+force(_skipExec 单发 body 仅 force 时带 force 键, 批量确认只走 hashes 通道)+ 降级文案「后端闸门仍会在执行时拦截」+ _skipVerdictRows 计数行与分组上限截断(slice(0,5)+等 X 个), 任一分支被改写即红
-- test_modal_identity_stamp_landing_guard: 模态身份戳落袋守卫单点(F1-01, issue 26-10-06-0028) —— ui_feedback.js _openModal 每框发自增 mid + _modalIsCurrent 单点(visible + mid 双比对) + drawer.js _skipCheckDialog 把 this.modal.mid 交棒 _skipPrecheck 且落袋守卫为 seq + 身份戳双条件(取消跳检框后开无关 modal, 只有身份戳拦得住迟到回执)
+- test_skip_check_dialog_precheck_wired: 跳检预检对话框接线守阵(T23 + S2-C 结构化迁移) —— ui_feedback.js _modalInit 声明 okDisabled/busy/verdict 三字段(通用框零变化) + popovers.html 通用确认钮 :disabled="modal.okDisabled"/busy 行/verdict 渲染区仍原样; drawer.js 两入口(skipCheckTorrent/skipCheckMulti)均交棒 _skipCheckDialog 且不再自带 _openModal + _skipCheckDialog 改走 _dlgOpen(进框 _skipDialogView(gate.state) 的 busy 态: 代价块 + busy + ok 禁用)并以 dlgActs.recompute 承接勾选, 并发预检(_skipPrecheck), 任一被重构摘除即红
+- test_relocate_probe_modal_wiring: 探测中反馈与两层失败窗接线守阵(计划 26-12-02-0054 S3/S4 + D18 + S2-C 结构化迁移) —— popovers.html 通用 busy 行/probeBusy 行零变化(通用框仍只认 modal.okDisabled 与 modal.cancelAction); drawer.js _openRelocateProbeModal 改走 _dlgOpen(cls=progress/tone=neutral/hero 计数/busy/lead 两段 + 单钮「关闭窗口(后台继续)」cancel 空串), 关窗经 dlgActs.onOk -> _relocateProbeBackgroundClose 先清旗标保留收口人, p.then 原样接 false 取消; _openRelocateProbeFailModal 结构化两层给 relocate.enabled / assume_shared / fs.path_map / 清 probes 四条指引且无一键写调用
+- test_skip_check_dialog_verdict_render: 跳检六态渲染逻辑守阵(T24 + S2-C 结构化迁移) —— _skipPrecheck 按 seq+mid 守卫后只改 gate.state.mode(degraded/blocked/mixed/force/ok)再 gate.apply(this.modal.dlg), 不 resolveModal; 六态视图字段由 _skipDialogView 逐字钉住(代价块四行/需强制块与危险项默认关/禁止块禁用提示/预检失败块+OK 可用/busy 提示/ok 文案); ok 子集派生(cls==="ok" 过滤)+ 强制勾选映射 "extra" 后确认路径送 ok 子集而强制路径送全量+force(_skipExec 单发 body 仅 force 时带 force 键, 批量确认只走 hashes 通道)+ 降级尾句单点 SKIP_PRECHECK_FALLBACK + _skipVerdictRows 计数行与分组上限截断(slice(0,5)+等 X 个), 任一分支被改写即红
+- test_modal_identity_stamp_landing_guard: 模态身份戳落袋守卫单点(F1-01, issue 26-10-06-0028) —— ui_feedback.js _openModal 每框发自增 mid + _modalIsCurrent 单点(visible + mid 双比对) + drawer.js _skipCheckDialog 把 this.modal.mid 连同 gate 交棒 _skipPrecheck 且落袋守卫为 seq + 身份戳双条件(取消跳检框后开无关 modal, 只有身份戳拦得住迟到回执)
 - test_frontend_ctx_menu_multi_select_targets_selection: 多选右键菜单守阵 —— 四个 open*Menu 必须写 menu.multi、三套 UI 的行菜单必须消费注册表 ctxItems(ctxMenuKind()) 且段内无逐项直写(批量支走 ctxAct/ctxDelete)、ctxAct/ctxDelete 必须复用 bulkAct/bulkDelete
 - test_frontend_ctx_menu_group_actions_parity: 单组右键菜单与多选批量菜单项集一致守阵(2026-10-09 用户报「单组右键菜单缺选项」)—— 模板只按支名消费注册表(ctxItems(ctxMenuKind()) 单点)、单组支必含六个组级入口(重新校验/跳检/限速/移动/标签分类/导出, 与批量支同项集)、跳检项吃 flags.skip_check_menu 门控、六入口复用多选同一套下游链路(recheckGroup->_actCore / 限速移动跳检->drawer.js 多选对话框 / metaGroup->openMetaDialog / exportGroup->_exportHashes)不为组级另开旁路
 - test_frontend_meta_dialog_paired: 标签/分类编辑对话框守阵 —— 三套 UI 成对(metaOpen 对话框 + 批量菜单/单种子菜单两处入口, 批量控制条退役后模板层不再直接调 openMetaDialog(null))、shared 逻辑接线(openMetaDialog 锁定目标 + metaToggleTag 走 bulk 链路 + ctxMeta 先收菜单)、.meta-dialog/.opt-pill 三套 CSS 成对定义
@@ -241,18 +241,18 @@ def test_recheck_confirm_wired_all_mouse_entries():
 def test_skip_check_dialog_precheck_wired():
     """跳检预检对话框接线守阵(T23, 计划 26-10-05-0314 S4)
 
-    S4 把跳检确认框升级为三分流预检对话框: 共享 modal 扩展 okDisabled/busy/verdict 三字段,
-    抽 _skipCheckDialog 取代 skipCheckTorrent/skipCheckMulti 两个各自为政的 _openModal。
+    S4 把跳检确认框升级为预检对话框; S2-C 把该框迁到结构化骨架 _dlgOpen: 共享 modal 的
+    okDisabled/busy/verdict 与 popovers.html 通用框接线保持零变化, 跳检自己改吃 modal.dlg。
     本守阵读 JS/模板源码钉住接线, 整行/整块活性锚定(T13 经验: 字符串包含拦不住突变),
     任一环被重构摘除即红:
     1. ui_feedback.js _modalInit 声明 okDisabled: false / busy: false / verdict: null
        (缺省零变化是「既有全部对话框不受影响」的根基);
-    2. popovers.html 确认钮(modalOk)挂 :disabled="modal.okDisabled" 绑定 + busy 行 +
-       verdict 行式渲染区(复用 modal-details 范式) + 强制钮仍走 extraText 第三钮
-       (danger-solid 破坏性分支);
+    2. popovers.html 通用确认钮(modalOk)挂 :disabled="modal.okDisabled" 绑定 + busy 行 +
+       verdict 行式渲染区(复用 modal-details 范式)零变化;
     3. drawer.js 两入口均交棒 _skipCheckDialog 且方法体内不再自带 _openModal;
-    4. _skipCheckDialog 进框即 okDisabled:true + busy:true + verdict(固定警示区)并触发预检
-       (_skipPrecheck 调 precheck 端点 + waitCmd 等回执)。
+    4. _skipCheckDialog 走 _dlgOpen, 进框视图取自 _skipDialogView(gate.state) 的 busy 态
+       (代价块 + busy + ok 禁用), dlgActs.recompute 承接勾选, 并发预检(_skipPrecheck 调
+       precheck 端点 + waitCmd 等回执)。
     """
     ui = open(os.path.join(STATIC_ROOT, "shared", "ui_feedback.js"), encoding="utf-8").read()
     tpl = open(os.path.join(STATIC_ROOT, "shared", "tpl", "popovers.html"), encoding="utf-8").read()
@@ -282,9 +282,9 @@ def test_skip_check_dialog_precheck_wired():
     assert '<div v-if="modalDetailRows.length" class="modal-details">' in tpl, \
         "popovers.html 缺 verdict 三分流渲染区(modal-details 行式范式)"
     assert 'v-for="d in modalDetailRows"' in tpl, "verdict 区缺行式 v-for 渲染"
-    # 强制钮仍复用 extraText 第三钮通道(danger-solid 破坏性分支; 换自铸强制钮即红)
+    # 通用第三钮(extraText 通道)零变化 —— S2-C 后跳检不再用它, 但其它通用框仍依赖该分支
     assert re.search(r'<button v-if="modal\.extraText" class="bt danger-solid" @click="resolveModal\(\'extra\'\)">', tpl), \
-        "第三钮(extraText 通道)被改写 —— S4 强制钮必须复用既有 danger-solid 破坏性分支"
+        "通用框第三钮(extraText 通道)被改写 —— 既有通用框的 danger-solid 破坏性分支不得动"
 
     # 3. 两入口均交棒 _skipCheckDialog, 且方法体内不再自带 _openModal(确认框被取代)
     #    skipCheckMulti 现带可选 targets(单组右键 skipCheckGroup 复用同一状态机, 2026-10-09),
@@ -297,25 +297,29 @@ def test_skip_check_dialog_precheck_wired():
         assert "_openModal" not in m.group(1), \
             f"{name} 仍自带 _openModal 确认框 —— 旧 danger 确认框应被预检对话框取代"
 
-    # 4. _skipCheckDialog: 进框即禁用 + busy + 固定警示区 + 触发预检(调 _skipPrecheck)
+    # 4. _skipCheckDialog: 结构化进框(busy 视图) + dlgActs.recompute + 触发预检(调 _skipPrecheck)
     m = re.search(r"async _skipCheckDialog\(hashes, exec\)\s*\{(.*?)\n    \},", drawer, re.S)
     assert m, "drawer.js 找不到 _skipCheckDialog(S4 状态机被改名/挪走? 同步本守阵)"
     dlg = re.sub(r"//[^\n]*", "", m.group(1))  # 剥行注释后锚定代码结构(注释改写不红, 代码突变必红)
-    assert "okDisabled: true" in dlg, "_skipCheckDialog 进框未禁用确认钮(预检回执前不得有可执行钮)"
-    assert "busy: true" in dlg, "_skipCheckDialog 进框未置 busy(预检在途无反馈)"
-    assert "verdict: warnRows" in dlg, "_skipCheckDialog 进框未挂固定警示区(case 3 不代表没有代价)"
+    assert "const p = this._dlgOpen({" in dlg, "_skipCheckDialog 未迁到结构化骨架 _dlgOpen"
+    assert "...this._skipDialogView(gate.state)" in dlg, \
+        "进框视图未取自 _skipDialogView(gate.state) busy 态(代价块 + busy + ok 禁用)"
+    assert "recompute: (dlg) =>" in dlg and "gate.apply(dlg)" in dlg, \
+        "强制项勾选未走 dlgActs.recompute -> gate.apply(框内动作不得 resolveModal)"
+    assert "gate.state.forceOn" in dlg, "强制勾选态未映射回历史 extra 语义(端点分派失锚)"
     assert "this._skipPrecheck(seq" in dlg, "_skipCheckDialog 未触发预检投递"
 
 
 def test_relocate_probe_modal_wiring():
     """探测中反馈与两层失败窗接线守阵(计划 26-12-02-0054 S3/S4)
 
-    1. popovers.html: 既有 busy 行原样保留(跳检预检零变化), 新增 probeBusy 行复用
-       .relc-state/.relc-spin 环形 spinner + role=status, 文案走 modal.probeText;
-       确认钮仍只认 modal.okDisabled 单点, 次钮恒在且走 modal.cancelAction 自定义关窗。
-    2. drawer.js: 探测中模态 okDisabled/probeBusy/关闭窗口(后台继续)文案与 cancelAction,
-       无 sticky toast、无原位改字; S2-B 起两层失败窗改结构化 notice 框(按 code 分流的
-       原因块 + 三路径块), 不写一键改配置/清缓存调用。
+    1. popovers.html: 既有 busy 行与 probeBusy 行原样保留(通用框零变化, S2-C 后跳检/探测
+       两个框改吃 modal.dlg, 但通用模板仍是其它调用点的单点); 确认钮仍只认 modal.okDisabled。
+    2. drawer.js: 探测中模态改走结构化 _dlgOpen(cls=progress / tone=neutral / hero 计数 /
+       busy / lead 两段 / 单钮「关闭窗口(后台继续)」cancel 空串), 关窗经 dlgActs.onOk ->
+       _relocateProbeBackgroundClose 清旗标保留收口人, p.then 原样接 false 取消; 无 sticky
+       toast、无原位改字; S2-B 起两层失败窗改结构化 notice 框(按 code 分流的原因块 + 三路径块),
+       不写一键改配置/清缓存调用。
     """
     tpl = open(os.path.join(STATIC_ROOT, "shared", "tpl", "popovers.html"), encoding="utf-8").read()
     drawer = read_shared("drawer.js")
@@ -325,18 +329,24 @@ def test_relocate_probe_modal_wiring():
     assert m, "popovers.html 缺探测中 spinner 行(probeBusy)"
     assert 'class="relc-state"' in m.group(0) and 'class="relc-spin"' in m.group(0)
     assert 'role="status"' in m.group(0) and "modal.probeText" in m.group(0)
-    # 确认钮禁用仍是单点, 次钮恒渲染(后台继续退出通道)
+    # 通用确认钮/次钮零变化(结构化骨架另有自己的页脚, 通用模板仍服务其它调用点)
     m_ok = re.search(r'<button ref="modalOk"[\s\S]*?</button>', tpl)
     assert m_ok and ':disabled="modal.okDisabled"' in m_ok.group(0)
     assert '<button class="bt ghost" @click="modal.cancelAction ? modal.cancelAction() : resolveModal(false)">{{ modal.cancelText }}</button>' in tpl
-    assert 'cancelAction: null' in read_shared("ui_feedback.js"), "次钮自定义动作缺 _modalInit 声明"
-    # 2. drawer.js 探测中模态与两层失败窗
+    assert 'cancelAction: null' in read_shared("ui_feedback.js"), "通用框次钮自定义动作缺 _modalInit 声明"
+    # 2. drawer.js 探测中模态(结构化)与两层失败窗
     m_probe = re.search(r"_openRelocateProbeModal\(cmdId\) \{(.*?)\n    \},", drawer, re.S)
     assert m_probe, "drawer.js 缺 _openRelocateProbeModal"
     p = m_probe.group(1)
-    assert "probeBusy: true" in p and "okDisabled: true" in p
-    assert 'cancelText: "关闭窗口(后台继续)"' in p
-    assert "cancelAction: () => this._relocateProbeBackgroundClose()" in p
+    assert "const p = this._dlgOpen({" in p, "探测中模态未迁到结构化骨架"
+    assert 'cls: "progress", tone: "neutral"' in p
+    assert 'hero: { kind: "count", text: `${count} 个目标` }' in p
+    assert '"正在同机探测, 请稍候…"' in p and "cancel: \"\"" in p
+    assert 'ok: { text: "关闭窗口(后台继续)" }' in p
+    assert "onOk: () => this._relocateProbeBackgroundClose()" in p, \
+        "后台继续必须经 dlgActs.onOk 清旗标(骨架无 cancelAction)"
+    assert "if (choice === false && this._relocateProbingOpen) this._relocateProbeCancel(cmdId);" in p, \
+        "Esc/被替换仍走 dlgCancel -> resolveModal(false), p.then 原样撤待续"
     assert "sticky" not in p
     assert "_finishToast" not in p, "探测反馈不得原位改 toast 字"
     m_fail = re.search(r"async _openRelocateProbeFailModal\(rec\) \{(.*?)\n    \},", drawer, re.S)
@@ -353,24 +363,26 @@ def test_relocate_probe_modal_wiring():
 
 
 def test_skip_check_dialog_verdict_render():
-    """跳检预检三分流渲染逻辑守阵(T24, 计划 26-10-05-0314 S4)
+    """跳检六态渲染逻辑守阵(T24 + S2-C 结构化迁移)
 
-    静态钉住 _skipPrecheck/_skipCheckDialog/_skipExec/_skipVerdictRows 的状态机语义,
-    防渲染逻辑被改写出「blocked 仍可执行 / 降级态冒出强制钮 / 混合态送错子集」这类
-    pytest 静态守阵之外只有真浏览器才看得见的回归:
-    1. 六态分支(逐分支提取语句清单与期望比对, 剥注释滤空行): 预检失败降级=启用普通确认且无
-       强制钮 / 含 blocked=确认强制双钮全收 / ok+force 混合=确认「跳检 N 个可跳检的」+强制
-       「强制跳检全部」/ force-only=确认保持禁用只有强制钮 / 全 ok=只启用确认;
-    2. ok 子集派生与提交口径: okHashes 只收 cls==="ok"; 确认路径送 ok 子集(降级送全量),
-       强制路径送全量 + force=true(单发 body 仅 force 时带 force 键, 批量确认只走 hashes);
-    3. 降级文案明示「后端闸门仍会在执行时拦截」(D10);
-    4. 分组展示: 计数行(可跳检/需强制/禁止)+ 组内名称上限截断(slice(0,5)+等 X 个)。
+    静态钉住 _skipDialogView/_skipPrecheck/_skipCheckDialog/_skipExec/_skipVerdictRows 的
+    状态机语义, 防渲染逻辑被改写出「blocked 仍可执行 / 降级态冒出强制项 / 混合态送错子集」
+    这类 pytest 静态守阵之外只有真浏览器才看得见的回归:
+    1. 六态分支(逐分支提取语句清单与期望比对, 剥注释滤空行): _skipPrecheck 只切
+       gate.state.mode(degraded/blocked/mixed/force/ok), gate.apply 一次性重算 modal.dlg;
+    2. _skipDialogView 逐字段钉住: 代价块四行 + 需强制块与危险项(默认关)+ 禁止块禁用提示
+       + 预检失败块尾句 + busy 提示 + ok 文案(勾选态/force-only/混合态/全 ok);
+    3. ok 子集派生与提交口径: okHashes 只收 cls==="ok"; 勾选危险项映射 "extra" 后确认路径
+       送 ok 子集(降级送全量), 强制路径送全量 + force=true(单发 body 仅 force 时带 force 键,
+       批量确认只走 hashes); 框内动作与落袋均不 resolveModal;
+    4. 降级尾句单点 SKIP_PRECHECK_FALLBACK(D10);
+    5. 分组展示: 计数行(可跳检/需强制/禁止)+ 组内名称上限截断(slice(0,5)+等 X 个)。
     """
     drawer = read_shared("drawer.js")
 
     # 1. 状态机六态分支: 逐分支提取语句清单(剥注释滤空行后)与期望逐一比对 ——
-    #    摘除/新增/改写任一语句(如降级分支删掉解锁行、blocked 分支漏收强制钮)即红
-    m = re.search(r"async _skipPrecheck\(seq, mid, hashes, warnRows\)\s*\{(.*?)\n    \},", drawer, re.S)
+    #    摘除/新增/改写任一语句(如降级分支漏切态、blocked 分支漏硬闸)即红
+    m = re.search(r"async _skipPrecheck\(seq, mid, hashes, gate\)\s*\{(.*?)\n    \},", drawer, re.S)
     assert m, "drawer.js 找不到 _skipPrecheck(S4 状态机被改名/挪走? 同步本守阵)"
     pre = re.sub(r"//[^\n]*", "", m.group(1))
 
@@ -380,42 +392,55 @@ def test_skip_check_dialog_verdict_render():
         return [ln.strip() for ln in bm.group(1).splitlines() if ln.strip()]
 
     assert _branch("if (degraded) {", "} else if (counts.blocked) {") == [
-        "this.modal.okDisabled = false;",
-        'this.modal.extraText = "";',
-    ], "降级分支(D10)被改写 —— 必须启用普通确认(okDisabled=false)且无强制钮(extraText 空)"
+        'gate.state.mode = "degraded";',
+    ], "降级分支(D10)被改写 —— 只切 degraded 态(普通确认可用, 永不出现强制项)"
     assert _branch("} else if (counts.blocked) {", "} else if (counts.ok && counts.force) {") == [
-        "this.modal.okDisabled = true;",
-        'this.modal.extraText = "";',
-    ], "含 blocked 分支被改写 —— blocked 硬闸: 确认/强制双钮全收, 不得产生任何可执行钮"
+        'gate.state.mode = "blocked";',
+    ], "含 blocked 分支被改写 —— blocked 硬闸: 确认禁用, 不得产生任何可执行出口"
     assert _branch("} else if (counts.ok && counts.force) {", "} else if (counts.force) {") == [
-        "this.modal.okDisabled = false;",
-        "this.modal.okText = `跳检 ${counts.ok} 个可跳检的`;",
-        "this.modal.extraText = `强制跳检全部 ${counts.ok + counts.force}`;",
-    ], "ok+force 混合分支被改写 —— 确认钮只送 ok 子集文案, 强制钮送全量"
+        'gate.state.mode = "mixed";',
+    ], "ok+force 混合分支被改写 —— 确认只送 ok 子集, 勾选才强制"
     assert _branch("} else if (counts.force) {", "} else {") == [
-        "this.modal.okDisabled = true;",
-        "this.modal.extraText = `强制跳检全部 ${counts.ok + counts.force}`;",
-    ], "force-only 分支被改写 —— 确认保持禁用, 只有强制钮"
+        'gate.state.mode = "force";',
+    ], "force-only 分支被改写 —— 确认保持禁用, 只有勾选后才可执行"
     fm = re.search(re.escape("} else if (counts.force) {") + r"(.*?)" + re.escape("} else {"), pre, re.S)
     assert fm, "force-only 分支锚点丢失(分支结构被改写? 同步本守阵)"
     tail_m = re.search(r"(.*?)\n      \}", pre[fm.end():], re.S)
     assert tail_m, "全 ok 分支锚点丢失(分支结构被改写? 同步本守阵)"
     assert [ln.strip() for ln in tail_m.group(1).splitlines() if ln.strip()] == [
-        "this.modal.okDisabled = false;",
-        "this.modal.okText = `跳检 ${counts.ok} 个`;",
-        'this.modal.extraText = "";',
-    ], "全 ok 分支被改写 —— 只启用确认(送全量不带 force), 无强制钮"
-    # ok 子集派生: 只收 cls==="ok"(blocked/force 不进确认子集)
+        'gate.state.mode = "ok";',
+    ], "全 ok 分支被改写 —— 只启用确认(送全量不带 force)"
+    assert "gate.apply(this.modal.dlg);" in pre, "六态未一次性重算 modal.dlg"
+    assert "resolveModal" not in pre, "预检落袋不得结算 Promise(骨架 §3.1 硬约束)"
     assert 'okHashes = results.filter((x) => x.cls === "ok").map((x) => x.hash);' in pre, \
         "okHashes 未按 cls===\"ok\" 派生 —— 确认子集口径失守"
-    # D10 降级文案(两处: 非 ok 回执 + 请求异常, 缺一即红)
-    assert pre.count("后端闸门仍会在执行时拦截") == 2, \
-        "降级文案「后端闸门仍会在执行时拦截」应恰好覆盖 非 ok 回执 与 请求异常 两分支"
-
+    # 1b. _skipDialogView 视图模型逐字段(计划 §08 skipVm / §3.8)
+    vm = re.search(r"_skipDialogView\(o\)\s*\{(.*?)\n    \},", drawer, re.S)
+    assert vm, "drawer.js 找不到 _skipDialogView"
+    view = re.sub(r"//[^\n]*", "", vm.group(1))
+    for token in (
+        '{ tone: "warn", title: "跳检的代价", note: "", rows: SKIP_COST_ROWS.slice(), foot: "" }',
+        'blocks.push({ tone: "warn", title: "需强制", note: `${force} 个`, rows: o.rows || [], foot: "可强制跳检，强制后的风险自担。" });',
+        'opts = [{ key: "force", label: `仍要强制跳检 ${force} 个`, note: "", checked: !!o.forceOn, danger: true, gated: false, tip: "" }];',
+        'blocks.push({ tone: "error", title: "禁止", note: `${blocked} 个`, rows: o.rows || [], foot: "" });',
+        'blocks.push({ tone: "warn", title: "预检失败", note: "", rows: [{ name: "原因", text: o.reason || "" }], foot: SKIP_PRECHECK_FALLBACK });',
+        "if (o.forceOn) ok = { text: `强制跳检全部 ${total} 个`, disabled: false, tip: \"\" };",
+        "else if (mode === \"force\") ok = { text: `强制跳检全部 ${total} 个`, disabled: true, tip: \"只能强制跳检，先勾选强制\" };",
+        "else ok = { text: `跳检 ${total - force} 个可跳检`, disabled: false, tip: \"\" };",
+        "ok = { text: `跳检 ${total} 个`, disabled: true, tip: `有 ${blocked} 个目标被禁止跳检，先解决原因` };",
+        "busy: mode === \"busy\" ? \"正在检查前置条件…\" : \"\",",
+        "meta: mode === \"busy\" ? [] : [`可跳检 ${total - force - blocked}`, `需强制 ${force}`, `禁止 ${blocked}`],",
+    ):
+        assert token in view, f"_skipDialogView 结构化字段漂移: {token}"
+    assert "resolveModal" not in view, "视图模型不得结算 Promise"
+    # D10 降级尾句单点(视图 foot 引用常量, 常量定义逐字)
+    assert 'const SKIP_PRECHECK_FALLBACK = "后端闸门仍会在执行时拦截";' in drawer
     # 2. 确认/强制两路径的提交口径(_skipCheckDialog 分派 + _skipExec 端点载荷)
     m = re.search(r"async _skipCheckDialog\(hashes, exec\)\s*\{(.*?)\n    \},", drawer, re.S)
     assert m, "drawer.js 找不到 _skipCheckDialog"
     dlg = re.sub(r"//[^\n]*", "", m.group(1))
+    assert 'if (choice === true && gate.state.forceOn) choice = "extra";' in dlg, \
+        "危险项勾选必须映射回历史 extra 语义(骨架 dlgOk 只结算 true)"
     assert "return this._skipExec(exec, hashes, true);" in dlg, \
         "强制路径未送全量(hashes) —— 强制钮必须送全量 + force"
     assert "return this._skipExec(exec, v.degraded ? hashes : v.okHashes, false);" in dlg, \
@@ -449,8 +474,8 @@ def test_modal_identity_stamp_landing_guard():
     单点(visible + mid 双比对) —— 本守阵静态钉住四处, 防「单例 modal + 异步落框」同形复发:
     1. ui_feedback.js _openModal 发戳(自增表达式必须内联在 modal 字面量里);
     2. ui_feedback.js _modalIsCurrent 单点存在且双条件齐全;
-    3. drawer.js _skipCheckDialog 把 this.modal.mid 交棒 _skipPrecheck;
-    4. drawer.js _skipPrecheck 落袋守卫 = seq 代际 + 身份戳, 且位于任何 this.modal 写之前。
+    3. drawer.js _skipCheckDialog 把 this.modal.mid 与 gate 一同交棒 _skipPrecheck;
+    4. drawer.js _skipPrecheck 落袋守卫 = seq 代际 + 身份戳, 且位于任何 gate 落框之前。
     """
     drawer = read_shared("drawer.js")
     ui = open(os.path.join(STATIC_ROOT, "shared", "ui_feedback.js"), encoding="utf-8").read()
@@ -469,18 +494,18 @@ def test_modal_identity_stamp_landing_guard():
     assert "this.modal.visible" in body and "this.modal.mid === mid" in body, \
         "_modalIsCurrent 必须同时复核 visible 与 mid(缺一不可)"
 
-    # 3. 交棒: _skipCheckDialog 发预检时携带本框身份戳
-    assert "this._skipPrecheck(seq, this.modal.mid, hashes, warnRows)" in drawer, \
+    # 3. 交棒: _skipCheckDialog 发预检时携带本框身份戳与结构化落框 gate
+    assert "this._skipPrecheck(seq, this.modal.mid, hashes, gate)" in drawer, \
         "_skipCheckDialog 未把 modal 身份戳交棒 _skipPrecheck(F1-01)"
 
-    # 4. 落袋守卫: seq 代际 + _modalIsCurrent, 且在首处 this.modal 写之前
-    m = re.search(r"async _skipPrecheck\(seq, mid, hashes, warnRows\)\s*\{(.*?)\n    \},", drawer, re.S)
+    # 4. 落袋守卫: seq 代际 + _modalIsCurrent, 且在首处 gate 落框之前
+    m = re.search(r"async _skipPrecheck\(seq, mid, hashes, gate\)\s*\{(.*?)\n    \},", drawer, re.S)
     assert m, "drawer.js 找不到 _skipPrecheck(签名被改? 同步本守阵)"
     pre = re.sub(r"//[^\n]*", "", m.group(1))
     guard = re.search(r"if \(seq !== this\._skipCheckSeq \|\| !this\._modalIsCurrent\(mid\)\) return;", pre)
     assert guard, "落袋守卫缺身份戳条件(F1-01: 只有 seq 兜不住取消后开无关 modal 的分支)"
-    assert pre.index(guard.group(0)) < pre.find("this.modal.busy = false"), \
-        "守卫必须前置 —— 迟到回执在守卫通过前不得写任何 this.modal 字段"
+    assert pre.index(guard.group(0)) < pre.index("gate.apply(this.modal.dlg);"), \
+        "守卫必须前置 —— 迟到回执在守卫通过前不得 mutate 任何结构化视图"
 
 
 def test_frontend_ctx_menu_multi_select_targets_selection():
