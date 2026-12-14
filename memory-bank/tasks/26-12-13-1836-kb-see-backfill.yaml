@@ -18,6 +18,10 @@ steps:
   state: done
   evidence: 'plan 类回填完成: 4 份声明方共写 12 对相关引用, 全部走 kb.ref --see 单向(未写目标件)。F1 版本管理 plan→task deps-version-management.md(1); F2 qB5.3 plan→report upgrade-impact(1); F3 dialog-flows plan→issue 1655 浮层(1); F4 handoff→9 目标(规格 plan 1656/删除框样板 plan 1431/issue 1655/task yaml 1656+1655+1456/issue 1456/flaky-ledger.md/README.md)。0 对漏认领, 无需 kb.ref --add 及 task yaml issues[] 改动。自检三绿: kb.docmap(认领链/相关引用/重复声明 OK), kb.check(1194 HTML 零命中), kb.state --check(84 份 YAML 自洽)。'
   updated: 2026-12-14 12:36
+- id: issue-see
+  state: done
+  evidence: 'issue 类回填完成: 19 件活跃 issue 候选逐对重算, 21 对判相关全部走 kb.ref --see 单向(17 份声明方 issue, 0 漏认领)。13 对待判: 常驻 issue 26-10-08-0642 的 2 个 mutation 计划(config/hr) + 常驻 issue 26-10-31-0641 的 11 个真机计划(0705+rm01~rm10) —— 常驻伞形锚覆盖表汇总罗列计划, 同类计划部分已在 issue doc-refs 经 plan --issues 反向认领, 这几个是否本应认领拿不准, 且 kb.ref --add 不许 plans 作目标, 不写交回主 agent 拍板。剔除: 裸编号 26-11-03-0316(正文只有 RM04-qbtemp 基线切片无 plan 路径)、已在 doc-refs 的 6+2 个同类计划、已有反向声明边; 21 对仅改声明方 issue 的 doc-see 一行, 未动目标件。'
+  updated: 2026-12-14 12:51
 events:
 - time: 2026-12-14 12:36
   command: kb.step
@@ -34,5 +38,25 @@ events:
   step: ''
   from: ''
   to: '回填批次: 4 份活跃 plan 正文点名的跨件路径逐对重判, 12 对判相关走 kb.ref --see 单向写入(0 漏认领/0 blocker), 核对探针清单剔除 2 裸编号+2 不存在文件+1 裸文件名待拍板; kb.docmap/kb.check/kb.state --check 三绿'
+- time: 2026-12-14 12:51
+  command: kb.step
+  step: issue-see
+  from: open
+  to: done
+- time: 2026-12-14 12:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段2 issue 类 doc-see 回填: 19 件活跃 issue 逐对重算, 21 对判相关走 kb.ref --see 单向写入(17 份 issue 各加一行 doc-see, 0 漏认领), 13 对常驻 issue 覆盖表计划(2 mutation+11 真机)归属拿不准列待判交回; 剔除裸编号/已声明/反向已有边; kb.docmap/kb.check/kb.state --check/ship.gate 四闸门自检'
+- time: 2026-12-14 12:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段2续跑: 主 agent 裁定 13 对常驻 issue 覆盖表计划为相关, 用 kb.ref --see 单向回填'
+- time: 2026-12-14 20:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段2评审修复: 补 26-09-27-1248 三件(plans/1232、plans/0946、reports/0757)与 26-10-08-0642 一件(reports/0231) doc-see 覆盖'
 hold: ''
-checksum: 636aba4ae6f24f0241ec47ddf4a81da4c02d28b0dfcf00f9f5116dd574c81a10
+checksum: 970f7160f5f1a02993d48dc1ac86c9157724cbb6801cb2a2b3ae253184860236
