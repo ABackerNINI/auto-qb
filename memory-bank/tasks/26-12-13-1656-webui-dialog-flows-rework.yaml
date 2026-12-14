@@ -116,5 +116,10 @@ events:
   step: ''
   from: ''
   to: 'S2-B 探测分流与 D30 关窗后台继续: probe_env/probe_fs 按码分流删关键词表, 关探测窗改后台继续保留收口人使 D30 晚到需确认真实可达(不弹框, 通知面板 warn 留档+toast), 通知通道加等级并兼容旧调用, C11/C12/C6 走结构化骨架含 D20 运行中禁用; 2 轮评审检 1/1 修 1 零入池; test.quick 7699 过 4 跳过, e2e probe/D30 双皮肤过'
+- time: 2026-12-14 16:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2-B 收口落档: 提交 60a880d3(本地未推), 探测 probe_env/probe_fs 按码分流删关键词表, D30 关窗后台继续使晚到需确认不弹框只 warn 通知+toast, 通知通道加等级兼容旧调用, C11/C12/C6 走结构化骨架含 D20 运行中禁用; r1-r4 四轮评审 修5 检5/5 零入池, F1(D30 真路径不可达 major)与 r3 两处假绿全修闭合; 终审 test.full 7772 过 9 跳过 覆盖率 99%, e2e probe/D30 双皮肤过; 814 行 基 fa3cf92dbb6e'
 hold: ''
-checksum: 2186bb67ad225234153cdd1e0b813c1e0d8b57b9332c324a2c23184394670a29
+checksum: 459a63592cbac99153aba3fbae240d8449e898f8c7ce7a40ca76d944fdcba414
