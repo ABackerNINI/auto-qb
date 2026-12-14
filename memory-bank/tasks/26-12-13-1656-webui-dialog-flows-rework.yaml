@@ -3,7 +3,7 @@ topic: webui-dialog-flows-rework
 plan: memory-bank/plans/26-12-13-1656-plan-webui-dialog-flows-rework.html
 issues:
 - memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s0-template
@@ -11,9 +11,9 @@ steps:
   evidence: ''
   updated: 2026-12-13 16:56
 - id: s1-skeleton
-  state: open
-  evidence: ''
-  updated: 2026-12-13 16:56
+  state: done
+  evidence: 'S1 骨架与口径完成: S1a 静态分片/样式/四皮肤登记+令牌(27d87b6a), S1b JS 行为层视图模型/回执 helper/登出哨兵+电池(24969f5a), S1c 投递层口径统一+D13/D14 消费者(91f86d38); 每批均合规评审(检 3/3 修 3 轮 2 / 检 3/3 修 3 轮 2 / 检 0/0 零发现), test.full 各批全绿(见 kb.baseline), 三笔本地提交 rebase 合入 develop 线性'
+  updated: 2026-12-14 11:23
 - id: s2-high-risk
   state: open
   evidence: ''
@@ -91,5 +91,15 @@ events:
   step: ''
   from: ''
   to: 'S1c 合规评审: 全能档 1 只读 reviewer 零发现(检 0/0 修 0 入池 0 轮 1, 基 88b6d26b88e6); 核回执 verb/done 词、timeout:true 字段、D13/D14 结构、POST 成功后写回仅 D13 reload、测试钉子无放宽; S2-S4 范围外未报'
+- time: 2026-12-14 11:23
+  command: kb.step
+  step: s1-skeleton
+  from: open
+  to: done
+- time: 2026-12-14 11:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1 收口: s1-skeleton 步骤 done + 证据, 级联计划/issue Open→In Progress(S2-S5 未开工), 三笔 S1 提交已 rebase 入 develop 线性; 待用户提交指令'
 hold: ''
-checksum: ab965b14448c3bc6044efea30183ec596a41d38751b08936955d5bcc79394203
+checksum: 6621e47a775232e49e29b0337cebf7f8e2ddaf654d1883a04aad06505b3cad49
