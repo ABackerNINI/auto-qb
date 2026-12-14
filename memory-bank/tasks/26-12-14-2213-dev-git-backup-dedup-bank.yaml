@@ -21,5 +21,10 @@ events:
   step: ''
   from: ''
   to: '批次2a: git.backup 增加保留3份/显式reclaim回收/增量batch-check自检/可选bundle深检; r1+r2两轮评审4条发现全闭合'
+- time: 2026-12-15 01:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次2b: sync 空腹静默备份接入(run_sync fetch 前, 未配置/失败零感) + 恢复演练测试 + AGENTS.md 老口径转正 git.backup; 1 轮评审 1 条测试缺口自查闭合'
 hold: ''
-checksum: 54bfef5b60d39ad546c753930bcc7567b2dc30a1c929ec819d3094ca435ec860
+checksum: a4e17ae2a8b2c1017f0a85fc8f0602a9f6495b23d5951e1e0611eda52915c2ab

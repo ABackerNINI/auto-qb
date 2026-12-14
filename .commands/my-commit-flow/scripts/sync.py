@@ -113,8 +113,8 @@ def remote_sha(name: str, branch: str, attempts: int = GIT_ATTEMPTS) -> str:
 
 # 树脏挡路的**解锁配方** —— 两类脏分支失败行都必须带上它(不带 = 双向死锁, 见模块 docstring)。
 # `-u` 必带: 收尾产物常是未跟踪新文件(新档案 / 新切片 / 新 pitfall), 默认 stash 不收未跟踪,
-# 快进仍会被它们挡住; pop 时远端不会新增同名文件, 实测无冲突。危险操作前的备份见
-# memory-bank/plans/26-12-14-2136-plan-git-backup-dedup-bank.html —— 已配置 clone 本任务内静默执行。
+# 快进仍会被它们挡住; pop 时远端不会新增同名文件, 实测无冲突。危险操作前备份用 git.backup
+# (计划 26-12-14-2136); 本任务内已配置 clone 由 run_sync 静默执行, 无配置完全无感, backup 失败只静默跳过。
 UNLOCK_STEPS = (
     "git stash push -u → commands run my-commit-flow.sync → git stash pop → "
     "测试 → commands run ship.commit"
@@ -149,6 +149,37 @@ GENERATED_MARK = "自动重跑生成物"
 def _repo_root() -> str:
     """当前工作树根 —— 配置里的命令要在此 cwd 下跑(相对路径才对得上)。"""
     return git("rev-parse", "--show-toplevel", check=False) or "."
+
+
+# 危险操作前静默备份 (计划 26-12-14-2136)。sync 是会话开工硬性步骤: 备份失败绝不阻断同步,
+# 严格 [STOP] 只属于显式 git.backup 调用。故本函数吞掉一切输出与异常, 只求"尽力备份一次"。
+SILENT_BACKUP_TIMEOUT = 120
+
+
+def _silent_backup() -> None:
+    """fetch 前静默备份一次本地独有状态。完全无感: 未配置 backup.bankPath 直接返回,
+    不调 backup、不打印; 已配置则捕获 backup 的全部 stdout/stderr, 失败/超时静默跳过,
+    既不污染 sync 的输出契约(结果行逐字不动), 也不改 sync 退出码。
+    """
+    # 只读本地配置; attempts=1 省掉本地读命令的无谓重试。未配置 -> 立即静默返回。
+    bank = git("config", "--local", "--get", "backup.bankPath", check=False, attempts=1).strip()
+    if not bank:
+        return
+    # 快照自举后 __file__ 指向仓库外的临时副本, 绝不能用它拼 backup.py 路径 ——
+    # 必须用 _repo_root() 拿真实工作树根 (respawn 原样透传 cwd, 故此处取到的是真根)。
+    root = _repo_root()
+    backup_script = Path(root) / ".commands" / "git" / "scripts" / "backup.py"
+    if not backup_script.is_file():
+        return
+    try:
+        subprocess.run(
+            [sys.executable, str(backup_script), "--repo", root],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=SILENT_BACKUP_TIMEOUT,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # backup 失败静默跳过, sync 照常同步
 
 
 def _expand_and_run(cmd: str, root: str, timeout: int = 120) -> subprocess.CompletedProcess | None:
@@ -447,6 +478,7 @@ def run_sync(steps: list[str] | None = None) -> tuple[bool, str]:
     if not main:
         return False, f"找不到主线远端 —— git remote -v 核对后改 {CONFIG_NAME} 的 main_candidates"
 
+    _silent_backup()  # 危险操作前静默备份一次(无配置/失败都无感, 不碰 sync 输出与退出码)
     git("fetch", main, branch, check=False)  # 只为把远端 tip 的对象拉进对象库; 判据不读 refs/remotes
     rsha, miss = remote_sha_probe(main, branch)
     if not rsha:

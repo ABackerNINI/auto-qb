@@ -19,6 +19,7 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 
 新增测试文件登记 (AGENTS.md: 新增测试同步头部 docstring 清单; 计划 26-12-04-0912 cmd 步):
 - tests/unit/test_git_backup.py: git.backup 纯函数 + 幂等/只读守阵 pytest (计划 26-12-14-2136 P1: clone-id 稳定按路径区分、指纹只读随内容变、fail-fast 三键推荐无图形符号、ls-remote 指纹解析只认本 clone、端到端重复 no-op 且工作区/index 字节不变)
+- tests/unit/test_git_backup_recovery.py: git.backup 恢复演练 pytest (计划 26-12-14-2136 batch2b: 从备份库 backup ref 恢复 HEAD/分支/已跟踪/未跟踪到临时 clone 断言内容一致, 且源仓库工作区/index 字节不变)
 - tests/unit/test_kb_pit_cmd.py: kb.pit 五命令 pytest (recur / tag-add / tag-rm / show / check --staged)
 - tests/unit/test_state_delivery_fixture.py: B0 / S0-fixture 夹具守阵、载荷量具、改造前数字与做差预研
 - tests/unit/test_web_group_short_key.py: S2 组短号边界、五处入口 400/404、URL 长度与反查索引发布守阵

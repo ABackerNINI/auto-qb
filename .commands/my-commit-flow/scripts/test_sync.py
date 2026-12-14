@@ -48,6 +48,11 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
                                                     新路径件被重跑后**入库**(不再因 MM 态 continue 被拒)
 - test_conflict_failure_line_lists_conflicts        失败行自带冲突清单: 非生成物冲突给出路径(不再裸「需解决冲突」)
 
+危险操作前静默备份(计划 26-12-14-2136):
+- test_sync_without_bank_config_never_calls_backup  无 backup.bankPath: sync 输出契约逐字不变, backup 绝不被调用(完全无感)
+- test_sync_with_bank_config_calls_backup_silently  已配置: sync 输出契约仍逐字不变, backup 静默执行过(marker 证明)
+- test_backup_failure_is_silent                    已配置但 backup 非 0 退出 + 双流噪声: 静默跳过, 结果行与退出码逐字不变(误加 check=True / stderr 透出都拦住)
+
 (注: 旧的「配置被自我改写后的重取」4 条守阵已随快照自举退役 —— 快照语义下自动化解一律用本进程
 启动时那份配置, 不重取; 机制守阵迁到 test_snapshot.py。)
 """
@@ -638,3 +643,79 @@ def test_autoresolve_is_idempotent(env, monkeypatch):
     assert ok1 and "自动重跑生成物" in line1
     ok2, line2 = sync_mod.run_sync()
     assert ok2 and line2.startswith("已同步 ")
+
+
+# ------------------------------------------------------------------ 危险操作前静默备份(计划 26-12-14-2136)
+def _install_backup_probe(a: Path, marker: Path, rc: int = 0) -> None:
+    """在临时 clone 的工作树根放一个假 backup.py: 打印噪声(应被吞)+ 把执行痕迹写进 marker。
+
+    路径必须是 ``<真实工作树根>/.commands/git/scripts/backup.py`` —— 若 sync 用 ``__file__``
+    拼路径(快照自举后指向仓库外临时副本), 这里放的探针不会被命中, marker 不会出现。
+    ``rc`` 让探针可以非 0 退出, 覆盖「backup 失败静默跳过」这条承诺。
+    """
+    d = a / ".commands" / "git" / "scripts"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "backup.py").write_text(
+        "import sys\n"
+        "print('BACKUP-STDOUT-NOISE')\n"
+        "print('BACKUP-STDERR-NOISE', file=sys.stderr)\n"
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran', encoding='utf-8')\n"
+        f"raise SystemExit({rc})\n",
+        encoding="utf-8",
+    )
+
+
+def test_sync_without_bank_config_never_calls_backup(env, monkeypatch, capsys):
+    """无 backup.bankPath 配置的 clone: sync 输出契约逐字不变, backup.py 绝不被调用(完全无感)。"""
+    monkeypatch.chdir(env.a)
+    assert run_capture(["git", "config", "--local", "--get", "backup.bankPath"], cwd=env.a).returncode != 0
+    marker = env.tmp / "backup-ran-none.marker"
+    _install_backup_probe(env.a, marker)  # 探针在, 但未配置 -> 不该被触发
+
+    ok, line = sync_mod.run_sync()
+    assert ok and re.match(r"^已同步 [0-9a-f]{8}$", line)
+    assert not marker.exists(), "无配置时绝不调用 backup.py"
+
+    # main() 输出契约: 恰好一行结果, 无备份噪声
+    assert sync_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", out)
+    assert "BACKUP-" not in out
+
+
+def test_sync_with_bank_config_calls_backup_silently(env, monkeypatch, capsys):
+    """已配置 backup.bankPath 的 clone: sync 输出契约仍逐字不变, backup 静默执行过(marker 证明)。"""
+    monkeypatch.chdir(env.a)
+    _git(env.a, "config", "--local", "backup.bankPath", str(env.tmp / "bank.git"))
+    marker = env.tmp / "backup-ran-yes.marker"
+    _install_backup_probe(env.a, marker)
+
+    steps: list[str] = []
+    ok, line = sync_mod.run_sync(steps)
+    assert ok and re.match(r"^已同步 [0-9a-f]{8}$", line)  # 结果行逐字不变
+    assert marker.read_text(encoding="utf-8") == "ran", "已配置时 backup.py 必须被真正执行过"
+
+    # 输出契约(经 main 验证): 恰好一行结果, backup 的 stdout/stderr 噪声不得污染
+    assert sync_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", out)
+    assert "BACKUP-" not in out
+
+
+def test_backup_failure_is_silent(env, monkeypatch, capsys):
+    """已配置但 backup.py 非 0 退出 + 双流噪声: 静默跳过, sync 结果行与退出码逐字不变。
+
+    守 `_silent_backup` docstring 的核心承诺 —— 失败也绝不污染输出、绝不改退出码。若实现误加
+    check=True(非 0 即抛)或把子进程 stdout/stderr 透出, 这条用例会立刻拦住(旧的恒成功探针做不到)。
+    """
+    monkeypatch.chdir(env.a)
+    _git(env.a, "config", "--local", "backup.bankPath", str(env.tmp / "bank.git"))
+    marker = env.tmp / "backup-ran-fail.marker"
+    _install_backup_probe(env.a, marker, rc=7)  # 非 0 退出, stdout/stderr 都打噪声
+
+    assert sync_mod.main([]) == 0
+    captured = capsys.readouterr()
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)  # 仍逐字单行, 退出码不变
+    assert "BACKUP-" not in captured.out and "BACKUP-" not in captured.err  # 双流噪声都不得透出
+    assert marker.read_text(encoding="utf-8") == "ran", "backup.py 必须被真正执行过"
