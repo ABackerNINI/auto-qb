@@ -10,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-14 23:03
-events: []
+events:
+- time: 2026-12-15 01:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: R2 按新技能规则重写诊断报告正文吸收 E1-E6(两权威因果纠偏/11透镜覆盖/病灶对策映射/调用方负担对比/两版非超集方案), 审查零发现收批
 hold: ''
-checksum: afdfa6316568e08223ccdd6b78852f0ab4242226db5fbd213f4476d2f42536a7
+checksum: de5cb6e68a6f2d45e28c8151d5fcb388b7d645169ba5118044284611cf086ffb
