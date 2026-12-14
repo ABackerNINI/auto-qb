@@ -1,4 +1,4 @@
-"""评审修复循环的增量快照 —— 自查通道的唯一机械判据(计划 26-11-29-0135, code-review skill 第 5 节(产出与裁决)).
+"""评审修复循环的增量快照 —— 自查通道的唯一机械判据(计划 26-11-29-0135, code-review skill「修完再跑开轮」).
 
 pack 每轮把当前工作树拍成快照(tree hash: 临时 index `read-tree HEAD` + `add -A` + `write-tree`,
 不碰真实 index, 尊重 .gitignore), 落 clone 本地 gitignored 缓存 `.review-cache/snapshot.json`;

@@ -11,12 +11,12 @@ triggers:
   - 闸门预跑红
   - 评审留痕
   - 提交草稿残留
-  - pack 前置跑 `commands run ship.gate`(code-review skill ③)
+  - pack 前置跑 `commands run ship.gate`(code-review skill 开轮节)
   - 报 `review.trace` 的 `声明 <N> 行 ≠ 实算 <M> 行`
   - 且 N 对不上本批任何数 —— N 是**历史某笔批**的行数。
 tags:
   - git
-trigger: pack 前置跑 `commands run ship.gate`(code-review skill ③), 报 `review.trace` 的 `声明 <N> 行 ≠ 实算 <M> 行`, 且 N 对不上本批任何数 —— N 是**历史某笔批**的行数。
+trigger: pack 前置跑 `commands run ship.gate`(code-review skill 开轮节), 报 `review.trace` 的 `声明 <N> 行 ≠ 实算 <M> 行`, 且 N 对不上本批任何数 —— N 是**历史某笔批**的行数。
 diagnose: '看预跑输出有没有 `[预跑] 略过 1 条消息依赖闸门(消息文件不存在, 评审尚未发生)` 行 —— 没有这行而 review.trace 真跑了 = 消息文件在场; `ls .git/COMMIT_MSG_AI.txt` 在场即中招。再核归属: 草稿首行标题/`Review:` trailer 与 `git log` 近几笔比对, 对上某笔已入库提交即证陈旧残留(正常流程提交后脚本自动删除该文件; 跨 clone 同步/异常退出会留下)。机制单点: `.commands/my-commit-flow/scripts/gate.py` 的 when_message 过滤段(文件不存在才略过 review.trace; 文件在场则经 `COMMIT_FLOW_MSG_FILE` 递给子进程按草稿对账)。'
 fix: '核实草稿归属已入库提交后备份到仓外(如 `H:/Temp/`)再删除 `.git/COMMIT_MSG_AI.txt`, 重跑 ship.gate 即绿(`[预跑] 略过` 行恢复, review.trace 回到「评审尚未发生」的正确略过态)。**别照失败行去「改对 Review: 行」** —— 那是让本批提前伪造 trailer, 数字对不上是设计行为不是本批的错。'
 guard: null

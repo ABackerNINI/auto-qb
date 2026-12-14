@@ -1,7 +1,7 @@
 """提交闸门的评审留痕检查 —— 「这一批要不要评、评过没有、声明与实算是否一致」。
 
 挂点: `.commands/my-commit-flow/.my-commit-flow.toml` 的 [[gates]] (每次提交跑, 无待评改动即静默)。
-设计口径单点: `.agents/skills/code-review/SKILL.md` 1)(触发) / 2)(批次与容量) / 7)(留痕)。
+设计口径单点: `.agents/skills/code-review/SKILL.md`「何时评、评什么」/「收轮·留痕」。
 
 ## 为什么是"锚点法"而不是"自报 base"
 批次范围 = **最近一条带 `Review:` / `Review-Skip:` 的提交 → 当前工作树**。锚点从 git 历史现算,
@@ -74,7 +74,7 @@ trailer 剔除(剔除不依赖 `·`, 漏分隔符的 `自查 120 行` 同样剔�
 自查凭据(`increment` / `red` / `base_hash`)取自 clone 本地、gitignored 的
 `.review-cache/snapshot.json`, 与 trailer 自报**同权**: 本闸门是**记账闸门**不是质量闸门 —— 验的是
 「声明与 pack 现算记录一致」, 不是「记录本身可信」。有意伪造只需本地写盘, 等价于直接改 trailer /
-改闸门脚本本身, 不在本闸门防御面内(code-review skill 第 7 节(留痕))。评审 blocker「缓存可伪造」按此信任模型
+改闸门脚本本身, 不在本闸门防御面内(code-review skill 留痕节)。评审 blocker「缓存可伪造」按此信任模型
 关闭(refute); 本轮只补 `base_hash` 漂移比对与 `increment` 类型守卫, 闭合**非伪造态**下的漂移/坏
 数据通路。缓存读取侧仅做健壮性守卫(resolve 后仍在仓库根内、≤8 MiB、坏结构判 corrupt), 不防伪。
 
@@ -432,7 +432,7 @@ def decide(count: int,
         declared = LINES_RE.search(batch_line)
         if not declared:
             return False, (
-                f"`Review:` 行缺 `<N> 行` 声明(实算 {count} 行) —— 按 code-review skill 第 7 步的格式补齐"
+                f"`Review:` 行缺 `<N> 行` 声明(实算 {count} 行) —— 按 code-review skill 留痕节的 trailer 格式补齐"
                 " —— " + _skeleton(count)
             )
         if int(declared.group(1)) != count:
@@ -459,7 +459,7 @@ def decide(count: int,
             missing.append("基(形状不对, 应为 `· 基 <12位hash>`)" if BASE_PRESENT_RE.search(line) else "基")
         if missing:
             return False, (
-                f"`Review:` 行缺字段: {'/'.join(missing)} —— 按 skill 第 7 步的格式补齐; "
+                f"`Review:` 行缺字段: {'/'.join(missing)} —— 按 skill 留痕节的 trailer 格式补齐; "
                 "检 P/T: T=送检发现数, P=引文逐字通过数(全轮累计); `· 基 <hash>` = review.pack 输出的"
                 "基哈希 —— " + _skeleton(count)
             )
@@ -508,7 +508,7 @@ def decide(count: int,
 
     if sensitive:
         return False, (f"触碰安全敏感面: {'、'.join(sensitive[:3])} —— 不论行数都要评"
-                       "(code-review skill 第 1 步)")
+                       "(code-review skill 何时评节)")
 
     return False, (
         f"本批累计 {count} 行待评未留痕 —— 先跑 code-review skill(批次 base = 最近一条 `Review:` 提交), "

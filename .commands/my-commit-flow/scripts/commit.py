@@ -94,9 +94,10 @@ from msg_check import check_message_file  # noqa: E402  (提交消息机检, 计
 BULK = {"-A", "--all", ".", "*", "-u", "--update"}
 DEFAULT_MESSAGE_REL = Path(".git") / "COMMIT_MSG_AI.txt"
 # 记账类前缀 —— 同源抄自 .commands/review/scripts/review_content.py(排除面实现单点; 初版曾抄自
-# check_review_trace.py, 判据收编进 review_content 后随迁。跨包不 import, 双处抄用 + 注释互指是
-# 既有先例: check_review_trace 的 SENSITIVE_PATH_MARKERS 也与 review_pack.py 同源双抄; 统一 import
-# 单点超出本轮范围, 计划 26-11-07-0201 R2)。漂移后果: 评审边界提示行多打或少打一行, 不判红。
+# check_review_trace.py, 判据收编进 review_content 后随迁。跨包不 import, 这里保留一份字面量抄用,
+# 漂移后果仅: 评审边界提示行多打或少打一行, 不判红)。注: 旧注释所引「SENSITIVE_PATH_MARKERS 与
+# review_pack.py 双抄先例」已不存在 —— 路径词表已收成 review_content 单点 import, 闸门/派遣/
+# pack 三处共用同一对象(计划 26-12-13-1355 D11), 不再有第二份可援引。
 BOOKKEEPING_PREFIXES = (
     "memory-bank/tasks/",
     "memory-bank/active-context/",
