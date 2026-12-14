@@ -148,13 +148,15 @@ window.AQB_FEEDBACK = {
      *   都触发**(测试用全新浏览器上下文, 没有"已提示"去重标记) => 每条截图都被它盖住一截。通知面板
      *   默认收起、只在状态栏入口留一个未读徽标, 既不占版面也不进截图。今后再加"陈述型"提示一律走
      *   本方法, 不要另起一个 document.createElement + position:fixed。
-     * kind 固定 info(它不是错误, 走中性灰点; error/红点留给真故障), source='notice' 与
-     * toast / backend 两条来源区分; id 用 "n"+seq 前缀 —— 与数字 toast id、"b"+后端 seq 三方
-     * 互不撞(_recordErrorToast 按 id upsert, 撞了会被当成同一条覆盖)。 */
-    _recordNotice(title, detail) {
+     * level(§3.9, S2-B)可选, 缺省 info 保持既有唯一调用方 columns_persist 零变化; warn /
+     * danger 只改面板条目的 kind(warn 进 warn 桶, danger 进 error 桶), 不另弹浮层。source='notice'
+     * 与 toast / backend 两条来源区分; id 用 "n"+seq 前缀 —— 与数字 toast id、"b"+后端 seq
+     * 三方互不撞(_recordErrorToast 按 id upsert, 撞了会被当成同一条覆盖)。 */
+    _recordNotice(title, detail, level = "info") {
+      const kind = level === "warn" ? "warn" : level === "danger" ? "error" : "info";
       const seq = ++this._errSeq;
       this._errHistory.unshift({
-        id: "n" + seq, seq, ts: Date.now(), kind: "info", title, detail, src: "", source: "notice",
+        id: "n" + seq, seq, ts: Date.now(), kind, title, detail, src: "", source: "notice",
       });
       if (this._errHistory.length > ERR_HISTORY_CAP) this._errHistory.pop();
       if (!this.errPanelOpen) this._errUnread++;
@@ -244,6 +246,9 @@ window.AQB_FEEDBACK = {
     _modalInit() {
       return {
         visible: false, title: "", body: "", okText: "", okTitle: "", cancelText: "",
+        /* 次钮自定义的关窗动作(缺省 null = 模板照旧 resolveModal(false)); 探测中框用它
+         * 在结算前先清旗标, 保留后端探测的晚到收口人(D18)。 */
+        cancelAction: null,
         extraText: "",  // 第三个按钮文案(三选一框, 见 confirmThreeDialog); 空 = 不渲染该钮
         extraStyle: "", // 第三钮样式位(计划 26-11-03-2337 M4): "" | "ghost"。空 = 缺省 danger-solid
                         // (现状破坏性分支, 既有调用点零变化); "ghost" = 非破坏性第三钮按次钮渲染,

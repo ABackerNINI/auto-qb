@@ -238,10 +238,18 @@
       async relChainFinalizeNow() {
         const face = this.relChainFinalizeFace();
         if (!face || this.relChain.finalizing) return;
-        const ok = await this.confirmDialog("立即收尾",
-          "将向 qB 下达关闭指令: qB 退出后, 回收 daemon 会在下线窗口改写成员 fastresume 指向新位置; "
-          + "改写完成后需要你手动重启 qB。期间该组不可用。确认关闭 qB?",
-          { okText: "关闭 qB", danger: true });
+        /* C11(§3.10 第 2 波): 结构化确认框 —— 组名做主对象, 关闭 qB 的后果单独成警示块,
+         * 后果句从正文挪进块(一句结论 + 一处后果, 不重复); 回执与端点原样不动。 */
+        const groupName = (this.relChain.data && (this.relChain.data.group_name || this.relChain.data.name)) || face.job_id || "本组";
+        const ok = await this._dlgOpen({
+          cls: "confirm", tone: "danger", title: "立即收尾",
+          hero: { kind: "name", text: String(groupName) },
+          blocks: [{
+            tone: "warn", title: "关闭 qB 的后果", note: "", rows: [],
+            foot: "将向 qB 下达关闭指令: qB 退出后, 回收 daemon 会在下线窗口改写成员 fastresume 指向新位置; 改写完成后需要你手动重启 qB。期间该组不可用。",
+          }],
+          ok: { text: "关闭 qB" },
+        });
         if (!ok) return;
         this.relChain.finalizing = true;
         try {

@@ -20,6 +20,11 @@ selection.js 的 selSizeSummaryOf 与 delete_flow.js 的 _deleteMembers/_partial
 - test_receipt_fail_three_tiers: 回执失败三档 —— 超时结果未知(秒数)/已知码走流程两句/其余固定失败句式
 - test_receipt_partial_tier: 回执部分档 —— 完成 N 失败 M 标题与下一步明细(缺省句与覆盖句)
 - test_hero_meta_contrast_delete_view: 主对象对照 —— 单种子/整组/部分组/多目标混合四形态与 _deleteView 的 hero.kind/hero.text/meta 逐字段相同
+- test_probe_fail_code_branching: 探测失败分流(S2-B/D26) —— probe_env/probe_fs/无码三档只认 rec.code, 无文案兜底; 失败窗三路径块与左钮逐字段
+- test_probe_late_terminal_d30: D30 晚到 confirm —— 关窗(wasOpen=false)只记 warn 通知+toast 不弹框、关窗钮经源码静态事实断言不撤销收口人; 窗仍开着才弹确认
+- test_notice_channel_level: 通知通道等级参数 —— info/warn/danger 三级 kind 映射、缺省 info 兼容 columns_persist、未知等级兜底 info、warn 桶语义(收 warn/timeout)
+- test_tm_claim_running_state: C6/D20 重登记状态机 —— ready 禁用确认+提示+左钮先关闭工具, 关工具后重开按新状态重算; not_running 无左钮可用
+- test_finalize_clear_view_models: C11/C12 结构化视图模型 —— 立即收尾/清空迁移历史逐字段(确认 danger/警示块/主对象/钮文案)
 """
 
 GIB = 2**30
@@ -835,3 +840,334 @@ def test_hero_meta_contrast_delete_view():
     multi = hero_meta_of([], ["h1", "h3", "h4"])
     assert multi["hero"] == {"kind": "count", "text": "3 个种子"}
     assert multi["meta"] == ["1 个辅种", "2 个未归组种子", "7.00 GiB"]
+
+
+# ---- S2-B 复刻(drawer.js 探测收口 / ui_feedback.js 通知通道 / config_hub_tm.js / C11-C12) ----
+PROBE_FAIL_KINDS = {"probe_env": "env", "probe_fs": "fs"}
+D30_TITLE = "迁移在等确认，请重新发起移动"
+D30_DETAIL = "探测窗已关闭; 后端回执显示本次移动仍在等待确认, 未执行任何改动。若要继续, 请重新发起移动。"
+NOTICE_KINDS = {"info": "info", "warn": "warn", "danger": "error"}
+
+
+def probe_fail_kind(rec):
+    """drawer.js _relocateProbeTerminal: 失败分流只认 rec.code(D26, 关键词表已删)。"""
+    return PROBE_FAIL_KINDS.get((rec or {}).get("code") or "", "")
+
+
+def relocate_confirm_count(rec):
+    """drawer.js _relocateConfirmCount。"""
+    summary = (((rec or {}).get("truth") or {}).get("summary") or {})
+    return int(summary.get("confirm") or 0)
+
+
+def probe_fail_view(rec):
+    """drawer.js _openRelocateProbeFailModal 的 §3.3 结构化视图模型(按 code 分流)。"""
+    kind = probe_fail_kind(rec)
+    if not kind:
+        return None  # 无码的第三种错误形状落普通「移动失败」toast
+    err = str((rec or {}).get("error") or "")
+    env = kind == "env"
+    why = ("环境性失败(未缓存)" if env else "文件系统不可达(已缓存, 同指纹不重试)")
+    retry = (
+        "排查 qB 连接/权限/磁盘/队列后重新发起本次移动 = 新命令 + 重新确认(新 cmd_id), 不复用旧回执与旧摘要。" if env else
+        "修正 fs.path_map 使映射覆盖源与目标路径(改配置需重启生效); 确认 qB 与 auto-qb 确实共享文件系统后可配置 relocate.assume_shared; 手工清理 state.relocate.probes 没有 WebUI 命令, 需在服务端操作。修好后重新发起。"
+    )
+    path1 = (
+        "关闭 relocate.enabled: 配置热生效, 移动退化为 qB 原生 setLocation, 可立即搬。"
+        "代价: 不再建 job / 目录别名 / 收尾, 不再有 foreign 与幂等保护。"
+    )
+    path2 = ("relocate.assume_shared=true: 配置热生效, 保留 job / 别名 / 收尾管理且跳过探测。"
+             "代价: 由你声明共享文件系统, 未经实测验证。")
+    return {
+        "cls": "notice",
+        "tone": "danger",
+        "title": "同机探测失败",
+        "hero": {
+            "kind": "name",
+            "text": "本轮未移动"
+        },
+        "lead": "同机探测未通过。本轮未建账、未下发 setLocation, 种子数据未移动。",
+        "blocks":
+            [
+                {
+                    "tone": "error",
+                    "title": "原因",
+                    "note": why,
+                    "rows": [{
+                        "name": "探测结论",
+                        "text": err
+                    }],
+                    "foot": why
+                },
+                {
+                    "tone": "info",
+                    "title": "路径一",
+                    "note": "",
+                    "rows": [],
+                    "foot": path1
+                },
+                {
+                    "tone": "info",
+                    "title": "路径二",
+                    "note": "",
+                    "rows": [],
+                    "foot": path2
+                },
+                {
+                    "tone": "info",
+                    "title": "路径三",
+                    "note": "",
+                    "rows": [],
+                    "foot": retry
+                },
+            ],
+        "left": {
+            "text": "重新设定位置"
+        },
+        "ok": {
+            "text": "知道了"
+        },
+        "cancel": "",
+    }
+
+
+def probe_terminal(rec, probing_open):
+    """drawer.js _relocateProbeTerminal 决策复刻: wasOpen 先取, 再清零 + 收框。"""
+    was_open = probing_open is True
+    out = {
+        "close_modal": True,
+        "confirm_popup": False,
+        "success": False,
+        "fail_view": None,
+        "notice": None,
+        "toast": None,
+    }
+    if (rec or {}).get("status") == "ok":
+        if relocate_confirm_count(rec) > 0:
+            if was_open:
+                out["confirm_popup"] = True
+            else:
+                note = {"title": D30_TITLE, "detail": D30_DETAIL, "kind": "warn"}
+                out["notice"] = dict(note)
+                out["toast"] = dict(note)
+        else:
+            out["success"] = True
+        return out
+    view = probe_fail_view(rec)
+    if view:
+        out["fail_view"] = view
+    else:
+        err = str((rec or {}).get("error") or "未知原因")
+        out["toast"] = {"title": "移动失败: " + err, "kind": "error"}
+    return out
+
+
+def record_notice(title, detail, level="info"):
+    """ui_feedback.js _recordNotice 的 kind 映射; 缺省 info 保持既有单调用方零变化。"""
+    return {
+        "title": title,
+        "detail": detail,
+        "kind": NOTICE_KINDS.get(level, "info"),
+        "source": "notice",
+    }
+
+
+def tm_claim_view(state):
+    """config_hub_tm.js _tmClaimView(D20): 运行态由 tm.state=ready 派生。"""
+    running = state == "ready"
+    return {
+        "cls": "confirm",
+        "tone": "danger",
+        "title": "以本安装重登记",
+        "hero": {
+            "kind": "name",
+            "text": "本安装"
+        },
+        "blocks":
+            [
+                {
+                    "tone": "warn",
+                    "title": "重登记的含义",
+                    "note": "",
+                    "rows": [],
+                    "foot": "将把本安装登记为整机正主(唯一写数据的安装), 并原子重写正主记录。",
+                }
+            ],
+        "left": {
+            "text": "先关闭工具"
+        } if running else None,
+        "ok": {
+            "text": "重登记",
+            "disabled": running,
+            "tip": "工具正在运行, 请先关闭工具" if running else "",
+        },
+    }
+
+
+def tm_claim_left_flow(state_before, state_after):
+    """D20 左钮状态机: 关本框 -> 关闭工具确认(成功/失败/取消) -> 重开本框重算状态。"""
+    return {
+        "before":
+            tm_claim_view(state_before),
+        "steps":
+            [
+                {
+                    "action": "resolveModal(false)",
+                    "open": False
+                },
+                {
+                    "action": "tmShutdownTool()",
+                    "open": False
+                },
+                {
+                    "action": "tmClaim() reopen",
+                    "open": True,
+                    "view": tm_claim_view(state_after)
+                },
+            ],
+    }
+
+
+def test_probe_fail_code_branching():
+    """探测失败分流: probe_env/probe_fs/无码三档只认 code; 失败窗三路径块与左钮逐字段。"""
+    assert probe_fail_kind({"code": "probe_env"}) == "env"
+    assert probe_fail_kind({"code": "probe_fs"}) == "fs"
+    # 文案里带旧关键词也不算: D26 无文本兜底
+    assert probe_fail_kind({"error": "环境性失败 qB 读不到本机 src"}) == ""
+    assert probe_fail_kind({"code": "probe_other", "error": "read_proof_timeout"}) == ""
+    env = probe_fail_view({"code": "probe_env", "error": "同机探测失败(env)"})
+    fs = probe_fail_view({"code": "probe_fs", "error": "qB 读不到本机 src"})
+    assert probe_fail_view({"error": "结论重放异常"}) is None
+    for v in (env, fs):
+        assert v["cls"] == "notice" and v["tone"] == "danger" and v["cancel"] == ""
+        assert v["hero"] == {"kind": "name", "text": "本轮未移动"}
+        assert len(v["blocks"]) == 4
+        assert [b["title"] for b in v["blocks"]] == ["原因", "路径一", "路径二", "路径三"]
+        assert v["blocks"][0]["tone"] == "error" and v["blocks"][0]["rows"][0]["name"] == "探测结论"
+        assert all(b["tone"] == "info" and b["foot"] for b in v["blocks"][1:])
+        assert v["left"] == {"text": "重新设定位置"} and v["ok"] == {"text": "知道了"}
+    assert "未缓存" in env["blocks"][0]["note"] and "已缓存" in fs["blocks"][0]["note"]
+    assert "排查 qB 连接" in env["blocks"][3]["foot"]
+    assert "fs.path_map" in fs["blocks"][3]["foot"] and "state.relocate.probes" in fs["blocks"][3]["foot"]
+
+
+def test_probe_late_terminal_d30():
+    """D30: 关窗后晚到 confirm 只记 warn 通知+toast 不弹框、关窗钮经源码静态事实断言不撤销收口人; 窗仍开才弹确认。"""
+    rec = {"status": "ok", "truth": {"summary": {"confirm": 1}}}
+    closed = probe_terminal(rec, probing_open=False)
+    assert closed["close_modal"] is True
+    assert closed["confirm_popup"] is False
+    assert closed["notice"] == {"title": D30_TITLE, "detail": D30_DETAIL, "kind": "warn"}
+    assert closed["toast"] == closed["notice"]
+    oopen = probe_terminal(rec, probing_open=True)
+    assert oopen["confirm_popup"] is True and oopen["notice"] is None
+    # confirm=0 仍走成功; 失败且无 code 落普通 toast; 失败带 code 开两层窗
+    assert probe_terminal({"status": "ok", "truth": {"summary": {"confirm": 0}}}, False)["success"] is True
+    plain = probe_terminal({"status": "error", "error": "x"}, False)
+    assert plain["toast"]["kind"] == "error" and plain["fail_view"] is None
+    assert probe_terminal({"status": "error", "code": "probe_fs"}, True)["fail_view"] is not None
+    # 关窗钮是否保留待续收口人, 以真实源码静态事实为准(复刻里不写死 True):
+    # _relocateProbeBackgroundClose 先清旗标再 resolveModal(false), 不调 _probeContinuationCancel。
+    from pathlib import Path
+
+    drawer = (Path(__file__).resolve().parents[2] /
+              "src/auto_qb/webui/static/shared/drawer.js").read_text(encoding="utf-8")
+    i = drawer.index("_relocateProbeBackgroundClose() {")
+    body = drawer[i:drawer.index("    _relocateProbeCancel(cmdId) {", i)]
+    assert "_probeContinuationCancel" not in body
+    assert "resolveModal(false)" in body
+    continuation_kept = ("_probeContinuationCancel" not in body) and ("resolveModal(false)" in body)
+    assert continuation_kept is True
+
+
+def test_notice_channel_level():
+    """通知通道等级: info/warn/danger 三级 kind 映射; 缺省 info 兼容 columns_persist; 未知等级兜底 info; warn 桶收 warn/timeout。"""
+    assert record_notice("列偏好没有记录", "本地址没有偏好记录") == {
+        "title": "列偏好没有记录",
+        "detail": "本地址没有偏好记录",
+        "kind": "info",
+        "source": "notice",
+    }
+    assert record_notice("标题", "明细", "info")["kind"] == "info"
+    assert record_notice(D30_TITLE, D30_DETAIL, "warn")["kind"] == "warn"
+    assert record_notice("危险", "明细", "danger")["kind"] == "error"
+    # 未知等级兜底 info, 不把告知画成红点
+    assert record_notice("标题", "明细", "bogus")["kind"] == "info"
+    # warn 桶(ntKindCount / ntFiltered)既收 warn 也收 timeout
+    warn_bucket = lambda e: e["kind"] == "warn" or e["kind"] == "timeout"
+    assert warn_bucket(record_notice("t", "d", "warn"))
+    assert not warn_bucket(record_notice("t", "d"))
+
+
+def test_tm_claim_running_state():
+    """C6/D20: ready 禁用确认+提示+左钮先关闭工具; 关工具后重开按新状态重算; not_running 可用。"""
+    running = tm_claim_view("ready")
+    assert running["cls"] == "confirm" and running["tone"] == "danger"
+    assert running["hero"] == {"kind": "name", "text": "本安装"}
+    assert running["ok"] == {"text": "重登记", "disabled": True, "tip": "工具正在运行, 请先关闭工具"}
+    assert running["left"] == {"text": "先关闭工具"}
+    assert running["blocks"][0]["tone"] == "warn" and running["blocks"][0]["title"] == "重登记的含义"
+    idle = tm_claim_view("not_running")
+    assert idle["ok"] == {"text": "重登记", "disabled": False, "tip": ""}
+    assert idle["left"] is None
+    # 成功: 关闭后重开确认恢复可用; 失败/取消(仍 ready): 重开后仍禁用
+    ok_flow = tm_claim_left_flow("ready", "not_running")
+    assert [s["open"] for s in ok_flow["steps"]] == [False, False, True]
+    assert ok_flow["steps"][2]["view"]["ok"]["disabled"] is False
+    fail_flow = tm_claim_left_flow("ready", "ready")
+    assert fail_flow["steps"][2]["view"]["ok"]["disabled"] is True
+    assert fail_flow["steps"][2]["view"]["left"] == {"text": "先关闭工具"}
+    # 本状态机不发新后端请求: 复刻面只有 resolveModal / tmShutdownTool / tmClaim 三步
+    assert [s["action"] for s in ok_flow["steps"]] == ["resolveModal(false)", "tmShutdownTool()", "tmClaim() reopen"]
+
+
+def test_finalize_clear_view_models():
+    """C11/C12: 立即收尾/清空迁移历史的结构化视图模型逐字段(确认 danger/警示块/主对象/钮文案)。"""
+    finalize = dlg_view(
+        base_spec(
+            cls="confirm",
+            tone="danger",
+            title="立即收尾",
+            hero={
+                "kind": "name",
+                "text": "Alpha.Show.S01"
+            },
+            blocks=[
+                {
+                    "tone": "warn",
+                    "title": "关闭 qB 的后果",
+                    "note": "",
+                    "rows": [],
+                    "foot": "将向 qB 下达关闭指令: qB 退出后, 回收 daemon 会在下线窗口改写成员 fastresume 指向新位置; 改写完成后需要你手动重启 qB。期间该组不可用。",
+                }
+            ],
+            ok={"text": "关闭 qB"},
+        )
+    )
+    assert finalize["cls"] == "confirm" and finalize["tone"] == "danger"
+    assert finalize["hero"]["text"] == "Alpha.Show.S01"
+    assert finalize["blocks"][0]["tone"] == "warn" and "手动重启 qB" in finalize["blocks"][0]["foot"]
+    assert finalize["ok"] == {"text": "关闭 qB", "disabled": False, "tip": ""}
+    assert finalize["cancel"] == "取消" and finalize["left"] is None
+    history = dlg_view(
+        base_spec(
+            cls="confirm",
+            tone="danger",
+            title="清空迁移历史",
+            hero={
+                "kind": "name",
+                "text": "迁移历史"
+            },
+            blocks=[{
+                "tone": "warn",
+                "title": "后端说明",
+                "note": "",
+                "rows": [],
+                "foot": "清空后不可恢复",
+            }],
+            ok={"text": "清空"},
+        )
+    )
+    assert history["hero"]["text"] == "迁移历史" and history["blocks"][0]["foot"] == "清空后不可恢复"
+    assert history["ok"] == {"text": "清空", "disabled": False, "tip": ""}
+    assert history["tone"] == "danger" and history["left"] is None

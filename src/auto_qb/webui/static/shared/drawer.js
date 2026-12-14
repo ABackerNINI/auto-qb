@@ -686,10 +686,11 @@ window.AQB_DRAWER = {
         wide: true,
       })) === true;
     },
-    /* 探测中模态(D5): 复用 _openModal + 四皮肤已有 .relc-state/.relc-spin, 不造裸 sticky
-     * toast、不原位改字(webui.md:13)。确认钮禁用(okDisabled)但取消钮保留为退出通道 ——
-     * 取消只关前端窗, 不发后端取消请求, 后端探测继续(D8)。文案定性: 无 ETA、无百分比,
-     * 后端没有时长字段。 */
+    /* 探测中模态(D5/D18): 复用 _openModal + 四皮肤已有 .relc-state/.relc-spin, 不造裸 sticky
+     * toast、不原位改字(webui.md:13)。确认钮禁用(okDisabled), 退出钮改「关闭窗口(后台继续)」
+     * 并经 cancelAction 先清 probing 旗标再结算模态 —— p.then 见旗标已清即不撤待续,
+     * 后端探测继续(D8/D18)。Esc / 被替换等直接 resolveModal(false) 的路径仍走取消。
+     * 文案定性: 无 ETA、无百分比, 后端没有时长字段。 */
     _openRelocateProbeModal(cmdId) {
       this._relocateProbingOpen = true;
       const p = this._openModal({
@@ -700,14 +701,23 @@ window.AQB_DRAWER = {
         probeText: "正在同机探测, 请稍候…",
         okDisabled: true,
         okText: "探测中",
-        cancelText: "取消",
+        cancelText: "关闭窗口(后台继续)",
+        cancelAction: () => this._relocateProbeBackgroundClose(),
         tone: "warn",
         wide: true,
       });
       p.then((choice) => {
-        // 终态收口先把 _relocateProbingOpen 置 false 再 resolveModal, 故这里只接用户取消
+        // 背景关闭/终态收口都先把 _relocateProbingOpen 置 false 再 resolveModal,
+        // 这里只接 Esc / 被替换这类旗标仍在的取消(D30 关窗后收口人得以保留)。
         if (choice === false && this._relocateProbingOpen) this._relocateProbeCancel(cmdId);
       });
+    },
+    /* D18: 探测中框的关闭钮只关窗, 不撤 _probeContinuations、不发后端取消请求。
+     * 顺序与 _relocateProbeTerminal 一致: 先清旗标再 resolveModal(false), 让 p.then
+     * 认清「关窗=后台继续」; 晚到终态由保留的 cmd_id 收口人按 wasOpen=false 走通知面板+toast。 */
+    _relocateProbeBackgroundClose() {
+      this._relocateProbingOpen = false;
+      this.resolveModal(false);
     },
     _relocateProbeCancel(cmdId) {
       this._relocateProbingOpen = false;
@@ -717,8 +727,14 @@ window.AQB_DRAWER = {
     /* 晚到同 cmd_id 终态(commands.js onCmdEvent 待续分派): 关探测中模态 -> 按回执收口。
      * 成功先读 confirm 桶(后端 D9 退闸: status=ok + truth.summary.confirm>0 = 零副作用等确认)——
      * 命中走二次确认回路, 不报「已移动」成功; confirm=0 才走成功文案 + 刷新抽屉。
-     * 失败按 env 分类两层窗, 不再复用「移动失败」单行 toast。 */
+     * 失败按 S2-A 结构化 code(probe_env/probe_fs)分流两层窗, D26: 不再认错误文案关键词;
+     * 第三种无码形状落普通「移动失败」toast。
+     * D30: 探测窗已被用户关闭时晚到的 confirm 不弹确认框、不自动续做 —— 只通知面板留档
+     * + toast 提示“迁移在等确认, 请重新发起移动”。 */
     async _relocateProbeTerminal(rec) {
+      // 必须在清零前取: 下面先置 false 再 resolveModal(false), 让 _openRelocateProbeModal
+      // 的 p.then 只接用户取消, 待续收口人得以保留(关闭窗口=后台继续); wasOpen 即“窗是否还开着”。
+      const wasOpen = this._relocateProbingOpen === true;
       this._relocateProbingOpen = false;
       const repost = this._relocateProbeRepost || null;
       this._relocateProbeRepost = null;
@@ -726,6 +742,7 @@ window.AQB_DRAWER = {
       const err = String((rec && rec.error) || "");
       if (rec && rec.status === "ok") {
         if (this._relocateConfirmCount(rec) > 0) {
+          if (!wasOpen) { this._relocateProbeLateConfirmNotice(); return; }
           await this._relocateProbeConfirm(rec, repost);
           return;
         }
@@ -733,8 +750,20 @@ window.AQB_DRAWER = {
         if (this.drawer && this.drawer.open && this.drawer.hash) this._fetchDrawerDetail();
         return;
       }
-      if (this._relocateProbeFailClass(err)) this._openRelocateProbeFailModal(err);
-      else this.toast(`移动失败: ${err || "未知原因"}`, "error", 8000, { detail: `迁移命令回执失败（${err || "未给出原因"}）；未进入确认/探测分支，目标路径与文件未改动。` });
+      if (rec && (rec.code === "probe_env" || rec.code === "probe_fs")) {
+        await this._openRelocateProbeFailModal(rec);
+        return;
+      }
+      this.toast(`移动失败: ${err || "未知原因"}`, "error", 8000, { detail: `迁移命令回执失败（${err || "未给出原因"}）；未进入确认/探测分支，目标路径与文件未改动。` });
+    },
+    /* D30 / Q28(§3.8 / §06): 探测窗已关时晚到 confirm 的唯一出口 —— 不弹二次确认框、
+     * 不发重发请求, 只走通知面板记录通道(warn 档)与一条 toast。两句文案在本方法单点,
+     * 面板与 toast 同一句标题, 便于用户关窗后回看。 */
+    _relocateProbeLateConfirmNotice() {
+      const title = "迁移在等确认，请重新发起移动";
+      const detail = "探测窗已关闭; 后端回执显示本次移动仍在等待确认, 未执行任何改动。若要继续, 请重新发起移动。";
+      this._recordNotice(title, detail, "warn");
+      this.toast(title, "warn", null, { detail: detail });
     },
     /* 晚到终态 confirm>0 的收口(与 submitMoveDialog :1078-1097 的 confirm 回路同构):
      * 复用 _pendingRelocateConfirm 回执槽 + _relocateConfirmGate 二次确认框; 确认 = 带 confirm=true
@@ -786,56 +815,39 @@ window.AQB_DRAWER = {
         confirm ? { location, confirm: true } : { location }, "批量移动"
       );
     },
-    /* env 分类(前端按后端 reason 文案分流 —— 回执不带显式 env 字段, 这是已知限制):
-     * env=False = FS 不可达方向(证读/证写超时或内容不符), 结论已缓存;
-     * env=True  = 环境性失败(qB 连接/权限/磁盘/队列/线程崩溃), 未缓存, 下次触发自动重试。 */
-    _relocateProbeFailClass(err) {
-      const s = String(err || "");
-      const fsMarks = [
-        "read_proof_timeout", "write_mismatch", "write_proof_timeout",
-        "qB 读不到本机 src", "上次同机探测失败", "FS 不可达方向",
-      ];
-      if (fsMarks.some((m) => s.indexOf(m) >= 0)) return "fs";
-      const envMarks = [
-        "api_unavailable", "add_rejected", "torrent_invisible", "recheck_rejected",
-        "api_error", "set_location_rejected", "local_write_failed", "runner_crashed",
-        "环境性失败", "同机探测失败",
-      ];
-      if (envMarks.some((m) => s.indexOf(m) >= 0)) return "env";
-      return "";
-    },
-    /* 两层失败窗(D6): 上层 verdict = env 分类解释; 下层 details = 三条「现在能否搬」路径。
-     * 只给指引与说明, 不做一键改配置 / 清缓存; 每条路径的代价都明说, 由用户自己取舍。 */
-    _openRelocateProbeFailModal(err) {
-      const env = this._relocateProbeFailClass(err) === "env";
+    /* 两层失败窗(D4 / §3.10, 结构化 notice 框): 上层「原因」块 = 结构化 code 分类一句 +
+     * 结论原文; 下层三条「现在能否搬」路径各带代价。D26/Q29: 只认 rec.code(probe_env /
+     * probe_fs), 分类关键词表已删, 无文案兜底 —— 无码的第三种错误形状由调用方落普通
+     * 「移动失败」toast, 不进本窗。只给指引与说明, 不做一键改配置 / 清缓存。
+     * 左钮「重新设定位置」与确认框取消分支同一个重开函数, 带回手输的原路径(D10/P10)。 */
+    async _openRelocateProbeFailModal(rec) {
+      const code = (rec && rec.code) || "";
+      const err = String((rec && rec.error) || "");
+      const env = code === "probe_env";
       const why = env
         ? "环境性失败(未缓存): qB 连接、权限、磁盘或队列等临时故障, 与本机的文件系统可达性无关; 该结论未写入缓存, 下次真实触发自动重试。"
         : "文件系统不可达(已缓存, 同指纹不重试): qB 读不到本机 src 或写不进 dst, 通常是容器挂载 / 路径映射没有覆盖源与目标路径; 结论已缓存, 不会每轮白试。";
       const retry = env
         ? "排查 qB 连接/权限/磁盘/队列后重新发起本次移动 = 新命令 + 重新确认(新 cmd_id), 不复用旧回执与旧摘要。"
         : "修正 fs.path_map 使映射覆盖源与目标路径(改配置需重启生效); 确认 qB 与 auto-qb 确实共享文件系统后可配置 relocate.assume_shared; 手工清理 state.relocate.probes 没有 WebUI 命令, 需在服务端操作。修好后重新发起。";
-      this._openModal({
-        title: "同机探测失败: 本轮未移动",
-        body: "同机探测未通过, 本轮未建账、未下发 setLocation, 种子数据未移动。下面先解释原因, 再给出三条可走的路。",
-        icon: "#i-warn",
-        verdict: [
-          { icon: "#i-warn", label: "原因分类", value: why, wide: true },
-          { label: "探测结论", value: err, wide: true },
+      await this._dlgOpen({
+        cls: "notice", tone: "danger", title: "同机探测失败",
+        hero: { kind: "name", text: "本轮未移动" },
+        lead: "同机探测未通过。本轮未建账、未下发 setLocation, 种子数据未移动。",
+        blocks: [
+          { tone: "error", title: "原因", note: env ? "环境性失败(未缓存)" : "文件系统不可达(已缓存)", rows: [{ name: "探测结论", text: err }], foot: why },
+          { tone: "info", title: "路径一", note: "", rows: [], foot: "关闭 relocate.enabled: 配置热生效, 移动退化为 qB 原生 setLocation, 可立即搬。代价: 不再建 job / 目录别名 / 收尾, 不再有 foreign 与幂等保护; 若只搬组内部分成员, 共享文件被搬走会让其余成员缺文件。风险自担。" },
+          { tone: "info", title: "路径二", note: "", rows: [], foot: "relocate.assume_shared=true: 配置热生效, 保留 job / 别名 / 收尾管理且跳过探测。代价: 由你声明 qB 与 auto-qb 共享文件系统, 未经实测验证; 若实际不共享, 搬错方向需全量回退写盘。风险自担。" },
+          { tone: "info", title: "路径三", note: "", rows: [], foot: retry },
         ],
-        details: [
-          {
-            label: "路径一: 关闭 relocate.enabled 立即普通 setLocation",
-            wide: true,
-            value: "配置热生效, 移动退化为 qB 原生 setLocation, 可立即搬。代价: 不再建 job / 目录别名 / 收尾, 不再有 foreign 与幂等保护; 若只搬组内部分成员, 共享文件被搬走会让其余成员缺文件。风险自担。",
+        left: { text: "重新设定位置" },
+        ok: { text: "知道了" }, cancel: "",
+        dlgActs: {
+          onLeft: () => {
+            this.resolveModal(false);
+            this.openMoveDialog(this.moveTargets, this.moveScope, this.moveSingleHash, this.movePathInput || "");
           },
-          {
-            label: "路径二: relocate.assume_shared=true 跳过探测",
-            wide: true,
-            value: "配置热生效, 保留 job / 别名 / 收尾管理且跳过探测。代价: 由你声明 qB 与 auto-qb 共享文件系统, 未经实测验证; 若实际不共享, 搬错方向需全量回退写盘。风险自担。",
-          },
-          { label: "路径三: 修根因后重试", wide: true, value: retry },
-        ],
-        okText: "知道了", cancelText: "关闭", tone: "error", wide: true,
+        },
       });
     },
     /* 部分组迁移关确认框(S3, 计划 26-11-11-0820 D3): 目标含「只选中一部分」的辅种组且整组

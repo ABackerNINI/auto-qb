@@ -111,5 +111,10 @@ events:
   step: ''
   from: ''
   to: 'S2-A 后端打码+桩能力+Q28/Q29 拍板: 探测 code(probe_env/probe_fs)/转移 status/code/非活跃回执 code 生产端齐, 桩 --skip-precheck 四档与 probe 两段经 set_result 使 SSE 晚到可达, D30/D31 入计划 §06 并收编 issue 0658; 顺手修 S1 存量 modal.dlg mount TypeError; 4 轮评审检 6/6 修 6 入池 0 全闭; test.quick 7694 过 4 跳过, test.ascii 零命中, e2e 四模式 2 过/4 跳过(其中 D30 skip 留 S2-C)'
+- time: 2026-12-14 15:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2-B 探测分流与 D30 关窗后台继续: probe_env/probe_fs 按码分流删关键词表, 关探测窗改后台继续保留收口人使 D30 晚到需确认真实可达(不弹框, 通知面板 warn 留档+toast), 通知通道加等级并兼容旧调用, C11/C12/C6 走结构化骨架含 D20 运行中禁用; 2 轮评审检 1/1 修 1 零入池; test.quick 7699 过 4 跳过, e2e probe/D30 双皮肤过'
 hold: ''
-checksum: fcb91e9bc2b37fe343d6cd709b394256b6538942cc65cda645702102ddf94862
+checksum: 2186bb67ad225234153cdd1e0b813c1e0d8b57b9332c324a2c23184394670a29

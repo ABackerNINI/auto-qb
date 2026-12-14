@@ -129,8 +129,11 @@ def test_webui_relocate_pop_wiring():
     body = clear_m.group(0)
     assert "waitCmd(resp.cmd_id)" in body, "confirm:true 后必须 await this.waitCmd(resp.cmd_id) 等真值回执"
     assert 'truth.cls === "ok"' in body and "truth.note" in body, "真值回执按 truth.cls/note 分流 toast(成功不谎报)"
-    assert "this.confirmDialog" in body and "face.note" in body, \
+    # C12(§3.10 第 2 波): 确认框迁结构化骨架, note 仍取路由 confirm 步返回值(单点不重复)
+    assert "this._dlgOpen" in body and "face.note" in body, \
         "确认文案必须取路由 confirm 步返回的 note(文案单点在路由层, 前端不硬编码第二份)"
+    assert 'cls: "confirm", tone: "danger"' in body and 'title: "清空迁移历史"' in body
+    assert 'tone: "warn", title: "后端说明"' in body and 'text: "迁移历史"' in body
 
     # 3b. 终态词集跨端同值(评审 minor-R2-1): REL_TERMINAL_STATES(clearable 判据)是后端
     # units 展示词的投影镜像 —— 词值进投影契约, 改名/改集必须两端同步; 正则取前端字面量集

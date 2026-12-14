@@ -803,7 +803,15 @@ def test_frontend_claim_wiring():
     body = hub[hub.index("async tmClaim()"):]
     body = body[:body.index("tmNormalizeForm(")]
     assert "/api/traffic/monitor/claim" in body
-    assert "confirmDialog(" in body, "claim 前要二次确认(护栏, D5)"
+    # C6/D20(§3.10 第 2 波): 结构化确认框, 运行中确认禁用 + 左钮先关闭工具后重开本框
+    assert "_dlgOpen(" in body, "claim 前要二次确认(护栏, D5; 现走结构化骨架)"
+    assert "_tmClaimView()" in body and "this.tm.state === \"ready\"" in hub, \
+        "claim 视图须按工具运行状态派生(D20)"
+    assert 'left: running ? { text: "先关闭工具" } : null' in hub, "运行中须给「先关闭工具」左钮"
+    assert "disabled: running" in hub and 'tip: running ? "工具正在运行, 请先关闭工具" : ""' in hub, \
+        "运行中确认钮须禁用并给提示"
+    assert "await this.tmShutdownTool();" in body and "await this.tmClaim();" in body, \
+        "关闭工具后(成功/失败/取消)须重开 claim 框重算状态"
     assert "claimErr" in body
 
     # 4) tmLoad 回填 claimNote(状态区据此展示, D7 只读)

@@ -10,9 +10,11 @@ import { readInst, withVm } from './lib/vm.mjs';
  * 对话框回执桩模式的浏览器消费(plan 26-12-13-1656 §4.3 / S2 e2e):
  * 1) E2E_SKIP_PRECHECK=need-force|forbidden|mixed —— 桩命令泵伪造 skip_check_precheck
  *    的 truth.results 三分流, 真前端 _skipPrecheck 按 counts 渲染预检行与三态按钮;
- * 2) E2E_CMD_RESULT=probe —— 移动命令两段回执: warn+probing 受理开探测中模态并登记
- *    待续收口人, 桩延迟 2s 经 set_result 补发同 cmd_id 的 ok+confirm 终态, SSE 触发
- *    _relocateProbeTerminal -> 关探测窗 -> 开「需确认: 迁移方式」二次确认框。
+ * 2) E2E_CMD_RESULT=probe —— 移动命令两段回执: warn+probing 受理登记待续收口人,
+ *    桩延迟 2s 经 set_result 补发同 cmd_id 的 ok+confirm 终态, SSE 触发
+ *    _relocateProbeTerminal -> D30 关窗分支只落通知面板 + toast; 关窗走真
+ *    「关闭窗口(后台继续)」钮(cancelAction), 不直接改 vm 状态; 窗仍开着才走
+ *    「需确认: 迁移方式」二次确认框(node 电池断言)。
  *
  * 门控走 requireMode(lib/mode.mjs), skip 消息带当前 env 值; 判定主体(三分流渲染语句/命令
  * 载荷)另有 node 电池与单测守阵, 本 spec 只钉真浏览器里"桩回执到前端渲染"这条接缝。
@@ -112,8 +114,8 @@ for (const skin of SKINS) {
         '受理段登记同 cmd_id 的待续收口人').toBe(true);
 
         // 第二跳: 桩延迟补发 ok+confirm 终态 -> SSE 待续分派 -> 待续收口人摘除。
-        // 只钉「晚到终态真被 SSE 消费」这条回执接缝; 探测窗关闭后的 no-popup 行为属
-        // D30(S2-C 前端), 见下方 skipped 用例, 本用例不再断言二次确认框形态。
+        // 只钉「晚到终态真被 SSE 消费」这条回执接缝; 本用例不直接开探测窗, 走 D30 关窗
+        // 分支(只提示不弹框), 二次确认框形态由下方 D30 用例与 node 电池分工断言。
         await expect.poll(
           () => readInst(page,
             `!vm._probeContinuations || !vm._probeContinuations.has(${JSON.stringify(cmdId)})`),
@@ -122,11 +124,10 @@ for (const skin of SKINS) {
       });
 
       // D30 / Q28 (plan 26-12-13-1656 §3.8 / §06 D30): 用户关闭探测窗后, 晚到的
-      // "需确认" 终态不得再弹二次确认框; 只应落通知面板 + toast「迁移在等确认，请重新发起移动」。
-      // base 的 _relocateProbeTerminal 仍会开框(drawer.js), no-popup 行为在 S2-C 前端落地;
-      // 本用例显式 SKIP, 只钉目标行为, 不留"靠违反 D30 才通过"的活断言。
+      // "需确认" 终态不得再弹二次确认框; 只落通知面板(warn) + toast「迁移在等确认，请重新发起移动」。
+      // S2-B 的旧用例直接改 vm._relocateProbingOpen 绕开了真 UI —— 那条路径线上不可达。
+      // 现在开真探测中模态并点「关闭窗口(后台继续)」钮, 走 cancelAction -> p.then 真路径。
       test(`D30 关探测窗后晚到 confirm 不弹框只提示 (${skin})`, async ({ page }) => {
-        test.skip(true, 'D30 no-popup behavior lands in S2-C frontend');
         await openApp(page, skin);
         await withVm(page, `
           vm.__probeResult = null;
@@ -140,28 +141,54 @@ for (const skin of SKINS) {
           () => readInst(page, 'vm.__probeResult'),
           { message: 'probe 受理段未到(桩未回 warn+probing)', timeout: 15_000 },
         ).toBe('probing');
-        // Simulate the user closing the probe window ("close window, backend continues"):
-        // set the closed state FIRST, then settle the singleton modal via resolveModal(false).
-        // Same order as _relocateProbeTerminal (drawer.js:722-725) -- it skips the
-        // false -> _relocateProbeCancel branch in _openRelocateProbeModal, so the
-        // _relocateProbeCmdId continuation stays registered for the late terminal.
+        const cmdId = await readInst(page, 'vm._relocateProbeCmdId');
+        expect(typeof cmdId === 'string' && cmdId.length > 0, '受理段应记住 cmd_id').toBe(true);
+        expect(await readInst(page,
+          `vm._probeContinuations && vm._probeContinuations.has(${JSON.stringify(cmdId)})`),
+        '受理段登记同 cmd_id 的待续收口人').toBe(true);
+        // 生产里这步由 submitMoveDialog 做; 这里直投 _bulkEditPost 后补开同一个真模态,
+        // 保证关窗手势打在「关闭窗口(后台继续)」钮上而非操纵 vm 内部状态。
         await withVm(page, `
-          vm._relocateProbingOpen = false;
-          vm.resolveModal(false);
+          vm._openRelocateProbeModal(vm._relocateProbeCmdId);
           return true;
         `);
+        const closeBtn = page.locator('.modal-actions .bt.ghost', { hasText: '关闭窗口(后台继续)' });
+        await expect(closeBtn, '探测中模态应渲染后台继续关闭钮').toBeVisible();
+        // 给待续收口人挂号: 证明晚到 confirm 真被 SSE 分派进 _relocateProbeTerminal。
+        await withVm(page, `
+          vm.__d30Terminal = [];
+          const cid = vm._relocateProbeCmdId;
+          const fn = vm._probeContinuations.get(cid);
+          vm._probeContinuations.set(cid, (rec) => {
+            const s = (rec && rec.truth && rec.truth.summary) || {};
+            vm.__d30Terminal.push((rec && rec.status) + '|' + (s.confirm || 0));
+            return fn(rec);
+          });
+          return true;
+        `);
+        await closeBtn.click();
+        expect(await readInst(page, 'vm._relocateProbingOpen'),
+          '真关窗必须先清 probing 旗标').toBe(false);
         expect(await readInst(page,
-          '!!(vm._probeContinuations && vm._probeContinuations.has(vm._relocateProbeCmdId))'),
+          `!!(vm._probeContinuations && vm._probeContinuations.has(${JSON.stringify(cmdId)}))`),
         'close-window must keep the cmd_id continuation for the late terminal').toBe(true);
         // 晚到 confirm 终态抵达后: 不得出现「需确认: 迁移方式」二次确认框。
+        // 以通知落袋作同步点 —— 空 modal.title 会立刻满足 not.toBe, 不能当终态已到。
+        const noticeExpr = 'JSON.stringify((vm.errHistory || vm._errHistory || []).map((n) => n.title || n.text || n.detail || ""))';
+        await expect.poll(
+          () => readInst(page, noticeExpr),
+          { message: 'D30 晚到 confirm 未落通知面板', timeout: 20_000 },
+        ).toContain('迁移在等确认，请重新发起移动');
+        expect(await readInst(page, 'vm.__d30Terminal.join(",")'),
+          '晚到 confirm 必须真被分派进 _relocateProbeTerminal').toContain('ok|1');
+        await expect.poll(
+          () => readInst(page, '(vm.toasts || []).map((t) => t.kind + "|" + t.title).join(",")'),
+          { message: 'D30 晚到 confirm 未落 warn toast', timeout: 5_000 },
+        ).toContain('warn|迁移在等确认，请重新发起移动');
         await expect.poll(
           () => readInst(page, 'vm.modal && vm.modal.visible ? vm.modal.title : ""'),
-          { timeout: 20_000 },
+          { timeout: 5_000 },
         ).not.toBe('需确认: 迁移方式');
-        // 同时应落通知面板/toast 一条含目标文案的提示(当前 base 尚未实现, S2-C 补)。
-        const notices = await readInst(page,
-          'JSON.stringify((vm.errHistory || vm._errHistory || []).map((n) => n.title || n.text || n.detail || ""))');
-        expect(notices.includes('迁移在等确认，请重新发起移动')).toBe(true);
       });
     });
   });

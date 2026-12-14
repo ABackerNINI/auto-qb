@@ -300,14 +300,16 @@ def test_frontend_notice_push_wired() -> None:
     3. **不碰 DOM**(再建浮层 = 本坑复发)。
     """
     fb = _read("ui_feedback.js")
-    rec = _fn_body(fb, '_recordNotice(title, detail)')
+    rec = _fn_body(fb, '_recordNotice(title, detail, level = "info")')
     assert "this._errHistory.unshift(" in rec, "_recordNotice 不写 _errHistory(通知进不了面板)"
     assert "ERR_HISTORY_CAP" in rec and "this._errHistory.pop();" in rec, (
         "_recordNotice 缺 cap 裁剪或没引用 ERR_HISTORY_CAP(口径单点; 绕开 = 无界增长)"
     )
     assert "this._errUnread++" in rec, "_recordNotice 不计未读(面板收起时入口无徽标 = 通知静默丢失)"
-    assert 'source: "notice"' in rec and 'kind: "info"' in rec, (
-        "通知条目缺 source/kind 标记(与 toast/backend 两条来源混同, 且告知被画成错误红点)"
+    assert 'source: "notice"' in rec and "kind," in rec, ("通知条目缺 source/kind 标记(与 toast/backend 两条来源混同)")
+    # §3.9 S2-B: 可选 level 三级映射, 缺省 info 保持 columns_persist 零变化
+    assert 'level === "warn" ? "warn" : level === "danger" ? "error" : "info"' in rec, (
+        "_recordNotice 缺 warn/danger 等级映射(通知面板徽标/过滤无法按等级着色)"
     )
     assert "document.createElement" not in rec and "appendChild" not in rec, (
         "_recordNotice 建了 DOM —— 陈述型通知再走浮层即复发「遮挡截图 / 压住内容」(2026-10-09 实报)"

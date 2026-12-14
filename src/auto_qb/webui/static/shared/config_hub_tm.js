@@ -229,18 +229,38 @@ Object.assign(window.CONFIG_HUB.methods, {
         until: () => this.tm.state !== "ready",
       });
     },
+    /* C6 / D20(§3.10 第 2 波): 「以本安装重登记」结构化视图。工具运行中(tm.state=ready)
+     * 确认禁用并挂提示, 页脚左钮「先关闭工具」; 未运行时左钮不出、确认可用。运行状态完全
+     * 来自前端已持有的 tm.state —— 不新增后端请求, 后端对运行中的拒绝照旧。 */
+    _tmClaimView() {
+      const running = this.tm.state === "ready";
+      return {
+        cls: "confirm", tone: "danger", title: "以本安装重登记",
+        hero: { kind: "name", text: "本安装" },
+        blocks: [{
+          tone: "warn", title: "重登记的含义", note: "", rows: [],
+          foot: "将把本安装登记为整机正主(唯一写数据的安装), 并原子重写正主记录。数据目录属于其它安装时也会被拒绝。",
+        }],
+        left: running ? { text: "先关闭工具" } : null,
+        ok: { text: "重登记", disabled: running, tip: running ? "工具正在运行, 请先关闭工具" : "" },
+      };
+    },
     /* 「以本安装重登记」(D4/D5, 计划 26-10-20-1316 §03): 二次确认 -> 有界前台跑安装内
      * claim 启动器(人工易主唯一通道)。工具正在跑/数据归属异会被工具侧拒绝(409), 其人话
-     * 输出原样进 claimErr —— auto-qb 不解释只转述。成功后刷状态(注记被工具侧清除)。 */
+     * 输出原样进 claimErr —— auto-qb 不解释只转述。成功后刷状态(注记被工具侧清除)。
+     * D20: 运行中左钮关本框进「关闭工具」确认, 其成功/失败/取消都重开本框(状态重算)。 */
     async tmClaim() {
       if (this.tm.claiming) return;
-      const ok = await this.confirmDialog(
-        "以本安装重登记",
-        "将把本安装登记为整机正主(唯一写数据的安装), 并原子重写正主记录。" +
-          "工具正在运行时会被拒绝(请先「关闭工具」); 数据目录属于其它安装时也会被拒绝。" +
-          "确认继续?",
-        { okText: "重登记" }
-      );
+      const ok = await this._dlgOpen({
+        ...this._tmClaimView(),
+        dlgActs: {
+          onLeft: async () => {
+            this.resolveModal(false);
+            await this.tmShutdownTool();
+            await this.tmClaim();
+          },
+        },
+      });
       if (!ok) return;
       this.tm.claiming = true;
       this.tm.claimMsg = "";

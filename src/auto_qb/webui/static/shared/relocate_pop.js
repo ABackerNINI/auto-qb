@@ -235,10 +235,12 @@ window.AQB_RELOCATE_POP = {
      * 唯一的手动清理入口(失败/取消记录永不自动清)。浮窗数据仍零请求 —— 本方法是**显式
      * 点击**才发的用户动作, 不破「渲染期零请求」契约。两步确认走与 relocate_cancel 同款
      * 协议: 第一步 POST 不带 confirm 只取路由层持有的现场说明(文案单点, 前端不硬编码
-     * 第二份), confirmDialog 展示后才发 confirm:true; 执行回执经 cmd 通道异步落 truth
+     * 第二份), 结构化确认框展示后才发 confirm:true; 执行回执经 cmd 通道异步落 truth
      * (deferred 回执族) —— 必须 waitCmd 等真值(cls/cleared/remaining/note), HTTP 层的
      * {queued, cmd_id} 不含结果, 直接判它会谎报(评审 blocker-1)。I1 缓行/挂账缓行的
-     * 剩余账在真值 note 里说明。 */
+     * 剩余账在真值 note 里说明。
+     * C12(§3.10 第 2 波): 确认框迁结构化骨架 —— 主对象「迁移历史」, 后端现场说明进
+     * 警示块; 说明为空时兜底“清空后不可恢复”。两步协议与 waitCmd 链原样不动。 */
     async relPopClearHistory() {
       if (this._relPopClearing) return;
       let face;
@@ -251,9 +253,12 @@ window.AQB_RELOCATE_POP = {
         this.toast("清空迁移历史不可用", "warn", 10000, { detail: "原因: " + ((e && e.message) || "网络或服务端错误") });
         return;
       }
-      const ok = await this.confirmDialog("清空迁移历史", (face && face.note) || "", {
-        okText: "清空",
-        danger: true,
+      const note = (face && face.note) || "清空后不可恢复";
+      const ok = await this._dlgOpen({
+        cls: "confirm", tone: "danger", title: "清空迁移历史",
+        hero: { kind: "name", text: "迁移历史" },
+        blocks: [{ tone: "warn", title: "后端说明", note: "", rows: [], foot: note }],
+        ok: { text: "清空" },
       });
       if (!ok) return;
       this._relPopClearing = true;
