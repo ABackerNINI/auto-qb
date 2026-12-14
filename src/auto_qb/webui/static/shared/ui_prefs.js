@@ -271,48 +271,61 @@ window.AQB_UI_PREFS = {
         if (!go) return;
         await this.cfgLoad();
       }
-      /* ---- 闸2: confirm 分 section 勾选(bundle 含该段才可勾, 缺段灰显)+ 摘要 + 提示行 ---- */
-      const avail = {
-        config_yaml: typeof bundle.config_yaml === "string" && !!bundle.config_yaml.trim(),
-        webui_keys: !!bundle.webui_keys && typeof bundle.webui_keys === "object" && !Array.isArray(bundle.webui_keys),
-        gtm: !!bundle.gtm && typeof bundle.gtm === "object" && !Array.isArray(bundle.gtm),
+      /* ---- 闸2: 结构化确认框(_dlgOpen, §08 importVm): 四选项, 缺段灰显 + 关闭 helper 提示行。
+       * 三段服务端 section + 浏览器偏好(真可取消, 默认勾); 确认钮按「可用服务端段至少勾一段」
+       * 判定(仅勾偏好会产生 sections={} 被后端 422 拒 —— 页脚出口前置禁用, 避免点下去才被拦),
+       * 勾选态由 dlgActs.recompute 写回闭包 gate —— dlgOk 对非表单框只 resolve true,
+       * 结果里没有 opts, 所以「勾了哪几段」只能走闭包。 */
+      const hasSection = (v) => {
+        if (typeof v === "string") return !!v.trim();
+        if (v && typeof v === "object" && !Array.isArray(v)) return Object.keys(v).length > 0;
+        return false;
       };
-      const checks = AQB_UP_SECTIONS.map((s) => ({
-        key: s.key,
-        label: s.label + "(整份替换, 覆盖本机现有值)",
-        checked: avail[s.key],
-        disabled: !avail[s.key],
-        title: avail[s.key] ? "" : "bundle 不含该段(导出时该面缺失), 无法导入",
-      }));
-      /* config schema 版本: config_yaml 文本里 config.schema_version 行的廉价正则提取
-       * (前端不背 YAML 解析器; 提不出按「未标注」展示, 后端闸照常兜底) */
-      const sm = typeof bundle.config_yaml === "string"
-        ? bundle.config_yaml.match(/^\s+schema_version:\s*(\d+)\s*$/m)
-        : null;
-      const gtm = bundle.gtm && typeof bundle.gtm === "object" && !Array.isArray(bundle.gtm) ? bundle.gtm : null;
-      const verdict = [
-        { icon: "#i-info", label: "bundle 版本", value: bundle.bundle_version == null ? "未标注" : "v" + bundle.bundle_version },
-        { icon: "#i-info", label: "创建时间", value: bundle.created_at || "未标注" },
-        { icon: "#i-info", label: "来源程序", value: bundle.app_version || "未标注" },
-        { icon: "#i-info", label: "config schema", value: sm ? "v" + sm[1] : "未标注" },
-        { icon: "#i-info", label: "gtm 工具", value: gtm ? (gtm.tool_version || "未标注") : "离线导出(无 gtm 段)" },
-        { icon: "#i-warn", label: "注意", wide: true, value: AQB_UP_PATH_HINT },
+      const avail = {
+        config_yaml: hasSection(bundle.config_yaml),
+        webui_keys: hasSection(bundle.webui_keys),
+        gtm: hasSection(bundle.gtm),
+        ui_prefs: hasSection(bundle.ui_prefs),
+      };
+      const defs = [
+        { key: "config_yaml", label: "主配置(config.yml)", note: "整份替换，覆盖本机现有值" },
+        { key: "webui_keys", label: "WebUI 快捷键", note: "整份替换，覆盖本机现有值" },
+        { key: "gtm", label: "流量监控工具配置(gtm)", note: "整份替换，覆盖本机现有值" },
+        { key: "ui_prefs", label: "浏览器偏好", note: "不经服务端，确认后在本机写回" },
       ];
-      const choice = await this._openModal({
-        title: "导入配置备份",
-        body: "勾选要应用的段; 浏览器偏好(ui_prefs)不经服务端, 确认后直接在本机写回。",
-        verdict: verdict,
-        checks: checks,
-        wide: true,
-        okText: "导入",
-        cancelText: "取消",
+      const opts = defs.map((s) => ({
+        key: s.key, label: s.label, note: s.note,
+        checked: !!avail[s.key], gated: !avail[s.key],
+        tip: avail[s.key] ? "" : "备份不含这一段，无法导入",
+      }));
+      const gate = {};
+      for (const o of opts) gate[o.key] = o.checked;
+      /* 确认钮可用 = 至少一个可用服务端 section 被勾; 浏览器偏好不参与出口判定
+       * (单独勾它 POST 会带空 sections 被后端拒, 故前置禁用)。 */
+      const anyServerSection = () => AQB_UP_SECTIONS.some((s) => gate[s.key] && avail[s.key]);
+      const res = await this._dlgOpen({
+        tone: "danger", title: "导入配置备份", wide: true,
+        hero: { kind: "name", text: (file && file.name) || "auto-qb-backup.json" },
+        meta: ["创建于 " + (bundle.created_at || "未标注"), "来源 " + (bundle.app_version || "未标注")],
+        blocks: [{ tone: "warn", title: "注意", note: "", rows: [], foot: AQB_UP_PATH_HINT }],
+        opts: opts,
+        ok: { text: "导入", disabled: !anyServerSection(), tip: anyServerSection() ? "" : "至少勾选一段" },
+        cancel: "取消",
+        dlgActs: {
+          /* 勾选态权威写回闭包; 服务端段零勾禁用只在页脚出口结算 —— 框内不改 resolveModal。 */
+          recompute: (dlg) => {
+            for (const o of (dlg.opts || [])) gate[o.key] = !!o.checked;
+            const any = anyServerSection();
+            dlg.ok = { ...(dlg._okBase || dlg.ok), disabled: !any, tip: any ? "" : "至少勾选一段" };
+          },
+        },
       });
-      if (!choice || !choice.checks) return;
+      if (!res) return;  // 取消/Esc/遮罩: 服务端与本机零改动
       const sections = {};
-      for (let i = 0; i < AQB_UP_SECTIONS.length; i++) {
-        const s = AQB_UP_SECTIONS[i];
-        if (choice.checks[s.key]) sections[s.key] = bundle[s.key];
+      for (const s of AQB_UP_SECTIONS) {
+        if (gate[s.key] && avail[s.key]) sections[s.key] = bundle[s.key];
       }
+      const applyPrefs = !!gate.ui_prefs && avail.ui_prefs;
       if (!Object.keys(sections).length) {
         this.toast("未勾选要应用的段", "warn", null, { detail: "导入取消" });
         return;
@@ -324,7 +337,9 @@ window.AQB_UI_PREFS = {
           method: "POST",
           body: JSON.stringify({ bundle_version: bundle.bundle_version, sections: sections }),
         });
-        const ignored = aqbUiPrefsApply(bundle.ui_prefs);
+        /* 浏览器偏好是浏览器侧写回: 只在偏好选项被勾选时做, 且必须在 POST 成功之后;
+         * 取消勾选则本机偏好一字不动(即便 bundle 里带着 ui_prefs 段)。 */
+        const ignored = applyPrefs ? aqbUiPrefsApply(bundle.ui_prefs) : [];
         if (ignored.length) {
           this.toast("偏好部分未导入", "warn", 8000, { detail: "未登记或格式不符键已忽略 - " + ignored.join(", ") });
         }

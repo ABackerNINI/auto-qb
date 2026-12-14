@@ -540,7 +540,14 @@ def test_pause_mode_transfer_command_still_consumes_and_drains():
         assert state["turns"] <= 400, "回执未在暂停循环中落地(保险丝触发)"
         rec = mgr.web.results[cmd_id]
         assert rec["status"] == "ok", rec
-        assert rec["truth"]["results"][0] == {"hash": "HA", "状态": "成功", "原因": "", "status": "success", "code": ""}
+        assert rec["truth"]["results"][0] == {
+            "hash": "HA",
+            "状态": "成功",
+            "原因": "",
+            "status": "success",
+            "code": "",
+            "reason": ""
+        }
         # 暂停分支下 drain 照跑: 删源语义与未暂停一致(验证成功且未保留源 -> 删源任务)
         assert ("delete", False) in mgr.client.calls, mgr.client.calls
         assert "HA" not in mgr.client.torrents, "验证成功未保留源: 源任务已删"

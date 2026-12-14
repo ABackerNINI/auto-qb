@@ -36,7 +36,7 @@ installRouteCleanup(test);
  *   apply: 未登记键/非字符串值 -> warn toast 且不写回; 已登记字符串键写回; 缺键保持
  *         本机值(D8/R5);
  *   失败: 422 聚合文本 -> 「导入失败」dialog 逐行展示 + 不 reload + 本机偏好一字未动;
- *         全不勾选 -> warn 且无 POST。
+ *   闸2: 服务端段零勾（含仅勾偏好）-> 确认禁用 + tip「至少勾选一段」; 取消浏览器偏好 -> POST 成功但本机偏好不写回。
  *
  * 改动落点选 bt_backup 输入框(整组迁移块, 与 settings-bt-backup.spec.mjs 同款定位):
  * 它是纯路径标量、schema 可回写, round-trip 断言干净。
@@ -85,6 +85,14 @@ async function feedViaFileChooser(page, click, bundle) {
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(bundle, null, 2), 'utf8'),
   });
+}
+
+/** 结构化导入确认框(§08 importVm)的选项: .dlg-opt > button.dlg-opt-main[role=switch]。 */
+function dlgOpts(modal) {
+  return modal.locator('.dlg-opt');
+}
+async function toggleDlgOpt(modal, text) {
+  await dlgOpts(modal).filter({ hasText: text }).locator('.dlg-opt-main').click();
 }
 
 /** 观测 POST /api/backup/import 请求体(route.fallback 放行真网络, 只记账不拦截)。 */
@@ -195,16 +203,19 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
       await expect(modal).toBeVisible({ timeout: 10_000 });
       /* cfg 已「保存」后导入, 不应再弹脏态闸(D12: 那道闸只在 cfgDirty 时出现) */
       await expect(modal).not.toContainText('未保存的改动将丢失');
-      await expect(modal).toContainText('bundle 版本');
+      /* §08 importVm: meta 用创建时间/来源程序, hero 用备份文件名, 注意块带机器路径提示 */
+      await expect(modal).toContainText('创建于');
+      await expect(modal).toContainText('来源');
       await expect(modal).toContainText('机器相关路径');
-      /* gtm 段离线导出为 null(指针发现已隔离, 与宿主 gtm 无关) -> 灰显不可勾
-       * (opt-pill.is-gated 真禁点击, 三层一致口径) */
-      const pills = modal.locator('.opt-pill');
-      await expect(pills).toHaveCount(3);
-      const gated = pills.filter({ hasText: 'gtm' });
+      /* gtm 段离线导出为 null(指针发现已隔离, 与宿主 gtm 无关) -> 缺段灰显不可勾
+       * (dlg-opt.is-gated + 主钮 disabled + 提示文案, 三层一致口径) */
+      const opts = dlgOpts(modal);
+      await expect(opts).toHaveCount(4);
+      const gated = opts.filter({ hasText: 'gtm' });
       await expect(gated).toHaveClass(/is-gated/);
-      await expect(gated).toHaveAttribute('aria-disabled', 'true');
-      /* 可用段默认全勾, 确认 */
+      await expect(gated.locator('.dlg-opt-main')).toBeDisabled();
+      await expect(gated.locator('.dlg-opt-main')).toHaveAttribute('data-aq-tip', '备份不含这一段，无法导入');
+      /* 四选项中三段服务端 + 浏览器偏好默认全勾, 确认 */
       await modal.locator('.modal-actions').getByRole('button', { name: '导入', exact: true }).click();
 
       /* 3) 结果 dialog: applied 报告 -> 确认 -> reload */
@@ -257,7 +268,8 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
 
       /* 确认「放弃改动并继续」-> cfgLoad 回磁盘态 -> 闸 2 勾选确认框正常弹出 */
       await modal.locator('.modal-actions').getByRole('button', { name: '放弃改动并继续' }).click();
-      await expect(modal).toContainText('bundle 版本', { timeout: 10_000 });
+      await expect(modal).toContainText('创建于', { timeout: 10_000 });
+      await expect(dlgOpts(modal)).toHaveCount(4);
       await expect(actbar).toContainText('已与磁盘同步');
 
       /* 取消路径: 闸 2 点取消 -> 中止, 无 POST 发出 */
@@ -293,7 +305,7 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
       await feedViaFileChooser(page, () => actbar.getByRole('button', { name: '导入配置' }).click(), mutated);
       const modal = page.locator('.modal');
       await expect(modal).toBeVisible({ timeout: 10_000 });
-      await modal.locator('.opt-pill').filter({ hasText: '主配置' }).click();
+      await toggleDlgOpt(modal, '主配置');
       await modal.locator('.modal-actions').getByRole('button', { name: '导入', exact: true }).click();
 
       /* POST 成功后: 未登记/非字符串键的 warn toast + 已登记键照常写回 + 缺键保持本机值 */
@@ -317,6 +329,59 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
       expect(importBodies[0]).not.toHaveProperty('ui_prefs');
       expect(Object.keys(importBodies[0].sections)).toEqual(['webui_keys']);
       /* 收尾: 刷新页面(reload 使偏好落定), 不留悬空结果 dialog */
+      await modal.locator('.modal-actions').getByRole('button', { name: '刷新页面' }).click();
+      await expect(btBackupInput(page)).toBeVisible({ timeout: 30_000 });
+    });
+
+    test(`[${skin}] 零段勾选确认禁用 + 取消浏览器偏好 POST 成功但不写回 localStorage @fast`, async ({ page }) => {
+      const actbar = await openSettings(page, skin);
+      await expect(btBackupInput(page)).toBeVisible({ timeout: 15_000 });
+      const bundle = await exportBundle(page, actbar);
+      const importBodies = await observeImport(page);
+
+      await page.evaluate(() => { localStorage.setItem('autoqb.ui.kbdPersist', 'local'); });
+      /* bundle 带 kbdPersist='from-bundle'; 本机先设成 'local' —— 退勾偏好后必须保持 'local' */
+      const mutated = {
+        ...bundle,
+        ui_prefs: { ...(bundle.ui_prefs || {}), 'autoqb.ui.kbdPersist': 'from-bundle' },
+      };
+      expect(mutated.ui_prefs['autoqb.ui.kbdPersist']).toBe('from-bundle');
+
+      await feedViaFileChooser(page, () => actbar.getByRole('button', { name: '导入配置' }).click(), mutated);
+      const modal = page.locator('.modal');
+      await expect(modal).toBeVisible({ timeout: 10_000 });
+      const ok = modal.locator('.modal-actions').getByRole('button', { name: '导入', exact: true });
+      const prefOpt = dlgOpts(modal).filter({ hasText: '浏览器偏好' }).locator('.dlg-opt-main');
+      await expect(prefOpt).toHaveAttribute('role', 'switch');
+      await expect(prefOpt).toHaveAttribute('aria-checked', 'true');
+
+      /* 中间态 1: 退勾两段服务端、偏好仍勾 —— 仅勾偏好会带空 sections 被后端 422 拒,
+       * 页脚出口前置禁用: 确认禁用 + tip「至少勾选一段」, 不发 POST。 */
+      await toggleDlgOpt(modal, '主配置');
+      await toggleDlgOpt(modal, '快捷键');
+      await expect(prefOpt).toHaveAttribute('aria-checked', 'true');
+      await expect(ok).toBeDisabled();
+      await expect(ok).toHaveAttribute('data-aq-tip', '至少勾选一段');
+      expect(importBodies.length, '仅勾偏好时不得发出 POST').toBe(0);
+
+      /* 中间态 2: 再退勾浏览器偏好 —— 服务端段零勾, 仍禁用、仍不发 POST。 */
+      await toggleDlgOpt(modal, '浏览器偏好');
+      await expect(ok).toBeDisabled();
+      await expect(ok).toHaveAttribute('data-aq-tip', '至少勾选一段');
+      expect(importBodies.length, '零段时不得发出 POST').toBe(0);
+
+      /* 勾回两段服务端但保持偏好退勾 -> POST 成功, 本机偏好不被 bundle 覆盖 */
+      await toggleDlgOpt(modal, '主配置');
+      await toggleDlgOpt(modal, '快捷键');
+      await expect(ok).toBeEnabled();
+      await expect(prefOpt).toHaveAttribute('aria-checked', 'false');
+      await ok.click();
+
+      await expect(modal).toContainText('导入完成', { timeout: 10_000 });
+      expect(await page.evaluate(() => localStorage.getItem('autoqb.ui.kbdPersist')), '退勾浏览器偏好后本机值必须不动').toBe('local');
+      expect(importBodies.length).toBe(1);
+      expect(importBodies[0]).not.toHaveProperty('ui_prefs');
+      expect(Object.keys(importBodies[0].sections).sort()).toEqual(['config_yaml', 'webui_keys']);
       await modal.locator('.modal-actions').getByRole('button', { name: '刷新页面' }).click();
       await expect(btBackupInput(page)).toBeVisible({ timeout: 30_000 });
     });
@@ -345,7 +410,7 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
    * 比全量静默更强(422 之外再多一条 console.error 也会红)。 */
   test.describe('设置页 · 配置备份导入失败路径(S3, 422 桩面)', () => {
     for (const skin of SKINS) {
-      test(`[${skin}] 422 聚合文本整段展示且不 reload、本机零改动; 全不勾选 warn 无 POST @fast`, async ({ page }) => {
+      test(`[${skin}] 422 聚合文本整段展示且不 reload、本机零改动; 全不勾选确认禁用无 POST @fast`, async ({ page }) => {
         const runtimeErrors = collectRuntimeErrors(page);  // 必须在 goto 前挂监听
         const actbar = await openSettings(page, skin);
         await expect(btBackupInput(page)).toBeVisible({ timeout: 15_000 });
@@ -391,16 +456,17 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
         expect(await page.evaluate(() => localStorage.getItem('autoqb.ui.kbdPersist')), '422 失败后本机偏好一字未动(bundle 的 0 未写回)').toBe('1');
         expect(postCount).toBe(1);
 
-        /* 全不勾选分支: 再开一次, 两可用段全部退勾 -> warn 且无第二次 POST */
+        /* 全不勾选分支: 再开一次, 四选项全退勾 -> 确认禁用 + tip(框内不结算), 无第二次 POST */
         await feedViaFileChooser(page, () => page.locator('.hb-actbar').getByRole('button', { name: '导入配置' }).click(), bundle);
         await expect(modal).toBeVisible({ timeout: 10_000 });
-        const pills = modal.locator('.opt-pill');
-        await pills.filter({ hasText: '主配置' }).click();
-        await pills.filter({ hasText: '快捷键' }).click();
-        await modal.locator('.modal-actions').getByRole('button', { name: '导入', exact: true }).click();
-        const noneToast = page.locator('.toast-wrap .toast.warn').first();
-        await expect(noneToast.locator('.toast-t')).toHaveText('未勾选要应用的段');
-        await expect(noneToast.locator('.toast-s')).toHaveText('导入取消');
+        await toggleDlgOpt(modal, '主配置');
+        await toggleDlgOpt(modal, '快捷键');
+        await toggleDlgOpt(modal, '浏览器偏好');
+        const noneOk = modal.locator('.modal-actions').getByRole('button', { name: '导入', exact: true });
+        await expect(noneOk).toBeDisabled();
+        await expect(noneOk).toHaveAttribute('data-aq-tip', '至少勾选一段');
+        /* 取消出口仍可走: 不发 POST, 框关掉 */
+        await modal.locator('.modal-actions').getByRole('button', { name: '取消' }).click();
         await expect(modal).toHaveCount(0);
         expect(postCount, '全不勾选不得发出 POST').toBe(1);
 

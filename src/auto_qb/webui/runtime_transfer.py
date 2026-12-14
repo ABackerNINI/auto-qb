@@ -524,7 +524,13 @@ class TransferVerifyCenter:
                     slot.source_deleted = True
                     self._deleted_this_drain += 1
                 else:
-                    result = replace(result, reason=_join_notes(result.reason, "源删除失败, 源已保留"))
+                    # 删源失败不翻已成功的转移, 但带 SOURCE_DELETE_FAILED 码进回执 ——
+                    # 前端据此只把「成功且源已删」的行移出选中集(源未删行保持选中)。
+                    result = replace(
+                        result,
+                        reason=_join_notes(result.reason, "源删除失败, 源已保留"),
+                        code=TransferOutcomeCode.SOURCE_DELETE_FAILED,
+                    )
             slot.result = result
             batch.remaining -= 1
             # 结论产出 = 进展: 刷新全局判定时刻(超龄兜底的信号源, 见 _force_settle_aged);

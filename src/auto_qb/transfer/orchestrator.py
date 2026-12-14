@@ -81,6 +81,8 @@ class TransferOutcomeCode(str, Enum):
     - VERIFY_TIMEOUT: 验证超时(目标侧 10s 内未出现该 hash)
     - VERIFY_UNSUPPORTED: 适配器不支持验证查询(为保源不删源)
     - TARGET_ERROR: 目标侧 error/missingFiles 态
+    - SOURCE_DELETE_FAILED: 验证成功但源任务删除失败(仍 SUCCESS, 源保留; 供前端区分
+      「成功且源已删」与「成功但源未删」, 只把前者移出选中集)
     - UNEXPECTED: 未预期异常(兜底, 日志带堆栈)
     """
 
@@ -94,6 +96,7 @@ class TransferOutcomeCode(str, Enum):
     VERIFY_TIMEOUT = "verify_timeout"
     VERIFY_UNSUPPORTED = "verify_unsupported"
     TARGET_ERROR = "target_error"
+    SOURCE_DELETE_FAILED = "source_delete_failed"
     UNEXPECTED = "unexpected"
 
 
@@ -110,11 +113,12 @@ class TorrentTransferResult:
     code: Optional[TransferOutcomeCode] = None
 
     def to_receipt(self) -> Dict[str, str]:
-        """W3 回执形态 {hash, 状态, 原因}(中文三态) + 机器键 status/code(D26)
+        """W3 回执形态 {hash, 状态, 原因}(中文三态) + 机器键 status/code/reason(D26)
 
         status 取 TransferStatus 的英文值(success/skipped/failed), code 取结果码的
-        英文值(成功为 None -> 空串); 中文键原样保留, 前端按 status/code 分流不再认
-        「成功/失败」字样。两键都是纯加法, 旧消费者零影响。
+        英文值(成功为 None -> 空串), reason 与中文「原因」同值(逐项原因机器键);
+        中文键原样保留, 前端按 status/code 分流不再认「成功/失败」字样, 原因只读
+        机器键 reason。三键都是纯加法, 旧消费者零影响。
         """
         code = self.code.value if isinstance(self.code, TransferOutcomeCode) else str(self.code or "")
         return {
@@ -123,6 +127,7 @@ class TorrentTransferResult:
             "原因": self.reason,
             "status": self.status.value,
             "code": code,
+            "reason": self.reason,
         }
 
 
@@ -341,7 +346,11 @@ class TransferOrchestrator:
                     # 验证已成功且未保留源: 删源是主循环侧结算的最后一步;
                     # 删源失败不翻盘已成功的转移, 只补注记(issue 26-11-03-0824)
                     if not self._delete_source(stage.source_hash):
-                        result = replace(result, reason=_join_notes(result.reason, "源删除失败, 源已保留"))
+                        result = replace(
+                            result,
+                            reason=_join_notes(result.reason, "源删除失败, 源已保留"),
+                            code=TransferOutcomeCode.SOURCE_DELETE_FAILED,
+                        )
                 results.append(result)
             except Exception as exc:  # noqa: BLE001 —— D6: 单种子兜底, 批次继续
                 logger.error("transfer: 种子 %s 未预期异常", hash_, exc_info=True)

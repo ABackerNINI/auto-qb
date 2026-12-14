@@ -19,8 +19,8 @@
 - test_duplicate_skips_and_keeps_source: 已存在(SKIPPED) -> 结果跳过 + DUPLICATE, 源保留
 - test_delete_source_only_removes_task: 删源调用恒 delete_files=False(只删任务不删文件)
 - test_keep_source_flag_skips_delete: 仅本次保留源种子 -> 不删源且原因注明
-- test_delete_source_failure_keeps_success: 删源抛异常 -> 仍 SUCCESS(code=None)且注明"源删除失败, 源已保留",
-  不落 UNEXPECTED(issue 26-11-03-0824)
+- test_delete_source_failure_keeps_success: 删源抛异常 -> 仍 SUCCESS 且带 SOURCE_DELETE_FAILED 码并注明
+  "源删除失败, 源已保留", 不落 UNEXPECTED(issue 26-11-03-0824; D11 前端据此不把源未删行移出选择)
 - test_path_map_first_rule_wins: 两条规则都命中前缀 -> 只第一条生效
 - test_path_map_no_match_or_empty_passthrough: 空映射/无命中 -> 保存路径原样
 - test_map_save_path_sep_norm_fwd_from_hits_backslash_sp: 正斜杠 from 对反斜杠 save_path
@@ -454,7 +454,8 @@ def test_delete_source_failure_keeps_success(monkeypatch):
     adapter = _FakeAdapter(find_sequence=[{"hash": HASH_A, "state": "stoppedUP"}])
     results, _ = _run(monkeypatch, qb, _make_target(), [HASH_A], adapter=adapter)
     assert results[0].status is TransferStatus.SUCCESS
-    assert results[0].code is None  # 成功不进 outcome 枚举, 不落 UNEXPECTED
+    # 成功不翻盘成 FAILED/UNEXPECTED, 但带独立码让前端区分「源未删」(D11 prune 闸)
+    assert results[0].code is TransferOutcomeCode.SOURCE_DELETE_FAILED
     assert "源删除失败" in results[0].reason
     assert "源已保留" in results[0].reason
     assert qb.deletions == [(HASH_A, False)]  # 删源调用确已发起(delete_files 恒 False)
@@ -768,9 +769,33 @@ def test_result_receipt_shape():
     ok = TorrentTransferResult(HASH_A, TransferStatus.SUCCESS, "目标已受理")
     skip = TorrentTransferResult(HASH_B, TransferStatus.SKIPPED, "目标已存在", TransferOutcomeCode.DUPLICATE)
     fail = TorrentTransferResult(HASH_C, TransferStatus.FAILED, "验证超时", TransferOutcomeCode.VERIFY_TIMEOUT)
-    assert ok.to_receipt() == {"hash": HASH_A, "状态": "成功", "原因": "目标已受理", "status": "success", "code": ""}
-    assert skip.to_receipt() == {"hash": HASH_B, "状态": "跳过", "原因": "目标已存在", "status": "skipped", "code": "duplicate"}
-    assert fail.to_receipt() == {"hash": HASH_C, "状态": "失败", "原因": "验证超时", "status": "failed", "code": "verify_timeout"}
+    assert ok.to_receipt() == {
+        "hash": HASH_A,
+        "状态": "成功",
+        "原因": "目标已受理",
+        "status": "success",
+        "code": "",
+        "reason": "目标已受理",
+    }
+    assert skip.to_receipt() == {
+        "hash": HASH_B,
+        "状态": "跳过",
+        "原因": "目标已存在",
+        "status": "skipped",
+        "code": "duplicate",
+        "reason": "目标已存在",
+    }
+    fail_receipt = fail.to_receipt()
+    assert fail_receipt == {
+        "hash": HASH_C,
+        "状态": "失败",
+        "原因": "验证超时",
+        "status": "failed",
+        "code": "verify_timeout",
+        "reason": "验证超时",
+    }
+    # 机器 reason 与中文「原因」同值, 且携带真实原因文本(前端只读 reason)
+    assert fail_receipt["reason"] == fail_receipt["原因"] == "验证超时"
     assert [s.label for s in TransferStatus] == ["成功", "跳过", "失败"]
 
 

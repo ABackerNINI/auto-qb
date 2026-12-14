@@ -28,17 +28,19 @@
  *     预检能拦的(目标失效 / hash 失效 / 状态门)给出「将跳过及原因」且**不投递**;
  *     export 可用性与目标连通性前端无轻量判据, 后置到执行段失败分类(EXPORT_FAILED /
  *     AUTH_FAILED / ADD_FAILED / VERIFY_*), 由回执逐项结算。
- *   明细(单弹窗, 复用 ui_feedback::_openModal 的 details/checks, 不新增 tpl 分片):
+ *   明细(单弹窗, 复用 structured_dialog::_dlgOpen 的结构化框, 不新增 tpl 分片):
  *     目标名/类型 / 数量 / 将跳过及原因 / 字段清单(按 target.fields 开关) / 改写路径预览
  *     (trMapSavePath: 有序前缀替换、首条命中、只作用保存路径终值 —— 与 orchestrator.
  *     map_save_path 逐位同语义, 守阵 test_transfer_flow_confirm.py 用后端真函数对账) /
- *     跳检警示(skip_check 开时) / 「仅本次保留源种子」勾选(默认不勾, D1)。
+ *     跳检警示(skip_check 开时) / 「仅本次保留源种子」勾选带锁(默认 = 锁定值或不保留, D1/D7)。
  *   执行: 确认后 POST /api/transfer/run 走 waitCmd(超时随批量放大); _transferRunning
  *     单飞闸禁重复触发; 受理段 = POST 成功返回 cmd_id 后才本地渲染 pending「后台验证中」
  *     (仅供可见, 不结算 —— 后端不推受理信号), 双跳竞态 settled 局部标记防终态被降级。
  *   结算(批量管线三件套: waitCmd 回执 + toast 三态 + setRowIcon 行内图标): 回执 truth.
- *     results 逐项落图标(成功/跳过/失败 -> ok/warn/error, 原因进图标 tooltip); toast 按
- *     失败>跳过>全成 三态给计数与首因; truth 缺失不谎称成功(统一 warn, reannounce 同口径)。
+ *     results 逐项只读机器键 status/reason/code 落图标(success/failed/其余 -> ok/error/warn,
+ *     原因进图标 tooltip; 中文键在回执里但前端不再按中文词分流); toast 按失败>跳过>全成
+ *     三态给计数与首因; truth 缺失不谎称成功(统一 warn, reannounce 同口径)。只把成功且
+ *     code != source_delete_failed 的行移出选中集, 失败/跳过/源未删行保持选中。
  *
  * !不变量文案: 转移只移任务不动数据 —— 弹窗 body 明示「目标添加并验证成功后才删源任务
  *   (仅任务, 不删文件)」; 任何不成功路径源保留由后端 orchestrator 保证。
@@ -282,48 +284,63 @@ window.AQB_TRANSFER_FLOW = {
       }
       return rows;
     },
-    /* 明细段: 四段式的确认弹窗(复用 _openModal, 不新增 tpl 分片)。details 行表 +
-     * 「仅本次保留源种子」单选项(D1 默认不勾); tone=warn + strip = 后果类操作警示条
-     * (非删除级 danger: 默认路径删的也只是任务, 数据文件全程不动)。 */
+    /* 明细段: 四段式的确认弹窗(结构化框 _dlgOpen, §08 transferVm; 不新增 tpl 分片)。
+     * hero = 数量; meta = 目标/转移字段; chips.paths = 改写预览(旧 P13 重复 key 由此消解,
+     * 其余路径行落「路径映射」info 块, 不丢规则/未命中/无保存路径); 正文不变式进 lead。
+     * 「仅本次保留源种子」单选项带偏好锁(D7 升 danger), 默认 = 锁定值或内置不保留;
+     * 框内勾选经 dlgActs.recompute 写回闭包 gate —— dlgOk 对非表单框只 resolve true,
+     * 结果里没有 opts, 所以调用方要的 checks.keep_source 只能走闭包。 */
     async _transferConfirm(target, send, skips) {
       const name = String(target.name || "").trim();
       const type = String(target.type || "qb");
       const typeLabels = window.AQB_TRANSFER_TYPE_LABELS || {};
-      const rows = [
-        { icon: "#i-hdd", label: "目标", value: `${name}(${typeLabels[type] || type})`, wide: true },
-        { icon: "#i-cards", label: "数量", value: `将转移 ${send.length} 个种子` },
-      ];
+      const pref = "autoqb.ui.transferKeepSource";
+      const locked = this._dlgPrefRead(pref);  // null(未锁定) / true / false
+      const keep = locked === null ? false : locked;  // 显式操作 > 锁定值 > 内置默认(不保留)
+      const gate = { keep: keep };
+      const pathRows = this._transferPathRows(target, send);
+      const chips = pathRows.filter((r) => r.label === "改写预览").map((r) => String(r.value || ""));
+      const blocks = [];
       if (skips.length) {
-        const reasons = [...new Set(skips.map((s) => s.reason))];
-        rows.push({
-          icon: "#i-warn", label: "将跳过", tone: "warn", wide: true,
-          value: `${skips.length} 个(执行时不投递, 源保留): ${reasons.slice(0, 3).join("; ")}${reasons.length > 3 ? " 等" : ""}`,
+        const reasons = new Map();
+        for (const s of skips) reasons.set(s.reason, (reasons.get(s.reason) || 0) + 1);
+        blocks.push({
+          tone: "warn", title: "将跳过", note: `${skips.length} 个`,
+          rows: [...reasons.entries()].map(([reason, n]) => ({ name: reason, count: `${n} 个` })),
+          foot: "跳过的不会被改动，源保留。",
         });
       }
-      rows.push({ icon: "#i-layers", label: "转移字段", value: this._transferFieldList(target) });
-      rows.push(...this._transferPathRows(target, send));
       if (this.cfgTruthy(target.skip_check)) {
-        rows.push({
-          icon: "#i-warn", label: "跳检警示", tone: "warn", wide: true,
-          value: "目标已开启「跳过校验」: 未完成种子将在执行时自动降级为校验添加, 绝不以跳检形式添加",
+        blocks.push({
+          tone: "warn", title: "跳检警示", note: "", rows: [],
+          foot: "目标开启了「跳过校验」：未完成种子在执行时自动降级为校验添加。",
         });
       }
-      return this._openModal({
-        title: `转移到「${name}」`,
-        body: "转移只移动下载任务, 不动任何数据文件; 目标添加并验证成功后才会删除源任务(仅删任务, 不删文件)。",
-        details: rows,
-        wide: true,
-        checks: [{
-          key: "keep_source",
-          label: "仅本次保留源种子(转移成功后也不删除源任务)",
-          checked: false,
-        }],
-        okText: "开始转移",
-        cancelText: "取消",
-        icon: "#i-hdd",
-        tone: "warn",
-        strip: true,
+      blocks.push({
+        tone: "info", title: "路径映射", note: "",
+        rows: pathRows.filter((r) => r.label !== "改写预览")
+          .map((r) => ({ name: String(r.label || ""), text: String(r.value || "") })),
+        foot: "",
       });
+      const res = await this._dlgOpen({
+        tone: "danger", title: `转移到「${name}」`, wide: true,
+        hero: { kind: "count", text: `${send.length} 个种子` },
+        meta: [`目标「${name}」(${typeLabels[type] || type})`, `转移字段: ${this._transferFieldList(target)}`],
+        chips: { paths: chips },
+        lead: "转移只移动下载任务, 不动任何数据文件; 目标添加并验证成功后才会删除源任务(仅删任务, 不删文件)。",
+        blocks: blocks,
+        opts: [{ key: "keep", label: "仅本次保留源种子", note: "转移成功后也不删除源任务", checked: keep }],
+        lock: { pref: pref, value: locked === null ? null : keep },
+        ok: { text: "开始转移" }, cancel: "取消",
+        dlgActs: {
+          /* 框内每次勾选都把权威态写回闭包; 锁图标由骨架 dlgToggleLock 自理, 业务层不重做。 */
+          recompute: (dlg) => {
+            gate.keep = !!(dlg.opts && dlg.opts[0] && dlg.opts[0].checked);
+          },
+        },
+      });
+      /* 只有页脚 confirm 才结算: 确认换回旧调用方形状, 取消(含 Esc/遮罩)返回 null。 */
+      return res ? { checks: { keep_source: gate.keep } } : null;
     },
     /* 执行段 + 结算段: 确认后 POST /api/transfer/run 走 waitCmd, 回执逐项结算。
      * 两段可见(计划 26-11-27-0530 S2/D9): 受理段 = POST 成功返回 cmd_id 后**前端本地渲染**
@@ -378,21 +395,27 @@ window.AQB_TRANSFER_FLOW = {
         this._transferRunning = false;
         return;
       }
-      /* 结算: 回执 truth = {results: [{hash, 状态(成功/跳过/失败), 原因}], summary, target}。
-       * 中文三态 -> 行内图标三色; summary 缺失时按 results 现算; 两个兜底都「不谎称成功」:
-       *   !r.ok(命令级失败, 如目标在投递-执行之间被删/停用) -> 全批 error + 原因;
-       *    r.ok 但 results 缺失(等待超时/旧后端) -> 全批 warn(reannounce truth 缺失同口径)。 */
+      /* 结算: 回执 truth.results 逐项只读机器键 status/reason/code(中文键仍在回执里,
+       * 但前端禁止按中文词分流 —— 与 status 不一致时一律以 status 为准)。三态:
+       *   success -> ok, failed -> error, 其余(skipped/缺失/未知) -> warn 不谎称成功。
+       * code=source_delete_failed 仍是 success(转移已成功), 但源任务没删掉 —— 不入
+       * prune 名单, 保持选中交给用户处置。命令级失败/results 缺失两个兜底同旧口径。 */
       const truth = (r && r.truth) || {};
       const results = Array.isArray(truth.results) ? truth.results : null;
+      const sentSet = new Set((send || []).map((h) => String(h || "")));
+      const prunable = [];  // 成功且源任务确已删的 hash
       let okN = 0, skipN = 0, failN = 0, firstFail = "", firstSkip = "";
       if (results) {
         for (const it of results) {
           const hash = String((it && it.hash) || "");
-          const label = String((it && it["状态"]) || (it && it.status) || "");
-          const reason = String((it && it["原因"]) || (it && it.reason) || "");
+          const status = String((it && it.status) || "");
+          const reason = String((it && it.reason) || "");
+          const code = String((it && it.code) || "");
           let kind = "warn";
-          if (label === "成功" || label === "success" || label === "ok") { kind = "ok"; okN += 1; }
-          else if (label === "失败" || label === "failed" || label === "error") {
+          if (status === "success") {
+            kind = "ok"; okN += 1;
+            if (code !== "source_delete_failed" && sentSet.has(hash)) prunable.push(hash);
+          } else if (status === "failed") {
             kind = "error"; failN += 1;
             if (!firstFail) firstFail = reason;
           } else {
@@ -424,8 +447,18 @@ window.AQB_TRANSFER_FLOW = {
           `全部 ${okN} 个种子已转移到目标「${name}」${keepSource ? "，源任务按勾选保留" : "，源任务已删除但数据文件未动"}。`);
       }
       this.transferTargetsReload();  // 目标缓存对齐热重载后的配置; 列表态交 rid 轮询自然刷新
-      if (!keepSource && okN > 0) this.clearSelection();  // 源任务已删的行不再留在选中集(删除流同口径)
+      /* 只把成功且源任务已删的行移出选中集: 失败/跳过/source_delete_failed 行保持选中,
+       * 不再 clearSelection 全清(用户可据此重试未成功的行)。 */
+      if (!keepSource) this._transferPruneSelection(prunable);
       this._transferRunning = false;
+    },
+    /* 选择集增量收口(前缀唯一, 避免与其它 mixin 撞名): 仅移除真正已删的 hash,
+     * 其余(失败/跳过/保留源)原样留选; 成员变了再走 _selSyncGroups 回扫组完整性。 */
+    _transferPruneSelection(hashes) {
+      const gone = new Set((Array.isArray(hashes) ? hashes : []).map((h) => String(h || "")));
+      if (!gone.size || !Array.isArray(this.selMembers)) return;
+      this.selMembers = this.selMembers.filter((h) => !gone.has(String(h)));
+      if (typeof this._selSyncGroups === "function") this._selSyncGroups();
     },
     /* 四段式入口: 菜单与未来入口只交 (target_id, hashes), 预检/明细/执行/结算全在本文件 */
     async transferOpen(targetId, hashes) {

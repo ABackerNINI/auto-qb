@@ -126,5 +126,15 @@ events:
   step: ''
   from: ''
   to: 'S2-C 批 A 复杂状态机迁移: D1 跳检六态/D2 迁移方式确认/D3 探测进行中/D5 部分组移动全迁结构化骨架; D5 补全-撤销-取消保持显示集=提交集并保留单种子上下文; 修复 r2 三条(显示/提交脱节, mixed 未勾选重言式, 关窗手写自断言), r3 双复评闭合 3 新增 0; test.full 全绿(见 kb.baseline), test.ascii 零命中'
+- time: 2026-12-14 18:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2-C 批 B D11/D12: 转移确认迁结构化并按 status/code 结算, 只移除成功且源已删行; 导入四选项零段禁用, 偏好仅勾不参与出口判定(D32), POST 成功后且勾选才写回; runtime_transfer 补 source_delete_failed 码为必要延伸; 定向+e2e+quick 全绿, test.full 待收尾'
+- time: 2026-12-14 19:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2-C 批 B 评审收口: r1 双面貌试检 2/2(major 1 + minor 1)全修, F1 后端 to_receipt 补 reason 机器键(前端不回退中文键), F2 锁三态补 prune/选择集判别; r2 双复评闭合 2 新增 0 零回退; 862 行 基 1414f819b330 派发 2; test.full 全绿(见 kb.baseline)'
 hold: ''
-checksum: db8c717e03d955b0cc542ff455521c3a4db784276bf52f2ef9e6b44e21778c37
+checksum: 7adfb9adc7dc1c478703ae29283416948602c7b0af6218fd21d9377e79b26a99

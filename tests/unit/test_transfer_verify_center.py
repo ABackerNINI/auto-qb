@@ -30,8 +30,9 @@
   pop-None / _delete_source 返 True 口径), 回执纯 SUCCESS 无注记
 - test_drain_result_exception_isolated_and_slot_retried: drain 逐结果异常隔离(§07 行 5) ——
   中间结果的删源抛异常不影响前后结果结算, 下轮重试同一槽位后批次齐写回执
-- test_delete_port_false_appends_source_kept_note: 删源端口返 False -> 状态仍成功, 注记
-  「源删除失败, 源已保留」(与 run_batch 同口径, issue 26-11-03-0824)
+- test_delete_port_false_appends_source_kept_note: 删源端口返 False -> 状态仍成功, 带
+  SOURCE_DELETE_FAILED 码 + 注记「源删除失败, 源已保留」(与 run_batch 同口径,
+  issue 26-11-03-0824; D11 前端据此不把源未删行移出选择)
 - test_receipt_port_failure_retried_next_drain: 回执端口写失败 -> 批次保留, 下轮 drain
   重试写回执(§07 行 5 回执面)
 - test_aged_batch_force_settled_verify_timeout_with_warning: 全局无结论产出超预算的未结算
@@ -269,6 +270,7 @@ def test_batch_receipt_written_when_all_slots_filled(center_factory):
                     "原因": "目标已受理",
                     "status": "success",
                     "code": "",
+                    "reason": "目标已受理",
                 },
                 {
                     "hash": HASH_B,
@@ -276,6 +278,7 @@ def test_batch_receipt_written_when_all_slots_filled(center_factory):
                     "原因": "按勾选保留源种子",
                     "status": "success",
                     "code": "",
+                    "reason": "按勾选保留源种子",
                 },
                 {
                     "hash": HASH_C,
@@ -283,6 +286,7 @@ def test_batch_receipt_written_when_all_slots_filled(center_factory):
                     "原因": "验证超时(10s 内目标未出现该种子)",
                     "status": "failed",
                     "code": "verify_timeout",
+                    "reason": "验证超时(10s 内目标未出现该种子)",
                 },
             ],
         "summary": {
@@ -387,10 +391,10 @@ def test_seed_exception_synth_unexpected(center_factory):
     center.submit_batch("cmd-1", _target(), [_job(HASH_A), _job(HASH_B), _job(HASH_C)])
     _drain_until(center, lambda: len(receipts) == 1)
     results = receipts[0][1]["results"]
-    assert results[0] == {"hash": HASH_A, "状态": "成功", "原因": "", "status": "success", "code": ""}
+    assert results[0] == {"hash": HASH_A, "状态": "成功", "原因": "", "status": "success", "code": "", "reason": ""}
     assert results[1]["hash"] == HASH_B and results[1]["状态"] == "失败"
     assert "未预期异常(boom)" in results[1]["原因"]
-    assert results[2] == {"hash": HASH_C, "状态": "成功", "原因": "", "status": "success", "code": ""}
+    assert results[2] == {"hash": HASH_C, "状态": "成功", "原因": "", "status": "success", "code": "", "reason": ""}
     assert receipts[0][1]["summary"] == {"success": 2, "skipped": 0, "failed": 1}
     assert deletes == [HASH_A, HASH_C]  # 异常条目不删源, 其余照常
 
@@ -491,7 +495,14 @@ def test_adapter_factory_failure_retried_and_not_cached(center_factory):
     assert payload_b["results"][0]["hash"] == HASH_C
     assert payload_b["results"][0]["状态"] == "失败"
     assert "未预期异常(factory boom)" in payload_b["results"][0]["原因"]
-    assert payload_b["results"][1] == {"hash": HASH_D, "状态": "成功", "原因": "目标已受理", "status": "success", "code": ""}
+    assert payload_b["results"][1] == {
+        "hash": HASH_D,
+        "状态": "成功",
+        "原因": "目标已受理",
+        "status": "success",
+        "code": "",
+        "reason": "目标已受理"
+    }
     assert dict(receipts)["cmd-a"]["summary"] == {"success": 2, "skipped": 0, "failed": 0}
     assert center._batches == {}
 
@@ -518,7 +529,16 @@ def test_worker_runs_orchestrator_run_verify_job(center_factory):
     assert adapter.add_calls[0]["skip_check"] is False
     assert adapter.find_calls == [SRC_A]  # 首轮查到, 无空转轮询
     # run_verify_job 的 SUCCESS 回执带 add 受理详情(与 run_batch 语义一致)
-    assert receipts[0][1]["results"] == [{"hash": HASH_A, "状态": "成功", "原因": "目标已受理", "status": "success", "code": ""}]
+    assert receipts[0][1]["results"] == [
+        {
+            "hash": HASH_A,
+            "状态": "成功",
+            "原因": "目标已受理",
+            "status": "success",
+            "code": "",
+            "reason": "目标已受理"
+        }
+    ]
     assert deletes == [SRC_A]
 
 
@@ -539,8 +559,26 @@ def test_same_hash_cross_batch_silent_delete(center_factory):
     _drain_until(center, lambda: len(receipts) == 2)
     assert deletes == [HASH_A, HASH_A]  # 两批都发起删源, 第二次是静默无操作
     payload_a, payload_b = dict(receipts)["cmd-a"], dict(receipts)["cmd-b"]
-    assert payload_a["results"] == [{"hash": HASH_A, "状态": "成功", "原因": "", "status": "success", "code": ""}]
-    assert payload_b["results"] == [{"hash": HASH_A, "状态": "成功", "原因": "", "status": "success", "code": ""}]
+    assert payload_a["results"] == [
+        {
+            "hash": HASH_A,
+            "状态": "成功",
+            "原因": "",
+            "status": "success",
+            "code": "",
+            "reason": ""
+        }
+    ]
+    assert payload_b["results"] == [
+        {
+            "hash": HASH_A,
+            "状态": "成功",
+            "原因": "",
+            "status": "success",
+            "code": "",
+            "reason": ""
+        }
+    ]
     # 已拍板 R2: 不做注记 —— 回执纯 SUCCESS, 无「源删除失败」也无任何交错说明
     assert all("源删除失败" not in r["原因"] for r in payload_a["results"] + payload_b["results"])
     assert center._batches == {}
@@ -579,6 +617,7 @@ def test_drain_result_exception_isolated_and_slot_retried(center_factory):
             "原因": "",
             "status": "success",
             "code": "",
+            "reason": "",
         },
         {
             "hash": HASH_B,
@@ -586,6 +625,7 @@ def test_drain_result_exception_isolated_and_slot_retried(center_factory):
             "原因": "",
             "status": "success",
             "code": "",
+            "reason": "",
         },  # 重试成功, 无失败注记
         {
             "hash": HASH_C,
@@ -593,6 +633,7 @@ def test_drain_result_exception_isolated_and_slot_retried(center_factory):
             "原因": "",
             "status": "success",
             "code": "",
+            "reason": "",
         },
     ]
     assert delete_calls == [HASH_A, HASH_B, HASH_C, HASH_B]  # 重试按原槽位的 source_hash 再删一次
@@ -611,6 +652,8 @@ def test_delete_port_false_appends_source_kept_note(center_factory):
     result = receipts[0][1]["results"][0]
     assert result["hash"] == HASH_A
     assert result["状态"] == "成功"  # 删源失败不翻已成功的转移
+    assert result["status"] == "success"
+    assert result["code"] == "source_delete_failed", "源未删必须带码进回执(D11 prune 闸)"
     assert result["原因"] == "源删除失败, 源已保留"  # 注记与 run_batch 同口径(issue 26-11-03-0824)
     assert center._batches == {}
 
@@ -712,6 +755,7 @@ def test_progress_refresh_defers_overage_settle(center_factory, fake_clock):
             "原因": "",
             "status": "success",
             "code": "",
+            "reason": "",
         },
         {
             "hash": HASH_B,
@@ -719,6 +763,7 @@ def test_progress_refresh_defers_overage_settle(center_factory, fake_clock):
             "原因": "",
             "status": "success",
             "code": "",
+            "reason": "",
         },
     ]
     assert center._batches == {}
@@ -909,7 +954,14 @@ def test_stop_discards_delete_intent_with_warning_no_delete_after_stop(center_fa
     assert deletes == []
     # 槽位照常填、回执照常齐(是否落取决于是否再 drain)
     assert len(receipts) == 1
-    assert receipts[0][1]["results"][0] == {"hash": HASH_A, "状态": "成功", "原因": "", "status": "success", "code": ""}
+    assert receipts[0][1]["results"][0] == {
+        "hash": HASH_A,
+        "状态": "成功",
+        "原因": "",
+        "status": "success",
+        "code": "",
+        "reason": ""
+    }
     assert center._batches == {}
 
 
@@ -967,6 +1019,7 @@ def test_stop_discard_list_covers_delete_port_false_slot(center_factory):
     center.drain()
     assert len(receipts) == 1
     assert receipts[0][1]["results"][0]["原因"] == "源删除失败, 源已保留"
+    assert receipts[0][1]["results"][0]["code"] == "source_delete_failed", "源未删行带码(D11 prune 闸)"
     assert deletes == [HASH_A], "stop 后 drain 不再删源(删除意图已丢弃)"
 
 
@@ -1232,6 +1285,13 @@ def test_force_settle_aged_skips_already_settled_slot(center_factory, fake_clock
     late = batch.slots[1].result
     assert late is not None and late.code is TransferOutcomeCode.VERIFY_TIMEOUT
     assert len(receipts) == 1
-    assert receipts[0][1]["results"][0] == {"hash": HASH_A, "状态": "成功", "原因": "", "status": "success", "code": ""}
+    assert receipts[0][1]["results"][0] == {
+        "hash": HASH_A,
+        "状态": "成功",
+        "原因": "",
+        "status": "success",
+        "code": "",
+        "reason": ""
+    }
     assert receipts[0][1]["results"][1]["状态"] == "失败"
     assert center._batches == {}

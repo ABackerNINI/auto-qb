@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="webui-dialog-flows-rework">
 <meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-13-1656">
-<meta name="doc-updated" content="26-12-14-1253">
+<meta name="doc-updated" content="26-12-14-1835">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-13-1656-webui-dialog-flows-rework.yaml, memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html">
 <style>
   :root {
@@ -211,7 +211,7 @@
 <h1>WEB UI 其它弹窗与流程重做: 通用结构化骨架 / 四类形态 / 回执口径</h1>
 <p class="lede">本篇只回答: 怎么把删除确认框的做法(主对象 + 元信息 + 风险区、框内出口、回执一句结论一句原因、失败保留)铺到其余 38 处调用、约 44 个对话框和它们参与的流程上。做法是三件事: 一个通用的结构化弹窗骨架, 对话框归成四类各定一种固定形态, 回执按统一口径并只认结构化字段。§03 是骨架与各框的施工规格; §08 是可直接点的模板, 同时是视觉与交互的规格单点。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-13-1656 · <b>doc-updated</b> 26-12-14-1253 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-13-1656 · <b>doc-updated</b> 26-12-14-1835 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling(2026-12-12 至 12-13)三轮 23 问全部拍板; 现状取证 = 两路只读子代理全量清单, 关键缺陷逐条读代码复核; 参照 = 计划 26-12-12-1431(删除确认框重做)及其后四笔精修提交
 </div>
 
@@ -605,6 +605,7 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
   <tr><td>Q29</td><td>池里的 <code>26-12-02-0658</code>(探测环境与原因文案耦合)与 §3.7 的探测结构化是同一件事</td><td>收编进本计划</td><td>不收编, 两条各自走</td></tr>
 </table>
 <p class="aside"><b>26-12-14 更新</b>: Q28 按推荐拍板(不弹框, 通知面板留档 + "迁移在等确认, 请重新发起移动") → D30; Q29 按推荐拍板(收编 <code>26-12-02-0658</code>, 修复归 S2) → D31。Q24–Q27 四个视觉值仍是模板上看着定的口径, 未单独拍板。</p>
+<p class="aside"><b>26-12-14 补充拍板</b>: S2-C 批 B 暴露“仅勾浏览器偏好”会发出空 <code>sections</code> 被后端拒；按“服务端三段零勾即禁用确认钮”收口，不点下去才被拦 → D32。</p>
 
 <h2><span class="no">§06</span>拍板记录</h2>
 <table class="tight">
@@ -640,6 +641,7 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
   <tr><td>D29</td><td>可选收尾不预设做或不做</td><td>26-12-13<br>默认处理</td></tr>
   <tr><td>D30</td><td>探测窗被用户关掉后晚到的"需确认"终态<b>不弹确认框</b>: 关窗即不再被打断; 只向通知面板留档并提示"迁移在等确认, 请重新发起移动", 不自动续做</td><td>26-12-14<br>Q28</td></tr>
   <tr><td>D31</td><td>收编 <code>26-12-02-0658</code>(探测环境与原因文案耦合)到本计划: 探测失败的环境性/文件系统性分流改由结构化码 <code>probe_env</code>/<code>probe_fs</code> 承担, 修复归入 S2 探测结构化字段工作; 原 issue 的 provisional task 退休并指向本任务</td><td>26-12-14<br>Q29</td></tr>
+  <tr><td>D32</td><td>导入配置里“浏览器偏好”可取消但不参与确认钮出口判定: 服务端三段 <code>config_yaml</code>/<code>webui_keys</code>/<code>gtm</code> 零勾(含仅勾偏好)即禁用确认钮并提示“至少勾选一段”; 偏好写回仍只在 POST 成功后且该选项被勾选时执行</td><td>26-12-14<br>S2-C 批 B 补充拍板</td></tr>
 </table>
 <p class="aside">“默认处理”的六条是第 2 轮末尾列出、用户未提异议的惯例做法。</p>
 
@@ -940,7 +942,7 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
   }
   function importVm() {
     var on = function (k, d) { return chk(st, k, d); };
-    var any = on("config_yaml", true) || on("webui_keys", true) || on("ui_prefs", true);
+    var any = on("config_yaml", true) || on("webui_keys", true) || on("gtm", false);
     return base({ tone: "danger", title: "导入配置备份", hero: { kind: "name", text: "auto-qb-backup-2026-12-12.json" }, meta: ["创建于 2026-12-12 20:08", "来源 auto-qb 1.7.3"],
       blocks: [blk("warn", "注意", "", [], "备份含机器相关路径(工具目录、保存路径、转移目标路径等)，导入后请核对。")],
       opts: [opt("config_yaml", "主配置(config.yml)", "整份替换，覆盖本机现有值", { checked: on("config_yaml", true) }),
@@ -1169,6 +1171,7 @@ _rcPartial(verb, ok, fail)     -&gt; { title: verb + "完成 N 个，失败 M �
 <ul>
   <li><span class="tag">R0 · 26-12-13-1656</span> 初版: 三轮 grilling 共 23 问全部拍板(D1 至 D29); 两路只读子代理做全量清单, 关键缺陷逐条读代码复核。§03 给出骨架规格、回执口径、框内出口和 38 处调用的对照表; §04 给出分波、受影响测试与 e2e 可达性; §08 内嵌可交互模板(四个基础形态加 18 个框, 四皮肤可切)。浮层问题入池一张汇总; 收编 <code>26-12-12-1456</code>。</li>
   <li><span class="tag">R1 · 26-12-14-1253</span> S2-A 后端结构化字段与桩服务: D30(Q28 关窗晚到需确认不弹框)/D31(Q29 收编 26-12-02-0658)入 §06, §05 标已拍板</li>
+  <li><span class="tag">R2 · 26-12-14-1835</span> S2-C 批 B 补充拍板 D32: 导入确认只认服务端三段, 仅勾浏览器偏好禁用; 同步 §08 importVm 模板口径</li>
 </ul>
 </div>
 </body>

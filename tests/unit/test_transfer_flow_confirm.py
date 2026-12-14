@@ -8,8 +8,10 @@ orchestrator.gate_verdict 同口径); export 可用性与目标连通性后置�
 改写路径预览的前端映射 trMapSavePath 必须与 orchestrator.map_save_path 逐位同语义
 (§07 风险 1 的肉眼可查防线, 映射配错 = 目标 recheck 得 0%)。本文件守阵三层:
 1. 映射语义/状态门判据用**后端真函数/真值**对账(node 真跑前端实现, python 侧跑后端单点)
-2. node 真 vm 桩跑 transferOpen 全链(预检排除/弹窗行表/执行载荷/结算三件套/单飞闸)
-3. 静态接线(mixin 注入 / manifest 装载序 / 顶层声明无撞名 / 字段标签不抄第二份)。
+2. node 真 vm 桩跑 transferOpen 全链: 桩 _dlgOpen/read dlgActs(结构化框 §08 transferVm),
+   锁三态 + 显式覆盖 / 结构化 status/code 分流 / 增量 prune / 单飞闸 / 双跳幂等
+3. 静态接线(mixin 注入 / manifest 装载序 / 顶层声明无撞名 / 字段标签不抄第二份 /
+   钉 _dlgOpen + 机器键, 禁止 _transferConfirm 复用 _openModal、禁止 _transferExec 读中文状态键)。
 
 ## 测试计划(每个测试函数一条)
 - test_tf_map_save_path_parity: 前端 trMapSavePath ↔ 后端 orchestrator.map_save_path
@@ -23,15 +25,20 @@ orchestrator.gate_verdict 同口径); export 可用性与目标连通性后置�
   相等 —— 预演「将跳过」与执行段真门判据漂移 = 弹窗承诺与回执不一致
 - test_tf_open_flow_vm_probe: node 真 vm 桩跑 transferOpen 全链: 目标不存在/未启用
   toast 拦下(不开弹窗不投递); hash 失效/下载管线态进 skips(不投递); 全被排除 toast
-  收口; 确认取消零副作用; 确认执行 POST /api/transfer/run 载荷(target_id/hashes/
-  keep_source 提供才透传) + 结算三件套(回执中文三态 -> 行内图标 ok/warn/error, toast
-  失败/跳过/全成三态, truth 缺失不谎称成功) + keep_source 不清选中集 / 默认删源成功后
-  清选中集 + 单飞闸(执行中重复 transferOpen 直接返回) + 发送失败不误挂 pending 图标
+  收口; 确认取消零副作用; 结构化框 hero/meta/chips/blocks/opts/lock 逐字段读 dlgActs;
+  偏好锁三态(未锁定默认不保留 / 锁定 true / 锁定 false / 用户显式勾选覆盖锁定值)经
+  recompute 写回 gate -> POST 载荷 keep_source 提供才透传; 结算只读 status/reason/code
+  (中文键故意与 status 反着给也以 status 为准), toast 失败/跳过/全成三态 + truth 缺失
+  不谎称成功; 部分失败只 prune 成功且源已删行(source_delete_failed 保持选中), 不清全部
+  选择 + 单飞闸 + 发送失败不误挂 pending + 双跳两段/竞态不降级; 偏好锁保留源种子
+  (keep_source=true)时结算跳过 prune、选择集整批保留(lockedOn/overrideOn 判别面)
 - test_tf_wiring_static: 静态接线守阵 —— app.js mixin(window.AQB_TRANSFER_FLOW); 三份
   manifest 装载序 transfer_targets.js < transfer_flow.js < app.js; 顶层声明(TR_*/trMap)
   全仓唯一(classic script 顶层撞名 = 整文件 SyntaxError); 字段/类型标签只从
   transfer_targets.js 的 window 挂载面取(transfer_flow.js 不出现第二份标签字面量);
-  弹窗复用 _openModal(checks/details) 不新增 tpl 分片; 结算走 setRowIcon/toast/_finishToast;
+  明细钉 _dlgOpen/dlgActs/recompute + danger/count, 禁止 _transferConfirm 再出现 _openModal;
+  结算钉机器键 it.status/it.reason/it.code, 禁止 _transferExec 读中文状态键, 禁止 clearSelection
+  全清、必须走 _transferPruneSelection(source_delete_failed); 结算走 setRowIcon/toast/_finishToast;
   S2 两段: _transferRenderAccepted/_transferSettleIcon/「后台验证中」在位, 且受理段只在
   POST 返回后渲染(静态顺序钉)
 - test_tf_backend_no_accept_signal_guard: S2-a 后端守阵 —— transfer 后端零 notify 推送点;
@@ -157,7 +164,10 @@ eval(fs.readFileSync(process.argv[1], "utf8"));  // transfer_targets.js: 字段/
 eval(fs.readFileSync(process.argv[2], "utf8"));  // transfer_flow.js: 行为层
 const M = window.AQB_TRANSFER_FLOW.methods;
 
-function makeVm() {
+/* 桩面只喂 vm 缺失的 mixin 面(结构化框/偏好/选择组回扫), _transferPruneSelection 用真方法。
+ * transfer_flow 的方法体之间 this 互调与真实例等价(test_transfer_targets_editor 探针同范式)。 */
+function makeVm(opt) {
+  const o = opt || {};
   const vm = {
     trTargets: [{
       name: "副种机", type: "qb", enabled: "true", skip_check: "true",
@@ -171,10 +181,10 @@ function makeVm() {
     ]),
     _transferRunning: false,
     toasts: [], icons: {}, iconLog: [], apiCalls: [], reloads: 0, cleared: 0,
-    modalCfg: null,
-    cmdResult: null,
-    confirmRes: null,
-    apiShouldThrow: false,
+    selMembers: ["h-ok", "h-dl", "h-up", "h-gone"], syncCalls: 0, pruned: [],
+    modalCfg: null, dlgActs: null, onDlgOpen: null, dlgRes: true, openModalCalls: 0,
+    pref: o.pref === undefined ? null : o.pref, prefReads: [],
+    cmdResult: null, apiShouldThrow: false,
     cfgTruthy(v) {
       if (typeof v === "boolean") return v;
       return ["true", "1", "yes", "on"].includes(String(v).trim().toLowerCase());
@@ -185,9 +195,6 @@ function makeVm() {
       const t = vm.toasts.find((x) => x.id === id);
       if (t) { t.kind = kind; t.text = text; t.finished = true; }
     },
-    /* 统一收(2026-11-02 十轮): 真实实现在 commands.js, 这里按同一语义补桩 ——
-     * 进行中条归档成 info 留在数组里, 结果**另起一条**。故断言取"最后一条"= 结果条
-     * (下面 lastToast), 不是 toasts[0](那是归档条)。minShow 等待不模拟: 单测不等真时钟。 */
     _runningToast(text) { return { tid: vm.toast(text, "busy"), text, at: Date.now() }; },
     _settleRunningToast(ref, kind, text) {
       vm._finishToast(ref.tid, "info", ref.text);
@@ -204,22 +211,37 @@ function makeVm() {
     transferTargetsReload() { vm.reloads += 1; return Promise.resolve(); },
     clearSelection() { vm.cleared += 1; },
     _auditScope() {},
-    _openModal(cfg) { vm.modalCfg = cfg; return Promise.resolve(vm.confirmRes); },
+    _selSyncGroups() { vm.syncCalls += 1; },
+    _dlgPrefRead(key) { vm.prefReads.push(key); return vm.pref; },
+    _dlgPrefWrite() {},  // 锁写由骨架负责, 业务层不重做
+    _dlgOpen(spec) {
+      vm.modalCfg = spec;
+      vm.dlgActs = spec.dlgActs || {};
+      if (vm.onDlgOpen) vm.onDlgOpen(spec);  // 模拟框内勾选(在确认前改 opts 并跑 recompute)
+      return Promise.resolve(vm.dlgRes);
+    },
+    _openModal() { vm.openModalCalls += 1; return Promise.resolve(false); },
   };
   Object.defineProperty(vm, "memberByHash", { get() { return vm.members; } });
   for (const k of Object.keys(M)) vm[k] = M[k].bind(vm);
+  // 记录增量 prune 入参; 真方法仍执行(选择集增删由它落地, 断言同时看 selMembers)
+  const realPrune = vm._transferPruneSelection;
+  vm._transferPruneSelection = (hashes) => {
+    vm.pruned = (Array.isArray(hashes) ? hashes : []).slice();
+    return realPrune(hashes);
+  };
   return vm;
 }
 
 const out = {};
+const okReceipt = (rows) => ({ ok: true, truth: { results: rows, summary: {}, target: "副种机" } });
 
 /* 全链异步走 async IIFE(顶层 await 会被 Node 22 模块探测重试成 ESM, require 失效) */
 (async () => {
 
-/* 结果条 = 最近推入的一条(统一收后: 进行中条先归档留在数组里, 结果另起一条) */
 const lastToast = () => vm.toasts[vm.toasts.length - 1] || null;
 
-// ---- 1. 目标侧拦下: 不存在 / 未启用 -> toast error, 不开弹窗不投递
+// ---- 1. 目标侧拦下: 不存在 / 未启用 -> toast error, 不开框不投递
 let vm = makeVm();
 vm.trTargets = [];
 await vm.transferOpen("副种机", ["h-ok"]);
@@ -229,108 +251,113 @@ vm.trTargets[0].enabled = "false";
 await vm.transferOpen("副种机", ["h-ok"]);
 out.disabled = { toasts: vm.toasts.length, modal: vm.modalCfg, api: vm.apiCalls.length };
 
-// ---- 2. 预检排除: hash 失效 + 下载管线态进 skips; 弹窗行表含将跳过/字段/路径预览/跳检警示
+// ---- 2. 预检排除 + 结构化确认框 + 结算; 回执只读机器键
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: false } };
-vm.cmdResult = { ok: true, truth: { results: [
-  { hash: "h-ok", "状态": "成功", "原因": "" },
-], summary: { success: 1, skipped: 0, failed: 0 }, target: "副种机" } };
+vm.cmdResult = okReceipt([{ hash: "h-ok", status: "success", reason: "", code: "" }]);
 await vm.transferOpen("副种机", ["h-ok", "h-dl", "h-gone"]);
 out.precheck = {
   apiPaths: vm.apiCalls.map((c) => c[0]),
   body: JSON.parse(vm.apiCalls[0][1].body),
-  title: vm.modalCfg.title,
-  labels: vm.modalCfg.details.map((d) => d.label),
-  skipRow: vm.modalCfg.details.find((d) => d.label === "将跳过"),
-  fieldsRow: vm.modalCfg.details.find((d) => d.label === "转移字段"),
-  pathRows: vm.modalCfg.details.filter((d) => d.label === "改写预览").map((d) => d.value),
-  warnRows: vm.modalCfg.details.filter((d) => d.tone === "warn").map((d) => d.label),
-  checkDefault: vm.modalCfg.checks[0].checked,
-  bodyText: vm.modalCfg.body,
-  tone: vm.modalCfg.tone, strip: vm.modalCfg.strip, wide: vm.modalCfg.wide,
+  title: vm.modalCfg.title, tone: vm.modalCfg.tone, wide: vm.modalCfg.wide,
+  hero: vm.modalCfg.hero, meta: vm.modalCfg.meta, lead: vm.modalCfg.lead,
+  chips: vm.modalCfg.chips.paths,
+  blocks: vm.modalCfg.blocks.map((b) => ({ tone: b.tone, title: b.title, note: b.note, rows: b.rows, foot: b.foot })),
+  opt: vm.modalCfg.opts[0], lock: vm.modalCfg.lock, ok: vm.modalCfg.ok, cancel: vm.modalCfg.cancel,
+  hasRecompute: typeof vm.dlgActs.recompute === "function", openModalCalls: vm.openModalCalls,
 };
 out.settleOk = {
-  icons: vm.icons,
-  toast: lastToast(),
-  cleared: vm.cleared,
+  icons: vm.icons, toast: lastToast(), pruned: vm.pruned,
+  selMembers: vm.selMembers.slice(), cleared: vm.cleared, syncCalls: vm.syncCalls,
 };
 
 // ---- 2b 纯全成(无预检排除): toast ok 档 + 删源口径文案
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: false } };
-vm.cmdResult = { ok: true, truth: { results: [
-  { hash: "h-ok", "状态": "成功", "原因": "" },
-], summary: { success: 1, skipped: 0, failed: 0 }, target: "副种机" } };
+vm.cmdResult = okReceipt([{ hash: "h-ok", status: "success", reason: "", code: "" }]);
 await vm.transferOpen("副种机", ["h-ok"]);
 out.settlePure = { toast: lastToast() };
 
-// ---- 3. 全被排除: toast 收口, 不开弹窗不投递
+// ---- 3. 全被排除: toast 收口, 不开框不投递
 vm = makeVm();
 await vm.transferOpen("副种机", ["h-dl", "h-gone"]);
 out.allExcluded = { toasts: vm.toasts.length, modal: vm.modalCfg, api: vm.apiCalls.length };
 
-// ---- 4. 取消 = 零副作用
+// ---- 4. 取消 = 零副作用(仍走过 _dlgOpen, 但页脚取消 resolve false)
 vm = makeVm();
-vm.confirmRes = null;
+vm.dlgRes = false;
 await vm.transferOpen("副种机", ["h-ok"]);
-out.cancelled = { api: vm.apiCalls.length, icons: Object.keys(vm.icons).length };
+out.cancelled = { api: vm.apiCalls.length, icons: Object.keys(vm.icons).length, opened: !!vm.modalCfg };
 
-// ---- 5. keep_source 勾选: 载荷带 keep_source, 结算不清选中集; 部分失败 toast error
+// ---- 5. 偏好锁三态 + 用户显式勾选覆盖锁定值(显式 > 锁定 > 内置默认不保留)
+const lockCases = {};
+for (const [label, pref, flip] of [
+  ["unlocked", null, false], ["lockedOn", true, false], ["lockedOff", false, false],
+  ["overrideOn", false, true], ["overrideOff", true, true],
+]) {
+  const x = makeVm({ pref });
+  if (flip) x.onDlgOpen = (spec) => {
+    spec.opts[0].checked = !spec.opts[0].checked;
+    spec.dlgActs.recompute(spec);
+  };
+  x.cmdResult = okReceipt([{ hash: "h-ok", status: "success", reason: "", code: "" }]);
+  await x.transferOpen("副种机", ["h-ok"]);
+  lockCases[label] = {
+    checked: x.modalCfg.opts[0].checked, lockValue: x.modalCfg.lock.value,
+    body: JSON.parse(x.apiCalls[0][1].body), prefKey: x.prefReads[0],
+    pruned: x.pruned.slice(), selMembers: x.selMembers.slice(),
+  };
+}
+out.lock = lockCases;
+
+// ---- 6. 结构化分流: 中文键故意与 status 反着给, 以 status 为准
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: true } };
-vm.cmdResult = { ok: true, truth: { results: [
-  { hash: "h-ok", "状态": "成功", "原因": "" },
-  { hash: "h-up", "状态": "失败", "原因": "源 .torrent 导出失败" },
-], summary: { success: 1, skipped: 0, failed: 1 }, target: "副种机" } };
-await vm.transferOpen("副种机", ["h-ok", "h-up", "h-dl"]);
-out.keepSource = {
-  body: JSON.parse(vm.apiCalls[0][1].body),
-  icons: vm.icons,
-  toast: lastToast(),
-  cleared: vm.cleared,
+vm.cmdResult = okReceipt([
+  { hash: "h-ok", status: "success", "状态": "失败", reason: "机器成功", "原因": "中文失败", code: "" },
+  { hash: "h-up", status: "failed", "状态": "成功", reason: "机器失败", "原因": "中文成功", code: "add_failed" },
+]);
+await vm.transferOpen("副种机", ["h-ok", "h-up"]);
+out.structured = {
+  icons: vm.icons, pruned: vm.pruned, selMembers: vm.selMembers.slice(), toast: lastToast(),
 };
 
-// ---- 6. 全跳过(部分成功 + 跳过): toast timeout 档
+// ---- 7. 部分失败 + 源删除失败: 只 prune 成功且源已删行, 不清全部选择
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: false } };
-vm.cmdResult = { ok: true, truth: { results: [
-  { hash: "h-ok", "状态": "成功", "原因": "" },
-  { hash: "h-up", "状态": "跳过", "原因": "目标已存在" },
-], summary: { success: 1, skipped: 1, failed: 0 }, target: "副种机" } };
-await vm.transferOpen("副种机", ["h-ok", "h-up"]);
-out.partialSkip = { toast: lastToast(), iconUp: vm.icons["h-up"] };
+vm.cmdResult = okReceipt([
+  { hash: "h-ok", status: "success", reason: "", code: "" },
+  { hash: "h-up", status: "failed", reason: "导出失败", code: "export_failed" },
+  { hash: "h-dl", status: "success", reason: "源删除失败, 源已保留", code: "source_delete_failed" },
+  { hash: "h-gone", status: "skipped", reason: "目标已存在", code: "duplicate" },
+]);
+await vm.transferOpen("副种机", ["h-ok", "h-up", "h-dl", "h-gone"]);
+out.partial = {
+  icons: vm.icons, pruned: vm.pruned, selMembers: vm.selMembers.slice(),
+  cleared: vm.cleared, syncCalls: vm.syncCalls, toast: lastToast(),
+};
 
-// ---- 7. truth 缺失: ok 回执无 results -> 全批 warn(不谎称成功); 命令失败 -> 全批 error
+// ---- 8. truth 缺失: ok 回执无 results -> 全批 warn; 命令失败 -> 全批 error
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: false } };
 vm.cmdResult = { ok: true, truth: {} };
 await vm.transferOpen("副种机", ["h-ok"]);
 out.noTruth = { icons: vm.icons, toast: lastToast() };
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: false } };
 vm.cmdResult = { ok: false, error: "转移目标未启用: 副种机" };
 await vm.transferOpen("副种机", ["h-ok"]);
 out.cmdFail = { icons: vm.icons, toast: lastToast() };
 
-// ---- 8. 发送失败: POST 抛错不误挂 pending 图标 + toast error
+// ---- 9. 发送失败: POST 抛错不误挂 pending + toast error + 单飞闸复位
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: false } };
 vm.apiShouldThrow = true;
 await vm.transferOpen("副种机", ["h-ok"]);
 out.sendFail = { icons: vm.icons, log: vm.iconLog.slice(), toast: lastToast(), running: vm._transferRunning };
 
-// ---- 9. 单飞闸: 执行中重复 transferOpen 直接返回(不开弹窗不投递)
+// ---- 10. 单飞闸: 执行中重复 transferOpen 直接返回
 vm = makeVm();
 vm._transferRunning = true;
 await vm.transferOpen("副种机", ["h-ok"]);
 out.singleFlight = { modal: vm.modalCfg, api: vm.apiCalls.length };
 
-// ---- 10. 两段可见(S2-b): POST 返回后受理段 pending「后台验证中」 -> 终态才结算三件套
+// ---- 11. 两段可见: POST 返回后受理段 pending -> 终态才结算三件套
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: false } };
-vm.cmdResult = { ok: true, truth: { results: [
-  { hash: "h-ok", "状态": "成功", "原因": "" },
-], summary: { success: 1, skipped: 0, failed: 0 }, target: "副种机" } };
+vm.cmdResult = okReceipt([{ hash: "h-ok", status: "success", reason: "", code: "" }]);
 const seen = {};
 vm.waitCmd = (cmdId, ms) => {
   seen.cmdId = cmdId; seen.ms = ms;
@@ -344,12 +371,9 @@ out.twoHop = {
   apiPaths: vm.apiCalls.map((c) => c[0]),
 };
 
-// ---- 11. 双跳竞态(S2): 终态先记账, 后到的受理段渲染不得降级已结算行
+// ---- 12. 双跳竞态: 终态先记账, 后到的受理段不降级已结算行
 vm = makeVm();
-vm.confirmRes = { checks: { keep_source: false } };
-vm.cmdResult = { ok: true, truth: { results: [
-  { hash: "h-ok", "状态": "成功", "原因": "" },
-], summary: { success: 1, skipped: 0, failed: 0 }, target: "副种机" } };
+vm.cmdResult = okReceipt([{ hash: "h-ok", status: "success", reason: "", code: "" }]);
 const cap = {};
 vm._transferRenderAccepted = (s, settled, ms) => {
   cap.acceptSet = settled;
@@ -361,13 +385,10 @@ vm._transferSettleIcon = (settled, h, k, r) => {
 };
 await vm.transferOpen("副种机", ["h-ok"]);
 const beforeLate = JSON.parse(JSON.stringify(vm.icons["h-ok"]));
-// 强制反序: 终态已结算后再来一次受理段渲染(真实流里渲染先于 waitCmd), 验幂等
 M._transferRenderAccepted.call(vm, ["h-ok"], cap.settleSet, 40000);
 out.race = {
   sameSet: cap.acceptSet === cap.settleSet,
-  settled: [...cap.settleSet],
-  before: beforeLate,
-  after: { ...vm.icons["h-ok"] },
+  settled: [...cap.settleSet], before: beforeLate, after: { ...vm.icons["h-ok"] },
   log: vm.iconLog.slice(),
 };
 
@@ -378,7 +399,7 @@ console.log(JSON.stringify(out));
 
 
 def test_tf_open_flow_vm_probe():
-    """node 真 vm 桩跑 transferOpen 全链: 预检/弹窗/载荷/结算三件套/单飞闸/两段可见/双跳幂等"""
+    """node 真 vm 桩跑 transferOpen 全链: 预检/结构化确认框/载荷/结算机器键分流/prune/单飞闸/双跳幂等"""
     node = shutil.which("node")
     if not node:
         return
@@ -388,63 +409,92 @@ def test_tf_open_flow_vm_probe():
     assert rep["noTarget"] == {"toasts": 1, "modal": None, "api": 0}, rep["noTarget"]
     assert rep["disabled"]["toasts"] == 1 and not rep["disabled"]["modal"] and rep["disabled"]["api"] == 0
 
-    # ---- 2. 预检排除 + 明细行表: 只投递放行的 h-ok; 弹窗四类行齐备
+    # ---- 2. 预检排除 + 结构化确认框: 只投递放行的 h-ok, 框内四段齐备且不再走 _openModal
     pc = rep["precheck"]
     assert pc["apiPaths"][0] == "/api/transfer/run", pc["apiPaths"]
     # 结算后的列表态刷新走真实现 transferTargetsReload(经 api 拉 /api/config) —— 桩被
     # mixin 真方法覆盖是探针形态使然, 这里就认"结算后确有一次配置拉取"为刷新证据
     assert "/api/config" in pc["apiPaths"], pc["apiPaths"]
-    assert pc["body"] == {"target_id": "副种机", "hashes": ["h-ok"]}, (f"预检排除的 hash 不得进投递载荷: {pc['body']}")
-    assert "副种机" in pc["title"] and "qBittorrent" in pc["labels"][0] or pc["labels"][0] == "目标"
-    assert pc["skipRow"] and "2 个" in pc["skipRow"]["value"], pc["skipRow"]
-    assert pc["fieldsRow"] and "分类" in pc["fieldsRow"]["value"] and "标签" not in pc["fieldsRow"]["value"], pc["fieldsRow"
-                                                                                                            ]
-    assert pc["pathRows"] == ["/downloads/a -> /data/a"], pc["pathRows"]
-    assert "跳检警示" in pc["warnRows"] and "将跳过" in pc["warnRows"], pc["warnRows"]
-    assert pc["checkDefault"] is False, "「仅本次保留源种子」默认不勾(D1)"
-    assert "不动任何数据文件" in pc["bodyText"], "弹窗文案必须体现「转移只移任务不动数据」"
-    assert pc["tone"] == "warn" and pc["strip"] is True and pc["wide"] is True
+    assert pc["body"] == {"target_id": "副种机", "hashes": ["h-ok"]}, f"预检排除的 hash 不得进投递载荷: {pc['body']}"
+    assert pc["title"] == "转移到「副种机」" and pc["tone"] == "danger" and pc["wide"] is True, pc
+    assert pc["hero"] == {"kind": "count", "text": "1 个种子"}, pc["hero"]
+    assert pc["meta"][0] == "目标「副种机」(qBittorrent)" and "分类" in pc["meta"][1], pc["meta"]
+    assert pc["chips"] == ["/downloads/a -> /data/a"], pc["chips"]
+    kinds = [(b["tone"], b["title"]) for b in pc["blocks"]]
+    assert ("warn", "将跳过") in kinds and ("warn", "跳检警示") in kinds and ("info", "路径映射") in kinds, kinds
+    skip = [b for b in pc["blocks"] if b["title"] == "将跳过"][0]
+    assert skip["note"] == "2 个" and len(skip["rows"]) == 2, skip  # 理由去重(两个不同原因)
+    pathblk = [b for b in pc["blocks"] if b["title"] == "路径映射"][0]
+    assert any("规则" in r["text"] for r in pathblk["rows"]), pathblk  # 规则不丢
+    assert pc["opt"]["key"] == "keep" and pc["opt"]["checked"] is False, pc["opt"]
+    assert pc["lock"] == {"pref": "autoqb.ui.transferKeepSource", "value": None}, pc["lock"]
+    assert pc["ok"] == {"text": "开始转移"} and pc["cancel"] == "取消", pc
+    assert "不动任何数据文件" in pc["lead"], pc["lead"]
+    assert pc["hasRecompute"] is True and pc["openModalCalls"] == 0, "结构化框必须带 recompute 且不复用旧 _openModal"
 
-    # ---- 2. 结算: 行内图标 + toast(预检排除的 2 个计入跳过数 -> timeout 档) + 清选中集
+    # ---- 2/2b. 结算: 图标 + toast + 只 prune 成功行, 不全清
     so = rep["settleOk"]
     assert so["icons"]["h-ok"]["kind"] == "ok", so["icons"]
     assert so["toast"]["kind"] == "timeout" and "成功 1, 跳过 2" in so["toast"]["text"], so["toast"]
-    assert so["cleared"] == 1, so
-    # ---- 2b 纯全成: ok 档 + 删源口径文案
-    assert rep["settlePure"]["toast"]["kind"] == "ok", rep["settlePure"]["toast"]
+    assert so["pruned"] == ["h-ok"] and so["selMembers"] == ["h-dl", "h-up", "h-gone"], so
+    assert so["cleared"] == 0, "结算不得调用 clearSelection 全清"  # 旧全清已废止
+    assert so["syncCalls"] == 1, "成员变了须回扫 _selSyncGroups"
+    assert rep["settlePure"]["toast"]["kind"] == "ok"
     assert "数据文件未动" in rep["settlePure"]["toast"]["text"], rep["settlePure"]["toast"]
 
     # ---- 3. 全被排除 / 4. 取消零副作用
     assert rep["allExcluded"]["toasts"] == 1 and not rep["allExcluded"]["modal"] and rep["allExcluded"]["api"] == 0
-    assert rep["cancelled"]["api"] == 0 and not rep["cancelled"]["icons"]
+    ca = rep["cancelled"]
+    assert ca["api"] == 0 and not ca["icons"] and ca["opened"] is True, ca  # 开过框但页脚取消
 
-    # ---- 5. keep_source: 载荷透传 + 部分失败 error toast + 不清选中集
-    ks = rep["keepSource"]
-    assert ks["body"]["keep_source"] is True, ks["body"]
-    assert ks["icons"]["h-ok"]["kind"] == "ok" and ks["icons"]["h-up"]["kind"] == "error", ks["icons"]
-    assert ks["icons"]["h-up"]["msg"] == "源 .torrent 导出失败", ks["icons"]
-    assert ks["toast"]["kind"] == "error" and "失败 1" in ks["toast"]["text"], ks["toast"]
-    assert ks["cleared"] == 0, "keep_source 勾选时不得清选中集(源任务保留)"
+    # ---- 5. 锁三态 + 显式覆盖(显式 > 锁定 > 内置默认不保留)
+    lk = rep["lock"]
+    assert lk["unlocked"]["checked"] is False and lk["unlocked"]["lockValue"] is None
+    assert "keep_source" not in lk["unlocked"]["body"], lk["unlocked"]["body"]
+    assert lk["lockedOn"]["checked"] is True and lk["lockedOn"]["lockValue"] is True
+    assert lk["lockedOn"]["body"]["keep_source"] is True, lk["lockedOn"]["body"]
+    assert lk["lockedOff"]["checked"] is False and lk["lockedOff"]["lockValue"] is False
+    assert "keep_source" not in lk["lockedOff"]["body"], lk["lockedOff"]["body"]
+    assert lk["overrideOn"]["checked"] is True and lk["overrideOn"]["body"]["keep_source"] is True, lk["overrideOn"]
+    assert lk["overrideOff"]["checked"] is False and "keep_source" not in lk["overrideOff"]["body"], lk["overrideOff"]
+    assert all(v["prefKey"] == "autoqb.ui.transferKeepSource" for v in lk.values()), lk
+    # 保留源种子(keep_source=true)结算跳过 prune, 选择集整批保留; 不保留源则 prune 掉成功行 h-ok
+    for keep_label in ("lockedOn", "overrideOn"):
+        assert lk[keep_label]["pruned"] == [], lk[keep_label]
+        assert lk[keep_label]["selMembers"] == ["h-ok", "h-dl", "h-up", "h-gone"], lk[keep_label]
+    for drop_label in ("unlocked", "lockedOff", "overrideOff"):
+        assert lk[drop_label]["pruned"] == ["h-ok"], lk[drop_label]
+        assert lk[drop_label]["selMembers"] == ["h-dl", "h-up", "h-gone"], lk[drop_label]
 
-    # ---- 6. 部分跳过: timeout 档 + 跳过图标 warn
-    assert rep["partialSkip"]["toast"]["kind"] == "timeout", rep["partialSkip"]["toast"]
-    assert rep["partialSkip"]["iconUp"]["kind"] == "warn"
+    # ---- 6. 中文键故意反着给: 以 status 为准
+    st = rep["structured"]
+    assert st["icons"]["h-ok"]["kind"] == "ok" and st["icons"]["h-ok"]["msg"] == "机器成功", st["icons"]
+    assert st["icons"]["h-up"]["kind"] == "error" and st["icons"]["h-up"]["msg"] == "机器失败", st["icons"]
+    assert st["pruned"] == ["h-ok"] and st["selMembers"] == ["h-dl", "h-up", "h-gone"], st
 
-    # ---- 7. truth 缺失两兜底都不谎称成功
+    # ---- 7. 部分失败 + 源删除失败: 只移除成功且源已删行, 失败/跳过/源未删保持选中
+    pt = rep["partial"]
+    assert pt["icons"]["h-ok"]["kind"] == "ok" and pt["icons"]["h-up"]["kind"] == "error", pt["icons"]
+    assert pt["icons"]["h-dl"]["kind"] == "ok" and pt["icons"]["h-gone"]["kind"] == "warn", pt["icons"]
+    assert pt["pruned"] == ["h-ok"], pt
+    assert pt["selMembers"] == ["h-dl", "h-up", "h-gone"], pt
+    assert pt["cleared"] == 0 and pt["syncCalls"] == 1, pt
+
+    # ---- 8. truth 缺失两兜底都不谎称成功
     assert rep["noTruth"]["icons"]["h-ok"]["kind"] == "warn", rep["noTruth"]["icons"]
     assert rep["noTruth"]["toast"]["kind"] == "timeout"
     assert rep["cmdFail"]["icons"]["h-ok"]["kind"] == "error", rep["cmdFail"]["icons"]
     assert rep["cmdFail"]["toast"]["kind"] == "error" and "未启用" in rep["cmdFail"]["toast"]["text"]
 
-    # ---- 8. 发送失败: POST 抛错从未渲染 pending(不撤销不落红谎报) + 单飞闸复位
+    # ---- 9. 发送失败: POST 抛错从未渲染 pending + 单飞闸复位
     sf = rep["sendFail"]
     assert sf["icons"].get("h-ok", {}).get("kind", "") == "" and sf["log"] == [], sf
     assert sf["toast"]["kind"] == "error" and sf["running"] is False
 
-    # ---- 9. 单飞闸
+    # ---- 10. 单飞闸
     assert rep["singleFlight"] == {"modal": None, "api": 0}, rep["singleFlight"]
 
-    # ---- 10. 两段可见: POST 返回后受理段 pending「后台验证中」, 终态回执才结算三件套
+    # ---- 11. 两段可见: POST 返回后受理段 pending, 终态回执才结算三件套
     th = rep["twoHop"]
     assert th["atWait"]["cmdId"] == "c1", th["atWait"]
     aw = th["atWait"]["icons"]["h-ok"]
@@ -453,7 +503,7 @@ def test_tf_open_flow_vm_probe():
     assert th["icons"]["h-ok"]["kind"] == "ok", th["icons"]
     assert th["toast"]["kind"] == "ok" and "/api/config" in th["apiPaths"], th
 
-    # ---- 11. 双跳竞态幂等: 两段共用同一 settled, 迟到受理段不降级已结算行
+    # ---- 12. 双跳竞态幂等: 两段共用同一 settled, 迟到受理段不降级已结算行
     rc = rep["race"]
     assert rc["sameSet"] is True, "受理段与终态段未共用本批 settled 集合"
     assert rc["settled"] == ["h-ok"], rc["settled"]
@@ -491,17 +541,40 @@ def test_tf_wiring_static():
     assert "window.AQB_TRANSFER_FIELDS" in tf and "window.AQB_TRANSFER_TYPE_LABELS" in tf, (
         "transfer_flow.js 未从挂载面取字段/类型标签"
     )
-    # 弹窗复用 _openModal(不新增 tpl 分片); 结算三件套走单点; S2 两段渲染/结算成对共用 settled
+    # 明细走结构化框 _dlgOpen(§08 transferVm, 不新增 tpl 分片); 结算三件套走单点;
+    # S2 两段渲染/结算成对共用 settled; 选择增量收口走 _transferPruneSelection
     for needle in (
-        "_openModal", "setRowIcon", "waitCmd", "_finishToast", "/api/transfer/run", "_transferRenderAccepted",
-        "_transferSettleIcon", "后台验证中"
+        "_dlgOpen",
+        "dlgActs",
+        "recompute",
+        "_dlgPrefRead",
+        "setRowIcon",
+        "waitCmd",
+        "_finishToast",
+        "/api/transfer/run",
+        "_transferRenderAccepted",
+        "_transferSettleIcon",
+        "后台验证中",
+        "_transferPruneSelection",
+        "source_delete_failed",
     ):
-        assert needle in tf, f"transfer_flow.js 缺 {needle}(四段式接线断裂)"
+        assert needle in tf, f"transfer_flow.js 缺 {needle}(四段式/结构化接线断裂)"
+    confirm_body = tf[tf.index("async _transferConfirm("):]
+    confirm_body = confirm_body[:confirm_body.index("    /* 执行段 + 结算段")]
+    assert "_openModal" not in confirm_body, "_transferConfirm 不得再复用旧 _openModal"
+    assert "tone: \"danger\"" in confirm_body and "kind: \"count\"" in confirm_body, "D11 tone/hero 漂移"
     # 受理段只在 POST 返回后渲染: pending 图标 SET 不得出现在 this.api(...) 之前
     exec_body = tf[tf.index("async _transferExec("):]
     assert "this.api(\"/api/transfer/run\"" in exec_body
     assert exec_body.index("this._transferRenderAccepted(") > exec_body.index("this.api(\"/api/transfer/run\""), \
         "受理段不得在 POST 之前渲染"
+    # 结算只读机器键: 中文键在回执里但前端按 status/code 分流, 不得出现中文取值词
+    for bad in ('it["状态"]', 'it["原因"]', 'label === "成功"', 'label === "失败"'):
+        assert bad not in exec_body, f"_transferExec 不得读中文状态键/词: {bad}"
+    for good in ("it.status", "it.reason", "it.code", "status === \"success\"", "status === \"failed\""):
+        assert good in exec_body, f"_transferExec 缺结构化字段: {good}"
+    assert "this.clearSelection(" not in exec_body, "结算不得调用 clearSelection 全清选中集"
+    assert "this._transferPruneSelection(" in exec_body, "结算须走增量 prune"
 
 
 def test_tf_backend_no_accept_signal_guard():
