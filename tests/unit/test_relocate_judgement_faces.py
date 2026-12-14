@@ -35,6 +35,21 @@ def _spy(monkeypatch):
     return calls
 
 
+def _spy_foreign(monkeypatch):
+    """钉住 foreign B1 独立同组权威(issue 26-12-14-2023): 证明 foreign 面判据来源
+    是 foreign_same_group_of, 不再消费删链门 alias_dependency_of(两面语义已拆开)。"""
+    real = ru.foreign_same_group_of
+    calls = []
+
+    def wrapped(*args, **kwargs):
+        verdict = real(*args, **kwargs)
+        calls.append((args, verdict))
+        return verdict
+
+    monkeypatch.setattr(ru, "foreign_same_group_of", wrapped)
+    return calls
+
+
 def _job_dir(**kw):
     base = dict(
         job_id="jr-ebead437e180",
@@ -86,8 +101,11 @@ def test_chain_gate_deps_consumes_authority(tmp_path, monkeypatch):
 
 
 def test_foreign_gate_pass_consumes_authority(monkeypatch):
-    calls = _spy(monkeypatch)
-    job = _job_dir()
+    """foreign B1 判据来源 = 独立权威 foreign_same_group_of(issue 26-12-14-2023);
+    与删链门权威 alias_dependency_of 已拆开 —— 这里钉住 foreign 不再消费后者。"""
+    calls = _spy_foreign(monkeypatch)
+    # dir job: 内容根 = scope=SRC/Mingming; plan.files 带同组文件名供交集判定
+    job = _job_dir(plan={"form": "dir_alias", "files": [["a.mkv", 10]]})
 
     class Harness(ForeignMixin):
         def get_job(self, _job_id):
@@ -106,30 +124,34 @@ def test_foreign_gate_pass_consumes_authority(monkeypatch):
         location=DST,
     )
     assert h._foreign_gate_pass(types.SimpleNamespace(save_path=SRC, hash="FL"), hit) is False
-    assert calls and calls[-1][1]["reason_code"] == ru.DEP_DIR_SIBLING
-    h._file_map = lambda _rec, _client: {"Mingming/a.mkv": 1}
+    assert calls and calls[-1][1]["reason_code"] == ru.FSG_SIBLING_ROOT  # 目录兄弟: 内容根不等
+    h._file_map = lambda _rec, _client: {"Mingming/a.mkv": 1}  # 内容根=SRC/Mingming=scope, 撞 plan a.mkv
     assert h._foreign_gate_pass(types.SimpleNamespace(save_path=SRC, hash="FL"), hit) is True
-    assert calls[-1][1]["depends"] is True
+    assert calls[-1][1]["same_group"] is True
 
 
 def test_foreign_gate_pass_file_links_flat_scope_filters_sibling(monkeypatch):
-    """file_links 平铺退化 job(scope 等于 src)回归(issue 26-12-13-1924): 旧版硬编码 dir 视图
-    在权威 dir 分支把同根异内容兄弟种子判 dir_redirect 全放行 D4; 修后按真实 file 形态裁决,
-    兄弟 file_no_intersect 滤掉、真同内容撞 alias_paths 过门、清单不可得保守放行。"""
-    calls = _spy(monkeypatch)
-    # 真机形态: src=scope=R:/Download/PTing5, alias_paths 只有一个平铺 zip
+    """file_links 平铺退化 job(scope 等于 src)兄弟种子滤掉(issue 26-12-13-1924 +
+    26-12-14-2023): foreign B1 走独立同组权威, 目录兄弟按内容根不等滤掉、平铺兄弟按
+    plan 文件名无交集滤掉、真同内容撞 plan 过门、清单不可得保守放行。plan.files 是
+    稳定账面(收官不清), 不依赖会被清空的 alias_paths —— 覆盖 done+空 alias_paths 形态。"""
+    calls = _spy_foreign(monkeypatch)
+    # 真机形态: src=scope=R:/Download/PTing5, plan 只有一个平铺 zip(alias_paths 是否空无关)
     zip_name = "[非人哉][一汪空气X分子互动][Chap.0001-Chap.1035].zip"
     sibling = "三个女人一台戏（77集）梅洋&云歌等 - SKIT"
     job = _job(
         job_id="jr-03fb5d55bbf1",
-        phase=ru.PHASE_ARMED,
+        phase=ru.PHASE_DONE,  # done job: 收官清空 alias_paths —— 第 6 次复发的真实形态
         hashes=("HA", "HB"),
         src="R:/Download/PTing5",
         dst="R:/Download/待删",
         scope="R:/Download/PTing5",  # 平铺退化: scope 恰等 src
         alias_kind="file",
-        alias_paths=(f"R:/Download/PTing5/{zip_name}", ),
-        plan={"form": "file_links"},
+        alias_paths=(),  # done 收官已清空 —— 新判据不依赖它
+        plan={
+            "form": "file_links",
+            "files": [[zip_name, 692359925]]
+        },
     )
 
     class Harness(ForeignMixin):
@@ -149,15 +171,20 @@ def test_foreign_gate_pass_file_links_flat_scope_filters_sibling(monkeypatch):
     )
     rec = types.SimpleNamespace(save_path=job.src, hash="FL")
 
-    # 1. 同根异内容兄弟种子(文件在子目录): 必须滤掉, 不再误记 mismatch
+    # 1. 同根异内容兄弟种子(文件在子目录): 内容根在子段 != scope -> 滤掉, 不再误记 mismatch
     h._file_map = lambda _rec, _client: {f"{sibling}/EP01.mkv": 1}
     assert h._foreign_gate_pass(rec, hit) is False
-    assert calls[-1][1]["reason_code"] == ru.DEP_FILE_NO_INTERSECT
+    assert calls[-1][1]["reason_code"] == ru.FSG_SIBLING_ROOT
 
-    # 2. 真同内容种子(撞 alias_paths 的平铺 zip): 仍过门进 D4 清单比对
+    # 1b. 平铺兄弟(同内容根 scope==src, 但文件名与 plan 无交集): 也必须滤掉
+    h._file_map = lambda _rec, _client: {"[完全不同][另一个作品].zip": 123}
+    assert h._foreign_gate_pass(rec, hit) is False
+    assert calls[-1][1]["reason_code"] == ru.FSG_SIBLING_FLAT
+
+    # 2. 真同内容种子(撞 plan.files 的平铺 zip): 仍过门进 D4 清单比对
     h._file_map = lambda _rec, _client: {zip_name: 692359925}
     assert h._foreign_gate_pass(rec, hit) is True
-    assert calls[-1][1]["reason_code"] == ru.DEP_FILE_INTERSECT
+    assert calls[-1][1]["reason_code"] == ru.FSG_SAME_ROOT_NAME
 
     # 3. 清单不可得: 保守放行(宁拦勿漏), 与旧口径一致。空表在 foreign_gate_passes
     #    前置早退(不进权威), 所以不断言 reason_code —— 只断言放行的行为契约。
@@ -166,9 +193,16 @@ def test_foreign_gate_pass_file_links_flat_scope_filters_sibling(monkeypatch):
 
 
 def test_foreign_gate_pass_inherited_file_entry_not_shadowed_by_owner_plan(monkeypatch):
-    """评审 F1: dir owner 的继承条目 alias_kind 空靠 alias_paths 兜底为 file,
-    视图不能塞 owner.plan.form(dir_alias)把条目误裁成 dir 重演 scope==src 回归。"""
-    calls = _spy(monkeypatch)
+    """评审 F1 继承面在新判据下的等价保障(issue 26-12-14-2023 + 评审 finding): 命中继承
+    条目时, B1 的 scope 必须取**条目自身**(SRC)而非 owner 的 scope(SRC/Group); 且继承
+    条目无独立 files 账面, 文件名集须从条目自身冻结的 alias_paths 派生(收官不清), 不能
+    读 owner.plan.form(files 缺失会走 FSG_UNAVAILABLE 保守放行, 异名兄弟重进 D4)。
+    真同内容 zip 必须走 FSG_SAME_ROOT_NAME(文件名交集)过门 —— 同时钉住 scope 取数来源
+    与文件名集来源, 任一回退(误用 owner scope / 不派生 plan.files)本用例必红。
+    继承条目 alias_kind 用空串(历史账 alias_paths 兜底形态, 旧权威同款兜底)—— 派生守
+    卫若只认 kind=="file" 而漏掉空 kind, 平铺异名兄弟会走 FSG_UNAVAILABLE 放行(评审 r2
+    finding), 故另钉一条平铺异名兄弟必被 FSG_SIBLING_FLAT 滤掉。"""
+    calls = _spy_foreign(monkeypatch)
     zip_name = "movie.zip"
     sibling = "sibling-show"
     owner = _job(
@@ -177,23 +211,26 @@ def test_foreign_gate_pass_inherited_file_entry_not_shadowed_by_owner_plan(monke
         hashes=("HA", ),
         src="R:/direct-owner",
         dst="T:/done",
-        scope="R:/direct-owner/Group",
-        alias_kind="dir",  # owner 是目录别名
+        scope="R:/direct-owner/Group",  # owner scope(与命中面不同)
+        alias_kind="dir",
         alias_paths=("R:/direct-owner/Group/link", ),
         plan={
-            "form":
-                "dir_alias",  # owner.plan.form = dir_alias
+            "form": "dir_alias",
             "inherited":
                 (
                     {
                         "job_id": "prev",
                         "src": SRC,  # 继承条目旧根 = 命中面
                         "dst": DST,
-                        "scope": SRC,  # 平铺退化: scope 恰等 src
-                        "alias_kind": "",  # 历史账: kind 空
-                        "alias_paths": (f"{SRC}/{zip_name}", ),  # 靠 alias_paths 兜底为 file
+                        "scope": SRC,  # 条目自身 scope(平铺退化) —— B1 必须取它而非 owner scope
+                        "alias_kind": "",  # 历史账: kind 空但 alias_paths 非空 -> 兜底 file
+                        "alias_paths": (f"{SRC}/{zip_name}", ),
                     },
                 ),
+            # owner 自己的 files(干扰项): 继承条目不得误用它判同组 —— 文件名集应从条目
+            # 自身 alias_paths 派生。owner 与条目撞同一个 zip 名, 若误用 owner.plan 也会
+            # 命中, 故另靠 alias_paths 派生断言(reason + 传入 plan_files)钉住真正来源。
+            "files": [[zip_name, 1]],
         },
     )
 
@@ -214,13 +251,22 @@ def test_foreign_gate_pass_inherited_file_entry_not_shadowed_by_owner_plan(monke
     )
     rec = types.SimpleNamespace(save_path=SRC, hash="FI")
 
-    # 兄弟种子(异内容根)必须滤掉 —— 若视图误带 owner.plan.form=dir_alias,
-    # 权威会按 dir 前缀包含把 landing=save_path/sibling 判 dir_redirect 误放行。
+    # 兄弟种子(异内容根)滤掉 —— scope 取条目自身 SRC, 候选内容根 SRC/sibling != SRC
     h._file_map = lambda _rec, _client: {f"{sibling}/a.mkv": 1}
     assert h._foreign_gate_pass(rec, hit) is False
-    assert calls[-1][1]["reason_code"] == ru.DEP_FILE_NO_INTERSECT
-    assert calls[-1][1]["form"] == "file"  # 条目靠 alias_paths 兜底成 file, 未被 owner 覆盖
+    assert calls[-1][1]["reason_code"] == ru.FSG_SIBLING_ROOT
 
-    # 真同内容(撞继承条目 alias_paths)仍过门。
+    # 真同内容(内容根=SRC=条目 scope): 若 scope 误取 owner 的 SRC/Group 会 False 误丢, 这里必须 True
     h._file_map = lambda _rec, _client: {zip_name: 1}
     assert h._foreign_gate_pass(rec, hit) is True
+    # 钉住文件名来源: 必须走 alias_paths 派生的文件名集交集, 而非 plan 空的 FSG_UNAVAILABLE
+    # 保守放行。删掉继承条目的 alias_paths 或改走 owner.plan, 本断言必红。
+    assert calls[-1][1]["reason_code"] == ru.FSG_SAME_ROOT_NAME
+    # 派生文件名直接可见: 传入权威的 plan_files 应含 alias_paths 的 basename(zip_name)
+    assert zip_name in [str(x).rsplit("/", 1)[-1] for x in (calls[-1][0][3] or ())]
+    # 空 kind 历史账形态的平铺异名兄弟(内容根=SRC=scope, 但文件名不在派生清单): 必须
+    # FSG_SIBLING_FLAT 滤掉。若派生守卫只认 kind=="file" 漏掉空 kind, plan 空会走
+    # FSG_UNAVAILABLE 保守放行 True, 本断言必红(r2 finding 守阵)。
+    h._file_map = lambda _rec, _client: {"another-show.zip": 1}
+    assert h._foreign_gate_pass(rec, hit) is False
+    assert calls[-1][1]["reason_code"] == ru.FSG_SIBLING_FLAT

@@ -353,10 +353,16 @@ def _env(*, enabled=True, foreign=True, dry_run=False, data_dir=None):
 
 
 def _seed(match=True, h="HX"):
-    """命中旧根的种子文件表(默认与 PLAN_FILES 一致; match=False 给不一致清单)"""
+    """命中旧根的种子文件表(默认与 PLAN_FILES 一致; match=False 给不一致清单)
+
+    match=False 刻意保留**同名不同大小**: D4 mismatch 的语义是「同内容根目录下内容
+    不一致」(同名文件被重加成不同版本/大小), 文件名相交才进 D4; 改用异名(other.bin)
+    会被 B1 同组识别判「异内容兄弟」静默丢弃(issue 26-12-14-2023 根治后的正确行为),
+    那就测不到终态清理后 mismatch 重落这条线了。
+    """
     if match:
         return [_fake_file("f.bin", 10)]
-    return [_fake_file("other.bin", 99)]
+    return [_fake_file("f.bin", 99)]
 
 
 def _done_job(mod, jid="jd", src=OLD, dst=NEW, updated_at=100.0):

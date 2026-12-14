@@ -58,6 +58,11 @@ recurrence_log:
       等价于又退回 save_path 等值即组内 —— 守阵 test_relocate_judgement_faces/gate 与真机 RM04-41
       全建在 dir+scope 为 src 子段, 没覆盖 file_links+scope==src 这一格, 真值表穷举虽列了平铺形态但 dir 视图把形态维度抹掉了,
       静态禁令只查裸写 save_path 等值不查伪造 view 的 alias_kind'
+  - date: '2026-12-14'
+    why: '第6踩: 93d0bbaf9(12-14)只清存量未改判据; 2211判据单点化把foreign B1收编去消费删链门依赖权威alias_dependency_of,
+      done job收官清空alias_paths后file分支files_unavailable保守depends=True放穿B1, PTing5根下35条异内容兄弟种子重落mismatch(首见12-14
+      01:07/20:08)。守阵RM04-43只建armed+非空alias_paths盲区内的PASS, 真机 job jr-302518c95af6(phase=done,
+      alias_paths=[])形态从未覆盖; 判据单点化把两个不同语义(删链门安全保守 vs foreign识别精确)强行统一, 静态禁令只查裸写save_path等值不查语义错配'
 notes: '[文件头]
 
   # save_path 等值判据把同保存根兄弟目录种子当组内

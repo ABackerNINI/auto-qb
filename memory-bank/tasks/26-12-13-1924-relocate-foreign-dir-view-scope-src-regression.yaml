@@ -83,5 +83,10 @@ events:
   step: ''
   from: ''
   to: issue 26-12-13-1924 回写存量 mismatch 自愈与 RM04-44/43/23/24 真机复验
+- time: 2026-12-14 20:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '26-12-14 根治轮反向补链: issue 26-12-13-1924 doc-refs 增加新 plan 26-12-14-2024 关联, 仅认领链补链, 旧 task 结论与状态不变'
 hold: ''
-checksum: ace1c5e0eb8ac744415354e8c60ce78e78404435c75253ba58333042b313aa4d
+checksum: af8576bf99d5ad071453fb10790f036b61d32f2ad2dd5a379dac0c5a0d828a14

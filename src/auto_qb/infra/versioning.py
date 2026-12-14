@@ -27,7 +27,8 @@ from .errors import SchemaVersionError
 VERSION_KEY = "schema_version"
 
 CURRENT_VERSIONS: Dict[str, int] = {
-    "state": 4,  # <data_dir>/state.json 顶层 schema_version; v4 = 清 foreign mismatch 存量账 + 退役 relocate.model_version
+    "state":
+        5,  # <data_dir>/state.json 顶层 schema_version; v4 = 清 foreign mismatch 存量账 + 退役 relocate.model_version; v5 = 再清 foreign mismatch 存量账(第6踩根治后重落的一批)
     "hr_site": 2,  # hr/<site>.json 的 schema_version; v2 = HR 波次模型 v3(迁移在本模块 _migrate_hr_site_1_2)
     # v4 = 站点级「显式空 = 覆盖为空」三态(report 26-10-03-0504 方案 B 阶段 1; 迁移在 config/migrations.py)
     # v5 = 数据源并入顶层 traffic_source 段(计划 26-10-17-0339 S15; 迁移在 config/migrations.py)
@@ -100,6 +101,24 @@ def _migrate_state_2_3(data: dict) -> dict:
     return data
 
 
+def _purge_foreign_mismatch(data: dict) -> None:
+    """清 relocate.foreign.notified 里所有 kind="mismatch" 条目(v4/v5 两代共用的纯手术)。
+
+    在账 hash 被 _foreign_drain 去重短路(不重判), 判据修复前落的存量误报不会自行消失;
+    清掉后下次全量扫按新判据重判。kind=A(纳入)/B(通知)是动作账一律原样保留 —— 重判会
+    重复纳入/重复通知。非 dict 箱/notified/条目容错跳过, 不炸不误伤。
+    """
+    relocate = data.get("relocate")
+    if isinstance(relocate, dict):
+        foreign = relocate.get("foreign")
+        if isinstance(foreign, dict):
+            notified = foreign.get("notified")
+            if isinstance(notified, dict):
+                stale = [h for h, ent in notified.items() if isinstance(ent, dict) and ent.get("kind") == "mismatch"]
+                for h in stale:
+                    notified.pop(h, None)
+
+
 def _migrate_state_3_4(data: dict) -> dict:
     """v3→v4: foreign mismatch 存量账自愈 + 退役 relocate.model_version(计划 26-12-13-2231)。
 
@@ -114,13 +133,20 @@ def _migrate_state_3_4(data: dict) -> dict:
     relocate = data.get("relocate")
     if isinstance(relocate, dict):
         relocate.pop("model_version", None)
-        foreign = relocate.get("foreign")
-        if isinstance(foreign, dict):
-            notified = foreign.get("notified")
-            if isinstance(notified, dict):
-                stale = [h for h, ent in notified.items() if isinstance(ent, dict) and ent.get("kind") == "mismatch"]
-                for h in stale:
-                    notified.pop(h, None)
+    _purge_foreign_mismatch(data)
+    return data
+
+
+def _migrate_state_4_5(data: dict) -> dict:
+    """v4→v5: 再清一次 foreign mismatch 存量账(issue 26-12-14-2023, 坑档第 6 踩根治)。
+
+    v3→v4 清过一次, 但 93d0bbaf9 只清存量未改判定层: done job 收官清空 alias_paths 后,
+    foreign B1 误消费删链门依赖权威(files_unavailable -> depends=True)放穿, 35 条异内容
+    兄弟种子被判据重新判成 mismatch 又落回账(真机首见 12-14 01:07 / 20:08)。v5 在判定层
+    根治(foreign B1 拆成独立同组权威)之后, 一次性清掉这批重落的存量误报; 判据已修, 清后
+    下次全量扫不会重落。kind=A/B 动作账原样保留; 纯 dict 手术, 二次迁移零动作(幂等)。
+    """
+    _purge_foreign_mismatch(data)
     return data
 
 
@@ -133,6 +159,7 @@ MIGRATIONS: Dict[str, Dict[int, MigrationFn]] = {
         1: _migrate_state_1_2,
         2: _migrate_state_2_3,
         3: _migrate_state_3_4,
+        4: _migrate_state_4_5,
     },
     "hr_site": {
         1: _migrate_hr_site_1_2,

@@ -139,6 +139,7 @@ __all__ = [
     "job_rank",
     "content_root_of",
     "foreign_gate_passes",  # 外部候选门内容根预筛(计划 26-11-21-1600 B1)
+    "foreign_same_group_of",  # foreign B1 同组识别独立权威(issue 26-12-14-2023, 第6踩根治)
     "resolve_physical",
     # 停滞判据与执行期恢复
     "STALL_OK",
@@ -1967,6 +1968,78 @@ def content_root_of(save_path: str, files: Sequence[str]) -> str:
     return _join(save_path, rel) if rel else save_path
 
 
+# reason_code 词表(foreign 同组识别三态; 机器码, 进测试断言与 docstring; 不进 state/界面文案)
+FSG_SAME_ROOT_NAME = "same_root_and_name"  # 内容根等值且文件名相交: 同组, 放行 D4
+FSG_SIBLING_ROOT = "sibling_root"  # 候选内容根 != job.scope: 异内容根兄弟, 静默丢弃
+FSG_SIBLING_FLAT = "sibling_flat"  # 同内容根(含平铺退化)但文件名无交集: 异内容兄弟, 丢弃
+FSG_UNAVAILABLE = "unavailable"  # 清单/scope/plan 不可得: 保守放行 D4(不静默吞真命中)
+
+
+def foreign_same_group_of(
+    save_path: str,
+    files: Sequence[str],
+    scope: str,
+    plan_files: Sequence[Any],
+) -> dict:
+    """foreign B1 内容根预筛的**独立同组识别权威**(issue 26-12-14-2023, 坑档第 6 踩根治)
+
+    判的是「这颗旧路径候选种子是否属于命中 job 的迁移组」，与删链门依赖权威
+    ``alias_dependency_of`` 是**两个不同语义**: 后者是安全决策(清单不可得保守计依赖,
+    漏拦=误删数据), 前者是识别决策(按内容根 + 文件名精判, 保守=误告警噪音)。2211 把
+    foreign 门收编去消费后者, 在 job 收官清空 alias_paths(relocate_exec.py done 写点)后
+    退化成 files_unavailable → depends=True → B1 对全部兄弟种子放穿 → D4 mismatch 洪泛
+    (15/26-12 两次 + 12-14 第 6 踩)。本函数把识别判据收成自己的单点, **只消费稳定账面**
+    (scope + plan.files, 收官不清), 不看 job 相位、不依赖 alias_paths。
+
+    输入 -> 输出 ``{same_group: Optional[bool], form: str, reason_code: str}``:
+    - same_group=True:  同组(内容根等值且文件名相交) -> 放行进 D4 精确清单比对;
+    - same_group=False: 异内容根兄弟 / 同根但文件名无交集 -> 静默丢弃(不入 notified 不告警);
+    - same_group=None:  不可判定(files / scope 空, 或内容根等值但 plan 文件名空) -> 保守
+      放行 D4(延续既有 D2 口径: 不把事实缺失误判成「内容根不符」, 真命中下个时机扫重试)。
+
+    判据分层(plan_files 元素兼容 ``(name, size)`` 二元组与裸字符串, 与文件清单同形):
+    1. 不可判定: save_path / scope / files 空任一 -> None(保守)。**plan 空不在此挡** ——
+       内容根不等的目录兄弟不需要 plan 即可判(口径 2), 提前 None 会误放行这类兄弟。
+    2. 内容根维度: ``content_root_of(save_path, files)`` 与 scope 归一恰等才继续;
+       不等(目录形态兄弟, 内容根在子段) -> False(sibling_root)。
+    3. 文件名维度(覆盖平铺退化 scope==src 时内容根恒等的情形): plan 文件名空 -> None
+       (保守); 非空时候选相对路径集与 plan 文件名集**按 basename 求交** —— 命中
+       (same_root_and_name) -> True; 无交集(sibling_flat) -> False。用 basename 而非整条
+       相对路径: qB 平铺形态 files 不带 info 根前缀, plan.files 也存原名(见 _plan_files),
+       且 NoSubfolder 剥根两形态一致; 归一走 _norm(fold_case=False) 词法口径(与 D4 清单
+       比对的 fold_case=False 同口径, 严格同名才算交集, 避免大小写折叠把不同文件误并)。
+       不相交判定必须清单可得 — 空表已在口径 1/3 挡成 None。
+
+    纯函数: 不触盘、不读 qB、不写 state, 与 alias_dependency_of 并列互不消费。
+    """
+    n_sp = _norm(save_path, fold_case=False)
+    n_scope = _norm(scope, fold_case=False)
+    names = [str(f) for f in (files or ()) if str(f or "").strip()]
+    plan_names = []
+    for item in (plan_files or ()):
+        if isinstance(item, (list, tuple)):
+            if item:
+                plan_names.append(str(item[0]))
+        elif str(item or "").strip():
+            plan_names.append(str(item))
+    # 口径 1: save_path / scope / 候选清单空 = 内容根不可判定 -> 保守放行。注意 plan 空
+    # **不在此挡** —— 内容根不等的目录兄弟不需要 plan 就能判(口径 2), 提前 return None
+    # 会把这类兄弟误放行(旧 dir 兄弟守阵依赖此路)。
+    if not n_sp or not n_scope or not names:
+        return {"same_group": None, "form": "file", "reason_code": FSG_UNAVAILABLE}
+    if _norm(content_root_of(save_path, names), fold_case=False) != n_scope:
+        return {"same_group": False, "form": "dir", "reason_code": FSG_SIBLING_ROOT}
+    # 口径 3: 内容根等值(含平铺退化 scope==src)—— 此时才需要 plan 文件名区分同组兄弟;
+    # plan 文件名不可得 = 不可判定 -> 保守放行(不把事实缺失当异内容兄弟)。
+    if not plan_names:
+        return {"same_group": None, "form": "file", "reason_code": FSG_UNAVAILABLE}
+    cand = {_norm(n.replace("\\", "/").rsplit("/", 1)[-1], fold_case=False) for n in names}
+    want = {_norm(n.replace("\\", "/").rsplit("/", 1)[-1], fold_case=False) for n in plan_names}
+    if cand & want:
+        return {"same_group": True, "form": "file", "reason_code": FSG_SAME_ROOT_NAME}
+    return {"same_group": False, "form": "file", "reason_code": FSG_SIBLING_FLAT}
+
+
 def foreign_gate_passes(
     save_path: str,
     files: Sequence[str],
@@ -1991,19 +2064,28 @@ def foreign_gate_passes(
       x 目录 scope)不等值 -> False(兄弟目录种子丢弃面, issue 26-11-21-1500);
     - scope 空(账面畸形/不可靠)与 save_path 空(调用方预门已挡的退化形, classify 口径):
       不可判定 -> True 保守放行;
-    - 大小写按平台折叠(_norm 默认口径, 与 scope_hit 作用域判定一致: Windows 不敏感 /
-      POSIX 敏感); 斜杠/反斜杠形态归一平台无关。
+    - 大小写: job=None 的旧纯内容根形态按平台折叠(_norm 默认口径, 与 scope_hit 作用域判定
+      一致: Windows 不敏感 / POSIX 敏感); 有 job 走 foreign_same_group_of 时按词法严格口径
+      (fold_case=False, 与 D4 清单比对同口径 —— 严格同名才算同组文件, 避免大小写折叠把不同
+      文件误并); 斜杠/反斜杠形态归一平台无关。
     """
     if not save_path or not files or not scope:
         return True  # 不可判定形态(空文件表/scope 不可靠/save_path 退化): 保守放行回落 D4
     if job is None:
         return _norm(content_root_of(save_path, files)) == _norm(scope)
-    # 判据来源收敛(计划 26-12-12-2211 §04 faces): 传 job 时经同一权威裁决, 内容根从
-    # 文件清单现算成 name(候选内容根相对保存根的段), 兄弟组内容根不同 => False(不进
-    # D4 清单比对, 不再误记 mismatch 告警); 清单不可得保守放行由权威的保守分支兜住。
-    content_root = content_root_of(save_path, files)
-    name = _rel_under(content_root, save_path) or ""
-    return bool(alias_dependency_of(job, save_path, name, files)["depends"])
+    # 判据归属(issue 26-12-14-2023, 坑档第 6 踩根治): foreign B1 同组识别走**独立权威**
+    # foreign_same_group_of, 不再消费删链门的依赖权威 alias_dependency_of —— 后者空
+    # alias_paths(done job 收官清空)时保守 depends=True, 把异内容兄弟全放进 D4 误告警。
+    # 新权威只消费稳定账面(scope + plan.files): 内容根等值 + 文件名交集; 清单不可得
+    # 保守放行(None)延用既有口径。plan.files 从 job.plan 读(dict/对象两形态兼容)。
+    plan = _job_field(job, "plan", None)
+    if isinstance(plan, Mapping):
+        plan_files = plan.get("files") or ()
+    else:
+        plan_files = getattr(plan, "files", ()) or ()
+    verdict = foreign_same_group_of(save_path, files, scope, plan_files)
+    same = verdict["same_group"]
+    return True if same is None else bool(same)
 
 
 def resolve_physical(

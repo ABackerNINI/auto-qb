@@ -1,0 +1,90 @@
+key: relocate-foreign-done-job-alias-paths-empty-mismatch
+topic: relocate-foreign-done-job-alias-paths-empty-mismatch
+plan: ''
+issues:
+- memory-bank/issues/26-12-14-2023-bug-relocate-foreign-done-job-alias-paths-empty-mismatch.html
+status: Done
+steps_provisional: true
+steps:
+- id: verify
+  state: done
+  evidence: 'code-review 双面 6 条 findings 全部核实: 2 major(继承条目 plan 缺失回退 / RM04-44 schema v4 死等), 4 minor; 真机 RM04-41/43/44 三例全绿, 单测 215 条全绿, 修复后 verify 完成'
+  updated: 2026-12-14 21:07
+- id: root-cause
+  state: done
+  evidence: '真机 Z:/R/Data/auto-qb-data/state.json 取证: schema_version=4 但 foreign.notified 35 条 mismatch 挂新 job jr-302518c95af6(12-14 01:07, 用户 20:08 又一批), 确认 93d0bbaf9 清账生效但判定层重落; 判据纯函数实证 done job(alias_kind=file, alias_paths=[], scope=src) 经 alias_dependency_of 走 files_unavailable -> depends=True -> B1 放穿; 新判据内容根+plan 文件名交集实证兄弟 False/真同内容 True/不可判 None'
+  updated: 2026-12-14 20:24
+- id: authority
+  state: done
+  evidence: 'relocate_units.py 新增独立权威 foreign_same_group_of + FSG_* 三态码, foreign_gate_passes 的 job 分支改消费它, 不再消费删链门 alias_dependency_of; 真机 state 副本 v4→v5 迁移实证 notified 35→0 且 A/B 保留; 评审 finding 追加: 继承 file 条目在 relocate_foreign.py:591 从自身 alias_paths 派生 plan.files, 补齐 plan 空保守放行回退'
+  updated: 2026-12-14 21:07
+- id: faces
+  state: done
+  evidence: 'test_relocate_units 新增 foreign_same_group_of 真值表(目录/平铺兄弟、真同内容、不可判定、裸串 plan、大小写严格、反斜杠归一); test_relocate_judgement_faces 三面改 spy 新权威并钉 FSG_* reason, 继承条目追加 plan_files 来源断言; test_relocate_foreign D4 mismatch 改同名不同大小; 评审加固: faces 继承用例钉 SAME_ROOT_NAME + 派生文件名, RM04-41 face4 补 plan.files + 同根异名可证伪对照'
+  updated: 2026-12-14 21:07
+- id: migrate
+  state: done
+  evidence: versioning.py state 版本 4→5, 抽出 _purge_foreign_mismatch 只清 kind=mismatch 保留 A/B, _migrate_state_4_5 注册; test_versioning 历史断言 v2→v5/v3→v5, 新增 v4→v5 清重落 mismatch + A/B 保留 + 幂等; 真机 RM04-44 从 v3 死等 v4 修为 v3→v5 断言并实机通过(评审 major finding)
+  updated: 2026-12-14 21:07
+- id: gate
+  state: done
+  evidence: 'ship.gate 批首全绿(命中10条/18命令); code-review 双面评审(6 findings 全裁决: 修5/入池0, 其中 RM04-44 major 真回归实证修复, 继承回退 major 生产侧补派生); review.finalize r1 因 pack 改 snapshot.json 作废, 修复后按规程重开 r2; ASCII 增量守卫通过; 真机 RM04-41/43/44 三例全绿'
+  updated: 2026-12-14 21:07
+events:
+- time: 2026-12-14 20:24
+  command: kb.step
+  step: root-cause
+  from: open
+  to: done
+- time: 2026-12-14 20:24
+  command: kb.step
+  step: authority
+  from: open
+  to: open
+- time: 2026-12-14 20:24
+  command: kb.step
+  step: faces
+  from: open
+  to: open
+- time: 2026-12-14 20:24
+  command: kb.step
+  step: migrate
+  from: open
+  to: open
+- time: 2026-12-14 20:24
+  command: kb.step
+  step: gate
+  from: open
+  to: open
+- time: 2026-12-14 21:07
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-14 21:07
+  command: kb.step
+  step: authority
+  from: open
+  to: done
+- time: 2026-12-14 21:07
+  command: kb.step
+  step: faces
+  from: open
+  to: done
+- time: 2026-12-14 21:07
+  command: kb.step
+  step: migrate
+  from: open
+  to: done
+- time: 2026-12-14 21:07
+  command: kb.step
+  step: gate
+  from: open
+  to: done
+- time: 2026-12-14 21:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '根治 foreign mismatch 第6踩: 新增独立同组权威 foreign_same_group_of(内容根+文件名交集三态) 与 state v4→v5 清存量, foreign B1 不再消费删链门权威; code-review 双面6条findings全裁决(修5/入池0), 修继承条目plan派生回退与RM04-44 schema major; 真机RM04-41/43/44全绿'
+hold: ''
+checksum: 219c587830c4a92fbc300bdf65dc9e5c883a07a26cd62326110f22b238f2dd7e

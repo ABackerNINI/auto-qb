@@ -1,4 +1,4 @@
-"""[RM04-44] v3 存量 mismatch 账经 state schema v3→v4 一次性 patch 自愈(升级场景, L2)
+"""[RM04-44] v3 存量 mismatch 账经 state schema v3→v5 逐级迁移自愈(升级场景, L2)
 
 环境2(C盘机 56589/56590)可跑: 全部落点走 case 目录(.work/rm04/rm04_44), 不依赖 R: 盘,
 不起 junction/symlink, 不碰生产 state.json。复用 rm04_relocate 片的造种/清场助手与双实例守卫。
@@ -6,9 +6,10 @@
 与 RM04-38 的区别: RM04-38 测「启动清孤儿账」(job 消失/终态触发), 本例测「版本 patch 清账」——
 停机态注入生产形态的 v3 state(schema_version=3 / relocate.model_version=1 / 多条 mismatch,
 job 全 armed 且种子全在 qB 快照内 => 启动清孤儿账与全量扫都不可能代劳), 启动后断言加载期
-v3→v4 patch 独力完成: mismatch 清空、model_version 退役、schema=4、A/B 动作账原样保留、
-WebUI 陈旧 foreign 行消失。判据版本变更纳入 state.schema_version 一次性 patch(计划
-26-12-13-2231, issue 26-12-13-1924)。
+v3→v5 逐级迁移独力完成: v3→v4 清 mismatch + 退役 model_version, v4→v5(第 6 踩根治)
+再幂等清一次重落 mismatch, 终态 mismatch 清空、model_version 退役、schema=5、A/B 动作账
+原样保留、WebUI 陈旧 foreign 行消失。判据版本变更纳入 state.schema_version 逐级迁移(计划
+26-12-13-2231 + 根治 issue 26-12-14-2023)。
 
 前置: 环境2 双实例在线(没起先 commands run real.up -- --port <白名单端口>); 副实例无
       real-fake 残留; 串行锁 + 环境 fixture 生效。
@@ -17,7 +18,7 @@ WebUI 陈旧 foreign 行消失。判据版本变更纳入 state.schema_version �
       relocate.enabled=true); 副实例数枚假种子(连数据删)。A 动作账受既有启动清孤儿账管辖,
       不注入以隔离本例(patch 保留 A/B 的契约由单测 v3_v4_clears_mismatch 精确锁定)。
 回滚: 产品进程停止(AppProc.stop, 禁 taskkill) + real-fake 删净 + case 树删净(purge_tree)。
-失败判据: mismatch 未被 patch 清 / B 被误清 / schema 未盖 v4 / model_version 仍在 /
+失败判据: mismatch 未被 patch 清 / B 被误清 / schema 未盖 v5 / model_version 仍在 /
       WebUI 陈旧 foreign 行未消失 / 产品崩溃; 前提不成立显式红, 不伪装 PASS。
 
 跑法: commands run real.run -- --case RM04-44 --yes (不要裸 pytest)
@@ -51,7 +52,7 @@ def _state(case: Path) -> dict:
 
 
 def test_rm04_44_schema_patch_mismatch_selfheal(secondary, workdir):
-    """[RM04-44] v3 存量 mismatch 经 schema v3→v4 patch 自愈(停机注入 -> 启动 -> 清账/保留/换代)"""
+    """[RM04-44] v3 存量 mismatch 经 schema v3→v5 逐级迁移自愈(停机注入 -> 启动 -> 清账/保留/换代)"""
     case = M.case_dir("rm04_44")
     ev: dict = {"case": str(case)}
     p = None
@@ -137,7 +138,7 @@ def test_rm04_44_schema_patch_mismatch_selfheal(secondary, workdir):
         assert set(SH._notified(case)) == set(hs.values()), "注入账未落盘"
         ev["injected"] = {"schema": 3, "model_version": 1, "notified": len(notified)}
 
-        # 启动: 加载期跑 v3→v4 patch, 结果随 materialize 写盘(start_all 前)
+        # 启动: 加载期跑 v3→v4→v5 逐级迁移, 结果随 materialize 写盘(start_all 前)
         n_start = len(re.findall(r"整组迁移已启用", M.log_text(case)))
         p = app.start(cfg, case)
         assert p.wait_web(40), f"WEB 没起来:\n{p.log()[-800:]}"
@@ -147,14 +148,14 @@ def test_rm04_44_schema_patch_mismatch_selfheal(secondary, workdir):
             "重启后没有新的 relocate 启动日志行",
         )
 
-        # 断言 1: 盘面 schema patch 结果 —— mismatch 全清、B 保留、model_version 退役、schema=4
+        # 断言 1: 盘面迁移结果 —— mismatch 全清、B 保留、model_version 退役、schema=5
         def _patched():
             d = _state(case)
-            if d.get("schema_version") != 4:
+            if d.get("schema_version") != 5:
                 return None
             return d
 
-        d = M.wait_until(_patched, 30, lambda: f"schema 未盖 v4: {_state(case).get('schema_version')}")
+        d = M.wait_until(_patched, 30, lambda: f"schema 未盖 v5: {_state(case).get('schema_version')}")
         nt = (d.get("relocate") or {}).get("foreign", {}).get("notified", {})
         for key in ("mis1", "mis2", "mis3"):
             assert hs[key] not in nt, f"mismatch 未被 patch 清: {key} {hs[key][:8]}"

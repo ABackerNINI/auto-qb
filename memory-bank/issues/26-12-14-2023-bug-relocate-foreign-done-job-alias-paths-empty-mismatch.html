@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>foreign B1 预筛误消费删链门依赖权威: done job 空 alias_paths 把兄弟种子判 mismatch 误告警(第6次复发) · bug · 计划外问题</title>
+<meta name="issue-slug" content="relocate-foreign-done-job-alias-paths-empty-mismatch">
+<meta name="issue-stamp" content="26-12-14-2023">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="relocate-foreign-detect-sibling-group-false-alarm">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-14-2023-relocate-foreign-done-job-alias-paths-empty-mismatch.yaml, memory-bank/plans/26-12-14-2024-plan-relocate-foreign-done-job-alias-paths-empty-mismatch.html">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Done">
+<meta name="issue-title" content="foreign B1 预筛误消费删链门依赖权威: done job 空 alias_paths 把兄弟种子判 mismatch 误告警(第6次复发)">
+<meta name="issue-summary" content="93d0bbaf9 只清存量账未改判据; done job 收官清空 alias_paths 后 _foreign_gate_pass 的 file 视图走 alias_dependency_of 保守 depends=True, B1 预筛放穿, PTing5 根下 35 条异内容兄弟种子重落 mismatch">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>foreign B1 预筛误消费删链门依赖权威: done job 空 alias_paths 把兄弟种子判 mismatch 误告警(第6次复发)</h1>
+<p class="lede">93d0bbaf9 只清存量账未改判据; done job 收官清空 alias_paths 后 _foreign_gate_pass 的 file 视图走 alias_dependency_of 保守 depends=True, B1 预筛放穿, PTing5 根下 35 条异内容兄弟种子重落 mismatch</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-14-2023-bug-relocate-foreign-done-job-alias-paths-empty-mismatch</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-14 20:23</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">backend</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>用户报「93d0bbaf9 修复没解决问题」：WebUI 待收尾种子里仍出现「旧路径外部种子 / 同内容根目录下内容不一致，不处置只告警(D4)，请人工核对(R5)」，旧路径 <code>r:/download/pting5</code>，数据现位置 <code>R:/Download/待删</code>，首见 12-14 20:08。这与 issue 26-12-13-1924 是同一症状、同一批种子（hash 07444a78 等），但挂的是<b>新 job_id</b>，首见时间也刷新到修复之后。实为坑档 <code>save-path-equality-sibling-trap</code> 第 6 次复发。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># Z:/R/Data/auto-qb-data/state.json（只读副本，取证 2026-12-14 20:20）
+schema_version = 4          # 93d0bbaf9 的 v3→v4 迁移确实跑过
+relocate.model_version 不存在 # 退役生效
+foreign.notified: 35 条, kind 全为 mismatch
+  "07444a78...": {root:"r:/download/pting5", kind:"mismatch",
+                  job_id:"jr-302518c95af6", phase:"done",
+                  location:"R:/Download/待删", first_seen:1797181661.5}  # = 12-14 01:07
+
+# 判据纯函数实证（项目 venv 直跑，取证 2026-12-14 20:20）
+job jr-302518c95af6: phase=done, alias_kind=file, alias_paths=[](空!),
+                     scope=src=R:\Download\PTing5, plan.files=[单个 zip]
+foreign_gate_passes(sp, files, scope, job=真实file视图) = True   # 放穿 D4
+alias_dependency_of -> depends=True, reason=files_unavailable    # 根因
+新判据(内容根+plan文件名交集): 兄弟=False / 真同内容=True / 不可判=None
+
+# auto-qb.log（取证 2026-12-14 20:20）
+2026-12-14 01:07:41,501 - WARNING - relocate | foreign | 旧路径种子 07444a78 与 job jr-302518c95af6 同内容根目录下内容不一致, 不处置只告警(D4) —— 旧根 R:\Download\PTing5, 请人工核对(R5)
+... （35 条同形 WARNING，挂新 job jr-302518c95af6）</code></pre>
+  <p class="hint">关键反证：state.json 的 schema_version 已是 4、model_version 已消失——93d0bbaf9 的清账迁移<b>确实执行了</b>；35 条 mismatch 是判定层随后<b>重新落</b>的，不是存量没清干净。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>job 收官翻 done（alias_paths 被清空）且 scope 恰等 src 的 file_links 平铺 job；同保存根下异内容根兄弟种子经四时机全量兜底扫或 added 差集入池即触发。</td></tr>
+    <tr><td>影响范围</td><td>foreign.notified 记 kind=mismatch + WARNING + WebUI R5 呈现；无自动处置动作（不纳入/不删/不移动）。真机一次 35 条误告警噪声。</td></tr>
+    <tr><td>严重度</td><td>中：误告警不损坏数据，但整组迁移时几十条噪声淹没真实告警；且已第 6 次复发，前 5 次修复均只覆盖特定形态。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>src/auto_qb/core/modules/relocate_foreign.py:594</code>（取证 2026-12-14 20:23）· <code>_foreign_gate_pass</code> · grep <code>foreign_gate_passes(</code> —— 构造 file 视图喂权威，放穿点。</li>
+    <li><code>src/auto_qb/core/modules/relocate_units.py:1970</code> · <code>foreign_gate_passes</code> · grep <code>def foreign_gate_passes</code> —— job 传入时改走 alias_dependency_of（2211 收编点）。</li>
+    <li><code>src/auto_qb/core/modules/relocate_units.py:2371</code> · <code>alias_dependency_of</code> · grep <code>def alias_dependency_of</code> —— file 分支 file_alias_intersects 空 links 返 None → depends=True（DEP_FILES_UNAVAILABLE）。</li>
+    <li><code>src/auto_qb/core/modules/relocate_units.py:2322</code> · <code>file_alias_intersects</code> · grep <code>def file_alias_intersects</code> —— 空 alias_paths 返回 None 的保守分支。</li>
+    <li><code>src/auto_qb/core/modules/relocate_exec.py:2201</code> · <code>_set_job</code> done · grep <code>alias_paths=()</code> —— job 收官清空 alias_paths 的正常设计（触发本 bug 的前提）。</li>
+    <li><code>tests/real/rm04_relocate/test_rm04_foreign_file_links_flat_scope.py:66,68</code> · RM04-43 · grep <code>PHASE_ARMED</code> —— 守阵只测 armed + 非空 alias_paths，漏 done+空形态（盲区）。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">已查明（2026-12-14 实证）：计划 26-12-12-2211 判据单点化把 foreign B1 内容根预筛收编去消费删链门依赖权威 <code>alias_dependency_of</code>。该权威的 file 分支用「候选文件 × job.alias_paths 交集」判组内身份，<b>空 alias_paths 保守 depends=True（宁拦勿漏）</b>——这对删链门（漏拦=误删数据）是正确底线，对 foreign 预筛（保守=误告警）却是噪音源。job 收官翻 done 时 <code>alias_paths</code> 被正常清空（relocate_exec.py:2201），于是 file 视图退化成「清单不可得」→ 权威判 depends=True → B1 预筛对 PTing5 根下全部异内容兄弟种子放穿 → D4 清单比对（兄弟清单≠plan 单 zip）判 mismatch。已排除：93d0bbaf9 迁移未执行（反证 schema=4/model_version 消失）、qB hash 形态不一致（同 issue 1924 兄弟种子）、dir 视图回归（本形态 alias_kind=file 非 dir）。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p><b>主线（根治判据归属）</b>：把 foreign B1 的同组识别从删链门依赖权威中拆出，新增独立纯函数（内容根等值 + 候选文件名 × plan.files 文件名交集），只消费稳定账面（scope + plan.files），不依赖会被收官清空的 alias_paths、不看 job 相位。三态：异内容根/无交集→False 静默丢弃；真同内容→True 进 D4；清单不可得→None 保守放行。删链门/添加预检继续消费 alias_dependency_of 不变（foreign_gate_passes 生产调用点唯一，拆出不影响其余四面）。配套 state schema v4→v5 迁移清存量 35 条 mismatch（A/B 动作账保留）。守阵补 done+空 alias_paths + 目录/平铺兄弟种子形态（现有 RM04-43 只测 armed+非空）。<b>代价</b>：新增一个纯函数并调整一处调用，两个面判据来源从此分开——需守住「同一业务语义仍单一权威」的边界，避免把一个权威撕成多份。</p>
+  <p class="hint">候选 B（否决）：在 alias_dependency_of 加「foreign 模式」参数走不同分支——把依赖权威撕成双语义，违反判据单点化初衷。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-14 20:23 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-14 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-14 — 状态 In Progress → Done（kb.step）</li>
+</ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-14 20:20 仍复现——真机 state.json schema=4 但 35 条 mismatch 挂新 job jr-302518c95af6（首见 01:07，用户报 20:08 又一批）；判据纯函数实证 done job 空 alias_paths 放穿链路完整（见 §02）。</p>
+  <h3>修复后补充</h3>
+  <p><b>实际修法（与 §06 主线一致，评审追加两处加固）</b>：① 按主线新增独立权威 <code>foreign_same_group_of</code>（内容根等值 + 候选文件名 basename × plan.files basename 交集，三态 True/False/None，全程 fold_case=False 与 D4 同口径），<code>foreign_gate_passes</code> 的 job 分支改消费它，删链门/添加预检仍消费 alias_dependency_of 不变。② state schema v4→v5，<code>_purge_foreign_mismatch</code> 只清 kind=mismatch，A/B 动作账保留，清存量 35 条误告警。③ 评审 finding：继承 file 条目无独立 files 账面，旧代码在 is_inherited 时不挂 plan 会走 FSG_UNAVAILABLE 保守放行，异名兄弟重进 D4（换权威引入的回退）——在 <code>_foreign_gate_pass</code> 从条目自身冻结的 alias_paths 派生 plan.files 补上（file 形态链接直指数据文件，basename 即种子文件名；dir 形态不挂）。④ 评审 major：RM04-44 真机用例死等 schema==4，本批抬 v5 后必超时，改 v3→v5 断言并同步文案。</p>
+  <p><b>验证方式</b>：纯函数真值表（目录/平铺兄弟、真同内容、不可判定、裸串 plan、大小写严格、反斜杠归一）；判定面 spy 钉 reason_code，继承条目追加 FSG_SAME_ROOT_NAME + 派生 plan_files 来源断言；真机 qB 三例 RM04-41（face4 补 plan.files + 同根异名可证伪对照）、RM04-43（done/平铺主场景）、RM04-44（v3→v5 逐级迁移）实跑通过；真机 state 副本 v4→v5 实测 notified 35→0 且 A/B 保留、二次迁移零动作；ASCII 增量守卫通过；code-review 双面评审 6 条 findings 全裁决。</p>
+  <p><b>测试数字</b>：全量基线见 <code>memory-bank/testing/baselines/</code> 最新切片（kb.baseline），本档案不手抄裸数。</p>
+</section>
+
+<footer>
+  26-12-14-2023-bug-relocate-foreign-done-job-alias-paths-empty-mismatch.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

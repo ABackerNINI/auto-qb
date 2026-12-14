@@ -54,3 +54,4 @@
 {"query": "修复后重跑 finalize ingest 引文 hallucination refute", "class": "ops", "time": "2026-12-14T11:34:30+08:00"}
 {"query": "引文 修复 消失 refute", "class": "kb", "time": "2026-12-14T11:34:49+08:00"}
 {"query": "重跑 收尾 ingest 引文", "class": "ops", "time": "2026-12-14T11:34:50+08:00"}
+{"query": "同内容根 mismatch 兄弟目录 误告警 foreign scope src 平铺", "class": "backend", "time": "2026-12-14T20:15:52+08:00"}

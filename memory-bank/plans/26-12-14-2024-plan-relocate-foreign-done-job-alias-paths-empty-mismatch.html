@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>根治 foreign B1 预筛判据归属: 同组识别独立于删链门依赖权威</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="relocate-foreign-done-job-alias-paths-empty-mismatch">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-14-2024">
+<meta name="doc-updated" content="26-12-14-2133">
+<meta name="doc-task-waiver" content="issue 26-12-14-2023 已建同 key 伴随 task, 计划复用不重建; 步骤用 kb.step --define 补到该 task">
+<meta name="doc-refs" content="memory-bank/issues/26-12-14-2023-bug-relocate-foreign-done-job-alias-paths-empty-mismatch.html, memory-bank/issues/26-12-13-1924-bug-relocate-foreign-dir-view-scope-src-regression.html">
+<meta name="doc-see" content="memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/issues/26-12-06-0613-bug-relocate-foreign-detect-sibling-group-false-alarm.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: relocate-foreign-done-job-alias-paths-empty-mismatch</div>
+<h1>根治 foreign B1 预筛判据归属: 同组识别独立于删链门依赖权威</h1>
+<p class="lede">本篇只回答: 怎么把 foreign B1 预筛的同组识别从删链门依赖权威中拆出来，让 done job（alias_paths 已清空）也能正确丢弃异内容兄弟种子，从根上终止第 6 次复发，并清掉已落盘的存量误告警。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-14-2024 · <b>doc-updated</b> 26-12-14-2133 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户报「93d0bbaf9 修复没解决问题」+ 真机 state.json/日志取证 + 判据纯函数实证；承接坑档 save-path-equality-sibling-trap 第 6 踩与 issue 26-12-14-2023
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>Context</b>：foreign 侦测面对「旧路径外部种子」判两类——同内容根同内容=场景 A/B 处置，异内容根兄弟=静默丢弃，同内容根但清单不一致=D4 mismatch 告警。B1 内容根预筛负责在 D4 前滤掉异内容兄弟。</p>
+<p><b>Decision</b>：把 B1 的同组识别收成<b>独立权威</b>，不再复用删链门的依赖判据。两个面语义不同——删链门是安全决策（漏拦=误删数据，故清单不可得保守计依赖），foreign 预筛是识别决策（保守=误告警噪音），强行共用必然一头受损。</p>
+<p><b>底线/不变量</b>：① 零破坏——只改「是否告警/提示什么」，不碰数据落点、不删种、不重加、不跳检；② 保守默认保留——清单不可得仍保守放行 D4（不静默吞真命中）；③ 判据归属单一——foreign 同组识别一个纯函数单点，删链门/添加预检继续消费 alias_dependency_of，不把一个权威撕成双语义；④ 幂等——存量迁移二次执行零动作。</p>
+<p><b>Definition of Done</b>：真机 done job + alias_paths 空形态下 35 条兄弟种子不再记 mismatch；存量 35 条被迁移清掉；单测+真机守阵覆盖 done/空形态；test.full 全绿；坑档记第 6 踩。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>计划 26-12-12-2211 判据单点化时，把 foreign 门（<code>foreign_gate_passes</code>）从「内容根相等判据」改成传 job 消费 <code>alias_dependency_of</code>。该权威 file 分支用「候选文件 × job.alias_paths 交集」判组内身份，<b>空 alias_paths 保守 depends=True</b>（reason=files_unavailable）。</p>
+<p>痛点证据（取证 2026-12-14 20:20）：真机 <code>Z:/R/Data/auto-qb-data/state.json</code> 的 schema_version=4、model_version 已消失——93d0bbaf9 清账迁移确实执行；但 35 条 mismatch 挂<b>新 job</b> jr-302518c95af6（phase=done, alias_kind=file, alias_paths=[], scope=src），首见 12-14 01:07，用户 20:08 又见一批。判据纯函数实证：该 job 视图下 <code>foreign_gate_passes=True</code>（放穿），<code>alias_dependency_of→depends=True/files_unavailable</code>。根因是 job 收官翻 done 时 alias_paths 被正常清空（relocate_exec.py:2201），file 视图退化成「清单不可得」，权威保守放行。</p>
+<p>这是坑档第 6 踩：前 5 踩分别修 dir 前缀包含（1924）、armed file 交集、scope_hit 等具体形态，均未触及「done+空 alias_paths」这一格；RM04-43 守阵只建在 armed+非空 alias_paths，是盲区内的 PASS。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线（D1–D4 已拍板，见 §06）</b>：三处改动 + 一份迁移 + 一组守阵。</p>
+<ul>
+  <li><b>新增独立权威</b> <code>foreign_same_group_of(save_path, files, scope, plan_files, ...)</code>（relocate_units.py 纯函数）：内容根等值 + 候选文件名 × plan 文件名交集，三态裁决。落点采用结构化 dict（与 alias_dependency_of 同形），供展示/测试读 reason。</li>
+  <li><b>接线唯一调用点</b>：<code>foreign_gate_passes</code> 的 job 分支改走新权威（保留 job=None 分支兼容老调用），<code>_foreign_gate_pass</code> 把 plan.files 传进视图。删链门/添加预检零改动。</li>
+  <li><b>存量迁移</b>：state schema v4→v5，一次性清 <code>relocate.foreign.notified</code> 的 kind=mismatch 条目，A/B 动作账保留。</li>
+  <li><b>守阵</b>：单测穷举 done/空 alias_paths × 目录/平铺 × 清单可得/不可得；真机 RM04 补 done+空形态；老 dir 视图可证伪对照保留。</li>
+</ul>
+<p><b>分期</b>：单批完成（判据 + 迁移 + 守阵同一专题），分批评审按制品寻址。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td>root-cause</td><td>真机取证 + 判据实证，确认 93d0bbaf9 只清存量、判定层重落</td><td>已 done：state schema=4 但 35 条新账；放穿链路实证</td></tr>
+  <tr><td>authority</td><td>新增 foreign_same_group_of 纯函数（内容根+文件名交集三态），导出到 __all__</td><td>真值表单测：目录兄弟/平铺兄弟 False、真同内容 True、不可得 None、scope 不可靠保守</td></tr>
+  <tr><td>faces</td><td>foreign_gate_passes 的 job 分支接线新权威；_foreign_gate_pass 传 plan.files；删链门/预检零改动</td><td>判定面行为守阵证明 foreign 走新权威、删链门仍走 alias_dependency_of；test.one 相关文件全绿</td></tr>
+  <tr><td>migrate</td><td>state v4→v5 迁移清存量 mismatch；schema 常量+迁移表同步</td><td>真机 state 副本只读实测 schema 4→5、mismatch 35→0、A/B 保留、二次迁移零动作</td></tr>
+  <tr><td>gate</td><td>补 done+空 alias_paths 单测与真机用例；分批评审；kb.check + test.full</td><td>新增守阵红转绿（旧实现下必红）；评审 blocker 清零；test.full 全绿</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无新增待拍板项。用户已拍板「根治判据归属」深度（vs 局部补丁/只出方案）；技术分叉沿用 2211 九项 D1–D9 与本次 §06 结论。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>根治而非补丁：foreign B1 同组识别拆成独立权威，不改删链门语义</td><td>2026-12-14（用户选「根治判据归属」）</td></tr>
+  <tr><td>D2</td><td>新判据锚内容根 + plan.files 文件名交集，不依赖会被清空的 alias_paths；清单不可得仍保守放行（延续 D2 既有底线）</td><td>2026-12-14</td></tr>
+  <tr><td>D3</td><td>存量清理走 state schema v4→v5 迁移（一次性 patch），不另造版本字段</td><td>2026-12-14</td></tr>
+  <tr><td>D4</td><td>foreign_gate_passes 生产调用点唯一，拆出不影响删链门/添加预检；job=None 分支保留兼容</td><td>2026-12-14</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>风险</b>：新判据把真同内容种子误判兄弟→漏通知。触发：plan.files 落账文件名与种子实际 files 形态不一致（NoSubfolder 剥根/平铺不带前缀）。<b>对策</b>：复用 _file_map/_plan_files 既有归一；清单不可得保守放行；真同内容守阵覆盖。</li>
+  <li><b>风险</b>：判据撕裂——foreign 与删链门对同一输入结论不同，被误认为回归。<b>对策</b>：明确两面语义差异钉进文档与函数 docstring；守阵只要求各自语义正确，不要求同结论。</li>
+  <li><b>风险</b>：v5 迁移误清 A/B 动作账→重复纳入/通知。<b>对策</b>：迁移只删 kind=mismatch，真机副本实测 A/B 保留 + 二次迁移零动作。</li>
+  <li><b>风险</b>：物理 R: 盘缺席导致真机跨盘用例 BLOCKED（历史 6 条）。<b>对策</b>：新增同盘 C 盘用例（不依赖 R:），跨盘用例如实记 BLOCKED 不冒称 PASS。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-14-2024</span> 初版：来源用户报修 + 真机取证；D1–D4 拍板；五步拆分 + 双层守阵。</li>
+</ul>
+
+</div>
+</body>
+</html>

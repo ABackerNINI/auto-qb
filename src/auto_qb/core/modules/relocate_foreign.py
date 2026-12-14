@@ -590,6 +590,15 @@ class ForeignMixin:
         # 留空让权威按条目自身 alias_paths 非空兜底为 file。
         if not is_inherited:
             view["plan"] = getattr(_job, "plan", None)
+        elif alias_paths and (kind == "file" or not kind):
+            # 继承条目无独立 files 账面(InheritedAlias 无 files 字段, 见 relocate_units),
+            # 移交时冻结的 alias_paths 才是稳定清单(收官不清)。file 形态链接直指数据文件,
+            # 其 basename 就是种子文件名 —— 派生成 plan.files 喂新权威做文件名交集, 补齐
+            # 平铺 scope==src 继承条目下异名兄弟的过滤(否则 plan 空 -> None 保守放行,
+            # 换权威引入的回退)。空 kind + 非空 alias_paths 是历史账兜底(file 形态, 旧权威
+            # alias_dependency_of 2499-2502 行同款兜底), 必须同判, 否则该形态异名兄弟重进
+            # D4(评审 finding)。dir 形态链接是目录, 内容根等值已足够判同组, 不挂 plan。
+            view["plan"] = {"files": [str(p).replace("\\", "/").rsplit("/", 1)[-1] for p in alias_paths]}
         got = self._file_map(rec, client)  # 记录级惰性缓存: D4 复用同一次拉取, 零附加 API
         return ru.foreign_gate_passes(str(getattr(rec, "save_path", "") or ""), list(got.keys()), scope, job=view)
 

@@ -16,6 +16,10 @@
   放行/兄弟段与异根丢弃(issue 1500 形态)/平铺与混合退化 scope 恒过/目录 scope 不等丢弃/
   空文件表·空 scope·空 save_path 不可判定保守过/反斜杠归一平台无关 + 大小写按平台 normcase
   口径(Win 折 / POSIX 不折两分支)
+- test_foreign_same_group_of_truth_table: foreign B1 独立同组权威真值表(issue 26-12-14-2023
+  第6踩根治)—— 目录兄弟根不等/平铺兄弟文件名无交集 -> False, 真同内容撞 plan 文件名 -> True,
+  files/scope 空或内容根等值但 plan 空 -> None 保守, 二元组/裸串 plan 兼容, 大小写不误丢,
+  done job 空 alias_paths 形态不再误放行
 - test_evaluate_group_idempotent_skip: 全组已在目标位置 -> ok + 幂等 note(不再跑目标冲突闸门)
 - test_evaluate_group_unfinished_job_blocks: 非终态 job 碰本组 -> blocked(unfinished);
   终态 job 不拦(§3.6 第 14 行 / S10); S5 新口径断言: 文案说明收尾窗(armed/rewritten)
@@ -380,6 +384,45 @@ def test_foreign_gate_passes_forms():
     assert ru.foreign_gate_passes(sp, (), sp + "/Show") is True
     assert ru.foreign_gate_passes(sp, dir_files, "") is True
     assert ru.foreign_gate_passes("", dir_files, sp + "/Show") is True
+
+
+def test_foreign_same_group_of_truth_table():
+    """foreign B1 独立同组权威真值表(issue 26-12-14-2023, 坑档第 6 踩根治)。
+
+    三态 same_group: False=异内容兄弟静默丢弃 / True=同组进 D4 / None=不可判定保守放行。
+    判据只消费稳定账面(scope + plan.files), 不看 job 相位与 alias_paths —— done job
+    收官清空 alias_paths 后不再因 files_unavailable 保守放行把兄弟全放进 D4。
+    """
+    sp = "R:/Download/PTing5"  # 平铺退化 scope==src(真机 jr-302518c95af6 形态)
+    zip_name = "[主角是僵僵][*黑熊他哥*][Chap.001-Chap.209].zip"
+    plan = [[zip_name, 531236283]]  # 真机 plan.files: 单个平铺 zip
+
+    def v(files, scope=sp, pf=plan):
+        return ru.foreign_same_group_of(sp, files, scope, pf)
+
+    # 1. 目录形态兄弟(内容根在子段): 内容根 != scope -> False, 不需要 plan
+    r = v([f"[某动画组][某作品]/01.mkv"])
+    assert (r["same_group"], r["reason_code"]) == (False, ru.FSG_SIBLING_ROOT)
+    assert v([f"[某动画组][某作品]/01.mkv"], pf=())["same_group"] is False  # plan 空也照判
+    # 2. 平铺形态兄弟(同内容根 scope==src, 文件名与 plan 无交集) -> False
+    r = v(["[完全不同][另一个作品].zip"])
+    assert (r["same_group"], r["reason_code"]) == (False, ru.FSG_SIBLING_FLAT)
+    # 3. 真同内容(撞 plan 文件名的平铺 zip) -> True
+    r = v([zip_name])
+    assert (r["same_group"], r["reason_code"]) == (True, ru.FSG_SAME_ROOT_NAME)
+    # 3b. 目录形态同组(内容根 = scope/段, 文件名撞 plan) -> True
+    r = v([f"Show/{zip_name}"], scope=sp + "/Show")
+    assert r["same_group"] is True
+    # 4. 不可判定: files 空 / scope 空 / 内容根等值但 plan 空 -> None(保守放行)
+    assert v([])["reason_code"] == ru.FSG_UNAVAILABLE
+    assert v([zip_name], scope="")["same_group"] is None
+    assert v([zip_name], pf=())["same_group"] is None
+    # 5. plan 文件清单兼容裸串形态; 文件名归一走词法口径(fold_case=False), 严格同名才算交集
+    assert v([zip_name], pf=[zip_name])["same_group"] is True
+    assert v([zip_name.upper()])["same_group"] is False  # 大小写不同 = 不同文件名, 不误并
+    # 6. 反斜杠 save_path/scope 归一平台无关
+    assert ru.foreign_same_group_of(r"R:\Download\PTing5", [zip_name], r"R:\Download\PTing5",
+                                    plan)["same_group"] is True
 
 
 # ---------- evaluate_group(): 闸门 ----------

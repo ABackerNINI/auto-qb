@@ -184,7 +184,19 @@ def test_rm04_41_judgement_four_faces_same_disk(secondary, workdir):
             alias_paths=(ru._join(scope, "link"), ),
             phase=ru.PHASE_ARMED,
         )
-        view = {"src": job.src, "scope": job.scope, "dst": job.dst, "alias_kind": "dir"}
+        # plan.files 按真依赖的文件名拼: 新权威 foreign_same_group_of 需要它做文件名交集,
+        # 否则 plan 空 -> FSG_UNAVAILABLE 保守放行, f_dep=True 成同义反复(评审 finding)。
+        dep_names = [n.rsplit("/", 1)[-1] for n in dep_files]
+        view = {
+            "src": job.src,
+            "scope": job.scope,
+            "dst": job.dst,
+            "alias_kind": "dir",
+            "plan": {
+                "form": "file_links",
+                "files": [[n, SMALL] for n in dep_names]
+            },
+        }
         ev: dict = {
             "env": "环境2(C盘机)",
             "port": instances.SECONDARY,
@@ -273,6 +285,16 @@ def test_rm04_41_judgement_four_faces_same_disk(secondary, workdir):
         assert f_unavail is True, f"清单不可得未保守过门: {f_unavail}"
         f_dep = ru.foreign_gate_passes(save_path, dep_files, scope, job=view)
         assert f_dep is True, f"真依赖未放行进 D4: {f_dep}"
+        # f_dep 必须走文件名交集(FSG_SAME_ROOT_NAME), 不能靠 plan 空的保守放行同义反复。
+        # 直接调权威钉 reason_code, 并用同根异名做可证伪对照: 内容根等值但文件名不在 plan,
+        # 若判据退化成「内容根等值就放行」必红。
+        dep_plan = view["plan"]["files"]
+        v_dep = ru.foreign_same_group_of(save_path, dep_files, scope, dep_plan)
+        assert v_dep["reason_code"] == ru.FSG_SAME_ROOT_NAME, f"真依赖未走文件名交集: {v_dep}"
+        alien = [f"{GROUP}/not-in-plan.mkv"]
+        v_alien = ru.foreign_same_group_of(save_path, alien, scope, dep_plan)
+        assert v_alien["same_group"] is False and v_alien["reason_code"] == ru.FSG_SIBLING_FLAT, \
+            f"同根异名未被交集判据滤掉(判据退化成内容根等值就放行): {v_alien}"
 
         from auto_qb.core.modules.relocate_foreign import ForeignHit
         mod._jobs = {job.job_id: job}
@@ -292,6 +314,9 @@ def test_rm04_41_judgement_four_faces_same_disk(secondary, workdir):
             "pure_sibling": f_sib,
             "pure_unavailable": f_unavail,
             "pure_real_dep": f_dep,
+            "dep_reason": v_dep["reason_code"],
+            "alien_same_group": v_alien["same_group"],
+            "alien_reason": v_alien["reason_code"],
             "consumer_sibling": gate_sib,
         }
 
