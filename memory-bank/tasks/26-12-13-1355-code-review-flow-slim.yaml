@@ -3,7 +3,7 @@ topic: code-review-flow-slim
 plan: memory-bank/plans/26-12-13-1355-plan-code-review-flow-slim.html
 issues:
 - memory-bank/issues/26-12-06-2357-feat-review-disp-final-counts.html
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: constants-defaults
@@ -15,21 +15,21 @@ steps:
   evidence: '自查上限 30 提到 100 行, 去掉敏感面否决(红线否决保留); 定点核验并入复评(kind 只剩 review 与 rereview); 去向判定 resolve_after_fix 覆盖四种情形并接进 pack 去向行; 闸门: 复评后带自查字段判红; 随提交 1 的评审收批'
   updated: 2026-12-13 20:35
 - id: open-round
-  state: open
-  evidence: ''
-  updated: 2026-12-13 13:55
+  state: done
+  evidence: 批次2开轮命令改造(自带pack/脚本定面/哈希另存/派遣单改造/去向判定/trailer生成器)已提交(83ccf4a57)、评审修6条minor+r3复评闭合。
+  updated: 2026-12-14 11:34
 - id: close-round-trace
-  state: open
-  evidence: ''
-  updated: 2026-12-13 13:55
+  state: done
+  evidence: 批次3收轮命令与留痕(收批/没交件检测/可重入/留痕字段)已提交(372b0cf0)、评审零发现。
+  updated: 2026-12-14 11:34
 - id: skill-rewrite
-  state: open
-  evidence: ''
-  updated: 2026-12-13 13:55
+  state: done
+  evidence: 批次4a规程直线化+降级自查移出+命令分级已提交(5f09ccaf)、评审修4条文档一致性+r2复评闭合。
+  updated: 2026-12-14 11:34
 - id: wrap-up
-  state: open
-  evidence: ''
-  updated: 2026-12-13 13:55
+  state: done
+  evidence: 回写收尾完成(issue翻Done/坑档/约定文档/观察口径)。
+  updated: 2026-12-14 11:35
 events:
 - time: 2026-12-13 13:55
   command: kb.status
@@ -106,5 +106,35 @@ events:
   step: ''
   from: ''
   to: '批次4a评审闭环(规程改写+4条文档一致性修复): r1单面正确性交回4条minor(PASS 4/4初值修4), F1 selfcheck.md7交叉引用改指SKILL收轮单一来源, F2 mechanics18闸门改批首一次复评免跑, F3 mechanics26/28清pre必做表述(D10), F4坑档三副本自检锚改派遣单三钉; 主agent误在修复后重跑完整收尾链致ingest对已消失引文重校验把4条判refute(台账修0/检0/4), 按用户拍板重派r2复评在修复后树核验4条全闭合零新增(交空数组), r2收尾链最终五值修0/入池0/检0/4/轮2, trailer带复评后修16行; 发现×修复对照: F1=引用改指SKILL单一来源=复评闭合, F2=闸门批首一次=复评闭合, F3=pre退役=复评闭合, F4=坑档三副本同步=复评闭合; trailer经check_review_trace验证rc0(基b20be57efe14/190行/轮2/复评后修16行); doc.drift0, scoped 365 passed, test.full 7730 passed'
+- time: 2026-12-14 11:34
+  command: kb.step
+  step: open-round
+  from: open
+  to: done
+- time: 2026-12-14 11:34
+  command: kb.step
+  step: close-round-trace
+  from: open
+  to: done
+- time: 2026-12-14 11:34
+  command: kb.step
+  step: skill-rewrite
+  from: open
+  to: done
+- time: 2026-12-14 11:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '4b 回写收尾观察口径: 本批评审的关键观察 —— 作废重派不计入轮数(r2 作废后 r3 才是有效复评轮, 最终轮次 2); 引文是工作树快照, 修复后原文消失被判 hallucination-refute 不代表发现是幻觉, 修完核验走复评轮、不在旧轮重跑首轮 ingest(新坑 ops/review-ingest-rerun-after-fix-refute, kb/review-check-after-fix 复发+1); 自查上限 100 行按累计修复计(numstat 增删合计, 一行修改算 2)。'
+- time: 2026-12-14 11:35
+  command: kb.step
+  step: wrap-up
+  from: open
+  to: done
+- time: 2026-12-14 12:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次4b评审闭环(回写收尾): 单面正确性评审0发现(交空数组), 收尾链收0条/检0/0/轮1; 七项核验自洽: task六步全done+evidence填实+status Done与checksum自洽, issue/plan级联Done一致且未误动commands-usage-log, 新坑档SLT填全归ops合理描述准确, recur date2026-12-14/count/没命中原因正确, 850→851两测试文件改全未误改, 记账陈述与代码一致; 发现×修复对照表: 本批评审零发现故无发现×修复条目(空表); 收批trailer(基8e2348835c69/109行/轮1/落后0)经check_review_trace验证rc0; kb.check全绿(77份checksum自洽), test.full 7730 passed/8 skipped'
 hold: ''
-checksum: 33efe3118bc3e096813df8cb30466926007c0c32e2c3855c1c8e3964edc97469
+checksum: 8decb1caa1704ad1dc36b6402598df0a36623f2c492cba71c90f729dad57fa96
