@@ -1,0 +1,15 @@
+key: dev-module-design-diagnosis-skill
+topic: dev-module-design-diagnosis-skill
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-14 22:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 新建 module-design-diagnosis 技能四文件(193行), 评审 0 发现
+hold: ''
+checksum: 4d6d735fcfd7288782cb053b60fc5744d46b6f1c42e176f97a7ac1886a7bfa93
