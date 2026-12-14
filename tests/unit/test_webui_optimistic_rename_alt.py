@@ -116,11 +116,14 @@ def test_on_truth_event_kind_injection_action_guard():
                      ) == 1, ("onTruthEvent 出现第二处 kind 注入(守卫被绕开? 所有注入必须收敛进 pause/resume 守卫块)")
 
 
+_RC_JS = _shared_path("ui_receipt.js")  # S1c: 投递层失败档依赖 window.AQB_RECEIPT
+
 _RENAME_NODE_PROBE = r"""
 const fs = require("fs");
 global.window = {};
 eval(fs.readFileSync(process.argv[1], "utf8"));   // commands.js(乐观四件套)
 eval(fs.readFileSync(process.argv[2], "utf8"));   // drawer.js(editRename 全链)
+eval(fs.readFileSync(__RC_JS__, "utf8"));         // S1c: 真回执模块, 与浏览器装载序一致
 const CM = window.AQB_COMMANDS.methods;
 const DM = window.AQB_DRAWER.methods;
 const checks = [];
@@ -276,7 +279,7 @@ const mkCtx = (rows, waitImpl) => {
     failed: checks.filter((c) => !c[1]).map((c) => c[0]),
   }) + "\n");
 })().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
-"""
+""".replace("__RC_JS__", repr(_RC_JS))
 
 _ALT_NODE_PROBE = r"""
 const fs = require("fs");
@@ -300,6 +303,7 @@ const flush = () => new Promise((r) => setImmediate(r));
 
 globalThis.window = {};
 eval(fs.readFileSync(process.argv[1], "utf8"));   // dialogs.js(toggleAltSpeed/_altOverride*/sbAltOn/_postWaitCmd)
+eval(fs.readFileSync(__RC_JS__, "utf8"));   // S1c: 真回执模块(_postWaitCmd 失败档依赖)
 const DG = window.AQB_DIALOGS;
 const D = DG.methods;
 const sbAltOn = DG.computed.sbAltOn;   // 显示单点(computed, call(ctx) 取值)
@@ -401,7 +405,7 @@ const mkCtx = (serverOn, apiImpl, waitImpl) => {
     failed: checks.filter((c) => !c[1]).map((c) => c[0]),
   }) + "\n");
 })().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
-"""
+""".replace("__RC_JS__", repr(_RC_JS))
 
 
 def test_rename_optimistic_four_states_node():

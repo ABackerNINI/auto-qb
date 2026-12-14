@@ -103,7 +103,8 @@ Object.assign(window.AQB_DRAWER.methods, {
           refresh();
           return true;
         }
-        const timeout = /执行等待超时/.test(String(r.error || ""));
+        /* S1c(§3.7): 超时只认结构化字段(commands.js waitCmd 回执带 timeout:true), 不再认文案关键词 */
+        const timeout = !!r.timeout;
         this._drawerFileRollback(hash, snap);
         this.toast(`${okText}${timeout ? "超时, 已回滚: " : "失败: "}${r.error}`, "error", 8000, { detail: `waitCmd 10s 内未拿到成功回执（${r.error}）；优先级快照已回滚到操作前，文件列表已刷新。` });
       } catch (e) {

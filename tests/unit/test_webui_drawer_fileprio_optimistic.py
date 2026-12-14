@@ -68,9 +68,11 @@ def test_w6a_static_optimistic_write_precedes_post():
     assert i_write < i_post, "乐观写必须先于 POST(顺序倒了 = 先等回执再贴补丁)"
 
     assert "this.waitCmd(resp.cmd_id, 10000)" in body, "优先级命令必须带 10s 超时(超时回滚出口的前提)"
-    assert "/执行等待超时/.test(String(r.error || \"\"))" in body, "缺等待超时的显式判别"
+    # S1c(§3.7): 超时改读结构化字段 r.timeout, 不再认 /执行等待超时/ 文案关键词
+    assert "const timeout = !!r.timeout" in body, "缺等待超时的结构化字段判别"
+    assert "/执行等待超时/" not in body, "等待超时不得退回文案关键词匹配(回潮即红)"
     assert body.count("this._drawerFileRollback(hash, snap)") == 2, ("回滚出口必须两条(回执失败 + 发送失败), 各调一次 _drawerFileRollback")
-    i_nonok = body.find("const timeout = /执行等待超时/")
+    i_nonok = body.find("const timeout = !!r.timeout")
     i_nonok_rollback = body.find("this._drawerFileRollback(hash, snap)", i_nonok)
     i_catch = body.find("} catch (e) {")
     i_catch_rollback = body.find("this._drawerFileRollback(hash, snap)", i_catch)
@@ -161,7 +163,7 @@ const mkCtx = (prios, waitImpl, applyOnPost = false) => {
 
   /* ---- 态3: 等待超时回滚(与失败分开的显式出口) ---------------------------------- */
   const c3 = mkCtx([1, 1],
-    async () => ({ ok: false, error: "执行等待超时(10s), 结果以程序日志为准" }), false);
+    async () => ({ ok: false, error: "执行等待超时(10s), 结果以程序日志为准", timeout: true }), false);
   await c3.setFilePriority(7, [1]);
   ok("态3: 超时回滚到 prev(1)", JSON.stringify(c3.drawer.files.map((r) => r.priority)) === "[1,1]");
   ok("态3: 超时分支走独立文案(含「超时」)", c3.toasts.some((t) => t.kind === "error" && /超时/.test(t.msg)));

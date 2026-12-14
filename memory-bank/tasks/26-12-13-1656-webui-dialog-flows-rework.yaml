@@ -81,5 +81,15 @@ events:
   step: ''
   from: ''
   to: 'S1b 合规评审: 3 面只读检 3 条(major 2 + minor 1)引文 3/3 过全相关全修 —— F1 chips 展开后 more 置空无收起入口(改展开态显 collapseLabel), F2 主对象对照复刻恒真重言式(改独立双侧实现), F3 登出哨兵 null 分支零覆盖(补 5 个输入类样例); 修复中同步 Python chips 复刻与断言; 触敏感面重派 r2 双复评零新增(unverified 离线放行), 修 3/入池 0/检 3/3/轮 2, 基 8523020e53ae'
+- time: 2026-12-14 04:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1c 投递层口径与首批消费者: drawer.js(torrentCmd/_skipExec/_editPost/_bulkEditPost)+commands_send.js(_actCore)+dialogs.js(_postWaitCmd/_mgrRun) 改调 AQB_RECEIPT._rcFail 统一回执文案, 修 §02 P4 五处硬伤; commands.js waitCmd 超时返回加 timeout:true, drawer_files.js 改读字段不认文案; 首批消费者 D13/D14 导入完成/失败改走 _dlgOpen 结构化通知框; 6 个测试文件同步钉子; node --check 8 文件过, 定向 pytest 1008 过, test.ascii 零命中'
+- time: 2026-12-14 04:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1c 合规评审: 全能档 1 只读 reviewer 零发现(检 0/0 修 0 入池 0 轮 1, 基 88b6d26b88e6); 核回执 verb/done 词、timeout:true 字段、D13/D14 结构、POST 成功后写回仅 D13 reload、测试钉子无放宽; S2-S4 范围外未报'
 hold: ''
-checksum: 037095381199852027a41c6acf9b9e857433de9f797ea0ec4ee16628d9aad250
+checksum: ab965b14448c3bc6044efea30183ec596a41d38751b08936955d5bcc79394203

@@ -214,7 +214,8 @@ window.AQB_COMMANDS = {
       stop.v = true;  // 让落败的轮询路径尽快收摊(它下一次循环会退出)
       this._cancelCmdWait(cmdId);
       if (!got) {
-        return { ok: false, error: `执行等待超时(${Math.round(timeoutMs / 1000)}s), 结果以程序日志为准` };
+        /* S1c(§3.7): 超时不当失败 —— 带结构化 timeout 标记, 消费方据此走「结果未知」档, 文案本身不变 */
+        return { ok: false, error: `执行等待超时(${Math.round(timeoutMs / 1000)}s), 结果以程序日志为准`, timeout: true };
       }
       return this._cmdRecToResult(got, start, cmdId);
     },

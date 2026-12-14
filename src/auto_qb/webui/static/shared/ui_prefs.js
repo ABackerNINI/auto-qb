@@ -328,44 +328,64 @@ window.AQB_UI_PREFS = {
         if (ignored.length) {
           this.toast("偏好部分未导入", "warn", 8000, { detail: "未登记或格式不符键已忽略 - " + ignored.join(", ") });
         }
-        const rows = [];
+        /* D13(§3.10): 通知类结构化框 —— 一句结论(hero) + 三块(已应用/未应用带原因/提示),
+         * 单钮「刷新页面」不出取消; 浏览器偏好写回只在 POST 完成之后(上方已做), 无回执。 */
         const applied = (res && res.applied) || [];
-        for (let i = 0; i < applied.length; i++) {
-          const s = AQB_UP_SECTIONS.filter(function (x) { return x.key === applied[i]; })[0];
-          rows.push({ icon: "#i-check", label: s ? s.label : applied[i], value: "已应用" });
-        }
         const skipped = (res && res.skipped) || [];
-        for (let i = 0; i < skipped.length; i++) {
-          const sk = skipped[i] || {};
-          const s = AQB_UP_SECTIONS.filter(function (x) { return x.key === sk.section; })[0];
-          rows.push({ icon: "#i-warn", label: s ? s.label : (sk.section || "?"), value: sk.reason || "", wide: true });
-        }
         const warnings = (res && res.warnings) || [];
-        for (let i = 0; i < warnings.length; i++) {
-          rows.push({ icon: "#i-warn", label: "提示", value: warnings[i], wide: true });
+        const blocks = [];
+        if (applied.length) {
+          blocks.push({
+            tone: "ok", title: "已应用", note: "",
+            rows: applied.map(function (key) {
+              const s = AQB_UP_SECTIONS.filter(function (x) { return x.key === key; })[0];
+              return { name: s ? s.label : key, count: "已应用" };
+            }),
+            foot: "",
+          });
         }
-        await this._openModal({
-          title: "导入完成",
-          body: rows.length
-            ? "应用结果如下, 确认后刷新页面使全部设置生效。"
-            : "没有可应用的段, 确认后刷新页面。",
-          verdict: rows,
-          okText: "刷新页面",
+        if (skipped.length) {
+          blocks.push({
+            tone: "warn", title: "未应用", note: "",
+            rows: skipped.map(function (item) {
+              const sk = item || {};
+              const s = AQB_UP_SECTIONS.filter(function (x) { return x.key === sk.section; })[0];
+              return { name: s ? s.label : (sk.section || "?"), text: sk.reason || "" };
+            }),
+            foot: "",
+          });
+        }
+        if (warnings.length) {
+          blocks.push({
+            tone: "info", title: "提示", note: "",
+            rows: warnings.map(function (line) { return { name: "", text: String(line) }; }),
+            foot: "",
+          });
+        }
+        await this._dlgOpen({
+          cls: "notice", tone: "neutral", title: "导入完成",
+          hero: { kind: "name", text: "已应用 " + applied.length + " 段" },
+          blocks: blocks,
+          ok: { text: "刷新页面" }, cancel: "",
         });
         location.reload();
       } catch (e) {
         if (e && e.auth) return;
-        /* 422 = 聚合多行文本, 整段展示(逐行明细行; 500/400 同收口) */
-        const lines = String((e && e.message) || e).split("\n").filter(function (s) { return s.trim(); });
-        const rows = lines.map(function (line, i) {
-          return { icon: "#i-warn", label: i === 0 ? "原因" : "", value: line, wide: true };
-        });
-        await this._openModal({
-          title: "导入失败",
-          body: "配置一字未改(整体拒绝, 不半应用)。",
-          verdict: rows,
-          danger: true,
-          okText: "知道了",
+        /* D14(§3.10): 通知类危险框 —— 结论「配置一字未改」+ 正文「整体拒绝，没有半应用」
+         * + 原因块(逐行多行、纯文本可选中复制); 单中性钮「知道了」, 不出取消, 无回执。
+         * 整体拒绝不半应用: 本分支不写本机偏好(写回只在上方 POST 成功后)。 */
+        const lines = String((e && e.message) || e).split("\n")
+          .map(function (s) { return s.trim(); }).filter(Boolean);
+        await this._dlgOpen({
+          cls: "notice", tone: "danger", title: "导入失败",
+          hero: { kind: "name", text: "配置一字未改" },
+          lead: "整体拒绝，没有半应用",
+          blocks: [{
+            tone: "error", title: "原因", note: "",
+            rows: lines.map(function (line) { return { name: "", text: line }; }),
+            foot: "",
+          }],
+          ok: { text: "知道了" }, cancel: "",
         });
       }
     },

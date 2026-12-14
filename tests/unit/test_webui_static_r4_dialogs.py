@@ -52,12 +52,14 @@ from webui_helpers import STATIC_ROOT, bundle_file
 
 _ADD_JS = os.path.join(STATIC_ROOT, "shared", "add_torrent.js")
 _DLGS_JS = bundle_file("dialogs.js")
+_RC_JS = os.path.join(STATIC_ROOT, "shared", "ui_receipt.js")
 
 # 公共桩面: dialogs 域整包 eval + 最小 vm(真方法 + 交互原语桩) ---------------------------------
 _COMMON_PRELUDE = r"""
 const fs = require("fs");
 global.window = { innerWidth: 1000 };
 eval(fs.readFileSync(process.argv[1], "utf8"));  // dialogs 域聚合(根 + meta/history 片段)
+eval(fs.readFileSync(__RC_JS__, "utf8"));  // S1c: 失败档依赖 window.AQB_RECEIPT(真模块, 与浏览器装载序一致)
 const D = window.AQB_DIALOGS.methods;
 const C = window.AQB_DIALOGS.computed;
 const checks = [];
@@ -89,7 +91,7 @@ function mkVm(over) {
 }
 const bulkPosts = (vm) => vm.posts.filter((p) => p.url === "/api/torrents/bulk");
 const lastBulk = (vm) => bulkPosts(vm).slice(-1)[0].body;
-"""
+""".replace("__RC_JS__", repr(_RC_JS))
 
 # R5#140 + R5#133: meta 编辑对话框全链 ----------------------------------------------------------
 _NODE_META_CHAIN_BODY = r"""

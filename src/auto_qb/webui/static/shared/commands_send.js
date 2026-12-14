@@ -167,15 +167,18 @@ Object.assign(window.AQB_COMMANDS.methods, {
         this._markCmdPost(t0);
         const r = await this.waitCmd(resp.cmd_id);
         this.resolveOptimistic(optHashes, r.ok);
+        /* S1c(§3.7): 失败档走回执 helper(超时走「结果未知」), 文案单点不在此手拼 */
+        const rc = r.ok ? null : window.AQB_RECEIPT._rcFail(label, label, r,
+          recheckRun ? null : { reason: r.error + "，本地乐观状态按回执回滚" });
         /* D2: 真值由 `truth` 事件推送(onTruthEvent), 回执不带 truth —— 各入口原注释合并于此 */
         if (recheckRun) {
           await this._settleRunningToast(recheckRun, r.ok ? "ok" : "error",
-            r.ok ? `已执行: ${label}${countSuffix}` : `${label}失败: ${r.error}`, r.ok ? 2500 : 8000, 900,
-            r.ok ? `强制校验已由 qB 执行完成（${label}${countSuffix}），目标状态以本轮回执为准。` : `waitCmd 回执未成功（${r.error}）；${label} 未生效，目标状态待下一轮轮询刷新。`);
+            r.ok ? `已执行: ${label}${countSuffix}` : rc.title, r.ok ? 2500 : 8000, 900,
+            r.ok ? `${label}已由 qB 执行完成（${countSuffix}），目标状态以本轮回执为准。` : rc.detail);
         } else if (r.ok) {
           this.toast("已执行", "ok", 2500, { detail: `${label}${countSuffix}` });
         } else {
-          this.toast(`${label}失败: ${r.error}`, "error", 8000, { detail: `waitCmd 回执 r.ok=false（${r.error}）；${label} 未生效，本地乐观状态按回执回滚。` });
+          this.toast(rc.title, "error", 8000, { detail: rc.detail });
         }
       } catch (e) {
         if (!isRe) this.resolveOptimistic(optHashes, false);  // 发送失败: 回滚, 不留假状态

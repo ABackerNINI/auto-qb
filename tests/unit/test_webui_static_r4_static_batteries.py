@@ -287,6 +287,7 @@ p = c.waitCmd("E3", 1100);
 r = await p;
 ok("双超时: 回退 ok=false", r && r.ok === false);
 ok("双超时: 超时回退文案逐字", r.error === "执行等待超时(1s), 结果以程序日志为准");
+ok("双超时: 结构化 timeout 标记(S1c §3.7)", r.timeout === true);
 ok("双超时: waiter 表已清(超时路径自删)", c._cmdWaiters instanceof Map && !c._cmdWaiters.has("E3"));
 ok("双超时: stop.v 照常置位", c.__stops["E3"] && c.__stops["E3"].v === true);
 process.stdout.write(JSON.stringify({

@@ -71,7 +71,10 @@ def test_recheck_inflight_toast_settled():
     settle = src[settle_at:settle_end]
     assert '_settleRunningToast(recheckRun, r.ok ? "ok" : "error",' in settle, \
         "recheck 成功/失败必须结算同一在途句柄, 不能另起一条普通 toast"
-    assert "已执行: ${label}${countSuffix}" in settle and "${label}失败: ${r.error}" in settle, \
-        "recheck 结算缺成功/失败两种文案"
+    # S1c(§3.7): 失败档改走回执 helper, 手拼的 "${label}失败: ${r.error}" 已删除
+    assert "已执行: ${label}${countSuffix}" in settle and ": rc.title, r.ok ? 2500 : 8000" in settle, \
+        "recheck 结算缺成功/失败两种文案(S1c 失败档改走回执 helper)"
+    assert "window.AQB_RECEIPT._rcFail(label, label, r," in src, \
+        "recheck 失败档未走回执 helper(S1c §3.7)"
     assert re.search(r'_finishToast\(recheckRun\.tid, "error", "强制重新检查失败: 命令未能送达", 6000, .+\)', src), \
         "发送异常必须清掉 recheck 在途条, 否则 sticky 条永远挂在屏上"

@@ -1078,8 +1078,8 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
     # 探测受理哨兵(S3): 单种子路径在失败 toast 之前识别 probing 并返回独立 sentinel
     assert "this._relocateProbingCount(r) > 0" in edit, "单种子路径缺 probing 判别"
     assert 'return "probing"' in edit, "单种子路径缺 probing 哨兵"
-    assert edit.index('return "probing"') < edit.index("`${okText}失败"), \
-        "probing 不得落「失败」toast"
+    assert edit.index('return "probing"') < edit.index("window.AQB_RECEIPT._rcFail("), \
+        "probing 不得落「失败」toast(S1c 失败档改走回执 helper)"
     assert "this._probeContinuationRegister(resp.cmd_id" in edit, \
         "单种子路径未登记晚到 cmd_id 收口人"
     bulk = _drawer_body(drawer, "async _bulkEditPost(", "/* 重命名")
@@ -1087,8 +1087,8 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
     assert 'return "confirm"' in bulk
     assert bulk.index('return "confirm"') < bulk.index("this._relocateDoneText(r,")
     assert "this._relocateProbingCount(r) > 0" in bulk and 'return "probing"' in bulk
-    assert bulk.index('return "probing"') < bulk.index("`${okText}失败"), \
-        "批量 probing 不得落「失败」toast"
+    assert bulk.index('return "probing"') < bulk.index("window.AQB_RECEIPT._rcFail("), \
+        "批量 probing 不得落「失败」toast(S1c 失败档改走回执 helper)"
     assert "this._probeContinuationRegister(resp.cmd_id" in bulk
     # 回执读取单点: truth.summary.confirm
     count = _drawer_body(drawer, "_relocateConfirmCount(r) {", "/* 确认框行表")

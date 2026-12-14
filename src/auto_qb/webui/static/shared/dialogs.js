@@ -123,7 +123,13 @@ window.AQB_DIALOGS = {
         await this.loadMgr();
         return true;
       } catch (e) {
-        if (!e.auth) this.toast(`${errMsg}: ${e.message}`, "error", 8000, { detail: "管理对话框写请求抛错: " + e.message + "；改动未落库，列表未刷新。" });
+        if (!e.auth) {
+          /* S1c(§3.7): 统一「没送达」一句; errMsg 本身是「{动作}失败」, 去掉尾字还原动词 */
+          let verb = String(errMsg || "操作");
+          if (verb.endsWith("失败")) verb = verb.slice(0, -2);
+          const rc = window.AQB_RECEIPT._rcFail(verb, errMsg, { error: e.message });
+          this.toast(rc.title, "error", 8000, { detail: rc.detail });
+        }
         return false;
       } finally {
         this.mgrBusy = false;
@@ -171,7 +177,11 @@ window.AQB_DIALOGS = {
           if (opts.onOk) await opts.onOk();
           return true;
         }
-        this.toast(`${opts.cmdFail}: ${r.error}`, "error", 8000, { detail: `waitCmd 终态 r.ok=false（${r.error}）；命令未被 qB 成功执行，弹窗保持打开便于重试。` });
+        /* S1c(§3.7): 走回执 helper; 删掉对四个调用方都不成立的「弹窗保持打开便于重试」 */
+        let verb = String(opts.cmdFail || "命令");
+        if (verb.endsWith("失败")) verb = verb.slice(0, -2);
+        const rc = window.AQB_RECEIPT._rcFail(verb, opts.cmdFail, r);
+        this.toast(rc.title, "error", 8000, { detail: rc.detail });
         return false;
       } catch (e) {
         if (!e.auth) this.toast(`${opts.sendFail}: ` + e.message, "error", null, { detail: "POST " + url + " 抛错: " + e.message + "；命令未投递，弹窗未关闭。" });

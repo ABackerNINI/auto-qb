@@ -26,6 +26,24 @@ const SKIP_GATE_LABELS = {
  * !本常量必须 > CSS 过渡时长 —— 改任一边必须同步另一边(守阵查两处都在)。 */
 const MOVE_POP_SETTLE_MS = 240;
 
+/* S1c(§3.7): 投递层回执词还原。调用方仍只传 done 完成短语(okText, 签名不动), 失败时在此
+ * 还原成 verb 动作短语, 让失败句式统一成「{verb}失败 / {verb}未生效，目标保持原状态」,
+ * 不再拼出「限速已更新失败」「已重命名失败」这类完成态+失败的碰撞。 */
+const AQB_RC_DONE_TO_VERB = {
+  "限速已更新": "更新限速",
+  "分享率限制已更新": "更新分享率限制",
+  "已重命名": "重命名",
+  "tracker 已添加": "添加 tracker",
+  "tracker 已删除": "删除 tracker",
+};
+function rcVerbOf(done, action) {
+  const s = String(done == null ? "" : done);
+  if (AQB_RC_DONE_TO_VERB[s]) return AQB_RC_DONE_TO_VERB[s];
+  if (/^已添加 \d+ 条 tracker$/.test(s)) return "添加 tracker";
+  if (/已更新$/.test(s)) return "更新" + s.slice(0, -3);
+  return s || String(action || "操作");
+}
+
 /* ---------------- 页签合并(W4, 计划 26-10-11-2106: 合并状态收进面板核心单点) ----------------
  * W3 前这套判据住在模板选择层(AQB_DRAWER_TPL mixin, 插件/变体层) —— 但合并是
  * **抽屉级布局状态**, 不是插件层概念; W4 把它收进本文件(渲染核心)。
@@ -325,7 +343,10 @@ window.AQB_DRAWER = {
         });
         const r = await this.waitCmd(resp.cmd_id);
         if (r.ok) this.toast("已执行", "ok", 2500, { detail: `${okText || action}` });
-        else this.toast(`${okText || action}失败: ${r.error}`, "error", 8000, { detail: `qB 回执未成功（${r.error}），动作 ${action}；状态未变更，可重试。` });
+        else {
+          const rc = window.AQB_RECEIPT._rcFail(okText || action, okText || action, r);
+          this.toast(rc.title, "error", 8000, { detail: rc.detail });
+        }
       } catch (e) {
         if (!e.auth) this.toast("命令发送失败: " + e.message, "error", null, { detail: "命令 POST 抛错: " + e.message + "；未送达 qB，抽屉状态未改。" });
       }
@@ -536,7 +557,10 @@ window.AQB_DRAWER = {
           });
           const r = await this.waitCmd(resp.cmd_id, 60000);
           if (r.ok) this.toast("已跳检", "ok", 3000, { detail: `${m.name || hash.slice(0, 12)}` });
-          else this.toast(`跳检未执行: ${r.error}`, "error", 8000, { detail: `waitCmd 在 60s 内未拿到成功回执（${r.error}）；强制校验未执行，种子保持原状态。` });
+          else {
+            const rc = window.AQB_RECEIPT._rcFail("跳检", "跳检", r);
+            this.toast(rc.title, "error", 8000, { detail: rc.detail });
+          }
           return;
         }
         const n = force ? exec.groupKeys.length + exec.memberHashes.length : hashes.length;
@@ -549,11 +573,13 @@ window.AQB_DRAWER = {
             ...(force ? { force: true } : {}),
           }),
         });
-        const run = this._runningToast(`批量跳检已提交: ${n} 个目标, 每个约需数秒`, `共 ${n} 个目标已提交强制校验，qB 主循环逐个执行，结果条稍后通知。`);
+        const run = this._runningToast(`批量跳检已提交: ${n} 个目标, 每个约需数秒`, `共 ${n} 个目标已提交跳检，qB 主循环逐个执行，结果条稍后通知。`);
         const r = await this.waitCmd(resp.cmd_id, 60000);
-        if (r.ok) await this._settleRunningToast(run, "ok", `已执行: 批量跳检(${n} 个目标)`, 3000, 900, `全部 ${n} 个目标的强制校验已由 qB 执行完成，种子状态以本轮回执为准。`);
-        else await this._settleRunningToast(run, "error", `批量跳检未完成: ${r.error}`, 8000, 900,
-          `批量回执未成功（${r.error}），共 ${n} 个目标；部分种子可能未进入校验队列。`);
+        if (r.ok) await this._settleRunningToast(run, "ok", `已执行: 批量跳检(${n} 个目标)`, 3000, 900, `全部 ${n} 个目标的跳检已由 qB 执行完成，种子状态以本轮回执为准。`);
+        else {
+          const rc = window.AQB_RECEIPT._rcFail("批量跳检", "批量跳检", r);
+          await this._settleRunningToast(run, "error", rc.title, 8000, 900, rc.detail);
+        }
       } catch (e) {
         if (!e.auth) {
           this.toast((exec.mode === "single" ? "命令发送失败: " : "批量跳检命令发送失败: ") + e.message, "error", null,
@@ -874,7 +900,8 @@ window.AQB_DRAWER = {
           }
           return true;
         }
-        this.toast(`${okText}失败: ${r.error}`, "error", 8000, { detail: `qB 回执 r.ok=false（${r.error}）；${okText} 未生效，目标保持原状态。` });
+        const rc = window.AQB_RECEIPT._rcFail(rcVerbOf(okText, action), okText, r);
+        this.toast(rc.title, "error", 8000, { detail: rc.detail });
       } catch (e) {
         if (!e.auth) this.toast(`${okText}命令发送失败: ` + e.message, "error", null, { detail: `${okText} 的 POST 抛错: ${e.message}；命令未投递到后端，本地状态未改。` });
       }
@@ -1262,7 +1289,10 @@ window.AQB_DRAWER = {
           return "confirm";
         }
         if (r.ok) this.toast(this._relocateDoneText(r, `${okText}(${groupKeys.length + memberHashes.length} 个目标)`), "ok", 2500, { detail: `${okText} 已对 ${groupKeys.length + memberHashes.length} 个目标执行成功，目标状态以回执为准。` });
-        else this.toast(`${okText}失败: ${r.error}`, "error", 8000, { detail: `批量回执 r.ok=false（${r.error}）；部分目标可能未迁移，列表交下一轮轮询刷新。` });
+        else {
+          const rc = window.AQB_RECEIPT._rcFail(rcVerbOf(okText, action), okText, r);
+          this.toast(rc.title, "error", 8000, { detail: rc.detail });
+        }
         return r.ok;
       } catch (e) {
         if (!e.auth) this.toast(`${okText}命令发送失败: ` + e.message, "error", null, { detail: `${okText} 的 POST 抛错: ${e.message}；命令未投递到后端，本地状态未改。` });
