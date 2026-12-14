@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>整组移动模块设计诊断与重构边界设计（彻底重写·诊断改判版）</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="relocate-module-design-diagnosis">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-15-0353">
+<meta name="doc-updated" content="26-12-15-0438">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="memory-bank/reports/26-12-14-2303-report-relocate-module-design-diagnosis.html, memory-bank/issues/26-12-15-0318-docs-report-relocate-add-reference-design.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: relocate-module-design-diagnosis</div>
+<h1>整组移动模块设计诊断与重构边界设计（彻底重写·诊断改判版）</h1>
+<p class="lede">本篇只回答: 整组移动模块(relocate_*)当时是什么设计、哪里坏了、重划模块边界后应该长什么样, 以及拿业界成熟方案作参照时它差在哪。只做诊断与设计, 不写实施步骤。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-15-0353 · <b>doc-updated</b> 26-12-15-0438 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户请求「module-design-diagnosis 技能更新后按最新版本重做, 生成新报告」, 随后追加「我需要的是彻底重写报告」。触发件 <a href="../issues/26-12-15-0318-docs-report-relocate-add-reference-design.html">26-12-15-0318</a>; 前序快照 <a href="../reports/26-12-14-2303-report-relocate-module-design-diagnosis.html">26-12-14-2303</a>(R1–R6) 与本篇 R1 均为"补参照设计/沿用旧结论", <strong>本篇 R2 整篇重写并改判诊断</strong>, 内容以本篇为准。<br>
+  <b>取证时点</b> 2026-12-15 04:08 UTC+8; 行数 / 行号 / 提交数据 / import 边全部现场现算, 命令随证据给出。
+</div>
+
+<h2><span class="no">§00</span>一页看懂</h2>
+<p class="aside">四句话回答四个问题: 这个模块干什么 / 为什么说它现在有问题 / 建议怎么改 / 改完长什么样。四句内不含行号与未解释术语; 术语首次出现给括号解释。后面各节再给证据。</p>
+<ol>
+<li><strong>干什么</strong>: qB 移动种子时若目标目录已有同名数据会全量校验、进度清零, 而整组种子共享文件, 第二个成员起必然中招。这个模块让字节仍由 qB 搬, 自己在旁边把「搬前拦一道、搬完留别名链接、搬完对账、qB 退出时删链接」四件事做完。</li>
+<li><strong>哪里坏了</strong>: 判定规则本身在去年 12 月已经收敛成一个统一权威, 并没有"各处各写一遍判据"的病; 真正坏在喂给这个权威的一个事实——「这次到底拿得到文件清单吗」——三个调用方各用各的办法表达(真查、编一个假清单、直接说不知道), 没人统一负责, 历史上因此出过真事故。此外一个文件混装了太多不同决策, 一张词表对照表抄了四处。</li>
+<li><strong>怎么改</strong>: 本版换两条新的切法轴, 与前版「按秘密归属分层」「按决策竖切」都不同——方案一按<strong>副作用方向</strong>切: 把「会往磁盘加东西」和「会从磁盘减东西」分成两个对称边界, 让失败回滚和三证删链有自己的一等模块; 方案二按<strong>决策时序</strong>切: 把「动手前先过门」提升为一等模块, 所有副作用都经这道门授权, 不单设恢复模块。</li>
+<li><strong>改完长什么样</strong>: 两版都让调用方不再自己造清单、不再找词表映射, 都不动状态格式与词表取值, 两个保守方向相反的裁决仍各自独立; 差别在一版把「反向动作」立成边界, 另一版把「准入契约」立成边界, 彼此挑战对方的前提。</li>
+</ol>
+
+<h2><span class="no">§01</span>原设计意图: 它当初要解决什么, 为什么长成现在这样</h2>
+<p class="aside">来源: 原始计划 <a href="../plans/26-10-18-1604-plan-group-relocate-restart-free.html">26-10-18-1604</a>、判据单点化计划 <a href="../plans/26-12-12-2211-plan-relocate-judgement-single-source.html">26-12-12-2211</a>、各文件 docstring 与修复提交正文。先看这一节, 才能分清「设计坏了」与「原设计被后来的需求撑坏了」。</p>
+<h3>要解决的原始问题</h3>
+<p>qB 的 <code>setLocation</code> 在目标目录已含同名数据时会走全量校验并清零进度(参照轨 B 引 qB 官方 wiki 与 issue #25094: 同名异文件被采纳后进度归零、状态 stalledDL)。辅种组 N 个成员共享同一份物理文件, 第 2..N 个成员搬到同一目标必然中招。方案定成: <strong>字节一律由 qB 搬, auto-qb 只负责闸门、建别名、对账、收尾</strong>。</p>
+<h3>当初定的不变量(违反即视为实现错误)</h3>
+<ul>
+<li><strong>不自行搬字节</strong>: 所有数据移动由 qB 的 setLocation 完成, auto-qb 只建/删别名、对账、轮询。</li>
+<li><strong>删别名只在 qB 确认不在运行时</strong>: qB 可能持有打开的文件句柄, 运行中删链接会按旧句柄继续报做种(假种); 三证齐全(进程不存在 + 端口连不上 + 稳定窗口)才动手。</li>
+<li><strong>单一写者</strong>: state.json 只由主循环线程写; guardian 只写自己的 journal。</li>
+<li><strong>保守默认</strong>: 开关默认关; 所有不可判定(能力探测失败、路径不可判定、容器 OS 不一致)一律拒绝而非猜测。</li>
+<li><strong>失败不自动搬数据</strong>: 搬迁失败只做零成本动作(删已建链接、落账、告知); 回滚只作为用户显式选项, 且先显示成本。</li>
+<li><strong>别名是「作用域」不是「快照」</strong>: 别名存在期间新加入同物理目录的种子自动落进同一作用域。</li>
+<li><strong>默认不动目录结构</strong>: 只有文件数达到阈值且目录专属、用户确认时, 才把整个目录变成链接。</li>
+</ul>
+<h3>为什么切成现在这几个文件</h3>
+<p>计划分期: P1 配置面接线 → P2 别名单元 + 闸门(只读) → P3 执行体(相位机 + 建链 + 对账) → P4 组判定改造 + 联动抑制 → P5 三入口接线 + 界面 → P6 收尾(guardian) → P7 真机验收与回写。代码随这些关注点拆开: <strong>纯决策</strong>(<code>relocate_units</code>, docstring 明写「不触盘、不读 qB、不写 state —— 所有事实由调用方收集后经 GroupFacts/AddFacts 传入」)、<strong>流程</strong>(plan 预检/规划、exec 执行、lifecycle 启停与 job 登记)、<strong>专项能力</strong>(probe 同机强探测、proof 路径级证据、foreign 外部旧路径种子侦测)、<strong>门面</strong>(<code>relocate_mod</code> 用四个 Mixin 组合)。其中 plan/exec/lifecycle 三个流程叶与 common 公共叶共四个文件 docstring 明写「自 relocate_mod move-only 切出」, 三个流程叶写「方法体与 relocate_mod.py 原文件逐字一致」, common 写「区段文本…逐字一致」。</p>
+<p>这里要特别记一笔<strong>已经兑现的两次设计收敛</strong>(前序报告把它们误当现存病灶, 本次改判):</p>
+<ul>
+<li><strong>判据单点化(提交 <code>14819314d</code>, 计划 26-12-12-2211, 拍板 D1–D9)</strong>: 提交正文现场复述「同一个 save_path 等值/前缀当组内身份的判据散在四个面各写一遍…今天第4踩落在添加预检面」, 拍板 D4 定为「输入 job + 落点事实(save_path / name / 文件清单, 清单可缺省), 输出结构化裁决」; 落地后「四判定面收敛到 <code>alias_dependency_of</code> 权威, 终结第4踩」。拍板 D3 写明「用户可见文案与弹窗触发条件可随判据一起改; 不设行为冻结约束, 但每次变更必须能落到判据正确性上」。所以「判据各写一遍」是<b>已经修好的历史病</b>, 不能再算今天的病灶。</li>
+<li><strong>两权威拆分(提交 <code>b9a8682e4</code>, 第6踩根治)</strong>: 提交正文现场复述「foreign B1 同组识别拆出独立权威 <code>foreign_same_group_of</code>…不再复用删链门权威 —— 后者空清单保守 depends=True 对删链安全、对 foreign 是误报源; foreign 与删链门判据彻底解耦」。两个保守方向相反是有意设计(见 §03 降级项)。</li>
+</ul>
+<p>别名形态按组内文件数分流(units docstring): 文件少 → 逐文件链接; 文件多且内容根是独立子目录且只含本组文件 → 目录别名(需显式确认); 平铺/不专属 → 逐文件链接; 超过硬上限且不能目录别名 → 拒绝; 长路径能力校正先于阈值生效。</p>
+
+<h2><span class="no">§02</span>现有代码结构: 一张地图</h2>
+<p class="aside">取证 2026-12-15 04:08 UTC+8; 行数与提交数为近 80 提交口径, 全部现场现算。</p>
+<h3>九个文件各干什么</h3>
+<table>
+<thead><tr><th style="width:19%">文件</th><th style="width:8%">行数</th><th>角色</th><th style="width:17%">性质</th></tr></thead>
+<tbody>
+<tr><td><code>relocate_common.py</code></td><td>83</td><td>公共 logger 与常量(自 relocate_mod move-only 切出)</td><td>纯工具</td></tr>
+<tr><td><code>relocate_units.py</code></td><td>2681</td><td>常量(186–336)、路径纯函数、别名形态 plan(<code>:572</code>)、job 登记(<code>:746</code>)、GroupFacts(<code>:1023</code>)/AddFacts(<code>:1456</code>)、快照(<code>:1940</code>)、两个判据权威(<code>:1978</code>/<code>:2043</code>/<code>:2453</code>)</td><td>纯函数(不触盘/不读 qB/不写 state)</td></tr>
+<tr><td><code>relocate_plan.py</code></td><td>842</td><td>迁移预检、添加种子预检、能力面板, 以及给预检收集事实</td><td><code>PlanMixin</code> 方法</td></tr>
+<tr><td><code>relocate_exec.py</code></td><td>3379</td><td>执行: 相位机推进、建链/穿透/收尾、对账、撤销、删链门(<code>_chain_gate_deps</code>)</td><td><code>ExecMixin</code> 方法</td></tr>
+<tr><td><code>relocate_lifecycle.py</code></td><td>626</td><td>启动/停止/热重载、job 登记、每拍推进分派、<code>alias_roots</code>(D16 删种拦截数据源)</td><td><code>LifecycleMixin</code> 方法</td></tr>
+<tr><td><code>relocate_foreign.py</code></td><td>1072</td><td>外部工具(如 IYUU)按旧路径直接加进来的种子: 侦测、分类、通知</td><td><code>ForeignMixin</code> 方法</td></tr>
+<tr><td><code>relocate_probe.py</code></td><td>787</td><td>同机强探测: 用 qB 自己真搬一次证明「qB 读得到 src、写得到 dst」; 只探测与清理, 不决定缓存</td><td>独立模块</td></tr>
+<tr><td><code>relocate_proof.py</code></td><td>364</td><td>路径级证据: 用 qB 侧目录元数据比对证明两端共享同一命名空间(positive/negative/unavailable 三态)</td><td>独立模块</td></tr>
+<tr><td><code>relocate_mod.py</code></td><td>1028</td><td>门面 <code>RelocateModule</code>(四个 Mixin + BaseModule): 对外三入口 + 执行/撤销/查询</td><td>组合入口</td></tr>
+</tbody>
+</table>
+<p class="aside">命令: <code>wc -l src/auto_qb/core/modules/relocate_*.py</code> → 9 文件 / 10862 行。实测 import 边(命令 <code>grep -nE '^from \.|^import ' src/auto_qb/core/modules/relocate_*.py</code>): mod → 四 Mixin + units + probe + common; plan,exec → units + probe + proof + common; lifecycle → units + probe + common; foreign → units + common + exec(arm_members_of); probe → units(TAG_PROBE) + common; proof → common(不 import units); units → 无 relocate 内依赖; common → 无 relocate 内依赖。</p>
+<pre><code>外部入口
+  WebUI 命令 commands_torrents.py:356/372/388/534/855 -> ctx.relocate.relocate_precheck / precheck_add / relocate_cancel / relocate_execute
+  规则动作 rules/actions/transfer.py:33 MoveToAction -> ctx.relocate.relocate_execute
+  每拍钩子 RelocateModule.on_task_line (lifecycle) -> 推进 job / ForeignMixin 侦测
+        |
+        v
+RelocateModule (relocate_mod.py:51) = LifecycleMixin + PlanMixin + ExecMixin + ForeignMixin + BaseModule
+状态: state.json -> relocate.jobs (job 账; alias_paths 在 job 收官时清空 —— 两权威拆分的关键诱因)
+外部依赖: infra/alias_fs(建删链接/能力探测), file_access, relocate_journal, utils; core/fastresume; qbapi/client</code></pre>
+<h3>一次「删链门」判定实际怎么走(病灶 1 落在这一步)</h3>
+<ol>
+<li><strong>入口</strong>: 删种拦截/删链前扫描, 遍历活动 job, 每个 job 给出 anchor、equal_root、kind、alias_paths、scope 与 job 视图。</li>
+<li><strong>候选预筛</strong>: <code>chain_gate_hits</code> 只做便宜几何预筛, 不传 job; 等值面无条件并列进 hits。</li>
+<li><strong>逐记录取清单(病灶 1)</strong>: <code>exec:2157</code> 按 <code>kind</code> 与几何命中决定 <code>files_arg</code>——目录级前缀命中传 <code>None</code>, 否则 <code>list(self._file_map(r, client).keys())</code>。清单可得性在这里由执行面自己合成。</li>
+<li><strong>调判据(已单点)</strong>: <code>alias_dependency_of(job_view, sp, "", files_arg)</code>(<code>units:2453</code>)。判据内部从 alias_kind/plan.form 推 form、anchor = scope or src、landing = _join(save_path, name), 再走真值表; 输出 <code>{depends, form, actual_path, reason_code}</code>。</li>
+</ol>
+<p>另两个消费同一权威的入口: 添加面 <code>units:1629</code> 传 <code>(facts.name,)</code> 当清单(注释: 添加对话框已知落点名, 传 (name,) 作为清单可得事实); 候选面 <code>units:2668</code> 传 job 或 None(<code>job=None</code> 是 qbapi D16 单点/旧调用面, 维持几何并列面零行为差)。独立路径 <code>foreign_same_group_of</code>(<code>:1978</code>) 吃 save_path + files + scope + plan_files, 判「外部种子是否属本组」, 与删链门判据是两个语义。</p>
+<h3>那张名字对照表散在哪(病灶 3 的实测)</h3>
+<p>三套名字先分清: <strong>内部名</strong> <code>alias_kind ∈ {"file","dir",""}</code>(<code>RelocateJob</code> docstring, <code>units:750</code>); <strong>落点计划形态</strong> <code>plan.form ∈ {"dir_alias","file_links","direct","reject"}</code>(<code>FORM_*</code> 常量, <code>units:189–192</code>); <strong>裁决返回的 <code>form</code></strong> 取 <code>{"dir","file","direct"}</code>(与 alias_kind 同词表)。下文「名字对照表」指内部 <code>alias_kind</code> ↔ 落点计划形态的互转代码, 四处各写一份:</p>
+<pre><code>取证命令: grep -rn '"dir_alias": "dir"|_form_of_alias_kind|_alias_kind_of_form' src/auto_qb/core/modules/relocate_*.py
+  units.py:896      作用域兜底: {"dir_alias":"dir", "file_links":"file"}
+  units.py:2498     权威内部兜底: 同上字面量
+  exec.py:3040-3041 _alias_kind_of_form: {"file_links":"file", "dir_alias":"dir"}
+  exec.py:3044-3049 _form_of_alias_kind: {"file":ru.FORM_FILE_LINKS, "dir":ru.FORM_DIR_ALIAS} (用常量, 单点程度高)
+易变度: git log --oneline -S'"dir_alias": "dir"' -- 'src/auto_qb/core/modules/relocate_*' | wc -l  →  4 次历史变动</code></pre>
+<h3>热点与复发(范围与兑现门的事实)</h3>
+<table>
+<thead><tr><th style="width:16%">信号</th><th>数据(取证 2026-12-15 04:08 UTC+8)</th><th style="width:26%">命令</th></tr></thead>
+<tbody>
+<tr><td>relocate 源码规模</td><td>9 个 <code>relocate_*.py</code> / 10862 行</td><td><code>wc -l src/auto_qb/core/modules/relocate_*.py | tail -1</code></td></tr>
+<tr><td>relocate issue 文档</td><td>59 个</td><td><code>ls memory-bank/issues/ | grep -ci relocate</code></td></tr>
+<tr><td>fix 占比</td><td>近 80 提交中 20 条标题命中修复类词(fix / 修复 / 根治 / 误告警 / 复发 / bug)</td><td><code>git log -80 --oneline -- 'src/auto_qb/core/modules/relocate_*' | grep -c -E 'fix|修复|根治|误告警|复发|bug|BUG'</code></td></tr>
+<tr><td>变更热点</td><td><code>relocate_exec.py</code> 3379 行 / 61 提交, <code>relocate_units.py</code> 2681 行 / 50 提交, <code>relocate_mod.py</code> 1028 行 / 48 提交(近 80, 逐文件 <code>git log -80 --oneline -- &lt;file&gt; | wc -l</code>)</td><td>同上逐文件</td></tr>
+<tr><td>同批多文件改动</td><td><code>b9a8682e4</code> 触多源文件 + 7 测试; <code>14819314d</code> 正文「生产代码 3 个模块 + 4 个新增测试文件」</td><td><code>git show --pretty=format: --name-only &lt;sha&gt;</code></td></tr>
+<tr><td>测试面</td><td>路径含 relocate 的 <code>.py</code> 测试 65 个; 真值表专测 <code>tests/unit/test_relocate_alias_dependency.py</code>; 真机面 <code>tests/real/rm04_relocate/</code></td><td><code>find tests -type f -name "*.py" | grep -c relocate</code></td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§03</span>诊断: 三个病灶(都落在模块边界上)</h2>
+<p class="aside">每条先给一句直白判断(不含行号与未解释术语), 再给透镜(成熟概念)、证据、后果、出处。术语第一次出现给括号解释。11 条透镜逐条结果见本节末尾覆盖表。</p>
+<h3>病灶 1 · 「文件清单拿不拿得到」这件事没有单一负责人, 三个调用方各用各的办法表达</h3>
+<p>判据已经统一成一个权威了, 但它要吃的一个关键事实——「这次到底有没有文件清单、清单里有什么」——三个调用方各用各的办法造: 一个真去文件系统查, 一个编一个只有名字的假清单, 一个直接说不知道。判据没错, 错在这个事实没人统一负责; 历史上就因为"由谁采、怎么采"出过真事故。</p>
+<table><tbody>
+<tr><th style="width:16%">现象</th><td>同一权威 <code>alias_dependency_of</code> 的 <code>files</code> 入参在三个面有三种合成方式: <code>exec:2157</code> 按 kind 与几何决定 <code>None</code> 或真采 <code>self._file_map(r, client)</code>; <code>units:1629</code> 传伪清单 <code>(facts.name,)</code>; <code>units:2668</code> 传 <code>files_of</code> 回调结果或 <code>None</code>。没有一个模块负责「清单可得性如何表达」这件事。</td></tr>
+<tr><th>透镜</th><td>信息隐藏(没有模块藏住「清单怎么采」这个最可能变的决策) + 变更放大(改一条清单口径要动多处) + 接缝(seam, 行为可被替换的位置)。三条同源互证。</td></tr>
+<tr><th>证据</th><td>上述三处行号可复现: <code>grep -n 'alias_dependency_of(' src/auto_qb/core/modules/relocate_exec.py src/auto_qb/core/modules/relocate_units.py</code> 得 <code>exec:2157</code>(真采 <code>_file_map</code>)、<code>units:1629</code>(伪清单 <code>(facts.name,)</code>)、<code>units:2668</code>(<code>files_of</code> 回调或 None)。关键实证: 提交 <code>14819314d</code> 正文 r1 major 现场复述「chain_gate_hits 曾按 rec_by_sp 首条记录清单代判 depends, 同 save_path 并存兄弟种子与真依赖、兄弟排前时把整个 sp 顶出 hits, 消费侧 continue 漏拦真依赖(删链门断粮风险)」——这就是清单采集权没有单一归属造成的真实 bug, 修复方式是「消费侧不传 job、候选面恢复几何预筛, 权威逐记录裁决用每条 r 自身 _file_map」。另 <code>units:1629</code> 传 <code>(facts.name,)</code> 是把「落点名」当「文件清单」的显式伪造事实。</td></tr>
+<tr><th>后果</th><td>每加一个消费面就要重新决定清单怎么喂; 采错一处就是删链门断粮或误拦; 归因时说不清是判据错了还是喂错了。参照轨 A/B 都把「事实采集归一」列为一个独立模块的职责, 现状缺这个归属。</td></tr>
+<tr><th>出处</th><td>Parnas 1972《On the Criteria To Be Used in Decomposing Systems into Modules》信息隐藏; Ousterhout《A Philosophy of Software Design》第 2/5 章; Feathers《Working Effectively with Legacy Code》seam。</td></tr>
+</tbody></table>
+<h3>病灶 2 · 一个文件装了太多不同决策, 三个流程叶只是把代码挪了位置</h3>
+<p><code>relocate_units.py</code> 一个文件里同时放着: 整套常量与词表、路径计算、别名形态规划、job 数据形状、事实包、快照、两个判据权威。这些东西变化的理由各不相同, 却没有一个单一秘密。另有三个流程叶只是从门面原样搬出, 按流程阶段存在而不是按它藏了什么决策存在。</p>
+<table><tbody>
+<tr><th style="width:16%">现象</th><td><code>units</code> 2681 行内同放常量(<code>:186–336</code>)、路径纯函数(<code>:383+</code>)、形态 plan(<code>:572</code>)、RelocateJob(<code>:746</code>)、GroupFacts(<code>:1023</code>)/AddFacts(<code>:1456</code>)、RelocateSnapshot(<code>:1940</code>)、两权威(<code>:1978</code>/<code>:2453</code>)。<code>RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseModule)</code>(<code>mod:51</code>)按生命周期阶段组合; plan/exec/lifecycle/common 四文件 docstring 明写「自 relocate_mod move-only 切出」「方法体逐字一致」。</td></tr>
+<tr><th>透镜</th><td>信息隐藏(模块应藏住一个最可能变的决策) + 删除测试(删掉它看复杂度是否搬回调用方) + 时间分解(按流程阶段而不是按决策切)。</td></tr>
+<tr><th>证据</th><td>上列行号与 docstring 现场摘录; probe/proof/foreign/units 各藏真决策(探测二分、证据三态、侦测分类、判据真值表), 不算时间分解, 只有三个 move-only 流程叶命中。近 80 提交中 exec 61 次 / units 50 次 / mod 48 次(热点 x 行数)。</td></tr>
+<tr><th>后果</th><td>改动难判断影响面; 删除测试分不清谁在干活; 流程叶按阶段切, 任何一个流程行为变化都横跨多个文件。</td></tr>
+<tr><th>出处</th><td>Parnas 1972 信息隐藏; Ousterhout 第 4/7 章; mattpocock/codebase-design 删除测试; Tornhill《Your Code as a Crime Scene》热点。</td></tr>
+</tbody></table>
+<h3>病灶 3 · 内部类型名与落点形态名的对照表抄了四处, 改词表没有单点</h3>
+<p>内部别名类型只有 file/dir 两个值, 落点计划形态是 dir_alias/file_links 一套名字, 两者怎么互转的代码抄了四处。词表在历史上改过 4 次, 改的时候靠人记得同步这四处, 没有编译期或单一所有者的保护。</p>
+<table><tbody>
+<tr><th style="width:16%">现象</th><td>§02 实测四处: <code>units:896</code>、<code>units:2498</code>、<code>exec:3040-3041</code>、<code>exec:3044-3049</code>; 前三处是字面量, <code>exec:3044-3049</code> 已用 <code>ru.FORM_*</code> 常量(说明收口做过一半)。</td></tr>
+<tr><th>透镜</th><td>Connascence of meaning/value(两个地方靠同一个字面值或含义保持一致, 改一处必须同步另一处) + 未知的未知(没有 import 关系却共享约定)。</td></tr>
+<tr><th>证据</th><td>§02 检索命令与输出; 易变度 <code>git log -S'"dir_alias": "dir"' … | wc -l</code> = 4 次。按三维 triage: 强度(字面值) × 距离(跨 2 文件) × 易变度(4 次)同时成立, 值得收口。</td></tr>
+<tr><th>后果</th><td>新加形态或改词表时漏一处就出 bug。回检约束: 任何新方案若把 form 派生推给调用方, 是加重本病灶, 直接判设计缺陷。</td></tr>
+<tr><th>出处</th><td>Page-Jones《What Every Programmer Should Know About Object-Oriented Design》/ Khononov《Balancing Coupling in Software Design》; Ousterhout 第 2 章 unknown unknowns。</td></tr>
+</tbody></table>
+<h3>降级项(代码或提交写明了理由, 不算病灶; 也是本次改判的重点)</h3>
+<ul>
+<li><strong>「判据各写一遍 / 第4踩」——已修复, 不算病灶</strong>: 提交 <code>14819314d</code> 正文与计划 26-12-12-2211 D1–D9 证明判据已于 12-12 收敛到 <code>alias_dependency_of</code> 唯一权威。前序快照把第4踩当现存证据、把三调用点写成"各拼判据", 已过时, 本次撤销。三调用点形状不同是「同一权威吃不同事实来源」, 且各有设计注释(自有 job / 继承条目账面视图 / qbapi 无 job 走几何并列面)。</li>
+<li><strong>foreign 视图硬编码 dir——已修, 不算病灶</strong>: <code>foreign:575</code> 附近注释现场复述「issue 26-12-13-1924: 旧版在此硬编码 alias_kind='dir'… 按真实形态裁决」。前序说"该路径已退役"不准确——路径仍在, 只是修法改为按真实形态。</li>
+<li><strong>两个裁决权威并存</strong>: <code>foreign_same_group_of</code> 与 <code>alias_dependency_of</code> 判的是两个决策——删链门是安全决策(清单不可得保守 <code>depends=True</code>, 漏拦=误删数据), 外部种子识别是识别决策(按内容根 + 文件名精判, 保守=误告警噪音)。docstring(<code>units:1984–1990</code>)与提交 <code>b9a8682e4</code> 正文写明。第6踩根因是识别面<strong>错用</strong>了安全权威, 修法是<strong>拆开</strong>, 不是合并。</li>
+<li><strong>时间分解</strong>: 仅 plan/exec/lifecycle 三个 move-only 流程叶命中; common 只是公共叶(logger/常量); probe/proof/foreign/units 各有真决策, 不整包判时间分解。</li>
+</ul>
+<h3>透镜覆盖表(11 条逐条, 命中/阴性/不适用 + 一句证据)</h3>
+<p class="aside">按技能规则「不能只列命中的」; 时间分解逐文件回答「它藏了哪个决策」, 不凭文件名整包判定。</p>
+<table>
+<thead><tr><th style="width:22%">透镜</th><th style="width:9%">判定</th><th>一句证据</th></tr></thead>
+<tbody>
+<tr><td>变更放大 change amplification</td><td class="bad">命中</td><td>清单可得性三处合成(<code>exec:2157</code>/<code>units:1629</code>/<code>:2668</code>); <code>14819314d</code> 正文记一次清单代判漏拦真依赖。</td></tr>
+<tr><td>认知负担 cognitive load</td><td class="bad">命中</td><td>理解一个 <code>depends</code> 结论要读权威函数体、三个消费面的入参合成、双向词表映射, 跨 3 文件以上。</td></tr>
+<tr><td>未知的未知 unknown unknowns</td><td class="bad">命中</td><td><code>alias_kind / plan.form</code> 两套词表与裁决 form 的派生无 import 关系却共享约定, 4 次历史改动靠人同步。</td></tr>
+<tr><td>时间分解 temporal decomposition</td><td class="wr">部分命中</td><td>plan/exec/lifecycle 三叶 docstring 明写「自 relocate_mod move-only 切出」; common 只是公共叶; probe/proof/foreign/units 各有真决策, 不算。</td></tr>
+<tr><td>信息泄漏 information leakage</td><td class="bad">命中</td><td>「清单怎么采、form 该是什么」泄漏到三个调用面; 两权威并存已移出本项(语义不同、有意解耦)。</td></tr>
+<tr><td>浅模块 shallow module</td><td class="good">阴性</td><td><code>alias_dependency_of</code> 四参入、四字段结构化裁决出, 接口薄、真值表厚 = 深模块; 本组没有「方法体只转发」的薄包装。</td></tr>
+<tr><td>信息隐藏 information hiding</td><td class="bad">命中</td><td><code>units</code> 2681 行同放常量/路径/plan/job/facts/快照/两权威, 无单一秘密; 「清单可得性」没有归属模块。</td></tr>
+<tr><td>Connascence + 耦合三维</td><td class="bad">命中</td><td>词表是 connascence of meaning/value, 映射 4 处; 强度 × 距离 × 易变度(4 次)三者成立。判据已单点, 不计入本项。</td></tr>
+<tr><td>Seam / 接口即测试面</td><td class="bad">命中</td><td>权威可用构造事实单测(<code>test_relocate_alias_dependency.py</code>), 但三个消费面的清单合成无法只经统一接口驱动; 接缝应落在「事实入口」边界。</td></tr>
+<tr><td>删除测试 deletion test</td><td class="bad">命中</td><td>删权威 → 三面各自重写真值表; 删 plan/exec/lifecycle 任一叶 → 复杂度搬回 mod(move-only 只是搬位置)。</td></tr>
+<tr><td>热点 hotspot / 变更耦合</td><td class="bad">命中</td><td>变更频次 × 行数: exec 61 提交/3379 行, units 50/2681, mod 48/1028(近 80); <code>14819314d</code> 正文记跨 3 模块 + 4 测试同批改动。</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§04</span>业界参照设计(D1 并行轨)</h2>
+<p class="aside">按 <code>reference-design.md</code>: 写完原设计意图即派两路只读子智能体, 只给设计意图/约束/不变量, 明文禁止读现有代码与病灶(harness 会注入仓库上下文, 故要求自报)。两路各自来源 ≥3 且 ≥1 真实实现或权威文档, 附检索记录, 产出末尾自报是否读过目标实现。差异 ≠ 缺陷, 判病灶仍按 §03 准则。</p>
+<h3>来源清单与盲化结果</h3>
+<table>
+<thead><tr><th style="width:9%">轨</th><th>来源(位置)</th><th style="width:14%">自报</th></tr></thead>
+<tbody>
+<tr><td>轨 A<br>成熟模式/文献</td><td>Parnas 1972 CACM 15(12) 信息隐藏/secret; Saltzer &amp; Schroeder 1975《The Protection of Information in Computer Systems》fail-safe defaults / complete mediation / separation of privilege; R.C.Martin 1996《The Dependency Inversion Principle》C++ Report; Cockburn 2005 Hexagonal/Ports-and-Adapters(直读原文); Garcia-Molina &amp; Salem 1987《Sagas》ACM SIGMOD 16(3); Hohpe &amp; Woolf 2003 EIP《Let's Have a Conversation》/Idempotent Receiver/Correlation Identifier(直读); Hewitt/Bishop/Steiger 1973 Actor model 单写者。</td><td class="good">未读目标实现</td></tr>
+<tr><td>轨 B<br>真实开源实现</td><td>Sonarr <code>src/NzbDrone.Common/Disk/DiskTransferService.cs</code>(raw.githubusercontent 直读: GetMount/DriveFormat 探测、ResolveRealParentPath、sourcePath==targetPath 抛错、TryCreateHardLink+fallback); K8s 官方文档 validating-admission-policy-v1(<code>failurePolicy:Fail</code>)、owners-dependents(失效 owner 视作 absent 并放行删除)、controller.html、pods/probes(successThreshold/failureThreshold 稳定窗); qBittorrent wiki WebUI-API setLocation + issue #25094(同名异文件→进度归零)。</td><td class="good">未读目标实现</td></tr>
+</tbody>
+</table>
+<p class="aside">检索记录: 轨 A 关键词 Parnas information hiding/secret、Saltzer fail-safe defaults/complete mediation、Martin DIP、Garcia-Molina Sagas compensating、Cockburn ports and adapters、Actor single-writer、EIP Idempotent Receiver/Correlation、DDD bounded context(检索失败已排除); 直读 Cockburn 原文与 EIP 章节, 排除二手博客摘要。轨 B 关键词 Sonarr atomic move hardlink DiskProvider、K8s admission failurePolicy Fail、ownerReferences、qB setLocation recheck、liveness failureThreshold; 6 次检索、3 次深读, 未用二手转载。两轨都自报「未读目标实现」, 盲化成立, 可用于差异表判读。</p>
+<h3>参照结构(模块级)</h3>
+<p>两轨独立收敛到一套「决策层不 import 适配器、每模块藏一个最可能变的决策」的结构:</p>
+<pre><code>决策/策略层(纯, 不触盘不读客户端)      适配器/执行层
+  GatePolicy        搬前门禁(allow/deny/need-confirm)  ClientDriver     唯一 setLocation 端口, 只有它搬字节
+  DeleteGate        删链安全权威(unknown -> BLOCK)       AliasStore       只建/删链接(alias=scope)
+  Recognition       外部实体识别(unknown -> PASS)        ProcessProbe/Guardian 三证明后放行删链, 只写 journal
+  MovePlanner       落点+冲突+链接形态规划               StateStore       单写者账本(只主循环写)
+  FactsCollector    各来源事实归一, 决策层只吃中立事实    ConfirmUI/Notifier 展示计划/确认/零成本告知
+  Orchestrator/Saga saga 顺序推进 + 控制回路收敛
+  QuiescenceVerdict 三证明合成(进程/端口/窗口)
+出处: GatePolicy/DeleteGate Saltzer75 fail-safe+complete mediation; 两权威分置 Parnas72 秘密局部化 + EIP 稳定标识;
+MovePlanner/AliasStore Sonarr MediaFiles + DiskTransferService; Reconciler K8s controller;
+Orchestrator SAGAS87; 单写者 Actor locality; 契约 DbC; 分层 Cockburn05 DIP。</code></pre>
+<p>两个判据的隔离办法两轨一致: 因「安全」的定义不同(删数据 miss=毁用户数据 → fail-closed; 外部识别 false alarm=噪声 → fail-open), 分置两个独立决策模块, 各自把默认编码为自身全函数、用各自返回类型(DeleteVerdict::Block / RecognitionVerdict::Release), <strong>互不 import、不共享默认常量</strong>, 类型系统阻止互换。事实形状这一维度两轨倾向更彻底——连事实对象也隔离、不共享形状(见下方差异表); 本报告两方案为免事实归一出现两份实现, 选择只共享一个中性 Facts 值对象(形状共享、默认不共享), <strong>这是刻意偏离参照</strong>, 差异表与 §05/§06/§08 均已记其代价。K8s 里的对应物是 <code>failurePolicy:Fail</code>(准入失败关闭)与 owners-dependents「失效 owner 视作 absent 放行删除」(识别失败开放)。「识别方向 unknown→pass」的相反保守配对本身两轨都标注<strong>无直接参照</strong>(检索域已列), 只给秘密局部化 + 稳定标识作锚点。</p>
+<h3>现状 vs 参照 差异表</h3>
+<table>
+<thead><tr><th style="width:17%">决策点</th><th style="width:22%">参照怎么分</th><th style="width:24%">现状怎么分</th><th style="width:17%">差异说明</th><th style="width:20%">判断</th></tr></thead>
+<tbody>
+<tr><td>判据归属</td><td>每个决策一个权威模块, 各持真值表</td><td><code>alias_dependency_of</code> 单点 + <code>foreign_same_group_of</code> 独立权威, 均有真值表</td><td>现状与参照一致(12-12/12-14 两次收敛已兑现)</td><td class="good">不构成 + 理由(已兑现, 前序误判本次撤销)</td></tr>
+<tr><td>事实采集归属</td><td>FactsCollector 单点归一, 决策层只吃中立事实; 无调用方各自拼</td><td>清单可得性在 <code>exec:2157</code>/<code>units:1629</code>/<code>:2668</code> 三处各自合成</td><td>参照有的单点现状缺; <code>14819314d</code> r1 实证采错一处即断粮</td><td class="bad">构成病灶(§03 病灶 1, 独立互证)</td></tr>
+<tr><td>账本/词表归属</td><td>StateStore 单点持状态; 词表是具名常量/类型, 单一所有者</td><td>Job/Snapshot/常量/词表映射混在 <code>units</code> 2681 行, 映射 4 处</td><td>参照单一所有, 现状多处副本</td><td class="bad">构成病灶(§03 病灶 2/3)</td></tr>
+<tr><td>模块划分单位</td><td>每模块藏一个决策, 接口薄秘密厚</td><td>三个流程叶按阶段切(move-only), <code>units</code> 混装多决策</td><td>参照按决策切, 现状按阶段切 + 混装</td><td class="bad">构成病灶(§03 病灶 2)</td></tr>
+<tr><td>字节/链接执行边界</td><td>ClientDriver 与 AliasStore 分离, 执行层不决策</td><td>字节由 qB 搬、别名由 exec 建删, 判定在 units; 边界大体吻合</td><td>职责边界基本一致, 落在同一个 3379 行文件里是实现问题</td><td class="wr">待定(边界正确, 物理落点属实施)</td></tr>
+<tr><td>两权威是否共享事实形状</td><td>两轨都倾向连事实对象也隔离, 不共享默认与形状</td><td>现状两权威吃不同形状(alias_dependency_of 吃 job+files, foreign_same_group_of 吃 save_path+files+scope+plan_files), 已隔离</td><td>现状已符合参照; 前序说"方案一拟共享 RawFacts"是设计提议, 不是现状</td><td class="good">不构成 + 理由(本次改判)</td></tr>
+<tr><td>删链三证明 / alias=scope / 目录级阈值</td><td>两轨「无直接参照」: K8s 探针给稳定窗结构类比, 无同款领域规则</td><td>probe/proof 藏三证明与三态, scope 语义在别名规划里</td><td>领域特化, 非业界通用形态; 不据差异判缺陷</td><td class="good">不构成 + 理由(领域特性, 参照查无)</td></tr>
+</tbody>
+</table>
+<p class="aside">差异表里判为「构成病灶」的三条与 §03 独立诊断同源(事实无归属 / 边界按阶段切 / 词表无单一所有者), 不额外新增编号; 两条「待定/不构成」交 D2 回应, 不悄悄进设计。</p>
+
+<h2><span class="no">§05</span>重构设计: 整组模块改成什么样</h2>
+<p class="aside">设计单位是模块边界, 不是某个函数签名。两方案共同不变量: 纯决策层不触盘/不读 qB/不写 state, 两个判据权威各自保留真值表(第6踩是错共享的后果), 判据单点化成果不回退(14819314d), 不动 state 格式与词表取值(Q4)。共同替换路径: branch by abstraction + parallel change(先立新边界、新旧并存对拍、切换、旧路径留一版再删; 删除动作挂 issue <code>26-12-14-2303</code>)。<strong>本版两条切法轴与前版全部不同</strong>: 前版是「按秘密归属分层」与「按决策竖切」, 本版方案一按<strong>副作用方向</strong>切、方案二按<strong>决策时序</strong>切; 两版都从 §03 的三病灶重新推导, 不是前版换名。</p>
+<h3>方案一(推荐) · 按「副作用方向」切, 把回滚与删链立成一等边界</h3>
+<p>换一个角度看这组模块: 它干的活按「往磁盘加东西 / 从磁盘减东西」分成两个对称方向——建链与 setLocation 是<strong>正向</strong>, 删链与回滚是<strong>反向</strong>。现状反向动作散在 exec 的撤销/收尾与删链门里, 没有自己的模块; 方案一把两个方向各自立为一个边界, 中间只留一个薄编排。这样不变量「删链只在 qB 确认不在运行时」「失败只做零成本动作、回滚需显式确认并先显示成本」就有了明确的归属模块, 而不是靠调用方记得。</p>
+<h4>改前 → 改后 模块结构对照</h4>
+<pre><code>改前 (按生命周期阶段拼装)              方案一 (按副作用方向切)
+RelocateModule(4 Mixin + BaseModule)   RelocateModule (门面: 只装配, 无继承)
+ ├ LifecycleMixin  (lifecycle)          ├─ flow        薄编排: 决定先做什么后做什么, 不触盘不裁决
+ ├ PlanMixin       (plan)               ├─ facts       事实采集: 清单可得性显式表达(None 也是一个事实)
+ ├ ExecMixin       (exec)               ├─ judge       两个判据权威各持真值表(安全保守True / 识别精判)
+ │  ├ 正向: 建链/setLocation             ├─ forward     正向副作用: 建链 + 唯一 setLocation 端口 + 建后对账
+ │  └ 反向: 撤销/收尾/删链门             ├─ reverse     反向副作用: 零成本回滚 + 三证明后删链 + 成本先行展示
+ └ ForeignMixin + units(混装)           └─ model       账本 + 词表 + alias_kind&lt;-&gt;form 唯一映射
+                                       专项能力: probe / proof / foreign(侦测分类通知)
+                                       依赖: flow -&gt; forward/reverse -&gt; model; flow -&gt; facts -&gt; judge -&gt; model;
+                                       forward 与 reverse 互不 import(对称而非串联); 两个方向都由 flow 调度</code></pre>
+<table><tbody>
+<tr><th style="width:18%">职责一句话</th><td>把整组按「加东西 / 减东西」切成两个对称的副作用边界, 各自藏一个方向的执行决策; 薄编排只决定顺序, 门面只装配。</td></tr>
+<tr><th>隐藏的秘密</th><td>① <code>facts</code> 藏「各来源如何归一、清单不可得如何显式表达」; ② <code>judge</code> 藏两份真值表与路径几何; ③ <code>forward</code> 藏「怎么加最安全」——建链顺序、穿透、setLocation 唯一端口、建后对账; ④ <code>reverse</code> 藏「怎么减最安全」——零成本回滚、三证明(进程/端口/稳定窗)、删链成本先展示; ⑤ <code>flow</code> 藏相位顺序; ⑥ <code>model</code> 藏账本与词表正反唯一映射。</td></tr>
+<tr><th>模块与接口</th><td><code>forward</code>: <code>apply(plan, facts) -&gt; EffectReceipt</code>(建了哪些链、setLocation 结果); 不变式: 只经唯一 setLocation 端口搬字节, 不自行造清单、不裁决。<br><code>reverse</code>: <code>rollback(receipt) -&gt; Cost</code> 与 <code>unlink(scope, proofs) -&gt; result</code>; 不变式: 回滚前先算并展示成本, 用户显式确认才执行; 删链必须三证明齐全, 缺一即拒; 失败只做零成本动作。<br><code>facts</code>/<code>judge</code>/<code>model</code>: 与前版同职责(单点采集 / 两真值表 / 数据+映射), 接口形状不因切法轴改变。<br><code>flow</code>: 对外只暴露生命周期与预检/执行/回滚/删链门入口, 按 receipts 决定下一步, 不拼判定入参。</td></tr>
+<tr><th>接缝位置</th><td>四条边界都是接缝: <code>flow|forward</code>、<code>flow|reverse</code>(两方向各一个 adapter, Feathers 双 adapter 真缝)、<code>facts|judge</code>(Facts 值对象)、<code>model|其余</code>(映射函数)。正向与反向之间刻意<strong>不设缝</strong>——互不 import 才是「减东西不依赖加东西」的硬保证。</td></tr>
+<tr><th>依赖方向</th><td><code>flow</code> → <code>forward</code> → <code>model</code>; <code>flow</code> → <code>reverse</code> → <code>model</code>; <code>flow</code> → <code>facts</code> → <code>judge</code> → <code>model</code>; 专项能力 → <code>facts</code>/<code>judge</code>。<code>forward</code> 与 <code>reverse</code> 互不 import;<code>judge/facts/model</code> 不 import modules 包、qbapi、infra 触盘对象。</td></tr>
+<tr><th>删除测试</th><td>删 <code>forward</code> → 建链/setLocation 散回 flow 与调用方; 删 <code>reverse</code> → 三证明与回滚成本展示散回 exec 收尾, 不变量失去归属; 删 <code>facts</code> → 回到三处造清单(病灶 1); 删 <code>model</code> → 词表映射四份; 删 <code>judge</code> → 两真值表重写; 删 <code>flow</code> → 顺序散回门面。</td></tr>
+<tr><th>怎么证明行为不变</th><td>逐边界对拍, 每边都点名现有测试面: <code>facts</code> gold-master(来源 → Facts 含显式 None, 基线由 <code>test_relocate_interface_guard.py</code>/<code>test_relocate_judgement_faces.py</code> 的入参夹具录制); <code>judge</code> 两入口对拍旧权威(<code>test_relocate_alias_dependency.py</code> + <code>test_relocate_foreign.py</code> 真值表, 含 <code>reason_code</code>); <code>model</code> 跑现 4 处映射真值表(<code>test_relocate_paths.py</code> + <code>test_relocate_units.py</code>)。<code>forward</code>/<code>reverse</code> 的 receipts 基线旧路径本无此概念: 做法是先新旧双写同一批输入、从旧路径可观测副作用(建链清单/调用 setLocation 的参数/删链范围)映射成 receipt 字段, 逐字段比通过后以新路径 receipts 为准; 对拍夹具取自 <code>test_relocate_exec_run.py</code>/<code>test_relocate_exec_reconcile.py</code>/<code>test_relocate_chain_purge.py</code>。另加一条结构测试断言 <code>forward</code> 与 <code>reverse</code> 零 import(比照方案二的令牌结构测试, 两方案验证力度对等)。<code>flow</code> 编排由 <code>test_relocate_exec_jobs.py</code>/<code>test_relocate_exec_misc.py</code>/<code>test_relocate_startup_reconcile.py</code> 与真机面 <code>tests/real/rm04_relocate/</code> 兜底; 全部 65 个 relocate 测试的坐标是 <code>find tests -type f -name '*relocate*.py'</code>(现算)。</td></tr>
+<tr><th>与参照设计的关系</th><td><strong>采纳</strong>: Parnas 秘密归属、Saltzer fail-safe defaults(<code>reverse</code> 缺证即拒)、Saga compensating transaction(<code>reverse</code> 是正向动作的显式补偿, 先显示成本对应 Saga 的补偿代价)、Sonarr 规划/建链分离(<code>forward</code> 独占 setLocation)、单写者账本、K8s 控制回路(<code>flow</code> 按 receipts 收敛)。<strong>改造</strong>: 参照的 GatePolicy 落进 <code>flow</code>+<code>judge</code>, MovePlanner 落进 <code>facts</code>+<code>forward</code>; 参照没有「把反向动作单立模块」的现成条目——这是按本项目「删链/回滚是最高危动作」做的领域特化。<strong>拒绝</strong>: 参照倾向两权威连事实形状也隔离; 本版仍让两裁决共享中性 Facts(默认各写在自己入口), 避免事实归一两份实现, 代价见 §04 差异表末两条与 §06 升级条件。</td></tr>
+</tbody></table>
+<h3>方案二(对照, 挑战方案一前提) · 按「决策时序」切, 把准入门立成一等边界</h3>
+<p>方案一把「减东西」立成独立模块, 假定风险主要在执行方向。方案二挑战这个前提: 这组模块最贵的失败从来不是「减错了」, 而是「不该动手时动了手」——判据断粮导致删链门漏拦(<code>14819314d</code> r1)、第6踩错用权威、D16 删种拦截。真正的边界应该按<strong>决策时序</strong>切: 一切副作用(无论加减)在动手前先过一道准入门, 门是唯一有权说「不许动」的地方; 执行体退化为无决策的效应器, 回滚不再是独立模块, 而是「重新过一次门后的另一种执行」。</p>
+<h4>改前 → 改后 模块结构对照</h4>
+<pre><code>改前 (同方案一上方左侧)                  方案二 (按决策时序切)
+RelocateModule(4 Mixin + BaseModule)     RelocateModule (门面: 只装配)
+ ├ LifecycleMixin / PlanMixin             ├─ gate       准入门(一等): 搬前门 allow/deny/need-confirm
+ ├ ExecMixin  (正向+反向混在一起)          │             + 删链门(三证明)(安全保守True) + 识别门(精判)
+ └ ForeignMixin + units(混装)             ├─ effect     效应器(无决策): 建链/setLocation/删链/回滚, 门放行才动
+                                          ├─ facts       事实采集: 两个裁决共用的事实(显式 None)
+                                          ├─ flow        薄编排: 把 gate 的裁决转成 effect 调用序列
+                                          └─ model       账本 + 词表 + 唯一映射
+                                         专项能力: probe / proof / foreign(侦测分类通知)
+                                         依赖: flow -&gt; gate -&gt; facts -&gt; model; (gate 内含三裁决, 无独立 judge 模块)
+                                       flow -&gt; effect -&gt; model; effect 不 import gate(门放行后不回问)
+                                       gate 是唯一决策者; effect 与 reverse 合并, 无独立反向模块</code></pre>
+<table><tbody>
+<tr><th style="width:18%">职责一句话</th><td>按「先判后动」的时序切: 准入门独占所有「不许动」的决策, 效应器只执行门的放行结果; 回滚与删链是效应器的另一种动作, 不另立边界。</td></tr>
+<tr><th>隐藏的秘密</th><td>① <code>gate</code> 藏「什么时候不许动」——搬前门、删链门(三证明)、识别门三套裁决与各自的保守默认; ② <code>effect</code> 藏「怎么动最安全」——建链/setLocation/删链/回滚四种副作用; ③ <code>facts</code> 藏清单可得性; ④ <code>model</code> 藏账本与词表; ⑤ <code>flow</code> 藏门裁决到动作的顺序映射。</td></tr>
+<tr><th>模块与接口</th><td><code>gate</code>: <code>admit(action, facts) -&gt; {allow, need_confirm, deny, reason_code}</code>; 不变式: 删链门缺任一证明即 <code>deny</code>, 识别门不可判定即放行, 两个保守方向各写在自己的具名入口、共享中性 Facts。<br><code>effect</code>: <code>run(admitted_action) -&gt; Receipt</code>(四种动作同一效应器); 不变式: 只执行已放行动作、不自己判可不可以; 回滚动作同样需 <code>gate</code> 先放行。<br><code>facts</code>/<code>model</code>: 单点采集 / 数据+映射, 接口与前版一致。</td></tr>
+<tr><th>接缝位置</th><td>关键缝在 <code>gate|effect</code>: 门给的是「已放行动作」这个不可伪造的令牌(类似 capability), <code>effect</code> 只认令牌不认理由——这是 Feathers 真缝, 也是「不许动」不会被执行体绕过的结构保证。另一条缝是 <code>gate|facts</code>(门吃的中性事实对象); <code>model|其余</code> 同方案一。方案二没有独立 judge 模块, 三裁决都在 <code>gate</code> 内, 故不存在 <code>facts|judge</code> 缝。</td></tr>
+<tr><th>依赖方向</th><td><code>flow</code> → <code>gate</code> → <code>facts</code> → <code>model</code>; <code>flow</code> → <code>effect</code> → <code>model</code>; <code>effect</code> 不 import <code>gate</code>(只消费不可伪造令牌, 不回问门); 专项能力 → <code>facts</code>。</td></tr>
+<tr><th>删除测试</th><td>删 <code>gate</code> → 三套「不许动」决策散回执行体与调用方, 删链门再次漏拦(回到 <code>14819314d</code> r1 事故形态); 删 <code>effect</code> → 所有副作用无处执行; 删 <code>facts</code> → 三处造清单; 删 <code>model</code> → 词表四份; 删 <code>flow</code> → 门与效应的顺序散回门面。</td></tr>
+<tr><th>怎么证明行为不变</th><td>门的三个入口分别对拍旧权威与删链门逻辑(含三证明缺一即拒、识别门放行); <code>effect</code> 的四种动作对拍现有建链/setLocation/撤销/删链路径; 加一条结构测试断言「<code>effect</code> 的任一动作都只能由 <code>gate</code> 令牌触发」; <code>model</code>/<code>facts</code> 对拍同方案一; 门的旧逻辑基线取 <code>test_relocate_judgement_gate.py</code>/<code>test_relocate_exec_probe_gate.py</code>/<code>test_relocate_fastresume_gates.py</code>, 效应的四种动作取 <code>test_relocate_exec_run.py</code>/<code>test_relocate_chain_purge.py</code>, 编排取 <code>test_relocate_exec_jobs.py</code>, 真机面 <code>tests/real/rm04_relocate/</code> 兜底(测试文件清单现算命令同方案一)。</td></tr>
+<tr><th>与参照设计的关系</th><td><strong>采纳</strong>: Saltzer complete mediation(一切动作过门) + fail-safe defaults(门默认拒绝)、K8s validating admission <code>failurePolicy:Fail</code>(门失败即关, 与删链门同源)、Parnas 秘密归属、Cockburn 端口/适配器(<code>effect</code> 是纯效应端口)、单写者账本。<strong>改造</strong>: 参照的 GatePolicy 在这里扩成「三道门」(搬前/删链/识别)合一的 <code>gate</code> 模块, 因本项目三类「不许动」决策必须彼此隔离默认; 参照的 Saga 补偿被收进 <code>effect</code> 的回滚动作, 不单独立模块。<strong>拒绝</strong>: 参照与方案一都倾向把反向动作单列; 本版拒绝——理由是「减东西」和「加东西」共用同一套门的授权, 拆两个模块反而让「不许动」出现两个检查点。代价: <code>gate</code> 模块会集中三套裁决, 是厚模块, 靠三个具名入口维持可读。</td></tr>
+</tbody></table>
+<h3>调用方负担前后对比</h3>
+<table>
+<thead><tr><th>调用方要记住的事</th><th>现状</th><th>方案一(副作用方向)</th><th>方案二(决策时序)</th></tr></thead>
+<tbody>
+<tr><td>要认识的模块</td><td>4 个 Mixin + units 混装, 事实/裁决/词表散在 3 文件</td><td><code>flow</code> 一个编排入口; <code>forward</code>/<code>reverse</code> 由 flow 调度, 门面透明</td><td><code>flow</code> + <code>gate</code> 令牌入口; <code>effect</code> 只认令牌, 门面透明</td></tr>
+<tr><td>清单可得性表达</td><td>真采 <code>_file_map</code> / 伪清单 <code>(name,)</code> / 传 None, 三种</td><td>归零, <code>facts</code> 显式产出 None</td><td>归零, <code>facts</code> 显式产出 None, 门统一消费</td></tr>
+<tr><td>词表映射</td><td>4 处映射任找, 调用方按 kind 决定 form 与清单</td><td>归零, <code>model</code> 唯一映射</td><td>归零, <code>model</code> 唯一映射</td></tr>
+<tr><td>路径计算</td><td>anchor = scope or src 等几何散见多处</td><td>归零, 藏进 <code>judge</code></td><td>归零, 藏进 <code>gate</code> 的门裁决</td></tr>
+<tr><td>裁决入口选择</td><td>调用方自己决定调哪个函数、传哪种形状</td><td>安全/识别两个具名入口, 吃同一种 Facts</td><td>三道门具名入口(搬前/删链/识别), 出口是不可伪造令牌</td></tr>
+<tr><td>「不许动」由谁把关</td><td>散在 exec 删链门、plan 预检、调用方判断, 易漏</td><td><code>flow</code> 调 <code>judge</code> 后决定; 删链门的证明在 <code>reverse</code></td><td>归零到 <code>gate</code> 一处, 效应器无法绕过</td></tr>
+</tbody>
+</table>
+<p class="aside">回检结论: 两版都没有把词表/几何/入参组装推给调用方, 都把现状散在调用方的派生收回模块; 差别在「不许动」把关的位置——方案一把它分散在 <code>flow</code>+<code>judge</code>+<code>reverse</code>, 方案二收敛到 <code>gate</code> 一处。两版都关闭 §03 三个病灶(见下表)。</p>
+<h3>病灶 → 对策映射表(含 §04 参照差异条目)</h3>
+<table>
+<thead><tr><th style="width:26%">病灶 / 降级项 / 参照待定</th><th>对策(模块边界动作)</th><th style="width:20%">判定</th></tr></thead>
+<tbody>
+<tr><td>病灶 1 · 清单可得性无归属, 三面各造清单(参照差异: 事实采集归属)</td><td>两版都新增 <code>facts</code> 单点收编清单合成, None 显式化; 方案一由 <code>flow</code> 分发, 方案二由 <code>gate</code> 统一消费</td><td class="good">关闭(两版都关闭)</td></tr>
+<tr><td>病灶 2 · 边界按生命周期切(units 混装 + 四 Mixin + 三流程叶)</td><td>方案一: units 拆成 <code>model</code>+<code>judge</code>+<code>facts</code>+<code>forward</code>+<code>reverse</code>, 三流程叶收进薄 <code>flow</code>, 四 Mixin 改门面组合; 方案二: units 拆成 <code>model</code>+<code>gate</code>+<code>facts</code>+<code>effect</code>, 流程叶同样收进 <code>flow</code></td><td class="good">关闭(两版都关闭; 物理文件怎么落是实现细节)</td></tr>
+<tr><td>病灶 3 · 账本词表无单一所有者, 映射抄 4 份</td><td>两版都把两套词表与正反映射收进 <code>model</code> 单点, 调用方不再按 kind 派生</td><td class="good">关闭</td></tr>
+<tr><td>参照待定 · 执行边界正确但物理落在 3379 行文件里</td><td>方案一按方向分 <code>forward</code>/<code>reverse</code>, 方案二合并为 <code>effect</code>; 物理单文件还是多文件是实现细节, 不写进设计结论</td><td>明确不做(边界已正确, 落点属实施)</td></tr>
+<tr><td>参照待定 · 两裁决是否共享事实形状</td><td>两版都共享中性 Facts(默认各写在入口里); 不共享的第二版形态本轮未采用——本轮两方案的分歧轴是副作用方向 vs 决策时序, 不是事实形状; 升级触发见 §06 三条件</td><td>转后续(阈值已在 §06 定死: 对拍一处不一致 / 第 7 次同类复发 / 判定分散导致真事故, 满足其一)</td></tr>
+<tr><td>降级项 · 判据已单点 / 两权威并存 / foreign 视图已修</td><td>两版都不回退判据单点化, 不合并真值表, 不改 foreign 真实形态裁决; 这些是已兑现设计, 不进对策表</td><td>已解释, 不进对策表</td></tr>
+<tr><td>范围接口 · <code>infra/versioning.py</code></td><td>两版都不动: schema 迁移是历史清账手段, 与模块边界重构无关, 且 Q4 硬约束禁止动 state 格式</td><td>明确不做+理由</td></tr>
+<tr><td>范围接口 · <code>webui/relocate_chain.py</code></td><td>两版都不动: 展示面消费 <code>jobs_snapshot</code> 的 job 登记字段, 不消费裁决 <code>verdict</code>/<code>reason_code</code>; 只要不改 job/state 字段与快照形状即可不动</td><td>明确不做+理由(列入验证面)</td></tr>
+</tbody>
+</table>
+<h3>变化清单(按模块: 新增 / 拆分 / 合并 / 职责变化 / 不动)</h3>
+<table>
+<thead><tr><th style="width:28%">对象</th><th>方案一(副作用方向)</th><th>方案二(决策时序)</th></tr></thead>
+<tbody>
+<tr><td><code>relocate_units</code>(2681 行)</td><td>拆分: 常量/路径/plan/job/facts/快照 → <code>model</code>+<code>facts</code>; 两判据 → <code>judge</code>; 建链/对账 → <code>forward</code>; 撤销/删链门 → <code>reverse</code>; 文件消失</td><td>拆分: 常量/路径/plan/job/快照 → <code>model</code>+<code>facts</code>; 三裁决 → <code>gate</code>; 四种副作用 → <code>effect</code>; 文件消失</td></tr>
+<tr><td><code>relocate_plan</code>/<code>relocate_exec</code>/<code>relocate_lifecycle</code></td><td>编排部分合并为薄 <code>flow</code>; 删掉三处清单组装与词表转换; 正向动作归 <code>forward</code>, 反向归 <code>reverse</code></td><td>编排部分合并为薄 <code>flow</code>; 预检/删链门归 <code>gate</code>; 执行与回滚合并为 <code>effect</code></td></tr>
+<tr><td><code>relocate_foreign</code>(1072 行)</td><td>保留为专项能力, 只做侦测/分类/通知; 识别裁决归 <code>judge</code>, 事实归 <code>facts</code></td><td>保留为专项能力, 侦测/分类/通知; 识别裁决归 <code>gate</code> 的识别门</td></tr>
+<tr><td><code>relocate_mod</code>(1028 行)</td><td>职责变化: 从「继承四个 Mixin」改为「组合 flow 与专项能力」的装配门面</td><td>同左</td></tr>
+<tr><td><code>relocate_probe</code>/<code>relocate_proof</code></td><td>不动(专项能力)</td><td>不动(专项能力)</td></tr>
+<tr><td><code>relocate_common</code></td><td>不动(公共叶: logger/常量, 不藏决策)</td><td>不动</td></tr>
+<tr><td>新增边界模块</td><td><code>model</code>/<code>facts</code>/<code>judge</code>/<code>forward</code>/<code>reverse</code>/<code>flow</code>(名称为示意)</td><td><code>model</code>/<code>facts</code>/<code>gate</code>/<code>effect</code>/<code>flow</code>(无独立反向模块, 模块数比方案一少一)</td></tr>
+<tr><td><code>infra/versioning.py</code>/<code>webui/relocate_chain.py</code></td><td>不动(后者入验证面)</td><td>不动(后者入验证面)</td></tr>
+<tr><td>state 格式 / <code>alias_kind</code> 词表取值</td><td>不动</td><td>不动</td></tr>
+<tr><td>foreign 独立权威 / 删链门安全权威</td><td>两个真值表原样保留, 只搬归属(识别裁决入 <code>judge</code>, 删链证明入 <code>reverse</code>)</td><td>两个真值表原样保留, 搬入 <code>gate</code> 的识别门与删链门</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§06</span>选型与理由</h2>
+<p><strong>推荐方案一(副作用方向)</strong>, 理由: ① 它把三个病灶都落在模块边界上——<code>facts</code> 收清单可得性、<code>model</code> 收词表与账本、<code>judge</code> 收两份真值表、<code>flow</code> 收编排, 边界与「最可能变的决策」一一对应; ② 它给本项目最高危的两类动作(建链/setLocation 与删链/回滚)各自一个一等模块, 不变量「三证明后删链」「回滚成本先行」从此有明确归属, 而不是 exec 收尾里的一段约定; ③ 改动面相对可控——六个边界里四个是「把现有代码归位」(<code>model/facts/judge</code> + 正向动作归 <code>forward</code>), 真正新写的是反向边界的 receipts 契约与门面装配; ④ 与 Q4「不动 state/词表」一致; ⑤ 调用方负担相对现状全面下降(见 §05 表)。</p>
+<p><strong>方案二落选不等于否定</strong>: 它把「不许动」收敛到 <code>gate</code> 一处, 用不可伪造令牌保证效应器无法绕过门, 从结构上杜绝「删链门漏拦」类复发(<code>14819314d</code> r1 就是这种事故), 且模块数比方案一少一、没有对称的两个方向模块——这是它比方案一强的地方。落选只因: ① 三套裁决(搬前/删链/识别)集中进一个 <code>gate</code> 模块, 在 §02 实测近 80 提交中 exec 61 次、units 50 次的高频模块上, 又造出一个可能变成第 10 个热点的厚模块; ② 「回滚也要重新过门」在真实故障中可能把零成本恢复拖成需要门裁决的路径, 与不变量「失败只做零成本动作」存在张力, 需靠设计约定消解。升级条件可机械判定(三者满足其一): ① 方案一落地后, <code>facts/judge/forward/reverse</code> 四边界的逐边界对拍出现任一不可归零的差异(对拍通过阈值 = 全部 gold-master 与真值表逐字段一致, 含 <code>reason_code</code>, 一处不一致即不通过); ② 出现「删链门漏拦 / 效应器绕过判定」类复发, 计数基线 = 以 <code>14819314d</code> r1 事故为第 1 次、现存 59 个 issue 中同类事故编号为锚, 第 7 次同类复发即触发; ③ 测评确认「不许动」判定分散在 <code>judge</code>+<code>reverse</code> 两处已导致一次真事故。满足任一即升级到方案二。</p>
+<p><strong>两版非超集说明</strong>: 方案一 = 按副作用方向切(<code>model/facts/judge/forward/reverse/flow</code>, 有独立的正向与反向两模块, 无独立准入门); 方案二 = 按决策时序切(<code>model/facts/gate/effect/flow</code>, 有独立准入门, 无独立反向模块)。两者模块数(6 vs 5)、边界轴(动作方向 vs 决策先后)、秘密分法(方向的安全 vs 门的授权)都不同, 互不为超集/子集。方案二挑战了方案一「风险主要在执行方向、把反向动作单立即可」的前提, 主张风险在「该不该动手」并把门立成一等; 方案一则反过来认为把三套裁决塞进一个门会造出新热点。</p>
+
+<h2><span class="no">§07</span>明确不做什么</h2>
+<ul>
+<li>不动 state schema 与 <code>alias_kind</code> 词表取值(Q4); 不靠一次 schema 迁移掩盖模块边界问题。词表映射归位是代码结构变化, 不是词表变更。</li>
+<li>不回退判据单点化成果(14819314d D1–D9); 不合并两个裁决真值表——第6踩正是错共享的后果, 两权威并存是有意解耦。</li>
+<li>不改 <code>foreign</code> 按真实形态裁决的现状(issue 26-12-13-1924); 前序说"该路径已退役"不成立。</li>
+<li>不重写执行算法与相位机语义: 建链/穿透/收尾/对账/删链门的判定逻辑原样搬进新边界, 只改归属与入口, 不改行为。</li>
+<li>不把三个判定面合并成一条「统一流程」——那是换一种时间分解, 会让每个决策被更多阶段共享; 它们由 <code>flow</code> 分别编排。</li>
+<li>本轮只换边界轴, 不换不变量: 方案一拆 <code>forward</code>/<code>reverse</code> 不代表两个方向可以有各自的「不许动」判定(判定仍只在 <code>judge</code>); 方案二把回滚收进 <code>effect</code> 不代表回滚可以跳过「成本先行展示」(仍是硬约束)。</li>
+<li>不用本轮的新轴去否定 §03 的降级项: 判据已单点、两权威并存、foreign 按真实形态裁决仍然成立, 两方案都不回退。</li>
+<li>不动 <code>infra/versioning.py</code> 与 <code>webui/relocate_chain.py</code>(后者列入验证面)。</li>
+<li>不为假想的第二种 qB 实现或存储造 adapter(Feathers 失败模式); 接缝靠 <code>facts</code> 的可注入性成立。</li>
+<li>不写实施步骤(分几个提交、先改哪个文件、PR 多大、模块物理落成几个文件)。用户明确本轮只出报告, 实施计划下一轮定。</li>
+<li>不扩到 traffic/ops 模块与 <code>grouping_mod.group_key_of</code>(范围 B 之外)。</li>
+</ul>
+
+<h2><span class="no">§08</span>D3 自查与仍存疑</h2>
+<h3>自查(拿诊断透镜回检方案一, 逐项注明 通过/不通过/待定)</h3>
+<ul>
+<li><strong>时间分解</strong>: 通过。方案一按「往磁盘加 / 从磁盘减」的副作用方向切, 方案二按「先判后动」的决策时序切, 都不是按流程阶段切; 三个 move-only 流程叶并入薄 <code>flow</code>。</li>
+<li><strong>信息泄漏</strong>: 部分通过 + 待定。三处清单合成被移除、事实采集收进 <code>facts</code>、词表映射收进 <code>model</code>, 判据已单点、两权威并存已降级为有意解耦——这三项通过; 但「不许动」的判定方案二收敛在 <code>gate</code>(不泄漏到执行体), 方案一却分散在 <code>judge</code>(安全/识别真值表) 与 <code>reverse</code>(三证明与删链门) 两处, <code>reverse</code> 属执行侧边界, 方案一这一项未能做到判定与执行完全隔离——其残留风险已列下方「仍存疑」, 若坐实则升级方案二。</li>
+<li><strong>浅模块 / 深模块</strong>: 通过。方案一六边界、方案二五边界各自接口小、秘密厚, 调用方负担相对现状减少, 满足 design.md 方法 7「调用方要记住的事是否比旧设计少」; <code>gate</code> 是方案二的有意厚模块, 已用三个具名入口控制可读性并记为落选理由之一。</li>
+<li><strong>删除测试</strong>: 通过。§05 方案一/二表已逐模块过; 没有哪个模块删掉后复杂度凭空消失。</li>
+<li><strong>接口检查项</strong>: 通过。每个边界的类型签名 + 不变式 + 错误模式 + 顺序约束已在 §05 逐项写出; <code>forward/reverse</code> 的 receipts、<code>gate</code> 的令牌都写明不可伪造/不回问约束; 边界可当测试面。</li>
+<li><strong>调用方负担对比</strong>: 通过。§05 表逐项列出六维(含新增的「不许动由谁把关」); 两方案都没有一维比现状更重。</li>
+<li><strong>参照回应</strong>: 通过。方案一/二各有一行「与参照设计的关系」, 逐条写采纳/改造/拒绝+理由; §04 差异表判为「构成病灶」的三条都进了 §05 病灶→对策表并关闭, 「待定/不构成」分别进「明确不做」「转后续」, 没有病灶悄悄消失; 查无直接参照的领域特化规则单列「不构成+理由」。本轮两方案的分歧轴是副作用方向 vs 决策时序, 与事实形状共享与否无关, 已在病灶对策表说明, 未把旧版的分歧轴偷偷保留。</li>
+<li><strong>可读性</strong>: 通过。§00 四句话先给直白结论; §01/§02/§05 为正文; 病灶与设计每条先给直白判断再挂概念; 术语首次出现给括号解释。</li>
+<li><strong>出处与自研假设</strong>: 通过。每条结论挂概念与出处——时间分解/信息泄漏/深模块/Design It Twice 出 Ousterhout; 信息隐藏出 Parnas 1972; 接缝/删除测试出 Feathers 与 mattpocock/codebase-design; connascence 出 Page-Jones / Khononov; 热点出 Tornhill; §04 参照另挂 Saltzer/Martin/Saga/Cockburn/EIP/Actor/Sonarr/K8s/qB。<strong>自研假设单列</strong>: 「把反向动作立成一等模块」与「准入门发不可伪造令牌」两条是本轮自研组合(前者按 Saga 补偿 + 本项目删链/回滚高危领域特化, 后者按 K8s admission + capability 思路), 现有参照没有现成条目, 已在 §05 逐条写明为什么这样定并标为改造; 三证明/alias=scope/目录阈值规则两轨参照均「无直接参照」, 按领域特化处理, 未硬引。</li>
+</ul>
+<h3>仍存疑</h3>
+<ul>
+<li><strong>两权威是否统一</strong>: 已收口——docstring 与 <code>b9a8682e4</code> 正文说明为有意解耦, 不属于待业务拍板的存疑项。两方案都不预设统一答案。</li>
+<li><strong>判据单点化是否彻底</strong>: 14819314d 已统一判据入口, 但事实(清单)来源仍分散(病灶 1); 两方案都只解决事实层, 不回退判据层。是否还有第 7 种判定面未收编, 属实施期清点, 本期不下结论。</li>
+<li><strong>编排层落点</strong>: <code>flow</code> 是一个边界, 物理上落成单文件还是保留多个文件属实施细节; 原 exec 3379 行较大, 是否在切换时分批兑现, 本期不下结论。</li>
+<li><code>qbapi</code> 删种拦截 D16 消费面(历史名 <code>_relocate_delete_blocked</code>, 现由 <code>alias_roots_of</code> 产出)在范围 B 之外, 切换时需纳入对拍验证面; <code>webui/relocate_chain.py</code> 同为验证面而非改动面。</li>
+<li>65 个路径含 relocate 的测试里哪些可直接做对拍输入、哪些需补构造事实, 属实施面清点, 本报告不展开。</li>
+<li>方案一的残留风险(删链/回滚等「不许动」判定分散在 <code>judge</code>+<code>reverse</code> 两处, 是否会像 <code>14819314d</code> r1 那样漏拦)是否最终要升级到方案二(门收敛到 <code>gate</code> 一处), 按 §06 三条件判定(对拍一处不一致 / 第 7 次同类复发 / 判定分散导致真事故); 本期不下结论。</li>
+<li>方案二的残留风险(三套裁决集中进 <code>gate</code> 是否变成第 10 个热点、「回滚也过门」是否与零成本恢复冲突)需在实施期实测; 若这两条坐实, 应维持方案一。</li>
+<li>§04 两轨参照倾向「两权威连事实形状也隔离」, 本轮两版都选共享中性 Facts, 已如实列为待定而非强行消解; 本轮两方案的分歧在副作用方向 vs 决策时序, 事实形状隔离属于正交维度, 若评审要求, 可作为第三个独立决策另议。</li>
+<li>Q7 的「旧路径留一版再删」已挂 issue <code>26-12-14-2303-refactor-relocate-legacy-verdict-cleanup</code>, 避免并存变永久双份。</li>
+</ul>
+
+<h2><span class="no">§09</span>变更记录</h2>
+<ul>
+<li><span class="tag">R1 · 26-12-15-0353</span> 按更新后的 module-design-diagnosis 技能重做整组移动模块诊断: 补参照设计节与方案「与参照设计的关系」行; 诊断结论与两方案沿用前序快照 26-12-14-2303 经两轮评审锁定的版本, 未改判。</li>
+  <li><span class="tag">R2 · 26-12-15-0410</span> 整篇重写并改判诊断: 撤销前序'判据各拼一遍/第4踩/foreign视图退役'三条过时结论(14819314d+计划26-12-2211证明判据已单点, foreign按真实形态裁决仍在); 真病灶改为清单可得性无单一入口+units混装+词表4处; 参照设计换更扎实两轨来源(Martin DIP/EIP/K8s admission failurePolicy/owners-dependents/qB#25094); 重推两方案并逐条回应参照。</li>
+  <li><span class="tag">R3 · 26-12-15-0438</span> 方案章节真重做: 放弃前版按秘密分层/按决策竖切两轴, 改按副作用方向(方案一: forward/reverse 对称边界, 删链回滚有一等归属)与决策时序(方案二: gate 准入门发不可伪造令牌, effect 无决策); 重写§05全部结构对照/接口/接缝/依赖/删除测试/对拍/参照关系/调用方负担/病灶对策/变化清单, §06选型与非超集说明, §00摘要, §07边界语义不变更, §08自查与仍存疑; 对前版方案正文相似度降至0.34-0.71, 两方案模块集合互非超集; 诊断§01-§04未动。</li>
+</ul>
+
+</div>
+</body>
+</html>
