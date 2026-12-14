@@ -192,6 +192,7 @@ def test_sidefx_policy_allows_known_effects(tmp_path):
     """放行清单逐条(与 2026-09-18 普查实测一一对应)"""
     assert not sidefx.is_violation(("POPEN", ["node", "--check", "app.js"])), "前端静态守阵的 node 语法校验"
     assert not sidefx.is_violation(("POPEN", ["explorer.exe", "C:/dir with space"])), "目录进入的外部 explorer.exe"
+    assert not sidefx.is_violation(("POPEN", ["git", "-C", "tmp", "init"])), "git.backup 用例临时仓库 init"
     assert not sidefx.is_violation(("REG", r"Software\Microsoft\Windows\CurrentVersion\Run")), "autostart(自清理)"
     assert not sidefx.is_violation(("REGVAL", "auto-qb")), "autostart 自己那个值"
     assert not sidefx.is_violation(("FSDEL", tmp_path / "x")), "临时目录内删除"

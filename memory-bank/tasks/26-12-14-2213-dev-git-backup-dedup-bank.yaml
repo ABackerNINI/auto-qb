@@ -11,5 +11,10 @@ events:
   step: ''
   from: ''
   to: 九轮 grilling 定案并产出计划 R1; 清理 AGENTS.md/sync.py/6 坑档老口径指向统一备份方案
+- time: 2026-12-14 23:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 批次1落地 git.backup 命令/文档/单测与副作用白名单; r1+r2 两轮评审共 11 条发现全数处置
 hold: ''
-checksum: b2abd2fbac960bfb5af95ea8d59728f3b558a6b9a8c27feb134e8b687d30eaf0
+checksum: c79809dbc09d8ef0fdd37cb2b9e8f8cb3ca100429235713d1360d03d920f6f03

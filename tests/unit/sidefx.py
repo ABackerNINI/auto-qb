@@ -10,7 +10,7 @@ r"""测试期"真实系统副作用"**记账器与判定策略**(2026-09-18 普�
 
 | 类别 | 记账入口 | 放行条件(不在放行条件内 = 越界) |
 |---|---|---|
-| `POPEN` | `subprocess.Popen.__init__` | 可执行名 ∈ `ALLOWED_EXECUTABLES`(`node` / `explorer.exe`), 或**临时目录里的 wrapper**(`commands` / `commands.cmd`) |
+| `POPEN` | `subprocess.Popen.__init__` | 可执行名 ∈ `ALLOWED_EXECUTABLES`(`node` / `explorer.exe` / `git`), 或**临时目录里的 wrapper**(`commands` / `commands.cmd`) |
 | `REG` | `winreg.CreateKeyEx` / `DeleteKey` | 键路径 ∈ `ALLOWED_REG_KEYS` |
 | `REGVAL` | `winreg.SetValueEx` / `DeleteValue` | 值名 ∈ `ALLOWED_REG_VALUES` |
 | `FSDEL` | `os.remove` / `unlink` / `rmdir` + `shutil.rmtree` | 路径落在临时目录(带 `dir_fd` 的先补齐为绝对路径)或 `RAM_SCRATCH_ROOTS`(内存盘纯写面, 26-11-28) |
@@ -54,7 +54,8 @@ from typing import Any, List, Optional, Tuple
 # ============================ 放行清单(与普查实测一一对应) ============================
 
 # 测试期允许启动的外部进程: 前端静态守阵的 node 语法校验 + 打开目标文件夹的外部 explorer.exe
-ALLOWED_EXECUTABLES = frozenset({"explorer.exe", "node", "node.exe"})
+# + git (git.backup 命令用例在临时目录建仓库/裸库验证捕获与推库; 全部落在临时根, 不碰真实仓库)
+ALLOWED_EXECUTABLES = frozenset({"explorer.exe", "node", "node.exe", "git", "git.exe"})
 
 # 测试期允许启动的 **wrapper 脚本** —— 且必须落在临时目录里。
 # 为什么必须开这个口: `commands` wrapper 的核心承诺就是"`commands run <task>` 真能敲",

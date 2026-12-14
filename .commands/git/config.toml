@@ -1,0 +1,13 @@
+[pack]
+name      = "git"
+tier      = 2
+when      = "git 操作: 危险操作前备份本地独有状态到中立去重库"
+confirmed = true
+
+[tasks."git.backup"]
+script    = "backup.py"
+timeout   = 600
+quiet_ok  = true
+when      = "危险 git 操作前备份本地独有状态; 未配置落点时给推荐并停手"
+note      = "必须经本命令捕获: 自读 clone 的 git config --local backup.bankPath; 未配置只枚举推荐, 绝不建库/改配置; 对象挂 refs/backup/<clone-id>/<stamp>-<fp>/ 保可达; 指纹相同则 no-op。本机 git 2.56.1 的 stash create 不支持 -u, 未跟踪文件走 hash-object -w + commit-tree; 成功零输出, --verbose 看明细"
+doc       = "references/backup.md"
