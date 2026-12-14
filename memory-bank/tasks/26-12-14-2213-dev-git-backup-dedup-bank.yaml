@@ -31,5 +31,10 @@ events:
   step: ''
   from: ''
   to: '验收补强: --verify 改逐对象读回重算 SHA-1 校验内容损坏(真正只扫新增对象)+两clone相同内容对象只存一份专测; 两轮评审1条作用域 finding 闭合'
+- time: 2026-12-15 04:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划状态收敛: 实施落地并合流 develop 后翻 doc-status Open->Done, 追加 R2 记录 4 笔提交/评审闭环/全量测试绿/验收 D1-D15 全符合'
 hold: ''
-checksum: ffee2b159004978f551777d0773e1cd77425362eda81a2768d49c2a291fc0f41
+checksum: de8cd4d6777ec96600be20aa526136ebc82752049f45514aa19a50b5722b0180

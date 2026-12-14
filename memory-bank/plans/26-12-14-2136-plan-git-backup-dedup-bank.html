@@ -7,9 +7,9 @@
 <title>危险 git 操作前的统一备份: 内容寻址去重库 + 幂等前置步骤</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="git-backup-dedup-bank">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-14-2136">
-<meta name="doc-updated" content="26-12-14-2144">
+<meta name="doc-updated" content="26-12-15-0454">
 <meta name="doc-task-waiver" content="本计划只定方案, 实现另立 task">
 <meta name="doc-refs" content="">
 <meta name="doc-see" content="">
@@ -74,7 +74,7 @@
 <h1>危险 git 操作前的统一备份: 内容寻址去重库 + 幂等前置步骤</h1>
 <p class="lede">本篇只回答: 怎么把散落、昂贵、多 clone 互不关联的危险操作前备份, 换成一个命令、固定内容、跨 clone 内容寻址去重的统一方案; 实现另立 task, 本篇只定方案与取舍。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-14-2136 · <b>doc-updated</b> 26-12-14-2144 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-14-2136 · <b>doc-updated</b> 26-12-15-0454 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling(2026-12-14, 九轮); 现状取证走两个只读子代理(repo 实践 + 外部方案盘点 / 盘符与工具事实); 现场数字见 §02
 </div>
 
@@ -176,6 +176,7 @@
 <ul>
   <li><span class="tag">R0 · 26-12-14-2136</span> 初版: 九轮 grilling 达成共识后落档。核心取舍——移除全量备份分支、内容寻址裸库去重、显式配置 + 枚举仅推荐、幂等前置步骤替代 hook、实现另立 task。</li>
   <li><span class="tag">R1 · 26-12-14-2144</span> 补 D15「已配置 clone 对 agent 无感」: 备份内嵌 <code>my-commit-flow.sync</code> 静默执行; 配套 §01 底线、§03 调用形态、§04 P2、§07 风险各同步; 同时清理 AGENTS.md / sync.py / 坑档共 8 处老口径指向本计划与 <code>git.backup</code>。</li>
+  <li><span class="tag">R2 · 26-12-15-0454</span> 实施落地并合流 develop: 4 笔本地提交完成 P1-P3(git.backup 命令/保留回收与增量自检/sync 无感接入与恢复演练/验收补强), 每批评审闭环+全量测试绿, 已推送 Gitee develop; 验收 D1-D15 全符合, 状态转 Done</li>
 </ul>
 
 </div>
