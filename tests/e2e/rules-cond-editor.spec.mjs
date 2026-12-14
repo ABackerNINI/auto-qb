@@ -33,11 +33,11 @@ test.describe('设置页 · 规则条件组合树编辑器(ce 注入回归)', ()
   /** 建规则集 + 规则(对话框真实手势); 规则集名直接带 _rules 后缀(输入框会自动补, 带了不重复)。 */
   async function createRule(page, group, rule) {
     await page.getByRole('button', { name: '＋ 新增规则集' }).click();
-    await page.locator('.modal-input').fill(group);
+    await page.locator('.dlg-fields input.dlg-in').first().fill(group);
     await page.locator('.modal-actions button', { hasText: '添加' }).click();
     await expect(page.getByRole('button', { name: '＋ 新增规则', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '＋ 新增规则', exact: true }).click();
-    await page.locator('.modal-input').fill(rule);
+    await page.locator('.dlg-fields input.dlg-in').first().fill(rule);
     await page.locator('.modal-actions button', { hasText: '添加' }).click();
     await expect(page.locator('.hb-rule-hd', { hasText: rule })).toBeVisible({ timeout: 15_000 });
   }
