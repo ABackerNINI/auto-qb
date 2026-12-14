@@ -3,13 +3,36 @@ topic: kb-see-backfill
 plan: ''
 issues:
 - memory-bank/issues/26-12-13-1836-docs-kb-see-backfill.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
   state: open
   evidence: ''
   updated: 2026-12-13 18:36
-events: []
+- id: judge
+  state: done
+  evidence: '本批判定口径: 4 份活跃 plan(3 In Progress + 1 Open), 候选按判据重算(带扩展名件名/路径 + 库内真实存在 + 非自我引用 + 非已声明 doc-refs/doc-see + 非已反向声明), 逐对判三类。结果: 12 对判相关(全 --see), 0 对漏认领, 0 对 blocker; 探针清单 7 个目标中 2 个裸编号(26-12-02-0658*)无带扩展名正文引用故排除, 另排除 F1 裸文件名 collaboration.md(指向 conventions/collaboration.md 但无路径前缀, 口径为未来回写事项, 留主 agent 拍板), F2 两个磁盘不存在文件(pitfalls/backend/qb-api.md、testing/baselines/26-10-31-1204-qb-5-3-p1p3-landing.md)。'
+  updated: 2026-12-14 12:36
+- id: plan-see
+  state: done
+  evidence: 'plan 类回填完成: 4 份声明方共写 12 对相关引用, 全部走 kb.ref --see 单向(未写目标件)。F1 版本管理 plan→task deps-version-management.md(1); F2 qB5.3 plan→report upgrade-impact(1); F3 dialog-flows plan→issue 1655 浮层(1); F4 handoff→9 目标(规格 plan 1656/删除框样板 plan 1431/issue 1655/task yaml 1656+1655+1456/issue 1456/flaky-ledger.md/README.md)。0 对漏认领, 无需 kb.ref --add 及 task yaml issues[] 改动。自检三绿: kb.docmap(认领链/相关引用/重复声明 OK), kb.check(1194 HTML 零命中), kb.state --check(84 份 YAML 自洽)。'
+  updated: 2026-12-14 12:36
+events:
+- time: 2026-12-14 12:36
+  command: kb.step
+  step: judge
+  from: open
+  to: done
+- time: 2026-12-14 12:36
+  command: kb.step
+  step: plan-see
+  from: open
+  to: done
+- time: 2026-12-14 12:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '回填批次: 4 份活跃 plan 正文点名的跨件路径逐对重判, 12 对判相关走 kb.ref --see 单向写入(0 漏认领/0 blocker), 核对探针清单剔除 2 裸编号+2 不存在文件+1 裸文件名待拍板; kb.docmap/kb.check/kb.state --check 三绿'
 hold: ''
-checksum: 8d02cd25f87f461d0356a3fea81dba9c43dc3c860374bbe555b692b57c51472d
+checksum: 636aba4ae6f24f0241ec47ddf4a81da4c02d28b0dfcf00f9f5116dd574c81a10
