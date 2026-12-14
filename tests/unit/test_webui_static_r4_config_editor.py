@@ -6,7 +6,7 @@
   存在性校验: 重拉树后键已消失(重命名 A→B 未保存点「放弃改动」, 磁盘仍是 A)即回落首项, 幽灵键
   不再渲染、编辑字段经 cfgSetPath 不再把 config.trackers.B 写回树(静默复活改名); 有效键保留、
   为空选首项、空容器回落 null(原语义不回归); cfgDiscard 三分支经真 cfgLoad 结算(净树直重拉/
-  脏确认放弃回磁盘/脏取消不动)
+  脏确认放弃回磁盘/脏取消不动) + C3 danger 结构化 spec(tone/hero/警示块/钮)逐字段钉住
 - test_r4_unit_controls_family: R5#168(major) —— 数值+单位控件族: cfgUnitParts 三个 kind 的拆/
   拼往返(零漂移)与回退分支(空串/无单位/非法串/单位不在表内/unitDefault 优先于梯回退/
   unitDefault 表外回落 kind 缺省 —— 表外默认不原样采用, issue 26-11-08-0229 #5)、
@@ -17,13 +17,15 @@
   _cfgOnBeforeUnload(脏 preventDefault+returnValue/净 undefined)、_cfgOnReloadKey 四道闸
   (defaultPrevented/IME/无脏/modal 已开全放行)与 F5/Ctrl+R/Cmd+R 命中、cfgReloadGuard 三分支
   结算(保存失败不刷新不摘兜底且 saveError/toast 落账/保存成功摘兜底后刷新且键位草稿后存/
-  放弃改动并刷新不存键位/留页零动作零请求)、cfgSave 经真 api 桩走通成功与失败两形态
+  放弃改动并刷新不存键位/留页零动作零请求)+ T1 warn 三选一 spec(tone/hero/警示块/三钮含 extra
+  危险实心 + focusCancel:true)逐字段钉住、cfgSave 经真 api 桩走通成功与失败两形态
 - test_r4_site_fallback_chain: R5#169(major) —— 站点回退链整族: cfgSiteFallbackPath 路径形态判据
   (链上 7 键 mid=[] 与 hr 两形态/全局页/链外键/短路径/非数组均 null)、cfgFallbackValue 回填链
   (全局值命中/全局缺失走 schema 默认/全局 '' 按缺失/链外键反例)、cfgInputValue 回填与 tri_state
   '' 原样、siteBadge(站点/全局/null 反例)、sitePlaceholder(有显示值回 schema/tri_state '' 显全局
   继承值/全局缺失回 schema/非链原样)、canFollowGlobal(存在含 ''/缺失/反例)、followGlobal
-  (确认删键+toast/取消保留/不可跟随零交互/label 入标题)、cfgResetField 删键、boolValue 回填
+  (确认删键+toast/取消保留/不可跟随零交互/label 入标题)+ C4 neutral 降级 spec(tone/hero=
+  站点名+字段名/info 说明块/钮)逐字段钉住、cfgResetField 删键、boolValue 回填
   (全局 true 命中/站点覆盖优先)
 - test_r4_curve_editor_battery: R5#170(major) —— 曲线编辑器: _sizeMultiplier 1024 vs 1000 进制判别
   (KiB 族 vs KB 族/B 与空=1/未知前缀 null)、_parseSizeValue 空串/null/非法串/未知单位 null、
@@ -50,9 +52,9 @@ config_rules.js(真文件并入, 与 config_normalize_parity_support 同口径);
 config_hub 域(bundle 聚合, 尾部 HUB_FIELD_COMPONENT 依赖 CE_FIELD_BASE 先行); 曲线图轴标依赖
 format.js 的 _fmtLadder(单位梯数据单点, 禁另抄)。方法经 window.CONFIG_EDITOR.methods /
 window.CE_FIELD_BASE.methods 取出后 Object.assign 到最小状态 vm —— 方法体之间的 this 互调与
-真实例等价(与 P03/P04 电池同范式)。confirmDialog/confirmThreeDialog/promptDialog/toast/api/
-location.reload/window.addEventListener 按 ui_feedback/浏览器契约给桩。无 node 静默跳过(与既有
-node 电池同口径, 不引入 pytest skip)。
+真实例等价(与 P03/P04 电池同范式)。confirmDialog/_dlgOpen/confirmThreeDialog/promptDialog/toast/
+api/location.reload/window.addEventListener 按 ui_feedback/浏览器契约给桩(_dlgOpen 桩收集 spec 供
+C3/T1/C4 字段级断言)。无 node 静默跳过(与既有 node 电池同口径, 不引入 pytest skip)。
 """
 
 import os
@@ -152,7 +154,7 @@ ok("空容器回落 null(不抛错)", vm4.cfg.trackerKey === null && vm4.cfg.rul
 // (4) cfgDiscard 三分支经真 cfgLoad 结算
 const vm5 = makeVm({
   confirms: [],
-  async confirmDialog() { vm5.confirms.push(1); return true; },
+  async _dlgOpen(spec) { vm5.confirms.push(spec); return true; },
 });
 await vm5.cfgLoad();
 const calls0 = vm5.apiCalls;
@@ -162,11 +164,18 @@ vm5.cfgSetPath(["config", "trackers", "A", "note"], "dirty");
 ok("净树放弃后可造脏", vm5.cfgDirty === true);
 await vm5.cfgDiscard();  // 脏 + 确认: 回磁盘树
 ok("脏确认放弃: 弹一次确认", vm5.confirms.length === 1);
+// C3: 放弃改动 danger 结构化骨架, tone/hero/警示块/钮 逐字段钉住
+ok("C3 cfgDiscard danger 结构化 spec 逐字段钉住", vm5.confirms[0].cls === "confirm" &&
+   vm5.confirms[0].tone === "danger" && vm5.confirms[0].title === "放弃未保存的修改" &&
+   vm5.confirms[0].hero.kind === "name" && vm5.confirms[0].hero.text === "未保存的修改" &&
+   vm5.confirms[0].blocks.length === 1 && vm5.confirms[0].blocks[0].tone === "warn" &&
+   vm5.confirms[0].blocks[0].title === "后果" && vm5.confirms[0].ok.text === "放弃修改" &&
+   vm5.confirms[0].cancel === "留在此页");
 ok("脏确认放弃: 编辑清零回磁盘原样", vm5.cfgDirty === false && vm5.cfgRaw(["config", "trackers", "A", "note"]) === undefined);
 // 幽灵键场景经 cfgDiscard 全链收口: B 键态 -> 放弃 -> 回落 A
 const vm6 = makeVm({
   confirms: [],
-  async confirmDialog() { return true; },
+  async _dlgOpen() { return true; },
 });
 await vm6.cfgLoad();
 vm6.cfg.trackerKey = "B";  // 模拟改名 A->B 期间树内已有 B(此处只造键态)
@@ -174,7 +183,7 @@ await vm6.cfgDiscard();
 ok("放弃改动后选中键必在重拉树内(幽灵键收口)", vm6.cfg.trackerKey === "A");
 const vm7 = makeVm({
   confirms: [],
-  async confirmDialog() { vm7.confirms.push(1); return false; },
+  async _dlgOpen() { vm7.confirms.push(1); return false; },
 });
 await vm7.cfgLoad();
 vm7.cfgSetPath(["config", "trackers", "A", "note"], "keep");
@@ -391,8 +400,8 @@ ok("Ctrl+Shift+R(硬刷新)也命中", vmR.guardCalls === 4);
 listeners.length = 0;
 reloads.length = 0;
 timers.length = 0;
-const vm3 = makeVm({ confirmAnswer: true });
-vm3.confirmThreeDialog = async () => true;
+const vm3 = makeVm({ confirmAnswer: true, dlgSpecs: [] });
+vm3._dlgOpen = async (spec) => { vm3.dlgSpecs.push(spec); return true; };
 vm3.cfg.tree = { config: { a: "1" } };
 vm3.cfg.baseline = JSON.stringify(vm3.cfg.tree);
 vm3.cfgSetPath(["config", "b"], "2");
@@ -400,6 +409,15 @@ vm3.kbDirtyView = true;
 vm3.cfgGuardSync(true);  // 真实时序: 脏期兜底在册(watcher 挂), 出框才摘
 const armedOk = byType("beforeunload", "add")[0].fn;
 await vm3.cfgReloadGuard();
+// T1: 刷新守卫 warn 三选一骨架, tone/hero/警示块/三钮(含 extra 上色) 逐字段钉住
+ok("T1 cfgReloadGuard warn 三选一 spec 逐字段钉住", vm3.dlgSpecs.length === 1 &&
+   vm3.dlgSpecs[0].cls === "confirm" && vm3.dlgSpecs[0].tone === "warn" &&
+   vm3.dlgSpecs[0].title === "有改动还没保存" &&
+   vm3.dlgSpecs[0].hero.kind === "name" && vm3.dlgSpecs[0].hero.text === "未保存的修改" &&
+   vm3.dlgSpecs[0].blocks.length === 1 && vm3.dlgSpecs[0].blocks[0].tone === "warn" &&
+   vm3.dlgSpecs[0].blocks[0].title === "刷新" && vm3.dlgSpecs[0].ok.text === "保存并刷新" &&
+   vm3.dlgSpecs[0].cancel === "留在此页" && vm3.dlgSpecs[0].extra.text === "放弃改动并刷新" &&
+   vm3.dlgSpecs[0].extra.kind === "danger-solid" && vm3.dlgSpecs[0].focusCancel === true);
 ok("保存成功分支: 恰好刷新一次", reloads.length === 1);
 ok("保存成功分支: PUT+重拉 GET 两次请求", vm3.apiCalls.join(",") === "PUT,GET");
 ok("保存成功分支: 键位草稿后存(双脏源第二源)", vm3.kbSaves === 1);
@@ -414,7 +432,7 @@ ok("保存成功分支: saving 复位且 saveError 空", vm3.cfg.saving === fals
 listeners.length = 0;
 reloads.length = 0;
 const vm4 = makeVm({ failPut: true });
-vm4.confirmThreeDialog = async () => true;
+vm4._dlgOpen = async () => true;
 vm4.cfg.tree = { config: { a: "1" } };
 vm4.cfg.baseline = JSON.stringify(vm4.cfg.tree);
 vm4.cfgSetPath(["config", "b"], "2");
@@ -431,7 +449,7 @@ ok("保存失败分支: 未重拉树", vm4.apiCalls.join(",") === "PUT");
 listeners.length = 0;
 reloads.length = 0;
 const vm5 = makeVm();
-vm5.confirmThreeDialog = async () => "extra";
+vm5._dlgOpen = async () => "extra";
 vm5.cfg.tree = { config: { a: "1" } };
 vm5.cfg.baseline = JSON.stringify(vm5.cfg.tree);
 vm5.cfgSetPath(["config", "b"], "2");
@@ -446,7 +464,7 @@ ok("放弃分支: 守卫已摘除", vm5._cfgGuardOn === false && byType("beforeu
 listeners.length = 0;
 reloads.length = 0;
 const vm6 = makeVm();
-vm6.confirmThreeDialog = async () => false;
+vm6._dlgOpen = async () => false;
 vm6.cfg.tree = { config: { a: "1" } };
 vm6.cfg.baseline = JSON.stringify(vm6.cfg.tree);
 vm6.cfgSetPath(["config", "b"], "2");
@@ -459,7 +477,7 @@ ok("留页分支: 不刷新不保存不摘兜底", reloads.length === 0 && vm6.a
 listeners.length = 0;
 const vm7 = makeVm({
   confirms: [],
-  async confirmDialog() { return true; },
+  async _dlgOpen() { return true; },
 });
 vm7.cfg.tree = { config: {} };
 vm7.cfg.baseline = "{}";
@@ -541,21 +559,28 @@ ok("跟随全局: 全局页不可见", fieldVm({}, ["config", "hr", "add_tag"]).
 const fFg = { label: "添加标签" };
 const vmFg = fieldVm(fFg, [...SITE, "hr", "add_tag"]);
 vmFg.ce.confirms = [];
+vmFg.ce.dlgSpecs = [];
 vmFg.ce.toasts = [];
-vmFg.ce.confirmDialog = async (title, body, opts) => { vmFg.ce.confirms.push([title, opts && opts.okText]); return false; };
+vmFg.ce._dlgOpen = async (spec) => { vmFg.ce.confirms.push([spec.title, spec.ok && spec.ok.text]); vmFg.ce.dlgSpecs.push(spec); return false; };
 await vmFg.followGlobal();
 ok("跟随全局: 取消则键保留零 toast", vm.cfgRaw([...SITE, "hr", "add_tag"]) === "S1V" && vmFg.ce.toasts.length === 0);
-vmFg.ce.confirmDialog = async (title, body, opts) => { vmFg.ce.confirms.push([title, opts && opts.okText]); return true; };
+vmFg.ce._dlgOpen = async (spec) => { vmFg.ce.confirms.push([spec.title, spec.ok && spec.ok.text]); vmFg.ce.dlgSpecs.push(spec); return true; };
 await vmFg.followGlobal();
 ok("跟随全局: 确认后删站点覆盖键", vm.cfgExists([...SITE, "hr", "add_tag"]) === false);
 ok("跟随全局: 确认框带字段名与跟随文案", vmFg.ce.confirms[1][0].indexOf("添加标签") >= 0 && vmFg.ce.confirms[1][1] === "跟随全局");
+// C4: 跟随全局危险等级降级为 neutral(确认钮主色, 焦点落确认钮), hero=站点名+字段名, 说明块
+ok("C4 跟随全局 neutral 降级 spec 逐字段钉住", vmFg.ce.dlgSpecs[1].cls === "confirm" &&
+   vmFg.ce.dlgSpecs[1].tone === "neutral" && vmFg.ce.dlgSpecs[1].hero.kind === "name" &&
+   vmFg.ce.dlgSpecs[1].hero.text === "S1 · 添加标签" &&
+   vmFg.ce.dlgSpecs[1].blocks.length === 1 && vmFg.ce.dlgSpecs[1].blocks[0].tone === "info" &&
+   vmFg.ce.dlgSpecs[1].blocks[0].title === "说明" && vmFg.ce.dlgSpecs[1].ok.text === "跟随全局");
 ok("跟随全局: 删后 toast 提醒保存生效", vmFg.ce.toasts.length === 1 && vmFg.ce.toasts[0][1] === "ok");
 const vmFgLabel = fieldVm(fFg, [...SITE, "hr", "overwrite_category"]);
-vmFgLabel.ce.confirmDialog = async (title) => { vmFgLabel.ce.confirms.push([title, ""]); return true; };
+vmFgLabel.ce._dlgOpen = async (spec) => { vmFgLabel.ce.confirms.push([spec.title, ""]); return true; };
 await vmFgLabel.followGlobal(null, "自定义名");  // 签名 (path, label): 省 path 用本行, label 入标题
 ok("跟随全局: label 参数入标题", vmFgLabel.ce.confirms[vmFgLabel.ce.confirms.length - 1][0].indexOf("自定义名") >= 0);
 const vmFgNo = fieldVm(fFg, ["config", "hr", "add_tag"]);
-vmFgNo.ce.confirmDialog = async () => { throw new Error("不可跟随不应弹框"); };
+vmFgNo.ce._dlgOpen = async () => { throw new Error("不可跟随不应弹框"); };
 await vmFgNo.followGlobal();
 ok("跟随全局: 全局页零交互", vm.cfgRaw(["config", "hr", "add_tag"]) === "GLB");
 

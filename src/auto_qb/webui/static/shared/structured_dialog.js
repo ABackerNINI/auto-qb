@@ -113,6 +113,11 @@ window.AQB_DLG = {
         left: s.left || null,
         ok: { text: sok.text || STRUCT_DLG_WORD.OK, disabled: !!sok.disabled, tip: sok.tip || "" },
         cancel: "cancel" in s ? s.cancel : STRUCT_DLG_WORD.CANCEL,
+        /* 焦点落到取消钮的显式开关(§07/§08 三选一框): 默认 false, 既有调用点零影响。
+         * tone:danger / 确认钮禁用仍自动落取消钮(ui_feedback 焦点单点), 本字段只给「非 danger
+         * 但也要焦点落取消钮」的框用(如 T1 刷新守卫 tone:warn 三选一 —— 确认钮须主色
+         * 「保存并刷新」, 危险钮是 extra「放弃改动并刷新」, 不能靠 tone:danger 实现)。 */
+        focusCancel: !!s.focusCancel,
         extra: s.extra || null,
         copyLabel: s.copyLabel || STRUCT_DLG_WORD.COPY,
         _okBase: null,

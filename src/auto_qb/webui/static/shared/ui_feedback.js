@@ -354,13 +354,14 @@ window.AQB_FEEDBACK = {
           if (this.modal.extraStyle === "ghost") this._applyExtraBtnGhost();
           /* 结构化框(S1b): 字段/焦点/回车由 dialog-structured.html 的 .dlg-in + dlgValidate/dlgEnter
            * 与 dlgOk 自理, 通用 modalInput/modalFields 聚焦不介入。这里只接默认焦点规则:
-           * tone=danger 或确认钮禁用 -> 落取消钮(禁用钮 .focus() 无效, 不把 Enter 打在空焦点上),
-           * 否则落确认钮。既有 17 处调用点不进本分支, 焦点语义逐字节不变。 */
+           * tone=danger / 确认钮禁用 / sDlg.focusCancel(§07·§08 三选一框显式要求, 默认 false)
+           * -> 落取消钮(禁用钮 .focus() 无效, 不把 Enter 打在空焦点上), 否则落确认钮。
+           * focusCancel 默认 false, 既有调用点焦点语义逐字节不变。 */
           if (this.modal.kind === "structured") {
             const confirmBtn = this.$refs.modalOk;
             if (!confirmBtn) return;
             const sDlg = this.modal.dlg || {};
-            if (confirmBtn.disabled || sDlg.tone === "danger") {
+            if (confirmBtn.disabled || sDlg.tone === "danger" || sDlg.focusCancel) {
               const cancelBtn = confirmBtn.parentElement ? confirmBtn.parentElement.querySelector(".bt.ghost") : null;
               if (cancelBtn) cancelBtn.focus();
             } else confirmBtn.focus();

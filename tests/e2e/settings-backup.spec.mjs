@@ -152,9 +152,12 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
       await expect(dirtyToast.locator('.toast-t')).toHaveText('导出的是已保存配置');
       await expect(dirtyToast.locator('.toast-s')).toHaveText('未保存改动不含在内');
 
-      /* 现场还原: 放弃改动(cfgDiscard 自带确认框), 不把脏态带出本用例 */
+      /* 现场还原: 放弃改动(cfgDiscard 自带 danger 结构化确认框), 不把脏态带出本用例 */
       await actbar.getByRole('button', { name: '放弃改动' }).click();
-      await page.locator('.modal-actions').getByRole('button', { name: '放弃修改' }).click();
+      const discardModal = page.locator('.modal-mask .modal');
+      await expect(discardModal.locator('.dlg-strip'), '放弃钮开 danger 结构化确认框').toHaveText('放弃未保存的修改');
+      await expect(discardModal.locator('.dlg-actions .bt.danger-solid')).toHaveText('放弃修改');
+      await discardModal.locator('.dlg-actions .bt.danger-solid').click();
       await expect(actbar).toContainText('已与磁盘同步', { timeout: 15_000 });
     });
 

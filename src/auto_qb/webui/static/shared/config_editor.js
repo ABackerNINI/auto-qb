@@ -240,10 +240,16 @@ window.CONFIG_EDITOR = {
         this.cfg.saving = false;
       }
     },
+    /* S3 C3: 放弃未保存改动迁结构化骨架(tone:danger -> 红实心确认钮 + 骨架自动把焦点落取消钮
+     * 「留在此页」, 调用方不手写 class/focus)。主对象=未保存的修改, 后果进警示块; 放弃只重拉
+     * 磁盘树, 无命令回执。 */
     async cfgDiscard() {
       if (this.cfgDirty) {
-        const ok = await this.confirmDialog("放弃未保存的修改", "当前编辑内容将丢失, 配置保持磁盘原样。", {
-          okText: "放弃修改", danger: true,
+        const ok = await this._dlgOpen({
+          cls: "confirm", tone: "danger", title: "放弃未保存的修改",
+          hero: { kind: "name", text: "未保存的修改" },
+          blocks: [{ tone: "warn", title: "后果", note: "", rows: [], foot: "当前编辑内容将丢失, 配置保持磁盘原样。" }],
+          ok: { text: "放弃修改" }, cancel: "留在此页",
         });
         if (!ok) return;
       }
@@ -332,13 +338,20 @@ window.CONFIG_EDITOR = {
       e.preventDefault();
       this.cfgReloadGuard();
     },
-    /* 自绘三选一(报告 U1-b 多出来的就是「保存并刷新」这一支) */
+    /* 自绘三选一(报告 U1-b 多出来的就是「保存并刷新」这一支; S3 T1 迁结构化骨架)
+     * tone:warn 警示标题条 + 主色确认钮; 第三钮「放弃改动并刷新」走 extra kind:danger-solid
+     * (模板按 kind 上色), 取消「留在此页」。focusCancel:true 让焦点落「留在此页」(§07/§08
+     * 三选一框口径) —— 不能靠 tone:danger, 否则确认钮变红实心/焦点规则错位。三分支语义 /
+     * beforeunload 挂摘 / F5·KeyR / 双脏源 watcher 一律不动 —— 这里只换弹框实现。 */
     async cfgReloadGuard() {
-      const choice = await this.confirmThreeDialog(
-        "有改动还没保存",
-        "刷新会丢弃当前编辑的配置与未保存的键位改动(不做草稿恢复, 刷新后回到磁盘上的配置)。",
-        { okText: "保存并刷新", extraText: "放弃改动并刷新", cancelText: "留在此页" }
-      );
+      const choice = await this._dlgOpen({
+        cls: "confirm", tone: "warn", title: "有改动还没保存",
+        hero: { kind: "name", text: "未保存的修改" },
+        blocks: [{ tone: "warn", title: "刷新", note: "", rows: [],
+          foot: "刷新会丢弃当前编辑的配置与未保存的键位改动(不做草稿恢复, 刷新后回到磁盘上的配置)。" }],
+        ok: { text: "保存并刷新" }, cancel: "留在此页",
+        extra: { text: "放弃改动并刷新", kind: "danger-solid" }, focusCancel: true,
+      });
       if (choice === true) {
         const saved = await this.cfgSave();
         if (!saved) return;  // 保存失败: 留在页面看报错(toast 已给原因), 绝不能带着改动刷新
@@ -666,21 +679,25 @@ window.CE_FIELD_BASE = {
       return !!(this.ce.cfgSiteFallbackPath(p) && this.ce.cfgExists(p));
     },
     /* 点「跟随全局」= 删站点覆盖键(report 26-10-03-0504 方案 B: 与 git --unset / VS Code Reset
-     * 同构; cfgResetField/cfgDelPath 由此接线)。删键可逆性弱(保存后 str 值得重输 / bool 得重拨),
-     * 按仓库破坏性动作惯例弹 confirmDialog(danger); 确认后删键 + toast 提醒「保存后生效」——
+     * 同构; cfgResetField/cfgDelPath 由此接线)。删键只是移除一处可撤销的站点覆盖(保存后 str
+     * 值得重输 / bool 得重拨), 不是不可逆破坏 —— S3 C4 按 D6「可撤销的编辑用中性主色钮」
+     * 从原 danger 红实心**降级**为 tone:neutral: 确认钮主色、焦点落确认钮(骨架默认), 不再倒挂
+     * (P11)。主对象 = 站点名 + 字段名, 说明进块; 确认后删键 + toast 提醒「保存后生效」——
      * 删的只是内存树, 徽标与回填由响应式树实时翻成「全局」(阶段2 已保证), 无需额外交线。
-     * WARN: 本方法跑在 hub-field 组件实例上, confirmDialog/toast/modal 都在**根实例** ——
-     *   必须经 this.ce 调(直接 this.confirmDialog 会在 _openModal 读 this.modal 时炸,
-     *   嵌套组件没有根的 data; config_hub.js 顶层模板里 this.confirmDialog 能用是因为那里 this=根)。 */
+     * WARN: 本方法跑在 hub-field 组件实例上, _dlgOpen/toast/modal 都在**根实例** ——
+     *   必须经 this.ce 调(嵌套组件没有根的 data; config_hub.js 顶层模板里直接调是因为 this=根)。 */
     async followGlobal(path, label) {
       const p = path || this.path;
       if (!this.canFollowGlobal(p)) return;
       const name = label || this.f.label;
-      const ok = await this.ce.confirmDialog(
-        `「${name}」恢复跟随全局`,
-        "将删除本站点对这项的覆盖设置, 生效值回退为全局配置; 保存后写入磁盘。",
-        { okText: "跟随全局", danger: true }
-      );
+      const site = p.length > 2 ? p[2] : "";  // config.trackers.<站点名>...
+      const ok = await this.ce._dlgOpen({
+        cls: "confirm", tone: "neutral", title: `「${name}」恢复跟随全局`,
+        hero: { kind: "name", text: site ? `${site} · ${name}` : name },
+        blocks: [{ tone: "info", title: "说明", note: "", rows: [],
+          foot: "将删除本站点对这项的覆盖设置, 生效值回退为全局配置; 保存后写入磁盘。" }],
+        ok: { text: "跟随全局" },
+      });
       if (!ok) return;
       this.ce.cfgResetField(p);
       this.ce.toast(`已移除「${name}」的站点覆盖`, "ok", 3500, { detail: "保存后跟随全局配置" });

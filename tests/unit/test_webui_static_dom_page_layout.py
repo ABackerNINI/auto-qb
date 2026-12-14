@@ -8,7 +8,7 @@
 - test_frontend_persist_page_takes_intent_only: persistPage 只收意图态(colHidden/colOrder/colW), 生效宽度 colWidths 不得进持久化路径(双轨模型铁律, plan 26-09-21-1551)
 - test_frontend_col_manual_flag_not_revived: 反向守阵 —— manual 标志位(colManual)不得复活(v5 下 w 非空即固化页)
 - test_frontend_page_location_persisted: 顶层 page 与设置分区必须持久化(读侧白名单 / 写侧单漏斗) + 启动补一次 cfgLoad + 分区 key 对 schema 校验 —— 否则"设置页刷新掉回种子页"复发(2026-09-25 用户报)
-- test_frontend_unsaved_changes_guard_wiring: 设置页未保存改动防护接线守阵(issue 26-09-25-1702 / 报告 26-10-02-0508 U1-b) —— 键盘刷新(F5/Ctrl+R)走自绘三选一框(保存并刷新/放弃并刷新/留在此页)+ 其余导航走原生 beforeunload 兜底 + 兜底随脏态挂摘成对 + 主动刷新前摘兜底防双框连击 + 不做草稿恢复(不碰 Web Storage)
+- test_frontend_unsaved_changes_guard_wiring: 设置页未保存改动防护接线守阵(issue 26-09-25-1702 / 报告 26-10-02-0508 U1-b) —— 键盘刷新(F5/Ctrl+R)走结构化三选一框(_dlgOpen + extra kind:danger-solid + focusCancel:true 焦点落「留在此页」; 保存并刷新/放弃并刷新/留在此页)+ 其余导航走原生 beforeunload 兜底 + 兜底随脏态挂摘成对 + 主动刷新前摘兜底防双框连击 + 不做草稿恢复(不碰 Web Storage)
 - test_frontend_expand_state_survives_view_switch: 展开态跨视图记忆守阵 —— 切视图不得置空 expandedKey/expandedShows/expandedShowEp(辅种页→种子页→辅种页 展开的组会收起, 2026-09-25 用户报); 还回前必须验那一行还在, 且 groupWin 的退避判据要同步(否则为不存在的面板永久退化成全量渲染)
 - test_frontend_hub_field_covers_non_leaf_items: 设置页 hub-field 模板必须显式覆盖 cfgFlatten 产出的**全部**非叶子项类型(section/group/subcard) —— 缺一支, 段项就落进叶子字段的兜底 `<input>`, 值被 String(对象) 成 "[object Object]"(2026-09-25 用户报)
 - test_frontend_hub_field_renders_readonly_fields: schema Field.readonly(程序托管字段, issue 26-09-28-2135)接线守阵 —— CE_FIELD_BASE 有 readonly/readonlyComplex/readonlySummary 三成员, 控件链首支是只读摘要分支、全部可编辑控件挂 :disabled、行带「程序维护」徽标、settings-detail 块级 section 开关对 readonly 段换徽标(缺一处 = 该类字段仍可编辑, 保存却被后端覆盖/回退, 反馈误导)
@@ -380,7 +380,7 @@ def test_frontend_unsaved_changes_guard_wiring():
     原生框 = 双框连击, 报告 §6 的"去重")。不做草稿恢复(刷新即回到磁盘配置), 判据沿用 cfgDirty 单点。
 
     静态守阵钉住六件事(全是"pytest 全绿、界面行为退化"的形态):
-    1. 自绘三选一框的基础设施(模板第三钮 + confirmThreeDialog + resolveModal("extra") 结算);
+    1. 结构化三选一框的基础设施(结构化模板第三钮按 extra.kind 上色 + _dlgOpen + dlgExtra 结算为 "extra" + focusCancel 透传链与焦点单点);
     2. 原生兜底随脏态**挂载 / 摘除成对**(常驻挂载 => Firefox 放弃 bfcache + 无改动也弹框的疲劳);
     3. 只拦 F5 / Ctrl+R 族(不抢任何其它键), 脏态为假时一声不吭, 已有弹窗时不叠框(交给原生兜底);
     4. 三分支语义(保存并刷新必须先看 cfgSave 的成败 / 放弃并刷新 / 留在此页);
@@ -389,19 +389,26 @@ def test_frontend_unsaved_changes_guard_wiring():
     """
     ed = read_shared("config_editor.js")
     fb = open(os.path.join(STATIC_ROOT, "shared", "ui_feedback.js"), encoding="utf-8").read()
-    pop = open(os.path.join(STATIC_ROOT, "shared", "tpl", "popovers.html"), encoding="utf-8").read()
+    sd = open(os.path.join(STATIC_ROOT, "shared", "structured_dialog.js"), encoding="utf-8").read()
+    dlg = open(os.path.join(STATIC_ROOT, "shared", "tpl", "dialog-structured.html"), encoding="utf-8").read()
     st = open(os.path.join(STATIC_ROOT, "shared", "state.js"), encoding="utf-8").read()
     lc = open(os.path.join(STATIC_ROOT, "shared", "lifecycle.js"), encoding="utf-8").read()
 
-    # 1. 自绘三选一框: 第三钮(模板) + 入口(confirmThreeDialog) + "extra" 结算(resolveModal)
-    assert 'v-if="modal.extraText"' in pop and "@click=\"resolveModal('extra')\"" in pop, \
-        "popovers.html 缺第三钮渲染(三选一框退化成两钮 = 白选 U1-b)"
-    assert 'extraText: "",' in fb, "ui_feedback.js _modalInit 缺 extraText(漏声明 = 模板键 undefined)"
-    three = re.search(r"confirmThreeDialog\(title, body, opts = \{\}\) \{(.*?)\n    \},", fb, re.S)
-    assert three and "extraText: opts.extraText" in three.group(1), \
-        "缺 confirmThreeDialog(自绘刷新守卫的入口; 改名或挪走了? 同步本守阵)"
-    assert 'resolve(choice === "extra" ? "extra" : true)' in fb, \
-        "resolveModal 未把第三钮结算为 \"extra\"(三分支拿不到区分 = 只会保存或只会丢弃)"
+    # 1. 结构化三选一框: 第三钮(模板按 extra.kind 上色) + _dlgOpen 入口 + "extra" 结算(dlgExtra)
+    assert 'v-if="modal.dlg.extra"' in dlg and '@click="dlgExtra()"' in dlg and \
+        ':class="modal.dlg.extra.kind"' in dlg, \
+        "dialog-structured.html 缺第三钮渲染/按 kind 上色(三选一框退化成两钮 = 白选 U1-b, 或危险实心钮不上色)"
+    assert "_dlgOpen(spec)" in sd and "extra: s.extra || null" in sd and "_dlgView(spec)" in sd, \
+        "structured_dialog.js 缺 _dlgOpen/extra 视图模型(刷新守卫的入口; 改名或挪走了? 同步本守阵)"
+    extra_fn = re.search(r"dlgExtra\(\) \{(.*?)\n    \},", sd, re.S)
+    assert extra_fn and 'this.resolveModal("extra")' in extra_fn.group(1), \
+        "dlgExtra 未把第三钮结算为 \"extra\"(三分支拿不到区分 = 只会保存或只会丢弃)"
+    # focusCancel 透传链(§07/§08 三选一框焦点落取消钮): 视图模型透传 + 焦点单点认它
+    assert "focusCancel: !!s.focusCancel" in sd, \
+        "structured_dialog.js _dlgView 缺 focusCancel 透传(T1 焦点落「留在此页」拿不到视图字段)"
+    focus = re.search(r'if \(this\.modal\.kind === "structured"\) \{(.*?)\n          \}', fb, re.S)
+    assert focus and "sDlg.focusCancel" in focus.group(1) and 'sDlg.tone === "danger"' in focus.group(1), \
+        "ui_feedback structured 焦点条件缺 sDlg.focusCancel(三选一框焦点会落确认钮; danger 分支须保留)"
     # 反向: 既有两钮契约不得被第三钮污染(confirmDialog 仍返回布尔)
     assert "okText: opts.okText || \"确认\", cancelText: opts.cancelText || \"取消\", danger: !!opts.danger," in fb
 
@@ -437,7 +444,15 @@ def test_frontend_unsaved_changes_guard_wiring():
     rel = re.search(r"async cfgReloadGuard\(\) \{(.*?)\n    \},", ed, re.S)
     assert rel, "config_editor.js 缺 cfgReloadGuard(自绘刷新守卫; 改名? 同步本守阵)"
     body = rel.group(1)
-    assert "confirmThreeDialog(" in body, "刷新守卫必须弹自绘三选一框(U1-b 的落点)"
+    assert "this._dlgOpen(" in body, "刷新守卫必须弹结构化三选一框(_dlgOpen; U1-b 的落点)"
+    # 字段级: tone:warn + 主对象 + 警示块 + 三钮(取消留在此页/extra 危险实心/ok 主色)
+    assert 'tone: "warn"' in body and 'text: "未保存的修改"' in body, \
+        "刷新守卫必须 tone:warn 警示框 + 主对象「未保存的修改」"
+    assert 'extra: { text: "放弃改动并刷新", kind: "danger-solid" }' in body and \
+        'cancel: "留在此页"' in body and 'ok: { text: "保存并刷新" }' in body, \
+        "三钮必须齐: 取消留在此页 / extra 放弃改动并刷新(danger-solid) / ok 保存并刷新(主色)"
+    assert "focusCancel: true" in body, \
+        "刷新守卫三选一框必须 focusCancel:true —— 焦点落「留在此页」(§07/§08), 不改 tone"
     for token in ("保存并刷新", "放弃改动并刷新", "留在此页"):
         assert token in body, f"三选一框缺「{token}」分支(自绘的意义就在这三个选项上)"
     assert "await this.cfgSave()" in body and "if (!saved) return;" in body, \
