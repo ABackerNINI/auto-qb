@@ -26,6 +26,9 @@ ls-remote 指纹解析只认本 clone 命名空间; 端到端重复执行 no-op 
 - test_reclaim_is_opt_in: 默认不跑 git gc, 仅 --reclaim 触发且带保守 --prune 宽限期
 - test_incremental_selfcheck_detects_missing_object_once: 单次 batch-check 检出缺失对象 -> [STOP] 非零退出
 - test_verify_flag_uses_bundle_path: --verify 走 bundle create/verify 深检, 默认不跑 bundle
+- test_verify_integrity_detects_corrupted_object: 逐对象重算 SHA-1 检出 batch-check 漏掉的内容 hash 损坏 (篡改 blob) -> [STOP]
+- test_integrity_only_on_verify_and_scoped_to_created: 默认不跑逐对象重算, --verify 才跑且只喂 created 的 sha (非全库扫描)
+- test_two_clones_same_content_object_stored_once: 两不同 clone 推相同内容, 命名空间独立且 untracked 对象 SHA 相同、只存一份
 """
 from __future__ import annotations
 
@@ -33,6 +36,7 @@ import importlib.util
 import os
 import re
 import subprocess
+import zlib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -531,3 +535,152 @@ def test_verify_flag_uses_bundle_path(monkeypatch, tmp_path):
     (repo / "u.txt").write_text("next\n", encoding="utf-8")
     assert backup.main(["--repo", str(repo)]) == 0
     assert not bundle_calls, "默认轻量自检不跑 bundle 深检"
+
+
+# ---------------------------------------------------------------- D9: 逐对象重算内容损坏自检
+def test_verify_integrity_detects_corrupted_object(tmp_path):
+    """batch-check 只看存在/可读检不出内容 hash 被篡改; 逐对象重算 SHA-1 能检出并抛 [STOP]。"""
+    repo = _init_repo(tmp_path / "src")
+    bank = tmp_path / "bank.git"
+    subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
+    # 造一个 blob 对象, 挂 ref 推到裸库 (原内容 "corrupt-me\n" 恰好 11 字节)
+    (repo / "payload.txt").write_text("corrupt-me\n", encoding="utf-8")
+    blob = _git(repo, "hash-object", "-w", "payload.txt").stdout.decode("ascii", "replace").strip()
+    ref = "refs/backup/corrupt-test/data"
+    _git(repo, "update-ref", ref, blob)
+    _git(repo, "push", str(bank), f"{ref}:{ref}")
+
+    # 篡改裸库 loose 对象: 合法 zlib + 正确 "blob 11" 头但内容已变 -> hash 不匹配。
+    # batch-check 只读头/大小, 仍报 blob 11 (rc=0), 证明它检不出内容损坏。
+    obj = bank / "objects" / blob[:2] / blob[2:]
+    os.chmod(obj, 0o644)  # git 把 loose 对象写成只读, 先解锁再篡改
+    obj.write_bytes(zlib.compress(b"blob 11\0tampered!!\n"))
+    assert backup.verify_new_refs(bank, [(ref, blob)]), "batch-check 看不出内容已损坏"
+
+    # 逐对象重算必须检出 hash 不匹配并抛 [STOP]
+    raised = None
+    try:
+        backup.verify_objects_integrity(bank, [(ref, blob)])
+    except RuntimeError as exc:
+        raised = exc
+    assert raised is not None, "逐对象重算必须检出被篡改的对象内容"
+    assert "[STOP]" in str(raised) and "SHA-1" in str(raised)
+
+
+def test_integrity_only_on_verify_and_scoped_to_created(monkeypatch, tmp_path):
+    """默认 (无 --verify) 不跑逐对象重算; --verify 才跑且只喂 created 的 sha, 不做全库扫描。"""
+    repo = _init_repo(tmp_path / "r")
+    bank = tmp_path / "bank.git"
+    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+
+    real = backup._git_bank
+    integrity_calls = []
+    fsck_calls = []
+
+    def spy(bank_arg, *args, **kwargs):
+        if args and args[0] == "fsck":
+            fsck_calls.append(tuple(str(a) for a in args))
+        if args and args[0] == "cat-file" and "--batch" in args and "--batch-check" not in args:
+            integrity_calls.append(kwargs.get("stdin") or b"")
+        return real(bank_arg, *args, **kwargs)
+
+    monkeypatch.setattr(backup, "_git_bank", spy)
+
+    # 默认轻量自检: 既不逐对象重算, 也不跑 fsck
+    assert backup.main(["--repo", str(repo)]) == 0
+    assert not integrity_calls, "默认轻量自检绝不逐对象重算"
+    assert not fsck_calls, "默认轻量自检绝不跑 fsck"
+
+    # --verify: 换到全新裸库, 使库中 ref 恰好等于本次 created, 断言只校验这些 sha。
+    bank2 = tmp_path / "bank-verify.git"
+    _git(repo, "config", "--local", "backup.bankPath", str(bank2))
+    (repo / "u.txt").write_text("next\n", encoding="utf-8")
+    integrity_calls.clear()
+    assert backup.main(["--repo", str(repo), "--verify"]) == 0
+    assert len(integrity_calls) == 1, f"--verify 应恰好跑一次逐对象重算: {integrity_calls}"
+    fed = {line.decode("ascii", "replace") for line in integrity_calls[0].splitlines() if line}
+    created = {ln.split("\t", 1)[0].strip() for ln in _ls_remote(bank2).splitlines() if ln.strip()}
+    assert fed == created, f"只应校验本次新增对象的 sha: fed={fed} created={created}"
+    assert not fsck_calls, "逐对象重算不得退化为全库 fsck"
+
+
+# ---------------------------------------------------------------- P1: 内容寻址跨 clone 去重
+def test_two_clones_same_content_object_stored_once(tmp_path):
+    """两不同路径/名字 clone 推完全相同内容: 命名空间独立, untracked 对象 SHA 相同且库中只存一份。"""
+    fixed = {"GIT_AUTHOR_DATE": backup.FIXED_GIT_DATE, "GIT_COMMITTER_DATE": backup.FIXED_GIT_DATE}
+
+    def g(path, *args):
+        env = os.environ.copy()
+        env.update(fixed)  # 固定提交时间 -> 两源仓 base commit SHA 一致
+        return subprocess.run(
+            ["git", "-C", str(path), *args],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+        )
+
+    def object_count():
+        out = subprocess.run(
+            ["git", f"--git-dir={bank}", "count-objects", "-v"],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ).stdout.decode("ascii", "replace")
+        vals = {}
+        for ln in out.splitlines():
+            key, sep, val = ln.partition(":")
+            if sep:
+                vals[key.strip()] = val.strip()
+        return int(vals.get("count", 0)) + int(vals.get("in-pack", 0))
+
+    def make_source(path):
+        path.mkdir(parents=True, exist_ok=True)
+        g(path, "init", "-q")
+        g(path, "config", "user.email", "t@t.t")
+        g(path, "config", "user.name", "tester")
+        (path / "a.txt").write_text("base\n", encoding="utf-8")
+        g(path, "add", "a.txt")
+        g(path, "commit", "-qm", "base")
+        # 完全相同的内容: 已跟踪改动 + 未跟踪文件
+        (path / "a.txt").write_text("changed\n", encoding="utf-8")
+        (path / "u.txt").write_text("same-untracked\n", encoding="utf-8")
+        return path
+
+    bank = tmp_path / "bank.git"
+    c1 = make_source(tmp_path / "clone-one")
+    c2 = make_source(tmp_path / "clone-two")
+    assert backup.clone_id_of(c1) != backup.clone_id_of(c2), "不同路径须得不同 clone-id"
+    g(c1, "config", "--local", "backup.bankPath", str(bank))
+    g(c2, "config", "--local", "backup.bankPath", str(bank))
+
+    assert backup.main(["--repo", str(c1)]) == 0
+    before = object_count()
+    assert backup.main(["--repo", str(c2)]) == 0
+    after = object_count()
+
+    refs = _ls_remote(bank)
+    ns1 = f"refs/backup/{backup.clone_id_of(c1)}/"
+    ns2 = f"refs/backup/{backup.clone_id_of(c2)}/"
+
+    def untracked_sha(ns):
+        for ln in refs.splitlines():
+            sha, _, ref = ln.partition("\t")
+            ref = ref.strip()
+            if ref.startswith(ns) and ref.endswith("/untracked"):
+                return sha.strip()
+        return None
+
+    u1, u2 = untracked_sha(ns1), untracked_sha(ns2)
+    assert u1 and u2, f"两 clone 命名空间都须在库中 (互不覆盖): {refs}"
+    assert u1 == u2, f"相同内容的 untracked 对象须同一 SHA: {u1} vs {u2}"
+
+    # 该对象真在裸库对象库里 (内容寻址按 SHA 存, 天然只有一份)
+    typ = subprocess.run(
+        ["git", f"--git-dir={bank}", "cat-file", "-t", u1],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert typ.returncode == 0 and typ.stdout.decode("ascii", "replace").strip() == "commit"
+    # 第二 clone 推相同内容未新增任何对象副本
+    assert after == before, f"第二 clone 推相同内容不得新增对象副本: {before} -> {after}"

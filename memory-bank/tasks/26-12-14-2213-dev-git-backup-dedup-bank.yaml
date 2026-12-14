@@ -26,5 +26,10 @@ events:
   step: ''
   from: ''
   to: '批次2b: sync 空腹静默备份接入(run_sync fetch 前, 未配置/失败零感) + 恢复演练测试 + AGENTS.md 老口径转正 git.backup; 1 轮评审 1 条测试缺口自查闭合'
+- time: 2026-12-15 02:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '验收补强: --verify 改逐对象读回重算 SHA-1 校验内容损坏(真正只扫新增对象)+两clone相同内容对象只存一份专测; 两轮评审1条作用域 finding 闭合'
 hold: ''
-checksum: a4e17ae2a8b2c1017f0a85fc8f0602a9f6495b23d5951e1e0611eda52915c2ab
+checksum: ffee2b159004978f551777d0773e1cd77425362eda81a2768d49c2a291fc0f41

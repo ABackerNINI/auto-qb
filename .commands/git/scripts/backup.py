@@ -10,8 +10,10 @@
   stamp 定宽到毫秒, 字典序即时间序), 更旧快照的全部 leaf ref 从裸库删除; 删除失败即 [STOP]
   不静默降级; 绝不碰其它 clone 命名空间 (--keep N 可调, 默认 3; N<=0 清空该 clone 全部快照)。
 - 对象回收仅显式 opt-in: 传 --reclaim 才对裸库跑 ``git gc --prune=7.days``; 默认绝不自动 prune。
-- 推送后单次 ``git cat-file --batch-check`` 校验本次新增对象可读, 缺失/损坏则 [STOP] 非零退出;
-  传 --verify 才用本次新增 ref 造 bundle 并 ``git bundle verify`` 做可达性深检。
+- 推送后单次 ``git cat-file --batch-check`` 校验本次新增对象可读, 缺失则 [STOP] 非零退出
+  (只看存在/可读, 检不出内容 hash 被篡改); 传 --verify 才逐新增对象读回原始字节重算 SHA-1
+  与期望 sha 比对 (只校验本次新增对象, 不读其它 clone 的既有对象) 并用本次新增 ref 造 bundle
+  做 ``git bundle verify`` 可达性深检; 绝不做全库 fsck。
 
 设计底线: 不碰跨 clone 写禁令 (中立库不得在任何 clone 工作目录内); 不做路径决策 (只枚举推荐);
 不改工作区/index; 幂等; 失败停手不静默降级; 自检开销不随库总量线性增长; 默认不动共享库对象。
@@ -450,8 +452,56 @@ def verify_new_refs(bank, created):
         if len(parts) < 3 or "missing" in parts or "ambiguous" in parts:
             bad.append(f"{sha}: {line}")
     if bad:
-        raise RuntimeError(f"[STOP] 增量自检发现对象缺失/损坏: {'; '.join(bad)}")
+        raise RuntimeError(f"[STOP] 增量自检发现对象缺失: {'; '.join(bad)}")
     return lines
+
+
+def verify_objects_integrity(bank, created):
+    """--verify 深检: 逐对象读回原始内容重算 SHA-1, 只校验本次新增对象。
+
+    batch-check 只检存在/可读, 检不出内容 hash 被篡改; 本函数把每个本次新增 sha 喂给
+    ``git cat-file --batch`` 读回原始字节, 按 git 对象格式 ``"<type> <size>\\0" + content``
+    重算 SHA-1 并与期望 sha 比对。开销只与本次新增对象数/大小有关, 不随库总量增长,
+    也不读其它 clone 的既有对象。任一 sha 重算不符 -> [STOP]。
+    """
+    if not created:
+        return ""
+    shas = [sha for _, sha in created]
+    payload = ("\n".join(shas) + "\n").encode("ascii", "replace")
+    proc = _git_bank(bank, "cat-file", "--batch", stdin=payload, check=False)
+    if proc.returncode != 0:
+        msg = (proc.stderr or proc.stdout).decode("utf-8", "replace").strip()
+        raise RuntimeError(f"[STOP] 增量自检 git cat-file --batch 失败: {msg}")
+    data = proc.stdout
+    pos = 0
+    bad = []
+    for sha in shas:
+        nl = data.find(b"\n", pos)
+        if nl < 0:
+            bad.append(f"{sha}: batch 输出缺 header")
+            break
+        fields = data[pos:nl].decode("ascii", "replace").split()
+        pos = nl + 1
+        if len(fields) < 3 or fields[1] == "missing":
+            bad.append(f"{sha}: {' '.join(fields) or 'no output'}")
+            continue
+        typ, size_s = fields[1], fields[2]
+        try:
+            size = int(size_s)
+        except ValueError:
+            bad.append(f"{sha}: 非法 size {size_s}")
+            continue
+        if size < 0 or pos + size > len(data):
+            bad.append(f"{sha}: 内容长度异常 {size}")
+            break
+        content = data[pos:pos + size]
+        pos += size + 1  # 跳过内容后紧跟的换行
+        store = f"{typ} {size}\0".encode("ascii") + content
+        if hashlib.sha1(store).hexdigest() != sha:
+            bad.append(f"{sha}: 原始内容重算 SHA-1 不符")
+    if bad:
+        raise RuntimeError(f"[STOP] 增量自检逐对象重算 SHA-1 不符: {'; '.join(bad)}")
+    return f"verified {len(shas)} objects"
 
 
 def verify_bundle(bank, created):
@@ -549,9 +599,7 @@ def main(argv=None):
     ap.add_argument("-v", "--verbose", action="store_true", help="打印捕获/推送明细")
     ap.add_argument("--keep", type=int, default=3, help="每 clone 保留最近 N 份快照 (默认 3)")
     ap.add_argument("--reclaim", action="store_true", help="显式回收: 对裸库跑 git gc --prune=7.days (默认绝不自动 prune)")
-    ap.add_argument(
-        "--verify", action="store_true", help="深检: 用本次新增 ref 造 bundle 并 git bundle verify (默认仅轻量 batch-check)"
-    )
+    ap.add_argument("--verify", action="store_true", help="深检: 逐新增对象重算 SHA-1 + bundle verify (默认仅轻量 batch-check)")
     args = ap.parse_args(argv)
     try:
         repo, toplevel = resolve_repo(args.repo)
@@ -575,9 +623,10 @@ def main(argv=None):
         # 这里视为成功 no-op (指纹仍已算, 幂等语义不变)。
         if created:
             push(repo, bank, ns)
-            verify_new_refs(bank, created)  # 单次 batch-check, 缺失/损坏 -> [STOP]
+            verify_new_refs(bank, created)  # 单次 batch-check 检缺失 -> [STOP]
             if args.verify:
-                verify_bundle(bank, created)  # 可选 bundle 深检
+                verify_objects_integrity(bank, created)  # 逐新增对象重算 SHA-1, 检内容损坏 -> [STOP]
+                verify_bundle(bank, created)  # 可选 bundle 可达性深检
             prune_old_snapshots(bank, clone_id, keep=args.keep)  # 只清本 clone 旧快照
             if args.reclaim:
                 reclaim_bank(bank)  # 显式 opt-in 才回收共享库

@@ -67,10 +67,18 @@ refs/backup/<clone-id>/<stamp>-<fp>/...
 
 ## 增量自检 (批次2a)
 
-- 推送后用**一次** `git cat-file --batch-check` 把本次新增 ref 指向的对象一次性喂入校验,
-  在裸库读取; 对象缺失/损坏报 `[STOP]` 并非零退出。不跑全库 `git fsck`, 自检开销不随库总量增长。
-- `--verify` 可选深检: 在临时目录用本次新增 ref 造 bundle 并 `git bundle verify` 验可达性;
-  默认只做轻量 batch-check。
+- 默认: 推送后用**一次** `git cat-file --batch-check` 把本次新增 ref 指向的对象一次性喂入校验,
+  在裸库读取; 对象**缺失**报 `[STOP]` 并非零退出。batch-check 只看对象存在/可读, 检不出内容 hash
+  被篡改。
+- `--verify` 可选深检 (两件, 都在推送成功之后、prune 之前):
+  - 逐新增对象内容校验: 把每个本次新增 sha 喂给 `git cat-file --batch` 读回原始字节, 按 git
+    对象格式 `"<type> <size>\0" + content` 重算 SHA-1 并与期望 sha 比对 (这是 batch-check
+    做不到的)。只校验本次新增对象, 不读其它 clone 的既有对象; 任一 sha 重算不符 -> `[STOP]`
+    非零退出。
+  - 在临时目录用本次新增 ref 造 bundle 并 `git bundle verify` 验可达性。
+- 即便传了 `--verify`, 也**绝不**跑全库 `git fsck` —— 自检开销只随本次新增对象数/大小增长,
+  不随库总量增长, 也不碰其它 clone 的既有对象; 默认 (不传 `--verify`) 只做轻量 batch-check,
+  不做逐对象重算。
 
 ## 参数
 
@@ -80,7 +88,7 @@ refs/backup/<clone-id>/<stamp>-<fp>/...
 | `-v/--verbose` | 关 | 打印捕获条数/指纹/命名空间 |
 | `--keep N` | 3 | 每 clone 保留最近 N 份快照; N<=0 清空该 clone 全部快照 |
 | `--reclaim` | 关 | 仅本次对裸库跑 `git gc --prune=7.days` 回收对象 |
-| `--verify` | 关 | 用本次新增 ref 造 bundle 做可达性深检 |
+| `--verify` | 关 | 追加逐新增对象重算 SHA-1 校验 + bundle verify 深检 |
 
 ## 后续范围
 
