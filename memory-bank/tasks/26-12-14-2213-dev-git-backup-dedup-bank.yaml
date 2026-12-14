@@ -1,0 +1,15 @@
+key: dev-git-backup-dedup-bank
+topic: dev-git-backup-dedup-bank
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-14 22:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 九轮 grilling 定案并产出计划 R1; 清理 AGENTS.md/sync.py/6 坑档老口径指向统一备份方案
+hold: ''
+checksum: b2abd2fbac960bfb5af95ea8d59728f3b558a6b9a8c27feb134e8b687d30eaf0

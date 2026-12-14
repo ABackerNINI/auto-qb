@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>危险 git 操作前的统一备份: 内容寻址去重库 + 幂等前置步骤</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="git-backup-dedup-bank">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-14-2136">
+<meta name="doc-updated" content="26-12-14-2144">
+<meta name="doc-task-waiver" content="本计划只定方案, 实现另立 task">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: git-backup-dedup-bank</div>
+<h1>危险 git 操作前的统一备份: 内容寻址去重库 + 幂等前置步骤</h1>
+<p class="lede">本篇只回答: 怎么把散落、昂贵、多 clone 互不关联的危险操作前备份, 换成一个命令、固定内容、跨 clone 内容寻址去重的统一方案; 实现另立 task, 本篇只定方案与取舍。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-14-2136 · <b>doc-updated</b> 26-12-14-2144 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling(2026-12-14, 九轮); 现状取证走两个只读子代理(repo 实践 + 外部方案盘点 / 盘符与工具事实); 现场数字见 §02
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><strong>背景</strong>: 危险 git 操作(rebase/merge/stash 等)前"先备份 <code>.git</code>"当前靠 agent 自由发挥——位置散落、每份约 90M、多 clone 之间互不相干, 相同内容被反复备份。事故档案(<code>history-integration-cp-a-git</code> / <code>history-integration-rebase</code>)证明有备份就能 30 秒复原, 但备份行为本身不可控。</p>
+<p><strong>做到什么算成</strong>:</p>
+<ol>
+  <li>危险操作前只有<strong>一个入口</strong>(一个 commands task id)、<strong>一套固定内容</strong>, agent 不再判断"备不备、备到哪"。</li>
+  <li>已提交历史交给远端(Gitee develop), 本地只保独有价值; 同一内容在多 clone 间<strong>只存一份</strong>。</li>
+  <li>备份可被验证、可被恢复演练; 保留期与回收自动化, 不靠人记得清理。</li>
+</ol>
+<p><strong>设计底线(不变量)</strong>:</p>
+<ul>
+  <li>不碰跨 clone 写禁令(<code>AGENTS.md:75</code>); 中立裸库不在任何 clone 工作目录内, 不属"其它 clone"。</li>
+  <li>不移除黄金法则: 幂等(重复调用无副作用)、保守默认、fail-fast、单一写线程。</li>
+  <li>不新增 git hook、不做自动落库: 机器只展示推荐、不做路径决策。</li>
+  <li>已配置 clone 对 agent 无感: 配置由命令自读, 备份内嵌进 agent 本就要跑的 <code>my-commit-flow.sync</code>, 成功静默、无状态 no-op; agent 不感知 backup 的存在(§06 D15)。</li>
+  <li>生产红线原样: <code>config.yml</code> / <code>auto-qb-data/</code> 不动。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p><strong>当前 prescription 散在三处</strong>: <code>AGENTS.md:69</code>、<code>my-commit-flow/scripts/sync.py:116</code>、两条 git 坑档, 均写"<code>cp -a .git &lt;备份&gt;</code>", 无统一位置、无回收。</p>
+<p><strong>现场证据(只读核查)</strong>:</p>
+<table>
+  <tr><th>项</th><th>事实</th></tr>
+  <tr><td>已存在的备份残留</td><td><code>C:/Projects/workbuddy-ai/</code> 下三处: <code>.git-backup-kb-see-203544</code>(95M)、<code>.git-backup-relocate-handover</code>(87M)、<code>_git-backups/auto-qb-wbai-c1-resync-20261214-010438</code>(89M) —— 共约 271M, 命名与位置各自为政</td></tr>
+  <tr><td>旧路径已失效</td><td>坑档/档案引用的 <code>R:/Temp/auto-qb</code> 不存在(只剩 <code>auto-qb-tests</code> 测试数据); 照旧文档找备份会扑空</td></tr>
+  <tr><td>clone 布局</td><td><code>C:/Projects/</code> 下约 12 个 clone, 跨多个父目录; <code>project.toml [siblings]</code> 列的 <code>auto-qb-zcode-clone2/3</code> 磁盘上不存在(配置漂移)</td></tr>
+  <tr><td>盘符</td><td>C: / R: 均为固定 NTFS SSD(VMware Virtual NVMe); C: 剩约 29.3GiB, R: 剩约 9.06GiB; 盘上无机械盘、无现成 bare 库</td></tr>
+  <tr><td>工具</td><td>borg / restic 未安装; git 2.56.1; <code>stash create</code> 不支持 <code>-u</code>; <code>bundle</code> 支持增量 prerequisite 与 <code>verify</code></td></tr>
+</table>
+<p><strong>痛点</strong>: ①位置不统一 → 恢复时找不到; ②每份全量约 90M → 成本高、不愿多备; ③多 clone 无关联 → 相同对象被反复备份; ④无验证无演练 → 不知道备份能不能用; ⑤"高风险才做"的判断口子 → agent 保守倾向会把它用成常态(用户明确要求去掉)。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><strong>主线</strong>: 一个幂等前置命令 + 一个跨 clone 共享的内容寻址裸库 + 显式配置落点。拍板编号见 §06。</p>
+<table>
+  <tr><th>层</th><th>做法</th><th>对应拍板</th></tr>
+  <tr><td>保护对象</td><td>远端(Gitee develop)保已提交历史; 本地只保独有价值; <strong>彻底移除 <code>cp -a .git</code> 全量分支</strong></td><td>D1</td></tr>
+  <tr><td>触发边界</td><td>短清单: rebase / merge / <code>reset --hard</code> / 带未提交改动的 stash / <code>gc --prune</code> / 历史改写 / 跨 clone 写; 普通 commit、fast-forward pull、只读命令不触发</td><td>D2</td></tr>
+  <tr><td>捕获内容</td><td>全量枚举、不留判断: 本地分支/标签/HEAD ref + reflog 中未进远端的提交 + 已跟踪改动(<code>git stash create</code>) + 未跟踪文件(<code>hash-object -w</code> + <code>commit-tree</code>)</td><td>D6 D13</td></tr>
+  <tr><td>去重载体</td><td>中立 bare 库; 各 clone 推 backup ref + 本地独有对象, SHA 内容寻址天然去重; <code>git ls-remote &lt;bank&gt;</code> 即登记表</td><td>D7</td></tr>
+  <tr><td>保留</td><td>ref 按 clone 命名空间 <code>refs/backup/&lt;clone-id&gt;/&lt;stamp&gt;/…</code>; 每 clone 留最近 3 份; 库侧只回收无人引用对象</td><td>D8</td></tr>
+  <tr><td>落点配置</td><td>每个 clone 显式写 <code>backup.bankPath</code> 到 <code>.git/config</code>; 无配置时询问 + 枚举推荐, 人选择后写入, 不自动落库</td><td>D12 D14</td></tr>
+  <tr><td>调用形态</td><td>已配置 clone 内嵌进 <code>my-commit-flow.sync</code> 静默执行, agent 无感、无状态则 no-op; 未配置 clone 由命令询问落点。不做 hook、不做自动触发</td><td>D4 D5 D11 D15</td></tr>
+  <tr><td>验证</td><td>命令自检(<code>bundle verify</code> / <code>fsck</code>); 恢复演练走临时 clone, 纳入测试面、不挂提交闸门</td><td>D9</td></tr>
+</table>
+<p class="aside">为什么不走 git hook: 官方事实核查——无 <code>pre-reset</code> / <code>pre-gc</code> / <code>pre-stash</code>; <code>pre-merge-commit</code> 在冲突合并不触发; <code>pre-rebase</code> 不覆盖 <code>--continue/--abort</code>; <code>core.hooksPath</code> 每 clone 要设一次。Hook 覆盖不了 D2 的短清单, 且引入安装漂移, 故放弃。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>实现整体另立 task(本件只定方案)。建议分期如下, 每步给验收判据:</p>
+<table>
+  <tr><th>期</th><th>步骤</th><th>验收判据</th></tr>
+  <tr><td>P1</td><td>建 <code>git.backup</code> commands task: 读 <code>backup.bankPath</code>, 无配置则进入询问分支(§03 落点配置), 有配置则静默执行</td><td>无配置时不静默落库、给出可读询问; 有配置时一条命令跑通</td></tr>
+  <tr><td>P1</td><td>实现本地状态捕获: 分支/标签/HEAD ref + reflog 未进远端提交 + <code>stash create</code>(已跟踪) + <code>hash-object -w</code>/<code>commit-tree</code>(未跟踪) → 挂到 backup ref</td><td>构造含未跟踪文件的工作区, 备份后对象在库中可达、工作区/index 未被改动</td></tr>
+  <tr><td>P1</td><td>实现推库与命名空间: 按 clone-id 建 <code>refs/backup/&lt;clone-id&gt;/&lt;stamp&gt;/…</code>, 推到中立裸库</td><td>两个 clone 推相同内容, 库中对象只存一份; 互不覆盖</td></tr>
+  <tr><td>P2</td><td>实现保留与回收: 每 clone 留最近 3 份, 过期 ref 删除后回收无引用对象</td><td>第 4 次备份后最早一份被清; 其它 clone 的 ref 不受影响</td></tr>
+  <tr><td>P2</td><td>实现自检: <code>bundle verify</code> / <code>git fsck</code> 只对新增对象, 不做全库扫描</td><td>损坏库能被检出; 自检开销不随库总量线性增长</td></tr>
+  <tr><td>P2</td><td>幂等与无感接入: 无本地独有状态 no-op; 备份内嵌进 <code>my-commit-flow.sync</code>(会话开工硬性步骤, 内部本就有 rebase)——已配置 clone 静默执行、零输出, agent 不感知; 未配置 clone 走询问分支</td><td>重复调用无副作用; 空状态零开销零输出; 已配置 clone 的 agent 工作流不出现任何 backup 步骤或配置字样</td></tr>
+  <tr><td>P3</td><td>恢复演练: 临时 clone 从 backup ref 恢复, 纳入测试面</td><td>演练脚本可重复跑通; 不挂提交闸门</td></tr>
+  <tr><td>P3</td><td>回写文档: <code>AGENTS.md:69</code> / <code>sync.py:116</code> / 两条坑档改为指向 <code>git.backup</code>; 新增坑档(若有必要)</td><td>全文再无裸 <code>cp -a .git</code>  prescription; 引文校验通过</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>九轮 grilling 已把所有决策拍板, <strong>无遗留待拍板项</strong>。实现期若出现新分叉, 按"默认(推荐) + 备选"记入本节并迁 §06; 当前为空。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>远端保已提交历史 + 本地保独有价值; 去掉"全量降级为真高风险才做", 直接移除全量分支(agent 保守倾向会让它成常态)</td><td>2026-12-14</td></tr>
+  <tr><td>D2</td><td>危险操作短清单: rebase / merge / <code>reset --hard</code> / 带未提交改动的 stash / <code>gc --prune</code> / 历史改写 / 跨 clone 写</td><td>2026-12-14</td></tr>
+  <tr><td>D3</td><td>"联动"指正本清源为跨 clone 内容去重: 相同文件被备份多次是核心痛点</td><td>2026-12-14</td></tr>
+  <tr><td>D4</td><td>走 commands task id + 文档指向, 不做 git hook</td><td>2026-12-14</td></tr>
+  <tr><td>D5</td><td>本计划只定方案, 实现另立 task</td><td>2026-12-14</td></tr>
+  <tr><td>D6</td><td>本地独有价值全量枚举、不留判断: ref + 未进远端提交 + 已跟踪改动 + 未跟踪文件</td><td>2026-12-14</td></tr>
+  <tr><td>D7</td><td>共享内容寻址裸库去重; <code>ls-remote</code> 即登记表, 不另造 manifest</td><td>2026-12-14</td></tr>
+  <tr><td>D8</td><td>ref 按 clone 命名空间隔离, 每 clone 留 3 份, 库侧按引用回收</td><td>2026-12-14</td></tr>
+  <tr><td>D9</td><td>自检 + 恢复演练(临时 clone, 测试面, 不挂提交闸门); verify 只扫新增对象</td><td>2026-12-14</td></tr>
+  <tr><td>D10</td><td>中立裸库不触跨 clone 写禁令, 无需在禁令中特殊声明</td><td>2026-12-14</td></tr>
+  <tr><td>D11</td><td>全面自动化改走幂等前置步骤(绑命令与会话协议, 无状态 no-op); hook 覆盖不了清单, 放弃</td><td>2026-12-14</td></tr>
+  <tr><td>D12</td><td>配置写 <code>.git/config</code>(<code>git config --local</code>): 抗 <code>git clean -fdx</code> / <code>reset --hard</code>, 按 clone 隔离</td><td>2026-12-14</td></tr>
+  <tr><td>D13</td><td>未跟踪文件走 <code>hash-object -w</code> + <code>commit-tree</code>, 不碰工作区/index, 能推库去重(<code>stash create</code> 不支持 <code>-u</code>)</td><td>2026-12-14</td></tr>
+  <tr><td>D14</td><td>不自动枚举落库: 无配置时询问, 枚举结果作推荐给用户选; 已配置直接读。枚举排序仅推荐用: (与 clone 同盘?, 是否机械, 是否 C 盘), 0 优于 1; 剩余空间/网络盘/跨盘 clone 等复杂情形交人判断</td><td>2026-12-14</td></tr>
+  <tr><td>D15</td><td>已配置 clone 对 agent 无感: 配置由命令自读(agent 不知值、不传参), 备份内嵌进 <code>my-commit-flow.sync</code> 静默执行。代价=承认一道缝: agent 中途直接敲的 rebase/reset --hard/gc --prune/history rewrite 不经 task 命令, 无感触发需 hook(已排除)或 shell 拦截(脆弱) ⇒ 靠会话起点备份 + reflog(30/90 天、未 <code>prune=now</code>)覆盖; 激进历史改写仍显式调一次备份</td><td>2026-12-14</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>中立库单点</td><td>库所在盘损坏 → 所有 clone 失去备份</td><td>首版接受(核心场景是 rebase 逻辑事故, 非磁盘故障); 库自身定期 bundle 到另一盘列为后续增强, 不进首版(P3 之后)</td></tr>
+  <tr><td>对象被 gc 回收</td><td>reflog 30/90 天过期 + <code>prune=now</code> 可团灭未挂 ref 的对象</td><td>所有捕获对象必须挂到 backup ref 保持可达; 自检做 <code>fsck</code></td></tr>
+  <tr><td>跨 clone 互相踩</td><td>多个 clone 同名 stamp 或同命名空间</td><td>命名空间含 clone-id + stamp; 回收只删本 clone 过期 ref, 不碰他人</td></tr>
+  <tr><td>询问分支卡住</td><td>无配置且非交互环境(子代理 / CI)</td><td>fail-fast 给明确提示, 不静默落库、不阻塞; 由人先写好 <code>.git/config</code></td></tr>
+  <tr><td>枚举推荐误导</td><td>剩余空间不足 / 网络盘 / 跨盘 clone 等复杂情形</td><td>枚举只按三键排序展示, 复杂判断交人; 推荐附带判断依据, 用户确认后写入</td></tr>
+  <tr><td>接入口子回流</td><td>文档改了但 agent 仍手写 <code>cp -a .git</code></td><td>全部 prescription 改指向 <code>git.backup</code>; 坑档记复发; 评审关注</td></tr>
+  <tr><td>无感的那道缝</td><td>agent 中途直接敲 rebase / <code>reset --hard</code> / <code>gc --prune</code> / filter-repo, 不经 commands task</td><td>D15 承认此缝, 靠会话起点备份 + reflog 兜; 激进历史改写要求 agent 显式调一次备份, 不追求全无感</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-14-2136</span> 初版: 九轮 grilling 达成共识后落档。核心取舍——移除全量备份分支、内容寻址裸库去重、显式配置 + 枚举仅推荐、幂等前置步骤替代 hook、实现另立 task。</li>
+  <li><span class="tag">R1 · 26-12-14-2144</span> 补 D15「已配置 clone 对 agent 无感」: 备份内嵌 <code>my-commit-flow.sync</code> 静默执行; 配套 §01 底线、§03 调用形态、§04 P2、§07 风险各同步; 同时清理 AGENTS.md / sync.py / 坑档共 8 处老口径指向本计划与 <code>git.backup</code>。</li>
+</ul>
+
+</div>
+</body>
+</html>

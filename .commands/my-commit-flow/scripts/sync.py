@@ -113,7 +113,8 @@ def remote_sha(name: str, branch: str, attempts: int = GIT_ATTEMPTS) -> str:
 
 # 树脏挡路的**解锁配方** —— 两类脏分支失败行都必须带上它(不带 = 双向死锁, 见模块 docstring)。
 # `-u` 必带: 收尾产物常是未跟踪新文件(新档案 / 新切片 / 新 pitfall), 默认 stash 不收未跟踪,
-# 快进仍会被它们挡住; pop 时远端不会新增同名文件, 实测无冲突。高风险同步前照例 `cp -a .git <仓库外备份>`。
+# 快进仍会被它们挡住; pop 时远端不会新增同名文件, 实测无冲突。危险操作前的备份见
+# memory-bank/plans/26-12-14-2136-plan-git-backup-dedup-bank.html —— 已配置 clone 本任务内静默执行。
 UNLOCK_STEPS = (
     "git stash push -u → commands run my-commit-flow.sync → git stash pop → "
     "测试 → commands run ship.commit"

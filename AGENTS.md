@@ -66,7 +66,7 @@
 
 工作区模式:多clone并行,每AI实例一份独立克隆,跨clone同步一律走Gitee `develop`(细则`memory-bank/conventions/collaboration.md`;事故档案走`kb.find git`检索)。
 
-- rebase/merge/stash可用;高风险历史整合前建议`cp -a .git <备份>`。落后/分叉一律`my-commit-flow.sync`(树脏会给失败行,行内自带解锁配方)。
+- rebase/merge/stash可用;危险操作前备份见26-12-14-2136计划(未落地前`cp -a .git`)。落后/分叉一律`my-commit-flow.sync`(树脏给失败行,自带解锁配方)。
 - ref核验与推送核验已内联进ship脚本,不要手工核验(本shell`refs/remotes/*`写入与`push --dry-run`不可信);排障用`my-commit-flow.verify-ref`,详`kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose`。
 - 机检与停手点一律走task id(`list`/`show`看展开)。包内README与`references/`只在排障/迁移时读。
 

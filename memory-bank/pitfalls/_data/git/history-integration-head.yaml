@@ -13,5 +13,5 @@ fix: "①判哪一侧丢(`git ls-tree HEAD` / `git ls-files` 都在 ⇒ 只是�
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []
-notes: "[文件头]\n# Git 历史整合 (merge / rebase / 重放)\n\n摘要: 历史整合(merge/rebase/stash)曾因删除拦截层批量删 `.git/objects` 而被禁 —— 该问题 2026-09-25 已修复, **禁令解除**; 本文件保留作事故档案与恢复手册, 高风险历史整合前仍建议 `cp -a .git <备份>`。**同步一律 `commands run my-commit-flow.sync`(自动快进 / 分叉自动 rebase 保线性), 本文的手工同步配方已退役删除。**\n\n教训: 标题里的适用限定要写到事实的最宽边界 —— 本条上一版标题写成\"**非快进**合并后…\",\n  执行者读到一条\"不适用于我\"的规则, 快进复踩(19 个文件)没做预防性检查。别拿单次实例的形态去限定整条规则。"
+notes: "[文件头]\n# Git 历史整合 (merge / rebase / 重放)\n\n摘要: 历史整合(merge/rebase/stash)曾因删除拦截层批量删 `.git/objects` 而被禁 —— 该问题 2026-09-25 已修复, **禁令解除**; 本文件保留作事故档案与恢复手册, 危险操作前备份走统一口径 `git.backup`(见 `memory-bank/plans/26-12-14-2136-plan-git-backup-dedup-bank.html`, 已配置 clone 由 sync 静默执行)。**同步一律 `commands run my-commit-flow.sync`(自动快进 / 分叉自动 rebase 保线性), 本文的手工同步配方已退役删除。**\n\n教训: 标题里的适用限定要写到事实的最宽边界 —— 本条上一版标题写成\"**非快进**合并后…\",\n  执行者读到一条\"不适用于我\"的规则, 快进复踩(19 个文件)没做预防性检查。别拿单次实例的形态去限定整条规则。"
 status: open
