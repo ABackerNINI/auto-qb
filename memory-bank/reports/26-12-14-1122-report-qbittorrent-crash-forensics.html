@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>qBittorrent 5.2.3 静默崩溃取证</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="qbittorrent-crash-forensics">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-14-1122">
+<meta name="doc-updated" content="26-12-14-1122">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: qbittorrent-crash-forensics</div>
+<h1>qBittorrent 5.2.3 静默崩溃取证</h1>
+<p class="lede">本篇只回答: 2026-12-13 晚至 12-14 凌晨 qBittorrent 三次静默退出的现场是什么样、由谁触发、与最近 auto-qb 改动有无因果，以及后续拿到的 dump 该往哪个方向验证。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-14-1122 · <b>doc-updated</b> 26-12-14-1122 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户报「qb 无故自动退出」，指定日志 <code>Z:\R\Data</code>；先疑 auto-qb 近期改动，后用户补充「13-14 日均非人为操作」，并提供 WER 崩溃报告（<code>Report.wer</code> × 3）与 qB 源码 <code>C:\Projects\Else\qBittorrent</code>。<br>
+  <b>接续约定</b> 证据在此冻结。后续 agent 拿到 dump 后，按 §04「dump 到位后的验证清单」逐条核对，不要重写本篇现场结论。
+</div>
+
+<h2><span class="no">§01</span>结论（先行）</h2>
+<p><span class="good">三次退出与 auto-qb 代码改动无因果关系</span>，也<span class="good">不是外部 taskkill / 优雅 shutdown</span>。三次均为 <b class="bad">qBittorrent 5.2.3 自身进程内的访问违规崩溃</b>（<code>0xc0000005</code>），故障偏移固定 <code>0xab82</code>，WER 桶号固定 <code>a5b400f0692ff0cb8f613deee55c2376</code>——同一个 bug 连崩三次。</p>
+<p>更关键的一层：崩溃点位于 <b>qB 自己的异常展开/栈回溯 machinery</b>（MSVC 生成的 x64 C++ EH unwind funclet，末尾调用 <code>RtlVirtualUnwind</code>），不是业务代码。推断因果链为：<b>某原始异常 → qB 信号处理器 <code>abnormalExitHandler</code> → 调用 <code>boost::stacktrace</code> 展开栈 → 展开器解引用失效栈帧指针 → 二次访问违规</b>。WER 只记录到二次崩溃，原始异常被掩盖——这解释了"偏移固定但附加签名不同"和"日志查不到根因"。</p>
+<p><b class="wr">最高嫌疑：种子所在 HDD 的健康问题</b>（坏道暴增 / 磁盘写满 / 内存类异常）。依据：官方 issue #24769 同版本同偏移，报告者自证根因为存放种子的 HDD 坏道暴增；用户亦确认其 HDD 健康状况不好。<b>升级不能规避</b>：5.2.4 / 5.3.0 / 5.3.1 均未修该路径。</p>
+<p class="aside">取舍说明：早期曾据"三次退出都无 qB 优雅关闭日志、WebAPI 心跳后静默"判断为硬终止（taskkill 类），并怀疑 relocate 收尾窗 <code>app_shutdown()</code>。用户补充的 WER 报告推翻该判断——APPCRASH 与优雅关闭互斥。前期"无崩溃证据"的结论作废（那是在非 qB 所在机器上查的事件日志）。</p>
+
+<h2><span class="no">§02</span>证据快照</h2>
+
+<h3>2.1 三次崩溃的 WER 字段（权威：三份 <code>Z:\R\Data\AppCrash_qbittorrent.exe_*\Report.wer</code>）</h3>
+<table>
+  <tr><th>崩溃时刻(本地)</th><th>PID</th><th>进程启动时刻</th><th>异常码 / 偏移</th><th>WER 桶号</th><th>附加签名(Dyn22/24)</th><th>加载模块数</th></tr>
+  <tr><td><code>12-13 22:20:04</code></td><td><code>38392</code></td><td>12-04 19:10:26</td><td class="bad"><code>c0000005 / 0xab82</code></td><td><code>a5b400f0…</code></td><td><code>7f88 / 8470</code></td><td>142</td></tr>
+  <tr><td><code>12-13 23:32:34</code></td><td><code>32208</code></td><td>12-13 23:05:32</td><td class="bad"><code>c0000005 / 0xab82</code></td><td><code>a5b400f0…</code></td><td><code>3203 / 9ab4</code></td><td>90</td></tr>
+  <tr><td><code>12-14 00:41:10</code></td><td><code>8560</code></td><td>12-13 23:33:20</td><td class="bad"><code>c0000005 / 0xab82</code></td><td><code>a5b400f0…</code></td><td><code>3203 / 9ab4</code></td><td>93</td></tr>
+</table>
+<ul>
+  <li>PID 由 <code>AppSessionGuid</code> 前缀算出（<code>000095f8</code>=38392、<code>00007dd0</code>=32208、<code>00002170</code>=8560），与 qB 日志启动 PID 逐一对应。启动时刻由 <code>Sig[9]</code> 的 FILETIME 换算。</li>
+  <li>故障模块 = <code>qbittorrent.exe</code> 自身，版本 5.2.3.0，PE 时间戳 <code>0x6a4c1f3a</code>（2026-07-06 21:33:46 UTC，即北京时间 2026-07-07 05:33:46）；故障应用路径 <code>D:\Program Files\qBittorrent\qbittorrent.exe</code>。</li>
+  <li>第一次比后两次多 49–52 个模块：百度网盘 <code>YunShellExtV164.dll</code>、<code>thumbcache.dll</code>、<code>NetworkExplorer.dll</code>、<code>wpdshext.dll</code> 等 shell 扩展，指向文件对话框/资源管理器交互；后两次无此批模块，原始异常来源不同。三条路径殊途同归死在同一偏移。</li>
+  <li>三份 <code>OsInfo[39].servicinginprogress=1</code>、<code>dbgeng/dbgmodel/dbghelp.dll</code> 均在加载列表（后者与栈回溯相关）。</li>
+</ul>
+
+<h3>2.2 时间线对齐：qB 先崩，auto-qb 后知</h3>
+<table>
+  <tr><th>时刻</th><th>事件</th><th>来源</th></tr>
+  <tr><td><code>22:13:08</code></td><td>qB WebAPI 心跳登录成功（192.168.1.122）</td><td>qbittorrent.log.bak</td></tr>
+  <tr><td class="bad"><code>22:20:04</code></td><td>崩溃 #1（PID 38392）</td><td>WER</td></tr>
+  <tr><td><code>22:20:08</code></td><td>recycle_daemon 发现 pid 10536 StartTime 不可读、L1 名册不可判</td><td>recycle_daemon.log</td></tr>
+  <tr><td><code>22:20:15</code></td><td>进入下线改写窗，35 成员/13 job 改写 fastresume</td><td>recycle_daemon.log</td></tr>
+  <tr><td><code>22:20:22</code></td><td>auto-qb 报连接失败 <code>WinError 10061</code>（崩溃后 18 秒）</td><td>auto-qb.log</td></tr>
+  <tr><td><code>23:05:32</code></td><td>qB 重启 PID 32208 → 34 秒后 auto-qb 重连、流量计数器归零、12 job 集体收尾</td><td>qB log / auto-qb.log</td></tr>
+  <tr><td class="bad"><code>23:32:34</code></td><td>崩溃 #2（PID 32208，存活 27 分钟）</td><td>WER</td></tr>
+  <tr><td><code>23:32:54</code></td><td>auto-qb 报连接失败（崩溃后 20 秒）</td><td>auto-qb.log</td></tr>
+  <tr><td><code>23:33:20</code></td><td>qB 重启 PID 8560</td><td>qbittorrent.log.bak1</td></tr>
+  <tr><td class="bad"><code>00:41:10</code></td><td>崩溃 #3（PID 8560，存活 68 分钟）</td><td>WER</td></tr>
+  <tr><td><code>00:41:28</code></td><td>auto-qb 报连接失败（崩溃后 18 秒）</td><td>auto-qb.log</td></tr>
+  <tr><td><code>01:07:12/24</code></td><td>auto-qb 优雅停止/启动，做 <code>state.json schema v3→v4</code> 迁移</td><td>auto-qb.log</td></tr>
+  <tr><td><code>01:07:37</code></td><td>qB 重启 PID 9292</td><td>qbittorrent.log</td></tr>
+</table>
+<p>三次均<b>无 qB 优雅关闭日志</b>（<code>发起了 qBittorrent 终止操作</code> / <code>准备好退出了</code>）——历史上 11-21、11-27、12-04 的正常关闭都有这两行。WebAPI 心跳停在 :13:08，下一条直接是新进程启动，是典型进程崩溃签名。</p>
+
+<h3>2.3 反汇编定位 <code>0xab82</code>（同 PE 时间戳二进制 <code>C:\Programs\qBittorrent-clean\qbittorrent.exe</code>，ImageBase <code>0x140000000</code>）</h3>
+<pre><code>00aa00 / 00aa90 / 00aaf0:  三个异常处理 funclet（push 全部寄存器 + pushfq + sub rsp,0x40）
+00ab20: mov  rax, [r8+0xd0]        ; rax 来自异常上下文的栈帧指针
+00ab34: lea  rsi, [rax-0x88]
+00ab48: rep movsq                  ; 复制 CONTEXT 片段
+00ab82: mov  rdi, [rax+8]          &lt;&lt;&lt; FAULT：rax 已是失效指针
+00ab86: mov  rsi, [rax+0x10]
+00ab8a: mov  [r8+0x98], rax
+00abac: rep movsq  ecx=0x9a        ; 154 qwords = 1232 字节 = x64 CONTEXT 完整大小
+00abe0: call RtlVirtualUnwind      ; Windows 栈帧展开 API
+00abfc: repz ret</code></pre>
+<p><code>0x9a</code> 个 qword 恰为 x64 Windows <code>CONTEXT</code> 结构大小（1232 字节），末尾调 <code>RtlVirtualUnwind</code>——MSVC 生成的异常展开代码，与 boost::stacktrace 的 Windows 后端特征一致。源码对位：<code>src/app/stacktrace.cpp:35</code> = <code>boost::stacktrace::to_string(boost::stacktrace::stacktrace())</code>；<code>src/app/signalhandler.cpp:96-116</code> 的 <code>abnormalExitHandler</code>（SIGSEGV/SIGABRT）调用 <code>getStacktrace()</code> 后 <code>raise(signum)</code>。</p>
+<p class="aside">诊断价值：二次崩溃掩盖原始异常 → qB 打印的栈回溯写到 stderr，而 stderr 未重定向到任何文件，日志与 WER 中都搜不到 "Please file a bug report" / "Caught signal" / 栈帧文本。这是信息缺口，也是必须拿 dump 的原因。</p>
+
+<h3>2.4 auto-qb 代码面排除（三提交 diff 均无进程终止代码）</h3>
+<ul>
+  <li>全代码库唯一关闭 qB 的路径：<code>src/auto_qb/webui/server/routes/relocate_chain.py</code> 的 <code>client.app_shutdown()</code>（端点 <code>/api/relocate/finalize-now</code>），需显式 <code>confirm</code> + 收尾窗 job；日志中无该端点调用与回执痕迹，且优雅关闭会留 qB 终止日志，与 APPCRASH 互斥。</li>
+  <li><code>3336015c1</code>（删除流程 mover 锚点）、<code>3ceb34b22</code>（foreign 误报修复）、<code>93d0bbaf</code>（state v4）的 diff 中无任何 <code>subprocess</code>/<code>kill</code>/<code>terminate</code>/<code>shutdown</code> 新增；<code>recycle_daemon</code> 明写"绝不 taskkill"，且其动作发生在发现 qB 失联之后（消费下线窗口，非制造者）。</li>
+  <li>前两次崩溃发生在 00:23 的 state v4 提交之前；01:07 的 v3→v4 迁移是 auto-qb 自身重启后的动作，与 qB 崩溃无因果。</li>
+</ul>
+
+<h3>2.5 官方 issue / 版本对照（子智能体 GitHub 调研）</h3>
+<ul>
+  <li><b class="bad">#24769「Silently crash」</b>（https://github.com/qbittorrent/qBittorrent/issues/24769）：closed / not_planned（2026-10-19）。qB 5.2.3 x64、timestamp <code>0x6a4c1f3a</code>、异常码 <code>0xc0000005</code>、<b>故障偏移 <code>0xab82</code></b>——与本报告完全同一 bug。报告者自称根因是存放种子的 HDD 坏道暴增，质疑"qB 缺少正确异常处理器"；成员称"dump 的栈回溯没帮助"。无官方修复。</li>
+  <li>旁证：#24929（5.2.3，SIGSEGV，栈 <code>getStacktrace → abnormalExitHandler → TorrentContentModel::notifySubtreeUpdated</code> + out of memory）、#24880（磁盘写满触发静默崩溃）、#23756 / #24123（栈里连续 <code>boost_stacktrace_impl_return_nullptr</code>）。共同指向"磁盘/内存异常 → 信号处理器 → 栈回溯二次崩溃"。</li>
+  <li><b>升级不能规避</b>：<code>stacktrace.cpp</code>/<code>stacktrace.h</code> 自 2022-05-12（commit <code>5c3c6b63</code>）零改动；<code>signalhandler.cpp</code> 在 5.2.3 后仅 <code>5e63338a</code>（崩溃提示文字）、<code>13bea521</code>（架构日志），均未改栈展开防护。5.2.4 / 5.3.0 / 5.3.1 changelog 无相关修复；#25539/#25520（5.3.1）仍 open、进 5.3.3 milestone。Boost 官方文档明确警告不要在 signal handler 内抓栈回溯。</li>
+  <li>WER bucket 哈希全网无公开索引；shell 扩展线索在所有 issue 中 0 命中，暂为孤证。</li>
+</ul>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<ul>
+  <li><b>取证手段</b>：WER <code>Report.wer</code>（UTF-16）字段解析与 FILETIME 换算；qB / auto-qb / recycle_daemon 日志 UTF-8 检索与时间线对齐；本地同构建二进制（PE 时间戳比对一致）用 capstone + pefile 反汇编 <code>0xab82</code> 邻域；GitHub issues / changelog / commit API 调研（两个只读子智能体）。</li>
+  <li><b>机器边界纠错</b>：Z: 是 <code>\\vmware-host\Shared Folders</code>，qB 实际运行在 <code>192.168.1.122</code>（用户 11059），当前机为 <code>WIN11ATE/movef</code>。前期在本机查的 Application Log / WER / 任务计划 / 服务 / 启动项"无崩溃证据"结论作废。尝试直连生产机：445 通但 C$ 拒绝、WinRM 未开，拿不到 4688/4689 进程审计。</li>
+  <li><b>没有的证据</b>：minidump 不存在（<code>C:\ProgramData\Microsoft\Windows\WER\Temp</code> 与 ReportArchive 仅有 <code>Report.wer</code>，Cab ID=0）；原始异常文本未落盘（stderr 无重定向）；qB 所在用户会话的进程审计不可达。</li>
+  <li><b>未确证项</b>：原始异常的具体类型与触发 API（磁盘错误？shell 扩展？内存？）——只能从旁证推断"磁盘/内存异常"方向，未坐实。第一次的 shell 扩展多模块是孤证。两个 qB 实例中崩的是哪一个、各自端口/配置，未取到 <code>CommandLine</code>。</li>
+</ul>
+
+<h2><span class="no">§04</span>dump 到位后的验证清单（供后续 agent 接续）</h2>
+<ol>
+  <li><b>定位原始异常帧</b>：在 dump 中找 <code>~*s</code> / <code>!analyze -v</code>，确认崩溃线程是否停在 <code>0xab82</code> 所在 funclet；若是，向栈上方找 <code>abnormalExitHandler</code> → <code>raise</code>/<code>SIGSEGV</code> 之下的<b>原始异常帧</b>——那才是真正根因所在。</li>
+  <li><b>核对同一 bug</b>：确认故障模块/偏移仍是 <code>qbittorrent.exe+0xab82</code>、PE 时间戳 <code>0x6a4c1f3a</code>；若不同，说明是新问题，本报告结论不适用。</li>
+  <li><b>符号化</b>：若有 qB PDB（或官方 symbol），把 <code>0xab82</code> 映射到具体函数名；当前只能定位到"异常展开 machinery"，无法再细。</li>
+  <li><b>磁盘/内存取证</b>：在生产机查种子所在盘 SMART（坏道/重映射扇区/待映射扇区）、剩余空间、内存诊断；对照崩溃时刻与磁盘事件。这是本报告的最高嫌疑方向。</li>
+  <li><b>抓 stderr</b>：按随附脚本/说明把 qB stderr 重定向到文件，下次崩溃可拿到 qB 自己打印的栈回溯文本（含 <code>Please file a bug report</code> 段）。</li>
+  <li><b>复现路径</b>：若能自构建，关掉 CMake <code>STACKTRACE</code> feature 或补丁 <code>abnormalExitHandler</code> 去掉 <code>getStacktrace()</code>，复现后抓到的将是原始异常而非二次崩溃。</li>
+</ol>
+<p class="aside">随附脚本（本任务同批产出）：多实例安全的 ProcDump 自动监视脚本，见本次交付说明中的 <code>watch-qb-crash.ps1</code>；它按 PID 逐个挂 <code>procdump64.exe -ma -e</code>，规避 <code>(Get-Process qbittorrent).Id</code> 在多实例时展开成多个参数导致 ProcDump 打印帮助的陷阱。</p>
+
+</div>
+</body>
+</html>

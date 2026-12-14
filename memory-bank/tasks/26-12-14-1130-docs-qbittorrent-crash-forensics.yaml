@@ -1,0 +1,20 @@
+key: docs-qbittorrent-crash-forensics
+topic: docs-qbittorrent-crash-forensics
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-14 11:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '取证: 三份 WER 确证 qB 5.2.3 自身 0xc0000005 崩溃(固定偏移 0xab82), 排除 auto-qb 因果; 反汇编定位异常展开器二次崩溃, 对照官方 issue #24769 确认未修复; 产出单文件 dark HTML 报告 + 多实例安全 ProcDump 监视脚本'
+- time: 2026-12-14 11:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 分面(正确性/安全) r1 发现 2 条(F1 dump 目录 ACL/敏感数据 major, F2 时间戳 UTC+08 minor) -> r2 复评闭合 2 新增 1(F3 裸 SID 缺 * 前缀 major) -> F3 修复 -> r3 定点核验闭合; 全轮 修 3/入池 0/检 3-3/轮 2, 基 338e042e78f6, 派发 2'
+hold: ''
+checksum: 6fc2c55cb8c9cafdf38f2ed0ff393cfc8c601c81a09361adc6bf05f4e1f313eb
