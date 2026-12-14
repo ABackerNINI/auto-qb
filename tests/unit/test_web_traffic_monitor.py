@@ -505,6 +505,12 @@ def test_frontend_shutdown_tool_wiring():
     assert "async tmShutdownTool()" in hub
     assert "tmAffectLabels()" in hub
     assert "TM_AFFECT_LABELS" in hub
+    # S3 批1: 关闭工具确认框迁 danger 结构化骨架(调用方不手写 class/focus)
+    assert "this._dlgOpen({" in hub and 'tone: "danger"' in hub, "关闭工具确认框未迁 danger 结构化骨架"
+    assert 'hero: { kind: "name", text: t.hero }' in hub and "流量监控工具" in hub, \
+        "关闭工具框主对象非流量监控工具"
+    assert "t.stopNote(items)" in hub and "t.dirtyNote" in hub, \
+        "关闭工具框缺将停止功能块或有脏改动才出的一并保存块"
 
     # 4) 次序: 先 cfgSave(落盘 enabled=false 并热重载) 才 POST /shutdown
     body = hub[hub.index("async tmShutdownTool()"):]

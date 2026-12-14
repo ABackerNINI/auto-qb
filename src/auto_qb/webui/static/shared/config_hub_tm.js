@@ -3,6 +3,20 @@
  * 只搬方法定义, 实现逐行未改; 根文件已定义该域, 本片段在其后原地扩充(Object.assign)。
  * 加载序 = 四套皮肤 index.html 清单里紧跟根文件之后(与拆分前同一迭代替换序)。
  */
+/* 关闭流量监控工具的确认文案(S3 批1 C5): 主对象=流量监控工具; 两个警示块分别列将停止的功能
+ * 与「其它未保存改动会一并保存」(后者仅在有脏改动时出现); 保存/停进程次序与失败回滚不动,
+ * 对外返回行为保持原样(取消=无回执直接返回, 调用方 tmClaim 的 onLeft 兼容)。 */
+const TM_SHUTDOWN_TXT = {
+  title: "关闭工具",
+  hero: "流量监控工具",
+  stopTitle: "将停止的功能",
+  stopNote: (items) => "将停止工具进程, 并关闭整个流量来源功能: " + (items.join("; ") || "取数将全部暂停") + "; 开机自启注册不受影响。",
+  dirtyTitle: "其它未保存改动",
+  dirtyNote: "当前还有其它未保存改动, 也会一并保存。",
+  recoverFoot: "之后打开上方「启用」即可恢复。",
+  ok: "关闭工具",
+};
+
 Object.assign(window.CONFIG_HUB.methods, {
 
     /* ------------------------------------------------ 全局流量来源卡 (计划 26-10-17-0339 S17/D15)
@@ -171,12 +185,18 @@ Object.assign(window.CONFIG_HUB.methods, {
     },
     async tmShutdownTool() {
       if (this.tm.shutting) return;
+      const t = TM_SHUTDOWN_TXT;
       const items = this.tmAffectLabels();
-      let body = "将停止工具进程, 并关闭整个流量来源功能: " + (items.join("; ") || "取数将全部暂停") +
-        "; 开机自启注册不受影响。";
-      if (this.cfgDirty) body += "当前还有其它未保存改动, 也会一并保存。";
-      body += "之后打开上方「启用」即可恢复。";
-      const ok = await this.confirmDialog("关闭工具", body, { okText: "关闭工具", danger: true });
+      const blocks = [{
+        tone: "warn", title: t.stopTitle, note: t.stopNote(items), rows: [], foot: t.recoverFoot,
+      }];
+      if (this.cfgDirty) blocks.push({ tone: "warn", title: t.dirtyTitle, note: t.dirtyNote, rows: [], foot: "" });
+      const ok = await this._dlgOpen({
+        cls: "confirm", tone: "danger", title: t.title,
+        hero: { kind: "name", text: t.hero },
+        blocks,
+        ok: { text: t.ok },
+      });
       if (!ok) return;
       this.tm.shutting = true;
       this.tm.shutdownMsg = "";

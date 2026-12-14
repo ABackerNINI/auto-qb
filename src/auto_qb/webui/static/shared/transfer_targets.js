@@ -66,6 +66,16 @@ function ttDefaultFields() {
 
 const TT_TYPE_LABELS = { qb: "qBittorrent", tr: "Transmission(预留)" };
 
+/* 删除转移目标确认文案(S3 批1): 主对象=目标名, 说明块统一写明保存后生效。 */
+const TT_REMOVE_TXT = {
+  title: (name) => `删除转移目标「${name}」`,
+  note: "从配置中移除这个目标下载器(包括它的字段集与路径映射)。",
+  foot: "保存后生效; 未保存的改动可「放弃改动」找回。",
+  ok: "删除",
+  done: "已移除目标",
+  detail: (name) => `「${name}」已移除, 保存后生效`,
+};
+
 /* 挂 window 供守阵探针(test_transfer_targets_editor.py)与未来复用方读取:
  * 与后端 TRANSFER_FIELD_KEYS 的逐位对账就从这里取, 不用正则剖 JS 源码。 */
 window.AQB_TRANSFER_FIELDS = TT_FIELDS;
@@ -161,11 +171,13 @@ window.AQB_TRANSFER_TARGETS = {
       const t = targets[i];
       if (!t) return;
       const name = this.ttName(t) || "(未命名)";
-      const ok = await this.confirmDialog(
-        "删除转移目标「" + name + "」",
-        "将从配置中移除这个目标下载器(包括它的字段集与路径映射)。已保存后立即生效; 未保存的改动可「放弃改动」找回。",
-        { okText: "删除", danger: true }
-      );
+      const txt = TT_REMOVE_TXT;
+      const ok = await this._dlgOpen({
+        cls: "confirm", tone: "danger", title: txt.title(name),
+        hero: { kind: "name", text: name },
+        blocks: [{ tone: "warn", title: "说明", note: txt.note, rows: [], foot: txt.foot }],
+        ok: { text: txt.ok },
+      });
       if (!ok) return;
       targets.splice(i, 1);
       this.ttPersist(targets);
@@ -173,7 +185,8 @@ window.AQB_TRANSFER_TARGETS = {
       if (this.trTgt.edit === i) this.trTgt.edit = -1;
       else if (this.trTgt.edit > i) this.trTgt.edit -= 1;
       if (this.trTgt.test && this.trTgt.test.name === this.ttName(t)) this.trTgt.test = null;
-      this.toast("已移除目标", "ok", 3500, { detail: "「" + name + "」已移除, 保存后生效" });
+      // 回执同现在: 一句结论 + 一句 next step(框内已说过的话不重复)
+      this.toast(txt.done, "ok", 3500, { detail: txt.detail(name) });
     },
     /* 整行替换写回(拷贝 targets 数组再按下标换行 —— 不原地改, 整对象替换是响应式单点) */
     ttReplace(i, next) {

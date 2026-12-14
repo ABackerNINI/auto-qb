@@ -3,6 +3,21 @@
  * 只搬方法定义, 实现逐行未改; 根文件已定义该域, 本片段在其后原地扩充(Object.assign)。
  * 加载序 = 四套皮肤 index.html 清单里紧跟根文件之后(与拆分前同一迭代替换序)。
  */
+/* 放弃键位改动的确认文案(S3 批1 C14/C15): 全关面板(kbFullClose)与离开守卫(kbGuardLeave)
+ * 共用一份 danger 结构化框, 差异只在确认/取消钮文字; 焦点由骨架 tone:danger 自动落取消钮
+ * (调用处不手写 class/focus)。主对象=未保存的修改, 后果进警示块。 */
+const KB_DISCARD_TXT = {
+  title: "放弃键位改动",
+  hero: "未保存的修改",
+  blockTitle: "后果",
+  noteClose: "关闭将放弃本次试用的改动; 点「保存」才会写入服务端(所有浏览器共享)。",
+  noteLeave: "离开将放弃本次试用的改动; 点「保存」才会写入服务端(所有浏览器共享)。",
+  okClose: "放弃并关闭",
+  okLeave: "放弃并离开",
+  cancelClose: "留在面板",
+  cancelLeave: "留在此页",
+};
+
 Object.assign(window.AQB_SHORTCUTS.methods, {
     /* ---------------- W6: 帮助浮层(H 组, Shift+Slash) ---------------- */
     kbOpenHelp() {
@@ -27,9 +42,13 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
     },
     kbFullClose() {
       if (this.kbDirty()) {
-        this.confirmDialog("键位改动还未保存",
-          "关闭将放弃本次试用的改动; 点「保存」才会写入服务端(所有浏览器共享)。",
-          { okText: "放弃并关闭", cancelText: "留在面板" }).then((ok) => {
+        const t = KB_DISCARD_TXT;
+        this._dlgOpen({
+          cls: "confirm", tone: "danger", title: t.title,
+          hero: { kind: "name", text: t.hero },
+          blocks: [{ tone: "warn", title: t.blockTitle, note: t.noteClose, rows: [], foot: "" }],
+          ok: { text: t.okClose }, cancel: t.cancelClose,
+        }).then((ok) => {
           if (!ok) return;
           this.kbDraftRevert();
           this.kbFullOpen = false;
@@ -76,9 +95,13 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
         this.kbFullOpen = false;  // 非脏早退同样收覆盖层(issue 26-11-08-0229 #11): 展开态不持久化, 不能残留到下次 hubGo 进 webui 才复位
         return false;
       }
-      this.confirmDialog("键位改动还未保存",
-        "离开将放弃本次试用的改动; 点「保存」才会写入服务端(所有浏览器共享)。",
-        { okText: "放弃并离开", cancelText: "留在此页" }).then((ok) => {
+      const t = KB_DISCARD_TXT;
+      this._dlgOpen({
+        cls: "confirm", tone: "danger", title: t.title,
+        hero: { kind: "name", text: t.hero },
+        blocks: [{ tone: "warn", title: t.blockTitle, note: t.noteLeave, rows: [], foot: "" }],
+        ok: { text: t.okLeave }, cancel: t.cancelLeave,
+      }).then((ok) => {
         if (!ok) return;
         this.kbDraftRevert();
         this.kbFullOpen = false;  // 脏路径离开同样收覆盖层(issue 26-11-08-1621, 与 :76 非脏早退同式): 展开态不持久化, 不能残留到下次 hubGo 进 webui 才复位

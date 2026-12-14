@@ -3,6 +3,18 @@
  * 只搬方法定义, 实现逐行未改; 根文件已定义该域, 本片段在其后原地扩充(Object.assign)。
  * 加载序 = 四套皮肤 index.html 清单里紧跟根文件之后(与拆分前同一迭代替换序)。
  */
+
+/* 删除 tracker 确认文案(S3 批1): 主对象=种子名, 标签=tracker 地址; 框内句子单点。
+ * 成功/失败回执沿用 _editPost 的 _rcFail(rcVerbOf) 单点, 本文件不再自拼失败句。 */
+const TRACKER_REMOVE_TXT = {
+  title: "删除 Tracker",
+  lead: "将删除该 tracker",
+  addrLabel: "Tracker 地址",
+  foot: "删除后不可恢复; 不影响该种子的其它 tracker 与文件。",
+  ok: "删除",
+  done: "tracker 已删除",
+};
+
 Object.assign(window.AQB_DRAWER.methods, {
     /* ---------------- 抽屉 Tracker 页签编辑(D 轮): 添加/删除 ---------------- */
     async trackerAdd() {
@@ -23,9 +35,16 @@ Object.assign(window.AQB_DRAWER.methods, {
       // url 为 mask 值(详情 API 只回 mask), 后端当场重取原文比对后再删
       const hash = this.drawer.hash;
       if (!hash) return;
-      const ok = await this.confirmDialog("删除 Tracker", `将删除该 tracker: ${url}`, { okText: "删除", danger: true });
+      const t = TRACKER_REMOVE_TXT;
+      const ok = await this._dlgOpen({
+        cls: "confirm", tone: "danger", title: t.title,
+        hero: { kind: "name", text: this.drawerTitle ? this.drawerTitle() : hash },
+        meta: [t.addrLabel + ": " + url],
+        blocks: [{ tone: "warn", title: t.lead, note: "", rows: [], foot: t.foot }],
+        ok: { text: t.ok },
+      });
       if (!ok) return;
-      await this._editPost(hash, "trackers/remove", { url }, "tracker 已删除");
+      await this._editPost(hash, "trackers/remove", { url }, t.done);
     },
     /* ---------------- 抽屉内容页签编辑(D 轮): 优先级小菜单 ----------------
      * 2026-10-14: 经典渲染链移除后, 行选中(fileRowSelect/drawerSelPath)与文件重命名

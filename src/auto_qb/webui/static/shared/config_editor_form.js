@@ -3,6 +3,17 @@
  * 只搬方法定义, 实现逐行未改; 根文件已定义该域, 本片段在其后原地扩充(Object.assign)。
  * 加载序 = 四套皮肤 index.html 清单里紧跟根文件之后(与拆分前同一迭代替换序)。
  */
+
+/* 命名实体删除确认文案(S3 批1): 四个入口(cfgTrackerRemove / cfgRuleRemoveGroup /
+ * cfgRuleRemove / cfgCurveDisable)共用一份框, 差异只经 def.ctx 传入 label/hero, 不复制四份。
+ * 主对象=名称; 「影响」块说明统一写明保存后生效; 成功后补一条统一句式回执。 */
+const CFG_ENT_TXT = {
+  impactTitle: "影响",
+  saveAfter: "保存后生效",
+  done: (label) => `已删除${label}`,
+  doneDetail: (label) => `${label}已从配置中移除，${CFG_ENT_TXT.saveAfter}，配置树下一轮刷新即反映。`,
+};
+
 Object.assign(window.CONFIG_EDITOR.methods, {
 
     /* ---------------------------------------------------------- 命名实体增/改/删(单点骨架)
@@ -59,10 +70,23 @@ Object.assign(window.CONFIG_EDITOR.methods, {
       return true;
     },
     async cfgEntityRemove(def) {
-      const ok = await this.confirmDialog(def.title, def.body, { okText: def.okText || "删除", danger: true });
+      const ctx = def.ctx || {};
+      const txt = CFG_ENT_TXT;
+      // 剥掉 body 末尾句号再拼, 避免「…移除。；保存后生效」的「。；」连续标点; 四入口 foot 统一「。」收尾
+      const body = String(def.body || "").replace(/。\s*$/, "");
+      const foot = body.indexOf(txt.saveAfter) >= 0 ? body + "。" : body + "；" + txt.saveAfter + "。";
+      const ok = await this._dlgOpen({
+        cls: "confirm", tone: "danger", title: def.title,
+        hero: { kind: "name", text: ctx.hero || def.name || "该配置" },
+        blocks: [{ tone: "warn", title: txt.impactTitle, note: "", rows: [], foot }],
+        ok: { text: def.okText || "删除" },
+      });
       if (!ok) return false;
       this.cfgDelPath(def.name === undefined ? def.path : [...def.path, def.name]);
       if (def.after) def.after();
+      // 补成功回执: 一句结论 + 一句下一步(双句不重复), 无命令通道故直接 toast
+      const label = ctx.label || def.label || "配置";
+      this.toast(txt.done(label), "ok", 2500, { detail: txt.doneDetail(label) });
       return true;
     },
 
@@ -98,6 +122,7 @@ Object.assign(window.CONFIG_EDITOR.methods, {
     async cfgTrackerRemove(name) {
       return this.cfgEntityRemove({
         ...this.cfgTrackerDef(name),
+        ctx: { label: "站点配置", hero: name },
         title: `删除站点 ${name} 的配置`,
         body: "仅从配置文件中移除该站点段(不影响 qB 中的种子), 保存后生效。",
         okText: "删除",
@@ -145,6 +170,7 @@ Object.assign(window.CONFIG_EDITOR.methods, {
     async cfgRuleRemoveGroup(name) {
       return this.cfgEntityRemove({
         ...this.cfgRuleGroupDef(name),
+        ctx: { label: "规则集", hero: name },
         title: `删除规则集 ${name}`,
         body: "该规则集下的全部规则将一并移除。",
         okText: "删除规则集",
@@ -171,6 +197,7 @@ Object.assign(window.CONFIG_EDITOR.methods, {
     async cfgRuleRemove(groupKey, ruleName) {
       return this.cfgEntityRemove({
         ...this.cfgRuleDef(groupKey, ruleName),
+        ctx: { label: "规则", hero: ruleName },
         title: `删除规则 ${ruleName}`,
         body: "该规则的条件与动作配置将一并移除。",
         okText: "删除规则",

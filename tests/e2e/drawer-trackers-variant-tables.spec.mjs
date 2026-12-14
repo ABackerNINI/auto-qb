@@ -386,9 +386,10 @@ for (const skin of SKINS) {
       await drawer.locator('.group-row[data-table="drawerTrackerV04"]').first()
         .locator('.dt04-act[data-act="del"]').click();
       const delModal = page.locator('.modal-mask .modal');
-      await expect(delModal.locator('.modal-title'), 'del 钮开确认对话框').toHaveText('删除 Tracker');
+      await expect(delModal.locator('.dlg-strip'), 'del 钮开 danger 结构化确认框').toHaveText('删除 Tracker');
       await expect(delModal).toContainText('将删除该 tracker');
-      await delModal.locator('.modal-actions .bt.danger-solid').click();
+      await expect(delModal.locator('.dlg-actions .bt.danger-solid')).toHaveText('删除');
+      await delModal.locator('.dlg-actions .bt.danger-solid').click();
       await expectActionToast(page, '已执行: tracker 已删除', '命令已由 qB 执行成功',
         'del 走 trackerRemove→trackers/remove 命令链');
 
@@ -434,9 +435,10 @@ for (const skin of SKINS) {
       // del: 首行行内删除钮 → 危险确认框开 → 确认 → 命令链回执
       await firstRow.locator('.dt06-act[data-act="del"]').click();
       const delModal = page.locator('.modal-mask .modal');
-      await expect(delModal.locator('.modal-title'), 'del 钮开确认对话框').toHaveText('删除 Tracker');
+      await expect(delModal.locator('.dlg-strip'), 'del 钮开 danger 结构化确认框').toHaveText('删除 Tracker');
       await expect(delModal).toContainText('将删除该 tracker');
-      await delModal.locator('.modal-actions .bt.danger-solid').click();
+      await expect(delModal.locator('.dlg-actions .bt.danger-solid')).toHaveText('删除');
+      await delModal.locator('.dlg-actions .bt.danger-solid').click();
       await expectActionToast(page, '已执行: tracker 已删除', '命令已由 qB 执行成功');
     });
   });

@@ -22,6 +22,7 @@ Object.assign(window.CONFIG_EDITOR.methods, {
       // 整段移除 = 无名字实体的删除: 交给同一骨架(def 不写 name, 直接对 path 动手)
       return this.cfgEntityRemove({
         path: this.cfgCurvePath(),
+        ctx: { label: "全局限速曲线", hero: "全局限速曲线" },
         title: "关闭全局限速曲线",
         body: "当前曲线配置将从配置文件中移除。",
         okText: "关闭并移除",

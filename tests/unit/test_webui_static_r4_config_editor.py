@@ -735,9 +735,11 @@ function makeVm(tree, over) {
     },
     hub: { view: "hub" },
     toasts: [],
-    toast(msg, kind) { vm.toasts.push([msg, kind]); },
+    toast(msg, kind, ms, extra) { vm.toasts.push([msg, kind, extra]); },
     confirms: [],
     async confirmDialog(title, body, opts) { vm.confirms.push([title, opts && opts.okText]); return vm.confirmAnswer !== false; },
+    dlgSpecs: [],
+    async _dlgOpen(spec) { vm.dlgSpecs.push(spec); return vm.confirmAnswer !== false; },
     prompts: [],
     async promptDialog(title, value, opts) { vm.prompts.push([title, value, opts]); return vm.promptAnswer; },
   }, over);
@@ -795,6 +797,17 @@ vm3.confirmAnswer = true;
 ok("删除站点: 成功返回真", await vm3.cfgTrackerRemove("C") === true);
 ok("删除站点: 键移除且选中回落剩余首项", keysOf(vm3, ["config", "trackers"]).join(",") === "A,B" &&
    vm3.cfg.trackerKey === "A");
+// C2: 四入口共用 danger 结构化骨架, hero/blocks/保存后生效 逐字段钉住
+ok("删除站点: danger 结构化骨架", vm3.dlgSpecs.length === 1 && vm3.dlgSpecs[0].cls === "confirm" &&
+   vm3.dlgSpecs[0].tone === "danger" && vm3.dlgSpecs[0].title === "删除站点 C 的配置" &&
+   vm3.dlgSpecs[0].hero.kind === "name" && vm3.dlgSpecs[0].hero.text === "C" &&
+   vm3.dlgSpecs[0].ok.text === "删除");
+ok("删除站点: 影响块 warn + 保存后生效(自带文案不再重复追加、统一句号收尾)", vm3.dlgSpecs[0].blocks.length === 1 &&
+   vm3.dlgSpecs[0].blocks[0].tone === "warn" && vm3.dlgSpecs[0].blocks[0].title === "影响" &&
+   vm3.dlgSpecs[0].blocks[0].foot === "仅从配置文件中移除该站点段(不影响 qB 中的种子), 保存后生效。" &&
+   vm3.dlgSpecs[0].blocks[0].foot.indexOf("。；") < 0);
+ok("删除站点: 成功回执双句(主句+detail, 不重复正文)", vm3.toasts.some((t) => t[0] === "已删除站点配置" &&
+   t[1] === "ok" && t[2] && t[2].detail && t[2].detail.indexOf("保存后生效") >= 0));
 vm3.confirmAnswer = false;
 ok("删除站点: 取消保留", await vm3.cfgTrackerRemove("B") === false &&
    keysOf(vm3, ["config", "trackers"]).join(",") === "A,B" && vm3.cfg.trackerKey === "A");
@@ -829,6 +842,20 @@ vm4r.cfg.ruleGroupKey = "b_rules";
 vm4r.confirmAnswer = true;
 await vm4r.cfgRuleRemoveGroup("b_rules");
 ok("规则集删除: 选中回落剩余首项", keysOf(vm4r, ["config"]).indexOf("b_rules") < 0 && vm4r.cfg.ruleGroupKey === "a_rules");
+ok("规则集删除: ctx.hero=规则集名 + danger + 成功回执标签", vm4r.dlgSpecs.length === 1 &&
+   vm4r.dlgSpecs[0].tone === "danger" && vm4r.dlgSpecs[0].hero.text === "b_rules" &&
+   vm4r.toasts.some((t) => t[0] === "已删除规则集"));
+ok("规则集删除: foot 剥句号再拼、无「。；」连续标点、统一句号收尾", vm4r.dlgSpecs[0].blocks[0].foot ===
+   "该规则集下的全部规则将一并移除；保存后生效。");
+// 规则删除: ctx.hero=规则名, okText 保留入口差异
+const vm4rr = makeVm({ config: { a_rules: { r1: {} } } });
+vm4rr.confirmAnswer = true;
+await vm4rr.cfgRuleRemove("a_rules", "r1");
+ok("规则删除: ctx.hero=规则名 + 入口 okText 差异保留", vm4rr.dlgSpecs.length === 1 &&
+   vm4rr.dlgSpecs[0].tone === "danger" && vm4rr.dlgSpecs[0].hero.text === "r1" &&
+   vm4rr.dlgSpecs[0].ok.text === "删除规则" && vm4rr.toasts.some((t) => t[0] === "已删除规则"));
+ok("规则删除: foot 剥句号再拼、统一句号收尾", vm4rr.dlgSpecs[0].blocks[0].foot ===
+   "该规则的条件与动作配置将一并移除；保存后生效。");
 
 // --- hubAddEntity 入口(命名交互单点, cfgEntityAdd 只收骨架) ---
 const vm5 = makeVm({ config: { trackers: {} } });

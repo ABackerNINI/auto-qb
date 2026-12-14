@@ -7,7 +7,8 @@
   不再无条件写 "true" 把多余键留在内存树里(修复前 cfgDirty 凭空翻真, 下次保存把多余键写进
   YAML); 键盘上存在时行为不变(回滚写回 "true"); traffic_source 段整个不存在(被 cfgSetBool
   顺手新建)时回滚连空段一起回收(cfgDelPath 只删叶, 空 {} 残留曾让 cfgDirty 凭空翻真,
-  issue 26-11-08-0229 #6); 各场景 shutdownErr 落账、shutting 复位
+  issue 26-11-08-0229 #6); 各场景 shutdownErr 落账、shutting 复位; 确认框迁 danger 结构化骨架
+  (_dlgOpen: hero=流量监控工具/警示块列将停止功能, 有脏改动才出第二块一并保存提示)
 - test_r4_tracker_search_battery: R5#172(major) —— 站点搜索匹配语义四单点直跑:
   trackerNorm 的 CJK 归一(中文词不折空 —— 「中文搜索直接废掉」事故回归锚)、
   trackerParseQuery 负词/短语/孤立 -/未闭合引号宽容容错/negOnly、trackerRows 序列化兜底
@@ -28,7 +29,7 @@
 三片段清单序, 与拆分前同一份代码); tm 回滚电池与 hr 绑定电池依赖的 cfg* 读写单点
 (cfgSave/cfgSetBool/cfgDelPath/cfgExists/cfgRaw/cfgTrackerNames/cfgSetPath)在 config_editor
 bundle(真文件并入)。computed(hubTrackerHits/hubTrackerIndex)经 window.CONFIG_HUB.computed
-取出后挂 getter(与真实例取值等价)。confirmDialog/api/toast 按浏览器契约给桩。无 node 静默跳过
+取出后挂 getter(与真实例取值等价)。_dlgOpen/api/toast 按浏览器契约给桩。无 node 静默跳过
 (与既有 node 电池同口径, 不引入 pytest skip)。
 """
 
@@ -74,7 +75,8 @@ function makeVm(tree, apiImpl) {
     toasts: [],
     toast(msg, kind) { vm.toasts.push([msg, kind]); },
     async api(url, opts) { return (apiImpl || PUT_FAIL)(url, opts); },
-    async confirmDialog() { return true; },
+    dlgSpecs: [],
+    async _dlgOpen(spec) { vm.dlgSpecs.push(spec); return true; },
   });
   Object.defineProperty(vm, "cfgDirty", {
     get() { return vm.cfg.tree ? JSON.stringify(vm.cfg.tree) !== vm.cfg.baseline : false; },
@@ -89,6 +91,14 @@ const ok = (name, cond) => checks.push([name, !!cond]);
 //   保存失败回滚必须删键还原, 而不是把 enabled:"true" 留在内存树里
 const vm1 = makeVm({ config: { trackers: { A: {} }, traffic_source: { provider: "traffic_monitor" } } });
 await vm1.tmShutdownTool();
+ok("关闭工具: danger 结构化骨架", vm1.dlgSpecs.length === 1 && vm1.dlgSpecs[0].cls === "confirm" &&
+   vm1.dlgSpecs[0].tone === "danger" && vm1.dlgSpecs[0].title === "关闭工具" &&
+   vm1.dlgSpecs[0].hero.kind === "name" && vm1.dlgSpecs[0].hero.text === "流量监控工具" &&
+   vm1.dlgSpecs[0].ok.text === "关闭工具");
+ok("关闭工具: 警示块列将停止功能 + 净树无脏改动块", vm1.dlgSpecs[0].blocks.length === 1 &&
+   vm1.dlgSpecs[0].blocks[0].tone === "warn" && vm1.dlgSpecs[0].blocks[0].title === "将停止的功能" &&
+   vm1.dlgSpecs[0].blocks[0].note.indexOf("开机自启注册不受影响") >= 0 &&
+   vm1.dlgSpecs[0].blocks[0].foot.indexOf("启用") >= 0);
 ok("保存失败: shutdownErr 落账不谎报成功", vm1.tm.shutdownErr === "保存失败, 未停止工具(可重试)");
 ok("保存失败: 不停工具(无 shutdown 成功回执)", vm1.tm.shutdownMsg === "");
 ok("回滚后 shutting 复位(finally)", vm1.tm.shutting === false);
@@ -112,6 +122,15 @@ ok("段原不存在: 回滚后空段整个回收(cfgExists 为假)", vm3.cfgExis
 ok("段原不存在: cfgDirty 不翻真(修复前空 {} 残留必红)", vm3.cfgDirty === false);
 ok("段原不存在: trackers 等既有键不受牵连", vm3.cfgExists(["config", "trackers", "A"]) === true);
 ok("段原不存在: shutdownErr 落账", vm3.tm.shutdownErr === "保存失败, 未停止工具(可重试)");
+
+// (4) 有脏改动: 警示块多出「其它未保存改动会一并保存」第二块
+const vm4 = makeVm({ config: { trackers: { A: {} } } });
+vm4.cfg.tree.config.trackers.A.dirty = 1;   // 制造与 baseline 的分叉 -> cfgDirty 真
+await vm4.tmShutdownTool();
+ok("有脏改动: 多出第二警示块(一并保存)", vm4.dlgSpecs.length === 1 &&
+   vm4.dlgSpecs[0].blocks.length === 2 && vm4.dlgSpecs[0].blocks[1].tone === "warn" &&
+   vm4.dlgSpecs[0].blocks[1].title === "其它未保存改动" &&
+   vm4.dlgSpecs[0].blocks[1].note.indexOf("一并保存") >= 0);
 """ + "\n" + _IIFE_CLOSE
 
 # R5#172(major): 站点搜索匹配语义四单点 ----------------------------------------------------

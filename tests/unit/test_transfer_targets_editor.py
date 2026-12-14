@@ -16,7 +16,8 @@
 - test_tt_write_shape_passes_config_contract: node 真跑编辑器**写路径**(ttAdd/ttSet/ttSetEnabled/
   ttSetField/ttSetSkip/ttMapAdd/ttMapSet/ttMapMove/ttMapDel/ttRemove + ttSecret(密码与
   api_key 两键) + ttTest), 产出的 config.web.transfer 必须过 validate_config 零错误;
-  空表删键(不写空列表); ttRemove 走 confirmDialog 确认; 密码/API Key 框非焦点 input 不写树
+  空表删键(不写空列表); ttRemove 走 danger 结构化 _dlgOpen 确认(hero=目标名/说明块保存后生效);
+  密码/API Key 框非焦点 input 不写树
   (自动填充防线); ttTest: 脏树/未保存拒发 + 已保存走 POST /api/transfer/test -> waitCmd,
   ok/error 两态都回显
 - test_tt_editor_wiring: 静态接线守阵 —— app.js mixin(window.AQB_TRANSFER_TARGETS) +
@@ -57,7 +58,7 @@ const fs = require("fs");
 global.window = {};
 eval(fs.readFileSync(process.argv[1], "utf8"));   // transfer_targets.js: 行为层 + 字段集单点
 const M = window.AQB_TRANSFER_TARGETS;
-const asyncOk = { v: true };                      // confirmDialog 桩: 可翻转(验删除确认)
+const asyncOk = { v: true };                      // _dlgOpen 桩: 可翻转(验删除确认)
 const vm = {
   cfg: { tree: { config: { web: {} } }, saving: false, saveError: "" },
   trTgt: { edit: -1, test: null, testing: "" },
@@ -68,7 +69,8 @@ const vm = {
     if (typeof v === "boolean") return v;
     return ["true", "1", "yes", "on"].includes(String(v).trim().toLowerCase());
   },
-  confirmDialog: async () => asyncOk.v,
+  dlgSpecs: [],
+  _dlgOpen: async (spec) => { vm.dlgSpecs.push(spec); return asyncOk.v; },
   toast() {},
   api: async (path, options) => { vm.apiCalls.push([path, options]); return { cmd_id: "c1" }; },
   waitCmd: async (id) => vm.cmdResult,
@@ -131,6 +133,7 @@ vm.ttRemove(0).then(() => {
   vm.ttRemove(0).then(() => {
     out.confirmed = vm.cfg.tree.config.web.transfer || null;
     out.editAfterRemove = vm.trTgt.edit;
+    out.removeSpec = vm.dlgSpecs[vm.dlgSpecs.length - 1];
     // ---- 6. 空表删键: 最后一个目标删掉 = transfer 键整段消失(不写空列表)
     vm.ttAdd();
     vm.ttRemove(0).then(() => {
@@ -260,6 +263,12 @@ def test_tt_write_shape_passes_config_contract():
     assert rep["denied"] == 1, "确认框拒绝后目标被删了(删除必须先确认)"
     assert rep["confirmed"] is None, "确认删除后 transfer 段应整段消失(空表删键)"
     assert rep["editAfterRemove"] == -1, "删掉展开中的目标后编辑器应收起"
+    # C16: danger 结构化骨架逐字段钉住(不放宽到"包含即可")
+    sp = rep["removeSpec"]
+    assert sp["cls"] == "confirm" and sp["tone"] == "danger", f"ttRemove 非 danger 结构化框: {sp}"
+    assert sp["hero"]["kind"] == "name" and sp["hero"]["text"] == "副种机", f"hero 主对象非目标名: {sp['hero']}"
+    assert len(sp["blocks"]) == 1 and sp["blocks"][0]["tone"] == "warn", f"缺警示说明块: {sp['blocks']}"
+    assert "保存后生效" in sp["blocks"][0]["foot"], f"说明块未写保存后生效: {sp['blocks'][0]}"
     assert "transfer" not in rep["emptyTree"], "空 targets 不许写空列表(键缺失 == 未配置, 全树 JSON 对比才同构)"
 
     # ---- 5. 测试连接: 未保存拒发 / 已保存走 POST /api/transfer/test, ok/error 两态回显

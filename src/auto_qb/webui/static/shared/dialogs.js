@@ -29,6 +29,27 @@ const SPEED_PAD = 12;
 const GTM_ACK_KEY = "gtm.spike.ack";
 const GTM_ALERT_TTL_MS = 24 * 3600 * 1000;
 
+/* 管理对话框「删除分类/标签」确认文案(S3 批1): 框内句子单点, 回执不再重复正文里的话。
+ * 主对象是分类名/标签名, 「影响」警示块只留一句, _mgrRun 的 okDetail 去掉同一句。 */
+const MGR_DEL_TXT = {
+  cat: {
+    title: "删除分类",
+    impact: "不删除种子与文件",
+    okText: "删除",
+    done: (name) => `已删除分类: ${name}`,
+    detail: (name) => `分类「${name}」已从 qB 移除，管理列表已重新拉取。`,
+    fail: "删除分类失败",
+  },
+  tag: {
+    title: "删除标签",
+    impact: "自动规则可能重新打上",
+    okText: "删除",
+    done: (tag) => `已删除标签: ${tag}`,
+    detail: (tag) => `标签「${tag}」已从 qB 移除，管理列表已重新拉取。`,
+    fail: "删除标签失败",
+  },
+};
+
 window.AQB_DIALOGS = {
   methods: {
     /* ---------------- 统计面板(FE-2C): 全局状态(server_state, 缺失显示 —) ----------------
@@ -269,21 +290,31 @@ window.AQB_DIALOGS = {
       );
     },
     async mgrDeleteCategory(name) {
-      const ok = await this.confirmDialog("删除分类", `将删除分类「${name}」(不删除种子与文件)`, { okText: "删除", danger: true });
+      const t = MGR_DEL_TXT.cat;
+      const ok = await this._dlgOpen({
+        cls: "confirm", tone: "danger", title: t.title,
+        hero: { kind: "name", text: name },
+        blocks: [{ tone: "warn", title: "影响", note: "", rows: [], foot: t.impact }],
+        ok: { text: t.okText },
+      });
       if (!ok) return;
       await this._mgrRun(
         () => this.api("/api/categories/remove", { method: "POST", body: JSON.stringify({ names: [name] }) }),
-        `已删除分类: ${name}`, "删除分类失败",
-        `分类「${name}」已从 qB 移除，种子与文件未删除，管理列表已重新拉取。`,
+        t.done(name), t.fail, t.detail(name),
       );
     },
     async mgrDeleteTag(tag) {
-      const ok = await this.confirmDialog("删除标签", `将删除标签「${tag}」(自动规则可能重新打上)`, { okText: "删除", danger: true });
+      const t = MGR_DEL_TXT.tag;
+      const ok = await this._dlgOpen({
+        cls: "confirm", tone: "danger", title: t.title,
+        hero: { kind: "name", text: tag },
+        blocks: [{ tone: "warn", title: "影响", note: "", rows: [], foot: t.impact }],
+        ok: { text: t.okText },
+      });
       if (!ok) return;
       await this._mgrRun(
         () => this.api("/api/tags/remove", { method: "POST", body: JSON.stringify({ tags: [tag] }) }),
-        `已删除标签: ${tag}`, "删除标签失败",
-        `标签「${tag}」已从 qB 移除，自动规则可能重新打上，管理列表已重新拉取。`,
+        t.done(tag), t.fail, t.detail(tag),
       );
     },
     /* ---------------- 标签/分类编辑对话框: 对选中集合**即时**增删标签/改分类 ----------------

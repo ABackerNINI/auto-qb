@@ -33,7 +33,8 @@
   _kbRecHandler, 下一次任意按键被吞并静默提交成键位绑定); 脏路径确认后经 kbDraftRevert 内含取消;
   导向 webui 自身/覆盖层未开不误取消; kbGuardLeave 非脏早退同时复位 kbFullOpen(issue
   26-11-08-0229 #11: 展开态不持久化, 修复前残留到下次 hubGo 进 webui), 脏路径确认放弃后
-  同样复位 kbFullOpen(issue 26-11-08-1621: 修复前只回滚草稿, 覆盖层残留)
+  同样复位 kbFullOpen(issue 26-11-08-1621: 修复前只回滚草稿, 覆盖层残留); S3 批1 两脏确认框
+  升 danger 结构化骨架(hero=未保存的修改/后果警示块/全关取消钮留在面板/守卫取消钮留在此页)
 - test_r4_shortcuts_panel_load_failed_gate: R5#235 —— 面板装载失败态: kbPanelEnter 在 _kbReloadKeys
   失败(quiet=true 无 toast)时置 kbKeysLoadFailed(kbSaved/kbDraft 落默认表), 保存钮据此禁用直堵
   「默认+本次改动」整份覆盖服务端丢 overrides 的路径; 「重新加载」重试成功复位即恢复(退出路径);
@@ -747,7 +748,8 @@ async function battery() {
       kbFullOpen: true, kbRecId: "view-groups",
       _kbRecHandler: function kbRec() {},
       hub: { view: "webui" },
-      confirmDialog: () => Promise.resolve(true),
+      dlgSpecs: [],
+      _dlgOpen(spec) { this.dlgSpecs.push(spec); return Promise.resolve(true); },
       kbDirty: () => false,
       kbDraftRevert() { this._reverted = (this._reverted || 0) + 1; this.kbRecordCancel(); },
     }, over || {});
@@ -775,6 +777,12 @@ async function battery() {
   await Promise.resolve(p1);
   ok("脏关闭: 确认放弃后回滚(内含取消)", vm._reverted === 1 && vm._cancelCalls() === 1);
   ok("脏关闭: 覆盖层关闭", vm.kbFullOpen === false);
+  // C14: 全关放弃框升 danger, hero=未保存的修改, 后果警示块, 焦点默认落取消钮(留在面板)
+  ok("脏关闭: danger 结构化骨架 + 留在面板取消钮", vm.dlgSpecs.length === 1 &&
+     vm.dlgSpecs[0].cls === "confirm" && vm.dlgSpecs[0].tone === "danger" &&
+     vm.dlgSpecs[0].hero.kind === "name" && vm.dlgSpecs[0].hero.text === "未保存的修改" &&
+     vm.dlgSpecs[0].blocks[0].tone === "warn" && vm.dlgSpecs[0].ok.text === "放弃并关闭" &&
+     vm.dlgSpecs[0].cancel === "留在面板");
 
   // 非脏离开 webui 分区(kbGuardLeave 早退): 导航放行且摘录制监听, 覆盖层展开态随离开收起
   // (issue 26-11-08-0229 #11: 修复前 kbFullOpen 残留 true, 复位要等下次 hubGo 进 webui)
@@ -799,6 +807,12 @@ async function battery() {
   await Promise.resolve(M.kbGuardLeave.call(vm, "hub"));
   ok("脏离开: 确认放弃后回滚(内含取消)", vm._reverted === 1 && vm._cancelCalls() === 1);
   ok("脏离开: 覆盖层展开态收起(kbFullOpen 复位)", vm.kbFullOpen === false);
+  // C15: 离开守卫放弃框升 danger, hero=未保存的修改, 取消钮=留在此页
+  ok("脏离开: danger 结构化骨架 + 留在此页取消钮", vm.dlgSpecs.length === 1 &&
+     vm.dlgSpecs[0].cls === "confirm" && vm.dlgSpecs[0].tone === "danger" &&
+     vm.dlgSpecs[0].hero.kind === "name" && vm.dlgSpecs[0].hero.text === "未保存的修改" &&
+     vm.dlgSpecs[0].blocks[0].tone === "warn" && vm.dlgSpecs[0].ok.text === "放弃并离开" &&
+     vm.dlgSpecs[0].cancel === "留在此页");
 
   console.log(JSON.stringify({
     ok: checks.filter((c) => c[1]).length, total: checks.length,
