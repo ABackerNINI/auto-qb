@@ -19,9 +19,9 @@ steps:
   evidence: 'S2 四批完成: 5e3b8262/60a880d3/3cba446a8/0919f762; 各批评审闭合(检 6/6+5/5+3/4+2/2, 修 6+5+3+2, 入池 0), 批 B r2 零新增, 接缝终审零发现; test.full 全绿(见 kb.baseline); 本地 develop rebase 至 0919f762 线性, 未推送'
   updated: 2026-12-14 19:30
 - id: s3-confirm
-  state: open
-  evidence: ''
-  updated: 2026-12-13 16:56
+  state: done
+  evidence: 'S3 三批完成: 0063590e(批1 八框 danger)/bd254d01(批2 三框+T1 焦点补齐, 用户拍板 focusCancel)/97e0d5fe(批3 五框+非活跃改码), 均未推送。§3.10 波3 16 个待迁框全走 _dlgOpen(C6/C11/C12 已在 S2-B 迁移跳过), 危险等级按 D6/D7 逐框落位(C8/C9/C10/C16/C2/C3/C14/C15/C5 danger, C4/T2/C7 neutral, T1/C1/C13/D10 warn); 非活跃前端改读 r.value.code, 后端未动。三批各评审闭合(检 1/1修1 + 检0/0 + 检1/1修1, 入池0), 接缝终审零发现; 守阵三条文本断言换 code 其余逐字保留、字段级断言未放宽, e2e missing-sites/settings-backup 改 dlg 定位器; test.full 全绿(见 kb.baseline), test.ascii 零命中。三笔本地提交已 rebase 入 develop 线性'
+  updated: 2026-12-15 02:23
 - id: s4-form
   state: open
   evidence: ''
@@ -166,5 +166,15 @@ events:
   step: ''
   from: ''
   to: 'S3 批3 警示框与改码: T2/C7 导入缺失站点两框共用构造器(neutral + extra ghost 拆分导入)、C1 重新校验(warn 四入口共用)、C13 强制重新汇报键盘路径(warn 右键路径不变)、D10 落点确认(warn wide + chips.paths 可复制)共 5 框全走 _dlgOpen; 非活跃改码前端改读 r.value.code(reannounce_inactive), 删文本识别函数与剥文案头正则, 后端未动; 三条文本断言换 code 判据其余接线保留, 各守阵字段级同步未放宽, e2e missing-sites 改 dlg 定位器; test.quick 7709 过 4 跳过, e2e 8 过, test.ascii 零命中, node --check 6 文件过; 评审与提交待编排'
+- time: 2026-12-15 02:23
+  command: kb.step
+  step: s3-confirm
+  from: open
+  to: done
+- time: 2026-12-15 02:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S3 收口: 三批本地提交 0063590e/bd254d01/97e0d5fe 全部评审闭合(批次各 1 轮 + 接缝终审零发现), s3-confirm 标 done; §3.10 波3 16 框全迁结构化骨架 + 非活跃改码读 code; T1 焦点按用户拍板以纯加法 focusCancel 落''留在此页''; 守阵/e2e 同步未放宽, test.full 全绿(见 kb.baseline); 三笔 rebase 入 develop 线性, 待用户提交指令'
 hold: ''
-checksum: d3ab9fd9061a54c29b13ecba4e57fc6d179d2cf852d757a24eabd04358857fb1
+checksum: b42d990e3604621aa0ffc0cc8362bae93dd6a20d2b16fd16f2b440fc9a983671
