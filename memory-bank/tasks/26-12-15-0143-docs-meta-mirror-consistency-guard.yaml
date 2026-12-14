@@ -1,0 +1,15 @@
+key: docs-meta-mirror-consistency-guard
+topic: docs-meta-mirror-consistency-guard
+plan: ''
+issues:
+- memory-bank/issues/26-12-15-0143-test-docs-meta-mirror-consistency-guard.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-15 01:43
+events: []
+hold: ''
+checksum: ba5c084d9cf357f02097212b69a32cfc16aa0a7b4fc776e57b1a394e801d451f

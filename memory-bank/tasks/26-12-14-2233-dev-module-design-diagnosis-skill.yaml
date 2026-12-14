@@ -16,5 +16,40 @@ events:
   step: ''
   from: ''
   to: 技能补 6 条防自欺规则(先读代码自己的理由/透镜覆盖表/病灶-对策映射表/调用方负担对比/Design It Twice 非超集/数量声明附命令); 报告追加 §08 勘误 E1-E6 并 kb.bump R1; 评审 r2 3 条 minor/nit 全修
+- time: 2026-12-15 01:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R3 报告可读性重写+技能第6条纪律(先让人看懂)评审收口: r1 14条(F1-F14)修12/入池1(F13)/nit2, r2 复评9条(F15-F23)修4/入池1(F15)/nit4全处理; SKILL_CAPS 入册 module-design-diagnosis=3700 + 新增 skill frontmatter 守卫测试; F13 入池 issue 26-12-15-0143; trailer 修14 入池2 检23/23 轮2'
+- time: 2026-12-15 02:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '技能通用化+报告去标签: 技能按判断/表达/对账三层重组为三条准则, 清除 relocate 等项目事实(Q4/alias_kind/安全-识别裁决举例), 明确直白判断是正文句子不加栏目标签; 报告清除全部『人话』栏目标签与旧稿作废等补丁痕迹, 更新 doc-updated 26-12-15-0210; 按用户要求本轮不做 code review'
+- time: 2026-12-15 02:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '重构计划提升到模块级(R4): 报告 §03 三病灶改挂模块边界, §04 两方案重做为模块边界方案(方案一按秘密归属重划 model/facts/judge/flow+专项能力; 方案二按决策链路竖切), 补模块结构对照/变化清单/调用方负担六维, 病灶2改关闭, §05/§06/§07/§00 同步; 技能 design.md 增「设计单位是模块边界」, diagnosis.md 增「病灶落在模块边界上」, SKILL.md D2 同步(3441 字符); 按用户要求不做 code review'
+- time: 2026-12-15 02:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '技能新增 D1 并行轨「参照设计(reference design)」: 新增 references/reference-design.md(盲化子智能体/来源纪律/降级/产出形态/差异表/与 D2-D3 关系), SKILL.md 同步 D1/D2/D3/表达/输出要求(3696 字符, 上限 3700), workflow.md 补 D1 并行轨与出口材料, design.md 加「与参照设计的关系」, diagnosis.md 加「参照差异不等于缺陷」; grilling 两轮 Q1-Q14 全部按推荐落定; 按用户要求不做 code review'
+- time: 2026-12-15 02:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '参照设计盲化输入改为明文禁止读现有代码: reference-design.md 改为「禁止读现有代码与诊断结论」并说明 harness 注入上下文、要求子智能体自报是否读过目标实现(读过则该参照降级为参考); SKILL.md 与 workflow.md 同步该措辞, SKILL.md 收紧到 3696 字符(cap 3700); 守卫 8 项通过; 按用户要求本轮不做 code review 与提交'
+- time: 2026-12-15 02:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '清理变更残留措辞: 删除「不是『不要求』」注解、删除 4 处关于已删「人话/栏目标签」的负向注释(diagnosis.md、workflow.md x2、SKILL.md), 改为直接陈述规则; SKILL.md 3665 字符'
+- time: 2026-12-15 03:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '本批收尾: 技能三条准则重构+通用化+模块边界设计单位+D1 参照设计(盲化禁止读代码)+清理残留措辞(SKILL.md 3665/3700); 报告 R4 模块级重构 + 评审 r1/r2 修订(R5/R6, doc-updated 26-12-15-0322); SKILL_CAPS 条目 + frontmatter 守卫(块标量/CRLF/非法顶层行/关键词断言); 入池 issue 26-12-15-0143 与 26-12-15-0318; test.full 7810 passed / 8 skipped; 评审 2 轮: 修 14 / 入池 2 / 检 16/16'
 hold: ''
-checksum: 997e6cff4c1f0662f68f74c0935cf346789f317572d438d9200f92a9563893ef
+checksum: a031f08e99775648a43f22eee141d3ae3169699447dfcf142dbc3654efbe7ef0

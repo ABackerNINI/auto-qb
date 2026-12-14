@@ -31,7 +31,8 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_kb_active_issue_timeline_uses_last_status_log: 真实 issue 日志 (HH:MM + 描述 + <strong>) 末行给时间; 摘要取 lede 原文, 坏 issue-stamp 不抹掉有效 doc-updated
 - test_kb_active_without_slice_dir_still_renders_machine_zone: 无 active-context/ 目录时默认视图照常现算机器区, --check rc=0 且提示「结构校验跳过」
 - test_context_caps_hard_and_debt_split: `check_context_caps.py` 的 AGENTS.md 只在 `HARD_CAPS`、不进债务组
-- test_skill_caps_values_are_locked: `SKILL_CAPS` 13 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值)
+- test_skill_caps_values_are_locked: `SKILL_CAPS` 14 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值)
+- test_skill_frontmatter_is_valid: 遍历 `.agents/skills/*/SKILL.md`, YAML frontmatter 起止标记齐、`name` 与目录同名、`description` 非空、`user-invocable` 若出现须为布尔字面量 (2026-12-15, 评审 F12)
 - test_context_caps_files_mode_wiring: `check_context_caps.py` 认 `--files`(闸门收窄方案 D) —— 非帽点传入时空组不打印、rc 0
 - test_context_caps_default_hides_pass_keeps_debt_and_warn: 命令成功静默 —— 默认无 `[PASS]`, 但债务行(含 guards.md 那条)、`[WARN]` 与汇总行照旧
 - test_context_caps_default_keeps_stop_and_summary: 默认仍打 `[STOP]` 行与超限汇总、rc=1 —— 失败路径不静默
@@ -512,7 +513,7 @@ def test_context_caps_hard_and_debt_split() -> None:
 
 
 def test_skill_caps_values_are_locked() -> None:
-    """`SKILL_CAPS` 的 13 条键值**逐条钉死** —— cap 值被调大时全库机检恒绿, 没有第二道守卫。
+    """`SKILL_CAPS` 的 14 条键值**逐条钉死** —— cap 值被调大时全库机检恒绿, 没有第二道守卫。
 
     为什么值得单独钉 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」): cap 是上限, 调大从不报错
     (`doc.caps` 只判超限方向), 上面的分档/接线测试盯的是结构不是数值 —— 随手把 11,500 改回
@@ -537,6 +538,7 @@ def test_skill_caps_values_are_locked() -> None:
         ".agents/skills/docs-sync-audit/SKILL.md": 13600,
         ".agents/skills/gitmoji/SKILL.md": 2300,
         ".agents/skills/memory-bank/SKILL.md": 10800,
+        ".agents/skills/module-design-diagnosis/SKILL.md": 3700,
         ".agents/skills/mutation-testing/SKILL.md": 13500,
         ".agents/skills/pytest-coverage/SKILL.md": 1300,
         ".agents/skills/release/SKILL.md": 3000,
@@ -547,6 +549,103 @@ def test_skill_caps_values_are_locked() -> None:
         "SKILL_CAPS 与锁定值漂移 (计划 R5: 瘦后 cap 只紧不松; 下调 cap 须随批更新本用例):\n"
         f"  期望: {expected}\n  实际: {module.SKILL_CAPS}"
     )
+
+
+def _skill_frontmatter(text: str) -> tuple[dict[str, str] | None, list[str]]:
+    """极简行级 YAML frontmatter 解析 (顶层 `key: value`; 支持 `>`/`|` 块标量及 CRLF), 不引第三方依赖。
+
+    返回 (键值字典 | None, 解析错误列表); 缺 `---` 包裹时字典为 None。
+    非缩进且不匹配 `key: value` 的顶层行记解析错误, 不静默跳过。
+    """
+    m = re.match(r"^---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", text, re.S)
+    if not m:
+        return None, []
+    lines = m.group(1).splitlines()
+    keys: dict[str, str] = {}
+    errs: list[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        kv = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", line)
+        if not kv:
+            if line.strip() and not line.startswith((" ", "\t")):
+                errs.append(f"非法顶层行: {line!r}")
+            i += 1
+            continue
+        key, value = kv.group(1), kv.group(2).strip()
+        i += 1
+        if value in (">", "|", ">-", "|-", ">+", "|+"):
+            body: list[str] = []
+            while i < len(lines) and (lines[i].startswith((" ", "\t")) or not lines[i].strip()):
+                body.append(lines[i].strip())
+                i += 1
+            keys[key] = " ".join(x for x in body if x)
+        else:
+            keys[key] = value
+    return keys, errs
+
+
+def test_skill_frontmatter_is_valid(tmp_path: Path) -> None:
+    """`.agents/skills/*/SKILL.md` 的 frontmatter 目录级守卫 (2026-12-15, 评审 F12)。
+
+    守什么: skill 靠 frontmatter 被索引/触发, 写坏或缺字段不会让任何现有测试判红
+    (check_doc_links 只守相对链接)。规则: 起止 `---` 齐、`name` 与目录同名、`description` 非空、
+    `user-invocable` 若出现须为 `true`/`false` 字面量、顶层行必须是 `key: value` 或缩进续行。
+    块标量(`>`/`|`) 取缩进续行, 无续行内容判空。
+    红验: tmp 造 7 种坏样例逐一判坏并按预期报错关键词断言 + 7 种正例(含六种块标量 `>`/`|`/`>-`/`|-`/`>+`/`|+` 与 CRLF)放行。
+    """
+    def check(skill_dir: Path) -> list[str]:
+        path = skill_dir / "SKILL.md"
+        fm, parse_errs = _skill_frontmatter(path.read_text(encoding="utf-8"))
+        if fm is None:
+            return [f"{path}: 缺 --- 包裹的 YAML frontmatter"]
+        errs: list[str] = [f"{path}: {e}" for e in parse_errs]
+        name = fm.get("name", "").strip("'\"")
+        if name != skill_dir.name:
+            errs.append(f"{path}: name={name!r} 与目录 {skill_dir.name!r} 不同名")
+        if not fm.get("description", "").strip("'\"").strip():
+            errs.append(f"{path}: description 为空")
+        ui = fm.get("user-invocable")
+        if ui is not None and ui not in ("true", "false"):
+            errs.append(f"{path}: user-invocable={ui!r} 非布尔字面量")
+        return errs
+
+    skills = sorted((ROOT / ".agents" / "skills").glob("*/SKILL.md"))
+    assert skills, "未找到任何 .agents/skills/*/SKILL.md"
+    bad = [e for p in skills for e in check(p.parent)]
+    assert not bad, "skill frontmatter 违规:\n  " + "\n  ".join(bad)
+
+    fixtures = {
+        "no-close": ("---\nname: no-close\ndescription: d\n", "缺 --- 包裹"),
+        "name-mismatch": ("---\nname: other\ndescription: d\n---\n", "不同名"),
+        "empty-desc": ("---\nname: empty-desc\ndescription: ''\n---\n", "description 为空"),
+        "bad-bool": ("---\nname: bad-bool\ndescription: d\nuser-invocable: yes\n---\n", "非布尔字面量"),
+        "block-empty": ("---\nname: block-empty\ndescription: >\nuser-invocable: true\n---\n", "description 为空"),
+        "bad-top-line": ("---\nname: bad-top-line\ndescription: d\n裸文本行\n---\n", "非法顶层行"),
+        "crlf-bad-bool": ("---\r\nname: crlf-bad-bool\r\ndescription: d\r\nuser-invocable: yes\r\n---\r\n", "非布尔字面量"),
+    }
+    for label, (content, keyword) in fixtures.items():
+        d = tmp_path / label
+        d.mkdir()
+        (d / "SKILL.md").write_text(content, encoding="utf-8")
+        errs = check(d)
+        assert any(keyword in e for e in errs), f"坏样例 {label} 应报含 {keyword!r} 的错误, 实际: {errs}"
+
+    oks = {
+        "block-ok": "---\nname: block-ok\ndescription: >\n  第一行说明\n  第二行说明\n---\n",
+        "pipe-ok": "---\nname: pipe-ok\ndescription: |\n  第一行说明\n  第二行说明\n---\n",
+        "fold-strip-ok": "---\nname: fold-strip-ok\ndescription: >-\n  单行说明\n---\n",
+        "pipe-strip-ok": "---\nname: pipe-strip-ok\ndescription: |-\n  第一行说明\n---\n",
+        "fold-keep-ok": "---\nname: fold-keep-ok\ndescription: >+\n  单行说明\n---\n",
+        "pipe-keep-ok": "---\nname: pipe-keep-ok\ndescription: |+\n  第一行说明\n---\n",
+        "crlf-ok": "---\r\nname: crlf-ok\r\ndescription: 说明\r\nuser-invocable: true\r\n---\r\n",
+    }
+    for label, content in oks.items():
+        d = tmp_path / label
+        d.mkdir()
+        (d / "SKILL.md").write_text(content, encoding="utf-8")
+        errs = check(d)
+        assert not errs, f"正例 {label} 应放行, 实际: {errs}"
 
 
 def test_context_caps_files_mode_wiring(monkeypatch) -> None:

@@ -1,0 +1,15 @@
+key: report-relocate-add-reference-design
+topic: report-relocate-add-reference-design
+plan: ''
+issues:
+- memory-bank/issues/26-12-15-0318-docs-report-relocate-add-reference-design.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-15 03:18
+events: []
+hold: ''
+checksum: 865b679026918e79c42eb0fb21ec5ddd456dad4948f7903def0b27b79d19977c
