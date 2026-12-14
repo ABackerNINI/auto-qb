@@ -6,9 +6,15 @@
 - 已配置 -> 全量枚举本地独有价值 (分支/标签/HEAD ref + reflog 未进远端提交 + 已跟踪改动 +
   未跟踪文件), 全部挂到 ``refs/backup/<clone-id>/<stamp>-<fp>/`` 保持可达, 推到裸库。
 - 成功零输出; ``--verbose`` 出明细。内容指纹与库中已有备份相同则 no-op (重复执行无副作用)。
+- 推送成功后按 clone 命名空间做保留: 每个 clone 只留最近 3 份快照 (快照段 <stamp>-<fp>,
+  stamp 定宽到毫秒, 字典序即时间序), 更旧快照的全部 leaf ref 从裸库删除; 删除失败即 [STOP]
+  不静默降级; 绝不碰其它 clone 命名空间 (--keep N 可调, 默认 3; N<=0 清空该 clone 全部快照)。
+- 对象回收仅显式 opt-in: 传 --reclaim 才对裸库跑 ``git gc --prune=7.days``; 默认绝不自动 prune。
+- 推送后单次 ``git cat-file --batch-check`` 校验本次新增对象可读, 缺失/损坏则 [STOP] 非零退出;
+  传 --verify 才用本次新增 ref 造 bundle 并 ``git bundle verify`` 做可达性深检。
 
 设计底线: 不碰跨 clone 写禁令 (中立库不得在任何 clone 工作目录内); 不做路径决策 (只枚举推荐);
-不改工作区/index; 幂等; 失败停手不静默降级。
+不改工作区/index; 幂等; 失败停手不静默降级; 自检开销不随库总量线性增长; 默认不动共享库对象。
 
 本机事实: git 2.56.1 的 ``stash create`` 不支持 ``-u``, 故未跟踪文件另走
 ``hash-object -w`` + 临时 index ``write-tree`` + ``commit-tree``, 全程不碰真实工作区/index。
@@ -62,6 +68,26 @@ def _text(repo, *args, default="", **kw):
     proc = _git(repo, *args, **kw)
     out = proc.stdout.decode("utf-8", "replace").strip()
     return out or default
+
+
+def _git_bank(bank, *args, check=True, stdin=None):
+    """运行 ``git --git-dir=<bank> ...`` 操作裸库; check=True 时非零抛带 stderr 的 RuntimeError。
+
+    与 _git 分开: 库侧 ref 删除/自检显式钉在裸库 gitdir 上, 不依赖 cwd 的仓库发现。
+    """
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    proc = subprocess.run(
+        ["git", f"--git-dir={bank}", *[str(a) for a in args]],
+        input=stdin,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    if check and proc.returncode != 0:
+        msg = (proc.stderr or proc.stdout).decode("utf-8", "replace").strip()
+        raise RuntimeError(f"[STOP] git --git-dir={bank} {' '.join(str(a) for a in args)} 失败: {msg}")
+    return proc
 
 
 def safe_component(name):
@@ -349,6 +375,99 @@ def ensure_bank(repo, toplevel, bank_raw):
     return bank
 
 
+# ---------------------------------------------------------------- 保留与回收 (批次2a)
+def list_bank_refs(bank, clone_id):
+    """列出裸库本 clone 命名空间下所有 ref; 库不存在/不可达时返回空表 (不炸)。"""
+    prefix = f"{REF_ROOT}/{clone_id}/"
+    proc = _git_bank(bank, "for-each-ref", "--format=%(refname)", prefix, check=False)
+    if proc.returncode != 0:
+        return []
+    return [r for r in proc.stdout.decode("utf-8", "replace").splitlines() if r.startswith(prefix)]
+
+
+def _snapshot_segments(refs, clone_id):
+    """ref 集合按快照段 <stamp>-<fp> 分组; 只认本 clone 命名空间。"""
+    prefix = f"{REF_ROOT}/{clone_id}/"
+    groups = {}
+    for ref in refs:
+        if not ref.startswith(prefix):
+            continue
+        segment = ref[len(prefix):].split("/", 1)[0]
+        if segment:
+            groups.setdefault(segment, []).append(ref)
+    return groups
+
+
+def prune_old_snapshots(bank, clone_id, keep=3):
+    """每 clone 只留最近 keep 份快照 (段字典序即时间序), 更旧快照的 leaf ref 从裸库删除。
+
+    只在 refs/backup/<clone_id>/ 命名空间内删除, 其它 clone 的 ref 原样保留。
+    库不存在/不可达 -> 无 ref 可删, 返回空表。keep<=0 -> 不留, 清掉该 clone 全部快照。
+    返回成功删除的 ref 列表; 任何 leaf ref 删除失败即抛 [STOP], 不静默吞失败。
+    """
+    groups = _snapshot_segments(list_bank_refs(bank, clone_id), clone_id)
+    if len(groups) <= keep:
+        return []
+    # 不依赖 [:-keep]: -0 == 0 会得到空切片, 负数反向切片也反直觉。
+    # keep<=0 清掉全部; 否则留最近 keep 份, 切掉最旧的 (stamp 定宽到毫秒, 字典序即时间序)。
+    doomed = sorted(groups) if keep <= 0 else sorted(groups)[:-keep]
+    deleted = []
+    for segment in doomed:
+        for ref in groups[segment]:
+            _git_bank(bank, "update-ref", "-d", ref, check=True)  # 删除失败即 [STOP], 不静默降级
+            deleted.append(ref)
+    return deleted
+
+
+def reclaim_bank(bank, prune_days=7):
+    """显式 opt-in 的对象回收: git gc --prune=<保守宽限期>。默认绝不自动调用。"""
+    proc = _git_bank(bank, "gc", f"--prune={prune_days}.days", check=False)
+    if proc.returncode != 0:
+        msg = (proc.stderr or proc.stdout).decode("utf-8", "replace").strip()
+        raise RuntimeError(f"[STOP] 对象回收 git gc 失败: {msg}")
+    return True
+
+
+# ---------------------------------------------------------------- 增量自检 (批次2a)
+def verify_new_refs(bank, created):
+    """单次 git cat-file --batch-check 校验本次新增 ref 指向的对象在裸库可读。
+
+    不跑全库 git fsck —— 自检开销不得随库总量线性增长。对象缺失/损坏抛 [STOP] RuntimeError。
+    """
+    if not created:
+        return []
+    shas = [sha for _, sha in created]
+    payload = ("\n".join(shas) + "\n").encode("ascii", "replace")
+    # 唯一的 batch-check 调用: 一次喂入全部本次新增对象。
+    proc = _git_bank(bank, "cat-file", "--batch-check", stdin=payload, check=False)
+    if proc.returncode != 0:
+        msg = (proc.stderr or proc.stdout).decode("utf-8", "replace").strip()
+        raise RuntimeError(f"[STOP] 增量自检 git cat-file --batch-check 失败: {msg}")
+    lines = proc.stdout.decode("utf-8", "replace").splitlines()
+    bad = []
+    for sha, line in zip(shas, lines):
+        parts = line.split()
+        if len(parts) < 3 or "missing" in parts or "ambiguous" in parts:
+            bad.append(f"{sha}: {line}")
+    if bad:
+        raise RuntimeError(f"[STOP] 增量自检发现对象缺失/损坏: {'; '.join(bad)}")
+    return lines
+
+
+def verify_bundle(bank, created):
+    """--verify: 临时目录用本次新增 ref 造 bundle 并 git bundle verify 做可达性深检。"""
+    if not created:
+        return
+    refs = [ref for ref, _ in created]
+    with tempfile.TemporaryDirectory(prefix="git-backup-verify-") as td:
+        bundle = Path(td) / "backup.bundle"
+        _git_bank(bank, "bundle", "create", str(bundle), *refs)
+        proc = _git_bank(bank, "bundle", "verify", str(bundle), check=False)
+        if proc.returncode != 0:
+            msg = (proc.stderr or proc.stdout).decode("utf-8", "replace").strip()
+            raise RuntimeError(f"[STOP] bundle verify 失败: {msg}")
+
+
 # ---------------------------------------------------------------- 捕获 + 推送
 def capture(repo, clone_id, stamp, fp):
     """把全量本地独有状态落到 backup ref, 返回 (命名空间, [(ref, sha), ...])。"""
@@ -428,6 +547,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="危险 git 操作前备份本地独有状态到中立去重裸库")
     ap.add_argument("--repo", help="目标 clone 路径 (默认当前 git 仓库)")
     ap.add_argument("-v", "--verbose", action="store_true", help="打印捕获/推送明细")
+    ap.add_argument("--keep", type=int, default=3, help="每 clone 保留最近 N 份快照 (默认 3)")
+    ap.add_argument("--reclaim", action="store_true", help="显式回收: 对裸库跑 git gc --prune=7.days (默认绝不自动 prune)")
+    ap.add_argument(
+        "--verify", action="store_true", help="深检: 用本次新增 ref 造 bundle 并 git bundle verify (默认仅轻量 batch-check)"
+    )
     args = ap.parse_args(argv)
     try:
         repo, toplevel = resolve_repo(args.repo)
@@ -444,12 +568,19 @@ def main(argv=None):
                 print(f"git.backup: no-op, 指纹 {fp} 已在库中")
             return 0
 
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        # stamp 定宽到毫秒: 同一秒内不同指纹也有单调递增的时间序, --keep 不会按 fp 字典序删新留旧。
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")[:19]
         ns, created = capture(repo, clone_id, stamp, fp)
         # 空 unborn 仓库无任何可捕获对象 -> 无 ref 可推; git push 空 refspec 会非零退出,
         # 这里视为成功 no-op (指纹仍已算, 幂等语义不变)。
         if created:
             push(repo, bank, ns)
+            verify_new_refs(bank, created)  # 单次 batch-check, 缺失/损坏 -> [STOP]
+            if args.verify:
+                verify_bundle(bank, created)  # 可选 bundle 深检
+            prune_old_snapshots(bank, clone_id, keep=args.keep)  # 只清本 clone 旧快照
+            if args.reclaim:
+                reclaim_bank(bank)  # 显式 opt-in 才回收共享库
         if args.verbose:
             print(f"git.backup: 推送 {len(created)} 个 ref 到 {bank}")
             print(f"git.backup: 命名空间 {ns}")

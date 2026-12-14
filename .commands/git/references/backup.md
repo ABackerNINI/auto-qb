@@ -38,7 +38,8 @@ refs/backup/<clone-id>/<stamp>-<fp>/...
 ```
 
 - `<clone-id>` = 主机名片段 + 仓库名片段 + (主机名|规范化仓库路径) 的 12 位短哈希, 稳定可读。
-- `<stamp>` = UTC `YYYYmmdd-HHMMSS`, 可排序 (批次2 保留期按它取最近 3 份)。
+- `<stamp>` = UTC `YYYYmmdd-HHMMSS-mmm` (精确到毫秒), 定宽可排序; 同一秒内不同指纹也有时间序,
+  保留期按它取最近 3 份 (见下)。`<fp>` 仍是最后一段, `rsplit("-", 1)` 解析不受影响。
 - `<fp>` = 全量只读状态指纹 (10 位); 相同状态复用同一 ref, 实现幂等。
 - 推库: `git push <bank> <ns>/*:<ns>/*`; 内容寻址天然去重; `git ls-remote <bank>` 即登记表, 不另造 manifest。
 
@@ -52,7 +53,35 @@ refs/backup/<clone-id>/<stamp>-<fp>/...
 默认零输出 (rc=0); `--verbose` 打印捕获条数、指纹、命名空间。失败/未配置带 `[STOP]` / `[WARN]`
 标记, 非零退出, 异常行可被引擎摘要挑出。属过程型命令, 无状态 no-op。
 
-## 不在本批次范围 (批次2)
+## 保留与回收 (批次2a)
 
-保留期回收 (每 clone 留 3 份 + 库侧按引用回收)、增量自检 (`bundle verify` / `fsck` 只扫新对象)、
-内嵌 `my-commit-flow.sync`、恢复演练测试、文档回写 (AGENTS.md:69 / sync.py:116 / 坑档)。
+推送成功后, 只对**本 clone 命名空间** `refs/backup/<clone-id>/` 做保留, 绝不碰其它 clone:
+
+- 按快照段 `<stamp>-<fp>` 分组 (stamp 定宽到毫秒, 字典序即时间序), 最近 3 份保留, 更旧快照的全部
+  leaf ref 用 `git --git-dir=<bank> update-ref -d` 从裸库删除。裸库不存在/不可达时跳过, 不报错;
+  任何 leaf ref 删除失败即抛 `[STOP]` 非零退出, 不静默吞失败。
+- `--keep N` 可调整保留份数, 默认 3; `N<=0` 不留任何快照, 清掉该 clone 全部快照。
+- 对象回收是**显式 opt-in**: 只有传 `--reclaim` 才对裸库跑 `git gc --prune=7.days`
+  (保守宽限期, 近期对象与仍被 ref 引用的对象不会被回收); 默认绝不自动 prune 共享库。
+- 不新增任何配置键, `backup.bankPath` 仍是唯一配置面。
+
+## 增量自检 (批次2a)
+
+- 推送后用**一次** `git cat-file --batch-check` 把本次新增 ref 指向的对象一次性喂入校验,
+  在裸库读取; 对象缺失/损坏报 `[STOP]` 并非零退出。不跑全库 `git fsck`, 自检开销不随库总量增长。
+- `--verify` 可选深检: 在临时目录用本次新增 ref 造 bundle 并 `git bundle verify` 验可达性;
+  默认只做轻量 batch-check。
+
+## 参数
+
+| 参数 | 默认 | 作用 |
+|---|---|---|
+| `--repo PATH` | 当前 git 仓库 | 指定目标 clone |
+| `-v/--verbose` | 关 | 打印捕获条数/指纹/命名空间 |
+| `--keep N` | 3 | 每 clone 保留最近 N 份快照; N<=0 清空该 clone 全部快照 |
+| `--reclaim` | 关 | 仅本次对裸库跑 `git gc --prune=7.days` 回收对象 |
+| `--verify` | 关 | 用本次新增 ref 造 bundle 做可达性深检 |
+
+## 后续范围
+
+内嵌 `my-commit-flow.sync`、恢复演练测试、文档回写 (AGENTS.md:69 / sync.py:116 / 坑档) 不在本批次。

@@ -19,11 +19,19 @@ ls-remote 指纹解析只认本 clone 命名空间; 端到端重复执行 no-op 
 - test_end_to_end_captures_all_local_state: 分支/标签/reflog/改动/未跟踪各自成 ref, 对象可达且 mode 保真
 - test_failfast_text_lists_candidate_disks: fail-fast 文案列出候选盘路径/标签/drive_type/容量
 - test_enumerate_candidates_sort_key_deterministic: 候选盘按 (跨盘,非网络,非C,-剩余) 确定性排序
+- test_retention_keeps_last_three_and_spares_other_clone: 保留期只清本 clone 最旧快照、留最近 3 份, 其它 clone ref 原样保留
+- test_prune_delete_failure_stops: 单个 leaf ref 删除失败 -> prune 抛 [STOP], 不静默吞失败
+- test_prune_keep_zero_deletes_all: keep<=0 清掉该 clone 全部快照, 不依赖 [:-keep] 空切片歧义
+- test_main_stamp_has_millisecond_precision: stamp 精确到毫秒, 同秒内多备份按时间序, fp 仍是末段
+- test_reclaim_is_opt_in: 默认不跑 git gc, 仅 --reclaim 触发且带保守 --prune 宽限期
+- test_incremental_selfcheck_detects_missing_object_once: 单次 batch-check 检出缺失对象 -> [STOP] 非零退出
+- test_verify_flag_uses_bundle_path: --verify 走 bundle create/verify 深检, 默认不跑 bundle
 """
 from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -345,3 +353,181 @@ def test_enumerate_candidates_sort_key_deterministic(monkeypatch, tmp_path):
     assert cands, "至少探测到一个候选盘"
     keys = [(r["same_disk"], r["is_network"], r["is_c"], -r["free_gb"]) for r in cands]
     assert keys == sorted(keys), f"候选须按 (跨盘, 非网络, 非C, -剩余) 确定性排列: {keys}"
+
+
+# ---------------------------------------------------------------- 批次2a: 保留 / 回收 / 增量自检
+def test_retention_keeps_last_three_and_spares_other_clone(tmp_path):
+    """4 份快照 -> 只清本 clone 最旧那份、留最近 3 份; 前缀相邻 clone 的 ref 原样保留。"""
+    repo = _init_repo(tmp_path / "r")
+    sha = _git(repo, "rev-parse", "HEAD").stdout.decode("ascii", "replace").strip()
+    bank = tmp_path / "bank.git"
+    subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
+
+    cid, other = "myclone", "myclone2"  # 互为前缀的相邻 clone-id
+    mine = []
+    for stamp in ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000"):
+        ref = f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD"
+        _git(repo, "update-ref", ref, sha)
+        mine.append(ref)
+    # 与本 clone 同名快照段, 但落在前缀相邻的 myclone2 命名空间
+    foreign = f"{backup.REF_ROOT}/{other}/20260101-000000-aaaaaaaaaa/HEAD"
+    _git(repo, "update-ref", foreign, sha)
+    _git(repo, "push", str(bank), "+refs/backup/*:refs/backup/*")
+
+    deleted = backup.prune_old_snapshots(bank, cid, keep=3)
+    assert mine[0] in deleted, "最旧快照应被删除"
+    assert foreign not in deleted, "前缀相邻 clone 的同名快照段不得被 prune 删除"
+    remaining = backup.list_bank_refs(bank, cid)
+    assert mine[0] not in remaining, "最旧快照的 leaf ref 必须从裸库删除"
+    assert all(r in remaining for r in mine[1:]), "最近 3 份快照须全部保留"
+    allrefs = subprocess.run(
+        ["git", f"--git-dir={bank}", "for-each-ref", "--format=%(refname)"],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    ).stdout.decode("utf-8", "replace").splitlines()
+    assert foreign in allrefs, "前缀相邻 clone 的 ref 必须原样保留"
+    assert foreign not in remaining, "list_bank_refs 不得串到前缀相邻 clone 命名空间"
+
+
+def test_prune_delete_failure_stops(monkeypatch, tmp_path):
+    """单个 leaf ref 删除失败 -> 抛 [STOP], 不静默吞掉 (F1)。"""
+    repo = _init_repo(tmp_path / "r")
+    sha = _git(repo, "rev-parse", "HEAD").stdout.decode("ascii", "replace").strip()
+    bank = tmp_path / "bank.git"
+    subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
+    cid = "myclone"
+    for stamp in ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000"):
+        _git(repo, "update-ref", f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD", sha)
+    _git(repo, "push", str(bank), "+refs/backup/*:refs/backup/*")
+
+    real = backup._git_bank
+
+    def spy(bank_arg, *args, **kwargs):
+        if args and args[0] == "update-ref" and "-d" in args:
+            raise RuntimeError("[STOP] git update-ref -d 失败: simulated delete failure")
+        return real(bank_arg, *args, **kwargs)
+
+    monkeypatch.setattr(backup, "_git_bank", spy)
+    raised = None
+    try:
+        backup.prune_old_snapshots(bank, cid, keep=3)
+    except RuntimeError as exc:
+        raised = exc
+    assert raised is not None, "删除失败必须抛 [STOP], 不得静默跳过"
+    assert "[STOP]" in str(raised)
+
+
+def test_prune_keep_zero_deletes_all(tmp_path):
+    """keep<=0 -> 清掉该 clone 全部快照, 不依赖 [:-keep] 的空切片歧义 (F2)。"""
+    repo = _init_repo(tmp_path / "r")
+    sha = _git(repo, "rev-parse", "HEAD").stdout.decode("ascii", "replace").strip()
+    bank = tmp_path / "bank.git"
+    subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
+    cid = "myclone"
+    for stamp in ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000"):
+        _git(repo, "update-ref", f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD", sha)
+    _git(repo, "push", str(bank), "+refs/backup/*:refs/backup/*")
+
+    deleted = backup.prune_old_snapshots(bank, cid, keep=0)
+    assert len(deleted) == 4, f"keep=0 应清掉全部 4 份: {deleted}"
+    assert backup.list_bank_refs(bank, cid) == [], "keep=0 后本 clone 不应残留任何 ref"
+
+
+def test_main_stamp_has_millisecond_precision(tmp_path, capsys):
+    """快照 stamp 精确到毫秒, 同一秒内不同指纹按时间序而非 fp 字典序排序 (F3)。"""
+    repo = _init_repo(tmp_path / "r")
+    bank = tmp_path / "bank.git"
+    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+    assert backup.main(["--repo", str(repo), "--verbose"]) == 0
+    out = capsys.readouterr().out
+    ns_line = next(l for l in out.splitlines() if "命名空间" in l)
+    ns = ns_line.split()[-1]  # refs/backup/<cid>/<stamp>-<fp>
+    segment = ns.rsplit("/", 1)[1]
+    stamp, fp = segment.rsplit("-", 1)  # fp 仍是最后一段
+    assert re.fullmatch(r"[0-9a-f]{10}", fp), f"fp 须仍为末段 10 位 hex: {segment}"
+    assert re.fullmatch(r"\d{8}-\d{6}-\d{3}", stamp), f"stamp 须定宽到毫秒: {stamp}"
+
+
+def test_reclaim_is_opt_in(monkeypatch, tmp_path):
+    """默认不跑 git gc; 仅 --reclaim 触发一次, 且带保守 --prune 宽限期。"""
+    repo = _init_repo(tmp_path / "r")
+    bank = tmp_path / "bank.git"
+    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+
+    real = backup._git_bank
+    calls = []
+
+    def spy(bank_arg, *args, **kwargs):
+        calls.append(tuple(str(a) for a in args))
+        return real(bank_arg, *args, **kwargs)
+
+    monkeypatch.setattr(backup, "_git_bank", spy)
+
+    assert backup.main(["--repo", str(repo)]) == 0
+    assert not [c for c in calls if c and c[0] == "gc"], "默认绝不自动 prune 共享库"
+
+    calls.clear()
+    (repo / "u.txt").write_text("next\n", encoding="utf-8")
+    assert backup.main(["--repo", str(repo), "--reclaim"]) == 0
+    gc = [c for c in calls if c and c[0] == "gc"]
+    assert len(gc) == 1, f"--reclaim 应恰好触发一次 gc: {gc}"
+    assert any(str(a).startswith("--prune=") for a in gc[0]), f"gc 须带保守 --prune 宽限期: {gc}"
+
+
+def test_incremental_selfcheck_detects_missing_object_once(monkeypatch, tmp_path, capsys):
+    """单次 batch-check 检出本次新增对象缺失 -> [STOP] 非零退出, 且 batch-check 只调用一次。"""
+    repo = _init_repo(tmp_path / "r")
+    bank = tmp_path / "bank.git"
+    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+
+    real = backup._git_bank
+    batch_calls = []
+
+    class _Proc:
+        returncode = 0
+        stderr = b""
+
+        def __init__(self, out):
+            self.stdout = out
+
+    def spy(bank_arg, *args, **kwargs):
+        if args and args[0] == "cat-file" and "--batch-check" in args:
+            batch_calls.append(args)
+            payload = kwargs.get("stdin") or b""
+            out = b"".join(ln + b" missing\n" for ln in payload.splitlines() if ln)
+            return _Proc(out)
+        return real(bank_arg, *args, **kwargs)
+
+    monkeypatch.setattr(backup, "_git_bank", spy)
+
+    assert backup.main(["--repo", str(repo)]) == 1
+    err = capsys.readouterr().err
+    assert "[STOP]" in err and "缺失" in err
+    assert len(batch_calls) == 1, "增量自检只能调用一次 batch-check (开销不随库总量增长)"
+
+
+def test_verify_flag_uses_bundle_path(monkeypatch, tmp_path):
+    """--verify 走 bundle create + bundle verify 深检; 默认轻量自检不跑 bundle。"""
+    repo = _init_repo(tmp_path / "r")
+    bank = tmp_path / "bank.git"
+    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+
+    real = backup._git_bank
+    bundle_calls = []
+
+    def spy(bank_arg, *args, **kwargs):
+        if args and args[0] == "bundle":
+            bundle_calls.append(tuple(str(a) for a in args))
+        return real(bank_arg, *args, **kwargs)
+
+    monkeypatch.setattr(backup, "_git_bank", spy)
+
+    assert backup.main(["--repo", str(repo), "--verify"]) == 0
+    assert any("create" in c for c in bundle_calls), f"--verify 应造 bundle: {bundle_calls}"
+    assert any("verify" in c for c in bundle_calls), f"--verify 应验 bundle: {bundle_calls}"
+
+    bundle_calls.clear()
+    (repo / "u.txt").write_text("next\n", encoding="utf-8")
+    assert backup.main(["--repo", str(repo)]) == 0
+    assert not bundle_calls, "默认轻量自检不跑 bundle 深检"
