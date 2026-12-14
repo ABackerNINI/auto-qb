@@ -3,13 +3,13 @@ topic: kb-see-backfill
 plan: ''
 issues:
 - memory-bank/issues/26-12-13-1836-docs-kb-see-backfill.html
-status: In Progress
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-13 18:36
+  state: done
+  evidence: '收尾校验: 三批全落地(judge/plan-see/issue-see), 4 份活跃 plan 12 对 + 19 份活跃 issue 25 对 = 37 对相关引用走 kb.ref --see 单向写入; 0 对漏认领(无归属语义, 未动任何 doc-refs/task.issues[]); 终态件按 issue §03 冻结口径不回填。评审: 阶段1 零发现; 阶段2 r1 提 2 条同簇覆盖不全, 核实正文点名后补齐, r2 复评全闭合 0 新增(修 2/入池 0/检 2/2/轮 2)。kb.docmap/kb.check/kb.state --check/ship.gate 全绿。'
+  updated: 2026-12-14 20:22
 - id: judge
   state: done
   evidence: '本批判定口径: 4 份活跃 plan(3 In Progress + 1 Open), 候选按判据重算(带扩展名件名/路径 + 库内真实存在 + 非自我引用 + 非已声明 doc-refs/doc-see + 非已反向声明), 逐对判三类。结果: 12 对判相关(全 --see), 0 对漏认领, 0 对 blocker; 探针清单 7 个目标中 2 个裸编号(26-12-02-0658*)无带扩展名正文引用故排除, 另排除 F1 裸文件名 collaboration.md(指向 conventions/collaboration.md 但无路径前缀, 口径为未来回写事项, 留主 agent 拍板), F2 两个磁盘不存在文件(pitfalls/backend/qb-api.md、testing/baselines/26-10-31-1204-qb-5-3-p1p3-landing.md)。'
@@ -58,5 +58,25 @@ events:
   step: ''
   from: ''
   to: '阶段2评审修复: 补 26-09-27-1248 三件(plans/1232、plans/0946、reports/0757)与 26-10-08-0642 一件(reports/0231) doc-see 覆盖'
+- time: 2026-12-14 20:22
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-14 20:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '收口: 4 份活跃 plan(12 对) + 19 份活跃 issue(25 对) 共 37 对 doc-see 回填完成, 0 漏认领; 三步骤全 done, task 与 issue 翻 Done(终态件按 §03 冻结口径不回填)'
+- time: 2026-12-14 20:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝终审修复: 补 4 处漏覆盖 doc-see (0039→architecture 2 件、0641→testing/real-machine.md、0611→conventions/doc-forms.md、0613→根 HANDOFF md)'
+- time: 2026-12-14 20:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 收口接缝终审(批数 2)发现 4 条(major 2/minor 2), 全相关全修 —— F1 0039 正文两处点名 architecture/main-loop-queue.md+webui.md 未覆盖 -> 补 see(2 目标); F2 0641 规程单点 testing/real-machine.md 正文点名 4 次未覆盖 -> 补 see(同件 baselines 切片已在 doc-refs, 按互斥跳过); F3 0611 正文点名 conventions/doc-forms.md 且无 see 行 -> 新建 see 行; F4 0613 证据来源根 HANDOFF-relocate-shared-folder-anchor-collision.md 未覆盖 -> 新建 see 行。引文校验 4/4 逐字通过; 修复只动 4 行 meta 无正文改动; 主 agent 自查闭合(增量 6 行), kb.docmap/kb.check/kb.state --check/ship.gate 四闸门绿'
 hold: ''
-checksum: 970f7160f5f1a02993d48dc1ac86c9157724cbb6801cb2a2b3ae253184860236
+checksum: bd16bd38650198a86f3eeabf6275f90809d878dc437b266fc1874fe4170b71b3
