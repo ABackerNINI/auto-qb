@@ -29,6 +29,7 @@ selection.js 的 selSizeSummaryOf 与 delete_flow.js 的 _deleteMembers/_partial
 - test_relocate_gate_two_branches: S2-C 批 A 迁移方式确认 —— 目录别名警示块/仅现有文件说明块 + 目标明细块 + lead 单点视图字段; 取消回原路径行为由 test_r4_relocate_gate_structured 电池断言
 - test_probe_progress_background_close: S2-C 批 A 探测进行中 —— progress/tone 与单钮视图字段逐态; 点确认保留收口人、Esc 撤待续的行为由 test_r4_relocate_confirm_rows 电池与 e2e 断言
 - test_partial_move_expand_undo: S2-C 批 A 部分组补全 —— 默认不补全的 error 块与左钮, 补全/撤销逐字段重算(hero/块/左钮/确认)与选中集并集一致
+- test_form_validation_failure_keeps_open_preserves_input: S4 表单类验收(§4.1) —— 校验失败不关框、输入保留: D6/D8/D7/D9 非法值只填 errors+禁用确认钮+tip 首条错误, 字段值原样保留, dlgOk 在禁用时只重跑校验不结算(框仍开); 改正后从 base 复位确认钮, dlgOk 才结算字段值
 """
 
 GIB = 2**30
@@ -1524,3 +1525,179 @@ def test_partial_move_expand_undo():
     assert selected == ["h1", "h2"]
     selected = ["h1"]
     assert selected == ["h1"]
+
+
+def test_form_validation_failure_keeps_open_preserves_input():
+    """S4(§4.1): 校验失败不关框、输入保留 —— 纯 Python 复刻 dlgValidate / dlgOk 的帧内判定。
+
+    非法值只写 errors + 禁用确认钮 + tip 首条错误, fields 里的 value 原样保留(不清空/不重置);
+    确认钮禁用时 dlgOk 只再跑一次 dlgValidate, 不产生结果对象(框仍开); 改正后确认钮从 _okBase
+    复位, dlgOk 才结算 {key: 去空白值}。覆盖 D6/D8/D7/D9 四表单的合法/非法样例。
+    """
+    cases = [
+        # (title, ok_text, fields, illegal, legal, expected_first_error, expected_result)
+        (
+            "速度限制",
+            "应用",
+            [
+                {
+                    "key": "up",
+                    "label": "上传限制",
+                    "unit": "KiB/s",
+                    "value": "",
+                    "placeholder": "留空不修改，0 = 不限",
+                    "rule": "nonneg"
+                },
+                {
+                    "key": "dl",
+                    "label": "下载限制",
+                    "unit": "KiB/s",
+                    "value": "2048",
+                    "placeholder": "留空不修改，0 = 不限",
+                    "rule": "nonneg"
+                },
+            ],
+            {
+                "up": "abc"
+            },
+            {
+                "up": "1024"
+            },
+            "需为非负数字(KiB/s)",
+            {
+                "up": "1024",
+                "dl": "2048"
+            },
+        ),
+        (
+            "批量速度限制",
+            "应用",
+            [
+                {
+                    "key": "up",
+                    "label": "上传限制",
+                    "unit": "KiB/s",
+                    "value": "",
+                    "placeholder": "留空不修改，0 = 不限",
+                    "rule": "nonneg"
+                },
+                {
+                    "key": "dl",
+                    "label": "下载限制",
+                    "unit": "KiB/s",
+                    "value": "",
+                    "placeholder": "留空不修改，0 = 不限",
+                    "rule": "nonneg"
+                },
+            ],
+            {
+                "dl": "-1"
+            },
+            {
+                "up": "0",
+                "dl": ""
+            },
+            "需为非负数字(KiB/s)",
+            {
+                "up": "0",
+                "dl": ""
+            },
+        ),
+        (
+            "分享率限制",
+            "应用",
+            [
+                {
+                    "key": "ratio",
+                    "label": "分享率上限",
+                    "value": "2.0",
+                    "help": "-2 = 恢复全局默认",
+                    "rule": "global"
+                },
+                {
+                    "key": "time",
+                    "label": "做种时间上限",
+                    "unit": "小时",
+                    "value": "",
+                    "help": "-2 = 恢复全局默认",
+                    "rule": "hours"
+                },
+                {
+                    "key": "inactive",
+                    "label": "不活跃做种上限",
+                    "unit": "小时",
+                    "value": "-2",
+                    "help": "-2 = 恢复全局默认",
+                    "rule": "hours"
+                },
+            ],
+            {
+                "ratio": "-1"
+            },
+            {
+                "ratio": "-2",
+                "time": "24"
+            },
+            "需为非负数字或 -2",
+            {
+                "ratio": "-2",
+                "time": "24",
+                "inactive": "-2"
+            },
+        ),
+        (
+            "重命名种子",
+            "重命名",
+            [
+                {
+                    "key": "name",
+                    "label": "新名称",
+                    "value": "Some.Show.S01E01-GROUP",
+                    "help": "只改显示名，不影响磁盘上的文件和目录名。",
+                    "rule": "nonempty"
+                }
+            ],
+            {
+                "name": ""
+            },
+            {
+                "name": "New.Name"
+            },
+            "不能为空",
+            {
+                "name": "New.Name"
+            },
+        ),
+    ]
+    for title, ok_text, fields, illegal, legal, first_err, want_result in cases:
+        # 强制 wide 只属于 D9, 不参与本电池(宽度由 width guard 单独钉)
+        v = dlg_view(base_spec(cls="form", title=title, fields=fields, ok={"text": ok_text}))
+        v["_okBase"] = dict(v["ok"])
+        for f in v["fields"]:
+            if f["key"] in illegal:
+                f["value"] = illegal[f["key"]]
+        before_illegal = {f["key"]: f["value"] for f in v["fields"]}
+
+        dlg_validate(v)
+        assert first_err in v["errors"].values(), f"{title}: 非法值未落 errors: {v['errors']}"
+        assert v["ok"]["disabled"] is True and v["ok"]["tip"] == first_err, f"{title}: 确认钮未禁用/tip 非首条错误"
+        assert {f["key"]: f["value"] for f in v["fields"]} == before_illegal, f"{title}: 校验失败改写了输入"
+
+        # dlgOk 在禁用时只重跑 dlgValidate —— 无结果对象 = 框没被结算(仍开着)
+        settled = None
+        if v["ok"]["disabled"]:
+            dlg_validate(v)
+        else:
+            settled = {f["key"]: str(f["value"]).strip() for f in v["fields"]}
+        assert settled is None, f"{title}: 非法输入竟然结算关框: {settled}"
+        assert {f["key"]: f["value"] for f in v["fields"]} == before_illegal, f"{title}: 点确认丢了已输入内容"
+
+        # 改正后: errors 清空、确认钮从 base 复位, dlgOk 才结算字段值
+        for f in v["fields"]:
+            if f["key"] in legal:
+                f["value"] = legal[f["key"]]
+        dlg_validate(v)
+        assert v["errors"] == {}, f"{title}: 改正后 errors 未清空: {v['errors']}"
+        assert v["ok"] == {"text": ok_text, "disabled": False, "tip": ""}, f"{title}: 改正后确认钮未复位"
+        settled = {f["key"]: str(f["value"]).strip() for f in v["fields"]}
+        assert settled == want_result, f"{title}: 结算字段值不符: {settled} != {want_result}"

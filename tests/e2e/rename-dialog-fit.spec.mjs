@@ -14,11 +14,11 @@ import { withVm } from './lib/vm.mjs';
  * 97 字符长名 scrollWidth 695 > clientWidth 472 ⇒ **裁掉 223px**(近三分之一
  * 不可见, 改个名得在输入框里左右滚)。桩名 43 字符恰好不裁, 故既有冒烟从未暴露。
  *
- * 修复(ui_feedback.js + popovers.html + drawer.js + 三皮肤 CSS 成对): _openModal
- * 增 cls 附加类选项(_modalInit 单点声明, 空 = 既有对话框零变化), editRename 传
- * cls: "rename-dialog", 三皮肤 .modal.rename-dialog 宽度走 --modal-w-add(860,
- * 与设定位置/添加种子同档, ctx 菜单相邻两编辑框同宽)。静态接线由
- * test_frontend_rename_dialog_width_wiring 钉。
+ * 修复(ui_feedback.js + popovers.html + drawer.js + 三皮肤 CSS 成对): 旧态靠 _openModal
+ * 的 cls 附加类 + 三皮肤 .modal.rename-dialog 宽度走 --modal-w-add(860)。S4 起 editRename
+ * 迁结构化骨架: wide:true 经 dialog-structured.html 的 width-class 落
+ * .modal.dlg-modal.is-wide, structured_dialog.css 同样映射 --modal-w-add(860 宽档不变)。
+ * 静态接线由 test_frontend_rename_dialog_width_wiring 钉。
  *
  * 断言口径: 1) 对话框 860 宽档; 2) 真实长名(97 字符)注入后输入框零裁剪
  * (scrollWidth <= clientWidth)且输入框有足够宽(≥800px); 3) 预填的当前名同样
@@ -39,8 +39,8 @@ const LONG_NAME = 'The.Movie.Name.2023.REPACK.1080p.BluRay.REMUX.AVC.DTS-HD.MA.T
 
 /** 量对话框 + 输入框几何(含长名注入后的裁剪量)。 */
 const geom = (page) => page.evaluate(() => {
-  const d = document.querySelector('.modal.rename-dialog');
-  const inp = d.querySelector('.modal-field input');
+  const d = document.querySelector('.modal.dlg-modal.is-wide');
+  const inp = d.querySelector('.dlg-fields .dlg-in');
   return {
     w: Math.round(d.getBoundingClientRect().width),
     inputW: Math.round(inp.getBoundingClientRect().width),
@@ -65,7 +65,7 @@ for (const skin of SKINS) {
       await expect(page.locator('.ctx-menu')).toBeVisible();
       await ctxItem(page, '重命名').click();
 
-      const dlg = page.locator('.modal.rename-dialog');
+      const dlg = page.locator('.modal.dlg-modal.is-wide');
       await expect(dlg).toBeVisible();
       await settleAnim(dlg);
 
@@ -78,7 +78,7 @@ for (const skin of SKINS) {
 
       // —— 3. 真实长名(97 字符)零裁剪: 旧态 520 档裁 223px; 注入 = D4 第1类桩态
       //     (名称由详情 API 预填, 桩名太短不暴露缺陷, 注入模拟真实长名种子)
-      await withVm(page, 'vm.modal.fields[0].value = ' + JSON.stringify(LONG_NAME) + ';');
+      await withVm(page, 'vm.modal.dlg.fields[0].value = ' + JSON.stringify(LONG_NAME) + ';');
       await expect.poll(async () => (await geom(page)).value).toBe(LONG_NAME);
       m = await geom(page);
       expect(m.inputW, '输入框宽(860 档减内外边距; 旧态仅 474)').toBeGreaterThanOrEqual(800);
@@ -89,7 +89,7 @@ for (const skin of SKINS) {
       page.on('request', (r) => {
         if (r.method() === 'POST' && /\/api\/torrents\/[^/]+\/rename(\?|$)/.test(r.url())) posts.push(r.url());
       });
-      await dlg.locator('.modal-actions .bt.ghost').click();
+      await dlg.locator('.dlg-actions .bt.ghost').click();
       await expect(dlg).toBeHidden();
       expect(posts, '点取消不得提交 rename').toEqual([]);
     });

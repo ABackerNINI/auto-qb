@@ -991,7 +991,11 @@ window.AQB_DRAWER = {
           return "confirm";
         }
         if (r.ok) {
-          this.toast(this._relocateDoneText(r, okText), "ok", 2500, { detail: `${okText} 命令已由 qB 执行成功，目标状态以本轮回执为准。` });
+          /* S4(§3.7): 成功回执走 _rcOk 单点(一句结论一句原因); 失败路径仍走下方 _rcFail */
+          const rc = window.AQB_RECEIPT._rcOk(rcVerbOf(okText, action), this._relocateDoneText(r, okText));
+          /* 成功原因旧文案保留: tracker 成功回执断言依赖「命令已由 qB 执行成功」片段, 不能随 detail 丢失 */
+          rc.detail = `${okText} 命令已由 qB 执行成功，目标状态以本轮回执为准。`;
+          this.toast(rc.title, "ok", 2500, { detail: rc.detail });
           if (this.drawer.open && this.drawer.hash === hash) {
             this._fetchDrawerDetail();
             if (action.startsWith("trackers/")) this._fetchDrawerTrackers(true);
@@ -1012,14 +1016,16 @@ window.AQB_DRAWER = {
       if (!hash) return;
       const d = await this._editDetail(hash);
       const kiB = (bytes) => (bytes > 0 ? String(Math.round(this.bytesToKib(bytes))) : "");  // 不限/未设(≤0)留空
-      const res = await this._openModal({
-        title: "速度限制",
-        body: "设置该种子的上传/下载速度上限(KiB/s)。留空 = 保持不变, 填 0 = 不限速。",
+      /* S4(D6): 表单类走结构化骨架 —— 校验交给 fields 的 rule(nonneg)在框内即时完成,
+       * 主对象显示当前种子名。下面的 Number 检查只作防御兜底, 正常路径不会触发。 */
+      const res = await this._dlgOpen({
+        cls: "form", tone: "neutral", title: "速度限制",
+        hero: { kind: "name", text: (d && d.name) || hash },
         fields: [
-          { key: "up", label: "上传限制(KiB/s)", value: d ? kiB(d.up_limit) : "", placeholder: "留空不修改, 0 = 不限" },
-          { key: "dl", label: "下载限制(KiB/s)", value: d ? kiB(d.dl_limit) : "", placeholder: "留空不修改, 0 = 不限" },
+          { key: "up", label: "上传限制", unit: "KiB/s", value: d ? kiB(d.up_limit) : "", placeholder: "留空不修改，0 = 不限", rule: "nonneg" },
+          { key: "dl", label: "下载限制", unit: "KiB/s", value: d ? kiB(d.dl_limit) : "", placeholder: "留空不修改，0 = 不限", rule: "nonneg" },
         ],
-        okText: "应用", cancelText: "取消",
+        ok: { text: "应用" },
       });
       if (!res) return;
       const body = {};
@@ -1046,15 +1052,18 @@ window.AQB_DRAWER = {
       if (!hash) return;
       const d = await this._editDetail(hash);
       const hrs = (sec) => (sec > 0 ? String(Math.round((sec / 3600) * 100) / 100) : "");  // 哨兵/未设留空: -2=全局, -1=不限制(仅后端语义, 对话框无入口), 0=未设
-      const res = await this._openModal({
-        title: "分享率限制",
-        body: "达到任一限制后该种子将停止做种。留空 = 保持不变, 输 -2 = 恢复全局默认。",
+      /* S4(D7): 表单类走结构化骨架 —— 三字段各带 rule(global/hours/hours)框内即时校验,
+       * "-2 = 恢复全局默认"写在每个字段 help(语义不动, D21; -1 仍无入口)。 */
+      const res = await this._dlgOpen({
+        cls: "form", tone: "neutral", title: "分享率限制",
+        hero: { kind: "name", text: (d && d.name) || hash },
+        lead: "达到任一限制后该种子将停止做种。",
         fields: [
-          { key: "ratio", label: "分享率上限", value: d && d.max_ratio >= 0 ? String(d.max_ratio) : "", placeholder: "留空不修改, -2 = 全局" },
-          { key: "time", label: "做种时间上限(小时)", value: d ? hrs(d.max_seeding_time) : "", placeholder: "留空不修改, -2 = 全局" },
-          { key: "inactive", label: "不活跃做种上限(小时)", value: d ? hrs(d.max_inactive_seeding_time) : "", placeholder: "留空不修改, -2 = 全局" },
+          { key: "ratio", label: "分享率上限", value: d && d.max_ratio >= 0 ? String(d.max_ratio) : "", help: "-2 = 恢复全局默认", rule: "global" },
+          { key: "time", label: "做种时间上限", unit: "小时", value: d ? hrs(d.max_seeding_time) : "", help: "-2 = 恢复全局默认", rule: "hours" },
+          { key: "inactive", label: "不活跃做种上限", unit: "小时", value: d ? hrs(d.max_inactive_seeding_time) : "", help: "-2 = 恢复全局默认", rule: "hours" },
         ],
-        okText: "应用", cancelText: "取消",
+        ok: { text: "应用" },
       });
       if (!res) return;
       const body = {};
@@ -1307,14 +1316,16 @@ window.AQB_DRAWER = {
       this.menu.visible = false;
       targets = targets || this._bulkTargets();
       if (!targets.groupKeys.length && !targets.memberHashes.length) return;
-      const res = await this._openModal({
-        title: "批量速度限制",
-        body: `为${scope} ${targets.groupKeys.length + targets.memberHashes.length} 个目标设置上传/下载速度上限(KiB/s)。留空 = 该项保持不变, 填 0 = 不限速。`,
+      /* S4(D8): 表单类走结构化骨架 —— 多目标显示计数, 两字段 rule(nonneg)框内即时校验;
+       * 无预填(各目标值不同), scope 仅保留在签名里供单组入口透传。 */
+      const res = await this._dlgOpen({
+        cls: "form", tone: "neutral", title: "批量速度限制",
+        hero: { kind: "count", text: `${targets.groupKeys.length + targets.memberHashes.length} 个种子` },
         fields: [
-          { key: "up", label: "上传限制(KiB/s)", value: "", placeholder: "留空不修改, 0 = 不限" },
-          { key: "dl", label: "下载限制(KiB/s)", value: "", placeholder: "留空不修改, 0 = 不限" },
+          { key: "up", label: "上传限制", unit: "KiB/s", value: "", placeholder: "留空不修改，0 = 不限", rule: "nonneg" },
+          { key: "dl", label: "下载限制", unit: "KiB/s", value: "", placeholder: "留空不修改，0 = 不限", rule: "nonneg" },
         ],
-        okText: "应用", cancelText: "取消",
+        ok: { text: "应用" },
       });
       if (!res) return;
       const body = {};
@@ -1383,8 +1394,14 @@ window.AQB_DRAWER = {
           this._pendingRelocateConfirm = r;
           return "confirm";
         }
-        if (r.ok) this.toast(this._relocateDoneText(r, `${okText}(${groupKeys.length + memberHashes.length} 个目标)`), "ok", 2500, { detail: `${okText} 已对 ${groupKeys.length + memberHashes.length} 个目标执行成功，目标状态以回执为准。` });
-        else {
+        if (r.ok) {
+          /* S4(§3.7): 成功回执走 _rcOk 单点; 失败路径仍走下方 _rcFail */
+          const done = this._relocateDoneText(r, `${okText}(${groupKeys.length + memberHashes.length} 个目标)`);
+          const rc = window.AQB_RECEIPT._rcOk(rcVerbOf(okText, action), done);
+          /* 成功原因旧文案保留: 批量成功回执明细须逐字还原「已对 N 个目标执行成功, 目标状态以回执为准。」 */
+          rc.detail = `${okText} 已对 ${groupKeys.length + memberHashes.length} 个目标执行成功，目标状态以回执为准。`;
+          this.toast(rc.title, "ok", 2500, { detail: rc.detail });
+        } else {
           const rc = window.AQB_RECEIPT._rcFail(rcVerbOf(okText, action), okText, r);
           this.toast(rc.title, "error", 8000, { detail: rc.detail });
         }
@@ -1399,16 +1416,15 @@ window.AQB_DRAWER = {
       const hash = this._editTargetHash(h);
       if (!hash) return;
       const d = await this._editDetail(hash);
-      const res = await this._openModal({
-        title: "重命名种子",
-        body: "修改种子显示名(不影响磁盘上的文件/目录名)。",
-        fields: [{ key: "name", label: "新名称", value: d ? d.name || "" : "", placeholder: "新种子名" }],
-        okText: "重命名", cancelText: "取消",
-        // 宽档(2026-10-19, 用户报「弹窗太小」): 字段值 = 完整种子显示名, 真实名称 routinely
-        // 80~120 字符 —— 通用 modal 基档 520(为确认/提示一句话设计)下输入框仅 474px,
-        // 实测 97 字符长名裁掉 223px。走 --modal-w-add(与设定位置/添加种子同档, ctx 菜单
-        // 相邻两编辑框同宽也顺眼); cls 经 popovers.html 类绑定并入根元素。
-        cls: "rename-dialog",
+      /* S4(D9): 表单类走结构化骨架。宽档照旧 860px —— wide:true 经 dialog-structured.html
+       * 的 width-class 落 .modal.dlg-modal.is-wide, structured_dialog.css 映射到
+       * --modal-w-add(与设定位置/添加种子同档); 不再复用通用框的 cls:"rename-dialog"。
+       * 主对象 = 当前名; 新名称字段 rule(nonempty)框内即时校验。 */
+      const res = await this._dlgOpen({
+        cls: "form", tone: "neutral", wide: true, title: "重命名种子",
+        hero: { kind: "name", text: (d && d.name) || hash },
+        fields: [{ key: "name", label: "新名称", value: d ? d.name || "" : "", help: "只改显示名，不影响磁盘上的文件和目录名。", rule: "nonempty" }],
+        ok: { text: "重命名" },
       });
       if (!res) return;
       if (!res.name) {

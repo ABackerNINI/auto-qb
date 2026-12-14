@@ -5,8 +5,9 @@
 - test_r4_share_limits_sentinel: R5#60(major) 修复回归 —— editShareLimits 哨兵契约与后端
   commands_limit.py::_cmd_set_share_limits 对齐(-2=用全局, -1=不限制): 输入 -2 三维原样透传
   (ratio_limit/seeding_time_limit/inactive_seeding_time_limit)、其它值透传原值(小时 x3600 转
-  秒)、校验域 [-2, 0..] 之外(-1/-3/非数字)拒收且零投递、空输入 = 不修改零投递、文案与占位符
-  钉 -2(「输 -2 = 恢复全局默认」, 不再出现 -1)与取消零投递
+  秒)、校验域 [-2, 0..] 之外(-1/-3/非数字)拒收且零投递、空输入 = 不修改零投递。S4 迁结构化
+  骨架后文案钉在 lead + 三字段 help(各写 -2 = 恢复全局默认)、rule=global/hours/hours,
+  全框不再出现 -1; 取消零投递
 - test_r4_drawer_del_receipt_close: R5#61 修复回归 + 26-12-12-1431 §3.8 —— drawerDel 按删除回执 ok
   收口且只收「仍是同一 hash」的抽屉: 回执 ok+hash 未变(主轮询未落地)必收、期间换目标不收、
   失败不收、已关不收、memberByHash 已移除也收; _deleteFlow 回执按 code 分三档
@@ -110,7 +111,7 @@ const DM = globalThis.__W2__.methods;
 const checks = [];
 const ok = (name, cond) => checks.push([name, !!cond]);
 
-// 桩: _editDetail 给详情, _openModal 回放表单值并留档, _editPost 记录投递载荷
+// 桩: _editDetail 给详情, _dlgOpen(S4 结构化骨架)回放字段值并留档, _editPost 记录投递载荷
 const mkCtx = (res) => {
   const c = Object.assign({}, DM, {
     menu: { hash: "H1", visible: true },
@@ -118,7 +119,7 @@ const mkCtx = (res) => {
     opened: [], posts: [], toasts: [],
   });
   c._editDetail = async () => null;
-  c._openModal = async (opts) => { c.opened.push(opts); return res; };
+  c._dlgOpen = async (spec) => { c.opened.push(spec); return res; };
   c.toast = (title, kind, ms, opts) => c.toasts.push({ msg: title + ((opts && opts.detail) || ""), title, detail: (opts && opts.detail) || "", kind });
   c._editPost = async (hash, action, body, okText) => { c.posts.push({ hash, action, body, okText }); return true; };
   return c;
@@ -164,14 +165,17 @@ const warnOf = (c) => c.toasts.filter((t) => t.kind === "warn").map((t) => t.msg
   await c.editShareLimits();
   ok("全空输入零投递(未作修改提示)", c.posts.length === 0 && /未作修改/.test(c.toasts.map((t) => t.msg).join("|")));
 
-  // 6. 文案与占位符钉 -2(用户可见面与后端 docstring 同语义)
+  // 6. 结构化字段文案钉 -2(S4: 旧 body 句子迁到 lead, 三字段 "-2 = 恢复全局默认" 落在 help)
   c = mkCtx(null);
   await c.editShareLimits();
-  const opts = c.opened[0];
-  ok("对话框文案写清「输 -2 = 恢复全局默认」", opts && /输 -2 = 恢复全局默认/.test(opts.body));
-  ok("三字段占位符均钉 -2 = 全局, 全框不再出现 -1",
-     opts && opts.fields.length === 3 && opts.fields.every((f) => /-2 = 全局/.test(f.placeholder)) &&
-     !/-1/.test(opts.body) && opts.fields.every((f) => !/-1/.test(f.placeholder)));
+  const spec = c.opened[0];
+  ok("表单 lead 写清停止做种, 三字段 help 各钉 -2 = 恢复全局默认",
+     spec && spec.cls === "form" && spec.lead === "达到任一限制后该种子将停止做种。" &&
+     spec.fields.length === 3 && spec.fields.every((f) => f.help === "-2 = 恢复全局默认"));
+  ok("三字段 rule 齐全(global/hours/hours), 全框不再出现 -1",
+     spec && spec.fields.map((f) => f.rule).join(",") === "global,hours,hours" &&
+     [spec.title, spec.lead, ...spec.fields.flatMap((f) => [f.label, f.unit, f.placeholder, f.help])]
+       .join("|").indexOf("-1") < 0);
 
   // 7. 取消(res=null): 零投递
   c = mkCtx(null);

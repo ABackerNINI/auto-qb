@@ -280,10 +280,10 @@ for (const skin of SKINS) {
         await armClick(page, await item.elementHandle());
         await item.click();
         await expect(page.locator('.modal')).toBeVisible({ timeout: 5_000 });
-        const inputs = page.locator('.modal-fields input');
+        const inputs = page.locator('.dlg-fields .dlg-in');
         expect(await inputs.count(), '限速对话框双输入(上传/下载)').toBe(2);
         await inputs.nth(0).fill('1024'); // 上传 1024 KiB/s; 下载留空 = 不提交该项(D3)
-        await page.locator('.modal-actions .bt.primary').click();
+        await page.locator('.dlg-actions .bt.primary').click();
         await expect.poll(() => hits.n, { message: '批量限速应发出恰好 1 条 bulk POST', timeout: 8_000 }).toBe(1);
         await observeWindow(500); // 观察窗: 确认没有第二条(旧 W3 同款"恰好 1 条"语义) —— 负条件观察窗, 见 observeWindow 注
         off();
@@ -298,7 +298,7 @@ for (const skin of SKINS) {
           // 成功回执 toast 只在 ok 模式断言 —— error 桩下 waitCmd 回错误, 成功 toast 不存在
           // (旧 error 轮该项恒红系存量假红, S3 对账实测; 新轨按"该断言只该在 ok 模式跑"修掉)
           await expect.poll(async () => {
-            const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.text)");
+            const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.title)");
             return (ts || []).includes(`ok|已执行: 批量速度限制(${N} 个目标)`);
           }, { message: `W5 成功回执 toast「已执行: 批量速度限制(${N} 个目标)」`, timeout: 5_000 }).toBe(true);
         }
@@ -376,7 +376,7 @@ for (const skin of SKINS) {
         expect(hits.n, `选中 ${N} 个 → 导出请求 ${hits.n} 个(期望 ${N})`).toBe(N);
         // exportMulti 走裸 fetch 不经命令泵, ok/error 两模式都出成功 toast(旧 error 轮本来就绿)
         await expect.poll(async () => {
-          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.text)");
+          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.title)");
           return (ts || []).includes(`ok|已导出: ${N} 个 .torrent 文件`);
         }, { message: `W5 导出成功回执 toast「已导出: ${N} 个 .torrent 文件」`, timeout: 5_000 }).toBe(true);
       });
@@ -664,6 +664,12 @@ for (const skin of SKINS) {
           await expect(menu).toBeVisible({ timeout: 5_000 });
           await page.locator(`.ctx-menu > .ctx-item.has-sub[data-item="${subItem}"]`).hover();
           await expect(page.locator('.ctx-menu .ctx-sub')).toBeVisible({ timeout: 3_000 });
+          /* 先把指针移离旧父项: 合成重开只改 DOM 不挪鼠标, 新菜单在新锚点重排后旧指针
+           * 可能正好落到新菜单的别的 has-sub 项(prism 落在「转移到」), mouseenter 合法开
+           * 新面板, 把「重开即清链」判据污染成 hover 判据。移开只挂 180ms 收起计时,
+           * 下面紧接的合成 contextmenu 在计时前派发, openMenu/openMemberMenu 的 keepSub
+           * 会撤掉它 —— 旧实现不 keepSub/不清链仍会残留, 守阵强度不降。 */
+          await page.mouse.move(0, 0);
           /* 重开这一下走**合成 contextmenu**(派在真实行元素上, 不绕 Vue handler): (1)必须赶在
            * CTX-05 的 180ms 收起计时器之前重开, 否则旧实现也自愈、守阵失去判别力; (2)菜单从
            * 首行向下展开会盖住邻近行, 坐标落点会打在旧菜单上(实测右键命中了第三行)。本文件
@@ -983,7 +989,7 @@ for (const skin of SKINS) {
         off();
         expect(hits.n, '非活跃种子点击强制汇报不得发出任何 reannounce 请求').toBe(0);
         await expect.poll(async () => {
-          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.text)");
+          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.title)");
           return (ts || []).some((x) => x.startsWith('error|') && x.includes('无法强制重新汇报'));
         }, { message: '置灰项被点击后应有一条 error toast 说明原因', timeout: 5_000 }).toBe(true);
 

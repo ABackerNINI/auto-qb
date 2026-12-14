@@ -176,5 +176,15 @@ events:
   step: ''
   from: ''
   to: 'S3 收口: 三批本地提交 0063590e/bd254d01/97e0d5fe 全部评审闭合(批次各 1 轮 + 接缝终审零发现), s3-confirm 标 done; §3.10 波3 16 框全迁结构化骨架 + 非活跃改码读 code; T1 焦点按用户拍板以纯加法 focusCancel 落''留在此页''; 守阵/e2e 同步未放宽, test.full 全绿(见 kb.baseline); 三笔 rebase 入 develop 线性, 待用户提交指令'
+- time: 2026-12-15 04:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4-A 表单框迁移: drawer.js D6 限速/D8 批量限速/D7 分享率/D9 重命名四框改走 _dlgOpen 结构化骨架, hero+fields/rule 框内即时校验+单位/help, -2 恢复全局语义与乐观重命名补丁时序不动; 成功文案走 _rcOk; 守阵改字段级断言未放宽, e2e rename-dialog-fit/optimistic-rename-alt/menus 定位器与 toast 字段修正, 即时校验电池(失败不关框+输入保留); 定向单测与 e2e 48 过 8 跳过 0 失败; 评审与提交待编排'
+- time: 2026-12-15 04:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4-A 评审收口(自查闭合): 单面正确性 r1 检 1/1 引文逐字 PASS 修 1 入池 0 轮 1; 发现×修复对照表 —— F1(major, drawer.js:995, 引文 PASS, 相关): 成功回执改走 _rcOk 后丢旧文案「命令已由 qB 执行成功」-> 在 detail 出口逐字还原该片段, tracker 成功回执断言未放宽, 定向 133 过 0 失败 / e2e 54 过 8 跳过 0 失败; 自查另核出同机制批量路径(drawer.js:1400)丢「已对 N 个目标执行成功」detail, 按 develop 原文逐字补回, 非新增独立缺陷; 两次修复累计 4 行 <=100 行, 无 blocker 未触红线 -> 去向可自查闭合; 末轮 pack 395 行 基 748498355e1c 派发 1, trailer 自查 4 行'
 hold: ''
-checksum: b42d990e3604621aa0ffc0cc8362bae93dd6a20d2b16fd16f2b440fc9a983671
+checksum: fdead133008d2e860cf9215b21ab0104073df1a75923692b55cef57cf033b627

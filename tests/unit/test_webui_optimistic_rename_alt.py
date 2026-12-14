@@ -152,7 +152,8 @@ const mkCtx = (rows, waitImpl) => {
   ctx._fetchDrawerDetail = async () => {};
   ctx._editTargetHash = (h) => h || "H1";
   ctx._editDetail = async () => ({ name: "旧名" });
-  ctx._openModal = async () => ({ name: "新名" });
+  /* S4(D9): editRename 迁结构化骨架, 表单字段值经 _dlgOpen 的 Promise 返回 */
+  ctx._dlgOpen = async () => ({ name: "新名" });
   return ctx;
 };
 
@@ -162,7 +163,7 @@ const mkCtx = (rows, waitImpl) => {
   const c1 = mkCtx([{ hash: "H1", name: "旧名", kind: "downloading" }],
     () => new Promise((res) => { holdResolve = res; }));
   const p1 = c1.editRename();
-  await flush(); await flush();   // _editDetail + _openModal 的微任务之后、回执之前
+  await flush(); await flush();   // _editDetail + _dlgOpen 的微任务之后、回执之前
   ok("态1: 对话框确认后 POST 发出前行上已是新名(补丁先于 POST, 行为级)", c1.postSeenName === "新名");
   ok("态1: 行名当帧更新", c1.torrents[0].name === "新名");
   ok("态1: 抽屉 detail 同步新名(D3 覆盖面)", c1.drawer.detail.name === "新名");
@@ -412,7 +413,7 @@ def test_rename_optimistic_four_states_node():
     """rename 四态 node 电池: 真跑 commands.js + drawer.js 的 editRename 全链(plan §04 S5)
 
     四态 = 贴上 / 回执 hold / 失败回滚 / 快照对齐清除, 另带 3s 兜底与 §07 的 kind 守卫回归。
-    桩面最小化: api/waitCmd/_editDetail/_openModal/toast 六个原语, 其余全是被测真方法
+    桩面最小化: api/waitCmd/_editDetail/_dlgOpen/toast 六个原语, 其余全是被测真方法
     (applyOptimisticPatch/resolveOptimistic/reapplyPending/_snapshotTruth/_optimisticSettled/
     _expirePending/onTruthEvent/_forEachRow 与 drawer.js 的 editRename/_editPost 原体)。
     无 node 静默跳过(与 test_webui_static_dom_panel 同口径)。

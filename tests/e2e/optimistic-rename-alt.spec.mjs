@@ -110,12 +110,12 @@ for (const skin of SKINS) {
       const item = ctxItemById(page, 'rename');
       await expect(item).toBeVisible({ timeout: 5_000 });
       await item.click();
-      const dlg = page.locator('.modal.rename-dialog');
+      const dlg = page.locator('.modal.dlg-modal.is-wide');
       await expect(dlg).toBeVisible();
-      await dlg.locator('.modal-field input').fill(newName);
+      await dlg.locator('.dlg-fields .dlg-in').fill(newName);
       // t0 钉在确认按钮的 click 事件(捕获阶段, armClick 同款: 不含鼠标开销) —— 乐观补丁
       // 在这条链路里同步贴上, 采样出的「新名首现时刻」就是纯前端侧的当帧数字。
-      const okBtn = dlg.locator('.modal-actions .bt.primary');
+      const okBtn = dlg.locator('.dlg-actions .bt.primary');
       await okBtn.evaluate((el) => el.addEventListener('click', () => {
         window.__rn.t0 = performance.now();
       }, { capture: true, once: true }));
@@ -156,10 +156,10 @@ for (const skin of SKINS) {
       const item2 = ctxItemById(page, 'rename');
       await expect(item2).toBeVisible({ timeout: 5_000 });
       await item2.click();
-      const dlg2 = page.locator('.modal.rename-dialog');
+      const dlg2 = page.locator('.modal.dlg-modal.is-wide');
       await expect(dlg2).toBeVisible();
-      await dlg2.locator('.modal-field input').fill(oldName);
-      await dlg2.locator('.modal-actions .bt.primary').click();
+      await dlg2.locator('.dlg-fields .dlg-in').fill(oldName);
+      await dlg2.locator('.dlg-actions .bt.primary').click();
       await expect.poll(async () => (await nameText.textContent()) || '', {
         message: '收尾: 行名还原成原名(桩保真)', timeout: SETTLE_BUDGET,
       }).toBe(oldName);
