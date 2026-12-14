@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>整组移动模块设计诊断与重构边界设计</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="relocate-module-design-diagnosis">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-14-2303">
+<meta name="doc-updated" content="26-12-14-2303">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="memory-bank/issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: relocate-module-design-diagnosis</div>
+<h1>整组移动模块设计诊断与重构边界设计</h1>
+<p class="lede">本篇只回答: 整组移动模块的设计哪里坏了、重构后边界应该长什么样——诊断与两套备选边界方案, 不写实施步骤。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-14-2303 · <b>doc-updated</b> 26-12-14-2303 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户请求「用 module-design-diagnosis 对整组移动模块重构 + grilling」; 经两轮 grilling 锁定 D0 范围与四项约束（见 §01）。
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<p><strong>这组模块的设计病不在某个 bug, 而在判据的"来源"与"消费"没有真正分层。</strong> 删链门/添加预检有权威判据 <code>alias_dependency_of</code>（纯函数）, 但消费它的三个面仍各自组装判据入参——其中 <code>relocate_exec.py:2157</code> 手拼 <code>job_view</code>, 第 4 踩的根因就是 <code>relocate_foreign.py:575</code> 曾在此硬编码 <code>alias_kind="dir"</code>。而 foreign 面在第 6 踩后被拆成第二个独立权威 <code>foreign_same_group_of</code>（<code>relocate_units.py:1978</code>）——同一"同组/依赖"语义长出两个权威, 正是信息泄漏的典型症状。重构方向是: 把判据藏进一个深模块、把"事实采集"推给调用方、让接缝落在事实入口; 同时正视两个权威的统一边界, 而不是再合成一条流程（那只是换一种时间分解）。</p>
+
+<p class="aside">D0 范围与约束（两轮 grilling 拍板, 作为本篇前提）:<br>
+① 兑现门: 该组仍在持续加 foreign/分组/chain 特性, 同一判据会继续被改, 重构有兑现者（证据见 §02 热点）。<br>
+② 范围 B: 主体 <code>core/modules/relocate_*.py</code> 九个文件, 接缝纳入 <code>infra/versioning.py</code> 与 <code>webui/relocate_chain.py</code>; 不扩到 traffic/ops。<br>
+③ 三条病灶成立（见 §02）。<br>
+④ 硬约束: 纯逻辑/边界重构, 不动 state 格式与 <code>alias_kind</code> 词表; 前 6 次复发已用 schema 迁移清过账, 再靠迁移只会掩盖判据病。</p>
+
+<p>推荐方案 <strong>A: 裁决对象深模块</strong>（§03）; 方案 B 作为对照与"若事实构造漂移仍是首因"时的升级路径。明确不做的事见 §06; D3 自查与仍存疑见 §07。</p>
+
+<h2><span class="no">§02</span>证据快照</h2>
+
+<h3>热点与复发（scope 与兑现门的事实）</h3>
+<table>
+<thead><tr><th>信号</th><th>数据（取证 2026-12-14 23:00 UTC+8）</th><th>命令</th></tr></thead>
+<tbody>
+<tr><td>relocate issue 文档</td><td>57 个（<code>memory-bank/issues/</code> 文件名含 relocate）</td><td><code>ls memory-bank/issues/ | grep -ci relocate</code></td></tr>
+<tr><td>fix 占比</td><td>近 80 提交中 20 条标题命中修复类词（fix / 修复 / 根治 / 误告警 / 复发 / bug / 🐛）触碰该组</td><td><code>git log -80 --oneline -- 'src/auto_qb/core/modules/relocate_*' | grep -c -E 'fix|修复|根治|误告警|复发|bug|BUG|🐛'</code>（字面 fix 仅 2 条）</td></tr>
+<tr><td>变更热点</td><td><code>relocate_exec.py</code> 3379 行 / 61 提交, <code>relocate_units.py</code> 2681 行 / 50 提交, <code>relocate_mod.py</code> 1028 行 / 48 提交（近 80）</td><td><code>git log -80 --oneline -- &lt;file&gt; | wc -l</code></td></tr>
+<tr><td>同批多文件改动</td><td><code>b9a8682e4</code> 触 2 个 relocate 源文件（foreign/units）+ versioning.py + 7 个测试（6 relocate + 1 versioning）; <code>14819314d</code> 触 exec/foreign/units 3 源文件 + 8 测试</td><td><code>git show --pretty=format: --name-only &lt;sha&gt; | grep -E '\.py$'</code></td></tr>
+<tr><td>复发标记</td><td><code>b9a8682e4</code> 提交题「第6踩」; <code>versioning.py:31</code> 记 v4/v5 两次为 foreign mismatch 迁账</td><td><code>git log --oneline -40</code></td></tr>
+</tbody>
+</table>
+
+<h3>病灶 1 · 判定按流程阶段切碎, 同一判据多处落地</h3>
+<p><strong>透镜</strong>: 时间分解 + 信息泄漏 + 变更放大（Ousterhout 第 2/5 章）。<strong>现象 → 证据 → 后果</strong>:</p>
+<ul>
+<li>文件按阶段命名: <code>relocate_plan / probe / exec / lifecycle / proof / foreign / units</code>（<code>find src/auto_qb/core/modules -name 'relocate_*'</code>）。</li>
+</ul>
+<p>删链门/添加预检的权威判据 <code>alias_dependency_of</code> 定义在 <code>relocate_units.py:2453</code>, 消费点三处散落: <code>relocate_units.py:1629</code>(evaluate_add, 传真实 job + <code>(name,)</code> 作清单)、<code>:2668</code>(chain_gate_hits, 传 job 或 None)、<code>relocate_exec.py:2157</code>(_chain_gate_deps, 手拼 <code>job_view</code>)。三处各自组装入参, 形状不同。另有 <code>foreign_gate_passes</code>（<code>relocate_units.py:2043</code>）在第 6 踩后拆出<strong>第二个独立权威</strong> <code>foreign_same_group_of</code>（<code>:1978</code>）, 不再消费 <code>alias_dependency_of</code>（注释见 <code>:2076-2087</code>）——同一"同组/依赖"语义两个权威并存。</p>
+<p><strong>后果</strong>: 改一处漏一处, 六次复发; 两个权威对同一语义口径不一致时要靠 state schema v4→v5 清账收尾（第 6 踩即清理 foreign 存量误告警）, 判据来源的分裂没被修。</p>
+<p class="aside"><b>出处</b>: Ousterhout《A Philosophy of Software Design》第 2 章 (Modularity / Change Amplification) 与第 5 章 (Information Leakage)。</p>
+
+<h3>病灶 2 · 边界说不出隐藏的秘密, 判定与数据形态混装</h3>
+<p><code>RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseModule)</code>（<code>relocate_mod.py:51</code>）按生命周期阶段组合, 是典型的时间分解切法。<code>relocate_units.py</code> 2681 行内同时放纯判定（<code>:2453</code>）、job 形态（<code>:746</code>）、快照（<code>:1940</code>）、文本常量与相位表; 模块 docstring 声称"本文件只收集事实"（<code>relocate_mod.py:23</code>）与实际不符。问"这个模块隐藏哪个决策"答不出, 删除测试分不清谁在干活。出处: Ousterhout 第 4/7 章（深模块/浅模块）、Parnas 1972（信息隐藏）。</p>
+
+<h3>病灶 3 · 别名语义靠隐式词表与跨文件约定, 改了不知会坏哪里</h3>
+<p><code>form ∈ {dir,file,direct}</code> 与 <code>job.alias_kind</code> 的对应散布在 <code>relocate_units.py:2498</code>（<code>{"dir_alias":"dir","file_links":"file"}</code>）、<code>relocate_exec.py:3044</code>（<code>_form_of_alias_kind</code>）、<code>relocate_foreign.py:580-601</code>（手拼 view）三处; 第 4 踩就是其中一处硬编码。跨文件无 import 关系却共享"dir/file/direct → dir_alias/file_links → plan.form"三层词表。出处: Page-Jones / Khononov 的 connascence of meaning/value; Ousterhout 第 2 章 unknown unknowns。</p>
+
+<h2><span class="no">§03</span>重构设计: 两套备选边界（Design It Twice）</h2>
+<p class="aside">两方案共用的隐藏秘密（Q5 锚点）: 组别/别名依赖判据——"一个落点与别名作用域是什么关系, 该判 depends / actual_path / reason_code"。共用的替换路径（Q7）: branch by abstraction + parallel change, 新旧并存对拍后切换, 旧路径留一版再删, 删除动作已入池 <code>issue 26-12-14-2303</code>。两方案的差别在<strong>边界切在哪、事实采集归谁</strong>。</p>
+
+<h3>方案 A（推荐）· 裁决对象深模块</h3>
+<table>
+<tbody>
+<tr><th style="width:22%">职责一句话</th><td>一个模块只做一件事: 把"纯事实"翻译成结构化裁决 <code>{depends, form, actual_path, reason_code}</code>。</td></tr>
+<tr><th>隐藏的秘密</th><td>落点与别名作用域的关系真值表（direct 恒 False; dir 的 landing-in-anchor / 等值兄弟 / 清单不可得保守 True; file 的交集判据）。这是唯一会反复被改的业务决策。</td></tr>
+<tr><th>接口</th><td>入口 <code>judge(facts: VerdictFacts) -&gt; Verdict</code>。<code>VerdictFacts</code> 是不可变 dataclass, 字段全是纯事实: <code>form ∈ {"dir","file","direct"}</code>（具名类型, 不接受裸字符串）、<code>anchor</code>、<code>landing</code>、<code>alias_paths</code>、<code>files: Optional[Sequence[str]]</code>（None = 不可得）、<code>job_present: bool</code>。<br>
+<strong>不变式</strong>: 不触盘 / 不读 qB / 不写 state; 同一 facts 恒得同一 verdict; <code>actual_path</code> 仅真重定向面非空。<br>
+<strong>错误模式</strong>: 不可判定一律保守 <code>depends=True</code>（宁拦勿漏）, 用 <code>reason_code</code> 说明, 不静默吞。<br>
+<strong>顺序约束</strong>: 调用方先采齐 facts 再调用; 判据不负责取数。</td></tr>
+<tr><th>接缝位置</th><td>事实入口 = <code>VerdictFacts</code> 这一层。删链门/add 面把现在的入参组装（含 <code>view = {…}</code> 手拼）换成填 dataclass; 判据模块可用构造的 facts 单测, 不必造 qB 桩。</td></tr>
+<tr><th>依赖方向</th><td>判据模块 → 纯路径/交集小工具; 判定面 → 判据模块。判据模块不 import modules/包、qbapi、infra 的触盘对象。注意 <code>relocate_probe.py:526</code> 的延迟导入环由 <code>qbapi → modules.__init__ → relocate_mod → relocate_probe</code> 的包结构造成, 与本判据模块无关, 不把它算作本方案的收益。</td></tr>
+<tr><th>删除测试</th><td>删掉它 → 三个面各自重写真值表, 复杂度搬回调用方 = 它在干真活, 该留且加深。删掉任一判定面 → 该场景消失 = 不是 pass-through。</td></tr>
+<tr><th>怎么证明行为不变</th><td>对拍: 同一输入下旧 <code>alias_dependency_of(job_view,…)</code> 与新 <code>judge(facts)</code> 的 dict 逐字段相等（含 <code>reason_code</code>）; 复用现有 relocate 测试面（65 个文件名或路径含 relocate 的 <code>.py</code> 测试, 取证命令 <code>find tests -type f -name "*.py" | grep -c relocate</code>）与 <code>test_relocate_alias_dependency.py</code> 真值表作为验证面。</td></tr>
+</tbody>
+</table>
+
+<h3>方案 B — 事实采集与判据分层（按"谁持有事实"切）</h3>
+<table>
+<thead><tr><th>维度</th><th>内容</th></tr></thead>
+<tbody>
+<tr><th>职责一句话</th><td>把"事实从哪来"和"判据怎么裁"分成两层: 采集层按来源（job 账 / qB 现场 / 文件表）各出一个 typed facts, 判据层仍是纯 <code>judge(facts)</code>。</td></tr>
+<tr><th>隐藏的秘密</th><td>两个: ① 各来源如何归一成 typed facts; ② 判据真值表。比 A 多藏一个"事实构造"的秘密。</td></tr>
+<tr><th>接口</th><td>采集层 <code>collect_job_facts(job, …) / collect_rec_facts(rec, client, …)</code> 返回同一 <code>VerdictFacts</code>; 判据层接口同 A。<strong>不变式/错误模式/顺序约束</strong> 同 A, 另加: 采集失败显式产出 <code>files=None</code> 而非猜测。</td></tr>
+<tr><th>接缝位置</th><td>两处接缝: 采集层与判据层之间（typed facts）, 以及每个采集器与来源之间（来源句柄）。按 Feathers「一个 adapter 是假缝, 两个 adapter 才是真缝」, 这里的双缝是真的。</td></tr>
+<tr><th>依赖方向</th><td>采集层可依赖 qB/infra; 判据层仍纯。调用方只给来源句柄（hash / rec / client）, 不再自己拼 facts。</td></tr>
+<tr><th>删除测试</th><td>删判据层 → 四场景重写真值表; 删采集层 → 各面重新取数且出现细微差异（正是今天 bug 的来源）——两层都在干活。</td></tr>
+<tr><th>怎么证明行为不变</th><td>在 A 的对拍之上, 再对采集层做 gold-master: 录制 (来源, facts) 对, 新旧采集结果逐字段比对。</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§04</span>选型</h2>
+<p><strong>推荐 A</strong>, 理由是它精确兑现已拍板的 Q6（缝放在事实入口、调用方采集、判据纯函数）, 且改动面最小: 只收敛判定来源, 不动取数路径, 与 Q4"不动 state/词表"一致。B 把取数也收进新层, 解决的是"事实构造漂移"——第 4 踩的硬编码 dir 是其历史证据, 但它同时扩大改动面到 qB/infra 接缝, 在 57 个 issue、20 条修复类提交（计数口径见 §02）的在修模块上一次性叠加大边界迁移, 风险高于收益。</p>
+<p><strong>B 落选不等于否定</strong>: A 里调用方仍负责构造 facts, 若对拍之后仍出现"facts 构造错误"类复发, 应升级到 B（把采集也收进具名采集器）。这是一条明确的升级条件, 不是折中。</p>
+
+<h2><span class="no">§05</span>与原型的对应（行为不变的具体锚点）</h2>
+<p>三个消费 <code>alias_dependency_of</code> 的判定面与它们在 A 下各自要填的 <code>VerdictFacts</code>（foreign 面另列）:</p>
+<table>
+<thead><tr><th>判定面</th><th>现状（取证 23:03）</th><th>改为</th></tr></thead>
+<tbody>
+<tr><td>add 对话框</td><td><code>relocate_units.py:1629</code> 传真实 job + <code>(facts.name,)</code> 作清单</td><td>由调用方据 job 填 form/anchor/alias_paths/files</td></tr>
+<tr><td>删链门</td><td><code>relocate_exec.py:2157</code> hand-build <code>job_view</code>, 按 kind 决定传清单或 None</td><td>同上, 不再拼 view 字典</td></tr>
+<tr><td>链命中候选</td><td><code>relocate_units.py:2668</code> <code>job=None</code> 走几何并列面</td><td><code>job_present=False</code> 显式进入不变式分支</td></tr>
+<tr><td>foreign 预筛</td><td>第 6 踩后已拆独立权威 <code>foreign_same_group_of</code>（<code>relocate_units.py:1978</code>）, 经 <code>foreign_gate_passes</code>（<code>:2043</code>）消费, 不再走 <code>alias_dependency_of</code>; 第 4 踩的硬编码 dir 旧路径已退役</td><td>作为"同组/依赖语义有两个权威"的证据纳入诊断; A 方案不直接改它, 统一边界属后续决策（见 §07 存疑）</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§06</span>明确不做什么</h2>
+<ul>
+<li>不动 state schema 与 <code>alias_kind</code> 词表（Q4）; 不靠一次 schema 迁移掩盖判据病。</li>
+<li>不把三个判定面合并成一条"统一流程"——那是换一种时间分解, 会让每个决策被更多阶段共享。</li>
+<li>不为假想的第二种 qB 实现造 adapter（Feathers 失败模式）; A 只有一个真实现, 接缝靠 typed facts 的可注入性成立。</li>
+<li>不写实施步骤（分几个提交、先改哪个文件、PR 多大）。用户已明确本轮只出报告, 实施计划下一轮定。</li>
+<li>不扩到 traffic/ops 模块与 <code>grouping_mod.group_key_of</code>（范围 B 之外）。</li>
+</ul>
+
+<h2><span class="no">§07</span>D3 自查与仍存疑</h2>
+<h3>自查（拿诊断透镜回检方案 A）</h3>
+<ul>
+<li><strong>时间分解</strong>: A 按"判据是什么"切, 不按 plan/probe/exec 阶段切; 原 7 个阶段文件仍承担各自流程职责, 判据从它们中搬出而非被它们瓜分。通过。</li>
+<li><strong>信息泄漏</strong>: 判据来源收敛到一句 <code>judge</code>; 残留风险是"facts 构造仍在调用方"——这是 Q6 的明确取舍, 由 typed <code>form</code> 字段（不接受裸字符串）与对拍测试兜底, 剩余风险写进仍存疑。</li>
+<li><strong>浅模块</strong>: <code>judge</code> 小接口大真值表 = 深模块; <code>VerdictFacts</code> 是数据不是行为, 不构成 classitis。通过。</li>
+<li><strong>删除测试</strong>: §03 各方案表已逐模块过。通过。</li>
+<li><strong>接口检查项</strong>: 类型签名 + 不变式 + 错误模式 + 顺序约束已在 §03 逐项写出; 接口可当测试面（构造 facts 即可驱动）通过。</li>
+<li><strong>出处</strong>: 每条结论挂概念与出处——时间分解/信息泄漏/深模块/Design It Twice 出 Ousterhout《A Philosophy of Software Design》第 2/4/5/7/8/11 章; 信息隐藏出 Parnas 1972; 接缝/删除测试出 Feathers《Working Effectively with Legacy Code》与 mattpocock/codebase-design; connascence 出 Page-Jones / Khononov; 热点出 Tornhill《Your Code as a Crime Scene》。<span class="wr">自研假设</span>: 「事实入口」这一接缝的具体命名与字段形状是本次自研组合（Feathers seam + interface-is-test-surface 的落地）, 现有框架不给字段名, 已按 §03 写清为什么这样定。</li>
+</ul>
+<h3>仍存疑</h3>
+<ul>
+<li>65 个路径含 relocate 的 <code>.py</code> 测试里哪些可直接做对拍输入、哪些需补构造 facts, 属于实施面清点, 本报告不展开。</li>
+<li><strong>两个权威是否要统一</strong>: 第 6 踩把 foreign 拆成独立权威 <code>foreign_same_group_of</code> 并明确"不再复用删链门权威"。这是有意解耦（删链安全要保守 depends=True, foreign 要精确同组）, 还是信息泄漏的残留, 需业务拍板; A 方案不预设答案, 不把两者强行合并。</li>
+<li><code>qbapi._relocate_delete_blocked</code> 的 D16 消费面在范围 B 之外, 切换时需纳入对拍验证面才能证明全链路行为不变。</li>
+<li>A 的残留风险（facts 构造错误）是否最终要升级到 B, 由对拍结果和第 7 次是否复发决定; 本期不下结论。</li>
+<li>Q7 的"旧路径留一版再删"已挂 issue <a href="../issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html">26-12-14-2303-refactor-relocate-legacy-verdict-cleanup</a>, 避免并存变永久双份。</li>
+</ul>
+
+</div>
+</body>
+</html>

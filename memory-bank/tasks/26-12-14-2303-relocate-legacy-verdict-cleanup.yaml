@@ -1,0 +1,15 @@
+key: relocate-legacy-verdict-cleanup
+topic: relocate-legacy-verdict-cleanup
+plan: ''
+issues:
+- memory-bank/issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-14 23:03
+events: []
+hold: ''
+checksum: afdfa6316568e08223ccdd6b78852f0ab4242226db5fbd213f4476d2f42536a7
