@@ -11,5 +11,10 @@ events:
   step: ''
   from: ''
   to: 新建 module-design-diagnosis 技能四文件(193行), 评审 0 发现
+- time: 2026-12-15 00:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 技能补 6 条防自欺规则(先读代码自己的理由/透镜覆盖表/病灶-对策映射表/调用方负担对比/Design It Twice 非超集/数量声明附命令); 报告追加 §08 勘误 E1-E6 并 kb.bump R1; 评审 r2 3 条 minor/nit 全修
 hold: ''
-checksum: 4d6d735fcfd7288782cb053b60fc5744d46b6f1c42e176f97a7ac1886a7bfa93
+checksum: 997e6cff4c1f0662f68f74c0935cf346789f317572d438d9200f92a9563893ef

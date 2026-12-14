@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="relocate-module-design-diagnosis">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-14-2303">
-<meta name="doc-updated" content="26-12-14-2303">
+<meta name="doc-updated" content="26-12-15-0030">
 <meta name="doc-refs" content="">
 <meta name="doc-see" content="memory-bank/issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html">
 <style>
@@ -76,7 +76,7 @@
 <h1>整组移动模块设计诊断与重构边界设计</h1>
 <p class="lede">本篇只回答: 整组移动模块的设计哪里坏了、重构后边界应该长什么样——诊断与两套备选边界方案, 不写实施步骤。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-14-2303 · <b>doc-updated</b> 26-12-14-2303 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-14-2303 · <b>doc-updated</b> 26-12-15-0030 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户请求「用 module-design-diagnosis 对整组移动模块重构 + grilling」; 经两轮 grilling 锁定 D0 范围与四项约束（见 §01）。
 </div>
 
@@ -195,6 +195,59 @@
 <li><code>qbapi._relocate_delete_blocked</code> 的 D16 消费面在范围 B 之外, 切换时需纳入对拍验证面才能证明全链路行为不变。</li>
 <li>A 的残留风险（facts 构造错误）是否最终要升级到 B, 由对拍结果和第 7 次是否复发决定; 本期不下结论。</li>
 <li>Q7 的"旧路径留一版再删"已挂 issue <a href="../issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html">26-12-14-2303-refactor-relocate-legacy-verdict-cleanup</a>, 避免并存变永久双份。</li>
+</ul>
+
+<h2><span class="no">§08</span>勘误（26-12-15 复核）</h2>
+<p class="aside">复核方式: 逐条回查源码与 git(HEAD <code>552e70d3</code>)。下列为需更正或降级的内容; §01–§07 正文保留原样以便对照, 冲突处以本节为准。</p>
+
+<h3>E1（主结论更正）· "两个权威 = 信息泄漏"不成立, 第 6 踩因果写反</h3>
+<p>原文 §01 与 §02 病灶 1 称 <code>foreign_same_group_of</code> 是"同一同组/依赖语义长出的第二个权威, 信息泄漏的典型症状", 并把证据指向 <code>relocate_units.py:2076-2087</code>。该函数 docstring(<code>relocate_units.py:1986-1988</code>)原文为: 与删链门依赖权威 <code>alias_dependency_of</code> 是<strong>两个不同语义</strong>——后者是安全决策(清单不可得保守计依赖, 漏拦=误删数据), 前者是识别决策(按内容根 + 文件名精判, 保守=误告警噪音); 原文引用的 2076-2087 位于 <code>foreign_gate_passes</code> 体内: 2076-2080 是复述同一结论的行内注释, 2081-2087 是读取 plan 并调用 <code>foreign_same_group_of</code> 的代码。修复提交 <code>b9a8682e4</code> 正文写明: 第 6 踩根因是 foreign B1 仍走删链门权威 <code>alias_dependency_of</code> 的空清单保守兜底, 把旧路径异名兄弟全放进 D4 反复误报; 取舍是拆出独立权威, "foreign 与删链门判据彻底解耦, 两面不再互相牵制"。</p>
+<p><strong>更正</strong>: 第 6 踩的病是<strong>错共享</strong>(把安全决策的保守默认当成识别判据), 修法是<strong>拆分</strong>; 原文把因果写反。撤回"两个权威并存 = 信息泄漏"这一表述, 不再作为病灶 1 的证据; 两函数判的是两个决策、保守方向相反, 不构成判据副本。§07「仍存疑」第 2 条相应收口: 已由代码 docstring 与提交正文说明为有意解耦, 不属于待业务拍板的存疑项。</p>
+<p><strong>仍成立的部分</strong>: 病灶 1 前半——三个消费点各自组装 <code>alias_dependency_of</code> 入参(<code>units.py:1629</code> 传真实 job + <code>(name,)</code>、<code>:2668</code> 传 job 或 None、<code>exec.py:2157</code> 手拼 <code>job_view</code>)——属实, 变更放大成立。§01 结论第一段应删去"同一语义长出两个权威"一句后阅读。</p>
+
+<h3>E2（设计缺陷）· 方案 A 与病灶 3 及深模块判据冲突, §07「浅模块 通过」撤回</h3>
+<p>方案 A 的接口要求调用方填 <code>VerdictFacts</code> 的 <code>form / anchor / landing / alias_paths / files / job_present</code>(§05: "由调用方据 job 填 form/anchor/alias_paths/files")。这意味着:</p>
+<ul>
+<li><code>alias_kind -&gt; form</code> 的映射从权威内部外推到三个判定面, 与病灶 3(该映射是 connascence of meaning, 应单点)方向相反;</li>
+<li><code>anchor = scope or src</code>、<code>landing = _join(save_path, name)</code> 的路径几何也从权威移到调用方;</li>
+<li>现状调用方只传 <code>(job, save_path, name, files)</code> 四参, A 下要填六个字段并保证填对——不满足 design.md 方法 7 "调用方要记住的事是否比旧设计少", 深模块判据不成立。</li>
+</ul>
+<p><strong>更正</strong>: §07「浅模块: ...通过」改为「待重做」。A 若保留, 必须补一个<strong>单一的 facts 构造入口</strong>(三个判定面不得各自映射/算几何); 否则应改采 B 的采集层, 或另出方案。§04 推荐结论在修正这一点前不可直接进入实施。</p>
+
+<h3>E3（对账缺失）· 三条病灶只有部分有对策, D3「全项通过」不成立</h3>
+<table>
+<thead><tr><th>病灶</th><th>方案 A/B 中的对策</th><th>判定</th></tr></thead>
+<tbody>
+<tr><td>病灶 1 · 入参组装散落</td><td>typed facts 入参</td><td>部分关闭(见 E2 的残留)</td></tr>
+<tr><td>病灶 1 · 两个权威并存</td><td>无(A 不直接改)</td><td>撤回(见 E1)</td></tr>
+<tr><td>病灶 2 · units 混装 / RelocateModule 按生命周期 Mixin 组合</td><td>无。<code>judge</code> 搬走后 units 仍含 job 形态、快照、文本常量、相位表, 四个 Mixin 加 BaseModule 的继承原样保留</td><td>未处理</td></tr>
+<tr><td>病灶 3 · 别名词表散落</td><td>typed form 字段</td><td>反向恶化(见 E2)</td></tr>
+</tbody>
+</table>
+<p>另: "时间分解"指控只凭文件名(plan/probe/exec/lifecycle/proof)成立, 未按透镜要求逐文件回答"它藏了哪个决策"——<code>relocate_proof</code>、<code>relocate_probe</code> 是否各藏一个真决策未验证; 且设计保留全部阶段文件, 等于该指控未被兑现。§07 自查「时间分解 通过」应改为「未验证/部分成立」。</p>
+
+<h3>E4（计数更正）· 病灶 3 的词表映射至少五处, 不是三处</h3>
+<ul>
+<li><code>relocate_units.py:2498</code> <code>{"dir_alias":"dir","file_links":"file"}.get(_job_form(job))</code></li>
+<li><code>relocate_units.py:896</code> 同类映射(原文漏)</li>
+<li><code>relocate_exec.py:3044</code> <code>_form_of_alias_kind</code>(<code>alias_kind -&gt; form</code>)</li>
+<li><code>relocate_exec.py:3041</code> <code>_alias_kind_of_form</code>(<strong>反向</strong> <code>form -&gt; alias_kind</code>, 原文漏)</li>
+<li><code>relocate_foreign.py:580-601</code> 手拼 view</li>
+</ul>
+<p>检索命令(实测输出): 字面映射 <code>grep -rn 'dir_alias.*dir' src/auto_qb/core/modules/relocate_*.py</code> → <code>exec.py:3041</code>(反向 <code>_alias_kind_of_form</code>)、<code>units.py:896</code>、<code>units.py:2498</code>(另 <code>exec.py:3046</code> 为注释); 具名常量映射 <code>grep -n '_form_of_alias_kind' src/auto_qb/core/modules/relocate_exec.py</code> → <code>1006</code>(武装收尾调用点) 与 <code>3044</code>(定义), 其 <code>3049</code> 行以 <code>ru.FORM_*</code> 常量返回而非字面 dict; 手拼 view <code>grep -n 'view = {' src/auto_qb/core/modules/relocate_foreign.py</code> → <code>580</code>。病灶 3 比原文所述更重, "三处"计数作废。</p>
+
+<h3>E5（方法质量）· Design It Twice 的两个方案是超集关系</h3>
+<p>方案 B = A 的判据核心 + 采集层, B 是 A 的超集, 差别在范围而非边界切法; 严格说只做了一个设计。按技能「备选不得互为超集/子集, 至少一个挑战推荐方案前提」, 应另出一个边界切法不同的方案。</p>
+
+<h3>E6（范围交代缺失）· 纳入范围的两个文件在设计里没有处置</h3>
+<p>D0 范围纳入的 <code>infra/versioning.py</code> 与 <code>webui/relocate_chain.py</code> 在方案 A/B 里无对应动作, 也未进 §07「仍存疑」(该节的 D16 条目指 <code>qbapi._relocate_delete_blocked</code>, 与这两文件无关)。正文引用的 Q4–Q7 已在各引用处复述内容(§03 Q5/Q7、§04 Q4/Q6、§06 Q4、§07 Q7), 此项无误。</p>
+
+<h3>复核确认无误的部分</h3>
+<p>9 个 relocate 文件 / 10862 行; issue 57 个(加本篇伴随 issue 现 58); 近 80 提交修复类 20 条; exec 61 / units 50 / mod 48 提交; 含 relocate 的测试文件 65 个; <code>b9a8682e4</code> 文件集一致; 文中引用的行号(<code>units:2453/1629/2668/2043/1978/2498/746/1940</code>、<code>exec:2157/3044</code>、<code>foreign:575/580</code>、<code>mod:23/51</code>、<code>probe:526</code>、<code>versioning:31</code>)全部对得上; 格式与纪律(透镜+证据+出处、自研假设、不做什么、仍存疑)合规。</p>
+
+<h2><span class="no">§09</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R1 · 26-12-15-0030</span> 追加 §08 勘误: E1 撤回两权威=信息泄漏(第6踩因果写反) / E2 方案A与病灶3及深模块判据冲突 / E3 病灶-&gt;对策对账缺失 / E4 词表映射至少五处 / E5 Design It Twice 超集 / E6 纳入范围的 versioning.py 与 relocate_chain.py 在设计里无处置且未入存疑</li>
 </ul>
 
 </div>
