@@ -15,9 +15,9 @@ steps:
   evidence: 'S1 骨架与口径完成: S1a 静态分片/样式/四皮肤登记+令牌(27d87b6a), S1b JS 行为层视图模型/回执 helper/登出哨兵+电池(24969f5a), S1c 投递层口径统一+D13/D14 消费者(91f86d38); 每批均合规评审(检 3/3 修 3 轮 2 / 检 3/3 修 3 轮 2 / 检 0/0 零发现), test.full 各批全绿(见 kb.baseline), 三笔本地提交 rebase 合入 develop 线性'
   updated: 2026-12-14 11:23
 - id: s2-high-risk
-  state: open
-  evidence: ''
-  updated: 2026-12-13 16:56
+  state: done
+  evidence: 'S2 四批完成: 5e3b8262/60a880d3/3cba446a8/0919f762; 各批评审闭合(检 6/6+5/5+3/4+2/2, 修 6+5+3+2, 入池 0), 批 B r2 零新增, 接缝终审零发现; test.full 全绿(见 kb.baseline); 本地 develop rebase 至 0919f762 线性, 未推送'
+  updated: 2026-12-14 19:30
 - id: s3-confirm
   state: open
   evidence: ''
@@ -136,5 +136,15 @@ events:
   step: ''
   from: ''
   to: 'S2-C 批 B 评审收口: r1 双面貌试检 2/2(major 1 + minor 1)全修, F1 后端 to_receipt 补 reason 机器键(前端不回退中文键), F2 锁三态补 prune/选择集判别; r2 双复评闭合 2 新增 0 零回退; 862 行 基 1414f819b330 派发 2; test.full 全绿(见 kb.baseline)'
+- time: 2026-12-14 19:30
+  command: kb.step
+  step: s2-high-risk
+  from: open
+  to: done
+- time: 2026-12-14 19:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2 收口: 接缝终审零发现(回执机器键/SOURCE_DELETE_FAILED/D11/D12+D32/D30/结构化骨架/计划事实七面对齐), s2-high-risk 标 done, 本地 develop rebase 至 0919f762 线性, 待用户提交指令不推送'
 hold: ''
-checksum: 7adfb9adc7dc1c478703ae29283416948602c7b0af6218fd21d9377e79b26a99
+checksum: e15486f5001a32b64b596df7d1edafed44c6aaca3352206c380d733dff3cc8c0
