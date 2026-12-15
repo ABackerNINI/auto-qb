@@ -55,3 +55,4 @@
 {"query": "引文 修复 消失 refute", "class": "kb", "time": "2026-12-14T11:34:49+08:00"}
 {"query": "重跑 收尾 ingest 引文", "class": "ops", "time": "2026-12-14T11:34:50+08:00"}
 {"query": "同内容根 mismatch 兄弟目录 误告警 foreign scope src 平铺", "class": "backend", "time": "2026-12-14T20:15:52+08:00"}
+{"query": "agent 命令进程 建符号链接 特权 提权 UAC", "class": "ops", "time": "2026-12-15T17:10:00+08:00"}

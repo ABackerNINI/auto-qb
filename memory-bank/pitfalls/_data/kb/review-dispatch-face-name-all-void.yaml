@@ -1,0 +1,65 @@
+id: review-dispatch-face-name-all-void
+class: kb
+title: '评审派遣把全能档面名凭直觉写成 all: 证据件面名与派遣单 FACES 行不符即整轮作废(D10 前 verify 找 pre-<面名>.txt 判「缺开工自检证据」, 现行 finalize 查 inbox/findings-<面名>.json 判该面没交件; 零发现轮同样作废), 按 FACES 逐字换轮重派恢复'
+triggers:
+  - 面名凭直觉填 all
+  - 全能档面名
+  - 派遣单 FACES 行
+  - pre-all.txt
+  - findings-all.json
+  - 缺开工自检证据
+  - 零发现轮同样作废
+  - 面名不符整轮作废
+  - 换轮重派恢复
+  - 全能档也是正确性
+  - 证据文件名面名不对
+tags:
+  - kb-cli
+  - false-signal
+  - drift
+trigger: |
+  review.dispatch 开评审轮时, 把全能档(单面)的面名凭直觉写成 all —— 证据件落在 pre-all.txt /
+  findings-all.json, 而派遣单顶部 FACES 行给的是具名面(如「正确性」)。**2026-12-14 D10 前后判红点不同、
+  失效形态相同**: D10 前 review.dispatch.verify 按派遣单 FACES 行的具名面找 pre-<面名>.txt, 找不到就判
+  「缺开工自检证据」整轮作废; 现行(开工自检已退役)由 review.finalize 按台账 runs.<N>.faces 查
+  r<N>/inbox/findings-<面名>.json, 面名不符即该面「没交件」, 整轮作废。零发现轮(本可算绿)同样会
+  因面名不符被作废, 不是「没发现就没有证据」。
+diagnose: |
+  D10 前 post 输出「缺开工自检证据」并使该轮 void; 现行 finalize 输出该面「没交件」并使该轮 void。两种
+  情况下 reviewer 其实都干了活, 只是文件名里的面名与派遣单不符 —— 先读派遣单顶部的 FACES 行核对, 不要
+  急着怀疑 reviewer 没做开工自检。关键: 零发现轮(本可算绿)同样会因面名不符被作废。判别要点: 证据件文件名
+  是 pre-all.txt / findings-all.json 这类自造面名, 而 FACES 行写的是具名面(全能档也是「正确性」); 按 FACES
+  行逐字找 pre-<面名>.txt(D10 前) / findings-<面名>.json(现行) 即能对上。
+fix: |
+  不手改台账或证据文件名, 直接换轮重派: ①按派遣单 FACES 行逐字取面名(全能档也是「正确性」, 不是 all),
+  重新 review.dispatch 开新轮, 让 reviewer 按 FACES 面名交 `r<N>/inbox/findings-<FACES 面名>.json`(零发现也交
+  `[]`); **不要写 pre-<面名>.txt** —— 开工自检已于 2026-12-14 D10 退役, 现行 verify/finalize 都不读它;
+  ②旧轮留作废痕迹, 不计入评审数字; ③评审尚未进入裁决时换轮即可, 无需删批目录(与 kb.pit show
+  review-void-before-redispatch 的僵尸轮恢复不同: 那条是台账状态机卡死、可能要删批目录从零建账, 这条只是
+  面名错配)。预防: review.dispatch 开轮后第一步就读派遣单 FACES 行, 面名逐字复制进 findings 文件名;
+  「全能档 = 单面且面名『正确性』」不能靠记忆, 派遣单是单点。
+guard: null
+no_guard_reason: |
+  派遣面名是流程纪律面: 机检只在收轮侧发现面名不符并作废该轮(D10 前是 verify 判「缺开工自检证据」,
+  现行是 finalize 查不到 r<N>/inbox/findings-<面名>.json 判该面没交件), 不阻止开轮时把面名填错;
+  仓库内无守阵测试。
+recurrence_log: []
+notes: |
+  [迁移自旧 md kb/review-dispatch-face-name-void.md(2026-12-15 迁入 yaml)]
+
+  摘要: 评审 r1 轮把全能档面名写成 all(pre-all.txt / findings-all.json), post 判「缺开工自检证据」整轮
+  作废; 正确面名看派遣单 FACES 行(全能档也是「正确性」); 换轮重派可恢复, 零发现轮也会作废。
+
+  本篇只回答: 评审轮的面名为什么不能凭直觉填 all, 以及填错后整轮作废怎么恢复。
+
+  首次记录: 2026-12-06(流量图合并缝 A2 拍身份断段修复批 r1 轮, 现场 = 换轮重派, r2-r4 正常闭合)。
+  复发: 0。
+
+  注(2026-12-15 评审修订): 现场的 pre-<面名>.txt / 「缺开工自检证据」属 2026-12-14 D10 之前的口径 ——
+  开工自检已退役, 现行同一失效形态的载体是 r<N>/inbox/findings-<面名>.json 缺面(由 finalize 判该面没交件)。
+  title/trigger/diagnose/fix/no_guard_reason 已按现行口径改写, pre 措辞仅在本条历史叙事里保留。
+
+  同族: kb.pit show review-void-before-redispatch(重跑 review.dispatch 留僵尸轮 / verify 只认最新轮);
+  本条是「面名错配导致 verify 找不到证据件」, 那条是「轮次状态机顺序错误导致僵尸轮」, 两者都在
+  review.dispatch.verify 的作废面上, 但恢复路径不同(本条换轮即可, 那条可能要删 .review-cache 批目录)。
+status: open

@@ -1,0 +1,74 @@
+id: agent-cmd-symlink-privilege-uac-runas
+class: ops
+title: 'agent 命令令牌缺 SeCreateSymbolicLinkPrivilege: os.symlink 假红, 真 UAC 提权可解'
+triggers:
+  - 'agent 命令进程里 os.symlink 报 WinError 1314(客户端没有所需的特权)'
+  - 'R: 盘建符号链接报 WinError 2(系统找不到指定的文件), C: 盘报 1314'
+  - 'test.full 里 relocate_proof / git_backup / webui_relocate_chain 用例因 os.symlink fixture 整批红'
+  - 'whoami /priv 只有 5 个特权、没有 SeCreateSymbolicLinkPrivilege'
+  - 'PowerShell 工具参数 sandbox_permissions=require_escalated 提权后仍无符号链接特权'
+  - 'Start-Process -Verb RunAs 弹 UAC 后符号链接恢复'
+tags:
+  - windows
+  - sandbox
+  - access-denied
+  - false-signal
+  - pytest
+  - powershell
+trigger: |
+  在豆包工作(DoubaoWork)agent 的命令执行上下文(PowerShell 工具)里跑依赖符号链接的测试或闸门
+  (典型: test.full 的 test_relocate_proof / test_git_backup / test_webui_relocate_chain,
+  fixture 在临时目录 os.symlink 建链), 或任何 os.symlink / mklink 操作; 权限模式切到
+  「完全访问 / 无沙箱」后仍复现 —— 特权裁剪在进程令牌层, 与工具级沙箱开关无关。
+diagnose: |
+  ① 失败堆栈停在 fixture 的 os.symlink(如 tests/unit/test_relocate_proof.py 的 _link_case),
+  不是被测代码断言失败; 12 例全是同一根因, 覆盖率因失败用例未覆盖其行而掉到 99.44%(<99.5%)。
+  ② 独立探针(临时目录建 target 后 os.symlink): C: 系统 temp 报 [WinError 1314] 客户端没有所需的特权;
+  R:\Temp 报 [WinError 2] 系统找不到指定的文件。R: 是本地 NTFS 固定盘(非 subst), 提权后 R: 建链成功,
+  故 WinError 2 是同一缺权在不同卷上的表现, 不是 R: 不支持 reparse point, 别据此改 TMP 根。
+  ③ whoami /priv 只有 SeShutdown / SeChangeNotify / SeUndock / SeIncreaseWorkingSet / SeTimeZone 五项,
+  没有 SeCreateSymbolicLinkPrivilege; 令牌 Medium 完整性、Administrators 为 deny-only(UAC 过滤令牌)。
+  ④ 对照: 本机开发者模式 AllowDevelopmentWithoutDevLicense=1 已开; 真正 UAC 提权进程
+  (Start-Process -Verb RunAs)的 whoami /priv 含该特权, R: 与 C: 探针均 OK。
+  ⑤ 区分同族坑: kb.pit show alias-links-winerror-1314 是应用代码里 1314 的长路径/权限二义性;
+  kb.pit show sandbox-junction-sync-agent-skills-py-junction 与 kb.pit show side-effects-c083c8f5e2
+  是沙箱虚拟化重定向(链接被改写进 per-command sandbox-storage、命令结束即消失, 或静默落成真实目录),
+  本坑是令牌特权被裁剪导致直接抛错, 提权即恢复。
+fix: |
+  ① 先确认是本坑: whoami /priv 无 SeCreateSymbolicLinkPrivilege + os.symlink 探针 1314/2;
+  不要改测试 skip、也不要改 TMP 根去绕(C: 同样 1314, R: 的 2 也是缺权表现, 换根无效)。
+  ② PowerShell 工具的 sandbox_permissions=require_escalated 在本环境不补特权(实测令牌不变,
+  且该 shell 的 PATH 丢 uv), 别依赖它。
+  ③ 可靠解 = 真正的 UAC 提权: 写一个 CRLF+ASCII 的 .cmd 包装器, 内 set UV_FROZEN=1、把 uv 与
+  Git 的 bin 目录前置进 PATH、cd /d <仓库根>、call commands.cmd run <task> > <log> 2>&1,
+  再 Start-Process cmd.exe -ArgumentList '/c',<wrapper> -Verb RunAs -WindowStyle Hidden 拉起;
+  用户点一次 UAC「是」, 提权进程令牌即含符号链接特权, 闸门/提交在其中跑完。长任务用 detached
+  启动 + 轮询 log 与 done 标记(写退出码), 别用 -Wait 占住工具超时。
+  ④ 纯文档批次 ship.commit 会按改动切片跳过 test.full(日志 [slice] 本批未触发 test.full 闸门),
+  约 26s 即过; 只有代码类批次真正跑 test.full 时才需要提权。
+  ⑤ 提权跑完后, 用普通(非提权)只读命令复核 git log / status / ls-remote。
+guard: null
+no_guard_reason: |
+  令牌/进程层环境限制, 仓库内无法机检「agent 命令令牌是否被裁剪」; 症状由 test.full 中依赖
+  os.symlink fixture 的既有测试(relocate_proof / git_backup / webui_relocate_chain)暴露,
+  这些用例是受害者而非守阵。
+recurrence_log: []
+notes: |
+  首次落档 2026-12-15(提交 f6aadd66 当轮)。当时为「UI 设计技能下沉」纯文档计划做提交, 手动预跑
+  test.full 439s 出 12 failed / 7789 passed / 21 skipped, 覆盖率 99.44%<99.5%; 12 例分布
+  test_relocate_proof 5、test_git_backup 2、test_webui_relocate_chain 5, 堆栈均停在 fixture os.symlink。
+  环境: WIN11ATE / 分支 develop; 默认 PowerShell 工具令牌 5 特权 / Medium IL / Administrators deny-only;
+  父进程为 DoubaoWork.exe 的 AgentInfraProcess(--service-sandbox-type=none)。切到「完全访问」模式后
+  本会话 PATH 恢复为持久用户+机器 PATH(commands/uv/git 可直接解析), 但 whoami 仍无该特权、symlink 仍失败,
+  说明裁剪在进程令牌层, 与工具级沙箱开关/权限模式无关。
+  验证产物(均在 gitignore 的 .review-cache/): elev_probe.py 经 Start-Process -Verb RunAs 跑,
+  elev_probe.txt 记录 R:\Temp OK、C:\...\Temp OK、SeCreateSymbolicLinkPrivilege=True;
+  run_ship_elevated.cmd 提权跑 ship.commit, 26.2s 切片跳过 test.full, 提交推送 f6aadd66,
+  ls-remote 核对 origin/develop == 本地 HEAD。
+  关联坑: kb.pit show alias-links-winerror-1314(应用层 1314 二义性)、
+  kb.pit show sandbox-junction-sync-agent-skills-py-junction(沙箱重定向/新建即断)、
+  kb.pit show side-effects-c083c8f5e2(沙箱 os.symlink 静默落成真实目录)、
+  kb.pit show shell-env-2026-09-25(PATH 截断/旧环境块)。
+  未做的根治: 让 DoubaoWork 运行时给命令进程令牌加 SeCreateSymbolicLinkPrivilege, 或用户重新登录使
+  开发者模式授权进入令牌; 改测试 skip 或改 TMP 根均不推荐(改测试语义 / 无效)。
+status: open

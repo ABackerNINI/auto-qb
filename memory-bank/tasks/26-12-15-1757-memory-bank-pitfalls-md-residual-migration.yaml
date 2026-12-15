@@ -1,0 +1,15 @@
+key: memory-bank-pitfalls-md-residual-migration
+topic: memory-bank-pitfalls-md-residual-migration
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-15 17:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 坑档 store 旧 markdown 残余迁移随本专题入库：新增 ops 坑档 agent-cmd-symlink-privilege-uac-runas（agent 命令令牌缺 SeCreateSymbolicLinkPrivilege 致 os.symlink 假红、真 UAC 提权可解）并补 _misses.jsonl ops 遥测一行，kb 与 testing 三个旧格式 md 迁移为 _data 结构化 yaml 后删除，pitfalls 树旧 md 清零。
+hold: ''
+checksum: e3c66a14920bd09a7393ba90f3cbf0cc04c4a8ac6edb5131182995e7a31af3d7
