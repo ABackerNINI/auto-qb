@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>模块设计诊断全量扫描计划(单元切分与工作顺序)</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="module-design-diagnosis-sweep">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-16-0315">
+<meta name="doc-updated" content="26-12-16-0315">
+<meta name="doc-task-waiver" content="本计划是路由与登记文档: 扫描执行由各单元领取时的独立 task 档案承载, 状态登记在计划单元表, 计划本体不再挂 task">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+  .st { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  .st-pending { color: var(--faint); }
+  .st-doing { color: var(--warn); }
+  .st-done { color: var(--ok); }
+  .st-hold { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: module-design-diagnosis-sweep</div>
+<h1>模块设计诊断全量扫描计划(单元切分与工作顺序)</h1>
+<p class="lede">本篇只回答: 全项目模块设计诊断扫描怎么切单元、按什么顺序做、执行 agent 怎么领取与登记状态;不回答任何单一模块的诊断结论本身(那是各单元报告的事),也不做任何代码修改。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-16-0315 · <b>doc-updated</b> 26-12-16-0315 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> grilling 会话 2026-12-16(用户拍板 D1–D9);单元规模与近 90 天热度实测自 <code>src/</code>、<code>tools/</code> 与 git log
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 用 module-design-diagnosis 方法对全项目每个扫描单元各做一次模块设计诊断,最后做一次整体接缝扫描并汇总总索引。做到什么程度算成: §03 单元表 24 个单元全部到达终态(已完成 / 已取消;U17 的「复核待施工」是中间态,复核结论登记、施工落地再核后翻「已完成」),U18 出总索引报告。</p>
+<p><b>设计底线</b>(每个执行 agent 必须遵守):</p>
+<ul>
+  <li><b>只读扫描</b>: 诊断阶段不改任何代码;诊断产出是「诊断 + 重构设计」,不是实施计划。</li>
+  <li><b>范围守恒</b>: 扫描中发现的计划外缺陷一律入池 <code>memory-bank/issues/</code>(create-issue skill),不顺手修;重构设计不自动展开成实施计划,等用户挑中哪个域要动再另行 grilling。</li>
+  <li><b>报告自解释</b>: 先交代原设计意图与现有代码结构,再给诊断与方案结构;每条结论挂靠成熟概念并给出处。</li>
+  <li><b>冲突裁决</b>: 诊断结论与 <code>memory-bank/</code> 架构文档冲突时以代码为准,并回写文档(漂移回写)。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>项目主体 <code>src/auto_qb/</code> 十大包合计约 74k 行 Python(实测 74116 行);core(29.5k)内部还有 14 个注册模块与流量存储 / 采样 / 迁移三大子域;仓库顶层 <code>tools/</code> 另有 4 个互相独立的工具项目(约 20k 行)。relocate 域已完成两轮 module-design-diagnosis(<code>memory-bank/reports/26-12-14-2303</code>、<code>26-12-15-0353</code>)并按重构计划 26-12-15-2252 施工中。webui 正处高频改造期(近 90 天 861 commits,全项目最高;26-12-15-2042 弹窗返工 Open、26-12-16-0041 删除框修复 In Progress)。除 relocate 外,尚无系统性逐模块设计诊断。</p>
+<p>近 90 天提交热度(排序依据参考,非排序依据): webui 861 / core 333 / config 128 / infra 94 / hr 86 / rules 62 / torrents 58;core 内最热文件 relocate_exec 61、relocate_units 50、relocate_mod 48、traffic_sample_mod 32、ops_mod 29。</p>
+
+<h2><span class="no">§03</span>方案总览: 24 个扫描单元</h2>
+<p>切分原则: 无关模块不并扫;core 内部按域下钻;infra 18 个互不相关文件按内聚簇切三块;顶层 <code>tools/</code> 4 个独立工具各自成单元;relocate 域不重扫、只复核登记。<b>状态列是本计划的登记面</b>,取值: <span class="st st-pending">Pending</span> / <span class="st st-doing">进行中</span> / <span class="st st-done">已完成</span> / <span class="st st-hold">复核待施工</span>(仅 U17)/ 已取消,登记规程见 §04。</p>
+<table>
+<tr><th>#</th><th>单元</th><th>覆盖</th><th>规模</th><th>状态</th><th>备注</th></tr>
+<tr><td>U1</td><td>config</td><td><code>config/</code> 全部(schema/validation/models/migrations/writer/compat/impact/site_presets)</td><td>7.8k</td><td class="st st-pending">Pending</td><td>依赖根;fail-fast 契约单点</td></tr>
+<tr><td>U2</td><td>torrents</td><td><code>torrents/</code>(record/store/view/compat)</td><td>1.7k</td><td class="st st-pending">Pending</td><td>依赖根;种子快照数据层</td></tr>
+<tr><td>U3</td><td>core 内核</td><td><code>core/</code>: qbmanager/qbapi/qbclient/taskqueue/state/module</td><td>3.2k</td><td class="st st-pending">Pending</td><td>主循环/装配/单一写线程假设</td></tr>
+<tr><td>U4</td><td>流量域</td><td><code>core/</code>: traffic_store*(6)+traffic_grid+traffic_group_*(2)+traffic_limits+curves;<code>core/modules/</code>: traffic_sample_*(5)+traffic_snapshot_mod+speed_curve_mod;<code>core/traffic_source/</code></td><td>~10k</td><td class="st st-pending">Pending</td><td>traffic_sample_mod 32 commits 较热</td></tr>
+<tr><td>U5</td><td>规则引擎</td><td><code>rules/</code>(expr/actions/conditions/registry)+<code>core/modules/</code>rules_mod+fuse_mod</td><td>4.3k</td><td class="st st-pending">Pending</td><td>fuse 消费前面模块服务</td></tr>
+<tr><td>U6</td><td>运维域</td><td><code>core/modules/</code>: ops_*(5)+maintenance_mod+logging_mod+notify_mod+tracker_mod</td><td>2k</td><td class="st st-pending">Pending</td><td>ops_mod 29 commits 较热</td></tr>
+<tr><td>U7</td><td>分组剧集域</td><td><code>core/modules/</code>grouping_mod+<code>core/</code>tvshows+episodes</td><td>1.6k</td><td class="st st-pending">Pending</td><td>与 hr 分组语义耦合</td></tr>
+<tr><td>U8</td><td>hr</td><td><code>hr/</code> 整包(含 adapters,adapters 仅 492 行且共享 base.py 契约)</td><td>9.3k</td><td class="st st-pending">Pending</td><td></td></tr>
+<tr><td>U9</td><td>transfer</td><td><code>transfer/</code>(验证中心,daemon worker 例外模型)</td><td>1.0k</td><td class="st st-pending">Pending</td><td></td></tr>
+<tr><td>U10</td><td>tray</td><td><code>tray/</code>(app.py)</td><td>0.6k</td><td class="st st-pending">Pending</td><td></td></tr>
+<tr><td>U11</td><td>tools(src 内)</td><td><code>src/auto_qb/tools/</code>recycle_daemon.py</td><td>1.6k</td><td class="st st-pending">Pending</td><td>迁移邻接(引用 relocate_journal),交叉参考 U17</td></tr>
+<tr><td>U12</td><td>infra 文件系统簇</td><td><code>infra/</code>: alias_fs/file_access/utils_paths/store_recovery/open_path_diag/port_owner</td><td>3.5k</td><td class="st st-pending">Pending</td><td>alias_fs 1246 行最大</td></tr>
+<tr><td>U13</td><td>infra 基础件簇</td><td><code>infra/</code>: logging/locking/clock/errors/autostart/versioning/notify</td><td>1.7k</td><td class="st st-pending">Pending</td><td></td></tr>
+<tr><td>U14</td><td>infra 解析簇</td><td><code>infra/</code>: utils/utils_parse</td><td>1.4k</td><td class="st st-pending">Pending</td><td></td></tr>
+<tr><td>U15</td><td>webui 后端</td><td><code>webui/</code>: server/+commands_*/runtime_*/views_*/module/tool_client/relocate_chain</td><td>~9k</td><td class="st st-pending">Pending</td><td>排最后,见 D5</td></tr>
+<tr><td>U16a</td><td>webui static 框架面</td><td><code>webui/static/shared/</code> 其余全部文件(框架与状态面: app/state/polling/drawer/drawer_templates/dialogs/shortcuts_engine/ui_feedback/columns_grid 等)</td><td>~34.5k</td><td class="st st-pending">Pending</td><td>规模最大,必要时分次扫描并记「进行中」</td></tr>
+<tr><td>U16b</td><td>webui static 视图与图表面</td><td><code>webui/static/shared/</code>: config_*/config_editor/add_torrent/qb_traffic_chart(4893 行);atlas/console/flux/fx/prism 五目录</td><td>~21k</td><td class="st st-pending">Pending</td><td>与 U16a 合计恰为 static 全量 55.4k</td></tr>
+<tr><td>U16c</td><td>webui static 整体轮</td><td>跨目录接缝: shared↔atlas/console/flux/fx/prism↔后端 truth 通道</td><td>-</td><td class="st st-pending">Pending</td><td>必须在 U16a、U16b 完成后</td></tr>
+<tr><td>U17</td><td>迁移域复核</td><td><code>core/modules/</code>relocate_*(9)+<code>core/</code>fastresume+<code>infra/</code>relocate_journal+bt_backup_probe+<code>webui/</code>relocate_chain+views_relocate+<code>server/routes/</code>relocate_chain</td><td>~13k</td><td class="st st-pending">Pending</td><td><b>不重扫</b>;登记见 §04 复核登记表</td></tr>
+<tr><td>T1</td><td>tools/etw-lan-bucket</td><td>顶层 <code>tools/etw-lan-bucket/</code>(C++,vendor/krabs 排除)</td><td>小</td><td class="st st-pending">Pending</td><td>独立项目</td></tr>
+<tr><td>T2</td><td>tools/global-traffic-monitor</td><td>顶层 <code>tools/global-traffic-monitor/</code>(自带 src/tests/uv.lock)</td><td>14k</td><td class="st st-pending">Pending</td><td>独立项目</td></tr>
+<tr><td>T3</td><td>tools/qb-crash-capture</td><td>顶层 <code>tools/qb-crash-capture/</code></td><td>0.3k</td><td class="st st-pending">Pending</td><td>独立项目</td></tr>
+<tr><td>T4</td><td>tools/sim</td><td>顶层 <code>tools/sim/</code>(qB 模拟器)</td><td>5.4k</td><td class="st st-pending">Pending</td><td>独立项目</td></tr>
+<tr><td>U18</td><td>整体扫描</td><td>跨模块接缝: AppContext/装配序/依赖方向/单一写线程假设/EventBus 相位;+总索引报告</td><td>-</td><td class="st st-pending">Pending</td><td>在其余全部单元到终态后</td></tr>
+</table>
+
+<h3>执行顺序与波次</h3>
+<p>排序准则(D4): 依赖根先行——U1/U2/U3 是所有单元的共同依赖,其结论(fail-fast 契约、主循环假设、数据层语义)会被后续单元反复引用;热度数据只作每单元扫描的重点文件提示,不作排序依据。</p>
+<table>
+<tr><th>波次</th><th>单元</th><th>说明</th></tr>
+<tr><td>一(依赖根)</td><td>U1 → U2 → U3</td><td>顺序执行,结论先立</td></tr>
+<tr><td>二(核心域)</td><td>U4 → U5 → U6 → U7</td><td>流量域最重,先于其它域</td></tr>
+<tr><td>三(对接与外围)</td><td>U8 → U9 → U14 → U13 → U12 → U10 → U11</td><td>各单元互不依赖,可并行分波</td></tr>
+<tr><td>四(独立工具)</td><td>T1 / T2 / T3 / T4</td><td>与波次一~三无依赖,任意时刻可并行插入</td></tr>
+<tr><td>五(表现层)</td><td>U15 → U16a → U16b → U16c</td><td>等 26-12-15-2042 与 26-12-16-0041 收口后开始(D5);若到时仍有未收口 webui 任务,先扫 server 后端面,static 面等收口</td></tr>
+<tr><td>六(复核)</td><td>U17</td><td>等 26-12-15-2252 重构施工落地后(D2);可与其它波次穿插</td></tr>
+<tr><td>收口</td><td>U18</td><td>其余全部单元到终态后,最后做整体扫描 + 总索引</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤: 执行 agent 领取规程</h2>
+<p>每个单元由独立会话 / 独立 agent 领取执行,只读本篇 + 对应架构文档即可开工。领取规程:</p>
+<ol>
+  <li><b>开工</b>: 会话协议照常——<code>commands run my-commit-flow.sync</code>(结果行贴回复)、<code>kb.active</code>。</li>
+  <li><b>认领</b>: 把本计划 §03 表中该单元状态改 <span class="st st-doing">进行中</span>,并追加执行会话标识;<code>commands run kb.bump memory-bank/plans/26-12-16-0315-plan-module-design-diagnosis-sweep.html --note "U&lt;x&gt; 领取,状态改进行中"</code>。</li>
+  <li><b>读背景</b>: 按单元→架构文档映射先读背景,再看代码。</li>
+  <li><b>扫描</b>: 用 module-design-diagnosis 技能做诊断: 判断模块设计哪里坏了,给重构后的设计(职责/边界/接口/接缝);每条结论挂靠成熟概念并给出处;报告自解释——先原设计意图与现有代码结构,再诊断与方案结构。表内备注的高热度文件作为重点证据面。</li>
+  <li><b>产出报告</b>: <code>commands run kb.new report --title "..." --topic &lt;单元key&gt;-module-design-diagnosis</code>,报告放 <code>memory-bank/reports/</code>,单文件 HTML(dark)。执行方式上若用只读子代理扫描,子代理结论必须经主会话逐字校验引文与概念出处后才落报告。</li>
+  <li><b>缺陷处置</b>: 计划外缺陷按 scope-guard 不修,create-issue 入池;报告内引用 issue。</li>
+  <li><b>登记</b>: 单元表状态改 <span class="st st-done">已完成</span> + 填报告文件名;<code>kb.bump</code> 记一笔。本计划只记单元级状态,<b>不替代任务档案</b>——每单元执行按会话协议正常 <code>kb.new task</code> 立档、收尾 <code>kb.wrap</code>,收尾默认 test.full。</li>
+</ol>
+<h3>单元 → 架构文档映射</h3>
+<table>
+<tr><th>单元</th><th>先读</th></tr>
+<tr><td>U1 / U2 / U4</td><td><code>memory-bank/architecture/data-state.md</code>(U4 另读其流量采样 v4 节)</td></tr>
+<tr><td>U3 / U9</td><td><code>memory-bank/architecture/main-loop-queue.md</code>(U9 另读 daemon worker 验证中心节)</td></tr>
+<tr><td>U5</td><td><code>memory-bank/architecture/rule-engine.md</code></td></tr>
+<tr><td>U7 / U8 / U17</td><td><code>memory-bank/architecture/hr-groups.md</code></td></tr>
+<tr><td>U15 / U16a / U16b / U16c</td><td><code>memory-bank/architecture/webui.md</code></td></tr>
+<tr><td>U6 / U10 / U11 / U12 / U13 / U14</td><td><code>memory-bank/architecture/overview.md</code>+包内 docstring</td></tr>
+<tr><td>T1 / T2 / T3 / T4</td><td>各工具目录内 README(独立项目边界)</td></tr>
+<tr><td>U18</td><td><code>memory-bank/architecture/overview.md</code> 全篇+全部单元报告</td></tr>
+</table>
+<h3>U17 复核登记表</h3>
+<p>U17 不出诊断报告(已有 <code>reports/26-12-14-2303-report-relocate-module-design-diagnosis.html</code>、<code>reports/26-12-15-0353-report-relocate-module-design-diagnosis.html</code> 两份诊断 + 重构计划 <code>plans/26-12-15-2252-plan-relocate-side-effect-refactor.html</code> 施工中)。复核只回答一件事: <b>两份诊断的结论是否被后续提交推翻</b>。复核结论登记在下表,不新建报告。</p>
+<table>
+<tr><th>日期</th><th>基线 commit</th><th>结论(被推翻 / 成立)</th><th>影响(哪些诊断条目需改)</th><th>登记人</th></tr>
+<tr><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+</table>
+<h3>状态登记规程(汇总)</h3>
+<ul>
+  <li>状态取值只有五种: Pending / 进行中 / 已完成 / 复核待施工(仅 U17 可用) / 已取消。</li>
+  <li>领取先改「进行中」,完成改「已完成」并填报告文件名;改表后必须 <code>kb.bump</code> 记一笔,保持 doc-updated 与表内容一致。</li>
+  <li>每单元的执行细节(方法、发现、入池 issue)在单元自己的 task 档案与报告里,本表不重复。</li>
+  <li>U17 完成复核后状态改 <span class="st st-hold">复核待施工</span>: 复核结论已登记、重构施工(2252)仍是独立任务;施工落地后再核一次并翻「已完成」。</li>
+  <li>U18 总索引报告汇总全部单元结论与优先级,写完状态改「已完成」,本计划 doc-status 翻终态(经 <code>kb.status</code>)。</li>
+</ul>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无——全部决策点已在 grilling 会话(2026-12-16)拍板,结论见 §06。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>#</th><th>决策点</th><th>结论(2026-12-16)</th></tr>
+<tr><td>D1</td><td>切分原则</td><td>无关模块不并扫;大模块可再细分。core 按域下钻;顶层 <code>tools/</code>(用户原意)4 个独立工具各自成单元;<code>src/auto_qb/tools/</code> 实际只有 recycle_daemon.py 一个文件,按现况单列;hr 整包不拆(adapters 仅 492 行同契约);torrents 独立于 config 成单元</td></tr>
+<tr><td>D2</td><td>relocate 处置</td><td>已在施工中,不重扫;登记到本计划(§04 复核登记表),复核结论是否被后续提交推翻</td></tr>
+<tr><td>D3</td><td>整体扫描定位</td><td>接缝扫描真扫(AppContext/装配/依赖方向)+ 全部发现汇总成总索引报告(U18)</td></tr>
+<tr><td>D4</td><td>排序准则</td><td>依赖根先行(U1→U2→U3);热度只作重点文件提示不作排序依据</td></tr>
+<tr><td>D5</td><td>webui 时点</td><td>排最后;等 26-12-15-2042 与 26-12-16-0041 收口;仍收不了则先 server 后 static</td></tr>
+<tr><td>D6</td><td>执行与产出</td><td>本次只写本计划;后续执行交给其它 agent;计划加状态列,每部分做完后登记状态</td></tr>
+<tr><td>D7</td><td>产出物归属</td><td>诊断报告放 <code>memory-bank/reports/</code>(kb.new report,单文件 dark);真缺陷入池 issues 不顺手修;重构设计不自动展开成实施计划</td></tr>
+<tr><td>D8</td><td>infra 切簇</td><td>按内聚簇切三块(U12 文件系统 / U13 基础件 / U14 解析),不整包不逐文件</td></tr>
+<tr><td>D9</td><td>webui static 拆分</td><td>拆 U16a 框架面 / U16b 视图与图表面,<b>且拆完必须有一个整体轮</b>(U16c)</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+<tr><td>webui 诊断赶不上变化</td><td>到波次五时 2042/0041 仍未收口</td><td>按 D5 降级: 先扫 server 后端面,static 面等收口;状态列记「进行中」跨波次</td></tr>
+<tr><td>U17 复核时 2252 未落地</td><td>波次六早于重构施工完成</td><td>推迟复核;先登记表里留行,不做结论</td></tr>
+<tr><td>子代理诊断质量(结论自信但没读够)</td><td>用只读子代理跑单元扫描</td><td>主会话逐字校验引文与概念出处后才落报告;U18 整体轮做交叉终审</td></tr>
+<tr><td>大单元超预算</td><td>U16b(40k 行)/ U8(9.3k)单次扫不完</td><td>允许分次扫描,状态保持「进行中」,报告可分节追加</td></tr>
+<tr><td>诊断结论与架构文档冲突</td><td>代码与 memory-bank 架构文档漂移</td><td>以代码为准,漂移回写文档(§01 底线);冲突条目在报告内单列</td></tr>
+<tr><td>各单元结论互相矛盾</td><td>相邻域对同一接缝结论不一致</td><td>U18 整体轮仲裁,总索引里给终审结论</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-16-0315</span> 初版: grilling 会话 2026-12-16 拍板 D1–D9;24 单元切分表(状态列全 Pending)、六波次顺序、执行 agent 领取规程、U17 复核登记表。规模与近 90 天热度数据实测自 <code>src/</code>、<code>tools/</code> 与 git log。</li>
+</ul>
+
+</div>
+</body>
+</html>
