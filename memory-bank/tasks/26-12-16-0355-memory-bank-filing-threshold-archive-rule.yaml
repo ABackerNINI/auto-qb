@@ -1,0 +1,29 @@
+key: memory-bank-filing-threshold-archive-rule
+topic: memory-bank-filing-threshold-archive-rule
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: locate
+  state: done
+  evidence: '定位冲突: SKILL.md 立档阈值第43行旧文案不立档 vs 提交闸门 D15/D17-D20 每改动必挂 task 档案; 代码 new_doc.py:548 与计划 26-12-01-2202 为权威'
+  updated: 2026-12-16 03:55
+events:
+- time: 2026-12-16 03:55
+  command: kb.step
+  step: locate
+  from: open
+  to: done
+- time: 2026-12-16 03:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '统一立档阈值口径: 阈值只判建多深, 任何改动必挂 task 档案+记账; 改 SKILL.md 与 AGENTS.md 两处'
+- time: 2026-12-16 04:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 自查闭合: 2 发现(1 major/2 minor 中 1 条被 REFUTE 弃)全修——F1 会话开始第4步阈值仍作建不建判据改为只决定深度; F2 反模式无阈值=不执行改为不单开专题但仍挂 task+kb.wrap; 增量 4 行未修 blocker 自查通道; Review trailer 已取'
+hold: ''
+checksum: 47d6a7e10ad964ca4eeeda1dd470e66056112fb529645e2c4aa0973873799502

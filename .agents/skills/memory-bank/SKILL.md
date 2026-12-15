@@ -13,7 +13,7 @@ user-invocable: true
 1. **先同步分支(硬性, 无豁免 —— 问答/只读分析轮次也必须先同步)**: `commands run my-commit-flow.sync`。结果行形态、失败处置与子代理豁免见 `AGENTS.md`「会话协议」(开始①); Git 环境约束见 `AGENTS.md`「环境硬约束:Git操作」; 完整步骤见 [my-commit-flow 包](../../../.commands/my-commit-flow/README.md)。**只读轮次遇同步失败不自作主张 stash**(那是写操作) —— 贴失败行并停下。
 2. 看会话滚动状态: `commands run kb.active` —— **纯命令现算时间流**(task 行显示 key 与绑定 issue slug; 任何模式零写入);「下一步」与定案口径走 `memory-bank/README.md` 细路由。
 3. 按任务深入主题文档 —— **路由单点是 `memory-bank/README.md` 细路由表**(根 `AGENTS.md` 只做粗路由); 动代码前必读 `pitfalls/_index.md`(全库唯一幸存索引)。
-4. 判断任务是否**已有 tasks/ 档案**: 按制品寻址取唯一 task; 同 topic 多份列候选, 不按 topic 猜。有 → 读该档案续作并按"子任务状态表"推进; 无 → 按下方阈值决定是否立档。
+4. 判断任务是否**已有 tasks/ 档案**: 按制品寻址取唯一 task; 同 topic 多份列候选, 不按 topic 猜。有 → 读该档案续作并按"子任务状态表"推进; 无 → 用 `kb.new` 建档案(阈值只决定开不开带步骤的专题: 命中开专题, 未命中建最小 task; 任何改动都要挂 task 档案并 `kb.wrap`, 见下方「立档阈值」)。
 5. **建件前先取时**: 带日期的文件(切片/档案/计划/报告/issue)时间戳一律取自 `commands run kb.time`, **禁用上下文里的日期与手工推算** —— 见「时间口径与取时」。`kb.new`/`kb.wrap` 的件时间戳由命令派生, 本步针对手写件。
 
 ## 时间口径与取时
@@ -31,7 +31,7 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 
 - **守卫**: `commands run kb.time -- check`(挂 `kb.check` 与提交闸门); 判据见 [timekit.py](scripts/timekit.py) docstring。
 
-## 立档阈值(可判定: 满足任一条**必须**立档)
+## 立档阈值(可判定: 命中 → 单开带步骤的专题 task/计划)
 
 | # | 条件 |
 |---|---|
@@ -40,7 +40,7 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 | 3 | 出现"计划/方案/波次/第 N 轮/后续阶段"等长周期表述 |
 | 4 | 已产出或需要产出计划文档/报告(`memory-bank/plans/` · `reports/` 的 HTML 制品) |
 
-阈值命中**不得跳过** —— 不可判定的「大任务」措辞 = 没有阈值 = 不执行。不立档(不建新切片; 最近改动由 `kb.active` 现算, 零写入): 单文件小修、错字、单轮问答、纯答疑。
+阈值命中**不得跳过**单开专题 task/计划 —— 不可判定的「大任务」措辞 = 没有阈值 = 不按专题建档。**阈值只判「建多深」,不判「建不建」**: 任何改动(含单文件小修、错字、单轮问答、纯答疑)提交前都必须挂到 task 机器档案并补一条记账事件(提交闸门 D15/D17-D20 硬拦; 见「收尾 DoD」); 未命中阈值只是不**单开**带步骤的专题 task, 就近复用现有 task 并 `kb.wrap` 即可, 不存在「不建档」的通道。最近改动由 `kb.active` 现算, 零写入。
 
 ## 收尾 DoD(缺一不可)
 
@@ -114,7 +114,7 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 ## 反模式
 
 - 往 active-context 存量切片里追加长纪要(已冻结只读) → 膨胀成流水账, 跨会话定位不到"任务档案在哪"。
-- "跨会话的**大**任务要立档"这类不可判定措辞 = 无阈值 = 不执行 (见「立档阈值」)。
+- "跨会话的**大**任务要立档"这类不可判定措辞 = 无阈值 = 不单开专题(但仍须挂现有 task 并 `kb.wrap` 记账) (见「立档阈值」)。
 - 基线数字手抄到 README/AGENTS/档案 → 必然漂移; 只写切片, 正文写「见 kb.baseline」。
 - 用"全局单调序号"当档案主键(TASKnnn) → 并行 clone 各自发号必然撞号; 档案主键是 **slug**(查重忽略日期时间, D9), 时间戳只是制品文件名前缀 —— 续作写回**同一 slug 档案**。`active-context/` 切片同样带时分, 两者靠目录与主键语义区分。
 - 结构类反模式(切片截断 / `_recent.md` 缓存 / clone 标记 / 长青内容 / instructions 错位 / 手改索引)见 [references/kb-structure.md](references/kb-structure.md)。
