@@ -7,9 +7,9 @@
 <title>整组移动模块重构实施计划：方案一（按副作用方向切边界）</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="relocate-side-effect-refactor">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-15-2252">
-<meta name="doc-updated" content="26-12-15-2252">
+<meta name="doc-updated" content="26-12-16-0102">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-15-2252-relocate-side-effect-refactor.yaml">
 <meta name="doc-see" content="memory-bank/reports/26-12-15-0353-report-relocate-module-design-diagnosis.html, memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html">
 <style>
@@ -76,7 +76,7 @@
 <h1>整组移动模块重构实施计划：方案一（按副作用方向切边界）</h1>
 <p class="lede">本篇只回答: 怎么把整组移动模块按「副作用方向」重构——把往磁盘加东西（<code>forward</code>）与从磁盘减东西（<code>reverse</code>）立成两个对称边界，配齐 <code>facts</code>/<code>judge</code>/<code>model</code>/<code>flow</code>，用并行变更迁移且行为不变；不重述诊断、不做方案选型（见 §06 与诊断报告 §05/§06）。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-15-2252 · <b>doc-updated</b> 26-12-15-2252 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-15-2252 · <b>doc-updated</b> 26-12-16-0102 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令「按方案1写一个实施计划」; 方案本体取诊断报告 <a href="../reports/26-12-15-0353-report-relocate-module-design-diagnosis.html">26-12-15-0353</a> §05 方案一(推荐)与 §06 选型; 判据不回退依据 <a href="26-12-12-2211-plan-relocate-judgement-single-source.html">26-12-12-2211</a>; 旧路径清理挂 <a href="../issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html">26-12-14-2303</a>; 追踪 task <a href="../tasks/26-12-15-2252-relocate-side-effect-refactor.yaml">26-12-15-2252</a>(9 步)。
 </div>
 

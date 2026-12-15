@@ -2,17 +2,17 @@ key: relocate-side-effect-refactor
 topic: relocate-side-effect-refactor
 plan: memory-bank/plans/26-12-15-2252-plan-relocate-side-effect-refactor.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: model
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '批次A: relocate_model.py 建账本/词表单点, to_alias_kind/to_form 唯一映射, units/exec 四处字面量清零, re-export同对象; 评审正确性零发现; test_relocate_paths/units 全绿'
+  updated: 2026-12-16 01:02
 - id: facts
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '批次A: relocate_facts.py 建 GroupFacts/AddFacts/collect_files 采集单点, 清单不可得显式 files=None; 三面调用未切换(留cutover); test_relocate_facts.py 8用例含两处语义对拍; 测试缺口2条已修'
+  updated: 2026-12-16 01:02
 - id: judge
   state: open
   evidence: ''
@@ -52,5 +52,15 @@ events:
   step: ''
   from: ''
   to: '评审闭合(Review 自查2行): 173行超下限但≤400派1面(正确性); 收1条F1(minor,相关必修)——§04 cutover 验收判据''65个测试''绑定的坐标命令 find -name ''*relocate*.py'' 实跑仅42(仅文件名匹配), 65实为另一口径 find *.py|grep -c relocate(路径含relocate,含真机面23个文件名不含relocate的测试)。发现×修复对照: F1 坐标命令改为 find tests -type f -name ''*.py'' | grep -c relocate(现算65)并注明23个真机测试来源, 引文通过, 其他维度(方案一结构/三病灶R2结论/九步task对齐/行号提交号issue号/对拍阈值/升级触发/待拍板一致性)评审均无发现。修复增量2行≤100、无blocker、未触红线, 自查闭合。docmap/doc.links/kb.check(1205 HTML零命中,94 task YAML自洽)/doc.caps 全过, 坐标复现65。'
+- time: 2026-12-16 01:02
+  command: kb.step
+  step: model
+  from: open
+  to: done
+- time: 2026-12-16 01:02
+  command: kb.step
+  step: facts
+  from: open
+  to: done
 hold: ''
-checksum: b5f05a7a49ba3f6f343e3b5c9f8b2902516dc4fc777dabb63201edaf4fd5fc36
+checksum: c1e7c914921eca0de5e632509528a2c1033f0c186b0422f226c4cfd1d92fa053

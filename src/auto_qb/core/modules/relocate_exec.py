@@ -25,6 +25,7 @@ from .relocate_probe import (
 )
 from ...torrents import TorrentRecord
 from .relocate_units import PROBE_GATE_PROBING_KEY, GroupFacts, RelocateJob, evaluate_group_unit
+from .relocate_model import to_alias_kind, to_form
 from .relocate_common import _LINK_CHUNK, _native, logger
 
 _DAEMON_MODULE = "auto_qb.tools.recycle_daemon"  # S3 回收 daemon 拉起目标(与 _spawn 同款 detached)
@@ -3038,15 +3039,15 @@ class ExecMixin:
 
     @staticmethod
     def _alias_kind_of_form(form: str) -> str:
-        return {"file_links": "file", "dir_alias": "dir"}.get(form, "")
+        return to_alias_kind(form)
 
     @staticmethod
     def _form_of_alias_kind(alias_kind: str) -> str:
         """alias_kind 内部名 -> 计划口径 form 名(计划 26-11-22-1714 D5 反查兜底):
         武装行「形态」统一展示 form(file_links/dir_alias/direct), 内部名 alias_kind 不进日志;
         只服务 plan.form 缺失的旧账(plan 建账恒存 form, replace 保留), 空/未知(direct 无别名)
-        归 direct。"""
-        return {"file": ru.FORM_FILE_LINKS, "dir": ru.FORM_DIR_ALIAS}.get(alias_kind or "", ru.FORM_DIRECT)
+        归 direct。映射单点在 relocate_model.to_form。"""
+        return to_form(alias_kind)
 
     # ---------- 撤销(D6 停手语义: 数据与下载器路径零触碰, 需显式确认) ----------
 
