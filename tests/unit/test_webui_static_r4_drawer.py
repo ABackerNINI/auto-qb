@@ -893,7 +893,8 @@ const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
      c.probeModals[0].tone === "neutral" && c.probeModals[0].cancel === "" &&
      c.probeModals[0].ok.text === "关闭窗口(后台继续)" &&
      typeof c.probeModals[0].dlgActs.onOk === "function" &&
-     /探测/.test(c.probeModals[0].lead) && !/%/.test(c.probeModals[0].lead));
+     /共享文件系统/.test(c.probeModals[0].lead) && /未建账/.test(c.probeModals[0].lead) &&
+     !/%/.test(c.probeModals[0].lead) && !/探测窗内/.test(c.probeModals[0].lead));
   ok("回路 7: 不落失败 toast、不重开设定位置框", !/失败/.test(msgs(c)) && !c.ensures);
   ok("回路 7: cmd_id 待续收口人已登记", c._probeContinuations.has("c-probe") && c._relocateProbingOpen === true);
 
@@ -935,8 +936,8 @@ const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
   ok("回路 10: 失败收口开结构化两层窗(原因 + 三路径)",
      c.resolved === 1 && c.probeModals.length === 2 && failCfg.cls === "notice" &&
      failCfg.blocks.length === 4 && failCfg.blocks[0].tone === "error");
-  ok("回路 10: probe_fs 判为文件系统不可达(已缓存)", /已缓存/.test(failCfg.blocks[0].note) &&
-     /fs\.path_map/.test(failCfg.blocks[3].foot));
+  ok("回路 10: probe_fs 判为文件系统分类 + 修路径映射指引", failCfg.blocks[0].note === "文件系统" &&
+     /路径映射/.test(failCfg.blocks[3].foot));
   ok("回路 10: 三路径给关闭/assume_shared/修根因, 不代操作",
      /relocate\.enabled/.test(failCfg.blocks[1].foot) &&
      /assume_shared/.test(failCfg.blocks[2].foot) &&
@@ -952,8 +953,8 @@ const msgs = (c) => c.toasts.map((t) => t.msg).join("|");
     error: "同机探测失败(api_unavailable): 自动续跑已终止(环境性失败未缓存)",
   });
   failCfg = c.probeModals[c.probeModals.length - 1];
-  ok("回路 11: probe_env 按未缓存解释 + 新命令重试",
-     /未缓存/.test(failCfg.blocks[0].note) && /新命令/.test(failCfg.blocks[3].foot));
+  ok("回路 11: probe_env 按环境性分类 + 重新发起指引",
+     failCfg.blocks[0].note === "环境性" && /重新发起/.test(failCfg.blocks[3].foot));
 
   // 11b. D26: 无码(结论重放异常)不进失败窗, 落普通移动失败 toast
   c = mkMoveCtx({ first: "probing", gate: false, second: true, cmdId: "c-nocode" });
@@ -1358,15 +1359,15 @@ const mkCtx = (results, precheckOk) => {
   c.resolveModal(false); await p4;
   ok("禁止态取消零提交", c.execs.length === 0);
 
-  // 5. D10 降级: 预检失败块 + 尾句 + ok 可用不带强制项 + 提交全量
+  // 5. D10 降级: 预检未完成块(计数不在块里/已在 meta) + 尾句 + ok 可用不带强制项 + 提交全量
   c = mkCtx(null, false);
   const p5 = c._skipCheckDialog(hashes, exec);
   await land();
   v = c.modal.dlg;
-  ok("降级: 预检失败块 + 尾句 + ok 可用无强制项", v.blocks[1].title === "预检失败" &&
+  ok("降级: 预检未完成块 + 尾句 + ok 可用无强制项", v.blocks[1].title === "预检未完成" &&
      v.blocks[1].rows[0].text === "qB 拒绝" &&
      v.blocks[1].foot === "后端闸门仍会在执行时拦截" &&
-     v.ok.text === "跳检 3 个" && !v.ok.disabled && v.opts.length === 0);
+     v.ok.text === "跳检 3 个" && !v.ok.disabled && v.opts.length === 0 && v.meta.length === 0);
   c.dlgOk(); await p5;
   ok("降级提交: 全量 hashes 不带 force", c.execs.length === 1 && c.execs[0].force === false);
 
@@ -1432,16 +1433,17 @@ const mkCtx = () => {
   await land();
   let v = c.modal.dlg;
   ok("别名分支: confirm/warn/标题/hero/单钮", v.cls === "confirm" && v.tone === "warn" &&
-     v.title === "需确认: 迁移方式" && v.hero.text === "1 个目标" &&
+     v.title === "迁移方式需确认" && v.hero.text === "1 个目标" &&
      v.ok.text === "确认迁移" && v.cancel === "取消");
-  ok("lead 单点: 确认前不改动句子只在 lead", v.lead === "确认前不做任何改动(不建任务、不动 qB)。" &&
+  ok("meta 单点: 确认前不改动句子只进 meta(逐字含半角冒号)", !v.lead &&
+     v.meta.join("") === "确认前不做任何改动: 不建任务，不动 qB" &&
      v.blocks.every((b) => b.foot.indexOf("确认前不做任何改动") < 0));
   ok("别名块逐字段 + 目标明细沿用 _relocateConfirmRows", v.blocks.length === 2 &&
      v.blocks[0].tone === "warn" && v.blocks[0].title === "目录别名" &&
      v.blocks[0].note === "影响以后新增" &&
      v.blocks[0].foot === "该目录会指向新位置，以后新增或写入的文件也会落到新目标路径。" &&
      v.blocks[1].title === "目标" &&
-     v.blocks[1].rows.some((r) => r.name === "迁移形态" && /目录别名/.test(r.text)));
+     v.blocks[1].rows.some((r) => r.name === "迁移形态" && /目录别名/.test(r.count)));
   c.resolveModal(false);
   v = c.opens[0].dlgActs;  // resolve 后从 spec 取回调, 与 dlgCancel 同序
   v.onCancel();
@@ -1456,7 +1458,7 @@ const mkCtx = () => {
   ok("现有文件分支: info 说明块逐字段", v.blocks.length === 2 && v.blocks[0].tone === "info" &&
      v.blocks[0].title === "现有文件" && v.blocks[0].note === "不影响以后新增" &&
      v.blocks[0].foot === "只链接本组现有文件，以后新增的种子仍按各自保存路径落盘。" &&
-     v.blocks[1].rows.some((r) => r.name === "未来种子" && /不受影响/.test(r.text)));
+     v.blocks[1].rows.some((r) => r.name === "未来种子" && /不受影响/.test(r.count)));
   c.resolveModal(true);
   ok("确认结算 true 且零重开", (await g2) === true && c.reopens.length === 0);
 
@@ -1516,13 +1518,13 @@ const mkCtx = () => {
   await land();
   let v = c.modal.dlg;
   ok("初始: confirm/danger + hero 1 个种子 + 目标位置", v.cls === "confirm" && v.tone === "danger" &&
-     v.title === "需确认: 部分组移动" && v.hero.text === "1 个种子" &&
+     v.title === "移动" && v.hero.text === "1 个种子" &&
      v.meta.join("") === "目标位置 R:/orig");
   ok("初始: error 部分组块逐字段", v.blocks.length === 1 && v.blocks[0].tone === "error" &&
      v.blocks[0].title === "部分组" && v.blocks[0].note === "1 个成员缺文件" &&
      v.blocks[0].rows[0].name === "辅种组 Alpha" && v.blocks[0].rows[0].count === "已选 1/2" &&
-     v.blocks[0].foot === "组内成员共享同一份文件，搬走后其余成员将缺文件。" &&
-     /整组迁移/.test(v.lead));
+     v.blocks[0].foot === "组内共享同一份文件，搬走后其余成员会缺文件。" &&
+     !v.lead);
   ok("初始: 补全左钮 + 仍要移动 + 默认未补全", v.expand.text === "整组一起移动(补入 1 个)" &&
      v.expand.on === false && v.ok.text === "仍要移动" && v.cancel === "取消");
 

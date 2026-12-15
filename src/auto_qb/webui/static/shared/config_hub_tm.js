@@ -10,9 +10,9 @@ const TM_SHUTDOWN_TXT = {
   title: "关闭工具",
   hero: "流量监控工具",
   stopTitle: "将停止的功能",
-  stopNote: (items) => "将停止工具进程, 并关闭整个流量来源功能: " + (items.join("; ") || "取数将全部暂停") + "; 开机自启注册不受影响。",
-  dirtyTitle: "其它未保存改动",
-  dirtyNote: "当前还有其它未保存改动, 也会一并保存。",
+  stopNote: (items) => "将停止工具进程，并关闭整个流量来源功能：" + (items.join("；") || "取数将全部暂停") + "；开机自启注册不受影响。",
+  dirtyTitle: "其它未保存改动会一并保存",
+  dirtyNote: "当前还有其它未保存改动，也会一并保存。",
   recoverFoot: "之后打开上方「启用」即可恢复。",
   ok: "关闭工具",
 };
@@ -187,10 +187,11 @@ Object.assign(window.CONFIG_HUB.methods, {
       if (this.tm.shutting) return;
       const t = TM_SHUTDOWN_TXT;
       const items = this.tmAffectLabels();
+      // C5(S3): 长说明进 foot, note 不承载长句; 块 title 对齐「其它未保存改动会一并保存」。
       const blocks = [{
-        tone: "warn", title: t.stopTitle, note: t.stopNote(items), rows: [], foot: t.recoverFoot,
+        tone: "warn", title: t.stopTitle, note: "", rows: [], foot: t.stopNote(items) + t.recoverFoot,
       }];
-      if (this.cfgDirty) blocks.push({ tone: "warn", title: t.dirtyTitle, note: t.dirtyNote, rows: [], foot: "" });
+      if (this.cfgDirty) blocks.push({ tone: "warn", title: t.dirtyTitle, note: "", rows: [], foot: t.dirtyNote });
       const ok = await this._dlgOpen({
         cls: "confirm", tone: "danger", title: t.title,
         hero: { kind: "name", text: t.hero },
@@ -258,11 +259,11 @@ Object.assign(window.CONFIG_HUB.methods, {
         cls: "confirm", tone: "danger", title: "以本安装重登记",
         hero: { kind: "name", text: "本安装" },
         blocks: [{
-          tone: "warn", title: "重登记的含义", note: "", rows: [],
-          foot: "将把本安装登记为整机正主(唯一写数据的安装), 并原子重写正主记录。数据目录属于其它安装时也会被拒绝。",
+          tone: "warn", title: "影响", note: "", rows: [],
+          foot: "把本安装登记为整机唯一写数据的安装，并原子重写正主记录。数据目录属于其它安装时会被拒绝。",
         }],
         left: running ? { text: "先关闭工具" } : null,
-        ok: { text: "重登记", disabled: running, tip: running ? "工具正在运行, 请先关闭工具" : "" },
+        ok: { text: "重登记", disabled: running, tip: running ? "工具正在运行，先关闭工具再重登记" : "" },
       };
     },
     /* 「以本安装重登记」(D4/D5, 计划 26-10-20-1316 §03): 二次确认 -> 有界前台跑安装内

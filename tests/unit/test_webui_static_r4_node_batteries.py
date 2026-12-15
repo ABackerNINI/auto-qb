@@ -928,14 +928,15 @@ const ok = (name, cond) => checks.push([name, !!cond]);
   ok("弹层顺序(R3): 确认框打开时设定位置框已先收", c.modalCalls[0].moveOpenAtCall === false);
   const cfg = c.modalCalls[0].cfg;
   ok("确认框形态: confirm/danger + hero 1 个种子 + expand 左钮默认未补全",
-     cfg.cls === "confirm" && cfg.tone === "danger" && cfg.title === "需确认: 部分组移动" &&
+     cfg.cls === "confirm" && cfg.tone === "danger" && cfg.title === "移动" &&
      cfg.hero.text === "1 个种子" && cfg.expand.text === "整组一起移动(补入 1 个)" &&
      cfg.expand.on === false && cfg.ok.text === "仍要移动");
   const block = cfg.blocks[0];
   ok("块形态: error / 部分组 / 逐组行 + 缺口 note",
      block.tone === "error" && block.title === "部分组" &&
      block.note === "1 个成员缺文件" && block.rows.length === 1);
-  ok("文案钉住词: 「将缺文件」+「整组迁移」", /将缺文件/.test(block.foot) && /整组迁移/.test(cfg.lead));
+  // S3(D5): 后果只在块 foot, lead 去掉(板块不重复); title 已改「移动」。
+  ok("文案钉住词: 块 foot 说缺文件 + 无 lead", /缺文件/.test(block.foot) && !cfg.lead);
   ok("单组行逐字段(组名/已选 1/2)",
      block.rows[0].name === "辅种组 组A" && block.rows[0].count === "已选 1/2");
   ok("确认后首发带 confirm=true(后端部分组闸放行位, issue 26-11-11-0823)",

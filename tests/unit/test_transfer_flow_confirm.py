@@ -416,7 +416,7 @@ def test_tf_open_flow_vm_probe():
     # mixin 真方法覆盖是探针形态使然, 这里就认"结算后确有一次配置拉取"为刷新证据
     assert "/api/config" in pc["apiPaths"], pc["apiPaths"]
     assert pc["body"] == {"target_id": "副种机", "hashes": ["h-ok"]}, f"预检排除的 hash 不得进投递载荷: {pc['body']}"
-    assert pc["title"] == "转移到「副种机」" and pc["tone"] == "danger" and pc["wide"] is False, pc
+    assert pc["title"] == "转移" and pc["tone"] == "danger" and pc["wide"] is False, pc
     assert pc["hero"] == {"kind": "count", "text": "1 个种子"}, pc["hero"]
     assert pc["meta"][0] == "目标「副种机」(qBittorrent)" and "分类" in pc["meta"][1], pc["meta"]
     assert pc["chips"] == ["/downloads/a -> /data/a"], pc["chips"]
@@ -429,7 +429,9 @@ def test_tf_open_flow_vm_probe():
     assert pc["opt"]["key"] == "keep" and pc["opt"]["checked"] is False, pc["opt"]
     assert pc["lock"] == {"pref": "autoqb.ui.transferKeepSource", "value": None}, pc["lock"]
     assert pc["ok"] == {"text": "开始转移"} and pc["cancel"] == "取消", pc
-    assert "不动任何数据文件" in pc["lead"], pc["lead"]
+    # D11(S3): 去 lead(正文不再复述「只移动任务不动数据」); 目标/转移字段仍在 meta 单点。
+    assert not pc.get("lead"), "D11(S3) 必须去 lead"
+    assert any("目标「" in m for m in pc["meta"]) and any("转移字段" in m for m in pc["meta"]), pc["meta"]
     assert pc["hasRecompute"] is True and pc["openModalCalls"] == 0, "结构化框必须带 recompute 且不复用旧 _openModal"
 
     # ---- 2/2b. 结算: 图标 + toast + 只 prune 成功行, 不全清

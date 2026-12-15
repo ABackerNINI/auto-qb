@@ -245,8 +245,8 @@
           cls: "confirm", tone: "danger", title: "立即收尾",
           hero: { kind: "name", text: String(groupName) },
           blocks: [{
-            tone: "warn", title: "关闭 qB 的后果", note: "", rows: [],
-            foot: "将向 qB 下达关闭指令: qB 退出后, 回收 daemon 会在下线窗口改写成员 fastresume 指向新位置; 改写完成后需要你手动重启 qB。期间该组不可用。",
+            tone: "warn", title: "关闭 qB", note: "", rows: [],
+            foot: "qB 退出后由回收进程改写成员记录，改完需要手动重启 qB，期间该组不可用。",
           }],
           ok: { text: "关闭 qB" },
         });

@@ -14,7 +14,7 @@ import { readInst, withVm } from './lib/vm.mjs';
  *    桩延迟 2s 经 set_result 补发同 cmd_id 的 ok+confirm 终态, SSE 触发
  *    _relocateProbeTerminal -> D30 关窗分支只落通知面板 + toast; 关窗走真
  *    「关闭窗口(后台继续)」钮(结构化骨架 dlgOk -> dlgActs.onOk), 不直接改 vm 状态;
- *    窗仍开着才走「需确认: 迁移方式」二次确认框(node 电池断言)。
+ *    窗仍开着才走「迁移方式需确认」二次确认框(node 电池断言)。
  *
  * 门控走 requireMode(lib/mode.mjs), skip 消息带当前 env 值; 判定主体(三分流渲染语句/命令
  * 载荷)另有 node 电池与单测守阵, 本 spec 只钉真浏览器里"桩回执到前端渲染"这条接缝。
@@ -187,7 +187,7 @@ for (const skin of SKINS) {
         expect(await readInst(page,
           `!!(vm._probeContinuations && vm._probeContinuations.has(${JSON.stringify(cmdId)}))`),
         'close-window must keep the cmd_id continuation for the late terminal').toBe(true);
-        // 晚到 confirm 终态抵达后: 不得出现「需确认: 迁移方式」二次确认框。
+        // 晚到 confirm 终态抵达后: 不得出现「迁移方式需确认」二次确认框。
         // 以通知落袋作同步点 —— 空 modal.title 会立刻满足 not.toBe, 不能当终态已到。
         const noticeExpr = 'JSON.stringify((vm.errHistory || vm._errHistory || []).map((n) => n.title || n.text || n.detail || ""))';
         await expect.poll(
@@ -203,7 +203,7 @@ for (const skin of SKINS) {
         await expect.poll(
           () => readInst(page, 'vm.modal && vm.modal.visible ? vm.modal.title : ""'),
           { timeout: 5_000 },
-        ).not.toBe('需确认: 迁移方式');
+        ).not.toBe('迁移方式需确认');
       });
     });
   });

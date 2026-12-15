@@ -13,13 +13,13 @@
 - test_r4_add_relocate_gate_vm_battery: R5#139(major) 落点预检关键分支(照 test_tf_open_flow_vm_probe
   的 node 真 vm 桩范式, 与 test_web_relocate.py 的字符串锚互补): 后端 cls==="confirm" 弹结构化 warn
   「落点确认」(hero=种子名 / meta=目标卷剩余 GiB / chips.paths=请求路径+实际落点可复制 /
-  warn 原因块 rows: 落点提示/请求路径/实际落点 + foot 原文) + 确认放行后提交载荷逐字段核对
+  warn 原因块 rows 只留「落点提示」(D10 S3: 请求路径/实际落点不进行表, 只在 chips.paths) + foot 原文) + 确认放行后提交载荷逐字段核对
   (files_b64 去 dataURL 前缀/urls 逐行 trim/save_path/category/tags/paused 取反/四开关透传);
   R5(3) body 分流(计划 26-11-13-0448, 判别式接缝终审 J 收窄按 reasons[0].gate):
   actual_path 在场 + 迁移面 gate(finalize_window/alias_scope)= 「落点与请求路径不一致」句;
   无 actual_path(文件级 confirm/direct)或非迁移面 gate(alias_path 第三方账外链接/
   alias_file 文件级逐文件链接, actual=链接目标)= body 用后端 reason 原文且行表不重复
-  「落点提示」(实际落点行照展), 多条 reason 空格拼接, reasons 缺失走兜底句;
+  「落点提示」(路径只在 chips.paths), 多条 reason 空格拼接, reasons 缺失走兜底句;
   confirm+弹窗取消 = 预检 false 零提交; 非 confirm(cls==="ok")与回执失败 = 放行不弹窗;
   预检抛 auth = false 且零 error toast(401 由 _logout 收口); 网络异常 = 放行; 全角逗号
   U+FF0C 标签口径五面一致(addTagList 拆分/addTagCurrent 尾段/addTagFiltered 剔除/pickAddTag
@@ -260,8 +260,8 @@ const CONFIRM_TRUTH = {
      && vm.modalCfg.blocks[0].tone === "warn" && vm.modalCfg.blocks[0].title === "原因");
   const rows = vm.modalCfg.blocks[0].rows || [];
   const labels = rows.map((r) => r.name);
-  ok("结构化行表: 落点提示/请求路径/实际落点(字段级 name/text)",
-     JSON.stringify(labels) === JSON.stringify(["落点提示", "请求路径", "实际落点"])
+  ok("结构化行表: 只留落点提示(D10 S3: 请求路径/实际落点只在 chips.paths)",
+     JSON.stringify(labels) === JSON.stringify(["落点提示"])
      && rows.every((r) => r.mono === true && typeof r.text === "string"));
   ok("卷剩余字节换算 GiB 进 meta", vm.modalCfg.meta[0] === "目标卷剩余 3 GiB");
   const preBody = JSON.parse(vm.apiCalls[0][1].body);
@@ -306,8 +306,9 @@ const CONFIRM_TRUTH = {
   await vm._relocateAddGate();
   ok("原因块分流(无 actual_path): foot = 后端 reason 原文",
      vm.modalCfg.blocks[0].foot === "该目录的迁移待收尾(job j1 相位 armed): 落点与成员别名链接同名 —— 确认接受依赖后继续");
-  ok("原因块分流(无 actual_path): 行表无「落点提示」(不与原因重复)",
-     JSON.stringify((vm.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify(["请求路径"]));
+  ok("原因块分流(无 actual_path): 行表空 + 请求路径只在 chips.paths(D10 S3)",
+     JSON.stringify((vm.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify([])
+     && JSON.stringify(vm.modalCfg.chips.paths) === JSON.stringify(["/downloads/req/rlfn.bin"]));
   // 多条 reason: 空格拼接为 body; reasons 缺失: 兜底句仍可确认(弹窗不哑)
   const vm2 = makeVm();
   vm2.addSavePath = "/downloads/req";
@@ -333,7 +334,7 @@ const CONFIRM_TRUTH = {
 // ---- 1c. body 分流判别式收窄(接缝终审 J): 有 actual_path 但非目录级别名迁移面 ----
 // alias_path(第三方账外链接)/ alias_file(文件级逐文件链接)的 actual_path = 链接目标,
 // 「该目录已在整组迁移中建了别名」断言与其语义错位(目录并未建别名)—— body 用 reason
-// 原文; 行表仍展示「实际落点」(链接目标对用户有用), 但无「落点提示」(已在 body)
+// 原文; 路径只在 chips.paths(含链接目标), 行表为空(无「落点提示」, 已在 body)
 {
   const vm = makeVm();
   vm.addSavePath = "/downloads/req";
@@ -354,8 +355,9 @@ const CONFIRM_TRUTH = {
   await vm._relocateAddGate();
   ok("原因块分流(alias_path 第三方面): foot = reason 原文, 不用「整组迁移建了别名」句",
      vm.modalCfg.blocks[0].foot === "该路径当前是一条链接(symlink -> /data/other): 添加将写入链接目标而非请求路径");
-  ok("原因块分流(alias_path 第三方面): 行表 = 请求路径 + 实际落点(无落点提示)",
-     JSON.stringify((vm.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify(["请求路径", "实际落点"]));
+  ok("原因块分流(alias_path 第三方面): 行表空 + 两路径只在 chips.paths(D10 S3)",
+     JSON.stringify((vm.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify([])
+     && JSON.stringify(vm.modalCfg.chips.paths) === JSON.stringify(["/downloads/req/rlfn.bin", "/data/other"]));
   // alias_file(文件级逐文件链接迁移面): 同不用该句(目录未建别名, 逐文件链接语义)
   const vm2 = makeVm();
   vm2.addSavePath = "/downloads/req";
@@ -376,8 +378,9 @@ const CONFIRM_TRUTH = {
   await vm2._relocateAddGate();
   ok("原因块分流(alias_file 文件级链接面): foot = reason 原文(断言错位面不用迁移别名句)",
      vm2.modalCfg.blocks[0].foot === "该路径当前是迁移别名链接: 写入将直接覆盖已迁到新位置的数据 —— 确认是同内容辅种再继续");
-  ok("原因块分流(alias_file): 行表 = 请求路径 + 实际落点",
-     JSON.stringify((vm2.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify(["请求路径", "实际落点"]));
+  ok("原因块分流(alias_file): 行表空 + 两路径只在 chips.paths(D10 S3)",
+     JSON.stringify((vm2.modalCfg.blocks[0].rows || []).map((r) => r.name)) === JSON.stringify([])
+     && JSON.stringify(vm2.modalCfg.chips.paths) === JSON.stringify(["/downloads/req/rlfn.bin", "/data/dst/rlfn.bin"]));
 }
 
 // ---- 2. cls==="confirm" + 弹窗取消: 预检 false, 零提交 ----

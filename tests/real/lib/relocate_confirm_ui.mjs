@@ -91,7 +91,7 @@ async function submit(page, dlg) {
 }
 
 async function waitConfirm(page) {
-  const modal = page.locator('.modal', { hasText: '需确认: 迁移方式' }).first();
+  const modal = page.locator('.modal', { hasText: '迁移方式需确认' }).first();
   await modal.waitFor({ state: 'visible', timeout: 25_000 });
   return modal;
 }

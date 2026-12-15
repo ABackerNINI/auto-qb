@@ -990,17 +990,15 @@ def probe_fail_view(rec):
         return None  # 无码的第三种错误形状落普通「移动失败」toast
     err = str((rec or {}).get("error") or "")
     env = kind == "env"
-    why = ("环境性失败(未缓存)" if env else "文件系统不可达(已缓存, 同指纹不重试)")
-    retry = (
-        "排查 qB 连接/权限/磁盘/队列后重新发起本次移动 = 新命令 + 重新确认(新 cmd_id), 不复用旧回执与旧摘要。" if env else
-        "修正 fs.path_map 使映射覆盖源与目标路径(改配置需重启生效); 确认 qB 与 auto-qb 确实共享文件系统后可配置 relocate.assume_shared; 手工清理 state.relocate.probes 没有 WebUI 命令, 需在服务端操作。修好后重新发起。"
+    # D4(S3) probeFailVm 逐字对齐 §08: 分类 note 只给「环境性」/「文件系统」, why/三路径 foot 照模板。
+    kind = "环境性" if env else "文件系统"
+    why = (
+        "qB 连接、权限、磁盘或队列等临时故障，与文件系统可达性无关；结论未缓存，下次触发自动重试。"
+        if env else "qB 读不到本机源路径或写不进目标路径，通常是容器挂载或路径映射没覆盖；结论已缓存，同指纹不再重试。"
     )
-    path1 = (
-        "关闭 relocate.enabled: 配置热生效, 移动退化为 qB 原生 setLocation, 可立即搬。"
-        "代价: 不再建 job / 目录别名 / 收尾, 不再有 foreign 与幂等保护。"
-    )
-    path2 = ("relocate.assume_shared=true: 配置热生效, 保留 job / 别名 / 收尾管理且跳过探测。"
-             "代价: 由你声明共享文件系统, 未经实测验证。")
+    retry = ("排查 qB 连接、权限、磁盘与队列后重新发起本次移动。" if env else "修正路径映射使其覆盖源与目标路径(改配置需重启生效)，确认确实共享文件系统后重新发起。")
+    path1 = "关闭 relocate.enabled，移动退化为普通 setLocation，可立即搬。代价: 不再建任务、目录别名与收尾管理。"
+    path2 = "relocate.assume_shared=true 跳过探测。代价: 由你声明共享文件系统，未经实测。"
     return {
         "cls": "notice",
         "tone": "danger",
@@ -1009,13 +1007,13 @@ def probe_fail_view(rec):
             "kind": "name",
             "text": "本轮未移动"
         },
-        "lead": "同机探测未通过。本轮未建账、未下发 setLocation, 种子数据未移动。",
+        "lead": "同机探测未通过。本轮未建账、未下发 setLocation，种子数据未移动。",
         "blocks":
             [
                 {
                     "tone": "error",
                     "title": "原因",
-                    "note": why,
+                    "note": kind,
                     "rows": [{
                         "name": "探测结论",
                         "text": err
@@ -1110,10 +1108,10 @@ def tm_claim_view(state):
             [
                 {
                     "tone": "warn",
-                    "title": "重登记的含义",
+                    "title": "影响",
                     "note": "",
                     "rows": [],
-                    "foot": "将把本安装登记为整机正主(唯一写数据的安装), 并原子重写正主记录。",
+                    "foot": "把本安装登记为整机唯一写数据的安装，并原子重写正主记录。数据目录属于其它安装时会被拒绝。",
                 }
             ],
         "left": {
@@ -1122,7 +1120,7 @@ def tm_claim_view(state):
         "ok": {
             "text": "重登记",
             "disabled": running,
-            "tip": "工具正在运行, 请先关闭工具" if running else "",
+            "tip": "工具正在运行，先关闭工具再重登记" if running else "",
         },
     }
 
@@ -1169,9 +1167,9 @@ def test_probe_fail_code_branching():
         assert v["blocks"][0]["tone"] == "error" and v["blocks"][0]["rows"][0]["name"] == "探测结论"
         assert all(b["tone"] == "info" and b["foot"] for b in v["blocks"][1:])
         assert v["left"] == {"text": "重新设定位置"} and v["ok"] == {"text": "知道了"}
-    assert "未缓存" in env["blocks"][0]["note"] and "已缓存" in fs["blocks"][0]["note"]
+    assert env["blocks"][0]["note"] == "环境性" and fs["blocks"][0]["note"] == "文件系统"
     assert "排查 qB 连接" in env["blocks"][3]["foot"]
-    assert "fs.path_map" in fs["blocks"][3]["foot"] and "state.relocate.probes" in fs["blocks"][3]["foot"]
+    assert "路径映射" in fs["blocks"][3]["foot"] and "共享文件系统" in fs["blocks"][3]["foot"]
 
 
 def test_probe_late_terminal_d30():
@@ -1227,9 +1225,9 @@ def test_tm_claim_running_state():
     running = tm_claim_view("ready")
     assert running["cls"] == "confirm" and running["tone"] == "danger"
     assert running["hero"] == {"kind": "name", "text": "本安装"}
-    assert running["ok"] == {"text": "重登记", "disabled": True, "tip": "工具正在运行, 请先关闭工具"}
+    assert running["ok"] == {"text": "重登记", "disabled": True, "tip": "工具正在运行，先关闭工具再重登记"}
     assert running["left"] == {"text": "先关闭工具"}
-    assert running["blocks"][0]["tone"] == "warn" and running["blocks"][0]["title"] == "重登记的含义"
+    assert running["blocks"][0]["tone"] == "warn" and running["blocks"][0]["title"] == "影响"
     idle = tm_claim_view("not_running")
     assert idle["ok"] == {"text": "重登记", "disabled": False, "tip": ""}
     assert idle["left"] is None
@@ -1258,10 +1256,10 @@ def test_finalize_clear_view_models():
             blocks=[
                 {
                     "tone": "warn",
-                    "title": "关闭 qB 的后果",
+                    "title": "关闭 qB",
                     "note": "",
                     "rows": [],
-                    "foot": "将向 qB 下达关闭指令: qB 退出后, 回收 daemon 会在下线窗口改写成员 fastresume 指向新位置; 改写完成后需要你手动重启 qB。期间该组不可用。",
+                    "foot": "qB 退出后由回收进程改写成员记录，改完需要手动重启 qB，期间该组不可用。",
                 }
             ],
             ok={"text": "关闭 qB"},
@@ -1312,7 +1310,7 @@ SKIP_COST_ROWS = [
     },
     {
         "name": "H&R 在管",
-        "text": "未放行的 H&R 种子: 做种时间锚点会倒退、超额线(3×)推迟"
+        "text": "未放行的 H&R 种子：做种时间锚点会倒退、超额线(3×)推迟"
     },
 ]
 SKIP_PRECHECK_FALLBACK = "后端闸门仍会在执行时拦截"
@@ -1366,7 +1364,7 @@ def skip_vm(mode, total, force=0, blocked=0, rows=None, reason="", force_on=Fals
         blocks.append(
             {
                 "tone": "warn",
-                "title": "预检失败",
+                "title": "预检未完成",
                 "note": "",
                 "rows": [{
                     "name": "原因",
@@ -1382,8 +1380,10 @@ def skip_vm(mode, total, force=0, blocked=0, rows=None, reason="", force_on=Fals
         ok = {"text": f"跳检 {total} 个", "disabled": False, "tip": ""}
     return dlg_view(
         {
-            "tone": "danger",
-            "title": "跳检",
+            "tone":
+                "danger",
+            "title":
+                "跳检",
             "hero": {
                 "kind": "count",
                 "text": f"{total} 个种子"
@@ -1391,11 +1391,17 @@ def skip_vm(mode, total, force=0, blocked=0, rows=None, reason="", force_on=Fals
                 "kind": "name",
                 "text": name
             },
-            "meta": [] if mode == "busy" else [f"可跳检 {total - force - blocked}", f"需强制 {force}", f"禁止 {blocked}"],
-            "busy": "正在检查前置条件…" if mode == "busy" else "",
-            "blocks": blocks,
-            "opts": opts,
-            "ok": ok,
+            "meta":
+                [] if mode in ("busy",
+                               "degraded") else [f"可跳检 {total - force - blocked}", f"需强制 {force}", f"禁止 {blocked}"],
+            "busy":
+                "正在检查前置条件…" if mode == "busy" else "",
+            "blocks":
+                blocks,
+            "opts":
+                opts,
+            "ok":
+                ok,
         }
     )
 
@@ -1428,12 +1434,13 @@ def relocate_gate_vm(alias, rows, count=3):
         {
             "cls": "confirm",
             "tone": "warn",
-            "title": "需确认: 迁移方式",
+            "title": "迁移方式需确认",
             "hero": {
                 "kind": "count",
                 "text": f"{count} 个目标"
             },
-            "lead": "确认前不做任何改动(不建任务、不动 qB)。",
+            # D2(S3): 句子进 meta(逐字含半角冒号), lead 去掉。
+            "meta": ["确认前不做任何改动: 不建任务，不动 qB"],
             "blocks": blocks,
             "ok": {
                 "text": "确认迁移"
@@ -1454,9 +1461,8 @@ def probe_progress_vm(count):
                 "kind": "count",
                 "text": f"{count} 个目标"
             },
-            "busy": "正在同机探测, 请稍候…",
-            "lead": "正在核对 qB 与本机是否共享文件系统。本轮未建账、未下发 setLocation, 数据未移动。"
-                    "若确认对象在探测窗内发生变化, 仍会再次询问, 不代你点头。",
+            "busy": "正在同机探测，请稍候…",
+            "lead": "正在核对 qB 与本机是否共享文件系统。本轮未建账、未下发 setLocation，数据未移动。",
             "ok": {
                 "text": "关闭窗口(后台继续)"
             },
@@ -1501,20 +1507,19 @@ def partial_move_vm(expanded, partials, base_hashes, extra, target):
                 "name": f"辅种组 {p['name']}",
                 "count": f"已选 {p['sel']}/{p['total']}"
             } for p in partials],
-            "foot": "组内成员共享同一份文件，搬走后其余成员将缺文件。",
+            "foot": "组内共享同一份文件，搬走后其余成员会缺文件。",
         }
     ]
     return dlg_view(
         {
             "cls": "confirm",
             "tone": "danger",
-            "title": "需确认: 部分组移动",
+            "title": "移动",
             "hero": {
                 "kind": "count",
                 "text": f"{count} 个种子"
             },
             "meta": [f"目标位置 {target}"],
-            "lead": "当前未开启整组迁移, 只搬选中的种子; 组内成员共享同一份物理文件, 共享文件随选中成员搬走后, 组内其余成员仍指向旧路径。",
             "blocks": blocks,
             "expand": {
                 "text": "撤销补全" if expanded else f"整组一起移动(补入 {len(extra)} 个)",
@@ -1562,18 +1567,18 @@ def test_skip_view_six_states():
     assert blocked["ok"] == {"text": "跳检 3 个", "disabled": True, "tip": "有 2 个目标被禁止跳检，先解决原因"}
     assert blocked["opts"] == []
     degraded = skip_vm("degraded", 3, reason="qB 拒绝")
-    assert degraded["blocks"][1]["title"] == "预检失败"
+    assert degraded["blocks"][1]["title"] == "预检未完成"
     assert degraded["blocks"][1]["foot"] == SKIP_PRECHECK_FALLBACK
-    assert degraded["ok"]["disabled"] is False and degraded["opts"] == []
+    assert degraded["ok"]["disabled"] is False and degraded["opts"] == [] and degraded["meta"] == []
 
 
 def test_relocate_gate_two_branches():
     """S2-C 批 A: 迁移方式确认两分支视图字段逐态 + lead 单点; 取消回路见 r4_drawer 电池。"""
-    rows = [{"name": "迁移形态", "text": "目录别名(在目标路径建目录/符号链接)"}, {"name": "目标", "text": "R:/dst"}]
+    rows = [{"name": "迁移形态", "count": "目录别名(在目标路径建目录/符号链接)"}, {"name": "目标", "count": "R:/dst"}]
     alias = relocate_gate_vm(True, rows)
     assert alias["cls"] == "confirm" and alias["tone"] == "warn"
-    assert alias["title"] == "需确认: 迁移方式" and alias["hero"]["text"] == "3 个目标"
-    assert alias["lead"] == "确认前不做任何改动(不建任务、不动 qB)。"
+    assert alias["title"] == "迁移方式需确认" and alias["hero"]["text"] == "3 个目标"
+    assert alias["lead"] == "" and alias["meta"] == ["确认前不做任何改动: 不建任务，不动 qB"]
     assert alias["blocks"][0] == {
         "tone": "warn",
         "title": "目录别名",
@@ -1599,9 +1604,9 @@ def test_probe_progress_background_close():
     v = probe_progress_vm(3)
     assert v["cls"] == "progress" and v["tone"] == "neutral"
     assert v["title"] == "同机探测进行中" and v["hero"]["text"] == "3 个目标"
-    assert v["busy"] == "正在同机探测, 请稍候…" and v["cancel"] == ""
+    assert v["busy"] == "正在同机探测，请稍候…" and v["cancel"] == ""
     assert v["ok"] == {"text": "关闭窗口(后台继续)", "disabled": False, "tip": ""}
-    assert "本轮未建账、未下发 setLocation" in v["lead"] and "不代你点头" in v["lead"]
+    assert "本轮未建账、未下发 setLocation" in v["lead"] and "探测窗内" not in v["lead"]
 
 
 def test_partial_move_expand_undo():
@@ -1621,9 +1626,9 @@ def test_partial_move_expand_undo():
             "name": "辅种组 Alpha.Show.S01",
             "count": "已选 1/2"
         }],
-        "foot": "组内成员共享同一份文件，搬走后其余成员将缺文件。",
+        "foot": "组内共享同一份文件，搬走后其余成员会缺文件。",
     }
-    assert "整组迁移" in base["lead"]
+    assert base["lead"] == ""
     assert base["expand"] == {"text": "整组一起移动(补入 1 个)", "on": False}
     assert base["ok"]["text"] == "仍要移动"
     expanded = partial_move_vm(True, partials, ["h1"], extra, "R:/orig")
@@ -1831,7 +1836,7 @@ def test_s4b_form_fields_five_entries():
     p5 = dlg_view(
         base_spec(
             cls="form",
-            title="添加 Tracker",
+            title="添加 tracker",
             hero={
                 "kind": "name",
                 "text": "Alpha.Show.S01E01.1080p-GROUP"
@@ -1839,7 +1844,7 @@ def test_s4b_form_fields_five_entries():
             fields=[
                 {
                     "key": "urls",
-                    "label": "Tracker 地址",
+                    "label": "tracker 地址",
                     "multiline": True,
                     "placeholder": "每行一条，逗号分隔也认",
                     "value": "",
@@ -1882,7 +1887,7 @@ def test_s4b_form_fields_five_entries():
     p4 = dlg_view(
         base_spec(
             cls="form",
-            title="修改分类保存路径",
+            title="改分类路径",
             hero={
                 "kind": "name",
                 "text": "纪录片"
@@ -2271,7 +2276,7 @@ function enterEv(targetTag, over) {
   vm = makeVm();
   r = openDlg(vm, {
     cls: "form",
-    fields: [{ key: "urls", label: "Tracker 地址", multiline: true, value: "", rule: "urls" }],
+    fields: [{ key: "urls", label: "tracker 地址", multiline: true, value: "", rule: "urls" }],
     ok: { text: "添加", disabled: true, tip: "至少填一条 tracker 地址" },
     dlgActs: {
       recompute: (dlg) => {
@@ -2370,7 +2375,7 @@ function enterEv(targetTag, over) {
     const vm = makeVm();
     const r = openDlg(vm, {
       cls: "form",
-      fields: [{ key: "urls", label: "Tracker 地址", multiline: true, value: "", rule: "urls" }],
+      fields: [{ key: "urls", label: "tracker 地址", multiline: true, value: "", rule: "urls" }],
       ok: { text: "添加", disabled: true, tip: "至少填一条 tracker 地址" },
     });
     const e = enterEv("TEXTAREA", { ctrlKey: true });

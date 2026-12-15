@@ -682,7 +682,7 @@ window.AQB_ADD = {
       // (=链接目标), 该断言与语义错位(目录并未建别名); 文件级收尾窗分支与 direct 无
       // actual_path —— 以上各形态 body 都用后端 reason 原文, 行表不再重复「落点提示」行
       // (reason 全文已在 body)。S3 第 3 波 D10: 通用框改结构化 warn 框, icon:#i-warn 的语义
-      // 由 tone:warn 表达; 请求路径/实际落点进 chips.paths(mono + title 可复制)与行表,
+      // 由 tone:warn 表达; 请求路径/实际落点只进 chips.paths(mono + title 可复制), 不进原因块行表,
       // 目标卷剩余进 meta, 原因原文进 warn 块 foot。
       const reasons = (r.reasons || []).map((x) => String((x && x.text) || "")).filter(Boolean);
       const gate = String(((r.reasons || [])[0] || {}).gate || "");
@@ -690,9 +690,8 @@ window.AQB_ADD = {
       const body = aliasFace
         ? `「${name}」的落点与请求路径不一致(该目录已在整组迁移中建了别名)。`
         : (reasons.join(" ") || `「${name}」的落点需确认(该目录的迁移待收尾)。`);
+      // D10(S3): 请求路径/实际落点只留 chips.paths, 原因块不再重复这两行(P14)。
       const rows = (aliasFace ? reasons.map((x) => ({ name: "落点提示", text: x, mono: true })) : []);
-      rows.push({ name: "请求路径", text: r.requested_path, mono: true });
-      if (r.actual_path) rows.push({ name: "实际落点", text: r.actual_path, mono: true });
       const meta = [];
       if (r.volume_free != null) meta.push(`目标卷剩余 ${Math.round(r.volume_free / (1024 ** 3))} GiB`);
       const choice = await this._dlgOpen({

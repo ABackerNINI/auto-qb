@@ -34,7 +34,7 @@ const GTM_ALERT_TTL_MS = 24 * 3600 * 1000;
 const MGR_DEL_TXT = {
   cat: {
     title: "删除分类",
-    impact: "不删除种子与文件",
+    impact: "不删种子与文件。",
     okText: "删除",
     done: (name) => `已删除分类: ${name}`,
     detail: (name) => `分类「${name}」已从 qB 移除，管理列表已重新拉取。`,
@@ -42,7 +42,7 @@ const MGR_DEL_TXT = {
   },
   tag: {
     title: "删除标签",
-    impact: "自动规则可能重新打上",
+    impact: "自动规则可能重新打上这个标签。",
     okText: "删除",
     done: (tag) => `已删除标签: ${tag}`,
     detail: (tag) => `标签「${tag}」已从 qB 移除，管理列表已重新拉取。`,
@@ -279,7 +279,7 @@ window.AQB_DIALOGS = {
       /* S4(D4/P4): 表单类走结构化骨架 —— 主对象=分类名, 保存路径预填现值并 rule:nonempty
        * 框内即时校验; 空值不再关框后 toast。「未作修改」短路与 _mgrRun 回执文案原样保留。 */
       const res = await this._dlgOpen({
-        cls: "form", tone: "neutral", title: "修改分类保存路径",
+        cls: "form", tone: "neutral", title: "改分类路径",
         hero: { kind: "name", text: name },
         fields: [{ key: "savePath", label: "保存路径", value: cur, placeholder: "如 D:\\Torrents\\TV", rule: "nonempty" }],
         ok: { text: "保存" },

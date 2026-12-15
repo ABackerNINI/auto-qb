@@ -869,7 +869,7 @@ ok("删除站点: danger 结构化骨架", vm3.dlgSpecs.length === 1 && vm3.dlgS
    vm3.dlgSpecs[0].ok.text === "删除");
 ok("删除站点: 影响块 warn + 保存后生效(自带文案不再重复追加、统一句号收尾)", vm3.dlgSpecs[0].blocks.length === 1 &&
    vm3.dlgSpecs[0].blocks[0].tone === "warn" && vm3.dlgSpecs[0].blocks[0].title === "影响" &&
-   vm3.dlgSpecs[0].blocks[0].foot === "仅从配置文件中移除该站点段(不影响 qB 中的种子), 保存后生效。" &&
+   vm3.dlgSpecs[0].blocks[0].foot === "仅从配置文件中移除该站点段(不影响 qB 中的种子)，保存后生效。" &&
    vm3.dlgSpecs[0].blocks[0].foot.indexOf("。；") < 0);
 ok("删除站点: 成功回执双句(主句+detail, 不重复正文)", vm3.toasts.some((t) => t[0] === "已删除站点配置" &&
    t[1] === "ok" && t[2] && t[2].detail && t[2].detail.indexOf("保存后生效") >= 0));

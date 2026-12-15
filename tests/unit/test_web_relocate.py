@@ -1108,7 +1108,7 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
     gate = _drawer_body(drawer, "async _relocateConfirmGate(r) {", "/* 成功 toast")
     # S2-C: 二次确认框迁结构化骨架 —— lead 单点、警示/说明两块、目标行沿用 _relocateConfirmRows
     assert "this._dlgOpen({" in gate and "cls: \"confirm\", tone: \"warn\"" in gate
-    assert 'lead: "确认前不做任何改动(不建任务、不动 qB)。"' in gate
+    assert 'meta: ["确认前不做任何改动: 不建任务，不动 qB"]' in gate
     assert "this._relocateConfirmRows(r).map(" in gate and "ok: { text: \"确认迁移\" }" in gate
     assert 'title: "目录别名"' in gate and 'title: "现有文件"' in gate and 'title: "目标"' in gate, \
         "确认框两块分支与目标明细块必须齐全"
@@ -1135,7 +1135,7 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
     probe_modal = _drawer_body(drawer, "_openRelocateProbeModal(cmdId) {", "    _relocateProbeCancel(cmdId) {")
     # S2-C: 探测中框迁结构化骨架 —— 无 cancelAction, 关窗走 dlgActs.onOk; p.then 原样接 false 取消
     assert "this._dlgOpen({" in probe_modal and 'cls: "progress", tone: "neutral"' in probe_modal
-    assert '"正在同机探测, 请稍候…"' in probe_modal and "cancel: \"\"" in probe_modal
+    assert '"正在同机探测，请稍候…"' in probe_modal and "cancel: \"\"" in probe_modal
     assert 'ok: { text: "关闭窗口(后台继续)" }' in probe_modal
     assert "onOk: () => this._relocateProbeBackgroundClose()" in probe_modal, \
         "探测中关闭钮必须经 dlgActs.onOk 清旗标保留 cmd_id 收口人(骨架无 cancelAction)"
@@ -1185,7 +1185,8 @@ def test_relocate_confirm_loop_wired_in_move_dialog():
     failwin = _drawer_body(drawer, "async _openRelocateProbeFailModal(rec) {", "/* 部分组迁移关确认框")
     assert 'cls: "notice"' in failwin and 'tone: "danger"' in failwin
     assert 'code === "probe_env"' in failwin and "blocks: [" in failwin, "失败窗须按结构化码分流并给三路径块"
-    for token in ("relocate.enabled", "relocate.assume_shared", "fs.path_map", "state.relocate.probes"):
+    # D4(S3) 三路径 foot 对齐 §08: 不再点名 fs.path_map / state.relocate.probes。
+    for token in ("relocate.enabled", "relocate.assume_shared", "路径映射", "共享文件系统"):
         assert token in failwin, f"失败窗缺出路指引 {token}"
     assert 'left: { text: "重新设定位置" }' in failwin, "失败窗左钮须回到设定位置框"
     assert "this.openMoveDialog(this.moveTargets, this.moveScope, this.moveSingleHash, this.movePathInput" in failwin, \

@@ -69,8 +69,9 @@ const TT_TYPE_LABELS = { qb: "qBittorrent", tr: "Transmission(预留)" };
 /* 删除转移目标确认文案(S3 批1): 主对象=目标名, 说明块统一写明保存后生效。 */
 const TT_REMOVE_TXT = {
   title: (name) => `删除转移目标「${name}」`,
-  note: "从配置中移除这个目标下载器(包括它的字段集与路径映射)。",
-  foot: "保存后生效; 未保存的改动可「放弃改动」找回。",
+  // C16(S3): 长说明进 foot, note 只留短摘要/置空(模板 note 不承载长句)。
+  note: "",
+  foot: "从配置中移除这个目标下载器(包括它的字段集与路径映射)。保存后生效；未保存的改动可「放弃改动」找回。",
   ok: "删除",
   done: "已移除目标",
   detail: (name) => `「${name}」已移除, 保存后生效`,

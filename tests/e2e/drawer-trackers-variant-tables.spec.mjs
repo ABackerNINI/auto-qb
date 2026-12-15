@@ -376,7 +376,7 @@ for (const skin of SKINS) {
       // add: 概览条「添加 Tracker」→ 结构化表单框开 → 多行填 URL(实时条数) → trackers/add 命令链回执
       await drawer.locator('.dt04-add').click();
       const addModal = page.locator('.modal-mask .modal');
-      await expect(addModal.locator('.dlg-strip'), 'add 钮开结构化表单框').toHaveText('添加 Tracker');
+      await expect(addModal.locator('.dlg-strip'), 'add 钮开结构化表单框').toHaveText('添加 tracker');
       await expect(addModal.locator('.dlg-fields textarea.dlg-in')).toBeVisible();
       await addModal.locator('.dlg-fields textarea.dlg-in').fill('https://tracker-new.example.org/announce.php');
       await expect(addModal.locator('.dlg-fields .dlg-help')).toContainText('将添加 1 条');
@@ -388,8 +388,8 @@ for (const skin of SKINS) {
       await drawer.locator('.group-row[data-table="drawerTrackerV04"]').first()
         .locator('.dt04-act[data-act="del"]').click();
       const delModal = page.locator('.modal-mask .modal');
-      await expect(delModal.locator('.dlg-strip'), 'del 钮开 danger 结构化确认框').toHaveText('删除 Tracker');
-      await expect(delModal).toContainText('将删除该 tracker');
+      await expect(delModal.locator('.dlg-strip'), 'del 钮开 danger 结构化确认框').toHaveText('删除 tracker');
+      await expect(delModal).toContainText('删除后不可恢复');
       await expect(delModal.locator('.dlg-actions .bt.danger-solid')).toHaveText('删除');
       await delModal.locator('.dlg-actions .bt.danger-solid').click();
       await expectActionToast(page, '已执行: tracker 已删除', '命令已由 qB 执行成功',
@@ -425,7 +425,7 @@ for (const skin of SKINS) {
       // add: 工具条「添加 Tracker」→ 结构化表单框开 → 多行填 URL(实时条数) → 命令链回执
       await drawer.locator('.dt06-add').click();
       const addModal = page.locator('.modal-mask .modal');
-      await expect(addModal.locator('.dlg-strip'), 'add 钮开结构化表单框').toHaveText('添加 Tracker');
+      await expect(addModal.locator('.dlg-strip'), 'add 钮开结构化表单框').toHaveText('添加 tracker');
       await expect(addModal.locator('.dlg-fields textarea.dlg-in')).toBeVisible();
       await addModal.locator('.dlg-fields textarea.dlg-in').fill('https://tracker-new.example.org/announce.php');
       await expect(addModal.locator('.dlg-fields .dlg-help')).toContainText('将添加 1 条');
@@ -439,8 +439,8 @@ for (const skin of SKINS) {
       // del: 首行行内删除钮 → 危险确认框开 → 确认 → 命令链回执
       await firstRow.locator('.dt06-act[data-act="del"]').click();
       const delModal = page.locator('.modal-mask .modal');
-      await expect(delModal.locator('.dlg-strip'), 'del 钮开 danger 结构化确认框').toHaveText('删除 Tracker');
-      await expect(delModal).toContainText('将删除该 tracker');
+      await expect(delModal.locator('.dlg-strip'), 'del 钮开 danger 结构化确认框').toHaveText('删除 tracker');
+      await expect(delModal).toContainText('删除后不可恢复');
       await expect(delModal.locator('.dlg-actions .bt.danger-solid')).toHaveText('删除');
       await delModal.locator('.dlg-actions .bt.danger-solid').click();
       await expectActionToast(page, '已执行: tracker 已删除', '命令已由 qB 执行成功');

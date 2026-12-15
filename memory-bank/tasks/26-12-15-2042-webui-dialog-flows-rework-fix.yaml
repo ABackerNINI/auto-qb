@@ -14,9 +14,9 @@ steps:
   evidence: G5 回车/IME/多行, G6 锁钮双路径+aria-pressed+tip+toast, G7 expand small danger-line, G8 chips mid, G9 rows mono+title+空 name 行, G10 aria-disabled+is-disabled+禁用点击反馈; 真实 JS 执行电池 + 四皮肤 e2e 覆盖; 相关单测与 e2e 全绿
   updated: 2026-12-15 23:03
 - id: s3-dialog-align
-  state: open
-  evidence: ''
-  updated: 2026-12-15 20:42
+  state: done
+  evidence: §3.4 全量 30 项按 §08 模板对齐; 长句 note->foot, C6/C11/D2 冲突按模板, C1/D8 计数改 _deleteMembers(...).length(G11); Q5 核实 C11/T1 meta 省略并回填计划; 单测 189 passed, e2e shell 16/tracker 12/settings 14/menus 42 passed
+  updated: 2026-12-16 00:02
 - id: s4-receipt-regression
   state: open
   evidence: ''
@@ -47,5 +47,15 @@ events:
   step: ''
   from: ''
   to: 'Batch1(s1+s2) 实施并评审闭合: 骨架 G1-G4 + 组件 G5-G10 + 守阵/e2e(四皮肤 16 例); r1 11 条 + r2 2 条发现全部处置(0 blocker), 复评后收批'
+- time: 2026-12-16 00:02
+  command: kb.step
+  step: s3-dialog-align
+  from: open
+  to: done
+- time: 2026-12-16 00:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'Batch2(s3) 逐框对齐 30 项完成: 15 个 shared JS + 13 个测试文件, 396 行; 评审正确性+安全双面 0 发现; Q5 C11/T1 meta 省略依据回填计划 §3.4/§10'
 hold: ''
-checksum: 6a3dee0433730f79fe5549b1e22cc335c0193722bced2bb34e712dbb985979a2
+checksum: 2468476380ecfbcfc6187b77400b1d30ab4ef5c06d32a691080cb9e47e853073

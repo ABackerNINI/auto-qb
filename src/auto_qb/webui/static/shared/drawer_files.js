@@ -7,10 +7,8 @@
 /* 删除 tracker 确认文案(S3 批1): 主对象=种子名, 标签=tracker 地址; 框内句子单点。
  * 成功/失败回执沿用 _editPost 的 _rcFail(rcVerbOf) 单点, 本文件不再自拼失败句。 */
 const TRACKER_REMOVE_TXT = {
-  title: "删除 Tracker",
-  lead: "将删除该 tracker",
-  addrLabel: "Tracker 地址",
-  foot: "删除后不可恢复; 不影响该种子的其它 tracker 与文件。",
+  title: "删除 tracker",
+  foot: "删除后不可恢复；不影响该种子的其它 tracker 与文件。",
   ok: "删除",
   done: "tracker 已删除",
 };
@@ -18,8 +16,8 @@ const TRACKER_REMOVE_TXT = {
 /* 添加 tracker 表单文案(S4-B/P5): 主对象=种子名, 地址多行输入; 实时计数走字段 help 的
  * recompute(框内), 空值与非法地址由 STRUCT_DLG_RULES(urls) 在框内即时拦, 关框后不再 toast。 */
 const TRACKER_ADD_TXT = {
-  title: "添加 Tracker",
-  label: "Tracker 地址",
+  title: "添加 tracker",
+  label: "tracker 地址",
   placeholder: "每行一条，逗号分隔也认",
   ok: "添加",
   emptyTip: "至少填一条 tracker 地址",
@@ -64,8 +62,9 @@ Object.assign(window.AQB_DRAWER.methods, {
       const ok = await this._dlgOpen({
         cls: "confirm", tone: "danger", title: t.title,
         hero: { kind: "name", text: this.drawerTitle ? this.drawerTitle() : hash },
-        meta: [t.addrLabel + ": " + url],
-        blocks: [{ tone: "warn", title: t.lead, note: "", rows: [], foot: t.foot }],
+        // C10(§3.4): tracker 地址进 chips.paths(mono 胶囊), 不再占 meta; 块 title 统一「影响」。
+        chips: { paths: [url] },
+        blocks: [{ tone: "warn", title: "影响", note: "", rows: [], foot: t.foot }],
         ok: { text: t.ok },
       });
       if (!ok) return;

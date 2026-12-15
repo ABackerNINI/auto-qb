@@ -212,12 +212,14 @@ Object.assign(window.AQB_COMMANDS.methods, {
      * 文案字符串全仓只此一份(静态守阵 T13 钉死, 防多入口漂移); 不放 _actCore —— 那里是
      * 键盘与批量共同出口, 会造成键盘路径双重确认, 且 torrentCmd 不走 _actCore 覆盖不全。 */
     async _recheckConfirm(what) {
+      // C1(S3): what 可以是字符串(单目标 name)或 hero 对象(批量 count); ok 改「开始校验」。
+      const hero = (what && typeof what === "object") ? what : { kind: "name", text: String(what || "") };
       return this._dlgOpen({
         cls: "confirm", tone: "warn", title: "重新校验",
-        hero: { kind: "name", text: what },
+        hero: hero,
         blocks: [{ tone: "warn", title: "耗时", note: "", rows: [],
-          foot: "全量重读磁盘并校验完整性, 大库上耗时长且不可中断。" }],
-        ok: { text: "确定" },
+          foot: "全量重读磁盘并校验完整性，大库上耗时长且不可中断。" }],
+        ok: { text: "开始校验" },
       });
     },
     /* 批量动作(右键批量菜单入口): 目标集合 = _bulkTargets, 动作链交 _actCore 统一出口。
@@ -231,7 +233,9 @@ Object.assign(window.AQB_COMMANDS.methods, {
        * 零副作用。批量浮条已退役(2026-10-05, topbar.html), 守卫放 bulkAct 单点 —— 批量右键
        * (ctxAct)与未来任何复用本通道的批量入口同时覆盖, ctxAct 不必各接一遍。 */
       if (action === "recheck") {
-        const ok = await this._recheckConfirm(`${groupKeys.length + memberHashes.length} 个目标`);
+        // C1(S3): 批量 hero 走 count「N 个种子」, 种子数用 _deleteMembers 展开去重。
+        const seedCount = this._deleteMembers(groupKeys, memberHashes).length;
+        const ok = await this._recheckConfirm({ kind: "count", text: `${seedCount} 个种子` });
         if (!ok) return;
       }
       return this._actCore(action, {

@@ -20,7 +20,7 @@ installRouteCleanup(test);
  *   2. 交互组件: 路径胶囊中段截断(mid 10/20) + 全路径提示; 锁钮图标(单 path 切换)/aria-pressed/
  *      tip/toast/偏好落盘; expand 左钮类名与样式(bt dlg-l small danger-line)+ 点击回调;
  *      aria-disabled 确认钮禁用态样式 + 点击 toast 反馈(不关框)。
- *   3. 真实 UI 表单框(抽屉 Tracker 页签 04 变体「添加 Tracker」): textarea 普通回车换行不提交,
+ *   3. 真实 UI 表单框(抽屉 Tracker 页签 04 变体「添加 tracker」): textarea 普通回车换行不提交,
  *      Ctrl+Enter 提交且两行 URL 都进 POST; 空值禁用确认钮 aria-disabled + 点击不提交不关框。
  *
  * 断言口径: 皮肤背景/圆角用字面 rgb/px 钉死(prism 钉 ocean 主题, addInitScript 预置 localStorage);
@@ -513,7 +513,7 @@ for (const skin of SKINS_ALL) {
       await expect.poll(() => readInst(page, 'vm.__dlgRes')).toBe(false);
     });
 
-    test(`[${skin}] 添加 Tracker 表单: 多行普通回车换行 / Ctrl+Enter 提交 / 禁用确认钮不提交 @fast`, async ({ page }) => {
+    test(`[${skin}] 添加 tracker 表单: 多行普通回车换行 / Ctrl+Enter 提交 / 禁用确认钮不提交 @fast`, async ({ page }) => {
       collectRuntimeErrors(page);
       await pinPrismOcean(page);
       await page.setViewportSize({ width: 2560, height: 1200 });
@@ -532,7 +532,7 @@ for (const skin of SKINS_ALL) {
       await drawer.locator('.dt04-add').click();
 
       const dlg = page.locator('.modal.dlg-modal');
-      await expect(dlg.locator('.dlg-strip')).toHaveText('添加 Tracker');
+      await expect(dlg.locator('.dlg-strip')).toHaveText('添加 tracker');
       const ta = dlg.locator('.dlg-fields textarea.dlg-in');
       await expect(ta).toBeVisible();
       const ok = dlg.locator('.dlg-actions .bt.primary');
@@ -702,7 +702,7 @@ for (const skin of SKINS_ALL) {
         vm._transferConfirm({ name: "副种机", type: "qb", enabled: "true", fields: {}, path_map: [], skip_check: false }, ["h-e2e-1"], [])
           .then((r) => { vm.__tfRes = r; });
         return true;`);
-      await expect(dlg.locator('.dlg-strip')).toHaveText('转移到「副种机」');
+      await expect(dlg.locator('.dlg-strip')).toHaveText('转移');
       await settleAnim(dlg);
       const tf = await dlg.evaluate((d) => ({
         w: Math.round(d.getBoundingClientRect().width), wide: d.classList.contains('is-wide'),

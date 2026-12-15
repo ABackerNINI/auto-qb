@@ -97,7 +97,8 @@ ok("关闭工具: danger 结构化骨架", vm1.dlgSpecs.length === 1 && vm1.dlgS
    vm1.dlgSpecs[0].ok.text === "关闭工具");
 ok("关闭工具: 警示块列将停止功能 + 净树无脏改动块", vm1.dlgSpecs[0].blocks.length === 1 &&
    vm1.dlgSpecs[0].blocks[0].tone === "warn" && vm1.dlgSpecs[0].blocks[0].title === "将停止的功能" &&
-   vm1.dlgSpecs[0].blocks[0].note.indexOf("开机自启注册不受影响") >= 0 &&
+   vm1.dlgSpecs[0].blocks[0].note === "" &&
+   vm1.dlgSpecs[0].blocks[0].foot.indexOf("开机自启注册不受影响") >= 0 &&
    vm1.dlgSpecs[0].blocks[0].foot.indexOf("启用") >= 0);
 ok("保存失败: shutdownErr 落账不谎报成功", vm1.tm.shutdownErr === "保存失败, 未停止工具(可重试)");
 ok("保存失败: 不停工具(无 shutdown 成功回执)", vm1.tm.shutdownMsg === "");
@@ -129,8 +130,9 @@ vm4.cfg.tree.config.trackers.A.dirty = 1;   // 制造与 baseline 的分叉 -> c
 await vm4.tmShutdownTool();
 ok("有脏改动: 多出第二警示块(一并保存)", vm4.dlgSpecs.length === 1 &&
    vm4.dlgSpecs[0].blocks.length === 2 && vm4.dlgSpecs[0].blocks[1].tone === "warn" &&
-   vm4.dlgSpecs[0].blocks[1].title === "其它未保存改动" &&
-   vm4.dlgSpecs[0].blocks[1].note.indexOf("一并保存") >= 0);
+   vm4.dlgSpecs[0].blocks[1].title === "其它未保存改动会一并保存" &&
+   vm4.dlgSpecs[0].blocks[1].note === "" &&
+   vm4.dlgSpecs[0].blocks[1].foot.indexOf("一并保存") >= 0);
 """ + "\n" + _IIFE_CLOSE
 
 # R5#172(major): 站点搜索匹配语义四单点 ----------------------------------------------------

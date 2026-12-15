@@ -739,7 +739,7 @@ _NODE_CAT_PATH_BODY = r"""
   await D.mgrEditCatPath.call(vm1, "纪录片");
   const s = vm1.dlgSpecs[0];
   ok("改分类路径: form spec 逐字段钉住", s.cls === "form" && s.tone === "neutral" &&
-     s.title === "修改分类保存路径" && s.hero.kind === "name" && s.hero.text === "纪录片" &&
+     s.title === "改分类路径" && s.hero.kind === "name" && s.hero.text === "纪录片" &&
      s.fields.length === 1 && s.fields[0].key === "savePath" && s.fields[0].label === "保存路径" &&
      s.fields[0].value === "D:\\Torrents\\TV" && s.fields[0].placeholder === "如 D:\\Torrents\\TV" &&
      s.fields[0].rule === "nonempty" && s.ok.text === "保存");

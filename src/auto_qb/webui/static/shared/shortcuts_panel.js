@@ -10,8 +10,8 @@ const KB_DISCARD_TXT = {
   title: "放弃键位改动",
   hero: "未保存的修改",
   blockTitle: "后果",
-  noteClose: "关闭将放弃本次试用的改动; 点「保存」才会写入服务端(所有浏览器共享)。",
-  noteLeave: "离开将放弃本次试用的改动; 点「保存」才会写入服务端(所有浏览器共享)。",
+  noteClose: "关闭将放弃本次试用的改动；点「保存」才会写入服务端(所有浏览器共享)。",
+  noteLeave: "离开将放弃本次试用的改动；点「保存」才会写入服务端(所有浏览器共享)。",
   okClose: "放弃并关闭",
   okLeave: "放弃并离开",
   cancelClose: "留在面板",
@@ -46,7 +46,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
         this._dlgOpen({
           cls: "confirm", tone: "danger", title: t.title,
           hero: { kind: "name", text: t.hero },
-          blocks: [{ tone: "warn", title: t.blockTitle, note: t.noteClose, rows: [], foot: "" }],
+          blocks: [{ tone: "warn", title: t.blockTitle, note: "", rows: [], foot: t.noteClose }],
           ok: { text: t.okClose }, cancel: t.cancelClose,
         }).then((ok) => {
           if (!ok) return;
@@ -99,7 +99,7 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
       this._dlgOpen({
         cls: "confirm", tone: "danger", title: t.title,
         hero: { kind: "name", text: t.hero },
-        blocks: [{ tone: "warn", title: t.blockTitle, note: t.noteLeave, rows: [], foot: "" }],
+        blocks: [{ tone: "warn", title: t.blockTitle, note: "", rows: [], foot: t.noteLeave }],
         ok: { text: t.okLeave }, cancel: t.cancelLeave,
       }).then((ok) => {
         if (!ok) return;

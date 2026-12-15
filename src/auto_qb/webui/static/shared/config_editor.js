@@ -248,7 +248,7 @@ window.CONFIG_EDITOR = {
         const ok = await this._dlgOpen({
           cls: "confirm", tone: "danger", title: "放弃未保存的修改",
           hero: { kind: "name", text: "未保存的修改" },
-          blocks: [{ tone: "warn", title: "后果", note: "", rows: [], foot: "当前编辑内容将丢失, 配置保持磁盘原样。" }],
+          blocks: [{ tone: "warn", title: "后果", note: "", rows: [], foot: "当前编辑内容将丢失，配置保持磁盘原样。" }],
           ok: { text: "放弃修改" }, cancel: "留在此页",
         });
         if (!ok) return;
@@ -348,7 +348,7 @@ window.CONFIG_EDITOR = {
         cls: "confirm", tone: "warn", title: "有改动还没保存",
         hero: { kind: "name", text: "未保存的修改" },
         blocks: [{ tone: "warn", title: "刷新", note: "", rows: [],
-          foot: "刷新会丢弃当前编辑的配置与未保存的键位改动(不做草稿恢复, 刷新后回到磁盘上的配置)。" }],
+          foot: "刷新会丢弃当前编辑的配置与未保存的键位改动，不做草稿恢复，回到磁盘上的配置。" }],
         ok: { text: "保存并刷新" }, cancel: "留在此页",
         extra: { text: "放弃改动并刷新", kind: "danger-solid" }, focusCancel: true,
       });
@@ -695,7 +695,7 @@ window.CE_FIELD_BASE = {
         cls: "confirm", tone: "neutral", title: `「${name}」恢复跟随全局`,
         hero: { kind: "name", text: site ? `${site} · ${name}` : name },
         blocks: [{ tone: "info", title: "说明", note: "", rows: [],
-          foot: "将删除本站点对这项的覆盖设置, 生效值回退为全局配置; 保存后写入磁盘。" }],
+          foot: "将删除本站点对这项的覆盖设置，生效值回退为全局配置；保存后写入磁盘。" }],
         ok: { text: "跟随全局" },
       });
       if (!ok) return;

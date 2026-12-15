@@ -211,7 +211,7 @@ Object.assign(window.CONFIG_HUB.methods, {
     async _hubImportPerDomain(sites) {
       const list = sites.map((s) => `${s.name}(${s.domain})`).join("、");
       const ok = await this._dlgOpen({
-        ...this._hubImportView(sites, `将按默认配置填入编辑器: ${list}。默认限速为不限、H&R 为示例值 —— 保存前请在编辑器中核对。`),
+        ...this._hubImportView(sites, `将按默认配置填入编辑器：${list}。默认限速为不限、H&R 为示例值 —— 保存前请在编辑器中核对。`),
         title: `导入 ${sites.length} 个缺失站点`,
         ok: { text: "导入" },
       });
@@ -269,8 +269,8 @@ Object.assign(window.CONFIG_HUB.methods, {
         const fold = groups.length > DETAIL_MAX ? `…另有 ${groups.length - DETAIL_MAX} 组` : "";
         const choice = await this._dlgOpen({
           ...this._hubImportView(sites,
-            `同站多个 tracker 域名可合并为一个站点条目, 合并后共享标签/限速/H&R 配置; 拆分则逐域名各一条(旧行为)。推荐合并。` +
-            `合并明细: ${detail}${fold}。合并/拆分都只填入编辑器待审, 保存前请逐条核对。`),
+            `同站多个 tracker 域名可合并为一个站点条目，合并后共享标签/限速/H&R 配置；拆分则逐域名各一条(旧行为)。推荐合并。` +
+            `合并明细：${detail}${fold}。合并/拆分都只填入编辑器待审，保存前请逐条核对。`),
           title: `导入 ${sites.length} 个缺失站点(含多域名站点)`,
           ok: { text: "合并导入" },
           extra: { text: "拆分导入", kind: "ghost" },

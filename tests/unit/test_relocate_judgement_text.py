@@ -50,7 +50,10 @@ def test_sibling_seed_never_claims_alias_forever():
 
 def test_four_skins_share_add_torrent_text():
     js = SHARED_JS.read_text(encoding="utf-8")
-    assert js.count('name: "实际落点"') == 1
+    # D10(S3 §3.4): 请求路径/实际落点只留 chips.paths, 原因块只留「落点提示」行(P14)。
+    assert js.count('name: "实际落点"') == 0
+    assert js.count('name: "请求路径"') == 0
+    assert js.count('name: "落点提示"') == 1
     assert js.count('title: "落点确认"') == 1
     # F11: 按 _dlgOpen 调用块判定不含 wide 字段(不再依赖 title 与 wide 同行相邻的脆性子串)
     _at = js.find('title: "落点确认"')

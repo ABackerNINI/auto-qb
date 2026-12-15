@@ -777,7 +777,7 @@ def test_finalize_button_and_hint_static():
     # C11(§3.10 第 2 波): 确认框迁结构化骨架, 等级由 tone 承载, 后果句进警示块
     for needle in ("/api/relocate/finalize-now", "_dlgOpen(", "手动重启 qB", "finalizing", 'tone: "danger"'):
         assert needle in js, needle
-    assert 'tone: "warn", title: "关闭 qB 的后果"' in js, "关闭 qB 的后果须独立成警示块"
+    assert 'tone: "warn", title: "关闭 qB"' in js, "关闭 qB 的后果须独立成警示块(C11 块 title 以 §08 为准)"
     # 渲染面零调用: 徽标/行文件不得出现按钮或端点
     for rel in ("shared/decorate.js", "shared/drawer_rows.js"):
         assert "/api/relocate/finalize-now" not in _static(rel), rel

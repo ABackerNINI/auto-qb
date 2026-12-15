@@ -97,7 +97,7 @@ const AQB_UP_SECTIONS = [
 const AQB_UP_BUNDLE_FORMAT = "auto-qb-config-bundle";
 /* 机器相关路径固定提示行(D10: 不做字段级回退, 提示行恒在) */
 const AQB_UP_PATH_HINT =
-  "bundle 含机器相关路径(gtm tool_dir/tool_exe、qB 保存路径、transfer targets 路径等), 导入后请核对";
+  "备份含机器相关路径(工具目录、保存路径、转移目标路径等)，导入后请核对。";
 
 /* collect: 读 PREF_KEYS 内 localStorage(bundle ui_prefs 段原文)。存储不可用(隐私模式
  * 访问即抛)逐键兜底为缺键 —— 收集失败不该打断导出, 最多少带几条偏好。 */
@@ -365,7 +365,7 @@ window.AQB_UI_PREFS = {
             rows: skipped.map(function (item) {
               const sk = item || {};
               const s = AQB_UP_SECTIONS.filter(function (x) { return x.key === sk.section; })[0];
-              return { name: s ? s.label : (sk.section || "?"), text: sk.reason || "" };
+              return { name: s ? s.label : (sk.section || "?"), count: sk.reason || "" };
             }),
             foot: "",
           });
@@ -394,10 +394,10 @@ window.AQB_UI_PREFS = {
         await this._dlgOpen({
           cls: "notice", tone: "danger", title: "导入失败",
           hero: { kind: "name", text: "配置一字未改" },
-          lead: "整体拒绝，没有半应用",
+          lead: "整体拒绝，没有半应用。",
           blocks: [{
             tone: "error", title: "原因", note: "",
-            rows: lines.map(function (line) { return { name: "", text: line }; }),
+            rows: lines.map(function (line) { return { text: line }; }),
             foot: "",
           }],
           ok: { text: "知道了" }, cancel: "",

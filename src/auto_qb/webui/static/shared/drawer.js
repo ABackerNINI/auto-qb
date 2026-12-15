@@ -25,7 +25,7 @@ const SKIP_COST_ROWS = [
   { name: "统计清零", text: "本地统计(上传/下载量、做种时间)将被清空" },
   { name: "未哈希校验", text: "数据未经哈希校验" },
   { name: "无参考", text: "无参考对照的跳检属高风险操作" },
-  { name: "H&R 在管", text: "未放行的 H&R 种子: 做种时间锚点会倒退、超额线(3×)推迟" },
+  { name: "H&R 在管", text: "未放行的 H&R 种子：做种时间锚点会倒退、超额线(3×)推迟" },
 ];
 const SKIP_PRECHECK_FALLBACK = "后端闸门仍会在执行时拦截";
 
@@ -452,7 +452,7 @@ window.AQB_DRAWER = {
         blocks.push({ tone: "error", title: "禁止", note: `${blocked} 个`, rows: o.rows || [], foot: "" });
         ok = { text: `跳检 ${total} 个`, disabled: true, tip: `有 ${blocked} 个目标被禁止跳检，先解决原因` };
       } else if (mode === "degraded") {
-        blocks.push({ tone: "warn", title: "预检失败", note: "", rows: [{ name: "原因", text: o.reason || "" }], foot: SKIP_PRECHECK_FALLBACK });
+        blocks.push({ tone: "warn", title: "预检未完成", note: "", rows: [{ name: "原因", text: o.reason || "" }], foot: SKIP_PRECHECK_FALLBACK });
         ok = { text: `跳检 ${total} 个`, disabled: false, tip: "" };
       } else if (mode === "busy") {
         ok = { text: `跳检 ${total} 个`, disabled: true, tip: "正在检查前置条件" };
@@ -462,7 +462,7 @@ window.AQB_DRAWER = {
       return {
         tone: "danger", title: "跳检",
         hero: total > 1 ? { kind: "count", text: `${total} 个种子` } : { kind: "name", text: String(o.name || "") },
-        meta: mode === "busy" ? [] : [`可跳检 ${total - force - blocked}`, `需强制 ${force}`, `禁止 ${blocked}`],
+        meta: (mode === "busy" || mode === "degraded") ? [] : [`可跳检 ${total - force - blocked}`, `需强制 ${force}`, `禁止 ${blocked}`],
         busy: mode === "busy" ? "正在检查前置条件…" : "",
         blocks, opts, ok,
       };
@@ -525,23 +525,16 @@ window.AQB_DRAWER = {
       }
       gate.apply(this.modal.dlg);
     },
-    /* 预检回执 -> verdict 行式明细(不含固定警示区): 批量 = 计数行 + 按原因分组行
+    /* 预检回执 -> verdict 行式明细(不含固定警示区): 批量 = 按原因分组行
      * (同 (cls, gate) 聚合, 「禁止 · 已完成 ×3: 名A, 名B, …」单行省略, 组内名称上限
      * 5 个 + 「等 X 个」); 单发 = 全量原因行(原因+后果+出路三段式原文, 无未过闸门时
-     * 给一条「前置条件全部满足」正行)。gate 短标签表见文件头 SKIP_GATE_LABELS。 */
+     * 给一条「前置条件全部满足」正行)。计数不在此重述(已在 meta 单点)。gate 短标签表见
+     * 文件头 SKIP_GATE_LABELS。 */
     _skipVerdictRows(results) {
       const rows = [];
-      const ok = results.filter((x) => x.cls === "ok");
-      const force = results.filter((x) => x.cls === "force");
-      const blocked = results.filter((x) => x.cls === "blocked");
       if (results.length > 1) {
-        rows.push({
-          icon: "#i-select-all",
-          // 计数行按最坏结果取档: 有禁止->error, 有需强制->warn, 全 ok->ok(计划 26-10-19-2341)
-          tone: blocked.length ? "error" : force.length ? "warn" : "ok",
-          label: "预检",
-          value: `可跳检 ${ok.length} / 需强制 ${force.length} / 禁止 ${blocked.length}`,
-        });
+        // S3(D1): 不另出「预检 可跳检 x/需强制 y/禁止 z」汇总行 —— 计数已在 meta 单点,
+        // 块里只保留按原因分组的明细行(P14 同一句不在正文/块里重复)。
         const groups = new Map();
         for (const r of results) {
           for (const x of r.reasons || []) {
@@ -564,7 +557,7 @@ window.AQB_DRAWER = {
       } else {
         const reasons = (results[0] && results[0].reasons) || [];
         if (!reasons.length) {
-          rows.push({ icon: "#i-check-circle", tone: "ok", label: "预检", value: "前置条件全部满足, 可跳检" });
+          rows.push({ icon: "#i-check-circle", tone: "ok", label: "预检", value: "前置条件全部满足，可跳检" });
         } else {
           for (const x of reasons) {
             rows.push({
@@ -704,7 +697,7 @@ window.AQB_DRAWER = {
     },
     /* 二次确认框(返回 Promise<boolean>); 取消 = 不重发、零副作用, 回设定位置框带原路径。
      * 结构化确认(计划 §08 relocateVm): 警示色标题条 + 主色钮; 那一句「确认前不做任何改动」
-     * 只住 lead, 不在块里重复; 明细行沿用 _relocateConfirmRows 单点, 只换结构化行形态。 */
+     * 只住 meta(逐字含半角冒号), 不在 lead/块里重复; 明细行沿用 _relocateConfirmRows 单点, 只换结构化行形态。 */
     async _relocateConfirmGate(r) {
       const items = ((r && r.truth && r.truth.results) || []).filter((it) => it && it.cls === "confirm");
       if (!items.length) {  // 回执只有计数没有明细: 不猜、不弹无信息框
@@ -712,7 +705,8 @@ window.AQB_DRAWER = {
         return false;
       }
       const hasAlias = items.some((it) => it.form === "dir_alias");
-      const rows = this._relocateConfirmRows(r).map((x) => ({ name: x.label, text: x.value }));
+      // D2(§08 relocateVm): 目标明细行用 name + count(来源 -> 目标), 不用 name + text。
+      const rows = this._relocateConfirmRows(r).map((x) => ({ name: x.label, count: x.value }));
       const blocks = [
         hasAlias
           ? { tone: "warn", title: "目录别名", note: "影响以后新增", rows: [], foot: "该目录会指向新位置，以后新增或写入的文件也会落到新目标路径。" }
@@ -720,9 +714,10 @@ window.AQB_DRAWER = {
         { tone: "info", title: "目标", note: "", rows: rows, foot: "" },
       ];
       return (await this._dlgOpen({
-        cls: "confirm", tone: "warn", title: "需确认: 迁移方式",
+        cls: "confirm", tone: "warn", title: "迁移方式需确认",
         hero: { kind: "count", text: `${items.length} 个目标` },
-        lead: "确认前不做任何改动(不建任务、不动 qB)。",
+        // D2(§08): 「确认前不做任何改动」进 meta(逐字含半角冒号), 不在 lead/block 重复(P14)。
+        meta: ["确认前不做任何改动: 不建任务，不动 qB"],
         blocks: blocks,
         ok: { text: "确认迁移" }, cancel: "取消",
         dlgActs: {
@@ -745,8 +740,8 @@ window.AQB_DRAWER = {
       const p = this._dlgOpen({
         cls: "progress", tone: "neutral", title: "同机探测进行中",
         hero: { kind: "count", text: `${count} 个目标` },
-        busy: "正在同机探测, 请稍候…",
-        lead: "正在核对 qB 与本机是否共享文件系统。本轮未建账、未下发 setLocation, 数据未移动。若确认对象在探测窗内发生变化, 仍会再次询问, 不代你点头。",
+        busy: "正在同机探测，请稍候…",
+        lead: "正在核对 qB 与本机是否共享文件系统。本轮未建账、未下发 setLocation，数据未移动。",
         ok: { text: "关闭窗口(后台继续)" }, cancel: "",
         dlgActs: {
           onOk: () => this._relocateProbeBackgroundClose(),
@@ -870,20 +865,21 @@ window.AQB_DRAWER = {
       const code = (rec && rec.code) || "";
       const err = String((rec && rec.error) || "");
       const env = code === "probe_env";
+      // D4(§08 probeFailVm): 分类 note 只给「环境性」/「文件系统」短标签, why/三条路径 foot 逐字照模板。
       const why = env
-        ? "环境性失败(未缓存): qB 连接、权限、磁盘或队列等临时故障, 与本机的文件系统可达性无关; 该结论未写入缓存, 下次真实触发自动重试。"
-        : "文件系统不可达(已缓存, 同指纹不重试): qB 读不到本机 src 或写不进 dst, 通常是容器挂载 / 路径映射没有覆盖源与目标路径; 结论已缓存, 不会每轮白试。";
+        ? "qB 连接、权限、磁盘或队列等临时故障，与文件系统可达性无关；结论未缓存，下次触发自动重试。"
+        : "qB 读不到本机源路径或写不进目标路径，通常是容器挂载或路径映射没覆盖；结论已缓存，同指纹不再重试。";
       const retry = env
-        ? "排查 qB 连接/权限/磁盘/队列后重新发起本次移动 = 新命令 + 重新确认(新 cmd_id), 不复用旧回执与旧摘要。"
-        : "修正 fs.path_map 使映射覆盖源与目标路径(改配置需重启生效); 确认 qB 与 auto-qb 确实共享文件系统后可配置 relocate.assume_shared; 手工清理 state.relocate.probes 没有 WebUI 命令, 需在服务端操作。修好后重新发起。";
+        ? "排查 qB 连接、权限、磁盘与队列后重新发起本次移动。"
+        : "修正路径映射使其覆盖源与目标路径(改配置需重启生效)，确认确实共享文件系统后重新发起。";
       await this._dlgOpen({
         cls: "notice", tone: "danger", title: "同机探测失败",
         hero: { kind: "name", text: "本轮未移动" },
-        lead: "同机探测未通过。本轮未建账、未下发 setLocation, 种子数据未移动。",
+        lead: "同机探测未通过。本轮未建账、未下发 setLocation，种子数据未移动。",
         blocks: [
-          { tone: "error", title: "原因", note: env ? "环境性失败(未缓存)" : "文件系统不可达(已缓存)", rows: [{ name: "探测结论", text: err }], foot: why },
-          { tone: "info", title: "路径一", note: "", rows: [], foot: "关闭 relocate.enabled: 配置热生效, 移动退化为 qB 原生 setLocation, 可立即搬。代价: 不再建 job / 目录别名 / 收尾, 不再有 foreign 与幂等保护; 若只搬组内部分成员, 共享文件被搬走会让其余成员缺文件。风险自担。" },
-          { tone: "info", title: "路径二", note: "", rows: [], foot: "relocate.assume_shared=true: 配置热生效, 保留 job / 别名 / 收尾管理且跳过探测。代价: 由你声明 qB 与 auto-qb 共享文件系统, 未经实测验证; 若实际不共享, 搬错方向需全量回退写盘。风险自担。" },
+          { tone: "error", title: "原因", note: env ? "环境性" : "文件系统", rows: [{ name: "探测结论", text: err }], foot: why },
+          { tone: "info", title: "路径一", note: "", rows: [], foot: "关闭 relocate.enabled，移动退化为普通 setLocation，可立即搬。代价: 不再建任务、目录别名与收尾管理。" },
+          { tone: "info", title: "路径二", note: "", rows: [], foot: "relocate.assume_shared=true 跳过探测。代价: 由你声明共享文件系统，未经实测。" },
           { tone: "info", title: "路径三", note: "", rows: [], foot: retry },
         ],
         left: { text: "重新设定位置" },
@@ -918,15 +914,14 @@ window.AQB_DRAWER = {
         const hs = expanded ? fullHashes : baseHashes;
         const count = this._deleteMembers(keys, hs).length;
         return {
-          cls: "confirm", tone: "danger", title: "需确认: 部分组移动",
+          cls: "confirm", tone: "danger", title: "移动",
           hero: { kind: "count", text: `${count} 个种子` },
           meta: [`目标位置 ${this.movePathInput || ""}`],
-          lead: "当前未开启整组迁移, 只搬选中的种子; 组内成员共享同一份物理文件, 共享文件随选中成员搬走后, 组内其余成员仍指向旧路径。",
           blocks: expanded
             ? [{ tone: "ok", title: "已补全", note: `整组 · 已补入 ${extra.length} 个成员`, rows: [], foot: "补进来的成员共享同一份物理文件，实际占用不变。" }]
             : [{ tone: "error", title: "部分组", note: `${agg.gap} 个成员缺文件`,
               rows: partials.map((p) => ({ name: `辅种组 ${p.name}`, count: `已选 ${p.sel}/${p.total}` })),
-              foot: "组内成员共享同一份文件，搬走后其余成员将缺文件。" }],
+              foot: "组内共享同一份文件，搬走后其余成员会缺文件。" }],
           expand: { text: expanded ? "撤销补全" : `整组一起移动(补入 ${extra.length} 个)`, on: expanded },
           ok: { text: expanded ? "开始移动" : "仍要移动" }, cancel: "取消",
         };
@@ -1318,9 +1313,11 @@ window.AQB_DRAWER = {
       if (!targets.groupKeys.length && !targets.memberHashes.length) return;
       /* S4(D8): 表单类走结构化骨架 —— 多目标显示计数, 两字段 rule(nonneg)框内即时校验;
        * 无预填(各目标值不同), scope 仅保留在签名里供单组入口透传。 */
+      // G11(D8): 种子数走 _deleteMembers 展开去重, 不用 groupKeys + memberHashes 的原始条数。
+      const seedCount = this._deleteMembers(targets.groupKeys || [], targets.memberHashes || []).length;
       const res = await this._dlgOpen({
         cls: "form", tone: "neutral", title: "批量速度限制",
-        hero: { kind: "count", text: `${targets.groupKeys.length + targets.memberHashes.length} 个种子` },
+        hero: { kind: "count", text: `${seedCount} 个种子` },
         fields: [
           { key: "up", label: "上传限制", unit: "KiB/s", value: "", placeholder: "留空不修改，0 = 不限", rule: "nonneg" },
           { key: "dl", label: "下载限制", unit: "KiB/s", value: "", placeholder: "留空不修改，0 = 不限", rule: "nonneg" },

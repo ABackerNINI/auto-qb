@@ -769,9 +769,12 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
       }
       const what = this._kbTargetText(t);
       if (action === "recheck") {
-        /* 确认框文案与调用形态单点在 commands.js _recheckConfirm(S3 抽出共用), 本路径的
-         * what 文案/时序/取消语义与抽出前逐位一致。 */
-        const ok = await this._recheckConfirm(what);
+        /* 确认框文案与调用形态单点在 commands.js _recheckConfirm(S3 抽出共用); C1(S3)
+         * 批量 hero 由 name「N 个目标」改 count「N 个种子」(数走 _deleteMembers 去重)。 */
+        const seedCount = this._deleteMembers(t.groupKeys, t.memberHashes).length;
+        const whatHero = (t.groupKeys.length + t.memberHashes.length) > 1
+          ? { kind: "count", text: `${seedCount} 个种子` } : what;
+        const ok = await this._recheckConfirm(whatHero);
         if (!ok) return;
       } else if (action === "reannounce") {
         /* 非活跃目标先拦(与右键/详情面板同一闸门): 早于确认框 —— 先问"确定?"再回"不行"是坏体感。

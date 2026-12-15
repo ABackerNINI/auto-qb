@@ -6,7 +6,7 @@
 - test_recheck_confirm_wired_all_mouse_entries: 重新校验确认框四入口接线守阵(T13, 计划 26-10-05-0314 S3 + S3 第 3 波 C1) —— commands.js _recheckConfirm 单点改 _dlgOpen(tone:warn + hero 主对象 + warn 块「耗时」 + ok 确定), 共用文案字符串全仓只此一份; bulkAct 批量 / recheckGroup 整组 / drawer.js torrentCmd 单选 / shortcuts.js _kbAct 键盘四通道各含 recheck 确认分支且都调同一 helper, 任一接入点被重构摘除即红
 - test_skip_check_dialog_precheck_wired: 跳检预检对话框接线守阵(T23 + S2-C 结构化迁移) —— ui_feedback.js _modalInit 声明 okDisabled/busy/verdict 三字段(通用框零变化) + popovers.html 通用确认钮 :disabled="modal.okDisabled"/busy 行/verdict 渲染区仍原样; drawer.js 两入口(skipCheckTorrent/skipCheckMulti)均交棒 _skipCheckDialog 且不再自带 _openModal + _skipCheckDialog 改走 _dlgOpen(进框 _skipDialogView(gate.state) 的 busy 态: 代价块 + busy + ok 禁用)并以 dlgActs.recompute 承接勾选, 并发预检(_skipPrecheck), 任一被重构摘除即红
 - test_relocate_probe_modal_wiring: 探测中反馈与两层失败窗接线守阵(计划 26-12-02-0054 S3/S4 + D18 + S2-C 结构化迁移) —— popovers.html 通用 busy 行/probeBusy 行零变化(通用框仍只认 modal.okDisabled 与 modal.cancelAction); drawer.js _openRelocateProbeModal 改走 _dlgOpen(cls=progress/tone=neutral/hero 计数/busy/lead 两段 + 单钮「关闭窗口(后台继续)」cancel 空串), 关窗经 dlgActs.onOk -> _relocateProbeBackgroundClose 先清旗标保留收口人, p.then 原样接 false 取消; _openRelocateProbeFailModal 结构化两层给 relocate.enabled / assume_shared / fs.path_map / 清 probes 四条指引且无一键写调用
-- test_skip_check_dialog_verdict_render: 跳检六态渲染逻辑守阵(T24 + S2-C 结构化迁移) —— _skipPrecheck 按 seq+mid 守卫后只改 gate.state.mode(degraded/blocked/mixed/force/ok)再 gate.apply(this.modal.dlg), 不 resolveModal; 六态视图字段由 _skipDialogView 逐字钉住(代价块四行/需强制块与危险项默认关/禁止块禁用提示/预检失败块+OK 可用/busy 提示/ok 文案); ok 子集派生(cls==="ok" 过滤)+ 强制勾选映射 "extra" 后确认路径送 ok 子集而强制路径送全量+force(_skipExec 单发 body 仅 force 时带 force 键, 批量确认只走 hashes 通道)+ 降级尾句单点 SKIP_PRECHECK_FALLBACK + _skipVerdictRows 计数行与分组上限截断(slice(0,5)+等 X 个), 任一分支被改写即红
+- test_skip_check_dialog_verdict_render: 跳检六态渲染逻辑守阵(T24 + S2-C 结构化迁移) —— _skipPrecheck 按 seq+mid 守卫后只改 gate.state.mode(degraded/blocked/mixed/force/ok)再 gate.apply(this.modal.dlg), 不 resolveModal; 六态视图字段由 _skipDialogView 逐字钉住(代价块四行/需强制块与危险项默认关/禁止块禁用提示/预检失败块+OK 可用/busy 提示/ok 文案); ok 子集派生(cls==="ok" 过滤)+ 强制勾选映射 "extra" 后确认路径送 ok 子集而强制路径送全量+force(_skipExec 单发 body 仅 force 时带 force 键, 批量确认只走 hashes 通道)+ 降级尾句单点 SKIP_PRECHECK_FALLBACK + _skipVerdictRows 不重述 meta 计数且分组上限截断(slice(0,5)+等 X 个), 任一分支被改写即红
 - test_modal_identity_stamp_landing_guard: 模态身份戳落袋守卫单点(F1-01, issue 26-10-06-0028) —— ui_feedback.js _openModal 每框发自增 mid + _modalIsCurrent 单点(visible + mid 双比对) + drawer.js _skipCheckDialog 把 this.modal.mid 连同 gate 交棒 _skipPrecheck 且落袋守卫为 seq + 身份戳双条件(取消跳检框后开无关 modal, 只有身份戳拦得住迟到回执)
 - test_frontend_ctx_menu_multi_select_targets_selection: 多选右键菜单守阵 —— 四个 open*Menu 必须写 menu.multi、三套 UI 的行菜单必须消费注册表 ctxItems(ctxMenuKind()) 且段内无逐项直写(批量支走 ctxAct/ctxDelete)、ctxAct/ctxDelete 必须复用 bulkAct/bulkDelete
 - test_frontend_ctx_menu_group_actions_parity: 单组右键菜单与多选批量菜单项集一致守阵(2026-10-09 用户报「单组右键菜单缺选项」)—— 模板只按支名消费注册表(ctxItems(ctxMenuKind()) 单点)、单组支必含六个组级入口(重新校验/跳检/限速/移动/标签分类/导出, 与批量支同项集)、跳检项吃 flags.skip_check_menu 门控、六入口复用多选同一套下游链路(recheckGroup->_actCore / 限速移动跳检->drawer.js 多选对话框 / metaGroup->openMetaDialog / exportGroup->_exportHashes)不为组级另开旁路
@@ -183,7 +183,7 @@ def test_recheck_confirm_wired_all_mouse_entries():
     cmds = read_shared("commands.js")
     drawer = read_shared("drawer.js")
     shortcuts = read_shared("shortcuts.js")
-    text = "全量重读磁盘并校验完整性, 大库上耗时长且不可中断。"
+    text = "全量重读磁盘并校验完整性，大库上耗时长且不可中断。"
 
     # 1. 共用 helper 单点: 结构化警示框字段级钉死(标题/tone/hero/块/ok)
     m = re.search(r"async _recheckConfirm\(what\)\s*\{(.*?)\n    \},", cmds, re.S)
@@ -193,11 +193,13 @@ def test_recheck_confirm_wired_all_mouse_entries():
     assert 'cls: "confirm"' in helper and 'tone: "warn"' in helper and 'title: "重新校验"' in helper, (
         "共用 helper 缺结构化确认帧字段(cls confirm / tone warn / title 重新校验)"
     )
-    assert 'hero: { kind: "name", text: what }' in helper, ("共用 helper 主对象未取 what(种子名/目标数), 入口间主对象会漂移")
+    assert 'const hero = (what && typeof what === "object") ? what :' in helper and 'hero: hero' in helper, (
+        "共用 helper 主对象未取 what(单目标 name / 批量 count hero), 入口间主对象会漂移"
+    )
     assert 'tone: "warn", title: "耗时"' in helper and "rows: []" in helper and ('foot: "' + text + '"') in helper, (
         "共用 helper 的 warn「耗时」块或原文案被改写 —— C1 块必须保留耗时且不可中断"
     )
-    assert 'ok: { text: "确定" }' in helper, "共用 helper 确认钮不是「确定」"
+    assert 'ok: { text: "开始校验" }' in helper, "共用 helper 确认钮不是「开始校验」(C1 对齐 §08)"
 
     # 2. 共用文案字符串只此一份(三入口共用, 防各抄一份漂移)
     for name, src in (("commands.js", cmds), ("drawer.js", drawer), ("shortcuts.js", shortcuts)):
@@ -211,12 +213,16 @@ def test_recheck_confirm_wired_all_mouse_entries():
     assert m, "commands.js 找不到 bulkAct(改名或挪走了? 同步本守阵)"
     assert re.search(
         r'^      if \(action === "recheck"\) \{\n'
+        r'(?:        (?:const seedCount = [^\n]*|//[^\n]*)\n)*'
         r"        const ok = await this\._recheckConfirm\(.+\);\n"
         r"        if \(!ok\) return;\n"
         r"      \}$",
         m.group(1),
         re.M,
     ), "bulkAct 的 recheck 确认分支被摘除/改写 —— 批量右键重新校验恢复裸奔(计划 26-10-05-0314 S3; 接入点改写须同步本守阵)"
+    # C1(S3): 批量 hero 必须走 count「N 个种子」(种子数用 _deleteMembers 去重), 不放宽结构判据。
+    assert 'kind: "count"' in m.group(1) and "个种子" in m.group(1), \
+        "bulkAct 批量 hero 未用 count「N 个种子」(C1 对齐 §08)"
 
     # 3b. 整组通道(recheckGroup): 单组右键「重新校验」也走同一个 helper
     m = re.search(r"async recheckGroup\(\)\s*\{(.*?)\n    \},", cmds, re.S)
@@ -247,10 +253,12 @@ def test_recheck_confirm_wired_all_mouse_entries():
     m = re.search(r"async _kbAct\(action\)\s*\{(.*?)\n    \},", shortcuts, re.S)
     assert m, "shortcuts.js 找不到 _kbAct(改名或挪走了? 同步本守阵)"
     assert re.search(
-        r"^        const ok = await this\._recheckConfirm\(what\);$",
+        r"^        const ok = await this\._recheckConfirm\(what(?:Hero)?\);$",
         m.group(1),
         re.M,
     ), "_kbAct 未调共用 helper —— 键盘路径自成一份文案必漂移(计划 26-10-05-0314 S3)"
+    assert 'kind: "count"' in m.group(1) and "个种子" in m.group(1), \
+        "_kbAct 批量 hero 未用 count「N 个种子」(C1 对齐 §08)"
     assert 'confirmDialog("重新校验"' not in m.group(1), ("_kbAct 又内联了重新校验确认框文案 —— 应改调 commands.js _recheckConfirm")
 
 
@@ -357,7 +365,7 @@ def test_relocate_probe_modal_wiring():
     assert "const p = this._dlgOpen({" in p, "探测中模态未迁到结构化骨架"
     assert 'cls: "progress", tone: "neutral"' in p
     assert 'hero: { kind: "count", text: `${count} 个目标` }' in p
-    assert '"正在同机探测, 请稍候…"' in p and "cancel: \"\"" in p
+    assert '"正在同机探测，请稍候…"' in p and "cancel: \"\"" in p
     assert 'ok: { text: "关闭窗口(后台继续)" }' in p
     assert "onOk: () => this._relocateProbeBackgroundClose()" in p, \
         "后台继续必须经 dlgActs.onOk 清旗标(骨架无 cancelAction)"
@@ -371,7 +379,9 @@ def test_relocate_probe_modal_wiring():
     # S2-B/D26: 结构化 code 分流, 原因块 + 三条路径块, 无文案关键词表
     assert 'code === "probe_env"' in f and "blocks: [" in f and 'cls: "notice"' in f
     assert "_relocateProbeFailClass" not in f
-    for token in ("relocate.enabled", "relocate.assume_shared", "fs.path_map", "state.relocate.probes"):
+    # D4(S3) 三条路径 foot 逐字对齐 §08: 不再点名 fs.path_map / state.relocate.probes,
+    # 改说「路径映射」「确认确实共享文件系统」。
+    for token in ("relocate.enabled", "relocate.assume_shared", "路径映射", "共享文件系统"):
         assert token in f, f"失败窗缺 {token} 指引"
     assert 'left: { text: "重新设定位置" }' in f, "失败窗缺左钮「重新设定位置」"
     # 只给指引: 不出现一键改配置 / 清缓存的写调用
@@ -439,13 +449,13 @@ def test_skip_check_dialog_verdict_render():
         'blocks.push({ tone: "warn", title: "需强制", note: `${force} 个`, rows: o.rows || [], foot: "可强制跳检，强制后的风险自担。" });',
         'opts = [{ key: "force", label: `仍要强制跳检 ${force} 个`, note: "", checked: !!o.forceOn, danger: true, gated: false, tip: "" }];',
         'blocks.push({ tone: "error", title: "禁止", note: `${blocked} 个`, rows: o.rows || [], foot: "" });',
-        'blocks.push({ tone: "warn", title: "预检失败", note: "", rows: [{ name: "原因", text: o.reason || "" }], foot: SKIP_PRECHECK_FALLBACK });',
+        'blocks.push({ tone: "warn", title: "预检未完成", note: "", rows: [{ name: "原因", text: o.reason || "" }], foot: SKIP_PRECHECK_FALLBACK });',
         "if (o.forceOn) ok = { text: `强制跳检全部 ${total} 个`, disabled: false, tip: \"\" };",
         "else if (mode === \"force\") ok = { text: `强制跳检全部 ${total} 个`, disabled: true, tip: \"只能强制跳检，先勾选强制\" };",
         "else ok = { text: `跳检 ${total - force} 个可跳检`, disabled: false, tip: \"\" };",
         "ok = { text: `跳检 ${total} 个`, disabled: true, tip: `有 ${blocked} 个目标被禁止跳检，先解决原因` };",
         "busy: mode === \"busy\" ? \"正在检查前置条件…\" : \"\",",
-        "meta: mode === \"busy\" ? [] : [`可跳检 ${total - force - blocked}`, `需强制 ${force}`, `禁止 ${blocked}`],",
+        "meta: (mode === \"busy\" || mode === \"degraded\") ? [] : [`可跳检 ${total - force - blocked}`, `需强制 ${force}`, `禁止 ${blocked}`],",
     ):
         assert token in view, f"_skipDialogView 结构化字段漂移: {token}"
     assert "resolveModal" not in view, "视图模型不得结算 Promise"
@@ -471,12 +481,13 @@ def test_skip_check_dialog_verdict_render():
     assert "...(force ? { force: true } : {})" in exe, \
         "批量强制路径缺 force: true 透传(S2: 提供才入载荷)"
 
-    # 3. 分组展示: 计数行 + 上限截断(5 + 等 X 个)
+    # 3. 分组展示: S3(D1)去「预检 可跳检 x/需强制 y/禁止 z」汇总行(计数已在 meta 单点),
+    #    只保留按原因分组的明细行 + 上限截断(5 + 等 X 个)。
     m = re.search(r"_skipVerdictRows\(results\)\s*\{(.*?)\n    \},", drawer, re.S)
     assert m, "drawer.js 找不到 _skipVerdictRows"
     rows = re.sub(r"//[^\n]*", "", m.group(1))
-    assert "`可跳检 ${ok.length} / 需强制 ${force.length} / 禁止 ${blocked.length}`" in rows, \
-        "分组展示缺计数行(可跳检/需强制/禁止)"
+    assert "`可跳检 ${ok.length} / 需强制 ${force.length} / 禁止 ${blocked.length}`" not in rows, \
+        "S3(D1)汇总行必须去掉 —— 同一句不在 meta 与块里重复(P14)"
     assert "g.names.slice(0, 5)" in rows, "分组行缺名称上限截断(5 个)"
     assert "等 ${g.names.length} 个" in rows, "分组行缺「等 X 个」尾注"
 
@@ -2172,7 +2183,7 @@ def test_frontend_structured_dialog_shell_wiring():
     up_blk = _dlg_open_block(up, 'title: "导入配置备份"')
     assert 'tone: "danger"' in up_blk and not re.search(r"(?<![\w$.])wide\s*:", up_blk), \
         "D12 导入配置备份必须回 600 宽档(_dlgOpen 调用块不得含 wide 字段, G4)"
-    tf_blk = _dlg_open_block(tf, 'title: `转移到「${name}」`')
+    tf_blk = _dlg_open_block(tf, 'title: "转移"')
     assert 'tone: "danger"' in tf_blk and not re.search(r"(?<![\w$.])wide\s*:", tf_blk), \
         "D11 转移确认必须回 600 宽档(_dlgOpen 调用块不得含 wide 字段, G4)"
 

@@ -286,7 +286,7 @@ window.AQB_TRANSFER_FLOW = {
     },
     /* 明细段: 四段式的确认弹窗(结构化框 _dlgOpen, §08 transferVm; 不新增 tpl 分片)。
      * hero = 数量; meta = 目标/转移字段; chips.paths = 改写预览(旧 P13 重复 key 由此消解,
-     * 其余路径行落「路径映射」info 块, 不丢规则/未命中/无保存路径); 正文不变式进 lead。
+     * 其余路径行落「路径映射」info 块, 不丢规则/未命中/无保存路径); S3(D11)去 lead。
      * 「仅本次保留源种子」单选项带偏好锁(D7 升 danger), 默认 = 锁定值或内置不保留;
      * 框内勾选经 dlgActs.recompute 写回闭包 gate —— dlgOk 对非表单框只 resolve true,
      * 结果里没有 opts, 所以调用方要的 checks.keep_source 只能走闭包。 */
@@ -302,11 +302,14 @@ window.AQB_TRANSFER_FLOW = {
       const chips = pathRows.filter((r) => r.label === "改写预览").map((r) => String(r.value || ""));
       const blocks = [];
       if (skips.length) {
-        const reasons = new Map();
-        for (const s of skips) reasons.set(s.reason, (reasons.get(s.reason) || 0) + 1);
+        // D11(§08 transferVm): 行按种子逐条列「种子名 + 原因」, 不再按原因聚合。
+        const seedName = (hash) => {
+          const m = this.memberByHash ? this.memberByHash.get(hash) : null;
+          return (m && m.name) || String(hash || "").slice(0, 12);
+        };
         blocks.push({
           tone: "warn", title: "将跳过", note: `${skips.length} 个`,
-          rows: [...reasons.entries()].map(([reason, n]) => ({ name: reason, count: `${n} 个` })),
+          rows: skips.map((s) => ({ name: seedName(s.hash), count: s.reason })),
           foot: "跳过的不会被改动，源保留。",
         });
       }
@@ -323,11 +326,10 @@ window.AQB_TRANSFER_FLOW = {
         foot: "",
       });
       const res = await this._dlgOpen({
-        tone: "danger", title: `转移到「${name}」`,
+        tone: "danger", title: "转移",
         hero: { kind: "count", text: `${send.length} 个种子` },
         meta: [`目标「${name}」(${typeLabels[type] || type})`, `转移字段: ${this._transferFieldList(target)}`],
         chips: { paths: chips },
-        lead: "转移只移动下载任务, 不动任何数据文件; 目标添加并验证成功后才会删除源任务(仅删任务, 不删文件)。",
         blocks: blocks,
         opts: [{ key: "keep", label: "仅本次保留源种子", note: "转移成功后也不删除源任务", checked: keep }],
         lock: { pref: pref, value: locked === null ? null : keep },

@@ -173,7 +173,7 @@ Object.assign(window.CONFIG_EDITOR.methods, {
         ...this.cfgTrackerDef(name),
         ctx: { label: "站点配置", hero: name },
         title: `删除站点 ${name} 的配置`,
-        body: "仅从配置文件中移除该站点段(不影响 qB 中的种子), 保存后生效。",
+        body: "仅从配置文件中移除该站点段(不影响 qB 中的种子)，保存后生效。",
         okText: "删除",
         after: () => {
           // 最后一个站点删掉后连 trackers 段一起收走(留个空段在 YAML 里没有意义)
