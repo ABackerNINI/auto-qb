@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>整组移动模块重构实施计划：方案一（按副作用方向切边界）</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="relocate-side-effect-refactor">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-15-2252">
+<meta name="doc-updated" content="26-12-15-2252">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-15-2252-relocate-side-effect-refactor.yaml">
+<meta name="doc-see" content="memory-bank/reports/26-12-15-0353-report-relocate-module-design-diagnosis.html, memory-bank/plans/26-12-12-2211-plan-relocate-judgement-single-source.html, memory-bank/issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: relocate-side-effect-refactor</div>
+<h1>整组移动模块重构实施计划：方案一（按副作用方向切边界）</h1>
+<p class="lede">本篇只回答: 怎么把整组移动模块按「副作用方向」重构——把往磁盘加东西（<code>forward</code>）与从磁盘减东西（<code>reverse</code>）立成两个对称边界，配齐 <code>facts</code>/<code>judge</code>/<code>model</code>/<code>flow</code>，用并行变更迁移且行为不变；不重述诊断、不做方案选型（见 §06 与诊断报告 §05/§06）。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-15-2252 · <b>doc-updated</b> 26-12-15-2252 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令「按方案1写一个实施计划」; 方案本体取诊断报告 <a href="../reports/26-12-15-0353-report-relocate-module-design-diagnosis.html">26-12-15-0353</a> §05 方案一(推荐)与 §06 选型; 判据不回退依据 <a href="26-12-12-2211-plan-relocate-judgement-single-source.html">26-12-12-2211</a>; 旧路径清理挂 <a href="../issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html">26-12-14-2303</a>; 追踪 task <a href="../tasks/26-12-15-2252-relocate-side-effect-refactor.yaml">26-12-15-2252</a>(9 步)。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><strong>目标</strong>: 关闭诊断报告 §03 的三病灶——① 清单可得性无归属（三处各造清单）、② <code>units</code> 混装与三个 move-only 流程叶、③ 词表映射抄四处；让不变量「三证明后删链」「失败只做零成本动作、回滚须显式确认且成本先行」有明确归属模块，而不是散在 <code>exec</code> 收尾里的约定。</p>
+<p><strong>做到什么程度算成</strong>: 六个边界逐边界对拍全部逐字段一致（含 <code>reason_code</code>）→ 65 个 relocate 测试全绿 → 真机面 <code>tests/real/rm04_relocate/</code> 全 PASS → <code>test.full</code> 全绿 → 旧路径留一版后经 issue 26-12-14-2303 删除，无永久双份。</p>
+<p class="aside"><strong>不变量（违反即实现错误，全程不退化）</strong>: ① 字节只由 qB 的 setLocation 搬，<code>forward</code> 只经唯一端口; ② 删链须三证明齐全（进程不存在 + 端口连不上 + 稳定窗），缺一即拒; ③ 回滚先算并显示成本、用户显式确认才执行，失败只做零成本动作; ④ 主循环单写者写 state，guardian 只写自己 journal; ⑤ 保守默认——能力探测失败/路径不可判定/环境不一致一律拒绝; ⑥ 两判据真值表原样保留、不合并（第6踩是错共享后果）; ⑦ 不动 state 格式与 <code>alias_kind</code> 词表取值（Q4）; ⑧ <code>forward</code> 与 <code>reverse</code> 互不 import。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>取证见诊断报告 §02（2026-12-15 04:08 现算）: 9 文件 / 10862 行；近 80 提交中 <code>exec</code> 61 次 / 3379 行、<code>units</code> 50 次 / 2681 行、<code>mod</code> 48 次 / 1028 行，三热点即改动面；现存 59 个 relocate issue、20 条修复类提交。三病灶的现场：</p>
+<ul>
+<li><strong>清单可得性</strong>: <code>exec:2157</code> 真采 <code>_file_map</code>、<code>units:1629</code> 伪清单 <code>(facts.name,)</code>、<code>units:2668</code> 传 <code>files_of</code> 或 None——同一权威 <code>alias_dependency_of</code> 吃三种入口（复现命令：<code>grep -n 'alias_dependency_of(' src/auto_qb/core/modules/relocate_exec.py src/auto_qb/core/modules/relocate_units.py</code>）。<code>14819314d</code> 正文记清单代判漏拦真依赖的 r1 事故。</li>
+<li><strong>混装与流程叶</strong>: <code>units</code> 2681 行同放常量/路径/plan/job/facts/快照/两权威；plan/exec/lifecycle/common 四文件 docstring 明写「自 relocate_mod move-only 切出、方法体逐字一致」。</li>
+<li><strong>词表无单点</strong>: <code>alias_kind ↔ plan.form</code> 互转抄四处（<code>units:896</code>/<code>:2498</code>、<code>exec:3040-3041</code>/<code>:3044-3049</code>），历史改过 4 次。</li>
+</ul>
+<p class="aside">降级项不在本计划范围：判据已由 <code>14819314d</code> 单点化、两权威并存有意解耦（<code>b9a8682e4</code>）、foreign 按真实形态裁决（issue 26-12-13-1924）——只搬归属、不改语义，详见诊断报告 §03「降级项」。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><strong>主线</strong>: 按副作用方向切——<code>forward</code>（建链 + 唯一 setLocation 端口 + 建后对账）与 <code>reverse</code>（零成本回滚 + 三证明后删链 + 成本先行展示）两个对称边界；中间只留薄编排 <code>flow</code>。配套归位 <code>facts</code>（清单可得性显式表达，None 也是事实）、<code>judge</code>（两真值表各持一份）、<code>model</code>（账本 + 词表正反映射唯一）。<code>probe</code>/<code>proof</code>/<code>foreign</code> 为专项能力不动，<code>mod</code> 由「继承四 Mixin」改「组合 flow 与专项能力」的装配门面。</p>
+<pre><code>目标结构 (方案一)
+  RelocateModule (门面: 只装配, 无继承)
+    ├─ flow      薄编排: 决定顺序, 不触盘不裁决, 按 receipts 收敛
+    ├─ facts     事实采集: 清单可得性显式 (None 也是一个事实)
+    ├─ judge     两判据权威, 各持真值表 (安全保守True / 识别精判)
+    ├─ forward   正向副作用: 建链 + 唯一 setLocation 端口 + 建后对账
+    ├─ reverse   反向副作用: 零成本回滚 + 三证明删链 + 成本先行
+    └─ model     账本 + 词表 + alias_kind&lt;-&gt;form 唯一映射
+  专项能力: probe / proof / foreign(侦测分类通知)
+  依赖: flow -&gt; forward/reverse -&gt; model; flow -&gt; facts -&gt; judge -&gt; model;
+        forward 与 reverse 互不 import (对称而非串联)</code></pre>
+<p><strong>替换路径</strong>: branch by abstraction + parallel change——先立新边界（旧路径不动）→ 新旧并存对拍 → 逐面切换 → 旧路径留一版再删。全程每步都可回退到旧路径；删除动作挂 issue 26-12-14-2303，避免并存变永久双份。</p>
+<p><strong>分期</strong>: P0 地基（<code>model</code>→<code>facts</code>→<code>judge</code>）→ P1 对称边界（<code>forward</code>/<code>reverse</code>）→ P2 编排与门面（<code>flow</code>）→ P3 并存对拍（<code>parallel</code>）→ P4 切换（<code>cutover</code>）→ P5 清理（<code>cleanup</code>）。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p class="aside">九步与伴随 task <code>26-12-15-2252</code> 的 step id 一一对应。每步完成需 <code>kb.step -- relocate-side-effect-refactor &lt;id&gt; done --evidence "..."</code> 落证据；未达验收判据不得推进下一步。</p>
+<table>
+<thead><tr><th style="width:11%">步 / 分期</th><th style="width:40%">内容</th><th>验收判据</th></tr></thead>
+<tbody>
+<tr><td><code>model</code><br>P0</td><td>从 <code>units</code> 抽出 <code>RelocateJob</code>/<code>RelocateSnapshot</code>/常量/路径纯函与词表，建 <code>to_alias_kind(form)</code>/<code>to_form(alias_kind)</code> 一对纯映射；原四处映射改为调此单点。</td><td>原四处（<code>units:896</code>/<code>:2498</code>、<code>exec:3040-3041</code>/<code>:3044-3049</code>）无字面量残留；<code>test_relocate_paths.py</code>/<code>test_relocate_units.py</code> 映射真值表全绿。</td></tr>
+<tr><td><code>facts</code><br>P0</td><td>建 <code>facts</code> 单点采集：清单不可得显式产出 <code>files=None</code>，禁止调用方伪造 <code>(name,)</code>；收编 <code>exec:2157</code>、<code>units:1629</code>、<code>:2668</code> 三面的清单合成。</td><td>三面不再自行合成清单；gold-master（来源 → Facts，含显式 None）录制完成，夹具取自 <code>test_relocate_interface_guard.py</code>/<code>test_relocate_judgement_faces.py</code> 入参。</td></tr>
+<tr><td><code>judge</code><br>P0</td><td>两判据权威原样搬入 <code>judge</code>（<code>alias_dependency_of</code>/<code>foreign_same_group_of</code>），真值表逐字不改；对外两个具名入口，各持自己的保守默认。</td><td>两入口分别对拍旧权威（<code>test_relocate_alias_dependency.py</code> + <code>test_relocate_foreign.py</code> 真值表，含 <code>reason_code</code>）逐字段一致；无合并、无 import 对方默认。</td></tr>
+<tr><td><code>forward</code><br>P1</td><td>从 <code>exec</code> 抽出正向动作：建链、穿透、setLocation 唯一端口、建后对账，成 <code>apply(plan, facts) -&gt; EffectReceipt</code>；不造清单、不裁决。</td><td>只经唯一端口搬字节（静态扫描）：建链顺序/对账行为对拍 <code>test_relocate_exec_run.py</code>/<code>test_relocate_exec_reconcile.py</code> 一致。</td></tr>
+<tr><td><code>reverse</code><br>P1</td><td>从 <code>exec</code> 收尾/删链门抽出反向动作：<code>rollback(receipt) -&gt; Cost</code>（先算并展示成本、显式确认）、<code>unlink(scope, proofs) -&gt; result</code>（三证明缺一即拒）。</td><td>三证明缺一即拒的用例、回滚成本先行且失败只做零成本动作的用例全绿；对拍 <code>test_relocate_chain_purge.py</code>。</td></tr>
+<tr><td><code>flow</code><br>P2</td><td>三个流程叶的编排收进薄 <code>flow</code>，对外只暴露生命周期与预检/执行/回滚/删链门入口，按 receipts 决定下一步；<code>mod</code> 改装配门面；加 <code>forward</code>↔<code>reverse</code> 零 import 结构测试。</td><td>门面仅装配（无 Mixin 继承）；零 import 结构测试入 CI；编排对拍 <code>test_relocate_exec_jobs.py</code>/<code>test_relocate_exec_misc.py</code>/<code>test_relocate_startup_reconcile.py</code>。</td></tr>
+<tr><td><code>parallel</code><br>P3</td><td>新旧路径并存：新旧双写同一批输入，旧路径可观测副作用（建链清单 / setLocation 参数 / 删链范围）映射成 receipt 字段逐字段比；六边界全部录制 gold-master。</td><td>对拍通过阈值 = 全部 gold-master 与真值表逐字段一致（含 <code>reason_code</code>），一处不一致即不通过；夹具源自 §02 点名的真实测试文件。</td></tr>
+<tr><td><code>cutover</code><br>P4</td><td>逐面切换消费方到新路径（plan → exec → lifecycle → foreign → mod），每切一面跑该面对拍；D16 删种拦截与 <code>webui/relocate_chain.py</code> 只作验证面不改。</td><td>65 个路径含 relocate 的测试全绿（坐标 <code>find tests -type f -name "*.py" | grep -c relocate</code>，现算 65；含 <code>tests/real/rm04_relocate/</code> 下 23 个文件名不含 relocate 的真机测试）；真机面 <code>tests/real/rm04_relocate/</code> 全 PASS；<code>test.full</code> 全绿（非沙箱 shell）。</td></tr>
+<tr><td><code>cleanup</code><br>P5</td><td>旧路径保留一版观察期后删除，动作与判定挂 issue 26-12-14-2303；回写 architecture 主题件与根 README 的模块地图。</td><td>旧路径文件/分支清除、无永久双份；issue 26-12-14-2303 记删除证据；包内文档地图与新结构一致（<code>docmap</code>/<code>kb.check</code> 过）。</td></tr>
+</tbody>
+</table>
+<p class="aside">receipts 基线（旧路径本无此概念）：不臆造字段——先新旧双写，从旧路径可观测副作用映射成 receipt 字段，逐字段比通过后以新路径 receipts 为准。这样对拍的是行为而非新造的数据结构。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无阻塞开工的分叉。执行期若出现新分叉，按下列默认处理，不回炉拍板：</p>
+<ul>
+<li><strong>P1 物理落点</strong>: 默认按边界分文件（<code>model/facts/judge/forward/reverse/flow</code> 各自一文件）；备选保留多边界同文件——边界正确优先，物理落点是实施细节（诊断报告 §05「明确不做」）。</li>
+<li><strong>P2 <code>exec</code> 3379 行切换节奏</strong>: 默认按正向/反向分批切；备选整体一次切——以对拍可逐面通过为前提。</li>
+<li><strong>P3 事实形状字段</strong>: 默认沿用现有 <code>GroupFacts</code>/<code>AddFacts</code> 字段；备选另立中性 Facts 值对象——不得因此把词表映射推回调用方。</li>
+</ul>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<thead><tr><th style="width:12%">编号</th><th>结论</th><th style="width:14%">依据</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>采用<strong>方案一（副作用方向）</strong>，不采方案二（决策时序）——用户本次指令「按方案1」即为选型拍板。</td><td>用户指令 · 诊断报告 §06</td></tr>
+<tr><td>D2</td><td>替换路径用 branch by abstraction + parallel change，每步可回退；旧路径留一版后删，挂 issue 26-12-14-2303。</td><td>诊断报告 §05/§08</td></tr>
+<tr><td>D3</td><td>判据单点化成果（<code>14819314d</code> D1–D9）、两权威并存、foreign 真实形态裁决为前置不变量，本计划只搬归属不改语义。</td><td>26-12-12-2211 · 诊断报告 §03</td></tr>
+<tr><td>D4</td><td>对拍通过阈值定死：六边界 gold-master 与真值表逐字段一致（含 <code>reason_code</code>），一处不一致即不通过。</td><td>诊断报告 §06 升级条件①</td></tr>
+<tr><td>D5</td><td>升级方案二的机械触发（三者满足其一）：对拍任一不可归零差异 / 同类「删链门漏拦」第 7 次复发（基线 <code>14819314d</code> r1 为第 1 次）/ 判定分散致真事故。</td><td>诊断报告 §06</td></tr>
+</tbody>
+</table>
+<p class="aside">本计划未开 grilling（用户已指定方案一，无方案选型待决）；D1–D5 为已定结论，实施期新分叉按 §05 默认处理。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<thead><tr><th style="width:28%">风险（触发条件）</th><th>处置</th></tr></thead>
+<tbody>
+<tr><td>判定分散在 <code>judge</code>+<code>reverse</code> 两处，旧事故形态（<code>14819314d</code> r1）复发</td><td>按 D5 计数；命中任一阈值即升方案二（门收敛到 <code>gate</code> 一处、不可伪造令牌）；升级前先停切换。</td></tr>
+<tr><td>并存期旧路径与新路径行为漂移</td><td>每步前后跑对拍，阈值未达不切换；双写 receipts 逐字段比，差异不过夜。</td></tr>
+<tr><td>高频热点叠加新边界形成新热点（exec 61 / units 50 提交）</td><td>按边界分批提交、每批 <code>test.full</code>；物理落点按 §05 P1，不把多决策塞回一个文件。</td></tr>
+<tr><td>回滚路径被做成需门裁决，冲撞「失败只做零成本动作」</td><td><code>rollback</code> 只算成本与展示、显式确认才执行；失败分支只做删已建链接/落账/告知，用例固定在 <code>reverse</code> 步。</td></tr>
+<tr><td>state 格式/词表被顺手改（Q4 红线）</td><td><code>model</code> 步只归位映射不改取值；<code>webui/relocate_chain.py</code> 仅验证面；提交前 <code>kb.check</code>/<code>docmap</code> 过。</td></tr>
+<tr><td>旧路径留一版变成永久双份</td><td><code>cleanup</code> 步必挂 issue 26-12-14-2303 并记删除证据；观察期写进 task 事件，到期未删即红灯。</td></tr>
+<tr><td>测试全绿但真机行为不一致</td><td><code>cutover</code> 步必跑 <code>tests/real/rm04_relocate/</code>，真机面不过不得切下一步；测试命令一律非沙箱 shell。</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-15-2252</span> 初版：按用户「按方案1写一个实施计划」建立；方案取诊断报告 26-12-15-0353 §05 方案一（副作用方向：forward/reverse + facts/judge/model/flow），定九步并行变更路径（model/facts/judge/forward/reverse/flow/parallel/cutover/cleanup）、对拍通过阈值与升级方案二的三条触发；未开 grilling（已指定方案一），D1–D5 为已定结论。</li>
+</ul>
+
+</div>
+</body>
+</html>

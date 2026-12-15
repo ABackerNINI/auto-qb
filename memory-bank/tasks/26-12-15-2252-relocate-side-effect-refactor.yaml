@@ -1,0 +1,56 @@
+key: relocate-side-effect-refactor
+topic: relocate-side-effect-refactor
+plan: memory-bank/plans/26-12-15-2252-plan-relocate-side-effect-refactor.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: model
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+- id: facts
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+- id: judge
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+- id: forward
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+- id: reverse
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+- id: flow
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+- id: parallel
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+- id: cutover
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+- id: cleanup
+  state: open
+  evidence: ''
+  updated: 2026-12-15 22:52
+events:
+- time: 2026-12-15 22:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按用户指令''按方案1写一个实施计划''建计划件 26-12-15-2252: 方案取诊断报告 26-12-15-0353 §05 方案一(副作用方向 forward/reverse + facts/judge/model/flow), 定九步并行变更(model/facts/judge/forward/reverse/flow/parallel/cutover/cleanup)与伴随 task 9 步逐一对齐; 写入对拍通过阈值(六边界逐字段一致含reason_code)与升级方案二三触发; D1-D5 已定(未开grilling, 用户已指定方案一); --see 引用诊断报告/判据单点化计划/旧路径清理issue。9步全 open, 未启动实施、未提交。docmap(1738份)/doc.links/kb.check(1205 HTML零命中、94 task YAML自洽)/doc.caps 全过。'
+- time: 2026-12-15 23:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭合(Review 自查2行): 173行超下限但≤400派1面(正确性); 收1条F1(minor,相关必修)——§04 cutover 验收判据''65个测试''绑定的坐标命令 find -name ''*relocate*.py'' 实跑仅42(仅文件名匹配), 65实为另一口径 find *.py|grep -c relocate(路径含relocate,含真机面23个文件名不含relocate的测试)。发现×修复对照: F1 坐标命令改为 find tests -type f -name ''*.py'' | grep -c relocate(现算65)并注明23个真机测试来源, 引文通过, 其他维度(方案一结构/三病灶R2结论/九步task对齐/行号提交号issue号/对拍阈值/升级触发/待拍板一致性)评审均无发现。修复增量2行≤100、无blocker、未触红线, 自查闭合。docmap/doc.links/kb.check(1205 HTML零命中,94 task YAML自洽)/doc.caps 全过, 坐标复现65。'
+hold: ''
+checksum: b5f05a7a49ba3f6f343e3b5c9f8b2902516dc4fc777dabb63201edaf4fd5fc36
