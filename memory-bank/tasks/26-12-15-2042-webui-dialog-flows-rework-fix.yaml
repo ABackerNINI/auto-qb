@@ -1,0 +1,36 @@
+key: webui-dialog-flows-rework-fix
+topic: webui-dialog-flows-rework-fix
+plan: memory-bank/plans/26-12-15-2042-plan-webui-dialog-flows-rework-fix.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s1-skeleton-shell
+  state: open
+  evidence: ''
+  updated: 2026-12-15 20:42
+- id: s2-components
+  state: open
+  evidence: ''
+  updated: 2026-12-15 20:42
+- id: s3-dialog-align
+  state: open
+  evidence: ''
+  updated: 2026-12-15 20:42
+- id: s4-receipt-regression
+  state: open
+  evidence: ''
+  updated: 2026-12-15 20:42
+events:
+- time: 2026-12-15 20:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '立返工计划 26-12-15-2042-plan-webui-dialog-flows-rework-fix: 偏差清单 G1-G15 + 骨架/组件/逐框对齐/回执回归四步, 待拍板 Q1-Q6'
+- time: 2026-12-15 21:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 收批(修5/留痕3, 自查38行): F1 G10 补 aria-disabled 接线 / F2 G1+G3 归零走 var(--dlg-p-zero) / F3 G1 证据+Q4 改按 §08 模板 / F4 G14 补 config_editor_form.js:84,117 / F5 §3.4+§05 §08 优先口径与 D2/C6/C11 文案; nit 3 条一并修正(引用/编号/30 项)'
+hold: ''
+checksum: 2c12ddcc816d07c235de2a6db5e340b8a5124844af2e9c17a7426463a682dfb8
