@@ -1,0 +1,25 @@
+key: test-kb-pitfall-count-854-sync
+topic: test-kb-pitfall-count-854-sync
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-16 02:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 同步坑档数851-
+- time: 2026-12-16 02:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 同步坑档数851到854两个测试文件与docstring行数45到49按真实文件系统重生成unresolved台账增3行四个失败测试转绿test.full全绿
+- time: 2026-12-16 02:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 评审r1自查闭合对照表:独立reviewer只读评审findings空数组真实交件,post PASS ingest收件0;首轮后增量7行未超100且未修blocker未触敏感面红线故自查通道;零发现无需修或入池;计数修0入池0检0/0轮1;基804ab169f2b0;全量test.full全绿
+hold: ''
+checksum: 609394d220d7d1a045f3a96b3d133068a0acff012f0e19e18d44c91d48b6ae12
