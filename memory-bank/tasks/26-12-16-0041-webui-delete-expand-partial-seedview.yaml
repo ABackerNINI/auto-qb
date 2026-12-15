@@ -1,0 +1,49 @@
+key: webui-delete-expand-partial-seedview
+topic: webui-delete-expand-partial-seedview
+plan: memory-bank/plans/26-12-16-0041-plan-webui-delete-expand-partial-seedview.html
+issues: []
+status: In Progress
+steps_provisional: false
+steps:
+- id: root-cause-confirm
+  state: done
+  evidence: '前四轮只读分析已钉死根因链 G1-G6: VIEW_ARRAYS[torrent] 不回 groups、_partialGroupsOf 只走 decoratedGroups、canExpand 依赖 hasPartial、补全路径 _findGroup 同样失效; 5000 种子微基准与四案流量对比见本计划 §02/§03'
+  updated: 2026-12-16 00:48
+- id: partial-groups-fallback
+  state: open
+  evidence: ''
+  updated: 2026-12-16 00:41
+- id: expand-hash-fallback
+  state: open
+  evidence: ''
+  updated: 2026-12-16 00:41
+- id: unit-tests
+  state: open
+  evidence: ''
+  updated: 2026-12-16 00:41
+- id: e2e-verify
+  state: open
+  evidence: ''
+  updated: 2026-12-16 00:41
+- id: doc-writeback
+  state: open
+  evidence: ''
+  updated: 2026-12-16 00:41
+events:
+- time: 2026-12-16 00:48
+  command: kb.step
+  step: root-cause-confirm
+  from: open
+  to: done
+- time: 2026-12-16 00:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按用户指令立件: 写出方案D(前端 occ_key 现算, 判定+补全两处落点)修改计划, A/B/C 三案作对照含流量与复杂度对比; 首步根因确认按前四轮分析记账完成; kb.check 通过'
+- time: 2026-12-16 01:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '提交前收尾: code-review 开轮(175行/正确性面)收4条发现全相关全修(F1 e2e全选判据改部分成员+F2补第三处落点_deleteView四处_findGroup+F3引用路径+F4复杂度O(N+H)), 引文检4/4 blocker0, 撤回kb.find噪音_misses.jsonl, 自查闭合收批(基f5f9b7a24092/自查9行)'
+hold: ''
+checksum: 40a6b50a9045788d5dba52b74bd5a4e5bb61552931fddca6890defff8855c379
