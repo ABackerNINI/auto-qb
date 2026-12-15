@@ -10,6 +10,7 @@
 
 - test_plans_reports_have_no_md: `plans/` 与 `reports/` 里除 `_index.md` 外没有 `.md` (制品一律单文件 HTML); 点名存档特例白名单 `ARCHIVE_MD_EXCEPTIONS` 例外且特例文件必须真实在场 (2026-11-17 用户拍板, 保真优先保 .md)
 - test_artifacts_meta_complete: 每份计划/报告的 `doc-*` meta 齐且 `doc-type` 与所在目录一致
+- test_body_meta_mirror_consistency: 正文 `.meta` 镜像行与 head doc-* 一致; doc-status 允许 head 状态词+括注, 未含镜像块的件豁免 (issue 26-12-15-0143, 2026-12-16 定口径)
 - test_status_vocabulary: `doc-status` ∈ 5 词表 (`Open` / `In Progress` / `Done` / `Dropped` / `Superseded`)
 - test_reports_are_done: report 出厂即 `Done`, 停在 `Open`/`In Progress` 判红 (退役走 `Dropped`/`Superseded`); 手写头部把 report 写成 `In Progress` 的漏翻在此判红 (2026-12-12)
 - test_doc_map_flags_unknown_status: `gen_doc_map.check_status_vocabulary` 表外值退码 1 / 合法值与空值放行
@@ -57,6 +58,10 @@ import _common  # noqa: E402
 from _common import DOC_STATUSES as STATUSES  # noqa: E402
 
 META_RE = re.compile(r'<meta name="(doc-[a-z]+)" content="([^"]*)">')
+# 正文 .meta 镜像块 (2026-12-16 定口径, issue 26-12-15-0143): 模板在正文封面把 doc-* 双写成
+# `<b>doc-*</b> 值` 镜像行, 容器两种形态 `<div class="meta">` / `<p class="meta">`。
+BODY_META_BLOCK_RE = re.compile(r'<(?:div|p) class="meta">(.*?)</(?:div|p)>', re.S)
+BODY_MIRROR_RE = re.compile(r'<b>(doc-[a-z]+)</b>\s*([^<]*)')
 # 命名协议从 2026-09-24 起对新件生效; 存量 51 份豁免 (改名引用面远超收益 —— 见计划 §03)
 NAMING_FROM = "26-09-24"
 NEW_NAME_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-(?:plan|report)-[a-z0-9]+(?:-[a-z0-9]+)*\.html$")
@@ -108,6 +113,35 @@ def test_artifacts_meta_complete() -> None:
         if meta.get("doc-type") and meta["doc-type"] != expected:
             problems.append(f"{path.name}: doc-type={meta['doc-type']} 与目录不符 (应为 {expected})")
     assert not problems, "制品 meta 不完整:\n  " + "\n  ".join(problems)
+
+
+def test_body_meta_mirror_consistency() -> None:
+    """正文 `.meta` 镜像行与 head doc-* 一致 (issue 26-12-15-0143, 2026-12-16 定口径)。
+
+    模板在正文封面把 doc-added / doc-updated / doc-status 人工双写成 `<b>doc-*</b> 值` 镜像行,
+    `kb.bump` 只抬 head 时正文会停在旧值 (存量 12 份已随本守卫清理)。口径: 只对含镜像块的件
+    生效 (存量无块件豁免); 镜像了的 doc-* 键与 head 逐字一致, 唯 `doc-status` 允许以 head
+    状态词开头后接括注 (如 `Done(P1/P2 已实施验收)`) —— 版本史细节活在正文, 不进镜像。
+    守卫活在 pytest (提交闸门 `gen_doc_map --check` 不查镜像), 纯文档轮靠收尾 test.full 兜底。
+    """
+    problems = []
+    for path in _artifacts():
+        text = path.read_text(encoding="utf-8")
+        head = dict(META_RE.findall(text))
+        for block in BODY_META_BLOCK_RE.findall(text):
+            for key, raw in BODY_MIRROR_RE.findall(block):
+                value = raw.strip().rstrip("·").strip()
+                hval = head.get(key, "")
+                if not hval:
+                    problems.append(f"{path.name}: 正文镜像 {key}={value!r} 但 head 缺该 meta")
+                elif key == "doc-status":
+                    if value != hval and not re.match(re.escape(hval) + r"\s*\(", value):
+                        problems.append(f"{path.name}: 正文镜像 {key}={value!r} 不以 head 状态词 {hval!r} 开头")
+                elif value != hval:
+                    problems.append(f"{path.name}: 正文镜像 {key}={value!r} != head {hval!r}")
+    assert not problems, "正文 .meta 镜像与 head 漂移 (口径见 memory-bank/conventions/attachments/doc-forms-body-meta-mirror.md):\n  " + "\n  ".join(
+        problems
+    )
 
 
 def test_status_vocabulary() -> None:

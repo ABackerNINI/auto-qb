@@ -75,7 +75,7 @@
 <h1>relocate 零搬移修复方案压测(renameFolder 两步复位 + 三闸门)</h1>
 <p class="lede">认领 issue 26-11-05-0420,对 §06 五条修法(主方向 = ACT_FINALIZE 后按声明名核对 + <code>torrents/renameFolder</code> 两步纯改名复位)做实施前压测:先以 qB v5.2.3 源码逐跳核对机制,再在测试 qB(36596 草稿本 + 36595 流量对端,R: 内存盘,real-fake 假种子)上逐项实测"能否正常工作 / 约束符合性 / 同组多种子竞态 / 组外共享者影响 / 上传中行为",产出逐项证据与修法收紧结论。</p>
 <div class="meta">
-  <b>doc-added</b> 26-11-05-0546 · <b>doc-updated</b> 26-11-05-0546 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-11-05-0546 · <b>doc-updated</b> 26-11-05-0656 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令(2026-11-05): 认领 26-11-05-0420-bug-relocate-zero-move, 对其方案压测 —— 主要方向能否正常工作 / 是否符合约束 / 同组多种子竞态 / 改目录名对同目录其它种子的影响 / 种子在上传时的行为; 先分析更优方案, 再写详细压测方案, 最后用测试 qB 逐项实测; R 盘为内存盘, 中间态难捕捉, 必要时构造 10GiB 种子
 </div>
 

@@ -53,6 +53,8 @@
 - issue: 保留 `issue-*` meta (生成器数据源), 新增 `doc-topic` / `doc-refs`。
 - **不做字段改名** —— 漂移源是状态词, 不是字段名; 生成器里一张映射表 (单点)。
 
+> 已外迁: 正文 `.meta` 镜像块口径(容器/对齐规则/守卫单点) → [attachments/doc-forms-body-meta-mirror.md](attachments/doc-forms-body-meta-mirror.md)(2026-12-16)
+
 > 已外迁: 状态词 (5 词, 四形态共用) → [attachments/doc-forms-status-vocabulary.md](attachments/doc-forms-status-vocabulary.md)(2026-12-13 cap 清零)
 
 > 已外迁: 索引与检索(kb.nav / 索引退役 / pitfalls 生成索引 / 机检) → [attachments/doc-forms-index-retrieval.md](attachments/doc-forms-index-retrieval.md)(2026-11-22 cap 清零)

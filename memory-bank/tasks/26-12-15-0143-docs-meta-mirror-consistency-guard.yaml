@@ -3,13 +3,28 @@ topic: docs-meta-mirror-consistency-guard
 plan: ''
 issues:
 - memory-bank/issues/26-12-15-0143-test-docs-meta-mirror-consistency-guard.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-15 01:43
-events: []
+  state: done
+  evidence: 守卫落地 test_docs_forms.py::test_body_meta_mirror_consistency; 口径定稿 attachments/doc-forms-body-meta-mirror.md; 存量 12 份 16 处镜像漂移清理后 test_docs_forms 26 passed (2026-12-16)
+  updated: 2026-12-16 01:49
+events:
+- time: 2026-12-16 01:49
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-16 01:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 issue 26-12-15-0143: 正文 .meta 镜像一致性守卫落地 (test_body_meta_mirror_consistency, doc-status 允许状态词+括注); 口径外迁 conventions/attachments/doc-forms-body-meta-mirror.md; 存量 12 份 16 处镜像漂移清理; test_docs_forms 26 passed'
+- time: 2026-12-16 02:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭环: review.pack 基哈希 51f09c23ea9b (80 行, 全能档派 1), 首轮只读子代理零 actionable 发现 (检 0/0), 修 0 / 入池 0; 收尾复核 HEAD==c15fbb64 未动'
 hold: ''
-checksum: ba5c084d9cf357f02097212b69a32cfc16aa0a7b4fc776e57b1a394e801d451f
+checksum: 7fe6c831c74e7e1aa823ef55a318e043a66053dc2aacbe7bf8236793b0a99d13
