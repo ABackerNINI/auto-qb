@@ -8,10 +8,15 @@
   R:/Download/PTing 添加同根兄弟种子 -> 不弹确认、落点不串到另一组种子名
 - test_same_save_path_sibling_does_not_shadow_real_dependency: 同 save_path 多记录, 兄弟种子
   排在真依赖种子前 -> 候选面只做几何预筛, 消费侧逐记录用自身清单裁决, 真依赖不被连累漏拦
+- test_reexport_is_same_object_not_copy: units 再导出的两判据与常量是 judge 同一对象(非复制)
+- test_judge_helpers_match_units_verbatim: judge 自持的九个 helper 副本与 units 逐字一致, 漂移即红
 """
 import ast
+import inspect
+import re
 from pathlib import Path
 
+from auto_qb.core.modules import relocate_judge as rj
 from auto_qb.core.modules import relocate_units as ru
 from auto_qb.core.modules.relocate_foreign import ForeignHit, ForeignMixin
 from relocate_exec_support import _bare_mod, _job
@@ -58,7 +63,7 @@ FACES = {
         ),
     "alias_dependency_of":
         (
-            "relocate_units.py", {
+            "relocate_judge.py", {  # 方案一地基二(批次 B): 权威已搬到 judge 单点
                 "if _norm(save_path) != _norm(src)":
                     "权威自身: 判据单点, 四个面只消费它的结构化裁决",
                 "if _within(anchor, landing)":
@@ -204,3 +209,48 @@ def test_same_save_path_sibling_does_not_shadow_real_dependency(tmp_path):
     deps = mod._chain_gate_deps(job)
     assert ("HY", OLD_ROOT) in deps, "真依赖种子被同 save_path 的兄弟种子连累漏拦"
     assert ("HZ", OLD_ROOT) not in deps, "兄弟种子仍被判成依赖"
+
+
+def test_reexport_is_same_object_not_copy():
+    """批次B 评审 F2: re-export 是同一函数对象(非复制)是本批核心不变量 —— 旧 import
+    路径 ru.* 与新权威 rj.* 必须是同一个对象; reason_code 常量同理同一对象。
+    """
+    assert ru.alias_dependency_of is rj.alias_dependency_of
+    assert ru.foreign_same_group_of is rj.foreign_same_group_of
+    for name in (
+        "DEP_DIRECT_NO_ALIAS", "DEP_DIR_REDIRECT", "DEP_DIR_SCOPE_FILE", "DEP_DIR_SIBLING", "DEP_DIR_UNRELATED",
+        "DEP_FILE_INTERSECT", "DEP_FILE_NO_INTERSECT", "DEP_FILES_UNAVAILABLE", "DEP_NO_JOB", "FSG_SAME_ROOT_NAME",
+        "FSG_SIBLING_ROOT", "FSG_SIBLING_FLAT", "FSG_UNAVAILABLE"
+    ):
+        assert getattr(ru, name) is getattr(rj, name), name
+
+
+# judge 自持的 9 个纯 helper 与 units 同名 helper 一一对应(逐字复制自 units; 方案一
+# 地基二/批次 B)。对应关系: judge._norm/_join/_within/_rel_under/layout_of/
+# content_root_of/_job_field/_job_form/file_alias_intersects <-> units 同名函数。
+# 它们不通过 import 共享(避免循环 import 与接口守阵 P2), 故需静态对拍锁定防静默分叉。
+JUDGE_HELPERS = (
+    "_norm",
+    "_join",
+    "_within",
+    "_rel_under",
+    "layout_of",
+    "content_root_of",
+    "_job_field",
+    "_job_form",
+    "file_alias_intersects",
+)
+
+
+def _norm_src(src: str) -> str:
+    """源码规范化: 压空白, 使逐字比对不受缩进/换行形态影响(正文 token 仍逐字钉住)。"""
+    return re.sub(r"\s+", " ", src).strip()
+
+
+def test_judge_helpers_match_units_verbatim():
+    """评审 F1+F3: judge 自持 helper 副本与 units 同名 helper 源码逐字对拍 —— 日后
+    units 改 helper 而 judge 漏改即红, 防两份纯函数静默分叉。"""
+    for name in JUDGE_HELPERS:
+        j_src = _norm_src(inspect.getsource(getattr(rj, name)))
+        u_src = _norm_src(inspect.getsource(getattr(ru, name)))
+        assert j_src == u_src, f"{name}: judge 副本与 units 已分叉"

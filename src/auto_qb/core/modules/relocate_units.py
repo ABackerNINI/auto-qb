@@ -56,6 +56,27 @@ from .relocate_model import (
 )
 from .relocate_facts import GroupFacts, AddFacts
 
+# 方案一地基二(批次 B): 两判据权威搬到 relocate_judge 单点, 本文件顶部**再导出**
+# (同一个函数对象/常量对象, 不复制), 所有调用点与 monkeypatch 语义零改动。依赖方向:
+# judge 自持纯 helper、不回依 units, 故此再导出不形成循环 import。
+from .relocate_judge import (
+    alias_dependency_of,
+    foreign_same_group_of,
+    DEP_DIRECT_NO_ALIAS,
+    DEP_DIR_REDIRECT,
+    DEP_DIR_SCOPE_FILE,
+    DEP_DIR_SIBLING,
+    DEP_DIR_UNRELATED,
+    DEP_FILE_INTERSECT,
+    DEP_FILE_NO_INTERSECT,
+    DEP_FILES_UNAVAILABLE,
+    DEP_NO_JOB,
+    FSG_SAME_ROOT_NAME,
+    FSG_SIBLING_ROOT,
+    FSG_SIBLING_FLAT,
+    FSG_UNAVAILABLE,
+)
+
 # ---------------------------------------------------------------- 公共名单(S5-2 接口守卫)
 
 # __all__ = 本文件对外公共 API 的显式名单单点: 族外(qbapi/webui)只准消费名单内公开名,
@@ -1676,76 +1697,9 @@ def content_root_of(save_path: str, files: Sequence[str]) -> str:
     return _join(save_path, rel) if rel else save_path
 
 
-# reason_code 词表(foreign 同组识别三态; 机器码, 进测试断言与 docstring; 不进 state/界面文案)
-FSG_SAME_ROOT_NAME = "same_root_and_name"  # 内容根等值且文件名相交: 同组, 放行 D4
-FSG_SIBLING_ROOT = "sibling_root"  # 候选内容根 != job.scope: 异内容根兄弟, 静默丢弃
-FSG_SIBLING_FLAT = "sibling_flat"  # 同内容根(含平铺退化)但文件名无交集: 异内容兄弟, 丢弃
-FSG_UNAVAILABLE = "unavailable"  # 清单/scope/plan 不可得: 保守放行 D4(不静默吞真命中)
-
-
-def foreign_same_group_of(
-    save_path: str,
-    files: Sequence[str],
-    scope: str,
-    plan_files: Sequence[Any],
-) -> dict:
-    """foreign B1 内容根预筛的**独立同组识别权威**(issue 26-12-14-2023, 坑档第 6 踩根治)
-
-    判的是「这颗旧路径候选种子是否属于命中 job 的迁移组」，与删链门依赖权威
-    ``alias_dependency_of`` 是**两个不同语义**: 后者是安全决策(清单不可得保守计依赖,
-    漏拦=误删数据), 前者是识别决策(按内容根 + 文件名精判, 保守=误告警噪音)。2211 把
-    foreign 门收编去消费后者, 在 job 收官清空 alias_paths(relocate_exec.py done 写点)后
-    退化成 files_unavailable → depends=True → B1 对全部兄弟种子放穿 → D4 mismatch 洪泛
-    (15/26-12 两次 + 12-14 第 6 踩)。本函数把识别判据收成自己的单点, **只消费稳定账面**
-    (scope + plan.files, 收官不清), 不看 job 相位、不依赖 alias_paths。
-
-    输入 -> 输出 ``{same_group: Optional[bool], form: str, reason_code: str}``:
-    - same_group=True:  同组(内容根等值且文件名相交) -> 放行进 D4 精确清单比对;
-    - same_group=False: 异内容根兄弟 / 同根但文件名无交集 -> 静默丢弃(不入 notified 不告警);
-    - same_group=None:  不可判定(files / scope 空, 或内容根等值但 plan 文件名空) -> 保守
-      放行 D4(延续既有 D2 口径: 不把事实缺失误判成「内容根不符」, 真命中下个时机扫重试)。
-
-    判据分层(plan_files 元素兼容 ``(name, size)`` 二元组与裸字符串, 与文件清单同形):
-    1. 不可判定: save_path / scope / files 空任一 -> None(保守)。**plan 空不在此挡** ——
-       内容根不等的目录兄弟不需要 plan 即可判(口径 2), 提前 None 会误放行这类兄弟。
-    2. 内容根维度: ``content_root_of(save_path, files)`` 与 scope 归一恰等才继续;
-       不等(目录形态兄弟, 内容根在子段) -> False(sibling_root)。
-    3. 文件名维度(覆盖平铺退化 scope==src 时内容根恒等的情形): plan 文件名空 -> None
-       (保守); 非空时候选相对路径集与 plan 文件名集**按 basename 求交** —— 命中
-       (same_root_and_name) -> True; 无交集(sibling_flat) -> False。用 basename 而非整条
-       相对路径: qB 平铺形态 files 不带 info 根前缀, plan.files 也存原名(见 _plan_files),
-       且 NoSubfolder 剥根两形态一致; 归一走 _norm(fold_case=False) 词法口径(与 D4 清单
-       比对的 fold_case=False 同口径, 严格同名才算交集, 避免大小写折叠把不同文件误并)。
-       不相交判定必须清单可得 — 空表已在口径 1/3 挡成 None。
-
-    纯函数: 不触盘、不读 qB、不写 state, 与 alias_dependency_of 并列互不消费。
-    """
-    n_sp = _norm(save_path, fold_case=False)
-    n_scope = _norm(scope, fold_case=False)
-    names = [str(f) for f in (files or ()) if str(f or "").strip()]
-    plan_names = []
-    for item in (plan_files or ()):
-        if isinstance(item, (list, tuple)):
-            if item:
-                plan_names.append(str(item[0]))
-        elif str(item or "").strip():
-            plan_names.append(str(item))
-    # 口径 1: save_path / scope / 候选清单空 = 内容根不可判定 -> 保守放行。注意 plan 空
-    # **不在此挡** —— 内容根不等的目录兄弟不需要 plan 就能判(口径 2), 提前 return None
-    # 会把这类兄弟误放行(旧 dir 兄弟守阵依赖此路)。
-    if not n_sp or not n_scope or not names:
-        return {"same_group": None, "form": "file", "reason_code": FSG_UNAVAILABLE}
-    if _norm(content_root_of(save_path, names), fold_case=False) != n_scope:
-        return {"same_group": False, "form": "dir", "reason_code": FSG_SIBLING_ROOT}
-    # 口径 3: 内容根等值(含平铺退化 scope==src)—— 此时才需要 plan 文件名区分同组兄弟;
-    # plan 文件名不可得 = 不可判定 -> 保守放行(不把事实缺失当异内容兄弟)。
-    if not plan_names:
-        return {"same_group": None, "form": "file", "reason_code": FSG_UNAVAILABLE}
-    cand = {_norm(n.replace("\\", "/").rsplit("/", 1)[-1], fold_case=False) for n in names}
-    want = {_norm(n.replace("\\", "/").rsplit("/", 1)[-1], fold_case=False) for n in plan_names}
-    if cand & want:
-        return {"same_group": True, "form": "file", "reason_code": FSG_SAME_ROOT_NAME}
-    return {"same_group": False, "form": "file", "reason_code": FSG_SIBLING_FLAT}
+# foreign B1 同组识别权威 foreign_same_group_of 及其 FSG_* reason_code 已迁至
+# relocate_judge 单点(方案一地基二 / 批次 B), 本文件顶部再导出(同一个函数对象),
+# foreign_gate_passes 作为识别链路的消费方继续调用再导出名, 行为零变化。
 
 
 def foreign_gate_passes(
@@ -2145,114 +2099,9 @@ def file_alias_intersects(save_path: str, files: Sequence[str], alias_paths: Seq
 
 
 # ---------------------------------------------------------------- 组内身份/依赖权威(计划 26-12-12-2211)
-
-# reason_code 词表单点(机器码, 进测试断言与文案分流; 不进 state/界面文案)。
-DEP_DIRECT_NO_ALIAS = "direct_no_alias"  # 直搬: 无别名即无依赖, 恒不拦
-DEP_DIR_REDIRECT = "dir_redirect"  # landing 落在目录别名锚内: 真重定向, actual 有效
-DEP_DIR_SCOPE_FILE = "dir_scope_file"  # 等值/兄弟面: 文件清单有文件落 scope 内 -> 真依赖
-DEP_DIR_SIBLING = "dir_sibling"  # 等值面兄弟种子: 清单可得且全在 scope 外 -> 无依赖
-DEP_DIR_UNRELATED = "dir_unrelated"  # 旧根外且不经别名: 无依赖
-DEP_FILE_INTERSECT = "file_alias_intersect"  # 文件级: 文件清单撞 alias_paths -> 真依赖
-DEP_FILE_NO_INTERSECT = "file_no_intersect"  # 文件级: 清单可得且不相交 -> 无依赖
-DEP_FILES_UNAVAILABLE = "files_unavailable"  # 清单不可得: 保守计依赖(宁拦勿漏)
-DEP_NO_JOB = "no_job"  # 无可判定 job: 无别名信息 -> 保守计依赖
-
-
-def alias_dependency_of(
-    job: Any,
-    save_path: str,
-    name: str,
-    files: Optional[Sequence[str]] = None,
-) -> dict:
-    """组内身份/删链门依赖的**唯一权威**(计划 26-12-12-2211, D4): 四个判定面消费同一裁决
-
-    输入(job 账面 + 候选落点事实) -> 输出结构化裁决 dict:
-    ``{depends: bool, form: str, actual_path: Optional[str], reason_code: str}``。
-    纯函数: 不触盘、不读 qB、不写 state。form ∈ {"dir", "file", "direct"}(与
-    job.alias_kind 词表一致; 历史账用 plan.form 兜底); reason_code 取上方 DEP_* 单点。
-
-    判据分层(收口的是**判据来源**, 不是合并四个面):
-
-    1. form=direct(无别名): 恒 ``depends=False`` —— 无链可删, 无重定向; 清单不可得也
-       不放宽成依赖(旧口径 direct 收尾自锁已随 0711 修法 b 退役)。
-    2. form=dir(目录别名): ``anchor = job.scope or job.src``(别名真实落点)。
-       - ``landing = _join(save_path, name)`` 落在 anchor 内(含等于)= **真重定向面**:
-         depends=True, ``actual_path = dst 侧 scope 镜像 + rel-to-anchor``;
-       - 等值/兄弟面(landing 在 anchor 外且 save_path 归一恰等 job.src): 兄弟种子
-         的内容根不同, 数据落原盘不经别名 —— 清单可得且无文件落 anchor 内 =>
-         depends=False(本坑第 4 踩的修正面); 任一文件落 anchor 内 => 真依赖;
-         **清单不可得(None/空表)仍保守 depends=True**(宁拦勿漏);
-       - 旧根外且不经别名: depends=False。
-       ``actual_path`` 只在真重定向面非空 —— 落原盘的等值/兄弟面 **不显示迁移组镜像根**
-       (今日 bug: 把同根兄弟种子的落点显示成另一组种子名的内容根)。
-    3. form=file(逐文件链接): 走 ``file_alias_intersects`` 单点(文件清单 x alias_paths):
-       相交 True / 不相交 False / 清单不可得 None => 保守 True。无目录重定向,
-       ``actual_path`` 恒 None(链接目标由展示面独立取, 不冒充目录镜像根)。
-    4. job 缺失/不可判定 => 保守 depends=True(宁拦勿漏), form="direct", reason=no_job。
-
-    真值表覆盖: 布局(job.scope == job.src 平铺退化 / scope=src/<段> 嵌套) x 形态
-    (dir/file/direct) x 落点关系(等值/前缀内/兄弟/无关) x 清单可得/不可得; 见
-    tests/unit/test_relocate_alias_dependency.py。
-    """
-    if job is None:
-        return {
-            "depends": True,
-            "form": "direct",
-            "actual_path": None,
-            "reason_code": DEP_NO_JOB,
-        }
-    kind = str(_job_field(job, "alias_kind", "") or "")
-    if not kind:
-        kind = to_alias_kind(_job_form(job))
-    if not kind and any(str(p or "").strip() for p in (_job_field(job, "alias_paths", ()) or ())):
-        # 历史账 alias_kind/plan.form 双缺但 alias_paths 非空 = 建过逐文件链(linked_job_of
-        # 同款兜底), 按 file 形态保守判, 不因字段缺失静默降级成 direct 放行。
-        kind = "file"
-    form = kind if kind in ("dir", "file") else "direct"
-    verdict = {"depends": False, "form": form, "actual_path": None, "reason_code": DEP_DIRECT_NO_ALIAS}
-    if form == "direct":
-        return verdict
-
-    src = str(_job_field(job, "src", "") or "")
-    dst = str(_job_field(job, "dst", "") or "")
-    anchor = str(_job_field(job, "scope", "") or "") or src
-    landing = _join(save_path, name)
-    has_files = bool(files) and any(str(f or "").strip() for f in files)
-
-    if form == "dir":
-        if _within(anchor, landing):
-            tail = _rel_under(landing, anchor) or ""
-            root_rel = _rel_under(anchor, src) or ""
-            verdict.update(
-                {
-                    "depends": True,
-                    "actual_path": _join(_join(dst, root_rel), tail),
-                    "reason_code": DEP_DIR_REDIRECT,
-                }
-            )
-            return verdict
-        if _norm(save_path) != _norm(src):
-            verdict["reason_code"] = DEP_DIR_UNRELATED
-            return verdict
-        # 等值面: 只有内容根证据能证明「不经别名」才放行; 清单不可得保守计依赖。
-        if not has_files:
-            verdict.update({"depends": True, "reason_code": DEP_FILES_UNAVAILABLE})
-            return verdict
-        if any(_within(anchor, _join(save_path, str(rel))) for rel in files):
-            verdict.update({"depends": True, "reason_code": DEP_DIR_SCOPE_FILE})
-        else:
-            verdict["reason_code"] = DEP_DIR_SIBLING
-        return verdict
-
-    # form == file: 逐文件链接无目录重定向, 只按文件清单交集判定。
-    hit = file_alias_intersects(save_path, files, _job_field(job, "alias_paths", ()) or ())
-    if hit is True:
-        verdict.update({"depends": True, "reason_code": DEP_FILE_INTERSECT})
-    elif hit is None:
-        verdict.update({"depends": True, "reason_code": DEP_FILES_UNAVAILABLE})
-    else:
-        verdict["reason_code"] = DEP_FILE_NO_INTERSECT
-    return verdict
+# 删链门依赖权威 alias_dependency_of 及其 DEP_* reason_code 已迁至 relocate_judge 单点
+# (方案一地基二 / 批次 B), 本文件顶部再导出(同一个函数对象), 四个判定面继续调用再导出名,
+# 行为零变化。
 
 
 def alias_roots_of(jobs: Iterable[RelocateJob]) -> tuple:

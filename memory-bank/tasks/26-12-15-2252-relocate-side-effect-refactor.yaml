@@ -14,9 +14,9 @@ steps:
   evidence: '批次A: relocate_facts.py 建 GroupFacts/AddFacts/collect_files 采集单点, 清单不可得显式 files=None; 三面调用未切换(留cutover); test_relocate_facts.py 8用例含两处语义对拍; 测试缺口2条已修'
   updated: 2026-12-16 01:02
 - id: judge
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '批次B: relocate_judge.py 建两判据权威单点(alias_dependency_of/foreign_same_group_of),真值表/DEP_*与FSG_*常量/9 helper逐字搬移; units re-export同函数对象(新增守阵锁定),foreign_gate_passes留units; 正确性逐字比对零发现,测试缺口3条(同一对象+helper副本漂移守阵)已补; 三真值表135 passed、守阵6 passed、test.full 7823 passed(清单修复后守阵单测通过)'
+  updated: 2026-12-16 01:53
 - id: forward
   state: open
   evidence: ''
@@ -62,5 +62,10 @@ events:
   step: facts
   from: open
   to: done
+- time: 2026-12-16 01:53
+  command: kb.step
+  step: judge
+  from: open
+  to: done
 hold: ''
-checksum: c1e7c914921eca0de5e632509528a2c1033f0c186b0422f226c4cfd1d92fa053
+checksum: dba21d8e86d6551c96989b48639397cf528a5a69f00aa210b87bf52c8d7a5dbd
