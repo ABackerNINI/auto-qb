@@ -1,0 +1,47 @@
+key: ui-skills-index
+topic: ui-skills-index
+plan: memory-bank/plans/26-12-15-1432-plan-ui-skills-index.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: move
+  state: open
+  evidence: ''
+  updated: 2026-12-15 14:32
+- id: entry-skill
+  state: open
+  evidence: ''
+  updated: 2026-12-15 14:32
+- id: list-cmd
+  state: open
+  evidence: ''
+  updated: 2026-12-15 14:32
+- id: scan-freeze
+  state: open
+  evidence: ''
+  updated: 2026-12-15 14:32
+- id: relink
+  state: open
+  evidence: ''
+  updated: 2026-12-15 14:32
+- id: caps
+  state: open
+  evidence: ''
+  updated: 2026-12-15 14:32
+- id: tests
+  state: open
+  evidence: ''
+  updated: 2026-12-15 14:32
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-15 14:32
+events:
+- time: 2026-12-15 14:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '建计划 26-12-15-1432-plan-ui-skills-index.html: 三轮 grilling 15 条拍板 + 10 处 SLOT 填完 + 评审 3 条发现(1 blocker)修完 + kb.check 绿'
+hold: ''
+checksum: 9a456aa368b86a3d7a6b96f6b4d6d218a922aa18b03f492b406a94b4c061bbd0

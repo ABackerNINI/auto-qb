@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>UI 设计技能下沉 .agents/ui-skills 与按需索引入口</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="ui-skills-index">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-15-1432">
+<meta name="doc-updated" content="26-12-15-1432">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-15-1432-ui-skills-index.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: ui-skills-index</div>
+<h1>UI 设计技能下沉 .agents/ui-skills 与按需索引入口</h1>
+<p class="lede">本篇只回答: 怎么把 8 个 UI 设计技能从 <code>.agents/skills</code> 顶层下沉到 <code>.agents/ui-skills</code>，并只留一个显式触发的入口技能，用一条命令先检索技能头、再按需读全文。不回答「为什么 UI 技能该不该留」——那已由 D2/D3 拍板。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-15-1432 · <b>doc-updated</b> 26-12-15-1432 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 26-12-15 会话: 用户指令(搬家+新建入口技能) + grilling 三轮问答(15 条拍板, 见 §06)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>为什么做: <code>.agents/skills</code> 顶层 32 个技能里有 8 个是 UI 设计类, 实践中大部分用不到。这 8 个里 <code>autoclaw-design-capability</code> 还套着 193 个嵌套 <code>SKILL.md</code>(整棵技能根递归 224 个), 一起构成技能发现面的噪音: 触发命中差, 上下文预算被不用的素材占掉。</p>
+
+<h3>做到什么程度算成</h3>
+<ol>
+  <li>8 个目录位于 <code>.agents/ui-skills/</code> 下, <code>.agents/skills</code> 顶层从 32 降到 24。</li>
+  <li>顶层多出且只多出 <code>ui-design</code> 一个入口技能, 且它只在用户显式要求 UI/视觉设计时才加载。</li>
+  <li><code>commands run ui-design.list</code> 能列出 8 条技能头(name / 一行描述 / 相对路径), <code>--grep</code> 可收窄。</li>
+  <li>机检全绿: <code>doc.links</code> 无新增坏链、<code>doc.caps</code> 无新增债务、定向 pytest 绿、<code>kb.check</code> 无占位符残留。</li>
+</ol>
+
+<h3>不变量</h3>
+<ul>
+  <li>搬的是路径不是内容: 第三方语料(autoclaw 设计预设、huashu-design)零改写, 死链不修。</li>
+  <li>技能触发只靠 <code>description</code> + <code>user-invocable</code>; 不在 <code>AGENTS.md</code> / <code>memory-bank/README.md</code> / <code>doc-forms.md</code> 加任何路由行(D9)。</li>
+  <li>清单只有一个来源: <code>ui-design.list</code> 的现算输出。入口技能正文不静态列 8 个名字(D13)。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>面</th><th>今天的事实</th><th>出处</th></tr>
+  <tr><td>顶层技能</td><td>32 个, frontmatter 全部合法; 其中 8 个属 UI 设计类</td><td>本会话实测</td></tr>
+  <tr><td>递归规模</td><td>224 个 <code>SKILL.md</code>, 其中 190 个在 <code>autoclaw-design-capability/审美相关skill/</code>(design-skeletons 83 + skills 106 + ui-prototype-generator 1)</td><td>递归计数</td></tr>
+  <tr><td>坏链扫描面</td><td><code>SCAN_DIRS = ("memory-bank", ".github", ".agents/skills")</code></td><td><code>check_doc_links.py:63</code></td></tr>
+  <tr><td>冻结机制</td><td>三条前缀相对 skills 根; <code>_skill_subtree()</code> 硬编码 <code>.agents</code> + <code>skills</code></td><td><code>check_doc_links.py:71-86</code></td></tr>
+  <tr><td>守卫锚点</td><td>冻结集合被精确断言(三条, 含 autoclaw 与 delivery-artifact 两条)</td><td><code>test_memory_bank_docs.py:981-985</code></td></tr>
+  <tr><td>字符预算</td><td><code>SKILL_CAPS</code> 显式登记 14 条, 无新技能位</td><td><code>check_context_caps.py:70-84</code></td></tr>
+  <tr><td>挂载面</td><td><code>sync_agent_skills.py</code> 只扫 <code>.agents/skills</code> 顶层; <code>sync.toml</code> 仅一条排除(autoclaw)</td><td>该脚本与配置</td></tr>
+  <tr><td>既有链接</td><td><code>resources/ui-component-libraries/modelscope.dsv4.1flash/README.md:3</code> 指向 <code>.agents/skills/aesthetic-preset-library/SKILL.md</code></td><td>该文件</td></tr>
+</table>
+
+<p>痛点不在文件质量(32 个全部合规), 而在发现方式: 8 个用不上的设计技能和它们的 193 个素材, 与真正会被触发的 <code>code-review</code> / <code>memory-bank</code> / <code>commands</code> 平铺在同一层, 既拉低命中率, 也让"技能有没有正确加载"长期无法判断。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线一句话: 把 8 个设计技能从技能发现面挪走(git mv 到 <code>.agents/ui-skills/</code>), 在发现面只留一个入口技能 <code>ui-design</code>, 入口技能通过一条已收录命令读素材目录的技能头, 命中后再按路径读全文 —— 与 harness 渐进披露同构, 但检索面由项目自己控制。</p>
+
+<table>
+  <tr><th>落点</th><th>内容</th><th>拍板</th></tr>
+  <tr><td><code>.agents/ui-skills/</code></td><td>8 个搬走的技能目录(autoclaw-design-capability / aesthetic-preset-library / frontend-design / frontend-page-design / theme-factory / web-design-reviewer / infinite-canvas-output / delivery-artifact)</td><td>D1 · D2</td></tr>
+  <tr><td><code>.agents/skills/ui-design/</code></td><td>入口技能 <code>SKILL.md</code>(≤3000 字符, 只写 list → grep → read 三步, 不列清单)</td><td>D4 · D6 · D13</td></tr>
+  <tr><td><code>.agents/skills/ui-design/scripts/list_ui_skills.py</code></td><td>扫 <code>.agents/ui-skills/*/SKILL.md</code> frontmatter, 输出技能头</td><td>D5</td></tr>
+  <tr><td><code>.commands/ui-config/config.toml</code></td><td>收 <code>ui-design.list</code> 一条 task, 走 <code>&lt;skill-dir:ui-design&gt;</code> 占位符</td><td>D5</td></tr>
+  <tr><td><code>check_doc_links.py</code></td><td><code>SCAN_DIRS</code> 加 <code>.agents/ui-skills</code>; 冻结键带根名</td><td>D7 · D14</td></tr>
+  <tr><td><code>check_context_caps.py</code></td><td><code>SKILL_CAPS</code> 加 <code>ui-design</code> 3000</td><td>D10</td></tr>
+  <tr><td><code>tests/unit/test_ui_design_list.py</code></td><td>索引脚本的输出契约守卫</td><td>D11</td></tr>
+</table>
+
+<p>分期: 单期做完。理由是全链路互相咬合 —— 搬完不改扫描面会漏检, 建了入口技能没有命令就退化成手抄路径, 反过来先建命令没搬目录则索引为空。逐步落地见 §04, 每步都有独立验收判据, 中途停在任一步都不回滚已完成的步骤。</p>
+
+<div class="aside">不动的东西: <code>AGENTS.md</code>(余量仅 4 字符)、<code>memory-bank/README.md</code> 路由表、<code>doc-forms.md:17</code>(只提名不含路径)、<code>.codebuddy/skills</code> 下 30 个空目录、<code>sync.toml</code> 的 autoclaw 排除条目(留作防回迁, D8)。</div>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>task step id 与下表一一对应(<code>ui-skills-index</code>)。判据都是可跑的机检, 不写"确认无误"这类空判据。</p>
+
+<table>
+  <tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+  <tr>
+    <td><code>move</code></td>
+    <td><code>git mv</code> 逐个搬 8 个目录到 <code>.agents/ui-skills/</code>(保历史, 不用复制)</td>
+    <td><code>.agents/skills</code> 顶层 24 个; <code>.agents/ui-skills</code> 8 个; <code>git status</code> 显示为 rename 而非 delete+add</td>
+  </tr>
+  <tr>
+    <td><code>entry-skill</code></td>
+    <td>建 <code>.agents/skills/ui-design/SKILL.md</code>: frontmatter <code>name=ui-design</code> / <code>user-invocable: true</code> / 双向 description(ONLY WHEN 显式要求 UI 设计 … DO NOT USE FOR 交付文档、报表、测试); 正文三步流程</td>
+    <td><code>test_skill_frontmatter_is_valid</code> 绿; 正文不含 8 个技能名清单; 字符数 ≤ 3000</td>
+  </tr>
+  <tr>
+    <td><code>list-cmd</code></td>
+    <td>写 <code>scripts/list_ui_skills.py</code>(输出 <code>name | 一行描述 | 相对路径</code>, 支持 <code>--grep</code>, frontmatter 坏掉时非静默); 新建 <code>.commands/ui-config/</code> 包(<code>[pack]</code> 的 <code>name</code> 必须等于目录名 <code>ui-config</code>, <code>when</code> 必填); 再用 <code>commands add --id ui-design.list --pack ui-config --when … --note …</code> 收录(<code>--when</code> 一级 ≤80 字符, <code>--note</code> 写法与分类必答)</td>
+    <td><code>commands run ui-design.list</code> 出 8 行; <code>--grep theme</code> 出 1 行; <code>commands show ui-design.list</code> 能展开</td>
+  </tr>
+  <tr>
+    <td><code>scan-freeze</code></td>
+    <td><code>SCAN_DIRS</code> 加根; <code>_skill_subtree()</code> 改切 <code>.agents</code> 之后、不再校验 <code>skills</code>; 三条冻结键改为带根名(<code>("skills",…)</code> / <code>("ui-skills",…)</code>); 同步改测试期望; 另改 <code>tests/unit/_ascii_symbol_frozen.py:100-101</code> 两条路径前缀为 <code>.agents/ui-skills/…</code>(否则第三方语料里的图形符号从豁免面掉出, 按「表 A 新增」判红)</td>
+    <td>冻结用例绿; <code>test_ascii_symbol_guard</code> 绿; <code>doc.links</code> 除已入池的历史死链外无新增坏链</td>
+  </tr>
+  <tr>
+    <td><code>relink</code></td>
+    <td>改 <code>resources/ui-component-libraries/modelscope.dsv4.1flash/README.md:3</code> 一行, 指向 <code>.agents/ui-skills/aesthetic-preset-library/SKILL.md</code></td>
+    <td>解析该相对路径目标文件存在</td>
+  </tr>
+  <tr>
+    <td><code>caps</code></td>
+    <td><code>SKILL_CAPS</code> 加 <code>".agents/skills/ui-design/SKILL.md": 3000</code></td>
+    <td><code>doc.caps</code> 报告里出现该条且无债务</td>
+  </tr>
+  <tr>
+    <td><code>tests</code></td>
+    <td>新增 <code>tests/unit/test_ui_design_list.py</code>: 8 条不漏 / <code>name</code> 与目录名一致 / <code>--grep</code> 命中与不命中 / 坏 frontmatter 非静默; 按 AGENTS.md 同步文件头 docstring「测试计划」</td>
+    <td>定向 pytest 绿; docstring 清单含新用例条目</td>
+  </tr>
+  <tr>
+    <td><code>verify</code></td>
+    <td>统一收口: <code>test.quick</code> + <code>doc.links</code> + <code>doc.caps</code> + <code>kb.check</code></td>
+    <td>四条全绿; <code>kb.check</code> 无占位符残留</td>
+  </tr>
+</table>
+
+<p class="aside">顺序约束: <code>scan-freeze</code> 必须在 <code>move</code> 之后(否则新根为空、冻结键无对象); <code>tests</code> 依赖 <code>list-cmd</code> 的脚本存在; <code>verify</code> 必须最后跑, 它同时覆盖前七步的副作用。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。三轮 grilling 已把 15 条决策全部拍死(§06), 剩余只有执行。若执行中发现新岔路, 按 §07 的处置走, 不在此挂空条目。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>素材目录用 <code>.agents/ui-skills/</code>(纠 <code>.agent/</code> 笔误, 沿用点前缀复数)</td><td>26-12-15</td></tr>
+  <tr><td>D2</td><td><code>delivery-artifact</code> 一并搬 —— 交付报告已脱离它, 其余能力用不到</td><td>26-12-15</td></tr>
+  <tr><td>D3</td><td><code>ui-screenshots</code> / <code>webapp-testing</code> 不搬(通用 Playwright 工具)</td><td>26-12-15</td></tr>
+  <tr><td>D4</td><td>入口技能落 <code>.agents/skills/ui-design/</code>, 名 <code>ui-design</code></td><td>26-12-15</td></tr>
+  <tr><td>D5</td><td>检索命令走 commands 引擎: <code>commands run ui-design.list</code>; 脚本放 skill 内 <code>scripts/</code>, 不进根 <code>scripts/</code></td><td>26-12-15</td></tr>
+  <tr><td>D6</td><td>显式触发靠 <code>user-invocable: true</code> + 双向 description(ONLY WHEN / DO NOT USE FOR)</td><td>26-12-15</td></tr>
+  <tr><td>D7</td><td><code>.agents/ui-skills</code> 纳入 <code>SCAN_DIRS</code>, 搬走的文件仍受坏链机检</td><td>26-12-15</td></tr>
+  <tr><td>D8</td><td><code>sync.toml</code> 的 autoclaw 排除条目保留, 注释改「已迁 ui-skills, 留作防回迁」</td><td>26-12-15</td></tr>
+  <tr><td>D9</td><td>不加任何路由行: description 即入口, harness 自行加载; <code>AGENTS.md</code> / README 路由表 / <code>doc-forms.md</code> 均不动</td><td>26-12-15</td></tr>
+  <tr><td>D10</td><td><code>SKILL_CAPS</code> 登记 <code>ui-design/SKILL.md</code> = 3000</td><td>26-12-15</td></tr>
+  <tr><td>D11</td><td>新增 <code>tests/unit/test_ui_design_list.py</code>, 并同步 docstring 测试计划清单</td><td>26-12-15</td></tr>
+  <tr><td>D12</td><td><code>git mv</code> 搬运; 顺手修 <code>resources/...</code> 那一行链接; <code>.codebuddy/skills</code> 空目录不动</td><td>26-12-15</td></tr>
+  <tr><td>D13</td><td>入口技能不静态列技能清单, 清单唯一来源是脚本输出</td><td>26-12-15</td></tr>
+  <tr><td>D14</td><td>冻结键改为「<code>.agents</code> 之后的分量」并带根名; <code>_skill_subtree()</code> 不再校验 <code>skills</code></td><td>26-12-15</td></tr>
+  <tr><td>D15</td><td>只修搬迁直接造成的断链; 搬过去之前就有的历史死链入池 <code>memory-bank/issues/</code>, 本轮不改</td><td>26-12-15</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+  <tr>
+    <td>加扫描面后一片红</td>
+    <td><code>SCAN_DIRS</code> 加了 <code>.agents/ui-skills</code> 后, 6 个首方设计技能的历史死链一次性曝光, <code>doc.links</code> 报几十条</td>
+    <td>先跑一次 <code>doc.links</code> 统计; 第三方语料靠冻结面挡(已存量), 首方死链按 D15 入池 issue, 不在本轮修</td>
+  </tr>
+  <tr>
+    <td>冻结面失效导致误判"全绿"</td>
+    <td><code>_skill_subtree()</code> 改完仍按旧的 <code>skills</code> 硬编码判断, 新根整片不受检</td>
+    <td>验收判据钉死"新根在扫描面内"; 用一条临时坏链自测(写入不存在目标 → 必红 → 删掉), 红验过再收</td>
+  </tr>
+  <tr>
+    <td>技能搬走后仍不被 harness 加载</td>
+    <td>入口 <code>ui-design</code> 出现在技能清单但仍不触发, 或索引命令为空</td>
+    <td>索引命令是权威面: <code>ui-design.list</code> 出 8 行即素材在; 触发问题按 <code>description</code> 措辞调, 不靠加路由行绕过(D9)</td>
+  </tr>
+  <tr>
+    <td>旧会话缓存旧路径</td>
+    <td>搬完后原会话里 agent 仍按 <code>.agents/skills/&lt;旧名&gt;</code> 找文件</td>
+    <td>重启会话; 旧路径失效属预期 —— 活体文档只剩 <code>resources/ui-component-libraries/modelscope.dsv4.1flash/README.md:3</code> 一处(本批 <code>relink</code> 修), <code>memory-bank/tasks/</code> 下的旧路径引用属历史留档按 D15 豁免</td>
+  </tr>
+  <tr>
+    <td>挂载面副作用</td>
+    <td>下次跑 <code>sync_agent_skills.py</code></td>
+    <td>它只扫 <code>.agents/skills</code> 顶层, 会把新 <code>ui-design</code> 挂上、不再挂 8 个旧技能; <code>.agents/ui-skills</code> 不在其扫描面, 无动作 —— 属预期, 不需要改脚本</td>
+  </tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-15-1432</span> 初版: 由 26-12-15 会话三轮 grilling 产出(15 条拍板 D1-D15); 现状数字全部为本轮实测(32 顶层 / 224 递归 / 190 在 autoclaw); 方案要点 = 8 个设计技能下沉 <code>.agents/ui-skills</code> + 单入口 <code>ui-design</code> + <code>commands run ui-design.list</code> 检索技能头。评审后按 F1-F3 补: ascii 冻结表同步 / 建包与 <code>commands add</code> 必填面 / 旧路径断言收窄。</li>
+</ul>
+
+</div>
+</body>
+</html>
