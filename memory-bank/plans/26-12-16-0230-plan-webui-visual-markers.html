@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 视觉标识:tag/分类映射层与行底色叠加方案</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-visual-markers">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-16-0230">
+<meta name="doc-updated" content="26-12-16-0230">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-16-0230-webui-visual-markers.yaml">
+<meta name="doc-see" content="memory-bank/architecture/webui.md, memory-bank/architecture/rule-engine.md">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-visual-markers</div>
+<h1>WEBUI 视觉标识:tag/分类映射层与行底色叠加方案</h1>
+<p class="lede">本篇只回答: WEBUI 上给特定种子/分组挂独特视觉元素(行底色标识)怎么做——标识语义从哪来(qB tag/分类映射层, 后端零新状态)、底色怎么叠(层序/多标识/逐主题色板)、手动与规则两条打标链怎么接(右键快捷子菜单 / 规则 <code>add_tags</code>); 不回答规则引擎本体改造与独立标识体系(已裁决不做, 见 §06 D1)。
+<div class="meta">
+  <b>doc-added</b> 26-12-16-0230 · <b>doc-updated</b> 26-12-16-0230 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> grilling 会话 12 决策点用户拍板(2026-12-16, §06 D1-D12); 事实核查 decorate.js / row_lang.css / filters.js / dialogs.js / prism theme.js 与 memory-bank 架构文档(webui.md / rule-engine.md)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 用户能在 WEBUI 上用独特视觉元素标识特定种子/分组——典型场景: 看过 / 在追 / 珍藏 / 待删 / 暂缓 / 特殊。标识可由规则引擎打(qB tag 动作)或手动打(WEBUI 入口), 行底色按「tag/分类 → 视觉映射」自动呈现。</p>
+<p><b>完成判据</b>: 配置映射并打 tag/分类后, 主表(组行+种子行)底色正确出现且多标识按优先级单色呈现; 悬浮浮层列全; 筛选器可用; 映射列表清空/未配置 = 零视觉变化、零行为变化(守阵按「列表清空」构造;预置为缺省生成、可一键清空,存量同名自由 tag 被映射命中属映射语义的预期行为); 四皮肤 × prism 五主题(含两亮)观感达标。</p>
+<h3>设计底线 / 不变量</h3>
+<ol>
+  <li><b>保守默认</b>: 无映射配置 = 零视觉变化(黄金法则 2)。</li>
+  <li><b>语义层 / 呈现层分离</b>: 标识定义进 config.yml(匹配器形状), 渲染偏好走 localStorage(列风格引擎先例); <code>效果</code>字段枚举制, v1 仅「底色」——未来流动特效等加枚举类型不改条目形状, 旧配置缺字段自动回落「底色」。</li>
+  <li><b>动效保守默认(提前立规, 本版不实现)</b>: 未来动效类效果默认关闭, 尊重 <code>prefers-reduced-motion</code>。</li>
+  <li><b>线程边界不变</b>: 后端零新状态、零新命令——打标走既有 <code>_cmd_tags</code> 命令链, Web 线程只读快照。</li>
+  <li><b>四皮肤 shared 单点纪律</b>: 渲染 CSS 进 shared 单点, 色源各皮肤原位改行; 片段模板类→CSS 配对闸。</li>
+  <li><b>编码约束</b>: 前端禁 emoji/图形符号, 标识形状纯 CSS。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p><b>两条打标链已存在但无视觉呈现</b>: 手动 = 元信息弹窗打 tag(dialogs.js, <code>/api/tags</code> 创建 + <code>_cmd_tags</code> 幂等链, 单选/多选都支持); 规则 = 规则引擎 <code>add_tags</code>/<code>add_category</code> 动作。tag/分类已进入行数据与筛选器(filters.js kind:"tag"/category), 但界面上除逐行读文字外无任何可扫视的视觉差异——大列表里「哪些是我在追的 / 待删的 / 珍藏」没有扫视锚点。</p>
+<p><b>落点相关的既有事实</b>(实施必须尊重):</p>
+<ul>
+  <li>名称列左条已被选中态占用(<code>--rl-bar-on</code>, row_lang.css)——标识不与它抢槽位, 走行底色。</li>
+  <li>行底色已是分层栈: 斑马 tint / hover 纯色 / 选中纯色(row_lang.css), 标识 tint 必须声明层序。</li>
+  <li>prism 有主题引擎五主题(theme.js THEMES: ocean/galaxy/orbit 暗, <b>frost/golden 亮</b>, 默认跟随系统 prefers-color-scheme); atlas/console/flux 纯暗单主题。<b>亮色模式真实存在</b>, 色板不能只按暗色调。</li>
+  <li>组行派生装饰已有记忆化先例(decorate.js WeakMap+输入指纹), 新判定函数应同范式防陈旧。</li>
+  <li>列风格引擎先例(colstyle.js): localStorage 偏好 + 枚举闸 + 四皮肤 CSS 派生 + 保守默认零变化——呈现偏好与「保守默认+可选档」范式的单点参照。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线(拍板 D1, 路线 A)</b>: qB 是标识真源, WEBUI 只加「tag/分类 → 视觉映射」层, <b>后端零新状态、零新命令</b>。三个落点:</p>
+<h3>① 配置层(config.yml 新键)</h3>
+<ul>
+  <li>条目 = <b>匹配器</b>: <code>{源: tag|category, 值, 名, 色: 色号槽位, 效果: 枚举(v1=底色)}</code>; <b>优先级 = 映射列表顺序</b>(面板拖拽即调, 零新字段, D12)。</li>
+  <li>仅进了映射的 tag/分类才有视觉——业务/运营 tag(跳检等)天然隔离, 无需命名前缀。</li>
+  <li><code>validate_config</code> 全量校验 + <code>config/schema/</code> 声明同步(黄金法则 4); 设置页配置编辑器新增「视觉标识」卡(列表增删改排 + 色样预览)。</li>
+  <li>预置 6 项默认映射(D7, 见 §04 S4): 只预置定义<b>不预建 qB tag</b>, 打第一个标时才建。</li>
+</ul>
+<h3>② 渲染层(主载体 = 行底色叠加, D2/D5/D11)</h3>
+<ul>
+  <li>判定纯函数(前端单点): 行 <code>tags ∩ 映射 tag 值 ∪ 分类命中</code> → 有序标识集; 组行 = 成员标识集聚合(全命中/部分命中两态, 细化见 R 风险 3); 记忆化沿 decorate.js 范式。</li>
+  <li>取色管线: <code>color-mix(in srgb, 标识色, var(--bg))</code>, 与选中色 <code>--rl-sel-solid</code> 同管线, 逐主题自动适配。</li>
+  <li><b>层序</b>: 标识 tint 在行底色栈底 → 标识行斑马让位(避免双色混脏)→ hover / 选中仍压其上(选中辨识力 = accent tint + 左条); 迁移状态色 <code>.rel-tone-*</code> 是文字级载体, 与底色无冲突。</li>
+  <li><b>多标识</b>: 默认<b>优先级单色</b>(染列表序最高者, 其余进悬浮浮层列全); <b>分段色带</b>为可选档——呈现偏好进 localStorage, 列风格「保守默认 + 可选」范式(D5=C)。</li>
+  <li><b>色号槽位制</b>(D11): 标识只引用色号(色1~色N), 每主题一份色号原值表——prism 五主题逐主题调(含两亮), 其余三皮肤各一份; 亮主题 tint 权重单独调档(约 14-16% 或深色相), e2e 现读 CSS 变量真值零写死色值。</li>
+</ul>
+<h3>③ 交互层(手动打标增强, D10)</h3>
+<ul>
+  <li>行右键「标识」子菜单: 仅列映射中标识(菜单保持短), 点击即对选中行切换该 tag——走既有 <code>_cmd_tags</code> 幂等链, 多选批量同口径; 挂 ctx_menu 注册表 + 定制面板(显隐可配)接缝。</li>
+  <li>元信息弹窗的完整 tag 编辑能力保留不动。</li>
+</ul>
+<p><b>筛选白捡</b>: 标识 tag/分类自动进现有标签/分类筛选器, 零新增工作。<b>不做</b>: 独立标识体系(路线 B: 后端命令/存储/视图字段/增量链/新筛选面五面齐动, 首版性价比低, 见 D1); 规则失配自动摘标(语义边界见风险 4)。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>步(task step id)</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><code>S1 cfg-schema</code></td><td>config.yml 新键 + validate_config 校验 + config/schema/ 声明 + 配置编辑器「视觉标识」卡(匹配器列表: 源/值/名/色号/拖拽排序)+ 预置默认映射数据</td><td>validate_config 聚合报错覆盖新键全部非法形态; 编辑器卡可增删改排; 守阵测试过</td></tr>
+<tr><td><code>S2 render-engine</code></td><td>前端判定纯函数 + 底色渲染(层序/优先级单色/分段可选档/悬浮浮层)+ 逐主题色号槽位接入四皮肤</td><td>判定函数 node 电池; e2e 主表标识行底色(四皮肤 + prism 五主题, 现读变量真值); 叠加态(hover/选中/斑马让位)断言; 零配置 = 零视觉变化守阵</td></tr>
+<tr><td><code>S3 quickmark</code></td><td>行右键「标识」子菜单 + 定制面板接缝</td><td>e2e 右键切换 tag 幂等(重复点 = no-op); 多选批量; 定制面板可见可显隐</td></tr>
+<tr><td><code>S4 presets-palette</code></td><td>6 项预置映射(待删/特殊/在追/珍藏/暂缓/看过, 优先级序即列表序)+ 逐主题色号原值表(prism 五主题含两亮调档)</td><td>预置随配置默认生成(不预建 tag); 色号表入各主题令牌文件; 亮暗主题人工核色 + e2e 通道比对</td></tr>
+<tr><td><code>S5 guards</code></td><td>守阵集合: 片段模板类→CSS 配对闸(四皮肤级联面)+ node 电池 + e2e(SKINS_ALL)+ 配置校验测试</td><td><code>test.full</code> 全绿, 无既有失败归因</td></tr>
+<tr><td><code>S6 full-coverage</code></td><td>主表精修后分阶段全覆盖: 辅种/追剧明细行、抽屉等次级面(判定同单点)+ architecture/webui.md 回写</td><td>次级面渲染与主表同判定单点(无平行实现); 回写合流</td></tr>
+</table>
+<p class="aside">S1-S5 = 主表先行阶段(D3), S6 = 精修后的全覆盖阶段; 每步走 <code>kb.step</code> 记账, 收尾按会话协议(code-review 闸门 + test.full)。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+无未决项——本计划 12 个决策点已在 grilling 中全部拍板(结论表见 §06)。实施期如遇形状级新决策(如组行部分命中呈现), 回 grilling 流程拍板后追加 D 编号到本节, 不静默假设。
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>D</th><th>决策点</th><th>结论(2026-12-16)</th></tr>
+<tr><td>D1</td><td>来源模型</td><td><b>路线 A: 吃 qB tag</b>(映射层, 后端零新状态; 规则 <code>add_tags</code> + 手动打 tag 都是既有链)。落选: B 独立标识体系(后端命令/存储/视图字段/增量链/新筛选面五面齐动)</td></tr>
+<tr><td>D2</td><td>视觉主载体</td><td><b>行底色叠加</b>(用户指出左缘色条已被选中态占用, 其余方案多标识辨识度不足)</td></tr>
+<tr><td>D3</td><td>作用面</td><td><b>主表先行</b>(组行+种子行, 集/对端行模板同源自然继承), 精修后分阶段全覆盖</td></tr>
+<tr><td>D4</td><td>皮肤覆盖</td><td><b>四皮肤同步</b>(shared CSS 单点 + e2e SKINS_ALL, colstyle 同款纪律)</td></tr>
+<tr><td>D5</td><td>多标识底色</td><td><b>C: 默认优先级单色 + 分段色带可选档</b>(列风格「保守默认+可选」范式)</td></tr>
+<tr><td>D6</td><td>映射源</td><td><b>纳入分类</b>: 匹配器形状 <code>{源: tag|category, ...}</code>, 分类单值适合粗粒度整域标识</td></tr>
+<tr><td>D7</td><td>预置清单</td><td><b>6 项系统预置</b>(优先级序): 待删(红)/特殊(橙)/在追(蓝)/珍藏(琥珀)/暂缓(紫灰)/看过(灰绿); 「近期删除」定名改「待删」; 只预置定义不预建 tag; 不加「待看」(与暂缓语义边界模糊)</td></tr>
+<tr><td>D8</td><td>存储位置</td><td><b>映射进 config.yml</b>(validate_config+schema 同步); 呈现偏好走 localStorage(列风格先例)——映射携带内容语义, 与纯外观档位区分。<b>回滚取舍</b>: 校验层对未知键 fail-fast, 主配置写入新键后旧版本代码会拒启动; 本键按既有编辑器键同性质落主 config.yml(编辑器子键一贯如此, 如 web.ctx_menu), 接受该风险; 独立包场景的 overlay 先例(GTM 26-11-03-1102 D6: 主配置零改写)不适用本键——那是独立系统写主配置的场景。</td></tr>
+<tr><td>D9</td><td>扩展性</td><td><b>效果枚举制 + 语义/呈现分层</b>: v1 仅「底色」; 未来流动特效等加枚举不改形状, 旧配置自动回落; 动效类默认关闭 + 尊重 prefers-reduced-motion</td></tr>
+<tr><td>D10</td><td>快捷打标</td><td><b>行右键「标识」子菜单进首版</b>(列映射标识, 一键切换, <code>_cmd_tags</code> 幂等链; 元信息弹窗保留)</td></tr>
+<tr><td>D11</td><td>色板</td><td><b>固定色板 = 色号槽位制, 逐主题取值</b>; 亮色模式核实后修正: prism frost/golden 两亮主题 tint 权重单独调档, e2e 现读变量真值钉住</td></tr>
+<tr><td>D12</td><td>优先级语义</td><td><b>优先级 = 映射列表顺序</b>(面板拖拽即调, 零新字段)</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ol>
+  <li><b>行底色与既有层叠加冲突</b>(hover/选中/斑马/迁移状态色)——触发: 叠加态不可辨或混脏; 处置: 层序显式定义 + 标识行斑马让位 + e2e 断言叠加态; 若仍压不住再议选中底色调档(计划外发现走 scope-guard)。</li>
+  <li><b>亮主题 tint 可辨性不足</b>——触发: frost/golden 下默认权重区分度差; 处置: 亮主题权重调档(14-16%)或深色相档, S4 验收含人工核色 + e2e 通道比对。</li>
+  <li><b>组行标识聚合歧义</b>(组行 = 成员聚合, 部分成员命中如何呈现)——触发: S2 判定设计时; 处置: 组行 = 成员标识集聚合(全命中/部分命中两态, 部分命中弱化呈现), 细化参照部分组预警聚合先例; 若出现形状级分歧回 grilling 追加拍板。</li>
+  <li><b>规则失配不自动摘标</b>(D1 语义边界: <code>add_tags</code> 命中打、失配不摘)——触发: 用户期望条件失配自动摘; 处置: 文档明示「打了就留」语义(六预置全是该语义, 吻合); 真需求出现独立立项(路线 B 方向)。</li>
+  <li><b>未来动效的性能账</b>——触发: 后续加流动特效枚举时; 处置: 默认关闭 + prefers-reduced-motion + 按行窗口化先例实测, 届时另立计划。</li>
+  <li><b>主配置新键的版本回滚</b>——触发: 用户在配置过映射键后回退到不认识该键的旧版本代码(fail-fast 拒启动); 处置: D8 已按「编辑器键同性质」接受该风险并记录取舍; 若未来主配置新增键频度上升, 统一评估 overlay 方案(独立计划, 不在本批)。</li>
+</ol>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-16-0230</span> 初版: grilling 12 决策点拍板(2026-12-16)成文, 方案三落点(配置/渲染/交互)+ 6 步实施 + 12 条拍板记录 + 5 条风险; 事实核查 decorate.js / row_lang.css / filters.js / dialogs.js / prism theme.js; 亮色模式核实(prism 两亮主题)修正 D11 色板为逐主题取值。</li>
+</ul>
+
+</div>
+</body>
+</html>

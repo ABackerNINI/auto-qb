@@ -1,0 +1,39 @@
+key: webui-visual-markers
+topic: webui-visual-markers
+plan: memory-bank/plans/26-12-16-0230-plan-webui-visual-markers.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: cfg-schema
+  state: open
+  evidence: ''
+  updated: 2026-12-16 02:30
+- id: render-engine
+  state: open
+  evidence: ''
+  updated: 2026-12-16 02:30
+- id: quickmark
+  state: open
+  evidence: ''
+  updated: 2026-12-16 02:30
+- id: presets-palette
+  state: open
+  evidence: ''
+  updated: 2026-12-16 02:30
+- id: guards
+  state: open
+  evidence: ''
+  updated: 2026-12-16 02:30
+- id: full-coverage
+  state: open
+  evidence: ''
+  updated: 2026-12-16 02:30
+events:
+- time: 2026-12-16 02:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '建档批: kb.new plan 26-12-16-0230(webui-visual-markers, 6 steps)+task yaml; grilling 12 拍板(D1-D12)成文; 评审 r1 单面 1 派发 3 发现(2 minor+1 nit)全修: F1 零配置守阵口径定界(列表清空+预置可清空+撞名属预期) / F2 D8 补回滚取舍(编辑器键同性质落主配置, GTM overlay 先例不适用已核实 26-11-03-1102 D6) / F3 措辞; 自查闭合 7 行; Review: 代码配置 · 181 行 · blocker 0 · 修 3 · 入池 0 · 检 3/3 · 基 4850309c8b1e · 派发 1 · 轮 1 · 自查 7 行'
+hold: ''
+checksum: 9ad67914c266240ca4836a1f17383fe47ec14d94f0aac3084a931068b176e979
