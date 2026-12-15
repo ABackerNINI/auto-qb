@@ -30,6 +30,7 @@
   面板 role=listbox + :id=inputId+'-pop'; 两处 v-for 变体候选行 role=option/:id/:aria-selected 各齐两份;
   候选 id 生成式单点 comboOptId(add_torrent.js 定义恰 1 次, 模板消费恰 3 次), 预置行 aria-hidden 不配 option;
   同族顶栏: 列选择器项 Enter/Space 双键逐字同款 handler(筛选器项为基准锚一并钉), UI 切换项 :aria-current=page
+- test_frontend_structured_dialog_shell_wiring: 结构化弹窗骨架 S1/S2 返工守阵(G1-G10, 计划 26-12-15-2042) —— 页脚单层(.modal.dlg-modal > .modal-actions 归零经 var + 保留 16px margin-top 对齐删除框) / prism 壳 data-skin="prism" 唯一标记 + 色板作用域 / prism 标题条与风险块两条覆盖 / 转移·导入配置·落点确认三处多余 wide 移除 / input+textarea @keydown.enter 传事件 + dlgEnter 判 IME 与多行修饰 / 锁钮双路径 + aria-pressed + tip/toast 同删除框 / expand 左钮 small danger-line / chips 路径 mid(10,20) + pathLabels / count 行自动 mono + 行 title + 空 name 文本行不出 .g / 确认钮 aria-disabled + is-disabled + dlgOk 禁用反馈 + 默认焦点认 aria-disabled
 
 ## 皮肤档位口径
 - 皮肤清单单点在 webui_helpers._UI_ALL(atlas/prism/console/flux); flux(第四套, plan 26-10-31-2316 S5)
@@ -2061,3 +2062,222 @@ def test_overlay_fit_single_point():
     assert proc.returncode == 0, f"overlay_fit node 电池跑挂: {proc.stderr.strip()}"
     report = json.loads(proc.stdout.strip().splitlines()[-1])
     assert report["failed"] == [], f"几何电池 {report['ok']}/{report['total']} 过, 失败: {report['failed']}"
+
+
+def _dlg_open_block(src, title_needle):
+    """提取包含 title_needle 的 this._dlgOpen({...}) 调用块(字符串/注释感知的花括号配对)。"""
+    i = src.find(title_needle)
+    assert i >= 0, f"源码缺 {title_needle}"
+    open_idx = src.rfind("_dlgOpen({", 0, i)
+    assert open_idx >= 0, f"{title_needle} 不在 _dlgOpen 调用块内"
+    start = src.index("{", open_idx)
+    depth = 0
+    j = start
+    n = len(src)
+    while j < n:
+        ch = src[j]
+        nxt = src[j + 1] if j + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            k = src.find("\n", j)
+            j = n if k < 0 else k + 1
+            continue
+        if ch == "/" and nxt == "*":
+            k = src.find("*/", j + 2)
+            assert k >= 0, "块注释未闭合"
+            j = k + 2
+            continue
+        if ch in "\"'`":
+            q = ch
+            j += 1
+            while j < n:
+                if src[j] == "\\":
+                    j += 2
+                    continue
+                if src[j] == q:
+                    j += 1
+                    break
+                j += 1
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return src[start:j + 1]
+        j += 1
+    raise AssertionError(f"{title_needle} 的 _dlgOpen 调用块花括号未闭合")
+
+
+def test_frontend_structured_dialog_shell_wiring():
+    """结构化弹窗骨架 S1/S2 返工守阵(G1-G10, 计划 26-12-15-2042 §3.2/§3.3)
+
+    G1 页脚单层: dialog-shell 的 .modal-actions 只作外层容器(保留基础 margin-top 对齐删除框,
+    padding 经 var(--dlg-p-zero) 归零), .dlg-actions 仍是唯一页脚行(自带 12px 16px padding)。
+    G2 色板作用域: prism 壳加 data-skin="prism" 唯一标记, 骨架 CSS 以它为准(console/flux 的
+    data-theme="ocean" 不再顶掉模板色板)。G3 prism 两条覆盖: 标题条无左条/透明底/左内距归零;
+    风险块四边 1px --b-tone。G4 三处多余 wide 移除(仅重命名保留 860)。G5 回车: @keydown.enter
+    传事件 + dlgEnter 判 IME/多行。G6 锁钮: 双路径 SVG + aria-pressed + tip/toast 同删除框。
+    G7 expand 左钮 small danger-line。G8 路径胶囊 mid(10,20) 保全路径 title。G9 count 行自动
+    mono + 行 title + 空 name 文本行不渲染 .g。G10 确认钮 aria-disabled + is-disabled 样式 +
+    dlgOk 禁用反馈 + 默认焦点认 aria-disabled。
+    """
+    shared = os.path.join(STATIC_ROOT, "shared")
+    css = open(os.path.join(shared, "structured_dialog.css"), encoding="utf-8").read()
+    tpl = open(os.path.join(shared, "tpl", "dialog-structured.html"), encoding="utf-8").read()
+    js = open(os.path.join(shared, "structured_dialog.js"), encoding="utf-8").read()
+    fb = open(os.path.join(shared, "ui_feedback.js"), encoding="utf-8").read()
+    del_js = open(os.path.join(shared, "delete_flow.js"), encoding="utf-8").read()
+    at = open(os.path.join(shared, "add_torrent.js"), encoding="utf-8").read()
+    up = open(os.path.join(shared, "ui_prefs.js"), encoding="utf-8").read()
+    tf = open(os.path.join(shared, "transfer_flow.js"), encoding="utf-8").read()
+
+    # ---- G1 页脚单层(Q4: 保留 16px 上留白对齐删除框, 外层 padding 归零经 var) ----
+    assert "--dlg-p-zero: 0;" in css, "structured_dialog.css 缺 --dlg-p-zero: 0 变量(G1 零值归零过棘轮)"
+    m = re.search(r"\.modal\.dlg-modal > \.modal-actions \{([^}]*)\}", css)
+    assert m, "structured_dialog.css 缺 .modal.dlg-modal > .modal-actions 页脚外层归零规则(G1)"
+    outer = m.group(1)
+    for decl in ("display: block;", "margin-top: var(--sp-16);", "padding: var(--dlg-p-zero);"):
+        assert decl in outer, f"页脚外层规则缺 {decl}(G1/Q4)"
+    assert not re.search(r"(?:margin|padding|gap)[^;]*\d", re.sub(r"var\([^)]*\)", "", outer)), \
+        "页脚外层规则出现散写数值(归零/留白必须走 var 过排版棘轮)"
+    assert re.search(r"\.modal\.dlg-modal \.dlg-actions \{[^}]*padding: var\(--dlg-p-actions\);[^}]*\}", css), \
+        "结构化页脚内层 .dlg-actions 必须保留 padding: var(--dlg-p-actions)(12px 16px)"
+    for ui in _UI_ALL:
+        assert re.search(r"--sp-16:\s*16px", _ui_css_effective(ui)), \
+            f"{ui} 缺 --sp-16: 16px 令牌(骨架页脚 margin-top: var(--sp-16) 落空)"
+
+    # ---- G2 prism 标记与色板作用域 ----
+    prism_html = open(os.path.join(STATIC_ROOT, "prism", "index.html"), encoding="utf-8").read()
+    assert '<html lang="zh-CN" data-skin="prism">' in prism_html, "prism 壳缺 data-skin=prism 唯一标记(G2/Q3)"
+    for ui in ("atlas", "console", "flux"):
+        html = open(os.path.join(STATIC_ROOT, ui, "index.html"), encoding="utf-8").read()
+        assert 'data-skin="prism"' not in html, f"{ui} 壳不应带 data-skin=prism"
+    assert 'html[data-skin="prism"] .modal.dlg-modal {' in css and "html[data-theme] .modal.dlg-modal" not in css, \
+        "骨架色板作用域必须是 html[data-skin=prism](G2: console/flux 的 data-theme=ocean 不得顶掉模板色板)"
+
+    # ---- G3 prism 两条覆盖 ----
+    strip = re.search(r'html\[data-skin="prism"\] \.modal\.dlg-modal \.dlg-strip \{([^}]*)\}', css)
+    assert strip and "padding-left: var(--dlg-p-zero);" in strip.group(1) and "border-left: 0;" in strip.group(1) \
+        and "background: transparent;" in strip.group(1) and "color: var(--dlg-fg);" in strip.group(1), \
+        "缺 prism 标题条覆盖(G3: 无左条/透明底/左内距经 var 归零/正文色)"
+    assert "padding-left: 0" not in strip.group(1), "prism 标题条左内距归零必须走 var(--dlg-p-zero)"
+    blk = re.search(r'html\[data-skin="prism"\] \.modal\.dlg-modal \.dlg-block \{([^}]*)\}', css)
+    assert blk and "border: 1px solid var(--b-tone);" in blk.group(1) and "border-left-width: 1px;" in blk.group(1), \
+        "缺 prism 风险块覆盖(G3: 四边 1px --b-tone 边线)"
+
+    # ---- G4 三处多余 wide 移除(仅 D9 重命名保留): 按 _dlgOpen 调用块提取, 断言无 wide 字段 ----
+    at_blk = _dlg_open_block(at, 'title: "落点确认"')
+    assert 'tone: "warn"' in at_blk and not re.search(r"(?<![\w$.])wide\s*:", at_blk), \
+        "D10 落点确认必须回 600 宽档(_dlgOpen 调用块不得含 wide 字段, G4)"
+    up_blk = _dlg_open_block(up, 'title: "导入配置备份"')
+    assert 'tone: "danger"' in up_blk and not re.search(r"(?<![\w$.])wide\s*:", up_blk), \
+        "D12 导入配置备份必须回 600 宽档(_dlgOpen 调用块不得含 wide 字段, G4)"
+    tf_blk = _dlg_open_block(tf, 'title: `转移到「${name}」`')
+    assert 'tone: "danger"' in tf_blk and not re.search(r"(?<![\w$.])wide\s*:", tf_blk), \
+        "D11 转移确认必须回 600 宽档(_dlgOpen 调用块不得含 wide 字段, G4)"
+
+    # ---- G5 回车 / IME ----
+    assert tpl.count('@keydown.enter="dlgEnter($event)"') == 2, \
+        "input/textarea 必须 @keydown.enter 并传事件(G5)"
+    assert '@keyup.enter="dlgEnter()"' not in tpl, "旧 @keyup.enter 回潮(G5: 多行回车直接提交)"
+    ent = re.search(r"dlgEnter\(e\) \{(.*?)\n    \},", js, re.S)
+    assert ent, "structured_dialog.js 缺 dlgEnter(e)(G5)"
+    for needle in (
+        "e.isComposing", "e.keyCode === 229", 'toUpperCase() === "TEXTAREA"', "e.ctrlKey || e.metaKey",
+        "e.preventDefault()", "this.dlgOk()"
+    ):
+        assert needle in ent.group(1), f"dlgEnter 缺 {needle}(G5: 判 IME / 多行回车换行 / Ctrl-Cmd 确认)"
+
+    # ---- G6 锁钮双路径 + aria-pressed + tip/toast 同删除框 ----
+    assert ':aria-pressed="modal.dlg.lock.value !== null"' in tpl and ':data-aq-tip="dlgLockTitle"' in tpl, \
+        "锁钮缺 aria-pressed 或 dlgLockTitle tip(G6)"
+    assert "#i-lock" not in tpl, "锁钮不得回潮写死 #i-lock(G6: 解锁态应显示开锁)"
+    assert re.search(r'<path v-if="modal\.dlg\.lock\.value !== null" d="M4 7V5a4 4 0 0 1 8 0v2">', tpl) and \
+        re.search(r'<path v-else d="M4 7V5a4 4 0 0 1 7\.5-2">', tpl), \
+        "锁钮双路径 SVG 缺失(锁定=闭锁 / 未锁=开锁, G6)"
+    lt = re.search(r"dlgLockTitle\(\) \{(.*?)\n    \},", js, re.S)
+    assert lt and "STRUCT_DLG_LOCK_TXT.on" in lt.group(1) and "STRUCT_DLG_LOCK_TXT.off" in lt.group(1) \
+        and 'replace("勾选", label)' in lt.group(1), "dlgLockTitle 必须按锁定态与勾选态生成 tip(G6)"
+    for text in (
+        '"锁定为默认：当前为勾选 · 点击锁定"', '"已锁定默认：勾选 · 点击解除"', '"已解除锁定，恢复内置默认"', '已锁定默认：${label}',
+        '"锁定值只保存在本机浏览器偏好，不影响其它用户；闸门命中时仍以闸门为准"'
+    ):
+        assert text in js and text in del_js, f"锁钮文案 {text} 必须与删除框 DEL_TXT 逐字同源(G6)"
+    tlock = re.search(r"dlgToggleLock\(\) \{(.*?)\n    \},", js, re.S)
+    assert tlock and "this.toast(" in tlock.group(1) and "STRUCT_DLG_LOCK_TXT.toastOff" in tlock.group(1) \
+        and "STRUCT_DLG_LOCK_TXT.toastOn(label)" in tlock.group(1), "dlgToggleLock 切换后须走 toast 反馈(G6)"
+
+    # ---- G7 expand 左钮类名 ----
+    assert re.search(r'<button v-if="modal\.dlg\.expand" type="button" class="bt dlg-l small danger-line"', tpl), \
+        "expand 左钮类名须为 bt dlg-l small danger-line(G7)"
+
+    # ---- G8 路径胶囊 mid(10,20) ----
+    assert re.search(r"_dlgMid\(s, head, tail\) \{(.*?)str\.slice\(0, head\) \+ \"…\" \+ str\.slice\(-tail\);", js, re.S), \
+        "structured_dialog.js 缺 _dlgMid 中段截断(G8)"
+    assert "c.pathLabels = c.paths.map((p) => this._dlgMid(p, 10, 20));" in js, \
+        "_dlgChipsApply 必须为 paths 生成 pathLabels = mid(path,10,20)(G8)"
+    assert 'v-for="(path, pi) in modal.dlg.chips.paths"' in tpl and \
+        ':title="path">{{ modal.dlg.chips.pathLabels[pi] }}' in tpl, \
+        "路径胶囊必须显示 pathLabels 且 title 留全路径(G8)"
+
+    # ---- G9 count 行 mono + 行 title + 空 name 文本行不出 .g ----
+    assert re.search(r'<div v-for="r in b\.rows" class="dlg-row" :class="\{ \'is-text\': r\.text != null, '
+                     r'mono: r\.text == null \|\| r\.mono \}"', tpl), \
+        "风险行缺非文本行自动 mono(G9)"
+    assert ":title=\"r.text != null ? (r.name ? r.name + ': ' + r.text : r.text) : r.name\"" in tpl, \
+        "风险行缺 title(text 行 name: text, count 行 name, G9)"
+    assert '<span class="g" v-if="r.name || r.text == null">{{ r.name }}</span>' in tpl, \
+        "空 name 文本行必须不渲染 .g(G9/D14: 否则多出 8px 偏移)"
+
+    # ---- G10 确认钮 aria-disabled + 禁用样式 + dlgOk 反馈 + 焦点 ----
+    okb = re.search(r'<button ref="modalOk" type="button" class="bt"[^>]*>', tpl)
+    assert okb and ':aria-disabled="modal.dlg.ok.disabled"' in okb.group(0) \
+        and "'is-disabled': modal.dlg.ok.disabled" in okb.group(0) and '@click="dlgOk()"' in okb.group(0), \
+        "确认钮必须绑 aria-disabled + is-disabled 类并保留 @click=dlgOk()(G10)"
+    assert ':disabled="modal.dlg.ok.disabled"' not in tpl, \
+        "确认钮不得回潮原生 :disabled(G10: 原生禁用不派发 click, 点击收不到反馈)"
+    assert re.search(r'\.modal\.dlg-modal \.bt\.is-disabled,\s*\.modal\.dlg-modal \.bt\[aria-disabled="true"\] '
+                     r'\{ opacity: \.45; cursor: not-allowed; \}', css), \
+        "structured_dialog.css 缺 aria-disabled/is-disabled 禁用样式(G10)"
+    # F1: 禁用态 hover/active 压掉皮肤辉光/扫光/按压位移(含 flux fx-mount 特异性) + ripple 跳过
+    dis_rule = re.search(
+        r'\.modal\.dlg-modal \.bt\.is-disabled:hover,\s*'
+        r'\.modal\.dlg-modal \.bt\.is-disabled:active,\s*'
+        r'\.modal\.dlg-modal \.bt\[aria-disabled="true"\]:hover,\s*'
+        r'\.modal\.dlg-modal \.bt\[aria-disabled="true"\]:active \{([^}]*)\}', css
+    )
+    assert dis_rule and all(x in dis_rule.group(1) for x in ("filter: none;", "box-shadow: none;", "transform: none;")), \
+        "structured_dialog.css 禁用态 hover/active 须压掉 filter/box-shadow/transform(G10/F1)"
+    flux_dis = re.search(
+        r'html\[data-fx-preset\] \.modal\.dlg-modal \.bt\.is-disabled:hover,\s*'
+        r'html\[data-fx-preset\] \.modal\.dlg-modal \.bt\.is-disabled:active,\s*'
+        r'html\[data-fx-preset\] \.modal\.dlg-modal \.bt\[aria-disabled="true"\]:hover,\s*'
+        r'html\[data-fx-preset\] \.modal\.dlg-modal \.bt\[aria-disabled="true"\]:active \{([^}]*)\}', css
+    )
+    assert flux_dis and all(x in flux_dis.group(1) for x in ("filter: none;", "box-shadow: none;", "transform: none;")), \
+        "structured_dialog.css 缺 flux 特异性禁用 hover/active 抑制(压过 fx-mount.css 辉光/按压, F1)"
+    assert re.search(r'html\[data-fx-preset\] \.modal\.dlg-modal \.bt\.is-disabled::after,\s*'
+                     r'html\[data-fx-preset\] \.modal\.dlg-modal \.bt\[aria-disabled="true"\]::after '
+                     r'\{[^}]*display: none;[^}]*animation: none;', css), \
+        "structured_dialog.css 缺 flux 禁用态 ::after sheen 抑制(F1)"
+    assert re.search(r'\.modal\.dlg-modal \.bt\.primary\.is-disabled:hover,[\s\S]*?background: var\(--dlg-primary\);', css) and \
+        re.search(r'\.modal\.dlg-modal \.bt\.danger-solid\.is-disabled:hover,[\s\S]*?background: var\(--dlg-danger\);', css), \
+        "structured_dialog.css 禁用态 hover/active 须冻结 primary/danger-solid 底色(F1)"
+    fxm = open(os.path.join(STATIC_ROOT, "flux", "fx-mount.js"), encoding="utf-8").read()
+    assert 't && !t.disabled && t.getAttribute("aria-disabled") !== "true"' in fxm, \
+        "flux/fx-mount.js ripple 委托须跳过 aria-disabled=true(G10/F1)"
+    okfn = re.search(r"dlgOk\(\) \{(.*?)\n    \},", js, re.S)
+    assert okfn, "structured_dialog.js 缺 dlgOk()"
+    okbody = okfn.group(1)
+    assert "this.dlgValidate();" in okbody and \
+        "Object.keys(dlg.errors || {}).length" in okbody and \
+        'this.toast(dlg.ok.tip || "当前不可执行", "warn", 2500, { detail: "确认钮当前不可用，未提交" });' in okbody, \
+        "dlgOk 禁用态必须分流: 表单走校验并在仍禁用且无 errors 时补 toast / 非表单 toast(ok.tip 或兜底), G10/F2"
+    assert okbody.index("this.dlgValidate();") < okbody.index("Object.keys(dlg.errors || {}).length") < \
+        okbody.index('this.toast(dlg.ok.tip || "当前不可执行"'), \
+        "dlgOk 表单分支必须先 dlgValidate 再判仍禁用无 errors 才 toast(G10/F2)"
+    assert okbody.index("dlg.ok.disabled") < okbody.index("this.resolveModal(result)"), \
+        "dlgOk 禁用分支必须先于 resolveModal 返回(G10: 禁用态不得提交关框)"
+    focus = re.search(r'if \(this\.modal\.kind === "structured"\) \{(.*?)\n          \}', fb, re.S)
+    assert focus and 'confirmBtn.getAttribute("aria-disabled") === "true"' in focus.group(1), \
+        "ui_feedback 结构化默认焦点须把 aria-disabled 视同禁用(落取消钮, G10)"

@@ -25,7 +25,7 @@
    * RM 由 FX.ripple 内部把关(RM 不注入), 载体(裁边)在 flux/css/fx-mount.css。 ---- */
   document.addEventListener("pointerdown", function (ev) {
     var t = ev.target && ev.target.closest ? ev.target.closest(".bt") : null;
-    if (t && !t.disabled) FX.ripple(t, ev);
+    if (t && !t.disabled && t.getAttribute("aria-disabled") !== "true") FX.ripple(t, ev);
   }, true);
 
   /* ---- 页签方向感知滑动(D7-4) ----

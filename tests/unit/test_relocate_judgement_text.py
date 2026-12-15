@@ -6,6 +6,7 @@
 - test_four_skins_share_add_torrent_text: D10 落点确认改结构化 warn 框后 title/「实际落点」仍全仓单点(行 name 字段), 并钉 hero/meta/chips/blocks 字段级; prism/atlas/console/flux 四皮肤都引 shared 单源, 皮肤目录无文案副本(静态扫描漂移即红)
 """
 from pathlib import Path
+import re
 
 from auto_qb.core.modules import relocate_units as ru
 
@@ -51,8 +52,16 @@ def test_four_skins_share_add_torrent_text():
     js = SHARED_JS.read_text(encoding="utf-8")
     assert js.count('name: "实际落点"') == 1
     assert js.count('title: "落点确认"') == 1
-    assert 'tone: "warn"' in js and 'title: "落点确认", wide: true' in js, \
-        "D10 落点确认必须走结构化 warn 宽框(旧 icon:#i-warn 语义由 tone 表达)"
+    # F11: 按 _dlgOpen 调用块判定不含 wide 字段(不再依赖 title 与 wide 同行相邻的脆性子串)
+    _at = js.find('title: "落点确认"')
+    _open = js.rfind("_dlgOpen({", 0, _at)
+    assert _open >= 0, "D10 落点确认必须走 _dlgOpen"
+    _blk = js[_open:]
+    _end = _blk.find("});")
+    assert _end >= 0, "D10 _dlgOpen 调用块未闭合"
+    _blk = _blk[:_end + 3]
+    assert 'tone: "warn"' in _blk and not re.search(r"(?<![\w$.])wide\s*:", _blk), \
+        "D10 落点确认必须走结构化 warn 框(旧 icon:#i-warn 语义由 tone 表达; 600 宽档不传 wide)"
     assert 'hero: { kind: "name", text: name }' in js \
         and 'meta.push(`目标卷剩余 ${Math.round(r.volume_free / (1024 ** 3))} GiB`)' in js \
         and "chips: { sites: [], paths: [r.requested_path, r.actual_path].filter(Boolean) }" in js \

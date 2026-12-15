@@ -204,6 +204,12 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
       await feedViaFileChooser(page, () => actbar.getByRole('button', { name: '导入配置' }).click(), mutated);
       const modal = page.locator('.modal');
       await expect(modal).toBeVisible({ timeout: 10_000 });
+      /* G4/F11: D12 导入配置备份回 600 宽档(不带 is-wide; 仅重命名保留 860 宽档) */
+      await expect(modal).toHaveClass(/\bdlg-modal\b/);
+      await expect(modal).not.toHaveClass(/\bis-wide\b/);
+      await modal.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))));
+      expect(Math.round(await modal.evaluate((el) => el.getBoundingClientRect().width)), '导入配置备份 600 宽档')
+        .toBe(600);
       /* cfg 已「保存」后导入, 不应再弹脏态闸(D12: 那道闸只在 cfgDirty 时出现) */
       await expect(modal).not.toContainText('未保存的改动将丢失');
       /* §08 importVm: meta 用创建时间/来源程序, hero 用备份文件名, 注意块带机器路径提示 */
@@ -363,20 +369,22 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
       await toggleDlgOpt(modal, '主配置');
       await toggleDlgOpt(modal, '快捷键');
       await expect(prefOpt).toHaveAttribute('aria-checked', 'true');
-      await expect(ok).toBeDisabled();
+      await expect(ok).toHaveAttribute('aria-disabled', 'true');
+      await expect(ok).toHaveClass(/\bis-disabled\b/);
       await expect(ok).toHaveAttribute('data-aq-tip', '至少勾选一段');
       expect(importBodies.length, '仅勾偏好时不得发出 POST').toBe(0);
 
       /* 中间态 2: 再退勾浏览器偏好 —— 服务端段零勾, 仍禁用、仍不发 POST。 */
       await toggleDlgOpt(modal, '浏览器偏好');
-      await expect(ok).toBeDisabled();
+      await expect(ok).toHaveAttribute('aria-disabled', 'true');
       await expect(ok).toHaveAttribute('data-aq-tip', '至少勾选一段');
       expect(importBodies.length, '零段时不得发出 POST').toBe(0);
 
       /* 勾回两段服务端但保持偏好退勾 -> POST 成功, 本机偏好不被 bundle 覆盖 */
       await toggleDlgOpt(modal, '主配置');
       await toggleDlgOpt(modal, '快捷键');
-      await expect(ok).toBeEnabled();
+      await expect(ok).toHaveAttribute('aria-disabled', 'false');
+      await expect(ok).not.toHaveClass(/\bis-disabled\b/);
       await expect(prefOpt).toHaveAttribute('aria-checked', 'false');
       await ok.click();
 
@@ -466,7 +474,7 @@ test.describe('设置页 · 配置备份导出/导入(S3)', () => {
         await toggleDlgOpt(modal, '快捷键');
         await toggleDlgOpt(modal, '浏览器偏好');
         const noneOk = modal.locator('.modal-actions').getByRole('button', { name: '导入', exact: true });
-        await expect(noneOk).toBeDisabled();
+        await expect(noneOk).toHaveAttribute('aria-disabled', 'true');
         await expect(noneOk).toHaveAttribute('data-aq-tip', '至少勾选一段');
         /* 取消出口仍可走: 不发 POST, 框关掉 */
         await modal.locator('.modal-actions').getByRole('button', { name: '取消' }).click();

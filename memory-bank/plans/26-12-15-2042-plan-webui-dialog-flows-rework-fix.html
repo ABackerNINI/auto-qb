@@ -7,9 +7,9 @@
 <title>WEB UI 结构化弹窗返工: 骨架硬伤修复 / 组件交互补齐 / 逐框对齐模板</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-dialog-flows-rework-fix">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-15-2042">
-<meta name="doc-updated" content="26-12-15-2042">
+<meta name="doc-updated" content="26-12-15-2303">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-15-2042-webui-dialog-flows-rework-fix.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-13-1656-plan-webui-dialog-flows-rework.html, memory-bank/plans/26-12-12-1431-plan-webui-delete-dialog-rework.html">
 <style>
@@ -70,7 +70,7 @@
 <h1>WEB UI 结构化弹窗返工: 骨架硬伤修复 / 组件交互补齐 / 逐框对齐模板</h1>
 <p class="lede">本篇只回答: 已迁到结构化骨架的弹窗与原计划 26-12-13-1656 §08 模板、删除框四轮精修不一致的地方, 怎么分波返工、每波怎么验收。原计划已拍板的方案、四类形态、范围与回执口径不变, 本篇只定返工次序与逐项处置。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-15-2042 · <b>doc-updated</b> 26-12-15-2042 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-15-2042 · <b>doc-updated</b> 26-12-15-2303 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-15 用户指令「写返工计划」; 依据当轮只读偏差分析(对照原计划 §08 模板 / §3.5 / §3.10 与删除框精修)
 </div>
 
@@ -122,7 +122,7 @@
 <h3>3.2 骨架级修法(P0)</h3>
 <table class="tight">
   <tr><th>项</th><th>修法</th><th>约束</th></tr>
-  <tr><td>G1 页脚</td><td>变量区补 <code>--dlg-p-zero: 0</code>(零值归零不写字面量, 过排版棘轮); <code>structured_dialog.css</code> 增 <code>.modal.dlg-modal &gt; .modal-actions { display: block; margin: var(--dlg-m-zero); padding: var(--dlg-p-zero); }</code>, 让 <code>.dlg-actions</code> 成为唯一页脚行(自带 <code>padding: var(--sp-12) var(--sp-16)</code>), 恢复 <code>margin-right:auto</code> 推左钮</td><td>不动 dialog-shell.html 与类名; 四皮肤同测(核 flux fx-mount / prism 是否有更高特异性覆盖); 页脚是否补 16px 上留白按 §05 Q4</td></tr>
+  <tr><td>G1 页脚</td><td>变量区补 <code>--dlg-p-zero: 0</code>(零值归零不写字面量, 过排版棘轮); <code>structured_dialog.css</code> 增 <code>.modal.dlg-modal &gt; .modal-actions { display: block; margin-top: var(--sp-16); padding: var(--dlg-p-zero); }</code>(Q4 拍板追删除框: 保留基础 16px 上留白对齐删除框), 让 <code>.dlg-actions</code> 成为唯一页脚行(自带 <code>padding: var(--dlg-p-actions)</code> 12px 16px), 恢复 <code>margin-right:auto</code> 推左钮</td><td>不动 dialog-shell.html 与类名; 四皮肤同测(核 flux fx-mount / prism 是否有更高特异性覆盖); e2e 断言结构化框与删除框页脚留白一致</td></tr>
   <tr><td>G2 色板</td><td>prism 壳加唯一标记(默认 <code>&lt;html data-skin="prism"&gt;</code>, 不改行数); <code>structured_dialog.css</code> 的 <code>html[data-theme] .modal.dlg-modal</code> 改 <code>html[data-skin="prism"] .modal.dlg-modal</code></td><td>console/flux 回到模板色板; 不动皮肤令牌</td></tr>
   <tr><td>G3 prism 规则</td><td>补两条: <code>.dlg-strip</code> 无左条/透明底/左内距归零(<code>var(--dlg-p-zero)</code>)/正文色; <code>.dlg-block</code> 四边 1px <code>--b-tone</code> 边线</td><td>与删除框 prism 覆盖逐条对拍; 不写字面量 0</td></tr>
   <tr><td>G4 宽档</td><td>去 transfer / import / 落点确认的 <code>wide:true</code>; 仅 D9 重命名保留</td><td>逐框核 §3.10 无其他 860 需求</td></tr>
@@ -152,7 +152,7 @@
   <tr><td>D3 探测进行中</td><td><code>drawer.js:745-754</code></td><td>lead 多一句; 半角标点</td><td>lead 对齐模板两句; busy/lead 全角</td></tr>
   <tr><td>D4 探测失败</td><td><code>drawer.js:879-897</code></td><td>原因 note 与三条路径 foot 文案偏离模板</td><td>逐字对齐 §08 probeFailVm(分类 note、why、三条路径 foot)</td></tr>
   <tr><td>D12 导入配置</td><td><code>ui_prefs.js:306-322</code></td><td>wide; 注意块 foot 文案/标点</td><td>600 宽; foot 对齐模板; 选项/禁用口径不动</td></tr>
-  <tr><td>C11 立即收尾</td><td><code>relocate_chain.js:244-252</code></td><td>缺 meta; 块 title/foot 不同</td><td>块 title「关闭 qB」(§3.10 写「关闭 qB 的后果」, 以 §08 为准)+ 模板 foot; meta(路径链跳数/成员数)按 §05 Q5</td></tr>
+  <tr><td>C11 立即收尾</td><td><code>relocate_chain.js:244-252</code></td><td>缺 meta; 块 title/foot 不同</td><td>块 title「关闭 qB」(§3.10 写「关闭 qB 的后果」, 以 §08 为准)+ 模板 foot; meta(路径链跳数/成员数)按 §06 Q5(可得则补, 不可得则省略, S3 对齐时核实并记明)</td></tr>
   <tr><td>C12 清空迁移历史</td><td><code>relocate_pop.js:257</code></td><td>基本对齐</td><td>仅核标点与块 title</td></tr>
   <tr><td>C8/C9 删除分类/标签</td><td><code>dialogs.js:299-318</code></td><td>影响块 foot 为短句</td><td>按 §3.10 影响块口径对齐模板短句与标点</td></tr>
   <tr><td>C10 删除 tracker</td><td><code>drawer_files.js:63-70</code></td><td>标题大小写; 地址放 meta; 块 title「将删除该 tracker」</td><td>title「删除 tracker」; 地址进 chips.paths(mono); 块 title「影响」+ foot</td></tr>
@@ -164,7 +164,7 @@
   <tr><td>C5 关闭工具</td><td><code>config_hub_tm.js:9-18,186-199</code></td><td>长句 stopNote/dirtyNote 放 note; 块 title 与 §3.10 不同</td><td>长句进 foot; title 对齐「将停止的功能」「其它未保存改动会一并保存」</td></tr>
   <tr><td>C6 重登记</td><td><code>config_hub_tm.js:255-266</code></td><td>块 title「重登记的含义」; foot/tip 文案不同</td><td>对齐 §08 claimVm(块 title「影响」——§3.10 写「重登记的含义」, 以 §08 为准; 指定 foot/tip 逐字照抄, 模板未钉处全角标点)</td></tr>
   <tr><td>T2/C7 导入缺失站点</td><td><code>config_hub_tracker.js:199-278</code></td><td>块 foot 较长</td><td>核 tone/块结构/三钮顺序, 与 §3.10 对齐</td></tr>
-  <tr><td>T1 刷新守卫</td><td><code>config_editor.js:347-352</code></td><td>缺 meta; foot 文案不同</td><td>foot 对齐模板; meta(配置 N 处/键位 N 处)按 §05 Q5; focusCancel 保持</td></tr>
+  <tr><td>T1 刷新守卫</td><td><code>config_editor.js:347-352</code></td><td>缺 meta; foot 文案不同</td><td>foot 对齐模板; meta(配置 N 处/键位 N 处)按 §06 Q5(可得则补, 不可得则省略, S3 对齐时核实并记明); focusCancel 保持</td></tr>
   <tr><td>C1 重新校验</td><td><code>commands_send.js:215-221</code></td><td>ok「确定」; 批量 hero 是 name「N 个目标」</td><td>ok「开始校验」; 批量改 count「N 个种子」; 全角标点</td></tr>
   <tr><td>C13 强制重新汇报</td><td><code>shortcuts_engine.js:780-786</code></td><td>标点</td><td>核 ok 文案/标点(§3.10 未钉死, 不扩范围)</td></tr>
   <tr><td>D10 落点确认</td><td><code>add_torrent.js:698-704</code></td><td>wide; 路径同时进 chips 与块行(重复)</td><td>600 宽; 路径只留 chips.paths; 原因块只留落点提示行</td></tr>
@@ -193,7 +193,7 @@
 <div class="aside">每步独立评审与提交按原计划 D13 口径; 本计划不改原计划 26-12-13-1656 的步骤状态, 原计划 S5 可选收尾不在本轮。</div>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
-<p>规格优先级: 原计划 §08 模板 &gt; §3.10 对照表(仅作范围与编号索引); 两处文案冲突按 §08 逐字落(已记入 §3.4 表头)。</p>
+<p>规格优先级: 原计划 §08 模板 &gt; §3.10 对照表(仅作范围与编号索引); 两处文案冲突按 §08 逐字落(已记入 §3.4 表头)。Q1–Q6 已拍板, 结论见 §06(施工以 §06 为准)。</p>
 <table class="tight">
   <tr><th>#</th><th>问题</th><th>默认(推荐)</th><th>备选</th></tr>
   <tr><td>Q1</td><td>旧守阵逐字钉住旧文案, 与模板冲突时怎么办</td><td>按模板改文案并同步改断言(只改被钉文案, 不放宽结构判据)</td><td>保留旧文案, 在计划里逐条记模板偏差</td></tr>
@@ -209,7 +209,12 @@
   <tr><th>编号</th><th>结论</th><th>日期</th></tr>
   <tr><td>沿用 D12/D27</td><td>§08 模板是唯一视觉与交互规格; 验收必须四皮肤真浏览器截图与模板比对</td><td>26-12-13</td></tr>
   <tr><td>沿用 D13</td><td>分步独立评审、提交、全量测试; 每步先小批走通再铺开</td><td>26-12-13</td></tr>
-  <tr><td>本轮 Q1–Q6</td><td>待用户拍板后回填; 未拍板前按默认口径不施工</td><td>—</td></tr>
+  <tr><td>Q1 旧断言</td><td>按模板改文案并同步改断言(只改被钉文案, 不放宽结构判据)</td><td>26-12-15</td></tr>
+  <tr><td>Q2 回执 detail</td><td>去掉 4 处覆盖, 统一走 <code>_rcOk</code> helper 口径, 同步旧逐字断言</td><td>26-12-15</td></tr>
+  <tr><td>Q3 prism 标记</td><td>prism 壳 <code>&lt;html data-skin="prism"&gt;</code>(不改行数), 骨架 CSS 以它为唯一 prism 作用域</td><td>26-12-15</td></tr>
+  <tr><td>Q4 模板/删除框差异</td><td>追删除框实际: 字族继承皮肤(与删除框一致 Segoe UI 系); 页脚外层保留基础 <code>margin-top: var(--sp-16)</code> 对齐删除框, <code>display: block</code>、padding 归零经 <code>var(--dlg-p-zero)</code>, 内层 <code>.dlg-actions</code> 保留 <code>padding: var(--dlg-p-actions)</code>(12px 16px); e2e 核两框页脚留白一致</td><td>26-12-15</td></tr>
+  <tr><td>Q5 C11/T1 meta</td><td>现有数据可得则补 meta, 不可得则省略并在 §3.4 对应行记明</td><td>26-12-15</td></tr>
+  <tr><td>Q6 S5 范围</td><td>不做 S5, 删除框零变化</td><td>26-12-15</td></tr>
 </table>
 
 <h2><span class="no">§07</span>风险与对策</h2>
@@ -228,6 +233,7 @@
 <ul>
   <li><span class="tag">R0 · 26-12-15-2042</span> 初版: 依据 2026-12-15 偏差分析立返工计划; 四步(s1-skeleton-shell / s2-components / s3-dialog-align / s4-receipt-regression); 逐框对齐清单 30 项; 待拍板 6 项。</li>
   <li><span class="tag">R1 · 26-12-15-2059</span> 首批评审 8 条处置: G10 补模板 <code>aria-disabled</code> 接线(原生 disabled 不派发 click); G1/G3 归零改走 <code>var(--dlg-p-zero)</code> 过排版棘轮; G1 证据与 Q4 更正为“删除框 = 16px margin-top + 12/16 padding, 模板无 margin-top”, 默认改按 §08 模板; G14 覆盖清单补 <code>config_editor_form.js:84,117</code>; §3.4/§05 明确 §08 模板优先于 §3.10 对照表并统一 D2/C6/C11 文案口径; 修正 §3.3→§3.4 引用、去掉错挂的 G13 编号、30 项计数。</li>
+  <li><span class="tag">R2 · 26-12-15-2110</span> 用户拍板 Q1–Q6 回填 §06: Q1 按模板改并同步断言; Q2 去掉 4 处回执覆盖; Q3 prism 壳加 <code>data-skin="prism"</code>; Q4 追删除框实际(页脚保留 16px margin-top, 外层归零经 var, 内层 12/16 padding); Q5 meta 可得则补否则省略; Q6 不做 S5。§3.2 G1 修法同步为 Q4 口径。</li>
 </ul>
 
 </div>

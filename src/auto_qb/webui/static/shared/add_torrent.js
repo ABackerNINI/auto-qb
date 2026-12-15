@@ -696,7 +696,7 @@ window.AQB_ADD = {
       const meta = [];
       if (r.volume_free != null) meta.push(`目标卷剩余 ${Math.round(r.volume_free / (1024 ** 3))} GiB`);
       const choice = await this._dlgOpen({
-        cls: "confirm", tone: "warn", title: "落点确认", wide: true,
+        cls: "confirm", tone: "warn", title: "落点确认",
         hero: { kind: "name", text: name },
         meta,
         chips: { sites: [], paths: [r.requested_path, r.actual_path].filter(Boolean) },

@@ -31,11 +31,30 @@ selection.js 的 selSizeSummaryOf 与 delete_flow.js 的 _deleteMembers/_partial
 - test_partial_move_expand_undo: S2-C 批 A 部分组补全 —— 默认不补全的 error 块与左钮, 补全/撤销逐字段重算(hero/块/左钮/确认)与选中集并集一致
 - test_form_validation_failure_keeps_open_preserves_input: S4 表单类验收(§4.1) —— 校验失败不关框、输入保留: D6/D8/D7/D9 非法值只填 errors+禁用确认钮+tip 首条错误, 字段值原样保留, dlgOk 在禁用时只重跑校验不结算(框仍开); 改正后从 base 复位确认钮, dlgOk 才结算字段值
 - test_s4b_form_fields_five_entries: S4-B 波4 余下五表单逐字段 —— P5 多行 urls + 实时 help 计数(空值禁用/非法逐条报错)、P4 savePath 预填 + nonempty、P1/P2 name 字段 names+suffix 冲突在框内(归一化坐标/旧名豁免)、P3 hash 可选无 rule; 各框合法/非法样例逐条钉住
+- test_chips_path_mid_labels: G8 路径胶囊中段截断 —— _dlgMid/mid(path,10,20) 边界(<=head+tail+1 不截断)、pathLabels 与 paths 下标对齐、全路径留在 paths 供 title(文案/算法对账复刻)
+- test_lock_tip_and_toast: G6 锁钮提示与切换反馈 —— 锁定/解锁 x 勾选/不勾选 tip 四态(词表同删除框 DEL_TXT.lockOn/lockOff)、toast 标题与明细同删除框(文案对账复刻)
+- test_rows_mono_and_title: G9 风险行 —— 非文本行自动 mono(显式 mono 保留)、行 title(text 行 name: text / 空 name 取 text, count 行取 name)、空 name 文本行不渲染 .g(文案/算法对账复刻; 模板 DOM 由 e2e 真浏览器钉)
+- test_disabled_ok_click_feedback: G10 禁用确认钮点击反馈 —— 表单走校验展示错误(保输入不结算), 非表单 toast 取 ok.tip(缺省「当前不可执行」)不提交不关框, 可用才结算(文案对账复刻)
+- test_enter_key_ime_and_multiline: G5 字段回车 —— isComposing/keyCode 229 不触发, 单行回车确认, 多行普通回车换行, Ctrl/Cmd+回车确认(文案对账复刻)
+- test_real_js_structured_dialog_behavior_battery: G5/G6/G8/G9/G10 行为判据真跑 structured_dialog.js(node 电池) —— 加载真实生产文件执行 _dlgMid/_dlgChipsApply/dlgLockTitle/dlgToggleLock/dlgOk/dlgValidate/dlgEnter 与 STRUCT_DLG_RULES: 路径中段截断与 pathLabels、锁钮四态 tip 与切换 toast/偏好落盘/回调、禁用确认钮表单校验错误与无错 toast 反馈(含 F2 空值 tracker)、非表单 toast、可用结算 trim、IME/多行/单行/Ctrl/Meta 回车与禁用表单回车反馈
 """
+
+import json
+import os
+import shutil
+import subprocess
 
 GIB = 2**30
 
-# ---- 固定目标集(fixture 内联, 纯内存, 不依赖后端/文件) ----
+_DLG_JS = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "src",
+    "auto_qb",
+    "webui",
+    "static",
+    "shared",
+    "structured_dialog.js",
+)
 MEMBERS = {
     "h1":
         {
@@ -320,13 +339,22 @@ def dlg_segs(s):
     return parts or [""]
 
 
+def dlg_mid(s, head, tail):
+    """structured_dialog.js _dlgMid / §08 模板 mid: 超长串取头 head + … + 尾 tail。"""
+    s = "" if s is None else str(s)
+    if len(s) <= head + tail + 1:
+        return s
+    return s[:head] + "…" + s[-tail:]
+
+
 def chips_apply(chips):
-    """structured_dialog.js _dlgChipsApply: 截断 + more 隐藏计数, 展开用全量。"""
+    """structured_dialog.js _dlgChipsApply: 截断 + more 隐藏计数 + pathLabels(mid 10/20)。"""
     sites, paths = chips["_allSites"], chips["_allPaths"]
     s_n = len(sites) if chips["open"] else min(3, len(sites))
     p_n = len(paths) if chips["open"] else min(2, len(paths))
     chips["sites"] = sites[:s_n]
     chips["paths"] = paths[:p_n]
+    chips["pathLabels"] = [dlg_mid(p, 10, 20) for p in chips["paths"]]
     hidden = (len(sites) - s_n) + (len(paths) - p_n)
     chips["more"] = (
         (chips["collapseLabel"] if len(sites) + len(paths) > 0 else "") if chips["open"] else
@@ -351,6 +379,7 @@ def dlg_view(spec):
             {
                 "sites": [],
                 "paths": [],
+                "pathLabels": [],
                 "more": "",
                 "moreTip": "",
                 "collapseLabel": "收起",
@@ -476,6 +505,75 @@ def dlg_validate(view):
     else:
         view["ok"] = dict(view.get("_okBase") or view["ok"])
     return view
+
+
+# ---- G5/G6/G9/G10 复刻(模板渲染派生 + 骨架交互决策) ----
+LOCK_TXT = {
+    "on": "锁定为默认：当前为勾选 · 点击锁定",
+    "off": "已锁定默认：勾选 · 点击解除",
+    "toast_off": "已解除锁定，恢复内置默认",
+    "toast_detail": "锁定值只保存在本机浏览器偏好，不影响其它用户；闸门命中时仍以闸门为准",
+}
+
+
+def lock_title(value, checked):
+    """structured_dialog.js dlgLockTitle 复刻(G6): 按锁定态与首项勾选生成 tip。"""
+    label = "勾选" if checked else "不勾选"
+    tpl = LOCK_TXT["on"] if value is None else LOCK_TXT["off"]
+    return tpl.replace("勾选", label, 1)
+
+
+def lock_toast(value, checked):
+    """structured_dialog.js dlgToggleLock toast 复刻(G6): 文案同删除框 toggleDelLock。"""
+    label = "勾选" if checked else "不勾选"
+    return {
+        "title": LOCK_TXT["toast_off"] if value is None else f"已锁定默认：{label}",
+        "kind": "info",
+        "detail": LOCK_TXT["toast_detail"],
+    }
+
+
+def row_view(r):
+    """structured_dialog.html 风险行复刻(G9): 行类 / title / 空 name 文本行是否渲染 .g。"""
+    is_text = r.get("text") is not None
+    return {
+        "is_text": is_text,
+        "mono": (not is_text) or bool(r.get("mono")),
+        "title": (f"{r['name']}: {r['text']}" if r.get("name") else r["text"]) if is_text else (r.get("name") or ""),
+        "show_g": bool(r.get("name")) or not is_text,
+    }
+
+
+def ok_click(view):
+    """structured_dialog.js dlgOk 复刻(G10): 禁用态表单走校验、非表单给 toast, 都不结算; 可用才结算。"""
+    if view["ok"]["disabled"]:
+        if view["fields"]:
+            dlg_validate(view)
+            return {"settled": None, "action": "validate"}
+        tip = view["ok"].get("tip") or "当前不可执行"
+        return {
+            "settled": None,
+            "action": "toast",
+            "toast": {
+                "title": tip,
+                "kind": "warn",
+                "detail": "确认钮当前不可用，未提交"
+            },
+        }
+    if view["fields"]:
+        settled = {f["key"]: str(f["value"] if f["value"] is not None else "").strip() for f in view["fields"]}
+    else:
+        settled = True
+    return {"settled": settled, "action": "ok"}
+
+
+def enter_key(multiline, ev):
+    """structured_dialog.js dlgEnter 复刻(G5): IME 不触发 / 多行普通回车换行 / 其余确认。"""
+    if ev.get("isComposing") or ev.get("keyCode") == 229:
+        return {"action": "none", "prevent": False}
+    if multiline and not (ev.get("ctrlKey") or ev.get("metaKey")):
+        return {"action": "newline", "prevent": False}
+    return {"action": "confirm", "prevent": True}
 
 
 # ---- ui_receipt.js 复刻(§3.7 四规则) ----
@@ -734,10 +832,12 @@ def test_view_chips_truncation_and_toggle():
     )
     c = v["chips"]
     assert c["sites"] == ["HHan", "HDSky", "PTP"] and c["paths"] == ["R:\\Downloads\\a", "R:\\Downloads\\b"]
+    assert c["pathLabels"] == ["R:\\Downloads\\a", "R:\\Downloads\\b"]
     assert c["more"] == "+4" and c["collapse"] is False  # (5-3)+(4-2)=4
     c["open"] = not c["open"]
     chips_apply(c)
     assert c["sites"] == ["HHan", "HDSky", "PTP", "BLU", "FNP"] and len(c["paths"]) == 4
+    assert len(c["pathLabels"]) == 4
     assert c["more"] == "收起" and c["collapse"] is True
     c["open"] = not c["open"]
     chips_apply(c)
@@ -1899,3 +1999,413 @@ def test_s4b_form_fields_five_entries():
         p3["_okBase"] = dict(p3["ok"])
         dlg_validate(p3)
         assert p3["errors"] == {} and p3["ok"]["disabled"] is False, f"P3 hash 不应被拦: {val}"
+
+
+def test_chips_path_mid_labels():
+    """G8 路径胶囊中段截断: mid(path,10,20) 边界、pathLabels 与 paths 对齐、全路径留 title。"""
+    long_path = "R:\\Downloads\\" + "A" * 30 + "\\tail-1234567890"
+    short_path = "R:\\a"
+    assert len(long_path) > 31
+    v = dlg_view(base_spec(chips={"sites": [], "paths": [long_path, short_path]}))
+    c = v["chips"]
+    assert c["paths"] == [long_path, short_path], "paths 必须保留全路径(title 用)"
+    assert c["pathLabels"] == [long_path[:10] + "…" + long_path[-20:], short_path]
+    assert len(c["pathLabels"][0]) == 31 and c["pathLabels"][0].startswith(long_path[:10])
+    edge = "x" * 31
+    assert dlg_mid(edge, 10, 20) == edge, "长度 <= head+tail+1 不截断"
+    assert dlg_mid("x" * 32, 10, 20) == "x" * 10 + "…" + "x" * 20
+    assert dlg_mid(None, 10, 20) == ""
+
+
+def test_lock_tip_and_toast():
+    """G6 锁钮 tip 四态与切换 toast: 文案同删除框 DEL_TXT.lockOn/lockOff/lockToast。"""
+    assert lock_title(None, True) == "锁定为默认：当前为勾选 · 点击锁定"
+    assert lock_title(None, False) == "锁定为默认：当前为不勾选 · 点击锁定"
+    assert lock_title(True, True) == "已锁定默认：勾选 · 点击解除"
+    assert lock_title(False, False) == "已锁定默认：不勾选 · 点击解除"
+    assert lock_title(False, True) == "已锁定默认：勾选 · 点击解除", "锁定值异于勾选也按当前勾选态出句"
+    assert lock_toast(None, True) == {
+        "title": "已解除锁定，恢复内置默认",
+        "kind": "info",
+        "detail": "锁定值只保存在本机浏览器偏好，不影响其它用户；闸门命中时仍以闸门为准",
+    }
+    assert lock_toast(True, True)["title"] == "已锁定默认：勾选"
+    assert lock_toast(False, False)["title"] == "已锁定默认：不勾选"
+
+
+def test_rows_mono_and_title():
+    """G9 风险行: 非文本行自动 mono、行 title 派生、空 name 文本行不渲染 .g。"""
+    count_row = row_view({"name": "Alpha.Show.S01", "count": "2 个"})
+    assert count_row == {"is_text": False, "mono": True, "title": "Alpha.Show.S01", "show_g": True}
+    text_row = row_view({"name": "请求路径", "text": "R:\\Downloads\\Set019", "mono": True})
+    assert text_row["is_text"] is True and text_row["mono"] is True, "显式 mono 的文本行保留 mono"
+    assert text_row["title"] == "请求路径: R:\\Downloads\\Set019" and text_row["show_g"] is True
+    plain_text = row_view({"name": "原因", "text": "落点不一致"})
+    assert plain_text["mono"] is False and plain_text["title"] == "原因: 落点不一致"
+    bare = row_view({"name": "", "text": "多行原因第一行"})
+    assert bare["is_text"] is True and bare["show_g"] is False and bare["title"] == "多行原因第一行"
+
+
+def test_disabled_ok_click_feedback():
+    """G10 禁用确认钮点击反馈: 表单走校验(保输入不结算), 非表单 toast 取 ok.tip 不提交不关框。"""
+    form = dlg_view(
+        base_spec(
+            cls="form",
+            fields=[{
+                "key": "name",
+                "label": "名称",
+                "value": "",
+                "rule": "nonempty"
+            }],
+            ok={"text": "保存"},
+        )
+    )
+    form["_okBase"] = dict(form["ok"])
+    dlg_validate(form)
+    assert form["ok"]["disabled"] is True and form["errors"]["name"] == "不能为空"
+    got = ok_click(form)
+    assert got == {"settled": None, "action": "validate"} and form["fields"][0]["value"] == ""
+    imp = dlg_view(
+        base_spec(
+            title="导入配置备份",
+            opts=[{
+                "key": "config_yaml",
+                "label": "主配置",
+                "checked": False
+            }],
+            ok={
+                "text": "导入",
+                "disabled": True,
+                "tip": "至少勾选一段"
+            },
+        )
+    )
+    got = ok_click(imp)
+    assert got == {
+        "settled": None,
+        "action": "toast",
+        "toast": {
+            "title": "至少勾选一段",
+            "kind": "warn",
+            "detail": "确认钮当前不可用，未提交"
+        },
+    }
+    bare = dlg_view(base_spec(title="跳检", ok={"text": "跳检 3 个", "disabled": True, "tip": ""}))
+    assert ok_click(bare)["toast"]["title"] == "当前不可执行"
+    ok_form = dlg_view(
+        base_spec(
+            cls="form",
+            fields=[{
+                "key": "name",
+                "label": "名称",
+                "value": " A ",
+                "rule": "nonempty"
+            }],
+            ok={"text": "保存"},
+        )
+    )
+    assert ok_click(ok_form) == {"settled": {"name": "A"}, "action": "ok"}
+    assert ok_click(dlg_view(base_spec(title="跳检"))) == {"settled": True, "action": "ok"}
+
+
+def test_enter_key_ime_and_multiline():
+    """G5 字段回车: IME 组字不触发, 单行确认, 多行普通回车换行, Ctrl/Cmd+回车确认。"""
+    assert enter_key(False, {"isComposing": True}) == {"action": "none", "prevent": False}
+    assert enter_key(False, {"keyCode": 229}) == {"action": "none", "prevent": False}
+    assert enter_key(False, {}) == {"action": "confirm", "prevent": True}
+    assert enter_key(True, {}) == {"action": "newline", "prevent": False}
+    assert enter_key(True, {"shiftKey": True}) == {"action": "newline", "prevent": False}
+    assert enter_key(True, {"ctrlKey": True}) == {"action": "confirm", "prevent": True}
+    assert enter_key(True, {"metaKey": True}) == {"action": "confirm", "prevent": True}
+    assert enter_key(False, {"isComposing": True, "ctrlKey": True}) == {"action": "none", "prevent": False}
+
+
+# ---- 真 JS 行为电池(F5): 加载生产 structured_dialog.js 执行真实方法, 不复刻 ----
+_NODE_DLG_PROBE = r"""
+const fs = require("fs");
+const store = {};
+global.window = {
+  localStorage: {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+    setItem(k, v) { store[k] = String(v); },
+    removeItem(k) { delete store[k]; },
+  },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const D = window.AQB_DLG;
+const M = D.methods;
+const C = D.computed;
+const checks = [];
+const ok = (n, c) => checks.push([n, !!c]);
+
+function makeVm() {
+  const vm = {
+    modal: null, toasts: [], resolved: [], openCalls: [], _pendingRes: null,
+    toast(title, kind, ms, opts) {
+      vm.toasts.push({ title, kind, ms, detail: opts && opts.detail });
+    },
+    resolveModal(v) {
+      vm.resolved.push(v);
+      vm.modal = null;
+      const r = vm._pendingRes;
+      vm._pendingRes = null;
+      if (r) r(v);
+    },
+    _openModal(cfg) {
+      vm.openCalls.push(cfg);
+      vm.modal = Object.assign({ visible: true }, cfg);
+      return new Promise((res) => { vm._pendingRes = res; });
+    },
+  };
+  for (const k of Object.keys(M)) vm[k] = M[k].bind(vm);
+  for (const k of Object.keys(C)) Object.defineProperty(vm, k, { get: () => C[k].call(vm) });
+  return vm;
+}
+function clearStore() { for (const k of Object.keys(store)) delete store[k]; }
+function openDlg(vm, spec) {
+  const p = vm._dlgOpen(spec);
+  return { p, cfg: vm.openCalls[vm.openCalls.length - 1], dlg: vm.modal && vm.modal.dlg };
+}
+function enterEv(targetTag, over) {
+  const e = Object.assign({
+    isComposing: false, keyCode: 13, target: { tagName: targetTag },
+    ctrlKey: false, metaKey: false, shiftKey: false, prevented: 0,
+    preventDefault() { e.prevented += 1; },
+  }, over || {});
+  return e;
+}
+
+(async () => {
+// ---- G8: _dlgMid / _dlgChipsApply ----
+{
+  const vm = makeVm();
+  const long = "R:\\Downloads\\" + "A".repeat(30) + "\\tail-1234567890";
+  const edge = "x".repeat(31);
+  ok("_dlgMid: 超长中段截断", vm._dlgMid(long, 10, 20) === long.slice(0, 10) + "…" + long.slice(-20));
+  ok("_dlgMid: 长度 <= head+tail+1 不截", vm._dlgMid(edge, 10, 20) === edge);
+  ok("_dlgMid: 长度 32 截断", vm._dlgMid("x".repeat(32), 10, 20) === "x".repeat(10) + "…" + "x".repeat(20));
+  ok("_dlgMid: null -> 空串", vm._dlgMid(null, 10, 20) === "");
+  const paths = [long, "R:\\a", "R:\\b"];
+  const d = openDlg(vm, { title: "chips", chips: { sites: ["A", "B", "C", "D"], paths }, ok: { text: "确定" } }).dlg;
+  ok("_dlgView/chips: paths 保留全路径", JSON.stringify(d.chips.paths) === JSON.stringify([long, "R:\\a"]));
+  ok("_dlgView/chips: pathLabels 与 paths 对齐(mid 10/20)", d.chips.pathLabels.length === 2 && d.chips.pathLabels[0] === long.slice(0, 10) + "…" + long.slice(-20) && d.chips.pathLabels[1] === "R:\\a");
+  ok("_dlgView/chips: 站点 3 / 路径 2 / more 计数", d.chips.sites.length === 3 && d.chips.paths.length === 2 && d.chips.more === "+2");
+  vm.dlgToggleChips();
+  ok("dlgToggleChips: 展开全量 + pathLabels 重算 + more=收起", d.chips.open === true && d.chips.sites.length === 4 && d.chips.paths.length === 3 && d.chips.pathLabels.length === 3 && d.chips.more === "收起");
+}
+// ---- G6: dlgLockTitle / dlgToggleLock ----
+{
+  clearStore();
+  let lockArg = "unset";
+  const vm = makeVm();
+  const spec = {
+    title: "lock",
+    opts: [{ key: "keep", label: "仅本次保留源种子", checked: true }],
+    lock: { value: null },
+    ok: { text: "确定" },
+    dlgActs: { onLock: (v) => { lockArg = v; } },
+  };
+  const d = openDlg(vm, spec).dlg;
+  ok("dlgLockTitle: 未锁 + 勾选", vm.dlgLockTitle === "锁定为默认：当前为勾选 · 点击锁定");
+  ok("LOCK_PREF 单点", D.LOCK_PREF === "autoqb.ui.transferKeepSource" && d.lock.pref === undefined);
+  vm.dlgToggleLock();
+  ok("dlgToggleLock: 锁定写默认偏好键 on", store["autoqb.ui.transferKeepSource"] === "on" && d.lock.value === true);
+  ok("dlgToggleLock: onLock 回调 true", lockArg === true);
+  ok("dlgToggleLock: 锁定 toast 文案/等级/明细", vm.toasts.length === 1 && vm.toasts[0].title === "已锁定默认：勾选" && vm.toasts[0].kind === "info" && vm.toasts[0].ms === 2500 && vm.toasts[0].detail === "锁定值只保存在本机浏览器偏好，不影响其它用户；闸门命中时仍以闸门为准");
+  ok("dlgLockTitle: 已锁 + 勾选", vm.dlgLockTitle === "已锁定默认：勾选 · 点击解除");
+  vm.dlgToggleLock();
+  ok("dlgToggleLock: 解除删偏好键", !Object.prototype.hasOwnProperty.call(store, "autoqb.ui.transferKeepSource") && d.lock.value === null);
+  ok("dlgToggleLock: 解锁 toast 文案", vm.toasts.length === 2 && vm.toasts[1].title === "已解除锁定，恢复内置默认" && vm.toasts[1].kind === "info");
+  ok("dlgLockTitle: 解锁回未锁句", vm.dlgLockTitle === "锁定为默认：当前为勾选 · 点击锁定");
+  ok("onLock 回调 null", lockArg === null);
+}
+{
+  clearStore();
+  const vm = makeVm();
+  const d = openDlg(vm, {
+    title: "lock2",
+    opts: [{ key: "keep", label: "k", checked: false }],
+    lock: { pref: "autoqb.ui.transferKeepSource", value: true },
+    ok: { text: "确定" },
+  }).dlg;
+  ok("dlgLockTitle: 已锁 + 不勾选", vm.dlgLockTitle === "已锁定默认：不勾选 · 点击解除");
+  d.lock.value = null;
+  ok("dlgLockTitle: 未锁 + 不勾选", vm.dlgLockTitle === "锁定为默认：当前为不勾选 · 点击锁定");
+  vm.dlgToggleLock();
+  ok("dlgToggleLock: 不勾选锁定写 off", store["autoqb.ui.transferKeepSource"] === "off" && d.lock.value === false);
+  ok("dlgToggleLock: 不勾选 toast 标题", vm.toasts[0].title === "已锁定默认：不勾选");
+}
+// ---- G10: dlgOk ----
+{
+  clearStore();
+  let vm = makeVm();
+  let r = openDlg(vm, {
+    title: "导入配置备份",
+    opts: [{ key: "config_yaml", label: "主配置", checked: false }],
+    ok: { text: "导入", disabled: true, tip: "至少勾选一段" },
+  });
+  vm.dlgOk();
+  ok("dlgOk: 非表单禁用 -> warn toast 取 ok.tip", r.p && vm.resolved.length === 0 && vm.modal && vm.toasts.length === 1 && vm.toasts[0].title === "至少勾选一段" && vm.toasts[0].kind === "warn" && vm.toasts[0].ms === 2500 && vm.toasts[0].detail === "确认钮当前不可用，未提交");
+
+  vm = makeVm();
+  r = openDlg(vm, { title: "跳检", ok: { text: "跳检 3 个", disabled: true, tip: "" } });
+  vm.dlgOk();
+  ok("dlgOk: 非表单禁用无 tip -> 兜底「当前不可执行」", vm.resolved.length === 0 && vm.toasts.length === 1 && vm.toasts[0].title === "当前不可执行" && vm.toasts[0].detail === "确认钮当前不可用，未提交");
+
+  vm = makeVm();
+  r = openDlg(vm, { title: "跳检" });
+  vm.dlgOk();
+  ok("dlgOk: 非表单可用 -> 结算 true 关框", vm.resolved.length === 1 && vm.resolved[0] === true && vm.modal === null && vm.toasts.length === 0);
+
+  vm = makeVm();
+  r = openDlg(vm, {
+    cls: "form",
+    fields: [{ key: "name", label: "名称", value: "", rule: "nonempty" }],
+    ok: { text: "保存" },
+  });
+  vm.dlgValidate();
+  ok("dlgValidate: nonempty 空值报错并禁用", r.dlg.errors.name === "不能为空" && r.dlg.ok.disabled === true && r.dlg.ok.tip === "不能为空");
+  vm.dlgOk();
+  ok("dlgOk: 表单禁用且校验有错 -> 保输入/不结算/不 toast/不关框", vm.resolved.length === 0 && vm.modal && vm.toasts.length === 0 && r.dlg.errors.name === "不能为空" && r.dlg.fields[0].value === "");
+
+  vm = makeVm();
+  r = openDlg(vm, {
+    cls: "form",
+    fields: [{ key: "urls", label: "Tracker 地址", multiline: true, value: "", rule: "urls" }],
+    ok: { text: "添加", disabled: true, tip: "至少填一条 tracker 地址" },
+    dlgActs: {
+      recompute: (dlg) => {
+        const f = dlg.fields[0];
+        const n = String(f.value == null ? "" : f.value).split(/[\s,]+/).filter(Boolean).length;
+        f.help = n ? "将添加 " + n + " 条" : "";
+        dlg.ok.disabled = !n;
+        dlg.ok.tip = n ? "" : "至少填一条 tracker 地址";
+      },
+    },
+  });
+  vm.dlgOk();
+  ok("dlgOk: 表单禁用且无 errors -> toast 取 ok.tip(不再静默)", vm.resolved.length === 0 && vm.modal && vm.toasts.length === 1 && vm.toasts[0].title === "至少填一条 tracker 地址" && vm.toasts[0].kind === "warn" && vm.toasts[0].detail === "确认钮当前不可用，未提交" && r.dlg.fields[0].value === "" && r.dlg.errors && Object.keys(r.dlg.errors).length === 0);
+
+  r.dlg.fields[0].value = "not-a-url";
+  vm.dlgValidate();
+  ok("dlgValidate: urls 非法报错", r.dlg.errors.urls === "第 1 条不像 tracker 地址(缺少协议头)" && r.dlg.ok.disabled === true && r.dlg.ok.tip === "第 1 条不像 tracker 地址(缺少协议头)");
+  vm.dlgOk();
+  ok("dlgOk: urls 非法禁用点击 -> 保留输入与错误/不结算/不 toast", r.dlg.fields[0].value === "not-a-url" && r.dlg.errors.urls === "第 1 条不像 tracker 地址(缺少协议头)" && vm.resolved.length === 0 && vm.toasts.length === 1);
+
+  vm = makeVm();
+  r = openDlg(vm, {
+    cls: "form",
+    fields: [{ key: "name", label: "名称", value: " A ", rule: "nonempty" }],
+    ok: { text: "保存" },
+  });
+  vm.dlgValidate();
+  ok("dlgValidate: 合法值清空 errors", Object.keys(r.dlg.errors).length === 0 && r.dlg.ok.disabled === false);
+  vm.dlgOk();
+  ok("dlgOk: 表单可用 -> 结算字段值(trim)", vm.resolved.length === 1 && JSON.stringify(vm.resolved[0]) === JSON.stringify({ name: "A" }) && vm.modal === null);
+
+  vm = makeVm();
+  r = openDlg(vm, {
+    cls: "form",
+    fields: [{ key: "name", label: "名称", value: "example", rule: "nonempty", names: ["example_rules"], suffix: "_rules", entity: "规则集" }],
+    ok: { text: "保存" },
+  });
+  vm.dlgValidate();
+  ok("STRUCT_DLG_RULES.nonempty: 命名冲突报错", r.dlg.errors.name === "规则集「example」已存在；操作已中止，配置未改动。" && r.dlg.ok.disabled === true);
+}
+// ---- G5: dlgEnter ----
+{
+  clearStore();
+  function openForm() {
+    const vm = makeVm();
+    const r = openDlg(vm, {
+      cls: "form",
+      fields: [{ key: "name", label: "名称", value: " A ", rule: "nonempty" }],
+      ok: { text: "保存" },
+    });
+    return { vm, r };
+  }
+  {
+    const { vm } = openForm();
+    let e = enterEv("INPUT", { isComposing: true });
+    vm.dlgEnter(e);
+    ok("dlgEnter: isComposing 不触发确认", vm.resolved.length === 0 && e.prevented === 0);
+    e = enterEv("INPUT", { keyCode: 229 });
+    vm.dlgEnter(e);
+    ok("dlgEnter: keyCode 229 不触发确认", vm.resolved.length === 0 && e.prevented === 0);
+    e = enterEv("TEXTAREA");
+    vm.dlgEnter(e);
+    ok("dlgEnter: textarea 普通回车不确认(preventDefault 不调)", vm.resolved.length === 0 && e.prevented === 0);
+    e = enterEv("TEXTAREA", { shiftKey: true });
+    vm.dlgEnter(e);
+    ok("dlgEnter: textarea Shift+Enter 不确认", vm.resolved.length === 0 && e.prevented === 0);
+    e = enterEv("TEXTAREA", { ctrlKey: true });
+    vm.dlgEnter(e);
+    ok("dlgEnter: textarea Ctrl+Enter 确认并 preventDefault", vm.resolved.length === 1 && vm.resolved[0].name === "A" && e.prevented === 1);
+  }
+  {
+    const { vm } = openForm();
+    const e = enterEv("INPUT");
+    vm.dlgEnter(e);
+    ok("dlgEnter: 单行 input Enter 确认并 preventDefault", vm.resolved.length === 1 && vm.resolved[0].name === "A" && e.prevented === 1);
+  }
+  {
+    const { vm } = openForm();
+    const e = enterEv("TEXTAREA", { metaKey: true });
+    vm.dlgEnter(e);
+    ok("dlgEnter: textarea Meta+Enter 确认", vm.resolved.length === 1 && e.prevented === 1);
+  }
+  {
+    const vm = makeVm();
+    const r = openDlg(vm, {
+      cls: "form",
+      fields: [{ key: "name", label: "名称", value: "", rule: "nonempty" }],
+      ok: { text: "保存" },
+    });
+    vm.dlgValidate();
+    const e = enterEv("INPUT");
+    vm.dlgEnter(e);
+    ok("dlgEnter: 禁用表单回车 -> 校验错误可见/不结算/不关框", e.prevented === 1 && vm.resolved.length === 0 && vm.modal && r.dlg.errors.name === "不能为空" && vm.toasts.length === 0);
+  }
+  {
+    const vm = makeVm();
+    const r = openDlg(vm, {
+      cls: "form",
+      fields: [{ key: "urls", label: "Tracker 地址", multiline: true, value: "", rule: "urls" }],
+      ok: { text: "添加", disabled: true, tip: "至少填一条 tracker 地址" },
+    });
+    const e = enterEv("TEXTAREA", { ctrlKey: true });
+    vm.dlgEnter(e);
+    ok("dlgEnter: 禁用表单无 errors 的 Ctrl+Enter -> toast 可见反馈", e.prevented === 1 && vm.resolved.length === 0 && vm.modal && vm.toasts.length === 1 && vm.toasts[0].title === "至少填一条 tracker 地址" && vm.toasts[0].detail === "确认钮当前不可用，未提交");
+  }
+}
+
+console.log(JSON.stringify({
+  ok: checks.filter((c) => c[1]).length, total: checks.length,
+  failed: checks.filter((c) => !c[1]).map((c) => c[0]),
+}));
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+
+def test_real_js_structured_dialog_behavior_battery():
+    """G5/G6/G8/G9/G10 行为判据真跑 structured_dialog.js(node 电池; 不复刻生产逻辑)
+
+    加载真实 shared/structured_dialog.js 后经 window.AQB_DLG.methods/computed 调真方法:
+    _dlgMid/_dlgChipsApply/dlgLockTitle/dlgToggleLock/dlgOk/dlgValidate/dlgEnter 与
+    STRUCT_DLG_RULES; Python 复刻用例仅作文案/算法对账, 模板 .dlg-row 输出由 e2e 真浏览器 DOM 钉。
+    """
+    node = shutil.which("node")
+    if not node:
+        return
+    proc = subprocess.run(
+        [node, "-e", _NODE_DLG_PROBE, _DLG_JS],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert proc.returncode == 0, f"structured_dialog node 电池跑挂: {proc.stderr.strip()}"
+    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert report["failed"] == [], (
+        f"structured_dialog 真 JS 电池 {report['ok']}/{report['total']} 过, 失败: {report['failed']}"
+    )

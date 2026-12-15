@@ -21,7 +21,7 @@
   <!-- 标签: 站点普通胶囊 / 路径 mono 胶囊; 超出 N 个给展开钮(文案与计数来自视图模型) -->
   <div class="dlg-chips" v-if="modal.dlg.chips && (modal.dlg.chips.sites.length || modal.dlg.chips.paths.length)">
     <span class="dlg-chip" v-for="site in modal.dlg.chips.sites" :title="site">{{ site }}</span>
-    <span class="dlg-chip mono" v-for="path in modal.dlg.chips.paths" :title="path">{{ path }}</span>
+    <span class="dlg-chip mono" v-for="(path, pi) in modal.dlg.chips.paths" :title="path">{{ modal.dlg.chips.pathLabels[pi] }}</span>
     <button type="button" class="dlg-chip more" v-if="modal.dlg.chips.more" :data-aq-tip="modal.dlg.chips.moreTip" @click="dlgToggleChips()">{{ modal.dlg.chips.more }}</button>
   </div>
 
@@ -35,8 +35,8 @@
   <div class="dlg-risk" v-if="modal.dlg.blocks && modal.dlg.blocks.length">
     <div v-for="b in modal.dlg.blocks" class="dlg-block" :data-tone="b.tone">
       <div class="dlg-block-hd"><span class="t">{{ b.title }}</span><span class="n" v-if="b.note">{{ b.note }}</span></div>
-      <div v-for="r in b.rows" class="dlg-row" :class="{ 'is-text': r.text != null, mono: r.mono }">
-        <span class="g">{{ r.name }}</span>
+      <div v-for="r in b.rows" class="dlg-row" :class="{ 'is-text': r.text != null, mono: r.text == null || r.mono }" :title="r.text != null ? (r.name ? r.name + ': ' + r.text : r.text) : r.name">
+        <span class="g" v-if="r.name || r.text == null">{{ r.name }}</span>
         <span class="c" v-if="r.count != null">{{ r.count }}</span>
         <span class="x" v-else>{{ r.text }}</span>
       </div>
@@ -48,8 +48,8 @@
   <div class="dlg-fields" v-if="modal.dlg.fields && modal.dlg.fields.length">
     <label v-for="f in modal.dlg.fields" class="dlg-field" :class="{ 'is-error': modal.dlg.errors[f.key] }">
       <span class="dlg-field-label">{{ f.label }}<span class="u" v-if="f.unit">{{ f.unit }}</span></span>
-      <textarea class="dlg-in" v-if="f.multiline" v-model="f.value" :placeholder="f.placeholder" @input="dlgValidate()" @keyup.enter="dlgEnter()"></textarea>
-      <input class="dlg-in" v-else v-model="f.value" :placeholder="f.placeholder" @input="dlgValidate()" @keyup.enter="dlgEnter()">
+      <textarea class="dlg-in" v-if="f.multiline" v-model="f.value" :placeholder="f.placeholder" @input="dlgValidate()" @keydown.enter="dlgEnter($event)"></textarea>
+      <input class="dlg-in" v-else v-model="f.value" :placeholder="f.placeholder" @input="dlgValidate()" @keydown.enter="dlgEnter($event)">
       <span class="dlg-err" v-if="modal.dlg.errors[f.key]">{{ modal.dlg.errors[f.key] }}</span>
       <span class="dlg-help" v-else-if="f.help">{{ f.help }}</span>
     </label>
@@ -61,8 +61,12 @@
       <button type="button" class="dlg-opt-main" role="switch" :aria-checked="o.checked" :disabled="o.gated" :data-aq-tip="o.tip" @click="dlgToggleOpt(i)">
         <i class="dlg-dot" aria-hidden="true"></i><span class="dlg-opt-label">{{ o.label }}</span><span class="dlg-opt-note" v-if="o.note">{{ o.note }}</span>
       </button>
-      <button v-if="i === 0 && modal.dlg.lock" type="button" class="dlg-lock" :class="{ 'is-on': modal.dlg.lock.value !== null }" :data-aq-tip="modal.dlg.lock.tip" @click="dlgToggleLock()">
-        <svg class="ico ico-sm" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-lock"></use></svg>
+      <button v-if="i === 0 && modal.dlg.lock" type="button" class="dlg-lock" :class="{ 'is-on': modal.dlg.lock.value !== null }" :aria-pressed="modal.dlg.lock.value !== null" :data-aq-tip="dlgLockTitle" @click="dlgToggleLock()">
+        <svg class="dlg-lock-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path v-if="modal.dlg.lock.value !== null" d="M4 7V5a4 4 0 0 1 8 0v2"></path>
+          <path v-else d="M4 7V5a4 4 0 0 1 7.5-2"></path>
+          <rect x="3" y="7" width="10" height="7" rx="1.5"></rect>
+        </svg>
       </button>
     </div>
   </div>
@@ -71,10 +75,10 @@
   <template #actions>
     <div class="dlg-actions">
       <button v-if="modal.dlg.left" type="button" class="bt dlg-l" :data-aq-tip="modal.dlg.left.tip" @click="dlgLeft()">{{ modal.dlg.left.text }}</button>
-      <button v-if="modal.dlg.expand" type="button" class="bt dlg-l" :data-aq-tip="modal.dlg.expand.tip" @click="dlgToggleExpand()">{{ modal.dlg.expand.text }}</button>
+      <button v-if="modal.dlg.expand" type="button" class="bt dlg-l small danger-line" :data-aq-tip="modal.dlg.expand.tip" @click="dlgToggleExpand()">{{ modal.dlg.expand.text }}</button>
       <button v-if="modal.dlg.cancel" type="button" class="bt ghost" @click="dlgCancel()">{{ modal.dlg.cancel }}</button>
       <button v-if="modal.dlg.extra" type="button" class="bt" :class="modal.dlg.extra.kind" @click="dlgExtra()">{{ modal.dlg.extra.text }}</button>
-      <button ref="modalOk" type="button" class="bt" :class="dlgOkClass" :data-aq-tip="modal.dlg.ok.tip" :disabled="modal.dlg.ok.disabled" @click="dlgOk()">{{ modal.dlg.ok.text }}</button>
+      <button ref="modalOk" type="button" class="bt" :class="[dlgOkClass, { 'is-disabled': modal.dlg.ok.disabled }]" :data-aq-tip="modal.dlg.ok.tip" :aria-disabled="modal.dlg.ok.disabled" @click="dlgOk()">{{ modal.dlg.ok.text }}</button>
     </div>
   </template>
 </aq-modal>

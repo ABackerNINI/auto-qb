@@ -324,7 +324,7 @@ for (const skin of SKINS) {
 
       test('W3 跳检确认链: 取消不提交 / 确认恰好 1 条 bulk(action=skip_check)(ok|error 模式)', async ({ page }) => {
         // hang 模式整条跳过(S7 矩阵轮 2026-10-06 实测补, 基线 26-10-06-1425): 确认按钮由
-        // S4 跳检预检回执解锁(结构化骨架 :disabled="modal.dlg.ok.disabled", tpl/dialog-structured.html),
+        // S4 跳检预检回执解锁(结构化骨架 aria-disabled 绑定 modal.dlg.ok.disabled, tpl/dialog-structured.html),
         // hang 下预检永不回执 ⇒ 按钮恒 disabled ⇒ click 必 30s 超时; error 模式预检有回执照常解锁
         // (矩阵 error 轮实测 0 failed), 故按 W2 toast「仅 ok 模式」同款口径限 ok|error。
         requireMode(test, { cmdResult: ['ok', 'error'] });

@@ -304,7 +304,7 @@ window.AQB_UI_PREFS = {
        * (单独勾它 POST 会带空 sections 被后端拒, 故前置禁用)。 */
       const anyServerSection = () => AQB_UP_SECTIONS.some((s) => gate[s.key] && avail[s.key]);
       const res = await this._dlgOpen({
-        tone: "danger", title: "导入配置备份", wide: true,
+        tone: "danger", title: "导入配置备份",
         hero: { kind: "name", text: (file && file.name) || "auto-qb-backup.json" },
         meta: ["创建于 " + (bundle.created_at || "未标注"), "来源 " + (bundle.app_version || "未标注")],
         blocks: [{ tone: "warn", title: "注意", note: "", rows: [], foot: AQB_UP_PATH_HINT }],

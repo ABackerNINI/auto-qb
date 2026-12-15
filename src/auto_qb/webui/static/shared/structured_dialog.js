@@ -35,6 +35,16 @@ const STRUCT_DLG_WORD = {
   COLLAPSE: "收起",
 };
 
+/* 锁钮文案单点(G6, 词表照 delete_flow.js DEL_TXT.lockOn/lockOff/lockToast): 模板只经
+ * computed dlgLockTitle 取 tip(不直读模块常量); 切换反馈走现有 toast 通道, 文案同删除框。 */
+const STRUCT_DLG_LOCK_TXT = {
+  on: "锁定为默认：当前为勾选 · 点击锁定",
+  off: "已锁定默认：勾选 · 点击解除",
+  toastOn: (label) => `已锁定默认：${label}`,
+  toastOff: "已解除锁定，恢复内置默认",
+  toastDetail: "锁定值只保存在本机浏览器偏好，不影响其它用户；闸门命中时仍以闸门为准",
+};
+
 /* 即时校验规则单点(口径照 §08 模板 RULES; 错误文案是文案常量, 规则函数不含业务流程句)。
  * 字段的 rule 只是指向本表的键名; 函数签名 (值, 字段对象, 全部字段值) -> 错误文案 / 空串。 */
 const STRUCT_DLG_RULES = {
@@ -92,7 +102,7 @@ window.AQB_DLG = {
         hero: null,
         meta: [],
         chips: {
-          sites: [], paths: [], more: "", moreTip: "", collapseLabel: STRUCT_DLG_WORD.COLLAPSE,
+          sites: [], paths: [], pathLabels: [], more: "", moreTip: "", collapseLabel: STRUCT_DLG_WORD.COLLAPSE,
           open: false, _allSites: [], _allPaths: [],
         },
         lead: s.lead || "",
@@ -237,7 +247,15 @@ window.AQB_DLG = {
       return parts.length ? parts : [""];
     },
 
-    /* chips 截断重算: 站点 3 / 路径 2(照删除框); 展开态用全量, more 是隐藏计数。 */
+    /* 长串中段截断(同 §08 模板 mid / delete_flow.js _delMid): 路径胶囊显示用, title 仍留全路径。 */
+    _dlgMid(s, head, tail) {
+      const str = String(s == null ? "" : s);
+      if (str.length <= head + tail + 1) return str;
+      return str.slice(0, head) + "…" + str.slice(-tail);
+    },
+
+    /* chips 截断重算: 站点 3 / 路径 2(照删除框); 展开态用全量, more 是隐藏计数。
+     * pathLabels 与 paths 同下标(G8): 渲染显示 mid(path,10,20), 保留全路径供 title。 */
     _dlgChipsApply(c) {
       const sites = c._allSites || [];
       const paths = c._allPaths || [];
@@ -245,6 +263,7 @@ window.AQB_DLG = {
       const pN = c.open ? paths.length : Math.min(2, paths.length);
       c.sites = sites.slice(0, sN);
       c.paths = paths.slice(0, pN);
+      c.pathLabels = c.paths.map((p) => this._dlgMid(p, 10, 20));
       const hidden = (sites.length - sN) + (paths.length - pN);
       c.more = c.open ? (sites.length + paths.length > 0 ? c.collapseLabel : "") : (hidden > 0 ? "+" + hidden : "");
       c.collapse = !!c.open;
@@ -274,11 +293,22 @@ window.AQB_DLG = {
       if (typeof acts.onCancel === "function") acts.onCancel();
     },
 
-    /* 确认钮: P16 —— 禁用时先显示校验错误、不提交(保输入); 表单类返回字段值对象, 其余 true。 */
+    /* 确认钮: P16 + G10 —— 禁用态不提交不关框: 表单类走 dlgValidate 展示校验错误(保输入),
+     * 非表单类给可见 toast 反馈(文案取 ok.tip, 缺省「当前不可执行」)。可用时表单返回字段值对象,
+     * 其余 true。确认钮绑 aria-disabled 而非原生 disabled, 点击/键盘才能进到这里给反馈。 */
     dlgOk() {
       const dlg = this.modal && this.modal.kind === "structured" ? this.modal.dlg : null;
       if (!dlg) return;
-      if (dlg.ok && dlg.ok.disabled) { this.dlgValidate(); return; }
+      if (dlg.ok && dlg.ok.disabled) {
+        if (dlg.fields && dlg.fields.length) {
+          this.dlgValidate();
+          /* 表单禁用但校验无错(如 tracker 空值由 recompute 禁用, urls 规则放行空串):
+           * 仍须给可见反馈, 否则点击/Ctrl+Enter 静默无反应。 */
+          if (!dlg.ok || !dlg.ok.disabled || Object.keys(dlg.errors || {}).length) return;
+        }
+        this.toast(dlg.ok.tip || "当前不可执行", "warn", 2500, { detail: "确认钮当前不可用，未提交" });
+        return;
+      }
       const acts = (this.modal && this.modal.dlgActs) || {};
       let result = true;
       if (dlg.fields && dlg.fields.length) {
@@ -352,6 +382,11 @@ window.AQB_DLG = {
       }
       const acts = m.dlgActs || {};
       if (typeof acts.onLock === "function") acts.onLock(dlg.lock.value);
+      const opt = dlg.opts && dlg.opts[0];
+      const label = (opt && opt.checked) ? "勾选" : "不勾选";
+      this.toast(dlg.lock.value === null ? STRUCT_DLG_LOCK_TXT.toastOff : STRUCT_DLG_LOCK_TXT.toastOn(label), "info", 2500, {
+        detail: STRUCT_DLG_LOCK_TXT.toastDetail,
+      });
     },
 
     /* 补全/撤销补全: 默认只翻 expand.on, 业务补全集合交 onExpand(部分组移动那一套)。 */
@@ -392,12 +427,16 @@ window.AQB_DLG = {
       }
     },
 
-    /* 字段内回车(P16): 先看确认钮是否禁用 —— 禁用则只出校验错误、不提交; 否则走 dlgOk。
-     * 多行输入(textarea)的普通回车留给换行, Ctrl/Cmd+回车才确认(由模板 key 过滤后转调本方法)。 */
-    dlgEnter() {
+    /* 字段内回车(P16 + G5): 判 isComposing(输入法组字中的回车不触发); 单行回车确认, 多行普通回车
+     * 留给换行、Ctrl/Cmd+回车才确认(与 §08 模板 onkeydown 同口径)。确认时 preventDefault 并走
+     * dlgOk —— 禁用态由 dlgOk 分流: 表单展示校验错误(保输入不关框), 非表单给可见反馈。 */
+    dlgEnter(e) {
       const dlg = this.modal && this.modal.dlg;
       if (!dlg || !dlg.ok) return;
-      if (dlg.ok.disabled) { this.dlgValidate(); return; }
+      if (e && (e.isComposing || e.keyCode === 229)) return;
+      const multi = !!(e && e.target && String(e.target.tagName || "").toUpperCase() === "TEXTAREA");
+      if (multi && !(e.ctrlKey || e.metaKey)) return;
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
       this.dlgOk();
     },
   },
@@ -409,6 +448,16 @@ window.AQB_DLG = {
       if (!dlg) return "";
       if (dlg.cls === "notice" || dlg.cls === "progress") return "";
       return dlg.tone === "danger" ? "danger-solid" : "primary";
+    },
+    /* 锁钮提示(G6): 按锁定态与首项当前勾选生成, 词表照删除框 DEL_TXT.lockOn/lockOff
+     * (已锁时把「勾选」替换成当前勾选态); 模板不直读模块常量, 只读本 computed。 */
+    dlgLockTitle() {
+      const dlg = this.modal && this.modal.dlg;
+      if (!dlg || !dlg.lock) return "";
+      const opt = dlg.opts && dlg.opts[0];
+      const label = (opt && opt.checked) ? "勾选" : "不勾选";
+      const tpl = dlg.lock.value === null ? STRUCT_DLG_LOCK_TXT.on : STRUCT_DLG_LOCK_TXT.off;
+      return tpl.replace("勾选", label);
     },
   },
   LOCK_PREF: "autoqb.ui.transferKeepSource",

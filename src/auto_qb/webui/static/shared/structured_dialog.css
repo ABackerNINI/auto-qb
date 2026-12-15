@@ -50,6 +50,7 @@
   --dlg-p-lock: 0 8px 0 0;
   --dlg-p-actions: 12px 16px;
   --dlg-p-bt: 7px 14px;
+  --dlg-p-zero: 0;
   --dlg-m-zero: 0;
   --dlg-m-strip: 0 0 14px;
   --dlg-m-hero: 0 0 10px;
@@ -133,9 +134,9 @@
 .modal.dlg-modal.is-warn { --dlg-tone: var(--dlg-warn); --dlg-tone-bg: var(--dlg-warn-bg); --dlg-tone-text: var(--dlg-warn); }
 .modal.dlg-modal.is-neutral { --dlg-tone: var(--dlg-info); --dlg-tone-bg: var(--dlg-surface); --dlg-tone-text: var(--dlg-fg); }
 
-/* prism 主题脚本会把 html[data-theme] 写成五主题之一: 色板改吃主题令牌, 几何不变。
- * console / flux 壳也带 data-theme="ocean", 其令牌同族, 回退值仍落模板色板, 不破坏深色三皮肤。 */
-html[data-theme] .modal.dlg-modal {
+/* prism 壳以 <html data-skin="prism"> 作唯一标记(Q3): 色板改吃主题令牌, 几何不变。
+ * console / flux 壳带 data-theme="ocean" 但无 data-skin 标记, 不再被本规则顶掉色板。 */
+html[data-skin="prism"] .modal.dlg-modal {
   --dlg-bg: var(--bg-card, #15233a);
   --dlg-fg: var(--fg, #e9eff7);
   --dlg-muted: var(--fg-muted, #9cadc6);
@@ -153,6 +154,19 @@ html[data-theme] .modal.dlg-modal {
   --dlg-primary: var(--accent, #3d6aa3);
   --dlg-on-primary: var(--on-accent, #ffffff);
   --dlg-r-lg: var(--radius-lg, 8px);
+}
+
+/* prism 覆盖(G3, 与 §08 模板 / 删除框 prism 规则逐条对拍): 标题条无左条无底色左内距归零;
+ * 块四边 1px --b-tone 边线。内距归零走 var(--dlg-p-zero) 过排版棘轮。 */
+html[data-skin="prism"] .modal.dlg-modal .dlg-strip {
+  padding-left: var(--dlg-p-zero);
+  border-left: 0;
+  background: transparent;
+  color: var(--dlg-fg);
+}
+html[data-skin="prism"] .modal.dlg-modal .dlg-block {
+  border: 1px solid var(--b-tone);
+  border-left-width: 1px;
 }
 
 /* ---- 标题条 ---- */
@@ -348,6 +362,10 @@ html[data-theme] .modal.dlg-modal {
 .modal.dlg-modal .dlg-lock svg { width: 12px; height: 12px; }
 
 /* ---- 页脚 ---- */
+/* 页脚单层(Q4): dialog-shell 的 .modal-actions 只作外层容器 —— 保留皮肤基础 margin-top 对齐删除框,
+ * 内边距经 var(--dlg-p-zero) 归零; 唯一页脚行 .dlg-actions 自带 padding 12px 16px 且靠
+ * margin-right:auto 把左钮推回左端(外层收缩成内容宽时 .dlg-l 的 auto 会失效)。 */
+.modal.dlg-modal > .modal-actions { display: block; margin-top: var(--sp-16); padding: var(--dlg-p-zero); }
 .modal.dlg-modal .dlg-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--dlg-gap-actions); padding: var(--dlg-p-actions); }
 .modal.dlg-modal .dlg-actions .dlg-l { margin-right: var(--dlg-mr-auto); }
 .modal.dlg-modal .bt {
@@ -375,6 +393,51 @@ html[data-theme] .modal.dlg-modal {
 .modal.dlg-modal .bt.danger-line { border-color: var(--dlg-danger); color: var(--dlg-danger); }
 .modal.dlg-modal .bt.danger-line:hover { background: var(--dlg-surface); }
 .modal.dlg-modal .bt.small { font-size: var(--dlg-fs-bt-small); }
+/* G10/F1: 确认钮由原生 :disabled 改 aria-disabled(原生禁用不派发 click, 点禁用态收不到反馈),
+ * 禁用态外观由 is-disabled 类与 aria-disabled 属性双保险。aria-disabled 仍命中四皮肤
+ * :not(:disabled) 的 hover/active 规则(辉光/扫光/按压位移), 这里在骨架层压掉并冻结底色,
+ * 外观与删除框一致; 非禁用态不受影响。 */
+.modal.dlg-modal .bt.is-disabled,
+.modal.dlg-modal .bt[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.modal.dlg-modal .bt.is-disabled:hover,
+.modal.dlg-modal .bt.is-disabled:active,
+.modal.dlg-modal .bt[aria-disabled="true"]:hover,
+.modal.dlg-modal .bt[aria-disabled="true"]:active {
+  background: transparent;
+  border-color: var(--dlg-border);
+  color: var(--dlg-fg);
+  filter: none;
+  box-shadow: none;
+  transform: none;
+}
+.modal.dlg-modal .bt.primary.is-disabled:hover,
+.modal.dlg-modal .bt.primary.is-disabled:active,
+.modal.dlg-modal .bt.primary[aria-disabled="true"]:hover,
+.modal.dlg-modal .bt.primary[aria-disabled="true"]:active {
+  background: var(--dlg-primary);
+  border-color: var(--dlg-primary);
+  color: var(--dlg-on-primary);
+}
+.modal.dlg-modal .bt.danger-solid.is-disabled:hover,
+.modal.dlg-modal .bt.danger-solid.is-disabled:active,
+.modal.dlg-modal .bt.danger-solid[aria-disabled="true"]:hover,
+.modal.dlg-modal .bt.danger-solid[aria-disabled="true"]:active {
+  background: var(--dlg-danger);
+  border-color: var(--dlg-danger);
+  color: var(--dlg-on-danger);
+}
+.modal.dlg-modal .bt.is-disabled::after,
+.modal.dlg-modal .bt[aria-disabled="true"]::after { display: none; animation: none; }
+html[data-fx-preset] .modal.dlg-modal .bt.is-disabled:hover,
+html[data-fx-preset] .modal.dlg-modal .bt.is-disabled:active,
+html[data-fx-preset] .modal.dlg-modal .bt[aria-disabled="true"]:hover,
+html[data-fx-preset] .modal.dlg-modal .bt[aria-disabled="true"]:active {
+  filter: none;
+  box-shadow: none;
+  transform: none;
+}
+html[data-fx-preset] .modal.dlg-modal .bt.is-disabled::after,
+html[data-fx-preset] .modal.dlg-modal .bt[aria-disabled="true"]::after { display: none; animation: none; }
 .modal.dlg-modal .bt:focus-visible,
 .modal.dlg-modal .dlg-opt-main:focus-visible,
 .modal.dlg-modal .dlg-copy:focus-visible { outline: var(--dlg-outline-w) solid var(--dlg-info); outline-offset: var(--dlg-outline-offset); }

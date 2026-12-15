@@ -252,6 +252,7 @@ const CONFIRM_TRUTH = {
   await vm.submitAddTorrent();
   ok("confirm: 弹结构化 warn「落点确认」", !!vm.modalCfg && vm.modalCfg.title === "落点确认"
      && vm.modalCfg.cls === "confirm" && vm.modalCfg.tone === "warn" && vm.modalCfg.ok.text === "确认添加");
+  ok("G4/F11: D10 落点确认走 600 宽档(_dlgOpen 调用不传 wide)", vm.modalCfg.wide !== true);
   ok("D10 主对象/卷剩余 meta/可复制路径 chips/警示原因块",
      vm.modalCfg.hero.kind === "name" && vm.modalCfg.hero.text === "Ubuntu"
      && JSON.stringify(vm.modalCfg.meta) === JSON.stringify(["目标卷剩余 3 GiB"])

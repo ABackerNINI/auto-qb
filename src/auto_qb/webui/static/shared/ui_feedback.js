@@ -361,7 +361,7 @@ window.AQB_FEEDBACK = {
             const confirmBtn = this.$refs.modalOk;
             if (!confirmBtn) return;
             const sDlg = this.modal.dlg || {};
-            if (confirmBtn.disabled || sDlg.tone === "danger" || sDlg.focusCancel) {
+            if (confirmBtn.disabled || confirmBtn.getAttribute("aria-disabled") === "true" || sDlg.tone === "danger" || sDlg.focusCancel) {
               const cancelBtn = confirmBtn.parentElement ? confirmBtn.parentElement.querySelector(".bt.ghost") : null;
               if (cancelBtn) cancelBtn.focus();
             } else confirmBtn.focus();

@@ -323,7 +323,7 @@ window.AQB_TRANSFER_FLOW = {
         foot: "",
       });
       const res = await this._dlgOpen({
-        tone: "danger", title: `转移到「${name}」`, wide: true,
+        tone: "danger", title: `转移到「${name}」`,
         hero: { kind: "count", text: `${send.length} 个种子` },
         meta: [`目标「${name}」(${typeLabels[type] || type})`, `转移字段: ${this._transferFieldList(target)}`],
         chips: { paths: chips },

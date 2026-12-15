@@ -258,7 +258,7 @@ await vm.transferOpen("副种机", ["h-ok", "h-dl", "h-gone"]);
 out.precheck = {
   apiPaths: vm.apiCalls.map((c) => c[0]),
   body: JSON.parse(vm.apiCalls[0][1].body),
-  title: vm.modalCfg.title, tone: vm.modalCfg.tone, wide: vm.modalCfg.wide,
+  title: vm.modalCfg.title, tone: vm.modalCfg.tone, wide: vm.modalCfg.wide === true,
   hero: vm.modalCfg.hero, meta: vm.modalCfg.meta, lead: vm.modalCfg.lead,
   chips: vm.modalCfg.chips.paths,
   blocks: vm.modalCfg.blocks.map((b) => ({ tone: b.tone, title: b.title, note: b.note, rows: b.rows, foot: b.foot })),
@@ -416,7 +416,7 @@ def test_tf_open_flow_vm_probe():
     # mixin 真方法覆盖是探针形态使然, 这里就认"结算后确有一次配置拉取"为刷新证据
     assert "/api/config" in pc["apiPaths"], pc["apiPaths"]
     assert pc["body"] == {"target_id": "副种机", "hashes": ["h-ok"]}, f"预检排除的 hash 不得进投递载荷: {pc['body']}"
-    assert pc["title"] == "转移到「副种机」" and pc["tone"] == "danger" and pc["wide"] is True, pc
+    assert pc["title"] == "转移到「副种机」" and pc["tone"] == "danger" and pc["wide"] is False, pc
     assert pc["hero"] == {"kind": "count", "text": "1 个种子"}, pc["hero"]
     assert pc["meta"][0] == "目标「副种机」(qBittorrent)" and "分类" in pc["meta"][1], pc["meta"]
     assert pc["chips"] == ["/downloads/a -> /data/a"], pc["chips"]
