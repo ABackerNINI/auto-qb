@@ -27,6 +27,24 @@ from ...torrents import TorrentRecord
 from .relocate_units import PROBE_GATE_PROBING_KEY, GroupFacts, RelocateJob, evaluate_group_unit
 from .relocate_model import to_alias_kind, to_form
 from .relocate_common import _LINK_CHUNK, _native, logger
+# 方案一 P1(批次C): 正向副作用边界。本模块正向动作改为薄委托到 relocate_forward 的
+# 同一函数对象(旧调用路径/monkeypatch 面零改动); forward 只依赖 model/facts/infra,
+# 不回依 exec/units/judge, 与 reverse 互不 import。反向逻辑仍留本模块(批次D)。
+from .relocate_forward import (
+    EffectReceipt,
+    alias_live,
+    apply,
+    create_dir_link,
+    create_file_link,
+    guard_self_link,
+    issue_set_location,
+    link_points_to,
+    live_at_dst,
+    native,
+    penetration_ok,
+    plan_files,
+    verify_member_state,
+)
 
 _DAEMON_MODULE = "auto_qb.tools.recycle_daemon"  # S3 回收 daemon 拉起目标(与 _spawn 同款 detached)
 
@@ -569,7 +587,7 @@ class ExecMixin:
             if pending is not None and pending(job.mover):
                 return
             try:
-                self._ctx.api.torrents_set_location(torrent_hashes=[job.mover], location=job.dst)
+                issue_set_location(self._ctx.api, [job.mover], job.dst)
             except Exception as e:  # noqa: BLE001 - qB 拒绝: 落 failed, 不自动搬回
                 self._fail(job, "move_rejected", f"setLocation 被拒: {e}")
                 return
@@ -652,10 +670,8 @@ class ExecMixin:
         return True
 
     def _plan_files(self, job: RelocateJob) -> tuple:
-        """job 计划里的文件表 [(相对路径, 大小)](重启恢复的来源)"""
-        plan = job.plan or {}
-        raw = plan.get("files") or []
-        return tuple((str(a), int(b)) for a, b in raw)
+        """job 计划里的文件表 [(相对路径, 大小)](薄委托 forward, 同一函数对象)"""
+        return plan_files(job)
 
     # ---------- moved: 校验 -> 建链接 -> 穿透校验 -> 重归组 -> 武装 ----------
 
@@ -750,18 +766,13 @@ class ExecMixin:
                 # 保护在这里不成立)—— 最终落账后 _arm 前崩溃的重启续建经 _stage_link 进来时
                 # links 已含账面条目, 盲 append 会账面翻倍且每次重启复利。孤儿形态(账空)仍
                 # 必须 append 入账 —— 不然别名在盘而账面空, 穿透校验与收尾删链都失管。
-                if alias_fs.alias_kind_of(link) is not None and alias_fs.alias_points_to(link, target):
+                if link_points_to(link, target, alias_fs):
                     if link not in links:
                         links.append(link)
                 else:
                     # 自链接拒绝必须先于「真目录占位」支: 链接位 == 目标时下面的 rmdir 删掉的
-                    # 就是目标侧的内容根目录
-                    self._guard_self_link(link, target)
-                    if os.path.isdir(link) and not os.path.islink(link):
-                        if os.listdir(link):
-                            raise RuntimeError(f"内容根目录非空({link}), 目录别名建不出来")
-                        os.rmdir(link)  # qB 搬走文件后留下的空目录
-                    alias_fs.create_dir_alias(link, target, kind)
+                    # 就是目标侧的内容根目录(建链原语委托 forward, guard 注入保持本实例口径)
+                    create_dir_link(link, target, kind, alias_fs, self._guard_self_link)
                     if link not in links:
                         links.append(link)
             else:
@@ -774,12 +785,11 @@ class ExecMixin:
                     # 链式再迁移(S5): 经别名搬迁会在 src 留下已指向目标的孪生(硬链接同
                     # inode / 重放半途已建的链接)—— 已在目标指向即幂等跳过(黄金法则 1);
                     # 真文件/真目录撞位(alias_kind_of None)仍走 create 报错, 不静默吞。
-                    if alias_fs.alias_kind_of(link) is not None and alias_fs.alias_points_to(link, target):
+                    if link_points_to(link, target, alias_fs):
                         links.append(link)
                         continue
-                    self._guard_self_link(link, target)
-                    os.makedirs(os.path.dirname(link), exist_ok=True)
-                    alias_fs.create_file_alias(link, target, kind)
+                    # 建链原语委托 forward(逐字搬移; guard 注入保持本实例口径)
+                    create_file_link(link, target, kind, alias_fs, self._guard_self_link)
                     links.append(link)
                 rt["link_pos"] = pos + len(chunk)
                 if rt["link_pos"] < len(files):
@@ -813,10 +823,9 @@ class ExecMixin:
         job / 旧版本建的 src == dst 账)。抛错走既有失败路径(回滚 -> armed + alias_partial),
         last_error 带「拒绝自链接」字样, rebuild_exhausted 文案据此给出对的提示。
         比较用平台折叠口径(ru._norm 默认), 与第一层一致: Windows 上仅大小写不同的
-        同一路径也是自链接。
+        同一路径也是自链接。薄委托 forward(同一函数对象, norm 注入保持 ru._norm 口径)。
         """
-        if ru._norm(link) == ru._norm(target):
-            raise RuntimeError(f"链接位与目标同路径, 拒绝自链接: {link} -> {target}")
+        guard_self_link(link, target, ru._norm)
 
     def _rollback_links(self, job: RelocateJob, built: Iterable[str]) -> int:
         """建链失败回滚: 按 plan 全量链接清单清理(含崩溃窗口孤儿), 不止已落账条目
@@ -864,16 +873,8 @@ class ExecMixin:
         return removed
 
     def _penetration_ok(self, job: RelocateJob) -> bool:
-        """穿透校验: 经**原路径**逐文件 stat, 大小一致(§4.1)"""
-        fa = file_access.get_file_access()
-        for rel, size in self._plan_files(job):
-            try:
-                p = self._native(job.src, rel)
-                if fa.exists(p) is not True or int(fa.getsize(p)) != int(size):
-                    return False
-            except Exception:  # noqa: BLE001
-                return False
-        return True
+        """穿透校验: 经**原路径**逐文件 stat, 大小一致(§4.1)(薄委托 forward)"""
+        return penetration_ok(job.src, self._plan_files(job), file_access.get_file_access(), self._native)
 
     def _qb_side_check(self, job: RelocateJob, rt: dict) -> str:
         """qB 侧自检(运行时 F 兜底, 计划 26-11-04-0055 §04 P4 / §06 D4): -> passed/failed/skipped
@@ -1037,23 +1038,9 @@ class ExecMixin:
         原生 setLocation 下 qB 立刻改自己的 save_path, 但产品 store 要等下一拍同步;
         紧接着复投同一 hash+target 时只看 rec.save_path 会漏判已到位, 重复下发。
         这里现取 torrents_info 补一道幂等门; 读不到/读不全一律 False 保守回落既有路径,
-        不让探测失败伪装成功。
+        不让探测失败伪装成功。薄委托 forward(ru.at_dst 由本端注入, 口径不变)。
         """
-        try:
-            infos = client.torrents_info(torrent_hashes=[r.hash for r in records]) or []
-        except Exception:  # noqa: BLE001 - 现场读失败不猜到位, 回落 store 快照判定
-            return False
-        if not infos:
-            return False
-        paths: dict = {}
-        for info in infos:
-            h = getattr(info, "hash", None) if not isinstance(info, dict) else info.get("hash")
-            sp = getattr(info, "save_path", None) if not isinstance(info, dict) else info.get("save_path")
-            if h:
-                paths[str(h)] = str(sp or "")
-        if not paths:
-            return False
-        return all(ru.at_dst(paths.get(r.hash, ""), target, fold_case=False) for r in records)
+        return live_at_dst(client, records, target, ru.at_dst)
 
     def _native_move_item(self, records: List[TorrentRecord], target: str, client: Any) -> dict:
         """全未开始组(含单成员)即时原生 setLocation 的回执 item(S2 立即执行, 不挂延后)
@@ -1087,7 +1074,7 @@ class ExecMixin:
         if self._dry_run():
             return {**base, "cls": "ok", "notes": list(base["notes"]) + ["dry-run: 未下发 setLocation"]}
         try:
-            client.torrents_set_location(torrent_hashes=hashes, location=target)
+            issue_set_location(client, hashes, target)
         except Exception as e:  # noqa: BLE001 - 下发失败即回执拒绝, 零 job 账可重试
             return {
                 **base,
@@ -1128,7 +1115,7 @@ class ExecMixin:
                          fold_case=False) or self._live_at_dst(client, [rec], entry["target"]):
                 continue
             try:
-                client.torrents_set_location(torrent_hashes=[entry["hash"]], location=entry["target"])
+                issue_set_location(client, [entry["hash"]], entry["target"])
             except Exception as e:  # noqa: BLE001 - 留账待重试, 不把已成功的一部分判失败
                 logger.warning(f"relocate | job {job.job_id}: 延后成员 {entry['hash'][:8]} 原生改目录失败: {e}")
                 pending.append(entry)
@@ -1616,13 +1603,7 @@ class ExecMixin:
         「存活」判据)。链式迁移的搬移窗(B 侧被搬空)正落在这个形态上, 旧判据(nlink)
         会误判别名丢失 -> 误触发 REBUILD 清账重建, 打断 supersede 重定向。
         """
-        if alias_fs.alias_kind_of(path) is not None:
-            return True
-        try:
-            os.lstat(utils.add_long_path_prefix_for_win(path))
-        except OSError:
-            return False
-        return True
+        return alias_live(path)
 
     def _apply_reconcile(self, job: RelocateJob, rt: dict, action: str, journal: Optional[dict] = None) -> None:
         """对账动作处置(S4 新链三动作; ACT_ENSURE_DAEMON 的处置在 _ensure_daemon 独立走;
@@ -1849,11 +1830,8 @@ class ExecMixin:
         return rec is not None and ru.at_dst(getattr(rec, "save_path", "") or "", job.dst, fold_case=False)
 
     def _verify_member_state(self, h: str, job: RelocateJob) -> str:
-        """核验未过的成员状态描述(文案面: 不在客户端 / 仍在旧路径)"""
-        rec = self._ctx.store.by_hash.get(h)
-        if rec is None:
-            return "已不在客户端"
-        return f"save_path 仍在 {getattr(rec, 'save_path', '') or '(空)'}"
+        """核验未过的成员状态描述(文案面: 不在客户端 / 仍在旧路径; 薄委托 forward)"""
+        return verify_member_state(self._ctx.store.by_hash.get(h))
 
     def _rewrite_cover_of(self, job_id: str, hashes) -> dict:
         """未到位成员的改写覆盖面分流单点(S4 收尾守卫判定依据, 计划 26-11-20-0434 R1)
@@ -3013,7 +2991,7 @@ class ExecMixin:
                 "phase": job.phase,
                 "notes": list(verdict["notes"]) + ["dry-run: 未下发搬迁"]
             }
-        self._ctx.api.torrents_set_location(torrent_hashes=[job.mover], location=job.dst)
+        issue_set_location(self._ctx.api, [job.mover], job.dst)
         self._rt[job_id]["issue"] = False
         self._mark_issued(job)  # 重启恢复靠这一位区分崩溃窗口(未下发)与真停滞(见 _recover)
         logger.info(f"relocate | job {job_id}: 迁移发起({len(records)} 成员, 形态 {unit.form}, mover {job.mover[:8]})")

@@ -18,9 +18,9 @@ steps:
   evidence: '批次B: relocate_judge.py 建两判据权威单点(alias_dependency_of/foreign_same_group_of),真值表/DEP_*与FSG_*常量/9 helper逐字搬移; units re-export同函数对象(新增守阵锁定),foreign_gate_passes留units; 正确性逐字比对零发现,测试缺口3条(同一对象+helper副本漂移守阵)已补; 三真值表135 passed、守阵6 passed、test.full 7823 passed(清单修复后守阵单测通过)'
   updated: 2026-12-16 01:53
 - id: forward
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '批次C: relocate_forward.py 建正向边界(setLocation唯一端口issue_set_location+建链原语+纯helper+EffectReceipt/apply), exec内4处字面setLocation全改走唯一端口(逐字等价AST守阵), forward不import units/exec/judge/reverse; 评审1major(at_doc幂等承诺过度->删参数由调用方判)+2minor(实参逐字守阵+目录别名分支用例)已修; 对拍132passed/越界0, test.full 7835passed/8skipped/覆盖99%'
+  updated: 2026-12-17 00:57
 - id: reverse
   state: open
   evidence: ''
@@ -67,5 +67,10 @@ events:
   step: judge
   from: open
   to: done
+- time: 2026-12-17 00:57
+  command: kb.step
+  step: forward
+  from: open
+  to: done
 hold: ''
-checksum: dba21d8e86d6551c96989b48639397cf528a5a69f00aa210b87bf52c8d7a5dbd
+checksum: cf73d280f9786af6be6b04ebe91e87fbb02d065ba673658867f3457356cc6f61
