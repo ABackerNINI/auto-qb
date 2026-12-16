@@ -22,9 +22,9 @@ steps:
   evidence: '批次C: relocate_forward.py 建正向边界(setLocation唯一端口issue_set_location+建链原语+纯helper+EffectReceipt/apply), exec内4处字面setLocation全改走唯一端口(逐字等价AST守阵), forward不import units/exec/judge/reverse; 评审1major(at_doc幂等承诺过度->删参数由调用方判)+2minor(实参逐字守阵+目录别名分支用例)已修; 对拍132passed/越界0, test.full 7835passed/8skipped/覆盖99%'
   updated: 2026-12-17 00:57
 - id: reverse
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '批次D: relocate_reverse.py 建反向边界(5纯函数verbatim搬出remove_links/unlink_account_files/rollback_links/chain_purge/cost_confirm_gate + rollback/unlink->ReverseReceipt), exec四处函数体改薄壳保monkeypatch拦截; 不import units/exec/judge/forward; 三证明偏差如实按账守卫未硬造proofs; 评审1minor(unlink入口零覆盖)已补; 对拍150passed+forward11passed越界0, test.full 7847passed/8skipped/覆盖率99%'
+  updated: 2026-12-17 02:02
 - id: flow
   state: open
   evidence: ''
@@ -72,5 +72,10 @@ events:
   step: forward
   from: open
   to: done
+- time: 2026-12-17 02:02
+  command: kb.step
+  step: reverse
+  from: open
+  to: done
 hold: ''
-checksum: cf73d280f9786af6be6b04ebe91e87fbb02d065ba673658867f3457356cc6f61
+checksum: 14d21c4bff6811eac2850b63463b908ac64b53b8a71c31cec8b80cf204123dd5

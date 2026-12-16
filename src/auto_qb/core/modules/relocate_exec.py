@@ -45,6 +45,20 @@ from .relocate_forward import (
     plan_files,
     verify_member_state,
 )
+# 方案一 P1(批次D): 反向副作用边界。本模块反向动作改为薄委托到 relocate_reverse 的
+# 同一函数对象 / 薄方法壳(旧调用路径/monkeypatch 面零改动); reverse 只依赖 model/infra,
+# 不回依 exec/units/judge/forward, 与 forward 互不 import。
+from .relocate_reverse import (
+    CANCEL_GUIDE,
+    ReverseReceipt,
+    chain_purge,
+    cost_confirm_gate,
+    remove_links,
+    rollback,
+    rollback_links,
+    unlink,
+    unlink_account_files,
+)
 
 _DAEMON_MODULE = "auto_qb.tools.recycle_daemon"  # S3 回收 daemon 拉起目标(与 _spawn 同款 detached)
 
@@ -828,49 +842,20 @@ class ExecMixin:
         guard_self_link(link, target, ru._norm)
 
     def _rollback_links(self, job: RelocateJob, built: Iterable[str]) -> int:
-        """建链失败回滚: 按 plan 全量链接清单清理(含崩溃窗口孤儿), 不止已落账条目
+        """建链失败回滚: 薄委托 reverse.rollback_links(零行为变化, 保留 self 方法拦截点)
 
-        issue 26-11-08-1608: 建链与落账间崩溃窗口会在盘上留下「已建成、账上无」的孤儿
-        链接, 旧实现只删 built(账面条目 + 本拍已建/已遇), 本拍没走到位的孤儿清不掉 ——
-        此后每轮 ACT_REBUILD 撞 FileExistsError 直至 attempts 耗尽 rebuild_exhausted。
-        这里按 plan 文件表(dir_alias 形态 = 目录别名位)重扫全量链接位: 命中链接且
-        (本拍账面条目 或 恰指向本 job 目标(alias_points_to, 与建链幂等探测同一单点))
-        = 我们建的, 一并删; 指向别处 = 真冲突外来链接, 保守默认不动(黄金法则 2, 不删
-        别人的链接, 留给报错路径/人工)。单条失败只告警继续(残余交下一次对账), 返回
-        实际删除条数。
+        零成本语义不变(不搬数据、不下发 setLocation); 全量链接位重扫/崩溃孤儿清理/
+        指向别处保守不动/账面兜底的完整逻辑逐字落在 reverse.rollback_links, 本壳只按
+        调用期 self 解析注入 scope_rel/plan_files/native/alias_fs 四个依赖。
         """
-        plan = job.plan or {}
-        if plan.get("form") == ru.FORM_DIR_ALIAS:
-            rels = [self._scope_rel(job)]
-        else:
-            rels = [rel for rel, _size in self._plan_files(job)]
-        built_set = {p for p in (built or ()) if p}
-        removed = 0
-        seen = set()
-        for rel in rels:
-            p = self._native(job.src, rel)
-            if p in seen:
-                continue
-            seen.add(p)
-            try:
-                if alias_fs.alias_kind_of(p) is None:
-                    continue
-                if p not in built_set and not alias_fs.alias_points_to(p, self._native(job.dst, rel)):
-                    continue  # 指向别处 = 不是本 job 的链接, 不删(保守默认)
-                alias_fs.remove_alias(p)
-                removed += 1
-            except Exception as e:  # noqa: BLE001 - 单条失败继续(残余交下一次对账/重建)
-                logger.warning(f"relocate | job {job.job_id}: 回滚删链接失败({p}): {e}")
-        # 账面兜底: built 里不在 plan 清单上的条目(plan 不随生命周期变, 理论不出现)也清掉
-        # —— 旧实现保证删净 built, 这里不回退该保证。
-        for p in built_set - seen:
-            try:
-                if alias_fs.alias_kind_of(p) is not None:
-                    alias_fs.remove_alias(p)
-                    removed += 1
-            except Exception as e:  # noqa: BLE001 - 单条失败继续
-                logger.warning(f"relocate | job {job.job_id}: 回滚删链接失败({p}): {e}")
-        return removed
+        return rollback_links(
+            job,
+            built,
+            scope_rel_of=self._scope_rel,
+            plan_files_of=self._plan_files,
+            native_of=self._native,
+            afs=alias_fs,
+        )
 
     def _penetration_ok(self, job: RelocateJob) -> bool:
         """穿透校验: 经**原路径**逐文件 stat, 大小一致(§4.1)(薄委托 forward)"""
@@ -2189,116 +2174,26 @@ class ExecMixin:
     # ---------- S1b 整链清理单元(D5, 计划 26-11-15-2340 §03.2/D5) ----------
 
     def purge_terminal_chain(self, job_id: str) -> list:
-        """终态 job + 其整条上游链的清理基元(D5: 整链一个清理单元, 随新任务整链消亡)
+        """终态 job + 其整条上游链的清理基元: 薄委托 reverse.chain_purge
 
-        单活模型的清理关系: 新任务账上 plan.inherited 的 job_id 即链上游 —— 清理一个终态
-        job 时, 递归沿 inherited 上溯, 全部 superseded 前任一并带走(账 + journal + spec
-        三面同删; **先 spec 后 journal**: spec 是 daemon 的发现面(扫 *.spec.json), 先撤
-        发现面再撤相位投影, 任一中间态都不会让 daemon 把无主账当活账改写)。
-
-        守卫(黄金法则 2, 保守默认):
-        - 头部必须存在且已是终态(在途账无清理入口, D5);
-        - 头部带恢复确认挂账(resume_pending 非空)缓行 —— 挂账是「需手动恢复」的常驻提示态,
-          整链删除会把挂账/resuming 登记/前端余量行一起静默带走(评审 major-2); 挂账闭合
-          后可再清;
-        - 上游只带走 PHASE_SUPERSEDED 前任 —— done/failed/cancelled 记录不属「随新任务
-          整链消亡」的移交历史, 保留(分级保留/清空历史是 S3 面);
-        - I1 引用保护(比任务口径「活任务引用不可清」更保守): 任一候选仍被**保留账**
-          (不在本次候选集内的任何账, 活或终)的 plan.inherited 引用则该候选及其上游一并
-          缓行 —— 终态账的移交条目同为有效引用, 强删会让引用方悬空失主; 引用它的账若
-          随后被清理, 下一次调用自然补清。
-
-        返回实际清除的 job_id 清单(含头部; 空清单 = 头部不存在/在途/被守卫缓行)。
-        消费面(S3 已接线, 计划 26-11-15-2340 §03.4/D3): prune_success_history(done 滚动
-        保留)与 relocate_clear_history(「清空历史」按钮)直接调用本基元。
+        守卫全称(终态头部 / resume_pending 挂账缓行 / 只带走 superseded 前任 / I1 引用保护)
+        与账+journal+spec 三面同删逐字落在 reverse.chain_purge; 本壳只按调用期 self 解析
+        注入 jobs/data_dir/unlink/persist/publish 五个依赖, 返回清单语义不变。
+        消费面(S3 已接线): prune_success_history 与 relocate_clear_history 照旧调本基元。
         """
-        data_dir = self._data_dir()
-        head = self._jobs.get(job_id)
-        if head is None or not head.is_terminal:
-            return []
-        if head.resume_pending:
-            # 挂账缓行(评审 major-2): 恢复确认账非空 = 「需手动恢复」的常驻提示态
-            # (穷尽后余量挂账, resuming 派生让路查询与前端余量行都消费它)—— 整链删除
-            # 会把挂账/让路面/前端余量行一起静默带走, 与 Q11「批量搬迁不得冲掉失败账」同一
-            # 精神; 挂账闭合(_reconcile_resume_pending 确认/闭账)后再清自然放行。
-            logger.info(
-                f"relocate | 整链清理: job {job_id} 仍带恢复确认挂账({len(head.resume_pending)} 个成员"
-                "待恢复), 缓行不清 —— 挂账闭合后可再清"
-            )
-            return []
-        # 沿 inherited 上溯收集候选(头部 + 全部可达的 superseded 前任; 坏形条目跳过)
-        candidates = {job_id: head}
-        frontier = [head]
-        while frontier:
-            cur = frontier.pop()
-            for entry in cur.inherited:
-                uid = entry.job_id
-                if not uid or uid in candidates:
-                    continue
-                up = self._jobs.get(uid)
-                if up is None or up.phase != ru.PHASE_SUPERSEDED:
-                    continue  # 非移交历史(不存在/已是其它终态): 不属整链消亡面, 保留
-                candidates[uid] = up
-                frontier.append(up)
-        # I1 引用保护: 被保留账引用的候选缓行; 被缓行候选自己引用的候选一并缓行(至不动点)
-        # —— 缓行的账还活着, 其移交条目不能指向已删记录(悬空引用); 引用被缓行候选的候选
-        # 不受牵连(它整条记录被删, 引用随记录一起消失, 不悬空)。
-        blocked = set()
-        for other_id, other in self._jobs.items():
-            if other_id in candidates:
-                continue
-            for entry in other.inherited:
-                if entry.job_id in candidates:
-                    blocked.add(entry.job_id)
-        changed = True
-        while changed:
-            changed = False
-            for cid, cjob in candidates.items():
-                if cid not in blocked:
-                    continue
-                for entry in cjob.inherited:
-                    if entry.job_id in candidates and entry.job_id not in blocked:
-                        blocked.add(entry.job_id)
-                        changed = True
-        purged = []
-        for cid, cjob in candidates.items():
-            if cid in blocked:
-                logger.info(f"relocate | 整链清理: job {cid} 仍被保留账引用(I1 保护), 本次缓行")
-                continue
-            # 证据契约(clear_journal 同款): 删除前留痕 phase/ts, 结果行删后另记
-            logger.info(
-                f"relocate | 整链清理: job {cid}(phase={cjob.phase}, updated_at={cjob.updated_at}) "
-                "即将随链清除(账 + journal + spec)"
-            )
-            if not self._unlink_account_files(data_dir, cid):
-                logger.warning(f"relocate | 整链清理: job {cid} 盘面删除失败(journal/spec), 账保留待重试")
-                continue
-            self._jobs.pop(cid, None)
-            purged.append(cid)
-            logger.info(f"relocate | 整链清理: job {cid} 已随链清除")
-        if purged:
-            self._persist()
-            self._publish_snapshot()
-        return purged
+        return chain_purge(
+            self._jobs,
+            job_id,
+            data_dir=self._data_dir(),
+            unlink=self._unlink_account_files,
+            persist=self._persist,
+            publish=self._publish_snapshot,
+        )
 
     @staticmethod
     def _unlink_account_files(data_dir: str, job_id: str) -> bool:
-        """删单账的盘面(journal + spec; 「已不在」按成功计, 幂等)
-
-        顺序钉死: 先 spec(journal 还在时 daemon 即便扫到也没有相位投影可读? 反了 ——
-        daemon 扫 spec 命中后读 journal, spec 先删 = 发现面先撤, journal 短暂残留无害);
-        再 journal。任一 OSError(非 FileNotFoundError)返回 False, 调用方保留账待重试。
-        """
-        ok = True
-        for path in (relocate_journal.spec_path(data_dir, job_id), relocate_journal.journal_path(data_dir, job_id)):
-            try:
-                os.remove(path)
-            except FileNotFoundError:
-                continue
-            except OSError as e:
-                logger.warning(f"relocate | 整链清理: {path} 删除失败({e})")
-                ok = False
-        return ok
+        """删单账的盘面(journal + spec; 「已不在」按成功计, 幂等): 薄委托 reverse"""
+        return unlink_account_files(data_dir, job_id, journal_mod=relocate_journal)
 
     # ---------- S3 终态分级保留(D3/Q11, 计划 26-11-15-2340 §03.4) ----------
 
@@ -3033,25 +2928,8 @@ class ExecMixin:
     # 其一 后果 / 其二 半途撤销警示 / 其三 手动处置推荐(查看位置/缺件/残留链接/重来)。
     # 现无前端弹窗(确认面 = 本模块两步契约的 cls=confirm 回执, 经 /api/relocate/cancel
     # 的 confirm 开关消费), 三段文案随 guide 字段结构化下发, web 级 drain 测试钉三段在位。
-    _CANCEL_GUIDE = {
-        "consequence":
-            "数据保留在当前位置, 不会搬回: 已搬到目标位置的整份/部分数据原样留在新位置, 源位置不做恢复。",
-        "halfway":
-            (
-                "半途撤销警示: 若撤销时 qB 仍在搬迁途中, 搬迁本身不会被中断, 半搬的数据留在新位置; "
-                "撤销不碰成员的下载器路径, 缺件由下载器按成员当前位置自行补下"
-                "(未完成路径改写的成员会在源位置回填), 期间该组可能短暂显示缺件/校验中, 属预期现象。"
-            ),
-        "manual":
-            [
-                "查看数据当前位置: 迁移浮窗/路径链视图显示该组当前位置, 也可在 qBittorrent 中查看该组种子的保存路径。",
-                "缺件处理: 无需人工干预, 下载器按成员当前位置自动补下(位置以 qBittorrent 中该组种子的保存路径为准); "
-                "长时间无动作时可在 qBittorrent 中对该组执行「强制重新校验」。",
-                "残留链接排查清理: 撤销只删除本任务自己建立的链接; 如源目录仍有可疑残留, 检查其中指向新位置的链接"
-                "(符号链接/硬链接), 确认没有其他种子依赖后手动删除。",
-                "如需重来: 像首次一样重新发起一次整组迁移即可(会建立新的迁移任务), 无需先清理现场。",
-            ],
-    }
+    # 三段式确认文案单点落在 reverse.CANCEL_GUIDE(逐字搬出, 同一字典对象再导出)
+    _CANCEL_GUIDE = CANCEL_GUIDE
 
     def relocate_cancel(self, job_id: str, cost_confirmed: bool = False) -> dict:
         """撤销迁移(D6 停手语义, 计划 26-11-15-2340 §03.3): 停手 + 清账 + 删除自己已建的链接
@@ -3120,15 +2998,14 @@ class ExecMixin:
         #      指向 dst 的 fastresume 而数据已回源(冻结态无人兜底); 新语义下数据就在 dst,
         #      fastresume 改写与数据位置一致, 冻结态前提消失。member_gone 不冻结的既有边界
         #      语义(卡死悬挂 job 的人工出口)随守卫退役自然豁免, 不存在误伤面。
-        if not cost_confirmed:
+        # 成本先行门薄委托 reverse.cost_confirm_gate(未确认零动作, 三段文案随 guide 下发)
+        gate = cost_confirm_gate(cost_confirmed, self._CANCEL_GUIDE)
+        if gate is not None:
             return {
-                "cls": "confirm",
+                "cls": gate["cls"],
                 "job_id": job_id,
-                "reasons": [{
-                    "gate": "cost",
-                    "text": self._CANCEL_GUIDE["consequence"]
-                }],
-                "guide": self._CANCEL_GUIDE,
+                "reasons": gate["reasons"],
+                "guide": gate["guide"],
             }
         # (旧 cancel_chain 护栏已随改道机器退役, 计划 26-11-15-2340 §03.2: 单活任务模型下
         # 同组续迁发起瞬间前任即收官终态, 「同目标在途同伴」结构性不存在; 同目标重复发起
@@ -3176,18 +3053,12 @@ class ExecMixin:
     # ---------- 链接删除与 guardian 拉起 ----------
 
     def _remove_links(self, paths: Iterable[str]) -> int:
-        """逐条删链接(非递归, 幂等); 返回实际删除条数"""
-        n = 0
-        for p in list(paths or ()):
-            if not p:
-                continue
-            try:
-                if alias_fs.alias_kind_of(p) is not None:
-                    alias_fs.remove_alias(p)
-                    n += 1
-            except Exception as e:  # noqa: BLE001 - 单条失败继续(幂等重删靠下一次对账)
-                logger.warning(f"relocate | 删链接失败({p}): {e}")
-        return n
+        """逐条删链接(非递归, 幂等); 薄委托 reverse.remove_links(保留 monkeypatch 点)
+
+        三处测试按实例 monkeypatch 本方法(test_relocate_exec_verify/reconcile), 故保留
+        self 方法壳; 壳内按调用期 alias_fs 解析注入, 函数体逐字落在 reverse.remove_links。
+        """
+        return remove_links(paths, afs=alias_fs)
 
     def _data_dir(self) -> str:
         cfg = getattr(self._ctx, "config", None) if self._ctx is not None else None
