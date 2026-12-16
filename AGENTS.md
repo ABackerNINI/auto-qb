@@ -31,12 +31,12 @@
 
 - 项目定位:要上线的真实生产项目——兼容/迁移/报错文案/默认值/错误处理按生产标准评估,禁以单人项目够用为由降级(详projectbrief.md)。
 - 计划/报告:放`memory-bank/plans/`(审计/取证报告放`reports/`),一律单文件HTML、`kb.new`建;四工位边界见`memory-bank/conventions/doc-forms.md`。
-- HTML一律dark主题:规格见`memory-bank/conventions/webui.md`「HTML 文档一律 dark 主题」。
+- HTML一律dark主题:规格见`memory-bank/conventions/webui.md`。
 - 测试基线数字只写一处:权威在`memory-bank/testing/baselines/`最新切片,其余一律引用不手抄(`kb.baseline`);口径见`memory-bank/testing/baseline.md`。
 
-## 编码约束:非ASCII图形符号
+## 非ASCII图形符号(非强制)
 
-代码/配置禁emoji与图形符号,以ASCII替代;文档(.md/交付html)可用。见`memory-bank/conventions/code-style.md`。
+代码/配置符号用ASCII(文档可用);不自动检查/不强制,定期统一清理。检查:`commands run test.ascii`;规则:`memory-bank/conventions/code-style.md`。
 
 ## 黄金法则(来自设计原则,违反即破坏设计)
 

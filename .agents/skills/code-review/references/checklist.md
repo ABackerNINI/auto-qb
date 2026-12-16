@@ -18,7 +18,7 @@
 11. 保守默认: 高风险动作默认关, 只对显式配置范围生效 → 法则 2。
 12. 红线: diff 未触碰 `config.yml` / `auto-qb-data/` → AGENTS.md 红线节 + `kb.pit show prod-files`。
 13. 范围守恒: diff 无计划外文件与"顺手改" → 法则 6 + scope-guard skill。
-14. 非ASCII图形符号: 代码/配置无 emoji 与图形符号 → `conventions/code-style.md`(提交闸门 test.quick 已拦表 A 新增 —— 冻结表纯只拦新增, `tests/unit/test_ascii_symbol_guard.py`; 评审查语义面: 豁免理由/冻结递减/表 B 边界)。
+14. 非ASCII图形符号: 非强制项, 已移除提交/评审闸门, 不在评审范围(仅保留检查能力 `commands run test.ascii`, 由用户定期发起统一清理) → `conventions/code-style.md`。
 15. 测试基建: 新增测试同步 docstring"测试计划"清单; TMPDIR 约束未破坏 → AGENTS.md 测试节 + `kb.pit show tmpdir`。
 16. 真机准入: 完工功能落入真机轨两类准入 → 真机验收已做或理由已明示 → `testing/real-machine.md` §00/§06。
 

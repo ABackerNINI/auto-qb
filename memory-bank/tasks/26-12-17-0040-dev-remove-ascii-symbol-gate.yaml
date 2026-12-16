@@ -1,0 +1,15 @@
+key: dev-remove-ascii-symbol-gate
+topic: dev-remove-ascii-symbol-gate
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-17 00:40
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 移除非ASCII符号自动闸门(提交闸门+评审项), 保留检查脚本/规则/自测与 test.ascii 手工入口, 更新 AGENTS/code-style/checklist 口径
+hold: ''
+checksum: b05bf0788293c160733438640ee329afd2550e7a231bef46012b3bda3d7bbebb
