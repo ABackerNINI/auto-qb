@@ -7,9 +7,9 @@
 <title>WEB UI 删除框补入按钮在种子页失效修复(方案D 主 + ABC 对照)</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-delete-expand-partial-seedview">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-16-0041">
-<meta name="doc-updated" content="26-12-16-0048">
+<meta name="doc-updated" content="26-12-17-0212">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-16-0041-webui-delete-expand-partial-seedview.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-02-1321-perf-webui-occ-key-on-demand.html, memory-bank/plans/26-12-05-0050-plan-webui-state-delivery-overhaul.html">
 <style>
@@ -70,7 +70,7 @@
 <h1>WEB UI 删除框补入按钮在种子页失效修复(方案D 主 + ABC 对照)</h1>
 <p class="lede">本篇只回答一个「怎么修」问题: 删除框「整组一起删除(补入 x 个)」按钮在刷新后的种子页不显示, 用哪套方案修、改哪几处、每步怎么验收; A/B/C 三案作为对照写入, 不展开成独立实施路线。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-16-0041 · <b>doc-updated</b> 26-12-16-0048 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-16-0041 · <b>doc-updated</b> 26-12-17-0212 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-16 用户指令「按方案D写修改计划, 方案ABC也写入作为对照」; 依据本会话前四轮只读分析(根因链 / 四案流量对比 / 5000 种子计算复杂度实测 / 辅种页传输链)
 </div>
 
@@ -152,7 +152,15 @@
 </table>
 
 <h2><span class="no">§06</span>拍板记录</h2>
-<p class="aside">暂无 D 编号拍板结论 —— 本篇按用户「按方案D写」的指令已将 D 作为默认主线写入 §03/§04/§05, 待用户确认 Q1–Q4 后在此回填结论表(含日期), 计划再转拍板状态。</p>
+<p class="aside">结论已回填(2026-12-17) —— 用户就 §05 Q1–Q4 按推荐逐项拍板, 编号 D1–D4 固化如下, 与 §03/§04 主线一致; 计划转拍板状态。</p>
+<table>
+  <tr><th>编号</th><th>对应待定项</th><th>拍板结论</th></tr>
+  <tr><td><b>D1</b></td><td>Q1 主方案</td><td class="good">定为 D(前端 occ_key 现算), 零流量零端点; A 不采纳, B 作增强备选, C 留作分页演进</td></tr>
+  <tr><td><b>D2</b></td><td>Q2 回退索引可见性</td><td class="good">惰性方法, 不做 computed / 不被模板依赖(守「每拍计算增量 0」)</td></tr>
+  <tr><td><b>D3</b></td><td>Q3 补全路径</td><td class="good">判定 + 补全 + 展示三处同时改, 共用 occ_key 回退链</td></tr>
+  <tr><td><b>D4</b></td><td>Q4 issue 1321</td><td class="good">不复活 —— 其流量问题已被字段级改造覆盖, 本次只补判定半边</td></tr>
+</table>
+<p class="aside">拍板日期 2026-12-17; 四项均按 §05 默认(推荐)确认, 无偏离。</p>
 
 <h2><span class="no">§07</span>风险与对策</h2>
 <table>

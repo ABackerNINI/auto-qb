@@ -44,6 +44,12 @@
 3. **借道菜单状态** —— `_kbEditAct` / `_kbTorrentCmd` / `_kbTorrentToggle` 把键盘解析出的 hash **写进 `this.menu.hash`** 再调菜单绑定方法 ⇒ 键盘目标解析与菜单状态耦合, 菜单开着时 `menu.hash` 的有效性无从校验。
 4. **两套「选中展开」** —— 批量动作按 `_bulkTargets`(组 key 优先覆盖成员, 一个组算 1 个目标), 导出按 `selHashSet`(全量展开为 hash)。同一选中集合在两条路径上「N 个目标」的含义不同。
 
+### 3.1 部分组判定的权威出口与种子页 occ_key 回退(方案 D, 计划 `26-12-16-0041`)
+
+- **权威出口唯一** —— 「这批目标里哪些辅种组只被选中了一部分」的判定单点仍是 `selection.js::_partialGroupsOf`, 返回结构 `[{key, name, sel, total}]` 不变; 删除框行 / 迁移关确认框 / 迁移开披露条三处消费方共用, 不得各自再写判定。
+- **种子页 groups 缺席时的 occ_key 回退口径** —— 种子页按 `VIEW_ARRAYS` 不回 groups, `decoratedGroups`/`filteredGroups` 组面双 miss 才回退: 用惰性方法 `_occKeyGroupsIndex()` 按 `occ_key`(=组行 key 同号的 `group_key_fingerprint`)现算 `torrents` 分组补出 `{key, name, sel, total}`; 组面覆盖得住目标 hash 时**零介入**(辅种页权威数据逐字节不变)。回退索引**不得做成 computed / 不得被模板依赖**(守「每拍计算增量 0」), 只在删除交互链惰性调用; 三视图(种子/辅种/追剧)判定逐字段一致。
+- **范围守恒** —— 这是方案 D 修复(2026-12-17), 只改前端判定/补全取数; 不碰 `VIEW_ARRAYS` / `SEED_ITEM` 契约, 不新增端点/配置键, 零流量零载荷。
+
 ## 4. 触发点登记表(声明式单点)
 
 单点文件: `src/auto_qb/webui/static/shared/triggers.js`(常量 `TRIGGER_DEFS`, 经 `window.AQB_TRIGGERS.triggerDefs()` 暴露)。

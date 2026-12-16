@@ -2,7 +2,7 @@ key: webui-delete-expand-partial-seedview
 topic: webui-delete-expand-partial-seedview
 plan: memory-bank/plans/26-12-16-0041-plan-webui-delete-expand-partial-seedview.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: root-cause-confirm
@@ -22,13 +22,13 @@ steps:
   evidence: 新增 tests/unit/test_webui_seedview_partial_group_fallback.py(node 电池 5 用例30+断言覆盖四不触发/优先级/补集并集/逐字段一致/零回归/R6), 同步 _tmp_bootstrap.py 测试计划清单; 实测 test.one 5 passed, 相关电池 116 passed, test.quick 7757 passed 3 skipped
   updated: 2026-12-17 01:34
 - id: e2e-verify
-  state: open
-  evidence: ''
-  updated: 2026-12-16 00:41
+  state: done
+  evidence: '新增 tests/e2e/seedview-delete-expand-fallback.spec.mjs(桩驱动, 2 皮肤×3 用例=6 passed/34.1s, commands run dev.e2e 实跑绿): 覆盖计划 §04 四步复现(刷新后种子页组面缺席→选中同组部分成员非全选→右键删除勾删文件→补入按钮出现+补入数=选中组未选成员数之和+点按钮删除成功+bulk 提交哈希含整组=sel==total 放行)+全选反例(canExpand=false 按钮不渲染, 正反互证)+辅种页对照(gap 与种子页一致, 三视图一致)。桩驱动不进真机的依据写在 spec 头注: 依 memory-bank/testing/real-machine.md §00 准入判据, 本功能是纯前端判定逻辑(零网络/零端点/零载荷), node 电池+桩 e2e 足够, 不属 qB 真执行才成立/必须碰真文件系统两类, 观感交互归 e2e 轨'
+  updated: 2026-12-17 02:11
 - id: doc-writeback
-  state: open
-  evidence: ''
-  updated: 2026-12-16 00:41
+  state: done
+  evidence: memory-bank/conventions/webui-scope.md 新增 §3.1 回写部分组判定权威出口 selection.js::_partialGroupsOf(返回 [{key,name,sel,total}] 不变) + 种子页 groups 缺席时 occ_key 回退口径(组面双 miss 才回退/组面覆盖得住 hash 时零介入/不得做成 computed 守每拍 0/三视图判定逐字段一致/方案D 不碰 VIEW_ARRAYS/SEED_ITEM 契约); 计划 26-12-16-0041 §06 拍板回填 D1-D4(D 主案/惰性回退/判定+补全+展示三处同时改/不复活 issue 1321, 拍板日期 26-12-17, aside 改「结论已回填」); kb.check 通过(1208 HTML 零命中 + 101 task YAML checksum/事件/级联自洽)
+  updated: 2026-12-17 02:12
 events:
 - time: 2026-12-16 00:48
   command: kb.step
@@ -70,5 +70,20 @@ events:
   step: ''
   from: ''
   to: '阶段一收尾: 批首闸门(test.full覆盖率837s+kb.gate补记三步后绿), code-review开轮331行单面, 正确性评审零发现(引文检0/0 blocker0), delGroup g.count复核结论=种子页不可达按不报清单处理, 自查闭合(自查0行/基86b672decd1e)'
+- time: 2026-12-17 02:11
+  command: kb.step
+  step: e2e-verify
+  from: open
+  to: done
+- time: 2026-12-17 02:12
+  command: kb.step
+  step: doc-writeback
+  from: open
+  to: done
+- time: 2026-12-17 02:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段二收尾: e2e桩驱动6passed(2皮肤×3用例, 四步复现+正反对照+跨视图一致), webui-scope §3.1口径回写, 计划§06拍板D1-D4回填, kb.step补记e2e-verify/doc-writeback(task转Done); 机检全绿(HTML零命中/101 YAML自洽/kb.gate过); code-review单面227行零发现(检0/0 blocker0, 含跨批接缝逐项查证一致), 基1fba04c10a6e'
 hold: ''
-checksum: 2fc4eccb67f200c9e3fd9cd002e47ab977ab7249f5090476ea28a53aeab957aa
+checksum: 1311be3f7cbb2d70b7779b0dd3dc121b22bb51df883aae68db4a83ca70a87dc0
