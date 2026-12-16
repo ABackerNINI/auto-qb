@@ -104,6 +104,10 @@
 - test_publish_point_error_isolated: 单系列点计算异常不阻断其余系列, 留痕不上抛
 - test_publish_hub_publish_error_swallowed: hub 派发异常不上抛(与 notify 同纪律)
 - test_traffic_stream_put_error_counts_dropped: put 非 Full 异常同样计丢弃 + 丢弃帧占号不回收
+- test_traffic_stream_malformed_series_isolated: 畸形系列(值非点列)按 scope 隔离(issue
+  26-12-06-0302)—— 同批 global 单点 dict 触发 _abs_points AttributeError、group 成员 dict
+  触发切片 TypeError, 两种都只毁该 scope: 每订阅队列各计一次丢弃 + 占号留断档痕迹 + 不上抛,
+  迭代序在后的健康 scope 照常派帧
 
 时钟/节拍纪律: 采样轮直调 handle_traffic_sample(不经队列/到期闸门), FakeClock 逐轮推进
 恰一个生效间隔(清洁链 —— 事件口径与读侧逐位对账的前提); 整数对齐 epoch(块首 B.start
@@ -849,6 +853,53 @@ def test_traffic_stream_put_error_counts_dropped(web_env):
     mgr.web._traffic_subs["global"] = [_queue.Queue(maxsize=10)]
     mgr.web.publish_traffic_batch({"global": [{"t": 2.0, "dl": 0, "up": 0}]})
     assert mgr.web._traffic_seq["global"] == 2, "丢弃帧已占号 -> 下一帧 seq=2(断档可判定)"
+
+
+def test_traffic_stream_malformed_series_isolated(web_env):
+    """畸形系列(值非点列)按 scope 隔离(issue 26-12-06-0302): 算点列异常只毁该 scope,
+    计丢弃 + 占号留断档痕迹, 不上抛, 迭代序在后的健康 scope 照常派帧"""
+    mgr, _client = web_env
+    # 订阅序: 畸形系列在前、健康系列在后 —— 旧代码在畸形处抛出, 后者这一 tick 无帧
+    q_bad = mgr.web.subscribe_traffic_stream("global")
+    q_bad2 = mgr.web.subscribe_traffic_stream("global")  # 同 scope 第二订阅者: 丢弃按队列计
+    q_ok = mgr.web.subscribe_traffic_stream("torrent:AAA")
+    before = mgr.web.traffic_notify_dropped
+    # 单点 dict(非点列)喂进 _abs_points: 迭代出字符串键, p.get("abs") 抛 AttributeError
+    malformed = {"t": 1.0, "dl": 5, "up": 6}
+    hit = mgr.web.publish_traffic_batch({"global": malformed, "torrent:AAA": [{"t": 1.0, "dl": 1, "up": 2}]})
+    assert hit == 1, "健康 scope 照常送达 1 队列(异常未中断扇出循环)"
+    assert q_bad.qsize() == 0 and q_bad2.qsize() == 0, "畸形 scope 两个订阅队列都不派帧"
+    frame = q_ok.get_nowait()
+    assert frame["seq"] == 1 and frame["points"] == [{"t": 1.0, "dl": 1, "up": 2}]
+    assert mgr.web.traffic_notify_dropped == before + 2, "畸形 scope 每订阅队列各计一次丢弃(与队列满同口径)"
+    assert mgr.web._traffic_seq["global"] == 1, "畸形 scope 只占一个号(断档痕迹按 scope, 不按队列)"
+
+    # group 成员畸形: 成员值是 dict -> _traffic_scope_points 的 pts[:-1] 抛 TypeError
+    gk = ("grp", ("a.mkv", ))
+    gscope = "group:" + group_key_fingerprint(gk)
+    mgr.store.groups[gk] = ["BBB"]
+    q_group = mgr.web.subscribe_traffic_stream(gscope, gk)
+    q_ok2 = mgr.web.subscribe_traffic_stream("torrent:CCC")
+    before2 = mgr.web.traffic_notify_dropped
+    hit2 = mgr.web.publish_traffic_batch(
+        {
+            "torrent:BBB": {
+                "t": 2.0,
+                "dl": 3,
+                "up": 3
+            },  # 畸形成员(dict)
+            "torrent:CCC": [{
+                "t": 2.0,
+                "dl": 4,
+                "up": 4
+            }],
+        }
+    )
+    assert hit2 == 1, "group 成员畸形不阻断其后 torrent scope"
+    assert q_group.qsize() == 0, "畸形 group scope 不派帧"
+    assert q_ok2.get_nowait()["points"] == [{"t": 2.0, "dl": 4, "up": 4}]
+    assert mgr.web.traffic_notify_dropped == before2 + 1, "group 畸形成员计丢弃"
+    assert mgr.web._traffic_seq[gscope] == 1, "group 畸形 scope 占号"
 
 
 def test_publish_midnight_seal_close_matches_get(tmp_path):

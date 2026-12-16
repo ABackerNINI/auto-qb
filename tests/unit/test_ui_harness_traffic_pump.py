@@ -33,8 +33,10 @@ clock.wait_until; 取不到帧时带桩 status 全文报错(_take_frame), 不表
 - test_pump_loop_frame_reaches_subscriber: 调用边 -- 空 FastAPI app 上装探针、直调端点开真泵线程(steps=1), 订阅队列收到的那帧 scope / seq / points 即 _pump_frame 产物(载荷在调用点回退成单点 dict 即红)
 - test_pump_status_keeps_self_stopped_pump_until_stop: 自停靠档 -- steps 采满自停后 status 回 running=False + pushed=1 + last_hit=1; mode=stop 后 status 恰为 {running: False}(与旧行为一致)
 - test_pump_loop_records_publish_failure_then_clears: 失败路径 -- publish 桩首帧抛 RuntimeError(si=0.25, steps=2): 第 1 帧后 last_hit == -1 且 last_err 以 "RuntimeError: " 开头, 第 2 帧恢复后 last_err 清空、last_hit == 1
-- test_pump_frame_red_single_point_dict: characterization 测试(非契约) -- 钉 _abs_points 对单点 dict(畸形输入)上抛 AttributeError 的现状; issue 26-12-06-0302 落地时按修复层级处置: 改了 _abs_points 就改断言或删本条, 只改 publish 层则本条保留、但 e2e 开泵守卫的 last_hit === -1 判据须同步改
-- test_e2e_pump_guard_wiring_pinned: 静态接线 -- 读 tests/e2e/lib/traffic-stream.mjs 文本(正则, 对空白与行尾注释宽容; 行首锚定 + re.M + 先剥块注释(部分识字面量): 被注释掉的调用不算接线): pumpStart 函数体含 await assertPumpFirstFrameLanded(request, cfg);, 守卫 assertPumpFirstFrameLanded 函数体含 st.last_hit === -1 与 last_err: st.last_err; 失败信息指向 traffic-stream.mjs
+- test_pump_frame_red_single_point_dict: characterization 测试(非契约) -- 钉 _abs_points 对单点 dict(畸形输入)上抛 AttributeError 的现状; issue 26-12-06-0302 只改 publish 层, 本条保留(改 _abs_points 才改断言/删); 畸形载荷的上抛信号已在 publish 层被吞成 last_hit=0, e2e 开泵守卫判据已同步加「有订阅者零命中」分支(见下条)
+- test_e2e_pump_guard_wiring_pinned: 静态接线 -- 读 tests/e2e/lib/traffic-stream.mjs 文本(正则, 对空白与行尾注释宽容; 行首锚定 + re.M + 先剥块注释(部分识字面量): 被注释掉的调用不算接线): pumpStart 函数体含 await assertPumpFirstFrameLanded(request, cfg);, 守卫 assertPumpFirstFrameLanded 函数体含 st.last_hit === -1、st.scope_subs > 0 && st.last_hit === 0 与 last_err: st.last_err; 失败信息指向 traffic-stream.mjs
+- test_pump_status_reports_scope_subs: 桩 status 带出 per-scope 订阅数(issue 26-12-06-0302 守卫判据数据面)—— 本泵 scope 订阅数随订阅/退订增减, 与全 scope 总数 subs 分开报
+- test_pump_malformed_payload_last_hit_zero: publish 吞畸形系列后, 泵发单点 dict 不再得到 last_hit=-1, 而是 last_hit=0 且 scope_subs>0(有订阅者零命中 = 信号 B), 保留 last_err 空串与 pushed 计数
 """
 from __future__ import annotations
 
@@ -228,29 +230,32 @@ def test_pump_loop_records_publish_failure_then_clears(tmp_path, monkeypatch):
 
 
 def test_e2e_pump_guard_wiring_pinned():
-    """静态接线(评审 r2 F13): e2e 开泵守卫的红路径证据只在注释里, 这里把「pumpStart 必经
-    守卫」与守卫判据的字段名钉住 —— 接线被拿掉或字段名写错, 14 个开泵点会静默失守。
-    行首锚 + re.M + 先剥块注释(F14): 被注释掉的真调用(行首 //、JSDoc 带 *、块注释体裸写)
-    一律不算接线 —— 旧写法直接匹配原始文本, 注释掉 await 那行断言仍绿, 只防删行; 行尾 //
-    说明与尾逗号不碍事(不以 $ 收尾)。"""
+    """静态接线(评审 r2 F13; issue 26-12-06-0302 加零命中分支): e2e 开泵守卫的红路径证据
+    只在注释里, 这里把「pumpStart 必经守卫」与守卫两条判据的字段名钉住 —— 接线被拿掉或
+    字段名写错, 14 个开泵点会静默失守。行首锚 + re.M + 先剥块注释(F14): 被注释掉的真调用
+    (行首 //、JSDoc 带 *、块注释体裸写)一律不算接线 —— 旧写法直接匹配原始文本, 注释掉
+    await 那行断言仍绿, 只防删行; 行尾 // 说明与尾逗号不碍事(不以 $ 收尾)。"""
     src = _js_code(_read(_GUARD_MJS))
     # 匹配的必须是行首(缩进之后)的真调用, 注释里的同形文本不算; 不以 $ 收尾: 属性行加行尾
     # 注释仍是真调用, 不该红
     call_re = r"^[ \t]*await\s+assertPumpFirstFrameLanded\s*\(\s*request\s*,\s*cfg\s*\)\s*;"
     guard_if_re = r"^[ \t]*if\s*\(\s*st\s*\.\s*last_hit\s*===\s*-1\s*\)"
+    zero_hit_if_re = (r"^[ \t]*if\s*\(\s*st\s*\.\s*scope_subs\s*>\s*0\s*&&\s*"
+                      r"st\s*\.\s*last_hit\s*===\s*0\s*\)")
     err_field_re = r"^[ \t]*last_err\s*:\s*st\s*\.\s*last_err\b"
     assert re.search(call_re, _js_function_src(src, "pumpStart"), re.M), _GUARD_WIRING_HINT
     guard = _js_function_src(src, "assertPumpFirstFrameLanded")
     assert re.search(guard_if_re, guard, re.M), _GUARD_WIRING_HINT
+    assert re.search(zero_hit_if_re, guard, re.M), _GUARD_WIRING_HINT
     assert re.search(err_field_re, guard, re.M), _GUARD_WIRING_HINT
 
 
 def test_pump_frame_red_single_point_dict():
     """characterization(评审 r1 F9): 钉的是生产私有函数 _abs_points 对畸形输入「会上抛」的
-    现状, 不是契约。issue 26-12-06-0302(publish 层按 scope 吞掉畸形系列)落地时按修复层级处置:
-    改了 _abs_points(对非点列宽容) -> 改断言或删本条; 只改 publish 层 -> 本条保留, 但 e2e 开泵
-    守卫(tests/e2e/lib/traffic-stream.mjs assertPumpFirstFrameLanded)的 last_hit === -1 判据
-    须同步改(那时泵可观察的信号变成 last_hit = 0)。"""
+    现状, 不是契约。issue 26-12-06-0302 只改 publish 层(按 scope 吞掉畸形系列), _abs_points
+    未动 -> 本条保留; 畸形载荷的上抛信号在 publish 层被吞成 last_hit = 0, e2e 开泵守卫
+    (tests/e2e/lib/traffic-stream.mjs assertPumpFirstFrameLanded)已同步加「有订阅者零命中」
+    判据(见 test_e2e_pump_guard_wiring_pinned)。改了 _abs_points 才需改断言或删本条。"""
     legacy = {  # F2 前泵的旧写法: scope 下直接挂单点 dict
         _TORRENT: {
             "t": 1700000000.0,
@@ -260,3 +265,52 @@ def test_pump_frame_red_single_point_dict():
     }
     with pytest.raises(AttributeError):
         StreamMixin._abs_points(legacy[_TORRENT])
+
+
+def test_pump_status_reports_scope_subs(tmp_path):
+    """桩 status 带出 per-scope 订阅数(issue 26-12-06-0302 守卫判据数据面): 本泵 scope
+    订阅数随订阅/退订增减, 与全 scope 总数 subs 分开报 —— 守卫不能拿 subs 代替 scope_subs。"""
+    mgr = _mgr(tmp_path)
+    endpoint = _pump_endpoint(mgr)
+    q = mgr.web.subscribe_traffic_stream(_TORRENT)
+    _start(endpoint, steps=1)
+    assert _take_frame(endpoint, q)["points"] == [_POINT]
+    _join_pump()
+    st = endpoint()
+    assert st["scope_subs"] == 1, "本泵 scope 一个订阅者"
+    assert st["subs"] == 1, "全 scope 总数此刻同为 1"
+    # 另一个 scope 订阅: subs 变 2, 本泵 scope_subs 仍 1(证明两者分开报)
+    q2 = mgr.web.subscribe_traffic_stream("global")
+    assert endpoint()["scope_subs"] == 1
+    assert endpoint()["subs"] == 2
+    mgr.web.unsubscribe_traffic_stream(_TORRENT, q)
+    assert endpoint()["scope_subs"] == 0, "本泵 scope 退订归零"
+    assert endpoint()["subs"] == 1
+    mgr.web.unsubscribe_traffic_stream("global", q2)
+
+
+def test_pump_malformed_payload_last_hit_zero(tmp_path, monkeypatch):
+    """issue 26-12-06-0302 信号 B: publish 按 scope 吞掉畸形系列后, 泵发单点 dict 不再得到
+    last_hit = -1, 而是 last_hit = 0 且 scope_subs > 0(有订阅者零命中); last_err 空串,
+    pushed 照常自增 —— 对应 e2e 守卫新判据 st.scope_subs > 0 && st.last_hit === 0。"""
+    mgr = _mgr(tmp_path)
+    q = mgr.web.subscribe_traffic_stream(_TORRENT)
+    endpoint = _pump_endpoint(mgr)
+    # 桩侧把 _pump_frame 临时回退成 F2 前的单点 dict 形态(本测试内 monkeypatch, 不改文件)
+    harness = _load_script("ui_harness")
+    monkeypatch.setattr(
+        harness,
+        "_pump_frame",
+        lambda scope, t, dl, up: {scope: {
+            "t": t,
+            "dl": dl,
+            "up": up
+        }},
+    )
+    _start(endpoint, steps=1)
+    _join_pump()
+    assert not q.qsize(), "畸形帧被 publish 吞掉, 订阅队列无帧"
+    st = endpoint()
+    assert st["pushed"] == 1, "泵照常记一拍"
+    assert st["last_hit"] == 0 and st["scope_subs"] == 1, "有订阅者零命中(不再 -1)"
+    assert st["last_err"] == "", "publish 未上抛, last_err 空"

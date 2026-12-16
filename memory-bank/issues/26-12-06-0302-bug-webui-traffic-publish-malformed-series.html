@@ -9,9 +9,9 @@
 <meta name="issue-stamp" content="26-12-06-0302">
 <meta name="issue-type" content="bug">
 <meta name="doc-topic" content="webui-traffic-publish-malformed-series">
-<meta name="doc-refs" content="">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-16-0549-webui-traffic-publish-malformed-series.yaml">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="publish_traffic_batch 遇非点列系列在扇出循环中途抛异常, 同 tick 后续 scope 不派帧">
 <meta name="issue-summary" content="流量步进批量派发 publish_traffic_batch 对畸形系列(值不是点列)无防御: _abs_points 在按订阅 scope 扇出的循环中途抛 AttributeError 并上抛调用方, 迭代序在后的 scope 这一 tick 无帧; 当前唯一生产调用方自拼点列且有 try/except 兜底, 无实际故障路径, 低优先级健壮性候选。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-06-0302-bug-webui-traffic-publish-malformed-series</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-06 03:02</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
 
@@ -143,7 +143,8 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-06 03:02 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-17 — 状态 Open → Done（kb.step）</li>
+</ul>
 </section>
 
 <footer>

@@ -1,0 +1,25 @@
+key: webui-traffic-publish-malformed-series
+topic: webui-traffic-publish-malformed-series
+plan: ''
+issues:
+- memory-bank/issues/26-12-06-0302-bug-webui-traffic-publish-malformed-series.html
+status: Done
+steps_provisional: false
+steps:
+- id: verify
+  state: done
+  evidence: publish_traffic_batch 按 scope 隔离畸形系列(算点列异常只毁该 scope, 每订阅队列各记丢弃 + 占号留断档, 不上抛, 后续 scope 照常派帧); 新增 per-scope 订阅数诊断 + e2e 开泵守卫改 last_hit=0/scope_subs 判据; 三测试文件全绿, review r1 自查闭合
+  updated: 2026-12-17 00:08
+events:
+- time: 2026-12-17 00:08
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-17 00:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 正确性面 r1 发现 1 条(minor/相关, F1 src/auto_qb/webui/runtime_stream.py:242 畸形 scope dropped 只按 scope +1 与队列满逐队列口径不一致) -> 改 except 分支按 len(queues) 每订阅队列各 +1, docstring/注释同步, 测试加同 scope 双订阅者断言 before+2; 引文 1/1 逐字通过; 主 agent 自查闭合(增量 21 行 ≤100 未修 blocker 未触红线), 修后 test.one 43 passed + ASCII 绿; 核心隔离/seq 占号/e2e 守卫变更均审为正确'
+hold: ''
+checksum: 2b65687c6ae366cfebac31318b637f5f82e71972ed0335f48648e4e81593ac9e

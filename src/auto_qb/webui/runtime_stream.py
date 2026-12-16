@@ -193,6 +193,11 @@ class StreamMixin:
         with self._traffic_sub_lock:
             return sum(len(queues) for queues in self._traffic_subs.values())
 
+    def traffic_stream_scope_subscriber_count(self, scope: str) -> int:
+        """指定 scope 的流量步进订阅队列数(诊断面; e2e 泵守卫据此判「有订阅者却零命中」)"""
+        with self._traffic_sub_lock:
+            return len(self._traffic_subs.get(scope, ()))
+
     def traffic_stream_active(self) -> bool:
         """是否有任何流量步进订阅者(主循环线程调用): 采样模块据此把「差分点计算 + 派发」
         整段短路 —— 无人订阅时事件源零计算零派发(链游标照常推进, 订阅者中途加入首帧
@@ -217,6 +222,11 @@ class StreamMixin:
         seq 连续守阵)。丢弃计数 traffic_notify_dropped 可观测(notify_dropped 同款)。
         非阻塞(put_nowait), 慢消费者丢事件不 backpressure 主循环(黄金法则 5)。帧对象
         逐队列新建(隔离面: 各订阅者各得一份拷贝, 点 dict 只读共享)。
+
+        畸形系列(值非点列)按 scope 隔离(issue 26-12-06-0302): 算点列抛异常只毁该 scope,
+        计丢弃(该 scope 每订阅队列各 +1, 与队列级 except Exception 同口径) + 占号留断档
+        痕迹, 不上抛, 迭代序在后的 scope 照常派帧。「无观测回 None 不占号」(静默 = 停流)
+        是另一回事。
         """
         hit = 0
         with self._traffic_sub_lock:
@@ -224,7 +234,15 @@ class StreamMixin:
                 return 0
             groups = self._traffic_group_keys
             for scope, queues in self._traffic_subs.items():
-                pts = self._traffic_scope_points(scope, batch, groups.get(scope))
+                try:
+                    pts = self._traffic_scope_points(scope, batch, groups.get(scope))
+                except Exception:
+                    # 畸形系列(值非点列)等算点列异常: 该 scope 这一 tick 丢弃 —— 占号留
+                    # 断档痕迹 + dropped 计数(每订阅队列各记一次, 与下方队列满/put 异常
+                    # 同口径), 不上抛; 后续 scope 照常派帧
+                    self._traffic_seq[scope] = self._traffic_seq.get(scope, 0) + 1
+                    self.traffic_notify_dropped += len(queues)
+                    continue
                 if pts is None:
                     continue  # 本 tick 该 scope 无真值点: 不派帧不占号(静默 = 停流信号)
                 seq = self._traffic_seq.get(scope, 0) + 1

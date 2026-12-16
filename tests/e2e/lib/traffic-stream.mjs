@@ -72,22 +72,21 @@ export async function pumpStart(request, cfg) {
 }
 
 /**
- * 开泵守卫: 轮询 status 直到首帧已发(pushed >= 1), 仅当 last_hit === -1(publish 抛了异常)时
- * 抛 Error, 带 scope / 当时的 t / last_err —— 泵烂了在开泵这一步就红, 不再表现成各用例
- * 「等帧超时」。last_hit === 0 不判失败: publish 成功但无订阅者(帧静默丢弃), 无 SSE 连接的
- * 降级路径下开泵是合法用例。只看 pushed 不看 running: steps=1 的泵首帧即自停, 桩侧自停后
+ * 开泵守卫: 轮询 status 直到首帧已发(pushed >= 1), 两种「泵坏」信号抛 Error, 带 scope /
+ * 当时的 t / last_err —— 泵烂了在开泵这一步就红, 不再表现成各用例「等帧超时」:
+ *   (A) last_hit === -1(publish 把异常抛到调用方);
+ *   (B) scope_subs > 0 却 last_hit === 0(该 scope 有订阅者却零命中 —— issue 26-12-06-0302
+ *     publish 层按 scope 吞畸形系列后, 畸形载荷不再抛异常, 泵坏信号从 -1 变成 0)。
+ * last_hit === 0 且 scope_subs === 0 不判失败: publish 成功但无订阅者(帧静默丢弃), 无 SSE
+ * 连接的降级路径下开泵是合法用例。scope_subs 是本泵 scope 的订阅数(status 带出), 不能用
+ * subs 全 scope 总数代替。只看 pushed 不看 running: steps=1 的泵首帧即自停, 桩侧自停后
  * status 仍回末泵字段(start / stop 之后才只剩 {running: false})。
- *
- * 判据依赖(评审 r1 F6): 「泵坏」的唯一信号是 publish_traffic_batch 把异常抛到调用方。issue
- * 26-12-06-0302(publish 层按 scope 吞掉畸形系列、不上抛)落地后, 泵发畸形载荷只会得到
- * last_hit = 0, 本守卫按「无订阅者」放行, 静默形态回来 —— 届时须同步改成「该 scope 有订阅者却
- * 零命中即失败」; 这需要 status 带出 per-scope 订阅数, 现有 subs 是全 scope 总数, 不能直接拿来判。
  *
  * 反向验证(2026-12-06, 评审 r1 F7): 把 ui_harness.py 的 _pump_frame 函数体临时改回单点 dict,
  * testbed 跑 traffic-stream.spec.mjs「事件到达->渲染延迟」单例 —— 2.6s 即红(没拖到等帧超时),
- * 报错「traffic pump publish failed: {"scope":...,"t":...,"last_err":"AttributeError: 'str' object
- * has no attribute 'get'"}」出自本函数的 throw(经 pumpStart 抛出); 还原后同例转绿。覆盖到的红路径
- * 仅 last_hit === -1 这一条, 10s 轮询超时分支没有执行证据。
+ * 报错「traffic pump publish failed」出自本函数的 throw(经 pumpStart 抛出); 还原后同例转绿。
+ * issue 26-12-06-0302 落地后该畸形载荷走信号(B)(有订阅者零命中), 红路径覆盖 (B) 这条; 10s
+ * 轮询超时分支没有执行证据。
  * @param {import('@playwright/test').APIRequestContext} request
  * @param {{scope: string}} cfg
  */
@@ -109,6 +108,16 @@ async function assertPumpFirstFrameLanded(request, cfg) {
       last_err: st.last_err,
     }));
   }
+  // issue 26-12-06-0302: publish 按 scope 吞畸形系列后, 畸形载荷的 last_hit 从 -1 变 0 ——
+  // 有订阅者(scope_subs > 0)却零命中即判泵坏; 无订阅者零命中是合法降级路径
+  if (st.scope_subs > 0 && st.last_hit === 0) {
+    throw new Error('traffic pump delivered no frame to subscribers: ' + JSON.stringify({
+      scope: cfg.scope,
+      scope_subs: st.scope_subs,
+      t: st.last_t,
+      last_err: st.last_err,
+    }));
+  }
 }
 
 /** 停泵(幂等; 用例收尾不必显式调 —— ttl 自停兜底, 这里供需要精确停推时点的用例) */
@@ -121,10 +130,12 @@ export async function pumpStop(request) {
 }
 
 /**
- * 泵状态(status): {running, scope, si, steps, pushed, last_t, last_push_at, last_hit, last_err, subs}。
+ * 泵状态(status): {running, scope, si, steps, pushed, last_t, last_push_at, last_hit, last_err,
+ * subs, scope_subs}。
  * last_push_at = 末次 publish 墙钟秒(time.time) —— 渲染延迟断言的「样本落地」时刻;
- * last_hit = 末次 publish 送达的订阅队列数(0 = 无订阅者, 帧被静默丢弃; -1 = publish 抛了异常,
- * last_err 带异常摘要「类型: 消息」); subs = 订阅队列总数。泵自停(steps 采满 / ttl 到点)后末泵
+ * last_hit = 末次 publish 送达的订阅队列数(0 = 无订阅者或帧被静默丢弃; -1 = publish 抛了异常,
+ * last_err 带异常摘要「类型: 消息」); subs = 订阅队列总数; scope_subs = 本泵 scope 的订阅队列数
+ * (issue 26-12-06-0302 开泵守卫据此判「有订阅者却零命中」)。泵自停(steps 采满 / ttl 到点)后末泵
  * 字段仍可读(running=false); start / stop 之后没有在跑的泵时只剩 {running: false}。
  */
 export async function pumpStatus(request) {

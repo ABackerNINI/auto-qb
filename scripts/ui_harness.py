@@ -399,12 +399,15 @@ def _install_traffic_stream_probe(app, mgr) -> None:
         两档), 代价是事件 lastT 落后墙钟、前端 watchdog 可能重拉(该案断言面已适配)。
       mode=stop    停泵(幂等)。
       mode=status  -> {running, scope, si, steps, pushed, last_t, last_push_at, last_hit, last_err,
-                        subs};
+                        subs, scope_subs};
         last_push_at = 末次 publish 墙钟(time.time) —— 渲染延迟断言以它为「样本落地」时刻,
         与页面侧 fxBeatAt(Date.now)同主机时钟对读; last_hit = 末次 publish 送达的订阅队列数
-        (0 = 无订阅者, 帧被静默丢弃 —— hub 契约: 静默是停流信号; -1 = 末次 publish 抛了异常,
+        (0 = 无订阅者/帧被静默丢弃 —— hub 契约: 静默是停流信号; -1 = 末次 publish 抛了异常,
         last_err 带异常摘要「类型: 消息」, publish 成功即清空 —— 泵烂了查 status 一眼可见, 不再
-        只表现成用例「等帧超时」); subs = 当前流量步进订阅队列总数(排障「帧没到」第一眼)。
+        只表现成用例「等帧超时」); issue 26-12-06-0302 落地后 publish 按 scope 吞畸形系列,
+        畸形载荷的 last_hit 从 -1 变成 0 —— 开泵守卫改判「scope_subs > 0 却 last_hit == 0」
+        (有订阅者零命中 = 泵坏); subs = 当前订阅队列总数(排障「帧没到」第一眼); scope_subs =
+        本泵 scope 的订阅队列数(守卫判据, 不能用 subs 全总数代替)。
         泵自停(steps 采满 / ttl 到点)后 status 仍回末泵字段、running=False(steps=1 的泵首帧
         即自停, 开泵守卫要读到首帧结果); start / stop 清档, 之后只剩 {running: False}。
     """
@@ -490,6 +493,7 @@ def _install_traffic_stream_probe(app, mgr) -> None:
                     "last_hit": cfg.get("last_hit", 0),
                     "last_err": cfg.get("last_err", ""),
                     "subs": mgr.web.traffic_stream_subscriber_count(),
+                    "scope_subs": mgr.web.traffic_stream_scope_subscriber_count(cfg["scope"]),
                 }
         if mode == "start":
             if not (scope == "global" or scope.startswith("torrent:")):
