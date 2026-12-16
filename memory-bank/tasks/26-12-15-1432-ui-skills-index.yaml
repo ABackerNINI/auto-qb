@@ -2,7 +2,7 @@ key: ui-skills-index
 topic: ui-skills-index
 plan: memory-bank/plans/26-12-15-1432-plan-ui-skills-index.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: move
@@ -18,25 +18,25 @@ steps:
   evidence: .commands/ui-config/config.toml 已建(name=ui-config, confirmed=true, when 必填); 经 commands add --write 收录 ui-design.list(uv run python skill-dir:ui-design/scripts/list_ui_skills.py args, timeout 120, tier 2); 实跑无参 8 行、-- --grep theme 恰 1 行; ui-config 包守阵测试与 skill frontmatter 守卫全绿
   updated: 2026-12-17 05:55
 - id: scan-freeze
-  state: open
-  evidence: ''
-  updated: 2026-12-15 14:32
+  state: done
+  evidence: 'check_doc_links.py: SCAN_DIRS 增 .agents/ui-skills; FROZEN_SKILL_SUBTREES 三条带根名(ui-skills/autoclaw-design-capability/审美相关skill, skills/skill-creator, ui-skills/delivery-artifact/references/huashu-design); _skill_subtree 切 .agents 之后分量不再校验 skills; test_memory_bank_docs.py 冻结断言与扫描面用例同步且头计划同步; 红验: 新根临时坏链被报出、冻结子树坏链被跳过(临时件已删); doc.links 398 文件 0 坏链 rc=0, 搬迁直接造成的 2 处 PORTING.md 断链已修, 无历史死链需入池'
+  updated: 2026-12-17 06:36
 - id: relink
-  state: open
-  evidence: ''
-  updated: 2026-12-15 14:32
+  state: done
+  evidence: resources/ui-component-libraries/modelscope.dsv4.1flash/README.md 第 3 行相对链已改指 .agents/ui-skills/aesthetic-preset-library/SKILL.md, Test-Path 确认目标文件存在, doc.links 复跑 rc=0
+  updated: 2026-12-17 06:36
 - id: caps
-  state: open
-  evidence: ''
-  updated: 2026-12-15 14:32
+  state: done
+  evidence: scripts/check_context_caps.py SKILL_CAPS 增 .agents/skills/ui-design/SKILL.md 3000; tests/unit/test_memory_bank_docs.py 锁定期望同步 15 条; doc.caps --show-pass 实测 ui-design 566/3000 PASS, 无阻塞项无 cap 债务, rc=0
+  updated: 2026-12-17 06:36
 - id: tests
-  state: open
-  evidence: ''
-  updated: 2026-12-15 14:32
+  state: done
+  evidence: 新增 tests/unit/test_ui_design_list.py 4 用例(8 条不漏/name 与目录名一致/grep 命中与不命中/坏 frontmatter 非静默), 头 docstring 测试计划与 def 对齐; 定向 pytest 含 doc.links 守卫/skill caps 锁定/frontmatter 守卫/测试计划守卫/ascii 守卫共 25 passed, rc=0
+  updated: 2026-12-17 06:36
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-15 14:32
+  state: done
+  evidence: 'resolve 四条全绿: test.quick 7749 passed 4 skipped in 148.00s (151.2s 提权); doc.links rc=0 (398 文件 0 坏链); doc.caps rc=0 无阻塞项无 cap 债务; kb.check rc=0 (97 份 task YAML 自洽, 无占位符残留); 首跑 test.quick 因 test_memory_bank_docs.py 行号 +1 致 test_kb_pit_migrate.py::test_unresolved_ledger_matches_plan 失配, 同步 memory-bank/reports/data-pitfall-unresolved-refs.jsonl 840->841 后复跑全绿'
+  updated: 2026-12-17 06:44
 events:
 - time: 2026-12-15 14:44
   command: kb.wrap
@@ -58,5 +58,35 @@ events:
   step: list-cmd
   from: open
   to: done
+- time: 2026-12-17 06:36
+  command: kb.step
+  step: scan-freeze
+  from: open
+  to: done
+- time: 2026-12-17 06:36
+  command: kb.step
+  step: relink
+  from: open
+  to: done
+- time: 2026-12-17 06:36
+  command: kb.step
+  step: caps
+  from: open
+  to: done
+- time: 2026-12-17 06:36
+  command: kb.step
+  step: tests
+  from: open
+  to: done
+- time: 2026-12-17 06:44
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-17 06:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段2 收口: scan-freeze/relink/caps/tests/verify 五步全 done, 计划 doc-status 翻 Done; 扫描面覆盖 .agents/ui-skills 且冻结子树带根名, doc.links 398 文件 0 坏链(搬迁造成的 2 处 PORTING.md 断链已修, 无历史死链入池); ui-design cap 3000 落地; 新增 test_ui_design_list.py 4 例; test.quick 7749 passed 4 skipped in 148s, doc.caps/doc.links/kb.check 全绿'
 hold: ''
-checksum: 8a8876f7b41c1d28dadca711cad74ef2311d0cd61fce3a713ee669773e43553e
+checksum: b7b66a9ddc473e1334f14720f94551c43b65bacc9ce35d6308e90b81acb2b530

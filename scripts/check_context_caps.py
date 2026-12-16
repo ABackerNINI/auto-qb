@@ -82,6 +82,7 @@ SKILL_CAPS: dict[str, int] = {
     ".agents/skills/release/SKILL.md": 3000,
     ".agents/skills/scope-guard/SKILL.md": 1450,
     ".agents/skills/test-gap-audit/SKILL.md": 13900,
+    ".agents/skills/ui-design/SKILL.md": 3000,
 }
 
 # 阅读预算 —— 与"注入上限"不是一回事: 这些文件不被 IDE 注入, 但**指针一旦指向它们就只能整读**。

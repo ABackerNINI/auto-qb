@@ -1,6 +1,6 @@
 # PORTING — delivery-artifact(半自制: 单文件 HTML 交付物)
 
-轨道移植 runbook 单点: [memory-bank/references/PORTING.md](../../memory-bank/references/PORTING.md) —— 双场景详版/配置落点/回落语义一律以它为准, 本件不复制, 只声明本 skill 的依赖面(照实核实)。
+轨道移植 runbook 单点: [memory-bank/references/PORTING.md](../../../skills/memory-bank/references/PORTING.md) —— 双场景详版/配置落点/回落语义一律以它为准, 本件不复制, 只声明本 skill 的依赖面(照实核实)。
 
 | 依赖面 | 内容 |
 |---|---|

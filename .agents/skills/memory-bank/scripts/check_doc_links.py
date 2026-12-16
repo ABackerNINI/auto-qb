@@ -8,7 +8,7 @@
 不假定安装深度, 整目录拷走即可移植。
 
 用法(从仓库根; `<skill-dir>` = 加载 memory-bank skill 时它实际所在的目录):
-    python <skill-dir>/scripts/check_doc_links.py            # 扫 memory-bank/ · .github/ · .agents/skills/; 有坏链则退出码 1
+    python <skill-dir>/scripts/check_doc_links.py            # 扫 memory-bank/ · .github/ · .agents/skills/ · .agents/ui-skills/; 有坏链则退出码 1
     python <skill-dir>/scripts/check_doc_links.py --all      # 再扫 docs/ 与根 README
     python <skill-dir>/scripts/check_doc_links.py --quiet
 
@@ -31,14 +31,17 @@
   基线切片是"写完不改"的不可变快照(testing/baseline.md 口径段), R3 体积轮(计划 26-10-31-0534)逐字节
   原样外迁进深一层, 内部相对链接必然整体位移, 不许为过机检改写快照内容。
 - **第三方移植语料冻结**(`FROZEN_SKILL_SUBTREES`, 2026-11-29 issue 26-11-28-2317 条 10 扩围引入):
-  `.agents/skills/` 下从上游原样移植的语料子树 —— `autoclaw-design-capability/审美相关skill/` ·
-  `skill-creator/` · `delivery-artifact/references/huashu-design/`。上游文件里的相对链接指向
+  `.agents/skills/` 与 `.agents/ui-skills/` 下从上游原样移植的语料子树 ——
+  `ui-skills/autoclaw-design-capability/审美相关skill/` · `skills/skill-creator/` ·
+  `ui-skills/delivery-artifact/references/huashu-design/`。上游文件里的相对链接指向
   上游包自身结构(docs/ · apps/ · 同级 skill 等), 本仓从未存在对应文件; 与上面历史留档同一哲学,
   不改写第三方内容本身、死链不修, 整子树排除出扫描(扫了只会恒红)。上游内容更新时整目录替换,
-  排除面前缀不变。
-- 默认扫 `memory-bank/` · `.github/` · `.agents/skills/`(后两者是规则 / 规程载体, 同样有相对链接;
-  skills 面是 2026-11-29 条 10 扩围加的 —— 此前 skill 文件坏链改名 / 删件后机检恒绿); `--all` 再加
-  `docs/` 与根级 md。
+  排除面前缀不变(2026-12-15 计划 26-12-15-1432: 键改为 `.agents` 之后的分量、带根名,
+  `skills` / `ui-skills` 两个根各自成键)。
+- 默认扫 `memory-bank/` · `.github/` · `.agents/skills/` · `.agents/ui-skills/`(后三者是规则 / 规程载体,
+  同样有相对链接; skills 面是 2026-11-29 条 10 扩围加的 —— 此前 skill 文件坏链改名 / 删件后机检恒绿;
+  ui-skills 面是 2026-12-15 计划 26-12-15-1432 D7 加的 —— 搬去 ui-skills 的语料仍受坏链机检);
+  `--all` 再加 `docs/` 与根级 md。
 """
 
 from __future__ import annotations
@@ -60,30 +63,30 @@ CODE_RE = re.compile(r"`[^`\n]*`")
 # 跳过: 绝对 URL / 邮件 / 纯锚点
 SKIP_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#)")
 
-SCAN_DIRS = ("memory-bank", ".github", ".agents/skills")
+SCAN_DIRS = ("memory-bank", ".github", ".agents/skills", ".agents/ui-skills")
 EXTRA_DIRS = ("docs", )
 
-# 第三方移植语料子树(前缀相对 `.agents/skills/`, 冻结清单单点在此): 上游原样移植的语料,
+# 第三方移植语料子树(前缀相对 `.agents/`, 含根名 skills / ui-skills; 冻结清单单点在此): 上游原样移植的语料,
 # 其相对链接指向上游包自身结构(docs/ · apps/ · 同级 skill 等), 本仓从未存在对应文件 ——
 # 不改写第三方内容本身, 死链不修, 整子树排除出扫描(与 `plans/`/`reports/` 的「历史留档例外」
 # 同一哲学)。上游内容更新时整目录替换, 这份前缀清单不变。
 # 实测口径(issue 26-11-28-2317 条 10, 2026-11-29): 三子树合计 36 处上游死链。
+# 2026-12-15 计划 26-12-15-1432 D14: autoclaw 与 delivery-artifact 迁入 `.agents/ui-skills/`,
+# 冻结键随之改带根名(相对 `.agents` 的分量), 不再相对 `skills` 根。
 FROZEN_SKILL_SUBTREES: tuple[tuple[str, ...], ...] = (
-    ("autoclaw-design-capability", "审美相关skill"),  # AutoClaw 设计语料: 上游包内互链 29 处
-    ("skill-creator", ),  # 上游 skill-creator 包: SKILL.md 引包内 FORMS.md / REFERENCE.md 等 6 处
-    ("delivery-artifact", "references", "huashu-design"),  # 内置设计系统语料: 案例引 ../demos/*.mp4 1 处
+    ("ui-skills", "autoclaw-design-capability", "审美相关skill"),  # AutoClaw 设计语料: 上游包内互链 29 处
+    ("skills", "skill-creator"),  # 上游 skill-creator 包: SKILL.md 引包内 FORMS.md / REFERENCE.md 等 6 处
+    ("ui-skills", "delivery-artifact", "references", "huashu-design"),  # 内置设计系统语料: 案例引 ../demos/*.mp4 1 处
 )
 
 
 def _skill_subtree(path: pathlib.Path) -> tuple[str, ...]:
-    """`.agents/skills/` 之后的子树分量(不在其下返回空) —— 冻结前缀以此为锚, 与安装深度无关。"""
+    """`.agents/` 之后的分量(含根名 skills / ui-skills; 不在其下返回空) —— 冻结前缀以此为锚, 与安装深度无关。"""
     parts = path.parts
     if ".agents" not in parts:
         return ()
     i = parts.index(".agents")
-    if parts[i + 1:i + 2] != ("skills", ):
-        return ()
-    return parts[i + 2:]
+    return parts[i + 1:]
 
 
 def is_frozen(path: pathlib.Path) -> bool:
@@ -93,8 +96,8 @@ def is_frozen(path: pathlib.Path) -> bool:
     另含 `testing/baselines/attachments/` 的归档切片 (R3 体积轮外迁, 逐字节快照不许改写,
     内部相对链接外迁后必然整体位移) —— 同属"冻结在成文那天"的历史留档。
 
-    另含 `.agents/skills/` 下的第三方移植语料子树 (`FROZEN_SKILL_SUBTREES`): 上游相对链接指向
-    上游包内文件, 本仓从未存在; 不改写第三方内容, 整子树冻结出扫描。
+    另含 `.agents/skills/` 与 `.agents/ui-skills/` 下的第三方移植语料子树 (`FROZEN_SKILL_SUBTREES`):
+    上游相对链接指向上游包内文件, 本仓从未存在; 不改写第三方内容, 整子树冻结出扫描。
     """
     parts = path.parts
     if path.suffix == ".html" and ("plans" in parts or "reports" in parts or "issues" in parts):

@@ -31,7 +31,7 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_kb_active_issue_timeline_uses_last_status_log: 真实 issue 日志 (HH:MM + 描述 + <strong>) 末行给时间; 摘要取 lede 原文, 坏 issue-stamp 不抹掉有效 doc-updated
 - test_kb_active_without_slice_dir_still_renders_machine_zone: 无 active-context/ 目录时默认视图照常现算机器区, --check rc=0 且提示「结构校验跳过」
 - test_context_caps_hard_and_debt_split: `check_context_caps.py` 的 AGENTS.md 只在 `HARD_CAPS`、不进债务组
-- test_skill_caps_values_are_locked: `SKILL_CAPS` 14 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值)
+- test_skill_caps_values_are_locked: `SKILL_CAPS` 15 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值; ui-design 3000 为计划 26-12-15-1432 D10 新增)
 - test_skill_frontmatter_is_valid: 遍历 `.agents/skills/*/SKILL.md`, YAML frontmatter 起止标记齐、`name` 与目录同名、`description` 非空、`user-invocable` 若出现须为布尔字面量 (2026-12-15, 评审 F12)
 - test_context_caps_files_mode_wiring: `check_context_caps.py` 认 `--files`(闸门收窄方案 D) —— 非帽点传入时空组不打印、rc 0
 - test_context_caps_default_hides_pass_keeps_debt_and_warn: 命令成功静默 —— 默认无 `[PASS]`, 但债务行(含 guards.md 那条)、`[WARN]` 与汇总行照旧
@@ -42,8 +42,8 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_check_caps_only_scopes_kb_walk: `check_caps(only=)` 只算传入文件(方案 D) —— 集内报债务、集外不读不报, None=全量不变
 - test_doc_links_are_not_broken: 全库相对链接存在性 (检查器 memory-bank skill 的 `scripts/check_doc_links.py`, 2026-10-06 从根 `scripts/` 迁入)
 - test_doc_links_rejects_windows_normalized_targets: 存在性按 Linux 口径判 —— 结尾点(`kb/...`) / 大小写不符 判坏链, 本机 Windows 的路径归一化不得让它恒绿 (2026-10-11 CI 单条红的根因)
-- test_doc_links_scan_covers_agents_skills: `.agents/skills/` 在默认扫描面 —— skill 文件的相对链接改名/删件后机检不再恒绿 (issue 26-11-28-2317 条 10)
-- test_doc_links_freezes_transplanted_skill_subtrees: 第三方移植语料子树冻结排除 (`FROZEN_SKILL_SUBTREES` 三前缀钉死), 排除面外的新 skill 照常入扫 (issue 26-11-28-2317 条 10)
+- test_doc_links_scan_covers_agents_skills: `.agents/skills/` 与 `.agents/ui-skills/` 都在默认扫描面 —— skill 文件的相对链接改名/删件后机检不再恒绿 (issue 26-11-28-2317 条 10; 计划 26-12-15-1432 D7 加 ui-skills 根)
+- test_doc_links_freezes_transplanted_skill_subtrees: 第三方移植语料子树冻结排除 (`FROZEN_SKILL_SUBTREES` 三前缀带根名钉死), 排除面外的新 skill 照常入扫 (issue 26-11-28-2317 条 10; 计划 26-12-15-1432 D14)
 - test_doc_links_all_mode_collects_docs_once: `--all` 下 docs/ 只收一遍 (`EXTRA_DIRS` 与 all_dirs 分支去重), 坏链不成对; 默认面仍不含 docs/ (issue 26-11-29-2032 条 6)
 - test_doc_links_deleted_baseline_slice_is_known_dead: 指向已裁 baselines 旧切片的坏链按已知死亡跳过 (计划 26-12-11-1024 D8), 现存切片坏链照常判红
 
@@ -513,7 +513,7 @@ def test_context_caps_hard_and_debt_split() -> None:
 
 
 def test_skill_caps_values_are_locked() -> None:
-    """`SKILL_CAPS` 的 14 条键值**逐条钉死** —— cap 值被调大时全库机检恒绿, 没有第二道守卫。
+    """`SKILL_CAPS` 的 15 条键值**逐条钉死** —— cap 值被调大时全库机检恒绿, 没有第二道守卫。
 
     为什么值得单独钉 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」): cap 是上限, 调大从不报错
     (`doc.caps` 只判超限方向), 上面的分档/接线测试盯的是结构不是数值 —— 随手把 11,500 改回
@@ -544,6 +544,7 @@ def test_skill_caps_values_are_locked() -> None:
         ".agents/skills/release/SKILL.md": 3000,
         ".agents/skills/scope-guard/SKILL.md": 1450,
         ".agents/skills/test-gap-audit/SKILL.md": 13900,
+        ".agents/skills/ui-design/SKILL.md": 3000,
     }
     assert module.SKILL_CAPS == expected, (
         "SKILL_CAPS 与锁定值漂移 (计划 R5: 瘦后 cap 只紧不松; 下调 cap 须随批更新本用例):\n"
@@ -956,45 +957,62 @@ def test_doc_links_rejects_windows_normalized_targets(tmp_path: Path) -> None:
 
 
 def test_doc_links_scan_covers_agents_skills(tmp_path: Path) -> None:
-    """`.agents/skills/` 必须在**默认扫描面**内 —— skill 文件的相对链接改名 / 删件后机检不再恒绿。
+    """`.agents/skills/` 与 `.agents/ui-skills/` 必须在**默认扫描面**内 —— skill 文件的相对链接改名 / 删件后机检不再恒绿。
 
     条 10(2026-11-29): SCAN_DIRS 此前只扫 `memory-bank/` 与 `.github/`, skill 语料里的坏链
-    无人守; 扩围后默认面 = `memory-bank/` · `.github/` · `.agents/skills/`。
-    红验: 把 SCAN_DIRS 里的 ".agents/skills" 摘掉 ⇒ 本用例立刻红(坏链扫不到, broken 为空)。
+    无人守; 扩围后默认面 = `memory-bank/` · `.github/` · `.agents/skills/` ·
+    `.agents/ui-skills/`(ui-skills 根为 2026-12-15 计划 26-12-15-1432 D7 加入)。
+    红验: 把 SCAN_DIRS 里的 ".agents/skills" 或 ".agents/ui-skills" 摘掉 ⇒ 本用例立刻红。
     """
     skill = tmp_path / ".agents" / "skills" / "demo-skill"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("- 坏链 [x](../no-such-file.md)\n", encoding="utf-8")
+    ui_skill = tmp_path / ".agents" / "ui-skills" / "demo-ui"
+    ui_skill.mkdir(parents=True)
+    (ui_skill / "SKILL.md").write_text("- 坏链 [y](../no-such-ui-file.md)\n", encoding="utf-8")
 
     broken = _doc_links_module().scan_all(tmp_path)
-    assert [(n, t) for _, n, t in broken] == [(1, "../no-such-file.md")], broken
+    assert [(n, t) for _, n, t in broken] == [
+        (1, "../no-such-file.md"),
+        (1, "../no-such-ui-file.md"),
+    ], broken
 
 
 def test_doc_links_freezes_transplanted_skill_subtrees(tmp_path: Path) -> None:
     """第三方移植语料子树**冻结排除** —— 上游相对链接指向上游包内文件, 不改写第三方内容、死链不修。
 
     条 10(2026-11-29): `FROZEN_SKILL_SUBTREES` 单点钉住三个子树前缀(与「历史留档例外」同一哲学);
-    排除面之外的新 skill 照常入扫 —— 排除只兜第三方语料, 不是给首方 skill 开豁免口子。
+    2026-12-15 计划 26-12-15-1432 D14: 前缀改为 `.agents` 之后的分量并带根名(skills / ui-skills),
+    `_skill_subtree()` 不再校验 `skills`。排除面之外的新 skill 照常入扫 —— 排除只兜第三方语料,
+    不是给首方 skill 开豁免口子。
     红验: 从 FROZEN_SKILL_SUBTREES 摘掉任一前缀 ⇒ 本用例立刻红(该子树重新入扫, 上游死链暴露)。
     """
     m = _doc_links_module()
     assert set(m.FROZEN_SKILL_SUBTREES) == {
-        ("autoclaw-design-capability", "审美相关skill"),
-        ("skill-creator", ),
-        ("delivery-artifact", "references", "huashu-design"),
+        ("ui-skills", "autoclaw-design-capability", "审美相关skill"),
+        ("skills", "skill-creator"),
+        ("ui-skills", "delivery-artifact", "references", "huashu-design"),
     }, m.FROZEN_SKILL_SUBTREES
 
     third_party = tmp_path / ".agents" / "skills" / "skill-creator" / "SKILL.md"
     third_party.parent.mkdir(parents=True)
     third_party.write_text("- 上游包内文件 [x](FORMS.md)\n", encoding="utf-8")
     assert m.is_frozen(third_party), "skill-creator/ 整目录应冻结排除"
+    ui_frozen = tmp_path / ".agents" / "ui-skills" / "autoclaw-design-capability" / "审美相关skill" / "SKILL.md"
+    ui_frozen.parent.mkdir(parents=True)
+    ui_frozen.write_text("- 上游包内文件 [x](FORMS.md)\n", encoding="utf-8")
+    assert m.is_frozen(ui_frozen), "ui-skills/autoclaw-design-capability/审美相关skill/ 应冻结排除"
     assert m.scan_all(tmp_path) == [], "冻结子树不入扫描 —— 上游死链不报"
 
     first_party = tmp_path / ".agents" / "skills" / "fresh-skill" / "SKILL.md"
     first_party.parent.mkdir(parents=True)
     first_party.write_text("- 坏链 [x](NOPE.md)\n", encoding="utf-8")
     assert not m.is_frozen(first_party), "排除面外的新 skill 不冻结"
-    assert [(n, t) for _, n, t in m.scan_all(tmp_path)] == [(1, "NOPE.md")], "排除面外照常入扫"
+    ui_first_party = tmp_path / ".agents" / "ui-skills" / "theme-factory" / "SKILL.md"
+    ui_first_party.parent.mkdir(parents=True)
+    ui_first_party.write_text("- 坏链 [y](NOPE-UI.md)\n", encoding="utf-8")
+    assert not m.is_frozen(ui_first_party), "ui-skills 下首方技能不冻结"
+    assert [(n, t) for _, n, t in m.scan_all(tmp_path)] == [(1, "NOPE.md"), (1, "NOPE-UI.md")], "排除面外照常入扫"
 
 
 def test_doc_links_deleted_baseline_slice_is_known_dead(tmp_path: Path) -> None:
