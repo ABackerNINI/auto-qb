@@ -50,6 +50,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
@@ -333,6 +334,110 @@ def _meta_only_changes(files: list[Path], root: Path) -> set[Path]:
     return {rels[rel] for rel in safe}
 
 
+def _gate_base() -> str:
+    """提交闸门钉的提交前 HEAD(COMMIT_FLOW_GATE_BASE); 非法值(尤其 `-` 开头)回落 HEAD。
+
+    与 _meta_only_changes 同一口径: 只认 40 位 hex 提交哈希, 防非法值进 git argv 当选项。
+    """
+    base = os.environ.get("COMMIT_FLOW_GATE_BASE", "").strip()
+    return base if re.fullmatch(r"[0-9a-f]{40}", base) else "HEAD"
+
+
+def parse_r100_renamed_paths(name_status_text: str) -> set[str]:
+    """解析 `git diff -M --name-status` 文本, 返回其中 R100 纯重命名的【新路径】集合(posix)。
+
+    纯函数: 只做字符串解析, 不碰 git / 文件系统, 便于单测。name-status 每行形如
+    `R100<TAB>old/path<TAB>new/path`(重命名/复制类状态带两列路径, 新路径在末列); 只认状态码
+    首字母 R 且相似度恰好 100 —— R100 表示 git 判定新旧 blob 逐字相同(内容零变化、仅路径平移),
+    这类 HTML 在 HEAD 旧路径上的 v.Nu error 与新路径逐字相同, 增量闸门「改谁谁达标, 未触动的
+    存量 error 不进闸门」不涵盖纯搬家; R0xx(带修改的重命名)与 A/M/D 等单路径状态内容确有变化,
+    一律不入选、照常全查。空输入返回空集。
+    """
+    excluded: set[str] = set()
+    for raw_line in name_status_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        fields = line.split("\t") if "\t" in line else line.split()
+        status = fields[0].strip() if fields else ""
+        if len(status) == 4 and status[0] == "R" and status[1:] == "100":
+            new_path = fields[-1].strip()
+            if new_path:
+                excluded.add(new_path)
+    return excluded
+
+
+def _r100_renamed_new_paths(files: list[Path], root: Path, base: str) -> set[Path]:
+    """从本次待验文件里挑出 R100 纯重命名的新路径(内容零变化), 供 v.Nu 增量面排除。
+
+    为什么要隔离临时索引: 提交闸门在 ship.commit 暂存【之前】跑(commit.py 步骤 1 注释
+    「闸门在暂存前」); 提交前按流程 `git restore --staged .` 清空索引后, 新路径在工作区是
+    未跟踪文件, 普通 `git diff -M --name-status <base>` 只列得出旧路径的 D、看不到未跟踪的
+    新侧, 无法配对 R100。这里把 GIT_INDEX_FILE 重定向到临时索引: read-tree base 后 add -A
+    把工作区变更装进【临时索引】(不写真实 .git/index), 再 `diff --cached -M --name-status base`
+    取真实 R100 对。失败关闭: 任何 git 异常/超时/非零退出都返回空集(不豁免, 留在检查面),
+    与 _meta_only_changes 同口径。
+    """
+    if not files:
+        return set()
+    root_resolved = root.resolve()
+    rels: dict[str, Path] = {}
+    for path in files:
+        try:
+            rel = path.resolve().relative_to(root_resolved).as_posix()
+        except ValueError:
+            continue
+        rels[rel] = path
+    if not rels:
+        return set()
+    fd, tmp_index = tempfile.mkstemp(prefix="gitidx-r100-")
+    os.close(fd)
+    try:
+        os.unlink(tmp_index)  # 让 git read-tree 自建索引文件
+    except OSError:
+        pass
+    env = dict(os.environ)
+    env["GIT_INDEX_FILE"] = tmp_index
+    try:
+        for argv in (
+            ["git", "read-tree", base],
+            ["git", "add", "-A"],
+        ):
+            proc = subprocess.run(
+                argv,
+                cwd=str(root),
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
+            if proc.returncode != 0:
+                return set()
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=off", "diff", "--cached", "-M", "--name-status", base],
+            cwd=str(root),
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+        if proc.returncode != 0:
+            return set()
+        renamed_rels = parse_r100_renamed_paths(proc.stdout)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    finally:
+        try:
+            os.unlink(tmp_index)
+        except OSError:
+            pass
+    return {rels[rel] for rel in renamed_rels if rel in rels}
+
+
 def run_vnu(files: list[Path], root: Path, strict: bool, java: str, *, skip_meta_only: bool = False) -> int:
     """跑 v.Nu; 输出归一为 `仓库相对路径:行: error: 文案`; --strict 有 error 即 rc=1。"""
     if not files:
@@ -372,6 +477,22 @@ def run_vnu(files: list[Path], root: Path, strict: bool, java: str, *, skip_meta
         if not files:
             print("[ok] check_html --vnu: 本次改动全是 Vue 承载面, 无需 v.Nu")
             return 0
+    # R100 纯重命名(内容逐字未变)的新路径不进 v.Nu: 存量 error 在旧路径逐字相同, 增量闸门
+    # 「改谁谁达标」不涵盖纯搬家。仅增量开关(--skip-meta-only, 即提交闸门)启用; 默认关闭,
+    # 全库 --all 与手工 --vnu 不静默豁免。判定见 _r100_renamed_new_paths / parse_r100_renamed_paths。
+    if skip_meta_only:
+        renamed = _r100_renamed_new_paths(files, root, _gate_base())
+        if renamed:
+            files = [p for p in files if p not in renamed]
+            print(
+                f"[--] check_html --vnu: 跳过 {len(renamed)} 个 R100 纯重命名 HTML "
+                "(git 判定内容逐字未变, 存量 error 不重新判): " +
+                ", ".join(rel_posix(p, root) for p in sorted(renamed, key=lambda p: rel_posix(p, root))[:8]) +
+                (" ..." if len(renamed) > 8 else "")
+            )
+            if not files:
+                print("[ok] check_html --vnu: 本次改动全是 R100 纯重命名, 无需 v.Nu")
+                return 0
     jar = ensure_vnu_jar(root)
     cmd = [java, "-jar", str(jar), "--asciiquotes", "--errors-only", "--exit-zero-always", *[str(p) for p in files]]
     try:

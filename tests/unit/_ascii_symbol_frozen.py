@@ -97,8 +97,8 @@ def collect_files(repo_root: Path) -> list[Path]:
 
 # ---- 排除面: 整目录 (第三方设计骨架 / 参考资源, 浏览器渲染展示层, 非运行时代码) -------------------
 EXCLUDE_DIRS: dict[str, str] = {
-    ".agents/skills/delivery-artifact/references": "第三方设计骨架与参考资源: 视觉设计示例, 符号是展示内容而非本项目代码",
-    ".agents/skills/autoclaw-design-capability/审美相关skill": "第三方设计骨架: 审美 skill 的示例与模板, 非运行时代码",
+    ".agents/ui-skills/delivery-artifact/references": "第三方设计骨架与参考资源: 视觉设计示例, 符号是展示内容而非本项目代码",
+    ".agents/ui-skills/autoclaw-design-capability/审美相关skill": "第三方设计骨架: 审美 skill 的示例与模板, 非运行时代码",
 }
 
 # ---- 排除面: 整文件 (功能性数据 / 逐字镜像, 改动破坏机检语义或引用保真) ---------------------------

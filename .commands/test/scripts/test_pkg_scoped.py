@@ -3,11 +3,18 @@
 跑法: uv run pytest .commands -q --no-cov   (test.pkg 的口径)
 
 ## 测试计划
-- TestPlan   plan(): 单包 / 多包归并排序 / 引擎路径不归并为包 / --full 旗标 / 反斜杠归一 / 去重 / 裸 -- 过滤
-- TestMain   main(): 0 包 → 打可区分提示行(0 包, 跳过实跑)后 rc 0 且不起子进程
-             (issue 26-11-17-2339: 输出与「实跑通过」可区分); 单包 → pytest 目标收窄到该包;
-             --full → 转调 run.py run test.pkg; 两包 → D4 保守整跑
-             (TMPDIR 自 2026-11-02 起不再由 wrapper 注入, 由子进程 _tmp_bootstrap 自举)
+
+- test_single_pkg: plan() 单包路径归并为 ["kb"]
+- test_multi_pkgs_sorted_dedup: plan() 多包归并排序去重(doc, kb)
+- test_engine_path_is_not_a_pkg: .agents/skills/commands 引擎路径不归并为 .commands 包
+- test_full_flag: --full 旗标置 True 且仍归并同条 .commands 包
+- test_backslash_normalized_and_dedup: 反斜杠路径归一为正斜杠并去重
+- test_bare_dash_filtered: 裸 `--` 分隔符被 plan() 过滤
+- test_root_file_is_not_a_pkg: 仓库根文件(README/scripts)不归并为包
+- test_zero_pkg_prints_hint_then_rc0: 0 包打可区分提示行(0 包/跳过实跑)后 rc 0 且不起子进程
+- test_single_pkg_scopes_pytest: 单包 → 同一条 pytest 目标收窄到该包, 带 -q/--no-cov/-n
+- test_full_delegates_to_test_pkg: --full → 转调 run.py run test.pkg(引擎必整跑, 语义不变)
+- test_two_pkgs_runs_union: ≥2 包 → 同一条 pytest 跑受影响包并集(两目标都在 argv), 不再转调 test.pkg
 """
 
 from __future__ import annotations
@@ -78,8 +85,17 @@ class TestMain:
         assert pkg_scoped.main(["--full", ".agents/skills/commands/scripts/run.py"]) == 0
         assert calls[0][-2:] == ["run", "test.pkg"]
 
-    def test_two_pkgs_mean_full(self, monkeypatch) -> None:
+    def test_two_pkgs_runs_union(self, monkeypatch) -> None:
+        # 2026-12-17 D4 调整: ≥2 包不再保守转调 test.pkg 整跑, 改为同一条 pytest 跑受影响包并集
         calls: list[list[str]] = []
         self._fake_run(monkeypatch, calls)
         pkg_scoped.main([".commands/kb/a.py", ".commands/doc/b.py"])
-        assert calls[0][-2:] == ["run", "test.pkg"]
+        assert len(calls) == 1
+        argv = calls[0]
+        # 直接调 pytest(不是转调 run.py run test.pkg)
+        assert argv[:3] == ["uv", "run", "pytest"]
+        assert ".commands/doc" in argv and ".commands/kb" in argv
+        assert argv[3:5] == [".commands/doc", ".commands/kb"]  # plan() 排序去重后的目标顺序
+        assert "-q" in argv and "--no-cov" in argv and "-n" in argv
+        assert "test.pkg" not in argv
+        assert argv[-2:] != ["run", "test.pkg"]

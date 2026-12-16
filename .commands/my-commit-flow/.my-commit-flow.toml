@@ -74,15 +74,20 @@ generated_regen_cmd = "python <skill-dir:memory-bank>/scripts/gen_all.py"
 match = ["src/*", "tests/*"]
 # ! 不在这里抄命令 —— 走 `commands` 引擎的 `dev.fmt`(yapf 只在包里定义一处)。
 #   改动清单由预检算(它才是"本次改了哪些文件"的权威), 经 `<changed:>` 展开后当 `<args>` 传给 task。
+#   2026-12-16: 展开面收窄为只喂 src/ 与 tests/ 下的 .py(与本闸门 match 同口径)。原先的
+#   `<changed:*.py>` 走 fnmatch 语义, `*` 跨 `/`, 会把搬进 .agents/ui-skills/** 的第三方语料
+#   也交给 yapf -i 就地改写(零改写的搬运件被打成 R0xx); 两条 run 各自独立展开, 一侧零匹配只跳
+#   那一条, 另一侧照跑。
 # WARN: 2026-10-08: yapf 的语法缓存目录 `%LOCALAPPDATA%\Google\YAPF\Cache` 不在 agent 沙箱白名单里
 #   —— 每次跑都会刷一批被拒的临时 pickle(判据见 kb.pit show sandbox-tool-cache-cpu)。
 #   实测**多数时候仍能在 <1s 内正常跑完**, 但当天确实观察到过挂死(100% 单核 + 持续写磁盘):
 #   故 timeout 收到 60s, 且引擎超时点会**杀整棵进程树**(不再是留孤儿继续烧)。
 #   彻底消除: 把该缓存目录加进沙箱白名单(Settings -> Permission & Approval)。
-run   = ["python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:*.py>"]
+run   = ["python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:src/**/*.py>",
+         "python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:tests/**/*.py>"]
 auto  = true
 timeout = 60
-note  = "格式化: 只碰本次改过的 py 文件(经 commands 引擎调 dev.fmt); timeout 60s 是给 yapf 沙箱缓存问题兜底"
+note  = "格式化: 只碰本次改过的 src/ 与 tests/ 下 py 文件(经 commands 引擎调 dev.fmt); timeout 60s 是给 yapf 沙箱缓存问题兜底"
 
 [[gates]]
 match = ["src/*", "tests/*"]
@@ -143,19 +148,20 @@ note  = "ASCII 检查脚本自测按测试文件命中: 改守阵或冻结数据
 # ! 这些脚本测试**不在 pytest 的 testpaths(tests/) 里** —— 不挂这条就永远没人跑,
 #   等于"改了包却没有任何机检消费"(实测: 一条与 rebase 禁令相撞的旧文案在包里躺了很久)。
 # 2026-11-01 起按包收窄(计划 26-11-01-0434 方案 C): 一条拆两条 —— 改包文件由 test.pkg.scoped
-# 按 <changed:> 归并受影响包, 单包只跑该包、≥2 包保守整跑(D4); 引擎目录(.agents/skills/commands/)
-# 改动走第二条 --full 整跑(引擎测试贴着引擎放, 改引擎永远全跑)。TMPDIR/写法配方单点仍在
-# test 包(wrapper 内置), 这里不抄第二份。test.pkg 本体保留: 手工整跑 + scoped --full 的转调目标。
+# 按 <changed:> 归并受影响包, 单包只跑该包、≥2 包跑受影响包并集(2026-12-17 用户授权调整 D4:
+# 旧「≥2 包保守整跑」在套件 154→956 例、空载 -n8 整跑 1072s 后撞 600s 闸门, 改为并集, 不 skip/xfail);
+# 引擎目录(.agents/skills/commands/)改动走第二条 --full 整跑(引擎测试贴着引擎放, 改引擎永远全跑)。
+# TMPDIR/写法配方单点仍在 test 包(wrapper 内置), 这里不抄第二份。test.pkg 本体保留: 手工整跑 + scoped --full 的转调目标。
 match = [".commands/*", ".agents/skills/commands/*"]
 run   = ["python <skill-dir:commands>/scripts/run.py run test.pkg.scoped -- <changed:.commands/**>",
          "python <skill-dir:commands>/scripts/run.py run test.pkg.scoped --full -- <changed:.agents/skills/commands/**>"]
 auto  = true
-# 聚合语义闸门: test.pkg.scoped 要按**完整**包集合决定「受影响包 ≥2 → 整跑」, 拆成多片会让
+# 聚合语义闸门: test.pkg.scoped 要按**完整**包集合归并受影响包(≥2 包跑并集), 拆成多片会让
 # 每片各自重算(单包结论被当成全局结论), 且多片 pytest -n 8 会在同一资源池并发。故不分片,
 # 展开后超单条上限即 STOP(缩小本次提交范围)。
 shard = false
-timeout = 600
-note  = "包与引擎的脚本测试: 改哪个包跑哪个包(≥2 包/引擎改动保守整跑) —— test.pkg 本体保留给手工整跑与 scoped 的 --full 转调; timeout 300→600(2026-11-28: 环境2 提交闸门连跑负载下 pkg.scoped 实测 >300s 被杀, 独立 249.5s, 600≈2.4x 余量)"
+timeout = 1800
+note  = "包与引擎的脚本测试: 改哪个包跑哪个包(单包只跑该包; ≥2 包跑受影响包并集, 2026-12-17 D4 调整; 引擎改动 --full 整跑) —— test.pkg 本体保留给手工整跑与 scoped 的 --full 转调; timeout 300→600(2026-11-28 历史)→1800(2026-12-17 用户授权: 2026-12-16 ship 该闸门 600.5s 超时被杀, 套件 154→956 例; 并集 .commands/my-commit-flow+.commands/test 2026-12-17 空闲门控(180s 全局零窗触发, ext=0) -n8 实测 pytest 599.6s/外钟 601.9s, 427 passed+6 subtests; gate 经 uv run 另加少量 launcher 开销, 1800 与 test.pkg/test.full 同档)"
 
 [[gates]]
 match = ["memory-bank/*"]

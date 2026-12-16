@@ -518,7 +518,8 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
     - 默认 `allow_shard = True` = **逐文件检查类**闸门(`<changed:>` 只是把一组文件喂给同一次检查,
       拆开跑与合跑语义等价, 如 timekit / check_html / check_command_drift --files)。
     - 配置里标 `shard = false` = **聚合语义**闸门: 一次调用要看到**完整**文件集合才能判
-      (如 `test.pkg.scoped -- <changed:.commands/**>` 要按全局包集合决定「≥2 包整跑」,
+      (如 `test.pkg.scoped -- <changed:.commands/**>` 要按全局包集合决定「≥2 包并集」
+      —— 2026-12-17 D4 调整: ≥2 包改跑受影响包并集、不再转调 test.pkg 整跑;
       拆片会逐片重算、语义失效且多片 pytest -n 8 同池并发)。这类闸门展开后超限**直接
       ExpandError STOP**, 不分片、不截断、不降级。
     """

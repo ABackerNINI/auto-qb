@@ -6,9 +6,7 @@
 # (禁静默降级); 坏 TOML -> fail-fast 不回落; 显式空列表 = 合法配置(不回落不提示)。
 
 [exclude]
-# 收编自脚本硬编码 EXCLUDED (2026-11-17 S9)。体积型包: 单个目录内含 193 个嵌套
-# SKILL.md(设计预设), 挂载成本高, 不排除会把 213 条技能挤进系统提示上下文。
-# (曾有的完整副本 autoclaw-design-capability_noqa 2026-09-20 已删除, 故不在此列。)
+# 已迁 ui-skills, 留作防回迁
 names = ["autoclaw-design-capability"]
 
 [link_targets]

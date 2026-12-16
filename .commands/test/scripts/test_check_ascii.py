@@ -34,9 +34,9 @@ def test_normalize() -> None:
 def test_eligible_files_excludes_red_line_config() -> None:
     full = set(w.eligible_files(None))
     assert "config.yml" not in full, "红线产品配置不纳管"
-    assert not any(p.startswith(".agents/skills/delivery-artifact/references") for p in full)
+    assert not any(p.startswith(".agents/ui-skills/delivery-artifact/references") for p in full)
     # 排除的是「审美相关skill」子目录, 不是整个 capability 包 —— 断言对齐 EXCLUDE_DIRS 逐条。
-    assert not any(p.startswith(".agents/skills/autoclaw-design-capability/审美相关skill") for p in full)
+    assert not any(p.startswith(".agents/ui-skills/autoclaw-design-capability/审美相关skill") for p in full)
 
 
 def test_eligible_files_intersects_changed() -> None:

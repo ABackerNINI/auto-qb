@@ -1,11 +1,14 @@
 """test_gate_timeouts 测试计划: 闸门链 timeout 值级守卫。
 
-守什么: 闸门链 timeout 经用户授权抬档后(ship.commit / ship.gate 1200; test.quick 1200;
-test.full 1800, 26-12-06 闸门改跑带覆盖率 full 时由 900 抬到 1800), 静默回落会让闸门假红。此前 tests/ 与
-scripts/ 无任何断言读这些配置 —— 静默回落 1200→900 可全绿过闸(多 clone 并发机载下闸门会
+守什么: 闸门链 timeout 经用户授权抬档后(ship.commit / ship.gate 1800[2026-12-17 授权, 由 1200 再抬];
+test.quick 1200; test.full 1800, 26-12-06 闸门改跑带覆盖率 full 时由 900 抬到 1800), 静默回落会让闸门假红。
+此前 tests/ 与 scripts/ 无任何断言读这些配置 —— 静默回落 1200→900 可全绿过闸(多 clone 并发机载下闸门会
 重新开始假红, 见 kb.pit show multi-clone-gate-load)。本守卫把
 「改动必过守卫」的意图(B1-b test_skill_caps_values_are_locked 先例)铺到闸门链 timeout:
 后续每次授权调整随批更新本文件期望值, 调整行为在 diff 里可见。
+
+2026-12-17 授权: ship.commit / ship.gate 1200→1800 —— test.pkg / test.pkg.scoped 闸门各自抬到 1800
+(套件 154→956 例, 空载 -n8 整跑 1072s), ship 照搬全部 auto 闸门, 必须与闸门上限同档, 否则嵌套闸门先被截。
 
 ## 测试计划
 
@@ -24,10 +27,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# 授权链期望值(2026-11-29 用户授权): 每次调整闸门链 timeout 须随批更新本 dict。
+# 授权链期望值(2026-11-29 首次授权; 2026-12-17 ship.commit/ship.gate 1200→1800):
+# 每次调整闸门链 timeout 须随批更新本 dict。
 EXPECTED: dict[str, int] = {
-    "ship.commit": 1200,
-    "ship.gate": 1200,
+    "ship.commit": 1800,
+    "ship.gate": 1800,
     "test.quick": 1200,
     "test.full": 1800,
 }

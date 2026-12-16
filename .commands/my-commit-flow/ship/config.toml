@@ -12,7 +12,9 @@ script = "commit.py"
 pin    = true
 # timeout 600→1200(2026-11-29 用户授权): 环境负载下 test.quick 实测 365~480s(此前批次约 230s),
 # 闸门总耗时 606.8s 两次压过默认 600 被截; 仓库状态验证无损, 本任务体量已非 600s 甜点。
-timeout = 1200
+# timeout 1200→1800(2026-12-17 用户授权): test.pkg / test.pkg.scoped 闸门各自抬到 1800(套件 154→956 例,
+# 空载 -n8 整跑 1072s), ship.commit 照搬全部 auto 闸门, 必须与闸门上限同档, 否则嵌套闸门先被自身超时截杀。
+timeout = 1800
 when   = "用户显式说「提交」：闸门 + 暂存 + 提交 + 内部同步(提交先行, 树净 rebase 恒可自动) + 核 ref + 内联推送，全程静默"
 note   = "零参数 = 全量提交本次改动(红线照拦); 结果行「提交推送成功 <hash>」(提交 + 内联推送均已核验; 未推送各出口仍报「提交成功 <hash>(未推送)」), 上面是本次真发生的 HEAD 改写步骤行(同步 rebase / 闸门 amend, 带 旧hash→新hash); 推送未完成(含提交后同步冲突/断网)不改退出码, 补跑 ship.push; 消息缺省读 <root>/.git/COMMIT_MSG_AI.txt(消费即删; 与 HEAD 消息一致的残留入口即删并拒跑); 拒 -A / . / *"
 doc    = "references/pipeline.md"
@@ -26,7 +28,8 @@ doc    = "references/pipeline.md"
 [tasks."ship.gate"]
 script = "gate.py"
 # timeout 600→1200(2026-11-29 用户授权): 同 ship.commit, 闸门实测 606.8s 被默认 600 截。
-timeout = 1200
+# timeout 1200→1800(2026-12-17 用户授权): 同 ship.commit, 照搬全部 auto 闸门(含 test.full / test.pkg.scoped 各自 1800 档)。
+timeout = 1800
 when   = "评审批次批首闸门: sync 后开轮前必跑一次(复评轮免跑), 闸门绿才开轮"
 note   = "结果行: 「闸门全绿: 命中 G 条...」(贴进评审记录) / 「树净, 无闸门可跑」 / 失败一行+逐条明细(预跑是诊断面, 一次看全一轮修完); 清单单点 .my-commit-flow.toml 照搬全部 auto 闸门; **闸门凭据复用(26-12-01 计划 D11)**: gate 与 commit 对称读写按闸门粒度内容指纹凭据, 同指纹+TTL 3h+上次绿则复用(显式标记「闸门复用 R 条」), 跑红清凭据, 复用不刷新时间戳; --no-gate-reuse 强制全闸门真跑; 这条取代 26-11-11 D3 的「双跑不缓存」(D3 当时否决的是 changed_extra 启发式缓存的静默红面, 本方案用精确内容指纹+fail-closed 规避); review.trace 仅消息文件存在才跑否则略过行(when_message), 跑出 rc=3(待评审: 消息尚无任何评审主张)降级待办行不拦 —— 评审后闭合, commit 照拦(2026-11-19 鸡生蛋收口); 红线/warn 只打 WARN 不拦 [原 when] 评审批次 pack 前置(code-review skill): sync 之后、pack 之前跑一次 —— 让 review 评到的树已是闸门绿(计划 26-11-11-0408); 红必修完重跑绿才 pack; 凡 pack 必前置(复评轮/接缝终审不豁免)。非评审提交(纯生成物/记账)可选, commit 闸门兜底"
 doc    = "references/pipeline.md"
