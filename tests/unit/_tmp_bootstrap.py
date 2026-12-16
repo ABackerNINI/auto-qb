@@ -36,6 +36,7 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 - tests/e2e/traffic-fx-frames.spec.mjs: 流量图三症状像素/指令级钉(轴刻度随 L0 同量滑移 /
   每轨尾线与辉光末段唯一, 静止拍辉光回 n-1 / rewin 数据一次落地且显示锚一格滑入有 >2px 中间帧 /
   hidden->visible 同 seq 回场收口 redraw 且零残留 rAF)
+- tests/unit/test_webui_seedview_partial_group_fallback.py: 种子页 groups 缺席时删除框部分组回退 node 电池 (方案 D: occ_key 惰性索引 / 四不触发 / _findGroup 合成最小组与权威优先级 / _delExpandHashes 补集 / _deleteView 与辅种页逐字段一致 / 辅种页零回归)
 """
 from __future__ import annotations
 

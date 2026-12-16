@@ -10,17 +10,17 @@ steps:
   evidence: '前四轮只读分析已钉死根因链 G1-G6: VIEW_ARRAYS[torrent] 不回 groups、_partialGroupsOf 只走 decoratedGroups、canExpand 依赖 hasPartial、补全路径 _findGroup 同样失效; 5000 种子微基准与四案流量对比见本计划 §02/§03'
   updated: 2026-12-16 00:48
 - id: partial-groups-fallback
-  state: open
-  evidence: ''
-  updated: 2026-12-16 00:41
+  state: done
+  evidence: selection.js 新增惰性 _occKeyGroupsIndex(按 occ_key 分组 torrents, 非 computed/不进模板/不写状态), _partialGroupsOf 组面与回退共用 judge 判据, 组面覆盖不住目标 hash 才回退; 返回结构 [{key,name,sel,total}] 与四不触发口径不变; 种子页 groups=[] 出判定
+  updated: 2026-12-17 01:34
 - id: expand-hash-fallback
-  state: open
-  evidence: ''
-  updated: 2026-12-16 00:41
+  state: done
+  evidence: _findGroup 组面双 miss 时按 occ_key 合成最小组(key/name/members[{hash}]/virtual:false), decoratedGroups>filteredGroups>occ_key 回退优先级不变; delete_flow.js 8 处消费点(96/135/193/237/245/271/278/626)逐一核对已有守卫或可消费 hash, 未改文件
+  updated: 2026-12-17 01:34
 - id: unit-tests
-  state: open
-  evidence: ''
-  updated: 2026-12-16 00:41
+  state: done
+  evidence: 新增 tests/unit/test_webui_seedview_partial_group_fallback.py(node 电池 5 用例30+断言覆盖四不触发/优先级/补集并集/逐字段一致/零回归/R6), 同步 _tmp_bootstrap.py 测试计划清单; 实测 test.one 5 passed, 相关电池 116 passed, test.quick 7757 passed 3 skipped
+  updated: 2026-12-17 01:34
 - id: e2e-verify
   state: open
   evidence: ''
@@ -45,5 +45,30 @@ events:
   step: ''
   from: ''
   to: '提交前收尾: code-review 开轮(175行/正确性面)收4条发现全相关全修(F1 e2e全选判据改部分成员+F2补第三处落点_deleteView四处_findGroup+F3引用路径+F4复杂度O(N+H)), 引文检4/4 blocker0, 撤回kb.find噪音_misses.jsonl, 自查闭合收批(基f5f9b7a24092/自查9行)'
+- time: 2026-12-17 01:34
+  command: kb.step
+  step: partial-groups-fallback
+  from: open
+  to: done
+- time: 2026-12-17 01:34
+  command: kb.step
+  step: expand-hash-fallback
+  from: open
+  to: done
+- time: 2026-12-17 01:34
+  command: kb.step
+  step: unit-tests
+  from: open
+  to: done
+- time: 2026-12-17 01:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段一实施(本地分支): 派实施子智能体按方案D改 selection.js 加 occ_key 惰性回退索引 + _findGroup/_partialGroupsOf 双落点, delete_flow.js 8处消费点核对无需改; 新增 node 电池测试文件覆盖判定/补全/展示/零回归/R6; test.one 5 passed/相关电池116 passed/test.quick 7757 passed; kb.step 补记三步'
+- time: 2026-12-17 01:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段一收尾: 批首闸门(test.full覆盖率837s+kb.gate补记三步后绿), code-review开轮331行单面, 正确性评审零发现(引文检0/0 blocker0), delGroup g.count复核结论=种子页不可达按不报清单处理, 自查闭合(自查0行/基86b672decd1e)'
 hold: ''
-checksum: 40a6b50a9045788d5dba52b74bd5a4e5bb61552931fddca6890defff8855c379
+checksum: 2fc4eccb67f200c9e3fd9cd002e47ab977ab7249f5090476ea28a53aeab957aa

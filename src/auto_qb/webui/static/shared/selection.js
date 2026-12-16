@@ -548,10 +548,37 @@ window.AQB_SELECTION = {
       }
       this.toggleShowEp(s.key, sn.season, e.epKeyStr);
     },
+    /* 种子页 groups 缺席时的惰性回退索引(方案 D, 零网络/零端点/零载荷): 按 occ_key
+     * (=组行 key 同号的 group_key_fingerprint)把 this.torrents 全量平铺行分成最小组:
+     * key -> {key, name, members:[{hash}...], virtual:false}。name 取同键首行 name(后端组行 name =
+     * recs[0].name, 同口径)。只认 occ_key 这一套键空间, 不另造组标识; 未归组(null/空)
+     * 跳过。每次调用现算、不挂 computed/不进模板、不写状态字段 —— 每拍计算增量仍为 0
+     * (5000 种子全扫最坏 <1ms, 一整轮删除最多 4 次调用)。数据缺失/成员解析为空一律
+     * 静默跳过(R6), 绝不阻断正常操作。 */
+    _occKeyGroupsIndex() {
+      const idx = new Map();
+      for (const m of this.torrents || []) {
+        if (!m || !m.occ_key) continue;  // null/空 = 未归组, 兜 self:<hash> 不在此建组
+        const key = m.occ_key;
+        let g = idx.get(key);
+        if (!g) {
+          g = { key, name: m.name || key, members: [], virtual: false };
+          idx.set(key, g);
+        }
+        const hash = m.hash;
+        if (hash && !g.members.some((x) => x.hash === hash)) g.members.push({ hash });
+      }
+      return idx;
+    },
     _findGroup(key) {
       // **必须先查 decoratedGroups**(groups 的前端派生超集, 同 key): 原始组字典没有 save_path
-      // 等派生字段 —— 曾致删除确认框的保存路径恒为"—"(R03)。filteredGroups 兼容虚拟行(u-<hash>)
-      return this.decoratedGroups.find((g) => g.key === key) || this.filteredGroups.find((g) => g.key === key) || null;
+      // 等派生字段 —— 曾致删除确认框的保存路径恒为"—"(R03)。filteredGroups 兼容虚拟行(u-<hash>)。
+      // 两者都 miss(种子页刷新后 groups 按 VIEW_ARRAYS 不回)才回退 occ_key 索引合成最小组 ——
+      // 优先级不变, 辅种页的权威数据绝不被回退覆盖。
+      return this.decoratedGroups.find((g) => g.key === key)
+        || this.filteredGroups.find((g) => g.key === key)
+        || (typeof this._occKeyGroupsIndex === "function" ? this._occKeyGroupsIndex().get(key) : null)
+        || null;
     },
     /* ---------------- 部分组判定单点(计划 26-11-11-0820 S1, 拍板 D2) ----------------
      * 「这批目标里哪些辅种组只被选中了一部分」的唯一产出点: 删除确认框行(S2)/设定位置
@@ -561,22 +588,40 @@ window.AQB_SELECTION = {
      * 即列进返回 [{key, name, sel, total}]。推论: 组键整组入选不触发(组键级联全成员);
      * 成员全选不触发(选择袋自动晋升组键, 晋升面之外 sel===total 同样判非部分); 单种入口
      * 落在多成员组 = 1/N 照触发; 跨组混合只列被部分选中的组。
-     * !hash->组反向查走 decoratedGroups —— 与 _findGroup(上方)同一解析面(前端派生超集),
-     *   **不得用 filteredGroups 独走**(筛选面漏被筛掉的组, 且虚拟行混在里面)。
+     * !hash->组反向查先走 decoratedGroups —— 与 _findGroup(上方)同一解析面(前端派生超集),
+     *   **不得用 filteredGroups 独走**(筛选面漏被筛掉的组, 且虚拟行混在里面); 仅当组面
+     *   覆盖不住目标 hash(种子页 groups 按视图缺席)才回退 torrents 的 occ_key 索引。
      * !不误拦(R6 竞态哲学): 组数据缺失/成员解析为空一律静默跳过 —— 判定降级为无提示,
      *   绝不因开框到提交之间的快照变化阻断正常操作。 */
     _partialGroupsOf(keys, hashes) {
       const keySet = new Set(keys || []);
       const hashSet = new Set(hashes || []);
       const out = [];
-      for (const g of this.decoratedGroups || []) {
-        if (g.virtual) continue;  // 虚拟行(未归组命中种子)不是真实组, 无"部分"可言
+      const seen = new Set();      // 已在权威组面出现的 key, 回退不重复判
+      const faceHashes = new Set();  // 权威组面能解析到的目标 hash
+      // 判据单点: 组面与 torrents 回退共用同一段判定, 避免两套逻辑漂移。
+      const judge = (g) => {
+        if (!g || g.virtual) return;  // 虚拟行(未归组命中种子)不是真实组, 无"部分"可言
         const all = this.memberHashesOf(g.members || []);
         const total = all.length;
-        if (total <= 1 || keySet.has(g.key)) continue;  // 单成员组无部分面; 组键入选 = 整组
+        if (total <= 1 || keySet.has(g.key)) return;  // 单成员组无部分面; 组键入选 = 整组
         let sel = 0;
-        for (const h of all) if (hashSet.has(h)) sel += 1;
+        for (const h of all) {
+          faceHashes.add(h);
+          if (hashSet.has(h)) sel += 1;
+        }
         if (sel > 0 && sel < total) out.push({ key: g.key, name: g.name || g.key, sel, total });
+      };
+      const face = this.decoratedGroups || [];
+      for (const g of face) { seen.add(g.key); judge(g); }
+      // 组面覆盖得住目标 hash 时直接返回 —— 辅种页权威数据与改前逐字节一致。
+      // 种子页 groups 缺席(或快照漏组)才走 occ_key 回退, 零网络、不写状态。
+      let needFallback = false;
+      for (const h of hashSet) if (!faceHashes.has(h)) { needFallback = true; break; }
+      if (needFallback && typeof this._occKeyGroupsIndex === "function") {
+        for (const g of this._occKeyGroupsIndex().values()) {
+          if (!seen.has(g.key)) judge(g);
+        }
       }
       return out;
     },
