@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试选择与增量覆盖率闸改造计划(P1/P2)</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-selection-coverage">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-17-0154">
+<meta name="doc-updated" content="26-12-17-0154">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-17-0154-test-selection-coverage.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-selection-coverage</div>
+<h1>测试选择与增量覆盖率闸改造计划(P1/P2)</h1>
+<p class="lede">本篇只回答: 本地 <code>test.full</code> / <code>test.quick</code> 怎么改成「文件未改动就不跑」的测试选择(test selection)——映射怎么动态采集与跨 clone 共享、消费端怎么接、覆盖率闸摆在哪、兜底怎么兜;P2(增量覆盖率闸)作为独立期次带 go/no-go。不回答 e2e / real / pkg 面的提速、CI 的任何改造(CI 零改动),也不回答单模块测试怎么写。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-17-0154 · <b>doc-updated</b> 26-12-17-0154 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> grilling 会话 16 决策点用户拍板(2026-12-16/17, §06 D1–D16); 业界测试选择方案调研([附件 A](attachments/test-selection-research-industry.md)); 机制 spike 与毒源诊断([附件 B](attachments/test-selection-spike-notes.md) / [附件 C](attachments/test-selection-diag-notes.md), 原始日志在会话运行目录)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景与目标。</b>提交闸门与收尾复核的最大单点耗时是本地全量 <code>test.full</code>(当前数字见 <code>commands run kb.baseline</code>;Windows 侧数百秒量级,Linux testbed 侧千秒量级)。而闸门的 <code>test.full</code> match 面 = <code>src/* + tests/*</code>,任何一行源码改动都触发全量真跑——闸门已有的指纹复用只救「没改代码」的轮次。目标:<b>未被本次改动触达的测试文件不跑</b>,把提交闸门/收尾的常态等待压下去;CI 恒全量零改动,权威全量跑继续存在。</p>
+<p><b>做到什么程度算成(P1 验收口径):</b>①毒源测试卫生缺陷修复(§02,它是前置);②全量 contexts 健康跑落地(S1);③收益预演过闸(S2);④选择化 <code>test.full</code>/<code>test.quick</code> 消费链 + 四条兜底 + 守卫机检全部落地(S3–S6)。</p>
+<p><b>设计底线(不变量,每条都是拍板结果,违反即破坏设计):</b></p>
+<ul>
+<li><b>保守方向</b>(D10/D7):一切不确定性——映射缺失、hash 不符、历史改写、撞车裁决失败——退化为「多跑」或「全跑」,永不漏跑(fail-closed,与现有 <code>_gate_cache</code> 同纪律)。</li>
+<li><b>权威面不动</b>(D2):CI 恒全量零改动;裸 <code>pytest</code> 永不选择(选择只在 task wrapper 层显式开启,poka-yoke)。</li>
+<li><b>映射零手工维护</b>(D1):映射是动态采集的产物,不存在手工声明面。</li>
+<li><b>覆盖率闸语义</b>(D2/D14):闸只对全量收集面成立;选择化轮不判闸、不落基线切片、响亮声明(D12)。P2 把「偶尔判」兜回「每轮判」。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+<li><b>闸门接线现状</b>:<code>test.full</code> 是提交闸门唯一把关点(带覆盖率闸,阈值单点 <code>tests/unit/_covgate.py</code>);指纹复用(3h TTL,fail-closed)救不了「改了代码」的轮次。</li>
+<li><b>结构性冲突</b>:覆盖率闸是对全量收集面设的门槛,选择化子集必然假红——这不是工具 bug,是闸的语义;它决定了闸只能挂全量语义的轮次(D2)。</li>
+<li><b>映射路线裁决依据</b>:大半单测直接 import <code>auto_qb</code>(静态推导可行性摸底通过),但 fixture 隐式耦合 / monkeypatch / 动态 import 是静态 import 边看不见的,业界共识动态 coverage 路线可靠性更高(附件 A §3);手工声明在数百测试文件的规模下没有机器校验可兜。testmon 是唯一集齐四要素的现成插件,但引入追踪开销翻倍与黑盒风险,且本仓 <code>test.full</code> 本来就带覆盖率——动态采集的原料已经在跑(D1)。</li>
+<li><b class="wr">蛰伏毒源(诊断裁决 (c),附件 C)</b>:<code>tests/unit/test_covgate_boot.py</code> 两个用例嵌套 spawn pytest 均未清 <code>COVERAGE_FILE</code>(其中 xdist 用例还继承了 addopts 的覆盖率旗标),嵌套 pytest-cov 启动即 <code>erase()</code>,coverage 的 <code>erase(parallel=True)</code> 按 <code>cov.*</code> 通配删除共享实例根下全部 worker 数据文件。无 contexts 时 worker 数据晚建、毒蛰伏;<code>--cov-context=test</code> 即时落盘后毒显形 → 全量 contexts 5 连败(0 字节库 → <code>no such table: context</code> 级联 → xdist INTERNALERROR)。同收集面剔除毒源即全绿:半仓 3098 用例 + contexts + <code>-n 8</code> 实测 420s 全绿、per-test 上下文完整(2281 contexts / 96 万 arc)。这是 S0 必修的测试卫生缺陷,与基建无关。</li>
+<li><b>附带地雷</b>:本仓 <code>.venv/Scripts/pytest.exe</code> 的 uv trampoline 内嵌解释器路径指向兄弟 clone(workbuddy)——本仓 <code>uv run pytest</code> 实际跑的是别人的解释器+site-packages,两仓依赖版本恰好一致尚未咬人;<code>env.sync</code> 重建即修(S0)。</li>
+<li><b>机制 spike 结论(附件 B,全部实证)</b>:上下文按 nodeid 命名;公开 API <code>set_query_contexts</code> 可按上下文取行集(无需直查 sqlite);按测试文件聚合聚焦良好(test_cli.py → 8 个 src 文件);同名上下文合并 = 并集;追踪开销 A/B 在噪声内。纪律:本仓 <code>_tmp_bootstrap</code>/<code>_covgate</code> 会把覆盖率数据重定向到实例根,<b>采集跑不得手设 <code>COVERAGE_FILE</code></b>,跑完从实例根取。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>3.1 两期主线</h3>
+<table>
+<tr><th>期次</th><th>内容</th><th>交付形态</th></tr>
+<tr><td><b>P1 测试选择器</b></td><td>毒源/环境前置修复 → 全量 contexts 验证 → S0 收益预演 → 映射采集器 → 消费端(full/quick)→ 闸门与口径接线 → 守卫与撞车裁决</td><td>本计划 S0–S7 一步链,独立可交付</td></tr>
+<tr><td><b>P2 增量覆盖率闸</b></td><td>per 测试文件行集缓存进 git;选择跑带 contexts 取新鲜贡献 + 跳过测试从缓存取并集;覆盖率闸恢复每轮判定</td><td>go/no-go 由 S1/S2 数据触发,条件全绿才开工(用户拍板,D16)</td></tr>
+</table>
+<h3>3.2 映射(数据模型)</h3>
+<ul>
+<li><b>粒度 = 测试文件</b>(D1):条目 key = 测试文件路径,值 = <code>{平台足迹 union(D6), 每平台采集 ts(D6), base_commit 采集提交, 测试文件内容 hash}</code>。文件级天然保守:改文件任意行即触发其全部命中测试,误差方向是多跑。</li>
+<li><b>采集 = 低频采集跑</b>:每平台独立 7 天时钟(D6),到期 / <code>--force</code>(D3)/ 映射缺失(D3)时升级为采集跑——全量 + <code>--cov-context=test</code>,按上下文聚合 per 测试文件触达的 src 文件清单(语句+分支 arc 正端点并集),顺带产出该轮覆盖率闸判定与基线切片(D12)。</li>
+<li><b>共享 = 进 git 跟踪</b>(D5):映射是代码内容的函数(足迹按平台分维,见 D6),随采集轮提交入库,每 clone <code>sync</code> 即得;跨 clone 的收益大头是「采集时钟共享 + 新 clone 免建库」。多 clone 并行更新撞车走逐条目自动裁决(3.4)。</li>
+<li><b>变更窗口口径</b>(D9):跳过测试 T 的条件 = 「T 条目足迹 ∩ [base_commit → 当前工作树] 改动集 = ∅ 且 T 测试文件 hash 未变且条目未失效」。窗口随 HEAD 前进单调增长,选跑率随之退化,由 7 天采集重置;单测重跑可就地刷新足迹但<b>基准不前移</b>(误差方向保守)。</li>
+</ul>
+<h3>3.3 消费端与闸门摆位</h3>
+<ul>
+<li><code>test.full</code> 与 <code>test.quick</code> 同接同一选择逻辑(D11);<code>test.fix</code>/<code>--lf</code> 失败回路不动;兜底四条全收(D3):①上轮失败必重跑 ②映射缺失/损坏/schema 不符 fail-closed 全跑 ③显式 <code>--force</code> ④7 天无采集自动升级采集跑(每平台独立时钟)。</li>
+<li>覆盖率闸 P1 期只挂采集轮(D2);选择化轮响亮声明「本轮为选择化子集跑(跳过 N 文件),不落切片、不当基线」(D12)。基线切片只在采集轮落,<code>_slice_auto</code> 口径同步扩写。</li>
+<li>CI 走裸 <code>pytest tests -q</code>,零感知;裸 pytest 永不选择(守卫 D13④)。</li>
+</ul>
+<h3>3.4 撞车裁决(rebase 常态,D7)</h3>
+<p>并入 ship.commit 提交后 rebase 自动解管线(<code>_index</code> 同通道,不新造独立机制),逐条目合并,全部落「不漏跑」方向:</p>
+<table>
+<tr><th>情形</th><th>裁决</th><th>漏跑风险</th></tr>
+<tr><td>仅一侧有条目</td><td>取该侧</td><td class="good">无</td></tr>
+<tr><td>两侧都有,足迹不同</td><td>足迹取并集(按平台 tag 合并)</td><td class="good">无——并集只可能多跑</td></tr>
+<tr><td>两侧都有</td><td>各平台 ts 取 max;<code>base_commit</code> 取较老者(窗口更大 = 更保守)</td><td class="good">无</td></tr>
+<tr><td>两侧条目的测试文件 hash 不同</td><td>取 ts 新者——取谁都安全:消费端发现 hash ≠ 当前文件即视为未映射必跑</td><td class="good">无,hash 不匹配本身 fail-safe</td></tr>
+<tr><td>脚本解不了(格式损坏/schema 不符)</td><td>映射整体标记无效 → 下轮 fail-closed 全跑,不阻塞 rebase</td><td class="good">无</td></tr>
+</table>
+<h3>3.5 P2 增量覆盖率闸(独立 go/no-go,D14/D16)</h3>
+<ul>
+<li><b>可复用性分析成立</b>(D14):复用单位 = 「每个测试文件对每个 src 文件的行集」(<code>--cov-context=test</code> 采集的同源数据,映射与覆盖缓存是同一采集的两个投影);未触及文件的覆盖率 = 新鲜贡献(本轮选中测试)∪ 缓存贡献(本轮跳过测试)按文件合并;缓存条目挂被覆盖 src 文件内容 hash——文件变更即丢弃,堵住文件变更虚报;<b>残余误差不止欠报</b>:环境/依赖版本/平台漂移下,跳过测试的缓存行集是旧环境的真实执行集,存在低概率虚报(闸假绿),由 7 天采集与 CI 兜底——P2 缓存条目须带平台维度与依赖指纹(如 uv.lock hash),列入 go/no-go 设计要求。风险与选择器同源,不新增风险类。</li>
+<li><b>go 条件(全绿才开工)</b>:①S1 全量 contexts 健康;②聚合缓存 gzip 体积可进 git(预算 ≤ 2MB 量级,S1 实测钉死;spike 小面外推约 3MB JSON / gzip 1MB 内);③P1 试运行期假红率可接受。不满足任一条 → P2 不开工,覆盖率闸维持采集轮判定。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>step</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><b>S0 前置修复</b><br><code>s0-prep</code></td><td>① 承载修法:覆盖面嵌套 run(保留 <code>--cov=src</code> 被验面)清 <code>TMPDIR</code> 走独立实例根——单清 <code>COVERAGE_FILE</code> 无效(<code>_tmp_bootstrap.py</code> setdefault 回灌 + retarget 无条件重绑,附件 B 实证),清 <code>addopts</code> 会使覆盖面用例失去被验的覆盖率旗标;非覆盖面用例清 <code>addopts</code>。改造后两用例仍须断言 FAIL 行与 TOTAL>0(它们是 controller 路径闸效的唯一守阵)。② <code>commands run env.sync</code> 重建本仓 venv(trampoline 指回本仓解释器);其余 clone 各自做,列操作清单</td><td>毒源文件<b>带 contexts</b> 单跑绿(无 contexts 时毒蛰伏,单跑绿判别无效);<code>cov.*</code> 探针断言与 <code>pytest.exe</code> 内嵌路径检查落成<b>永久单测</b>(守阵化,防后续新增嵌套 spawn 复发同类毒)</td></tr>
+<tr><td><b>S1 全量验证与体量实测</b><br><code>s1-validate</code></td><td>毒源修复后全量 <code>-n 8</code> + <code>contexts</code> 真跑;聚合逻辑产出 per 测试文件行集缓存并量体积</td><td>rc=0,passed 与 <code>kb.baseline</code> 量级一致;per-test context 对账机器判据:非零 src arc 的执行用例 100% 有 per-test context(参照 E3b2 口径 3098 执行 / 2281 contexts,缺口须在 S1 证据里解释——疑为 run 阶段零 src arc 用例不落 context 表);JSON/gzip 体积数字落证据(供 P2 go/no-go);意外红则回落分片采集(排除必须用显式文件列表,<code>--ignore</code> 对显式文件参数无效——附件 C 实测)</td></tr>
+<tr><td><b>S2 收益预演(go/no-go)</b><br><code>s2-replay</code></td><td>用 S1 映射回放近期全部提交的改动文件,算每笔提交选跑率分布</td><td>中位选跑率 ≤ 60% → 过闸开工;<span class="bad">&gt; 60% → 停,方案重评(用户拍板)</span>,不硬上</td></tr>
+<tr><td><b>S3 采集器</b><br><code>s3-collector</code></td><td>脚本:读实例根 coverage 数据 → 按上下文聚合(语句+分支)→ 写映射 JSON(schema 版本字段 + 平台 ts + base_commit);进 git</td><td>采集单测(小面)绿;遵循「不设 <code>COVERAGE_FILE</code>,从实例根取」纪律(附件 B 实证,否则合并产物失真)</td></tr>
+<tr><td><b>S4 消费端</b><br><code>s4-consumer</code></td><td><code>test_full_reason.py</code> 扩展 + quick 同接:算变更窗口 → 与映射求交 → 选跑;兜底四条;选择化轮响亮声明</td><td>选择器单测(窗口计算 / 平台并集 / hash 失效必跑 / <code>--force</code> / 兜底①上轮失败必重跑 / 兜底④7 天超期升级采集跑 / 选择化轮响亮声明断言);本地试跑一次选择化 full 与一次 <code>--force</code> 全跑</td></tr>
+<tr><td><b>S5 闸门与口径接线</b><br><code>s5-wiring</code></td><td><code>_slice_auto</code> 扩「复用轮与选择化轮不落切片」;<code>run.md</code> 判定表 / <code>AGENTS.md</code> 收尾行 / <code>baseline.md</code> 口径改写(D12 已拍板,改写文案随本步落地)</td><td><code>kb.check</code> 绿;<code>_slice_auto</code> 行为单测(选择化轮/复用轮不落切片,采集轮照落);文档 diff 交用户过目</td></tr>
+<tr><td><b>S6 守卫与撞车</b><br><code>s6-guards</code></td><td>四条机检(D13):①映射 schema 守卫(损坏 fail-closed 全跑)②撞车裁决纯函数单测 ③选择器单测 ④裸 pytest 永不选择;撞车裁决并入提交后 rebase 解管线</td><td>相关守阵绿(<code>test.pkg</code> / 真仓对账面);撞车场景端到端演练一轮</td></tr>
+<tr><td><b>S7 评审与收尾</b><br><code>s7-review</code></td><td>code-review + <code>test.full</code>(闸门同款)+ <code>kb.wrap</code></td><td>评审零 actionable;闸门绿</td></tr>
+</table>
+<p><b>P2 开工决策点</b>:S1/S2 数据出来后按 §3.5 go 条件由用户拍板;go → P2 单独立计划件承接(行集缓存、合并引擎、闸恢复每轮判),不复用本篇。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无遗留——D1–D16 已于 grilling 会话全部拍板(§06)。唯一后续决策点 = <b>P2 go/no-go</b>,触发条件见 §3.5 / §04,数据到位后单点请示。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>#</th><th>拍板</th><th>结论(2026-12-16/17, grilling 会话)</th></tr>
+<tr><td>D1</td><td>映射机制路线</td><td><b>自研动态采集</b>(<code>--cov-context=test</code> 文件级聚合):映射来自真实执行、文件级保守、零新依赖零追踪开销;否决手工声明(无机器校验)、静态 import 推导(动态面盲区)、引入 testmon(开销翻倍+黑盒)</td></tr>
+<tr><td>D2</td><td>挂载面与覆盖率闸</td><td><b>full 选择化 + 闸挂强制全跑轮</b>;CI 零改动。业界共识分层(Develocity/Meta/Google):选择只做本地提速,权威全量跑不动</td></tr>
+<tr><td>D3</td><td>兜底策略</td><td><b>四条全收</b>:失败必重跑 / fail-closed / <code>--force</code> / 7 天超期自动采集跑</td></tr>
+<tr><td>D4</td><td>适用范围</td><td>一期只覆盖 pytest unit 面;e2e / real / pkg / slow / perf 维持现有隔离不动</td></tr>
+<tr><td>D5</td><td>映射共享形态</td><td><b>进 git 跟踪</b>。用户修正:纯本地拿不到跨 clone 收益大头(共享采集时钟 + 新 clone 免建库)</td></tr>
+<tr><td>D6</td><td>平台足迹与时钟</td><td><b>union 足迹 + 每平台独立采集时钟</b>。用户修正:存在 Linux 侧开发机,「只认 Windows 采集」不成立;两平台都采集,互不代跑</td></tr>
+<tr><td>D7</td><td>撞车裁决</td><td><b>逐条目自动裁决</b>(§3.4 表),并入提交后 rebase 解管线;用户追问促成 hash fail-safe 设计——裁决解错只退化为多跑。用户明示:rebase 是常态</td></tr>
+<tr><td>D8</td><td>S0 收益预演</td><td><b>go/no-go 闸门</b>:中位选跑率 &gt; 60% 即停、方案重评,不硬上</td></tr>
+<tr><td>D9</td><td>变更窗口口径</td><td><b>对比采集提交以来的全部改动</b>(非 HEAD~1);单测刷新足迹不前移基准;窗口退化由定期采集重置</td></tr>
+<tr><td>D10</td><td>rebase/merge 残余风险</td><td>按四场景接受(hash 失效必跑 / 历史改写 fail-closed / 裁决错误退化多跑 / 动态盲区靠 7 天+CI),不为 git 操作设计额外防护</td></tr>
+<tr><td>D11</td><td>消费面形态</td><td><b>test.full + quick 同接</b>同一选择逻辑;<code>test.fix</code>/<code>--lf</code> 不动;不新设 task</td></tr>
+<tr><td>D12</td><td>基线切片与口径</td><td>切片只在采集轮落;选择化轮响亮声明;<code>run.md</code>/<code>AGENTS.md</code>/<code>baseline.md</code> 口径改写随 S5 落地</td></tr>
+<tr><td>D13</td><td>守卫机检</td><td><b>四条全配</b>:schema 守卫 / 撞车裁决单测 / 选择器单测 / poka-yoke(裸 pytest 永不选择)</td></tr>
+<tr><td>D14</td><td>覆盖率可复用性</td><td>分析成立(per 测试文件贡献并集 + src hash 失效堵文件变更虚报;环境/依赖/平台漂移仍有低概率虚报,P2 缓存条目须带平台维度与依赖指纹)→ P2 进入立项讨论;用户指令:先派子代理验证可行性</td></tr>
+<tr><td>D15</td><td>spike 验证</td><td>机制全链实证通过(附件 B);全量 5 连败 blocker 诊断为<b>特定测试毒化</b>(附件 C),处置 = 测试改造非基建改造</td></tr>
+<tr><td>D16</td><td>P2 立项方式</td><td><b>A:两期立项</b>——P1 先落地,P2 写入本计划带独立 go/no-go,P1 后由用户拍板</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>动态可达盲区漏跑(未执行分支 / monkeypatch / 动态 import 的耦合采不到)</td><td>出现选择化轮假绿</td><td>三层兜底天然覆盖:7 天采集重采足迹 + 失败必重跑 + CI 恒全量(D3/D10);假绿按既有 flaky 台账口径归因</td></tr>
+<tr><td>窗口退化(两次采集间选跑率持续下滑)</td><td>预演/试运行分布持续走高</td><td>7 天强制采集重置窗口;S2 预演监控分布;必要时缩短采集周期(配置化)</td></tr>
+<tr><td>撞车裁决解错</td><td>多 clone 并行采集</td><td>裁决全部落不漏跑方向(§3.4),解错退化为多跑;脚本解不了整体 fail-closed</td></tr>
+<tr><td>覆盖率闸过渡期变弱(采集轮才判,P1 期)</td><td>7 天窗口内的提交无闸判定</td><td>接受(D2 拍板);P2 落地兜回每轮判;试运行期观察假红/假绿率</td></tr>
+<tr><td>contexts 与实例根重定向的耦合</td><td>采集器/探针手设 <code>COVERAGE_FILE</code></td><td>纪律写进 S3 验收:不设、从实例根取(附件 B 实证:手设会令合并产物只剩 import 覆盖,失真)</td></tr>
+<tr><td>全量 contexts 意外红(S1)</td><td>毒源修复后仍有 0 字节库形态</td><td>回落分片采集(显式文件列表,不能用 <code>--ignore</code>,附件 C);分片不动基建,采集跑低频付得起墙钟</td></tr>
+<tr><td>P2 缓存体量超预算</td><td>S1 实测 gzip &gt; 2MB 量级</td><td>P2 不开工(维持采集轮判闸);或缓存分平台分文件方案另议,不阻塞 P1</td></tr>
+<tr><td>映射提交与代码提交撞车合流</td><td>采集轮随主提交 + rebase</td><td>沿用现有「回写件随主提交暂存,提交后 rebase 自动解」通道;映射撞车裁决即该通道的新条目类型</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-17-0154</span> 初版:grilling 会话 16 决策点拍板(D1–D16)+ 业界调研(附件 A)+ 机制 spike(附件 B)+ 毒源诊断(附件 C);两期主线 P1(S0–S7 一步链)/ P2(go/no-go);证据件随计划入库</li>
+</ul>
+
+</div>
+</body>
+</html>

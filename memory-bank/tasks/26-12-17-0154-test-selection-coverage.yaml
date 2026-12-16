@@ -1,0 +1,47 @@
+key: test-selection-coverage
+topic: test-selection-coverage
+plan: memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s0-prep
+  state: open
+  evidence: ''
+  updated: 2026-12-17 01:54
+- id: s1-validate
+  state: open
+  evidence: ''
+  updated: 2026-12-17 01:54
+- id: s2-replay
+  state: open
+  evidence: ''
+  updated: 2026-12-17 01:54
+- id: s3-collector
+  state: open
+  evidence: ''
+  updated: 2026-12-17 01:54
+- id: s4-consumer
+  state: open
+  evidence: ''
+  updated: 2026-12-17 01:54
+- id: s5-wiring
+  state: open
+  evidence: ''
+  updated: 2026-12-17 01:54
+- id: s6-guards
+  state: open
+  evidence: ''
+  updated: 2026-12-17 01:54
+- id: s7-review
+  state: open
+  evidence: ''
+  updated: 2026-12-17 01:54
+events:
+- time: 2026-12-17 02:32
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审r1对照表: 13条(8minor/5nit)引文13/13过检, 全修13/入池0, 自查32行闭合, 零blocker; 逐条: F1附件A闸阈值99.2过时→分平台99.5/99.0(现值)+F5附件A文件数490→408(test_*.py口径,368单测)/207src; F2附件B pytest 8.x→实测9.2.0; F3计划§3.2三处(D12)→(D6); F4计划§3.5『只剩欠报』降格→环境/依赖/平台漂移低概率虚报+P2缓存条目补平台维度与依赖指纹(§06 D14行同步); F6计划§01③『S0收益预演』笔误; F7计划§02毒源机理对用例1失真(单进程版显式清了addopts只漏COVERAGE_FILE); F8附件C pytest-cov 7.1.0行号260/310与parallel传递链(data_suffix=True→control.py:777)修正; F9计划S1验收补per-test context对账机器判据(非零arc用例100%有context+2281/3098缺口须解释); F10计划S0验收钉『带contexts单跑绿』+cov.*探针/trampoline检查守阵化为永久单测; F11计划S0承载修法钉TMPDIR独立实例根(单清COVERAGE_FILE无效, _tmp_bootstrap setdefault回灌实证)+改造后保留FAIL行/TOTAL>0断言; F12计划S4单测清单补兜底①④与响亮声明断言; F13计划S5补_slice_auto行为单测(选择化/复用轮不落切片,采集轮照落)。本批纯文档零代码, 闸门侧由提交链按需跑; 计划件+3证据附件+task yaml落地'
+hold: ''
+checksum: c17aed614308710eef15c84abf6fafcf329ecc256a2cc68ca35d8ac828187b96
