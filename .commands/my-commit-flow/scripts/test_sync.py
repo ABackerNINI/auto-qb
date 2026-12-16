@@ -53,6 +53,12 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
 - test_sync_with_bank_config_calls_backup_silently  已配置: sync 输出契约仍逐字不变, backup 静默执行过(marker 证明)
 - test_backup_failure_is_silent                    已配置但 backup 非 0 退出 + 双流噪声: 静默跳过, 结果行与退出码逐字不变(误加 check=True / stderr 透出都拦住)
 
+开工 venv 路径自愈(2026-12-17): heal_venv.py 探针放在真实工作树根(快照自举后 __file__ 指向仓库外):
+- test_sync_heal_script_absent_is_noop              无 heal_venv.py: 输出契约逐字不变, 不报错(老 clone / 精简仓)
+- test_sync_calls_heal_silently_with_root           heal 脚本存在: 静默执行过(marker + argv 带 --root <真根>), 输出契约不变(capfd 抓 fd 级噪声)
+- test_heal_failure_or_noise_is_silent              heal 非 0 + 双流噪声: 静默跳过, 结果行/退出码逐字不变(capfd 抓子进程 fd 透出)
+- test_heal_timeout_is_silent                       heal 抛 TimeoutExpired: 静默跳过, 无 traceback, 结果行/退出码逐字不变(r2-N1)
+
 (注: 旧的「配置被自我改写后的重取」4 条守阵已随快照自举退役 —— 快照语义下自动化解一律用本进程
 启动时那份配置, 不重取; 机制守阵迁到 test_snapshot.py。)
 """
@@ -60,6 +66,7 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -719,3 +726,100 @@ def test_backup_failure_is_silent(env, monkeypatch, capsys):
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)  # 仍逐字单行, 退出码不变
     assert "BACKUP-" not in captured.out and "BACKUP-" not in captured.err  # 双流噪声都不得透出
     assert marker.read_text(encoding="utf-8") == "ran", "backup.py 必须被真正执行过"
+
+
+# ------------------------------------------------------------------ 开工 venv 路径自愈(2026-12-17)
+def _install_heal_probe(a: Path, marker: Path, argv_log: Path, rc: int = 0) -> None:
+    """在临时 clone 工作树根放一个假 heal_venv.py: 打印噪声(应被吞)+ 写执行痕迹 marker +
+    把收到的 argv 写进 argv_log(验证 --root 指向真实工作树根) + 可配非 0 退出。
+    路径必须是 ``<真实工作树根>/.commands/env/scripts/heal_venv.py`` —— 若 sync 用 ``__file__``
+    拼路径(快照自举后指向仓库外), 探针不会被命中。用 sys.executable 跑, 故探针用纯标准库。
+    """
+    d = a / ".commands" / "env" / "scripts"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "heal_venv.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "print('HEAL-STDOUT-NOISE')\n"
+        "print('HEAL-STDERR-NOISE', file=sys.stderr)\n"
+        f"Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n"
+        f"Path({str(argv_log)!r}).write_text(repr(sys.argv[1:]), encoding='utf-8')\n"
+        f"raise SystemExit({rc})\n",
+        encoding="utf-8",
+    )
+
+
+def test_sync_heal_script_absent_is_noop(env, monkeypatch, capsys):
+    """无 heal_venv.py: sync 输出契约逐字不变、不报错(老 clone / 精简仓没有 env 包)。"""
+    monkeypatch.chdir(env.a)
+    assert not (env.a / ".commands" / "env" / "scripts" / "heal_venv.py").exists()
+    ok, line = sync_mod.run_sync()
+    assert ok and re.match(r"^已同步 [0-9a-f]{8}$", line)
+    assert sync_mod.main([]) == 0
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", capsys.readouterr().out)
+
+
+def test_sync_calls_heal_silently_with_root(env, monkeypatch, capfd):
+    """heal 脚本存在: 静默执行过(marker)+ argv 带 --root <真实工作树根>, 输出契约逐字不变。
+
+    F5: 用 capfd 而非 capsys —— 子进程对 fd 1/2 的噪声只有 capfd 观测得到。
+    """
+    monkeypatch.chdir(env.a)
+    marker = env.tmp / "heal-ran.marker"
+    argv_log = env.tmp / "heal-argv.txt"
+    _install_heal_probe(env.a, marker, argv_log)
+
+    steps: list[str] = []
+    ok, line = sync_mod.run_sync(steps)
+    assert ok and re.match(r"^已同步 [0-9a-f]{8}$", line)  # 结果行逐字不变
+    assert marker.read_text(encoding="utf-8") == "ran", "heal_venv.py 必须被真正静默执行过"
+    argv = argv_log.read_text(encoding="utf-8")
+    assert "--root" in argv and "--quiet" in argv
+    assert str(env.a.resolve()).replace("\\", "/").lower() in argv.replace("\\", "/").lower()
+
+    assert sync_mod.main([]) == 0
+    captured = capfd.readouterr()  # F5: fd 级捕获, 子进程噪声不得透出
+    out = captured.out
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", out)
+    assert "HEAL-" not in out and "HEAL-" not in captured.err
+
+
+def test_heal_failure_or_noise_is_silent(env, monkeypatch, capfd):
+    """heal 非 0 退出 + 双流噪声: 静默跳过, 结果行与退出码逐字不变(误加 check=True / 透出 stderr 都拦住)。
+
+    F5: 用 capfd —— capsys 抓不到子进程 fd 级 stderr 透出, 换 capfd 才真正守得住。
+    """
+    monkeypatch.chdir(env.a)
+    marker = env.tmp / "heal-ran-fail.marker"
+    argv_log = env.tmp / "heal-argv-fail.txt"
+    _install_heal_probe(env.a, marker, argv_log, rc=9)
+
+    assert sync_mod.main([]) == 0
+    captured = capfd.readouterr()  # F5: fd 级捕获, 子进程 stderr 噪声不得透出
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)  # 仍逐字单行, 退出码不变
+    assert "HEAL-" not in captured.out and "HEAL-" not in captured.err  # 双流噪声不得透出
+    assert marker.read_text(encoding="utf-8") == "ran", "失败探针也必须被真正执行过"
+
+
+def test_heal_timeout_is_silent(env, monkeypatch, capfd):
+    """r2-N1: _silent_venv_heal 的 TimeoutExpired 静默跳过分支 —— 超时绝不阻断开工。
+
+    补 subprocess.run 抛超时的守阵: 该 except 被删/漏捕获会让 traceback 冒出,
+    击穿「自愈绝不阻断开工」契约。结果行逐字不变、退出码 0、fd 级零噪声。
+    """
+    monkeypatch.chdir(env.a)
+    _install_heal_probe(env.a, env.tmp / "heal-timeout.marker", env.tmp / "heal-timeout-argv.txt")
+
+    real_run = sync_mod.subprocess.run
+
+    def timeout_run(argv, *a, **k):
+        # 只对 heal 脚本调用抛超时; git 探测等其他 subprocess 调用走真实实现。
+        if any("heal_venv.py" in str(x) for x in (argv or [])):
+            raise subprocess.TimeoutExpired(["uv", "sync"], 900)
+        return real_run(argv, *a, **k)
+
+    monkeypatch.setattr(sync_mod.subprocess, "run", timeout_run)
+    assert sync_mod.main([]) == 0
+    captured = capfd.readouterr()
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)  # 结果行逐字不变
+    assert "Traceback" not in captured.err and "Timeout" not in captured.err  # 异常不外泄

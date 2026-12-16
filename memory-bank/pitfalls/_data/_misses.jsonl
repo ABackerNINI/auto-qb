@@ -57,3 +57,5 @@
 {"query": "同内容根 mismatch 兄弟目录 误告警 foreign scope src 平铺", "class": "backend", "time": "2026-12-14T20:15:52+08:00"}
 {"query": "agent 命令进程 建符号链接 特权 提权 UAC", "class": "ops", "time": "2026-12-15T17:10:00+08:00"}
 {"query": "新增功能 可视化 标识 标签", "class": "web-ui", "time": "2026-12-16T01:33:28+08:00"}
+{"query": "解释器路径指向另一个 clone 的 venv 本地复制 clone", "class": "ops", "time": "2026-12-17T04:18:13+08:00"}
+{"query": "venv editable 路径 复制 clone import 串到别的 clone", "class": "ops", "time": "2026-12-17T04:43:36+08:00"}

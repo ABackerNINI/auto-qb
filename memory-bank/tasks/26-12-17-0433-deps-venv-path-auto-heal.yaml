@@ -1,0 +1,20 @@
+key: deps-venv-path-auto-heal
+topic: deps-venv-path-auto-heal
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-17 04:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '实现 venv editable 路径开工自愈: env 包纯标准库 heal_venv.py(检测 pth/direct_url 是否串到别的 clone, 不符跑 uv sync)+env.heal 手动入口; my-commit-flow.sync 仿 _silent_backup 静默挂接(保输出契约/失败无感/快照自举用真根); 补 env 包 13 条 heal 单测+sync 3 条静默挂接探针+守阵测试计划清单; 立 ops 坑档; 隔离实验 13+39=52 passed'
+- time: 2026-12-17 06:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭环修复轮: r1 十发现(2 major: URL %20 解码恒判 stale / capsys 抓不到 fd 级透出)+r2 两条+N1 +r3 F11 恒真断言全部修复闭合; 坑档 tag 换合法词表词(windows/python/drift/config/git)修 test.full 5 回归, 坑档总数 854→855 常量同步; 新增 URL 解码/editable 校验/UNC/quiet 透传/超时静默/闭包全链路共 8 条守阵用例, F11 红验通过; 正确性面零发现; test.full 7830 passed'
+hold: ''
+checksum: 09469ed22e5ac07d4700147266bb791d115831a2f96d0de1c3656997f70903b2

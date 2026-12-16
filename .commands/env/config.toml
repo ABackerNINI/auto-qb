@@ -15,3 +15,10 @@ run     = ["uv run python -c \"import auto_qb; print(auto_qb.__version__)\""]
 timeout = 120
 when    = "确认当前装的是哪个版本（发版 / 排查时用）"
 note    = "__version__ 单源在 src/auto_qb/__init__.py"
+
+[tasks."env.heal"]
+script   = "heal_venv.py"
+timeout  = 900
+when     = "venv 解释器/import 串到别的 clone 时手动修复；本地复制 clone 后开工也可 --check 自检"
+note     = "纯标准库脚本, venv 坏掉也能跑（不能用 uv run 跑修复本身）；健康瞬时返回；sync 开工已静默调用, 本命令供手动排障。--check 只报状态(0健康/3需修复)不改。脚本路径由引擎注入包目录, 不要手写绝对路径"
+doc      = "scripts/heal_venv.py"
