@@ -988,8 +988,6 @@ window.AQB_DRAWER = {
         if (r.ok) {
           /* S4(§3.7): 成功回执走 _rcOk 单点(一句结论一句原因); 失败路径仍走下方 _rcFail */
           const rc = window.AQB_RECEIPT._rcOk(rcVerbOf(okText, action), this._relocateDoneText(r, okText));
-          /* 成功原因旧文案保留: tracker 成功回执断言依赖「命令已由 qB 执行成功」片段, 不能随 detail 丢失 */
-          rc.detail = `${okText} 命令已由 qB 执行成功，目标状态以本轮回执为准。`;
           this.toast(rc.title, "ok", 2500, { detail: rc.detail });
           if (this.drawer.open && this.drawer.hash === hash) {
             this._fetchDrawerDetail();
@@ -1395,8 +1393,6 @@ window.AQB_DRAWER = {
           /* S4(§3.7): 成功回执走 _rcOk 单点; 失败路径仍走下方 _rcFail */
           const done = this._relocateDoneText(r, `${okText}(${groupKeys.length + memberHashes.length} 个目标)`);
           const rc = window.AQB_RECEIPT._rcOk(rcVerbOf(okText, action), done);
-          /* 成功原因旧文案保留: 批量成功回执明细须逐字还原「已对 N 个目标执行成功, 目标状态以回执为准。」 */
-          rc.detail = `${okText} 已对 ${groupKeys.length + memberHashes.length} 个目标执行成功，目标状态以回执为准。`;
           this.toast(rc.title, "ok", 2500, { detail: rc.detail });
         } else {
           const rc = window.AQB_RECEIPT._rcFail(rcVerbOf(okText, action), okText, r);

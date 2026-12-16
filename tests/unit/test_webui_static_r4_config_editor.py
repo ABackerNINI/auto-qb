@@ -36,7 +36,7 @@
   (改阈值保速度/省参沿用现值)
 - test_r4_entity_skeleton_battery: R5#171(major) + S4-B(P1/P2) —— 命名实体三骨架 + hubAddEntity 入口:
   cfgEntityAdd/cfgEntityRename 走结构化表单(hero/name 字段/names+suffix 逐字段、空名与冲突由
-  STRUCT_DLG_RULES.nonempty 框内拦、成功回执 _rcOk 且 detail 逐字保留「保存后生效」)且增改仍
+  STRUCT_DLG_RULES.nonempty 框内拦、成功回执统一走 _rcOk 口径(S4/Q2 去覆盖))且增改仍
   select 回调/重建对象保序/取消与未改名零写树、cfgEntityRemove(确认删键+after 回调/取消保留/
   无 name 删容器本身——曲线关闭路径)、cfgTrackerRemove 非末站点删后选中回落首项、最后站点删空
   收走 trackers 段且 trackerKey 归 null、cfgRuleGroupDef normalize 补 _rules 后缀且既有后缀不
@@ -761,7 +761,7 @@ eval(fs.readFileSync(process.argv[4], "utf8"));  // ui_receipt.js: 真 _rcOk 文
 const M = Object.assign({}, window.CONFIG_EDITOR.methods, window.CONFIG_HUB.methods);
 const RULES = window.AQB_DLG.RULES;
 const conflict = (entity, name) => entity + "「" + name + "」已存在；操作已中止，配置未改动。";
-const detailOf = (done) => done + "，保存后生效，配置树下一轮刷新即反映。";
+const detailOf = (done) => done + "，目标状态以本轮回执为准。";
 
 function makeVm(tree, over) {
   const vm = Object.assign({}, M, {
@@ -804,7 +804,7 @@ ok("新增: form spec 逐字段钉住", as.cls === "form" && as.tone === "neutra
    JSON.stringify(as.fields[0].names) === "[]" && as.fields[0].entity === "站点" && as.ok.text === "添加");
 ok("新增: 键 trim 后写树带初值", JSON.stringify(vm1.cfgRaw(["config", "trackers", "NewSite"])) === JSON.stringify({ tags: [] }));
 ok("新增: select 回调(新名, null)", JSON.stringify(sel1) === JSON.stringify([["NewSite", null]]));
-ok("新增: 成功回执走 _rcOk 且 detail 保留保存后生效", vm1.toasts.length === 1 &&
+ok("新增: 成功回执走 _rcOk 且 detail 走 helper 口径", vm1.toasts.length === 1 &&
    vm1.toasts[0][0] === "站点「NewSite」已新增" && vm1.toasts[0][1] === "ok" &&
    vm1.toasts[0][2].detail === detailOf("站点「NewSite」已新增"));
 vm1.dlgAnswer = "   ";
@@ -833,7 +833,7 @@ ok("重命名: form spec 逐字段钉住(hero=旧名/names 排除旧名)", rs.cl
 ok("重命名: 重建对象保序(B 占原 A 位)", JSON.stringify(keysOf(vm2, ["config", "trackers"])) === JSON.stringify(["B", "C"]));
 ok("重命名: 值随迁", JSON.stringify(vm2.cfgRaw(["config", "trackers", "B"])) === JSON.stringify({ v: "1" }));
 ok("重命名: 选中键同步到新名", vm2.cfg.trackerKey === "B");
-ok("重命名: 成功回执走 _rcOk 且 detail 保留保存后生效", vm2.toasts.some((t) => t[0] === "站点已重命名为「B」" &&
+ok("重命名: 成功回执走 _rcOk 且 detail 走 helper 口径", vm2.toasts.some((t) => t[0] === "站点已重命名为「B」" &&
    t[1] === "ok" && t[2].detail === detailOf("站点已重命名为「B」")));
 vm2.dlgAnswer = "B";
 ok("重命名: 同名拒绝(无变化)", await vm2.cfgTrackerRename("B") === false &&
@@ -937,7 +937,7 @@ await vm5.hubAddTracker("pref");
 ok("入口: spec 透传标题与预填词", vm5.dlgSpecs.length === 1 && vm5.dlgSpecs[0].title === "新增站点配置" &&
    vm5.dlgSpecs[0].fields[0].value === "pref" && vm5.dlgSpecs[0].fields[0].placeholder === "站点名(如 HHan)");
 ok("入口: 正常喂骨架并选中", vm5.cfgExists(["config", "trackers", "NewB"]) === true && vm5.cfg.trackerKey === "NewB");
-ok("入口: 成功回执保留保存后生效", vm5.toasts.some((t) => t[0] === "站点「NewB」已新增" &&
+ok("入口: 成功回执走 _rcOk 口径", vm5.toasts.some((t) => t[0] === "站点「NewB」已新增" &&
    t[2].detail === detailOf("站点「NewB」已新增")));
 vm5.dlgAnswer = false;
 await vm5.hubAddTracker();

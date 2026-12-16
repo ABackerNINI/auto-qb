@@ -15,8 +15,7 @@ const CFG_ENT_TXT = {
 };
 
 /* 命名实体增/改表单文案(S4-B/P1/P2): 名称冲突的判据在 STRUCT_DLG_RULES.nonempty 单点,
- * 名集合经字段对象传入; 这里只放文案。成功回执走 _rcOk 单点, detail 逐字保留「保存后生效」,
- * 不用 helper 的默认尾句覆盖旧原因(S4-A 的教训)。 */
+ * 名集合经字段对象传入; 这里只放文案。成功回执统一走 _rcOk 口径(S4/Q2 去覆盖)。 */
 const CFG_NAME_TXT = {
   fieldLabel: "名称",
   okAdd: "添加",
@@ -25,7 +24,6 @@ const CFG_NAME_TXT = {
   verbRename: (label) => `重命名${label}`,
   added: (label, name) => `${label}「${name}」已新增`,
   renamed: (label, name) => `${label}已重命名为「${name}」`,
-  detail: (done) => `${done}，${CFG_ENT_TXT.saveAfter}，配置树下一轮刷新即反映。`,
 };
 
 Object.assign(window.CONFIG_EDITOR.methods, {
@@ -78,10 +76,9 @@ Object.assign(window.CONFIG_EDITOR.methods, {
       if (this.cfgExists(path)) return false;  // 框内已拦冲突, 这里只作防御(操作中止, 配置未改动)
       this.cfgSetPath(path, def.initial);
       if (def.select) def.select(name, null);
-      // 补成功回执: _rcOk 单点, detail 逐字保留「保存后生效」旧说明
+      // 补成功回执: 统一走 _rcOk 口径(一句结论一句原因)
       const done = t.added(label, name);
       const rc = window.AQB_RECEIPT._rcOk(t.verbAdd(label), done);
-      rc.detail = t.detail(done);
       this.toast(rc.title, "ok", 2500, { detail: rc.detail });
       return true;
     },
@@ -114,7 +111,6 @@ Object.assign(window.CONFIG_EDITOR.methods, {
       if (def.select) def.select(name, def.name);
       const done = t.renamed(label, name);
       const rc = window.AQB_RECEIPT._rcOk(t.verbRename(label), done);
-      rc.detail = t.detail(done);
       this.toast(rc.title, "ok", 2500, { detail: rc.detail });
       return true;
     },

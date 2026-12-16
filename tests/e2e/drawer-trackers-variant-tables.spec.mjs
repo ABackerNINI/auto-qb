@@ -381,7 +381,7 @@ for (const skin of SKINS) {
       await addModal.locator('.dlg-fields textarea.dlg-in').fill('https://tracker-new.example.org/announce.php');
       await expect(addModal.locator('.dlg-fields .dlg-help')).toContainText('将添加 1 条');
       await addModal.locator('.dlg-actions .bt.primary').click();
-      await expectActionToast(page, '已执行: tracker 已添加', '命令已由 qB 执行成功',
+      await expectActionToast(page, '已执行: tracker 已添加', '目标状态以本轮回执为准',
         'add 走 trackerAdd→trackers/add 命令链(回执 toast 为证)');
 
       // del: 首卡行内删除钮 → 危险确认框开 → 确认 → trackers/remove 命令链回执
@@ -392,7 +392,7 @@ for (const skin of SKINS) {
       await expect(delModal).toContainText('删除后不可恢复');
       await expect(delModal.locator('.dlg-actions .bt.danger-solid')).toHaveText('删除');
       await delModal.locator('.dlg-actions .bt.danger-solid').click();
-      await expectActionToast(page, '已执行: tracker 已删除', '命令已由 qB 执行成功',
+      await expectActionToast(page, '已执行: tracker 已删除', '目标状态以本轮回执为准',
         'del 走 trackerRemove→trackers/remove 命令链');
 
       // report: 首卡行内重报钮(闸门放行) → 无对话框直发 drawerCmd("reannounce") → 回执 toast
@@ -430,7 +430,7 @@ for (const skin of SKINS) {
       await addModal.locator('.dlg-fields textarea.dlg-in').fill('https://tracker-new.example.org/announce.php');
       await expect(addModal.locator('.dlg-fields .dlg-help')).toContainText('将添加 1 条');
       await addModal.locator('.dlg-actions .bt.primary').click();
-      await expectActionToast(page, '已执行: tracker 已添加', '命令已由 qB 执行成功');
+      await expectActionToast(page, '已执行: tracker 已添加', '目标状态以本轮回执为准');
 
       // report: 首行(sev 升序 = 异常置顶)行内重报钮 → 命令链回执
       await firstRow.locator('.dt06-act[data-act="report"]').click();
@@ -443,7 +443,7 @@ for (const skin of SKINS) {
       await expect(delModal).toContainText('删除后不可恢复');
       await expect(delModal.locator('.dlg-actions .bt.danger-solid')).toHaveText('删除');
       await delModal.locator('.dlg-actions .bt.danger-solid').click();
-      await expectActionToast(page, '已执行: tracker 已删除', '命令已由 qB 执行成功');
+      await expectActionToast(page, '已执行: tracker 已删除', '目标状态以本轮回执为准');
     });
   });
 }

@@ -2,7 +2,7 @@ key: webui-dialog-flows-rework-fix
 topic: webui-dialog-flows-rework-fix
 plan: memory-bank/plans/26-12-15-2042-plan-webui-dialog-flows-rework-fix.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: s1-skeleton-shell
@@ -18,9 +18,9 @@ steps:
   evidence: §3.4 全量 30 项按 §08 模板对齐; 长句 note->foot, C6/C11/D2 冲突按模板, C1/D8 计数改 _deleteMembers(...).length(G11); Q5 核实 C11/T1 meta 省略并回填计划; 单测 189 passed, e2e shell 16/tracker 12/settings 14/menus 42 passed
   updated: 2026-12-16 00:02
 - id: s4-receipt-regression
-  state: open
-  evidence: ''
-  updated: 2026-12-15 20:42
+  state: done
+  evidence: G14 四处 rc.detail 覆盖全删统一走 _rcOk helper; 同步 e2e/单测旧逐字断言 + S3 D1/P14 预检行断言; 四皮肤视觉回归 10/10 已覆盖; test.quick 7748 passed/3 skipped, 受影响 e2e 84 passed/8 skipped + 四模式回执全绿
+  updated: 2026-12-16 16:41
 events:
 - time: 2026-12-15 20:45
   command: kb.wrap
@@ -57,5 +57,15 @@ events:
   step: ''
   from: ''
   to: 'Batch2(s3) 逐框对齐 30 项完成: 15 个 shared JS + 13 个测试文件, 396 行; 评审正确性+安全双面 0 发现; Q5 C11/T1 meta 省略依据回填计划 §3.4/§10'
+- time: 2026-12-16 16:41
+  command: kb.step
+  step: s4-receipt-regression
+  from: open
+  to: done
+- time: 2026-12-16 16:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'Batch3(s4) 回执去覆盖与回归收口: 4 处 detail 覆盖移除, 旧断言同步(含 S3 遗留预检行), 四皮肤 10/10 覆盖复核, test.quick 7748/3 与 e2e 84/8 全绿; 评审正确性面 0 发现'
 hold: ''
-checksum: 2468476380ecfbcfc6187b77400b1d30ab4ef5c06d32a691080cb9e47e853073
+checksum: 2c14b94c8e603b33dd8478cdc3ce85b8e31493b2cc5498a815d5c6693d887201

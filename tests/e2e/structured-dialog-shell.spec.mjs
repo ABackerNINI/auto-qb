@@ -658,7 +658,7 @@ for (const skin of SKINS_ALL) {
         has: page.locator('.toast-t', { hasText: '已添加 2 条 tracker' }),
       }).last();
       await expect(toast.locator('.toast-t')).toHaveText('已执行: 已添加 2 条 tracker');
-      await expect(toast.locator('.toast-s')).toContainText('命令已由 qB 执行成功');
+      await expect(toast.locator('.toast-s')).toContainText('目标状态以本轮回执为准');
     });
 
     test(`[${skin}] G4/F11 落点确认/转移确认 600px 宽档(无 is-wide) + 转移默认焦点落取消钮 @fast`, async ({ page }) => {

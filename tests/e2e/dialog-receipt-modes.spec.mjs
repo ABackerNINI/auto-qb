@@ -29,19 +29,19 @@ const VERDICT = {
   // gate 码经 drawer.js SKIP_GATE_LABELS 翻成短标签再拼进分组行: dedup -> 今日已跳检,
   // filelist -> 丢失文件(既有口径, §3.8「按原因分组」未改文案)。
   'need-force': {
-    summary: '可跳检 2 / 需强制 1 / 禁止 0', tone: 'warn', blockTitle: '需强制', blockNote: '1 个',
+    tone: 'warn', blockTitle: '需强制', blockNote: '1 个',
     meta: ['可跳检 2', '需强制 1', '禁止 0'],
     ok: { text: '跳检 2 个可跳检', disabled: false, tip: '' }, forceOpt: '仍要强制跳检 1 个',
     gates: ['需强制 · 今日已跳检 ×1'],
   },
   forbidden: {
-    summary: '可跳检 0 / 需强制 0 / 禁止 3', tone: 'error', blockTitle: '禁止', blockNote: '3 个',
+    tone: 'error', blockTitle: '禁止', blockNote: '3 个',
     meta: ['可跳检 0', '需强制 0', '禁止 3'],
     ok: { text: '跳检 3 个', disabled: true, tip: '有 3 个目标被禁止跳检，先解决原因' }, forceOpt: '',
     gates: ['禁止 · 丢失文件 ×3'],
   },
   mixed: {
-    summary: '可跳检 1 / 需强制 1 / 禁止 1', tone: 'error', blockTitle: '禁止', blockNote: '1 个',
+    tone: 'error', blockTitle: '禁止', blockNote: '1 个',
     meta: ['可跳检 1', '需强制 1', '禁止 1'],
     ok: { text: '跳检 3 个', disabled: true, tip: '有 1 个目标被禁止跳检，先解决原因' }, forceOpt: '',
     gates: ['禁止 · 丢失文件 ×1', '需强制 · 今日已跳检 ×1'],
@@ -86,8 +86,9 @@ for (const skin of SKINS) {
         expect(verdictBlock, `预检分流块失踪: ${JSON.stringify(dlg.blocks)}`).toBeTruthy();
         expect(verdictBlock.note).toBe(want.blockNote);
         expect(verdictBlock.tone).toBe(want.tone);
-        expect(verdictBlock.rows.some((r) => r.name === '预检' && r.text === want.summary),
-          `预检计数行失踪: ${JSON.stringify(verdictBlock.rows)}`).toBe(true);
+        // S3(D1)/P14: 计数只在 dlg.meta 单点(下方逐字断言), 块内不再重述「预检」汇总行。
+        expect(verdictBlock.rows.some((r) => r.name === '预检'),
+          `块内不得重复出「预检」计数行(P14): ${JSON.stringify(verdictBlock.rows)}`).toBe(false);
         for (const gate of want.gates)
           expect(verdictBlock.rows.some((r) => r.name.startsWith(gate)), `缺原因行 ${gate}`).toBe(true);
         expect(dlg.ok).toEqual(want.ok);

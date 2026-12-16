@@ -7,9 +7,9 @@
 <title>WEB UI 结构化弹窗返工: 骨架硬伤修复 / 组件交互补齐 / 逐框对齐模板</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-dialog-flows-rework-fix">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-15-2042">
-<meta name="doc-updated" content="26-12-15-2303">
+<meta name="doc-updated" content="26-12-16-1641">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-15-2042-webui-dialog-flows-rework-fix.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-13-1656-plan-webui-dialog-flows-rework.html, memory-bank/plans/26-12-12-1431-plan-webui-delete-dialog-rework.html">
 <style>
@@ -70,7 +70,7 @@
 <h1>WEB UI 结构化弹窗返工: 骨架硬伤修复 / 组件交互补齐 / 逐框对齐模板</h1>
 <p class="lede">本篇只回答: 已迁到结构化骨架的弹窗与原计划 26-12-13-1656 §08 模板、删除框四轮精修不一致的地方, 怎么分波返工、每波怎么验收。原计划已拍板的方案、四类形态、范围与回执口径不变, 本篇只定返工次序与逐项处置。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-15-2042 · <b>doc-updated</b> 26-12-15-2303 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-15-2042 · <b>doc-updated</b> 26-12-16-1641 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-15 用户指令「写返工计划」; 依据当轮只读偏差分析(对照原计划 §08 模板 / §3.5 / §3.10 与删除框精修)
 </div>
 
@@ -235,6 +235,7 @@
   <li><span class="tag">R1 · 26-12-15-2059</span> 首批评审 8 条处置: G10 补模板 <code>aria-disabled</code> 接线(原生 disabled 不派发 click); G1/G3 归零改走 <code>var(--dlg-p-zero)</code> 过排版棘轮; G1 证据与 Q4 更正为“删除框 = 16px margin-top + 12/16 padding, 模板无 margin-top”, 默认改按 §08 模板; G14 覆盖清单补 <code>config_editor_form.js:84,117</code>; §3.4/§05 明确 §08 模板优先于 §3.10 对照表并统一 D2/C6/C11 文案口径; 修正 §3.3→§3.4 引用、去掉错挂的 G13 编号、30 项计数。</li>
   <li><span class="tag">R2 · 26-12-15-2110</span> 用户拍板 Q1–Q6 回填 §06: Q1 按模板改并同步断言; Q2 去掉 4 处回执覆盖; Q3 prism 壳加 <code>data-skin="prism"</code>; Q4 追删除框实际(页脚保留 16px margin-top, 外层归零经 var, 内层 12/16 padding); Q5 meta 可得则补否则省略; Q6 不做 S5。§3.2 G1 修法同步为 Q4 口径。</li>
   <li><span class="tag">R3 · 26-12-15-2353</span> S3 逐框对齐 30 项落地: 文案/结构按 §08 模板逐字落, 长句 note->foot, C6 块 title「影响」/C11「关闭 qB」/D2 半角冒号按模板; C1/D8 种子计数改 <code>_deleteMembers(...).length</code>(G11); §3.4 C11/T1 回填 Q5 核实结论(meta 省略, 无前端计数不造字段)。</li>
+  <li><span class="tag">R4 · 26-12-16-1641</span> S4 回执与回归收口: G14 四处 <code>rc.detail</code> 覆盖全删(drawer.js 两处 + config_editor_form.js 两处), 统一走 <code>_rcOk</code> helper 口径; 同步旧逐字断言(e2e tracker/shell + 单测 r4 config_editor), 并同步 S3(D1/P14)遗留的 <code>dialog-receipt-modes</code> 预检计数行断言(计数只在 meta, 块内不得重述)。四皮肤视觉回归 10/10 已覆盖无缺口(截图内存留档); <code>test.quick</code> 7748 passed/3 skipped, 受影响 e2e 84 passed/8 skipped + 四种回执模式全绿; 删除框与 aq-modal 外壳零变化; 评审正确性面 0 发现。</li>
 </ul>
 
 </div>
