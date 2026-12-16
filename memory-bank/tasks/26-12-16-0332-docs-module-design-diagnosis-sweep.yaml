@@ -11,5 +11,15 @@ events:
   step: ''
   from: ''
   to: 建档 memory-bank/plans/26-12-16-0315-plan-module-design-diagnosis-sweep.html(24单元表+状态列/六波次/领取规程/U17复核登记); grilling D1-D9 拍板; r1 评审 5条(1major/4minor)全过检全修, 自查16行闭合; HTML vNu 转义修复1处
+- time: 2026-12-17 04:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R1 重切子模块树: 110叶+22内部节点(webui 45叶9组/core 26叶4组/relocate 6叶免扫只复核/排除演示页 web_fx_showcase), 新编号=助记字母+层级数字+稳定slug; 两段式顺序(charter->叶子->内部节点->根)+树门控批次+先行试点W.6配置域组; 拍板Q1-Q17; 旧U->新映射'
+- time: 2026-12-17 06:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R1 计划评审 r1(2面21条: 0 blocker/2 major/14 minor/5 nit)全处置: 重复slug web-table->web-table-core; 208文本文件/3个3k-5k/需出报告125; charter清单11份+跨包前置改core(C); 试点判据可测化; 旧U映射校正; P排除tests与vendor; Q7/Q10/Q11/Q16口径统一; 根节点登记口径; 覆盖核对归charter阶段; 21条全修(16 fix+5 nit一并改), 自查闭合33行, trailer 基 8becead3ff9d'
 hold: ''
-checksum: 5413d27badfae0fd090e55e7bc1e79726a5cdd0fab01dc6cd6dd3fa50ec901d8
+checksum: 303e723ce706132173432ab625416b92b67d383e4cca574b941efb609110b481

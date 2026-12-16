@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
-<title>模块设计诊断全量扫描计划(单元切分与工作顺序)</title>
+<title>模块设计诊断全量扫描计划(子模块树切分与工作顺序)</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="module-design-diagnosis-sweep">
 <meta name="doc-status" content="Open">
 <meta name="doc-added" content="26-12-16-0315">
-<meta name="doc-updated" content="26-12-16-0315">
-<meta name="doc-task-waiver" content="本计划是路由与登记文档: 扫描执行由各单元领取时的独立 task 档案承载, 状态登记在计划单元表, 计划本体不再挂 task">
+<meta name="doc-updated" content="26-12-17-0456">
+<meta name="doc-task-waiver" content="本计划是路由与登记文档: 扫描执行由各节点领取时的独立 task 档案承载, 状态登记在计划节点表, 计划本体不再挂 task">
 <meta name="doc-refs" content="">
 <meta name="doc-see" content="">
 <style>
@@ -35,8 +35,6 @@
   body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
   ::-webkit-scrollbar-track { background: var(--bg); }
   ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
-  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
-     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
   .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
 
   .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
@@ -61,7 +59,6 @@
   th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
   td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
   td code, th code { white-space: nowrap; }
-  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
   @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
   .good { color: var(--ok); }
   .bad { color: var(--no); }
@@ -73,145 +70,356 @@
   .st-doing { color: var(--warn); }
   .st-done { color: var(--ok); }
   .st-hold { color: var(--accent-ink); }
+  .st-na { color: var(--dim); }
 </style>
 </head>
 <body>
 <div class="sheet">
 
 <div class="kicker">PLAN · memory-bank · doc-topic: module-design-diagnosis-sweep</div>
-<h1>模块设计诊断全量扫描计划(单元切分与工作顺序)</h1>
-<p class="lede">本篇只回答: 全项目模块设计诊断扫描怎么切单元、按什么顺序做、执行 agent 怎么领取与登记状态;不回答任何单一模块的诊断结论本身(那是各单元报告的事),也不做任何代码修改。</p>
+<h1>模块设计诊断全量扫描计划(子模块树切分与工作顺序)</h1>
+<p class="lede">本篇只回答: 全项目模块设计诊断扫描怎么按子模块树切分、按什么顺序做(含先行试点阶段)、执行 agent 怎么领取与登记状态;不回答任何单一节点的诊断结论本身(那是各节点报告的事),也不做任何代码修改。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-16-0315 · <b>doc-updated</b> 26-12-16-0315 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
-  <b>来源</b> grilling 会话 2026-12-16(用户拍板 D1–D9);单元规模与近 90 天热度实测自 <code>src/</code>、<code>tools/</code> 与 git log
+  <b>doc-added</b> 26-12-16-0315 · <b>doc-updated</b> 26-12-17-0456 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> grilling 会话 2026-12-16(初版 D1–D9)与 2026-12-17(重切子模块树 Q1–Q17);节点清单与行数实测自 <code>src/</code>、<code>tools/</code> 与 git log(2026-12-17 清点)
 </div>
 
 <h2><span class="no">§01</span>目标与设计原则</h2>
-<p><b>目标</b>: 用 module-design-diagnosis 方法对全项目每个扫描单元各做一次模块设计诊断,最后做一次整体接缝扫描并汇总总索引。做到什么程度算成: §03 单元表 24 个单元全部到达终态(已完成 / 已取消;U17 的「复核待施工」是中间态,复核结论登记、施工落地再核后翻「已完成」),U18 出总索引报告。</p>
+<p><b>目标</b>: 用 module-design-diagnosis 方法对全项目 132 个扫描节点(110 个叶子 + 22 个内部节点;其中 relocate 6 叶免扫只复核)各做一次模块设计诊断;先经先行试点阶段验证流程,再按树门控分批并行全量扫描,最后根节点做整体接缝扫描并汇总总索引。做到什么程度算成: 全部可扫节点到终态(已完成 / 已取消),根节点总索引报告产出。</p>
 <p><b>设计底线</b>(每个执行 agent 必须遵守):</p>
 <ul>
   <li><b>只读扫描</b>: 诊断阶段不改任何代码;诊断产出是「诊断 + 重构设计」,不是实施计划。</li>
   <li><b>范围守恒</b>: 扫描中发现的计划外缺陷一律入池 <code>memory-bank/issues/</code>(create-issue skill),不顺手修;重构设计不自动展开成实施计划,等用户挑中哪个域要动再另行 grilling。</li>
   <li><b>报告自解释</b>: 先交代原设计意图与现有代码结构,再给诊断与方案结构;每条结论挂靠成熟概念并给出处。</li>
-  <li><b>冲突裁决</b>: 诊断结论与 <code>memory-bank/</code> 架构文档冲突时以代码为准,并回写文档(漂移回写)。</li>
+  <li><b>树覆盖守恒</b>: 每个源文件归属恰好一个主叶子节点(或显式标为跨切面挂父节点,见各包 aside 与 §03.4 主文件列);文件覆盖由各包 charter 阶段对照 <code>src/</code> 与 <code>tools/</code> 逐文件核对,执行中只允许「超限拆分 / 漏项补建」两类修订,走变更记录,不允许 agent 自行扩范围。</li>
+  <li><b>冲突裁决</b>: 诊断结论与 <code>memory-bank/</code> 架构文档冲突时以代码为准,并回写文档(漂移回写,由组父轮/包根/根轮统一做,见 §05)。</li>
 </ul>
 
 <h2><span class="no">§02</span>现状与痛点</h2>
-<p>项目主体 <code>src/auto_qb/</code> 十大包合计约 74k 行 Python(实测 74116 行);core(29.5k)内部还有 14 个注册模块与流量存储 / 采样 / 迁移三大子域;仓库顶层 <code>tools/</code> 另有 4 个互相独立的工具项目(约 20k 行)。relocate 域已完成两轮 module-design-diagnosis(<code>memory-bank/reports/26-12-14-2303</code>、<code>26-12-15-0353</code>)并按重构计划 26-12-15-2252 施工中。webui 正处高频改造期(近 90 天 861 commits,全项目最高;26-12-15-2042 弹窗返工 Open、26-12-16-0041 删除框修复 In Progress)。除 relocate 外,尚无系统性逐模块设计诊断。</p>
-<p>近 90 天提交热度(排序依据参考,非排序依据): webui 861 / core 333 / config 128 / infra 94 / hr 86 / rules 62 / torrents 58;core 内最热文件 relocate_exec 61、relocate_units 50、relocate_mod 48、traffic_sample_mod 32、ops_mod 29。</p>
+<p>项目主体 <code>src/auto_qb/</code> 十大包 + 根入口合计约 7.4 万行 Python;其中 <code>webui/</code> 另含 208 个文本文件约 7.75 万行(后端 Python 约 1.26 万行,前端 <code>static/shared/</code> 5.06 万行,四皮肤 atlas/console/flux/prism 各 2.3k–3.4k 行);仓库顶层 <code>tools/</code> 另有 4 个互相独立的工具项目(源码约 1.3 万行)。core(29.5k)内部有 14 个注册模块与流量存储 / 采样 / 迁移三大子域;relocate 域已完成两轮 module-design-diagnosis(<code>memory-bank/reports/26-12-14-2303</code>、<code>26-12-15-0353</code>)并按重构计划 26-12-15-2252 施工中。webui 正处高频改造期(近 90 天 861 commits,全项目最高)。除 relocate 外,尚无系统性逐模块设计诊断。</p>
+<p>2026-12-17 清点实测: 按能力/职责可切成 <b>110 个叶子</b>(src 97 + 顶层 tools 13;另排除 1 个演示页),无叶子超过 5k 行,3 个落在 3k–5k 区间;webui 45 叶分 9 组、core 26 叶分 4 组,其余 src 包不超过 8 叶。</p>
+<p>近 90 天提交热度(只作每节点扫描的重点文件提示,不作排序依据): webui 861 / core 333 / config 128 / infra 94 / hr 86 / rules 62 / torrents 58;core 内最热文件 relocate_exec 61、relocate_units 50、relocate_mod 48、traffic_sample_mod 32、ops_mod 29。</p>
 
-<h2><span class="no">§03</span>方案总览: 24 个扫描单元</h2>
-<p>切分原则: 无关模块不并扫;core 内部按域下钻;infra 18 个互不相关文件按内聚簇切三块;顶层 <code>tools/</code> 4 个独立工具各自成单元;relocate 域不重扫、只复核登记。<b>状态列是本计划的登记面</b>,取值: <span class="st st-pending">Pending</span> / <span class="st st-doing">进行中</span> / <span class="st st-done">已完成</span> / <span class="st st-hold">复核待施工</span>(仅 U17)/ 已取消,登记规程见 §04。</p>
+<h2><span class="no">§03</span>切分方案: 子模块树(110 叶 + 22 内部节点)</h2>
+<h3>§03.1 切分判据</h3>
+<ul>
+  <li><b>切分轴(Q1)</b>: 能力/职责为主轴(可跨文件,如「筛选」「键盘快捷键」「详情模板」「配置编辑器」);文件地图只作覆盖台账,不按文件大小机械切块。每个源文件必须归属一个主叶子,或显式标为跨切面挂到父节点。</li>
+  <li><b>叶子停止规则(Q2)</b>: 职责单一,且主证据面 ≤ 约 3k 行、≤ 约 15 个文件;超过 5k 行必拆;低于约 300 行且无独立职责的并入兄弟。执行 agent 领取时发现超限,可当场提出拆分修订,不硬扫。</li>
+  <li><b>超阈值单文件叶子(Q13)</b>: 单文件无法在不拆文件归属的前提下切成两叶,保留整叶并标「超阈值单文件,诊断可分节两轮」——现为 <code>W.8.2 web-traffic-chart</code>(4893 行)与 <code>C.4.4 reloc-exec</code>(3379 行,免扫);<code>C.2.5 core-tstore</code>(3009 行)贴阈值保留整叶。</li>
+  <li><b>排除项(Q13)</b>: <code>static/fx/showcase.html</code> + <code>showcase-modern.css</code>(3076 行)是 FX 演示页,排除出扫描范围,不计入叶子数。</li>
+</ul>
+<h3>§03.2 编号与命名(Q8 / Q9)</h3>
+<ul>
+  <li><b>顶层助记字母</b>: <code>E</code> 根入口 · <code>K</code> config · <code>C</code> core · <code>H</code> hr · <code>R</code> rules · <code>I</code> infra · <code>T</code> torrents · <code>X</code> transfer · <code>Y</code> tray · <code>S</code> src-tools · <code>W</code> webui · <code>P</code> 顶层 tools。单叶包根即叶(如 <code>T</code>)。</li>
+  <li><b>层级数字</b>: 包根 <code>W</code> → 分组 <code>W.4</code> → 叶子 <code>W.4.2</code>;包根下直连叶子为 <code>K.1</code>…;顶层 tools 的独立项目为 <code>P.1</code>(叶)、<code>P.2</code>(组)、<code>P.3</code>(叶)、<code>P.4</code>(组)。</li>
+  <li><b>稳定 slug</b>: 叶子与内部节点均带 slug(如 <code>web-config-editor</code>、<code>web-config</code>、<code>webui</code>);报告 topic 与 task key 用 slug,编号只做树内地址;树内增删不重排 slug。</li>
+  <li><b>旧编号退役</b>: 旧 U1–U18 与 T1–T4 推翻重编;旧→新映射见 §11,已出报告与任务档案引用不回溯改名。</li>
+</ul>
+<h3>§03.3 节点类型与产物(Q4 / Q16)</h3>
+<ul>
+  <li><b>叶子</b>: 完整诊断报告(module-design-diagnosis 方法),topic <code>&lt;slug&gt;-module-design-diagnosis</code>。</li>
+  <li><b>内部节点</b>(包根 / 分组): 薄报告 = 边界 / 接缝 / 综合诊断,topic <code>&lt;slug&gt;-seam-diagnosis</code>;引用子报告(认领链双向),裁决子节点矛盾,汇总漂移清单;分组节点(webui 9 组、core 4 组、gtm/sim 各 1 组)同样出薄报告。</li>
+  <li><b>根节点</b>: 全部包到终态后做整体接缝扫描(AppContext / 装配序 / 依赖方向 / 单一写线程假设 / EventBus 相位)+ 总索引报告,topic <code>sweep-overall-seam-diagnosis</code>。</li>
+  <li><b>charter</b>(定界基线,Q5): 每个包根先出一份轻量「设计意图 / 边界基线」,topic <code>&lt;slug&gt;-charter</code>,放 <code>memory-bank/reports/</code>;只定范围、原设计意图、不变量、术语、边界假设,不下诊断结论。</li>
+  <li><b>统计</b>: 叶子 110(可扫 104 + 免扫只复核 6);内部节点 22(包根 7: K/C/H/I/R/W/P;分组 15: C 4 + W 9 + P 2),其中 C.4 组同样免扫只复核。合计 132 节点,需出报告的 125 个(104 叶 + 21 内部节点;charter 另计 11 份,见 §04.1)。</li>
+</ul>
+<h3>§03.4 节点树表(状态列是登记面)</h3>
+<p>状态取值: <span class="st st-pending">Pending</span> / <span class="st st-doing">进行中</span> / <span class="st st-done">已完成</span> / <span class="st st-na">免扫·只复核</span>(仅 C.4 组及其六叶)/ 已取消。类型列: 叶 / 分组 / 包根。分组与包根行不填行数(标 <code>—</code>),分组行可只列目录范围。</p>
+
+<h4>E 根入口(1 叶)</h4>
 <table>
-<tr><th>#</th><th>单元</th><th>覆盖</th><th>规模</th><th>状态</th><th>备注</th></tr>
-<tr><td>U1</td><td>config</td><td><code>config/</code> 全部(schema/validation/models/migrations/writer/compat/impact/site_presets)</td><td>7.8k</td><td class="st st-pending">Pending</td><td>依赖根;fail-fast 契约单点</td></tr>
-<tr><td>U2</td><td>torrents</td><td><code>torrents/</code>(record/store/view/compat)</td><td>1.7k</td><td class="st st-pending">Pending</td><td>依赖根;种子快照数据层</td></tr>
-<tr><td>U3</td><td>core 内核</td><td><code>core/</code>: qbmanager/qbapi/qbclient/taskqueue/state/module</td><td>3.2k</td><td class="st st-pending">Pending</td><td>主循环/装配/单一写线程假设</td></tr>
-<tr><td>U4</td><td>流量域</td><td><code>core/</code>: traffic_store*(6)+traffic_grid+traffic_group_*(2)+traffic_limits+curves;<code>core/modules/</code>: traffic_sample_*(5)+traffic_snapshot_mod+speed_curve_mod;<code>core/traffic_source/</code></td><td>~10k</td><td class="st st-pending">Pending</td><td>traffic_sample_mod 32 commits 较热</td></tr>
-<tr><td>U5</td><td>规则引擎</td><td><code>rules/</code>(expr/actions/conditions/registry)+<code>core/modules/</code>rules_mod+fuse_mod</td><td>4.3k</td><td class="st st-pending">Pending</td><td>fuse 消费前面模块服务</td></tr>
-<tr><td>U6</td><td>运维域</td><td><code>core/modules/</code>: ops_*(5)+maintenance_mod+logging_mod+notify_mod+tracker_mod</td><td>2k</td><td class="st st-pending">Pending</td><td>ops_mod 29 commits 较热</td></tr>
-<tr><td>U7</td><td>分组剧集域</td><td><code>core/modules/</code>grouping_mod+<code>core/</code>tvshows+episodes</td><td>1.6k</td><td class="st st-pending">Pending</td><td>与 hr 分组语义耦合</td></tr>
-<tr><td>U8</td><td>hr</td><td><code>hr/</code> 整包(含 adapters,adapters 仅 492 行且共享 base.py 契约)</td><td>9.3k</td><td class="st st-pending">Pending</td><td></td></tr>
-<tr><td>U9</td><td>transfer</td><td><code>transfer/</code>(验证中心,daemon worker 例外模型)</td><td>1.0k</td><td class="st st-pending">Pending</td><td></td></tr>
-<tr><td>U10</td><td>tray</td><td><code>tray/</code>(app.py)</td><td>0.6k</td><td class="st st-pending">Pending</td><td></td></tr>
-<tr><td>U11</td><td>tools(src 内)</td><td><code>src/auto_qb/tools/</code>recycle_daemon.py</td><td>1.6k</td><td class="st st-pending">Pending</td><td>迁移邻接(引用 relocate_journal),交叉参考 U17</td></tr>
-<tr><td>U12</td><td>infra 文件系统簇</td><td><code>infra/</code>: alias_fs/file_access/utils_paths/store_recovery/open_path_diag/port_owner</td><td>3.5k</td><td class="st st-pending">Pending</td><td>alias_fs 1246 行最大</td></tr>
-<tr><td>U13</td><td>infra 基础件簇</td><td><code>infra/</code>: logging/locking/clock/errors/autostart/versioning/notify</td><td>1.7k</td><td class="st st-pending">Pending</td><td></td></tr>
-<tr><td>U14</td><td>infra 解析簇</td><td><code>infra/</code>: utils/utils_parse</td><td>1.4k</td><td class="st st-pending">Pending</td><td></td></tr>
-<tr><td>U15</td><td>webui 后端</td><td><code>webui/</code>: server/+commands_*/runtime_*/views_*/module/tool_client/relocate_chain</td><td>~9k</td><td class="st st-pending">Pending</td><td>排最后,见 D5</td></tr>
-<tr><td>U16a</td><td>webui static 框架面</td><td><code>webui/static/shared/</code> 其余全部文件(框架与状态面: app/state/polling/drawer/drawer_templates/dialogs/shortcuts_engine/ui_feedback/columns_grid 等)</td><td>~34.5k</td><td class="st st-pending">Pending</td><td>规模最大,必要时分次扫描并记「进行中」</td></tr>
-<tr><td>U16b</td><td>webui static 视图与图表面</td><td><code>webui/static/shared/</code>: config_*/config_editor/add_torrent/qb_traffic_chart(4893 行);atlas/console/flux/fx/prism 五目录</td><td>~21k</td><td class="st st-pending">Pending</td><td>与 U16a 合计恰为 static 全量 55.4k</td></tr>
-<tr><td>U16c</td><td>webui static 整体轮</td><td>跨目录接缝: shared↔atlas/console/flux/fx/prism↔后端 truth 通道</td><td>-</td><td class="st st-pending">Pending</td><td>必须在 U16a、U16b 完成后</td></tr>
-<tr><td>U17</td><td>迁移域复核</td><td><code>core/modules/</code>relocate_*(9)+<code>core/</code>fastresume+<code>infra/</code>relocate_journal+bt_backup_probe+<code>webui/</code>relocate_chain+views_relocate+<code>server/routes/</code>relocate_chain</td><td>~13k</td><td class="st st-pending">Pending</td><td><b>不重扫</b>;登记见 §04 复核登记表</td></tr>
-<tr><td>T1</td><td>tools/etw-lan-bucket</td><td>顶层 <code>tools/etw-lan-bucket/</code>(C++,vendor/krabs 排除)</td><td>小</td><td class="st st-pending">Pending</td><td>独立项目</td></tr>
-<tr><td>T2</td><td>tools/global-traffic-monitor</td><td>顶层 <code>tools/global-traffic-monitor/</code>(自带 src/tests/uv.lock)</td><td>14k</td><td class="st st-pending">Pending</td><td>独立项目</td></tr>
-<tr><td>T3</td><td>tools/qb-crash-capture</td><td>顶层 <code>tools/qb-crash-capture/</code></td><td>0.3k</td><td class="st st-pending">Pending</td><td>独立项目</td></tr>
-<tr><td>T4</td><td>tools/sim</td><td>顶层 <code>tools/sim/</code>(qB 模拟器)</td><td>5.4k</td><td class="st st-pending">Pending</td><td>独立项目</td></tr>
-<tr><td>U18</td><td>整体扫描</td><td>跨模块接缝: AppContext/装配序/依赖方向/单一写线程假设/EventBus 相位;+总索引报告</td><td>-</td><td class="st st-pending">Pending</td><td>在其余全部单元到终态后</td></tr>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>E</td><td><code>entry</code></td><td>根入口与 CLI: CLI 入口 / 导出 / 托盘 / 运行旗标 / 包元数据</td><td><code>cli.py</code>, <code>__init__.py</code>, <code>__main__.py</code></td><td>383</td><td>叶</td><td class="st st-pending">Pending</td></tr>
 </table>
 
-<h3>执行顺序与波次</h3>
-<p>排序准则(D4): 依赖根先行——U1/U2/U3 是所有单元的共同依赖,其结论(fail-fast 契约、主循环假设、数据层语义)会被后续单元反复引用;热度数据只作每单元扫描的重点文件提示,不作排序依据。</p>
+<h4>K config(5 叶 + 包根)</h4>
 <table>
-<tr><th>波次</th><th>单元</th><th>说明</th></tr>
-<tr><td>一(依赖根)</td><td>U1 → U2 → U3</td><td>顺序执行,结论先立</td></tr>
-<tr><td>二(核心域)</td><td>U4 → U5 → U6 → U7</td><td>流量域最重,先于其它域</td></tr>
-<tr><td>三(对接与外围)</td><td>U8 → U9 → U14 → U13 → U12 → U10 → U11</td><td>各单元互不依赖,可并行分波</td></tr>
-<tr><td>四(独立工具)</td><td>T1 / T2 / T3 / T4</td><td>与波次一~三无依赖,任意时刻可并行插入</td></tr>
-<tr><td>五(表现层)</td><td>U15 → U16a → U16b → U16c</td><td>等 26-12-15-2042 与 26-12-16-0041 收口后开始(D5);若到时仍有未收口 webui 任务,先扫 server 后端面,static 面等收口</td></tr>
-<tr><td>六(复核)</td><td>U17</td><td>等 26-12-15-2252 重构施工落地后(D2);可与其它波次穿插</td></tr>
-<tr><td>收口</td><td>U18</td><td>其余全部单元到终态后,最后做整体扫描 + 总索引</td></tr>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>K</td><td><code>config</code></td><td>Config 包: 模型 / 加载 / 校验 / 写回;依赖根;fail-fast 契约单点</td><td><code>config/</code> 全部</td><td>—</td><td>包根</td><td class="st st-pending">Pending</td></tr>
+<tr><td>K.1</td><td><code>cfg-models</code></td><td>配置数据模型与错误类型: dataclass 默认值 + config 错误类型</td><td><code>models.py</code>, <code>errors.py</code></td><td>674</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>K.2</td><td><code>cfg-load</code></td><td>加载 / 归一 / 迁移 / 内置站点预设: load_config, 旧规则归一, schema 迁移, HR 站点档案</td><td><code>loaders.py</code>, <code>compat.py</code>, <code>migrations.py</code>, <code>site_presets.py</code></td><td>1602</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>K.3</td><td><code>cfg-schema</code></td><td>UI schema 元数据(纯声明): 字段 / 分组 / 插件元数据,供 web 配置编辑器消费</td><td><code>schema/__init__.py</code>, <code>fields.py</code>, <code>groups.py</code>, <code>hr.py</code>, <code>rules.py</code>, <code>trackers.py</code></td><td>1963</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>K.4</td><td><code>cfg-validate</code></td><td>fail-fast 校验聚合 + 分段 / 规则 / 曲线校验器</td><td><code>validation/__init__.py</code>, <code>core.py</code>, <code>curves.py</code>, <code>rules.py</code>, <code>sections.py</code></td><td>2498</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>K.5</td><td><code>cfg-write</code></td><td>写回与影响面: YAML 树校验 / R 级字段回退 / round-trip 写盘 + diff / 重启影响</td><td><code>writer.py</code>, <code>impact.py</code></td><td>990</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+</table>
+<p class="aside">跨切面共享: <code>config/__init__.py</code>(99 行,门面)挂包根 K。<code>config/schema/*</code> 与 <code>config/validation/*</code> 是配置元数据/正确性单点,被 K.2 / K.5 / W.6.1 与路由消费。</p>
+
+<h4>C core(26 叶 + 4 分组 + 包根)</h4>
+<table>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>C</td><td><code>core</code></td><td>核心域: 主循环 / 内核 / 注册模块 / 流量数据面</td><td><code>core/</code> 全部</td><td>—</td><td>包根</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.1</td><td><code>core-base</code></td><td>内核与基础服务(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.1.1</td><td><code>core-kernel</code></td><td>内核与主循环: QbManager 主循环 + Module 契约 / AppContext / EventBus + 时间优先任务队列</td><td><code>qbmanager.py</code>, <code>module.py</code>, <code>taskqueue.py</code></td><td>1900</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.1.2</td><td><code>core-state</code></td><td>状态服务: state.json 加载 / 损坏恢复 / 周期落盘</td><td><code>state.py</code></td><td>470</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.1.3</td><td><code>core-qbapi</code></td><td>qB API 门面: client 构建 + QbApi 门面(快照 / 缓存同步)</td><td><code>qbapi.py</code>, <code>qbclient.py</code></td><td>611</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.1.4</td><td><code>core-glue</code></td><td>日志 / 通知模块胶水: 日志初始化与重挂 + notify handler 挂载</td><td><code>modules/logging_mod.py</code>, <code>modules/notify_mod.py</code></td><td>134</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2</td><td><code>core-traffic</code></td><td>流量域(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2.1</td><td><code>core-tsample-rt</code></td><td>流量采样运行时: v4 写侧采样 / 块刷新 / 常量</td><td><code>modules/traffic_sample_mod.py</code>, <code>traffic_sample_blocks.py</code>, <code>traffic_sample_common.py</code></td><td>1503</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2.2</td><td><code>core-tsample-agg</code></td><td>流量采样聚合: 时 / 日 / 月聚合 mixin</td><td><code>modules/traffic_sample_agg.py</code></td><td>1151</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2.3</td><td><code>core-tsample-ev</code></td><td>流量采样 SSE 事件: 步进事件源 / 帧重发</td><td><code>modules/traffic_sample_events.py</code></td><td>453</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2.4</td><td><code>core-tsnap</code></td><td>流量快照模块: 归属 / 发布</td><td><code>modules/traffic_snapshot_mod.py</code></td><td>446</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2.5</td><td><code>core-tstore</code></td><td>流量 v4 存储: 格式契约 / 编解码 / 路径 / 聚合 / acc 账本</td><td><code>traffic_store.py</code>, <code>traffic_store_codec.py</code>, <code>traffic_store_acc_ledger.py</code>, <code>traffic_store_paths.py</code>, <code>traffic_store_agg.py</code>, <code>traffic_store_common.py</code></td><td>3009</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2.6</td><td><code>core-tread</code></td><td>流量读侧: grid 窗口 / 组装配 / 缓存 / 限速历史</td><td><code>traffic_grid.py</code>, <code>traffic_group_assembly.py</code>, <code>traffic_group_cache.py</code>, <code>traffic_limits.py</code></td><td>2257</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2.7</td><td><code>core-tsource</code></td><td>全局流量源: gtm 发现 / 拉起 / 状态 + 路径 / 读取</td><td><code>traffic_source/__init__.py</code>, <code>agent.py</code>, <code>paths.py</code>, <code>reader.py</code></td><td>811</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.2.8</td><td><code>core-speed</code></td><td>速度曲线 / tracker 服务: 曲线数学 + 全局速度曲线模块 + tracker 匹配 / 单种限速</td><td><code>curves.py</code>, <code>modules/speed_curve_mod.py</code>, <code>modules/tracker_mod.py</code></td><td>639</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3</td><td><code>core-modules</code></td><td>业务模块域(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3.1</td><td><code>core-maint</code></td><td>维护标签: tag / category / HR / 剧集标签 + 剧集解析</td><td><code>modules/maintenance_mod.py</code>, <code>episodes.py</code></td><td>532</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3.2</td><td><code>core-grouping</code></td><td>分组模块: 重复种子分组不变量 / 缺文件与冲突处理</td><td><code>modules/grouping_mod.py</code></td><td>843</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3.3</td><td><code>core-fuse</code></td><td>完成种子下载融合模块</td><td><code>modules/fuse_mod.py</code></td><td>428</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3.4</td><td><code>core-rules-mod</code></td><td>规则调度模块: 规则任务 / 事件 / 热重载 L2 重建</td><td><code>modules/rules_mod.py</code></td><td>635</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3.5</td><td><code>core-ops</code></td><td>危险运维层: 重检 / 跳检相位机 / 闸门 / 证据 / 同步任务</td><td><code>modules/ops_mod.py</code>, <code>ops_skip.py</code>, <code>ops_verdict.py</code>, <code>ops_jobs.py</code>, <code>ops_common.py</code></td><td>1507</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3.6</td><td><code>core-tvshows</code></td><td>剧集解析: 系列 / 季 / 集识别</td><td><code>tvshows.py</code></td><td>564</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3.7</td><td><code>core-fastresume</code></td><td>fastresume 编辑器: 双键重写</td><td><code>fastresume.py</code></td><td>461</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.3.8</td><td><code>core-exporter</code></td><td>配置模板导出: 为缺失 tracker 导出 YAML 骨架</td><td><code>exporter.py</code></td><td>265</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>C.4</td><td><code>core-relocate</code></td><td>迁移域(分组;免扫·只复核,见 §06)</td><td>—</td><td>—</td><td>分组</td><td class="st st-na">免扫·只复核</td></tr>
+<tr><td>C.4.1</td><td><code>reloc-module</code></td><td>迁移模块门面 / 生命周期: 状态持久化 / 任务登记 / 启停重载推进</td><td><code>modules/relocate_mod.py</code>, <code>relocate_lifecycle.py</code></td><td>1654</td><td>叶</td><td class="st st-na">免扫·只复核</td></tr>
+<tr><td>C.4.2</td><td><code>reloc-plan</code></td><td>预检 / 规划: 迁移预检、添加预检、能力视图</td><td><code>modules/relocate_plan.py</code></td><td>842</td><td>叶</td><td class="st st-na">免扫·只复核</td></tr>
+<tr><td>C.4.3</td><td><code>reloc-units</code></td><td>纯决策层: alias 单元 / 闸门 / 范围 / 任务模型 / 状态机纯函数</td><td><code>modules/relocate_units.py</code></td><td>2681</td><td>叶</td><td class="st st-na">免扫·只复核</td></tr>
+<tr><td>C.4.4</td><td><code>reloc-exec</code></td><td>执行: 相位推进 / 链接构建 / 回滚 / 校验 / 对账 / 取消 / 守护进程拉起(超阈值单文件)</td><td><code>modules/relocate_exec.py</code></td><td>3379</td><td>叶</td><td class="st st-na">免扫·只复核</td></tr>
+<tr><td>C.4.5</td><td><code>reloc-probe</code></td><td>同机探针 / 取证: 假种子探针 + 路径级证据</td><td><code>modules/relocate_probe.py</code>, <code>relocate_proof.py</code></td><td>1151</td><td>叶</td><td class="st st-na">免扫·只复核</td></tr>
+<tr><td>C.4.6</td><td><code>reloc-foreign</code></td><td>外部旧路径处置: 外部检测 / 场景 A/B / 通知清理</td><td><code>modules/relocate_foreign.py</code></td><td>1072</td><td>叶</td><td class="st st-na">免扫·只复核</td></tr>
+</table>
+<p class="aside">跨切面共享: <code>core/__init__.py</code>(23)、<code>modules/__init__.py</code>(38)、<code>modules/relocate_common.py</code>(83)挂包根 C。<code>core/module.py</code>(AppContext/EventBus)与 <code>core/state.py</code>、<code>core/qbapi.py</code> 是内核服务,被所有 core 模块与 webui/rules/hr 消费。</p>
+
+<h4>H hr(8 叶 + 包根)</h4>
+<table>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>H</td><td><code>hr</code></td><td>HR 在线验证: 波次引擎 / 适配器 / 端点 / 运行时 / 报告</td><td><code>hr/</code> 全部</td><td>—</td><td>包根</td><td class="st st-pending">Pending</td></tr>
+<tr><td>H.1</td><td><code>hr-adapters</code></td><td>站点适配与解析: 站点适配器 / 通用表格解析 / bencode / infohash</td><td><code>adapters/__init__.py</code>, <code>base.py</code>, <code>btschool.py</code>, <code>carpt.py</code>, <code>nexusphp.py</code>, <code>parse.py</code>, <code>bencode.py</code></td><td>993</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>H.2</td><td><code>hr-model-store</code></td><td>数据模型与站点存储: 账号级模型 + 每站点 JSON 文件 / 锁</td><td><code>model.py</code>, <code>store.py</code></td><td>1005</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>H.3</td><td><code>hr-resolve-status</code></td><td>判定与站点状态快照: 四行判定表 + 纯数据站点状态快照</td><td><code>resolve.py</code>, <code>status.py</code></td><td>1144</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>H.4</td><td><code>hr-channel</code></td><td>抓取通道 / 端点 / 发现: 通道协议 / fetcher / 队列 / 本地端点 / 发现服务</td><td><code>channel.py</code>, <code>fetcher.py</code>, <code>queue.py</code>, <code>server.py</code>, <code>discovery.py</code></td><td>2034</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>H.5</td><td><code>hr-worker</code></td><td>抓取 worker / 限速 / 线程生命周期</td><td><code>worker.py</code>, <code>ratelimit.py</code>, <code>threadlifecycle.py</code></td><td>648</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>H.6</td><td><code>hr-wave</code></td><td>波次引擎: v3 单波引擎(状态 / 波次 / 公共 mixin)</td><td><code>service.py</code>, <code>service_wave.py</code>, <code>service_status.py</code>, <code>service_common.py</code></td><td>2019</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>H.7</td><td><code>hr-runtime</code></td><td>运行时门面 / 模块契约 / 日志退出 / 事件副本</td><td><code>runtime.py</code>, <code>module.py</code>, <code>log.py</code>, <code>events.py</code></td><td>877</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>H.8</td><td><code>hr-report</code></td><td>只读报告: --hr-once / --hr-status / confirm-empty 报告</td><td><code>report.py</code></td><td>403</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+</table>
+<p class="aside">跨切面共享: <code>hr/__init__.py</code>(226)挂包根 H。</p>
+
+<h4>I infra(5 叶 + 包根)</h4>
+<table>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>I</td><td><code>infra</code></td><td>基础设施: 共享工具 / 文件系统 / 持久化 / 运行时支撑 / 平台诊断</td><td><code>infra/</code> 全部</td><td>—</td><td>包根</td><td class="st st-pending">Pending</td></tr>
+<tr><td>I.1</td><td><code>infra-utils</code></td><td>通用工具: Windows shell / path / open,解析 / 时间 / 格式化,原子写 / 组键</td><td><code>utils.py</code>, <code>utils_parse.py</code>, <code>utils_paths.py</code></td><td>1830</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>I.2</td><td><code>infra-aliasfs</code></td><td>别名文件系统与文件访问: 链接能力 / 原语 + 下载目录文件访问单点</td><td><code>alias_fs.py</code>, <code>file_access.py</code></td><td>1656</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>I.3</td><td><code>infra-persist</code></td><td>日志 / 恢复 / 版本链: relocate journal,损坏文件恢复骨架,schema 版本链</td><td><code>relocate_journal.py</code>, <code>store_recovery.py</code>, <code>versioning.py</code></td><td>882</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>I.4</td><td><code>infra-runtime</code></td><td>运行时支撑: 单实例锁 / 时钟 / 致命错误根 / 日志 / 桌面通知</td><td><code>locking.py</code>, <code>clock.py</code>, <code>errors.py</code>, <code>logging.py</code>, <code>notify.py</code></td><td>740</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>I.5</td><td><code>infra-platform</code></td><td>平台集成与诊断: 自启 / 打开路径看门狗 / 端口占用者探测 / BT_backup 探针</td><td><code>autostart.py</code>, <code>open_path_diag.py</code>, <code>port_owner.py</code>, <code>bt_backup_probe.py</code></td><td>1084</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+</table>
+<p class="aside">跨切面共享: <code>infra/__init__.py</code>(17)挂包根 I。<code>infra/utils*.py</code> 被几乎所有包 import; <code>clock / locking / errors / logging / notify</code> 同理。</p>
+
+<h4>R rules(3 叶 + 包根)</h4>
+<table>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>R</td><td><code>rules</code></td><td>规则引擎: 规则模型 / 条件与表达式 / 动作 / 注册表</td><td><code>rules/</code> 全部</td><td>—</td><td>包根</td><td class="st st-pending">Pending</td></tr>
+<tr><td>R.1</td><td><code>rules-base</code></td><td>规则框架与注册表: Rule / ActionResult / Context + 派生单注册表</td><td><code>base.py</code>, <code>registry.py</code></td><td>959</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>R.2</td><td><code>rules-cond</code></td><td>条件与表达式: 条件树 / 13 条件 + expr 词法 / 语法 / 环境 / 求值 / 类型</td><td><code>conditions.py</code>, <code>expr/__init__.py</code>, <code>env.py</code>, <code>errors.py</code>, <code>eval.py</code>, <code>lexer.py</code>, <code>parser.py</code>, <code>types.py</code></td><td>1620</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>R.3</td><td><code>rules-actions</code></td><td>动作族: 12 动作 + 检查决策链 / 冷却元数据</td><td><code>actions/__init__.py</code>, <code>basic.py</code>, <code>checking.py</code>, <code>full_checking.py</code>, <code>skip_checking.py</code>, <code>transfer.py</code>, <code>checking_meta.py</code></td><td>1017</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+</table>
+<p class="aside">跨切面共享: <code>rules/__init__.py</code>(8)挂包根 R。</p>
+
+<h4>T / X / Y / S 单叶包(各 1 叶,包根即叶)</h4>
+<table>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>T</td><td><code>torrents</code></td><td>种子数据层: TorrentRecord / Store / rid 同步 / HR 判定 / 视图字段契约 / compat</td><td><code>torrents/__init__.py</code>, <code>compat.py</code>, <code>record.py</code>, <code>store.py</code>, <code>view.py</code></td><td>1741</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>X</td><td><code>transfer</code></td><td>种子转移执行: 编排器 + 下载器适配协议 / 注册表 / qb / tr 桩</td><td><code>transfer/__init__.py</code>, <code>orchestrator.py</code>, <code>adapters/__init__.py</code>, <code>base.py</code>, <code>qb.py</code>, <code>tr.py</code></td><td>1035</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>Y</td><td><code>tray</code></td><td>托盘常驻 UI: CustomTkinter 窗口 + pystray + 单实例唤醒 IPC</td><td><code>tray/__init__.py</code>, <code>app.py</code></td><td>592</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>S</td><td><code>src-tools</code></td><td>迁移邻接: fastresume 回收守护进程(等 qB 离线窗口 / 重写待处理 fastresume 键 / 写日志)</td><td><code>tools/__init__.py</code>, <code>recycle_daemon.py</code></td><td>1611</td><td>叶</td><td class="st st-pending">Pending</td></tr>
 </table>
 
-<h2><span class="no">§04</span>实施步骤: 执行 agent 领取规程</h2>
-<p>每个单元由独立会话 / 独立 agent 领取执行,只读本篇 + 对应架构文档即可开工。领取规程:</p>
+<h4>W webui(45 叶 + 9 分组 + 包根;全包 207 文本文件 77.5k 行)</h4>
+<table>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>W</td><td><code>webui</code></td><td>Web UI 层: FastAPI 后端 + runtime / views / commands + 四皮肤 / shared 前端</td><td><code>webui/</code> 全部</td><td>—</td><td>包根</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.1</td><td><code>web-backend</code></td><td>后端与运行时(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.1.1</td><td><code>web-boot-assembly</code></td><td>服务装配 / 鉴权 / 生命周期 / 静态: create_app / auth / context / 启停 / 静态挂载与版本 / WebUIModule</td><td><code>module.py</code>, <code>server/__init__.py</code>, <code>auth.py</code>, <code>common.py</code>, <code>context.py</code>, <code>factory.py</code>, <code>lifecycle.py</code>, <code>static_ui.py</code>, <code>static_version.py</code></td><td>1111</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.1.2</td><td><code>web-commands-be</code></td><td>Web 命令处理: 主循环侧命令表 / 处理器(种子 / 配置 / 限速 / 日志)</td><td><code>commands.py</code>, <code>commands_common.py</code>, <code>commands_config.py</code>, <code>commands_limit.py</code>, <code>commands_logs.py</code>, <code>commands_torrents.py</code></td><td>2003</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.1.3</td><td><code>web-runtime-core</code></td><td>WebUIRuntime 核心 / 视图发布: 门面 + 视图发布 / 差量归约 / 搜索索引 / 错误原因</td><td><code>runtime.py</code>, <code>runtime_common.py</code>, <code>runtime_views.py</code></td><td>1420</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.1.4</td><td><code>web-runtime-cmd-stream</code></td><td>命令回执 / truth + SSE 流: 命令消费 / 回执 / truth 推送 + SSE 订阅 / 票据 / 错误环</td><td><code>runtime_commands.py</code>, <code>runtime_stream.py</code></td><td>1075</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.1.5</td><td><code>web-views-be</code></td><td>视图构建器: 组 / 单 / 平铺 / 搜索视图构建 + 公共辅助</td><td><code>views.py</code>, <code>views_common.py</code>, <code>views_group.py</code>, <code>views_row.py</code>, <code>views_search.py</code></td><td>1125</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.1.6</td><td><code>web-routes-state-sys</code></td><td>state / 系统 / fs / sites 路由: 状态 / 状态机 / 搜索 / 统计路由,诊断,全局事件,fs 浏览,缺失站点</td><td><code>server/routes/state.py</code>, <code>system.py</code>, <code>events.py</code>, <code>fs.py</code>, <code>sites.py</code></td><td>775</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.1.7</td><td><code>web-routes-torrent</code></td><td>种子 / 组路由: 种子写命令 / 详情读 / 分类-标签 CRUD + 组命令</td><td><code>server/routes/torrent_cmds.py</code>, <code>torrent_detail.py</code>, <code>groups.py</code></td><td>741</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.2</td><td><code>web-sync</code></td><td>数据同步与前端支撑(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.2.1</td><td><code>web-core-wiring</code></td><td>前端根接线 / 状态: 常量 / 接线 + 根数据 / 计算属性 / watch</td><td><code>static/shared/app.js</code>, <code>state.js</code></td><td>1930</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.2.2</td><td><code>web-lifecycle-sync</code></td><td>生命周期 / 轮询 / SSE / 通知 / 视图切换: 根生命周期 / 通知合并 + 轮询 / SSE / 版本自愈 + 视图切换 / 搜索</td><td><code>static/shared/lifecycle.js</code>, <code>polling.js</code>, <code>view.js</code></td><td>1954</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.2.3</td><td><code>web-commands-fe</code></td><td>前端命令投递 / 乐观 UI: 命令发送 / 回执 / 乐观补丁 / truth 对齐</td><td><code>static/shared/commands.js</code>, <code>commands_optimistic.js</code>, <code>commands_send.js</code></td><td>1193</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.2.4</td><td><code>web-support</code></td><td>前端运行时支撑: boot 装载 / HTTP 鉴权超时 / 措辞 / 范围审计 / 小部件与壳模板</td><td><code>static/shared/boot.js</code>, <code>auth.js</code>, <code>fetch_low.js</code>, <code>wording.js</code>, <code>scope_audit.js</code>, <code>ctl_bits.js</code>, <code>static/shared/tpl/ctl-bits.html</code>, <code>combo-input.html</code>, <code>dialog-shell.html</code>, <code>list-shell.html</code></td><td>1000</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.3</td><td><code>web-table</code></td><td>表格与筛选(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.3.1</td><td><code>web-filters-selection</code></td><td>筛选与选择: 筛选栏(状态 / 标签 / 分类 / 站点 / 路径) + 跨视图选择 / 批量目标聚合</td><td><code>static/shared/filters.js</code>, <code>selection.js</code></td><td>1012</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.3.2</td><td><code>web-columns</code></td><td>列模型与样式: 列宽 / 顺序 / 菜单 / grid / persist / drag / computed + 列风格引擎</td><td><code>static/shared/columns.js</code>, <code>columns_menu.js</code>, <code>columns_grid.js</code>, <code>columns_persist.js</code>, <code>columns_drag.js</code>, <code>columns_computed.js</code>, <code>colstyle.js</code></td><td>2064</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.3.3</td><td><code>web-table-core</code></td><td>表格组件 / 排序 / dt 几何: 排序 / 表壳 / 详情表内核 dt_table / xtpl 模板 / 横向滚动</td><td><code>static/shared/sort.js</code>, <code>table.js</code>, <code>dt_table.js</code>, <code>dt_table.css</code>, <code>hscroll.css</code>, <code>static/shared/tpl/xtpl.html</code>, <code>xtpl-cells.html</code>, <code>xtpl-cells-dt.html</code></td><td>1880</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.3.4</td><td><code>web-decorate</code></td><td>装饰 / 格式化 / 行语言: 组派生装饰 / 显示格式化 / 行语言引擎与 CSS</td><td><code>static/shared/decorate.js</code>, <code>format.js</code>, <code>rowlang.js</code>, <code>row_lang.css</code></td><td>1799</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.4</td><td><code>web-interact</code></td><td>交互组件与反馈(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.4.1</td><td><code>web-dialogs</code></td><td>信息 / 管理弹窗: 统计 / 分类-标签管理 / 日志 / 速度 / 流量历史弹窗 + 移动弹窗</td><td><code>static/shared/dialogs.js</code>, <code>dialogs_meta.js</code>, <code>dialogs_history.js</code>, <code>static/shared/tpl/dialogs.html</code>, <code>dialogs-mgr.html</code>, <code>move-dialog.html</code>, <code>popovers.html</code></td><td>1993</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.4.2</td><td><code>web-structured-dialog</code></td><td>结构化弹窗骨架: 行为 / CSS / 模板 + 回执文案</td><td><code>static/shared/structured_dialog.js</code>, <code>structured_dialog.css</code>, <code>ui_receipt.js</code>, <code>static/shared/tpl/dialog-structured.html</code></td><td>1098</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.4.3</td><td><code>web-delete-add</code></td><td>删除流与添加种子: 删除流(确认 / 删文件) + 添加种子弹窗</td><td><code>static/shared/delete_flow.js</code>, <code>add_torrent.js</code></td><td>1596</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.4.4</td><td><code>web-menu-feedback</code></td><td>反馈 / 菜单 / 右键 / 触发器: toast / 确认 / overlay 适配,顶栏与行菜单,右键菜单注册 / 定制,触发器注册,ctx 模板</td><td><code>static/shared/ui_feedback.js</code>, <code>menu.js</code>, <code>overlay_fit.js</code>, <code>ctx_menu.js</code>, <code>ctx_menu_custom.js</code>, <code>triggers.js</code>, <code>static/shared/tpl/ctx-menus.html</code></td><td>2906</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.4.5</td><td><code>web-shortcuts</code></td><td>键盘快捷键: 注册表 / 引擎 / 面板 + /api/keys 持久化路由</td><td><code>static/shared/shortcuts.js</code>, <code>shortcuts_engine.js</code>, <code>shortcuts_panel.js</code>, <code>server/routes/keys.py</code></td><td>1916</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.4.6</td><td><code>web-shell-templates</code></td><td>页面壳模板: 顶栏 / 状态栏 / 浮层 / 停靠 / 组 / 种子列表模板</td><td><code>static/shared/tpl/topbar.html</code>, <code>statusbar.html</code>, <code>overlays.html</code>, <code>dock.html</code>, <code>groups.html</code>, <code>torrents.html</code></td><td>626</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.5</td><td><code>web-drawer</code></td><td>抽屉与详情模板(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.5.1</td><td><code>web-drawer-behavior</code></td><td>抽屉行为 / 数据: fetch / 竞态 / 等待集 + general / files / tracker / peer / 行内编辑方法</td><td><code>static/shared/drawer.js</code>, <code>drawer_store.js</code>, <code>drawer_files.js</code>, <code>drawer_general.js</code>, <code>drawer_rows.js</code></td><td>2779</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.5.2</td><td><code>web-drawer-core-tpl</code></td><td>抽屉模板核心 / 头部: classic / variant 注册表 + classic 渲染器 + 抽屉壳 / 头模板组件</td><td><code>static/shared/drawer_templates.js</code>, <code>drawer_head.js</code>, <code>static/shared/tpl/drawer.html</code>, <code>drawer-head.html</code></td><td>1616</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.5.3</td><td><code>web-drawer-tpl-general</code></td><td>抽屉模板 general: 3 变体(hero-tall / cards-low / dossier-collapsed)</td><td><code>static/shared/drawer_tpl/01-general-hero-tall.js</code>, <code>02-general-cards-low.js</code>, <code>03-general-dossier-collapsed.js</code></td><td>1146</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.5.4</td><td><code>web-drawer-tpl-trackers</code></td><td>抽屉模板 trackers: 3 变体</td><td><code>static/shared/drawer_tpl/04-trackers-status-cards-tall.js</code>, <code>05-trackers-health-groups-low.js</code>, <code>06-trackers-table-collapsed.js</code></td><td>1213</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.5.5</td><td><code>web-drawer-tpl-peers</code></td><td>抽屉模板 peers: 3 变体 + stub 桥</td><td><code>static/shared/drawer_tpl/07-peers-dashboard-tall.js</code>, <code>08-peers-groups-low.js</code>, <code>09-peers-density-collapsed.js</code>, <code>90-peers-stub-bridge.js</code></td><td>1240</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.5.6</td><td><code>web-drawer-tpl-content</code></td><td>抽屉模板 content: 3 变体</td><td><code>static/shared/drawer_tpl/10-content-tree-detail-tall.js</code>, <code>11-content-treegrid-batch-low.js</code>, <code>12-content-space-treemap-collapsed.js</code></td><td>1649</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.6</td><td><code>web-config</code></td><td>配置域(分组;先行试点子树,见 §04.3)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.6.1</td><td><code>web-config-editor</code></td><td>图形化配置编辑器: 前端 YAML 树编辑器(树 / 表单 / 曲线) + 设置详情模板 + 配置 get / put / preview / expr 路由</td><td><code>static/shared/config_editor.js</code>, <code>config_editor_tree.js</code>, <code>config_editor_form.js</code>, <code>config_editor_curve.js</code>, <code>static/shared/tpl/settings-detail.html</code>, <code>server/routes/config.py</code></td><td>2468</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.6.2</td><td><code>web-config-rules</code></td><td>规则集编辑器: 条件 / 动作图形编辑器 + 规则树模板</td><td><code>static/shared/config_rules.js</code>, <code>static/shared/tpl/rule-tree.html</code></td><td>978</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.6.3</td><td><code>web-config-hub</code></td><td>设置 Hub: hub 逻辑 / HR / tracker / TM 段 + 流量卡 + BT 备份编辑器 + 设置壳模板</td><td><code>static/shared/config_hub.js</code>, <code>config_hub_hr.js</code>, <code>config_hub_tm.js</code>, <code>config_hub_tracker.js</code>, <code>traffic_card.js</code>, <code>bt_backup_editor.js</code>, <code>static/shared/tpl/traffic-card.html</code>, <code>bt-backup-editor.html</code>, <code>settings.html</code></td><td>2550</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.6.4</td><td><code>web-backup</code></td><td>配置备份导入导出: bundle 导出 / 导入路由 + 前端 ui_prefs 备份 / 浏览器偏好</td><td><code>server/routes/backup.py</code>, <code>static/shared/ui_prefs.js</code></td><td>809</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.7</td><td><code>web-feature</code></td><td>功能域路由与页面(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.7.1</td><td><code>web-relocate-chain</code></td><td>迁移链 / 浮层: 路径链探针 / 视图投影 + 路由 + 前端悬停浮层</td><td><code>relocate_chain.py</code>, <code>views_relocate.py</code>, <code>server/routes/relocate_chain.py</code>, <code>static/shared/relocate_chain.js</code>, <code>relocate_pop.js</code></td><td>1320</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.7.2</td><td><code>web-hr</code></td><td>HR 前端 / 路由: HR 命中着色 + 站点状态块 + /api/hr 路由</td><td><code>server/routes/hr.py</code>, <code>static/shared/hr.js</code>, <code>hr_status.js</code></td><td>1402</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.7.3</td><td><code>web-transfer</code></td><td>种子转移 UI / 验证: 转移路由 + 验证中心 + 前端转移流 / 目标编辑器</td><td><code>server/routes/transfer.py</code>, <code>runtime_transfer.py</code>, <code>static/shared/transfer_flow.js</code>, <code>transfer_targets.js</code>, <code>static/shared/tpl/transfer-targets.html</code></td><td>1701</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.7.4</td><td><code>web-shows</code></td><td>剧集视图: 集视图构建器 + 前端剧集展开 / 命令 + 模板</td><td><code>views_episodes.py</code>, <code>static/shared/shows.js</code>, <code>static/shared/tpl/shows.html</code></td><td>527</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.8</td><td><code>web-traffic</code></td><td>流量与图表(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.8.1</td><td><code>web-traffic-backend</code></td><td>流量图表数据 / SSE 后端: qB 流量读取装配 + 步进 SSE 路由 + 前端 store 快照</td><td><code>server/traffic_qb.py</code>, <code>server/routes/traffic_stream.py</code>, <code>static/shared/qb_traffic_store.js</code></td><td>1284</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.8.2</td><td><code>web-traffic-chart</code></td><td>流量图渲染器: uPlot 双系列图,beat / 视觉引擎,anchor / fx(超阈值单文件)</td><td><code>static/shared/qb_traffic_chart.js</code></td><td>4893</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.8.3</td><td><code>web-gtm-link</code></td><td>GTM 控制面联动: gtm 工具客户端 + 订阅生命周期 + 流量监控路由</td><td><code>tool_client.py</code>, <code>server/routes/traffic_monitor.py</code></td><td>879</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.9</td><td><code>web-skin</code></td><td>皮肤与动效(分组)</td><td>—</td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.9.1</td><td><code>web-fx</code></td><td>FX 库: 共享 FX 挂载 / 预设 / CSS + FX 数值面板模板</td><td><code>static/shared/fx/fx.css</code>, <code>fx-presets.css</code>, <code>fx.js</code>, <code>static/shared/tpl/fx-panel.html</code></td><td>1223</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.9.2</td><td><code>web-hub-css</code></td><td>Console Hub 共享样式: 设置 / hub 共享 CSS(四皮肤共用)</td><td><code>static/shared/console_hub.css</code>, <code>console_hub_controls.css</code>, <code>console_hub_layout.css</code>, <code>console_hub_panels.css</code></td><td>2303</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.9.3</td><td><code>web-skin-atlas</code></td><td>Atlas 皮肤: 星图皮肤壳 / 样式</td><td><code>static/atlas/index.html</code>, <code>style.css</code>, <code>css/components.css</code>, <code>dialogs.css</code>, <code>views.css</code></td><td>2554</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.9.4</td><td><code>web-skin-console</code></td><td>Console 皮肤: 控制台 Hub 皮肤壳 / 样式</td><td><code>static/console/index.html</code>, <code>style.css</code>, <code>css/components.css</code>, <code>dialogs.css</code>, <code>views.css</code></td><td>2265</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.9.5</td><td><code>web-skin-flux-core</code></td><td>Flux 皮肤核心: 玻璃皮肤壳 / 样式</td><td><code>static/flux/index.html</code>, <code>style.css</code>, <code>css/components.css</code>, <code>dialogs.css</code>, <code>views.css</code></td><td>2364</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.9.6</td><td><code>web-skin-flux-fxmount</code></td><td>Flux FX 挂载: 状态驱动 FX 挂载 JS / CSS</td><td><code>static/flux/fx-mount.js</code>, <code>css/fx-mount.css</code></td><td>1028</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>W.9.7</td><td><code>web-skin-prism</code></td><td>Prism 皮肤: 仪表皮肤壳 / 样式 + 5 主题 + 主题引擎</td><td><code>static/prism/index.html</code>, <code>js/theme.js</code>, <code>css/tokens.css</code>, <code>base.css</code>, <code>components.css</code>, <code>dialogs.css</code>, <code>views.css</code>, <code>themes/frost.css</code>, <code>galaxy.css</code>, <code>golden.css</code>, <code>ocean.css</code>, <code>orbit.css</code></td><td>2982</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+</table>
+<p class="aside">跨切面共享: <code>webui/__init__.py</code>(41)、<code>server/routes/__init__.py</code>(25)挂包根 W。<code>static/shared/tpl/*</code>、<code>boot.js</code>、<code>app.js/state.js/lifecycle.js</code>、<code>rowlang.js/row_lang.css</code>、<code>shared/fx/*</code>、<code>console_hub*.css</code> 被四皮肤共用;<code>drawer_templates.js</code> 是 drawer_tpl/* 的单点判定;<code>qb_traffic_store.js</code> 是 qb_traffic_chart.js 的共享数据缝;<code>server/context.py + factory.py</code> 路由装配与视图发布是各路由共享骨架。已排除: <code>static/fx/showcase.html</code> + <code>showcase-modern.css</code>(演示页,不扫)。</p>
+
+<h4>P 顶层 tools(13 叶 + 2 分组 + 包根)</h4>
+<table>
+<tr><th>编号</th><th>slug</th><th>节点与职责</th><th>主文件 / 目录</th><th>行数</th><th>类型</th><th>状态</th></tr>
+<tr><td>P</td><td><code>tools</code></td><td>顶层独立工具项目(与主包无代码依赖;边界=各工具目录 README)</td><td><code>tools/</code></td><td>—</td><td>包根</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.1</td><td><code>etw-lan-bucket</code></td><td>ETW LAN/WAN 分桶采集器: Windows ETW 内核网络订阅 / LAN-WAN 分桶 / CSV 输出 + NIC 对比</td><td><code>tools/etw-lan-bucket/src/main.cpp</code>(vendor/krabs 排除)</td><td>1348</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2</td><td><code>gtm</code></td><td>全局流量监控工具: 独立主机流量记录器 + 控制面(分组)</td><td><code>tools/global-traffic-monitor/src/gtm/</code></td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2.1</td><td><code>gtm-cli</code></td><td>CLI / 主循环: run 循环 + claim / install / endpoint 子命令</td><td><code>__main__.py</code>, <code>__init__.py</code></td><td>651</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2.2</td><td><code>gtm-config</code></td><td>配置与单位: 配置加载 / 校验 / 热重载 + 单位解析 / 格式化</td><td><code>config.py</code>, <code>units.py</code></td><td>766</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2.3</td><td><code>gtm-identity</code></td><td>主实例注册: 主实例注册 / 让位决策 / 端点指针</td><td><code>identity.py</code></td><td>449</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2.4</td><td><code>gtm-installer</code></td><td>自启安装器: 三平台幂等自启注册 / 卸载</td><td><code>installer.py</code></td><td>578</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2.5</td><td><code>gtm-sample</code></td><td>网卡与采样: 原生网卡计数 + psutil 采样 / 日累计 / 重置恢复</td><td><code>nic.py</code>, <code>sampler.py</code></td><td>1120</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2.6</td><td><code>gtm-notifier</code></td><td>阈值通知器: 阈值事件推送给活跃订阅者</td><td><code>notifier.py</code></td><td>237</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2.7</td><td><code>gtm-server</code></td><td>控制面服务器: 本地回环 HTTP 控制面</td><td><code>server.py</code></td><td>589</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.2.8</td><td><code>gtm-storage</code></td><td>存储与锁: TM 兼容 dat + state.json 原子写 + 单实例锁</td><td><code>storage.py</code></td><td>688</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.3</td><td><code>qb-crash-capture</code></td><td>qB 崩溃转储监视: PowerShell 多实例 ProcDump 监视</td><td><code>tools/qb-crash-capture/watch-qb-crash.ps1</code></td><td>254</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.4</td><td><code>sim</code></td><td>5000 种子模拟器: qB WebUI 协议模拟器 + 语料抓取 + 测试驱动(分组)</td><td><code>tools/sim/</code></td><td>—</td><td>分组</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.4.1</td><td><code>sim-qb</code></td><td>模拟 qB 服务端 + FS mock: SimQb 模型 / HTTP 壳 / CLI / 核心 + 语料 FS mock</td><td><code>sim_qb.py</code>, <code>sim_qb_cli.py</code>, <code>sim_qb_core.py</code>, <code>sim_qb_model.py</code>, <code>sim_qb_server.py</code>, <code>sim_fsmock.py</code></td><td>2373</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.4.2</td><td><code>sim-harness</code></td><td>模拟驱动 / 基线: 场景驱动 + auto-qb 子进程包装 + P1-P7 基线矩阵</td><td><code>sim_run.py</code>, <code>sim_autoqb.py</code>, <code>sim_baseline.py</code></td><td>1339</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+<tr><td>P.4.3</td><td><code>sim-capture</code></td><td>真实 qB 语料抓取: 抓取 / 脱敏 / 离线回放 + CLI 辅助</td><td><code>qb_capture.py</code>, <code>qb_capture_cli.py</code>, <code>qb_capture_core.py</code></td><td>1668</td><td>叶</td><td class="st st-pending">Pending</td></tr>
+</table>
+<p class="aside">扫描面排除: <code>tools/global-traffic-monitor/tests/</code>、<code>tools/etw-lan-bucket/vendor/</code>(krabs)与各目录 <code>__pycache__</code> 不计入叶子行数与扫描范围。</p>
+
+<h2><span class="no">§04</span>执行顺序与依赖(两段式 + 树门控 + 先行试点)</h2>
+<h3>§04.1 两段式诊断顺序(Q5)</h3>
+<ol>
+  <li><b>定界(charter,自上而下)</b>: 每个包根先出一份轻量「设计意图 / 边界基线」charter(topic <code>&lt;包slug&gt;-charter</code>,如 <code>webui-charter</code>),内容只含: 范围 / 原设计意图 / 关键不变量 / 术语表 / 边界假设;不下诊断结论。charter 共 11 份: <code>config</code>(K) / <code>core</code>(C) / <code>hr</code>(H) / <code>infra</code>(I) / <code>rules</code>(R) / <code>torrents</code>(T) / <code>transfer</code>(X) / <code>tray</code>(Y) / <code>src-tools</code>(S) / <code>webui</code>(W) / <code>tools</code>(P);单叶包 <code>entry</code>(E) 不出 charter。跨包前置最小集: <code>config</code>(K)、<code>torrents</code>(T)、<code>core</code>(C) 的 charter 先出,供其它包引用。</li>
+  <li><b>取证(叶子,自下而上并行)</b>: 叶子做完整诊断 + 重构设计;必须引用所属包 charter,发现 charter 与代码冲突时在报告内单列「charter 冲突」条目。</li>
+  <li><b>综合(内部节点,自下而上)</b>: 等全部子节点终态后做接缝 / 综合诊断: 跨子模块接缝、裁决子节点矛盾、统一漂移回写清单;可打回叶子重扫(状态回退并记录原因)。</li>
+  <li><b>收口(根节点)</b>: 全部包到终态后做整体接缝扫描(AppContext / 装配序 / 依赖方向 / 单一写线程假设 / EventBus 相位)+ 总索引报告,汇总全部节点结论与优先级。</li>
+</ol>
+<p><b>顺序口径</b>: 本计划只定<b>诊断扫描顺序</b>;后续重构施工顺序默认沿用「自上而下定目标边界、自下而上改内部、最后收口接缝」为原则写进各域后续计划,本计划不展开实施步骤。</p>
+<h3>§04.2 树门控与批次(Q11)</h3>
+<ul>
+  <li><b>依赖只有三种门控</b>: ① 树父节点——父节点综合轮等全部子节点终态;② charter 前置——包 charter 未出则该子树不可领;③ 少量显式跨包前置——config(K)、torrents(T)、core(C) 的 charter 先行。取消原固定波次。</li>
+  <li><b>就绪即领</b>: 同父就绪叶子尽量成一批,每批约 3–6 个并行 agent(数量由派发方按算力定);跨包独立子树可另起并行批;批次只是并发调度单位,不改变依赖。</li>
+  <li><b>relocate 例外</b>: C.4 六叶标「免扫·只复核」,不占派发名额;等 26-12-15-2252 重构施工落地后做复核登记(§06)。</li>
+</ul>
+<h3>§04.3 先行阶段: 试点子树(Q10 / Q17)</h3>
+<ul>
+  <li><b>时点</b>: 清点建树冻结之后、全量分批派发之前。</li>
+  <li><b>试点子树</b>: webui 配置域组 <code>W.6</code>(4 叶: <code>W.6.1 web-config-editor</code> / <code>W.6.2 web-config-rules</code> / <code>W.6.3 web-config-hub</code> / <code>W.6.4 web-backup</code> + 组父轮 W.6),约 6.8k 行,跨前端编辑器与后端路由。</li>
+  <li><b>执行</b>: 3–4 个并行 agent 走完整流程: webui charter → 4 叶并行诊断 → W.6 组父轮综合 → 登记 / 漂移回写 / 收口;报告按正式产出保留在 <code>memory-bank/reports/</code>。</li>
+  <li><b>通过判据(全满足才算通过)</b>: ① 叶子报告过 module-design-diagnosis 自检: 逐条用 grep 核对报告引文命中源码行,概念出处可打开;② 组父轮能裁决子节点矛盾: 试点中至少识别出一处 W.6 跨叶接缝(如配置 schema / 校验契约或配置写回权限边界),并在 W.6 薄报告中给出裁决与依据;③ 登记 / 任务档案 / 漂移回写 / 收口全流程无阻塞或冲突: 按收口清单逐项打勾(计划表 4 行单行 diff 无冲突、4 个 task yaml 齐备、kb.wrap 成功、叶子未直接改架构文档、漂移由组父轮统一回写);④ 单叶实测主证据面(文件数 / 行数)与 §03.4 登记值偏差 ≤ 10%(以 <code>wc -l</code> 核对),且单叶在 1 个 agent 会话内完成;偏差超 10% 或跑不完则回调 §03.1 阈值。</li>
+  <li><b>产出与闸门</b>: 「试点复盘 + 流程修订」报告;据其修订本计划(R2)后再全量派发;不通过不得带病派发。</li>
+</ul>
+<h3>§04.4 节点 → 架构文档映射</h3>
+<table>
+<tr><th>节点</th><th>先读</th></tr>
+<tr><td>K / T / C.2</td><td><code>memory-bank/architecture/data-state.md</code>(C.2 另读其流量采样 v4 节)</td></tr>
+<tr><td>C.1 / C.3 / X</td><td><code>memory-bank/architecture/main-loop-queue.md</code>(X 另读 daemon worker 验证中心节)</td></tr>
+<tr><td>R / C.3.4 / C.3.3</td><td><code>memory-bank/architecture/rule-engine.md</code></td></tr>
+<tr><td>C.3.2 / C.3.6 / H / C.4</td><td><code>memory-bank/architecture/hr-groups.md</code></td></tr>
+<tr><td>W 全树(含 W.1–W.9)</td><td><code>memory-bank/architecture/webui.md</code></td></tr>
+<tr><td>I / Y / S / C.3.5 / C.1.4 / E</td><td><code>memory-bank/architecture/overview.md</code> + 包内 docstring</td></tr>
+<tr><td>P.1 / P.2 / P.3 / P.4</td><td>各工具目录内 README(独立项目边界)</td></tr>
+<tr><td>根节点(整体轮)</td><td><code>memory-bank/architecture/overview.md</code> 全篇 + 全部节点报告</td></tr>
+</table>
+
+<h2><span class="no">§05</span>执行 agent 领取规程</h2>
+<p>每个节点由独立会话 / 独立 agent 领取执行,只读本篇 + 所属包 charter + 对应架构文档即可开工。领取规程:</p>
 <ol>
   <li><b>开工</b>: 会话协议照常——<code>commands run my-commit-flow.sync</code>(结果行贴回复)、<code>kb.active</code>。</li>
-  <li><b>认领</b>: 把本计划 §03 表中该单元状态改 <span class="st st-doing">进行中</span>,并追加执行会话标识;<code>commands run kb.bump memory-bank/plans/26-12-16-0315-plan-module-design-diagnosis-sweep.html --note "U&lt;x&gt; 领取,状态改进行中"</code>。</li>
-  <li><b>读背景</b>: 按单元→架构文档映射先读背景,再看代码。</li>
-  <li><b>扫描</b>: 用 module-design-diagnosis 技能做诊断: 判断模块设计哪里坏了,给重构后的设计(职责/边界/接口/接缝);每条结论挂靠成熟概念并给出处;报告自解释——先原设计意图与现有代码结构,再诊断与方案结构。表内备注的高热度文件作为重点证据面。</li>
-  <li><b>产出报告</b>: <code>commands run kb.new report --title "..." --topic &lt;单元key&gt;-module-design-diagnosis</code>,报告放 <code>memory-bank/reports/</code>,单文件 HTML(dark)。执行方式上若用只读子代理扫描,子代理结论必须经主会话逐字校验引文与概念出处后才落报告。</li>
+  <li><b>认领(Q7)</b>: 计划表只改自己那一行(状态改 <span class="st st-doing">进行中</span>,单行 diff,不碰他人行与 meta);状态真源是该节点的 task 档案(<code>kb.new task</code>,key=<code>&lt;slug&gt;-diagnosis</code>);<b>不再每单元调 <code>kb.bump</code></b>(它会改 doc-updated 与 R 行,多 agent 并行必冲突),<code>kb.bump</code> 收敛到批次收口 / 组父轮 / 根轮统一做。</li>
+  <li><b>读背景</b>: 所属包 charter + §04.4 架构文档映射,再看代码。</li>
+  <li><b>扫描</b>: 用 module-design-diagnosis 技能做诊断: 判断模块设计哪里坏了,给重构后的设计(职责 / 边界 / 接口 / 接缝);每条结论挂靠成熟概念并给出处;报告自解释——先原设计意图与现有代码结构,再诊断与方案结构。备注的高热度文件作为重点证据面。</li>
+  <li><b>产出报告</b>: 叶子 <code>commands run kb.new report --title "..." --topic &lt;slug&gt;-module-design-diagnosis</code>;内部节点 topic <code>&lt;slug&gt;-seam-diagnosis</code>;根节点 topic <code>sweep-overall-seam-diagnosis</code>;报告放 <code>memory-bank/reports/</code>,单文件 HTML(dark)。用只读子代理扫描时,子代理结论必须经主会话逐字校验引文与概念出处后才落报告。</li>
   <li><b>缺陷处置</b>: 计划外缺陷按 scope-guard 不修,create-issue 入池;报告内引用 issue。</li>
-  <li><b>登记</b>: 单元表状态改 <span class="st st-done">已完成</span> + 填报告文件名;<code>kb.bump</code> 记一笔。本计划只记单元级状态,<b>不替代任务档案</b>——每单元执行按会话协议正常 <code>kb.new task</code> 立档、收尾 <code>kb.wrap</code>,收尾默认 test.full。</li>
+  <li><b>漂移回写(Q6)</b>: 叶子只在报告内记「漂移条目」,<b>不改</b> <code>memory-bank/architecture/*.md</code>(并行多 agent 同改必冲突);由组父轮 / 包根 / 根轮汇总后统一回写。</li>
+  <li><b>登记</b>: 完成改自己那行状态 <span class="st st-done">已完成</span>,报告文件与链接登记在该节点 task 档案;task 按会话协议正常收尾 <code>kb.wrap</code>,收尾默认 test.full。本计划只记节点级状态,<b>不替代任务档案</b>。</li>
 </ol>
-<h3>单元 → 架构文档映射</h3>
-<table>
-<tr><th>单元</th><th>先读</th></tr>
-<tr><td>U1 / U2 / U4</td><td><code>memory-bank/architecture/data-state.md</code>(U4 另读其流量采样 v4 节)</td></tr>
-<tr><td>U3 / U9</td><td><code>memory-bank/architecture/main-loop-queue.md</code>(U9 另读 daemon worker 验证中心节)</td></tr>
-<tr><td>U5</td><td><code>memory-bank/architecture/rule-engine.md</code></td></tr>
-<tr><td>U7 / U8 / U17</td><td><code>memory-bank/architecture/hr-groups.md</code></td></tr>
-<tr><td>U15 / U16a / U16b / U16c</td><td><code>memory-bank/architecture/webui.md</code></td></tr>
-<tr><td>U6 / U10 / U11 / U12 / U13 / U14</td><td><code>memory-bank/architecture/overview.md</code>+包内 docstring</td></tr>
-<tr><td>T1 / T2 / T3 / T4</td><td>各工具目录内 README(独立项目边界)</td></tr>
-<tr><td>U18</td><td><code>memory-bank/architecture/overview.md</code> 全篇+全部单元报告</td></tr>
-</table>
-<h3>U17 复核登记表</h3>
-<p>U17 不出诊断报告(已有 <code>reports/26-12-14-2303-report-relocate-module-design-diagnosis.html</code>、<code>reports/26-12-15-0353-report-relocate-module-design-diagnosis.html</code> 两份诊断 + 重构计划 <code>plans/26-12-15-2252-plan-relocate-side-effect-refactor.html</code> 施工中)。复核只回答一件事: <b>两份诊断的结论是否被后续提交推翻</b>。复核结论登记在下表,不新建报告。</p>
+
+<h2><span class="no">§06</span>relocate 复核登记表(C.4 六叶,免扫·只复核)</h2>
+<p>C.4 不出新诊断报告(已有 <code>reports/26-12-14-2303-report-relocate-module-design-diagnosis.html</code>、<code>reports/26-12-15-0353-report-relocate-module-design-diagnosis.html</code> 两份诊断 + 重构计划 <code>plans/26-12-15-2252-plan-relocate-side-effect-refactor.html</code> 施工中)。复核只回答一件事: <b>两份诊断的结论是否被后续提交推翻</b>。复核结论登记在下表,不新建报告。</p>
 <table>
 <tr><th>日期</th><th>基线 commit</th><th>结论(被推翻 / 成立)</th><th>影响(哪些诊断条目需改)</th><th>登记人</th></tr>
 <tr><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 </table>
-<h3>状态登记规程(汇总)</h3>
+
+<h2><span class="no">§07</span>状态登记规程(汇总)</h2>
 <ul>
-  <li>状态取值只有五种: Pending / 进行中 / 已完成 / 复核待施工(仅 U17 可用) / 已取消。</li>
-  <li>领取先改「进行中」,完成改「已完成」并填报告文件名;改表后必须 <code>kb.bump</code> 记一笔,保持 doc-updated 与表内容一致。</li>
-  <li>每单元的执行细节(方法、发现、入池 issue)在单元自己的 task 档案与报告里,本表不重复。</li>
-  <li>U17 完成复核后状态改 <span class="st st-hold">复核待施工</span>: 复核结论已登记、重构施工(2252)仍是独立任务;施工落地后再核一次并翻「已完成」。</li>
-  <li>U18 总索引报告汇总全部单元结论与优先级,写完状态改「已完成」,本计划 doc-status 翻终态(经 <code>kb.status</code>)。</li>
+  <li>状态取值只有五种: Pending / 进行中 / 已完成 / 免扫·只复核(仅 C.4 六叶) / 已取消。</li>
+  <li>状态真源是节点 task yaml(key=<code>&lt;slug&gt;-diagnosis</code>);计划表只做索引,领取与完成各改自己那一行(单行 diff)。</li>
+  <li><code>kb.bump</code> 由批次收口 / 组父轮 / 根轮统一调用,单节点执行 agent 不调用。</li>
+  <li>每节点的执行细节(方法、发现、入池 issue)在该节点 task 档案与报告里,本表不重复。</li>
+  <li>C.4 复核完成并登记 §06 表后,六叶状态改「已完成」;施工未落地则留「免扫·只复核」并在 §06 留行不做结论。</li>
+  <li>根节点总索引报告(<code>sweep-overall-seam-diagnosis</code>)写完,计划 doc-status 翻终态(经 <code>kb.status</code>);根节点不入 §03.4 节点表(该表只登记 132 个包内节点),其状态以总索引报告与 doc-status 为准。</li>
 </ul>
 
-<h2><span class="no">§05</span>待拍板清单</h2>
-<p>无——全部决策点已在 grilling 会话(2026-12-16)拍板,结论见 §06。</p>
+<h2><span class="no">§08</span>待拍板清单</h2>
+<p>无——全部决策点已在两轮 grilling 会话(2026-12-16 初版;2026-12-17 Q1–Q17)拍板,结论见 §09。</p>
 
-<h2><span class="no">§06</span>拍板记录</h2>
+<h2><span class="no">§09</span>拍板记录</h2>
 <table>
-<tr><th>#</th><th>决策点</th><th>结论(2026-12-16)</th></tr>
-<tr><td>D1</td><td>切分原则</td><td>无关模块不并扫;大模块可再细分。core 按域下钻;顶层 <code>tools/</code>(用户原意)4 个独立工具各自成单元;<code>src/auto_qb/tools/</code> 实际只有 recycle_daemon.py 一个文件,按现况单列;hr 整包不拆(adapters 仅 492 行同契约);torrents 独立于 config 成单元</td></tr>
-<tr><td>D2</td><td>relocate 处置</td><td>已在施工中,不重扫;登记到本计划(§04 复核登记表),复核结论是否被后续提交推翻</td></tr>
-<tr><td>D3</td><td>整体扫描定位</td><td>接缝扫描真扫(AppContext/装配/依赖方向)+ 全部发现汇总成总索引报告(U18)</td></tr>
-<tr><td>D4</td><td>排序准则</td><td>依赖根先行(U1→U2→U3);热度只作重点文件提示不作排序依据</td></tr>
-<tr><td>D5</td><td>webui 时点</td><td>排最后;等 26-12-15-2042 与 26-12-16-0041 收口;仍收不了则先 server 后 static</td></tr>
-<tr><td>D6</td><td>执行与产出</td><td>本次只写本计划;后续执行交给其它 agent;计划加状态列,每部分做完后登记状态</td></tr>
-<tr><td>D7</td><td>产出物归属</td><td>诊断报告放 <code>memory-bank/reports/</code>(kb.new report,单文件 dark);真缺陷入池 issues 不顺手修;重构设计不自动展开成实施计划</td></tr>
-<tr><td>D8</td><td>infra 切簇</td><td>按内聚簇切三块(U12 文件系统 / U13 基础件 / U14 解析),不整包不逐文件</td></tr>
-<tr><td>D9</td><td>webui static 拆分</td><td>拆 U16a 框架面 / U16b 视图与图表面,<b>且拆完必须有一个整体轮</b>(U16c)</td></tr>
+<tr><th>#</th><th>决策点</th><th>结论</th></tr>
+<tr><td>Q1</td><td>切分轴</td><td>能力 / 职责为主轴(可跨文件),文件地图作覆盖台账;每源文件归属恰一个主叶子或标跨切面挂父节点</td></tr>
+<tr><td>Q2</td><td>叶子停止规则</td><td>职责单一且主证据面 ≤ 约 3k 行 / ≤ 约 15 文件;&gt;5k 必拆;&lt;300 行且无独立职责并入兄弟;执行中可当场提拆分修订</td></tr>
+<tr><td>Q3</td><td>树冻结</td><td>清点建全树并冻结;执行中只允许「超限拆分 / 漏项补建」两类修订,走变更记录</td></tr>
+<tr><td>Q4</td><td>内部节点产物</td><td>每个节点都是扫描单元;叶子完整诊断,内部节点薄报告(边界 / 接缝 / 综合),根节点整体轮 + 总索引</td></tr>
+<tr><td>Q5</td><td>顺序</td><td>两段式: 自上而下定界(charter)→ 叶子自下而上并行取证 → 内部节点自下而上综合裁决(可打回叶子)→ 根节点整体轮;本计划只定诊断顺序,重构施工原则写进计划不展开实施步骤</td></tr>
+<tr><td>Q6</td><td>并行与漂移回写</td><td>叶子只记漂移条目,不改架构文档;由组父轮 / 包根 / 根轮统一回写;缺陷照旧即时 create-issue 入池</td></tr>
+<tr><td>Q7</td><td>状态登记</td><td>节点 task yaml 为状态真源;计划表只改自己那一行(单行 diff);<code>kb.bump</code> 收敛到批次收口 / 组父轮 / 根轮</td></tr>
+<tr><td>Q8</td><td>编号体系</td><td>推翻重新编码,旧 U1–U18 与 T1–T4 退役</td></tr>
+<tr><td>Q9</td><td>新编号格式</td><td>顶层助记字母 + 层级数字 + 稳定 slug;旧→新映射进 §11 变更记录,已出报告与任务档案引用不回溯改名</td></tr>
+<tr><td>Q10</td><td>先行阶段形态</td><td>单子树端到端试点(A): 3–4 个并行 agent 走完整流程,报告正式保留,试点后出复盘 + 修订计划(R2)再全量;通过判据四条(报告自检 / 父轮裁决 / 登记回写收口无阻塞冲突 / 实测规模与登记值偏差 ≤10% 且单会话完成)</td></tr>
+<tr><td>Q11</td><td>批次与依赖</td><td>取消固定波次,改「就绪即领」树门控;同父就绪叶子成批(每批约 3–6 个并行 agent);包 charter 前置;显式跨包前置仅 config(K) / torrents(T) / core(C) 的 charter</td></tr>
+<tr><td>Q12</td><td>叶子基线</td><td>清点候选树作冻结基线(111 叶,排除演示页后 110 叶);执行中只允许超限拆分 / 漏项补建修订</td></tr>
+<tr><td>Q13</td><td>超阈值与演示页</td><td>单文件超 3k 保留整叶并标「超阈值单文件,诊断可分节两轮」;web_fx_showcase(演示页)排除出扫描范围,不计入叶子数</td></tr>
+<tr><td>Q14</td><td>relocate 处置</td><td>沿用原 D2: 迁移域 6 叶标「免扫·只复核」,不重扫,不占全量派发名额;施工落地后做一次复核登记</td></tr>
+<tr><td>Q15</td><td>webui 时点门控</td><td>解除原 D5: 26-12-15-2042 与 26-12-16-0041 均已 Done,webui 不再特殊等待,只受 charter 前置约束</td></tr>
+<tr><td>Q16</td><td>分组层</td><td>webui 45 叶分 9 组、core 26 叶分 4 组(组节点也出薄综合报告);其余 ≤8 叶的 src 包根直连叶子;顶层 tools 的 gtm(P.2)与 sim(P.4)各设 1 组</td></tr>
+<tr><td>Q17</td><td>试点子树</td><td>webui 配置域组 W.6(4 叶 + 组父轮),3–4 个并行 agent 跑完整流程</td></tr>
 </table>
+<p class="aside">沿用项(初版 2026-12-16 拍板中仍有效者): 原 D2→Q14;原 D3(整体扫描真扫 + 总索引报告)→Q4 / Q5 根节点;原 D6(本次只写计划、后续交其它 agent、状态列登记)→Q7;原 D7(报告放 reports/、真缺陷入池不顺手修、重构设计不自动展开实施计划)→§01 / §05。原 D1 / D4 / D5 / D8 / D9 被本次树切分与树门控取代。</p>
 
-<h2><span class="no">§07</span>风险与对策</h2>
+<h2><span class="no">§10</span>风险与对策</h2>
 <table>
 <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
-<tr><td>webui 诊断赶不上变化</td><td>到波次五时 2042/0041 仍未收口</td><td>按 D5 降级: 先扫 server 后端面,static 面等收口;状态列记「进行中」跨波次</td></tr>
-<tr><td>U17 复核时 2252 未落地</td><td>波次六早于重构施工完成</td><td>推迟复核;先登记表里留行,不做结论</td></tr>
-<tr><td>子代理诊断质量(结论自信但没读够)</td><td>用只读子代理跑单元扫描</td><td>主会话逐字校验引文与概念出处后才落报告;U18 整体轮做交叉终审</td></tr>
-<tr><td>大单元超预算</td><td>U16b(40k 行)/ U8(9.3k)单次扫不完</td><td>允许分次扫描,状态保持「进行中」,报告可分节追加</td></tr>
-<tr><td>诊断结论与架构文档冲突</td><td>代码与 memory-bank 架构文档漂移</td><td>以代码为准,漂移回写文档(§01 底线);冲突条目在报告内单列</td></tr>
-<tr><td>各单元结论互相矛盾</td><td>相邻域对同一接缝结论不一致</td><td>U18 整体轮仲裁,总索引里给终审结论</td></tr>
+<tr><td>试点不通过</td><td>Q10 四条通过判据任一不满足</td><td>出复盘修订流程 / 阈值并改计划(R2),不带病全量派发</td></tr>
+<tr><td>并行写冲突</td><td>多 agent 同改计划表 / 架构文档 / 任务档案</td><td>表行单行 diff;task yaml 为状态真源;漂移回写集中在组父轮 / 包根 / 根轮;kb.bump 不按单元调</td></tr>
+<tr><td>叶子超预算</td><td>web-traffic-chart 4893 行 / reloc-exec 3379 行(单文件)等</td><td>超阈值单文件保留整叶,诊断可分节两轮,状态保持「进行中」,报告可分节追加</td></tr>
+<tr><td>子代理诊断质量</td><td>用只读子代理跑节点扫描</td><td>主会话逐字校验引文与概念出处后才落报告;根节点整体轮做交叉终审</td></tr>
+<tr><td>charter 与代码漂移</td><td>charter 边界假设与代码不符</td><td>叶子报告单列「charter 冲突」条目,组父轮 / 包根裁决并回写</td></tr>
+<tr><td>各节点结论矛盾</td><td>相邻节点对同一接缝结论不一致</td><td>组父轮 / 包根仲裁,根节点整体轮给终审结论</td></tr>
+<tr><td>C.4 复核时 2252 未落地</td><td>复核早于重构施工完成</td><td>推迟复核;先登记表留行,不做结论</td></tr>
+<tr><td>树漏项 / 文件无主</td><td>清点未覆盖的源文件或能力簇</td><td>覆盖台账兜底;执行中发现漏项走「漏项补建」修订并进变更记录</td></tr>
 </table>
 
-<h2><span class="no">§10</span>变更记录</h2>
+<h2><span class="no">§11</span>变更记录</h2>
+<p><b>旧 U 编号 → 新树映射</b>(旧编号退役,仅供回溯): U1 config→K;U2 torrents→T;U3 core 内核→C.1;U4 流量域→C.2;U5 规则引擎→R + C.3.4 + C.3.3;U6 运维域→C.3.5 + C.3.1 + C.1.4 + C.2.8;U7 分组剧集→C.3.2 + C.3.6 + C.3.1 部分;U8 hr→H;U9 transfer→X;U10 tray→Y;U11 src/tools→S;U12 infra 文件系统簇→I.2 + I.1 部分 + I.3 部分 + I.5 部分;U13 infra 基础件簇→I.4 + I.3 部分 + I.5 部分;U14 infra 解析簇→I.1;U15 webui 后端→W.1 + W.7 / W.8 后端部分 + W.6.1 / W.6.4 / W.4.5 的路由部分;U16a / U16b / U16c webui static→W 全树 45 叶 9 组(整体轮由 W 包根综合轮 + 根节点整体轮承担);U17 迁移域复核→C.4(复核范围收窄为 relocate_* 六叶,另涉 C.3.7 / I.3 / I.5 / W.7.1 部分);U18 整体扫描→根节点 <code>sweep-overall</code>;T1–T4→P.1–P.4。</p>
 <ul>
   <li><span class="tag">R0 · 26-12-16-0315</span> 初版: grilling 会话 2026-12-16 拍板 D1–D9;24 单元切分表(状态列全 Pending)、六波次顺序、执行 agent 领取规程、U17 复核登记表。规模与近 90 天热度数据实测自 <code>src/</code>、<code>tools/</code> 与 git log。</li>
+  <li><span class="tag">R1 · 26-12-17-0456</span> R1 重切子模块树: 推翻旧 U 编号, 新编号=顶层助记字母+层级数字+稳定 slug; 110 叶+22 内部节点(webui 45 叶 9 组, core 26 叶 4 组, relocate 6 叶免扫只复核, web_fx_showcase 演示页排除); 两段式顺序(charter-&gt;叶子-&gt;内部节点-&gt;根)+ 树门控批次 + 先行试点 W.6 配置域组; 拍板记录 Q1-Q17; 旧 U-&gt;新映射表</li>
 </ul>
 
 </div>
