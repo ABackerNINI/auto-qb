@@ -1,0 +1,15 @@
+[pack]
+name        = "ui-config"
+when        = "UI 设计技能入口与技能清单命令（ui-design.list）"
+confirmed   = true
+scripts_dir = "scripts"
+
+# [tasks."ui-design.list"] 由 `commands add --pack ui-config --id ui-design.list ... --write`
+# 收录后追加到本文件; 收录前先 dry-run 核对片段。
+
+[tasks."ui-design.list"]
+run     = ["uv run python <skill-dir:ui-design>/scripts/list_ui_skills.py <args>"]
+when    = "需要 UI 设计专项技能时先列清单(ui-design 入口技能调用)"
+note    = "信息类(输出即答案, 不声明静默旗标); 脚本在 ui-design 技能目录内, 必须用 <skill-dir:ui-design> 占位交引擎展开, 别抄裸路径; --grep 走 -- --grep 关键词 由 <args> 透传, 大小写不敏感联合匹配 name/desc/path; 只扫 .agents/ui-skills 顶层 8 个技能, 坏 frontmatter fail-closed rc2"
+timeout = 120
+tier    = 2

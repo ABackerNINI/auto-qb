@@ -10,13 +10,13 @@ steps:
   evidence: 8 个 UI 设计技能目录经 git mv 下沉 .agents/ui-skills(987 个文件全部 R、100% 相似, 内容零改写); .agents/skills 顶层技能 32->24(含 .config 目录计数 33->25), .agents/ui-skills 8 个; sync.toml autoclaw 排除条目保留、注释改为已迁 ui-skills 留作防回迁(D8)
   updated: 2026-12-15 23:40
 - id: entry-skill
-  state: open
-  evidence: ''
-  updated: 2026-12-15 14:32
+  state: done
+  evidence: '.agents/skills/ui-design/SKILL.md 已建(566 字符, frontmatter 合规, user-invocable: true, 双向 description); 正文只写 list->grep->read 三步, 不静态列 8 技能名; 按计划 D9 未在 AGENTS.md/memory-bank/README.md/doc-forms.md 加路由行'
+  updated: 2026-12-17 05:55
 - id: list-cmd
-  state: open
-  evidence: ''
-  updated: 2026-12-15 14:32
+  state: done
+  evidence: .commands/ui-config/config.toml 已建(name=ui-config, confirmed=true, when 必填); 经 commands add --write 收录 ui-design.list(uv run python skill-dir:ui-design/scripts/list_ui_skills.py args, timeout 120, tier 2); 实跑无参 8 行、-- --grep theme 恰 1 行; ui-config 包守阵测试与 skill frontmatter 守卫全绿
+  updated: 2026-12-17 05:55
 - id: scan-freeze
   state: open
   evidence: ''
@@ -48,5 +48,15 @@ events:
   step: move
   from: open
   to: done
+- time: 2026-12-17 05:55
+  command: kb.step
+  step: entry-skill
+  from: open
+  to: done
+- time: 2026-12-17 05:55
+  command: kb.step
+  step: list-cmd
+  from: open
+  to: done
 hold: ''
-checksum: ec98120f96188a902ef01db28f75f5873d051d0acc0a494e1d005b65feb90216
+checksum: 8a8876f7b41c1d28dadca711cad74ef2311d0cd61fce3a713ee669773e43553e
