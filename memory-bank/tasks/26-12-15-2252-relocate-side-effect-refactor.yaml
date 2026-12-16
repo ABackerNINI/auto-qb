@@ -26,9 +26,9 @@ steps:
   evidence: '批次D: relocate_reverse.py 建反向边界(5纯函数verbatim搬出remove_links/unlink_account_files/rollback_links/chain_purge/cost_confirm_gate + rollback/unlink->ReverseReceipt), exec四处函数体改薄壳保monkeypatch拦截; 不import units/exec/judge/forward; 三证明偏差如实按账守卫未硬造proofs; 评审1minor(unlink入口零覆盖)已补; 对拍150passed+forward11passed越界0, test.full 7847passed/8skipped/覆盖率99%'
   updated: 2026-12-17 02:02
 - id: flow
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '批次E: relocate_flow.py 建薄编排(五入口precheck/execute/cancel/reconcile/rollback + effect_next/reverse_next/forward_stages/cancel_gate按receipt收敛); mod由继承四Mixin改元类两级委托装配门面(__bases__=(BaseModule,),114私有方法+monkeypatch两级可见); 评审3major(rollback confirmed恒False被假Reverse掩盖)+1minor(实例方法打桩守阵)已修,自查闭合66行; 对拍124passed越界0, test.full 7856passed/8skipped/覆盖率99%'
+  updated: 2026-12-17 02:57
 - id: parallel
   state: open
   evidence: ''
@@ -77,5 +77,10 @@ events:
   step: reverse
   from: open
   to: done
+- time: 2026-12-17 02:57
+  command: kb.step
+  step: flow
+  from: open
+  to: done
 hold: ''
-checksum: 14d21c4bff6811eac2850b63463b908ac64b53b8a71c31cec8b80cf204123dd5
+checksum: b2eedc7a743ae62430327409464bdd5519924b505086ca2ec5204b79e2c7ece1

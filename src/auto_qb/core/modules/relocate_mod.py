@@ -47,9 +47,39 @@ from .relocate_probe import PROBE_RECEIPT_OUTBOX_MAX, new_probe_salt
 # 同机强探测(E1)结论的合法取值(计划 26-11-04-0055 §03.2); 其余一律按坏条目/未命中处理
 _PROBE_STATUSES = ("passed", "failed")
 
+# 装配门面委托解析的哨兵(方案一 P2 批次E): 区分「能力类无此属性」与「属性值为 None」
+_MISSING = object()
 
-class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseModule):
-    """整组迁移模块: relocate 段认领 + P2 只读预检引擎(执行体随 P3)
+
+class _FacadeMeta(type):
+    """组合门面元类: 类级属性访问按装配序委托到四个能力类。
+
+    实例访问走 RelocateModule.__getattr__; 类访问(如 RelocateModule._alias_live /
+    _summ / _file_map)走本元类。descriptor 绑定按类访问语义: staticmethod 返回原函数、
+    classmethod 绑定到门面类、普通函数返回未绑定函数 —— 与原 MRO 从 Mixin 继承时的
+    类访问逐字一致。
+    """
+    def __getattr__(cls, name: str) -> Any:
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(f"{cls.__name__!r} object has no attribute {name!r}")
+        for provider in cls.__dict__.get("_CAPABILITY_PROVIDERS", ()):
+            raw = provider.__dict__.get(name, _MISSING)
+            if raw is _MISSING:
+                continue
+            if hasattr(raw, "__get__"):
+                return raw.__get__(None, cls)
+            return raw
+        raise AttributeError(f"{cls.__name__!r} object has no attribute {name!r}")
+
+
+class RelocateModule(BaseModule, metaclass=_FacadeMeta):
+    """整组迁移模块: 组合装配门面(方案一 P2 批次E) + P2 只读预检引擎(执行体随 P3)
+
+    装配形态: **不继承** LifecycleMixin/PlanMixin/ExecMixin/ForeignMixin, 改为持有四个
+    能力类作委托(见 _cap_* / __getattr__)。能力逻辑仍逐字住在各自的 move-only 文件,
+    门面自身零业务逻辑; 对外行为、实例状态与方法可访问性与原继承形态完全一致
+    (对拍三测试守阵)。与 BaseModule 同名的 start/stop/apply 由门面显式装配到
+    Lifecycle(原 MRO 次序不变), 调用期解析保证源类 monkeypatch 面不破。
 
     三入口(均只读, 经 WEB 命令队列在主循环线程执行, 与写命令串行化):
     relocate_precheck(迁移) / precheck_add(添加种子) / capability_view(能力面板)。
@@ -59,6 +89,44 @@ class RelocateModule(LifecycleMixin, PlanMixin, ExecMixin, ForeignMixin, BaseMod
     """
 
     name = "relocate"
+
+    # ---- 组合装配(方案一 P2 批次E): 四个能力对象作委托, 门面不继承任何 Mixin ----
+    _cap_lifecycle = LifecycleMixin
+    _cap_plan = PlanMixin
+    _cap_exec = ExecMixin
+    _cap_foreign = ForeignMixin
+    _CAPABILITY_PROVIDERS = (_cap_lifecycle, _cap_plan, _cap_exec, _cap_foreign)
+
+    def __getattr__(self, name: str) -> Any:
+        """能力委托: 实例态优先(常规查找未命中才到这里), 未命中按装配序到四个能力类解析。
+
+        - 方法/描述符(函数 / staticmethod / classmethod / property)经 __get__ 绑定到
+          本实例, 故方法内 self 仍是门面实例, _ctx/_jobs/_rt 等状态与原继承形态逐字相同;
+          调用期解析使测试对源能力类的 monkeypatch(如 ExecMixin._spawn_daemon)照常命中。
+        - 类属性(如 ExecMixin._probe_inline / _CANCEL_GUIDE)返回能力类当前值, 不复制,
+          门面与源类所见同一份。
+        """
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+        for provider in type(self).__dict__.get("_CAPABILITY_PROVIDERS", ()):
+            raw = provider.__dict__.get(name, _MISSING)
+            if raw is _MISSING:
+                continue
+            if hasattr(raw, "__get__"):
+                return raw.__get__(self, type(self))
+            return raw
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+
+    # 与 BaseModule 同名的三个入口: 原 MRO 由 LifecycleMixin 覆盖, 组合门面显式装配到
+    # Lifecycle(调用期解析, 不复制函数对象), 行为与原继承形态逐字一致。
+    def start(self, ctx: AppContext, dry_run: bool) -> None:
+        return LifecycleMixin.start(self, ctx, dry_run)
+
+    def stop(self) -> None:
+        return LifecycleMixin.stop(self)
+
+    def apply(self, old, new):
+        return LifecycleMixin.apply(self, old, new)
 
     def __init__(self, ctx: Optional[AppContext] = None, clock: Optional[Clock] = None) -> None:
         self._ctx: Optional[AppContext] = ctx
