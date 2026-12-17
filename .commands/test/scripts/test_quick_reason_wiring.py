@@ -1,0 +1,136 @@
+"""test.quick 选择消费接线守阵(计划 26-12-17-0154 S4)。
+
+随 test.pkg 跑; 纯函数 + main 替身, 不真跑 pytest。
+"""
+
+from __future__ import annotations
+
+import subprocess
+
+import test_quick_reason as q
+import test_full_reason as full
+
+
+def test_build_command_selective_feeds_files_and_no_cov() -> None:
+    d = {"mode": "selective", "selected": ["tests/unit/test_a.py"],
+         "skipped_count": 2, "directive": ""}
+    argv = q.build_command(d, ["-k", "traffic"])
+    assert "tests" not in argv
+    assert "tests/unit/test_a.py" in argv
+    assert "--no-cov" in argv
+    assert argv[-2:] == ["-k", "traffic"]
+    for flag in q.QUICK_BASE:
+        assert flag in argv, "原 quick 配方必须保留"
+
+
+def test_build_command_collect_upgrades_to_contexts() -> None:
+    d = {"mode": "collect", "selected": [], "directive": "run collector"}
+    argv = q.build_command(d, [])
+    assert "tests" in argv
+    assert "--cov-context=test" in argv, "7 天超期必须升级采集轮"
+    assert "--no-cov" not in argv, "采集轮不能关覆盖率"
+
+
+def test_build_command_full_keeps_old_recipe() -> None:
+    argv = q.build_command({"mode": "full", "selected": [], "directive": ""}, [])
+    assert argv[:5] == ["uv", "run", "pytest", "tests", "--no-cov"]
+    assert "--dist=worksteal" in argv and "-n" in argv
+
+
+def test_main_bare_never_selects(monkeypatch, capsys) -> None:
+    def boom(opts):
+        raise AssertionError("无 --select 不得调用选择器")
+
+    monkeypatch.setattr(full, "compute_decision", boom)
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"] = list(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(q.subprocess, "run", fake_run)
+    assert q.main([]) == 0
+    assert "tests" in seen["argv"] and "--no-cov" in seen["argv"]
+    assert "选择化子集跑" not in capsys.readouterr().out
+
+
+def test_main_selective_wiring(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(full, "compute_decision", lambda opts: {
+        "mode": "selective", "selected": ["tests/unit/test_z.py"],
+        "skipped_count": 4, "changed": [], "directive": "",
+    })
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"] = list(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(q.subprocess, "run", fake_run)
+    assert q.main(["--select", "-k", "traffic"]) == 0
+    assert "tests/unit/test_z.py" in seen["argv"]
+    assert "--no-cov" in seen["argv"]
+    out = capsys.readouterr().out
+    assert "选择化子集跑" in out and "跳过 4 文件" in out
+
+
+def test_build_command_collect_drops_marker_filter() -> None:
+    # F3/F12: a collection round must collect ALL contexts; QUICK_BASE's -m
+    # "not real_machine and not slow and not perf" filter must NOT be carried,
+    # and a REAL coverage source must stay present so pytest-cov registers the
+    # plugin and emits a context-bearing DB for the collector to read.
+    argv = q.build_command({"mode": "collect", "selected": [], "directive": ""}, [])
+    assert "--cov-context=test" in argv
+    assert "--cov=src" in argv, (
+        "collect round must keep a coverage source: -o addopts= wipes "
+        "pyproject --cov=src, and without cov_source pytest-cov registers no "
+        "CovPlugin -> no contexts/DB -> collect_test_selection_map reads nothing"
+    )
+    assert "--cov-branch" in argv, "collect round keeps branch coverage too"
+    assert "not real_machine and not slow and not perf" not in argv, (
+        "collect round must not deselect slow/perf/real_machine contexts"
+    )
+    assert "-m" not in argv, "collect round must pass no -m deselection filter"
+    assert "-o" in argv and "addopts=" in argv, "pyproject addopts (-m) must be cleared"
+    for flag in q.QUICK_BASE:
+        assert flag not in argv, "collect round must not reuse the quick recipe flags"
+
+
+def test_main_select_force_runs_full_recipe(monkeypatch, capsys) -> None:
+    # F11: --select --force goes through compute_decision (full decision) and
+    # runs the normal FULL quick recipe (whole tests, --no-cov, QUICK_BASE).
+    monkeypatch.setattr(full, "compute_decision", lambda opts: {
+        "mode": "full", "reason": "force", "selected": [], "skipped": [],
+        "skipped_count": 0, "changed": [], "directive": "",
+    })
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"] = list(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(q.subprocess, "run", fake_run)
+    assert q.main(["--select", "--force"]) == 0
+    argv = seen["argv"]
+    assert "tests" in argv and "--no-cov" in argv
+    for flag in q.QUICK_BASE:
+        assert flag in argv, "forced full run must keep the old quick recipe"
+    assert "选择化子集跑" not in capsys.readouterr().out
+
+
+def test_main_no_select_overrides_select(monkeypatch, capsys) -> None:
+    # F11: --no-select wins over --select -> selector never consulted, full run.
+    def boom(opts):
+        raise AssertionError("--no-select 必须压过 --select, 不得调用选择器")
+
+    monkeypatch.setattr(full, "compute_decision", boom)
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"] = list(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(q.subprocess, "run", fake_run)
+    assert q.main(["--select", "--no-select"]) == 0
+    argv = seen["argv"]
+    assert "tests" in argv and "--no-cov" in argv
+    assert "选择化子集跑" not in capsys.readouterr().out

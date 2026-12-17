@@ -17,11 +17,19 @@ pytest 跑完把结构化结果写到 `.test-reports/last.json`(目录不存在�
 报告写失败只打一行 `[WARN]`, **不影响 rc**。
 
 自测: .commands/test/scripts/test_test_full_reason.py(纯函数 + main 用替身, 不真跑 pytest)。
+
+## S4 选择化接入(计划 26-12-17-0154)
+本包装是 test.full 的选择消费端, 与 test.quick 共用 scripts/test_selection.py 选择器。
+选择只在**显式 --select** 时开启(config.toml 的 test.full run 行传入), 裸跑本脚本 / 裸
+pytest 都不选择(poka-yoke)。选择轮: 把选择器给出的文件清单喂给 pytest, 追加 --no-cov
+(窄收集面不判覆盖率闸、不落基线切片), 并响亮声明; 全量/采集轮: 仍跑 `tests` + 覆盖率。
+--force(可配 --select 或不配) 走全量, 绕过选择。
 """
 
 from __future__ import annotations
 
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -32,6 +40,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]  # .commands/test/scripts/ → 仓库根
 PYTEST_CMD = ["uv", "run", "pytest", "tests", "-q"]
 REPORTS_DIR = REPO_ROOT / ".test-reports"
+# S4: 共享选择器单点。scripts/ 不在包路径上, 需显式注入。
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import test_selection as sel  # noqa: E402
+
+MAP_PATH = REPO_ROOT / sel.DEFAULT_MAP_PATH
 USAGE = (
     "用法: commands run test.full -- --reason \"<本次全量复核的理由>\"\n"
     "      python .commands/test/scripts/test_full_reason.py --reason \"<理由>\"\n"
@@ -67,6 +80,54 @@ def parse_reason(argv: list[str]) -> tuple[str | None, list[str]]:
         rest.append(arg)
         i += 1
     return reason, rest
+
+
+def parse_selection_args(rest: list[str]) -> tuple[dict, list[str]]:
+    """从 parse_reason 留下的 rest 中抽选择旗标, 其余原样留给 pytest。纯函数。
+
+    识别: --select(开启选择) / --no-select(显式全量) / --force(全量绕过) /
+    --changed-file <path> 或 --changed-file=<path>(变更集覆盖, 仅试跑用)。
+    """
+    opts = {"select": False, "no_select": False, "force": False, "changed": []}
+    out: list[str] = []
+    i = 0
+    while i < len(rest):
+        arg = rest[i]
+        if arg == "--select":
+            opts["select"] = True
+            i += 1
+            continue
+        if arg == "--no-select":
+            opts["no_select"] = True
+            i += 1
+            continue
+        if arg == "--force":
+            opts["force"] = True
+            i += 1
+            continue
+        if arg == "--changed-file" and i + 1 < len(rest):
+            opts["changed"].append(rest[i + 1])
+            i += 2
+            continue
+        if arg.startswith("--changed-file="):
+            opts["changed"].append(arg.split("=", 1)[1])
+            i += 1
+            continue
+        out.append(arg)
+        i += 1
+    return opts, out
+
+
+def compute_decision(opts: dict) -> dict:
+    """调用共享选择器算决策(仅 --select 时由 main 调用; 可单测替身)。"""
+    os.environ[sel.ENV_ENABLE] = "1"  # 显式门: 声明本进程处于选择消费端
+    map_data, warning = sel.load_map(str(MAP_PATH))
+    return sel.decide(
+        map_data, str(REPO_ROOT), enabled=True, force=opts["force"],
+        changed_override=(opts["changed"] or None),
+        lastfailed_path=str(REPO_ROOT / sel.LASTFAILED_REL),
+        universe=sel.collect_universe(str(REPO_ROOT)), map_warning=warning,
+    )
 
 
 def _report_args(reports_dir: Path) -> list[str]:
@@ -182,9 +243,23 @@ def main(argv: list[str] | None = None) -> int:
 
     reason = reason.strip()
     print(f"[test.full] reason: {reason}")
+    sel_opts, pytest_rest = parse_selection_args(rest)
+    # 选择只在 --select 且未 --no-select 时开启; 否则强制全量(poka-yoke / D13.4)。
+    selecting = sel_opts["select"] and not sel_opts["no_select"]
+    if selecting:
+        decision = compute_decision(sel_opts)
+        sel.print_decision(decision)
+    else:
+        decision = {
+            "mode": "full", "reason": "selection-not-enabled", "selected": [],
+            "skipped": [], "skipped_count": 0, "changed": [], "directive": "",
+        }
+    target = sel.target_for(decision)
+    extra_pytest = sel.pytest_args_for(decision)
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     _clean_stale(REPORTS_DIR)
-    cmd = [*PYTEST_CMD, *_report_args(REPORTS_DIR), *rest]
+    cmd = ["uv", "run", "pytest", *target, "-q", *extra_pytest,
+           *_report_args(REPORTS_DIR), *pytest_rest]
     # ! 不捕获 stdout/stderr —— 5 分钟跑动期间保持流式输出; 结果从 junit/cov 落盘产物解析。
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT)).returncode
     try:

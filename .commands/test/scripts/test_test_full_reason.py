@@ -29,11 +29,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
 
 import test_full_reason as w
+import test_selection as sel
 
 
 def test_parse_reason_space_form() -> None:
@@ -295,3 +297,159 @@ def test_main_help_and_safety(monkeypatch, tmp_path, capsys) -> None:
     assert w.main(["--safety"]) == 0
     assert probe.calls == []
     assert "--reason" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------- #
+# S4 选择消费接线 (计划 26-12-17-0154)
+# --------------------------------------------------------------------------- #
+def _selective_decision() -> dict:
+    return {
+        "mode": "selective", "reason": "footprint-window",
+        "selected": ["tests/unit/test_a.py", "tests/unit/test_b.py"],
+        "skipped": ["tests/unit/test_c.py"], "skipped_count": 1,
+        "changed": ["src/auto_qb/x.py"], "directive": "",
+    }
+
+
+def _forced_decision() -> dict:
+    return {
+        "mode": "full", "reason": "force", "selected": [], "skipped": [],
+        "skipped_count": 0, "changed": [], "directive": "",
+    }
+
+
+def test_parse_selection_args_flags() -> None:
+    opts, rest = w.parse_selection_args(
+        ["--select", "--force", "--changed-file", "src/a.py",
+         "--changed-file=src/b.py", "--no-select", "-k", "traffic"]
+    )
+    assert opts == {
+        "select": True, "force": True, "no_select": True,
+        "changed": ["src/a.py", "src/b.py"],
+    }, "选择旗标必须被抽走"
+    assert rest == ["-k", "traffic"], "非选择旗标原样留给 pytest"
+
+
+def test_main_selective_feeds_file_list_and_no_cov(monkeypatch, tmp_path, capsys) -> None:
+    """--select + 选择化决策 -> pytest 收文件清单(非 tests)+--no-cov + 响亮声明。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    monkeypatch.setattr(w, "compute_decision", lambda opts: _selective_decision())
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert len(probe.calls) == 1
+    argv, _ = probe.calls[0]
+    assert "tests" not in argv, "选择化轮不得把 tests 目录整体喂给 pytest"
+    assert "tests/unit/test_a.py" in argv and "tests/unit/test_b.py" in argv
+    assert "--no-cov" in argv, "窄收集面必须关覆盖率闸, 否则假红"
+    out = capsys.readouterr().out
+    assert "选择化子集跑" in out and "跳过 1 文件" in out
+    assert "不落切片" in out and "不当基线" in out
+
+
+def test_main_forced_full_bypasses_selection(monkeypatch, tmp_path, capsys) -> None:
+    """--force 决策 -> 跑整个 tests、无 --no-cov、无选择化声明。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    monkeypatch.setattr(w, "compute_decision", lambda opts: _forced_decision())
+    assert w.main(["--select", "--force", "--reason", "x"]) == 0
+    argv, _ = probe.calls[0]
+    assert "tests" in argv and "--no-cov" not in argv
+    out = capsys.readouterr().out
+    assert "选择化子集跑" not in out, "全量轮不得响亮声明为选择化"
+
+
+def test_main_bare_wrapper_never_selects(monkeypatch, tmp_path) -> None:
+    """poka-yoke: 裸跑本包装(无 --select) 绝不调用选择器, 恒全量。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+
+    def boom(opts):
+        raise AssertionError("无 --select 不得调用 compute_decision")
+
+    monkeypatch.setattr(w, "compute_decision", boom)
+    assert w.main(["--reason", "x"]) == 0
+    argv, _ = probe.calls[0]
+    assert "tests" in argv and "--no-cov" not in argv
+
+
+def test_main_passes_changed_override_and_select(monkeypatch, tmp_path) -> None:
+    """--select 与 --changed-file 必须传入 compute_decision(试跑/确定性用)。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    seen: dict = {}
+
+    def capture(opts):
+        seen.update(opts)
+        return _forced_decision()
+
+    monkeypatch.setattr(w, "compute_decision", capture)
+    assert w.main(["--select", "--reason", "x", "--changed-file", "src/a.py"]) == 0
+    assert seen.get("select") is True
+    assert seen.get("changed") == ["src/a.py"]
+    assert probe.calls, "试跑仍需起 pytest"
+
+
+# --------------------------------------------------------------------------- #
+# S4 selector gate + real-decision / config wiring (F4, F5, F7, F8)
+# --------------------------------------------------------------------------- #
+def test_selector_self_test_runs_in_pytest() -> None:
+    # F4/F5: the 7 required selector checks must run under test.pkg, not only
+    # via the manual --self-test CLI. sel.self_test() also asserts the registry
+    # count == 7 (F5), so deleting a required check turns this gate red.
+    sel.self_test()
+
+
+def test_compute_decision_delegates_to_real_selector(monkeypatch, tmp_path) -> None:
+    # F7: run the REAL compute_decision against a temp map (no canned decision)
+    # and assert it delegates to sel.decide with the expected mode.
+    tf = "tests/unit/test_real_route.py"
+    p = tmp_path / tf
+    p.parent.mkdir(parents=True)
+    p.write_text("body", encoding="utf-8")
+    digest = hashlib.sha256(b"body").hexdigest()
+    entry = {
+        "platform_footprints": {sel.current_platform(): ["src/real.py"]},
+        "platform_ts": {sel.current_platform(): "2999-01-01T00:00:00Z"},
+        "base_commit": "base",
+        "test_file_hash": digest,
+    }
+    map_data = {"schema_version": sel.SCHEMA_VERSION, "test_files": {tf: entry}}
+    map_path = tmp_path / "map.json"
+    map_path.write_text(json.dumps(map_data), encoding="utf-8")
+    monkeypatch.setattr(w, "MAP_PATH", map_path)
+    monkeypatch.setattr(w, "REPO_ROOT", tmp_path)
+    monkeypatch.setenv(sel.ENV_ENABLE, "0")  # isolate compute_decision's env write
+
+    calls: dict = {}
+    real_decide = w.sel.decide
+
+    def spy(*args, **kwargs):
+        calls["kwargs"] = kwargs
+        return real_decide(*args, **kwargs)
+
+    monkeypatch.setattr(w.sel, "decide", spy)
+    opts = {"select": True, "force": False, "changed": ["src/real.py"], "no_select": False}
+    decision = w.compute_decision(opts)
+    assert calls, "compute_decision must delegate to sel.decide"
+    assert decision["mode"] == "selective", decision
+    assert tf in decision["selected"]
+    assert calls["kwargs"]["enabled"] is True
+    assert calls["kwargs"]["force"] is False
+    assert calls["kwargs"]["changed_override"] == ["src/real.py"]
+
+
+def test_config_toml_select_flag_is_wired() -> None:
+    # F8: both run lines carry --select, and the flag is parsed by the wrapper.
+    cfg = (Path(w.REPO_ROOT) / ".commands" / "test" / "config.toml").read_text(encoding="utf-8")
+
+    def run_line(task: str) -> str:
+        marker = '[tasks."' + task + '"]'
+        start = cfg.index(marker)
+        end = cfg.find("[tasks.", start + len(marker))
+        section = cfg[start:end if end != -1 else len(cfg)]
+        for line in section.splitlines():
+            if line.strip().startswith("run"):
+                return line
+        raise AssertionError("missing run line for " + task)
+
+    for task in ("test.full", "test.quick"):
+        line = run_line(task)
+        assert "--select" in line, task + " run line must pass --select: " + line
+        opts, _rest = w.parse_selection_args(["--select"])
+        assert opts["select"] is True

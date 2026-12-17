@@ -1,0 +1,857 @@
+r"""S4 test selector for plan 26-12-17-0154 (consumer side, test selection).
+
+This is the SHARED selector consumed by both ``test.full`` (test_full_reason.py)
+and ``test.quick`` (test_quick_reason.py). It is a pure-function module plus a
+CLI and a ``--self-test``. It never runs pytest and never imports the collector's
+sqlite path; it only reads the git-tracked mapping JSON produced by S3 at
+``memory-bank/testing/test-selection-map.json`` (schema documented in
+``scripts/collect_test_selection_map.py``).
+
+DECISION MODES
+--------------
+- ``full``      : run the whole ``tests`` tree WITH coverage (authoritative /
+                  fail-closed round). The coverage gate judges and the baseline
+                  slice is dropped (S5). Never skipped by selection.
+- ``collect``   : upgrade to a FULL collection round (``--cov-context=test``) so
+                  the S3 collector can refresh footprints. Emits a directive;
+                  this batch does NOT run the collector itself.
+- ``selective`` : run ONLY ``decision['selected']`` files, with ``--no-cov``
+                  (a narrow collection must not be judged by the full-tree
+                  coverage gate), and a loud declaration (D12). Never drops a
+                  baseline slice.
+
+POKA-YOKE (D13.4)
+-----------------
+Selection is OFF unless the caller explicitly opts in, via ``enabled=True`` or
+the env var ``AUTO_QB_TEST_SELECTION=1`` or the CLI ``--enable`` flag. Bare
+``pytest`` never imports this module, never sets the env var, so it always runs
+full exactly as before; ``pyproject`` addopts are untouched. The task wrappers
+are the only places that turn selection on. If anything is uncertain (corrupt
+map, git failure, unparseable lastfailed), the selector fails CLOSED to a full
+run.
+
+D9 CHANGE WINDOW
+----------------
+The changed-file set is ``git diff --no-renames --name-only <base_commit>``
+(base commit -> current WORKTREE, i.e. staged + unstaged + committed-since-base)
+plus untracked files via ``git ls-files --others``. It is NOT HEAD~1. All
+entries normally share one base_commit, so this is a single diff; if entries
+carry different base_commits we conservatively UNION the per-base diffs. The
+window grows monotonically as HEAD advances and is reset by periodic collection
+(D9 / D3 fallback 4).
+
+D6: a test file's footprint is the UNION of all its per-platform footprints;
+intersecting against that union means neither platform's tests are skipped.
+
+D3 FOUR FALLBACKS
+-----------------
+(1) last-run failed tests must rerun: nodeids in
+    ``.pytest_cache/v/cache/lastfailed`` map to test files and are force-selected.
+(2) map missing / corrupt / schema mismatch -> fail-closed FULL run.
+(3) explicit ``--force`` -> FULL run (bypasses selection).
+(4) any platform timestamp older than 7 days -> upgrade to a COLLECTION run.
+
+Self-test:  .venv/Scripts/python.exe scripts/test_selection.py --self-test
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+DEFAULT_MAP_PATH = "memory-bank/testing/test-selection-map.json"
+ENV_ENABLE = "AUTO_QB_TEST_SELECTION"
+MAX_AGE_DAYS = 7
+TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+LASTFAILED_REL = ".pytest_cache/v/cache/lastfailed"
+
+
+# --------------------------------------------------------------------------- #
+# small pure helpers
+# --------------------------------------------------------------------------- #
+def current_platform() -> str:
+    if sys.platform.startswith("win"):
+        return "win32"
+    if sys.platform.startswith("linux"):
+        return "linux"
+    return sys.platform
+
+
+def normalize_path(path: str) -> str:
+    """Absolute/relative path -> repo-relative POSIX-style path (best effort)."""
+    p = str(path).replace("\\", "/")
+    if len(p) >= 2 and p[1] == ":":
+        p = p[2:].lstrip("/")
+    return p
+
+
+def hash_test_file(repo_root: str, test_file: str) -> str:
+    """sha256 of a test file's bytes; '' when absent (fail-safe)."""
+    p = Path(repo_root) / test_file
+    if not p.is_file():
+        return ""
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def parse_ts(value: object) -> datetime | None:
+    """Parse an S3 timestamp (...Z) to an aware UTC datetime; None on bad input."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.strptime(value, TS_FORMAT).replace(tzinfo=timezone.utc)
+    except ValueError:
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(timezone.utc)
+        except ValueError:
+            return None
+
+
+def is_stale_ts(value: object, now: datetime | None = None) -> bool:
+    """True when a platform ts is missing/unparseable or older than 7 days.
+
+    Missing/unparseable is treated as stale on purpose: it upgrades to a
+    collection round (always safe), never to a silent skip.
+    """
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    ts = parse_ts(value)
+    if ts is None:
+        return True
+    return (now - ts) > timedelta(days=MAX_AGE_DAYS)
+
+
+def union_footprint(entry: dict) -> set[str]:
+    """D6: union of every platform's footprint for one test-file entry."""
+    out: set[str] = set()
+    footprints = entry.get("platform_footprints") if isinstance(entry, dict) else None
+    if isinstance(footprints, dict):
+        for files in footprints.values():
+            if isinstance(files, (list, tuple, set)):
+                out.update(normalize_path(f) for f in files)
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# map + lastfailed loading (fail-closed)
+# --------------------------------------------------------------------------- #
+def validate_entries(map_data: dict) -> list[str]:
+    """F2: every entry must be a complete dict; return malformed file keys.
+
+    A partly-corrupt map (e.g. a null entry, or a non-dict platform_ts) must
+    never be half-selected: such an entry is invisible to _select_from_window
+    yet counted as 'known', so it is silently skipped (under-run, D10). Any
+    malformed entry forces a fail-closed FULL run (D3 fallback 2).
+    """
+    entries = map_data.get("test_files") if isinstance(map_data, dict) else None
+    if not isinstance(entries, dict):
+        return []
+    bad: list[str] = []
+    for tf, entry in entries.items():
+        ok = (
+            isinstance(entry, dict)
+            and isinstance(entry.get("platform_footprints"), dict)
+            and isinstance(entry.get("platform_ts"), dict)
+            and isinstance(entry.get("base_commit"), str)
+            and isinstance(entry.get("test_file_hash"), str)
+        )
+        if not ok:
+            bad.append(str(tf))
+    return sorted(bad)
+
+
+def load_map(path: str) -> tuple[dict, str | None]:
+    """Read the tracked map; corrupt/schema/entry-mismatch -> empty map + warning."""
+    p = Path(path)
+    if not p.is_file():
+        return {"schema_version": SCHEMA_VERSION, "test_files": {}}, "map file not found"
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if (not isinstance(data, dict)
+                or data.get("schema_version") != SCHEMA_VERSION
+                or not isinstance(data.get("test_files"), dict)):
+            raise ValueError("schema mismatch")
+        bad = validate_entries(data)
+        if bad:
+            return ({"schema_version": SCHEMA_VERSION, "test_files": {}},
+                    "invalid map entries: " + ", ".join(bad[:5]))
+        return data, None
+    except Exception as exc:  # noqa: BLE001 - fail-closed
+        return {"schema_version": SCHEMA_VERSION, "test_files": {}}, str(exc)
+
+
+def load_lastfailed_test_files(path: str) -> set[str] | None:
+    """Nodeids in lastfailed -> test-file paths; None means CORRUPT (fail-closed).
+
+    A missing file means "no recorded failures" -> empty set. A present but
+    unparseable file returns None so decide() fails closed to a full run.
+    """
+    p = Path(path)
+    if not p.is_file():
+        return set()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(data, dict):
+        return None
+    out: set[str] = set()
+    for nodeid in data:
+        if not isinstance(nodeid, str):
+            continue
+        head = nodeid.split("::", 1)[0].strip()
+        if head:
+            out.add(normalize_path(head))
+    return out
+
+
+def base_commits_of(map_data: dict) -> list[str]:
+    """Distinct non-empty base_commits across entries, sorted (D9 union)."""
+    entries = (map_data or {}).get("test_files") or {}
+    bases = {
+        e.get("base_commit")
+        for e in entries.values()
+        if isinstance(e, dict) and isinstance(e.get("base_commit"), str) and e.get("base_commit")
+    }
+    if not bases:
+        raise RuntimeError("map has no usable base_commit")
+    return sorted(bases)
+
+
+# --------------------------------------------------------------------------- #
+# D9 change window: base_commit -> current worktree
+# --------------------------------------------------------------------------- #
+def _git_lines(cmd: list[str], repo_root: str) -> list[str]:
+    out = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RuntimeError(" ".join(cmd) + " -> " + (out.stderr or "rc=" + str(out.returncode)))
+    return out.stdout.splitlines()
+
+
+def git_changed_files(repo_root: str, base_commits: list[str]) -> set[str]:
+    """Union of diffs from each base commit to the CURRENT worktree (D9).
+
+    Includes staged/unstaged/committed-since-base changes plus untracked files.
+    ``--no-renames`` keeps both old and new paths visible; core.quotepath=off
+    keeps non-ASCII paths literal so they still intersect the footprint.
+    """
+    changed: set[str] = set()
+    for base in base_commits:
+        lines = _git_lines(
+            ["git", "-c", "core.quotepath=off", "diff", "--no-renames",
+             "--name-only", base, "--"], repo_root,
+        )
+        changed.update(normalize_path(line) for line in lines if line)
+    untracked = _git_lines(
+        ["git", "-c", "core.quotepath=off", "ls-files", "--others",
+         "--exclude-standard"], repo_root,
+    )
+    changed.update(normalize_path(line) for line in untracked if line)
+    return changed
+
+
+def collect_universe(repo_root: str) -> set[str]:
+    """All pytest test files under tests/ (repo-relative POSIX), for fail-closed."""
+    tests_dir = Path(repo_root) / "tests"
+    if not tests_dir.is_dir():
+        return set()
+    return {
+        normalize_path(p.relative_to(repo_root).as_posix())
+        for p in tests_dir.rglob("test_*.py")
+    }
+
+
+# --------------------------------------------------------------------------- #
+# the decision
+# --------------------------------------------------------------------------- #
+def full_with(reason: str, changed: set[str] | None = None, **extra) -> dict:
+    """Build a fail-closed FULL decision."""
+    d = {
+        "mode": "full",
+        "enabled": False,
+        "force": reason == "force",
+        "reason": reason,
+        "selected": [],
+        "skipped": [],
+        "skipped_count": 0,
+        "changed": sorted(changed or []),
+        "directive": "",
+        # F9: assertable flag. True only on a selective round, which must
+        # never produce/land a baseline slice (it is not authoritative).
+        "drop_baseline_slice": False,
+    }
+    d.update(extra)
+    return d
+
+
+def _select_from_window(map_data: dict, repo_root: str, changed: set[str],
+                        *, lastfailed_path: str | None,
+                        universe: list[str] | set[str] | None) -> dict:
+    lf = load_lastfailed_test_files(lastfailed_path) if lastfailed_path else set()
+    if lf is None:
+        return full_with("lastfailed-corrupt", changed)
+    entries = map_data["test_files"]
+    selected: list[str] = []
+    skipped: list[str] = []
+    missing: list[str] = []
+    unmapped: list[str] = []
+    reasons: dict[str, list[str]] = {}
+    for tf in sorted(entries):
+        entry = entries[tf]
+        if not isinstance(entry, dict):
+            continue
+        tf_norm = normalize_path(tf)
+        why: list[str] = []
+        if union_footprint(entry) & changed:
+            why.append("footprint")
+        if tf_norm in changed:
+            why.append("self-changed")
+        cur = hash_test_file(repo_root, tf)
+        if not cur:
+            missing.append(tf)  # deleted from disk: nothing to run
+            continue
+        if cur != entry.get("test_file_hash", ""):
+            why.append("hash-mismatch")
+        if tf_norm in lf:
+            why.append("last-failed")
+        if why:
+            selected.append(tf)
+            reasons[tf] = why
+        else:
+            skipped.append(tf)
+    # Fail-closed: a test file with no footprint in the map cannot be proven
+    # unaffected, so include it (D10 / S2 note about uncovered files).
+    if universe is not None:
+        # F2: 'known' must be built ONLY from valid entries, otherwise a
+        # malformed entry's test file is neither selected nor fail-closed.
+        known = {
+            normalize_path(t) for t, e in entries.items() if isinstance(e, dict)
+        } | set(selected)
+        for tf in sorted(universe):
+            tf_norm = normalize_path(tf)
+            if tf_norm not in known and tf_norm not in missing:
+                selected.append(tf)
+                unmapped.append(tf)
+                reasons[tf] = ["no-footprint-fail-closed"]
+    return {
+        "mode": "selective",
+        "enabled": True,
+        "force": False,
+        "reason": "footprint-window",
+        "selected": selected,
+        "skipped": skipped,
+        "skipped_count": len(skipped),
+        "total_mapped": len(entries),
+        "changed": sorted(changed),
+        "last_failed": sorted(lf),
+        "unmapped_included": unmapped,
+        "missing": missing,
+        "reasons": reasons,
+        "directive": "",
+        # F9: selective round never lands a baseline slice.
+        "drop_baseline_slice": True,
+    }
+
+
+def decide(
+    map_data: dict,
+    repo_root: str,
+    *,
+    enabled: bool | None = None,
+    force: bool = False,
+    now: datetime | None = None,
+    platform: str | None = None,
+    changed_override: list[str] | set[str] | None = None,
+    lastfailed_path: str | None = None,
+    universe: list[str] | set[str] | None = None,
+    map_warning: str | None = None,
+) -> dict:
+    """Compute the selection decision. Pure w.r.t. injected inputs; git I/O is
+    performed only when ``changed_override`` is None. Always fails closed on
+    uncertainty. ``platform`` overrides ``current_platform()`` for deterministic
+    trials (e.g. simulating a win32-only map on linux).
+    """
+    if enabled is None:
+        enabled = os.environ.get(ENV_ENABLE) == "1"
+
+    # Poka-yoke + fallbacks 2/3 fail closed to a FULL run.
+    if not enabled:
+        return full_with("selection-not-enabled")
+    if force:
+        return full_with("force")
+    if map_warning:
+        return full_with("map-invalid", warning=map_warning)
+    if (not isinstance(map_data, dict)
+            or map_data.get("schema_version") != SCHEMA_VERSION
+            or not isinstance(map_data.get("test_files"), dict)):
+        return full_with("map-schema-mismatch")
+    if not map_data["test_files"]:
+        return full_with("map-empty")
+
+    # F2: reject any malformed entry up front. A partly-corrupt map must never
+    # be half-selected: a non-dict entry is silently skipped by the selector
+    # yet counted as 'known', so its test file is neither run nor fail-closed.
+    bad_entries = validate_entries(map_data)
+    if bad_entries:
+        return full_with(
+            "map-invalid",
+            warning="invalid map entries: " + ", ".join(bad_entries[:5]),
+        )
+
+    # D9 window (override only used by deterministic trials / self-test).
+    if changed_override is not None:
+        changed = {normalize_path(c) for c in changed_override}
+    else:
+        try:
+            changed = git_changed_files(repo_root, base_commits_of(map_data))
+        except Exception as exc:  # noqa: BLE001 - fail closed
+            return full_with("git-diff-failed", error=str(exc))
+
+    # D3 fallback 4 + F1: the CURRENT platform must carry a fresh timestamp.
+    # S3 may ship a win32-only map; evaluating it on linux with only a win32
+    # freshness gate would select against win32-only footprints, so a
+    # linux-only src change could be silently skipped (漏跑, D6/D10). A
+    # missing/unparseable current-platform ts is treated as stale -> upgrade
+    # to a COLLECTION round (always safe), never a silent skip. Footprints of
+    # ALL platforms are still unioned downstream (D6).
+    cur_platform = platform or current_platform()
+    stale: list[str] = []
+    now = now or datetime.now(timezone.utc)
+    for entry in map_data["test_files"].values():
+        pts = entry.get("platform_ts")
+        if not isinstance(pts, dict):  # defensive; validate_entries already guards
+            continue
+        cur_ts = pts.get(cur_platform)
+        if cur_platform not in pts or is_stale_ts(cur_ts, now):
+            stale.append(cur_platform + ":<current-platform>")
+        for plat, ts in pts.items():
+            if is_stale_ts(ts, now):
+                stale.append(str(plat) + ":" + str(ts))
+    if stale:
+        directive = (
+            "[test-selection] 7-day collection window expired for "
+            + ", ".join(sorted(set(stale))[:5])
+            + "; run the FULL collection round (--cov-context=test), then "
+            + "collect_test_selection_map.py to refresh the map."
+        )
+        return {
+            "mode": "collect",
+            "enabled": True,
+            "force": False,
+            "reason": "stale-collection",
+            "selected": [],
+            "skipped": [],
+            "skipped_count": 0,
+            "changed": sorted(changed),
+            "stale": sorted(set(stale)),
+            "directive": directive,
+            # F9: the collection round lands a baseline slice.
+            "drop_baseline_slice": False,
+        }
+
+    return _select_from_window(
+        map_data, repo_root, changed,
+        lastfailed_path=lastfailed_path, universe=universe,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# D12 loud declaration + pytest target/flags derived from the decision
+# --------------------------------------------------------------------------- #
+def loud_line(decision: dict) -> str:
+    """One-line declaration of round semantics (printed by both wrappers)."""
+    mode = decision.get("mode")
+    if mode == "selective":
+        # F9: the "no baseline slice on a selective round" behavior is an
+        # assertable decision flag, not just a printed slogan.
+        no_slice = decision.get("drop_baseline_slice", True)
+        tail = ", 不落切片、不当基线" if no_slice else ""
+        return (
+            "[test-selection] 选择化子集跑(跳过 "
+            + str(decision.get("skipped_count", 0))
+            + " 文件)" + tail
+        )
+    if mode == "collect":
+        return "[test-selection] 采集轮(全量+contexts): 判覆盖率闸并落基线切片"
+    if mode == "full":
+        return "[test-selection] 全量轮(跳过选择): " + str(decision.get("reason", ""))
+    return ""
+
+
+def print_decision(decision: dict) -> None:
+    """Print the loud line, a short summary, and any collection directive."""
+    print(loud_line(decision))
+    print(
+        "[test-selection] mode={mode} reason={reason} changed={nchanged} "
+        "selected={nsel} skipped={nskip}".format(
+            mode=decision.get("mode"),
+            reason=decision.get("reason"),
+            nchanged=len(decision.get("changed", [])),
+            nsel=len(decision.get("selected", [])),
+            nskip=decision.get("skipped_count", 0),
+        )
+    )
+    directive = decision.get("directive")
+    if directive:
+        print(directive)
+
+
+def pytest_args_for(decision: dict) -> list[str]:
+    """Extra pytest flags implied by the decision (callers append as needed)."""
+    if decision.get("mode") == "selective":
+        # Narrow collection would falsely trip the full-tree coverage gate.
+        return ["--no-cov"]
+    if decision.get("mode") == "collect":
+        return ["--cov-context=test"]
+    return []
+
+
+def target_for(decision: dict) -> list[str]:
+    """pytest positional target: selective -> file list, else full ``tests``."""
+    if decision.get("mode") == "selective":
+        return list(decision.get("selected", []))
+    return ["tests"]
+
+
+# --------------------------------------------------------------------------- #
+# --self-test : 7 named required checks + extra fail-closed checks
+# --------------------------------------------------------------------------- #
+# F5: checks live behind a registry. self_test() asserts EXACTLY 7 required
+# checks are registered, so deleting any one of them turns the gate red.
+TEST_NOW = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+TEST_PLATFORM = "win32"  # deterministic: entries below carry win32 ts
+FRESH_TS = "2026-12-17T00:00:00Z"
+
+
+def _git(repo: str, *args: str) -> str:
+    out = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RuntimeError("git " + " ".join(args) + ": " + out.stderr)
+    return out.stdout.strip()
+
+
+def _mk_entry(fp: dict, ts: dict, base: str, digest: str) -> dict:
+    return {
+        "platform_footprints": fp,
+        "platform_ts": ts,
+        "base_commit": base,
+        "test_file_hash": digest,
+    }
+
+
+def _check_window() -> None:
+    # (1) D9 window: base -> worktree, NOT HEAD~1.
+    gdir = tempfile.mkdtemp(prefix="s4_window_", dir=tempfile.gettempdir())
+    try:
+        repo = str(Path(gdir))
+        _git(repo, "init", "-q")
+        _git(repo, "config", "user.email", "s4@test.local")
+        _git(repo, "config", "user.name", "s4")
+        (Path(repo) / "x.txt").write_text("base", encoding="utf-8")
+        _git(repo, "add", "x.txt")
+        _git(repo, "commit", "-q", "-m", "base")
+        base = _git(repo, "rev-parse", "HEAD")
+        (Path(repo) / "y.txt").write_text("y", encoding="utf-8")
+        _git(repo, "add", "y.txt")
+        _git(repo, "commit", "-q", "-m", "commit y")
+        head_only = git_changed_files(repo, [_git(repo, "rev-parse", "HEAD~1")])
+        # uncommitted modification + untracked file = current worktree state
+        (Path(repo) / "x.txt").write_text("base2", encoding="utf-8")
+        (Path(repo) / "z.txt").write_text("z", encoding="utf-8")
+        window = git_changed_files(repo, [base])
+        assert head_only == {"y.txt"}, "HEAD~1 window must be exactly the last commit"
+        assert {"x.txt", "y.txt", "z.txt"} <= window, (
+            "base->worktree window must include committed, unstaged and untracked: " + str(window)
+        )
+        assert window != head_only, "window must NOT be HEAD~1-only"
+    finally:
+        shutil.rmtree(gdir, ignore_errors=True)
+
+
+def _check_union() -> None:
+    # (2) D6 platform union: a linux-only change must still select the test.
+    udir = tempfile.mkdtemp(prefix="s4_union_", dir=tempfile.gettempdir())
+    try:
+        utf = "tests/unit/test_dual.py"
+        up = Path(udir) / utf
+        up.parent.mkdir(parents=True)
+        up.write_text("dual", encoding="utf-8")
+        udigest = hashlib.sha256(b"dual").hexdigest()
+        dual = _mk_entry(
+            {"win32": ["src/w.py"], "linux": ["src/l.py"]},
+            {"win32": FRESH_TS, "linux": FRESH_TS},
+            "base", udigest,
+        )
+        assert union_footprint(dual) == {"src/w.py", "src/l.py"}
+        m = {"schema_version": SCHEMA_VERSION, "test_files": {utf: dual}}
+        d = decide(m, udir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                   changed_override=["src/l.py"])
+        assert utf in d["selected"], "linux-only change must select via union"
+        assert d["mode"] == "selective"
+        d2 = decide(m, udir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                    changed_override=["README.md"])
+        assert d2["skipped"] == [utf], "unrelated change must skip"
+    finally:
+        shutil.rmtree(udir, ignore_errors=True)
+
+
+def _check_hash() -> None:
+    # (3) hash invalidation must run (negative: matching hash is skipped).
+    hdir = tempfile.mkdtemp(prefix="s4_hash_", dir=tempfile.gettempdir())
+    try:
+        tf = "tests/unit/test_hash.py"
+        p = Path(hdir) / tf
+        p.parent.mkdir(parents=True)
+        p.write_text("original", encoding="utf-8")
+        good = hashlib.sha256(b"original").hexdigest()
+        he = _mk_entry({"win32": ["src/a.py"]}, {"win32": FRESH_TS}, "base", good)
+        hm = {"schema_version": SCHEMA_VERSION, "test_files": {tf: he}}
+        same = decide(hm, hdir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                      changed_override=[])
+        assert same["skipped"] == [tf], "matching hash with no changed file must skip"
+        p.write_text("edited", encoding="utf-8")
+        diff = decide(hm, hdir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                      changed_override=[])
+        assert tf in diff["selected"], "changed test-file hash must force a rerun"
+        assert "hash-mismatch" in diff["reasons"][tf]
+    finally:
+        shutil.rmtree(hdir, ignore_errors=True)
+
+
+def _check_force() -> None:
+    # (4) --force -> full (negative: same inputs without force are selective).
+    fe = _mk_entry({"win32": []}, {"win32": FRESH_TS}, "base", "x")
+    fm = {"schema_version": SCHEMA_VERSION, "test_files": {"tests/unit/test_f.py": fe}}
+    forced = decide(fm, tempfile.gettempdir(), enabled=True, force=True, now=TEST_NOW,
+                    platform=TEST_PLATFORM, changed_override=[])
+    assert forced["mode"] == "full" and forced["force"] is True, "--force must bypass selection"
+    not_forced = decide(fm, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
+                        platform=TEST_PLATFORM, changed_override=[])
+    assert not_forced["mode"] == "selective", "without --force selection must engage"
+
+
+def _check_lastfailed() -> None:
+    # (5) fallback 1: last-failed test must rerun (negative: without it -> skip).
+    ldir = tempfile.mkdtemp(prefix="s4_lastf_", dir=tempfile.gettempdir())
+    try:
+        tf = "tests/unit/test_lf.py"
+        p = Path(ldir) / tf
+        p.parent.mkdir(parents=True)
+        p.write_text("body", encoding="utf-8")
+        digest = hashlib.sha256(b"body").hexdigest()
+        le = _mk_entry({"win32": ["src/untouched.py"]}, {"win32": FRESH_TS}, "base", digest)
+        lm = {"schema_version": SCHEMA_VERSION, "test_files": {tf: le}}
+        lf_path = Path(ldir) / "lastfailed.json"
+        lf_path.write_text(json.dumps({tf + "::test_a": True}), encoding="utf-8")
+        with_fail = decide(lm, ldir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                           changed_override=[], lastfailed_path=str(lf_path))
+        assert tf in with_fail["selected"], "last-failed test must rerun with untouched footprint"
+        assert "last-failed" in with_fail["reasons"][tf]
+        without_fail = decide(lm, ldir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                              changed_override=[])
+        assert without_fail["skipped"] == [tf], "same test must skip when it did not fail"
+    finally:
+        shutil.rmtree(ldir, ignore_errors=True)
+
+
+def _check_stale() -> None:
+    # (6) fallback 4: 7-day stale -> collect (negative: fresh -> selective).
+    old = "2026-12-09T00:00:00Z"  # 8 days before TEST_NOW
+    se = _mk_entry({"win32": []}, {"win32": old}, "base", "x")
+    sm = {"schema_version": SCHEMA_VERSION, "test_files": {"tests/unit/test_s.py": se}}
+    stale = decide(sm, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
+                   platform=TEST_PLATFORM, changed_override=[])
+    assert stale["mode"] == "collect" and stale["directive"], "stale map must upgrade to collection"
+    fresh = decide({"schema_version": SCHEMA_VERSION, "test_files": {"t": _mk_entry(
+        {"win32": []}, {"win32": "2026-12-16T23:59:59Z"}, "base", "x")}},
+        tempfile.gettempdir(), enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+        changed_override=[])
+    assert fresh["mode"] == "selective", "fresh timestamps must not upgrade to collection"
+
+
+def _check_decl() -> None:
+    # (7) D12 loud-declaration assertion (negative: full round has no such line).
+    sel = {"mode": "selective", "skipped_count": 3, "reason": "footprint-window",
+           "changed": [], "selected": [], "drop_baseline_slice": True}
+    line = loud_line(sel)
+    assert "选择化子集跑" in line and "跳过 3 文件" in line
+    assert "不落切片" in line and "不当基线" in line
+    assert "--no-cov" in pytest_args_for(sel), "selective round must disable coverage gate"
+    # F9: the flag is assertable, not just a slogan.
+    assert sel["drop_baseline_slice"] is True
+    assert full_with("force")["drop_baseline_slice"] is False
+    full_line = loud_line({"mode": "full", "reason": "force"})
+    assert "选择化子集跑" not in full_line, "full round must not emit selective declaration"
+    assert "--no-cov" not in pytest_args_for({"mode": "full"})
+
+
+def _check_current_platform_gate() -> None:
+    # F1: a win32-only map evaluated as linux must fail closed to collect.
+    entry = _mk_entry({"win32": ["src/w.py"]}, {"win32": FRESH_TS}, "base", "x")
+    m = {"schema_version": SCHEMA_VERSION, "test_files": {"tests/unit/test_g.py": entry}}
+    d = decide(m, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
+               platform="linux", changed_override=[])
+    assert d["mode"] == "collect", "win32-only map on linux must NOT select (missing current ts)"
+    # unparseable current-platform ts also upgrades to collect.
+    bad = _mk_entry({"win32": []}, {"linux": "not-a-timestamp"}, "base", "x")
+    m2 = {"schema_version": SCHEMA_VERSION, "test_files": {"tests/unit/test_g2.py": bad}}
+    d2 = decide(m2, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
+                platform="linux", changed_override=[])
+    assert d2["mode"] == "collect", "unparseable current-platform ts must fail closed to collect"
+
+
+def _check_universe_fail_closed() -> None:
+    # F6: universe= path (used in production) force-includes unmapped tests.
+    udir = tempfile.mkdtemp(prefix="s4_universe_", dir=tempfile.gettempdir())
+    try:
+        mapped = "tests/unit/test_mapped.py"
+        unmapped = "tests/unit/test_unmapped.py"
+        (Path(udir) / mapped).parent.mkdir(parents=True)
+        (Path(udir) / mapped).write_text("mapped", encoding="utf-8")
+        (Path(udir) / unmapped).write_text("unmapped", encoding="utf-8")
+        digest = hashlib.sha256(b"mapped").hexdigest()
+        # mapped test is selected via its footprint (src/hit.py changed), so
+        # the universe loop must NOT add it a second time.
+        entry = _mk_entry({"win32": ["src/hit.py"]}, {"win32": FRESH_TS}, "base", digest)
+        m = {"schema_version": SCHEMA_VERSION, "test_files": {mapped: entry}}
+        d = decide(m, udir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                   changed_override=["src/hit.py"], universe=[mapped, unmapped])
+        assert unmapped in d["selected"], "unmapped test in universe must be force-included"
+        assert "no-footprint-fail-closed" in d["reasons"][unmapped]
+        assert d["selected"].count(mapped) == 1, "mapped test must not be duplicated"
+        assert mapped not in d["unmapped_included"], "mapped test is not 'unmapped'"
+        d2 = decide(m, udir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                    changed_override=["src/hit.py"])
+        assert unmapped not in d2["selected"], "without universe unmapped test is not selected"
+        assert d["drop_baseline_slice"] is True
+    finally:
+        shutil.rmtree(udir, ignore_errors=True)
+
+
+def _check_fail_closed_table() -> None:
+    # F10: table-driven fail-closed guards.
+    good = _mk_entry({"win32": []}, {"win32": FRESH_TS}, "base", "x")
+    good_map = {"schema_version": SCHEMA_VERSION, "test_files": {"t": good}}
+    lfdir = tempfile.mkdtemp(prefix="s4_badlf_", dir=tempfile.gettempdir())
+    try:
+        lf_path = Path(lfdir) / "lastfailed.json"
+        lf_path.write_text("{not json", encoding="utf-8")
+        bad_ts = _mk_entry({"win32": []}, [], "base", "x")  # platform_ts not a dict
+        bad_map = {"schema_version": SCHEMA_VERSION, "test_files": {"t": bad_ts}}
+        cases = [
+            ("malformed-lastfailed", good_map, {"lastfailed_path": str(lf_path)},
+             "full", "lastfailed-corrupt"),
+            ("map-warning", good_map, {"map_warning": "map file not found"},
+             "full", "map-invalid"),
+            ("platform_ts-not-dict", bad_map, {}, "full", "map-invalid"),
+            ("partial-platform_ts", good_map, {"platform": "linux"},
+             "collect", "stale-collection"),
+        ]
+        for label, m, extra, want_mode, want_reason in cases:
+            kw = {"platform": TEST_PLATFORM}
+            kw.update(extra)
+            d = decide(m, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
+                       changed_override=[], **kw)
+            assert d["mode"] == want_mode, label + " mode: " + str(d)
+            assert d["reason"] == want_reason, label + " reason: " + str(d)
+    finally:
+        shutil.rmtree(lfdir, ignore_errors=True)
+
+
+def _check_base_commits_union() -> None:
+    # F10: differing base_commits must UNION, not pick one (D9).
+    e1 = _mk_entry({}, {"win32": FRESH_TS}, "aaa", "x")
+    e2 = _mk_entry({}, {"win32": FRESH_TS}, "bbb", "x")
+    m = {"schema_version": SCHEMA_VERSION, "test_files": {"a": e1, "b": e2}}
+    assert base_commits_of(m) == ["aaa", "bbb"]
+
+
+def _check_bonus() -> None:
+    # fail-closed on schema mismatch / disabled env (poka-yoke).
+    corrupt = decide({"schema_version": 999, "test_files": {}}, tempfile.gettempdir(),
+                     enabled=True)
+    assert corrupt["mode"] == "full", "schema mismatch must fail closed to full"
+    os.environ.pop(ENV_ENABLE, None)
+    se = _mk_entry({"win32": []}, {"win32": FRESH_TS}, "base", "x")
+    sm = {"schema_version": SCHEMA_VERSION, "test_files": {"t": se}}
+    disabled = decide(sm, tempfile.gettempdir(), changed_override=[])
+    assert disabled["mode"] == "full", "unset env gate must default to full (poka-yoke)"
+
+
+REQUIRED_CHECKS = [
+    ("D9 window", _check_window),
+    ("D6 platform union", _check_union),
+    ("hash invalidation", _check_hash),
+    ("force bypass", _check_force),
+    ("lastfailed rerun", _check_lastfailed),
+    ("7-day stale", _check_stale),
+    ("D12 loud declaration", _check_decl),
+]
+EXTRA_CHECKS = [
+    ("current-platform gate (F1)", _check_current_platform_gate),
+    ("universe fail-closed (F6)", _check_universe_fail_closed),
+    ("fail-closed table (F10)", _check_fail_closed_table),
+    ("base_commits union (F10)", _check_base_commits_union),
+]
+
+
+def self_test() -> None:
+    assert len(REQUIRED_CHECKS) == 7, (
+        "exactly 7 required selector checks must be registered (F5)"
+    )
+    for _name, check in REQUIRED_CHECKS + EXTRA_CHECKS:
+        check()
+    _check_bonus()
+    print("[ok] self-test passed (7 required + fail-closed/poka-yoke + F1/F6/F10 extras)")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--repo", default=".", help="git repo root (default: cwd)")
+    ap.add_argument("--map", default=DEFAULT_MAP_PATH, help="tracked mapping JSON")
+    ap.add_argument("--enable", action="store_true",
+                    help="explicit gate: enable selection (env " + ENV_ENABLE + "=1 also works)")
+    ap.add_argument("--force", action="store_true", help="fail-closed full run; bypass selection")
+    ap.add_argument("--changed-file", action="append", default=[],
+                    help="override changed set (for trials); repeatable")
+    ap.add_argument("--lastfailed", default=None,
+                    help="lastfailed JSON (default: <repo>/" + LASTFAILED_REL + ")")
+    ap.add_argument("--now", default=None, help="ISO timestamp for deterministic 7-day check")
+    ap.add_argument("--json", action="store_true", help="emit decision as JSON")
+    ap.add_argument("--self-test", action="store_true", help="run pure-function self-test and exit")
+    args = ap.parse_args(argv)
+
+    if args.self_test:
+        self_test()
+        return 0
+
+    repo_root = str(Path(args.repo).resolve())
+    enabled = args.enable or os.environ.get(ENV_ENABLE) == "1"
+    map_data, warning = load_map(str(Path(repo_root) / args.map))
+    lastfailed = args.lastfailed or str(Path(repo_root) / LASTFAILED_REL)
+    now = parse_ts(args.now) if args.now else None
+    decision = decide(
+        map_data, repo_root, enabled=enabled, force=args.force, now=now,
+        changed_override=(args.changed_file or None),
+        lastfailed_path=lastfailed, map_warning=warning,
+    )
+    if args.json:
+        print(json.dumps(decision, ensure_ascii=False, indent=2))
+    else:
+        print_decision(decision)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

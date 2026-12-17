@@ -12,7 +12,10 @@ scripts_dir = "scripts"
 #   (R 盘不存在, gettempdir 静默回落 %TEMP%)——教训：禁止静默降级。坑档 kb.pit show tmpdir。
 
 [tasks."test.full"]
-run     = ['uv run python .commands/test/scripts/test_full_reason.py <args>']
+# S4(计划 26-12-17-0154): --select 是选择化的显式门(poka-yoke, D13.4) —— 本 task 才开选择,
+# 裸跑包装器 / 裸 pytest / CI 都无此旗标恒全量。选择器单点 scripts/test_selection.py,
+# 与 test.quick 共用; --force 透传给选择器走全量绕过选择。
+run     = ['uv run python .commands/test/scripts/test_full_reason.py --select <args>']
 timeout = 1800
 pin     = true
 when    = "提交闸门全量复核,带覆盖率;别在迭代期用"
@@ -20,7 +23,11 @@ note    = "**--reason 必填(26-11-30 测试提速改造, D5)**: 无 reason 直�
 silent_success = true
 
 [tasks."test.quick"]
-run     = ['uv run pytest tests -q --no-cov --dist=worksteal -n 8 -m "not real_machine and not slow and not perf"']
+# S4(计划 26-12-17-0154): 与 test.full 共用 scripts/test_selection.py 选择器, --select 是显式门。
+# pytest 配方(-q --no-cov --dist=worksteal -n 8 -m "...")单点搬到
+# .commands/test/scripts/test_quick_reason.py::QUICK_BASE(包装器内), 未动 pyproject addopts;
+# 裸跑 / CI / 无 --select 恒全量。7 天未采集时 collect 模式临时加 --cov-context=test 升级采集轮。
+run     = ['uv run python .commands/test/scripts/test_quick_reason.py --select <args>']
 # timeout 900→1200(2026-11-29 用户授权链路: 同 ship.commit/gate 1200;四 clone 并发机载下
 # 实测 365~480s、单跑 729s+ 逼近旧限 900,600s 截断×2 见坑档 multi-clone-gate-load;
 # test.full 26-11-02 有 900→1800 同款先例 b8f7e870)

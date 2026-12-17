@@ -22,9 +22,10 @@ steps:
   evidence: 脚本 scripts/collect_test_selection_map.py(纯函数+CLI+--self-test, 复用 aggregate_test_context_lines.load_db/aggregate_by_test_file; merge_maps 独立供 S6 复用); 映射 memory-bank/testing/test-selection-map.json(git 跟踪路径, schema_version=1, 265 测试文件/182 src, win32 足迹, base_commit=fade5c194, 64位 sha256 hash, 路径仓库相对); 采集命令 .venv/Scripts/python.exe scripts/collect_test_selection_map.py --db <实例根 cov> --repo .(不设 COVERAGE_FILE, 只读实例根); self-test 5组绿(schema/并集/ts-max/base-older/hash-conflict/hash检测/无COVERAGE_FILE写入+读cov不改env), test.ascii 0命中; 真跑从 S1 全量 cov 采集成功 + 跨平台合并核对(保留其他平台条目)
   updated: 2026-12-17 08:27
 - id: s4-consumer
-  state: open
-  evidence: ''
-  updated: 2026-12-17 01:54
+  state: done
+  evidence: 'selector scripts/test_selection.py(653 lines: D9 base_commit-to-worktree window with union over base_commits, D6 platform-footprint union, hash invalidation, four D3 fallbacks, D12 loud declaration, env/--enable poka-yoke gate); --self-test 7/7 required green with negative cases: (1)window NOT HEAD~1, (2)linux-only footprint change selects, (3)hash change must rerun, (4)--force full bypass, (5)last-failed must rerun, (6)7-day stale -> collect, (7)loud line contains skip-N-files/no-slice/no-baseline + full round has none; wiring: .commands/test/scripts/test_full_reason.py extended with --select explicit gate + compute_decision reusing selector, config.toml test.full run adds --select; new .commands/test/scripts/test_quick_reason.py + config.toml test.quick run line consume the SAME selector; selective -> pytest file list + --no-cov so covgate never judges and no slice is dropped, full/collect -> tests + coverage, collect -> --cov-context=test; guards: test_test_full_reason.py
+    27 passed (6 new wiring tests), test_quick_reason_wiring.py 5 passed, ascii guard 0 hits; trials: commands run test.full -- --reason S4 --changed-file src/auto_qb/hr/adapters/carpt.py --collect-only -o addopts= -> [ok] selective line skipped 264 files / selected 147 / 1539 collected / rc=0; commands run test.quick -- --changed-file same --collect-only -> [ok] 1382/1539 collected / rc=0; force: .venv python test_full_reason.py --select --force --reason force --collect-only -o addopts= -> full round(force) / 7997 collected / rc=0, proving force bypasses selection; bare pytest/CI zero changes (no pyproject addopts / conftest / CI edits)'
+  updated: 2026-12-17 08:52
 - id: s5-wiring
   state: open
   evidence: ''
@@ -78,5 +79,15 @@ events:
   step: ''
   from: ''
   to: '评审两轮对照表: 首轮8条(2major/6minor)引文8/8过检全修; r2复评确认7条闭合、F8(--check校验器不完整)未闭合; F8补(hash_test_file逐条重算比对+MIN_MAP_ENTRIES=200断言+self_test挂真实map校验)后r4确认闭合零新增; 累计修8/入池0/检8/8/blocker0, 复评后修133行。关键修: 损坏映射拒绝覆盖保fail-closed(D3/§3.4)+win32/linux同文件跨平台并集(D6)+merge_maps对称分支测试+validate_map完整化。主会话复验self-test绿/--check绿(265条hash匹配)/ASCII0命中。未推。'
+- time: 2026-12-17 08:52
+  command: kb.step
+  step: s4-consumer
+  from: open
+  to: done
+- time: 2026-12-17 09:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审两轮对照表: 12条(6major/6minor)引文12/12过检, 全修12/入池0, blocker0, 检12/12, 派发2轮2, 复评后修429行; 逐条: F1 current_platform()实际接入, 当前平台ts缺失或过期即collect且仍并集所有平台足迹; F2/F6逐条entry校验, 非dict或缺字段→full_with(map-invalid), known只收合法entry, universe无足迹/未映射测试fail-closed纳入selected且不重复; F3/F12 quick collect去掉-m过滤并显式补--cov=src --cov-branch --cov-context=test, 防addopts清空导致CovPlugin不注册; F4 pytest闸门直接调sel.self_test(); F5 7项必查改命名registry+数量断言; F7真compute_decision走临时map验证sel.decide委派; F8 config.toml两条run含--select且flag被parse_selection_args识别; F9新增drop_baseline_slice决策旗标可断言; F10补坏lastfailed/缺map/多base_commit/部分platform_ts负向样本; F11补quick force与no-select覆盖。主会话复验selector self-test绿, full wiring 38 passed, quick wiring 8 passed, selective试跑selected=147/skipped=264/1539 collected, force试跑7997 collected, ASCII 0命中。未推。'
 hold: ''
-checksum: 4a822bf3eb137c2cda81730b472eb4459029d96b564bc4e42764c11c906e6c8b
+checksum: fb28708bbe0680d1f9505766e85dba3c3aa1e2da29c367f7e4006d18d165d89b
