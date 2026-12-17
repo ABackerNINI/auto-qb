@@ -10,9 +10,9 @@ steps:
   evidence: 'S1 落地并收批: 1650+ 行、84 passed 2 skipped；两轮独立评审 F1-F14 闭合 16/16'
   updated: 2026-12-18 00:35
 - id: s2-engine-hook
-  state: open
-  evidence: ''
-  updated: 2026-12-17 08:42
+  state: done
+  evidence: 'S2 引擎钩子落地: _config.py host 字段 + run.py 转发钩子(test_engine.py/test_commands_engine.py 同步), 独立评审 r1/r2 F1-F21 闭合, 随批入库'
+  updated: 2026-12-18 01:45
 - id: s3-daemon-queue
   state: open
   evidence: ''
@@ -64,5 +64,15 @@ events:
   step: s1-protocol
   from: open
   to: done
+- time: 2026-12-18 01:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S2 引擎钩子实施与评审收批: host 字段 schema + 转发钩子/防递归/外层不落流水, 两轮独立评审 F1-F21 闭合(修 20 留痕 1), 测试 102 passed 2 skipped + 38 passed'
+- time: 2026-12-18 01:45
+  command: kb.step
+  step: s2-engine-hook
+  from: open
+  to: done
 hold: ''
-checksum: c70f2e4ca0505caf2e89d5e7196dcba059075e54d209f0ded8baf87b9ea3ec03
+checksum: e7995fbf704eb7dcc142a107c81ff3062ade2f3e186a476e3c7de957ac7d31ce

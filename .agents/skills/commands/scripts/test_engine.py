@@ -52,10 +52,31 @@ test.pkg 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(
 - test_add_rejects_tier2_with_pin                二级 + --pin 直接拒; --tier 1 + --pin 放行
 - test_add_rejects_illegal_tier_before_writing   --tier 给 3 / 0 / true: 当场以退出码 2 退出, 目标文件一字未动(只剩 choices 这一层在拦)
 - test_intake_questions_are_plan_text            收录五问恰好 5 条且逐字等于计划 §03 原文(字面量钉住, 不拿被测常量自证)
+- test_host_flag_parsed_from_config_bool_only    任务级 host 只认布尔 true/false, 缺省 false; 写错类型/未知键仍 STOP
+- test_host_hook_unmarked_task_zero_change       未标 host 的任务完全不碰转发链路, 本地执行逐字不变
+- test_host_forward_submits_request_and_renders_output  host=true 转发: 请求字段齐、默认等 240s、完成输出原样上屏、不本地直跑
+- test_host_forward_silent_success_keeps_conclusion_only  host 转发完成输出保持原命令结论行(silent_success 不重复不掺噪音)
+- test_host_marker_runs_locally_no_forward        带 DOUBAO_HOST_* 标记(daemon 作业内)本地执行, 不二次转发(防递归第一层)
+- test_host_wait_config_and_detach               等待块默认 240s / AUTOQB_HOST_WAIT / --host-wait 优先; --detach 与 -- 边界
+- test_host_daemon_unavailable_errors_without_fallback  daemon 不可用明确 [STOP]+指引, 绝不静默回退本地直跑
+- test_host_forward_running_returns_single_line   等块到期未完只回一行 running job=<id> elapsed=…s
+- test_host_forward_failure_appends_log_tail      宿主作业失败 [FAIL] + 日志尾部 + 日志路径(无裸 rc)
+- test_host_forward_outer_skips_usage_and_inner_records  外层转发不落 usage; 内层带宿主标记本地执行照旧落一条
+- test_host_forward_missing_package_clear_error   host 包脚本缺失明确报错, 不建 token 文件不回退本地
+- test_host_token_file_read_generate_and_session_priority  token: 会话标识优先(host_session.ensure_token), 兜底 session.token 读/生成/复用
+- test_host_cli_flags_via_main_forwarded         经 main 解析 task 前/后的 --detach / --host-wait 并透传进提交接缝
+- test_host_submit_fallback_pipe_unavailable     不替换 _host_submit_request: 真实兜底接线指向不存在管道 -> STOP + pipe_unavailable
+- test_host_forward_outer_failures_skip_usage    外层转发抛错/被拒 STOP 同样零 usage 流水
+- test_host_render_malformed_responses_stop      畸形响应 fail-closed: 拒绝/缺 ok/rc 非整数 -> STOP; status=done 缺 rc 仍成功
+- test_host_session_ensure_failure_stops_no_token_file  ensure_token 返回空串/抛异常 -> STOP 且不生成 session.token
+- test_host_wait_missing_value_stops             裸 --host-wait 缺秒数: _host_cli_flags 抛 ConfigError, 经 main 也 STOP 且含「缺少秒数」
+- test_host_submit_fallback_rejects_wait_and_detach  host_client 缺省时 detach / 自定义等待块 -> wait_unsupported STOP
+- test_host_token_file_read_error_and_link_fallback  token 文件读 OSError 上抛不轮换; link 竞争复用胜者/损坏替换/OSError 兜底同上
 """
 
 import argparse
 import io
+import json
 import os
 import subprocess
 import sys
@@ -852,3 +873,621 @@ def test_intake_questions_are_plan_text():
     删掉一问或改错原文都不会红。"""
     assert len(engine.INTAKE_QUESTIONS) == 5
     assert tuple(engine.INTAKE_QUESTIONS) == _PLAN_QUESTIONS
+
+
+# ---------------------------------------------------------------- 宿主转发(S2 引擎钩子)
+
+def _clear_host_markers(monkeypatch) -> None:
+    """清掉宿主环境变量, 让用例不依赖宿主配置: DOUBAO_HOST_* 标记 + 等待块/会话标识两个开关。"""
+    for key in [k for k in os.environ if k.startswith(engine.HOST_MARKER_PREFIX)]:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
+    monkeypatch.delenv(engine.HOST_SESSION_ENV, raising=False)
+
+
+def _real_tree_with_host(task_id: str) -> C.Tree:
+    """读真实包树, 只在进程内把某条任务标成 host = true(不往 .commands/ 写一个字节)。"""
+    tree = C.load_tree()
+    tree.tasks[task_id].host = True
+    return tree
+
+
+def _boom(*a, **k):
+    raise AssertionError("不该走到这里: 宿主转发链路与本地直跑互为排斥")
+
+
+def test_host_flag_parsed_from_config_bool_only(tmp_path):
+    """任务级 host 只认布尔 true/false, 缺省 false; 数字/字符串/列表一律 STOP;
+    拼错的键与写进 [pack] 仍是未知键 STOP(未知键行为不变)。"""
+    def tree_at(label: str, task_extra: str = "", pack_extra: str = "") -> C.Tree:
+        files = {"demo/config.toml": _cfg("demo", tasks=_task("demo.h", task_extra), pack=pack_extra)}
+        return _tree_at(tmp_path / label, files)
+
+    assert tree_at("on", "host = true").tasks["demo.h"].host is True
+    assert tree_at("off", "host = false").tasks["demo.h"].host is False
+    assert tree_at("absent").tasks["demo.h"].host is False
+    for i, bad in enumerate(("1", "0", '"true"', '"false"', "1.0", "[true]")):
+        assert "host 非法" in _stop(lambda i=i, bad=bad: tree_at(f"bad-{i}", f"host = {bad}"))
+    assert "未知键" in _stop(lambda: tree_at("typo", "hosz = true"))
+    assert "未知键" in _stop(lambda: tree_at("pack-level", pack_extra="host = true"))
+
+
+def test_host_hook_unmarked_task_zero_change(monkeypatch, capsys):
+    """未标 host 的任务: 完全不触碰 token/提交链路, 本地执行与输出逐字不变。"""
+    _clear_host_markers(monkeypatch)
+    monkeypatch.setattr(engine, "_host_ensure_token", _boom)
+    monkeypatch.setattr(engine, "_host_submit_request", _boom)
+    monkeypatch.setattr(engine, "_shell", _shell_returning(True, "plain output"))
+    rc = engine.cmd_run(argparse.Namespace(task="doc.links", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "[ok] doc.links" in out and "plain output" in out
+
+
+def test_host_forward_submits_request_and_renders_output(monkeypatch, capsys):
+    """host = true 任务: 组装 host_protocol 同形请求经接缝提交, 默认等 240s; 后端原样上屏、不本地直跑。"""
+    _clear_host_markers(monkeypatch)
+    tree = _real_tree_with_host("doc.links")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_shell", _boom)
+    token = "dh-k7m2-x9q3-f4a8-8c"
+    seen: dict = {}
+
+    def fake_ensure(root):
+        seen["ensure_root"] = root
+        return token
+
+    def fake_submit(root, request, *, wait_seconds, detach):
+        seen.update(root=root, request=request, wait_seconds=wait_seconds, detach=detach)
+        return {
+            "v": 1, "ok": True, "code": "ok", "status": "done", "job": "K7M2-X9QD", "rc": 0, "elapsed": 3.2,
+            "output": "[ok] doc.links (3.2s)\n  all links ok\n",
+        }
+
+    monkeypatch.setattr(engine, "_host_ensure_token", fake_ensure)
+    monkeypatch.setattr(engine, "_host_submit_request", fake_submit)
+    rc = engine.cmd_run(argparse.Namespace(task="doc.links", extra=["--depth", "2"]))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert seen["ensure_root"] == C.find_root()
+    assert seen["root"] == C.find_root()
+    req = seen["request"]
+    assert set(req) == {"v", "token", "cwd", "task", "args", "caller_pid", "caller_created", "host_marker"}
+    assert req["v"] == 1 and req["token"] == token and req["task"] == "doc.links"
+    assert req["args"] == ["--depth", "2"]
+    assert req["cwd"] == str(C.find_root().resolve())
+    assert req["caller_pid"] == os.getpid() and isinstance(req["caller_created"], int)
+    assert isinstance(req["host_marker"], dict)
+    assert seen["wait_seconds"] == engine.HOST_WAIT_DEFAULT == 240.0
+    assert seen["detach"] is False
+    assert out == "[ok] doc.links (3.2s)\n  all links ok\n"  # 不重复 [ok], 原样上屏
+
+
+def test_host_forward_silent_success_keeps_conclusion_only(monkeypatch, capsys):
+    """silent_success 语义不变: 后端返回的已是内层引擎渲染后的结论行, 外层原样输出, 不重复 [ok] 不掺噪音。"""
+    _clear_host_markers(monkeypatch)
+    tree = _real_tree_with_host("test.full")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
+    monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
+        "v": 1, "ok": True, "code": "ok", "status": "done", "job": "K7M2-X9QD", "rc": 0, "elapsed": 20.1,
+        "output": "[ok] test.full (20.1s)\n  1818 passed, 3 skipped in 20.09s\n",
+    })
+    rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out == "[ok] test.full (20.1s)\n  1818 passed, 3 skipped in 20.09s\n"
+
+
+def test_host_marker_runs_locally_no_forward(monkeypatch, capsys):
+    """防递归第一层: 环境里出现任一 DOUBAO_HOST_* 标记即本地执行(内层 commands run 不再转发)。"""
+    _clear_host_markers(monkeypatch)
+    monkeypatch.setenv("DOUBAO_HOST_JOB", "K7M2-X9QD")
+    assert engine._host_in_job() is True
+    assert engine._host_in_job({"DOUBAO_HOST_SESSION": "x"}) is True
+    assert engine._host_in_job({"PATH": "p", "DOUBAO_OTHER": "x"}) is False
+    tree = _real_tree_with_host("test.full")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", _boom)
+    monkeypatch.setattr(engine, "_host_submit_request", _boom)
+    monkeypatch.setattr(engine, "_shell", _shell_returning(True, "1818 passed in 1.00s"))
+    rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "[ok] test.full" in out and "1818 passed" in out
+
+
+def test_host_wait_config_and_detach(monkeypatch):
+    """等待块: 默认 240s, 环境变量可配, --host-wait 显式优先; 非法值 STOP; --detach/--host-wait 在 task 前后都认, `--` 后不偷。"""
+    monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
+    assert engine._host_wait_seconds() == engine.HOST_WAIT_DEFAULT == 240.0
+    monkeypatch.setenv(engine.HOST_WAIT_ENV, "7.5")
+    assert engine._host_wait_seconds() == 7.5
+    assert engine._host_wait_seconds("3") == 3.0  # 显式 --host-wait 优先于环境变量
+    for i, bad in enumerate(("0", "-1", "abc", "inf", "nan")):
+        msg = _stop(lambda bad=bad: engine._host_wait_seconds(bad))
+        assert "--host-wait" in msg
+
+    tree = _real_tree_with_host("doc.links")
+    task = tree.tasks["doc.links"]
+    ns = argparse.Namespace(extra=["--detach", "--host-wait", "9", "--taskarg"], detach=False, host_wait=None)
+    raw, detach, wait = engine._host_cli_flags(ns, task)
+    assert raw == ["--taskarg"] and detach is True and wait == "9"
+    ns = argparse.Namespace(extra=["--", "--detach"], detach=False, host_wait=None)
+    raw, detach, wait = engine._host_cli_flags(ns, task)
+    assert raw == ["--", "--detach"] and detach is False and wait is None
+    assert engine._extra_list(raw) == ["--detach"]  # `--` 之后是字面任务参数
+    plain = C.load_tree().tasks["kb.active"]
+    ns = argparse.Namespace(extra=["--detach"], detach=False, host_wait=None)
+    raw, detach, wait = engine._host_cli_flags(ns, plain)
+    assert raw == ["--detach"] and detach is False  # 非 host 任务: 不认引擎级选项, 行为零变化
+
+
+def test_host_wait_missing_value_stops(monkeypatch, capsys, tmp_path):
+    """裸 --host-wait 缺秒数: _host_cli_flags 当时就 ConfigError; 经 main 同样 STOP 且输出含「缺少秒数」。"""
+    _clear_host_markers(monkeypatch)
+    tree = _real_tree_with_host("doc.links")
+    task = tree.tasks["doc.links"]
+    ns = argparse.Namespace(extra=["--host-wait"], detach=False, host_wait=None)
+    msg = _stop(lambda: engine._host_cli_flags(ns, task))
+    assert "缺少秒数" in msg
+
+    usage = tmp_path / "usage"
+    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(usage))
+    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", _boom)  # 选项校验必须先于令牌/提交
+    monkeypatch.setattr(engine, "_host_submit_request", _boom)
+    assert engine.main(["run", "doc.links", "--host-wait"]) == engine.STOP
+    out = capsys.readouterr().out
+    assert "[STOP] --host-wait 缺少秒数" in out, out
+    assert list(usage.glob("**/*.jsonl")) == []
+
+
+def test_host_submit_fallback_rejects_wait_and_detach(monkeypatch, capsys, tmp_path):
+    """host_client 缺省(兜底单帧)时 --detach / 非默认等待块不能静默降级: 明确 wait_unsupported STOP。"""
+    _clear_host_markers(monkeypatch)
+    root = C.find_root()
+    real_load = engine._host_load_module
+
+    def load_without_client(r, filename):
+        return None if filename == "host_client.py" else real_load(r, filename)
+
+    monkeypatch.setattr(engine, "_host_load_module", load_without_client)
+    tree = _real_tree_with_host("doc.links")
+    task = tree.tasks["doc.links"]
+    request = engine._host_build_request(root, task, [], "dh-fake")
+    for kwargs in ({"wait_seconds": engine.HOST_WAIT_DEFAULT, "detach": True},
+                   {"wait_seconds": 9.0, "detach": False}):
+        try:
+            engine._host_submit_request(root, request, **kwargs)
+        except engine.HostForwardError as exc:
+            assert exc.code == "wait_unsupported", kwargs
+        else:
+            raise AssertionError(f"必须报 wait_unsupported: {kwargs}")
+
+    usage = tmp_path / "usage"
+    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(usage))
+    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda r: "dh-fake")
+    monkeypatch.setattr(engine, "_shell", _boom)
+    assert engine.main(["run", "--detach", "doc.links"]) == engine.STOP
+    out = capsys.readouterr().out
+    assert "[STOP] doc.links: 宿主转发不可用(wait_unsupported)" in out, out
+    assert "host.install" in out
+    assert list(usage.glob("**/*.jsonl")) == []
+
+
+def test_host_daemon_unavailable_errors_without_fallback(monkeypatch, capsys):
+    """daemon 不可用: 明确 [STOP] + 安装/日志指引, 绝不静默回退本地直跑(_shell 不得被调用)。"""
+    _clear_host_markers(monkeypatch)
+    tree = _real_tree_with_host("doc.links")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
+
+    def unavailable(root, request, **kw):
+        raise engine.HostForwardError("pipe_unavailable", r"无法连接守护进程管道 \\.\pipe\doubao-host-test")
+
+    monkeypatch.setattr(engine, "_host_submit_request", unavailable)
+    monkeypatch.setattr(engine, "_shell", _boom)
+    rc = engine.cmd_run(argparse.Namespace(task="doc.links", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == engine.STOP
+    assert "[STOP] doc.links: 宿主转发不可用(pipe_unavailable)" in out
+    assert "host.install" in out and "doubao-host" in out
+
+
+def test_host_forward_running_returns_single_line(monkeypatch, capsys):
+    """等块到期仍未完成: 只回一行 running job=<id> elapsed=…, 不打印其他内容。"""
+    _clear_host_markers(monkeypatch)
+    tree = _real_tree_with_host("test.full")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
+    monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
+        "v": 1, "ok": True, "code": "ok", "status": "running", "job": "K7M2-X9QD", "elapsed": 240.0,
+    })
+    rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out == "running job=K7M2-X9QD elapsed=240.0s\n"
+
+
+def test_host_forward_failure_appends_log_tail(monkeypatch, capsys):
+    """宿主作业失败: [FAIL] 行(无裸 rc) + 日志尾部 + 日志路径。"""
+    _clear_host_markers(monkeypatch)
+    tree = _real_tree_with_host("doc.links")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
+    monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
+        "v": 1, "ok": False, "code": "failed", "status": "failed", "job": "K7M2-X9QD", "rc": 1, "elapsed": 12.5,
+        "log_tail": "line a\nRESULT: FAIL boom\n", "log_path": r"C:\hl\jobs\K7M2-X9QD.log",
+    })
+    rc = engine.cmd_run(argparse.Namespace(task="doc.links", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == engine.FAILED
+    assert "[FAIL] doc.links (宿主作业 K7M2-X9QD, failed, 12.5s)" in out
+    assert "RESULT: FAIL boom" in out and r"日志: C:\hl\jobs\K7M2-X9QD.log" in out
+    assert "rc" not in out  # 文本通道无裸 rc
+
+
+def test_host_forward_outer_skips_usage_and_inner_records(monkeypatch, capsys, tmp_path):
+    """外层转发不落 commands-usage 流水; 内层(带宿主标记)本地真实执行照旧落唯一一条。"""
+    _clear_host_markers(monkeypatch)
+    usage = tmp_path / "usage"
+    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(usage))
+    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
+    tree = _real_tree_with_host("doc.links")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
+    monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
+        "v": 1, "ok": True, "code": "ok", "status": "done", "job": "K7M2-X9QD", "rc": 0, "elapsed": 1.0,
+        "output": "[ok] doc.links (1.0s)\n",
+    })
+    assert engine.main(["run", "doc.links"]) == 0
+    capsys.readouterr()
+    assert list(usage.glob("**/*.jsonl")) == []  # 外层转发零流水
+
+    monkeypatch.setenv("DOUBAO_HOST_JOB", "K7M2-X9QD")
+    monkeypatch.setattr(engine, "_shell", _shell_returning(True, "inner output"))
+    assert engine.main(["run", "doc.links"]) == 0
+    capsys.readouterr()
+    files = list(usage.glob("**/*.jsonl"))
+    assert len(files) == 1
+    rec = json.loads(files[0].read_text(encoding="utf-8").strip().splitlines()[-1])
+    assert rec["task"] == "doc.links"
+
+
+def test_host_forward_missing_package_clear_error(monkeypatch, capsys, tmp_path):
+    """host = true 但 clone 里没有 host 包脚本: 明确报错且不建 token 文件、不回退本地直跑。"""
+    _clear_host_markers(monkeypatch)
+    tree = _tree_at(tmp_path, {"demo/config.toml": _cfg("demo", tasks=_task("demo.hosted", "host = true"))})
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_shell", _boom)
+    rc = engine.cmd_run(argparse.Namespace(task="demo.hosted", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == engine.STOP
+    assert "宿主转发不可用(host_package_missing)" in out and "host.install" in out
+    assert not (tmp_path / ".commands" / "host" / "session.token").exists()
+
+
+def _windows_file_dacl(path):
+    """Windows: 读回文件 DACL -> (protected, [(sid_str, ace_type, ace_flags)]); 仅 win32 调用。"""
+    import ctypes
+    from ctypes import wintypes
+
+    class _ACL_SIZE_INFO(ctypes.Structure):
+        _fields_ = [
+            ("AceCount", wintypes.DWORD),
+            ("AclBytesInUse", wintypes.DWORD),
+            ("AclBytesFree", wintypes.DWORD),
+        ]
+
+    class _ACE_HEADER(ctypes.Structure):
+        _fields_ = [
+            ("AceType", ctypes.c_ubyte),
+            ("AceFlags", ctypes.c_ubyte),
+            ("AceSize", wintypes.WORD),
+        ]
+
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    adv.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    adv.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    adv.GetSecurityDescriptorControl.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(wintypes.WORD), ctypes.POINTER(wintypes.DWORD),
+    ]
+    adv.GetSecurityDescriptorControl.restype = wintypes.BOOL
+    adv.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_int]
+    adv.GetAclInformation.restype = wintypes.BOOL
+    adv.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    adv.GetAce.restype = wintypes.BOOL
+    adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+    adv.ConvertSidToStringSidW.restype = wintypes.BOOL
+    k32.LocalFree.argtypes = [ctypes.c_void_p]
+    k32.LocalFree.restype = ctypes.c_void_p
+
+    p_dacl = ctypes.c_void_p()
+    p_sd = ctypes.c_void_p()
+    err = adv.GetNamedSecurityInfoW(
+        str(path), 1, 4, None, None, ctypes.byref(p_dacl), None, ctypes.byref(p_sd)
+    )
+    if err:
+        raise OSError(f"GetNamedSecurityInfoW failed winerror={err}")
+    try:
+        control = wintypes.WORD()
+        rev = wintypes.DWORD()
+        if not adv.GetSecurityDescriptorControl(p_sd, ctypes.byref(control), ctypes.byref(rev)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        info = _ACL_SIZE_INFO()
+        if not adv.GetAclInformation(p_dacl, ctypes.byref(info), ctypes.sizeof(info), 2):
+            raise ctypes.WinError(ctypes.get_last_error())
+        entries = []
+        for index in range(int(info.AceCount)):
+            p_ace = ctypes.c_void_p()
+            if not adv.GetAce(p_dacl, index, ctypes.byref(p_ace)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            header = ctypes.cast(p_ace, ctypes.POINTER(_ACE_HEADER)).contents
+            sid_ptr = ctypes.c_void_p(p_ace.value + 8)  # ACE_HEADER(4) + ACCESS_ALLOWED Mask(4)
+            sid_str = wintypes.LPWSTR()
+            if not adv.ConvertSidToStringSidW(sid_ptr, ctypes.byref(sid_str)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            try:
+                entries.append((sid_str.value, int(header.AceType), int(header.AceFlags)))
+            finally:
+                k32.LocalFree(ctypes.cast(sid_str, ctypes.c_void_p))
+        return bool(control.value & 0x1000), entries  # SE_DACL_PROTECTED
+    finally:
+        k32.LocalFree(p_sd)
+
+
+def _host_token_test_root(base: Path) -> Path:
+    import shutil
+
+    real_scripts = C.find_root() / ".commands" / "host" / "scripts"
+    scripts = base / ".commands" / "host" / "scripts"
+    scripts.mkdir(parents=True)
+    for name in ("host_ids.py", "host_protocol.py"):  # Windows ACL 收紧用 host_protocol.current_user_sid
+        shutil.copy2(real_scripts / name, scripts / name)
+    return base
+
+
+def test_host_token_file_read_generate_and_session_priority(monkeypatch, tmp_path):
+    """会话 token: 有 MCP_VM_CONVERSATION_ID 时优先交给 host_session.ensure_token(S3 衔接);
+    缺省/无标识走 <clone>/.commands/host/session.token: 首次生成、合法复用、损坏重建。"""
+    import shutil
+
+    real_scripts = C.find_root() / ".commands" / "host" / "scripts"
+    scripts = tmp_path / ".commands" / "host" / "scripts"
+    scripts.mkdir(parents=True)
+    for name in ("host_ids.py", "host_protocol.py"):  # Windows ACL 收紧用 host_protocol.current_user_sid
+        shutil.copy2(real_scripts / name, scripts / name)
+    host_ids = engine._host_load_module(tmp_path, "host_ids.py")
+    assert host_ids is not None
+    monkeypatch.delenv(engine.HOST_SESSION_ENV, raising=False)
+
+    token1 = engine._host_ensure_token(tmp_path)
+    token_file = tmp_path / ".commands" / "host" / "session.token"
+    assert host_ids.validate_token(token1) == token1
+    assert token_file.read_text(encoding="utf-8").strip() == token1
+
+    def assert_token_dacl():
+        if sys.platform != "win32":
+            return
+        hp = engine._host_load_module(tmp_path, "host_protocol.py")
+        assert hp is not None
+        protected, aces = _windows_file_dacl(token_file)
+        assert protected is True  # SE_DACL_PROTECTED: 无继承 ACE
+        assert len(aces) == 1, aces
+        sid, ace_type, ace_flags = aces[0]
+        assert sid == hp.current_user_sid(), (sid, hp.current_user_sid())
+        assert ace_type == 0 and not (ace_flags & 0x10)  # ACCESS_ALLOWED, 非 INHERITED_ACE
+
+    assert_token_dacl()
+    assert engine._host_ensure_token(tmp_path) == token1  # 有效 token 复用, 绝不轮换
+    token_file.write_text("not-a-token\n", encoding="utf-8")
+    token2 = engine._host_ensure_token(tmp_path)
+    assert token2 != token1 and host_ids.validate_token(token2) == token2
+    assert token_file.read_text(encoding="utf-8").strip() == token2
+    assert_token_dacl()  # 替换重建后的文件同样保持单 ACE + 无继承
+
+    (scripts / "host_session.py").write_text(
+        "def ensure_token(root, session_id):\n"
+        "    return 'dh-FAKE-SESSION-' + session_id\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv(engine.HOST_SESSION_ENV, "conv-123")
+    assert engine._host_ensure_token(tmp_path) == "dh-FAKE-SESSION-conv-123"
+
+
+def test_host_token_file_read_error_and_link_fallback(monkeypatch, tmp_path):
+    """token 文件: 读 OSError 原样上抛不轮换; link 竞争/不支持时 有效复用胜者、损坏才替换重建。"""
+    root = _host_token_test_root(tmp_path / "read_error")
+    token_file = root / ".commands" / "host" / "session.token"
+    host_ids = engine._host_load_module(root, "host_ids.py")
+    assert host_ids is not None
+    existing = str(host_ids.new_token())
+    token_file.write_text(existing + "\n", encoding="utf-8")
+    before = token_file.read_bytes()
+
+    orig_read_text = Path.read_text
+
+    def deny_read(self, *args, **kwargs):
+        if self == token_file:
+            raise PermissionError("sharing violation")
+        return orig_read_text(self, *args, **kwargs)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Path, "read_text", deny_read)
+        try:
+            engine._host_token_file_ensure(root)
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("token 读 OSError 必须原样上抛, 不得当成损坏去轮换")
+    assert token_file.read_bytes() == before
+    assert list((root / ".commands" / "host").glob("session.token.tmp*")) == []
+
+    cases = [
+        ("exists_valid", FileExistsError, True),
+        ("exists_corrupt", FileExistsError, False),
+        ("oserror_valid", OSError, True),
+        ("oserror_corrupt", OSError, False),
+    ]
+    for name, exc_type, winner_valid in cases:
+        root = _host_token_test_root(tmp_path / name)
+        token_file = root / ".commands" / "host" / "session.token"
+        host_ids = engine._host_load_module(root, "host_ids.py")
+        assert host_ids is not None
+        winner = str(host_ids.new_token())
+        generated = str(host_ids.new_token())
+        assert winner != generated
+        payload = winner if winner_valid else "not-a-valid-token"
+        calls = []
+
+        def fake_link(src, dst, _payload=payload, _exc=exc_type, _calls=calls):
+            _calls.append((src, dst))
+            Path(dst).write_text(_payload + "\n", encoding="utf-8")  # 模拟 link 前目标已出现
+            raise _exc()
+
+        with monkeypatch.context() as mp:
+            mp.setattr(engine.os, "link", fake_link)
+            mp.setattr(host_ids, "new_token", lambda: generated)
+            got = engine._host_token_file_ensure(root)
+        assert calls, name
+        assert got == (winner if winner_valid else generated), name
+        assert token_file.read_text(encoding="utf-8").strip() == got, name
+        assert list((root / ".commands" / "host").glob("session.token.tmp*")) == [], name
+
+
+def test_host_cli_flags_via_main_forwarded(monkeypatch, capsys, tmp_path):
+    """经 main 解析 task 前/后的 --detach / --host-wait 并透传进 _host_submit_request(detach=True / wait_seconds 覆盖值)。"""
+    _clear_host_markers(monkeypatch)
+    monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
+    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(tmp_path / "usage"))
+    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
+    tree = _real_tree_with_host("doc.links")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
+    seen: list[tuple[float, bool]] = []
+
+    def fake_submit(root, request, *, wait_seconds, detach):
+        seen.append((wait_seconds, detach))
+        return {
+            "v": 1, "ok": True, "code": "ok", "status": "done", "job": "K7M2-X9QD", "rc": 0, "elapsed": 1.0,
+            "output": "[ok] doc.links (1.0s)\n",
+        }
+
+    monkeypatch.setattr(engine, "_host_submit_request", fake_submit)
+    assert engine.main(["run", "--detach", "doc.links"]) == 0
+    capsys.readouterr()
+    assert engine.main(["run", "doc.links", "--host-wait", "9"]) == 0
+    capsys.readouterr()
+    assert seen == [(engine.HOST_WAIT_DEFAULT, True), (9.0, False)]
+
+
+def test_host_submit_fallback_pipe_unavailable(monkeypatch, capsys):
+    """不替换 _host_submit_request: 真实兜底接线(加载 host_protocol -> default_pipe_name -> pipe_roundtrip)
+    指向不存在的管道, ProtocolError 转 [STOP], Windows 输出含 pipe_unavailable。"""
+    _clear_host_markers(monkeypatch)
+    tree = _real_tree_with_host("doc.links")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
+    monkeypatch.setattr(engine, "_shell", _boom)
+    hp = engine._host_load_module(C.find_root(), "host_protocol.py")
+    assert hp is not None
+    monkeypatch.setattr(hp, "default_pipe_name", lambda user=None: r"\\.\pipe\doubao-host-no-such-pipe-test-9f3a")
+    rc = engine.cmd_run(argparse.Namespace(task="doc.links", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == engine.STOP
+    assert "宿主转发不可用(" in out and "host.install" in out
+    assert ("pipe_unavailable" if sys.platform == "win32" else "unsupported_os") in out
+
+
+def test_host_forward_outer_failures_skip_usage(monkeypatch, capsys, tmp_path):
+    """外层转发失败/被拒(STOP)同样零 usage 流水(计划 §3.8 明确含转发失败)。"""
+    _clear_host_markers(monkeypatch)
+    usage = tmp_path / "usage"
+    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(usage))
+    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
+    tree = _real_tree_with_host("doc.links")
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
+
+    def raising(root, request, **kw):
+        raise engine.HostForwardError("pipe_unavailable", "daemon down")
+
+    monkeypatch.setattr(engine, "_host_submit_request", raising)
+    assert engine.main(["run", "doc.links"]) == engine.STOP
+    out = capsys.readouterr().out
+    assert "宿主转发不可用(pipe_unavailable)" in out
+
+    monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
+        "v": 1, "ok": False, "code": "bad_token", "message": "token 未登记",
+    })
+    assert engine.main(["run", "doc.links"]) == engine.STOP
+    out = capsys.readouterr().out
+    assert "宿主转发被拒(bad_token)" in out
+    assert list(usage.glob("**/*.jsonl")) == []
+
+
+def test_host_render_malformed_responses_stop(capsys):
+    """畸形响应 fail-closed: 拒绝响应/缺 ok 字段/rc 非整数 -> STOP; 仅 status=done 且确实没带 rc 才默认成功。"""
+    task = C.load_tree().tasks["doc.links"]
+    cases = [
+        ({"v": 1, "ok": False, "code": "recursion_blocked", "message": "递归/自锁"},
+         engine.STOP, "宿主转发被拒(recursion_blocked)", "递归/自锁"),
+        ({}, engine.STOP, "宿主转发响应缺少 ok 字段", ""),
+        ({"v": 1, "ok": True, "status": "done", "job": "K7M2-X9QD", "rc": "oops", "elapsed": 1.0,
+          "output": "[ok] doc.links (1.0s)\n"}, engine.STOP, "宿主转发响应 rc 非法(类型 str)", ""),
+        ({"v": 1, "ok": True, "status": "done", "job": "K7M2-X9QD", "rc": 0.0, "elapsed": 1.0,
+          "output": "[ok] doc.links (1.0s)\n"}, engine.STOP, "宿主转发响应 rc 非法(类型 float)", ""),
+        ({"v": 1, "ok": True, "status": "done", "job": "K7M2-X9QD", "rc": "0.5", "elapsed": 1.0,
+          "output": "[ok] doc.links (1.0s)\n"}, engine.STOP, "宿主转发响应 rc 非法(类型 str)", ""),
+        ({"v": 1, "ok": True, "status": "done", "job": "K7M2-X9QD", "rc": True, "elapsed": 1.0,
+          "output": "[ok] doc.links (1.0s)\n"}, engine.STOP, "宿主转发响应 rc 非法(类型 bool)", ""),
+        ({"v": 1, "ok": True, "status": "done", "job": "K7M2-X9QD", "elapsed": 1.0, "output": "hi\n"},
+         0, "hi", ""),
+    ]
+    for resp, want_rc, needle, extra in cases:
+        rc = engine._host_render_response(task, resp)
+        out = capsys.readouterr().out
+        assert rc == want_rc, (resp, out)
+        assert needle in out, (resp, out)
+        if extra:
+            assert extra in out
+        if want_rc == engine.STOP:
+            assert "[ok]" not in out, (resp, out)
+
+
+def test_host_session_ensure_failure_stops_no_token_file(monkeypatch, capsys, tmp_path):
+    """host_session.ensure_token 返回空串或抛异常: 明确 STOP, 绝不回落生成 session.token。"""
+    import shutil
+
+    _clear_host_markers(monkeypatch)
+    monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
+    real_scripts = C.find_root() / ".commands" / "host" / "scripts"
+    cases = [
+        ("empty", "def ensure_token(root, session_id):\n    return ''\n", "宿主转发不可用(session_ensure_failed)"),
+        ("raise", "def ensure_token(root, session_id):\n    raise RuntimeError('ensure boom')\n",
+         "宿主转发不可用(RuntimeError)"),
+    ]
+    monkeypatch.setenv(engine.HOST_SESSION_ENV, "conv-123")
+    for label, src, needle in cases:
+        root = tmp_path / label
+        scripts = root / ".commands" / "host" / "scripts"
+        scripts.mkdir(parents=True)
+        for name in ("host_ids.py", "host_protocol.py"):
+            shutil.copy2(real_scripts / name, scripts / name)
+        (scripts / "host_session.py").write_text(src, encoding="utf-8")
+        tree = _tree_at(root, {"demo/config.toml": _cfg("demo", tasks=_task("demo.hosted", "host = true"))})
+        rc = engine._host_forward(tree.tasks["demo.hosted"], tree.root, [])
+        out = capsys.readouterr().out
+        assert rc == engine.STOP, (label, out)
+        assert needle in out, (label, out)
+        assert not (root / ".commands" / "host" / "session.token").exists()

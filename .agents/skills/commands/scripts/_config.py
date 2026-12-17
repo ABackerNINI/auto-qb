@@ -39,7 +39,7 @@ PACK_KEYS = {"name", "when", "enabled", "version", "origin", "scripts_dir", "con
 SUBPACK_KEYS = {"enabled"}
 TASK_KEYS = {
     "run", "script", "args", "when", "note", "doc", "timeout", "requires", "risky", "pin", "silent_success", "quiet_ok",
-    "stream", "tier", "family"
+    "stream", "tier", "family", "host"
 }
 
 DEFAULT_TIMEOUT = 600
@@ -98,6 +98,9 @@ class Task:
     stream: bool = False
     tier: int = TIER1  # 层级: 没写就继承**直接所在的包**(子包不继承父包); 只影响 list 的默认视图
     family: bool = False  # 族命令: 子命令写在 `--` 之后的第一位(如 `real.seed -- add`); 旧 id 找不到时引擎据此给族提示
+    # 宿主转发标记(计划 26-12-17-0842 S2): true = 本任务不在沙箱直跑, 由 run.py 透明转发给宿主守护进程;
+    # 仅作配置开关, 具体判定与失败处置全在引擎钩子里; daemon 不维护名单、不复核标记。
+    host: bool = False
     scripts_dir: Path | None = None  # 脚本所在目录(继承而来)
 
     @property
@@ -341,6 +344,12 @@ def _load_task(tid: str, raw: object, pack: Pack, cfg_path: Path) -> Task:
             " —— pin 是一级的高频记号, 二级在默认 list 里只进索引行; 要么去掉 pin, 要么给它写 tier = 1 升为一级"
         )
 
+    # 宿主转发标记只认布尔 true/false: 不写即 false; 1 / "true" 这类写法说明手滑了, 一律 STOP ——
+    # 静默把 "false" 经 bool() 变成 True 会让轻命令被转发出去, 比报错坏得多。
+    raw_host = raw.get("host")
+    if raw_host is not None and not isinstance(raw_host, bool):
+        raise ConfigError(f"[STOP] {where} 的 host 非法: {raw_host!r}(只认布尔 true / false; 不写即 false)")
+
     # 族命令标记只认 true: 不写即不是族命令; false / 1 / "true" 这类写法说明手滑了, 一律 STOP ——
     # 尤其 "false" 经 bool() 会变成 True, 静默按族处理比报错坏得多。
     raw_family = raw.get("family")
@@ -366,6 +375,7 @@ def _load_task(tid: str, raw: object, pack: Pack, cfg_path: Path) -> Task:
         stream=bool(raw.get("stream", False)),
         tier=tier,
         family=raw_family is True,
+        host=raw_host is True,
         scripts_dir=pack.scripts_dir,
     )
 

@@ -318,7 +318,7 @@ _SELF_TEST_ALLOWED_LINES = frozenset(
 )
 _EXACT_ALLOWED_FILES = (
     (".agents/skills/commands/references/howto-add-command.md", 22, "real.seed.list"),
-    (".agents/skills/commands/scripts/run.py", 251, "real.seed.list"),
+    (".agents/skills/commands/scripts/run.py", 259, "real.seed.list"),
     (".commands/mutants/references/why.md", 183, "mutants.run"),
 )
 # RETIRED_ID_LITERALS_END
@@ -332,8 +332,10 @@ _FROZEN_MB_TESTING_DIRS = ("real-baselines", "baselines")
 _FROZEN_FILE = "HANDOFF-commands-surface-slim.md"
 _SELF_TEST_FILE = "tests/unit/test_commands_engine.py"
 _SKILL_TEST_FILE = ".agents/skills/commands/scripts/test_engine.py"
-# 641-648 = 合成探针里的八行; 733-747 = 真实 test_engine.py 同八行 + quiet_ok 用例新增的六行。
-_SKILL_TEST_ALLOWED_LINES = {*range(641, 649), *range(733, 741), 741, 742, 744, 745, 746, 747}
+# 641-648 = 合成探针里的八行; 754-763/765-768 = 真实 test_engine.py 同八行 + quiet_ok 用例新增的六行
+# (S2 宿主钩子在 test_engine.py 前部加了测试计划清单行, 原文行号整体下移; 修复轮补 5 条用例后再次下移 5 行,
+# r2 修复轮再补 3 条用例后继续下移 3 行)。
+_SKILL_TEST_ALLOWED_LINES = {*range(641, 649), *range(754, 764), *range(765, 769)}
 # 拍板 A: 两处契约测试之外的三处说明/历史文件只豁免已知字面量所在行(路径, 行号) -> 字面量, 原文一字不改
 _EXACT_FILE_ALLOWLIST = {(path, lineno): tid for path, lineno, tid in _EXACT_ALLOWED_FILES}
 
@@ -496,7 +498,7 @@ def test_retired_command_ids_absent_from_live_surface(tmp_path):
     probe_hits = [(path, lineno) for path, lineno, _ in _retired_id_hits(probe)]
     assert probe_hits == [
         (".agents/skills/commands/references/howto-add-command.md", 23),
-        (".agents/skills/commands/scripts/run.py", 252),
+        (".agents/skills/commands/scripts/run.py", 260),
         (_SKILL_TEST_FILE, 649),
         (".commands/mutants/references/why.md", 184),
         ("src/auto_qb/demo.py", 1),
