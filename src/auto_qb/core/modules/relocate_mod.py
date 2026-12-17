@@ -42,6 +42,7 @@ from .relocate_foreign import ForeignMixin
 from .relocate_lifecycle import LifecycleMixin
 from .relocate_plan import PlanMixin
 from .relocate_exec import ExecMixin, arm_members_of
+from .relocate_flow import RelocateFlow
 from .relocate_probe import PROBE_RECEIPT_OUTBOX_MAX, new_probe_salt
 
 # 同机强探测(E1)结论的合法取值(计划 26-11-04-0055 §03.2); 其余一律按坏条目/未命中处理
@@ -193,6 +194,10 @@ class RelocateModule(BaseModule, metaclass=_FacadeMeta):
         # 侦测面尾部整表重建, 内容不变不换代, 变化时 mark_dirty(full) 让 Web 视图重建;
         # Web 线程只读本引用不碰 state.data 活账)。初值空映射 = 正常「无条目」态。
         self._foreign_view: Any = MappingProxyType({})
+        # F3(选项A 装配可达): 持有一个薄编排门面作受控访问点。公开 relocate_* 入口
+        # 一行不动、不转调 flow(编排决定权仍在原链), 仅当外部显式走 mod._flow.* 时
+        # 才经门面 __getattr__ 惰性回落到 Exec/Plan 的既有方法, 零行为变更。
+        self._flow = RelocateFlow(self)
 
     def sections(self) -> tuple:
         # relocate 整段(bt_backup 已收编为 relocate.bt_backup, 计划 26-11-11-0259 S1)由本模块

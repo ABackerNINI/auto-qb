@@ -34,9 +34,9 @@ steps:
   evidence: '批次F1 parallel: 六边界 gold-master 快照对拍录制完成(model13/facts11/judge27/forward7/reverse8/flow17=83 case), 冻结字面量期望 vs 当前模块实跑逐字段比对含 reason_code; 用户拍板删自比字段(old_path_identical/legacy_fabricated/_dual/rexec再导出调用全清), 保留快照对拍口径; 修复评审11条(初评)+3条(复评r2, 含守卫打错对象全局污染/红验类型门禁隔离)+2条(r2后再修守卫宿主一致性/红验1vsTrue)=16条; 正确性3面评审收批 blocker0 修12 检13/14 轮2; test.one 10passed 副作用0越界0, test.full 见提交; 生产代码零改动'
   updated: 2026-12-18 02:25
 - id: cutover
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '批次F3 cutover: mod门面注入self._flow=RelocateFlow(self)受控访问点(用户拍板选项A装配可达); F2四处import直连(exec/plan/lifecycle/mod, 同一对象零行为变更); 公开五入口一行不动, 编排决定权仍在原链(用户接受); 新增test_relocate_mod_flow_wiring守阵3测(可达/五入口委托/公开路径未包裹); F2单面评审零发现+F3单面评审零发现; test.full见提交; 生产行为零变更'
+  updated: 2026-12-18 03:42
 - id: cleanup
   state: open
   evidence: ''
@@ -107,5 +107,20 @@ events:
   step: ''
   from: ''
   to: 'F2评审闭合: 单面正确性零发现, 零行为变更确认(同一对象import直连, ru.alias_dependency_of patch拦截点与webui四钉扎面保留); trailer 基f0a9b967f5a3/14行/修0; 待test.full与本地提交'
+- time: 2026-12-18 03:29
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次F3 cutover: mod门面注入self._flow=RelocateFlow(self)受控访问点(选项A装配可达), 公开五入口一行不动零行为变更; 新增test_relocate_mod_flow_wiring守阵3测(可达/五入口委托/公开路径未包裹); 待闸门/评审/test.full/本地提交'
+- time: 2026-12-18 03:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'F3评审闭合: 单面正确性零发现, 选项A装配可达零行为变更确认(mod注入self._flow, 公开五入口未动, 无递归/无循环依赖/patch面不破); trailer 基f0dc39137e03/111行/修0; 待test.full与本地提交'
+- time: 2026-12-18 03:42
+  command: kb.step
+  step: cutover
+  from: open
+  to: done
 hold: ''
-checksum: cb14baa60e5d584ce5ca288f96b05eed27b62c401386da528482e16d9f73b18f
+checksum: 2bb3863c06d72efef0b3b09a8e742ab502edb4a41142d16c0d06bf2d8ef188e5
