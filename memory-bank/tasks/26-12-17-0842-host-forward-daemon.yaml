@@ -1,0 +1,58 @@
+key: host-forward-daemon
+topic: host-forward-daemon
+plan: memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s1-protocol
+  state: open
+  evidence: ''
+  updated: 2026-12-17 08:42
+- id: s2-engine-hook
+  state: open
+  evidence: ''
+  updated: 2026-12-17 08:42
+- id: s3-daemon-queue
+  state: open
+  evidence: ''
+  updated: 2026-12-17 08:42
+- id: s4-cli
+  state: open
+  evidence: ''
+  updated: 2026-12-17 08:42
+- id: s5-install
+  state: open
+  evidence: ''
+  updated: 2026-12-17 08:42
+- id: s6-verify
+  state: open
+  evidence: ''
+  updated: 2026-12-17 08:42
+- id: s7-docs
+  state: open
+  evidence: ''
+  updated: 2026-12-17 08:42
+events:
+- time: 2026-12-17 08:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '建成计划件 26-12-17-0842-plan-host-forward-daemon.html: grilling 13 项拍板定稿落盘(S1-S7), 未实施代码'
+- time: 2026-12-17 08:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R1 改版: 计划增补 daemon 侧防递归/自锁兜底(D14)、兜底硬超时 job_max_seconds(D15)、完成后移除 AGENTS.md 非沙箱 shell 口径(D16)'
+- time: 2026-12-17 08:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R2 改版: AGENTS.md 只移除旧口径不写入机制信息(透明); 兜底硬超时默认改 2 小时'
+- time: 2026-12-17 09:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按补评 F1/F2 修复: uv.lock 恢复为父提交 8a8815a17 版本; 计划 D9 含糊半句改写为明确约束(R3)'
+hold: ''
+checksum: 87fa8595d6f4045512a72a1b7a582417590c90430f72ee68c6d9ede4ec4e0e7d

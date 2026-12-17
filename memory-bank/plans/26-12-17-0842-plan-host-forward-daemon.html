@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>本地宿主转发守护进程计划（重命令出沙箱）</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="host-forward-daemon">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-17-0842">
+<meta name="doc-updated" content="26-12-17-0925">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-17-0842-host-forward-daemon.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: host-forward-daemon</div>
+<h1>本地宿主转发守护进程计划（重命令出沙箱）</h1>
+<p class="lede">本篇只回答: 怎么用一个常驻本机、经 UAC 提权的转发守护进程, 让 <code>commands run</code> 里标记过的重命令脱离豆包工作沙箱执行——协议与会话/令牌模型、队列与等待语义、路径隔离、usage 流水的归属、代码落点与实施步骤。不回答 Linux testbed(CI) 改造, 不回答除 <code>commands</code> 项目之外的接入实现。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-17-0842 · <b>doc-updated</b> 26-12-17-0925 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> grilling 多轮对齐会话(2026-12-16/17), 用户逐轮修订并最终确认设计, 指示「先写计划不实施」; 机制实测(令牌特权/符号链接/会话标识)见 §02
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景。</b>豆包工作(DoubaoWork)内置沙箱对测试带来两类伤害: 一是沙箱把 junction 重定向到 per-command sandbox-storage, 拖慢 pytest IO; 二是 agent 进程令牌缺 <code>SeCreateSymbolicLinkPrivilege</code>, 创建符号链接直接失败, 必须 UAC 提权(详见 §02)。而项目会在多个 harness 中开发, 单 harness 的命令超时上限不能作为设计前提。</p>
+<p><b>目标(做到什么程度算成)。</b>①<code>commands run &lt;task&gt;</code> 调用面不变, 只有标了 <code>host = true</code> 的任务自动走本机提权守护进程; ②安装只需一次 UAC, 之后日常命令静默执行; ③多个 clone 同时测试时由全局队列串行化, 不再互相抢 CPU/IO 导致假红; ④会话/令牌/作业 id 自带校验, 拼错 id 不会误落到另一个 clone; ⑤路径不串 clone, daemon 不可用时显式报错。</p>
+<p><b>设计底线(不变量, 违反即破坏设计)。</b></p>
+<ul>
+<li><b>透明转发</b>: 由 <code>.commands/*/config.toml</code> 的任务级标记 <code>host = true</code> 驱动, 引擎层自动改道; 名单在 repo 配置里, daemon 不维护名单、不复核标记。</li>
+<li><b>绝不静默回退</b>: daemon 不可用时明确报错(附安装/日志指引), 不降级为沙箱直跑; 离线时只自动 <code>schtasks /run</code> 尝试拉起一次。</li>
+<li><b>单实例</b>: 同一台机子只允许一个 daemon(命名管道 + 命名互斥体守卫); 所有 clone 共用这一条 FIFO 队列。</li>
+<li><b>防递归/防自锁双保险</b>: 第一层是 daemon 注入的宿主环境标记, 让内层 <code>commands run</code>(如 <code>ship.commit</code> 里的 <code>test.full</code>)在 daemon 内本地执行、不再转发; 第二层是 <b>daemon 侧兜底</b>(不依赖 commands 实现): 请求带宿主标记, 或调用进程属于任一在跑作业的进程树(Job Object 核对), 一律判递归/自锁当场拒绝、不入队。</li>
+<li><b>兜底硬超时必须有</b>: 除任务自带 timeout 外, daemon 侧另设绝对上限(默认 2 小时、可调, 必须有), 到期由系统强杀整棵进程树并标 <code>timed_out</code>, 覆盖嵌套命令未设/设错 timeout 的情况。</li>
+<li><b>token = 鉴权 + 会话句柄</b>: 同一串既校验调用者身份, 又定位会话; 会话绑定创建时的 canonical 仓库根, 跨根请求拒绝。</li>
+<li><b>简洁准入</b>: 只做最低校验(cwd 存在且含 <code>.commands</code>), 不做 allowed_roots / 允许清单 / 任意命令串。</li>
+<li><b>v1 范围</b>: 仅服务 <code>commands</code> 项目; 轻命令留在沙箱; 只是把该走宿主的部分搬出去。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+<li><b>沙箱拖慢测试</b>: <code>memory-bank/testing/run.md</code> 已立硬约束「所有测试命令必须走非沙箱 shell」——沙箱内 <code>test.full</code> 三轮均超 1800s 超时; junction 被重定向到 <code>sandbox_runtime\bases\...\sandbox-storage</code>(坑档 <code>sandbox-junction-*</code>)。</li>
+<li><b>令牌缺符号链接特权</b>: 本会话实测(完全访问模式亦然)令牌为 Medium IL、Administrators 组 deny-only、仅 5 个特权(SeShutdown/SeChangeNotify/SeUndock/SeIncreaseWorkingSet/SeTimeZone); <code>os.symlink</code> 在 Temp 与从 Explorer 拉起的普通进程均报 <code>WinError 1314</code>; harness 的 <code>require_escalated</code> 不补特权(坑档 <code>agent-cmd-symlink-privilege-uac-runas</code>)。可靠解是 UAC RunAs, 现有 <code>.review-cache/run_ship_elevated.cmd</code> 是手写包装 + 轮询日志, 每次命令都要走一遍且不能排队。</li>
+<li><b>多 clone 资源争抢</b>: 多个 clone 并行跑 pytest 时抢 CPU/磁盘 IO, 出现与本轮改动无关的随机失败(假红)。</li>
+<li><b>调研结论(没有现成成品)</b>: 未发现成熟的「本地命令转发守护进程」产品。最贴近的成熟件是 Windows 计划任务「以最高权限运行」——注册时一次 UAC, 之后静默, 官方/社区通用做法; gsudo 凭据缓存是第三方、同步启动子进程、无常驻排队能力; 内置 <code>sudo.exe</code> 无凭据缓存不适合; Windows 服务(Session 0)、OpenSSH/WinRM、PsExec 均因会话/令牌形态拿不到提权或交互环境, 不适合。</li>
+<li><b>usage 流水现状</b>: commands 引擎把每次运行记到 <code>~/.auto-qb/commands-usage/&lt;repo-hash12&gt;/YYYY-MM-DD.jsonl</code>, 字段 source ∈ human/gate/test, <code>usage</code> 默认只数 human; <code>ship.commit</code> 内部闸门以 <code>AUTOQB_USAGE_SKIP=1</code> 改记为 gate(计划 <code>26-12-12-1315-plan-commands-usage-tracking</code>)。新机制必须与此对齐, 不能重复计数。</li>
+<li><b>harness 观察</b>: 本 harness 实测环境变量 <code>MCP_VM_CONVERSATION_ID=38460851327382786</code>, 与工作区目录 <code>.sessions/&lt;id&gt;</code> 一致, 可作为自动会话标识; 本 harness PowerShell 工具单次 timeout 上限 300000ms(5 分钟), 但只对本 harness 成立。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>3.1 组成与安装</h3>
+<ul>
+<li><b>守护进程</b>: 由 Windows 计划任务承载(登录自启、以最高权限运行、崩溃重启); 安装时触发一次 UAC 注册, 之后静默。运行时文件固定放 <code>%LOCALAPPDATA%\doubao-host\</code>(运行时代码 + <code>sessions/</code> <code>jobs/</code> <code>logs/</code> 数据), 与任何 clone 路径解耦; 由 <code>host.install</code> 复制部署。</li>
+<li><b>单实例</b>: 命名互斥体 + 命名管道(<code>\\.\pipe\doubao-host-&lt;用户名&gt;</code>, ACL 仅当前用户)双重保证, 重复启动直接退出。</li>
+<li><b>请求面</b>: 只接收结构化请求 <code>{token, cwd, task, args}</code>, 不收任意命令串; 另由管道客户端自动附带调用方进程标识(PID + 创建时间)与当前进程的宿主标记(daemon 只作判据, 不信任其内容); 最低校验 cwd 存在且含 <code>.commands</code>; 执行时切到该 cwd, 调该 clone 自己的 <code>commands.cmd run &lt;task&gt; [args]</code>。</li>
+<li><b>作业进程树</b>: 每个作业在独立的 Windows Job Object 中启动(纳入其全部子进程/孙进程), 同一机制同时服务于兜底超时强杀与递归/自锁识别。</li>
+</ul>
+
+<h3>3.2 会话与 token</h3>
+<ul>
+<li><b>构造</b>: <code>dh-</code> + 12 位 Crockford Base32 随机体(字符集去 I/L/O/U) + 2 位 mod-97 校验字符, 展示形如 <code>dh-k7m2-x9q3-f4a8-8c</code>; 输入宽松归一(大小写、连字符/空格、易混字符还原)。校验顺序: 格式 → 校验位(「校验位不符, 可能抄错」) → 登记表(「未登记」)。</li>
+<li><b>会话标识来源</b>: 主路径自动读 harness 会话标识(本 harness 为 <code>MCP_VM_CONVERSATION_ID</code>, 即 <code>.sessions/&lt;id&gt;</code> 目录名), 由 daemon 幂等映射到会话/token; 无标识的 harness 走兜底: clone 内 token 文件 <code>&lt;clone&gt;/.commands/host/session.token</code>(仓库内、gitignored、各 clone 不同、原子写; <code>.gitignore</code> 新增 <code>/.commands/host/session.token</code>)。</li>
+<li><b>创建/恢复</b>: 全自动 <code>host.session ensure</code>, <code>my-commit-flow.sync</code> 与引擎都只调它: token 有效则复用, 仅缺失/失效/已结束/超空闲 TTL 才新建并落盘; daemon 端并发 ensure 幂等, <b>绝不轮换有效 token</b>。子智能体调用 sync/ensure 时同标识或同 clone token → 并入父会话, 不拆会话、不换 token。</li>
+<li><b>生命周期</b>: 首次 ensure 即建; 空闲 TTL 默认 7 天自动清理; 可选 <code>host.session list/end</code>; 持久化, daemon 重启保留。</li>
+<li><b>绑定仓库根</b>: 会话绑定创建时解析出的 canonical 仓库根; 同根子目录请求归一放行, 跨根请求拒绝并提示「当前会话已绑定 clone &lt;路径&gt;」。</li>
+</ul>
+
+<h3>3.3 作业 id 与解析</h3>
+<ul>
+<li><b>构造</b>: 8 位 Crockford Base32 = 7 位随机 + 1 位 Damm 校验位, 展示形如 <code>k7m2-x9qd</code>, 输入宽松归一; 具备纠错/检错能力, 避免拼错后误命中别的作业或别名。</li>
+<li><b>解析严格限当前会话</b>: 精确命中才使用; 其它会话的 id 即使字符相同也按「不存在」处理; 未命中时只在当前会话内按编辑距离 ≤ 2 / 唯一前缀<b>列出近似候选(最多 3 条)</b>, <b>不自动采用</b>。用户明确否决近似命中。</li>
+<li><code>--last</code> = 当前会话最近一条作业。</li>
+</ul>
+
+<h3>3.4 队列与并发</h3>
+<ul>
+<li>全局 FIFO 单队列, 默认 <code>concurrency = 1</code>(所有 clone 串行, 根治多 clone 抢资源导致的假红); 可配更大并发, 但<b>同 clone / 同会话强制串行</b>; 无优先级; 支持取消尚未开始的作业; <code>timeout</code> 从实际开跑计时; <code>host.queue</code> 查看排队与运行情况。</li>
+</ul>
+
+<h3>3.5 交互与等待语义(控制 token 消耗)</h3>
+<ul>
+<li><b>非交互(agent)</b>: 默认自动等待一个时间块(默认 240s, 可配; 可 <code>--detach</code> 立即返回): 完成 → 输出与原命令一致的结论行(<code>silent_success</code> 语义不变), 失败附日志尾部; 时间块到了仍未完成 → 只回一行 <code>running job=&lt;id&gt; elapsed=…</code>。日志全文只在 <code>host.job log</code> 按需拉取。</li>
+<li><b>交互终端</b>: 默认跟随输出。</li>
+<li>时间块不写死 5 分钟: 不同 harness 超时上限不同, 以可配项 + 兜底返回 <code>running job=…</code> 应对。</li>
+</ul>
+
+<h3>3.6 路径隔离与容错</h3>
+<ul>
+<li>请求带规范化绝对 cwd, 并按 §3.2 绑定会话仓库根; 作业 cwd = 该目录, 用该 clone 自己的 <code>commands.cmd</code>; 清理相对路径类环境变量(不把调用方的相对路径带进子进程)。</li>
+<li>作业记录集中在 daemon 数据目录(全局 job id, 记录里带 cwd 并展示), 不散落在各 clone, 避免多 clone 路径混淆。</li>
+<li>daemon 重启后未完成作业标 <code>interrupted</code>, <b>不自动重放</b>。daemon 离线时先自动 <code>schtasks /run</code> 拉一次并重试; 仍失败则明确报错(附 <code>host.install</code> 与日志位置指引), 绝不静默回退沙箱直跑。</li>
+</ul>
+
+<h3>3.7 防递归/自锁兜底与兜底硬超时</h3>
+<ul>
+<li><b>第一层(commands 引擎, 省事不保底)</b>: daemon 启动作业时注入宿主环境标记(<code>DOUBAO_HOST_JOB=&lt;job_id&gt;</code> 等); 引擎看到标记即本地执行 <code>commands run</code>, 不再走管道转发, 因此 <code>ship.commit</code> 里的 <code>test.full</code> 在 daemon 内直接跑。此层只是性能优化, <b>不能作为正确性的唯一依赖</b>。</li>
+<li><b>第二层(daemon 兜底, 不依赖 commands 实现)</b>: daemon 收到任何转发请求时, 先用两条独立判据检查是否来自在跑作业内部——①请求携带宿主标记; ②通过系统句柄核对, 调用方进程(PID + 创建时间)属于任一在跑/排队作业的 Job Object 进程树。任一命中即判「递归/自锁」, <b>当场拒绝</b>(明确报错 <code>recursion blocked</code>, 不入队、不等待)。这样即使引擎钩子失效、被绕过, 或其它工具直接写管道, 也不会在单并发队列里自己等自己死锁。</li>
+<li><b>兜底硬超时</b>: 除任务自带 timeout(如 <code>test.full</code> 1800s)之外, daemon 侧强制存在绝对上限 <code>job_max_seconds</code>(默认 2 小时 = 7200s, 可调长/调短, 不够再调, 但不可关闭)。从实际开跑计时, 到期由 Job Object 强杀整棵进程树(含孙进程), 作业标 <code>timed_out</code>, 返回失败并附日志尾部, 日志留盘可查。它兜住嵌套子命令未设/设错 timeout 或忽略自身 timeout 的情况; 客户端等待块(240s)只是交互节奏, detach 与否都不影响 daemon 计时。</li>
+</ul>
+
+<h3>3.8 usage 流水归属</h3>
+<ul>
+<li>usage 采集<b>不搬进 daemon</b>: 外层转发提交不落 usage 行; daemon 内真实执行由 commands 引擎照旧落<b>唯一一条 human 流水</b>; <code>ship.commit</code> 内部闸门的 <code>AUTOQB_USAGE_SKIP=1→gate</code> 逻辑保留; 不让所有命令都走转发(轻命令留沙箱, 与既有口径一致)。</li>
+</ul>
+
+<h3>3.9 默认转发标记与名单扩展</h3>
+<p>按任务级 <code>host = true</code> 标记判定, 首批默认: <code>test.full</code>、<code>test.quick</code>、<code>test.fix</code>、<code>test.one</code>、<code>test.perf</code>、<code>test.pkg</code>、<code>test.pkg.scoped</code>、<code>test.random-order</code>、<code>test.linux*</code>、<code>ship.commit</code>、<code>my-commit-flow.sync</code>、<code>dev.e2e*</code>、<code>dev.run</code>、<code>dev.sim</code>、<code>env.sync</code>。后续新增/移除名单只改各 <code>.commands/*/config.toml</code>(引擎 schema 新增 <code>host</code> 字段, 未知键仍 STOP), 不改 daemon; 其它项目接入用同一套引擎与 daemon, 只需自己的 <code>config.toml</code> 标 <code>host = true</code>(文档补 PORTING 说明)。</p>
+
+<h3>3.10 代码落点</h3>
+<table>
+<tr><th>位置</th><th>内容</th></tr>
+<tr><td><code>.commands/host/</code>(新包)</td><td><code>config.toml</code>(任务: <code>host.install</code> / <code>host.uninstall</code> / <code>host.status</code> / <code>host.queue</code> / <code>host.job</code> 族 / <code>host.session</code> 族); <code>scripts/</code> 全 Python 实现(令牌/作业 id 校验、管道客户端与服务端、队列、执行器、安装脚本) 含 <code>test_*.py</code>; <code>references/</code> 文档</td></tr>
+<tr><td><code>.agents/skills/commands/scripts/run.py</code></td><td>透明转发钩子(任务标 <code>host=true</code> 时); 外层不落 usage 流水; 注入宿主环境标记</td></tr>
+<tr><td><code>.agents/skills/commands/scripts/_config.py</code></td><td>新增 <code>host</code> 布尔字段进 schema; 未知键 STOP 行为不变</td></tr>
+<tr><td><code>.agents/skills/commands/scripts/test_engine.py</code></td><td>补测转发判定 / 防递归 / 外层流水抑制</td></tr>
+<tr><td><code>commands.cmd</code></td><td>不动</td></tr>
+<tr><td><code>%LOCALAPPDATA%\doubao-host\</code></td><td>install 复制的运行时 + 数据目录(<code>sessions/</code> <code>jobs/</code> <code>logs/</code>)</td></tr>
+<tr><td><code>.gitignore</code></td><td>新增 <code>/.commands/host/session.token</code></td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>步骤(task step id)</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><b>S1 协议与标识</b><br><code>s1-protocol</code></td><td>token 构造/校验(mod-97、宽松归一)、作业 id 构造/校验(Damm、宽松归一、编辑距离/前缀候选)、命名管道 JSON 帧协议(含调用方 PID/创建时间与宿主标记字段)、单实例互斥体、daemon 骨架</td><td>单元测试覆盖校验位、易混字符、错拼候选、并发 ensure 幂等; 管道 ACL 仅当前用户</td></tr>
+<tr><td><b>S2 引擎钩子</b><br><code>s2-engine-hook</code></td><td><code>_config.py</code> 加 <code>host=true</code> 字段; <code>run.py</code> 检测标记 → ensure 会话 → 提交请求 → 等时间块 → 输出结论行; 外层不记 usage; 注入宿主环境标记使内层本地执行(第一层, daemon 兜底见 S3)</td><td><code>test_engine.py</code> 新测全绿; 未标记任务行为零变化; <code>ship.commit</code> → <code>test.full</code> 不递归、不二次排队</td></tr>
+<tr><td><b>S3 守护进程与队列</b><br><code>s3-daemon-queue</code></td><td>会话/作业存储(原子写), FIFO 队列、默认 concurrency=1、同 clone/会话串行、timeout 开跑计时、取消未开始; 执行器: 每作业独立 Job Object 承载进程树、cwd 切换、clone 自己的 <code>commands.cmd</code>、注入宿主标记、清理相对路径环境变量、日志落盘; daemon 侧递归/自锁兜底拒绝(标记或 Job Object 进程树命中即拒); 兜底硬超时 <code>job_max_seconds</code> 到期强杀进程树标 <code>timed_out</code>; 重启后标 <code>interrupted</code>; 离线 <code>schtasks /run</code> 拉起一次</td><td>两 clone 并发提交严格串行; 跨根请求被拒; 绕过引擎标记直连管道的在跑作业子进程被拒且不死锁; 超时后整棵进程树被杀; 中断不重放; 离线有明确错误与指引</td></tr>
+<tr><td><b>S4 命令面与 CLI</b><br><code>s4-cli</code></td><td><code>host.status/queue/job(log/list/cancel)/session(ensure/list/end)</code>; <code>--detach</code>、<code>--last</code>、近似候选输出; 交互终端跟随输出、agent 默认等块</td><td>未完成回一行 <code>running job=…</code>; 失败附日志尾部; 近似候选最多 3 条不自动采用</td></tr>
+<tr><td><b>S5 安装与运维</b><br><code>s5-install</code></td><td><code>host.install</code>(一次 UAC 注册最高权限计划任务、复制运行时)、<code>host.uninstall</code>、<code>host.status</code>(管道/版本/队列); 升级时版本校验并替换运行时</td><td>安装后日常命令零 UAC 弹窗; 重复安装幂等; 旧进程/多实例被守卫挡住</td></tr>
+<tr><td><b>S6 验证</b><br><code>s6-verify</code></td><td>三项遗留待验证: ①其它 harness 的命令超时上限与会话标识; ②DoubaoWork 子智能体是否继承 <code>MCP_VM_CONVERSATION_ID</code>、调 sync 是否并入父会话; ③提权(High IL)下 <code>test.full</code> 是否有用例因管理员身份行为不同; 另测多 clone 路径隔离、usage 流水行数、模拟引擎标记丢失时的 daemon 递归拒绝(不死锁)、硬超时强杀整棵进程树</td><td>实测记录入计划/坑档; 不通过项有对策或降级说明</td></tr>
+<tr><td><b>S7 文档回写</b><br><code>s7-docs</code></td><td>回写 <code>memory-bank/testing/run.md</code>、坑档(新旧关系)、commands references(PORTING 等); 说明 <code>.review-cache/run_ship_elevated.cmd</code> 降为应急手段; <b>从 <code>AGENTS.md</code> 移除「所有测试命令必须走非沙箱 shell」口径</b>, 且<b>不往 <code>AGENTS.md</code> 加入本机制/本计划的任何说明(保持透明)</b>; 同步改写 <code>run.md</code> 对应章节</td><td>文档与实现一致; 旧口径已从 <code>AGENTS.md</code> 删除且未新增相关内容; <code>doc.drift</code>/<code>kb.check</code> 通过</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。设计已在 grilling 中逐轮拍板(§06), 遗留三项属落地验证(S6), 不阻塞开工。用户最终指令为「确认, 但是先写计划不实施」: 本件落盘后停在计划态, 不改代码。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>拍板结论</th><th>日期</th></tr>
+<tr><td>D1</td><td>自建常驻守护进程 + Windows 计划任务(最高权限、登录自启、崩溃重启, 安装一次 UAC); 不采用 gsudo / sudo.exe / Windows 服务 / WinRM 等方案</td><td>2026-12-16</td></tr>
+<tr><td>D2</td><td>范围: 任务级 <code>host = true</code> 标记驱动透明转发; 名单写在 repo 的 <code>config.toml</code>, daemon 不维护名单; 轻命令留沙箱; v1 仅 commands 项目, 其它项目靠同机制标记接入</td><td>2026-12-16/17</td></tr>
+<tr><td>D3</td><td>简单鉴权: 仅当前用户 ACL 命名管道 + 带校验随机串 token, 结构化请求, 只收 <code>{token, cwd, task, args}</code>; 不做 allowed_roots / 允许清单 / 复核标记</td><td>2026-12-16/17</td></tr>
+<tr><td>D4</td><td>token = 鉴权 + 会话句柄: <code>dh-</code> + 12 位 Crockford Base32 随机 + 2 位 mod-97 校验, 宽松归一; 校验顺序 格式→校验位→登记表</td><td>2026-12-16/17</td></tr>
+<tr><td>D5</td><td>会话创建全自动 <code>host.session ensure</code>: 主路径取 harness 会话标识幂等映射; 兜底 token 文件放仓库内 gitignored 的 <code>&lt;clone&gt;/.commands/host/session.token</code>(各 clone 不同, 原子写); 并发 ensure 幂等, 绝不轮换有效 token; 子智能体调用 sync 并入父会话; 空闲 TTL 默认 7 天; daemon 重启保留</td><td>2026-12-17</td></tr>
+<tr><td>D6</td><td>会话绑定创建时的 canonical 仓库根: 同根子目录归一放行, 跨根请求拒绝; 兜底 token 文件路径定在 <code>.commands/host/session.token</code>(否决 <code>.review-cache</code> 与仓外)</td><td>2026-12-17</td></tr>
+<tr><td>D7</td><td>作业 id 8 位 Crockford Base32(7 随机 + 1 Damm 校验); 解析限当前会话精确命中, 不做近似命中, 只在当前会话列近似候选(≤3, 编辑距离 ≤2 / 唯一前缀); <code>--last</code></td><td>2026-12-17</td></tr>
+<tr><td>D8</td><td>全局 FIFO 单队列, 默认 <code>concurrency = 1</code>(可配但同 clone/会话强制串行), 无优先级, 可取消未开始, timeout 从开跑计时, <code>host.queue</code> 可查</td><td>2026-12-17</td></tr>
+<tr><td>D9</td><td>agent 非交互默认等一个时间块(默认 240s、可配、可 <code>--detach</code>), 完成输出同原命令结论行, 未完只回 <code>running job=&lt;id&gt; elapsed=…</code>; 交互终端跟随; 全文日志按需 <code>host.job log</code>; 等待块只影响客户端呈现, 不改 token/会话结构; 5 分钟上限不写死</td><td>2026-12-17</td></tr>
+<tr><td>D10</td><td>路径隔离: 规范化绝对 cwd、会话绑定根、clone 自己的 <code>commands.cmd</code>、清理相对路径环境变量; 作业记录集中存 daemon 数据目录; daemon 重启标 <code>interrupted</code> 不重放; 离线自动 <code>schtasks /run</code> 重试一次, 仍失败明确报错, 绝不静默回退沙箱</td><td>2026-12-17</td></tr>
+<tr><td>D11</td><td>usage 流水不搬进 daemon: 外层转发不落行, daemon 内真实执行落唯一一条 human 流水; 保留 <code>ship.commit</code> 的 <code>AUTOQB_USAGE_SKIP=1→gate</code>; 不让所有命令都走转发</td><td>2026-12-17</td></tr>
+<tr><td>D12</td><td>代码落点: 新包 <code>.commands/host/</code> + 引擎钩子改 <code>run.py</code>/<code>_config.py</code> 并补 <code>test_engine.py</code>; <code>commands.cmd</code> 不动; 运行时由 install 复制到 <code>%LOCALAPPDATA%\doubao-host\</code>; 旧 UAC 包装降为应急</td><td>2026-12-17</td></tr>
+<tr><td>D13</td><td>先写计划不实施: 计划落盘即止, 不改代码、不建实施提交</td><td>2026-12-17</td></tr>
+<tr><td>D14</td><td>防递归/自锁不能只靠 commands 引擎的宿主标记, daemon 侧加兜底: 请求携带宿主标记, 或调用方进程属于任一在跑作业的 Job Object 进程树, 任一命中即判递归/自锁当场拒绝(<code>recursion blocked</code>), 不入队不等待</td><td>2026-12-17</td></tr>
+<tr><td>D15</td><td>兜底硬超时必须有: daemon 侧 <code>job_max_seconds</code> 默认 2 小时(可调, 不够再调, 不可关), 从开跑计时, 到期用 Job Object 强杀整棵进程树并标 <code>timed_out</code></td><td>2026-12-17</td></tr>
+<tr><td>D16</td><td>机制完成后从 <code>AGENTS.md</code> 移除「所有测试命令必须走非沙箱 shell」口径(并改写 <code>memory-bank/testing/run.md</code> 对应章节); <code>AGENTS.md</code> 不写入本机制/本计划的任何信息, 保持透明</td><td>2026-12-17</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险 / 触发条件</th><th>处置</th></tr>
+<tr><td>其它 harness 的命令超时上限不同, 或没有 <code>MCP_VM_CONVERSATION_ID</code> 一类会话标识</td><td>时间块可配且到期只回 <code>running job=…</code>, 不依赖一次等完; 无标识的 harness 自动走 clone 内 token 文件兜底; S6 逐 harness 实测</td></tr>
+<tr><td>子智能体调用 <code>my-commit-flow.sync</code> / ensure 造成 token 轮换或拆会话</td><td>ensure 幂等且绝不轮换有效 token; 同标识或同 clone token 并入父会话; S6 实测是否继承会话标识</td></tr>
+<tr><td>提权身份(High IL)下 <code>test.full</code> 有用例行为不同(权限/用户目录假设)</td><td>S6 先实测全套 test.full; 若有用例受影响, 单列并评估改测试假设或降级该用例</td></tr>
+<tr><td>计划任务运行环境与交互 shell 的环境变量/工作目录不同</td><td>作业显式切 cwd、调该 clone 的 <code>commands.cmd</code>、清理相对路径环境变量; S5/S6 验证</td></tr>
+<tr><td>daemon 多开或残留旧进程</td><td>命名互斥体 + 管道双重单实例守卫; <code>host.status</code> 可见; 重装幂等</td></tr>
+<tr><td>长作业占住全局队列(concurrency=1)</td><td>timeout 从开跑计时; 可取消未开始作业; 需要时调高 <code>concurrency</code>(同 clone/会话仍串行)</td></tr>
+<tr><td>daemon 崩溃/重启使作业中断</td><td>未完成作业标 <code>interrupted</code> 不自动重放; 日志留在数据目录供查</td></tr>
+<tr><td>token 泄露或被别的 clone 误用</td><td>token 文件 gitignored; 管道 ACL 仅当前用户; 会话绑定仓库根, 跨根拒绝; 校验位/精确解析防拼错串台</td></tr>
+<tr><td>转发失效时悄悄回落沙箱直跑造成慢跑/符号链接失败被误读</td><td>设计底线禁止静默回退; 失败信息附 <code>host.install</code>/日志指引</td></tr>
+<tr><td>引擎钩子失效/被绕过, 内层命令再次转发而在单并发队列里自己等自己死锁</td><td>daemon 侧兜底(D14): 宿主标记或 Job Object 进程树任一命中即当场拒绝, 不入队; S6 做去标记直连测试</td></tr>
+<tr><td>嵌套子命令未设/设错 timeout, 或进程卡死忽略 task timeout, 长占全局队列</td><td>daemon 侧兜底硬超时 <code>job_max_seconds</code>(D15)到期强杀整棵进程树; 日志留盘; 可手动取消排队作业</td></tr>
+<tr><td>机制上线后 <code>AGENTS.md</code> 仍要求「非沙箱 shell」造成口径冲突; 或把机制细节写进 <code>AGENTS.md</code> 破坏透明性</td><td>S7 完成时只移除旧口径, 不向 <code>AGENTS.md</code> 新增本机制说明; 细节只写 <code>run.md</code>/references/坑档(D16)</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-17-0842</span> 初版: 来自 2026-12-16/17 grilling 多轮对齐定稿(13 项拍板), 用户确认设计并指示先写计划不实施。</li>
+  <li><span class="tag">R1 · 26-12-17-0851</span> R1: 增补守护进程侧防递归/自锁兜底与兜底硬超时, 并登记完成后移除 AGENTS.md 非沙箱 shell 口径</li>
+  <li><span class="tag">R2 · 26-12-17-0855</span> R2: AGENTS.md 只移除旧口径不写入本机制信息(保持透明); 兜底硬超时默认改为 2 小时(可调)</li>
+  <li><span class="tag">R3 · 26-12-17-0925</span> R3: 按补评发现修复——D9 含糊半句改写为明确约束; 同步恢复 uv.lock 为父提交版本(F1)</li>
+</ul>
+
+</div>
+</body>
+</html>
