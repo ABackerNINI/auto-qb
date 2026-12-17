@@ -233,7 +233,8 @@ def base_commits_of(map_data: dict) -> list[str]:
 # D9 change window: base_commit -> current worktree
 # --------------------------------------------------------------------------- #
 def _git_lines(cmd: list[str], repo_root: str) -> list[str]:
-    out = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True)
+    out = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True,
+                         encoding="utf-8", errors="replace")
     if out.returncode != 0:
         raise RuntimeError(" ".join(cmd) + " -> " + (out.stderr or "rc=" + str(out.returncode)))
     return out.stdout.splitlines()
@@ -535,7 +536,8 @@ FRESH_TS = "2026-12-17T00:00:00Z"
 
 
 def _git(repo: str, *args: str) -> str:
-    out = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    out = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace")
     if out.returncode != 0:
         raise RuntimeError("git " + " ".join(args) + ": " + out.stderr)
     return out.stdout.strip()

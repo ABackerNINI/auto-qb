@@ -2,7 +2,7 @@ key: test-selection-coverage
 topic: test-selection-coverage
 plan: memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: s0-prep
@@ -35,9 +35,9 @@ steps:
   evidence: 'S6(D13/D7): 四守卫齐: (1) map schema guard 复用 collector.validate_map(structural, check_hashes=False), 坏JSON/schema/条目过少 fail-closed full, 测试文件hash漂移继续由 sel.decide 的 hash-mismatch 选择而非全跑; (2) merge_maps 纯函数 pytest 覆盖 one-sided/union/ts/max/base老/hash新/他平台保留; (3) selector 7必查+extra+bonus 真被 pytest gate 调用(spy钉全); (4) 裸pytest永不选择: 全仓 conftest/pyproject/pytest.ini/tox.ini/setup.cfg/CI 无 --select/ENV; rebase 撞车并入 sync._resolve_rebase 同生成物管线: map 两侧 load_map+merge_maps, 坏侧写 schema 无效映射不阻塞, map-only 不受白名单/生成器牵连且独立计数不冒充自动重跑生成物; 混合(map+生成物/map+手写)与缺侧/导入失败端到端演练绿; sync 43 passed, collector self-test绿, kb.check rc=0, ascii 0命中'
   updated: 2026-12-18 00:47
 - id: s7-review
-  state: open
-  evidence: ''
-  updated: 2026-12-17 01:54
+  state: done
+  evidence: 'S7收口: code-review两批+接缝终审全闭合——B5两轮9条发现(8修0入池,复评零新增), B7接缝18行1条minor(跨批丢基线引用口径)已修并自查闭合(修1/检1/1/自查2行); test.full权威全量轮(默认临时根, --force) rc=0: 7842 passed/8 skipped/99.60%/170.90s, 覆盖率闸绿; 前置修复AGENTS.md长5145→5098保选择化轮不落切片+数字走kb.baseline, scripts/collect_test_selection_map/replay_test_selection/test_selection 七处text子进程补encoding=utf-8/errors=replace; 说明: 用PYTEST_ADDOPTS指定外部--basetemp会被嵌套pytest继承并撞车, 默认临时根复跑绿; kb.check rc=0, ascii 0命中; 未推'
+  updated: 2026-12-18 01:26
 events:
 - time: 2026-12-17 02:32
   command: kb.wrap
@@ -104,5 +104,15 @@ events:
   step: ''
   from: ''
   to: '评审两轮对照表: r1 9条(1major/7minor/1nit)引文9/9过检, 修8(另有F9 nit顺手改文档)/入池0/blocker0, r2复评零新增全闭合; 派发2轮2, 复评后修406行; 逐条: F1 map guard改结构/schema/条目数校验(check_hashes=False), 测试文件hash漂移回到sel.decide的hash-mismatch选择, --check仍全量校验hash; F2/F3 sync将选择映射裁决与生成物重跑分计数, map-only冲突不受白名单/生成器牵连, 仅生成物真参与才跑regen/self-check; F4 commit补旧报告/collect false/缺报告/坏JSON/非dict的False路径与真auto_attach落盘裁剪断言; F5 _MainProbe记录_write_report kwargs, 钉main透传selective/drop=true与full/collect/drop=false; F6裸pytest守卫改扫全仓conftest与pytest配置面+CI; F7补git stage缺侧与collector导入失败两条invalid-side; F8补map+白名单/map+手写混合冲突端到端裁决与回滚; F9 run.md改为提交链只读drop_baseline_slice, mode仅诊断。复验: 包装/slice 75 passed, commit 97 passed, sync 43 passed, collector self-test绿, kb.check rc=0, ascii 0命中; 未推。'
+- time: 2026-12-18 01:26
+  command: kb.step
+  step: s7-review
+  from: open
+  to: done
+- time: 2026-12-18 01:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝终审对照表: 1条minor(F1 AGENTS.md:25 跨批丢基线引用口径)引文过检/相关, 修1/入池0/blocker0/检1/1/自查2行; 修法=收尾行补数字走kb.baseline, 同时压长度至5098保<=5100, 原S5选择化轮不落切片保留; S7前置修复AGENTS长度与7处text子进程encoding/errors, 两守卫2 passed; test.full权威全量轮默认临时根--force rc=0: 7842 passed/8 skipped/99.60%, 覆盖率闸绿; 说明外部PYTEST_ADDOPTS指定--basetemp会被嵌套pytest继承撞车, 默认根复跑绿, 未新建坑档(需授权); kb.check rc=0/ascii 0命中; 任务P1 S0-S7全齐, 未推'
 hold: ''
-checksum: ba1357d8e4922744aefa00d7b32c6d6c5d72e126b5edf57d061b3357396f1f13
+checksum: f32b0b952e546d20f57a0a3b10ccf435faab1623ba64237a468d5b92c829a6b9

@@ -7,9 +7,9 @@
 <title>测试选择与增量覆盖率闸改造计划(P1/P2)</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="test-selection-coverage">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-17-0154">
-<meta name="doc-updated" content="26-12-17-0755">
+<meta name="doc-updated" content="26-12-18-0126">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-17-0154-test-selection-coverage.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -76,7 +76,7 @@
 <h1>测试选择与增量覆盖率闸改造计划(P1/P2)</h1>
 <p class="lede">本篇只回答: 本地 <code>test.full</code> / <code>test.quick</code> 怎么改成「文件未改动就不跑」的测试选择(test selection)——映射怎么动态采集与跨 clone 共享、消费端怎么接、覆盖率闸摆在哪、兜底怎么兜;P2(增量覆盖率闸)作为独立期次带 go/no-go。不回答 e2e / real / pkg 面的提速、CI 的任何改造(CI 零改动),也不回答单模块测试怎么写。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-17-0154 · <b>doc-updated</b> 26-12-17-0755 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-17-0154 · <b>doc-updated</b> 26-12-18-0126 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> grilling 会话 16 决策点用户拍板(2026-12-16/17, §06 D1–D16); 业界测试选择方案调研([附件 A](attachments/test-selection-research-industry.md)); 机制 spike 与毒源诊断([附件 B](attachments/test-selection-spike-notes.md) / [附件 C](attachments/test-selection-diag-notes.md), 原始日志在会话运行目录)
 </div>
 

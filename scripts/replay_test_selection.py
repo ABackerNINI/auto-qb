@@ -97,7 +97,7 @@ def git_window(repo: str, n: int) -> list[str]:
     """Newest-first list of n first-parent commit hashes ending at HEAD."""
     out = subprocess.run(
         ["git", "rev-list", "--first-parent", f"-{n}", "HEAD"],
-        cwd=repo, capture_output=True, text=True, check=True,
+        cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     )
     return out.stdout.split()
 
@@ -106,7 +106,7 @@ def git_has_parent(repo: str, commit: str) -> bool:
     """True if the commit has at least one parent (root/shallow boundary -> False)."""
     out = subprocess.run(
         ["git", "rev-list", "--parents", "-n", "1", commit],
-        cwd=repo, capture_output=True, text=True, check=True,
+        cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     )
     return len(out.stdout.split()) > 1
 
@@ -125,7 +125,7 @@ def git_changed_files(repo: str, commit: str) -> set[str]:
         cmd = ["git", "-c", "core.quotepath=off", "diff-tree", "--root",
                "--no-renames", "--name-only", commit]
     out = subprocess.run(
-        cmd, cwd=repo, capture_output=True, text=True, check=True,
+        cmd, cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     )
     return set(out.stdout.splitlines())
 
@@ -133,7 +133,7 @@ def git_changed_files(repo: str, commit: str) -> set[str]:
 def git_subject(repo: str, commit: str) -> str:
     out = subprocess.run(
         ["git", "show", "-s", "--format=%s", commit],
-        cwd=repo, capture_output=True, text=True, check=True,
+        cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     )
     return out.stdout.strip()
 

@@ -92,7 +92,7 @@ def utc_now() -> str:
 def git_head(repo_root: str) -> str:
     out = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=repo_root,
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     )
     return out.stdout.strip()
 
