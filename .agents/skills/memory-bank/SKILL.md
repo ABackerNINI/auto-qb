@@ -10,7 +10,7 @@ user-invocable: true
 
 ## 会话开始(5 步)
 
-1. **先同步分支(硬性, 无豁免 —— 问答/只读分析轮次也必须先同步)**: `commands run my-commit-flow.sync`。结果行形态、失败处置与子代理豁免见 `AGENTS.md`「会话协议」(开始①); Git 环境约束见 `AGENTS.md`「环境硬约束:Git操作」; 完整步骤见 [my-commit-flow 包](../../../.commands/my-commit-flow/README.md)。**只读轮次遇同步失败不自作主张 stash**(那是写操作) —— 贴失败行并停下。
+1. **同步分支 = 每会话一次(硬性, 无豁免 —— 首轮必跑, 问答/只读分析轮次同样)**: `commands run my-commit-flow.sync`。**判据**: 成功结果行 `已同步 / 同步成功 <hash>` 二选一贴进回复兼作本会话标记(两种成功行都算, 落后/分叉改写 HEAD 时输出的是「同步成功」) —— 本会话对话历史已有任一成功行则跳过、新会话无则跑、拿不准再跑(sync 幂等); 失败不算标记, 照失败行处置重跑。结果行形态、失败处置与子代理豁免见 `AGENTS.md`「会话协议」(开始①); Git 环境约束见 `AGENTS.md`「环境硬约束:Git操作」; 完整步骤见 [my-commit-flow 包](../../../.commands/my-commit-flow/README.md)。**只读轮次遇同步失败不自作主张 stash**(那是写操作) —— 贴失败行并停下。
 2. 看会话滚动状态: `commands run kb.active` —— **纯命令现算时间流**(task 行显示 key 与绑定 issue slug; 任何模式零写入);「下一步」与定案口径走 `memory-bank/README.md` 细路由。
 3. 按任务深入主题文档 —— **路由单点是 `memory-bank/README.md` 细路由表**(根 `AGENTS.md` 只做粗路由); 动代码前必读 `pitfalls/_index.md`(全库唯一幸存索引)。
 4. 判断任务是否**已有 tasks/ 档案**: 按制品寻址取唯一 task; 同 topic 多份列候选, 不按 topic 猜。有 → 读该档案续作并按"子任务状态表"推进; 无 → 用 `kb.new` 建档案(阈值只决定开不开带步骤的专题: 命中开专题, 未命中建最小 task; 任何改动都要挂 task 档案并 `kb.wrap`, 见下方「立档阈值」)。

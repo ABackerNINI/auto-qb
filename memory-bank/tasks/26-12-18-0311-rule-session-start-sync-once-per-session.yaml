@@ -1,0 +1,15 @@
+key: rule-session-start-sync-once-per-session
+topic: rule-session-start-sync-once-per-session
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-18 03:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 会话开工 sync 从每轮必跑改为每会话一次（首轮跑、凭历史已同步行跳过）；同步改 AGENTS/memory-bank SKILL/ai-lib/my-commit-flow README+config/6 条 git 坑档
+hold: ''
+checksum: 1b9b6e755f5ddb4ee2a8b743e8cb678ad647dfbfa05425f80a254b0b990c2fc4

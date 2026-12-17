@@ -20,7 +20,7 @@
 
 完整规程(会话开始/收尾DoD/立档阈值4条/任务档案模板)见memory-bank skill(`.agents/skills/memory-bank/SKILL.md`);机械守卫`tests/unit/test_memory_bank_*.py`(四分)。
 
-- 开始:①先同步(硬性,问答/只读轮次也必须)——`my-commit-flow.sync`,结果行`已同步 <hash>`贴进回复,失败照失败行处置重跑;禁止在落后分支上工作。只读评审子代理豁免,可写子代理不豁免。②`kb.active`看滚动状态。
+- 开始:①同步每会话一次(硬性,首轮必跑)——`my-commit-flow.sync`,结果行贴进回复即标记,后续跳过;判据见 memory-bank skill「会话开始」①。只读评审子代理豁免,可写子代理不豁免。②`kb.active`看滚动状态。
 - 建件与改版:一律命令化(`kb.new`/`kb.status`/`kb.bump`/`kb.wrap`),派生面零手写;族清单见`memory-bank/conventions/doc-forms.md`「创建/更新方式」。
 - 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD(只要有修改就DoD,Review-Skip已退役无免评通道、无记账豁免):task按制品寻址,topic只视图不合并;`kb.wrap`写task事件+checksum,不建/不抬切片;任何改动必挂task档案+记账;事实回写memory-bank/与README;收尾默认 test.full(闸门同款), quick 仅迭代; 切片由提交链自动生成, 不手建, 选择化轮不落切片;数字走kb.baseline。新坑`kb.new pitfall`建yaml档;踩到已记坑`kb.pit recur`记`复发`+1并写没命中原因。最近看`kb.active`。
 - 冲突裁决:代码>`memory-bank/`>根`README.md`>`想法.md`;漂移以代码为准并回写。
