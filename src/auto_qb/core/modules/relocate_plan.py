@@ -17,13 +17,12 @@ from .grouping_mod import group_key_of
 from .relocate_probe import probe_fingerprint
 from .relocate_units import (
     CLS_BLOCKED,
-    AddFacts,
-    GroupFacts,
-    RelocateJob,
     evaluate_add,
     evaluate_group,
     same_volume_proof,
 )
+from .relocate_facts import AddFacts, GroupFacts
+from .relocate_model import RelocateJob
 from .relocate_common import (
     _QB_TEMP_SUFFIX,
     _native,

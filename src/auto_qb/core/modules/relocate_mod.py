@@ -36,7 +36,7 @@ from ...infra import relocate_journal
 from ...infra.clock import SYSTEM_CLOCK, Clock
 from ..module import AppContext, BaseModule
 from . import relocate_units as ru
-from .relocate_units import RelocateJob
+from .relocate_model import RelocateJob
 from .relocate_common import logger
 from .relocate_foreign import ForeignMixin
 from .relocate_lifecycle import LifecycleMixin

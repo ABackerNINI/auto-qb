@@ -24,8 +24,9 @@ from .relocate_probe import (
     run_probe,
 )
 from ...torrents import TorrentRecord
-from .relocate_units import PROBE_GATE_PROBING_KEY, GroupFacts, RelocateJob, evaluate_group_unit
-from .relocate_model import to_alias_kind, to_form
+from .relocate_units import PROBE_GATE_PROBING_KEY, evaluate_group_unit
+from .relocate_facts import GroupFacts
+from .relocate_model import RelocateJob, to_alias_kind, to_form
 from .relocate_common import _LINK_CHUNK, _native, logger
 # 方案一 P1(批次C): 正向副作用边界。本模块正向动作改为薄委托到 relocate_forward 的
 # 同一函数对象(旧调用路径/monkeypatch 面零改动); forward 只依赖 model/facts/infra,

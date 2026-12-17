@@ -97,5 +97,15 @@ events:
   step: ''
   from: ''
   to: 'F1评审闭合: 三面(正确性/安全/测试缺口)两轮收批, blocker0修12检13/14轮2; 用户拍板删自比字段留快照对拍, 初评11条+r2三条+r2后再修两条全闭合; trailer 基225d08db770c/复评后修400行; test.one 10passed零越界; 待test.full与本地提交'
+- time: 2026-12-18 02:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次F2 cutover: 4处消费方import直连(exec/plan/lifecycle/mod 的 RelocateJob->model, GroupFacts/AddFacts->facts), 同一对象零行为变更; 保留ru.alias_dependency_of patch拦截点与webui四钉扎面; 待评审与本地提交'
+- time: 2026-12-18 03:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'F2评审闭合: 单面正确性零发现, 零行为变更确认(同一对象import直连, ru.alias_dependency_of patch拦截点与webui四钉扎面保留); trailer 基f0a9b967f5a3/14行/修0; 待test.full与本地提交'
 hold: ''
-checksum: 5949bb64224622ef6a1bf79876d4ba879f3a423f937aa20aa7180aef6413358e
+checksum: cb14baa60e5d584ce5ca288f96b05eed27b62c401386da528482e16d9f73b18f

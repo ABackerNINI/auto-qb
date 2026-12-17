@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Optional, Sequence, Tuple
 from ...infra import alias_fs
 from ..module import AppContext, ApplyResult
 from . import relocate_units as ru
-from .relocate_units import RelocateJob
+from .relocate_model import RelocateJob
 from .relocate_common import logger
 from .relocate_probe import sweep_probe_residue
 
