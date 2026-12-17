@@ -1,0 +1,534 @@
+{
+  "_meta": {
+    "purpose": "方案一 P3 parallel 六边界 gold-master 快照对拍: 冻结字面量期望 vs 当前模块实跑(含 reason_code)。断言期永不从被测代码重算期望, 产物漂移即 field 级判红。",
+    "recorded_at": "2026-12-17 批次F1 录制; 2026-12-18 F1 双面评审修订: 删除全部自证空转的新旧同源/双写字段, gold 重定位为「冻结字面量期望 vs 当前模块实跑」快照对拍。夹具源自真实测试文件(test_relocate_units/judgement_faces/alias_dependency/chain_purge/facts/forward/reverse/flow)。",
+    "structure": "boundaries.<边界>.cases.<case_id>.<字段> = 冻结字面量(以被测模块真实行为为准)。case_count 为条目数。set_location_calls/link_log/removed_paths/unlink_calls 是当前模块可观测副作用映射成的 receipt 邻接字段; chain_purge:* 的 purged/unlink_calls/survivors 为删链守卫语义快照。",
+    "threshold": "对拍通过 = 全部 gold case 逐字段(含标量类型门禁)一致, 一处不一致即不通过。",
+    "zero_behavior_change": "本批只录制/修订快照, 不改任何生产代码/消费方/判据真值。"
+  },
+  "boundaries": {
+    "model": {
+      "case_count": 13,
+      "cases": {
+        "to_alias_kind:'dir_alias'": {
+          "alias_kind": "dir"
+        },
+        "to_alias_kind:'file_links'": {
+          "alias_kind": "file"
+        },
+        "to_alias_kind:'direct'": {
+          "alias_kind": ""
+        },
+        "to_alias_kind:'reject'": {
+          "alias_kind": ""
+        },
+        "to_alias_kind:None": {
+          "alias_kind": ""
+        },
+        "to_alias_kind:''": {
+          "alias_kind": ""
+        },
+        "to_alias_kind:'unknown_form'": {
+          "alias_kind": ""
+        },
+        "to_form:'file'": {
+          "form": "file_links"
+        },
+        "to_form:'dir'": {
+          "form": "dir_alias"
+        },
+        "to_form:''": {
+          "form": "direct"
+        },
+        "to_form:None": {
+          "form": "direct"
+        },
+        "to_form:'direct'": {
+          "form": "direct"
+        },
+        "to_form:'unknown'": {
+          "form": "direct"
+        }
+      }
+    },
+    "facts": {
+      "case_count": 11,
+      "cases": {
+        "qb_table_mapping": {
+          "files": [
+            "a.mkv",
+            "b.mkv"
+          ],
+          "available": true,
+          "legacy_files": [
+            "a.mkv",
+            "b.mkv"
+          ]
+        },
+        "qb_table_names": {
+          "files": [
+            "a.mkv",
+            "b.mkv"
+          ],
+          "available": true
+        },
+        "qb_table_pairs": {
+          "files": [
+            "a.mkv",
+            "b.mkv"
+          ],
+          "available": true
+        },
+        "callback": {
+          "files": [
+            "e01.mkv",
+            "e02.mkv"
+          ],
+          "available": true,
+          "legacy_files": [
+            "e01.mkv",
+            "e02.mkv"
+          ]
+        },
+        "job_ledger": {
+          "files": [
+            "e01.mkv",
+            "e02.mkv"
+          ],
+          "available": true,
+          "legacy_files": [
+            "e01.mkv",
+            "e02.mkv"
+          ]
+        },
+        "table_none": {
+          "files": null,
+          "available": false
+        },
+        "table_empty": {
+          "files": null,
+          "available": false
+        },
+        "bare_name": {
+          "files": null,
+          "available": false
+        },
+        "no_source": {
+          "files": null,
+          "available": false
+        },
+        "callback_none": {
+          "files": null,
+          "available": false
+        },
+        "job_no_plan": {
+          "files": null,
+          "available": false
+        }
+      }
+    },
+    "judge": {
+      "case_count": 27,
+      "cases": {
+        "dep:dir:anchor": {
+          "depends": true,
+          "form": "dir",
+          "actual_path": "T:/Done/Mingming",
+          "reason_code": "dir_redirect"
+        },
+        "dep:dir:deep": {
+          "depends": true,
+          "form": "dir",
+          "actual_path": "T:/Done/Mingming/Sub",
+          "reason_code": "dir_redirect"
+        },
+        "dep:dir:sibling": {
+          "depends": false,
+          "form": "dir",
+          "actual_path": null,
+          "reason_code": "dir_sibling"
+        },
+        "dep:dir:unavailable_none": {
+          "depends": true,
+          "form": "dir",
+          "actual_path": null,
+          "reason_code": "files_unavailable"
+        },
+        "dep:dir:unavailable_empty": {
+          "depends": true,
+          "form": "dir",
+          "actual_path": null,
+          "reason_code": "files_unavailable"
+        },
+        "dep:dir:scope_file": {
+          "depends": true,
+          "form": "dir",
+          "actual_path": null,
+          "reason_code": "dir_scope_file"
+        },
+        "dep:dir:unrelated_prefix": {
+          "depends": false,
+          "form": "dir",
+          "actual_path": null,
+          "reason_code": "dir_unrelated"
+        },
+        "dep:dir:unrelated": {
+          "depends": false,
+          "form": "dir",
+          "actual_path": null,
+          "reason_code": "dir_unrelated"
+        },
+        "dep:dir:flat_anchor": {
+          "depends": true,
+          "form": "dir",
+          "actual_path": "T:/Done",
+          "reason_code": "dir_redirect"
+        },
+        "dep:dir:flat_unrelated": {
+          "depends": false,
+          "form": "dir",
+          "actual_path": null,
+          "reason_code": "dir_unrelated"
+        },
+        "dep:file:intersect": {
+          "depends": true,
+          "form": "file",
+          "actual_path": null,
+          "reason_code": "file_alias_intersect"
+        },
+        "dep:file:no_intersect": {
+          "depends": false,
+          "form": "file",
+          "actual_path": null,
+          "reason_code": "file_no_intersect"
+        },
+        "dep:file:unavailable": {
+          "depends": true,
+          "form": "file",
+          "actual_path": null,
+          "reason_code": "files_unavailable"
+        },
+        "dep:file:unavailable_empty": {
+          "depends": true,
+          "form": "file",
+          "actual_path": null,
+          "reason_code": "files_unavailable"
+        },
+        "dep:direct": {
+          "depends": false,
+          "form": "direct",
+          "actual_path": null,
+          "reason_code": "direct_no_alias"
+        },
+        "dep:no_job": {
+          "depends": true,
+          "form": "direct",
+          "actual_path": null,
+          "reason_code": "no_job"
+        },
+        "fsg:sibling_root": {
+          "same_group": false,
+          "form": "dir",
+          "reason_code": "sibling_root"
+        },
+        "fsg:sibling_flat": {
+          "same_group": false,
+          "form": "file",
+          "reason_code": "sibling_flat"
+        },
+        "fsg:same_root_name": {
+          "same_group": true,
+          "form": "file",
+          "reason_code": "same_root_and_name"
+        },
+        "fsg:dir_same_group": {
+          "same_group": true,
+          "form": "file",
+          "reason_code": "same_root_and_name"
+        },
+        "fsg:unavailable_files": {
+          "same_group": null,
+          "form": "file",
+          "reason_code": "unavailable"
+        },
+        "fsg:unavailable_scope": {
+          "same_group": null,
+          "form": "file",
+          "reason_code": "unavailable"
+        },
+        "fsg:unavailable_plan": {
+          "same_group": null,
+          "form": "file",
+          "reason_code": "unavailable"
+        },
+        "fsg:bare_plan": {
+          "same_group": true,
+          "form": "file",
+          "reason_code": "same_root_and_name"
+        },
+        "fsg:case_sensitive_flat": {
+          "same_group": false,
+          "form": "file",
+          "reason_code": "sibling_flat"
+        },
+        "fsg:backslash_norm": {
+          "same_group": true,
+          "form": "file",
+          "reason_code": "same_root_and_name"
+        },
+        "fsg:sibling_root_empty_plan": {
+          "same_group": false,
+          "form": "dir",
+          "reason_code": "sibling_root"
+        }
+      }
+    },
+    "forward": {
+      "case_count": 7,
+      "cases": {
+        "apply:move": {
+          "stage": "move",
+          "issued": true,
+          "hashes": [
+            "h1"
+          ],
+          "location": "D:/root",
+          "links_created": [],
+          "links_skipped": [],
+          "penetrated": null,
+          "set_location_calls": [
+            {
+              "torrent_hashes": [
+                "h1"
+              ],
+              "location": "D:/root"
+            }
+          ]
+        },
+        "apply:move_dry_run": {
+          "stage": "move",
+          "issued": false,
+          "hashes": [
+            "h1"
+          ],
+          "location": "D:/root",
+          "links_created": [],
+          "links_skipped": [],
+          "penetrated": null,
+          "set_location_calls": []
+        },
+        "apply:link_created": {
+          "stage": "link",
+          "issued": false,
+          "hashes": [],
+          "location": "",
+          "links_created": [
+            "S:/gold/src\\a.mkv",
+            "S:/gold/src\\b.mkv"
+          ],
+          "links_skipped": [],
+          "penetrated": null,
+          "link_log": [
+            [
+              "file",
+              "S:/gold/src\\a.mkv",
+              "D:/gold/dst\\a.mkv"
+            ],
+            [
+              "file",
+              "S:/gold/src\\b.mkv",
+              "D:/gold/dst\\b.mkv"
+            ]
+          ]
+        },
+        "apply:link_skipped": {
+          "stage": "link",
+          "issued": false,
+          "hashes": [],
+          "location": "",
+          "links_created": [],
+          "links_skipped": [
+            "S:/gold/src\\a.mkv",
+            "S:/gold/src\\b.mkv"
+          ],
+          "penetrated": null,
+          "link_log": []
+        },
+        "apply:link_dir_alias": {
+          "stage": "link",
+          "issued": false,
+          "hashes": [],
+          "location": "",
+          "links_created": [
+            "S:/gold/src\\Show"
+          ],
+          "links_skipped": [],
+          "penetrated": null,
+          "link_log": [
+            [
+              "dir",
+              "S:/gold/src\\Show",
+              "D:/gold/dst\\Show"
+            ]
+          ]
+        },
+        "apply:penetrate_ok": {
+          "stage": "penetrate",
+          "issued": false,
+          "hashes": [],
+          "location": "",
+          "links_created": [],
+          "links_skipped": [],
+          "penetrated": true
+        },
+        "apply:penetrate_bad": {
+          "stage": "penetrate",
+          "issued": false,
+          "hashes": [],
+          "location": "",
+          "links_created": [],
+          "links_skipped": [],
+          "penetrated": false
+        }
+      }
+    },
+    "reverse": {
+      "case_count": 8,
+      "cases": {
+        "rollback:removed": {
+          "action": "rollback",
+          "links_removed": 2,
+          "purged": [],
+          "confirmed": false,
+          "removed_paths": [
+            "R:/src/a.mkv",
+            "R:/src/b.mkv"
+          ]
+        },
+        "rollback:none": {
+          "action": "rollback",
+          "links_removed": 0,
+          "purged": [],
+          "confirmed": false
+        },
+        "unlink:chain": {
+          "action": "unlink",
+          "links_removed": 0,
+          "purged": [
+            "j2",
+            "j1"
+          ],
+          "confirmed": false,
+          "unlink_calls": [
+            "j2",
+            "j1"
+          ]
+        },
+        "unlink:guarded": {
+          "action": "unlink",
+          "links_removed": 0,
+          "purged": [],
+          "confirmed": false
+        },
+        "chain_purge:moving_head": {
+          "purged": [],
+          "unlink_calls": [],
+          "survivors": [
+            "ji"
+          ]
+        },
+        "chain_purge:i1_guard": {
+          "purged": [
+            "k2"
+          ],
+          "unlink_calls": [
+            "k2"
+          ],
+          "survivors": [
+            "k1",
+            "k4"
+          ]
+        },
+        "cost_gate:unconfirmed": {
+          "cls": "confirm",
+          "reasons": [
+            {
+              "gate": "cost",
+              "text": "后果文案"
+            }
+          ],
+          "result_is_none": false
+        },
+        "cost_gate:confirmed": {
+          "result_is_none": true
+        }
+      }
+    },
+    "flow": {
+      "case_count": 17,
+      "cases": {
+        "effect_next:move_issued": {
+          "label": "link"
+        },
+        "effect_next:move_dry": {
+          "label": "stop"
+        },
+        "effect_next:link_created": {
+          "label": "penetrate"
+        },
+        "effect_next:link_skipped": {
+          "label": "penetrate"
+        },
+        "effect_next:link_empty": {
+          "label": "stop"
+        },
+        "effect_next:penetrate_true": {
+          "label": "verify"
+        },
+        "effect_next:penetrate_false": {
+          "label": "stop"
+        },
+        "reverse_next:rollback_removed": {
+          "label": "unlink"
+        },
+        "reverse_next:rollback_empty": {
+          "label": "stop"
+        },
+        "reverse_next:unlink_purged": {
+          "label": "done"
+        },
+        "reverse_next:unlink_empty": {
+          "label": "stop"
+        },
+        "reverse_next:unconfirmed": {
+          "label": "stop"
+        },
+        "forward_stages:all": {
+          "stages": [
+            "move",
+            "link",
+            "penetrate"
+          ]
+        },
+        "forward_stages:stop_move": {
+          "stages": [
+            "move"
+          ]
+        },
+        "forward_stages:stop_link": {
+          "stages": [
+            "move",
+            "link"
+          ]
+        },
+        "cancel_gate:unconfirmed": {
+          "result_is_none": false,
+          "cls": "confirm"
+        },
+        "cancel_gate:confirmed": {
+          "result_is_none": true
+        }
+      }
+    }
+  }
+}

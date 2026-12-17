@@ -30,9 +30,9 @@ steps:
   evidence: '批次E: relocate_flow.py 建薄编排(五入口precheck/execute/cancel/reconcile/rollback + effect_next/reverse_next/forward_stages/cancel_gate按receipt收敛); mod由继承四Mixin改元类两级委托装配门面(__bases__=(BaseModule,),114私有方法+monkeypatch两级可见); 评审3major(rollback confirmed恒False被假Reverse掩盖)+1minor(实例方法打桩守阵)已修,自查闭合66行; 对拍124passed越界0, test.full 7856passed/8skipped/覆盖率99%'
   updated: 2026-12-17 02:57
 - id: parallel
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '批次F1 parallel: 六边界 gold-master 快照对拍录制完成(model13/facts11/judge27/forward7/reverse8/flow17=83 case), 冻结字面量期望 vs 当前模块实跑逐字段比对含 reason_code; 用户拍板删自比字段(old_path_identical/legacy_fabricated/_dual/rexec再导出调用全清), 保留快照对拍口径; 修复评审11条(初评)+3条(复评r2, 含守卫打错对象全局污染/红验类型门禁隔离)+2条(r2后再修守卫宿主一致性/红验1vsTrue)=16条; 正确性3面评审收批 blocker0 修12 检13/14 轮2; test.one 10passed 副作用0越界0, test.full 见提交; 生产代码零改动'
+  updated: 2026-12-18 02:25
 - id: cutover
   state: open
   evidence: ''
@@ -82,5 +82,20 @@ events:
   step: flow
   from: open
   to: done
+- time: 2026-12-18 01:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次F1 parallel: 录制六边界 gold-master(78 case)与逐字段对拍框架, 夹具源自点名真实测试文件, 10 passed/零生产改动/零越界; 待双面评审与收尾'
+- time: 2026-12-18 02:25
+  command: kb.step
+  step: parallel
+  from: open
+  to: done
+- time: 2026-12-18 02:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'F1评审闭合: 三面(正确性/安全/测试缺口)两轮收批, blocker0修12检13/14轮2; 用户拍板删自比字段留快照对拍, 初评11条+r2三条+r2后再修两条全闭合; trailer 基225d08db770c/复评后修400行; test.one 10passed零越界; 待test.full与本地提交'
 hold: ''
-checksum: b2eedc7a743ae62430327409464bdd5519924b505086ca2ec5204b79e2c7ece1
+checksum: 5949bb64224622ef6a1bf79876d4ba879f3a423f937aa20aa7180aef6413358e
