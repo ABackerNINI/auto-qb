@@ -43,6 +43,7 @@ REPORTS_DIR = REPO_ROOT / ".test-reports"
 # S4: 共享选择器单点。scripts/ 不在包路径上, 需显式注入。
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import test_selection as sel  # noqa: E402
+import collect_test_selection_map as collector  # noqa: E402  (S6 D13.1 map guard)
 
 MAP_PATH = REPO_ROOT / sel.DEFAULT_MAP_PATH
 USAGE = (
@@ -118,10 +119,41 @@ def parse_selection_args(rest: list[str]) -> tuple[dict, list[str]]:
     return opts, out
 
 
-def compute_decision(opts: dict) -> dict:
-    """调用共享选择器算决策(仅 --select 时由 main 调用; 可单测替身)。"""
+def map_guard_warning(map_path: Path | None = None, repo_root: Path | None = None) -> str | None:
+    """S6 D13.1: 损坏 / schema 不符 / 条目过少的映射一律 fail-closed 全跑, 绝不静默选择。
+
+    复用 S3 采集器的 validate_map(与 `--check` 同一权威), 但只做结构/条目数检查
+    (check_hashes=False): 单个测试文件 hash 漂移由 sel.decide 的 hash-mismatch 路径
+    选中该文件, 不整张映射判废; `--check` 仍保留完整 hash 检查。守卫本身绝不把包装脚本跑挂。
+    路径默认值在调用时解析模块全局(MAP_PATH / REPO_ROOT), 方便测试替身。
+    """
+    if map_path is None:
+        map_path = MAP_PATH
+    if repo_root is None:
+        repo_root = REPO_ROOT
+    try:
+        collector.validate_map(str(map_path), str(repo_root), check_hashes=False)
+    except SystemExit as exc:
+        return "map schema guard: " + str(exc)
+    except Exception as exc:  # noqa: BLE001 - 守卫失败即全跑, 不往外抛
+        return "map schema guard: " + str(exc)
+    return None
+
+
+_UNSET = object()
+
+
+def compute_decision(opts: dict, *, extra_warning: str | None | object = _UNSET) -> dict:
+    """调用共享选择器算决策(仅 --select 时由 main 调用; 可单测替身)。
+
+    默认自带 map schema 守卫(test.quick 也走这里); 测试可显式传 extra_warning 覆盖。
+    """
     os.environ[sel.ENV_ENABLE] = "1"  # 显式门: 声明本进程处于选择消费端
     map_data, warning = sel.load_map(str(MAP_PATH))
+    if extra_warning is _UNSET:
+        extra_warning = map_guard_warning()
+    if extra_warning:
+        warning = (warning + "; " if warning else "") + str(extra_warning)
     return sel.decide(
         map_data, str(REPO_ROOT), enabled=True, force=opts["force"],
         changed_override=(opts["changed"] or None),
@@ -186,8 +218,13 @@ def _parse_coverage(path: Path) -> tuple[float | None, int | None, int | None]:
     )
 
 
-def _write_report(reason: str, rc: int) -> None:
-    """把结构化结果落到 .test-reports/last.json(目录不存在就建)。"""
+def _write_report(reason: str, rc: int, *, mode: str | None = None,
+                  drop_baseline_slice: bool = False) -> None:
+    """把结构化结果落到 .test-reports/last.json(目录不存在就建)。
+
+    S5: 持久化本轮 mode / drop_baseline_slice, 供提交链判「选择化轮不落切片」。
+    旧报告无这两字段时消费端按默认值(full / 允许落切片)处理, 向后兼容。
+    """
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     passed, skipped, failed, duration_s = _parse_junit(REPORTS_DIR / "junit.xml")
     coverage_percent, statements, missed = _parse_coverage(REPORTS_DIR / "coverage.json")
@@ -197,6 +234,8 @@ def _write_report(reason: str, rc: int) -> None:
         "branch": _git(["rev-parse", "--abbrev-ref", "HEAD"]),
         "platform": platform.platform(),
         "reason": reason,
+        "mode": mode,
+        "drop_baseline_slice": bool(drop_baseline_slice),
         "rc": rc,
         "passed": passed,
         "skipped": skipped,
@@ -247,12 +286,13 @@ def main(argv: list[str] | None = None) -> int:
     # 选择只在 --select 且未 --no-select 时开启; 否则强制全量(poka-yoke / D13.4)。
     selecting = sel_opts["select"] and not sel_opts["no_select"]
     if selecting:
-        decision = compute_decision(sel_opts)
+        decision = compute_decision(sel_opts, extra_warning=map_guard_warning())
         sel.print_decision(decision)
     else:
         decision = {
             "mode": "full", "reason": "selection-not-enabled", "selected": [],
             "skipped": [], "skipped_count": 0, "changed": [], "directive": "",
+            "drop_baseline_slice": False,
         }
     target = sel.target_for(decision)
     extra_pytest = sel.pytest_args_for(decision)
@@ -263,7 +303,8 @@ def main(argv: list[str] | None = None) -> int:
     # ! 不捕获 stdout/stderr —— 5 分钟跑动期间保持流式输出; 结果从 junit/cov 落盘产物解析。
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT)).returncode
     try:
-        _write_report(reason, rc)
+        _write_report(reason, rc, mode=decision.get("mode"),
+                      drop_baseline_slice=decision.get("drop_baseline_slice", False))
     except Exception as exc:  # noqa: BLE001 - 报告是副产物, 写失败不得影响 rc
         print(f"[WARN] 写 .test-reports/last.json 失败: {exc}", file=sys.stderr)
     return rc

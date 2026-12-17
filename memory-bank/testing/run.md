@@ -9,11 +9,21 @@
 
 | 触发 | 命令 | 口径 |
 |---|---|---|
-| 提交闸门 / 收尾默认 | `commands run test.full -- --reason "<说明>"` | 带覆盖率, `--reason` 必填; 提交时闸门自动跑, 基线切片由提交链自动生成 |
+| 提交闸门 / 收尾默认 | `commands run test.full -- --reason "<说明>" [--select \| --no-select \| --force]` | 带覆盖率(选择化轮 `--no-cov`), `--reason` 必填; 提交时闸门自动跑, 基线切片由提交链自动生成(选择化轮不落) |
 | 迭代期本地快跑 | `commands run test.quick` | 无覆盖率, 不是提交依据 |
 | 迭代失败回路 | `commands run test.fix -- <上次失败用例>` | 改完先重跑失败用例, 绿了再提交 |
 | 单文件 / `-k` 排查 | `commands run test.one -- tests/unit/xxx.py` 或 `... -- -k <kw>` | 内置 `--no-cov` |
 | 性能基准 | `commands run test.perf` | 无插桩环境跑 A4 + kb 索引 2s; full/CI 插桩面数字失真 |
+
+### 测试选择与覆盖率闸的两种轮次(计划 26-12-17-0154 D2/D12)
+
+`test.full` / `test.quick` 共用同一选择器, 选择只在 task 的 run 行显式传 `--select` 时开启(裸跑 / 裸 pytest 永不选择)。旗标语义:
+
+- `--select`: 开启选择。`full` 轮照跑 `tests` + 覆盖率; 选择命中时按变更窗口缩成文件清单, 追加 `--no-cov`, 并响亮声明「选择化子集跑(跳过 N 文件), 不落切片、不当基线」。
+- `--no-select`: 显式关选择, 强制全量(poka-yoke, 与裸跑同口径)。
+- `--force`: 绕过选择走全量(兜底之一); 可与 `--select` 同传, 仍按全量处理。
+
+**选择化轮不是权威全量跑**: 它只做本地提速, 不判覆盖率闸、不当基线、不落基线切片(也不触发裁剪)。**采集轮(collect)** 才是那次全量收集(`--cov-context=test`)——判覆盖率闸并落基线切片; 兜底触发时由选择器发指令升级, 本批次不自行跑采集器。提交链只读报告里的 `drop_baseline_slice` 决定是否落切片(`mode` 仅供查看/诊断), 旧报告无字段时按全量轮处理。
 
 反例清单:
 
@@ -26,6 +36,9 @@
 ```bash
 commands run env.sync                              # 依赖统一 uv 管理 (pyproject.toml + uv.lock); 首次 / 依赖变更后
 commands run test.full -- --reason "<说明>"         # 提交闸门 / 收尾默认: 带覆盖率, --reason 必填
+commands run test.full -- --reason "<说明>" --select    # task run 行已带 --select: 选择化子集跑, --no-cov, 不落切片
+commands run test.full -- --reason "<说明>" --no-select # 显式全量, 关选择(poka-yoke)
+commands run test.full -- --reason "<说明>" --force    # 绕过选择, 强制全量(权威口径, 可落切片)
 commands run test.quick                            # 迭代期本地快跑: 无覆盖率, 不是提交依据
 commands run test.fix -- <上次失败用例>             # 迭代失败回路: 改完先重跑失败用例, 绿了再提交
 commands run test.one -- tests/unit/xxx.py          # 单文件 / -k 排查: 内置 --no-cov

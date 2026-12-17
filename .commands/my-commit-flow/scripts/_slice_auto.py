@@ -3,11 +3,14 @@
 读 `test.full` 写出的 `.test-reports/last.json`, 按 memory-bank 的 baseline 模板渲染一条切片并
 一次性落到 `memory-bank/testing/baselines/`。只记录数字 / 耗时 / 覆盖率, 不写「本改动面」。
 
-三条硬约束:
-- 每个**真跑** full 的批次都落切片; 闸门凭据复用轮不落 (`auto_attach` 的两个 skip 分支)。
+三条硬约束 + S5 补充:
+- 每个**真跑** full 的批次都落切片; 闸门凭据复用轮不落 (`auto_attach` 的 skip 分支)。
   调用方 commit.py 只把 **full 闸门自身**的复用凭据作为 `full_gate_reuse_lines` 递进来 ——
   别的闸门复用不算「full 没真跑」, 不得挤掉本该落的切片。
+- **S5(D12)**: `drop_baseline_slice=True`(选择化轮)显式跳过落盘, 并打一行 skip 状态;
+  采集轮 / 全量轮为 False 照常落盘。选择化轮不当基线, 也不触发裁剪。
 - **无逃生口**: 报告缺失 / 坏 JSON / 关键字段无效一律 `SliceError`, 绝不静默跳过。
+  仅上面的 skip 分支不读报告 —— 选择化轮本就没有权威覆盖率报告。
 - 切片**不可变**: 目标已存在即拒写, 不覆盖。
 
 `stamp` 是测试注入点: 不传时分钟戳取报告 `ts` 的墙上时间; 传 ISO datetime 串时同时替换可见
@@ -148,16 +151,21 @@ def write(report: dict, *, root: Path) -> str:
     return rel
 
 
-def auto_attach(*, root: Path, full_gate_hit: bool, full_gate_reuse_lines: list[str]) -> tuple[str | None, str]:
-    """真跑 full → 落切片; 未命中闸门 / 复用 full 闸门 → 跳过且不读报告。
+def auto_attach(*, root: Path, full_gate_hit: bool, full_gate_reuse_lines: list[str],
+                drop_baseline_slice: bool = False) -> tuple[str | None, str]:
+    """真跑 full → 落切片; 未命中闸门 / 复用 / 选择化轮 → 跳过且不读报告。
 
     `full_gate_reuse_lines` 只收 commit.py 过滤后的 **full 闸门自身**复用凭据; 别的闸门复用
     不在此列 —— 否则一个无关的复用行就能把真跑 full 的批次误判成「未真跑」而丢掉切片。
+    `drop_baseline_slice`(S5/D12)由 commit.py 从闸门报告读出: 选择化轮不当基线, 不落切片,
+    返回空 path 让调用方连同 prune 一起跳过。默认 False = 旧报告口径(全量轮, 照常落盘)。
     """
     if not full_gate_hit:
         return None, "[slice] 本批未触发 test.full 闸门, 不落切片"
     if full_gate_reuse_lines:
         return None, "[slice] 本轮闸门复用, 未真跑 full, 不落切片"
+    if drop_baseline_slice:
+        return None, "[slice] 选择化轮(不当基线), 不落切片"
     try:
         raw = (root / REPORT_REL).read_text(encoding="utf-8")
     except OSError:

@@ -16,7 +16,7 @@
 - test_clean_stale_removes_previous_artifacts: 跑前删上一轮 junit/coverage/last(含占用时打 WARN 继续跑), 防旧产物冒充本轮结果
 - test_main_cleans_stale_before_running: main 的接线 —— 起 pytest 之前旧产物必须已被清掉(删掉接线即红)
 - test_parse_coverage_totals: coverage.json 取 percent/statements/missed; 缺失/坏格式 → 全 None
-- test_write_report_fields: 结构化报告字段齐全(ts/head/branch/platform/reason/rc/passed/skipped/failed/duration_s/coverage_percent/statements/missed)
+- test_write_report_fields: 结构化报告字段齐全(ts/head/branch/platform/reason/rc/passed/skipped/failed/duration_s/coverage_percent/statements/missed/mode/drop_baseline_slice)
 - test_write_report_missing_artifacts: 落盘产物缺失时数值字段为 None, 仍写出 last.json
 - test_main_rejects_without_reason: 无理由 → rc=1 + 用法, 且不起子进程
 - test_main_rejects_whitespace_reason: 纯空白理由 → rc=1 + 用法, 且不起子进程
@@ -25,6 +25,14 @@
 - test_main_report_failure_keeps_rc: 写报告抛异常 → 只打 [WARN], rc 不变
 - test_main_help_and_safety: --help / --safety 不打子进程, rc=0
 - test_main_forwards_rest_args: --reason 之后的 rest 原样透传(排在落盘旗标之后)
+
+## S5 / S6 接线 (计划 26-12-17-0154)
+- test_write_report_carries_selection_mode: 报告持久化 mode / drop_baseline_slice, 旧报告缺省按全量
+- test_map_guard_fails_closed: S6 D13.1 损坏 / schema 不符 / 条目过少的映射 fail-closed 全跑
+- test_main_forwards_guard_warning: main 把 map guard 的告警传给 compute_decision
+- test_collector_merge_maps_pytest_gate: S6 D13.2 撞车裁决纯函数自动 pytest 覆盖(复用 collector)
+- test_selector_self_test_runs_in_pytest: S6 D13.3 钉 7+extra+bonus 检查真被 pytest gate 调用
+- test_bare_pytest_never_selects: S6 D13.4 裸 pytest 配置面无 --select / 环境变量
 """
 
 from __future__ import annotations
@@ -34,8 +42,11 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 import test_full_reason as w
 import test_selection as sel
+import collect_test_selection_map as collector
 
 
 def test_parse_reason_space_form() -> None:
@@ -188,6 +199,20 @@ def test_write_report_fields(tmp_path, monkeypatch) -> None:
     assert report["duration_s"] == 2.5
     assert (report["coverage_percent"], report["statements"], report["missed"]) == (41.25, 100, 7)
     assert report["ts"]
+    # S5: 默认按全量轮口径 —— 旧报告无字段时消费端也按此处理
+    assert report["mode"] is None and report["drop_baseline_slice"] is False
+
+
+def test_write_report_carries_selection_mode(tmp_path, monkeypatch) -> None:
+    """S5: 选择化轮的 mode / drop_baseline_slice 必须落进报告, 提交链据此不落切片。"""
+    monkeypatch.setattr(w, "REPORTS_DIR", tmp_path)
+    monkeypatch.setattr(w, "_git", lambda args: None)
+    w._write_report("selective", 0, mode="selective", drop_baseline_slice=True)
+    report = json.loads((tmp_path / "last.json").read_text(encoding="utf-8"))
+    assert report["mode"] == "selective" and report["drop_baseline_slice"] is True
+    w._write_report("collect", 0, mode="collect")
+    report = json.loads((tmp_path / "last.json").read_text(encoding="utf-8"))
+    assert report["mode"] == "collect" and report["drop_baseline_slice"] is False
 
 
 def test_write_report_missing_artifacts(tmp_path, monkeypatch) -> None:
@@ -213,7 +238,7 @@ def test_main_cleans_stale_before_running(monkeypatch, tmp_path) -> None:
 
     monkeypatch.setattr(w.subprocess, "run", fake_run)
     monkeypatch.setattr(w, "REPORTS_DIR", tmp_path)
-    monkeypatch.setattr(w, "_write_report", lambda reason, rc: None)
+    monkeypatch.setattr(w, "_write_report", lambda reason, rc, **kwargs: None)
     assert w.main(["--reason", "x"]) == 0
     assert seen == {"junit_gone": True, "coverage_gone": True}, ("起 pytest 前必须清掉上一轮 junit/coverage, 否则旧产物会冒充本轮结果")
 
@@ -222,6 +247,7 @@ class _MainProbe:
     def __init__(self, monkeypatch, tmp_path, rc: int = 0, write_report_raises: bool = False):
         self.calls: list[tuple[list[str], dict]] = []
         self.reports: list[tuple[str, int]] = []
+        self.report_kwargs: list[dict] = []
         self.rc = rc
 
         def fake_run(argv, **kwargs):
@@ -232,12 +258,16 @@ class _MainProbe:
         monkeypatch.setattr(w, "REPORTS_DIR", tmp_path)
         if write_report_raises:
 
-            def boom(reason, rc):
+            def boom(reason, rc, **kwargs):
                 raise RuntimeError("disk full")
 
             monkeypatch.setattr(w, "_write_report", boom)
         else:
-            monkeypatch.setattr(w, "_write_report", lambda reason, rc: self.reports.append((reason, rc)))
+            def capture(reason, rc, **kwargs):
+                self.reports.append((reason, rc))
+                self.report_kwargs.append(dict(kwargs))
+
+            monkeypatch.setattr(w, "_write_report", capture)
 
 
 def test_main_rejects_without_reason(monkeypatch, tmp_path, capsys) -> None:
@@ -308,6 +338,7 @@ def _selective_decision() -> dict:
         "selected": ["tests/unit/test_a.py", "tests/unit/test_b.py"],
         "skipped": ["tests/unit/test_c.py"], "skipped_count": 1,
         "changed": ["src/auto_qb/x.py"], "directive": "",
+        "drop_baseline_slice": True,
     }
 
 
@@ -333,7 +364,7 @@ def test_parse_selection_args_flags() -> None:
 def test_main_selective_feeds_file_list_and_no_cov(monkeypatch, tmp_path, capsys) -> None:
     """--select + 选择化决策 -> pytest 收文件清单(非 tests)+--no-cov + 响亮声明。"""
     probe = _MainProbe(monkeypatch, tmp_path)
-    monkeypatch.setattr(w, "compute_decision", lambda opts: _selective_decision())
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _selective_decision())
     assert w.main(["--select", "--reason", "x"]) == 0
     assert len(probe.calls) == 1
     argv, _ = probe.calls[0]
@@ -348,7 +379,7 @@ def test_main_selective_feeds_file_list_and_no_cov(monkeypatch, tmp_path, capsys
 def test_main_forced_full_bypasses_selection(monkeypatch, tmp_path, capsys) -> None:
     """--force 决策 -> 跑整个 tests、无 --no-cov、无选择化声明。"""
     probe = _MainProbe(monkeypatch, tmp_path)
-    monkeypatch.setattr(w, "compute_decision", lambda opts: _forced_decision())
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _forced_decision())
     assert w.main(["--select", "--force", "--reason", "x"]) == 0
     argv, _ = probe.calls[0]
     assert "tests" in argv and "--no-cov" not in argv
@@ -360,7 +391,7 @@ def test_main_bare_wrapper_never_selects(monkeypatch, tmp_path) -> None:
     """poka-yoke: 裸跑本包装(无 --select) 绝不调用选择器, 恒全量。"""
     probe = _MainProbe(monkeypatch, tmp_path)
 
-    def boom(opts):
+    def boom(opts, **kwargs):
         raise AssertionError("无 --select 不得调用 compute_decision")
 
     monkeypatch.setattr(w, "compute_decision", boom)
@@ -374,7 +405,7 @@ def test_main_passes_changed_override_and_select(monkeypatch, tmp_path) -> None:
     probe = _MainProbe(monkeypatch, tmp_path)
     seen: dict = {}
 
-    def capture(opts):
+    def capture(opts, **kwargs):
         seen.update(opts)
         return _forced_decision()
 
@@ -385,16 +416,29 @@ def test_main_passes_changed_override_and_select(monkeypatch, tmp_path) -> None:
     assert probe.calls, "试跑仍需起 pytest"
 
 
+def test_main_forwards_mode_and_drop_flag_to_report(monkeypatch, tmp_path) -> None:
+    """S5 wiring: main writes decision mode/drop_baseline_slice into _write_report.
+
+    Selective -> mode=selective, drop=True; full/collect -> drop=False.
+    """
+    probe = _MainProbe(monkeypatch, tmp_path)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _selective_decision())
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert probe.report_kwargs[-1] == {"mode": "selective", "drop_baseline_slice": True}
+
+    assert w.main(["--reason", "x"]) == 0  # bare wrapper -> full
+    assert probe.report_kwargs[-1] == {"mode": "full", "drop_baseline_slice": False}
+
+    collect = {"mode": "collect", "reason": "stale-map", "selected": [], "skipped": [],
+               "skipped_count": 0, "changed": [], "directive": "", "drop_baseline_slice": False}
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: collect)
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert probe.report_kwargs[-1] == {"mode": "collect", "drop_baseline_slice": False}
+
+
 # --------------------------------------------------------------------------- #
 # S4 selector gate + real-decision / config wiring (F4, F5, F7, F8)
 # --------------------------------------------------------------------------- #
-def test_selector_self_test_runs_in_pytest() -> None:
-    # F4/F5: the 7 required selector checks must run under test.pkg, not only
-    # via the manual --self-test CLI. sel.self_test() also asserts the registry
-    # count == 7 (F5), so deleting a required check turns this gate red.
-    sel.self_test()
-
-
 def test_compute_decision_delegates_to_real_selector(monkeypatch, tmp_path) -> None:
     # F7: run the REAL compute_decision against a temp map (no canned decision)
     # and assert it delegates to sel.decide with the expected mode.
@@ -414,6 +458,7 @@ def test_compute_decision_delegates_to_real_selector(monkeypatch, tmp_path) -> N
     map_path.write_text(json.dumps(map_data), encoding="utf-8")
     monkeypatch.setattr(w, "MAP_PATH", map_path)
     monkeypatch.setattr(w, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(w, "map_guard_warning", lambda: None)  # guard 单独测, 这里只验委托
     monkeypatch.setenv(sel.ENV_ENABLE, "0")  # isolate compute_decision's env write
 
     calls: dict = {}
@@ -453,3 +498,158 @@ def test_config_toml_select_flag_is_wired() -> None:
         assert "--select" in line, task + " run line must pass --select: " + line
         opts, _rest = w.parse_selection_args(["--select"])
         assert opts["select"] is True
+
+
+# --------------------------------------------------------------------------- #
+# S6 guards (D13.1 / D13.2 / D13.3 / D13.4)
+# --------------------------------------------------------------------------- #
+def test_map_guard_fails_closed(tmp_path, monkeypatch) -> None:
+    """D13.1: reuse collector.validate_map; corrupt / schema / undersized -> warning -> FULL run."""
+    tf = "tests/unit/test_guard.py"
+    p = tmp_path / tf
+    p.parent.mkdir(parents=True)
+    p.write_text("body", encoding="utf-8")
+    digest = hashlib.sha256(b"body").hexdigest()
+    good = {
+        "schema_version": collector.SCHEMA_VERSION,
+        "test_files": {tf: {
+            "platform_footprints": {"win32": ["src/a.py"]},
+            "platform_ts": {"win32": "2999-01-01T00:00:00Z"},
+            "base_commit": "b", "test_file_hash": digest,
+        }},
+    }
+    mp = tmp_path / "map.json"
+    monkeypatch_threshold = 1  # 1-entry synthetic map stands in for the real 265-entry artifact
+    old_threshold = collector.MIN_MAP_ENTRIES
+    collector.MIN_MAP_ENTRIES = monkeypatch_threshold
+    try:
+        mp.write_text(json.dumps(good), encoding="utf-8")
+        assert w.map_guard_warning(mp, tmp_path) is None  # valid map -> no warning
+        mp.write_text("{not json", encoding="utf-8")
+        assert w.map_guard_warning(mp, tmp_path)  # corrupt -> reject
+        mp.write_text(json.dumps({"schema_version": 999, "test_files": {}}), encoding="utf-8")
+        assert w.map_guard_warning(mp, tmp_path)  # schema mismatch -> reject
+        # F1: per-test hash drift is NOT a guard failure (sel.decide owns it)
+        drifted = json.loads(json.dumps(good))
+        drifted["test_files"][tf]["test_file_hash"] = "0" * 64
+        mp.write_text(json.dumps(drifted), encoding="utf-8")
+        assert w.map_guard_warning(mp, tmp_path) is None
+        with pytest.raises(SystemExit):
+            collector.validate_map(str(mp), str(tmp_path))  # --check path keeps full hash check
+        d = sel.decide(drifted, str(tmp_path), enabled=True, changed_override=[], universe=set())
+        assert d["mode"] == "selective" and tf in d["selected"]
+        assert "hash-mismatch" in d["reasons"][tf]
+    finally:
+        collector.MIN_MAP_ENTRIES = old_threshold
+    mp.write_text(json.dumps(good), encoding="utf-8")
+    assert w.map_guard_warning(mp, tmp_path)  # undersized (real threshold) -> reject
+    # guard resolves MAP_PATH / REPO_ROOT at call time (not bound at def time)
+    patched_map = tmp_path / "patched.json"
+    patched_map.write_text("{not json", encoding="utf-8")
+    monkeypatch.setattr(w, "MAP_PATH", patched_map)
+    monkeypatch.setattr(w, "REPO_ROOT", tmp_path)
+    assert w.map_guard_warning()
+    # the warning really fails closed to a full run (never silently selects)
+    decision = sel.decide(good, str(tmp_path), enabled=True, map_warning="map schema guard: bad")
+    assert decision["mode"] == "full" and decision["drop_baseline_slice"] is False
+
+
+def test_main_forwards_guard_warning(monkeypatch, tmp_path) -> None:
+    """D13.1 wiring: main passes the guard warning into compute_decision on a selective round."""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    seen: dict = {}
+    monkeypatch.setattr(w, "map_guard_warning", lambda: "map schema guard: bad")
+
+    def capture(opts, **kwargs):
+        seen["extra_warning"] = kwargs.get("extra_warning")
+        return _forced_decision()
+
+    monkeypatch.setattr(w, "compute_decision", capture)
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert probe.calls and seen["extra_warning"] == "map schema guard: bad"
+
+
+def test_collector_merge_maps_pytest_gate(tmp_path) -> None:
+    """D13.2: collision arbitration pure functions are covered by automated pytest."""
+    def mk(fp, ts, base="o", digest="h"):
+        return {"platform_footprints": fp, "platform_ts": ts,
+                "base_commit": base, "test_file_hash": digest}
+
+    old = {"schema_version": collector.SCHEMA_VERSION, "test_files": {
+        "only_old.py": mk({"linux": ["src/z.py"]}, {"linux": "2026-01-01T00:00:00Z"}, "o", "h0"),
+        "both.py": mk({"win32": ["src/b.py", "src/c.py"], "linux": ["src/l.py"]},
+                      {"win32": "2026-03-01T00:00:00Z", "linux": "2026-01-01T00:00:00Z"},
+                      "z-new", "new-h"),
+    }}
+    new = {"schema_version": collector.SCHEMA_VERSION, "test_files": {
+        "only_new.py": mk({"win32": ["src/n.py"]}, {"win32": "2026-02-01T00:00:00Z"}, "n", "h1"),
+        "both.py": mk({"win32": ["src/a.py", "src/b.py"]}, {"win32": "2026-01-01T00:00:00Z"},
+                      "a-old", "old-h"),
+    }}
+    merged = collector.merge_maps(old, new)
+    files = merged["test_files"]
+    # one-sided take
+    assert files["only_old.py"]["platform_footprints"] == {"linux": ["src/z.py"]}
+    assert files["only_new.py"]["platform_footprints"] == {"win32": ["src/n.py"]}
+    both = files["both.py"]
+    # both-different footprints -> union by platform tag
+    assert both["platform_footprints"]["win32"] == ["src/a.py", "src/b.py", "src/c.py"]
+    assert both["platform_footprints"]["linux"] == ["src/l.py"]  # other-platform preservation
+    assert both["platform_ts"]["win32"] == "2026-03-01T00:00:00Z"  # ts = max
+    assert both["base_commit"] == "a-old"  # older collection -> larger window
+    assert both["test_file_hash"] == "new-h"  # hash conflict -> newer timestamp wins
+    # corrupt / schema-mismatch sides -> load_map fails closed, merge stays safe
+    bad = tmp_path / "bad.json"
+    for text in ("{not json", json.dumps({"schema_version": 2, "test_files": {}})):
+        bad.write_text(text, encoding="utf-8")
+        data, warning = collector.load_map(str(bad))
+        assert warning and not data["test_files"]
+        assert collector.merge_maps(data, new)["test_files"] == new["test_files"]
+
+
+def test_selector_self_test_runs_in_pytest(monkeypatch) -> None:
+    """D13.3: the 7 required checks + extras + bonus must actually execute under pytest.
+
+    Extends the existing gate with spies (no duplicate checks): sel.self_test() still
+    asserts the registry count == 7, so deleting a check turns this gate red.
+    """
+    called: list[str] = []
+
+    def spy(name, fn):
+        def run():
+            called.append(name)
+            return fn()
+        return run
+
+    monkeypatch.setattr(sel, "REQUIRED_CHECKS", [(n, spy(n, f)) for n, f in sel.REQUIRED_CHECKS])
+    monkeypatch.setattr(sel, "EXTRA_CHECKS", [("extra:" + n, spy("extra:" + n, f)) for n, f in sel.EXTRA_CHECKS])
+    monkeypatch.setattr(sel, "_check_bonus", spy("bonus", sel._check_bonus))
+    sel.self_test()
+    expected = [n for n, _ in sel.REQUIRED_CHECKS] + [n for n, _ in sel.EXTRA_CHECKS] + ["bonus"]
+    assert called == expected, "every registered selector check must be invoked by the pytest gate"
+
+
+def test_bare_pytest_never_selects() -> None:
+    """D13.4: no pyproject addopts / conftest / CI file enables selection; bare pytest unchanged."""
+    root = Path(w.REPO_ROOT)
+    needles = ("--select", "--no-select", sel.ENV_ENABLE)
+    skip_dirs = {".venv", ".git", "node_modules", "__pycache__"}
+    surfaces = [root / name for name in ("pyproject.toml", "pytest.ini", "tox.ini", "setup.cfg")]
+    surfaces += [
+        p for p in root.rglob("conftest.py")
+        if not any(part in skip_dirs for part in p.relative_to(root).parts)
+    ]
+    surfaces += sorted((root / ".github" / "workflows").glob("*.yml"))
+    surfaces += sorted(root.glob(".gitlab-ci.yml"))
+    checked = 0
+    seen_conftest = 0
+    for path in surfaces:
+        if not path.is_file():
+            continue
+        checked += 1
+        seen_conftest += path.name == "conftest.py"
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for needle in needles:
+            assert needle not in text, path.as_posix() + " must not enable selection: " + needle
+    assert checked >= 2, "pytest config/conftest/CI surfaces must really be scanned"
+    assert seen_conftest >= 3, "all nested conftest.py files (incl. .commands/ and tests/real/) must be scanned"

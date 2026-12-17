@@ -27,13 +27,13 @@ steps:
     27 passed (6 new wiring tests), test_quick_reason_wiring.py 5 passed, ascii guard 0 hits; trials: commands run test.full -- --reason S4 --changed-file src/auto_qb/hr/adapters/carpt.py --collect-only -o addopts= -> [ok] selective line skipped 264 files / selected 147 / 1539 collected / rc=0; commands run test.quick -- --changed-file same --collect-only -> [ok] 1382/1539 collected / rc=0; force: .venv python test_full_reason.py --select --force --reason force --collect-only -o addopts= -> full round(force) / 7997 collected / rc=0, proving force bypasses selection; bare pytest/CI zero changes (no pyproject addopts / conftest / CI edits)'
   updated: 2026-12-17 08:52
 - id: s5-wiring
-  state: open
-  evidence: ''
-  updated: 2026-12-17 01:54
+  state: done
+  evidence: 'S5(D12): test_full_reason._write_report 持久化 mode/drop_baseline_slice, main 从决策透传; commit._report_drop_baseline_slice 读旗标并递给 _slice_auto.auto_attach, selective=True 打[slice]选择化轮(不当基线), 不落切片不裁剪, reuse 仍跳过, collect/full 照落; test_slice_auto/test_commit/test_test_full_reason 补真分支与老报告兼容断言; AGENTS.md/run.md/baseline.md 口径改写(选择化轮不落切片, 权威数字只取最新切片引用走kb.baseline); kb.check rc=0; 定向75 passed(全包装/slice), commit 97 passed'
+  updated: 2026-12-18 00:47
 - id: s6-guards
-  state: open
-  evidence: ''
-  updated: 2026-12-17 01:54
+  state: done
+  evidence: 'S6(D13/D7): 四守卫齐: (1) map schema guard 复用 collector.validate_map(structural, check_hashes=False), 坏JSON/schema/条目过少 fail-closed full, 测试文件hash漂移继续由 sel.decide 的 hash-mismatch 选择而非全跑; (2) merge_maps 纯函数 pytest 覆盖 one-sided/union/ts/max/base老/hash新/他平台保留; (3) selector 7必查+extra+bonus 真被 pytest gate 调用(spy钉全); (4) 裸pytest永不选择: 全仓 conftest/pyproject/pytest.ini/tox.ini/setup.cfg/CI 无 --select/ENV; rebase 撞车并入 sync._resolve_rebase 同生成物管线: map 两侧 load_map+merge_maps, 坏侧写 schema 无效映射不阻塞, map-only 不受白名单/生成器牵连且独立计数不冒充自动重跑生成物; 混合(map+生成物/map+手写)与缺侧/导入失败端到端演练绿; sync 43 passed, collector self-test绿, kb.check rc=0, ascii 0命中'
+  updated: 2026-12-18 00:47
 - id: s7-review
   state: open
   evidence: ''
@@ -89,5 +89,20 @@ events:
   step: ''
   from: ''
   to: '评审两轮对照表: 12条(6major/6minor)引文12/12过检, 全修12/入池0, blocker0, 检12/12, 派发2轮2, 复评后修429行; 逐条: F1 current_platform()实际接入, 当前平台ts缺失或过期即collect且仍并集所有平台足迹; F2/F6逐条entry校验, 非dict或缺字段→full_with(map-invalid), known只收合法entry, universe无足迹/未映射测试fail-closed纳入selected且不重复; F3/F12 quick collect去掉-m过滤并显式补--cov=src --cov-branch --cov-context=test, 防addopts清空导致CovPlugin不注册; F4 pytest闸门直接调sel.self_test(); F5 7项必查改命名registry+数量断言; F7真compute_decision走临时map验证sel.decide委派; F8 config.toml两条run含--select且flag被parse_selection_args识别; F9新增drop_baseline_slice决策旗标可断言; F10补坏lastfailed/缺map/多base_commit/部分platform_ts负向样本; F11补quick force与no-select覆盖。主会话复验selector self-test绿, full wiring 38 passed, quick wiring 8 passed, selective试跑selected=147/skipped=264/1539 collected, force试跑7997 collected, ASCII 0命中。未推。'
+- time: 2026-12-18 00:47
+  command: kb.step
+  step: s5-wiring
+  from: open
+  to: done
+- time: 2026-12-18 00:47
+  command: kb.step
+  step: s6-guards
+  from: open
+  to: done
+- time: 2026-12-18 00:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审两轮对照表: r1 9条(1major/7minor/1nit)引文9/9过检, 修8(另有F9 nit顺手改文档)/入池0/blocker0, r2复评零新增全闭合; 派发2轮2, 复评后修406行; 逐条: F1 map guard改结构/schema/条目数校验(check_hashes=False), 测试文件hash漂移回到sel.decide的hash-mismatch选择, --check仍全量校验hash; F2/F3 sync将选择映射裁决与生成物重跑分计数, map-only冲突不受白名单/生成器牵连, 仅生成物真参与才跑regen/self-check; F4 commit补旧报告/collect false/缺报告/坏JSON/非dict的False路径与真auto_attach落盘裁剪断言; F5 _MainProbe记录_write_report kwargs, 钉main透传selective/drop=true与full/collect/drop=false; F6裸pytest守卫改扫全仓conftest与pytest配置面+CI; F7补git stage缺侧与collector导入失败两条invalid-side; F8补map+白名单/map+手写混合冲突端到端裁决与回滚; F9 run.md改为提交链只读drop_baseline_slice, mode仅诊断。复验: 包装/slice 75 passed, commit 97 passed, sync 43 passed, collector self-test绿, kb.check rc=0, ascii 0命中; 未推。'
 hold: ''
-checksum: fb28708bbe0680d1f9505766e85dba3c3aa1e2da29c367f7e4006d18d165d89b
+checksum: ba1357d8e4922744aefa00d7b32c6d6c5d72e126b5edf57d061b3357396f1f13

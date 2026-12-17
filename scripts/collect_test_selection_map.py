@@ -265,8 +265,13 @@ def collect_map(db_path: str, repo_root: str, map_path: str, platform: str | Non
     return merged, stats
 
 
-def validate_map(path: str, repo_root: str | None = None) -> int:
-    """Validate the committed map artifact in place; return its entry count."""
+def validate_map(path: str, repo_root: str | None = None, *, check_hashes: bool = True) -> int:
+    """Validate the committed map artifact in place; return its entry count.
+
+    ``check_hashes=False`` validates only schema/structure/min-entry-count (the
+    consumer guard path); per-test hash drift is left to sel.decide's
+    hash-invalidation selection. ``--check`` keeps the default full check.
+    """
     data, warning = load_map(path)
     if warning or not Path(path).is_file():
         raise SystemExit("map missing or invalid: " + str(warning))
@@ -282,7 +287,7 @@ def validate_map(path: str, repo_root: str | None = None) -> int:
               and len(e["test_file_hash"]) == 64 and set(e["test_file_hash"]) <= hexd)
         if not ok:
             raise SystemExit("bad entry: " + str(tf))
-        if hash_test_file(root, tf) != e["test_file_hash"]:
+        if check_hashes and hash_test_file(root, tf) != e["test_file_hash"]:
             mismatches.append(str(tf))
     if mismatches:
         raise SystemExit("map hash mismatch (stale/emptied test file): "

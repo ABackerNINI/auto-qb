@@ -108,11 +108,17 @@
 - test_commit_slice_error_blocks_commit     S3b: SliceError 一行原因停手, git commit 前返回 1
 - test_commit_prune_appends_deleted_to_stage  S2(26-12-11-1024): 新切片写盘后裁剪, 被删路径进 to_stage 走 rm --cached
 - test_commit_reuse_round_skips_prune      S2: 复用轮(slice_path 空)零裁剪, 不打 prune 行
+- test_commit_selective_report_skips_slice_and_prune  S5/D12: 报告 drop_baseline_slice=True →
+                                          空 path + 零裁剪(选择化轮不落切片)
+- test_commit_false_report_paths_land_slice_and_prune  旧报告(无字段)/collect(false) 走真 auto_attach:
+                                          切片落盘 + prune 发生
+- test_commit_missing_or_corrupt_report_passes_drop_false  缺报告/坏 JSON/非 dict → drop 传 False
 - test_commit_prune_error_blocks_commit    S2: 裁剪 SliceError 一行原因停手, git commit 前返回 1
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -134,6 +140,7 @@ from _pipeline import run_capture  # noqa: E402
 from _ship_config import config_problems  # noqa: E402
 
 PKG = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
 RED = ["*config.yml*", "*auto-qb-data/*"]  # 与真实 .my-commit-flow.toml 同款 glob 口径(2026-11-17 S4)
 
 
@@ -1970,6 +1977,117 @@ def test_commit_reuse_round_skips_prune(repo, monkeypatch, capsys):
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
     assert commit_mod.main([]) == 0
     assert "[prune]" not in capsys.readouterr().out
+
+
+def test_commit_selective_report_skips_slice_and_prune(repo, monkeypatch, capsys):
+    """S5/D12: 报告带 drop_baseline_slice=True → auto_attach 给空 path, prune 也一起跳过。"""
+    _patch_ok_flow(monkeypatch)
+    _stub_full_gate(monkeypatch)  # full 闸门真跑命中, 无复用 —— 只靠报告旗标拦切片
+    reports = repo / ".test-reports"
+    reports.mkdir(exist_ok=True)
+    (reports / "last.json").write_text('{"drop_baseline_slice": true, "rc": 0}', encoding="utf-8")
+
+    def _must_not_prune(*args, **kwargs):
+        raise AssertionError("选择化轮不该触发裁剪")
+
+    monkeypatch.setattr(commit_mod._slice_auto, "prune_slices", _must_not_prune)
+    added = _record_added(monkeypatch)
+    _write_msg(repo)
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests" / "t.py").write_text("def test_x(): pass\n", encoding="utf-8")
+
+    assert commit_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert "[slice] 选择化轮(不当基线), 不落切片" in out
+    assert "[prune]" not in out
+    assert not (repo / SLICE_REL).exists()
+    assert SLICE_REL not in added
+    assert SLICE_REL not in _git(repo, "show", "--name-only", "--format=", "HEAD").split()
+
+
+def _slice_report(**overrides) -> dict:
+    report = {
+        "ts": "2026-12-06T12:00:00+08:00",
+        "head": "abcdef1234567890abcdef1234567890abcdef12",
+        "branch": "work/test-selection-coverage-p1",
+        "platform": "test-platform",
+        "reason": "S5 report wiring",
+        "rc": 0,
+        "passed": 42,
+        "skipped": 1,
+        "failed": 0,
+        "duration_s": 1.5,
+        "coverage_percent": 88.5,
+        "statements": 100,
+        "missed": 10,
+    }
+    report.update(overrides)
+    return report
+
+
+def _seed_slice_template(repo: Path) -> None:
+    dst = repo / ".agents" / "skills" / "memory-bank" / "templates" / "baseline.md"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    src = REPO_ROOT / ".agents" / "skills" / "memory-bank" / "templates" / "baseline.md"
+    dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+
+
+@pytest.mark.parametrize("report_overrides", [
+    {},  # 旧报告: 无 mode / drop_baseline_slice 字段
+    {"mode": "collect", "drop_baseline_slice": False},  # 采集轮: 权威轮
+], ids=["old-report-no-field", "collect-round"])
+def test_commit_false_report_paths_land_slice_and_prune(repo, monkeypatch, capsys, report_overrides):
+    """S5/D12: 旧报告 / collect 报告走真 auto_attach → 切片落盘 + prune 照常发生。"""
+    _patch_ok_flow(monkeypatch)
+    _stub_full_gate(monkeypatch)
+    _seed_slice_template(repo)
+    old = repo / PRUNE_OLD_REL
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text("# old\n", encoding="utf-8")
+    reports = repo / ".test-reports"
+    reports.mkdir(exist_ok=True)
+    (reports / "last.json").write_text(
+        json.dumps(_slice_report(**report_overrides), ensure_ascii=False), encoding="utf-8"
+    )
+    added = _record_added(monkeypatch)
+    _write_msg(repo)
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests" / "t.py").write_text("def test_x(): pass\n", encoding="utf-8")
+
+    assert commit_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert f"[slice] 已自动生成 {SLICE_REL}" in out
+    assert "[prune]" in out and "[slice] 选择化轮" not in out
+    assert (repo / SLICE_REL).is_file()
+    assert not old.exists()
+    assert SLICE_REL in added
+    assert SLICE_REL in _git(repo, "show", "--name-only", "--format=", "HEAD").split()
+
+
+@pytest.mark.parametrize("report_text", [None, "{bad", "[]"], ids=["missing", "bad-json", "non-dict"])
+def test_commit_missing_or_corrupt_report_passes_drop_false(repo, monkeypatch, capsys, report_text):
+    """缺报告/坏 JSON/非 dict 不得被误判成选择化轮: drop_baseline_slice 必须传 False。"""
+    _patch_ok_flow(monkeypatch)
+    _stub_full_gate(monkeypatch)
+    if report_text is not None:
+        reports = repo / ".test-reports"
+        reports.mkdir(exist_ok=True)
+        (reports / "last.json").write_text(report_text, encoding="utf-8")
+    seen: dict = {}
+
+    def _recorder(**kw):
+        seen["drop"] = kw["drop_baseline_slice"]
+        return None, "[slice] 报告无效(替身)"
+
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
+    _write_msg(repo)
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests" / "t.py").write_text("def test_x(): pass\n", encoding="utf-8")
+
+    assert commit_mod._report_drop_baseline_slice(repo) is False
+    assert commit_mod.main([]) == 0
+    assert seen["drop"] is False
+    assert "[slice] 报告无效(替身)" in capsys.readouterr().out
 
 
 def test_commit_prune_error_blocks_commit(repo, monkeypatch, capsys):

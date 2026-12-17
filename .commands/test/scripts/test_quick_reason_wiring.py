@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import subprocess
 
 import test_quick_reason as q
@@ -134,3 +136,42 @@ def test_main_no_select_overrides_select(monkeypatch, capsys) -> None:
     argv = seen["argv"]
     assert "tests" in argv and "--no-cov" in argv
     assert "选择化子集跑" not in capsys.readouterr().out
+
+
+def test_main_select_corrupt_or_undersized_map_forces_full(monkeypatch, tmp_path, capsys) -> None:
+    """S6 D13.1 wiring: quick's real compute_decision applies map guard by default.
+
+    A corrupt or undersized tracked map must fail closed to a FULL quick run
+    (whole tests + old recipe), never silently select.
+    """
+    tf = "tests/unit/test_guard.py"
+    p = tmp_path / tf
+    p.parent.mkdir(parents=True)
+    p.write_text("body", encoding="utf-8")
+    good_entry = {
+        "platform_footprints": {"win32": ["src/a.py"]},
+        "platform_ts": {"win32": "2999-01-01T00:00:00Z"},
+        "base_commit": "b",
+        "test_file_hash": hashlib.sha256(b"body").hexdigest(),
+    }
+    undersized = json.dumps({"schema_version": 1, "test_files": {tf: good_entry}})
+    map_path = tmp_path / "map.json"
+    monkeypatch.setattr(full, "MAP_PATH", map_path)
+    monkeypatch.setattr(full, "REPO_ROOT", tmp_path)
+    monkeypatch.setenv(full.sel.ENV_ENABLE, "0")
+    seen: dict = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"] = list(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(q.subprocess, "run", fake_run)
+    for text in ("{not json", undersized):
+        map_path.write_text(text, encoding="utf-8")
+        seen.clear()
+        assert q.main(["--select"]) == 0
+        argv = seen["argv"]
+        assert "tests" in argv and "--no-cov" in argv
+        for flag in q.QUICK_BASE:
+            assert flag in argv
+        assert "选择化子集跑" not in capsys.readouterr().out

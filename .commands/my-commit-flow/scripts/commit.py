@@ -53,6 +53,7 @@ ref, 修好重跑还能用同一份)。核对失败但 HEAD 消息与文件一�
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -135,6 +136,20 @@ def full_gate_reuse_lines(hits: list[dict], gate_reuse_lines: list[str]) -> list
         if note
     ]
     return [line for line in gate_reuse_lines if any(note in line for note in notes)]
+
+
+def _report_drop_baseline_slice(root: Path) -> bool:
+    """S5(D12): 读闸门报告的选择化旗标; 缺失 / 坏 JSON / 无该字段 → False(全量轮口径)。
+
+    不读报告自身的 rc / coverage —— 那是 _slice_auto.write 的职责; 这里只判「本轮是不是
+    选择化子集跑」, 是则不落切片(也不裁剪)。报告不可读时保守按旧行为(允许落切片),
+    真正写切片时 _slice_auto 仍会对无效报告 fail closed。
+    """
+    try:
+        report = json.loads((root / ".test-reports" / "last.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(report, dict) and report.get("drop_baseline_slice") is True
 
 
 def find_root() -> Path:  # noqa: F811  — 包一层, 测试替身钉这里
@@ -595,11 +610,15 @@ def main(argv: list[str] | None = None) -> int:
 
     # S3b 机械基线切片: 真跑 test.full 的批次在这些闸门全过后落一条切片并随本笔暂存;
     # 未命中闸门 / 闸门复用轮由 _slice_auto 打跳过行; 报告缺失/无效即停手, 无逃生口。
+    # S5(D12): 选择化轮写的报告带 drop_baseline_slice=True —— 跳过 attach, prune 也随之跳过。
+    # 旧报告无该字段 → False(全量轮, 照旧落切片), 向后兼容。
+    drop_baseline_slice = _report_drop_baseline_slice(root)
     try:
         slice_path, slice_line = _slice_auto.auto_attach(
             root=root,
             full_gate_hit=full_gate_hit,
             full_gate_reuse_lines=full_gate_reuse_lines(hits, gate_reuse_lines),  # 只递 full 闸门凭据(F1)
+            drop_baseline_slice=drop_baseline_slice,
         )
     except _slice_auto.SliceError as exc:
         emit(steps, f"提交失败: 自动基线切片未生成 —— {exc}")

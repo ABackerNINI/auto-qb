@@ -48,6 +48,18 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
                                                     新路径件被重跑后**入库**(不再因 MM 态 continue 被拒)
 - test_conflict_failure_line_lists_conflicts        失败行自带冲突清单: 非生成物冲突给出路径(不再裸「需解决冲突」)
 
+选择映射撞车裁决(S6/D7, 与生成物同通道):
+- test_diverged_selection_map_conflict_merges      两侧各改一条映射 → 同通道裁决: 足迹按平台并集、
+                                                    ts=max / base 取较老 / hash 取新, rebase 不阻塞;
+                                                    结果行只报「选择映射裁决 1 处」不计入生成物重跑
+- test_diverged_selection_map_corrupt_side_fails_closed  一侧坏 JSON → 写 schema 无效映射, rebase 照常完成,
+                                                    消费端 load_map 拒收 → fail-closed 全跑
+- test_diverged_selection_map_missing_stage_side_invalid 仅一侧存在(modify/delete) → 无效映射, rebase 完成
+- test_diverged_selection_map_collector_import_fails     collector 不可导入 → 无效映射, rebase 完成
+- test_diverged_selection_map_only_ignores_generator     纯映射撞车不依赖生成器白名单/重跑
+- test_diverged_selection_map_plus_generated_merges      映射 + 白名单生成物同轮冲突 → 两者均落库
+- test_diverged_selection_map_plus_handwritten_rolls_back 映射 + 手写冲突 → 整体回滚
+
 危险操作前静默备份(计划 26-12-14-2136):
 - test_sync_without_bank_config_never_calls_backup  无 backup.bankPath: sync 输出契约逐字不变, backup 绝不被调用(完全无感)
 - test_sync_with_bank_config_calls_backup_silently  已配置: sync 输出契约仍逐字不变, backup 静默执行过(marker 证明)
@@ -65,7 +77,9 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -74,8 +88,11 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import sync as sync_mod  # noqa: E402
+import test_selection as sel  # noqa: E402
 from _pipeline import run_capture  # noqa: E402
 from _ship_config import find_root  # noqa: E402
 
@@ -306,7 +323,7 @@ def test_rebase_then_amend_steps_are_in_order(env, monkeypatch):
     _commit_file(env.a, "a-only.txt", "a\n", "local work")
     _push_remote_commit(env, "b.txt", "b\n")
     old = _git(env.a, "rev-parse", "HEAD")
-    monkeypatch.setattr(sync_mod, "_resolve_rebase", lambda rsha, cfg, ahead, head: (True, 1, "a" * 40, "b" * 40, ""))
+    monkeypatch.setattr(sync_mod, "_resolve_rebase", lambda rsha, cfg, ahead, head: (True, 1, 0, "a" * 40, "b" * 40, ""))
     steps: list[str] = []
     ok, _line = sync_mod.run_sync(steps)
     assert ok and steps == [
@@ -823,3 +840,216 @@ def test_heal_timeout_is_silent(env, monkeypatch, capfd):
     captured = capfd.readouterr()
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)  # 结果行逐字不变
     assert "Traceback" not in captured.err and "Timeout" not in captured.err  # 异常不外泄
+
+
+# ------------------------------------------------------------------ 选择映射撞车裁决(S6/D7, 同 rebase 管线)
+MAP_TF = "tests/unit/test_map.py"
+
+
+def _install_map_scripts(env) -> None:
+    """把真实 S3 纯函数脚本复制进临时仓 —— 裁决走真代码, 不在测试里另写一套合并逻辑。"""
+    src = REPO_ROOT / "scripts"
+    dst = env.a / "scripts"
+    dst.mkdir(exist_ok=True)
+    for name in ("collect_test_selection_map.py", "aggregate_test_context_lines.py", "test_selection.py"):
+        shutil.copy(src / name, dst / name)
+
+
+def _map_text(fp: list[str], ts: str, base: str, digest: str) -> str:
+    entry = {
+        "platform_footprints": {"win32": fp},
+        "platform_ts": {"win32": ts},
+        "base_commit": base,
+        "test_file_hash": digest,
+    }
+    return json.dumps({"schema_version": 1, "test_files": {MAP_TF: entry}})
+
+
+def _seed_map_base(env, monkeypatch) -> None:
+    """base 提交带一份映射 + 假生成器(白名单/自证), 后续两侧各自改同一行制造冲突。"""
+    monkeypatch.chdir(env.a)
+    _install_map_scripts(env)
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(_map_text(["src/base.py"], "2026-01-01T00:00:00Z", "b0", "h0"), encoding="utf-8")
+    _git(env.a, "add", "-A")
+    _git(env.a, "commit", "-m", "base map")
+    _git(env.a, "push", "origin", "develop")
+    _install_fake_generator(env, monkeypatch)  # 收尾 _regen/_self_check 仍需生成物白名单
+
+
+def _push_remote_files(env, files: dict[str, str], msg: str = "remote") -> None:
+    """第二个工作仓 b: 一个远端提交同时改多文件并推送。"""
+    b = env.tmp / "b"
+    if not b.exists():
+        _git(env.tmp, "clone", "-b", "develop", env.origin.name, "b")
+        _git(b, "config", "user.email", "t@t")
+        _git(b, "config", "user.name", "t")
+    for name, content in files.items():
+        target = b / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    _git(b, "add", "-A")
+    _git(b, "commit", "-m", msg)
+    _git(b, "push", "origin", "develop")
+
+
+def _assert_no_rebase_left(repo: Path) -> None:
+    assert not (repo / ".git" / "rebase-merge").exists()
+    assert not (repo / ".git" / "rebase-apply").exists()
+
+
+def _local_map_edit(env, target: Path, fp: str = "src/local.py") -> None:
+    target.write_text(_map_text([fp], "2026-02-01T00:00:00Z", "b2", "h2"), encoding="utf-8")
+    _git(env.a, "add", "-A")
+    _git(env.a, "commit", "-m", "local map edit")
+
+
+def _remote_map_edit(env, fp: str = "src/remote.py") -> None:
+    _push_remote_commit(env, sync_mod.SELECTION_MAP_REL,
+                        _map_text([fp], "2026-03-01T00:00:00Z", "b3", "h3"), "remote map edit")
+
+
+def test_diverged_selection_map_conflict_merges(env, monkeypatch):
+    """两侧各改映射同一行 → 同通道裁决: 足迹并集 / ts=max / base 较老 / hash 取新, rebase 不阻塞。"""
+    _seed_map_base(env, monkeypatch)
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    _local_map_edit(env, target)
+    _remote_map_edit(env)
+
+    ok, line = sync_mod.run_sync()
+    assert ok and "同步成功" in line, line
+    assert "自动重跑生成物" not in line, "映射裁决不得计入生成物重跑: " + line
+    assert "选择映射裁决 1 处" in line, line
+    assert _git(env.a, "rev-list", "--merges", "--count", "HEAD") == "0"  # 线性, 无 merge commit
+    data = json.loads(target.read_text(encoding="utf-8"))
+    entry = data["test_files"][MAP_TF]
+    assert set(entry["platform_footprints"]["win32"]) == {"src/local.py", "src/remote.py"}
+    assert entry["platform_ts"]["win32"] == "2026-03-01T00:00:00Z"  # ts=max
+    assert entry["base_commit"] == "b2"  # 较老采集侧(ts=02-01)
+    assert entry["test_file_hash"] == "h3"  # hash 冲突取 ts 新侧(03-01)
+    status = _git(env.a, "status", "--porcelain", "-uall")
+    tracked = [line for line in status.splitlines() if "__pycache__" not in line]  # 导入纯函数会落 pyc
+    assert tracked == [], status  # 裁决结果已入库, 工作区无残留改动
+
+
+def test_diverged_selection_map_corrupt_side_fails_closed(env, monkeypatch):
+    """一侧坏 JSON → 写 schema 无效映射(消费端 fail-closed), rebase 照常完成不阻塞。"""
+    _seed_map_base(env, monkeypatch)
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    _local_map_edit(env, target)
+    _push_remote_commit(env, sync_mod.SELECTION_MAP_REL, "{not json", "corrupt map edit")
+
+    ok, line = sync_mod.run_sync()
+    assert ok and "同步成功" in line, line  # 损坏侧不阻塞 rebase
+    assert "自动重跑生成物" not in line and "选择映射裁决 1 处" in line
+    data, warning = sel.load_map(str(target))
+    assert warning and not data["test_files"]  # schema 无效 → 消费端拒收
+    decision = sel.decide(data, str(env.a), enabled=True, map_warning=warning, changed_override=[])
+    assert decision["mode"] == "full" and decision["drop_baseline_slice"] is False
+    _assert_no_rebase_left(env.a)
+
+
+def test_diverged_selection_map_missing_stage_side_invalid(env, monkeypatch):
+    """映射仅一侧存在(modify/delete) → git show 缺一侧 → 写无效映射, rebase 照常完成。"""
+    _seed_map_base(env, monkeypatch)
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    _git(env.a, "rm", sync_mod.SELECTION_MAP_REL)
+    _git(env.a, "commit", "-m", "delete map")
+    _remote_map_edit(env)
+
+    ok, line = sync_mod.run_sync()
+    assert ok and "同步成功" in line, line
+    assert "自动重跑生成物" not in line and "选择映射裁决 1 处" in line
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert data == sync_mod.INVALID_SELECTION_MAP
+    data_loaded, warning = sel.load_map(str(target))
+    assert warning and not data_loaded["test_files"]
+    _assert_no_rebase_left(env.a)
+
+
+def test_diverged_selection_map_collector_import_fails(env, monkeypatch):
+    """collector 不可导入 → 写无效映射(fail-closed), rebase 照常完成不阻塞。"""
+    _seed_map_base(env, monkeypatch)
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    _local_map_edit(env, target)
+    _remote_map_edit(env)
+    monkeypatch.setitem(sys.modules, "collect_test_selection_map", None)  # import 抛 ImportError
+
+    ok, line = sync_mod.run_sync()
+    assert ok and "同步成功" in line, line
+    assert "自动重跑生成物" not in line and "选择映射裁决 1 处" in line
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert data == sync_mod.INVALID_SELECTION_MAP
+    _assert_no_rebase_left(env.a)
+
+
+def test_diverged_selection_map_only_ignores_generator(env, monkeypatch):
+    """纯映射撞车不受生成物白名单 / 重跑 / 自证约束: 生成器全挂也照常完成。"""
+    _seed_map_base(env, monkeypatch)
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    _local_map_edit(env, target)
+    _remote_map_edit(env)
+    _install_fake_generator(env, monkeypatch, list_ok=False, regen_ok=False, check_ok=False)
+
+    ok, line = sync_mod.run_sync()
+    assert ok and "同步成功" in line, line
+    assert "自动重跑生成物" not in line and "选择映射裁决 1 处" in line
+    data = json.loads(target.read_text(encoding="utf-8"))
+    entry = data["test_files"][MAP_TF]
+    assert set(entry["platform_footprints"]["win32"]) == {"src/local.py", "src/remote.py"}
+    _assert_no_rebase_left(env.a)
+
+
+def test_diverged_selection_map_plus_generated_merges(env, monkeypatch):
+    """映射 + 白名单生成物同轮冲突 → 映射裁决与生成物重跑一起落库。"""
+    _seed_map_base(env, monkeypatch)
+    _commit_file(env.a, "gen/a.md", "stale" + NL, "add gen base")
+    _git(env.a, "push", "origin", "develop")
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    target.write_text(_map_text(["src/local.py"], "2026-02-01T00:00:00Z", "b2", "h2"), encoding="utf-8")
+    (env.a / "gen" / "a.md").write_text("local gen" + NL, encoding="utf-8")
+    _git(env.a, "add", "-A")
+    _git(env.a, "commit", "-m", "local map+gen edit")
+    _push_remote_files(env, {
+        sync_mod.SELECTION_MAP_REL: _map_text(["src/remote.py"], "2026-03-01T00:00:00Z", "b3", "h3"),
+        "gen/a.md": "remote gen" + NL,
+    }, "remote map+gen edit")
+
+    ok, line = sync_mod.run_sync()
+    assert ok and "同步成功" in line, line
+    assert "自动重跑生成物 1 处" in line and "选择映射裁决 1 处" in line
+    assert _git(env.a, "rev-list", "--merges", "--count", "HEAD") == "0"
+    data = json.loads(target.read_text(encoding="utf-8"))
+    entry = data["test_files"][MAP_TF]
+    assert set(entry["platform_footprints"]["win32"]) == {"src/local.py", "src/remote.py"}
+    assert (env.a / "gen" / "a.md").read_text(encoding="utf-8") == _gen_content("gen/a.md")
+    assert _git(env.a, "show", "HEAD:gen/a.md") == _gen_content("gen/a.md").strip()
+    status = _git(env.a, "status", "--porcelain", "-uall")
+    tracked = [s for s in status.splitlines() if "__pycache__" not in s]
+    assert tracked == [], status
+    _assert_no_rebase_left(env.a)
+
+
+def test_diverged_selection_map_plus_handwritten_rolls_back(env, monkeypatch):
+    """映射 + 手写非白名单文件同轮冲突 → 整体回滚, 工作树与 HEAD 恢复原样。"""
+    _seed_map_base(env, monkeypatch)
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    local_map = _map_text(["src/local.py"], "2026-02-01T00:00:00Z", "b2", "h2")
+    target.write_text(local_map, encoding="utf-8")
+    (env.a / "base.txt").write_text("local handwritten" + NL, encoding="utf-8")
+    _git(env.a, "add", "-A")
+    _git(env.a, "commit", "-m", "local map+handwritten edit")
+    before = _git(env.a, "rev-parse", "HEAD")
+    _push_remote_files(env, {
+        sync_mod.SELECTION_MAP_REL: _map_text(["src/remote.py"], "2026-03-01T00:00:00Z", "b3", "h3"),
+        "base.txt": "remote handwritten" + NL,
+    }, "remote map+handwritten edit")
+
+    ok, line = sync_mod.run_sync()
+    assert not ok
+    assert "冲突含非生成物" in line and "base.txt" in line, line
+    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert target.read_text(encoding="utf-8") == local_map
+    assert (env.a / "base.txt").read_text(encoding="utf-8") == "local handwritten" + NL
+    _assert_no_rebase_left(env.a)

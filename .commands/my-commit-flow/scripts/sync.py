@@ -59,9 +59,12 @@ clone 时 .venv 里的 editable pth / direct_url 写死源 clone 绝对路径, i
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # Windows GBK 控制台兑底(与包内其它脚本同根): 输出含非常用字符时编不出来会 UnicodeEncodeError。
@@ -149,6 +152,12 @@ def _git_reason(proc) -> str:
 # 三步不变量(计划 26-10-03-1544): 白名单(生成器 --list) → 任取一侧 + 重跑 → --check 自证。
 # 不做文本合并、不做行级并集; 任一步取不到即退回现状失败行(保守默认), 绝不在「部分解决」的状态上硬上。
 GENERATED_MARK = "自动重跑生成物"
+
+# S6(D7) 提交后 rebase 撞车裁决: 选择映射与生成物 / _index 走同一条解管线, 不新造机制。
+SELECTION_MAP_REL = "memory-bank/testing/test-selection-map.json"
+# 侧损坏时写 schema 无效的映射 —— 消费端 load_map/validate_map 拒收 → fail-closed 全跑,
+# 且解析不了也不阻塞 rebase(裁决解错只退化为多跑, D7/D10)。
+INVALID_SELECTION_MAP = {"schema_version": 999, "test_files": {}}
 
 
 def _repo_root() -> str:
@@ -262,6 +271,49 @@ def _self_check(cfg: dict, root: str) -> bool:
         return False
     proc = _expand_and_run(f"{cmd} --check", root)
     return proc is not None and proc.returncode == 0
+
+
+def _merge_selection_map(root: str) -> str:
+    """rebase 阶段 2/3 的选择映射撞车裁决 —— 与生成物同一通道(计划 26-12-17-0154 S6/D7)。
+
+    `git show :2:<path>` = 上游侧(ours), `:3:<path>` = 本地重放侧(theirs)。两侧都用 S3
+    采集器的 load_map 解析、merge_maps 逐条目合并(足迹按平台并集 / ts 取 max / base 取较老 /
+    hash 冲突取新侧), 写回工作树后由调用方 stage 再 continue。任一侧损坏 / 取不到 / 取不到
+    采集器 → 写 schema 无效映射(fail-closed 全跑), 返回 invalid-side, 不阻塞 rebase。
+    """
+    scripts = str(Path(root) / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    try:
+        import collect_test_selection_map as collector
+    except Exception:  # noqa: BLE001 - 拿不到纯函数就标无效, 绝不阻塞 rebase
+        collector = None
+
+    result = dict(INVALID_SELECTION_MAP)
+    status = "invalid-side"
+    tmp = tempfile.mkdtemp(prefix="sync_map_arb_")
+    try:
+        if collector is not None:
+            sides: list[tuple[str, int]] = []
+            for stage in ("2", "3"):
+                proc = git_run("show", f":{stage}:{SELECTION_MAP_REL}")
+                blob = Path(tmp) / ("stage" + stage + ".json")
+                blob.write_text(proc.stdout, encoding="utf-8")
+                sides.append((str(blob), proc.returncode))
+            loaded = [collector.load_map(p) for p, _rc in sides]
+            if all(w is None for _d, w in loaded) and all(rc == 0 for _p, rc in sides):
+                result = collector.merge_maps(loaded[0][0], loaded[1][0])
+                status = "merged"
+    except Exception:  # noqa: BLE001 - 解析/合并异常一律落无效标记
+        status = "invalid-side"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    target = Path(root) / SELECTION_MAP_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"[map] 选择映射撞车裁决: {status}")
+    return status
 
 
 def _modified_paths() -> set[str]:
@@ -399,23 +451,25 @@ def _git_run_editor(*args: str) -> subprocess.CompletedProcess:
     return run_git(["git", *args], env={**os.environ, "GIT_EDITOR": "true"})
 
 
-def _resolve_rebase(rsha: str, cfg: dict, ahead: int, head: str) -> tuple[bool, int, str, str, str]:
-    """分叉 rebase 的**有界冲突循环**。返回 (ok, 重跑处数, rebase 刚落地的 hash, amend 后的 hash, 失败原因);
-    末位空串 = 收尾没 amend / 成功; ok=False 时末位是人话原因(失败分级 + 冲突清单), 供失败行携带 ——
-    旧失败行不带冲突清单(issue 26-11-01-2140): 全生成物冲突被误判成手写件冲突, 识别冲突面这一步卡住。
-    失败时已 --abort / 回滚, 状态与跑之前一致。
+def _resolve_rebase(rsha: str, cfg: dict, ahead: int, head: str) -> tuple[bool, int, int, str, str, str]:
+    """分叉 rebase 的**有界冲突循环**。返回 (ok, 生成物重跑处数, 选择映射裁决处数, rebase 刚落地的
+    hash, amend 后的 hash, 失败原因); 末位空串 = 收尾没 amend / 成功; ok=False 时末位是人话原因
+    (失败分级 + 冲突清单), 供失败行携带 —— 旧失败行不带冲突清单(issue 26-11-01-2140): 全生成物冲突
+    被误判成手写件冲突, 识别冲突面这一步卡住。失败时已 --abort / 回滚, 状态与跑之前一致。
 
-    后两个返回值是给调用方写步骤行用的 —— 本函数**不登记步骤**: 两行痕迹必须按发生顺序
+    后三个返回值是给调用方写步骤行用的 —— 本函数**不登记步骤**: 两行痕迹必须按发生顺序
     (先「rebase 重放」再「重跑后 amend」)排在结果行上面, 而 rebase 那一行只有拿到本函数的返回值
     才拼得出来。谁登记谁就会把顺序写反(amend 先于 rebase 记录 ⇒ 打印出的链子是倒的), 所以
     干脆把「怎么排」交给唯一知道全局顺序的调用方。
 
     单次 rebase 一旦停下就取冲突集: 全在生成物白名单 → 取一侧 + 重跑 + 自证 + 暂存 + continue;
-    出现任何手写冲突 / 白名单取不到 / 超限 → abort。循环上限 = 本地独有提交数 + 1(防死循环)。
+    选择映射撞车走 _merge_selection_map 逐条目裁决(与生成物同管线但不算生成物重跑, 不依赖白名单 /
+    生成器); 出现任何手写冲突 / 白名单取不到 / 超限 → abort。循环上限 = 本地独有提交数 + 1(防死循环)。
     **暂存面(2026-11-01, issue 26-11-01-2140)**: 重跑会把**其它干净自动合并**的白名单件改出未暂存
     修改(MM 态), 新基引入新生成物路径时还会写出未跟踪新文件 —— 只 add 冲突集的话 `rebase --continue`
     被 git 拒绝(索引不干净, 单点: kb.pit show rebase-continue-needs-clean-index)。
     这里把「白名单 ∩ 全部改动路径」与冲突集一并暂存: add 面与改动面对齐; 交集已过滤, 手写件进不来。
+    收尾白名单 / 重跑 / 自证只在本次真的处理过生成物冲突时执行(纯映射撞车不依赖生成器)。
 
     白名单 / 重跑命令取自**本进程启动时那份配置**(快照语义): 中途 rebase 换了上游配置也不换规则 ——
     那正是"同一次调用混两个版本"的来源; 判据(重跑后自证)与配置来源无关。
@@ -423,61 +477,74 @@ def _resolve_rebase(rsha: str, cfg: dict, ahead: int, head: str) -> tuple[bool, 
     root = _repo_root()
     limit = ahead + 1
     resolved = 0
+    map_resolved = 0
+    generated_involved = False
     proc = git_run("rebase", rsha)
     if proc.returncode == 0:
-        return True, 0, git("rev-parse", "HEAD", check=False), "", ""  # 无冲突 —— 与现状逐字一致, 不做任何重跑
+        return True, 0, 0, git("rev-parse", "HEAD", check=False), "", ""  # 无冲突 —— 与现状逐字一致, 不做任何重跑
     steps_done = 0
     while proc.returncode != 0 and steps_done < limit:
         steps_done += 1
-        # 白名单取自**本进程启动时那份配置**(快照语义): 中途 rebase 换了上游配置也不换规则。
-        whitelist = _whitelist(cfg)
-        if not whitelist:
-            git("rebase", "--abort", check=False)
-            return False, 0, "", "", "生成物白名单取不到(generated_list_cmd --list 失败)"
         conflicts = _unmerged_paths()
         if not conflicts:
             git("rebase", "--abort", check=False)
-            return False, 0, "", "", f"rebase 停下但没有未合并路径({_git_reason(proc)})"
-        if not conflicts <= whitelist:
-            git("rebase", "--abort", check=False)
-            return False, 0, "", "", f"冲突含非生成物: {_cap_paths(conflicts - whitelist)}"
-        for path in sorted(conflicts):
-            git_run("checkout", "--ours", "--", path)  # rebase 里 --ours = 上游侧; 取哪侧无所谓, 马上被重写
-        if not _regen(cfg, root):
-            git("rebase", "--abort", check=False)
-            return False, 0, "", "", f"生成器重跑失败(冲突 {len(conflicts)} 处全在生成物: {_cap_paths(conflicts)})"
-        if not _self_check(cfg, root):
-            git("rebase", "--abort", check=False)
-            return False, 0, "", "", f"自证未过(--check 非 0; 冲突 {len(conflicts)} 处: {_cap_paths(conflicts)})"
-        resolved += len(conflicts)
-        to_stage = conflicts | (_changed_paths() & whitelist)  # add 面与改动面对齐(见上「暂存面」)
+            return False, 0, 0, "", "", f"rebase 停下但没有未合并路径({_git_reason(proc)})"
+        # 白名单取自**本进程启动时那份配置**(快照语义): 中途 rebase 换了上游配置也不换规则。
+        # 选择映射撞车与生成物同管线, 但不受白名单约束(它不是生成物, 由纯函数逐条目裁决)。
+        whitelist = _whitelist(cfg) or set()
+        map_hit = SELECTION_MAP_REL in conflicts
+        others = conflicts - {SELECTION_MAP_REL}
+        if map_hit:
+            _merge_selection_map(root)  # 损坏侧写无效标记 → 消费端 fail-closed, 不阻塞 rebase
+            map_resolved += 1
+        if others:
+            generated_involved = True
+            if not whitelist:
+                git("rebase", "--abort", check=False)
+                return False, 0, 0, "", "", "生成物白名单取不到(generated_list_cmd --list 失败)"
+            if not others <= whitelist:
+                git("rebase", "--abort", check=False)
+                return False, 0, 0, "", "", f"冲突含非生成物: {_cap_paths(others - whitelist)}"
+            for path in sorted(others):
+                git_run("checkout", "--ours", "--", path)  # rebase 里 --ours = 上游侧; 马上被重写
+            if not _regen(cfg, root):
+                git("rebase", "--abort", check=False)
+                return False, 0, 0, "", "", f"生成器重跑失败(冲突 {len(others)} 处全在生成物: {_cap_paths(others)})"
+            if not _self_check(cfg, root):
+                git("rebase", "--abort", check=False)
+                return False, 0, 0, "", "", f"自证未过(--check 非 0; 冲突 {len(others)} 处: {_cap_paths(others)})"
+            resolved += len(others)
+        to_stage = (others | (_changed_paths() & whitelist))  # add 面与改动面对齐(见上「暂存面」)
+        if map_hit:
+            to_stage.add(SELECTION_MAP_REL)  # 裁决结果随本次 rebase 落库
         git_run("add", "--", *sorted(to_stage))
         proc = _git_run_editor("rebase", "--continue")
     if proc.returncode != 0:
         git("rebase", "--abort", check=False)
-        return False, 0, "", "", f"rebase {limit} 轮未收敛, 最后一次: {_git_reason(proc)}"
+        return False, 0, 0, "", "", f"rebase {limit} 轮未收敛, 最后一次: {_git_reason(proc)}"
     landed = git("rev-parse", "HEAD", check=False)  # rebase 刚落地的 tip; 之后还可能被 amend 挪走
-    whitelist = _whitelist(cfg)
-    if not whitelist:
-        git("reset", "--hard", head, check=False)
-        return False, 0, "", "", "收尾白名单取不到(generated_list_cmd --list 失败)"
     amended = ""
-    # 收尾再自证: 多提交重放时, 中间那次重跑基于「部分重放」的树 → tip 上可能仍是中间态。
-    if not _regen(cfg, root):
-        git("reset", "--hard", head, check=False)
-        return False, 0, "", "", "收尾生成器重跑失败"
-    dirty = _changed_paths() & whitelist  # 含重跑新写出的未跟踪生成物(旧 _modified_paths 只看 M, 会漏)
-    if dirty:
-        git_run("add", "--", *sorted(dirty))
-        if git_run("commit", "--amend", "--no-edit").returncode != 0:
+    if generated_involved:
+        whitelist = _whitelist(cfg)
+        if not whitelist:
             git("reset", "--hard", head, check=False)
-            return False, 0, "", "", "生成物重跑结果 amend 失败"
-        resolved += len(dirty)
-        amended = git("rev-parse", "HEAD", check=False)
-    if not _self_check(cfg, root):
-        git("reset", "--hard", head, check=False)
-        return False, 0, "", "", "收尾自证未过(--check 非 0)"
-    return True, resolved, landed, amended, ""
+            return False, 0, 0, "", "", "收尾白名单取不到(generated_list_cmd --list 失败)"
+        # 收尾再自证: 多提交重放时, 中间那次重跑基于「部分重放」的树 → tip 上可能仍是中间态。
+        if not _regen(cfg, root):
+            git("reset", "--hard", head, check=False)
+            return False, 0, 0, "", "", "收尾生成器重跑失败"
+        dirty = _changed_paths() & whitelist  # 含重跑新写出的未跟踪生成物(旧 _modified_paths 只看 M, 会漏)
+        if dirty:
+            git_run("add", "--", *sorted(dirty))
+            if git_run("commit", "--amend", "--no-edit").returncode != 0:
+                git("reset", "--hard", head, check=False)
+                return False, 0, 0, "", "", "生成物重跑结果 amend 失败"
+            resolved += len(dirty)
+            amended = git("rev-parse", "HEAD", check=False)
+        if not _self_check(cfg, root):
+            git("reset", "--hard", head, check=False)
+            return False, 0, 0, "", "", "收尾自证未过(--check 非 0)"
+    return True, resolved, map_resolved, landed, amended, ""
 
 
 def _step_rebase(steps: list[str] | None, behind: int, ahead: int, head: str, new: str) -> None:
@@ -574,10 +641,12 @@ def run_sync(steps: list[str] | None = None) -> tuple[bool, str]:
         return (f"需解决冲突 本地{head[:8]} 远端{rsha[:8]} —— rebase 已自动回滚{detail}, "
                 "手动合流(解冲突)后重跑")
 
-    if cfg.get("auto_resolve_generated", True):  # 冲突全在生成物上 → 有界循环自动化解
-        ok, count, landed, amended, why = _resolve_rebase(rsha, cfg, ahead, head)
+    if cfg.get("auto_resolve_generated", True):  # 冲突全在生成物/选择映射上 → 有界循环自动化解
+        ok, count, map_count, landed, amended, why = _resolve_rebase(rsha, cfg, ahead, head)
         if ok:
             tail = f" {GENERATED_MARK} {count} 处" if count else ""
+            if map_count:
+                tail += f" 选择映射裁决 {map_count} 处"
             # 两行痕迹按发生顺序登记: 先 rebase 重放, 再收尾重跑导致的 amend —— 顺序反了链子就倒了
             _step_rebase(steps, behind, ahead, head, landed)
             if amended:

@@ -10,7 +10,9 @@
 - test_write_creates_once_and_refuses_overwrite: 落盘一次且拒覆盖(切片不可变)
 - test_auto_attach_no_full_gate_does_not_touch_report / test_auto_attach_full_gate_reuse_does_not_touch_report
                                           两档跳过不读报告
-- test_auto_attach_valid_writes_slice: 真跑 full 落切片
+- test_auto_attach_selective_round_does_not_touch_report: S5/D12 选择化轮(drop_baseline_slice=True)
+                                          第三档跳过: 不落切片、不读报告、返回空 path 让 prune 也跳过
+- test_auto_attach_valid_writes_slice: 真跑 full / 采集轮落切片(默认 flag=False, 含旧报告口径)
 - test_auto_attach_missing_or_bad_report_raises: 报告缺失/坏 JSON 停手
 - test_template_shape: 模板占位符/无「本改动面」
 - test_prune_keeps_latest_n: 顶层按定宽前缀只留最新 N, 非切片名不动
@@ -163,6 +165,22 @@ def test_auto_attach_full_gate_reuse_does_not_touch_report(tmp_path: Path) -> No
 
     assert rel is None
     assert status == "[slice] 本轮闸门复用, 未真跑 full, 不落切片"
+    assert not (root / "memory-bank" / "testing" / "baselines").exists()
+
+
+def test_auto_attach_selective_round_does_not_touch_report(tmp_path: Path) -> None:
+    """S5/D12: 选择化轮不当基线 —— 跳过 attach 且不读报告, 返回空 path 连带 prune 也跳过。"""
+    root = _seed_root(tmp_path)
+    reports = root / ".test-reports"
+    reports.mkdir()
+    (reports / "last.json").write_text("{broken", encoding="utf-8")  # 读了就会炸
+
+    rel, status = sa.auto_attach(
+        root=root, full_gate_hit=True, full_gate_reuse_lines=[], drop_baseline_slice=True
+    )
+
+    assert rel is None
+    assert status == "[slice] 选择化轮(不当基线), 不落切片"
     assert not (root / "memory-bank" / "testing" / "baselines").exists()
 
 
