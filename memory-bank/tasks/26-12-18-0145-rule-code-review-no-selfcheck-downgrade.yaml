@@ -1,0 +1,15 @@
+key: rule-code-review-no-selfcheck-downgrade
+topic: rule-code-review-no-selfcheck-downgrade
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-18 01:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '取消 code-review ①降级自查(删 references/selfcheck.md): 强制派子代理、派不出停手告知不得自评,保留②自查闭合;「只读」改为派遣词口头约定+post越界判红兜底,修正 frontmatter/开轮/反模式/mechanics/PORTING 五处口径; 单面正确性评审 r1 零发现、r2 判去向空轮作废,自查闭合(0行); test.full 7839 passed、doc.caps/links/kb.check 全绿'
+hold: ''
+checksum: 34e2a0a5de4c29aa78177ad86fd148cafea2eb15623b2b4341c9d778c86aa302
