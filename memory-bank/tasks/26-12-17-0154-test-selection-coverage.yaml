@@ -18,9 +18,9 @@ steps:
   evidence: 提交范围 d663a42552ddf584503aac7c6dbff47a9821d0c9..e6545d69c0b8500b9230a6b89f995143b301d711(第一父线性窗口, count=40); 分母=265足迹unit测试文件; 选跑率分布 min=0.00% median=0.00%(MEDIAN=0.0) mean=1.07% max=37.36%(fe61eb4cd9); 34/40笔0%选跑; 敏感性(分母411+failclosed下限35.52%)中位仍35.52%<=60%; 判定 go(<=60%, D8过闸); 脚本 scripts/replay_test_selection.py(self-test+ascii绿); 证据 memory-bank/plans/attachments/test-selection-s2-evidence.md
   updated: 2026-12-17 08:19
 - id: s3-collector
-  state: open
-  evidence: ''
-  updated: 2026-12-17 01:54
+  state: done
+  evidence: 脚本 scripts/collect_test_selection_map.py(纯函数+CLI+--self-test, 复用 aggregate_test_context_lines.load_db/aggregate_by_test_file; merge_maps 独立供 S6 复用); 映射 memory-bank/testing/test-selection-map.json(git 跟踪路径, schema_version=1, 265 测试文件/182 src, win32 足迹, base_commit=fade5c194, 64位 sha256 hash, 路径仓库相对); 采集命令 .venv/Scripts/python.exe scripts/collect_test_selection_map.py --db <实例根 cov> --repo .(不设 COVERAGE_FILE, 只读实例根); self-test 5组绿(schema/并集/ts-max/base-older/hash-conflict/hash检测/无COVERAGE_FILE写入+读cov不改env), test.ascii 0命中; 真跑从 S1 全量 cov 采集成功 + 跨平台合并核对(保留其他平台条目)
+  updated: 2026-12-17 08:27
 - id: s4-consumer
   state: open
   evidence: ''
@@ -68,5 +68,15 @@ events:
   step: ''
   from: ''
   to: '评审r1对照表: 3条(3minor)引文3/3过检, 全修3/入池0, 自查27行闭合, 零blocker; F1证据窗口范围newest..oldest倒置→改git正确序oldest..newest+显式端点; F2 git diff默认rename检测隐藏足迹旧路径压低选跑率偏向go→加--no-renames与core.quotepath=off; F3 用提交父指针在无父提交时崩溃→探测父存在否则走diff-tree root回退。主会话独立复跑full replay: median 0.00%/verdict go未变, range正确, self-test绿。S2 go闸过, 未推。'
+- time: 2026-12-17 08:27
+  command: kb.step
+  step: s3-collector
+  from: open
+  to: done
+- time: 2026-12-17 08:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审两轮对照表: 首轮8条(2major/6minor)引文8/8过检全修; r2复评确认7条闭合、F8(--check校验器不完整)未闭合; F8补(hash_test_file逐条重算比对+MIN_MAP_ENTRIES=200断言+self_test挂真实map校验)后r4确认闭合零新增; 累计修8/入池0/检8/8/blocker0, 复评后修133行。关键修: 损坏映射拒绝覆盖保fail-closed(D3/§3.4)+win32/linux同文件跨平台并集(D6)+merge_maps对称分支测试+validate_map完整化。主会话复验self-test绿/--check绿(265条hash匹配)/ASCII0命中。未推。'
 hold: ''
-checksum: 275d9ff360d1157122fa5908d3ce1c4365ae69edc9d574142f1e655f1c1b0675
+checksum: 4a822bf3eb137c2cda81730b472eb4459029d96b564bc4e42764c11c906e6c8b
