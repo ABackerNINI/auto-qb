@@ -2,13 +2,13 @@ key: host-forward-daemon
 topic: host-forward-daemon
 plan: memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s1-protocol
-  state: open
-  evidence: ''
-  updated: 2026-12-17 08:42
+  state: done
+  evidence: 'S1 落地并收批: 1650+ 行、84 passed 2 skipped；两轮独立评审 F1-F14 闭合 16/16'
+  updated: 2026-12-18 00:35
 - id: s2-engine-hook
   state: open
   evidence: ''
@@ -54,5 +54,15 @@ events:
   step: ''
   from: ''
   to: '按补评 F1/F2 修复: uv.lock 恢复为父提交 8a8815a17 版本; 计划 D9 含糊半句改写为明确约束(R3)'
+- time: 2026-12-18 00:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S1 协议与标识实施完成: .commands/host 包(标识/协议/守护骨架+单测 84 passed), 独立评审两轮 16 条全过/F1-F14 闭合, 收批'
+- time: 2026-12-18 00:35
+  command: kb.step
+  step: s1-protocol
+  from: open
+  to: done
 hold: ''
-checksum: 87fa8595d6f4045512a72a1b7a582417590c90430f72ee68c6d9ede4ec4e0e7d
+checksum: c70f2e4ca0505caf2e89d5e7196dcba059075e54d209f0ded8baf87b9ea3ec03

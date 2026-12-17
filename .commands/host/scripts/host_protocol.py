@@ -1,0 +1,354 @@
+"""宿主转发守护进程 S1: 命名管道 JSON 帧协议 + 结构化请求校验。
+
+帧格式: 4 字节大端无符号长度 + 该长度内的 UTF-8 JSON 对象(单帧上限 1 MiB)。
+请求字段: v / token / cwd / task / args / caller_pid / caller_created / host_marker。
+ - token / cwd / task / caller_pid / caller_created 为必填; args 缺省 [], host_marker 缺省 {}, v 缺省 1。
+ - cwd 必须是规范化绝对 Windows 路径(无 ".."、无冗余分隔符/尾点/尾空格, 等于 ntpath.normpath 结果)。
+ - caller_pid + caller_created 为调用方进程标识(PID + 创建时间), 供 daemon 侧比对 Job Object 进程树。
+ - host_marker 为调用方环境里 DOUBAO_HOST_* 标记的快照; daemon 只判是否非空, 不信任其内容;
+   键 <= 128 字符、值 <= 1024 字符、序列化后总大小 <= MAX_MARKER_BYTES, 收集端与校验端共用常量。
+"""
+from __future__ import annotations
+
+import getpass
+import json
+import ntpath
+import os
+import re
+import struct
+import sys
+from dataclasses import dataclass, field
+from pathlib import PureWindowsPath
+
+PROTOCOL_VERSION = 1
+MAX_FRAME_BYTES = 1024 * 1024
+MAX_MARKER_KEY_LEN = 128
+MAX_MARKER_VALUE_LEN = 1024
+MAX_MARKER_BYTES = 64 * 1024
+HOST_MARKER_PREFIX = "DOUBAO_HOST_"
+PIPE_NAME_TEMPLATE = r"\\.\pipe\doubao-host-{user}"
+
+_TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./\-]{0,199}$")
+_REQUEST_KEYS = {
+    "v", "token", "cwd", "task", "args", "caller_pid", "caller_created", "host_marker",
+}
+
+
+class ProtocolError(ValueError):
+    """协议/请求校验失败。code 为机器可读短码, str(exc) 可直接回给调用方。"""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def default_pipe_name(user: str | None = None) -> str:
+    """命名管道路径: \\\\.\\pipe\\doubao-host-<用户名>(ACL 由 daemon 侧限当前用户)。"""
+    return PIPE_NAME_TEMPLATE.format(user=user or getpass.getuser())
+
+
+@dataclass(frozen=True)
+class HostRequest:
+    token: str
+    cwd: str
+    task: str
+    caller_pid: int
+    caller_created: int
+    args: tuple[str, ...] = ()
+    host_marker: dict[str, str] = field(default_factory=dict)
+    version: int = PROTOCOL_VERSION
+
+    @property
+    def has_host_marker(self) -> bool:
+        """宿主标记非空 => 请求来自 daemon 已启动的作业内部(S1 只暴露判据, 拒绝逻辑在 S3)。"""
+        return bool(self.host_marker)
+
+    def to_dict(self) -> dict:
+        return {
+            "v": self.version,
+            "token": self.token,
+            "cwd": self.cwd,
+            "task": self.task,
+            "args": list(self.args),
+            "caller_pid": self.caller_pid,
+            "caller_created": self.caller_created,
+            "host_marker": dict(self.host_marker),
+        }
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def parse_request(obj: object) -> HostRequest:
+    """dict -> HostRequest; 任一项不合法抛 ProtocolError(bad_request / unsupported_version)。"""
+    if not isinstance(obj, dict):
+        raise ProtocolError("bad_request", "请求帧顶层必须是 JSON 对象")
+    version = obj.get("v", PROTOCOL_VERSION)
+    if not _is_int(version):
+        raise ProtocolError("bad_request", f"v 必须是整数: {version!r}")
+    if version != PROTOCOL_VERSION:
+        raise ProtocolError("unsupported_version", f"不支持的协议版本: {version}(当前 {PROTOCOL_VERSION})")
+    unknown = sorted(set(obj) - _REQUEST_KEYS)
+    if unknown:
+        raise ProtocolError("bad_request", f"请求含未知字段: {', '.join(unknown)}")
+
+    token = obj.get("token")
+    if not isinstance(token, str) or not token or len(token) > 64 or any(c in token for c in "\x00\r\n"):
+        raise ProtocolError("bad_request", "token 必须是非空单行字符串(<= 64 字符)")
+
+    cwd = obj.get("cwd")
+    if not isinstance(cwd, str) or not cwd or len(cwd) > 32767:
+        raise ProtocolError("bad_request", "cwd 必须是非空路径字符串")
+    if any(c in cwd for c in "\x00\r\n"):
+        raise ProtocolError("bad_request", "cwd 不能含 NUL 或换行")
+    if not PureWindowsPath(cwd).is_absolute():
+        raise ProtocolError("bad_request", f"cwd 必须是规范化绝对路径: {cwd!r}")
+    cwd_parts = PureWindowsPath(cwd).parts
+    if ".." in cwd_parts:
+        raise ProtocolError("bad_request", f"cwd 不能含 '..' 段: {cwd!r}")
+    if any(part != part.rstrip(". ") for part in cwd_parts) or cwd != ntpath.normpath(cwd):
+        raise ProtocolError("bad_request", f"cwd 必须是规范化绝对路径(无冗余分隔符/尾点/尾空格): {cwd!r}")
+
+    task = obj.get("task")
+    if not isinstance(task, str) or not _TASK_RE.match(task):
+        raise ProtocolError("bad_request", f"task 非法: {task!r}(只允许字母数字与 _ . / -)")
+
+    args = obj.get("args", [])
+    if not isinstance(args, list) or len(args) > 256 or not all(isinstance(a, str) for a in args):
+        raise ProtocolError("bad_request", "args 必须是字符串数组(最多 256 项)")
+    if any("\x00" in a or len(a) > 32768 for a in args):
+        raise ProtocolError("bad_request", "args 单项不能含 NUL 且长度 <= 32768")
+
+    pid = obj.get("caller_pid")
+    if not _is_int(pid) or not (0 < pid <= 0xFFFFFFFF):
+        raise ProtocolError("bad_request", f"caller_pid 非法: {pid!r}")
+    created = obj.get("caller_created")
+    if not _is_int(created) or not (0 <= created <= 0xFFFFFFFFFFFFFFFF):
+        raise ProtocolError("bad_request", f"caller_created 非法: {created!r}")
+
+    marker = obj.get("host_marker", {})
+    if not isinstance(marker, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) and k and len(k) <= MAX_MARKER_KEY_LEN
+        and len(v) <= MAX_MARKER_VALUE_LEN
+        for k, v in marker.items()
+    ):
+        raise ProtocolError(
+            "bad_request",
+            f"host_marker 必须是 字符串->字符串 的对象(键 <= {MAX_MARKER_KEY_LEN}, 值 <= {MAX_MARKER_VALUE_LEN})",
+        )
+    try:
+        marker_size = len(json.dumps(marker, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    except UnicodeEncodeError as exc:
+        raise ProtocolError("bad_request", f"host_marker 含非法 Unicode 字符(孤立代理项): {exc}") from exc
+    if marker_size > MAX_MARKER_BYTES:
+        raise ProtocolError("bad_request", f"host_marker 序列化后超过 {MAX_MARKER_BYTES} 字节")
+
+    return HostRequest(
+        token=token,
+        cwd=cwd,
+        task=task,
+        args=tuple(args),
+        caller_pid=pid,
+        caller_created=created,
+        host_marker=dict(marker),
+        version=version,
+    )
+
+
+def collect_host_markers(environ=None) -> dict[str, str]:
+    """抓取当前进程环境里的宿主标记(DOUBAO_HOST_*), 供请求帧附带。
+
+    与 parse_request 同口径: 键超长/空键跳过, 值截断到 MAX_MARKER_VALUE_LEN, 总量封顶
+    MAX_MARKER_BYTES(按排序键累计), 保证收集结果不会把本该合法的请求拖成 bad_request。
+    """
+    env = os.environ if environ is None else environ
+    out: dict[str, str] = {}
+    budget = MAX_MARKER_BYTES
+    for key in sorted(env):
+        if not key.startswith(HOST_MARKER_PREFIX) or not (0 < len(key) <= MAX_MARKER_KEY_LEN):
+            continue
+        value = str(env[key])[:MAX_MARKER_VALUE_LEN]
+        cost = len(json.dumps({key: value}, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        if cost > budget:
+            break
+        out[key] = value
+        budget -= cost
+    return out
+
+
+def ok_response(message: str = "", **extra) -> dict:
+    resp = {"v": PROTOCOL_VERSION, "ok": True, "code": "ok", "message": message}
+    resp.update(extra)
+    return resp
+
+
+def error_response(code: str, message: str, **extra) -> dict:
+    resp = {"v": PROTOCOL_VERSION, "ok": False, "code": code, "message": message}
+    resp.update(extra)
+    return resp
+
+
+# ------------------------------------------------------------------ 帧编解码
+
+
+def encode_frame(obj: dict) -> bytes:
+    if not isinstance(obj, dict):
+        raise ProtocolError("bad_request", "帧顶层必须是 JSON 对象")
+    raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(raw) > MAX_FRAME_BYTES:
+        raise ProtocolError("frame_too_large", f"帧长度 {len(raw)} 超过上限 {MAX_FRAME_BYTES}")
+    return struct.pack(">I", len(raw)) + raw
+
+
+def _read_exact(stream, size: int) -> bytes:
+    chunks = []
+    remaining = size
+    while remaining > 0:
+        chunk = stream.read(remaining)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+def _write_all(stream, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        sent = stream.write(view)
+        if not sent:
+            raise ProtocolError("write_failed", "写入流未推进")
+        view = view[sent:]
+
+
+def read_frame(stream) -> dict | None:
+    """读一帧; 对端在帧边界 EOF 返回 None; 截断/超限/非 JSON 对象抛 ProtocolError。"""
+    head = _read_exact(stream, 4)
+    if not head:
+        return None
+    if len(head) < 4:
+        raise ProtocolError("truncated_frame", "帧头不足 4 字节")
+    (size,) = struct.unpack(">I", head)
+    if size == 0:
+        raise ProtocolError("bad_json", "空帧")
+    if size > MAX_FRAME_BYTES:
+        raise ProtocolError("frame_too_large", f"帧长度 {size} 超过上限 {MAX_FRAME_BYTES}")
+    raw = _read_exact(stream, size)
+    if len(raw) < size:
+        raise ProtocolError("truncated_frame", f"帧体截断: 期望 {size} 字节, 实收 {len(raw)}")
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+        raise ProtocolError("bad_json", f"帧不是合法 UTF-8 JSON: {exc}") from exc
+    if not isinstance(obj, dict):
+        raise ProtocolError("bad_json", "帧顶层必须是 JSON 对象")
+    return obj
+
+
+def write_frame(stream, obj: dict) -> None:
+    _write_all(stream, encode_frame(obj))
+    flush = getattr(stream, "flush", None)
+    if flush is not None:
+        flush()
+
+
+def current_user_sid() -> str:
+    """当前进程令牌的用户 SID 字符串(如 S-1-5-21-...)。仅 Windows。"""
+    if sys.platform != "win32":
+        raise OSError("当前用户 SID 仅在 Windows 可用")
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+    k32.LocalFree.argtypes = [wintypes.LPVOID]
+    k32.LocalFree.restype = wintypes.LPVOID
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.OpenProcessToken.restype = wintypes.BOOL
+    adv.GetTokenInformation.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+    ]
+    adv.GetTokenInformation.restype = wintypes.BOOL
+    adv.ConvertSidToStringSidW.argtypes = [wintypes.LPVOID, ctypes.POINTER(wintypes.LPWSTR)]
+    adv.ConvertSidToStringSidW.restype = wintypes.BOOL
+    h_token = wintypes.HANDLE()
+    if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(h_token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        size = wintypes.DWORD(0)
+        adv.GetTokenInformation(h_token, 1, None, 0, ctypes.byref(size))
+        buf = ctypes.create_string_buffer(size.value)
+        if not adv.GetTokenInformation(h_token, 1, buf, size, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        sid_ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+        text = wintypes.LPWSTR()
+        if not adv.ConvertSidToStringSidW(sid_ptr, ctypes.byref(text)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            return text.value
+        finally:
+            k32.LocalFree(text)
+    finally:
+        k32.CloseHandle(h_token)
+
+
+def pipe_owner_sid(conn) -> str:
+    """已连接命名管道句柄的对象属主 SID(Windows); 客户端据此识别伪造管道。"""
+    if sys.platform != "win32":
+        raise OSError("管道属主查询仅支持 Windows")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32.LocalFree.argtypes = [wintypes.LPVOID]
+    k32.LocalFree.restype = wintypes.LPVOID
+    adv.GetSecurityInfo.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    adv.GetSecurityInfo.restype = wintypes.DWORD
+    adv.ConvertSidToStringSidW.argtypes = [wintypes.LPVOID, ctypes.POINTER(wintypes.LPWSTR)]
+    adv.ConvertSidToStringSidW.restype = wintypes.BOOL
+    handle = msvcrt.get_osfhandle(conn.fileno())
+    owner = ctypes.c_void_p()
+    sd = ctypes.c_void_p()
+    err = adv.GetSecurityInfo(handle, 6, 1, ctypes.byref(owner), None, None, None, ctypes.byref(sd))
+    if err:
+        raise ProtocolError("pipe_owner_check_failed", f"GetSecurityInfo 失败: {err}")
+    try:
+        text = wintypes.LPWSTR()
+        if not adv.ConvertSidToStringSidW(owner, ctypes.byref(text)):
+            raise ProtocolError("pipe_owner_check_failed", f"ConvertSidToStringSidW 失败: {ctypes.get_last_error()}")
+        try:
+            return text.value
+        finally:
+            k32.LocalFree(text)
+    finally:
+        k32.LocalFree(sd)
+
+
+def pipe_roundtrip(pipe_name: str, obj: dict) -> dict:
+    """客户端: 连命名管道, 校验对端属主为当前用户后收发一帧(仅 Windows)。"""
+    if sys.platform != "win32":
+        raise ProtocolError("unsupported_os", "命名管道客户端仅支持 Windows")
+    try:
+        conn = open(pipe_name, "r+b", buffering=0)
+    except OSError as exc:
+        raise ProtocolError("pipe_unavailable", f"无法连接守护进程管道 {pipe_name}: {exc}") from exc
+    with conn:
+        expected = current_user_sid()
+        actual = pipe_owner_sid(conn)
+        if actual != expected:
+            raise ProtocolError("pipe_owner_mismatch", f"管道属主 SID 不匹配: {actual} != {expected}")
+        write_frame(conn, obj)
+        resp = read_frame(conn)
+    if resp is None:
+        raise ProtocolError("empty_response", "守护进程关闭连接, 未返回响应帧")
+    return resp

@@ -119,3 +119,6 @@ tests/real/.work/
 
 # 坑档 FTS5 索引(计划 26-12-04-0912 §3.4; 从 yaml 随时重建的工作树派生物, 不入库)
 memory-bank/pitfalls/_data/_index.db
+
+# 宿主转发守护进程: 无会话标识 harness 的兜底 token 文件(各 clone 不同, 原子写, 不进仓库)
+/.commands/host/session.token

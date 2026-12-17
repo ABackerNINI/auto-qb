@@ -7,9 +7,9 @@
 <title>本地宿主转发守护进程计划（重命令出沙箱）</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="host-forward-daemon">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-17-0842">
-<meta name="doc-updated" content="26-12-17-0925">
+<meta name="doc-updated" content="26-12-18-0035">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-17-0842-host-forward-daemon.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -73,7 +73,7 @@
 <h1>本地宿主转发守护进程计划（重命令出沙箱）</h1>
 <p class="lede">本篇只回答: 怎么用一个常驻本机、经 UAC 提权的转发守护进程, 让 <code>commands run</code> 里标记过的重命令脱离豆包工作沙箱执行——协议与会话/令牌模型、队列与等待语义、路径隔离、usage 流水的归属、代码落点与实施步骤。不回答 Linux testbed(CI) 改造, 不回答除 <code>commands</code> 项目之外的接入实现。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-17-0842 · <b>doc-updated</b> 26-12-17-0925 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-17-0842 · <b>doc-updated</b> 26-12-18-0035 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> grilling 多轮对齐会话(2026-12-16/17), 用户逐轮修订并最终确认设计, 指示「先写计划不实施」; 机制实测(令牌特权/符号链接/会话标识)见 §02
 </div>
 

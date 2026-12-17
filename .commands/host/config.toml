@@ -1,0 +1,5 @@
+[pack]
+tier = 2
+name      = "host"
+when      = "宿主转发守护进程: 协议标识 / 状态 / 队列 / 作业 / 会话"
+confirmed = true
