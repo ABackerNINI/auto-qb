@@ -2,17 +2,17 @@ key: test-selection-coverage
 topic: test-selection-coverage
 plan: memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s0-prep
-  state: open
-  evidence: ''
-  updated: 2026-12-17 01:54
+  state: done
+  evidence: '毒源 tests/unit/test_covgate_boot.py 两嵌套 run 均传 env=_clean_nested_cov_env()(清 TMPDIR+COVERAGE_FILE): 非覆盖面用例保留 -o addopts= 并新增 TOTAL>0 断言, 覆盖面用例保留 --cov=src 不清 addopts, FAIL 行/TOTAL>0 断言俱在; 守阵(a) cov.* 泄漏探针 + AST 钉所有嵌套 spawn, (b) pytest.exe 内嵌解释器指向本仓 .venv; commands run env.sync rc=0(无包变更, trampoline 已指本仓); test.one 16 passed; S0 验收带 --cov-context=test 单跑 rc=0 16 passed; ascii 0 命中'
+  updated: 2026-12-17 07:55
 - id: s1-validate
-  state: open
-  evidence: ''
-  updated: 2026-12-17 01:54
+  state: done
+  evidence: '全量 uv run python -m pytest tests -q -n 8 --cov-context=test: rc=0, 7842 passed/8 skipped/99.60%(基线 7822 passed/9 skipped, 同量级); 实例根 cov=125177856B; 对账 executed=7850 / per-test contexts=6656(其中 |run=6231), 有 arc 无 context=[] PASS, 缺口 1616 为零 src arc 用例(同 E3b2 2281/3098 口径), setup/teardown-only=3 已核对; 聚合 265 测试文件/208 src/237461 行条目, JSON=1634192B gzip=138328B(P2 2MB 预算 PASS); 脚本 scripts/aggregate_test_context_lines.py self-test 绿; 证据 memory-bank/plans/attachments/test-selection-s1-evidence.md'
+  updated: 2026-12-17 07:55
 - id: s2-replay
   state: open
   evidence: ''
@@ -43,5 +43,20 @@ events:
   step: ''
   from: ''
   to: '评审r1对照表: 13条(8minor/5nit)引文13/13过检, 全修13/入池0, 自查32行闭合, 零blocker; 逐条: F1附件A闸阈值99.2过时→分平台99.5/99.0(现值)+F5附件A文件数490→408(test_*.py口径,368单测)/207src; F2附件B pytest 8.x→实测9.2.0; F3计划§3.2三处(D12)→(D6); F4计划§3.5『只剩欠报』降格→环境/依赖/平台漂移低概率虚报+P2缓存条目补平台维度与依赖指纹(§06 D14行同步); F6计划§01③『S0收益预演』笔误; F7计划§02毒源机理对用例1失真(单进程版显式清了addopts只漏COVERAGE_FILE); F8附件C pytest-cov 7.1.0行号260/310与parallel传递链(data_suffix=True→control.py:777)修正; F9计划S1验收补per-test context对账机器判据(非零arc用例100%有context+2281/3098缺口须解释); F10计划S0验收钉『带contexts单跑绿』+cov.*探针/trampoline检查守阵化为永久单测; F11计划S0承载修法钉TMPDIR独立实例根(单清COVERAGE_FILE无效, _tmp_bootstrap setdefault回灌实证)+改造后保留FAIL行/TOTAL>0断言; F12计划S4单测清单补兜底①④与响亮声明断言; F13计划S5补_slice_auto行为单测(选择化/复用轮不落切片,采集轮照落)。本批纯文档零代码, 闸门侧由提交链按需跑; 计划件+3证据附件+task yaml落地'
+- time: 2026-12-17 07:55
+  command: kb.step
+  step: s0-prep
+  from: open
+  to: done
+- time: 2026-12-17 07:55
+  command: kb.step
+  step: s1-validate
+  from: open
+  to: done
+- time: 2026-12-17 08:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审r1对照表: 9条(3major/6minor)引文9/9过检, 全修9/入池0, 自查95行闭合, 零blocker; 逐条: F1/F4(major,同一根因)arcs_but_no_context判据恒空假绿→has_arcs改由stray_arc_nodes独立推导+self_test植入违规样本断言exit=2, main()接criterion_exit_code; F2(major口径)arc行集声称与lines()逐行一致失真→改述为只取arc落点tono、跨上下文并集、非双端点口径; F3 cov.*探针env.get(''.coverage'')永真→改断言净化env无值落外层根+fresh root经_writable桩纯内存推导; F5 self-test补setup-only/orphan分支样本; F6 nodeid_of_context补三种后缀+参数化含''|''断言; F7 trampoline守阵Windows缺exe改assert红(非Win才skip); F8 AST spawn守阵改>=2下限+识别from-import/Popen别名; F9(major)S1验收不可复现→证据占位路径改真实可复跑命令+红路径由self-test注入。修复轮引入sidefx回归(_pick_root真探FSDEL)已在同代理内修(_writable桩), 主会话复验16 passed/越界0/self-test绿。纯代码+证据, 未推。'
 hold: ''
-checksum: c17aed614308710eef15c84abf6fafcf329ecc256a2cc68ca35d8ac828187b96
+checksum: a060753a8d11503b1f6c9370ed7378b0577ef830abc68370f9c28c858924e4e9

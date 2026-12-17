@@ -23,15 +23,21 @@
   coverage.results 在 precision=0 下把 (99.2556, 99.2) 判失败、precision=2 下不失败;
   当前档位 99.5 / 99.0 仍保留 2 位精度以匹配收尾摘要
 - test_gate_fires_fail_line_in_subprocess: 集成 —— 子进程窄收集面跑带覆盖率的 pytest, 断言收尾出现
-  `FAIL Required test coverage of`(阈值真生效); TMPDIR 由既有自举接管, 不手工加前缀
+  `FAIL Required test coverage of`(阈值真生效)与 TOTAL>0; 非覆盖面用例清 addopts(`-o addopts=`),
+  嵌套 env 清 TMPDIR/COVERAGE_FILE 走独立实例根(防毒源)
 - test_gate_effective_under_xdist_dir_collection: 真实失败形态 —— `pytest tests -n 2`(目录形参 + xdist)
   下覆盖率非 0 且打出 FAIL 行(单进程用例盖不住 controller 不加载 unit conftest 的那条路径);
+  覆盖面用例保留 `--cov=src`(被验面, 不清 addopts), 同样清嵌套 env 走独立实例根;
   600s 超时后 sidefx 清理仍在 finally 执行, TimeoutExpired 照常抛出不吞
+- test_nested_cov_env_drops_shared_instance_root / test_all_nested_pytest_spawns_sanitize_cov_env:
+  守阵(a) —— cov.* 泄漏探针 + 静态钉所有嵌套 spawn 必须净化 env(防复发, 不真跑嵌套 pytest-cov)
+- test_pytest_exe_trampoline_points_to_this_clone: 守阵(b) —— pytest.exe 内嵌解释器必须指向本仓 .venv
 - test_root_conftest_applies_covgate: 静态守阵 —— tests/conftest.py 的 pytest_configure 必须调
   `_covgate.apply`(行为用例在单进程下仍会绿, 删掉根 conftest 只有这条能抓)
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -64,6 +70,26 @@ def _plugin(fail_under=None, precision=0):
 
 def _expected_floor():
     return _covgate.COVERAGE_FLOOR_WIN if sys.platform == "win32" else _covgate.COVERAGE_FLOOR_OTHER
+
+
+def _clean_nested_cov_env() -> dict[str, str]:
+    """子进程 env 副本: 清掉指向外层共享实例根的 TMPDIR/COVERAGE_FILE。
+
+    毒源机理(附件 C): 嵌套 pytest-cov 在 `pytest_load_initial_conftests`(早于 conftest 的
+    bootstrap)就 `Coverage(...).erase()`, 按 `COVERAGE_FILE` 的 `<path>.*` 通配删文件;若继承
+    外层 TMPDIR/COVERAGE_FILE(都指向外层实例根), 这一 erase 连锅端外层 worker 的 `cov.*`,
+    带 contexts 时即刻显形(0 字节库 -> `no such table: context` -> xdist INTERNALERROR)。
+
+    - 清 COVERAGE_FILE: 让 erase 落到 cwd 的 `.coverage.*`, 不碰外层实例根;
+    - 清 TMPDIR: 让 `_tmp_bootstrap` 的幂等口不再复用外层实例根, 改探测独立新根并把
+      COVERAGE_FILE setdefault 到新根 —— 只清 COVERAGE_FILE 无效(按继承的 TMPDIR 回灌外层根,
+      且 retarget 无条件重绑)。两者一起清才得到真正独立的实例根。
+    本函数只读复制, 不改父进程 env。
+    """
+    env = dict(os.environ)
+    env.pop("TMPDIR", None)
+    env.pop("COVERAGE_FILE", None)
+    return env
 
 
 @pytest.fixture()
@@ -152,13 +178,13 @@ def test_fractional_floor_requires_matching_precision():
 
 
 def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
-    """集成: 窄收集面 + 覆盖率, 阈值真生效 -> 打出 `FAIL Required test coverage of`。
+    """集成: 窄收集面 + 覆盖率, 阈值真生效 -> 打出 `FAIL Required test coverage of` 与 TOTAL>0。
 
-    不手工设 TMPDIR/COVERAGE_FILE —— 子进程继承本进程已自举的 TMPDIR(`_tmp_bootstrap` 幂等复用)。
-    `-o addopts=` 清掉默认 `-n 8`/覆盖率旗标, 显式 `--cov=src --cov-branch` 让闸门有东西可测;
-    !必须带 `--cov-branch`: 子进程与父进程共用实例根数据文件, 父进程(test.full)按 addopts 的
-    `--cov-branch` 收集分支数据 —— 子进程若写语句数据, 收尾 combine 会报
+    非覆盖面用例: `-o addopts=` 清掉默认 `-n 8`/覆盖率旗标, 显式 `--cov=src --cov-branch`
+    让闸门有东西可测; !必须带 `--cov-branch`: 否则收尾 combine 会报
     "Can't combine branch coverage data with statement data"(实测)。单文件覆盖率远低于阈值 -> FAIL 行。
+    env 走 `_clean_nested_cov_env()`: 不继承外层 TMPDIR/COVERAGE_FILE(毒源), 子进程用独立实例根;
+    与外层数据文件不再共用, 故不再有分支/语句混写的约束 —— 仍保留 `--cov-branch` 以贴合全量口径。
     """
     repo = Path(__file__).resolve().parents[2]
     target = repo / "tests" / "unit" / "test_clock.py"
@@ -175,7 +201,14 @@ def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
         "--cov-report=term",
     ]
     proc = subprocess.run(
-        cmd, cwd=str(repo), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240
+        cmd,
+        cwd=str(repo),
+        env=_clean_nested_cov_env(),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=240
     )
     # 这次 POPEN 是**守阵自己**发起的嵌套 pytest(不是被测代码的真实副作用); 其内部副作用都在子进程
     # 里, 父进程台账只会记到这一次 spawn。从台账剔除, 否则会被 sidefx 判越界(守阵手段 != 真实副作用)。
@@ -184,6 +217,9 @@ def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
         if not (r[0] == "POPEN" and isinstance(r[1], (list, tuple)) and list(r[1]) == cmd)
     ]
     out = proc.stdout + proc.stderr
+    totals = re.search(r"^TOTAL\s+\d+\s+\d+\s+(?:\d+\s+)*?(\d+(?:\.\d+)?)%", out, re.MULTILINE)
+    assert totals is not None, f"未见 TOTAL 行(覆盖率报告没生成):\n{out[-4000:]}"
+    assert float(totals.group(1)) > 0, f"覆盖率仍为 0% —— controller 侧的 retarget/阈值没生效:\n{out[-4000:]}"
     assert "FAIL Required test coverage of" in out, f"阈值未生效, 未见 FAIL 行:\n{out[-4000:]}"
     assert proc.returncode != 0, "覆盖率低于阈值时 rc 必须非 0(假绿会 rc=0)"
 
@@ -194,6 +230,9 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
     11-27..12-06 失效的正是这条路径 —— controller 启动期不加载 tests/unit/conftest.py, 阈值与
     retarget 双失效 -> `TOTAL 0%` 且不 FAIL。上面那条单进程用例盖不住它(单进程下 unit conftest
     自己就 apply 了)。这里保留 xdist 与目录形参, 只把收集面用 `-k` 收窄控耗时。
+
+    覆盖面用例: `--cov=src` 是被验面(从 addopts 继承), 不能清 addopts —— 清了就失去被验的
+    覆盖率旗标, 故只清嵌套 env 的 TMPDIR/COVERAGE_FILE 走独立实例根, 不触碰外层 worker 的 cov.*。
     嵌套 pytest 给 600s 超时; sidefx 清理放 finally, 超时也剔除守阵自己的 POPEN,
     异常照常抛出不吞, 不污染后续用例。
     """
@@ -213,7 +252,14 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
     ]
     try:
         proc = subprocess.run(
-            cmd, cwd=str(repo), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600
+            cmd,
+            cwd=str(repo),
+            env=_clean_nested_cov_env(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=600
         )
     finally:
         # 守阵自己发起的嵌套 pytest 的 POPEN 必须剔除; 即使 subprocess.run 超时(TimeoutExpired)
@@ -254,3 +300,88 @@ def test_root_conftest_applies_covgate():
         isinstance(n.func.value, ast.Name) and n.func.value.id == "_covgate" for n in ast.walk(configure)
     )
     assert called, "tests/conftest.py::pytest_configure 未真正调用 _covgate.apply(注释掉也会被抓)"
+
+
+def test_nested_cov_env_drops_shared_instance_root(monkeypatch, tmp_path):
+    """守阵(a): cov.* 泄漏探针 —— 嵌套 pytest 的 env 不得继承外层实例根的两个指针。
+
+    用 `_tmp_bootstrap` 的 BOOTSTRAP_MARK 造一个「看似外层实例根」的假路径:若哪天有人把
+    `_clean_nested_cov_env` 删掉, 或改成只清 COVERAGE_FILE(setdefault 会按继承的 TMPDIR
+    回灌外层根), 这条立即红 —— 不依赖真跑嵌套 pytest-cov(那会重演毒化)。
+    """
+    shared = tmp_path / "auto-qb-tests" / "aaaaaaaa-4242-abc123"
+    monkeypatch.setenv("TMPDIR", str(shared))
+    monkeypatch.setenv("COVERAGE_FILE", str(shared / "cov"))
+    env = _clean_nested_cov_env()
+
+    assert "TMPDIR" not in env, "继承外层 TMPDIR -> 嵌套 run 复用同一实例根 -> cov.* 被 erase 连锅端"
+    assert "COVERAGE_FILE" not in env, "继承外层 COVERAGE_FILE -> erase() 通配删外层 cov.*"
+    # cov.* 泄漏探针: 净化 env 不得有任何值指向外层根; 且按 _tmp_bootstrap 的 fresh-root
+    # 推导(清 TMPDIR 后 _pick_root 从候选盘/系统 temp 重选 base)得到的实例根必与外层不同。
+    shared_norm = os.path.normcase(str(shared))
+    assert not any(shared_norm in os.path.normcase(str(v)) for v in env.values()), (f"净化 env 仍含指向外层实例根 {shared} 的值")
+    with monkeypatch.context() as m:
+        m.delenv("TMPDIR", raising=False)
+        m.delenv("COVERAGE_FILE", raising=False)
+        m.setattr(_covgate._tmp_bootstrap, "_writable", lambda base: True)  # 纯探测: 不落 .probe 文件
+        fresh_base = _covgate._tmp_bootstrap._pick_root()
+    assert not str((fresh_base / "cov").resolve()).startswith(str(shared.resolve())
+                                                             ), (f"净化 env 推出的实例根仍在外层实例根 {shared} 下")
+    # 只读副本: 不得改父进程 env(否则会污染同一会话里的其它用例)。
+    assert os.environ["TMPDIR"] == str(shared)
+    assert os.environ["COVERAGE_FILE"] == str(shared / "cov")
+
+
+def test_all_nested_pytest_spawns_sanitize_cov_env():
+    """守阵(a2): 静态钉本文件所有 subprocess 起 pytest 的调用都必须走净化 env。
+
+    防复发: 后续新增嵌套 spawn 若忘清 TMPDIR/COVERAGE_FILE, 静态守阵先红。用 ast 而非全文
+    子串(模块 docstring/注释里也提 subprocess.run, 子串匹配挡不住真调用被改坏)。
+    """
+    import ast
+
+    path = Path(__file__)
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    spawn_names = {
+        a.asname or a.name
+        for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "subprocess"
+        for a in n.names if a.name in ("run", "Popen")
+    }
+    is_spawn = lambda n: (
+        isinstance(n.func, ast.Attribute) and n.func.attr in
+        ("run", "Popen") and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess"
+    ) or (isinstance(n.func, ast.Name) and n.func.id in spawn_names)
+    spawns = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and is_spawn(n)]
+    assert len(spawns) >= 2, f"本文件至少两处嵌套 pytest spawn, 实得 {len(spawns)}"
+    for node in spawns:
+        env_kw = next((kw.value for kw in node.keywords if kw.arg == "env"), None)
+        assert env_kw is not None, f"subprocess.run 未传净化 env(line {node.lineno})"
+        assert (
+            isinstance(env_kw, ast.Call) and isinstance(env_kw.func, ast.Name) and
+            env_kw.func.id == "_clean_nested_cov_env"
+        ), f"subprocess.run 的 env 必须来自 _clean_nested_cov_env(line {node.lineno})"
+
+
+def test_pytest_exe_trampoline_points_to_this_clone():
+    """守阵(b): `.venv/Scripts/pytest.exe` 内嵌解释器必须指向本仓 .venv, 不是兄弟 clone。
+
+    附属地雷(附件 B): uv trampoline 曾内嵌兄弟 clone 的 python.exe 绝对路径 —— 本仓
+    `uv run pytest` 实际跑别人的解释器 + site-packages, 依赖版本一漂移就静默换轨;
+    `env.sync` 重建即修, 本条把它钉成永久机检。非 Windows / 无 venv 入口点时 skip。
+    """
+    if sys.platform != "win32":
+        pytest.skip("uv trampoline 是 Windows .venv/Scripts 形态")
+    repo = Path(__file__).resolve().parents[2]
+    exe = repo / ".venv" / "Scripts" / "pytest.exe"
+    assert exe.exists(), f"未找到 venv 入口点: {exe}(入口点改名/venv 不在该路径即红, 不再静默 skip)"
+
+    # uv trampoline 把解释器路径以裸 ASCII 字节写进二进制; latin-1 解码可无损取回该片段。
+    blob = exe.read_bytes().decode("latin-1")
+    embedded = re.findall(r"[A-Za-z]:\\[^\x00-\x1f\x22\x3c\x3e]*?\.venv\\Scripts\\python\.exe", blob, re.IGNORECASE)
+    assert embedded, "未在 pytest.exe 中找到内嵌解释器路径(入口点形态变了, 需更新本守阵)"
+
+    this_python = (repo / ".venv" / "Scripts" / "python.exe").resolve()
+    for raw in embedded:
+        assert Path(raw).resolve(
+        ) == this_python, (f"pytest.exe 内嵌解释器指向别的 clone: {raw}(应为 {this_python}); "
+                           "跑 commands run env.sync 重建")
