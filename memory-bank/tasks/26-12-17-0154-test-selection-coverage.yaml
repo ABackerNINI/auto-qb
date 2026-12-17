@@ -14,9 +14,9 @@ steps:
   evidence: '全量 uv run python -m pytest tests -q -n 8 --cov-context=test: rc=0, 7842 passed/8 skipped/99.60%(基线 7822 passed/9 skipped, 同量级); 实例根 cov=125177856B; 对账 executed=7850 / per-test contexts=6656(其中 |run=6231), 有 arc 无 context=[] PASS, 缺口 1616 为零 src arc 用例(同 E3b2 2281/3098 口径), setup/teardown-only=3 已核对; 聚合 265 测试文件/208 src/237461 行条目, JSON=1634192B gzip=138328B(P2 2MB 预算 PASS); 脚本 scripts/aggregate_test_context_lines.py self-test 绿; 证据 memory-bank/plans/attachments/test-selection-s1-evidence.md'
   updated: 2026-12-17 07:55
 - id: s2-replay
-  state: open
-  evidence: ''
-  updated: 2026-12-17 01:54
+  state: done
+  evidence: 提交范围 d663a42552ddf584503aac7c6dbff47a9821d0c9..e6545d69c0b8500b9230a6b89f995143b301d711(第一父线性窗口, count=40); 分母=265足迹unit测试文件; 选跑率分布 min=0.00% median=0.00%(MEDIAN=0.0) mean=1.07% max=37.36%(fe61eb4cd9); 34/40笔0%选跑; 敏感性(分母411+failclosed下限35.52%)中位仍35.52%<=60%; 判定 go(<=60%, D8过闸); 脚本 scripts/replay_test_selection.py(self-test+ascii绿); 证据 memory-bank/plans/attachments/test-selection-s2-evidence.md
+  updated: 2026-12-17 08:19
 - id: s3-collector
   state: open
   evidence: ''
@@ -58,5 +58,15 @@ events:
   step: ''
   from: ''
   to: '评审r1对照表: 9条(3major/6minor)引文9/9过检, 全修9/入池0, 自查95行闭合, 零blocker; 逐条: F1/F4(major,同一根因)arcs_but_no_context判据恒空假绿→has_arcs改由stray_arc_nodes独立推导+self_test植入违规样本断言exit=2, main()接criterion_exit_code; F2(major口径)arc行集声称与lines()逐行一致失真→改述为只取arc落点tono、跨上下文并集、非双端点口径; F3 cov.*探针env.get(''.coverage'')永真→改断言净化env无值落外层根+fresh root经_writable桩纯内存推导; F5 self-test补setup-only/orphan分支样本; F6 nodeid_of_context补三种后缀+参数化含''|''断言; F7 trampoline守阵Windows缺exe改assert红(非Win才skip); F8 AST spawn守阵改>=2下限+识别from-import/Popen别名; F9(major)S1验收不可复现→证据占位路径改真实可复跑命令+红路径由self-test注入。修复轮引入sidefx回归(_pick_root真探FSDEL)已在同代理内修(_writable桩), 主会话复验16 passed/越界0/self-test绿。纯代码+证据, 未推。'
+- time: 2026-12-17 08:19
+  command: kb.step
+  step: s2-replay
+  from: open
+  to: done
+- time: 2026-12-17 08:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审r1对照表: 3条(3minor)引文3/3过检, 全修3/入池0, 自查27行闭合, 零blocker; F1证据窗口范围newest..oldest倒置→改git正确序oldest..newest+显式端点; F2 git diff默认rename检测隐藏足迹旧路径压低选跑率偏向go→加--no-renames与core.quotepath=off; F3 用提交父指针在无父提交时崩溃→探测父存在否则走diff-tree root回退。主会话独立复跑full replay: median 0.00%/verdict go未变, range正确, self-test绿。S2 go闸过, 未推。'
 hold: ''
-checksum: a060753a8d11503b1f6c9370ed7378b0577ef830abc68370f9c28c858924e4e9
+checksum: 275d9ff360d1157122fa5908d3ce1c4365ae69edc9d574142f1e655f1c1b0675
