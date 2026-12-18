@@ -129,5 +129,10 @@ events:
   step: ''
   from: ''
   to: 'S7 文档回写收尾: run.md 非沙箱节改写为守护进程执行口径(保留应急路径与历史判据); AGENTS.md 只删旧口径行; PORTING.md 新增宿主转发节、run_ship_elevated.cmd 降应急; 三坑档互链, uac-runas 复发 1 次; doc.drift/kb.check 通过, 坑档守卫 38 passed'
+- time: 2026-12-18 22:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S7 追加: 修闸门偶发红(ship 同批)-host-executor 测试临时目录清理改为有界重试(_rmtree_with_retry 单调时钟截止/指数退避/超时原样抛), ExecutorTestBase 改 mkdtemp+addCleanup; 只动测试基建, .commands/host 复跑 271 passed'
 hold: ''
-checksum: c935279908630aef4e9196c049580dd5898f9f613571b8c25dd8db4e4dab56d0
+checksum: ba68c7409366a1a183a2643ca285bcebd143812811146dc61d8c2af3e9eb15c6

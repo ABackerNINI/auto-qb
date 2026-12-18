@@ -36,6 +36,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import shutil
 import signal
 import sys
 import tempfile
@@ -51,6 +52,29 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import host_executor as hx  # noqa: E402
 
 IS_WINDOWS = hx.IS_WINDOWS
+
+
+def _rmtree_with_retry(path: Path, deadline_s: float = 5.0) -> None:
+    """删临时目录, 对 WinError 32(共享冲突)做有界指数退避重试。
+
+    真因不是产品缺陷: _execute_windows 的 finally 已经 close 了 log_file, 进程树也确认已死, 但
+    cmd.exe 那一层对 stdout 句柄的释放比 python 子进程晚一小口, 一次性 rmtree 会撞共享冲突。
+    超过 deadline 仍失败就原样抛出 —— 漏句柄必须可见, 不用 ignore_cleanup_errors 掩盖。
+    """
+    deadline = time.monotonic() + deadline_s
+    delay = 0.05
+    while True:
+        try:
+            shutil.rmtree(path)
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(delay, remaining))
+            delay = min(delay * 2, 0.8)
 
 ECHO_HELPER = r'''
 import json, os, sys
@@ -182,9 +206,8 @@ def _pid_alive(pid: int) -> bool:
 
 class ExecutorTestBase(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(prefix="host-executor-test-")
-        self.tmp = Path(self._tmp.name)
-        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(tempfile.mkdtemp(prefix="host-executor-test-"))
+        self.addCleanup(_rmtree_with_retry, self.tmp)
 
     def make_clone(self, name: str, helper_code: str) -> Path:
         root = self.tmp / name
