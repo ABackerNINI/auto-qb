@@ -2,7 +2,7 @@ key: test-selection-coverage-remediation
 topic: test-selection-coverage-remediation
 plan: memory-bank/plans/26-12-19-0043-plan-test-selection-coverage-remediation.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s0-env
@@ -10,13 +10,13 @@ steps:
   evidence: ''
   updated: 2026-12-19 00:43
 - id: s1-base
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:43
+  state: done
+  evidence: 'F1 落地(代码与单测部分): scripts/collect_test_selection_map.py validate_map 增 check_bases(None→随 check_hashes), --check 校验 base 为真实对象且为 HEAD 祖先; 消费端 check_hashes=False 跳过 base git I/O, 不抢占 decide 的 collect/base-invalid; scripts/test_selection.py decide 增 invalid_base_commits 预检→collect/base-invalid+指令, 保留 git-diff-failed 兜底; 加 never-exists/孤儿/祖先 base 负测。两脚本 self-test 绿; test_test_full_reason.py 36 passed(含此前 3 条失败转绿), quick wiring 9 passed, sync 47, mutants 67+30 subtests; 无测试文件改动。映射重采按用户拍板推迟到 s5-verify(复验时再校正 base_commit)'
+  updated: 2026-12-19 01:57
 - id: s2-stale
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:43
+  state: done
+  evidence: 'F3 落地: scripts/test_selection.py decide stale 循环改为仅按当前平台 platform_ts[cur] 判; 缺当前平台数据的条目经 _select_from_window(force_select) 逐文件纳入(fail-closed 选跑), 不再全局升级 collect; 其它平台 ts 过期不再耦合; 当前平台 ts 过期仍升级采集轮。self-test registry 加 _check_cross_platform_stale(win32-only-on-linux / 双平台新鲜 / 他平台过期 / 当前过期四例) 与 _check_current_platform_gate; 全套 self-test 绿(7 required + extras)'
+  updated: 2026-12-19 01:57
 - id: s3-quick
   state: open
   evidence: ''
@@ -35,5 +35,20 @@ events:
   step: ''
   from: ''
   to: '据验收报告 26-12-18-2132 立 P1 返修计划: F1/F3/F4/F5 逐条映射六步(s0-env/s1-base/s2-stale/s3-quick/s4-empty/s5-verify), 沿用 D4/D6/D9/D10/D11/D16, P2 hold; 正确性面 r1 只读子代理 0 发现, 基 d611b691436d'
+- time: 2026-12-19 01:57
+  command: kb.step
+  step: s1-base
+  from: open
+  to: done
+- time: 2026-12-19 01:57
+  command: kb.step
+  step: s2-stale
+  from: open
+  to: done
+- time: 2026-12-19 01:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'Phase 1 落地 F1+F3: 两脚本 +341/-36 行; 正确性面 r1 只读子代理 0 发现, 基 ffb1bf716b2d; 两 self-test 绿 + test_test_full_reason 36 passed(含 3 条失败转绿)/quick wiring 9/sync 47/mutants 67+30 subtests; s1-base/s2-stale 已 kb.step done; 无测试文件改动'
 hold: ''
-checksum: 309354a2e9c62f9a60cb7ef2081b87f782597503bf95bdeea82889ac59cd6501
+checksum: 0784afbbf93ab16a0bec573725cfadce849dbc41e5c39cee0a50c648284f96ca

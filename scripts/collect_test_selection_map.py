@@ -59,6 +59,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -94,6 +95,45 @@ def git_head(repo_root: str) -> str:
         ["git", "rev-parse", "HEAD"], cwd=repo_root,
         capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     )
+    return out.stdout.strip()
+
+
+def _git_success(cmd: list[str], repo_root: str) -> bool:
+    """True only when git exits 0; any error (bad object / non-repo) is False."""
+    try:
+        out = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+        return out.returncode == 0
+    except Exception:  # noqa: BLE001 - absent/broken git => invalid base (fail closed)
+        return False
+
+
+def base_commit_valid(base: str, repo_root: str) -> bool:
+    """F1: base must be a real commit object AND an ancestor of HEAD.
+
+    A base collected in another clone/branch is neither; it makes the consumer
+    ``git diff`` fail forever (stuck in full/git-diff-failed). Checking both
+    conditions here gives ``--check`` and the consumer guard one authority.
+    """
+    return (
+        _git_success(["git", "cat-file", "-e", base + "^{commit}"], repo_root)
+        and _git_success(["git", "merge-base", "--is-ancestor", base, "HEAD"], repo_root)
+    )
+
+
+def _git_out(repo: str, *args: str) -> str:
+    out = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace")
+    if out.returncode != 0:
+        raise RuntimeError("git " + " ".join(args) + ": " + out.stderr)
+    return out.stdout.strip()
+
+
+def _git_in(repo: str, data: bytes, *args: str) -> str:
+    out = subprocess.run(["git", "-C", repo, *args], input=data, capture_output=True,
+                         encoding="utf-8", errors="replace")
+    if out.returncode != 0:
+        raise RuntimeError("git " + " ".join(args) + ": " + out.stderr)
     return out.stdout.strip()
 
 
@@ -265,13 +305,22 @@ def collect_map(db_path: str, repo_root: str, map_path: str, platform: str | Non
     return merged, stats
 
 
-def validate_map(path: str, repo_root: str | None = None, *, check_hashes: bool = True) -> int:
+def validate_map(path: str, repo_root: str | None = None, *, check_hashes: bool = True,
+                 check_bases: bool | None = None) -> int:
     """Validate the committed map artifact in place; return its entry count.
 
-    ``check_hashes=False`` validates only schema/structure/min-entry-count (the
-    consumer guard path); per-test hash drift is left to sel.decide's
-    hash-invalidation selection. ``--check`` keeps the default full check.
+    ``check_hashes=False`` skips per-test hash drift (left to sel.decide's
+    hash-invalidation selection; the consumer guard path). ``check_bases``
+    defaults to ``check_hashes``: ``--check`` (check_hashes=True) validates
+    base_commit as a real ancestor of HEAD, while the consumer guard
+    (check_hashes=False) skips ALL base git I/O — base validity is owned by
+    sel.decide's invalid_base_commits pre-check, so a stale base cannot flag
+    ``map-invalid`` here and preempt its ``collect/base-invalid`` self-healing
+    decision. An explicit check_bases overrides the default (self-test uses
+    this to prove both modes regardless of the default).
     """
+    if check_bases is None:
+        check_bases = check_hashes
     data, warning = load_map(path)
     if warning or not Path(path).is_file():
         raise SystemExit("map missing or invalid: " + str(warning))
@@ -280,6 +329,8 @@ def validate_map(path: str, repo_root: str | None = None, *, check_hashes: bool 
     hexd = set("0123456789abcdef")
     root = str(Path(repo_root).resolve()) if repo_root else str(Path(".").resolve())
     mismatches = []
+    bad_bases: list[tuple[str, str]] = []
+    base_cache: dict[str, bool] = {}
     for tf, e in data["test_files"].items():
         ok = (isinstance(e, dict) and set(e) == need
               and isinstance(e["platform_footprints"], dict) and isinstance(e["platform_ts"], dict)
@@ -289,10 +340,20 @@ def validate_map(path: str, repo_root: str | None = None, *, check_hashes: bool 
             raise SystemExit("bad entry: " + str(tf))
         if check_hashes and hash_test_file(root, tf) != e["test_file_hash"]:
             mismatches.append(str(tf))
+        if check_bases:
+            base = e["base_commit"]
+            if base not in base_cache:
+                base_cache[base] = base_commit_valid(base, root)
+            if not base_cache[base]:
+                bad_bases.append((str(tf), base))
     if mismatches:
         raise SystemExit("map hash mismatch (stale/emptied test file): "
                          + ", ".join(mismatches[:20])
                          + (" ..." if len(mismatches) > 20 else ""))
+    if bad_bases:
+        raise SystemExit("map base_commit missing or not an ancestor of HEAD: "
+                         + ", ".join(tf + "->" + base for tf, base in bad_bases[:20])
+                         + (" ..." if len(bad_bases) > 20 else ""))
     count = len(data["test_files"])
     if count < MIN_MAP_ENTRIES:
         raise SystemExit("map has too few entries: " + str(count)
@@ -467,8 +528,69 @@ def self_test() -> None:
                 p.rmdir()
         Path(d).rmdir()
 
-    # 6) real-artifact drift: validate the tracked map against current test files.
-    validate_map(DEFAULT_MAP_PATH)
+    # 6) real-artifact drift: validate the tracked map against current test
+    #    files. check_bases=False here: the tracked base is re-collected on the
+    #    target HEAD at final verification; base validity is covered in (7).
+    validate_map(DEFAULT_MAP_PATH, check_bases=False)
+
+    # 7) F1: base_commit must be a real commit object AND an ancestor of HEAD
+    #    when check_bases=True (explicit, independent of the None->check_hashes
+    #    default). check_bases=False skips ALL base git I/O (consumer guard:
+    #    base validity is owned by sel.decide's invalid_base_commits).
+    bdir = tempfile.mkdtemp(prefix="s3_base_", dir=tempfile.gettempdir())
+    try:
+        repo = str(Path(bdir))
+        _git_out(repo, "init", "-q")
+        _git_out(repo, "config", "user.email", "s3@test.local")
+        _git_out(repo, "config", "user.name", "s3")
+        (Path(repo) / "seed.txt").write_text("seed", encoding="utf-8")
+        _git_out(repo, "add", "seed.txt")
+        _git_out(repo, "commit", "-q", "-m", "base")
+        real_base = _git_out(repo, "rev-parse", "HEAD")
+        (Path(repo) / "seed.txt").write_text("seed2", encoding="utf-8")
+        _git_out(repo, "commit", "-q", "-am", "second")
+        # orphan: a valid commit object that is NOT an ancestor of HEAD.
+        empty_tree = _git_in(repo, b"", "hash-object", "-t", "tree", "-w", "--stdin")
+        orphan = _git_out(repo, "commit-tree", empty_tree, "-m", "orphan")
+        mp = Path(bdir) / "base_map.json"
+
+        def write_map(base: str) -> None:
+            entries = {}
+            for i in range(MIN_MAP_ENTRIES):
+                tf = "tests/unit/test_%d.py" % i
+                body = "body %d" % i
+                p = Path(repo) / tf
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(body, encoding="utf-8")
+                entries[tf] = {
+                    "platform_footprints": {}, "platform_ts": {},
+                    "base_commit": base,
+                    "test_file_hash": hashlib.sha256(body.encode()).hexdigest(),
+                }
+            mp.write_text(json.dumps({"schema_version": SCHEMA_VERSION,
+                                      "test_files": entries}), encoding="utf-8")
+
+        # valid base accepted with base checking explicitly on and off.
+        write_map(real_base)
+        assert validate_map(str(mp), repo, check_bases=True) == MIN_MAP_ENTRIES
+        assert validate_map(str(mp), repo, check_bases=False) == MIN_MAP_ENTRIES
+        # bad bases MUST be rejected with check_bases=True in both hash modes
+        # (explicit, so base validation is proven regardless of the default).
+        for check_hashes in (True, False):
+            for label, bad in (("never-exists", "deadbeef" * 5), ("orphan", orphan)):
+                write_map(bad)
+                try:
+                    validate_map(str(mp), repo, check_hashes=check_hashes, check_bases=True)
+                    raise AssertionError(label + " base must be rejected")
+                except SystemExit as exc:
+                    assert "base_commit" in str(exc), label + ": " + str(exc)
+        # check_bases=False skips all base git I/O: a bad base is accepted
+        # (hashes still match), since decide() owns base/hash validity here.
+        write_map(orphan)
+        assert validate_map(str(mp), repo, check_bases=False) == MIN_MAP_ENTRIES
+    finally:
+        shutil.rmtree(bdir, ignore_errors=True)
+
     print("[ok] self-test passed")
 
 

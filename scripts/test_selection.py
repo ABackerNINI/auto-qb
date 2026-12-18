@@ -49,7 +49,9 @@ D3 FOUR FALLBACKS
     ``.pytest_cache/v/cache/lastfailed`` map to test files and are force-selected.
 (2) map missing / corrupt / schema mismatch -> fail-closed FULL run.
 (3) explicit ``--force`` -> FULL run (bypasses selection).
-(4) any platform timestamp older than 7 days -> upgrade to a COLLECTION run.
+(4) the CURRENT platform's timestamp older than 7 days -> COLLECTION run;
+    missing current-platform data -> force-include that test file (fail-closed,
+    no global collect). Each platform's clock is independent (D6 / F3).
 
 Self-test:  .venv/Scripts/python.exe scripts/test_selection.py --self-test
 """
@@ -262,6 +264,33 @@ def git_changed_files(repo_root: str, base_commits: list[str]) -> set[str]:
     return changed
 
 
+def _git_ok(cmd: list[str], repo_root: str) -> bool:
+    """True only when git exits 0; any error (bad object / non-repo) is False."""
+    try:
+        out = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+        return out.returncode == 0
+    except Exception:  # noqa: BLE001 - absent/broken git => invalid base (fail closed)
+        return False
+
+
+def invalid_base_commits(repo_root: str, bases: list[str]) -> list[str]:
+    """F1: bases that are NOT a real commit object AND ancestor of HEAD.
+
+    A base from another clone/branch makes ``git diff`` fail forever, pinning
+    production in ``full/git-diff-failed`` with zero selection benefit. Such a
+    base cannot form a valid D9 window, so decide() fails closed toward a
+    COLLECTION round (never a silent skip, never a selective decision).
+    """
+    return [
+        base for base in bases
+        if not (
+            _git_ok(["git", "cat-file", "-e", base + "^{commit}"], repo_root)
+            and _git_ok(["git", "merge-base", "--is-ancestor", base, "HEAD"], repo_root)
+        )
+    ]
+
+
 def collect_universe(repo_root: str) -> set[str]:
     """All pytest test files under tests/ (repo-relative POSIX), for fail-closed."""
     tests_dir = Path(repo_root) / "tests"
@@ -298,10 +327,15 @@ def full_with(reason: str, changed: set[str] | None = None, **extra) -> dict:
 
 def _select_from_window(map_data: dict, repo_root: str, changed: set[str],
                         *, lastfailed_path: str | None,
-                        universe: list[str] | set[str] | None) -> dict:
+                        universe: list[str] | set[str] | None,
+                        force_select: set[str] | None = None) -> dict:
     lf = load_lastfailed_test_files(lastfailed_path) if lastfailed_path else set()
     if lf is None:
         return full_with("lastfailed-corrupt", changed)
+    # F3/D6: entries with no data for the CURRENT platform are force-included
+    # per-file (fail-closed) rather than dragging the whole run into a collect
+    # round. Normalize once so callers may pass raw map keys.
+    force_select = {normalize_path(t) for t in (force_select or set())}
     entries = map_data["test_files"]
     selected: list[str] = []
     skipped: list[str] = []
@@ -326,6 +360,8 @@ def _select_from_window(map_data: dict, repo_root: str, changed: set[str],
             why.append("hash-mismatch")
         if tf_norm in lf:
             why.append("last-failed")
+        if tf_norm in force_select:
+            why.append("missing-current-platform-ts")
         if why:
             selected.append(tf)
             reasons[tf] = why
@@ -414,31 +450,63 @@ def decide(
     if changed_override is not None:
         changed = {normalize_path(c) for c in changed_override}
     else:
+        # F1: a base that is absent from this repo (or not an ancestor of HEAD)
+        # cannot form a valid diff window. Pre-check BEFORE git_changed_files so
+        # the specific invalid-base case upgrades to a COLLECTION round with a
+        # directive instead of being pinned in full/git-diff-failed forever.
+        # Any other git error still falls through to full_with('git-diff-failed').
         try:
-            changed = git_changed_files(repo_root, base_commits_of(map_data))
+            bases = base_commits_of(map_data)
+            invalid = invalid_base_commits(repo_root, bases)
+        except Exception as exc:  # noqa: BLE001 - fail closed
+            return full_with("git-diff-failed", error=str(exc))
+        if invalid:
+            directive = (
+                "[test-selection] invalid base_commit(s): "
+                + ", ".join(invalid[:5])
+                + "; missing from this repo or not ancestors of HEAD. Run the "
+                + "FULL collection round (--cov-context=test), then "
+                + "collect_test_selection_map.py to refresh the map with a valid base."
+            )
+            return {
+                "mode": "collect",
+                "enabled": True,
+                "force": False,
+                "reason": "base-invalid",
+                "selected": [],
+                "skipped": [],
+                "skipped_count": 0,
+                "changed": [],
+                "base_invalid": invalid,
+                "directive": directive,
+                "drop_baseline_slice": False,
+            }
+        try:
+            changed = git_changed_files(repo_root, bases)
         except Exception as exc:  # noqa: BLE001 - fail closed
             return full_with("git-diff-failed", error=str(exc))
 
-    # D3 fallback 4 + F1: the CURRENT platform must carry a fresh timestamp.
-    # S3 may ship a win32-only map; evaluating it on linux with only a win32
-    # freshness gate would select against win32-only footprints, so a
-    # linux-only src change could be silently skipped (漏跑, D6/D10). A
-    # missing/unparseable current-platform ts is treated as stale -> upgrade
-    # to a COLLECTION round (always safe), never a silent skip. Footprints of
-    # ALL platforms are still unioned downstream (D6).
+    # D3 fallback 4 + F3/D6: ONLY the CURRENT platform's clock governs
+    # freshness; another platform's ts must never couple this platform into a
+    # collect round (each platform collects independently, 互不代跑).
+    #   - current-platform ts expired/unparseable -> collect round (D3 intact);
+    #   - NO current-platform data at all -> do NOT globally upgrade; instead
+    #     force-include that test file in the selective result (fail-closed:
+    #     run it, never skip it).
+    # Footprints of ALL platforms are still unioned downstream (D6).
     cur_platform = platform or current_platform()
     stale: list[str] = []
+    force_select: set[str] = set()
     now = now or datetime.now(timezone.utc)
-    for entry in map_data["test_files"].values():
+    for tf, entry in map_data["test_files"].items():
         pts = entry.get("platform_ts")
         if not isinstance(pts, dict):  # defensive; validate_entries already guards
             continue
-        cur_ts = pts.get(cur_platform)
-        if cur_platform not in pts or is_stale_ts(cur_ts, now):
+        if cur_platform not in pts:
+            force_select.add(tf)
+            continue
+        if is_stale_ts(pts.get(cur_platform), now):
             stale.append(cur_platform + ":<current-platform>")
-        for plat, ts in pts.items():
-            if is_stale_ts(ts, now):
-                stale.append(str(plat) + ":" + str(ts))
     if stale:
         directive = (
             "[test-selection] 7-day collection window expired for "
@@ -464,6 +532,7 @@ def decide(
     return _select_from_window(
         map_data, repo_root, changed,
         lastfailed_path=lastfailed_path, universe=universe,
+        force_select=force_select,
     )
 
 
@@ -537,6 +606,14 @@ FRESH_TS = "2026-12-17T00:00:00Z"
 
 def _git(repo: str, *args: str) -> str:
     out = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace")
+    if out.returncode != 0:
+        raise RuntimeError("git " + " ".join(args) + ": " + out.stderr)
+    return out.stdout.strip()
+
+
+def _git_in(repo: str, data: bytes, *args: str) -> str:
+    out = subprocess.run(["git", "-C", repo, *args], input=data, capture_output=True,
                          encoding="utf-8", errors="replace")
     if out.returncode != 0:
         raise RuntimeError("git " + " ".join(args) + ": " + out.stderr)
@@ -699,18 +776,28 @@ def _check_decl() -> None:
 
 
 def _check_current_platform_gate() -> None:
-    # F1: a win32-only map evaluated as linux must fail closed to collect.
-    entry = _mk_entry({"win32": ["src/w.py"]}, {"win32": FRESH_TS}, "base", "x")
-    m = {"schema_version": SCHEMA_VERSION, "test_files": {"tests/unit/test_g.py": entry}}
-    d = decide(m, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
-               platform="linux", changed_override=[])
-    assert d["mode"] == "collect", "win32-only map on linux must NOT select (missing current ts)"
-    # unparseable current-platform ts also upgrades to collect.
-    bad = _mk_entry({"win32": []}, {"linux": "not-a-timestamp"}, "base", "x")
-    m2 = {"schema_version": SCHEMA_VERSION, "test_files": {"tests/unit/test_g2.py": bad}}
-    d2 = decide(m2, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
-                platform="linux", changed_override=[])
-    assert d2["mode"] == "collect", "unparseable current-platform ts must fail closed to collect"
+    # F3/D6: a win32-only map evaluated as linux has NO linux footprint data;
+    # per plan direction it is force-included per file (fail-closed run), NOT a
+    # global collect round. An unparseable CURRENT-platform ts still collects.
+    gdir = tempfile.mkdtemp(prefix="s4_curplat_", dir=tempfile.gettempdir())
+    try:
+        tf = "tests/unit/test_g.py"
+        p = Path(gdir) / tf
+        p.parent.mkdir(parents=True)
+        p.write_text("body", encoding="utf-8")
+        digest = hashlib.sha256(b"body").hexdigest()
+        entry = _mk_entry({"win32": ["src/w.py"]}, {"win32": FRESH_TS}, "base", digest)
+        m = {"schema_version": SCHEMA_VERSION, "test_files": {tf: entry}}
+        d = decide(m, gdir, enabled=True, now=TEST_NOW, platform="linux", changed_override=[])
+        assert d["mode"] == "selective", "missing current-platform ts must not force global collect"
+        assert tf in d["selected"], "missing current-platform ts must fail-closed include the file"
+        assert "missing-current-platform-ts" in d["reasons"][tf]
+        bad = _mk_entry({"win32": []}, {"linux": "not-a-timestamp"}, "base", digest)
+        m2 = {"schema_version": SCHEMA_VERSION, "test_files": {tf: bad}}
+        d2 = decide(m2, gdir, enabled=True, now=TEST_NOW, platform="linux", changed_override=[])
+        assert d2["mode"] == "collect", "unparseable current-platform ts must fail closed to collect"
+    finally:
+        shutil.rmtree(gdir, ignore_errors=True)
 
 
 def _check_universe_fail_closed() -> None:
@@ -758,7 +845,7 @@ def _check_fail_closed_table() -> None:
              "full", "map-invalid"),
             ("platform_ts-not-dict", bad_map, {}, "full", "map-invalid"),
             ("partial-platform_ts", good_map, {"platform": "linux"},
-             "collect", "stale-collection"),
+             "selective", "footprint-window"),  # F3: no global collect; per-file fail-closed
         ]
         for label, m, extra, want_mode, want_reason in cases:
             kw = {"platform": TEST_PLATFORM}
@@ -777,6 +864,100 @@ def _check_base_commits_union() -> None:
     e2 = _mk_entry({}, {"win32": FRESH_TS}, "bbb", "x")
     m = {"schema_version": SCHEMA_VERSION, "test_files": {"a": e1, "b": e2}}
     assert base_commits_of(m) == ["aaa", "bbb"]
+
+
+def _check_invalid_base() -> None:
+    # F1: a base_commit that is not a real object, or not an ancestor of HEAD,
+    # must fail closed toward a COLLECTION round with a directive — never
+    # full/git-diff-failed, never a selective decision on an invalid base.
+    gdir = tempfile.mkdtemp(prefix="s4_base_", dir=tempfile.gettempdir())
+    try:
+        repo = str(Path(gdir))
+        _git(repo, "init", "-q")
+        _git(repo, "config", "user.email", "s4@test.local")
+        _git(repo, "config", "user.name", "s4")
+        (Path(repo) / "seed.txt").write_text("seed", encoding="utf-8")
+        _git(repo, "add", "seed.txt")
+        _git(repo, "commit", "-q", "-m", "base")
+        real_base = _git(repo, "rev-parse", "HEAD")
+        (Path(repo) / "seed.txt").write_text("seed2", encoding="utf-8")
+        _git(repo, "commit", "-q", "-am", "second")
+        # orphan: a valid commit object that is NOT an ancestor of HEAD.
+        empty_tree = _git_in(repo, b"", "hash-object", "-t", "tree", "-w", "--stdin")
+        orphan = _git(repo, "commit-tree", empty_tree, "-m", "orphan")
+
+        tf = "tests/unit/test_base.py"
+        p = Path(repo) / tf
+        p.parent.mkdir(parents=True)
+        p.write_text("body", encoding="utf-8")
+        digest = hashlib.sha256(b"body").hexdigest()
+
+        def decide_with_base(base: str) -> dict:
+            e = _mk_entry({"win32": ["src/a.py"]}, {"win32": FRESH_TS}, base, digest)
+            m = {"schema_version": SCHEMA_VERSION, "test_files": {tf: e}}
+            # No changed_override -> real git window path where the pre-check runs.
+            return decide(m, repo, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM)
+
+        # (a) never-exists base (random 40-hex sha).
+        d1 = decide_with_base("deadbeef" * 5)
+        assert d1["mode"] == "collect" and d1["reason"] == "base-invalid", str(d1)
+        assert d1["directive"] and "collect" in d1["directive"].lower()
+        assert not d1["selected"], "invalid base must never yield a selective decision"
+        # (b) orphan base: real commit object, but not an ancestor of HEAD.
+        d2 = decide_with_base(orphan)
+        assert d2["mode"] == "collect" and d2["reason"] == "base-invalid", str(d2)
+        assert orphan in d2["base_invalid"]
+        # (c) valid ancestor base -> window is computed, selection proceeds.
+        d3 = decide_with_base(real_base)
+        assert d3["mode"] == "selective", str(d3)
+    finally:
+        shutil.rmtree(gdir, ignore_errors=True)
+
+
+def _check_cross_platform_stale() -> None:
+    # F3/D6: only the CURRENT platform's ts governs freshness; other platforms'
+    # ts must not couple this platform into a collect round (互不代跑).
+    cdir = tempfile.mkdtemp(prefix="s4_xplat_", dir=tempfile.gettempdir())
+    try:
+        tf = "tests/unit/test_xplat.py"
+        p = Path(cdir) / tf
+        p.parent.mkdir(parents=True)
+        p.write_text("body", encoding="utf-8")
+        digest = hashlib.sha256(b"body").hexdigest()
+        old = "2026-12-09T00:00:00Z"  # 8 days before TEST_NOW
+
+        def mk(fp: dict, ts: dict) -> dict:
+            return {"schema_version": SCHEMA_VERSION,
+                    "test_files": {tf: _mk_entry(fp, ts, "base", digest)}}
+
+        def run(m: dict, plat: str) -> dict:
+            return decide(m, cdir, enabled=True, now=TEST_NOW,
+                          platform=plat, changed_override=[])
+
+        # (i) win32-only FRESH entry evaluated on linux -> include the file,
+        # never a global collect (missing current-platform data).
+        d1 = run(mk({"win32": ["src/w.py"]}, {"win32": FRESH_TS}), "linux")
+        assert d1["mode"] == "selective", "win32-only fresh entry must not collect on linux"
+        assert tf in d1["selected"], "missing current-platform data must fail-closed include the file"
+        assert "missing-current-platform-ts" in d1["reasons"][tf]
+        # (ii) both platforms fresh -> selective on either platform.
+        both = mk({"win32": ["src/w.py"], "linux": ["src/l.py"]},
+                  {"win32": FRESH_TS, "linux": FRESH_TS})
+        for plat in ("win32", "linux"):
+            assert run(both, plat)["mode"] == "selective", plat + " fresh ts must not collect"
+        # (ii-b) OTHER platform expired but CURRENT fresh -> still selective.
+        other_old = mk({"win32": ["src/w.py"], "linux": ["src/l.py"]},
+                       {"win32": old, "linux": FRESH_TS})
+        assert run(other_old, "linux")["mode"] == "selective", \
+            "another platform's expired ts must not couple linux into collect"
+        # (iii) CURRENT platform ts expired -> collect (D3 fallback intact).
+        cur_old = mk({"win32": ["src/w.py"], "linux": ["src/l.py"]},
+                     {"win32": FRESH_TS, "linux": old})
+        d3 = run(cur_old, "linux")
+        assert d3["mode"] == "collect" and d3["reason"] == "stale-collection", \
+            "expired current-platform ts must still upgrade to collection"
+    finally:
+        shutil.rmtree(cdir, ignore_errors=True)
 
 
 def _check_bonus() -> None:
@@ -805,6 +986,8 @@ EXTRA_CHECKS = [
     ("universe fail-closed (F6)", _check_universe_fail_closed),
     ("fail-closed table (F10)", _check_fail_closed_table),
     ("base_commits union (F10)", _check_base_commits_union),
+    ("invalid base fail-closed (F1)", _check_invalid_base),
+    ("cross-platform stale (F3)", _check_cross_platform_stale),
 ]
 
 
@@ -815,7 +998,7 @@ def self_test() -> None:
     for _name, check in REQUIRED_CHECKS + EXTRA_CHECKS:
         check()
     _check_bonus()
-    print("[ok] self-test passed (7 required + fail-closed/poka-yoke + F1/F6/F10 extras)")
+    print("[ok] self-test passed (7 required + fail-closed/poka-yoke + F1/F3/F6/F10 extras)")
 
 
 def main(argv: list[str] | None = None) -> int:
