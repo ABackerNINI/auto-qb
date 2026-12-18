@@ -9,6 +9,9 @@
    键 <= 128 字符、值 <= 1024 字符、序列化后总大小 <= MAX_MARKER_BYTES, 收集端与校验端共用常量。
  - S3 最小扩展(可选, 不改变 S1 兼容): wait_seconds(>=0 有限数值, 客户端等待时间块秒数, 缺省 0)
    与 detach(bool, 缺省 False: 提交后立即返回不等时间块)。老请求不带这两个字段照旧可解析。
+ - S4 控制面扩展(可选, 不改变 S1/S3 兼容): 带 `op` 字段(缺省 submit)的非转发控制请求,
+   复用同一命名管道/帧格式; 支持 op = status / queue / job.{list,status,log,cancel} /
+   session.{ensure,list,end}, 解析为 HostControlRequest, 由 HostService.handle 路由。
 """
 from __future__ import annotations
 
@@ -36,8 +39,33 @@ HOST_INSTALL_HINT = "commands run host.install"
 HOST_LOG_HINT = r"%LOCALAPPDATA%\doubao-host\logs"
 
 _TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./\-]{0,199}$")
+SUBMIT_OP = "submit"
+CONTROL_OPS = frozenset({
+    "status",
+    "queue",
+    "job.list",
+    "job.status",
+    "job.log",
+    "job.cancel",
+    "session.ensure",
+    "session.list",
+    "session.end",
+})
+_CONTROL_ALLOWED = {
+    "status": frozenset({"token"}),
+    "queue": frozenset({"token"}),
+    "job.list": frozenset({"token"}),
+    "job.status": frozenset({"token", "job", "last"}),
+    "job.log": frozenset({"token", "job", "last", "offset"}),
+    "job.cancel": frozenset({"token", "job", "last"}),
+    "session.ensure": frozenset({"root", "session_id", "clone_token"}),
+    "session.list": frozenset({"include_ended"}),
+    "session.end": frozenset({"session_id", "token"}),
+}
+MAX_CONTROL_JOB_LEN = 128
+MAX_CONTROL_OFFSET = 1 << 40
 _REQUEST_KEYS = {
-    "v", "token", "cwd", "task", "args", "caller_pid", "caller_created", "host_marker",
+    "v", "op", "token", "cwd", "task", "args", "caller_pid", "caller_created", "host_marker",
     "wait_seconds", "detach",
 }
 
@@ -92,11 +120,134 @@ class HostRequest:
         return out
 
 
+@dataclass(frozen=True)
+class HostControlRequest:
+    """S4 控制面请求(非转发): op 指定操作, 其余字段按 op 语义取用。"""
+
+    op: str
+    version: int = PROTOCOL_VERSION
+    token: str = ""
+    job: str = ""
+    last: bool = False
+    offset: int = 0
+    root: str = ""
+    session_id: str = ""
+    clone_token: str = ""
+    include_ended: bool = False
+
+    def to_dict(self) -> dict:
+        """原样输出非默认值字段(仅省略 False/0/空串), 不把非法真值强制成合法布尔绕过校验。"""
+        out = {"v": self.version, "op": self.op}
+        if self.token != "":
+            out["token"] = self.token
+        if self.job != "":
+            out["job"] = self.job
+        if self.last is not False:
+            out["last"] = self.last
+        if not (type(self.offset) is int and self.offset == 0):
+            out["offset"] = self.offset
+        if self.root != "":
+            out["root"] = self.root
+        if self.session_id != "":
+            out["session_id"] = self.session_id
+        if self.clone_token != "":
+            out["clone_token"] = self.clone_token
+        if self.include_ended is not False:
+            out["include_ended"] = self.include_ended
+        return out
+
+
 def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def parse_request(obj: object) -> HostRequest:
+def _require_line_str(value: object, what: str, max_len: int, *, required: bool = True) -> str:
+    if not required and (value is None or value == ""):
+        return ""
+    if not isinstance(value, str) or not value or len(value) > max_len or any(c in value for c in "\x00\r\n"):
+        raise ProtocolError("bad_request", f"{what} 必须是非空单行字符串(<= {max_len} 字符)")
+    return value
+
+
+def parse_control_request(obj: object) -> HostControlRequest:
+    """dict -> HostControlRequest; 校验 op 与对应字段, 不合法抛 ProtocolError(bad_request)。"""
+    if not isinstance(obj, dict):
+        raise ProtocolError("bad_request", "请求帧顶层必须是 JSON 对象")
+    version = obj.get("v", PROTOCOL_VERSION)
+    if not _is_int(version):
+        raise ProtocolError("bad_request", f"v 必须是整数: {version!r}")
+    if version != PROTOCOL_VERSION:
+        raise ProtocolError("unsupported_version", f"不支持的协议版本: {version}(当前 {PROTOCOL_VERSION})")
+    op = obj.get("op")
+    if not isinstance(op, str) or op not in CONTROL_OPS:
+        raise ProtocolError("bad_request", f"不支持的 op: {op!r}(允许: {', '.join(sorted(CONTROL_OPS))})")
+    unknown = sorted(set(obj) - {"v", "op"} - _CONTROL_ALLOWED[op])
+    if unknown:
+        raise ProtocolError("bad_request", f"{op} 请求含未知字段: {', '.join(unknown)}")
+
+    token = ""
+    job = ""
+    last = False
+    offset = 0
+    root = ""
+    session_id = ""
+    clone_token = ""
+    include_ended = False
+
+    if op in ("status", "queue") or op.startswith("job."):
+        token = _require_line_str(obj.get("token"), "token", 64)
+    if op in ("job.status", "job.log", "job.cancel"):
+        last = obj.get("last", False)
+        if not isinstance(last, bool):
+            raise ProtocolError("bad_request", "last 必须是布尔值")
+        raw_job = obj.get("job", "")
+        if raw_job is None:
+            raw_job = ""
+        if not isinstance(raw_job, str) or len(raw_job) > MAX_CONTROL_JOB_LEN or any(c in raw_job for c in "\x00\r\n"):
+            raise ProtocolError("bad_request", f"job 必须是单行字符串(<= {MAX_CONTROL_JOB_LEN} 字符)")
+        job = raw_job.strip()
+        if last and job:
+            raise ProtocolError("bad_request", "job 与 last 只能二选一")
+        if not last and not job:
+            raise ProtocolError("bad_request", "job 或 last 必填")
+    if op == "job.log":
+        offset = obj.get("offset", 0)
+        if not _is_int(offset) or offset < 0 or offset > MAX_CONTROL_OFFSET:
+            raise ProtocolError("bad_request", f"offset 必须是 0..{MAX_CONTROL_OFFSET} 的整数")
+    if op == "session.ensure":
+        root = _require_line_str(obj.get("root"), "root", 32767)
+        session_id = _require_line_str(obj.get("session_id"), "session_id", 256)
+        clone_token = _require_line_str(obj.get("clone_token"), "clone_token", 64, required=False)
+    if op == "session.list":
+        include_ended = obj.get("include_ended", False)
+        if not isinstance(include_ended, bool):
+            raise ProtocolError("bad_request", "include_ended 必须是布尔值")
+    if op == "session.end":
+        token = _require_line_str(obj.get("token"), "token", 64)
+        session_id = _require_line_str(obj.get("session_id"), "session_id", 256, required=False)
+
+    return HostControlRequest(
+        op=op,
+        version=version,
+        token=token,
+        job=job,
+        last=last,
+        offset=offset,
+        root=root,
+        session_id=session_id,
+        clone_token=clone_token,
+        include_ended=include_ended,
+    )
+
+
+def parse_request(obj: object) -> HostRequest | HostControlRequest:
+    """dict -> HostRequest(转发) 或 HostControlRequest(op 非 submit); 不合法抛 ProtocolError。"""
+    if isinstance(obj, dict) and "op" in obj and obj.get("op") != SUBMIT_OP:
+        return parse_control_request(obj)
+    return _parse_submit_request(obj)
+
+
+def _parse_submit_request(obj: object) -> HostRequest:
     """dict -> HostRequest; 任一项不合法抛 ProtocolError(bad_request / unsupported_version)。"""
     if not isinstance(obj, dict):
         raise ProtocolError("bad_request", "请求帧顶层必须是 JSON 对象")
@@ -105,6 +256,9 @@ def parse_request(obj: object) -> HostRequest:
         raise ProtocolError("bad_request", f"v 必须是整数: {version!r}")
     if version != PROTOCOL_VERSION:
         raise ProtocolError("unsupported_version", f"不支持的协议版本: {version}(当前 {PROTOCOL_VERSION})")
+    op = obj.get("op", SUBMIT_OP)
+    if op != SUBMIT_OP:
+        raise ProtocolError("bad_request", f"op 非法: {op!r}")
     unknown = sorted(set(obj) - _REQUEST_KEYS)
     if unknown:
         raise ProtocolError("bad_request", f"请求含未知字段: {', '.join(unknown)}")

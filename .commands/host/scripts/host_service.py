@@ -11,17 +11,23 @@
     * 失败/超时/中断/取消: ok=False code=status status=<同> job rc elapsed log_tail log_path
     * 拒绝/协议类错误: ok=False code=<bad_token|cwd_outside_session|recursion_blocked|...> message
  - 所有错误消息经 redact_credentials 脱敏, 不把 token 原值写进响应/作业记录。
+ - S4 控制面(HostControlRequest): status/queue/job.{list,status,log,cancel}/session.{ensure,list,end}
+   复用同一 service 与存储; 作业类操作严格按 token 对应会话隔离, 作业 id 精确命中才采用,
+   未命中只回当前会话内近似候选(最多 3 条, 不自动采用); 日志按 offset 分块返回全文。
 """
 from __future__ import annotations
 
+import codecs
 import math
 import os
 import time
 from pathlib import Path
 
+import host_ids
+import host_session
 from host_executor import TAIL_DEFAULT_LINES, tail_log
 from host_ids import IdentifierError
-from host_protocol import HostRequest, error_response, ok_response
+from host_protocol import HostControlRequest, HostRequest, PROTOCOL_VERSION, error_response, ok_response
 from host_queue import JobQueue, QueueError
 from host_state import (
     DEFAULT_CONCURRENCY,
@@ -30,12 +36,16 @@ from host_state import (
     JobStore,
     SessionStore,
     StateError,
+    default_data_dir,
     is_within_root,
     redact_credentials,
 )
 
 MAX_OUTPUT_BYTES = 128 * 1024
 MAX_TAIL_BYTES = 64 * 1024
+CONTROL_LOG_CHUNK_BYTES = 128 * 1024
+MAX_CANDIDATES = 3
+_TERMINAL = TERMINAL_STATUSES
 
 
 class HostService:
@@ -79,8 +89,17 @@ class HostService:
 
     # ------------------------------------------------------------------ 请求处理
 
-    def handle(self, request: HostRequest) -> dict:
+    def handle(self, request: HostRequest | HostControlRequest) -> dict:
         """单请求 -> 响应 dict(绝不抛异常, 异常统一转 internal_error 并脱敏)。"""
+        if isinstance(request, HostControlRequest):
+            try:
+                return self._handle_control(request)
+            except IdentifierError as exc:
+                return error_response("bad_token", redact_credentials(str(exc)))
+            except StateError as exc:
+                return error_response(exc.code, redact_credentials(str(exc)))
+            except Exception as exc:  # noqa: BLE001
+                return error_response("internal_error", redact_credentials(f"{type(exc).__name__}: {exc}"))
         if not isinstance(request, HostRequest):
             return error_response("bad_request", "请求对象非法")
         try:
@@ -93,6 +112,241 @@ class HostService:
             return error_response("bad_token", redact_credentials(str(exc)))
         except Exception as exc:  # noqa: BLE001
             return error_response("internal_error", redact_credentials(f"{type(exc).__name__}: {exc}"))
+
+    # ------------------------------------------------------------------ 控制面(S4)
+
+    @staticmethod
+    def _public_session(session: dict, *, include_token: bool = False) -> dict:
+        out = {
+            "id": str(session.get("id") or ""),
+            "root": str(session.get("root") or ""),
+            "created_at": session.get("created_at"),
+            "last_used_at": session.get("last_used_at"),
+            "ended_at": session.get("ended_at"),
+            "end_reason": session.get("end_reason"),
+        }
+        if include_token:
+            out["token"] = str(session.get("token") or "")
+        return out
+
+    def _job_summary(self, record: dict) -> dict:
+        status = str(record.get("status") or "running").lower()
+        return {
+            "id": str(record.get("id") or ""),
+            "session_id": str(record.get("session_id") or ""),
+            "root": str(record.get("root") or ""),
+            "cwd": str(record.get("cwd") or ""),
+            "task": str(record.get("task") or ""),
+            "args": list(record.get("args") or []),
+            "status": status,
+            "rc": record.get("rc"),
+            "timed_out": bool(record.get("timed_out")),
+            "created_at": record.get("created_at"),
+            "queued_at": record.get("queued_at"),
+            "started_at": record.get("started_at"),
+            "finished_at": record.get("finished_at"),
+            "elapsed": self._elapsed(record),
+            "log_path": record.get("log_path"),
+            "error": record.get("error"),
+        }
+
+    def _session_jobs(self, session_id: str) -> list[dict]:
+        return [r for r in self.store.list_jobs() if str(r.get("session_id") or "") == session_id]
+
+    def _session_queue_snapshot(self, session_jobs: list[dict]) -> dict:
+        """全局队列快照按当前会话过滤 id 与计数(跨会话作业 id 也不下发)。"""
+        snapshot = dict(self.queue.snapshot())
+        session_ids = {str(r.get("id")) for r in session_jobs if r.get("id")}
+        running = [jid for jid in snapshot.get("running", []) if jid in session_ids]
+        queued = [jid for jid in snapshot.get("queued", []) if jid in session_ids]
+        snapshot["running"] = running
+        snapshot["queued"] = queued
+        snapshot["running_count"] = len(running)
+        snapshot["queued_count"] = len(queued)
+        return snapshot
+
+    def _resolve_session_job(self, request: HostControlRequest, session_id: str):
+        """按当前会话解析 job 引用: --last 取最近一条, 否则精确命中才采用; 未命中回近似候选。"""
+        jobs = self._session_jobs(session_id)
+        if request.last:
+            if not jobs:
+                return None, []
+            jobs_sorted = sorted(jobs, key=lambda r: (float(r.get("created_at") or 0.0), str(r.get("id") or "")))
+            return jobs_sorted[-1], []
+        known = [str(r.get("id")) for r in jobs if isinstance(r.get("id"), str) and r.get("id")]
+        display, candidates = host_ids.resolve_job_id(request.job, known, limit=MAX_CANDIDATES)
+        if display is None:
+            return None, candidates
+        for record in jobs:
+            if record.get("id") == display:
+                return record, []
+        return None, candidates
+
+    @staticmethod
+    def _read_log_chunk(path: Path, offset: int, max_bytes: int = CONTROL_LOG_CHUNK_BYTES) -> dict:
+        """从 offset 读一块 UTF-8 日志; 块尾不切断多字节字符, 返回 next_offset/eof/size/content。
+
+        进度保证: max_bytes 不足以容纳一个多字节字符时, 自动补读到字符边界(至多 4 字节),
+        不把合法首字节误判为替换符; 非法字节序列按 replacement 推进。
+        """
+        size = path.stat().st_size
+        start = min(max(0, int(offset)), size)
+        if start >= size:
+            return {"content": "", "offset": size, "eof": True, "size": size}
+        want = max(1, int(max_bytes))
+        with path.open("rb") as handle:
+            handle.seek(start)
+            raw = handle.read(want)
+        at_eof = start + len(raw) >= size
+        if at_eof:
+            return {"content": raw.decode("utf-8", errors="replace"), "offset": start + len(raw), "eof": True, "size": size}
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        text = decoder.decode(raw, final=False)
+        pending = decoder.getstate()[0] or b""
+        consumed = len(raw) - len(pending)
+        if consumed <= 0:
+            # max_bytes 落在多字节字符中间: 补读到至多 4 字节以包含完整字符, 保证 offset 推进且不失真
+            with path.open("rb") as handle:
+                handle.seek(start)
+                raw = handle.read(max(len(raw), 4))
+            at_eof = start + len(raw) >= size
+            if at_eof:
+                return {"content": raw.decode("utf-8", errors="replace"), "offset": start + len(raw), "eof": True, "size": size}
+            decoder = codecs.getincrementaldecoder("utf-8")("replace")
+            text = decoder.decode(raw, final=False)
+            pending = decoder.getstate()[0] or b""
+            consumed = len(raw) - len(pending)
+            if consumed <= 0:
+                # 极端非法前缀(4 字节内仍无完整字符): 按 replace 消费整块, 保证单调推进
+                return {"content": raw.decode("utf-8", errors="replace"), "offset": start + len(raw), "eof": False, "size": size}
+        return {"content": text, "offset": start + consumed, "eof": False, "size": size}
+
+    def _handle_control(self, request: HostControlRequest) -> dict:
+        op = request.op
+        if op in ("status", "queue"):
+            # 会话隔离(F3): 状态/队列同样需 token, 作业详情与队列 id 仅按当前会话返回
+            session = self.sessions.resolve_token(request.token, touch=False)
+            sid = str(session["id"])
+            session_jobs = self._session_jobs(sid)
+            active_records = [r for r in session_jobs if r.get("status") not in _TERMINAL]
+            snapshot = self._session_queue_snapshot(session_jobs)
+            if op == "status":
+                active = [self._job_summary(r) for r in active_records]
+                return ok_response(
+                    "status",
+                    status="ok",
+                    protocol_version=PROTOCOL_VERSION,
+                    daemon_pid=os.getpid(),
+                    data_dir=str(self.data_dir if self.data_dir is not None else default_data_dir()),
+                    concurrency=snapshot.get("concurrency"),
+                    job_max_seconds=self.queue.job_max_seconds,
+                    queue=snapshot,
+                    active_jobs=active,
+                    jobs_total=len(session_jobs),
+                    sessions_active=len(self.sessions.list_sessions()),
+                )
+            active = [self._job_summary(r) for r in active_records]
+            active.sort(key=lambda r: (r["status"] != "running", float(r.get("created_at") or 0.0), r["id"]))
+            return ok_response("queue", queue=snapshot, jobs=active)
+        if op == "job.list":
+            session = self.sessions.resolve_token(request.token, touch=False)
+            sid = str(session["id"])
+            jobs = [self._job_summary(r) for r in self._session_jobs(sid)]
+            jobs.sort(key=lambda r: (float(r.get("created_at") or 0.0), r["id"]), reverse=True)
+            return ok_response("job.list", session=sid, jobs=jobs)
+        if op in ("job.status", "job.log", "job.cancel"):
+            session = self.sessions.resolve_token(request.token, touch=False)
+            sid = str(session["id"])
+            record, candidates = self._resolve_session_job(request, sid)
+            if record is None:
+                message = "当前会话没有作业" if request.last else f"作业不存在(当前会话): {request.job}"
+                return error_response(
+                    "job_not_found",
+                    message,
+                    candidates=list(candidates[:MAX_CANDIDATES]),
+                    session=sid,
+                )
+            job_id = str(record["id"])
+            if op == "job.status":
+                return ok_response("job.status", job=self._job_summary(record))
+            if op == "job.cancel":
+                cancelled = self.queue.cancel(job_id, session_id=sid)
+                if cancelled:
+                    refreshed = self.store.get_job(job_id) or record
+                    summary = self._job_summary(refreshed)
+                    return ok_response("cancelled", job=job_id, status="cancelled", job_info=summary)
+                refreshed = self.store.get_job(job_id) or record
+                status = str(refreshed.get("status") or "").lower()
+                return error_response(
+                    "not_cancellable",
+                    f"只能取消尚未开始的作业; 作业 {job_id} 当前状态: {status}",
+                    job=job_id,
+                    status=status,
+                    job_info=self._job_summary(refreshed),
+                )
+            # job.log: 按 offset 分块返回日志, 同时带作业状态供交互终端跟随
+            summary = self._job_summary(record)
+            content = ""
+            next_offset = int(request.offset or 0)
+            eof = True
+            size = 0
+            log_path = record.get("log_path")
+            if isinstance(log_path, str) and log_path:
+                try:
+                    path = Path(log_path)
+                    if path.is_file():
+                        chunk = self._read_log_chunk(path, next_offset, CONTROL_LOG_CHUNK_BYTES)
+                        content = chunk["content"]
+                        next_offset = chunk["offset"]
+                        eof = chunk["eof"]
+                        size = chunk["size"]
+                    else:
+                        next_offset = 0
+                except OSError:
+                    eof = True
+            return ok_response(
+                "job.log",
+                job=job_id,
+                status=summary["status"],
+                rc=summary["rc"],
+                elapsed=summary["elapsed"],
+                log_path=log_path if isinstance(log_path, str) else None,
+                content=content,
+                offset=next_offset,
+                eof=eof,
+                size=size,
+            )
+        if op == "session.ensure":
+            token = host_session.ensure_token(
+                request.root,
+                request.session_id,
+                data_dir=self.data_dir,
+                clone_token=request.clone_token or None,
+            )
+            record = self.sessions.resolve_token(token, touch=False)
+            info = self._public_session(record, include_token=True)
+            return ok_response("session.ensure", session=info["id"], token=info["token"], session_info=info)
+        if op == "session.list":
+            sessions = [self._public_session(s) for s in self.sessions.list_sessions(include_ended=request.include_ended)]
+            return ok_response("session.list", sessions=sessions)
+        if op == "session.end":
+            # F2: 必须持目标会话 token 才能吊销; 带 session_id 时校验与 token 归属一致(别名按主会话解析)
+            session = self.sessions.resolve_token(request.token, touch=False)
+            sid = str(session["id"])
+            requested_sid = sid
+            if request.session_id:
+                with self.sessions._lock.locked():
+                    registry = self.sessions._load()
+                    requested_sid = str(type(self.sessions)._resolve_alias(registry, request.session_id))
+            if request.session_id and requested_sid != sid:
+                return error_response(
+                    "session_mismatch",
+                    "session.end 的 token 与 session_id 不匹配, 拒绝跨会话吊销",
+                    session=request.session_id,
+                )
+            ended = self.sessions.end_session(sid, reason="cli")
+            return ok_response("session.end", session=sid, ended=ended)
+        return error_response("bad_request", f"不支持的 op: {op!r}")
 
     def _handle(self, request: HostRequest) -> dict:
         # D14 第二层兜底: 宿主标记非空或调用方位于在跑作业进程树 -> 当场拒绝, 不入队不等待

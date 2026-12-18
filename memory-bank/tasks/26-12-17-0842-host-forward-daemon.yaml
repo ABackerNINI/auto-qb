@@ -18,9 +18,9 @@ steps:
   evidence: 'S3 守护进程与队列落地: S3a 存储/队列/执行器 + S3b daemon 集成与客户端, 独立评审两轮 F1-F21 闭合, 随批入库'
   updated: 2026-12-18 15:48
 - id: s4-cli
-  state: open
-  evidence: ''
-  updated: 2026-12-17 08:42
+  state: done
+  evidence: 'S4 命令面与 CLI 落地: host.status/queue/job/session + 控制帧 + 跟随输出, 独立评审两轮 F1-F22 闭合, 随批入库'
+  updated: 2026-12-18 16:42
 - id: s5-install
   state: open
   evidence: ''
@@ -89,5 +89,15 @@ events:
   step: s3-daemon-queue
   from: open
   to: done
+- time: 2026-12-18 16:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4 命令面与 CLI 实施与评审收批: host.status/queue/job/session 控制帧与 CLI + 引擎交互跟随输出, 独立评审两轮 F1-F22 闭合(修 13 留痕 5), 相关测试全绿(见 kb.baseline)'
+- time: 2026-12-18 16:42
+  command: kb.step
+  step: s4-cli
+  from: open
+  to: done
 hold: ''
-checksum: cd77c2a1f9089ccff73607b0c3180d1d55fd388f6fb74473e7cb3c812a359ffd
+checksum: a84c14b545c9eab82bd69f0da096819486d66634e0d6b59d1bc3b26c7ac8ffe0

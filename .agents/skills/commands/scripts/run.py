@@ -635,6 +635,7 @@ HOST_MARKER_PREFIX = "DOUBAO_HOST_"  # 与 host_protocol.HOST_MARKER_PREFIX 同�
 HOST_SESSION_ENV = "MCP_VM_CONVERSATION_ID"
 HOST_WAIT_ENV = "AUTOQB_HOST_WAIT"  # 等待时间块秒数(可配), 显式传参 > 本环境变量 > 默认 240
 HOST_WAIT_DEFAULT = 240.0
+HOST_FOLLOW_POLL_SECONDS = 0.5
 HOST_FAIL_TAIL_LINES = 40
 HOST_LOG_HINT = r"%LOCALAPPDATA%\doubao-host\logs"
 _HOST_SCRIPTS_REL = Path(".commands") / "host" / "scripts"
@@ -1038,12 +1039,115 @@ def _host_render_response(task: C.Task, resp: dict) -> int:
     return 0
 
 
+def _host_is_interactive(stream=None) -> bool:
+    """交互终端判定: 显式 stream 查它; 否则 stdout/stderr 任一 TTY 视为人在看。"""
+    targets = (sys.stdout, sys.stderr) if stream is None else (stream,)
+    for target in targets:
+        try:
+            if bool(target.isatty()):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _host_follow(task: C.Task, root: Path, token: str, request: dict):
+    """交互终端默认跟随输出: detach 提交拿 job id 后经控制帧轮询 job.log 增量打印直至终态。
+
+    返回 int 退出码; host_client.control 不可用时返回 None(调用方回落到默认等待块路径)。
+    """
+    client = _host_load_module(root, "host_client.py")
+    control = getattr(client, "control", None) if client is not None else None
+    if not callable(control):
+        return None
+    resp = _host_submit_request(root, request, wait_seconds=0.0, detach=True)
+    if not isinstance(resp, dict):
+        print(f"[STOP] {task.id}: 宿主转发响应非法(非对象)")
+        return STOP
+    if resp.get("ok") is not True or not resp.get("job"):
+        return _host_render_response(task, resp)
+    job = str(resp["job"])
+    offset = 0
+    printed_any = False
+    last_elapsed = _host_elapsed(resp)
+    try:
+        while True:
+            log_resp = control("job.log", token=token, job=job, offset=offset)
+            if not isinstance(log_resp, dict):
+                print(f"[STOP] {task.id}: 宿主作业 {job} 日志响应非法(非对象)")
+                return STOP
+            if log_resp.get("ok") is not True:
+                code = str(log_resp.get("code") or "error")
+                msg = str(log_resp.get("message") or "拉取作业日志失败")
+                print(f"[STOP] {task.id}: 宿主作业 {job} 跟随输出失败({code}): {msg}")
+                return STOP
+            last_elapsed = _host_elapsed(log_resp)
+            content = log_resp.get("content")
+            if isinstance(content, str) and content:
+                sys.stdout.write(content)
+                sys.stdout.flush()
+                printed_any = True
+            prev_offset = offset
+            next_offset = log_resp.get("offset", offset)
+            if isinstance(next_offset, bool) or not isinstance(next_offset, int) or next_offset < offset:
+                next_offset = offset
+            offset = next_offset
+            status = str(log_resp.get("status") or "").lower()
+            eof = log_resp.get("eof", True) is True
+            if not eof:
+                # F4: 作业已完成/失败但日志跨多块时, 必须继续按 offset 拉取直至 eof=True 再结算
+                if offset > prev_offset or content:
+                    continue
+                time.sleep(HOST_FOLLOW_POLL_SECONDS)
+                continue
+            if status in _HOST_FAILED_STATUSES:
+                print(f"[FAIL] {task.id} (宿主作业 {job}, {status}, {last_elapsed:.1f}s)")
+                log_path = log_resp.get("log_path")
+                if isinstance(log_path, str) and log_path:
+                    print(f"  日志: {log_path}")
+                return FAILED
+            if status == "done":
+                rc_raw = log_resp.get("rc")
+                if rc_raw is None:
+                    rc = 0
+                elif isinstance(rc_raw, int) and not isinstance(rc_raw, bool):
+                    rc = rc_raw
+                else:
+                    rc = None
+                if rc is None:
+                    print(f"[STOP] {task.id}: 宿主作业 {job} 完成但 rc 非法({type(rc_raw).__name__})")
+                    return STOP
+                if rc != 0:
+                    print(f"[FAIL] {task.id} (宿主作业 {job}, done, {last_elapsed:.1f}s)")
+                    log_path = log_resp.get("log_path")
+                    if isinstance(log_path, str) and log_path:
+                        print(f"  日志: {log_path}")
+                    return FAILED
+                if not printed_any and not task.quiet_ok:
+                    print(f"[ok] {task.id} ({last_elapsed:.1f}s)")
+                return 0
+            time.sleep(HOST_FOLLOW_POLL_SECONDS)
+    except KeyboardInterrupt:
+        print(f"\nrunning job={job} elapsed={last_elapsed:.1f}s")
+        print(f"  拉取后续日志: commands run host.job -- log {job}")
+        return 0
+    except Exception as exc:  # noqa: BLE001
+        code = getattr(exc, "code", type(exc).__name__)
+        print(f"[STOP] {task.id}: 宿主作业 {job} 跟随输出中断({code}): {exc}")
+        print(f"  拉取后续日志: commands run host.job -- log {job}")
+        return STOP
+
+
 def _host_forward(task: C.Task, root: Path, extra: list[str], *, wait_override=None, detach: bool = False) -> int:
     """透明转发入口: daemon 不可用/被拒一律明确报错, 绝不回退本地直跑。"""
     try:
         wait_seconds = _host_wait_seconds(wait_override)
         token = _host_ensure_token(root)
         request = _host_build_request(root, task, extra, token)
+        if not detach and wait_override is None and _host_is_interactive():
+            followed = _host_follow(task, root, token, request)
+            if followed is not None:
+                return followed
         resp = _host_submit_request(root, request, wait_seconds=wait_seconds, detach=detach)
     except C.ConfigError as exc:
         print(str(exc))

@@ -173,18 +173,8 @@ def _roundtrip_until(proto, payload: dict, wait_seconds: float, poll: float) -> 
                 time.sleep(poll)
 
 
-def submit(request: dict, *, wait_seconds: float, detach: bool) -> dict:
-    """提交请求并返回 daemon 响应 dict(异常一律 HostClientError, 带机器可读 code)。"""
-    if not isinstance(request, dict):
-        raise HostClientError("bad_request", f"request 必须是 dict, 收到 {type(request).__name__}")
-    if not isinstance(detach, bool):
-        raise HostClientError("bad_request", f"detach 必须是布尔值: {detach!r}")
-    proto = _protocol()
-    wait = _validate_wait_seconds(proto, wait_seconds)
-    payload = dict(request)
-    payload["wait_seconds"] = wait
-    payload["detach"] = detach
-
+def _send_payload(proto, payload: dict, *, allow_start: bool = True) -> dict:
+    """发送一帧并返回响应: 首次重连 + 离线 schtasks 拉起一次 + 错误码映射(submit/control 共用)。"""
     try:
         return _roundtrip_with_retry(proto, payload, CONNECT_ATTEMPTS, CONNECT_RETRY_DELAY)
     except OSError as exc:
@@ -194,6 +184,8 @@ def submit(request: dict, *, wait_seconds: float, detach: bool) -> dict:
             raise HostClientError(exc.code, str(exc)) from exc
         offline = exc
 
+    if not allow_start:
+        raise HostClientError("pipe_unavailable", _offline_message(proto, f"守护进程未运行({offline})")) from offline
     # daemon 离线: 自动 schtasks /run 拉起一次再重试; 仍失败给出明确错误与指引(绝不静默回退)
     task_name = str(proto.SCHEDULED_TASK_NAME)
     if _try_start_task(task_name):
@@ -212,3 +204,38 @@ def submit(request: dict, *, wait_seconds: float, detach: bool) -> dict:
         "pipe_unavailable",
         _offline_message(proto, f"自动拉起计划任务 {task_name} 失败({offline})"),
     ) from offline
+
+
+def submit(request: dict, *, wait_seconds: float, detach: bool) -> dict:
+    """提交请求并返回 daemon 响应 dict(异常一律 HostClientError, 带机器可读 code)。"""
+    if not isinstance(request, dict):
+        raise HostClientError("bad_request", f"request 必须是 dict, 收到 {type(request).__name__}")
+    if not isinstance(detach, bool):
+        raise HostClientError("bad_request", f"detach 必须是布尔值: {detach!r}")
+    proto = _protocol()
+    wait = _validate_wait_seconds(proto, wait_seconds)
+    payload = dict(request)
+    payload["wait_seconds"] = wait
+    payload["detach"] = detach
+    return _send_payload(proto, payload)
+
+
+def control(op: str, *, allow_start: bool = True, **fields) -> dict:
+    """S4 控制面请求(status/queue/job.*/session.*): 同一管道/重连/拉起/错误映射。
+
+    先按协议校验构造/校验请求帧(非法字段本地即报 HostClientError bad_request), 再发送。
+    allow_start=False 时 daemon 离线不尝试 schtasks 拉起(供可本地降级的会话管理命令使用)。
+    """
+    if not isinstance(op, str) or not op:
+        raise HostClientError("bad_request", f"op 非法: {op!r}")
+    if not isinstance(allow_start, bool):
+        raise HostClientError("bad_request", f"allow_start 必须是布尔值: {allow_start!r}")
+    proto = _protocol()
+    try:
+        request = proto.HostControlRequest(op=op, **fields)
+        parsed = proto.parse_control_request(request.to_dict())
+    except proto.ProtocolError as exc:
+        raise HostClientError(exc.code, str(exc)) from exc
+    except TypeError as exc:
+        raise HostClientError("bad_request", f"控制请求字段非法: {exc}") from exc
+    return _send_payload(proto, parsed.to_dict(), allow_start=allow_start)

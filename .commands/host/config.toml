@@ -3,3 +3,31 @@ tier = 2
 name      = "host"
 when      = "宿主转发守护进程: 协议标识 / 状态 / 队列 / 作业 / 会话"
 confirmed = true
+
+[tasks."host.status"]
+script  = "host_cli.py"
+args    = ["status"]
+timeout = 60
+when    = "查看宿主转发守护进程状态(管道/协议/队列/会话)"
+
+[tasks."host.queue"]
+script  = "host_cli.py"
+args    = ["queue"]
+timeout = 60
+when    = "查看宿主转发全局 FIFO 队列与活动作业"
+
+[tasks."host.job"]
+family  = true
+script  = "host_cli.py"
+args    = ["job"]
+timeout = 120
+when    = "宿主作业一族(list/log/cancel): 子命令写在 -- 之后第一位"
+note    = "用法: commands run host.job -- list [--last] | log <作业id> [--last] | cancel <作业id> [--last]; 作业 id 仅当前会话精确解析, 未命中只列近似候选(最多 3 条, 不自动采用)"
+
+[tasks."host.session"]
+family  = true
+script  = "host_cli.py"
+args    = ["session"]
+timeout = 60
+when    = "宿主机会话一族(ensure/list/end): 子命令写在 -- 之后第一位"
+note    = "用法: commands run host.session -- ensure | list [--all] | end [会话标识或token]; 会话标识取 MCP_VM_CONVERSATION_ID, 无标识时兜底 clone 内 .commands/host/session.token"
