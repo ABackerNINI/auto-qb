@@ -16,6 +16,7 @@
 - test_cli_status_queue_render                   host.status/host.queue 携带当前会话 token 与输出关键字段; 无 token 直接失败
 - test_cli_job_list_log_cancel_and_candidates   host.job list(--last)/log(分块/--last)/cancel; 候选最多 3 条; 报错指引
 - test_cli_session_pipe_first_and_local_fallback host.session ensure/list/end 优先管道, 离线回落本地; clone token 兜底与清理
+- test_current_session_id_multi_harness           current_session_id 多 harness 候选优先级: 豆包 MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺失返回空串
 - test_cli_session_end_pipe_online_and_targets   F13 在线 session.end: token/session_id/env 目标, 旧 token 失效, clone token 清理
 - test_cli_session_end_resolves_aliases          F20 别名会话经 host.session end(在线+离线, 无参+显式)解析主会话并吊销
 - test_clone_token_concurrent_and_conflict_rotation F14 并发 ensure_clone_token_file 共享 token; F1 跨根冲突轮换覆盖
@@ -793,6 +794,36 @@ class CliTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("需要作业 id 或 --last", out)
 
+    def test_current_session_id_multi_harness(self):
+        import host_session as hsess
+
+        # 豆包沙箱标识优先(既有行为保持不变)
+        self.assertEqual(
+            hsess.current_session_id({"MCP_VM_CONVERSATION_ID": "conv-doubao", "CODEBUDDY_SESSION_ID": "conv-wb"}),
+            "conv-doubao",
+        )
+        # 仅 WorkBuddy 注入时命中其次候选(本改动核心: 走主路径而非 clone token 兜底)
+        self.assertEqual(
+            hsess.current_session_id({"CODEBUDDY_SESSION_ID": "73430ab3-fd32-47a6-8f8d-1f99486b4e97"}),
+            "73430ab3-fd32-47a6-8f8d-1f99486b4e97",
+        )
+        # 首选为空/空白时跳过, 取次选(空串值不算有效标识)
+        self.assertEqual(
+            hsess.current_session_id({"MCP_VM_CONVERSATION_ID": "  ", "CODEBUDDY_SESSION_ID": "conv-wb"}),
+            "conv-wb",
+        )
+        # 两端都缺或都空 -> 空串, 由 ensure_current_session 走 clone token 兜底
+        self.assertEqual(hsess.current_session_id({}), "")
+        self.assertEqual(
+            hsess.current_session_id({"MCP_VM_CONVERSATION_ID": "", "CODEBUDDY_SESSION_ID": "  "}), ""
+        )
+        # ensure_current_session 用同一取值: WorkBuddy 标识落到主路径会话 id, 不建 clone token 文件
+        with mock.patch.dict(os.environ, {"CODEBUDDY_SESSION_ID": "conv-wb-main"}, clear=False):
+            os.environ.pop("MCP_VM_CONVERSATION_ID", None)
+            record = hsess.ensure_current_session(self.repo, data_dir=self.data)
+        self.assertEqual(record["id"], "conv-wb-main")
+        self.assertFalse((self.repo / hsess.SESSION_TOKEN_REL).exists(), "主路径命中不应建 clone token 文件")
+
     def test_cli_session_pipe_first_and_local_fallback(self):
         env = {
             "DOUBAO_HOST_DATA_DIR": str(self.data),
@@ -852,8 +883,10 @@ class CliTest(unittest.TestCase):
             self.assertIn("session=conv-cli", out)
 
             # 无 harness 会话标识: clone token 文件兜底 + end 后清理失效 token 文件
+            # 两个候选变量都要清: 测试环境可能注入 CODEBUDDY_SESSION_ID(WorkBuddy harness)
             with mock.patch.dict(os.environ, env, clear=False):
                 os.environ.pop("MCP_VM_CONVERSATION_ID", None)
+                os.environ.pop("CODEBUDDY_SESSION_ID", None)
                 with mock.patch.object(cli, "_control", return_value=offline):
                     rc, out = self.run_cli(cli.cmd_session_ensure)
                 self.assertEqual(rc, 0)
@@ -876,6 +909,7 @@ class CliTest(unittest.TestCase):
         with mock.patch.dict(os.environ, verbose_env, clear=False), \
                 mock.patch.object(cli, "_find_root", return_value=self.repo):
             os.environ.pop("MCP_VM_CONVERSATION_ID", None)
+            os.environ.pop("CODEBUDDY_SESSION_ID", None)
             service = hs.HostService(self.data, job_max_seconds=60)
             self.addCleanup(service.close)
 
@@ -932,6 +966,7 @@ class CliTest(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=False), \
                 mock.patch.object(cli, "_find_root", return_value=self.repo):
             os.environ.pop("MCP_VM_CONVERSATION_ID", None)
+            os.environ.pop("CODEBUDDY_SESSION_ID", None)
             service = hs.HostService(self.data, job_max_seconds=60)
             self.addCleanup(service.close)
             offline = {"ok": False, "code": "pipe_unavailable", "message": "offline"}
@@ -959,6 +994,7 @@ class CliTest(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=False), \
                 mock.patch.object(cli, "_find_root", return_value=self.repo):
             os.environ.pop("MCP_VM_CONVERSATION_ID", None)
+            os.environ.pop("CODEBUDDY_SESSION_ID", None)
             service2 = hs.HostService(self.data, job_max_seconds=60)
             self.addCleanup(service2.close)
             parent2 = service2.sessions.ensure_session(self.repo, "conv-alias-parent2")

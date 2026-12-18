@@ -1,0 +1,40 @@
+key: dev-host-session-multi-harness
+topic: dev-host-session-multi-harness
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-19 02:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '会话标识多harness映射: host_session.SESSION_ID_ENVS 与引擎 run.py.HOST_SESSION_ENVS 按优先级取 MCP_VM(豆包)→CODEBUDDY(WorkBuddy); 两处补测试与隔离; 重跑host.install部署运行时; 坑档回写第四类坑; 引擎62passed/host包274passed实机验证alias命中'
+- time: 2026-12-19 02:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'F4补充(验收漏检项修复): 现场发现daemon工作线程start失败时作业永久卡running占死并发槽;最小复现坐实host_queue._pump_locked的thread.start无异常保护;修为start失败同步落failed+释放槽+唤醒重泵,补故障注入测试test_pump_thread_start_failure_releases_slot;host包275passed;重跑host.install部署后daemon清僵死作业、正常转发15passed;验收报告26-12-19-0140补F4更正收窄原通过结论'
+- time: 2026-12-19 03:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审自查2行留痕: 评审首轮零发现(trailer基718994be05af)后仅追加坑档host-forward-daemon.yaml一条F4记录(纯文档留痕,非代码缺陷),增量2行≤100走自查闭合;重dispatch得新基43e3329589be/trailer自查2行。发现×修复对照表: 无新发现,2行即F4坑档补记本身,不影响可评逻辑。'
+- time: 2026-12-19 03:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'F4二轮补全: 首轮修复只包thread.start()漏构造阶段; 提交排队时再暴露GW3G构造失败卡死; 把Thread构造+入集合+start整段纳入try,补第2个故障注入用例test_pump_thread_ctor_failure_releases_slot; 两复现脚本验证两处异常面均落failed+清槽; host包276passed; 重install部署二次修复,daemon重启清GW3G/51BJ僵死作业; 报告F4与坑档补二轮说明'
+- time: 2026-12-19 04:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '重写验收报告26-12-19-0140: 删除此前无证据的两版原因推测(多实例并发抢CPU/线程内存见底),改以磁盘作业JSON+日志为准; 三现场作业如实分判(XF4A闸门测试失败rc=1/GW3G daemon_restart中断/CVZW形态相符但无日志根因未确证); F4定性为代码缺陷经故障注入确证已修、真实触发未确证; daemon全局单实例事实核实; kb.docmap/kb.check全绿'
+- time: 2026-12-19 05:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修提交闸门时序抖动: 两次 ship.commit 均被 .commands/host 真管道集成用例在全量 -n8 负载下拖过紧阈值(CVZW detach 2.29s>1.5s; KYGP detach 超时 + concurrent_wait 报 WinError 232, 两条单跑均 4.49s 通过)。查明项目既有结论: 根 addopts --dist load 下 xdist_group 标记不生效(tests/real/rm01_startup/conftest.py 明载), 故按同款 filelock 惯例新增 .commands/host/scripts/conftest.py, 仅对 RealPipeIntegrationTest 做跨 worker 串行(锁放系统 temp, 其余单测不锁)。--setup-show 确认 fixture 挂载; host 包 -n8 并发 276 passed/6 skipped 无回归。真闸门验证待跑。'
+hold: ''
+checksum: 36056c93d17d1bc4de019406a25cb7f896ba31942440c971c60e810c1e69e62d

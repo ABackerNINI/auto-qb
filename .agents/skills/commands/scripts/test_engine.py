@@ -63,6 +63,7 @@ test.pkg 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(
 - test_host_forward_failure_appends_log_tail      宿主作业失败 [FAIL] + 日志尾部 + 日志路径(无裸 rc)
 - test_host_forward_outer_skips_usage_and_inner_records  外层转发不落 usage; 内层带宿主标记本地执行照旧落一条
 - test_host_forward_missing_package_clear_error   host 包脚本缺失明确报错, 不建 token 文件不回退本地
+- test_host_session_id_multi_harness           _host_session_id 多 harness 候选: 豆包 MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺返回空串(与 host_session 同口径)
 - test_host_token_file_read_generate_and_session_priority  token: 会话标识优先(host_session.ensure_token), 兜底 session.token 读/生成/复用
 - test_host_cli_flags_via_main_forwarded         经 main 解析 task 前/后的 --detach / --host-wait 并透传进提交接缝
 - test_host_submit_fallback_pipe_unavailable     不替换 _host_submit_request: 真实兜底接线指向不存在管道 -> STOP + pipe_unavailable
@@ -888,6 +889,8 @@ def _clear_host_markers(monkeypatch) -> None:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
     monkeypatch.delenv(engine.HOST_SESSION_ENV, raising=False)
+    for key in engine.HOST_SESSION_ENVS[1:]:  # WorkBuddy 等其余候选: 用例不依赖运行机注入
+        monkeypatch.delenv(key, raising=False)
 
 
 def _real_tree_with_host(task_id: str) -> C.Tree:
@@ -1262,8 +1265,28 @@ def _host_token_test_root(base: Path) -> Path:
     return base
 
 
+def test_host_session_id_multi_harness(monkeypatch):
+    """多 harness 会话标识: 豆包 MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺空串。"""
+    # 豆包首选(既有行为不变)
+    assert engine._host_session_id({
+        "MCP_VM_CONVERSATION_ID": "conv-doubao", "CODEBUDDY_SESSION_ID": "conv-wb",
+    }) == "conv-doubao"
+    # 仅 WorkBuddy 注入: 命中其次候选(转发路径不再无脑走 clone token 兜底)
+    assert engine._host_session_id({
+        "CODEBUDDY_SESSION_ID": "73430ab3-fd32-47a6-8f8d-1f99486b4e97",
+    }) == "73430ab3-fd32-47a6-8f8d-1f99486b4e97"
+    # 首选空白跳过取次选; 两候选都空/都缺 -> 空串
+    assert engine._host_session_id({
+        "MCP_VM_CONVERSATION_ID": "  ", "CODEBUDDY_SESSION_ID": "conv-wb",
+    }) == "conv-wb"
+    assert engine._host_session_id({}) == ""
+    assert engine._host_session_id({
+        "MCP_VM_CONVERSATION_ID": "", "CODEBUDDY_SESSION_ID": "  ",
+    }) == ""
+
+
 def test_host_token_file_read_generate_and_session_priority(monkeypatch, tmp_path):
-    """会话 token: 有 MCP_VM_CONVERSATION_ID 时优先交给 host_session.ensure_token(S3 衔接);
+    """会话 token: 有 harness 会话标识(豆包/WorkBuddy)时优先交给 host_session.ensure_token(S3 衔接);
     缺省/无标识走 <clone>/.commands/host/session.token: 首次生成、合法复用、损坏重建。"""
     import shutil
 
@@ -1275,6 +1298,7 @@ def test_host_token_file_read_generate_and_session_priority(monkeypatch, tmp_pat
     host_ids = engine._host_load_module(tmp_path, "host_ids.py")
     assert host_ids is not None
     monkeypatch.delenv(engine.HOST_SESSION_ENV, raising=False)
+    monkeypatch.delenv("CODEBUDDY_SESSION_ID", raising=False)  # 期望走 token 文件兜底, 清掉其余候选
 
     token1 = engine._host_ensure_token(tmp_path)
     token_file = tmp_path / ".commands" / "host" / "session.token"

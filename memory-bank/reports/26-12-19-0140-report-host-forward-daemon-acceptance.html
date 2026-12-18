@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="host-forward-daemon-acceptance">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-19-0140">
-<meta name="doc-updated" content="26-12-19-0140">
+<meta name="doc-updated" content="26-12-19-0446">
 <meta name="doc-refs" content="">
 <meta name="doc-see" content="memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html, memory-bank/tasks/26-12-17-0842-host-forward-daemon.yaml">
 <style>
@@ -34,8 +34,6 @@
   body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
   ::-webkit-scrollbar-track { background: var(--bg); }
   ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
-  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
-     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
   .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
 
   .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
@@ -60,7 +58,6 @@
   th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
   td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
   td code, th code { white-space: nowrap; }
-  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
   @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
   .good { color: var(--ok); }
   .bad { color: var(--no); }
@@ -74,32 +71,47 @@
 
 <div class="kicker">REPORT · memory-bank · doc-topic: host-forward-daemon-acceptance</div>
 <h1>宿主转发守护进程实施验收报告</h1>
-<p class="lede">本篇只回答: 计划 26-12-17-0842（宿主转发守护进程，S0–S7）宣告 Done 之后，截至 2026-12-19 01:39，在当前 clone（wb-c1）与兄弟 clone（wb-c2）上到底能不能验收——机制是否真落地、重型全量是否真跑通、部署漂移是否已消解。快照冻结，不设 cap。</p>
+<p class="lede">本篇回答: 计划 26-12-17-0842（宿主转发守护进程，S0–S7）宣告 Done 之后，在当前 clone（wb-c1）与兄弟 clone（wb-c2）上机制是否真落地、重型全量是否真跑通、部署漂移是否消解，以及作业状态机的一处健壮性缺陷。初验快照 2026-12-19 01:39，现场作业记录补取至 04:45。所有结论以磁盘作业记录与现场日志为准，不采信事后推测。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-19-0140 · <b>doc-updated</b> 26-12-19-0140 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
-  <b>来源</b> 用户要求对 memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html 做测试验收，随后追加「跑两个 full、强制完整跑」，并授权就地修复 F1（重跑 host.install）与同步 wb-c2 做双 clone 联合测试，最后授权落盘报告并提交。验收起始 HEAD f6949b250（develop）；任务档案 memory-bank/tasks/26-12-17-0842-host-forward-daemon.yaml 状态 Done。
+  <b>doc-added</b> 26-12-19-0140 · <b>doc-updated</b> 26-12-19-0446 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户要求对 memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html 做测试验收，追加「跑两个 full、强制完整跑」，授权就地修复 F1 与同步 wb-c2 做双 clone 联合测试，授权落盘报告并提交。验收起始 HEAD f6949b250（develop）；任务档案 memory-bank/tasks/26-12-17-0842-host-forward-daemon.yaml 状态 Done。
 </div>
 
+<p class="aside"><b>重写说明</b>：本报告 04:46 整篇重写。此前版本把三件不同的现场作业混为一谈，并对卡死原因做了无证据推测（先归因「多实例并发抢 CPU/IO」，后改称「线程/内存见底」）——daemon 实为<b>全局单实例</b>，不存在多实例并发前提，两版推测均无现场支撑，已全部删除。现版本只陈述有作业记录/日志支持的事实，未确证项明确标注未确证。</p>
+
 <h2><span class="no">§01</span>结论</h2>
-<p><b>验收结论: <span class="good">通过</span></b>。机制在当前环境可用、可验收；本轮发现的唯一部署漂移（F1 runtime=outdated）已按用户授权就地修复并复验消解；用户追加的两轮强制全量在双 clone 串行跑完且全绿。</p>
-<p>验收分两段：第一段独立复验机制落地（代码/测试/端到端转发/文档口径），不只看任务档案自述；第二段按用户追加要求跑两轮 <code>test.full --force</code> 权威全量，并用 wb-c1 / wb-c2 两个 clone 验证守护进程全局队列的串行与会话隔离。修复 F1 与同步 wb-c2 均经用户显式授权，属红线内的例外放行；本轮未改任何源码。</p>
+<p><b>机制验收: <span class="good">通过</span></b>。转发链路、全局单实例串行、双 clone 会话隔离、两轮强制全量均有实测证据；部署漂移 F1 已按授权修复并复验消解。</p>
+<p><b>作业状态机: <span class="wr">代码缺陷已确证并修复，但真实卡死根因未确证</span></b>。<code>host_queue._pump_locked</code> 在线程构造/启动路径缺异常保护，故障注入可确证该缺陷会让作业永久卡 <code>running</code>、占死 <code>concurrency=1</code> 唯一槽（F4）；此缺陷已修复并补测试。但现场并无证据表明真实卡死由它触发——三个现场作业的失败原因分别是闸门测试失败、daemon 重启中断与一项形态相符但无日志可判定的运行中作业（见 §02 现场记录）。<b>不把代码缺陷被修复等同于真实故障已定位。</b></p>
+<p>验收分两段：第一段独立复验机制落地（代码/测试/端到端转发/文档口径），不只看任务档案自述；第二段按追加要求跑两轮 <code>test.full --force</code> 权威全量，并用 wb-c1 / wb-c2 验证守护进程全局队列的串行与会话隔离。修复 F1 与同步 wb-c2 均经显式授权；初验轮未改源码。</p>
+
 <table>
 <tr><th>编号</th><th>级别</th><th>发现 / 处置</th><th>影响</th><th>结论</th></tr>
-<tr><td><b>F1</b></td><td class="wr">中（已修复）</td><td>初验 <code>host.status</code> 报 <code>runtime=outdated</code> + 计划任务签名不一致：守护进程原装在兄弟 clone doubao-c1（计划任务 pythonw 指向其 .venv），R6 的 FileLock 竞态修复（commit <code>006dca7c4</code>）改了 <code>host_state.py</code>，但用户目录运行时仍停在旧版（哈希 f307a530… vs 源码 c91f4a86…）。按授权在 wb-c1 重跑 <code>commands run host.install</code></td><td>单作业能跑通（并发建锁竞态未触发），但 R6 修复在换 clone 后实际未部署，属「换 clone 漏做的一次性安装」，非实施缺陷</td><td class="good">已消解：runtime=current、签名告警消失、启动器纠正为当前 clone；源码与运行时哈希一致</td></tr>
-<tr><td><b>F2</b></td><td>低（留痕）</td><td><code>host.install</code> 告警：计划任务解释器位于 <code>.venv\Scripts\pythonw.exe</code>，<code>env.sync</code> 重建 venv 后可能失效</td><td>运维观察项，不阻断本次验收；wb-c2 已合入的 696d1f2e 正是补这类 console-script 自愈</td><td class="wr">纳入后续运维观察</td></tr>
+<tr><td><b>F1</b></td><td class="wr">中（已修复）</td><td>初验 <code>host.status</code> 报 <code>runtime=outdated</code> + 计划任务签名不一致：守护进程原装在兄弟 clone doubao-c1（计划任务 pythonw 指向其 .venv），R6 的 FileLock 竞态修复（commit <code>006dca7c4</code>）改了 <code>host_state.py</code>，用户目录运行时仍停在旧版（哈希 f307a530… vs 源码 c91f4a86…）。按授权在 wb-c1 重跑 <code>commands run host.install</code></td><td>单作业能跑通，但 R6 修复在换 clone 后实际未部署，属「换 clone 漏做的一次性安装」，非实施缺陷</td><td class="good">已消解：runtime=current、签名告警消失、启动器纠正为当前 clone；源码与运行时哈希一致</td></tr>
+<tr><td><b>F2</b></td><td>低（留痕）</td><td><code>host.install</code> 告警：计划任务解释器位于 <code>.venv\Scripts\pythonw.exe</code>，<code>env.sync</code> 重建 venv 后可能失效</td><td>运维观察项，不阻断验收；wb-c2 合入的 696d1f2e 补的正是这类 console-script 自愈</td><td class="wr">纳入后续运维观察</td></tr>
 <tr><td><b>F3</b></td><td>低（文档债务）</td><td><code>doc.caps</code> 报 3 项 cap 债务：<code>module-design-diagnosis/SKILL.md</code>、<code>doc-forms.md</code>、<code>testing/run.md</code>（8892 &gt; 8000）超上限</td><td>不拦提交；S7 改写后 run.md 膨胀所致</td><td class="wr">另开会话清理，不在本批范围</td></tr>
+<tr><td><b>F4</b></td><td class="no">高（代码缺陷已修复；真实触发未确证）</td><td><b>代码缺陷经故障注入确证</b>：<code>host_queue.py</code> 的 <code>_pump_locked</code> 写 <code>running</code>+<code>started_at</code>、加入 <code>_running</code> 后直接调用 <code>thread.start()</code>，无异常保护。故障注入证明 Thread <b>构造</b>或 <b>start</b> 任一处抛异常，执行体从未运行、其 <code>finally</code> 兜底永不触发，作业永久卡 <code>running</code>（pid/finished_at 空）、占死 <code>concurrency=1</code> 唯一槽，后续作业排队饿死</td><td>状态机在线程创建失败路径上不能自愈，属真实代码缺陷；初验未做故障注入故漏检。<b>但现场三个作业无一被证实由该缺陷触发（见现场记录），不宣称真实根因已定位</b></td><td class="good">已修复：Thread 构造 + 入集合 + start 整段纳入 try，任一处异常同步落 failed（error 经 redact_credentials 过滤）+ 释放槽 + notify_all 重泵；补两个故障注入测试（start 失败 / 构造失败）。二轮补记：首轮只包 <code>start()</code> 漏了构造阶段，二轮扩大 try 范围才闭合</td></tr>
 </table>
-<p><b>说明</b>：当前会话注入的 AGENTS.md 一度显示旧「非沙箱 shell」口径，磁盘上 S7 提交（25db6cf87）已改为守护进程口径，属换 clone 前的 IDE 缓存，非项目缺陷。</p>
 
-<h2><span class="no">§02</span>证据快照</h2>
+<h3>现场作业记录（磁盘 JSON + 日志，非推测）</h3>
+<p>daemon 作业存储 <code>%LOCALAPPDATA%/doubao-host/jobs/*.json</code> 与 <code>logs/*.log</code> 是本节的唯一事实来源。时间由记录内 epoch 换算（本机 UTC+8）。</p>
+<table>
+<tr><th>作业 id</th><th>任务</th><th>时间线</th><th>终态</th><th>pid / 日志</th><th>判读</th></tr>
+<tr><td><code>XF4A-VHPN</code></td><td>ship.commit</td><td>created 02:36:34 / started 02:42:13 / finished 02:54:10（elapsed 716.8s）</td><td class="bad">failed, rc=1, error=null</td><td>pid=2328 / 日志有内容</td><td>闸门 <code>test.pkg.scoped --full</code> 未过：日志显示 <code>test_host_executor.py::test_timeout_kills_process_tree</code> 报「子进程未在 10.0s 内写入 pid 文件」，1 failed / 1334 passed / 5 skipped / 130 subtests in 701.05s。<b>是测试失败，不是作业卡死</b></td></tr>
+<tr><td><code>GW3G-SNTF</code></td><td>test.pkg.scoped</td><td>created 03:21:35 / started 03:29:40 / finished 03:38:09</td><td class="wr">interrupted, error=<code>daemon_restart</code></td><td>pid=null / 日志无</td><td>03:38:09 正是为部署 F4 二次修复而重启 daemon 的时刻，该作业在重启中被中断，error 字段明确写 <code>daemon_restart</code>。<b>不是线程启动失败</b></td></tr>
+<tr><td><code>CVZW-9G3X</code></td><td>ship.commit</td><td>created/started 04:33:02 / 至 04:45 无终态</td><td class="wr">running, rc=null, error=null</td><td>pid=null / 日志 0 字节</td><td>形态与故障注入复现相符（started 已写但无 pid、无日志），占着唯一槽把后续 sync 作业 <code>W5SN-H343</code> 堵在 queued。<b>但 error 为空、无日志，无法确证触发原因；列待查，不作为 F4 根因证据</b></td></tr>
+</table>
+<p class="aside">当时 <code>host.status</code> 快照：<code>daemon=online pid=6864</code>（03:38:09 启动）、<code>concurrency=1 jobs_active=2</code>、<code>running=CVZW-9G3X</code>、<code>queued=W5SN-H343</code>。daemon 的在线状态与作业是否健康是两回事。</p>
+
+<h2><span class="no">§02</span>机制证据快照</h2>
 <h3>2.1 机制落地独立复验</h3>
 <ul>
 <li><b>代码落点齐全</b>：<code>.commands/host/</code> 含 config（<code>config.toml</code>）+ 11 个实现（<code>host_*.py</code>）+ 12 个测试（<code>test_*.py</code>）；<code>host=true</code> 标记实为 17 条（含嵌套包 <code>.commands/my-commit-flow/ship/config.toml</code> 里的 <code>ship.commit</code>），与计划 §3.9 / S6 / R4 一致。</li>
-<li><b>host 包测试全绿</b>：<code>.venv/Scripts/python.exe -m pytest .commands/host/scripts/test_*.py --no-cov -q -n 8</code> → <b class="good">273 passed / 6 skipped / 13 subtests</b>（计划 R6 自述 scoped 274/5，差异来自本次直跑全部脚本的集合口径，不影响结论）。</li>
+<li><b>全局单实例已核实</b>：<code>host_daemon.py</code> 用 Windows 命名互斥体 + <code>FILE_FLAG_FIRST_PIPE_INSTANCE</code> 守卫，全局只允许一个 daemon；<code>host_queue.py</code> 是全局单队列 FIFO、默认 <code>concurrency=1</code> 全 clone 串行。因此不存在「多实例并发」「两 clone 抢 CPU/IO」的前提。</li>
+<li><b>host 包测试全绿</b>：初验直跑 <code>.venv/Scripts/python.exe -m pytest .commands/host/scripts/test_*.py --no-cov -q -n 8</code> → <b class="good">273 passed / 6 skipped / 13 subtests</b>（计划 R6 自述 scoped 274/5，差异来自集合口径）；F4 修复后为 276 passed / 6 skipped（含两个故障注入测试）。</li>
 <li><b>知识库自洽</b>：<code>kb.check</code> rc=0（1214 HTML 零命中、112 份 task YAML checksum 自洽）。</li>
-<li><b>端到端转发实测</b>：跑 <code>AUTOQB_HOST_WAIT=90 commands run test.one -- .commands/host/scripts/test_host_ids.py</code>（host=true）→ 守护进程作业 <code>1AD5-J0PC done rc=0 elapsed=0.8s</code>，等待块内回结论行；usage 按 repo hash 分文件，本次只落 1 条 human 记录，无重复计数（计划 §3.8 成立）。</li>
+<li><b>端到端转发实测</b>：跑 <code>AUTOQB_HOST_WAIT=90 commands run test.one -- .commands/host/scripts/test_host_ids.py</code>（host=true）→ 作业 <code>1AD5-J0PC done rc=0 elapsed=0.8s</code>，等待块内回结论行；usage 按 repo hash 分文件，本次只落 1 条 human 记录。</li>
 <li><b>会话幂等</b>：<code>host.session ensure</code> 连跑两次得同一 token、root 正确绑定 wb-c1；<code>host.queue</code> 基线为空。</li>
-<li><b>F2/F7 冻结修复生效</b>：一次真实转发前后 <code>uv.lock</code> SHA256 完全一致（48e6fda6e12dafb…），未被镜像改写。</li>
+<li><b>F2/F7 冻结修复生效</b>：真实转发前后 <code>uv.lock</code> SHA256 完全一致（48e6fda6e12dafb…），未被镜像改写。</li>
 <li><b>文档口径一致</b>：磁盘 AGENTS.md 旧口径行已删、run.md 守护进程节 / PORTING.md / 坑档 <code>host-forward-daemon.yaml</code> 互链完整。</li>
 </ul>
 <h3>2.2 F1 修复前后对照</h3>
@@ -114,16 +126,16 @@ $ Get-FileHash $env:LOCALAPPDATA\doubao-host\runtime\host_state.py  # 运行时 
 $ commands run host.install
   runtime=updated · 计划任务重新注册 · daemon 启动 · 启动器纠正为当前 clone
 $ commands run host.status
-  runtime=current  ·  pid=1300  ·  签名告警消失
+  runtime=current  ·  签名告警消失
 # PowerShell 哈希核对：src == inst（同一哈希），R6 修复真正部署</code></pre>
-<h3>2.3 双 clone 并发串行与会话隔离</h3>
-<p>wb-c2 同步到 develop（<code>696d1f2e</code>，领先 wb-c1 一笔「venv console-script 壳自愈」），host 包与 17 条标记齐全。两 clone 连同一守护进程（同一 pipe、pid=1300），各自独立会话（wb-c1 token=0D4Q… 绑 c1 根、wb-c2 token=DMXM… 绑 c2 根）。同时各提交一个 <code>test.one</code>（host=true）：</p>
+<h3>2.3 双 clone 串行与会话隔离</h3>
+<p>wb-c2 同步到 develop（<code>696d1f2e</code>，领先 wb-c1 一笔「venv console-script 壳自愈」），host 包与 17 条标记齐全。两 clone 连同一守护进程（同一 pipe、同一全局队列），各自独立会话（wb-c1 token=0D4Q… 绑 c1 根、wb-c2 token=DMXM… 绑 c2 根）。同时各提交一个 <code>test.one</code>（host=true）：</p>
 <ul>
 <li>wb-c1 作业 <code>3DT2-2TPJ</code> rc=0（15 passed）；wb-c2 作业 <code>1W4D-KMQJ</code> rc=0。</li>
 <li>抓到 <code>concurrency=1 running=1</code> 队列快照；<code>host.job list</code> 严格按会话隔离——两 clone 各只看得到自己的作业，跨根不串台。</li>
-<li>跨根拒绝、同 clone/同会话串行、FIFO 全局串行有专门单测覆盖（<code>test_submit_session_containment</code>、<code>test_fifo_serial_default_concurrency</code>、<code>test_same_clone_serialized_despite_concurrency</code> 等），已在 273 passed 里跑过。</li>
+<li>跨根拒绝、同 clone/同会话串行、FIFO 全局串行有专门单测覆盖（<code>test_submit_session_containment</code>、<code>test_fifo_serial_default_concurrency</code>、<code>test_same_clone_serialized_despite_concurrency</code> 等）。</li>
 </ul>
-<h3>2.4 两轮强制全量（用户追加要求）</h3>
+<h3>2.4 两轮强制全量（追加要求）</h3>
 <p>在 wb-c1、wb-c2 各提交 <code>test.full -- --reason "验收-强制全量-wb-c1|wb-c2" --force</code>，绕过选择化、强制完整跑，经同一守护进程全局队列（concurrency=1）串行执行：</p>
 <table>
 <tr><th>clone</th><th>作业 id</th><th>结果</th><th>作业耗时</th><th>覆盖率</th></tr>
@@ -132,20 +144,22 @@ $ commands run host.status
 </table>
 <ul>
 <li>两轮 <code>TOTAL</code> 完全一致（32450 / 83 / 11608 / 90），无平台或 clone 差异。</li>
-<li><b>严格串行实证</b>：先 <code>KMSJ-SSS5</code> running、<code>PVJY-VGHZ</code> queued；c1 完成后 c2 才从 8.9s 起跑，无重叠——重型作业下 concurrency=1 成立，不会两 clone 抢 CPU/IO 造成假红。</li>
-<li><b>短等待块语义</b>：提交时各只回一行 <code>running job=&lt;id&gt;</code>，全文结论靠 <code>host.job log</code> 取回，符合控制 token 消耗的设计。</li>
-<li><b>无副作用</b>：两 clone 的 <code>uv.lock</code> 均未被改写；队列最终清空，无残留。</li>
+<li><b>严格串行实证</b>：先 <code>KMSJ-SSS5</code> running、<code>PVJY-VGHZ</code> queued；c1 完成后 c2 才从 8.9s 起跑，无重叠——全局单实例 + 单队列串行，不存在多实例并发；两轮错峰跑完正是该设计的实证。</li>
+<li><b>短等待块语义</b>：提交时各只回一行 <code>running job=&lt;id&gt;</code>，全文结论靠 <code>host.job log</code> 取回。</li>
+<li><b>无副作用</b>：两 clone 的 <code>uv.lock</code> 均未被改写；队列最终清空。</li>
 </ul>
-<p class="aside">上述 passed 数字为本轮实测快照，仅作结果陈述；按项目口径，基线裸数字的权威只在 <code>memory-bank/testing/baselines/</code> 最新切片（可用 <code>kb.baseline</code> 查），本件不建立新基线。两轮均带 <code>--reason</code>，符合提交闸门口径；切片由提交链自动生成，未手建。</p>
+<p class="aside">上述 passed 数字为本轮实测快照，仅作结果陈述；按项目口径，基线裸数字的权威只在 <code>memory-bank/testing/baselines/</code> 最新切片（可用 <code>kb.baseline</code> 查），本件不建立新基线。两轮均带 <code>--reason</code>，符合提交闸门口径。</p>
 
 <h2><span class="no">§03</span>方法与局限</h2>
-<p><b>方法</b>：以「独立复验 + 联合实测」为原则——不采信任务档案自述，逐条对照计划 §3.10/§04/S6 的代码落点、配置标记、测试与文档口径；用真实转发作业、双 clone 并发作业、两轮强制全量做端到端取证；对发现的部署漂移先定位根因（源码/运行时哈希、计划任务指向、会话表），经授权就地修复后复验消解。</p>
+<p><b>方法</b>：以「独立复验 + 联合实测」为原则——不采信任务档案自述，逐条对照计划 §3.10/§04/S6 的代码落点、配置标记、测试与文档口径；用真实转发作业、双 clone 作业、两轮强制全量做端到端取证；对部署漂移先定位根因（源码/运行时哈希、计划任务指向、会话表），经授权修复后复验消解。对状态机缺陷用故障注入确证代码路径，并把现场作业记录与代码缺陷分开判读。</p>
 <p><b>局限与边界</b>：</p>
 <ul>
-<li><b>未独立重演的破坏性 S6 项</b>：硬超时强杀、递归拒绝、daemon 崩溃重启、离线 fail-closed、跨根拒绝实机复现——这些要么破坏性、要么需第二 clone 的破坏性写（红线禁止），本轮沿用 S6 原始证据 + 273 passed 的单测覆盖，如实标注「未独立复现」。其中跨根/串行不变量已有专门单测在 273 passed 内跑过，双 clone 隔离另有真实作业佐证。</li>
+<li><b>真实卡死根因未确证</b>：<code>CVZW-9G3X</code> 的 running/pid 空/0 字节日志形态与 F4 故障注入复现一致，但无 error 字段、无日志、无有效进程，无法从现有证据判定它的启动失败点。本报告明确不把「代码缺陷已修」当成「真实故障已定位」；需要更细的 daemon 启动期日志才能定论。</li>
+<li><b>未独立重演的破坏性 S6 项</b>：硬超时强杀、递归拒绝、daemon 崩溃重启、离线 fail-closed、跨根拒绝实机复现——要么破坏性、要么需第二 clone 的破坏性写（红线禁止），沿用 S6 原始证据 + 单测覆盖，标注「未独立复现」。其中跨根/串行不变量已有专门单测跑过，双 clone 隔离另有真实作业佐证。</li>
 <li><b>编译/内核面</b>：light 与 win32/linux 两平台测试面由 <code>test.full</code> 覆盖（两 clone 同数字），未在本报告重述平台差异。</li>
-<li><b>范围纪律</b>：本轮未改源码、未入池计划外 issue、未手建基线切片、未提交；F1 修复仅更新用户目录 <code>%LOCALAPPDATA%</code> 运行时，wb-c2 同步仅做快进，均在用户显式授权下进行。</li>
-<li><b>快照时点</b>：所有状态取 2026-12-19 01:39–01:40；daemon pid=1300 为修复后新进程，后续 env.sync 重建 venv 后需按 F2 重新观察计划任务解释器有效性。</li>
+<li><b>范围纪律</b>：初验轮未改源码、未入池计划外 issue、未手建基线切片、未提交；F1 修复仅更新用户目录 <code>%LOCALAPPDATA%</code> 运行时，wb-c2 同步仅做快进，均在显式授权下进行。F4 为后续更正轮：修复 <code>host_queue.py</code> + 补测试，另记于 task <code>dev-host-session-multi-harness</code>。</li>
+<li><b>教训</b>：初验把「作业能跑完」等同于「状态机健壮」，缺失败路径故障注入；F4 修复本身也反复——首轮只 mock <code>start()</code> 抛异常，直到构造阶段抛异常再暴露才补全。更重要的是：<b>现场作业有各自的具体失败原因，不能只凭「卡在 running」的表象就归因为某个已知代码缺陷</b>——本次先误归因「多实例并发」、再误归因「线程/内存见底」，都是没有读作业记录就下的结论。故障注入证明的是代码路径存在，不是现场故障的根因。</li>
+<li><b>快照时点</b>：初验状态取 01:39–01:40；F4 代码修复与现场作业记录补取至 04:45；daemon pid=6864 为 03:38:09 重启后的进程，<code>CVZW-9G3X</code> 当时仍占槽待查。</li>
 </ul>
 
 </div>

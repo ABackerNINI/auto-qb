@@ -23,6 +23,8 @@
 - test_pick_retains_queue_on_read_error          store.get_job 瞬时异常保留队列项不静默摘除, 恢复后可调度且 FIFO 保持
 - test_pump_update_failure_keeps_job             落 running 失败作业仍留在队列; 收尾 update 失败由 internal_queue_error 兜底并释放槽位
 - test_pump_update_failure_continues_other_jobs 落 running 失败仅跳过该 id 并继续调度其它无冲突可跑作业(不退出整个 pump), 失败项随后重试成功
+- test_pump_thread_start_failure_releases_slot 线程启动失败(资源耗尽)时同步落 failed 并释放并发槽, 作业不卡 running, 后续作业照常调度
+- test_pump_thread_ctor_failure_releases_slot 线程构造失败(资源耗尽)同样同步落 failed 并释放槽, 覆盖构造与 start 两处异常面
 - test_restart_recovery_marks_interrupted        重启: 新 JobStore mark_unfinished_interrupted 后 running/queued 均 interrupted, 新队列不重放, 重复调用幂等
 """
 from __future__ import annotations
@@ -906,6 +908,59 @@ class QueueTest(QueueTestBase):
             j_next = self.sub(q2, "N", root=self.root_b, session="n1")
             self.assertTrue(q2.wait_idle(timeout=10))
         self.assertEqual(q2.get_job(j_next["id"], session_id="n1")["status"], "done")
+
+    def test_pump_thread_start_failure_releases_slot(self):
+        #线程启动失败(资源耗尽 RuntimeError)时 _run_job 从未执行, 其 finally 兜底不会触发;
+        # 必须同步落 failed 并释放并发槽, 否则作业永久卡 running、占死 concurrency=1 唯一槽。
+        runner = FakeRunner()
+        q = self.make_queue(runner, concurrency=1)
+
+        class BrokenThread:
+            def __init__(self, *a, **kw):
+                pass
+
+            def start(self):
+                raise RuntimeError("can't start new thread")
+
+        with mock.patch.object(hq.threading, "Thread", BrokenThread):
+            j_bad = self.sub(q, "BAD", root=self.root_a, session="bad")
+        rec = self.store.require_job(j_bad["id"])
+        self.assertEqual(rec["status"], "failed")
+        self.assertIn("RuntimeError", rec["error"])
+        self.assertIsNotNone(rec["finished_at"])
+        self.assertIsNone(rec["pid"])
+        self.assertFalse(runner.started_task("BAD"))
+        self.assertEqual(q.snapshot()["running_count"], 0)
+        self.assertEqual(q.snapshot()["queued_count"], 0)
+
+        #槽位已释放: 后续作业必须能正常调度执行, 不被僵死作业饿死
+        j_next = self.sub(q, "NEXT", root=self.root_b, session="next")
+        self.assertTrue(q.wait_idle(timeout=10))
+        self.assertEqual(q.get_job(j_next["id"], session_id="next")["status"], "done")
+        self.assertTrue(runner.started_task("NEXT"))
+
+    def test_pump_thread_ctor_failure_releases_slot(self):
+        #资源耗尽也可在 threading.Thread 构造阶段抛异常(不止 start); 同样必须同步落 failed
+        # 并释放槽, 否则作业永久卡 running、占死唯一槽。
+        runner = FakeRunner()
+        q = self.make_queue(runner, concurrency=1)
+
+        class BrokenCtorThread:
+            def __init__(self, *a, **kw):
+                raise RuntimeError("can't start new thread")
+
+        with mock.patch.object(hq.threading, "Thread", BrokenCtorThread):
+            j_bad = self.sub(q, "CTOR", root=self.root_a, session="ctor")
+        rec = self.store.require_job(j_bad["id"])
+        self.assertEqual(rec["status"], "failed")
+        self.assertIn("RuntimeError", rec["error"])
+        self.assertIsNotNone(rec["finished_at"])
+        self.assertFalse(runner.started_task("CTOR"))
+        self.assertEqual(q.snapshot()["running_count"], 0)
+
+        j_next = self.sub(q, "NEXT2", root=self.root_b, session="next2")
+        self.assertTrue(q.wait_idle(timeout=10))
+        self.assertEqual(q.get_job(j_next["id"], session_id="next2")["status"], "done")
 
     def test_pump_update_failure_continues_other_jobs(self):
         # F34: A 落 running 失败时只跳过 A 并继续扫描, 同批中无冲突的 B 必须立刻开跑;

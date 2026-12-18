@@ -414,11 +414,36 @@ class JobQueue:
                 root_key=_clone_key(job.get("root"), job.get("cwd")),
                 session_id=str(job.get("session_id") or ""),
             )
-            self._running[job_id] = info
-            thread = threading.Thread(target=self._run_job, args=(job_id,), name=f"host-job-{job_id}", daemon=True)
-            info.thread = thread
-            self._threads.add(thread)
-            thread.start()
+            thread = None
+            try:
+                # 从落 running 成功后, 认领每一步都可回滚: Thread 构造、加入集合、start 任一处
+                # 抛异常(资源耗尽可在构造或 start 两处触发)时 _run_job 从未执行、其 finally 兜底
+                # 不会触发 —— 必须同步落终态并释放槽, 否则作业永久卡 running、占死唯一槽位
+                # 使后续作业全部饿死。语义同 _run_job 内 runner 异常兜底: 落 failed。
+                thread = threading.Thread(target=self._run_job, args=(job_id,), name=f"host-job-{job_id}", daemon=True)
+                info.thread = thread
+                self._threads.add(thread)
+                self._running[job_id] = info
+                thread.start()
+            except Exception as exc:  # noqa: BLE001
+                self._running.pop(job_id, None)
+                if thread is not None:
+                    self._threads.discard(thread)
+                try:
+                    self.store.update_job(
+                        job_id,
+                        status="failed",
+                        rc=None,
+                        elapsed=0.0,
+                        finished_at=self._clock(),
+                        timed_out=False,
+                        log_path=None,
+                        error=redact_credentials(f"{type(exc).__name__}: {exc}"),
+                        pid=None,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass  # 落盘失败也不得占死槽位; 重启时 mark_unfinished_interrupted 兜底
+                self._cond.notify_all()
 
     def _run_job(self, job_id: str) -> None:
         job = None

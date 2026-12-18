@@ -638,7 +638,8 @@ def _toml_block(args: argparse.Namespace) -> str:
 #   * daemon 作业内注入 DOUBAO_HOST_JOB=<job id>(至少一个 DOUBAO_HOST_* 环境变量)。
 
 HOST_MARKER_PREFIX = "DOUBAO_HOST_"  # 与 host_protocol.HOST_MARKER_PREFIX 同值
-HOST_SESSION_ENV = "MCP_VM_CONVERSATION_ID"
+HOST_SESSION_ENV = "MCP_VM_CONVERSATION_ID"  # 豆包 DoubaoWork 沙箱; 与 host_session.SESSION_ID_ENVS 首选同值
+HOST_SESSION_ENVS = ("MCP_VM_CONVERSATION_ID", "CODEBUDDY_SESSION_ID")  # 按优先级取第一个非空; WorkBuddy 注入后者
 HOST_WAIT_ENV = "AUTOQB_HOST_WAIT"  # 等待时间块秒数(可配), 显式传参 > 本环境变量 > 默认 240
 HOST_WAIT_DEFAULT = 240.0
 HOST_FOLLOW_POLL_SECONDS = 0.5
@@ -667,8 +668,17 @@ def _host_in_job(environ=None) -> bool:
 
 
 def _host_session_id(environ=None) -> str:
+    """当前 harness 会话标识: 按 HOST_SESSION_ENVS 优先级取第一个非空值; 全缺失返回空串。
+
+    豆包沙箱注入 MCP_VM_CONVERSATION_ID, WorkBuddy 注入 CODEBUDDY_SESSION_ID, 语义相同;
+    同时存在以豆包为首选(既有行为), 与 host_session.current_session_id 同口径。
+    """
     env = os.environ if environ is None else environ
-    return str(env.get(HOST_SESSION_ENV, "") or "").strip()
+    for key in HOST_SESSION_ENVS:
+        value = str(env.get(key, "") or "").strip()
+        if value:
+            return value
+    return ""
 
 
 def _host_load_module(root: Path, filename: str):
@@ -819,8 +829,8 @@ def _host_token_file_ensure(root: Path) -> str:
 def _host_ensure_token(root: Path) -> str:
     """解析当前会话 token(读取/生成)。
 
-    主路径: 有 harness 会话标识 MCP_VM_CONVERSATION_ID 时先交给 host_session.ensure_token
-    (S3 衔接点: daemon 幂等映射会话 -> token); 该模块尚未交付时退回 clone 内 token 文件。
+    主路径: 有 harness 会话标识(HOST_SESSION_ENVS 候选, 豆包 MCP_VM / WorkBuddy CODEBUDDY)
+    时先交给 host_session.ensure_token(S3 衔接点: daemon 幂等映射会话 -> token); 模块未交付退回 token 文件。
     兜底: 无会话标识 -> <root>/.commands/host/session.token(不存在/失效时生成并原子独占写)。
     """
     session_id = _host_session_id()
