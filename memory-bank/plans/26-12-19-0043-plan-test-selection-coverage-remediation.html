@@ -7,9 +7,9 @@
 <title>测试选择与增量覆盖率闸 P1 验收返修计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="test-selection-coverage-remediation">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-19-0043">
-<meta name="doc-updated" content="26-12-19-0157">
+<meta name="doc-updated" content="26-12-19-0247">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-19-0043-test-selection-coverage-remediation.yaml">
 <meta name="doc-see" content="memory-bank/reports/26-12-18-2132-report-test-selection-coverage-acceptance.html, memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html, memory-bank/tasks/26-12-18-2155-test-selection-coverage-acceptance.yaml">
 <style>
@@ -76,7 +76,7 @@
 <h1>测试选择与增量覆盖率闸 P1 验收返修计划</h1>
 <p class="lede">本篇只回答: 验收报告 26-12-18-2132 判 P1「不通过、待返修复验」之后, 怎么把 F1/F3/F4/F5 逐条修到能让 P1 真正验收、选择化收益不再恒为 0; 不动已通过项, 不提前开工 P2。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-19-0043 · <b>doc-updated</b> 26-12-19-0157 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-19-0043 · <b>doc-updated</b> 26-12-19-0247 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户「先同步, 然后根据报告写一份修复计划」指令(2026-12-19 会话); 依据验收报告 memory-bank/reports/26-12-18-2132-report-test-selection-coverage-acceptance.html 的 F1–F5 与 §03 建议返修顺序; 原计划 26-12-17-0154 已拍板 D1–D16 为约束, 本计划不重开决策
 </div>
 
@@ -160,6 +160,8 @@
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-19-0043</span> 初版:据验收报告 26-12-18-2132 的 F1/F3/F4/F5 与 §03 建议顺序立六步返修计划(s0-env/s1-base/s2-stale/s3-quick/s4-empty/s5-verify); 沿用原计划 D4/D6/D9/D10/D11/D16, 无新增拍板; P2 保持 hold</li>
+  <li><span class="tag">R1 · 26-12-19-0242</span> R1 验收返修落地并复验通过: F1 invalid base→collect/base-invalid + --check 拒旧 base; F3 当前平台独立时钟 + 缺平台逐文件 force_select; F4 collect 分支显式 -m not real_machine/-n 8 无 addopts wipe; F5 空清单打印+rc=0; 映射在 c9ab4a8ad 干净重采 271 条全有效; 真实窗口 selective 1227 passed/跳 271 文件 + --force 全量 7871 passed/99.60%, 六步全 done; P2 继续 hold</li>
+  <li><span class="tag">R2 · 26-12-19-0247</span> R2 验收口径澄清(据 r1 测试缺口面 major 发现): R1 的「六步全 done」仅指 F1/F3/F4/F5 代码面与 win32 映射在分支 HEAD 干净重采完成; 用户拍板 s1-base 采用「分支末批重采+复验时再校正」, 本批未做 linux 平台重采(验收报告 26-12-18-2132 已把 linux testbed 跨平台复核列为未覆盖边界), D6 两平台采集不在本批范围; linux 端缺平台数据时 F3 的逐文件 force_select 按 fail-closed 纳入不漏跑, 收益在 linux 端暂为 0 属已知边界, 不冒充两平台齐备</li>
 </ul>
 
 </div>
