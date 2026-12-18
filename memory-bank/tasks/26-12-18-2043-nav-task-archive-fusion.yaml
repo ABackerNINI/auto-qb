@@ -92,5 +92,10 @@ events:
   from: ''
   to: 'review: 重做后 r1 两面(正确性+测试缺口, 只读子代理)发现 9 条全相关全修(blocker 0 / major 2 / minor 7), 引文 9/9 逐字过检 -> r2 复评闭合 9/9 零新增; 修 9/入池 0/检 9/9/轮 2(复评后修 253 行), 基 7b47a26cf43d, 派发 2. 发现×修复对照表(位置 | 修法 | 引文 | 测试行为): F1 plan:284 §03.3 下一步行标只属乙版 + §06 D15 追记 | 引文 PASS | 文档口径一致(kb.check/check_html 绿); F2 plan:345 §07 写明守阵名 + 新增 test_merged_relation_and_steps_single_point | PASS | 6 处 shell 单点断言绿; F3 test_kb_nav_interaction:1178 新增 test_rel_toggle_click_toggles_session_state + test_rel_toggle_delegation_wires_both_views_with_scroll_keep | PASS | 8 断言(翻转/增删/放行) + 两委托 scrollTop 顺序绿; F4 test_kb_nav_interaction:1169 新增 test_ref_lines_console_merged_states_and_empty | PASS | 控制台 头数/互认一行/dead 无 href/14 封顶/空态 全绿; F5 test_kb_nav_interaction:1296 新增 test_rel_model_sort_form_then_stamp | PASS | 5 件精确序列(形态序+stamp 倒序)绿; F6 test_kb_nav_interaction:1341 新增 test_evidence_truncation_boundary_60_61 | PASS | 60 不截 / 61 折…藏尾 / 展开露全文 绿; F7 test_kb_nav_interaction:1287 新增 test_rel_rows_repo_and_basename_states | PASS | repo 不可点+角标+title
     / basename 可点+角标(抽屉+控制台) 绿; F8 test_kb_nav_interaction:1242 空态并入 F4 + 新增 test_steps_one_step_and_same_topic_cap_edge | PASS | 1 步 0/1 与 1/1、14 无按钮、15 有「还有 1 件」 绿; F9 test_kb_nav_interaction:1232 新增 test_hold_truncation_expand_and_escape | PASS | 超长 hold 折…/展开/收起 + esc 转义 绿; 全量: nav 四测试 93 passed, docstring 守阵 + pit 台账绿'
+- time: 2026-12-19 02:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: §08 模板步骤说明 evidence 改默认两行（超两行折叠，展开/收起链接落在第二行末）；计划口径同步 + R3 变更记录
 hold: ''
-checksum: 08c4928265ffacd59783a672114078084c916fede59609b83a0fa9b38b89ddae
+checksum: 157c34003c87297febd021d25f711c5d2b93c808ab772694082f448dd58ecf28

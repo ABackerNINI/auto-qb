@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="nav-task-archive-fusion">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-18-2043">
-<meta name="doc-updated" content="26-12-18-2210">
+<meta name="doc-updated" content="26-12-19-0155">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-18-2043-nav-task-archive-fusion.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -211,7 +211,7 @@
 <h1>kb.nav 关联区去重与任务档案步骤融合计划</h1>
 <p class="lede">本篇只回答：kb.nav 抽屉 / 控制台行内展开里「同一关联件重复出现 3 次、task 档案的步骤看不见」怎么修 —— 关联收成一张合并表（一件一行 + 角色徽标），task YAML 的步骤按统一组件融进同一处；附三份可交互模板（§08）供拍板抽屉版式。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-18-2043 · <b>doc-updated</b> 26-12-18-2210 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-18-2043 · <b>doc-updated</b> 26-12-19-0155 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling 两轮（2026-12-18，Q1-Q12 收口）· 用户口径「kb.nav 关联新版 task 档案显示优化」
 </div>
 
@@ -219,7 +219,7 @@
 <h3>目标</h3>
 <ol>
   <li><b>T1 一件一行。</b>抽屉与控制台行内展开里的关联，今天由三条独立取数拼成（认领链 / 反向引用 / 同专题），互认件在三段里重复出现；改成<b>并集 + 角色徽标</b>：一条关联件只出一行，行上挂它全部的角色（互认 / 我声明 / 声明我 / 同专题）。</li>
-  <li><b>T2 任务档案的步骤可读。</b>把 task YAML 机器区（steps / hold / steps_provisional / events 条数）带进 nav 数据层，按统一组件渲染：进度 x/y、每步 id·state·updated、evidence 截一行可展开、blocked 高亮、hold / 暂定徽标；<b>events 只显条数不展开</b>。</li>
+  <li><b>T2 任务档案的步骤可读。</b>把 task YAML 机器区（steps / hold / steps_provisional / events 条数）带进 nav 数据层，按统一组件渲染：进度 x/y、每步 id·state·updated、evidence 默认两行、超出折叠可展开、blocked 高亮、hold / 暂定徽标；<b>events 只显条数不展开</b>。</li>
   <li><b>T3 三份可交互模板</b>（§08）供拍板抽屉方向：甲 合并关联表 / 乙 任务档案卡 / 丙 步骤轨；默认推荐乙。</li>
 </ol>
 <h3>不变量与底线</h3>
@@ -278,7 +278,7 @@
 <ul>
   <li><b>进度行</b>：「步骤 done/total」+ 分段进度条（每步一格：done 绿 / blocked 琥珀 / open 灰）+ 计数 <code>done n · blocked n · open n</code>。</li>
   <li><b>步骤行</b>：状态点 + id（mono）+ state 字 + updated（<code>MM-DD HH:MM</code>）。</li>
-  <li><b>evidence</b>：<code>done</code> → 一行截 ~60 字（超出加 …），点整行原地展开全文 / 再点收起；<code>blocked</code> → evidence 就是阻塞原因，琥珀高亮一行，同样可点展开；<code>open</code> → 通常无 evidence，只显 id · state · updated。evidence 必须 <code>esc()</code>。</li>
+  <li><b>evidence</b>：<code>done</code> → 默认显示两行，超过两行折起（省略号 + 「展开」链接落在第二行行末，收起态仅两行），点整行原地展开全文 / 再点收起；<code>blocked</code> → evidence 就是阻塞原因，琥珀高亮两行，同样可点展开；<code>open</code> → 通常无 evidence，只显 id · state · updated。evidence 必须 <code>esc()</code>。</li>
   <li><b>hold 非空</b> → 徽标「暂停」+ hold 一行（截断可展开）；<b>steps_provisional</b> → 徽标「暂定」。</li>
   <li><b>events</b> → 底部一行「流水 N 条」（不展开、不跳转）。</li>
   <li><b>0 步</b> → 一行「未定义步骤」（不画进度条）；1 步 → 正常 <code>1/1</code>。<b>下一步</b> = 第一条 state ≠ done 的 step（blocked 也算未完成）—— 该行只属 §08 模板<b>乙 · 任务档案卡</b>，P1 拍板丙 · 步骤轨后落地不含此行（D15）。</li>
@@ -319,7 +319,7 @@
 <tr><th>编号</th><th>结论</th><th>日期</th></tr>
 <tr><td>D1</td><td>去重口径：一段合并、一件一行、全量角色徽标（互认 / 我声明 / 声明我 / 同专题）—— 修结构性问题，不做 task 特判</td><td>2026-12-18</td></tr>
 <tr><td>D2</td><td>模板三向：甲 合并关联表 / 乙 任务档案卡 / 丙 步骤轨</td><td>2026-12-18</td></tr>
-<tr><td>D3</td><td>步骤块：进度 x/y + 每步 id·state·updated + evidence 截一行可展开 + hold / 暂定徽标 + blocked 高亮；events 只显条数</td><td>2026-12-18</td></tr>
+<tr><td>D3</td><td>步骤块：进度 x/y + 每步 id·state·updated + evidence 默认两行（超出折叠可展开，「展开」链接在第二行行末） + hold / 暂定徽标 + blocked 高亮；events 只显条数</td><td>2026-12-18</td></tr>
 <tr><td>D4</td><td>落点：台账抽屉（看 plan/issue 与看 task 自身，双向）＋ 控制台行内展开；台账行 / 卡片墙 / 关系图不动</td><td>2026-12-18</td></tr>
 <tr><td>D5</td><td>三模板内嵌计划 HTML 正文（§08）：同文档内联 style+script，类名 <code>.tpl-*</code> 隔离，零外链</td><td>2026-12-18</td></tr>
 <tr><td>D6</td><td>本轮只出计划 + 模板、不动实现代码；走 <code>kb.new plan</code> 正式立档（含 task YAML）</td><td>2026-12-18</td></tr>
@@ -339,7 +339,7 @@
 <tr><th>风险 / 触发</th><th>处置</th></tr>
 <tr><td>30s 轮询重挂抽屉冲掉展开态（evidence 展开 / 同专题展开 / 行高亮）</td><td>展开集进会话态 <code>S</code>（内存），<code>renderDrawer</code> 重挂时读回；不落 localStorage（轮询不洗用户偏好）</td></tr>
 <tr><td>同专题大户撑长列表：最大 78 条（专题 <code>dup-code-audit</code> 79 件）</td><td>同专题组 14 条上限 + 「还有 n 件 · 展开」；段头计数用全量真值 N（不是可见条数）</td></tr>
-<tr><td>evidence 超长（最长 1631 字）或含 <code>&lt;</code> <code>&gt;</code> 等</td><td>默认截 60 字 + <code>esc()</code>；展开 / 收起重渲染但保留 <code>scrollTop</code></td></tr>
+<tr><td>evidence 超长（最长 1631 字）或含 <code>&lt;</code> <code>&gt;</code> 等</td><td>默认两行折起（按实际排版两行量测，省略号 + 「展开」落在第二行行末）+ <code>esc()</code>；展开 / 收起重渲染但保留 <code>scrollTop</code></td></tr>
 <tr><td>轮询 payload 变大</td><td>+58 KB / 次（基线 1.56 MB）可接受；events 只传条数不传内容</td></tr>
 <tr><td>坏 YAML 或 <code>.yaml</code> 无 steps：<code>read_lenient</code> 返缺省</td><td>字段缺省 → 「未定义步骤」；不抛不改 <code>collect</code>；<code>.md</code> 旧档不渲染步骤区</td></tr>
 <tr><td>合并逻辑出现两套口径（抽屉 / 控制台漂移）</td><td>单点 <code>relModel()</code> / <code>stepsBlock()</code>，两处都只调它；守阵 <code>test_merged_relation_and_steps_single_point</code> 断言两处引用同一函数名</td></tr>
@@ -348,7 +348,7 @@
 
 <h2><span class="no">§08</span>设计模板（三向对照 · 可点）</h2>
 <p><b>P1 已拍板：丙 · 步骤轨</b>（D15）—— 本节目录留作对照，实现按丙版。</p>
-<p>三份模板用同一套示例数据、同一个 420px 抽屉，只换抽屉里「步骤 + 关联」的版式。可点：页签、当前件（看计划 / 看档案）、点步骤行展/收证据、点关联行高亮。示例数据：本件 = <code>26-12-07-1911-plan-webui-traffic-store-seam.html</code>（Superseded）；绑定档案 = <code>26-12-07-1911-webui-traffic-store-seam.yaml</code>，8 步取自这份真实档案（3 done / 1 blocked / 4 open，events 27 条；evidence 原样、按 60 字截短）；关联件 22 件为<b>合成演示</b>（同专题 20 件 / 尾巴 16 件 → 显示 14 + 「还有 2 件」，含 1 库外件、1 失效引用），只为演示徽标与折叠，不代表库内真值。</p>
+<p>三份模板用同一套示例数据、同一个 420px 抽屉，只换抽屉里「步骤 + 关联」的版式。可点：页签、当前件（看计划 / 看档案）、点步骤行展/收证据、点关联行高亮。示例数据：本件 = <code>26-12-07-1911-plan-webui-traffic-store-seam.html</code>（Superseded）；绑定档案 = <code>26-12-07-1911-webui-traffic-store-seam.yaml</code>，8 步取自这份真实档案（3 done / 1 blocked / 4 open，events 27 条；evidence 原样、默认两行超出折起）；关联件 22 件为<b>合成演示</b>（同专题 20 件 / 尾巴 16 件 → 显示 14 + 「还有 2 件」，含 1 库外件、1 失效引用），只为演示徽标与折叠，不代表库内真值。</p>
 
 <div class="tpl" id="tpl">
   <div class="tpl-bar">
@@ -388,6 +388,7 @@
   <li><span class="tag">R0 · 26-12-18-2043</span> 初版：grilling 两轮（Q1-Q12 收口）→ D1-D14；§08 三份可交互模板内嵌；待拍板 P1。</li>
   <li><span class="tag">R1 · 26-12-18-2210</span> 实施落地（D15 拍板选丙）：s1-data 四字段 → s2-render 合并去重 + 丙·步骤轨（抽屉 / 控制台同口径）→ s3-guards 6 条新守卫 → s4-review 收口 Done；计划状态 Done。</li>
   <li><span class="tag">R2 · 26-12-18-2340</span> 评审重做：原 4 笔提交的 <code>Review:</code> 凭证系主会话自查式（流程无效）→ 回退为未提交一批重评：r1（正确性 + 测试缺口 两面只读子代理）9 条发现（0 blocker / 2 major / 7 minor，引文 9/9 过检）→ 全修（7 条交互用例 + 2 条壳守阵 + 计划口径回填）→ r2 复评闭合（9/9）→ 收批。</li>
+  <li><span class="tag">R3 · 26-12-19-0155</span> §08 模板微调：步骤说明（evidence）由「截 60 字」改为<b>默认两行</b> —— 超过两行折起，省略号 + 「展开」链接落在第二行行末（收起态仅两行）；展开后全文末尾「收起」；窗口宽度变化重算折行。</li>
 </ul>
 
 </div>
@@ -483,7 +484,25 @@
     roles.forEach(function (r) { if (TIER[r] < TIER[best]) best = r; });
     return { t: TIER[best], r: best };
   }
-  function evShort(t) { return t.length > 60 ? t.slice(0, 60) + "…" : t; }
+  /* 步骤说明（evidence）默认两行：超过两行折叠，第二行行末挂「展开」链接；展开后全文 + 「收起」 */
+  function clampEv(el) {
+    var full = el.getAttribute("data-full") || "";
+    var lh = parseFloat(window.getComputedStyle(el).lineHeight) || 17;
+    var maxH = lh * 2 + 1.5;
+    var linkHtml = ' <span class="tpl-morelnk">展开</span>';
+    el.textContent = full;
+    if (el.getBoundingClientRect().height <= maxH) return;
+    var lo = 0, hi = full.length, best = 0;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      el.innerHTML = esc(full.slice(0, mid)) + "…" + linkHtml;
+      if (el.getBoundingClientRect().height <= maxH) { best = mid; lo = mid + 1; } else { hi = mid - 1; }
+    }
+    el.innerHTML = esc(full.slice(0, best)) + "…" + linkHtml;
+  }
+  function clampAllEv() {
+    drawerEl.querySelectorAll("[data-clamp='1']").forEach(clampEv);
+  }
   function counts() {
     var c = { done: 0, blocked: 0, open: 0 };
     STEPS.forEach(function (s) { c[s.state] = (c[s.state] || 0) + 1; });
@@ -500,15 +519,16 @@
     var segs = STEPS.map(function (s) { return '<i class="sg-' + s.state + '"></i>'; }).join("");
     return '<span class="tpl-progmini"><span class="tpl-progbar">' + segs + "</span>步骤 " + c.done + "/" + STEPS.length + "</span>";
   }
+  function evBlockHTML(s, open, cls) {
+    if (!s.ev) return "";
+    if (open) return '<div class="' + cls + '">' + esc(s.ev) + ' <span class="tpl-morelnk">收起</span></div>';
+    return '<div class="' + cls + '" data-clamp="1" data-full="' + esc(s.ev) + '">' + esc(s.ev) + ' <span class="tpl-morelnk">展开</span></div>';
+  }
   function stepRowHTML(s) {
     var open = !!S.ev[s.id];
     var has = !!s.ev;
-    var longEv = has && s.ev.length > 60;
-    var ev = has
-      ? '<div class="tpl-ev">' + esc(open ? s.ev : evShort(s.ev)) + (longEv ? ' <span class="tpl-morelnk">' + (open ? "收起" : "展开") + "</span>" : "") + "</div>"
-      : "";
     return '<li class="tpl-step st-' + s.state + (open ? " is-open" : "") + '" data-sid="' + esc(s.id) + '"' + (has ? ' data-ev="1"' : "") + ">" +
-      '<div class="tpl-srow"><i class="tpl-dot"></i><span class="tpl-sid">' + esc(s.id) + '</span><span class="tpl-sst st-' + s.state + '">' + s.state + '</span><span class="tpl-supd">' + esc(s.upd) + "</span></div>" + ev + "</li>";
+      '<div class="tpl-srow"><i class="tpl-dot"></i><span class="tpl-sid">' + esc(s.id) + '</span><span class="tpl-sst st-' + s.state + '">' + s.state + '</span><span class="tpl-supd">' + esc(s.upd) + "</span></div>" + evBlockHTML(s, open, "tpl-ev") + "</li>";
   }
   function steplistHTML() {
     return '<ol class="tpl-steplist">' + STEPS.map(stepRowHTML).join("") + "</ol>";
@@ -536,10 +556,7 @@
     var items = STEPS.map(function (s) {
       var open = !!S.ev[s.id];
       var has = !!s.ev;
-      var longEv = has && s.ev.length > 60;
-      var ev = has
-        ? '<div class="tpl-tev">' + esc(open ? s.ev : evShort(s.ev)) + (longEv ? ' <span class="tpl-morelnk">' + (open ? "收起" : "展开") + "</span>" : "") + "</div>"
-        : "";
+      var ev = evBlockHTML(s, open, "tpl-tev");
       return '<li class="tpl-tnode st-' + s.state + (open ? " is-open" : "") + '" data-sid="' + esc(s.id) + '"' + (has ? ' data-ev="1"' : "") + ">" +
         '<span class="tpl-tdot"></span><div class="tpl-tbody"><div class="tpl-tline"><span class="tpl-tid">' + esc(s.id) +
         '</span><span class="tpl-sst st-' + s.state + '">' + s.state + '</span><span class="tpl-tupd">' + esc(s.upd) + "</span></div>" + ev + "</div></li>";
@@ -632,6 +649,7 @@
     drawerEl.innerHTML = drawerHTML(S.tab, S.ctx);
     var nb = drawerEl.querySelector(".tpl-dbody");
     if (nb) nb.scrollTop = top;
+    clampAllEv();
     var inf = INFO[S.tab];
     sideEl.innerHTML = '<div class="tpl-sideh">' + inf.h + '</div><p class="tpl-sidep">' + inf.p + '</p><ul class="tpl-sidelist">' +
       inf.li.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>";
@@ -662,6 +680,12 @@
     draw();
   });
 
+  var lastW = drawerEl.clientWidth;
+  window.addEventListener("resize", function () {
+    if (drawerEl.clientWidth === lastW) return;
+    lastW = drawerEl.clientWidth;
+    draw();
+  });
   draw();
 })();
 </script>
