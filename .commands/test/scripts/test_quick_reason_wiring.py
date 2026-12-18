@@ -75,26 +75,46 @@ def test_main_selective_wiring(monkeypatch, capsys) -> None:
     assert "选择化子集跑" in out and "跳过 4 文件" in out
 
 
-def test_build_command_collect_drops_marker_filter() -> None:
-    # F3/F12: a collection round must collect ALL contexts; QUICK_BASE's -m
-    # "not real_machine and not slow and not perf" filter must NOT be carried,
-    # and a REAL coverage source must stay present so pytest-cov registers the
-    # plugin and emits a context-bearing DB for the collector to read.
+def test_main_selective_empty_short_circuits(monkeypatch, capsys) -> None:
+    # F5: empty selective list -> honest message + rc=0, never feed pytest an
+    # empty target (which would silently fall back to the whole tests dir).
+    monkeypatch.setattr(full, "compute_decision", lambda opts: {
+        "mode": "selective", "selected": [], "skipped_count": 3,
+        "changed": [], "directive": "",
+    })
+    called = []
+
+    def fake_run(argv, **kwargs):
+        called.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(q.subprocess, "run", fake_run)
+    assert q.main(["--select"]) == 0
+    assert called == [], "empty selective must not launch pytest"
+    out = capsys.readouterr().out
+    assert "无测试需跑" in out and "跳过执行" in out
+
+
+def test_build_command_collect_keeps_real_machine_out() -> None:
+    # F4: a collection round admits slow/perf contexts but must keep
+    # real_machine deselected (D4), keep -n 8, and NEVER wipe pyproject addopts.
     argv = q.build_command({"mode": "collect", "selected": [], "directive": ""}, [])
     assert "--cov-context=test" in argv
-    assert "--cov=src" in argv, (
-        "collect round must keep a coverage source: -o addopts= wipes "
-        "pyproject --cov=src, and without cov_source pytest-cov registers no "
-        "CovPlugin -> no contexts/DB -> collect_test_selection_map reads nothing"
-    )
+    assert "--cov=src" in argv, "collect round must keep a real coverage source"
     assert "--cov-branch" in argv, "collect round keeps branch coverage too"
-    assert "not real_machine and not slow and not perf" not in argv, (
-        "collect round must not deselect slow/perf/real_machine contexts"
+    assert "-m" in argv and "not real_machine" in argv, (
+        "collect round must keep real_machine deselected (D4 isolation)"
     )
-    assert "-m" not in argv, "collect round must pass no -m deselection filter"
-    assert "-o" in argv and "addopts=" in argv, "pyproject addopts (-m) must be cleared"
-    for flag in q.QUICK_BASE:
-        assert flag not in argv, "collect round must not reuse the quick recipe flags"
+    assert "not real_machine and not slow and not perf" not in argv, (
+        "collect round drops QUICK_BASE's slow/perf filter so their contexts "
+        "reach the coverage DB"
+    )
+    assert "-n" in argv and "8" in argv, "collect round must keep -n 8 parallelism"
+    assert "-o" not in argv and "addopts=" not in argv, (
+        "collect round must NOT use -o addopts=: that wipes the real_machine "
+        "filter and -n 8 from pyproject"
+    )
+    assert "--dist=worksteal" not in argv, "collect round must not reuse the quick recipe flags"
 
 
 def test_main_select_force_runs_full_recipe(monkeypatch, capsys) -> None:

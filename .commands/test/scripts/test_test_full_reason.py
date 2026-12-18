@@ -376,6 +376,21 @@ def test_main_selective_feeds_file_list_and_no_cov(monkeypatch, tmp_path, capsys
     assert "不落切片" in out and "不当基线" in out
 
 
+def test_main_selective_empty_short_circuits(monkeypatch, tmp_path, capsys) -> None:
+    # F5: empty selective list -> honest message + rc=0, no pytest, no report.
+    probe = _MainProbe(monkeypatch, tmp_path)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: {
+        "mode": "selective", "reason": "footprint-window",
+        "selected": [], "skipped": ["tests/unit/test_c.py"],
+        "skipped_count": 1, "changed": [], "directive": "",
+        "drop_baseline_slice": True,
+    })
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert probe.calls == [], "empty selective must not launch pytest"
+    out = capsys.readouterr().out
+    assert "无测试需跑" in out and "跳过执行" in out
+
+
 def test_main_forced_full_bypasses_selection(monkeypatch, tmp_path, capsys) -> None:
     """--force 决策 -> 跑整个 tests、无 --no-cov、无选择化声明。"""
     probe = _MainProbe(monkeypatch, tmp_path)

@@ -294,6 +294,12 @@ def main(argv: list[str] | None = None) -> int:
             "skipped": [], "skipped_count": 0, "changed": [], "directive": "",
             "drop_baseline_slice": False,
         }
+    if decision.get("mode") == "selective" and not decision.get("selected"):
+        # F5: an empty selective list must NOT be fed to pytest (which would
+        # fall back to testpaths and silently run the whole tests tree). Declare
+        # honestly and finish with rc=0 without launching pytest at all.
+        print("[test-selection] 选择化清单为空, 无测试需跑, 跳过执行")
+        return 0
     target = sel.target_for(decision)
     extra_pytest = sel.pytest_args_for(decision)
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)

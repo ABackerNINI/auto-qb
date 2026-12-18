@@ -7,9 +7,11 @@
 与 test.full 的差异(quick 的本分):
 - 常态快速跑用 --no-cov(覆盖率闸只对全量收集面设, 窄跑必假红) —— 同旧 run 行;
 - D3 兜底 4(7 天未采集)触发 collect 模式时, 本包装临时去掉 --no-cov、加
-  --cov-context=test 升级成采集轮, 并且不套 QUICK_BASE 的 -m 过滤(用 -o addopts=
-  空掉 pyproject 默认), 让 slow/perf/real_machine 用例也进全量采集; 打印指令提示
-  随后跑 collect_test_selection_map.py 刷新足迹(本批不自动跑采集器)。
+  --cov-context=test 升级成采集轮, 只放开 QUICK_BASE 的 slow/perf 过滤; 仍显式保留
+  pyproject 的 real_machine 隔离(-m "not real_machine")与 -n 8 并行, 绝不用
+  -o addopts= 空掉配置(那会把 real_machine 也放进采集面并丢掉并行)。slow/perf 进
+  全量采集, real_machine 仍被 deselect; 打印指令提示随后跑
+  collect_test_selection_map.py 刷新足迹(本批不自动跑采集器)。
 
 自测: .commands/test/scripts/test_quick_reason.py 的守阵在 test_quick_reason_test.py,
 随 test.pkg 跑(纯函数 + main 替身, 不真跑 pytest)。
@@ -42,17 +44,14 @@ def build_command(decision: dict, rest: list[str]) -> list[str]:
     target = sel.target_for(decision)
     mode = decision.get("mode")
     if mode == "collect":
-        # F3/F12: a collection round must be a TRUE full collection. Do NOT
-        # carry QUICK_BASE's `-m "not real_machine and not slow and not perf"`
-        # filter (that would deselect slow/perf/real_machine so their contexts
-        # never reach the coverage DB and they stay unmapped forever). Use
-        # `-o addopts=` to drop pyproject's own -m filter, BUT that also wipes
-        # pyproject's --cov=src: without a real cov_source pytest-cov never
-        # installs CovPlugin, so --cov-context=test alone produces no DB /
-        # contexts and collect_test_selection_map.py reads no footprints.
-        # Re-add the coverage source explicitly to keep a full context run.
+        # F4: widen QUICK_BASE to admit slow/perf contexts into the collection
+        # round, but keep real_machine deselected (D4: real isolation unchanged).
+        # NEVER wipe pyproject with `-o addopts=`: that drops the real_machine
+        # filter and -n 8. Pass them explicitly so the surface is self-documenting
+        # and robust; pyproject still supplies --cov=src/--cov-branch, restated
+        # here to guarantee a real context-bearing DB for the collector.
         return ["uv", "run", "pytest", *target, "--cov=src", "--cov-branch",
-                "--cov-context=test", "-o", "addopts=", *rest]
+                "--cov-context=test", "-m", "not real_machine", "-n", "8", *rest]
     cov = ["--no-cov"]  # 常态 quick / 选择化: 窄面不判覆盖率闸
     return ["uv", "run", "pytest", *target, *cov, *QUICK_BASE, *rest]
 
@@ -72,6 +71,12 @@ def main(argv: list[str] | None = None) -> int:
             "mode": "full", "reason": "selection-not-enabled", "selected": [],
             "skipped": [], "skipped_count": 0, "changed": [], "directive": "",
         }
+    if decision.get("mode") == "selective" and not decision.get("selected"):
+        # F5: an empty selective list must NOT be fed to pytest (which would
+        # fall back to testpaths and silently run the whole tests tree). Declare
+        # honestly and finish with rc=0 without launching pytest at all.
+        print("[test-selection] 选择化清单为空, 无测试需跑, 跳过执行")
+        return 0
     cmd = build_command(decision, rest)
     return subprocess.run(cmd, cwd=str(REPO_ROOT)).returncode
 

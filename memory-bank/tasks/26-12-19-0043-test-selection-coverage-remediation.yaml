@@ -18,13 +18,13 @@ steps:
   evidence: 'F3 落地: scripts/test_selection.py decide stale 循环改为仅按当前平台 platform_ts[cur] 判; 缺当前平台数据的条目经 _select_from_window(force_select) 逐文件纳入(fail-closed 选跑), 不再全局升级 collect; 其它平台 ts 过期不再耦合; 当前平台 ts 过期仍升级采集轮。self-test registry 加 _check_cross_platform_stale(win32-only-on-linux / 双平台新鲜 / 他平台过期 / 当前过期四例) 与 _check_current_platform_gate; 全套 self-test 绿(7 required + extras)'
   updated: 2026-12-19 01:57
 - id: s3-quick
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:43
+  state: done
+  evidence: 'F4 落地: .commands/test/scripts/test_quick_reason.py collect 分支去掉 -o addopts= 整串清空, 改为显式 -m not real_machine + -n 8 + --cov=src/--cov-branch/--cov-context=test; 模块 docstring 改正; wiring 断言改为要求 -m not real_machine/-n 8、禁止 addopts= wipe、禁止 QUICK_BASE slow/perf filter。collect-only 实证: 旧 8026 收集含 147 real; 新 7879/8026(147 deselected), real nodeids 0, slow/perf 78 仍可采。quick wiring 10 passed'
+  updated: 2026-12-19 02:10
 - id: s4-empty
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:43
+  state: done
+  evidence: 'F5 落地(用户拍板: 显式打印+rc=0): test_full_reason.py 与 test_quick_reason.py main 在 mode=selective 且 selected 为空时, 先打印诚实声明[test-selection] 选择化清单为空,无测试需跑,跳过执行 并 rc=0, 不把空清单喂给 pytest; target_for 保持纯函数不改。两包装各加空清单接线用例: full wiring 37 passed / quick wiring 10 passed; selector self-test 绿'
+  updated: 2026-12-19 02:10
 - id: s5-verify
   state: open
   evidence: ''
@@ -50,5 +50,20 @@ events:
   step: ''
   from: ''
   to: 'Phase 1 落地 F1+F3: 两脚本 +341/-36 行; 正确性面 r1 只读子代理 0 发现, 基 ffb1bf716b2d; 两 self-test 绿 + test_test_full_reason 36 passed(含 3 条失败转绿)/quick wiring 9/sync 47/mutants 67+30 subtests; s1-base/s2-stale 已 kb.step done; 无测试文件改动'
+- time: 2026-12-19 02:10
+  command: kb.step
+  step: s3-quick
+  from: open
+  to: done
+- time: 2026-12-19 02:10
+  command: kb.step
+  step: s4-empty
+  from: open
+  to: done
+- time: 2026-12-19 02:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'Phase 2 落地 F4+F5: 4 文件 +74/-28 行; 正确性面 r1 只读子代理 0 发现, 基 c011d02571ed; quick wiring 10/full wiring 37/selector self-test 绿; collect-only 实证 real_machine 147 deselected 且 slow/perf 78 可采; s3-quick/s4-empty 已 kb.step done'
 hold: ''
-checksum: 0784afbbf93ab16a0bec573725cfadce849dbc41e5c39cee0a50c648284f96ca
+checksum: 899399698daff53752dd071060c540c86116286373719dd4e99d81e6936ebe9e
