@@ -1,0 +1,39 @@
+key: test-selection-coverage-remediation
+topic: test-selection-coverage-remediation
+plan: memory-bank/plans/26-12-19-0043-plan-test-selection-coverage-remediation.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s0-env
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:43
+- id: s1-base
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:43
+- id: s2-stale
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:43
+- id: s3-quick
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:43
+- id: s4-empty
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:43
+- id: s5-verify
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:43
+events:
+- time: 2026-12-19 00:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '据验收报告 26-12-18-2132 立 P1 返修计划: F1/F3/F4/F5 逐条映射六步(s0-env/s1-base/s2-stale/s3-quick/s4-empty/s5-verify), 沿用 D4/D6/D9/D10/D11/D16, P2 hold; 正确性面 r1 只读子代理 0 发现, 基 d611b691436d'
+hold: ''
+checksum: 309354a2e9c62f9a60cb7ef2081b87f782597503bf95bdeea82889ac59cd6501

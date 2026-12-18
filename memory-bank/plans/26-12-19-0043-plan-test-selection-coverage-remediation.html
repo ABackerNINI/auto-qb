@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试选择与增量覆盖率闸 P1 验收返修计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-selection-coverage-remediation">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-19-0043">
+<meta name="doc-updated" content="26-12-19-0043">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-19-0043-test-selection-coverage-remediation.yaml">
+<meta name="doc-see" content="memory-bank/reports/26-12-18-2132-report-test-selection-coverage-acceptance.html, memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html, memory-bank/tasks/26-12-18-2155-test-selection-coverage-acceptance.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-selection-coverage-remediation</div>
+<h1>测试选择与增量覆盖率闸 P1 验收返修计划</h1>
+<p class="lede">本篇只回答: 验收报告 26-12-18-2132 判 P1「不通过、待返修复验」之后, 怎么把 F1/F3/F4/F5 逐条修到能让 P1 真正验收、选择化收益不再恒为 0; 不动已通过项, 不提前开工 P2。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-19-0043 · <b>doc-updated</b> 26-12-19-0043 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户「先同步, 然后根据报告写一份修复计划」指令(2026-12-19 会话); 依据验收报告 memory-bank/reports/26-12-18-2132-report-test-selection-coverage-acceptance.html 的 F1–F5 与 §03 建议返修顺序; 原计划 26-12-17-0154 已拍板 D1–D16 为约束, 本计划不重开决策
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标。</b>把验收报告判「不通过」的 P1 修到可复验: 生产路径(不带 <code>--changed-file</code>)的选择化真实生效、收益不再恒为 0; 跨平台共用映射不再互相拖进采集轮; <code>test.quick</code> 采集轮不再放行 real 面; 已通过项(S0/S1/S2/S5/S6)零回归。完成判据 = 报告 §01 的 <code>full/git-diff-failed</code> 恒态消失 + §03 第 5 步的真实窗口复验通过, 再重做 S7 收口。</p>
+<p><b>设计底线(沿用原计划, 不重开)。</b>
+<ul>
+  <li><b>永不漏跑</b>(D10): 任何不确定性——base 对象不存在/非祖先、git diff 失败、映射损坏——一律 fail-closed 到多跑或全跑, 绝不静默跳过测试。</li>
+  <li><b>real 面隔离不动</b>(D4): 采集轮保持 <code>-m "not real_machine"</code>; slow/perf 可按 S1 口径放行, 但 real 不得进采集/选择面。</li>
+  <li><b>每平台独立时钟</b>(D6): 两平台各自采集、互不代跑; 一平台的数据陈旧不得拖累另一平台升级采集轮。</li>
+  <li><b>变更窗口口径</b>(D9): 对比采集提交以来全部改动, 刷新足迹不前移基准。</li>
+  <li><b>P2 保持 hold</b>(D16): 选择化真实试运行数据出来之前, 增量覆盖率闸不立项; 本计划不含 P2 开工。</li>
+</ul>
+<p><b>范围边界。</b>只改报告点名的缺陷与为防复发所需的校验/测试; F2(new clone venv 漂移)按用户澄清记为环境备注, 只做前置自愈、不作为代码缺陷返修; 不重跑已通过的 S1/S2 取证, 不重写原计划, 不提交推送(本计划只管方案与步骤)。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>验收时 HEAD <code>8b83448d1</code>、任务档案 <code>26-12-17-0154</code> 已 Done, 但独立复核结论为<b>不通过</b>: S3/S4/S7 判不通过, 主体代码已落地而核心收益恒为 0。证据逐条见报告 §02, 本节只列与修法直接相关的现场。</p>
+<table>
+<tr><th>发现</th><th>级别</th><th>现场(报告定位)</th><th>根因</th></tr>
+<tr><td><b>F1</b></td><td class="bad">阻断</td><td>映射 <code>test-selection-map.json</code> 265 条共享 <code>base_commit=fade5c194…</code>, 全库 4040 提交查无此对象; 生产路径 <code>decide()</code> 恒 <code>full/git-diff-failed</code>, 且 git diff 失败不发采集指令(§2.1)</td><td><code>collect_map()</code> 默认 <code>base_commit=git_head(repo_root)</code>, S3 采集的 HEAD 在本仓历史不存在(疑在别的 clone/分支采集后带到 develop); <code>--check</code> 只查 schema/hash/条目数, 不查 base 合法性; 选择器用例无「孤立 base」负测</td></tr>
+<tr><td><b>F3</b></td><td class="wr">中</td><td><code>decide()</code> 把「任一平台 ts 过期 / 缺当前平台 ts」都升级 collect, 两平台时钟耦合(§2.3)</td><td>stale 循环先查当前平台 ts, 再对每个条目的其它平台 ts 做 <code>is_stale_ts()</code>; 采集只刷新本平台 ts, 单平台足迹条目让另一平台永久 collect</td></tr>
+<tr><td><b>F4</b></td><td class="wr">中</td><td><code>test.quick</code> 采集轮 <code>-o addopts=</code> 整体清空, 放行 <code>real_machine</code> 并丢 <code>-n 8</code>(§2.4); 接线测试 :91/:94 把该行为钉死</td><td>为带 slow/perf 而清空整串 addopts, 顺带去掉 pyproject 的 <code>-m "not real_machine"</code>; 破坏 D4 边界</td></tr>
+<tr><td><b>F5</b></td><td class="wr">低</td><td>选择化轮 <code>selected=[]</code> 时 <code>target_for()</code> 返回空列表, pytest 按 testpaths 跑整个 <code>tests</code>(带 <code>--no-cov</code>), 包装仍打印「跳过 N 文件」(§01)</td><td>空清单无显式语义; 目前 146 个未映射文件兜底使 selected 基本不空, 属潜伏边角</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线。</b>按报告 §03 建议顺序, 先前置自愈(非缺陷), 再按「阻断→耦合→隔离→边角→复验」依次修 F1/F3/F4/F5, 最后真实窗口复验并重做 S7 收口。发现→步骤映射与验收判据见 §04。</p>
+<table>
+<tr><th>发现</th><th>步骤</th><th>修法一句话</th><th>原计划约束</th></tr>
+<tr><td>F2(环境)</td><td><code>s0-env</code></td><td>会话同步/<code>env.sync</code> 重建 venv trampoline, 守卫复跑 16 passed</td><td>非缺陷, 前置</td></tr>
+<tr><td><b>F1</b></td><td><code>s1-base</code></td><td>在将合入 HEAD 上两平台重采映射; 采集器 <code>--check</code> 与选择器补 base 存在且为祖先校验 + 孤立 base 负测; git diff 失败输出采集指令或升级采集轮</td><td>D9 / D10</td></tr>
+<tr><td><b>F3</b></td><td><code>s2-stale</code></td><td>stale 判定改按当前平台独立时钟; 缺当前平台数据的条目逐文件 fail-closed 纳入, 不全局升级; 补跨平台陈旧用例</td><td>D6 / D10</td></tr>
+<tr><td><b>F4</b></td><td><code>s3-quick</code></td><td>采集轮保留 <code>-m "not real_machine"</code> 与 <code>-n 8</code>, 只在 slow/perf 上放行, 不整串清空 addopts; 同步改接线断言</td><td>D4 / D11</td></tr>
+<tr><td><b>F5</b></td><td><code>s4-empty</code></td><td><code>selected=[]</code> 显式打印并按口径结束(rc=0 或退回全量/采集并如实声明), 不再白跑全量还谎报跳过</td><td>D11</td></tr>
+<tr><td>复验</td><td><code>s5-verify</code></td><td>不带 <code>--changed-file</code> 的真实窗口跑选择化 <code>test.full</code> 与一次 <code>--force</code>, 重做 S7 收口后复验; P2 继续 hold</td><td>D16</td></tr>
+</table>
+<p class="aside">已通过项(S0/S1/S2/S5/S6)的脚本与接线本计划不重写; 若返修触及它们的共享函数, 以定向测试维持绿为回归底线, 不重跑 S1/S2 全量取证。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>六步对应伴随 task YAML 的 <code>s0-env</code>…<code>s5-verify</code>; 每步 done 的条件即下表「验收判据」, 证据由 <code>kb.step</code> 落档。</p>
+<table>
+<tr><th>步骤</th><th>做什么(落点)</th><th>验收判据</th></tr>
+<tr><td><code>s0-env</code><br>前置·非缺陷</td><td>跑会话同步 / <code>commands run env.sync</code>, 让 <code>pytest.exe</code> trampoline 指回本 clone; 以本仓 <code>.venv/Scripts/python.exe -m pytest</code> 直跑守卫</td><td><code>test_covgate_boot.py</code> 带 <code>--cov-context=test</code> 由 15 passed/1 failed 转 16 passed; 漂移项转绿且无新增失败</td></tr>
+<tr><td><code>s1-base</code><br>阻断·F1</td><td>① 在将合入 HEAD 上按两平台各自重采 <code>test-selection-map.json</code>(走 <code>collect_test_selection_map.py</code>, 不用覆盖参数绕开窗口); ② 采集器 <code>validate_map()</code>/<code>--check</code> 增 base 对象存在且为 HEAD 祖先校验; ③ 选择器 <code>decide()</code> 窗口前对 base 合法性预检, 失败仍 fail-closed 但输出采集指令或升级 collect; ④ 补 never-exists / 孤儿 base / 非祖先 base 负测</td><td>生产路径 <code>scripts/test_selection.py --enable --json</code> 不再 <code>git-diff-failed</code>; 新旧 base 负测红验到位; 重采后 <code>--check</code> 绿且映射 base 可 <code>git cat-file</code> 解析</td></tr>
+<tr><td><code>s2-stale</code><br>中·F3</td><td>重排 <code>decide()</code> stale 循环: 仅以当前平台 <code>platform_ts[cur]</code> 判新鲜度; 缺当前平台数据改逐文件 fail-closed 纳入选跑, 不触发全局 collect; 必要时映射顶层存每平台 <code>collected_at</code>; 补「win32-only 足迹在 linux 端」「两平台并集后分别判」用例</td><td>报告 §2.3 两种内存模拟都不再升级 collect; selector <code>--self-test</code> 绿且新增跨平台用例; 任一端缺数据仍不漏跑</td></tr>
+<tr><td><code>s3-quick</code><br>中·F4</td><td>改 <code>test_quick_reason.py</code> collect 分支: 不整串 <code>-o addopts=</code>, 显式保留 <code>-m "not real_machine"</code> 与 <code>-n 8</code>, 仅放开 slow/perf; 同步改 <code>test_quick_reason_wiring.py</code> :91/:94 断言与模块 docstring</td><td><code>--collect-only</code> 采集面不含 real_machine、slow/perf 可进; 接线测试绿; D4 边界有测试钉住</td></tr>
+<tr><td><code>s4-empty</code><br>低·F5</td><td><code>target_for()</code>/包装对 <code>selected=[]</code> 给显式语义: 打印真实原因并 rc=0 结束, 或退回全量/采集轮并如实声明(不谎报跳过 N 文件); 补边角用例</td><td>空清单场景输出与行为一致、无白跑全量; 定向测试绿</td></tr>
+<tr><td><code>s5-verify</code><br>复验·收口</td><td>不带 <code>--changed-file</code> 跑一次选择化 <code>test.full</code> 与一次 <code>--force</code>, 取真实选跑率; 重做 S7 两批评审 + 收尾 DoD; 回填本计划 §06 与 task 状态; P2 go/no-go 数据到位后单点请示, 不在本计划开工</td><td>选择化轮真实生效且未漏跑; 闸门/基线切片口径正常; S7 收口证据经复验成立; P2 保持 hold</td></tr>
+</table>
+<p class="aside">顺序约束: <code>s1-base</code> 的重采必须在将合入 HEAD 上做, 否则 F1 复发; <code>s5-verify</code> 依赖前五步全 done。每步改完按项目规矩过 code-review 与收尾 DoD, 不攒批越过闸门。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p><b>无新增待拍板项。</b>返修口径全部落在已拍板决策内: fail-closed(D10)、real 隔离(D4)、每平台独立时钟(D6)、窗口口径(D9)、消费面(D11)、P2 两期(D16)。</p>
+<ul>
+  <li><b>默认执行(推荐)</b>: 按 §04 六步顺序修, <code>s1-base</code> 选择在将合入 HEAD 重采而非在旧 base 上打补丁; <code>s4-empty</code> 采用「显式打印 + rc=0」口径。</li>
+  <li><b>备选(仅在复验受阻时请示)</b>: 若重采 env 不可用, <code>s1-base</code> 可先在临时 HEAD 验证校验逻辑、重采推迟到 <code>s5-verify</code> 前; 若 P1 真实数据仍不足, P2 go/no-go 继续 hold 而非降条件放行。</li>
+</ul>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>本计划沿用原计划 26-12-17-0154 §06 的 D 编号, 不另起号; 下表为返修直接引用的条目(结论原文见原计划)。</p>
+<table>
+<tr><th>编号</th><th>主题</th><th>结论(返修引用口径)</th><th>拍板日</th></tr>
+<tr><td>D4</td><td>适用范围</td><td>一期只覆盖 pytest unit 面; e2e / real / pkg / slow / perf 维持现有隔离不动 → F4 不得放行 real</td><td>2026-12-16/17</td></tr>
+<tr><td>D6</td><td>平台足迹与时钟</td><td>union 足迹 + 每平台独立采集时钟, 两平台都采、互不代跑 → F3 按当前平台独立判</td><td>2026-12-16/17</td></tr>
+<tr><td>D9</td><td>变更窗口口径</td><td>对比采集提交以来全部改动, 刷新足迹不前移基准 → F1 重采 base 取将合入 HEAD</td><td>2026-12-16/17</td></tr>
+<tr><td>D10</td><td>残余风险方向</td><td>一切不确定性退化为多跑/全跑, 永不漏跑 → F1/F3 失败分支一律 fail-closed</td><td>2026-12-16/17</td></tr>
+<tr><td>D11</td><td>消费面形态</td><td>test.full + quick 同接同一选择逻辑 → F4/F5 两包装口径一致</td><td>2026-12-16/17</td></tr>
+<tr><td>D16</td><td>P2 立项方式</td><td>两期立项, P2 独立 go/no-go, 数据到位后用户拍板 → 返修期 P2 保持 hold</td><td>2026-12-16/17</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+<tr><td>重采 base 再次失效(F1 复发)</td><td>在旧 HEAD 或别的 clone 采集后带到 develop</td><td><code>s1-base</code> 强制在将合入 HEAD 重采; 采集器与选择器双向校验 base 存在且为祖先; 提交前核 base 可解析</td></tr>
+<tr><td>共享函数改动回归已通过项</td><td>F1/F3 改 <code>decide()</code>/<code>validate_map()</code> 影响 S3/S4/S5/S6</td><td>每步过定向测试(selector/collector self-test、包装/接线/slice、sync), 全绿才 done; 不重跑 S1/S2 取证但守其接口</td></tr>
+<tr><td>real 面再次被放行(F4 复发)</td><td>为带 slow/perf 又整串清空 addopts</td><td>显式保留 <code>-m "not real_machine"</code> 与 <code>-n 8</code>, 接线测试把 D4 边界钉死; <code>--collect-only</code> 复核收集面</td></tr>
+<tr><td>选择化「假绿」</td><td>新映射窗口下跳过测试却漏跑</td><td>D10 兜底: hash 不符/条目失效/local 失败/7 天陈旧全 fail-closed; <code>s5-verify</code> 用真实窗口跑一次选择化 + 一次 <code>--force</code> 对照</td></tr>
+<tr><td>返修越界动到 P2</td><td>复验拿到数据后顺势开工增量覆盖率闸</td><td>P2 保持 hold, go/no-go 单点请示用户; 本计划任务不含 P2 步骤</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-19-0043</span> 初版:据验收报告 26-12-18-2132 的 F1/F3/F4/F5 与 §03 建议顺序立六步返修计划(s0-env/s1-base/s2-stale/s3-quick/s4-empty/s5-verify); 沿用原计划 D4/D6/D9/D10/D11/D16, 无新增拍板; P2 保持 hold</li>
+</ul>
+
+</div>
+</body>
+</html>
