@@ -4,11 +4,24 @@ name      = "host"
 when      = "宿主转发守护进程: 协议标识 / 状态 / 队列 / 作业 / 会话"
 confirmed = true
 
+[tasks."host.install"]
+script  = "host_cli.py"
+args    = ["install"]
+timeout = 300
+when    = "安装/升级宿主转发守护进程: 复制运行时到 %%LOCALAPPDATA%%\\doubao-host 并注册最高权限计划任务(首次触发一次 UAC)"
+note    = "幂等; 目录可用 --install-dir 或 DOUBAO_HOST_INSTALL_DIR 覆盖(测试用); 降级需 --force; 有关更时旧 daemon 守卫会先尝试停止计划任务"
+
+[tasks."host.uninstall"]
+script  = "host_cli.py"
+args    = ["uninstall"]
+timeout = 300
+when    = "卸载宿主转发: 移除计划任务与运行时; 默认保留数据目录(会话/作业/日志), --purge-data 才清理"
+
 [tasks."host.status"]
 script  = "host_cli.py"
 args    = ["status"]
 timeout = 60
-when    = "查看宿主转发守护进程状态(管道/协议/队列/会话)"
+when    = "查看宿主转发安装状态/管道/版本/队列/会话"
 
 [tasks."host.queue"]
 script  = "host_cli.py"

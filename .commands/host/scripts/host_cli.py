@@ -23,6 +23,8 @@ if str(_DIR) not in sys.path:
 
 import host_client  # noqa: E402
 import host_ids  # noqa: E402
+import host_install  # noqa: E402
+import host_protocol  # noqa: E402
 import host_session  # noqa: E402
 from host_ids import IdentifierError  # noqa: E402
 from host_state import SessionStore, StateError  # noqa: E402
@@ -110,22 +112,67 @@ def _require_current_token(command: str) -> str | None:
         return None
 
 
-# ------------------------------------------------------------------ host.status / host.queue
+# ------------------------------------------------------------------ 安装状态与 host.status
+
+def _install_info(install_dir=None) -> dict:
+    """读取安装状态(只读); 任何异常降级为展示用快照, 不影响 status 主流程。"""
+    try:
+        return host_install.inspect_install(install_dir)
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "install_root": str(install_dir or host_install.default_install_dir()),
+            "data_dir": "-",
+            "installed": False,
+            "version": None,
+            "source_version": host_install.RUNTIME_VERSION,
+            "runtime_state": "unknown",
+            "task_state": "unknown",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
 
 
-def cmd_status() -> int:
+def _print_install_info(info: dict) -> None:
+    state = str(info.get("runtime_state") or "unknown")
+    version = info.get("version") or "-"
+    source_version = info.get("source_version") or host_install.RUNTIME_VERSION
+    task_state = str(info.get("task_state") or "unknown")
+    print(f"install_root={info.get('install_root', '-')} data_dir={info.get('data_dir', '-')}")
+    print(
+        f"installed={'yes' if info.get('installed') else 'no'} version={version} "
+        f"source_version={source_version} runtime={state} task={task_state}"
+    )
+    if info.get("installed") and info.get("task_state") == "present":
+        # F8: 只报 task_current=False 无从下手, 先说明最可能的两个真实原因并给重装指引
+        if info.get("task_python_exists") is False:
+            print(
+                "task_note=计划任务固化的解释器已不存在"
+                f"({info.get('task_command') or '-'}); 请重跑 `commands run host.install` 重建计划任务"
+            )
+        elif info.get("task_current") is False:
+            print("task_note=计划任务签名与当前安装不一致; 重跑 `commands run host.install` 可更新")
+    if info.get("error"):
+        print(f"install_note={info.get('error')}")
+
+
+def cmd_status(install_dir=None) -> int:
+    info = _install_info(install_dir)
+    _print_install_info(info)
+    pipe_name = host_protocol.default_pipe_name()
     token = _require_current_token("host.status")
     if token is None:
+        print(f"pipe={pipe_name} state=offline")
         return FAILED
     resp = _control("status", token=token)
     if resp.get("ok") is not True:
+        print(f"pipe={pipe_name} state=offline")
         return _print_control_error("host.status", resp)
+    print(f"pipe={pipe_name} state=online")
     queue = resp.get("queue") if isinstance(resp.get("queue"), dict) else {}
     running = queue.get("running") or []
     queued = queue.get("queued") or []
     print(
         f"daemon=online protocol={resp.get('protocol_version', resp.get('v', '?'))} "
-        f"pid={resp.get('daemon_pid', '?')}"
+        f"runtime_version={resp.get('runtime_version', '-')} pid={resp.get('daemon_pid', '?')}"
     )
     print(
         f"concurrency={queue.get('concurrency', resp.get('concurrency', '?'))} "
@@ -137,6 +184,86 @@ def cmd_status() -> int:
     print("queued=" + (",".join(str(x) for x in queued) if queued else "-"))
     if resp.get("data_dir"):
         print(f"data_dir={resp['data_dir']}")
+    return OK
+
+
+def cmd_install(install_dir=None, *, force: bool = False) -> int:
+    try:
+        result = host_install.install(install_dir, force=force)
+    except host_install.InstallError as exc:
+        print(f"[STOP] host.install: {exc}" + (f" ({exc.code})" if exc.code else ""))
+        return FAILED
+    except OSError as exc:
+        print(f"[STOP] host.install: {type(exc).__name__}: {exc}")
+        return FAILED
+    previous = result.get("previous_version")
+    version_text = str(result.get("runtime_version") or host_install.RUNTIME_VERSION)
+    if result.get("runtime_changed"):
+        runtime_text = "updated"
+        if previous and previous != version_text:
+            version_text += f" (from {previous})"
+    else:
+        runtime_text = "unchanged"
+    print(
+        f"install_root={result.get('install_root', '-')} runtime_dir={result.get('runtime_dir', '-')} "
+        f"data_dir={result.get('data_dir', '-')}"
+    )
+    print(f"runtime={runtime_text} version={version_text}")
+    if result.get("task_skipped"):
+        print(f"task={host_install.TASK_NAME} skipped ({result.get('task_skip_reason') or 'unsupported_os'})")
+    elif result.get("task_registered"):
+        print(f"task={host_install.TASK_NAME} registered")
+    else:
+        print(f"task={host_install.TASK_NAME} unchanged")
+    if result.get("daemon_started"):
+        daemon_state = "started"
+    elif result.get("daemon_running"):
+        daemon_state = "running"
+    else:
+        daemon_state = "offline"
+    print(f"daemon={daemon_state}")
+    # F5: 只有真的尝试过拉起才说「启动失败」, 否则别谎报
+    if result.get("daemon_start_attempted") and not result.get("daemon_started"):
+        print(f"[WARN] 计划任务已就绪但立即启动失败; 下次登录或命令调用时会自动拉起 {host_install.TASK_NAME}")
+    elif not result.get("daemon_start_attempted") and daemon_state == "offline":
+        print("[WARN] 守护进程未运行且本次未尝试启动(计划任务缺失或系统不支持计划任务)")
+    if result.get("interpreter_warning"):
+        print(f"[WARN] {result['interpreter_warning']}")
+    return OK
+
+
+def cmd_uninstall(install_dir=None, *, purge_data: bool = False) -> int:
+    try:
+        result = host_install.uninstall(install_dir, purge_data=purge_data)
+    except host_install.InstallError as exc:
+        print(f"[STOP] host.uninstall: {exc}" + (f" ({exc.code})" if exc.code else ""))
+        return FAILED
+    except OSError as exc:
+        print(f"[STOP] host.uninstall: {type(exc).__name__}: {exc}")
+        return FAILED
+    runtime_text = "removed" if result.get("runtime_removed") else "absent"
+    if result.get("task_state") == "unsupported":
+        task_text = "skipped (unsupported_os)"
+    elif result.get("task_removed"):
+        task_text = "removed"
+    elif result.get("task_state") == "unknown":
+        task_text = "unknown"
+    else:
+        task_text = "absent"
+    print(
+        f"install_root={result.get('install_root', '-')} runtime={runtime_text} "
+        f"marker={'removed' if result.get('marker_removed') else 'absent'} "
+        f"task={host_install.TASK_NAME} {task_text} "
+        f"data={result.get('data_state', 'preserved')} data_dir={result.get('data_dir', '-')}"
+    )
+    if result.get("purged_dirs"):
+        print("purged=" + ",".join(str(p) for p in result["purged_dirs"]))
+    if result.get("root_missing"):
+        print("[WARN] 安装目录不存在: 未清理运行时/版本标识, 仅核查了计划任务")
+    if result.get("task_note"):
+        print(f"[WARN] {result['task_note']}")
+    if result.get("marker_error"):
+        print(f"[WARN] 版本标识无法读取, 已按降级策略处理: {result['marker_error']}")
     return OK
 
 
@@ -482,7 +609,14 @@ def cmd_session_end(session: str | None = None) -> int:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="host_cli.py", description="宿主转发守护进程控制面 CLI")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("status", help="查看守护进程/队列/会话状态")
+    p_status = sub.add_parser("status", help="查看安装状态/守护进程管道/版本/队列/会话状态")
+    p_status.add_argument("--install-dir", default=None, help="安装根目录(缺省 DOUBAO_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\doubao-host)")
+    p_install = sub.add_parser("install", help="安装/升级宿主转发运行时并注册最高权限计划任务")
+    p_install.add_argument("--install-dir", default=None, help="安装根目录(缺省 DOUBAO_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\doubao-host)")
+    p_install.add_argument("--force", action="store_true", help="允许降级覆盖已安装的更高版本")
+    p_uninstall = sub.add_parser("uninstall", help="移除计划任务与运行时(默认保留数据目录)")
+    p_uninstall.add_argument("--install-dir", default=None, help="安装根目录(缺省 DOUBAO_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\doubao-host)")
+    p_uninstall.add_argument("--purge-data", action="store_true", help="同时清理已知数据子目录(sessions/jobs/logs)")
     sub.add_parser("queue", help="查看全局队列与活动作业")
 
     p_job = sub.add_parser("job", help="作业操作: list / log / cancel")
@@ -510,7 +644,11 @@ def main(argv: list[str] | None = None) -> int:
     _utf8_stdio()
     ns = _build_parser().parse_args(argv)
     if ns.command == "status":
-        return cmd_status()
+        return cmd_status(ns.install_dir)
+    if ns.command == "install":
+        return cmd_install(ns.install_dir, force=bool(ns.force))
+    if ns.command == "uninstall":
+        return cmd_uninstall(ns.install_dir, purge_data=bool(ns.purge_data))
     if ns.command == "queue":
         return cmd_queue()
     if ns.command == "job":

@@ -664,6 +664,7 @@ class CliTest(unittest.TestCase):
             "active_jobs": [{}, {}], "jobs_total": 5, "sessions_active": 2,
         }
         with mock.patch.object(cli, "_find_root", return_value=self.repo), \
+                mock.patch.object(cli, "_install_info", return_value={"installed": False}), \
                 mock.patch.object(cli, "_current_token", return_value="tok"), \
                 mock.patch.object(cli, "_control", return_value=status_resp) as ctrl:
             rc, out = self.run_cli(cli.cmd_status)
@@ -695,6 +696,7 @@ class CliTest(unittest.TestCase):
 
         # 当前会话 token 无法解析: 不发控制帧直接失败
         with mock.patch.object(cli, "_find_root", return_value=self.repo), \
+                mock.patch.object(cli, "_install_info", return_value={"installed": False}), \
                 mock.patch.object(cli, "_current_token", side_effect=cli.StateError("session_invalid", "bad")), \
                 mock.patch.object(cli, "_control", side_effect=AssertionError("无 token 不应发控制帧")):
             rc, out = self.run_cli(cli.cmd_status)
@@ -702,6 +704,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("[STOP] host.status", out)
 
         with mock.patch.object(cli, "_find_root", return_value=self.repo), \
+                mock.patch.object(cli, "_install_info", return_value={"installed": False}), \
                 mock.patch.object(cli, "_current_token", return_value="tok"), \
                 mock.patch.object(cli, "_control", return_value={
                     "ok": False, "code": "pipe_unavailable", "message": "无法连接",

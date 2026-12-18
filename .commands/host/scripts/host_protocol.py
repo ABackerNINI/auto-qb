@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import PureWindowsPath
 
 PROTOCOL_VERSION = 1
+RUNTIME_VERSION = "1.0.0"  # S5: 运行时版本标识(安装/升级/状态共用单点)
 MAX_FRAME_BYTES = 1024 * 1024
 MAX_MARKER_KEY_LEN = 128
 MAX_MARKER_VALUE_LEN = 1024

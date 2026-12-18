@@ -27,7 +27,7 @@ import host_ids
 import host_session
 from host_executor import TAIL_DEFAULT_LINES, tail_log
 from host_ids import IdentifierError
-from host_protocol import HostControlRequest, HostRequest, PROTOCOL_VERSION, error_response, ok_response
+from host_protocol import HostControlRequest, HostRequest, PROTOCOL_VERSION, RUNTIME_VERSION, error_response, ok_response
 from host_queue import JobQueue, QueueError
 from host_state import (
     DEFAULT_CONCURRENCY,
@@ -236,6 +236,7 @@ class HostService:
                     "status",
                     status="ok",
                     protocol_version=PROTOCOL_VERSION,
+                    runtime_version=RUNTIME_VERSION,
                     daemon_pid=os.getpid(),
                     data_dir=str(self.data_dir if self.data_dir is not None else default_data_dir()),
                     concurrency=snapshot.get("concurrency"),

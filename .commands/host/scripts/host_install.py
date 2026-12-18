@@ -1,0 +1,1602 @@
+"""宿主转发 S5 安装与运维: host.install / host.uninstall / 安装状态检查。
+
+计划 26-12-17-0842 §3.1 / §4 S5:
+ - 运行时固定部署到 %LOCALAPPDATA%\\doubao-host\\runtime(可用 DOUBAO_HOST_INSTALL_DIR 覆盖,
+   便于测试); 数据目录(sessions/ jobs/ logs/)仍在安装根下, 与运行时目录分离,
+   卸载默认保留数据, 只有 --purge-data 才清理已知数据子目录。
+ - host.install: 复制当前包内运行时(排除 test_*.py) -> 原子替换 runtime 目录 -> 写版本标识
+   <root>/version.json -> 经 schtasks 注册登录自启、最高权限、崩溃重启的计划任务
+   DoubaoHostForward。
+ - 提权面(评审 F1/F2): 最高权限任务执行的东西必须由提权进程自己落地 ——
+     * 运行时复制与 sha256 校验在提权侧完成: 非提权侧只把源文件暂存到 .stage.<pid>.*,
+       提权侧逐文件读入内存 -> 校验 sha256 -> 落盘, 校验不过就中止(不注册任务);
+     * 落盘后把 runtime 目录树的所有者改成 Administrators、写保护性 DACL
+       (Administrators/SYSTEM 完全控制, Users 只读+执行), 非提权进程无法再改写或改回权限,
+       因此「同用户进程改写 host_daemon.py 换管理员令牌」这条路被堵住; ACL 失败即停手,
+       不注册最高权限任务;
+     * 任务 XML 不再由非提权侧写到用户可写目录: 提权侧在内存里生成 XML -> 建临时文件并先上
+       Administrators 保护性 DACL -> 写入 -> 交给 schtasks -> 删除(消除写读之间的 TOCTOU)。
+   已提权时同样的 apply 直接在本进程执行, 不再多起一次 UAC。
+   残留信任边界: 提权那一次执行的 installer 本身来自当前 clone(用户可写), 这一步只能靠 UAC 弹窗时
+   用户自己确认; 本次修复保证的是「用户不在场时, 最高权限任务不会再执行用户可写的代码」。
+ - 提权侧写入面(F15/F16): stage 目录建出来立刻上保护性 DACL 再写第一字节, 每个文件 O_EXCL 独占创建
+   (预先被硬链接/重解析点占位就直接失败, 不跟随覆盖); error_path 同样独占创建, 占位失败宁可不写。
+   ACL 加固前移到 rename 之前, 同卷 rename 保留 ACL, 因此不存在「未加固 runtime 已就位而旧任务仍在」的窗口;
+   加固失败即抛错, runtime/backup 都不动。
+ - 卸载兜底(F18): 安装根被手工删掉时仍核查并在必要时删除计划任务(查询失败报 unknown 并提示),
+   不再合成 absent 留下孤儿任务; --purge-data 在无法确认数据目录归属时明确拒绝。
+ - 幂等: 运行时内容(版本 + 所有 .py 的 sha256)与任务签名均未变化时不重写文件/版本标识,
+   不调用 schtasks(零 UAC); 无变更但 daemon 已停时仍尝试 schtasks /Run 拉一次(F5)。
+ - 守卫: 安装/卸载用安装目录文件锁串行化; 有变更需要替换运行时或重注册任务时先检查
+   daemon 互斥体, 旧进程在跑则先尝试 schtasks /End 并等待退出, 仍占用则明确拒绝并保持
+   原有运行时/数据不动(多实例由 daemon 互斥体 + 任务 MultipleInstancesPolicy=IgnoreNew 兜底)。
+ - 计划任务查询(F6): schtasks 的非 0 返回先分辨「任务不存在」与其它失败(拒绝访问/超时/参数
+   错误), 后者一律报 task_query_failed, 不静默当 absent, 免得卸载留下孤儿任务、安装反复重注册。
+ - 提权等待超时(F3): 超时即 TerminateProcess 结束提权子进程, 且注册后一律用 _task_state()
+   复核真实结果, 版本标识只在复核通过后写 task_signature。
+ - 解释器稳定面(F8): 安装时若解释器落在 .venv / uv 托管目录就给出告警; status 比对计划任务里
+   固化的解释器路径, 已不存在时给明确的重装指引, 不只报 task_current=False。
+ - 非 Windows: 仍可复制运行时与写版本标识, 计划任务/进程检查/ACL 加固降级跳过并在结果中标明。
+ - 测试安全: 所有 schtasks/提权/进程探测/启动/ACL 都收敛到可打桩函数; 单元测试只使用临时目录,
+   绝不实际改动本机计划任务或真实 %LOCALAPPDATA%\\doubao-host。
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import ctypes
+import getpass
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
+
+import host_client
+import host_daemon
+import host_protocol
+import host_state
+from host_protocol import PROTOCOL_VERSION, RUNTIME_VERSION, SCHEDULED_TASK_NAME
+
+IS_WINDOWS = sys.platform == "win32"
+
+INSTALL_DIR_ENV = "DOUBAO_HOST_INSTALL_DIR"
+RUNTIME_SUBDIR = "runtime"
+VERSION_FILENAME = "version.json"
+LOCK_FILENAME = ".install.lock"
+STAGE_PREFIX = ".stage."
+MANIFEST_SCHEMA = 1
+PAYLOAD_SCHEMA = 1
+ELEVATED_APPLY_FLAG = "--elevated-apply"
+DATA_SUBDIRS = ("sessions", "jobs", "logs")
+REQUIRED_SOURCE_FILES = frozenset({"host_daemon.py", "host_service.py", "host_protocol.py"})
+TASK_NAME = SCHEDULED_TASK_NAME
+# runtime 树: Administrators/SYSTEM 完全控制, Users 只读+执行, 保护性 DACL(禁继承)
+_RUNTIME_ACL_SDDL = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)"
+# 任务 XML 临时文件: 仅 Administrators/SYSTEM 可访问
+_TASK_XML_ACL_SDDL = "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)"
+
+INSTALL_LOCK_TIMEOUT_SECONDS = 30.0
+STOP_WAIT_SECONDS = 10.0
+STOP_POLL_SECONDS = 0.2
+SCHTASKS_TIMEOUT_SECONDS = 30.0
+ELEVATE_TIMEOUT_SECONDS = 120.0
+MAX_PAYLOAD_CHARS = 24000
+
+_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_TASK_NOT_FOUND_MARKERS = (
+    "cannot find",
+    "does not exist",
+    "no such task",
+    "找不到",
+    "不存在",
+)
+# 解释器落在这些位置时, .venv 重建 / uv 清理后任务会静默失败(F8)
+_UNSTABLE_INTERPRETER_MARKERS = (
+    os.sep + ".venv" + os.sep,
+    "/.venv/",
+    os.sep + "uv" + os.sep + "python" + os.sep,
+    "/uv/python/",
+    os.sep + "uv" + os.sep + "cache" + os.sep,
+    "/uv/cache/",
+)
+_ERROR_CANCELLED = 1223
+_WAIT_TIMEOUT = 0x00000102
+
+
+class InstallError(RuntimeError):
+    """安装/卸载/状态检查失败; code 为机器可读短码。"""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+# ------------------------------------------------------------------ 路径与版本
+
+
+def _now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _abspath(path) -> Path:
+    return Path(os.path.abspath(os.path.expanduser(os.fspath(path))))
+
+
+def default_install_dir(environ=None) -> Path:
+    """安装根: DOUBAO_HOST_INSTALL_DIR 覆盖 > Windows %LOCALAPPDATA%\\doubao-host / POSIX ~/.local/share/doubao-host。"""
+    env = os.environ if environ is None else environ
+    override = str(env.get(INSTALL_DIR_ENV, "") or "").strip()
+    if override:
+        return _abspath(override)
+    if IS_WINDOWS:
+        local = str(env.get("LOCALAPPDATA", "") or "").strip()
+        if local:
+            return _abspath(Path(local) / "doubao-host")
+        return _abspath(Path.home() / "AppData" / "Local" / "doubao-host")
+    xdg = str(env.get("XDG_DATA_HOME", "") or "").strip()
+    base = _abspath(xdg) if xdg else _abspath(Path.home() / ".local" / "share")
+    return base / "doubao-host"
+
+
+def _resolve_root(install_root, environ) -> Path:
+    if install_root is not None and str(install_root).strip():
+        return _abspath(str(install_root).strip())
+    return default_install_dir(environ)
+
+
+def effective_data_dir(install_root, environ=None) -> Path:
+    """安装/任务使用的数据目录: DOUBAO_HOST_DATA_DIR 覆盖 > 安装根(与默认 %LOCALAPPDATA%\\doubao-host 一致)。"""
+    env = os.environ if environ is None else environ
+    override = str(env.get("DOUBAO_HOST_DATA_DIR", "") or "").strip()
+    if override:
+        return _abspath(override)
+    return _abspath(install_root)
+
+
+def runtime_dir(install_root) -> Path:
+    return Path(install_root) / RUNTIME_SUBDIR
+
+
+def version_path(install_root) -> Path:
+    return Path(install_root) / VERSION_FILENAME
+
+
+def _version_tuple(text) -> tuple[int, int, int]:
+    if not isinstance(text, str) or _VERSION_RE.match(text.strip()) is None:
+        raise InstallError("corrupt_install", f"版本号非法: {text!r}")
+    raw = text.strip().split(".")
+    return int(raw[0]), int(raw[1]), int(raw[2])
+
+
+# ------------------------------------------------------------------ 运行时清单与版本标识
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _manifest_digest(files: dict) -> str:
+    canonical = json.dumps(files, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _python_files_in(directory: Path) -> list[Path]:
+    try:
+        entries = list(directory.iterdir())
+    except OSError as exc:
+        raise InstallError("read_failed", f"读取目录失败 {directory}: {exc}") from exc
+    out = []
+    for path in entries:
+        if path.is_file() and path.suffix == ".py" and not path.name.startswith("test_"):
+            out.append(path)
+    out.sort(key=lambda p: p.name.lower())
+    return out
+
+
+def _file_manifest(directory: Path) -> dict:
+    files: dict = {}
+    for path in _python_files_in(directory):
+        files[path.name] = {"sha256": _sha256_file(path), "size": path.stat().st_size}
+    return files
+
+
+def build_source_manifest(source_dir=None) -> dict:
+    """当前可部署运行时的版本与文件清单(仅包内正式 .py, 排除 test_*.py 与 __pycache__)。"""
+    scripts = _abspath(source_dir) if source_dir is not None else Path(__file__).resolve().parent
+    if not scripts.is_dir():
+        raise InstallError("source_missing", f"运行时源目录不存在: {scripts}")
+    files = _file_manifest(scripts)
+    missing = sorted(REQUIRED_SOURCE_FILES - set(files))
+    if missing:
+        raise InstallError("source_incomplete", "运行时源缺少必要模块: " + ", ".join(missing))
+    return {
+        "schema": MANIFEST_SCHEMA,
+        "runtime_version": RUNTIME_VERSION,
+        "protocol_version": PROTOCOL_VERSION,
+        "files": files,
+        "digest": _manifest_digest(files),
+        "source_dir": str(scripts),
+    }
+
+
+def _validate_marker_files(files) -> dict:
+    if not isinstance(files, dict):
+        raise InstallError("corrupt_install", "版本标识 files 必须是对象")
+    normalized: dict = {}
+    for name, meta in files.items():
+        if not isinstance(name, str) or not name or "/" in name or "\\" in name or name in (".", ".."):
+            raise InstallError("corrupt_install", f"版本标识文件名非法: {name!r}")
+        if not isinstance(meta, dict):
+            raise InstallError("corrupt_install", f"版本标识文件项非法: {name}")
+        sha = meta.get("sha256")
+        size = meta.get("size")
+        if not isinstance(sha, str) or _SHA256_RE.match(sha) is None:
+            raise InstallError("corrupt_install", f"版本标识 sha256 非法: {name}")
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            raise InstallError("corrupt_install", f"版本标识 size 非法: {name}")
+        normalized[name] = {"sha256": sha, "size": size}
+    return normalized
+
+
+def read_version_marker(install_root) -> dict | None:
+    """读 <root>/version.json; 不存在返回 None; 损坏/不支持版本抛 InstallError。"""
+    path = version_path(install_root)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except UnicodeDecodeError as exc:
+        raise InstallError("corrupt_install", f"版本标识不是合法 UTF-8: {path}: {exc}") from exc
+    except OSError as exc:
+        raise InstallError("read_failed", f"读取版本标识失败 {path}: {exc}") from exc
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise InstallError("corrupt_install", f"版本标识不是合法 JSON: {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise InstallError("corrupt_install", f"版本标识顶层必须是对象: {path}")
+    schema = data.get("schema")
+    if isinstance(schema, bool) or not isinstance(schema, int):
+        raise InstallError("corrupt_install", f"版本标识 schema 非法: {schema!r}")
+    if schema != MANIFEST_SCHEMA:
+        if schema > MANIFEST_SCHEMA:
+            raise InstallError(
+                "unsupported_install_version",
+                f"版本标识 schema={schema} 高于当前支持的 {MANIFEST_SCHEMA}; 请升级宿主转发包",
+            )
+        raise InstallError("unsupported_install_version", f"版本标识 schema={schema} 不受支持")
+    _version_tuple(data.get("runtime_version"))
+    protocol = data.get("protocol_version")
+    if isinstance(protocol, bool) or not isinstance(protocol, int) or protocol < 1:
+        raise InstallError("corrupt_install", f"版本标识 protocol_version 非法: {protocol!r}")
+    data["files"] = _validate_marker_files(data.get("files"))
+    task_signature = data.get("task_signature", "")
+    if not isinstance(task_signature, str):
+        raise InstallError("corrupt_install", "版本标识 task_signature 非法")
+    data["task_signature"] = task_signature
+    task = data.get("task", {})
+    if not isinstance(task, dict):
+        raise InstallError("corrupt_install", "版本标识 task 非法")
+    data["task"] = task
+    data_dir = data.get("data_dir", "")
+    if not isinstance(data_dir, str):
+        raise InstallError("corrupt_install", "版本标识 data_dir 非法")
+    return data
+
+
+def _write_marker(root: Path, source_manifest: dict, spec: dict, *, now: str, installed_at: str,
+                  data_dir: Path, task_signature: str) -> None:
+    payload = {
+        "schema": MANIFEST_SCHEMA,
+        "runtime_version": RUNTIME_VERSION,
+        "protocol_version": PROTOCOL_VERSION,
+        "source_digest": source_manifest["digest"],
+        "files": source_manifest["files"],
+        "runtime_dir": RUNTIME_SUBDIR,
+        "installed_at": installed_at,
+        "updated_at": now,
+        "task": {
+            "name": spec["name"],
+            "user": spec["user"],
+            "command": spec["command"],
+            "arguments": spec["arguments"],
+            "script": spec["script"],
+            "data_dir": spec["data_dir"],
+            "working_dir": spec["working_dir"],
+        },
+        "task_signature": task_signature,
+        "data_dir": str(data_dir),
+    }
+    try:
+        host_state.atomic_write_json(version_path(root), payload)
+    except Exception as exc:  # noqa: BLE001
+        raise InstallError("marker_write_failed", f"写入版本标识失败 {version_path(root)}: {exc}") from exc
+
+
+# ------------------------------------------------------------------ 任务定义与 XML
+
+
+def _current_user() -> str:
+    domain = str(os.environ.get("USERDOMAIN", "") or os.environ.get("COMPUTERNAME", "") or "").strip()
+    user = str(os.environ.get("USERNAME", "") or getpass.getuser()).strip()
+    return f"{domain}\\{user}" if domain else user
+
+
+def _resolve_python() -> str:
+    exe = Path(sys.executable)
+    if IS_WINDOWS and exe.name.lower() != "pythonw.exe":
+        candidate = exe.with_name("pythonw.exe")
+        if candidate.is_file():
+            return str(candidate)
+    return str(exe)
+
+
+def interpreter_warning(python_exe) -> str:
+    """解释器路径稳定性告警(F8): .venv / uv 托管目录会在重建或清理后让任务静默失败。"""
+    text = str(python_exe or "")
+    if not text:
+        return ""
+    normalized = text.replace("\\", os.sep).replace("/", os.sep)
+    for marker in _UNSTABLE_INTERPRETER_MARKERS:
+        probe = marker.replace("\\", os.sep).replace("/", os.sep)
+        if probe.lower() in normalized.lower():
+            return f"计划任务解释器位于易被重建/清理的路径: {text}; .venv 重建或该 Python 被移除后任务会静默失败"
+    return ""
+
+
+def _task_definition(root: Path, data_dir: Path) -> dict:
+    runtime = runtime_dir(root)
+    python_exe = _resolve_python()
+    script = str(runtime / "host_daemon.py")
+    user = _current_user()
+    arguments = subprocess.list2cmdline([script, "--data-dir", str(data_dir)])
+    spec = {
+        "name": TASK_NAME,
+        "user": user,
+        "command": python_exe,
+        "arguments": arguments,
+        "script": script,
+        "data_dir": str(data_dir),
+        "working_dir": str(runtime),
+    }
+    signature = hashlib.sha256(
+        json.dumps(spec, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    spec["signature"] = signature
+    return spec
+
+
+def build_task_xml(spec: dict) -> str:
+    """生成计划任务 XML: 当前用户登录触发 + 最高权限 + 崩溃重启 + 防多实例。"""
+    user = xml_escape(str(spec["user"]))
+    command = xml_escape(subprocess.list2cmdline([str(spec["command"])]))
+    arguments = xml_escape(str(spec["arguments"]))
+    working_dir = xml_escape(str(spec["working_dir"]))
+    description = xml_escape(f"Doubao host forward daemon ({TASK_NAME})")
+    return (
+        '<?xml version="1.0" encoding="UTF-16"?>\n'
+        '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'
+        "  <RegistrationInfo>\n"
+        f"    <Description>{description}</Description>\n"
+        f"    <URI>\\{xml_escape(TASK_NAME)}</URI>\n"
+        "  </RegistrationInfo>\n"
+        "  <Triggers>\n"
+        "    <LogonTrigger>\n"
+        "      <Enabled>true</Enabled>\n"
+        f"      <UserId>{user}</UserId>\n"
+        "    </LogonTrigger>\n"
+        "  </Triggers>\n"
+        "  <Principals>\n"
+        '    <Principal id="Author">\n'
+        f"      <UserId>{user}</UserId>\n"
+        "      <LogonType>InteractiveToken</LogonType>\n"
+        "      <RunLevel>HighestAvailable</RunLevel>\n"
+        "    </Principal>\n"
+        "  </Principals>\n"
+        "  <Settings>\n"
+        "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n"
+        "    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\n"
+        "    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\n"
+        "    <AllowHardTerminate>true</AllowHardTerminate>\n"
+        "    <StartWhenAvailable>true</StartWhenAvailable>\n"
+        "    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\n"
+        "    <IdleSettings>\n"
+        "      <StopOnIdleEnd>false</StopOnIdleEnd>\n"
+        "      <RestartOnIdle>false</RestartOnIdle>\n"
+        "    </IdleSettings>\n"
+        "    <AllowStartOnDemand>true</AllowStartOnDemand>\n"
+        "    <Enabled>true</Enabled>\n"
+        "    <Hidden>true</Hidden>\n"
+        "    <RunOnlyIfIdle>false</RunOnlyIfIdle>\n"
+        "    <WakeToRun>false</WakeToRun>\n"
+        "    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\n"
+        "    <Priority>7</Priority>\n"
+        "    <RestartOnFailure>\n"
+        "      <Interval>PT1M</Interval>\n"
+        "      <Count>255</Count>\n"
+        "    </RestartOnFailure>\n"
+        "  </Settings>\n"
+        '  <Actions Context="Author">\n'
+        "    <Exec>\n"
+        f"      <Command>{command}</Command>\n"
+        f"      <Arguments>{arguments}</Arguments>\n"
+        f"      <WorkingDirectory>{working_dir}</WorkingDirectory>\n"
+        "    </Exec>\n"
+        "  </Actions>\n"
+        "</Task>\n"
+    )
+
+
+# ------------------------------------------------------------------ ACL 加固(F1/F2)
+
+
+def _windows_security_api():
+    """惰性初始化 owner+DACL 写入所需 API(返回元组, 失败返回 None)。"""
+    if not IS_WINDOWS:
+        return None
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD)]
+    convert.restype = wintypes.BOOL
+    get_owner = advapi32.GetSecurityDescriptorOwner
+    get_owner.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL)]
+    get_owner.restype = wintypes.BOOL
+    get_dacl = advapi32.GetSecurityDescriptorDacl
+    get_dacl.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL), ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL),
+    ]
+    get_dacl.restype = wintypes.BOOL
+    set_named = advapi32.SetNamedSecurityInfoW
+    set_named.argtypes = [
+        wintypes.LPWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+    ]
+    set_named.restype = wintypes.DWORD
+    local_free = kernel32.LocalFree
+    local_free.argtypes = [ctypes.c_void_p]
+    local_free.restype = ctypes.c_void_p
+    return advapi32, wintypes, convert, get_owner, get_dacl, set_named, local_free
+
+
+def _apply_protected_acl(path, sddl: str) -> None:
+    """把 path 的所有者设为 SDDL 里的 owner、写保护性 DACL(禁继承); 非 Windows 直接返回。"""
+    api = _windows_security_api()
+    if api is None:
+        return
+    _advapi32, wintypes, convert, get_owner, get_dacl, set_named, local_free = api
+    p_sd = ctypes.c_void_p()
+    if not convert(sddl, 1, ctypes.byref(p_sd), None):
+        raise InstallError("acl_failed", f"构造安全描述符失败: WinError {ctypes.get_last_error()}")
+    try:
+        owner = ctypes.c_void_p()
+        owner_defaulted = wintypes.BOOL()
+        if not get_owner(p_sd, ctypes.byref(owner), ctypes.byref(owner_defaulted)):
+            raise InstallError("acl_failed", f"读取安全描述符 owner 失败: WinError {ctypes.get_last_error()}")
+        present = wintypes.BOOL()
+        dacl = ctypes.c_void_p()
+        dacl_defaulted = wintypes.BOOL()
+        if not get_dacl(p_sd, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(dacl_defaulted)) or not present.value:
+            raise InstallError("acl_failed", f"安全描述符缺少 DACL: WinError {ctypes.get_last_error()}")
+        # OWNER_SECURITY_INFORMATION(0x1) | DACL_SECURITY_INFORMATION(0x4) | PROTECTED_DACL_SECURITY_INFORMATION(0x80000000)
+        result = set_named(os.fspath(path), 1, 0x80000005, owner, None, dacl, None)
+        if result != 0:
+            raise InstallError("acl_failed", f"设置保护性 ACL 失败 {path}: WinError {result}")
+    finally:
+        local_free(p_sd)
+
+
+def _harden_tree_acl(path, sddl: str) -> None:
+    """递归固化目录树 ACL(先子后父); 非 Windows 空操作。"""
+    if not IS_WINDOWS:
+        return
+    target = Path(path)
+    if not target.exists():
+        raise InstallError("acl_failed", f"待加固的路径不存在: {target}")
+    for dirpath, dirnames, filenames in os.walk(target, topdown=False):
+        for name in filenames:
+            _apply_protected_acl(Path(dirpath) / name, sddl)
+        for name in dirnames:
+            _apply_protected_acl(Path(dirpath) / name, sddl)
+    _apply_protected_acl(target, sddl)
+
+
+def _harden_runtime_acl(path) -> None:
+    """runtime 树只允许 Administrators/SYSTEM 改写(F1): 挡掉同用户进程换掉宿主代码换管理员令牌。"""
+    _harden_tree_acl(path, _RUNTIME_ACL_SDDL)
+
+
+def _harden_task_xml_file(path) -> None:
+    """任务 XML 临时文件只允许 Administrators/SYSTEM 访问(F2)。"""
+    _apply_protected_acl(path, _TASK_XML_ACL_SDDL)
+
+
+# ------------------------------------------------------------------ schtasks / 提权 / daemon 探测
+
+
+def _schtasks_exe() -> str | None:
+    """可信 schtasks.exe 绝对路径(复用 host_client 同一单点)。"""
+    try:
+        return host_client._schtasks_exe()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _decode_output(raw) -> str:
+    if isinstance(raw, (bytes, bytearray)):
+        data = bytes(raw)
+        text = data.decode("utf-8", errors="replace")
+        if "\ufffd" in text:
+            try:
+                text = data.decode("mbcs", errors="replace")
+            except (LookupError, UnicodeDecodeError):
+                pass
+        return text
+    return str(raw or "")
+
+
+def _run_schtasks(args: list[str], *, timeout: float = SCHTASKS_TIMEOUT_SECONDS) -> tuple[int, str]:
+    """非提权执行 schtasks 子命令; 返回 (rc, 合并输出)。"""
+    if not IS_WINDOWS:
+        return 127, "schtasks 仅支持 Windows"
+    exe = _schtasks_exe()
+    if not exe:
+        return 127, "找不到可信的 schtasks.exe"
+    try:
+        completed = subprocess.run(
+            [exe, *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=timeout,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 126, f"{type(exc).__name__}: {exc}"
+    return int(completed.returncode), _decode_output(completed.stdout)
+
+
+def _is_elevated() -> bool:
+    """当前进程令牌是否已提权(TokenElevation); 非 Windows 返回 False。"""
+    if not IS_WINDOWS:
+        return False
+    try:
+        from ctypes import wintypes
+
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.argtypes = []
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_int
+        advapi32.OpenProcessToken.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
+        advapi32.OpenProcessToken.restype = ctypes.c_int
+        advapi32.GetTokenInformation.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32),
+        ]
+        advapi32.GetTokenInformation.restype = ctypes.c_int
+        token = ctypes.c_void_p()
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
+            return False
+        try:
+            elevation = ctypes.c_uint32(0)
+            returned = ctypes.c_uint32(0)
+            ok = advapi32.GetTokenInformation(
+                token, 20, ctypes.byref(elevation), ctypes.sizeof(elevation), ctypes.byref(returned)
+            )
+            return bool(ok and elevation.value)
+        finally:
+            kernel32.CloseHandle(token)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+class _ChildWaitApi:
+    """把 WaitForSingleObject / GetExitCodeProcess / TerminateProcess 收成可打桩的小接口(F3)。"""
+
+    def __init__(self, kernel32=None):
+        self._kernel32 = kernel32
+
+    def wait(self, handle, milliseconds: int) -> int:
+        return int(self._kernel32.WaitForSingleObject(handle, int(milliseconds)))
+
+    def terminate(self, handle, code: int) -> bool:
+        return bool(self._kernel32.TerminateProcess(handle, int(code)))
+
+    def exit_code(self, handle):
+        from ctypes import wintypes
+
+        code = wintypes.DWORD(0)
+        if not self._kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return None
+        return int(code.value)
+
+
+def _wait_child(handle, timeout: float, api) -> tuple[int, str]:
+    """等提权子进程退出; 超时先 TerminateProcess 再返回 124, 不给后台 schtasks 留机会(F3)。"""
+    wait = api.wait(handle, int(max(0.0, timeout) * 1000))
+    if wait == _WAIT_TIMEOUT:
+        api.terminate(handle, 1)
+        api.wait(handle, 5000)
+        return 124, f"提权命令等待超时({timeout:g}s), 已终止提权进程"
+    code = api.exit_code(handle)
+    if code is None:
+        return 127, "GetExitCodeProcess 失败"
+    return code, ""
+
+
+def _run_elevated(args: list[str], *, timeout: float = ELEVATE_TIMEOUT_SECONDS) -> tuple[int, str]:
+    """经 ShellExecuteExW verb=runas 提权执行命令并等待退出(触发一次 UAC); 返回 (rc, 说明)。
+
+    超时先 TerminateProcess 结束提权子进程再返回 124(F3): 不能留一个「稍后用户点了确认」
+    的 schtasks 在后台把任务注册上, 让版本标识与实际任务状态分叉。
+    """
+    if not IS_WINDOWS:
+        return 127, "提权仅支持 Windows"
+    if not args:
+        return 127, "缺少可执行文件"
+    try:
+        from ctypes import wintypes
+
+        class _SHELLEXECUTEINFOW(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("fMask", wintypes.ULONG),
+                ("hwnd", wintypes.HWND),
+                ("lpVerb", wintypes.LPCWSTR),
+                ("lpFile", wintypes.LPCWSTR),
+                ("lpParameters", wintypes.LPCWSTR),
+                ("lpDirectory", wintypes.LPCWSTR),
+                ("nShow", ctypes.c_int),
+                ("hInstApp", wintypes.HINSTANCE),
+                ("lpIDList", ctypes.c_void_p),
+                ("lpClass", wintypes.LPCWSTR),
+                ("hkeyClass", wintypes.HKEY),
+                ("dwHotKey", wintypes.DWORD),
+                ("hIcon", wintypes.HANDLE),
+                ("hProcess", wintypes.HANDLE),
+            ]
+
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(_SHELLEXECUTEINFOW)]
+        shell32.ShellExecuteExW.restype = wintypes.BOOL
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        kernel32.TerminateProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        info = _SHELLEXECUTEINFOW()
+        info.cbSize = ctypes.sizeof(_SHELLEXECUTEINFOW)
+        info.fMask = 0x00000040 | 0x00000100  # SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC
+        info.lpVerb = "runas"
+        info.lpFile = str(args[0])
+        info.lpParameters = subprocess.list2cmdline([str(a) for a in args[1:]]) if len(args) > 1 else None
+        info.nShow = 0  # SW_HIDE
+        if not shell32.ShellExecuteExW(ctypes.byref(info)):
+            err = ctypes.get_last_error()
+            if err == _ERROR_CANCELLED:
+                return _ERROR_CANCELLED, "UAC 提权被取消"
+            return err or 127, f"ShellExecuteExW 失败: {ctypes.WinError(err)}"
+        handle = info.hProcess
+        if not handle:
+            # 拿不到进程句柄: 既没确认执行也没确认结果, 不能当成功(F7 留痕项同源, 此处只保证不放行)
+            return 127, "ShellExecuteExW 未返回进程句柄, 无法确认执行结果"
+        try:
+            return _wait_child(handle, timeout, _ChildWaitApi(kernel32))
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception as exc:  # noqa: BLE001
+        return 126, f"{type(exc).__name__}: {exc}"
+
+
+def _task_state() -> str:
+    """计划任务状态: present / absent / unknown / unsupported(F6: 非 0 返回不一律当未注册)。"""
+    if not IS_WINDOWS:
+        return "unsupported"
+    rc, out = _run_schtasks(["/Query", "/TN", TASK_NAME])
+    if rc == 0:
+        return "present"
+    if rc == 127:
+        return "unknown"
+    text = (out or "").lower()
+    if any(marker.lower() in text for marker in _TASK_NOT_FOUND_MARKERS):
+        return "absent"
+    return "unknown"
+
+
+def _require_task_state(action: str) -> str:
+    """取计划任务状态, unknown 直接报错而不是静默当 absent。"""
+    state = _task_state()
+    if state == "unknown":
+        raise InstallError(
+            "task_query_failed",
+            f"无法确认计划任务 {TASK_NAME} 的状态(查询失败: 拒绝访问/超时/参数错误); "
+            f"{action}已停止, 请检查 schtasks 可用性与权限后重试",
+        )
+    return state
+
+
+def _start_task() -> bool:
+    if not IS_WINDOWS:
+        return False
+    rc, _ = _run_schtasks(["/Run", "/TN", TASK_NAME])
+    return rc == 0
+
+
+def _stop_task() -> bool:
+    if not IS_WINDOWS:
+        return False
+    rc, _ = _run_schtasks(["/End", "/TN", TASK_NAME])
+    return rc == 0
+
+
+def _write_protected_task_xml(xml_text: str) -> Path:
+    """提权侧在内存里持有的 XML 落到仅 Administrators 可访问的临时文件(F2)。"""
+    fd, name = tempfile.mkstemp(prefix="doubao-host-task-", suffix=".xml")
+    path = Path(name)
+    try:
+        os.close(fd)
+        _harden_task_xml_file(path)
+        path.write_text(xml_text, encoding="utf-16")
+    except BaseException:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
+    return path
+
+
+def _register_task_xml(xml_text: str) -> None:
+    """注册/覆盖最高权限计划任务; 未提权时经 UAC 提权一次(仅给 daemon 内部与已提权 apply 用)。"""
+    if not IS_WINDOWS:
+        raise InstallError("unsupported_os", "计划任务仅支持 Windows")
+    exe = _schtasks_exe()
+    if not exe:
+        raise InstallError("schtasks_missing", "找不到可信的 schtasks.exe, 无法注册计划任务")
+    xml_path = _write_protected_task_xml(xml_text)
+    try:
+        tail = ["/Create", "/TN", TASK_NAME, "/XML", str(xml_path), "/F"]
+        if _is_elevated():
+            rc, out = _run_schtasks(tail)
+        else:
+            rc, out = _run_elevated([exe, *tail])
+    finally:
+        try:
+            xml_path.unlink()
+        except OSError:
+            pass
+    if rc == _ERROR_CANCELLED:
+        raise InstallError("uac_declined", "UAC 提权被取消, 计划任务未注册; 可重新执行 `commands run host.install`")
+    if rc == 124:
+        raise InstallError("task_register_timeout", f"注册计划任务 {TASK_NAME} 超时, 已终止提权进程: {out.strip()[:300]}")
+    if rc != 0:
+        detail = f": {out.strip()[:300]}" if out and out.strip() else ""
+        raise InstallError("task_register_failed", f"注册计划任务 {TASK_NAME} 失败(rc={rc}){detail}")
+
+
+def _delete_task() -> None:
+    """删除计划任务; 非提权删除失败时尝试一次提权删除。"""
+    if not IS_WINDOWS:
+        raise InstallError("unsupported_os", "计划任务仅支持 Windows")
+    tail = ["/Delete", "/TN", TASK_NAME, "/F"]
+    rc, out = _run_schtasks(tail)
+    if rc == 0:
+        return
+    if _is_elevated():
+        raise InstallError("task_delete_failed", f"删除计划任务 {TASK_NAME} 失败(rc={rc}): {out.strip()[:300]}")
+    exe = _schtasks_exe()
+    if not exe:
+        raise InstallError("schtasks_missing", "找不到可信的 schtasks.exe, 无法删除计划任务")
+    rc2, out2 = _run_elevated([exe, *tail])
+    if rc2 == _ERROR_CANCELLED:
+        raise InstallError("uac_declined", "UAC 提权被取消, 计划任务未删除")
+    if rc2 != 0:
+        detail = f": {(out2 or out).strip()[:300]}"
+        raise InstallError("task_delete_failed", f"删除计划任务 {TASK_NAME} 失败(rc={rc2}){detail}")
+
+
+def _daemon_running() -> bool:
+    """daemon 单实例互斥体是否被占用(等价于 SingleInstance 探测一次后立即释放)。"""
+    try:
+        guard = host_daemon.SingleInstance(host_daemon.default_mutex_name())
+        if guard.acquire():
+            guard.release()
+            return False
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _wait_daemon_stopped() -> None:
+    deadline = time.monotonic() + max(0.0, STOP_WAIT_SECONDS)
+    while _daemon_running():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise InstallError(
+                "daemon_running",
+                f"旧守护进程仍在运行(互斥体被占用), 被守卫阻止; 请结束计划任务 {TASK_NAME} 对应进程或注销后重试",
+            )
+        time.sleep(min(STOP_POLL_SECONDS, remaining))
+
+
+def _stop_daemon_for_change(task_exists: bool) -> None:
+    """有变更需要停掉旧 daemon: 经计划任务 /End 并等待; 无任务承载或停不掉则拒绝。"""
+    if not task_exists:
+        raise InstallError(
+            "daemon_running",
+            f"检测到运行中的旧守护进程且没有可停止的计划任务 {TASK_NAME}, 被守卫阻止; 请人工结束该进程/注销后重试",
+        )
+    _stop_task()
+    _wait_daemon_stopped()
+
+
+# ------------------------------------------------------------------ 提权侧 apply 载荷
+
+
+def encode_payload(payload: dict) -> str:
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return base64.b64encode(raw).decode("ascii")
+
+
+def decode_payload(token) -> dict:
+    """base64 JSON -> payload dict; 非法/超长/未知 schema 一律 bad_payload。"""
+    if not isinstance(token, str) or not token.strip():
+        raise InstallError("bad_payload", "提权载荷为空")
+    text = token.strip()
+    if len(text) > MAX_PAYLOAD_CHARS:
+        raise InstallError("bad_payload", f"提权载荷过大({len(text)} > {MAX_PAYLOAD_CHARS} 字符)")
+    try:
+        raw = base64.b64decode(text.encode("ascii"), validate=True)
+    except (binascii.Error, UnicodeEncodeError, ValueError) as exc:
+        raise InstallError("bad_payload", f"提权载荷不是合法 base64: {exc}") from exc
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise InstallError("bad_payload", f"提权载荷不是合法 JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise InstallError("bad_payload", "提权载荷顶层必须是对象")
+    if payload.get("schema") != PAYLOAD_SCHEMA:
+        raise InstallError("bad_payload", f"提权载荷 schema 不受支持: {payload.get('schema')!r}")
+    action = payload.get("action")
+    if action not in ("install", "uninstall"):
+        raise InstallError("bad_payload", f"提权载荷 action 不受支持: {action!r}")
+    return payload
+
+
+def _payload_root(payload: dict) -> Path:
+    root = payload.get("root")
+    if not isinstance(root, str) or not root.strip():
+        raise InstallError("bad_payload", "提权载荷缺少安装根")
+    path = _abspath(root)
+    if not path.is_dir():
+        raise InstallError("bad_payload", f"提权载荷安装根不存在: {path}")
+    return path
+
+
+def _payload_files(payload: dict) -> dict:
+    files = payload.get("files") or {}
+    if not isinstance(files, dict):
+        raise InstallError("bad_payload", "提权载荷 files 必须是对象")
+    checked: dict = {}
+    for name, sha in files.items():
+        if not isinstance(name, str) or not name or "/" in name or "\\" in name or name in (".", ".."):
+            raise InstallError("bad_payload", f"提权载荷文件名非法: {name!r}")
+        if not isinstance(sha, str) or _SHA256_RE.match(sha) is None:
+            raise InstallError("bad_payload", f"提权载荷 sha256 非法: {name}")
+        checked[name] = sha
+    return checked
+
+
+def _payload_stage_dir(root: Path, payload: dict) -> Path:
+    staged = payload.get("staged_dir")
+    if not isinstance(staged, str) or not staged.strip():
+        raise InstallError("bad_payload", "提权载荷缺少暂存目录")
+    path = _abspath(staged)
+    if not path.is_dir() or not host_state.is_within_root(str(root), str(path)):
+        raise InstallError("bad_payload", f"提权载荷暂存目录非法: {path}")
+    return path
+
+
+def _write_file_exclusive(path, data: bytes) -> None:
+    """独占创建后写入: 目标已存在(含被预先占位成硬链接/重解析点)直接失败, 绝不跟随覆盖(F15)。"""
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+    try:
+        handle_fd = os.open(os.fspath(path), flags, 0o600)
+    except FileExistsError as exc:
+        raise InstallError("stage_conflict", f"写入目标已存在, 拒绝覆盖(疑似被预先占位): {path}") from exc
+    except OSError as exc:
+        raise InstallError("copy_write_failed", f"创建文件失败 {path}: {exc}") from exc
+    try:
+        with os.fdopen(handle_fd, "wb") as handle:
+            handle.write(data)
+    except OSError as exc:
+        raise InstallError("copy_write_failed", f"写入文件失败 {path}: {exc}") from exc
+
+
+def _deploy_runtime(root: Path, staged_dir: Path, files: dict) -> Path:
+    """提权侧部署运行时: 建 stage -> 先加固 ACL -> 逐文件独占创建+校验 -> 原子替换(失败回滚旧目录)。
+
+    F15: stage 目录一建出来就上保护性 DACL 再写第一字节, 每个文件用 O_EXCL 独占创建,
+    这样同用户进程无法在窗口期内塞硬链接把提权写入导向别处。
+    F16: 同卷 rename 保留 ACL, 所以加固必须在 rename 之前完成 —— 一旦加固失败就抛错,
+    runtime 与 backup 都不动, 旧任务继续指向旧的(已加固)运行时, 不留「未加固 runtime 已就位」窗口。
+    """
+    runtime = runtime_dir(root)
+    stage = root / f".{RUNTIME_SUBDIR}.new.{os.getpid()}.{time.time_ns()}"
+    backup = None
+    stage.mkdir(parents=True, exist_ok=False)
+    try:
+        _harden_runtime_acl(stage)
+        for name in sorted(files):
+            try:
+                data = (Path(staged_dir) / name).read_bytes()
+            except OSError as exc:
+                raise InstallError("copy_read_failed", f"读取暂存运行时失败 {name}: {exc}") from exc
+            if _sha256_bytes(data) != files[name]:
+                raise InstallError("copy_verify_failed", f"运行时文件 sha256 校验失败: {name}")
+            _write_file_exclusive(stage / name, data)
+        if runtime.exists() or runtime.is_symlink():
+            backup = root / f".{RUNTIME_SUBDIR}.old.{os.getpid()}.{time.time_ns()}"
+            os.rename(runtime, backup)
+        try:
+            os.rename(stage, runtime)
+        except BaseException:
+            if backup is not None and backup.exists() and not runtime.exists():
+                try:
+                    os.rename(backup, runtime)
+                except OSError:
+                    pass
+            raise
+        if backup is not None:
+            try:
+                shutil.rmtree(backup)
+            except OSError:
+                pass  # 残留 .runtime.old.* 不影响正确性, 下次 install 覆盖
+    except InstallError:
+        if stage.exists():
+            shutil.rmtree(stage, ignore_errors=True)
+        raise
+    except OSError as exc:
+        if stage.exists():
+            shutil.rmtree(stage, ignore_errors=True)
+        raise InstallError("runtime_replace_failed", f"替换运行时目录失败: {exc}") from exc
+    return runtime
+
+
+def _remove_tree_under(base: Path, target: Path) -> None:
+    """只删除严格位于 base 内的目录/文件; 拒绝符号链接/联接与越界路径。"""
+    target_path = Path(target)
+    if target_path.is_symlink() or getattr(target_path, "is_junction", lambda: False)():
+        raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {target_path}")
+    base_real = os.path.normcase(os.path.realpath(os.fspath(base)))
+    target_real = os.path.normcase(os.path.realpath(os.fspath(target_path)))
+    prefix = base_real + os.sep
+    if target_real == base_real or not target_real.startswith(prefix):
+        raise InstallError("unsafe_path", f"目标路径越出允许删除的根目录: {target_path}")
+    try:
+        if target_path.is_dir():
+            shutil.rmtree(target_path)
+        elif target_path.exists():
+            target_path.unlink()
+    except OSError as exc:
+        raise InstallError("remove_failed", f"删除失败 {target_path}: {exc}") from exc
+
+
+def _apply_install(payload: dict) -> dict:
+    """提权侧安装: 部署运行时(内含 ACL 加固, 加固失败即停手) -> 用内存 XML 注册任务。"""
+    root = _payload_root(payload)
+    files = _payload_files(payload)
+    runtime_changed = False
+    if files:
+        staged = _payload_stage_dir(root, payload)
+        _deploy_runtime(root, staged, files)
+        runtime_changed = True
+    xml_text = payload.get("xml") or ""
+    if not isinstance(xml_text, str):
+        raise InstallError("bad_payload", "提权载荷 xml 非法")
+    task_registered = False
+    if xml_text.strip():
+        _register_task_xml(xml_text)
+        task_registered = True
+    return {"runtime_changed": runtime_changed, "task_registered": task_registered}
+
+
+def _apply_uninstall(payload: dict) -> dict:
+    """提权侧卸载: 删任务 -> 删运行时 -> 删版本标识 -> (可选)清理已知数据子目录。"""
+    root = _payload_root(payload)
+    task_removed = False
+    if payload.get("delete_task"):
+        _delete_task()
+        task_removed = True
+    runtime_removed = False
+    runtime = runtime_dir(root)
+    if payload.get("remove_runtime") and (runtime.exists() or runtime.is_symlink()):
+        _remove_tree_under(root, runtime)
+        runtime_removed = True
+    marker_removed = False
+    marker = version_path(root)
+    if payload.get("remove_marker") and (marker.exists() or marker.is_symlink()):
+        try:
+            marker.unlink()
+        except OSError as exc:
+            raise InstallError("remove_failed", f"删除版本标识失败 {marker}: {exc}") from exc
+        marker_removed = True
+    purged: list[str] = []
+    if payload.get("purge"):
+        data_dir = payload.get("data_dir")
+        if not isinstance(data_dir, str) or not data_dir.strip():
+            raise InstallError("bad_payload", "提权载荷缺少数据目录")
+        base = _abspath(data_dir)
+        targets = payload.get("purge_targets") or []
+        if not isinstance(targets, list):
+            raise InstallError("bad_payload", "提权载荷 purge_targets 非法")
+        for name in targets:
+            if name not in DATA_SUBDIRS:
+                raise InstallError("bad_payload", f"提权载荷 purge 目标非法: {name!r}")
+            target = base / name
+            if target.exists() or target.is_symlink():
+                _remove_tree_under(base, target)
+                purged.append(str(target))
+    return {
+        "task_removed": task_removed,
+        "runtime_removed": runtime_removed,
+        "marker_removed": marker_removed,
+        "purged_dirs": purged,
+    }
+
+
+def apply_payload(payload: dict) -> dict:
+    """提权侧入口: 按 action 分发; 任何失败都抛 InstallError(调用方按 rc 判定)。"""
+    action = payload.get("action")
+    if action == "install":
+        return _apply_install(payload)
+    if action == "uninstall":
+        return _apply_uninstall(payload)
+    raise InstallError("bad_payload", f"提权载荷 action 不受支持: {action!r}")
+
+
+def _write_error_file(payload: dict, code: str, message: str) -> None:
+    """把失败细节写到父进程指定的 error_path; 独占创建, 目标已存在就不写(F15: 绝不跟随占位文件)。"""
+    path = payload.get("error_path")
+    if not isinstance(path, str) or not path.strip():
+        return
+    data = json.dumps({"code": code, "message": message}, ensure_ascii=False).encode("utf-8")
+    try:
+        _write_file_exclusive(Path(path), data)
+    except InstallError:
+        # 目标被预先占位(疑似硬链接抢占)时宁可不写细节: 父进程仍按 rc 判定, 细节仅作排障用
+        pass
+
+
+def _read_error_file(payload: dict) -> tuple[str, str]:
+    path = payload.get("error_path")
+    if not isinstance(path, str) or not path.strip():
+        return "", ""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return "", ""
+    if not isinstance(data, dict):
+        return "", ""
+    code = data.get("code")
+    message = data.get("message")
+    return (code if isinstance(code, str) else ""), (message if isinstance(message, str) else "")
+
+
+def _apply_inprocess(payload: dict) -> dict:
+    """已提权: 同一 payload 本进程直接执行, 失败也落错误文件供调用方读取。"""
+    try:
+        return apply_payload(payload)
+    except InstallError as exc:
+        _write_error_file(payload, exc.code, str(exc))
+        raise
+    except OSError as exc:
+        _write_error_file(payload, "os_error", f"{type(exc).__name__}: {exc}")
+        raise InstallError("os_error", f"{type(exc).__name__}: {exc}") from exc
+
+
+def _run_elevated_apply(payload: dict) -> dict:
+    """未提权: 起一次提权子进程执行同一 payload(唯一一次 UAC); 按 rc + 错误文件判定结果。"""
+    if not IS_WINDOWS:
+        return _apply_inprocess(payload)
+    token = encode_payload(payload)
+    args = [_resolve_python(), str(Path(__file__).resolve()), ELEVATED_APPLY_FLAG, token]
+    rc, out = _run_elevated(args)
+    if rc == _ERROR_CANCELLED:
+        raise InstallError("uac_declined", "UAC 提权被取消, 未做任何改动; 可重新执行 `commands run host.install`")
+    if rc != 0:
+        code, message = _read_error_file(payload)
+        detail = message or (out or "").strip() or f"退出码 {rc}"
+        raise InstallError(code or "elevate_failed", f"提权安装步骤失败(rc={rc}): {detail[:400]}")
+    return {"runtime_changed": bool(payload.get("files")), "task_registered": bool((payload.get("xml") or "").strip())}
+
+
+def _invoke_apply(payload: dict) -> dict:
+    if _is_elevated():
+        return _apply_inprocess(payload)
+    return _run_elevated_apply(payload)
+
+
+def _stage_runtime_files(root: Path, source_manifest: dict) -> Path:
+    """非提权侧只把源文件暂存一份; 真正的校验与落地在提权侧(F1)。"""
+    stage = root / f"{STAGE_PREFIX}{os.getpid()}.{time.time_ns()}"
+    stage.mkdir(parents=True, exist_ok=False)
+    src_dir = Path(source_manifest["source_dir"])
+    try:
+        for name in source_manifest["files"]:
+            shutil.copyfile(src_dir / name, stage / name)
+    except OSError as exc:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise InstallError("stage_failed", f"暂存运行时文件失败: {exc}") from exc
+    return stage
+
+
+def _error_path(root: Path) -> Path:
+    return root / f".install-error.{os.getpid()}.{time.time_ns()}.json"
+
+
+# ------------------------------------------------------------------ 安装
+
+
+def install(install_root=None, *, source_dir=None, environ=None, force: bool = False) -> dict:
+    """安装/升级/幂等重装宿主转发运行时与计划任务; 返回结果摘要 dict。"""
+    env = os.environ if environ is None else environ
+    root = _resolve_root(install_root, env)
+    data_dir = effective_data_dir(root, env)
+    source_manifest = build_source_manifest(source_dir)
+    source_version = _version_tuple(RUNTIME_VERSION)
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise InstallError("mkdir_failed", f"无法创建安装目录 {root}: {exc}") from exc
+    lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
+    try:
+        with lock.locked():
+            return _install_locked(root, data_dir, source_manifest, source_version, force=force)
+    except host_state.StateError as exc:
+        if getattr(exc, "code", None) == "lock_timeout":
+            raise InstallError("lock_timeout", f"另一个安装/卸载进程正在操作 {root}: {exc}") from exc
+        raise InstallError(getattr(exc, "code", "state_error"), str(exc)) from exc
+
+
+def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_version: tuple,
+                    *, force: bool) -> dict:
+    marker = read_version_marker(root)
+    runtime = runtime_dir(root)
+    previous_version = None
+    if marker is None:
+        if runtime.exists():
+            raise InstallError(
+                "corrupt_install",
+                f"运行时目录已存在但缺少版本标识 {version_path(root)}: {runtime}; 请先清理或运行 host.uninstall",
+            )
+        runtime_changed = True
+    else:
+        previous_version = str(marker["runtime_version"])
+        installed_version = _version_tuple(previous_version)
+        if installed_version > source_version and not force:
+            raise InstallError(
+                "downgrade_refused",
+                f"已安装版本 {previous_version} 高于当前源版本 {RUNTIME_VERSION}; 拒绝降级(确认要降级请加 --force)",
+            )
+        installed_files = _file_manifest(runtime) if runtime.is_dir() else {}
+        runtime_changed = not (
+            runtime.is_dir()
+            and previous_version == RUNTIME_VERSION
+            and marker.get("protocol_version") == PROTOCOL_VERSION
+            and marker["files"] == source_manifest["files"]
+            and installed_files == source_manifest["files"]
+        )
+
+    spec = _task_definition(root, data_dir)
+    task_skipped = not IS_WINDOWS
+    task_state = "unsupported" if task_skipped else _require_task_state("安装")
+    task_exists = task_state == "present"
+    if task_skipped:
+        task_changed = False
+    else:
+        marker_sig = str(marker.get("task_signature") or "") if marker is not None else ""
+        task_changed = (not task_exists) or marker is None or marker_sig != spec["signature"]
+
+    was_running = _daemon_running()
+    needs_change = runtime_changed or task_changed
+    stopped = False
+    if needs_change and was_running:
+        _stop_daemon_for_change(task_exists)
+        stopped = True
+        was_running = False
+
+    if needs_change:
+        stage = _stage_runtime_files(root, source_manifest) if runtime_changed else None
+        error_path = _error_path(root)
+        payload = {
+            "schema": PAYLOAD_SCHEMA,
+            "action": "install",
+            "root": str(root),
+            "error_path": str(error_path),
+            "files": (
+                {name: meta["sha256"] for name, meta in source_manifest["files"].items()}
+                if runtime_changed else {}
+            ),
+            "staged_dir": str(stage) if stage is not None else "",
+            "xml": build_task_xml(spec) if task_changed else "",
+            "task_signature": spec["signature"],
+        }
+        try:
+            _invoke_apply(payload)
+        finally:
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+            try:
+                error_path.unlink()
+            except OSError:
+                pass
+
+    # 复核真实注册结果(F3): 版本标识只在确认后才记 task_signature
+    state_after = "unsupported" if task_skipped else _task_state()
+    task_registered = bool(task_changed and state_after in ("present", "unknown"))
+    now = _now_iso()
+    installed_at = now
+    if marker is not None and isinstance(marker.get("installed_at"), str) and marker["installed_at"]:
+        installed_at = marker["installed_at"]
+    marker_signature = "" if task_skipped else (spec["signature"] if state_after in ("present", "unknown") else "")
+    if runtime_changed or marker is None or marker.get("task_signature") != marker_signature:
+        _write_marker(
+            root, source_manifest, spec,
+            now=now, installed_at=installed_at, data_dir=data_dir, task_signature=marker_signature,
+        )
+    if task_changed and state_after == "absent":
+        raise InstallError(
+            "task_register_failed",
+            f"计划任务 {TASK_NAME} 注册后复核仍未找到; 运行时已部署, 请重跑 `commands run host.install`",
+        )
+
+    running = was_running
+    attempted = False
+    started = False
+    if not task_skipped and state_after != "absent" and not running:
+        attempted = True
+        started = _start_task()
+        running = started
+    if attempted and not started:
+        running = _daemon_running()
+
+    return {
+        "install_root": str(root),
+        "runtime_dir": str(runtime),
+        "data_dir": str(data_dir),
+        "runtime_version": RUNTIME_VERSION,
+        "protocol_version": PROTOCOL_VERSION,
+        "previous_version": previous_version,
+        "runtime_changed": runtime_changed,
+        "task_name": TASK_NAME,
+        "task_state": state_after,
+        "task_exists": state_after == "present",
+        "task_changed": task_changed,
+        "task_registered": task_registered,
+        "task_skipped": task_skipped,
+        "task_skip_reason": "unsupported_os" if task_skipped else "",
+        "daemon_was_running": was_running,
+        "daemon_stopped": stopped,
+        "daemon_start_attempted": attempted,
+        "daemon_started": started,
+        "daemon_running": running,
+        "interpreter_warning": interpreter_warning(spec["command"]),
+        "source_digest": source_manifest["digest"],
+    }
+
+
+# ------------------------------------------------------------------ 卸载
+
+
+def uninstall(install_root=None, *, environ=None, purge_data: bool = False) -> dict:
+    """移除计划任务与运行时; 默认保留数据目录, purge_data=True 才清理已知数据子目录。"""
+    env = os.environ if environ is None else environ
+    root = _resolve_root(install_root, env)
+    if not root.exists():
+        return _uninstall_without_root(root, env, purge_data=purge_data)
+    lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
+    try:
+        with lock.locked():
+            return _uninstall_locked(root, env, purge_data=purge_data)
+    except host_state.StateError as exc:
+        if getattr(exc, "code", None) == "lock_timeout":
+            raise InstallError("lock_timeout", f"另一个安装/卸载进程正在操作 {root}: {exc}") from exc
+        raise InstallError(getattr(exc, "code", "state_error"), str(exc)) from exc
+
+
+def _uninstall_without_root(root: Path, env, *, purge_data: bool) -> dict:
+    """安装根已被手工删掉: 仍要核查/删除计划任务, 否则留下指向不存在运行时的孤儿任务(F18)。
+
+    没有安装目录就没有锁可拿, 但删任务本身不需要锁; 查询失败时把 task_state 报 unknown 并给提示,
+    不再合成一个假的 absent。--purge-data 在这条路径上要么确实无事可做(数据目录就是安装根本身),
+    要么无法确认归属而明确拒绝, 不静默吞掉。
+    """
+    data_dir = effective_data_dir(root, env)
+    root_abs = _abspath(root)
+    if purge_data and data_dir != root_abs:
+        raise InstallError(
+            "purge_refused",
+            f"安装根不存在且没有版本标识可确认数据目录归属, 拒绝清理根外数据目录: {data_dir}",
+        )
+    result = {
+        "install_root": str(root),
+        "runtime_dir": str(runtime_dir(root)),
+        "data_dir": str(data_dir),
+        "runtime_removed": False,
+        "marker_removed": False,
+        "task_name": TASK_NAME,
+        "task_state": "unsupported" if not IS_WINDOWS else "unknown",
+        "task_removed": False,
+        "data_state": "missing" if purge_data else "preserved",
+        "purged_dirs": [],
+        "marker_error": None,
+        "root_missing": True,
+        "task_note": "",
+    }
+    if not IS_WINDOWS:
+        return result
+    state = _task_state()
+    result["task_state"] = state
+    if state == "present":
+        _delete_task()
+        after = _task_state()
+        result["task_state"] = after
+        result["task_removed"] = after != "present"
+        if after == "present":
+            raise InstallError("task_delete_failed", f"计划任务 {TASK_NAME} 删除后复核仍存在, 卸载未完成")
+    elif state == "unknown":
+        result["task_note"] = f"计划任务 {TASK_NAME} 状态未能确认(查询失败), 未做删除; 请手工核查"
+    return result
+
+
+def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
+    marker = None
+    marker_error = None
+    try:
+        marker = read_version_marker(root)
+    except InstallError as exc:
+        marker_error = str(exc)
+
+    data_dir = effective_data_dir(root, env)
+    if marker is not None:
+        marker_data_dir = marker.get("data_dir")
+        if isinstance(marker_data_dir, str) and marker_data_dir.strip():
+            data_dir = _abspath(marker_data_dir)
+    elif purge_data and data_dir != _abspath(root):
+        raise InstallError(
+            "purge_refused",
+            f"缺少有效版本标识, 无法确认数据目录归属, 拒绝清理根外数据目录: {data_dir}",
+        )
+
+    task_skipped = not IS_WINDOWS
+    task_state = "unsupported" if task_skipped else _require_task_state("卸载")
+    if not task_skipped and _daemon_running():
+        _stop_daemon_for_change(task_state == "present")
+        if _daemon_running():
+            raise InstallError(
+                "daemon_running",
+                "守护进程仍在运行(可能由非计划任务进程启动), 卸载被守卫阻止; 请先结束该进程/注销后重试",
+            )
+
+    runtime = runtime_dir(root)
+    marker_path = version_path(root)
+    remove_runtime = bool(runtime.exists() or runtime.is_symlink())
+    remove_marker = bool(marker_path.exists() or marker_path.is_symlink())
+    delete_task = (not task_skipped) and task_state == "present"
+    purge_targets = []
+    if purge_data:
+        purge_targets = [
+            name for name in DATA_SUBDIRS if (data_dir / name).exists() or (data_dir / name).is_symlink()
+        ]
+
+    if delete_task or remove_runtime or remove_marker or purge_targets:
+        error_path = _error_path(root)
+        payload = {
+            "schema": PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(root),
+            "error_path": str(error_path),
+            "delete_task": delete_task,
+            "remove_runtime": remove_runtime,
+            "remove_marker": remove_marker,
+            "purge": bool(purge_targets),
+            "data_dir": str(data_dir),
+            "purge_targets": purge_targets,
+        }
+        try:
+            _invoke_apply(payload)
+        finally:
+            try:
+                error_path.unlink()
+            except OSError:
+                pass
+
+    state_after = "unsupported" if task_skipped else _task_state()
+    if delete_task and state_after == "present":
+        raise InstallError("task_delete_failed", f"计划任务 {TASK_NAME} 删除后复核仍存在, 卸载未完成")
+    if remove_runtime and (runtime.exists() or runtime.is_symlink()):
+        raise InstallError("remove_failed", f"运行时目录删除后仍存在: {runtime}")
+    if remove_marker and (marker_path.exists() or marker_path.is_symlink()):
+        raise InstallError("remove_failed", f"版本标识删除后仍存在: {marker_path}")
+    runtime_removed = remove_runtime
+    marker_removed = remove_marker
+    purged_dirs = [str(data_dir / name) for name in purge_targets if not (data_dir / name).exists()]
+    if purge_data and purge_targets and len(purged_dirs) != len(purge_targets):
+        raise InstallError("remove_failed", f"数据子目录清理不完整: {data_dir}")
+
+    return {
+        "install_root": str(root),
+        "runtime_dir": str(runtime),
+        "data_dir": str(data_dir),
+        "runtime_removed": runtime_removed,
+        "marker_removed": marker_removed,
+        "task_name": TASK_NAME,
+        "task_state": state_after,
+        "task_removed": bool(delete_task and state_after != "present"),
+        "data_state": "purged" if purge_targets else "preserved",
+        "purged_dirs": purged_dirs,
+        "marker_error": marker_error,
+    }
+
+
+# ------------------------------------------------------------------ 状态检查
+
+
+def inspect_install(install_root=None, *, environ=None, check_task: bool = True) -> dict:
+    """只读检查安装状态: 运行时/版本标识/是否与当前源一致/计划任务状态与解释器。"""
+    env = os.environ if environ is None else environ
+    root = _resolve_root(install_root, env)
+    data_dir = effective_data_dir(root, env)
+    runtime = runtime_dir(root)
+    result = {
+        "install_root": str(root),
+        "runtime_dir": str(runtime),
+        "data_dir": str(data_dir),
+        "source_version": RUNTIME_VERSION,
+        "source_protocol_version": PROTOCOL_VERSION,
+        "installed": False,
+        "version": None,
+        "installed_protocol_version": None,
+        "installed_at": None,
+        "updated_at": None,
+        "runtime_state": "missing",
+        "runtime_current": False,
+        "error": None,
+        "task_name": TASK_NAME,
+        "task_state": "unknown",
+        "task_current": False,
+        "task_command": None,
+        "task_python_exists": None,
+        "task_python_matches": None,
+        "task_signature_matches": False,
+    }
+    source_manifest = None
+    try:
+        source_manifest = build_source_manifest()
+        result["source_digest"] = source_manifest["digest"]
+    except InstallError as exc:
+        result["error"] = str(exc)
+
+    marker = None
+    try:
+        marker = read_version_marker(root)
+    except InstallError as exc:
+        result["runtime_state"] = "corrupt"
+        result["error"] = str(exc)
+
+    if marker is not None:
+        result["version"] = marker["runtime_version"]
+        result["installed_protocol_version"] = marker.get("protocol_version")
+        result["installed_at"] = marker.get("installed_at")
+        result["updated_at"] = marker.get("updated_at")
+        if runtime.is_dir():
+            result["installed"] = True
+            if source_manifest is not None:
+                try:
+                    installed_files = _file_manifest(runtime)
+                except InstallError as exc:
+                    result["error"] = str(exc)
+                    result["runtime_state"] = "corrupt"
+                else:
+                    current = (
+                        marker["runtime_version"] == RUNTIME_VERSION
+                        and marker.get("protocol_version") == PROTOCOL_VERSION
+                        and marker["files"] == source_manifest["files"]
+                        and installed_files == source_manifest["files"]
+                    )
+                    result["runtime_current"] = current
+                    result["runtime_state"] = "current" if current else "outdated"
+            else:
+                result["runtime_state"] = "unknown"
+        else:
+            result["runtime_state"] = "incomplete"
+            if not result["error"]:
+                result["error"] = "版本标识存在但运行时目录缺失"
+    elif runtime.exists() and result["runtime_state"] == "missing":
+        result["runtime_state"] = "corrupt"
+        result["error"] = "运行时目录存在但缺少版本标识"
+
+    if check_task:
+        if not IS_WINDOWS:
+            result["task_state"] = "unsupported"
+        else:
+            try:
+                state = _task_state()
+            except Exception:  # noqa: BLE001
+                state = "unknown"
+            result["task_state"] = state
+            if marker is not None:
+                task_info = marker.get("task") if isinstance(marker.get("task"), dict) else {}
+                command = task_info.get("command")
+                if isinstance(command, str) and command:
+                    result["task_command"] = command
+                    result["task_python_exists"] = Path(command).is_file()
+                    try:
+                        result["task_python_matches"] = os.path.normcase(command) == os.path.normcase(_resolve_python())
+                    except OSError:
+                        result["task_python_matches"] = False
+                try:
+                    expected = _task_definition(root, data_dir)["signature"]
+                except Exception:  # noqa: BLE001
+                    expected = ""
+                result["task_signature_matches"] = (
+                    bool(expected) and str(marker.get("task_signature") or "") == expected
+                )
+                result["task_current"] = bool(state == "present" and result["task_signature_matches"])
+    return result
+
+
+# ------------------------------------------------------------------ 提权子进程入口
+
+
+def main(argv: list[str] | None = None) -> int:
+    """提权子进程入口: --elevated-apply <base64 payload>; 成功 0, 失败非 0(细节写 error_path)。"""
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if len(argv) < 2 or argv[0] != ELEVATED_APPLY_FLAG:
+        print(f"用法: host_install.py {ELEVATED_APPLY_FLAG} <base64 payload>", file=sys.stderr)
+        return 2
+    payload: dict = {}
+    try:
+        payload = decode_payload(argv[1])
+        apply_payload(payload)
+    except InstallError as exc:
+        _write_error_file(payload, exc.code, str(exc))
+        print(f"[STOP] {exc.code}: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        _write_error_file(payload, "os_error", f"{type(exc).__name__}: {exc}")
+        print(f"[STOP] os_error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

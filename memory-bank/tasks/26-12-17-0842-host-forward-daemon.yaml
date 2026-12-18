@@ -22,9 +22,9 @@ steps:
   evidence: 'S4 命令面与 CLI 落地: host.status/queue/job/session + 控制帧 + 跟随输出, 独立评审两轮 F1-F22 闭合, 随批入库'
   updated: 2026-12-18 16:42
 - id: s5-install
-  state: open
-  evidence: ''
-  updated: 2026-12-17 08:42
+  state: done
+  evidence: 'S5 安装与运维落地: host.install/uninstall/status + 计划任务注册与 ACL 加固, 独立评审两轮 F1-F24 闭合, 随批入库'
+  updated: 2026-12-18 20:01
 - id: s6-verify
   state: open
   evidence: ''
@@ -99,5 +99,15 @@ events:
   step: s4-cli
   from: open
   to: done
+- time: 2026-12-18 20:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S5 安装与运维实施与评审收批: host.install/uninstall/status, 运行时复制+版本标识+ACL 加固+计划任务 XML/UAC 注册+幂等升级+卸载清理, 独立评审两轮 F1-F24 闭合(修 16 留痕 8), host 测试全绿(见 kb.baseline)'
+- time: 2026-12-18 20:01
+  command: kb.step
+  step: s5-install
+  from: open
+  to: done
 hold: ''
-checksum: a84c14b545c9eab82bd69f0da096819486d66634e0d6b59d1bc3b26c7ac8ffe0
+checksum: abf079f98fe69b0c344f76adfe9d4a2e7b274a4d6d0a00775aca16046949cb5e
