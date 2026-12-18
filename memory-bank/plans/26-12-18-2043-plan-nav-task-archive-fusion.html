@@ -7,9 +7,9 @@
 <title>kb.nav 关联区去重与任务档案步骤融合计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="nav-task-archive-fusion">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-18-2043">
-<meta name="doc-updated" content="26-12-18-2101">
+<meta name="doc-updated" content="26-12-18-2210">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-18-2043-nav-task-archive-fusion.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -211,7 +211,7 @@
 <h1>kb.nav 关联区去重与任务档案步骤融合计划</h1>
 <p class="lede">本篇只回答：kb.nav 抽屉 / 控制台行内展开里「同一关联件重复出现 3 次、task 档案的步骤看不见」怎么修 —— 关联收成一张合并表（一件一行 + 角色徽标），task YAML 的步骤按统一组件融进同一处；附三份可交互模板（§08）供拍板抽屉版式。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-18-2043 · <b>doc-updated</b> 26-12-18-2101 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-18-2043 · <b>doc-updated</b> 26-12-18-2210 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling 两轮（2026-12-18，Q1-Q12 收口）· 用户口径「kb.nav 关联新版 task 档案显示优化」
 </div>
 
@@ -281,7 +281,7 @@
   <li><b>evidence</b>：<code>done</code> → 一行截 ~60 字（超出加 …），点整行原地展开全文 / 再点收起；<code>blocked</code> → evidence 就是阻塞原因，琥珀高亮一行，同样可点展开；<code>open</code> → 通常无 evidence，只显 id · state · updated。evidence 必须 <code>esc()</code>。</li>
   <li><b>hold 非空</b> → 徽标「暂停」+ hold 一行（截断可展开）；<b>steps_provisional</b> → 徽标「暂定」。</li>
   <li><b>events</b> → 底部一行「流水 N 条」（不展开、不跳转）。</li>
-  <li><b>0 步</b> → 一行「未定义步骤」（不画进度条）；1 步 → 正常 <code>1/1</code>。<b>下一步</b> = 第一条 state ≠ done 的 step（blocked 也算未完成）。</li>
+  <li><b>0 步</b> → 一行「未定义步骤」（不画进度条）；1 步 → 正常 <code>1/1</code>。<b>下一步</b> = 第一条 state ≠ done 的 step（blocked 也算未完成）—— 该行只属 §08 模板<b>乙 · 任务档案卡</b>，P1 拍板丙 · 步骤轨后落地不含此行（D15）。</li>
 </ul>
 
 <h3>3.4 落点</h3>
@@ -301,17 +301,18 @@
 <tr><th>步骤</th><th>做什么</th><th>验收（判据）</th></tr>
 <tr><td><code>s0-templates</code><br><span class="tag">本轮 · 已做</span></td><td>计划立档（<code>kb.new plan</code>，含伴随 task YAML 5 步）；§08 三向模板内嵌；grilling 两轮拍板 D1-D14；待拍板 P1 留口</td><td>模板三页签能切、能切当前件、点步骤展/收证据、点关联行高亮；<code>check_html</code> L1+L2 绿；<code>kb.check</code> 绿；无 SLOT 残留</td></tr>
 <tr><td><code>s1-data</code></td><td><code>nav_data</code> 加 4 字段（仅 task YAML）；<code>tests/unit/test_kb_nav_data.py</code> 新增用例</td><td>带 steps 的 task YAML → 字段形状对；坏 YAML → 字段缺省且不炸；<code>.md</code> 旧档无字段；<code>test_doc_map_collect_keys_unchanged</code> 仍绿；定向 pytest 绿</td></tr>
-<tr><td><code>s2-render</code></td><td><code>relModel()</code> 合并 + 徽标 + 排序 + 同专题展开；<code>stepsBlock()</code>；抽屉三段并一段；<code>refLines()</code> 同口径；按 P1 落地所选模板（默认乙）</td><td>互认对在抽屉与行内只出一行（双徽标）；同专题 14 条折叠可展开；步骤可见、可展证据；<code>test_kb_nav_shell</code> / <code>test_kb_nav_interaction</code> 全绿</td></tr>
+<tr><td><code>s2-render</code></td><td><code>relModel()</code> 合并 + 徽标 + 排序 + 同专题展开；<code>stepsBlock()</code>；抽屉三段并一段；<code>refLines()</code> 同口径；按 P1 拍板落地 丙 · 步骤轨</td><td>互认对在抽屉与行内只出一行（双徽标）；同专题 14 条折叠可展开；步骤可见、可展证据；<code>test_kb_nav_shell</code> / <code>test_kb_nav_interaction</code> 全绿</td></tr>
 <tr><td><code>s3-guards</code></td><td>守阵：合并后无重复（桩库造互认 pair → 渲染结果 1 行）；三段旧文案不回归；步骤字段 / 空态 / hold / 暂定 / 转义；展开态保留（S 带 evidence 展开 / 同专题展开后二次 <code>renderDrawer</code>，展开态仍在）；§08 内嵌模板静态钩子（三个 <code>data-tpl</code> 页签、抽屉容器、<code>data-act</code> 钩子在位）</td><td>新守卫在旧实现上红、新实现上绿（红绿双验）；<code>kb.check</code> 绿；定向 pytest 绿</td></tr>
 <tr><td><code>s4-review</code></td><td>只读 code-review 子代理复核 + 收口：证据回填、<code>kb.wrap</code> 记账、翻状态</td><td><code>kb.state --check</code> 绿；计划与 task 状态一致（末步 done → Done）</td></tr>
 </table>
+<p>五步全部 done（task 状态 Done）：s0–s4 全部落地；评审重做后四阶段改动合为一批本地提交（方案 A；旧 4 笔自查式提交已回退，历史留备份分支 <code>backup/kb-nav-fusion-selfreview</code>）；s0 见 §10；本批提交带合法 Review trailer，计划与 task 状态一致。</p>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
 <table>
 <tr><th>编号</th><th>问题</th><th>默认（推荐）</th><th>备选</th></tr>
 <tr><td><b>P1</b></td><td>抽屉里任务步骤用哪版版式（§08 三页签可点）</td><td><b>乙 · 任务档案卡</b>：抽屉顶部一张卡装进度条 + 下一步 + 步骤清单；看档案自身时叫「本件档案」</td><td>甲 · 合并关联表（步骤挂档案行内，改动最小）<br>丙 · 步骤轨（纵向时间轨，点节点看证据）</td></tr>
 </table>
-<p>P1 只影响 s2-render 的最外一层 UI：<code>relModel</code> / <code>stepsBlock</code> / 数据层 / 控制台口径与模板无关，可先做。拍板后把本节结论迁 §06（D15）。</p>
+<p><b>P1 已拍板（2026-12-18）：选 丙 · 步骤轨</b>（D15）。本表留作对照；<code>relModel</code> / <code>stepsBlock</code> / 数据层 / 控制台口径与模板无关。</p>
 
 <h2><span class="no">§06</span>拍板记录</h2>
 <table>
@@ -330,6 +331,7 @@
 <tr><td>D12</td><td>示例数据用更复杂一套：真实 8 步（3 done / 1 blocked / 4 open，27 events）+ 合成补充 22 件并集 / 16 条同专题尾巴 / ext / dead</td><td>2026-12-18</td></tr>
 <tr><td>D13</td><td>doc-see 相关边本轮不进统一列表（保持只在关系图）</td><td>2026-12-18</td></tr>
 <tr><td>D14</td><td><code>.md</code> 旧档无机器区 → 不渲染步骤区（只 YAML 档案有步骤）；派生默认，随方案落定</td><td>2026-12-18</td></tr>
+<tr><td>D15</td><td>P1 拍板：选<b>丙 · 步骤轨</b>（纵向时间轨 + 点节点展证据 + 轨头进度条）；§08 模板保留作对照；乙版独有的「下一步」行随乙版作废（落地无此行，§3.3 已注）</td><td>2026-12-18</td></tr>
 </table>
 
 <h2><span class="no">§07</span>风险与对策</h2>
@@ -340,11 +342,12 @@
 <tr><td>evidence 超长（最长 1631 字）或含 <code>&lt;</code> <code>&gt;</code> 等</td><td>默认截 60 字 + <code>esc()</code>；展开 / 收起重渲染但保留 <code>scrollTop</code></td></tr>
 <tr><td>轮询 payload 变大</td><td>+58 KB / 次（基线 1.56 MB）可接受；events 只传条数不传内容</td></tr>
 <tr><td>坏 YAML 或 <code>.yaml</code> 无 steps：<code>read_lenient</code> 返缺省</td><td>字段缺省 → 「未定义步骤」；不抛不改 <code>collect</code>；<code>.md</code> 旧档不渲染步骤区</td></tr>
-<tr><td>合并逻辑出现两套口径（抽屉 / 控制台漂移）</td><td>单点 <code>relModel()</code> / <code>stepsBlock()</code>，两处都只调它；守阵断言两处引用同一函数名</td></tr>
+<tr><td>合并逻辑出现两套口径（抽屉 / 控制台漂移）</td><td>单点 <code>relModel()</code> / <code>stepsBlock()</code>，两处都只调它；守阵 <code>test_merged_relation_and_steps_single_point</code> 断言两处引用同一函数名</td></tr>
 <tr><td>模板内联脚本污染计划页（全局变量 / 类名）</td><td>IIFE 包裹、类名 <code>.tpl-*</code> 前缀、零外链（模板 <code>file://</code> 可用）</td></tr>
 </table>
 
 <h2><span class="no">§08</span>设计模板（三向对照 · 可点）</h2>
+<p><b>P1 已拍板：丙 · 步骤轨</b>（D15）—— 本节目录留作对照，实现按丙版。</p>
 <p>三份模板用同一套示例数据、同一个 420px 抽屉，只换抽屉里「步骤 + 关联」的版式。可点：页签、当前件（看计划 / 看档案）、点步骤行展/收证据、点关联行高亮。示例数据：本件 = <code>26-12-07-1911-plan-webui-traffic-store-seam.html</code>（Superseded）；绑定档案 = <code>26-12-07-1911-webui-traffic-store-seam.yaml</code>，8 步取自这份真实档案（3 done / 1 blocked / 4 open，events 27 条；evidence 原样、按 60 字截短）；关联件 22 件为<b>合成演示</b>（同专题 20 件 / 尾巴 16 件 → 显示 14 + 「还有 2 件」，含 1 库外件、1 失效引用），只为演示徽标与折叠，不代表库内真值。</p>
 
 <div class="tpl" id="tpl">
@@ -383,6 +386,8 @@
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-18-2043</span> 初版：grilling 两轮（Q1-Q12 收口）→ D1-D14；§08 三份可交互模板内嵌；待拍板 P1。</li>
+  <li><span class="tag">R1 · 26-12-18-2210</span> 实施落地（D15 拍板选丙）：s1-data 四字段 → s2-render 合并去重 + 丙·步骤轨（抽屉 / 控制台同口径）→ s3-guards 6 条新守卫 → s4-review 收口 Done；计划状态 Done。</li>
+  <li><span class="tag">R2 · 26-12-18-2340</span> 评审重做：原 4 笔提交的 <code>Review:</code> 凭证系主会话自查式（流程无效）→ 回退为未提交一批重评：r1（正确性 + 测试缺口 两面只读子代理）9 条发现（0 blocker / 2 major / 7 minor，引文 9/9 过检）→ 全修（7 条交互用例 + 2 条壳守阵 + 计划口径回填）→ r2 复评闭合（9/9）→ 收批。</li>
 </ul>
 
 </div>

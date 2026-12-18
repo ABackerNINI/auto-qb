@@ -57,6 +57,8 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_repo_deny_fallback_generic_and_hint: 删配置回落通用默认 (.git/.env, 零项目词) + 必打提示行一次
 - test_repo_deny_malformed_falls_back: 形态不对 (元素混型) 回落+提示 (禁静默)
 - test_repo_deny_explicit_empty_legal: 显式空列表 = 合法配置 (全放行, 不回落不提示)
+- test_collect_nav_task_yaml_steps_fields: task YAML 机器区四字段 (task-steps / task-hold / task-provisional / task-events) 只给 .yaml 档案, .md 旧档不带 (计划 26-12-18-2043 §03.1 D14)
+- test_collect_nav_task_yaml_bad_yaml_lenient: 坏 task YAML 由 read_lenient 返缺省形状 (空 steps/空 hold/False/0) 不抛错
 """
 
 from __future__ import annotations
@@ -89,6 +91,8 @@ from kb_nav_support import (
     gen_doc_map,
     nav_data,
 )
+
+import task_yaml  # noqa: E402  (sys.path 由 kb_nav_support 注入: task YAML schema 单点)
 
 
 def test_collect_nav_shape(tmp_path: Path) -> None:
@@ -353,3 +357,109 @@ def test_repo_deny_explicit_empty_legal(tmp_path: Path, monkeypatch, capsys) -> 
     monkeypatch.setattr(nav_data, "load_project_config", lambda: {"nav": {"repo_deny": []}})
     assert nav_data._denied(".git/config", tmp_path) is False
     assert capsys.readouterr().err == "", "显式配置不得打回落提示"
+
+
+def _write_task_yaml(mb: Path, name: str, **over) -> None:
+    """桩 task YAML: 走 schema 单点 task_yaml.write 落盘 (含 checksum) —— collect() 用 read() 校验。"""
+    data = {
+        "key": "t-yaml",
+        "topic": "t-yaml",
+        "plan": "",
+        "issues": [],
+        "status": "In Progress",
+        "steps_provisional": False,
+        "steps": [],
+        "events": [],
+        "hold": "",
+    }
+    data.update(over)
+    task_yaml.write(mb / "tasks" / name, data)
+
+
+def test_collect_nav_task_yaml_steps_fields(tmp_path: Path) -> None:
+    """task YAML 机器区四字段 (计划 26-12-18-2043 §03.1): 只给 `.yaml` 档案加法 enrich ——
+    task-steps 原序原样 (id/state/updated/evidence) / task-hold 原文 / task-provisional bool /
+    task-events 只传条数 (events 内容不进)；`.md` 旧档无机器区不带字段 (D14)。"""
+    mb = _stub_mb(tmp_path)
+    _write_task_yaml(
+        mb,
+        "26-10-05-0000-t-yaml.yaml",
+        steps_provisional=True,
+        hold="等上游回执",
+        steps=[
+            {
+                "id": "s1-a",
+                "state": "done",
+                "evidence": "第一条证据",
+                "updated": "2026-10-02 10:00"
+            },
+            {
+                "id": "s2-b",
+                "state": "blocked",
+                "evidence": "阻塞原因",
+                "updated": "2026-10-03 11:30"
+            },
+            {
+                "id": "s3-c",
+                "state": "open",
+                "evidence": "",
+                "updated": ""
+            },
+        ],
+        events=[
+            {
+                "time": "2026-10-02 10:00",
+                "command": "kb.step",
+                "step": "s1-a",
+                "from": "open",
+                "to": "done"
+            },
+            {
+                "time": "2026-10-03 11:30",
+                "command": "kb.step",
+                "step": "s2-b",
+                "from": "open",
+                "to": "blocked"
+            },
+        ],
+    )
+    items = {i["link"]: i for i in nav_data.collect_nav(mb)["items"]}
+    it = items["tasks/26-10-05-0000-t-yaml.yaml"]
+    assert it["task-steps"] == [
+        {
+            "id": "s1-a",
+            "state": "done",
+            "updated": "2026-10-02 10:00",
+            "evidence": "第一条证据"
+        },
+        {
+            "id": "s2-b",
+            "state": "blocked",
+            "updated": "2026-10-03 11:30",
+            "evidence": "阻塞原因"
+        },
+        {
+            "id": "s3-c",
+            "state": "open",
+            "updated": "",
+            "evidence": ""
+        },
+    ], f"task-steps 形状/顺序漂移: {it.get('task-steps')}"
+    assert it["task-hold"] == "等上游回执"
+    assert it["task-provisional"] is True
+    assert it["task-events"] == 2, "task-events 只传条数"
+    md = items["tasks/26-10-01-0000-t1.md"]
+    assert not any(k.startswith("task-") for k in md), "`.md` 旧档无机器区 → 不带 task-* 字段 (D14)"
+    assert not any(k.startswith("task-") for k in items["plans/p1.html"]), "非 task 形态不得带 task-* 字段"
+
+
+def test_collect_nav_task_yaml_bad_yaml_lenient(tmp_path: Path) -> None:
+    """坏 task YAML: read_lenient 返缺省形状 → 字段缺省空值不抛错 (计划 §03.1 / §07 风险表)。"""
+    mb = _stub_mb(tmp_path)
+    (mb / "tasks" / "26-10-06-0000-t-bad.yaml").write_text("key: [unclosed\n", encoding="utf-8")
+    items = {i["link"]: i for i in nav_data.collect_nav(mb)["items"]}
+    bad = items["tasks/26-10-06-0000-t-bad.yaml"]
+    assert bad["task-steps"] == []
+    assert bad["task-hold"] == ""
+    assert bad["task-provisional"] is False
+    assert bad["task-events"] == 0

@@ -71,6 +71,9 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_pin_and_working_zones_independent: pin 与 working 两份状态独立 (同件可同时在两区, 取消一处不影响另一处; node 回放真实 JS)
 - test_hidden_items_excluded_from_working_zone: 隐藏件被 workingZoneItems() 与主表 wip 标识双重挡掉 (隐藏 = 从所有内容视图退场)
 - test_working_text_color_whole_row: 主表 wip 行走文字色通道 (整行文字 --amber), 不占 sel/msel 的左条 + 底色通道, 选中后工作态仍可见; 语义 chip / 图钉按钮不染; 无 --warn
+- test_plan_template_hooks_present: §08 三向模板静态钩子在位 (data-tpl a/b/c 页签 + tplDrawer 容器 + data-ctx 当前件 + data-act/data-ev 点击钩子), 模板改断先红 (计划 26-12-18-2043)
+- test_merged_relation_and_steps_single_point: 单点口径守阵 —— renderDrawer/refLines 都调 relModel, stepsDrawerHTML/stepsConsoleHTML 都调 stepsBlock (评审 F2/F4)
+- test_rel_toggle_delegation_wires_both_views_with_scroll_keep: #dBody/#sbody 各挂一 relToggleClick 委托, 顺序 先读 scrollTop → 重渲染 → 回填 (评审 F3)
 """
 
 from __future__ import annotations
@@ -96,6 +99,7 @@ import pytest
 from kb_nav_support import (
     ISSUE_HTML,
     PLAN_HTML,
+    ROOT,
     SHELL,
     TASK_MD,
     _get,
@@ -896,3 +900,70 @@ def test_working_text_color_whole_row() -> None:
     assert "box-shadow: inset 2px 0 0 var(--msel-bar)" in css, "msel 左条保留"
     assert not re.search(r"#v-ledger tbody tr\.wip[^{]*\.(?:chip|fbadge|pinbtn)[^{]*\{",
                          css), ("语义 chip 与图钉按钮不染 amber (状态列整列靠色相区分)")
+
+
+def test_plan_template_hooks_present() -> None:
+    """§08 内嵌三向模板的静态钩子 (计划 26-12-18-2043 s3-guards / 评审 F5): 三页签、当前件切换、
+    抽屉容器与 data-act / data-ev 钩子在位 —— 改模板断掉钩子时这里先红 (check_html / vnu 只验结构,
+    看不出交互钩子失灵)。只读文本, 不起浏览器。"""
+    plans = sorted((ROOT / "memory-bank" / "plans").glob("*-plan-nav-task-archive-fusion.html"))
+    assert len(plans) == 1, f"计划 26-12-18-2043 不见了或撞名: {plans}"
+    text = plans[0].read_text(encoding="utf-8")
+    for hook in ('data-tpl="a"', 'data-tpl="b"', 'data-tpl="c"'):
+        assert hook in text, f"模板页签钩子缺 {hook}"
+    assert 'id="tplDrawer"' in text and 'id="tplSide"' in text, "模板抽屉 / 侧栏容器缺失"
+    assert 'data-ctx="plan"' in text and 'data-ctx="task"' in text, "当前件切换钩子缺失"
+    assert 'data-act="inline"' in text and 'data-act="sel"' in text, "模板行内 / 高亮点击钩子缺失"
+    assert 'data-ev="1"' in text, "模板步骤证据展开钩子缺失"
+
+
+def _click_listener_body(text: str, anchor: str, needle: str) -> str:
+    """从 anchor 逐个出现点花括号配平抽出 addEventListener("click", e => { ... }) 体, 取含 needle 的那个。"""
+    hits = []
+    start = 0
+    while True:
+        at = text.find(anchor, start)
+        if at < 0:
+            break
+        open_at = text.index("{", at)
+        depth = 0
+        for pos in range(open_at, len(text)):
+            if text[pos] == "{":
+                depth += 1
+            elif text[pos] == "}":
+                depth -= 1
+                if depth == 0:
+                    hits.append(text[open_at:pos + 1])
+                    break
+        start = at + 1
+    got = [h for h in hits if needle in h]
+    assert len(got) == 1, f"{anchor} 里含 {needle} 的委托应恰 1 条: {len(got)} / 共 {len(hits)} 条"
+    return got[0]
+
+
+def test_merged_relation_and_steps_single_point() -> None:
+    """单点口径 (计划 §07 风险表 / D11, 评审 F2 + F4): 抽屉 renderDrawer 与控制台 refLines 都调 relModel(),
+    抽屉 stepsDrawerHTML 与控制台 stepsConsoleHTML 都调 stepsBlock() —— 任一处另写第二套即红。"""
+    text = SHELL.read_text(encoding="utf-8")
+    assert "relModel(" in _shell_fn(text, "renderDrawer"), "抽屉没走 relModel (另起炉灶)"
+    assert "relModel(" in _shell_fn(text, "refLines"), "控制台没走 relModel (两套口径了)"
+    assert "stepsDrawerHTML(" in _shell_fn(text, "renderDrawer"), "抽屉步骤区没挂 stepsDrawerHTML"
+    assert "stepsConsoleHTML(" in _shell_fn(text, "renderScope"), "控制台步骤区没挂 stepsConsoleHTML"
+    assert "stepsBlock(" in _shell_fn(text, "stepsDrawerHTML"), "stepsDrawerHTML 没走 stepsBlock"
+    assert "stepsBlock(" in _shell_fn(text, "stepsConsoleHTML"), "stepsConsoleHTML 没走 stepsBlock"
+
+
+def test_rel_toggle_delegation_wires_both_views_with_scroll_keep() -> None:
+    """展开手势的接线 (D11, 评审 F3): 抽屉 #dBody 与控制台 #sbody 各挂一条 relToggleClick 委托,
+    顺序 = 先读 scrollTop → 重渲染 → 回填 (展开 / 收起重挂不跳回顶)。"""
+    text = SHELL.read_text(encoding="utf-8")
+    for anchor, rerender in (
+        ('$("dBody").addEventListener("click"', "renderDrawer(S.sel)"),
+        ('$("sbody").addEventListener("click"', "renderScope()")
+    ):
+        body = _click_listener_body(text, anchor, "relToggleClick(e)")
+        assert rerender in body, f"{anchor} 的展开委托缺重渲染 {rerender}"
+        assert "scrollTop = top" in body, f"{anchor} 重渲染后没回填 scrollTop (展开即跳回顶)"
+        assert body.index("scrollTop") < body.index(rerender) < body.index("scrollTop = top"), (
+            f"{anchor} 顺序应是 先读 scrollTop → 重渲染 → 回填 scrollTop"
+        )

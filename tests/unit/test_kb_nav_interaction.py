@@ -58,6 +58,18 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_ctx_working_add_copies_paths: 右键「加入正在处理」顺带复制仓库路径 —— 仅加入方向复制 (全达态「移出」不复制), 复用 copyPaths 快照全量, 其他动作零副作用 (node 回放真实分发体)
 - test_copy_path_toast: 复制仓库路径给非模态 toast 反馈 —— 成功/剪贴板拒绝双态真实文案, 低层 copyText 返 Promise<boolean> 不谎报, 连发清旧 timer + 2s 自动收 (node 回放真实三函数体)
 - test_do_pull_three_states_distinct: 拉取成功三态按 kind 切不同短文案 (up-to-date/fast-forward/ahead-only) + 3000ms 复位 + 连点清旧 timer, 失败仍 showError (node 回放真实 doPull)
+- test_rel_model_merge_dedup_and_badges: 关联合并 relModel 一件一行 (互认 / 我声明 / 声明我 / 同专题 徽标=fwd∧rev 合互认章), 角色层→形态序→stamp 排序, ext/dead 各态 (计划 26-12-18-2043 D1/D8)
+- test_rel_model_same_topic_cap_and_expand: 同专题只留 tier=3 组前 14 条 + 「还有 n 件·展开」, S.relSame 切展开/收起 (D9)
+- test_steps_block_track_states_and_escape: stepsBlock 步骤轨 (进度条 1/3 + done/blocked/open 节点 + evidence 60 字截断可展开 + 暂定/暂停徽标 + 流水条数 + 证据转义), 看 plan 绑定档案 / 看 task 自身 双向 (D3/D10)
+- test_steps_block_empty_and_legacy_md: 0 步 → 「未定义步骤」不画进度条; .md 旧档无 task-steps 字段不渲染步骤区 (D10/D14)
+- test_rel_expand_state_survives_rerender: 展开态落会话态 S (S.relEv / S.relSame), 二次渲染 (模拟轮询重挂) 展开仍在 (D11)
+- test_rel_toggle_click_toggles_session_state: 展开开关单点 relToggleClick —— data-actsame 翻 S.relSame / data-evk+data-ev=1 增删 S.relEv / 普通行与 data-ev!=1 一律返 false (评审 F3)
+- test_ref_lines_console_merged_states_and_empty: 控制台 refLines / reflineHTML 同口径 (关联 N 段头 + 互认一行 + dead is-dead 无 href + 同专题 14 封顶 + 空态 关联 0/无关联) (评审 F4/F8)
+- test_rel_model_sort_form_then_stamp: 排序第二 / 第三键 形态序 (issue→plan→report→task) + 层内 stamp 倒序 (评审 F5)
+- test_evidence_truncation_boundary_60_61: evidence 截断边界 60 字不截 / 61 字折…且折叠态藏第 61 字 / 展开露全文 (评审 F6)
+- test_rel_rows_repo_and_basename_states: 五行态的 repo (不可点+仓库根角标+title) / basename (可点+归档回退角标) 两分支, 抽屉与控制台同口径 (评审 F7)
+- test_steps_one_step_and_same_topic_cap_edge: 1 步档案 0/1 与 1/1; 恰 14 条同专题不出 relmore, 15 条才出「同专题还有 1 件」 (评审 F8)
+- test_hold_truncation_expand_and_escape: 超长 hold 折…可展开 (S.relEv 键 link::hold) + 全文 + 收起 + esc 转义 (评审 F9)
 """
 
 from __future__ import annotations
@@ -1147,3 +1159,433 @@ def test_do_pull_three_states_distinct(tmp_path) -> None:
     assert "ahead-only=本地领先/true/3000" in got, f"本地领先态文案/时长不符: {got}"
     assert "error=拉取/true/1" in got, f"失败态应回落标签+红色+showError: {got}"
     assert "rapid=本地领先/true/1/3000" in got, f"连点应清旧 timer 且新态文案/时长保留: {got}"
+
+
+# ---- 关联合并 / 步骤轨 (计划 26-12-18-2043 s3-guards) node 回放辅助 ----
+_REL_PROBE_FNS = (
+    "relModel",
+    "relTier",
+    "relRoles",
+    "relBadgeHTML",
+    "relOrd",
+    "relStamp",
+    "relSplit",
+    "relRowHTML",
+    "relListHTML",
+    "reflineHTML",
+    "refLines",
+    "stNorm",
+    "boundTask",
+    "stepsLabel",
+    "evLine",
+    "stepNodeHTML",
+    "stepsBlock",
+    "stepsDrawerHTML",
+    "stepsConsoleHTML",
+    "relToggleClick",
+)
+
+
+def _js_src(text: str, name: str) -> str:
+    """按花括号配平抽取壳内 `function <name>(` 的完整源码 (含签名, 嵌套体安全) —— 同 _shell_fn 口径。"""
+    start = text.index("function " + name + "(")
+    open_at = text.index("{", start)
+    depth = 0
+    for pos in range(open_at, len(text)):
+        if text[pos] == "{":
+            depth += 1
+        elif text[pos] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:pos + 1]
+    raise AssertionError(f"function {name} 未闭合? 改版要同步本守阵")
+
+
+def _rel_probe_prefix() -> str:
+    """壳内关联合并 / 步骤轨实现 + 最小依赖桩 (esc / stOf / refKey / S / DATA / byLink) 拼成 JS 前缀。"""
+    text = SHELL.read_text(encoding="utf-8")
+    consts = text[text.index("const REL_ROLE_CN"):text.index("const EV_CUT = 60;") + len("const EV_CUT = 60;")]
+    funcs = "\n\n".join(_js_src(text, n) for n in _REL_PROBE_FNS)
+    return (
+        'const NO_KEY = "(无主键)";\n'
+        'const MB = "/memory-bank/";\n'
+        'const FORM_CN = { issue: "问题", plan: "计划", report: "报告", task: "档案" };\n'
+        'function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }\n'
+        'function stOf(i) { return i.status || "(无状态)"; }\n'
+        'function refKey(r) { return String(r).replace(/^memory-bank\\//, ""); }\n'
+        'let DATA = null, byLink = new Map();\n'
+        'const S = { relSame: false, relEv: new Set() };\n'
+    ) + consts + "\n\n" + funcs + "\n"
+
+
+_REL_PROBE_DATA = r"""
+const A = {
+  form: "plan", link: "plans/a.html", title: "A plan", topic: "t1", status: "Open", stamp: "26-10-01-1000",
+  targets: [
+    { t: "tasks/a.yaml", st: "ok", raw: "memory-bank/tasks/a.yaml" },
+    { t: "reports/missing.html", st: "dead", raw: "memory-bank/reports/missing.html" }
+  ],
+  refs: ["memory-bank/tasks/a.yaml", "memory-bank/reports/missing.html"]
+};
+const B = {
+  form: "task", link: "tasks/a.yaml", title: "t1", key: "t1", topic: "t1", status: "In Progress", stamp: "26-10-01-1000",
+  targets: [{ t: "plans/a.html", st: "ok", raw: "memory-bank/plans/a.html" }],
+  refs: ["memory-bank/plans/a.html"],
+  "task-steps": [
+    { id: "s1", state: "done", updated: "2026-10-02 10:00", evidence: "E".repeat(70) },
+    { id: "s2", state: "blocked", updated: "2026-10-03 11:30", evidence: "阻塞原因 <b>x</b>" },
+    { id: "s3", state: "open", updated: "", evidence: "" }
+  ],
+  "task-hold": "等上游",
+  "task-provisional": true,
+  "task-events": 2
+};
+const MDTASK = {
+  form: "task", link: "tasks/old.md", title: "old", topic: "t9", status: "Open", stamp: "26-09-01-1000",
+  targets: [], refs: []
+};
+const ZERO = {
+  form: "task", link: "tasks/z.yaml", title: "z", key: "z", topic: "t9", status: "Open", stamp: "26-09-01-1000",
+  targets: [], refs: [], "task-steps": [], "task-hold": "", "task-provisional": false, "task-events": 0
+};
+const items = [A, B, MDTASK, ZERO];
+for (let n = 1; n <= 20; n++) {
+  items.push({ form: "issue", link: "issues/s" + n + ".html", title: "same " + n, topic: "t1", status: "Done",
+    stamp: "26-09-" + String(10 + n) + "-1000", targets: [], refs: [] });
+}
+DATA = { items: items, ext: { "testing/probe-ext.md": ["plans/a.html"] } };
+byLink = new Map(DATA.items.map(i => [i.link, i]));
+"""
+
+
+def _node_rel_probe(tmp_path, body: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 不在 PATH (与仓库其余 JS 守阵同口径)")
+    probe = tmp_path / "rel_probe.js"
+    probe.write_text(_rel_probe_prefix() + _REL_PROBE_DATA + "\n" + body + "\n", encoding="utf-8")
+    out = subprocess.run(
+        [node, str(probe)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=NODE_PROBE_TIMEOUT,
+    )
+    assert out.returncode == 0, out.stderr
+    return [ln for ln in out.stdout.strip().splitlines() if ln]
+
+
+def test_rel_model_merge_dedup_and_badges(tmp_path) -> None:
+    """关联合并 (计划 26-12-18-2043 D1/D8): 一件一行 + 全量角色章, fwd∧rev 合成「互认」, 排序
+    角色层→形态序→stamp 倒序; ext/dead 仍各态一件一行; 同一互认件不再出现 3 次。"""
+    body = r"""
+const rows = relModel(A);
+console.log("N=" + rows.length);
+console.log("KEYS=" + rows.map(r => r.key).join("|"));
+console.log("TIERS=" + rows.map(r => r.tier).join(","));
+console.log("R0=" + relRoles(rows[0]).join("+"));
+console.log("R1=" + relRoles(rows[1]).join("+"));
+console.log("R2=" + relRoles(rows[2]).join("+"));
+console.log("R3=" + relRoles(rows[3]).join("+"));
+const html = relListHTML(rows);
+console.log("ONCE=" + (html.split("tasks/a.yaml").length - 1));
+console.log("MUTUALB=" + (html.split("rb-mutual").length - 1));
+console.log("DEAD_HAS_LINK=" + (html.includes('href="/memory-bank/reports/missing.html"') ? 1 : 0));
+console.log("EXT_HAS_LINK=" + (html.includes('href="/memory-bank/testing/probe-ext.md"') ? 1 : 0));
+console.log("FD_WITH_SAME=" + relRoles(rows[0]).includes("same"));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["N"] == "23", f"并集应 23 件 (B + dead + ext + 20 同专题): {got}"
+    assert got["KEYS"].split("|")[0] == "tasks/a.yaml", "角色层第一: 互认件应排最前"
+    assert got["KEYS"].split("|")[1] == "reports/missing.html", "第二层: 我声明 (dead) 紧随互认"
+    assert got["KEYS"].split("|")[2] == "testing/probe-ext.md", "第三层: 声明我 (ext 反查)"
+    assert got["TIERS"].split(",")[:3] == ["0", "1", "2"] and set(got["TIERS"].split(",")[3:]
+                                                                 ) == {"3"}, (f"分层漂移: {got['TIERS']}")
+    assert got["R0"] == "mutual+same", f"互认+同专题应合成 互认 ph + same: {got['R0']}"
+    assert got["R1"] == "fwd" and got["R2"] == "rev" and got["R3"] == "same"
+    assert got["ONCE"] == "1", f"互认件必须只出 1 行 (原 3 段重复): {got['ONCE']}"
+    assert got["MUTUALB"] == "1", "互认章只打 1 枚"
+    assert got["DEAD_HAS_LINK"] == "0", "dead 态不可点 (不得给 href)"
+    assert got["EXT_HAS_LINK"] == "1", "ext 库外件可点"
+
+
+def test_rel_model_same_topic_cap_and_expand(tmp_path) -> None:
+    """同专题上限 (D9): 只对 tier=3 的纯同专题件封顶 14, 按钮给「同专题还有 n 件 · 展开」;
+    S.relSame 一开即全展开 + 「收起同专题」。"""
+    body = r"""
+const rows = relModel(A);
+const h1 = relListHTML(rows);
+console.log("CAP=" + (h1.split('class="rel t-same"').length - 1));
+console.log("MORE=" + (h1.includes("同专题还有 6 件 · 展开") ? 1 : 0));
+console.log("CLAIMS=" + (h1.split('class="rel t-mutual"').length - 1));
+S.relSame = true;
+const h2 = relListHTML(rows);
+console.log("EXP=" + (h2.split('class="rel t-same"').length - 1));
+console.log("COLLAPSE=" + (h2.includes("收起同专题") ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["CAP"] == "14", f"同专题上限应为 14: {got['CAP']}"
+    assert got["MORE"] == "1", "缺「同专题还有 6 件 · 展开」按钮"
+    assert got["CLAIMS"] == "1", "互认件不设限 (不应被 14 条上限截掉)"
+    assert got["EXP"] == "20", "S.relSame=true 应全量展开 20 条"
+    assert got["COLLAPSE"] == "1", "展开后按钮文案应为「收起同专题」"
+
+
+def test_steps_block_track_states_and_escape(tmp_path) -> None:
+    """步骤轨 (计划 26-12-18-2043 §3.3 / P1 丙, D3/D10): 进度条 + done/blocked/open 节点 +
+    evidence 60 字截断可展开 + 暂定/暂停徽标 + 流水条数; evidence 必须 esc; 双向绑定标签。"""
+    body = r"""
+const h = stepsBlock(B);
+console.log("PROG=" + (h.includes("步骤 <b>1</b>/3") ? 1 : 0));
+console.log("CNT=" + (h.includes("done 1 · blocked 1 · open 1") ? 1 : 0));
+console.log("NODES=" + (h.split('class="stnode ').length - 1));
+console.log("BLOCKED_DOT=" + (h.includes("stnode st-blocked") ? 1 : 0));
+console.log("PROV=" + (h.includes("stag sd-prov") ? 1 : 0));
+console.log("HOLD=" + (h.includes("stag sd-hold") ? 1 : 0));
+console.log("ESCAPED=" + (h.includes("阻塞原因 &lt;b&gt;x&lt;/b&gt;") ? 1 : 0));
+console.log("RAW_LT=" + (h.includes("阻塞原因 <b>") ? 1 : 0));
+console.log("TRUNC=" + (h.includes("…") && h.includes("展开") ? 1 : 0));
+console.log("FLOW=" + (h.includes("流水 2 条") ? 1 : 0));
+console.log("DRAWER_BOUND=" + (stepsDrawerHTML(A).includes("步骤轨 · 任务档案 t1（由 doc-refs 绑定）") ? 1 : 0));
+console.log("DRAWER_SELF=" + (stepsDrawerHTML(B).includes("步骤轨 · 本件档案 t1") ? 1 : 0));
+console.log("CONSOLE=" + (stepsConsoleHTML(A).includes("步骤轨 · 任务档案 t1（由 doc-refs 绑定）") ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["PROG"] == "1", "进度行「步骤 1/3」缺失"
+    assert got["CNT"] == "1", "计数行漂移"
+    assert got["NODES"] == "3" and got["BLOCKED_DOT"] == "1", "步骤节点 3 枚 + blocked 高亮缺失"
+    assert got["PROV"] == "1" and got["HOLD"] == "1", "暂定 / 暂停 徽标缺失"
+    assert got["ESCAPED"] == "1" and got["RAW_LT"] == "0", "evidence 未转义 (XSS 口子)"
+    assert got["TRUNC"] == "1", "长 evidence 未截断 / 无展开提示"
+    assert got["FLOW"] == "1", "流水条数行缺失"
+    assert got["DRAWER_BOUND"] == "1" and got["DRAWER_SELF"] == "1" and got["CONSOLE"] == "1", (
+        "看 plan 绑定档案 / 看 task 自身 (抽屉 + 控制台) 标签漂移"
+    )
+
+
+def test_steps_block_empty_and_legacy_md(tmp_path) -> None:
+    """空态与旧档 (D10/D14): 0 步 → 「未定义步骤」不画进度条; `.md` 旧档无 task-steps 字段
+    → stepsBlock 返空串, boundTask 不认 (不渲染步骤区); YAML 自身 boundTask 认自己。"""
+    body = r"""
+const h0 = stepsBlock(ZERO);
+console.log("EMPTY=" + (h0.includes("未定义步骤") ? 1 : 0));
+console.log("NOSPROG=" + (h0.includes("sprog") ? 0 : 1));
+console.log("MD_EMPTY=" + (stepsBlock(MDTASK) === "" ? 1 : 0));
+console.log("MD_DRAWER=" + (stepsDrawerHTML(MDTASK) === "" ? 1 : 0));
+console.log("MD_CONSOLE=" + (stepsConsoleHTML(MDTASK) === "" ? 1 : 0));
+console.log("YAML_SELF=" + (boundTask(B) === B ? 1 : 0));
+console.log("PLAN_BOUND=" + (boundTask(A) === B ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["EMPTY"] == "1", "0 步缺「未定义步骤」"
+    assert got["NOSPROG"] == "1", "0 步不该画进度条"
+    assert got["MD_EMPTY"] == "1" and got["MD_DRAWER"] == "1" and got["MD_CONSOLE"] == "1", (
+        "`.md` 旧档无 task-steps 字段, 不得渲染步骤区 (D14)"
+    )
+    assert got["YAML_SELF"] == "1" and got["PLAN_BOUND"] == "1", "boundTask 双向绑定漂移"
+
+
+def test_rel_expand_state_survives_rerender(tmp_path) -> None:
+    """展开态落会话态 S (D11): S.relEv 记 evidence 展开键 (link::stepId), S.relSame 记同专题展开;
+    二次渲染 (模拟 30s 轮询重挂) 展开仍在, 不落 localStorage。"""
+    body = r"""
+S.relEv.add("tasks/a.yaml::s1");
+const e1 = stepsBlock(B), e2 = stepsBlock(B);
+console.log("EV_OPEN=" + (e1.includes("收起") && e1.includes("E".repeat(70)) ? 1 : 0));
+console.log("EV_STAY=" + (e2.includes("收起") && e2.includes("E".repeat(70)) ? 1 : 0));
+S.relEv.clear();
+console.log("EV_CLOSED=" + (stepsBlock(B).includes("收起") ? 0 : 1));
+S.relSame = true;
+const s1 = relListHTML(relModel(A)), s2 = relListHTML(relModel(A));
+console.log("SAME_STAY=" + ((s1.split('class="rel t-same"').length - 1) === 20 &&
+  (s2.split('class="rel t-same"').length - 1) === 20 && s2.includes("收起同专题") ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["EV_OPEN"] == "1", "S.relEv 展开后未见全文/收起"
+    assert got["EV_STAY"] == "1", "二次渲染 (重挂) 后 evidence 展开态丢了"
+    assert got["EV_CLOSED"] == "1", "清掉 relEv 后仍显示展开"
+    assert got["SAME_STAY"] == "1", "二次渲染后同专题展开态丢了"
+
+
+def test_rel_toggle_click_toggles_session_state(tmp_path) -> None:
+    """展开开关单点 (D11, 评审 F3): 点 [data-actsame] 翻转 S.relSame; 点 [data-evk] 且 data-ev="1"
+    增删 S.relEv; 普通行 / 无 closest / data-ev 非 1 的节点一律返 false (不吞掉行点击)。"""
+    body = r"""
+const mk = hit => ({ closest: sel => hit[sel] || null });
+const sameT = mk({"[data-actsame]": {}});
+console.log("SAME_ON=" + (relToggleClick({ target: sameT }) === true && S.relSame === true ? 1 : 0));
+console.log("SAME_OFF=" + (relToggleClick({ target: sameT }) === true && S.relSame === false ? 1 : 0));
+const evEl = { getAttribute: k => (k === "data-ev" ? "1" : "tasks/a.yaml::s1") };
+const evT = mk({"[data-evk]": evEl});
+console.log("EV_ON=" + (relToggleClick({ target: evT }) === true && S.relEv.has("tasks/a.yaml::s1") ? 1 : 0));
+console.log("EV_OFF=" + (relToggleClick({ target: evT }) === true && S.relEv.has("tasks/a.yaml::s1") === false ? 1 : 0));
+const evNo = mk({"[data-evk]": { getAttribute: k => (k === "data-ev" ? "0" : "tasks/a.yaml::s1") }});
+console.log("EV_PLAIN=" + (relToggleClick({ target: evNo }) === false && !S.relEv.has("tasks/a.yaml::s1") ? 1 : 0));
+console.log("ROW=" + (relToggleClick({ target: mk({}) }) === false ? 1 : 0));
+console.log("NOCLOSEST=" + (relToggleClick({ target: {} }) === false ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["SAME_ON"] == "1" and got["SAME_OFF"] == "1", "同专题展开按钮未翻转 S.relSame"
+    assert got["EV_ON"] == "1" and got["EV_OFF"] == "1", "evidence 展开未增删 S.relEv"
+    assert got["EV_PLAIN"] == "1", "data-ev 不是 1 的节点不得消费点击"
+    assert got["ROW"] == "1" and got["NOCLOSEST"] == "1", "普通行 / 无 closest 的点击必须放行 (返 false)"
+
+
+def test_ref_lines_console_merged_states_and_empty(tmp_path) -> None:
+    """控制台 refLines / reflineHTML 与抽屉同口径 (D11, 评审 F4 + F8): 「关联 N」段头 + 互认只出一行 +
+    dead 行 is-dead 且无 href + 同专题 14 条封顶 + 按钮; 无任何关联 → 「关联 0 / 无关联」。"""
+    body = r"""
+const zz = { form: "issue", link: "issues/zz.html", title: "zz", topic: "t-zz", status: "Open",
+  stamp: "26-10-02-1000", targets: [], refs: [] };
+DATA.items.push(zz); byLink.set(zz.link, zz);
+const h = refLines(A);
+console.log("HEAD=" + (h.includes("关联 23") ? 1 : 0));
+console.log("MUTUAL=" + (h.includes('class="refline t-mutual"') ? 1 : 0));
+console.log("ONCE=" + (h.split("tasks/a.yaml").length - 1));
+console.log("DEAD=" + (h.includes("refline t-fwd is-dead") &&
+  !h.includes('href="/memory-bank/reports/missing.html"') ? 1 : 0));
+console.log("CAP=" + (h.split('class="refline t-same"').length - 1));
+console.log("MORE=" + (h.includes("同专题还有 6 件 · 展开") ? 1 : 0));
+const e = refLines(zz);
+console.log("EMPTY_HEAD=" + (e.includes("关联 0") ? 1 : 0));
+console.log("EMPTY_BODY=" + (e.includes("无关联") ? 1 : 0));
+console.log("EMPTY_ROWS=" + relModel(zz).length);
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["HEAD"] == "1", "控制台缺「关联 N」段头计数"
+    assert got["MUTUAL"] == "1" and got["ONCE"] == "1", "控制台互认件必须只出 1 行 + 互认章"
+    assert got["DEAD"] == "1", "控制台 dead 行须 is-dead 且不给 href"
+    assert got["CAP"] == "14" and got["MORE"] == "1", "控制台同专题须同样 14 条封顶 + 展开按钮"
+    assert got["EMPTY_ROWS"] == "0" and got["EMPTY_HEAD"] == "1" and got["EMPTY_BODY"] == "1", ("无关联空态应出「关联 0」+「无关联」")
+
+
+def test_rel_model_sort_form_then_stamp(tmp_path) -> None:
+    """排序第二 / 第三键 (D8, 评审 F5): 同角色层内先形态序 (issue→plan→report→task), 再 stamp 倒序 ——
+    共用探针同层全是 issue, 这两键写错或反向都照绿。"""
+    body = r"""
+const P = { form: "plan", link: "plans/p.html", title: "p", topic: "tp", status: "Open", stamp: "26-10-01-1000",
+  targets: [{ t: "reports/r1.html", st: "ok", raw: "memory-bank/reports/r1.html" },
+            { t: "tasks/t1.yaml", st: "ok", raw: "memory-bank/tasks/t1.yaml" }], refs: [] };
+const R1 = { form: "report", link: "reports/r1.html", title: "r1", topic: "tr1", status: "Open",
+  stamp: "26-10-01-1000", targets: [], refs: [] };
+const T1 = { form: "task", link: "tasks/t1.yaml", title: "t1", topic: "tt1", status: "Open",
+  stamp: "26-10-01-1000", targets: [], refs: [] };
+const I1 = { form: "issue", link: "issues/i1.html", title: "i1", topic: "ti1", status: "Open",
+  stamp: "26-09-01-1000", targets: [{ t: "plans/p.html", st: "ok", raw: "memory-bank/plans/p.html" }], refs: [] };
+const I2 = { form: "issue", link: "issues/i2.html", title: "i2", topic: "ti2", status: "Open",
+  stamp: "26-11-01-1000", targets: [{ t: "plans/p.html", st: "ok", raw: "memory-bank/plans/p.html" }], refs: [] };
+const R2 = { form: "report", link: "reports/r2.html", title: "r2", topic: "tr2", status: "Open",
+  stamp: "26-12-01-1000", targets: [{ t: "plans/p.html", st: "ok", raw: "memory-bank/plans/p.html" }], refs: [] };
+DATA = { items: [P, R1, T1, I1, I2, R2], ext: {} };
+byLink = new Map(DATA.items.map(i => [i.link, i]));
+console.log("ORD=" + relModel(P).map(r => r.key).join("|"));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["ORD"].split("|") == [
+        "reports/r1.html", "tasks/t1.yaml", "issues/i2.html", "issues/i1.html", "reports/r2.html"
+    ], f"排序第二 / 第三键 (形态序 + stamp 倒序) 漂移: {got['ORD']}"
+
+
+def test_evidence_truncation_boundary_60_61(tmp_path) -> None:
+    """evidence 截断边界 (计划 §3.3 EV_CUT=60, 评审 F6): 60 字不截; 61 字折「…」+「展开」且折叠态
+    藏住第 61 字; 展开态才露全文 +「收起」。"""
+    body = r"""
+const mk = ev => Object.assign({}, B, {"task-steps": [{ id: "x", state: "done", updated: "", evidence: ev }]});
+const h60 = stepsBlock(mk("A".repeat(60)));
+const h61 = stepsBlock(mk("A".repeat(60) + "ZZZ9"));
+console.log("C60_NOTRUNC=" + (h60.includes("A".repeat(60) + "…") || h60.includes("evmore") ? 0 : 1));
+console.log("C60_FULL=" + (h60.includes("A".repeat(60)) ? 1 : 0));
+console.log("C61_TRUNC=" + (h61.includes("A".repeat(60) + "…") && h61.includes('class="evmore"') ? 1 : 0));
+console.log("C61_HIDDEN=" + (h61.includes("ZZZ9") ? 0 : 1));
+S.relEv.add("tasks/a.yaml::x");
+const h61o = stepsBlock(mk("A".repeat(60) + "ZZZ9"));
+console.log("C61_OPEN=" + (h61o.includes("A".repeat(60) + "ZZZ9") && h61o.includes("收起") ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["C60_NOTRUNC"] == "1" and got["C60_FULL"] == "1", "60 字不应截断 (边界含端点)"
+    assert got["C61_TRUNC"] == "1", "61 字应折出「…」+「展开」"
+    assert got["C61_HIDDEN"] == "1", "折叠态不得露出超过 60 字的尾巴"
+    assert got["C61_OPEN"] == "1", "展开后应露全文 +「收起」"
+
+
+def test_rel_rows_repo_and_basename_states(tmp_path) -> None:
+    """五行态里的 repo / basename 两支 (评审 F7): repo 行不可点 + 「仓库根」角标 + title;
+    basename 行可点 + 「归档回退」角标; 抽屉 (relRowHTML) 与控制台 (reflineHTML) 同口径。"""
+    body = r"""
+const X = { form: "plan", link: "plans/x.html", title: "x", topic: "tx", status: "Open", stamp: "26-10-01-1000",
+  targets: [{ t: "src/app/x.py", st: "repo", raw: "src/app/x.py" },
+            { t: "testing/x.md", st: "basename", raw: "memory-bank/testing/x.md" }], refs: [] };
+DATA = { items: [X], ext: {} };
+byLink = new Map([["plans/x.html", X]]);
+const h = relListHTML(relModel(X));
+console.log("REPO_DIV=" + (h.includes('<div class="rel t-fwd"') ? 1 : 0));
+console.log("REPO_TITLE=" + (h.includes('title="文件在仓库根下, 导航页不代理原文"') ? 1 : 0));
+console.log("REPO_NOLINK=" + (h.includes("/memory-bank/src/app/x.py") ? 0 : 1));
+console.log("REPO_BADGE=" + (h.includes('<span class="chip">仓库根</span>') ? 1 : 0));
+console.log("BASE_LINK=" + (h.includes('href="/memory-bank/testing/x.md"') ? 1 : 0));
+console.log("BASE_BADGE=" + (h.includes('<span class="chip">归档回退</span>') ? 1 : 0));
+const hc = refLines(X);
+console.log("CREPO=" + (hc.includes('class="refline t-fwd is-dead"') &&
+  hc.includes('title="文件在仓库根下, 导航页不代理原文"') ? 1 : 0));
+console.log("CBASE=" + (hc.includes('href="/memory-bank/testing/x.md"') ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["REPO_DIV"] == "1" and got["REPO_NOLINK"] == "1", "repo 态不得给 href (导航页静态路由不代理)"
+    assert got["REPO_TITLE"] == "1" and got["REPO_BADGE"] == "1", "repo 行缺「仓库根」角标 / title"
+    assert got["BASE_LINK"] == "1" and got["BASE_BADGE"] == "1", "basename 行应可点 + 「归档回退」角标"
+    assert got["CREPO"] == "1" and got["CBASE"] == "1", "控制台 reflineHTML 的 repo / basename 口径漂移"
+
+
+def test_steps_one_step_and_same_topic_cap_edge(tmp_path) -> None:
+    """边界态 (D9/D10, 评审 F8): 1 步档案照常出「步骤 0/1」(未完成) 与 1/1 (done);
+    恰 14 条同专题不出展开按钮, 第 15 条才出「同专题还有 1 件 · 展开」。"""
+    body = r"""
+const ONE = { form: "task", link: "tasks/o.yaml", title: "o", topic: "to", status: "Open", stamp: "26-10-01-1000",
+  targets: [], refs: [], "task-steps": [{ id: "s1", state: "open", updated: "", evidence: "" }],
+  "task-hold": "", "task-provisional": false, "task-events": 0 };
+const ONE_DONE = Object.assign({}, ONE, {"task-steps": [{ id: "s1", state: "done", updated: "", evidence: "" }]});
+console.log("STEP01=" + (stepsBlock(ONE).includes("步骤 <b>0</b>/1") ? 1 : 0));
+console.log("STEP11=" + (stepsBlock(ONE_DONE).includes("步骤 <b>1</b>/1") ? 1 : 0));
+const C = { form: "plan", link: "plans/c.html", title: "c", topic: "tcap", status: "Open", stamp: "26-10-01-1000",
+  targets: [], refs: [] };
+const cap = [C];
+for (let n = 1; n <= 14; n++) {
+  cap.push({ form: "issue", link: "issues/c" + n + ".html", title: "c" + n, topic: "tcap", status: "Done",
+    stamp: "26-09-" + String(10 + n) + "-1000", targets: [], refs: [] });
+}
+DATA = { items: cap, ext: {} }; byLink = new Map(cap.map(i => [i.link, i]));
+const h14 = relListHTML(relModel(C));
+console.log("CAP14_ROWS=" + (h14.split('class="rel t-same"').length - 1));
+console.log("CAP14_NOMORE=" + (h14.includes("relmore") ? 0 : 1));
+cap.push({ form: "issue", link: "issues/c15.html", title: "c15", topic: "tcap", status: "Done",
+  stamp: "26-09-30-1000", targets: [], refs: [] });
+DATA.items = cap; byLink = new Map(cap.map(i => [i.link, i]));
+console.log("CAP15_MORE=" + (relListHTML(relModel(C)).includes("同专题还有 1 件 · 展开") ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["STEP01"] == "1" and got["STEP11"] == "1", "1 步档案进度行应照常出 (0/1 与 1/1)"
+    assert got["CAP14_ROWS"] == "14" and got["CAP14_NOMORE"] == "1", "恰 14 条同专题不得出展开按钮"
+    assert got["CAP15_MORE"] == "1", "第 15 条同专题应出「同专题还有 1 件 · 展开」"
+
+
+def test_hold_truncation_expand_and_escape(tmp_path) -> None:
+    """hold 一行可展开 (计划 §3.3, 评审 F9): >60 字 hold 折「…」+「展开」; S.relEv 键 link::hold 展开后
+    露全文 +「收起」; hold 文本同样走 esc (含 < > 不裸露)。"""
+    body = r"""
+const HOLD = "H".repeat(60) + "<b>ZZ</b>";
+const H = Object.assign({}, B, {"task-hold": HOLD});
+const h1 = stepsBlock(H);
+console.log("H_CLOSED=" + (h1.includes("H".repeat(60) + "…") && h1.includes('class="evmore">展开<') ? 1 : 0));
+console.log("H_HIDDEN=" + (h1.includes("ZZ") ? 0 : 1));
+console.log("H_KEY=" + (h1.includes('data-evk="tasks/a.yaml::hold"') ? 1 : 0));
+S.relEv.add("tasks/a.yaml::hold");
+const h2 = stepsBlock(H);
+console.log("H_OPEN=" + (h2.includes("H".repeat(60)) && h2.includes("收起") ? 1 : 0));
+console.log("H_ESC=" + (h2.includes("&lt;b&gt;ZZ&lt;/b&gt;") && !h2.includes("<b>ZZ</b>") ? 1 : 0));
+"""
+    got = dict(ln.split("=", 1) for ln in _node_rel_probe(tmp_path, body))
+    assert got["H_CLOSED"] == "1" and got["H_KEY"] == "1", "超长 hold 应折「…」+「展开」且可点键为 link::hold"
+    assert got["H_HIDDEN"] == "1", "折叠态不得露出超过 60 字的尾巴"
+    assert got["H_OPEN"] == "1", "S.relEv 记 link::hold 后应露全文 +「收起」"
+    assert got["H_ESC"] == "1", "hold 文本未走 esc (XSS 口子)"

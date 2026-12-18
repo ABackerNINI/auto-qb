@@ -526,9 +526,55 @@
   .rel .r1 { display: flex; gap: 7px; align-items: center; }
   .rel .rt { font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rel .r2 { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-top: 2px; }
-  .rel.rev { border-left: 2px solid var(--amber); }
-  .rel.fwd { border-left: 2px solid var(--cyan); }
-  .rel.same { border-left: 2px solid var(--mut); }
+  /* 角色层色条 (计划 26-12-18-2043 D8): 互认 cyan 满色 / 我声明 cyan / 声明我 amber / 同专题灰 */
+  .rel.t-mutual { border-left: 2px solid var(--cyan); }
+  .rel.t-fwd { border-left: 2px solid var(--cyan); }
+  .rel.t-rev { border-left: 2px solid var(--amber); }
+  .rel.t-same { border-left: 2px solid var(--mut); }
+  .rel .roles, .refline .roles { display: flex; gap: 4px; flex: none; }
+  .roleb { font-style: normal; font-family: var(--mono); font-size: 9.5px; padding: 1px 5px; border-radius: 3px; border: 1px solid var(--hair-2); white-space: nowrap; }
+  .roleb.rb-mutual { color: #0b1519; background: var(--cyan); border-color: var(--cyan); font-weight: 600; }
+  .roleb.rb-fwd { color: var(--cyan); border-color: rgba(86,200,215,.4); background: rgba(86,200,215,.08); }
+  .roleb.rb-rev { color: var(--amber); border-color: rgba(226,165,90,.4); background: rgba(226,165,90,.1); }
+  .roleb.rb-same { color: var(--mut); border-color: rgba(118,130,141,.45); }
+  .relmore { display: block; width: 100%; text-align: center; margin: 6px 0 2px; padding: 6px; background: transparent; border: 1px dashed var(--hair-2); border-radius: 5px; color: var(--cyan); font-family: var(--mono); font-size: 10.5px; cursor: pointer; }
+  .relmore:hover { border-color: var(--cyan); }
+
+  /* ---- 步骤轨 (计划 26-12-18-2043 §3.3, P1 拍板丙) ---- */
+  .sprog { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; margin-bottom: 8px; }
+  .sprogtxt { font-family: var(--mono); font-size: 11.5px; color: var(--ink); white-space: nowrap; }
+  .sprogtxt b { color: var(--green); font-weight: 600; }
+  .sprogbar { display: inline-flex; gap: 2px; flex: 1 1 90px; min-width: 60px; align-items: center; }
+  .sprogbar i { display: block; flex: 1; height: 5px; border-radius: 1px; background: #26303a; }
+  .sprogbar .sg-done { background: var(--green); }
+  .sprogbar .sg-blocked { background: var(--amber); }
+  .sprogbar .sg-open { background: #3a4652; }
+  .sprogcnt { font-family: var(--mono); font-size: 9.5px; color: var(--faint); white-space: nowrap; }
+  .sttrack { list-style: none; margin: 0; padding: 0; }
+  .stnode { position: relative; padding: 3px 0 6px 19px; }
+  .stnode::before { content: ""; position: absolute; left: 6px; top: 17px; bottom: -4px; width: 1px; background: var(--hair-2); }
+  .stnode:last-child::before { display: none; }
+  .stdot { position: absolute; left: 0; top: 5px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--mut); background: transparent; box-sizing: border-box; }
+  .stnode.st-done > .stdot { background: var(--green); border-color: var(--green); }
+  .stnode.st-blocked > .stdot { background: var(--amber); border-color: var(--amber); }
+  .stnode[data-ev="1"], .stev[data-ev="1"], .shold[data-ev="1"] { cursor: pointer; }
+  .stline { display: flex; align-items: center; gap: 7px; }
+  .stid { flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stnode.st-open .stid { color: var(--dim); }
+  .stst { font-family: var(--mono); font-size: 9.5px; letter-spacing: .04em; flex: none; }
+  .stst.st-done { color: var(--green); }
+  .stst.st-blocked { color: var(--amber); }
+  .stst.st-open { color: var(--mut); }
+  .stupd { font-family: var(--mono); font-size: 9.5px; color: var(--faint); flex: none; white-space: nowrap; }
+  .stev { margin: 4px 0 0 0; font-size: 11.5px; line-height: 1.55; color: var(--dim); overflow-wrap: anywhere; }
+  .stnode.st-blocked .stev { color: var(--amber); }
+  .evmore { font-family: var(--mono); font-size: 10px; color: var(--cyan); white-space: nowrap; }
+  .sflow { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-top: 7px; }
+  .sempty { font-size: 11.5px; color: var(--faint); font-style: italic; margin: 0 0 4px; }
+  .stag { font-family: var(--mono); font-size: 9.5px; padding: 1px 5px; border-radius: 3px; border: 1px solid; margin-right: 5px; }
+  .stag.sd-prov { color: var(--sand); border-color: rgba(205,185,146,.45); }
+  .stag.sd-hold { color: var(--amber); border-color: rgba(226,165,90,.5); background: rgba(226,165,90,.12); }
+  .shold { font-size: 11px; color: var(--dim); line-height: 1.5; overflow-wrap: anywhere; margin-top: 6px; }
   .none { color: var(--faint); font-size: 12px; font-style: italic; }
   .openbtn {
     display: block; text-align: center; padding: 8px; border: 1px solid var(--cyan);
@@ -608,7 +654,10 @@
   .rsummary { color: var(--dim); font-size: 12px; margin: 2px 0 10px; max-width: 90ch; }
   .sublabel { font-family: var(--mono); font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); margin: 10px 0 6px; }
   .refline { display: flex; align-items: center; gap: 9px; padding: 5px 9px; border: 1px solid var(--hair); border-left: 2px solid var(--cyan); background: var(--bg); margin-bottom: 4px; text-decoration: none; color: var(--ink); }
-  .refline.rev { border-left-color: var(--amber); }
+  .refline.t-mutual, .refline.t-fwd { border-left-color: var(--cyan); }
+  .refline.t-rev { border-left-color: var(--amber); }
+  .refline.t-same { border-left-color: var(--mut); }
+  .refline.is-dead .rft { color: var(--faint); }
   .refline:hover { border-color: var(--hair-2); background: var(--paper-2); }
   .refline .rft { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
   .refline .rfs { font-family: var(--mono); font-size: 9.5px; color: var(--faint); flex: none; }
@@ -992,6 +1041,10 @@ const S = {
   /* 关系图档位 (纯会话态, 不落 localStorage —— 同 sel/multi 口径): 抽屉每 30s 轮询都会重挂组件,
      状态存在组件闭包里必然被洗回默认, 所以提到壳侧回填 (坑型同 kb.pit show poll-reseed-filter-2026-10-04-kb-nav) */
   graph: { scope: "local", steps: 1, showFrag: false },
+  /* 关联/步骤轨展开态 (计划 26-12-18-2043 D11): 纯会话态, 不落 localStorage (同 sel/multi 口径).
+     relSame = 同专题展开; relEv = 已展开 evidence 的 "link::stepId" (含 "link::hold") 集合 ——
+     30s 轮询 renderLedger→renderDrawer 重挂后读回, 展开态不丢. */
+  relSame: false, relEv: new Set(),
   /* B 控制台 */
   selTopic: null, cq: "", openRows: new Set(),
   /* C 卡片墙 */
@@ -1650,37 +1703,200 @@ function openRowDetail(link) {
   });
   renderDrawer(link);
 }
+/* ---- 关联合并模型 (计划 26-12-18-2043 D1/D8/D9/D11): 抽屉与控制台共用单点 ----
+   原三段 (认领链 targets / 反向引用 反指+ext 反查 / 同专题) 各自取数, 互认件同一份在三段里出三次;
+   这里并成一个 Map: 一件一行, roles 记全部角色 (互认 = fwd ∧ rev), 排序 = 角色层 → 形态序 → stamp 倒序. */
+const REL_ROLE_CN = { mutual: "互认", fwd: "我声明", rev: "声明我", same: "同专题" };
+const REL_TIER_CLS = ["mutual", "fwd", "rev", "same"];
+const REL_FORM_ORD = { issue: 0, plan: 1, report: 2, task: 3, ext: 4, dead: 5 };
+const SAME_TOP = 14;
+const EV_CUT = 60;
+
+function relModel(i) {
+  const link = i.link;
+  const map = new Map();
+  const add = (key, role, extra) => {
+    let row = map.get(key);
+    if (!row) { row = { key: key, roles: [], item: null, tgt: null }; map.set(key, row); }
+    if (row.roles.indexOf(role) < 0) row.roles.push(role);
+    if (extra) Object.assign(row, extra);
+  };
+  /* 我声明: targets 五态全收 (ok 落台账件; ext / repo / basename / dead 照旧各态, 仍一件一行) */
+  const targets = i.targets || (i.refs || []).map(r => ({ t: refKey(r), st: "ok", raw: r }));
+  targets.forEach(t => add(t.t, "fwd", { tgt: t }));
+  /* 声明我: 全表 targets 反指 (只认 ok) + 库外件反查 (DATA.ext[path] 含本件) */
+  DATA.items.forEach(x => {
+    if (x.link === link) return;
+    if ((x.targets || []).some(t => t.st === "ok" && t.t === link)) add(x.link, "rev", { item: x });
+  });
+  Object.keys(DATA.ext || {}).forEach(p => {
+    if ((DATA.ext[p] || []).indexOf(link) >= 0) add(p, "rev");
+  });
+  /* 同专题 */
+  const tk = i.topic || NO_KEY;
+  DATA.items.forEach(x => { if (x.link !== link && (x.topic || NO_KEY) === tk) add(x.link, "same", { item: x }); });
+  map.forEach(row => {
+    if (!row.item && byLink.has(row.key)) row.item = byLink.get(row.key);
+    row.tier = relTier(row.roles);
+  });
+  return [...map.values()].sort((a, b) =>
+    a.tier - b.tier || relOrd(a) - relOrd(b) || relStamp(b).localeCompare(relStamp(a)));
+}
+function relTier(roles) {
+  const has = r => roles.indexOf(r) >= 0;
+  if (has("fwd") && has("rev")) return 0;   /* 互认 */
+  if (has("fwd")) return 1;
+  if (has("rev")) return 2;
+  return 3;
+}
+/* 展示用角色章: fwd ∧ rev 合成一枚「互认」 */
+function relRoles(row) {
+  const has = r => row.roles.indexOf(r) >= 0;
+  const out = [];
+  if (has("fwd") && has("rev")) out.push("mutual");
+  else if (has("fwd")) out.push("fwd");
+  else if (has("rev")) out.push("rev");
+  if (has("same")) out.push("same");
+  return out;
+}
+function relBadgeHTML(row) {
+  return relRoles(row).map(r => '<span class="roleb rb-' + r + '">' + REL_ROLE_CN[r] + "</span>").join("");
+}
+function relOrd(row) {
+  const f = row.item ? row.item.form : (row.tgt && row.tgt.st === "dead" ? "dead" : "ext");
+  return REL_FORM_ORD[f] != null ? REL_FORM_ORD[f] : 9;
+}
+function relStamp(row) { return row.item ? (row.item.stamp || "") : ""; }
+/* 同专题只看 tier===3 的纯同专题件: 前 14 条 + 「同专题还有 n 件 · 展开」(D9), 认领类不设限 */
+function relSplit(rows) {
+  const claim = rows.filter(r => r.tier < 3);
+  const same = rows.filter(r => r.tier === 3);
+  return {
+    claim: claim,
+    same: S.relSame ? same : same.slice(0, SAME_TOP),
+    more: same.length > SAME_TOP ? same.length - SAME_TOP : 0,
+  };
+}
+/* 抽屉: 合并关联表的行 (含库外件 / 失效件各态 + 全部角色章) */
+function relRowHTML(row) {
+  const cls = "rel t-" + REL_TIER_CLS[row.tier];
+  const badges = '<span class="roles">' + relBadgeHTML(row) + "</span>";
+  if (row.item) {
+    const x = row.item;
+    return `<a class="${cls}" href="${MB}${esc(x.link)}" target="_blank">
+      <span class="r1"><span class="fbadge fc-${x.form}" style="width:auto;padding:1px 6px;">${FORM_CN[x.form]}</span><span class="rt">${esc(x.title)}</span>${badges}</span>
+      <span class="r2">${esc(x.stamp)} · ${esc(stOf(x))}</span></a>`;
+  }
+  const st = row.tgt ? row.tgt.st : "ext";
+  const path = row.tgt ? row.tgt.t : row.key;
+  const note = row.tgt ? row.tgt.raw : row.key;
+  const bdg = { dead: "失效", basename: "归档回退", repo: "仓库根", ext: "库外件" }[st] || "库外件";
+  const body = '<span class="r1"><span class="chip">' + bdg + '</span>' +
+    '<span class="rt mono" style="font-size:11px">' + esc(String(path).split("/").pop()) + "</span>" + badges + "</span>" +
+    '<span class="r2">' + esc(note || path) + "</span>";
+  /* dead / repo 态不可点 (前者真找不到, 后者导航页静态路由不代理) */
+  return (st === "dead" || st === "repo")
+    ? '<div class="' + cls + '" style="color:var(--faint);border-left-color:var(--faint)"' +
+      (st === "repo" ? ' title="文件在仓库根下, 导航页不代理原文"' : ' title="目标不存在"') + ">" + body + "</div>"
+    : '<a class="' + cls + '" href="' + MB + esc(path) + '" target="_blank">' + body + "</a>";
+}
+function relListHTML(rows) {
+  const sp = relSplit(rows);
+  return sp.claim.map(relRowHTML).join("") + sp.same.map(relRowHTML).join("") +
+    (sp.more ? '<button type="button" class="relmore" data-actsame="1">' +
+      (S.relSame ? "收起同专题" : "同专题还有 " + sp.more + " 件 · 展开") + "</button>" : "");
+}
+
+/* ---- 任务步骤轨 (计划 26-12-18-2043 §3.3, P1 拍板丙): 抽屉与控制台共用 stepsBlock ----
+   数据 = nav_data 的 task-* 四字段 (仅 task YAML). 0 步 → 一行「未定义步骤」不画进度条 (D10);
+   `.md` 旧档无 task-steps 字段 → boundTask 不收不渲染 (D14); evidence 默认截 60 字可展开,
+   hold 一行可展开, 暂定/暂停徽标, events 只显条数 (D3). 展开集落会话态 S.relEv (轮询重挂不丢). */
+function stNorm(st) { return st === "done" || st === "blocked" || st === "open" ? st : "open"; }
+
+function boundTask(i) {
+  if (i.form === "task" && String(i.link).endsWith(".yaml")) return i;
+  for (const tg of (i.targets || [])) {
+    if (tg.st !== "ok") continue;
+    const x = byLink.get(tg.t);
+    if (x && x.form === "task" && String(x.link).endsWith(".yaml")) return x;
+  }
+  return null;
+}
+function stepsLabel(arch, bound) {
+  const key = arch.key || arch.title;
+  return "步骤轨 · " + (bound ? "任务档案 " + esc(key) + "（由 doc-refs 绑定）" : "本件档案 " + esc(key));
+}
+function evLine(text, k, cls) {
+  const open = S.relEv.has(k);
+  const long = text.length > EV_CUT;
+  const shown = open || !long ? text : text.slice(0, EV_CUT) + "…";
+  return '<div class="' + cls + '" data-evk="' + esc(k) + '" data-ev="1">' + esc(shown) +
+    (long ? ' <span class="evmore">' + (open ? "收起" : "展开") + "</span>" : "") + "</div>";
+}
+function stepNodeHTML(link, s) {
+  const st = stNorm(s.state);
+  const hasEv = !!s.evidence;
+  const k = link + "::" + s.id;
+  const upd = String(s.updated || "").slice(5);
+  return '<li class="stnode st-' + st + '"' + (hasEv ? ' data-ev="1"' : "") + ' data-evk="' + esc(k) + '">' +
+    '<span class="stdot"></span><div class="stbody"><div class="stline"><span class="stid">' + esc(s.id) + '</span>' +
+    '<span class="stst st-' + st + '">' + esc(s.state || st) + '</span><span class="stupd">' + esc(upd) + "</span></div>" +
+    (hasEv ? evLine(s.evidence, k, "stev") : "") + "</div></li>";
+}
+function stepsBlock(arch) {
+  const steps = arch["task-steps"];
+  if (!Array.isArray(steps)) return "";
+  const key = arch.link;
+  const cnt = { done: 0, blocked: 0, open: 0 };
+  steps.forEach(s => { cnt[stNorm(s.state)]++; });
+  let html = "";
+  if (arch["task-provisional"]) html += '<span class="stag sd-prov">暂定</span>';
+  if (arch["task-hold"]) html += '<span class="stag sd-hold">暂停</span>';
+  if (steps.length) {
+    const segs = steps.map(s => '<i class="sg-' + stNorm(s.state) + '"></i>').join("");
+    html += '<div class="sprog"><span class="sprogtxt">步骤 <b>' + cnt.done + "</b>/" + steps.length + '</span>' +
+      '<span class="sprogbar">' + segs + '</span><span class="sprogcnt">done ' + cnt.done +
+      " · blocked " + cnt.blocked + " · open " + cnt.open + "</span></div>";
+    html += '<ol class="sttrack">' + steps.map(s => stepNodeHTML(key, s)).join("") + "</ol>";
+  } else {
+    html += '<div class="sempty">未定义步骤</div>';
+  }
+  if (arch["task-hold"]) html += evLine(arch["task-hold"], key + "::hold", "shold");
+  html += '<div class="sflow">流水 ' + (Number(arch["task-events"]) || 0) + " 条 · 只显条数不展开</div>";
+  return html;
+}
+/* 看 plan/issue → 绑定档案的步骤轨; 看 task YAML 自身 → 本件档案. 无 task-* 字段 (.md 旧档) 不渲染 */
+function stepsDrawerHTML(i) {
+  const arch = boundTask(i);
+  if (!arch || !Array.isArray(arch["task-steps"])) return "";
+  return '<div class="dsec"><div class="dlabel">' + stepsLabel(arch, arch !== i) + "</div>" + stepsBlock(arch) + "</div>";
+}
+function stepsConsoleHTML(i) {
+  const arch = boundTask(i);
+  if (!arch || !Array.isArray(arch["task-steps"])) return "";
+  return '<div class="sublabel">' + stepsLabel(arch, arch !== i) + "</div>" + stepsBlock(arch);
+}
+/* 抽屉 / 控制台共用的展开开关: 同专题展开 (data-actsame) + evidence/hold 展开 (data-evk) */
+function relToggleClick(e) {
+  const t = e.target;
+  if (!t || !t.closest) return false;
+  if (t.closest("[data-actsame]")) { S.relSame = !S.relSame; return true; }
+  const ev = t.closest("[data-evk]");
+  if (ev && ev.getAttribute("data-ev") === "1") {
+    const k = ev.getAttribute("data-evk");
+    if (S.relEv.has(k)) S.relEv.delete(k); else S.relEv.add(k);
+    return true;
+  }
+  return false;
+}
+
 function renderDrawer(link) {
   const i = byLink.get(link);
   if (!i) return;
-  const sameTopic = DATA.items.filter(x => (x.topic || NO_KEY) === (i.topic || NO_KEY) && x.link !== link);
-  /* 认领链改用解析后的 targets (nav_data 四态): 原来的 fwd/fwdDead 只会把 578 条"目标其实存在"
-     的引用渲染成灰字「(未入库)」—— 其中 325 条是坑档 / 基线等库外件、253 条是被归档搬走的基线。 */
-  const targets = i.targets || (i.refs || []).map(r => ({ t: refKey(r), st: "ok", raw: r }));
-  const fwd = targets.filter(t => t.st === "ok").map(t => byLink.get(t.t)).filter(Boolean);
-  const fwdOut = targets.filter(t => t.st !== "ok");
-  const rev = DATA.items.filter(x => x.link !== link && (x.targets || []).some(t => t.st === "ok" && t.t === link));
-  const revExt = Object.keys(DATA.ext || {}).filter(p => (DATA.ext[p] || []).indexOf(link) >= 0);
   /* 库内但不在 memory-bank/ 下的目标 (repo 态): 导航页静态路由不代理, 不给可点链接 */
   repoHrefs = new Set();
   DATA.items.forEach(it => (it.targets || []).forEach(tg => { if (tg.st === "repo") repoHrefs.add(tg.t); }));
-  const one = (x, cls) => `
-    <a class="rel ${cls}" href="${MB}${esc(x.link)}" target="_blank">
-      <span class="r1"><span class="fbadge fc-${x.form}" style="width:auto;padding:1px 6px;">${FORM_CN[x.form]}</span><span class="rt">${esc(x.title)}</span></span>
-      <span class="r2">${esc(x.stamp)} · ${esc(stOf(x))}</span></a>`;
-  /* 库外件行: 目标文件在库里 (坑档 / 基线 / 切片), 只是不进台账四类件 —— 给链接 + 角标, 不当死链 */
-  const extRow = (path, st, cls, note) => {
-    const badge = { dead: "失效", basename: "归档回退", repo: "仓库根", ext: "库外件" }[st] || "库外件";
-    const body = '<span class="r1"><span class="chip">' + badge + '</span>' +
-      '<span class="rt mono" style="font-size:11px">' + esc(String(path).split("/").pop()) + "</span></span>" +
-      '<span class="r2">' + esc(note || path) + "</span>";
-    /* dead / repo 态不可点: 前者真找不到, 后者文件在库内但不在 memory-bank/ 下 —— 导航页的静态
-       路由只映射 memory-bank/, 给个 404 链接比老实标成不可点更糟 */
-    return (st === "dead" || st === "repo")
-      ? '<div class="rel ' + cls + '" style="color:var(--faint);border-left-color:var(--faint)"' +
-        (st === "repo" ? ' title="文件在仓库根下, 导航页不代理原文"' : ' title="目标不存在"') + ">" + body + "</div>"
-      : '<a class="rel ' + cls + '" href="' + MB + esc(path) + '" target="_blank">' + body + "</a>";
-  };
+  const rows = relModel(i);
 
   $("dFormLine").innerHTML =
     '<span class="fbadge fc-' + i.form + '" style="width:auto;padding:1px 8px;">' + FORM_CN[i.form] + "</span>" +
@@ -1697,22 +1913,10 @@ function renderDrawer(link) {
         ${i["issue-summary"] ? '<span class="k">摘要</span><span class="v" style="line-height:1.6">' + esc(i["issue-summary"]) + "</span>" : ""}
       </div>
     </div>
+    ${stepsDrawerHTML(i)}
     <div class="dsec"><div class="dlabel">关系图 · 点节点下钻 · 库外件空心</div><div id="dGraph"></div></div>
-    <div class="dsec"><div class="dlabel">认领链 · 声明的引用 (${targets.length})</div>
-      ${targets.length
-        ? fwd.map(x => one(x, "fwd")).join("") + fwdOut.map(t2 => extRow(t2.t, t2.st, "fwd", t2.raw)).join("")
-        : '<div class="none">无 doc-refs 声明</div>'}
-    </div>
-    <div class="dsec"><div class="dlabel">反向引用 · 谁声明了本件 (${rev.length + revExt.length})</div>
-      ${(rev.length || revExt.length)
-        ? rev.map(x => one(x, "rev")).join("") + revExt.map(p2 => extRow(p2, "ext", "rev", p2)).join("")
-        : '<div class="none">无反向引用</div>'}
-    </div>
-    <div class="dsec"><div class="dlabel">同专题件 (${sameTopic.length}) · ${esc(i.topic || NO_KEY)}</div>
-      ${sameTopic.length
-        ? sameTopic.slice(0, 14).map(x => one(x, "same")).join("") +
-          (sameTopic.length > 14 ? '<div class="none">… 其余 ' + (sameTopic.length - 14) + " 件</div>" : "")
-        : '<div class="none">单件专题</div>'}
+    <div class="dsec"><div class="dlabel">关联 (${rows.length})</div>
+      ${rows.length ? relListHTML(rows) : '<div class="none">无关联</div>'}
     </div>
     <a class="openbtn" href="${MB}${esc(i.link)}" target="_blank">打开原文 -&gt;</a>`;
   $("drawer").classList.add("open");
@@ -1922,21 +2126,37 @@ function renderChannels() {
   }).join("");
 }
 
-function refLines(item) {
-  const fwd = (item.refs || []).map(r => byLink.get(refKey(r))).filter(Boolean);
-  const dead = (item.refs || []).filter(r => !byLink.has(refKey(r)));
-  const rev = DATA.items.filter(x => x.link !== item.link && (x.refs || []).some(r => refKey(r) === item.link));
-  const one = (x, cls) => `<a class="refline ${cls}" href="${MB}${esc(x.link)}" target="_blank">
-      <span class="rf fc-${x.form}">${FORM_CN[x.form]}</span><span class="rft">${esc(x.title)}</span>
+
+/* 控制台行内展开的合并关联: 同一份 relModel 数据, 换成 .refline 行 (D11 同口径) */
+function reflineHTML(row) {
+  const cls = "refline t-" + REL_TIER_CLS[row.tier];
+  const badges = '<span class="roles">' + relBadgeHTML(row) + "</span>";
+  if (row.item) {
+    const x = row.item;
+    return `<a class="${cls}" href="${MB}${esc(x.link)}" target="_blank">
+      <span class="rf fc-${x.form}">${FORM_CN[x.form]}</span><span class="rft">${esc(x.title)}</span>${badges}
       <span class="rfs">${esc(x.stamp)} · ${esc(stOf(x))}</span></a>`;
-  const deadLine = r => '<div class="refline" style="border-left-color:#39434d;color:var(--faint)"><span class="rft mono">' + esc(r) + " (未入库)</span></div>";
-  return `
-    <div class="sublabel">认领链 · 声明引用 ${fwd.length + dead.length}</div>
-    ${(fwd.map(x => one(x, "fwd")).join("") + dead.map(deadLine).join("")) || (!fwd.length && !dead.length ? '<div class="refnone">无 doc-refs 声明</div>' : "")}
-    <div class="sublabel">反向引用 ${rev.length}</div>
-    ${rev.map(x => one(x, "rev")).join("") || '<div class="refnone">无反向声明</div>'}`;
+  }
+  const st = row.tgt ? row.tgt.st : "ext";
+  const path = row.tgt ? row.tgt.t : row.key;
+  const note = row.tgt ? row.tgt.raw : row.key;
+  const bdg = { dead: "失效", basename: "归档回退", repo: "仓库根", ext: "库外件" }[st] || "库外件";
+  const body = '<span class="rf mono">' + bdg + '</span><span class="rft mono">' +
+    esc(String(path).split("/").pop()) + "</span>" + badges + '<span class="rfs">' + esc(note || path) + "</span>";
+  return (st === "dead" || st === "repo")
+    ? '<div class="' + cls + ' is-dead" title="' + (st === "repo" ? "文件在仓库根下, 导航页不代理原文" : "目标不存在") + '">' + body + "</div>"
+    : '<a class="' + cls + '" href="' + MB + esc(path) + '" target="_blank">' + body + "</a>";
 }
 
+function refLines(item) {
+  const rows = relModel(item);
+  if (!rows.length) return '<div class="sublabel">关联 0</div><div class="refnone">无关联</div>';
+  const sp = relSplit(rows);
+  return '<div class="sublabel">关联 ' + rows.length + "</div>" +
+    sp.claim.map(reflineHTML).join("") + sp.same.map(reflineHTML).join("") +
+    (sp.more ? '<button type="button" class="relmore" data-actsame="1">' +
+      (S.relSame ? "收起同专题" : "同专题还有 " + sp.more + " 件 · 展开") + "</button>" : "");
+}
 function renderScope() {
   const shd = $("shd"), sbody = $("sbody");
   if (!S.selTopic || !groups.has(S.selTopic)) {
@@ -1967,6 +2187,7 @@ function renderScope() {
         <div class="rmeta"><span>TOPIC ${esc(i.topic || NO_KEY)}</span><span>${i["doc-updated"] ? "UPD " + esc(i["doc-updated"]) + (i["doc-stale"] ? " STALE " + i["doc-age-days"] + "d" : "") : ""}</span>${i["issue-type"] ? "<span>TYPE " + esc(i["issue-type"]) + "</span>" : ""}${i["issue-tier"] ? "<span>" + esc(i["issue-tier"]) + "</span>" : ""}</div>
         ${i["issue-summary"] ? '<div class="rsummary">' + esc(i["issue-summary"]) + "</div>" : ""}
         ${refLines(i)}
+        ${stepsConsoleHTML(i)}
         <a class="openlink" href="${MB}${esc(i.link)}" target="_blank">OPEN -&gt; ${esc(i.link)}</a>
       </div>
     </div>`).join("");
@@ -2252,6 +2473,13 @@ function wire() {
   window.addEventListener("scroll", closeCtx, true);
   $("sort").addEventListener("change", e => { S.sort = e.target.value; saveFilters(); renderLedger(); });
   $("dclose").onclick = () => { S.sel = null; closeDrawer(); };
+  /* 抽屉: 步骤轨 evidence/hold 展开 + 同专题展开 (会话态 S.relEv / S.relSame, 轮询重挂后读回) */
+  $("dBody").addEventListener("click", e => {
+    if (!S.sel || !relToggleClick(e)) return;
+    const top = $("dBody").scrollTop;   /* 展开 / 收起重渲染保留 scrollTop (计划 §07 风险表) */
+    renderDrawer(S.sel);
+    $("dBody").scrollTop = top;
+  });
   $("gsClose").onclick = closeGraphStage;
 
   /* B */
@@ -2275,6 +2503,13 @@ function wire() {
     if (S.openRows.has(link)) S.openRows.delete(link); else S.openRows.add(link);
     saveFilters();
     row.classList.toggle("open");
+  });
+  /* 控制台: 步骤轨 evidence/hold 展开 + 同专题展开 (同一 relToggleClick 单点, 重渲染保展开态) */
+  $("sbody").addEventListener("click", e => {
+    if (!relToggleClick(e)) return;
+    const top = $("sbody").scrollTop;
+    renderScope();
+    $("sbody").scrollTop = top;
   });
 
   /* C */

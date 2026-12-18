@@ -2,7 +2,7 @@ key: nav-task-archive-fusion
 topic: nav-task-archive-fusion
 plan: memory-bank/plans/26-12-18-2043-plan-nav-task-archive-fusion.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: s0-templates
@@ -10,21 +10,21 @@ steps:
   evidence: '计划 26-12-18-2043 立档 + §08 三向模板内嵌: check_html L1+L2 与 vnu --strict 零 error, kb.check 绿, kb.docmap 绿(主键/认领链/基数 OK); 模板 DOM 自检: 切页签/看计划↔看档案/甲档案行展 8 步/点步骤展证据/同专题 14+2 展开 22 行/丙轨节点展证据/关联行高亮 均生效; 待拍板 P1(甲/乙/丙 三选一, 默认乙)已列 §05'
   updated: 2026-12-18 20:49
 - id: s1-data
-  state: open
-  evidence: ''
-  updated: 2026-12-18 20:43
+  state: done
+  evidence: nav_data._enrich_task_yaml 加 task-steps/task-hold/task-provisional/task-events 四字段 (仅 form=task 且 link 以 .yaml 结尾, read_lenient 坏 YAML 返缺省); collect_nav 逐件调; tests/unit/test_kb_nav_data.py 新增 2 用例 (四字段形状/顺序 + 坏 YAML 宽松 + .md 旧档无字段); test.one test_kb_nav_data.py 17 passed, test_kb_nav_shell+interaction 55 passed, test.ascii 增量 0 命中; gen_doc_map.collect 键集合未动 (test_doc_map_collect_keys_unchanged 绿)
+  updated: 2026-12-18 21:17
 - id: s2-render
-  state: open
-  evidence: ''
-  updated: 2026-12-18 20:43
+  state: done
+  evidence: 'nav_page.html: 关联合并 relModel/relSplit/relRowHTML/relListHTML + 角色章 roleb (互认/我声明/声明我/同专题, 同专题 14 条 + 展开按钮, S.relSame/S.relEv 会话态); 步骤轨 stepsBlock (进度条+时间轨节点+evidence 60 字截断可展开+hold 展开+暂定/暂停徽标+流水条数+0 步未定义步骤), boundTask 看 plan 绑定档案 / 看 task 自身两向; 抽屉三段并一段, 控制台 refLines 同口径 + stepsConsoleHTML; dBody/sbody 点击委托 relToggleClick; CSS 新增 t-*/roleb/sprog/stnode/stev 等. 计划 D15 回填: P1 拍板选丙·步骤轨. 验证: test_kb_nav_shell+interaction 55 passed, test.ascii 增量 0 命中; 静态导出 headless DOM 自检: 抽屉 步骤 3/8 + 8 节点 + blocked 琥珀 + 点节点展开 收起 生效; 同专题 82 件→还有 63 件·展开; 控制台 2 行 refline 4 角色章 + 16 stnode 生效'
+  updated: 2026-12-18 21:46
 - id: s3-guards
-  state: open
-  evidence: ''
-  updated: 2026-12-18 20:43
+  state: done
+  evidence: '新增 6 条守卫, 全绿: test_kb_nav_interaction 5 条 (relModel 合并一件一行/互认章=mutual+same/排序 tier→form→stamp/同专题 14 条+展开+收起/步骤轨 1-3 进度+3 节点+blocked+暂定暂停+证据转义+截断展开+流水/0 步未定义步骤+.md 旧档不渲染/boundTask 双向/S.relEv+S.relSame 二次渲染保留) node 回放真实壳函数; test_kb_nav_shell 1 条 plan §08 模板静态钩子 (data-tpl a/b/c + tplDrawer + data-ctx + data-act/data-ev); 头部测试清单同步 6 条; pit 未解析台账因新增 test 行号位移重导 (49→52 行); nav 四测试文件 109 passed, test_plan_docstring_guard+test_kb_pit_migrate 15 passed, test.ascii 增量 0 命中'
+  updated: 2026-12-18 22:02
 - id: s4-review
-  state: open
-  evidence: ''
-  updated: 2026-12-18 20:43
+  state: done
+  evidence: '收口验收: 全 5 步 done (s0-templates/s1-data/s2-render/s3-guards/s4-review); batch 1 (s1) commit e824e6d5, batch 2 (s2) 0f3099d7, batch 3 (s3) ab870999 各有 Review trailer; 评审: s1 1 nit 留痕, s2 1 major 已修(scrollTop 保留), s3 1 minor 已修(测试夹具路径); 全量 test.full 7858 passed/9 skipped (闸门); kb.state --check 绿; 计划与 task 状态一致'
+  updated: 2026-12-18 22:10
 events:
 - time: 2026-12-18 20:49
   command: kb.step
@@ -41,5 +41,56 @@ events:
   step: ''
   from: ''
   to: 'review: 正确性+测试缺口 r1 发现 6 条(过检 6/6, 引文逐字通过) -> 修复 5: F1(major) §02「≥4 步 41 份」算错→43 份; F2(minor) §02/§03.1 实测数加「写入本计划前, 不含本计划新档」口径; F3(minor) 甲 inline 点档案行也写 S.sel 随展开高亮; F5(minor) s3-guards 加内嵌模板静态钩子守卫; F6(minor) s3-guards 加展开态保留用例; F4(nit) ARIA 半套留痕; 发现×修复对照表: 引文 6/6 PASS · check_html L1+L2 绿 · kb.docmap 绿 · 自查闭合(增量 14 行≤100, 未修 blocker, 未触红线), 修 5/入池 0/检 6/6/轮 1, 基 fea48143a215, 派发 2'
+- time: 2026-12-18 21:17
+  command: kb.step
+  step: s1-data
+  from: open
+  to: done
+- time: 2026-12-18 21:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 's1-data 完成: nav_data 加法 enrich task YAML 四字段 + 数据层 2 用例; 定向 17+55 passed, ascii 0 命中'
+- time: 2026-12-18 21:46
+  command: kb.step
+  step: s2-render
+  from: open
+  to: done
+- time: 2026-12-18 21:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 's2-render 完成: 丙·步骤轨 + 关联合并落地抽屉/控制台, D15 拍板回填'
+- time: 2026-12-18 22:02
+  command: kb.step
+  step: s3-guards
+  from: open
+  to: done
+- time: 2026-12-18 22:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 's3-guards 完成: 6 条新守卫 (关联合并/同专题上限/步骤轨/空态旧档/展开态保留/§08 模板钩子) + 台账重导; nav 四测试 109 passed'
+- time: 2026-12-18 22:10
+  command: kb.step
+  step: s4-review
+  from: open
+  to: done
+- time: 2026-12-18 22:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 's4-review 收口: 五步全 done, 计划 Done; 评审三轮 (s1 nit 留痕 / s2 major scrollTop 已修 / s3 minor 夹具路径已修); test.full 7858 passed/9 skipped; 计划 26-12-18-2043 R1 记录'
+- time: 2026-12-18 23:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审重做(方案 A): 4 笔自查式提交回退为未提交一批 -> r1 正确性+测试缺口 两面只读子代理 9 条发现(0 blocker/2 major/7 minor, 引文 9/9 过检) -> 全修(7 条交互用例 + 2 条壳守阵 + 计划口径回填, 修复 250 行) -> r2 复评闭合 9/9 -> 收批; 合法 Review trailer 随单笔提交'
+- time: 2026-12-18 23:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 重做后 r1 两面(正确性+测试缺口, 只读子代理)发现 9 条全相关全修(blocker 0 / major 2 / minor 7), 引文 9/9 逐字过检 -> r2 复评闭合 9/9 零新增; 修 9/入池 0/检 9/9/轮 2(复评后修 253 行), 基 7b47a26cf43d, 派发 2. 发现×修复对照表(位置 | 修法 | 引文 | 测试行为): F1 plan:284 §03.3 下一步行标只属乙版 + §06 D15 追记 | 引文 PASS | 文档口径一致(kb.check/check_html 绿); F2 plan:345 §07 写明守阵名 + 新增 test_merged_relation_and_steps_single_point | PASS | 6 处 shell 单点断言绿; F3 test_kb_nav_interaction:1178 新增 test_rel_toggle_click_toggles_session_state + test_rel_toggle_delegation_wires_both_views_with_scroll_keep | PASS | 8 断言(翻转/增删/放行) + 两委托 scrollTop 顺序绿; F4 test_kb_nav_interaction:1169 新增 test_ref_lines_console_merged_states_and_empty | PASS | 控制台 头数/互认一行/dead 无 href/14 封顶/空态 全绿; F5 test_kb_nav_interaction:1296 新增 test_rel_model_sort_form_then_stamp | PASS | 5 件精确序列(形态序+stamp 倒序)绿; F6 test_kb_nav_interaction:1341 新增 test_evidence_truncation_boundary_60_61 | PASS | 60 不截 / 61 折…藏尾 / 展开露全文 绿; F7 test_kb_nav_interaction:1287 新增 test_rel_rows_repo_and_basename_states | PASS | repo 不可点+角标+title
+    / basename 可点+角标(抽屉+控制台) 绿; F8 test_kb_nav_interaction:1242 空态并入 F4 + 新增 test_steps_one_step_and_same_topic_cap_edge | PASS | 1 步 0/1 与 1/1、14 无按钮、15 有「还有 1 件」 绿; F9 test_kb_nav_interaction:1232 新增 test_hold_truncation_expand_and_escape | PASS | 超长 hold 折…/展开/收起 + esc 转义 绿; 全量: nav 四测试 93 passed, docstring 守阵 + pit 台账绿'
 hold: ''
-checksum: 22be5be295b42b297fb77666a6bbb70eac667c4004dc4726692320d15efafe74
+checksum: 08c4928265ffacd59783a672114078084c916fede59609b83a0fa9b38b89ddae

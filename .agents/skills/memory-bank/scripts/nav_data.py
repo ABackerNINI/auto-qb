@@ -24,6 +24,13 @@ tmp-analysis/nav-design/ 三套原型已验证的数据装配逻辑, 计划 26-1
      ext      : {库外件路径: [声明了它的台账 link]} —— 库外件 (坑档 / 基线 / 切片) 的 Ref 反向边。
                 只扫**已被台账件引用到的**库外件 (有界集合, 实测 ~320 个), 不扩 collect() 的扫描面:
                 那是 kb.check / 索引生成共同消费的单点, 动它等于改「台账件」的定义。
+     task YAML: 机器区四字段 (计划 26-12-18-2043 §03.1, 仅 form=task 且 link 以 .yaml 结尾; 存量 .md
+                旧档无机器区不带字段, 前端就不渲染步骤区, D14):
+                   task-steps       = [{id, state, updated, evidence}] 按档案里 steps 顺序原样带
+                   task-hold        = hold 原文 (空串 = 无 hold)
+                   task-provisional = bool(steps_provisional)
+                   task-events      = len(events) 只传条数, 不传内容 (events 最多 36 条, 不进抽屉)
+                宽松读入 read_lenient: 坏 YAML 返缺省形状不抛, 不改 collect 的 problems。
 输出 {"stamp", "items", "topics", "counts", "ext"} 单个 dict, 可直接 json.dumps; stamp 取数据自带的
 最新 doc-updated / issue-stamp (混格式按字典序取最大, 前缀日期 < 带时分, 同日带时分者胜),
 **stamp 不依赖当前时钟**(纪律同 gen_doc_map); 唯一读时钟的是年龄提示字段, 它只是显示辅助,
@@ -43,6 +50,7 @@ from _common import STALE_DAYS_REFERENCE, config_nav_repo_deny, load_project_con
 from gen_doc_map import (  # noqa: E402
     FORM_ORDER, META_RE, _refs_of, collect, collect_see, group_by_topic, is_live,
 )
+import task_yaml  # noqa: E402  (task YAML 机器区 schema / 宽松读取单点)
 
 NO_STATUS = "(无状态)"
 MB_PREFIX = "memory-bank/"  # refs 声明的是仓库根相对路径, 台账 link 是 memory-bank 相对路径
@@ -111,6 +119,29 @@ def _enrich_item(item: dict, mb: Path, now: datetime) -> None:
     age = _age_days(item["doc-updated"], now)
     item["doc-age-days"] = age
     item["doc-stale"] = bool(age is not None and age > STALE_DAYS_REFERENCE and item["form"] not in _STALE_EXEMPT_FORMS)
+
+
+def _enrich_task_yaml(item: dict, mb: Path) -> None:
+    """task YAML 机器区四字段 (计划 26-12-18-2043 §03.1): 只给 `.yaml` 档案加法 enrich。
+
+    `.md` 旧档 (无机器区) 不带这些字段 → 前端不渲染步骤区 (D14); 坏 YAML 由 read_lenient 返缺省形状
+    (空 steps / 空 hold / False / 0) 不抛, 不改 collect 的 problems。
+    """
+    if item["form"] != "task" or not item["link"].endswith(".yaml"):
+        return
+    data = task_yaml.read_lenient(mb / item["link"])
+    steps: list[dict] = []
+    for step in data.get("steps") or []:
+        steps.append({
+            "id": str(step.get("id", "")),
+            "state": str(step.get("state", "")),
+            "updated": str(step.get("updated", "") or ""),
+            "evidence": str(step.get("evidence", "") or ""),
+        })
+    item["task-steps"] = steps
+    item["task-hold"] = str(data.get("hold", "") or "")
+    item["task-provisional"] = bool(data.get("steps_provisional"))
+    item["task-events"] = len(data.get("events") or [])
 
 
 def _topic_list(items: list[dict]) -> list[dict]:
@@ -296,6 +327,7 @@ def collect_nav(mb: Path, now: datetime | None = None) -> dict:
     now = now or datetime.now()
     for item in items:
         _enrich_item(item, mb, now)
+        _enrich_task_yaml(item, mb)
     _resolve_targets(items, mb)
     _resolve_see_targets(items, mb)
     ext = _ext_backrefs(items, mb)
