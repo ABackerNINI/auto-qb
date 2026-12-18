@@ -7,11 +7,14 @@
  - caller_pid + caller_created 为调用方进程标识(PID + 创建时间), 供 daemon 侧比对 Job Object 进程树。
  - host_marker 为调用方环境里 DOUBAO_HOST_* 标记的快照; daemon 只判是否非空, 不信任其内容;
    键 <= 128 字符、值 <= 1024 字符、序列化后总大小 <= MAX_MARKER_BYTES, 收集端与校验端共用常量。
+ - S3 最小扩展(可选, 不改变 S1 兼容): wait_seconds(>=0 有限数值, 客户端等待时间块秒数, 缺省 0)
+   与 detach(bool, 缺省 False: 提交后立即返回不等时间块)。老请求不带这两个字段照旧可解析。
 """
 from __future__ import annotations
 
 import getpass
 import json
+import math
 import ntpath
 import os
 import re
@@ -25,12 +28,17 @@ MAX_FRAME_BYTES = 1024 * 1024
 MAX_MARKER_KEY_LEN = 128
 MAX_MARKER_VALUE_LEN = 1024
 MAX_MARKER_BYTES = 64 * 1024
+MAX_WAIT_SECONDS = 24 * 3600.0
 HOST_MARKER_PREFIX = "DOUBAO_HOST_"
 PIPE_NAME_TEMPLATE = r"\\.\pipe\doubao-host-{user}"
+SCHEDULED_TASK_NAME = "DoubaoHostForward"  # 计划任务名(S5 安装与 host_client 离线拉起共用单点)
+HOST_INSTALL_HINT = "commands run host.install"
+HOST_LOG_HINT = r"%LOCALAPPDATA%\doubao-host\logs"
 
 _TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./\-]{0,199}$")
 _REQUEST_KEYS = {
     "v", "token", "cwd", "task", "args", "caller_pid", "caller_created", "host_marker",
+    "wait_seconds", "detach",
 }
 
 
@@ -57,14 +65,16 @@ class HostRequest:
     args: tuple[str, ...] = ()
     host_marker: dict[str, str] = field(default_factory=dict)
     version: int = PROTOCOL_VERSION
+    wait_seconds: float = 0.0
+    detach: bool = False
 
     @property
     def has_host_marker(self) -> bool:
-        """宿主标记非空 => 请求来自 daemon 已启动的作业内部(S1 只暴露判据, 拒绝逻辑在 S3)。"""
+        """宿主标记非空 => 请求来自 daemon 已启动的作业内部(daemon 侧据此当场拒绝)。"""
         return bool(self.host_marker)
 
     def to_dict(self) -> dict:
-        return {
+        out = {
             "v": self.version,
             "token": self.token,
             "cwd": self.cwd,
@@ -74,6 +84,12 @@ class HostRequest:
             "caller_created": self.caller_created,
             "host_marker": dict(self.host_marker),
         }
+        # S1 兼容: 扩展字段仅在非默认值时出现, 老请求/老断言字段集不变
+        if self.wait_seconds:
+            out["wait_seconds"] = float(self.wait_seconds)
+        if self.detach:
+            out["detach"] = True
+        return out
 
 
 def _is_int(value: object) -> bool:
@@ -144,6 +160,20 @@ def parse_request(obj: object) -> HostRequest:
     if marker_size > MAX_MARKER_BYTES:
         raise ProtocolError("bad_request", f"host_marker 序列化后超过 {MAX_MARKER_BYTES} 字节")
 
+    wait_raw = obj.get("wait_seconds", 0.0)
+    if isinstance(wait_raw, bool) or not isinstance(wait_raw, (int, float)):
+        raise ProtocolError("bad_request", f"wait_seconds 必须是 0..{int(MAX_WAIT_SECONDS)} 的有限数值")
+    try:
+        wait_value = float(wait_raw)
+    except (OverflowError, ValueError):
+        # 超大整数(如 10**400) float() 抛 OverflowError: 统一转 ProtocolError, 不让异常穿出契约
+        raise ProtocolError("bad_request", f"wait_seconds 必须是 0..{int(MAX_WAIT_SECONDS)} 的有限数值") from None
+    if not math.isfinite(wait_value) or wait_value < 0 or wait_value > MAX_WAIT_SECONDS:
+        raise ProtocolError("bad_request", f"wait_seconds 必须是 0..{int(MAX_WAIT_SECONDS)} 的有限数值")
+    detach = obj.get("detach", False)
+    if not isinstance(detach, bool):
+        raise ProtocolError("bad_request", "detach 必须是布尔值")
+
     return HostRequest(
         token=token,
         cwd=cwd,
@@ -153,6 +183,8 @@ def parse_request(obj: object) -> HostRequest:
         caller_created=created,
         host_marker=dict(marker),
         version=version,
+        wait_seconds=wait_value,
+        detach=detach,
     )
 
 

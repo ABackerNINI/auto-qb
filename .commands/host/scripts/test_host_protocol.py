@@ -12,6 +12,7 @@
 - test_request_rejects_bad_cwd            相对路径/.. 段/非规范分隔符与尾点空格/NUL/换行 -> bad_request
 - test_request_rejects_bad_fields         未知字段/task 非法/args 非法/pid 非法/版本不支持
 - test_request_boundary_limits            token>64 / args>256 项或单项>32768 / marker 键>128 值>1024 或超总量 / 孤立代理项 / v=True 边界用例
+- test_request_optional_wait_and_detach   S3 扩展: wait_seconds/detach 缺省与往返; 非法类型/越界/NaN -> bad_request; 默认字段不改变 S1 to_dict 字段集
 - test_response_helpers                   ok_response / error_response 形状
 - test_default_pipe_name                  管道名含用户名
 - test_pipe_roundtrip_non_windows         非 Windows 抛 unsupported_os(Windows 真管道在 daemon 测试覆盖)
@@ -182,6 +183,29 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(len(ok.token), 64)
         self.assertEqual(len(ok.args), 256)
         self.assertEqual(len(ok.host_marker), 1)
+
+    def test_request_optional_wait_and_detach(self):
+        base = proto.parse_request(dict(VALID))
+        self.assertEqual((base.wait_seconds, base.detach), (0.0, False))
+        self.assertNotIn("wait_seconds", base.to_dict(), "S1 兼容: 默认值不扩字段集")
+        self.assertNotIn("detach", base.to_dict())
+
+        ext = proto.parse_request(dict(VALID, wait_seconds=12.5, detach=True))
+        self.assertEqual((ext.wait_seconds, ext.detach), (12.5, True))
+        self.assertIs(ext.to_dict()["detach"], True)
+        self.assertEqual(ext.to_dict()["wait_seconds"], 12.5)
+        self.assertEqual(proto.parse_request(ext.to_dict()), ext)
+
+        zero = proto.parse_request(dict(VALID, wait_seconds=0, detach=False))
+        self.assertEqual((zero.wait_seconds, zero.detach), (0.0, False))
+        for bad_wait in (-0.1, "1", True, None, float("nan"), float("inf"), 10**400, proto.MAX_WAIT_SECONDS + 1):
+            with self.assertRaises(proto.ProtocolError) as ctx:
+                proto.parse_request(dict(VALID, wait_seconds=bad_wait))
+            self.assertEqual(ctx.exception.code, "bad_request", f"wait_seconds={bad_wait!r}")
+        for bad_detach in (1, 0, "true", None, []):
+            with self.assertRaises(proto.ProtocolError) as ctx:
+                proto.parse_request(dict(VALID, detach=bad_detach))
+            self.assertEqual(ctx.exception.code, "bad_request", f"detach={bad_detach!r}")
 
     def test_collect_host_markers_caps(self):
         long_key = proto.HOST_MARKER_PREFIX + "K" * (proto.MAX_MARKER_KEY_LEN + 10)

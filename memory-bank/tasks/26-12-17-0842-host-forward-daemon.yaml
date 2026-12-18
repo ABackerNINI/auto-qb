@@ -14,9 +14,9 @@ steps:
   evidence: 'S2 引擎钩子落地: _config.py host 字段 + run.py 转发钩子(test_engine.py/test_commands_engine.py 同步), 独立评审 r1/r2 F1-F21 闭合, 随批入库'
   updated: 2026-12-18 01:45
 - id: s3-daemon-queue
-  state: open
-  evidence: ''
-  updated: 2026-12-17 08:42
+  state: done
+  evidence: 'S3 守护进程与队列落地: S3a 存储/队列/执行器 + S3b daemon 集成与客户端, 独立评审两轮 F1-F21 闭合, 随批入库'
+  updated: 2026-12-18 15:48
 - id: s4-cli
   state: open
   evidence: ''
@@ -79,5 +79,15 @@ events:
   step: ''
   from: ''
   to: 'S3a 核心模块实施与评审收批: 会话/作业存储 + FIFO 队列 + Job Object 执行器(7 新文件), 独立评审两轮 F1-F35 闭合(修 33 留痕 2), host 测试 113 passed 5 skipped'
+- time: 2026-12-18 15:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S3 守护进程与队列实施与评审收批: S3b daemon 并发接入/会话校验/递归兜底/中断标记 + host_client 等待块与离线拉起, 独立评审两轮 F1-F21 闭合(修 18 留痕 3), host 相关测试全绿(见 kb.baseline)'
+- time: 2026-12-18 15:48
+  command: kb.step
+  step: s3-daemon-queue
+  from: open
+  to: done
 hold: ''
-checksum: 9662837056d2c72f3954f821bec653f790add53c0588b703b39586ac7aba0240
+checksum: cd77c2a1f9089ccff73607b0c3180d1d55fd388f6fb74473e7cb3c812a359ffd
