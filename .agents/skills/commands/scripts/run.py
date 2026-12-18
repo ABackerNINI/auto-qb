@@ -48,7 +48,17 @@ _CONCLUSION = re.compile(r"^\s*\d+ (?:passed|failed)\b|^\s*TOTAL\s|^\s*no tests 
 # **本地码页**(本机 cp936) —— 中文按 GBK 出去, 而本引擎按 UTF-8 解, 结果是一串 U+FFFD:
 # 实测 2026-09-24 `已生成 16 个索引` 显示成 `������ 16 ������`(kb.index 这类包脚本)。
 # 放在 pack env **之前** —— 包仍然可以覆盖。
-_CHILD_ENV = {"PYTHONIOENCODING": "utf-8"}
+# UV_FROZEN=1: 子进程里的 uv 不重解析/不改写 uv.lock(继承 shell 的镜像索引会把锁重渲染成
+# mirrors.aliyun, 连带丢 size/upload-time); 与 host_executor 作业口径一致。
+_CHILD_ENV = {"PYTHONIOENCODING": "utf-8", "UV_FROZEN": "1"}
+_UV_LOCKED_KEY = "UV_LOCKED"  # 与 UV_FROZEN 互斥, 同给 uv 直接报错; 子进程显式摘掉
+
+
+def _child_env(pack_env: dict[str, str] | None = None) -> dict[str, str]:
+    """组装子进程环境: 冻结 uv 锁, 并摘掉与 UV_FROZEN 互斥的 UV_LOCKED。"""
+    full = {**os.environ, **_CHILD_ENV, **(pack_env or {})}
+    full.pop(_UV_LOCKED_KEY, None)
+    return full
 
 # 收录五问(计划 26-12-06-2359 §03 原文, 逐字): `add` 每次固定打印 —— 新命令引导的第一层(D11)。
 # 五问的顺序就是收录的决策顺序: 先并后新 -> 该不该收 -> 放哪一级 -> 怎么写 -> 超时。
@@ -108,11 +118,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     cmd,
                     shell=True,
                     cwd=str(C.find_root()),
-                    env={
-                        **os.environ,
-                        **_CHILD_ENV,
-                        **C.pack_env(task)
-                    },
+                    env=_child_env(C.pack_env(task)),
                 )
             except KeyboardInterrupt:
                 print(f"\n[stop] {task.id} (Ctrl-C)")
@@ -458,7 +464,7 @@ def _kill_tree(pid: int) -> None:
 
 
 def _shell(cmd: str, timeout: int, env: dict[str, str] | None = None) -> tuple[bool, str]:
-    full = {**os.environ, **_CHILD_ENV, **(env or {})}
+    full = _child_env(env)
     # ! 不用 subprocess.run(timeout=): 它超时只杀直接子进程(见 _kill_tree)。用 Popen 拿 pid,
     #   到点杀整棵树并收尸; 然后**照旧上抛 TimeoutExpired** —— cmd_run 靠它打「超时指名卡住的命令」。
     proc = subprocess.Popen(

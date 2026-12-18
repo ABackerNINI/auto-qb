@@ -74,8 +74,11 @@ if [ -z "$engine" ]; then
 fi
 
 # 解释器: 有 uv + pyproject 时走项目环境 —— 包脚本以 sys.executable 执行, 必须是对的那一个
+# 冻结 uv 锁: 不重解析/不改写 uv.lock(继承 shell 的镜像索引会把锁重渲染成 mirrors.aliyun);
+# UV_FROZEN 与 UV_LOCKED 互斥, 先摘掉后者。
 if [ -f "$root/pyproject.toml" ] && command -v uv >/dev/null 2>&1; then
-  exec uv run -q python "$engine" "$@"
+  unset UV_LOCKED
+  UV_FROZEN=1 exec uv run -q python "$engine" "$@"
 fi
 # Linux 常见只有 python3(实测: 容器/WSL 无 `python`, rc 127, mutants why.md 同款记录)
 if command -v python >/dev/null 2>&1; then
@@ -117,6 +120,8 @@ if not defined engine goto noengine
 if not exist "%root%\\pyproject.toml" goto plain
 where uv >nul 2>nul
 if errorlevel 1 goto plain
+set "UV_FROZEN=1"
+set "UV_LOCKED="
 uv run -q python "%engine%" %*
 exit /b %ERRORLEVEL%
 

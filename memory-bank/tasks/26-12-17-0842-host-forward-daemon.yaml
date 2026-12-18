@@ -134,5 +134,10 @@ events:
   step: ''
   from: ''
   to: 'S7 追加: 修闸门偶发红(ship 同批)-host-executor 测试临时目录清理改为有界重试(_rmtree_with_retry 单调时钟截止/指数退避/超时原样抛), ExecutorTestBase 改 mkdtemp+addCleanup; 只动测试基建, .commands/host 复跑 271 passed'
+- time: 2026-12-18 23:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S7 后续修复批: ① FileLock 首字节竞态——win32 先拿字节锁再落首字节, 写失败归 typed StateError(lock_init_failed), 补线程/进程并发与写失败类型化三用例; ② 客户端 uv 锁冻结——wrapper(install_wrapper POSIX/Windows body)调 uv run 前导出 UV_FROZEN=1 并摘 UV_LOCKED, 引擎 run.py._child_env 对齐注入 frozen+摘互斥, 补 wrapper 体与子进程环境两测试; 坑档 host-forward-daemon 回写真实根因与修法, unresolved 账本行号同步。实机: host scoped 274 passed/5 skipped, test.quick 7767 passed/4 skipped, doc.drift/kb.check 绿; 未设 UV_FROZEN 的 shell 两轮跑完 uv.lock 哈希未变(4134a268)。'
 hold: ''
-checksum: ba68c7409366a1a183a2643ca285bcebd143812811146dc61d8c2af3e9eb15c6
+checksum: fb5a7b924269a642716795404d63812358ee58eae8ed09da31b9ac506ba5ded1

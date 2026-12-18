@@ -246,8 +246,6 @@ class FileLock:
                 if sys.platform == "win32":
                     import msvcrt
 
-                    if os.fstat(fd).st_size == 0:
-                        os.write(fd, b"\0")
                     deadline = time.monotonic() + self.timeout
                     while True:
                         os.lseek(fd, 0, os.SEEK_SET)
@@ -258,6 +256,15 @@ class FileLock:
                             if time.monotonic() >= deadline:
                                 raise StateError("lock_timeout", f"等待文件锁超时: {self.path}")
                             time.sleep(0.01)
+                    # 首字节必须在拿到字节锁之后再落: 两个进程首次打开同一空锁文件时, 持锁前写字节会
+                    # 撞到他方持有的字节锁(WinError 33)抛裸 PermissionError; 持锁后字节 0 归本进程,
+                    # 此时写入不会再与他方冲突。写失败归为 typed StateError, 不把裸 OSError 抛出去。
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    if os.fstat(fd).st_size == 0:
+                        try:
+                            os.write(fd, b"\0")
+                        except OSError as exc:
+                            raise StateError("lock_init_failed", f"初始化锁文件失败: {self.path}") from exc
                 else:
                     import fcntl
 

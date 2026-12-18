@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="host-forward-daemon">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-17-0842">
-<meta name="doc-updated" content="26-12-18-2212">
+<meta name="doc-updated" content="26-12-18-2354">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-17-0842-host-forward-daemon.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -73,7 +73,7 @@
 <h1>本地宿主转发守护进程计划（重命令出沙箱）</h1>
 <p class="lede">本篇只回答: 怎么用一个常驻本机、经 UAC 提权的转发守护进程, 让 <code>commands run</code> 里标记过的重命令脱离豆包工作沙箱执行——协议与会话/令牌模型、队列与等待语义、路径隔离、usage 流水的归属、代码落点与实施步骤。不回答 Linux testbed(CI) 改造, 不回答除 <code>commands</code> 项目之外的接入实现。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-17-0842 · <b>doc-updated</b> 26-12-18-2212 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-17-0842 · <b>doc-updated</b> 26-12-18-2354 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> grilling 多轮对齐会话(2026-12-16/17), 用户逐轮修订并最终确认设计, 指示「先写计划不实施」; 机制实测(令牌特权/符号链接/会话标识)见 §02
 </div>
 
@@ -210,10 +210,11 @@
 <tr><td>F4</td><td>标记 <code>host=true</code> 后, 三条 silent_success 引擎用例(<code>cmd_run(task="test.full")</code> 只 stub 了 <code>_shell</code>)把请求真发到 daemon → rc=1, 并留下 failed 作业与 usage 行</td><td>三条用例认定「在作业内」(<code>_host_in_job→True</code>), 回归到内层本地执行口径</td></tr>
 <tr><td>F5</td><td>test_engine.py 行号偏移触发退役 id 行号守卫</td><td><code>_SKILL_TEST_ALLOWED_LINES</code> 同步为 641-648(合成探针固定段, 探针期望仍是 649) + 766-774(族提示用例实际字面量行)</td></tr>
 <tr><td>F6</td><td>新增坑档后 <code>test_kb_pit_find</code>/<code>test_kb_pit_index</code> 里写死的条目数常量 855 变红</td><td>常量与说明文字同步为 856(先例: 上一份坑档 854→855 同样口径)</td></tr>
-<tr><td>F7</td><td>评审 r1: 只注入 <code>UV_FROZEN=1</code> 对应 uv <code>--frozen</code>, 它只保证不写锁、<b>不校验锁新鲜度</b>, 锁过期时新依赖静默缺席; 原注释「锁过期就响亮失败」与实现不符</td><td>保留 <code>UV_FROZEN=1</code> 并把注释/单测改成准确口径; 更强的 <code>UV_LOCKED</code> 试过不可用: 与 <code>UV_FROZEN</code> 互斥(同给直接报错), 单独给又因本机 uv 配镜像而锁里记 pypi.org, 每个作业都报 lockfile needs update ⇒ 作业里显式摘掉 <code>UV_LOCKED</code>, 锁新鲜度靠人工 <code>uv lock --check</code></td></tr>
+<tr><td>F7</td><td>uv 锁改写入口复核: 作业侧环境早已注入 <code>UV_FROZEN=1</code> 并摘 <code>UV_LOCKED</code>(<code>host_executor</code>), 残留洞在<b>客户端入口</b>——<code>install_wrapper</code> 生成的 POSIX/Windows wrapper 与引擎 <code>run.py</code> 子进程环境继承 shell 的 <code>UV_DEFAULT_INDEX</code>(mirrors.aliyun)且未带 frozen 语义, uv 按镜像重解析并改写 <code>uv.lock</code>(镜像 url + 丢 size/upload-time)。另: <code>UV_FROZEN</code> 对应 uv <code>--frozen</code>, 只保证不写锁、<b>不校验锁新鲜度</b>, 锁过期时新依赖静默缺席; <code>UV_LOCKED</code> 与 <code>UV_FROZEN</code> 互斥(同给直接报错), 单独给又因本机配镜像而锁里记 pypi.org, 每作业报 lockfile needs update, 不可用。</td><td>作业注入不变; 客户端 wrapper 调 <code>uv run</code> 前导出 <code>UV_FROZEN=1</code> 并显式摘掉互斥的 <code>UV_LOCKED</code>; 引擎 <code>_child_env</code> 对齐注入 frozen 并 pop <code>UV_LOCKED</code>(pack env 仍可覆盖)。锁新鲜度不由 frozen 兜底, 人工 <code>uv lock --check</code> 核; 万一仍被改写, <code>git checkout -- uv.lock</code> 复原。</td></tr>
 <tr><td>F8</td><td>评审 r1: <code>dev.run</code>/<code>dev.sim</code> 转发后, 外层 Ctrl-C 只断轮询不取消作业, 作业驻留到 3600s 超时且占着端口, 与 note「前台长跑/Ctrl-C 停」冲突</td><td><b>撤掉这两条的 <code>host</code> 标记</b>(回本地直跑), 待跟随模式支持「Ctrl-C = 取消作业」再启用; 长跑前台任务本批不转发</td></tr>
 <tr><td>F9</td><td>评审 r1(nit): 宿主包目录永久留在 <code>sys.path</code> 且裸名别名 <code>setdefault</code>, 同进程先后加载两个 root 的宿主包时可能串到上一份</td><td>加载时把当前 root 的目录移到 <code>sys.path[0]</code> 并用当前模块覆盖同名条目, 顺序与别名一致。<b>残留(评审 r2 nit, 未修)</b>: 早先 root 的兄弟模块别名仍留在 <code>sys.modules</code>; 外层 CLI 每请求重载 protocol/ids/client 且按 <code>__file__</code> 绝对路径解析兄弟, 触发窗口很窄, 记为已知残留</td></tr>
 <tr><td>F10</td><td>闸门暴露: <code>test_host_install.py</code> 的 ACL 加固用例断言「加固后新建文件」的 owner == 当前用户; 但新建对象的 owner 取自令牌而非目录继承, 作业在 High IL 下跑时 owner 是 <code>S-1-5-32-544</code> ⇒ 提权后这条<b>确定性红</b>(非偶发)</td><td>断言改为「提权会话期望 Administrators, 否则期望当前用户」, ACL 断言(Users 无写、Everyone 不存在、owner 完全控制)保持; 类注释同步说明 owner 不随目录继承。这就是 F1 同一根因在测试侧的残留</td></tr>
+<tr><td>F11</td><td>win32 FileLock 首次建锁文件竞态: 两进程同时打开同一空锁文件时, 持锁前先写首字节会撞到他方持有的字节锁(WinError 33)抛裸 <code>PermissionError</code>, 偶发红并发用例</td><td>先 <code>msvcrt.locking</code> 拿到字节锁, <code>lseek(0)</code> 后再判空写首 NUL; 写失败归为 typed <code>StateError("lock_init_failed")</code>, 不抛裸 OSError; 补线程/进程并发与写失败类型化三用例</td></tr>
 </table>
 
 <h3>四条 failed test.full 作业记录: 定位与影响</h3>
@@ -277,6 +278,7 @@
   <li><span class="tag">R3 · 26-12-17-0925</span> R3: 按补评发现修复——D9 含糊半句改写为明确约束; 同步恢复 uv.lock 为父提交版本(F1)</li>
   <li><span class="tag">R4 · 26-12-18-2045</span> R4(S6 实机验证回写): 补 §04「S6 实机验证结果/发现并修复的问题/四条 failed test.full 作业的定位与影响/降级说明」; 本批落地 §3.9 首批 <code>host=true</code> 名单 19 条并修 F1 管道属主、F2 uv 锁污染、F3 模块加载、F4 标记后引擎用例自伤、F5 行号守卫; S7 文档回写按用户指令改由下一阶段单独执行, 本件不动 run.md/AGENTS.md/references</li>
   <li><span class="tag">R5 · 26-12-18-2212</span> R5(S7 文档回写): <code>run.md</code> 非沙箱节改写为守护进程执行口径(等待块/轮询/静默/排障/fail-closed/应急手工提权; 历史实测判据保留为应急依据); <code>AGENTS.md</code> 只删旧口径行、不写机制说明; <code>PORTING.md</code> 新增宿主转发守护进程节, <code>run_ship_elevated.cmd</code> 降为应急手段; 坑档 host-forward-daemon / sandbox-full-run / uac-runas 互链, uac-runas recur 复发 1 次; <code>doc.drift</code> / <code>kb.check</code> 通过, 坑档守卫 38 passed</li>
+  <li><span class="tag">R6 · 26-12-18-2354</span> R6(S7 后续修复批): 修 win32 FileLock 首次建锁竞态(持锁后再落首字节, 写失败类型化为 <code>StateError("lock_init_failed")</code>)与客户端 uv 锁冻结(wrapper/引擎入口导出 <code>UV_FROZEN=1</code> 并摘互斥的 <code>UV_LOCKED</code>, 作业注入不变); 坑档 host-forward-daemon 回写真实根因与修法, unresolved 账本行号同步; 实机 host scoped 274 passed/5 skipped、test.quick 7767 passed/4 skipped, 未设 <code>UV_FROZEN</code> 的 shell 跑完 <code>uv.lock</code> 哈希未变; F7 行按最终口径补全两条入口的根因与修法</li>
 </ul>
 
 </div>

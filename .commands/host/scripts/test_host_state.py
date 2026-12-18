@@ -15,6 +15,9 @@
 - test_path_helpers                               root_key 平台大小写折叠; is_within_root 子目录放行/越界拒绝
 - test_file_lock_timeout_and_exception_release    跨进程锁超时/异常释放/持锁等待
 - test_file_lock_rejects_invalid_timeout          FileLock timeout 校验: 拒绝 bool/非数值/NaN/inf/非正数(不退化永久阻塞)
+- test_file_lock_concurrent_threads_fresh_path    多线程同时首次 acquire 同一空锁文件: 全部成功、临界区串行、无 PermissionError、Windows 下锁文件非空
+- test_file_lock_concurrent_processes_fresh_path  多进程同时首次 acquire 同一空锁文件: 全部成功返回、Windows 下锁文件非空
+- test_file_lock_first_byte_write_failure_typed   首字节落盘失败不冒泡裸 OSError: 归为 typed StateError(lock_init_failed)
 - test_register_token_edge_branches               register_token 缺省 sid/token 类型错误/同 sid 跨根 root_mismatch
 - test_register_token_alias_conflict_preserves_alias 别名指向活跃会话时冲突不改写别名
 - test_ensure_session_token_corruption_rebuild    登记表损坏/token 脱登记时重建换新并吊销旧 token
@@ -519,6 +522,86 @@ class SessionStoreTest(TempDirCase):
         self.assertEqual(hs.FileLock(lock_path, timeout=1).timeout, 1.0)
         self.assertEqual(hs.FileLock(lock_path, timeout=0.5).timeout, 0.5)
         self.assertEqual(hs.FileLock(lock_path).timeout, float(hs._LOCK_TIMEOUT_SECONDS))
+
+    def test_file_lock_concurrent_threads_fresh_path(self):
+        lock_path = self.tmp / "locks" / "concurrent-thread.lock"
+        errors: list[Exception] = []
+        state = {"active": 0, "max_active": 0}
+        state_lock = threading.Lock()
+        barrier = threading.Barrier(8)
+
+        def worker():
+            try:
+                lock = hs.FileLock(lock_path, timeout=5.0)
+                barrier.wait(timeout=5)
+                for _ in range(5):
+                    lock.acquire()
+                    try:
+                        with state_lock:
+                            state["active"] += 1
+                            state["max_active"] = max(state["max_active"], state["active"])
+                        time.sleep(0.002)
+                        with state_lock:
+                            state["active"] -= 1
+                    finally:
+                        lock.release()
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=20)
+        self.assertEqual(errors, [], f"并发持锁出现异常: {errors}")
+        self.assertEqual(state["max_active"], 1, f"临界区未串行(并发持有者: {state})")
+        if sys.platform == "win32":  # 只有 msvcrt 分支要落首字节; POSIX flock 不写文件, 保持 0 字节
+            self.assertGreaterEqual(lock_path.stat().st_size, 1, "持锁成功后锁文件至少 1 字节")
+
+    def test_file_lock_concurrent_processes_fresh_path(self):
+        lock_path = self.tmp / "locks" / "concurrent-proc.lock"
+        code = (
+            "import sys, time; sys.path.insert(0, sys.argv[1]); import host_state; "
+            "lock = host_state.FileLock(sys.argv[2], timeout=5); "
+            "[(lock.acquire(), time.sleep(0.002), lock.release()) for _ in range(5)]; "
+            "print('OK', flush=True)"
+        )
+        procs = [
+            subprocess.Popen(
+                [sys.executable, "-c", code, str(SCRIPTS_DIR), str(lock_path)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            for _ in range(3)
+        ]
+        outputs: list[str] = []
+        try:
+            for proc in procs:
+                out, err = proc.communicate(timeout=40)
+                self.assertEqual(proc.returncode, 0, f"子进程失败: {err}")
+                outputs.append(out.strip())
+        finally:
+            for proc in procs:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+        self.assertEqual(outputs, ["OK", "OK", "OK"], outputs)
+        if sys.platform == "win32":  # 只有 msvcrt 分支要落首字节; POSIX flock 不写文件, 保持 0 字节
+            self.assertGreaterEqual(lock_path.stat().st_size, 1, "持锁成功后锁文件至少 1 字节")
+
+    def test_file_lock_first_byte_write_failure_typed(self):
+        if sys.platform != "win32":
+            self.skipTest("首字节落盘路径仅 Windows msvcrt 分支使用")
+        lock_path = self.tmp / "locks" / "init-fail.lock"
+
+        def _boom(fd, data):
+            raise PermissionError(33, "另一个进程已锁定文件的一部分")
+
+        lock = hs.FileLock(lock_path, timeout=2.0)
+        with mock.patch.object(hs.os, "write", side_effect=_boom):
+            with self.assertRaises(hs.StateError) as ctx:
+                lock.acquire()
+        self.assertEqual(ctx.exception.code, "lock_init_failed")
+        self.assertIsNone(lock._fd)
 
     def test_host_session_ensure_token_adapter(self):
         root = _make_root(self.tmp, "clone-adapter")

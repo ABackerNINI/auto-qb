@@ -34,6 +34,8 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_wrapper_repo_root_walk: 从深层子目录向上找到含 `.commands/` 的仓库根
 - test_wrapper_path_dir_picks_dir_on_path: 只在**已在 PATH 上**的目录里装"项目无关"那份; 在 PATH 上但不存在则建出来
 - test_wrapper_end_to_end_passes_args: 真跑一次生成的 wrapper —— 找到假引擎并把参数原样转过去(端到端)
+- test_wrapper_bodies_freeze_uv_lock: 生成的 POSIX/Windows wrapper 调 uv run 带 UV_FROZEN=1 并摘掉互斥的 UV_LOCKED, 无裸 uv run
+- test_child_env_freezes_uv_lock: 引擎子进程环境注入 UV_FROZEN=1、摘掉 UV_LOCKED; pack env 仍可覆盖
 - test_decode_falls_back_to_local_codepage: 子进程按本地码页(GBK)输出中文时必须解出人话 —— 按 UTF-8 硬解会让"已生成 16 个索引"变一串 U+FFFD(2026-09-24 实测); 码页钉在 `_local_codepage` 接缝(cp936), 不随环境漂
 - test_local_codepage_ignores_utf8_mode: 防回潮守阵(2026-09-25) —— 码页回退不得被 PYTHONUTF8=1 劫持成 utf-8(原生子进程仍按 ANSI 码页输出); 仅 win32 + UTF-8 模式下有判据
 - test_decode_prefers_utf8: UTF-8 是首选(子进程已被强制), 不能被本地码页抢解
@@ -318,7 +320,7 @@ _SELF_TEST_ALLOWED_LINES = frozenset(
 )
 _EXACT_ALLOWED_FILES = (
     (".agents/skills/commands/references/howto-add-command.md", 22, "real.seed.list"),
-    (".agents/skills/commands/scripts/run.py", 259, "real.seed.list"),
+    (".agents/skills/commands/scripts/run.py", 265, "real.seed.list"),
     (".commands/mutants/references/why.md", 183, "mutants.run"),
 )
 # RETIRED_ID_LITERALS_END
@@ -501,7 +503,7 @@ def test_retired_command_ids_absent_from_live_surface(tmp_path):
     probe_hits = [(path, lineno) for path, lineno, _ in _retired_id_hits(probe)]
     assert probe_hits == [
         (".agents/skills/commands/references/howto-add-command.md", 23),
-        (".agents/skills/commands/scripts/run.py", 260),
+        (".agents/skills/commands/scripts/run.py", 266),
         (_SKILL_TEST_FILE, 649),
         (".commands/mutants/references/why.md", 184),
         ("src/auto_qb/demo.py", 1),
@@ -608,6 +610,39 @@ def test_wrapper_write_refuses_foreign_file(tmp_path):
     assert "[STOP]" in result and "别人的脚本" in target.read_text(encoding="utf-8")
     assert "已写入" in mod.write_one(target, mod.bodies("posix")["commands"], dry_run=False, force=True)
     assert mod.MARK in target.read_text(encoding="utf-8")
+
+
+def test_wrapper_bodies_freeze_uv_lock():
+    """wrapper 调 uv run 必须带 frozen 语义: 不重解析/不改写 uv.lock, 并摘掉互斥的 UV_LOCKED"""
+    mod = _wrapper()
+    posix = mod.bodies("posix")["commands"]
+    nt = mod.bodies("nt")["commands.cmd"]
+    assert "UV_FROZEN=1" in posix
+    assert "unset UV_LOCKED" in posix
+    assert "UV_FROZEN=1" in nt
+    assert 'set "UV_LOCKED="' in nt
+    # POSIX: 行内赋值守卫; Windows: 前置 set 导出后再跑 uv run
+    for i, line in enumerate(posix.splitlines()):
+        if "uv run" in line:
+            assert "UV_FROZEN=1" in line, f"posix 裸 uv run 未冻结: {line}"
+    nt_lines = nt.splitlines()
+    for i, line in enumerate(nt_lines):
+        if "uv run" in line:
+            head = "\n".join(nt_lines[:i])
+            assert 'set "UV_FROZEN=1"' in head, f"nt uv run 前未导出 UV_FROZEN: {line}"
+            assert 'set "UV_LOCKED="' in head, f"nt uv run 前未摘 UV_LOCKED: {line}"
+
+
+def test_child_env_freezes_uv_lock(monkeypatch):
+    """引擎子进程环境注入 UV_FROZEN=1 并摘掉 UV_LOCKED; pack env 仍可覆盖"""
+    mod = _engine()
+    monkeypatch.setenv("UV_LOCKED", "1")
+    env = mod._child_env({"PACK_MARKER": "kb"})
+    assert env["UV_FROZEN"] == "1"
+    assert "UV_LOCKED" not in env
+    assert env["PACK_MARKER"] == "kb"
+    # pack env 可以覆盖冻结(显式放开)
+    assert mod._child_env({"UV_FROZEN": ""})["UV_FROZEN"] == ""
 
 
 # ---------------------------------------------------------------- 子进程编码
