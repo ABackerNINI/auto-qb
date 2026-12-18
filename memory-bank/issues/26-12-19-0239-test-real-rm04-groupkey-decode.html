@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>真机 RM04 片 21 用例失败: qB group key 解码乱码 · test · 计划外问题</title>
+<meta name="issue-slug" content="real-rm04-groupkey-decode">
+<meta name="issue-stamp" content="26-12-19-0239">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="real-rm04-groupkey-decode">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-19-0239-real-rm04-groupkey-decode.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="真机 RM04 片 21 用例失败: qB group key 解码乱码">
+<meta name="issue-summary" content="real.suite RM04 片 21failed/24passed/1skipped; 重构前基线同失败且字节一致(0xd7), 判环境预存, 入池待查">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>真机 RM04 片 21 用例失败: qB group key 解码乱码</h1>
+<p class="lede">real.suite RM04 片 21failed/24passed/1skipped; 重构前基线同失败且字节一致(0xd7), 判环境预存, 入池待查</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-19-0239-test-real-rm04-groupkey-decode</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-19 02:39</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">real-machine</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在 relocate 六边界重构（任务 <code>relocate-side-effect-refactor</code>）的真机验收轮发现。按规程 <code>real.env</code> → <code>real.guard</code>（环境 2 / C 盘机，端口 56589/56590，真实种子已归零）→ <code>real.up</code> 拉起测试 qB 后，跑 <code>commands run real.suite -- --slice RM04 --yes</code>，结果 <strong>21 failed / 24 passed / 1 skipped</strong>。</p>
+  <p>单跑最基础的 <code>RM04-01</code> 看断言详情：失败点是测试 helper <code>decode_key</code> 解 qB 返回的 group key 时，base64+json 解出的字节是乱码（以 <code>0xd7</code> 开头），不是预期的 JSON 数组。日志同时有 Windows GBK 输出按 UTF-8 读的编码警告（噪声，非根因）。</p>
+  <p>决定性对照：把工作树切到重构前基线 <code>af7869e5c</code>（detached），在同样环境单跑 <code>RM04-01</code>，<strong>同样失败且失败字节 0xd7 完全一致</strong>；随后切回重构分支。据此判定为环境预存问题，与本次重构无关（六批从未碰 group key / <code>grouping_mod</code> 逻辑）。当时按范围守恒未入池，用户 2026-12-19 显式要求入池，遂建本件。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">取证 2026-12-18 真机验收轮；以下为当轮实测汇总与对照结果原文要点。</p>
+<pre><code># 真机片汇总
+commands run real.suite -- --slice RM04 --yes
+  → 21 failed / 24 passed / 1 skipped
+
+# 单跑基础用例
+commands run real.run -- --case RM04-01 --yes
+  → 失败: decode_key(qB 返回的 group key) 解出乱码字节 0xd7\xcf... , 非 JSON
+
+# 基线对照（决定性）
+git checkout --detach af7869e5c      # 重构前基线
+commands run real.run -- --case RM04-01 --yes
+  → 同样失败, 失败字节 0xd7 一致   => 环境预存, 与重构无关
+git checkout refactor/relocate-side-effect-boundaries   # 已切回</code></pre>
+  <p class="hint">完整逐字节日志见当轮会话记录（compaction 前 transcript）；本件记录可复查的关键事实与复现命令，认领后请按 §07 先复验。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>本机真机环境 2（C 盘机，qB v5.2.3，端口 56589/56590）下读 group key 时必现；基线提交同样触发，与代码版本无关。是否所有 qB 版本/平台必现未验证。</td></tr>
+    <tr><td>影响范围</td><td>RM04（relocate 迁移）真机片的 group key 解码相关用例（21 条失败集中在读组键断言）。单测面全绿（7869 passed）、生产代码行为未受影响。</td></tr>
+    <tr><td>严重度</td><td>中——阻断 RM04 真机片验收判绿，但不影响生产逻辑、不阻断单测与提交；重构风险判断已用基线对照排除。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">锚点 = 符号名 + grep 关键词 + 当时行号（取证 2026-12-19 02:39）；行号会漂移，靠符号与 grep 重定位。</p>
+  <ul>
+    <li><code>tests/real/rm04_relocate/test_rm04_relocate.py:495</code>（取证 2026-12-19 02:39）· <code>decode_key</code> · grep "def decode_key" · 实现为 <code>json.loads(base64.urlsafe_b64decode(encoded.encode("ascii")))</code></li>
+    <li>同文件多处调用：<code>decode_key(g["key"])</code>（如 :641）· grep "decode_key(g" —— 全片组键断言的公共解码入口</li>
+    <li>组键生产端：<code>grouping_mod.py</code>（本次重构六批未触碰，基线对照已排除）· grep "group" / "key" 在 <code>src/auto_qb/</code> 下定位</li>
+    <li>真机入口：<code>tests/real/runner.py:215</code> 按 <code>--slice RM04</code> 前缀选片 · grep "slice_id"</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查。已排除：本次 relocate 六边界重构（基线 af7869e5c 同失败且失败字节 0xd7 一致，重构未碰 group key 逻辑）。怀疑方向（未证实）：qB v5.2.3 返回的 group key 编码格式与测试 <code>decode_key</code> 的 base64+json 假设不匹配，或测试期望的键格式需随实例版本更新——认领后需实测确认，不先写死结论。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>待定。候选方向（认领后按实测择一）：(1) 复验 qB v5.2.3 实际返回的 group key 原文与编码，确认 <code>decode_key</code> 的 base64+json 假设是否仍成立；(2) 若实例返回格式变了，更新测试 helper 期望或做版本兼容；(3) 若是本机环境配置问题，则在本机环境说明中标注 RM04 需特定 qB 版本。代价各异，先复验再定，不在本件实施。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-19 02:39 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-19-0239-test-real-rm04-groupkey-decode.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

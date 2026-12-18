@@ -1,0 +1,15 @@
+key: real-rm04-groupkey-decode
+topic: real-rm04-groupkey-decode
+plan: ''
+issues:
+- memory-bank/issues/26-12-19-0239-test-real-rm04-groupkey-decode.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-19 02:39
+events: []
+hold: ''
+checksum: f0e9d9835a6157a33ed2c9779214e7fa757be070a9ccb26216731eee3d8502bf

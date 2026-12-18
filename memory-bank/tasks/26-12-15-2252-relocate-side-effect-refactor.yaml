@@ -2,7 +2,7 @@ key: relocate-side-effect-refactor
 topic: relocate-side-effect-refactor
 plan: memory-bank/plans/26-12-15-2252-plan-relocate-side-effect-refactor.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: model
@@ -38,9 +38,9 @@ steps:
   evidence: '批次F3 cutover: mod门面注入self._flow=RelocateFlow(self)受控访问点(用户拍板选项A装配可达); F2四处import直连(exec/plan/lifecycle/mod, 同一对象零行为变更); 公开五入口一行不动, 编排决定权仍在原链(用户接受); 新增test_relocate_mod_flow_wiring守阵3测(可达/五入口委托/公开路径未包裹); F2单面评审零发现+F3单面评审零发现; test.full见提交; 生产行为零变更'
   updated: 2026-12-18 03:42
 - id: cleanup
-  state: open
-  evidence: ''
-  updated: 2026-12-15 22:52
+  state: done
+  evidence: '按用户拍板不执行: 保留 units/exec 的 re-export 兼容层是既定设计决策(方案一 branch by abstraction 的兼容面), 不做删 re-export 的 cleanup; 六边界权威定义已归位、消费方已直连(F2)、flow已装配(F3), re-export 仅作兼容保留; 全部九步收口, 真机面环境预存失败已取证记录不修; develop 已线性快进到重构HEAD 2533715e, 等待用户显式提交指令'
+  updated: 2026-12-19 02:35
 events:
 - time: 2026-12-15 22:54
   command: kb.wrap
@@ -122,5 +122,20 @@ events:
   step: cutover
   from: open
   to: done
+- time: 2026-12-18 04:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '真机验收: real.guard通过(环境2/C盘机56589/56590), real.up拉起, real.suite --slice RM04 → 21failed/24passed/1skipped; 决定性对照: 切重构前基线af7869e5c单跑RM04-01同样失败且失败字节0xd7一致, 判定为环境预存(qB v5.2.3 group key base64+json解码乱码, 与重构无关, 重构六批未碰grouping_mod); 按范围守恒不修不入池, real.down已优雅关闭; 已切回重构分支2533715e'
+- time: 2026-12-19 02:35
+  command: kb.step
+  step: cleanup
+  from: open
+  to: done
+- time: 2026-12-19 02:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '全批收口: 九步(model/facts/judge/forward/reverse/flow/parallel/cutover/cleanup)全done, task+关联计划件翻Done; cleanup按用户拍板不执行(保留re-export兼容层); 六边界重构A-F共8提交线性, develop已快进到2533715ee(ahead origin/develop 8, 0分叉); 真机面环境预存失败已取证不修; 工作树仅余记账件回写, 等待用户显式提交指令(未提交/未推送)'
 hold: ''
-checksum: 2bb3863c06d72efef0b3b09a8e742ab502edb4a41142d16c0d06bf2d8ef188e5
+checksum: 4ca04b935d4b77dda14afd6e667f92f02a657efca22d9ca10105ad70bee2e61a
