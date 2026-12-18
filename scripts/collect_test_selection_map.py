@@ -109,16 +109,15 @@ def _git_success(cmd: list[str], repo_root: str) -> bool:
 
 
 def base_commit_valid(base: str, repo_root: str) -> bool:
-    """F1: base must be a real commit object AND an ancestor of HEAD.
+    """F1: base only needs to exist as a commit object locally.
 
-    A base collected in another clone/branch is neither; it makes the consumer
-    ``git diff`` fail forever (stuck in full/git-diff-failed). Checking both
-    conditions here gives ``--check`` and the consumer guard one authority.
+    Rebase is normal (D7/D9/D10): after a normal rebase the old base object
+    usually survives in the object DB while no longer being an ancestor of
+    HEAD, and ``git diff <base> --`` still yields a conservative superset
+    window (never misses). Only a genuinely missing object (never existed /
+    GC'd after history rewrite) is invalid -> fail-closed collect.
     """
-    return (
-        _git_success(["git", "cat-file", "-e", base + "^{commit}"], repo_root)
-        and _git_success(["git", "merge-base", "--is-ancestor", base, "HEAD"], repo_root)
-    )
+    return _git_success(["git", "cat-file", "-e", base + "^{commit}"], repo_root)
 
 
 def _git_out(repo: str, *args: str) -> str:
@@ -312,7 +311,8 @@ def validate_map(path: str, repo_root: str | None = None, *, check_hashes: bool 
     ``check_hashes=False`` skips per-test hash drift (left to sel.decide's
     hash-invalidation selection; the consumer guard path). ``check_bases``
     defaults to ``check_hashes``: ``--check`` (check_hashes=True) validates
-    base_commit as a real ancestor of HEAD, while the consumer guard
+    base_commit exists as a commit object in this repo (ancestry is NOT
+    required: rebase is normal, D7/D9/D10), while the consumer guard
     (check_hashes=False) skips ALL base git I/O — base validity is owned by
     sel.decide's invalid_base_commits pre-check, so a stale base cannot flag
     ``map-invalid`` here and preempt its ``collect/base-invalid`` self-healing
@@ -351,7 +351,7 @@ def validate_map(path: str, repo_root: str | None = None, *, check_hashes: bool 
                          + ", ".join(mismatches[:20])
                          + (" ..." if len(mismatches) > 20 else ""))
     if bad_bases:
-        raise SystemExit("map base_commit missing or not an ancestor of HEAD: "
+        raise SystemExit("map base_commit missing from this repo: "
                          + ", ".join(tf + "->" + base for tf, base in bad_bases[:20])
                          + (" ..." if len(bad_bases) > 20 else ""))
     count = len(data["test_files"])
@@ -533,10 +533,13 @@ def self_test() -> None:
     #    target HEAD at final verification; base validity is covered in (7).
     validate_map(DEFAULT_MAP_PATH, check_bases=False)
 
-    # 7) F1: base_commit must be a real commit object AND an ancestor of HEAD
+    # 7) F1: base_commit only needs to exist as a commit object in this repo
     #    when check_bases=True (explicit, independent of the None->check_hashes
-    #    default). check_bases=False skips ALL base git I/O (consumer guard:
-    #    base validity is owned by sel.decide's invalid_base_commits).
+    #    default). Rebase is normal (D7/D9/D10): an orphan commit object that is
+    #    no longer an ancestor of HEAD is still ACCEPTED (git diff still yields
+    #    a conservative superset window); only a missing object is rejected.
+    #    check_bases=False skips ALL base git I/O (consumer guard: base
+    #    validity is owned by sel.decide's invalid_base_commits).
     bdir = tempfile.mkdtemp(prefix="s3_base_", dir=tempfile.gettempdir())
     try:
         repo = str(Path(bdir))
@@ -549,7 +552,8 @@ def self_test() -> None:
         real_base = _git_out(repo, "rev-parse", "HEAD")
         (Path(repo) / "seed.txt").write_text("seed2", encoding="utf-8")
         _git_out(repo, "commit", "-q", "-am", "second")
-        # orphan: a valid commit object that is NOT an ancestor of HEAD.
+        # orphan: a real commit object that is NOT an ancestor of HEAD (the
+        # post-rebase shape: object survives, ancestry does not).
         empty_tree = _git_in(repo, b"", "hash-object", "-t", "tree", "-w", "--stdin")
         orphan = _git_out(repo, "commit-tree", empty_tree, "-m", "orphan")
         mp = Path(bdir) / "base_map.json"
@@ -574,19 +578,26 @@ def self_test() -> None:
         write_map(real_base)
         assert validate_map(str(mp), repo, check_bases=True) == MIN_MAP_ENTRIES
         assert validate_map(str(mp), repo, check_bases=False) == MIN_MAP_ENTRIES
-        # bad bases MUST be rejected with check_bases=True in both hash modes
-        # (explicit, so base validation is proven regardless of the default).
+        # orphan (exists, non-ancestor) is ACCEPTED with check_bases=True in
+        # both hash modes: normal rebase keeps the object and git diff still
+        # yields a conservative superset window (D7/D9/D10).
         for check_hashes in (True, False):
-            for label, bad in (("never-exists", "deadbeef" * 5), ("orphan", orphan)):
-                write_map(bad)
-                try:
-                    validate_map(str(mp), repo, check_hashes=check_hashes, check_bases=True)
-                    raise AssertionError(label + " base must be rejected")
-                except SystemExit as exc:
-                    assert "base_commit" in str(exc), label + ": " + str(exc)
-        # check_bases=False skips all base git I/O: a bad base is accepted
+            write_map(orphan)
+            assert validate_map(str(mp), repo, check_hashes=check_hashes,
+                                check_bases=True) == MIN_MAP_ENTRIES, \
+                "orphan base (object exists, non-ancestor) must be accepted"
+        # never-exists base MUST be rejected with check_bases=True in both hash
+        # modes (explicit, so base validation is proven regardless of the default).
+        for check_hashes in (True, False):
+            write_map("deadbeef" * 5)
+            try:
+                validate_map(str(mp), repo, check_hashes=check_hashes, check_bases=True)
+                raise AssertionError("never-exists base must be rejected")
+            except SystemExit as exc:
+                assert "base_commit" in str(exc), "never-exists: " + str(exc)
+        # check_bases=False skips all base git I/O: a missing base is accepted
         # (hashes still match), since decide() owns base/hash validity here.
-        write_map(orphan)
+        write_map("deadbeef" * 5)
         assert validate_map(str(mp), repo, check_bases=False) == MIN_MAP_ENTRIES
     finally:
         shutil.rmtree(bdir, ignore_errors=True)

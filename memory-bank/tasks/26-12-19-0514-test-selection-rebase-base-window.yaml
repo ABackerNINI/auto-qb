@@ -1,0 +1,15 @@
+key: test-selection-rebase-base-window
+topic: test-selection-rebase-base-window
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-19 05:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '放宽选择映射 base 校验: base_commit_valid/invalid_base_commits 只查对象存在(cat-file -e base^{commit}), 去掉 merge-base --is-ancestor 要求; rebase 后对象仍在即照常算窗口(保守超集), 仅对象缺失才 fail-closed collect/base-invalid; 自测孤儿 base 改为断言 selective+reasons 仅 footprint; 跟踪映射实测 30 changed/126 selected/145 skipped'
+hold: ''
+checksum: a37dda7450a3bc345312b86409699999438d7ae4712a7fabcbfb996a54b7d6da

@@ -275,19 +275,19 @@ def _git_ok(cmd: list[str], repo_root: str) -> bool:
 
 
 def invalid_base_commits(repo_root: str, bases: list[str]) -> list[str]:
-    """F1: bases that are NOT a real commit object AND ancestor of HEAD.
+    """F1: bases whose commit object is missing from this repo.
 
-    A base from another clone/branch makes ``git diff`` fail forever, pinning
-    production in ``full/git-diff-failed`` with zero selection benefit. Such a
-    base cannot form a valid D9 window, so decide() fails closed toward a
-    COLLECTION round (never a silent skip, never a selective decision).
+    Rebase is normal (D7/D9/D10): after a normal rebase the old base object
+    usually survives in the object DB while no longer being an ancestor of
+    HEAD, and ``git diff <base> --`` still yields a conservative superset
+    window (never misses). Only a genuinely missing object (never existed /
+    GC'd after history rewrite) cannot form a D9 window, so decide() fails
+    closed toward a COLLECTION round (never a silent skip, never a selective
+    decision).
     """
     return [
         base for base in bases
-        if not (
-            _git_ok(["git", "cat-file", "-e", base + "^{commit}"], repo_root)
-            and _git_ok(["git", "merge-base", "--is-ancestor", base, "HEAD"], repo_root)
-        )
+        if not _git_ok(["git", "cat-file", "-e", base + "^{commit}"], repo_root)
     ]
 
 
@@ -450,11 +450,13 @@ def decide(
     if changed_override is not None:
         changed = {normalize_path(c) for c in changed_override}
     else:
-        # F1: a base that is absent from this repo (or not an ancestor of HEAD)
-        # cannot form a valid diff window. Pre-check BEFORE git_changed_files so
-        # the specific invalid-base case upgrades to a COLLECTION round with a
-        # directive instead of being pinned in full/git-diff-failed forever.
-        # Any other git error still falls through to full_with('git-diff-failed').
+        # F1: a base whose commit object is missing from this repo cannot form
+        # a diff window. Pre-check BEFORE git_changed_files so the specific
+        # invalid-base case upgrades to a COLLECTION round with a directive
+        # instead of being pinned in full/git-diff-failed forever. A surviving
+        # non-ancestor base (post-rebase) is fine: the diff still yields a
+        # conservative superset window. Any other git error still falls through
+        # to full_with('git-diff-failed').
         try:
             bases = base_commits_of(map_data)
             invalid = invalid_base_commits(repo_root, bases)
@@ -464,7 +466,7 @@ def decide(
             directive = (
                 "[test-selection] invalid base_commit(s): "
                 + ", ".join(invalid[:5])
-                + "; missing from this repo or not ancestors of HEAD. Run the "
+                + "; missing from this repo. Run the "
                 + "FULL collection round (--cov-context=test), then "
                 + "collect_test_selection_map.py to refresh the map with a valid base."
             )
@@ -867,9 +869,10 @@ def _check_base_commits_union() -> None:
 
 
 def _check_invalid_base() -> None:
-    # F1: a base_commit that is not a real object, or not an ancestor of HEAD,
-    # must fail closed toward a COLLECTION round with a directive — never
-    # full/git-diff-failed, never a selective decision on an invalid base.
+    # F1: only a base_commit whose object is missing from this repo must fail
+    # closed toward a COLLECTION round with a directive — never
+    # full/git-diff-failed. A surviving non-ancestor object (normal rebase,
+    # D7/D9/D10) still computes the window as usual.
     gdir = tempfile.mkdtemp(prefix="s4_base_", dir=tempfile.gettempdir())
     try:
         repo = str(Path(gdir))
@@ -877,20 +880,25 @@ def _check_invalid_base() -> None:
         _git(repo, "config", "user.email", "s4@test.local")
         _git(repo, "config", "user.name", "s4")
         (Path(repo) / "seed.txt").write_text("seed", encoding="utf-8")
-        _git(repo, "add", "seed.txt")
-        _git(repo, "commit", "-q", "-m", "base")
-        real_base = _git(repo, "rev-parse", "HEAD")
-        (Path(repo) / "seed.txt").write_text("seed2", encoding="utf-8")
-        _git(repo, "commit", "-q", "-am", "second")
-        # orphan: a valid commit object that is NOT an ancestor of HEAD.
-        empty_tree = _git_in(repo, b"", "hash-object", "-t", "tree", "-w", "--stdin")
-        orphan = _git(repo, "commit-tree", empty_tree, "-m", "orphan")
-
         tf = "tests/unit/test_base.py"
         p = Path(repo) / tf
         p.parent.mkdir(parents=True)
         p.write_text("body", encoding="utf-8")
         digest = hashlib.sha256(b"body").hexdigest()
+        (Path(repo) / "src").mkdir()
+        (Path(repo) / "src" / "a.py").write_text("a", encoding="utf-8")
+        _git(repo, "add", "seed.txt", tf, "src/a.py")
+        _git(repo, "commit", "-q", "-m", "base")
+        real_base = _git(repo, "rev-parse", "HEAD")
+        base_tree = _git(repo, "rev-parse", "HEAD^{tree}")
+        # second commit touches ONLY src/a.py, so the test file itself is never
+        # in the window (self-changed must not be what selects it).
+        (Path(repo) / "src" / "a.py").write_text("a2", encoding="utf-8")
+        _git(repo, "commit", "-q", "-am", "second")
+        # orphan: a real commit object (tree == base tree) that is NOT an
+        # ancestor of HEAD — the post-rebase shape: object survives, ancestry
+        # does not.
+        orphan = _git(repo, "commit-tree", base_tree, "-m", "orphan")
 
         def decide_with_base(base: str) -> dict:
             e = _mk_entry({"win32": ["src/a.py"]}, {"win32": FRESH_TS}, base, digest)
@@ -898,15 +906,21 @@ def _check_invalid_base() -> None:
             # No changed_override -> real git window path where the pre-check runs.
             return decide(m, repo, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM)
 
-        # (a) never-exists base (random 40-hex sha).
+        # (a) never-exists base (random 40-hex sha) -> fail closed to collect.
         d1 = decide_with_base("deadbeef" * 5)
         assert d1["mode"] == "collect" and d1["reason"] == "base-invalid", str(d1)
         assert d1["directive"] and "collect" in d1["directive"].lower()
         assert not d1["selected"], "invalid base must never yield a selective decision"
-        # (b) orphan base: real commit object, but not an ancestor of HEAD.
+        # (b) rebase 常态: 对象还在就照常算窗口(多跑方向), 不升级采集轮.
+        #     The orphan object exists locally though it is not an ancestor of
+        #     HEAD; git diff orphan->worktree widens the window and still
+        #     selects the test whose footprint (src/a.py) intersects it.
         d2 = decide_with_base(orphan)
-        assert d2["mode"] == "collect" and d2["reason"] == "base-invalid", str(d2)
-        assert orphan in d2["base_invalid"]
+        assert d2["mode"] == "selective", str(d2)
+        assert d2["reason"] == "footprint-window", str(d2)
+        assert "src/a.py" in d2["changed"], d2["changed"]
+        assert d2["reasons"].get(tf) == ["footprint"], d2["reasons"].get(tf)
+        assert tf in d2["selected"], "intersecting test must still be selected"
         # (c) valid ancestor base -> window is computed, selection proceeds.
         d3 = decide_with_base(real_base)
         assert d3["mode"] == "selective", str(d3)
