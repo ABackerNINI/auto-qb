@@ -12,7 +12,6 @@
 测试/格式化/提交/推送/包内脚本先找task id,不拼裸命令(丢环境陷阱);经引擎跑:`commands run <id>`,写法/清单/收录协议见commands skill(`.agents/skills/commands/SKILL.md`),映射在`.commands/`各包`config.toml`。开工sync、收尾test.full、提交ship.commit都是task id。收尾默认full,quick仅迭代;判定表见testing/run.md。
 
 - Linux测试三面(pytest/e2e/变异)统一跑Docker常驻容器`auto-qb-testbed`(docker exec):容器不在跑先`test.linux-env`,别手拼docker;docker面累积先`test.linux-clean`演练再`--yes`;配方见`kb.pit show patching-windows-linux-ci-linux-ci-4`。
-- 所有测试面一律非沙箱 shell 跑(test.full/quick/fix/one/perf/e2e/linux):沙箱内全量跑不完,判据见 testing/run.md「所有测试命令必须走非沙箱 shell」。
 - 测试TMPDIR由`tests/unit/_tmp_bootstrap.py`自举探测,外部TMPDIR无自举标记→`[WARN]`忽略并接管(不再rc=4),别手工加前缀;换根改`TMP_ROOT_CANDIDATES`;判据见`kb.pit show tmpdir`。
 - 新增测试必须同步该文件头部docstring的「测试计划」清单。
 

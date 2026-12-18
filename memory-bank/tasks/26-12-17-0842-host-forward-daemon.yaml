@@ -2,7 +2,7 @@ key: host-forward-daemon
 topic: host-forward-daemon
 plan: memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: s1-protocol
@@ -30,9 +30,9 @@ steps:
   evidence: 'S6 实机验证完成: 装 High IL 计划任务实跑; 作业内 test.full 7838 passed/9 skipped/0 failed/覆盖 99.6%(标记前基线 7822+9, skip 数不变), test.quick 7765+4; 短等待块 AUTOQB_HOST_WAIT=20 -> running job=SMDG-9M39, 轮询 host.job log 于 200.9s 取回结论行, host.queue 事后无残留; 跨根拒绝/自带标记拒绝/作业树子进程去标记提交拒绝且不死锁/5s 硬超时父孙进程同杀/daemon 崩溃标 interrupted 不重放/离线 fail-closed+自动拉起 全部实测通过; 未验证项: 其它 harness 超时上限(本机不存在)与两 clone 并发串行(禁止跨 clone 写), 理由与对策入计划 §04; 抓出并修 F1 管道属主/F2 uv 锁污染/F3 模块加载/F4 标记后引擎用例自伤/F5 行号守卫; 计划 §04 与坑档 ops/host-forward-daemon 已回写'
   updated: 2026-12-18 20:49
 - id: s7-docs
-  state: open
-  evidence: ''
-  updated: 2026-12-17 08:42
+  state: done
+  evidence: 'S7 文档回写完成: 改 memory-bank/testing/run.md(非沙箱节改写为守护进程执行口径, 等待块/轮询/静默/排障/fail-closed/应急手工提权; 历史实测判据保留为应急依据)、AGENTS.md(删「所有测试命令必须走非沙箱 shell」旧口径行, 未新增任何本机制/计划说明)、.agents/skills/commands/references/PORTING.md(新增「宿主转发守护进程(已内置)」节: 安装/计划任务/名单/等待块/排障/fail-closed/旧 runas 包装降为应急)、howto-add-command.md(补 host 标记一句); 坑档互链 host-forward-daemon ↔ sandbox-full-run ↔ agent-cmd-symlink-privilege-uac-runas(后者 recur 复发 1 次); 条目数仍 856, test.one 两条坑档守卫 38 passed; doc.drift 无手抄 0 处, kb.check 全绿'
+  updated: 2026-12-18 22:12
 events:
 - time: 2026-12-17 08:44
   command: kb.wrap
@@ -119,5 +119,15 @@ events:
   step: ''
   from: ''
   to: 'S6 实机验证收尾: 装 High IL 计划任务实跑并修 F1 管道属主/F2 uv 锁/F3 模块加载/F4 标记后引擎用例自伤/F5 行号守卫; 首批 19 条 host=true 落地; 计划 §04 与坑档 ops/host-forward-daemon 回写; S7 文档回写按用户指令留给下一阶段'
+- time: 2026-12-18 22:12
+  command: kb.step
+  step: s7-docs
+  from: open
+  to: done
+- time: 2026-12-18 22:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S7 文档回写收尾: run.md 非沙箱节改写为守护进程执行口径(保留应急路径与历史判据); AGENTS.md 只删旧口径行; PORTING.md 新增宿主转发节、run_ship_elevated.cmd 降应急; 三坑档互链, uac-runas 复发 1 次; doc.drift/kb.check 通过, 坑档守卫 38 passed'
 hold: ''
-checksum: 16c78c96d259062d1802a7e495f8a397471d8b1062c95f11d6e28d943ad36b97
+checksum: c935279908630aef4e9196c049580dd5898f9f613571b8c25dd8db4e4dab56d0

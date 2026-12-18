@@ -11,3 +11,29 @@
 
 - **新项目绿地**: 拷本 skill + 按模板建包, 走 runbook 移植单位清单表 #2/#3。
 - **开发中途存量(重点)**: 引擎零配置直接拷, 包按需逐个收编 —— 项目已有脚本先照旧跑, 收编一条录一条 task id(口径见 runbook 双场景 B)。
+
+## 宿主转发守护进程(已内置)
+
+标了 `host = true` 的任务由本机常驻守护进程执行: 引擎钩子把请求经命名管道(默认 `\\.\pipe\doubao-host-<用户名>`)发给守护进程, 作业在提权 High IL 上下文(`token_elevation=1`)里用该 clone 自己的 `commands.cmd` 跑命令; 客户端只排队、等块、轮询。移植到新机器/新 clone 不需要搬守护进程代码, 但**机器级安装要做一次**。
+
+### 装一次
+
+- `commands run host.install`: 复制运行时到安装根并注册最高权限计划任务 `DoubaoHostForward`(登录自启、崩溃重启), 首次触发一次 UAC; 重复安装幂等, 升级按版本校验后替换运行时。
+- 安装根缺省 `%LOCALAPPDATA%\doubao-host`(`runtime/` 运行时代码、`jobs/` 作业记录、`logs/` 作业日志、`sessions/` 会话注册表 `registry.json`; 可用 `DOUBAO_HOST_INSTALL_DIR` 覆盖, 测试用)。
+- 卸载: `commands run host.uninstall`(默认保留数据目录, `--purge-data` 才清理)。
+
+### 标记语义与名单
+
+- `host = true` 是任务级声明(写在各包 `config.toml` 的 `[tasks.*]`), 引擎层自动改道; 守护进程不维护名单、不复核标记。
+- 首批 17 条: 测试 11 条 `test.full` / `test.quick` / `test.fix` / `test.one` / `test.perf` / `test.pkg` / `test.pkg.scoped` / `test.random-order` / `test.linux` / `test.linux-env` / `test.linux-clean`; dev e2e 3 条 `dev.e2e` / `dev.e2e-fast-shard` / `dev.e2e-perf-serial`; `env.sync` / `my-commit-flow.sync` / `ship.commit`。
+- 刻意不标: `test.linux-e2e`(任务 timeout 11400s > 守护进程硬顶 `job_max_seconds=7200`)、`dev.run` / `dev.sim`(前台长跑, Ctrl-C 只断轮询、不取消作业)。轻命令留本地直跑。
+
+### 等待块与排障
+
+- 非交互默认等一个时间块: 默认 240s, 环境变量 `AUTOQB_HOST_WAIT=<秒>` 调, 或命令行 `--host-wait <秒>`; `--detach` 立即返回。块内完成回原命令结论行; 未完只回一行 `running job=<id> elapsed=…`, 之后轮询 `commands run host.job log <id>` 取全文。作业内命令默认静默, 只在最后一屏给结论。
+- 排障套路: `host.status`(安装/管道/版本/队列/会话) → `host.queue`(排队与活动作业) → `host.job -- list|log <job>|cancel` → `host.session -- ensure|list|end`。
+- 失效模式是 **fail-closed**: 未装/离线不静默回退本地直跑; 计划任务被 `/End` 后客户端自动 `schtasks /run` 拉起一次再试, 仍失败明确报错并附安装指引。作业内递归请求被拒(`recursion_blocked`), 跨根请求被拒(`cwd_outside_session`)。
+
+### 旧提权包装的定位: 应急手段
+
+`.review-cache/run_ship_elevated.cmd` 是早期手写的 runas 提权包装: 内 `UV_FROZEN=1`、前置 uv/Git bin、`cd /d` 仓库根、`call commands.cmd run ship.commit` 落日志与 done 标记, 由 `Start-Process -Verb RunAs` 拉起。日常已由守护进程作业承担, **只有守护进程不可用、需要手工提权排查时**才手工用它; 它是 gitignore 的本地脚本, 不入库、不随移植带走。
