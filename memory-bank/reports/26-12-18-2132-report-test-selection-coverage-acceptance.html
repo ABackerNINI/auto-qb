@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试选择与增量覆盖率闸改造 P1 实施审查验收报告</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="test-selection-coverage-acceptance">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-18-2132">
+<meta name="doc-updated" content="26-12-18-2252">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html, memory-bank/tasks/26-12-17-0154-test-selection-coverage.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: test-selection-coverage-acceptance</div>
+<h1>测试选择与增量覆盖率闸改造 P1 实施审查验收报告</h1>
+<p class="lede">本篇只回答: 截至 2026-12-18 21:46, 计划 26-12-17-0154 的 P1(测试选择与覆盖率闸改造,S0–S7)宣告 Done 之后, 在当前 clone 到底能不能验收、哪些声称已落地、哪些没生效。修订说明: 据用户澄清, 当前 clone 是新复制的 clone, S0 的 venv trampoline 修复在工作 clone 已完成; 新 clone 的入口漂移属复制副作用, 不计入实施缺陷。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-18-2132 · <b>doc-updated</b> 26-12-18-2252 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户要求对 memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html 的实施情况做独立审查验收; 审查时 HEAD 8b83448d1 (develop), 任务档案 memory-bank/tasks/26-12-17-0154-test-selection-coverage.yaml 状态 Done
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<p><b>验收结论: <span class="bad">不通过</span>(主体代码已落地, 但核心收益当前恒为 0, 另有 2 处实现偏差)。</b>建议判「待返修复验」, 不把 P1 视为已验收; P2 go/no-go 继续保持等待, 不在这个状态下开工。</p>
+<p>简要理由: ①随提交入库的选择映射 <code>memory-bank/testing/test-selection-map.json</code> 的 <code>base_commit</code> 在本仓库历史里根本不存在, 生产路径(不带 <code>--changed-file</code>)每次 <code>decide()</code> 都 fail-closed 成 <code>full/git-diff-failed</code> —— 安全(不会漏跑)但选择化一次都没生效, S4 的「本地试跑选择化 full」是用覆盖参数绕开真实 git 窗口做出来的; ②选择器把「任一平台 ts 过期 / 缺少当前平台 ts」都升级成采集轮, 与 D6「每平台独立采集时钟、互不代跑」冲突, 跨平台合并映射后会两边轮流或永久卡在采集轮; ③<code>test.quick</code> 的采集轮用 <code>-o addopts=</code> 整体清空配置, 连带放行 <code>real_machine</code> 真机轨并丢掉 <code>-n 8</code>, 违反 D4「real 面维持现有隔离不动」。<br>另: 当前 clone 的 <code>pytest.exe</code> trampoline 指向兄弟 clone <code>zcode-c1</code>, 是本 clone 新复制导致的 venv 入口漂移(工作 clone 已按 S0 修复, 且守卫能检出), <b>不计入实施缺陷</b>; 新 clone 首次跑前需 <code>env.sync</code> 自愈再复核。</p>
+<table>
+<tr><th>编号</th><th>级别</th><th>发现</th><th>影响</th><th>修复方向</th></tr>
+<tr><td><b>F1</b></td><td class="bad">阻断</td><td>映射 <code>base_commit=fade5c194…</code> 在 4040 个提交里查无此对象; 真实决策恒为 <code>full/git-diff-failed</code>, 且 git diff 失败不触发采集指令, 状态会一直持续</td><td>P1 目标「未触达测试不跑」实际收益 0, 提交闸门仍每次全量; S3/S4 验收判据不成立</td><td>在将合入的 HEAD 上重新采集; 给 <code>--check</code>/<code>decide</code> 补 base 对象存在且为祖先校验与 never-exists/孤儿 base 单测; git diff 失败时打采集指令或升级采集轮</td></tr>
+<tr><td><b>F2</b></td><td>环境备注(非缺陷)</td><td>本 clone 为新复制 clone, <code>.venv/Scripts/pytest.exe</code> 内嵌解释器路径仍是复制来源 <code>C:\Projects\zcode\auto-qb-zc-c1\.venv\Scripts\python.exe</code>; 守卫 <code>test_pytest_exe_trampoline_points_to_this_clone</code> 检出并报红</td><td>工作 clone 的 S0 修复已完成(证据与机制自洽, 守卫按设计有效); 新 clone 首跑前需先同步重建 venv; 不计入实施缺陷</td><td>新 clone 复验前置: 跑一次会话同步 / <code>commands run env.sync</code>, 再复跑守卫应 16 passed</td></tr>
+<tr><td><b>F3</b></td><td class="wr">中</td><td><code>decide()</code> 把「任意条目的任意平台 ts 过期 / 缺当前平台 ts」都判 stale→collect, 并把两平台时钟耦合</td><td>映射同时含 win32+linux 后, 只在单平台有足迹的测试文件会让另一平台永久 collect(该平台无法刷新另一平台 ts); 保守但无收益且让每次跑成带 contexts 的全量</td><td>采集新鲜度按当前平台独立判(必要时映射顶层存每平台 collected_at); 无当前平台数据的条目改为逐文件 fail-closed 纳入, 不全局升级; 补跨平台陈旧用例</td></tr>
+<tr><td><b>F4</b></td><td class="wr">中</td><td><code>test.quick</code> 采集轮命令 <code>pytest tests --cov=src --cov-branch --cov-context=test -o addopts=</code> 清空 addopts, 放行 <code>real_machine</code> 并丢掉 <code>-n 8</code>/<code>-p no:randomly</code></td><td>违反 D4(real 面隔离不动); 真机轨进入采集面, 环境可用时会去探测/运行真机实例; 串行全量耗时可能撞 1200s 超时。接线测试还把这行为钉死了</td><td>采集轮保留 <code>-m "not real_machine"</code> 与 <code>-n 8</code>(可按 S1 口径放行 slow/perf), 不要整串清空 addopts; 同步改接线测试</td></tr>
+<tr><td><b>F5</b></td><td class="wr">低</td><td>选择化轮 <code>selected=[]</code> 时 <code>target_for</code> 返回空列表, pytest 会按 testpaths 跑整个 <code>tests</code>(带 <code>--no-cov</code>), 包装仍打印「跳过 N 文件」</td><td>语义错位、白跑全量且不判覆盖; 目前 146 个未映射文件兜底使 selected 基本不空, 属潜伏边角</td><td>空清单时显式打印并 rc=0 结束, 或退回全量/采集轮并如实声明</td></tr>
+</table>
+<p><b>已经独立核实通过的部分</b>(不是只看任务档案自述): 选择器 <code>--self-test</code>(7 required + extras) 绿; 采集器 <code>--self-test</code> 与 <code>--check</code>(265 条 hash 全匹配) 绿; 回放与聚合脚本 <code>--self-test</code> 绿; 包装/接线/slice 定向测试直接跑 <code>.venv/Scripts/python.exe -m pytest</code> 75 passed, commit 选择化相关 6 passed, sync 47 passed; <code>kb.check</code> rc=0; S5 报告字段(<code>mode/drop_baseline_slice</code>)、<code>_slice_auto</code> 选择化轮不落切片不裁剪、<code>run.md</code>/<code>baseline.md</code>/<code>AGENTS.md</code> 口径、S6 映射 rebase 裁决在代码与测试里都能对上。</p>
+<h3>S0–S7 验收判定</h3>
+<table>
+<tr><th>step</th><th>判定</th><th>依据</th></tr>
+<tr><td>S0 前置修复</td><td class="good">通过</td><td>毒源修复与 3 条守阵在代码里; 带 <code>--cov-context=test</code> 单跑 <code>test_covgate_boot.py</code> 在新复制 clone 上 15 passed / 1 failed, 失败项仅是新 clone venv 入口漂移(F2, 非缺陷, 同步后应 16 passed); 工作 clone 已修复</td></tr>
+<tr><td>S1 全量验证与体量</td><td class="good">通过(证据自洽, 未复跑全量)</td><td>证据给出 7842 passed / 8 skipped / 99.60%, contexts 对账 <code>arcs_but_no_context=[]</code>, JSON 1,634,192 B / gzip 138,328 B ≤ 2MB; 本次未重跑 120s+ 全量; 现行 <code>test-selection-map.json</code> 472,455 B</td></tr>
+<tr><td>S2 收益预演</td><td class="good">通过(go 判定成立但非真实选择率)</td><td>40 笔第一父回放 median 0%; S2 证据的敏感性口径(分母 411 个 <code>test_*.py</code>, 146 个无足迹文件按 fail-closed「恒选跑」计)给的是选跑率上界: 中位 35.52% / 最坏单笔 59.61%(fe61eb4cd9), 两者均 ≤ 60% 才判 go; 该上界比实跑口径保守 —— 40 个 real 文件被 marker deselect 不会真跑, 扣除后选择化轮稳定会跑的无足迹文件是 106 个(106/411=25.79%); 但那只是离线回放, 当前落库映射失效使真实选跑率=100% 全量</td></tr>
+<tr><td>S3 采集器</td><td class="bad">不通过(交付物不可用)</td><td>脚本/自检/schema/合并/hash 守卫齐, 但落库映射 265 条的 base_commit 在本仓不存在, <code>--check</code> 只查 schema/hash/条目数不查 base 合法性</td></tr>
+<tr><td>S4 消费端</td><td class="bad">不通过</td><td>选择器逻辑与四条兜底、响亮声明、poka-yoke 都通过单测; 但真实 git 窗口路径恒走 <code>git-diff-failed</code>; 证据里的选择化 trial 传了 <code>--changed-file</code> 覆盖, 绕开了 git 窗口, 所以没暴露 F1</td></tr>
+<tr><td>S5 闸门与口径接线</td><td class="good">通过</td><td>报告透传与落盘、<code>_report_drop_baseline_slice</code>、<code>_slice_auto.auto_attach</code> 选择化/复用/采集分支、三份文档口径均有测试覆盖且本次定向复跑通过</td></tr>
+<tr><td>S6 守卫与撞车裁决</td><td class="good">通过</td><td>四守卫(结构/schema/条目数 fail-closed、merge_maps 纯函数、选择器 self-test 真被 pytest 调、裸 pytest 永不选择扫全仓 conftest/配置/CI)与 sync rebase 撞车端到端测试均在且复跑绿(47 passed)</td></tr>
+<tr><td>S7 评审与收尾</td><td class="bad">不通过(需修复后复验)</td><td>收口证据自述两批评审闭合 + <code>test.full --force</code> 7842 passed/99.60% 绿; 但收口时 S3/S4 的缺陷(F1/F3/F4)已存在; 未重跑全量</td></tr>
+<tr><td>P2 增量覆盖率闸</td><td>未开工(符合 D16)</td><td>P1 试运行假红率数据尚不存在(选择化未真实跑过), P2 go 条件③无数据; gzip 条件② PASS。建议维持 hold</td></tr>
+</table>
+
+<h2><span class="no">§02</span>证据快照</h2>
+<h3>2.1 F1: 映射 base_commit 失效, 真实决策恒全量</h3>
+<pre><code># 映射里 265 条共享同一个 base_commit
+$ python -c "... map['test_files']['tests/unit/test_actions_on_error.py']['base_commit']"
+fade5c194c283d1ffb32a07c7e390f30388b20ea
+
+$ git cat-file -t fade5c194c283d1ffb32a07c7e390f30388b20ea
+fatal: git cat-file: could not get object info
+$ git rev-list --all | grep 该哈希  → 0 条 (全库 4040 个提交)
+
+$ .venv/Scripts/python.exe scripts/test_selection.py --enable --json
+{"mode":"full","enabled":false,"force":false,"reason":"git-diff-failed",
+ "selected":[],"skipped":[],"skipped_count":0,
+ "drop_baseline_slice":false,
+ "error":"git -c core.quotepath=off diff --no-renames --name-only fade5c194... -- -> fatal: bad object ..."}
+
+$ .venv/Scripts/python.exe scripts/collect_test_selection_map.py --check
+[ok] map valid: 265 entries   # 只校验结构/条目数(>=200)/64位hash, 不校验 base 是否存在</code></pre>
+<p>成因链: <code>collect_test_selection_map.py</code> 的 <code>collect_map()</code> 默认 <code>base_commit=git_head(repo_root)</code>; S3 采集时的 HEAD 对象在本 clone/历史中不存在(疑似在别的 clone/分支采集后被带到 develop)。<code>test_selection.decide()</code> 在 stale 检查之前先调 <code>git_changed_files()</code>, 异常即 <code>full_with('git-diff-failed')</code>, 既不降级也不发采集指令 → 每次都是全量轮(<code>drop_baseline_slice=false</code>, 覆盖率闸照判、切片照落, 不会漏跑也不破坏基线, 只是选择收益为 0)。<code>test_selection.py</code> 的用例除 <code>_check_window</code> 自建临时 git 仓走真实 base 提交外, 其余只用 <code>changed_override</code> 或合成 base 字符串; 没有任何用例走「base 不存在」(孤立 base)。</p>
+<h3>2.2 F2(环境备注): 新复制 clone 的 trampoline 漂移</h3>
+<pre><code>$ .venv/Scripts/python.exe -m pytest tests/unit/test_covgate_boot.py -q -n 0 --cov-context=test --cov-fail-under=1
+FAILED tests/unit/test_covgate_boot.py::test_pytest_exe_trampoline_points_to_this_clone
+1 failed, 15 passed in 75.17s
+AssertionError: pytest.exe 内嵌解释器指向别的 clone: C:\Projects\zcode\auto-qb-zc-c1\.venv\Scripts\python.exe
+(应为 C:\Projects\loomy\auto-qb-loomy-c2\.venv\Scripts\python.exe)
+
+$ .venv/Scripts/python.exe -c "import sys, auto_qb; print(sys.executable); print(auto_qb.__file__)"
+C:\Projects\loomy\auto-qb-loomy-c2\.venv\Scripts\python.exe
+C:\Projects\loomy\auto-qb-loomy-c2\src\auto_qb\__init__.py
+# 即直接调 venv python 是本仓; 但 uv run pytest 走 pytest.exe 入口(指针在兄弟 clone)</code></pre>
+<p>取用户澄清: 当前 loomy-c2 是新复制的 clone; S0 的 venv 修复已在工作 clone 完成(证据里当时 16 passed 绿, 守卫就是为这种跨 clone 漂移准备的)。新复制 clone 里 pytest.exe 等 uv trampoline 仍指向来源 clone, 属复制副作用, 按规矩由新 clone 首次会话同步/env.sync 自愈, 不当作实施缺陷。仅作为本次测试方法的说明: 为避免异物解释器干扰, 关键测试已改用本仓 <code>.venv/Scripts/python.exe -m pytest</code> 直跑, 该入口解析到的就是本仓。</p>
+<h3>2.3 F3: 跨平台陈旧判定耦合(模拟)</h3>
+<pre><code># 在内存副本里给一条条目加上 linux-only 足迹/ts, 模拟一次 linux 合并后
+decide(map, platform='linux')  → mode=collect, reason=stale-collection
+完成 linux 采集后的正确形态是两平台并集。再模拟一条只带 linux 数据的条目:
+decide(map, platform='win32', now=2026-12-18, changed_override=[]) → mode=collect, stale=['win32:&lt;current-platform&gt;']
+# 代码位置: scripts/test_selection.py decide() 的 stale 循环: 先查每个条目缺当前平台 ts 或当前 ts 过期,
+# 再对每个条目的其它平台 ts 也做 is_stale_ts(); 两平台时钟因此互相绑定, 而采集只刷新本平台 ts</code></pre>
+<p>说明: 这个偏差方向全是保守(多跑/全量), 不会漏跑; 但在 D6 明确有 Linux 开发机 + 两平台共用一个 git 映射的前提下, 一旦两端都采集过, 任何一端出现对方独有条目就会永久升级采集轮, 收益会归零。</p>
+<h3>2.4 F4: test.quick 采集轮清空 addopts 放行 real_machine</h3>
+<pre><code>$ sed -n 40,56p .commands/test/scripts/test_quick_reason.py   # collect 分支
+return ["uv","run","pytest", *target, "--cov=src","--cov-branch","--cov-context=test","-o","addopts=", *rest]
+docstring: "... 让 slow/perf/real_machine 用例也进全量采集"
+
+$ .venv/Scripts/python.exe -m pytest tests --cov=src --cov-branch --cov-context=test -o addopts= --collect-only -q
+8007 tests collected   # 清 addopts 后不再 -m "not real_machine"，tests/real 全进收集面
+# 默认 addopts 实算: 8007 总收集 - 147 deselected = 7860 collected; 147 全为 real_machine(pyproject addopts 只带 -m "not real_machine", slow/perf 过滤只在 test.quick 的 QUICK_BASE: 再加 not slow and not perf 为 225 deselected / 7782 collected)
+
+接线测试(.commands/test/scripts/test_quick_reason_wiring.py:91 / :94)明确断言:
+  "not real_machine and not slow and not perf" not in argv, "-m" not in argv</code></pre>
+<p>计划 D4 是「一期只覆盖 pytest unit 面; e2e / real / pkg / slow / perf 维持现有隔离不动」。S1 的 test.full 采集面保留了 pyproject addopts 的 <code>-m "not real_machine"</code>, 所以映射本来就不含 real 面; <code>test.quick</code> 采集轮为了带上 slow/perf 却把整个 addopts 清空, 顺带把 real 面放进来, 还丢失 <code>-n 8</code> 串行跑全量。tests/real/conftest.py 的注释明确「主套件 -m "not real_machine" 默认 deselect, 主套件零扰动」, 此处破坏了这个边界。</p>
+<h3>2.5 复核通过项实测数字</h3>
+<table>
+<tr><th>项目</th><th>结果</th><th>备注</th></tr>
+<tr><td>scripts/test_selection.py --self-test</td><td class="good">通过</td><td>7 required + fail-closed/poka-yoke + F1/F6/F10 extras</td></tr>
+<tr><td>scripts/collect_test_selection_map.py --self-test / --check</td><td class="good">通过</td><td>--check: map valid: 265 entries (全量 hash 重新比对匹配)</td></tr>
+<tr><td>scripts/replay_test_selection.py / aggregate_test_context_lines.py --self-test</td><td class="good">通过</td><td>纯函数 fixture</td></tr>
+<tr><td>包装/接线/slice 定向测试</td><td class="good">75 passed (2.65s)</td><td>test_test_full_reason / test_quick_reason_wiring / test_quick_reason / test_slice_auto; 直调 .venv python</td></tr>
+<tr><td>my-commit-flow test_sync.py</td><td class="good">47 passed (56.21s)</td><td>含 map rebase 裁决端到端</td></tr>
+<tr><td>test_commit.py -k "selective or drop_baseline or slice"</td><td class="good">6 passed</td><td>选择化报告跳过切片与裁剪</td></tr>
+<tr><td>kb.check</td><td class="good">rc=0</td><td>kb.state --check OK (108 task YAML), check_html 零命中</td></tr>
+<tr><td>tests/unit/test_covgate_boot.py (带 contexts)</td><td class="wr">15 passed / 1 failed</td><td>唯一失败=F2 新 clone venv 入口漂移(非缺陷); 其余毒源与守阵用例过</td></tr>
+<tr><td>映射/预算/兜底下限</td><td>265 映射 / 411 universe</td><td>未映射 146(40 real + 106 零 src arc 单测): 选择化轮把 146 个路径全部 fail-closed 传给 pytest, 但 40 个 real 文件被 marker 过滤 deselect(默认 addopts 与 QUICK_BASE 都带 -m "not real_machine"), 实际会跑的是 106 个 → 选跑率实跑下限 106/411=25.79%(S2 敏感性把 146 全算选跑得 35.52%, 是偏高的上界口径, 两种口径均 ≤60%); map 472,455 B, S1 gzip 138,328 B ≤ 2MB(P2 条件② PASS)</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<p><b>怎么测的。</b>读计划 HTML、task YAML、三份附件(S1/S2 证据与诊断笔记); 逐行核对 <code>scripts/test_selection.py</code> / <code>collect_test_selection_map.py</code> / 两个 wrapper / <code>commit.py</code> / <code>_slice_auto.py</code> / <code>sync.py</code> 的接线; 用 <code>.venv/Scripts/python.exe</code> 跑选择器、采集器、回放、聚合的 <code>--self-test</code> 与 <code>--check</code>; 跑包装/接线/slice(75)、sync(47)、commit 选择化子集(6) 定向 pytest; 跑带 <code>--cov-context=test</code> 的 <code>test_covgate_boot.py</code>; 用 <code>git cat-file</code>/<code>git rev-list --all</code> 核 base 对象; 用内存映射副本推演跨平台 stale 行为; 用 <code>--collect-only -o addopts=</code> 核 quick 采集面收集数; 跑 <code>kb.check</code>。审查时点 HEAD <code>8b83448d1</code>, 任务档案 <code>26-12-17-0154-test-selection-coverage.yaml</code> 已 Done。</p>
+<p><b>未覆盖 / 边界。</b>①未重跑全量 <code>test.full</code>(约 2–3 分钟,本次以 S1/S7 证据 + 定向复跑核对, 未独立复现 7842/99.60% 数字); ②未真跑一次完整 <code>test.quick --select</code>(其当前也会因 F1 退化为全量, 且采集轮只在 stale 时触发); ③未在 Linux testbed 复核跨平台采集/合并(只在内存模拟 F3); ④未手工演练 rebase 撞车(依赖 sync 测试); ⑤按项目规矩未改代码/未修任何缺陷/未提交推送, 本报告只是验收快照; ⑥当前 clone 是新复制 clone, <code>uv run pytest</code> 会经来源 clone 的 trampoline(F2), 所以定向测试统一改用 <code>.venv/Scripts/python.exe -m pytest</code> 直跑; ⑦S7 证据里两批 code-review 的逐条闭合属于流程自述, 本次未重读原始评审记录。</p>
+<p><b>建议返修顺序(供后续处理):</b> (前置, 非缺陷) 新 clone 先同步重建 venv 再跑守卫确认 16 passed; 1) 在当前/将合入 HEAD(两平台各自)重新采集映射, 并给采集器 <code>--check</code> 与选择器补 base 对象存在且为祖先的校验/负测, 以及 git diff 失败时输出采集指令; 2) 重构 stale 判定为按当前平台独立时钟, 补跨平台陈旧单测; 3) 修 <code>test.quick</code> 采集轮(保留 <code>-m "not real_machine"</code>、<code>-n 8</code> 等必要参数), 同步改接线断言; 4) 顺手补 selected 为空时的显式语义; 5) 用不带 <code>--changed-file</code> 的真实窗口跑一次选择化 <code>test.full</code> 与一次 <code>--force</code>, 重新做 S7 收口后复验。P2 在 P1 真实试运行数据出来前保持 hold。</p>
+
+</div>
+</body>
+</html>

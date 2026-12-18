@@ -1,0 +1,30 @@
+key: test-selection-coverage-acceptance
+topic: test-selection-coverage-acceptance
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-18 21:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '对计划 26-12-17-0154 P1 实施做独立审查验收: 复核 S0-S7 证据与代码并实跑 self-test/定向测试/守卫; 结论不通过待返修(F1 映射 base_commit 失效使选择化恒全量, F3 跨平台时钟耦合, F4 quick 采集轮放行 real_machine); 新复制 clone 的 venv 漂移按用户澄清记为环境备注非缺陷; 报告 memory-bank/reports/26-12-18-2132-report-test-selection-coverage-acceptance.html'
+- time: 2026-12-18 22:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按 r1(code review 正确性面, 该轮因交接文档后落被 post 判作废)的 4 条发现修报告: §2.4 默认 addopts 收集数改正为 8007-147=7860(147 全为 real_machine), §2.5 选跑率下限改述 106/411=25.79%(40 real 被 marker deselect)+保留 S2 乐观侧 35.52% 对照, _check_window 真实 git 仓表述修正, test_quick_reason_wiring 行号改 :91/:94; kb.wrap 留痕'
+- time: 2026-12-18 22:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按 r2 评审 F1(minor) 修报告: S2 行改为 146/411=35.52% 是偏高上界的敏感性口径(中位 35.52%/最坏单笔 59.61% 均 <=60% 才判 go)、106/411=25.79% 是实跑下限; 同步改 §2.5 口径表述; F2(nit, 指 docstring 引文不逐字)经核实不成立(docstring 第 9-12 行确有该逐字子串), disp 标 drop 留痕'
+- time: 2026-12-18 22:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 正确性面 r2 发现 2 条(过检 2/2, 引文逐字通过, r1 因交接文档后落被 post 判作废) -> F1(minor, 行100「敏感性下限 35.52%」与 106/411 双下限矛盾+以下界论上限闸门) 修: S2 行改述 146/411=35.52% 是偏高上界的敏感性口径(中位 35.52%/最坏单笔 59.61% 均<=60% 才判 go), 106/411=25.79% 是实跑下限, §2.5 同步; F2(nit, 行151 称 docstring 引文非逐字) 核实 test_quick_reason.py 模块 docstring 9-12 行确有该逐字子串 -> disp F2=drop 留痕; 发现×修复对照表: F1(minor/行100)→改述上下界口径·引文 PASS·kb.check check_html 零命中; F2(nit/行151)→drop 不修; 自查闭合(增量 14 行<=100, 未修 blocker, 未触红线), 修 1/入池 0/检 2/2/轮 1, 基 adaf2f9aa769, 派发 1, 轮 1'
+hold: ''
+checksum: 9bf93180c030d0b6fa6ca596aa5f8aee9657f269afbe4cc700ed0baf3f9d7997
