@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>kb.nav 关联区去重与任务档案步骤融合计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="nav-task-archive-fusion">
+<meta name="doc-status" content="In Progress">
+<meta name="doc-added" content="26-12-18-2043">
+<meta name="doc-updated" content="26-12-18-2101">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-18-2043-nav-task-archive-fusion.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+
+  /* ===== §08 设计模板命名空间 (tpl-*): 只在本节生効, 不碰计划正文样式 ===== */
+  .tpl {
+    --n-ink: #dde3e8; --n-dim: #98a3ad; --n-faint: #6b7681;
+    --n-hair: rgba(255,255,255,.07); --n-hair2: rgba(255,255,255,.14);
+    --n-cyan: #56c8d7; --n-amber: #e2a55a; --n-green: #7fc79a; --n-mut: #76828d;
+    --n-rose: #c7a3c9; --n-sand: #cdb992; --n-paper2: #171d24;
+    --n-mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+    margin: 18px 0 10px; font-size: 13px;
+  }
+  .tpl button { font-family: inherit; }
+  .tpl-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 8px; }
+  .tpl-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tpl-tab { background: #141b22; color: var(--dim); border: 1px solid var(--hair); border-radius: 6px; padding: 8px 13px; font-size: 13px; cursor: pointer; }
+  .tpl-tab:hover { border-color: var(--accent); }
+  .tpl-tab.is-on { background: var(--accent); border-color: var(--accent); color: #0c151a; font-weight: 600; }
+  .tpl-tab em { font-style: normal; font-family: var(--mono); font-size: 10px; margin-left: 5px; padding: 0 4px; border: 1px solid currentColor; border-radius: 3px; opacity: .85; }
+  .tpl-ctx { display: flex; align-items: center; gap: 5px; }
+  .tpl-ctxlab { font-family: var(--mono); font-size: 10.5px; color: var(--faint); letter-spacing: .1em; margin-right: 4px; }
+  .tpl-ctxbtn { background: #141b22; color: var(--dim); border: 1px solid var(--hair); border-radius: 5px; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+  .tpl-ctxbtn.is-on { border-color: var(--accent); color: var(--accent-ink); background: rgba(109,179,201,.14); }
+  .tpl-tip { margin: 4px 0 12px; font-size: 12px; color: var(--faint); }
+  .tpl-stage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+  .tpl-side { flex: 1 1 240px; min-width: 220px; max-width: 340px; }
+  .tpl-sideh { font-family: var(--display); font-size: 16px; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+  .tpl-sidep { color: var(--dim); font-size: 13px; margin: 0 0 8px; }
+  .tpl-sidelist { margin: 0; padding-left: 18px; color: var(--dim); font-size: 12.5px; }
+  .tpl-sidelist li { margin: 3px 0; }
+
+  .tpl-drawer { flex: 0 0 420px; width: 420px; max-width: 100%; height: 640px; background: #12161b; border: 1px solid var(--n-hair2); border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 18px 40px rgba(0,0,0,.35); color: var(--n-ink); font-size: 12.5px; }
+  .tpl-dhead { padding: 14px 18px 11px; border-bottom: 1px solid var(--n-hair2); flex: none; }
+  .tpl-dform { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+  .tpl-dstamp { font-family: var(--n-mono); font-size: 10px; color: var(--n-faint); margin-left: auto; }
+  .tpl-dtitle { font-family: var(--display); font-size: 15px; font-weight: 600; line-height: 1.45; }
+  .tpl-dtopic { font-family: var(--n-mono); font-size: 10px; color: var(--n-faint); margin-top: 5px; }
+  .tpl-dbody { flex: 1; overflow-y: auto; padding: 12px 18px 18px; }
+  .tpl-dsec { margin-bottom: 16px; }
+  .tpl-dlabel { font-family: var(--display); font-size: 10px; letter-spacing: .14em; color: var(--n-faint); margin-bottom: 7px; padding-bottom: 5px; border-bottom: 1px solid var(--n-hair); }
+
+  .tpl-fc { font-family: var(--n-mono); font-size: 9.5px; letter-spacing: .12em; padding: 1px 6px; border: 1px solid var(--n-hair2); flex: none; }
+  .tpl-fc.fc-issue { color: var(--n-rose); }
+  .tpl-fc.fc-plan { color: var(--n-cyan); }
+  .tpl-fc.fc-report { color: var(--n-green); }
+  .tpl-fc.fc-task { color: var(--n-amber); }
+  .tpl-fc.fc-ext { color: var(--n-cyan); }
+  .tpl-fc.fc-dead { color: var(--n-mut); }
+  .tpl-chip { font-family: var(--n-mono); font-size: 10px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--n-hair2); color: var(--n-dim); }
+  .tpl-chip.st-ip { color: var(--n-amber); border-color: rgba(226,165,90,.5); background: rgba(226,165,90,.16); }
+  .tpl-chip.st-sup { color: var(--n-mut); background: transparent; }
+
+  .tpl-rel { padding: 6px 9px; border: 1px solid var(--n-hair); border-left: 2px solid var(--n-mut); border-radius: 5px; margin-bottom: 5px; background: var(--n-paper2); cursor: pointer; }
+  .tpl-rel:hover { background: #1c242e; }
+  .tpl-rel.is-sel { outline: 1px solid var(--n-cyan); outline-offset: -1px; background: rgba(86,200,215,.12); }
+  .tpl-rel.t-mutual { border-left-color: var(--n-cyan); }
+  .tpl-rel.t-fwd { border-left-color: rgba(86,200,215,.55); }
+  .tpl-rel.t-rev { border-left-color: var(--n-amber); }
+  .tpl-rel.t-same { border-left-color: var(--n-mut); }
+  .tpl-rel.is-dead .tpl-rt { color: var(--n-faint); }
+  .tpl-r1 { display: flex; align-items: center; gap: 7px; }
+  .tpl-rt { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--n-ink); }
+  .tpl-r2 { margin-top: 2px; font-family: var(--n-mono); font-size: 10px; color: var(--n-faint); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tpl-b { font-style: normal; font-family: var(--n-mono); font-size: 9.5px; padding: 1px 5px; border-radius: 3px; border: 1px solid var(--n-hair2); flex: none; white-space: nowrap; }
+  .tpl-b.b-mutual { color: #0c151a; background: var(--n-cyan); border-color: var(--n-cyan); font-weight: 600; }
+  .tpl-b.b-fwd { color: var(--n-cyan); border-color: rgba(86,200,215,.4); background: rgba(86,200,215,.08); }
+  .tpl-b.b-rev { color: var(--n-amber); border-color: rgba(226,165,90,.4); background: rgba(226,165,90,.1); }
+  .tpl-b.b-same { color: var(--n-mut); border-color: rgba(118,130,141,.45); }
+
+  .tpl-prog { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; margin-bottom: 8px; }
+  .tpl-progtxt { font-family: var(--n-mono); font-size: 11.5px; color: var(--n-ink); white-space: nowrap; }
+  .tpl-progtxt b { color: var(--n-green); font-weight: 600; }
+  .tpl-progbar { display: inline-flex; gap: 2px; flex: 1 1 90px; min-width: 70px; align-items: center; }
+  .tpl-progbar i { display: block; flex: 1; height: 5px; border-radius: 1px; background: #26303a; }
+  .tpl-progbar .sg-done { background: var(--n-green); }
+  .tpl-progbar .sg-blocked { background: var(--n-amber); }
+  .tpl-progbar .sg-open { background: #3a4652; }
+  .tpl-progcnt { font-family: var(--n-mono); font-size: 9.5px; color: var(--n-faint); white-space: nowrap; }
+  .tpl-progmini { display: inline-flex; align-items: center; gap: 5px; font-family: var(--n-mono); font-size: 10px; color: var(--n-faint); }
+  .tpl-progmini .tpl-progbar { flex: none; width: 44px; min-width: 0; }
+
+  .tpl-steplist { list-style: none; margin: 0; padding: 0; }
+  .tpl-step { border: 1px solid var(--n-hair); border-left: 2px solid transparent; border-radius: 5px; padding: 5px 8px; margin-bottom: 4px; background: var(--n-paper2); }
+  .tpl-step[data-ev="1"] { cursor: pointer; }
+  .tpl-step[data-ev="1"]:hover { background: #1c242e; }
+  .tpl-step.st-blocked { border-left-color: var(--n-amber); }
+  .tpl-srow { display: flex; align-items: center; gap: 7px; }
+  .tpl-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--n-mut); background: transparent; flex: none; }
+  .tpl-dot.st-done, .st-done > .tpl-dot { background: var(--n-green); border-color: var(--n-green); }
+  .tpl-dot.st-blocked, .st-blocked > .tpl-dot { background: var(--n-amber); border-color: var(--n-amber); }
+  .tpl-sid { flex: 1; min-width: 0; font-family: var(--n-mono); font-size: 11px; color: var(--n-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tpl-sst { font-family: var(--n-mono); font-size: 9.5px; letter-spacing: .04em; flex: none; }
+  .tpl-sst.st-done { color: var(--n-green); }
+  .tpl-sst.st-blocked { color: var(--n-amber); }
+  .tpl-sst.st-open { color: var(--n-mut); }
+  .tpl-supd { font-family: var(--n-mono); font-size: 9.5px; color: var(--n-faint); flex: none; white-space: nowrap; }
+  .tpl-ev, .tpl-tev { margin: 4px 0 0 14px; font-size: 11.5px; line-height: 1.55; color: var(--n-dim); overflow-wrap: anywhere; }
+  .tpl-step.st-blocked .tpl-ev, .tpl-tnode.st-blocked .tpl-tev { color: var(--n-amber); }
+  .tpl-morelnk { font-family: var(--n-mono); font-size: 10px; color: var(--n-cyan); white-space: nowrap; }
+  .tpl-flow { font-family: var(--n-mono); font-size: 10px; color: var(--n-faint); margin-top: 7px; }
+
+  .tpl-inline { margin: -1px 0 8px; padding: 8px 6px 4px; border: 1px dashed var(--n-hair2); border-radius: 5px; background: rgba(255,255,255,.02); }
+  .tpl-more { display: block; width: 100%; text-align: center; margin: 6px 0 2px; padding: 6px; background: transparent; border: 1px dashed var(--n-hair2); border-radius: 5px; color: var(--n-cyan); font-family: var(--n-mono); font-size: 10.5px; cursor: pointer; }
+  .tpl-more:hover { border-color: var(--n-cyan); }
+
+  .tpl-card { border: 1px solid var(--n-hair2); border-radius: 6px; padding: 10px 11px 9px; background: #151b22; }
+  .tpl-cardhead { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 9px; }
+  .tpl-kicker { font-family: var(--n-mono); font-size: 9px; letter-spacing: .14em; color: var(--n-faint); }
+  .tpl-key { font-family: var(--n-mono); font-size: 11.5px; color: var(--n-ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tpl-next { font-size: 11.5px; color: var(--n-dim); margin: -2px 0 8px; }
+  .tpl-next b { font-family: var(--n-mono); font-weight: 500; color: var(--n-ink); }
+
+  .tpl-track { list-style: none; margin: 0; padding: 0; }
+  .tpl-tnode { position: relative; padding: 3px 0 6px 19px; }
+  .tpl-tnode::before { content: ""; position: absolute; left: 6px; top: 17px; bottom: -4px; width: 1px; background: var(--n-hair2); }
+  .tpl-tnode:last-child::before { display: none; }
+  .tpl-tdot { position: absolute; left: 0; top: 5px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--n-mut); background: transparent; }
+  .tpl-tnode.st-done > .tpl-tdot { background: var(--n-green); border-color: var(--n-green); }
+  .tpl-tnode.st-blocked > .tpl-tdot { background: var(--n-amber); border-color: var(--n-amber); }
+  .tpl-tnode[data-ev="1"] { cursor: pointer; }
+  .tpl-tline { display: flex; align-items: center; gap: 7px; }
+  .tpl-tid { flex: 1; min-width: 0; font-family: var(--n-mono); font-size: 11px; color: var(--n-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tpl-tnode.st-open .tpl-tid { color: var(--n-dim); }
+  .tpl-tupd { font-family: var(--n-mono); font-size: 9.5px; color: var(--n-faint); flex: none; white-space: nowrap; }
+
+  .tpl-empty { border: 1px dashed var(--n-hair2); border-radius: 5px; padding: 8px 10px; }
+  .tpl-eitem { font-size: 11.5px; color: var(--n-dim); margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tpl-elabel { font-family: var(--n-mono); font-size: 9.5px; color: var(--n-faint); letter-spacing: .04em; }
+  .tpl-none { color: var(--n-faint); font-style: italic; }
+  .tpl-ehold { font-size: 11px; color: var(--n-dim); line-height: 1.5; overflow-wrap: anywhere; }
+  .tpl-tag { font-family: var(--n-mono); font-size: 9.5px; padding: 1px 5px; border-radius: 3px; border: 1px solid; }
+  .tpl-tag.tp-prov { color: var(--n-sand); border-color: rgba(205,185,146,.45); }
+  .tpl-tag.tp-hold { color: var(--n-amber); border-color: rgba(226,165,90,.5); background: rgba(226,165,90,.12); }
+
+  .tpl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; font-size: 11.5px; color: var(--faint); }
+  .tpl-lgh { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; color: var(--faint); }
+  .tpl-legend .tpl-dot { vertical-align: -1px; margin-right: 3px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: nav-task-archive-fusion</div>
+<h1>kb.nav 关联区去重与任务档案步骤融合计划</h1>
+<p class="lede">本篇只回答：kb.nav 抽屉 / 控制台行内展开里「同一关联件重复出现 3 次、task 档案的步骤看不见」怎么修 —— 关联收成一张合并表（一件一行 + 角色徽标），task YAML 的步骤按统一组件融进同一处；附三份可交互模板（§08）供拍板抽屉版式。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-18-2043 · <b>doc-updated</b> 26-12-18-2101 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 两轮（2026-12-18，Q1-Q12 收口）· 用户口径「kb.nav 关联新版 task 档案显示优化」
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<h3>目标</h3>
+<ol>
+  <li><b>T1 一件一行。</b>抽屉与控制台行内展开里的关联，今天由三条独立取数拼成（认领链 / 反向引用 / 同专题），互认件在三段里重复出现；改成<b>并集 + 角色徽标</b>：一条关联件只出一行，行上挂它全部的角色（互认 / 我声明 / 声明我 / 同专题）。</li>
+  <li><b>T2 任务档案的步骤可读。</b>把 task YAML 机器区（steps / hold / steps_provisional / events 条数）带进 nav 数据层，按统一组件渲染：进度 x/y、每步 id·state·updated、evidence 截一行可展开、blocked 高亮、hold / 暂定徽标；<b>events 只显条数不展开</b>。</li>
+  <li><b>T3 三份可交互模板</b>（§08）供拍板抽屉方向：甲 合并关联表 / 乙 任务档案卡 / 丙 步骤轨；默认推荐乙。</li>
+</ol>
+<h3>不变量与底线</h3>
+<ul>
+  <li><b>I1 数据层只做加法。</b>只给 <code>collect_nav()</code> 的 task 条目加字段，不改 <code>gen_doc_map.collect()</code> 的键集合（守阵 <code>test_doc_map_collect_keys_unchanged</code> 钉住，它是 kb.check 闸门消费单点）。<code>refs / targets / see_targets</code> 原样保留。</li>
+  <li><b>I2 去重只发生在展示层。</b>认领链双向是闸门硬要求（<code>kb.docmap</code> 飘红判据），互认是常态不是缺陷 —— 不能靠拆链「消灭重复」。</li>
+  <li><b>I3 导航页既有红线照旧：</b>零外链 / 零 CDN、静态导出 <code>file://</code> 可用、dark 口径（<code>test_kb_nav_shell</code> 系列）。</li>
+  <li><b>I4 doc-see 相关边不进统一列表</b>（仍只画在关系图上，D13）。</li>
+  <li><b>I5 纯只读。</b>不新增写操作；展开 / 折叠 / 高亮只存会话态（内存），不落 localStorage。</li>
+  <li><b>I6 同一逻辑一份。</b>抽屉与控制台共用 <code>relModel()</code>（合并）与 <code>stepsBlock()</code>（步骤）两个渲染函数，不留两套口径。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<h3>2.1 同一件关联出现三次</h3>
+<p>抽屉 <code>renderDrawer()</code> 的三段各自独立取数（<code>.agents/skills/memory-bank/scripts/nav_page.html</code>）：</p>
+<ul>
+  <li><code>L1656</code> <code>sameTopic</code> = 同 topic（<code>topic || NO_KEY</code>）的其它件；</li>
+  <li><code>L1659-1661</code> <code>targets</code> / <code>fwd</code>（认领链 = 我的 doc-refs 解析结果）；</li>
+  <li><code>L1662</code> <code>rev</code> = 全表扫 targets 反指本件的件；<code>L1663</code> <code>revExt</code> 库外件反查；</li>
+  <li>三段分别渲染在 <code>L1701</code>「认领链 · 声明的引用」/ <code>L1706</code>「反向引用 · 谁声明了本件」/ <code>L1711</code>「同专题件」。</li>
+</ul>
+<p>互认对（A 声明 B 且 B 声明 A）必同时命中「认领链」与「反向引用」；task YAML 与它的 plan 同 topic（<code>kb.new plan</code> 默认伴生 task、key=topic）→ 再命中「同专题件」。用户复现：看 <code>plans/26-12-17-0154-plan-test-selection-coverage.html</code> 抽屉，三段全列出同一份 <code>tasks/26-12-17-0154-test-selection-coverage.yaml</code>。</p>
+<p>实测（2026-12-18 用 <code>collect_nav()</code> 现算，<b>写入本计划前</b>、不含本计划新档与伴随 task）：全库 1757 件、2113 条 ok 引用，互认对 1056 对。按 (当前件, 关联件) 有序对计：<b>三段全中 938 对，至少两段 2112 对</b> —— 结构性问题，不是 task 专属。</p>
+<p>控制台 <code>refLines()</code>（<code>L1925-1937</code>）同样「认领链 · 声明引用」+「反向引用」两段独立取数 → 互认件双显（控制台没有同专题段）。另，同专题超过 14 条只给一行灰字「… 其余 n 件」（<code>L1714</code>），点不开。</p>
+
+<h3>2.2 task 步骤看不见</h3>
+<p><code>nav_data.collect_nav()</code> 只产出 <code>targets</code> / <code>see_targets</code> / <code>ext</code> 三类关联字段（模块 docstring L9-27），不读 task YAML；<code>nav_page.html</code> 对 task 也无步骤渲染。而机器区早就有数据（<code>task_yaml.SCHEMA_FIELDS</code>：<code>steps[{id,state,evidence,updated}] / events / hold / steps_provisional</code>）。</p>
+<p>数据面（写入前 108 份 YAML task 实测，不含本计划新档）：步数<b>均值 2.6 / 中位 1 / 最多 11</b>（0 步 32 份、1 步 30 份、≥4 步 43 份、≥6 步 19 份）；每步 evidence 均 160 字、<b>最长 1631</b>；events 均 6.5 条、<b>最多 36</b>；hold 非空 1 份；<code>steps_provisional</code> 27 份。长度分布决定两条口径：evidence 必须<b>截断 + 可展开</b>，events <b>只显条数</b>。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>3.1 数据层：<code>nav_data.py</code> 加法 enrich（仅 task YAML）</h3>
+<table>
+<tr><th>字段</th><th>型</th><th>来源</th><th>说明</th></tr>
+<tr><td><code>task-steps</code></td><td><code>list[{id,state,updated,evidence}]</code></td><td><code>task_yaml.read_lenient</code></td><td>evidence 原文整存（全库 ~4.5 万字）；顺序 = 档案里的 steps 顺序</td></tr>
+<tr><td><code>task-hold</code></td><td><code>str</code></td><td><code>hold</code></td><td>空串 = 无 hold</td></tr>
+<tr><td><code>task-provisional</code></td><td><code>bool</code></td><td><code>steps_provisional</code></td><td>暂定标记</td></tr>
+<tr><td><code>task-events</code></td><td><code>int</code></td><td><code>len(events)</code></td><td>只传条数，不传内容</td></tr>
+</table>
+<ul>
+  <li>条件：<code>form == "task"</code> 且 <code>link</code> 以 <code>.yaml</code> 结尾；读失败（坏 YAML）→ <code>read_lenient</code> 返缺省、字段缺省不抛，不改 <code>collect</code> 的 problems。</li>
+  <li><code>.md</code> 旧档（446 份）没有机器区 → 不带这些字段 → 不渲染步骤区（D14）。</li>
+  <li>体积：<code>collect_nav()</code> JSON 现 1.56 MB；四字段全量约 +58 KB（写入前 108 份口径：279 步 / 44,642 字 evidence）。30s 轮询 1 次可接受；evidence 留全文是为了展开不再发第二次请求。</li>
+</ul>
+
+<h3>3.2 展示层合并模型 <code>relModel(i)</code>（前端单点）</h3>
+<ul>
+  <li><b>角色来源</b>（沿用现状三路取数，只改「怎么合」）：我声明 ← <code>i.targets</code> 的 ok 目标 + 非 ok（ext / repo / basename / dead 照旧各态渲染，仍一件一行）；声明我 ← 全表 targets 反指 + <code>DATA.ext</code> 反查；同专题 ← 同 topic 其它件；<b>互认 = 我声明 ∧ 声明我</b>（同一 link 合成一行，徽标「互认」）。</li>
+  <li><b>排序</b>：第一键 = 角色层（互认 → 我声明 → 声明我 → 同专题）；第二键 = 形态序（issue → plan → report → task，同 <code>FORM_ORD</code>）；第三键 = stamp 倒序（现状口径）。ext / dead 随它的声明角色同行（层内按形态序）。</li>
+  <li><b>徽标</b>：一件挂它<b>全部</b>的角色章；行左色条取最强角色（互认 cyan 满色、我声明 cyan、声明我 amber、同专题灰）；库外件 / 失效件行内标题降 faint。</li>
+  <li><b>计数</b>：段头一行「关联 (N)」，N = 并集独立件数（含 ext / dead）；不再分三段计数。</li>
+  <li><b>同专题组上限</b>：无更强角色的同专题件显示 14 条 + 按钮「同专题还有 n 件 · 展开」（就地展开 / 收起）；认领类不设上限（互认 / 单向本来就少）。</li>
+  <li><b>空态</b>：无任何关联 → 一行「无关联」。</li>
+</ul>
+
+<h3>3.3 步骤组件 <code>stepsBlock()</code>（抽屉 / 控制台共用）</h3>
+<ul>
+  <li><b>进度行</b>：「步骤 done/total」+ 分段进度条（每步一格：done 绿 / blocked 琥珀 / open 灰）+ 计数 <code>done n · blocked n · open n</code>。</li>
+  <li><b>步骤行</b>：状态点 + id（mono）+ state 字 + updated（<code>MM-DD HH:MM</code>）。</li>
+  <li><b>evidence</b>：<code>done</code> → 一行截 ~60 字（超出加 …），点整行原地展开全文 / 再点收起；<code>blocked</code> → evidence 就是阻塞原因，琥珀高亮一行，同样可点展开；<code>open</code> → 通常无 evidence，只显 id · state · updated。evidence 必须 <code>esc()</code>。</li>
+  <li><b>hold 非空</b> → 徽标「暂停」+ hold 一行（截断可展开）；<b>steps_provisional</b> → 徽标「暂定」。</li>
+  <li><b>events</b> → 底部一行「流水 N 条」（不展开、不跳转）。</li>
+  <li><b>0 步</b> → 一行「未定义步骤」（不画进度条）；1 步 → 正常 <code>1/1</code>。<b>下一步</b> = 第一条 state ≠ done 的 step（blocked 也算未完成）。</li>
+</ul>
+
+<h3>3.4 落点</h3>
+<table>
+<tr><th>位置</th><th>改什么</th><th>判定</th></tr>
+<tr><td>抽屉 <code>renderDrawer()</code></td><td>三段并一段合并（<code>relModel</code> + 徽标）；任务步骤区按 §08 三向之一（待 P1）</td><td><span class="good">改</span></td></tr>
+<tr><td>看 task YAML 自身</td><td>同一组件：看 plan 时的任务档案卡 ↔ 看档案时的「本件档案 / 步骤 / 步骤轨」</td><td><span class="good">改</span></td></tr>
+<tr><td>控制台 <code>refLines()</code></td><td>同口径合并 + 徽标 + 任务档案行带步骤折叠（同一 <code>stepsBlock</code>）</td><td><span class="good">改</span></td></tr>
+<tr><td>台账表行 / 卡片墙 / 关系图</td><td>不动（D4）</td><td><span class="wr">不动</span></td></tr>
+<tr><td>台账筛选 / 统计 / 多选 / 置顶</td><td>不动</td><td><span class="wr">不动</span></td></tr>
+</table>
+<p>展开态（evidence 展开集、同专题展开、档案行展开、行高亮）存会话态 <code>S</code>（内存），抽屉 30s 轮询重挂后保留；不落 localStorage。doc-see 不进统一列表（D13）。共同项先定稿，UI 方向等 P1 拍板（D7）。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>task 机器档案 key=<code>nav-task-archive-fusion</code>（<code>memory-bank/tasks/26-12-18-2043-nav-task-archive-fusion.yaml</code>）已登记 5 步；每步完成走 <code>kb.step --evidence</code>，计划 / task 自动级联。</p>
+<table>
+<tr><th>步骤</th><th>做什么</th><th>验收（判据）</th></tr>
+<tr><td><code>s0-templates</code><br><span class="tag">本轮 · 已做</span></td><td>计划立档（<code>kb.new plan</code>，含伴随 task YAML 5 步）；§08 三向模板内嵌；grilling 两轮拍板 D1-D14；待拍板 P1 留口</td><td>模板三页签能切、能切当前件、点步骤展/收证据、点关联行高亮；<code>check_html</code> L1+L2 绿；<code>kb.check</code> 绿；无 SLOT 残留</td></tr>
+<tr><td><code>s1-data</code></td><td><code>nav_data</code> 加 4 字段（仅 task YAML）；<code>tests/unit/test_kb_nav_data.py</code> 新增用例</td><td>带 steps 的 task YAML → 字段形状对；坏 YAML → 字段缺省且不炸；<code>.md</code> 旧档无字段；<code>test_doc_map_collect_keys_unchanged</code> 仍绿；定向 pytest 绿</td></tr>
+<tr><td><code>s2-render</code></td><td><code>relModel()</code> 合并 + 徽标 + 排序 + 同专题展开；<code>stepsBlock()</code>；抽屉三段并一段；<code>refLines()</code> 同口径；按 P1 落地所选模板（默认乙）</td><td>互认对在抽屉与行内只出一行（双徽标）；同专题 14 条折叠可展开；步骤可见、可展证据；<code>test_kb_nav_shell</code> / <code>test_kb_nav_interaction</code> 全绿</td></tr>
+<tr><td><code>s3-guards</code></td><td>守阵：合并后无重复（桩库造互认 pair → 渲染结果 1 行）；三段旧文案不回归；步骤字段 / 空态 / hold / 暂定 / 转义；展开态保留（S 带 evidence 展开 / 同专题展开后二次 <code>renderDrawer</code>，展开态仍在）；§08 内嵌模板静态钩子（三个 <code>data-tpl</code> 页签、抽屉容器、<code>data-act</code> 钩子在位）</td><td>新守卫在旧实现上红、新实现上绿（红绿双验）；<code>kb.check</code> 绿；定向 pytest 绿</td></tr>
+<tr><td><code>s4-review</code></td><td>只读 code-review 子代理复核 + 收口：证据回填、<code>kb.wrap</code> 记账、翻状态</td><td><code>kb.state --check</code> 绿；计划与 task 状态一致（末步 done → Done）</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<table>
+<tr><th>编号</th><th>问题</th><th>默认（推荐）</th><th>备选</th></tr>
+<tr><td><b>P1</b></td><td>抽屉里任务步骤用哪版版式（§08 三页签可点）</td><td><b>乙 · 任务档案卡</b>：抽屉顶部一张卡装进度条 + 下一步 + 步骤清单；看档案自身时叫「本件档案」</td><td>甲 · 合并关联表（步骤挂档案行内，改动最小）<br>丙 · 步骤轨（纵向时间轨，点节点看证据）</td></tr>
+</table>
+<p>P1 只影响 s2-render 的最外一层 UI：<code>relModel</code> / <code>stepsBlock</code> / 数据层 / 控制台口径与模板无关，可先做。拍板后把本节结论迁 §06（D15）。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>结论</th><th>日期</th></tr>
+<tr><td>D1</td><td>去重口径：一段合并、一件一行、全量角色徽标（互认 / 我声明 / 声明我 / 同专题）—— 修结构性问题，不做 task 特判</td><td>2026-12-18</td></tr>
+<tr><td>D2</td><td>模板三向：甲 合并关联表 / 乙 任务档案卡 / 丙 步骤轨</td><td>2026-12-18</td></tr>
+<tr><td>D3</td><td>步骤块：进度 x/y + 每步 id·state·updated + evidence 截一行可展开 + hold / 暂定徽标 + blocked 高亮；events 只显条数</td><td>2026-12-18</td></tr>
+<tr><td>D4</td><td>落点：台账抽屉（看 plan/issue 与看 task 自身，双向）＋ 控制台行内展开；台账行 / 卡片墙 / 关系图不动</td><td>2026-12-18</td></tr>
+<tr><td>D5</td><td>三模板内嵌计划 HTML 正文（§08）：同文档内联 style+script，类名 <code>.tpl-*</code> 隔离，零外链</td><td>2026-12-18</td></tr>
+<tr><td>D6</td><td>本轮只出计划 + 模板、不动实现代码；走 <code>kb.new plan</code> 正式立档（含 task YAML）</td><td>2026-12-18</td></tr>
+<tr><td>D7</td><td>模板是「三选一」：共同项先定稿，UI 待 P1 拍板；默认推荐乙</td><td>2026-12-18</td></tr>
+<tr><td>D8</td><td>合并表排序 / 徽标 / 色条：认领类（互认 → 我声明 → 声明我）→ 同专题；组内形态序 + stamp 倒序；色条取最强角色；ext 一件一行；doc-see 不并入</td><td>2026-12-18</td></tr>
+<tr><td>D9</td><td>同专题 14 条上限 + 「同专题还有 n 件 · 展开」就地展开 / 收起；认领类不设限</td><td>2026-12-18</td></tr>
+<tr><td>D10</td><td>空态 / 1 步 / hold：0 步「未定义步骤」不画进度条；1 步照常；hold 徽标 + 文字；暂定徽标</td><td>2026-12-18</td></tr>
+<tr><td>D11</td><td>控制台与抽屉同口径共用渲染（<code>relModel</code> / <code>stepsBlock</code>）</td><td>2026-12-18</td></tr>
+<tr><td>D12</td><td>示例数据用更复杂一套：真实 8 步（3 done / 1 blocked / 4 open，27 events）+ 合成补充 22 件并集 / 16 条同专题尾巴 / ext / dead</td><td>2026-12-18</td></tr>
+<tr><td>D13</td><td>doc-see 相关边本轮不进统一列表（保持只在关系图）</td><td>2026-12-18</td></tr>
+<tr><td>D14</td><td><code>.md</code> 旧档无机器区 → 不渲染步骤区（只 YAML 档案有步骤）；派生默认，随方案落定</td><td>2026-12-18</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险 / 触发</th><th>处置</th></tr>
+<tr><td>30s 轮询重挂抽屉冲掉展开态（evidence 展开 / 同专题展开 / 行高亮）</td><td>展开集进会话态 <code>S</code>（内存），<code>renderDrawer</code> 重挂时读回；不落 localStorage（轮询不洗用户偏好）</td></tr>
+<tr><td>同专题大户撑长列表：最大 78 条（专题 <code>dup-code-audit</code> 79 件）</td><td>同专题组 14 条上限 + 「还有 n 件 · 展开」；段头计数用全量真值 N（不是可见条数）</td></tr>
+<tr><td>evidence 超长（最长 1631 字）或含 <code>&lt;</code> <code>&gt;</code> 等</td><td>默认截 60 字 + <code>esc()</code>；展开 / 收起重渲染但保留 <code>scrollTop</code></td></tr>
+<tr><td>轮询 payload 变大</td><td>+58 KB / 次（基线 1.56 MB）可接受；events 只传条数不传内容</td></tr>
+<tr><td>坏 YAML 或 <code>.yaml</code> 无 steps：<code>read_lenient</code> 返缺省</td><td>字段缺省 → 「未定义步骤」；不抛不改 <code>collect</code>；<code>.md</code> 旧档不渲染步骤区</td></tr>
+<tr><td>合并逻辑出现两套口径（抽屉 / 控制台漂移）</td><td>单点 <code>relModel()</code> / <code>stepsBlock()</code>，两处都只调它；守阵断言两处引用同一函数名</td></tr>
+<tr><td>模板内联脚本污染计划页（全局变量 / 类名）</td><td>IIFE 包裹、类名 <code>.tpl-*</code> 前缀、零外链（模板 <code>file://</code> 可用）</td></tr>
+</table>
+
+<h2><span class="no">§08</span>设计模板（三向对照 · 可点）</h2>
+<p>三份模板用同一套示例数据、同一个 420px 抽屉，只换抽屉里「步骤 + 关联」的版式。可点：页签、当前件（看计划 / 看档案）、点步骤行展/收证据、点关联行高亮。示例数据：本件 = <code>26-12-07-1911-plan-webui-traffic-store-seam.html</code>（Superseded）；绑定档案 = <code>26-12-07-1911-webui-traffic-store-seam.yaml</code>，8 步取自这份真实档案（3 done / 1 blocked / 4 open，events 27 条；evidence 原样、按 60 字截短）；关联件 22 件为<b>合成演示</b>（同专题 20 件 / 尾巴 16 件 → 显示 14 + 「还有 2 件」，含 1 库外件、1 失效引用），只为演示徽标与折叠，不代表库内真值。</p>
+
+<div class="tpl" id="tpl">
+  <div class="tpl-bar">
+    <div class="tpl-tabs" role="tablist" aria-label="设计模板页签">
+      <button type="button" class="tpl-tab" data-tpl="a" role="tab">甲 · 合并关联表</button>
+      <button type="button" class="tpl-tab is-on" data-tpl="b" role="tab">乙 · 任务档案卡<em>推荐</em></button>
+      <button type="button" class="tpl-tab" data-tpl="c" role="tab">丙 · 步骤轨</button>
+    </div>
+    <div class="tpl-ctx">
+      <span class="tpl-ctxlab">当前件</span>
+      <button type="button" class="tpl-ctxbtn is-on" data-ctx="plan">看计划</button>
+      <button type="button" class="tpl-ctxbtn" data-ctx="task">看档案</button>
+    </div>
+  </div>
+  <p class="tpl-tip">可点：页签切模板 · 「看计划 / 看档案」切当前件 · 点步骤行展/收证据 · 点关联行高亮（样例不下钻）</p>
+  <div class="tpl-stage">
+    <div class="tpl-side" id="tplSide"></div>
+    <div class="tpl-drawer" id="tplDrawer" role="tabpanel"></div>
+  </div>
+  <div class="tpl-legend">
+    <span class="tpl-lgh">角色徽标</span>
+    <span><i class="tpl-b b-mutual">互认</i> 我声明 + 声明我（双向一致）</span>
+    <span><i class="tpl-b b-fwd">我声明</i> 本件 doc-refs 指向它</span>
+    <span><i class="tpl-b b-rev">声明我</i> 它的 doc-refs 指向本件</span>
+    <span><i class="tpl-b b-same">同专题</i> 同一 doc-topic</span>
+    <span class="tpl-lgh">步骤状态</span>
+    <span><i class="tpl-dot st-done"></i>done</span>
+    <span><i class="tpl-dot st-blocked"></i>blocked</span>
+    <span><i class="tpl-dot st-open"></i>open</span>
+    <span class="tpl-lgh">进度条</span>
+    <span>每步一格：done 绿 · blocked 琥珀 · open 灰</span>
+  </div>
+</div>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-18-2043</span> 初版：grilling 两轮（Q1-Q12 收口）→ D1-D14；§08 三份可交互模板内嵌；待拍板 P1。</li>
+</ul>
+
+</div>
+<script>
+(function () {
+  "use strict";
+  var root = document.getElementById("tpl");
+  if (!root) return;
+  var S = { tab: "b", ctx: "plan", ev: {}, same: false, inline: false, sel: "" };
+
+  /* 示例：8 步来自真实 task YAML (26-12-07-1911-webui-traffic-store-seam)，evidence 原样 */
+  var STEPS = [
+    { id: "s1-store-contract", state: "done", upd: "12-07 19:54", ev: "新建 qb_traffic_store.js 快照契约+commit/subscribe+不可变快照; 四皮肤 index.html 引用 store 在 chart 前; test_traffic_seam_s2_fold_parity 4 passed, wiring 3 passed" },
+    { id: "s2-store-migrate", state: "blocked", upd: "12-07 19:54", ev: "S2 拆为 S2a-d 四小批; S2a 摄取纯函数已迁入(-127 chart), 余折叠/对账/y档待后续批" },
+    { id: "s3-beat-single", state: "open", upd: "12-07 19:11", ev: "" },
+    { id: "s4-reentry", state: "open", upd: "12-07 19:11", ev: "" },
+    { id: "s5-fx-derived", state: "open", upd: "12-07 19:11", ev: "" },
+    { id: "s6-guards-static", state: "open", upd: "12-07 19:11", ev: "" },
+    { id: "s7-e2e", state: "done", upd: "12-08 09:52", ev: "新增 tests/e2e/traffic-store-seam.spec.mjs 三案本地 Playwright 全绿: 同拍一次渲染/同 seq 静默拍零重复渲染/hidden 落袋零渲染+回场一次 rewin; 真机判据四症状归档 plans/26-12-07-1911 §08, 标注实施批未豁免待真机执行" },
+    { id: "s8-wrap", state: "done", upd: "12-08 09:52", ev: "kb.pit recur 三条各 count=1(含未命中原因); 事实回写 README.md + conventions/webui.md + attachments/webui-traffic-beat.md; 单测 fold parity 4 passed/contract 2 passed, kb.check 与 kb.docmap 全绿, 全绿措辞见 kb.baseline 不抄数字" }
+  ];
+  var TASK = { key: "webui-traffic-store-seam", status: "In Progress", events: 27 };
+
+  /* 示例关联名单（合成演示；名字除本件/档案/plan/报告外均为虚构） */
+  var DOCS = {
+    t:   { form: "task",   title: "webui-traffic-store-seam", stamp: "26-12-07-1911", status: "In Progress" },
+    a:   { form: "plan",   title: "WEBUI 流量图读写分离: 独立快照层 + 单一拍源 + 回场一次切换", stamp: "26-12-07-1911", status: "Superseded" },
+    r:   { form: "report", title: "流量 store 接缝验证: 同拍一次渲染 + 回场一次 rewin", stamp: "26-12-08-1014", status: "Done" },
+    i1:  { form: "issue",  title: "流量图 1m X 轴两拍抖动", stamp: "26-11-28-1042", status: "Done" },
+    i2:  { form: "issue",  title: "流量图同拍重复绘制", stamp: "26-12-03-1420", status: "Done" },
+    ext: { form: "ext",    title: "testing/baselines/26-12-08-1014-baseline-traffic-store.txt", stamp: "", status: "" },
+    dead:{ form: "dead",   title: "plans/26-10-05-1015-plan-traffic-agg-live-buckets.html", stamp: "", status: "" },
+    s01: { form: "issue",  title: "流量图间隙区闪烁", stamp: "26-11-21-0930", status: "Done" },
+    s02: { form: "issue",  title: "流量聚合桶边界用例 flaky", stamp: "26-11-24-1620", status: "Done" },
+    s03: { form: "issue",  title: "流量悬停读数条", stamp: "26-12-05-1108", status: "Done" },
+    s04: { form: "issue",  title: "流量图 Y 轴单位换行", stamp: "26-12-06-0302", status: "Done" },
+    s05: { form: "plan",   title: "流量聚合实时桶计划", stamp: "26-11-19-1740", status: "Superseded" },
+    s06: { form: "plan",   title: "流量悬停图层计划", stamp: "26-12-01-1015", status: "Superseded" },
+    s07: { form: "plan",   title: "流量接缝验收计划", stamp: "26-12-02-1400", status: "Superseded" },
+    s08: { form: "report", title: "流量 visible beat 验收报告", stamp: "26-12-09-1902", status: "Done" },
+    s09: { form: "issue",  title: "流量回场缺口", stamp: "26-12-10-0830", status: "Done" },
+    s10: { form: "issue",  title: "流量接缝 e2e flaky", stamp: "26-12-11-1415", status: "Done" },
+    s11: { form: "report", title: "流量 store 接缝基准报告", stamp: "26-12-12-0950", status: "Done" },
+    s12: { form: "issue",  title: "流量接缝文档范围", stamp: "26-12-12-1730", status: "Done" },
+    s13: { form: "issue",  title: "流量接缝收尾记账", stamp: "26-12-15-1010", status: "Done" },
+    s14: { form: "issue",  title: "流量聚合口径对齐", stamp: "26-12-16-0905", status: "Done" },
+    s15: { form: "issue",  title: "流量图回归用例", stamp: "26-12-17-0620", status: "Done" },
+    s16: { form: "report", title: "流量 store 回归报告", stamp: "26-12-17-1825", status: "Done" }
+  };
+  var SAME16 = ["s01", "s02", "s03", "s04", "s05", "s06", "s07", "s08", "s09", "s10", "s11", "s12", "s13", "s14", "s15", "s16"];
+  var REL = {
+    plan: [["r", ["mutual", "same"]], ["t", ["mutual", "same"]], ["i2", ["fwd", "same"]], ["ext", ["fwd"]], ["dead", ["fwd"]], ["i1", ["rev", "same"]]],
+    task: [["r", ["mutual", "same"]], ["a", ["mutual", "same"]], ["i2", ["fwd", "same"]], ["ext", ["fwd"]], ["dead", ["fwd"]], ["i1", ["rev", "same"]]]
+  };
+  SAME16.forEach(function (id) { REL.plan.push([id, ["same"]]); REL.task.push([id, ["same"]]); });
+
+  var HEAD = {
+    plan: { form: "plan", cls: "st-sup", title: "WEBUI 流量图读写分离: 独立快照层 + 单一拍源 + 回场一次切换", stamp: "26-12-07-1911", status: "Superseded", topic: "webui-traffic-store-seam" },
+    task: { form: "task", cls: "st-ip", title: "webui-traffic-store-seam", stamp: "26-12-07-1911", status: "In Progress", topic: "webui-traffic-store-seam" }
+  };
+  var ROLE_LABEL = { mutual: "互认", fwd: "我声明", rev: "声明我", same: "同专题" };
+  var TIER = { mutual: 0, fwd: 1, rev: 2, same: 3 };
+  var FORM_ORD = { issue: 0, plan: 1, report: 2, task: 3, ext: 4, dead: 5 };
+  var FORM_CN = { issue: "issue", plan: "计划", report: "报告", task: "档案", ext: "库外件", dead: "失效" };
+
+  var INFO = {
+    a: {
+      h: "甲 · 合并关联表",
+      p: "只做去重合并，不动抽屉结构。步骤挂在任务档案那一行里：行上有「步骤 3/8」小进度条与展开箭头，点开在原位展开步骤清单；看档案自身时，顶部出一块同样的步骤。",
+      li: ["改动量最小：一个合并函数 + 一个可展开的档案行", "代价：步骤藏在行里，靠小进度条提示发现", "8 步全展开时列表被撑长", "适合：要最小改动、能接受步骤在列表里"]
+    },
+    b: {
+      h: "乙 · 任务档案卡（推荐）",
+      p: "抽屉顶部把绑定到的任务档案升格成一张卡：状态、进度条、下一步、步骤清单、流水条数都在卡里；看档案自身时这张卡叫「本件档案」。关联列表只留纯合并去重。",
+      li: ["进度与下一步第一眼可见，步骤不藏", "绑定面：72 件 plan/issue 各绑唯一 YAML 档案（plan 43 / issue 29）；没绑的不出卡", "卡片与关联列表各占一段，抽屉垂直占用较大", "推荐理由：中位步数 1、均值 2.6 —— 卡片体量刚好"]
+    },
+    c: {
+      h: "丙 · 步骤轨",
+      p: "步骤做成纵向时间轨：节点按状态着色（done 实心绿 / blocked 琥珀 / open 空心），点节点展开该步证据；轨头有分段进度条与计数。关联列表只留合并去重。",
+      li: ["流程感最强，状态一眼扫完", "1–3 步的档案（中位 1 步）上轨道显得偏重", "8 步 + 证据展开时纵向很长", "适合：步数多的档案（≥6 步 19 份）"]
+    }
+  };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function tierOf(roles) {
+    var t = roleTop(roles).t;
+    return t;
+  }
+  function roleTop(roles) {
+    var best = "same";
+    roles.forEach(function (r) { if (TIER[r] < TIER[best]) best = r; });
+    return { t: TIER[best], r: best };
+  }
+  function evShort(t) { return t.length > 60 ? t.slice(0, 60) + "…" : t; }
+  function counts() {
+    var c = { done: 0, blocked: 0, open: 0 };
+    STEPS.forEach(function (s) { c[s.state] = (c[s.state] || 0) + 1; });
+    return c;
+  }
+  function progressHTML() {
+    var c = counts();
+    var segs = STEPS.map(function (s) { return '<i class="sg-' + s.state + '"></i>'; }).join("");
+    return '<div class="tpl-prog"><span class="tpl-progtxt">步骤 <b>' + c.done + "</b>/" + STEPS.length + '</span>' +
+      '<span class="tpl-progbar">' + segs + '</span><span class="tpl-progcnt">done ' + c.done + " · blocked " + c.blocked + " · open " + c.open + "</span></div>";
+  }
+  function miniProgress() {
+    var c = counts();
+    var segs = STEPS.map(function (s) { return '<i class="sg-' + s.state + '"></i>'; }).join("");
+    return '<span class="tpl-progmini"><span class="tpl-progbar">' + segs + "</span>步骤 " + c.done + "/" + STEPS.length + "</span>";
+  }
+  function stepRowHTML(s) {
+    var open = !!S.ev[s.id];
+    var has = !!s.ev;
+    var longEv = has && s.ev.length > 60;
+    var ev = has
+      ? '<div class="tpl-ev">' + esc(open ? s.ev : evShort(s.ev)) + (longEv ? ' <span class="tpl-morelnk">' + (open ? "收起" : "展开") + "</span>" : "") + "</div>"
+      : "";
+    return '<li class="tpl-step st-' + s.state + (open ? " is-open" : "") + '" data-sid="' + esc(s.id) + '"' + (has ? ' data-ev="1"' : "") + ">" +
+      '<div class="tpl-srow"><i class="tpl-dot"></i><span class="tpl-sid">' + esc(s.id) + '</span><span class="tpl-sst st-' + s.state + '">' + s.state + '</span><span class="tpl-supd">' + esc(s.upd) + "</span></div>" + ev + "</li>";
+  }
+  function steplistHTML() {
+    return '<ol class="tpl-steplist">' + STEPS.map(stepRowHTML).join("") + "</ol>";
+  }
+  function flowHTML() {
+    return '<div class="tpl-flow">流水 ' + TASK.events + " 条 · 只显条数不展开</div>";
+  }
+  function stepsBlockHTML() {
+    return '<div class="tpl-steps">' + progressHTML() + steplistHTML() + flowHTML() + "</div>";
+  }
+  function nextStep() {
+    for (var k = 0; k < STEPS.length; k++) { if (STEPS[k].state !== "done") return STEPS[k]; }
+    return null;
+  }
+  function taskCardHTML() {
+    var nx = nextStep();
+    var nxline = nx
+      ? "下一步 <b>" + esc(nx.id) + '</b> · <span class="tpl-sst st-' + nx.state + '">' + nx.state + "</span>"
+      : "全部步骤完成";
+    return '<div class="tpl-card"><div class="tpl-cardhead"><span class="tpl-kicker">TASK ARCHIVE</span><span class="tpl-key">' + esc(TASK.key) +
+      '</span><span class="tpl-chip st-ip">' + esc(TASK.status) + "</span></div>" + progressHTML() +
+      '<div class="tpl-next">' + nxline + "</div>" + steplistHTML() + flowHTML() + "</div>";
+  }
+  function trackHTML() {
+    var items = STEPS.map(function (s) {
+      var open = !!S.ev[s.id];
+      var has = !!s.ev;
+      var longEv = has && s.ev.length > 60;
+      var ev = has
+        ? '<div class="tpl-tev">' + esc(open ? s.ev : evShort(s.ev)) + (longEv ? ' <span class="tpl-morelnk">' + (open ? "收起" : "展开") + "</span>" : "") + "</div>"
+        : "";
+      return '<li class="tpl-tnode st-' + s.state + (open ? " is-open" : "") + '" data-sid="' + esc(s.id) + '"' + (has ? ' data-ev="1"' : "") + ">" +
+        '<span class="tpl-tdot"></span><div class="tpl-tbody"><div class="tpl-tline"><span class="tpl-tid">' + esc(s.id) +
+        '</span><span class="tpl-sst st-' + s.state + '">' + s.state + '</span><span class="tpl-tupd">' + esc(s.upd) + "</span></div>" + ev + "</div></li>";
+    }).join("");
+    return '<div class="tpl-trackwrap">' + progressHTML() + '<ol class="tpl-track">' + items + "</ol>" + flowHTML() + "</div>";
+  }
+
+  function model(ctx) {
+    var rows = REL[ctx].map(function (p) { return { k: p[0], d: DOCS[p[0]], roles: p[1] }; });
+    rows.forEach(function (r) { r.tier = tierOf(r.roles); });
+    rows.sort(function (x, y) {
+      return x.tier - y.tier || (FORM_ORD[x.d.form] - FORM_ORD[y.d.form]) || String(y.d.stamp || "").localeCompare(String(x.d.stamp || ""));
+    });
+    return rows;
+  }
+
+  function relRowHTML(r, inlineMode) {
+    var d = r.d;
+    var top = roleTop(r.roles).r;
+    var badges = r.roles.slice().sort(function (a, b) { return TIER[a] - TIER[b]; }).map(function (x) {
+      return '<i class="tpl-b b-' + x + '">' + ROLE_LABEL[x] + "</i>";
+    }).join("");
+    var meta = d.form === "dead" ? "引用失效（原文路径找不到）" : d.form === "ext" ? "库内 · 非台账件" : esc(d.stamp) + " · " + esc(d.status || "");
+    var cls = "tpl-rel t-" + top + (d.form === "ext" ? " is-ext" : "") + (d.form === "dead" ? " is-dead" : "") + (S.sel === r.k ? " is-sel" : "");
+    var head = '<div class="tpl-r1"><span class="tpl-fc fc-' + d.form + '">' + FORM_CN[d.form] + '</span><span class="tpl-rt">' + esc(d.title) + "</span>" + badges + "</div>";
+    if (inlineMode) {
+      return '<div class="' + cls + '" data-act="inline" data-key="' + r.k + '">' + head +
+        '<div class="tpl-r2">' + meta + " " + miniProgress() + (S.inline ? " ▴" : " ▾") + "</div></div>" +
+        (S.inline ? '<div class="tpl-inline">' + stepsBlockHTML() + "</div>" : "");
+    }
+    return '<div class="' + cls + '" data-act="sel" data-key="' + r.k + '">' + head + '<div class="tpl-r2">' + meta + "</div></div>";
+  }
+
+  function relListHTML(ctx, inlineOpt) {
+    var rows = model(ctx);
+    var sameRows = rows.filter(function (r) { return r.tier === 3; });
+    var claimRows = rows.filter(function (r) { return r.tier !== 3; });
+    var visSame = S.same ? sameRows : sameRows.slice(0, 14);
+    var html = "";
+    claimRows.forEach(function (r) { html += relRowHTML(r, !!inlineOpt && r.d.form === "task"); });
+    visSame.forEach(function (r) { html += relRowHTML(r, false); });
+    if (sameRows.length > 14) {
+      html += '<button type="button" class="tpl-more" data-act="same">' +
+        (S.same ? "收起同专题" : "同专题还有 " + (sameRows.length - 14) + " 件 · 展开") + "</button>";
+    }
+    return '<div class="tpl-dsec"><div class="tpl-dlabel">关联 (' + rows.length + ")</div>" + html + "</div>";
+  }
+
+  function emptyHTML() {
+    return '<div class="tpl-dsec tpl-esec"><div class="tpl-dlabel">空态样本 · 同组件（非本件）</div>' +
+      '<div class="tpl-empty">' +
+      '<div class="tpl-eitem"><span class="tpl-elabel">档案 A · 0 步</span><span class="tpl-none">未定义步骤</span></div>' +
+      '<div class="tpl-eitem"><span class="tpl-elabel">档案 B · 暂定 + 暂停</span></div>' +
+      '<div class="tpl-eitem"><span class="tpl-tag tp-prov">暂定</span><span class="tpl-tag tp-hold">暂停</span><span class="tpl-progtxt">步骤 1/1</span></div>' +
+      '<div class="tpl-ehold">hold: 共享 topic 5 条 issue: … 剩余 3 条 relocate bug 未修, 保持 In Progress, 全部修完再清 hold …</div>' +
+      "</div></div>";
+  }
+
+  function drawerHTML(tab, ctx) {
+    var h = HEAD[ctx];
+    var head = '<div class="tpl-dhead"><div class="tpl-dform"><span class="tpl-fc fc-' + h.form + '">' + FORM_CN[h.form] +
+      '</span><span class="tpl-chip ' + h.cls + '">' + esc(h.status) + '</span><span class="tpl-dstamp">' + esc(h.stamp) + "</span></div>" +
+      '<div class="tpl-dtitle">' + esc(h.title) + '</div><div class="tpl-dtopic">doc-topic: ' + esc(h.topic) +
+      " · 本样例只画受本次改动影响的段落（元数据 / 关系图略）</div></div>";
+    var body = "";
+    if (tab === "a") {
+      if (ctx === "task") body += '<div class="tpl-dsec"><div class="tpl-dlabel">步骤</div>' + stepsBlockHTML() + "</div>";
+      body += relListHTML(ctx, ctx === "plan");
+    } else if (tab === "b") {
+      body += '<div class="tpl-dsec"><div class="tpl-dlabel">' + (ctx === "plan" ? "任务档案 · 由 doc-refs 绑定" : "本件档案") + "</div>" + taskCardHTML() + "</div>";
+      body += relListHTML(ctx, false);
+    } else {
+      body += '<div class="tpl-dsec"><div class="tpl-dlabel">步骤轨 · ' +
+        (ctx === "plan" ? "任务档案 webui-traffic-store-seam（由 doc-refs 绑定）" : "本件档案 webui-traffic-store-seam") +
+        "</div>" + trackHTML() + "</div>";
+      body += relListHTML(ctx, false);
+    }
+    body += emptyHTML();
+    return head + '<div class="tpl-dbody">' + body + "</div>";
+  }
+
+  var drawerEl = document.getElementById("tplDrawer");
+  var sideEl = document.getElementById("tplSide");
+
+  function draw() {
+    root.querySelectorAll(".tpl-tab").forEach(function (b) { b.classList.toggle("is-on", b.getAttribute("data-tpl") === S.tab); });
+    root.querySelectorAll(".tpl-ctxbtn").forEach(function (b) { b.classList.toggle("is-on", b.getAttribute("data-ctx") === S.ctx); });
+    var prev = drawerEl.querySelector(".tpl-dbody");
+    var top = prev ? prev.scrollTop : 0;
+    drawerEl.innerHTML = drawerHTML(S.tab, S.ctx);
+    var nb = drawerEl.querySelector(".tpl-dbody");
+    if (nb) nb.scrollTop = top;
+    var inf = INFO[S.tab];
+    sideEl.innerHTML = '<div class="tpl-sideh">' + inf.h + '</div><p class="tpl-sidep">' + inf.p + '</p><ul class="tpl-sidelist">' +
+      inf.li.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>";
+  }
+
+  root.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var tab = t.closest(".tpl-tab");
+    if (tab) { S.tab = tab.getAttribute("data-tpl"); S.ev = {}; S.same = false; S.inline = false; S.sel = ""; draw(); return; }
+    var cb = t.closest(".tpl-ctxbtn");
+    if (cb) { S.ctx = cb.getAttribute("data-ctx"); S.ev = {}; S.same = false; S.inline = false; S.sel = ""; draw(); return; }
+    var step = t.closest(".tpl-step, .tpl-tnode");
+    if (step) {
+      if (step.getAttribute("data-ev") === "1") {
+        var sid = step.getAttribute("data-sid");
+        if (S.ev[sid]) { delete S.ev[sid]; } else { S.ev[sid] = 1; }
+        draw();
+      }
+      return;
+    }
+    var a = t.closest("[data-act]");
+    if (!a) return;
+    var act = a.getAttribute("data-act");
+    if (act === "same") { S.same = !S.same; }
+    else if (act === "inline") { S.inline = !S.inline; S.sel = S.inline ? a.getAttribute("data-key") : ""; }
+    else if (act === "sel") { S.sel = S.sel === a.getAttribute("data-key") ? "" : a.getAttribute("data-key"); }
+    draw();
+  });
+
+  draw();
+})();
+</script>
+</body>
+</html>

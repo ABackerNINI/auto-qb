@@ -1,0 +1,45 @@
+key: nav-task-archive-fusion
+topic: nav-task-archive-fusion
+plan: memory-bank/plans/26-12-18-2043-plan-nav-task-archive-fusion.html
+issues: []
+status: In Progress
+steps_provisional: false
+steps:
+- id: s0-templates
+  state: done
+  evidence: '计划 26-12-18-2043 立档 + §08 三向模板内嵌: check_html L1+L2 与 vnu --strict 零 error, kb.check 绿, kb.docmap 绿(主键/认领链/基数 OK); 模板 DOM 自检: 切页签/看计划↔看档案/甲档案行展 8 步/点步骤展证据/同专题 14+2 展开 22 行/丙轨节点展证据/关联行高亮 均生效; 待拍板 P1(甲/乙/丙 三选一, 默认乙)已列 §05'
+  updated: 2026-12-18 20:49
+- id: s1-data
+  state: open
+  evidence: ''
+  updated: 2026-12-18 20:43
+- id: s2-render
+  state: open
+  evidence: ''
+  updated: 2026-12-18 20:43
+- id: s3-guards
+  state: open
+  evidence: ''
+  updated: 2026-12-18 20:43
+- id: s4-review
+  state: open
+  evidence: ''
+  updated: 2026-12-18 20:43
+events:
+- time: 2026-12-18 20:49
+  command: kb.step
+  step: s0-templates
+  from: open
+  to: done
+- time: 2026-12-18 20:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'grilling 两轮收口 (D1-D14) 并落计划 26-12-18-2043: 关联去重合并口径 + task 步骤组件 + 三份可交互模板 (§08 内嵌) + s0-templates done'
+- time: 2026-12-18 21:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 正确性+测试缺口 r1 发现 6 条(过检 6/6, 引文逐字通过) -> 修复 5: F1(major) §02「≥4 步 41 份」算错→43 份; F2(minor) §02/§03.1 实测数加「写入本计划前, 不含本计划新档」口径; F3(minor) 甲 inline 点档案行也写 S.sel 随展开高亮; F5(minor) s3-guards 加内嵌模板静态钩子守卫; F6(minor) s3-guards 加展开态保留用例; F4(nit) ARIA 半套留痕; 发现×修复对照表: 引文 6/6 PASS · check_html L1+L2 绿 · kb.docmap 绿 · 自查闭合(增量 14 行≤100, 未修 blocker, 未触红线), 修 5/入池 0/检 6/6/轮 1, 基 fea48143a215, 派发 2'
+hold: ''
+checksum: 22be5be295b42b297fb77666a6bbb70eac667c4004dc4726692320d15efafe74
