@@ -31,6 +31,8 @@ import pytest
 
 import sidefx
 
+from helpers import unit_conftest as _loaded_unit_conftest
+
 # 临时根外的确定性落点(与 --basetemp 假红同族): 不在系统 temp / /tmp / /var/tmp 任一根下
 _OUTSIDE_TEMP = "C:/aqb-sidefx-probe-outside" if os.name == "nt" else "/aqb-sidefx-probe-outside"
 
@@ -120,7 +122,7 @@ def test_sidefx_unregistered_root_still_flagged(_restore_registered_roots):
     assert sidefx.is_violation(("SYMLINK", os.path.join(outside, "link")))
 
 
-def test_register_basetemp_wiring_and_hook_pin(_restore_registered_roots, capsys):
+def test_register_basetemp_wiring_and_hook_pin(_restore_registered_roots, capsys, request):
     """接线守阵(评审 F1): 原语单测照不到 conftest 的接线, 这里补上 —— 假 config 走一遍
     _register_basetemp, 并静态钉住 pytest_configure 必须保留该调用。
     """
@@ -128,7 +130,7 @@ def test_register_basetemp_wiring_and_hook_pin(_restore_registered_roots, capsys
     from pathlib import Path
     from types import SimpleNamespace
 
-    import conftest as unit_conftest
+    unit_conftest = _loaded_unit_conftest(request)
 
     fake = SimpleNamespace(option=SimpleNamespace(basetemp=None))
     unit_conftest._register_basetemp(fake)
@@ -159,9 +161,9 @@ def test_register_basetemp_wiring_and_hook_pin(_restore_registered_roots, capsys
         "系统 temp 快照必须在 bootstrap() 之前捕获 —— 之后 gettempdir() 已变成实例根, 告警参照系静默退化"
 
 
-def test_path_under_any_boundaries_and_ref_roots():
+def test_path_under_any_boundaries_and_ref_roots(request):
     """参照集判定的边界(评审 F5): 根本身/子路径/同前缀兄弟/尾分隔符, 以及参照集的合成来源"""
-    import conftest as unit_conftest
+    unit_conftest = _loaded_unit_conftest(request)
 
     root = sidefx._norm_path(_OUTSIDE_TEMP + "-bounds")
     assert unit_conftest._path_under_any(root, [root]), "根本身应命中"

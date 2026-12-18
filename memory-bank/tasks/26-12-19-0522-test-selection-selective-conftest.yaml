@@ -1,0 +1,15 @@
+key: test-selection-selective-conftest
+topic: test-selection-selective-conftest
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-19 05:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: helpers.unit_conftest(request) 经 pluginmanager 按绝对路径取回已加载的 tests/unit/conftest.py(含 realpath+normcase 兜底), test_sidefx/test_notify 两处裸 import conftest 改用它并补 request 夹具; 选择化重跑 1536 passed/1 skipped, 全量回归 7926 passed/8 skipped; 复现用例 49 passed
+hold: ''
+checksum: c87c0d50e76a1ea1d1a0c5fb28d528b5445a108e2a786103f32c758b3526ab18

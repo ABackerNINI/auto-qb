@@ -54,6 +54,7 @@ from auto_qb.infra.notify import (
 )
 
 from clock import wait_until
+from helpers import unit_conftest as _loaded_unit_conftest
 
 
 class FakeChannel:
@@ -564,7 +565,7 @@ def test_notify_real_send_blocked_under_pytest(monkeypatch):
     assert PlatformChannel("win32").send("标题", "正文") is False
 
 
-def test_notify_guard_payload_matching(monkeypatch):
+def test_notify_guard_payload_matching(monkeypatch, request):
     """conftest 守卫按「通知载荷形态」判, 不再按裸命令名拦 powershell(issue 26-11-03-2216)
 
     修复前 NOTIFIER_EXECUTABLES 按命令名拦 powershell/pwsh —— 非通知用途的调用
@@ -574,7 +575,7 @@ def test_notify_guard_payload_matching(monkeypatch):
     三平台通知载荷(notify-send / -EncodedCommand / display notification)仍拦在真实 run 之前
     —— 确实的通知路径没被放开。
     """
-    import conftest as conftest_mod
+    conftest_mod = _loaded_unit_conftest(request)
 
     calls = []
 

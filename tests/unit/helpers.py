@@ -9,6 +9,7 @@ import os
 import tempfile
 import threading
 import time
+from pathlib import Path
 from collections.abc import Mapping
 from typing import NamedTuple
 from contextlib import contextmanager
@@ -1554,3 +1555,32 @@ def relocate_env(
         mgr.config.data_dir = os.path.join(str(td), "data")
     mgr.config.relocate.enabled = True
     return RelocateEnv(mgr, client, src, dst, content, files)
+
+
+def unit_conftest(request):
+    """取当前会话**已加载**的 `tests/unit/conftest.py` 模块对象(勿裸 `import conftest`)。
+
+    同一 pytest 调用里若含 `tests/real` 文件, pytest 导入非包目录的 conftest 前会
+    `del sys.modules["conftest"]`, 且 `tests/real/conftest.py` 还会把它自己的目录插进
+    `sys.path` ⇒ 裸 `import conftest` 可能解析到错模块(缺 `_register_basetemp` 等)。
+    conftest 以绝对路径为插件名注册在 pluginmanager 上, 按该名取回同一对象 —— 与夹具、
+    monkeypatch 共享同一份模块状态。
+    """
+    path = str(Path(__file__).resolve().with_name("conftest.py"))
+    pm = request.config.pluginmanager
+    mod = pm.get_plugin(path)
+    if mod is None:
+        # pytest 以 os.path.abspath(conftest 路径) 为插件名注册; 若调用路径大小写
+        # 不同或经符号链接/junction, resolve() 与注册名对不上 —— 两侧都 realpath
+        # 再 normcase 兜底比对。
+        def _key(p):
+            return os.path.normcase(os.path.realpath(os.path.abspath(p)))
+
+        target = _key(path)
+        for plugin in pm.get_plugins():
+            f = getattr(plugin, "__file__", None)
+            if f and _key(f) == target:
+                mod = plugin
+                break
+    assert mod is not None, f"tests/unit/conftest.py 未作为插件加载: {path}"
+    return mod
