@@ -1,0 +1,15 @@
+key: test-selection-map-refresh
+topic: test-selection-map-refresh
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-19 05:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '在 develop HEAD 3996280d 跑全量采集轮(7926 passed/8 skipped/99.55%, 采集库 e6892ada-6284-2altqr/cov)后, 用空种子 --force 重建 memory-bank/testing/test-selection-map.json: 278 条(原 271), base_commit 全=3996280d, --check ok, 两 self-test 均通过; 跟踪映射 decide: selective/footprint-window changed=1 selected=0 skipped=278'
+hold: ''
+checksum: 4e24d99d1829d4e49e90d246447b779a00aa9c9660788570afb1a48712b791d0
