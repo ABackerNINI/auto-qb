@@ -139,5 +139,15 @@ events:
   step: ''
   from: ''
   to: 'S7 后续修复批: ① FileLock 首字节竞态——win32 先拿字节锁再落首字节, 写失败归 typed StateError(lock_init_failed), 补线程/进程并发与写失败类型化三用例; ② 客户端 uv 锁冻结——wrapper(install_wrapper POSIX/Windows body)调 uv run 前导出 UV_FROZEN=1 并摘 UV_LOCKED, 引擎 run.py._child_env 对齐注入 frozen+摘互斥, 补 wrapper 体与子进程环境两测试; 坑档 host-forward-daemon 回写真实根因与修法, unresolved 账本行号同步。实机: host scoped 274 passed/5 skipped, test.quick 7767 passed/4 skipped, doc.drift/kb.check 绿; 未设 UV_FROZEN 的 shell 两轮跑完 uv.lock 哈希未变(4134a268)。'
+- time: 2026-12-19 01:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '测试验收: 独立复验机制落地+两轮强制全量双clone串行通过; F1部署漂移经授权重跑host.install修复; 落盘验收报告26-12-19-0140'
+- time: 2026-12-19 01:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '收口评审留痕: 正确性面 1 只读 reviewer, 1 条 minor(报告§2.1 实现数 12→11 多报)引文过检后当场修; blocker 0/修 1/入池 0/检 1/1/轮 1/自查 2 行。发现×修复对照表: 位置=报告第97行「12 个实现」, 修法=改为 config+11 实现+12 测试(实测 11 host_*.py/12 test_*.py), 引文校验=过 review.check, 测试行为=修复仅文字不改结论,kb.check 全绿。trailer 基 5cfa700ecec5'
 hold: ''
-checksum: fb5a7b924269a642716795404d63812358ee58eae8ed09da31b9ac506ba5ded1
+checksum: d8658ba91c22ebd154d3c2dbd667f64c2b93689a3a6584ef88c30ca0b2035043
