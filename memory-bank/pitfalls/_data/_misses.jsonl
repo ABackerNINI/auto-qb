@@ -60,3 +60,5 @@
 {"query": "解释器路径指向另一个 clone 的 venv 本地复制 clone", "class": "ops", "time": "2026-12-17T04:18:13+08:00"}
 {"query": "venv editable 路径 复制 clone import 串到别的 clone", "class": "ops", "time": "2026-12-17T04:43:36+08:00"}
 {"query": "usage 流水 记录", "class": "ops", "time": "2026-12-17T07:54:42+08:00"}
+{"query": "group key base64 解码 乱码 qB", "class": "testing", "time": "2026-12-19T03:14:25+08:00"}
+{"query": "qB group key 编码 base64 分组", "class": "backend", "time": "2026-12-19T03:14:26+08:00"}

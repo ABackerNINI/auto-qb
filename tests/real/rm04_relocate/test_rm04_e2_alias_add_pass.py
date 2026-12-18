@@ -452,8 +452,8 @@ def test_rm04_28_e2_alias_add_pass():
             f"job 终态非 done/finalized: {fjob.get('phase')}/{fjob.get('reason')}"
         M.wait_until(lambda: True if not os.path.lexists(str(link)) else None, 60, "收尾后 symlink 未删除")
         g2 = M.wait_group(web_port, h1, {h1, h2}, 60, "组未归一(两颗不同组 = 裂组)")
-        k2 = M.decode_key(g2["key"])
-        assert M.norm(k2[0]) == M.norm(str(dst)), f"终态组键首元不是 dst: {k2[0]}"
+        assert g2["key"] == M.group_key_short(qb, h1, [FILE_NAME]), \
+            f"终态组键短号不符(期望 dst+{FILE_NAME}): {g2['key']}"
         for h in (h1, h2):
             _assert_healthy(qb, h, "收敛后成员")
         tx2 = _assert_healthy(qb, hx, "收敛后 X1")

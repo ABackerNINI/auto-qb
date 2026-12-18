@@ -463,9 +463,8 @@ def test_rm04_20_rlfn_symlink_window_e2e():
         M.wait_complete(qb, [h1, h2], 120)
         M.wait_store_progress(web_port, [h1, h2])  # 迁移闸门读产品快照, 等 1-2 个同步拍追平
         g = M.wait_group(web_port, h1, {h1, h2}, 30, "两颗未归入同一辅种组(共享文件归组前提不成立)")
-        kpath, kfiles = M.decode_key(g["key"])
-        assert M.norm(kpath) == M.norm(src), f"组键首元不是 src 内容根: {kpath}"
-        assert tuple(sorted(kfiles)) == (FILE_NAME, ), f"组键文件列表不符: {kfiles}"
+        assert g["key"] == M.group_key_short(qb, h1, [FILE_NAME]), \
+            f"组键短号不符(期望 src+{FILE_NAME}): {g['key']}"
         ev["A3_group_before"] = {"key": g["key"], "members": [h1, h2]}
         _flush(ev, case)
 
@@ -643,9 +642,8 @@ def test_rm04_20_rlfn_symlink_window_e2e():
 
         # ---- A12 组不裂(终态解析登记表退出后, 全员 save_path==dst 组键归一)
         g2 = M.wait_group(web_port, h1, {h1, h2}, 60, "重启后组未归一(两颗不同组 = 裂组)")
-        k2 = M.decode_key(g2["key"])
-        assert M.norm(k2[0]) == M.norm(dst), f"终态组键首元不是 dst: {k2[0]}"
-        assert tuple(sorted(k2[1])) == (FILE_NAME, ), f"终态组键文件列表不符: {k2[1]}"
+        assert g2["key"] == M.group_key_short(qb, h1, [FILE_NAME]), \
+            f"终态组键短号不符(期望 dst+{FILE_NAME}): {g2['key']}"
         ev["A12_group_after"] = {"key": g2["key"]}
         _flush(ev, case)
 

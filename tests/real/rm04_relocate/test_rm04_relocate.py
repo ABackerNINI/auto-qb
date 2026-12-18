@@ -492,10 +492,27 @@ def group_row(groups: list[dict], h: str) -> dict | None:
     return hits[0] if hits else None
 
 
-def decode_key(encoded: str) -> tuple:
-    import base64
-    arr = json.loads(base64.urlsafe_b64decode(encoded.encode("ascii")))
-    return arr[0], tuple(arr[1])
+def group_key_short_of(save_path, files) -> str:
+    """组行 key 短号现算(P7 起 /api/groups 的 key = group_key_fingerprint, 单向不可反解)。
+
+    与产品端 grouping_mod.group_key_of + utils.group_key_fingerprint 同一公式、同一形态:
+    save_path 用不带尾斜杠的规范绝对路径, files 传 qB 种子内文件名表(group_key_of 只用
+    keys, size 不进键)。断言组键一律现算后与 g["key"] 直接比对 —— 不再 decode_key 反解
+    base64(对 32 位 hex 短号解码必得 0xd7 开头乱码)。
+    """
+    from auto_qb.infra import utils as _u
+    from auto_qb.core.modules.grouping_mod import group_key_of
+
+    return _u.group_key_fingerprint(group_key_of(str(save_path), {f: 0 for f in files}))
+
+
+def group_key_short(qb, h: str, files) -> str:
+    """用代表成员在 qB 侧的实际 save_path 现算短号(建组/稳定态 save_path 与产品端同源)。
+
+    重归组等待窗内 qB save_path 可能带中间态尾斜杠、滞后于产品端已解析的物理路径 ——
+    这类"等组落在已知目标"的断言改用 group_key_short_of(期望路径, files), 不读 qB 实时态。
+    """
+    return group_key_short_of(str((qb.torrent(h) or {}).get("save_path") or ""), files)
 
 
 def member_detail(web_port: int, h: str) -> dict | None:
@@ -638,10 +655,11 @@ def test_rm04_01_group_key_same_and_contrast():
         gc = wait_group(web_port, hc, {hc}, 15, "C(异文件列表)未独立成组")
         assert hc not in g["members"], \
             f"对照失效: C 也归进了 A/B 的组, 归组 key 的文件列表维度丢失: {g['key']}"
-        kpath, kfiles = decode_key(g["key"])
-        assert norm(kpath) == norm(savepath), f"组键首元不是规范化 save_path: {kpath}"
-        assert tuple(sorted(kfiles)) == ("rm04c1.bin", ), f"组键文件列表不符: {kfiles}"
-        assert decode_key(gc["key"])[1] == ("rm04c1other.bin", ), "C 组键文件列表不符"
+        # 组行 key 自 P7 起是 group_key_fingerprint 单向短号, 用产品权威公式现算后直接比对
+        assert g["key"] == group_key_short(qb, ha, ["rm04c1.bin"]), \
+            f"A/B 组键短号不符(期望 save_path+rm04c1.bin): {g['key']}"
+        assert gc["key"] == group_key_short(qb, hc, ["rm04c1other.bin"]), \
+            f"C 组键短号不符(期望 save_path+rm04c1other.bin): {gc['key']}"
         assert "文件大小不一致" not in log_text(case), \
             "同尺寸成员归组出现「文件大小不一致」—— 组内一致性检查误报"
     finally:
@@ -1285,7 +1303,8 @@ def test_rm04_08_save_path_change_regroup():
         wait_complete(qb, [h1, h2])
         g_old = wait_group(web_port, h1, {h1, h2}, 20, "两成员未成组(前提不成立)")
         old_key = g_old["key"]
-        assert norm(decode_key(old_key)[0]) == norm(src), f"旧组键路径不符: {decode_key(old_key)[0]}"
+        assert old_key == group_key_short(qb, h1, ["rm04c8.bin"]), \
+            f"旧组键短号不符(期望 src+rm04c8.bin): {old_key}"
 
         # ---- qB 直改位置(绕开 relocate 闸门正是本意: 验产品的路径变化检测)
         qb.set_location(f"{h1}|{h2}", str(moved))
@@ -1302,9 +1321,8 @@ def test_rm04_08_save_path_change_regroup():
             return None
 
         g_new = wait_until(new_group, 30, "重归组没有发生(新组键未出现或成员丢失)")
-        kpath, kfiles = decode_key(g_new["key"])
-        assert norm(kpath) == norm(moved), f"新组键首元不是 moved: {kpath}"
-        assert tuple(sorted(kfiles)) == ("rm04c8.bin", ), f"新组键文件列表不符: {kfiles}"
+        assert g_new["key"] == group_key_short(qb, h1, ["rm04c8.bin"]), \
+            f"新组键短号不符(期望 moved+rm04c8.bin): {g_new['key']}"
         assert all(g["key"] != old_key for g in groups_view(web_port)), "旧键仍挂在视图上(未解散)"
 
         # ---- 重归组即触发缺文件扫描, 文件齐全 ⇒ 零动作(不误标不误停)
@@ -1596,8 +1614,8 @@ def test_rm04_10_qbtemp_narrow_foreign_allowed_own_blocked():
         job = wait_job_phase(case, job_id, {"done"}, 90, "job 未推进到 done")
         assert job.get("phase") == "done", f"job 未 done: {job}"
         wait_until(
-            lambda: norm((lambda g: decode_key(g["key"])[0] if g else "")
-                         (group_row(groups_view(web_port), h1)) or "") == norm(dst), 30, "G1 迁移后未在 dst 重归组"
+            lambda: (lambda g: bool(g) and g["key"] == group_key_short(qb, h1, ["rm04c10_g1.bin"]))
+            (group_row(groups_view(web_port), h1)), 30, "G1 迁移后未在 dst 重归组"
         )
         ev.update(
             {

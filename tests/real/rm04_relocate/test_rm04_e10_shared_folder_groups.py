@@ -237,11 +237,15 @@ def test_rm04_40_shared_folder_groups_batch_relocate():
         ev["seeds"] = {"A": [ha1, ha2], "B": [hb1, hb2], "C": [hc]}
 
         M.wait_complete(qb, hashes, 120)
-        layout = (("A", ha1, {ha1, ha2}), ("B", hb1, {hb1, hb2}), ("C", hc, {hc}))
+        layout = (
+            ("A", ha1, {ha1, ha2}, "Show/A.mkv"), ("B", hb1, {hb1, hb2}, "Show/B.mkv"), ("C", hc, {hc}, "Show/C.mkv")
+        )
         before = {}
-        for label, h, members in layout:
+        for label, h, members, rel in layout:
             g = M.wait_group(web_port, h, members, 30, f"组 {label} 未成组(前提不成立)")
-            before[label] = M.decode_key(g["key"])
+            assert g["key"] == M.group_key_short(qb, h, [rel]), \
+                f"组 {label} 组键短号不符(期望 src+{rel}): {g['key']}"
+            before[label] = (qb.torrent(h)["save_path"], (rel, ))
         ev["groups_before"] = {k: {"path": v[0], "files": list(v[1])} for k, v in before.items()}
         assert all(M.norm(v[0]) == M.norm(src) for v in before.values()), f"迁移前组键首元应为账面根: {ev['groups_before']}"
         assert len({v[1] for v in before.values()}) == 3, f"三组文件表应各不相同: {ev['groups_before']}"
@@ -366,29 +370,32 @@ def test_rm04_40_shared_folder_groups_batch_relocate():
         assert f"job {id_c}: {DIRECT_DONE}" in log, "组 C 缺「单成员组迁移完成」日志"
 
         # ---- 5: 分组视图 —— 组 A 两成员同组、组 B 两成员同组, 两个组键不同(数据都在 T)
-        def group_at(h, members):
+        def group_at(h, members, rel):
             g = M.group_row(M.groups_view(web_port), h)
-            if g and set(g["members"]) == members and M.norm(M.decode_key(g["key"])[0]) == M.norm(dst):
+            # 用已知目标 dst 现算短号, 不读 qB 实时 save_path(收尾窗内其形态滞后于产品端组键)
+            if g and set(g["members"]) == members and g["key"] == M.group_key_short_of(dst, [rel]):
                 return g
             return None
 
         g_a = M.wait_until(
-            lambda: group_at(ha1, {ha1, ha2}), 60, lambda: f"组 A 未在目标位置成组: {M.group_row(M.groups_view(web_port), ha1)}"
+            lambda: group_at(ha1, {ha1, ha2}, "Show/A.mkv"), 60,
+            lambda: f"组 A 未在目标位置成组: {M.group_row(M.groups_view(web_port), ha1)}"
         )
         g_b = M.wait_until(
-            lambda: group_at(hb1, {hb1, hb2}), 60, lambda: f"组 B 未在目标位置成组: {M.group_row(M.groups_view(web_port), hb1)}"
+            lambda: group_at(hb1, {hb1, hb2}, "Show/B.mkv"), 60,
+            lambda: f"组 B 未在目标位置成组: {M.group_row(M.groups_view(web_port), hb1)}"
         )
         assert g_a["key"] != g_b["key"], f"组 A 与组 B 的组键相同: {g_a['key']}"
         ev["groups_after"] = {}
-        for label, g in (("A", g_a), ("B", g_b), ("C", M.group_row(M.groups_view(web_port), hc))):  # C 只留证不断言
+        for label, h in (("A", ha1), ("B", hb1), ("C", hc)):
+            g = g_a if label == "A" else (g_b if label == "B" else M.group_row(M.groups_view(web_port), hc))
             if g is None:
                 ev["groups_after"][label] = None
                 continue
-            kpath, kfiles = M.decode_key(g["key"])
+            # 组行 key 自 P7 起是不可反解短号: 证据记 key + qB 侧实际 save_path, 不再解 path/files
             ev["groups_after"][label] = {
                 "key": g["key"],
-                "path": kpath,
-                "files": list(kfiles),
+                "save_path": (qb.torrent(h) or {}).get("save_path"),
                 "members": list(g["members"])
             }
     finally:

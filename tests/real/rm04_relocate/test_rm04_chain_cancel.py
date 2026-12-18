@@ -199,8 +199,8 @@ def test_rm04_22_chain_supersede_cancel_no_moveback():
         M.wait_group(web_port, h1, {h1, h2}, 30, "两颗未归入同一辅种组(共享文件归组前提不成立)")
         M.wait_store_progress(web_port, [h1, h2])  # 迁移闸门读产品快照, 等 1-2 个同步拍追平
         g = M.group_row(M.groups_view(web_port), h1)
-        kpath, kfiles = M.decode_key(g["key"])
-        assert M.norm(kpath) == M.norm(SRC), f"组键首元不是 src 内容根: {kpath}"
+        assert g["key"] == M.group_key_short(qb, h1, [REL]), \
+            f"组键短号不符(期望 SRC+{REL}): {g['key']}"
         ev["C2_group_before"] = {"key": g["key"], "members": [h1, h2]}
         _flush(ev, case)
 

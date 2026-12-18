@@ -373,9 +373,8 @@ def test_rm04_21_reconcile_reenter_selfheal_e2e():
         assert not any("qb_side_check_failed" in ln for ln in M.log_text(case).splitlines()), \
             "全程出现 qb_side_check_failed(假阴性复发)"
         g2 = M.wait_group(web_port, h1, {h1, h2}, 60, "组未归一(两颗不同组 = 裂组)")
-        k2 = M.decode_key(g2["key"])
-        assert M.norm(k2[0]) == M.norm(dst_str), f"终态组键首元不是 dst: {k2[0]}"
-        assert tuple(sorted(k2[1])) == (FILE_NAME, ), f"终态组键文件列表不符: {k2[1]}"
+        assert g2["key"] == M.group_key_short(qb, h1, [FILE_NAME]), \
+            f"终态组键短号不符(期望 dst+{FILE_NAME}): {g2['key']}"
         ev["B6_final"] = {
             "phase": job.get("phase"),
             "reason": job.get("reason"),

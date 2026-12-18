@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-19-0239-real-rm04-groupkey-decode.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="真机 RM04 片 21 用例失败: qB group key 解码乱码">
 <meta name="issue-summary" content="real.suite RM04 片 21failed/24passed/1skipped; 重构前基线同失败且字节一致(0xd7), 判环境预存, 入池待查">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-19-0239-test-real-rm04-groupkey-decode</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-19 02:39</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">real-machine</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -147,24 +147,27 @@ git checkout refactor/relocate-side-effect-boundaries   # 已切回</code></pre>
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
   <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
-  <div class="callout">待查。已排除：本次 relocate 六边界重构（基线 af7869e5c 同失败且失败字节 0xd7 一致，重构未碰 group key 逻辑）。怀疑方向（未证实）：qB v5.2.3 返回的 group key 编码格式与测试 <code>decode_key</code> 的 base64+json 假设不匹配，或测试期望的键格式需随实例版本更新——认领后需实测确认，不先写死结论。</div>
+  <div class="callout">已确证（2026-12-19 03:47）：产品 P7 起 <code>/api/groups</code> 的 <code>key</code> 改为 <code>group_key_fingerprint(group_key_of(...))</code> 生成的 32 位 blake2b <strong>单向短号</strong>（<code>utils_paths.py:366</code> / <code>views_group.py:49</code>），不再是可反解的 base64+json。测试 helper <code>decode_key</code> 仍按旧式 <code>json.loads(base64.urlsafe_b64decode(...))</code> 反解，对 hex 短号解码必得 <code>0xd7</code> 开头乱码并抛 UnicodeDecodeError —— 这就是失败字节恒为 0xd7 的根因，与 qB 版本/编码无关。已排除：本次 relocate 六边界重构（基线 af7869e5c 同失败且字节一致，重构未碰 group key 逻辑）。真机单跑 RM04-01 复现到 <code>b'\xd7\xcf7\xd3...'</code>，与入池记录逐字节一致。</div>
 </section>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
   <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
-  <p>待定。候选方向（认领后按实测择一）：(1) 复验 qB v5.2.3 实际返回的 group key 原文与编码，确认 <code>decode_key</code> 的 base64+json 假设是否仍成立；(2) 若实例返回格式变了，更新测试 helper 期望或做版本兼容；(3) 若是本机环境配置问题，则在本机环境说明中标注 RM04 需特定 qB 版本。代价各异，先复验再定，不在本件实施。</p>
+  <p><strong>实际采用候选 (2)</strong>：更新测试侧断言方式，对齐仓库已落地先例 <code>test_rm04_legacy_migrator.py:636-639</code> —— 删去 <code>decode_key</code> 反解，改用产品权威公式 <code>group_key_fingerprint(group_key_of(save_path, file_map))</code> 现算短号，与组行 <code>g["key"]</code> 直接比对。新增两个 helper（<code>test_rm04_relocate.py:495</code>）：<code>group_key_short_of(save_path, files)</code>（显式路径现算，用于收尾窗内 qB save_path 形态滞后的等待断言）与 <code>group_key_short(qb, h, files)</code>（读 qB 实际 save_path 现算，用于建组/稳定态）。现算短号同时锁定 save_path 与文件列表，断言力度不降反升。</p>
+  <p>改动面 7 个测试文件、约 15 处断言：主文件 RM04-01/08/10 + chain_cancel(RM04-22) + e10(RM04-40) + e2(RM04-28) + e9(RM04-34) + reconcile(RM04-21) + window(RM04-20)。候选 (1)/(3) 经根因确证后排除（非 qB 编码格式问题、非环境版本问题）。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-19 02:39 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-19 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-19 — 状态 In Progress → Done（kb.step）</li>
   </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-19 03:20 仍复现 —— 真机单跑 RM04-01 失败，<code>decode_key</code> 处 <code>s = b'\xd7\xcf7\xd3...'</code>、<code>UnicodeDecodeError: 0xd7</code>，与入池记录逐字节一致（环境2/C盘机，双实例 qB v5.2.3 已起、真实种子归零）。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法：</strong>见 §06。核心是把"反解组键"改成"现算短号比对"，与产品 P7 组键短号化对齐。<strong>验证方式：</strong>py_compile 全过 + pytest 收集期零异常 + 真机逐用例单跑（real.guard 开局，环境2/C盘机）。<strong>实测：</strong>改动涉及的 8 条用例中 RM04-01/08/10/20/21/28/34/40 共 8 条判绿；RM04-22 的组键断言（改动行）通过，该用例下游两次失败分别落在「同机探测进行中→自动续跑」回执时序与 C10 收尾 BT_backup 非本用例残留（历史脏状态、非 real-fake，按约束不动），均与本次组键修改无关。评审：正确性面 0 发现 / blocker 0（基哈希 b066b4f052f6）。</p>
 </section>
 
 <footer>

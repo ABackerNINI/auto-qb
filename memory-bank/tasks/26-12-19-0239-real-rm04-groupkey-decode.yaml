@@ -3,13 +3,37 @@ topic: real-rm04-groupkey-decode
 plan: ''
 issues:
 - memory-bank/issues/26-12-19-0239-test-real-rm04-groupkey-decode.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-19 02:39
-events: []
+  state: done
+  evidence: 真机单跑 RM04-01 复现 0xd7 乱码(与入池逐字节一致); 根因确证=组行 key 已 P7 短号化而测试仍 base64 反解; 修复后 8 条改动用例判绿
+  updated: 2026-12-19 03:48
+- id: fix
+  state: done
+  evidence: decode_key 改为现算短号比对(group_key_short_of/group_key_short), 7 测试文件约15处; 真机 RM04-01/08/10/20/21/28/34/40 判绿, RM04-22 组键断言通过; py_compile+收集期零异常; 评审正确性面 0 发现 blocker 0
+  updated: 2026-12-19 03:48
+events:
+- time: 2026-12-19 03:47
+  command: kb.step
+  step: fix
+  from: open
+  to: open
+- time: 2026-12-19 03:48
+  command: kb.step
+  step: fix
+  from: open
+  to: done
+- time: 2026-12-19 03:48
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-19 03:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 RM04 组键解码乱码: decode_key 反解改为现算短号比对(group_key_short_of/group_key_short), 7 文件约15处; 真机 8 条用例判绿, RM04-22 组键断言通过; 评审正确性面 0 发现 blocker 0'
 hold: ''
-checksum: f0e9d9835a6157a33ed2c9779214e7fa757be070a9ccb26216731eee3d8502bf
+checksum: da7cdfa0cd7893390baee5deb5dccc3a3f4779c668499a2e59dba4148b2a5833
