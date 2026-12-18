@@ -1,0 +1,57 @@
+key: dev-sync-skills-junction-selfheal
+topic: dev-sync-skills-junction-selfheal
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: s1-diagnose
+  state: done
+  evidence: '复现两态: junction 存绝对路径, 复制 clone 后指向旧 clone 的被判链接已存在跳过; 旧路径删除后 exists()=False 被当无链接, mklink 撞名失败'
+  updated: 2026-12-18 16:51
+- id: s2-fix
+  state: done
+  evidence: is_junction 改读链接自身属性识别悬空; 新增 junction_target/junction_matches 核对实际目标, main 对指向别处/悬空的链接摘掉重建
+  updated: 2026-12-18 16:51
+- id: s3-verify
+  state: done
+  evidence: test.one 两文件 16+18 passed 越界 0; 本机真建 junction 模拟旧 clone/悬空两场景均自愈, 新 clone 内容可读
+  updated: 2026-12-18 16:51
+events:
+- time: 2026-12-18 16:51
+  command: kb.step
+  step: s1-diagnose
+  from: open
+  to: done
+- time: 2026-12-18 16:51
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: 补齐 s2/s3 步骤与证据
+- time: 2026-12-18 16:51
+  command: kb.step
+  step: s2-fix
+  from: open
+  to: done
+- time: 2026-12-18 16:51
+  command: kb.step
+  step: s3-verify
+  from: open
+  to: done
+- time: 2026-12-18 16:51
+  command: kb.state --clear-hold
+  step: ''
+  from: 补齐 s2/s3 步骤与证据
+  to: ''
+- time: 2026-12-18 16:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 sync_agent_skills 自愈: is_junction 识别悬空链接 + 核对实际目标后重建; 补 5 条回归用例与 mklink 副作用放行, 真机两场景验证'
+- time: 2026-12-18 19:32
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '续: 失效链接默认清理与源目录同步, 只摘指向 SKILL_SOURCE 的自建链接(评审 F1 加固), 真实克隆 7 条已清理并复验幂等'
+hold: ''
+checksum: 4e480a0ef9738b0dde9d2294c02aa054a16c4c25515b1a1cb98f0aa4387a3027

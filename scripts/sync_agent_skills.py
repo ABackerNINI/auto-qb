@@ -23,8 +23,8 @@ S9, 点前缀目录 `.config/` 防被 skill 遍历/链接当成 skill): 配置�
 
 用法
 ----
-    python scripts/sync_agent_skills.py            # 建立 / 补齐链接 (幂等)
-    python scripts/sync_agent_skills.py --prune    # 额外清理失效链接
+    python scripts/sync_agent_skills.py            # 建立 / 补齐链接 + 清理失效链接 (幂等)
+    python scripts/sync_agent_skills.py --prune    # 兼容占位: 清理已是默认行为, 传与不传等价
     python scripts/sync_agent_skills.py --dry-run  # 只打印将要做的事
 
 说明
@@ -33,6 +33,12 @@ S9, 点前缀目录 `.config/` 防被 skill 遍历/链接当成 skill): 配置�
   `readdir(withFileTypes)` + `stat()` 表现为真实目录, 扫描器可正常递归。
 * 链接是单向指针, 源目录 `.agents/skills` 仍是唯一事实源 (已入库),
   两边读写同一份文件, 不存在副本漂移。
+* 链接里存的是绝对路径: clone 被复制/移动到别处后, 旧链接仍指向旧 clone (旧路径
+  还在) 或变成悬空链接 (旧路径已删), 两边都读不到本 clone 的技能。每次运行都核对
+  现有链接的实际指向, 指向别处/悬空就地摘掉重建; 源目录已删除的 skill 对应链接
+  一并清理 —— 链接层始终与源目录同步, 两者都是默认行为 (--prune 仅留兼容)。
+* 只动本脚本建的链接: 挂载目录里同名真实目录一律保留, 不把用户自己的目录当失效
+  链接删掉。
 """
 
 from __future__ import annotations
@@ -143,18 +149,63 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess:
 
 
 def is_junction(path: Path) -> bool:
-    """判断 path 是否是目录联接 / 符号链接 (重解析点)。"""
-    if not path.exists():
-        return False
+    """判断 path 是否是目录联接 / 符号链接 (重解析点), 含目标已失效的悬空链接。
+
+    不能用 path.exists() 当门: 复制 clone 后旧绝对路径可能已不存在, exists() 恒
+    False, 悬空链接会被当成「没有链接」再去 mklink, 因原名已占用而失败, 无法自愈。
+    这里读链接自身 (follow_symlinks=False) 的属性, 悬空也能识别; 后面 os.rmdir 按名
+    摘掉链接即可, 不会跟进目标。
+    """
     if path.is_symlink():
         return True
-    # Python 对 Windows junction 的 is_symlink() 并不总是为 True, 兜底查文件属性
     try:
         st = os.stat(str(path), follow_symlinks=False)
     except OSError:
         return False
+    # Python 对 Windows junction 的 is_symlink() 并不总是为 True, 兜底查文件属性
     reparse_point = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
     return bool(getattr(st, "st_file_attributes", 0) & reparse_point)
+
+
+def _normalized_target(path: Path | str) -> str:
+    """把链接目标归一成可比较的字符串: 去 `\\\\?\\` 前缀 / 尾分隔 / Windows 大小写差异。
+
+    Windows 上 mklink 建的 junction 经 os.readlink 读回是 `\\\\?\\C:\\...` 形态, 与
+    脚本算出的 `C:\\...` 直接字符串比较会恒不等 —— 正确链接也会被当作指向别处反复
+    重建。UNC 形态 `\\\\?\\UNC\\host\\share` 还原成 `\\\\host\\share`。
+    """
+    text = str(path)
+    unc_prefix = "\\\\?\\UNC\\"
+    long_prefix = "\\\\?\\"
+    if text.startswith(unc_prefix):
+        text = "\\\\" + text[len(unc_prefix):]
+    elif text.startswith(long_prefix):
+        text = text[len(long_prefix):]
+    # 固定用 ntpath: Windows 风格的目标在 Linux CI 上交给 os.path(posixpath) 归一
+    # 不会剥尾部反斜杠/降大小写, 两侧会判成不同路径 —— 平台相关的 os.path 会让
+    # 「同一目标」在 CI 上恒判失效并反复重建。ntpath.normcase/ntpath.normpath
+    # 宿主无关, 跨平台结果一致。
+    return ntpath.normcase(ntpath.normpath(text))
+
+
+def junction_target(link: Path) -> Path | None:
+    """读链接指向的原始目标; 非链接 / 读不到 -> None。
+
+    Windows junction 的 os.readlink 返回 `\\\\?\\C:\\...`, 悬空链接同样可读 —— 这是
+    判断「链接是否还指向当前 clone」唯一可靠来源 (exists / resolve 在悬空时不可用)。
+    """
+    if not is_junction(link):
+        return None
+    try:
+        return Path(os.readlink(str(link)))
+    except OSError:
+        return None
+
+
+def junction_matches(link: Path, target: Path) -> bool:
+    """链接是否正指向 target (归一后比较; 悬空链接按读回的原始目标判定)。"""
+    actual = junction_target(link)
+    return actual is not None and _normalized_target(actual) == _normalized_target(target)
 
 
 def create_junction(link: Path, target: Path) -> bool:
@@ -170,13 +221,19 @@ def create_junction(link: Path, target: Path) -> bool:
 def remove_junction(link: Path) -> bool:
     """删除目录联接本身, 不动目标目录内容。
 
-    只对重解析点执行: os.rmdir 在 junction 上等价于 RemoveDirectory, 摘掉链接
-    而不递归进入目标目录 (用 cmd 的 rmdir 会被路径里的 / 误判成命令行开关)。
+    只对重解析点执行: Windows junction 用 os.rmdir(等价 RemoveDirectory), 摘掉
+    链接而不递归进入目标目录 (用 cmd 的 rmdir 会被路径里的 / 误判成命令行开关);
+    POSIX 符号链接用 unlink —— rmdir 对符号链接抛 ENOTDIR, 摘不掉悬空占位。
     """
     if not is_junction(link):
         return False
     try:
-        os.rmdir(str(link))
+        if link.is_symlink():
+            # POSIX 分支建的是符号链接: rmdir(2) 对符号链接抛 ENOTDIR, 必须 unlink。
+            link.unlink()
+        else:
+            # Windows junction 走 rmdir 摘掉链接本身, 不递归进目标目录。
+            os.rmdir(str(link))
     except OSError:
         return False
     return True
@@ -194,7 +251,7 @@ def list_source_skills(excluded: set[str]) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="同步 .agents/skills 到 WorkBuddy 技能扫描目录")
-    parser.add_argument("--prune", action="store_true", help="清理源目录已不存在 / 已排除的失效链接")
+    parser.add_argument("--prune", action="store_true", help="兼容占位: 失效链接默认已清理, 传与不传等价")
     parser.add_argument("--dry-run", action="store_true", help="只打印将要执行的操作")
     args = parser.parse_args()
 
@@ -230,7 +287,20 @@ def main() -> int:
                 print(f"   = {name} (真实目录, 保留)")
                 continue
             if is_junction(link):
-                print(f"   = {name} (链接已存在)")
+                if junction_matches(link, target):
+                    print(f"   = {name} (链接已存在)")
+                else:
+                    actual = junction_target(link)
+                    shown = actual if actual is not None else "<目标不可读>"
+                    if args.dry_run:
+                        print(f"   ~ {name} (指向别处 {shown}, 待重建 -> {target})")
+                    else:
+                        removed = remove_junction(link)
+                        ok = removed and create_junction(link, target)
+                        detail = "已重建" if ok else ("旧链接摘除失败" if not removed else "重建失败")
+                        print(f"   {'~' if ok else '!'} {name} (指向别处 {shown}, {detail} -> {target})")
+                        if not ok:
+                            exit_code = 1
                 continue
             if args.dry_run:
                 print(f"   + {name} -> {target}")
@@ -240,21 +310,28 @@ def main() -> int:
             if not ok:
                 exit_code = 1
 
+        # 源目录已无对应 skill 的链接: 默认摘掉, 链接层与源目录同步 (无需 --prune)。
+        # 只摘本脚本建的链接 —— 判据是它正指向 <SKILL_SOURCE>/<name>, 即使源目录
+        # 现已删除 (junction 目标仍可读)。同名真实目录、用户自建指向别处的 junction
+        # 都不是本脚本产物, 一律保留。
         stale = sorted(existing - set(skills))
         for name in stale:
             link = root / name
             if not is_junction(link):
+                print(f"   = {name} (真实目录, 保留)")
+                continue
+            if not junction_matches(link, SKILL_SOURCE / name):
+                actual = junction_target(link)
+                print(f"   = {name} (用户链接 {actual}, 保留)")
                 continue
             if args.dry_run:
-                print(f"   - {name} (失效链接, 待清理)")
+                print(f"   - {name} (源目录已无, 待清理)")
                 continue
-            if args.prune:
-                ok = remove_junction(link)
-                print(f"   {'-' if ok else '!'} {name} (已清理)")
-                if not ok:
-                    exit_code = 1
-            else:
-                print(f"   ? {name} (失效链接, 加 --prune 清理)")
+            ok = remove_junction(link)
+            detail = "已清理" if ok else "清理失败"
+            print(f"   {'-' if ok else '!'} {name} (源目录已无, {detail})")
+            if not ok:
+                exit_code = 1
         print()
 
     print("完成。重启会话后新技能才会出现在技能列表中。")

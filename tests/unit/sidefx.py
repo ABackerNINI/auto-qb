@@ -10,7 +10,7 @@ r"""测试期"真实系统副作用"**记账器与判定策略**(2026-09-18 普�
 
 | 类别 | 记账入口 | 放行条件(不在放行条件内 = 越界) |
 |---|---|---|
-| `POPEN` | `subprocess.Popen.__init__` | 可执行名 ∈ `ALLOWED_EXECUTABLES`(`node` / `explorer.exe` / `git`), 或**临时目录里的 wrapper**(`commands` / `commands.cmd`) |
+| `POPEN` | `subprocess.Popen.__init__` | 可执行名 ∈ `ALLOWED_EXECUTABLES`(`node` / `explorer.exe` / `git`), 或**临时目录里的 wrapper**(`commands` / `commands.cmd`), 或**临时目录内的 `cmd /c mklink /J <link> <target>`**(junction 守阵用例; 26-12-18) |
 | `REG` | `winreg.CreateKeyEx` / `DeleteKey` | 键路径 ∈ `ALLOWED_REG_KEYS` |
 | `REGVAL` | `winreg.SetValueEx` / `DeleteValue` | 值名 ∈ `ALLOWED_REG_VALUES` |
 | `FSDEL` | `os.remove` / `unlink` / `rmdir` + `shutil.rmtree` | 路径落在临时目录(带 `dir_fd` 的先补齐为绝对路径)或 `RAM_SCRATCH_ROOTS`(内存盘纯写面, 26-11-28) |
@@ -63,6 +63,12 @@ ALLOWED_EXECUTABLES = frozenset({"explorer.exe", "node", "node.exe", "git", "git
 # 只能经 shell(→ cmd.exe)跑 `commands.cmd`。放行面收得很窄: 文件名就是这两个,
 # 且路径必须在临时目录(即用例自己刚生成的那一份)。
 ALLOWED_TEMP_WRAPPERS = frozenset({"commands", "commands.cmd"})
+
+# Windows junction 只能用 `cmd /c mklink /J` 建 (mklink 是 cmd 内建命令, 无 exe 可走
+# ALLOWED_EXECUTABLES)。sync_agent_skills 的守阵用例要真建/真摘链接才测得出自愈, 故
+# 窄开口: 命令形态必须是 cmd /c mklink /J, 且 link 与 target 都落在临时目录里 ——
+# 防止任意 cmd 调用借这条口子放行。
+ALLOWED_MKLINK_FORMS = frozenset({"cmd", "cmd.exe"})
 
 # 允许写入的注册表键: autostart 的 HKCU Run 键(既有明文约定, 且用例在 finally 里自清理)。
 # 注意 AUMID 键**不在**其中 —— 它由 conftest 的守卫拦成空操作, 真落盘就是越界。
@@ -276,11 +282,25 @@ def _allowed_temp_wrapper(args: Any) -> bool:
     return is_temp_path(head)
 
 
+def _allowed_temp_mklink(args: Any) -> bool:
+    """临时目录内 `cmd /c mklink /J <link> <target>` 放行(两端路径都必须在临时目录)。"""
+    if not (isinstance(args, (list, tuple)) and len(args) == 6):
+        return False
+    parts = [str(a) for a in args]  # 精确 6 元: cmd /c mklink /J <link> <target>, 多一个尾参就可能是被 & 拼接的命令
+    if any(ch in part for part in parts for ch in "&|<>"):
+        return False
+    if os.path.basename(parts[0]).lower() not in ALLOWED_MKLINK_FORMS:
+        return False
+    if [p.lower() for p in parts[1:4]] != ["/c", "mklink", "/j"]:
+        return False
+    return is_temp_path(parts[4]) and is_temp_path(parts[5])
+
+
 def is_violation(record: "Record") -> bool:
     """一条记录是否越界(不在放行清单里)"""
     kind, detail = record
     if kind == "POPEN":
-        return not (_allowed_executable(detail) or _allowed_temp_wrapper(detail))
+        return not (_allowed_executable(detail) or _allowed_temp_wrapper(detail) or _allowed_temp_mklink(detail))
     if kind == "REG":
         return not str(detail).startswith(ALLOWED_REG_KEYS)
     if kind == "REGVAL":

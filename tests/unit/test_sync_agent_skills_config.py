@@ -16,11 +16,24 @@
 - test_malformed_sections_fall_back_with_hint: 值非数组/混型含非 str/节缺失 → 回落默认 + 提示
 - test_bad_toml_fails_fast: 坏 TOML → TOMLDecodeError 裸抛(坏配置不是「缺失」)
 - test_dot_prefixed_dirs_are_never_skills: `.config/` 等点前缀目录不进 skill 清单(D19 防误收)
+- test_is_junction_detects_dangling_link: 悬空 junction 仍识别为链接、目标可读(旧实现 exists() 门把它当无链接, 重建时撞名失败)
+- test_normalized_target_strips_windows_long_path_prefix: `\\?\\` 前缀/尾分隔/UNC 归一后与脚本目标可比(正确链接不误重建)
+- test_main_heals_junction_pointing_to_another_clone: 复制 clone 后链接仍指向旧 clone → 自动摘掉重建, 技能内容来自新 clone
+- test_main_keeps_junction_pointing_to_current_source: 指向本 clone 的正确链接不重建
+- test_main_dry_run_reports_heal_without_changing_link: --dry-run 只报告待重建, 不动现有链接
+- test_main_heals_dangling_junction_from_deleted_old_clone: 旧源被删后的悬空占位经 main() 端到端自愈(坑档原始失败态)
+- test_main_removes_stale_junction_by_default: 源目录已无对应 skill 的链接默认清理, 无需 --prune, 有效链接不受影响
+- test_main_keeps_real_dir_not_in_source: 挂载目录里的同名真实目录不是脚本产物, 一律保留
+- test_main_dry_run_keeps_stale_junction: --dry-run 对失效链接只报告, 不实际删除
+- test_main_keeps_user_junction_pointing_elsewhere: 用户自建指向别处的 junction 不误删(评审 F1 加固)
 """
 
 from __future__ import annotations
 
 import importlib.util
+import ntpath
+import os
+import shutil
 import sys
 import tomllib
 from pathlib import Path
@@ -122,3 +135,166 @@ def test_dot_prefixed_dirs_are_never_skills():
     names = module.list_source_skills(set())
     assert names and all(not name.startswith(".") for name in names)
     assert ".config" not in names
+
+
+@pytest.fixture()
+def sync_clone(tmp_path, monkeypatch):
+    """隔离的伪 clone: 一个 skill + 挂载目录 + sync.toml, 模块全局全指过去。"""
+    module = _load_module()
+    clone = tmp_path / "clone"
+    skills = clone / ".agents" / "skills"
+    source = skills / "demo"
+    source.mkdir(parents=True)
+    (source / "SKILL.md").write_text("NEW", encoding="utf-8")
+    config_dir = skills / ".config"
+    config_dir.mkdir(parents=True)
+    config = config_dir / "sync.toml"
+    config.write_text(
+        '[exclude]\nnames = []\n\n[link_targets]\npaths = [".codebuddy/skills"]\n',
+        encoding="utf-8",
+    )
+    root = clone / ".codebuddy" / "skills"
+    root.mkdir(parents=True)
+    monkeypatch.setattr(module, "REPO_ROOT", clone)
+    monkeypatch.setattr(module, "SKILL_SOURCE", skills)
+    monkeypatch.setattr(module, "SYNC_CONFIG", config)
+    return module, clone, source, root, root / "demo"
+
+
+def _other_source(tmp_path) -> Path:
+    """模拟复制前那个 clone 的 skill 源目录 (内容标记 OLD, 用于验证自愈前后差异)。"""
+    other = tmp_path / "other_clone" / ".agents" / "skills" / "demo"
+    other.mkdir(parents=True)
+    (other / "SKILL.md").write_text("OLD", encoding="utf-8")
+    return other
+
+
+def test_is_junction_detects_dangling_link(tmp_path):
+    """目标被删后 junction 悬空: exists() 为 False, 但仍是链接且目标可读。"""
+    module = _load_module()
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "SKILL.md").write_text("x", encoding="utf-8")
+    link = tmp_path / "link"
+    assert module.create_junction(link, source)
+    assert module.is_junction(link)
+    assert module.junction_matches(link, source)
+    shutil.rmtree(source)
+    assert not source.exists()
+    assert not link.exists()  # 悬空: 旧实现在此把 link 当「没有链接」
+    assert module.is_junction(link)
+    assert module.junction_target(link) is not None
+    # 路径比较不受目标是否存在影响 —— 指向「当前源路径」的悬空链接仍算匹配;
+    # 该情形由源目录消失后的 stale 分支(--prune)处理, 不是本测试的失败点。
+    assert module.junction_matches(link, source)
+
+
+def test_normalized_target_strips_windows_long_path_prefix():
+    """`\\?\\` 前缀 / 尾分隔 / UNC 归一后须与脚本算出的目标可比。"""
+    module = _load_module()
+    raw = "\\\\?\\C:\\Repo\\.agents\\skills\\demo\\"
+    plain = "C:\\Repo\\.agents\\skills\\demo"
+    assert module._normalized_target(raw) == ntpath.normcase(ntpath.normpath(plain))
+    unc = "\\\\?\\UNC\\host\\share\\skills\\"
+    assert module._normalized_target(unc) == ntpath.normcase(ntpath.normpath("\\\\host\\share\\skills"))
+
+
+def test_main_heals_junction_pointing_to_another_clone(sync_clone, tmp_path, monkeypatch, capsys):
+    """复制 clone 后链接仍指向旧 clone: 自动摘掉重建, 技能内容来自新 clone。"""
+    module, _clone, source, _root, link = sync_clone
+    assert module.create_junction(link, _other_source(tmp_path))
+    assert (link / "SKILL.md").read_text(encoding="utf-8") == "OLD"
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py"])
+    assert module.main() == 0
+    assert "已重建" in capsys.readouterr().out
+    assert module.junction_matches(link, source)
+    assert (link / "SKILL.md").read_text(encoding="utf-8") == "NEW"
+
+
+def test_main_keeps_junction_pointing_to_current_source(sync_clone, monkeypatch, capsys):
+    """指向本 clone 的正确链接不重建 (归一消除 `\\?\\` 前缀造成的假失效)。"""
+    module, _clone, source, _root, link = sync_clone
+    assert module.create_junction(link, source)
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py"])
+    assert module.main() == 0
+    out = capsys.readouterr().out
+    assert "链接已存在" in out and "已重建" not in out
+    assert module.junction_matches(link, source)
+
+
+def test_main_dry_run_reports_heal_without_changing_link(sync_clone, tmp_path, monkeypatch, capsys):
+    """--dry-run 只报「待重建」, 不动现有链接。"""
+    module, _clone, source, _root, link = sync_clone
+    other = _other_source(tmp_path)
+    assert module.create_junction(link, other)
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py", "--dry-run"])
+    assert module.main() == 0
+    assert "待重建" in capsys.readouterr().out
+    assert module.junction_matches(link, other)
+    assert not module.junction_matches(link, source)
+
+
+def test_main_heals_dangling_junction_from_deleted_old_clone(sync_clone, tmp_path, monkeypatch, capsys):
+    """坑档原始失败态: 旧源被删后链接悬空占位, main() 端到端摘掉重建到当前源。"""
+    module, _clone, source, _root, link = sync_clone
+    other = _other_source(tmp_path)
+    assert module.create_junction(link, other)
+    assert module.is_junction(link)  # 建出来先是有效链接
+    shutil.rmtree(tmp_path / "other_clone")  # 删掉整个旧 clone -> link 悬空但目录项仍占位
+    assert not link.exists() and module.is_junction(link)
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py"])
+    assert module.main() == 0
+    assert "已重建" in capsys.readouterr().out
+    assert module.junction_matches(link, source)
+    assert (link / "SKILL.md").read_text(encoding="utf-8") == "NEW"
+
+
+def test_main_removes_stale_junction_by_default(sync_clone, monkeypatch, capsys):
+    """源目录已无对应 skill 的链接默认清理(无需 --prune), 与源目录保持同步。"""
+    module, clone, source, root, link = sync_clone
+    assert module.create_junction(link, source)  # demo 是当前源里的有效链接
+    # ghost 的源已被删除: 链接仍指向 <SKILL_SOURCE>/ghost —— 本脚本产物的判据。
+    ghost = root / "ghost"
+    assert module.create_junction(ghost, clone / ".agents" / "skills" / "ghost")
+    assert module.is_junction(ghost) and not ghost.exists()  # 悬空占位
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py"])
+    assert module.main() == 0
+    out = capsys.readouterr().out
+    assert "源目录已无" in out and "已清理" in out
+    assert not os.path.lexists(ghost)  # 链接本身消失
+    assert module.is_junction(link) and (link / "SKILL.md").read_text(encoding="utf-8") == "NEW"
+
+
+def test_main_keeps_real_dir_not_in_source(sync_clone, monkeypatch):
+    """挂载目录里的真实目录不是脚本产物, 即使源目录无同名 skill 也保留。"""
+    module, _clone, _source, root, _link = sync_clone
+    manual = root / "manual-notes"
+    manual.mkdir()
+    (manual / "keep.txt").write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py"])
+    assert module.main() == 0
+    assert manual.is_dir() and (manual / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_main_keeps_user_junction_pointing_elsewhere(sync_clone, tmp_path, monkeypatch, capsys):
+    """用户自建、指向别处的同名 junction 不是本脚本产物, 一律保留。"""
+    module, _clone, _source, root, _link = sync_clone
+    user_src = tmp_path / "user_dir"
+    user_src.mkdir()
+    user_link = root / "user-link"
+    assert module.create_junction(user_link, user_src)
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py"])
+    assert module.main() == 0
+    assert "用户链接" in capsys.readouterr().out
+    assert module.is_junction(user_link) and module.junction_matches(user_link, user_src)
+
+
+def test_main_dry_run_keeps_stale_junction(sync_clone, monkeypatch, capsys):
+    """--dry-run 对失效链接只报告, 不实际删除。"""
+    module, clone, _source, root, _link = sync_clone
+    ghost = root / "ghost"
+    assert module.create_junction(ghost, clone / ".agents" / "skills" / "ghost")
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py", "--dry-run"])
+    assert module.main() == 0
+    assert "待清理" in capsys.readouterr().out
+    assert module.is_junction(ghost)
