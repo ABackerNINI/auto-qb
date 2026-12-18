@@ -1,0 +1,49 @@
+key: subagent-lifecycle-policy
+topic: subagent-lifecycle-policy
+plan: memory-bank/plans/26-12-19-0000-plan-subagent-lifecycle-policy.html
+issues: []
+status: In Progress
+steps_provisional: false
+steps:
+- id: design
+  state: done
+  evidence: memory-bank/plans/26-12-19-0000-plan-subagent-lifecycle-policy.html §06 D1-D8
+  updated: 2026-12-19 00:00
+- id: skill
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:00
+- id: route
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:00
+- id: review
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:00
+- id: pitfall
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:00
+- id: gate
+  state: open
+  evidence: ''
+  updated: 2026-12-19 00:00
+events:
+- time: 2026-12-19 00:00
+  command: kb.step
+  step: design
+  from: open
+  to: done
+- time: 2026-12-19 00:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 对齐结论写成设计意图计划，建 subagent-lifecycle-policy 专题
+- time: 2026-12-19 00:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review 对照表: F1(行133 重派门槛口径自相矛盾)→不变量3/D3 区分实例级重派与 code-review 重派通道；引文逐字通过；自查 4 行闭合'
+hold: ''
+checksum: 2ca5c9c624cbde6664342090d0638245249917b337c83b0c2ca9236ebbf13d98

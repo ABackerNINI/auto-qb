@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>子智能体唤醒优先与重派边界设计意图</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="subagent-lifecycle-policy">
+<meta name="doc-status" content="In Progress">
+<meta name="doc-added" content="26-12-19-0000">
+<meta name="doc-updated" content="26-12-19-0000">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-19-0000-subagent-lifecycle-policy.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-11-29-0135-plan-dev-review-loop-relax.html, memory-bank/plans/26-12-13-1355-plan-code-review-flow-slim.html, memory-bank/testing/review-integrity-retro.md, memory-bank/pitfalls/_data/kb/kb-subagent-concurrency.yaml, memory-bank/pitfalls/_data/kb/subagent-quota-kill-redispatch.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: subagent-lifecycle-policy</div>
+<h1>子智能体唤醒优先与重派边界设计意图</h1>
+<p class="lede">本篇只回答：子智能体何时该唤醒续跑、何时必须重新派遣，以及这套口径为什么落在独立 skill 而不是写死在 AGENTS.md。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-19-0000 · <b>doc-updated</b> 26-12-19-0000 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 26-12-18 grilling 逐条拍板；前序设计 26-11-29-0135（D9 复用既有实例）、26-12-13-1355（D9 并发拒收单独重派）；坑档 kb-subagent-concurrency / subagent-quota-kill-redispatch；review-integrity-retro 诚信反例
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>：减少网络/并发波动带来的无谓重派与用户干预；保持评审独立性；让下一个没有上下文的 agent 仅凭文案就能判断「唤醒还是重派」。</p>
+<ul>
+  <li><b>不变量 1</b>：能唤醒先唤醒。宿主支持续跑且有实例时，异常中断一律唤醒，不直接新派。</li>
+  <li><b>不变量 2</b>：唤醒无次数上限，按错误类型退避重试；网络波动是常态，<b>不要求逐次留痕</b>。</li>
+  <li><b>不变量 3</b>：子智能体实例级重派只认三类硬失败（无 id/不支持 resume、resume 终态失败、实例已不存在）或进入下一大任务阶段；评审轮 void/post 判红/缺件走 code-review 的重派通道，不算唤醒路径。</li>
+  <li><b>不变量 4</b>：评审轮的 void、post 判红、缺件/坏 JSON 是锚点或独立性失效，继续走 code-review 重派，不走唤醒。</li>
+  <li><b>不变量 5</b>：code-review「有修改必派」是「不派」态的显式例外，任何情况下不得降级为主会话自评。</li>
+  <li><b>不变量 6</b>：skill 是跨项目通用资产，只写通用机制；S1 这类项目专属标签与具体判据留在 AGENTS.md / code-review。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+  <li><code>code-review/SKILL.md:52</code> 写「复评轮优先复用首轮 reviewer，不支持则新派」；<code>mechanics.md ④</code> 与坑档 <code>kb-subagent-concurrency.yaml</code> 写「并发拒收单独重派」；<code>HANDOFF-code-review-flow-slim.md:97</code> 写「同一任务非正常失败 3 次停手等人工」。三处口径不统一，且旧文案把网络波动当终止条件。</li>
+  <li>「批」与「阶段」混用：review 的 r1→r2 是同一批内的轮次，不是新阶段；旧口径容易被读成「复评就新派」，破坏上下文连续性。</li>
+  <li>历史反例：<code>review-integrity-retro.md:13,19-21</code> 记录编排者停止重派并代写 findings，独立性被破坏。说明 void/缺件绝不能用唤醒替代重派。</li>
+  <li>原设计意图（<code>26-11-29-0135:114,141,154</code>）本来就是「复用既有实例优先，不支持才全新派遣 + 上轮清单随包，不钉死宿主 API」。本次是收口回原意，不是推翻旧设计。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>三层落点</b>：新 skill 承接通用机制 → AGENTS.md 只留一行路由 → code-review SKILL.md / mechanics.md ④ / 坑档同步引用并对齐。</p>
+<table>
+  <tr><th>态</th><th>判据</th><th>动作</th></tr>
+  <tr><td>不派</td><td>纯问答/只读、机械命令、无需第二双眼睛的改动</td><td>主会话处理；code-review「有修改必派」是显式例外</td></tr>
+  <tr><td>派</td><td>需要独立调研或第二双眼睛</td><td>按当前 harness 能力派遣，规格见各专题 skill</td></tr>
+  <tr><td>唤醒</td><td>已派实例异常中断（网络/工具抖动/暂时无响应），且有可续跑实例</td><td>优先唤醒同一实例续跑，退避重试，无次数上限，无逐次记账</td></tr>
+  <tr><td>重派</td><td>无 id/不支持 resume、resume 终态失败、实例已不存在；或进入下一大任务阶段；或 void/post 判红/缺件</td><td>全新派遣同任务；跨阶段则按新任务派遣</td></tr>
+</table>
+<p><b>阶段定义</b>：计划中按验收边界拆分的实施阶段。同一阶段内的批次变化与 r1→r2 复评不算换阶段，优先复用原 reviewer；阶段闭环按计划验收项判，不按 task 步骤机械判。阶段推进属于已授权计划的执行，不需要逐阶段再向用户要授权；原 AGENTS.md「新建文件/入池 issue/commit+push 逐项显式确认」的边界不变。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>design</code></td><td>grilling 对齐并把结论写入本计划（本件）</td><td>§06 拍板记录 D1–D8 齐全</td></tr>
+  <tr><td><code>skill</code></td><td>新建 <code>.agents/skills/subagent-lifecycle/SKILL.md</code>，frontmatter 仅 <code>name</code> + <code>description</code>，正文写通用四态</td><td>不含项目专属值；正文 500 行以内；跑同步脚本生成 junction</td></tr>
+  <tr><td><code>route</code></td><td>AGENTS.md「会话协议」加一行指向 skill 的路由，不写细则</td><td><code>doc.caps</code> 绿，AGENTS.md 在自限预算内</td></tr>
+  <tr><td><code>review</code></td><td>code-review SKILL.md 与 mechanics.md ④ 改为引用 skill 并对齐「复用/重派」措辞</td><td>void/post 判红/缺件重派保留；强制派遣例外保留</td></tr>
+  <tr><td><code>pitfall</code></td><td>改坑档 <code>kb-subagent-concurrency.yaml</code> 的 fix 文案；<code>subagent-quota-kill-redispatch.yaml</code> 不动</td><td><code>kb.pit show</code> 口径与新规则一致</td></tr>
+  <tr><td><code>gate</code></td><td>task 步骤全 done + <code>kb.wrap</code> 记账 + code-review DoD + <code>test.full</code></td><td><code>kb.check</code> / <code>kb.state --check</code> / <code>kb.docmap --check</code> / <code>doc.caps</code> 绿；Review trailer 齐</td></tr>
+</table>
+<p class="aside">本专题是流程与文档改动，无产品代码、无真机验收面；真机自检不适用。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。所有决策已在 §06 拍板。若后续要改变「无留痕」「唤醒无次数上限」「阶段不额外授权」任一项，必须重开 grilling 并在 §06 追加 D 编号，不得直接改 skill 正文。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th></tr>
+  <tr><td>D1 · 26-12-18</td><td>能唤醒先唤醒：异常中断优先续跑同一实例，不直接重派。</td></tr>
+  <tr><td>D2 · 26-12-18</td><td>唤醒无次数上限、按错误退避重试；删除「每次留痕」要求，网络波动是常态。</td></tr>
+  <tr><td>D3 · 26-12-18</td><td>实例级重派只认三类硬失败（无 id/不支持 resume、resume 终态失败、实例已不存在）与跨大任务阶段；评审 void/post 判红/缺件走 code-review 重派通道；不设「失败 3 次停手」。</td></tr>
+  <tr><td>D4 · 26-12-18</td><td>阶段 = 计划中按验收边界拆分的实施阶段；S1 只是例子不入文案；阶段推进不额外要授权，按计划验收判闭环。</td></tr>
+  <tr><td>D5 · 26-12-18</td><td>同一阶段内 r1→r2 复评不算换阶段，优先复用原 reviewer；撤回 earlier「复评即新阶段新派」的建议。</td></tr>
+  <tr><td>D6 · 26-12-18</td><td>评审 void/post 判红/缺件继续走 code-review 重派，不走唤醒；诚信反例见 review-integrity-retro。</td></tr>
+  <tr><td>D7 · 26-12-18</td><td>细则全进新 skill，AGENTS.md 只留路由；code-review 与坑档同步；冻结历史 HANDOFF 不改，新规则显式覆盖旧「3 次停手」。</td></tr>
+  <tr><td>D8 · 26-12-18</td><td>skill 为项目级通用资产，frontmatter 仅 name + description；不夹带项目专属值，建后跑同步脚本生成 junction。</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>宿主不支持 resume</b>：按 D3 直接重派；code-review 场景仍强制派子代理，不得降级自评。</li>
+  <li><b>退避无上限导致长时间无进展</b>：退避间隔随错误放大，用户可随时打断；按 D2 不逐次记账，避免噪音。</li>
+  <li><b>skill 漂移回项目专属值</b>：S1 与 code-review 具体值只留项目文档；靠 <code>doc.caps</code> / 评审把关。</li>
+  <li><b>历史件仍写「3 次停手」</b>：HANDOFF 冻结不改，读到时以本计划 §06 D3/D7 为准。</li>
+  <li><b>阶段边界误判成批次边界</b>：按计划验收与提交边界判；拿不准回 §03 阶段定义，不自行按 task 步骤推断。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-19-0000</span> 初版：来源为 26-12-18 grilling 逐条拍板与前序设计/坑档/诚信反例；要点为唤醒优先、无留痕与无次数上限、重派门槛、阶段定义、skill 单点落点。</li>
+</ul>
+
+</div>
+</body>
+</html>
