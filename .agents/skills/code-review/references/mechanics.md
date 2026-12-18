@@ -21,7 +21,7 @@ SKILL.md 机械面的逐字段细则, 按节号分块, 需按需定位时搜二�
 
 ## ④ 派遣
 
-> 分面代理**默认并行派遣**; 被宿主并发上限拒收的面(失败串 `user concurrency limit exceeded`)单独重派即恢复, 不因此把整轮改成串行 —— 见 `kb.pit show kb-subagent-concurrency`。
+> 分面代理**默认并行派遣**; 调用层并发拒收(失败串 `user concurrency limit exceeded`, 无实例可唤醒)的面单独重派同内容即恢复, 不因此把整轮改成串行 —— 见 `kb.pit show kb-subagent-concurrency`。已派实例异常中断先按 `subagent-lifecycle` skill 唤醒续跑、退避无上限, 确实唤醒不了才重派。实例级唤醒/重派一律按该 skill 判定, 本节只保留评审专属的 void/post 判红重派通道。
 
 **派遣单取代手抄**(计划 `26-11-29-0639`): 每批派遣前主 agent 跑 `commands run review.dispatch`(复评轮加 `--kind rereview`; 定点核验已并入复评, 传 `--kind verify` 报用法错 rc=2 并提示改用 rereview, 计划 `26-12-13-1355` D6; 分面档加 `--faces 正确性,安全`)。它一次成文: 只读契约("只读"是派遣词里的口头约定, 多数 harness 无法在工具层限制子代理写权限; 真正的强制靠 post 越界判红, 见 SKILL.md「开轮」)、三钉值、**脚本判定的分支态三态**(远端/本地/离线)、base_hash、可评清单、敏感面与红线、diff 取法、不报清单、findings schema、inbox 绝对路径、指路四件、**防挂死纪律**(纯静态审读 / 禁 pytest·uv / 任何命令预期 ≤2 分钟 —— 坑档 `reviewer-subagent-hang-on-long-commands.md` 要求固化的那条, 现在在单里); 不再写 pre 自检命令行(开工自检已随 D10 退役, pre 仅作排障命令); 同时建好 `control/` 与 `r<N>/inbox/`。**主 agent 的派遣词只有两行**: 读那张单 + 交回时正文只给一行摘要(条数按严重度分布)。三钉不再由人抄, 分支态不再由 reviewer 判。
 

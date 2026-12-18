@@ -2,7 +2,7 @@ key: subagent-lifecycle-policy
 topic: subagent-lifecycle-policy
 plan: memory-bank/plans/26-12-19-0000-plan-subagent-lifecycle-policy.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: design
@@ -10,25 +10,25 @@ steps:
   evidence: memory-bank/plans/26-12-19-0000-plan-subagent-lifecycle-policy.html §06 D1-D8
   updated: 2026-12-19 00:00
 - id: skill
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:00
+  state: done
+  evidence: .agents/skills/subagent-lifecycle/SKILL.md + junction sync + quick_validate
+  updated: 2026-12-19 00:10
 - id: route
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:00
+  state: done
+  evidence: AGENTS.md 会话协议新增 subagent-lifecycle 路由行
+  updated: 2026-12-19 00:10
 - id: review
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:00
+  state: done
+  evidence: code-review SKILL.md 与 mechanics.md ④ 引用新 skill 并对齐复用/重派口径
+  updated: 2026-12-19 00:10
 - id: pitfall
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:00
+  state: done
+  evidence: kb-subagent-concurrency.yaml fix 文案补唤醒优先
+  updated: 2026-12-19 00:10
 - id: gate
-  state: open
-  evidence: ''
-  updated: 2026-12-19 00:00
+  state: done
+  evidence: review 零发现 + test.full 全绿 + kb.check/docmap/doc.caps/doc.drift 绿
+  updated: 2026-12-19 00:15
 events:
 - time: 2026-12-19 00:00
   command: kb.step
@@ -45,5 +45,55 @@ events:
   step: ''
   from: ''
   to: 'review 对照表: F1(行133 重派门槛口径自相矛盾)→不变量3/D3 区分实例级重派与 code-review 重派通道；引文逐字通过；自查 4 行闭合'
+- time: 2026-12-19 00:10
+  command: kb.step
+  step: skill
+  from: open
+  to: done
+- time: 2026-12-19 00:10
+  command: kb.step
+  step: route
+  from: open
+  to: done
+- time: 2026-12-19 00:10
+  command: kb.step
+  step: review
+  from: open
+  to: done
+- time: 2026-12-19 00:10
+  command: kb.step
+  step: pitfall
+  from: open
+  to: done
+- time: 2026-12-19 00:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 实施 subagent-lifecycle skill、AGENTS 路由、code-review 口径与坑档文案
+- time: 2026-12-19 00:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review 对照表: 无发现；AGENTS.md 削薄 6 行恢复自限守阵；引文不适用；自查闭合'
+- time: 2026-12-19 00:15
+  command: kb.step
+  step: gate
+  from: open
+  to: done
+- time: 2026-12-19 00:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 实施批次收尾:评审零发现,全量闸门绿,六步全 done
+- time: 2026-12-19 00:29
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 按用户修正删通用派/不派判据，补宿主嵌套限制的派遣边界，计划 bump R1 与 D9/D10
+- time: 2026-12-19 00:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review 对照表: 本轮无发现；修正项为删通用派/不派判据并补宿主嵌套限制的派遣边界；引文不适用；自查 61 行闭合'
 hold: ''
-checksum: 2ca5c9c624cbde6664342090d0638245249917b337c83b0c2ca9236ebbf13d98
+checksum: bade50e1983d90b4da3b285198b586b2e1fce9e8a3b4f2965af07a5c08f58b7e

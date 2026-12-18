@@ -9,7 +9,7 @@
 
 ## 命令
 
-想跑测试/格式化/提交/推送/包内脚本,第一步是找task id,不是拼裸命令(裸跑丢包内单点的环境陷阱);task id经引擎跑:`commands run <id>`,写法/全量清单(`list`/`list --all`/`show`)/收录协议见commands skill(`.agents/skills/commands/SKILL.md`),映射在`.commands/`各包`config.toml`。开工第一步sync、收尾test.full、提交ship.commit都是task id。收尾默认 full, quick 仅迭代; 判定表见 testing/run.md。
+测试/格式化/提交/推送/包内脚本先找task id,不拼裸命令(丢环境陷阱);经引擎跑:`commands run <id>`,写法/清单/收录协议见commands skill(`.agents/skills/commands/SKILL.md`),映射在`.commands/`各包`config.toml`。开工sync、收尾test.full、提交ship.commit都是task id。收尾默认full,quick仅迭代;判定表见testing/run.md。
 
 - Linux测试三面(pytest/e2e/变异)统一跑Docker常驻容器`auto-qb-testbed`(docker exec):容器不在跑先`test.linux-env`,别手拼docker;docker面累积先`test.linux-clean`演练再`--yes`;配方见`kb.pit show patching-windows-linux-ci-linux-ci-4`。
 - 所有测试面一律非沙箱 shell 跑(test.full/quick/fix/one/perf/e2e/linux):沙箱内全量跑不完,判据见 testing/run.md「所有测试命令必须走非沙箱 shell」。
@@ -22,10 +22,11 @@
 
 - 开始:①同步每会话一次(硬性,首轮必跑)——`my-commit-flow.sync`,结果行贴进回复即标记,后续跳过;判据见 memory-bank skill「会话开始」①。只读评审子代理豁免,可写子代理不豁免。②`kb.active`看滚动状态。
 - 建件与改版:一律命令化(`kb.new`/`kb.status`/`kb.bump`/`kb.wrap`),派生面零手写;族清单见`memory-bank/conventions/doc-forms.md`「创建/更新方式」。
-- 收尾:每批先跑code-review skill(闸门强制`Review:` trailer),按其DoD(只要有修改就DoD,Review-Skip已退役无免评通道、无记账豁免):task按制品寻址,topic只视图不合并;`kb.wrap`写task事件+checksum,不建/不抬切片;任何改动必挂task档案+记账;事实回写memory-bank/与README;收尾默认 test.full(闸门同款), quick 仅迭代; 切片由提交链自动生成, 不手建, 选择化轮不落切片;数字走kb.baseline。新坑`kb.new pitfall`建yaml档;踩到已记坑`kb.pit recur`记`复发`+1并写没命中原因。最近看`kb.active`。
+- 收尾:每批先跑code-review skill(闸门强制Review: trailer),按其DoD(有修改必评,Review-Skip退役无免评/记账豁免):task按制品寻址,topic只视图不合并;`kb.wrap`写task事件+checksum,不建/不抬切片;任何改动必挂task档案+记账;事实回写memory-bank/与README;收尾默认test.full,quick仅迭代;切片自动生成不手建,选择化轮不落;数字走kb.baseline。新坑用kb.new pitfall;已记坑用kb.pit recur记复发+1并写没命中原因。最近看kb.active。
 - 冲突裁决:代码>`memory-bank/`>根`README.md`>`想法.md`;漂移以代码为准并回写。
 - 沟通与报告:把话说直白,少用引用/锚点。
 - grilling口径:grilling特指grilling技能,用该技能时不要用harness内置的asktool(工具名随harness而异)。
+- 子智能体生命周期:派/不派·异常先唤醒·阶段切换 → `subagent-lifecycle` skill;强制评审例外从其skill。
 
 ## 产出口径
 

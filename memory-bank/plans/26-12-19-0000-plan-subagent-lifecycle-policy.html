@@ -7,9 +7,9 @@
 <title>子智能体唤醒优先与重派边界设计意图</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="subagent-lifecycle-policy">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-19-0000">
-<meta name="doc-updated" content="26-12-19-0000">
+<meta name="doc-updated" content="26-12-19-0029">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-19-0000-subagent-lifecycle-policy.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-11-29-0135-plan-dev-review-loop-relax.html, memory-bank/plans/26-12-13-1355-plan-code-review-flow-slim.html, memory-bank/testing/review-integrity-retro.md, memory-bank/pitfalls/_data/kb/kb-subagent-concurrency.yaml, memory-bank/pitfalls/_data/kb/subagent-quota-kill-redispatch.yaml">
 <style>
@@ -76,7 +76,7 @@
 <h1>子智能体唤醒优先与重派边界设计意图</h1>
 <p class="lede">本篇只回答：子智能体何时该唤醒续跑、何时必须重新派遣，以及这套口径为什么落在独立 skill 而不是写死在 AGENTS.md。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-19-0000 · <b>doc-updated</b> 26-12-19-0000 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-19-0000 · <b>doc-updated</b> 26-12-19-0029 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 26-12-18 grilling 逐条拍板；前序设计 26-11-29-0135（D9 复用既有实例）、26-12-13-1355（D9 并发拒收单独重派）；坑档 kb-subagent-concurrency / subagent-quota-kill-redispatch；review-integrity-retro 诚信反例
 </div>
 
@@ -102,18 +102,18 @@
 <h2><span class="no">§03</span>方案总览</h2>
 <p><b>三层落点</b>：新 skill 承接通用机制 → AGENTS.md 只留一行路由 → code-review SKILL.md / mechanics.md ④ / 坑档同步引用并对齐。</p>
 <table>
-  <tr><th>态</th><th>判据</th><th>动作</th></tr>
-  <tr><td>不派</td><td>纯问答/只读、机械命令、无需第二双眼睛的改动</td><td>主会话处理；code-review「有修改必派」是显式例外</td></tr>
-  <tr><td>派</td><td>需要独立调研或第二双眼睛</td><td>按当前 harness 能力派遣，规格见各专题 skill</td></tr>
+  <tr><th>场景</th><th>判据</th><th>动作</th></tr>
+  <tr><td>派遣边界</td><td>宿主多不支持子代理嵌套；单次派遣须是单角色、可独立完成的单元</td><td>需要另行派遣的动作拆回主会话编排；「实施+review」打包仅作反例示意，不穷举角色组合</td></tr>
   <tr><td>唤醒</td><td>已派实例异常中断（网络/工具抖动/暂时无响应），且有可续跑实例</td><td>优先唤醒同一实例续跑，退避重试，无次数上限，无逐次记账</td></tr>
-  <tr><td>重派</td><td>无 id/不支持 resume、resume 终态失败、实例已不存在；或进入下一大任务阶段；或 void/post 判红/缺件</td><td>全新派遣同任务；跨阶段则按新任务派遣</td></tr>
+  <tr><td>重派</td><td>无 id/不支持 resume、resume 终态失败、实例已不存在；或 void/post 判红/缺件（评审作废通道）</td><td>全新派遣同任务；评审作废走 code-review 重派通道</td></tr>
+  <tr><td>换阶段新派</td><td>当前大任务阶段闭环，进入下一阶段</td><td>按新任务重新派遣</td></tr>
 </table>
 <p><b>阶段定义</b>：计划中按验收边界拆分的实施阶段。同一阶段内的批次变化与 r1→r2 复评不算换阶段，优先复用原 reviewer；阶段闭环按计划验收项判，不按 task 步骤机械判。阶段推进属于已授权计划的执行，不需要逐阶段再向用户要授权；原 AGENTS.md「新建文件/入池 issue/commit+push 逐项显式确认」的边界不变。</p>
 
 <h2><span class="no">§04</span>实施步骤</h2>
 <table>
   <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
-  <tr><td><code>design</code></td><td>grilling 对齐并把结论写入本计划（本件）</td><td>§06 拍板记录 D1–D8 齐全</td></tr>
+  <tr><td><code>design</code></td><td>grilling 对齐并把结论写入本计划（本件）</td><td>§06 拍板记录 D1–D10 齐全</td></tr>
   <tr><td><code>skill</code></td><td>新建 <code>.agents/skills/subagent-lifecycle/SKILL.md</code>，frontmatter 仅 <code>name</code> + <code>description</code>，正文写通用四态</td><td>不含项目专属值；正文 500 行以内；跑同步脚本生成 junction</td></tr>
   <tr><td><code>route</code></td><td>AGENTS.md「会话协议」加一行指向 skill 的路由，不写细则</td><td><code>doc.caps</code> 绿，AGENTS.md 在自限预算内</td></tr>
   <tr><td><code>review</code></td><td>code-review SKILL.md 与 mechanics.md ④ 改为引用 skill 并对齐「复用/重派」措辞</td><td>void/post 判红/缺件重派保留；强制派遣例外保留</td></tr>
@@ -136,6 +136,8 @@
   <tr><td>D6 · 26-12-18</td><td>评审 void/post 判红/缺件继续走 code-review 重派，不走唤醒；诚信反例见 review-integrity-retro。</td></tr>
   <tr><td>D7 · 26-12-18</td><td>细则全进新 skill，AGENTS.md 只留路由；code-review 与坑档同步；冻结历史 HANDOFF 不改，新规则显式覆盖旧「3 次停手」。</td></tr>
   <tr><td>D8 · 26-12-18</td><td>skill 为项目级通用资产，frontmatter 仅 name + description；不夹带项目专属值，建后跑同步脚本生成 junction。</td></tr>
+  <tr><td>D9 · 26-12-19</td><td>删除 skill 里通用「不派/派」判据；是否派由调用方工作流决定，skill 只从已决定派遣开始。</td></tr>
+  <tr><td>D10 · 26-12-19</td><td>派遣边界按多数宿主不支持嵌套来界定：单角色、可独立完成；需要多次独立派遣的复合任务拆回主会话编排。「实施+review」打包仅是示例，不穷举角色组合。</td></tr>
 </table>
 
 <h2><span class="no">§07</span>风险与对策</h2>
@@ -150,6 +152,7 @@
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-19-0000</span> 初版：来源为 26-12-18 grilling 逐条拍板与前序设计/坑档/诚信反例；要点为唤醒优先、无留痕与无次数上限、重派门槛、阶段定义、skill 单点落点。</li>
+  <li><span class="tag">R1 · 26-12-19-0029</span> 删通用派/不派判据，补宿主嵌套限制的派遣边界与 D9/D10</li>
 </ul>
 
 </div>
