@@ -186,6 +186,8 @@ def test_quiet_ok_independent_of_silent_success(monkeypatch, capsys):
         ]
     )
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
+    # test.full 已标 host = true: 本用例验证的是内层(daemon 作业内)本地执行口径, 直接认定在作业内
+    monkeypatch.setattr(engine, "_host_in_job", lambda *a, **k: True)
     assert engine.cmd_run(argparse.Namespace(task="test.full", extra=[])) == 0
     captured = capsys.readouterr().out
     assert "[ok] test.full" in captured  # 不许顺手把 silent_success 的 [ok] 也藏了
@@ -274,6 +276,8 @@ def test_silent_success_success_is_quiet(monkeypatch, capsys):
         ]
     )
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
+    # test.full 已标 host = true: 该用例验证内层本地执行的 silent_success 口径
+    monkeypatch.setattr(engine, "_host_in_job", lambda *a, **k: True)
     rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
     captured = capsys.readouterr().out
     assert rc == 0
@@ -287,6 +291,7 @@ def test_silent_success_falls_back_at_cmd_run(monkeypatch, capsys):
     """旗标任务输出形态变了(一条结论都没有) → 退回末 N 行, 不变盲; 提示仍不打。"""
     out = "\n".join(f"plain line {i}" for i in range(10))
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
+    monkeypatch.setattr(engine, "_host_in_job", lambda *a, **k: True)  # 内层本地执行口径(同 test.full 已标 host)
     rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
     captured = capsys.readouterr().out
     assert rc == 0

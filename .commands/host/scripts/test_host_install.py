@@ -888,6 +888,7 @@ class RealAclTest(unittest.TestCase):
     两档:
      - 必跑档: 用「owner 指向当前用户」的产品同构 SDDL 真跑 _harden_runtime_acl, 验证 SDDL 解析、
        owner 设置、PROTECTED_DACL 切断父目录继承、递归覆盖子项、BUILTIN\\Users 只剩读+执行。
+       其中「加固后新建文件」的 owner 取自令牌而非目录继承: 提权会话下允许是 Administrators。
      - 提权档: 只有当前会话已提权时才跑产品原样 SDDL, 断言 owner 变成 S-1-5-32-544(Administrators)。
     """
 
@@ -974,10 +975,12 @@ class RealAclTest(unittest.TestCase):
             self._assert_sid_absent(child_aces, self.EVERYONE, str(path))
 
         # 部署顺序是「先加固目录, 再写文件」: 加固后新建的文件也必须只读继承, 不带 Everyone 写
+        # 注意 owner 不随目录继承: 新建对象的默认 owner 取自令牌, 提权会话(High IL)下是 Administrators
+        expected_late_owner = self.ADMINISTRATORS if hi._is_elevated() else self.me
         late = tree / "written_after_harden.py"
         late.write_text("print(2)\n", encoding="utf-8")
         late_owner, late_aces = _read_acl(late)
-        self.assertEqual(late_owner, self.me)
+        self.assertEqual(late_owner, expected_late_owner)
         self._assert_no_write_for(late_aces, self.BUILTIN_USERS, "written_after_harden.py")
         self._assert_sid_absent(late_aces, self.EVERYONE, "written_after_harden.py")
 

@@ -4,7 +4,9 @@
  - cwd 切到请求 clone 目录, 调用该 clone 自己的 commands.cmd run <task> [args...]。
  - 环境: 清理相对路径类环境变量(Windows 每盘当前目录伪变量 =C:、PWD/OLDPWD/INIT_CWD、
    路径列表里的相对项、单路径类变量非绝对路径、值本身是相对路径的变量), 清掉旧 DOUBAO_HOST_*,
-   注入 DOUBAO_HOST_JOB=<作业 id> 与 DOUBAO_HOST_SESSION=<会话标识>(第一层防递归标记)。
+   注入 DOUBAO_HOST_JOB=<作业 id> 与 DOUBAO_HOST_SESSION=<会话标识>(第一层防递归标记),
+   并固定注入 UV_FROZEN=1 且摘掉 UV_LOCKED(作业不继承调用方环境, 否则 uv 会按 daemon 侧索引配置重写 uv.lock;
+   --frozen 只管不写; 更强的 --locked 在本机会因锁里记的索引与实际配置不一致而全挂, 故不用)。
  - 日志: stdout+stderr 合并落盘 logs/<作业 id>.log; 提供 tail_log 供失败附尾部。
  - 进程树: Windows 上 CreateProcessW 挂起启动 -> AssignProcessToJobObject -> 恢复;
    Job Object 设 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, 主进程退出/超时/异常都清理整棵进程树。
@@ -38,6 +40,8 @@ IS_WINDOWS = sys.platform == "win32"
 DEFAULT_JOB_MAX_SECONDS = 7200
 JOB_MARKER_KEY = "DOUBAO_HOST_JOB"
 SESSION_MARKER_KEY = "DOUBAO_HOST_SESSION"
+FROZEN_LOCK_KEY = "UV_FROZEN"
+LOCKED_LOCK_KEY = "UV_LOCKED"  # 与 UV_FROZEN 互斥, 作业里显式摘掉
 TAIL_DEFAULT_LINES = 40
 TAIL_MAX_BYTES = 256 * 1024
 
@@ -379,6 +383,13 @@ def sanitize_environment(base_env=None, *, job_id: str, session_id: str | None =
         if len(sid) > MAX_MARKER_VALUE_LEN or any(ch in sid for ch in "\x00\r\n"):
             raise ExecutionError("bad_marker", f"session_id 标记非法(长度 {len(sid)})")
         result[SESSION_MARKER_KEY] = sid
+    # 作业不继承调用方环境, uv 会按 daemon 侧的索引配置(如 UV_INDEX_URL 指向镜像)重写 uv.lock,
+    # 把工作树弄脏(2026-12-18 S6 实机实测: 一次 uv run 就改写 864 行 source/sdist 为 mirrors.aliyun)。
+    # 用 --frozen 语义(只保证不写锁); 不用更强的 --locked, 因为它会校验锁的索引配置, 本机 uv 配了
+    # 镜像而锁里记的是 pypi.org, --locked 会让每个作业都直接报错。锁新鲜度需要人工核时跑 uv lock --check。
+    # UV_FROZEN 与 UV_LOCKED 互斥(同给 uv 直接报错), 故先摘掉 base_env 里的 UV_LOCKED。
+    result.pop(LOCKED_LOCK_KEY, None)
+    result[FROZEN_LOCK_KEY] = "1"
     return result
 
 

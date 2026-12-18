@@ -15,6 +15,7 @@ scripts_dir = "scripts"
 # S4(计划 26-12-17-0154): --select 是选择化的显式门(poka-yoke, D13.4) —— 本 task 才开选择,
 # 裸跑包装器 / 裸 pytest / CI 都无此旗标恒全量。选择器单点 scripts/test_selection.py,
 # 与 test.quick 共用; --force 透传给选择器走全量绕过选择。
+host    = true
 run     = ['uv run python .commands/test/scripts/test_full_reason.py --select <args>']
 timeout = 1800
 pin     = true
@@ -27,6 +28,7 @@ silent_success = true
 # pytest 配方(-q --no-cov --dist=worksteal -n 8 -m "...")单点搬到
 # .commands/test/scripts/test_quick_reason.py::QUICK_BASE(包装器内), 未动 pyproject addopts;
 # 裸跑 / CI / 无 --select 恒全量。7 天未采集时 collect 模式临时加 --cov-context=test 升级采集轮。
+host    = true
 run     = ['uv run python .commands/test/scripts/test_quick_reason.py --select <args>']
 # timeout 900→1200(2026-11-29 用户授权链路: 同 ship.commit/gate 1200;四 clone 并发机载下
 # 实测 365~480s、单跑 729s+ 逼近旧限 900,600s 截断×2 见坑档 multi-clone-gate-load;
@@ -40,6 +42,7 @@ silent_success = true
 # 全量都跑不到本族, 改 test.full 后的提交闸门也覆盖不到; 只有本命令与改 webui.server.traffic_qb 的
 # 模块映射闸门能跑到。A4 基准必须无插桩环境, 故 --no-cov -n 0 单文件串行。
 [tasks."test.perf"]
+host    = true
 tier = 2
 run     = ['uv run pytest tests/unit/test_traffic_qb_bucket_cache_perf.py tests/unit/test_kb_pit_index.py::test_full_rebuild_under_two_seconds -q --no-cov -n 0']
 timeout = 900
@@ -70,6 +73,7 @@ when    = "提交闸门喂改动文件做增量(只扫本次改动文件里的�
 note    = "闸门经 `<changed:**/*>` 喂文件清单走增量; 无参 = 全库模式(低频兜底/周期巡检, 与旧 test_repo_matches_frozen 同量级, 空载约 36s, 不进每次提交闸门); 脚本按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 三张排除表收面, 与全库对账同一口径; 分片(shard 默认 true)逐片独立判, 互不影响; timeout 300 给单机全量留余量。自测 scripts/test_check_ascii.py; 判据与扫描面单点见 tests/unit/_ascii_symbol_frozen.py"
 
 [tasks."test.pkg"]
+host    = true
 tier = 2
 run     = ['uv run pytest .commands .agents/skills/commands -q --no-cov -n 8']
 timeout = 1800
@@ -78,6 +82,7 @@ note    = "**-n 0 曾挂住, 已于 2026-10-03 修根因**(根因与修法见 kb
 silent_success = true
 
 [tasks."test.pkg.scoped"]
+host    = true
 tier = 2
 script  = "pkg_scoped.py"
 timeout = 1800
@@ -85,6 +90,7 @@ when    = "提交闸门: 改了 .commands/ 下的包(按包收窄, D4)或 comman
 note    = "wrapper 归并规则: 改动文件按 `.commands/<包>/` 前缀归并, 单包只跑该包(pytest <包> -q --no-cov -n 8, TMPDIR 由 wrapper 内置); ≥2 包 → 同一条 pytest 跑**受影响包并集**(排序去重的 .commands/<p1> .commands/<p2> ..., 2026-12-17 用户授权调整 D4: 旧规则「≥2 包保守转调 test.pkg 整跑」在套件 154→956 例、空载 -n8 整跑 1072s 后撞 600s 闸门, 改为并集; 不 skip/xfail, 受影响包内用例全跑, 只是不再连带未改动包); --full(引擎目录 .agents/skills/commands 改动)→ 仍转调 run.py run test.pkg 整跑(配方单点不复制, 语义不变); 0 包 → 打可区分提示行后 rc 0(闸门展开本应跳过, 兜底, issue 26-11-17-2339)。timeout 300→600(2026-11-28 历史)→1800(2026-12-17 用户授权: 2026-12-16 ship 该闸门 600.5s 超时被杀, 套件 154→956 例, 并集墙钟以提交前实测为准, 1800 与 test.pkg/test.full 同档, 避免嵌套 task 先被自身 timeout 截杀)。计划 26-11-01-0434 方案 C; 自测 scripts/test_pkg_scoped.py"
 
 [tasks."test.one"]
+host    = true
 run     = ['uv run pytest <args> -q -n 0 --no-cov']
 timeout = 900
 pin     = true
@@ -94,6 +100,7 @@ note    = "<args> 填文件路径或 -k 表达式；单文件用 -n 0（并行�
 # 失败回路(计划 26-12-01-0327 P1 D3/D4/D9): 迭代期改完代码先重跑上次失败用例, 绿了再提交。
 # 只在迭代期做反馈, 不替代提交闸门(提交仍走 test.full 全量 + 覆盖率闸 / 闸门按指纹复用, 见 my-commit-flow)。
 [tasks."test.fix"]
+host    = true
 run     = ['uv run pytest <args> -q --no-cov -n 0 --lf']
 timeout = 900
 when    = "改完先重跑失败集红转绿,绿了再提交;非提交闸门"
@@ -106,6 +113,7 @@ when    = "键面守卫(test_config_key_surface)报基线过期后重写 tests/u
 note    = "消失键且版本未抬时脚本拒绝重生成(先抬 CURRENT_VERSIONS + 注册迁移再跑); 生成器单点在测试模块, 不要复制展开逻辑"
 
 [tasks."test.linux"]
+host    = true
 tier = 2
 script  = "linux_ci.py"
 timeout = 1800
@@ -125,6 +133,7 @@ doc     = "../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html"
 # / mutants.* 六条全部以这个容器为宿主(docker exec; test.linux S2 落地, e2e S3, mutants.* S4),
 # 换机 clone 后先跑这条。
 [tasks."test.linux-env"]
+host    = true
 tier = 2
 script  = "linux_env.py"
 timeout = 3600
@@ -147,6 +156,7 @@ silent_success = true
 # 三层清扫自动化(issue 26-11-13-0212 认领落地; 计划 26-11-12-0152 §03 task 族表承诺行落
 # 独立 id): 容器面再次累积时跑; 先无参演练核对清单, 再 --yes 落实 —— 白名单点名式, S5 手工轮纪律。
 [tasks."test.linux-clean"]
+host    = true
 tier = 2
 script  = "linux_clean.py"
 timeout = 300
@@ -159,6 +169,7 @@ doc     = "../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html"
 # 本 task 是唯一显式随机序入口, 用脚本而非一行 run: `-o addopts=` 替换值含空格,
 # 引擎在 Windows 走 cmd.exe 引号地狱必踩(cmdline 组装单点在脚本 build_cmd, 有单测)。
 [tasks."test.random-order"]
+host    = true
 tier = 2
 script  = "random_order.py"
 timeout = 1800

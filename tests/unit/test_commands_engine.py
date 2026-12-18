@@ -335,7 +335,10 @@ _SKILL_TEST_FILE = ".agents/skills/commands/scripts/test_engine.py"
 # 641-648 = 合成探针里的八行; 754-763/765-768 = 真实 test_engine.py 同八行 + quiet_ok 用例新增的六行
 # (S2 宿主钩子在 test_engine.py 前部加了测试计划清单行, 原文行号整体下移; 修复轮补 5 条用例后再次下移 5 行,
 # r2 修复轮再补 3 条用例后继续下移 3 行)。
-_SKILL_TEST_ALLOWED_LINES = {*range(641, 649), *range(754, 764), *range(765, 769)}
+_SKILL_TEST_ALLOWED_LINES = {
+    *range(641, 649),  # 合成探针固定行段(探针固定写 640 空行, 与真实文件行号无关, 649 留给必须命中的那行)
+    *range(766, 775),  # test_engine.py 族提示用例内的已知字面量(766-774, 随本轮 +5 行偏移同步)
+}
 # 拍板 A: 两处契约测试之外的三处说明/历史文件只豁免已知字面量所在行(路径, 行号) -> 字面量, 原文一字不改
 _EXACT_FILE_ALLOWLIST = {(path, lineno): tid for path, lineno, tid in _EXACT_ALLOWED_FILES}
 

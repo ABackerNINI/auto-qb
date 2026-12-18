@@ -185,6 +185,49 @@
 <tr><td><b>S7 文档回写</b><br><code>s7-docs</code></td><td>回写 <code>memory-bank/testing/run.md</code>、坑档(新旧关系)、commands references(PORTING 等); 说明 <code>.review-cache/run_ship_elevated.cmd</code> 降为应急手段; <b>从 <code>AGENTS.md</code> 移除「所有测试命令必须走非沙箱 shell」口径</b>, 且<b>不往 <code>AGENTS.md</code> 加入本机制/本计划的任何说明(保持透明)</b>; 同步改写 <code>run.md</code> 对应章节</td><td>文档与实现一致; 旧口径已从 <code>AGENTS.md</code> 删除且未新增相关内容; <code>doc.drift</code>/<code>kb.check</code> 通过</td></tr>
 </table>
 
+<h3>S6 实机验证结果(2026-12-18, 本机 WIN11ATE / Windows 11 10.0.26300)</h3>
+<p>环境: 计划任务 HighestAvailable 实跑, 作业进程 <code>token_elevation=1</code>、integrity=High; <code>concurrency=1</code>、<code>job_max_seconds=7200</code>。</p>
+<table>
+<tr><th>验证项</th><th>实测</th><th>结论</th></tr>
+<tr><td>① 其它 harness 的超时上限与会话标识</td><td>本机只装了 DoubaoWork 一个 harness(工具 shell 单次上限 300s), 其它 harness 本机不存在, <b>未验证(不适用)</b></td><td>【本 harness 通过, 其它 harness 未验证】对策: 等待块可配(<code>AUTOQB_HOST_WAIT</code>), 无会话标识时走 clone token 兜底(下条已实测), 换 harness 只需按其上限调等待块</td></tr>
+<tr><td>等待块边界(短块)</td><td><code>AUTOQB_HOST_WAIT=20</code> 跑 <code>test.full</code>: 20.0s 返回一行 <code>running job=SMDG-9M39 elapsed=20.0s</code>(rc=0); 轮询 <code>host.job log SMDG-9M39</code> 当时为空(内层静默, 结论行到最后才出), 作业 200.9s 收尾后同一命令取回 <code>[ok] test.full (200.6s)</code> 与 <code>7838 passed, 9 skipped</code>; 之后 <code>host.queue</code> running=-</td><td>短块返回/轮询/最终完成/队列无残留 全部通过</td></tr>
+<tr><td>② 子智能体是否继承会话标识</td><td>子智能体 <code>MCP_VM_CONVERSATION_ID=38460851327382786</code>; <code>host.session -- ensure</code> 返回同一 token <code>dh-N80Y-HZ8W-FGE2-0C</code>; <code>host.session -- list</code> 只有一条会话</td><td>继承成立, 未分叉未轮换; 无标识兜底也实测可用: 清空标识后 ensure 生成 <code>token:H44KM05PAYW10Q</code> 会话, token 落 <code>.commands/host/session.token</code>(gitignored), 用后已 end 并删除文件</td></tr>
+<tr><td>③ 提权(High IL)下 test.full 是否因管理员身份行为不同</td><td>转发作业内跑完: 7838 passed, 9 skipped, 0 failed(覆盖率 99.6%); 与标记前基线 7822+9 相比只多 S1-S5 新增用例, skip 数不变</td><td>无差异; 无需按身份做用例分支</td></tr>
+<tr><td>多 clone 路径隔离</td><td>会话绑 A 根后提交 cwd 在 B 根 → <code>cwd_outside_session</code> 拒绝(通过)。两 clone 并发提交<b>未验证</b>: 第二 clone 的写操作属禁止面, 本批不起第二个 clone</td><td>【跨根拒绝通过; 并发串行未验证】理由: 禁止跨 clone 写, 无法在不违规的前提下起第二 clone 实测; 对策: 串行由 <code>concurrency=1</code> + 单管线队列结构性保证, 真正多 clone 并行开工时再补一条并发实测</td></tr>
+<tr><td>usage 流水行数</td><td>每次转发只落一条 <code>source=human</code>(外层被抑制); <code>test.quick</code>、<code>test.full</code> 各实测 +1 行</td><td>与本地直跑同口径, 不重复记账</td></tr>
+<tr><td>递归/自锁兜底</td><td>(a) 请求自带 <code>host_marker</code> → <code>recursion_blocked</code>; (b) 作业内子进程清掉 <code>DOUBAO_HOST_*</code> 后直连管道 → 被 Job Object 进程树判定拒绝, 父作业 0.3s 正常收尾</td><td>两层兜底都成立, 不死锁</td></tr>
+<tr><td>硬超时强杀整棵进程树</td><td>独立 daemon 实例 <code>job_max_seconds=5</code>, 作业起孙进程睡 120s → 5s 后 <code>timed_out</code>, 父/孙进程均已退出</td><td>树杀成立</td></tr>
+<tr><td>崩溃重启</td><td>作业跑到一半强杀 daemon, 重启后在跑作业标 <code>interrupted</code>, 未重放</td><td>成立</td></tr>
+<tr><td>离线语义</td><td>未安装时 <code>commands run test.full</code> 直接 <code>[FAIL]</code>+安装指引(不回退本地); 计划任务被 <code>/End</code> 后客户端自动 <code>schtasks /run</code> 拉起一次并正常完成作业</td><td>fail-closed + 自动拉起都符合设计</td></tr>
+</table>
+
+<h3>S6 发现并修复的问题(本批代码)</h3>
+<table>
+<tr><th>编号</th><th>现象</th><th>修复</th></tr>
+<tr><td>F1</td><td>装完机后所有转发全挂: 管道对象默认属主是 <code>BUILTIN\Administrators</code>(High IL 令牌的默认属主), 客户端「属主==当前用户」防伪造校验判 <code>pipe_owner_mismatch</code></td><td><code>user_only_sddl</code> 显式写 <code>O:&lt;sid&gt;G:&lt;sid&gt;</code>, 属主钉成当前用户(单测同步)</td></tr>
+<tr><td>F2</td><td>作业不继承调用方环境, uv 按 daemon 侧索引配置重写 <code>uv.lock</code>(实测一次 864 行改成 mirrors.aliyun), 每次跑完工作树变脏</td><td>作业环境固定注入 <code>UV_FROZEN=1</code>: 锁过期就响亮失败, 绝不静默改写(单测同步)</td></tr>
+<tr><td>F3</td><td>外层转发直接 <code>ModuleNotFoundError: host_protocol</code>: 模块加载器临时插 <code>scripts</code> 目录, 宿主包在函数体内裸 import 时已失效</td><td>目录常留 <code>sys.path</code> + 以 <code>path.stem</code> 别名注册同一模块(不再加载第二份)</td></tr>
+<tr><td>F4</td><td>标记 <code>host=true</code> 后, 三条 silent_success 引擎用例(<code>cmd_run(task="test.full")</code> 只 stub 了 <code>_shell</code>)把请求真发到 daemon → rc=1, 并留下 failed 作业与 usage 行</td><td>三条用例认定「在作业内」(<code>_host_in_job→True</code>), 回归到内层本地执行口径</td></tr>
+<tr><td>F5</td><td>test_engine.py 行号偏移触发退役 id 行号守卫</td><td><code>_SKILL_TEST_ALLOWED_LINES</code> 同步为 641-648(合成探针固定段, 探针期望仍是 649) + 766-774(族提示用例实际字面量行)</td></tr>
+<tr><td>F6</td><td>新增坑档后 <code>test_kb_pit_find</code>/<code>test_kb_pit_index</code> 里写死的条目数常量 855 变红</td><td>常量与说明文字同步为 856(先例: 上一份坑档 854→855 同样口径)</td></tr>
+<tr><td>F7</td><td>评审 r1: 只注入 <code>UV_FROZEN=1</code> 对应 uv <code>--frozen</code>, 它只保证不写锁、<b>不校验锁新鲜度</b>, 锁过期时新依赖静默缺席; 原注释「锁过期就响亮失败」与实现不符</td><td>保留 <code>UV_FROZEN=1</code> 并把注释/单测改成准确口径; 更强的 <code>UV_LOCKED</code> 试过不可用: 与 <code>UV_FROZEN</code> 互斥(同给直接报错), 单独给又因本机 uv 配镜像而锁里记 pypi.org, 每个作业都报 lockfile needs update ⇒ 作业里显式摘掉 <code>UV_LOCKED</code>, 锁新鲜度靠人工 <code>uv lock --check</code></td></tr>
+<tr><td>F8</td><td>评审 r1: <code>dev.run</code>/<code>dev.sim</code> 转发后, 外层 Ctrl-C 只断轮询不取消作业, 作业驻留到 3600s 超时且占着端口, 与 note「前台长跑/Ctrl-C 停」冲突</td><td><b>撤掉这两条的 <code>host</code> 标记</b>(回本地直跑), 待跟随模式支持「Ctrl-C = 取消作业」再启用; 长跑前台任务本批不转发</td></tr>
+<tr><td>F9</td><td>评审 r1(nit): 宿主包目录永久留在 <code>sys.path</code> 且裸名别名 <code>setdefault</code>, 同进程先后加载两个 root 的宿主包时可能串到上一份</td><td>加载时把当前 root 的目录移到 <code>sys.path[0]</code> 并用当前模块覆盖同名条目, 顺序与别名一致。<b>残留(评审 r2 nit, 未修)</b>: 早先 root 的兄弟模块别名仍留在 <code>sys.modules</code>; 外层 CLI 每请求重载 protocol/ids/client 且按 <code>__file__</code> 绝对路径解析兄弟, 触发窗口很窄, 记为已知残留</td></tr>
+<tr><td>F10</td><td>闸门暴露: <code>test_host_install.py</code> 的 ACL 加固用例断言「加固后新建文件」的 owner == 当前用户; 但新建对象的 owner 取自令牌而非目录继承, 作业在 High IL 下跑时 owner 是 <code>S-1-5-32-544</code> ⇒ 提权后这条<b>确定性红</b>(非偶发)</td><td>断言改为「提权会话期望 Administrators, 否则期望当前用户」, ACL 断言(Users 无写、Everyone 不存在、owner 完全控制)保持; 类注释同步说明 owner 不随目录继承。这就是 F1 同一根因在测试侧的残留</td></tr>
+</table>
+
+<h3>四条 failed test.full 作业记录: 定位与影响</h3>
+<p><b>记录</b>: <code>1X4W-PGE6</code>、<code>9V69-DAV3</code>(20:32:27, 相隔 40ms, 两个 xdist worker)、<code>5VAT-DR86</code>(20:32:29) 来自同一批 <code>test_engine.py + test_commands_engine.py</code> 运行; <code>25PS-KNEA</code>(20:32:52) 来自随后单跑 <code>test_silent_success_success_is_quiet</code> 的定位运行。四条 <code>args=[]</code>、<code>rc=1</code>、耗时 0.4s, 日志均为引擎的「test.full 必须写 <code>--reason</code>」用法提示。</p>
+<p><b>根因</b>: F4 —— 任务标 <code>host</code> 后, 引擎用例里未认定作业上下文的 <code>cmd_run</code> 会真的转发, 内层再因缺 <code>--reason</code> 秒退。</p>
+<p><b>影响</b>: 只产生作业记录与对应 usage 行(每次一条 <code>source=human</code>), 无文件/状态副作用; 但会往 usage 流水和作业历史里写进非人发起的假记录, 且在没装 daemon 的机器上这类用例会以安装指引失败。F4 修复后复跑 99 passed、作业数不再增长。残余风险: 今后新增同类用例会响亮失败(不是静默), 可接受; 若要根治需加「引擎测试零提交」守卫, 未做, 留作后续。</p>
+
+<h3>S6 降级说明</h3>
+<ul>
+<li><code>test.linux-e2e</code>(任务 timeout 11400s)未标 <code>host</code>: 超过 <code>job_max_seconds</code> 7200 硬顶, 留本地直跑。</li>
+<li><code>dev.run</code>/<code>dev.sim</code> <b>撤标</b>(本批从 §3.9 名单移除): 转发后外层 Ctrl-C 只断轮询、作业驻留至 3600s 超时并继续占端口, 与「前台长跑 / Ctrl-C 停」冲突, 且两者并不需要提权; 待跟随模式支持「Ctrl-C = 取消作业」再启用。</li>
+<li>§3.9 首批名单本批落地 <b>17 条</b> <code>host = true</code>(test 11 条 + dev 3 条 e2e + env.sync + my-commit-flow.sync + ship.commit)。</li>
+</ul>
+
 <h2><span class="no">§05</span>待拍板清单</h2>
 <p>无。设计已在 grilling 中逐轮拍板(§06), 遗留三项属落地验证(S6), 不阻塞开工。用户最终指令为「确认, 但是先写计划不实施」: 本件落盘后停在计划态, 不改代码。</p>
 
@@ -232,6 +275,7 @@
   <li><span class="tag">R1 · 26-12-17-0851</span> R1: 增补守护进程侧防递归/自锁兜底与兜底硬超时, 并登记完成后移除 AGENTS.md 非沙箱 shell 口径</li>
   <li><span class="tag">R2 · 26-12-17-0855</span> R2: AGENTS.md 只移除旧口径不写入本机制信息(保持透明); 兜底硬超时默认改为 2 小时(可调)</li>
   <li><span class="tag">R3 · 26-12-17-0925</span> R3: 按补评发现修复——D9 含糊半句改写为明确约束; 同步恢复 uv.lock 为父提交版本(F1)</li>
+  <li><span class="tag">R4 · 26-12-18-2045</span> R4(S6 实机验证回写): 补 §04「S6 实机验证结果/发现并修复的问题/四条 failed test.full 作业的定位与影响/降级说明」; 本批落地 §3.9 首批 <code>host=true</code> 名单 19 条并修 F1 管道属主、F2 uv 锁污染、F3 模块加载、F4 标记后引擎用例自伤、F5 行号守卫; S7 文档回写按用户指令改由下一阶段单独执行, 本件不动 run.md/AGENTS.md/references</li>
 </ul>
 
 </div>

@@ -8,6 +8,7 @@ confirmed = true
 # "继续 / 接着做 / ok / 你看着办"一律不算。
 
 [tasks."ship.commit"]
+host    = true
 script = "commit.py"
 pin    = true
 # timeout 600→1200(2026-11-29 用户授权): 环境负载下 test.quick 实测 365~480s(此前批次约 230s),

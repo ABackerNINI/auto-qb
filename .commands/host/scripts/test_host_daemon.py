@@ -186,7 +186,9 @@ class CrossPlatformTest(unittest.TestCase):
 
     def test_user_only_sddl(self):
         sid = "S-1-5-21-100-200-300-1000"
-        self.assertEqual(hd.user_only_sddl(sid), f"D:P(A;;GA;;;{sid})")
+        # owner/group 显式写用户 SID: 计划任务 High IL 下默认属主是 Administrators,
+        # 客户端防伪造校验(owner == 当前用户 SID)会因此误报(2026-12-18 实机实测)
+        self.assertEqual(hd.user_only_sddl(sid), f"O:{sid}G:{sid}D:P(A;;GA;;;{sid})")
         for bad in (
             "S-2-1-2", "S-1-5-21)(A;;GA;;;WD", "", None, 123, "S-1-abc",
             "S-1-", "S-1--1", "S-1-5-21-", "S-1-5-21-1000\n", "S-1-\u0665-\u0661",

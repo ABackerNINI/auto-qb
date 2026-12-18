@@ -453,6 +453,14 @@ class BuildAndEnvTest(ExecutorTestBase):
         self.assertEqual(result["UV_CACHE_DIR"], abs_dir)
         self.assertEqual(result["DOUBAO_HOST_JOB"], "K7M2-X9QD")
         self.assertEqual(result["DOUBAO_HOST_SESSION"], "sess-1")
+        # 作业不继承调用方环境, 索引镜像差异会让 uv 重写 uv.lock(实测 864 行), 故作业冻结锁文件。
+        # 用轻的 --frozen(只管不写); 更强的 --locked 在本机会因锁内索引与实际配置不符而全挂,
+        # 且两者互斥, 所以 base_env 里的 UV_LOCKED 必须被摘掉
+        self.assertEqual(result["UV_FROZEN"], "1")
+        self.assertNotIn("UV_LOCKED", result)
+        overridden = hx.sanitize_environment({"UV_FROZEN": "0", "UV_LOCKED": "1"}, job_id="J2")
+        self.assertEqual(overridden["UV_FROZEN"], "1", "base_env 里的 UV_FROZEN 不得把作业翻回非冻结")
+        self.assertNotIn("UV_LOCKED", overridden, "UV_LOCKED 与 UV_FROZEN 互斥, 必须摘掉")
         self.assertFalse(any("=" in key for key in result))
         no_sess = hx.sanitize_environment({"PWD": "/old", "PATH": abs_dir}, job_id="J1", session_id=None)
         self.assertEqual(no_sess["DOUBAO_HOST_JOB"], "J1")

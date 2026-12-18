@@ -5,6 +5,7 @@ when      = "环境：依赖同步 / 版本核对"
 confirmed = true
 
 [tasks."env.sync"]
+host    = true
 run     = ["uv sync"]
 timeout = 900
 when    = "首次开工，或 pyproject.toml / uv.lock 变更后"

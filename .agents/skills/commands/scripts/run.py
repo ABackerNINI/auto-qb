@@ -682,18 +682,25 @@ def _host_load_module(root: Path, filename: str):
         return None
     mod = importlib.util.module_from_spec(spec)
     scripts_dir = str(path.parent)
-    added = scripts_dir not in sys.path
-    if added:
-        sys.path.insert(0, scripts_dir)  # 让 host_session / host_client 能 import 同目录模块
+    if scripts_dir in sys.path:
+        # 每个 root 的宿主包目录排到最前: 同进程先后加载两个 root 时, 各自目录里那份同名模块
+        # 才是裸 import 解析到的那份, 不串到上一个 root
+        sys.path.remove(scripts_dir)
+    # 永久留在 sys.path 上: 宿主包内的模块在函数体内做裸 import(如 host_state 的
+    # `import host_protocol`), 临时插入会在 exec_module 返回后失效 -> ModuleNotFoundError
+    # (2026-12-18 S6 实机: 外层转发直接报 "No module named 'host_protocol'")。
+    sys.path.insert(0, scripts_dir)
     try:
         sys.modules.setdefault(mod_name, mod)
+        # 裸 import 也要拿到同一份模块(不再加载出第二份, 保证异常/常量同源);
+        # 当前 root 的这份覆盖同名旧条目, 与上面 sys.path 的顺序一致
+        sys.modules[path.stem] = mod
         spec.loader.exec_module(mod)
-    finally:
-        if added:
-            try:
-                sys.path.remove(scripts_dir)
-            except ValueError:
-                pass
+    except Exception:
+        for key_name in (mod_name, path.stem):
+            if sys.modules.get(key_name) is mod:
+                sys.modules.pop(key_name, None)
+        raise
     _HOST_MODULE_CACHE[key] = mod
     return mod
 

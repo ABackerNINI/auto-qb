@@ -26,9 +26,9 @@ steps:
   evidence: 'S5 安装与运维落地: host.install/uninstall/status + 计划任务注册与 ACL 加固, 独立评审两轮 F1-F24 闭合, 随批入库'
   updated: 2026-12-18 20:01
 - id: s6-verify
-  state: open
-  evidence: ''
-  updated: 2026-12-17 08:42
+  state: done
+  evidence: 'S6 实机验证完成: 装 High IL 计划任务实跑; 作业内 test.full 7838 passed/9 skipped/0 failed/覆盖 99.6%(标记前基线 7822+9, skip 数不变), test.quick 7765+4; 短等待块 AUTOQB_HOST_WAIT=20 -> running job=SMDG-9M39, 轮询 host.job log 于 200.9s 取回结论行, host.queue 事后无残留; 跨根拒绝/自带标记拒绝/作业树子进程去标记提交拒绝且不死锁/5s 硬超时父孙进程同杀/daemon 崩溃标 interrupted 不重放/离线 fail-closed+自动拉起 全部实测通过; 未验证项: 其它 harness 超时上限(本机不存在)与两 clone 并发串行(禁止跨 clone 写), 理由与对策入计划 §04; 抓出并修 F1 管道属主/F2 uv 锁污染/F3 模块加载/F4 标记后引擎用例自伤/F5 行号守卫; 计划 §04 与坑档 ops/host-forward-daemon 已回写'
+  updated: 2026-12-18 20:49
 - id: s7-docs
   state: open
   evidence: ''
@@ -109,5 +109,15 @@ events:
   step: s5-install
   from: open
   to: done
+- time: 2026-12-18 20:49
+  command: kb.step
+  step: s6-verify
+  from: open
+  to: done
+- time: 2026-12-18 20:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S6 实机验证收尾: 装 High IL 计划任务实跑并修 F1 管道属主/F2 uv 锁/F3 模块加载/F4 标记后引擎用例自伤/F5 行号守卫; 首批 19 条 host=true 落地; 计划 §04 与坑档 ops/host-forward-daemon 回写; S7 文档回写按用户指令留给下一阶段'
 hold: ''
-checksum: abf079f98fe69b0c344f76adfe9d4a2e7b274a4d6d0a00775aca16046949cb5e
+checksum: 16c78c96d259062d1802a7e495f8a397471d8b1062c95f11d6e28d943ad36b97

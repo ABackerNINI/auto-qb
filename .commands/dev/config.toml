@@ -48,6 +48,7 @@ note    = "必须 uv run —— 裸 python 会缺 qbittorrentapi。端口默认 
 doc     = "../../memory-bank/pitfalls/_data/testing/harness-is-stub-server.yaml"
 
 [tasks."dev.e2e"]
+host    = true
 run     = ["uv run python scripts/e2e_selfcheck.py", "npx playwright test <args>"]
 timeout = 2700
 when    = "改前端后跑 WEB UI 真浏览器冒烟（tests/e2e/ 全量集; 桩服务由 webServer 自动起）"
@@ -71,6 +72,7 @@ note    = "exec kill 杀掉的是 uv 包装进程, python 子进程不死仍占�
 doc     = "../../memory-bank/pitfalls/_data/testing/harness-save-flow.yaml"
 
 [tasks."dev.e2e-fast-shard"]
+host    = true
 tier = 2
 run     = ["node tests/e2e/shard-run.mjs --grep @fast <args>"]
 timeout = 1800
@@ -79,6 +81,7 @@ note    = "必须经 tests/e2e/shard-run.mjs 包装: 它置 E2E_SHARD_TOTAL 让 
 doc     = "../../memory-bank/plans/26-11-05-0118-plan-flaky-test-governance.html"
 
 [tasks."dev.e2e-perf-serial"]
+host    = true
 tier = 2
 run     = ["node tests/e2e/perf-serial.mjs <args>"]
 timeout = 900

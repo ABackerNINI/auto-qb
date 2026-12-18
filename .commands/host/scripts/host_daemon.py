@@ -231,10 +231,15 @@ def default_mutex_name(user: str | None = None) -> str:
 
 
 def user_only_sddl(sid: str) -> str:
-    """只允许单个用户 SID 拥有 GENERIC_ALL 的保护 DACL; 其它任何主体无访问权。"""
+    """只允许单个用户 SID 拥有 GENERIC_ALL 的保护 DACL; 其它任何主体无访问权。
+
+    owner/group 必须显式写成该用户 SID: 不写时对象属主取创建进程令牌的默认属主,
+    而计划任务跑在 HighestAvailable(High IL) 下默认属主是 BUILTIN\\Administrators(S-1-5-32-544),
+    客户端「管道属主 == 当前用户」的防伪造校验会判 pipe_owner_mismatch(S6 实机实测)。
+    """
     if not isinstance(sid, str) or _SID_RE.fullmatch(sid) is None:
         raise ValueError(f"SID 非法: {sid!r}")
-    return f"D:P(A;;GA;;;{sid})"
+    return f"O:{sid}G:{sid}D:P(A;;GA;;;{sid})"
 
 
 def _create_pipe_handle(pipe_name: str, *, first_instance: bool = True):
