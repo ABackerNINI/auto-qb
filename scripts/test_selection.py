@@ -75,6 +75,21 @@ MAX_AGE_DAYS = 7
 TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 LASTFAILED_REL = ".pytest_cache/v/cache/lastfailed"
 
+# F6: 改动共享测试基础设施/选择机制本身时, 映射无法自证不受影响 -> 全量兜底.
+# 规范化 POSIX 相对路径; tests/**/conftest.py 由谓词单独识别.
+SHARED_TEST_INFRA_PATHS = frozenset({
+    "pyproject.toml",
+    ".commands/test/config.toml",
+    "scripts/test_selection.py",
+    "scripts/collect_test_selection_map.py",
+    "scripts/aggregate_test_context_lines.py",
+    ".commands/test/scripts/test_full_reason.py",
+    ".commands/test/scripts/test_quick_reason.py",
+})
+# F4/F5: src/ 下但不在任何 footprint 的文件(静态资源 / import-only 模块)同样无法
+# 自证覆盖范围, 此时不做全量轮, 但强制纳入全部已映射测试 (永不漏跑 D10).
+UNMAPPED_SRC_REASON = "unmapped-src-fail-closed"
+
 
 # --------------------------------------------------------------------------- #
 # small pure helpers
@@ -143,6 +158,14 @@ def union_footprint(entry: dict) -> set[str]:
             if isinstance(files, (list, tuple, set)):
                 out.update(normalize_path(f) for f in files)
     return out
+
+
+def is_shared_test_infra(path: str) -> bool:
+    """F6: tests/ 下任意 conftest.py 或显式清单中的选择机制文件."""
+    p = normalize_path(path)
+    if p.startswith("tests/") and p.rsplit("/", 1)[-1] == "conftest.py":
+        return True
+    return p in SHARED_TEST_INFRA_PATHS
 
 
 # --------------------------------------------------------------------------- #
@@ -328,7 +351,8 @@ def full_with(reason: str, changed: set[str] | None = None, **extra) -> dict:
 def _select_from_window(map_data: dict, repo_root: str, changed: set[str],
                         *, lastfailed_path: str | None,
                         universe: list[str] | set[str] | None,
-                        force_select: set[str] | None = None) -> dict:
+                        force_select: set[str] | None = None,
+                        force_all_reason: str | None = None) -> dict:
     lf = load_lastfailed_test_files(lastfailed_path) if lastfailed_path else set()
     if lf is None:
         return full_with("lastfailed-corrupt", changed)
@@ -348,6 +372,9 @@ def _select_from_window(map_data: dict, repo_root: str, changed: set[str],
             continue
         tf_norm = normalize_path(tf)
         why: list[str] = []
+        # F4/F5: 映射无法证明某个 src 改动的覆盖范围时, 所有已映射测试一律纳入.
+        if force_all_reason:
+            why.append(force_all_reason)
         if union_footprint(entry) & changed:
             why.append("footprint")
         if tf_norm in changed:
@@ -386,6 +413,7 @@ def _select_from_window(map_data: dict, repo_root: str, changed: set[str],
         "enabled": True,
         "force": False,
         "reason": "footprint-window",
+        "force_all_reason": force_all_reason,
         "selected": selected,
         "skipped": skipped,
         "skipped_count": len(skipped),
@@ -488,6 +516,23 @@ def decide(
         except Exception as exc:  # noqa: BLE001 - fail closed
             return full_with("git-diff-failed", error=str(exc))
 
+    # F6: 共享测试基础设施/选择机制本身变了, 映射无法自证不受影响 -> 全量兜底.
+    # 放在平台过期检查之前: 这类改动必须无条件跑全量 (真实窗口与 override 同效).
+    if any(is_shared_test_infra(p) for p in changed):
+        return full_with("shared-test-infra", changed=changed)
+
+    # F4/F5: src/ 下但不在任何 entry footprint 里的改动(静态资源 / 仅 import 时
+    # 执行的模块), 映射证明不了哪些测试覆盖它 -> 不做全量轮, 但强制纳入全部映射
+    # 测试; 已知 src 路径仍走原有的选择性子集, 不扩大范围.
+    known_src: set[str] = set()
+    for entry in map_data["test_files"].values():
+        known_src.update(union_footprint(entry))
+    force_all_reason = (
+        UNMAPPED_SRC_REASON
+        if any(p.startswith("src/") and p not in known_src for p in changed)
+        else None
+    )
+
     # D3 fallback 4 + F3/D6: ONLY the CURRENT platform's clock governs
     # freshness; another platform's ts must never couple this platform into a
     # collect round (each platform collects independently, 互不代跑).
@@ -534,7 +579,7 @@ def decide(
     return _select_from_window(
         map_data, repo_root, changed,
         lastfailed_path=lastfailed_path, universe=universe,
-        force_select=force_select,
+        force_select=force_select, force_all_reason=force_all_reason,
     )
 
 
@@ -830,6 +875,60 @@ def _check_universe_fail_closed() -> None:
         shutil.rmtree(udir, ignore_errors=True)
 
 
+def _check_shared_infra_and_unmapped_src() -> None:
+    # F4/F5/F6: 共享测试基础设施改动 -> 全量; src/ 下无 footprint 的改动 ->
+    # 选择性但强制纳入全部映射测试; 已知 src 路径仍只跑原有子集 (防过度扩大).
+    fdir = tempfile.mkdtemp(prefix="s4_f456_", dir=tempfile.gettempdir())
+    try:
+        tf1 = "tests/unit/test_a.py"
+        tf2 = "tests/unit/test_b.py"
+        for tf in (tf1, tf2):
+            p = Path(fdir) / tf
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(tf, encoding="utf-8")
+        en1 = _mk_entry({"win32": ["src/known.py"]}, {"win32": FRESH_TS}, "base",
+                        hashlib.sha256(tf1.encode()).hexdigest())
+        en2 = _mk_entry({"win32": ["src/other.py"]}, {"win32": FRESH_TS}, "base",
+                        hashlib.sha256(tf2.encode()).hexdigest())
+        m = {"schema_version": SCHEMA_VERSION, "test_files": {tf1: en1, tf2: en2}}
+
+        def run(path: str) -> dict:
+            return decide(m, fdir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                          changed_override=[path])
+
+        # (a) shared infra / selection machinery -> full/shared-test-infra.
+        for path in sorted(SHARED_TEST_INFRA_PATHS) + [
+            "tests/conftest.py", "tests/unit/conftest.py", "tests/real/conftest.py",
+        ]:
+            d = run(path)
+            assert d["mode"] == "full" and d["reason"] == "shared-test-infra", (path, d)
+            assert d["selected"] == [] and d["changed"] == [path], (path, d)
+
+        # (b) unmapped src (incl. static asset / import-only module) -> selective,
+        # all mapped selected, skipped==0, reason recorded per entry.
+        for path in ("src/auto_qb/config/schema/fields.py", "src/new_mod.py",
+                     "src/auto_qb/webui/static/app.js"):
+            d = run(path)
+            assert d["mode"] == "selective", (path, d)
+            assert d["force_all_reason"] == UNMAPPED_SRC_REASON, (path, d)
+            assert d["skipped_count"] == 0 and d["skipped"] == [], (path, d)
+            assert sorted(d["selected"]) == sorted([tf1, tf2]), (path, d)
+            for tf in (tf1, tf2):
+                assert UNMAPPED_SRC_REASON in d["reasons"][tf], (path, d)
+
+        # (c) known src footprint -> unchanged selective subset (no over-broad force).
+        d = run("src/known.py")
+        assert d["mode"] == "selective" and d["force_all_reason"] is None, d
+        assert d["selected"] == [tf1] and d["skipped"] == [tf2], d
+        assert d["reasons"][tf1] == ["footprint"], d
+
+        # (d) non-src unrelated change -> no forcing at all.
+        d = run("README.md")
+        assert d["selected"] == [] and d["skipped_count"] == 2, d
+    finally:
+        shutil.rmtree(fdir, ignore_errors=True)
+
+
 def _check_fail_closed_table() -> None:
     # F10: table-driven fail-closed guards.
     good = _mk_entry({"win32": []}, {"win32": FRESH_TS}, "base", "x")
@@ -996,6 +1095,8 @@ REQUIRED_CHECKS = [
     ("D12 loud declaration", _check_decl),
 ]
 EXTRA_CHECKS = [
+    ("shared-infra / unmapped-src fail-closed (F4/F5/F6)",
+     _check_shared_infra_and_unmapped_src),
     ("current-platform gate (F1)", _check_current_platform_gate),
     ("universe fail-closed (F6)", _check_universe_fail_closed),
     ("fail-closed table (F10)", _check_fail_closed_table),
@@ -1012,7 +1113,7 @@ def self_test() -> None:
     for _name, check in REQUIRED_CHECKS + EXTRA_CHECKS:
         check()
     _check_bonus()
-    print("[ok] self-test passed (7 required + fail-closed/poka-yoke + F1/F3/F6/F10 extras)")
+    print("[ok] self-test passed (7 required + fail-closed/poka-yoke + F1/F3/F4/F5/F6/F10 extras)")
 
 
 def main(argv: list[str] | None = None) -> int:

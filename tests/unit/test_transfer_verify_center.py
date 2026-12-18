@@ -94,6 +94,8 @@
   -> 本轮不写回执也不摘批次
 - test_force_settle_aged_skips_already_settled_slot: 超龄兜底跳过已结算槽位(结果对象原样保留),
   只补未结算槽位并照常出回执
+- test_autouse_reaps_worker_started_outside_center_factory: autouse 收尾夹具非真空钉 —— 不经
+  center_factory 直接 start 的中心, 其 worker 也由 tests/conftest.py 夹具 stop+join, 遗留即红
 """
 from __future__ import annotations
 
@@ -1295,3 +1297,18 @@ def test_force_settle_aged_skips_already_settled_slot(center_factory, fake_clock
     }
     assert receipts[0][1]["results"][1]["状态"] == "失败"
     assert center._batches == {}
+
+
+# ---------- autouse 收尾夹具的非真空覆盖 ----------
+
+
+def test_autouse_reaps_worker_started_outside_center_factory():
+    """autouse 收尾夹具非真空钉: 不经 center_factory、直接构造并 start 的中心, 其 worker
+    同样由夹具收尾(stop+join) —— tests/conftest.py 的 autouse teardown 断言「无
+    transfer-verify-worker 存活」覆盖本用例; 夹具失效时本用例遗留的 worker 会当场让该断言红。"""
+    center = TransferVerifyCenter(poll_interval=0.02)  # 刻意不经 center_factory
+    center.start()
+    worker = center._worker
+    assert worker is not None and worker.is_alive()
+    assert worker.name == "transfer-verify-worker"
+    # 刻意不 stop: 收尾交给 autouse 夹具(顺序无关, 不依赖任何其它用例)。
