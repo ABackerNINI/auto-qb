@@ -1,18 +1,26 @@
-"""venv editable 路径自愈 —— 本地复制 clone 后把串到源 clone 的路径拉回本 clone。
+"""venv 路径自愈 —— 本地复制 clone 后把串到源 clone 的路径/壳拉回本 clone。
 
-问题(实测 2026-12-17): uv + hatchling 的 editable 安装会在 .venv 里写**绝对路径** ——
+问题(实测 2026-12-17, 2026-12-19 补 console-script 壳): uv + hatchling 的 editable 安装与
+console-script 入口都会在 .venv 里写**绝对路径** ——
   Windows: .venv/Lib/site-packages/_editable_impl_auto_qb.pth  第一行 = <clone>/src
             .venv/Lib/site-packages/auto_qb-*.dist-info/direct_url.json  url = file:///<clone>
-  POSIX:   .venv/lib/python*/site-packages/  下同
-本地复制目录造 clone 时这些路径不随目录移动, 仍指向源 clone —— 于是 `uv run python`
-虽按 cwd 用对了本 clone 的解释器(sys.prefix 是本 clone/.venv), import 却从源 clone
-的 src 加载, 表现为「解释器路径出现另一 clone 的 venv / 代码串到别的 clone」。
+            .venv/Scripts/*.exe (uv trampoline 二进制) 内嵌 <clone>/.venv/Scripts/python.exe
+  POSIX:   .venv/lib/python*/site-packages/ 下同; .venv/bin/* 首行 shebang 写死 <clone>/.venv/bin/python
+本地复制目录造 clone 时这些路径不随目录移动, 仍指向源 clone —— 于是 `uv run python` 虽按 cwd
+用对了本 clone 的解释器(sys.prefix 是本 clone/.venv), 但:
+  - editable pth/direct_url 仍指源 clone → `uv run python` import 到源 clone 的 src;
+  - console-script 壳(.venv/Scripts/pytest.exe 等)内嵌源 clone 的 python.exe →
+    连 `uv run pytest` 都拉起源 clone 的 python 与 site-packages(sys.prefix 也是源 clone)。
+表现为「解释器路径出现另一 clone 的 venv / 代码串到别的 clone」。
 
-修法: 跑一次 `uv sync` 即重写 pth 与 direct_url 到当前 root(隔离实验验证过), 不必删 .venv。
+修法(两类分开):
+  - editable 元数据 stale: 跑一次 `uv sync` 即重写 pth 与 direct_url 到当前 root(隔离实验验证过);
+  - console-script 壳 stale: 普通 `uv sync` 不校验/不重建已存在的 trampoline 壳, 必须
+    `uv sync --reinstall`(或 --reinstall-package) 才会重写内嵌 python 路径。
 本脚本纯标准库 —— venv 坏掉时不能依赖里面有 auto_qb 或任何第三方包。
 
-判据(保守): 只有**明确发现 editable 路径落在本 clone root 之外**才动手; 缺 .venv /
-缺 editable 元数据 / 路径本就正确 → 一律判健康、零动作(首次装环境是 env.sync 的职责)。
+判据(保守): 只有**明确发现路径/壳内嵌解释器落在本 clone 之外**才动手; 缺 .venv /
+缺相关元数据与壳 / 路径本就正确 → 一律判健康、零动作(首次装环境是 env.sync 的职责)。
 
 接口:
   python heal_venv.py [--root PATH] [--check] [--quiet]
@@ -23,6 +31,15 @@
 - test_healthy_when_pth_inside_root      pth 指向本 clone/src → 健康, 不跑 uv sync
 - test_stale_when_pth_points_other_clone pth 指向另一 clone → 需修复; heal 跑 uv sync 后复检健康
 - test_stale_direct_url_detected         direct_url.json 指向另一 clone → 也能抓出
+- test_trampoline_exe_points_other_clone_detected  exe 内嵌别的 clone python.exe → stale_scripts 抓出
+- test_trampoline_exe_inside_root_healthy         exe 内嵌本 clone python.exe → 健康
+- test_exe_without_embedded_venv_path_ignored     普通 exe(无内嵌 venv 路径) → 不误报
+- test_posix_script_shebang_stale_detected        POSIX shebang 指向别的 clone → 抓出
+- test_posix_script_shebang_inside_root_healthy   POSIX shebang 指向本 clone → 健康
+- test_heal_trampoline_runs_reinstall_and_verifies 壳 stale 走 uv sync --reinstall 且复检愈合
+- test_heal_trampoline_still_stale_returns_1       reinstall 后壳仍 stale → 退出码 1
+- test_both_meta_and_trampoline_stale_uses_reinstall 两类同时 stale → 走 --reinstall 一次修两类
+- test_check_trampoline_stale_exit_3_no_fix        --check 下壳 stale → 3 且不动文件
 - test_missing_venv_is_healthy           无 .venv → 健康, 零动作(幂等/保守)
 - test_check_mode_never_fixes            --check 只报状态(3=需修复), 绝不跑 uv sync
 - test_posix_site_packages_layout        lib/python*/site-packages 布局同样识别
@@ -50,6 +67,13 @@ from pathlib import Path
 
 DEFAULT_TIMEOUT = 600  # uv sync 最坏情况(冷缓存首次装); 健康路径根本不触发
 STALE_EXIT = 3
+
+# uv trampoline 把创建时 venv 的 python.exe 绝对路径以裸字节写进 exe(与 tests 守阵同口径)。
+_TRAMPOLINE_WIN = re.compile(
+    r"[A-Za-z]:\\[^\x00-\x1f\x22\x3c\x3e]*?\.venv\\Scripts\\python\.exe", re.IGNORECASE
+)
+# POSIX console script 首行 shebang: #!/<clone>/.venv/bin/python(允许 python3 / python3.13 形态)。
+_TRAMPOLINE_POSIX = re.compile(r"^#!\s*(\S+?/\.venv/bin/python[0-9.]*)\s*$")
 
 
 def default_root() -> Path:
@@ -137,6 +161,51 @@ def stale_paths(root: Path) -> list[str]:
     return stale
 
 
+def stale_scripts(root: Path) -> list[str]:
+    """返回内嵌解释器指向本 clone 之外的 console-script 壳(去重)。空列表 = 健康。
+
+    Windows: `.venv/Scripts/*.exe` 是 uv trampoline 二进制, 内嵌创建时 venv 的绝对 python.exe;
+    POSIX:   `.venv/bin/*` 的首行 shebang 写死 venv/bin/python 绝对路径。
+    判据保守: 壳里没写本机制路径(普通 exe / 非 console script)或内嵌就是本 clone → 不报。
+    """
+    stale: list[str] = []
+    win_python = _norm(root / ".venv" / "Scripts" / "python.exe")
+    for raw_exe in sorted(glob.glob(str(root / ".venv" / "Scripts" / "*.exe"))):
+        exe = Path(raw_exe)
+        try:
+            blob = exe.read_bytes().decode("latin-1")
+        except OSError:
+            continue
+        for target in _TRAMPOLINE_WIN.findall(blob):
+            if _norm(target) != win_python:
+                item = f"{exe.name} -> {target}"
+                if item not in stale:
+                    stale.append(item)
+    posix_python = _norm(root / ".venv" / "bin" / "python")
+    for raw_script in sorted(glob.glob(str(root / ".venv" / "bin" / "*"))):
+        script = Path(raw_script)
+        try:
+            if script.is_symlink() or not script.is_file():
+                continue
+            with script.open("rb") as fh:
+                head = fh.read(4096).decode("utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        if not head:
+            continue
+        m = _TRAMPOLINE_POSIX.match(head[0])
+        if not m:
+            continue
+        target = m.group(1)
+        tn = _norm(target)
+        same_dir = os.path.dirname(tn) == os.path.dirname(posix_python)
+        if not (same_dir and os.path.basename(tn).startswith("python")):
+            item = f"{script.name} -> {target}"
+            if item not in stale:
+                stale.append(item)
+    return stale
+
+
 def heal(
     root: Path,
     *,
@@ -150,36 +219,42 @@ def heal(
     runner 签名: runner(argv: list[str], cwd: str, timeout: int) -> int (子进程 returncode)。
     """
     root = Path(root).resolve()
-    stale = stale_paths(root)
+    meta_stale = stale_paths(root)
+    script_stale = stale_scripts(root)
+    stale = meta_stale + script_stale
     if not stale:
         if not quiet:
             print("venv 路径正常, 无需修复")
         return 0
     if check_only:
         if not quiet:
-            print("需修复: editable 路径指向本 clone 之外 → " + ", ".join(stale))
+            print("需修复: venv 路径/壳内嵌解释器指向本 clone 之外 → " + ", ".join(stale))
         return STALE_EXIT
+    # 两类修复不同: 普通 uv sync 只重写 editable 元数据, 不重建已存在的 trampoline 壳;
+    # 壳 stale 必须 --reinstall(uv 校验包完整性时不管旧 exe 里写死的 python 路径)。
+    argv = ["uv", "sync", "--reinstall"] if script_stale else ["uv", "sync"]
     if not quiet:
-        print("检测到 editable 路径串到本 clone 之外, 执行 uv sync 修复: " + ", ".join(stale))
+        reason = "console-script 壳内嵌解释器" if script_stale else "editable 路径"
+        print(f"检测到 {reason} 串到本 clone 之外, 执行 {' '.join(argv)} 修复: " + ", ".join(stale))
     # 注入 runner 保持三参数签名; 真 runner 用 lambda 闭包带上 quiet(F4)。
     run = runner or (lambda a, c, t: _real_runner(a, c, t, quiet))
     try:
-        rc = run(["uv", "sync"], str(root), timeout)
+        rc = run(argv, str(root), timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         if not quiet:
-            print(f"[STOP] uv sync 修复失败: {exc}", file=sys.stderr)
+            print(f"[STOP] {' '.join(argv)} 修复失败: {exc}", file=sys.stderr)
         return 1
     if rc != 0:
         if not quiet:
-            print(f"[STOP] uv sync 非 0 退出({rc}), 路径未修复", file=sys.stderr)
+            print(f"[STOP] {' '.join(argv)} 非 0 退出({rc}), 路径未修复", file=sys.stderr)
         return 1
-    remaining = stale_paths(root)
+    remaining = stale_paths(root) + stale_scripts(root)
     if remaining:
         if not quiet:
-            print("[STOP] uv sync 后路径仍指向本 clone 之外: " + ", ".join(remaining), file=sys.stderr)
+            print("[STOP] 自愈后仍指向本 clone 之外: " + ", ".join(remaining), file=sys.stderr)
         return 1
     if not quiet:
-        print("已自愈: editable 路径现已指向本 clone")
+        print("已自愈: venv 路径/壳内嵌解释器现已指向本 clone")
     return 0
 
 

@@ -1,4 +1,4 @@
-"""heal_venv.py 单测 —— 纯标准库的 venv editable 路径自愈(本地复制 clone 场景)。
+"""heal_venv.py 单测 —— 纯标准库的 venv 路径/壳自愈(本地复制 clone 场景)。
 
 全部用临时目录造 .venv 骨架(不碰本 clone 真 venv), uv sync 用注入 runner 替身,
 既验证「检测准确率」也验证「修复动作与幂等」, 且不真跑 uv / 不联网。
@@ -7,6 +7,15 @@
 - test_healthy_when_pth_inside_root      pth 指向本 clone/src → 健康, 不跑 uv sync
 - test_stale_when_pth_points_other_clone pth 指向另一 clone → 需修复; heal 跑 uv sync 后复检健康
 - test_stale_direct_url_detected         direct_url.json 指向另一 clone → 也能抓出
+- test_trampoline_exe_points_other_clone_detected  exe 内嵌别的 clone python.exe → stale_scripts 抓出
+- test_trampoline_exe_inside_root_healthy         exe 内嵌本 clone python.exe → 健康
+- test_exe_without_embedded_venv_path_ignored     普通 exe(无内嵌 venv 路径) → 不误报
+- test_posix_script_shebang_stale_detected        POSIX shebang 指向别的 clone → 抓出
+- test_posix_script_shebang_inside_root_healthy   POSIX shebang 指向本 clone → 健康
+- test_heal_trampoline_runs_reinstall_and_verifies 壳 stale 走 uv sync --reinstall 且复检愈合
+- test_heal_trampoline_still_stale_returns_1       reinstall 后壳仍 stale → 退出码 1
+- test_both_meta_and_trampoline_stale_uses_reinstall 两类同时 stale → 走 --reinstall 一次修两类
+- test_check_trampoline_stale_exit_3_no_fix        --check 下壳 stale → 3 且不动文件
 - test_missing_venv_is_healthy           无 .venv → 健康, 零动作
 - test_check_mode_never_fixes            --check 只报状态(3=需修复), 绝不跑 uv sync
 - test_posix_site_packages_layout        lib/python*/site-packages 布局同样识别
@@ -62,6 +71,28 @@ def _make_root(base: Path, name: str, *, pth=None, du_url=None, layout="win", du
 def _sp(root: Path, layout="win") -> Path:
     sub = "Lib/site-packages" if layout == "win" else "lib/python3.13/site-packages"
     return root / ".venv" / sub
+
+
+def _add_exe(root: Path, name: str, embedded: str | None) -> Path:
+    """造一个假 uv trampoline exe: 可选在二进制里内嵌裸 python 路径(同真 uv 形态)。"""
+    scripts = root / ".venv" / "Scripts"
+    scripts.mkdir(parents=True, exist_ok=True)
+    path = scripts / name
+    payload = b"MZfake"
+    if embedded is not None:
+        payload += b"__main__.py#!" + embedded.encode("latin-1") + b"\x00PK"
+    path.write_bytes(payload)
+    return path
+
+
+def _add_posix_script(root: Path, name: str, shebang: str | None) -> Path:
+    """造一个假 POSIX console script: 首行 shebang 可写死另一个 venv 的 python 路径。"""
+    bindir = root / ".venv" / "bin"
+    bindir.mkdir(parents=True, exist_ok=True)
+    path = bindir / name
+    text = f"#!{shebang}\nprint('x')\n" if shebang else "print('no shebang')\n"
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 class DetectionTest(unittest.TestCase):
@@ -154,6 +185,39 @@ class DetectionTest(unittest.TestCase):
         self.assertEqual(len(stale), 1)
         self.assertIn("D:", stale[0])
 
+    def test_trampoline_exe_points_other_clone_detected(self):
+        root = _make_root(self.base, "exe", pth=str(self.base / "exe" / "src"))
+        _add_exe(root, "pytest.exe", "C:\\Projects\\zcode\\auto-qb-zc-c1\\.venv\\Scripts\\python.exe")
+        stale = h.stale_scripts(root)
+        self.assertEqual(len(stale), 1)
+        self.assertIn("pytest.exe", stale[0])
+        self.assertIn("auto-qb-zc-c1", stale[0])
+        self.assertEqual(h.stale_paths(root), [])  # 元数据本就健康, 只有壳 stale
+
+    def test_trampoline_exe_inside_root_healthy(self):
+        root = _make_root(self.base, "exe-ok", pth=str(self.base / "exe-ok" / "src"))
+        _add_exe(root, "pytest.exe", str(root / ".venv" / "Scripts" / "python.exe"))
+        self.assertEqual(h.stale_scripts(root), [])
+
+    def test_exe_without_embedded_venv_path_ignored(self):
+        root = _make_root(self.base, "exe-plain", pth=str(self.base / "exe-plain" / "src"))
+        _add_exe(root, "tool.exe", None)
+        self.assertEqual(h.stale_scripts(root), [])
+
+    def test_posix_script_shebang_stale_detected(self):
+        root = _make_root(self.base, "posix-exe", pth=str(self.base / "posix-exe" / "src"))
+        _add_posix_script(root, "pytest", "/home/other/.venv/bin/python")
+        stale = h.stale_scripts(root)
+        self.assertEqual(len(stale), 1)
+        self.assertIn("pytest", stale[0])
+        self.assertIn("/home/other", stale[0])
+
+    def test_posix_script_shebang_inside_root_healthy(self):
+        root = _make_root(self.base, "posix-exe-ok", pth=str(self.base / "posix-exe-ok" / "src"))
+        own = str(root / ".venv" / "bin" / "python").replace("\\", "/")
+        _add_posix_script(root, "pytest", own)
+        self.assertEqual(h.stale_scripts(root), [])
+
 
 class HealTest(unittest.TestCase):
     def setUp(self):
@@ -188,6 +252,51 @@ class HealTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][0], ("uv", "sync"))
         self.assertEqual(h.stale_paths(root), [])
+
+    def _tramp_root(self, name="exe-copy"):
+        root = _make_root(self.base, name, pth=str(self.base / name / "src"))
+        _add_exe(root, "pytest.exe", "C:\\Projects\\zcode\\auto-qb-zc-c1\\.venv\\Scripts\\python.exe")
+        return root
+
+    def test_heal_trampoline_runs_reinstall_and_verifies(self):
+        root = self._tramp_root()
+        calls = []
+
+        def runner(argv, cwd, timeout):
+            calls.append(tuple(argv))
+            _add_exe(root, "pytest.exe", str(root / ".venv" / "Scripts" / "python.exe"))
+            return 0
+
+        self.assertEqual(h.heal(root, runner=runner, quiet=True), 0)
+        self.assertEqual(calls, [("uv", "sync", "--reinstall")])
+        self.assertEqual(h.stale_scripts(root), [])
+
+    def test_heal_trampoline_still_stale_returns_1(self):
+        root = self._tramp_root()
+        self.assertEqual(h.heal(root, runner=lambda *a: 0, quiet=True), 1)
+
+    def test_both_meta_and_trampoline_stale_uses_reinstall(self):
+        root = _make_root(self.base, "both", pth="C:/Projects/zcode/auto-qb-zc-c1/src")
+        _add_exe(root, "pytest.exe", "C:\\Projects\\zcode\\auto-qb-zc-c1\\.venv\\Scripts\\python.exe")
+        calls = []
+
+        def runner(argv, cwd, timeout):
+            calls.append(tuple(argv))
+            (_sp(root) / "_editable_impl_auto_qb.pth").write_text(str(root / "src") + "\n", encoding="utf-8")
+            _add_exe(root, "pytest.exe", str(root / ".venv" / "Scripts" / "python.exe"))
+            return 0
+
+        self.assertEqual(h.heal(root, runner=runner, quiet=True), 0)
+        self.assertEqual(calls, [("uv", "sync", "--reinstall")])
+
+    def test_check_trampoline_stale_exit_3_no_fix(self):
+        root = self._tramp_root()
+
+        def forbidden(*a, **k):
+            self.fail("--check 绝不能跑 uv sync")
+
+        self.assertEqual(h.heal(root, runner=forbidden, check_only=True, quiet=True), 3)
+        self.assertEqual(len(h.stale_scripts(root)), 1)  # 壳原样未改
 
     def test_check_mode_never_fixes(self):
         root = self._stale_root()

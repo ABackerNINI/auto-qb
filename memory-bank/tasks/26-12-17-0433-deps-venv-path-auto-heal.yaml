@@ -16,5 +16,10 @@ events:
   step: ''
   from: ''
   to: '评审闭环修复轮: r1 十发现(2 major: URL %20 解码恒判 stale / capsys 抓不到 fd 级透出)+r2 两条+N1 +r3 F11 恒真断言全部修复闭合; 坑档 tag 换合法词表词(windows/python/drift/config/git)修 test.full 5 回归, 坑档总数 854→855 常量同步; 新增 URL 解码/editable 校验/UNC/quiet 透传/超时静默/闭包全链路共 8 条守阵用例, F11 红验通过; 正确性面零发现; test.full 7830 passed'
+- time: 2026-12-19 00:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '续修 console-script 壳: heal_venv.py 新增 stale_scripts 检测 .venv/Scripts/*.exe 内嵌 python 路径与 POSIX shebang, 壳 stale 走 uv sync --reinstall(普通 uv sync 不重建旧壳); 补 8 条单测 + env.heal 说明 + sync 注释 + ops 坑档复发记录; env 包与 sync heal 探针全绿, c1 --check 0 / c2 --check 3 实测'
 hold: ''
-checksum: 09469ed22e5ac07d4700147266bb791d115831a2f96d0de1c3656997f70903b2
+checksum: e43d02b44a7ce5f140d894be7f3dad234e6daaf5be95daa1e16574b1bab79a01

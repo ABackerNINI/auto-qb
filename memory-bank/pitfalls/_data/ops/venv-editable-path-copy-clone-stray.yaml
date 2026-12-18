@@ -1,23 +1,27 @@
 id: "venv-editable-path-copy-clone-stray"
 class: "ops"
-title: "本地复制 clone 后 venv editable 路径串到源 clone"
+title: "本地复制 clone 后 venv editable 路径/入口壳串到源 clone"
 triggers:
   - "解释器路径出现别的 clone"
   - "venv 指向另一 clone"
   - "复制 clone import 串源"
   - "editable pth 绝对路径"
   - "uv sync 路径漂移"
+  - "uv run pytest 跑到另一 clone"
+  - "pytest exe 内嵌别的 clone python"
 tags:
   - windows
   - python
   - drift
   - config
   - git
-trigger: '本地复制目录造出新 clone(非 git clone), 而这个项目用 uv + hatchling 做 editable 安装(.venv 被一起复制过来)。现象: 新会话报告「解释器路径出现 C:\Projects\zcode\auto-qb-zc-c1\.venv」这类别的 clone 的路径, 或 import 到的代码其实是源 clone 的 src。命令层其实没串 —— 所有命令走 `uv run`, 按 cwd 找本 clone 的 .venv, sys.prefix 正确; 串的是 .venv 内部写死的三处绝对路径。'
-diagnose: '看 .venv 里的 editable 元数据(Windows 在 .venv/Lib/site-packages/, POSIX 在 lib/python*/site-packages/): ①`_editable_impl_auto_qb.pth` 第一行是 <clone>/src 绝对路径; ②`auto_qb-*.dist-info/direct_url.json` 的 url 是 `file:///<clone>`; ③`Scripts/activate*` 里 `VIRTUAL_ENV=<clone>/.venv`。复制后这三处仍指向源 clone。隔离实验(临时目录复制 venv 再移动)证实: `uv run python` 的 sys.prefix 会跟随 cwd 更新为新目录, 但 editable pth 复制前不改 → import 源指向旧目录; 跑一次 `uv sync` 后 pth 与 direct_url 都重写为新路径, import 归位; activate 脚本的 VIRTUAL_ENV 只有整目录删掉 .venv 重建才会重写, 但项目命令不 source activate, 故无实际影响。'
-fix: '根治: 本地别用复制目录造 clone, 用 git clone —— .venv 在 .gitignore 里是派生物, 新 clone 首次 `commands run env.sync` 自然按当前路径建。已复制的: 跑 `commands run env.sync`(=uv sync)即重写 pth/direct_url(实测生效, 不必删 .venv); 想连 activate 一起改对就删 .venv 再 env.sync(uv 有全局缓存, 重建快)。自动纠正(2026-12-17 落): my-commit-flow.sync 开工静默调用 env 包 heal_venv.py —— 纯标准库脚本检测 editable pth/direct_url 是否落在本 clone root 之外, 是则跑一次 uv sync; 健康瞬时返回、失败无感、不碰 sync 输出契约。手动入口 `commands run env.heal`, 自检加 `--check`(0 健康/3 需修复)。IDE 右下角显示的解释器路径是编辑器缓存, uv 管不到, 在 .vscode/settings.json 用 `"python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe"` 让它跟仓库走。'
+trigger: '本地复制目录造出新 clone(非 git clone), 而这个项目用 uv + hatchling 做 editable 安装(.venv 被一起复制过来)。现象: 新会话报告「解释器路径出现 C:\Projects\zcode\auto-qb-zc-c1\.venv」这类别的 clone 的路径, 或 import 到的代码其实是源 clone 的 src；也表现为 `uv run pytest` 跑的是源 clone 的 python 与 site-packages。`uv run python` 按 cwd 用对本 clone 的 .venv(sys.prefix 正确), 但两者的 editable 元数据与 console-script 壳都可能写死源 clone 绝对路径。'
+diagnose: '先分清两层。命令层: `uv run python` 按 cwd 用本 clone 的 .venv, sys.prefix 正确; 但 `uv run pytest` / yapf 等 console script 走 `.venv/Scripts/pytest.exe` uv trampoline, 壳内嵌创建时源 clone 的 python.exe 绝对路径, 所以连 sys.prefix 与 site-packages 都是源 clone 的(实测 loomy-c2 的 uv run pytest 导入 zcode-c1/src 的 auto_qb)。元数据层: ①`_editable_impl_auto_qb.pth` 第一行是 <clone>/src; ②`direct_url.json` 的 url 是 `file:///<clone>`; ③`Scripts/activate*` 的 `VIRTUAL_ENV=<clone>/.venv`。复制后这些都仍指向源 clone。判据: 对 `.venv/Scripts/*.exe` 读二进制找内嵌 `.venv\Scripts\python.exe` 路径(POSIX 看 `.venv/bin/*` 首行 shebang), 非本 clone 即 stale; 守阵 `test_covgate_boot.py::test_pytest_exe_trampoline_points_to_this_clone` 专门盯 pytest.exe。注意: 源 clone 还在时坏壳能静默拉起、不报 canonicalize, 只有查 sys.prefix/内嵌路径才显形。'
+fix: '根治: 本地别用复制目录造 clone, 用 git clone —— .venv 在 .gitignore 里是派生物, 新 clone 首次 `commands run env.sync` 自然按当前路径建。已复制的分两类治: 仅 editable 元数据 stale → `uv sync` 即重写 pth/direct_url; console-script 壳 stale(或两类都有) → `uv sync --reinstall`(全量重建壳, 或 `--reinstall-package <pkg>` 定点; 普通 `uv sync` 不重建已存在旧壳)。想连 activate 一起改对就删 .venv 再 env.sync(uv 有全局缓存, 重建快)。自动纠正(2026-12-17 落, 2026-12-19 补壳): my-commit-flow.sync 开工静默调用 env 包 heal_venv.py —— 纯标准库脚本同时检测 editable pth/direct_url 与 `.venv/Scripts/*.exe` 内嵌 python 路径(POSIX shebang)是否落在本 clone 之外, 元数据 stale 跑 `uv sync`, 壳 stale 跑 `uv sync --reinstall`; 健康瞬时返回、失败无感、不碰 sync 输出契约。手动入口 `commands run env.heal`, 自检加 `--check`(0 健康/3 需修复)。IDE 右下角显示的解释器路径是编辑器缓存, uv 管不到, 在 .vscode/settings.json 用 `"python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe"` 让它跟仓库走。'
 guard: null
 no_guard_reason: '守阵不在 kb guard node 体系: 自动纠正已下沉为 my-commit-flow.sync 的静默 heal 调用(.commands/my-commit-flow/scripts/sync.py::_silent_venv_heal), 机械守阵在同包 test_sync.py 的三条探针用例(脚本存在被调/失败无感/输出契约不变)与 .commands/env/scripts/test_heal_venv.py 的检测/修复/幂等用例; 每次提交 test.full 覆盖。'
-recurrence_log: []
-notes: '2026-12-17 另一会话报告「解释器路径出现 C:\Projects\zcode\auto-qb-zc-c1\.venv」触发本档。关键洞察: 报错里的「解释器路径」有两层 —— 命令层 uv run 的解释器(sys.prefix)其实按 cwd 对了, 真正串的是 venv 内 editable 元数据(import 来源)与 IDE 缓存的显示路径; 分层看才不会误判成「uv run 坏了」。隔离实验证据见同批 task 档案 deps-venv-path-auto-heal。'
+recurrence_log:
+  - date: '2026-12-19'
+    why: '另一会话(loomy-c2)再报 venv 异常: heal_venv 只扫 editable pth/direct_url(已被 uv sync 拉回本 clone), 没扫 .venv/Scripts/*.exe trampoline(仍内嵌 zcode-c1 python), 且普通 uv sync 不重建旧壳 → heal --check 谎报健康, 但 uv run pytest 实际用 zcode-c1 解释器并导入 zcode-c1/src'
+notes: '2026-12-17 另一会话报告「解释器路径出现 C:\Projects\zcode\auto-qb-zc-c1\.venv」触发本档。当时只修了 editable pth/direct_url, 并误把「命令层 uv run 按 cwd 用对了解释器」当通例 —— 实际仅对 `uv run python` 成立, `uv run pytest` 走 console-script 壳内嵌源 clone python。2026-12-19 补壳检测与 --reinstall 修复; 隔离实验证据见同批 task 档案 deps-venv-path-auto-heal。'
 status: open

@@ -48,9 +48,10 @@ v3「成功一行, 失败一行(原因 + 下一步)」保留, **结果行逐字�
 只给超时、不给重试)。Gitee 间歇性卡住时旧行为要等满 120s 才失败一次 ⇒ 提交被拆成「未推送 + 手工补推」,
 现在在同一条命令里自愈。三档判据单点在 `_pipeline._retryable`。
 
-开工 venv 路径自愈(2026-12-17): 会话开工第一动作顺带静默调用 env 包的 heal_venv.py —— 本地复制
-clone 时 .venv 里的 editable pth / direct_url 写死源 clone 绝对路径, import 会串到别的 clone; 检测到
-路径落在本 clone 之外就跑一次 uv sync 重写。与 `_silent_backup` 同构: 完全无感(健康瞬时返回 / 失败
+开工 venv 路径自愈(2026-12-17, 2026-12-19 补 console-script 壳): 会话开工第一动作顺带静默调用
+env 包的 heal_venv.py —— 本地复制 clone 时 .venv 里的 editable pth/direct_url 与 Scripts/*.exe
+壳内嵌的 python 路径都写死源 clone, import / `uv run pytest` 会串到别的 clone; 元数据 stale 跑
+uv sync, 壳 stale 跑 uv sync --reinstall。与 `_silent_backup` 同构: 完全无感(健康瞬时返回 / 失败
 静默跳过), 不碰输出契约与退出码。判据与修复单点在 env 包脚本, 本脚本只做"存在则静默调一次"。
 
 用法: python <包>/scripts/sync.py   (无旗标; 引擎任务 my-commit-flow.sync)
@@ -169,13 +170,13 @@ def _repo_root() -> str:
 # 严格 [STOP] 只属于显式 git.backup 调用。故本函数吞掉一切输出与异常, 只求"尽力备份一次"。
 SILENT_BACKUP_TIMEOUT = 120
 
-# 开工 venv 自愈: 健康时只读几个 pth 瞬时返回, stale 时跑一次 uv sync(冷缓存最坏几分钟)。
+# 开工 venv 自愈: 健康时只读几个 pth/壳瞬时返回, stale 时跑 uv sync 或 --reinstall(冷缓存最坏几分钟)。
 # uv sync 内部自带网络重试与超时, 这里给一个宽松上限兜底; 超时静默跳过, 不阻断 git 同步。
 SILENT_HEAL_TIMEOUT = 900
 
 
 def _silent_venv_heal() -> None:
-    """开工时静默自愈 venv editable 路径(本地复制 clone 场景)。
+    """开工时静默自愈 venv 路径/入口壳(本地复制 clone 场景)。
 
     完全无感 —— 脚本缺失 / 健康 / 失败 / 超时一律静默跳过: 既不污染 sync 的结果行契约,
     也不改退出码。判据与修复全在 env 包脚本里(纯标准库, venv 坏掉也能跑), 本函数只做
