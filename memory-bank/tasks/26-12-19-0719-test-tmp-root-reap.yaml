@@ -1,0 +1,64 @@
+key: test-tmp-root-reap
+topic: test-tmp-root-reap
+plan: memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: s1-rule
+  state: open
+  evidence: ''
+  updated: 2026-12-19 07:19
+- id: s2-async
+  state: open
+  evidence: ''
+  updated: 2026-12-19 07:19
+- id: s3-guard
+  state: open
+  evidence: ''
+  updated: 2026-12-19 07:19
+- id: s4-verify
+  state: open
+  evidence: ''
+  updated: 2026-12-19 07:19
+- id: s5-corpus-rewrite
+  state: open
+  evidence: ''
+  updated: 2026-12-19 08:02
+- id: s6-git-relocate
+  state: open
+  evidence: ''
+  updated: 2026-12-19 08:02
+events:
+- time: 2026-12-19 07:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 方案 R1 修订：D2 候选判据改为（名次>3 或 龄≥12h）且 pid 死（两个上限取严），同步 §01/§03/§04/§06/§07
+- time: 2026-12-19 08:02
+  command: kb.step
+  step: s5-corpus-rewrite
+  from: open
+  to: open
+- time: 2026-12-19 08:02
+  command: kb.step
+  step: s6-git-relocate
+  from: open
+  to: open
+- time: 2026-12-19 08:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 方案 R2：拍板 D6–D10（语料复制用例推翻改写、git 备份测试归位命令包并去恢复仓），新增步骤 s5/s6
+- time: 2026-12-19 08:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审收批(r1 自查闭合): 5 发现全过引文校验、全相关、修 5 入池 0; F1(major) 配额计数口径冲突→D1/D2/s1/§01 写死当前根占 1 名额、既存根只留最近 2 个、第 3 名起入选; F2(minor) §07 占坑残骸「下轮回收」不符 D5 的 12h 门槛→改按 claim pid 死且龄≥12h(从最后一次落盘删除起算); F3(minor) s5 用例数 find(5)+index(2) 错→实测改 find 6 + index 1(test_full_rebuild_under_two_seconds); F4(minor) §02 语料复制构成错→改写为 find 6 + index 1 整份 copytree、tags 2 例只复制 17/2 条不建索引; F5(minor) D9 只外置 _index.db 漏零命中落盘 _misses.jsonl→D9/D8 与守阵补覆盖 misses; 修复增量 31 行未超自查阈值, blocker 0, 未触红线, kb.check 与 HTML 巡检通过'
+- time: 2026-12-19 08:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审收批补记(R4): HTML 规范级闸门抓出 §03/§06 两张表缺闭合标签(v.Nu error), 补齐并同步 §03 D8 计数为 find 6 + index 1; v.Nu 复查零 error; 累计修复增量 36 行(≤100), 自查闭合'
+hold: ''
+checksum: 1f98ce4fe49b32f2bec536400049085e471f7299dc730f6a76ff0fc17848e7b4

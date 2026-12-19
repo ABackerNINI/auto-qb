@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试临时根异步清理方案</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-tmp-root-reap">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-19-0719">
+<meta name="doc-updated" content="26-12-19-0815">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-19-0719-test-tmp-root-reap.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-tmp-root-reap</div>
+<h1>测试临时根异步清理方案</h1>
+<p class="lede">本篇只回答: 测试实例根在 R 盘越堆越多、清扫静默失效、每个根文件数虚高（语料整份复制、git 测试错位）三件事怎么治；换首选根、其它残留明确不做。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-19-0719 · <b>doc-updated</b> 26-12-19-0815 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户 2026-12-19 指令「优化方案，grilling 然后出一个方案」；四轮 grilling 拍板 D1–D10（§06）与本机只读取证（<code>tests/unit/_tmp_bootstrap.py</code>、<code>R:\Temp\auto-qb-tests</code> 现场 2026-12-19 07:0x–07:5x）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标。</b>把 R 盘测试实例根从「只增不减 + 清扫静默失败」改成自动闭环：自举时按「每个 clone 保留最近 3 个」挑出该清的根，交给脱离进程的后台删除进程异步清掉，测试进程不等；修好只读文件导致 <code>shutil.rmtree</code> 静默失败的根因。完成判据 = 新开一轮全量后，每个 clone 稳定只剩最近 3 个根，含只读文件的根也能被删干净，自举耗时无可感增加。</p>
+<p><b>设计底线（grilling 拍板，不重开）。</b>
+<ul>
+  <li><b>全自动</b>（D4）：不加手动清场命令、不加环境变量开关、不写日志文件。</li>
+  <li><b>异步删除</b>（D3）：自举只算名单、改名占坑、拉起后台删除进程，测试进程不等删除完成。</li>
+  <li><b>配额与年龄双上限</b>（D1/D2）：每 clone（目录名 hash8）保留最近 3 个根（含当前运行根），组内按目录 mtime 倒序；当前根在清扫之后才创建，预先占 1 个名额，故既存根只留最近 2 个（合计 3 根）；<b>删除候选 =（既存根名次 &gt; 2 或 根龄 ≥12 小时）且内嵌 pid 已死</b>——两个上限取严：排到第 3 名就清（不等 12h），超过 12h 也清（哪怕还在前 2 名，久远的留着没用）。</li>
+  <li><b>不碰别人的现场</b>（D2）：pid 活着的根永不删；不合 <code>hash8-pid-rand6</code> 形制的条目不碰。</li>
+  <li><b>削峰一并收口</b>（D6–D10）：语料整份复制用例与错位的 git 备份测试都推翻改写——前者只读用直读真仓 + 索引落点外置、写盘用合成小语料；后者移出 auto-qb 收集面、归位 <code>.commands/git</code> 包内自测且不再建第二仓恢复。</li>
+  <li><b>明确不做</b>：不换首选根（保持 R→H→系统 temp）、不动 <code>R:\Temp</code> 其它零星残留、不做会话尾自删、不处理 pytest keep=3 失效。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>现场（2026-12-19 07:0x 只读实测）：<code>R:\Temp\auto-qb-tests</code> 下 <b>155 个实例根、约 19.7 万个文件（31 万条目）、2.17 GB</b>；R 盘总 10 GB、剩 2.8 GB。近 10 小时 7 个 clone（目录名 hash8 前缀）共跑约 155 轮，峰值 38 根/小时；一轮全量单根实测约 2.9 万条目，最大 209 MB。</p>
+<table>
+<tr><th>问题</th><th>现场事实</th><th>根因 / 定位</th></tr>
+<tr><td><b>只增不减</b></td><td>正常退出只释锁不删根，实例根全留在盘上</td><td><code>tests/unit/conftest.py</code> <code>pytest_sessionfinish</code> 只调 <code>_tmp_bootstrap.pytest_session_finish_hook()</code> 释放写重型锁</td></tr>
+<tr><td><b>清扫静默失败（根因）</b></td><td>2 天前、pid 已死的假根能被正常扫掉（探针验证）；但根里放一个只读文件，清扫后根仍在原地。实测大根含 256 个只读文件（测试临时 git 仓库的 <code>.git</code> 对象）</td><td><code>tests/unit/_tmp_bootstrap.py</code> <code>_clean_stale</code>（约 :195–219）用 <code>shutil.rmtree(d, ignore_errors=True)</code>：Windows 删只读文件失败被静默吞掉；残骸 mtime 仍老、pid 仍死 → 每轮重试每轮失败 → 永久残留，只能手删</td></tr>
+<tr><td><b>12 小时窗口堆积</b></td><td>条件为根 mtime ≥ <code>CLEAN_AGE_HOURS</code>(12) 且 pid 已死；窗口内 7 个 clone 高产，155 根 2.17 GB 全叠着</td><td><code>_clean_stale</code> 双条件与 <code>CLEAN_AGE_HOURS = 12.0</code>（<code>_tmp_bootstrap.py:69</code>）</td></tr>
+<tr><td><b>pytest keep=3 失效</b></td><td>每轮实例根全新，<code>pytest-of-movef</code> 下只见 <code>pytest-0</code>，自带保留 3 轮剪枝不生效</td><td>本计划不单独处理（由 D6–D10 的削减措施缓解）</td></tr>
+<tr><td><b>根内文件数虚高</b></td><td>一个全量根 16,873 个文件 / 209 MB：<code>memory-bank/pitfalls/_data</code> 整份复制 <b>7,957 文件（47%）</b>（复制面：<code>test_kb_pit_find.py</code> 6 个只读用例各 copytree 856 条语料 + 各建 <code>_index.db</code>；<code>test_kb_pit_index.py</code> 1 个性能用例（<code>test_full_rebuild_under_two_seconds</code>）整份 copytree 856 条；<code>test_kb_pit_tags.py</code> 2 个 apply 写用例只按决策表复制 17/2 条、不建索引；索引 <code>_index.db</code> 会写进数据目录才是整份复制的动机）；<code>.git</code> <b>887 文件（5%）</b>来自 35 个临时 git 仓；另根直属 <code>cov</code> 120 MB</td><td>语料复制与 git 测试错位属设计错误，D8/D6 推翻改写（§03）</td></tr>
+<tr><td><b>每轮 801 次 git 子进程</b></td><td>插桩实测：仅 <code>tests/unit/test_git_backup.py</code>(24 用例) + <code>test_git_backup_recovery.py</code>(2 用例) 一轮 801 次 Popen("git") / 42 秒；两份不在 <code>test-selection-map.json</code>（265 条）→ 选择化未映射 fail-closed 每轮必选。被测对象是 <code>.commands/git/scripts/backup.py</code>，不属 auto-qb</td><td>错位（D6）：应归 <code>.commands/git</code> 包内自测，仅在命令改动时由 <code>test.pkg.scoped</code> 触发；恢复演练的复制仓形态 D7 推翻</td></tr>
+</table>
+<p class="aside">复现记录：在 <code>R:\Temp\auto-qb-tests</code> 造 2 天前死 pid 假根 → 一次 pytest 收集即被扫掉；只读文件探针（<code>chmod S_IREAD</code>）→ <code>rmtree(ignore_errors=True)</code> 后根仍在、只剩只读文件与父目录。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线。</b>只改一处核心：<code>tests/unit/_tmp_bootstrap.py</code> 的残留清扫。自举时把「挑候选 → 改名占坑 → 拉起后台删除进程」做成不阻塞的异步动作；删除进程内部对只读条目先清只读属性再重试。落点仍是实例根所在 base（<code>R:\Temp\auto-qb-tests</code>）。</p>
+<table>
+<tr><th>编号</th><th>拍板结论</th><th>落地形态</th></tr>
+<tr><td><b>D1</b></td><td>每 clone（目录名 hash8 分组）保留最近 3 个根，含当前运行根；当前根在清扫之后才创建，预先占 1 个名额 ⇒ 既存根只留最近 2 个；组内按目录 mtime 倒序，并列按名字</td><td>候选选择函数入 <code>_tmp_bootstrap</code></td></tr>
+<tr><td><b>D2</b></td><td>候选 =（同组既存根第 3 名起 <b>或</b> 根龄 ≥12h）<b>且</b> 内嵌 pid 已死（两个上限取严）；pid 活着永不动；形制不匹配不碰</td><td>替换原 <code>_clean_stale</code> 判据；既存根保留 = 名次 ≤2 且 龄 &lt;12h（活 pid 例外）；合计保留 3 根（含当前根）</td></tr>
+<tr><td><b>D3</b></td><td>异步：自举时算名单 → 改名占坑 <code>&lt;name&gt;.deleting-&lt;claimpid&gt;</code>（改名失败即跳过）→ spawn 脱离进程的后台删除进程；worker 删只读文件前先清只读属性并重试</td><td>自举只做轻量步骤，不等删除完成；失败目录留原地</td></tr>
+<tr><td><b>D4</b></td><td>不写日志文件、不加手动命令/环境变量开关、不加磁盘水位护栏</td><td>失败不打印、不记盘，下轮自动重试</td></tr>
+<tr><td><b>D5</b></td><td>占坑残骸回收：<code>&lt;name&gt;.deleting-&lt;pid&gt;</code> 的 claim pid 已死且龄 ≥12h 时同样按候选删除（派生自 D3，否则改名后永不匹配形制）</td><td>候选选择同时识别占坑名</td></tr>
+<tr><td><b>D6</b></td><td>git 备份测试归位：<code>test_git_backup.py</code> + <code>test_git_backup_recovery.py</code> 从 <code>tests/unit/</code> 移到 <code>.commands/git/scripts/</code> 包内自测（纯 unittest，仅 <code>.commands/git/**</code> 改动时由 <code>test.pkg.scoped</code> 触发）；从 <code>_tmp_bootstrap.py</code> 头部测试清单删两行</td><td>auto-qb 全量/CI 收集面不再含这 801 次 git</td></tr>
+<tr><td><b>D7</b></td><td>git 备份测试推翻改写：不再建第二仓/clone/fetch，只留临时源仓 + 裸库，断言直接读裸库 ref/对象（<code>ls-remote</code>/<code>cat-file</code>/<code>rev-parse</code>）；撤掉「真恢复流程」判据（推翻计划 26-12-14-2136 batch2b 该条）</td><td>恢复演练两用例改写为裸库内容断言</td></tr>
+<tr><td><b>D8</b></td><td>语料复制用例推翻改写：只读 7 个（find 6 + index 1）直读真仓 <code>_data</code>、0 复制；tags apply 2 个写盘改合成小语料 + 真仓只读不变量断言</td><td>删 <code>_real_repo</code>/<code>_copy_real_entries</code> 复制夹具</td></tr>
+<tr><td><b>D9</b></td><td><code>pitfall_index</code> 索引库 <code>_index.db</code> 与零命中落盘 <code>_misses.jsonl</code> 落点都可外置（<code>ensure_index</code> 显式参数/环境变量单点，<code>pitfall_find</code> 的 misses 落点走同一解析，补守阵防写穿真仓；不 monkeypatch 私有常量）</td><td>索引/落盘定位接口加可选路径</td></tr>
+<tr><td><b>D10</b></td><td>语料改写与 git 测试归位两件并入本计划新增步骤 <code>s5-corpus-rewrite</code>/<code>s6-git-relocate</code>，顺序在 s1–s4 之后</td><td>同一主题收口</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>六步对应伴随 task YAML 的 <code>s1-rule</code>…<code>s6-git-relocate</code>；每步 done 的条件即下表验收判据。</p>
+<table>
+<tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><code>s1-rule</code></td><td>候选选择函数：按 hash8 分组、mtime 倒序，既存根留最新 2 个（当前运行根清扫之后才创建、预先占 1 个名额，合计保留 3 根）；删除候选 =（既存根名次 &gt; 2 <b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；跳过活 pid 与形制不匹配条目；识别 <code>.deleting-&lt;pid&gt;</code> 占坑残骸（D5）。只挑名单，不同步删</td><td>tmp 目录确定性用例：前 2 名且未满 12h 保留 / 第 3 名即使未满 12h 入选 / 前 2 名满 12h 也入选 / pid 活必跳过 / 非形制不碰 / 占坑名残骸入选 / 同组保留总数（含即将创建的当前根）= 3</td></tr>
+<tr><td><code>s2-async</code></td><td>自举接入选名单：逐个改名占坑（失败跳过）→ spawn 独立后台进程（Windows <code>DETACHED_PROCESS</code> + 新进程组，POSIX <code>start_new_session</code>），worker 删除时对只读文件/目录先清只读属性再重试；不写日志</td><td>自举不等删除（实测自举耗时不增）；只读探针根被后台删干净；占坑后目录最终消失；spawn/改名失败不影响本轮测试</td></tr>
+<tr><td><code>s3-guard</code></td><td>更新 <code>tests/unit/test_tmp_bootstrap.py</code> 守阵与模块头「测试计划」清单；回写坑档 <code>tmpdir</code>（诊断/处置改新判据，注明旧 <code>ignore_errors</code> 静默失败根因）</td><td>新老守阵全绿；坑档与新判据一致；<code>test.ascii</code> 不新增非 ASCII 符号</td></tr>
+<tr><td><code>s4-verify</code></td><td>真机验收（本机 R 盘）：跑一轮后观察 base 目录，等后台删除完成再核对配额；确认覆盖率闸与退出码不受影响</td><td>每个 clone 只剩最近 3 个根（含运行中根）；不再出现永久保留的只读残骸；<code>test.full</code> 覆盖率/退出码不回归</td></tr>
+<tr><td><code>s5-corpus-rewrite</code></td><td>落地 D8/D9：<code>pitfall_index</code> 索引与 misses 落点外置口；<code>test_kb_pit_find.py</code>(6 例) + <code>test_kb_pit_index.py</code>(1 例 <code>test_full_rebuild_under_two_seconds</code>) 只读用例改直读真仓 <code>_data</code>；<code>test_kb_pit_tags.py</code> 2 个 apply 写用例改合成小语料写盘 + 真仓只读断言；删整份复制夹具</td><td>真仓 <code>_data</code> 测试期间全文件字节不变（守阵钉住，含 <code>_misses.jsonl</code>）；全量一轮不再复制语料（每轮少约 7.9 千文件）；7 个只读用例（find 6 + index 1）0 复制文件且 grep 无 <code>copytree(REAL_DATA</code> / <code>_real_repo</code> 残留；apply 写用例用合成语料全绿</td></tr>
+<tr><td><code>s6-git-relocate</code></td><td>落地 D6/D7：两份 git 备份测试迁入 <code>.commands/git/scripts/</code>（纯 unittest，不依赖 tests/conftest），删 clone/fetch 与第二仓恢复流程、改读裸库 ref/对象断言；从 <code>tests/unit/</code> 与 <code>_tmp_bootstrap</code> 文档清单移除</td><td><code>pytest tests</code> 收集面不含这两份；全量一轮不再出现这批 git 子进程（插桩计数对比 801）；改 <code>.commands/git/**</code> 时 <code>test.pkg.scoped</code> 能收到包内测试且全绿</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无未决项：四轮 grilling 已把分歧全部拍板（D1–D10 见 §06）。实施中若发现新分歧再回填本节。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>结论</th><th>日期</th></tr>
+<tr><td><b>D1</b></td><td>配额 = 每 clone 保留最近 3 个根（含当前运行根；清扫时当前根尚未创建，既存根只留最近 2 个），组内按目录 mtime 倒序</td><td>2026-12-19<br>R3 修订</td></tr>
+<tr><td><b>D2</b></td><td>候选 =（同组既存根第 3 名起 <b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；活 pid 与形制不匹配不碰</td><td>2026-12-19<br>R1 修订 · R3 修订</td></tr>
+<tr><td><b>D3</b></td><td>删除一律异步：改名占坑后再 spawn 独立后台删除进程；worker 清只读属性重试</td><td>2026-12-19</td></tr>
+<tr><td><b>D4</b></td><td>不写日志、不加手动入口/开关/水位护栏；自动清理，不增加任何人工或 agent 负担</td><td>2026-12-19</td></tr>
+<tr><td><b>D5</b></td><td>占坑残骸 <code>.deleting-&lt;pid&gt;</code> 在 claim pid 死且龄 ≥12h 时同规则回收</td><td>2026-12-19</td></tr>
+<tr><td><b>D6</b></td><td>git 备份测试归位命令包 <code>.commands/git/scripts/</code>（纯 unittest，随包改动触发），移出 auto-qb tests/unit 与文档清单</td><td>2026-12-19</td></tr>
+<tr><td><b>D7</b></td><td>git 备份测试推翻改写：只留临时源仓+裸库、直接读裸库断言，不再 clone/fetch 建第二仓；撤掉“真恢复流程”判据</td><td>2026-12-19</td></tr>
+<tr><td><b>D8</b></td><td>语料复制用例推翻改写：只读直读真仓、0 复制；写盘用例改合成小语料 + 真仓只读不变量断言</td><td>2026-12-19</td></tr>
+<tr><td><b>D9</b></td><td><code>pitfall_index</code> 索引与零命中落盘落点可外置（显式参数/环境变量），补守阵防写穿真仓</td><td>2026-12-19</td></tr>
+<tr><td><b>D10</b></td><td>两件改写并入本计划新增 <code>s5-corpus-rewrite</code>/<code>s6-git-relocate</code></td><td>2026-12-19</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>worker 被强杀连坐</td><td>pytest 超时 <code>taskkill /T</code> 整棵杀；改名为 <code>.deleting-&lt;pid&gt;</code> 后目录留下</td><td>D5：占坑残骸在 claim pid 死且龄 ≥12h 后回收（worker 落盘删除会刷新目录 mtime，12h 从最后一次删除起算，不是下轮即清）；本轮测试结果不受影响</td></tr>
+<tr><td>多 clone 同抢一个候选</td><td>两个自举同时选中同一旧根</td><td>改名占坑即原子抢占，抢不到就跳过；删的是死根，幂等收敛</td></tr>
+<tr><td>误删活根</td><td>别 clone 正在跑的根</td><td>候选硬条件 pid 已死（活根永不入选；当前运行根在清扫之后才创建，不参与本次候选）</td></tr>
+<tr><td>磁盘水位超限</td><td>每 clone 3 个大根最坏 ≈4.4 GB，超 R 盘现余 2.8 GB</td><td>用户已手清且决定不加护栏（D4）；常态由 keep3 与 12h 双上限压住，真撞满再议</td></tr>
+<tr><td>只读清理后仍删不掉</td><td>文件被其它进程占用等</td><td>不写日志，目录留原地，下轮按同规则重试（D4 接受）</td></tr>
+<tr><td>覆盖率落点受影响</td><td>覆盖率数据在实例根 <code>根/cov</code></td><td>当前根永不入选候选；清理只针对更老的别根，不动本会话覆盖率落盘与闸门</td></tr>
+<tr><td>索引/落盘外置口弄错写穿真仓</td><td>只读用例误把 <code>_index.db</code> 或 <code>_misses.jsonl</code> 写到真仓 <code>_data</code></td><td>D9：默认空不生效；守阵钉“测试跑完真仓 <code>_data</code> 全部文件清单与字节不变（含 <code>_misses.jsonl</code>）且无 <code>.db</code>”</td></tr>
+<tr><td>git 备份测试搬家后不触发</td><td>移出 tests/unit 后没有入口收集到</td><td><code>test.pkg.scoped</code> 按 <code>.commands/git/scripts/test_*.py</code> 收集；搬完在包内跑一遍验收</td></tr>
+<tr><td>恢复演练判据被撤掉</td><td>D7 不再建 clone/fetch 演练真恢复</td><td>用户拍板推翻（26-12-14-2136 batch2b 该条）；风险记档，后续若需要恢复演练另立</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-19-0719</span> 初版：据 2026-12-19 会话三轮 grilling 拍板 D1–D5 与只读现场取证成稿（根因 = 只读文件令 <code>rmtree(ignore_errors=True)</code> 静默失败；方案 = 自举期异步删除 + 每 clone 保留最近 3+12h 死根）；只出方案不改代码</li>
+  <li><span class="tag">R1 · 26-12-19-0733</span> R1 修订 D2 删除候选判据：由「第4名起 且 ≥12h 且 pid死」改为「（第4名起 或 ≥12h）且 pid死」——两个上限取严，配额即时生效、超12h连前3名也清；同步 §01/§03/§04/§06/§07</li>
+  <li><span class="tag">R2 · 26-12-19-0802</span> R2 新增削峰改写拍板 D6–D10：git 备份测试归位 .commands/git 包内自测、推翻建第二仓恢复（改读裸库）；语料复制用例推翻改写（只读直读真仓 + 索引落点外置、写盘改合成语料）；新增步骤 s5-corpus-rewrite / s6-git-relocate</li>
+  <li><span class="tag">R3 · 26-12-19-0814</span> R3 评审修订（r1 5 发现全修）：D1/D2 写死计数口径（当前根清扫后创建、占 1 名额，既存根只留最近 2 个、第 3 名起入选）；§02/s5 语料复制构成改实测（find 6 + index 1 整份复制，tags 2 例只复制 17/2 条）；D9 外置面补零命中落盘 _misses.jsonl；§07 占坑残骸改按满 12h 回收口径</li>
+  <li><span class="tag">R4 · 26-12-19-0815</span> R4 修 HTML 结构(§03/§06 两处表补闭合标签, v.Nu 零 error)并同步 D8 计数为 find 6 + index 1(与 s5 一致)</li>
+</ul>
+
+</div>
+</body>
+</html>
