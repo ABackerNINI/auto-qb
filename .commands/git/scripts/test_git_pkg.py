@@ -7,7 +7,7 @@
 ## 测试计划
 - PureFunctionTest  safe_component(斜杠/空格转连字符·标点折叠·空串回退 x) / ref_component(refs/heads/feature/foo 与 feature-foo 不碰撞且长度受限) / clone_id_of(同路径稳定·跨路径区分·尾段 12 位 hex) / failfast_text(三条推荐键 + [STOP]/[WARN] 且无图形符号)
 - ConfigTomlTest    config.toml 可解析 + pack.name==git + [tasks."git.backup"] 命令必备键 + script 指向 scripts/backup.py + doc 指针 references/backup.md 落到 .commands/git/references/backup.md 存在
-- CliFailfastTest   临时 git 仓库无 backup.bankPath -> CLI 非零退出且输出给落点推荐、不静默建库
+- CliFailfastTest   临时 git 仓库无 backup.bankPath -> CLI 非零退出且输出给落点推荐、不静默建库(探盘 PowerShell 有 30s 内建超时, 测试外窗放宽到 60s 防高负载假红)
 """
 from __future__ import annotations
 
@@ -23,6 +23,10 @@ PKG = Path(__file__).resolve().parents[1]  # .commands/git
 SCRIPT = Path(__file__).with_name("backup.py")  # .commands/git/scripts/backup.py
 CONFIG = PKG / "config.toml"
 DOC = PKG / "references" / "backup.md"
+# 未配置落点时 backup.py 会跑 _drive_types() 探盘, PowerShell Get-CimInstance 自带 30s
+# 超时; 提交闸门并发满载时 25s 外窗会先到, 造成 fail-fast 用例假红。外窗放宽到 60s,
+# 仍严格断言「非零退出 + 推荐文案」, 不吞掉脚本自身超时。
+FAILFAST_TIMEOUT_SECONDS = 60.0
 
 _spec = importlib.util.spec_from_file_location("git_backup_pkg", SCRIPT)
 backup = importlib.util.module_from_spec(_spec)
@@ -117,7 +121,7 @@ class CliFailfastTest(unittest.TestCase):
                 [sys.executable, str(SCRIPT), "--repo", str(repo)],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                timeout=25,
+                timeout=FAILFAST_TIMEOUT_SECONDS,
             )
             out = proc.stdout.decode("utf-8", "replace")
             err = proc.stderr.decode("utf-8", "replace")

@@ -1,0 +1,24 @@
+key: dev-host-default-follow
+topic: dev-host-default-follow
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: s1-engine-follow-gate
+  state: done
+  evidence: 'run.py _host_forward 去 TTY 门控: 默认(无 detach/无显式 --host-wait)一律走 _host_follow 跟随到终态; running job 回执附「不是命令结果、如何取结论」指引行'
+  updated: 2026-12-19 06:48
+events:
+- time: 2026-12-19 06:48
+  command: kb.step
+  step: s1-engine-follow-gate
+  from: open
+  to: done
+- time: 2026-12-19 06:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'grilling 13 项拍板后落地: run.py 去 TTY 门控(默认一律 _host_follow 跟随到终态), running job 回执附「不是结果」指引; 翻 test_host_engine_follow.py 非交互用例+test_engine.py 四条等待块用例钉 _host_follow=None; run.md/PORTING.md 口径同步(AGENTS.md 旧行 S7 已删, 本次无改动); 72 passed + engine 62 passed; 评审 r2 零发现(Review: 代码配置 · 79 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 e8eeaff2ee59 · 派发 1)'
+hold: ''
+checksum: 82525df37572b3b876b515c177a55602c520c22f61302deb0ca961b30d6b675b

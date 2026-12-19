@@ -52,9 +52,9 @@ commands run test.perf                             # 性能基准: 无插桩环�
 
 ## ⚠️ 测试命令走宿主转发守护进程, 日常不再要求手工关沙箱
 
-标 `host = true` 的命令(名单在各 `.commands/*/config.toml`)由本机常驻**宿主转发守护进程**执行: 客户端只排队、等块、轮询; 作业在提权 High IL 上下文(`token_elevation=1`)里跑, 不过工具 shell 沙箱; 旧口径「沙箱里全量跑不完」不再是日常约束。
+标 `host = true` 的命令(名单在各 `.commands/*/config.toml`)由本机常驻**宿主转发守护进程**执行: 客户端只排队、跟随、轮询; 作业在提权 High IL 上下文(`token_elevation=1`)里跑, 不过工具 shell 沙箱; 旧口径「沙箱里全量跑不完」不再是日常约束。
 
-- **等待块与日志**: 非交互默认等一个时间块(默认 240s, `AUTOQB_HOST_WAIT=<秒>` 或 `--host-wait <秒>`, `--detach` 立即返回); 块内完成回原命令结论行, 未完只回一行 `running job=<id> elapsed=…`, 再轮询 `host.job log <id>` 取全文。作业内命令默认静默, 只在最后一屏给结论, 中途输出主动拉日志。
+- **默认跟随到终态**: 标 `host = true` 的命令默认(交互与非交互一律)跟随作业输出直到终态, 直接回原命令结论行——不再按 TTY 分流、不再默认等时间块后回 `running job` 回执。只有显式 `--host-wait <秒>` 才改回等一个时间块、`--detach` 才提交后立即返回; 这两种未完时回 `running job=<id> elapsed=…` 并附一行「作业仍在运行, 这不是命令结果; 用 `commands run host.job -- log <id>` 取结论」, 别把回执当结果。`AUTOQB_HOST_WAIT=<秒>` 只调等待块时长、不单独切换模式(只设它仍走跟随)。作业内命令默认静默, 只在最后一屏给结论, 中途输出主动拉日志。
 - **排障**: `host.status` → `host.queue` → `host.job -- list|log <job>|cancel` → `host.session -- ensure|list|end`。
 - **fail-closed, 不静默回退本地**: 未装/离线不降级沙箱直跑; 计划任务被 `/End` 后客户端自动 `schtasks /run` 拉起一次再试, 仍失败明确报错并附安装指引。装机一次 `commands run host.install`(只弹一次 UAC), 安装根 `%LOCALAPPDATA%\doubao-host`(`runtime/jobs/logs/sessions/registry.json`)。
 - **未标 host 的命令仍本地直跑**: 轻命令与不转发的长前台任务(`test.linux-e2e`、`dev.run`、`dev.sim`)留在工具 shell 本地执行。

@@ -11,8 +11,8 @@ Windows 专有的命名管道与 DACL 用例在非 Windows 平台跳过(CI Linux
 - test_pipe_dacl_only_current_user       CreateNamedPipeW 建出的管道 DACL 只有当前用户一个 GA ACE 且句柄不可继承
 - test_pipe_first_instance_flag         FIRST_PIPE_INSTANCE: 同名管道已存在时创建失败(防抢占)
 - test_daemon_pipe_roundtrip             真管道多连接: 自定义 handler / 默认桩 not_implemented / 坏请求错误帧
-- test_handle_connection_error_branches  真管道错误分支: 空连接 / handler 抛异常 / 返回非 dict / 返回不可序列化对象
-- test_pipe_roundtrip_rejects_foreign_owner  客户端校验管道属主 SID, 不匹配拒绝发送
+- test_handle_connection_error_branches  真管道错误分支: 协议层非法 op / handler 抛异常 / 返回非 dict / 返回不可序列化对象(探活走真实帧, 防 232 竞态丢连接)
+- test_pipe_roundtrip_rejects_foreign_owner  客户端校验管道属主 SID, 不匹配拒绝发送(serve 未退出时补连接, 防 232 竞态丢连接)
 - test_surrogate_marker_rejected_keepalive  孤立代理项 host_marker 帧回 bad_request 且 serve 继续服务
 - test_main_once_smoke                    main(["--once", "--stub"]) 真管道冒烟: 桩 not_implemented 后返回 0
 - test_main_returns_2_when_mutex_held     互斥体被占用时 main() 返回 2 并打印 [STOP]
@@ -759,7 +759,8 @@ class WindowsPipeTest(unittest.TestCase):
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
         try:
-            self._connect_and_close(pipe_name)
+            probe = self._probe_live(pipe_name)
+            self.assertEqual(probe["code"], "bad_request")
             r1 = self._roundtrip(pipe_name, dict(VALID, task="test.raise"))
             self.assertFalse(r1["ok"])
             self.assertEqual(r1["code"], "internal_error")
@@ -776,7 +777,7 @@ class WindowsPipeTest(unittest.TestCase):
             self.assertEqual(daemon.served_count, 4)
             self.assertEqual(
                 [r["code"] for r in replies],
-                ["empty_request", "internal_error", "internal_error", "internal_error"],
+                ["bad_request", "internal_error", "internal_error", "internal_error"],
             )
             self.assertFalse(daemon._guard.owned, "serve 退出必须释放互斥体")
         finally:
@@ -784,17 +785,29 @@ class WindowsPipeTest(unittest.TestCase):
                 daemon._guard.release()
 
     @staticmethod
-    def _connect_and_close(pipe_name: str, timeout: float = 5.0) -> None:
+    def _probe_live(pipe_name: str, timeout: float = 5.0) -> dict:
+        """发一帧协议层非法 op 探活, 收到 bad_request 才算服务端真正接入一次连接。
+
+        connect-then-close 在 Windows 上可能让服务端 ConnectNamedPipe 拿到
+        WinError 232(ERROR_NO_DATA)而不计连接, 精确 max_connections 用例会卡住;
+        真实帧由 handle_connection 回帧后才算接入, 非法 op 在 parse_request 阶段被拒,
+        不进 handler、不改变后续错误分支断言。
+        """
         deadline = time.monotonic() + timeout
+        last = None
         while time.monotonic() < deadline:
             try:
-                conn = open(pipe_name, "r+b", buffering=0)
-            except OSError:
+                resp = proto.pipe_roundtrip(pipe_name, {"op": "__pipe_probe__"})
+            except proto.ProtocolError as exc:
+                if exc.code != "pipe_unavailable":
+                    raise
+                last = exc
                 time.sleep(0.02)
                 continue
-            conn.close()
-            return
-        raise AssertionError("连不上测试管道(空连接)")
+            if resp.get("code") != "bad_request":
+                raise AssertionError(f"探活请求应被协议层拒绝, 实际 {resp!r}")
+            return resp
+        raise AssertionError(f"连不上测试管道: {last}")
 
     def test_pipe_roundtrip_rejects_foreign_owner(self):
         pipe_name = self._pipe()
@@ -817,6 +830,13 @@ class WindowsPipeTest(unittest.TestCase):
                     self.assertEqual(exc.code, "pipe_owner_mismatch")
                     break
             thread.join(timeout=10)
+            if thread.is_alive():
+                # 属主校验在客户端先关连接, 服务端 ConnectNamedPipe 可能撞 WinError 232
+                # 只记日志重试而不计 served_count; 此时补一条真实连接让 serve 收满 max_connections。
+                # 必须恢复真实 SID 才能通过客户端属主校验, 否则补连仍被拒。
+                proto.current_user_sid = orig
+                self._roundtrip(pipe_name, dict(VALID))
+                thread.join(timeout=10)
             self.assertFalse(thread.is_alive())
         finally:
             proto.current_user_sid = orig

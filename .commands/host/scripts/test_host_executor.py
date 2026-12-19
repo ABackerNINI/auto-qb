@@ -15,7 +15,7 @@
 - test_execute_nonzero_rc                           非零退出码 -> failed + rc
 - test_log_path_sanitized                           恶意 job id 不会目录穿越出 logs 目录
 - test_concurrent_jobs_logs_isolated                并发作业日志句柄互不串写(继承位串行化)
-- test_timeout_kills_process_tree                   超时强杀整棵进程树(helper 起的孙进程也被杀, pid 不再存活)
+- test_timeout_kills_process_tree                   超时强杀整棵进程树(helper 起的孙进程也被杀, pid 不再存活); 超时预算宽松到能覆盖高负载下两级 python 启动
 - test_job_max_seconds_hard_cap                     job_max_seconds 硬上限(无 timeout / timeout 更大时仍按上限强杀), 更小 timeout 生效
 - test_posix_bounded_wait_after_kill                POSIX 执行路径打桩: 超时后两次有限等待仍超时则按 timed_out 返回且 rc=-1/error=wait_timeout_after_kill, 不无限阻塞
 - test_kill_group_tolerates_errors                  _kill_group 吞 ProcessLookupError/PermissionError/OSError 不抛错
@@ -52,6 +52,13 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import host_executor as hx  # noqa: E402
 
 IS_WINDOWS = hx.IS_WINDOWS
+
+# 进程树强杀用例的启动预算: helper 先起孙进程再写两份 pid, Win32 两级 python + cmd.exe
+# 冷启动在满载机器(守护进程作业 + xdist 并发)上可达数秒; 超时窗口太小会让进程在写完
+# pid 前就被强杀, 造成 wait_pid_files 假红。拉长窗口后仍严格验「超时即杀、pid 不再存活」。
+TREE_JOB_TIMEOUT_SECONDS = 10.0
+TREE_PID_WAIT_SECONDS = 20.0
+TREE_WALL_CAP_SECONDS = 20.0
 
 
 def _rmtree_with_retry(path: Path, deadline_s: float = 5.0) -> None:
@@ -776,15 +783,15 @@ class ExecuteTest(ExecutorTestBase):
         ex = self.make_executor(root, job_max_seconds=60)
         job = self.make_job(root, session_id="sess-tree", args=[str(child_py), str(child_pid_file), str(parent_pid_file)])
         started = time.monotonic()
-        thread, box = self.run_in_thread(lambda: ex.run_job(job, timeout_seconds=2.5))
-        pids = self.wait_pid_files([parent_pid_file, child_pid_file], timeout=10.0)
+        thread, box = self.run_in_thread(lambda: ex.run_job(job, timeout_seconds=TREE_JOB_TIMEOUT_SECONDS))
+        pids = self.wait_pid_files([parent_pid_file, child_pid_file], timeout=TREE_PID_WAIT_SECONDS)
         self.assertTrue(thread.is_alive(), "超时前作业应仍在运行")
-        outcome = self.join_box(thread, box, timeout=15.0)
+        outcome = self.join_box(thread, box, timeout=TREE_PID_WAIT_SECONDS)
         wall = time.monotonic() - started
         self.assertEqual(outcome["status"], "timed_out")
         self.assertTrue(outcome["timed_out"])
-        self.assertLess(wall, 10.0)
-        self.assertLess(outcome["elapsed"], 10.0)
+        self.assertLess(wall, TREE_WALL_CAP_SECONDS)
+        self.assertLess(outcome["elapsed"], TREE_WALL_CAP_SECONDS)
         self.wait_pids_dead(pids, timeout=8.0)
         self.assertFalse(_pid_alive(pids[0]))
         self.assertFalse(_pid_alive(pids[1]))

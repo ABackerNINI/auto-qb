@@ -21,7 +21,7 @@
 - test_cli_session_end_resolves_aliases          F20 别名会话经 host.session end(在线+离线, 无参+显式)解析主会话并吊销
 - test_clone_token_concurrent_and_conflict_rotation F14 并发 ensure_clone_token_file 共享 token; F1 跨根冲突轮换覆盖
 - test_cli_parser_subcommands                    host_cli main 参数解析到各子命令(status/queue/job/session)
-- test_real_pipe_control_roundtrip               Windows 真命名管道控制帧往返(status/job.list/session.list)
+- test_real_pipe_control_roundtrip               Windows 真命名管道控制帧往返(status/job.list/session.list); 探活走真实帧避免 WinError 232 丢连接
 """
 from __future__ import annotations
 
@@ -53,6 +53,31 @@ from host_state import JobStore, SessionStore  # noqa: E402
 
 PID = 4242
 CREATED = 133000000000000000
+
+
+def _wait_listening(pipe_name: str, timeout: float = 5.0) -> None:
+    """真管道探活: 发协议层非法 op, 收到 bad_request 才算服务端接入一次连接。
+
+    connect-then-close 在 Windows 上可能被服务端 ConnectNamedPipe 判为
+    WinError 232 而不计连接, 精确 max_connections 的用例会卡住; 真实帧由
+    handle_connection 回帧后才算接入, 且非法 op 在 parse_request 阶段被拒,
+    不进 handler、不改变作业状态。
+    """
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        try:
+            resp = proto.pipe_roundtrip(pipe_name, {"op": "__pipe_probe__"})
+        except proto.ProtocolError as exc:
+            if exc.code != "pipe_unavailable":
+                raise
+            last = exc
+            time.sleep(0.02)
+            continue
+        if resp.get("code") != "bad_request":
+            raise AssertionError(f"探活请求应被协议层拒绝, 实际 {resp!r}")
+        return
+    raise AssertionError(f"守护进程未在 {timeout}s 内监听管道: {last}")
 
 
 class FakeExecutor:
@@ -1099,14 +1124,7 @@ class RealPipeControlTest(unittest.TestCase):
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
         try:
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                try:
-                    conn = open(pipe_name, "r+b", buffering=0)
-                    conn.close()
-                    break
-                except OSError:
-                    time.sleep(0.02)
+            _wait_listening(pipe_name)
             with mock.patch.object(proto, "default_pipe_name", lambda user=None: pipe_name), \
                     mock.patch.object(hc, "_try_start_task", return_value=False):
                 status = hc.control("status", token=token, allow_start=False)

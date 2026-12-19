@@ -9,8 +9,8 @@
 - test_host_follow_failure_renders_fail       终态失败打印 [FAIL] + 日志位置并返回 1
 - test_host_follow_keyboard_interrupt_keeps_job Ctrl-C 停止跟随打印 running job=… 并返回 0
 - test_host_forward_interactive_uses_follow   交互终端且未 --detach/--host-wait 时走跟随分支
-- test_host_forward_noninteractive_wait_block 非交互仍按等待时间块提交(行为不变)
-- test_host_forward_detach_skips_follow       --detach 或显式 --host-wait 不走跟随分支
+- test_host_forward_noninteractive_uses_follow 非交互默认也走跟随到终态(移除默认转后台), 不再按 TTY 分流
+- test_host_forward_detach_skips_follow       --detach 或显式 --host-wait 不走跟随分支, running job 回执附「不是结果」指引
 """
 from __future__ import annotations
 
@@ -214,24 +214,18 @@ class HostFollowTest(unittest.TestCase):
         self.assertEqual(rc, 7)
         follow.assert_called_once()
 
-    def test_host_forward_noninteractive_wait_block(self):
-        task = self.task(quiet_ok=True)
-        submits = []
-
-        def fake_submit(root, request, *, wait_seconds, detach):
-            submits.append((wait_seconds, detach))
-            return {"ok": True, "status": "done", "job": "x", "rc": 0, "output": "done-out\n", "elapsed": 0.2}
-
+    def test_host_forward_noninteractive_uses_follow(self):
+        """非交互默认也走跟随到终态: 不再按 TTY 分流, 不落入 240s 等待块。"""
+        task = self.task()
         with mock.patch.object(ENGINE, "_host_wait_seconds", return_value=240.0), \
                 mock.patch.object(ENGINE, "_host_ensure_token", return_value="tok"), \
                 mock.patch.object(ENGINE, "_host_build_request", return_value={"req": 1}), \
                 mock.patch.object(ENGINE, "_host_is_interactive", return_value=False), \
-                mock.patch.object(ENGINE, "_host_follow", side_effect=AssertionError("非交互不走跟随")), \
-                mock.patch.object(ENGINE, "_host_submit_request", side_effect=fake_submit):
-            rc, out = run_capture(ENGINE._host_forward, task, Path("."), ["--x"])
+                mock.patch.object(ENGINE, "_host_follow", return_value=0) as follow, \
+                mock.patch.object(ENGINE, "_host_submit_request", side_effect=AssertionError("不应走等待块提交")):
+            rc = ENGINE._host_forward(task, Path("."), [])
         self.assertEqual(rc, 0)
-        self.assertEqual(submits, [(240.0, False)])
-        self.assertEqual(out, "done-out\n")
+        follow.assert_called_once()
 
     def test_host_forward_detach_skips_follow(self):
         task = self.task()
@@ -250,7 +244,11 @@ class HostFollowTest(unittest.TestCase):
             rc, out = run_capture(ENGINE._host_forward, task, Path("."), [], detach=True)
         self.assertEqual(rc, 0)
         self.assertEqual(submits, [(240.0, True)])
-        self.assertEqual(out.strip(), "running job=K7M2-X9QD elapsed=0.0s")
+        self.assertEqual(
+            out.strip(),
+            "running job=K7M2-X9QD elapsed=0.0s\n"
+            "  作业仍在运行, 这不是命令结果; 用 commands run host.job -- log K7M2-X9QD 取结论",
+        )
 
         with mock.patch.object(ENGINE, "_host_wait_seconds", return_value=30.0), \
                 mock.patch.object(ENGINE, "_host_ensure_token", return_value="tok"), \

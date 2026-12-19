@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>host 包四条用例高负载下 timing flake · test · 计划外问题</title>
+<meta name="issue-slug" content="host-test-load-flake">
+<meta name="issue-stamp" content="26-12-19-0842">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="host-test-load-flake">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-19-0842-host-test-load-flake.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Done">
+<meta name="issue-title" content="host 包四条用例高负载下 timing flake">
+<meta name="issue-summary" content="ship.commit 闸门并发满载时, WinError 232 丢连接致 serve 线程不退出; 2.5s 超时窗口不够两级 python 启动">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>host 包四条用例高负载下 timing flake</h1>
+<p class="lede">ship.commit 闸门并发满载时, WinError 232 丢连接致 serve 线程不退出; 2.5s 超时窗口不够两级 python 启动</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-19-0842-test-host-test-load-flake</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-19 08:42</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-19 宿主转发默认跟随改动收尾时, 连续四次 <code>commands run ship.commit</code> 都被 <code>test.pkg.scoped</code> 闸门挡下, 每次失败的是不同的 host 包用例, 全在本次未改动的文件里; 单独重跑全部通过(单用例 0.07s, 整包 13s), 只在提交闸门并发满载(整包 100~534s)时冒头。属 Windows 平台 + 高负载时序问题。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-19, 四份宿主作业日志
+# XMQ9-APW1: test_pipe_roundtrip_rejects_foreign_owner
+[WARN] 接受连接失败: [WinError 232] 管道正在被关闭。
+>           self.assertFalse(thread.is_alive())
+E           AssertionError: True is not false
+1 failed, 276 passed, 5 skipped, 13 subtests passed in 49.64s
+
+# RGFY-T6QV: test_timeout_kills_process_tree
+E   AssertionError: 子进程未在 10.0s 内写入 pid 文件: [.../parent.pid, .../child.pid]
+1 failed, 276 passed, 5 skipped, 13 subtests passed in 100.07s
+
+# 8HY9-AZG2: test_handle_connection_error_branches
+[WARN] 接受连接失败: [WinError 232] 管道正在被关闭。
+>           self.assertFalse(thread.is_alive(), "错误分支后 serve 必须继续并服务满 4 个连接")
+E           AssertionError: True is not false
+1 failed, 1338 passed, 5 skipped, 130 subtests passed in 509.34s
+
+# EBHA-89WK: test_concurrent_wait_block_does_not_block_recursion_reject
+[WARN] 接受连接失败: [WinError 232] 管道正在被关闭。
+>           self.assertFalse(thread.is_alive())
+E           AssertionError: True is not false
+1 failed, 276 passed, 5 skipped, 13 subtests passed in 49.72s
+
+# 单跑对照(全绿): commands run test.one -- 上述用例路径 => 1 passed in 0.07s / 10.08s(进程树)
+# 同日验收报告 26-12-19-0140 §现场作业记录 XF4A-VHPN 已记过同一 pid 文件失败签名。</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>Windows + 提交闸门并发满载(xdist 多 worker + 守护进程 High IL 作业); 单跑/轻负载不复现</td></tr>
+    <tr><td>影响范围</td><td>只影响提交闸门可用性(假红), 不影响产品运行时; 四条 host 包用例</td></tr>
+    <tr><td>严重度</td><td>中 — 卡提交但不产生错误交付, 重跑可过</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词 + 当时的行号（标取证时间）。</p>
+  <ul>
+    <li><code>.commands/host/scripts/test_host_daemon.py:799</code>（取证 2026-12-19 08:42）· <code>test_pipe_roundtrip_rejects_foreign_owner</code> · grep <code>assertFalse(thread.is_alive())</code></li>
+    <li><code>.commands/host/scripts/test_host_daemon.py:732</code>（取证 2026-12-19 08:42）· <code>test_handle_connection_error_branches</code> · grep <code>_connect_and_close</code></li>
+    <li><code>.commands/host/scripts/test_host_executor.py:770</code>（取证 2026-12-19 08:42）· <code>test_timeout_kills_process_tree</code> · grep <code>timeout_seconds=2.5</code></li>
+    <li><code>.commands/host/scripts/test_host_integration.py:54</code>（取证 2026-12-19 08:42）· <code>_wait_listening</code> 原 connect-then-close 探活 · grep <code>conn.close()</code></li>
+    <li><code>.commands/host/scripts/test_host_cli.py:1105</code>（取证 2026-12-19 08:42）· <code>test_real_pipe_control_roundtrip</code> 原 connect-then-close 探活 · grep <code>conn.close()</code></li>
+    <li><code>.commands/host/scripts/host_daemon.py:594</code>（取证 2026-12-19 08:42）· <code>serve</code> 的 accept OSError 分支 · grep <code>WinError 232</code> / <code>接受连接失败</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">已确认两类: (1) 多处测试用 connect-then-close 做管道探活, 服务端 ConnectNamedPipe 拿到 WinError 232(ERROR_NO_DATA), serve 只记日志退避重试、不计 served_count, 用 max_connections 精确计数的用例永远等不到收尾连接; 第四条集成用例冒头后确认这是跨 daemon/cli/integration 的系统性测试写法问题, 不是单条用例问题; (2) 两级 python + cmd.exe 冷启动在满载机上耗时超过 2.5s 作业超时, 进程在写 pid 前就被强杀, wait_pid_files 超时。已排除: 本批改动引入回归(失败文件均未改, 单跑全绿)。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>(1) 把 daemon/cli/integration 的管道探活统一改为发一帧协议层非法 op 并等 <code>bad_request</code> 回帧: 真实帧被 <code>handle_connection</code> 接纳后才算一次连接, 非法 op 在 <code>parse_request</code> 阶段被拒, 不进 handler、不改作业状态, 也不再受 232 竞态影响; 属主校验用例保留「补一条真实连接」兜底; (2) 进程树用例把作业超时预算放宽到 10s, 并同步放宽 pid 等待与 wall 上限, 仍严格验「超时即杀、pid 不再存活」。两条都不放松断言强度。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-19 08:42 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-19 — 第一轮修三条用例: 两条 daemon 用例等 replies 确认, 进程树用例放宽超时; 状态 Open → Done（kb.step）</li>
+    <li>2026-12-19 — 闸门冒出第四条同类 flake: 探活写法系统性改为协议层非法 op 探活, 覆盖 daemon/cli/integration; 维持 Done</li>
+</ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-19 08:38 单跑三条用例全绿(0.07s / 0.06s / 10.08s), 第四条集成用例单跑 1/1 全绿, 确认是负载时序而非恒红。</p>
+  <h3>修复后补充</h3>
+  <p>最终修法同 §06: daemon/cli/integration 探活统一走协议层非法 op 回帧, 进程树用例放宽超时预算。验证: 三个改动文件连跑 5 轮, 每轮 <code>60 passed, 1 skipped, 6 subtests passed</code>; 第一轮修复后 host 包整包 <code>277 passed, 5 skipped, 13 subtests passed</code>(28.48s)。关联 task: <code>26-12-19-0838-dev-host-flaky-tests</code>。修复随宿主转发默认跟随改动一并提交。</p>
+</section>
+
+<footer>
+  26-12-19-0842-test-host-test-load-flake.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,25 @@
+key: host-test-load-flake
+topic: host-test-load-flake
+plan: ''
+issues:
+- memory-bank/issues/26-12-19-0842-test-host-test-load-flake.html
+status: Done
+steps_provisional: true
+steps:
+- id: verify
+  state: done
+  evidence: 三条用例单跑 3/3 全绿(0.07s/0.06s/10.08s); host 包整包 277 passed, 5 skipped, 13 subtests passed(28.48s); 修复随宿主转发默认跟随改动一并提交
+  updated: 2026-12-19 08:42
+events:
+- time: 2026-12-19 08:42
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-19 08:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 入池并完成 host 包三条 timing flake 修复记录(根因/证据/修法/验证)
+hold: ''
+checksum: ab7b9e5c0f0b20dd297ff0328e577fb3af9b19d0c4f5efe7d0f02e449a84e4dc

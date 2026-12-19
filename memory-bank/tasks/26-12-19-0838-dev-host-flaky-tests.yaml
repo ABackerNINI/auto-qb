@@ -1,0 +1,39 @@
+key: dev-host-flaky-tests
+topic: dev-host-flaky-tests
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: s1
+  state: done
+  evidence: 两条 daemon 用例轮询 served_count 防 232 丢连接; 进程树用例超时 2.5s→10s; 三条单跑 + host 包整包 277 passed
+  updated: 2026-12-19 08:43
+events:
+- time: 2026-12-19 08:43
+  command: kb.step
+  step: s1
+  from: open
+  to: open
+- time: 2026-12-19 08:43
+  command: kb.step
+  step: s1
+  from: open
+  to: done
+- time: 2026-12-19 08:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '加固 host 包三条高负载 flaky 用例: 232 丢连接补连 + 进程树超时窗口放宽; 入池 issue 26-12-19-0842 并登记 flaky ledger'
+- time: 2026-12-19 09:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '第二轮根治: daemon/cli/integration 探活统一改协议层非法 op 等 bad_request 回帧, 不再被 WinError 232 丢连接; git fail-fast 外窗 25s→60s; issue HTML/flaky-ledger 同步; 三文件连跑 5 轮全绿 + git 8 passed + ship.gate 830.1s 全绿 + 复评收批无 blocker'
+- time: 2026-12-19 10:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '收尾全量复核: test.full 1400 passed / 2 skipped / 8 warnings (rc=0); kb.check 全绿'
+hold: ''
+checksum: 23533baba10e8355c24d06b882634f900981942535a0c2e184d68adec77465eb

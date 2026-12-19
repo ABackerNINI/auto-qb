@@ -54,12 +54,12 @@ test.pkg 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(
 - test_intake_questions_are_plan_text            收录五问恰好 5 条且逐字等于计划 §03 原文(字面量钉住, 不拿被测常量自证)
 - test_host_flag_parsed_from_config_bool_only    任务级 host 只认布尔 true/false, 缺省 false; 写错类型/未知键仍 STOP
 - test_host_hook_unmarked_task_zero_change       未标 host 的任务完全不碰转发链路, 本地执行逐字不变
-- test_host_forward_submits_request_and_renders_output  host=true 转发: 请求字段齐、默认等 240s、完成输出原样上屏、不本地直跑
-- test_host_forward_silent_success_keeps_conclusion_only  host 转发完成输出保持原命令结论行(silent_success 不重复不掺噪音)
+- test_host_forward_submits_request_and_renders_output  host=true 转发: 请求字段齐、等待块 240s、完成输出原样上屏、不本地直跑(钉 _host_follow 不可用走等待块分支)
+- test_host_forward_silent_success_keeps_conclusion_only  host 转发完成输出保持原命令结论行(silent_success 不重复不掺噪音; 钉 follow 不可用分支)
 - test_host_marker_runs_locally_no_forward        带 DOUBAO_HOST_* 标记(daemon 作业内)本地执行, 不二次转发(防递归第一层)
 - test_host_wait_config_and_detach               等待块默认 240s / AUTOQB_HOST_WAIT / --host-wait 优先; --detach 与 -- 边界
 - test_host_daemon_unavailable_errors_without_fallback  daemon 不可用明确 [STOP]+指引, 绝不静默回退本地直跑
-- test_host_forward_running_returns_single_line   等块到期未完只回一行 running job=<id> elapsed=…s
+- test_host_forward_running_returns_single_line   等块到期未完回 running job=<id> + 明确「不是命令结果、如何取结论」指引行
 - test_host_forward_failure_appends_log_tail      宿主作业失败 [FAIL] + 日志尾部 + 日志路径(无裸 rc)
 - test_host_forward_outer_skips_usage_and_inner_records  外层转发不落 usage; 内层带宿主标记本地执行照旧落一条
 - test_host_forward_missing_package_clear_error   host 包脚本缺失明确报错, 不建 token 文件不回退本地
@@ -933,11 +933,16 @@ def test_host_hook_unmarked_task_zero_change(monkeypatch, capsys):
 
 
 def test_host_forward_submits_request_and_renders_output(monkeypatch, capsys):
-    """host = true 任务: 组装 host_protocol 同形请求经接缝提交, 默认等 240s; 后端原样上屏、不本地直跑。"""
+    """host = true 任务: 组装 host_protocol 同形请求经接缝提交, 等待块 240s; 后端原样上屏、不本地直跑。
+
+    钉 follow 不可用(返回 None)的分支: 默认已改为跟随到终态, 只有 control 接缝缺失才回落等待块,
+    本例要测的正是这条等待块提交/渲染接缝, 故显式把它钉住。
+    """
     _clear_host_markers(monkeypatch)
     tree = _real_tree_with_host("doc.links")
     monkeypatch.setattr(C, "load_tree", lambda: tree)
     monkeypatch.setattr(engine, "_shell", _boom)
+    monkeypatch.setattr(engine, "_host_follow", lambda *a, **k: None)
     token = "dh-k7m2-x9q3-f4a8-8c"
     seen: dict = {}
 
@@ -972,10 +977,14 @@ def test_host_forward_submits_request_and_renders_output(monkeypatch, capsys):
 
 
 def test_host_forward_silent_success_keeps_conclusion_only(monkeypatch, capsys):
-    """silent_success 语义不变: 后端返回的已是内层引擎渲染后的结论行, 外层原样输出, 不重复 [ok] 不掺噪音。"""
+    """silent_success 语义不变: 后端返回的已是内层引擎渲染后的结论行, 外层原样输出, 不重复 [ok] 不掺噪音。
+
+    钉 follow 不可用分支, 专测等待块完成响应的渲染接缝。
+    """
     _clear_host_markers(monkeypatch)
     tree = _real_tree_with_host("test.full")
     monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_follow", lambda *a, **k: None)
     monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
     monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
         "v": 1, "ok": True, "code": "ok", "status": "done", "job": "K7M2-X9QD", "rc": 0, "elapsed": 20.1,
@@ -1107,10 +1116,14 @@ def test_host_daemon_unavailable_errors_without_fallback(monkeypatch, capsys):
 
 
 def test_host_forward_running_returns_single_line(monkeypatch, capsys):
-    """等块到期仍未完成: 只回一行 running job=<id> elapsed=…, 不打印其他内容。"""
+    """等块到期仍未完成: 回 running job=<id> + 明确「这不是命令结果、如何取结论」的指引行。
+
+    钉 follow 不可用分支, 专测等待块到期这条接缝; 指引行让 agent 不再把回执误当命令结果。
+    """
     _clear_host_markers(monkeypatch)
     tree = _real_tree_with_host("test.full")
     monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_follow", lambda *a, **k: None)
     monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
     monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
         "v": 1, "ok": True, "code": "ok", "status": "running", "job": "K7M2-X9QD", "elapsed": 240.0,
@@ -1118,7 +1131,10 @@ def test_host_forward_running_returns_single_line(monkeypatch, capsys):
     rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
     out = capsys.readouterr().out
     assert rc == 0
-    assert out == "running job=K7M2-X9QD elapsed=240.0s\n"
+    assert out == (
+        "running job=K7M2-X9QD elapsed=240.0s\n"
+        "  作业仍在运行, 这不是命令结果; 用 commands run host.job -- log K7M2-X9QD 取结论\n"
+    )
 
 
 def test_host_forward_failure_appends_log_tail(monkeypatch, capsys):
@@ -1147,6 +1163,7 @@ def test_host_forward_outer_skips_usage_and_inner_records(monkeypatch, capsys, t
     monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
     tree = _real_tree_with_host("doc.links")
     monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_follow", lambda *a, **k: None)
     monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
     monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
         "v": 1, "ok": True, "code": "ok", "status": "done", "job": "K7M2-X9QD", "rc": 0, "elapsed": 1.0,

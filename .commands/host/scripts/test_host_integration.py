@@ -3,6 +3,7 @@
 覆盖: 真实 HostService+HostDaemon+host_client 往返、执行 clone 自己的 commands.cmd(真实 cmd.exe
 子进程 + 宿主标记注入)、并发接入(长作业等待期间仍接收递归拒绝请求)、绕过引擎标记直连管道的
 在跑作业子进程被 Job Object 进程树判据当场拒绝且不排队、--detach 立即返回。
+探活统一发协议层非法 op 并等 bad_request 回帧, 避免 connect-then-close 在 Windows 撞 WinError 232 丢连接。
 
 ## 测试计划
 - test_real_pipe_done_with_marker_and_log          真管道提交 -> 子进程跑 commands.cmd -> done/output/标记/日志
@@ -52,17 +53,26 @@ def _make_repo(base: Path, body: str, name: str = "repo") -> Path:
 
 
 def _wait_listening(pipe_name: str, timeout: float = 5.0) -> None:
-    """等守护进程开始监听: 用空连接探活(服务端回 empty_request, 计 1 个已接入连接)。"""
+    """等守护进程开始监听: 发一帧协议层非法请求, 收到 bad_request 才算接入。
+
+    Windows 命名管道上 connect-then-close 可能让服务端 ConnectNamedPipe 拿到
+    WinError 232(ERROR_NO_DATA)而不计连接, 精确 max_connections 用例会卡住;
+    真实帧由 handle_connection 回帧后才算一次接入, 不受该竞态影响。
+    非法 op 在 parse_request 阶段被拒, 不进 handler、不创建作业。
+    """
     deadline = time.monotonic() + timeout
     last = None
     while time.monotonic() < deadline:
         try:
-            conn = open(pipe_name, "r+b", buffering=0)
-        except OSError as exc:
+            resp = proto.pipe_roundtrip(pipe_name, {"op": "__pipe_probe__"})
+        except proto.ProtocolError as exc:
+            if exc.code != "pipe_unavailable":
+                raise
             last = exc
             time.sleep(0.02)
             continue
-        conn.close()
+        if resp.get("code") != "bad_request":
+            raise AssertionError(f"探活请求应被协议层拒绝, 实际 {resp!r}")
         return
     raise AssertionError(f"守护进程未在 {timeout}s 内监听管道: {last}")
 

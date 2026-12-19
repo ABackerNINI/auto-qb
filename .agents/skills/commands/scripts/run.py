@@ -1027,6 +1027,7 @@ def _host_render_response(task: C.Task, resp: dict) -> int:
             print(f"[STOP] {task.id}: 宿主转发响应缺少 job id")
             return STOP
         print(f"running job={job} elapsed={elapsed:.1f}s")
+        print(f"  作业仍在运行, 这不是命令结果; 用 commands run host.job -- log {job} 取结论")
         return 0
     if status in _HOST_FAILED_STATUSES or (status == "" and code in _HOST_FAILED_STATUSES):
         return _host_render_failure(task, resp, status or code)
@@ -1162,12 +1163,17 @@ def _host_follow(task: C.Task, root: Path, token: str, request: dict):
 
 
 def _host_forward(task: C.Task, root: Path, extra: list[str], *, wait_override=None, detach: bool = False) -> int:
-    """透明转发入口: daemon 不可用/被拒一律明确报错, 绝不回退本地直跑。"""
+    """透明转发入口: daemon 不可用/被拒一律明确报错, 绝不回退本地直跑。
+
+    默认(无 --detach / 无显式 --host-wait)一律走 _host_follow 跟随到终态, 不再按 TTY 分流:
+    非交互调用方(agent 工具 shell)此前落入等待块, 块到期只回一行 running job 被误当命令回执,
+    这是引导缺陷的机械根因。显式 --detach / --host-wait 仍保留各自的等待块/立即返回语义。
+    """
     try:
         wait_seconds = _host_wait_seconds(wait_override)
         token = _host_ensure_token(root)
         request = _host_build_request(root, task, extra, token)
-        if not detach and wait_override is None and _host_is_interactive():
+        if not detach and wait_override is None:
             followed = _host_follow(task, root, token, request)
             if followed is not None:
                 return followed
