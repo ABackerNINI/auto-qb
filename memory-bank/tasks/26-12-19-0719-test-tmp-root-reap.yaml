@@ -22,9 +22,9 @@ steps:
   evidence: ''
   updated: 2026-12-19 07:19
 - id: s5-corpus-rewrite
-  state: open
-  evidence: ''
-  updated: 2026-12-19 08:02
+  state: done
+  evidence: 'D8/D9 落地: pitfall_index.ensure_index 增 db_path/AQ_PITFALL_INDEX_DB 解析点 resolve_db_path(外置时不 mkdir 真仓 _data), pitfall_find 增 resolve_misses_path/AQ_PITFALL_MISSES; test_kb_pit_find.py 6 只读用例直读真仓 _data(索引/misses 落 tmp)、test_kb_pit_index.py 1 例 test_full_rebuild_under_two_seconds 直读、test_kb_pit_tags.py 2 apply 写用例改合成小语料, 删整份/部分复制夹具(_real_repo/_copy_real_entries/_real_index_template); 新增真仓 _data 全文件字节不变(含 _misses.jsonl, 无 *.db)模块守阵; 同步 unresolved_refs 台账行号(pitfall_find.py:42->52); 实测 49 passed(3 文件)+ kb 其余 58 passed + migrate 9 passed + test_plan guard 6 passed + ascii 0 + kb.pit check OK'
+  updated: 2026-12-19 09:20
 - id: s6-git-relocate
   state: open
   evidence: ''
@@ -80,5 +80,15 @@ events:
   step: ''
   from: ''
   to: '评审收批(r1 2面10发现 + r2复评6发现, 修14/入池0/检16-16/轮2, 复评后修188行): F1 自举清扫包 try/except 不中断; F2/D2 名次淘汰加 1h 宽限(RANK_EVICT_MIN_AGE_HOURS, 防嵌套 pytest 共用根被提前清)并同步计划/坑档三处口径; F3 _WORKER_PROCS spawn 前 poll 剔除; F5/F6 真起 python -c worker 与真 _spawn_worker 接缝各一例(含只读文件+只读子目录删净); F7 叠加占坑名末节 claim pid; F8 空名单不 spawn/reap_worker()=0; F9 _retry_after_readonly 直测并连父目录清只读(POSIX 只读子目录可删); F10 选名单不动盘断言; F15 两组多候选同轮一次 spawn 带全部路径; F16 不等删除断言紧贴 spawn 返回; F12/F13 计划与坑档同步 1h 宽限口径; F4/F11 nit 留痕; 守阵 28 passed, test_plan guard 6 passed, test.ascii 0, kb.pit check OK'
+- time: 2026-12-19 09:20
+  command: kb.step
+  step: s5-corpus-rewrite
+  from: open
+  to: done
+- time: 2026-12-19 10:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审收批(s5 语料改写; r1 两面13发现 + r2复评3发现; 修11/入池0/检16-16/轮2, F13核查裁drop, F5/F11/F14/F15 nit留痕): F1/F6 守阵 stray_db 只认本次新增 db; F4 快照含目录(空类目录写穿也判红); F2/F8 conftest 函数级清 AQ_PITFALL_INDEX_DB/AQ_PITFALL_MISSES; F3 覆盖值相对路径按 root 解析(共享 resolve_override); F7/F10 misses 外置口端到端落外部且不建真仓 data_dir; F9 红验改真等长替换; F12 真仓 _data 只读守阵收口为 conftest 会话级 autouse(三文件手抄删); F16 补夹具接线 meta 用例; F15 conftest 头部括注修正; 3 测试文件+测试计划清单同步; 66 passed(4文件+guard) 与 27 passed(2文件)'
 hold: ''
-checksum: fbc8fbfecd8e346a60dd8cb66b10480615d141b113b9c3cfb557fa3871cc2a4a
+checksum: b3ed91f50f67e61ea782fc1fc61f75c0d4eb898fd8fa23b0d4a2aec28393abfb

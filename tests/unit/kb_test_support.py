@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 import sys
@@ -34,6 +35,48 @@ LEGACY_PREFIX_RE = re.compile(r"^TASK\d{3}-")
 FILE_RE = re.compile(r"^(?:TASK\d{3}-|\d{2}-\d{2}-\d{2}-)[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 
 STATUS_RE = re.compile(r"\*\*Status:\*\* (In Progress|Open|Done|Dropped)")
+
+# 真仓坑档数据目录 —— 测试只允许读它, 一律不得写穿 (计划 26-12-19-0719 D8/D9)
+PITFALL_DATA = MB / "pitfalls" / "_data"
+
+
+def real_data_snapshot(data_dir: Path | None = None) -> dict[str, str]:
+    """真仓坑档目录的全清单 -> 内容摘要; 守阵用前后快照对比, 不依赖 git。
+
+    文件记 sha1(字节); 目录也入快照(键加 "/" 后缀, 值占位 "<dir>"): 只建类目录不写文件同样是写穿。
+    根目录本身若被新建/删除也进判据(键 "./")。
+    """
+    target = PITFALL_DATA if data_dir is None else Path(data_dir)
+    snapshot: dict[str, str] = {}
+    if target.is_dir():
+        snapshot["./"] = "<dir>"
+    for path in sorted(target.rglob("*")):
+        rel = path.relative_to(target).as_posix()
+        if path.is_dir():
+            snapshot[rel + "/"] = "<dir>"
+        elif path.is_file():
+            snapshot[rel] = hashlib.sha1(path.read_bytes()).hexdigest()
+    return snapshot
+
+
+def assert_real_data_unchanged(before: dict[str, str], after: dict[str, str]) -> None:
+    """D8/D9 守阵判据: 测试跑完真仓 _data 清单与字节不变(含目录/`_misses.jsonl`), 且本次无新增 `*.db`。
+
+    `*.db` 只认**本次新增**: 真仓里由生产 `kb.find` 合法留下(已 gitignore)的 `_index.db` 是跑前
+    既有物, 不判红(未忽略 db 的 gitignore 对账归 test_kb_pit_index.test_no_tracked_db_in_real_data)。
+    """
+    added = sorted(set(after) - set(before))
+    removed = sorted(set(before) - set(after))
+    changed = sorted(name for name in set(before) & set(after) if before[name] != after[name])
+    stray_db = sorted(name for name in after if name.endswith(".db") and name not in before)
+    if added or removed or changed or stray_db:
+        raise AssertionError(
+            "真仓 memory-bank/pitfalls/_data 被测试写穿: "
+            f"新增={added} 删除={removed} 字节变化={changed} 本次新增*.db={stray_db}。"
+            " 只读用例必须把索引 db / _misses.jsonl 落点外置到 tmp "
+            "(pitfall_index.ensure_index(db_path=...) 或 AQ_PITFALL_INDEX_DB, "
+            "pitfall_find.resolve_misses_path 或 AQ_PITFALL_MISSES)"
+        )
 
 
 def _task_files() -> list[Path]:

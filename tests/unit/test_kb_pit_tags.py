@@ -4,8 +4,8 @@
 
 - test_audit_three_metrics: tmp 树上造 tbd/孤儿 tag/同类撞词各一, 断言 untagged/orphan_tags/collisions/out_of_vocab 四指标精确
 - test_apply_is_idempotent: 同一 plan 连跑两次, 第二次 changed_files=0 且 YAML 字节不变; 全库已无的 drop 词按幂等 no-op
-- test_apply_drops_real_plan_words_on_tmp_copy: F5 真决策表 trigger_drops + 真 _data 中被点名的 17 条持有者复制到 tmp 后逐条 apply, 已删词留幂等说明, 仍持有词必须消失(全库复制只服务于 wrong-holder 红例, 不在这里重复付 856 份 YAML 的 IO)
-- test_apply_rejects_wrong_holder_drop: F5 红例: 从真 _data 取一个单持有词与真条目 id, 只复制真持有者+一个非持有者到 tmp, drop 挂到非持有者 -> ValueError(守卫判据是持有者身份, 不是语料规模)
+- test_apply_drops_real_plan_words_on_synthetic_corpus: F5/F10 真决策表 trigger_drops 的词落在代码构造的合成小语料上(D8: 0 复制), apply 必摘词/重放零写入/种回后仍只摘词; 真仓只读断言这些词在真实持有者上已不存在
+- test_apply_rejects_wrong_holder_drop: F5 红例: 单持有词与两个 id 从真仓只读取, 落盘是合成两条; drop 挂非持有者 -> ValueError(守卫判据是持有者身份, 不是语料规模)
 - test_discard_winner_and_holders_match_real_data: F11 全量 discard 行 winner 必为真实持有者、候选覆盖全部持有者，且这些词在真实 YAML triggers 中已不存在
 - test_promoted_tags_carry_axis_and_desc: F8 读真实决策表 53 个 tag 与真实 _tags.yaml 全量逐条校验 name/axis/desc, 保留合成词表边界
 - test_specify_removes_intra_class_collision: F6 两条同持 shared 先检出 1 撞词, 具体化其中一条后撞词清零且两词不相等
@@ -13,7 +13,9 @@
 - test_audit_flags_out_of_vocab_tag: F9 apply 不校验词表(设计如此), 词表校验归 audit; 本用例验证 audit 检出词表外 tag
 - test_apply_only_touches_tag_and_trigger_arrays: F7 除 tags/triggers 块外逐字不变(注释/键序/缩进), 抓 SafeDumper 丢注释回归
 
-全程 tmp_path, 无 git 子进程, 真仓 _data 仅只读复制。
+全程 tmp_path(2 个 apply 写用例落代码构造的合成小语料), 无 git 子进程, 真仓 _data 只读直读、
+0 复制; 会话级 autouse 守阵 (tests/unit/conftest.py `_real_pitfall_data_guard`) 快照前后比对钉死
+「整轮跑完真仓 _data 清单与字节不变(含目录与 `_misses.jsonl`)且本次无新增 `*.db`」(计划 26-12-19-0719 D8/D9)。
 """
 from __future__ import annotations
 
@@ -69,23 +71,6 @@ def _write_tree(tmp_path: Path, entries: dict[str, dict], vocab: str = VOCAB_TEX
         class_dir.mkdir(exist_ok=True)
         (class_dir /
          f"{entry_id}.yaml").write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    return data_dir
-
-
-def _copy_real_entries(tmp_path: Path, real_entries: dict, entry_ids=None) -> Path:
-    """Copy real entries (bytes) into tmp; default = the whole corpus, never touch real _data.
-
-    A full copy keeps the wrong-holder guard honest: a drop aimed at a non-holder
-    cannot be masked by removing the real holder from the tree.
-    """
-    data_dir = tmp_path / "memory-bank" / "pitfalls" / "_data"
-    data_dir.mkdir(parents=True, exist_ok=True)
-    (data_dir / "_tags.yaml").write_bytes((REAL_DATA / "_tags.yaml").read_bytes())
-    for entry_id in (real_entries if entry_ids is None else entry_ids):
-        path, data = real_entries[entry_id]
-        class_dir = data_dir / str(data.get("class", ""))
-        class_dir.mkdir(parents=True, exist_ok=True)
-        (class_dir / f"{entry_id}.yaml").write_bytes(path.read_bytes())
     return data_dir
 
 
@@ -146,56 +131,70 @@ def test_apply_is_idempotent(tmp_path):
     assert b"\r\n" not in snapshot
 
 
-def test_apply_drops_real_plan_words_on_tmp_copy(tmp_path):
-    """F5/F10: 真决策表点名的持有者副本; re-seeded drop words must be removed by apply, replay is a no-op.
+def test_apply_drops_real_plan_words_on_synthetic_corpus(tmp_path):
+    """F5/F10: 真决策表的 drop 词落在合成小语料上 (D8: 条目在代码里构造, 不从真仓复制字节)。
 
-    全库 856 份 YAML 只服务于 wrong-holder 红例(见 test_apply_rejects_wrong_holder_drop):
-    这里的判据是「真实 drop 词被其真实持有者持有 -> apply 必须摘除且重放零写入」,
-    复制决策表点名的 17 条已足够, 不必为无关 839 条付 YAML IO。
+    判据: (a) 合成持有者上的 drop 词被 apply 物理摘除; (b) 重放零写入且字节不变;
+    (c) 把词种回持有者再跑仍只摘词; (d) 真仓只读不变量 —— 真决策表点名的词在真实持有者上
+    确实已不存在。
     """
     plan = _real_plan()
-    real_entries = pt._load_entries(REAL_DATA)
-    data_dir = _copy_real_entries(tmp_path, real_entries, tuple(plan["trigger_drops"]))
+    picked = dict(list(plan["trigger_drops"].items())[:3])
+    entries = {
+        entry_id: _entry(entry_id, "kb",
+                         list(words) + ["keep-one", "keep-two"], ["config"])
+        for entry_id, words in picked.items()
+    }
+    data_dir = _write_tree(tmp_path, entries)
+    seeded = {path: path.read_bytes() for path in data_dir.rglob("*.yaml")}
+    result = pt.apply_plan(data_dir, {"trigger_drops": picked})
+    assert result["changed_files"] == len(picked), result
+    dropped = {path: path.read_bytes() for path in data_dir.rglob("*.yaml")}
+    assert dropped != seeded, "apply 必须真的改动了持有者的 triggers"
     loaded = pt._load_entries(data_dir)
-    for entry_id, words in plan["trigger_drops"].items():
-        assert entry_id in loaded, entry_id
+    for entry_id, words in picked.items():
         assert not (set(words) & set(loaded[entry_id][1].get("triggers") or ())), entry_id
-    # 全部 discard 已摘除 -> 真计划重放必须零写入。
-    assert pt.apply_plan(data_dir, {"trigger_drops": plan["trigger_drops"]})["changed_files"] == 0
-    # 把每个 drop 词重新种回它的真实持有者, 再跑 apply 必须物理摘除且只动 triggers 块。
-    before_bytes = {p: p.read_bytes() for p in data_dir.rglob("*.yaml")}
-    seeded: dict[str, list[str]] = {}
-    for entry_id, words in plan["trigger_drops"].items():
-        path, data = loaded[entry_id]
+    # 已摘除的词再重放 -> 幂等零写入。
+    assert pt.apply_plan(data_dir, {"trigger_drops": picked})["changed_files"] == 0
+    assert {path: path.read_bytes() for path in data_dir.rglob("*.yaml")} == dropped
+    # 把每个 drop 词重新种回持有者, 再跑 apply 必须只摘词 -> 回到摘除态字节。
+    for entry_id, words in picked.items():
+        path, data = pt._load_entries(data_dir)[entry_id]
         data["triggers"] = list(data.get("triggers") or ()) + list(words)
         path.write_text(pt._dump(data), encoding="utf-8", newline="\n")
-        seeded[entry_id] = list(words)
-    result = pt.apply_plan(data_dir, {"trigger_drops": plan["trigger_drops"]})
-    assert result["changed_files"] == len(seeded), result
-    after = pt._load_entries(data_dir)
-    for entry_id, words in seeded.items():
-        assert not (set(words) & set(after[entry_id][1].get("triggers") or ())), entry_id
-    assert {p: p.read_bytes() for p in data_dir.rglob("*.yaml")} == before_bytes
+    assert pt.apply_plan(data_dir, {"trigger_drops": picked})["changed_files"] == len(picked)
+    assert {path: path.read_bytes() for path in data_dir.rglob("*.yaml")} == dropped
+    # 真仓只读不变量(只读读不算写): 真决策表点名的词在真实持有者上已不存在。
+    real_loaded = pt._load_entries(REAL_DATA)
+    for entry_id, words in plan["trigger_drops"].items():
+        assert entry_id in real_loaded, entry_id
+        assert not (set(words) & set(real_loaded[entry_id][1].get("triggers") or ())), entry_id
 
 
 def test_apply_rejects_wrong_holder_drop(tmp_path):
-    """F5 red case: 真持有者+真非持有者的两条副本; drop 挂错持有者必须 raise, not idempotent-skip.
+    """F5 red case: drop 吊在非持有者上必须 raise, not 幂等 no-op。
 
-    持有者身份从真 _data 取(不让合成词遮住真实形态), 但守卫判据不依赖语料规模:
-    一个单持有词 + 一个真非持有者 id 就能把「非持有者上挂 drop」钉死。
+    持有者身份与词从真仓只读取(不让合成词遮住真实形态), 但落盘语料是代码构造的最少两条
+    (D8: 不复制真仓条目) —— 守卫判据是持有者身份, 不依赖语料规模。
     """
-    real_entries = pt._load_entries(REAL_DATA)
+    real_loaded = pt._load_entries(REAL_DATA)  # 只读
     counts: dict[str, set[str]] = {}
-    for entry_id, (_path, data) in real_entries.items():
+    for entry_id, (_path, data) in real_loaded.items():
         for word in (data.get("triggers") or ()):
             counts.setdefault(word, set()).add(entry_id)
     live_word, holders = next((word, ids) for word, ids in counts.items() if len(ids) == 1)
     true_holder = next(iter(holders))
     wrong_holder = next(
-        entry_id for entry_id, (_path, data) in real_entries.items() if live_word not in (data.get("triggers") or ())
+        entry_id for entry_id, (_path, data) in real_loaded.items() if live_word not in (data.get("triggers") or ())
     )
-    data_dir = _copy_real_entries(tmp_path, real_entries, (true_holder, wrong_holder))
-    assert true_holder in pt._load_entries(data_dir)
+    entries = {
+        true_holder: _entry(true_holder, "kb", [live_word, "p", "q"], ["config"]),
+        wrong_holder: _entry(wrong_holder, "kb", ["r", "s", "t"], ["config"]),
+    }
+    data_dir = _write_tree(tmp_path, entries)
+    loaded = pt._load_entries(data_dir)
+    assert loaded[true_holder][1]["triggers"][0] == live_word
+    assert live_word not in (loaded[wrong_holder][1].get("triggers") or ())
     with pytest.raises(ValueError, match="hung on wrong holder"):
         pt.apply_plan(data_dir, {"trigger_drops": {wrong_holder: [live_word]}})
 

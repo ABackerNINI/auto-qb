@@ -13,16 +13,22 @@ built by U4; this module only opens/reuses it through `ensure_index`.
 Public API (used by tests and by other in-process callers):
     CLASS_SCOPES
     class_overview(stats: dict) -> str
+    resolve_misses_path(root, misses_path=None) -> Path
     execute_find(root, query, *, class_name, tags=(), guard_none=False, recur_min=0,
                  conn=None, misses_path=None) -> FindResult
     FindResult.render() -> str
     log_miss(path, query, class_name, *, time_text=None) -> dict
     main(argv=None) -> int
+
+Miss-log location (plan 26-12-19-0719 D9): `resolve_misses_path` is the single resolution point
+(explicit `misses_path` argument, then `AQ_PITFALL_MISSES`, then `data_dir_of(root)/MISSES_NAME`).
+Blank override sources are ignored, so the default CLI behaviour is unchanged.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -38,6 +44,10 @@ import pitfall_index as pi  # noqa: E402
 import pitfall_store as ps  # noqa: E402
 
 TZ_OFFSET = timedelta(hours=8)
+MISSES_NAME = "_misses.jsonl"
+# Env override for the miss-log location; empty/unset keeps the default in-tree path.
+# Same prefix as the index db override (`pitfall_index.DB_ENV_VAR`).
+MISSES_ENV_VAR = "AQ_PITFALL_MISSES"
 
 # One-line scope per class, mirroring pitfalls/_about.md "七个类 (按动作选)". It is kept here
 # because `kb.find --classes` is meant to replace the _about.md hop; the class enum itself is
@@ -66,6 +76,22 @@ def miss_time(*, now: datetime | None = None) -> str:
     """UTC+8 wall clock in ISO form, independent of the machine timezone."""
     moment = now or datetime.now(timezone(TZ_OFFSET))
     return moment.astimezone(timezone(TZ_OFFSET)).isoformat(timespec="seconds")
+
+
+def resolve_misses_path(root: Path, misses_path: Path | str | None = None) -> Path:
+    """Single resolution point for the miss log: explicit argument, then env, then the default.
+
+    Precedence: `misses_path` argument > `AQ_PITFALL_MISSES` (when non-blank) >
+    `data_dir_of(root)/MISSES_NAME`. Blank strings count as unset. Base for both override
+    sources is `pitfall_index.resolve_override`: `~` expanded, absolute as-is, relative
+    against `root` (not the process CWD).
+    """
+    if misses_path is not None and str(misses_path).strip():
+        return pi.resolve_override(root, str(misses_path))
+    env = os.environ.get(MISSES_ENV_VAR, "")
+    if env.strip():
+        return pi.resolve_override(root, env)
+    return pi.data_dir_of(root) / MISSES_NAME
 
 
 def log_miss(path: Path, query: str, class_name: str | None, *, time_text: str | None = None) -> dict:
@@ -140,7 +166,7 @@ def execute_find(
                 single_text = entry.read_text(encoding="utf-8")
         miss_logged = False
         if not hits:
-            target = misses_path or pi.data_dir_of(root) / "_misses.jsonl"
+            target = resolve_misses_path(root, misses_path)
             log_miss(target, query, class_name)
             miss_logged = True
         return FindResult(

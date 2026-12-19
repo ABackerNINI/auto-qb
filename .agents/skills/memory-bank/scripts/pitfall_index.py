@@ -6,10 +6,18 @@ project command: the command surface added this round is only the five `kb.pit` 
 
 Public API (stable, U5 integrates against these exact signatures):
     fingerprint(data_dir: Path) -> str
-    ensure_index(root: Path, *, force: bool = False) -> sqlite3.Connection
+    resolve_db_path(root: Path, db_path: Path | str | None = None) -> Path
+    ensure_index(root: Path, *, force: bool = False, db_path: Path | str | None = None)
+        -> sqlite3.Connection
     search(conn, query: str, *, class_name: str | None = None, tags: Sequence[str] = (),
            guard_none: bool = False, recur_min: int = 0) -> list[Hit]
     build_stats(conn) -> dict
+
+Index db location (plan 26-12-19-0719 D9): `resolve_db_path` is the single resolution point.
+Default (both override sources empty) is `data_dir_of(root) / INDEX_NAME`, i.e. unchanged CLI and
+production behaviour. Callers that must not write into the repo (the unit tests) either pass
+`db_path=` or set `AQ_PITFALL_INDEX_DB`; when the resolved db sits outside the data dir, only the
+db's own parent directory is created and the repo `_data` tree is never touched.
 
 Design notes:
   - Chinese is pre-segmented into overlapping bigrams ONLY (single chars and whole CJK runs
@@ -31,6 +39,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -50,6 +59,9 @@ import _common  # noqa: E402
 import pitfall_store as ps  # noqa: E402
 
 INDEX_NAME = "_index.db"
+# Env override for the index db location; empty/unset keeps the default in-tree path.
+# Same prefix as the miss-log override in `pitfall_find` (both are D9 placement knobs).
+DB_ENV_VAR = "AQ_PITFALL_INDEX_DB"
 # Bump whenever tokenization / MATCH semantics change, so a db built with the old rules is
 # rebuilt even though the YAML bytes (and therefore `fingerprint`) did not change.
 FORMAT_VERSION = "2"
@@ -215,6 +227,35 @@ def data_dir_of(root: Path) -> Path:
     return Path(root).resolve() / "memory-bank" / "pitfalls" / "_data"
 
 
+def resolve_override(root: Path, value: str) -> Path:
+    """Resolve one placement override value (shared by the db and the miss-log knobs).
+
+    Base: `~` is expanded, an absolute value is used as-is, and a RELATIVE value is taken
+    relative to `root` (never the process CWD), so one override string always designates the
+    same file no matter where the caller runs from.
+    """
+    path = Path(value).expanduser()
+    if path.is_absolute():
+        return path
+    return Path(root).resolve() / path
+
+
+def resolve_db_path(root: Path, db_path: Path | str | None = None) -> Path:
+    """Single resolution point for the index db: explicit argument, then env, then the default.
+
+    Precedence: `db_path` argument > `AQ_PITFALL_INDEX_DB` (when non-blank) > `data_dir_of(root)`
+    plus `INDEX_NAME`. Blank strings count as unset, so the default behaviour is unchanged.
+    Base for both override sources: `~` expanded, absolute as-is, relative against `root`
+    (see `resolve_override`).
+    """
+    if db_path is not None and str(db_path).strip():
+        return resolve_override(root, str(db_path))
+    env = os.environ.get(DB_ENV_VAR, "")
+    if env.strip():
+        return resolve_override(root, env)
+    return data_dir_of(root) / INDEX_NAME
+
+
 def _entry_paths(data_dir: Path) -> list[Path]:
     """All `<class>/*.yaml` files, deterministic order; `_tags.yaml` is not an entry."""
     if not data_dir.is_dir():
@@ -350,14 +391,21 @@ def _rebuild(conn: sqlite3.Connection, data_dir: Path, fp: str) -> None:
     conn.commit()
 
 
-def ensure_index(root: Path, *, force: bool = False) -> sqlite3.Connection:
-    """Open the local index, rebuilding it when missing/stale or when `force` is set."""
+def ensure_index(
+    root: Path, *, force: bool = False, db_path: Path | str | None = None
+) -> sqlite3.Connection:
+    """Open the local index, rebuilding it when missing/stale or when `force` is set.
+
+    `db_path` (or `AQ_PITFALL_INDEX_DB`) relocates the db out of the repo; the corpus is still
+    read from `data_dir_of(root)`. Only the resolved db's parent directory is created, so an
+    external db never creates/mutates the repo `_data` directory.
+    """
     root = Path(root).resolve()
     data_dir = data_dir_of(root)
-    data_dir.mkdir(parents=True, exist_ok=True)
+    target = resolve_db_path(root, db_path)
     fp = fingerprint(data_dir)
-    db_path = data_dir / INDEX_NAME
-    conn = sqlite3.connect(str(db_path))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(target))
     # Content fingerprint alone is not enough: a tokenization/MATCH change leaves the YAML
     # bytes untouched, so the format version is part of the freshness test too.
     if not force and _meta_get(conn, "fingerprint") == fp and _meta_get(conn, "format_version") == FORMAT_VERSION:

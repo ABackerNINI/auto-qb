@@ -1,9 +1,10 @@
 """pytest 全局夹具: 测试期禁止**真实系统副作用**。
 
-覆盖五类 autouse 夹具(前四类会话级) —— 拦在"真实副作用入口"之前:
+覆盖六类 autouse 夹具(1/2/3/4/6 会话级; 第 5 类 GTM 探活是函数级) —— 拦在"真实副作用入口"之前:
 1. 系统通知: 通知器进程不启动; 2. AUMID 注册表键: 不落盘; 3. 全程记账: 越界副作用直接让本次运行失败;
 4. HR 实例注册表: 不写用户真实 app-data(测试的 `data_dir` 每例唯一 ⇒ 不隔离就是每例一条死条目);
-5. 全局流量监视器只读探活: 不连真实 GTM 控制面。
+5. 全局流量监视器只读探活: 不连真实 GTM 控制面; 6. 真仓坑档 `_data` 只读守阵: 整轮清单与字节不变;
+另有一个函数级 autouse 夹具清 `AQ_PITFALL_INDEX_DB` / `AQ_PITFALL_MISSES`(D9 外置口不泄漏到测试)。
 另外在 collection 期机械禁 `caplog` 签名与裸 `getLogger(...).addHandler(...)`(见 pytest_collection_modifyitems)。
 
 ## 1. 真实系统通知 (2026-09-18 实测)
@@ -448,6 +449,33 @@ def _isolated_hr_registry(tmp_path_factory):
 
 
 from webui_helpers import WEB_ENV_CONFIG_TEXT, _make_web_manager
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _real_pitfall_data_guard():
+    """会话级 D8/D9 守阵: 整轮跑完真仓 `memory-bank/pitfalls/_data` 清单与字节不变(含目录/`*.db` 新增)。
+
+    此前三个 test_kb_pit_*.py 各自手抄模块级守阵, 只盖本模块的时间窗: 任一模块跑之前被别处
+    (另一模块/新用例/临时脚本)写穿的内容会被该模块 setup 的快照吸收而静默放过。收到会话级后
+    窗口覆盖整轮, 新加直读真仓的模块自动受保护。判据实现单点在 kb_test_support
+    (real_data_snapshot / assert_real_data_unchanged); 这里在夹具体内 import 避免 conftest 导入成环。
+    """
+    from kb_test_support import assert_real_data_unchanged, real_data_snapshot
+
+    before = real_data_snapshot()
+    yield
+    assert_real_data_unchanged(before, real_data_snapshot())
+
+
+@pytest.fixture(autouse=True)
+def no_pitfall_placement_env(monkeypatch):
+    """函数级: 清掉两个 D9 外置口, 外部导出的环境变量不得重定向任何用例的 db / `_misses.jsonl` 落点。
+
+    需要外置的用例自己 `monkeypatch.setenv` 覆盖(如 test_kb_pit_find.real_corpus, 夹具/用例体内
+    后设仍生效, 且收尾复原)。
+    """
+    monkeypatch.delenv("AQ_PITFALL_INDEX_DB", raising=False)
+    monkeypatch.delenv("AQ_PITFALL_MISSES", raising=False)
 
 
 @pytest.fixture(autouse=True)

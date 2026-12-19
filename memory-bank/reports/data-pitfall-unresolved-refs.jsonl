@@ -1,5 +1,5 @@
 {"path": ".agents/skills/memory-bank/SKILL.md", "line": 15, "pointer": "pitfalls/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
-{"path": ".agents/skills/memory-bank/scripts/pitfall_find.py", "line": 42, "pointer": "pitfalls/_about.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
+{"path": ".agents/skills/memory-bank/scripts/pitfall_find.py", "line": 52, "pointer": "pitfalls/_about.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".commands/my-commit-flow/.my-commit-flow.toml", "line": 16, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".commands/my-commit-flow/README.md", "line": 52, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
 {"path": ".commands/my-commit-flow/config.minimal.toml", "line": 38, "pointer": "pitfalls/git/_index.md", "entry_id": "", "reason": "旧路径无法映射到结构化条目(_index/_about/附件/合成样本), 保守保留原样"}
