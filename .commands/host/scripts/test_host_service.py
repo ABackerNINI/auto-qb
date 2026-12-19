@@ -15,7 +15,7 @@
 - test_host_marker_nonempty_rejected_no_enqueue host_marker 非空(任意键) -> recursion_blocked 不入队
 - test_caller_in_job_tree_rejected_no_enqueue   调用方命中在跑作业进程树 -> recursion_blocked 不入队
 - test_caller_created_required                   caller_created=0 -> caller_created_required(不允许仅凭 PID)
-- test_startup_marks_unfinished_interrupted     startup 把 queued/running 标 interrupted 不重放, 终态不动
+- test_startup_marks_unfinished_interrupted     startup 把 queued/running 标 interrupted 不重放, 终态不动(钉死 clock, 高负载下 elapsed 断言不飘)
 - test_running_elapsed_uses_clock               running 响应 elapsed 由 started_at + clock 计算
 - test_oversize_output_truncated_to_tail        超长日志只留末尾并注明全文路径
 - test_non_request_object_bad_request           非 HostRequest 入参 -> bad_request
@@ -391,6 +391,9 @@ class ValidationTest(ServiceTestBase):
         self.assertEqual(self.service.store.list_jobs(), [])
 
     def test_startup_marks_unfinished_interrupted(self):
+        # startup 与断言各读一次 clock; 默认 time.time 在满载闸门下两次可读差近 2s,
+        # 把 clock 钉死成常量后 elapsed 仍是 started_at=102 到 startup 的差, 断言强度不变。
+        self.service._clock = lambda: 200.0
         store = JobStore(self.data)
         queued = store.create_job(session_id=SESSION_ID, root=str(self.repo), cwd=str(self.repo), task="q.task", now=100.0)
         running = store.create_job(session_id=SESSION_ID, root=str(self.repo), cwd=str(self.repo), task="r.task", now=101.0)

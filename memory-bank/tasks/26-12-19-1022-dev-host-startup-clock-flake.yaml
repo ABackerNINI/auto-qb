@@ -1,0 +1,34 @@
+key: dev-host-startup-clock-flake
+topic: dev-host-startup-clock-flake
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: s1-clock-pin
+  state: done
+  evidence: test_host_service.py 该用例把 service._clock 钉为 200.0; startup elapsed 仍严格验 started_at=102 到 startup 的差; 19 passed / 7 subtests
+  updated: 2026-12-19 10:22
+events:
+- time: 2026-12-19 10:22
+  command: kb.step
+  step: s1-clock-pin
+  from: open
+  to: done
+- time: 2026-12-19 10:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 钉死 test_startup_marks_unfinished_interrupted 的 clock 为常量 200.0, 消除高负载下 time.time 双读导致 elapsed 假红; flaky-ledger 同步登记; 19 passed / 7 subtests
+- time: 2026-12-19 10:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '稳定性复跑: test_host_service.py 连跑 5 轮, 每轮 19 passed / 7 subtests passed'
+- time: 2026-12-19 10:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '收尾全量复核: test.full 7927 passed / 9 skipped / 14 warnings (rc=0); review.trace 全绿'
+hold: ''
+checksum: 5d458db4e5011804d18b98cf23d007752bc28da7a46492de0250ee00de45acd7
