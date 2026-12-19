@@ -63,6 +63,9 @@
 {"query": "group key base64 解码 乱码 qB", "class": "testing", "time": "2026-12-19T03:14:25+08:00"}
 {"query": "qB group key 编码 base64 分组", "class": "backend", "time": "2026-12-19T03:14:26+08:00"}
 {"query": "测试抖动 flaky 重跑", "class": "testing", "time": "2026-12-19T08:24:15+08:00"}
+{"query": "脱离进程 DETACHED_PROCESS 随宿主作业收尾被杀 Job KILL_ON_JOB_CLOSE TerminateJobObject BREAKAWAY", "class": "ops", "time": "2026-12-20T00:14:01+08:00"}
+{"query": "mkdir 0o700 受保护 DACL ACL 提权 非提权 拒绝访问 basetemp pytest-N", "class": "testing", "time": "2026-12-20T00:14:01+08:00"}
+{"query": "测试起的后台 worker 随 commands run 作业结束被杀 DETACHED_PROCESS 没用", "class": "ops", "time": "2026-12-20T00:17:17+08:00"}
 {"query": "state file corruption bak fallback", "class": "backend", "time": "2026-12-20T23:16:35+08:00"}
 {"query": "Windows file replace lock PermissionError", "class": "backend", "time": "2026-12-20T23:16:37+08:00"}
 {"query": "partial write torn tail", "class": "backend", "time": "2026-12-20T23:16:38+08:00"}

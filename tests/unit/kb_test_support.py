@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import warnings
 
 import sys
 
@@ -39,6 +40,20 @@ STATUS_RE = re.compile(r"\*\*Status:\*\* (In Progress|Open|Done|Dropped)")
 # 真仓坑档数据目录 —— 测试只允许读它, 一律不得写穿 (计划 26-12-19-0719 D8/D9)
 PITFALL_DATA = MB / "pitfalls" / "_data"
 
+# 生产 `kb.find` 在真仓 _data 里的合法写点: 零命中追加与索引库按需重建(连同 sqlite 边车)。会话级
+# 快照分不清「测试子进程写穿」与「并行会话的生产写入」, 所以对这两类只告警; 本进程的写穿由写入口
+# 绊线当场拦(tests/unit/conftest.py `_install_real_pitfall_data_tripwire`)。
+MISS_LOG_NAME = "_misses.jsonl"
+
+# 派生索引的 sqlite 边车: 重建期的 DDL、崩溃残留、并行会话都可能让 `_index.db-journal` 这类文件
+# 短暂出现在真仓 _data, 与 `.db` 本身一样只告警。
+INDEX_SIDECAR_SUFFIXES = ("-journal", "-wal", "-shm")
+
+
+def _is_index_artifact(name: str) -> bool:
+    """派生索引文件或它的 sqlite 边车 —— 生产合法写点, 快照层只告警。"""
+    return name.endswith(".db") or name.endswith(INDEX_SIDECAR_SUFFIXES)
+
 
 def real_data_snapshot(data_dir: Path | None = None) -> dict[str, str]:
     """真仓坑档目录的全清单 -> 内容摘要; 守阵用前后快照对比, 不依赖 git。
@@ -59,24 +74,61 @@ def real_data_snapshot(data_dir: Path | None = None) -> dict[str, str]:
     return snapshot
 
 
-def assert_real_data_unchanged(before: dict[str, str], after: dict[str, str]) -> None:
-    """D8/D9 守阵判据: 测试跑完真仓 _data 清单与字节不变(含目录/`_misses.jsonl`), 且本次无新增 `*.db`。
+def real_miss_log_bytes(data_dir: Path | None = None) -> bytes | None:
+    """跑前 `_misses.jsonl` 的原始字节, 供「纯追加」判定; 文件不存在返回 None。"""
+    target = PITFALL_DATA if data_dir is None else Path(data_dir)
+    path = target / MISS_LOG_NAME
+    return path.read_bytes() if path.is_file() else None
 
-    `*.db` 只认**本次新增**: 真仓里由生产 `kb.find` 合法留下(已 gitignore)的 `_index.db` 是跑前
-    既有物, 不判红(未忽略 db 的 gitignore 对账归 test_kb_pit_index.test_no_tracked_db_in_real_data)。
+
+def assert_real_data_unchanged(
+    before: dict[str, str],
+    after: dict[str, str],
+    *,
+    miss_log_before: bytes | None = None,
+    data_dir: Path,
+) -> list[str]:
+    """D8/D9 守阵判据(快照层): 测试跑完真仓 _data 的条目、词表与目录不变。
+
+    判红 = 条目 yaml / `_tags.yaml` / 目录有任何新增、删除、字节变化, 或 `_misses.jsonl` 被新建、
+    被删除、被截断或改写(不是纯追加; 该文件在真仓已被 git 跟踪, 生产只会追加, 不会新建)。只告警 =
+    派生索引 `*.db` 及其 -journal/-wal/-shm 边车的新增/变化/删除, 以及 `_misses.jsonl` 的纯追加
+    (给了跑前字节 `miss_log_before` 才认纯追加, 给不出按判红处理)。`data_dir` 必填: 调用方的
+    before/after 可能来自 tmp 语料, 省掉它就会拿真仓文件去判 tmp 树上的差异。
+    本进程把 db / miss 落点写进真仓的写穿由写入口绊线当场拦(conftest), 这里兜其它进程与直接写文件。
+    返回告警文案列表。
     """
+    target = Path(data_dir)
     added = sorted(set(after) - set(before))
     removed = sorted(set(before) - set(after))
     changed = sorted(name for name in set(before) & set(after) if before[name] != after[name])
-    stray_db = sorted(name for name in after if name.endswith(".db") and name not in before)
-    if added or removed or changed or stray_db:
+    notes = [
+        f"{kind}: {name}" for kind, names in (("新增", added), ("删除", removed), ("字节变化", changed))
+        for name in names if _is_index_artifact(name)
+    ]
+    hard_added = [name for name in added if not _is_index_artifact(name) and name != MISS_LOG_NAME]
+    hard_removed = [name for name in removed if not _is_index_artifact(name)]
+    hard_changed = [name for name in changed if not _is_index_artifact(name) and name != MISS_LOG_NAME]
+    if MISS_LOG_NAME in added:
+        hard_added.append(MISS_LOG_NAME)
+    if MISS_LOG_NAME in changed:
+        current = target / MISS_LOG_NAME
+        now = current.read_bytes() if current.is_file() else b""
+        if miss_log_before is not None and now.startswith(miss_log_before):
+            notes.append(f"{MISS_LOG_NAME} 纯追加 {len(now) - len(miss_log_before)} 字节")
+        else:
+            hard_changed.append(MISS_LOG_NAME)
+    if hard_added or hard_removed or hard_changed:
         raise AssertionError(
             "真仓 memory-bank/pitfalls/_data 被测试写穿: "
-            f"新增={added} 删除={removed} 字节变化={changed} 本次新增*.db={stray_db}。"
+            f"新增={hard_added} 删除={hard_removed} 字节变化={hard_changed}。"
             " 只读用例必须把索引 db / _misses.jsonl 落点外置到 tmp "
             "(pitfall_index.ensure_index(db_path=...) 或 AQ_PITFALL_INDEX_DB, "
             "pitfall_find.resolve_misses_path 或 AQ_PITFALL_MISSES)"
         )
+    for note in notes:
+        warnings.warn(f"真仓 memory-bank/pitfalls/_data 会话期间有生产写入(未判红): {note}", UserWarning, stacklevel=2)
+    return notes
 
 
 def _task_files() -> list[Path]:

@@ -3,8 +3,10 @@
 真仓 `_data` 只读直读 (计划 26-12-19-0719 D8/D9, 语料 0 复制): 会话级只建一次索引 db 且 db 落
 tmp 外置路径, 每个直读用例把索引 db 与 `_misses.jsonl` 落点经环境变量
 (AQ_PITFALL_INDEX_DB / AQ_PITFALL_MISSES —— D9 的单点外置口) 指向 tmp。
-真仓 `memory-bank/pitfalls/_data` 一个字节也不动: 会话级 autouse 守阵 (tests/unit/conftest.py
-`_real_pitfall_data_guard`) 快照前后比对钉死它 (含目录与 `_misses.jsonl`, 本次新增 `*.db` 即判红)。
+真仓 `memory-bank/pitfalls/_data` 一个字节也不动, 由 tests/unit/conftest.py 的两道守阵钉死:
+写入口绊线 (本进程把 db / `_misses.jsonl` 落点解析到真仓 _data 之下即当场报错) + 会话级快照比对
+`_real_pitfall_data_guard` (条目/词表/目录变了或 `_misses.jsonl` 被截断改写即判红; 生产 kb.find 的
+合法差异只告警)。
 判据是检索/输出形态, 不是 FTS 重建速度 (重建计时归
 test_kb_pit_index 的 perf 用例)。所有写操作一律落 tmp; 不起 git 子进程 (sidefx 只允许 node)。
 10 条真实现象句 -> 期望 id 的验收清单见 REAL_PHENOMENA, 覆盖全部 7 类。
@@ -16,25 +18,30 @@ test_kb_pit_index 的 perf 用例)。所有写操作一律落 tmp; 不起 git �
 - test_ascii_typo_tmpdri_hits: ASCII 错拼 tmpdri 命中与正确拼写同一批条目
 - test_wrong_class_falls_back_with_hint: 错类查询回退全库且输出含显式提示行, 回退有命中不写 misses (落点外置 tmp)
 - test_single_hit_prints_full_text: 单命中打印全文(触发/判别/处置/守阵/复发)
-- test_real_corpus_single_hit_prints_full_text: 真仓 856 条上经 pf.main 走单命中全文分支, 五字段标签齐
+- test_real_corpus_single_hit_prints_full_text: 真仓全量条目上经 pf.main 走单命中全文分支, 五字段标签齐
 - test_multi_hit_prints_list_without_bodies: 多命中只给列表且正文 diagnose/fix 不出现
-- test_empty_result_logs_miss_once: 空结果追加 _misses.jsonl 一条(词/类/UTC+8 时间)且不覆盖既有记录
+- test_empty_result_logs_miss_once: 空结果追加 _misses.jsonl 一条(词/类/UTC+8 时间)且不覆盖既有记录; 默认落点渲染仍为「已记入 _misses.jsonl」, 显式传默认落点也不标外置
 - test_external_misses_e2e_writes_outside_and_keeps_root_data_dir: D9 外置口端到端: 空 root 上零命中 miss 落到外置文件且不在语料根下 mkdir `_data`
+- test_execute_find_explicit_misses_path_writes_there_only: D9 显式参数第一优先: execute_find(misses_path=...) 零命中只落在外置处(父目录缺两级), 默认落点不建文件, 渲染文本带出实际落点
 - test_zero_hit_message_reflects_miss_logged: 0 命中提示依 miss_logged 区分已记入/未记入
-- test_placement_overrides_precedence_and_blank_defaults: 外置口优先级(显式参数 > 环境变量 > 默认 data_dir)/空白来源回默认/`~` 展开/相对值以 root 为基准/外置时不 mkdir 语料根 _data
-- test_classes_lists_seven_classes_and_856: --classes 输出 7 类且条目数合计 == 856
+- test_relocated_miss_log_path_shown_in_zero_hit_line: 外置生效时零命中行写出真实落点并标「外置生效」, 默认文案「已记入 _misses.jsonl」不出现
+- test_placement_overrides_precedence_and_blank_defaults: 外置口优先级(显式参数 > 环境变量 > 默认 data_dir)/空白来源回默认/带首尾空格的非空值去掉空白/`~` 展开/相对值以 root 为基准/外置时不 mkdir 语料根 _data
+- test_classes_lists_seven_classes_with_consistent_total: --classes 输出 7 类且各行计数之和等于首行自报的条目合计(不写魔数); 索引外置时补一行索引落点, 默认落点不补
 - test_tag_filter_only_returns_tagged: --tag 只返回带该 tag 的条目
 - test_guard_none_filter_only_returns_unguarded: --guard none 只返回无守阵条目
 - test_recur_min_boundary: --recur-min 1 边界(0 条不进 / 1 条进)
 - test_invalid_invocations_do_not_touch_index: 四条 rc=1 参数校验分支逐条断言 stderr 且不建 _index.db
-- test_real_data_guard_detects_miss_log_and_db_writes: 守阵红验: 数据目录新增 _misses.jsonl / 新增 *.db / 同 size 改字节 / 删文件 / 新建空目录逐项判红
-- test_conftest_d9_env_cleared_and_guard_wired: 夹具接线: 本用例夹具闭包含 no_pitfall_placement_env 与 _real_pitfall_data_guard; 守阵为 session+autouse 且单点来自 tests/unit/conftest.py; class 级布下的 D9 外置口在用例体内已被清空
+- test_drive_relative_placement_override_reports_one_line: 盘符相对路径外置口在两个 main 里都只给一行报错 + rc=1(Win), 不出 traceback; 坏 misses 口只拦查询形态, --classes 照常可用
+- test_real_data_guard_detects_miss_log_and_db_writes: 快照层红验(合成源): 同 size 改字节 / 追加换行 / 删条目 / 新建空目录 / _misses.jsonl 新建或截断改写或被删逐项判红; _misses.jsonl 纯追加、*.db 及其 journal/wal/shm 边车的新增/删除/字节变化只告警
+- test_real_pitfall_data_tripwire_blocks_writes_into_real_data: 写入口绊线红验(真仓上): ensure_index 与 log_miss 落到真仓 _data 之下时当场报错并带用例名, 索引库与 _misses.jsonl 字节不变; 两个外置口经环境变量指向真仓时同样被拦
+- test_conftest_d9_env_cleared_and_guard_wired: 夹具接线: 本用例夹具闭包含 no_pitfall_placement_env 与 _real_pitfall_data_guard; 守阵为 session+autouse 且单点来自 tests/unit/conftest.py; class 级布下的 D9 外置口在用例体内已被清空; 两个环境变量常量与文档化的名字对账; 守阵夹具读模块级跑前快照(取值时机, 不在夹具体内现取)
 """
 from __future__ import annotations
 
 import contextlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -51,7 +58,14 @@ if str(SKILL_SCRIPTS) not in sys.path:
 import pitfall_find as pf  # noqa: E402
 import pitfall_index as pi  # noqa: E402
 import pitfall_store as ps  # noqa: E402
-from kb_test_support import assert_real_data_unchanged, real_data_snapshot  # noqa: E402
+from kb_test_support import (  # noqa: E402
+    INDEX_SIDECAR_SUFFIXES,
+    MISS_LOG_NAME,
+    PITFALL_DATA,
+    assert_real_data_unchanged,
+    real_data_snapshot,
+    real_miss_log_bytes,
+)
 
 # 验收清单: (类, 现象句原文, 期望 id)。覆盖 7 类: git/web-ui/backend/testing/ops/kb/docs。
 REAL_PHENOMENA: tuple[tuple[str, str, str], ...] = (
@@ -124,7 +138,7 @@ class RealCorpus(NamedTuple):
 
 @pytest.fixture(scope="session")
 def _real_index_db(tmp_path_factory) -> Path:
-    """会话级: 真仓 856 条直读建一次索引, db 落 tmp 外置路径 (不复制语料, 不写真仓)。"""
+    """会话级: 真仓全量直读建一次索引, db 落 tmp 外置路径 (不复制语料, 不写真仓)。"""
     db = tmp_path_factory.mktemp("kb-pit-real-index") / "index.db"
     conn = pi.ensure_index(ROOT, force=True, db_path=db)
     conn.close()
@@ -236,7 +250,7 @@ def test_real_corpus_single_hit_prints_full_text(capsys, real_corpus):
     assert pf.main(["--root", str(real_corpus.root), "ops", "通知太多 弹窗 告警疲劳"]) == 0
     out = capsys.readouterr().out
     assert "1 命中" in out and "alert-levels" in out, out
-    # 真仓 856 条 YAML 每条都带 trigger/diagnose/fix/guard/recurrence_log 键,
+    # 真仓 YAML 每条都带 trigger/diagnose/fix/guard/recurrence_log 键,
     # 单命中分支把权威原文整段返回, 五个字段标签必须都在。
     for label in ("trigger:", "diagnose:", "fix:", "guard:", "recurrence_log:"):
         assert label in out, (label, out)
@@ -284,6 +298,7 @@ def test_empty_result_logs_miss_once(tmp_path, capsys):
     assert pf.main(["--root", str(root), "kb", "完全不存在的现象xyz"]) == 0
     out = capsys.readouterr().out
     assert "0 命中" in out, out
+    assert "已记入 _misses.jsonl" in out and "外置生效" not in out, out
     lines = misses.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 2, lines
     assert json.loads(lines[0]) == {"sentinel": "keep me"}
@@ -291,6 +306,11 @@ def test_empty_result_logs_miss_once(tmp_path, capsys):
     assert record["query"] == "完全不存在的现象xyz"
     assert record["class"] == "kb"
     assert record["time"].endswith("+08:00") and "T" in record["time"], record
+    # 显式传默认落点 = 仍走默认, 渲染不得冒出「外置生效」(miss_path 只在真外置时设置)
+    default_target = pi.data_dir_of(root) / MISS_LOG_NAME
+    result = pf.execute_find(root, "完全不存在的现象词def", class_name="kb", misses_path=default_target)
+    assert result.miss_logged and result.miss_path is None, result
+    assert "已记入 _misses.jsonl" in result.render(), result.render()
 
 
 def test_external_misses_e2e_writes_outside_and_keeps_root_data_dir(tmp_path, monkeypatch):
@@ -314,11 +334,36 @@ def test_external_misses_e2e_writes_outside_and_keeps_root_data_dir(tmp_path, mo
     assert not (pi.data_dir_of(root) / "_misses.jsonl").exists(), "miss 不得落回语料根"
 
 
+def test_execute_find_explicit_misses_path_writes_there_only(tmp_path):
+    """D9 显式参数是第一优先来源: `execute_find(misses_path=...)` 真的只落在外置处, 默认落点不建文件。"""
+    root = _make_repo(tmp_path, [_entry("present", "kb")])
+    # 父目录缺两级: 落盘前要把父目录逐级建出来
+    external = tmp_path / "arg-miss" / "deeper" / "m.jsonl"
+    result = pf.execute_find(root, "完全不存在的现象词qqq", class_name="kb", misses_path=external)
+    assert result.hits == [] and result.miss_logged is True
+    lines = external.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1 and json.loads(lines[0])["query"] == "完全不存在的现象词qqq", lines
+    assert not (pi.data_dir_of(root) / "_misses.jsonl").exists(), "显式参数生效时不得落回默认位置"
+    assert str(external) in result.render(), result.render()
+
+
 def test_zero_hit_message_reflects_miss_logged():
     logged = pf.FindResult(query="词", class_name="kb", miss_logged=True).render()
     unlogged = pf.FindResult(query="词", class_name="kb", miss_logged=False).render()
     assert "已记入 _misses.jsonl" in logged and "未记入" not in logged, logged
     assert "未记入 _misses.jsonl" in unlogged and "已记入" not in unlogged, unlogged
+
+
+def test_relocated_miss_log_path_shown_in_zero_hit_line(tmp_path, monkeypatch, capsys):
+    """外置生效时零命中行写出真实落点 —— 环境变量泄漏进会话时, 输出里看得见 miss 记到了哪里。"""
+    root = _make_repo(tmp_path, [_entry("present", "kb")])
+    external = tmp_path / "leaked" / "_misses.jsonl"
+    monkeypatch.setenv(pf.MISSES_ENV_VAR, str(external))
+    assert pf.main(["--root", str(root), "kb", "完全不存在的现象词www"]) == 0
+    out = capsys.readouterr().out
+    assert "0 命中" in out, out
+    assert f"已记入 {external} (外置生效)" in out, out
+    assert "已记入 _misses.jsonl" not in out, out
 
 
 # --------------------------------------------------------------------------- placement (D9)
@@ -352,25 +397,40 @@ def test_placement_overrides_precedence_and_blank_defaults(tmp_path, monkeypatch
     # 显式参数优先级最高
     assert pi.resolve_db_path(root, tmp_path / "arg.db") == tmp_path / "arg.db"
     assert pf.resolve_misses_path(root, tmp_path / "arg.jsonl") == tmp_path / "arg.jsonl"
-    # 外置时不 mkdir 真仓 _data: 只确保 db 自己的父目录存在
+    # 带首尾空格的非空值: 空白不进路径 (显式参数与环境变量两条路)
+    assert pf.resolve_misses_path(root, f"  {tmp_path / 'arg.jsonl'}  ") == tmp_path / "arg.jsonl"
+    monkeypatch.setenv(pf.MISSES_ENV_VAR, f" {tmp_path / 'env.jsonl'} ")
+    assert pf.resolve_misses_path(root) == tmp_path / "env.jsonl"
+    # 外置时不 mkdir 真仓 _data: 只确保 db 自己的父目录存在(缺两级也能逐级建出)
     fresh = tmp_path / "fresh-root"
-    pi.ensure_index(fresh, db_path=tmp_path / "external" / "index.db").close()
-    assert (tmp_path / "external" / "index.db").is_file()
+    nested_db = tmp_path / "external" / "nested" / "index.db"
+    pi.ensure_index(fresh, db_path=nested_db).close()
+    assert nested_db.is_file()
     assert not pi.data_dir_of(fresh).exists(), "外置索引不得在语料根下建 _data"
 
 
 # --------------------------------------------------------------------------- filters
 
 
-def test_classes_lists_seven_classes_and_856(capsys, real_corpus):
+def test_classes_lists_seven_classes_with_consistent_total(capsys, real_corpus, tmp_path, monkeypatch):
     assert pf.main(["--root", str(real_corpus.root), "--classes"]) == 0
     out = capsys.readouterr().out
     lines = [line for line in out.splitlines() if line.startswith("  ")]
     assert len(lines) == 7, out
     counts = [int(line.split()[1]) for line in lines]
-    assert sum(counts) == 856, counts
     for name in ps.CLASSES:
         assert any(line.strip().startswith(name) for line in lines), name
+    # 真仓是活语料, 条目总数不写魔数: 各行计数之和必须等于首行自报的「条目合计 N」, 且 N > 0
+    total = int(re.search(r"条目合计 (\d+)", out).group(1))
+    assert total > 0 and sum(counts) == total, (total, counts, out)
+    # 索引外置生效时补一行落点(与 miss 落点的「外置生效」同口径); 默认落点不补
+    assert "(外置生效)" in out and str(real_corpus.db) in out, out
+    monkeypatch.delenv(pi.DB_ENV_VAR)
+    monkeypatch.delenv(pf.MISSES_ENV_VAR)
+    synthetic = _make_repo(tmp_path, [_entry("present", "kb")])
+    assert pf.main(["--root", str(synthetic), "--classes"]) == 0
+    default_out = capsys.readouterr().out
+    assert "外置生效" not in default_out, default_out
 
 
 def test_tag_filter_only_returns_tagged(tmp_path, capsys):
@@ -416,21 +476,64 @@ def test_recur_min_boundary(tmp_path, capsys):
 
 
 def test_real_data_guard_detects_miss_log_and_db_writes(tmp_path):
-    """守阵红验: 在临时数据目录上逐项注入写穿形态, 判据必须报红 (合成源, 不碰真仓)。"""
+    """快照层红验: 在临时数据目录上逐项注入差异, 该判红的判红、只该告警的告警 (合成源, 不碰真仓)。"""
     _make_repo(tmp_path, [_entry("present", "kb")])
     data_dir = pi.data_dir_of(tmp_path)
+
+    def check(before, **kwargs):
+        return assert_real_data_unchanged(before, real_data_snapshot(data_dir), data_dir=data_dir, **kwargs)
+
     clean = real_data_snapshot(data_dir)
-    assert_real_data_unchanged(clean, real_data_snapshot(data_dir))  # 未写穿 -> 不报
-    # 1. 零命中直读用例往数据目录写 _misses.jsonl
-    (data_dir / "_misses.jsonl").write_text('{"query": "x"}\n', encoding="utf-8")
-    with pytest.raises(AssertionError, match="_misses.jsonl"):
-        assert_real_data_unchanged(clean, real_data_snapshot(data_dir))
-    (data_dir / "_misses.jsonl").unlink()
-    # 2. 直读用例把索引 db 建在数据目录里
+    assert check(clean) == []  # 未写穿 -> 不报也不告警
+    # 1. _misses.jsonl 在真仓已被 git 跟踪, 生产只会追加 -> 新建判红(强度不低于改版前)
+    miss_log = data_dir / MISS_LOG_NAME
+    miss_log.write_text('{"query": "x"}\n', encoding="utf-8")
+    with pytest.raises(AssertionError, match="新增"):
+        check(clean)
+    # 1b. 纯追加是生产合法差异 -> 只告警
+    with_miss_log = real_data_snapshot(data_dir)
+    miss_log_before = miss_log.read_bytes()
+    with miss_log.open("a", encoding="utf-8") as handle:
+        handle.write('{"query": "y"}\n')
+    with pytest.warns(UserWarning, match="_misses.jsonl 纯追加"):
+        check(with_miss_log, miss_log_before=miss_log_before)
+    # 1c. *.db 及其 sqlite 边车的新增/字节变化/删除都只告警; 每个用例以当前状态为基准, 只留一类
+    #     差异(pytest.warns 会把不匹配的告警重新抛出)
+    appended = real_data_snapshot(data_dir)
     (data_dir / "_index.db").write_bytes(b"sqlite placeholder")
-    with pytest.raises(AssertionError, match=r"\*\.db"):
-        assert_real_data_unchanged(clean, real_data_snapshot(data_dir))
+    with pytest.warns(UserWarning, match=r"新增: _index\.db"):
+        check(appended, miss_log_before=miss_log.read_bytes())
+    with_db = real_data_snapshot(data_dir)
+    (data_dir / "_index.db").write_bytes(b"sqlite placeholder v2")
+    with pytest.warns(UserWarning, match=r"字节变化: _index\.db"):
+        check(with_db, miss_log_before=miss_log.read_bytes())
     (data_dir / "_index.db").unlink()
+    with pytest.warns(UserWarning, match=r"删除: _index\.db"):
+        check(with_db, miss_log_before=miss_log.read_bytes())
+    no_db = real_data_snapshot(data_dir)
+    for suffix in INDEX_SIDECAR_SUFFIXES:
+        sidecar = data_dir / f"_index.db{suffix}"
+        sidecar.write_bytes(b"sidecar")
+        with pytest.warns(UserWarning, match=rf"新增: _index\.db{suffix}"):
+            check(no_db, miss_log_before=miss_log.read_bytes())
+        with_sidecar = real_data_snapshot(data_dir)
+        sidecar.write_bytes(b"sidecar v2")
+        with pytest.warns(UserWarning, match=rf"字节变化: _index\.db{suffix}"):
+            check(with_sidecar, miss_log_before=miss_log.read_bytes())
+        sidecar.unlink()
+        with pytest.warns(UserWarning, match=rf"删除: _index\.db{suffix}"):
+            check(with_sidecar, miss_log_before=miss_log.read_bytes())
+    # 2. _misses.jsonl 不是纯追加(截断改写) -> 判红; 被删 -> 判红; 给不出跑前字节的变化 -> 判红
+    miss_log.write_text('{"query": "rewritten"}\n', encoding="utf-8")
+    with pytest.raises(AssertionError, match="字节变化"):
+        check(with_miss_log, miss_log_before=miss_log_before)
+    with pytest.raises(AssertionError, match="字节变化"):
+        check(with_miss_log)
+    miss_log.unlink()
+    with pytest.raises(AssertionError, match="删除"):
+        check(with_miss_log)
+    # 以下以当前状态(含已删 miss 记录)为基准
+    current = real_data_snapshot(data_dir)
     # 3. 同 size 字节改写(等长替换一个字符, 字节数与 mtime 都不变) -> 判据只看字节, 必报红
     vocab_path = data_dir / "_tags.yaml"
     text = vocab_path.read_text(encoding="utf-8")
@@ -441,27 +544,60 @@ def test_real_data_guard_detects_miss_log_and_db_writes(tmp_path):
     vocab_path.write_text(rewritten, encoding="utf-8")
     os.utime(vocab_path, (stamp_before.st_atime, stamp_before.st_mtime))
     with pytest.raises(AssertionError, match="字节变化"):
-        assert_real_data_unchanged(clean, real_data_snapshot(data_dir))
+        check(current)
     vocab_path.write_text(text, encoding="utf-8")
-    assert_real_data_unchanged(clean, real_data_snapshot(data_dir))  # 复原后重新不报
+    assert check(current) == []  # 复原后重新不报
     # 3b. 追加换行 (size 变化) 同样报红
     vocab_path.write_text(text + "\n", encoding="utf-8")
     with pytest.raises(AssertionError, match="字节变化"):
-        assert_real_data_unchanged(clean, real_data_snapshot(data_dir))
+        check(current)
     vocab_path.write_text(text, encoding="utf-8")
     # 4. 删条目 -> 删除判据
     (data_dir / "kb" / "present.yaml").unlink()
     with pytest.raises(AssertionError, match="删除"):
-        assert_real_data_unchanged(clean, real_data_snapshot(data_dir))
+        check(current)
     # 5. 只建空类目录(不写文件) -> 目录进快照, 新增判据必报 (F4)
     (data_dir / "docs").mkdir()
     with pytest.raises(AssertionError, match="docs/"):
-        assert_real_data_unchanged(clean, real_data_snapshot(data_dir))
+        check(current)
     (data_dir / "docs").rmdir()
-    # 6. 跑前既有的 *.db (真仓 kb.find 命令行合法留下 / 已 gitignore) 不判红: 只认本次新增 (F1/F6)
+    # 6. 跑前既有的 *.db (真仓 kb.find 命令行合法留下 / 已 gitignore) 字节不变时不报也不告警
     (data_dir / "_index.db").write_bytes(b"sqlite placeholder")
     preexisting = real_data_snapshot(data_dir)
-    assert_real_data_unchanged(preexisting, real_data_snapshot(data_dir))
+    assert check(preexisting) == []
+
+
+def test_real_pitfall_data_tripwire_blocks_writes_into_real_data(monkeypatch):
+    """写入口绊线红验(真仓上): 落到真仓 _data 之下时两个写入口当场报错、带上用例名, 且不落盘。
+
+    环境变量形态也走一遍: 套件内两个外置口恒被清空, 这里在用例体内重新布点, 才覆盖到
+    「泄漏的环境变量把落点解析回真仓」这条解析路。
+    """
+    default_db = pi.resolve_db_path(ROOT)  # 两个外置口已被 no_pitfall_placement_env 清掉
+    assert PITFALL_DATA in default_db.parents, "前提: 不外置时 db 默认落在真仓 _data 之下"
+
+    def stamp():
+        return (default_db.stat().st_mtime_ns, default_db.stat().st_size) if default_db.exists() else None
+
+    miss_log_before = real_miss_log_bytes(PITFALL_DATA)
+    before = stamp()
+    with pytest.raises(AssertionError, match="被测试写穿") as excinfo:
+        pi.ensure_index(ROOT)
+    assert str(default_db) in str(excinfo.value) and "test_kb_pit_find" in str(excinfo.value), excinfo.value
+    with pytest.raises(AssertionError, match="被测试写穿"):
+        pf.log_miss(PITFALL_DATA / MISS_LOG_NAME, "现象", "kb")
+    assert stamp() == before, "绊线必须在写入口真动手之前拦下"
+    # 「先写后报错」一样算写穿: log_miss 的落盘面(被 git 跟踪的 miss 记录)必须一字不动
+    assert real_miss_log_bytes(PITFALL_DATA) == miss_log_before, "log_miss 分支必须在落盘之前拦下"
+    # 环境变量把落点解析回真仓 _data 时, 绊线照样拦
+    monkeypatch.setenv(pi.DB_ENV_VAR, str(default_db))
+    with pytest.raises(AssertionError, match="被测试写穿"):
+        pi.ensure_index(ROOT)
+    monkeypatch.setenv(pf.MISSES_ENV_VAR, str(PITFALL_DATA / MISS_LOG_NAME))
+    with pytest.raises(AssertionError, match="被测试写穿"):
+        pf.log_miss(pf.resolve_misses_path(ROOT), "现象", "kb")
+    assert real_miss_log_bytes(PITFALL_DATA) == miss_log_before
+    assert stamp() == before
 
 
 @pytest.mark.parametrize(
@@ -481,6 +617,32 @@ def test_invalid_invocations_do_not_touch_index(tmp_path, capsys, argv_tail, std
     err = capsys.readouterr().err
     assert stderr_fragment in err, err
     assert not db.exists(), "参数校验必须在建索引之前完成"
+
+
+def test_drive_relative_placement_override_reports_one_line(tmp_path, monkeypatch, capsys):
+    """盘符相对路径(Windows 语义)是无效外置口: 两个 main 都只给一行报错 + rc=1, 不出 traceback。
+
+    两个外置口分两段布: db 口经 --classes 走 pitfall_find.main 与 pitfall_index.main; misses 口
+    只经查询形态走 pitfall_find.main(--classes 不读 miss 落点, 坏 misses 口不该拦只读命令)。
+    """
+    if os.name != "nt":
+        pytest.skip("盘符相对路径是 Windows 语义")
+    root = _make_repo(tmp_path, [_entry("present", "kb")])
+    monkeypatch.setenv(pi.DB_ENV_VAR, "D:leaked.db")
+    assert pf.main(["--root", str(root), "--classes"]) == 1
+    err = capsys.readouterr().err
+    assert "must not be drive-relative" in err and "Traceback" not in err, err
+    assert pi.main(["--root", str(root), "stats"]) == 1
+    err = capsys.readouterr().err
+    assert "must not be drive-relative" in err and "Traceback" not in err, err
+    # misses 口坏值: --classes 照常可用(只读索引), 查询形态才报一行错
+    monkeypatch.delenv(pi.DB_ENV_VAR)
+    monkeypatch.setenv(pf.MISSES_ENV_VAR, "D:leaked.jsonl")
+    assert pf.main(["--root", str(root), "--classes"]) == 0
+    capsys.readouterr()
+    assert pf.main(["--root", str(root), "kb", "完全不存在的现象词"]) == 1
+    err = capsys.readouterr().err
+    assert "must not be drive-relative" in err and "Traceback" not in err, err
 
 
 # --------------------------------------------------------------------------- conftest 夹具接线 (F16)
@@ -514,6 +676,11 @@ def test_conftest_d9_env_cleared_and_guard_wired(request, _d9_env_planted):
 
     只钉接线形态, 不重复判据本身(判据由 test_real_data_guard_detects_miss_log_and_db_writes 钉)。
     """
+    # 0. 常量与文档化的环境变量名对账: conftest 按常量清理, 下面布点用的是文档化的名字 ——
+    #    常量改了而名字没跟上, 清理夹具就会漏清真实存在的外部变量
+    assert (pi.DB_ENV_VAR, pf.MISSES_ENV_VAR) == ("AQ_PITFALL_INDEX_DB", "AQ_PITFALL_MISSES")
+    # 0b. 文件名常量对账: 快照判据按 MISS_LOG_NAME 认文件, 脚本按 MISSES_NAME 落盘
+    assert MISS_LOG_NAME == pf.MISSES_NAME
     # 1. 夹具闭包: 两个名字都在本用例上
     assert "no_pitfall_placement_env" in request.fixturenames, request.fixturenames
     assert "_real_pitfall_data_guard" in request.fixturenames, request.fixturenames
@@ -528,6 +695,14 @@ def test_conftest_d9_env_cleared_and_guard_wired(request, _d9_env_planted):
     assert [(d.scope, d._autouse, d.baseid) for d in env_defs] == [("function", True, "tests/unit")], [
         (d.scope, d._autouse, d.baseid) for d in env_defs
     ]
+
+    # 2c. 跑前快照取值时机: 守阵夹具读的是模块级基线(conftest 加载期取好), 不是夹具体内现取 ——
+    #     旧形态把 before 取在夹具体内, 漏掉 import/collection 期, 这条断言会红
+    guard_func = defs[0].func
+    assert {"_REAL_PITFALL_DATA_AT_START",
+            "_REAL_MISS_LOG_AT_START"} <= set(guard_func.__code__.co_names), (guard_func.__code__.co_names)
+    baseline = guard_func.__globals__["_REAL_PITFALL_DATA_AT_START"]
+    assert isinstance(baseline, dict) and "./" in baseline, "基线必须是 conftest 加载期就取好的真仓快照"
 
     # 3. 清理生效: class 级布下的两个口在用例体内已不存在(布点本身已由夹具内断言过)
     assert sorted(_d9_env_planted) == ["AQ_PITFALL_INDEX_DB", "AQ_PITFALL_MISSES"], _d9_env_planted

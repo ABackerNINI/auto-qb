@@ -1,0 +1,15 @@
+key: test-git-backup-posix-no-ci
+topic: test-git-backup-posix-no-ci
+plan: ''
+issues:
+- memory-bank/issues/26-12-20-0018-test-test-git-backup-posix-no-ci.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-20 00:18
+events: []
+hold: ''
+checksum: 492bd41f8de9b65955e49721d81fcf960d61ad4b5d57cba03b4124555a6da05e

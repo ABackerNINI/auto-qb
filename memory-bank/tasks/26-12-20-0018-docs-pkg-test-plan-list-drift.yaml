@@ -1,0 +1,15 @@
+key: docs-pkg-test-plan-list-drift
+topic: docs-pkg-test-plan-list-drift
+plan: ''
+issues:
+- memory-bank/issues/26-12-20-0018-docs-docs-pkg-test-plan-list-drift.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-20 00:18
+events: []
+hold: ''
+checksum: f153bfbd8f3b0296f00eedc54ad7ac9dee8f214eda4d5ef337d1bd69243a0cbf

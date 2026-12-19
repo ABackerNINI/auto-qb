@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>test_relocate_parallel_gold 两条用例在 Linux testbed 恒红: 黄金样本含 Windows 分隔符字面量 · test · 计划外问题</title>
+<meta name="issue-slug" content="test-relocate-parallel-gold-linux-red">
+<meta name="issue-stamp" content="26-12-20-0018">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="test-relocate-parallel-gold-linux-red">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-20-0018-test-relocate-parallel-gold-linux-red.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="test_relocate_parallel_gold 两条用例在 Linux testbed 恒红: 黄金样本含 Windows 分隔符字面量">
+<meta name="issue-summary" content="test_gold_forward_boundary 与 test_gold_all_boundaries_consistent 在容器 auto-qb-testbed 失败, links_created 期望值带反斜杠字面量而 Linux 实得正斜杠; 测试无平台守卫">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>test_relocate_parallel_gold 两条用例在 Linux testbed 恒红: 黄金样本含 Windows 分隔符字面量</h1>
+<p class="lede">test_gold_forward_boundary 与 test_gold_all_boundaries_consistent 在容器 auto-qb-testbed 失败, links_created 期望值带反斜杠字面量而 Linux 实得正斜杠; 测试无平台守卫</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-20-0018-test-test-relocate-parallel-gold-linux-red</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-20 00:18</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-19 在 Docker 容器 <code>auto-qb-testbed</code> 里跑 <code>commands run test.linux</code>(全量)时撞见: 全量只红两条, 其余全绿。两条都在 <code>tests/unit/test_relocate_parallel_gold.py</code>, 断言搬迁 forward / apply 各边界的黄金样本; 期望值里的路径分隔符是 Windows 反斜杠字面量, Linux 上被测代码产出正斜杠。该测试、它的夹具与被测的 <code>src/</code> 在测试临时根清理分支上一行没改(最后改动是 2026-12-18 02:44 的 <code>ee8eb5c37</code>), 属既有问题, 知识库此前没有记录; Windows 宿主全量不红。发现于该任务的接手取证, 属计划范围外, 只入池。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 摘自交接报告 reports/26-12-19-1920-report-test-tmp-root-reap.html §02, 取证 2026-12-19
+# 环境: commands run test.linux(容器 auto-qb-testbed, Python 3.13.18, 全量)
+2 failed, 其余全绿; 覆盖率 99.11%(门槛 99.0%)
+两条红都在 tests/unit/test_relocate_parallel_gold.py: test_gold_forward_boundary 与 test_gold_all_boundaries_consistent
+报错原文: [forward/apply:link_created] 字段 'links_created' 不一致: gold-master 期望 ['S:/gold/src\\a.mkv', 'S:/gold/src\\b.mkv'], 当前路径实得 ['S:/gold/src/a.mkv', 'S:/gold/src/b.mkv']
+# 同轮: 回收相关用例在 Linux 上全部通过</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>Linux 平台(Docker testbed, 原生 Linux 同理未单独验证)跑 <code>tests/</code> 全量必现; Windows 宿主不红</td></tr>
+    <tr><td>影响范围</td><td>只影响 Linux 面的全量结果; 不影响产品运行时。CI 的 ubuntu 作业(<code>ci.yml:39</code> 跑 <code>pytest tests</code>)按同一机制也应红, 本次未核实 CI 实况</td></tr>
+    <tr><td>严重度</td><td>中 —— Linux 全量恒带两条红, 新增的 Linux 回归容易被当成「既有两条」漏看</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>tests/unit/test_relocate_parallel_gold.py:646</code>(取证 2026-12-20 00:18)· <code>test_gold_forward_boundary</code> · grep <code>def test_gold_forward_boundary</code></li>
+    <li><code>tests/unit/test_relocate_parallel_gold.py:658</code>(取证 2026-12-20 00:18)· <code>test_gold_all_boundaries_consistent</code> · grep <code>def test_gold_all_boundaries_consistent</code></li>
+    <li><code>tests/unit/test_relocate_parallel_gold.py:297</code>(取证 2026-12-20 00:18)· 记录字段元组里的 <code>"links_created"</code> · grep <code>links_created</code></li>
+    <li><code>tests/unit/test_relocate_parallel_gold.py:320</code>、<code>:328</code>、<code>:365</code>、<code>:370</code>(取证 2026-12-20 00:18)· 夹具路径 <code>S:/gold/src</code> · grep <code>S:/gold/src</code></li>
+    <li>入池出处: 计划 <code>plans/26-12-19-0719-plan-test-tmp-root-reap.html</code> §05「入池 3 件」第 2 件</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查。已排除: 测试临时根清理分支引入的回归(该测试、夹具与被测 <code>src/</code> 本分支未改)。方向性判断, 未验证: 期望值把 Windows 分隔符写成了字面量, Linux 上路径分隔符不同, 而该测试没有平台守卫。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>待定, 以下是方向未验证: 让期望值按平台生成分隔符, 两条用例在 Linux 上也真跑; 或给两条用例加 Windows 平台守卫、在 Linux 上显式跳过, 代价是 Linux 面从此不验这组黄金样本。修完在 testbed 复验全量。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-20 00:18 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>认领后先重跑锚点, 在这里补一行「复验: 时间 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p>修完时在这里写「实际修法 / 验证方式 / 测试数字」; 与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-20-0018-test-test-relocate-parallel-gold-linux-red.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

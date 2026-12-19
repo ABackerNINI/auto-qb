@@ -5,6 +5,7 @@
 - test_audit_three_metrics: tmp 树上造 tbd/孤儿 tag/同类撞词各一, 断言 untagged/orphan_tags/collisions/out_of_vocab 四指标精确
 - test_apply_is_idempotent: 同一 plan 连跑两次, 第二次 changed_files=0 且 YAML 字节不变; 全库已无的 drop 词按幂等 no-op
 - test_apply_drops_real_plan_words_on_synthetic_corpus: F5/F10 真决策表 trigger_drops 的词落在代码构造的合成小语料上(D8: 0 复制), apply 必摘词/重放零写入/种回后仍只摘词; 真仓只读断言这些词在真实持有者上已不存在
+- test_apply_keeps_real_holder_bytes_outside_arrays: D8 的补面: 决策表点名的 17 条持有者按真实字节全量复制到 tmp(引号风格与多行引号标量里的 # 正文行), 种回 drop 词再摘除后逐文件回到真仓原字节, 重放零写入
 - test_apply_rejects_wrong_holder_drop: F5 红例: 单持有词与两个 id 从真仓只读取, 落盘是合成两条; drop 挂非持有者 -> ValueError(守卫判据是持有者身份, 不是语料规模)
 - test_discard_winner_and_holders_match_real_data: F11 全量 discard 行 winner 必为真实持有者、候选覆盖全部持有者，且这些词在真实 YAML triggers 中已不存在
 - test_promoted_tags_carry_axis_and_desc: F8 读真实决策表 53 个 tag 与真实 _tags.yaml 全量逐条校验 name/axis/desc, 保留合成词表边界
@@ -13,9 +14,9 @@
 - test_audit_flags_out_of_vocab_tag: F9 apply 不校验词表(设计如此), 词表校验归 audit; 本用例验证 audit 检出词表外 tag
 - test_apply_only_touches_tag_and_trigger_arrays: F7 除 tags/triggers 块外逐字不变(注释/键序/缩进), 抓 SafeDumper 丢注释回归
 
-全程 tmp_path(2 个 apply 写用例落代码构造的合成小语料), 无 git 子进程, 真仓 _data 只读直读、
-0 复制; 会话级 autouse 守阵 (tests/unit/conftest.py `_real_pitfall_data_guard`) 快照前后比对钉死
-「整轮跑完真仓 _data 清单与字节不变(含目录与 `_misses.jsonl`)且本次无新增 `*.db`」(计划 26-12-19-0719 D8/D9)。
+全程 tmp_path(apply 写用例落代码构造的合成小语料, 或决策表点名持有者的字节副本), 无 git 子进程, 真仓 _data
+只读; tests/unit/conftest.py 的两道守阵钉死「本进程不得写真仓 _data」: 写入口绊线 + 会话级快照比对
+`_real_pitfall_data_guard`(计划 26-12-19-0719 D8/D9)。
 """
 from __future__ import annotations
 
@@ -169,6 +170,53 @@ def test_apply_drops_real_plan_words_on_synthetic_corpus(tmp_path):
     for entry_id, words in plan["trigger_drops"].items():
         assert entry_id in real_loaded, entry_id
         assert not (set(words) & set(real_loaded[entry_id][1].get("triggers") or ())), entry_id
+
+
+def test_apply_keeps_real_holder_bytes_outside_arrays(tmp_path):
+    """D8 的补面: 合成语料是无注释的 safe_dump 产物, 这里让真仓持有者的真实字节走一遍 apply。
+
+    决策表点名的 17 条持有者全量按字节复制到 tmp(不截前 3 条); 把各自的 drop 词种回去再 apply 摘除后,
+    每个文件必须回到真仓原字节(引号风格、多行引号标量里以 # 开头的正文行等都在 tags/triggers 块之外,
+    一个都不能变), 重放零写入。这 17 条没有行首列 0 的真 YAML 注释, 所以本用例钉的是「非数组面字节
+    保真」, 不是注释保真。真仓只读: 只读它的字节, 不回写。
+    """
+    plan = _real_plan()
+    drops = plan["trigger_drops"]
+    assert len(drops) == 17, len(drops)
+    real_loaded = pt._load_entries(REAL_DATA)  # 只读
+    data_dir = tmp_path / "memory-bank" / "pitfalls" / "_data"
+    data_dir.mkdir(parents=True)
+    (data_dir / "_tags.yaml").write_bytes((REAL_DATA / "_tags.yaml").read_bytes())
+    original: dict[Path, bytes] = {}
+    hash_lines = 0
+    for entry_id, (source, data) in real_loaded.items():
+        if entry_id not in drops:
+            continue
+        raw = source.read_bytes()
+        text_lines = raw.decode("utf-8").splitlines()
+        assert not any(line.startswith("#") for line in text_lines), f"{entry_id}: 真仓出现行首注释, 本断言口径需重写"
+        hash_lines += any(line.lstrip().startswith("#") for line in text_lines)
+        class_dir = data_dir / str(data.get("class", ""))
+        class_dir.mkdir(parents=True, exist_ok=True)
+        target = class_dir / f"{entry_id}.yaml"
+        target.write_bytes(raw)
+        original[target] = raw
+    assert len(original) == 17 and hash_lines >= 1, "复制的必须含 # 正文行(引号标量内)的真实字节, 否则本用例退化成合成语料"
+    # 真计划在这 17 条上重放 -> 零写入(真仓里这些词早已摘除)
+    assert pt.apply_plan(data_dir, {"trigger_drops": drops})["changed_files"] == 0
+    # 种回 drop 词(经脚本自己的 ruamel 往返 dump), 再 apply 摘除 -> 逐文件回到真仓原字节
+    seeded = pt._load_entries(data_dir)
+    for entry_id, words in drops.items():
+        path, data = seeded[entry_id]
+        data["triggers"] = list(data.get("triggers") or ()) + list(words)
+        path.write_text(pt._dump(data), encoding="utf-8", newline="\n")
+    result = pt.apply_plan(data_dir, {"trigger_drops": drops})
+    assert result["changed_files"] == len(drops), result
+    assert {path: path.read_bytes() for path in original} == original
+    after = pt._load_entries(data_dir)
+    for entry_id, words in drops.items():
+        assert not (set(words) & set(after[entry_id][1].get("triggers") or ())), entry_id
+    assert pt.apply_plan(data_dir, {"trigger_drops": drops})["changed_files"] == 0
 
 
 def test_apply_rejects_wrong_holder_drop(tmp_path):

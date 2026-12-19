@@ -114,6 +114,9 @@ class FindResult:
     class_name: str | None = None
     miss_logged: bool = False
     single_text: str = ""
+    # Only set when the miss log was relocated (D9 override in effect), so the rendered line
+    # shows where the record really went; the default `data_dir/_misses.jsonl` stays implicit.
+    miss_path: Path | None = None
 
     def render(self) -> str:
         """One hit -> full text; many hits -> list only; zero -> explicit miss message."""
@@ -122,6 +125,8 @@ class FindResult:
             lines.append(f"提示: 类 {self.class_name} 命中 0，已自动回退全库检索")
         if not self.hits:
             note = "已记入 _misses.jsonl" if self.miss_logged else "未记入 _misses.jsonl"
+            if self.miss_path is not None:
+                note = f"已记入 {self.miss_path} (外置生效)"
             lines.append(f"kb.find: 0 命中 — 词 {self.query!r} / 类 {self.class_name} {note}")
             return "\n".join(lines)
         if len(self.hits) == 1:
@@ -145,7 +150,7 @@ def execute_find(
     guard_none: bool = False,
     recur_min: int = 0,
     conn=None,
-    misses_path: Path | None = None,
+    misses_path: Path | str | None = None,
 ) -> FindResult:
     """Search with class fallback; log a miss when the whole library is empty too."""
     root = Path(root).resolve()
@@ -165,16 +170,20 @@ def execute_find(
             if entry.is_file():
                 single_text = entry.read_text(encoding="utf-8")
         miss_logged = False
+        miss_path: Path | None = None
         if not hits:
             target = resolve_misses_path(root, misses_path)
             log_miss(target, query, class_name)
             miss_logged = True
+            if target != pi.data_dir_of(root) / MISSES_NAME:
+                miss_path = target
         return FindResult(
             hits=hits,
             fallback=fallback,
             query=query,
             class_name=class_name,
             miss_logged=miss_logged,
+            miss_path=miss_path,
             single_text=single_text,
         )
     finally:
@@ -218,10 +227,24 @@ def main(argv: list[str] | None = None) -> int:
             print("kb.find: --recur-min must be >= 0", file=sys.stderr)
             return 1
     root = Path(args.root).resolve() if args.root else _common.find_root()
+    # Placement overrides are user input: a drive-relative value raises ValueError inside
+    # resolve_override, so report it like the other validation branches (one line, rc=1) instead
+    # of letting it escape as a traceback. --classes only reads the index, so it validates only
+    # the db override; the miss-log override is checked on the query path before any write.
+    try:
+        pi.resolve_db_path(root)
+        if not args.classes:
+            resolve_misses_path(root)
+    except ValueError as exc:
+        print(f"kb.find: {exc}", file=sys.stderr)
+        return 1
     conn = pi.ensure_index(root)
     try:
         if args.classes:
-            print(class_overview(pi.build_stats(conn)))
+            stats = pi.build_stats(conn)
+            print(class_overview(stats))
+            if Path(stats["db_path"]).resolve() != (pi.data_dir_of(root) / pi.INDEX_NAME).resolve():
+                print(f"索引: {stats['db_path']} (外置生效)")
             return 0
         result = execute_find(
             root,

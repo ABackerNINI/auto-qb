@@ -230,11 +230,17 @@ def data_dir_of(root: Path) -> Path:
 def resolve_override(root: Path, value: str) -> Path:
     """Resolve one placement override value (shared by the db and the miss-log knobs).
 
-    Base: `~` is expanded, an absolute value is used as-is, and a RELATIVE value is taken
-    relative to `root` (never the process CWD), so one override string always designates the
-    same file no matter where the caller runs from.
+    Base: surrounding whitespace is dropped, `~` is expanded, an absolute value is used as-is,
+    and a RELATIVE value is taken relative to `root` (never the process CWD), so one override
+    string always designates the same file no matter where the caller runs from.
+
+    A drive-relative value on Windows (a drive letter but no root, e.g. `D:x.db`) is rejected
+    with ValueError: joining it to `root` would silently yield a path relative to that drive's
+    process CWD, which is exactly what this function exists to prevent.
     """
-    path = Path(value).expanduser()
+    path = Path(value.strip()).expanduser()
+    if path.drive and not path.root:
+        raise ValueError(f"placement override must not be drive-relative (no root after the drive): {value!r}")
     if path.is_absolute():
         return path
     return Path(root).resolve() / path
@@ -391,9 +397,7 @@ def _rebuild(conn: sqlite3.Connection, data_dir: Path, fp: str) -> None:
     conn.commit()
 
 
-def ensure_index(
-    root: Path, *, force: bool = False, db_path: Path | str | None = None
-) -> sqlite3.Connection:
+def ensure_index(root: Path, *, force: bool = False, db_path: Path | str | None = None) -> sqlite3.Connection:
     """Open the local index, rebuilding it when missing/stale or when `force` is set.
 
     `db_path` (or `AQ_PITFALL_INDEX_DB`) relocates the db out of the repo; the corpus is still
@@ -471,12 +475,18 @@ def search(
 
 
 def build_stats(conn: sqlite3.Connection) -> dict:
-    """Counters for U5 `--classes`, plus build provenance for troubleshooting."""
+    """Counters for U5 `--classes`, plus build provenance for troubleshooting.
+
+    `db_path` is the file backing this connection ("" for an in-memory db), so a relocated index
+    (D9 override in effect) is visible in `stats` output instead of silently diverging from the
+    default `_data/_index.db`.
+    """
     total = conn.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
     classes = {name: 0 for name in ps.CLASSES}
     for name, count in conn.execute("SELECT class_name, COUNT(*) FROM entries GROUP BY class_name"):
         classes[name] = count
     with_guard = conn.execute("SELECT COUNT(*) FROM entries WHERE has_guard = 1").fetchone()[0]
+    db_file = next((row[2] for row in conn.execute("PRAGMA database_list") if row[1] == "main"), "") or ""
     try:
         build_count = int(_meta_get(conn, "build_count") or 0)
     except (TypeError, ValueError):
@@ -491,6 +501,7 @@ def build_stats(conn: sqlite3.Connection) -> dict:
         "build_id": _meta_get(conn, "build_id") or "",
         "build_count": build_count,
         "built_at": _meta_get(conn, "built_at") or "",
+        "db_path": db_file,
     }
 
 
@@ -521,6 +532,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "fingerprint":
         print(fingerprint(data_dir))
         return 0
+    # A drive-relative override (e.g. `D:x.db`) raises ValueError inside resolve_override; report
+    # it as one line + rc=1 rather than a traceback. fingerprint above never touches the db.
+    try:
+        resolve_db_path(root)
+    except ValueError as exc:
+        print(f"pitfall_index: {exc}", file=sys.stderr)
+        return 1
     conn = ensure_index(root, force=(args.command == "build"))
     print(json.dumps(build_stats(conn), ensure_ascii=False, indent=2))
     return 0

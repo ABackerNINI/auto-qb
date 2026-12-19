@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="test-tmp-root-reap">
 <meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-19-0719">
-<meta name="doc-updated" content="26-12-19-2214">
+<meta name="doc-updated" content="26-12-20-0025">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-19-0719-test-tmp-root-reap.yaml">
 <meta name="doc-see" content="memory-bank/reports/26-12-19-1920-report-test-tmp-root-reap.html">
 <style>
@@ -76,7 +76,7 @@
 <h1>测试临时根异步清理方案</h1>
 <p class="lede">本篇只回答: 测试实例根在 R 盘越堆越多、清扫静默失效、每个根文件数虚高（语料整份复制、git 测试错位）三件事怎么治；换首选根、其它残留明确不做。R7 起兼答: 真机上不成立的部分怎么补（§08）；R10 改线为每 clone 一个固定目录、自举时同步覆盖、只留 1 份。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-19-0719 · <b>doc-updated</b> 26-12-19-2214 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-19-0719 · <b>doc-updated</b> 26-12-20-0025 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户 2026-12-19 指令「优化方案，grilling 然后出一个方案」；四轮 grilling 拍板 D1–D10（§06）与本机只读取证（<code>tests/unit/_tmp_bootstrap.py</code>、<code>R:\Temp\auto-qb-tests</code> 现场 2026-12-19 07:0x–07:5x）；R7 修补依据 = 接手交接报告 <code>memory-bank/reports/26-12-19-1920-report-test-tmp-root-reap.html</code>（真机定因 11 条实验 + 简单评审发现，编号沿用报告：回收核心 R1–R8、s5 与 s6 批次 T1–T14；与本计划的改版号不是一回事）；R10 = 用户 2026-12-19 拍板改线（固定目录 / 同步覆盖 / 留 1 / 被占即拒 / 排障参数 / 存量人工清）
 </div>
 
@@ -140,8 +140,8 @@
 <tr><td><code>s5-corpus-rewrite</code></td><td>落地 D8/D9：<code>pitfall_index</code> 索引与 misses 落点外置口；<code>test_kb_pit_find.py</code>(6 例) + <code>test_kb_pit_index.py</code>(1 例 <code>test_full_rebuild_under_two_seconds</code>) 只读用例改直读真仓 <code>_data</code>；<code>test_kb_pit_tags.py</code> 2 个 apply 写用例改合成小语料写盘 + 真仓只读断言；删整份复制夹具</td><td>真仓 <code>_data</code> 测试期间全文件字节不变（守阵钉住，含 <code>_misses.jsonl</code>）；全量一轮不再复制语料（每轮少约 7.9 千文件）；7 个只读用例（find 6 + index 1）0 复制文件且 grep 无 <code>copytree(REAL_DATA</code> / <code>_real_repo</code> 残留；apply 写用例用合成语料全绿</td></tr>
 <tr><td><code>s6-git-relocate</code></td><td>落地 D6/D7：两份 git 备份测试迁入 <code>.commands/git/scripts/</code>（纯 unittest，不依赖 tests/conftest），删 clone/fetch 与第二仓恢复流程、改读裸库 ref/对象断言；从 <code>tests/unit/</code> 与 <code>_tmp_bootstrap</code> 文档清单移除</td><td><code>pytest tests</code> 收集面不含这两份；全量一轮不再出现这批 git 子进程（插桩计数对比 801）；改 <code>.commands/git/**</code> 时 <code>test.pkg.scoped</code> 能收到包内测试且全绿</td></tr>
 <tr><td><code>s7-fixed-dir</code><br>R10</td><td>落地 D19–D24：<code>tests/unit/_tmp_bootstrap.py</code> 删掉异步回收整套（选名单、占坑改名、worker、脱离参数），换成固定目录接管（建目录与属主标记 / 属主活着拒绝 / 属主已死改名暂存、新建目录、同步清空 / 改名被拒拒绝）；<code>_pid_alive</code> 改保守；排障参数 <code>--aq-tmp-dir</code> 注册与校验；旧形制条目不碰</td><td>不带排障参数时实例根恒为 <code>&lt;base&gt;/&lt;hash8&gt;/</code>，上一轮残留被清空重建；属主活着或改名被拒时 rc=3 并打印属主；排障参数合法时生效、非法或被占时拒绝启动；继承自举值的子进程不重新接管</td></tr>
-<tr><td><code>s8-guard-docs</code><br>R10</td><td>守阵重写并同步模块头「测试计划」清单（守什么见 §08.4）；坑档 <code>tmpdir</code> 回写新判据（固定目录、被占即拒、排障参数仅排障用、属主标记）；新坑 2 份（脱离进程死于宿主 Job 收尾；Python 3.13 <code>mkdir(0o700)</code> 受保护 ACL 与提权错配）；<code>.commands/test/scripts/linux_ci.py</code> 三处注释同步</td><td>守阵全绿、清单逐名一致；<code>kb.pit check</code> 通过；<code>test.ascii</code> 不新增非 ASCII 符号；Linux testbed 相关用例全绿</td></tr>
-<tr><td><code>s9-s6-review-findings</code><br>R10</td><td>s6 批次的评审轮收口（前任 2026-12-19 10:25 开轮后没走收轮，发现留在评审台账里）：台账 F1–F12 逐条修，全在两份 git 备份测试里——身份不闭包 2 条、测试缺口 6 处（<code>--keep</code> 接线、<code>reclaim_bank</code> 失败分支、<code>verify_bundle</code> 失败分支、库不可达降级、畸形批输出、tags 与 reflog 闭包）、测试计划清单脱离守阵扫描面 1 处守阵退化、文件末尾换行等 nit；与交接报告发现 T4、T6–T14 重合的合并写。s5 的报告发现 T1、T2 直修（T1 真仓守阵改模块级窄窗并补报错文案，T2 恢复全量 17 条并断言条数）。范围外只入池不修：T3（<code>backup.py</code> POSIX 分支从此无 CI 执行面）、<code>test_relocate_parallel_gold</code> 两条 Linux 红——入池需用户确认</td><td>评审台账里这两份文件的发现零存活 actionable（nit 留痕除外）；git 包内 34 例与坑档三文件全绿</td></tr>
+<tr><td><code>s8-guard-docs</code><br>R10</td><td>守阵重写并同步模块头「测试计划」清单（守什么见 §08.4）；坑档 <code>tmpdir</code> 回写新判据（固定目录、被占即拒、排障参数仅排障用、属主标记）；新坑 2 份已于 2026-12-20 提前建好（见 §05），本步只在坑档 <code>tmpdir</code> 里回指；<code>.commands/test/scripts/linux_ci.py</code> 三处注释同步</td><td>守阵全绿、清单逐名一致；<code>kb.pit check</code> 通过；<code>test.ascii</code> 不新增非 ASCII 符号；Linux testbed 相关用例全绿</td></tr>
+<tr><td><code>s9-s6-review-findings</code><br>R10</td><td>s6 批次的评审轮收口（前任 2026-12-19 10:25 开轮后没走收轮，发现留在评审台账里）：台账 F1–F12 逐条修，全在两份 git 备份测试里——身份不闭包 2 条、测试缺口 6 处（<code>--keep</code> 接线、<code>reclaim_bank</code> 失败分支、<code>verify_bundle</code> 失败分支、库不可达降级、畸形批输出、tags 与 reflog 闭包）、测试计划清单脱离守阵扫描面 1 处守阵退化、文件末尾换行等 nit；与交接报告发现 T4、T6–T14 重合的合并写。s5 的报告发现 T1、T2 直修（T1 真仓守阵改两道：写入口绊线按用例归因、快照层对生产合法差异只告警；T2 恢复全量 17 条并断言条数）。范围外只入池不修：T3（<code>backup.py</code> POSIX 分支从此无 CI 执行面）、<code>test_relocate_parallel_gold</code> 两条 Linux 红——已入池（见 §05）</td><td>评审台账里这两份文件的发现零存活 actionable（nit 留痕除外）；git 包内 34 例与坑档三文件全绿</td></tr>
 </table>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
@@ -154,11 +154,11 @@
   <li>同步清空不设小预算，只有 60 秒安全阀（超了带着残留继续跑）。</li>
   <li>判活在 POSIX 不核进程创建时间，pid 活着就拒绝。误判方向只能是多拒绝，不能是多删。</li>
 </ol>
-<p><b>执行时仍要用户显式点头的项</b>，逐项确认，不随计划落盘自动生效：</p>
+<p><b>执行时需用户显式点头的项</b>（用户 2026-12-20 逐项点头，不随计划落盘自动生效；结果记在各条里）：</p>
 <ol>
-  <li><b>入池 3 件</b>：T3（<code>backup.py</code> 的 POSIX 分支从此没有任何平台的执行面）、<code>tests/unit/test_relocate_parallel_gold.py</code> 两条 Linux 红、包内自测「## 测试计划」清单的存量漂移（守卫扩到包内后登记了 16 个文件的豁免，回填不在本计划范围）。范围外，只入池不修。</li>
-  <li><b>新建坑档 2 份</b>（s8），执行前逐项确认。</li>
-  <li><b>D9 实现侧评审</b>要读 <code>.agents/skills/memory-bank/scripts/</code> 下的 <code>pitfall_find.py</code> 与 <code>pitfall_index.py</code>，属禁读面，需用户解禁；不解禁则这一面维持未评审并记档。</li>
+  <li><b>入池 3 件</b>（范围外，只入池不修）：已入池——T3（<code>backup.py</code> 的 POSIX 分支从此没有任何平台的执行面）是 issue <code>26-12-20-0018-test-test-git-backup-posix-no-ci</code>；<code>tests/unit/test_relocate_parallel_gold.py</code> 两条 Linux 红是 issue <code>26-12-20-0018-test-test-relocate-parallel-gold-linux-red</code>；包内自测「## 测试计划」清单的存量漂移（守卫扩到包内后登记了 16 个文件的豁免，回填不在本计划范围）是 issue <code>26-12-20-0018-docs-docs-pkg-test-plan-list-drift</code>。</li>
+  <li><b>新建坑档 2 份</b>：已建，提前于 s8——<code>kb.pit show detached-child-killed-by-host-job</code>（脱离进程死于宿主 Job 收尾，类 ops）、<code>kb.pit show py313-mkdir-0700-protected-dacl</code>（Python 3.13 <code>mkdir(0o700)</code> 受保护 ACL 与提权错配，类 testing）；两份现无守阵，原因写在条目的 <code>no_guard_reason</code>，s8 落地时回指。</li>
+  <li><b>D9 实现侧评审</b>：用户 2026-12-20 裁定「Skill代码禁读」不包括修改 skill 本身的任务，无需单独解禁，<code>AGENTS.md</code> 该条已同步改口径。当日做了实现侧补评（只读评审员一个，正确性与测试缺口两个面），发现 14 条（blocker 0、major 3、minor 8、nit 3），引文逐条机校通过、全部相关、全部修复：真仓条目数写死的三处改为按语料现算（新建两条坑档后守阵已红）；真仓只读守阵改为「写入口绊线 + 快照层」两道——绊线在 conftest 加载即装、按用例归因，快照层对生产 <code>kb.find</code> 的合法差异只告警；补外置库过期重建、显式 <code>misses_path</code> 落盘、tags 真实持有者字节全量 17 条三类用例；覆盖值去首尾空白、Windows 盘符相对路径拒绝、外置生效时输出可见、环境变量常量对账、红验加固。计划原列在 s9 的 T1、T2 随此修完。</li>
 </ol>
 
 <h2><span class="no">§06</span>拍板记录</h2>
@@ -218,7 +218,7 @@
 <tr><td><b>D4</b> 不写日志、无开关、无手动</td><td>零负担</td><td class="good">成立</td><td>只为排障开一个命令行参数（D22）</td></tr>
 <tr><td><b>D5</b> 残骸 12h 后回收</td><td>兜 worker 偶尔被强杀</td><td class="wr">成了唯一在跑的消化路径，且每重认领一次名上叠一节</td><td>不再占坑改名，规则作废（D20）</td></tr>
 <tr><td><b>D6/D7</b> git 测试归位</td><td>收集面瘦身</td><td class="wr">已落地；流程欠一次形式评审</td><td>s9</td></tr>
-<tr><td><b>D8/D9</b> 语料直读</td><td>文件数瘦身</td><td class="wr">已落地；实现在 skill 脚本里，未评审</td><td>s9；实现侧见 §05</td></tr>
+<tr><td><b>D8/D9</b> 语料直读</td><td>文件数瘦身</td><td class="good">已落地；实现侧 2026-12-20 补评，14 条发现全修</td><td>s9；见 §05</td></tr>
 <tr><td><b>D10</b> 两件并入本计划</td><td>同主题收口</td><td class="good">成立</td><td>不动</td></tr>
 </table>
 <p class="aside">s5/s6 两批的简单评审共留 5 条 minor 与 9 条 nit（报告编号 T1–T14）；前任给 s6 开的评审轮另留 12 条，全在两份 git 备份测试里。处置见 s9。原计划没料到的三件事里，提权与非提权的目录权限错配仍在（§08.3 第 8 条）；pid 复用由属主标记解决；占坑名叠加随占坑改名消失。</p>
@@ -271,7 +271,7 @@
 </ol>
 
 <h3>§08.6 不在本次修补范围</h3>
-<p>沿原计划：换首选根、<code>R:\Temp</code> 其它零星残留、pytest keep=3。另有三件只记不修：<code>test_relocate_parallel_gold</code> 两条 Linux 红与 <code>backup.py</code> POSIX 分支无 CI 执行面，入池待用户确认；D9 实现侧（两份 skill 脚本）评审待用户解禁。前任档案 evidence 的三处漂移（s1 缺 1h 宽限、s1/s3 写 25 例实为 28 例、s6 写 docstring guard 15 例实为 6 例）不改机器区，收尾时用一条记账事件记更正。</p>
+<p>沿原计划：换首选根、<code>R:\Temp</code> 其它零星残留、pytest keep=3。另有三件只记不修：<code>test_relocate_parallel_gold</code> 两条 Linux 红与 <code>backup.py</code> POSIX 分支无 CI 执行面，已入池（见 §05）；D9 实现侧（两份 skill 脚本）2026-12-20 补评并修完（见 §05）。前任档案 evidence 的三处漂移（s1 缺 1h 宽限、s1/s3 写 25 例实为 28 例、s6 写 docstring guard 15 例实为 6 例）不改机器区，收尾时用一条记账事件记更正。</p>
 
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
@@ -287,6 +287,7 @@
   <li><span class="tag">R9 · 26-12-19-2056</span> R9 自查补齐(R8 修完自查, F13 口径余下四处): §03 D3 行注、§08.1 D4 行、§08.3 D12 条、§07 真实 Job 行统一为「按 Job 归属判真脱离还是降级」; §08.5 部署后探针加写子进程自报的 Job 归属</li>
   <li><span class="tag">R10 · 26-12-19-2138</span> R10 用户拍板改线(固定目录 + 同步覆盖 + 留 1): 用户提出每 clone 只留 1 个、固定目录直接覆盖、只动自己的目录, 并定被占直接拒绝 / 排障参数仅排障用且目录只能放 base 下 / 不写兼容逻辑、存量人工清; D11-D18 整组撤销、未实施(连同改宿主执行器那一步), 新增 D19-D24 与步骤 s7-fixed-dir / s8-guard-docs / s9-s6-review-findings, s4-verify 验收改五条; §01/§03/§04/§06 对 D1-D5 标注 R10 修订或作废, §07 换成新路线的风险, §08 重写(改线经过、对账、取舍含同步删实测 1.08 万条目 1.21 秒、设计、守阵清单、验收); §05 记用户拍板要点与四条拟定细则</li>
   <li><span class="tag">R11 · 26-12-19-2214</span> R11 自查修正(收批整理对照表时通读 R10): 接管是改名带走旧目录、新建空目录, 会话目录永远为空, 不存在上一轮覆盖率数据混入 —— 删去多余的「cov* 无条件先删净」规则(§03 D20 / §05 / §06 D20 / §08.3 / §08.4), 守阵同步改口; s7 验收补「不带排障参数时」; §05 入池候补由 2 件增为 3 件(包内自测测试计划清单存量漂移 16 文件, 守卫扩到包内后以豁免登记)</li>
+  <li><span class="tag">R12 · 26-12-20-0025</span> R12 用户 2026-12-20 逐项点头后的落地: 入池 3 件已建 issue(git 备份 POSIX 分支无执行面 / relocate 并行黄金样本两条 Linux 红 / 包内自测测试计划清单存量漂移 16 文件); 新坑 2 份提前于 s8 建好(detached-child-killed-by-host-job 与 py313-mkdir-0700-protected-dacl), s8 只需回指; D9 实现侧评审不再要求单独解禁 —— 用户裁定「Skill代码禁读」不包括修改 skill 本身的任务, AGENTS.md 该条同步改口径, 实现侧补评结果记在 §05</li>
 </ul>
 
 </div>

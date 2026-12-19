@@ -38,9 +38,9 @@ steps:
   evidence: ''
   updated: 2026-12-19 22:08
 - id: s9-s6-review-findings
-  state: open
-  evidence: ''
-  updated: 2026-12-19 22:08
+  state: done
+  evidence: 's6 批次评审台账 F1-F12 逐条修完(两份 git 备份测试, 随提交 f1f6dcccc 入库); s5 的报告发现 T1、T2 直修: T1 真仓只读守阵改两道(tests/unit/conftest.py 写入口绊线 conftest 加载即装、落点在真仓 _data 之下当场报错并带用例名; 会话级快照层对生产 kb.find 的合法差异只告警, 跑前快照取在 conftest 加载时), T2 tags apply 补决策表点名 17 条持有者真实字节用例; D9 实现侧补评(只读评审员, 两面)发现 14 条 blocker 0 major 3 minor 8 nit 3, 引文机校全过, 全部修复: 三处写死的真仓条目数改按语料现算, 补外置库过期重建与复用、显式 misses_path 落盘、默认落点建 _data 三类用例, 覆盖值去首尾空白, Windows 盘符相对路径拒绝, 外置生效时零命中行与 stats 输出可见, 环境变量常量对账, 快照层与绊线红验加固; 三个测试文件与测试计划守卫全绿, 接口消费方与知识库守卫全绿(数字见 kb.baseline)'
+  updated: 2026-12-20 01:01
 events:
 - time: 2026-12-19 07:33
   command: kb.wrap
@@ -148,5 +148,32 @@ events:
   from: ''
   to: 'review: 收批(批 de2774899daa; r1 前任开轮未收 + r2 复评轮两面; 台账 42 条全过引文校验, blocker 0, 入池 0) —— 发现 x 修复对照: (1) F1-F5 与其 r2 重报 F23-F27(git 备份测试: 身份不闭包 2 条 / 未用导入 re / 两文件末尾换行): 修法 = _init_repo 与 make_source 把 user.name、user.email、commit.gpgsign、tag.gpgsign 写进临时仓本地配置, 删导入, 补换行; 引文全过; 测试行为 = 宿主全局 git 配置任意(签名开 / autocrlf 为 true、false、无)两份用例照常全绿 (2) F6-F12 与其重报 F28-F34(测试缺口 6 处 + 守卫扫描面退化 1 处): 修法 = 假接缝记录 keep 并补 --keep 透传、gc 失败与 bundle verify 失败分支、三处库不可达降级、四条畸形 batch 输出分支、对象闭包校验 _closure_missing、守卫扩到包内自测(有清单段才对账, 存量漂移 16 文件登记豁免)并补两条合成源红验; 引文全过; 测试行为 = 新用例经变异验证(实现侧 11 个变异、守卫 5 个变异全被抓), git 包内与守卫用例全绿(数字见 kb.baseline) (3) F13/F35(major, 计划): 降级判定按 worker 实际 Job 归属 —— R8 修, 随后随 R10 改线整组撤销(D11-D18 未实施), 引文过 (4) F14-F16/F38(计划 minor): 限量口径、队尾轮转、D5 起算条件 —— R8 修, 随 R10 一并撤销 (5) F17/F36/F37/F39-F42(计划 minor 与 nit): 评审发现编号注明出处、守阵清单补全、收口步改按 r1 台账、cwd 写成不变量、链接不清只读 —— R8/R9 修; 引擎与降级相关条目随 R10 撤销, 其余并入 D24 (6) F18-F22(交接报告): 普通根计数 10 改 9、变化行写准、nit 编号 T6-T13 改 T6-T14、F 类残骸改分类名、两处后记指针 —— R2 修, 指针随 R3 改指 R10; 引文全过;
     报告为冻结快照, 无测试行为; 附注: 修复子智能体报的 core.autocrlf 依赖主会话复现不出, 未改; s9 的 git 备份测试部分随本批完成, T1、T2 仍在该步内'
+- time: 2026-12-19 23:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '本批入库: 提交 f1f6dcccc(git 备份测试归位包内并收口评审, 清理方案改线为固定目录同步覆盖; 10 文件, 含自动切片 26-12-19-2356)。提交前按解锁配方 stash -u、rebase、pop 把分支对齐到 develop a350c4596(宿主转发守护进程改名 commands-host), 9 个脏路径逐字节一致, review.trace 基哈希不变; 推送段因分支从未推送落入坑 unpushed-branch-sync(sync 先于 push 的死锁), 已 kb.pit recur 记复发并写没命中原因; 首发口径按坑档: 用户在自己终端 git push -u origin 建立远端对应后 ship 脚本才能工作'
+- time: 2026-12-20 00:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '推送成功 f1f6dccc: 2026-12-20 用户指令重装宿主转发并推送新分支 —— host.install 重装(runtime=current, 计划任务 CommandsHostForward 重新注册, 守护进程重启), 本会话 git push -u origin 首发分支 feat/test-tmp-root-reap(远端新建, 3 笔: 2287b16f3、5c90ec9f8、f1f6dcccc) 后 commands run ship.push 核对远端通过; 附带观察: 计划任务解释器指向本 clone 的 .venv, 工具 shell 里 git push -u 首发可用(坑 unpushed-branch-sync 的处置不必限于用户终端)'
+- time: 2026-12-20 01:01
+  command: kb.step
+  step: s9-s6-review-findings
+  from: open
+  to: done
+- time: 2026-12-20 01:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'D9 实现侧补评收批(只读评审员一个, 正确性与测试缺口两个面; 14 条引文机校全过、全部相关, blocker 0 / major 3 / minor 8 / nit 3, 全修) —— 发现 x 修复对照: (1) 两条 major: test_kb_pit_index 与 test_kb_pit_find 三处把真仓条目数写死, 新建两条坑档后当场红 —— 修法 = 期望值按语料现算(索引测试用独立口径自己数类目录下的 yaml, --classes 用例改成各行计数之和等于首行条目合计), 文件头与注释去掉魔数; 引文过; 以后加坑档不再红 (2) major: conftest 会话级真仓守阵会把并行会话的生产 kb.find 判成写穿且无归因 —— 修法 = 改两道, 写入口绊线(包住 ensure_index 与 log_miss, 落点在真仓 _data 之下当场报错并带用例名, conftest 加载即装)加快照层(条目/词表/目录变了或 _misses.jsonl 被截断改写判红, db 与 _misses.jsonl 纯追加只告警); 引文过; 绊线红验在真仓上报错且索引库文件时间戳大小不变 (3) minor 跑前快照晚于 import 与 collection —— 修法 = 快照改在 conftest 加载时取; 引文过 (4) minor 外置库过期重建与复用无用例 —— 修法 = 新增用例(语料不变复用, 同 size 改写后重建), build_stats 加 db_path 字段; 引文过 (5) minor execute_find 的 misses_path 显式参数零覆盖 —— 修法 = 新增端到端用例(父目录缺两级, 只落外置处); 引文过 (6) minor conftest 清理与接线用例写死环境变量名 —— 修法 = conftest 改用脚本常量, 接线用例加常量与文档化名字的对账断言; 引文过 (7) minor 覆盖值带首尾空格会进路径 —— 修法 = resolve_override 先去空白, 两个落点一并生效, 两文件各补断言; 引文过 (8) minor Windows 盘符相对路径跨盘时逃出 root 基准 —— 修法 = 有盘符无根的值抛 ValueError, 补 Windows 条件用例;
+    引文过 (9) minor 外置生效时输出零可见 —— 修法 = 零命中行在外置时写出真实落点并标外置生效, 补用例; 引文过 (10) minor tags apply 改写后不再接触真仓 YAML 真实字节 —— 修法 = 新增用例把决策表点名的 17 条持有者按字节复制到 tmp, 种回再摘除后逐文件回到真仓原字节(即 s9 的 T2); 引文过 (11) nit 快照层红验断言过弱 —— 修法 = 快照层语义变更后红验重写, 逐项断言告警文案; 引文过 (12) nit execute_find 的 misses_path 注解偏窄 —— 修法 = 改 Path 或 str; 引文过 (13) nit 嵌套外置路径与默认落点建 _data 无用例 —— 修法 = 外置用例改缺两级路径, 新增空 root 默认落点用例; 引文过; 实测 = 三个测试文件与测试计划守卫全绿, 接口消费方与知识库守卫全绿(数字见 kb.baseline); 同批落地: 入池 3 件(issue 26-12-20-0018-test-test-git-backup-posix-no-ci、26-12-20-0018-test-test-relocate-parallel-gold-linux-red、26-12-20-0018-docs-docs-pkg-test-plan-list-drift), 新坑 2 份(kb.pit show detached-child-killed-by-host-job、kb.pit show py313-mkdir-0700-protected-dacl), AGENTS.md「Skill代码禁读」按用户 2026-12-20 裁定改口径(修改该 skill 的任务读写与评审不受限), 计划改版 R12'
+- time: 2026-12-20 01:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '本批评审收批(首轮 r1 两面只读评审 + 复评 r3; r2 为误开空轮已 verify post 闭合, 无发现): 16 条发现引文机校全过、全部相关, blocker 0 / major 1 / minor 14 / nit 1, 修 15 条(F8 nit 亦顺手改注释) —— 发现 x 修复对照: (1) F1 minor 外置索引在 --classes 不可见 —— 修法 = 补一行 索引 路径 (外置生效), 补用例断言外置有、默认无; 引文过 (2) F2 minor 盘符相对外置口 traceback —— 修法 = 两个 main 预校验 resolve_override 的 ValueError 一行报错 rc=1, 补 Windows 用例; 引文过 (3) F3 minor sqlite 边车被硬判红 —— 修法 = 索引文件及 -journal/-wal/-shm 归只告警, 三后缀各验新增/改写/删除; 引文过 (4) F4 minor 新建 _misses.jsonl 降为告警 —— 修法 = 新建改回硬失败(真仓该文件被跟踪, 生产只追加); 引文过 (5) F5 minor 纯追加分支取错 data_dir —— 修法 = data_dir 必填, 全部调用点补传; 引文过 (6) F6 minor MISS_LOG_NAME 与 MISSES_NAME 无对账 —— 修法 = 接线用例加常量对账断言; 引文过 (7) F7 minor tags 17 条持有者无真注释却写带注释 —— 修法 = 改口径为引号标量内 # 正文保真, 逐条断言无行首注释; 引文过 (8) F8 nit conftest 注释称早于 pytest_configure 不实 —— 修法 = 改为早于本目录测试模块 import; 引文过 (9) F9 major 绊线 log_miss 分支未断言真仓记录字节不变 —— 修法 = 调用前后 real_miss_log_bytes 相等断言; 引文过 (10) F10 minor 外置口经环境变量泄漏零用例 —— 修法 = 用例体内 setenv 两外置口指向真仓 _data 断言仍被拦; 引文过 (11) F11 minor 默认落点渲染未断言不标外置 —— 修法 = 补 已记入 _misses.jsonl
+    且不含外置生效, 显式传默认落点 miss_path 为 None; 引文过 (12) F12 minor *.db 字节变化告警无用例 —— 修法 = 补 字节变化/删除与边车告警断言; 引文过 (13) F13 minor 跑前快照取值时机无钉 —— 修法 = 接线用例断言夹具 co_names 引用两个模块级基线并检查基线非空; 引文过 (14) F14 nit --classes 被坏 misses 口拦下 —— 修法 = misses 预校验挪进查询分支, 用例补 --classes 照常可用; 引文过 (15) F15 minor 盘符用例未覆盖 MISSES 口 —— 修法 = 另行布 AQ_PITFALL_MISSES 坏值, 断言查询 rc=1 无 traceback; 引文过 (16) F16 minor 边车只验 -journal 新增 —— 修法 = 参数化三后缀逐个验新增/改写/删除; 引文过; 实测 = 三个测试文件与测试计划守卫 68 passed、副作用越界 0; doc.caps 债务 3 项未变(另开会话清理), kb.check 1222 HTML 零命中/128 task YAML 自洽; 收批 trailer: Review: 代码配置 · 1187 行 · blocker 0 · 修 15 · 入池 0 · 检 16/16 · 基 c8ad3c4e03bd · 派发 2 · 轮 3 · 复评后修 210 行 · 落后 0; 注: 收轮后重跑 finalize 触发引文重验与已改树失配, F15/F16 按 01:40 收轮记录恢复 verdict(脚本无 undo 口)'
 hold: ''
-checksum: 4cffcc2968a381ea17e43348a68aabd0561cbaece0e12221bf1a947f88917413
+checksum: 59ab235cf2c05f27958f3c8982018ded75303904da4f5de9faf0b16573863c66

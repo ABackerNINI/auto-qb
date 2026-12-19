@@ -3,8 +3,9 @@
 索引库是工作树派生物, 本文件只在 tmp_path 造样本; 三处读真仓 `_data` 的用例 (2 个 perf + 1 个 gitignore 对账)
 全部只读直读, 语料 0 复制 (计划 26-12-19-0719 D8/D9): 索引 db 一律落 tmp 外置路径
 (`ensure_index(db_path=...)`), 不写真仓、不起 git 子进程 (sidefx 台账只允许 node)。
-会话级 autouse 守阵 (tests/unit/conftest.py `_real_pitfall_data_guard`) 快照前后比对钉死
-「整轮跑完真仓 `_data` 清单与字节不变(含目录与 `_misses.jsonl`)且本次无新增 `*.db`」。
+真仓 `memory-bank/pitfalls/_data` 一个字节也不动, 由 tests/unit/conftest.py 的两道守阵钉死:
+写入口绊线(本进程把 db / `_misses.jsonl` 落点解析到真仓 _data 之下即当场报错) + 会话级快照比对
+(条目/词表/目录变了或 `_misses.jsonl` 被截断改写即判红; 生产 kb.find 的合法差异只告警)。
 
 ## 测试计划(每个测试函数一条)
 
@@ -16,6 +17,9 @@
 - test_fingerprint_same_size_rewrite_rebuilds: 同 size 改写字节 -> 指纹变化且必须重建
 - test_fingerprint_scope_excludes_db_and_misses: 指纹只覆盖 <class>/*.yaml 与 _tags.yaml, 不含 db / misses
 - test_format_version_mismatch_forces_rebuild: 指纹不变但 meta 版本不符时强制重建, 且 build_stats 暴露版本 (F2)
+- test_external_db_rebuilds_on_corpus_change_and_reuses_otherwise: D9 外置库(父目录缺两级): 语料不变时复用(build_id 与 build_count 不变), 语料同 size 改写后重建(build_id 变、build_count 加一); build_stats 报出实际 db 路径
+- test_default_placement_creates_data_dir_in_empty_root: 默认行为不变 —— 空 root 不外置时 ensure_index 把 `_data/_index.db` 建出来
+- test_resolve_override_strips_whitespace_and_rejects_drive_relative: 覆盖值两端空白不进路径(显式参数与环境变量两条路), 相对值仍以 root 为基准; Windows 盘符相对形态(有盘符无根)被 ValueError 拒绝
 - test_single_cjk_char_does_not_recall: 中文单字不入索引也不进查询, 避免整类召回 (F2)
 - test_filter_class: class 过滤只返回该类条目
 - test_filter_tag: tag 过滤只返回带该 tag 的条目
@@ -24,8 +28,8 @@
 - test_search_rank_trigger_over_tag_over_title_over_body: 排序触发词精确 > tag > 标题 > 正文, body-only 条目确实出现且垫底且 score>0, 同分按复发降序 (F4)
 - test_public_api_signatures: U5 依赖的四个 API 签名保持不变, 并钉住索引 db 落点解析函数的存在与参数
 - test_build_stats_counts: build_stats 给出总数、各类计数、守阵计数与指纹
-- test_full_rebuild_under_two_seconds: 直读真仓 856 条(0 复制), 索引 db 落 tmp 外置路径, 全量强制重建在无插桩面 2s / 插桩面 8s 内 (后者只防量级回归, 2s 判据由 test.perf 在 --no-cov 面执行)
-- test_key_scan_under_half_second: 856 条读取+yaml 解析+key_of+check_cross 全链路 < 0.5s 且零问题 (F6)
+- test_full_rebuild_under_two_seconds: 直读真仓全量条目(0 复制, 条目数现算不写魔数), 索引 db 落 tmp 外置路径, 全量强制重建在无插桩面 2s / 插桩面 8s 内 (后者只防量级回归, 2s 判据由 test.perf 在 --no-cov 面执行)
+- test_key_scan_under_half_second: 真仓全量条目读取+yaml 解析+key_of+check_cross 全链路 < 0.5s 且零问题 (F6)
 - test_key_scan_detects_duplicate_trigger: 注入一条重复 (class, trigger) 后 check_cross 真报问题, 避免空断言恒真 (F6)
 - test_gitignore_ignores_index_db: 从 .gitignore 读出的行推导匹配对象, 精确路径 _index.db 被覆盖且无通配符误伤 kb/alpha.yaml (F5)
 - test_no_tracked_db_in_real_data: 真仓 _data 下不存在未被忽略的 .db
@@ -268,6 +272,55 @@ def test_format_version_mismatch_forces_rebuild(tmp_path):
     assert after["build_count"] == before["build_count"] + 1
 
 
+# --------------------------------------------------------------------------- placement (D9)
+
+
+def test_external_db_rebuilds_on_corpus_change_and_reuses_otherwise(tmp_path):
+    """D9 外置库跟着语料走: 指纹取自 data_dir 而不是 db 所在目录 —— 语料不变就复用, 变了才重建。"""
+    root, data_dir = _make_repo(tmp_path, [_entry("alpha", "kb", title="Alpha one")])
+    # 父目录缺两级: 只确保 db 自己的父目录存在这一行为要能逐级建出来
+    db = tmp_path / "outside" / "nested" / "index.db"
+    before = pi.build_stats(pi.ensure_index(root, db_path=db))
+    assert Path(before["db_path"]) == db, "stats 要报出实际 db 落点, 外置生效才看得见"
+    assert db.is_file()
+    reused = pi.build_stats(pi.ensure_index(root, db_path=db))
+    assert reused["build_id"] == before["build_id"] and reused["build_count"] == before["build_count"], (
+        "语料未变, 外置库必须复用而不是重建"
+    )
+    path = data_dir / "kb" / "alpha.yaml"
+    path.write_bytes(path.read_bytes().replace(b"Alpha one", b"Alpha two"))
+    rebuilt = pi.build_stats(pi.ensure_index(root, db_path=db))
+    assert rebuilt["build_id"] != before["build_id"], "语料变了, 外置库必须重建"
+    assert rebuilt["build_count"] == before["build_count"] + 1
+
+
+def test_default_placement_creates_data_dir_in_empty_root(tmp_path):
+    """默认行为不变: 不外置时 ensure_index 仍会把语料根下缺失的 `_data` 连同索引一起建出来。"""
+    root = tmp_path / "empty-root"
+    root.mkdir()
+    assert not pi.data_dir_of(root).exists()
+    pi.ensure_index(root).close()
+    assert (pi.data_dir_of(root) / pi.INDEX_NAME).is_file()
+
+
+def test_resolve_override_strips_whitespace_and_rejects_drive_relative(tmp_path, monkeypatch):
+    """覆盖值两端空白不进路径; Windows 盘符相对形态(有盘符无根)直接拒绝, 不落到进程 CWD。"""
+    root, _ = _make_repo(tmp_path, [_entry("alpha", "kb")])
+    wanted = tmp_path / "padded.db"
+    assert pi.resolve_db_path(root, f"  {wanted}  ") == wanted
+    assert pi.resolve_db_path(root, " rel/x.db ") == Path(root).resolve() / "rel" / "x.db"
+    monkeypatch.setenv(pi.DB_ENV_VAR, f"  {wanted}  ")
+    assert pi.resolve_db_path(root) == wanted
+    if os.name == "nt":
+        with pytest.raises(ValueError, match="drive-relative"):
+            pi.resolve_db_path(root, "D:foo.db")
+        with pytest.raises(ValueError, match="drive-relative"):
+            pi.resolve_override(root, "D:")
+    else:
+        # POSIX 上没有盘符语义, 它就是一个普通的相对文件名
+        assert pi.resolve_override(root, "D:foo.db") == Path(root).resolve() / "D:foo.db"
+
+
 # --------------------------------------------------------------------------- filters
 
 
@@ -367,15 +420,28 @@ def test_build_stats_counts(tmp_path):
 # --------------------------------------------------------------------------- performance
 
 
+def _real_entry_count() -> int:
+    """真仓条目数的独立口径: 自己数 `<class>/*.yaml`, 不经被测的 `_entry_paths`。
+
+    真仓是活语料(任何人用 kb.new pitfall 加一条都会变), 期望值一律现算, 不写魔数。
+    """
+    return sum(
+        1 for class_dir in sorted(REAL_DATA.iterdir()) if class_dir.is_dir() and not class_dir.name.startswith("_")
+        for _ in class_dir.glob("*.yaml")
+    )
+
+
 @pytest.mark.perf
 def test_full_rebuild_under_two_seconds(tmp_path):
-    # D8: 直读真仓 856 条(不复制语料); D9: 索引 db 外置到 tmp, 真仓 _data 一个字节也不动。
+    # D8: 直读真仓全量条目(不复制语料); D9: 索引 db 外置到 tmp, 真仓 _data 一个字节也不动。
     db = tmp_path / "kb-pit-perf-index.db"
+    real_total = _real_entry_count()
+    assert real_total > 0
     # Warm the whole path once, untimed: yaml parse + FTS writes + sqlite cache. A cold
     # first rebuild is un-warmed disk IO, not index work; reading bytes alone does not cover
     # parsing/FTS write-back, so an un-timed force rebuild is the warm-up.
     warm_conn = pi.ensure_index(ROOT, force=True, db_path=db)
-    assert pi.build_stats(warm_conn)["total"] == 856
+    assert pi.build_stats(warm_conn)["total"] == real_total
     warm_conn.close()
     # Take the min of 3 timed rebuilds: under the loaded full gate a single sample can be
     # pushed past 2s by transient IO jitter (once measured 6.2s). Min is the standard
@@ -385,7 +451,7 @@ def test_full_rebuild_under_two_seconds(tmp_path):
         started = time.perf_counter()
         conn = pi.ensure_index(ROOT, force=True, db_path=db)
         samples_ms.append((time.perf_counter() - started) * 1000)
-        assert pi.build_stats(conn)["total"] == 856, "空跑不算数"
+        assert pi.build_stats(conn)["total"] == real_total, "空跑不算数"
         conn.close()
     # 2026-12-06 计划 26-12-06-0854: 提交闸门改跑带覆盖率的 full 后, 这条计时用例在满负载
     # xdist + coverage 插桩下三次采样全部 >2s(单跑或无插桩均 <2s) —— 与 A4 基准同性质:
@@ -394,14 +460,14 @@ def test_full_rebuild_under_two_seconds(tmp_path):
     budget_ms = 8000 if _COV_MEASURING else 2000
     best_ms = min(samples_ms)
     assert best_ms < budget_ms, (
-        f"856 条全量重建 3 次耗时 "
+        f"真仓 {real_total} 条全量重建 3 次耗时 "
         f"{[f'{m:.0f}ms' for m in samples_ms]}, min {best_ms:.0f}ms, "
         f"预算 {budget_ms}ms(插桩={_COV_MEASURING})"
     )
 
 
 def _real_key_entries() -> list[ps.KeyEntry]:
-    """Read + yaml-load + key_of the real 856-entry corpus; no writes and no git subprocess."""
+    """Read + yaml-load + key_of the whole real corpus; no writes and no git subprocess."""
     return [
         ps.key_of(
             yaml.load(path.read_text(encoding="utf-8"), Loader=pi._LOADER),
@@ -413,22 +479,23 @@ def _real_key_entries() -> list[ps.KeyEntry]:
 @pytest.mark.perf
 def test_key_scan_under_half_second():
     # 计划 §04 index 行的判据对象是 key_of + check_cross 的键扫描, 不是磁盘加载:
-    # 856 文件读取 + yaml 解析会被机器 IO 抖动左右 (实测 509ms / 737ms), 只记录不设阈值。
+    real_total = _real_entry_count()
+    # 真仓全量文件读取 + yaml 解析会被机器 IO 抖动左右 (实测 509ms / 737ms), 只记录不设阈值。
     load_started = time.perf_counter()
     entries = _real_key_entries()
     load_ms = (time.perf_counter() - load_started) * 1000
-    assert len(entries) == 856
-    print(f"856 条读取+解析+key_of 耗时 {load_ms:.0f}ms (仅记录, 不入判据)")
+    assert len(entries) == real_total
+    print(f"{real_total} 条读取+解析+key_of 耗时 {load_ms:.0f}ms (仅记录, 不入判据)")
 
     # 硬阈值段: 真值已加载, 只计词表检查 + check_cross 的键扫描耗时。
     scan_started = time.perf_counter()
     vocab, vocab_problems = ps.parse_tag_vocab((REAL_DATA / "_tags.yaml").read_text(encoding="utf-8"))
     problems = ps.check_cross(entries, vocab)
     scan_ms = (time.perf_counter() - scan_started) * 1000
-    print(f"856 条词表检查+check_cross 键扫描耗时 {scan_ms:.0f}ms (硬阈值 < 500ms)")
+    print(f"{real_total} 条词表检查+check_cross 键扫描耗时 {scan_ms:.0f}ms (硬阈值 < 500ms)")
     assert not vocab_problems, vocab_problems[:3]
     assert not problems, problems[:3]
-    assert scan_ms < 500, f"856 条 check_cross 键扫描耗时 {scan_ms:.0f}ms (加载 {load_ms:.0f}ms 仅记录)"
+    assert scan_ms < 500, f"{real_total} 条 check_cross 键扫描耗时 {scan_ms:.0f}ms (加载 {load_ms:.0f}ms 仅记录)"
 
 
 def test_key_scan_detects_duplicate_trigger():
