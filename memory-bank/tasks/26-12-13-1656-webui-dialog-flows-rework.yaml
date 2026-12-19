@@ -211,5 +211,10 @@ events:
   step: ''
   from: ''
   to: 'S4 收口: s4-form 步骤 done + 证据, 波4 九个表单框全走结构化骨架与框内即时校验, 回执双档口径统一; 两批 + 接缝修复共三笔本地提交, 各批评审与接缝终审全闭合(检 3/3 修 3 入池 0, blocker 0), e2e 规则集创建框定位器漂移已修; test.full 全绿(见 kb.baseline); 级联后 task 仍 In Progress(s5-optional 未开工), 全程本地分支, 推送待用户指令'
+- time: 2026-12-19 18:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '删除交接文档 memory-bank/plans/26-12-13-1656 之外 26-12-13-1735-plan-webui-dialog-flows-rework-handoff.html: 交接文档形式错误且已交接完毕; 全库无其它引用, kb.check 全绿'
 hold: ''
-checksum: 71ac0c1add0dd665c0e85f35b1287060d51b6dd6aef02fcfe1a9deea19adb4b7
+checksum: cb45d56145b1b6c678ed8544948c28fb24693ccd6f9b9c918082aeccc00217b7
