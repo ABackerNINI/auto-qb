@@ -26,9 +26,21 @@ steps:
   evidence: 'D8/D9 落地: pitfall_index.ensure_index 增 db_path/AQ_PITFALL_INDEX_DB 解析点 resolve_db_path(外置时不 mkdir 真仓 _data), pitfall_find 增 resolve_misses_path/AQ_PITFALL_MISSES; test_kb_pit_find.py 6 只读用例直读真仓 _data(索引/misses 落 tmp)、test_kb_pit_index.py 1 例 test_full_rebuild_under_two_seconds 直读、test_kb_pit_tags.py 2 apply 写用例改合成小语料, 删整份/部分复制夹具(_real_repo/_copy_real_entries/_real_index_template); 新增真仓 _data 全文件字节不变(含 _misses.jsonl, 无 *.db)模块守阵; 同步 unresolved_refs 台账行号(pitfall_find.py:42->52); 实测 49 passed(3 文件)+ kb 其余 58 passed + migrate 9 passed + test_plan guard 6 passed + ascii 0 + kb.pit check OK'
   updated: 2026-12-19 09:20
 - id: s6-git-relocate
+  state: done
+  evidence: 'D6/D7 落地: test_git_backup.py(24 例)+test_git_backup_recovery.py(2 例)从 tests/unit 迁入 .commands/git/scripts 纯 unittest(TestCase+tempfile, 不用 pytest 夹具/tests 模块); 去 clone/fetch 与第二仓恢复流程, 恢复演练改直读裸库 refs/backup 对象(cat-file/rev-parse 还原 HEAD/分支/已跟踪/未跟踪), 备份不碰源仓工作区/index; 删旧两份文件并从 _tmp_bootstrap 头部清单删两行; 包内 34 passed(test.pkg.scoped .commands/git); docstring guard 15 passed; test_tmp_bootstrap+selection guard 29 passed; test.ascii 0 命中'
+  updated: 2026-12-19 10:25
+- id: s7-fixed-dir
   state: open
   evidence: ''
-  updated: 2026-12-19 08:02
+  updated: 2026-12-19 22:08
+- id: s8-guard-docs
+  state: open
+  evidence: ''
+  updated: 2026-12-19 22:08
+- id: s9-s6-review-findings
+  state: open
+  evidence: ''
+  updated: 2026-12-19 22:08
 events:
 - time: 2026-12-19 07:33
   command: kb.wrap
@@ -90,5 +102,51 @@ events:
   step: ''
   from: ''
   to: '评审收批(s5 语料改写; r1 两面13发现 + r2复评3发现; 修11/入池0/检16-16/轮2, F13核查裁drop, F5/F11/F14/F15 nit留痕): F1/F6 守阵 stray_db 只认本次新增 db; F4 快照含目录(空类目录写穿也判红); F2/F8 conftest 函数级清 AQ_PITFALL_INDEX_DB/AQ_PITFALL_MISSES; F3 覆盖值相对路径按 root 解析(共享 resolve_override); F7/F10 misses 外置口端到端落外部且不建真仓 data_dir; F9 红验改真等长替换; F12 真仓 _data 只读守阵收口为 conftest 会话级 autouse(三文件手抄删); F16 补夹具接线 meta 用例; F15 conftest 头部括注修正; 3 测试文件+测试计划清单同步; 66 passed(4文件+guard) 与 27 passed(2文件)'
+- time: 2026-12-19 10:25
+  command: kb.step
+  step: s6-git-relocate
+  from: open
+  to: done
+- time: 2026-12-19 19:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接手取证(前任 token 耗尽中断): 建交接报告 memory-bank/reports/26-12-19-1920-report-test-tmp-root-reap.html; Windows 定向复核三面全绿(回收守阵/坑档三文件/git 包内, 含 s6 最后编辑版), Linux testbed 全量仅 test_relocate_parallel_gold 两条既有平台红(范围外, 未入池); 真机定因: R 盘 base 231 条中 221 条为占坑残骸, 受控实验坐实 worker 随 commands run 宿主作业收尾被连带终止(短会话零进展, 删除逻辑本身无问题), 另记 Python 3.13 mkdir 0o700 受保护 DACL 与提权/非提权上下文错配、pid 复用漏清、残骸后缀叠加; 简单评审无 blocker, 1 major + 8 minor 留痕于报告; s4-verify 维持 open, D3 前提需重新拍板'
+- time: 2026-12-19 19:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '主因机制确认: 经用户解禁读宿主执行器 .commands/host/scripts/host_executor.py, 杀点在 :754-756(根进程退出后 TerminateJobObject 清 Job 内残留子孙), Job 只设 KILL_ON_JOB_CLOSE 未开 BREAKAWAY_OK; 真实环境探针与合成嵌套 Job 实验证明只加 CREATE_BREAKAWAY_FROM_JOB 无效, 宿主 Job 开 BREAKAWAY_OK 加标志才能活过收尾且普通子孙仍被清理; 交接报告改版 R1(主因由推断改已证实, 补修法的已验证事实与证据第 9 至 11 条); 用户拍板: 现在不修'
+- time: 2026-12-19 20:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接手修补计划落盘(用户指令「定完整修补计划, 要参照原设计意图」): 计划改版 R7-R9 —— 目标与 D1-D10 不变, D3 在真机不成立(worker 随 commands run 宿主作业收尾被杀), 新增 D11-D18 与步骤 s7-engine-breakaway / s8-worker-hardening / s9-guard-docs / s10-s6-review-findings, s4-verify 改验收口径, 新增 §08(原设计意图对账 / 三条修法取舍 / 修补设计 / 守阵清单 / 真机验收口径 / 范围外), §05 列执行时需用户显式点头的 5 项; 新步骤的档案登记(kb.step --define)时机在用户过目之后; 评审: 前任 2026-12-19 10:25 给 s6 批次开的 r1 轮从没收轮(12 条留在收件箱), 本次按规程开 r2 复评轮, 两面共 42 条全过引文校验 —— 计划侧 13 条(major 2: 降级须按 worker 实际 Job 归属判定, 带标志起得成不等于真脱离; minor 8: 含限量后的队首滞留; nit 3)与报告侧 5 条当场修完(计划 R8/R9, 报告 R2), git 备份测试侧 12 条即前任 r1 那批, 归 s10 修, 收批条件是这 12 条修完; 新增事实: 直接 shell 的 python 也在 Job 里且带标志起的子进程仍在 Job 内(降级不是过渡期特有)、本版 rmtree 不顺着 junction 删到外面、改名不刷新目录自身 mtime'
+- time: 2026-12-19 21:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '改线(用户 2026-12-19 拍板): 路线由 R7 的异步 worker 修补改为每 clone 一个固定目录 + 自举时同步覆盖 + 只留 1 份; 用户定的三点: 同目录被占直接拒绝、加参数指定目录兜底(仅排障用, 目录只能放 base 下)、不写兼容逻辑存量人工清; 计划改版 R10: D11-D18 整组撤销未实施(含改宿主执行器那一步), 新增 D19-D24 与步骤 s7-fixed-dir / s8-guard-docs / s9-s6-review-findings, s4-verify 验收改五条, §08 重写; 四条拟定细则(排障参数做成命令行参数 --aq-tmp-dir 且只认 点号分隔的 hash8 前缀形态 / 属主已死时先改名到 .old-pid 形态的暂存目录做原子抢占 / 60 秒安全阀且 cov 数据文件无条件先删净 / POSIX 不核进程创建时间)在计划 §05 列出; 同步删实测: R 盘 1.08 万条目 1.21 秒、C 盘用户 TEMP 2.71 秒; 交接报告 R3 把两处指向计划的后记改指 R10; R10 文字的评审归本批提交前的批次评审; 新步骤的档案登记(kb.step --define)时机在用户发落之后'
+- time: 2026-12-19 22:08
+  command: kb.step
+  step: s7-fixed-dir
+  from: open
+  to: open
+- time: 2026-12-19 22:08
+  command: kb.step
+  step: s8-guard-docs
+  from: open
+  to: open
+- time: 2026-12-19 22:08
+  command: kb.step
+  step: s9-s6-review-findings
+  from: open
+  to: open
+- time: 2026-12-19 22:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 收批(批 de2774899daa; r1 前任开轮未收 + r2 复评轮两面; 台账 42 条全过引文校验, blocker 0, 入池 0) —— 发现 x 修复对照: (1) F1-F5 与其 r2 重报 F23-F27(git 备份测试: 身份不闭包 2 条 / 未用导入 re / 两文件末尾换行): 修法 = _init_repo 与 make_source 把 user.name、user.email、commit.gpgsign、tag.gpgsign 写进临时仓本地配置, 删导入, 补换行; 引文全过; 测试行为 = 宿主全局 git 配置任意(签名开 / autocrlf 为 true、false、无)两份用例照常全绿 (2) F6-F12 与其重报 F28-F34(测试缺口 6 处 + 守卫扫描面退化 1 处): 修法 = 假接缝记录 keep 并补 --keep 透传、gc 失败与 bundle verify 失败分支、三处库不可达降级、四条畸形 batch 输出分支、对象闭包校验 _closure_missing、守卫扩到包内自测(有清单段才对账, 存量漂移 16 文件登记豁免)并补两条合成源红验; 引文全过; 测试行为 = 新用例经变异验证(实现侧 11 个变异、守卫 5 个变异全被抓), git 包内与守卫用例全绿(数字见 kb.baseline) (3) F13/F35(major, 计划): 降级判定按 worker 实际 Job 归属 —— R8 修, 随后随 R10 改线整组撤销(D11-D18 未实施), 引文过 (4) F14-F16/F38(计划 minor): 限量口径、队尾轮转、D5 起算条件 —— R8 修, 随 R10 一并撤销 (5) F17/F36/F37/F39-F42(计划 minor 与 nit): 评审发现编号注明出处、守阵清单补全、收口步改按 r1 台账、cwd 写成不变量、链接不清只读 —— R8/R9 修; 引擎与降级相关条目随 R10 撤销, 其余并入 D24 (6) F18-F22(交接报告): 普通根计数 10 改 9、变化行写准、nit 编号 T6-T13 改 T6-T14、F 类残骸改分类名、两处后记指针 —— R2 修, 指针随 R3 改指 R10; 引文全过;
+    报告为冻结快照, 无测试行为; 附注: 修复子智能体报的 core.autocrlf 依赖主会话复现不出, 未改; s9 的 git 备份测试部分随本批完成, T1、T2 仍在该步内'
 hold: ''
-checksum: b3ed91f50f67e61ea782fc1fc61f75c0d4eb898fd8fa23b0d4a2aec28393abfb
+checksum: 4cffcc2968a381ea17e43348a68aabd0561cbaece0e12221bf1a947f88917413

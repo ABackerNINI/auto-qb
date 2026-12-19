@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试临时根异步清理: 接手交接</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="test-tmp-root-reap">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-19-1920">
+<meta name="doc-updated" content="26-12-19-2138">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html, memory-bank/tasks/26-12-19-0719-test-tmp-root-reap.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: test-tmp-root-reap</div>
+<h1>测试临时根异步清理: 接手交接</h1>
+<p class="lede">本篇只回答: 2026-12-19 接手那一刻, 计划 26-12-19-0719(测试临时根异步清理)做到哪、真机上是否成立、还欠什么、简单评审发现了什么。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-19-1920 · <b>doc-updated</b> 26-12-19-2138 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户 2026-12-19 指令「前任 agent token 已耗尽, 接手: 先派子智能体摸清现状, 顺便简单代码审查, 替他写一份交接文档」; 取证 = 3 个只读子智能体(计划对账 / 回收核心评审 / 语料改写与 git 搬家评审) + 接手会话的定向实测、Linux testbed 全量、R 盘取证与两组受控实验 + 读宿主执行器代码(用户 2026-12-19 解禁)与嵌套 Job 合成实验
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+
+<h3>一句话现状</h3>
+<p><b>代码面基本做完, 真机面不成立。</b>六步里五步在档案已标 done(s6 的工作树改动尚未入库), <code>s4-verify</code> 是唯一 open 步骤 —— 而本次取证表明按现状它不会通过: R 盘 base 目录 231 个条目里 <b>221 个是 <code>.deleting-&lt;pid&gt;</code> 占坑残骸</b>, 回收 worker 在真机上几乎没删掉过东西。根因不在删除逻辑(同一个调用在 pytest 进程内 0.011 秒删净一个真实残骸), 而在 <b>worker 活不过 <code>commands run</code> 宿主作业的收尾</b>: 宿主执行器把每个作业的整棵进程树装进 Windows Job Object, 根进程一退就清掉残留子孙, 这是它的既定设计。这动摇了 D3「spawn 脱离进程的后台删除进程」的前提, 需要重新拍板, 不是补个测试能收口的。<b>用户 2026-12-19 拍板: 现在不修。</b></p>
+
+<h3>接手者先读</h3>
+<ol>
+  <li>计划 <code>memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html</code> 的 §03(D1–D10 拍板)与 §04(六步验收判据)。</li>
+  <li>任务档案 <code>memory-bank/tasks/26-12-19-0719-test-tmp-root-reap.yaml</code> 的 steps 与 events(注意 evidence 有三处漂移, 见下)。</li>
+  <li>本报告 §01「真机定因」与「需拍板」两节。</li>
+</ol>
+
+<h3>分支与入库状态</h3>
+<table>
+<tr><th>项</th><th>现场事实</th></tr>
+<tr><td>分支</td><td><code>feat/test-tmp-root-reap</code>, 无 upstream, 从未推送; 比本地 develop(<code>30661288d</code>)多 2 个本地提交: <code>fcfba34ee</code>(s1–s3, 09:11:42)与 <code>de2774899</code>(s5, 10:17:49)</td></tr>
+<tr><td>开工同步</td><td><span class="bad">失败</span>: <code>同步失败: 远端 origin/feat/test-tmp-root-reap 不存在(分支未推送, 非离线)</code> —— 解锁要 push, 属写操作, 接手会话未自作主张</td></tr>
+<tr><td>工作树未提交改动</td><td>= s6: 删 <code>tests/unit/test_git_backup.py</code> 与 <code>test_git_backup_recovery.py</code>; 新增未跟踪 <code>.commands/git/scripts/test_git_backup.py</code>(24 例)与 <code>test_git_backup_recovery.py</code>(2 例); <code>tests/unit/_tmp_bootstrap.py</code> 头部清单少 2 行; 任务档案多一条 s6 done 事件</td></tr>
+<tr><td>最近一次 Windows 全量</td><td>10:17 的提交闸门, 切片 <code>memory-bank/testing/baselines/26-12-19-1017-auto-fcfba34e.md</code>(数字见 kb.baseline), 跑在 de2774899 入库前的树上(含 s5); s6 的工作树改动之后 Windows 没有全量记录</td></tr>
+<tr><td>CI / Linux</td><td>分支未推送, CI 从未跑过; 前任没有任何 Linux 跑测记录(fcfba34ee 提交信息自述「POSIX 只读目录一例为静态推演修复, 待 CI/Linux 复核」)。接手会话补跑了一次, 结果见 §02</td></tr>
+</table>
+
+<h3>步骤对账</h3>
+<table>
+<tr><th>步骤</th><th>档案</th><th>核对结论</th><th>关键证据</th></tr>
+<tr><td><code>s1-rule</code></td><td>done</td><td class="good">已满足</td><td>选名单 <code>_tmp_bootstrap.py:219-266</code>; 8 条判据逐条有守阵(<code>test_tmp_bootstrap.py:347/357/372/395/412/440/459</code>)</td></tr>
+<tr><td><code>s2-async</code></td><td>done</td><td class="wr">代码在, 真机不成立</td><td>改名占坑 :274-290 / 脱离参数 :314-318 / 清只读重试 :348-358 / 自举兜底 :407-410; 守阵全绿, 但真机上 worker 被宿主作业收尾连带终止(见「真机定因」)</td></tr>
+<tr><td><code>s3-guard</code></td><td>done</td><td class="good">已满足</td><td>守阵 28 例与模块头「测试计划」28 条逐名一致; 坑档 <code>pitfalls/_data/testing/tmpdir.yaml:29-30</code> 与新判据一致</td></tr>
+<tr><td><code>s4-verify</code></td><td>open</td><td class="bad">未做, 且按现状不通过</td><td>档案 evidence 为空, 也没写免做理由; R 盘现状见 §02</td></tr>
+<tr><td><code>s5-corpus-rewrite</code></td><td>done</td><td class="good">已满足(实现侧未审计)</td><td>find 6 例 + index 1 例走直读, tags 走合成语料, <code>copytree(REAL_DATA</code> / <code>_real_repo</code> 全 <code>tests/</code> 零命中; D9 实现在 skill 脚本 <code>pitfall_index.py</code> / <code>pitfall_find.py</code>, 属禁读面</td></tr>
+<tr><td><code>s6-git-relocate</code></td><td>done</td><td class="wr">代码在, 流程未走完</td><td>新旧 24 + 2 例 1:1 平移, 纯 unittest, 0 clone/fetch; 没有评审记录; 档案里的「34 passed」不覆盖最后一次编辑(10:25:38, 改的是 <code>test_main_stamp_has_millisecond_precision</code>) —— 接手会话已在当前盘上版本重跑, 全绿</td></tr>
+</table>
+
+<h3>真机定因(本次新发现)</h3>
+<ol>
+  <li><b>主因: worker 随宿主作业收尾被杀(机制已确认)。</b>pytest 主进程退出后约 0.4 秒, 它 spawn 的删除 worker 就消失; worker 从启动到能干活要 1 秒多, 所以自举后会话只剩几秒的短会话里它一个文件都删不掉。改名占坑却是同步做完了的 —— 于是「占了坑、没删掉」, 残骸只增不减。<code>_spawn_kwargs</code> 用的 <code>DETACHED_PROCESS</code> 与 <code>CREATE_NEW_PROCESS_GROUP</code> 只管控制台: 不改变父子关系, 也挡不住 Job 成员资格沿进程树继承。杀它的是宿主执行器 <code>.commands/host/scripts/host_executor.py</code>(既有设计, 守卫测试在 <code>test_host_executor.py:1028</code>): <code>:713-727</code> 把作业根进程挂起创建后加入设了 <code>KILL_ON_JOB_CLOSE</code> 的 Job(<code>:428</code> 只设这一位); <code>:733-752</code> 只等根进程; <code>:754-756</code> 根进程一退就 <code>TerminateJobObject</code> 清掉 Job 内残留子孙; <code>:779-780</code> 关句柄再兜底一次。证据见 §02「定因实验」第 1–3、9、10 条。</li>
+  <li><b>修法相关的已验证事实。</b>只给 worker 加 <code>CREATE_BREAKAWAY_FROM_JOB</code> 没用, 宿主 Job 没开 <code>BREAKAWAY_OK</code> 就脱不出去; 宿主 Job 加上 <code>JOB_OBJECT_LIMIT_BREAKAWAY_OK</code> 且 worker 带该标志, 才能活过作业收尾, 而不带标志的普通子孙照旧被清理, 逃逸是显式选择加入的。全仓库现在没有任何地方传这个标志, 引擎守卫对标志位是按位与断言(<code>test_host_executor.py:1075</code>), 所以这个改法对现有行为零影响。真要走这条路, 要注意三点: 逃出去的 worker 宿主不再管, 自己得带截止时间; 宿主执行器跑在多 clone 共享的守护进程里, 改完要重启守护进程才生效; 这会触及宿主转发守护进程计划「整棵进程树不泄漏」的既定设计。另有两条不碰引擎的路: 会话收尾时限时等 worker; 或去掉 worker, 在 pytest 进程内按时间预算同步删。三条路都要改 D3。</li>
+  <li><b>次生一: basetemp 目录带受保护 ACL, 且 pytest 在两种提权上下文里跑。</b>Python 3.13 在 Windows 上把 <code>mkdir(mode=0o700)</code> 写成只授权 OWNER RIGHTS / SYSTEM / Administrators 的受保护 DACL, pytest 的 <code>pytest-of-&lt;user&gt;</code> 正是这样建的。经 <code>commands run</code> 跑的 pytest 是提权的(产物所有者 <code>BUILTIN\Administrators</code>), 直接在 shell 里跑的是非提权。结果: 非提权进程(用户的终端、直接 shell 起的 pytest 及其 worker)对这些目录拒绝访问。当前 worker 是 pytest 的子进程、与父进程同令牌, 所以不是本次残骸的直接原因, 但只要创建方与回收方提权状态不一致, basetemp 就永久残留; 用户手工清理也会撞上。</li>
+  <li><b>次生二: pid 复用漏清。</b>选名单只按 pid 判活: 根 <code>7468ca78-15104-cgaleo</code> 内嵌的 pid 15104 现在是 17:44 启动的 ApplicationFrameHost, 被判「活」, 永不入选。模块里已有 <code>_proc_create_time</code>(<code>_tmp_bootstrap.py:141</code>)可做创建时间交叉核对, 但没用上。</li>
+  <li><b>次生三: 残骸名每轮叠一段。</b>残骸满 12h 且 claim pid 死会被再次认领, 名字再加一节 <code>.deleting-&lt;pid&gt;</code>; 现场 148 个已叠 3 段及以上, 最长 94 字符。命令行长度与路径长度风险随之增长。</li>
+</ol>
+
+<h3>简单评审发现</h3>
+<p>两个只读评审员分面评审, 无 blocker; major 与 minor 的引文接手会话已逐字对照代码。级别沿用评审员判断。</p>
+<table>
+<tr><th>编号</th><th>级别</th><th>位置</th><th>问题</th><th>建议</th></tr>
+<tr><td>R1</td><td class="wr">major</td><td><code>_tmp_bootstrap.py:117-138</code></td><td><code>_pid_alive</code> 把「查不动」一律判成「死」: POSIX 下 <code>kill(pid, 0)</code> 的 PermissionError 与 ESRCH 同样返回 False, Windows 下 OpenProcess 失败也返回 False。别的用户或更高权限的活 pytest 的根会进候选</td><td>只把「pid 不存在」判死, 其余判活; 补「EPERM 判活」守阵</td></tr>
+<tr><td>R2</td><td>minor</td><td><code>_tmp_bootstrap.py:348-358</code></td><td><code>_retry_after_readonly</code> 只对 <code>os.unlink</code> / <code>os.rmdir</code> 两种失败成立; 标准库 rmtree 传进来的 func 还有别的, 重试会抛 TypeError 穿透 <code>except OSError</code></td><td>回调只处理这两种 func, 其它直接 return</td></tr>
+<tr><td>R3</td><td>minor</td><td><code>_tmp_bootstrap.py:358, 366-368</code></td><td>一个条目删不掉, 异常穿出 rmtree, 同一棵占坑树后面的条目本轮都不再尝试, 永远停在半删状态</td><td>重试失败就吞掉, 让 rmtree 继续清其余条目</td></tr>
+<tr><td>R4</td><td>minor</td><td><code>test_tmp_bootstrap.py:388-391</code></td><td>并列名次用例把 mtime 钉在恰好 1h 的边界上, 靠微秒级时间差保证 <code>&gt;=</code> 成立; 换粗粒度 mtime 的卷会稳定假红</td><td>取 <code>age_hours=1.0</code> 加余量, 或用 <code>reap_candidates(base, now=...)</code> 注入时钟</td></tr>
+<tr><td>R5–R8</td><td>nit</td><td><code>:247-249, :264, :325-331, :343, :407-410</code></td><td>畸形 pid 触发 OverflowError 让整个 base 的清扫每轮失效; 候选筛选与清只读跟随链接; pid 复用无创建时间核对(即「次生二」); worker 继承 pytest 全部环境变量与当前目录</td><td>条目级兜底、排除链接、<code>_proc_create_time</code> 交叉核对、spawn 时剔除 <code>COV*</code> 并指定 cwd</td></tr>
+<tr><td>T1</td><td>minor</td><td><code>tests/unit/conftest.py:454-467</code></td><td>会话级真仓守阵拿「会话首尾快照」比对, 窗口内任何非测试进程写 <code>memory-bank/pitfalls/_data</code> 都会红, 报错却指向「被测试写穿」。生产 <code>kb.find</code> 零命中会追加被跟踪的 <code>_misses.jsonl</code>, 后台跑全量同时回写坑档是常见节奏</td><td>再加一层窄窗比对做精确归因; 报错补一句并发写入同样触发</td></tr>
+<tr><td>T2</td><td>minor</td><td><code>tests/unit/test_kb_pit_tags.py:142</code></td><td>tags 的 apply 覆盖从决策表 17 条收到前 3 条, 且 <code>len(picked)</code> 无下限断言; 旧版「整表重放后字节回到真仓原字节」这条不变量没人守了</td><td>改回全量 picked 并断言条数; 补规范形断言</td></tr>
+<tr><td>T3</td><td>minor</td><td><code>.github/workflows/ci.yml:39, 75</code></td><td>CI 只跑 <code>pytest tests</code>, 搬家后的 git 备份测试只在宿主经 <code>test.pkg.scoped</code> 触发: <code>backup.py</code> 的 POSIX 分支从此在任何平台都不执行。计划 §07 没记这条净损失</td><td>挂一条低频 Linux 入口, 或在计划 §07 记档</td></tr>
+<tr><td>T4</td><td>minor</td><td><code>test_git_backup.py:58-86</code>, <code>backup.py:550-581</code></td><td>确定性身份 env 只注入测试自己的 <code>_git()</code>; <code>backup.capture</code> 内部的 <code>stash create</code> / <code>commit-tree</code> 走被测方自己的 <code>_git</code>, 仍依赖机器全局 git 身份。评审员判为既有缺陷, 但新写的注释与事实不符</td><td><code>_init_repo</code> 直接往 <code>.git/config</code> 写 <code>[user]</code>, 注释改对</td></tr>
+<tr><td>T5</td><td>minor</td><td><code>test_git_backup_recovery.py:151-199</code></td><td>恢复演练改写丢了旧版「备份后源仓分支 ref 不动」这条零成本断言</td><td><code>_assert_bank_reconstructs</code> 末尾补一行</td></tr>
+<tr><td>T6–T14</td><td>nit</td><td>多处</td><td>环境变量相对路径组合未钉; CLI 零命中乘外置口未钉; 守阵快照不含断链符号链接; <code>conftest.py:458</code> 的「此前三个文件各自手抄模块级守阵」与提交 diff 不符; 计划 §07 写「且无 .db」而实现是「本次新增 .db」; 用了 pytest 私有属性 <code>request._arg2fixturedefs</code>; 未用的 <code>import re</code>; <code>skipUnless(os.name == "nt")</code> 让 POSIX 分支从「有人管」变「无人管」; 辅助函数用裸 assert</td><td>逐条顺手修, 不单开</td></tr>
+</table>
+<p class="aside">评审员的一处入口更正: <code>test.pkg.scoped</code> 不在 <code>.commands/git/config.toml</code>, 定义在 <code>.commands/test/config.toml:84-90</code>, 单包形态是 <code>pytest &lt;包&gt; -q --no-cov -n 8</code>。</p>
+
+<h3>收尾欠账(按收尾 DoD)</h3>
+<ol>
+  <li><b>s6 批次没有形式评审记录</b>(前两批 s1–s3 与 s5 各有收批事件); 任务已 ≥2 批, 收口前还要一次接缝终审。</li>
+  <li><b>s4-verify 未做</b>, 且要先解决真机定因的主因才可能通过。</li>
+  <li><b>档案 evidence 三处漂移</b>: s1 的判据描述缺 1h 宽限(代码 <code>:263</code> 要求龄 ≥1h); s1 与 s3 写「25 passed / 25 例」, 实际 28 例; s6 写「docstring guard 15 passed」, 该守卫实收 6 例。</li>
+  <li><b>事实回写</b>: 根 README、<code>memory-bank/testing/run.md</code>、<code>real-machine.md</code> 对改动词条零命中, 不需要回写; 范围外一处措辞轻度过期: <code>.commands/test/scripts/linux_ci.py:36-37, :90</code> 宣称与 <code>CLEAN_AGE_HOURS</code>「同款」, 数值仍对齐但规则已不同款。</li>
+  <li><b>测试选择映射</b> <code>memory-bank/testing/test-selection-map.json</code> 对被删的两个测试文件零引用, 不需要同步; 旧路径 <code>tests/unit/test_git_backup*</code> 的其余命中都是计划、坑档、任务档案里的历史叙述, 不需要改。</li>
+  <li><b>范围外既有 Linux 红</b>: <code>tests/unit/test_relocate_parallel_gold.py</code> 两条(详见 §02), 知识库无记录, 尚未入池。</li>
+  <li>本报告本身: 新建 1 件, 以 <code>doc-see</code> 单向关联计划与任务档案。</li>
+</ol>
+
+<h3>建议的下一步与需拍板事项</h3>
+<ol>
+  <li><b>D3 怎么改(用户 2026-12-19 拍板: 现在不修)</b>。真要修时三条路可选, 取舍见「修法相关的已验证事实」: 宿主 Job 开 <code>BREAKAWAY_OK</code> 加 worker 带 <code>CREATE_BREAKAWAY_FROM_JOB</code> 与自超时(改引擎); 会话收尾限时等 worker(只改功能); 去掉 worker, 进程内按时间预算同步删(只改功能)。D3 是 grilling 已拍板项, 接手者不自行重开。无论选哪个, 同时修 pid 复用核对、<code>_pid_alive</code> 失败偏活(R1)、单条目失败不中止整树(R3)、残骸后缀叠加上限。<b>后记</b>: 修补计划先于 2026-12-19 晚按计划 R7 拟了引擎路线, 同晚用户改线为每 clone 一个固定目录、自举时同步覆盖、只留 1 份(计划 R10 §08), 引擎路线撤销、未实施; 本节的拍板记录止于 19:55。</li>
+  <li><b>s6 收尾</b>: 补形式评审 → Windows 全量 → 入库; 分支推送需要用户显式确认(也是开工同步失败的解锁条件)。</li>
+  <li><b>重做 s4-verify</b>: 验收口径加一条「worker 存活期覆盖删除完成」, 用长会话验, 删完后再数 base。</li>
+  <li><b>评审发现 9 条(1 major + 8 minor)逐条定夺</b>: 本次计划内缺陷直接修, 范围外的入池; 入池需要用户确认。</li>
+  <li><b>需用户决定</b>: ① D3 何时修、修哪一层(2026-12-19 已拍板「现在不修」; 修补计划见计划 R10 §08); ② 是否授权读 <code>.agents/skills/memory-bank/scripts/pitfall_find.py</code> 与 <code>pitfall_index.py</code> 补评 D9 实现侧(未评审); ③ gold 测试 Linux 红是否入池; ④ 若选改引擎那条路, 需要确认可以动宿主执行器「整棵进程树不泄漏」的既定设计, 并重启共享的守护进程。</li>
+</ol>
+
+<h2><span class="no">§02</span>证据快照</h2>
+
+<h3>实测复核(接手会话)</h3>
+<table>
+<tr><th>动作</th><th>结果</th><th>备注</th></tr>
+<tr><td><code>test.one</code> → <code>tests/unit/test_tmp_bootstrap.py</code></td><td class="good">28 passed</td><td>与档案一致</td></tr>
+<tr><td><code>test.one</code> → <code>test_kb_pit_find.py</code> + <code>test_kb_pit_index.py</code> + <code>test_kb_pit_tags.py</code></td><td class="good">52 passed</td><td>会话级真仓守阵在位</td></tr>
+<tr><td><code>test.one</code> → <code>.commands/git</code></td><td class="good">34 passed</td><td>当前盘上版本(含 10:25:38 的最后编辑)</td></tr>
+<tr><td><code>test.pkg.scoped</code> 单独跑</td><td class="wr">0 包, 跳过实跑</td><td>新测试文件还是未跟踪状态, 不在闸门改动集的喂料里; 提交时闸门喂暂存清单才会触发</td></tr>
+<tr><td><code>test.linux</code>(容器 <code>auto-qb-testbed</code>, Python 3.13.18, 全量)</td><td class="wr">2 failed, 其余全绿; 覆盖率 99.11%(门槛 99.0%)</td><td>两条红都在 <code>tests/unit/test_relocate_parallel_gold.py</code>: <code>test_gold_forward_boundary</code> 与 <code>test_gold_all_boundaries_consistent</code>。报错原文 <code>[forward/apply:link_created] 字段 'links_created' 不一致: gold-master 期望 ['S:/gold/src\\a.mkv', 'S:/gold/src\\b.mkv'], 当前路径实得 ['S:/gold/src/a.mkv', 'S:/gold/src/b.mkv']</code> —— Windows 分隔符字面量的黄金样本在 Linux 上对不上。该测试、它的 fixtures 与被测 <code>src/</code> 都没被本分支碰过(最后改动 12-18 02:44 <code>ee8eb5c37</code>), 测试无平台守卫。回收相关用例在 Linux 上全部通过</td></tr>
+<tr><td>Linux 那轮的 14 条 warning</td><td class="wr">全部同一类</td><td><code>tests/unit/test_kb_pit_index.py::test_full_rebuild_under_two_seconds</code>: <code>ResourceWarning: unclosed database in &lt;sqlite3.Connection ...&gt;</code>。实现在 skill 脚本, 未评审面; 是否 s5 之前就有未验证</td></tr>
+<tr><td>残留进程</td><td class="good">无</td><td>主机与容器里都没有存活的后台删除 worker</td></tr>
+</table>
+
+<h3>R 盘现场(<code>R:\Temp\auto-qb-tests</code>, 19:17)</h3>
+<table>
+<tr><th>项</th><th>数值</th></tr>
+<tr><td>条目总数 / 占坑残骸 / 普通根</td><td>231 / 221 / 9(另有 1 个形制不符的杂项文件 <code>b5-collision-rehearsal.py</code>, 按规则不碰; 各 clone 分组计数之和为 230, 这 1 个杂项文件不在任何组里)</td></tr>
+<tr><td>按 clone 分组(hash8)</td><td><code>e6892ada</code> 82 · <code>9a9f891a</code> 77 · <code>7468ca78</code>(本 clone) 40 · <code>cb0f1e92</code> 20 · <code>6a49629c</code> 6 · <code>562ac021</code> 3 · <code>12865a82</code> 2</td></tr>
+<tr><td>残骸叠后缀</td><td>148 个已叠 3 段及以上; 最长名 94 字符</td></tr>
+<tr><td>残骸形态</td><td>80 个只含 basetemp 目录、6 个空壳、135 个内容原封(含字母序最前的 <code>aqb_*.js</code> 与 <code>cov</code>)。按 worker 的处理顺序排出来, 三类是交错的, 不是「处理到一半被杀」的形态</td></tr>
+<tr><td>变化</td><td>18:48:16 是 231 条(188 个残骸 + 43 个普通根); 18:52:09 是 229 条(221 + 8) —— 接手会话两次短会话把 35 个普通根改名占坑; 旧残骸只净减 2 个(其中 1 个是探针直接删净的), 加上新占的 35 个才是 221</td></tr>
+<tr><td>磁盘</td><td>10 GB, 已用 6.6 GB, 剩 3.5 GB, NTFS 本地盘</td></tr>
+</table>
+
+<h3>定因实验</h3>
+<table>
+<tr><th>#</th><th>做法</th><th>观察</th><th>说明</th></tr>
+<tr><td>1</td><td>进程时间线: 轮询 python 进程, 同时跑一次最短的 <code>test.one</code>(19:13)</td><td>pytest 主进程 19:13:06.687 退出; 它自举时 spawn 的 worker(pid 16500)19:13:07.069 消失, 只晚 0.38 秒, 总存活约 2.1 秒。worker 手里有一两百个路径, 2 秒处理不完; 跑完后残骸数量没变</td><td>worker 随 pytest 进程树一起消失</td></tr>
+<tr><td>2</td><td>受控实验 A: 在提权上下文里对一棵 6300 条目的 scratch 树真 spawn worker, 会话立即结束</td><td>作业返回时 6000 个文件一个没少; 11 秒后目录仍在</td><td>会话一结束 worker 就没机会干活</td></tr>
+<tr><td>3</td><td>受控实验 B: 同一棵树, 会话等 worker</td><td>1.233 秒删净, worker 退出码 0</td><td>worker 本身工作正常, 启动加删除约 1.2 秒</td></tr>
+<tr><td>4</td><td>在 pytest 进程内, 对一个真实残骸执行与 worker 相同的 <code>shutil.rmtree(path, onexc=_retry_after_readonly)</code></td><td>0.011 秒删净(67 目录 + 73 文件)</td><td>删除逻辑与只读处理都没问题</td></tr>
+<tr><td>5</td><td>Python 3.13 <code>mkdir(mode=0o700)</code> 的 ACL(scratch)</td><td>受保护 DACL, 只有 <code>Allow OWNER RIGHTS FullControl</code> / <code>Allow NT AUTHORITY\SYSTEM FullControl</code> / <code>Allow BUILTIN\Administrators FullControl</code>; 默认 mode 的目录则继承 SYSTEM / Administrators / <code>Win11atE\movef</code> 三条 Allow</td><td>用户账号本身不在前者授权列表里</td></tr>
+<tr><td>6</td><td>谁提权: 看测试运行产物的所有者</td><td><code>.test-reports/last.json</code>(10:17:47, 提交闸门)与 <code>tests/unit/__pycache__/_tmp_bootstrap.cpython-313.pyc</code>(18:48:26, 接手会话 test.one)所有者 <code>BUILTIN\Administrators</code>; <code>.commands/git/scripts/__pycache__/test_git_backup_recovery...pyc</code>(10:21:52, 前任那次包内测试)所有者 <code>WIN11ATE\movef</code></td><td>经 <code>commands run</code> 是提权, 直接 shell 是非提权</td></tr>
+<tr><td>7</td><td>非提权 shell 访问 basetemp 目录</td><td><code>os.stat</code> 成功; <code>os.listdir</code> / <code>icacls</code> / <code>Get-Acl</code> 全部「拒绝访问」, 包括接手会话自己 18:48 那次运行留下的根</td><td>提权探针则能正常列出 <code>pytest-0</code> + <code>pytest-current</code> 与数千文件</td></tr>
+<tr><td>8</td><td>内容原封的残骸里的内容 ACL</td><td><code>aqb_*.js</code> / <code>cov</code> 是普通继承 ACL(Authenticated Users 有 Modify)</td><td>删不掉不是这些文件的权限问题</td></tr>
+<tr><td>9</td><td>真实环境 Job 探针: 借 <code>test.one</code> 在宿主作业里查进程的 Job 归属与标志</td><td>pytest 进程 <code>IsProcessInJob</code> 为真, 最内层 Job 标志 <code>0x3000</code>(<code>SILENT_BREAKAWAY_OK | KILL_ON_JOB_CLOSE</code>); 祖先链从 pytest 到由 <code>svchost.exe</code> 启动的 <code>pythonw.exe</code>(守护进程)共 11 级全在 Job 里; 用 <code>_spawn_kwargs</code> 同样的标志 spawn 的子进程仍在 Job 里; 加 <code>CREATE_BREAKAWAY_FROM_JOB</code> 能 spawn 成功, 子进程仍在 Job 里</td><td>宿主执行器只设 <code>KILL_ON_JOB_CLOSE</code>(<code>host_executor.py:428</code>), 最内层多出来的 <code>SILENT_BREAKAWAY_OK</code> 来自另一层嵌套 Job, 创建者未定位; 标志只脱出最内层</td></tr>
+<tr><td>10</td><td>合成嵌套 Job 实验(仓库外直接运行): 外层模拟宿主 Job, 内层 <code>KILL | SILENT</code> 模拟最内层; 中间层进程按宿主同序挂起、入外层、入内层、恢复, 再起一个孙进程; 关外层看孙进程死活</td><td>四个变体: 外层 KILL 加孙进程普通起, 死; 外层 KILL 加孙进程带 BREAKAWAY 标志, 死; 外层 KILL|BREAKAWAY_OK 加孙进程带标志, 活; 外层 KILL|BREAKAWAY_OK 加孙进程普通起, 死</td><td>只加标志不够, 两边都改才行; 逃逸是显式选择加入的, 普通子孙照旧被清理</td></tr>
+<tr><td>11</td><td>仓库内谁在用脱离类标志</td><td><code>CREATE_BREAKAWAY_FROM_JOB</code> 零命中; Windows 的 <code>DETACHED_PROCESS</code> 只有 <code>_tmp_bootstrap.py:317</code> 一处; <code>start_new_session</code> 两处在 <code>src/</code>(<code>relocate_exec.py:3160</code>、<code>traffic_source/agent.py:403</code>)</td><td>宿主 Job 开 <code>BREAKAWAY_OK</code> 对现有行为零影响</td></tr>
+</table>
+
+<h3>前任时间线(档案 events + git log + 文件 mtime)</h3>
+<table>
+<tr><th>时间</th><th>事件</th></tr>
+<tr><td>07:19</td><td>建计划与档案</td></tr>
+<tr><td>07:33 / 08:02</td><td>计划 R1 / R2(增 s5、s6)</td></tr>
+<tr><td>08:14 / 08:16</td><td>计划评审收批 R3 / R4 → 提交 <code>30661288d</code></td></tr>
+<tr><td>08:42</td><td>s1 / s2 / s3 标 done(当时守阵 25 例)</td></tr>
+<tr><td>08:54 / 09:01</td><td>计划 R5 / R6(D2 加 1h 宽限)</td></tr>
+<tr><td>09:02</td><td>代码评审收批(s1–s3, 两轮)</td></tr>
+<tr><td>09:11:42</td><td>提交 <code>fcfba34ee</code></td></tr>
+<tr><td>09:20 / 10:07</td><td>s5 标 done / s5 评审收批</td></tr>
+<tr><td>10:14–10:17:47</td><td>提交闸门全量(切片 <code>26-12-19-1017-auto-fcfba34e</code>)</td></tr>
+<tr><td>10:17:49</td><td>提交 <code>de2774899</code></td></tr>
+<tr><td>10:21:41 / 10:21:47 / 10:21:52</td><td>写 recovery 测试 / 删 <code>_tmp_bootstrap.py</code> 头两行 / 包内 pytest 收集(即档案里「34 passed」那次)</td></tr>
+<tr><td>10:25:35</td><td>档案 s6 标 done</td></tr>
+<tr><td>10:25:38</td><td>最后一次写 <code>test_git_backup.py</code>; 此后没有任何 pytest 重写缓存 —— <b>停点</b></td></tr>
+</table>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<ul>
+  <li><b>怎么做的</b>: 3 个只读子智能体并行(单角色单派遣), 各自只读不写; 接手会话负责跑实测与真机取证。评审发现里 major 与 minor 的引文接手会话逐字对照过代码; nit 级未逐条复核。</li>
+  <li><b>未评审面</b>: <code>.agents/skills/memory-bank/scripts/pitfall_find.py</code> 与 <code>pitfall_index.py</code>(D9 实现侧)属 skill 代码禁读面, 只经测试侧间接核对; 宿主执行器代码是在用户 2026-12-19 明确解禁后读的, 只读了 <code>.commands/host/scripts/host_executor.py</code> 里与 Job 相关的段落, 其余引擎代码没读。</li>
+  <li><b>「宿主作业收尾杀 worker」已由代码与实验确认</b>: 杀点在 <code>host_executor.py:754-756</code>。合成实验只证明能脱出宿主那一层 Job, 没在真实宿主 Job 上试过, 那需要改引擎代码。</li>
+  <li><b>取证手段的不对称</b>: 接手会话的 shell 是非提权的, 读不了 basetemp 目录内部; 内部信息来自借 <code>test.one</code>(宿主作业, 提权)跑的仓库外只读探针, 只抽样了 5 个残骸。</li>
+  <li><b>没定位的</b>: 最内层 Job 由谁创建; 认领 180 个根的 pid 19184 对应哪次会话、那次会话多长; 长会话(如 8 分钟的全量)里 worker 实际能删多少, 没有干净的数据。</li>
+  <li><b>没跑的</b>: Windows 全量(提交闸门才会跑); 真机自检 <code>real.guard</code> / <code>real.run</code> 那一套(本功能不属真机准入面, s4-verify 的验法是数 base 目录)。</li>
+  <li><b>取证动作的副作用</b>: 接手会话共 9 次 pytest 自举, 照常触发了回收逻辑(新增叠后缀, 没有残骸被删净); 探针直接删净了 1 个残骸(<code>7468ca78-10616-kgnwb3.deleting-14440</code>); 受控实验在用户 TEMP 下建过 scratch 树, 已清理; 合成 Job 实验的孙进程都已自然退出, 第一版实验脚本有错、结果作废, 重写后才是 §02 的结果; Linux 全量在容器里新增 1 个 workdir。仓库工作树自始至终只多了本报告一件新文件, 另在任务档案追加了记账事件。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-19-1920</span> 初版: 接手现状、步骤对账、实测复核、真机取证(主因当时是推断)、简单评审发现与收尾欠账</li>
+  <li><span class="tag">R1 · 26-12-19-1955</span> 主因由推断改为已证实: 读宿主执行器 host_executor.py(用户解禁)与嵌套 Job 合成实验, 确认 worker 死于 Job Object 的残留子孙清理; 补修法的已验证事实与证据第 9 至 11 条; 记录用户拍板现在不修</li>
+  <li><span class="tag">R2 · 26-12-19-2055</span> R2 评审修订(r2 针对本报告 5 条: minor 1 / nit 4): 现场表普通根计数由 10 改 9(231 = 221 + 9 + 1 个杂项文件, 与分组之和 230 对上); 变化行写准 —— 两次短会话新占 35 个坑, 旧残骸净减 2 个(原文「残骸一个没少」不准); nit 行编号 T6-T13 改 T6-T14(实为 9 条); 实验 8 的「F 类残骸」改成现场表里的分类名; 两处补指向计划 R7 §08 的后记</li>
+  <li><span class="tag">R3 · 26-12-19-2138</span> R3 两处指向修补计划的后记改指 R10: 用户同晚把路线改为固定目录 + 同步覆盖 + 留 1, R7 的引擎路线撤销、未实施</li>
+</ul>
+
+</div>
+</body>
+</html>

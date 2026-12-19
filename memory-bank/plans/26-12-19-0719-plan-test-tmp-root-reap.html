@@ -9,9 +9,9 @@
 <meta name="doc-topic" content="test-tmp-root-reap">
 <meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-19-0719">
-<meta name="doc-updated" content="26-12-19-0901">
+<meta name="doc-updated" content="26-12-19-2214">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-19-0719-test-tmp-root-reap.yaml">
-<meta name="doc-see" content="">
+<meta name="doc-see" content="memory-bank/reports/26-12-19-1920-report-test-tmp-root-reap.html">
 <style>
   :root {
     --bg: #10151a;
@@ -74,19 +74,20 @@
 
 <div class="kicker">PLAN · memory-bank · doc-topic: test-tmp-root-reap</div>
 <h1>测试临时根异步清理方案</h1>
-<p class="lede">本篇只回答: 测试实例根在 R 盘越堆越多、清扫静默失效、每个根文件数虚高（语料整份复制、git 测试错位）三件事怎么治；换首选根、其它残留明确不做。</p>
+<p class="lede">本篇只回答: 测试实例根在 R 盘越堆越多、清扫静默失效、每个根文件数虚高（语料整份复制、git 测试错位）三件事怎么治；换首选根、其它残留明确不做。R7 起兼答: 真机上不成立的部分怎么补（§08）；R10 改线为每 clone 一个固定目录、自举时同步覆盖、只留 1 份。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-19-0719 · <b>doc-updated</b> 26-12-19-0901 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
-  <b>来源</b> 用户 2026-12-19 指令「优化方案，grilling 然后出一个方案」；四轮 grilling 拍板 D1–D10（§06）与本机只读取证（<code>tests/unit/_tmp_bootstrap.py</code>、<code>R:\Temp\auto-qb-tests</code> 现场 2026-12-19 07:0x–07:5x）
+  <b>doc-added</b> 26-12-19-0719 · <b>doc-updated</b> 26-12-19-2214 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户 2026-12-19 指令「优化方案，grilling 然后出一个方案」；四轮 grilling 拍板 D1–D10（§06）与本机只读取证（<code>tests/unit/_tmp_bootstrap.py</code>、<code>R:\Temp\auto-qb-tests</code> 现场 2026-12-19 07:0x–07:5x）；R7 修补依据 = 接手交接报告 <code>memory-bank/reports/26-12-19-1920-report-test-tmp-root-reap.html</code>（真机定因 11 条实验 + 简单评审发现，编号沿用报告：回收核心 R1–R8、s5 与 s6 批次 T1–T14；与本计划的改版号不是一回事）；R10 = 用户 2026-12-19 拍板改线（固定目录 / 同步覆盖 / 留 1 / 被占即拒 / 排障参数 / 存量人工清）
 </div>
 
 <h2><span class="no">§01</span>目标与设计原则</h2>
 <p><b>目标。</b>把 R 盘测试实例根从「只增不减 + 清扫静默失败」改成自动闭环：自举时按「每个 clone 保留最近 3 个」挑出该清的根，交给脱离进程的后台删除进程异步清掉，测试进程不等；修好只读文件导致 <code>shutil.rmtree</code> 静默失败的根因。完成判据 = 新开一轮全量后，每个 clone 稳定只剩最近 3 个根，含只读文件的根也能被删干净，自举耗时无可感增加。</p>
-<p><b>设计底线（grilling 拍板，不重开）。</b>
+<p><b>R7 修补缘起（2026-12-19 接手后证实）。</b>目标与设计底线不变，但 D3「spawn 脱离进程的后台删除进程」在真机上不成立：经 <code>commands run</code> 跑的 pytest 整棵进程树在宿主执行器的 Windows Job Object 里，pytest 一退，作业收尾连带终止 worker（它启动到能干活要 1 秒多，几乎没机会删）。改名占坑却是同步做完的，于是「占了坑、没删掉」，R 盘 base 目录 231 个条目里 221 个是占坑残骸。原设计意图逐条对账与完整修补见 §08。<b>R10 改线。</b>用户 2026-12-19 提出并拍板更简单的路线：每 clone 一个固定目录、自举时同步覆盖、只留 1 份（D19–D24）。删除一变成同步就没有 worker，「worker 活不过宿主作业收尾」这个问题整个不存在，R7 拟的引擎改动与降级机制整组撤销。</p>
+<p><b>设计底线（grilling 拍板，不重开）。</b></p>
 <ul>
   <li><b>全自动</b>（D4）：不加手动清场命令、不加环境变量开关、不写日志文件。</li>
-  <li><b>异步删除</b>（D3）：自举只算名单、改名占坑、拉起后台删除进程，测试进程不等删除完成。</li>
-  <li><b>配额与年龄双上限</b>（D1/D2）：每 clone（目录名 hash8）保留最近 3 个根（含当前运行根），组内按目录 mtime 倒序；当前根在清扫之后才创建，预先占 1 个名额，故既存根只留最近 2 个（合计 3 根）；<b>删除候选 =（名次 &gt; 2 且 龄 ≥1h 宽限，或 龄 ≥12 小时）且内嵌 pid 已死</b>——两个上限取严：名次 &gt; 2 且 龄 ≥1h 宽限即清（第 3 名满 1h 才入选，防嵌套 pytest 共用根被提前清），超过 12h 也清（哪怕还在前 2 名，久远的留着没用）。</li>
+  <li><b>异步删除</b>（D3）：自举只算名单、改名占坑、拉起后台删除进程，测试进程不等删除完成。<b>R10 修订</b>：删除改为自举时进程内同步清空，不再有后台 worker（D20）；R7 拟的异步修补（D11–D18）整组撤销。</li>
+  <li><b>配额与年龄双上限</b>（D1/D2）：<b>R10 修订</b>：改为每 clone 一个固定目录、只留 1 份，属主已死就清空（D19）；下面这套名次与年龄规则随之作废，留作原设计记录。每 clone（目录名 hash8）保留最近 3 个根（含当前运行根），组内按目录 mtime 倒序；当前根在清扫之后才创建，预先占 1 个名额，故既存根只留最近 2 个（合计 3 根）；<b>删除候选 =（名次 &gt; 2 且 龄 ≥1h 宽限，或 龄 ≥12 小时）且内嵌 pid 已死</b>——两个上限取严：名次 &gt; 2 且 龄 ≥1h 宽限即清（第 3 名满 1h 才入选，防嵌套 pytest 共用根被提前清），超过 12h 也清（哪怕还在前 2 名，久远的留着没用）。</li>
   <li><b>不碰别人的现场</b>（D2）：pid 活着的根永不删；不合 <code>hash8-pid-rand6</code> 形制的条目不碰。</li>
   <li><b>削峰一并收口</b>（D6–D10）：语料整份复制用例与错位的 git 备份测试都推翻改写——前者只读用直读真仓 + 索引落点外置、写盘用合成小语料；后者移出 auto-qb 收集面、归位 <code>.commands/git</code> 包内自测且不再建第二仓恢复。</li>
   <li><b>明确不做</b>：不换首选根（保持 R→H→系统 temp）、不动 <code>R:\Temp</code> 其它零星残留、不做会话尾自删、不处理 pytest keep=3 失效。</li>
@@ -109,52 +110,83 @@
 <p><b>主线。</b>只改一处核心：<code>tests/unit/_tmp_bootstrap.py</code> 的残留清扫。自举时把「挑候选 → 改名占坑 → 拉起后台删除进程」做成不阻塞的异步动作；删除进程内部对只读条目先清只读属性再重试。落点仍是实例根所在 base（<code>R:\Temp\auto-qb-tests</code>）。</p>
 <table>
 <tr><th>编号</th><th>拍板结论</th><th>落地形态</th></tr>
-<tr><td><b>D1</b></td><td>每 clone（目录名 hash8 分组）保留最近 3 个根，含当前运行根；当前根在清扫之后才创建，预先占 1 个名额 ⇒ 既存根只留最近 2 个；组内按目录 mtime 倒序，并列按名字</td><td>候选选择函数入 <code>_tmp_bootstrap</code></td></tr>
-<tr><td><b>D2</b></td><td>候选 =（同组既存根第 3 名起 <b>且</b> 名次淘汰须龄 ≥1h 宽限，<b>或</b> 根龄 ≥12h）<b>且</b> 内嵌 pid 已死（两个上限取严）；pid 活着永不动；形制不匹配不碰</td><td>替换原 <code>_clean_stale</code> 判据；既存根保留 = 名次 ≤2 且 龄 &lt;12h（活 pid 例外）；合计保留 3 根（含当前根）</td></tr>
-<tr><td><b>D3</b></td><td>异步：自举时算名单 → 改名占坑 <code>&lt;name&gt;.deleting-&lt;claimpid&gt;</code>（改名失败即跳过）→ spawn 脱离进程的后台删除进程；worker 删只读文件前先清只读属性并重试</td><td>自举只做轻量步骤，不等删除完成；失败目录留原地</td></tr>
-<tr><td><b>D4</b></td><td>不写日志文件、不加手动命令/环境变量开关、不加磁盘水位护栏</td><td>失败不打印、不记盘，下轮自动重试</td></tr>
-<tr><td><b>D5</b></td><td>占坑残骸回收：<code>&lt;name&gt;.deleting-&lt;pid&gt;</code> 的 claim pid 已死且龄 ≥12h 时同样按候选删除（派生自 D3，否则改名后永不匹配形制）</td><td>候选选择同时识别占坑名</td></tr>
+<tr><td><b>D1</b></td><td>每 clone（目录名 hash8 分组）保留最近 3 个根，含当前运行根；当前根在清扫之后才创建，预先占 1 个名额 ⇒ 既存根只留最近 2 个；组内按目录 mtime 倒序，并列按名字</td><td>候选选择函数入 <code>_tmp_bootstrap</code>；<b>R10 修订</b>：改为每 clone 一个固定目录、只留 1 份（D19）</td></tr>
+<tr><td><b>D2</b></td><td>候选 =（同组既存根第 3 名起 <b>且</b> 名次淘汰须龄 ≥1h 宽限，<b>或</b> 根龄 ≥12h）<b>且</b> 内嵌 pid 已死（两个上限取严）；pid 活着永不动；形制不匹配不碰</td><td>替换原 <code>_clean_stale</code> 判据；既存根保留 = 名次 ≤2 且 龄 &lt;12h（活 pid 例外）；合计保留 3 根（含当前根）；<b>R10 修订</b>：名次、宽限、年龄规则随固定目录作废，只剩「属主活着不动」（D19/D21）</td></tr>
+<tr><td><b>D3</b></td><td>异步：自举时算名单 → 改名占坑 <code>&lt;name&gt;.deleting-&lt;claimpid&gt;</code>（改名失败即跳过）→ spawn 脱离进程的后台删除进程；worker 删只读文件前先清只读属性并重试</td><td>自举只做轻量步骤，不等删除完成；失败目录留原地；<b>R10 修订</b>：删除改为自举时进程内同步清空，不再有后台 worker（D20），见 §08</td></tr>
+<tr><td><b>D4</b></td><td>不写日志文件、不加手动命令/环境变量开关、不加磁盘水位护栏</td><td>失败不打印、不记盘，下轮自动重试；<b>R10 修订</b>：只为排障开一个命令行参数指定目录（D22）</td></tr>
+<tr><td><b>D5</b></td><td>占坑残骸回收：<code>&lt;name&gt;.deleting-&lt;pid&gt;</code> 的 claim pid 已死且龄 ≥12h 时同样按候选删除（派生自 D3，否则改名后永不匹配形制）</td><td>候选选择同时识别占坑名；<b>R10 修订</b>：不再占坑改名，占坑残骸规则作废（D20）</td></tr>
 <tr><td><b>D6</b></td><td>git 备份测试归位：<code>test_git_backup.py</code> + <code>test_git_backup_recovery.py</code> 从 <code>tests/unit/</code> 移到 <code>.commands/git/scripts/</code> 包内自测（纯 unittest，仅 <code>.commands/git/**</code> 改动时由 <code>test.pkg.scoped</code> 触发）；从 <code>_tmp_bootstrap.py</code> 头部测试清单删两行</td><td>auto-qb 全量/CI 收集面不再含这 801 次 git</td></tr>
 <tr><td><b>D7</b></td><td>git 备份测试推翻改写：不再建第二仓/clone/fetch，只留临时源仓 + 裸库，断言直接读裸库 ref/对象（<code>ls-remote</code>/<code>cat-file</code>/<code>rev-parse</code>）；撤掉「真恢复流程」判据（推翻计划 26-12-14-2136 batch2b 该条）</td><td>恢复演练两用例改写为裸库内容断言</td></tr>
 <tr><td><b>D8</b></td><td>语料复制用例推翻改写：只读 7 个（find 6 + index 1）直读真仓 <code>_data</code>、0 复制；tags apply 2 个写盘改合成小语料 + 真仓只读不变量断言</td><td>删 <code>_real_repo</code>/<code>_copy_real_entries</code> 复制夹具</td></tr>
 <tr><td><b>D9</b></td><td><code>pitfall_index</code> 索引库 <code>_index.db</code> 与零命中落盘 <code>_misses.jsonl</code> 落点都可外置（<code>ensure_index</code> 显式参数/环境变量单点，<code>pitfall_find</code> 的 misses 落点走同一解析，补守阵防写穿真仓；不 monkeypatch 私有常量）</td><td>索引/落盘定位接口加可选路径</td></tr>
 <tr><td><b>D10</b></td><td>语料改写与 git 测试归位两件并入本计划新增步骤 <code>s5-corpus-rewrite</code>/<code>s6-git-relocate</code>，顺序在 s1–s4 之后</td><td>同一主题收口</td></tr>
+<tr><td><b>D11–D18</b></td><td>R7 拟定的异步修补（脱离标志、降级判定、会话尾等待、worker 截止、判活、占坑名、不连坐、限量、环境瘦身）。<b>R10 整组撤销，未实施</b>；要旨见变更记录 R7–R9，其中判活与不连坐两条并入 D24</td><td>未实施</td></tr>
+<tr><td><b>D19</b><br>R10</td><td><b>每 clone 一个固定目录，只留 1 份</b>：实例根固定为 <code>&lt;base&gt;/&lt;hash8&gt;/</code>，目录里放属主标记（pid、进程创建时间）。属主已死就清空接管。原配额 3 份与名次、1h 宽限、12h 年龄、占坑规则整体作废；每个 clone 只碰自己 hash8 开头的目录</td><td>接管逻辑入 <code>_tmp_bootstrap</code>，替换原选名单与占坑</td></tr>
+<tr><td><b>D20</b><br>R10</td><td><b>删除改同步，不再有后台 worker</b>：属主已死时先把目录改名到 <code>&lt;hash8&gt;.old-&lt;pid&gt;</code>（改名即原子抢占），再新建目录、写标记，进程内同步清空改名走的那份。会话用的目录永远是新建的空目录，上一轮的残留（含覆盖率数据）随旧目录被带走，不存在混入；安全阀 60 秒</td><td>删掉 spawn、脱离参数、worker 与残骸回收</td></tr>
+<tr><td><b>D21</b><br>R10</td><td><b>被占直接拒绝</b>：固定目录的属主活着就拒绝启动（rc=3，打印属主），不退下一候选根、不共用；改名被拒同样拒绝，不降级成原地清空</td><td>与写重型锁同一个出口</td></tr>
+<tr><td><b>D22</b><br>R10</td><td><b>排障参数</b> <code>--aq-tmp-dir=&lt;自己的 hash8&gt;.&lt;后缀&gt;</code>：仅排障用；值只认 base 的直接一级子目录这一种形态，落到别处或形态不对直接拒绝；指定的目录走同一套接管规则，被占同样拒绝</td><td>conftest 注册选项，自举从 argv 读</td></tr>
+<tr><td><b>D23</b><br>R10</td><td><b>不写旧名兼容</b>：新代码不认 <code>&lt;hash8&gt;-&lt;pid&gt;-&lt;rand6&gt;</code> 与 <code>.deleting-*</code>，也不写兼容清理；R 盘存量由用户人工清（含受保护 ACL，要用管理员 shell）</td><td>无落地代码</td></tr>
+<tr><td><b>D24</b><br>R10</td><td><b>判活保守与删除健壮性</b>：<code>_pid_alive</code> 只把「pid 不存在」判死，查不动判活；Windows 核属主标记里的创建时间防 pid 复用，POSIX 不核；单条目删不掉只跳过，回调只处理 <code>os.unlink</code>/<code>os.rmdir</code>，不对链接清只读</td><td>承接交接报告评审发现 R1/R2/R3/R5/R6/R7</td></tr>
 </table>
 
 <h2><span class="no">§04</span>实施步骤</h2>
-<p>六步对应伴随 task YAML 的 <code>s1-rule</code>…<code>s6-git-relocate</code>；每步 done 的条件即下表验收判据。</p>
+<p>步骤对应伴随 task YAML 的 <code>s1-rule</code>…<code>s6-git-relocate</code> 与 R10 改线后的 <code>s7-fixed-dir</code>、<code>s8-guard-docs</code>、<code>s9-s6-review-findings</code>；s1–s3 的异步实现由 s7 取代。每步 done 的条件即下表验收判据，s4-verify 要等 s7–s8 做完再验。</p>
 <table>
 <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
-<tr><td><code>s1-rule</code></td><td>候选选择函数：按 hash8 分组、mtime 倒序，既存根留最新 2 个（当前运行根清扫之后才创建、预先占 1 个名额，合计保留 3 根）；删除候选 =（既存根名次 &gt; 2 <b>且</b> 名次淘汰须龄 ≥1h 宽限，<b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；跳过活 pid 与形制不匹配条目；识别 <code>.deleting-&lt;pid&gt;</code> 占坑残骸（D5）。只挑名单，不同步删</td><td>tmp 目录确定性用例：前 2 名且未满 12h 保留 / 第 3 名满 1h 才入选 / 未满 1h 不动 / 前 2 名满 12h 也入选 / pid 活必跳过 / 非形制不碰 / 占坑名残骸入选 / 同组保留总数（含即将创建的当前根）= 3</td></tr>
-<tr><td><code>s2-async</code></td><td>自举接入选名单：逐个改名占坑（失败跳过）→ spawn 独立后台进程（Windows <code>DETACHED_PROCESS</code> + 新进程组，POSIX <code>start_new_session</code>），worker 删除时对只读文件/目录先清只读属性再重试；不写日志</td><td>自举不等删除（实测自举耗时不增）；只读探针根被后台删干净；占坑后目录最终消失；spawn/改名失败不影响本轮测试</td></tr>
-<tr><td><code>s3-guard</code></td><td>更新 <code>tests/unit/test_tmp_bootstrap.py</code> 守阵与模块头「测试计划」清单；回写坑档 <code>tmpdir</code>（诊断/处置改新判据，注明旧 <code>ignore_errors</code> 静默失败根因）</td><td>新老守阵全绿；坑档与新判据一致；<code>test.ascii</code> 不新增非 ASCII 符号</td></tr>
-<tr><td><code>s4-verify</code></td><td>真机验收（本机 R 盘）：跑一轮后观察 base 目录，等后台删除完成再核对配额；确认覆盖率闸与退出码不受影响</td><td>每个 clone 只剩最近 3 个根（含运行中根）；不再出现永久保留的只读残骸；<code>test.full</code> 覆盖率/退出码不回归</td></tr>
+<tr><td><code>s1-rule</code></td><td>候选选择函数：按 hash8 分组、mtime 倒序，既存根留最新 2 个（当前运行根清扫之后才创建、预先占 1 个名额，合计保留 3 根）；删除候选 =（既存根名次 &gt; 2 <b>且</b> 名次淘汰须龄 ≥1h 宽限，<b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；跳过活 pid 与形制不匹配条目；识别 <code>.deleting-&lt;pid&gt;</code> 占坑残骸（D5）。只挑名单，不同步删</td><td>tmp 目录确定性用例：前 2 名且未满 12h 保留 / 第 3 名满 1h 才入选 / 未满 1h 不动 / 前 2 名满 12h 也入选 / pid 活必跳过 / 非形制不碰 / 占坑名残骸入选 / 同组保留总数（含即将创建的当前根）= 3；<b>R10</b>：本步的选名单实现由 s7-fixed-dir 取代</td></tr>
+<tr><td><code>s2-async</code></td><td>自举接入选名单：逐个改名占坑（失败跳过）→ spawn 独立后台进程（Windows <code>DETACHED_PROCESS</code> + 新进程组，POSIX <code>start_new_session</code>），worker 删除时对只读文件/目录先清只读属性再重试；不写日志</td><td>自举不等删除（实测自举耗时不增）；只读探针根被后台删干净；占坑后目录最终消失；spawn/改名失败不影响本轮测试；<b>R10</b>：本步的异步实现由 s7-fixed-dir 取代</td></tr>
+<tr><td><code>s3-guard</code></td><td>更新 <code>tests/unit/test_tmp_bootstrap.py</code> 守阵与模块头「测试计划」清单；回写坑档 <code>tmpdir</code>（诊断/处置改新判据，注明旧 <code>ignore_errors</code> 静默失败根因）</td><td>新老守阵全绿；坑档与新判据一致；<code>test.ascii</code> 不新增非 ASCII 符号；<b>R10</b>：守阵随 s7 重写，清单在 s8 同步</td></tr>
+<tr><td><code>s4-verify</code></td><td>真机验收（本机 R 盘，s7–s8 之后重做）：按 §08.5 五条逐项验——固定目录成立并记录自举耗时、不再新增旧名条目、被占即拒与排障参数、清空途中被杀后的恢复、覆盖率闸与退出码</td><td>§08.5 五条全成立；<code>test.full</code> 覆盖率/退出码不回归</td></tr>
 <tr><td><code>s5-corpus-rewrite</code></td><td>落地 D8/D9：<code>pitfall_index</code> 索引与 misses 落点外置口；<code>test_kb_pit_find.py</code>(6 例) + <code>test_kb_pit_index.py</code>(1 例 <code>test_full_rebuild_under_two_seconds</code>) 只读用例改直读真仓 <code>_data</code>；<code>test_kb_pit_tags.py</code> 2 个 apply 写用例改合成小语料写盘 + 真仓只读断言；删整份复制夹具</td><td>真仓 <code>_data</code> 测试期间全文件字节不变（守阵钉住，含 <code>_misses.jsonl</code>）；全量一轮不再复制语料（每轮少约 7.9 千文件）；7 个只读用例（find 6 + index 1）0 复制文件且 grep 无 <code>copytree(REAL_DATA</code> / <code>_real_repo</code> 残留；apply 写用例用合成语料全绿</td></tr>
 <tr><td><code>s6-git-relocate</code></td><td>落地 D6/D7：两份 git 备份测试迁入 <code>.commands/git/scripts/</code>（纯 unittest，不依赖 tests/conftest），删 clone/fetch 与第二仓恢复流程、改读裸库 ref/对象断言；从 <code>tests/unit/</code> 与 <code>_tmp_bootstrap</code> 文档清单移除</td><td><code>pytest tests</code> 收集面不含这两份；全量一轮不再出现这批 git 子进程（插桩计数对比 801）；改 <code>.commands/git/**</code> 时 <code>test.pkg.scoped</code> 能收到包内测试且全绿</td></tr>
+<tr><td><code>s7-fixed-dir</code><br>R10</td><td>落地 D19–D24：<code>tests/unit/_tmp_bootstrap.py</code> 删掉异步回收整套（选名单、占坑改名、worker、脱离参数），换成固定目录接管（建目录与属主标记 / 属主活着拒绝 / 属主已死改名暂存、新建目录、同步清空 / 改名被拒拒绝）；<code>_pid_alive</code> 改保守；排障参数 <code>--aq-tmp-dir</code> 注册与校验；旧形制条目不碰</td><td>不带排障参数时实例根恒为 <code>&lt;base&gt;/&lt;hash8&gt;/</code>，上一轮残留被清空重建；属主活着或改名被拒时 rc=3 并打印属主；排障参数合法时生效、非法或被占时拒绝启动；继承自举值的子进程不重新接管</td></tr>
+<tr><td><code>s8-guard-docs</code><br>R10</td><td>守阵重写并同步模块头「测试计划」清单（守什么见 §08.4）；坑档 <code>tmpdir</code> 回写新判据（固定目录、被占即拒、排障参数仅排障用、属主标记）；新坑 2 份（脱离进程死于宿主 Job 收尾；Python 3.13 <code>mkdir(0o700)</code> 受保护 ACL 与提权错配）；<code>.commands/test/scripts/linux_ci.py</code> 三处注释同步</td><td>守阵全绿、清单逐名一致；<code>kb.pit check</code> 通过；<code>test.ascii</code> 不新增非 ASCII 符号；Linux testbed 相关用例全绿</td></tr>
+<tr><td><code>s9-s6-review-findings</code><br>R10</td><td>s6 批次的评审轮收口（前任 2026-12-19 10:25 开轮后没走收轮，发现留在评审台账里）：台账 F1–F12 逐条修，全在两份 git 备份测试里——身份不闭包 2 条、测试缺口 6 处（<code>--keep</code> 接线、<code>reclaim_bank</code> 失败分支、<code>verify_bundle</code> 失败分支、库不可达降级、畸形批输出、tags 与 reflog 闭包）、测试计划清单脱离守阵扫描面 1 处守阵退化、文件末尾换行等 nit；与交接报告发现 T4、T6–T14 重合的合并写。s5 的报告发现 T1、T2 直修（T1 真仓守阵改模块级窄窗并补报错文案，T2 恢复全量 17 条并断言条数）。范围外只入池不修：T3（<code>backup.py</code> POSIX 分支从此无 CI 执行面）、<code>test_relocate_parallel_gold</code> 两条 Linux 红——入池需用户确认</td><td>评审台账里这两份文件的发现零存活 actionable（nit 留痕除外）；git 包内 34 例与坑档三文件全绿</td></tr>
 </table>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
-<p>无未决项：四轮 grilling 已把分歧全部拍板（D1–D10 见 §06）。实施中若发现新分歧再回填本节。</p>
+<p>D1–D10 无未决项：四轮 grilling 已把分歧全部拍板（§06）。实施中若发现新分歧再回填本节。</p>
+<p><b>R10 路线是用户 2026-12-19 拍板的</b>，要点：每个 clone 只留 1 个，clone 定好固定的目录、直接覆盖，每个 clone 只动自己的目录；加一个参数指定目录兜底，仅用于排障，目录只能放到 base 下，同目录下被占直接拒绝；不用兼容逻辑，存量自己清。对应 D19–D23。</p>
+<p><b>以下是接手会话按这些拍板拟的细则，请过目</b>，有异议回填这里：</p>
+<ol>
+  <li>排障参数是命令行参数 <code>--aq-tmp-dir</code>，不是环境变量（D4 明文不加环境变量开关）；值只认 <code>&lt;自己的 hash8&gt;.&lt;后缀&gt;</code> 一种形态，即 base 的直接一级子目录、点号分隔——落不到 base 之外，不会与旧名 <code>&lt;hash8&gt;-&lt;pid&gt;-&lt;rand6&gt;</code> 混淆，也动不到别的 clone 的目录。</li>
+  <li>属主已死时的接管用「先把目录改名到 <code>&lt;hash8&gt;.old-&lt;pid&gt;</code>」做原子抢占，再新建目录、同步清空改名走的那份；改名被拒按被占拒绝，不降级成原地清空。</li>
+  <li>同步清空不设小预算，只有 60 秒安全阀（超了带着残留继续跑）。</li>
+  <li>判活在 POSIX 不核进程创建时间，pid 活着就拒绝。误判方向只能是多拒绝，不能是多删。</li>
+</ol>
+<p><b>执行时仍要用户显式点头的项</b>，逐项确认，不随计划落盘自动生效：</p>
+<ol>
+  <li><b>入池 3 件</b>：T3（<code>backup.py</code> 的 POSIX 分支从此没有任何平台的执行面）、<code>tests/unit/test_relocate_parallel_gold.py</code> 两条 Linux 红、包内自测「## 测试计划」清单的存量漂移（守卫扩到包内后登记了 16 个文件的豁免，回填不在本计划范围）。范围外，只入池不修。</li>
+  <li><b>新建坑档 2 份</b>（s8），执行前逐项确认。</li>
+  <li><b>D9 实现侧评审</b>要读 <code>.agents/skills/memory-bank/scripts/</code> 下的 <code>pitfall_find.py</code> 与 <code>pitfall_index.py</code>，属禁读面，需用户解禁；不解禁则这一面维持未评审并记档。</li>
+</ol>
 
 <h2><span class="no">§06</span>拍板记录</h2>
 <table>
 <tr><th>编号</th><th>结论</th><th>日期</th></tr>
-<tr><td><b>D1</b></td><td>配额 = 每 clone 保留最近 3 个根（含当前运行根；清扫时当前根尚未创建，既存根只留最近 2 个），组内按目录 mtime 倒序</td><td>2026-12-19<br>R3 修订</td></tr>
-<tr><td><b>D2</b></td><td>候选 =（同组既存根名次 &gt; 2 <b>且</b> 龄 ≥1h 宽限，<b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；活 pid 与形制不匹配不碰</td><td>2026-12-19<br>R1 修订 · R3 修订 · R5 修订</td></tr>
-<tr><td><b>D3</b></td><td>删除一律异步：改名占坑后再 spawn 独立后台删除进程；worker 清只读属性重试</td><td>2026-12-19</td></tr>
-<tr><td><b>D4</b></td><td>不写日志、不加手动入口/开关/水位护栏；自动清理，不增加任何人工或 agent 负担</td><td>2026-12-19</td></tr>
-<tr><td><b>D5</b></td><td>占坑残骸 <code>.deleting-&lt;pid&gt;</code> 在 claim pid 死且龄 ≥12h 时同规则回收</td><td>2026-12-19</td></tr>
+<tr><td><b>D1</b></td><td>配额 = 每 clone 保留最近 3 个根（含当前运行根；清扫时当前根尚未创建，既存根只留最近 2 个），组内按目录 mtime 倒序。<b>R10 修订</b>：改为每 clone 一个固定目录、只留 1 份（D19）</td><td>2026-12-19<br>R3 修订 · R10 修订</td></tr>
+<tr><td><b>D2</b></td><td>候选 =（同组既存根名次 &gt; 2 <b>且</b> 龄 ≥1h 宽限，<b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；活 pid 与形制不匹配不碰。<b>R10 修订</b>：名次、宽限、年龄规则作废，只剩「属主活着不动」（D19/D21）</td><td>2026-12-19<br>R1 修订 · R3 修订 · R5 修订 · R10 修订</td></tr>
+<tr><td><b>D3</b></td><td>删除一律异步：改名占坑后再 spawn 独立后台删除进程；worker 清只读属性重试。<b>R10 修订</b>：删除改为自举时进程内同步清空，不再有后台 worker（D20）；R7 拟的异步修补整组撤销</td><td>2026-12-19<br>R7 修订 · R10 修订</td></tr>
+<tr><td><b>D4</b></td><td>不写日志、不加手动入口/开关/水位护栏；自动清理，不增加任何人工或 agent 负担。<b>R10 修订</b>：只为排障开一个命令行参数指定目录（D22）</td><td>2026-12-19<br>R10 修订</td></tr>
+<tr><td><b>D5</b></td><td>占坑残骸 <code>.deleting-&lt;pid&gt;</code> 在 claim pid 死且龄 ≥12h 时同规则回收。<b>R10 修订</b>：不再占坑改名，占坑残骸规则作废（D20）</td><td>2026-12-19<br>R7 修订 · R10 作废</td></tr>
 <tr><td><b>D6</b></td><td>git 备份测试归位命令包 <code>.commands/git/scripts/</code>（纯 unittest，随包改动触发），移出 auto-qb tests/unit 与文档清单</td><td>2026-12-19</td></tr>
 <tr><td><b>D7</b></td><td>git 备份测试推翻改写：只留临时源仓+裸库、直接读裸库断言，不再 clone/fetch 建第二仓；撤掉“真恢复流程”判据</td><td>2026-12-19</td></tr>
 <tr><td><b>D8</b></td><td>语料复制用例推翻改写：只读直读真仓、0 复制；写盘用例改合成小语料 + 真仓只读不变量断言</td><td>2026-12-19</td></tr>
 <tr><td><b>D9</b></td><td><code>pitfall_index</code> 索引与零命中落盘落点可外置（显式参数/环境变量），补守阵防写穿真仓</td><td>2026-12-19</td></tr>
 <tr><td><b>D10</b></td><td>两件改写并入本计划新增 <code>s5-corpus-rewrite</code>/<code>s6-git-relocate</code></td><td>2026-12-19</td></tr>
+<tr><td><b>D11–D18</b></td><td>R7 拟定的异步修补（脱离标志、降级判定、会话尾等待、worker 截止、限量、占坑名、环境瘦身等），未实施</td><td>2026-12-19<br>R10 撤销</td></tr>
+<tr><td><b>D19</b></td><td>每 clone 一个固定目录 <code>&lt;base&gt;/&lt;hash8&gt;/</code> 即实例根，只留 1 份；属主已死就清空接管。原配额 3 份与名次、宽限、年龄、占坑规则作废</td><td>2026-12-19<br>用户拍板</td></tr>
+<tr><td><b>D20</b></td><td>删除改为自举时进程内同步清空：先改名到 <code>&lt;hash8&gt;.old-&lt;pid&gt;</code> 做原子抢占，再新建目录、清空暂存；60 秒安全阀。不再有后台 worker、占坑改名与残骸</td><td>2026-12-19<br>用户拍板路线 · 细则拟定</td></tr>
+<tr><td><b>D21</b></td><td>固定目录被活属主占着直接拒绝（rc=3，打印属主），不退下一候选根、不共用；改名被拒同样拒绝</td><td>2026-12-19<br>用户拍板</td></tr>
+<tr><td><b>D22</b></td><td>排障参数 <code>--aq-tmp-dir=&lt;自己的 hash8&gt;.&lt;后缀&gt;</code>：仅排障用，只许 base 下这一种形态，指定的目录被占同样拒绝</td><td>2026-12-19<br>用户拍板 · 细则拟定</td></tr>
+<tr><td><b>D23</b></td><td>不写旧名兼容逻辑；R 盘旧形制条目由用户人工清（含受保护 ACL，要用管理员 shell）</td><td>2026-12-19<br>用户拍板</td></tr>
+<tr><td><b>D24</b></td><td>判活保守（只把 pid 不存在判死，Windows 核创建时间）；删不净不连坐</td><td>2026-12-19<br>细则拟定</td></tr>
 </table>
 
 <h2><span class="no">§07</span>风险与对策</h2>
 <table>
 <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
-<tr><td>worker 被强杀连坐</td><td>pytest 超时 <code>taskkill /T</code> 整棵杀；改名为 <code>.deleting-&lt;pid&gt;</code> 后目录留下</td><td>D5：占坑残骸在 claim pid 死且龄 ≥12h 后回收（worker 落盘删除会刷新目录 mtime，12h 从最后一次删除起算，不是下轮即清）；本轮测试结果不受影响</td></tr>
+<tr><td>会话被强杀留下残留（R10 改写）</td><td>pytest 超时或被杀，固定目录里的文件留在原地；清空途中被杀还会留下 <code>.old-&lt;pid&gt;</code> 暂存</td><td>下一次接管时同步清空（属主已死）；本轮测试结果不受影响</td></tr>
 <tr><td>多 clone 同抢一个候选</td><td>两个自举同时选中同一旧根</td><td>改名占坑即原子抢占，抢不到就跳过；删的是死根，幂等收敛</td></tr>
 <tr><td>误删活根</td><td>别 clone 正在跑的根</td><td>候选硬条件 pid 已死（活根永不入选；当前运行根在清扫之后才创建，不参与本次候选）</td></tr>
 <tr><td>磁盘水位超限</td><td>每 clone 3 个大根最坏 ≈4.4 GB，超 R 盘现余 2.8 GB</td><td>用户已手清且决定不加护栏（D4）；常态由 keep3 与 12h 双上限压住，真撞满再议</td></tr>
@@ -163,7 +195,83 @@
 <tr><td>索引/落盘外置口弄错写穿真仓</td><td>只读用例误把 <code>_index.db</code> 或 <code>_misses.jsonl</code> 写到真仓 <code>_data</code></td><td>D9：默认空不生效；守阵钉“测试跑完真仓 <code>_data</code> 全部文件清单与字节不变（含 <code>_misses.jsonl</code>）且无 <code>.db</code>”</td></tr>
 <tr><td>git 备份测试搬家后不触发</td><td>移出 tests/unit 后没有入口收集到</td><td><code>test.pkg.scoped</code> 按 <code>.commands/git/scripts/test_*.py</code> 收集；搬完在包内跑一遍验收</td></tr>
 <tr><td>恢复演练判据被撤掉</td><td>D7 不再建 clone/fetch 演练真恢复</td><td>用户拍板推翻（26-12-14-2136 batch2b 该条）；风险记档，后续若需要恢复演练另立</td></tr>
+<tr><td>自举变慢（R10）</td><td>全量之后的那一次自举要同步删上一轮的残留；实测 R 盘 1.08 万条目 1.21 秒，全量根量级估 1–2 秒</td><td>用户拍板接受；只留 1 份所以删除量有界；安全阀 60 秒</td></tr>
+<tr><td>同 clone 重叠会话被拒（R10）</td><td>直接 shell 或 IDE 在同一 clone 上重叠跑 pytest</td><td>第二个会话 rc=3 并打印属主；要并行就用排障参数另指目录；经 <code>commands run</code> 的会话被宿主全局队列串行化，不受影响</td></tr>
+<tr><td>调试留存变少（R10）</td><td>只留最近 1 轮的临时文件</td><td>用户拍板接受</td></tr>
+<tr><td>排障参数被当常态用（R10）</td><td>参数指向的目录会多占一份盘</td><td>形态限死（base 直接一级子目录、自己的 hash8 前缀）、同样只留 1 份、被占即拒；坑档写明仅排障用</td></tr>
+<tr><td>改名暂存被拒（R10）</td><td>上一轮泄漏的进程还占着目录里的文件，或权限不足</td><td>按被占拒绝并提示：结束占用进程，或用排障参数另指目录；不降级成原地清空</td></tr>
+<tr><td>非提权会话清不掉提权建的 basetemp（R10）</td><td>提权 pytest 建的 <code>pytest-N</code> 带受保护 ACL（只授权 OWNER RIGHTS / SYSTEM / Administrators），非提权进程拒绝访问</td><td>D24：只跳过该子树，其余照删；提权会话（<code>commands run</code> 常态路径）下一次接管删净；手工清理要用管理员 shell；记进坑档。不预建目录、不改 ACL（见 §08.3 第 8 条）</td></tr>
+<tr><td>新旧条目共存（R10）</td><td>R 盘上旧形制条目新代码不碰，其它 clone 合入前还在按旧名新增</td><td>用户拍板人工清；没清之前只占盘，不影响新代码</td></tr>
+<tr><td>pid 复用（R10）</td><td>属主 pid 被别的进程复用</td><td>属主标记记了进程创建时间，Windows 精确核对；POSIX 复用是暂态，pid 的现任主人退出后自然放行</td></tr>
 </table>
+
+<h2><span class="no">§08</span>接手修补与改线(R7 → R10)</h2>
+<p>本节回答: 原设计哪条在真机上不成立、为什么、最后怎么补。证据与实验细节不在这里重复，见交接报告 <code>memory-bank/reports/26-12-19-1920-report-test-tmp-root-reap.html</code>。</p>
+<p><b>改线经过。</b>R7 按原设计意图拟了异步修补（D11–D18：让 worker 真脱离宿主作业，脱离不了就降级），要改宿主执行器、重启共享守护进程。用户 2026-12-19 提出更简单的路线并拍板：每 clone 一个固定目录、自举时同步覆盖、只留 1 份。删除一变成同步就没有 worker，「worker 活不过宿主作业收尾」这个问题整个不存在，R7 那组连同改引擎的那一步整组撤销，一行代码没写。</p>
+
+<h3>§08.1 原设计意图对账</h3>
+<table>
+<tr><th>原决策</th><th>它要保证什么</th><th>真机结论</th><th>修补（R10）</th></tr>
+<tr><td><b>D1</b> 每 clone 留最近 3 根</td><td>配额即时生效</td><td class="wr">规则成立，但残骸不占名次，盘上的坑只增不减</td><td>改为固定目录留 1，属主已死就清空（D19）</td></tr>
+<tr><td><b>D2</b> 名次 1h 宽限 + 12h，pid 死才删</td><td>不误删活根</td><td class="wr">规则成立；判活有两处漏洞（查不动判死、pid 复用判活）</td><td>名次与年龄规则作废；判活保守，加属主标记核对创建时间（D19/D24）</td></tr>
+<tr><td><b>D3</b> 算名单 → 占坑 → spawn 脱离进程</td><td>测试不等删除，无人值守</td><td class="bad">不成立：worker 随宿主作业收尾被杀，几乎没删过东西</td><td>同步清空取代 worker（D20）；代价是自举多 1–2 秒</td></tr>
+<tr><td><b>D4</b> 不写日志、无开关、无手动</td><td>零负担</td><td class="good">成立</td><td>只为排障开一个命令行参数（D22）</td></tr>
+<tr><td><b>D5</b> 残骸 12h 后回收</td><td>兜 worker 偶尔被强杀</td><td class="wr">成了唯一在跑的消化路径，且每重认领一次名上叠一节</td><td>不再占坑改名，规则作废（D20）</td></tr>
+<tr><td><b>D6/D7</b> git 测试归位</td><td>收集面瘦身</td><td class="wr">已落地；流程欠一次形式评审</td><td>s9</td></tr>
+<tr><td><b>D8/D9</b> 语料直读</td><td>文件数瘦身</td><td class="wr">已落地；实现在 skill 脚本里，未评审</td><td>s9；实现侧见 §05</td></tr>
+<tr><td><b>D10</b> 两件并入本计划</td><td>同主题收口</td><td class="good">成立</td><td>不动</td></tr>
+</table>
+<p class="aside">s5/s6 两批的简单评审共留 5 条 minor 与 9 条 nit（报告编号 T1–T14）；前任给 s6 开的评审轮另留 12 条，全在两份 git 备份测试里。处置见 s9。原计划没料到的三件事里，提权与非提权的目录权限错配仍在（§08.3 第 8 条）；pid 复用由属主标记解决；占坑名叠加随占坑改名消失。</p>
+
+<h3>§08.2 主因与取舍</h3>
+<p><b>主因一句话。</b><code>commands run</code> 把每个作业的整棵进程树装进 Windows Job Object，根进程一退就清掉残留子孙；<code>DETACHED_PROCESS</code> 与新进程组只管控制台，挡不住 Job 成员资格沿进程树继承。所以 worker 在 pytest 退出后约 0.4 秒被终止，而它启动到能干活要 1 秒多；改名占坑是同步做完的，于是「占了坑、没删掉」。删除逻辑本身没问题：同一个调用在 pytest 进程内 0.011 秒删净一个真实残骸。</p>
+<table>
+<tr><th>修法</th><th>与原设计意图的关系</th><th>取舍</th></tr>
+<tr><td>R7：宿主 Job 开 <code>BREAKAWAY_OK</code> + worker 带脱离标志，脱离不了降级</td><td>保住 D3 的异步，但要改引擎、重启共享守护进程，真实宿主 Job 上没有实测过</td><td class="bad">R10 撤销，未实施</td></tr>
+<tr><td>只做会话尾限时等 worker</td><td>改 D3：测试要等；每会话只有几秒，清不动存量</td><td class="bad">不采用</td></tr>
+<tr><td>R10：固定目录 + 留 1 + 自举时进程内同步清空</td><td>改 D3（同步）、改 D1（留 1）；没有 worker，引擎一行不动；每轮只删上一轮那一份，删除量有界</td><td class="good">用户拍板采用</td></tr>
+</table>
+<p><b>为什么留 1 才能让同步划得来。</b>每轮自举要删的只有上一轮留下的那一份。实测（进程内同步删，含只读文件）：R 盘 1.08 万条目 1.21 秒，C 盘用户 TEMP 2.71 秒。现在一轮全量根的条目数没有干净实测，按 R7 之前约 2.9 万条目、减掉已移除的语料复制与 git 测试推算，是 1–2 万条目量级，也就是全量之后的那一次自举多等 1–2 秒；定向小运行留下的只有几十到几百条目，几十毫秒。</p>
+
+<h3>§08.3 设计（R10）</h3>
+<ol>
+  <li><b>目录与属主（D19）。</b>实例根固定为 <code>&lt;base&gt;/&lt;hash8&gt;/</code>（base 仍是 <code>R:\Temp\auto-qb-tests</code>，R 不可用照旧退 H 与系统 temp），<code>TMPDIR</code> 直接指向它，不再每轮新建 <code>&lt;hash8&gt;-&lt;pid&gt;-&lt;rand6&gt;</code>。目录里放属主标记（pid、进程创建时间、仓库、启动时间，与写重型锁的 owner 文件同形）。每个 clone 的会话只碰自己 hash8 开头的目录。</li>
+  <li><b>接管（D19/D20/D21）。</b>自举时三种结局。目录不存在：建目录、写标记。属主活着：<b>直接拒绝</b>，rc=3 并打印属主，提示排障参数。属主已死（标记缺失或读不懂也算）：先把目录改名到 <code>&lt;base&gt;/&lt;hash8&gt;.old-&lt;pid&gt;</code>，再新建目录、写标记，然后进程内同步清空改名走的那份。改名被拒（上一轮泄漏的进程还占着里面的文件，或权限不足）也按被占拒绝，不降级成原地清空。接管成功后顺手清掉自己名下的 <code>.old-*</code>（上次清到一半被杀留下的）。</li>
+  <li><b>为什么要先改名。</b>直接原地清空的话，两个同时自举的会话可能都读到「属主已死」，都清空、都写标记，变成共用一个目录，覆盖率数据互相覆盖。改名是一次原子的系统调用，只有一个会话能成功；失败的一方回来读到的是对方的活标记，于是拒绝。</li>
+  <li><b>同步清空（D20）。</b>进程内 <code>rmtree</code>，只读文件与目录先清只读属性再重试（沿用现有回调）。会话用的目录是新建的空目录，上一轮的残留（含覆盖率数据）随旧目录被改名带走，不存在上一轮数据混进这一轮的问题，所以不需要为 <code>cov*</code> 单独立规则。旧目录里全删。安全阀 60 秒，超了就带着残留继续跑，下一轮再清；不设更小的预算，预算太小会让残留滚雪球。</li>
+  <li><b>判活（D24）。</b><code>_pid_alive</code> 只把「pid 不存在」判死，查不动（权限不足等）一律判活——这条同时供写重型锁的僵尸判定使用，改保守后锁只会更不容易被误抢。Windows 再核属主标记里记的进程创建时间，对不上就是 pid 被复用，判死。POSIX 的 <code>/proc</code> 没有可靠的进程创建时间，不核，pid 活着就拒绝。误判方向只能是多拒绝，不能是多删。</li>
+  <li><b>排障参数（D22）。</b>pytest 命令行参数 <code>--aq-tmp-dir=&lt;自己的 hash8&gt;.&lt;后缀&gt;</code>，把本轮实例目录指到 base 下的另一个目录。值只认这一种形态：base 的直接一级子目录、点号分隔，所以既落不到 base 之外，也不会与旧名混淆，更动不到别的 clone 的目录；形态不对直接拒绝启动。指定的目录走同一套接管规则，被占同样拒绝。做成命令行参数而不是环境变量，因为 D4 明文不加环境变量开关；经 <code>commands run test.one -- … --aq-tmp-dir=…</code> 照常可传。仅排障用，坑档写明。</li>
+  <li><b>删除健壮性（D24）。</b>单个条目删不掉只跳过该条，同树其余照删；回调只处理 <code>os.unlink</code> / <code>os.rmdir</code> 两种，重试仍失败就吞掉，遇到链接条目不对它清只读。现有 <code>rmtree</code> 不会顺着 junction 删到外面（本机 scratch 实测）。</li>
+  <li><b>不专门处理的一件：受保护 ACL。</b>Python 3.13 在 Windows 上把 <code>mkdir(mode=0o700)</code> 写成只授权 OWNER RIGHTS / SYSTEM / Administrators 的受保护 DACL，pytest 给每个 <code>pytest-N</code> 都这么建；经 <code>commands run</code> 跑的 pytest 是提权的（产物所有者 <code>BUILTIN\Administrators</code>），于是非提权进程拒绝访问。预建 <code>pytest-of-&lt;user&gt;</code> 拦不住（<code>pytest-N</code> 才是带保护的那层）；在 conftest 里改 ACL 是跟 pytest 的隐私默认对着干。都不做。处置：D24 保证非提权会话只跳过这一子树，其余照删；提权会话（<code>commands run</code> 常态路径）下一次接管删净；手工清理要用管理员 shell；记进坑档。</li>
+  <li><b>存量（D23）。</b>新代码不认旧形制条目，也不写兼容清理。R 盘上现有的旧条目（2026-12-19 19:17 那次统计是 231 条）由用户人工清；其中有提权 pytest 建的受保护 basetemp，要用管理员 shell。其它 clone 的旧条目各自处理。</li>
+</ol>
+
+<h3>§08.4 守阵清单</h3>
+<p>回收相关守阵落在 <code>tests/unit/test_tmp_bootstrap.py</code>。现有 28 例里关于选名单、名次、宽限、占坑与 worker 的用例随实现删除或改写，用例名落地时登记进模块头「测试计划」清单，这里只列守什么。</p>
+<table>
+<tr><th>守什么</th><th>用例要点</th></tr>
+<tr><td>接管三分支</td><td>目录不存在则新建并写属主；属主活着则 rc=3 并打印属主信息；属主已死则改名暂存、新建目录、同步清空暂存</td></tr>
+<tr><td>原子抢占</td><td>两个接管者同时看到属主已死，只有一个拿到目录，另一个读到活属主而拒绝；改名被拒时拒绝而不是原地清空</td></tr>
+<tr><td>同步清空</td><td>改名走的旧目录全删，含 <code>cov*</code> 与只读文件、只读目录；新会话目录是空的，不含上一轮任何文件；安全阀到点停手且自举照常继续</td></tr>
+<tr><td>判活</td><td>EPERM 与拒绝访问判活；Windows 创建时间对不上判死；POSIX 不核创建时间</td></tr>
+<tr><td>排障参数</td><td>合法形态生效并走同一套接管规则；落在 base 之外、不是一级子目录、不带自己的 hash8 前缀，都拒绝启动；指定的目录被占同样拒绝</td></tr>
+<tr><td>暂存回收</td><td>上一次清到一半留下的 <code>.old-&lt;pid&gt;</code> 被下一次接管清掉</td></tr>
+<tr><td>删除健壮性</td><td>树里一个删不掉的条目不拦其余条目；回调收到 unlink/rmdir 以外的 func 不重试（现有 <code>test_retry_after_readonly_clears_flag_and_retries_func</code> 随之改写成传真 <code>os.unlink</code>，保留重试前两处只读位断言）；树内符号链接指向树外只读文件时树外文件 mode 不变</td></tr>
+<tr><td>幂等</td><td>继承自举值的子进程（xdist worker、嵌套 pytest）复用实例根，不重新接管</td></tr>
+<tr><td>不碰旧名与别人的目录</td><td>base 下的 <code>&lt;hash8&gt;-&lt;pid&gt;-&lt;rand6&gt;</code>、<code>.deleting-*</code> 与别的 hash8 开头的目录原样不动</td></tr>
+</table>
+
+<h3>§08.5 真机验收口径（s4-verify 重做）</h3>
+<ol>
+  <li><b>固定目录成立。</b>一轮会话结束后 <code>&lt;base&gt;/&lt;hash8&gt;/</code> 只剩这一轮的残留；下一次自举后目录被清空重建。记录两次自举耗时：一次在全量之后，一次在定向小运行之后。</li>
+  <li><b>不再新增旧名条目。</b>base 下不再出现新的 <code>&lt;hash8&gt;-&lt;pid&gt;-&lt;rand6&gt;</code> 与 <code>.deleting-*</code>。</li>
+  <li><b>被占即拒。</b>直接 shell 起一个长会话，再起一个同 clone 会话：第二个 rc=3 并打印属主。带排障参数指到另一个目录：能跑，且两个目录各留各的 1 份。</li>
+  <li><b>中断恢复。</b>清空途中杀掉会话，下一次自举照常接管并清掉暂存。</li>
+  <li><b>闸门不回归。</b><code>test.full</code> 的覆盖率闸与退出码照常。</li>
+</ol>
+
+<h3>§08.6 不在本次修补范围</h3>
+<p>沿原计划：换首选根、<code>R:\Temp</code> 其它零星残留、pytest keep=3。另有三件只记不修：<code>test_relocate_parallel_gold</code> 两条 Linux 红与 <code>backup.py</code> POSIX 分支无 CI 执行面，入池待用户确认；D9 实现侧（两份 skill 脚本）评审待用户解禁。前任档案 evidence 的三处漂移（s1 缺 1h 宽限、s1/s3 写 25 例实为 28 例、s6 写 docstring guard 15 例实为 6 例）不改机器区，收尾时用一条记账事件记更正。</p>
 
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
@@ -174,6 +282,11 @@
   <li><span class="tag">R4 · 26-12-19-0815</span> R4 修 HTML 结构(§03/§06 两处表补闭合标签, v.Nu 零 error)并同步 D8 计数为 find 6 + index 1(与 s5 一致)</li>
   <li><span class="tag">R5 · 26-12-19-0854</span> R5 评审返修(D2 加名次淘汰 1h 宽限, 防嵌套 pytest 共用根被提前清): 同步 s1-rule 判据文字</li>
   <li><span class="tag">R6 · 26-12-19-0901</span> R6 复评返修补齐 1h 宽限口径三处一致性(§01 摘要/§06 D2/§04 s1 验收)及坑档同步</li>
+  <li><span class="tag">R7 · 26-12-19-2022</span> R7 接手修补(用户指令「定完整修补计划, 要参照原设计意图」): 目标与 D1-D10 不变; 证实 D3 在真机不成立(worker 随 commands run 宿主作业收尾被杀, R 盘 221 个占坑残骸), 新增 D11-D18 与步骤 s7-engine-breakaway / s8-worker-hardening / s9-guard-docs / s10-s6-review-findings, s4-verify 改验收口径; 新增 §08(原设计意图对账、三条修法取舍、修补设计、守阵清单、真机验收口径、范围外三件); §05 列执行时需用户显式点头的 5 项; 闭合 §01 设计底线段一处未闭合的 p</li>
+  <li><span class="tag">R8 · 26-12-19-2055</span> R8 评审修订(r2 两面, 针对本计划 13 条: major 2 / minor 8 / nit 3, 全修): F13/F35 major —— 降级改按 worker 实际 Job 归属判定(带标志起得成不等于真脱离), 同步 D11、§07、§08.3、§08.4、§08.5 与引擎行为用例表述; F14/F16/F38 minor —— D17 写明限量不分 clone 组、存量约 28 轮、删不净的残骸由 worker 刷新 mtime 轮到队尾(防队首滞留), 存量验收改成逐轮可判定; F15 —— D5 的 12h 起算补条件; F39 —— s10 改为收口前任 r1 评审轮的台账 F1-F12; F36/F37/F40/F41/F42 —— 守阵清单补全(回调用例改写、预算内退出即返回、引擎行为只断言相对本用例 Job 的事实、cwd 写成不变量、链接条目不清只读); F17 —— 报告发现编号注明出处, 不与改版号混淆</li>
+  <li><span class="tag">R9 · 26-12-19-2056</span> R9 自查补齐(R8 修完自查, F13 口径余下四处): §03 D3 行注、§08.1 D4 行、§08.3 D12 条、§07 真实 Job 行统一为「按 Job 归属判真脱离还是降级」; §08.5 部署后探针加写子进程自报的 Job 归属</li>
+  <li><span class="tag">R10 · 26-12-19-2138</span> R10 用户拍板改线(固定目录 + 同步覆盖 + 留 1): 用户提出每 clone 只留 1 个、固定目录直接覆盖、只动自己的目录, 并定被占直接拒绝 / 排障参数仅排障用且目录只能放 base 下 / 不写兼容逻辑、存量人工清; D11-D18 整组撤销、未实施(连同改宿主执行器那一步), 新增 D19-D24 与步骤 s7-fixed-dir / s8-guard-docs / s9-s6-review-findings, s4-verify 验收改五条; §01/§03/§04/§06 对 D1-D5 标注 R10 修订或作废, §07 换成新路线的风险, §08 重写(改线经过、对账、取舍含同步删实测 1.08 万条目 1.21 秒、设计、守阵清单、验收); §05 记用户拍板要点与四条拟定细则</li>
+  <li><span class="tag">R11 · 26-12-19-2214</span> R11 自查修正(收批整理对照表时通读 R10): 接管是改名带走旧目录、新建空目录, 会话目录永远为空, 不存在上一轮覆盖率数据混入 —— 删去多余的「cov* 无条件先删净」规则(§03 D20 / §05 / §06 D20 / §08.3 / §08.4), 守阵同步改口; s7 验收补「不带排障参数时」; §05 入池候补由 2 件增为 3 件(包内自测测试计划清单存量漂移 16 文件, 守卫扩到包内后以豁免登记)</li>
 </ul>
 
 </div>
