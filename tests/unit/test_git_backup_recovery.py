@@ -11,6 +11,7 @@ backup ref 恢复 HEAD / 分支 / 已跟踪改动 / 未跟踪文件, 断言内�
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,12 +21,23 @@ _spec = importlib.util.spec_from_file_location("git_backup_recovery_impl", _SCRI
 backup = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(backup)
 
+# 身份走确定性 env (不依赖全局 git 配置): 后续 commit 也拿得到, 又不额外起 config 子进程。
+_GIT_IDENTITY_ENV = {
+    "GIT_AUTHOR_NAME": "tester",
+    "GIT_AUTHOR_EMAIL": "t@t.t",
+    "GIT_COMMITTER_NAME": "tester",
+    "GIT_COMMITTER_EMAIL": "t@t.t",
+}
+
 
 def _git(repo, *args, check=True):
+    env = os.environ.copy()
+    env.update(_GIT_IDENTITY_ENV)
     proc = subprocess.run(
         ["git", "-C", str(repo), *[str(a) for a in args]],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        env=env,
     )
     if check and proc.returncode != 0:
         msg = proc.stderr.decode("utf-8", "replace").strip()
@@ -39,9 +51,8 @@ def _text(repo, *args):
 
 def _init_repo(path, branch="main"):
     path.mkdir(parents=True, exist_ok=True)
+    # 身份由 _git 的确定性 env 注入; 分支名固定避免 init 后额外改分支。
     _git(path, "init", "-q", "-b", branch)
-    _git(path, "config", "user.email", "t@t.t")
-    _git(path, "config", "user.name", "tester")
     (path / "a.txt").write_text("base\n", encoding="utf-8")
     _git(path, "add", "a.txt")
     _git(path, "commit", "-qm", "base")
@@ -79,8 +90,6 @@ def _backup_and_restore_setup(tmp_path):
     clone = tmp_path / "clone"
     clone.mkdir()
     _git(clone, "init", "-q", "-b", "main")
-    _git(clone, "config", "user.email", "t@t.t")
-    _git(clone, "config", "user.name", "tester")
     _git(clone, "commit", "--allow-empty", "-qm", "seed")
     _git(clone, "fetch", str(bank), "+refs/backup/*:refs/backup/*")
 

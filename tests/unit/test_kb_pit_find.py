@@ -1,6 +1,7 @@
 """kb.find (U5) 的单元测试: 计划 26-12-04-0912 section 3.3 / section 04 find 行。
 
-真仓 `_data` 只读: 每次需要真仓时把字节复制到 tmp_path 再造索引, 不在真仓建 db。
+真仓 `_data` 只读: 会话级模板只建一次索引, 每个用例从模板硬链接 YAML + 复制 db 到 tmp,
+不在真仓建 db。判据是检索/输出形态, 不是 FTS 重建速度(重建计时归 test_kb_pit_index 的 perf 用例)。
 所有写操作 (索引 / _misses.jsonl) 一律落 tmp; 不起 git 子进程 (sidefx 只允许 node)。
 10 条真实现象句 -> 期望 id 的验收清单见 REAL_PHENOMENA, 覆盖全部 7 类。
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -105,17 +107,43 @@ def _make_repo(tmp_path: Path, entries: list[dict], tag_names: tuple[str, ...] =
     return tmp_path
 
 
-def _real_repo(tmp_path: Path) -> Path:
-    """Read the real 856-entry corpus, copy bytes into tmp, and index there (no real writes)."""
-    shutil.copytree(REAL_DATA, pi.data_dir_of(tmp_path), ignore=shutil.ignore_patterns("*index.db"))
+@pytest.fixture(scope="session")
+def _real_index_template(tmp_path_factory):
+    """会话级真仓索引模板: 856 条 YAML 只读复制一次 + 一次 FTS 建索引。"""
+    root = tmp_path_factory.mktemp("kb-pit-real-template")
+    shutil.copytree(REAL_DATA, pi.data_dir_of(root), ignore=shutil.ignore_patterns("*index.db"))
+    conn = pi.ensure_index(root, force=True)
+    conn.close()
+    return root
+
+
+def _real_repo(tmp_path: Path, template: Path) -> Path:
+    """从模板硬链接真仓 YAML + 独立复制 db; 每用例独立 tmp, 不重复建索引。"""
+    src = pi.data_dir_of(template)
+    dst = pi.data_dir_of(tmp_path)
+
+    def _link_yaml_copy_db(src_file, dst_file):
+        if Path(src_file).name == "_index.db":
+            shutil.copy2(src_file, dst_file)  # db 必须独立, 用例会改 meta / 写 misses
+        else:
+            os.link(src_file, dst_file)  # YAML 只读, 硬链接免 856 份内容复制
+
+    shutil.copytree(
+        src,
+        dst,
+        ignore=shutil.ignore_patterns("_misses.jsonl", "*index.db-wal", "*index.db-shm"),
+        copy_function=_link_yaml_copy_db,
+    )
+    # 模板里已建好的 db 单独拷(上面的 ignore 把它排除了)
+    shutil.copy2(src / "_index.db", dst / "_index.db")
     return tmp_path
 
 
 # --------------------------------------------------------------------------- retrieval quality
 
 
-def test_ten_real_phenomena_hit_expected_entries(tmp_path):
-    root = _real_repo(tmp_path)
+def test_ten_real_phenomena_hit_expected_entries(tmp_path, _real_index_template):
+    root = _real_repo(tmp_path, _real_index_template)
     covered: set[str] = set()
     with contextlib.closing(pi.ensure_index(root)) as conn:
         for class_name, sentence, expected in REAL_PHENOMENA:
@@ -130,8 +158,8 @@ def test_ten_real_phenomena_hit_expected_entries(tmp_path):
     assert covered == set(ps.CLASSES), covered
 
 
-def test_two_char_words_hit(tmp_path):
-    root = _real_repo(tmp_path)
+def test_two_char_words_hit(tmp_path, _real_index_template):
+    root = _real_repo(tmp_path, _real_index_template)
     with contextlib.closing(pi.ensure_index(root)) as conn:
         for word in ("卡片", "空隙"):
             result = pf.execute_find(root, word, class_name="web-ui", conn=conn)
@@ -142,8 +170,8 @@ def test_two_char_words_hit(tmp_path):
                                                      }, (word, [h.id for h in result.hits[:5]])
 
 
-def test_ascii_typo_tmpdri_hits(tmp_path):
-    root = _real_repo(tmp_path)
+def test_ascii_typo_tmpdri_hits(tmp_path, _real_index_template):
+    root = _real_repo(tmp_path, _real_index_template)
     with contextlib.closing(pi.ensure_index(root)) as conn:
         right = pf.execute_find(root, "tmpdir", class_name="testing", conn=conn)
         typo = pf.execute_find(root, "tmpdri", class_name="testing", conn=conn)
@@ -152,8 +180,8 @@ def test_ascii_typo_tmpdri_hits(tmp_path):
     assert "tmpdir" in {h.id for h in typo.hits}
 
 
-def test_wrong_class_falls_back_with_hint(tmp_path, capsys):
-    root = _real_repo(tmp_path)
+def test_wrong_class_falls_back_with_hint(tmp_path, capsys, _real_index_template):
+    root = _real_repo(tmp_path, _real_index_template)
     misses = pi.data_dir_of(root) / "_misses.jsonl"
     before = misses.read_text(encoding="utf-8") if misses.exists() else ""
     assert pf.main(["--root", str(root), "git", "psutil"]) == 0
@@ -196,8 +224,8 @@ def test_single_hit_prints_full_text(tmp_path, capsys):
         assert token in out, (token, out)
 
 
-def test_real_corpus_single_hit_prints_full_text(tmp_path, capsys):
-    root = _real_repo(tmp_path)
+def test_real_corpus_single_hit_prints_full_text(tmp_path, capsys, _real_index_template):
+    root = _real_repo(tmp_path, _real_index_template)
     assert pf.main(["--root", str(root), "ops", "通知太多 弹窗 告警疲劳"]) == 0
     out = capsys.readouterr().out
     assert "1 命中" in out and "alert-levels" in out, out
@@ -268,8 +296,8 @@ def test_zero_hit_message_reflects_miss_logged():
 # --------------------------------------------------------------------------- filters
 
 
-def test_classes_lists_seven_classes_and_856(tmp_path, capsys):
-    root = _real_repo(tmp_path)
+def test_classes_lists_seven_classes_and_856(tmp_path, capsys, _real_index_template):
+    root = _real_repo(tmp_path, _real_index_template)
     assert pf.main(["--root", str(root), "--classes"]) == 0
     out = capsys.readouterr().out
     lines = [line for line in out.splitlines() if line.startswith("  ")]

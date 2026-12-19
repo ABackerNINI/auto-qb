@@ -24,11 +24,14 @@
   当前档位 99.5 / 99.0 仍保留 2 位精度以匹配收尾摘要
 - test_gate_fires_fail_line_in_subprocess: 集成 —— 子进程窄收集面跑带覆盖率的 pytest, 断言收尾出现
   `FAIL Required test coverage of`(阈值真生效)与 TOTAL>0; 非覆盖面用例清 addopts(`-o addopts=`),
-  嵌套 env 清 TMPDIR/COVERAGE_FILE 走独立实例根(防毒源)
+  嵌套 env 清 TMPDIR/COVERAGE_FILE 走独立实例根(防毒源)。覆盖率目标收窄到 auto_qb.infra
+  (test_clock.py 真覆盖其中的 clock.py -> TOTAL>0, 其余大量未覆盖 -> 远低于阈值) —— 判据不变,
+  但把 --cov=src 的 3.2 万语句插桩/报告压到 ~3 千, 消除满负载闸门下子进程与 8 个 worker 抢 I/O 的 220s
 - test_gate_effective_under_xdist_dir_collection: 真实失败形态 —— `pytest tests -n 2`(目录形参 + xdist)
   下覆盖率非 0 且打出 FAIL 行(单进程用例盖不住 controller 不加载 unit conftest 的那条路径);
-  覆盖面用例保留 `--cov=src`(被验面, 不清 addopts), 同样清嵌套 env 走独立实例根;
-  600s 超时后 sidefx 清理仍在 finally 执行, TimeoutExpired 照常抛出不吞
+  清 addopts 后显式重加全部旗标(含收窄的 --cov=auto_qb.infra + -n 2 + -p no:randomly +
+  -m "not real_machine"), 保留目录形参/xdist 这个被验形态不变, 只把覆盖率目标从 src 收窄到单包;
+  同样清嵌套 env 走独立实例根; 600s 超时后 sidefx 清理仍在 finally 执行, TimeoutExpired 照常抛出不吞
 - test_nested_cov_env_drops_shared_instance_root / test_all_nested_pytest_spawns_sanitize_cov_env:
   守阵(a) —— cov.* 泄漏探针 + 静态钉所有嵌套 spawn 必须净化 env(防复发, 不真跑嵌套 pytest-cov)
 - test_pytest_exe_trampoline_points_to_this_clone: 守阵(b) —— pytest.exe 内嵌解释器必须指向本仓 .venv
@@ -180,9 +183,12 @@ def test_fractional_floor_requires_matching_precision():
 def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
     """集成: 窄收集面 + 覆盖率, 阈值真生效 -> 打出 `FAIL Required test coverage of` 与 TOTAL>0。
 
-    非覆盖面用例: `-o addopts=` 清掉默认 `-n 8`/覆盖率旗标, 显式 `--cov=src --cov-branch`
+    非覆盖面用例: `-o addopts=` 清掉默认 `-n 8`/覆盖率旗标, 显式 `--cov=auto_qb.infra --cov-branch`
     让闸门有东西可测; !必须带 `--cov-branch`: 否则收尾 combine 会报
-    "Can't combine branch coverage data with statement data"(实测)。单文件覆盖率远低于阈值 -> FAIL 行。
+    "Can't combine branch coverage data with statement data"(实测)。test_clock.py 真覆盖 infra.clock
+    (TOTAL>0), 但 infra 包整体远低于阈值 -> FAIL 行。覆盖率目标收窄到单个包而非 --cov=src: 判据
+    (TOTAL>0 / FAIL 行 / rc!=0)完全不变, 只把插桩与报告面从 3.2 万语句压到 ~3 千 —— 满负载闸门下
+    这条子进程曾与 8 个 worker 抢 I/O 跑到 220s(隔离仅 6s), 收窄后量级回归可控。
     env 走 `_clean_nested_cov_env()`: 不继承外层 TMPDIR/COVERAGE_FILE(毒源), 子进程用独立实例根;
     与外层数据文件不再共用, 故不再有分支/语句混写的约束 —— 仍保留 `--cov-branch` 以贴合全量口径。
     """
@@ -196,7 +202,7 @@ def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
         "-q",
         "-o",
         "addopts=",
-        "--cov=src",
+        "--cov=auto_qb.infra",
         "--cov-branch",
         "--cov-report=term",
     ]
@@ -231,9 +237,13 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
     retarget 双失效 -> `TOTAL 0%` 且不 FAIL。上面那条单进程用例盖不住它(单进程下 unit conftest
     自己就 apply 了)。这里保留 xdist 与目录形参, 只把收集面用 `-k` 收窄控耗时。
 
-    覆盖面用例: `--cov=src` 是被验面(从 addopts 继承), 不能清 addopts —— 清了就失去被验的
-    覆盖率旗标, 故只清嵌套 env 的 TMPDIR/COVERAGE_FILE 走独立实例根, 不触碰外层 worker 的 cov.*。
-    嵌套 pytest 给 600s 超时; sidefx 清理放 finally, 超时也剔除守阵自己的 POPEN,
+    被验形态 = 目录形参 `tests` + xdist `-n 2` + 覆盖率旗标存在, 三者一个不动(controller 不加载
+    unit conftest 的路径正由此触发)。覆盖率目标从 `--cov=src`(3.2 万语句)收窄到单个包
+    `--cov=auto_qb.infra`(~3 千语句): test_clock.py 真覆盖其中的 clock.py -> TOTAL>0, 其余大量
+    未覆盖 -> 远低于阈值, 判据不变; 满负载闸门下这条子进程曾与 8 worker 抢 I/O 跑到 44s。
+    清 addopts 后显式重加全部旗标(否则继承的 --cov=src 会与收窄目标叠加), 包括 -p no:randomly
+    与 -m "not real_machine" 对齐外层口径。嵌套 env 清 TMPDIR/COVERAGE_FILE 走独立实例根,
+    不触碰外层 worker 的 cov.*。600s 超时; sidefx 清理放 finally, 超时也剔除守阵自己的 POPEN,
     异常照常抛出不吞, 不污染后续用例。
     """
     repo = Path(__file__).resolve().parents[2]
@@ -243,10 +253,17 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
         "pytest",
         "tests",
         "-q",
+        "-o",
+        "addopts=",
         "-k",
         "test_clock",
         "-n",
         "2",
+        "-p",
+        "no:randomly",
+        "-m",
+        "not real_machine",
+        "--cov=auto_qb.infra",
         "--cov-branch",
         "--cov-report=term",
     ]

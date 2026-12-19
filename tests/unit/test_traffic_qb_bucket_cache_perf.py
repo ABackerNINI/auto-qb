@@ -119,9 +119,17 @@ x 系数, 系数与脉冲逐拍数字随实测一起打印。
   余量 10x 以上, 无跨机失真(issue §02)。相对化只作用于组图两线;
 - 26-11-19 去抖 / 26-11-28 抬线是废弃的绝对线历史, 作为记录保留, 不再作为选线依据;
 - 守阵 test_a4_calibration_stability: 桩侧钉夹逼/越界分支, 真脉冲两轮系数偏差 <=1.5x。
+
+语料提速(26-11-30): 组图两形态的 30 员史由会话级模板只生成一次, 每个计时用例拷文件 +
+浅拷贝 writer 续写(lines 独立); 省掉每例重造 2h/24h x 30 份天文件的 set-up 开销,
+端点计时口径与阈值不动。_SeriesWriter.write() 改为只追加未落盘行, 逐拍 beat 不再
+O(n^2) 重写整份天文件。
 """
+import copy
 import math
+import shutil
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -288,6 +296,48 @@ def _patch_clock(monkeypatch, start):
     return clk
 
 
+@pytest.fixture(scope="session")
+def _a4_group_histories(tmp_path_factory):
+    """组图两形态的 30 员史只生成一次; 每用例拷文件 + 浅拷贝 writer 续写。
+
+    基准计时口径是端点 payload 延迟, 不是语料生成; 史料生成在 set-up 且只做一次, 不改
+    被测路径。writer 的 lines 需独立列表, 否则逐拍 append 会污染模板/兄弟用例。
+    """
+    members = [f"{i:032x}" for i in range(30)]
+    active_root = tmp_path_factory.mktemp("a4-group-active")
+    idle_root = tmp_path_factory.mktemp("a4-group-idle")
+    active_writers, idle_writers = {}, {}
+    active_end = idle_end = None
+    for h in members:
+        key = "torrent:" + h
+        wa = _SeriesWriter(active_root, key, interval_s=_SI)
+        active_end = _gen_active(wa, _MIDNIGHT - 7200.0, 7200.0 - 2 * _SI)
+        active_writers[h] = wa
+        wi = _SeriesWriter(idle_root, key, interval_s=_SI)
+        idle_end = _gen_idle(wi, _MIDNIGHT - 3600.0, _DAY - 2 * _SI)
+        idle_writers[h] = wi
+    return SimpleNamespace(
+        members=members,
+        active_root=active_root,
+        idle_root=idle_root,
+        active_writers=active_writers,
+        idle_writers=idle_writers,
+        active_end=active_end,
+        idle_end=idle_end,
+    )
+
+
+def _resume_writers(base_writers, tmp_path):
+    """把模板 writer 的已落盘态续到本用例 tmp 树(独立 lines, 独立数据根)。"""
+    resumed = {}
+    for h, base in base_writers.items():
+        w = copy.copy(base)
+        w.lines = list(base.lines)
+        w._data_dir = str(tmp_path)
+        resumed[h] = w
+    return resumed
+
+
 def test_a4_bench_cold_and_warm_single_series_24h(tmp_path, monkeypatch):
     """A4 冷态(<1.5s 一次性)+ 温态 p95(<100ms): 24h 窗活跃流, 端点级实测。
     组点数按新契约推导: 窗内样本 57600 -> k=116 -> 组数 497(组点+空值点 <= 500)。"""
@@ -363,18 +413,19 @@ def test_a4_bench_idle_single_series_24h(tmp_path, monkeypatch):
     assert warm_p95 < line_s, f"空闲温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 {line_desc}"
 
 
-def test_a4_bench_group_m30_warm(tmp_path, monkeypatch):
+def test_a4_bench_group_m30_warm(tmp_path, monkeypatch, _a4_group_histories):
     """A4 组图 M=30 温态 p95(环境相对线, 活跃形态; 3 轮 x 40 拍 best-of-3;
     基准 150ms x 本机定标系数, 见模块 docstring「A4 环境相对化阈值」节)+
     冷态记录实测(豁免)。组点数按成员史实际时长/k 推导: 2h 史 = 4800 样本 ->
-    k=116 -> 43 桶(26-11-27 S1a 时间桶锚: 窗首跨界桶部分成员 +1)。"""
-    members = [f"{i:032x}" for i in range(30)]
-    writers = {}
-    t_end = None
-    for h in members:
-        w = _SeriesWriter(tmp_path, "torrent:" + h, interval_s=_SI)  # 块标称间隔须与栅格采样间隔同源
-        t_end = _gen_active(w, _MIDNIGHT - 7200.0, 7200.0 - 2 * _SI)
-        writers[h] = w
+    k=116 -> 43 桶(26-11-27 S1a 时间桶锚: 窗首跨界桶部分成员 +1)。
+
+    史料从会话级模板拷入, 不在计时用例里重造 30 员 x 2h 天文件。
+    """
+    hist = _a4_group_histories
+    members = hist.members
+    shutil.copytree(hist.active_root, tmp_path, dirs_exist_ok=True)
+    writers = _resume_writers(hist.active_writers, tmp_path)
+    t_end = hist.active_end
     api = _make_api(tmp_path, members=members)
     key_text = group_key_fingerprint(("bench", ("a.mkv", )))
     clk = _patch_clock(monkeypatch, t_end + 2.0)
@@ -408,19 +459,20 @@ def test_a4_bench_group_m30_warm(tmp_path, monkeypatch):
         assert warm_p95 < line_s, f"组图温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 {line_desc}"
 
 
-def test_a4_bench_group_m30_idle_warm(tmp_path, monkeypatch):
+def test_a4_bench_group_m30_idle_warm(tmp_path, monkeypatch, _a4_group_histories):
     """A4 组图 M=30 空闲形态温态(24h/员史, 旧面最劣形态)—— 环境相对线: 基准 250ms
     x 本机定标系数(标定机典型簇 97-114 的 >=2x, 覆盖实测压力尾 215.54; 26-11-28 抬 600
     是临时解堵, 已由 26-12-01 相对化取代, 见模块 docstring「A4 环境相对化阈值」节),
     温态 3 轮 x 40 拍 best-of-3(结构性去抖见「A4 温态断言 best-of-3 去抖」节);
-    冷态记录实测(豁免)+ 成员条目驻留账打印。"""
-    members = [f"{i:032x}" for i in range(30)]
-    writers = {}
-    t_end = None
-    for h in members:
-        w = _SeriesWriter(tmp_path, "torrent:" + h, interval_s=_SI)  # 块标称间隔须与栅格采样间隔同源
-        t_end = _gen_idle(w, _MIDNIGHT - 3600.0, _DAY - 2 * _SI)
-        writers[h] = w
+    冷态记录实测(豁免)+ 成员条目驻留账打印。
+
+    史料从会话级模板拷入, 不在计时用例里重造 30 员 x 24h 天文件。
+    """
+    hist = _a4_group_histories
+    members = hist.members
+    shutil.copytree(hist.idle_root, tmp_path, dirs_exist_ok=True)
+    writers = _resume_writers(hist.idle_writers, tmp_path)
+    t_end = hist.idle_end
     api = _make_api(tmp_path, members=members)
     key_text = group_key_fingerprint(("bench", ("a.mkv", )))
     clk = _patch_clock(monkeypatch, t_end + 2.0)
@@ -455,8 +507,11 @@ def test_a4_bench_group_m30_idle_warm(tmp_path, monkeypatch):
         assert warm_p95 < line_s, f"组图空闲温态 p95(best-of-3) {warm_p95 * 1000:.2f}ms 超 A4 {line_desc}"
 
 
-def test_a4_calibration_stability(tmp_path, monkeypatch):
-    """定标稳定性守阵: 桩侧钉夹逼/越界分支, 真脉冲(组图活跃同形 12 拍)两轮系数偏差 <=1.5x。"""
+def test_a4_calibration_stability(tmp_path, monkeypatch, _a4_group_histories):
+    """定标稳定性守阵: 桩侧钉夹逼/越界分支, 真脉冲(组图活跃同形 12 拍)两轮系数偏差 <=1.5x。
+
+    史料复用组图活跃模板, 只拷文件不重造。
+    """
     # 桩侧: 快机夹到 1.0, 慢机按中位线性放大, 极端慢机越界只打印不判
     fast, _, raw_fast, _ = _calibration_factor(lambda: 0.04, beats=6)
     assert fast == 1.0 and raw_fast < 1.0
@@ -468,13 +523,11 @@ def test_a4_calibration_stability(tmp_path, monkeypatch):
     assert again == slow and abs(raw_again - raw_slow) < 1e-9  # 同输入同系数(幂等)
 
     # 真脉冲: 组图活跃同形(2h/员史, 写天文件 + payload_group), 连续两轮比稳定性
-    members = [f"{i:032x}" for i in range(30)]
-    writers = {}
-    t_end = None
-    for h in members:
-        w = _SeriesWriter(tmp_path, "torrent:" + h, interval_s=_SI)
-        t_end = _gen_active(w, _MIDNIGHT - 7200.0, 7200.0 - 2 * _SI)
-        writers[h] = w
+    hist = _a4_group_histories
+    members = hist.members
+    shutil.copytree(hist.active_root, tmp_path, dirs_exist_ok=True)
+    writers = _resume_writers(hist.active_writers, tmp_path)
+    t_end = hist.active_end
     api = _make_api(tmp_path, members=members)
     key_text = group_key_fingerprint(("bench", ("a.mkv", )))
     clk = _patch_clock(monkeypatch, t_end + 2.0)

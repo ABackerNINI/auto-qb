@@ -27,7 +27,7 @@
 - test_recorder_cross_midnight_change_carry_plus_event: (obs_26/obs_27; rinit_6 复裁等价——初值死位, 首查两者同真值、之后恒被覆写 True)跨午夜硬切 + 值变更 = carry + 事件双行形态(observe 覆写 _bootstrapped 失守会每轮重 bootstrap 丢 carry 行)
 - test_recorder_empty_data_dir_disabled_and_cache_no_entry: (rinit_3/cinit_3)空 data_dir 整体禁用 —— observe 零操作零落盘, 读侧缓存不建条目
 - test_recorder_bad_byte_day_file_tolerated: (rdl_4/rdl_17)含坏字节天文件不炸重启去重(errors=replace 降级 + 坏行豁免, 末条有效事件照常读回)
-- test_recorder_guard_count_exact_threshold: (guard_7)护栏计数精确性 —— 恰 2000 条(阈值)静默, 第 2001 条才告警
+- test_recorder_guard_count_exact_threshold: (guard_7)护栏计数精确性 —— 恰阈值条静默, 第 阈值+1 条才告警(阈值注入小值提速)
 - test_events_for_window_boundary_events_at_t0_and_t1: (win_16/win_20)窗口端点 —— 恰在 t0 的事件只参与合成首事件不重复出段, 恰在 t1 的事件不进装配
 - test_events_for_window_adjacent_same_value_dedup_chain: (win_26, 防御面)同值去重游标推进 —— 窗内相邻同值事件(>=3 事件几何)只出一段
 - test_parse_inline_whitespace_valid_line: (parse_4)行内含空白(空格/制表)的合法手编行 —— int 容忍前导空白, split(None) 会把整行拆散丢弃
@@ -214,15 +214,19 @@ def test_recorder_dry_run_silent(tmp_path):
     assert not os.path.exists(os.path.join(str(tmp_path), "qb-traffic-v4", LIMITS_DIR_NAME))
 
 
-def test_recorder_patological_flip_guard(tmp_path):
+def test_recorder_patological_flip_guard(tmp_path, monkeypatch):
     """病态翻转护栏: 单天事件超阈值只告警照记(节流 1h), 数据不删"""
     data_dir = str(tmp_path)
     rec = SpeedLimitRecorder(data_dir)
     # 固定同一天内: 循环 ts+i(i 到阈值+30) 跨本地零点即把 _day_events 清零(按天护栏语义,
-    # 生产正确), 2000 阈值永不达 —— 2030s 跨度必须落在同一自然日(锚点见 _anchored_ts)。
+    # 生产正确), 阈值永不达 —— 跨度必须落在同一自然日(锚点见 _anchored_ts)。
     ts = _anchored_ts()
     date = v4_epoch_date_str(ts)
     from auto_qb.core import traffic_limits as tl
+    # 阈值在 _guard_count 里每次调用时动态读模块常量; 循环/断言都引用同一符号, 注入小值
+    # 保留「阈值静默 / +1 告警 / 照记」的边界语义, 但把 observe() 的真实 fsync 从 2000 次
+    # 压到个位数 —— 大循环只为跨过生产阈值, 与被测逻辑无关(测试提速, 不缩样本判据)。
+    monkeypatch.setattr(tl, "_LIMITS_DAILY_EVENT_WARN", 8)
 
     with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         for i in range(tl._LIMITS_DAILY_EVENT_WARN + 30):
@@ -240,10 +244,14 @@ def test_recorder_warn_first_fire_on_fresh_boot(tmp_path, monkeypatch):
     """
     from auto_qb.core import traffic_limits as tl
 
+    # 阈值动态读取, 注入小值保留边界语义(阈值静默 / +1 告警), 把场景 B 的真实 fsync
+    # 从 2000 次压到个位数(测试提速, 不缩样本判据)。
+    monkeypatch.setattr(tl, "_LIMITS_DAILY_EVENT_WARN", 8)
+
     # 构造期注入(S3 收敛: 不再经模块 time 名 patch stdlib): 模拟开机 2 分钟(monotonic < 3600)
     boot_clock = FakeClock(start=120.0)
     data_dir = str(tmp_path)
-    # 固定同一天内(场景 B 病态翻转循环 ts+i 跨零点即把 _day_events 清零, 2000 阈值永不达)
+    # 固定同一天内(场景 B 病态翻转循环 ts+i 跨零点即把 _day_events 清零, 阈值永不达)
     ts = _anchored_ts()  # 同一自然日内(_anchored_ts)
     with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         # 场景 A: 追加失败告警
@@ -701,14 +709,18 @@ def test_recorder_bad_byte_day_file_tolerated(tmp_path):
     assert len(lines) == 2  # 去重命中: 不追加(坏字节行原样留在文件里, 不删数据)
 
 
-def test_recorder_guard_count_exact_threshold(tmp_path):
-    """(guard_7)护栏计数精确性: 恰 2000 条(阈值)不告警, 第 2001 条才告警 —— 计数步长/
+def test_recorder_guard_count_exact_threshold(tmp_path, monkeypatch):
+    """(guard_7)护栏计数精确性: 恰阈值条不告警, 第 阈值+1 条才告警 —— 计数步长/
     按天重置/比较符的 off-by-one 都在此显形(此前池守阵只断言 any(), 撞不出步长变异)"""
     from auto_qb.core import traffic_limits as tl
 
+    # 阈值动态读取, 注入小值保留「恰阈值静默 / +1 告警」的 off-by-one 判据, 把真实
+    # fsync 从 2000 次压到个位数(测试提速, 不缩样本判据)。
+    monkeypatch.setattr(tl, "_LIMITS_DAILY_EVENT_WARN", 8)
+
     data_dir = str(tmp_path)
     rec = SpeedLimitRecorder(data_dir)
-    ts = _anchored_ts()  # 2001s 跨度落在同一自然日(锚点见 _anchored_ts)
+    ts = _anchored_ts()  # 阈值+1 秒跨度落在同一自然日(锚点见 _anchored_ts)
     with capture_logs("auto_qb.core.traffic_limits", level=logging.WARNING) as cap:
         for i in range(tl._LIMITS_DAILY_EVENT_WARN):
             rec.observe(_state(1024 + (i % 2), 2048), ts + i)

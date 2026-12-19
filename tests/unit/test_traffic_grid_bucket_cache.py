@@ -30,13 +30,15 @@ _SI = 2.0  # 仿真采样间隔缺省值(_SeriesWriter interval_s 缺省; A4 基
 class _SeriesWriter:
     """模拟采样器的天文件只追加写(逐记录推进; 块在跨天/重开时重立基线):
     记录型 r/z/n + 显式 dt_ms 链, 与真实写侧同构度以覆盖读侧路径为准(块基线/z 游程
-    摊配签名/真空组界), 不追求写侧内部状态机复刻。"""
+    摊配签名/真空组界), 不追求写侧内部状态机复刻。write() 只追加未落盘的行,
+    避免逐拍重写整份天文件的 O(n^2) 测试夹具开销。"""
     def __init__(self, data_dir: str, key: str, interval_s: float = _SI) -> None:
         self._data_dir = data_dir
         self.key = key
         self.interval_s = interval_s
         self.day = None
         self.lines = None
+        self._flushed = 0  # 已落盘行数; 逐拍 write 只追加新增部分
         self.blk = None  # (start, dl_base, up_base)
         self.cursor = None  # 上一记录链上终点
         self.dl = 0
@@ -49,6 +51,7 @@ class _SeriesWriter:
             self.write()
             self.day = d
             self.lines = [HEADER_LINE_V4, f"key,{self.key}"]
+            self._flushed = 0
             self.blk = None
 
     def _open_block(self, ts: float) -> None:
@@ -94,7 +97,11 @@ class _SeriesWriter:
     def write(self) -> None:
         if self.day is None:
             return
+        pending = self.lines[self._flushed:]
+        if not pending:
+            return
         path = v4_day_file_path(self._data_dir, self.key, self.day)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write("\n".join(self.lines) + "\n")
+        with open(path, "a" if self._flushed else "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(pending) + "\n")
+        self._flushed = len(self.lines)

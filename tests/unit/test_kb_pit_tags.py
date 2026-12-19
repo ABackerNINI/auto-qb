@@ -4,8 +4,8 @@
 
 - test_audit_three_metrics: tmp 树上造 tbd/孤儿 tag/同类撞词各一, 断言 untagged/orphan_tags/collisions/out_of_vocab 四指标精确
 - test_apply_is_idempotent: 同一 plan 连跑两次, 第二次 changed_files=0 且 YAML 字节不变; 全库已无的 drop 词按幂等 no-op
-- test_apply_drops_real_plan_words_on_tmp_copy: F5 真决策表 trigger_drops + 真 _data 复制到 tmp 后逐条 apply, 已删词留幂等说明, 仍持有词必须消失
-- test_apply_rejects_wrong_holder_drop: F5 红例: drop 词仍被别的真实条目持有却挂到不持有它的条目 -> ValueError
+- test_apply_drops_real_plan_words_on_tmp_copy: F5 真决策表 trigger_drops + 真 _data 中被点名的 17 条持有者复制到 tmp 后逐条 apply, 已删词留幂等说明, 仍持有词必须消失(全库复制只服务于 wrong-holder 红例, 不在这里重复付 856 份 YAML 的 IO)
+- test_apply_rejects_wrong_holder_drop: F5 红例: 从真 _data 取一个单持有词与真条目 id, 只复制真持有者+一个非持有者到 tmp, drop 挂到非持有者 -> ValueError(守卫判据是持有者身份, 不是语料规模)
 - test_discard_winner_and_holders_match_real_data: F11 全量 discard 行 winner 必为真实持有者、候选覆盖全部持有者，且这些词在真实 YAML triggers 中已不存在
 - test_promoted_tags_carry_axis_and_desc: F8 读真实决策表 53 个 tag 与真实 _tags.yaml 全量逐条校验 name/axis/desc, 保留合成词表边界
 - test_specify_removes_intra_class_collision: F6 两条同持 shared 先检出 1 撞词, 具体化其中一条后撞词清零且两词不相等
@@ -147,10 +147,15 @@ def test_apply_is_idempotent(tmp_path):
 
 
 def test_apply_drops_real_plan_words_on_tmp_copy(tmp_path):
-    """F5/F10: full real corpus; re-seeded drop words must be removed by apply, replay is a no-op."""
+    """F5/F10: 真决策表点名的持有者副本; re-seeded drop words must be removed by apply, replay is a no-op.
+
+    全库 856 份 YAML 只服务于 wrong-holder 红例(见 test_apply_rejects_wrong_holder_drop):
+    这里的判据是「真实 drop 词被其真实持有者持有 -> apply 必须摘除且重放零写入」,
+    复制决策表点名的 17 条已足够, 不必为无关 839 条付 YAML IO。
+    """
     plan = _real_plan()
     real_entries = pt._load_entries(REAL_DATA)
-    data_dir = _copy_real_entries(tmp_path, real_entries)
+    data_dir = _copy_real_entries(tmp_path, real_entries, tuple(plan["trigger_drops"]))
     loaded = pt._load_entries(data_dir)
     for entry_id, words in plan["trigger_drops"].items():
         assert entry_id in loaded, entry_id
@@ -174,7 +179,11 @@ def test_apply_drops_real_plan_words_on_tmp_copy(tmp_path):
 
 
 def test_apply_rejects_wrong_holder_drop(tmp_path):
-    """F5 red case: full corpus copy; a drop hung on a non-holder must raise, not idempotent-skip."""
+    """F5 red case: 真持有者+真非持有者的两条副本; drop 挂错持有者必须 raise, not idempotent-skip.
+
+    持有者身份从真 _data 取(不让合成词遮住真实形态), 但守卫判据不依赖语料规模:
+    一个单持有词 + 一个真非持有者 id 就能把「非持有者上挂 drop」钉死。
+    """
     real_entries = pt._load_entries(REAL_DATA)
     counts: dict[str, set[str]] = {}
     for entry_id, (_path, data) in real_entries.items():
@@ -185,7 +194,7 @@ def test_apply_rejects_wrong_holder_drop(tmp_path):
     wrong_holder = next(
         entry_id for entry_id, (_path, data) in real_entries.items() if live_word not in (data.get("triggers") or ())
     )
-    data_dir = _copy_real_entries(tmp_path, real_entries)
+    data_dir = _copy_real_entries(tmp_path, real_entries, (true_holder, wrong_holder))
     assert true_holder in pt._load_entries(data_dir)
     with pytest.raises(ValueError, match="hung on wrong holder"):
         pt.apply_plan(data_dir, {"trigger_drops": {wrong_holder: [live_word]}})

@@ -80,7 +80,7 @@ daemon 主体:
 - test_run_timeout_keeps_pending: max_wait 到点 => timeout, pending 原样(账面零 records),
   daemon.json 按归属释放
 - test_cli_main_timeout_exit_one: CLI timeout 档退出码 1 + main() 真装本用例日志文件
-  (接 _daemon_log_probe 清理, 排序无关)
+  (run 用假时钟结果替身, 不起 20s 真等; 窗口超时时序由 test_run_timeout_keeps_pending 的注入时钟守)
 - test_module_main_entry_exits_with_result_code: python -m 入口结论码经 sys.exit 上抛 + 零 sys.modules 抢先加载告警
 
 覆盖率缺口清偿(26-11-07, test.full 99.31% -> 99.5% 闸):
@@ -906,19 +906,23 @@ def test_cli_main_idle_exit_zero(tmp_path, capsys, _daemon_log_probe):
 
 def test_cli_main_timeout_exit_one(tmp_path, monkeypatch, capsys, _daemon_log_probe):
     """CLI timeout 档退出码 1; 接 _daemon_log_probe 清理(评审面2 #3)—— 哨兵先摘,
-    本用例的 main() 真装自己的 data_dir 日志文件(排序无关), 并断言文件已在"""
-    tmp_path.joinpath("src").mkdir()
-    tmp_path.joinpath("dst").mkdir()
-    backup = tmp_path / "BT_backup"
-    old_root = str(tmp_path / "src")
-    h1 = _member_fixture(backup, b"m-1", old_root)
+    本用例的 main() 真装自己的 data_dir 日志文件(排序无关), 并断言文件已在。
+
+    main 的判据是「run 返回 timeout -> 退出码 1 + 结论行」; 20s 真等属于 run 的窗口
+    时序, 由 test_run_timeout_keeps_pending 的注入时钟守, 这里用假 run 替身避免挂钟。
+    """
     data_dir = str(tmp_path / "data")
-    _write_job(tmp_path, data_dir, "job-1", [h1], src=old_root, dst=str(tmp_path / "dst"))
-    state = {"up": True}  # qB 在线无窗可进
-    _stub_qb(monkeypatch, state)
+    seen = {}
+
+    def fake_run(data_dir_arg, host, port, **kwargs):
+        seen.update(kwargs)
+        return "timeout"
+
+    monkeypatch.setattr(rd, "run", fake_run)
     code = rd.main(["--data-dir", data_dir, "--host", HOST, "--port", str(PORT), "--poll", "0", "--max-wait", "20"])
     assert code == 1, "timeout 档退出码 1"
     assert "timeout" in capsys.readouterr().out
+    assert seen["max_wait"] == 20 and seen["poll"] == 0, "CLI 参数须原样透传给 run"
     assert Path(data_dir, "logs", "recycle_daemon.log").exists(), "main() 真装本用例的日志文件(非被哨兵静默跳装)"
 
 

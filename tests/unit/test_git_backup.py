@@ -22,16 +22,17 @@ ls-remote 指纹解析只认本 clone 命名空间; 端到端重复执行 no-op 
 - test_retention_keeps_last_three_and_spares_other_clone: 保留期只清本 clone 最旧快照、留最近 3 份, 其它 clone ref 原样保留
 - test_prune_delete_failure_stops: 单个 leaf ref 删除失败 -> prune 抛 [STOP], 不静默吞失败
 - test_prune_keep_zero_deletes_all: keep<=0 清掉该 clone 全部快照, 不依赖 [:-keep] 空切片歧义
-- test_main_stamp_has_millisecond_precision: stamp 精确到毫秒, 同秒内多备份按时间序, fp 仍是末段
-- test_reclaim_is_opt_in: 默认不跑 git gc, 仅 --reclaim 触发且带保守 --prune 宽限期
-- test_incremental_selfcheck_detects_missing_object_once: 单次 batch-check 检出缺失对象 -> [STOP] 非零退出
-- test_verify_flag_uses_bundle_path: --verify 走 bundle create/verify 深检, 默认不跑 bundle
-- test_verify_integrity_detects_corrupted_object: 逐对象重算 SHA-1 检出 batch-check 漏掉的内容 hash 损坏 (篡改 blob) -> [STOP]
-- test_integrity_only_on_verify_and_scoped_to_created: 默认不跑逐对象重算, --verify 才跑且只喂 created 的 sha (非全库扫描)
+- test_main_stamp_has_millisecond_precision: stamp 精确到毫秒, 同秒内多备份按时间序, fp 仍是末段(调用策略假接缝, 不真起 git)
+- test_reclaim_is_opt_in: 默认不跑 git gc, 仅 --reclaim 触发且 --prune 取值形态完整(调用策略假接缝; 真 gc 不属本用例)
+- test_incremental_selfcheck_detects_missing_object_once: 单次 batch-check 检出缺失对象 -> [STOP] 非零退出(调用策略假接缝; 真对象缺失由端到端用例覆盖)
+- test_verify_flag_uses_bundle_path: --verify 走 bundle create/verify 深检且落点一致, 默认不跑 bundle(调用策略假接缝; 内容 hash 真检另有专项)
+- test_verify_integrity_detects_corrupted_object: 逐对象重算 SHA-1 检出 batch-check 漏掉的内容 hash 损坏 (篡改 blob) -> [STOP] 真 git 对象
+- test_integrity_only_on_verify_and_scoped_to_created: 默认不跑逐对象重算, --verify 才跑且只喂 created 的 sha (非全库扫描; 调用策略假接缝)
 - test_two_clones_same_content_object_stored_once: 两不同 clone 推相同内容, 命名空间独立且 untracked 对象 SHA 相同、只存一份
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
 import re
@@ -45,21 +46,31 @@ _spec = importlib.util.spec_from_file_location("git_backup_impl", _SCRIPT)
 backup = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(backup)
 
+# 身份走确定性 env (不依赖全局 git 配置): 后续 commit 也拿得到, 又不额外起 config 子进程。
+_GIT_IDENTITY_ENV = {
+    "GIT_AUTHOR_NAME": "tester",
+    "GIT_AUTHOR_EMAIL": "t@t.t",
+    "GIT_COMMITTER_NAME": "tester",
+    "GIT_COMMITTER_EMAIL": "t@t.t",
+}
+
 
 def _git(repo, *args):
+    env = os.environ.copy()
+    env.update(_GIT_IDENTITY_ENV)
     return subprocess.run(
         ["git", "-C", str(repo), *args],
         check=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        env=env,
     )
 
 
 def _init_repo(path):
     path.mkdir(parents=True, exist_ok=True)
-    _git(path, "init", "-q")
-    _git(path, "config", "user.email", "t@t.t")
-    _git(path, "config", "user.name", "tester")
+    # 身份由 _git 的确定性 env 注入; 分支名固定避免 init 后额外改分支。
+    _git(path, "init", "-q", "-b", "main")
     (path / "a.txt").write_text("base\n", encoding="utf-8")
     _git(path, "add", "a.txt")
     _git(path, "commit", "-qm", "base")
@@ -82,6 +93,49 @@ def _cat_file_ok(bank, sha):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     ).returncode == 0
+
+
+class _FakeProc:
+    """假 git 子进程返回体: 供调用策略用例只观察接缝参数, 不真起 git。"""
+    def __init__(self, stdout=b"", returncode=0, stderr=b""):
+        self.stdout = stdout
+        self.returncode = returncode
+        self.stderr = stderr
+
+
+_FAKE_BLOB_SHA = hashlib.sha1(b"blob 3\0abc").hexdigest()
+_FAKE_CREATED = (("refs/backup/fake-clone/stamp-fakefp/fake-ref", _FAKE_BLOB_SHA), )
+
+
+def _stub_backup_pipeline(
+    monkeypatch, tmp_path, *, created=_FAKE_CREATED, keep_selfcheck=False, keep_integrity=False, keep_bundle=False
+):
+    """把 main 的重型 git 阶段换成假对象; 只保留被测接缝的真实现为。
+
+    真 git 行为由 end_to_end / verify_integrity / restore 演练覆盖; 调用策略用例
+    (gc 是否 opt-in、batch-check 次数、bundle 路径、stamp 精度)不需要真起几十个 git 进程。
+    """
+    repo = tmp_path / "repo"
+    bank = tmp_path / "bank.git"
+    monkeypatch.setattr(backup, "resolve_repo", lambda explicit: (repo, repo))
+    monkeypatch.setattr(backup, "read_bank", lambda repo: str(bank))
+    monkeypatch.setattr(backup, "ensure_bank", lambda repo, toplevel, raw: Path(raw))
+    monkeypatch.setattr(backup, "compute_fingerprint", lambda repo: "abcdef0123")
+    monkeypatch.setattr(backup, "existing_fingerprints", lambda repo, bank, clone_id: set())
+
+    def fake_capture(repo, clone_id, stamp, fp):
+        return f"{backup.REF_ROOT}/{clone_id}/{stamp}-{fp}", created
+
+    monkeypatch.setattr(backup, "capture", fake_capture)
+    monkeypatch.setattr(backup, "push", lambda repo, bank, ns: None)
+    monkeypatch.setattr(backup, "prune_old_snapshots", lambda bank, cid, keep=3: [])
+    if not keep_selfcheck:
+        monkeypatch.setattr(backup, "verify_new_refs", lambda bank, created: [])
+    if not keep_integrity:
+        monkeypatch.setattr(backup, "verify_objects_integrity", lambda bank, created: "ok")
+    if not keep_bundle:
+        monkeypatch.setattr(backup, "verify_bundle", lambda bank, created: None)
+    return repo, bank, created
 
 
 def test_safe_component():
@@ -438,12 +492,13 @@ def test_prune_keep_zero_deletes_all(tmp_path):
     assert backup.list_bank_refs(bank, cid) == [], "keep=0 后本 clone 不应残留任何 ref"
 
 
-def test_main_stamp_has_millisecond_precision(tmp_path, capsys):
-    """快照 stamp 精确到毫秒, 同一秒内不同指纹按时间序而非 fp 字典序排序 (F3)。"""
-    repo = _init_repo(tmp_path / "r")
-    bank = tmp_path / "bank.git"
-    _git(repo, "config", "--local", "backup.bankPath", str(bank))
-    assert backup.main(["--repo", str(repo), "--verbose"]) == 0
+def test_main_stamp_has_millisecond_precision(monkeypatch, tmp_path, capsys):
+    """快照 stamp 精确到毫秒, 同一秒内不同指纹按时间序而非 fp 字典序排序 (F3)。
+
+    判据是 main 生成并回显的命名空间段; capture/push/自检全是 heavy git 阶段, 用假接缝替掉。
+    """
+    _stub_backup_pipeline(monkeypatch, tmp_path)
+    assert backup.main(["--repo", str(tmp_path / "repo"), "--verbose"]) == 0
     out = capsys.readouterr().out
     ns_line = next(l for l in out.splitlines() if "命名空间" in l)
     ns = ns_line.split()[-1]  # refs/backup/<cid>/<stamp>-<fp>
@@ -454,17 +509,17 @@ def test_main_stamp_has_millisecond_precision(tmp_path, capsys):
 
 
 def test_reclaim_is_opt_in(monkeypatch, tmp_path):
-    """默认不跑 git gc; 仅 --reclaim 触发一次, 且带保守 --prune 宽限期。"""
-    repo = _init_repo(tmp_path / "r")
-    bank = tmp_path / "bank.git"
-    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+    """默认不跑 git gc; 仅 --reclaim 触发一次, 且带保守 --prune 宽限期。
 
-    real = backup._git_bank
+    只观察 main 是否把 gc 派到裸库接缝; 同时钉住 --prune 的完整取值形态, 让非法宽限期
+    在假接缝下也会被抓到。 heaviest 的 capture/push/自检用假接缝替掉。
+    """
+    repo, _bank, _created = _stub_backup_pipeline(monkeypatch, tmp_path)
     calls = []
 
     def spy(bank_arg, *args, **kwargs):
         calls.append(tuple(str(a) for a in args))
-        return real(bank_arg, *args, **kwargs)
+        return _FakeProc()
 
     monkeypatch.setattr(backup, "_git_bank", spy)
 
@@ -472,36 +527,29 @@ def test_reclaim_is_opt_in(monkeypatch, tmp_path):
     assert not [c for c in calls if c and c[0] == "gc"], "默认绝不自动 prune 共享库"
 
     calls.clear()
-    (repo / "u.txt").write_text("next\n", encoding="utf-8")
     assert backup.main(["--repo", str(repo), "--reclaim"]) == 0
     gc = [c for c in calls if c and c[0] == "gc"]
     assert len(gc) == 1, f"--reclaim 应恰好触发一次 gc: {gc}"
-    assert any(str(a).startswith("--prune=") for a in gc[0]), f"gc 须带保守 --prune 宽限期: {gc}"
+    prune = [str(a) for a in gc[0] if str(a).startswith("--prune=")]
+    assert len(prune) == 1 and re.fullmatch(r"--prune=\d+\.days", prune[0]), f"gc 须带保守 --prune 宽限期: {gc}"
 
 
 def test_incremental_selfcheck_detects_missing_object_once(monkeypatch, tmp_path, capsys):
-    """单次 batch-check 检出本次新增对象缺失 -> [STOP] 非零退出, 且 batch-check 只调用一次。"""
-    repo = _init_repo(tmp_path / "r")
-    bank = tmp_path / "bank.git"
-    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+    """单次 batch-check 检出本次新增对象缺失 -> [STOP] 非零退出, 且 batch-check 只调用一次。
 
-    real = backup._git_bank
+    真 batch-check 的"缺失"判定由 verify_integrity 专项以真对象覆盖; 这里只钉 main 的
+    自检接线与调用次数, 用假接缝替掉 capture/push 等重型 git 阶段。
+    """
+    repo, _bank, _created = _stub_backup_pipeline(monkeypatch, tmp_path, keep_selfcheck=True)
     batch_calls = []
-
-    class _Proc:
-        returncode = 0
-        stderr = b""
-
-        def __init__(self, out):
-            self.stdout = out
 
     def spy(bank_arg, *args, **kwargs):
         if args and args[0] == "cat-file" and "--batch-check" in args:
             batch_calls.append(args)
             payload = kwargs.get("stdin") or b""
             out = b"".join(ln + b" missing\n" for ln in payload.splitlines() if ln)
-            return _Proc(out)
-        return real(bank_arg, *args, **kwargs)
+            return _FakeProc(out)
+        return _FakeProc()
 
     monkeypatch.setattr(backup, "_git_bank", spy)
 
@@ -512,27 +560,31 @@ def test_incremental_selfcheck_detects_missing_object_once(monkeypatch, tmp_path
 
 
 def test_verify_flag_uses_bundle_path(monkeypatch, tmp_path):
-    """--verify 走 bundle create + bundle verify 深检; 默认轻量自检不跑 bundle。"""
-    repo = _init_repo(tmp_path / "r")
-    bank = tmp_path / "bank.git"
-    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+    """--verify 走 bundle create + bundle verify 深检; 默认轻量自检不跑 bundle。
 
-    real = backup._git_bank
+    只钉 bundle 调用路径与 create/verify 子命令、bundle 文件落点; 逐对象 SHA-1 重算的真检测由
+    verify_integrity 专项覆盖。
+    """
+    repo, _bank, _created = _stub_backup_pipeline(monkeypatch, tmp_path, keep_bundle=True)
     bundle_calls = []
 
     def spy(bank_arg, *args, **kwargs):
         if args and args[0] == "bundle":
             bundle_calls.append(tuple(str(a) for a in args))
-        return real(bank_arg, *args, **kwargs)
+        return _FakeProc()
 
     monkeypatch.setattr(backup, "_git_bank", spy)
 
     assert backup.main(["--repo", str(repo), "--verify"]) == 0
-    assert any("create" in c for c in bundle_calls), f"--verify 应造 bundle: {bundle_calls}"
-    assert any("verify" in c for c in bundle_calls), f"--verify 应验 bundle: {bundle_calls}"
+    creates = [c for c in bundle_calls if len(c) > 1 and c[1] == "create"]
+    verifies = [c for c in bundle_calls if len(c) > 1 and c[1] == "verify"]
+    assert len(creates) == 1, f"--verify 应恰好造一次 bundle: {bundle_calls}"
+    assert len(verifies) == 1, f"--verify 应恰好验一次 bundle: {bundle_calls}"
+    assert creates[0][2].endswith(".bundle") and verifies[0][2] == creates[0][2], (
+        f"bundle 落点须一致且是 .bundle 文件: {bundle_calls}"
+    )
 
     bundle_calls.clear()
-    (repo / "u.txt").write_text("next\n", encoding="utf-8")
     assert backup.main(["--repo", str(repo)]) == 0
     assert not bundle_calls, "默认轻量自检不跑 bundle 深检"
 
@@ -568,12 +620,12 @@ def test_verify_integrity_detects_corrupted_object(tmp_path):
 
 
 def test_integrity_only_on_verify_and_scoped_to_created(monkeypatch, tmp_path):
-    """默认 (无 --verify) 不跑逐对象重算; --verify 才跑且只喂 created 的 sha, 不做全库扫描。"""
-    repo = _init_repo(tmp_path / "r")
-    bank = tmp_path / "bank.git"
-    _git(repo, "config", "--local", "backup.bankPath", str(bank))
+    """默认 (无 --verify) 不跑逐对象重算; --verify 才跑且只喂 created 的 sha, 不做全库扫描。
 
-    real = backup._git_bank
+    内容 hash 真检测由 verify_integrity 专项(真篡改 blob)覆盖; 这里把 capture/push 换成
+    假接缝, 让 verify_objects_integrity 真跑在假 _git_bank 上, 只钉调用面的不变量。
+    """
+    repo, _bank, created = _stub_backup_pipeline(monkeypatch, tmp_path, keep_integrity=True)
     integrity_calls = []
     fsck_calls = []
 
@@ -582,7 +634,9 @@ def test_integrity_only_on_verify_and_scoped_to_created(monkeypatch, tmp_path):
             fsck_calls.append(tuple(str(a) for a in args))
         if args and args[0] == "cat-file" and "--batch" in args and "--batch-check" not in args:
             integrity_calls.append(kwargs.get("stdin") or b"")
-        return real(bank_arg, *args, **kwargs)
+            payload = b"".join(f"{sha} blob 3\nabc\n".encode("ascii") for sha in integrity_calls[-1].decode().split())
+            return _FakeProc(payload)
+        return _FakeProc()
 
     monkeypatch.setattr(backup, "_git_bank", spy)
 
@@ -591,16 +645,13 @@ def test_integrity_only_on_verify_and_scoped_to_created(monkeypatch, tmp_path):
     assert not integrity_calls, "默认轻量自检绝不逐对象重算"
     assert not fsck_calls, "默认轻量自检绝不跑 fsck"
 
-    # --verify: 换到全新裸库, 使库中 ref 恰好等于本次 created, 断言只校验这些 sha。
-    bank2 = tmp_path / "bank-verify.git"
-    _git(repo, "config", "--local", "backup.bankPath", str(bank2))
-    (repo / "u.txt").write_text("next\n", encoding="utf-8")
+    # --verify: 假接缝使 created 集合恰等于本次新增对象, 断言只喂这些 sha。
     integrity_calls.clear()
     assert backup.main(["--repo", str(repo), "--verify"]) == 0
     assert len(integrity_calls) == 1, f"--verify 应恰好跑一次逐对象重算: {integrity_calls}"
     fed = {line.decode("ascii", "replace") for line in integrity_calls[0].splitlines() if line}
-    created = {ln.split("\t", 1)[0].strip() for ln in _ls_remote(bank2).splitlines() if ln.strip()}
-    assert fed == created, f"只应校验本次新增对象的 sha: fed={fed} created={created}"
+    created_shas = {sha for _, sha in created}
+    assert fed == created_shas, f"只应校验本次新增对象的 sha: fed={fed} created={created_shas}"
     assert not fsck_calls, "逐对象重算不得退化为全库 fsck"
 
 

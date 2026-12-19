@@ -77,12 +77,16 @@ r"""flaky 治理六类守阵: 裸 sleep / waitForTimeout / 裸取时 / bind 位�
   钉端点钟/SYSTEM_CLOCK patch/time patch/固定起点 + 尾桶断言/exempt 标记不误伤
 - test_default_epoch_scanner_liveness: 6c. 活性探针 —— 无参 FakeClock/_Clock + 日累计断言抓到,
   显式起点/无边界断言/exempt 标记不误伤
+
+提速(26-11-30): 六把全仓扫描共享同一份源文本 AST 缓存(按源文本键, 上限 4096),
+每文件只 parse 一次; 扫描口径/白名单/活性探针全不变。
 """
 from __future__ import annotations
 
 import ast
 import re
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 import flaky_allowlist as allow
@@ -91,6 +95,16 @@ REPO = Path(__file__).resolve().parent.parent.parent
 
 #: 取时单点本体的路径豁免(guard 3.): 它内部的 time.time/monotonic 是单点定义, 不是违例
 CLOCK_SINGLETON = "src/auto_qb/infra/clock.py"
+
+
+@lru_cache(maxsize=4096)
+def _ast_of(src: str):
+    """同一份源文本在多把全仓扫描间只 parse 一次; 语法错误返回 None(与旧路径同口径)。"""
+    try:
+        return ast.parse(src)
+    except SyntaxError:
+        return None
+
 
 # ---------- 扫描器(纯函数: 输入 (相对路径, 源文本) 流, 输出 文件 -> {行文本: 条数}) ----------
 
@@ -109,9 +123,8 @@ def _scan_calls(sources, match) -> dict[str, Counter]:
     """AST 实调用扫描骨架: match(call_node, func_node) 判违例, 行文本计数"""
     out: dict[str, Counter] = {}
     for rel, src in sources:
-        try:
-            tree = ast.parse(src)
-        except SyntaxError:
+        tree = _ast_of(src)
+        if tree is None:
             continue  # 收集面外的坏文件不归本守阵管(语法错误自有收集期报)
         lines = src.splitlines()
         counter: Counter = Counter()
@@ -196,9 +209,8 @@ def scan_bind_ports(sources) -> dict[str, Counter]:
     """4. 绑定调用位第一个参数二元组的端口位(下标 1)的非 0 整数字面量(.bind( 位 + 构造位绑定族)"""
     out: dict[str, Counter] = {}
     for rel, src in sources:
-        try:
-            tree = ast.parse(src)
-        except SyntaxError:
+        tree = _ast_of(src)
+        if tree is None:
             continue
         lines = src.splitlines()
         counter: Counter = Counter()
@@ -423,9 +435,8 @@ def _scan_s3(sources, detector) -> dict[str, Counter]:
     """三探测器共用骨架: AST 遍历一次/文件, 命中按 路径::用例名 记行文本, 标记整函数豁免"""
     out: dict[str, Counter] = {}
     for rel, src in sources:
-        try:
-            tree = ast.parse(src)
-        except SyntaxError:
+        tree = _ast_of(src)
+        if tree is None:
             continue
         lines = src.splitlines()
         for fn in _test_functions(tree):

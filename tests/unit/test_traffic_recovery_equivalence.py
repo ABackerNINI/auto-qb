@@ -59,6 +59,11 @@ S4 全管线 day/month rollup 对拍守阵(plan 26-11-21-1546 S4-1, D2 day/month
   (参照 hour 行 x 生产 _catch_up_level 骨架逐字镜像 reference_day_month_rollup)bitwise
   相等(逐字段 + format_agg_row 文本), 当日/当月开放累计器 epoch+子行表逐字段, 开放小时
   pending 桶集+字段分级相等; 存量行不重算不重写(前向水位)
+
+语料写入提速(26-11-30): 本文件所有随机语料经 synthesize_series_files(durable=False)
+生成 —— 测的是解析/记账等价性，不是 append_records 的掉电持久化；语料文件文本、
+读取路径与断言面全不变，只把语料构建期的 fsync 隔离成测试夹具 no-op。掉电持久化
+与撕裂尾由 traffic_store 专项用例和本文件定向写文件用例覆盖，不在这里重复计时。
 """
 
 import os
@@ -121,7 +126,7 @@ def _build_corpus(tmp_path, seed, style):
     """随机合成语料(种子可复现): 返回 (store, info)"""
     rng = random.Random(f"b1-equivalence-{seed}-{style}")
     store = TrafficV4Store(str(tmp_path))
-    info = synthesize_series_files(store, GLOBAL_SERIES_KEY, CORPUS_DATES, rng, style=style)
+    info = synthesize_series_files(store, GLOBAL_SERIES_KEY, CORPUS_DATES, rng, style=style, durable=False)
     return store, info
 
 
@@ -354,7 +359,7 @@ def _build_corpus_ex(tmp_path, seed, style, **kw):
     """随机合成语料(扩展参数面): 返回 (store, info)"""
     rng = random.Random(f"b2-equivalence-{seed}-{style}")
     store = TrafficV4Store(str(tmp_path))
-    info = synthesize_series_files(store, GLOBAL_SERIES_KEY, CORPUS_DATES, rng, style=style, **kw)
+    info = synthesize_series_files(store, GLOBAL_SERIES_KEY, CORPUS_DATES, rng, style=style, durable=False, **kw)
     return store, info
 
 
@@ -783,7 +788,7 @@ def _build_corpus_mb(tmp_path, seed, style):
     """翻月随机合成语料(种子可复现): 返回 (store, info)"""
     rng = random.Random(f"s4-rollup-{seed}-{style}")
     store = TrafficV4Store(str(tmp_path))
-    info = synthesize_series_files(store, GLOBAL_SERIES_KEY, CORPUS_DATES_MB, rng, style=style)
+    info = synthesize_series_files(store, GLOBAL_SERIES_KEY, CORPUS_DATES_MB, rng, style=style, durable=False)
     return store, info
 
 

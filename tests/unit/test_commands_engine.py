@@ -23,7 +23,7 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_list_cli_wires_expand_flag: 命令行接线 `list --all` → render 的展开开关; 不带开关走默认折叠
 - test_default_view_tier1_count_within_cap: 防回潮守阵(第 3 批 / D10) —— 默认视图一级 ≤ 40 条(真实包树取值, 不钉死当前数)
 - test_tier1_when_within_engine_limit: 防回潮守阵(第 3 批 / D10) —— 一级 when 字符数 ≤ 引擎 MAX_TIER1_WHEN(80), 二级不受此限
-- test_retired_command_ids_absent_from_live_surface: 退役 id 守阵(第 4 批末次 / D9) —— 四族旧子命令与两条旧别名按「命令.子命令」整词边界扫非冻结面, 冻结件 + 五处精确白名单外零命中; 合成探针验白名单不误报、真残留不漏报
+- test_retired_command_ids_absent_from_live_surface: 退役 id 守阵(第 4 批末次 / D9) —— 四族旧子命令与两条旧别名按「命令.子命令」整词边界扫非冻结面, 冻结件 + 五处精确白名单外零命中; 生成/缓存目录(.venv/node_modules/.pytest_cache/test-results 等)不属于活代码面, 与冻结件同口径剪枝; 合成探针验白名单不误报、真残留不漏报
 - test_pick_family_hint_positive_and_negative: 旧 id 找不到且能确定是哪条族命令才给「族 -- 末段」(三段 id 去掉末段须恰是族命令; 两段 id 须所在包恰一条族命令); test.pkg.xyz 与混住包里拼错的 id 不给
 - test_wrapper_bodies_are_platform_specific: POSIX 只给 `commands`, Windows 多一份 `commands.cmd`(cmd/PowerShell 按 PATHEXT 解析)
 - test_wrapper_bodies_carry_ownership_marker: 两份内容都带归属标记 —— 没标记就不敢覆盖同名文件
@@ -332,6 +332,25 @@ _FROZEN_ROOT_DIRS = (".git", ".review-cache")
 _FROZEN_MB_DIRS = ("tasks", "plans", "reports", "issues", "active-context")
 _FROZEN_MB_TESTING_DIRS = ("real-baselines", "baselines")
 _FROZEN_FILE = "HANDOFF-commands-surface-slim.md"
+# 生成/缓存目录不是活代码面: 里面的退役 id 只是历史产物副本, 扫它们只会让闸门吃机器 IO。
+_GENERATED_DIRS = frozenset(
+    {
+        ".pytest_cache",
+        ".test-reports",
+        ".venv",
+        "node_modules",
+        "playwright-report",
+        "test-results",
+        "__pycache__",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".hypothesis",
+        ".tox",
+        "htmlcov",
+        "dist",
+        "build",
+    }
+)
 _SELF_TEST_FILE = "tests/unit/test_commands_engine.py"
 _SKILL_TEST_FILE = ".agents/skills/commands/scripts/test_engine.py"
 # 641-648 = 合成探针里的八行; 754-763/765-768 = 真实 test_engine.py 同八行 + quiet_ok 用例新增的六行
@@ -343,6 +362,11 @@ _SKILL_TEST_ALLOWED_LINES = {
 }
 # 拍板 A: 两处契约测试之外的三处说明/历史文件只豁免已知字面量所在行(路径, 行号) -> 字面量, 原文一字不改
 _EXACT_FILE_ALLOWLIST = {(path, lineno): tid for path, lineno, tid in _EXACT_ALLOWED_FILES}
+
+
+def _is_generated_dir(name: str) -> bool:
+    """生成/缓存目录按目录名剪枝(活代码面不含这些派生产物)。"""
+    return name in _GENERATED_DIRS or name.endswith(".egg-info")
 
 
 def _is_frozen_rel(rel: Path) -> bool:
@@ -375,13 +399,13 @@ def _allowed_literal(rel: Path, lineno: int, line: str, tid: str) -> bool:
 
 
 def _retired_id_hits(root: Path) -> list[tuple[str, int, str]]:
-    """返回 (相对路径, 行号, 命中 id); 整词边界 + 冻结剪枝 + 精确白名单。"""
+    """返回 (相对路径, 行号, 命中 id); 整词边界 + 冻结/生成目录剪枝 + 精确白名单。"""
     root = root.resolve()
     hits: list[tuple[str, int, str]] = []
     for dirpath, dirnames, filenames in os.walk(root, topdown=True):
         rel_dir = Path(dirpath).relative_to(root)
         dirnames[:] = sorted(
-            d for d in dirnames if not _is_frozen_rel(rel_dir / d)
+            d for d in dirnames if not _is_frozen_rel(rel_dir / d) and not _is_generated_dir(d)
             # `.codebuddy/skills/*` 是指向 `.agents/skills/*` 的 junction: 跟着走会把同一文件当两处残留
             and not (Path(dirpath) / d).is_symlink() and not (Path(dirpath) / d).is_junction()
         )
@@ -424,7 +448,8 @@ def _retired_id_hits(root: Path) -> list[tuple[str, int, str]]:
 def test_retired_command_ids_absent_from_live_surface(tmp_path):
     """退役 id 不得出现在非冻结面(D9): 按「命令.子命令」整词边界判定, 冻结档案与五处白名单外零命中。
 
-    合成探针同时验三件事: 五处精确白名单字面量不误报、边界近似串不算命中、真残留与白名单外的越界行都漏不掉。
+    合成探针同时验四件事: 五处精确白名单字面量不误报、边界近似串不算命中、真残留与白名单外的越界行都漏不掉、
+    生成缓存目录剪枝不误吞手写脚本目录(tmp-analysis)。
     """
     probe = tmp_path / "probe"
     self_test = probe / _SELF_TEST_FILE
@@ -498,6 +523,13 @@ def test_retired_command_ids_absent_from_live_surface(tmp_path):
         frozen = probe / rel
         frozen.parent.mkdir(parents=True, exist_ok=True)
         frozen.write_text(tid + "\n", encoding="utf-8")
+    # 生成缓存目录剪枝边界: .pytest_cache 残留不算活代码面; tmp-analysis 是手写脚本目录, 必须仍被扫到。
+    generated = probe / ".pytest_cache"
+    generated.mkdir(parents=True)
+    (generated / "old.md").write_text("release.page\n", encoding="utf-8")
+    handwritten = probe / "tmp-analysis"
+    handwritten.mkdir(parents=True)
+    (handwritten / "handwritten.py").write_text("mutants.run\n", encoding="utf-8")
     # RETIRED_ID_LITERALS_END
 
     probe_hits = [(path, lineno) for path, lineno, _ in _retired_id_hits(probe)]
@@ -508,6 +540,7 @@ def test_retired_command_ids_absent_from_live_surface(tmp_path):
         (".commands/mutants/references/why.md", 184),
         ("src/auto_qb/demo.py", 1),
         (_SELF_TEST_FILE, 7),
+        ("tmp-analysis/handwritten.py", 1),
     ], f"白名单/边界/冻结面探针异常: {probe_hits}"
 
     repo = Path(__file__).resolve().parents[2]

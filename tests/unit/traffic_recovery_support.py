@@ -30,7 +30,9 @@ dt_ms —— 与写侧漂移判据同口径)。两族语料(B2 对拍要求, 随
 
 import math
 import random
+from contextlib import contextmanager
 
+from auto_qb.core import traffic_store as _traffic_store_mod
 from auto_qb.core.modules.traffic_sample_mod import TrafficSampleModule
 from auto_qb.core.traffic_store import (
     HOUR_SECONDS,
@@ -195,6 +197,38 @@ def _build_block(
     return start, tuple(recs), base, chain, n_slots
 
 
+class _NoFsyncOs:
+    """代理 os 模块，仅把 fsync 变成 no-op；其余属性原样转发。"""
+    def __init__(self, real_os):
+        self._real_os = real_os
+
+    def fsync(self, fd):
+        return None
+
+    def __getattr__(self, name):
+        return getattr(self._real_os, name)
+
+
+@contextmanager
+def _corpus_writes(durable: bool):
+    """把语料写入的持久化开销隔离在测试夹具里。
+
+    对拍测的是「解析/记账等价性」，不是 append_records 的掉电持久化；语料写入仍走
+    TrafficV4Store.append_records 的完整文本格式与处理器，仅在 durable=False 时把
+    traffic_store 模块看到的 os.fsync 换成 no-op。写后同进程读取不依赖 fsync，
+    崩溃恢复/撕裂尾形态由定向用例自己写文件覆盖，不受这里影响。
+    """
+    if durable:
+        yield
+        return
+    real_os = _traffic_store_mod.os
+    _traffic_store_mod.os = _NoFsyncOs(real_os)
+    try:
+        yield
+    finally:
+        _traffic_store_mod.os = real_os
+
+
 def synthesize_series_files(
     store: TrafficV4Store,
     key: str,
@@ -205,7 +239,27 @@ def synthesize_series_files(
     style: str = "mixed",
     totals: tuple = (1_000_000_000, 2_000_000_000),
     exact_grid: bool = False,
-    run_dt_jitter: bool = False
+    run_dt_jitter: bool = False,
+    durable: bool = True
+) -> dict:
+    """对拍语料入口。durable=False 只去掉语料写入的 fsync，文件形态与读取路径不变。"""
+    with _corpus_writes(durable):
+        return _synthesize_series_files_impl(
+            store,
+            key,
+            day_dates,
+            rng,
+            interval=interval,
+            style=style,
+            totals=totals,
+            exact_grid=exact_grid,
+            run_dt_jitter=run_dt_jitter
+        )
+
+
+def _synthesize_series_files_impl(
+    store: TrafficV4Store, key: str, day_dates: tuple, rng: random.Random, *, interval: float, style: str,
+    totals: tuple, exact_grid: bool, run_dt_jitter: bool
 ) -> dict:
     """随机合成 writer 形态天文件语料(B1/B2 对拍基准; P1c 复用): 逐日一文件写入 store,
     返回 {date: (块数, 槽位数)} 信息面。
