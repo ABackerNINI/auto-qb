@@ -3,13 +3,13 @@ topic: report-relocate-add-reference-design
 plan: ''
 issues:
 - memory-bank/issues/26-12-15-0318-docs-report-relocate-add-reference-design.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-15 03:18
+  state: done
+  evidence: '已完成: 按更新后的 module-design-diagnosis 技能重做并产出新报告 memory-bank/reports/26-12-15-0353-report-relocate-module-design-diagnosis.html —— §04 为独立「业界参照设计」节(两路盲化调研/来源清单/参照结构/现状vs参照差异表), §05 两方案表各有「与参照设计的关系」行(采纳/改造/拒绝+理由), §08 补「参照回应」自查。旧报告 26-12-14-2303 为前序快照, 内容以 0353 为准。'
+  updated: 2026-12-19 19:02
 events:
 - time: 2026-12-15 03:56
   command: kb.wrap
@@ -31,5 +31,15 @@ events:
   step: ''
   from: ''
   to: '评审闭合(Review 自查20行): 派2面(正确性+测试缺口)收9条全相关必修, 引文校验9/9过。发现×修复对照: F1方案二结构图 judge 幽灵依赖→删; F2方案二接缝 facts|judge→facts|gate; F3§08信息泄漏通过→部分通过+待定(方案一判定分散judge+reverse); F4§04参照口径冲突(共享vs隔离事实形状)→统一为「参照倾向隔离、本版共享是刻意偏离」; F5两方案65测试空泛→点名真实测试文件+现算命令; F6forward/reverse缺结构测试→补零import断言; F7receipts基线不可执行→定义新旧双写映射法; F8三处行号无取证命令→补grep; F9升级条件无阈值→定死三条件。修复增量20行≤100、无blocker、未触红线, 自查闭合。守卫docmap/doc.links/kb.check/doc.caps全过且cap债务清零。'
+- time: 2026-12-19 19:02
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-19 19:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '用户确认该 issue 已完成: 核实新报告 26-12-15-0353 §04 业界参照设计/两方案「与参照设计的关系」行/§08 参照回应自查齐备后, 将 task verify 步骤翻 done 并把 issue 状态 Open→Done'
 hold: ''
-checksum: f00c8564f31076e9f3cae68c4effca208cc9d08ae352120905ed0a3fe3f8246e
+checksum: 76ba16f7a5ef81ef09fe70251a4064bb9917b51a0a7b6a4a8376348c3325418a
