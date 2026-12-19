@@ -9,10 +9,10 @@
 <meta name="issue-stamp" content="26-12-14-2303">
 <meta name="issue-type" content="refactor">
 <meta name="doc-topic" content="relocate-judgement-refactor-diagnosis">
-<meta name="doc-refs" content="memory-bank/tasks/26-12-14-2303-relocate-legacy-verdict-cleanup.yaml">
+<meta name="doc-refs" content="">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Dropped">
 <meta name="issue-title" content="切换后删除旧判据与手拼 job_view(parallel change 收尾)">
 <meta name="issue-summary" content="新裁决事实对象+判据对拍切换完成后, 删除三个判定面各自的旧判据入参路径（其中两处手拼 job_view）, 避免永久双份实现; 本件只记待办, 不排期">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-14-2303-refactor-relocate-legacy-verdict-cleanup</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-14 23:03</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Dropped</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -122,7 +122,9 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-14 23:03 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-19 — 放弃理由：计划已改为 26-12-15-2252（方案一 六边界重构，Done），其 cleanup 步按用户拍板不执行（保留 units/exec 的 re-export 兼容层为既定设计决策）；判据权威已单点归位 <code>relocate_judge.py</code>（<code>units</code> 导出同一函数对象），原「新裁决事实对象+对拍切换后删旧判据入参路径」的前提不再成立，无双份实现，本件不再修；绑定 task 同日退休（Dropped）</li>
+    <li>2026-12-19 — 状态 Open → Dropped（kb.status）</li>
+</ul>
 </section>
 
 <footer>

@@ -1,9 +1,8 @@
 key: relocate-legacy-verdict-cleanup
 topic: relocate-legacy-verdict-cleanup
 plan: ''
-issues:
-- memory-bank/issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -16,5 +15,20 @@ events:
   step: ''
   from: ''
   to: R2 按新技能规则重写诊断报告正文吸收 E1-E6(两权威因果纠偏/11透镜覆盖/病灶对策映射/调用方负担对比/两版非超集方案), 审查零发现收批
+- time: 2026-12-19 18:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '收口关闭: 计划已改为 26-12-15-2252(方案一六边界重构), cleanup 步按用户拍板不执行(保留 re-export 兼容层为既定设计决策); 判据权威已单点归位 relocate_judge.py, 本 issue 翻 Dropped 并退休本 task'
+- time: 2026-12-19 18:12
+  command: kb.status
+  step: ''
+  from: memory-bank/issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html
+  to: retired; issues[] cleared (memory-bank/issues/26-12-14-2303-refactor-relocate-legacy-verdict-cleanup.html)
+- time: 2026-12-19 18:12
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped
 hold: ''
-checksum: de5cb6e68a6f2d45e28c8151d5fcb388b7d645169ba5118044284611cf086ffb
+checksum: 1a24a5fcbc7d7cea42231de5a2b8ba8a43c7feb43f179d083a367610ed7b3660
