@@ -5,7 +5,7 @@
  - token / cwd / task / caller_pid / caller_created 为必填; args 缺省 [], host_marker 缺省 {}, v 缺省 1。
  - cwd 必须是规范化绝对 Windows 路径(无 ".."、无冗余分隔符/尾点/尾空格, 等于 ntpath.normpath 结果)。
  - caller_pid + caller_created 为调用方进程标识(PID + 创建时间), 供 daemon 侧比对 Job Object 进程树。
- - host_marker 为调用方环境里 DOUBAO_HOST_* 标记的快照; daemon 只判是否非空, 不信任其内容;
+ - host_marker 为调用方环境里 COMMANDS_HOST_* 标记的快照; daemon 只判是否非空, 不信任其内容;
    键 <= 128 字符、值 <= 1024 字符、序列化后总大小 <= MAX_MARKER_BYTES, 收集端与校验端共用常量。
  - S3 最小扩展(可选, 不改变 S1 兼容): wait_seconds(>=0 有限数值, 客户端等待时间块秒数, 缺省 0)
    与 detach(bool, 缺省 False: 提交后立即返回不等时间块)。老请求不带这两个字段照旧可解析。
@@ -33,11 +33,11 @@ MAX_MARKER_KEY_LEN = 128
 MAX_MARKER_VALUE_LEN = 1024
 MAX_MARKER_BYTES = 64 * 1024
 MAX_WAIT_SECONDS = 24 * 3600.0
-HOST_MARKER_PREFIX = "DOUBAO_HOST_"
-PIPE_NAME_TEMPLATE = r"\\.\pipe\doubao-host-{user}"
-SCHEDULED_TASK_NAME = "DoubaoHostForward"  # 计划任务名(S5 安装与 host_client 离线拉起共用单点)
+HOST_MARKER_PREFIX = "COMMANDS_HOST_"
+PIPE_NAME_TEMPLATE = r"\\.\pipe\commands-host-{user}"
+SCHEDULED_TASK_NAME = "CommandsHostForward"  # 计划任务名(S5 安装与 host_client 离线拉起共用单点)
 HOST_INSTALL_HINT = "commands run host.install"
-HOST_LOG_HINT = r"%LOCALAPPDATA%\doubao-host\logs"
+HOST_LOG_HINT = r"%LOCALAPPDATA%\commands-host\logs"
 
 _TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./\-]{0,199}$")
 SUBMIT_OP = "submit"
@@ -80,7 +80,7 @@ class ProtocolError(ValueError):
 
 
 def default_pipe_name(user: str | None = None) -> str:
-    """命名管道路径: \\\\.\\pipe\\doubao-host-<用户名>(ACL 由 daemon 侧限当前用户)。"""
+    """命名管道路径: \\\\.\\pipe\\commands-host-<用户名>(ACL 由 daemon 侧限当前用户)。"""
     return PIPE_NAME_TEMPLATE.format(user=user or getpass.getuser())
 
 
@@ -344,7 +344,7 @@ def _parse_submit_request(obj: object) -> HostRequest:
 
 
 def collect_host_markers(environ=None) -> dict[str, str]:
-    """抓取当前进程环境里的宿主标记(DOUBAO_HOST_*), 供请求帧附带。
+    """抓取当前进程环境里的宿主标记(COMMANDS_HOST_*), 供请求帧附带。
 
     与 parse_request 同口径: 键超长/空键跳过, 值截断到 MAX_MARKER_VALUE_LEN, 总量封顶
     MAX_MARKER_BYTES(按排序键累计), 保证收集结果不会把本该合法的请求拖成 bad_request。

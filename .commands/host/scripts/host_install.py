@@ -1,12 +1,12 @@
 """宿主转发 S5 安装与运维: host.install / host.uninstall / 安装状态检查。
 
 计划 26-12-17-0842 §3.1 / §4 S5:
- - 运行时固定部署到 %LOCALAPPDATA%\\doubao-host\\runtime(可用 DOUBAO_HOST_INSTALL_DIR 覆盖,
+ - 运行时固定部署到 %LOCALAPPDATA%\\commands-host\\runtime(可用 COMMANDS_HOST_INSTALL_DIR 覆盖,
    便于测试); 数据目录(sessions/ jobs/ logs/)仍在安装根下, 与运行时目录分离,
    卸载默认保留数据, 只有 --purge-data 才清理已知数据子目录。
  - host.install: 复制当前包内运行时(排除 test_*.py) -> 原子替换 runtime 目录 -> 写版本标识
    <root>/version.json -> 经 schtasks 注册登录自启、最高权限、崩溃重启的计划任务
-   DoubaoHostForward。
+   CommandsHostForward。
  - 提权面(评审 F1/F2): 最高权限任务执行的东西必须由提权进程自己落地 ——
      * 运行时复制与 sha256 校验在提权侧完成: 非提权侧只把源文件暂存到 .stage.<pid>.*,
        提权侧逐文件读入内存 -> 校验 sha256 -> 落盘, 校验不过就中止(不注册任务);
@@ -38,7 +38,7 @@
    固化的解释器路径, 已不存在时给明确的重装指引, 不只报 task_current=False。
  - 非 Windows: 仍可复制运行时与写版本标识, 计划任务/进程检查/ACL 加固降级跳过并在结果中标明。
  - 测试安全: 所有 schtasks/提权/进程探测/启动/ACL 都收敛到可打桩函数; 单元测试只使用临时目录,
-   绝不实际改动本机计划任务或真实 %LOCALAPPDATA%\\doubao-host。
+   绝不实际改动本机计划任务或真实 %LOCALAPPDATA%\\commands-host。
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ from host_protocol import PROTOCOL_VERSION, RUNTIME_VERSION, SCHEDULED_TASK_NAME
 
 IS_WINDOWS = sys.platform == "win32"
 
-INSTALL_DIR_ENV = "DOUBAO_HOST_INSTALL_DIR"
+INSTALL_DIR_ENV = "COMMANDS_HOST_INSTALL_DIR"
 RUNTIME_SUBDIR = "runtime"
 VERSION_FILENAME = "version.json"
 LOCK_FILENAME = ".install.lock"
@@ -76,6 +76,7 @@ MANIFEST_SCHEMA = 1
 PAYLOAD_SCHEMA = 1
 ELEVATED_APPLY_FLAG = "--elevated-apply"
 DATA_SUBDIRS = ("sessions", "jobs", "logs")
+TASK_XML_TMP_PREFIX = "commands-host-task-"
 REQUIRED_SOURCE_FILES = frozenset({"host_daemon.py", "host_service.py", "host_protocol.py"})
 TASK_NAME = SCHEDULED_TASK_NAME
 # runtime 树: Administrators/SYSTEM 完全控制, Users 只读+执行, 保护性 DACL(禁继承)
@@ -132,7 +133,7 @@ def _abspath(path) -> Path:
 
 
 def default_install_dir(environ=None) -> Path:
-    """安装根: DOUBAO_HOST_INSTALL_DIR 覆盖 > Windows %LOCALAPPDATA%\\doubao-host / POSIX ~/.local/share/doubao-host。"""
+    """安装根: COMMANDS_HOST_INSTALL_DIR 覆盖 > Windows %LOCALAPPDATA%\\commands-host / POSIX ~/.local/share/commands-host。"""
     env = os.environ if environ is None else environ
     override = str(env.get(INSTALL_DIR_ENV, "") or "").strip()
     if override:
@@ -140,11 +141,11 @@ def default_install_dir(environ=None) -> Path:
     if IS_WINDOWS:
         local = str(env.get("LOCALAPPDATA", "") or "").strip()
         if local:
-            return _abspath(Path(local) / "doubao-host")
-        return _abspath(Path.home() / "AppData" / "Local" / "doubao-host")
+            return _abspath(Path(local) / "commands-host")
+        return _abspath(Path.home() / "AppData" / "Local" / "commands-host")
     xdg = str(env.get("XDG_DATA_HOME", "") or "").strip()
     base = _abspath(xdg) if xdg else _abspath(Path.home() / ".local" / "share")
-    return base / "doubao-host"
+    return base / "commands-host"
 
 
 def _resolve_root(install_root, environ) -> Path:
@@ -154,9 +155,9 @@ def _resolve_root(install_root, environ) -> Path:
 
 
 def effective_data_dir(install_root, environ=None) -> Path:
-    """安装/任务使用的数据目录: DOUBAO_HOST_DATA_DIR 覆盖 > 安装根(与默认 %LOCALAPPDATA%\\doubao-host 一致)。"""
+    """安装/任务使用的数据目录: COMMANDS_HOST_DATA_DIR 覆盖 > 安装根(与默认 %LOCALAPPDATA%\\commands-host 一致)。"""
     env = os.environ if environ is None else environ
-    override = str(env.get("DOUBAO_HOST_DATA_DIR", "") or "").strip()
+    override = str(env.get(host_state.DATA_DIR_ENV, "") or "").strip()
     if override:
         return _abspath(override)
     return _abspath(install_root)
@@ -392,7 +393,7 @@ def build_task_xml(spec: dict) -> str:
     command = xml_escape(subprocess.list2cmdline([str(spec["command"])]))
     arguments = xml_escape(str(spec["arguments"]))
     working_dir = xml_escape(str(spec["working_dir"]))
-    description = xml_escape(f"Doubao host forward daemon ({TASK_NAME})")
+    description = xml_escape(f"Commands host forward daemon ({TASK_NAME})")
     return (
         '<?xml version="1.0" encoding="UTF-16"?>\n'
         '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'
@@ -758,7 +759,7 @@ def _stop_task() -> bool:
 
 def _write_protected_task_xml(xml_text: str) -> Path:
     """提权侧在内存里持有的 XML 落到仅 Administrators 可访问的临时文件(F2)。"""
-    fd, name = tempfile.mkstemp(prefix="doubao-host-task-", suffix=".xml")
+    fd, name = tempfile.mkstemp(prefix=TASK_XML_TMP_PREFIX, suffix=".xml")
     path = Path(name)
     try:
         os.close(fd)

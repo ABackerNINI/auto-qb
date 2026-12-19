@@ -367,7 +367,7 @@ class ValidationTest(ServiceTestBase):
         self.assertEqual(self.service.store.list_jobs(), [])
 
     def test_host_marker_nonempty_rejected_no_enqueue(self):
-        for marker in ({"DOUBAO_HOST_JOB": "K7M2-X9QD"}, {"ANY_KEY": "1"}):
+        for marker in ({"COMMANDS_HOST_JOB": "K7M2-X9QD"}, {"ANY_KEY": "1"}):
             with self.subTest(marker=marker):
                 resp = self.service.handle(self.make_request(host_marker=marker))
                 self.assertFalse(resp["ok"])

@@ -56,14 +56,14 @@ test.pkg 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(
 - test_host_hook_unmarked_task_zero_change       未标 host 的任务完全不碰转发链路, 本地执行逐字不变
 - test_host_forward_submits_request_and_renders_output  host=true 转发: 请求字段齐、等待块 240s、完成输出原样上屏、不本地直跑(钉 _host_follow 不可用走等待块分支)
 - test_host_forward_silent_success_keeps_conclusion_only  host 转发完成输出保持原命令结论行(silent_success 不重复不掺噪音; 钉 follow 不可用分支)
-- test_host_marker_runs_locally_no_forward        带 DOUBAO_HOST_* 标记(daemon 作业内)本地执行, 不二次转发(防递归第一层)
+- test_host_marker_runs_locally_no_forward        带 COMMANDS_HOST_* 标记(daemon 作业内)本地执行, 不二次转发(防递归第一层)
 - test_host_wait_config_and_detach               等待块默认 240s / AUTOQB_HOST_WAIT / --host-wait 优先; --detach 与 -- 边界
 - test_host_daemon_unavailable_errors_without_fallback  daemon 不可用明确 [STOP]+指引, 绝不静默回退本地直跑
 - test_host_forward_running_returns_single_line   等块到期未完回 running job=<id> + 明确「不是命令结果、如何取结论」指引行
 - test_host_forward_failure_appends_log_tail      宿主作业失败 [FAIL] + 日志尾部 + 日志路径(无裸 rc)
 - test_host_forward_outer_skips_usage_and_inner_records  外层转发不落 usage; 内层带宿主标记本地执行照旧落一条
 - test_host_forward_missing_package_clear_error   host 包脚本缺失明确报错, 不建 token 文件不回退本地
-- test_host_session_id_multi_harness           _host_session_id 多 harness 候选: 豆包 MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺返回空串(与 host_session 同口径)
+- test_host_session_id_multi_harness           _host_session_id 多 harness 候选: DoubaoWork MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺返回空串(与 host_session 同口径)
 - test_host_token_file_read_generate_and_session_priority  token: 会话标识优先(host_session.ensure_token), 兜底 session.token 读/生成/复用
 - test_host_cli_flags_via_main_forwarded         经 main 解析 task 前/后的 --detach / --host-wait 并透传进提交接缝
 - test_host_submit_fallback_pipe_unavailable     不替换 _host_submit_request: 真实兜底接线指向不存在管道 -> STOP + pipe_unavailable
@@ -884,7 +884,7 @@ def test_intake_questions_are_plan_text():
 # ---------------------------------------------------------------- 宿主转发(S2 引擎钩子)
 
 def _clear_host_markers(monkeypatch) -> None:
-    """清掉宿主环境变量, 让用例不依赖宿主配置: DOUBAO_HOST_* 标记 + 等待块/会话标识两个开关。"""
+    """清掉宿主环境变量, 让用例不依赖宿主配置: COMMANDS_HOST_* 标记 + 等待块/会话标识两个开关。"""
     for key in [k for k in os.environ if k.startswith(engine.HOST_MARKER_PREFIX)]:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
@@ -997,12 +997,12 @@ def test_host_forward_silent_success_keeps_conclusion_only(monkeypatch, capsys):
 
 
 def test_host_marker_runs_locally_no_forward(monkeypatch, capsys):
-    """防递归第一层: 环境里出现任一 DOUBAO_HOST_* 标记即本地执行(内层 commands run 不再转发)。"""
+    """防递归第一层: 环境里出现任一 COMMANDS_HOST_* 标记即本地执行(内层 commands run 不再转发)。"""
     _clear_host_markers(monkeypatch)
-    monkeypatch.setenv("DOUBAO_HOST_JOB", "K7M2-X9QD")
+    monkeypatch.setenv("COMMANDS_HOST_JOB", "K7M2-X9QD")
     assert engine._host_in_job() is True
-    assert engine._host_in_job({"DOUBAO_HOST_SESSION": "x"}) is True
-    assert engine._host_in_job({"PATH": "p", "DOUBAO_OTHER": "x"}) is False
+    assert engine._host_in_job({"COMMANDS_HOST_SESSION": "x"}) is True
+    assert engine._host_in_job({"PATH": "p", "OTHER_SENTINEL": "x"}) is False
     tree = _real_tree_with_host("test.full")
     monkeypatch.setattr(C, "load_tree", lambda: tree)
     monkeypatch.setattr(engine, "_host_ensure_token", _boom)
@@ -1104,7 +1104,7 @@ def test_host_daemon_unavailable_errors_without_fallback(monkeypatch, capsys):
     monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
 
     def unavailable(root, request, **kw):
-        raise engine.HostForwardError("pipe_unavailable", r"无法连接守护进程管道 \\.\pipe\doubao-host-test")
+        raise engine.HostForwardError("pipe_unavailable", r"无法连接守护进程管道 \\.\pipe\commands-host-test")
 
     monkeypatch.setattr(engine, "_host_submit_request", unavailable)
     monkeypatch.setattr(engine, "_shell", _boom)
@@ -1112,7 +1112,7 @@ def test_host_daemon_unavailable_errors_without_fallback(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert rc == engine.STOP
     assert "[STOP] doc.links: 宿主转发不可用(pipe_unavailable)" in out
-    assert "host.install" in out and "doubao-host" in out
+    assert "host.install" in out and "commands-host" in out
 
 
 def test_host_forward_running_returns_single_line(monkeypatch, capsys):
@@ -1173,7 +1173,7 @@ def test_host_forward_outer_skips_usage_and_inner_records(monkeypatch, capsys, t
     capsys.readouterr()
     assert list(usage.glob("**/*.jsonl")) == []  # 外层转发零流水
 
-    monkeypatch.setenv("DOUBAO_HOST_JOB", "K7M2-X9QD")
+    monkeypatch.setenv("COMMANDS_HOST_JOB", "K7M2-X9QD")
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, "inner output"))
     assert engine.main(["run", "doc.links"]) == 0
     capsys.readouterr()
@@ -1283,19 +1283,19 @@ def _host_token_test_root(base: Path) -> Path:
 
 
 def test_host_session_id_multi_harness(monkeypatch):
-    """多 harness 会话标识: 豆包 MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺空串。"""
-    # 豆包首选(既有行为不变)
+    """多 harness 会话标识: DoubaoWork MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺空串。"""
+    # DoubaoWork 首选(既有行为不变)
     assert engine._host_session_id({
-        "MCP_VM_CONVERSATION_ID": "conv-doubao", "CODEBUDDY_SESSION_ID": "conv-wb",
-    }) == "conv-doubao"
+        "MCP_VM_CONVERSATION_ID": "conv-a", "CODEBUDDY_SESSION_ID": "conv-b",
+    }) == "conv-a"
     # 仅 WorkBuddy 注入: 命中其次候选(转发路径不再无脑走 clone token 兜底)
     assert engine._host_session_id({
         "CODEBUDDY_SESSION_ID": "73430ab3-fd32-47a6-8f8d-1f99486b4e97",
     }) == "73430ab3-fd32-47a6-8f8d-1f99486b4e97"
     # 首选空白跳过取次选; 两候选都空/都缺 -> 空串
     assert engine._host_session_id({
-        "MCP_VM_CONVERSATION_ID": "  ", "CODEBUDDY_SESSION_ID": "conv-wb",
-    }) == "conv-wb"
+        "MCP_VM_CONVERSATION_ID": "  ", "CODEBUDDY_SESSION_ID": "conv-b",
+    }) == "conv-b"
     assert engine._host_session_id({}) == ""
     assert engine._host_session_id({
         "MCP_VM_CONVERSATION_ID": "", "CODEBUDDY_SESSION_ID": "  ",
@@ -1303,7 +1303,7 @@ def test_host_session_id_multi_harness(monkeypatch):
 
 
 def test_host_token_file_read_generate_and_session_priority(monkeypatch, tmp_path):
-    """会话 token: 有 harness 会话标识(豆包/WorkBuddy)时优先交给 host_session.ensure_token(S3 衔接);
+    """会话 token: 有 harness 会话标识(DoubaoWork/WorkBuddy)时优先交给 host_session.ensure_token(S3 衔接);
     缺省/无标识走 <clone>/.commands/host/session.token: 首次生成、合法复用、损坏重建。"""
     import shutil
 
@@ -1447,7 +1447,7 @@ def test_host_submit_fallback_pipe_unavailable(monkeypatch, capsys):
     monkeypatch.setattr(engine, "_shell", _boom)
     hp = engine._host_load_module(C.find_root(), "host_protocol.py")
     assert hp is not None
-    monkeypatch.setattr(hp, "default_pipe_name", lambda user=None: r"\\.\pipe\doubao-host-no-such-pipe-test-9f3a")
+    monkeypatch.setattr(hp, "default_pipe_name", lambda user=None: r"\\.\pipe\commands-host-no-such-pipe-test-9f3a")
     rc = engine.cmd_run(argparse.Namespace(task="doc.links", extra=[]))
     out = capsys.readouterr().out
     assert rc == engine.STOP

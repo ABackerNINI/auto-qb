@@ -3,7 +3,7 @@
 由 commands 引擎 run.py 的 _host_submit_request 动态加载调用(S2 约定契约):
  - 请求 dict 原样保留 S1 字段, 仅追加最小扩展字段 wait_seconds / detach 后经命名管道发给 daemon。
  - daemon 离线(管道不可用)时: 先短暂重连(排除服务端实例切换间隙), 仍不可用则自动
-   `schtasks /run /tn DoubaoHostForward` 尝试拉起一次并在限定时间内重试连接; 仍失败抛
+   `schtasks /run /tn CommandsHostForward` 尝试拉起一次并在限定时间内重试连接; 仍失败抛
    HostClientError(code="pipe_unavailable"), 文案附 host.install 与日志位置指引, 绝不静默回退。
  - 其它协议错误(管道属主不匹配/响应非法/非 Windows)原样保留短码上抛, 不触发拉起。
 """

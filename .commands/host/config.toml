@@ -8,8 +8,8 @@ confirmed = true
 script  = "host_cli.py"
 args    = ["install"]
 timeout = 300
-when    = "安装/升级宿主转发守护进程: 复制运行时到 %%LOCALAPPDATA%%\\doubao-host 并注册最高权限计划任务(首次触发一次 UAC)"
-note    = "幂等; 目录可用 --install-dir 或 DOUBAO_HOST_INSTALL_DIR 覆盖(测试用); 降级需 --force; 有关更时旧 daemon 守卫会先尝试停止计划任务"
+when    = "安装/升级宿主转发守护进程: 复制运行时到 %%LOCALAPPDATA%%\\commands-host 并注册最高权限计划任务(首次触发一次 UAC)"
+note    = "幂等; 目录可用 --install-dir 或 COMMANDS_HOST_INSTALL_DIR 覆盖(测试用); 降级需 --force; 有关更时旧 daemon 守卫会先尝试停止计划任务"
 
 [tasks."host.uninstall"]
 script  = "host_cli.py"

@@ -71,7 +71,7 @@ VALID = {
 
 
 def _unique(kind: str) -> str:
-    return f"doubao-host-test-{kind}-{uuid.uuid4().hex[:12]}"
+    return f"commands-host-test-{kind}-{uuid.uuid4().hex[:12]}"
 
 
 def _encoded_frame(obj: dict) -> bytes:
@@ -166,8 +166,8 @@ class _FakeRaw:
 
 class CrossPlatformTest(unittest.TestCase):
     def test_default_mutex_name(self):
-        self.assertEqual(hd.default_mutex_name("alice"), r"Local\doubao-host-alice")
-        self.assertTrue(hd.default_mutex_name().startswith("Local\\doubao-host-"))
+        self.assertEqual(hd.default_mutex_name("alice"), r"Local\commands-host-alice")
+        self.assertTrue(hd.default_mutex_name().startswith("Local\\commands-host-"))
 
     def test_single_instance_exclusion(self):
         name = "Local\\" + _unique("mutex") if hd.IS_WINDOWS else _unique("mutex")
@@ -206,7 +206,7 @@ class CrossPlatformTest(unittest.TestCase):
         try:
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                rc = hd.main(["--once", "--mutex-name", name, "--pipe-name", r"\\.\pipe\doubao-host-test-unused"])
+                rc = hd.main(["--once", "--mutex-name", name, "--pipe-name", r"\\.\pipe\commands-host-test-unused"])
             self.assertEqual(rc, 2)
             self.assertIn("[STOP]", err.getvalue())
         finally:
@@ -224,8 +224,8 @@ class CrossPlatformTest(unittest.TestCase):
                     rc = hd.main(
                         [
                             "--data-dir", tmp,
-                            "--pipe-name", r"\\.\pipe\doubao-host-test-unused",
-                            "--mutex-name", "Local\\doubao-host-test-invalid",
+                            "--pipe-name", r"\\.\pipe\commands-host-test-unused",
+                            "--mutex-name", "Local\\commands-host-test-invalid",
                             *args,
                         ]
                     )
@@ -240,8 +240,8 @@ class CrossPlatformTest(unittest.TestCase):
                 contextlib.redirect_stderr(err):
             rc = hd.main([
                 "--stub", "--once",
-                "--pipe-name", r"\\.\pipe\doubao-host-test-unused",
-                "--mutex-name", "Local\\doubao-host-test-fatal",
+                "--pipe-name", r"\\.\pipe\commands-host-test-unused",
+                "--mutex-name", "Local\\commands-host-test-fatal",
             ])
         self.assertEqual(rc, 2)
         self.assertIn("[STOP]", err.getvalue())
@@ -254,7 +254,7 @@ class CrossPlatformTest(unittest.TestCase):
             raise RuntimeError("startup failed")
 
         daemon = hd.HostDaemon(
-            pipe_name=r"\\.\pipe\doubao-host-test-unused", mutex_name=name, on_start=boom
+            pipe_name=r"\\.\pipe\commands-host-test-unused", mutex_name=name, on_start=boom
         )
         with self.assertRaises(RuntimeError):
             daemon.serve(max_connections=1)
@@ -278,7 +278,7 @@ class ResourceBoundaryTest(unittest.TestCase):
     def _daemon(self, **kwargs):
         name = ("Local\\" if hd.IS_WINDOWS else "") + _unique("res")
         return hd.HostDaemon(
-            pipe_name=r"\\.\pipe\doubao-host-test-res", mutex_name=name, **kwargs
+            pipe_name=r"\\.\pipe\commands-host-test-res", mutex_name=name, **kwargs
         )
 
     @staticmethod
@@ -610,7 +610,7 @@ class ResourceBoundaryTest(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "win32", "命名管道/DACL 只能在 Windows 实测")
 class WindowsPipeTest(unittest.TestCase):
     def _pipe(self) -> str:
-        return rf"\\.\pipe\doubao-host-test-{uuid.uuid4().hex[:12]}"
+        return rf"\\.\pipe\commands-host-test-{uuid.uuid4().hex[:12]}"
 
     def test_current_user_sid_format(self):
         sid = hd.current_user_sid()
@@ -674,7 +674,7 @@ class WindowsPipeTest(unittest.TestCase):
 
     def test_daemon_pipe_roundtrip(self):
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         seen = []
 
         def handler(req):
@@ -695,7 +695,7 @@ class WindowsPipeTest(unittest.TestCase):
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
         try:
-            resp1 = self._roundtrip(pipe_name, dict(VALID, token="dh-a", host_marker={"DOUBAO_HOST_JOB": "x"}))
+            resp1 = self._roundtrip(pipe_name, dict(VALID, token="dh-a", host_marker={"COMMANDS_HOST_JOB": "x"}))
             self.assertTrue(resp1["ok"], resp1)
             self.assertEqual(resp1["task"], "test.full")
             self.assertTrue(resp1["has_marker"])
@@ -731,7 +731,7 @@ class WindowsPipeTest(unittest.TestCase):
 
     def test_handle_connection_error_branches(self):
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         replies = []
 
         class RecordingDaemon(hd.HostDaemon):
@@ -811,7 +811,7 @@ class WindowsPipeTest(unittest.TestCase):
 
     def test_pipe_roundtrip_rejects_foreign_owner(self):
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         daemon = hd.HostDaemon(pipe_name=pipe_name, mutex_name=mutex_name, handler=lambda req: proto.ok_response("ok"))
         thread = threading.Thread(target=daemon.serve, kwargs={"max_connections": 1}, daemon=True)
         thread.start()
@@ -845,7 +845,7 @@ class WindowsPipeTest(unittest.TestCase):
 
     def test_surrogate_marker_rejected_keepalive(self):
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         daemon = hd.HostDaemon(pipe_name=pipe_name, mutex_name=mutex_name, handler=lambda req: proto.ok_response("ok"))
         errors = []
 
@@ -858,7 +858,7 @@ class WindowsPipeTest(unittest.TestCase):
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
         try:
-            bad = self._send_raw_frame(pipe_name, dict(VALID, host_marker={"DOUBAO_HOST_JOB": "\ud800"}))
+            bad = self._send_raw_frame(pipe_name, dict(VALID, host_marker={"COMMANDS_HOST_JOB": "\ud800"}))
             self.assertFalse(bad["ok"])
             self.assertEqual(bad["code"], "bad_request")
             good = self._roundtrip(pipe_name, dict(VALID))
@@ -900,7 +900,7 @@ class WindowsPipeTest(unittest.TestCase):
 
     def test_main_once_smoke(self):
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         result = []
         thread = threading.Thread(
             target=lambda: result.append(
@@ -923,7 +923,7 @@ class WindowsPipeTest(unittest.TestCase):
         import host_state
 
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         with tempfile.TemporaryDirectory() as tmp:
             store = host_state.JobStore(tmp)
             root = Path(tmp) / "repo"
@@ -951,7 +951,7 @@ class WindowsPipeTest(unittest.TestCase):
             self.assertEqual(host_state.JobStore(tmp).list_jobs()[0]["status"], "interrupted")
 
     def test_daemon_rejects_second_instance(self):
-        hold = hd.SingleInstance(r"Local\doubao-host-test-" + uuid.uuid4().hex[:12])
+        hold = hd.SingleInstance(r"Local\commands-host-test-" + uuid.uuid4().hex[:12])
         self.assertTrue(hold.acquire())
         try:
             daemon = hd.HostDaemon(pipe_name=self._pipe(), mutex_name=hold.name)
@@ -964,7 +964,7 @@ class WindowsPipeTest(unittest.TestCase):
     def test_serve_concurrent_connections(self):
         """第一条连接在 handler 里阻塞等待时, 第二条连接仍能被 accept 并立即得到响应。"""
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         entered = threading.Event()
         release = threading.Event()
 
@@ -1025,7 +1025,7 @@ class WindowsPipeTest(unittest.TestCase):
     def test_serve_joins_connection_threads(self):
         """max_connections 达到后 serve 必须等 handler 线程写完响应才返回(不截断最后一帧)。"""
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         started = threading.Event()
         finish = threading.Event()
 
@@ -1068,7 +1068,7 @@ class WindowsPipeTest(unittest.TestCase):
     def test_slow_reader_write_timeout_releases_slot(self):
         """F15: 客户端不读超 64KB 响应导致写阻塞, 超 write_timeout 后关闭连接并释放连接槽位。"""
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         big_output = "x" * (200 * 1024)
 
         def handler(req):
@@ -1124,7 +1124,7 @@ class WindowsPipeTest(unittest.TestCase):
     def test_read_timeout_returns_error_frame(self):
         """连接建立后不发请求帧, 超过 read_timeout 服务端回 read_timeout 错误帧并关闭连接。"""
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         daemon = hd.HostDaemon(
             pipe_name=pipe_name,
             mutex_name=mutex_name,
@@ -1171,7 +1171,7 @@ class WindowsPipeTest(unittest.TestCase):
     def test_request_timeout_returns_error(self):
         """handler 超过 request_timeout 未返回 -> 回 request_timeout 错误帧, 不无限占用连接线程。"""
         pipe_name = self._pipe()
-        mutex_name = r"Local\doubao-host-test-" + uuid.uuid4().hex[:12]
+        mutex_name = r"Local\commands-host-test-" + uuid.uuid4().hex[:12]
         gate = threading.Event()
 
         def slow_handler(req):

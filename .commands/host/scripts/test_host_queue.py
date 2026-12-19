@@ -16,7 +16,7 @@
 - test_process_in_any_job_delegation             自定义 runner 显式声明递归检查不可用并抛错; 带 checker 的执行器委托查询
 - test_submit_session_containment                提交必须带会话记录; 会话/根/cwd 越界拒绝(cwd_outside_session/root_mismatch/session_mismatch)
 - test_job_ownership_checks                      跨会话 get/cancel/wait 抛 job_forbidden; 本会话正常; 缺 session_id ValueError
-- test_recursion_markers_rejected_not_queued     携带 DOUBAO_HOST_* 标记当场拒绝, 不入队, snapshot 为空
+- test_recursion_markers_rejected_not_queued     携带 COMMANDS_HOST_* 标记当场拒绝, 不入队, snapshot 为空
 - test_recursion_caller_created_time_checks      缺 caller_created 拒绝; 错创建时间不误判; 命中进程树拒绝
 - test_recursion_rejected_inside_running_job     运行中作业回调内再次提交被拒, snapshot 不含第二项, 结束后队列可排空且后续作业照常调度
 - test_recursion_real_process_tree_windows       Windows: 真实阻塞作业进程树归属命中被拒, 错创建时间不误拒, 结束后不重放且槽位释放
@@ -655,11 +655,11 @@ class QueueTest(QueueTestBase):
         runner = FakeRunner()
         q = self.make_queue(runner)
         for markers in (
-            {"DOUBAO_HOST_JOB": "K7M2-X9QD"},
-            {"doubao_host_session": "s"},
-            {"PATH": "x", "DOUBAO_HOST_FOO": "1"},
-            ["DOUBAO_HOST_JOB=K7M2-X9QD"],
-            [b"DOUBAO_HOST_SESSION"],
+            {"COMMANDS_HOST_JOB": "K7M2-X9QD"},
+            {"commands_host_session": "s"},
+            {"PATH": "x", "COMMANDS_HOST_FOO": "1"},
+            ["COMMANDS_HOST_JOB=K7M2-X9QD"],
+            [b"COMMANDS_HOST_SESSION"],
         ):
             with self.assertRaises(hq.QueueError, msg=repr(markers)) as ctx:
                 self.sub(q, "t", root=self.root_a, caller_markers=markers)
@@ -718,7 +718,7 @@ class QueueTest(QueueTestBase):
                 if job["task"] == "outer":
                     for kwargs in (
                         {"caller_pid": 999, "caller_created": 777},
-                        {"caller_markers": {"DOUBAO_HOST_JOB": "X"}},
+                        {"caller_markers": {"COMMANDS_HOST_JOB": "X"}},
                     ):
                         try:
                             self.q.submit(

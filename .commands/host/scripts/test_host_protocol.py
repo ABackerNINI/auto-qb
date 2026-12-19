@@ -6,7 +6,7 @@
 - test_frame_bad_json_and_limits          非 JSON / 非对象 -> bad_json; 空帧与深嵌套 RecursionError -> bad_json; 超限长度 -> frame_too_large
 - test_encode_rejects_oversize            发送前超限即拒
 - test_request_roundtrip                  HostRequest -> to_dict -> parse_request 全字段往返
-- test_request_defaults_and_markers       缺省 args/host_marker; has_host_marker 判据、collect_host_markers 仅收 DOUBAO_HOST_*
+- test_request_defaults_and_markers       缺省 args/host_marker; has_host_marker 判据、collect_host_markers 仅收 COMMANDS_HOST_*
 - test_collect_host_markers_caps          收集端按共享常量过滤超长键/截断超长值/总预算封顶, 结果能通过 parse_request
 - test_request_class_requires_caller_fields  HostRequest 的 caller_pid/caller_created 无非法默认值(必填)
 - test_request_rejects_bad_cwd            相对路径/.. 段/非规范分隔符与尾点空格/NUL/换行 -> bad_request
@@ -105,10 +105,10 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(req.args, ())
         self.assertEqual(req.host_marker, {})
         self.assertFalse(req.has_host_marker)
-        req2 = proto.parse_request(dict(minimal, host_marker={"DOUBAO_HOST_JOB": "k7m2-x9qd"}))
+        req2 = proto.parse_request(dict(minimal, host_marker={"COMMANDS_HOST_JOB": "k7m2-x9qd"}))
         self.assertTrue(req2.has_host_marker)
-        env = {"DOUBAO_HOST_JOB": "x", "DOUBAO_HOST_SESSION": "y", "OTHER": "z", "PATH": "p"}
-        self.assertEqual(proto.collect_host_markers(env), {"DOUBAO_HOST_JOB": "x", "DOUBAO_HOST_SESSION": "y"})
+        env = {"COMMANDS_HOST_JOB": "x", "COMMANDS_HOST_SESSION": "y", "OTHER": "z", "PATH": "p"}
+        self.assertEqual(proto.collect_host_markers(env), {"COMMANDS_HOST_JOB": "x", "COMMANDS_HOST_SESSION": "y"})
 
     def test_request_rejects_bad_cwd(self):
         bad_cwds = (
@@ -211,17 +211,17 @@ class RequestTest(unittest.TestCase):
         long_key = proto.HOST_MARKER_PREFIX + "K" * (proto.MAX_MARKER_KEY_LEN + 10)
         env = {
             long_key: "x",
-            "DOUBAO_HOST_LONG": "v" * (proto.MAX_MARKER_VALUE_LEN + 500),
-            "DOUBAO_HOST_SHORT": "ok",
+            "COMMANDS_HOST_LONG": "v" * (proto.MAX_MARKER_VALUE_LEN + 500),
+            "COMMANDS_HOST_SHORT": "ok",
         }
         markers = proto.collect_host_markers(env)
         self.assertNotIn(long_key, markers)
-        self.assertEqual(len(markers["DOUBAO_HOST_LONG"]), proto.MAX_MARKER_VALUE_LEN)
-        self.assertEqual(markers["DOUBAO_HOST_SHORT"], "ok")
+        self.assertEqual(len(markers["COMMANDS_HOST_LONG"]), proto.MAX_MARKER_VALUE_LEN)
+        self.assertEqual(markers["COMMANDS_HOST_SHORT"], "ok")
         req = proto.parse_request(dict(VALID, host_marker=markers))
         self.assertTrue(req.has_host_marker)
         # 总预算封顶: 超出 MAX_MARKER_BYTES 的整批标记被截到预算内, 且仍能通过 parse_request
-        bulk = {f"DOUBAO_HOST_BULK_{i:03d}": "b" * 1000 for i in range(80)}
+        bulk = {f"COMMANDS_HOST_BULK_{i:03d}": "b" * 1000 for i in range(80)}
         capped = proto.collect_host_markers(bulk)
         self.assertLess(len(capped), len(bulk))
         self.assertGreater(len(capped), 0)
@@ -248,8 +248,8 @@ class RequestTest(unittest.TestCase):
 
     def test_default_pipe_name(self):
         name = proto.default_pipe_name("alice")
-        self.assertEqual(name, r"\\.\pipe\doubao-host-alice")
-        self.assertIn(r"\\.\pipe\doubao-host-", proto.default_pipe_name())
+        self.assertEqual(name, r"\\.\pipe\commands-host-alice")
+        self.assertIn(r"\\.\pipe\commands-host-", proto.default_pipe_name())
 
     def test_pipe_roundtrip_non_windows(self):
         if sys.platform == "win32":

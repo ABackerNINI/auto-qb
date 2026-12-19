@@ -36,7 +36,7 @@ from host_protocol import (
 )
 
 IS_WINDOWS = sys.platform == "win32"
-MUTEX_NAME_TEMPLATE = r"Local\doubao-host-{user}"
+MUTEX_NAME_TEMPLATE = r"Local\commands-host-{user}"
 _ERROR_ALREADY_EXISTS = 183
 _ERROR_PIPE_CONNECTED = 535
 _ERROR_BROKEN_PIPE = 109
@@ -638,7 +638,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="宿主转发守护进程")
     parser.add_argument("--pipe-name", default=None)
     parser.add_argument("--mutex-name", default=None)
-    parser.add_argument("--data-dir", default=None, help="数据目录(缺省 %%LOCALAPPDATA%%\\doubao-host 或 DOUBAO_HOST_DATA_DIR)")
+    parser.add_argument("--data-dir", default=None, help="数据目录(缺省 %%LOCALAPPDATA%%\\commands-host 或 COMMANDS_HOST_DATA_DIR)")
     parser.add_argument("--job-max-seconds", type=float, default=None, help="兜底硬超时秒数(默认 7200, 不可关闭)")
     parser.add_argument("--concurrency", type=int, default=None, help="全局并发槽位(默认 1)")
     parser.add_argument("--stub", action="store_true", help="使用 S1 骨架桩 handler(测试/排障, 不接队列)")

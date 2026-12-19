@@ -136,7 +136,7 @@ class JobQueue:
     def check_forward_allowed(self, markers=None, *, caller_pid=None, caller_created=0) -> None:
         """D14 递归/自锁兜底: 标记命中或调用方进程属于在跑作业进程树时抛 QueueError(recursion_blocked)。
 
-        携带 DOUBAO_HOST_* 标记 -> 当场拒绝; 提供 caller_pid 时必须同时提供 caller_created(创建时间),
+        携带 COMMANDS_HOST_* 标记 -> 当场拒绝; 提供 caller_pid 时必须同时提供 caller_created(创建时间),
         不允许仅凭 PID 判断; 自定义 runner 无法核对进程树时显式抛 QueueError(recursion_check_unavailable)。
         """
         if markers:
@@ -152,7 +152,7 @@ class JobQueue:
             for item in entries:
                 text = item.decode("utf-8", "replace") if isinstance(item, bytes) else str(item)
                 if text.upper().startswith(HOST_MARKER_PREFIX):
-                    raise QueueError("recursion_blocked", "请求携带 DOUBAO_HOST_* 标记, 拒绝转发(防递归)")
+                    raise QueueError("recursion_blocked", "请求携带 COMMANDS_HOST_* 标记, 拒绝转发(防递归)")
         if caller_pid is not None:
             if isinstance(caller_pid, bool) or not isinstance(caller_pid, int) or caller_pid <= 0:
                 raise QueueError("bad_caller_pid", f"caller_pid 非法: {caller_pid!r}")
@@ -214,7 +214,7 @@ class JobQueue:
     ) -> dict:
         """入队一个作业(queued 落盘); 有空槽且无 clone/会话冲突时立即开跑。返回作业记录。
 
-        必须携带已校验会话记录 session(含 id/root): cwd 须位于会话根内; 携带 DOUBAO_HOST_* 标记
+        必须携带已校验会话记录 session(含 id/root): cwd 须位于会话根内; 携带 COMMANDS_HOST_* 标记
         或位于在跑作业进程树的调用方会被当场拒绝且不进入队列(D14)。
         """
         if timeout_seconds is not None:

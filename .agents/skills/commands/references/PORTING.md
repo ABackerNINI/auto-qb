@@ -14,12 +14,12 @@
 
 ## 宿主转发守护进程(已内置)
 
-标了 `host = true` 的任务由本机常驻守护进程执行: 引擎钩子把请求经命名管道(默认 `\\.\pipe\doubao-host-<用户名>`)发给守护进程, 作业在提权 High IL 上下文(`token_elevation=1`)里用该 clone 自己的 `commands.cmd` 跑命令; 客户端只排队、等块、轮询。移植到新机器/新 clone 不需要搬守护进程代码, 但**机器级安装要做一次**。
+标了 `host = true` 的任务由本机常驻守护进程执行: 引擎钩子把请求经命名管道(默认 `\\.\pipe\commands-host-<用户名>`)发给守护进程, 作业在提权 High IL 上下文(`token_elevation=1`)里用该 clone 自己的 `commands.cmd` 跑命令; 客户端只排队、等块、轮询。移植到新机器/新 clone 不需要搬守护进程代码, 但**机器级安装要做一次**。
 
 ### 装一次
 
-- `commands run host.install`: 复制运行时到安装根并注册最高权限计划任务 `DoubaoHostForward`(登录自启、崩溃重启), 首次触发一次 UAC; 重复安装幂等, 升级按版本校验后替换运行时。
-- 安装根缺省 `%LOCALAPPDATA%\doubao-host`(`runtime/` 运行时代码、`jobs/` 作业记录、`logs/` 作业日志、`sessions/` 会话注册表 `registry.json`; 可用 `DOUBAO_HOST_INSTALL_DIR` 覆盖, 测试用)。
+- `commands run host.install`: 复制运行时到安装根并注册最高权限计划任务 `CommandsHostForward`(登录自启、崩溃重启), 首次触发一次 UAC; 重复安装幂等, 升级按版本校验后替换运行时。
+- 安装根缺省 `%LOCALAPPDATA%\commands-host`(`runtime/` 运行时代码、`jobs/` 作业记录、`logs/` 作业日志、`sessions/` 会话注册表 `registry.json`; 可用 `COMMANDS_HOST_INSTALL_DIR` 覆盖, 测试用)。
 - 卸载: `commands run host.uninstall`(默认保留数据目录, `--purge-data` 才清理)。
 
 ### 标记语义与名单

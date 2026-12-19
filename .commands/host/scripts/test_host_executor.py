@@ -7,7 +7,7 @@
 - test_cmd_args_end_to_end_windows                  Windows 真实探测脚本验证含空格/逗号分号/尾部反斜杠/中文参数被 cmd 正确解析且无副作用
 - test_trusted_cmd_ignores_comspec                  污染 COMSPEC/SystemRoot 不影响可信 cmd.exe 选择(固定系统目录 cmd.exe)
 - test_trusted_cmd_fallback_requires_absolute_isfile 系统目录 API 失败回退固定 System32 绝对路径并校验 isfile; 均不可得抛 cmd_unavailable; 不返回裸相对名
-- test_sanitize_environment_cleans_relative_paths   清 =C:/PWD/OLDPWD/CD/INIT_CWD/相对 PATH 项/相对值/旧 DOUBAO_HOST_*; 注入 JOB/SESSION 标记; job_id 控制字符拒绝
+- test_sanitize_environment_cleans_relative_paths   清 =C:/PWD/OLDPWD/CD/INIT_CWD/相对 PATH 项/相对值/旧 COMMANDS_HOST_*; 注入 JOB/SESSION 标记; job_id 控制字符拒绝
 - test_tail_log                                     默认 40 行 / 自定义行数 / 字节上限截尾 / 缺失或目录返回空
 - test_input_validation                            非 dict/非法 cwd/task/args(含 falsy 非列表)/timeout/root; 缺 commands.cmd; 相对 cwd 拒绝
 - test_cwd_containment_and_realpath_escape         cwd 越出 root、.. 逃逸、符号链接 cwd/commands.cmd 逃逸均被拒; 根内子目录缺 commands.cmd 报错
@@ -89,12 +89,12 @@ raw = sys.argv[1:]
 data = {
     "raw_args": raw,
     "cwd": os.getcwd(),
-    "job": os.environ.get("DOUBAO_HOST_JOB"),
-    "session": os.environ.get("DOUBAO_HOST_SESSION"),
+    "job": os.environ.get("COMMANDS_HOST_JOB"),
+    "session": os.environ.get("COMMANDS_HOST_SESSION"),
     "rel_var": os.environ.get("REL_VAR"),
     "pwd": os.environ.get("PWD"),
     "oldpwd": os.environ.get("OLDPWD"),
-    "old_marker": os.environ.get("DOUBAO_HOST_OTHER"),
+    "old_marker": os.environ.get("COMMANDS_HOST_OTHER"),
     "dot_in_path": any(
         (not e.strip()) or e.strip() in (".", "..") or not os.path.isabs(e.strip())
         for e in os.environ.get("PATH", "").split(os.pathsep)
@@ -459,8 +459,8 @@ class BuildAndEnvTest(ExecutorTestBase):
             "KEEP_FLAG": "-x/foo", "EMPTY": "", "UNI": "\U0001f600\u4e2d\u6587",
             "VIRTUAL_ENV": "relative/venv", "CONDA_PREFIX": abs_dir, "TEMP": abs_dir,
             "TMPDIR": "rel/tmp", "UV_CACHE_DIR": abs_dir, "XDG_CACHE_HOME": "rel/cache",
-            "=C:": str(self.tmp), "=D:": "/d", "DOUBAO_HOST_JOB": "OLD",
-            "DOUBAO_HOST_FOO": "bar", "DOUBAO_HOST_SESSION": "OLD-SESS",
+            "=C:": str(self.tmp), "=D:": "/d", "COMMANDS_HOST_JOB": "OLD",
+            "COMMANDS_HOST_FOO": "bar", "COMMANDS_HOST_SESSION": "OLD-SESS",
             "VALUE_WITH_NUL": "bad\x00value", "NUMVAL": 5,
         }
         result = hx.sanitize_environment(base, job_id="K7M2-X9QD", session_id="sess-1")
@@ -470,7 +470,7 @@ class BuildAndEnvTest(ExecutorTestBase):
         for dropped in ("PWD", "OLDPWD", "CD", "INIT_CWD", "REL_DOT", "REL_DOTDOT", "REL_DOTSLASH",
                         "REL_UPSLASH", "REL_DOTBACK", "REL_UPBACK", "REL_PLAIN", "REL_BACK",
                         "VIRTUAL_ENV", "TMPDIR", "XDG_CACHE_HOME", "VALUE_WITH_NUL", "NUMVAL",
-                        "=C:", "=D:", "DOUBAO_HOST_FOO"):
+                        "=C:", "=D:", "COMMANDS_HOST_FOO"):
             self.assertNotIn(dropped, result, dropped)
         self.assertEqual(result["KEEP_PLAIN"], "ok")
         self.assertEqual(result["KEEP_TASK"], "test.full")
@@ -481,8 +481,8 @@ class BuildAndEnvTest(ExecutorTestBase):
         self.assertEqual(result["CONDA_PREFIX"], abs_dir)
         self.assertEqual(result["TEMP"], abs_dir)
         self.assertEqual(result["UV_CACHE_DIR"], abs_dir)
-        self.assertEqual(result["DOUBAO_HOST_JOB"], "K7M2-X9QD")
-        self.assertEqual(result["DOUBAO_HOST_SESSION"], "sess-1")
+        self.assertEqual(result["COMMANDS_HOST_JOB"], "K7M2-X9QD")
+        self.assertEqual(result["COMMANDS_HOST_SESSION"], "sess-1")
         # 作业不继承调用方环境, 索引镜像差异会让 uv 重写 uv.lock(实测 864 行), 故作业冻结锁文件。
         # 用轻的 --frozen(只管不写); 更强的 --locked 在本机会因锁内索引与实际配置不符而全挂,
         # 且两者互斥, 所以 base_env 里的 UV_LOCKED 必须被摘掉
@@ -493,9 +493,9 @@ class BuildAndEnvTest(ExecutorTestBase):
         self.assertNotIn("UV_LOCKED", overridden, "UV_LOCKED 与 UV_FROZEN 互斥, 必须摘掉")
         self.assertFalse(any("=" in key for key in result))
         no_sess = hx.sanitize_environment({"PWD": "/old", "PATH": abs_dir}, job_id="J1", session_id=None)
-        self.assertEqual(no_sess["DOUBAO_HOST_JOB"], "J1")
-        self.assertNotIn("DOUBAO_HOST_SESSION", no_sess)
-        self.assertNotIn("DOUBAO_HOST_SESSION", hx.sanitize_environment({}, job_id="J1", session_id=""))
+        self.assertEqual(no_sess["COMMANDS_HOST_JOB"], "J1")
+        self.assertNotIn("COMMANDS_HOST_SESSION", no_sess)
+        self.assertNotIn("COMMANDS_HOST_SESSION", hx.sanitize_environment({}, job_id="J1", session_id=""))
         # job_id 非法值: 空/None/超长/控制字符(\x00 \r \n) 均 bad_marker
         for bad_job in ("", None, "x" * (hx.MAX_MARKER_VALUE_LEN + 1), "a\nb", "a\rb", "a\x00b"):
             with self.assertRaises(hx.ExecutionError, msg=repr(bad_job)) as ctx:
@@ -672,8 +672,8 @@ class ExecuteTest(ExecutorTestBase):
             "OLDPWD": str(self.tmp),
             "CD": str(self.tmp),
             "INIT_CWD": str(self.tmp),
-            "DOUBAO_HOST_JOB": "STALE-JOB",
-            "DOUBAO_HOST_OTHER": "stale",
+            "COMMANDS_HOST_JOB": "STALE-JOB",
+            "COMMANDS_HOST_OTHER": "stale",
             "VIRTUAL_ENV": "relative/venv",
             "UNI_VAR": "\U0001f600\u4e2d\u6587",
         })

@@ -56,7 +56,7 @@ commands run test.perf                             # 性能基准: 无插桩环�
 
 - **默认跟随到终态**: 标 `host = true` 的命令默认(交互与非交互一律)跟随作业输出直到终态, 直接回原命令结论行——不再按 TTY 分流、不再默认等时间块后回 `running job` 回执。只有显式 `--host-wait <秒>` 才改回等一个时间块、`--detach` 才提交后立即返回; 这两种未完时回 `running job=<id> elapsed=…` 并附一行「作业仍在运行, 这不是命令结果; 用 `commands run host.job -- log <id>` 取结论」, 别把回执当结果。`AUTOQB_HOST_WAIT=<秒>` 只调等待块时长、不单独切换模式(只设它仍走跟随)。作业内命令默认静默, 只在最后一屏给结论, 中途输出主动拉日志。
 - **排障**: `host.status` → `host.queue` → `host.job -- list|log <job>|cancel` → `host.session -- ensure|list|end`。
-- **fail-closed, 不静默回退本地**: 未装/离线不降级沙箱直跑; 计划任务被 `/End` 后客户端自动 `schtasks /run` 拉起一次再试, 仍失败明确报错并附安装指引。装机一次 `commands run host.install`(只弹一次 UAC), 安装根 `%LOCALAPPDATA%\doubao-host`(`runtime/jobs/logs/sessions/registry.json`)。
+- **fail-closed, 不静默回退本地**: 未装/离线不降级沙箱直跑; 计划任务被 `/End` 后客户端自动 `schtasks /run` 拉起一次再试, 仍失败明确报错并附安装指引。装机一次 `commands run host.install`(只弹一次 UAC), 安装根 `%LOCALAPPDATA%\commands-host`(`runtime/jobs/logs/sessions/registry.json`)。
 - **未标 host 的命令仍本地直跑**: 轻命令与不转发的长前台任务(`test.linux-e2e`、`dev.run`、`dev.sim`)留在工具 shell 本地执行。
 - **应急: 守护进程不可用时的手工提权**。历史实测(2026-12-12)判据留作应急依据: 沙箱把 pytest 文件 IO 拖慢数倍以上, `test.full` 沙箱内三轮超 1800s 上限且报告产物不落地, 非沙箱同代码数分钟量级全绿(数字看 `kb.baseline`, 不抄)。守护进程挂掉需人工排查时, 应急路径仍是**非沙箱/提权 shell** 跑 `test.full`(可借 `.review-cache/run_ship_elevated.cmd` 这套 runas 包装, 仅应急); 长时间无输出/产物不落地/CPU 很低即按沙箱/环境处理。
 - **关沙箱(应急面)**: 子进程无法自判沙箱, 不做代码级拦截; 关沙箱 = agent 侧 shell 显式关闭, 或用户侧 Settings → Permission Approval(`%USERPROFILE%\.trae-cn\permission\global.json`)关掉该工作区 shell 沙箱。

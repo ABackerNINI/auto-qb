@@ -3,8 +3,8 @@
 职责(计划 §3.1 / §3.6 / §3.7 / D10 / D14 / D15):
  - cwd 切到请求 clone 目录, 调用该 clone 自己的 commands.cmd run <task> [args...]。
  - 环境: 清理相对路径类环境变量(Windows 每盘当前目录伪变量 =C:、PWD/OLDPWD/INIT_CWD、
-   路径列表里的相对项、单路径类变量非绝对路径、值本身是相对路径的变量), 清掉旧 DOUBAO_HOST_*,
-   注入 DOUBAO_HOST_JOB=<作业 id> 与 DOUBAO_HOST_SESSION=<会话标识>(第一层防递归标记),
+   路径列表里的相对项、单路径类变量非绝对路径、值本身是相对路径的变量), 清掉旧 COMMANDS_HOST_*,
+   注入 COMMANDS_HOST_JOB=<作业 id> 与 COMMANDS_HOST_SESSION=<会话标识>(第一层防递归标记),
    并固定注入 UV_FROZEN=1 且摘掉 UV_LOCKED(作业不继承调用方环境, 否则 uv 会按 daemon 侧索引配置重写 uv.lock;
    --frozen 只管不写; 更强的 --locked 在本机会因锁里记的索引与实际配置不一致而全挂, 故不用)。
  - 日志: stdout+stderr 合并落盘 logs/<作业 id>.log; 提供 tail_log 供失败附尾部。
@@ -38,8 +38,8 @@ from host_state import is_within_root
 
 IS_WINDOWS = sys.platform == "win32"
 DEFAULT_JOB_MAX_SECONDS = 7200
-JOB_MARKER_KEY = "DOUBAO_HOST_JOB"
-SESSION_MARKER_KEY = "DOUBAO_HOST_SESSION"
+JOB_MARKER_KEY = "COMMANDS_HOST_JOB"
+SESSION_MARKER_KEY = "COMMANDS_HOST_SESSION"
 FROZEN_LOCK_KEY = "UV_FROZEN"
 LOCKED_LOCK_KEY = "UV_LOCKED"  # 与 UV_FROZEN 互斥, 作业里显式摘掉
 TAIL_DEFAULT_LINES = 40
@@ -336,7 +336,7 @@ def looks_like_relative_path(value) -> bool:
 
 
 def sanitize_environment(base_env=None, *, job_id: str, session_id: str | None = None) -> dict[str, str]:
-    """清理相对路径类环境变量并注入本作业 DOUBAO_HOST_* 标记(详见模块 docstring)。"""
+    """清理相对路径类环境变量并注入本作业 COMMANDS_HOST_* 标记(详见模块 docstring)。"""
     if (
         not isinstance(job_id, str)
         or not job_id

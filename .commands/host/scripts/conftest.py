@@ -20,7 +20,8 @@ import pytest
 from filelock import FileLock
 
 _REAL_PIPE_CLASSES = {"RealPipeIntegrationTest"}
-_LOCK_PATH = Path(tempfile.gettempdir()) / "auto-qb-host-real-pipe.serial.lock"
+REAL_PIPE_SERIAL_LOCK_NAME = "commands-host-real-pipe.serial.lock"
+_LOCK_PATH = Path(tempfile.gettempdir()) / REAL_PIPE_SERIAL_LOCK_NAME
 
 
 @pytest.fixture(autouse=True)

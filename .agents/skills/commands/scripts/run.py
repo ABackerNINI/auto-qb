@@ -616,7 +616,7 @@ def _toml_block(args: argparse.Namespace) -> str:
 #       -> _host_build_request(...) 组装与 host_protocol.HostRequest 同形的请求
 #       -> _host_submit_request(root, req, wait_seconds, detach) 经管道提交给 daemon 并拿回响应
 #       -> _host_render_response(task, resp) 按原命令口径输出结论行。
-# 防递归(第一层): daemon 启动作业时注入 DOUBAO_HOST_* 标记; 引擎见到任一 DOUBAO_HOST_* 即本地执行,
+# 防递归(第一层): daemon 启动作业时注入 COMMANDS_HOST_* 标记; 引擎见到任一 COMMANDS_HOST_* 即本地执行,
 #   因此 ship.commit -> test.full 在 daemon 内直接跑、不二次排队(daemon 侧兜底拒绝见 S3)。
 # 外层转发(含转发失败)不落 commands-usage 流水; 内层真实执行照旧落唯一一条流水(计划 §3.8)。
 # daemon 不可用/请求被拒一律明确报错, 绝不静默回退沙箱直跑。
@@ -635,16 +635,16 @@ def _toml_block(args: argparse.Namespace) -> str:
 #       作业失败: {"ok": False, "code": "failed|timed_out|interrupted|cancelled", "status": 同,
 #                  "job": "<id>", "rc": <int>, "elapsed": <秒>, "log_tail": "...", "log_path": "..."}
 #       请求被拒: {"ok": False, "code": "pipe_unavailable|recursion_blocked|bad_token|...", "message": "..."}
-#   * daemon 作业内注入 DOUBAO_HOST_JOB=<job id>(至少一个 DOUBAO_HOST_* 环境变量)。
+#   * daemon 作业内注入 COMMANDS_HOST_JOB=<job id>(至少一个 COMMANDS_HOST_* 环境变量)。
 
-HOST_MARKER_PREFIX = "DOUBAO_HOST_"  # 与 host_protocol.HOST_MARKER_PREFIX 同值
-HOST_SESSION_ENV = "MCP_VM_CONVERSATION_ID"  # 豆包 DoubaoWork 沙箱; 与 host_session.SESSION_ID_ENVS 首选同值
+HOST_MARKER_PREFIX = "COMMANDS_HOST_"  # 与 host_protocol.HOST_MARKER_PREFIX 同值
+HOST_SESSION_ENV = "MCP_VM_CONVERSATION_ID"  # DoubaoWork harness vendor 约定; 与 host_session.SESSION_ID_ENVS 首选同值
 HOST_SESSION_ENVS = ("MCP_VM_CONVERSATION_ID", "CODEBUDDY_SESSION_ID")  # 按优先级取第一个非空; WorkBuddy 注入后者
 HOST_WAIT_ENV = "AUTOQB_HOST_WAIT"  # 等待时间块秒数(可配), 显式传参 > 本环境变量 > 默认 240
 HOST_WAIT_DEFAULT = 240.0
 HOST_FOLLOW_POLL_SECONDS = 0.5
 HOST_FAIL_TAIL_LINES = 40
-HOST_LOG_HINT = r"%LOCALAPPDATA%\doubao-host\logs"
+HOST_LOG_HINT = r"%LOCALAPPDATA%\commands-host\logs"
 _HOST_SCRIPTS_REL = Path(".commands") / "host" / "scripts"
 _HOST_TOKEN_REL = Path(".commands") / "host" / "session.token"
 _HOST_MODULE_CACHE: dict[str, object] = {}
@@ -662,7 +662,7 @@ class HostForwardError(RuntimeError):
 
 
 def _host_in_job(environ=None) -> bool:
-    """当前进程是否已在 daemon 作业内: 环境里只要出现任一 DOUBAO_HOST_* 即算(第一层防递归)。"""
+    """当前进程是否已在 daemon 作业内: 环境里只要出现任一 COMMANDS_HOST_* 即算(第一层防递归)。"""
     env = os.environ if environ is None else environ
     return any(str(key).startswith(HOST_MARKER_PREFIX) for key in env)
 
@@ -670,8 +670,8 @@ def _host_in_job(environ=None) -> bool:
 def _host_session_id(environ=None) -> str:
     """当前 harness 会话标识: 按 HOST_SESSION_ENVS 优先级取第一个非空值; 全缺失返回空串。
 
-    豆包沙箱注入 MCP_VM_CONVERSATION_ID, WorkBuddy 注入 CODEBUDDY_SESSION_ID, 语义相同;
-    同时存在以豆包为首选(既有行为), 与 host_session.current_session_id 同口径。
+    DoubaoWork harness 注入 MCP_VM_CONVERSATION_ID(vendor 约定), WorkBuddy 注入 CODEBUDDY_SESSION_ID, 语义相同;
+    同时存在以 DoubaoWork 为首选(既有行为), 与 host_session.current_session_id 同口径。
     """
     env = os.environ if environ is None else environ
     for key in HOST_SESSION_ENVS:
@@ -829,7 +829,7 @@ def _host_token_file_ensure(root: Path) -> str:
 def _host_ensure_token(root: Path) -> str:
     """解析当前会话 token(读取/生成)。
 
-    主路径: 有 harness 会话标识(HOST_SESSION_ENVS 候选, 豆包 MCP_VM / WorkBuddy CODEBUDDY)
+    主路径: 有 harness 会话标识(HOST_SESSION_ENVS 候选, DoubaoWork MCP_VM / WorkBuddy CODEBUDDY)
     时先交给 host_session.ensure_token(S3 衔接点: daemon 幂等映射会话 -> token); 模块未交付退回 token 文件。
     兜底: 无会话标识 -> <root>/.commands/host/session.token(不存在/失效时生成并原子独占写)。
     """

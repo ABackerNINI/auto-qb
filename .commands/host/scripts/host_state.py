@@ -1,6 +1,6 @@
 """宿主转发守护进程 S3a: 会话/作业持久化(原子写 + 跨进程锁)。
 
-数据目录默认 %LOCALAPPDATA%\\doubao-host(可用环境变量 DOUBAO_HOST_DATA_DIR 覆盖):
+数据目录默认 %LOCALAPPDATA%\\commands-host(可用环境变量 COMMANDS_HOST_DATA_DIR 覆盖):
   sessions/registry.json  会话与 token 登记表(单文件, 跨进程文件锁 + 原子替换)
   jobs/<JOBKEY>.json      作业记录(每作业一文件, 原子替换)
   logs/                   作业日志目录(执行器写入, 本模块只提供路径)
@@ -36,7 +36,7 @@ from pathlib import Path
 import host_ids
 from host_ids import IdentifierError
 
-DATA_DIR_ENV = "DOUBAO_HOST_DATA_DIR"
+DATA_DIR_ENV = "COMMANDS_HOST_DATA_DIR"
 DEFAULT_IDLE_TTL_SECONDS = 7 * 24 * 3600
 DEFAULT_JOB_MAX_SECONDS = 7200
 DEFAULT_CONCURRENCY = 1
@@ -87,7 +87,7 @@ def _require_now(now) -> float:
 
 
 def default_data_dir(environ=None) -> Path:
-    """daemon 数据目录: DOUBAO_HOST_DATA_DIR 覆盖 > %LOCALAPPDATA%\\doubao-host / ~/.local/share/doubao-host。"""
+    """daemon 数据目录: COMMANDS_HOST_DATA_DIR 覆盖 > %LOCALAPPDATA%\\commands-host / ~/.local/share/commands-host。"""
     env = os.environ if environ is None else environ
     override = str(env.get(DATA_DIR_ENV, "") or "").strip()
     if override:
@@ -95,11 +95,11 @@ def default_data_dir(environ=None) -> Path:
     if sys.platform == "win32":
         local = str(env.get("LOCALAPPDATA", "") or "").strip()
         if local:
-            return Path(local) / "doubao-host"
-        return Path.home() / "AppData" / "Local" / "doubao-host"
+            return Path(local) / "commands-host"
+        return Path.home() / "AppData" / "Local" / "commands-host"
     xdg = str(env.get("XDG_DATA_HOME", "") or "").strip()
     base = Path(xdg) if xdg else Path.home() / ".local" / "share"
-    return base / "doubao-host"
+    return base / "commands-host"
 
 
 # ------------------------------------------------------------------ 原子写 / 读

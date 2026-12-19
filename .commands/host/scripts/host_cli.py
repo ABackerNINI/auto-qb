@@ -32,7 +32,7 @@ from host_state import SessionStore, StateError  # noqa: E402
 OK = 0
 FAILED = 1
 HOST_INSTALL_HINT = "commands run host.install"
-HOST_LOG_HINT = r"%LOCALAPPDATA%\doubao-host\logs"
+HOST_LOG_HINT = r"%LOCALAPPDATA%\commands-host\logs"
 MAX_CANDIDATES = host_ids.MAX_CANDIDATES
 PIPE_FALLBACK_CODES = frozenset({"pipe_unavailable", "unsupported_os"})
 
@@ -610,12 +610,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="host_cli.py", description="宿主转发守护进程控制面 CLI")
     sub = parser.add_subparsers(dest="command", required=True)
     p_status = sub.add_parser("status", help="查看安装状态/守护进程管道/版本/队列/会话状态")
-    p_status.add_argument("--install-dir", default=None, help="安装根目录(缺省 DOUBAO_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\doubao-host)")
+    p_status.add_argument("--install-dir", default=None, help="安装根目录(缺省 COMMANDS_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\commands-host)")
     p_install = sub.add_parser("install", help="安装/升级宿主转发运行时并注册最高权限计划任务")
-    p_install.add_argument("--install-dir", default=None, help="安装根目录(缺省 DOUBAO_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\doubao-host)")
+    p_install.add_argument("--install-dir", default=None, help="安装根目录(缺省 COMMANDS_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\commands-host)")
     p_install.add_argument("--force", action="store_true", help="允许降级覆盖已安装的更高版本")
     p_uninstall = sub.add_parser("uninstall", help="移除计划任务与运行时(默认保留数据目录)")
-    p_uninstall.add_argument("--install-dir", default=None, help="安装根目录(缺省 DOUBAO_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\doubao-host)")
+    p_uninstall.add_argument("--install-dir", default=None, help="安装根目录(缺省 COMMANDS_HOST_INSTALL_DIR 或 %%LOCALAPPDATA%%\\commands-host)")
     p_uninstall.add_argument("--purge-data", action="store_true", help="同时清理已知数据子目录(sessions/jobs/logs)")
     sub.add_parser("queue", help="查看全局队列与活动作业")
 

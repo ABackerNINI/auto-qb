@@ -1,0 +1,57 @@
+key: host-generic-naming
+topic: host-generic-naming
+plan: memory-bank/plans/26-12-19-2157-plan-host-generic-naming.html
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: s1-uninstall-cleanup
+  state: done
+  evidence: 'uninstall: install_root=C:\Users\movef\AppData\Local\doubao-host runtime=removed marker=removed task=DoubaoHostForward removed data=purged; purged=sessions,jobs,logs. 四查: ①schtasks /query /tn DoubaoHostForward -> ERROR 任务不存在; ②Test-Path doubao-host=True(仅 .install.lock 残留), 已 Remove-Item -Recurse -Force 复核 False; ③host_daemon.py 进程无结果(卸载后两台 pythonw 均退出); ④process/user/machine 环境 DOUBAO_HOST_* 均 0; host.status: installed=no runtime=missing task=absent pipe=offline.'
+  updated: 2026-12-19 22:14
+- id: s2-rename-core
+  state: done
+  evidence: '源码改名: host_protocol/host_install/host_state/host_cli/host_client/host_daemon/host_executor/host_queue/host_session/run.py/config.toml/conftest.py 仅换字符串常量与文案, 协议语义行为零变化; 新命名集 = 目录 commands-host, 管道 commands-host-{user}, 互斥体 Local\commands-host-{user}, 任务 CommandsHostForward, 环境前缀 COMMANDS_HOST_(_JOB/_SESSION/_DATA_DIR/_INSTALL_DIR), 提权临时前缀 commands-host-task-, conftest 锁 commands-host-real-pipe.serial.lock; dh- token 前缀保留; MCP_VM_CONVERSATION_ID 首选 + CODEBUDDY_SESSION_ID 次之, 注释标明 DoubaoWork vendor 约定。新增回归守卫 test_host_naming_guard.py 4 例: 非测试源码禁词扫描(白名单 DoubaoWork/MCP_VM 来源注释)、HOST_MARKER_PREFIX 两模块同值、SESSION_ID_ENVS 两模块同值、会话候选与优先级钉住。uv run pytest .commands/host/scripts .agents/skills/commands/scripts/test_engine.py: 342 passed, 6 skipped, 0 failed。'
+  updated: 2026-12-19 22:28
+- id: s3-rename-tests-docs
+  state: done
+  evidence: '测试随改: test_host_cli/daemon/executor/install/integration/protocol/queue/service/state + test_engine.py 共 10 个测试文件硬编码旧名同步(含夹具 conv-a/conv-b、OTHER_SENTINEL 哨兵); 现行文档: PORTING.md L17 管道名/L21 任务名/L22 安装根+环境变量, testing/run.md L59 安装根, config.toml 文案; 历史记录(报告 26-12-19-0140、计划 26-12-17-0842、坑档 host-forward-daemon.yaml、本计划/任务 yaml)不改写。全仓复查(含隐藏目录 .commands/.agents): 非历史面 0 命中, 仅守卫单测自身 FORBIDDEN 列表; ui-skills 下 tts-doubao/DOUBAO_TTS_* 属另一功能 vendor 命名, 不在本次范围。scoped pytest 342 passed, 6 skipped, 0 failed; kb.check exit 0 无新增红(check_html 1218 件零命中, kb.state --check OK 125 份 task YAML)。'
+  updated: 2026-12-19 22:28
+- id: s4-reinstall-verify
+  state: done
+  evidence: '预检: 旧任务 DoubaoHostForward 不存在; %LOCALAPPDATA%\doubao-host=False; 无 host_daemon.py 进程; process/user/machine 均无 DOUBAO_HOST_*; HEAD=10698bf2。安装(host.install 4.7s): runtime=updated 1.0.0, task=CommandsHostForward registered, daemon=started pid 4664; UAC 自动通过, 无人工确认步骤。核验: host.status installed=yes runtime=current task=present pipe=\\.\pipe\commands-host-movef online protocol=1 sessions_active=1; host.session ensure session=38461228990539522 token=dh-33HM-RD02-ZGQV-0R root=本 clone; host.queue running=0 queued=0; 计划任务 \CommandsHostForward Running, Task To Run 指向 %LOCALAPPDATA%\commands-host\runtime\host_daemon.py --data-dir ...; runtime/ 与 version.json 存在(12 个 .py, source_digest d5d92b95); 旧任务/旧目录/旧管道/旧名环境变量复核均无; 部署 runtime 源码旧名扫描 0 命中。实机转发: test.quick 经新管道 done rc=0, 7854 passed 4 skipped 153.05s(作业 Q7B6-QK06, session_id=38461228990539522); test.full 经新管道 done rc=0, 7927 passed 9 skipped 0 failed, 覆盖率 99.55%, 151.94s(作业 34G3-ZRH1); last.json head=10698bf2 branch=develop Windows statements=32809
+    missed=97。防递归两层: 已部署 executor sanitize_environment 注入 COMMANDS_HOST_JOB/COMMANDS_HOST_SESSION 并清旧标记(探针实测 JOB=Q7B6-QK06 SESSION=38461228990539522, 陈旧 FOO 已清); 引擎第一层 _host_in_job 见新标记 True/无标记 False; 两个外层作业均无嵌套二级作业记录; 第二层生产 daemon 实测带标记请求 recursion_blocked 不入队。'
+  updated: 2026-12-19 22:47
+events:
+- time: 2026-12-19 22:14
+  command: kb.step
+  step: s1-uninstall-cleanup
+  from: open
+  to: done
+- time: 2026-12-19 22:28
+  command: kb.step
+  step: s2-rename-core
+  from: open
+  to: done
+- time: 2026-12-19 22:28
+  command: kb.step
+  step: s3-rename-tests-docs
+  from: open
+  to: done
+- time: 2026-12-19 22:47
+  command: kb.step
+  step: s4-reinstall-verify
+  from: open
+  to: done
+- time: 2026-12-19 22:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4 装新名 CommandsHostForward daemon 并实机验收: test.quick/test.full 经新管道转发全绿, 两层防递归成立, 旧任务/旧目录/旧管道/旧环境变量残留清零; 改动未提交留待验收'
+- time: 2026-12-19 23:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '独立评审轮收批(Review 自查15行): 主会话新派三面只读评审(正确性/安全/测试缺口) 648 行, 0 blocker/major, 2 minor 全相关必修, 引文校验 2/2 过。发现×修复对照: F1 host_install.py:761 提权 XML 临时前缀硬编码→抽 TASK_XML_TMP_PREFIX 常量; F2 conftest.py:23 真管道锁名无守卫→抽 REAL_PIPE_SERIAL_LOCK_NAME 常量并在命名守卫钉死; 同补 TASK_XML_TMP_PREFIX 断言。修复增量15行<=100、无blocker、未触红线, 自查闭合; 直跑 test_host_naming_guard+test_host_install 73 passed 1 skipped; Review: 代码配置 · 657 行 · blocker 0 · 修 2 · 入池 0 · 检 2/2 · 基 c196ac35c208 · 派发 3 · 轮 1 · 自查 15 行 · 落后 0。'
+hold: ''
+checksum: 95cbbf34365ab447d13aff4a95b31c1acd46364e63fbb8365f3cb1b24415dda1

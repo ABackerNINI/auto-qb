@@ -1,7 +1,7 @@
 """host_state.py / host_session.py 单测: 原子写 / 会话与 token 登记幂等 / 跨根拒绝 / 作业存储 / 重启中断标记。
 
 ## 测试计划
-- test_default_data_dir_and_validation            DOUBAO_HOST_DATA_DIR 覆盖与平台默认目录; 正数校验/非法 idle_ttl
+- test_default_data_dir_and_validation            COMMANDS_HOST_DATA_DIR 覆盖与平台默认目录; 正数校验/非法 idle_ttl
 - test_atomic_write_json_and_read                 原子写/覆盖/失败清理临时文件; read_json 缺失/损坏/非对象
 - test_session_ensure_idempotent_and_persistent   同会话同根幂等复用有效 token(跨实例持久化), 刷新 last_used, 根内子目录放行
 - test_session_root_binding_and_validation        仓库根校验(存在且含 .commands); 同标识跨根拒绝; 非法会话标识
@@ -63,11 +63,11 @@ class TempDirCase(unittest.TestCase):
 
 class HelpersTest(TempDirCase):
     def test_default_data_dir_and_validation(self):
-        self.assertEqual(hs.default_data_dir({"DOUBAO_HOST_DATA_DIR": "/custom/host"}), Path("/custom/host"))
+        self.assertEqual(hs.default_data_dir({"COMMANDS_HOST_DATA_DIR": "/custom/host"}), Path("/custom/host"))
         if sys.platform == "win32":
-            self.assertEqual(hs.default_data_dir({"LOCALAPPDATA": r"C:\Users\x\AppData\Local"}), Path(r"C:\Users\x\AppData\Local") / "doubao-host")
+            self.assertEqual(hs.default_data_dir({"LOCALAPPDATA": r"C:\Users\x\AppData\Local"}), Path(r"C:\Users\x\AppData\Local") / "commands-host")
         else:
-            self.assertEqual(hs.default_data_dir({"XDG_DATA_HOME": "/x/data"}), Path("/x/data") / "doubao-host")
+            self.assertEqual(hs.default_data_dir({"XDG_DATA_HOME": "/x/data"}), Path("/x/data") / "commands-host")
         for good in (1, 0.5, 7200):
             self.assertEqual(hs.require_positive_number(good, "n"), float(good))
         for bad in (0, -1, True, False, "1", None, float("inf"), float("nan")):

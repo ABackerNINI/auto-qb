@@ -1,7 +1,7 @@
 """宿主转发 S5 安装与运维单测: host_install(安装/升级/卸载/状态) + host_cli install/uninstall/status。
 
 测试纪律: 全部使用临时目录; schtasks / UAC 提权 / daemon 互斥体探测 / 启动停止 / ACL 加固 均打桩,
-绝不实际改动本机计划任务或真实 %LOCALAPPDATA%\\doubao-host。提权分支用「假 _run_elevated 把载荷
+绝不实际改动本机计划任务或真实 %LOCALAPPDATA%\\commands-host。提权分支用「假 _run_elevated 把载荷
 交回 hi.main 在子进程等价环境里跑一遍」的方式覆盖, 因此 payload 编解码与提权侧 apply 都真实执行。
 
 ## 测试计划
@@ -89,7 +89,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 def _run_cli_uninstall(root, data_dir):
     """跑一次 cli.cmd_uninstall, 数据目录用临时目录覆盖, 返回 (rc, 输出)。"""
     out = io.StringIO()
-    with mock.patch.dict(os.environ, {"DOUBAO_HOST_DATA_DIR": str(data_dir)}, clear=False), \
+    with mock.patch.dict(os.environ, {"COMMANDS_HOST_DATA_DIR": str(data_dir)}, clear=False), \
             contextlib.redirect_stdout(out):
         rc = cli.cmd_uninstall(str(root), purge_data=False)
     return rc, out.getvalue()
@@ -216,7 +216,7 @@ class InstallFlowBase(unittest.TestCase):
         self.src = _make_source(self.base)
         self.root = self.base / "install"
         self.data = self.base / "data"
-        self.env = {"DOUBAO_HOST_DATA_DIR": str(self.data)}
+        self.env = {"COMMANDS_HOST_DATA_DIR": str(self.data)}
 
         # 打桩状态机
         self.running = False
@@ -328,22 +328,22 @@ class DefaultsAndManifestTest(unittest.TestCase):
         win_env = {"LOCALAPPDATA": r"C:\Users\demo\AppData\Local"}
         with mock.patch.object(hi, "IS_WINDOWS", True):
             self.assertEqual(
-                hi.default_install_dir(win_env), Path(r"C:\Users\demo\AppData\Local\doubao-host")
+                hi.default_install_dir(win_env), Path(r"C:\Users\demo\AppData\Local\commands-host")
             )
             self.assertEqual(
-                hi.default_install_dir({"LOCALAPPDATA": "", "DOUBAO_HOST_INSTALL_DIR": r"D:\host"}),
+                hi.default_install_dir({"LOCALAPPDATA": "", "COMMANDS_HOST_INSTALL_DIR": r"D:\host"}),
                 Path(r"D:\host"),
             )
         with tempfile.TemporaryDirectory() as tmp:
             xdg = Path(tmp) / "xdg"
             with mock.patch.object(hi, "IS_WINDOWS", False):
                 self.assertEqual(
-                    hi.default_install_dir({"XDG_DATA_HOME": str(xdg)}), xdg / "doubao-host"
+                    hi.default_install_dir({"XDG_DATA_HOME": str(xdg)}), xdg / "commands-host"
                 )
             root = Path(tmp) / "inst"
             self.assertEqual(hi.effective_data_dir(root, {}), root)
             self.assertEqual(
-                hi.effective_data_dir(root, {"DOUBAO_HOST_DATA_DIR": str(Path(tmp) / "data")}),
+                hi.effective_data_dir(root, {"COMMANDS_HOST_DATA_DIR": str(Path(tmp) / "data")}),
                 Path(tmp) / "data",
             )
             self.assertEqual(hi.runtime_dir(root), root / "runtime")
@@ -725,7 +725,7 @@ class UninstallFlowTest(InstallFlowBase):
         outside = self.base / "outside-data"
         (outside / "sessions").mkdir(parents=True)
         with self.assertRaises(hi.InstallError) as ctx:
-            hi.uninstall(str(self.root), environ={"DOUBAO_HOST_DATA_DIR": str(outside)}, purge_data=True)
+            hi.uninstall(str(self.root), environ={"COMMANDS_HOST_DATA_DIR": str(outside)}, purge_data=True)
         self.assertEqual(ctx.exception.code, "purge_refused")
         self.assertTrue((outside / "sessions").is_dir())
         self.assertTrue(hi.runtime_dir(self.root).is_dir())
@@ -798,7 +798,7 @@ class UninstallWithoutRootTest(InstallFlowBase):
         self.assertIn("状态未能确认", result["task_note"])
 
         rc, out = _run_cli_uninstall(self.root, self.data)
-        self.assertIn("task=DoubaoHostForward unknown", out)
+        self.assertIn("task=CommandsHostForward unknown", out)
         self.assertIn("[WARN]", out)
         self.assertIn("安装目录不存在", out)
         self.assertEqual(rc, 0)
@@ -819,7 +819,7 @@ class UninstallWithoutRootTest(InstallFlowBase):
         outside = self.base / "outside-data"
         (outside / "sessions").mkdir(parents=True)
         with self.assertRaises(hi.InstallError) as ctx:
-            hi.uninstall(str(self.root), environ={"DOUBAO_HOST_DATA_DIR": str(outside)}, purge_data=True)
+            hi.uninstall(str(self.root), environ={"COMMANDS_HOST_DATA_DIR": str(outside)}, purge_data=True)
         self.assertEqual(ctx.exception.code, "purge_refused")
         self.assertTrue((outside / "sessions").is_dir())
 
@@ -1310,7 +1310,7 @@ class LowLevelTest(unittest.TestCase):
     def test_task_state_mapping(self):
         exe = r"C:\Windows\System32\schtasks.exe"
         cases = {
-            (0, "TaskName  DoubaoHostForward"): "present",
+            (0, "TaskName  CommandsHostForward"): "present",
             (1, "ERROR: The system cannot find the file specified."): "absent",
             (1, "错误: 找不到文件"): "absent",
             (1, "ERROR: Access is denied."): "unknown",
@@ -1512,7 +1512,7 @@ class LowLevelTest(unittest.TestCase):
 class CliTest(InstallFlowBase):
     def setUp(self):
         super().setUp()
-        self.env_patch = mock.patch.dict(os.environ, {"DOUBAO_HOST_DATA_DIR": str(self.data)}, clear=False)
+        self.env_patch = mock.patch.dict(os.environ, {"COMMANDS_HOST_DATA_DIR": str(self.data)}, clear=False)
         self.env_patch.start()
         self.addCleanup(self.env_patch.stop)
 

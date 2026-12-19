@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>宿主转发守护进程去 doubao 命名（通用命名迁移）</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="host-generic-naming">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-19-2157">
+<meta name="doc-updated" content="26-12-19-2247">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-19-2157-host-generic-naming.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: host-generic-naming</div>
+<h1>宿主转发守护进程去 doubao 命名（通用命名迁移）</h1>
+<p class="lede">本篇只回答: 宿主转发守护进程（<code>.commands/host/</code> 与 commands 引擎钩子）里所有非豆包专有的 <code>doubao</code> 命名怎么换成通用命名、旧命名安装怎么先用 <code>host.uninstall</code> 清除再一次性清残留，以及豆包会话标识 <code>MCP_VM_CONVERSATION_ID</code> 的核实结论。不改协议语义、不改队列/作业模型、不改权限与 usage 口径。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-19-2157 · <b>doc-updated</b> 26-12-19-2247 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-19 用户两轮指令（第一轮「先分析哪些需要改」，第二轮「核实豆包 session id；先由 uninstall 清除、有残留做一次性删除；先写方案」）。当前为方案态，未改代码、未卸载。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景。</b>宿主转发守护进程是跨 harness、跨 clone 共用的本机基础设施：daemon 的 <code>sessions/registry.json</code> 同时登记了豆包数字会话 id（6 条）、WorkBuddy 的 uuid 会话（1 条）与多个 clone 的兜底 token 会话（6 条，覆盖 doubao / workbuddy / workbuddy-ai / loomy 各自克隆）。它的安装目录、命名管道、互斥体、计划任务、环境变量前缀全是 <code>doubao</code> 字样，属于把单一 harness 的名字焊进了通用基础设施，必须去掉。</p>
+<p><b>目标（做到什么程度算成）。</b>①非豆包专有的 <code>doubao</code> 命名全部换成通用命名，行为零变化（只改字符串常量与文案）；②豆包专有会话标识 <code>MCP_VM_CONVERSATION_ID</code> 按用户口径保留，核实其真实身份并补测试钉住；③旧命名安装先用改名前的 <code>host.uninstall</code> 清掉，残留一次性删除并逐项核验；④随后安装新名 daemon 并通过真机验收与全量闸门。</p>
+<p><b>设计底线（不变量）。</b></p>
+<ul>
+<li><b>只换名字不改语义</b>：协议字段、token/job id 构造、队列、ACL、Job Object、递归兜底、硬超时、usage 口径一律不动。</li>
+<li><b>先清旧、再改名、后装新</b>：旧命名只有改名前的代码认识；一旦先改代码，新 <code>host.uninstall</code> 找不到旧任务 <code>\DoubaoHostForward</code> 与旧目录 <code>doubao-host</code>，旧 daemon 会与新 daemon 双套并存（旧管道/旧互斥体/旧递归标记都失效）。</li>
+<li><b>禁止 taskkill</b>：停旧 daemon 只走 <code>host.uninstall</code> 自带的 <code>schtasks /End</code> + 互斥体等待守卫；停不掉就停下交用户决定。</li>
+<li><b>旧数据不迁移</b>（用户口径「清除」）：<code>sessions/</code>、<code>jobs/</code>、<code>logs/</code> 一并清理，新 daemon 重建登记表。</li>
+<li><b>历史文档不改写</b>：旧计划 <code>26-12-17-0842-plan-host-forward-daemon</code>、坑档等记录的是当时现场，保留原样；现行运维文档（<code>testing/run.md</code>、<code>PORTING.md</code>、<code>config.toml</code>）同步新名。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与核实</h2>
+
+<h3>2.1 豆包 session id 核实结论（2026-12-19 本机实测）</h3>
+<table>
+<tr><th>核实项</th><th>实测证据</th><th>结论</th></tr>
+<tr><td>当前 DoubaoWork 会话注入的环境变量</td><td>当前 shell 祖先链 <code>DoubaoWork.exe</code> → <code>AgentInfra Process</code> → <code>pwsh.exe</code>；环境里有 <code>MCP_VM_CONVERSATION_ID=38461228990539522</code>，无任何 <code>DOUBAO_SESSION_ID</code> / <code>DOUBAO_CONVERSATION_ID</code>（<code>DOUBAO_*</code> 只有 user / office app / message / log / token 等非会话标识）</td><td>现版 DoubaoWork 只有这一个会话级变量</td></tr>
+<tr><td>值是否等于会话 id</td><td>值 <code>38461228990539522</code> 与工作区目录 <code>.sessions\38461228990539522</code> 同名；<code>.sessions/</code> 下 9 个历史目录名与 daemon <code>registry.json</code> 里 6 条豆包会话 id 逐一同值</td><td>它确实是 DoubaoWork 的会话/对话标识</td></tr>
+<tr><td>名字来源</td><td>DoubaoWork 安装目录的文本资源里查不到该串（原生层注入）；<code>MCP_VM_*</code> 读作其 MCP/VM 沙箱层的内部变量名</td><td>未文档化的 vendor 约定，不保证跨版本稳定；代码在 <code>host_session.py</code> / <code>run.py</code> 里把它当豆包候选没有写错，但不是公开契约</td></tr>
+<tr><td>缺失时的行为</td><td><code>SESSION_ID_ENVS = (MCP_VM_CONVERSATION_ID, CODEBUDDY_SESSION_ID)</code>，全缺失返回空串 → 回落 clone 内 <code>.commands/host/session.token</code></td><td>厂商改名时功能不崩，但会话退化为 clone 兜底 token（不再按对话共享会话）</td></tr>
+</table>
+<p><b>保留项（按用户口径「仅豆包特殊的 session id 保留」）。</b><code>MCP_VM_CONVERSATION_ID</code>（豆包 harness 注入，<code>host_session.py:29</code> / <code>run.py:641-642</code>）与 <code>CODEBUDDY_SESSION_ID</code>（WorkBuddy 注入）保留，候选取值与优先级不变；相关注释改成「DoubaoWork harness 实测注入（名字来自其 MCP VM 层，vendor 约定）」并补一条单测钉住。</p>
+
+<h3>2.2 需要改的 doubao 命名清单</h3>
+<table>
+<tr><th>#</th><th>现状标识</th><th>源码落点</th><th>测试 / 文档落点</th></tr>
+<tr><td>1</td><td>安装/数据目录 <code>%LOCALAPPDATA%\doubao-host</code>（POSIX <code>~/.local/share/doubao-host</code>）</td><td><code>host_install.py:4,41,135,143-147,157</code>；<code>host_state.py:3,90,98-102</code>；<code>host_cli.py:35,613-618</code>；<code>host_protocol.py:40</code>；<code>host_daemon.py:641</code>；<code>run.py:647</code></td><td><code>config.toml:11</code>；<code>PORTING.md:17,22</code>；<code>testing/run.md:59</code>；<code>test_host_cli:742</code>、<code>test_host_install:331-341</code>、<code>test_host_state:68-70</code></td></tr>
+<tr><td>2</td><td>命名管道 <code>\\.\pipe\doubao-host-{user}</code></td><td><code>host_protocol.py:37</code>（注释 83）</td><td><code>test_host_protocol:251-252</code>、<code>test_host_daemon:74,613</code> 等、<code>test_host_cli:1113</code>、<code>test_host_integration:41-45</code>、<code>test_engine:1107,1450</code></td></tr>
+<tr><td>3</td><td>互斥体 <code>Local\doubao-host-{user}</code></td><td><code>host_daemon.py:39</code></td><td><code>test_host_daemon:169-170</code> 及临时名、<code>test_host_cli:1114</code>、<code>test_host_integration:45</code></td></tr>
+<tr><td>4</td><td>计划任务 <code>DoubaoHostForward</code> 与描述 “Doubao host forward daemon”</td><td><code>host_protocol.py:38</code>（单点常量）；<code>host_install.py:9,395</code>；<code>host_client.py:6</code></td><td><code>test_host_install:801,1313</code>；<code>PORTING.md:21</code></td></tr>
+<tr><td>5</td><td>环境变量前缀 <code>DOUBAO_HOST_*</code>（<code>_JOB</code> / <code>_SESSION</code> / <code>_DATA_DIR</code> / <code>_INSTALL_DIR</code> / marker 前缀）</td><td><code>host_protocol.py:36</code>；<code>host_executor.py:41-42</code>；<code>host_state.py:39</code>；<code>host_install.py:70,159</code>；<code>run.py:640</code>；<code>host_queue.py:139,155,217</code></td><td><code>config.toml:12</code>；<code>test_host_executor</code> / <code>test_host_protocol</code> / <code>test_host_queue</code> / <code>test_host_service</code> / <code>test_host_state</code> / <code>test_host_install</code> / <code>test_host_integration</code> / <code>test_host_cli</code> / <code>test_engine</code></td></tr>
+<tr><td>6</td><td>提权临时文件前缀 <code>doubao-host-task-*.xml</code></td><td><code>host_install.py:761</code></td><td><code>test_host_install</code> 相关用例</td></tr>
+<tr><td>7</td><td>测试夹具里的 doubao 字面量（含 <code>conv-doubao</code> 等）</td><td>—</td><td>上列 10 个测试文件随主改名同步；夹具值非功能项</td></tr>
+</table>
+<p><b>附带项（不是 doubao 但同属通用性问题）。</b><code>conftest.py:23</code> 的临时锁名 <code>auto-qb-host-real-pipe.serial.lock</code> 带项目名 <code>auto-qb</code>；token 前缀 <code>dh-</code>（<code>host_ids.py</code>）读作 daemon-host 但与 doubao-host 缩写同形，存疑（见 §05 Q3）。</p>
+
+<h3>2.3 本机现状（迁移起点）</h3>
+<ul>
+<li>已安装：<code>C:\Users\movef\AppData\Local\doubao-host\</code> 下有 <code>runtime/</code>（12 个 .py）、<code>version.json</code>、<code>sessions/registry.json</code>（14 条：6 豆包 + 1 WorkBuddy uuid + 6 兜底 token + 别名）、<code>jobs/</code> 239 条、<code>logs/</code>、<code>.install.lock</code>。</li>
+<li>计划任务 <code>\DoubaoHostForward</code> 状态 Running；进程以 <code>C:\Projects\workbuddy\auto-qb-wb-c1\.venv\Scripts\pythonw.exe</code> 运行，参数指向 <code>%LOCALAPPDATA%\doubao-host\runtime\host_daemon.py --data-dir ...</code>。</li>
+<li>卸载语义（<code>host_install.py:1319</code> <code>uninstall</code>）：停 daemon（<code>schtasks /End</code> + 等互斥体释放）→ 删任务 → 删 <code>runtime/</code> 与 <code>version.json</code>；默认保留数据目录，<code>--purge-data</code> 才清 <code>DATA_SUBDIRS = ("sessions","jobs","logs")</code>。<b>安装根目录本身与 <code>.install.lock</code> 不会被删</b>，卸载后天然有残留，需要一次性删除。</li>
+<li>当前标 <code>host = true</code> 的任务 17 个（<code>test.*</code>、<code>ship.commit</code>、<code>my-commit-flow.sync</code>、<code>env.sync</code>、<code>dev.*</code>）：卸载后到装新 daemon 之前它们会 fail-closed（明确报错 + 安装指引）。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+
+<h3>3.1 命名方案（默认候选：<code>commands-host</code>）</h3>
+<table>
+<tr><th>项</th><th>旧值</th><th>新值</th><th>单点</th></tr>
+<tr><td>安装/数据目录</td><td><code>%LOCALAPPDATA%\doubao-host</code> / <code>~/.local/share/doubao-host</code></td><td><code>%LOCALAPPDATA%\commands-host</code> / <code>~/.local/share/commands-host</code></td><td><code>host_install.py</code>、<code>host_state.py</code> 各自一处默认目录函数；<code>HOST_LOG_HINT</code> 两处（<code>host_protocol.py</code>、<code>run.py</code>、<code>host_cli.py</code>）</td></tr>
+<tr><td>命名管道</td><td><code>\\.\pipe\doubao-host-{user}</code></td><td><code>\\.\pipe\commands-host-{user}</code></td><td><code>host_protocol.py PIPE_NAME_TEMPLATE</code></td></tr>
+<tr><td>互斥体</td><td><code>Local\doubao-host-{user}</code></td><td><code>Local\commands-host-{user}</code></td><td><code>host_daemon.py MUTEX_NAME_TEMPLATE</code></td></tr>
+<tr><td>计划任务</td><td><code>DoubaoHostForward</code></td><td><code>CommandsHostForward</code></td><td><code>host_protocol.py SCHEDULED_TASK_NAME</code>（安装/卸载/离线拉起共用）</td></tr>
+<tr><td>任务描述</td><td>“Doubao host forward daemon (...)”</td><td>“Commands host forward daemon (...)”</td><td><code>host_install.py:395</code></td></tr>
+<tr><td>环境变量前缀</td><td><code>DOUBAO_HOST_</code>（<code>_JOB</code> / <code>_SESSION</code> / <code>_DATA_DIR</code> / <code>_INSTALL_DIR</code>）</td><td><code>COMMANDS_HOST_</code>（同名派生）</td><td><code>host_protocol.py HOST_MARKER_PREFIX</code>、<code>host_executor.py JOB/SESSION_MARKER_KEY</code>、<code>host_state.py DATA_DIR_ENV</code>、<code>host_install.py INSTALL_DIR_ENV</code>、<code>run.py HOST_MARKER_PREFIX</code>（副本必须与 host_protocol 同值，补断言）</td></tr>
+<tr><td>提权临时前缀</td><td><code>doubao-host-task-</code></td><td><code>commands-host-task-</code></td><td><code>host_install.py:761</code></td></tr>
+<tr><td>测试锁名（附带）</td><td><code>auto-qb-host-real-pipe.serial.lock</code></td><td><code>commands-host-real-pipe.serial.lock</code></td><td><code>conftest.py:23</code></td></tr>
+<tr><td>会话标识（保留）</td><td><code>MCP_VM_CONVERSATION_ID</code> / <code>CODEBUDDY_SESSION_ID</code></td><td>不变</td><td><code>host_session.py SESSION_ID_ENVS</code>、<code>run.py HOST_SESSION_ENVS</code>；只改注释措辞，补单测钉住候选与优先级</td></tr>
+</table>
+<p><b>回归守卫。</b>新增一条静态单测：非测试源码（<code>.commands/host/scripts/*.py</code> 去 <code>test_</code>、<code>run.py</code>、<code>config.toml</code>）里不得再出现 <code>DOUBAO_HOST</code>、<code>doubao-host</code>、<code>DoubaoHost</code>（注释中的「豆包 DoubaoWork」来源说明与 <code>MCP_VM_CONVERSATION_ID</code> 字样白名单放行）；并断言 <code>host_protocol.HOST_MARKER_PREFIX == run.HOST_MARKER_PREFIX</code>、<code>host_session.SESSION_ID_ENVS == run.HOST_SESSION_ENVS</code>。</p>
+
+<h3>3.2 旧安装清除方案（先 uninstall、残留一次性删除）</h3>
+<ol>
+<li><b>用改名前的代码执行</b> <code>commands run host.uninstall -- --purge-data</code>：预期输出 <code>task_removed</code>、<code>runtime_removed</code>、<code>marker_removed</code>、<code>purged_dirs</code>（sessions/jobs/logs）；它内部先 <code>schtasks /End /TN DoubaoHostForward</code> 并等旧 daemon 互斥体释放，再删任务、删 runtime/version.json、清数据子目录。若被 <code>daemon_running</code> 守卫挡住（说明 daemon 不是计划任务承载）→ <b>停手汇报</b>，由用户注销或手工结束该进程，不 taskkill。</li>
+<li><b>残留四查</b>（逐项命令判定，全部确认才通过）：①<code>schtasks /query /tn DoubaoHostForward</code> 报任务不存在；②<code>Test-Path "$env:LOCALAPPDATA\doubao-host"</code> 应为 False；③<code>Get-CimInstance Win32_Process</code> 过滤 <code>host_daemon.py</code> 无结果；④本机用户级/进程环境变量无 <code>DOUBAO_HOST_*</code>（当前实测无）。</li>
+<li><b>一次性删除残留</b>（仅在上一步发现残留时执行，每项删后复核）：任务仍在 → <code>schtasks /Delete /TN DoubaoHostForward /F</code>；目录仍在 → <code>Remove-Item -Recurse -Force "$env:LOCALAPPDATA\doubao-host"</code>（含 <code>.install.lock</code>）；都不在 → 无动作。不留旧目录、旧版本标、旧任务任一。</li>
+<li><b>不迁移旧数据</b>：旧 registry（豆包 6 条会话 + WorkBuddy/兜底 token）与 239 条作业记录、日志随清理作废；新 daemon 首次 <code>host.session ensure</code> 自动重建登记表。克隆里遗留的 <code>.commands/host/session.token</code>（gitignored）保留，新 daemon 会把它登记为新会话 token，不冲突。</li>
+<li><b>卸载后的过渡窗口</b>：<code>host=true</code> 任务（<code>test.*</code>、<code>ship.commit</code>、<code>my-commit-flow.sync</code>、<code>env.sync</code>、<code>dev.*</code>）会 fail-closed；<code>s2/s3</code> 期间定向测试直接 <code>uv run pytest</code>（经 <code>UV_FROZEN=1</code>）跑，不跑 <code>ship.commit</code>；装好新 daemon 后再回到 <code>commands run</code> 口径跑闸门。</li>
+</ol>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>步骤（task step id）</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><b>S1 清旧安装</b><br><code>s1-uninstall-cleanup</code></td><td>按 §3.2：旧代码 <code>host.uninstall --purge-data</code> → 四查 → 残留一次性删除（任务/目录）→ 复核；记录 uninstall 输出与四查结果。此刻尚未改任何代码。</td><td><code>\DoubaoHostForward</code> 不存在；<code>%LOCALAPPDATA%\doubao-host</code> 不存在；无 <code>host_daemon.py</code> 进程；<code>host.status</code> 报未安装/无任务。</td></tr>
+<tr><td><b>S2 源码改名</b><br><code>s2-rename-core</code></td><td>按 §3.1 表改 9 个源文件 + <code>run.py</code> + <code>.commands/host/config.toml</code> + <code>conftest.py</code>；注释措辞同步；新增回归守卫（禁词扫描 + 跨模块常量同值断言 + 会话候选钉住）。</td><td><code>uv run pytest .commands/host/scripts .agents/skills/commands/scripts/test_engine.py</code> 全绿；禁词静态检查 0 命中（历史 memory-bank 文档除外）。</td></tr>
+<tr><td><b>S3 测试与现行文档同步</b><br><code>s3-rename-tests-docs</code></td><td>10 个测试文件硬编码随改；<code>PORTING.md</code>、<code>testing/run.md:59</code>、<code>config.toml</code> 文案更新；旧计划/坑档不改写。</td><td>scoped 测试 + engine 测试全绿；<code>doc.drift</code> / <code>kb.check</code> 无新增红。</td></tr>
+<tr><td><b>S4 装新名并验收</b><br><code>s4-reinstall-verify</code></td><td><code>commands run host.install</code>（一次 UAC）→ <code>host.status</code> / <code>host.session -- ensure</code> → 跑一条 <code>host = true</code> 任务（如 <code>test.quick</code>）验证新管道/新标记；核对任务名 <code>\CommandsHostForward</code>、目录 <code>%LOCALAPPDATA%\commands-host</code>、作业内 <code>COMMANDS_HOST_JOB</code> 与递归兜底；确认旧任务/旧目录仍不存在。</td><td>install 输出 <code>task_registered</code> 且 <code>daemon_running</code>；<code>host.queue</code> 正常；转发任务结论行正常、防递归两层成立；<code>commands run test.full</code> 与收尾文档/提交流程按项目规程走。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<table>
+<tr><th>编号</th><th>默认（推荐）</th><th>备选</th></tr>
+<tr><td>Q1 通用命名集</td><td><code>commands-host</code> / <code>CommandsHostForward</code> / <code>COMMANDS_HOST_</code> / <code>commands-host-task-</code>（与 commands 引擎同族，换 harness/项目仍中性）</td><td>其它你偏好的前缀（如 <code>taskhost</code> / <code>hostd</code>），选定后单点替换表中所有派生名</td></tr>
+<tr><td>Q2 旧数据处置</td><td>全清，不迁移（<code>--purge-data</code> + 一次性删目录；239 条旧作业、registry 一并作废）</td><td>清前先把旧 <code>logs/</code> 或 <code>jobs/</code> 拷出留证（不做默认）</td></tr>
+<tr><td>Q3 <code>dh-</code> 前缀与测试锁名</td><td><code>dh-</code> 保留（读作 daemon-host）；<code>conftest.py</code> 锁名改 <code>commands-host-real-pipe.serial.lock</code></td><td><code>dh-</code> 也视为 doubao-host 缩写 → 换新 token 前缀（如 <code>ch-</code>；旧 token 已全部作废，无兼容成本）；锁名保持不动</td></tr>
+<tr><td>Q4 会话标识稳健性</td><td>保持 <code>MCP_VM_CONVERSATION_ID</code> 第一候选 + 注释标明 vendor 约定 + 单测钉住；缺失已有 clone token 兜底</td><td>再把会话候选环境变量名做成可配置项（如 <code>AUTOQB_HOST_SESSION_ENVS</code>），以应对 DoubaoWork 改名</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>拍板结论</th><th>日期</th></tr>
+<tr><td>D1</td><td>仅豆包专有的会话标识（<code>MCP_VM_CONVERSATION_ID</code>）保留；其余 <code>doubao</code> 命名视为通用基础设施的污染，全部改掉</td><td>2026-12-19 用户指令</td></tr>
+<tr><td>D2</td><td>旧命名安装先由 <code>uninstall</code> 命令清除；如有残留做一次性删除</td><td>2026-12-19 用户指令</td></tr>
+<tr><td>D3</td><td>先写方案，方案态不实施</td><td>2026-12-19 用户指令</td></tr>
+<tr><td>D4</td><td>Q1 命名集按默认：<code>commands-host</code> / <code>CommandsHostForward</code> / <code>COMMANDS_HOST_</code> / <code>commands-host-task-</code></td><td>2026-12-19 用户确认</td></tr>
+<tr><td>D5</td><td>Q2 旧数据按默认：全清不迁移（<code>--purge-data</code> + 一次性删目录）</td><td>2026-12-19 用户确认</td></tr>
+<tr><td>D6</td><td>Q3 按默认：<code>dh-</code> 前缀保留；<code>conftest.py</code> 锁名改 <code>commands-host-real-pipe.serial.lock</code></td><td>2026-12-19 用户确认</td></tr>
+<tr><td>D7</td><td>Q4 按默认：保持 <code>MCP_VM_CONVERSATION_ID</code> 第一候选 + 注释标明 vendor 约定 + 单测钉住，不改可配化</td><td>2026-12-19 用户确认</td></tr>
+<tr><td>D8</td><td>实施方式：串行派两个子智能体（S1-S3 / S4 分两段），完成后由 MainAgent 验收一次</td><td>2026-12-19 用户指令</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险 / 触发条件</th><th>处置</th></tr>
+<tr><td>先改代码再卸载 → 新 <code>host.uninstall</code> 不认识旧任务名/旧目录，旧 daemon 与新 daemon 双套并存（旧管道/旧互斥体/旧递归标记全部失效）</td><td>工序钉死：S1 清旧并四查通过后才进 S2；S1 在任何代码改动之前执行</td></tr>
+<tr><td>卸载时旧 daemon 停不掉（非计划任务承载或互斥体被占）</td><td><code>host.uninstall</code> 自带守卫会拒绝并报 <code>daemon_running</code>；停手汇报，由用户注销/手工结束，不 taskkill、不绕过</td></tr>
+<tr><td>卸载后到装新 daemon 前的窗口里，<code>host=true</code> 命令 fail-closed（<code>test.*</code>、<code>ship.commit</code>、<code>my-commit-flow.sync</code>、<code>env.sync</code>、<code>dev.*</code> 不可经 <code>commands run</code> 跑）</td><td>窗口期只改代码 + <code>uv run pytest</code> 直跑定向测试；不调 <code>ship.commit</code>/<code>sync</code>；S4 装好新 daemon 后恢复 <code>commands run</code> 并跑全量闸门</td></tr>
+<tr><td>旧作业/旧环境变量残留 <code>DOUBAO_HOST_*</code> 导致新旧递归标记互不识别</td><td>切换前停净旧 daemon；S1 四查含环境变量检查；daemon 侧 Job Object 进程树兜底不依赖标记，最坏只是多拒不自锁</td></tr>
+<tr><td>测试/文档/注释漏改，旧名字回潮</td><td>S2 加静态禁词守卫；S3 后全仓 grep <code>doubao-host|DOUBAO_HOST|DoubaoHost</code> 应 0 命中（历史 memory-bank 文档与保留项除外）；<code>doc.drift</code> 守手抄</td></tr>
+<tr><td>旧克隆里遗留 <code>.commands/host/session.token</code> 与新 registry 不一致</td><td>新 daemon 首次 ensure 读文件并登记（<code>register_token</code>），格式有效即复用，不轮换；无需手工删除</td></tr>
+<tr><td><code>MCP_VM_CONVERSATION_ID</code> 被 DoubaoWork 新版本改名</td><td>缺失自动落 clone token 兜底（不崩、会话退化）；发现后在 <code>SESSION_ID_ENVS</code> 单点加新名；Q4 备选可配化兜底</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-19-2157</span> 初版：来自 2026-12-19 用户两轮指令。核实 <code>MCP_VM_CONVERSATION_ID</code> 为现版 DoubaoWork 唯一会话级环境变量（值等于 <code>.sessions/&lt;id&gt;</code> 目录名与 registry 会话 id），保留并补注释/单测；其余 7 类 <code>doubao</code> 命名给出默认通用命名集；规定先旧代码 <code>host.uninstall --purge-data</code> → 四查 → 残留一次性删除 → 再改源码 → 装新名；4 个待拍板项（命名集 / 旧数据 / <code>dh-</code> 与锁名 / 会话标识稳健性）。方案态，未实施。</li>
+  <li><span class="tag">R1 · 26-12-19-2209</span> 用户确认 Q1-Q4 默认并定为串行两子智能体实施：§06 补 D4-D8</li>
+</ul>
+
+</div>
+</body>
+</html>

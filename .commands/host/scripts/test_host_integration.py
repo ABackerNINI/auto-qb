@@ -38,11 +38,11 @@ PY_EXE = sys.executable
 
 
 def _unique_pipe() -> str:
-    return rf"\\.\pipe\doubao-host-it-{uuid.uuid4().hex[:12]}"
+    return rf"\\.\pipe\commands-host-it-{uuid.uuid4().hex[:12]}"
 
 
 def _unique_mutex() -> str:
-    return r"Local\doubao-host-it-" + uuid.uuid4().hex[:12]
+    return r"Local\commands-host-it-" + uuid.uuid4().hex[:12]
 
 
 def _make_repo(base: Path, body: str, name: str = "repo") -> Path:
@@ -148,8 +148,8 @@ class RealPipeIntegrationTest(unittest.TestCase):
             self.base,
             "@echo off\r\n"
             "echo HELLO-FROM-HOST\r\n"
-            "echo JOB=%DOUBAO_HOST_JOB%\r\n"
-            "echo SESSION=%DOUBAO_HOST_SESSION%\r\n"
+            "echo JOB=%COMMANDS_HOST_JOB%\r\n"
+            "echo SESSION=%COMMANDS_HOST_SESSION%\r\n"
             "exit /b 0\r\n",
         )
         service = hs.HostService(self.data, job_max_seconds=60)
@@ -171,7 +171,7 @@ class RealPipeIntegrationTest(unittest.TestCase):
         job_id = resp["job"]
         self.assertTrue(job_id)
         self.assertIn("HELLO-FROM-HOST", resp["output"])
-        self.assertIn(f"JOB={job_id}", resp["output"], "作业内必须注入 DOUBAO_HOST_JOB 标记")
+        self.assertIn(f"JOB={job_id}", resp["output"], "作业内必须注入 COMMANDS_HOST_JOB 标记")
         self.assertIn("SESSION=it-sess-done", resp["output"])
         self.assertTrue(Path(resp["log_path"]).is_file())
         record = service.store.require_job(job_id)
@@ -216,7 +216,7 @@ class RealPipeIntegrationTest(unittest.TestCase):
                 time.sleep(0.02)
             self.assertTrue(service.queue.snapshot()["running"], "长作业应已开跑并占住等待连接")
 
-            marked = dict(request, host_marker={"DOUBAO_HOST_JOB": "K7M2-X9QD"})
+            marked = dict(request, host_marker={"COMMANDS_HOST_JOB": "K7M2-X9QD"})
             started = time.monotonic()
             rejected = proto.pipe_roundtrip(self.pipe_name, dict(marked, wait_seconds=30.0, detach=False))
             reject_elapsed = time.monotonic() - started

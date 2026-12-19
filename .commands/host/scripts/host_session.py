@@ -3,7 +3,8 @@
 由 commands 引擎 run.py 的 _host_ensure_token 通过 _host_load_module 动态加载调用:
  - 主路径: 按 harness 会话标识幂等映射到 token, 持久化在 daemon 数据目录
    sessions/registry.json(跨进程锁 + 原子写)。标识来源按 SESSION_ID_ENVS 优先级取第一个非空值:
-   MCP_VM_CONVERSATION_ID(豆包 DoubaoWork 沙箱) → CODEBUDDY_SESSION_ID(WorkBuddy harness)。
+   MCP_VM_CONVERSATION_ID(DoubaoWork harness 实测注入, 名字来自其 MCP VM 层, 属 vendor 约定而非公开契约)
+   → CODEBUDDY_SESSION_ID(WorkBuddy harness)。
    两个 harness 各自注入其一, 语义同为当前会话 id; 都不存在时返回空串走 clone token 兜底。
  - clone 内已有有效兜底 token 文件 <root>/.commands/host/session.token 时:
    若该 token 属于同根活跃会话则并入父会话(别名); 未登记则直接登记为本会话 token, 不轮换。
@@ -25,7 +26,7 @@ from host_state import FileLock, SessionStore, StateError, default_data_dir
 
 SESSION_TOKEN_REL = Path(".commands") / "host" / "session.token"
 # harness 会话标识候选, 按优先级取第一个非空值; 各 harness 只注入其一。
-# MCP_VM_CONVERSATION_ID 与 commands 引擎 run.py 的 HOST_SESSION_ENV 同值(豆包沙箱)。
+# MCP_VM_CONVERSATION_ID 与 commands 引擎 run.py 的 HOST_SESSION_ENVS 首选同值(DoubaoWork vendor 约定)。
 SESSION_ID_ENVS = ("MCP_VM_CONVERSATION_ID", "CODEBUDDY_SESSION_ID")
 SESSION_ID_ENV = SESSION_ID_ENVS[0]  # 兼容别名: 历史调用方/测试引用首选变量名
 
@@ -61,8 +62,8 @@ def ensure_token(root, session_id: str, *, data_dir=None, now=None, clone_token=
 def current_session_id(environ=None) -> str:
     """当前 harness 会话标识: 按 SESSION_ID_ENVS 优先级取第一个非空值; 全缺失返回空串。
 
-    豆包沙箱注入 MCP_VM_CONVERSATION_ID, WorkBuddy 注入 CODEBUDDY_SESSION_ID, 两者语义相同;
-    同时存在时以豆包为首选(保持既有行为), 空串值跳过。
+    DoubaoWork harness 注入 MCP_VM_CONVERSATION_ID(vendor 约定), WorkBuddy 注入 CODEBUDDY_SESSION_ID, 两者语义相同;
+    同时存在时以 DoubaoWork 为首选(保持既有行为), 空串值跳过。
     """
     env = os.environ if environ is None else environ
     for key in SESSION_ID_ENVS:
