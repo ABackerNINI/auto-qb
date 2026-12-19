@@ -10,7 +10,18 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
    写死 R:/ 自 2026-09-23 引入起在本机静默回落从未生效 40 天 —— 教训就是不许静默),
    但不再要求调用者记得 env -u TMPDIR(12 次复发的根因); 要换根改 TMP_ROOT_CANDIDATES 单一配置点;
 3. 幂等: 已自举(值含标记, 如 xdist worker / 嵌套 pytest 继承 env)则复用, 不重探测;
-4. 残留清扫: mtime 超 CLEAN_AGE_HOURS 且内嵌 pid 已死, 双条件缺一不可, 只删实例根;
+4. 残留清扫(异步, 计划 26-12-19-0719 D1-D5): 按目录名 hash8 分组, 组内按目录 mtime 倒序
+   (并列按名字) —— 形制匹配的根全参与排名(活 pid 也占名额, 只是不入选); 配额 = 每 clone 保留
+   最近 3 个实例根, 而当前运行根在清扫之后才创建、预先占 1 个名额 ⇒ 既存根只保留最近 2 个;
+   删除候选 = ((既存根名次 > 2 且 根龄 >= RANK_EVICT_MIN_AGE_HOURS) 或 根龄 >= CLEAN_AGE_HOURS)
+   且 内嵌 pid 已死(两个上限取严: 第 3 名满 1h 宽限即清, 超过 12h 连前 2 名也清);
+   活 pid 永不入选, 形制不匹配的条目不碰; 占坑残骸
+   <name>.deleting-<claimpid> 不占名次名额, 只在 claim pid 已死且龄达阈值时入选(D5)。
+   自举只挑名单(reap_candidates) -> 逐个改名占坑(失败跳过) -> spawn 脱离进程的后台删除
+   worker(reap_worker: 只读文件/目录先清只读属性再重试), 本进程不等删除完成(D3/D4: 不写日志、
+   不打印、不记盘, 删不掉留原地等下轮)。
+   旧实现的根因: shutil.rmtree(d, ignore_errors=True) 在 Windows 上删只读文件失败被静默吞掉,
+   残骸 mtime 仍老、pid 仍死 ⇒ 每轮重试每轮失败 ⇒ 永久残留(2026-12-19 只读实测, 见计划 §02);
 5. 互斥锁(写重型): <系统temp>/auto-qb-locks/<仓库hash> mkdir 原子抢占, 失败 rc=3,
    僵尸(pid 死 / CreateTime 不符)自愈, sessionfinish + atexit 双释放;
 6. coverage 落实例根, 不再脏仓库根: COVERAGE_FILE env(对 xdist worker/子进程有效)
@@ -46,7 +57,9 @@ import os
 import random
 import re
 import shutil
+import stat
 import string
+import subprocess
 import sys
 import tempfile
 import time
@@ -66,13 +79,17 @@ TMP_ROOT_CANDIDATES = (
 )
 
 BOOTSTRAP_MARK = "auto-qb-tests"  # 自举值可识别标记(路径段)
-CLEAN_AGE_HOURS = 12.0  # 残留清理阈值(暂定, 可调; 拍板 2026-11-02)
+CLEAN_AGE_HOURS = 12.0  # 残留清理年龄上限(计划 26-12-19-0719 D2: 与名次上限取严, 超过即清)
+# 名次淘汰宽限: 第 3 名起也要龄 >= 1h 才清 (根名内嵌 pid 是启动该轮 pytest 的父进程,
+# 嵌套子 pytest 继承自举值共用同一根; 父进程刚死时子进程可能还在写, 故不立即按名次清)
+RANK_EVICT_MIN_AGE_HOURS = 1.0
 LOCK_MARK = "auto-qb-locks"
 RC_TEST_LOCKED = 3  # 写重型锁被占
 
 _LOCK_HELD: Path | None = None
 _INSTANCE_ROOT: Path | None = None
 _BOOTSTRAPPED = False
+_WORKER_PROCS: list = []  # 后台删除 worker 的 Popen 引用(防 GC 时的 ResourceWarning; 不 wait)
 
 # 自举前的系统 temp 快照(模块导入即捕获, 早于任何 bootstrap() 调用): 供 tests/unit/conftest.py
 # 的 --basetemp 越界告警取参照系。bootstrap() 会把 TMPDIR 改写成实例根, 之后
@@ -192,32 +209,180 @@ def _rand6() -> str:
     return "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
 
 
-def _clean_stale(base: Path) -> list[str]:
-    """双条件清扫: mtime 超 CLEAN_AGE_HOURS AND 内嵌 pid 已死; 只删实例根不钻子树。"""
-    removed: list[str] = []
-    now = time.time()
-    pat = re.compile(r"^[0-9a-f]{8}-(\d+)-[a-z0-9]{6}$")
+# ===================== 残留清扫: 选名单 / 占坑改名 / 后台强制删除(计划 26-12-19-0719) =====================
+
+_ROOT_NAME_RE = re.compile(r"^([0-9a-f]{8})-(\d+)-[a-z0-9]{6}$")
+# 占坑名: <实例根名>.deleting-<claimpid>; 反复占坑失败时后缀会叠加, 取最后一节为 claim pid(D5)
+_REAP_NAME_RE = re.compile(r"^([0-9a-f]{8})-(\d+)-[a-z0-9]{6}(?:\.deleting-(\d+))+$")
+CLAIM_MARK = ".deleting-"
+KEEP_EXISTING_ROOTS = 2  # 既存根保留名额: 配额 3 根含当前运行根(当前根清扫后才创建 ⇒ 预占 1)
+
+
+def reap_candidates(base: Path, now: float | None = None) -> list[Path]:
+    """挑待清名单(纯选名单, 不同步删): 判据见模块头职责 4 / 计划 D1/D2/D5。
+
+    - 分组: 目录名 hash8(实例根名首 8 位, 占坑名同样认);
+    - 名次: 组内形制匹配的实例根按目录 mtime 倒序(并列按名字) —— 活 pid 的根也占名次(不入选而已),
+      这样「同组保留总数 = 3」才成立(否则活根不占位会把保留数抬到 4);
+    - 删除候选 =（(名次 > KEEP_EXISTING_ROOTS 且 龄 >= RANK_EVICT_MIN_AGE_HOURS) 或
+      龄 >= CLEAN_AGE_HOURS）**且** 内嵌 pid 已死 —— 两个上限取严(第 3 名满 1h 宽限即清,
+      过 12h 连前 2 名也清); 活 pid 永不入选; 形制不匹配不碰;
+    - 占坑残骸(<name>.deleting-<claimpid>): 不占名次名额(已在删的残骸不是可用根), 只在
+      claim pid 死 且 龄 >= CLEAN_AGE_HOURS 时入选(worker 落盘删除会刷新目录 mtime,
+      12h 从最后一次删除起算, 不是下轮即清)。
+    竞态: is_dir 与 stat 之间被并发清扫者/worker 删掉 ⇒ FileNotFoundError 跳过该条;
+    其它 OSError(权限等)仍上抛, 不掩盖真实故障。
+    """
+    now = time.time() if now is None else now
     try:
         entries = list(base.iterdir())
     except OSError:
-        return removed
+        return []
+    ranked: dict[str, list[tuple[float, Path, float, int]]] = {}
+    picked: list[Path] = []
     for d in entries:
-        m = pat.match(d.name)
-        if not m:
-            continue
+        m_root = _ROOT_NAME_RE.match(d.name)
+        m_stub = _REAP_NAME_RE.match(d.name)
+        if m_root is None and m_stub is None:
+            continue  # 形制不匹配: 不碰
         try:
             if not d.is_dir():
                 continue
-            age_h = (now - d.stat().st_mtime) / 3600
+            mtime = d.stat().st_mtime
         except FileNotFoundError:
-            # 并发清扫者已在 is_dir 与 stat 之间删掉该实例根; 跳过这一条目。
+            # 并发清扫者已在 is_dir 与 stat 之间删掉该条目; 跳过这一条。
             # 只收口竞态: 权限等其它 OSError 仍上抛, 不掩盖真实故障。
             continue
-        pid = int(m.group(1))
-        if age_h >= CLEAN_AGE_HOURS and not _pid_alive(pid):
-            shutil.rmtree(d, ignore_errors=True)
-            removed.append(d.name)
-    return removed
+        age_h = (now - mtime) / 3600.0
+        if m_stub is not None:
+            if age_h >= CLEAN_AGE_HOURS and not _pid_alive(int(m_stub.group(3))):
+                picked.append(d)
+            continue
+        ranked.setdefault(m_root.group(1), []).append((mtime, d, age_h, int(m_root.group(2))))
+    for group in ranked.values():
+        group.sort(key=lambda item: (-item[0], item[1].name))  # mtime 倒序, 并列按名字
+        for idx, (_mtime, d, age_h, pid) in enumerate(group):
+            evict_rank = idx + 1 > KEEP_EXISTING_ROOTS and age_h >= RANK_EVICT_MIN_AGE_HOURS
+            if (evict_rank or age_h >= CLEAN_AGE_HOURS) and not _pid_alive(pid):
+                picked.append(d)
+    return sorted(picked, key=lambda p: p.name)
+
+
+def _claim_target(d: Path, claim_pid: int) -> Path:
+    """占坑名: <旧名>.deleting-<claimpid>(改名本身即原子抢占; 仍匹配识别形制, 故残骸可回收)。"""
+    return d.with_name(f"{d.name}{CLAIM_MARK}{claim_pid}")
+
+
+def claim_and_spawn(candidates: list[Path], claim_pid: int | None = None) -> list[Path]:
+    """逐个改名占坑(失败即跳过) -> 一次性 spawn 后台删除 worker(D3)。返回已占坑路径。"""
+    pid = os.getpid() if claim_pid is None else claim_pid
+    claimed: list[Path] = []
+    for d in candidates:
+        target = _claim_target(d, pid)
+        try:
+            os.rename(d, target)
+        except OSError:
+            continue  # 撞名/被并发抢占/已消失: 跳过, 不动别人的现场
+        claimed.append(target)
+    if claimed:
+        try:
+            _spawn_worker(claimed)
+        except Exception:  # noqa: BLE001 — D4: spawn 失败不打印不记盘; 占坑残骸留待 D5 回收
+            pass
+    return claimed
+
+
+def reap_stale(base: Path, claim_pid: int | None = None) -> list[Path]:
+    """自举期残留清扫编排入口: 选名单 -> 改名占坑 -> spawn worker; 不等删除完成(D3)。"""
+    return claim_and_spawn(reap_candidates(base), claim_pid)
+
+
+_UNIT_DIR = Path(__file__).resolve().parent  # tests/unit: worker 用它 sys.path.insert 导本模块
+
+# worker 引导: 同模块 reap_worker 为唯一实现(不另起脚本文件, 不依赖 CWD/已安装包)。
+_WORKER_CODE = (
+    "import sys; "
+    "sys.path.insert(0, sys.argv[1]); "
+    "import _tmp_bootstrap as b; "
+    "sys.exit(b.reap_worker(sys.argv[2:]))"
+)
+
+
+def _worker_command(paths: list[str]) -> list[str]:
+    """worker 命令行(纯函数, 可直接单测): python -c 引导同模块脏删除入口。"""
+    return [sys.executable, "-c", _WORKER_CODE, str(_UNIT_DIR), *paths]
+
+
+def _spawn_kwargs() -> dict:
+    """脱离参数(纯函数): Windows DETACHED_PROCESS + 新进程组; POSIX start_new_session。"""
+    if os.name == "nt":
+        return {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+def _spawn_worker(paths: list[Path]) -> None:
+    """拉起脱离进程的后台删除 worker。守阵拿它作接缝(monkeypatch 后不真起进程)。"""
+    # 先回收已退出的旧 worker(避免僵尸/常驻句柄); poll 只看状态, 不阻塞等待
+    _WORKER_PROCS[:] = [p for p in _WORKER_PROCS if p.poll() is None]
+    proc = subprocess.Popen(
+        _worker_command([str(p) for p in paths]),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **_spawn_kwargs(),
+    )
+    _WORKER_PROCS.append(proc)  # 持引用防 Popen.__del__ 的 ResourceWarning; 不 wait(不等删除完成)
+
+
+def _clear_readonly(path: str | os.PathLike) -> None:
+    """清只读属性(stat.S_IWRITE): Windows 上只读文件/目录令 shutil.rmtree 报 PermissionError。
+
+    兼送属主 rwx(S_IRWXU): POSIX 下目录要 w+x 才能删里面的子项, 只补 S_IWRITE 不够
+    (0o400 目录补成 0o600 仍删不动子文件)。Windows 只认只读位, 多送位无影响。
+    失败不抛出(路径可能已被删), 由 rmtree 失败回调的重试自然收敛。
+    """
+    try:
+        os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE | stat.S_IRWXU)
+    except OSError:
+        pass
+
+
+def _retry_after_readonly(func, path, _exc) -> None:
+    """rmtree 失败回调(onexc): 先把失败项与其父目录的只读属性一并清掉, 再重试一次原调用。
+
+    为什么连父目录一起清: POSIX 下 unlink/rmdir 子项取决于父目录的 w+x —— 只读子目录
+    (chmod 0o400)正好没有 w+x, 只清失败项自身的话在非 root POSIX 上重试仍 EACCES。
+    """
+    _clear_readonly(path)
+    parent = os.path.dirname(os.fspath(path))
+    if parent:
+        _clear_readonly(parent)
+    func(path)
+
+
+def _force_rmtree(path: Path) -> bool:
+    """强制删目录树(只读文件/目录先清只读属性再试); 返回是否删净。失败不打印不记盘(D4)。"""
+    if not path.exists():
+        return True
+    try:
+        shutil.rmtree(path, onexc=_retry_after_readonly)  # requires-python >=3.12
+    except OSError:
+        return False
+    return not path.exists()
+
+
+def reap_worker(paths: list[str] | tuple[str, ...] | None = None) -> int:
+    """后台删除 worker 入口(同模块: 可被 `python -c` 引导, 也可被守阵直接调用)。
+
+    逐个删净给定占坑目录; 删不掉(占用/权限/被强杀)留原地 → 占坑残骸由 D5 在 claim pid 死
+    且龄 >= CLEAN_AGE_HOURS 后回收。恒返回 0: 退出码不承载业务结果(D4: 不打印不记盘)。
+    """
+    for raw in paths or ():
+        try:
+            _force_rmtree(Path(raw))
+        except Exception:  # noqa: BLE001 — worker 不得把异常泄漏成非零退出/堆栈
+            continue
+    return 0
 
 
 def _acquire_instance_root() -> Path:
@@ -241,7 +406,10 @@ def _acquire_instance_root() -> Path:
         os.environ.pop("TMPDIR", None)
         tempfile.tempdir = None  # 清 gettempdir 缓存, 防外部值残留影响后续探测
     base = _pick_root()
-    _clean_stale(base)
+    try:
+        reap_stale(base)  # 只占坑 + spawn 后台 worker, 不等删除完成(D3)
+    except Exception:  # noqa: BLE001 — D4: 清扫纯属尽力而为, 任何异常(名册/pid 探测/spawn)都不许中断自举
+        pass
     for _ in range(8):  # mkdir 原子抢占, 撞名重摇
         root = base / f"{_repo_hash()}-{os.getpid()}-{_rand6()}"
         try:

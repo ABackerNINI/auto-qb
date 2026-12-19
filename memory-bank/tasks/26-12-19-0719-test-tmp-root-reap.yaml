@@ -2,21 +2,21 @@ key: test-tmp-root-reap
 topic: test-tmp-root-reap
 plan: memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: s1-rule
-  state: open
-  evidence: ''
-  updated: 2026-12-19 07:19
+  state: done
+  evidence: 'reap_candidates 纯选名单: hash8 分组+mtime 倒序并列按名, 既存根留最近 2 个(当前根预占 1 名额, 合计 3); 候选=(名次>2 或 龄>=12h)且 pid 死(两上限取严); 活 pid 跳过且占名次; 形制不匹配不碰; .deleting-claimpid 残骸 claim 死且龄>=12h 入选(D5); 守阵 25 passed (tests/unit/test_tmp_bootstrap.py)'
+  updated: 2026-12-19 08:42
 - id: s2-async
-  state: open
-  evidence: ''
-  updated: 2026-12-19 07:19
+  state: done
+  evidence: 'claim_and_spawn + _spawn_worker: 逐个改名占坑失败跳过, Windows DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP / POSIX start_new_session; reap_worker 经 onexc 回调先清只读属性再重试删净; 自举不等删除(一次性探针: spawn 调用返回 0.005s, worker 0.26s 删净含只读文件+只读子目录的树); spawn/改名失败不影响本轮测试'
+  updated: 2026-12-19 08:42
 - id: s3-guard
-  state: open
-  evidence: ''
-  updated: 2026-12-19 07:19
+  state: done
+  evidence: test_tmp_bootstrap.py 守阵 25 例全绿(含竞态 3 例适配 + 12 新例), 测试计划清单同步(test_plan_docstring_guard 6 passed); 坑档 tmpdir.yaml diagnose/fix 改新判据并记旧 ignore_errors 静默失败根因(kb.pit check OK, 校验 856); test.ascii 全库 0 命中
+  updated: 2026-12-19 08:42
 - id: s4-verify
   state: open
   evidence: ''
@@ -60,5 +60,25 @@ events:
   step: ''
   from: ''
   to: '评审收批补记(R4): HTML 规范级闸门抓出 §03/§06 两张表缺闭合标签(v.Nu error), 补齐并同步 §03 D8 计数为 find 6 + index 1; v.Nu 复查零 error; 累计修复增量 36 行(≤100), 自查闭合'
+- time: 2026-12-19 08:42
+  command: kb.step
+  step: s1-rule
+  from: open
+  to: done
+- time: 2026-12-19 08:42
+  command: kb.step
+  step: s2-async
+  from: open
+  to: done
+- time: 2026-12-19 08:42
+  command: kb.step
+  step: s3-guard
+  from: open
+  to: done
+- time: 2026-12-19 09:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审收批(r1 2面10发现 + r2复评6发现, 修14/入池0/检16-16/轮2, 复评后修188行): F1 自举清扫包 try/except 不中断; F2/D2 名次淘汰加 1h 宽限(RANK_EVICT_MIN_AGE_HOURS, 防嵌套 pytest 共用根被提前清)并同步计划/坑档三处口径; F3 _WORKER_PROCS spawn 前 poll 剔除; F5/F6 真起 python -c worker 与真 _spawn_worker 接缝各一例(含只读文件+只读子目录删净); F7 叠加占坑名末节 claim pid; F8 空名单不 spawn/reap_worker()=0; F9 _retry_after_readonly 直测并连父目录清只读(POSIX 只读子目录可删); F10 选名单不动盘断言; F15 两组多候选同轮一次 spawn 带全部路径; F16 不等删除断言紧贴 spawn 返回; F12/F13 计划与坑档同步 1h 宽限口径; F4/F11 nit 留痕; 守阵 28 passed, test_plan guard 6 passed, test.ascii 0, kb.pit check OK'
 hold: ''
-checksum: 1f98ce4fe49b32f2bec536400049085e471f7299dc730f6a76ff0fc17848e7b4
+checksum: fbc8fbfecd8e346a60dd8cb66b10480615d141b113b9c3cfb557fa3871cc2a4a

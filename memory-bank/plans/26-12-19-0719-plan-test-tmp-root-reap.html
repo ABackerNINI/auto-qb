@@ -7,9 +7,9 @@
 <title>测试临时根异步清理方案</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="test-tmp-root-reap">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-19-0719">
-<meta name="doc-updated" content="26-12-19-0815">
+<meta name="doc-updated" content="26-12-19-0901">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-19-0719-test-tmp-root-reap.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -76,7 +76,7 @@
 <h1>测试临时根异步清理方案</h1>
 <p class="lede">本篇只回答: 测试实例根在 R 盘越堆越多、清扫静默失效、每个根文件数虚高（语料整份复制、git 测试错位）三件事怎么治；换首选根、其它残留明确不做。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-19-0719 · <b>doc-updated</b> 26-12-19-0815 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-19-0719 · <b>doc-updated</b> 26-12-19-0901 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户 2026-12-19 指令「优化方案，grilling 然后出一个方案」；四轮 grilling 拍板 D1–D10（§06）与本机只读取证（<code>tests/unit/_tmp_bootstrap.py</code>、<code>R:\Temp\auto-qb-tests</code> 现场 2026-12-19 07:0x–07:5x）
 </div>
 
@@ -86,7 +86,7 @@
 <ul>
   <li><b>全自动</b>（D4）：不加手动清场命令、不加环境变量开关、不写日志文件。</li>
   <li><b>异步删除</b>（D3）：自举只算名单、改名占坑、拉起后台删除进程，测试进程不等删除完成。</li>
-  <li><b>配额与年龄双上限</b>（D1/D2）：每 clone（目录名 hash8）保留最近 3 个根（含当前运行根），组内按目录 mtime 倒序；当前根在清扫之后才创建，预先占 1 个名额，故既存根只留最近 2 个（合计 3 根）；<b>删除候选 =（既存根名次 &gt; 2 或 根龄 ≥12 小时）且内嵌 pid 已死</b>——两个上限取严：排到第 3 名就清（不等 12h），超过 12h 也清（哪怕还在前 2 名，久远的留着没用）。</li>
+  <li><b>配额与年龄双上限</b>（D1/D2）：每 clone（目录名 hash8）保留最近 3 个根（含当前运行根），组内按目录 mtime 倒序；当前根在清扫之后才创建，预先占 1 个名额，故既存根只留最近 2 个（合计 3 根）；<b>删除候选 =（名次 &gt; 2 且 龄 ≥1h 宽限，或 龄 ≥12 小时）且内嵌 pid 已死</b>——两个上限取严：名次 &gt; 2 且 龄 ≥1h 宽限即清（第 3 名满 1h 才入选，防嵌套 pytest 共用根被提前清），超过 12h 也清（哪怕还在前 2 名，久远的留着没用）。</li>
   <li><b>不碰别人的现场</b>（D2）：pid 活着的根永不删；不合 <code>hash8-pid-rand6</code> 形制的条目不碰。</li>
   <li><b>削峰一并收口</b>（D6–D10）：语料整份复制用例与错位的 git 备份测试都推翻改写——前者只读用直读真仓 + 索引落点外置、写盘用合成小语料；后者移出 auto-qb 收集面、归位 <code>.commands/git</code> 包内自测且不再建第二仓恢复。</li>
   <li><b>明确不做</b>：不换首选根（保持 R→H→系统 temp）、不动 <code>R:\Temp</code> 其它零星残留、不做会话尾自删、不处理 pytest keep=3 失效。</li>
@@ -110,7 +110,7 @@
 <table>
 <tr><th>编号</th><th>拍板结论</th><th>落地形态</th></tr>
 <tr><td><b>D1</b></td><td>每 clone（目录名 hash8 分组）保留最近 3 个根，含当前运行根；当前根在清扫之后才创建，预先占 1 个名额 ⇒ 既存根只留最近 2 个；组内按目录 mtime 倒序，并列按名字</td><td>候选选择函数入 <code>_tmp_bootstrap</code></td></tr>
-<tr><td><b>D2</b></td><td>候选 =（同组既存根第 3 名起 <b>或</b> 根龄 ≥12h）<b>且</b> 内嵌 pid 已死（两个上限取严）；pid 活着永不动；形制不匹配不碰</td><td>替换原 <code>_clean_stale</code> 判据；既存根保留 = 名次 ≤2 且 龄 &lt;12h（活 pid 例外）；合计保留 3 根（含当前根）</td></tr>
+<tr><td><b>D2</b></td><td>候选 =（同组既存根第 3 名起 <b>且</b> 名次淘汰须龄 ≥1h 宽限，<b>或</b> 根龄 ≥12h）<b>且</b> 内嵌 pid 已死（两个上限取严）；pid 活着永不动；形制不匹配不碰</td><td>替换原 <code>_clean_stale</code> 判据；既存根保留 = 名次 ≤2 且 龄 &lt;12h（活 pid 例外）；合计保留 3 根（含当前根）</td></tr>
 <tr><td><b>D3</b></td><td>异步：自举时算名单 → 改名占坑 <code>&lt;name&gt;.deleting-&lt;claimpid&gt;</code>（改名失败即跳过）→ spawn 脱离进程的后台删除进程；worker 删只读文件前先清只读属性并重试</td><td>自举只做轻量步骤，不等删除完成；失败目录留原地</td></tr>
 <tr><td><b>D4</b></td><td>不写日志文件、不加手动命令/环境变量开关、不加磁盘水位护栏</td><td>失败不打印、不记盘，下轮自动重试</td></tr>
 <tr><td><b>D5</b></td><td>占坑残骸回收：<code>&lt;name&gt;.deleting-&lt;pid&gt;</code> 的 claim pid 已死且龄 ≥12h 时同样按候选删除（派生自 D3，否则改名后永不匹配形制）</td><td>候选选择同时识别占坑名</td></tr>
@@ -125,7 +125,7 @@
 <p>六步对应伴随 task YAML 的 <code>s1-rule</code>…<code>s6-git-relocate</code>；每步 done 的条件即下表验收判据。</p>
 <table>
 <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
-<tr><td><code>s1-rule</code></td><td>候选选择函数：按 hash8 分组、mtime 倒序，既存根留最新 2 个（当前运行根清扫之后才创建、预先占 1 个名额，合计保留 3 根）；删除候选 =（既存根名次 &gt; 2 <b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；跳过活 pid 与形制不匹配条目；识别 <code>.deleting-&lt;pid&gt;</code> 占坑残骸（D5）。只挑名单，不同步删</td><td>tmp 目录确定性用例：前 2 名且未满 12h 保留 / 第 3 名即使未满 12h 入选 / 前 2 名满 12h 也入选 / pid 活必跳过 / 非形制不碰 / 占坑名残骸入选 / 同组保留总数（含即将创建的当前根）= 3</td></tr>
+<tr><td><code>s1-rule</code></td><td>候选选择函数：按 hash8 分组、mtime 倒序，既存根留最新 2 个（当前运行根清扫之后才创建、预先占 1 个名额，合计保留 3 根）；删除候选 =（既存根名次 &gt; 2 <b>且</b> 名次淘汰须龄 ≥1h 宽限，<b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；跳过活 pid 与形制不匹配条目；识别 <code>.deleting-&lt;pid&gt;</code> 占坑残骸（D5）。只挑名单，不同步删</td><td>tmp 目录确定性用例：前 2 名且未满 12h 保留 / 第 3 名满 1h 才入选 / 未满 1h 不动 / 前 2 名满 12h 也入选 / pid 活必跳过 / 非形制不碰 / 占坑名残骸入选 / 同组保留总数（含即将创建的当前根）= 3</td></tr>
 <tr><td><code>s2-async</code></td><td>自举接入选名单：逐个改名占坑（失败跳过）→ spawn 独立后台进程（Windows <code>DETACHED_PROCESS</code> + 新进程组，POSIX <code>start_new_session</code>），worker 删除时对只读文件/目录先清只读属性再重试；不写日志</td><td>自举不等删除（实测自举耗时不增）；只读探针根被后台删干净；占坑后目录最终消失；spawn/改名失败不影响本轮测试</td></tr>
 <tr><td><code>s3-guard</code></td><td>更新 <code>tests/unit/test_tmp_bootstrap.py</code> 守阵与模块头「测试计划」清单；回写坑档 <code>tmpdir</code>（诊断/处置改新判据，注明旧 <code>ignore_errors</code> 静默失败根因）</td><td>新老守阵全绿；坑档与新判据一致；<code>test.ascii</code> 不新增非 ASCII 符号</td></tr>
 <tr><td><code>s4-verify</code></td><td>真机验收（本机 R 盘）：跑一轮后观察 base 目录，等后台删除完成再核对配额；确认覆盖率闸与退出码不受影响</td><td>每个 clone 只剩最近 3 个根（含运行中根）；不再出现永久保留的只读残骸；<code>test.full</code> 覆盖率/退出码不回归</td></tr>
@@ -140,7 +140,7 @@
 <table>
 <tr><th>编号</th><th>结论</th><th>日期</th></tr>
 <tr><td><b>D1</b></td><td>配额 = 每 clone 保留最近 3 个根（含当前运行根；清扫时当前根尚未创建，既存根只留最近 2 个），组内按目录 mtime 倒序</td><td>2026-12-19<br>R3 修订</td></tr>
-<tr><td><b>D2</b></td><td>候选 =（同组既存根第 3 名起 <b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；活 pid 与形制不匹配不碰</td><td>2026-12-19<br>R1 修订 · R3 修订</td></tr>
+<tr><td><b>D2</b></td><td>候选 =（同组既存根名次 &gt; 2 <b>且</b> 龄 ≥1h 宽限，<b>或</b> 龄 ≥12h）<b>且</b> pid 已死（两个上限取严）；活 pid 与形制不匹配不碰</td><td>2026-12-19<br>R1 修订 · R3 修订 · R5 修订</td></tr>
 <tr><td><b>D3</b></td><td>删除一律异步：改名占坑后再 spawn 独立后台删除进程；worker 清只读属性重试</td><td>2026-12-19</td></tr>
 <tr><td><b>D4</b></td><td>不写日志、不加手动入口/开关/水位护栏；自动清理，不增加任何人工或 agent 负担</td><td>2026-12-19</td></tr>
 <tr><td><b>D5</b></td><td>占坑残骸 <code>.deleting-&lt;pid&gt;</code> 在 claim pid 死且龄 ≥12h 时同规则回收</td><td>2026-12-19</td></tr>
@@ -172,6 +172,8 @@
   <li><span class="tag">R2 · 26-12-19-0802</span> R2 新增削峰改写拍板 D6–D10：git 备份测试归位 .commands/git 包内自测、推翻建第二仓恢复（改读裸库）；语料复制用例推翻改写（只读直读真仓 + 索引落点外置、写盘改合成语料）；新增步骤 s5-corpus-rewrite / s6-git-relocate</li>
   <li><span class="tag">R3 · 26-12-19-0814</span> R3 评审修订（r1 5 发现全修）：D1/D2 写死计数口径（当前根清扫后创建、占 1 名额，既存根只留最近 2 个、第 3 名起入选）；§02/s5 语料复制构成改实测（find 6 + index 1 整份复制，tags 2 例只复制 17/2 条）；D9 外置面补零命中落盘 _misses.jsonl；§07 占坑残骸改按满 12h 回收口径</li>
   <li><span class="tag">R4 · 26-12-19-0815</span> R4 修 HTML 结构(§03/§06 两处表补闭合标签, v.Nu 零 error)并同步 D8 计数为 find 6 + index 1(与 s5 一致)</li>
+  <li><span class="tag">R5 · 26-12-19-0854</span> R5 评审返修(D2 加名次淘汰 1h 宽限, 防嵌套 pytest 共用根被提前清): 同步 s1-rule 判据文字</li>
+  <li><span class="tag">R6 · 26-12-19-0901</span> R6 复评返修补齐 1h 宽限口径三处一致性(§01 摘要/§06 D2/§04 s1 验收)及坑档同步</li>
 </ul>
 
 </div>
