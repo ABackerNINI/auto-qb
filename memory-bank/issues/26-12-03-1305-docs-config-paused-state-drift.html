@@ -11,7 +11,7 @@
 <meta name="doc-topic" content="config-paused-state-drift">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-03-1305-config-paused-state-drift.yaml">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="configuration.md 状态词与 qB 5.4.0 不一致">
 <meta name="issue-summary" content="docs/configuration.md:871-878 仍并列 pausedDL/pausedUP 为现行状态，qB 5.4.0 已废弃">
 <style>
@@ -91,7 +91,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-03-1305-docs-config-paused-state-drift</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-03 13:05</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">docs</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -118,7 +118,10 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-03 13:05 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-19 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-19 — 状态 In Progress → Done（kb.step）</li>
+    <li>2026-12-19 — 已修：<code>docs/configuration.md</code> §状态映射表按 qB 5.4.0 更新（现行键 <code>stoppedDL</code>/<code>stoppedUP</code> 置前，<code>pausedDL</code>/<code>pausedUP</code> 标注旧版键；说明改用「已停止」口径，与 wording.js 一致）；验证：doc.drift / doc.links / kb.check 全绿</li>
+</ul>
 </section>
 
 <footer>

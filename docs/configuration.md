@@ -863,19 +863,20 @@ config:
 
 ### 状态映射表
 
-规则条件里的 `state` 是语义化状态，与 qB 官方状态语义一致：
+规则条件里的 `state` 是语义化状态，与 qB 官方状态语义一致（qB 5.4.0 口径）：
 
-| 状态             | 覆盖的 qB state                                                                                   | 说明                         |
-|------------------|---------------------------------------------------------------------------------------------------|------------------------------|
-| `is_checking`    | checkingDL, checkingUP, checkingResumeData                                                        | 正在校验                     |
-| `is_downloading` | downloading, forcedDL, metaDL, forcedMetaDL, checkingDL, queuedDL, stalledDL, pausedDL, stoppedDL | 下载中（含暂停 / 排队 / 校验） |
-| `is_complete`    | uploading, stalledUP, pausedUP, forcedUP, queuedUP, stoppedUP, checkingUP                         | 已完成下载                   |
-| `is_uploading`   | uploading, forcedUP, stalledUP, queuedUP, checkingUP                                              | 上传做种中                   |
-| `is_errored`     | missingFiles, error                                                                               | 出错                         |
-| `is_stopped`     | pausedDL, pausedUP, stoppedDL, stoppedUP                                                          | 已暂停 / 停止                |
+| 状态             | 覆盖的 qB state                                                                                            | 说明                             |
+|------------------|------------------------------------------------------------------------------------------------------------|----------------------------------|
+| `is_checking`    | checkingDL, checkingUP, checkingResumeData                                                                 | 正在校验                         |
+| `is_downloading` | downloading, forcedDL, metaDL, forcedMetaDL, checkingDL, queuedDL, stalledDL, stoppedDL, pausedDL（旧版键） | 下载中（含已停止 / 排队 / 校验） |
+| `is_complete`    | uploading, stalledUP, stoppedUP, pausedUP（旧版键）, forcedUP, queuedUP, checkingUP                         | 已完成下载                       |
+| `is_uploading`   | uploading, forcedUP, stalledUP, queuedUP, checkingUP                                                       | 上传做种中                       |
+| `is_errored`     | missingFiles, error                                                                                        | 出错                             |
+| `is_stopped`     | stoppedDL, stoppedUP, pausedDL（旧版键）, pausedUP（旧版键）                                                | 已停止                           |
 
 `is_complete&is_uploading` 即"正在做种中"（含 queuedUP/checkingUP）。
-注意 `downloading` 含 pausedDL/stoppedDL 等暂停下载状态；条件不支持 `!` 取反，需排除暂停下载时用 `is_stopped` 另行判断。
+注意 `pausedDL` / `pausedUP` 是旧版键：qB 5.0 起已改名为 `stoppedDL` / `stoppedUP`（Web API v2.11.0），qB 5.4.0 WebUI 的状态映射只认 `stoppedDL`（Stopped，已停止）与 `stoppedUP`（Completed，已完成）；本项目对两套键均兼容识别，规则条件对旧版键同样命中。
+`is_downloading` 含 stoppedDL 等已停止的下载状态；条件不支持 `!` 取反，需排除已停止的下载时用 `is_stopped` 另行判断。
 
 ### `checking` 动作说明
 
