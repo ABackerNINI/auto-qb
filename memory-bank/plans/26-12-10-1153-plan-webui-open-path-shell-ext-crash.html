@@ -7,9 +7,9 @@
 <title>WEBUI 打开目标文件夹触发 360 Shell 扩展原生崩溃：进程外隔离修复计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="webui-open-path-shell-ext-crash">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-10-1153">
-<meta name="doc-updated" content="26-12-10-1236">
+<meta name="doc-updated" content="26-12-19-1916">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-10-1153-webui-open-path-shell-ext-crash.yaml">
 <style>
   :root {
@@ -75,7 +75,7 @@
 <h1>WEBUI 打开目标文件夹触发 360 Shell 扩展原生崩溃：进程外隔离修复计划</h1>
 <p class="lede">本篇只回答一件事：把「打开目标文件夹」的目录进入动作从 auto-qb 进程内的 ShellExecuteExW+PIDL 改为外部 explorer.exe 进程，让 360 的 Shell 扩展崩在子进程而非 python.exe；并给出无法真机验收条件下的契约测试与验收清单。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-10-1153 · <b>doc-updated</b> 26-12-10-1236 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-10-1153 · <b>doc-updated</b> 26-12-19-1916 · <b>doc-status</b> Done(用户日常使用数日未见问题，未经正式验收测试) · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-10 会话 grilling 两轮(Q1-Q7) + 三份 WER Report.wer 取证 + 子代理只读事实清单(utils.py / open_path_diag.py / 命令队列 / 测试面 / 配置面) + 用户逐项拍板
 </div>
 
@@ -88,7 +88,7 @@
   <li>daemon 线程 + 8s Shell / 5s 置前 deadline + faulthandler 看门狗 + deferred 回执全部保留；只换最内层打开动作。</li>
   <li>文件 select 分支、长路径祖先上溯、置前四层链路逐字不动。</li>
   <li>不新增 config 键（黄金法则 4）；诊断继续走环境变量 <code>AQB_OPEN_PATH_DIAG=1</code>。</li>
-  <li>真机未验不写「已修复」——本轮交付为代码层修复 + 待验清单，不是闭环验收。</li>
+  <li>真机未验不写「已修复」——R1 交付为代码层修复 + 待验清单，不是闭环验收；R2 按用户日常使用观察收口（数日未见问题，非正式验收测试），口径见 §05。</li>
 </ul>
 
 <h2><span class="no">§02</span>现状与痛点</h2>
@@ -132,8 +132,9 @@
   <li>360 实时防护开启 / 关闭各 10 次，重复步骤 2-3。</li>
   <li>补一条 &gt;MAX_PATH 长路径目录进入，确认 explorer.exe 能打开（见 §07 长路径风险）。</li>
 </ol>
-<p><b>判据</b>：0 次 WER 弹窗 + 进程全程存活 + WEBUI 未断联 + 长路径可打开。<span class="bad">本轮未执行：目标机器无法操作</span>；以上清单为待办，不得记为通过。</p>
-<p><b>代码层状态（R1）</b>：impl / receive / tests / review 四步已落地并记账（见任务档案），accept 步因真机条件不满足保持 open；本计划不因代码完成而翻 Done。</p>
+<p><b>判据</b>：0 次 WER 弹窗 + 进程全程存活 + WEBUI 未断联 + 长路径可打开。<span class="bad">R1 时点未执行：目标机器无法操作</span>；R2 收口时该清单仍未经逐项测试，不得记为通过。</p>
+<p><b>代码层状态（R1）</b>：impl / receive / tests / review 四步已落地并记账（见任务档案），accept 步当时保持 open；本计划不因代码完成而翻 Done。</p>
+<p><b>收口状态（R2）</b>：用户连续几天日常使用该功能，<b>未发现问题</b>，据此将 accept 步翻 done、计划转 Done 收口。<span class="wr">注意：这只是日常使用观察，没有经过实际测试</span>；上方真机验收清单未逐项执行（长路径等未覆盖场景未单测），不记为「已测试通过 / 已验证」。</p>
 
 <h2><span class="no">§06</span>拍板记录</h2>
 <table>
@@ -155,13 +156,14 @@
   <li><b>崩点分支假设</b>（触发：用户实际操作是文件 select 而非目录 enter）：根因定位在 <code>_win_shell_enter</code>（唯一确认走 IContextMenu 的路径）；文件分支走 <code>SHOpenFolderAndSelectItems</code> 不加载右键菜单扩展。若文件场景仍崩，说明另有加载渠道，回炉重查，不在本计划扩范围。</li>
   <li><b>sidefx 记账</b>（触发：新增 <code>subprocess.Popen</code>）：<code>sidefx.py</code> 把 LAUNCH/POPEN 计入副作用，放行清单只含 node/临时 wrapper。对策：同步放行 explorer.exe，逐条改断言不删断言。</li>
   <li><b>explorer 转发语义</b>（触发：<code>explorer.exe &lt;path&gt;</code> 转发给已运行实例后立即退出）：不依赖子进程存活判成功，以 <code>Popen</code> 无异常为准；置前链路沿用现有窗口快照机制。</li>
-  <li><b>未真机验收即宣称修复</b>（触发：D5 条件未满足）：本轮只能写「代码层修复 + 待验」，不得写「已修复/已验证」。</li>
+  <li><b>未真机验收即宣称修复</b>（触发：D5 条件未满足）：R1 只写「代码层修复 + 待验」，不写「已修复/已验证」；R2 收口限定表述为「日常使用数日未发现问题，未经正式验收测试」，不得写成「已测试通过」。</li>
 </ul>
 
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-10-1153</span> 初版：两轮 grilling(Q1-Q7) 拍板 + 三份 WER 取证定案(360 MenuEx.dll / c0000005) + 子代理只读事实清单；主线为进程外 explorer.exe 隔离，附失败回执、契约测试口径与五步真机验收清单（未执行）。</li>
   <li><span class="tag">R1 · 26-12-10-1240</span> 实施与验收：新增 <code>_win_external_enter</code>(Popen explorer.exe) 换掉目录分支的 PIDL/字符串兜底，失败上抛走既有回执，文件 select/POSIX/置前逐字未变；6 文件落地。<code>test.full</code> 7659 passed / 9 skipped / 覆盖率 99%；code-review 1 minor(置前测试漏 patch 新入口)已修、1 行自查闭合。任务四步 done、accept open(真机未验)，计划保持 In Progress，不写已修复。</li>
+  <li><span class="tag">R2 · 26-12-19-1916</span> 收口：用户连续几天日常使用未发现问题，accept 步翻 done、计划转 Done；明确这是日常使用观察，没有经过实际测试（正式真机验收清单未逐项执行）</li>
 </ul>
 
 </div>

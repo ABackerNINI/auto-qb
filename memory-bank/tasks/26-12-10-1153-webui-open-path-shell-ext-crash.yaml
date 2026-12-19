@@ -2,7 +2,7 @@ key: webui-open-path-shell-ext-crash
 topic: webui-open-path-shell-ext-crash
 plan: memory-bank/plans/26-12-10-1153-plan-webui-open-path-shell-ext-crash.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: impl
@@ -22,9 +22,9 @@ steps:
   evidence: code-review 全能档1评审员 pre PASS; 正确性1 minor(置前四层测试漏patch新入口)已修, test.one 8 passed 副作用0越界; 修1/检1/1/入池0/自查1行; 基 c17d28d9ac25
   updated: 2026-12-10 12:36
 - id: accept
-  state: open
-  evidence: ''
-  updated: 2026-12-10 11:53
+  state: done
+  evidence: 用户连续几天日常使用未发现问题而收口; 仅为日常使用观察, 未经正式真机验收测试, 计划 §05 清单未逐项执行(长路径等未覆盖场景未单测), 不记为已测试通过
+  updated: 2026-12-19 19:15
 events:
 - time: 2026-12-10 12:36
   command: kb.step
@@ -46,5 +46,15 @@ events:
   step: review
   from: open
   to: done
+- time: 2026-12-19 19:15
+  command: kb.step
+  step: accept
+  from: open
+  to: done
+- time: 2026-12-19 19:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 用户确认连续几天日常使用未发现问题可收口：accept 步翻 done 并带证据(仅日常使用观察, 未经正式真机验收测试), task/plan 级联 Done；计划正文 §01/§05/§07 补收口口径并写入 R2 变更记录
 hold: ''
-checksum: 008262053464cf6b562b8b352a9c53d40d746a404d2ed18d833c5d2c502fc3f7
+checksum: 1b1caa2bfb3b4a8203e7caee14d665c7681a849c1124cb70166945faeda27196
