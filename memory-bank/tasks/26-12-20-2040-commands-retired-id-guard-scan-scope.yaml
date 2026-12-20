@@ -1,0 +1,20 @@
+key: commands-retired-id-guard-scan-scope
+topic: commands-retired-id-guard-scan-scope
+plan: ''
+issues:
+- memory-bank/issues/26-12-20-2040-test-commands-retired-id-guard-scan-scope.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-20 20:40
+events:
+- time: 2026-12-20 20:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: r3 正确性面 1 条 minor, 引文过: F2 §01 把 release.merge 的退役提交写成 fe36a8764 -> 改为 4f6519c58 起退役、fe36a8764 是同日稍后加守卫的那笔(已用 git show 核对 .commands/release/config.toml); 全批 修 3/入池 2/检 5/5/轮 2, 基 7474d8d11ff3'
+hold: ''
+checksum: d0d26aefb16aeda3ae4969a8aaba9634a8ea634542296906522d786935d7cbda

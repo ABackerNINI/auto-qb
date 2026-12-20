@@ -2,9 +2,13 @@ key: docs-gtm-windows-lan-subtraction
 topic: docs-gtm-windows-lan-subtraction
 plan: ''
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: verify
+  state: done
+  evidence: '状态回填(建档时未定义步骤, 状态无法离开 Open): 调查报告 memory-bank/reports/26-12-11-1708-report-gtm-windows-lan-subtraction.html 已交付且出厂即 Done, 评审收批(修 2/入池 0/检 3/3/轮 3), 随提交 1bd4b5fc5 入库; 报告已挂相关引用指向本档案与前篇'
+  updated: 2026-12-20 20:43
 events:
 - time: 2026-12-11 17:08
   command: kb.wrap
@@ -16,5 +20,20 @@ events:
   step: ''
   from: ''
   to: 'review: F2(minor) ETW 0.23us/事件误写成常态 -> 区分常态约1.0us/事件(0.04%单核)与压测0.23us/事件(0.7%单核); F3(minor) 误差公式「全部包的协议头开销」->「LAN包的协议头开销」; r3 复评零发现; 修 2/入池 0/检 3/3/轮 3'
+- time: 2026-12-20 20:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '补引用(只动元数据行, 非本任务实质改动): 报告 memory-bank/reports/26-12-11-1708-report-gtm-windows-lan-subtraction.html 出厂时 doc-refs 为空, 经 kb.ref --see 补 doc-see 指向本档案与前篇 memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html(正文「承接前篇」原只有一句话, 元数据未挂); 采用单向相关引用而非认领链, 原因见 docs-gtm-lan-traffic-exclusion 档案同批记账'
+- time: 2026-12-20 20:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 同批评审 r1 对报告 1708 的 doc-see 行零发现; 全批唯一发现 F1(minor) 落在 1650 报告并已修, 见 docs-gtm-lan-traffic-exclusion 档案同批 review 行; 修 1/入池 0/检 1/1/轮 1'
+- time: 2026-12-20 20:43
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: dd630249ee64dfda4dcf4033bb5444c113bc97f6feb86c0650fc1f0c70b9062d
+checksum: b312d825311ea23f5f1c3011091b57730270f1783779fd6c146371ffdd101150

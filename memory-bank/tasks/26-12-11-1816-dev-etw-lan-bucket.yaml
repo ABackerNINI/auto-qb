@@ -102,5 +102,15 @@ events:
   step: acceptance-2h
   from: open
   to: done
+- time: 2026-12-20 20:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '补引用(只动元数据行, 非本任务实质改动): 报告 memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html 出厂时 doc-refs 为空, 经 kb.ref --see 补 doc-see 指向本档案与同题的两份 GTM 调查报告(memory-bank/reports/26-12-11-1708-report-gtm-windows-lan-subtraction.html 推荐 ETW 地址分桶, memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html 为其前篇); 承继关系按时间与主题相关挂链, 无落盘出处写明工具由报告直接促成; 采用单向相关引用而非认领链, 原因见 docs-gtm-lan-traffic-exclusion 档案同批记账'
+- time: 2026-12-20 20:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 同批评审 r1 对报告 1104 的 doc-see 行零发现; 全批唯一发现 F1(minor) 落在 1650 报告并已修, 见 docs-gtm-lan-traffic-exclusion 档案同批 review 行; 修 1/入池 0/检 1/1/轮 1'
 hold: ''
-checksum: b03d170a0fb4d130bb5093960415200962eb737e7c40d0e245c5589da05d00f3
+checksum: ca478ad6b63ec6ce39a27c56d039c4b1db021e444a0be7c07990735526090f97

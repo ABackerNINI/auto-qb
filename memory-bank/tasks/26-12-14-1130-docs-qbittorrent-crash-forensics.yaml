@@ -2,9 +2,13 @@ key: docs-qbittorrent-crash-forensics
 topic: docs-qbittorrent-crash-forensics
 plan: ''
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: verify
+  state: done
+  evidence: '状态回填(建档时未定义步骤, 状态无法离开 Open): 取证报告 memory-bank/reports/26-12-14-1122-report-qbittorrent-crash-forensics.html 与多实例 ProcDump 监视脚本已交付(提交 10b8cec8b), 三份 minidump 解析结论并入报告(提交 16b4836df), 两批评审均闭合(首批修 3/入池 0, 并入后一批修 1/入池 0); 报告出厂即 Done'
+  updated: 2026-12-20 20:43
 events:
 - time: 2026-12-14 11:30
   command: kb.wrap
@@ -26,5 +30,10 @@ events:
   step: ''
   from: ''
   to: 'review: R4 全能档(1 子代理)正确性面 r1 PASS, 发现 F1 minor(§01「dump 确证的因果链」把前段推断写成 dump 定论, 与同段及 §03/§04 自述矛盾) -> 引文校验 PASS(F1 实到行 86) -> 裁决 fix -> 改为「dump 只坐实末段 + 前段标注据源码与反汇编推断」, 与 §03/§04 统一; 自查闭合(增量 2 行≤30/无 blocker 修复/未触敏感面红线); 发现×修复对照表: F1(minor,行86,dump 确证措辞)→修复措辞分层·引文 PASS·HTML 机检零 error·test.full 7763 passed; 全轮 修 1/入池 0/检 1/1/轮 1, 基 94c926324e86, 自查 2 行'
+- time: 2026-12-20 20:43
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: 7ff68fff30e7d27d1909a578236ee3181f7ed17c83275a91a9fde2e700af211e
+checksum: 6b100e79278232dc37860028f85d7693a9665f56d96f308a235d9ff60ff8e117

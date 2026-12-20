@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>退役命令 id 守卫只按写死的目录名清单剪枝, 未列入的本地忽略目录进扫描面, 只在个别 clone 判红 · test · 计划外问题</title>
+<meta name="issue-slug" content="commands-retired-id-guard-scan-scope">
+<meta name="issue-stamp" content="26-12-20-2040">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="commands-retired-id-guard-scan-scope">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-20-2040-commands-retired-id-guard-scan-scope.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="退役命令 id 守卫只按写死的目录名清单剪枝, 未列入的本地忽略目录进扫描面, 只在个别 clone 判红">
+<meta name="issue-summary" content="test_retired_command_ids_absent_from_live_surface 用 os.walk 扫整棵树, 只剪枝冻结面与写死的 _GENERATED_DIRS; .workbuddy/ 在 .gitignore 里却不在清单上, 其中 11-06 遗留的评审 findings 让本 clone 的 test.full 稳定 1 红(退役 id release.merge), 红项与当批改动无关; 需要收紧该测试的扫描范围">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>退役命令 id 守卫只按写死的目录名清单剪枝, 未列入的本地忽略目录进扫描面, 只在个别 clone 判红</h1>
+<p class="lede">test_retired_command_ids_absent_from_live_surface 用 os.walk 扫整棵树, 只剪枝冻结面与写死的 _GENERATED_DIRS; .workbuddy/ 在 .gitignore 里却不在清单上, 其中 11-06 遗留的评审 findings 让本 clone 的 test.full 稳定 1 红(退役 id release.merge), 红项与当批改动无关; 需要收紧该测试的扫描范围</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-20-2040-test-commands-retired-id-guard-scan-scope</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-20 20:40</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-20 在 clone <code>auto-qb-zcode-clone1</code> 做完一批 memory-bank 元数据改动后跑收尾全量闸门 <code>test.full</code>，连跑两次都是同一项红。断言点名的命中全部在 <code>.workbuddy/tmp/review-findings-r2.json</code>（第 9、16 行，退役 id <code>release.merge</code>），与本批改动无关。</p>
+  <p>该目录在 <code>.gitignore</code> 里、未被跟踪；文件写于 2026-11-06 04:19，是当时评审 release skill 留下的 findings。<code>release.merge</code> 自 12-09 的提交 <code>4f6519c58</code>（release 七步并族为 <code>release.step</code>）起退役；守卫是同日稍后的提交 <code>fe36a8764</code> 加的，此后 <code>.workbuddy</code> 从未进过它的剪枝清单。删掉 <code>.workbuddy/tmp/</code> 后该单项转绿。Windows 本机复现两次全量、一次定向；其它平台未验证。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 1) 两次全量的结论行与 junit 里的失败信息
+#    取证 2026-12-20, 入池前同会话(两次的 .test-reports/last.json ts 分别为 20:22 与 20:33)
+FAILED tests/unit/test_commands_engine.py::test_retired_command_ids_absent_from_live_surface
+[FAIL] test.full (宿主作业 MXET-QBJX, failed, 203.3s)
+[FAIL] test.full (宿主作业 WY56-87SP, failed, 146.1s)
+# junit.xml 失败用例原文
+MESSAGE: AssertionError: 退役 id 出现在非冻结面: .workbuddy/tmp/review-findings-r2.json:9 release.merge, .workbuddy/tmp/review-findings-r2.json:16 release.merge
+assert not [('.workbuddy/tmp/review-findings-r2.json', 9, 'release.merge'), ('.workbuddy/tmp/review-findings-r2.json', 16, 'release.merge')]
+tests\unit\test_commands_engine.py:548: AssertionError
+# 2) 该文件的来历
+$ git check-ignore -v .workbuddy/tmp/review-findings-r2.json
+.gitignore:84:.workbuddy/ .workbuddy/tmp/review-findings-r2.json
+$ git ls-files .workbuddy | wc -l
+0
+$ ls -la --time-style=full-iso .workbuddy/tmp/
+-rw-r--r-- 1 11059 197609 4552 2026-11-06 02:22:34.397254100 +0800 review-findings-r1.json
+-rw-r--r-- 1 11059 197609 8647 2026-11-06 04:19:07.638793400 +0800 review-findings-r2.json
+$ commands show release.merge
+[STOP] 没有这个 task: release.merge
+  相近: release.step
+# 3) 守卫的扫描与剪枝(tests/unit/test_commands_engine.py 当时的 336-353、405-411 行)
+_GENERATED_DIRS = frozenset(
+    {
+        ".pytest_cache",
+        ".test-reports",
+        ".venv",
+        "node_modules",
+        "playwright-report",
+        "test-results",
+        "__pycache__",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".hypothesis",
+        ".tox",
+        "htmlcov",
+        "dist",
+        "build",
+    }
+)
+for dirpath, dirnames, filenames in os.walk(root, topdown=True):
+    rel_dir = Path(dirpath).relative_to(root)
+    dirnames[:] = sorted(
+        d for d in dirnames if not _is_frozen_rel(rel_dir / d) and not _is_generated_dir(d)
+        # `.codebuddy/skills/*` 是指向 `.agents/skills/*` 的 junction: 跟着走会把同一文件当两处残留
+        and not (Path(dirpath) / d).is_symlink() and not (Path(dirpath) / d).is_junction()
+    )
+# 4) 删掉 .workbuddy/tmp/ 之后定向重跑(取证 2026-12-20, 入池前同会话)
+[ok] test.one (3.6s)
+  1 passed, 39 deselected in 2.36s</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>clone 里存在既不被冻结面、也不被 <code>_GENERATED_DIRS</code> 剪枝的本地目录，其中有 UTF-8 文本命中退役 id 整词即红。同一类目录在本仓 <code>.gitignore</code> 里还有 <code>.zcode/</code>、<code>.zcode-tmp/</code>（临时证据与探针脚本）、<code>.workbuddy-ai/</code>，都不在清单上；<code>.codebuddy/</code> 只跳过 junction</td></tr>
+    <tr><td>影响范围</td><td>只红在带这类遗留目录的 clone，结果因 clone 而异：<code>test.full</code> 红则 <code>ship.commit</code> 闸门被挡，而红项与当批改动无关，容易被当成自己改坏去排查；处置只能是手工删本地文件。复发记录：<code>dev-etw-lan-bucket</code> 档案 12-12 的事件里记过同守卫因两个本地遗留目录触发 1 红、与本批无关</td></tr>
+    <tr><td>严重度</td><td>中。不丢数据，也不放过真残留；代价是提交链路被与改动无关的本地文件挡住，且只在个别 clone 出现</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>tests/unit/test_commands_engine.py</code>（取证 2026-12-20 20:40）：<code>_GENERATED_DIRS</code> 336-353 行 · <code>_is_generated_dir</code> 367 行 · <code>_is_frozen_rel</code> 372-386 行 · <code>_retired_id_hits</code> 401-445 行（<code>os.walk</code> 与目录剪枝在 405-411 行）· <code>test_retired_command_ids_absent_from_live_surface</code> 448 行起，仓库级断言在 547-548 行</li>
+    <li>合成探针里的剪枝边界用例：同文件 526-531 行（<code>.pytest_cache</code> 不扫、<code>tmp-analysis</code> 仍扫），收紧范围时必须跟着改断言</li>
+    <li>grep 关键词：<code>_GENERATED_DIRS</code> · 「生成缓存目录剪枝边界」 · 「退役 id 出现在非冻结面」</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">读测试源码可见，非猜测：扫描面定义为「整棵文件系统树 − 冻结面 − 按目录名写死的生成目录清单」，与 git 的忽略规则无关，清单之外的本地工具工作区一律算活代码面。有一个有意为之的例外要一并考虑：<code>tmp-analysis/</code> 同样被 git 忽略（<code>.gitignore</code> 第 98 行），守卫却有意扫它（手写脚本目录）。所以不能简单改成「按 git 忽略剪枝」。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>候选方向（均未实施），动手前先定口径：守卫要不要继续覆盖被 git 忽略的手写目录。</p>
+  <ol>
+    <li>继续按名剪枝，补清单：把宿主与工具工作区目录（<code>.workbuddy</code>、<code>.workbuddy-ai</code>、<code>.zcode</code>、<code>.zcode-tmp</code> 等）加进 <code>_GENERATED_DIRS</code>，或单列一张工具工作区清单，并给合成探针补「这些目录不扫、<code>tmp-analysis</code> 仍扫」的断言。代价最小；每多一个宿主要补一行，漏了就复发。</li>
+    <li>按 git 视角收紧：扫描面改成已跟踪文件加未跟踪且未忽略的文件，再显式追加 <code>tmp-analysis</code> 这类手写目录。一次解决所有被忽略的本地目录；代价是测试要调 git，合成探针（<code>tmp_path</code>，没有 git）得保留按名剪枝那条路。</li>
+  </ol>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-20 20:40 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-20-2040-test-commands-retired-id-guard-scan-scope.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

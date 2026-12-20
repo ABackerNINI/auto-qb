@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>kb.ref --add 指向 task yaml: 反向声明写成 markdown 行, 档案变非法 YAML 且认领链不闭合 · bug · 计划外问题</title>
+<meta name="issue-slug" content="kb-ref-add-task-yaml-invalid">
+<meta name="issue-stamp" content="26-12-20-2028">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="kb-doc-claim-chain">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-20-2028-kb-ref-add-task-yaml-invalid.yaml">
+<meta name="doc-see" content="memory-bank/conventions/doc-forms.md">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="kb.ref --add 指向 task yaml: 反向声明写成 markdown 行, 档案变非法 YAML 且认领链不闭合">
+<meta name="issue-summary" content="kb.ref --add 把 task yaml 当目标时不拒绝也不合法落盘, 而是在 yaml 顶部插入 markdown 形态的 Refs 行: 档案不再是合法 YAML(kb.docmap 报 task YAML 校验失败), checksum 未重算, 认领链仍单向; 报告指向 task yaml 现只能走 --see 单向相关引用">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>kb.ref --add 指向 task yaml: 反向声明写成 markdown 行, 档案变非法 YAML 且认领链不闭合</h1>
+<p class="lede">kb.ref --add 把 task yaml 当目标时不拒绝也不合法落盘, 而是在 yaml 顶部插入 markdown 形态的 Refs 行: 档案不再是合法 YAML(kb.docmap 报 task YAML 校验失败), checksum 未重算, 认领链仍单向; 报告指向 task yaml 现只能走 --see 单向相关引用</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-20-2028-bug-kb-ref-add-task-yaml-invalid</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-20 20:28</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">memory-bank</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-20 给三份调查报告补引用时撞见（任务 <code>docs-gtm-lan-traffic-exclusion</code>，让报告 <code>26-12-11-1650-report-gtm-lan-traffic-exclusion.html</code> 认领自己的 task 档案）。按 memory-bank skill 的口径「引用他件写 Refs 行，每个被引目标都必须反向声明本档案」，用 <code>kb.ref</code> 的 <code>--add</code> 做双向补链。</p>
+  <p>命令回「已补链」成功，实际却把目标档案写坏：task yaml 顶部多出一行 markdown 形态的 Refs 行加一个空行，整个文件不再是合法 YAML，checksum 行没有变。紧接着跑它自己指的自查 <code>kb.docmap</code>，两处判红（task YAML 校验失败、认领链单向）。试写的这一对已用 git 还原，同一目标改用 <code>--see</code>（单向相关引用）成功。</p>
+  <p>本机 Windows 复现一次，其它平台未验证。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 1) 声明方=报告, --add 目标=task yaml —— 回成功
+#    取证 2026-12-20, 入池前同会话(早于当日 20:06 的记账事件)
+[ok] kb.ref (0.2s)
+  已补链 声明 memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html += memory-bank/tasks/26-12-11-1652-docs-gtm-lan-traffic-exclusion.yaml
+  已补链 反向 memory-bank/tasks/26-12-11-1652-docs-gtm-lan-traffic-exclusion.yaml += memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html
+  剩余人工 0 项(判断 0 · 条件 0 · 机械 0)
+  NEXT: 闸门自证: commands run kb.docmap (认领链双向校验 gen_doc_map --check)
+# 2) 当次 git diff, task yaml 一侧(整份 diff 只有这一个 hunk, checksum 行没变 = 没有重算)
+@@ -1,3 +1,5 @@
++**Refs:** memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html
++
+ key: docs-gtm-lan-traffic-exclusion
+ topic: docs-gtm-lan-traffic-exclusion
+ plan: ''
+# 3) 它自己指的自查, 立即判红(kb.docmap 输出尾部原文)
+  task YAML 校验失败 (只读视图按宽松读入, 闸门判红):
+    tasks/26-12-11-1652-docs-gtm-lan-traffic-exclusion.yaml: task YAML 校验失败: cannot read task YAML D:\Projects\zcode\auto-qb-zcode-clone1\memory-bank\tasks\26-12-11-1652-docs-gtm-lan-traffic-exclusion.yaml: while scanning an alias
+    in "&lt;unicode string&gt;", line 1, column 1:
+      **Refs:** memory-bank/reports/26-12 ...
+      ^
+  expected alphabetic or numeric character, but found '*'
+    in "&lt;unicode string&gt;", line 1, column 2:
+      **Refs:** memory-bank/reports/26-12- ...
+       ^ —— 修好 schema 后重跑 (只读视图按宽松读入, 不写回)
+  认领链不闭环 (声明 doc-refs / **Refs:** 的件, 目标必须存在且反向声明; refs 多目标一律英文逗号分隔; 协议见 memory-bank/conventions/doc-forms.md「认领链」):
+    memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html → memory-bank/tasks/26-12-11-1652-docs-gtm-lan-traffic-exclusion.yaml: 目标未反向声明本件 (认领链单向)
+# 4) 还原后, 同一声明方同一目标改 --see —— 成功, 只多一行 meta
+[ok] kb.ref (0.2s)
+  已记相关 memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html += memory-bank/tasks/26-12-11-1652-docs-gtm-lan-traffic-exclusion.yaml
++&lt;meta name="doc-see" content="memory-bank/tasks/26-12-11-1652-docs-gtm-lan-traffic-exclusion.yaml"&gt;</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td><code>kb.ref --add</code> 的目标是被加进来的那条 ref 为 task yaml 时必现（声明方为报告，复现一次）。目标是 plan 或 report 时命令会拒写（其注意事项写明「plans/reports 不作 --add 目标」），task yaml 不在这份拒写名单里</td></tr>
+    <tr><td>影响范围</td><td>照 skill 口径给报告挂 task 档案的会话：一条命令写坏档案，<code>kb.docmap</code> 随即判红，而提交闸门挂着它。入池时库里没有任何报告的 doc-refs 指向 task yaml，也没有 task yaml 带 refs 类字段。绕行是 <code>--see</code> 单向相关引用（最近两份验收报告就是这么挂的），代价是 task 一侧没有机器字段指回报告</td></tr>
+    <tr><td>严重度</td><td>中。不丢数据（文件在 git 里，还原即可），但命令回「已补链」与实际相反，不跑自查不会发现。<code>kb.active</code> 当次仍回 ok，默认视图最近 15 条里没有该档案，未深查是被跳过还是只是没排进前 15</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li>入口命令：<code>commands run kb.ref -- &lt;path&gt; --add &lt;ref&gt;</code>（task 定义在 <code>.commands/kb/</code> 包内；实现脚本 <code>.agents/skills/memory-bank/scripts/set_doc_refs.py</code>，路径取自 <code>commands show kb.ref</code>；取证 2026-12-20 20:28，skill 代码默认禁读，未展开实现，行号未取）</li>
+    <li>grep 关键词：输出文案「已补链 反向」「已记相关」；参数 <code>--add</code> / <code>--no-reverse</code> / <code>--see</code>；写进目标件的 <code>**Refs:**</code></li>
+    <li>行为对照面：<code>commands show kb.ref</code> 的注意事项只把 plans/reports 列为不作 --add 目标，未提 task yaml；task yaml 的 schema 与 checksum 单点在 memory-bank skill 的 <code>task_yaml.py</code>（口径见 <code>commands show kb.new</code>）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查。已排除：① 目标没落盘或路径写错 —— 同一声明方、同一目标改 <code>--see</code> 成功；② 只是校验器误报 —— git diff 里文件顶部确实多了 markdown 行，而 YAML 以 <code>*</code> 开头的节点是别名语法。推断（未证实）：反向声明沿用了 md 档案的写法（「md 建议三行头后」的 Refs 行），没有按 yaml 载体分支，也没走 task yaml 的 checksum。</div>
+  <div class="callout">同套件里已有同款守卫，只钉了一个入口：<code>tests/unit/test_memory_bank_task_yaml.py</code> 的 <code>test_new_doc_rejects_yaml_refs_target</code>（F13，入池时在 612 行）钉的是「<code>kb.new --refs</code> 指向 task YAML 当场拒，不把 Refs 行写进机器档案」。本次是从 <code>kb.ref --add</code> 这第二个入口复发的；拒绝判据若不在这两个入口共用，再出第三个写入入口还会漏。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>候选方向（均未实施）：① 最小修 —— 把 task yaml 加进 <code>--add</code> 的拒写名单，与 plans/reports 同样处理（非 0 退出、零写入），并在 <code>kb.ref</code> 注意事项与 doc-forms「认领链」补一句「task yaml 不作 --add 目标，报告指向 task yaml 走 --see」；② 完整修 —— 给 task yaml schema 加一个承载反向声明的字段并纳入 checksum，<code>--add</code> 对 yaml 目标按 schema 写，代价是 schema、校验、守卫与认领链校验的读法都要动。两条都应补守卫用例：声明方报告 + 目标 task yaml，断言命令跑完目标仍可解析。</p>
+  <p>修的时候应一并补的用例（<code>tests/unit/test_kb_docrefs_tools.py</code>，下面三条现在都没有；新增用例同步该文件头部的「测试计划」清单）：</p>
+  <ul>
+    <li><code>--see</code> 指向 task yaml 的用例：声明方为 reports/ 下的 HTML，目标为 tasks/ 下的 yaml；断言成功、<code>doc-see</code> 只有一行且含该路径、目标逐字节不变且仍可解析、重跑幂等。现有 <code>--see</code> 用例的目标全是 HTML。库里的报告正靠这条路径挂相关引用，日后若把 task yaml 连 <code>--see</code> 一起拒掉，会静默写不进去而测试全绿。</li>
+    <li>把 <code>test_set_doc_refs_refuses_frozen_targets</code> 参数化到 plans/ 与 reports/ 两个目标，并补「拒写时声明方与目标逐字节不变」的断言。它现在只探 plans/ 且只断言退出码，而修法①要以它为样板。</li>
+    <li><code>kb.ref --add</code> 的镜像用例（报告声明方 + yaml 目标：拒写、两侧逐字节不变），并把「refs 目标不能是 task YAML」的拒绝判据收成 kb.new 与 kb.ref 共用的单点。</li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-20 20:28 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-20-2028-bug-kb-ref-add-task-yaml-invalid.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

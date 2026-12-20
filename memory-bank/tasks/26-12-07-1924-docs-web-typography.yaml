@@ -2,9 +2,13 @@ key: docs-web-typography
 topic: docs-web-typography
 plan: ''
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: verify
+  state: done
+  evidence: '状态回填(建档时未定义步骤, 状态无法离开 Open): 网页字体调研报告 memory-bank/reports/26-12-07-1924-report-docs-web-typography.html 已交付且出厂即 Done, 随提交 b985f58d8 入库; 只读评审 r1 零发现(检 0/0), 机械检查全绿'
+  updated: 2026-12-20 20:43
 events:
 - time: 2026-12-07 19:32
   command: kb.wrap
@@ -16,5 +20,10 @@ events:
   step: ''
   from: ''
   to: P0 回填 task key=topic, 补本次工位记账
+- time: 2026-12-20 20:43
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: b9ed4b2ba562a8338e2007d29f9a56249e79718513058a516efb0e9b0aa630d8
+checksum: a5bdb0f95f5a6ca6119142663210b207383ade0d478c8d31c112b11b3dd79769

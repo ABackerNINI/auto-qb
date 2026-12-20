@@ -2,9 +2,13 @@ key: docs-grilling-asktool-rule
 topic: docs-grilling-asktool-rule
 plan: ''
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: verify
+  state: done
+  evidence: '状态回填(建档时未定义步骤, 状态无法离开 Open): AGENTS.md 会话协议节已含 grilling 口径(grilling 特指 grilling 技能, 用该技能时不要用 harness 内置 asktool), 随提交 7cf64e690 入库'
+  updated: 2026-12-20 20:43
 events:
 - time: 2026-12-04 04:13
   command: kb.wrap
@@ -16,5 +20,10 @@ events:
   step: ''
   from: ''
   to: P0 回填 task key=topic, 补本次工位记账
+- time: 2026-12-20 20:43
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: 404b36c6c63342c385c2bfd9df607dcc7f3555940ed59c47cf980fe3c745d75d
+checksum: 2448c737f9ba54e92ced6336527f15aa7811015d01cbdd7f429e933e91b2617b

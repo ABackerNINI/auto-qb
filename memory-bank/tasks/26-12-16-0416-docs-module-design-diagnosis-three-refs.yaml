@@ -2,14 +2,23 @@ key: docs-module-design-diagnosis-three-refs
 topic: docs-module-design-diagnosis-three-refs
 plan: ''
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: verify
+  state: done
+  evidence: '状态回填(建档时未定义步骤, 状态无法离开 Open): module-design-diagnosis 技能的参照设计轨改为一读两盲三对照, SKILL.md/design/diagnosis/reference-design/workflow 五文件同步, 随提交 3a4b0ce2e 入库; 评审 2 条修复后自查闭合, test.full 全绿(见 kb.baseline)'
+  updated: 2026-12-20 20:43
 events:
 - time: 2026-12-16 04:16
   command: kb.wrap
   step: ''
   from: ''
   to: 参照设计轨改一读两盲三对照:1读代码设计作对照+2盲设计交叉校验,同步SKILL.md/design/diagnosis/reference-design/workflow五文件;评审2条修复(单盲裁剪矛盾/workflow漏参照回应)自查闭合9行;test.full全绿
+- time: 2026-12-20 20:43
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: ce94287c842fc4d65956b484782c881603fd6c702e9eb85fca19eff676cb47c9
+checksum: 59646e5cd0cb87e4fa9cb6b1c5da46919d7650e9c3d073567df7af742c5041af
