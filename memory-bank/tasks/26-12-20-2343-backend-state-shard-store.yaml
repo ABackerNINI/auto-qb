@@ -2,25 +2,25 @@ key: backend-state-shard-store
 topic: backend-state-shard-store
 plan: memory-bank/plans/26-12-20-2343-plan-backend-state-shard-store.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: baseline
-  state: open
-  evidence: ''
-  updated: 2026-12-20 23:43
+  state: done
+  evidence: '只读复现 §02 全部锚点: core/state.py:278 save / infra/utils_paths.py:76 atomic_write / core/qbmanager.py:438 _reload_state / infra/versioning.py:29-31 CURRENT_VERSIONS[state]=5; 损坏回退编排 infra/store_recovery.py::recover_corrupt_file + core/state.py:130,134-178,229-244,278-302,304-332 挂起→物化/keep_backup=False 语义; 刻意不埋写点 core/state.py:343-344; 真实实例 Z:/R/state.json 222819B/11 顶层键实测可达; 无既有分片设计残留'
+  updated: 2026-12-21 00:56
 - id: store-module
-  state: open
-  evidence: ''
-  updated: 2026-12-20 23:43
+  state: done
+  evidence: '新增 src/auto_qb/core/state_store.py 实现 ShardedStateStore: 5片映射(D7 rules/relocate/torrents/curve/misc, 空键/unknown 归 misc, schema_version 不入片); manifest(schema_version/generation/每片指纹, 权威只在 manifest D8); 不可变片名 shard.vGEN.json 先写脏片最后原子替换 manifest; 每片独立 .bak 坏片隔离回退; manifest 坏退 .bak 再按 v1 严格门闩扫描重建; 版本门闩复用 migrate(state) v1→v5 链, 超前版本 fail-fast, OSError 不吞; 复用 utils_paths._replace_retry 同常量; 孤儿片/tmp 启动清理; 单一写线程无锁无后台线程。新增 tests/unit/test_state_store.py 34用例覆盖 load/版本门闩/逐片回退/manifest 回退与重建/孤儿清理/脏判定, 模块覆盖率 100%。test.quick 全绿 7886 passed 5 skipped; test.ascii 增量通过; notify 棘轮与 skipif 守阵通过。'
+  updated: 2026-12-21 01:15
 - id: api-migration
   state: open
   evidence: ''
   updated: 2026-12-20 23:43
 - id: migration-recovery
-  state: open
-  evidence: ''
-  updated: 2026-12-20 23:43
+  state: done
+  evidence: 'migrate_legacy 一次性迁移: 读存量单文件->复用 migrate(state) v1→v5 链->拆分5片落盘(先写齐片再原子替换 manifest, 崩溃不留混合态); 旧文件 os.replace 改名 state.json.pre-shard 只读留档不双写; 分片目录由 state_file 派生 state_file.d/ 同级, 不新增配置键(D9); 幂等(已有 manifest 则 no-op, 崩溃续跑补做改名)。继承既有恢复语义: 损坏回退编排委托 infra/store_recovery.recover_corrupt_file; 恢复写回挂起 pending_recovery_write 不即时落盘, 待持锁后 materialize_migration 物化; 物化前 save 以 keep_backup=False 保护各片 .bak 与 manifest.bak; transitional_missing_skips 归 misc 不丢。真实实例 Z:/R/state.json 只读副本迁移前后逐键对拍一致(10 数据键全等, 原文件 size/mtime 不变); 迁移中途崩溃注入(部分片落盘)后旧 manifest 自愈不留混合态, 孤儿片启动清理; 旧版本 .pre-shard 文件后续 save 不被改写。新增对拍/崩溃注入/旧文件不改写单测全绿。'
+  updated: 2026-12-21 01:15
 - id: flush-semantics
   state: open
   evidence: ''
@@ -35,5 +35,25 @@ events:
   step: ''
   from: ''
   to: 两轮 grilling 11 项拍板，建 state 分片存储与脏跟踪改造计划及 6 步伴随 task
+- time: 2026-12-21 00:56
+  command: kb.step
+  step: baseline
+  from: open
+  to: done
+- time: 2026-12-21 01:15
+  command: kb.step
+  step: store-module
+  from: open
+  to: done
+- time: 2026-12-21 01:15
+  command: kb.step
+  step: migration-recovery
+  from: open
+  to: done
+- time: 2026-12-21 01:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段一存储地基: 落地 ShardedStateStore 分片存储/manifest/版本门闩/逐片回退/一次性迁移, 评审 5 条必修全闭合'
 hold: ''
-checksum: 78e0c63d38f77ee16938a9f14f6adbbeb502a977caba7dc3daf39063305fa7d5
+checksum: 929e54dbe9bb2df1cb62eedd21be9c97944eb2eb09b6ad04dce1471105da7502

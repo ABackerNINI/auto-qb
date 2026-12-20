@@ -7,9 +7,9 @@
 <title>State 分片存储与脏跟踪改造计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="backend-state-shard-store">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-20-2343">
-<meta name="doc-updated" content="26-12-20-2343">
+<meta name="doc-updated" content="26-12-21-0056">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-20-2343-backend-state-shard-store.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-09-22-1912-backend-state-periodic-flush-plan.html, memory-bank/issues/26-10-06-0028-refactor-state-keys-unbounded-growth.html, memory-bank/issues/26-09-21-1347-bug-state-load-corrupt-silent-reset.html">
 <style>
@@ -66,7 +66,7 @@
 <h1>State 分片存储与脏跟踪改造计划</h1>
 <p class="lede">本篇只回答：如何在不改业务语义的前提下，把单文件 state.json 拆成按所有者分组的分片文件，用显式读写 API + 脏跟踪把每次落盘的写入量降到只写脏片，同时保证迁移可自愈、崩溃不留跨片混合态。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-20-2343 · <b>doc-updated</b> 26-12-20-2343 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-20-2343 · <b>doc-updated</b> 26-12-21-0056 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-20 会话两轮 grilling（边界 Q1–Q5、机制 Q1–Q6，全部按推荐拍板）；事实由三路只读子代理取证；真实实例 Z:\R\state.json 现场解剖
 </div>
 
