@@ -31,8 +31,7 @@ fix: >-
   只给子进程加标志无效(宿主 Job 没开 BREAKAWAY_OK 就脱不出去); 带标志启动成功也不等于真脱离(可能仍留在外层 Job 里), 必须用 IsProcessInJob 判定。
   逃逸要一并考虑三件事: 逃出去的进程宿主不再管, 自己得带截止时间; 宿主执行器跑在多 clone 共享的守护进程里, 改完要重启守护进程才生效;
   这会触及宿主转发「整棵进程树不泄漏」的既定设计。
-guard: null
-no_guard_reason: 行为属宿主执行器的 Job 标志位, 现无守阵; 引擎守卫对标志位是按位与断言(只断言含 KILL_ON_JOB_CLOSE), 不断言子进程能否活过收尾。
+guard: "tests/unit/test_tmp_bootstrap.py::test_no_background_reap_worker_left (模块不再引用 subprocess / DETACHED_PROCESS / start_new_session / Popen, 后台删除 worker 整套已删净) 与 test_inherited_bootstrap_root_skips_takeover (复用实例目录不重新接管); 行为属宿主执行器 Job 标志位, 引擎守卫只按位与断言含 KILL_ON_JOB_CLOSE; 最终改法为自举时进程内同步清空, 无后台进程可被杀。"
 recurrence_log: []
 notes: >-
   全仓库目前没有任何地方传 CREATE_BREAKAWAY_FROM_JOB。

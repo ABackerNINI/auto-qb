@@ -24,8 +24,8 @@ pid 标记 / 双条件清扫 / delta 路线 / 固定实例目录清扫)对应用
 - test_run_script_writes_and_clears_run_pid       .run-pid 开头写、记 bash $$、EXIT trap 自清(R6, 覆盖 venv 准备段)
 - test_run_script_uses_export_pip_delta_route     delta 走 export --no-hashes + uv pip install, 无 uv sync; 准备段失败 rc 20-24 各带 [FAIL]+NEXT
 - test_run_script_copies_template_venv            首建 cp -a 模板 venv, 不全建(S1 拍板 R4)
-- test_sweep_double_condition_and_bounded_root    清扫 = pid 死 + mtime 超龄双条件, 值钉 12h(linux_ci 单点, 字面强钉), 只动 /root/auto-qb-tests/
-- test_instance_sweep_removes_only_dead_owner_instance_dirs    实例目录清扫只删「带 owner 标记且 pid 已死」的条目; 无标记 / 读不出 pid / 仍活或判不准一律跳过; base 解析同 _system_temp(TMP->TEMP->/tmp, 不看 TMPDIR); 不碰 /root/auto-qb-tests
+- test_sweep_double_condition_and_bounded_root    清扫 = pid 死 + mtime 超龄双条件, 值钉 12h(linux_ci 单点, 字面强钉; _tmp_bootstrap 已无年龄阈值可对齐), 只动 /root/auto-qb-tests/
+- test_instance_sweep_removes_only_dead_owner_instance_dirs    实例目录清扫只删「带 owner 标记且 pid 已死」的条目; 无标记 / 读不出 pid / 仍活或判不准一律跳过; base 解析同 _system_temp(TMP->TEMP->/tmp, 不看 TMPDIR); 不碰 /root/auto-qb-tests; 符号链接条目跳过、删前规范化路径核仍在 base 之下
 - test_run_script_sweeps_instance_dirs_before_anything_else     run_script 内嵌该清扫, 顺序: run-pid 标记 -> 清扫 -> venv 拷贝 -> pytest
 - test_workdir_sweep_untouched_by_instance_sweep               既有 sweep_script 原样(只动 workdir 单根、看 mtime 年龄); 实例清扫不看年龄、只看属主死活
 - test_instance_sweep_names_match_bootstrap_module             base 名 / 属主标记名与 tests/unit/_tmp_bootstrap.py 常量文本对账
@@ -254,6 +254,16 @@ def test_instance_sweep_removes_only_dead_owner_instance_dirs() -> None:
     assert script.index("kill -0") < skip < script.index('rm -rf "$d"'), "顺序: 判活 -> 跳过行 -> 才许删"
     assert skip < script.index("continue", skip) < script.index('rm -rf "$d"'), "跳过行之后紧跟 continue, 不落到 rm -rf"
     assert script.count('rm -rf "$d"') == 1, "只整目录删命中的条目, 不钻子树"
+    # F22: bash 的 */ 会匹配到指向目录的符号链接, rm -rf 顺着它删就出了 base -> 链接条目一律跳过, 只删真实目录;
+    #      删之前把路径规范化核一遍仍在 base 之下, 核不了(realpath / readlink 都不可用)就整段不删
+    assert script.index('[ -L "$d" ] && continue') < script.index('[ -d "$d" ] || continue') \
+        < script.index('[ -f "$mark" ] || continue'), "先拒符号链接、再认真实目录, 之后才看属主标记"
+    assert 'base_real=$(realpath "$base"' in script and '[ -n "$base_real" ] || exit 0' in script, \
+        "base 先规范化; 规范化不了就整段空转, 不带病核边界"
+    assert 'real=$(realpath "$d"' in script and 'case "$real/" in' in script and '"$base_real"/*) ;;' in script
+    assert script.index('case "$real/" in') < script.index('rm -rf "$d"'), "边界核对在删除之前"
+    assert 'realpath "$d" 2>/dev/null || readlink -f "$d" 2>/dev/null || true' in script, \
+        "规范化失败的条目 real 为空, 落到 *) 分支跳过"
     # 整段是子壳 + exit 0: run_script 是 set -eu, 清扫出任何状况都不许挡本轮
     assert script.startswith("(\n") and script.rstrip().endswith("\nexit 0\n)"), "包在子壳里并以 exit 0 收尾"
     assert "[FAIL]" not in script, "清扫失败只打 [linux-ci] 行, 不混进准备段的 [FAIL] 计数"

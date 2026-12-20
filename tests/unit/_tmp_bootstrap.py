@@ -14,7 +14,8 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
    每个 clone 一个固定目录 `<base>/<hash8>/`(只留 1 份), 接管序列由 `<base>/.<目录名>.lock` 串行化, 目录里放属主标记 `owner`(pid / create_time / repo /
    started, 与写重型锁的 owner 文件同形)。自举三种结局: 目录不存在 -> 建目录写标记(先在 `<目录名>.new-<pid>`
    下建好、再整目录改名就位, 所以它一出现就带着完整标记); 属主活着 -> 直接拒绝(rc=3, 打印属主, 提示排障参数);
-   属主已死(标记缺失或内容读不懂也算; 标记文件本身读不动不算, 按活着处理)-> 先把目录改名到 `<目录名>.old-<pid>`
+   属主已死(标记缺失或内容读不懂也算; 标记文件本身读不动、或不是普通文件——链接 / 目录——不算, 按活着处理,
+   不顺着链接读树外内容)-> 先把目录改名到 `<目录名>.old-<pid>`
    (被瞬时占用挡住时小退避重试, 合计约 2 秒), 再新建目录写标记, 然后进程内同步清空改名走的那份; 改名仍被拒
    (占用/权限)同样拒绝, 不降级成原地清空。
    - 接管锁(内核级原子锁, 彻底封死并发接管的残余窗口): 「读标记 -> 判定 -> 死目录改名到暂存 -> (复核) -> 就位」
@@ -22,7 +23,9 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
      每 clone 一个)。Windows 用 `msvcrt.locking(LK_NBLCK)` 字节区间锁, POSIX 用 `fcntl.flock(LOCK_EX|LOCK_NB)`;
      锁随持有进程退出(含崩溃)由内核自动释放, 不留死锁。等锁总上限 LOCK_WAIT_LIMIT(5 秒, 轮询 LOCK_POLL_INTERVAL
      0.02 秒); 输家三种结局一律 rc=3 且绝不无锁推进: 等到锁后读到活属主 -> 「被占」打印属主; 等到上限仍拿不到
-     锁 -> 「接管进行中」带锁文件路径与目录状态; 锁文件打不开 -> 「锁文件打不开」带路径。锁内不做清空(临界区要短,
+     锁 -> 「接管进行中」带锁文件路径与目录状态; 锁文件打不开 -> 「锁文件打不开」带路径(锁文件位置被换成链接、或
+     打开到的不是打开前 lstat 的那一个, 同按打不开拒绝: POSIX 打开带 O_NOFOLLOW, 打开后 fstat 与打开前 lstat 核身份)。
+     锁内不做清空(临界区要短,
      就位改名瞬时失败只小退避重试); 同号残骸的预清空在拿锁之前, 自己改名抢到的暂存与 pid 已死的残骸都在放锁
      之后同步清空;
    - 会话用的目录永远是新建的空目录: 上一轮残留(含覆盖率数据)随旧目录被改名带走, 不存在混入;
@@ -42,8 +45,12 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
      ini addopts 认到的取值自举看不见, 由 tests/conftest.py::pytest_configure 与实际生效的目录名对账
      (debug_dir_mismatch), 不一致直接 UsageError, 不许静默落回默认目录。指定的目录走同一套接管规则, 被占
      同样拒绝。仅排障用; 套件内自起的嵌套 pytest 也靠它各用各的目录;
-   - 清空遍历防链接调包: 进目录前后各取一次 lstat 比对文件身份(文件号 / 卷 / reparse tag), 带链接或 reparse
-     tag、或列目录途中身份变了的, 只摘链接本身, 不下钻;
+   - 清空遍历防链接调包: 两条平台分支。Windows 走路径遍历 + lstat 身份核对: 进目录前后各取一次 lstat 比对
+     文件身份(文件号 / 卷 / reparse tag), 带链接或 reparse tag、或列目录途中身份变了的, 只摘链接本身, 不下钻;
+     POSIX 走 fd 相对遍历: 目录一律 os.open(O_RDONLY | O_DIRECTORY | O_NOFOLLOW) 打开(符号链接原子拒入,
+     读不了先清只读位再试一次), os.scandir(fd) 列子项, 子项的 stat / unlink / rmdir / chmod 全部带
+     dir_fd=父目录 fd 或子目录 fd 相对执行, 不再按路径串重解析(父目录路径被换成链接也带不偏); stat 与 open 之间
+     核身份(ino / dev / 类型位 / reparse tag 之外再比 ctime, 目录删后重建、inode 号被复用也认得出), 对不上不进不删;
    - 不写旧名兼容(D23): 不认 `<hash8>-<pid>-<rand6>` 与 `.deleting-*`, 不做兼容清理; 别的 hash8 开头的目录不碰。
    为什么不再有后台删除 worker: 经 commands run 跑的 pytest 整棵进程树在宿主 Job 里, pytest 一退 worker 就被
    连带终止, 改名占坑做了、删除没做成(kb.pit show detached-child-killed-by-host-job)。
@@ -78,6 +85,7 @@ from __future__ import annotations
 
 import atexit
 import ctypes
+import errno
 import hashlib
 import os
 import re
@@ -269,9 +277,16 @@ def _is_bootstrap_path(value: str) -> bool:
 def _writable(root: Path) -> bool:
     try:
         root.mkdir(parents=True, exist_ok=True)
-        probe = root / f".probe-{os.getpid()}"
-        probe.write_text("x", encoding="ascii")
-        probe.unlink()
+        # 探针独占创建(O_CREAT|O_EXCL): 名字已被预置时直接失败, 不跟链覆写树外文件; 名尾带随机数, 不与同 pid 残留的旧探针撞名
+        probe = root / f".probe-{os.getpid()}-{os.urandom(4).hex()}"
+        if os.path.lexists(probe):
+            return False  # Windows 没有 O_NOFOLLOW: 名字已被预置(含链接)就不开, 按不可写
+        fd = os.open(probe, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            os.write(fd, b"x")
+        finally:
+            os.close(fd)
+        os.unlink(probe)
         return True
     except OSError:
         return False
@@ -362,12 +377,17 @@ def _owner_mark_text(create_time: float | None) -> str:
 def _read_mark(d: Path) -> dict | None:
     """读属主标记 -> dict。三种读不到必须分开:
 
-    - 文件不存在(或 `d` 根本不是目录、`owner` 不是文件): 返回空 dict, 按「标记缺失」处理(属主已死, D19);
+    - 文件不存在(或 `d` 根本不是目录): 返回空 dict, 按「标记缺失」处理(属主已死, D19);
     - 内容读不懂(非 UTF-8 等): 返回空 dict, 同上(拍板说的「读不懂」指的就是这种);
-    - 文件在、但读不动(拒绝访问 / 共享冲突等 OSError): 返回 None, 调用方按属主活着处理 —— 拿不准不多删(D24)。
+    - 文件在、但读不动(拒绝访问 / 共享冲突等 OSError), 或 owner 不是普通文件(指向树外的链接 / 目录 / 其它):
+      返回 None, 调用方按属主活着处理 —— 拿不准不多删(D24), 更不顺着链接去读树外的内容。
     """
+    mark = d / OWNER_MARK
+    st = _lstat_or_none(mark)
+    if st is not None and (not stat.S_ISREG(st.st_mode) or _is_link_like(st)):
+        return None
     try:
-        text = (d / OWNER_MARK).read_text(encoding="utf-8")
+        text = mark.read_text(encoding="utf-8")
     except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
         return {}
     except OSError:
@@ -615,6 +635,14 @@ def _entry_identity(st: os.stat_result) -> tuple:
     return (st.st_ino, st.st_dev, getattr(st, "st_reparse_tag", 0), stat.S_IFMT(st.st_mode))
 
 
+def _same_entry(a: os.stat_result, b: os.stat_result, *, with_ctime: bool) -> bool:
+    """两次 stat 是不是同一个条目。with_ctime 再比 ctime: 目录被删后原地重建、inode 号被复用时 ino / dev / 类型位全
+    对得上, 只有 ctime 不同。中间给条目自己清过权限位的不能比 ctime(chmod 会改它)。"""
+    if _entry_identity(a) != _entry_identity(b):
+        return False
+    return not with_ctime or a.st_ctime_ns == b.st_ctime_ns
+
+
 def _swapped_or_gone(path: str, before: os.stat_result) -> bool:
     """进门之后这个条目还在不在、还是不是进门前那一个(被换成链接也算换了)。"""
     now = _lstat_or_none(path)
@@ -682,15 +710,244 @@ def _list_children(path: str, before: os.stat_result) -> tuple[list[str] | None,
             return None, False  # 读不进去的子树(如提权会话建的受保护 ACL): 跳过它, 同树其余照删
     if _swapped_or_gone(path, before):
         return None, True
+    if not (before.st_mode & stat.S_IXUSR):
+        _clear_readonly(path)  # 有 r 无 x 的只读目录(0o400): 子项 lstat 会 EACCES, 先清只读位再递归
     return children, False
 
 
-def _clear_entry(path: str, deadline: float) -> None:
-    """递归删一个条目: 先看安全阀, 再分链接 / 非目录 / 目录三种。只读条目清位重试; 删不掉只跳过。
+def _use_fd_relative() -> bool:
+    """清空遍历是否走 fd 相对分支(单一接缝, 测试可强制): POSIX 走 fd 相对, Windows 走路径 + lstat 身份核对。"""
+    return os.name != "nt"
 
-    防「判完是真目录、去列目录时已被换成指向树外的链接」: 判定用的那次 lstat 的身份一路带到底, 列完再核一遍,
-    变了就只摘链接本身、不下钻(窗口收窄到两次 lstat 之间)。
+
+# Windows 没有这三个常量; POSIX 分支(与假接缝单测)统一用这里的值, 真 POSIX 上取 os 自己的常量。
+_POSIX_O_DIRECTORY = getattr(os, "O_DIRECTORY", 0o200000)
+_POSIX_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0o400000)
+_POSIX_O_NONBLOCK = getattr(os, "O_NONBLOCK", 0o4000)
+
+
+def _clear_readonly_fd(fd: int) -> None:
+    """按 fd 清只读位(不按路径重解析, 不会顺着链接改到树外)。失败不抛。"""
+    try:
+        os.fchmod(fd, os.fstat(fd).st_mode | stat.S_IWRITE | stat.S_IRWXU)
+    except OSError:
+        pass
+
+
+def _chmod_at(pfd: int, name: str, mode: int, st: os.stat_result | None = None) -> None:
+    """dir_fd 相对清只读位: 平台支持 follow_symlinks=False 时带它(不跟链); 不支持(如 Linux 的 dir_fd 与 follow
+    不能同用)则紧挨着 chmod 之前再 stat 一次: 是链接、或身份(ino / dev / 类型位)与调用方判定时的 st 对不上就放弃
+    (宁可留, 下轮再清)。
+
+    残余 TOCTOU 窗口: 这最后一次 stat 到 chmod 之间被换成链接仍可能跟链 —— Linux 没有 fchmodat(AT_SYMLINK_NOFOLLOW)
+    的绑定可用, 收不掉, 记在计划 §07 风险表; 调用方先试 O_NOFOLLOW open + fchmod, 这里只是打不开时的退路。"""
+    if os.chmod in os.supports_follow_symlinks:
+        try:
+            os.chmod(name, mode, dir_fd=pfd, follow_symlinks=False)
+            return
+        except ValueError:
+            pass  # 能力表说支持、实现说不可同用(或接缝模拟): 落到退路
+        except OSError:
+            return
+    try:
+        now_st = os.stat(name, dir_fd=pfd, follow_symlinks=False)
+    except OSError:
+        return
+    if _is_link_like(now_st):
+        return
+    if st is not None and _entry_identity(now_st) != _entry_identity(st):
+        return  # 眼前的条目已不是判定时的那一个: 放弃, 不在来路不明的条目上改权限
+    try:
+        os.chmod(name, mode, dir_fd=pfd)
+    except OSError:
+        pass
+
+
+def _clear_readonly_at(pfd: int, name: str, st: os.stat_result, *, try_open: bool = True) -> None:
+    """按 dir_fd 相对清一个条目的只读位: O_NOFOLLOW 打开后 fchmod(不顺着链接改到树外)。
+
+    打不开(0o000 之类)才退回 _chmod_at(dir_fd 相对 chmod); try_open=False 用于已知打不开的目录, 不再重复 open。
+    非目录条目打开加 O_NONBLOCK: FIFO 等不让 open 阻塞(安全阀靠遍历在条目间停手)。
     """
+    if _is_link_like(st):
+        return
+    if try_open:
+        flags = os.O_RDONLY | _POSIX_O_NOFOLLOW
+        if stat.S_ISDIR(st.st_mode):
+            flags |= _POSIX_O_DIRECTORY
+        else:
+            flags |= _POSIX_O_NONBLOCK
+        try:
+            fd = os.open(name, flags, dir_fd=pfd)
+        except OSError:
+            pass
+        else:
+            try:
+                _clear_readonly_fd(fd)
+            finally:
+                _close_fd(fd)
+            return
+    _chmod_at(pfd, name, st.st_mode | stat.S_IWRITE | stat.S_IRWXU, st)
+
+
+def _retry_after_readonly_at(func, pfd: int, name: str, _exc) -> None:
+    """fd 相对版的删除失败重试: 先清失败项与父目录的只读位, 再用原调用(dir_fd 相对)重试一次。
+
+    与路径版 _retry_after_readonly 同口径: 只认 os.unlink / os.rmdir; 链接条目不清只读; 重试仍失败吞掉。
+    """
+    if func not in (os.unlink, os.rmdir):
+        return
+    try:
+        st = os.stat(name, dir_fd=pfd, follow_symlinks=False)
+    except OSError:
+        return
+    if _is_link_like(st):
+        return
+    _clear_readonly_at(pfd, name, st)
+    _clear_readonly_fd(pfd)
+    try:
+        func(name, dir_fd=pfd)
+    except OSError:
+        pass
+
+
+def _remove_entry_at(pfd: int, name: str, st: os.stat_result) -> None:
+    """fd 相对删一个非目录项或链接本身: 链接只 unlink 不清只读; 普通文件只读的清位重试。"""
+    if _is_link_like(st):
+        try:
+            os.unlink(name, dir_fd=pfd)
+        except OSError:
+            pass
+        return
+    try:
+        os.unlink(name, dir_fd=pfd)
+    except OSError as exc:
+        _retry_after_readonly_at(os.unlink, pfd, name, exc)
+
+
+def _open_dir_at(pfd: int, name: str) -> int | None:
+    """O_NOFOLLOW 打开一个真目录(相对父目录 fd): 符号链接/非目录原子拒入, 失败返回 None。"""
+    try:
+        return os.open(name, os.O_RDONLY | _POSIX_O_DIRECTORY | _POSIX_O_NOFOLLOW, dir_fd=pfd)
+    except OSError:
+        return None
+
+
+def _clear_name_at(pfd: int, name: str, deadline: float) -> None:
+    """fd 相对递归删父目录 fd 下的一个名字。只读条目清位重试; 删不掉只跳过。
+
+    子项的 stat / unlink / rmdir / chmod 全部带 dir_fd 相对执行, 不再按路径串重解析: 父目录路径被换成链接
+    也带不偏; 目录用 O_NOFOLLOW 打开, 符号链接原子拒入(ELOOP/ENOTDIR), 退回 stat 认出链接后只摘链接本身。
+    """
+    if _now() > deadline:
+        raise _ValveTripped
+    try:
+        st = os.stat(name, dir_fd=pfd, follow_symlinks=False)
+    except PermissionError:
+        # 父目录缺 x(如 0o400 只读目录): 子项 stat 会 EACCES, 先清父目录只读位再试一次
+        _clear_readonly_fd(pfd)
+        try:
+            st = os.stat(name, dir_fd=pfd, follow_symlinks=False)
+        except OSError:
+            return
+    except OSError:
+        return  # 已不在 / 读不到: 不碰
+    if _is_link_like(st) or not stat.S_ISDIR(st.st_mode):
+        _remove_entry_at(pfd, name, st)
+        return
+    dfd = _open_dir_at(pfd, name)
+    chmodded = False
+    if dfd is None:
+        # 打不开: 先核是不是已被换成链接/挪走(链接只摘链接, 不清只读位), 否则清只读位后重试一次
+        try:
+            now_st = os.stat(name, dir_fd=pfd, follow_symlinks=False)
+        except OSError:
+            return
+        if _is_link_like(now_st) or not stat.S_ISDIR(now_st.st_mode):
+            _remove_entry_at(pfd, name, now_st)
+            return
+        _clear_readonly_at(pfd, name, now_st, try_open=False)
+        _clear_readonly_fd(pfd)
+        dfd = _open_dir_at(pfd, name)
+        if dfd is None:
+            return  # 读不进去的子树(如提权会话建的受保护 ACL): 跳过它, 同树其余照删
+        chmodded = True  # 刚给这个目录清过权限位: 它的 ctime 必变, 下面的身份核对不比 ctime
+    try:
+        try:
+            fst = os.fstat(dfd)
+        except OSError:
+            return
+        if not _same_entry(fst, st, with_ctime=not chmodded):
+            return  # stat 与 open 之间名字被换(含删后重建、inode 号复用): 不进、不删
+        if not (fst.st_mode & stat.S_IXUSR):
+            # 有 r 无 x 的只读目录(0o400): scandir 能列出名字, 但子项 stat 会 EACCES, 先清只读位再列
+            _clear_readonly_fd(dfd)
+            _clear_readonly_fd(pfd)
+            try:
+                fst = os.fstat(dfd)
+            except OSError:
+                return
+        try:
+            with os.scandir(dfd) as it:
+                children = [entry.name for entry in it]
+        except OSError:
+            _clear_readonly_fd(dfd)
+            _clear_readonly_fd(pfd)
+            try:
+                with os.scandir(dfd) as it:
+                    children = [entry.name for entry in it]
+            except OSError:
+                return
+        for child in children:
+            if _now() > deadline:
+                raise _ValveTripped
+            _clear_name_at(dfd, child, deadline)
+        # rmdir 之前再核一次名字仍指向这个目录(被换成链接只摘链接本身, 被换成别的目录就不碰)
+        try:
+            now_st = os.stat(name, dir_fd=pfd, follow_symlinks=False)
+        except OSError:
+            return
+        if _entry_identity(now_st) != _entry_identity(fst):
+            if _is_link_like(now_st):
+                _remove_entry_at(pfd, name, now_st)
+            return
+        try:
+            os.rmdir(name, dir_fd=pfd)
+        except OSError as exc:
+            _retry_after_readonly_at(os.rmdir, pfd, name, exc)
+    finally:
+        _close_fd(dfd)
+
+
+def _clear_entry_fd(path: str, deadline: float) -> None:
+    """POSIX 分支入口: 从路径取父目录 fd, 之后整棵子树都按 dir_fd 相对遍历(不再重解析路径串)。
+
+    父目录打开也带 O_NOFOLLOW: 最终分量若被换成符号链接, open 原子拒入, 不跟着进入目标目录删同名条目。
+    """
+    parent, name = os.path.split(path)
+    if not name:
+        return
+    try:
+        pfd = os.open(parent or ".", os.O_RDONLY | _POSIX_O_DIRECTORY | _POSIX_O_NOFOLLOW)
+    except OSError:
+        return
+    try:
+        _clear_name_at(pfd, name, deadline)
+    finally:
+        _close_fd(pfd)
+
+
+def _clear_entry(path: str, deadline: float) -> None:
+    """递归删一个条目: 先看安全阀, 再按平台分支。只读条目清位重试; 删不掉只跳过。
+
+    POSIX 走 fd 相对遍历(见 _clear_entry_fd); Windows 走路径遍历 + lstat 身份核对: 判定用的那次 lstat 的身份
+    一路带到底, 列完再核一遍, 变了就只摘链接本身、不下钻(窗口收窄到两次 lstat 之间)。
+    """
+    if _use_fd_relative():
+        if _now() > deadline:
+            raise _ValveTripped
+        _clear_entry_fd(os.fspath(path), deadline)
+        return
     if _now() > deadline:
         raise _ValveTripped
     before = _lstat_or_none(path)
@@ -829,17 +1086,36 @@ def _open_lock_file(path: Path, deadline: float) -> tuple[int | None, OSError | 
     """打开(不存在就建)锁文件, 返回 (fd, None); 到 deadline 仍打不开返回 (None, 最后一次的 OSError)。
 
     O_RDWR|O_CREAT 不截断: 锁文件永远 0 字节; Windows 加 O_BINARY 与字节区间锁一致。
+    锁文件位置被换成链接(指到树外)不许跟: POSIX 打开带 O_NOFOLLOW(原子拒入); Windows 没有这个位, 打开前先 lstat,
+    是链接 / 重解析点就按打不开拒绝。打开后再核一遍: 打开到的 fd 与打开前 lstat 到的是同一个文件(这次新建的与
+    打开后的 lstat 比), 对不上(打开途中被换)就关掉 fd 按打不开拒绝, 绝不在来路不明的文件上锁。
     """
     flags = os.O_RDWR | os.O_CREAT | (getattr(os, "O_BINARY", 0) if os.name == "nt" else 0)
+    if os.name != "nt":
+        flags |= getattr(os, "O_NOFOLLOW", 0)
     last: OSError | None = None
     while True:
+        before = _lstat_or_none(path)
+        if before is not None and _is_link_like(before):
+            return None, OSError(errno.ELOOP, "lock file is a link", os.fspath(path))
         try:
-            return os.open(path, flags, 0o644), None
+            fd = os.open(path, flags, 0o644)
         except OSError as exc:
             last = exc
             if _now() >= deadline:
                 return None, last
             _sleep(LOCK_POLL_INTERVAL)
+            continue
+        try:
+            fst = os.fstat(fd)
+        except OSError as exc:
+            _close_fd(fd)
+            return None, exc
+        after = before if before is not None else _lstat_or_none(path)
+        if after is None or _is_link_like(after) or _entry_identity(after) != _entry_identity(fst):
+            _close_fd(fd)
+            return None, OSError(errno.ELOOP, "lock file changed while opening", os.fspath(path))
+        return fd, None
 
 
 def _try_lock_fd(fd: int, backend: str) -> bool:

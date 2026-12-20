@@ -13,13 +13,13 @@ COLLECTION COMMAND (this repo, Windows)::
     .venv/Scripts/python.exe -c "import sys;sys.path.insert(0,'tests/unit');import _tmp_bootstrap as b;print(b._pick_root())"
     # 3) collect the map for THIS platform and merge into the tracked JSON:
     .venv/Scripts/python.exe scripts/collect_test_selection_map.py --instance-root <root> --repo .
-    #    (or point at the exact merged DB: --db <root>/<repo-hash>-*/cov)
+    #    (or point at the exact merged DB: --db <root>/<hash8>/cov)
     #    self-test (pure, no sqlite / no pytest):
     .venv/Scripts/python.exe scripts/collect_test_selection_map.py --self-test
 
 INSTANCE ROOT: tests/unit/_tmp_bootstrap.py::_pick_root() computes it; the
-merged DB lives at <instance-root>/<repo-hash>-*/cov. On this clone the prefix
-is 9a9f891a. --instance-root discovers the largest 'cov' there (the full
+merged DB lives at <instance-root>/<hash8>/cov. --instance-root discovers the
+largest 'cov' there (the full
 merged DB dominates the tiny nested-spawn DBs); --db targets an exact file.
 
 DISCIPLINE - DO NOT SET COVERAGE_FILE: the bootstrap retargets coverage data to

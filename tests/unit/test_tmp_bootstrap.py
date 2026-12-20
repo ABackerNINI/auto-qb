@@ -17,6 +17,7 @@ sidefx 台账剔除自身 spawn。
 ## 测试计划
 - test_candidates_single_source: 候选根字面量全仓库唯一, 不得复制到第二处
 - test_candidates_order_is_r_h_system: 固定顺序 R->H->系统 temp 回落(None); 映射盘共享(Z:\R)不得入候选
+- test_writable_probe_exclusive_create_never_follows_link: F26 可写探测的探针 O_CREAT|O_EXCL 独占创建: 名字被预置成链接 / 普通文件 -> 不跟链不覆写, 判不可写; 正常用完即删
 - test_bootstrap_mark_recognition: 路径含标记即自举值, 平台绝对外部路径样本不算(Win 盘符路径 / POSIX /var 系)
 - test_external_tmpdir_swallowed_with_warning: 外部 TMPDIR 不 rc=4, stderr [WARN] + 原值, 自举接管
 - test_idempotent_bootstrap_value_accepted: 继承的自举值幂等复用, 不重探测
@@ -28,6 +29,7 @@ sidefx 台账剔除自身 spawn。
 - test_take_over_treats_missing_or_unreadable_mark_as_dead: 标记缺失 / 空 / 非 k=v / pid 非整数 / 非正数 / 非 UTF-8 字节, 都按属主已死接管
 - test_live_mark_with_stray_line_still_means_alive: 活属主标记旁夹一行没有等号的杂文: 杂文行被滤掉, 属主照样判活, rc=3 目录不动
 - test_take_over_mark_unreadable_means_alive: 标记文件在但读不动(拒绝访问)-> 按属主活着处理: rc=3 + 「标记读不动」+ 排障提示, 不改名不清空; 写重型锁遇读不动的标记同样不抢不删, _LOCK_HELD 不被改动
+- test_read_mark_non_regular_owner_is_unreadable_not_followed: F25 owner 不是普通文件(指向树外的链接 / 目录)-> 不读内容, 按读不动处理(rc=3「标记读不动」, 不接管); 普通文件照常解析
 - test_staging_mark_unreadable_is_not_used_as_room: 同号暂存的 owner 标记读不动 -> 不拿它腾地方、不清它, rc=3 + 「标记读不动」, staging 与 d 原样不动
 - test_sweep_keeps_leftover_with_unreadable_mark: 残骸 pid 已死但 owner 标记读不动 -> 拿不准按活, 清扫返回空且目录保留
 - test_take_over_rename_denied_rejects_without_clearing_in_place: 改名暂存被拒 -> 先小退避重试(CLAIM_RETRIES 次, 合计约 2 秒), 仍被拒才 rc=3 + 打印上一轮属主 + 提示排障参数; 不降级成原地清空(内容与旧标记原样不动)
@@ -50,6 +52,7 @@ sidefx 台账剔除自身 spawn。
 - test_lock_posix_flock_permission_error_is_unopenable_not_busy: F1 POSIX 上 flock 抛 PermissionError 不许当锁被占: 立刻「锁文件打不开」, 不轮询等满上限
 - test_lock_msvcrt_branch_fake_seam_calls_and_errno13_is_busy: F13/F17 Windows msvcrt 假接缝: 每次锁定前 lseek(0, SEEK_SET), LK_NBLCK(1) 两次(第一次 errno 13 判被占), LK_UNLCK(1) 一次
 - test_lock_msvcrt_branch_eio_is_unopenable: F17 msvcrt 分支 locking 抛 EIO -> 上抛成「锁文件打不开」, fd 已关, 没建实例目录
+- test_lock_file_rejects_link_and_identity_mismatch: F24 锁文件位置是链接 / 打开到的与打开前 lstat 身份对不上 -> 按「锁文件打不开」rc=3 拒绝, 树外文件不动; POSIX 打开带 O_NOFOLLOW
 - test_preclear_failure_is_retried_after_lock_and_reported: F2/F11 同号暂存预清空失败 -> 放锁后统一出口再清一次, 仍清不掉则 [WARN] 点名, 自举照常继续
 - test_preclear_failure_warned_before_systemexit_rejection: F2/F19 同号残骸预清空失败 + 同轮被拒 -> 拒绝行先出, 随后 [WARN] 点名残留
 - test_preclear_failure_reported_when_claim_rename_fails: F15 同号残骸预清空失败 + 改名暂存失败拒绝 -> [WARN] 仍上报预清空残留, 锁已释放
@@ -80,6 +83,7 @@ sidefx 台账剔除自身 spawn。
 - test_clear_tree_undeletable_entry_does_not_block_rest: 回调重试仍失败时吞掉不抛; 树里一个删不掉的条目不拦其余条目, 返回没删净
 - test_clear_tree_skips_unreadable_subtree_and_deletes_rest: 读不进去的子树(受保护 ACL)只跳过它、不抛, 同树其余照删, 返回没删净
 - test_clear_tree_rereads_dir_after_clearing_readonly: 列目录第一次 PermissionError -> 清该目录只读位 -> 重读成功, 子项随后被删(与平台无关的打桩验法)
+- test_clear_tree_path_branch_missing_x_clears_readonly_before_recursing: F2/F33 路径分支有 r 无 x 的只读目录(0o400)递归前先清只读位(先后顺序钉住), 子树照删净
 - test_clear_tree_does_not_descend_when_dir_swapped_for_link: 列目录途中真目录被换成指向树外的链接 -> 清单作废, 只摘链接本身, 树外同名文件一个字节不动
 - test_clear_tree_skips_readonly_clear_when_dir_swapped_after_scandir_error: 首次列目录 PermissionError 时目录已被换成指向树外只读目标的链接 -> 不清只读位(chmod 不顺着链接改树外), 只摘链接
 - test_clear_tree_stops_descending_when_parent_swapped_during_child_unlink: 清子项途中父目录被换成指向树外的链接 -> 下一个子项之前停止下钻, 只摘链接, 树外同名文件不动
@@ -87,6 +91,23 @@ sidefx 台账剔除自身 spawn。
 - test_retry_after_readonly_clears_flag_and_retries_func: 回调传真 os.unlink 与 os.rmdir: 重试前失败项与父目录的只读位都已清掉, 原调用重试一次; _clear_readonly 对 0o400 目录清位后同时带 S_IWRITE 与 S_IRWXU
 - test_retry_after_readonly_ignores_other_funcs_and_links: unlink/rmdir 以外的 func 不重试也不清只读; 链接条目不清只读, 树外只读文件 mode 不变
 - test_clear_tree_does_not_follow_links_out_of_tree: 树内符号链接 / 目录符号链接 / junction 指向树外只读文件时只删链接本身, 树删净, 树外文件字节与 mode 不变
+- test_clear_branch_selection_by_platform: 清空遍历分支选择(POSIX 走 fd 相对 / Windows 走路径 + lstat 身份核对, 单一接缝)
+- test_clear_tree_dispatches_to_platform_branch_without_forcing: F19 端到端分支选择(不强制接缝): 按平台真的走到对应分支(POSIX 调 _clear_entry_fd / Windows 调 _lstat_or_none)
+- test_clear_fd_posix_uses_nofollow_dirfd_calls_and_removes_tree: POSIX 分支调用形态: 目录一律 O_RDONLY|O_DIRECTORY|O_NOFOLLOW 打开(父目录也带), 非目录带 O_NONBLOCK, stat 带 dir_fd + follow_symlinks=False, unlink/rmdir 全 dir_fd 相对收裸名, fstat 按 fd, scandir 只收 fd, 只读条目按 fd fchmod 清位, fd 全关
+- test_clear_fd_posix_removes_symlink_entries_without_following: POSIX 分支树内符号链接 / 目录符号链接只按 dir_fd unlink 链接本身, 不打开不列目录不清只读, 树外不动
+- test_clear_fd_posix_refuses_nofollow_swap_and_removes_link_only: POSIX 分支 stat 后打开前被换成指向树外的链接 -> O_NOFOLLOW 拒入, 退回 stat 认出链接只摘链接本身, 树外一个字节不动
+- test_clear_fd_posix_retry_after_readonly_uses_fchmod_and_dirfd: POSIX 分支删除失败重试: 按 fd 清条目与父目录只读位(fchmod), 再按 dir_fd 重试成功, 全程不走路径 chmod
+- test_clear_fd_posix_skips_unopenable_subtree_and_deletes_rest: POSIX 分支打不开的子树(受保护 ACL)清只读位重试仍打不开就跳过, 同树其余照删, 返回没删净; 恰两次 open 且清位在两次之间
+- test_clear_fd_posix_readonly_dir_missing_x_clears_and_removes_tree: F2 只读目录(0o400 有 r 无 x) fst 缺 S_IXUSR -> 先按 fd 清只读位再列目录, 整棵删净
+- test_clear_fd_posix_child_stat_eacces_clears_parent_and_retries: F2 子项 stat 遇 EACCES -> 清父目录只读位再重试 stat, 子树照删净
+- test_clear_fd_posix_scandir_error_rereads_after_clearing_readonly: F16 scandir(dfd) 抛 EACCES -> 清 dfd 与父目录只读位后重读成功, 子树删净
+- test_clear_fd_posix_identity_change_between_stat_and_open_skips_without_delete: F13 stat 后 open 前换成另一目录(新 inode) -> fstat 身份对不上, 不进不删不列目录
+- test_clear_fd_posix_identity_inode_reuse_ctime_mismatch_skips: F27 stat 与 open 之间目录删后重建、inode 号复用(只有 ctime 不同) -> 仍判身份变化不进不删; 清只读位后重试打开的路径不比 ctime 照常删净
+- test_clear_fd_posix_identity_change_before_rmdir_removes_link_only: F14 清完子项后 rmdir 前被换成指向树外目录的链接 -> 再核身份认出链接, 只摘链接, 不 rmdir 树外
+- test_clear_fd_posix_retry_and_readonly_helpers_contracts: F15/F32/F35 _retry_after_readonly_at / _clear_readonly_at 契约: 非 unlink/rmdir func 不调 fchmod, 失败项 stat 失败直接返回, 链接返回且树外 mode 不变, open 失败走 _chmod_at(dir_fd chmod; 能力允许先试 follow_symlinks=False); 建不出链接只跳过链接两段
+- test_clear_fd_posix_chmod_at_fallback_branches: F34/F23 _chmod_at 分支: nofollow chmod 成功早退 / 抛 OSError 不落退路 / 能力表不含 chmod 直走 stat+chmod / 退路 stat 前被换成链接或别的文件(身份对不上 st)不 chmod
+- test_clear_fd_posix_entry_fd_empty_and_unopenable_parent_are_noop: F21 _clear_entry_fd 空名 / 父目录打不开静默返回; _clear_name_at 对不存在名字只 stat 一次就返回
+- test_clear_fd_posix_valve_stops_at_deadline: POSIX 分支安全阀到点即停(_ValveTripped 解开递归), 恰删一个文件, 残留留下, fd 全关
 - test_acquire_instance_root_survives_staging_clear_failure: 自举层端到端: 清暂存抛异常不影响自举, 实例根照常交出, 残骸留待下一轮
 - test_no_background_reap_worker_left: 后台删除 worker 整套(spawn / 脱离参数 / 年龄阈值)已删净, 模块不再引用 subprocess
 - test_root_conftest_registers_aq_tmp_dir_option: 排障参数只由 tests/conftest.py 注册一次且名字取模块常量, tests/unit/conftest.py 不重复注册
@@ -1372,6 +1393,141 @@ def test_lock_msvcrt_branch_eio_is_unopenable(tmp_path, monkeypatch, capsys):
     assert _base_names(base) == [], "没建实例目录"
 
 
+def test_lock_file_rejects_link_and_identity_mismatch(tmp_path, monkeypatch, capsys):
+    """F24: 锁文件不许跟链接、不许锁在来路不明的文件上 —— POSIX 打开带 O_NOFOLLOW; 锁文件位置是指向树外文件的链接
+    -> 按「锁文件打不开」rc=3 拒绝, 树外文件不动; 打开前 lstat 到的不是打开到的那个文件(打开途中被换)-> 关 fd 拒绝;
+    正常时建出 0 字节锁文件。建不出符号链接时只跳过换链接一段。"""
+    base = tmp_path / "base"
+    base.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep", encoding="ascii")
+    lock = base / tb._takeover_lock_name(HASH8)
+    deadline = tb._now() + tb.LOCK_WAIT_LIMIT
+    flags_seen: list[int] = []
+    real_open = os.open
+
+    def spy_open(path, flags, *args, **kwargs):
+        if os.fspath(path) == str(lock):
+            flags_seen.append(flags)
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", spy_open)
+    _fake_clock(monkeypatch)
+
+    # 1) 正常: 建出 0 字节锁文件; POSIX 打开带 O_NOFOLLOW
+    fd, err = tb._open_lock_file(lock, deadline)
+    assert err is None and isinstance(fd, int)
+    os.close(fd)
+    assert lock.stat().st_size == 0
+    assert flags_seen and all(f & os.O_CREAT and f & os.O_RDWR for f in flags_seen), "建 + 读写打开"
+    if os.name != "nt":
+        assert all(f & os.O_NOFOLLOW for f in flags_seen), "POSIX 打开锁文件带 O_NOFOLLOW(链接原子拒入)"
+
+    # 2) 打开前 lstat 到的不是打开到的那个文件: 关 fd 按打不开拒绝, 绝不在来路不明的文件上锁
+    decoy = tmp_path / "decoy"
+    decoy.write_text("d", encoding="ascii")
+    real_lstat = tb._lstat_or_none
+    swapped = {"on": False}
+
+    def lstat_sees_decoy(path):
+        if swapped["on"] and os.fspath(path) == str(lock):
+            return real_lstat(decoy)
+        return real_lstat(path)
+
+    monkeypatch.setattr(tb, "_lstat_or_none", lstat_sees_decoy)
+    swapped["on"] = True
+    fd, err = tb._open_lock_file(lock, deadline)
+    assert fd is None and isinstance(err, OSError), "打开到的与 lstat 到的身份对不上: 拒绝"
+    swapped["on"] = False
+    assert lock.is_file() and lock.stat().st_size == 0, "锁文件原样"
+    fd, err = tb._open_lock_file(lock, deadline)
+    assert fd is not None and err is None, "没人换名时照常打得开"
+    os.close(fd)
+
+    # 3) 锁文件位置被换成指向树外文件的链接: 不跟链, 整条接管按 rc=3 拒绝, 树外文件一个字节不动
+    if _try_symlink(outside, lock.parent / "probe-link"):
+        (lock.parent / "probe-link").unlink()
+        lock.unlink()
+        assert _try_symlink(outside, lock)
+        with pytest.raises(SystemExit) as caught:
+            tb._acquire_takeover_lock(base, HASH8)
+        assert caught.value.code == tb.RC_TEST_LOCKED
+        err_text = capsys.readouterr().err
+        assert "锁文件打不开" in err_text and str(lock) in err_text, err_text
+        assert os.path.islink(lock) and outside.read_text(encoding="ascii") == "keep", "链接没被跟进去改写, 也没被删"
+        assert sorted(p.name for p in base.iterdir()) == [lock.name], "没无锁推进: 实例目录都没建"
+    else:
+        lock.unlink()
+
+
+def test_read_mark_non_regular_owner_is_unreadable_not_followed(tmp_path, monkeypatch, capsys):
+    """F25: owner 不是普通文件(指向树外文件的链接 / 目录)-> 不读内容, 按读不动(None)处理: 判属主活着、rc=3
+    「标记读不动」, 不改名不清空(树外文件里躺着一个死属主, 读进来就会被判死接管); 普通文件照常解析。"""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "owner").write_text(_dead_mark(), encoding="utf-8")
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / "keep.txt").write_text("k", encoding="ascii")
+    has_link = _try_symlink(outside / "owner", d / tb.OWNER_MARK)
+    _only_these_alive(monkeypatch, os.getpid())
+    _fresh(monkeypatch)
+
+    if has_link:
+        assert tb._read_mark(d) is None, "链接标记: 不顺着读"
+        with pytest.raises(SystemExit) as caught:
+            tb._acquire_instance_root(argv=[])
+        assert caught.value.code == tb.RC_TEST_LOCKED
+        assert "标记读不动" in capsys.readouterr().err, "链接标记按读不动, 不是按标记缺失判死"
+        assert sorted(p.name for p in d.iterdir()) == ["keep.txt", tb.OWNER_MARK] and os.path.islink(d / tb.OWNER_MARK)
+        assert _base_names(base) == [HASH8], "不接管: 不改名、不新建暂存"
+        (d / tb.OWNER_MARK).unlink()
+
+    # 目录占着 owner 的名字: 同样不读、按读不动(建不出符号链接的环境也能跑到这一段)
+    (d / tb.OWNER_MARK).mkdir()
+    assert tb._read_mark(d) is None, "owner 是目录: 按读不动(原先 IsADirectoryError -> 标记缺失 -> 判死)"
+    (d / tb.OWNER_MARK).rmdir()
+
+    # 对照: 普通文件照常解析成 dict
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    assert tb._read_mark(d)["pid"] == str(DEAD_PID)
+
+
+def test_writable_probe_exclusive_create_never_follows_link(tmp_path, monkeypatch):
+    """F26: 可写探测的探针用 O_CREAT|O_EXCL 独占创建 —— 名字已被预置成指向树外文件的链接 / 普通文件: 不跟链、不覆写、
+    也不删别人的东西, 按不可写; 正常时建、写、删, base 下不留探针。建不出符号链接时只跳过换链接一段。"""
+    root = tmp_path / "base"
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep", encoding="ascii")
+    flags_seen: list[int] = []
+    real_open = os.open
+
+    def spy_open(path, flags, *args, **kwargs):
+        if os.fspath(path).startswith(str(root)):
+            flags_seen.append(flags)
+        return real_open(path, flags, *args, **kwargs)
+
+    tag = (b"\x01" * 4).hex()
+    monkeypatch.setattr(os, "open", spy_open)
+    monkeypatch.setattr(os, "urandom", lambda n: b"\x01" * n)  # 探针名可预测: .probe-<pid>-01010101
+
+    assert tb._writable(root) is True
+    assert sorted(p.name for p in root.iterdir()) == [], "探针用完即删, base 下不留"
+    assert flags_seen and all(f & os.O_CREAT and f & os.O_EXCL and f & os.O_WRONLY for f in flags_seen), \
+        f"探针独占创建: {[oct(f) for f in flags_seen]}"
+    if os.name != "nt":
+        assert all(f & os.O_NOFOLLOW for f in flags_seen), "POSIX 探针打开带 O_NOFOLLOW"
+
+    probe = root / f".probe-{os.getpid()}-{tag}"
+    if _try_symlink(outside, probe):
+        assert tb._writable(root) is False, "名字被预置成链接: 判不可写"
+        assert outside.read_text(encoding="ascii") == "keep" and os.path.islink(probe), "树外文件没被覆写, 链接也不是我们删的"
+        probe.unlink()
+    probe.write_text("stale", encoding="ascii")
+    assert tb._writable(root) is False and probe.read_text(encoding="ascii") == "stale", "名字被预置成普通文件: 不覆写"
+
+
 def test_takeover_lock_name_never_collides_and_survives(tmp_path, monkeypatch):
     """G6: 锁文件名 `.<目录名>.lock` 与任何合法 --aq-tmp-dir 取值、残骸回收正则、固定目录名、旧名都不撞;
     一整轮接管加清扫之后它还在、0 字节、每个目录名只 1 个。"""
@@ -1669,7 +1825,8 @@ def test_undeletable_leftover_is_reported(tmp_path, monkeypatch, capsys):
     real_unlink = os.unlink
 
     def flaky_unlink(path, *args, **kwargs):
-        if os.fspath(path) == str(stuck):
+        # 按 basename 认: 路径分支收到完整路径, POSIX fd 分支收到父目录 fd 下的裸名
+        if os.path.basename(os.fspath(path)) == stuck.name:
             raise PermissionError(13, "in use")
         return real_unlink(path, *args, **kwargs)
 
@@ -2286,6 +2443,13 @@ def test_inherited_bootstrap_root_skips_takeover(tmp_path, monkeypatch):
 # ---- 删除健壮性(D24) ----
 
 
+@pytest.fixture()
+def _windows_clear_path(monkeypatch):
+    """强制走路径 + lstat 身份核对分支(Windows 分支): 这些用例打桩的是路径形态的 os.scandir / os.unlink,
+    在 POSIX 上也要按同一分支验, 与平台无关。POSIX fd 相对分支的守阵另见 _PosixFdSeam 一组用例。"""
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: False)
+
+
 def test_clear_tree_undeletable_entry_does_not_block_rest(tmp_path, monkeypatch):
     """树里一个删不掉的条目只跳过它(及其祖先目录), 同树其余条目照删; 返回没删净。
 
@@ -2300,7 +2464,8 @@ def test_clear_tree_undeletable_entry_does_not_block_rest(tmp_path, monkeypatch)
     real_unlink = os.unlink
 
     def flaky_unlink(path, *args, **kwargs):
-        if os.fspath(path) == str(stuck):
+        # 按 basename 认: 路径分支收到完整路径, POSIX fd 分支收到父目录 fd 下的裸名
+        if os.path.basename(os.fspath(path)) == stuck.name:
             raise PermissionError(13, "in use")
         return real_unlink(path, *args, **kwargs)
 
@@ -2313,8 +2478,8 @@ def test_clear_tree_undeletable_entry_does_not_block_rest(tmp_path, monkeypatch)
     assert not (root / "b.txt").exists() and not (root / "c").exists(), "同树其余条目照删"
 
 
-def test_clear_tree_skips_unreadable_subtree_and_deletes_rest(tmp_path, monkeypatch):
-    """读不进去的子树(如提权会话建的受保护 ACL, 清只读位也读不进去)只跳过它, 同树其余照删(计划 §08.3 第 8 条)。"""
+def test_clear_tree_skips_unreadable_subtree_and_deletes_rest(tmp_path, monkeypatch, _windows_clear_path):
+    """读不进去的子树(如提权会话建的受保护 ACL, 清只读位也读不进去)只跳过它, 同树其余照删(计划 §08.3 第 9 条)。"""
     root = tmp_path / "tree"
     for rel in ("locked/inner.txt", "open/a.txt", "b.txt"):
         p = root / rel
@@ -2337,7 +2502,7 @@ def test_clear_tree_skips_unreadable_subtree_and_deletes_rest(tmp_path, monkeypa
     assert not (root / "open").exists() and not (root / "b.txt").exists(), "同树其余照删"
 
 
-def test_clear_tree_rereads_dir_after_clearing_readonly(tmp_path, monkeypatch):
+def test_clear_tree_rereads_dir_after_clearing_readonly(tmp_path, monkeypatch, _windows_clear_path):
     """列目录第一次被挡(PermissionError): 清该目录的只读位后重读成功, 子项随后被删。
 
     与平台无关的打桩验法: 真只读位在 Windows 上不挡列目录, Linux CI 又以 root 跑(权限检查被绕过), 这条分支
@@ -2366,6 +2531,47 @@ def test_clear_tree_rereads_dir_after_clearing_readonly(tmp_path, monkeypatch):
 
     assert cleared == [str(sub)], "第一次被挡后必须清「该目录」的只读位, 再重读一次"
     assert denied["left"] == 0 and not root.exists(), "重读成功: 子项与整棵树删净"
+
+
+def test_clear_tree_path_branch_missing_x_clears_readonly_before_recursing(tmp_path, monkeypatch, _windows_clear_path):
+    """F2 路径分支: 有 r 无 x 的只读目录(0o400)列目录成功但子项 lstat 会 EACCES —— 递归前先清该目录只读位。
+    F33: 清位与递归的先后也钉住(把清位块挪到递归之后, 树照样删净, 只看「清过」抓不住)。"""
+    root = tmp_path / "tree"
+    sub = root / "sub"
+    sub.mkdir(parents=True)
+    inner = sub / "inner.txt"
+    inner.write_text("i", encoding="ascii")
+    real_lstat = tb._lstat_or_none
+
+    def lstat_no_x(path):
+        st = real_lstat(path)
+        if st is not None and os.fspath(path) == str(sub):
+            return _StatView(st, 0o400)
+        return st
+
+    monkeypatch.setattr(tb, "_lstat_or_none", lstat_no_x)
+    events: list[tuple[str, str]] = []  # 清只读位与子项删除共用的先后流水
+    real_clear_readonly = tb._clear_readonly
+    real_remove_entry = tb._remove_entry
+
+    def spy_clear(p):
+        events.append(("clear", os.fspath(p)))
+        return real_clear_readonly(p)
+
+    def spy_remove(p):
+        events.append(("remove", os.fspath(p)))
+        return real_remove_entry(p)
+
+    monkeypatch.setattr(tb, "_clear_readonly", spy_clear)
+    monkeypatch.setattr(tb, "_remove_entry", spy_remove)
+
+    assert tb._clear_tree(root, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    assert ("clear", str(sub)) in events, "缺 S_IXUSR 的目录在递归前先清只读位"
+    assert ("remove", str(inner)) in events, "子项经 _remove_entry 删除"
+    assert events.index(("clear", str(sub))) < events.index(("remove", str(inner))), \
+        f"F33: 清只读位必须早于子项递归删除: {events}"
+    assert not root.exists(), "子树照删净"
 
 
 def test_retry_after_readonly_clears_flag_and_retries_func(tmp_path, monkeypatch):
@@ -2513,7 +2719,7 @@ def _swap_dir_for_link(target: Path, victim: Path) -> str | None:
     return "dir-symlink"
 
 
-def test_clear_tree_does_not_descend_when_dir_swapped_for_link(tmp_path, monkeypatch):
+def test_clear_tree_does_not_descend_when_dir_swapped_for_link(tmp_path, monkeypatch, _windows_clear_path):
     """判完是真目录、去列目录的途中它被换成指向树外的链接: 清单作废, 只摘链接本身, 树外一个字节不动。
 
     树外文件与被换走的目录里的文件同名 —— 顺着清单走下去删到的正是它, 所以这条能抓住「列完不核身份」。
@@ -2566,7 +2772,9 @@ def test_clear_tree_does_not_descend_when_dir_swapped_for_link(tmp_path, monkeyp
     assert not tree.exists() and not victim.exists(), f"只摘了链接本身({link['kind']}), 整棵树删净"
 
 
-def test_clear_tree_skips_readonly_clear_when_dir_swapped_after_scandir_error(tmp_path, monkeypatch):
+def test_clear_tree_skips_readonly_clear_when_dir_swapped_after_scandir_error(
+    tmp_path, monkeypatch, _windows_clear_path
+):
     """首次列目录抛 PermissionError 时目录已被换成指向树外只读目标的链接: 先核身份, 不清只读位(否则 chmod 顺着
     链接改到树外), 只摘链接本身。"""
     outside = tmp_path / "outside"
@@ -2611,7 +2819,9 @@ def test_clear_tree_skips_readonly_clear_when_dir_swapped_after_scandir_error(tm
     assert not tree.exists() and not victim.exists(), f"只摘了链接本身({link['kind']}), 整棵树删净"
 
 
-def test_clear_tree_stops_descending_when_parent_swapped_during_child_unlink(tmp_path, monkeypatch):
+def test_clear_tree_stops_descending_when_parent_swapped_during_child_unlink(
+    tmp_path, monkeypatch, _windows_clear_path
+):
     """清子项的途中(删完第一个子项之后)父目录被换成指向树外的链接: 下一个子项之前重核父目录身份, 停止下钻、只摘
     链接本身 —— 否则沿链接会把树外同名文件当普通文件删掉。"""
     outside = tmp_path / "outside"
@@ -2649,7 +2859,7 @@ def test_clear_tree_stops_descending_when_parent_swapped_during_child_unlink(tmp
     assert not tree.exists() and not victim.exists(), f"只摘了链接本身({link['kind']}), 整棵树删净"
 
 
-def test_clear_tree_removes_swapped_link_before_rmdir(tmp_path, monkeypatch):
+def test_clear_tree_removes_swapped_link_before_rmdir(tmp_path, monkeypatch, _windows_clear_path):
     """清完唯一子项、rmdir 之前父目录被换成指向树外只读文件的链接: 核身份认出链接, 只摘链接本身, 不 rmdir 树外。"""
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -2688,6 +2898,816 @@ def test_clear_tree_removes_swapped_link_before_rmdir(tmp_path, monkeypatch):
     assert ro.read_text(encoding="ascii") == "outside", "树外只读文件一个字节不动"
     assert os.stat(ro).st_mode & stat.S_IWRITE == 0, "树外只读文件 mode 不变"
     assert not tree.exists() and not victim.exists(), f"只摘了链接本身({link['kind']}), 整棵树删净"
+
+
+# ---- POSIX fd 相对遍历(计划 26-12-19-0719 s8 F6 残余): Windows 上用假 fd 接缝验调用形态与链接拒入 ----
+# 假 fd 映射到 tmp_path 下的真实目录; 只拦带 _FakeFd 的 dir_fd/fd 与 root 下的 os.open, 其余原样交回真实 os 函数。
+
+
+class _StatView:
+    """stat_result 的代理视图: 默认只换 st_mode 的权限位, 其余属性(含 st_reparse_tag)原样透传; ctime_ns 给了就换
+    st_ctime_ns(模拟 inode 号被复用、只有 ctime 不同的那个重建目录)。
+
+    不用 os.stat_result 元组重建: Windows 上那样会丢 st_reparse_tag(变 None), 与 lstat 的 0 对不上。
+    """
+    __slots__ = ("_st", "st_mode", "st_ctime_ns")
+
+    def __init__(self, st: os.stat_result, mode: int | None = None, *, ctime_ns: int | None = None):
+        self._st = st
+        self.st_mode = st.st_mode if mode is None else (st.st_mode & ~0o777) | mode
+        self.st_ctime_ns = st.st_ctime_ns if ctime_ns is None else ctime_ns
+
+    def __getattr__(self, name):
+        return getattr(self._st, name)
+
+
+def _stat_with_mode(st: os.stat_result, mode: int):
+    """复制 stat_result 只换权限位(保 ino/dev/类型位/reparse tag 不变): 模拟 0o400 目录缺 S_IXUSR。"""
+    return _StatView(st, mode)
+
+
+class _FakeFd:
+    __slots__ = ("path", "closed", "snapshot")
+
+    def __init__(self, path: Path, snapshot: os.stat_result):
+        self.path = path
+        self.closed = False
+        self.snapshot = snapshot  # 打开那一刻的身份快照(fstat 取它, 不按路径重解析)
+
+
+class _PosixFdSeam:
+    """在 Windows 上模拟 POSIX 的 fd 相对遍历: 记录每次调用的形态, 并可按需注入失败 / 换链接 / 换目录。"""
+    def __init__(self, monkeypatch, root: Path):
+        self.root = root.resolve()
+        self.calls: list[tuple] = []
+        self.fds: list[_FakeFd] = []
+        self.fail_log: list[tuple[str, str, int]] = []
+        self._fail: dict[tuple[str, str], list] = {}
+        self.swap_on_open: dict[str, Path] = {}
+        self.replace_dir_on_open: dict[str, Path] = {}  # open 前换成另一个目录(身份变化, open 仍成功)
+        self.swap_before_rmdir: dict[str, Path] = {}  # 列完子项后的那次 stat 前换成链接
+        self.mode_override: dict[str, int] = {}  # 目录权限位覆盖(模拟缺 S_IXUSR 的只读目录)
+        self.chmod_nofollow_ok = False  # True 时假 chmod 接受 follow_symlinks=False; 默认抛 ValueError(仿 Linux)
+        self.ctime_shift_on_open: dict[str, int] = {}  # 打开后 fstat 的 ctime 偏移(模拟 inode 号复用的重建目录)
+        self._scandir_done: set[str] = set()
+        self._rmdir_swapped: set[str] = set()
+        self.on_call = None
+        self._swapping = False  # 换链接/换目录动作本身(rmtree / symlink / stat)直通真实 os, 不被自己的桩记录
+        real = {
+            n: getattr(os, n, None)
+            for n in ("open", "stat", "lstat", "unlink", "rmdir", "scandir", "fstat", "fchmod", "chmod", "close")
+        }
+        self._real = real
+
+        def rel_of(full: Path) -> str | None:
+            # 不 resolve(会顺着符号链接解析到树外): 只做 abspath + 归一; 不在 root 下返回 None
+            norm = Path(os.path.normcase(os.path.abspath(str(full))))
+            root_norm = Path(os.path.normcase(str(self.root)))
+            try:
+                return norm.relative_to(root_norm).as_posix()
+            except ValueError:
+                return None
+
+        def record(kind, *args):
+            self.calls.append((kind, *args))
+            if self.on_call is not None:
+                self.on_call(kind, args[0] if args else "")
+
+        def maybe_fail(op: str, rel: str) -> None:
+            rec = self._fail.get((op, rel))
+            if rec and rec[1] > 0:
+                rec[1] -= 1
+                self.fail_log.append((op, rel, rec[0]))
+                raise OSError(rec[0], f"injected {op} failure: {rel}")
+
+        def stat_view(full: Path, rel: str, *, follow_symlinks: bool = False) -> os.stat_result:
+            st = real["lstat"](full) if not follow_symlinks else real["stat"](full)
+            if rel in self.mode_override:
+                st = _stat_with_mode(st, self.mode_override[rel])
+            return st
+
+        def snapshot_of(full: Path, rel: str) -> os.stat_result:
+            # 打开那一刻的身份快照(fstat 取它, 不按路径重解析); 按需只偏移 ctime, ino / dev / 类型位照旧
+            st = stat_view(full, rel)
+            shift = self.ctime_shift_on_open.get(rel)
+            return st if not shift else _StatView(st, ctime_ns=st.st_ctime_ns + shift)
+
+        def fake_open(path, flags, mode=0o777, *, dir_fd=None):
+            if self._swapping:
+                return real["open"](path, flags, mode, dir_fd=dir_fd)
+            if isinstance(dir_fd, _FakeFd):
+                full = dir_fd.path / path
+                rel = rel_of(full)
+                record("open", rel, flags, True, full.is_dir())
+                if rel in self.swap_on_open:
+                    target = self.swap_on_open.pop(rel)
+                    self._swapping = True
+                    try:
+                        if full.is_dir():
+                            shutil.rmtree(full)
+                        elif full.exists() or full.is_symlink():
+                            full.unlink()
+                        if not _try_symlink(target, full, target_is_directory=True):
+                            raise AssertionError("本机建不出符号链接, 无法模拟换链接")
+                    finally:
+                        self._swapping = False
+                    raise OSError(errno.ELOOP, "Too many levels of symbolic links")
+                if rel in self.replace_dir_on_open:
+                    target = self.replace_dir_on_open.pop(rel)
+                    self._swapping = True
+                    try:
+                        # 先把新目录拷到旁边(此时旧目录还在, 新 inode 必然不同于旧 inode), 再换名顶上:
+                        # 不能先 rmtree 再 copytree 同名 —— 文件系统可能立即复用刚释放的 inode, 身份核对就抓不到
+                        fresh = full.with_name(full.name + ".replacement")
+                        shutil.copytree(target, fresh)
+                        if full.is_dir():
+                            shutil.rmtree(full)
+                        elif full.exists() or full.is_symlink():
+                            full.unlink()
+                        os.rename(fresh, full)
+                    finally:
+                        self._swapping = False
+                maybe_fail("open", rel)
+                if flags & tb._POSIX_O_NOFOLLOW and full.is_symlink():
+                    raise OSError(errno.ELOOP, "Too many levels of symbolic links")
+                if flags & tb._POSIX_O_DIRECTORY and not full.is_dir():
+                    raise NotADirectoryError(errno.ENOTDIR, "not a directory")
+                fd = _FakeFd(full, snapshot_of(full, rel))
+                self.fds.append(fd)
+                return fd
+            full = Path(path)
+            rel = rel_of(full)
+            if rel is None:
+                return real["open"](path, flags, mode)
+            record("open-root", rel, flags, False)
+            if flags & tb._POSIX_O_NOFOLLOW and full.is_symlink():
+                raise OSError(errno.ELOOP, "Too many levels of symbolic links")
+            if not full.exists():
+                raise FileNotFoundError(errno.ENOENT, "no such file or directory", path)
+            if flags & tb._POSIX_O_DIRECTORY and not full.is_dir():
+                raise NotADirectoryError(errno.ENOTDIR, "not a directory")
+            fd = _FakeFd(full, snapshot_of(full, rel))
+            self.fds.append(fd)
+            return fd
+
+        def fake_stat(path, *, dir_fd=None, follow_symlinks=True):
+            if isinstance(dir_fd, _FakeFd):
+                full = dir_fd.path / path
+                rel = rel_of(full)
+                record("stat", rel, follow_symlinks)
+                maybe_fail("stat", rel)
+                if rel in self.swap_before_rmdir and rel in self._scandir_done and rel not in self._rmdir_swapped:
+                    target = self.swap_before_rmdir.pop(rel)
+                    self._rmdir_swapped.add(rel)
+                    self._swapping = True
+                    try:
+                        if full.is_dir():
+                            shutil.rmtree(full)
+                        elif full.exists() or full.is_symlink():
+                            full.unlink()
+                        if not _try_symlink(target, full, target_is_directory=True):
+                            raise AssertionError("本机建不出符号链接, 无法模拟换链接")
+                    finally:
+                        self._swapping = False
+                return stat_view(full, rel, follow_symlinks=follow_symlinks)
+            return real["stat"](path) if follow_symlinks else real["lstat"](path)
+
+        def fake_unlink(path, *, dir_fd=None):
+            if self._swapping:
+                return real["unlink"](path, dir_fd=dir_fd)
+            if isinstance(dir_fd, _FakeFd):
+                full = dir_fd.path / path
+                rel = rel_of(full)
+                record("unlink", rel, True, os.fspath(path))
+                maybe_fail("unlink", rel)
+                return real["unlink"](full)
+            return real["unlink"](path)
+
+        def fake_rmdir(path, *, dir_fd=None):
+            if self._swapping:
+                return real["rmdir"](path, dir_fd=dir_fd)
+            if isinstance(dir_fd, _FakeFd):
+                full = dir_fd.path / path
+                rel = rel_of(full)
+                record("rmdir", rel, True, os.fspath(path))
+                maybe_fail("rmdir", rel)
+                return real["rmdir"](full)
+            return real["rmdir"](path)
+
+        def fake_scandir(path="."):
+            if self._swapping:
+                return real["scandir"](path)
+            if isinstance(path, _FakeFd):
+                rel = rel_of(path.path)
+                record("scandir", rel, True)
+                maybe_fail("scandir", rel)
+                self._scandir_done.add(rel)
+                return real["scandir"](path.path)
+            record("scandir-path", str(path), False)
+            return real["scandir"](path)
+
+        def fake_fstat(fd):
+            if isinstance(fd, _FakeFd):
+                record("fstat", rel_of(fd.path), True)
+                return fd.snapshot
+            return real["fstat"](fd)
+
+        def fake_fchmod(fd, mode):
+            if isinstance(fd, _FakeFd):
+                rel = rel_of(fd.path)
+                record("fchmod", rel, mode)
+                if rel in self.mode_override:
+                    self.mode_override.pop(rel)  # 真 chmod 改了实际 mode, 后续 stat 看到新值
+                fd.snapshot = _stat_with_mode(fd.snapshot, mode)
+                return real["chmod"](fd.path, mode)  # 假 fd 落到路径 chmod; 不依赖 os.fchmod 存在(F1)
+            fn = real.get("fchmod")
+            if fn is None:
+                raise AttributeError("fchmod")
+            return fn(fd, mode)
+
+        def fake_chmod(path, mode, *, dir_fd=None, follow_symlinks=True):
+            if isinstance(dir_fd, _FakeFd):
+                full = dir_fd.path / path
+                if follow_symlinks is False:
+                    record("chmod-nofollow-attempt", rel_of(full), mode)
+                    maybe_fail("chmod-nofollow", rel_of(full))
+                    if not self.chmod_nofollow_ok:
+                        # 与真 Linux 一致: dir_fd 与 follow_symlinks=False 不可同用
+                        raise ValueError("chmod: cannot use dir_fd and follow_symlinks together")
+                    return real["chmod"](full, mode)
+                record("chmod", rel_of(full), mode, follow_symlinks)
+                return real["chmod"](full, mode)
+            return real["chmod"](path, mode)
+
+        def fake_close(fd):
+            if isinstance(fd, _FakeFd):
+                fd.closed = True
+                record("close", rel_of(fd.path))
+                return None
+            return real["close"](fd)
+
+        monkeypatch.setattr(os, "open", fake_open)
+        monkeypatch.setattr(os, "stat", fake_stat)
+        monkeypatch.setattr(os, "unlink", fake_unlink)
+        monkeypatch.setattr(os, "rmdir", fake_rmdir)
+        monkeypatch.setattr(os, "scandir", fake_scandir)
+        monkeypatch.setattr(os, "fstat", fake_fstat)
+        monkeypatch.setattr(os, "fchmod", fake_fchmod, raising=False)
+        monkeypatch.setattr(os, "chmod", fake_chmod)
+        # 假 chmod 能力表: 让 _chmod_at 的能力检查认得这个替身(真 POSIX 上 Windows 下都不会走到这里)
+        monkeypatch.setattr(os, "supports_follow_symlinks", set(os.supports_follow_symlinks) | {fake_chmod})
+        monkeypatch.setattr(os, "close", fake_close)
+
+    def fail(self, op: str, rel: str, errno_: int, times: int = 1) -> None:
+        self._fail[(op, rel)] = [errno_, times]
+
+
+def test_clear_branch_selection_by_platform():
+    """清空遍历分支选择: POSIX 走 fd 相对遍历, Windows 走路径 + lstat 身份核对(单一接缝)。"""
+    assert tb._use_fd_relative() is (os.name != "nt")
+
+
+def test_clear_tree_dispatches_to_platform_branch_without_forcing(tmp_path, monkeypatch):
+    """F19 端到端分支选择(不 monkeypatch _use_fd_relative): 按平台真的走到对应分支 —— POSIX 走 _clear_entry_fd,
+    Windows 走路径 + lstat 核对(_lstat_or_none); 接缝被写死成 False/True 都能被这条抓住。"""
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "sub" / "a.txt").write_text("a", encoding="ascii")
+    fd_calls: list[str] = []
+    win_calls: list[str] = []
+    real_fd = tb._clear_entry_fd
+    real_lstat = tb._lstat_or_none
+
+    def spy_fd(path, deadline):
+        fd_calls.append(path)
+        return real_fd(path, deadline)
+
+    def spy_lstat(path):
+        win_calls.append(path)
+        return real_lstat(path)
+
+    monkeypatch.setattr(tb, "_clear_entry_fd", spy_fd)
+    monkeypatch.setattr(tb, "_lstat_or_none", spy_lstat)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    if os.name == "nt":
+        assert win_calls and not fd_calls, "Windows 必须走路径分支(_lstat_or_none), 不走 fd 相对分支"
+    else:
+        assert fd_calls and not win_calls, "POSIX 必须走 fd 相对分支(_clear_entry_fd), 不走路径分支"
+    assert not tree.exists()
+
+
+def test_clear_fd_posix_uses_nofollow_dirfd_calls_and_removes_tree(tmp_path, monkeypatch):
+    """POSIX 分支调用形态: 目录一律 O_RDONLY|O_DIRECTORY|O_NOFOLLOW 打开, stat 带 dir_fd 与 follow_symlinks=False,
+    unlink/rmdir 全部 dir_fd 相对(收到裸名不是路径), 只读条目按 fd fchmod 清位, fd 全部关闭。"""
+    tree = tmp_path / "tree"
+    (tree / "sub" / "deep").mkdir(parents=True)
+    (tree / "a.txt").write_text("a", encoding="ascii")
+    (tree / "sub" / "b.txt").write_text("b", encoding="ascii")
+    (tree / "sub" / "deep" / "c.txt").write_text("c", encoding="ascii")
+    ro = tree / "sub" / "ro.txt"
+    ro.write_text("r", encoding="ascii")
+    os.chmod(ro, stat.S_IREAD)
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    # 只读文件在 root 下 unlink 直接成功, 清只读位分支不会自然走到: 注入一次 EACCES 逼出重试清位路径
+    seam.fail("unlink", "tree/sub/ro.txt", errno.EACCES, times=1)
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+    assert not tree.exists()
+
+    opens = [c for c in seam.calls if c[0] == "open"]
+    assert opens, "至少打开过子目录"
+    for _kind, rel, flags, has_dir_fd, is_dir in opens:
+        assert has_dir_fd is True, f"子目录打开必须 dir_fd 相对: {rel}"
+        assert flags & tb._POSIX_O_NOFOLLOW, f"打开必须带 O_NOFOLLOW: {rel}"
+        if is_dir:
+            assert flags & tb._POSIX_O_DIRECTORY, f"目录打开必须带 O_DIRECTORY: {rel}"
+    root_opens = [c for c in seam.calls if c[0] == "open-root"]
+    assert len(root_opens) == 1 and root_opens[0][1] == ".", "根父目录 fd 只按路径开一次"
+    assert root_opens[0][2] & tb._POSIX_O_DIRECTORY and root_opens[0][2] & tb._POSIX_O_NOFOLLOW, \
+        "父目录打开也带 O_NOFOLLOW(F5)"
+    for kind, rel, has_dir_fd, raw in [c for c in seam.calls if c[0] in ("unlink", "rmdir")]:
+        assert has_dir_fd is True, f"{kind} 必须 dir_fd 相对: {rel}"
+        assert "/" not in raw and "\\" not in raw, f"{kind} 收到的是裸名不是路径: {raw}"
+    stats = [c for c in seam.calls if c[0] == "stat"]
+    assert stats and all(c[2] is False for c in stats), "stat 一律 follow_symlinks=False"
+    assert any(c[0] == "fchmod" and c[1].endswith("ro.txt") for c in seam.calls), "只读条目按 fd 清只读位"
+    assert not any(c[0] == "chmod" for c in seam.calls), "fd 分支不退回路径 chmod"
+    # F18: fstat / scandir / close 调用形态
+    fstats = [c for c in seam.calls if c[0] == "fstat"]
+    assert fstats and all(c[2] is True for c in fstats), "fstat 按 fd 取身份(F18)"
+    scandirs = [c for c in seam.calls if c[0] in ("scandir", "scandir-path")]
+    assert scandirs and all(c[2] is True for c in scandirs), "scandir 只收 fd, 不收路径串(F18)"
+    assert not any(c[0] == "scandir-path" for c in seam.calls)
+    assert seam.fds and all(fd.closed for fd in seam.fds), "所有假 fd 都已关闭"
+    closed_names = [c[1] for c in seam.calls if c[0] == "close"]
+    assert len(closed_names) == len(seam.fds), "每个 fd 都有对应 close(F18)"
+    # F3: 非目录条目打开带 O_NONBLOCK(FIFO 不阻塞)
+    for _kind, rel, flags, has_dir_fd, is_dir in opens:
+        if not is_dir:
+            assert flags & tb._POSIX_O_NONBLOCK, f"非目录打开必须带 O_NONBLOCK: {rel}"
+
+
+def test_clear_fd_posix_removes_symlink_entries_without_following(tmp_path, monkeypatch):
+    """POSIX 分支: 树内符号链接 / 目录符号链接只按 dir_fd unlink 链接本身, 不打开、不列目录、不清只读, 树外不动。"""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    ro = outside / "ro.txt"
+    ro.write_text("keep", encoding="ascii")
+    os.chmod(ro, stat.S_IREAD)
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "sub" / "f.txt").write_text("x", encoding="ascii")
+    link_file = tree / "sub" / "link-file"
+    link_dir = tree / "dirlink"
+    _symlink_or_skip(ro, link_file)
+    if not _try_symlink(outside, link_dir, target_is_directory=True):
+        pytest.skip("本机建不出目录符号链接, 验不到链接拒入")
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    assert not tree.exists(), "树(含链接条目)删净"
+    assert ro.read_text(encoding="ascii") == "keep" and not (os.stat(ro).st_mode & stat.S_IWRITE), "树外只读文件不动"
+    assert sorted(p.name for p in outside.iterdir()) == ["ro.txt"], "树外目录没被顺着链接清空"
+    assert not any(c[0] == "open" and c[1] in ("tree/sub/link-file", "tree/dirlink") for c in seam.calls), "链接不走打开"
+    assert not any(c[0] == "scandir" and c[1] == "tree/dirlink" for c in seam.calls), "目录链接不许列目录"
+    assert any(c[0] == "unlink" and c[1] == "tree/sub/link-file" for c in seam.calls)
+    assert any(c[0] == "unlink" and c[1] == "tree/dirlink" for c in seam.calls)
+    assert not any(c[0] == "fchmod" and "link" in c[1] for c in seam.calls), "链接不清只读"
+
+
+def test_clear_fd_posix_refuses_nofollow_swap_and_removes_link_only(tmp_path, monkeypatch):
+    """POSIX 分支: stat 判真目录后、O_NOFOLLOW 打开前名字被换成指向树外的链接 -> 打开拒入, 退回 stat 认出链接,
+    只摘链接本身, 不下钻、不删树外文件。"""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "decoy.txt").write_text("outside", encoding="ascii")
+    tree = tmp_path / "tree"
+    victim = tree / "victim"
+    victim.mkdir(parents=True)
+    (victim / "decoy.txt").write_text("inside", encoding="ascii")
+    (tree / "b.txt").write_text("b", encoding="ascii")
+    probe = tmp_path / "probe-link"
+    if not _try_symlink(outside, probe, target_is_directory=True):
+        pytest.skip("本机建不出目录符号链接, 验不到 O_NOFOLLOW 拒入")
+    probe.unlink()
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.swap_on_open["tree/victim"] = outside
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    assert (outside / "decoy.txt").read_text(encoding="ascii") == "outside", "树外同名文件一个字节不动"
+    assert sorted(p.name for p in outside.iterdir()) == ["decoy.txt"], "树外目录没被顺着链接清空"
+    assert not tree.exists() and not victim.exists(), "只摘了链接本身, 整棵树删净"
+    victim_opens = [c for c in seam.calls if c[0] == "open" and c[1] == "tree/victim"]
+    assert victim_opens and victim_opens[0][2] & tb._POSIX_O_NOFOLLOW, "打开 victim 必带 O_NOFOLLOW"
+    assert not any(c[0] == "scandir" and c[1] == "tree/victim" for c in seam.calls), "拒入后不许列目录"
+    assert not any(c[0] in ("unlink", "rmdir") and "decoy" in c[1] for c in seam.calls), "树外文件不许被删"
+    assert any(c[0] == "unlink" and c[1] == "tree/victim" for c in seam.calls), "链接本身被 dir_fd unlink 摘掉"
+    assert all(fd.closed for fd in seam.fds), "所有假 fd 都已关闭"
+
+
+def test_clear_fd_posix_retry_after_readonly_uses_fchmod_and_dirfd(tmp_path, monkeypatch):
+    """POSIX 分支删除失败重试: 第一次 unlink 失败(EACCES)后按 fd 清条目与父目录只读位, 再按 dir_fd 重试成功;
+    全程不走路径 chmod。"""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    ro = tree / "ro.txt"
+    ro.write_text("r", encoding="ascii")
+    os.chmod(ro, stat.S_IREAD)
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.fail("unlink", "tree/ro.txt", errno.EACCES, times=1)
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    assert not tree.exists()
+    unlinks = [c for c in seam.calls if c[0] == "unlink" and c[1] == "tree/ro.txt"]
+    assert len(unlinks) == 2 and all(c[2] is True for c in unlinks), "失败后按 dir_fd 重试一次"
+    fchmods = [c for c in seam.calls if c[0] == "fchmod"]
+    assert any(c[1] == "tree/ro.txt" for c in fchmods), "失败项按 fd 清只读位"
+    assert any(c[1] == "tree" for c in fchmods), "父目录也按 fd 清只读位"
+    assert not any(c[0] == "chmod" for c in seam.calls), "fd 分支不退回路径 chmod"
+    assert all(fd.closed for fd in seam.fds)
+
+
+def test_clear_fd_posix_skips_unopenable_subtree_and_deletes_rest(tmp_path, monkeypatch):
+    """POSIX 分支: 打不开的子树(受保护 ACL)清只读位重试一次仍打不开就跳过它, 同树其余照删, 返回没删净。"""
+    tree = tmp_path / "tree"
+    (tree / "locked").mkdir(parents=True)
+    (tree / "locked" / "inner.txt").write_text("i", encoding="ascii")
+    (tree / "open").mkdir()
+    (tree / "open" / "a.txt").write_text("a", encoding="ascii")
+    (tree / "b.txt").write_text("b", encoding="ascii")
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.fail("open", "tree/locked", errno.EACCES, times=999)
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is False
+
+    assert (tree / "locked" / "inner.txt").exists(), "打不开的子树原样跳过"
+    assert not (tree / "open").exists() and not (tree / "b.txt").exists(), "同树其余照删"
+    locked_opens = [c for c in seam.calls if c[0] == "open" and c[1] == "tree/locked"]
+    assert len(locked_opens) == 2, "F17: 第一次失败 -> 清只读位 -> 恰重试一次"
+    assert all(c[2] & tb._POSIX_O_NOFOLLOW for c in locked_opens)
+    # F17: 钉两次 open 的失败原因(EACCES)与清位调用在第二次 open 之前
+    assert [e for op, _rel, e in seam.fail_log if op == "open"] == [errno.EACCES, errno.EACCES]
+    open_idx = [i for i, c in enumerate(seam.calls) if c[0] == "open" and c[1] == "tree/locked"]
+    clear_idx = [i for i, c in enumerate(seam.calls) if c[0] in ("fchmod", "chmod") and c[1] == "tree/locked"]
+    assert clear_idx and open_idx[0] < clear_idx[0] < open_idx[1], \
+        f"F17: 清只读位必须发生在两次 open 之间: open={open_idx} clear={clear_idx}"
+    assert all(fd.closed for fd in seam.fds)
+
+
+def test_clear_fd_posix_readonly_dir_missing_x_clears_and_removes_tree(tmp_path, monkeypatch):
+    """F2: 只读目录(0o400 有 r 无 x)打开成功后 fst 缺 S_IXUSR: 先按 fd 清只读位再列目录/删子项, 整棵删净。"""
+    tree = tmp_path / "tree"
+    sub = tree / "sub"
+    sub.mkdir(parents=True)
+    (sub / "inner.txt").write_text("i", encoding="ascii")
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.mode_override["tree/sub"] = 0o400  # 模拟 0o400 目录: 有 r 无 x
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    assert not tree.exists(), "缺 x 的只读目录也要整棵删净"
+    fchmods = [c for c in seam.calls if c[0] == "fchmod" and c[1] == "tree/sub"]
+    assert fchmods, "F2: 缺 S_IXUSR 时先 _clear_readonly_fd(dfd)"
+    first_clear = next(i for i, c in enumerate(seam.calls) if c[0] == "fchmod" and c[1] == "tree/sub")
+    first_scandir = next(i for i, c in enumerate(seam.calls) if c[0] == "scandir" and c[1] == "tree/sub")
+    assert first_clear < first_scandir, "F2: 清只读位在列目录之前"
+    assert all(fd.closed for fd in seam.fds)
+
+
+def test_clear_fd_posix_child_stat_eacces_clears_parent_and_retries(tmp_path, monkeypatch):
+    """F2: 子项 stat 遇 EACCES(父目录缺 x) -> 清父目录只读位再重试 stat, 子树照删净。"""
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "sub" / "inner.txt").write_text("i", encoding="ascii")
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.fail("stat", "tree/sub/inner.txt", errno.EACCES, times=1)
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    assert not tree.exists(), "EACCES 后清父目录只读位重试, 子树照删净"
+    assert any(c[0] == "fchmod" and c[1] == "tree/sub" for c in seam.calls), "父目录按 fd 清只读位"
+    assert any(c[0] == "stat" and c[1] == "tree/sub/inner.txt" for c in seam.calls)
+    assert all(fd.closed for fd in seam.fds)
+
+
+def test_clear_fd_posix_scandir_error_rereads_after_clearing_readonly(tmp_path, monkeypatch):
+    """F16: scandir(dfd) 抛 EACCES -> 清 dfd 与父目录只读位后重读成功, 子树删净。"""
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "sub" / "inner.txt").write_text("i", encoding="ascii")
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.fail("scandir", "tree/sub", errno.EACCES, times=1)
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    assert not tree.exists()
+    scandirs = [c for c in seam.calls if c[0] == "scandir" and c[1] == "tree/sub"]
+    assert len(scandirs) == 2, "列目录失败后重读一次"
+    assert any(c[0] == "fchmod" and c[1] == "tree/sub" for c in seam.calls)
+    assert all(fd.closed for fd in seam.fds)
+
+
+def test_clear_fd_posix_identity_change_between_stat_and_open_skips_without_delete(tmp_path, monkeypatch):
+    """F13: stat 判真目录后、open 前名字被换成另一个目录(新 inode, 不是链接): open 成功但 fstat 身份对不上 ->
+    不进、不删(不列目录、不 unlink 子项、不 rmdir)。"""
+    tree = tmp_path / "tree"
+    victim = tree / "victim"
+    victim.mkdir(parents=True)
+    (victim / "inner.txt").write_text("inside", encoding="ascii")
+    (tree / "b.txt").write_text("b", encoding="ascii")
+    decoy = tmp_path / "decoy"
+    decoy.mkdir()
+    (decoy / "secret.txt").write_text("secret", encoding="ascii")
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.replace_dir_on_open["tree/victim"] = decoy
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is False
+
+    assert (tree / "b.txt").exists() is False, "同树其余照删"
+    assert (victim / "secret.txt").exists(), "身份变化后换成的新目录原样保留(没被删、没被列)"
+    assert (decoy / "secret.txt").exists(), "被拷贝的 decoy 目录也没被碰"
+    assert not any(c[0] == "scandir" and c[1] == "tree/victim" for c in seam.calls), "身份不符不进、不列目录"
+    assert not any(c[0] == "unlink" and c[1].endswith("secret.txt") for c in seam.calls)
+    assert not any(c[0] == "rmdir" and c[1] == "tree/victim" for c in seam.calls)
+    assert any(c[0] == "fstat" for c in seam.calls)
+    assert all(fd.closed for fd in seam.fds)
+
+
+def test_clear_fd_posix_identity_change_before_rmdir_removes_link_only(tmp_path, monkeypatch):
+    """F14: 清完子项后、rmdir 前名字被换成指向树外目录的链接: 再核身份发现不是同一目录 -> 只摘链接本身,
+    不 rmdir 树外目录、不动树外内容。"""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep", encoding="ascii")
+    tree = tmp_path / "tree"
+    victim = tree / "victim"
+    victim.mkdir(parents=True)
+    (victim / "only.txt").write_text("only", encoding="ascii")
+    probe = tmp_path / "probe-link"
+    if not _try_symlink(outside, probe, target_is_directory=True):
+        pytest.skip("本机建不出目录符号链接, 验不到 rmdir 前换链接")
+    probe.unlink()
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.swap_before_rmdir["tree/victim"] = outside
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is True
+
+    assert (outside / "keep.txt").read_text(encoding="ascii") == "keep", "树外目录内容不动"
+    assert sorted(p.name for p in outside.iterdir()) == ["keep.txt"]
+    assert not tree.exists() and not victim.exists(), "只摘了链接本身, 整棵树删净"
+    assert not any(c[0] == "rmdir" and c[1] == "tree/victim" for c in seam.calls), "身份变了不 rmdir"
+    assert any(c[0] == "unlink" and c[1] == "tree/victim" for c in seam.calls), "链接本身被 dir_fd unlink 摘掉"
+    assert all(fd.closed for fd in seam.fds)
+
+
+def test_clear_fd_posix_retry_and_readonly_helpers_contracts(tmp_path, monkeypatch):
+    """F15/F32/F35: 直接调 _retry_after_readonly_at / _clear_readonly_at 的契约: 非 unlink/rmdir func 不调 fchmod;
+    失败项 stat 失败直接返回(不 fchmod / chmod, 也不盲试 unlink); 链接条目返回且树外 mode 不变; open 失败时走
+    _chmod_at 的 dir_fd chmod(优先 follow_symlinks=False, 不可同用则退回 dir_fd 相对 chmod), 链接不 chmod。
+    本进程建不出符号链接时只跳过链接两段, 其余契约照跑(F35)。"""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    f = tree / "f.txt"
+    f.write_text("x", encoding="ascii")
+    os.chmod(f, stat.S_IREAD)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "ro.txt"
+    target.write_text("keep", encoding="ascii")
+    os.chmod(target, stat.S_IREAD)
+    link = tree / "link-to-outside"
+    has_link = _try_symlink(target, link)
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    pfd = os.open(tree, os.O_RDONLY | tb._POSIX_O_DIRECTORY)
+    try:
+        # 1) func 不是 unlink/rmdir: 直接返回, 不调 fchmod / chmod / unlink
+        before = len(seam.calls)
+        tb._retry_after_readonly_at(len, pfd, "f.txt", PermissionError("denied"))
+        assert [c for c in seam.calls[before:] if c[0] in ("fchmod", "chmod", "unlink")] == []
+
+        # 2) F32: 失败项 stat 失败(EACCES) -> 直接返回: 只 stat 了这一次, 不 fchmod / chmod, 不盲试 unlink
+        before = len(seam.calls)
+        seam.fail("stat", "tree/f.txt", errno.EACCES, times=1)
+        tb._retry_after_readonly_at(os.unlink, pfd, "f.txt", PermissionError("denied"))
+        assert [c for c in seam.calls[before:] if c[0] == "stat"] == [("stat", "tree/f.txt", False)]
+        assert [c for c in seam.calls[before:] if c[0] in ("fchmod", "chmod", "chmod-nofollow-attempt", "unlink", "open")] == [], \
+            "拿不到身份就不动它"
+        assert f.exists(), "条目原样保留"
+
+        # 3) 链接条目: 返回, 不清只读, 树外 mode 不变
+        if has_link:
+            before = len(seam.calls)
+            tb._retry_after_readonly_at(os.unlink, pfd, "link-to-outside", PermissionError("denied"))
+            assert [c for c in seam.calls[before:] if c[0] in ("fchmod", "chmod")] == [], "链接不清只读"
+            assert not (os.stat(target).st_mode & stat.S_IWRITE), "树外只读文件 mode 不变"
+            assert os.path.islink(link)
+
+        # 4) _clear_readonly_at: open 失败(注入 EACCES) -> 退回 _chmod_at(先试 follow_symlinks=False, 不可同用
+        #    再 dir_fd 相对 chmod)
+        before = len(seam.calls)
+        seam.fail("open", "tree/f.txt", errno.EACCES, times=99)
+        st = os.stat(f, dir_fd=pfd, follow_symlinks=False)
+        tb._clear_readonly_at(pfd, "f.txt", st)
+        assert [c for c in seam.calls[before:] if c[0] == "chmod-nofollow-attempt"], \
+            "F4: 平台能力表允许时先试 follow_symlinks=False"
+        chmods = [c for c in seam.calls[before:] if c[0] == "chmod"]
+        assert chmods and chmods[0][1] == "tree/f.txt", "open 打不开时走 _chmod_at 的 dir_fd chmod"
+        assert os.stat(f).st_mode & stat.S_IWRITE, "清位生效"
+
+        # 5) 链接条目直接给 _clear_readonly_at: 立即返回, 不 chmod 不 fchmod 不 open
+        if has_link:
+            before = len(seam.calls)
+            st_link = os.stat(link, dir_fd=pfd, follow_symlinks=False)
+            tb._clear_readonly_at(pfd, "link-to-outside", st_link)
+            assert [c for c in seam.calls[before:] if c[0] in ("fchmod", "chmod", "open")] == []
+    finally:
+        os.close(pfd)
+
+
+def test_clear_fd_posix_chmod_at_fallback_branches(tmp_path, monkeypatch):
+    """F34/F23: _chmod_at 的分支契约 —— 能力表允许且 nofollow chmod 成功: 早退不落退路; nofollow chmod 抛 OSError:
+    直接返回不落退路; 能力表不含 chmod: 直走 stat + dir_fd chmod; 退路 stat 之前条目被换成指向树外的链接 / 换成别的
+    文件(身份对不上调用方的 st): 不 chmod, 树外与换上来的文件 mode 都不变。建不出符号链接时只跳过换链接一段。"""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "ro.txt"
+    target.write_text("keep", encoding="ascii")
+    os.chmod(target, stat.S_IREAD)
+    f = tree / "f.txt"
+    f.write_text("x", encoding="ascii")
+    os.chmod(f, stat.S_IREAD)
+    has_link = _try_symlink(outside, tmp_path / "probe-link")
+    if has_link:
+        (tmp_path / "probe-link").unlink()
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    pfd = os.open(tree, os.O_RDONLY | tb._POSIX_O_DIRECTORY)
+    mode = stat.S_IREAD | stat.S_IWRITE | stat.S_IRWXU
+
+    def kinds(since: int) -> list[str]:
+        return [
+            c[0] for c in seam.calls[since:] if c[0] in ("chmod", "chmod-nofollow-attempt", "stat", "open", "fchmod")
+        ]
+
+    def readonly_again() -> None:
+        os.chmod(f, stat.S_IREAD)
+
+    def st_now():
+        return os.stat(f, dir_fd=pfd, follow_symlinks=False)
+
+    real_unlink = seam._real["unlink"]
+    try:
+        # 1) 能力表允许且 nofollow chmod 成功: 早退, 不再 stat、不落 dir_fd 相对 chmod
+        seam.chmod_nofollow_ok = True
+        before = len(seam.calls)
+        tb._chmod_at(pfd, "f.txt", mode)
+        assert kinds(before) == ["chmod-nofollow-attempt"], f"nofollow chmod 成功即早退: {seam.calls[before:]}"
+        assert os.stat(f).st_mode & stat.S_IWRITE, "清位生效"
+        readonly_again()
+
+        # 2) nofollow chmod 抛 OSError: 直接返回, 不落退路(stat / chmod 都不许有), 条目 mode 不变
+        seam.fail("chmod-nofollow", "tree/f.txt", errno.EACCES)
+        before = len(seam.calls)
+        tb._chmod_at(pfd, "f.txt", mode)
+        assert kinds(before) == ["chmod-nofollow-attempt"], f"nofollow chmod 失败不落退路: {seam.calls[before:]}"
+        assert not (os.stat(f).st_mode & stat.S_IWRITE), "mode 没被改"
+        seam.chmod_nofollow_ok = False  # 回到仿 Linux 的形态: nofollow chmod 抛 ValueError, 落到退路
+
+        # 3) 能力表不含 chmod(真 Linux 的形态): 直走 stat + dir_fd 相对 chmod, 没有 nofollow 尝试
+        monkeypatch.setattr(os, "supports_follow_symlinks", set())
+        st = st_now()
+        before = len(seam.calls)
+        tb._chmod_at(pfd, "f.txt", mode, st)
+        assert kinds(before) == ["stat", "chmod"], f"能力表不含 chmod: stat 后直接 dir_fd chmod: {seam.calls[before:]}"
+        assert os.stat(f).st_mode & stat.S_IWRITE, "清位生效"
+        readonly_again()
+        monkeypatch.setattr(os, "supports_follow_symlinks", {os.chmod})  # 恢复假 chmod 的能力表
+
+        # 4) 退路 stat 之前条目被换成指向树外只读文件的链接: 退路 stat 认出链接, 不 chmod, 树外 mode 不变
+        if has_link:
+
+            def swap_to_link(op: str, rel: str) -> None:
+                if op == "chmod-nofollow-attempt" and rel == "tree/f.txt":
+                    os.chmod(f, stat.S_IWRITE)
+                    real_unlink(str(f))
+                    assert _try_symlink(target, f), "本机建不出符号链接, 无法模拟换链接"
+
+            st = st_now()
+            seam.on_call = swap_to_link
+            before = len(seam.calls)
+            tb._chmod_at(pfd, "f.txt", mode, st)
+            seam.on_call = None
+            assert kinds(before) == ["chmod-nofollow-attempt", "stat"], f"退路认出链接就不 chmod: {seam.calls[before:]}"
+            assert os.path.islink(f) and not (os.stat(target).st_mode & stat.S_IWRITE), "树外只读文件 mode 不变"
+            real_unlink(str(f))
+
+        # 5) F23: 退路 stat 之前条目被换成别的文件(ino 对不上调用方判定时的 st): 放弃 chmod, 换上来的只读文件 mode 不变
+        if not f.exists():
+            f.write_text("old", encoding="ascii")
+            os.chmod(f, stat.S_IREAD)
+        fresh = tree / "f.txt.replacement"  # 新文件先建在旁边(此时旧的还在, inode 必然不同), 再顶到原名上
+        fresh.write_text("new", encoding="ascii")
+        os.chmod(fresh, stat.S_IREAD)
+
+        def swap_to_other_file(op: str, rel: str) -> None:
+            if op == "chmod-nofollow-attempt" and rel == "tree/f.txt":
+                os.chmod(f, stat.S_IWRITE)
+                real_unlink(str(f))
+                os.rename(fresh, f)
+
+        st = st_now()
+        seam.on_call = swap_to_other_file
+        before = len(seam.calls)
+        tb._chmod_at(pfd, "f.txt", mode, st)
+        seam.on_call = None
+        assert kinds(before) == ["chmod-nofollow-attempt", "stat"], \
+            f"F23: 眼前的条目不是判定时的那一个, 不 chmod: {seam.calls[before:]}"
+        assert f.read_text(encoding="ascii") == "new" and not (os.stat(f).st_mode & stat.S_IWRITE), "换上来的文件原样不动"
+    finally:
+        os.close(pfd)
+
+
+def test_clear_fd_posix_identity_inode_reuse_ctime_mismatch_skips(tmp_path, monkeypatch):
+    """F27: stat 与 open 之间目录被删后原地重建、inode 号被复用(ino / dev / 类型位全对得上, 只有 ctime 不同)-> 仍判
+    身份变化: 不列目录、不删子项、不 rmdir; 打开失败清只读位后重试打开的那条路(自己刚改过它的权限位, ctime 必变)不比
+    ctime, 照常删净。"""
+    tree = tmp_path / "tree"
+    (tree / "victim" / "inner.txt").parent.mkdir(parents=True)
+    (tree / "victim" / "inner.txt").write_text("inside", encoding="ascii")
+    (tree / "locked" / "deep").mkdir(parents=True)
+    (tree / "locked" / "deep" / "a.txt").write_text("a", encoding="ascii")
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    seam.ctime_shift_on_open["tree/victim"] = 10**9
+    seam.ctime_shift_on_open["tree/locked"] = 10**9
+    seam.fail("open", "tree/locked", errno.EACCES, times=1)  # 第一次打不开 -> 清只读位 -> 重试打开成功
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    assert tb._clear_tree(tree, tb._now() + tb.CLEAR_TIME_LIMIT) is False
+
+    assert (tree / "victim" / "inner.txt").exists(), "inode 号复用的重建目录: 不进不删"
+    assert not any(c[0] == "scandir" and c[1] == "tree/victim" for c in seam.calls), "身份对不上不列目录"
+    assert not any(c[0] in ("unlink", "rmdir") and c[1] == "tree/victim" for c in seam.calls)
+    assert not (tree / "locked").exists(), "重试打开的路径自己改过权限位, ctime 必变: 这条路不比 ctime, 照常删净"
+    assert any(c[0] == "fchmod" and c[1] == "tree" for c in seam.calls), "重试前清过父目录只读位"
+    assert all(fd.closed for fd in seam.fds)
+
+
+def test_clear_fd_posix_entry_fd_empty_and_unopenable_parent_are_noop(tmp_path, monkeypatch):
+    """F21 nit: _clear_entry_fd 对空名 / 父目录打不开静默返回; _clear_name_at 对不存在名字返回不抛。"""
+    tb._clear_entry_fd("", tb._now() + tb.CLEAR_TIME_LIMIT)
+    tb._clear_entry_fd(str(tmp_path / "missing-parent" / "x"), tb._now() + tb.CLEAR_TIME_LIMIT)
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    pfd = os.open(tree, os.O_RDONLY | tb._POSIX_O_DIRECTORY)
+    try:
+        tb._clear_name_at(pfd, "no-such-name", tb._now() + tb.CLEAR_TIME_LIMIT)
+    finally:
+        os.close(pfd)
+    assert seam.calls and all(c[0] in ("open-root", "stat", "close") for c in seam.calls), "只 stat 了一次就返回"
+    assert [c for c in seam.calls if c[0] == "stat"] == [("stat", "tree/no-such-name", False)]
+
+
+def test_clear_fd_posix_valve_stops_at_deadline(tmp_path, monkeypatch):
+    """POSIX 分支安全阀: 到点立即停手(_ValveTripped 解开递归), 恰删一个文件, 残留留下, fd 全部关闭。"""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    for i in range(4):
+        (tree / f"f{i}.txt").write_text("x", encoding="ascii")
+    seam = _PosixFdSeam(monkeypatch, tmp_path)
+    clock = {"t": 0.0}
+    monkeypatch.setattr(tb, "_now", lambda: clock["t"])
+    monkeypatch.setattr(tb, "_use_fd_relative", lambda: True)
+
+    def tick(op, rel):
+        if op == "unlink":
+            clock["t"] = tb.CLEAR_TIME_LIMIT + 1.0
+
+    seam.on_call = tick
+    deadline = tb._now() + tb.CLEAR_TIME_LIMIT
+
+    assert tb._clear_tree(tree, deadline) is False
+
+    deleted = [f"f{i}.txt" for i in range(4) if not (tree / f"f{i}.txt").exists()]
+    assert len(deleted) == 1, f"到点即停: 恰好删一个文件, 实删 {deleted}"
+    assert tree.is_dir(), "残留留在树上"
+    assert all(fd.closed for fd in seam.fds), "安全阀解开递归时 fd 也必须关闭"
 
 
 def test_acquire_instance_root_survives_staging_clear_failure(tmp_path, monkeypatch):

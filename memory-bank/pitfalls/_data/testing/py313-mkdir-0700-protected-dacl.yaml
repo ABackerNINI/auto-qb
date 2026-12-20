@@ -30,8 +30,7 @@ fix: >-
   不预建目录、不改 ACL: 预建 pytest-of-<user> 拦不住 pytest-N 这层, 在 conftest 里改 ACL 是跟 pytest 的隐私默认对着干。
   清理方按「能删的删、删不掉的子树跳过且不因它中断」处理, 由下一次提权会话(commands run 常态路径)接管时删净,
   口径见计划 26-12-19-0719 D24; 人工清理用管理员 shell。创建方与回收方提权状态一致(同为提权或同为非提权)时不会残留。
-guard: null
-no_guard_reason: 「非提权会话只跳过该子树」的守阵随计划 26-12-19-0719 步骤 s7-fixed-dir 落地, 现无守阵。
+guard: "tests/unit/test_tmp_bootstrap.py::test_clear_tree_skips_unreadable_subtree_and_deletes_rest (路径分支: 读不进去的子树只跳过、同树其余照删; 随 s7-fixed-dir 落地) 与 tests/unit/test_tmp_bootstrap.py::test_clear_fd_posix_skips_unopenable_subtree_and_deletes_rest (POSIX fd 相对分支: 打不开的子树清只读位重试仍打不开就跳过; 随 s8-guard-docs 落地); 根因判别见 kb.pit show detached-child-killed-by-host-job"
 recurrence_log: []
 notes: >-
   pytest 起的子进程(worker)与父进程同令牌, 所以它不是 2026-12-19 那批残骸的直接原因, 主因见 kb.pit show detached-child-killed-by-host-job;

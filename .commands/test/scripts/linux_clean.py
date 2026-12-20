@@ -53,7 +53,7 @@ CONTAINER = linux_env.CONTAINER_NAME
 IMAGE_REPO = linux_env.IMAGE_REPO
 #: 测试态单根(容器内; 与 linux_ci.TESTS_ROOT 同一常量单点)
 TESTS_ROOT = linux_ci.TESTS_ROOT
-#: 一层 sweep 的 mtime 超龄阈值(linux_ci 单点, 守阵另有对齐 _tmp_bootstrap 的强钉)
+#: 一层 sweep 的 mtime 超龄阈值(linux_ci 单点, 守阵在 test_linux_ci.py 里有 12h 字面强钉)
 SWEEP_AGE_SECONDS = linux_ci.SWEEP_AGE_SECONDS
 
 #: PT 面 ban 名单(S5 纪律「PT 工具容器与镜像硬禁」; 宿主现状点名见本机 docker ps / 任务档案):

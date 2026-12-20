@@ -34,9 +34,9 @@ steps:
   evidence: '固定目录接管两批落地(5afb5c90 第一批 + 本笔第二批): HASH8 固定目录, 属主标记与三结局, 属主活着/改名被拒 rc=3, --aq-tmp-dir 形态校验与对账 UsageError, 判活保守+Windows 创建时间, 60 秒安全阀, 残留回收, 嵌套 spawn 用 .nested.single/.nested.xdist; 第二批加内核级接管锁 .目录名.lock(msvcrt/flock, 进程退出自动释放, 临界区零清空, 锁外清暂存与残骸, 等锁 5s 上限, 输家三结局全 rc=3); 守阵 test_tmp_bootstrap.py 111 passed, test_covgate_boot 18 passed, test_flaky_timing_guards 17, test_platform_tolerance_guards 5, test.pkg.scoped .commands/test 140, test.ascii 0 命中; 评审: 第一批 检 38/38 修 28 入池 0 轮 2, 第二批 检 19/19 修 12 入池 0 轮 2'
   updated: 2026-12-20 19:58
 - id: s8-guard-docs
-  state: open
-  evidence: ''
-  updated: 2026-12-19 22:08
+  state: done
+  evidence: POSIX fd 相对遍历落地；守阵 96 例；Windows 两个文件 165 passed、容器内 root 跑 test_tmp_bootstrap.py 132 passed；计划抬到 R14；坑档三份回写；容器清扫跳过符号链接并核 base 边界；评审 检 36/36 修 27 入池 0 轮 2。另注明一条观察：nobody 下 test_retry_after_readonly_clears_flag_and_retries_func 是既有红（s8 未动该用例与路径版辅助函数），范围外未改。
+  updated: 2026-12-21 07:04
 - id: s9-s6-review-findings
   state: done
   evidence: 's6 批次评审台账 F1-F12 逐条修完(两份 git 备份测试, 随提交 f1f6dcccc 入库); s5 的报告发现 T1、T2 直修: T1 真仓只读守阵改两道(tests/unit/conftest.py 写入口绊线 conftest 加载即装、落点在真仓 _data 之下当场报错并带用例名; 会话级快照层对生产 kb.find 的合法差异只告警, 跑前快照取在 conftest 加载时), T2 tags apply 补决策表点名 17 条持有者真实字节用例; D9 实现侧补评(只读评审员, 两面)发现 14 条 blocker 0 major 3 minor 8 nit 3, 引文机校全过, 全部修复: 三处写死的真仓条目数改按语料现算, 补外置库过期重建与复用、显式 misses_path 落盘、默认落点建 _data 三类用例, 覆盖值去首尾空白, Windows 盘符相对路径拒绝, 外置生效时零命中行与 stats 输出可见, 环境变量常量对账, 快照层与绊线红验加固; 三个测试文件与测试计划守卫全绿, 接口消费方与知识库守卫全绿(数字见 kb.baseline)'
@@ -200,5 +200,22 @@ events:
   step: ''
   from: ''
   to: '第二批(内核级原子锁)收批(批 5afb5c90f73b; r1 两面 14 条合并 1 次 → 13 条过检, blocker 0 / major 3 / minor 7 / nit 3, 修 10; r2 复评两面闭合 12 / 未闭合 2 / 新增 4(F14–F19), 全过检, 修 2 minor + 4 nit; 合计 检 19/19 修 12 入池 0 轮 2; 对照表: F1 POSIX 只 BlockingIOError 判被占; F2 pre_left 放锁后重清+WARN 提前; F3 pending 清空失败记入 left 并点名; F5 _INSTANCE_ROOT 恒真断言改真; F7 各 SystemExit 出口后断言锁已释放; F8 G7 预置同号残骸并断言 preclear 在 acquire 前; F9 假接缝 EIO 分支; F10 超时目录不存在分支; F11 预清空失败上报; F12 拿锁后重读活属主可区分; F15 pre_left 合并上报; F18 leftover clear 在放锁后断言; nit F4/F6/F13/F14/F16/F17/F19 顺手; 闸门预跑绿(test.full 全绿 99.55% 覆盖率; 中途两次守阵红已修: 裸 sleep 3 处改 wait_until/Event.wait, subprocess.run 缺 encoding/errors 补齐); 详单 review 台账 .review-cache/findings/5afb5c90f73b)'
+- time: 2026-12-20 21:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 's8-guard-docs 落地: POSIX fd 相对遍历 + 守阵 82 例 + 计划 R13 + 坑档回写 + 注释同步 + Linux testbed 验证(8002 passed, 本批用例全绿, 仅剩 3 条既有/环境红)'
+- time: 2026-12-21 07:04
+  command: kb.step
+  step: s8-guard-docs
+  from: open
+  to: done
+- time: 2026-12-21 07:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审收批(批 4601b7c0795c; r1 两面 21 条(F1-F21) + r2 复评三面 15 条(F22-F36), 36 条全部过引文校验与相关性裁决, blocker 1 / major 4 / minor 22 / nit 9; 合计 检 36/36, 修 27, 入池 0, 轮 2; 对照表: F1 假接缝依赖 os.fchmod 而 win32 Python 3.12 没有它 —— 修法 = 真函数表 getattr 容缺、setattr 用 raising=False、假 fchmod 退回路径 chmod; F2 只读目录(0o400 有 r 无 x)子项 stat EACCES 被静默跳过致整轮残留 —— 修法 = 核完身份后 fst 缺 S_IXUSR 先按 fd 清只读位再列目录, 子项 stat 遇 EACCES 清父目录位重试, 路径分支递归前同样先清位; F3 非目录条目打开可能撞 FIFO 阻塞 —— 修法 = 非目录打开加 O_NONBLOCK; F4 退路 chmod 会跟链 —— 修法 = 抽出 _chmod_at, 能力表允许先试 follow_symlinks=False, 否则重核不是链接再 dir_fd 相对 chmod 并注明残余窗口; F5 父目录 fd 打开缺 O_NOFOLLOW —— 修法 = 父目录打开也带 O_NOFOLLOW, 同步注释与假接缝断言; F6 §08.3 第 7 条仍写仅排障用 —— 修法 = 改为排障与套件内嵌套运行共用并清理同文档残留表述; F7 §08.4 幂等行写嵌套 pytest 复用实例根 —— 修法 = 改为 xdist worker 与继承 TMPDIR 的子进程复用实例根, 嵌套 pytest 用 --aq-tmp-dir 另指稳定目录; F8 tmpdir 坑档同根说法 —— 修法 = 与 F7 同口径; F9 py313 坑档 guard 为空且留 no_guard_reason —— 修法 = guard 填路径分支与 POSIX 分支两条用例并删 no_guard_reason; F13/F14 两道身份核对无守阵 —— 修法 = 假接缝加换目录与 rmdir 前换链接两个注入钩子, 补 stat 与 open 之间身份变化不进不删、rmdir 前换链接只摘链接两例;
+    F15 fd 分支重试与清位辅助函数无直调用例 —— 修法 = 补 helpers 契约用例; F16 scandir 失败重读无守阵 —— 修法 = 注入一次 EACCES, 断言清位后重读并删净; F17 重试打开断言只看次数 —— 修法 = 钉恰两次 open、失败原因 EACCES、清位落在两次之间; F18 fstat 与 scandir 与 close 调用形态未断言 —— 修法 = 补 fstat 按 fd、scandir 只收 fd、每个 fd 都有 close; F19 分支选择用例只验返回值 —— 修法 = 补不强制接缝的端到端用例, 按平台 spy 到对应分支; F20 假 fstat 按路径 lstat —— 修法 = _FakeFd 记打开时身份快照, fstat 返回快照; F22 容器清扫 rm -rf 顺着目录符号链接删到 base 之外 —— 修法 = 链接条目一律跳过、只删真实目录, 删前规范化路径核仍在 base 之下(核不了整段不删), test_linux_ci 补断言; F23 退路 chmod 的残余窗口 —— 按台账退路处置: chmod 前再 stat 与调用方判定时的 st 比身份, 对不上就放弃, 残余窗口记进计划 §07 风险表; F24 锁文件打开跟链接 —— 修法 = POSIX 打开带 O_NOFOLLOW, Windows 打开前 lstat 拒链接, 打开后 fstat 与打开前 lstat 核身份, 不符按锁文件打不开 rc=3; F25 owner 被换成链接会读树外内容 —— 修法 = 读前 lstat, 不是普通文件按读不动处理(属主活着), 不读内容; F26 可写探测探针跟链覆写 —— 修法 = O_CREAT 加 O_EXCL 独占创建、名尾带随机数, 名字已存在按不可写; F27 身份核对防不住 inode 号复用 —— 修法 = stat 与 open 之间加比 ctime, 自己清过权限位的重试路径不比 ctime; F28 §05 坑档守阵口径过期 —— 修法 = 改为两份已填 guard 点名; F32 失败项 stat 失败早退无守阵 —— 修法 = 契约用例补注入 stat EACCES 一段; F33 路径分支清位与递归先后未钉 —— 修法 = 清位与子项删除共记先后流水并断言先后;
+    F34 _chmod_at 只覆盖落退路一段 —— 修法 = 新增用例补四段(成功早退 / 抛 OSError 不落退路 / 能力表不含 chmod 直走 / 退路认出链接或身份对不上不 chmod); nit 顺手改: F10 §08.4 POSIX 分支例数与括号内用例名对齐, F11 §08.3 条号引用顺延改第 9 条并同步测试 docstring, F12 注释里过期的 hash8 字面量删去, F21 补 _clear_entry_fd 空名与父目录打不开、不存在名字的边界用例, F29 §08.4 补列路径分支缺 x 只读目录一例, F30 R13 记录的用例数更正为 91, F31 kb.bump 追加 R14 并抬 doc-updated, F35 契约用例建不出符号链接时只跳过链接两段, F36 随 F29 与 F30 一并改; 实测 = Windows test.one 两个文件 165 passed(test_tmp_bootstrap.py 132 + test_linux_ci.py 33), 容器内 root 跑 test_tmp_bootstrap.py 132 passed, nobody 131 passed / 1 failed 为既有红(test_retry_after_readonly_clears_flag_and_retries_func, r1 旧副本上同样红, 范围外未改), 清扫脚本容器内冒烟通过(死属主真目录删、活属主与无标记与符号链接条目跳过、base 外不动), 变异自检 9 个里 8 个被新守阵抓住、1 个等价(锁文件链接预检被打开后核身份兜住), kb.check L1 加 L2 零命中, test.ascii 0 新增, v.Nu strict 因本机无 java 未跑成; 闸门预跑绿(命中 11 条, 执行 19 条命令, 总耗时 409.0s, 略过 1 条); 收批 trailer: Review: 代码配置 · 1477 行 · blocker 1 · 修 27 · 入池 0 · 检 36/36 · 基 11d5d508fcbf · 派发 2 · 轮 2 · 复评后修 949 行 · 落后 0; 详单 review 台账 .review-cache/findings/4601b7c0795c)'
 hold: ''
-checksum: 28714ff0abeab6c7083d246972d6303927461d6390815b36276856ab4b484ae4
+checksum: 0204e46a2433358a72f1d9cec8803a1695ee41ed3142cb0bca39a5d999180e99
