@@ -8,9 +8,12 @@
 - test_default_install_dir_and_effective_data_dir      安装根/数据目录: 环境覆盖与 Windows/POSIX 默认
 - test_source_manifest_excludes_tests_and_is_stable    源清单仅收正式 .py(排除 test_*/__pycache__), digest 稳定且随内容变化
 - test_task_xml_logon_highest_restart_and_signature    任务 XML: 登录自启/最高权限/崩溃重启/防多实例/隐藏; 签名随参数变化且 XML 转义
-- test_interpreter_warning_flags_unstable_paths        解释器在 .venv/uv 目录时给出不稳定告警(F8, 兼容旧任务)
-- test_resolve_python_returns_bare_command             解释器解耦: 裸命令名 Windows pythonw.exe / POSIX python3, 不依赖 sys.executable
-- test_task_definition_command_has_no_clone_path       _task_definition command 为裸命令名, 不含 clone 路径/绝对路径
+- test_interpreter_warning_flags_unstable_paths        .venv/uv/python/uv/cache 易变路径告警; 受保护绝对路径不告警(F3)
+- test_interpreter_warning_flags_user_writable         当前用户可写目录下的解释器告警, 与易变路径告警叠加互不吞(F1)
+- test_task_python_returns_absolute_path               _task_python 返回 base_prefix 绝对路径(Windows pythonw/python.exe 回退, POSIX base_prefix/bin/python3 含版本化候选)
+- test_task_python_posix_prefers_base_prefix_bin        POSIX 优先 base_prefix/bin/python3(含版本化候选), 找不到才回退 sys.executable, 不取 clone venv(F2)
+- test_task_definition_command_is_absolute_base_prefix  _task_definition command 为 base_prefix 绝对路径, 不含 .venv/clone, XML <Command> 一致
+- test_task_python_windows_prefers_pythonw_not_venv_executable  _task_python Windows 取 base_prefix/pythonw.exe(回退 python.exe), 不等于 venv 的 sys.executable
 - test_payload_roundtrip_and_rejects_garbage           提权载荷 base64+JSON 往返; 非法/超长/未知 schema/action 全拒(F1/F2)
 - test_apply_install_validates_payload_paths           提权侧 apply 校验安装根/暂存目录/文件名, 越界一律 bad_payload
 - test_apply_install_hardens_acl_before_register       提权侧顺序: 部署 -> 加固 ACL -> 注册任务; ACL 失败即停手不注册
@@ -25,7 +28,7 @@
 - test_install_daemon_running_guard_stops_or_blocks    旧进程守卫: 有任务时先停止再升级; 停不掉则拒绝且不覆盖运行时
 - test_install_blocks_foreign_daemon_without_task      无任务承载的旧进程: 新装直接拒绝且不创建运行时
 - test_install_uac_declined_keeps_nothing_for_retry    UAC 取消: 不改动运行时, 重试可继续
-- test_install_elevated_uses_bare_python_command       提权子进程 args[0] 为裸命令名, 不含 clone 路径
+- test_install_elevated_uses_absolute_python_command   提权子进程 args[0] 为 base_prefix 绝对路径, 不含 .venv/clone
 - test_install_elevated_timeout_reports_and_not_registered  提权等待超时(124): 明确报错且不写 task_signature(F3)
 - test_install_task_query_failure_stops_install        计划任务查询失败: 报 task_query_failed 而不是当未注册(F6)
 - test_install_task_absent_after_register_raises       注册后复核仍缺失: 抛 task_register_failed 且标记签名留空(F3)
@@ -39,6 +42,7 @@
 - test_uninstall_task_query_failure_stops_uninstall    计划任务查询失败: 报错而不是跳过删任务留孤儿(F6)
 - test_uninstall_non_windows_skips_task                非 Windows 卸载: 跳过计划任务, 仍移除运行时
 - test_inspect_install_states                          inspect: 缺失/当前/过期/损坏/任务 present/unknown 与解释器字段
+- test_inspect_bare_command_matches_when_task_python_raises  inspect: 旧裸命令名在 _task_python 抛 InstallError 时仍判 matches=True(F4)
 - test_deploy_runtime_verify_failure_keeps_old         部署校验失败: 抛 copy_verify_failed 且旧运行时原样保留(F11)
 - test_deploy_runtime_rename_failure_rolls_back        rename 失败: 还原 backup, 旧运行时原样(F11)
 - test_deploy_runtime_backup_removal_tolerated         backup 删除失败: 部署成功, 残留 .runtime.old.*(F11)
@@ -115,6 +119,16 @@ import host_state  # noqa: E402
 from host_protocol import HostControlRequest  # noqa: E402
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
+
+
+def _assert_absolute_base_prefix_python(testcase, command):
+    """D13: 任务用解释器必须是 base_prefix 下的绝对路径、真实存在、不指向 clone venv。"""
+    command = str(command)
+    testcase.assertTrue(os.path.isabs(command), command)
+    testcase.assertTrue(Path(command).is_relative_to(Path(sys.base_prefix)), command)
+    testcase.assertTrue(os.path.isfile(command), command)
+    testcase.assertNotIn(".venv", command)
+    testcase.assertNotIn(str(SCRIPTS_DIR), command)
 
 
 def _run_cli_uninstall(root, data_dir):
@@ -427,7 +441,7 @@ class DefaultsAndManifestTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with mock.patch.object(hi, "_resolve_python", return_value=r"C:\Python\pythonw.exe"):
+            with mock.patch.object(hi, "_task_python", return_value=r"C:\Python\pythonw.exe"):
                 spec_a = hi._task_definition(root, root / "data")
                 spec_b = hi._task_definition(root, root / "other-data")
             self.assertNotEqual(spec_a["signature"], spec_b["signature"])
@@ -435,36 +449,161 @@ class DefaultsAndManifestTest(unittest.TestCase):
             self.assertTrue(spec_a["arguments"].startswith(hi.subprocess.list2cmdline([spec_a["script"]])))
 
     def test_interpreter_warning_flags_unstable_paths(self):
+        # F3: 易变路径 .venv / uv/python / uv/cache 全部告警(含 Windows 与 POSIX 形态)
         self.assertTrue(hi.interpreter_warning(r"C:\repo\.venv\Scripts\pythonw.exe"))
         self.assertTrue(hi.interpreter_warning("/home/u/.venv/bin/python3"))
-        self.assertTrue(hi.interpreter_warning(r"C:\Users\u\AppData\Roaming\uv\python\cpython-3.13\python.exe"))
+        self.assertIn("易被重建", hi.interpreter_warning(r"C:\Users\u\AppData\Roaming\uv\python\cpython-3.13\python.exe"))
+        self.assertIn("易被重建", hi.interpreter_warning(r"C:\Users\u\AppData\Roaming\uv\cache\python-3.13\python.exe"))
+        # 受保护的绝对路径不告警
         self.assertEqual(hi.interpreter_warning(r"C:\Program Files\Python313\pythonw.exe"), "")
         self.assertEqual(hi.interpreter_warning(""), "")
 
-    def test_resolve_python_returns_bare_command(self):
-        with mock.patch.object(hi, "IS_WINDOWS", True):
-            self.assertEqual(hi._resolve_python(), "pythonw.exe")
-        with mock.patch.object(hi, "IS_WINDOWS", False):
-            self.assertEqual(hi._resolve_python(), "python3")
-        for _windows in (True, False):
-            with mock.patch.object(hi, "IS_WINDOWS", _windows):
-                command = hi._resolve_python()
-            self.assertNotIn(os.sep, command)
-            self.assertNotIn("/", command)
-            self.assertNotIn(":", command)
-            self.assertNotIn(str(SCRIPTS_DIR), command)
+    def test_interpreter_warning_flags_user_writable(self):
+        # F1: 当前用户可写根(只读 env 比较, 不扫描目录)下的解释器告警; 受保护根不告警。
+        env = {
+            "LOCALAPPDATA": r"C:\Users\u\AppData\Local",
+            "APPDATA": r"C:\Users\u\AppData\Roaming",
+            "USERPROFILE": r"C:\Users\u",
+        }
+        writable = hi.interpreter_warning(
+            r"C:\Users\u\AppData\Local\Python\pythoncore-3.14\pythonw.exe", env
+        )
+        self.assertIn("当前用户可写", writable)
+        self.assertIn("HighestAvailable", writable)
+        self.assertIn("提权执行", writable)
+        self.assertEqual(
+            hi.interpreter_warning(r"C:\Program Files\Python313\pythonw.exe", env), ""
+        )
+        # 裸命令名无绝对路径, 不构成可写路径
+        self.assertEqual(hi.interpreter_warning("pythonw.exe", env), "")
+        # F1 与 F3 叠加: uv 路径既落在可写根又是易变路径, 两条告警并存、互不吞
+        both = hi.interpreter_warning(r"C:\Users\u\AppData\Roaming\uv\python\cpython-3.13\python.exe", env)
+        self.assertIn("易被重建", both)
+        self.assertIn("当前用户可写", both)
+        self.assertIn("HighestAvailable", both)
+        # 不扫描/枚举: 用户可写根变量为空时同样前缀路径不告警
+        self.assertEqual(
+            hi.interpreter_warning(r"C:\Users\u\AppData\Local\Python\pythonw.exe", {}), ""
+        )
+        # F8: HOME 变量 + POSIX 形态路径(用户可写根)也要命中; 显式 elevated_task=True 才输出提权告警
+        posix_env = {"HOME": "/home/u"}
+        posix_writable = hi.interpreter_warning(
+            "/home/u/.local/bin/python3", posix_env, elevated_task=True
+        )
+        self.assertIn("当前用户可写", posix_writable)
+        self.assertIn("HighestAvailable", posix_writable)
+        # 受保护的 /usr/bin/python3 不落在 HOME 根下, 不告警
+        self.assertEqual(
+            hi.interpreter_warning("/usr/bin/python3", posix_env, elevated_task=True), ""
+        )
 
-    def test_task_definition_command_has_no_clone_path(self):
+    def test_task_python_returns_absolute_path(self):
+        with mock.patch.object(hi, "IS_WINDOWS", True):
+            command = hi._task_python()
+        _assert_absolute_base_prefix_python(self, command)
+        # POSIX 优先 base_prefix/bin/python3, 校验绝对路径与 is_file
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            command = hi._task_python()
+        self.assertTrue(os.path.isabs(command))
+        self.assertTrue(os.path.isfile(command))
+
+    def test_task_python_posix_prefers_base_prefix_bin(self):
+        # F2: POSIX 优先 base_prefix/bin/python3(含版本化候选), sys.executable 指向 clone venv 也不取;
+        # 全部找不到时才回退 sys.executable。
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "base"
+            bindir = base / "bin"
+            bindir.mkdir(parents=True)
+            venv_executable = str(Path(tmp) / ".venv" / "bin" / "python3")
+
+            # 版本化候选 pythonX.Y(如 python3.14)优先命中
+            versioned = bindir / f"python{sys.version_info.major}.{sys.version_info.minor}"
+            versioned.write_bytes(b"")
+            with mock.patch.object(hi.sys, "base_prefix", str(base)), \
+                    mock.patch.object(hi.sys, "executable", venv_executable), \
+                    mock.patch.object(hi, "IS_WINDOWS", False):
+                command = hi._task_python()
+            self.assertEqual(command, str(versioned))
+            self.assertNotEqual(command, venv_executable)
+
+            # 无版本化时取 pythonX(major=3 即 python3), 再退 python3
+            versioned.unlink()
+            major = bindir / f"python{sys.version_info.major}"
+            major.write_bytes(b"")
+            with mock.patch.object(hi.sys, "base_prefix", str(base)), \
+                    mock.patch.object(hi.sys, "executable", venv_executable), \
+                    mock.patch.object(hi, "IS_WINDOWS", False):
+                self.assertEqual(hi._task_python(), str(major))
+            major.unlink()
+            plain = bindir / "python3"
+            plain.write_bytes(b"")
+            with mock.patch.object(hi.sys, "base_prefix", str(base)), \
+                    mock.patch.object(hi.sys, "executable", venv_executable), \
+                    mock.patch.object(hi, "IS_WINDOWS", False):
+                self.assertEqual(hi._task_python(), str(plain))
+
+            # bin 下全无候选: 回退 sys.executable 绝对路径(此处造一个真实存在的文件)
+            plain.unlink()
+            fallback = Path(tmp) / "fallback-python3"
+            fallback.write_bytes(b"")
+            with mock.patch.object(hi.sys, "base_prefix", str(base)), \
+                    mock.patch.object(hi.sys, "executable", str(fallback)), \
+                    mock.patch.object(hi, "IS_WINDOWS", False):
+                command = hi._task_python()
+            self.assertEqual(command, str(fallback))
+
+            # F7: bin 下全无候选且 sys.executable 指向不存在文件 -> 明确抛 interpreter_missing
+            missing = Path(tmp) / "gone-python3"
+            with mock.patch.object(hi.sys, "base_prefix", str(base)), \
+                    mock.patch.object(hi.sys, "executable", str(missing)), \
+                    mock.patch.object(hi, "IS_WINDOWS", False):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._task_python()
+            self.assertEqual(ctx.exception.code, "interpreter_missing")
+
+    def test_task_definition_command_is_absolute_base_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with mock.patch.object(hi, "IS_WINDOWS", True):
                 spec = hi._task_definition(root, root / "data")
-            self.assertEqual(spec["command"], "pythonw.exe")
-            self.assertNotIn(str(SCRIPTS_DIR), str(spec["command"]))
-            self.assertNotIn(os.sep, str(spec["command"]))
-            self.assertNotIn("/", str(spec["command"]))
+            command = str(spec["command"])
+            _assert_absolute_base_prefix_python(self, command)
             self.assertEqual(spec["working_dir"], str(hi.runtime_dir(root)))
-            self.assertIn("<Command>pythonw.exe</Command>", hi.build_task_xml(spec))
+            xml = hi.build_task_xml(spec)
+            expected_command_xml = hi.xml_escape(hi.subprocess.list2cmdline([command]))
+            self.assertIn(f"<Command>{expected_command_xml}</Command>", xml)
+
+    def test_task_python_windows_prefers_pythonw_not_venv_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "base"
+            base.mkdir()
+            (base / "pythonw.exe").write_bytes(b"")
+            # 模拟从 clone venv 运行: sys.executable 指向 .venv, base_prefix 指向系统 Python
+            venv_executable = str(Path(tmp) / ".venv" / "Scripts" / "python.exe")
+            with mock.patch.object(hi.sys, "base_prefix", str(base)), \
+                    mock.patch.object(hi.sys, "executable", venv_executable), \
+                    mock.patch.object(hi, "IS_WINDOWS", True):
+                command = hi._task_python()
+            self.assertEqual(command, str(base / "pythonw.exe"))
+            self.assertNotEqual(command, venv_executable)
+
+            # 无 pythonw.exe 时回退 python.exe, 仍不等于 venv 的 sys.executable
+            (base / "pythonw.exe").unlink()
+            (base / "python.exe").write_bytes(b"")
+            with mock.patch.object(hi.sys, "base_prefix", str(base)), \
+                    mock.patch.object(hi.sys, "executable", venv_executable), \
+                    mock.patch.object(hi, "IS_WINDOWS", True):
+                command = hi._task_python()
+            self.assertEqual(command, str(base / "python.exe"))
+            self.assertNotEqual(command, venv_executable)
+
+            # 两者都不存在: 明确 interpreter_missing
+            (base / "python.exe").unlink()
+            with mock.patch.object(hi.sys, "base_prefix", str(base)), \
+                    mock.patch.object(hi, "IS_WINDOWS", True):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._task_python()
+            self.assertEqual(ctx.exception.code, "interpreter_missing")
 
 
 class InstallFlowTest(InstallFlowBase):
@@ -561,7 +700,7 @@ class InstallFlowTest(InstallFlowBase):
     def test_install_task_signature_change_reregisters(self):
         self.install()
         self.xmls.clear()
-        with mock.patch.object(hi, "_resolve_python", return_value=r"C:\other\pythonw.exe"):
+        with mock.patch.object(hi, "_task_python", return_value=r"C:\other\pythonw.exe"):
             result = self.install()
         self.assertFalse(result["runtime_changed"])
         self.assertTrue(result["task_changed"])
@@ -671,7 +810,7 @@ class InstallFlowTest(InstallFlowBase):
         self.assertIn("<RunLevel>HighestAvailable</RunLevel>", payload["xml"])
         self.assertTrue(host_state.is_within_root(str(self.root), payload["staged_dir"]))
 
-    def test_install_elevated_uses_bare_python_command(self):
+    def test_install_elevated_uses_absolute_python_command(self):
         self.elevated = False
         seen: list[list[str]] = []
         real_main = hi.main
@@ -685,9 +824,7 @@ class InstallFlowTest(InstallFlowBase):
         with mock.patch.object(hi, "_run_elevated", side_effect=_spy):
             self.install()
         self.assertEqual(len(seen), 1)
-        self.assertEqual(seen[0][0], "pythonw.exe")
-        self.assertNotIn(str(SCRIPTS_DIR), seen[0][0])
-        self.assertNotIn(os.sep, seen[0][0])
+        _assert_absolute_base_prefix_python(self, seen[0][0])
 
     def test_install_elevated_timeout_reports_and_not_registered(self):
         self.elevated = False
@@ -734,6 +871,23 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(self.start_calls, 0)
         self.assertTrue(hi.runtime_dir(self.root).is_dir())
         self.assertEqual(self.marker()["task_signature"], "")
+
+    def test_install_posix_home_python_no_elevation_warning(self):
+        # F6: POSIX 计划任务被跳过(task_skipped), HOME/pyenv 下解释器不得误报 HighestAvailable 提权;
+        # 只有易变路径告警可保留, 且 env 必须真正传入才能参与用户可写判定。
+        with mock.patch.object(hi, "IS_WINDOWS", False), \
+                mock.patch.object(hi, "_task_python", return_value="/home/u/.local/bin/python3"), \
+                mock.patch.dict(self.env, {"HOME": "/home/u"}):
+            result = self.install()
+        self.assertTrue(result["task_skipped"])
+        warning = result["interpreter_warning"]
+        self.assertNotIn("HighestAvailable", warning)
+        self.assertNotIn("提权执行", warning)
+        self.assertNotIn("当前用户可写", warning)
+        # 同一路径在真实提权任务面(elevated_task=True)下仍会告警, 证明门禁而非判定逻辑被关掉
+        self.assertIn("当前用户可写", hi.interpreter_warning(
+            "/home/u/.local/bin/python3", {"HOME": "/home/u"}, elevated_task=True
+        ))
 
     def test_install_lock_timeout_maps_error(self):
         with mock.patch.object(hi.host_state, "FileLock", _FailingLock):
@@ -925,11 +1079,10 @@ class InspectTest(InstallFlowBase):
         self.assertEqual(current["version"], hi.RUNTIME_VERSION)
         self.assertEqual(current["task_state"], "present")
         self.assertTrue(current["task_current"])
-        self.assertEqual(current["task_command"], hi._resolve_python())
-        # 裸命令名靠 PATH 解析, task_python_exists 的 cwd 相对文件检查不再代表可用性
+        self.assertEqual(current["task_command"], hi._task_python())
+        _assert_absolute_base_prefix_python(self, current["task_command"])
+        self.assertTrue(current["task_python_exists"])
         self.assertTrue(current["task_python_matches"])
-        self.assertNotIn(os.sep, current["task_command"])
-        self.assertNotIn("/", current["task_command"])
 
         self.bump_source()
         outdated = self.inspect()
@@ -949,6 +1102,18 @@ class InspectTest(InstallFlowBase):
         info = self.inspect()
         self.assertFalse(info["task_python_exists"])
         self.assertFalse(info["task_python_matches"])
+
+    def test_inspect_bare_command_matches_when_task_python_raises(self):
+        # F4: 旧任务裸命令名靠 PATH; 即使 _task_python() 抛 InstallError(绝对路径侧不可用),
+        # 裸名匹配这一侧仍须独立判 task_python_matches=True, 不连累旧任务。
+        self.install()
+        marker = self.marker()
+        marker["task"]["command"] = hi._resolve_python()  # Windows 桩下为 "pythonw.exe"
+        hi.host_state.atomic_write_json(hi.version_path(self.root), marker)
+        with mock.patch.object(hi, "_task_python", side_effect=hi.InstallError("interpreter_missing", "gone")):
+            info = self.inspect()
+        self.assertEqual(info["task_command"], hi._resolve_python())
+        self.assertTrue(info["task_python_matches"])
 
     def test_inspect_corrupt_runtime(self):
         hi.runtime_dir(self.root).mkdir(parents=True)
@@ -1699,19 +1864,43 @@ class CliTest(InstallFlowBase):
 
     def test_cli_install_start_failure_warn(self):
         self.start_result = False
-        rc, out = self.run_capture(cli.cmd_install, str(self.root))
+        # 本用例只验「启动失败」告警; 把解释器钉到受保护路径, 避免本机 base_prefix 落在
+        # uv/python + 用户可写根时 F1/F3 产生与启动失败无关的 [WARN](见独立告警用例)。
+        with mock.patch.object(hi, "_task_python", return_value=r"C:\Program Files\Python313\pythonw.exe"):
+            rc, out = self.run_capture(cli.cmd_install, str(self.root))
         self.assertEqual(rc, 0, out)
         self.assertIn("daemon=offline", out)
         self.assertIn("[WARN] 计划任务已就绪但立即启动失败", out)
         self.assertNotIn("计划任务解释器位于易被重建/清理的路径", out)
+        self.assertNotIn("当前用户可写", out)
 
         # 无变更且未尝试启动时不得谎报「启动失败」(非 Windows 降级即无启动尝试)
-        with mock.patch.object(hi, "IS_WINDOWS", False):
+        with mock.patch.object(hi, "_task_python", return_value=r"C:\Program Files\Python313\pythonw.exe"), \
+                mock.patch.object(hi, "IS_WINDOWS", False):
             rc, out = self.run_capture(cli.cmd_install, str(self.root))
         self.assertEqual(rc, 0, out)
         self.assertIn("daemon=offline", out)
         self.assertNotIn("立即启动失败", out)
         self.assertIn("本次未尝试启动", out)
+
+    def test_cli_install_user_writable_interpreter_warn(self):
+        # F9: 正向集成 —— 用户可写/uv 解释器从 install() 的 interpreter_warning 一路输出到 CLI [WARN]
+        local = r"C:\Users\u\AppData\Local"
+        writable_python = local + r"\uv\python\cpython-3.13\pythonw.exe"
+        # install() 侧: env 注入 LOCALAPPDATA, 断言结果中告警非空且含「当前用户可写」
+        with mock.patch.object(hi, "_task_python", return_value=writable_python), \
+                mock.patch.dict(self.env, {"LOCALAPPDATA": local}):
+            result = self.install()
+        self.assertIn("当前用户可写", result["interpreter_warning"])
+        self.assertIn("HighestAvailable", result["interpreter_warning"])
+        self.assertIn("易被重建", result["interpreter_warning"])
+        # cmd_install 侧: os.environ 注入 HOME/LOCALAPPDATA, stdout 必须含 [WARN] 与「当前用户可写」
+        with mock.patch.object(hi, "_task_python", return_value=writable_python), \
+                mock.patch.dict(os.environ, {"LOCALAPPDATA": local}, clear=False):
+            rc, out = self.run_capture(cli.cmd_install, str(self.root))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("[WARN]", out)
+        self.assertIn("当前用户可写", out)
 
     def test_cli_status_hints_missing_task_interpreter(self):
         info = {

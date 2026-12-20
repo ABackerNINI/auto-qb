@@ -7,9 +7,9 @@
 <title>宿主转发 daemon 自包含改造计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="host-daemon-self-contained">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-20-2132">
-<meta name="doc-updated" content="26-12-20-2232">
+<meta name="doc-updated" content="26-12-21-0515">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-20-2132-host-daemon-self-contained.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-20-2055-bug-sync-daemon-forward-bootstrap-deadlock.html">
 <style>
@@ -76,7 +76,7 @@
 <h1>宿主转发 daemon 自包含改造计划</h1>
 <p class="lede">本篇只回答：宿主转发 daemon 如何在「不改协议语义 / 作业模型 / 权限」的前提下做到自包含——解释器与项目 clone 解耦、每个安装自带卸载、版本单一权威，并让 sync 在 daemon 故障时仍能自举。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-20-2132 · <b>doc-updated</b> 26-12-20-2232 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-20-2132 · <b>doc-updated</b> 26-12-21-0515 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-20 会话 grilling（4 轮逐项拍板 D1–D10）；事实由三路只读子代理取证；issue 26-12-20-2055 为触发背景
 </div>
 

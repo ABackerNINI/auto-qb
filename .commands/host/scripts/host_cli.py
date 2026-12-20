@@ -142,8 +142,8 @@ def _print_install_info(info: dict) -> None:
         f"source_version={source_version} runtime={state} task={task_state}"
     )
     if info.get("installed") and info.get("task_state") == "present":
-        # F8: 只报 task_current=False 无从下手, 先说明最可能的两个真实原因并给重装指引
-        # 裸命令名(pythonw.exe/python3)靠 PATH 解析, 不做文件存在性判断, 避免误报「解释器已不存在」
+        # 兼容旧任务裸命令名(pythonw.exe/python3)靠 PATH 解析, 跳过存在性判断; 新任务为绝对路径。
+        # 只报 task_current=False 无从下手, 先说明最可能的两个真实原因并给重装指引
         task_command = str(info.get("task_command") or "")
         bare_command = bool(task_command) and os.path.basename(task_command) == task_command
         if not bare_command and info.get("task_python_exists") is False:

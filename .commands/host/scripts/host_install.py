@@ -34,8 +34,11 @@
    错误), 后者一律报 task_query_failed, 不静默当 absent, 免得卸载留下孤儿任务、安装反复重注册。
  - 提权等待超时(F3): 超时即 TerminateProcess 结束提权子进程, 且注册后一律用 _task_state()
    复核真实结果, 版本标识只在复核通过后写 task_signature。
- - 解释器稳定面(F8): 计划任务使用裸命令名(pythonw.exe/python3)靠 PATH 解析, 不固化 clone 路径;
-   interpreter_warning 仅为兼容已装旧任务的绝对路径(.venv/uv)告警; status 展示侧对裸名跳过存在性判断。
+ - 解释器固化面(D13): 计划任务使用 base_prefix 下系统 Python 的绝对路径(Windows pythonw.exe,
+   回退 python.exe; POSIX base_prefix/bin/python3 含版本化候选, 找不到时才回退 sys.executable),
+   不依赖 PATH、不指向 clone venv(Windows/POSIX 一致); interpreter_warning 对旧任务 .venv/
+   uv/python/uv/cache 绝对路径及当前用户可写解释器分别告警(二者可叠加, 互不吞); 用户可写告警
+   仅提示不阻断安装(HighestAvailable 任务仍保留); status 展示侧对旧任务裸命令名跳过存在性判断。
  - 非 Windows: 仍可复制运行时与写版本标识, 计划任务/进程检查/ACL 加固降级跳过并在结果中标明。
  - 卸载自包含(期二 D6/D7/D8): 安装根自带 host_cli.py + host_install.py 且结构可识别时, 卸载优先
    委托「该安装目录那份代码」清理它自己的任务/运行时/数据 —— 子进程执行 runtime/host_cli.py
@@ -118,7 +121,8 @@ _TASK_NOT_FOUND_MARKERS = (
     "找不到",
     "不存在",
 )
-# 解释器落在这些位置时, .venv 重建 / uv 清理后任务会静默失败(F8)
+# 易变解释器路径(F3): 落在 .venv / uv 管理目录的解释器会在 venv 重建或 uv 升级/清理后失效,
+# 令计划任务静默失败 —— 这几处标记对所有任务(新任务固化 base_prefix 也可能落在 uv 下)都告警。
 _UNSTABLE_INTERPRETER_MARKERS = (
     os.sep + ".venv" + os.sep,
     "/.venv/",
@@ -127,6 +131,9 @@ _UNSTABLE_INTERPRETER_MARKERS = (
     os.sep + "uv" + os.sep + "cache" + os.sep,
     "/uv/cache/",
 )
+# 当前用户可写根(F1): 只做路径包含判断, 不扫描/枚举目录内容。解释器落在这些根下时,
+# 以 <RunLevel>HighestAvailable</RunLevel> 运行的计划任务可被同用户非提权进程替换解释器而提权。
+_USER_WRITABLE_ENV = ("LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOME")
 _ERROR_CANCELLED = 1223
 _WAIT_TIMEOUT = 0x00000102
 
@@ -515,11 +522,48 @@ def _current_user() -> str:
 
 
 def _resolve_python() -> str:
-    """计划任务 XML(及提权 apply 子进程)用裸命令名, 靠系统 PATH 解析, 不固化 clone 解释器路径。
+    """兼容旧任务/展示: 返回裸命令名(Windows pythonw.exe / POSIX python3)。
 
-    委托卸载不走这里: 它有独立的可信解释器入口 _delegate_python(), 详见该函数说明。
+    D13 后新任务与提权子进程一律走 _task_python() 的 base_prefix 绝对路径, 不再依赖 PATH;
+    本函数仅留给 inspect_install 展示侧识别旧任务记录的裸命令名, 不用于新任务或提权子进程。
+    委托卸载另有独立的可信解释器入口 _delegate_python(), 详见该函数说明。
     """
     return "pythonw.exe" if IS_WINDOWS else "python3"
+
+
+def _task_python() -> str:
+    """新任务/提权子进程固化的解释器: base_prefix 下系统 Python 的绝对路径。
+
+    Windows 优先 pythonw.exe(无控制台, 适合守护进程), 不存在则回退 python.exe;
+    POSIX 优先 base_prefix/bin 下 python3(含 python3.X.Y / python3.X 版本化候选), 仅当
+    这些都找不到时才回退 sys.executable 的绝对路径。两条分支都不取 clone venv 的解释器,
+    都不存在抛 InstallError("interpreter_missing", ...)。
+    """
+    base = Path(sys.base_prefix)
+    if IS_WINDOWS:
+        pythonw = base / "pythonw.exe"
+        if pythonw.is_file():
+            return str(pythonw)
+        python = base / "python.exe"
+        if python.is_file():
+            return str(python)
+        raise InstallError(
+            "interpreter_missing",
+            f"base_prefix 下找不到系统 Python(pythonw.exe/python.exe): {base}",
+        )
+    bindir = base / "bin"
+    version = sys.version_info
+    names = dict.fromkeys(
+        (f"python{version.major}.{version.minor}", f"python{version.major}", "python3")
+    )  # 去重且保序(major=3 时后两项相同)
+    for name in names:
+        candidate = bindir / name
+        if candidate.is_file():
+            return str(candidate)
+    exe = Path(os.path.abspath(os.fspath(sys.executable)))
+    if not exe.is_file():
+        raise InstallError("interpreter_missing", f"base_prefix/bin 与 sys.executable 下都找不到系统 Python: {base}")
+    return str(exe)
 
 
 def _delegate_python() -> str:
@@ -536,22 +580,62 @@ def _delegate_python() -> str:
     return exe
 
 
-def interpreter_warning(python_exe) -> str:
-    """兼容旧任务: 只有固化为绝对路径且落在 .venv/uv 时才告警; 新裸命令名靠 PATH, 无路径可判定。"""
+def _in_current_user_writable_dir(text: str, environ) -> bool:
+    """F1: 仅做路径包含判断 —— 解释器绝对前缀是否落在当前用户可写根下。
+
+    只读 env 里的用户目录变量做 normcase + 前缀比较; 绝不扫描/枚举 %LOCALAPPDATA% 等目录内容。
+    裸命令名(无绝对路径)不构成可写路径, 直接返回 False。
+    """
+    # 本函数同时归一化 / 与 \, 需兼容 Windows 上传入 POSIX 形态路径(ntpath.isabs('/home/u')==False);
+    # 只要求以分隔符开头或带盘符, 裸命令名(如 pythonw.exe)仍不构成可写路径。
+    if not text or not (os.path.isabs(text) or text[:1] in ("/", "\\")):
+        return False
+    normalized = os.path.normcase(os.path.normpath(text.replace("\\", os.sep).replace("/", os.sep)))
+    for key in _USER_WRITABLE_ENV:
+        root = str(environ.get(key, "") or "").strip()
+        if not root:
+            continue
+        root_norm = os.path.normcase(os.path.normpath(root.replace("\\", os.sep).replace("/", os.sep)))
+        if root_norm and (normalized == root_norm or normalized.startswith(root_norm + os.sep)):
+            return True
+    return False
+
+
+def interpreter_warning(python_exe, environ=None, *, elevated_task=IS_WINDOWS) -> str:
+    """旧任务 + D13 新任务共用的安装期告警(只告警、不阻断安装)。
+
+    两类告警彼此叠加、互不吞掉:
+     - 易变路径(.venv / uv/python / uv/cache): 重建或升级清理后任务静默失败(F3);
+     - 当前用户可写目录下的解释器 + HighestAvailable 任务: 同用户替换解释器可提权执行(F1)。
+    environ 缺省取 os.environ, 便于测试注入, 不改变 host_cli:233 对返回值的 [WARN] 输出。
+    elevated_task 表示是否真的存在 HighestAvailable 提权任务面(F6): 缺省按平台 IS_WINDOWS;
+    POSIX 或计划任务被跳过(task_skipped)时由 install() 显式传 False, 此时只保留易变路径告警,
+    绝不输出提权告警, 避免 HOME/pyenv 下的解释器被误报为提权风险。
+    """
     text = str(python_exe or "")
     if not text:
         return ""
+    env = os.environ if environ is None else environ
     normalized = text.replace("\\", os.sep).replace("/", os.sep)
+    parts: list[str] = []
     for marker in _UNSTABLE_INTERPRETER_MARKERS:
         probe = marker.replace("\\", os.sep).replace("/", os.sep)
         if probe.lower() in normalized.lower():
-            return f"计划任务解释器位于易被重建/清理的路径: {text}; .venv 重建或该 Python 被移除后任务会静默失败"
-    return ""
+            parts.append(f"计划任务解释器位于易被重建/清理的路径: {text}; .venv 重建或 uv 清理该 Python 后任务会静默失败")
+            break
+    # F6: 只有真的存在 HighestAvailable 提权任务面时才输出该告警; POSIX/task_skipped 时
+    # elevated_task=False, 仅保留上面的易变路径告警, 不误报提权风险。
+    if elevated_task and _in_current_user_writable_dir(text, env):
+        parts.append(
+            f"解释器位于当前用户可写目录且计划任务以 HighestAvailable 运行，"
+            f"同用户替换解释器可获得提权执行；建议改装受保护 Python 或降低任务权限: {text}"
+        )
+    return " | ".join(parts)
 
 
 def _task_definition(root: Path, data_dir: Path) -> dict:
     runtime = runtime_dir(root)
-    python_exe = _resolve_python()
+    python_exe = _task_python()
     script = str(runtime / "host_daemon.py")
     user = _current_user()
     arguments = subprocess.list2cmdline([script, "--data-dir", str(data_dir)])
@@ -1320,7 +1404,7 @@ def _run_elevated_apply(payload: dict) -> dict:
     if not IS_WINDOWS:
         return _apply_inprocess(payload)
     token = encode_payload(payload)
-    args = [_resolve_python(), str(Path(__file__).resolve()), ELEVATED_APPLY_FLAG, token]
+    args = [_task_python(), str(Path(__file__).resolve()), ELEVATED_APPLY_FLAG, token]
     rc, out = _run_elevated(args)
     if rc == _ERROR_CANCELLED:
         raise InstallError("uac_declined", "UAC 提权被取消, 未做任何改动; 可重新执行 `commands run host.install`")
@@ -1467,7 +1551,7 @@ def install(install_root=None, *, source_dir=None, environ=None, force: bool = F
     lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
     try:
         with lock.locked():
-            return _install_locked(root, data_dir, source_manifest, source_version, force=force)
+            return _install_locked(root, data_dir, source_manifest, source_version, environ=env, force=force)
     except host_state.StateError as exc:
         if getattr(exc, "code", None) == "lock_timeout":
             raise InstallError("lock_timeout", f"另一个安装/卸载进程正在操作 {root}: {exc}") from exc
@@ -1475,7 +1559,8 @@ def install(install_root=None, *, source_dir=None, environ=None, force: bool = F
 
 
 def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_version: tuple,
-                    *, force: bool) -> dict:
+                    *, environ=None, force: bool) -> dict:
+    env = os.environ if environ is None else environ
     marker = read_version_marker(root)
     runtime = runtime_dir(root)
     previous_version = None
@@ -1600,7 +1685,11 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
         "daemon_start_attempted": attempted,
         "daemon_started": started,
         "daemon_running": running,
-        "interpreter_warning": interpreter_warning(spec["command"]),
+        # F6: 提权告警按真实任务面门禁; POSIX/task_skipped 时 elevated_task=False, 只留易变路径告警。
+        # env 一并传入, 让测试注入的用户目录变量(LOCALAPPDATA/HOME 等)参与用户可写判定。
+        "interpreter_warning": interpreter_warning(
+            spec["command"], env, elevated_task=not task_skipped
+        ),
         "source_digest": source_manifest["digest"],
         "runtime_backup_residual": residuals,
     }
@@ -1862,10 +1951,14 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
                 if isinstance(command, str) and command:
                     result["task_command"] = command
                     result["task_python_exists"] = Path(command).is_file()
+                    # F4: 裸命令名(旧任务靠 PATH)与 base_prefix 绝对路径(D13 新任务)分开求值,
+                    # 任一侧命中即为匹配; _task_python() 抛 InstallError 时旧裸名仍须判 True。
+                    bare_match = os.path.normcase(command) == os.path.normcase(_resolve_python())
                     try:
-                        result["task_python_matches"] = os.path.normcase(command) == os.path.normcase(_resolve_python())
-                    except OSError:
-                        result["task_python_matches"] = False
+                        absolute_match = os.path.normcase(command) == os.path.normcase(_task_python())
+                    except (OSError, InstallError):
+                        absolute_match = False
+                    result["task_python_matches"] = bool(bare_match or absolute_match)
                 try:
                     expected = _task_definition(root, data_dir)["signature"]
                 except Exception:  # noqa: BLE001

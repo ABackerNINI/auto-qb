@@ -1,0 +1,20 @@
+key: host-daemon-elevated-writable-interpreter
+topic: host-daemon-elevated-writable-interpreter
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-0449-bug-host-daemon-elevated-writable-interpreter.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 04:49
+events:
+- time: 2026-12-21 04:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '新 issue 保持独立 Open: 仅按 topic 与 D13 专题关联, 不纳入该计划的机器认领链'
+hold: ''
+checksum: cd85de846afeca5db4deed0749171b21b70ba29ec201cf41d49f97afa2a3c293

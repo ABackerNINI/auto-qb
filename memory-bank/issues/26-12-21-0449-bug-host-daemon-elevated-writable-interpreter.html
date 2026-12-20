@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>宿主 daemon 最高权限任务使用用户可写解释器残余提权面 · bug · 计划外问题</title>
+<meta name="issue-slug" content="host-daemon-elevated-writable-interpreter">
+<meta name="issue-stamp" content="26-12-21-0449">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="host-daemon-self-contained">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-21-0449-host-daemon-elevated-writable-interpreter.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="宿主 daemon 最高权限任务使用用户可写解释器残余提权面">
+<meta name="issue-summary" content="D13 保留 base_prefix 绝对路径与 HighestAvailable；base_prefix 位于用户可写目录时，同用户进程替换解释器可在下次登录获得提权执行。安装期已加告警，残余风险待排期。">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>宿主 daemon 最高权限任务使用用户可写解释器残余提权面</h1>
+<p class="lede">D13 保留 base_prefix 绝对路径与 HighestAvailable；base_prefix 位于用户可写目录时，同用户进程替换解释器可在下次登录获得提权执行。安装期已加告警，残余风险待排期。</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-21-0449-bug-host-daemon-elevated-writable-interpreter</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:49</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在 D13「固化 base_prefix 解释器绝对路径」的提交前评审中，安全面第 1 条发现（F1）指出：<code>_task_python()</code> 把计划任务与提权子进程的解释器固化成 <code>sys.base_prefix</code> 下的 <code>pythonw.exe/python.exe</code>，而任务 XML 仍以 <code>&lt;RunLevel&gt;HighestAvailable&lt;/RunLevel&gt;</code> 运行。当 <code>base_prefix</code> 落在用户可写目录（如 uv 管理的 Python、每用户安装）时，同用户的非提权进程可替换该 exe，在下次登录时获得提权执行。</p>
+  <p>用户已拍板：本次保留 D13 的 base_prefix 绝对路径与 HighestAvailable 权限，不做 Authenticode 校验、不拒绝用户可写根，改为安装期明确告警 + 残余风险入池。安装期告警已随本次修复落地，但提权面本身仍在，故单独建档待排期。</p>
+  <p>来源与性质：代码评审发现 + 本机取证证实路径条件成立；与平台相关面为 Windows 计划任务 + 用户可写 Python 安装（%APPDATA%\\uv\\python、%LOCALAPPDATA%\\Python）。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（评审 F1 与本机 base_prefix 路径），不转述；附取证时间。</p>
+<pre><code># ① 评审 F1 原文（批次 e48024a6fa26 / r1，取证 2026-12-21 04:49）
+F1 .commands/host/scripts/host_install.py:533 [minor] 新任务与提权子进程把执行解释器固化到
+sys.base_prefix(pythonw.exe/python.exe); 在 uv 管理或每用户安装的 Python 下该路径位于用户可写目录
+(如 %APPDATA%\uv\python), 而以 &lt;RunLevel&gt;HighestAvailable&lt;/RunLevel&gt; 运行的计划任务会执行它,
+同用户非提权进程替换该 exe 即可在下次登录获得提权执行; 本次又删除 uv/python、uv/cache 的易变路径
+告警, 恰好掩盖这一风险路径。
+修法: 注册 HighestAvailable 任务/提权前校验解释器位于受保护目录(非当前用户可写)或校验其签名/哈希,
+对 uv/AppData 等用户可写路径保留告警或拒绝注册; 若守护进程无需管理员权限则去掉 HighestAvailable 以消除提面。
+
+# ② 本机 base_prefix 路径（取证 2026-12-21 04:49，均在用户可写根 USERPROFILE=C:\Users\11059 之下）
+系统 python : base_prefix = C:\Users\11059\AppData\Local\Python\pythoncore-3.14-64 （即 %LOCALAPPDATA%\Python）
+venv  python : base_prefix = C:\Users\11059\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none （即 %APPDATA%\uv\python）
+           executable   = C:\Users\11059\Desktop\Projects\workbuddy\auto-qb-wb-clone1\.venv\Scripts\python.exe
+→ 两个 base_prefix 都落在当前用户可写目录，且 _task_python() 固化的正是该目录下的 pythonw.exe/python.exe。
+
+# ③ 安装期告警样例（修复后实跑 test_cli_install 输出，取证 2026-12-21 04:49）
+[WARN] 计划任务解释器位于易被重建/清理的路径: C:\Users\11059\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\pythonw.exe; .venv 重建或 uv 清理该 Python 后任务会静默失败 | 解释器位于当前用户可写目录且计划任务以 HighestAvailable 运行，同用户替换解释器可获得提权执行；建议改装受保护 Python 或降低任务权限: ...pythonw.exe
+→ 告警已落地，但不阻断安装、不消除提权面（用户拍板保留）。</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>Windows 上以 uv 管理 Python 或每用户安装 Python 运行 <code>host.install</code>，<code>sys.base_prefix</code> 落在当前用户可写根（<code>%LOCALAPPDATA%</code> / <code>%APPDATA%</code> / <code>%USERPROFILE%</code> / <code>HOME</code>）之下；计划任务以 <code>HighestAvailable</code> 登录触发。本机两个 Python 的 base_prefix 均满足该条件（见 §02）。</td></tr>
+    <tr><td>影响范围</td><td>宿主转发计划任务 <code>CommandsHostForward</code> 及其提权 apply 子进程所用的解释器；同用户任意非提权进程一旦可写该解释器文件，即可在下次登录由最高权限任务加载执行。与具体站点/数据量无关，取决于 Python 安装位置是否在用户可写目录。</td></tr>
+    <tr><td>严重度</td><td>中：需要本机已有同用户非提权代码执行能力作为前提（非远程直达），但一旦满足即为本地提权；当前仅安装期告警，未做防护。用户已接受残余风险并排期。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词 + 当时行号（取证时间 2026-12-21 04:49）；代码会漂移，靠符号与 grep 重定位。</p>
+  <ul>
+    <li><code>.commands/host/scripts/host_install.py:534</code>（取证 2026-12-21 04:49）· <code>_task_python()</code>：固化 base_prefix 下 <code>pythonw.exe/python.exe</code>（POSIX 走 base_prefix/bin/python3，找不到才回退 sys.executable）· grep <code>_task_python</code> / <code>base_prefix</code>。</li>
+    <li><code>.commands/host/scripts/host_install.py:673</code>（取证 2026-12-21 04:49）· <code>build_task_xml()</code> 中 <code>&lt;RunLevel&gt;HighestAvailable&lt;/RunLevel&gt;</code>：提权运行级别 · grep <code>RunLevel</code>。</li>
+    <li><code>.commands/host/scripts/host_install.py:583</code>（取证 2026-12-21 04:49）· <code>_in_current_user_writable_dir()</code> + <code>:602</code> <code>interpreter_warning()</code>：安装期用户可写 + 易变路径告警（仅告警不阻断）· grep <code>_USER_WRITABLE_ENV</code> / <code>当前用户可写</code>。</li>
+    <li><code>.commands/host/scripts/host_cli.py:233</code>（取证 2026-12-21 04:49）· <code>cmd_install()</code> 把 <code>interpreter_warning</code> 以 <code>[WARN]</code> 输出 · grep <code>interpreter_warning</code>。</li>
+  </ul>
+  <p class="hint">行号只是当时（2026-12-21 04:49）的加速项，代码漂移后靠符号名与 grep 重定位。</p>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">有明确方向才写；本件方向已定，属用户拍板接受的设计取舍。</p>
+  <div class="callout">根因是设计取舍而非缺陷回退：D13 为消除「系统 PATH 无 Python 导致计划任务 ERROR_FILE_NOT_FOUND、daemon 装后 offline」，改为固化 base_prefix 绝对路径；该路径在 uv/每用户安装下天然位于用户可写目录，与 HighestAvailable 组合形成残余提权面。已排除：不做 Authenticode 签名校验、不拒绝用户可写根（用户拍板）；已加安装期告警但不消除面。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；本件只登记方向，不在本单实施。</p>
+  <ul>
+    <li>方案 A（消面彻底）：注册 HighestAvailable 任务前校验解释器位于受保护目录（非当前用户可写，如 <code>%ProgramFiles%</code>）；不满足则拒绝注册并提示改装受保护 Python。代价：uv/每用户安装场景无法直接安装，需用户另装系统级 Python。</li>
+    <li>方案 B（降权消面）：若守护进程无需管理员权限，去掉 <code>HighestAvailable</code> 改为当前用户普通权限运行，同用户替换解释器不再提权。代价：需复核守护进程是否依赖管理员权限（ACL 加固/写任务等提权步骤是否仍成立），改动面较大。</li>
+    <li>方案 C（执行前校验）：提权侧 apply 或任务启动前校验解释器签名/哈希。代价：用户拍板本次不做 Authenticode，且需可信基线，成本高。</li>
+  </ul>
+  <p class="todo">认领后先复验锚点（确认现象仍在），再在 A/B 之间定夺；当前维持安装期告警 + 残余风险开放。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-21 04:49 — 入池，状态 <strong>Open</strong>（计划外，未修；残余风险待排期）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-21-0449-bug-host-daemon-elevated-writable-interpreter.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

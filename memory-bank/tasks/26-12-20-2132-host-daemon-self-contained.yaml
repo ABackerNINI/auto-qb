@@ -2,13 +2,13 @@ key: host-daemon-self-contained
 topic: host-daemon-self-contained
 plan: memory-bank/plans/26-12-20-2132-plan-host-daemon-self-contained.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: baseline
-  state: open
-  evidence: ''
-  updated: 2026-12-20 21:32
+  state: done
+  evidence: '只读复验确认 issue 26-12-20-2055 痛点仍在: sync 挂 host=true 走 daemon 转发, daemon 缺失/损坏/版本落后时无法自举; 定位写冲突热点为 host_install.py/host_cli.py/test_host_install.py 与 commands 引擎转发判定; 未改生产文件'
+  updated: 2026-12-21 04:23
 - id: uninstall-selfcontained
   state: done
   evidence: '委托卸载自包含落地: 每安装自带 runtime/host_cli.py + host_install.py, 约定根定位不扫描公共目录/零旧名; 升级旧卸旧新装新, 同版本幂等不委托; 递归自防 + digest 校验 + 降级守卫前置 + 子进程落地复核 + 裸命令仅留计划任务; 残留告警不再静默。评审 r3 收批 12 条引文全过, 修 11/入池 1(非原子升级 issue 0108), 检 12/12; 118 passed/1 skipped + 全量 host 314 passed/6 skipped/16 subtests + 守卫 9 passed'
@@ -26,9 +26,9 @@ steps:
   evidence: 按用户拍板去掉 sync 的 host=true, daemon 故障时 sync 本地直跑自举; 配置守卫断言 host 全集 16 条且 sync 不在其中, 引擎级用例钉 cmd_run 不转发; 评审 2 条 minor 引文全过并已修, 检 2/2/自查 18 行; test_engine 64 passed, scoped 334 passed/6 subtests, 全量复核全绿(见 kb.baseline); 关联 issue 26-12-20-2055 已机器级联 Done
   updated: 2026-12-21 02:30
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-20 21:32
+  state: done
+  evidence: 'D13 真机验收通过: base_prefix 绝对路径计划任务+pipe/daemon online; host=true 的 test.one 经 daemon 转发成功, 作业 JSON cwd/root 均当前 clone 且 rc=0/status=done; 全量复核全绿(见 kb.baseline); 评审修 8/入池 1/检 9/9/轮 2, blocker 清零; 用户拍板保留的残余提权面已入池 issue 26-12-21-0449。'
+  updated: 2026-12-21 05:15
 events:
 - time: 2026-12-20 21:34
   command: kb.wrap
@@ -121,5 +121,36 @@ events:
   step: ''
   from: ''
   to: 'sync-bootstrap 评审收批: r1 两面(正确性/安全)检 2 条引文全 PASS, 修 2/入池 0/检 2/2/轮 1/自查 18 行。发现×修复对照: F1(正确性 minor, issue HTML:88 封面标未修而 §07 写实际修法)→kicker 改已修、§07 去待收口、kb.step 机器级联 issue 到 Done、测试数字回填; F2(正确性 minor, test_engine.py:948 只抽 2 条 host=true 样本)→改为显式钉住 16 条全集排序比对且 sync 不在其中。另修全量红: 文件头新增 2 行致退役 id 白名单行号偏移, tests/unit/test_commands_engine.py:361 第二段改 range(768,777)。测试行为: test_engine 64 passed, scoped 334 passed/6 subtests, 全量复核全绿(见 kb.baseline)。'
+- time: 2026-12-21 04:23
+  command: kb.step
+  step: baseline
+  from: open
+  to: done
+- time: 2026-12-21 04:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '方向变更(D13, 用户拍板): verify 真机自检发现 D12 裸 pythonw.exe 在 Task Scheduler 精简环境无法解析——系统 PATH 无 Python, 计划任务 CommandsHostForward 上次结果 0x80070002(ERROR_FILE_NOT_FOUND), 安装后 pipe 由 online 变 offline。改为安装时固化 sys.base_prefix 下解释器绝对路径(Windows pythonw.exe/python.exe), 不依赖 PATH、不指向 clone venv、不自带运行时、不做 Authenticode。代价: Python 安装路径变动后需重装 daemon。'
+- time: 2026-12-21 04:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'D13 落地: 新增 _task_python() 从 sys.base_prefix 取 pythonw.exe/python.exe 绝对路径, _task_definition 与 _run_elevated_apply 改用它; _resolve_python 保留旧任务展示兼容; 不稳定解释器标记仅保留 .venv; host_cli 注释同步; test_host_install 新增/改写绝对路径相关用例。真机 host.status 显示 pipe=online、daemon=online、protocol=1、runtime_version=1.0.0, 计划任务命令指向 base_prefix 下 pythonw.exe。改动文件: .commands/host/scripts/host_install.py, .commands/host/scripts/host_cli.py, .commands/host/scripts/test_host_install.py'
+- time: 2026-12-21 05:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'D13 评审收批: r1 正确性+安全两面检 4 条引文全 PASS, 修 4; r2 正确性+安全+测试缺口三面检 5 条引文全 PASS, 修 4/入池 1。全批 修 8/入池 1/检 9/9/轮 2/复评后修 458 行。发现×修复对照: F1 安全 minor 基线解释器用户可写+HighestAvailable → 安装期加非阻断用户可写告警并建 issue 26-12-21-0449, 残余风险按用户拍板接受; F2 正确性 minor POSIX 取 sys.executable 矛盾 → 改从 sys.base_prefix/bin 推导候选, 找不到才回退; F3 正确性 minor uv 路径告警被删 → 恢复 uv/python+uv/cache 易变告警并与用户可写告警叠加; F4 正确性 minor inspect 集合求值连累旧裸名 → 裸名与绝对路径分开求值取或; F5 安全 r2 minor 攻击路径未变 → 裁决 issue/接受风险, 不闭合; F6 正确性 r2 minor POSIX 无提权任务却告警 → interpreter_warning 加 elevated_task 门禁, install 传 not task_skipped; F7 测试缺口 r2 minor POSIX interpreter_missing 无用例 → 补双缺失负向用例; F8 测试缺口 r2 minor HOME/POSIX 路径未测 → 补 HOME 与 /usr/bin/python3 对照; F9 测试缺口 r2 minor 告警正向链路无用例 → 补 install 结果到 CLI WARN 的集成用例。测试行为: 定向 104 passed/1 skipped + cli 21 passed; 全量复核全绿(见 kb.baseline)。真机: host.install 更新 runtime/注册任务并输出已知风险 WARN; host.status pipe=online daemon=online protocol=1 runtime=current; 未设 bypass 跑 test.one 经 daemon 转发, 作业 6ETY-F64S 的 cwd/root 均为当前 clone、rc=0、status=done,
+    证明作业仍回当前 clone 用自身 commands.cmd/venv 执行。Review: 代码配置 · 574 行 · blocker 0 · 修 8 · 入池 1 · 检 9/9 · 基 8efae9b08be7 · 派发 2 · 轮 2 · 复评后修 458 行 · 落后 不可核实'
+- time: 2026-12-21 05:15
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 05:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '提交前 trailer 重取: HTML 转义修复后闸门实算由 574 行变 580 行, 基哈希由 8efae9b08be7 变 271a9200bf20, 复评后修复行数由 458 变 464; 发现处置不变(修 8/入池 1/检 9/9/轮 2), 提交信息按重取后的 Review 整行写入'
 hold: ''
-checksum: 29bbfbd7ed91a72008fee2ff71aed53783ae864307969661acf25c20d1b9e75b
+checksum: fc89edc1cb0646a174b773dfcb7cf4ac3de51889b6d273278300346351d2a203
