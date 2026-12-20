@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>State 分片存储与脏跟踪改造计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="backend-state-shard-store">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-20-2343">
+<meta name="doc-updated" content="26-12-20-2343">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-20-2343-backend-state-shard-store.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-09-22-1912-backend-state-periodic-flush-plan.html, memory-bank/issues/26-10-06-0028-refactor-state-keys-unbounded-growth.html, memory-bank/issues/26-09-21-1347-bug-state-load-corrupt-silent-reset.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: backend-state-shard-store</div>
+<h1>State 分片存储与脏跟踪改造计划</h1>
+<p class="lede">本篇只回答：如何在不改业务语义的前提下，把单文件 state.json 拆成按所有者分组的分片文件，用显式读写 API + 脏跟踪把每次落盘的写入量降到只写脏片，同时保证迁移可自愈、崩溃不留跨片混合态。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-20-2343 · <b>doc-updated</b> 26-12-20-2343 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-20 会话两轮 grilling（边界 Q1–Q5、机制 Q1–Q6，全部按推荐拍板）；事实由三路只读子代理取证；真实实例 Z:\R\state.json 现场解剖
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><strong>目标</strong>：落盘字节数与本轮脏分片数量成正比，不再与 state 总体积成正比；外部模块只通过统一 API 读写，不知道文件如何组织、保存位置与落盘流程；提供强制 flush 与危险动作前的落盘屏障。</p>
+<p><strong>做到什么算成</strong>：①普通周期 flush 只写脏片；②真实实例迁移前后逐键一致；③崩溃注入后旧 manifest 自愈、不留混合态；④既有测试全绿并补齐守阵；⑤写放大实测对比与真机三条路径（迁移 / 优雅退出 / 强制 flush）通过。</p>
+<p><strong>设计底线（不可变）</strong>：</p>
+<ul>
+  <li><span class="good">守住</span> 单一写线程（黄金法则 5）：只有主循环线程改状态结构与落盘，不引入锁与后台写线程。</li>
+  <li><span class="good">守住</span> 内存态是真相：热重载不重读磁盘；键的剪枝 / 上限 / 日期窗语义一律不动（范围守恒）。</li>
+  <li><span class="good">守住</span> 不新增应用配置键：无开关，这是原地升级（D5）；新增的是模块私有常量，不走 <code>validate_config</code>。</li>
+  <li><span class="bad">消除</span> 每次 flush 重写整份 222 KB 文件；消除外部持有可写 state 引用造成的隐式写入。</li>
+</ul>
+<p class="aside">版本权威按代码 <code>CURRENT_VERSIONS["state"] = 5</code>（<code>infra/versioning.py:29</code>）；架构文档中的 v3 已漂移，不采信。超前版本 fail-fast，不按损坏处理；<code>OSError</code> 不吞。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>事实</th><th>证据（取证时点，代码漂移后按符号重定位）</th><th>后果</th></tr>
+  <tr>
+    <td>单文件全量重写</td>
+    <td>真实实例 <code>Z:\R\state.json</code> 222,819 B、11 个顶层键；<code>StateService.save()</code>（<code>core/state.py:278</code>）走 <code>atomic_write</code>（<code>infra/utils_paths.py:76</code>：tmp + fsync + os.replace + 可选 .bak）。历史写放大量级已在 26-09-22 计划中量化（见 doc-see，不复抄数字）。</td>
+    <td>周期 flush 与状态体积线性相关；state 越大，无变更也整份重写。</td>
+  </tr>
+  <tr>
+    <td>体积集中在少数增长键</td>
+    <td>取证：<code>rule_traces</code> 73,146 B / 300 条，<code>relocate</code> 42,977 B，<code>exec_history</code> 18,967 B / 138 条，<code>auto_categories</code> 10,336 B / 183 条——前四约占 65%；其余为 <code>recheck_fails</code>、<code>speed_limit_curve</code>（按日累加）与空键。</td>
+    <td>冷热差异明显，适合按所有者 / 生命周期分组，而不是一键一片。</td>
+  </tr>
+  <tr>
+    <td>写点分散且无脏跟踪</td>
+    <td><code>core/state.py:343</code> 明确「刻意不埋写点」；调用方持有 <code>ctx.state.data</code> 活字典就地 <code>setdefault</code>/<code>pop</code>（<code>ops_mod</code>、<code>ops_skip</code>、<code>relocate_mod</code>、<code>torrents/store.py</code> 的 <code>TransitionalSkipCounts</code> 等）；<code>_reload_state</code>（<code>qbmanager.py:438</code>）整体换对象并重 bind。</td>
+    <td>历史计划因此否决过「在写点插标记」；本次改走显式 API 才使脏跟踪可靠。</td>
+  </tr>
+  <tr>
+    <td>既有可靠性语义必须继承</td>
+    <td>损坏回退 <code>.bak</code> + <code>pending_recovery_write</code>（<code>state.py:134-178, 304</code>）；Windows <code>os.replace</code> 瞬时 WinError 5/32 的 5×50ms 退避；启动期写被 reload 丢弃的坑档。</td>
+    <td>分片后替换点变多，回退、退避与绑定语义要逐条迁移，不能重写。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>五条主线，全部落在状态持久化面与其调用点：</p>
+<table>
+  <tr><th>主线</th><th>做法</th><th>拍板</th></tr>
+  <tr><td><strong>独立存储模块</strong></td><td>新增 <code>core/state_store.py</code> 承载分片拓扑、manifest、generation、脏标记、原子写与恢复；<code>StateService</code> 作为对外唯一门面委托它，外部只见 API。</td><td>用户原始需求 · D1</td></tr>
+  <tr><td><strong>分片 + manifest 提交</strong></td><td>5 片按「所有者 + 生命周期」分组；不可变命名 <code>&lt;shard&gt;.v&lt;gen&gt;.json</code>；先写脏片，最后原子替换 <code>manifest.json</code>，旧 manifest 指向旧片，崩溃不留混合态；孤儿片启动清理。</td><td>D2 · D7 · D9</td></tr>
+  <tr><td><strong>显式 API</strong></td><td>对外 <code>get</code>/<code>set</code>/<code>pop</code>/<code>mutate(shard, fn)</code>；热键读走只读视图 / 专用访问器，避免深拷贝 73 KB 的 <code>rule_traces</code>；<code>bind_*</code> 共享对象保留身份但把写入口包一层 <code>mark_dirty</code>；守阵禁止外部可写引用。</td><td>D1 · D6</td></tr>
+  <tr><td><strong>flush 正交化</strong></td><td><code>maybe_flush(now, interval)</code>（脏片 + 守间隔）、<code>flush_dirty(ignore_interval=False)</code>（显式只写脏片）、<code>flush_all()</code>（全量 + fsync，优雅退出 / 人工）、<code>barrier(shard)</code>（危险动作前落盘）。「非脏 + 破间隔」= no-op，不为它重写全量。</td><td>D4 · D10</td></tr>
+  <tr><td><strong>一次性迁移</strong></td><td>启动时读存量单文件、复用 <code>_migrate_state_dict</code> 的 v1→v5 链、拆分落盘；旧文件改名 <code>state.json.pre-shard</code> 只读留档；不双写、不做配置开关，回退走备份。</td><td>D3 · D5 · D8</td></tr>
+</table>
+<h3>落点分期</h3>
+<ol>
+  <li><strong>期一 · 存储地基</strong>：<code>store-module</code> + <code>migration-recovery</code>——分片 / manifest / 版本 / 损坏回退 / 一次性迁移先站稳。</li>
+  <li><strong>期二 · 调用面迁移</strong>：<code>api-migration</code>——显式 API 覆盖全部写点，绑定对象与热重载语义不回退。</li>
+  <li><strong>期三 · 语义与验收</strong>：<code>flush-semantics</code> + <code>acceptance</code>——屏障钉在危险动作，写放大实测、全量守阵与真机自检。</li>
+</ol>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>机器步骤挂伴随 task <code>backend-state-shard-store</code>（<code>tasks/26-12-20-2343-backend-state-shard-store.yaml</code>）：</p>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th><th>分期</th></tr>
+  <tr><td><code>baseline</code></td><td>按符号重定位 §02 全部锚点，复验真实文件解剖与「无既有分片设计」结论。</td><td>锚点逐条复现或标注已消失；数字留在取证处，正文只引用。</td><td>期一</td></tr>
+  <tr><td><code>store-module</code></td><td>实现 <code>ShardedStateStore</code>：5 片映射、manifest（schema_version / generation / 每片指纹）、不可变分片命名、每片 <code>.bak</code>、原子替换退避、孤儿 tmp 清理、逐片损坏隔离。</td><td>单测覆盖 load / 版本门闩 / 逐片回退 / manifest 回退与重建 / 孤儿清理；单一写线程假设不破。</td><td>期一</td></tr>
+  <tr><td><code>api-migration</code></td><td>显式 API 落地，迁移全部写点（约 15 个文件）：<code>rules</code>、<code>checking_meta</code>、<code>ops_*</code>、<code>relocate_*</code>、<code>speed_curve</code>、<code>fuse</code>、<code>torrents/store</code>；<code>bind_*</code> 共享对象包脏标记；热重载重建绑定。</td><td>守阵禁止外部持有可写引用；热重载保留运行期状态；无绕过 API 的裸写。</td><td>期二</td></tr>
+  <tr><td><code>migration-recovery</code></td><td>存量单文件一次性拆分、旧文件改名留档；<code>state_file</code> 显式配置路径下派生 <code>&lt;state_file&gt;.d/</code>，不加配置键。</td><td>真实实例迁移前后逐键对拍一致；迁移中途崩溃注入后旧 manifest 自愈；旧版本文件不被改写。</td><td>期一</td></tr>
+  <tr><td><code>flush-semantics</code></td><td>四个 flush 面接线：<code>maybe_flush</code> 保持周期语义；优雅退出 <code>flush_all()</code>；<code>skip_check_backup</code> 写入后删 .torrent 前、<code>relocate</code> 阶段切换执行外部 qB 动作前调用 <code>barrier</code>。</td><td>非脏 + 破间隔为 no-op；屏障两处的落盘时序有测试钉住；危险动作不因周期未到而丢凭据。</td><td>期三</td></tr>
+  <tr><td><code>acceptance</code></td><td>全量测试 + 新守阵 + 写放大实测（flush 次数与字节数对比）+ 真机自检三路径；数字只进基线切片。</td><td>全绿（见 kb.baseline）；真机迁移 / 优雅退出 / 强制 flush 三条路径通过；无计划外改动。</td><td>期三</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p><strong>无开放项</strong>：两轮 grilling 已把设计树走完，结论全部落在 §06。若后续出现回退需求，才重新评估「双写旧文件一段时间」这一备选（与 D3 冲突，需另行拍板）。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>迁移到显式 API：外部模块通过统一读写接口访问，接受改写调用点；脏状态在模块内部维护。</td><td>2026-12-20</td></tr>
+  <tr><td>D2</td><td>跨分片原子性：不可变分片名 + manifest generation，先写脏片、最后原子替换 manifest；孤儿片启动清理。</td><td>2026-12-20</td></tr>
+  <tr><td>D3</td><td>一次性自动迁移，旧文件改名只读留档，不双写；回退走备份。</td><td>2026-12-20</td></tr>
+  <tr><td>D4</td><td>flush 按三个维度拆开；第一轮「强制 flush」问题由第二轮 D10 定稿。</td><td>2026-12-20</td></tr>
+  <tr><td>D5</td><td>不做配置开关：这是原地升级，默认对所有实例生效。</td><td>2026-12-20</td></tr>
+  <tr><td>D6</td><td>读走只读视图 / 专用访问器，写统一走 <code>mutate(shard, fn)</code>；绑定对象包脏标记；守阵禁可写引用。</td><td>2026-12-20</td></tr>
+  <tr><td>D7</td><td>5 片按「所有者 + 生命周期」分组：<code>rules</code> / <code>relocate</code> / <code>torrents</code> / <code>curve</code> / <code>misc</code>；空键不单独开片。</td><td>2026-12-20</td></tr>
+  <tr><td>D8</td><td><code>schema_version</code> 只在 manifest 保留权威；每片独立 <code>.bak</code>，坏片隔离回退；manifest 坏先退 <code>.bak</code> 再扫描重建。</td><td>2026-12-20</td></tr>
+  <tr><td>D9</td><td>分片目录 <code>&lt;state_file&gt;.d/</code> 与 state_file 同级，旧文件改名 <code>state.json.pre-shard</code>；不新增配置键。</td><td>2026-12-20</td></tr>
+  <tr><td>D10</td><td>四 flush 面：<code>maybe_flush</code> / <code>flush_dirty(ignore_interval)</code> / <code>flush_all()</code> / <code>barrier(shard)</code>；非脏 + 破间隔 = no-op；屏障钉在删种前的 <code>skip_check_backup</code> 与 <code>relocate</code> 阶段切换。</td><td>2026-12-20</td></tr>
+  <tr><td>D11</td><td>验收门槛：逐键对拍 + 崩溃注入 + 写放大实测 + 全量测试与新守阵 + 真机三路径自检。</td><td>2026-12-20</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>触发条件</th><th>处置</th></tr>
+  <tr><td>迁移中途崩溃，部分片已落盘</td><td>不可变分片命名 + manifest 最后替换：旧 manifest 仍指向完整旧片；启动清理孤儿片，不拼接半套新状态。</td></tr>
+  <tr><td>单片内容损坏 / 撕裂</td><td>只退该片 <code>.bak</code>，其余片不受牵连；manifest 损坏先退 <code>manifest.bak</code>，再按严格版本门闩扫描重建。</td></tr>
+  <tr><td>Windows 上 <code>os.replace</code> 遇并发读（WinError 5/32）</td><td>复用 <code>atomic_write</code> 的 5×50ms 退避，读侧同步重试；两处共享同一常量；读失败不等于损坏、更不等于空表。</td></tr>
+  <tr><td>外部残留可变引用，绕过 API 就地改</td><td>只读视图 + 守阵测试强制；发现漏迁的写点立即改走 <code>mutate</code>，评审逐文件核。</td></tr>
+  <tr><td>热重载后绑定对象失效或状态被丢弃</td><td>按坑档重建 <code>bind_*</code> 派生容器、load 先于 <code>start_all</code>、接管时显式落盘；既有守阵保持全绿。</td></tr>
+  <tr><td>状态键版本漂移</td><td>只认代码 <code>CURRENT_VERSIONS["state"]=5</code> 与既有迁移链；不按文档旧版本写迁移逻辑；超前版本 fail-fast。</td></tr>
+  <tr><td>Windows 强杀跳过 <code>finally</code></td><td>不依赖优雅退出唯一路径：周期 flush + 危险动作 <code>barrier</code> 兜底；强杀场景用既有 sim wrapper 验证。</td></tr>
+  <tr><td>空键 / 极小键造成碎片</td><td>按 D7 归并进 <code>misc</code>，不为 2 字节的空键开分片。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-20-2343</span> 初版：两轮 grilling 共 11 项拍板（全部按推荐通过）+ 三路只读取证 + 真实实例解剖；机器步骤挂伴随 task <code>backend-state-shard-store</code>。</li>
+</ul>
+
+</div>
+</body>
+</html>

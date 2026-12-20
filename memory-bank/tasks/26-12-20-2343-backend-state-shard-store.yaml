@@ -1,0 +1,39 @@
+key: backend-state-shard-store
+topic: backend-state-shard-store
+plan: memory-bank/plans/26-12-20-2343-plan-backend-state-shard-store.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: baseline
+  state: open
+  evidence: ''
+  updated: 2026-12-20 23:43
+- id: store-module
+  state: open
+  evidence: ''
+  updated: 2026-12-20 23:43
+- id: api-migration
+  state: open
+  evidence: ''
+  updated: 2026-12-20 23:43
+- id: migration-recovery
+  state: open
+  evidence: ''
+  updated: 2026-12-20 23:43
+- id: flush-semantics
+  state: open
+  evidence: ''
+  updated: 2026-12-20 23:43
+- id: acceptance
+  state: open
+  evidence: ''
+  updated: 2026-12-20 23:43
+events:
+- time: 2026-12-20 23:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 两轮 grilling 11 项拍板，建 state 分片存储与脏跟踪改造计划及 6 步伴随 task
+hold: ''
+checksum: 78e0c63d38f77ee16938a9f14f6adbbeb502a977caba7dc3daf39063305fa7d5
