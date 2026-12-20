@@ -3,18 +3,38 @@ topic: sync-agent-skills-msys-python-misread
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0427-bug-sync-agent-skills-msys-python-misread.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:27
+  state: done
+  evidence: '2026-12-21 05:15 复验: 正斜杠 //?/D:/ 归一恒不等, 根因确认'
+  updated: 2026-12-21 05:47
 events:
 - time: 2026-12-21 04:42
   command: kb.wrap
   step: ''
   from: ''
   to: '入池: MSYS 版 python 下 readlink 返回正斜杠形态, 26 个联接被误判摘除且重建失败; 已用 venv 解释器恢复; 见报告 26-12-21-0435 §2.8'
+- time: 2026-12-21 05:47
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 05:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 MSYS Python 正斜杠路径误判: 归一/mklink 参数统一反斜杠, 重建改为换名替换失败保旧链接; 补 3 例守阵并回写 issue'
+- time: 2026-12-21 06:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 正确性面 r1 发现 F1(minor, 加固类) tests/unit/test_sync_agent_skills_config.py 失败注入只覆盖 create_junction 阶段, 未覆盖 _replace_junction 换名失败后旧链接从 backup 还原 -> 补 test_main_restores_old_junction_when_final_rename_fails, 断言旧链接还原、无临时/备份残留、rc 非零; 引文 PASS, 自查闭合增量 23 行; 发现×修复对照: F1(行253, 恢复分支缺测)→新增用例·定向守阵全绿; 修 1/入池 0/检 1/1/轮 1'
+- time: 2026-12-21 06:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 自查闭合追加(累计 59 行): test.full 首轮 3 红全因新增坑档使真仓语料 856→857, 同步 test_kb_pit_find.py / test_kb_pit_index.py 硬编码语料数与函数名; 重跑两文件定向全绿; 无新增 reviewer 发现, blocker 0; 修 1/入池 0/检 1/1/轮 1'
 hold: ''
-checksum: 16964364dabaef53e90b9808b3aa1ebbef33676ae965ba2c4e0870f174b9bc7e
+checksum: e5024df9308a58d9749dc30866e949dfcf916064caf534f0d69035981710212e

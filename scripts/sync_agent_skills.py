@@ -39,6 +39,9 @@ S9, 点前缀目录 `.config/` 防被 skill 遍历/链接当成 skill): 配置�
   一并清理 —— 链接层始终与源目录同步, 两者都是默认行为 (--prune 仅留兼容)。
 * 只动本脚本建的链接: 挂载目录里同名真实目录一律保留, 不把用户自己的目录当失效
   链接删掉。
+* 路径形态不依赖解释器: MSYS2 版 Python 的 `str(Path)`/`os.readlink` 会给出正斜杠
+  形态 (`//?/D:/...`), 归一与 mklink 参数都先统一成反斜杠; 重建走「先建新链接再换名
+  替换」, 失败时旧链接留在原位, 不再出现 26 个联接被摘光且不能自愈的失败态。
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ import os
 import stat
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -62,6 +66,10 @@ SYNC_CONFIG = SKILL_SOURCE / ".config" / "sync.toml"
 # 逐条动机注释单点在 sync.toml, 这里不重复。
 DEFAULT_EXCLUDED = ("autoclaw-design-capability", )
 DEFAULT_LINK_TARGETS = (".codebuddy/skills", )
+
+# 重建期的临时链接前缀: 点前缀名永远不会与 skill 同名 (list_source_skills 跳过点前缀),
+# 因此残留也不会被 stale 清理误认成用户自建链接。
+TEMP_LINK_PREFIX = ".sync-tmp-"
 
 
 def _default_targets() -> list[Path]:
@@ -173,8 +181,13 @@ def _normalized_target(path: Path | str) -> str:
     Windows 上 mklink 建的 junction 经 os.readlink 读回是 `\\\\?\\C:\\...` 形态, 与
     脚本算出的 `C:\\...` 直接字符串比较会恒不等 —— 正确链接也会被当作指向别处反复
     重建。UNC 形态 `\\\\?\\UNC\\host\\share` 还原成 `\\\\host\\share`。
+
+    MSYS2 版 Python 即使 `sys.platform == "win32"`、`Path` 是 `WindowsPath`, `str()`
+    与 `os.readlink()` 仍给正斜杠形态 (`//?/D:/...`) —— 先把 `/` 换成 `\\` 再判前缀,
+    否则 `ntpath.normpath` 会产出 `\\\\?\\d:\\...`, 与 `d:\\...` 恒不等, 正确链接全被
+    摘掉。反斜杠形态输入不受影响。
     """
-    text = str(path)
+    text = str(path).replace("/", "\\")
     unc_prefix = "\\\\?\\UNC\\"
     long_prefix = "\\\\?\\"
     if text.startswith(unc_prefix):
@@ -208,6 +221,16 @@ def junction_matches(link: Path, target: Path) -> bool:
     return actual is not None and _normalized_target(actual) == _normalized_target(target)
 
 
+def _windows_arg(path: Path | str) -> str:
+    """路径转 cmd 能吃的反斜杠形态, 供 `cmd /c mklink /J` 使用。
+
+    MSYS2 版 Python 的 `str(Path)` 输出 `D:/x/y`, 直接交给 cmd 会被 `/x` 当成命令行
+    开关 (`无效开关 - "Users"`), 全部重建失败。只换斜杠、不加引号: mklink 守阵按
+    6 元命令形态放行, 多包一层引号反而被判越界。
+    """
+    return str(path).replace("/", "\\")
+
+
 def create_junction(link: Path, target: Path) -> bool:
     """创建目录联接, 成功返回 True。"""
     if sys.platform != "win32":
@@ -215,7 +238,13 @@ def create_junction(link: Path, target: Path) -> bool:
         link.symlink_to(target, target_is_directory=True)
         return True
     link.parent.mkdir(parents=True, exist_ok=True)
-    return _run(["cmd", "/c", "mklink", "/J", str(link), str(target)]).returncode == 0
+    result = _run(["cmd", "/c", "mklink", "/J", _windows_arg(link), _windows_arg(target)])
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        if detail:
+            print(f"   mklink 失败: {detail}", file=sys.stderr)
+        return False
+    return True
 
 
 def remove_junction(link: Path) -> bool:
@@ -237,6 +266,46 @@ def remove_junction(link: Path) -> bool:
     except OSError:
         return False
     return True
+
+
+def _temp_link_name(name: str, tag: str) -> str:
+    """重建期的同目录临时名 (点前缀 + 随机后缀, 不与 skill / 用户目录撞名)。"""
+    return f"{TEMP_LINK_PREFIX}{name}-{tag}-{uuid.uuid4().hex[:8]}"
+
+
+def _replace_junction(link: Path, target: Path) -> tuple[bool, str]:
+    """先建新链接再换名替换; 任一步失败都保留/恢复旧链接, 返回 (成功?, 结果短语)。
+
+    旧实现先摘旧链接再 mklink, mklink 一失败旧链接就没了 —— MSYS Python 下 26 个
+    联接被摘光且不能自愈。换名只动目录项、不跟进链接目标, 悬空链接同样能挪; 备份
+    留到新链接上位后才摘, 避免中间态没有链接可用。
+    """
+    tmp = link.with_name(_temp_link_name(link.name, "new"))
+    backup = link.with_name(_temp_link_name(link.name, "old"))
+    created = False
+    moved = False
+    try:
+        if not create_junction(tmp, target):
+            return False, "重建失败, 旧链接保留"
+        created = True
+        os.rename(str(link), str(backup))  # 旧链接按名挪开; 悬空也能挪
+        moved = True
+        os.rename(str(tmp), str(link))
+        created = False
+    except OSError as exc:
+        if moved:
+            try:
+                os.rename(str(backup), str(link))  # 尽量把旧链接换回原位
+                moved = False
+            except OSError:
+                return False, f"重建失败, 旧链接留在 {backup.name} ({exc})"
+        return False, "重建失败, 旧链接保留"
+    finally:
+        if created:  # 新链接尚未上位: 只清临时名, 绝不碰旧链接
+            remove_junction(tmp)
+    if moved and not remove_junction(backup):
+        return True, "已重建 (旧链接备份清理失败)"
+    return True, "已重建"
 
 
 def list_source_skills(excluded: set[str]) -> list[str]:
@@ -278,7 +347,9 @@ def main() -> int:
             continue
         root.mkdir(parents=True, exist_ok=True)
 
-        existing = {entry.name for entry in root.iterdir()} if root.exists() else set()
+        # 点前缀名不是 skill (list_source_skills 已跳过), 也不参与 stale 判定 ——
+        # 重建临时名即便残留, 下一轮也不会被当成用户链接反复打印/误清理。
+        existing = {entry.name for entry in root.iterdir() if not entry.name.startswith(".")} if root.exists() else set()
 
         for name in skills:
             link = root / name
@@ -295,9 +366,7 @@ def main() -> int:
                     if args.dry_run:
                         print(f"   ~ {name} (指向别处 {shown}, 待重建 -> {target})")
                     else:
-                        removed = remove_junction(link)
-                        ok = removed and create_junction(link, target)
-                        detail = "已重建" if ok else ("旧链接摘除失败" if not removed else "重建失败")
+                        ok, detail = _replace_junction(link, target)
                         print(f"   {'~' if ok else '!'} {name} (指向别处 {shown}, {detail} -> {target})")
                         if not ok:
                             exit_code = 1

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-sync-agent-skills-msys-python-misread.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="scripts/sync_agent_skills.py 在 MSYS 版 Python 下误判并摘光技能联接">
 <meta name="issue-summary" content="readlink 返回正斜杠形态的 //?/D:/ 路径, 归一化只认反斜杠前缀, 26 个联接全被判成指向别处摘除, 重建又因正斜杠路径被 mklink 当成开关而失败 rc=1; 已复现">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-bug-sync-agent-skills-msys-python-misread</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">scripts/sync_agent_skills.py</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -171,11 +171,16 @@ $ cmd /c mklink /J C:/Users/.../j2 C:/Users/.../out
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-21 05:15 — 复验锚点，根因确认（归一化恒不等），开始修复</li>
+    <li>2026-12-21 05:44 — 修复完成，定向守阵全绿（数字见 kb.baseline），状态随专题档案推进</li>
+    <li>2026-12-21 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-21 05:15 仍复现。直接调 <code>_normalized_target('//?/D:/Projects/x/.agents/skills/demo/')</code> 得 <code>d:\projects\x\.agents\skills\demo</code> 本应相等，但改前 <code>ntpath.normpath('//?/D:/...')</code> 产出 <code>\\?\d:\...</code>，与 <code>D:/...</code> 归一后的 <code>d:\...</code> 恒不等 —— 与 §02 取证一致，26 个联接会被全判「指向别处」。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>：① <code>_normalized_target</code> 与 <code>_windows_arg</code> 先把 <code>/</code> 换成 <code>\</code>，再剥 <code>\\?\</code> / <code>\\?\UNC\</code> 前缀 —— 归一与 mklink 参数都不再依赖解释器输出的斜杠形态；② <code>create_junction</code> 传反斜杠路径给 <code>cmd /c mklink /J</code>（不加引号，保持守阵的 6 元命令形态），失败时把 cmd 的 stderr 打到 stderr；③ 「指向别处」分支改成临时名先建新链接 → 旧链接按名挪到备份 → 新链接换到正式名 → 摘备份，任一步失败都保留/恢复旧链接，不再先摘后建；④ 点前缀临时名不进 stale 判定。</p>
+  <p><strong>验证方式</strong>：定向守阵 <code>commands run test.one -- tests/unit/test_sync_agent_skills_config.py</code> 全绿；新增三例分别钉正斜杠 <code>//?/D:/</code> 归一、mklink 收到反斜杠参数、mklink 非零返回时旧联接仍在且 rc 非零；原有真实 junction 自愈用例（Windows 上真跑 <code>mklink /J</code>）仍绿，证明换名替换在真联接上成立。测试数字见 <code>kb.baseline</code>。</p>
+  <p><strong>与建议修法的差异</strong>：§06 给的「先建新链接再摘旧的」落到同目录换名方案（旧链接挪到备份名而非直接删除），因为重建失败时还要能把旧链接换回原位；其余两条（斜杠归一、补正斜杠单测）照建议实施。</p>
 </section>
 
 <footer>

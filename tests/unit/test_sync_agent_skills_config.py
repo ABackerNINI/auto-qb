@@ -18,6 +18,10 @@
 - test_dot_prefixed_dirs_are_never_skills: `.config/` 等点前缀目录不进 skill 清单(D19 防误收)
 - test_is_junction_detects_dangling_link: 悬空 junction 仍识别为链接、目标可读(旧实现 exists() 门把它当无链接, 重建时撞名失败)
 - test_normalized_target_strips_windows_long_path_prefix: `\\?\\` 前缀/尾分隔/UNC 归一后与脚本目标可比(正确链接不误重建)
+- test_normalized_target_accepts_forward_slash_long_path_prefix: MSYS Python 的 `//?/D:/` 正斜杠形态归一后与 `D:/` 相等(26 个正确链接不再被误判摘除, issue 26-12-21-0427)
+- test_create_junction_passes_backslash_paths_to_mklink: Windows 分支把正斜杠路径转成反斜杠再交给 cmd, mklink 不再把 `/` 当开关
+- test_main_keeps_old_junction_when_rebuild_fails: mklink 非零返回时旧联接仍在原位、rc 非零、输出报「旧链接保留」, 且无临时名残留
+- test_main_restores_old_junction_when_final_rename_fails: 中途换名失败时旧联接从备份名还原回原位、无临时/备份残留(评审 F1 加固)
 - test_main_heals_junction_pointing_to_another_clone: 复制 clone 后链接仍指向旧 clone → 自动摘掉重建, 技能内容来自新 clone
 - test_main_keeps_junction_pointing_to_current_source: 指向本 clone 的正确链接不重建
 - test_main_dry_run_reports_heal_without_changing_link: --dry-run 只报告待重建, 不动现有链接
@@ -37,6 +41,7 @@ import shutil
 import sys
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -197,6 +202,83 @@ def test_normalized_target_strips_windows_long_path_prefix():
     assert module._normalized_target(raw) == ntpath.normcase(ntpath.normpath(plain))
     unc = "\\\\?\\UNC\\host\\share\\skills\\"
     assert module._normalized_target(unc) == ntpath.normcase(ntpath.normpath("\\\\host\\share\\skills"))
+
+
+def test_normalized_target_accepts_forward_slash_long_path_prefix():
+    """MSYS Python 的 `//?/D:/...` 与 `D:/...` 必须归一到同一目标 (含 UNC 形态)。"""
+    module = _load_module()
+    raw = "//?/D:/Repo/.agents/skills/demo/"
+    plain = "D:/Repo/.agents/skills/demo"
+    expected = ntpath.normcase(ntpath.normpath(plain))
+    assert module._normalized_target(raw) == expected
+    assert module._normalized_target(plain) == expected
+    # 正斜杠 UNC 与反斜杠 UNC 走同一条还原路径, 不能一个剥前缀一个不剥。
+    assert module._normalized_target("//?/UNC/host/share/skills/"
+                                    ) == module._normalized_target("\\\\?\\UNC\\host\\share\\skills")
+
+
+def test_create_junction_passes_backslash_paths_to_mklink(monkeypatch):
+    """Windows 分支把正斜杠路径转成反斜杠再交给 cmd, `/x` 不再被当成开关。"""
+    module = _load_module()
+    captured = []
+
+    class _FakePath:
+        """只提供 create_junction 真正用到的 parent.mkdir / str, 不碰真实文件系统。"""
+        def __init__(self, text: str):
+            self.text = text
+            self.parent = self
+
+        def mkdir(self, **_kwargs):
+            pass
+
+        def __str__(self):
+            return self.text
+
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="win32", stderr=sys.stderr))
+    monkeypatch.setattr(
+        module,
+        "_run",
+        lambda cmd: (captured.append(cmd), SimpleNamespace(returncode=0, stderr="", stdout=""))[1],
+    )
+    assert module.create_junction(_FakePath("D:/tmp/link"), _FakePath("D:/tmp/target"))
+    assert captured == [["cmd", "/c", "mklink", "/J", "D:\\tmp\\link", "D:\\tmp\\target"]]
+
+
+def test_main_keeps_old_junction_when_rebuild_fails(sync_clone, tmp_path, monkeypatch, capsys):
+    """mklink 非零返回时旧联接留在原位、rc 非零、输出报错, 不留临时名 (issue 26-12-21-0427)。"""
+    module, _clone, _source, root, link = sync_clone
+    other = _other_source(tmp_path)
+    assert module.create_junction(link, other)
+    monkeypatch.setattr(module, "create_junction", lambda *_args, **_kwargs: False)
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py"])
+    assert module.main() == 1
+    out = capsys.readouterr().out
+    assert "重建失败, 旧链接保留" in out
+    assert module.is_junction(link) and module.junction_matches(link, other)
+    assert (link / "SKILL.md").read_text(encoding="utf-8") == "OLD"
+    assert not [p for p in root.iterdir() if p.name.startswith(module.TEMP_LINK_PREFIX)]
+
+
+def test_main_restores_old_junction_when_final_rename_fails(sync_clone, tmp_path, monkeypatch, capsys):
+    """tmp→正式名换名失败时, 旧联接必须从备份名还原回原位 (评审 F1 加固)。"""
+    module, _clone, _source, root, link = sync_clone
+    other = _other_source(tmp_path)
+    assert module.create_junction(link, other)
+    real_rename = os.rename
+
+    def _failing_rename(src, dst, *args, **kwargs):
+        name = os.path.basename(str(src))
+        if name.startswith(module.TEMP_LINK_PREFIX) and "-new-" in name:
+            raise OSError("模拟 tmp -> link 换名失败")
+        return real_rename(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(module.os, "rename", _failing_rename)
+    monkeypatch.setattr(sys, "argv", ["sync_agent_skills.py"])
+    assert module.main() == 1
+    assert "重建失败, 旧链接保留" in capsys.readouterr().out
+    assert module.is_junction(link) and module.junction_matches(link, other)
+    assert (link / "SKILL.md").read_text(encoding="utf-8") == "OLD"
+    assert not [p for p in root.iterdir() if p.name.startswith(module.TEMP_LINK_PREFIX)]
 
 
 def test_main_heals_junction_pointing_to_another_clone(sync_clone, tmp_path, monkeypatch, capsys):

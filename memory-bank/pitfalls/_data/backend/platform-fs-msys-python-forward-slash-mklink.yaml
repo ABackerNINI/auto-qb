@@ -1,0 +1,21 @@
+id: "platform-fs-msys-python-forward-slash-mklink"
+class: "backend"
+title: "MSYS 版 Python 给正斜杠路径: 归一漏判 + mklink 把 / 当开关"
+triggers:
+  - "MSYS python"
+  - "正斜杠路径"
+  - "//?/D:/"
+  - "mklink 无效开关"
+  - "readlink 正斜杠"
+  - "联接被摘光"
+tags:
+  - windows
+  - python
+  - git-bash
+  - long-path
+trigger: "Windows 上裸 python 解析到 MSYS2 ucrt64 的解释器(不是 venv/Windows CPython)时跑\n  `scripts/sync_agent_skills.py` 等要处理目录联接目标、或要拼 `cmd /c mklink` 参数的脚本\n  (issue 26-12-21-0427: 提交闸门回退路径 `exec python ...` 命中)。"
+diagnose: "① 链接目标归一后恒不等: `ntpath.normpath('//?/D:/x')` 得 `\\\\?\\d:\\x`,\n  而 `'D:/x'` 得 `d:\\x` —— 正确链接全被判「指向别处」; ② `mklink` 报\n  `无效开关 - \"Users\"` rc=1, 因为 `str(Path)` 给 `C:/Users/...` 的 `/` 被 cmd 当开关;\n  ③ 旧实现先摘旧链接再建, 失败后 26 个联接全空且不能自愈。判别时别被\n  `sys.platform == 'win32'` / `WindowsPath` 骗过去 —— MSYS 版两者都成立。\n  复验锚点: `_normalized_target('//?/D:/...')` 与 `_normalized_target('D:/...')` 是否相等。"
+fix: "路径形态归一与命令行参数都不要依赖解释器输出的斜杠形态:\n  1. 归一前先 `str(path).replace('/', '\\\\')`, 再剥 `\\\\?\\` / `\\\\?\\UNC\\` 前缀——\n     只认反斜杠前缀会把 MSYS 的 `//?/D:/` 漏掉;\n  2. 传给 `cmd /c mklink /J` 的两端路径同样转反斜杠, **不加引号**(守阵按 6 元命令形态放行);\n  3. 重建别先摘后建: 同目录临时名先建新链接 → 旧链接按名 `os.rename` 到备份名(悬空也能挪)\n     → 新链接换到正式名 → 摘备份; 任一步失败保留/恢复旧链接并报 rc 非零;\n  4. 点前缀临时名不进 stale 清理判定, 免得残留被当用户链接反复打印。\n  守阵: tests/unit/test_sync_agent_skills_config.py 三例(正斜杠归一 / mklink 参数 / 失败保旧链接)。\n  临时处置: 用 venv 解释器重跑脚本可恢复联接(Windows CPython 给反斜杠形态)。"
+guard: "tests/unit/test_sync_agent_skills_config.py"
+status: solved
+notes: "同脚本的相邻坑: `platform-fs-python-3-13-windows-os-path-isabs-x`(3.13 起\n  os.path.isabs('/x') 语义变化)也是「路径形态依赖解释器/版本」家族 —— 检索时两看。\n  根因: MSYS Python 的 `Path` 虽是 WindowsPath, `str()` 与 `os.readlink()` 仍输出正斜杠。\n  Refs: memory-bank/issues/26-12-21-0427-bug-sync-agent-skills-msys-python-misread.html"
