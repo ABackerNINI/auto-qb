@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-20-2040-commands-retired-id-guard-scan-scope.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="退役命令 id 守卫只按写死的目录名清单剪枝, 未列入的本地忽略目录进扫描面, 只在个别 clone 判红">
 <meta name="issue-summary" content="test_retired_command_ids_absent_from_live_surface 用 os.walk 扫整棵树, 只剪枝冻结面与写死的 _GENERATED_DIRS; .workbuddy/ 在 .gitignore 里却不在清单上, 其中 11-06 遗留的评审 findings 让本 clone 的 test.full 稳定 1 红(退役 id release.merge), 红项与当批改动无关; 需要收紧该测试的扫描范围">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-20-2040-test-commands-retired-id-guard-scan-scope</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-20 20:40</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -197,11 +197,13 @@ for dirpath, dirnames, filenames in os.walk(root, topdown=True):
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-20 20:40 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-21 02:57 — 用户裁定守卫已完成使命，不修扫描面、直接移除该测试本身；状态 Open → Done（kb.step 级联）</li>
   </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-21 02:57 — 守卫已整块移除，误红源头消失；定向 <code>test.one</code> 覆盖被改文件与测试计划守阵，44 passed / 1 skipped。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法（与 §06 两案都不同）</b>：用户裁定守卫已完成使命，直接移除 <code>test_retired_command_ids_absent_from_live_surface</code> 整块——含退役清单 <code>RETIRED_COMMAND_IDS</code>、生成目录剪枝 <code>_GENERATED_DIRS</code>、五处白名单、合成探针与仓库级断言；同步删掉文件头 docstring 的对应测试计划条目、只为守卫服务的 <code>import re</code>，以及 <code>guards.md</code> 的守卫登记行。§06 两案（补清单 / 按 git 视角收紧）都属"继续维护守卫"，被用户裁定否定，故不采用；保留其原文说明改道原因。</p>
+  <p><b>验证方式</b>：定向 <code>commands run test.one -- tests/unit/test_commands_engine.py tests/unit/test_test_plan_docstring_guard.py</code>（44 passed / 1 skipped），收尾 <code>test.full</code> 全绿（数字见 <code>kb.baseline</code>）。</p>
 </section>
 
 <footer>
