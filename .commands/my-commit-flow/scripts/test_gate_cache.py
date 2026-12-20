@@ -24,6 +24,8 @@
 - test_cache_roundtrip: save/load 保持条目结构
 - test_reuse_wrapper_mixed_batch: 共享包装混合批次(一复用一真跑) -> 复用不进 failures / ran 只认真跑的 / 逐闸门记账
 - test_reuse_wrapper_fail_closed: 共享包装 fail-closed -> resolve_reuse 抛异常或返回 False 时闸门照跑
+- test_reuse_wrapper_fingerprint_after_mutation: 凭据指纹在真跑之后才算 -> 会改文件的闸门改完树后,
+  记录的是格式化后的树(非跑前旧树), 下次同树才能复用(issue 26-12-21-0427)
 """
 
 from __future__ import annotations
@@ -386,3 +388,37 @@ def test_reuse_wrapper_fail_closed(gitrepo, monkeypatch):
     )
     assert failures2 == [] and ran2 == 1 and reuse_lines2 == []
     assert spy2.calls and [g["note"] for g in spy2.calls[0][0]] == ["quick"]
+
+
+def test_reuse_wrapper_fingerprint_after_mutation(gitrepo, monkeypatch):
+    """issue 26-12-21-0427: 凭据指纹必须在真跑之后算 —— 会改文件的闸门改完树后, 记下的凭据
+    对应格式化后的树; 若沿用跑前指纹, 下次同树也复用不了, test.full 白跑约 190 秒。
+    这里用 runner 替身模拟「dev.fmt 在池里改了 src/a.py」, 验凭据落的是改后树。"""
+    gate = _quick_gate()
+
+    class _MutatingRunner:
+        def __init__(self):
+            self.calls = 0
+
+        def __call__(self, hits, ctx):
+            self.calls += 1
+            _write(gitrepo, "src/a.py", "print('a formatted')\n")  # 模拟格式化改写工作区
+            return [], [], len(hits)
+
+    stamp = time.time()
+    monkeypatch.setattr(reuse.time, "time", lambda: stamp)  # 包装函数内部取同一时基
+    failures, _manual, ran, reuse_lines = reuse.run_gates_with_reuse(
+        [gate], {"root": gitrepo, "changed": CHANGED}, force=False, runner=_MutatingRunner()
+    )
+    assert failures == [] and ran == 1 and reuse_lines == []
+
+    stored = cache.load_cache(gitrepo)
+    entry = stored[cache._gate_key(gate)]
+    post_fp = _fp(gitrepo, gate)  # 改后树的指纹
+    assert entry["fingerprint"] == post_fp  # 记的是格式化后的树
+    assert entry["ran_at"] == stamp  # 时基一致性不变
+
+    # 下次提交: 树没再变(已是格式化后) -> 应能复用; 旧实现记跑前指纹则这里判假。
+    hit, _, reason = cache.resolve_reuse(gitrepo, gate, CHANGED, stamp + 60)
+    assert hit is True and "闸门复用" in reason
+

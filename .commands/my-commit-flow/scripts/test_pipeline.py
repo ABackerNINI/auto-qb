@@ -26,7 +26,9 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                反转 26-11-17-2339 可见提示) /
                                并发执行(方案 B): 失败按提交序确定 / ran 计数 / 展开失败排在执行失败前 /
                                分片执行不截断(参数全到) / 长度守卫失败 rc=-2 不降级 /
-                               聚合闸门 shard=false 在 100+ 文件时单条 STOP
+                               聚合闸门 shard=false 在 100+ 文件时单条 STOP /
+                               writes 闸门票前逐条串行(会改文件的闸门先跑完才放只读闸门进池,
+                               无半截文件竞态) + 失败仍按配置序排列(issue 26-12-21-0427)
 - GateScopingConfigTest        闸门收窄形态(计划 26-11-01-0434): drift 三条(--files/--full)/ caps 三条
                                (--files)/ test.pkg 两条(scoped) 逐字钉死 + 脚本侧参数在位
 - GitRetryTest                 git 命令: 单次 20s 超时 + 有界重试(网络子命令失败即重试 / 非幂等本地写
@@ -46,6 +48,7 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
 - StaticNameTest               AST 找未定义名(冷门分支 NameError, push.py 曾潜伏过一例)
 - ConfigProblemsTest           未知键 / timeout 非法 / 生成物自动化解键类型 → STOP
                                + baseline_keep_recent 默认值 1 / 正整数守卫(拒 0/负/bool/字符串/浮点)
+                               + shard/writes 合法布尔放行、非 bool 字符串 STOP(writes 静默失效会复活竞态)
 """
 
 from __future__ import annotations
@@ -58,6 +61,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import unittest
 from pathlib import Path
@@ -413,6 +417,38 @@ class RunGatesTest(unittest.TestCase):
         self.assertEqual(failures[0][2], -2)  # 展开失败
         self.assertIn("shard = false", failures[0][4])
         self.assertEqual((manual, ran), ([], 0))  # 没有执行任何分片
+
+    def test_writes_gate_runs_serially_before_pool(self) -> None:
+        """issue 26-12-21-0427: writes 闸门会改文件, 必须在池前串行跑完; 只读闸门等它结束才进池。
+        复现原竞态: 格式化门 sleep 0.5s 后写标记, 测试门一启动就读标记 —— 若并发则读到空树 rc=1;
+        池前串行后测试门必然读到已写好的标记 rc=0。"""
+        marker = self.root / "fmt_done.txt"
+        fmt = self._gate(
+            f'"{PY}" -c "import time,pathlib; time.sleep(0.5); pathlib.Path(\'fmt_done.txt\').write_text(\'ok\')"',
+            note="dev.fmt",
+        )
+        fmt["writes"] = True
+        test = self._gate(
+            f'"{PY}" -c "import pathlib,sys; sys.exit(0 if pathlib.Path(\'fmt_done.txt\').exists() else 1)"',
+            note="test.full",
+        )
+        t0 = time.monotonic()
+        failures, _, ran = _pipeline.run_gates([test, fmt], ctx(self.root, []))
+        self.assertEqual(failures, [])  # 测试门读到格式化后的树
+        self.assertEqual(ran, 2)
+        self.assertEqual(marker.read_text(encoding="utf-8"), "ok")
+        self.assertGreaterEqual(time.monotonic() - t0, 0.5)  # 确实等了串行段
+
+    def test_writes_and_pool_failures_stay_in_config_order(self) -> None:
+        """串行段与并发段失败都按配置提交序归位, failures[0] 语义不变。"""
+        fmt = self._gate(PY + ' -c "import sys; sys.exit(3)"', note="g-fmt")
+        fmt["writes"] = True
+        test = self._gate(PY + ' -c "import sys; sys.exit(4)"', note="g-test")
+        # 故意把 writes 门放在第二位 —— 失败排列仍须按配置序 [g-test, g-fmt]
+        failures, _, ran = _pipeline.run_gates([test, fmt], ctx(self.root, []))
+        self.assertEqual([f[0] for f in failures], ["g-test", "g-fmt"])
+        self.assertEqual([f[2] for f in failures], [4, 3])
+        self.assertEqual(ran, 2)
 
 
 class GateScopingConfigTest(unittest.TestCase):
@@ -926,6 +962,23 @@ class ConfigProblemsTest(unittest.TestCase):
         # "false" 是非空字符串(真值) —— 会让「聚合闸门不分片」静默失效, 必须 STOP
         problems = self._problems(self.BASE + '[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nshard = "false"\n')
         self.assertTrue(any(lvl == "STOP" and "shard" in msg for lvl, msg in problems))
+
+    def test_valid_writes_true_is_not_stop(self) -> None:
+        """writes = true 是合法的「会改文件」声明(池前串行), 不能被当未知键停手。"""
+        problems = self._problems(
+            self.BASE + '[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nauto = true\nwrites = true\n'
+        )
+        self.assertFalse([p for p in problems if p[0] == "STOP"])
+
+    def test_bad_writes_type_is_stop(self) -> None:
+        # "false" 非空字符串(真值)会把只读闸门也拖进串行; "true" 若写成 falsy 则竞态复活 ——
+        # 无论哪种非 bool 都必须 STOP(issue 26-12-21-0427)。
+        for bad in ('"true"', '"false"', '1', '""'):
+            with self.subTest(bad=bad):
+                problems = self._problems(
+                    self.BASE + f'[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nwrites = {bad}\n'
+                )
+                self.assertTrue(any(lvl == "STOP" and "writes" in msg for lvl, msg in problems), bad)
 
     def test_bad_auto_resolve_type_is_stop(self) -> None:
         # 1 不是 bool —— 按错类型动作会让化解路径静默失效, 必须 STOP

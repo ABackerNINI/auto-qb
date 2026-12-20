@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-commit-gate-fmt-races-test-full.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="格式化在并发池里与测试同时启动, 凭据记的是格式化前的树">
 <meta name="issue-summary" content="凭据指纹在进池前算好, dev.fmt 在池里改文件后 ship.commit 指纹不符, test.full 白跑一遍约 190 秒; 格式化明显变慢时另有读到半截文件的低概率假红">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-perf-commit-gate-fmt-races-test-full</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">my-commit-flow</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -166,11 +166,14 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-21 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验 2026-12-21 06:45 仍复现：用真子进程替身复现竞态 —— <code>dev.fmt</code> 门 sleep 0.5s 后写标记，<code>test.full</code> 门一启动就读标记；在并发池下实测 <code>elapsed=0.57s ran=2 failures=[('test.full', 1)]</code>，测试门读到的是写到一半的树（rc=1）。凭据错账机制由代码确认：<code>_gate_reuse.py</code> 在进池前算指纹、池里格式化改文件、跑完仍记旧指纹。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>（与 §06 建议方向一致，采纳第一条）：新增闸门布尔键 <code>writes</code>，进 <code>_ship_config.GATE_KEYS</code> 白名单 + 类型校验（非 bool → STOP，防静默失效）；<code>dev.fmt</code> 标 <code>writes = true</code>。<code>_pipeline.run_gates</code> 把 writes 闸门从并发池里拿出来，在池前逐条串行跑完，其余只读闸门等它结束才进池；失败仍按配置提交序归位，<code>failures[0]</code> 语义不变。<code>_gate_reuse.run_gates_with_reuse</code> 把凭据指纹的计算从进池前挪到闸门真跑之后 —— 格式化已结束，记下的是格式化后的树，与 <code>test.full</code> 实测的树一致。竞态与指纹失效同时消掉，代价是代码批次多等格式化那 0.6–0.8 秒。</p>
+  <p><strong>验证方式</strong>：① 真子进程竞态替身：修复前 <code>test.full</code> rc=1（读到半截树），修复后 <code>elapsed=0.64s ran=2 failures=[]</code>（读到已格式化的树）。② 新增单测：<code>test_pipeline.py</code> 的 <code>test_writes_gate_runs_serially_before_pool</code> / <code>test_writes_and_pool_failures_stay_in_config_order</code> / <code>test_valid_writes_true_is_not_stop</code> / <code>test_bad_writes_type_is_stop</code>；<code>test_gate_cache.py</code> 的 <code>test_reuse_wrapper_fingerprint_after_mutation</code>（runner 替身模拟格式化改写文件，验凭据落改后树、下次同树可复用）。③ 对应两文件头部「测试计划」清单已同步。</p>
+  <p><strong>测试数字</strong>：<code>test_pipeline.py</code> 92 例全绿；<code>test_gate_cache.py</code> 23 例全绿；全量见 kb.baseline 最新切片。真机/生产闸门由 <code>test.full</code> 复核。<strong>未采纳项</strong>：§06 中「让格式化闸门报改了几个文件」属可观测性增强，已在别条跟踪，本次未做（不影响竞态与指纹修复）。</p>
 </section>
 
 <footer>

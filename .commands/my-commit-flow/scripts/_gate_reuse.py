@@ -6,9 +6,12 @@
 设计约束:
 - **两入口共用**: gate.py / commit.py 都 import 本模块, 不在各自文件里重写判定/记账。
 - **fail-closed**: `resolve_reuse` 返回 False 或抛异常 → 闸门真跑; 任何缓存异常都不跳过闸门。
-- **指纹重算**: `resolve_reuse` 内部已算过一次指纹, 这里在真跑前对同一闸门重算一次用于
-  `mark_result`。重复成本可接受(每闸门一次临时 index + write-tree), 换来的是调用方只传
-  hits/ctx 就能记账, 不必知道 fp 的存在; `resolve_reuse` 保持纯函数不返回 fp。
+- **指纹重算**: `resolve_reuse` 内部已算过一次指纹(用于复用判定), 这里在**真跑之后**对同一
+  闸门再算一次用于 `mark_result` —— 关键顺序(issue 26-12-21-0427): 会改文件的闸门(dev.fmt)
+  已在 `run_gates` 的池前串行段跑完, 此时的工作区是格式化后的树, 记下的凭据与实际跑测试的树
+  一致。若沿用跑前的指纹, 格式化一改文件, 凭据就对不上, 下次提交 test.full 白跑一遍约 190 秒。
+  重复成本可接受(每闸门一次临时 index + write-tree), 换来的是调用方只传 hits/ctx 就能记账,
+  不必知道 fp 的存在; `resolve_reuse` 保持纯函数不返回 fp。
 - **runner 注入**: `runner` 默认 `_pipeline.run_gates`; 两入口传入自己模块命名空间里的
   `run_gates`, 这样测试里 monkeypatch `gate.run_gates` / `commit.run_gates` 仍然生效
   (两处守阵套件都靠这个替身隔离真实闸门)。
@@ -51,7 +54,7 @@ def run_gates_with_reuse(
     do_run = runner if runner is not None else _default_runner
 
     todo: list[dict] = []
-    pending: list[tuple[dict, str | None]] = []  # 真跑闸门 + 记账用指纹
+    pending: list[dict] = []  # 真跑闸门; 指纹在 do_run 之后才算(见下方记账段)
     reuse_lines: list[str] = []
 
     for gate in hits:
@@ -69,11 +72,7 @@ def run_gates_with_reuse(
             reuse_lines.append(f"  - 闸门复用「{_note(gate)}」: {reason}")
             continue
         todo.append(gate)
-        try:
-            fp = _gate_cache.gate_fingerprint(root, gate, changed, now)
-        except Exception:  # noqa: BLE001 —— 指纹取不到就按 fp=None 记账(不写缓存)
-            fp = None
-        pending.append((gate, fp))
+        pending.append(gate)
 
     failures: list[tuple] = []
     manual: list[str] = []
@@ -83,8 +82,14 @@ def run_gates_with_reuse(
 
     # 逐闸门记账: failures 的 note == gate.note(_pipeline.run_gates 的契约)。按 note 集合判,
     # 同名闸门共用一次红即都按红清凭据(保守侧, 宁可下次真跑也不误复用)。
+    # 指纹在这里(do_run 之后)才算: writes 闸门已在池前串行跑完, 工作区可能是格式化后的树 ——
+    # 记下的凭据必须对应「实际被测试的那棵树」, 不能是进池前的旧树(issue 26-12-21-0427)。
     failed_notes = {f[0] for f in failures}
-    for gate, fp in pending:
+    for gate in pending:
+        try:
+            fp = _gate_cache.gate_fingerprint(root, gate, changed, now)
+        except Exception:  # noqa: BLE001 —— 指纹取不到就按 fp=None 记账(不写缓存)
+            fp = None
         try:
             _gate_cache.mark_result(root, gate, fp, _note(gate) not in failed_notes, now)
         except Exception as exc:  # noqa: BLE001 —— 记账失败不影响闸门结论本身

@@ -67,7 +67,9 @@ generated_regen_cmd = "python <skill-dir:memory-bank>/scripts/gen_all.py"
 # 闸门级可选键 `shard`(缺省 true): true = 逐文件检查类, `<changed:>` 超命令行预算自动分片;
 #   false = 聚合语义闸门(一次调用要看到完整文件集合才能判), `<changed:>` 保持单条, 超限即
 #   STOP(不分片、不截断、不降级)。
-# 未知键 / timeout 非法 / shard 非布尔 → STOP: 闸门很贵, 拼错键让它静默失效比报错坏得多。
+# 闸门级可选键 `writes`(缺省 false): true = 会改工作区文件的闸门(如格式化) —— 引擎在并发池
+#   之前逐条串行跑完, 凭据指纹也在闸门跑完后才算; 详见首个 [[gates]] 的注记(issue 0427)。
+# 未知键 / timeout 非法 / shard 或 writes 非布尔 → STOP: 闸门很贵, 拼错键让它静默失效比报错坏得多。
 # ---------------------------------------------------------------------------
 
 [[gates]]
@@ -86,8 +88,13 @@ match = ["src/*", "tests/*"]
 run   = ["python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:src/**/*.py>",
          "python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:tests/**/*.py>"]
 auto  = true
+# writes = true(issue 26-12-21-0427): 本闸门**会就地改写工作区文件**。引擎把它从并发池里
+#   拿出来、在池前逐条串行跑完, 其余闸门(含 test.full)等它结束才进池; 凭据指纹也在闸门跑完
+#   后才算 —— 这样凭据记的是格式化后的树, 与 test.full 实测的树一致(否则格式化一改文件,
+#   下次提交指纹对不上, test.full 白跑约 190 秒), 也避免 pytest 收集阶段读到写到一半的文件。
+writes = true
 timeout = 60
-note  = "格式化: 只碰本次改过的 src/ 与 tests/ 下 py 文件(经 commands 引擎调 dev.fmt); timeout 60s 是给 yapf 沙箱缓存问题兜底"
+note  = "格式化: 只碰本次改过的 src/ 与 tests/ 下 py 文件(经 commands 引擎调 dev.fmt); timeout 60s 是给 yapf 沙箱缓存问题兜底; writes=true 池前串行先跑(issue 0427)"
 
 [[gates]]
 match = ["src/*", "tests/*"]

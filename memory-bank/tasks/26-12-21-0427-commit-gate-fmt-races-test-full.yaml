@@ -3,18 +3,28 @@ topic: commit-gate-fmt-races-test-full
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0427-perf-commit-gate-fmt-races-test-full.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:27
+  state: done
+  evidence: 新增 writes 闸门键(白名单+类型校验)使 dev.fmt 池前串行, 凭据指纹改为闸门跑完后计算; 真子进程竞态替身修复前 rc=1/修复后 failures=[]; test_pipeline 92 OK + test_gate_cache 23 passed
+  updated: 2026-12-21 06:51
 events:
 - time: 2026-12-21 04:42
   command: kb.wrap
   step: ''
   from: ''
   to: '入池: 凭据指纹在进池前算好而格式化在池里改文件, 提交时 test.full 白跑一遍; 见报告 26-12-21-0435 §2.2 与 §2.6'
+- time: 2026-12-21 06:51
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 06:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复竞态与凭据错账: 新增 writes 布尔键(白名单+类型校验)令 dev.fmt 池前串行, 凭据指纹改在闸门跑完后算; 5 条新单测 + 复验替身; issue 翻 Done'
 hold: ''
-checksum: bb43baa1e1ce939fe17fc5fa6d0e21960774eb879382937bb1e96bee60e3f88c
+checksum: 9984418a0b1ec3fae139390b3773caa0e2141ce9ddd7552eb5f52d7171b1b7e2

@@ -96,7 +96,11 @@ POSITIVE_INT_KEYS = ("baseline_keep_recent",)
 # `when_message`(可选, 默认 false, 计划 26-11-11-0408): true = 消息依赖闸门 —— 仅 ship.gate
 # 预跑侧在消息文件不存在时打略过行后摘除(评审尚未发生, 照跑必红); commit 侧不受影响
 # (commit 在闸门之前就因消息缺失拒跑, 恒有消息可读)。
-GATE_KEYS = {"match", "run", "note", "auto", "timeout", "shard", "when_message"}
+# `writes`(可选, 默认 false, issue 26-12-21-0427): true = 会改工作区文件的闸门 —— 引擎把它从
+# 并发池里拿出来、在池前串行跑完(多条 run 也逐条串行), 其余闸门等它结束才进池。这样凭据指纹
+# 在格式化之后才计算, 不会记下「测的是格式化后的树、凭据却是格式化前」的错账; 也避免 pytest
+# 在收集阶段读到写到一半的文件。取错类型(如 "true" 字符串)会让它**静默不生效**, 与 shard 同级 STOP。
+GATE_KEYS = {"match", "run", "note", "auto", "timeout", "shard", "when_message", "writes"}
 
 # <skill-dir:NAME> 的候选位置 —— 按此顺序找, 第一个存在的即命中。
 # 项目级在前(同一份 skill 的 .codebuddy 版本是 .agents 的 junction), 用户级兜底。
@@ -522,6 +526,12 @@ def config_problems(cfg: dict, path: Path | None = None) -> list[tuple[str, str]
         when_message = gate.get("when_message", False)
         if not isinstance(when_message, bool):
             problems.append(("STOP", f"gate「{note}」的 when_message 非法: {when_message!r}(true / false)"))
+        # writes 写错类型会让「会改文件的闸门池前串行」静默失效 —— 非 bool 真值(如 "true"
+        # 字符串)按真处理会把只读闸门也拖进串行, falsy 非 bool(如 "")则永不串行 → 竞态回来。
+        # 与 shard / when_message 同判据, 同级 STOP。
+        writes = gate.get("writes", False)
+        if not isinstance(writes, bool):
+            problems.append(("STOP", f"gate「{note}」的 writes 非法: {writes!r}(true / false)"))
 
     # 生成物自动化解三键的类型: 写错(如 auto_resolve_generated = 1)会让化解路径行为异常, 停手。
     for key, want in GENERATED_KEY_TYPES.items():
