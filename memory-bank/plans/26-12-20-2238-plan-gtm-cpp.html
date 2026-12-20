@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>gtm-c++: 按对端地址分内外网的流量监视器</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="gtm-cpp">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-20-2238">
+<meta name="doc-updated" content="26-12-20-2238">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-20-2238-gtm-cpp.yaml">
+<meta name="doc-see" content="memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html, memory-bank/reports/26-12-11-1708-report-gtm-windows-lan-subtraction.html, memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: gtm-cpp</div>
+<h1>gtm-c++: 按对端地址分内外网的流量监视器</h1>
+<p class="lede">本篇只回答: 新工具 gtm-c++ 怎样在 Windows 上把整机流量拆成公网与内网, 并接进 auto-qb 的限速曲线、规则表达式与界面, 包括它的形态、数据口径、与 GTM 并存的方式、分发纪律、验收标准和分期。实施进度不在这里, 在任务档案 <code>gtm-cpp</code>。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-20-2238 · <b>doc-updated</b> 26-12-20-2238 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-20 设计会话 (grilling 四轮, Q1–Q23 逐项拍板) · 先期试验报告 <code>26-12-13-1104</code> · 调查报告 <code>26-12-11-1650</code> 与 <code>26-12-11-1708</code> · GTM 原始计划 <code>26-10-16-0541</code>
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景。</b>auto-qb 的限速曲线和规则表达式靠「今日、本月流量」做决定, 数据来自整机流量监视器 GTM (<code>tools/global-traffic-monitor</code>)。GTM 读的是网卡计数器, 只有整张网卡的字节数, 没有对端地址, 所以同一张网卡上的局域网流量 (访问 NAS、内网设备) 和公网流量分不开, 全都算进额度。两份调查报告的结论是: 要分开只能换用按对端地址计数的数据源; Windows 上最便宜的是 ETW 事件 <code>Microsoft-Windows-Kernel-Network</code>, 直接按对端地址分成两桶, 不做「总量减内网」。实验件 <code>tools/etw-lan-bucket</code> 验证了可行性: 24 小时零丢事件, CPU 单核 0.047%, 工作集约 10.8 MiB, 网卡对照列与 GTM 的 234 段全部对上。实验件自己声明不是生产采集器。</p>
+<p><b>目标 (做到什么程度算成)。</b></p>
+<ol>
+<li>Windows 上, auto-qb 的自动化默认按不含内网的公网口径计算; 总量与内网继续记录并可查看; 口径可切回总量。</li>
+<li>公网数能被精确验证: 受控传输多少字节就落多少字节 (载荷口径)。</li>
+<li>与 GTM 并存: 两者可同机同时运行, 数据互不相通, 每个 auto-qb 实例同一时间只接一个。</li>
+<li>提权面最小: 高权限进程只含 ETW 会话与一个计数管道; 用户拒绝提权时工具照常提供总量。</li>
+<li>GTM 一行不改, 继续覆盖 Linux 与 macOS。</li>
+<li>按 §04 的三段验收标准通过。</li>
+</ol>
+<p><b>设计底线 (不变量)。</b></p>
+<ul>
+<li>只统计不控制: 工具不新增任何限速或阻断动作; 口径策略在 auto-qb 侧, 工具只记录三个量。</li>
+<li>公网数不做估算: 缺数据时宁可按总量多算并留痕, 不给一个看起来精确的估计值。</li>
+<li>提权进程不读用户可写目录里的配置与代码, 不监听 HTTP。</li>
+<li>GTM 的历史教训不重蹈, §02 的清单逐条有对应。</li>
+<li>源码是唯一事实源: 入库的二进制必须能被指纹核对到当前源码。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<h3>今天的数据链路</h3>
+<table>
+<tr><th>环节</th><th>位置</th><th>事实</th></tr>
+<tr><td>GTM 采样</td><td><code>tools/global-traffic-monitor/src/gtm/sampler.py:181-243</code> 与 <code>nic.py</code></td><td>Windows 走 <code>GetIfTable2</code> 整表读 InOctets 与 OutOctets; AdapterFilter 只按网卡名过滤; 读数里没有对端地址</td></tr>
+<tr><td>GTM 落盘</td><td><code>storage.py</code></td><td><code>history_traffic.dat</code>, 每天一行「日期 上传KB/下载KB」, 两列, KiB 向下取整</td></tr>
+<tr><td>决策读数</td><td><code>src/auto_qb/core/traffic_source/reader.py</code></td><td>限速曲线 (<code>core/modules/speed_curve_mod.py</code>) 与规则表达式直接读日序列; 推送事件只刷新顶栏的今日数字</td></tr>
+<tr><td>规则变量</td><td><code>src/auto_qb/rules/expr/env.py:361-368</code></td><td><code>sys.upload_today</code>、<code>sys.download_today</code>、<code>sys.upload_month</code>, 没有 download_month; 取不到数据时报错, 该规则本轮跳过</td></tr>
+<tr><td>来源开关</td><td><code>src/auto_qb/config/schema/groups.py:664</code></td><td><code>traffic_source.provider</code> 取值 <code>traffic_monitor</code> (默认) 或 <code>global_traffic_monitor</code></td></tr>
+<tr><td>拉起方式</td><td><code>src/auto_qb/core/traffic_source/agent.py</code></td><td>普通权限、脱离控制台、无窗口地执行 <code>tool_exe</code> 或 <code>&lt;tool_dir&gt;/launch.cmd</code>; 指针在 <code>%LOCALAPPDATA%/global-traffic-monitor/endpoint.json</code></td></tr>
+</table>
+<h3>痛点证据</h3>
+<ul>
+<li>数量最多的配置 (单张网卡同时接内网与公网) 没有任何配置键可解, 要分开只能换用按对端地址计数的数据源 (报告 1650)。连接表轮询一次 57 到 61 毫秒且 UDP 没有字节数; 「总量减内网」是链路层减传输层, 小包场景误差可到一倍 (报告 1708)。</li>
+<li>ETW 字节是网卡字节的 77% 到 95%, 取决于流量构成 (报告 1104 长测)。公网数天然比网卡口径少, 这是口径决定的。</li>
+<li>TCP 接收方向的对端在 <code>daddr</code>, 而 Windows 自带的事件文案写成 <code>saddr</code>; 照文案实现会把 TCP 下行全部按本机地址分桶。实验件长测版本就是这样错的, 修正后复验通过。</li>
+<li>实验件缺的东西: 必须管理员运行且没有提权方案; 没有会话中断恢复; 没有常驻、安装、自启; 没有配置与状态持久化; 不接 auto-qb; 代码里没有 README 所说的管理员判定, 非管理员时靠建会话失败退出。</li>
+</ul>
+<h3>GTM 的历史教训与新工具的对应</h3>
+<table>
+<tr><th>教训</th><th>来源</th><th>gtm-c++ 的对应</th></tr>
+<tr><td>网卡 down 后恢复, 整卡生命周期累计被当成增量, 当日虚高数百 GiB</td><td>issue <code>26-11-03-1039</code></td><td>总量沿用逐网卡基线差分; 公网与内网对采集服务的累计计数用同一套差分</td></tr>
+<tr><td>挂钟回跳跨日界, 当日累计二次清零</td><td>issue <code>26-10-30-0624</code> (day-rolled)</td><td>只认日期前进才切日; 回跳告警并钉住原日界</td></tr>
+<tr><td>用计划任务做自启需要提权, 无人值守路径上没人点确认</td><td>issue <code>26-10-17-1455</code></td><td>编排层自启用 HKCU Run; 提权只用于服务的安装、升级、卸载, 日常运行零提权</td></tr>
+<tr><td>psutil 每轮 149 到 177 次控制操作</td><td>issue <code>26-10-20-2345</code></td><td>C++ 直接调 <code>GetIfTable2</code>, 名单取 <code>GetAdaptersAddresses</code></td></tr>
+<tr><td>控制面多个写点交叠丢更新</td><td>issue <code>26-10-30-0624</code> (config-write-lock)</td><td>配置写入加锁, 快照读取同锁</td></tr>
+<tr><td>监听地址可配成 0.0.0.0</td><td>issue <code>26-10-30-0624</code> (http-host)</td><td>校验层强制回环地址</td></tr>
+<tr><td>未鉴权请求不排空请求体, 连接偶发重置</td><td>issue <code>26-11-03-1144</code></td><td>401 出口先读空请求体再回包</td></tr>
+<tr><td>测试桩没隔离整机级指针, 用例真打到宿主配置</td><td>issue <code>26-11-18-0308</code></td><td>测试显式把指针目录重定向到临时目录</td></tr>
+<tr><td>卸载自启后指针仍显示已注册</td><td>issue <code>26-10-31-0537</code></td><td>自启动作成功后重写指针</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>决策编号 D1 到 D32 的结论与来源见 §06。</p>
+<h3>命名与落点 (D20)</h3>
+<table>
+<tr><th>项</th><th>值</th></tr>
+<tr><td>短名 (文档与人读)</td><td><code>gtm-c++</code></td></tr>
+<tr><td>长名 (目录与标识符, 加号写成 cpp)</td><td><code>global-traffic-monitor-cpp</code></td></tr>
+<tr><td>目录</td><td><code>tools/global-traffic-monitor-cpp/</code></td></tr>
+<tr><td>编排层</td><td><code>global-traffic-monitor-cpp.exe</code></td></tr>
+<tr><td>采集服务</td><td><code>global-traffic-monitor-cpp-collector.exe</code>, 同名 Windows 服务</td></tr>
+<tr><td>auto-qb 来源值</td><td><code>global_traffic_monitor_cpp</code></td></tr>
+<tr><td>指针与数据目录</td><td><code>%LOCALAPPDATA%/global-traffic-monitor-cpp/</code></td></tr>
+<tr><td>开机自启的注册表值名</td><td><code>global-traffic-monitor-cpp</code> (HKCU Run)</td></tr>
+</table>
+<h3>进程与权限 (D5, D21, D22, D25, D26, D32)</h3>
+<table>
+<tr><th>进程</th><th>权限</th><th>职责</th><th>不做什么</th></tr>
+<tr><td>编排层</td><td>普通权限, 用户会话</td><td>采样、日内累计与缺口处理、存储、推送、控制面、开机自启、单实例锁、指针、日志、发起服务的安装升级卸载</td><td>不碰 ETW</td></tr>
+<tr><td>采集服务</td><td>提权, Windows 服务</td><td>持有 ETW 会话、按对端地址分桶累计、经命名管道接收内网表并给出快照; 子命令 <code>--install</code>、<code>--uninstall</code>、<code>--service</code>、<code>--dump</code></td><td>不读配置文件、不监听 HTTP、不落盘业务数据</td></tr>
+</table>
+<ul>
+<li>管道名 <code>\\.\pipe\global-traffic-monitor-cpp-collector</code>。编排层经管道做两类消息: 下发内网表 (启动时与配置变更后推送; 服务侧只校验 CIDR 形态与条数上限, 表只留在内存) 与请求快照。快照是一份完整一致的结构体: 协议版本、会话标识、服务启动时间、内网与公网各自的收发累计字节、事件数、丢事件数、丢缓冲区数、解析失败数。</li>
+<li>计数是自服务启动起的累计值, 编排层做差分。好处是编排层没在运行的时段 (注销、崩溃) 数据不丢。</li>
+<li>服务开机自启, 崩溃由服务控制管理器自动重启。安装目录 <code>%ProgramFiles%\global-traffic-monitor-cpp\</code> (§05 P4)。安装、升级、卸载各需一次管理员确认, 日常运行与开机自启零提权。</li>
+<li>两个可执行文件静态链接运行库。第三方库以源码入库到 <code>vendor/</code>: krabsetw、cpp-httplib、nlohmann/json、doctest。构建不联网拉依赖。</li>
+</ul>
+<h3>数据口径 (D1, D2, D7, D14, D31)</h3>
+<table>
+<tr><th>量</th><th>来源</th><th>层级</th><th>备注</th></tr>
+<tr><td>总量</td><td>网卡计数, 按网卡名单过滤 (排除回环与 down, 支持 adapter_include 与 adapter_exclude)</td><td>链路层字节</td><td>与 GTM 同法同名单</td></tr>
+<tr><td>公网</td><td>ETW 事件, 对端未命中内网表</td><td>传输层载荷</td><td>不含协议头、重传、纯 ACK 帧、ICMP 等其它协议</td></tr>
+<tr><td>内网</td><td>ETW 事件, 对端命中内网表</td><td>传输层载荷</td><td>回环流量跳过, 不进任何桶</td></tr>
+</table>
+<p><b>内网判定。</b></p>
+<ul>
+<li>只计 8 个事件: TCP 的 10、11、26、27, UDP 的 42、43、58、59。对端字段: TCP 两个方向取 <code>daddr</code>, UDP 发送取 <code>daddr</code>, UDP 接收取 <code>saddr</code>。IPv4 映射地址先还原成 IPv4。</li>
+<li>内置前缀: <code>10.0.0.0/8</code>、<code>172.16.0.0/12</code>、<code>192.168.0.0/16</code>、<code>169.254.0.0/16</code>、<code>100.64.0.0/10</code>、<code>fc00::/7</code>、<code>fe80::/10</code>。组播、广播、未指定地址一并算内网。</li>
+<li>本机各网卡的直连前缀 (网卡地址所在的子网) 自动算内网, 解决家用 IPv6 给局域网设备分全球单播地址的情况; 前缀长度短于阈值的忽略 (阈值见 §05 P2)。</li>
+<li>用户可用 <code>lan_prefixes</code> 追加、<code>not_lan_prefixes</code> 剔除。最长前缀优先, 同长度时用户规则压过内置规则。未命中一律算公网。</li>
+<li>默认网关的地址在内网段, 按表落内网。网卡名单只作用于总量; 内外网分桶按对端地址, 与网卡名单无关。</li>
+</ul>
+<p><b>记账规则。</b></p>
+<ul>
+<li>日界: 跨零点的那个采样整笔归新的一天, 三个量同规则。只认日期前进才切日, 挂钟回跳告警并钉住原日界。间隔用单调钟。睡眠: 唤醒后首个采样把整段差值记入当天, 与 GTM 一致。</li>
+<li>计数器回退: 总量逐网卡逐方向回退记 0 并告警, 消失的网卡记忆 7 天 (同 GTM)。采集服务重启等于计数从头开始, 按缺口窗口处理。</li>
+</ul>
+<p><b>一个采样窗口的算法 (D12)。</b></p>
+<ol>
+<li>读网卡计数, 差分得总量的收发增量。</li>
+<li>向采集服务要一份快照。服务已安装但要不到, 记为缺口窗口。</li>
+<li>有快照时: 会话标识变了、累计值变小、或上一窗口是缺口窗口, 记为缺口窗口, 本快照只用来重立采集服务的基线 (否则会把缺口时段再差分一遍, 与第 4 步的补记重复)。编排层自己停机的时段不适用此条: 那段时间的量仍在服务的累计值里, 照常差分。以上都不是才差分得内网与公网的收发增量。本窗口丢事件数或解析失败数大于 0, 记为不完整窗口。</li>
+<li>缺口窗口: 这一段的总量计入公网, 缺口计数加一, 缺口时长累加窗口秒数。不完整窗口: 把没被解释的部分 (<code>max(0, 总量 − 内网 − 公网)</code>) 计入公网, 同样留痕。</li>
+<li>整机处于「没有公网数据」状态 (服务未安装或被用户拒绝) 时, 公网与内网两列写 <code>-</code>, 日行标记 <code>wan_unavailable</code> (当日至今从未有过公网数据), 此状态不产生缺口记录。</li>
+<li>日内由无到有 (装机当天): 当日此前累计的总量一次性按缺口窗口补记进公网并留痕, 此后不再写 <code>wan_unavailable</code>。日内由有到无 (卸载或改选拒绝): 保留当天已累计的公网与内网, 之后的每个窗口按缺口窗口处理, 不回写 <code>-</code>。</li>
+</ol>
+<div class="aside">取舍: 缺口时按总量多算, 是因为少算会让用户在不知情时超过运营商额度; 一律判数据不可用则会让一次服务升级把当天的限速曲线停掉。误差上限是缺口窗口的总量乘以内网占比, 且每次都留痕。</div>
+<h3>存储与身份 (D10, D16, D24)</h3>
+<ul>
+<li>日序列文件 <code>history_traffic.tsv</code>, 制表符分隔, 单位字节不取整, <code>-</code> 表示不可用。第 1 行是模式版本, 第 2 行是固定的列名头, 之后每天一行, 新日在前。日期写成 <code>YYYY-MM-DD</code>, 多个标记用逗号分隔。</li>
+</ul>
+<pre><code># schema=1
+date  total_up  total_down  wan_up  wan_down  lan_up  lan_down  gap_count  gap_seconds  flags</code></pre>
+<ul>
+<li><code>flags</code> 取值: <code>imported</code> (该行来自 GTM 导入), <code>wan_unavailable</code> (当日至今从未有过公网数据), 可并存。写入用同目录临时文件加原子替换; 当日合计增量达 1 MiB 或距上次写入达 30 秒才写, 首帧、切日、推送前、退出时强制写 (同 GTM)。</li>
+<li><code>state.json</code> 每次采样原子写: 当日三个量与当日缺口计数和缺口时长、逐网卡基线、采集服务的累计基线与会话标识、末事件号、订阅注册表、导入标记。</li>
+<li>数据目录默认 <code>%LOCALAPPDATA%/global-traffic-monitor-cpp/</code>, 整机一份。单实例锁决定谁运行, 其它克隆启动即退出。不做正主注册、让位、重登记。</li>
+<li>旧版本读到更高的模式版本时拒绝启动并说明原因。环境变量与 <code>--data-dir</code> 可覆盖数据目录, 供测试隔离。</li>
+<li>配置文件 <code>config.json</code>, 校验聚合报错。键名与默认值沿用 GTM: <code>sample_interval</code>、<code>flush_delta_bytes</code>、<code>flush_interval_s</code>、<code>notify_threshold_bytes</code>、<code>http_host</code>、<code>http_port</code>、<code>lease_ttl_s</code>、<code>heartbeat_interval_s</code>、<code>notify_timeout_s</code>、<code>sample_rate_warn_bps</code>、<code>adapter_include</code>、<code>adapter_exclude</code>、<code>autostart</code>; 时间与大小仍用复合串 (<code>5S</code>、<code>1MiB</code>)。新增 <code>lan_prefixes</code> (空)、<code>not_lan_prefixes</code> (空)、<code>on_link_as_lan</code> (true)、<code>on_link_min_prefix_v4</code> (8)、<code>on_link_min_prefix_v6</code> (16)。</li>
+</ul>
+<h3>与 auto-qb 的契约 (D11, D13, D23, D27)</h3>
+<p><b>控制面。</b>监听 <code>127.0.0.1</code> 的随机端口, 请求带 Bearer 令牌, 与 GTM 相同。端点集与语义沿用 GTM, 只做新增:</p>
+<table>
+<tr><th>端点</th><th>变化</th></tr>
+<tr><td><code>GET /status</code></td><td>增加 <code>day_wan_up_bytes</code>、<code>day_wan_down_bytes</code>、<code>day_lan_up_bytes</code>、<code>day_lan_down_bytes</code> (不可用时为 null), <code>wan_available</code>, <code>wan_unavailable_reason</code>, <code>gap_count</code>, <code>gap_seconds</code>, <code>collector</code> (是否已装、是否在跑、版本、协议版本、累计丢事件、最近一次动作及其结果与失败原因)</td></tr>
+<tr><td><code>POST /collector</code></td><td>新增。请求体 <code>{action: install|upgrade|uninstall}</code>, 立即返回 202, 动作在带外执行并弹一次管理员确认, 结果经 <code>GET /status</code> 轮询</td></tr>
+<tr><td><code>POST /import</code></td><td>新增。请求体为 GTM 的日序列, 一次性导入, 见下</td></tr>
+<tr><td>其余</td><td><code>PUT /config</code>、<code>POST /subscribe</code>、<code>/heartbeat</code>、<code>/unsubscribe</code>、<code>/autostart</code>、<code>/shutdown</code> 不变</td></tr>
+</table>
+<ul>
+<li>通知事件体保留原六键, 追加 <code>wan_up_bytes</code>、<code>wan_down_bytes</code>、<code>lan_up_bytes</code>、<code>lan_down_bytes</code> (不可用时为 null) 与 <code>wan_available</code>。</li>
+<li>auto-qb 侧每个实例一个「自动化口径」设置 <code>traffic_source.caliber</code>, 取值 <code>wan</code> 或 <code>total</code>, 默认 <code>wan</code>。选 <code>wan</code> 而公网数据不可用时退回总量并提示。</li>
+<li>规则表达式: 现有的 <code>sys.upload_today</code>、<code>sys.download_today</code>、<code>sys.upload_month</code> 跟随口径, 补 <code>sys.download_month</code>。新增 <code>sys.wan_*</code>、<code>sys.total_*</code>、<code>sys.lan_*</code> 三族, 每族今日与本月各上下行四个; 不受口径影响, 数据不可用时报错, 该规则本轮跳过。</li>
+<li>聚合窗口 (今日、本月、曲线的各周期) 内只要有一天缺该序列, 整个窗口按不可用处理: 跟随口径的变量与限速曲线退回总量并提示, 指名三族报错、该规则本轮跳过。导入的历史日公网按总量计, 对公网族可用; 内网列是 <code>-</code>, 对内网族不可用。</li>
+<li>从 GTM 导入: 设置页按钮, 二次确认。auto-qb 读 GTM 的 <code>history_traffic.dat</code>, 按 KiB 乘 1024 换成字节, 经 <code>POST /import</code> 交给 gtm-c++, 请求体 <code>{rows: [{date, up_bytes, down_bytes}]}</code>。这是两个工具之间唯一一次单向拷贝 (导入范围见 §05 P3)。</li>
+<li>合并规则: gtm-c++ 文件里已有的日期不动, 只补它没有的日期; 补进来的历史日总量按原值, 公网按总量计, 内网写 <code>-</code>, 标记 <code>imported</code>。导入当日以 GTM 当日值与本工具当日总量之差 (不小于 0) 作为起点补记, 计入公网并留痕, 每个自然日只补记一次。标记落在 <code>state.json</code>, 重复点击不重复累加。</li>
+</ul>
+<p><b>auto-qb 侧改动面。</b></p>
+<table>
+<tr><th>模块</th><th>改动</th></tr>
+<tr><td><code>config/schema/groups.py</code></td><td><code>provider</code> 增加 <code>global_traffic_monitor_cpp</code> 及其 <code>tool_dir</code>、<code>tool_exe</code>; 新增 <code>traffic_source.caliber</code></td></tr>
+<tr><td><code>core/curves.py</code></td><td>日行类型带上三个量与标记, 解析与按口径聚合改在这里 (读取器、快照、曲线都经它取数)</td></tr>
+<tr><td><code>core/traffic_source/</code></td><td>新工具的指针目录、发现、探测、拉起 (<code>launch.cmd</code>); 读取器解析 <code>history_traffic.tsv</code>。非 Windows 上该来源值仍合法 (配置与备份跨平台带得走), 运行时按未安装降级, 设置页只给一行说明</td></tr>
+<tr><td><code>rules/expr/env.py</code></td><td>规则变量按上文扩展, 门控名单同步; 取数改走读取器单点, 不再直接解析文件</td></tr>
+<tr><td><code>core/modules/speed_curve_mod.py</code>、<code>traffic_snapshot_mod.py</code></td><td>按口径取周期累计; 快照带三个量、口径、可用性、缺口计数</td></tr>
+<tr><td><code>webui/tool_client.py</code>、<code>webui/server/routes/traffic_monitor.py</code></td><td>订阅与代理沿用; 事件体解析接受新键 (缺新键按旧事件处理); 转发服务安装升级卸载与导入</td></tr>
+<tr><td><code>webui/static/shared/</code></td><td>新工具卡片与引导、状态栏、历史图</td></tr>
+<tr><td>设置备份</td><td>经 <code>/status</code> 的配置回显与 <code>PUT /config</code>, 沿用现有通道</td></tr>
+<tr><td>文档</td><td><code>docs/configuration.md</code> 与工具 README</td></tr>
+</table>
+<h3>界面呈现与引导 (D6, D27)</h3>
+<ul>
+<li>顶栏今日流量默认显示公网口径, 点开可看总量与内网。历史图默认画公网, 可切换总量与内网。</li>
+<li>用户在设置页把来源选为 gtm-c++ 时, 该工具的卡片讲清四件事: 要装一个 Windows 服务; 安装、升级、卸载各需一次管理员确认, 日常运行零提权; 服务只做字节的累计与分类, 不读流量内容; 不装的话只有总量口径。卡片上给出启用、升级、卸载、从 GTM 导入四个按钮, 会弹管理员确认的动作在点击前写明。</li>
+<li>卡片状态: 未安装、已安装运行中、服务已停止、有新版本待升级、当前按总量口径、当日有缺口、上次操作失败。</li>
+<li>未启用内外网拆分时, 状态栏有一条可关闭的提示「当前按总量口径」。不弹模态框。</li>
+</ul>
+<h3>分发与入库二进制纪律 (D8, D15, D29, D30)</h3>
+<ul>
+<li>两个 exe 与清单 <code>manifest.json</code> 入库, 放 <code>tools/global-traffic-monitor-cpp/bin/win-x64/</code>。清单记录每个 exe 的 sha256、版本、源码指纹。</li>
+<li>官方二进制只在开发机按文档命令构建。构建时把版本号与源码指纹编进 exe, 指纹是源码树 (<code>src/</code>、<code>vendor/</code>、构建脚本) 的哈希。<code>--build-info</code> 打印两者。</li>
+<li>二进制、源码、清单在同一个提交里更新。</li>
+<li>CI 从源码重建并跑全部测试, 再运行入库的 exe 读出指纹, 与当前源码的指纹不一致就判红。不追求字节可复现, 追求的是入库的二进制对应当前源码。</li>
+<li><code>.gitattributes</code> 把 exe 标为 binary。两个克隆同时改了二进制而冲突时, 以合并后的源码重新构建。</li>
+<li>不做代码签名。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<h3>开工首日验证</h3>
+<ol>
+<li>LocalService 身份能否创建 ETW 实时会话 (最小探针程序)。不能就改用 LocalSystem, 并在任务档案记录。</li>
+<li>GitHub 的 Windows runner 是否自带 MSVC、CMake、OpenCppCoverage。缺哪个在 CI 里补装。</li>
+<li>开发机上 <code>GetAdaptersAddresses</code> 给出的直连前缀列表长什么样 (含 VMnet1 与 VMnet8), 据此确认 §05 P2 的默认值。</li>
+<li>非提权的父进程经管理员确认启动采集服务自安装的流程可行, 包括被拒绝的路径。</li>
+</ol>
+<h3>分期表 (D19)</h3>
+<table>
+<tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><code>skeleton</code></td><td>目录、CMake、四个入库第三方库、静态链接、CI 的 Windows 构建、入库二进制与清单、源码指纹与 CI 核对脚本、<code>.gitattributes</code></td><td>CI 绿; 改一行源码不重编时核对脚本判红; <code>--build-info</code> 输出版本与指纹</td></tr>
+<tr><td><code>collector-service</code></td><td>ETW 会话与分桶、内网表接收与直连前缀、命名管道 (内网表下发与快照)、服务的安装卸载升级与恢复、<code>--dump</code> 调试子命令、纯逻辑自检</td><td>自检全过; 真机安装后快照持续更新; 受控传输落桶正确 (功能自检清单的传输类各项)</td></tr>
+<tr><td><code>orchestrator</code></td><td>采样循环与内网表下发、逐网卡基线、日内累计与缺口处理、存储与状态、推送、控制面、自启、锁与指针、日志、导入端点、无公网数据模式</td><td>独立运行写出日序列文件; 与 GTM 同窗口对账不少于 2 小时, 总量在包络内, 公网加内网不超过总量; 功能自检清单全过</td></tr>
+<tr><td><code>auto-qb-integration</code></td><td>§03 的 auto-qb 侧改动面与界面引导</td><td>两侧契约测试同轮全绿; e2e 通过; 界面按 §03 呈现; 口径切换与导入可用</td></tr>
+<tr><td><code>acceptance</code></td><td>2 小时验收采集、24 小时驻留、停起类连续性验证、移除实验件 <code>tools/etw-lan-bucket</code>、文档与知识库回写</td><td>下文三段验收全过; <code>kb.check</code> 与 <code>doc.caps</code> 无新增债务</td></tr>
+</table>
+<div class="aside">第 <code>orchestrator</code> 段结束时的对账是整件事最有价值的一道闸: 数字可靠之前不动 auto-qb。</div>
+<h3>验收标准 (D18)</h3>
+<ol>
+<li><b>功能自检清单。</b>每项有机检判据, 取自实验件 README 第 8 节并补齐:
+  <ul>
+  <li>内网访问 (HTTP 或向内网设备拷贝): 内网列增长, 公网列不动。</li>
+  <li>强制 IPv4 与强制 IPv6 的公网下载: 公网列增长, 内网列不动。</li>
+  <li>公网 DNS (IPv4 与 IPv6): 公网下行增长。网关 DNS: 内网下行增长。</li>
+  <li>回环传输: 不进任何桶。双栈访问网关: 落内网。</li>
+  <li>组播与广播 (mDNS、SSDP): 落内网。</li>
+  <li>IPv6 局域网设备 (全球单播地址): 落内网。</li>
+  <li>受控传输的字节数精确相等, 例如 64 MiB。</li>
+  <li>服务的安装、升级、卸载、拒绝安装: 状态与降级行为符合 §03。</li>
+  <li>停启服务后: 缺口计数与公网补记符合采样窗口算法。</li>
+  </ul>
+</li>
+<li><b>2 小时验收采集。</b>零丢事件、零解析失败; 总量与 GTM 同窗口对账在包络内 (方法同实验件 README 第 7 节); 两个进程 CPU 单核合计不超过 0.1%, 工作集合计不超过 40 MiB; 无 WARN 与 ERROR。</li>
+<li><b>24 小时驻留, 不重启、不注销。</b>全程零丢事件; 资源不随时间增长 (后 12 小时工作集波动不超过 10%); 期间执行停起编排层、停启服务、服务升级各一次, 每次之后核对日行: 公网加内网不超过总量, 补记都能由缺口记录解释。</li>
+</ol>
+<p>重启与注销的连续性不靠驻留验证, 改用两种方式: 注入计数序列的单元测试, 覆盖重启机器 (两个计数器同时归零)、服务重启 (采集计数归零而网卡计数不归零)、管道一次超时后恢复 (会话标识不变)、编排层停一段时间再起、跨零点、日内由无到有与由有到无; 真机上停起编排层进程 (与注销再登录走同一条数据路径)。每项断言日行不丢、不重、不虚高。</p>
+<h3>测试与覆盖率 (D17)</h3>
+<ul>
+<li>纯逻辑 (前缀匹配、日内累计与缺口处理、存储读写、配置校验、管道协议帧、事件体、日界) 用 C++ 单元测试覆盖, 经 ctest 进 CI。</li>
+<li>平台相关代码 (ETW、管道、注册表、HTTP、服务安装、网卡读数) 通过注入替身隔离, 不进覆盖率分母。</li>
+<li>行覆盖率在 CI 用 OpenCppCoverage 统计并设门槛, 门槛数字见 §05 P1。</li>
+<li>auto-qb 侧沿用主仓现有门槛, 不变。跨进程契约改动的两侧测试同轮跑。</li>
+<li>真机验收按 <code>memory-bank/testing/real-machine.md</code>。</li>
+<li>仓库现有的变异测试工具只针对 Python, 不覆盖 C++ 部分, 在任务档案留痕。</li>
+</ul>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>以下是实施时才需要定数字或细节的事项, 默认值可直接采用。</p>
+<table>
+<tr><th>编号</th><th>事项</th><th>默认 (推荐)</th><th>备选</th></tr>
+<tr><td>P1</td><td>C++ 行覆盖率的门槛数字</td><td>第一轮实测后定: 实测值留 0.8 到 1.0 点余量, 之后只升不降 (GTM 的做法)</td><td>固定值, 例如 85% 或 90%</td></tr>
+<tr><td>P2</td><td>直连前缀算内网的最短前缀长度</td><td>IPv4 短于 /8、IPv6 短于 /16 的忽略 (防 VPN 虚拟网卡带 /0 之类)</td><td>只忽略 /0</td></tr>
+<tr><td>P3</td><td>从 GTM 导入的范围</td><td>全部历史日</td><td>只导入当月</td></tr>
+<tr><td>P4</td><td>服务安装目录</td><td><code>%ProgramFiles%\global-traffic-monitor-cpp\</code></td><td>无 (<code>%ProgramData%</code> 下普通用户可建子目录, 不采用)</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>拍板日期均为 2026-12-20。来源列的 Q 编号是 grilling 的问题编号, 「默认假设」指随轮次列出且用户未提出异议的条目。</p>
+<table>
+<tr><th>编号</th><th>结论</th><th>来源</th></tr>
+<tr><td>D1</td><td>自动化默认按公网口径; 总量与内网继续记录作为对照; 可切回总量</td><td>Q1</td></tr>
+<tr><td>D2</td><td>公网数直接用 ETW 公网桶的载荷字节, 不修正; 三个原始量都保留</td><td>Q2</td></tr>
+<tr><td>D3</td><td>第一版只做 Windows x64; Linux 与 macOS 由 GTM 覆盖; gtm-c++ 的 Linux 与 macOS 版 (含拆分) 留痕为后续方向</td><td>Q3, Q15</td></tr>
+<tr><td>D4</td><td>与 GTM 并存: 数据互不相通, 每个 auto-qb 实例只接一个, 可同机同时运行; 来源默认值不动, 新工具是第三个选项</td><td>Q4</td></tr>
+<tr><td>D5</td><td>提权形态: 最小提权的常驻采集服务, 编排层以普通权限运行</td><td>Q5</td></tr>
+<tr><td>D6</td><td>WebUI 引导: 卡片说明加可关闭提示, 不弹窗</td><td>Q5, Q14</td></tr>
+<tr><td>D7</td><td>内网默认表补齐 (组播、广播、100.64/10), 用户可增删, 未命中算公网</td><td>Q6</td></tr>
+<tr><td>D8</td><td>分发: 二进制入库 (方案 C); 其余方案留痕, 见 §07</td><td>Q7</td></tr>
+<tr><td>D9</td><td>整个工具用 C++ 重写, 不设 Python 编排层; GTM 一行不改</td><td>Q8</td></tr>
+<tr><td>D10</td><td>存储: 单一的日序列文件, 多列, 字节不取整; 不产出 TrafficMonitor 兼容的 dat</td><td>Q9</td></tr>
+<tr><td>D11</td><td>口径开关在 auto-qb 侧; 现有规则变量跟随开关, 另加指名变量</td><td>Q10</td></tr>
+<tr><td>D12</td><td>公网数据缺失: 整机没有就退回总量并明示; 日内缺口按总量计入公网并留痕</td><td>Q11</td></tr>
+<tr><td>D13</td><td>提供一次性的从 GTM 导入</td><td>Q12</td></tr>
+<tr><td>D14</td><td>本机网卡的直连前缀自动算内网</td><td>Q13</td></tr>
+<tr><td>D15</td><td>入库二进制: 开发机构建, 源码指纹自证, CI 核对</td><td>Q16</td></tr>
+<tr><td>D16</td><td>数据目录在用户级目录, 整机一份, 单实例锁定谁运行; 不做正主注册</td><td>Q17</td></tr>
+<tr><td>D17</td><td>质量门槛: 纯逻辑单元测试加行覆盖率门槛, 平台代码注入隔离</td><td>Q18</td></tr>
+<tr><td>D18</td><td>验收: 功能自检、2 小时验收采集、24 小时驻留 (不重启不注销); 重启与注销的连续性用注入序列与真机停起验证</td><td>Q19, Q23</td></tr>
+<tr><td>D19</td><td>分四段加一段验收交付, 各段有验收点</td><td>Q20</td></tr>
+<tr><td>D20</td><td>命名: 短名 <code>gtm-c++</code>, 长名按 GTM 的长名派生</td><td>Q21 (首轮候选被否), Q22</td></tr>
+<tr><td>D21</td><td>两个可执行文件: 编排层与采集服务; 命名管道按拍给出原子快照</td><td>默认假设</td></tr>
+<tr><td>D22</td><td>静态链接运行库; 第三方库以源码入库; 构建不联网</td><td>默认假设</td></tr>
+<tr><td>D23</td><td>控制面沿用 GTM 的端点集与语义, 只做新增</td><td>默认假设</td></tr>
+<tr><td>D24</td><td>工具配置文件用 JSON</td><td>默认假设</td></tr>
+<tr><td>D25</td><td>编排层开机自启用 HKCU Run, 零提权</td><td>默认假设</td></tr>
+<tr><td>D26</td><td>服务以 LocalService 运行; 不能建 ETW 会话就退到 LocalSystem</td><td>默认假设</td></tr>
+<tr><td>D27</td><td>顶栏与历史图默认公网口径, 可切换</td><td>默认假设</td></tr>
+<tr><td>D28</td><td>实验件代码并入新工具, 验收通过后移除实验目录; 长测报告保留</td><td>默认假设</td></tr>
+<tr><td>D29</td><td>exe 在 <code>.gitattributes</code> 标为 binary; 冲突时以合并后的源码重编</td><td>默认假设</td></tr>
+<tr><td>D30</td><td>不做代码签名</td><td>默认假设</td></tr>
+<tr><td>D31</td><td>日界、睡眠、计数器回退沿用 GTM 规则; 网卡名单只作用总量; 最长前缀优先</td><td>默认假设</td></tr>
+<tr><td>D32</td><td>服务开机自启, 崩溃自动重启</td><td>默认假设</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>LocalService 建不了 ETW 会话 (未实测)</td><td>开工首日验证第 1 项失败</td><td>改用 LocalSystem, 在任务档案记录</td></tr>
+<tr><td>CI 的 Windows runner 缺工具链</td><td>开工首日验证第 2 项发现缺项</td><td>在 CI job 里补装, 写进变更记录</td></tr>
+<tr><td>入库的 exe 与源码脱节</td><td>改了源码忘记重编</td><td>CI 指纹核对判红</td></tr>
+<tr><td>直连前缀把公网误判成内网</td><td>VPN 或虚拟网卡报告了过宽的直连前缀</td><td>最短前缀长度阈值 (§05 P2); 用户可用 <code>not_lan_prefixes</code> 剔除</td></tr>
+<tr><td>VPN 全隧道流量重复计公网</td><td>内层连接与外层加密连接都被当成公网</td><td>文档写明; 用户把 VPN 对面网段加进 <code>lan_prefixes</code></td></tr>
+<tr><td>提权那一刻的程序来自用户可写目录</td><td>安装、升级、卸载服务时用户确认管理员弹窗</td><td>提权前核对 exe 哈希; 风险写进文档; 根治靠代码签名, 本次不做</td></tr>
+<tr><td>未签名的 exe 被杀软误报</td><td>用户机器上的安全软件拦截</td><td>文档写明并给出加白说明; 代码签名列为后续方向</td></tr>
+<tr><td>ETW 字段口径随 Windows 版本变化</td><td>新版本系统上受控传输落错桶</td><td>功能自检清单进真机验收; 升级系统后复跑</td></tr>
+<tr><td>大流量下丢事件</td><td>丢事件数大于 0</td><td>缓冲区按实验件配置; 不完整窗口按算法补记并留痕</td></tr>
+<tr><td>自动化口径换成公网后数字变小</td><td>用户按旧的总量数字设了阈值</td><td>文档写明公网数比网卡口径少 5% 到 25%; 界面提供口径切换</td></tr>
+<tr><td>多克隆版本不一, 旧版本先占了锁</td><td>新版本的 auto-qb 对上旧版本的工具</td><td>控制面只做新增, 旧版本可对接; 数据格式带版本, 旧版本遇新格式拒绝启动; 设置页可关闭工具后由新版本重新拉起</td></tr>
+<tr><td>月中切换导致当月累计清零</td><td>用户没做导入</td><td>卡片引导导入; 导入后最坏多算历史日里的内网流量</td></tr>
+<tr><td>C++ 重写工程量大</td><td>要在 C++ 里重建 GTM 的约 3300 行 Python 加服务与对接</td><td>分段交付, 各段独立验收; GTM 保留, 没有交付时间压力</td></tr>
+</table>
+<h3>备选方案留痕</h3>
+<table>
+<tr><th>议题</th><th>被否或暂缓的方案</th><th>理由</th><th>何时重提</th></tr>
+<tr><td rowspan="4">原生件的分发 (D8)</td><td>方案 A: CI 编译后挂 Release 页, 安装时下载并核对哈希</td><td>要自己写下载与校验; 主分发点是 Gitee, 发版流水线能否自动传附件未核实</td><td>需要让用户免拉取整个仓库时</td></tr>
+<tr><td>方案 B: 用户机器上现场编译</td><td>用户要装几 GB 的工具链, 大多数人拿不到拆分能力</td><td>不重提</td></tr>
+<tr><td>方案 D: 打成 PyPI wheel, 由 uv sync 自动装, 完整性与版本匹配交给 uv.lock</td><td>机制成立 (已核对 uv 文档: 平台条件依赖、锁文件哈希校验), 但 D9 选定全 C++ 后不再有 uv 安装这一环, 且要引入 PyPI 发布</td><td>若将来恢复 Python 编排层, 或需要零二进制仓库</td></tr>
+<tr><td>方案 D 的变体: wheel 放 Gitee Release 附件, 经 uv 的 URL 依赖安装</td><td>Gitee 附件接口只认表单、没有删除单个附件的接口、下载要先列附件、压缩包可能触发安全扫描误报</td><td>不重提</td></tr>
+<tr><td rowspan="2">编排层的做法 (D9)</td><td>方案 A: 复用 GTM 代码并抽公共核心库</td><td>用户选择 C++ 重写</td><td>不重提</td></tr>
+<tr><td>方案 B: 复制 GTM 源码各走各的</td><td>用户选择 C++ 重写</td><td>不重提</td></tr>
+<tr><td>平台范围 (D3)</td><td>第一版就三平台</td><td>拆分能力落地前, Linux 与 macOS 版没有超出 GTM 的价值, 却要多写多测两套平台代码; macOS 没有 CI</td><td>与 Linux、macOS 的拆分能力一起做</td></tr>
+<tr><td rowspan="2">公网数的精度 (D2)</td><td>比例折算: 用同一窗口的网卡总量与 ETW 总量之比把公网桶放大到网卡层</td><td>是估算值, 不能被精确验证</td><td>三个原始量都保留着, 随时可补算</td></tr>
+<tr><td>总量减内网</td><td>链路层减传输层, 小包场景误差可到一倍 (报告 1708)</td><td>不重提</td></tr>
+<tr><td>存储 (D10)</td><td>另写一份 TrafficMonitor 兼容的 dat</td><td>新工具的读者只有 auto-qb; 少一份文件少一处对不上</td><td>出现外部读者时</td></tr>
+<tr><td>身份机制 (D16)</td><td>照搬 GTM 的正主注册与让位</td><td>根源是数据随安装目录; 数据放用户级目录后问题不存在</td><td>出现需要按安装隔离数据的场景时</td></tr>
+<tr><td rowspan="2">提权形态 (D5)</td><td>整个工具提权运行</td><td>带 HTTP 控制面、读用户可写目录配置与代码的进程长期跑在高权限下, 不可接受</td><td>不重提</td></tr>
+<tr><td>验证零提权 (查清 Performance Log Users 组为何被拒)</td><td>结果不确定, 加组本身也要一次管理员操作</td><td>若查清且可行, 可省掉服务</td></tr>
+</table>
+<h3>后续方向</h3>
+<ul>
+<li>Linux 与 macOS 版 gtm-c++, 含内外网拆分。能力路线已在报告 1650 调研: Linux 用 nftables 计数或 eBPF, macOS 用 PF 标签或 Network Extension。</li>
+<li>代码签名。</li>
+<li>比例折算的估算口径 (见备选方案留痕)。</li>
+<li>小时级粒度与按进程归因不在本计划内, 沿用 GTM 的非目标。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-20-2238</span> 初版: grilling 四轮 Q1–Q23 的共识落盘。定位与并存方式、数据口径与缺口处理、两进程形态与权限、存储与配置、与 auto-qb 的契约和界面引导、入库二进制纪律、三段验收与停起类连续性验证、五段交付、待拍板四项、风险、备选方案留痕与后续方向。</li>
+</ul>
+
+</div>
+</body>
+</html>
